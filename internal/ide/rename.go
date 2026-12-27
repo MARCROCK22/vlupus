@@ -1,0 +1,394 @@
+package ide
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"sort"
+	"strings"
+	"unicode"
+
+	"vpls/internal/cache"
+	"vpls/internal/project"
+	"vpls/internal/sema"
+	"vpls/internal/syntax"
+)
+
+// Renaming is the outcome of a rename.
+type Renaming struct {
+	Edits map[*cache.File][]Edit
+	// Doubts are places with the old name whose meaning is not known. They are
+	// left alone.
+	Doubts []Location
+	// Notes tell what the new name makes V do.
+	Notes []string
+}
+
+// Renameable returns the name at off if it can be changed, or why it cannot.
+func Renameable(s *cache.Snapshot, roots []string, path string, off int) (syntax.Span, string, error) {
+	u, err := renameable(s, roots, path, off)
+	if err != nil {
+		return syntax.Span{}, "", err
+	}
+	return u.Span, u.Obj.Name, nil
+}
+
+func renameable(s *cache.Snapshot, roots []string, path string, off int) (*sema.Use, error) {
+	v := open(s, path)
+	if v == nil {
+		return nil, errors.New("this file is not part of a module")
+	}
+	u := v.in.UseAt(off)
+	if u == nil || u.Obj == nil {
+		return nil, errors.New("there is no known name here")
+	}
+	o := u.Obj
+	switch {
+	case o.Magic:
+		return nil, fmt.Errorf("`%s` is provided by the language", o.Name)
+	case o.Kind == sema.ModuleObj:
+		return nil, errors.New("modules are named after their directory, which this cannot change")
+	case o.Lang != "":
+		return nil, fmt.Errorf("`%s` is a name of %s", o.Name, o.Lang)
+	case o.Unit == nil:
+		return nil, fmt.Errorf("`%s` has no declaration", o.Name)
+	case special(v.in.World, o, o.Name):
+		return nil, fmt.Errorf("`%s` has a meaning of its own", o.Name)
+	}
+	if o.Unit.Path != path && !inside(roots, o.Unit.Path) {
+		return nil, fmt.Errorf("`%s` is declared outside of this project, in %s", o.Name, o.Unit.Path)
+	}
+	return u, nil
+}
+
+// special reports whether V itself looks for a function such as o by that name. The
+// program would go on compiling with another one, and do something else.
+func special(w *sema.World, o *sema.Object, name string) bool {
+	switch o.Kind {
+	case sema.FnObj:
+		switch name {
+		case "main", "init", "cleanup":
+			return true
+		case "testsuite_begin", "testsuite_end", "before_each", "after_each":
+			return project.IsTest(filepath.Base(o.Unit.Path))
+		}
+	case sema.MethodObj:
+		if !isWord(name[0]) { // an operator
+			return true
+		}
+		sig := w.Signature(o)
+		if len(sig.Params) > 0 {
+			return false
+		}
+		switch name {
+		case "str", "free": // how a value is printed, and what frees it
+			return true
+		case "next": // for x in iterator {}
+			_, iterates := sig.Ret.(*sema.Option)
+			return iterates
+		}
+	}
+	return false
+}
+
+func inside(roots []string, path string) bool {
+	return slices.ContainsFunc(roots, func(r string) bool { return project.Within(path, r) })
+}
+
+// isMember reports whether o is only reached through a value or a type.
+func isMember(o *sema.Object) bool {
+	return o.Kind == sema.MethodObj || o.Kind == sema.FieldObj || o.Kind == sema.EnumValueObj
+}
+
+var identifier = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+func checkName(o *sema.Object, name string) error {
+	if !identifier.MatchString(name) {
+		return fmt.Errorf("`%s` is not a valid name", name)
+	}
+	if slices.Contains(syntax.Keywords(), name) {
+		return fmt.Errorf("`%s` is a word of the language", name)
+	}
+	upper := strings.ContainsFunc(name, unicode.IsUpper)
+	if o.Kind.IsType() || o.Kind == sema.VariantObj {
+		if !unicode.IsUpper(rune(name[0])) {
+			return errors.New("the name of a type starts with a capital letter")
+		}
+		if len(name) == 1 && (o.Kind == sema.EnumObj || o.Kind == sema.InterfaceObj || o.Kind == sema.SumObj) {
+			return errors.New("V keeps single capital letters for generic types")
+		}
+	} else if name[0] == '_' && (name == "_" || o.Kind == sema.VarObj || o.Kind == sema.FnObj || isMember(o) && o.Kind != sema.EnumValueObj) {
+		return errors.New("V does not let this name start with `_`")
+	} else if upper && !strings.ContainsFunc(o.Name, unicode.IsUpper) {
+		return errors.New("V asks for snake_case here")
+	}
+	if !isMember(o) && !o.Kind.IsType() && slices.Contains(sema.BasicNames(), name) {
+		return fmt.Errorf("`%s` is a type of the language", name)
+	}
+	const test = "test_"
+	if o.Kind == sema.FnObj && project.IsTest(filepath.Base(o.Unit.Path)) && strings.HasPrefix(o.Name, test) && !strings.HasPrefix(name, test) {
+		return errors.New("V only runs the tests whose names start with `test_`")
+	}
+	return nil
+}
+
+// Rename changes the name at off in all the files under roots. A method that lets a
+// type implement an interface changes there too, and in the other types that do.
+// It fails if the program would not mean the same afterwards.
+func Rename(ctx context.Context, s *cache.Snapshot, roots []string, path string, off int, name string) (*Renaming, error) {
+	u, err := renameable(s, roots, path, off)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkName(u.Obj, name); err != nil {
+		return nil, err
+	}
+	if name == u.Obj.Name {
+		return &Renaming{}, nil
+	}
+	r := renamer{ctx, s, roots, path, name}
+	out, err := r.rename(family(ctx, s, roots, path, u.Obj, false))
+	if err != nil && u.Obj.Kind == sema.FieldObj {
+		// The field may be read through a sum type, whose variants all have it.
+		if wider, e := r.rename(family(ctx, s, roots, path, u.Obj, true)); e == nil {
+			out, err = wider, nil
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	o := u.Obj
+	test := o.Kind == sema.FnObj && project.IsTest(filepath.Base(o.Unit.Path)) && strings.HasPrefix(name, "test_") && !strings.HasPrefix(o.Name, "test_")
+	if test || special(s.World(s.Config.Target), o, name) {
+		out.Notes = append(out.Notes, fmt.Sprintf("V gives `%s` a meaning of its own and may call it by itself.", name))
+	}
+	return out, nil
+}
+
+type renamer struct {
+	ctx   context.Context
+	s     *cache.Snapshot
+	roots []string
+	path  string
+	name  string // the new one
+}
+
+// rename gives all the objects, which share their name, the new one.
+func (r *renamer) rename(all []*sema.Object) (*Renaming, error) {
+	old := all[0].Name
+	v := open(r.s, r.path)
+	var files, affected []string
+	for _, o := range all {
+		if o.Unit.Path != r.path && !inside(r.roots, o.Unit.Path) {
+			return nil, fmt.Errorf("`%s` is part of the interface `%s`, declared outside of this project", o.Name, ownerName(o))
+		}
+		if err := v.conflict(o, r.name); err != nil {
+			return nil, err
+		}
+		files = append(files, candidates(r.s, r.roots, r.path, o, func(src string) bool {
+			return strings.Contains(src, old) || hasTemplate(src)
+		})...)
+		affected = append(affected, candidates(r.s, r.roots, r.path, o, func(src string) bool {
+			return strings.Contains(src, old) || strings.Contains(src, r.name)
+		})...)
+	}
+	slices.Sort(files)
+	slices.Sort(affected)
+	refs, doubts := uses(r.ctx, r.s, slices.Compact(files), all, true)
+	out := &Renaming{Edits: map[*cache.File][]Edit{}, Doubts: doubts}
+	for _, ref := range refs {
+		if text := ref.Span.Text(ref.File.Src); sema.Plain(text) == old {
+			out.Edits[ref.File] = append(out.Edits[ref.File], Edit{ref.Span, r.name})
+		}
+	}
+	after, shifts := r.apply(out.Edits)
+	if err := r.verify(slices.Compact(affected), after, shifts); err != nil {
+		return nil, err
+	}
+	if o := all[0]; o.Kind == sema.MethodObj || o.Kind == sema.FieldObj {
+		out.Notes = r.implements(all, after, shifts)
+	}
+	return out, r.ctx.Err()
+}
+
+// conflict reports what already has the new name where o is declared.
+func (v *view) conflict(o *sema.Object, name string) error {
+	taken := fmt.Errorf("`%s` already exists", name)
+	if !isMember(o) && !o.Kind.IsType() && slices.ContainsFunc(o.Unit.Imports, func(im sema.Import) bool { return im.Name == name }) {
+		return fmt.Errorf("`%s` is a module that %s imports", name, filepath.Base(o.Unit.Path))
+	}
+	if mod, _, joined := strings.Cut(name, "__"); joined && (mod == "builtin" || slices.ContainsFunc(o.Unit.Imports, func(im sema.Import) bool {
+		return im.Name == mod || im.Path[strings.LastIndexByte(im.Path, '.')+1:] == mod
+	})) {
+		return fmt.Errorf("V keeps the names that start with `%s__` for the module `%s`", mod, mod)
+	}
+	if name == o.Unit.Module && (o.Kind == sema.ConstObj || isLocal(o)) {
+		return fmt.Errorf("`%s` is the name of the module", name)
+	}
+	switch {
+	case isLocal(o):
+		if x := v.in.Pkg.Lookup(name); v.in.Clashes(o, name) || x != nil && x.Kind == sema.ConstObj {
+			return taken
+		}
+		return nil
+	case o.Owner != nil || o.Kind == sema.MethodObj:
+		t := v.in.World.OwnerOf(o)
+		if t == nil {
+			return nil
+		}
+		for _, m := range append(v.in.World.Members(o.Pkg, o.Unit, t), v.in.World.Statics(o.Pkg, o.Unit, t)...) {
+			if m.Name == name && m.Obj != nil && (m.Obj.Kind == sema.MethodObj) == (o.Kind == sema.MethodObj) {
+				return taken
+			}
+		}
+		return nil
+	}
+	if x := o.Pkg.Lookup(name); x != nil && (x.Kind == sema.ConstObj) == (o.Kind == sema.ConstObj) {
+		return taken
+	}
+	if x := v.in.World.Builtin.Lookup(name); x != nil && o.Pkg.Dir != v.in.World.Builtin.Dir && (x.Kind == o.Kind || x.Kind.IsType() && o.Kind.IsType()) {
+		return fmt.Errorf("`%s` is provided by the language", name)
+	}
+	return nil
+}
+
+// shift tells where the text of a file is after some edits.
+type shift []struct{ end, by int32 }
+
+// shifts has those of all the files, by path.
+type shifts map[string]shift
+
+func (s shift) of(p int32) int32 {
+	if i := sort.Search(len(s), func(i int) bool { return s[i].end > p }); i > 0 {
+		return p + s[i-1].by
+	}
+	return p
+}
+
+// declared is the place of a declaration.
+type declared struct {
+	path string
+	at   int32
+}
+
+// of returns where o is declared after the edits.
+func (s shifts) of(o *sema.Object) declared {
+	return declared{o.Unit.Path, s[o.Unit.Path].of(o.Span.P)}
+}
+
+// apply returns the program with the edits made. It also puts them in order.
+func (r *renamer) apply(edits map[*cache.File][]Edit) (*cache.Snapshot, shifts) {
+	contents := map[string]string{}
+	all := shifts{}
+	for f, list := range edits {
+		slices.SortFunc(list, func(a, b Edit) int { return int(a.Span.P - b.Span.P) })
+		list = slices.Compact(list)
+		edits[f] = list
+		var b strings.Builder
+		var sh shift
+		at, by := int32(0), int32(0)
+		for _, e := range list {
+			b.WriteString(f.Src[at:e.Span.P])
+			b.WriteString(e.New)
+			at = e.Span.E
+			by += int32(len(e.New)) - (e.Span.E - e.Span.P)
+			sh = append(sh, struct{ end, by int32 }{at, by})
+		}
+		b.WriteString(f.Src[at:])
+		contents[f.Path], all[f.Path] = b.String(), sh
+	}
+	return r.s.WithEdits(contents), all
+}
+
+// implements tells which types the new name makes implement an interface.
+func (r *renamer) implements(renamed []*sema.Object, after *cache.Snapshot, moved shifts) (notes []string) {
+	type pair struct{ iface, impl declared }
+	known := map[pair]bool{}
+	for _, l := range links(r.ctx, r.s, r.roots, r.path, renamed[0].Name) {
+		known[pair{moved.of(l.iface), moved.of(l.impl)}] = true
+	}
+	ours := map[declared]bool{}
+	for _, o := range renamed {
+		ours[moved.of(o)] = true
+	}
+	for _, l := range links(r.ctx, after, r.roots, r.path, r.name) {
+		p := pair{shifts{}.of(l.iface), shifts{}.of(l.impl)}
+		if (ours[p.iface] || ours[p.impl]) && !known[p] {
+			owner := after.World(after.Config.Target).OwnerOf(l.impl)
+			if n, ok := owner.(*sema.Named); ok {
+				if note := fmt.Sprintf("With this name `%s` implements `%s`.", n.Name, ownerName(l.iface)); !slices.Contains(notes, note) {
+					notes = append(notes, note)
+				}
+			}
+		}
+	}
+	return notes
+}
+
+// verify looks at the program after the edits. Every name must go on standing for the
+// same declaration, and there must not be new errors. It is what notices that a field
+// would hide that of an embedded struct, or a variable a constant.
+func (r *renamer) verify(files []string, after *cache.Snapshot, moved shifts) error {
+	same := func(a, b *sema.Object) bool {
+		if a.Kind != b.Kind || (a.Unit == nil) != (b.Unit == nil) {
+			return false
+		}
+		if a.Unit == nil || a.Magic || b.Magic {
+			return a.Name == b.Name && a.Import == b.Import
+		}
+		return moved.of(a) == declared{b.Unit.Path, b.Span.P}
+	}
+	found := make([]error, len(files))
+	cache.Parallel(len(files), func(i int) {
+		if r.ctx.Err() != nil {
+			return
+		}
+		path := files[i]
+		was, is := r.s.Check(path), after.Check(path)
+		if was == nil || is == nil {
+			return
+		}
+		f, sh := r.s.File(path), moved[path]
+		names := map[int32][]*sema.Object{}
+		for _, u := range is.Uses {
+			if u.Obj != nil {
+				names[u.Span.P] = append(names[u.Span.P], u.Obj)
+			}
+		}
+		for _, u := range was.Uses {
+			if u.Obj != nil && !slices.ContainsFunc(names[sh.of(u.Span.P)], func(o *sema.Object) bool { return same(u.Obj, o) }) {
+				found[i] = fmt.Errorf("with the name `%s`, `%s` would no longer mean the same in %s", r.name, u.Span.Text(f.Src), where(f, u.Span))
+				return
+			}
+		}
+		type problem struct {
+			at   int32
+			code string
+		}
+		known := map[problem]bool{}
+		for _, d := range was.Diags {
+			known[problem{sh.of(d.Span.P), d.Code}] = true
+		}
+		for _, d := range is.Diags {
+			if d.Severity == sema.Error && !known[problem{d.Span.P, d.Code}] {
+				line, _ := after.File(path).Lines().Position(d.Span.Pos())
+				found[i] = fmt.Errorf("with the name `%s` there would be an error in %s:%d: %s", r.name, filepath.Base(path), line+1, d.Msg)
+				return
+			}
+		}
+	})
+	for _, err := range found {
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func where(f *cache.File, sp syntax.Span) string {
+	line, _ := f.Lines().Position(sp.Pos())
+	return fmt.Sprintf("%s:%d", filepath.Base(f.Path), line+1)
+}

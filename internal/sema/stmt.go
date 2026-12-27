@@ -1,0 +1,1124 @@
+package sema
+
+import (
+	"slices"
+	"strconv"
+	"strings"
+
+	"vpls/internal/project"
+	"vpls/internal/syntax"
+)
+
+func (c *checker) stmt(s syntax.Stmt) {
+	switch s := s.(type) {
+	case *syntax.ExprStmt:
+		c.exprStmt(s.X)
+	case *syntax.DefineStmt:
+		c.define(s)
+	case *syntax.AssignStmt:
+		c.assignStmt(s)
+	case *syntax.Return:
+		if s.Bare() { // a, b or i++, j++
+			for _, x := range s.Results {
+				c.expr(x, nil)
+			}
+			return
+		}
+		c.returnStmt(s)
+	case *syntax.Block:
+		c.block(s)
+	case *syntax.For:
+		sc := c.open(s)
+		if s.Init != nil {
+			c.stmt(s.Init)
+			for _, o := range sc.Vars { // the counter of a loop needs no `mut`
+				o.Mut = true
+			}
+		}
+		if s.Cond != nil {
+			c.condition(s.Cond, "for")
+			c.narrow(c.casting(s.Cond, true))
+		}
+		if s.Post != nil {
+			c.stmt(s.Post)
+		}
+		c.loops++
+		c.block(s.Body)
+		c.loops--
+		c.close(sc)
+	case *syntax.ForIn:
+		c.loops++
+		c.forIn(s)
+		c.loops--
+	case *syntax.Branch:
+		if c.loops == 0 && s.Kind != syntax.KwGoto {
+			c.errorf(s, "loop", "`"+s.Kind.String()+"` outside of a loop")
+		}
+	case *syntax.Defer:
+		c.block(s.Body)
+	case *syntax.Assert:
+		c.condition(s.X, "assert")
+		if s.Msg != nil {
+			c.value(s.Msg, String)
+		}
+		c.narrow(late(c.casting(s.X, true)))
+	case *syntax.Asm:
+		c.textUses(s.Span)
+	case *syntax.ConstDecl:
+		for _, spec := range s.Specs {
+			if spec.Value != nil {
+				c.bind(spec.Name, VarObj, c.value(spec.Value, nil), false).used = true
+			}
+		}
+	case *syntax.FnDecl:
+		c.bind(s.Name, VarObj, nil, false).used = true
+		c.mute++
+		c.fnDecl(s)
+		c.mute--
+	case *syntax.ComptimeIfDecl:
+		c.expr(s.If, nil)
+	case *syntax.StructDecl:
+		c.structBody(s, c.localType(StructObj, s.Name, s))
+	case *syntax.EnumDecl:
+		c.enumBody(s, c.localType(EnumObj, s.Name, s))
+	case *syntax.TypeDecl:
+		k := SumObj
+		if len(s.Variants) == 1 && !s.Named() {
+			k = AliasObj
+		}
+		c.typeDecl(s, c.localType(k, s.Name, s))
+	}
+}
+
+func (c *checker) exprStmt(x syntax.Expr) {
+	switch x := x.(type) {
+	case *syntax.If:
+		c.record(x, c.ifExpr(x, nil, false))
+		// `if x !is T { return }` leaves x narrowed for the rest of the block.
+		if !x.Comptime && len(x.Branches) == 1 && x.Branches[0].Cond != nil && c.terminates(x.Branches[0].Body.Stmts) {
+			c.narrow(late(c.casting(x.Branches[0].Cond, false)))
+		}
+		return
+	case *syntax.Match:
+		c.record(x, c.matchExpr(x, nil, false))
+		return
+	case *syntax.OrExpr:
+		c.record(x, c.orExpr(x, false))
+		return
+	case *syntax.Unsafe:
+		c.unsafe++
+		c.block(x.Body)
+		c.unsafe--
+		c.record(x, Void)
+		return
+	case *syntax.Lock:
+		n := c.lock(x)
+		c.block(x.Body)
+		c.locked = c.locked[:n]
+		c.record(x, Void)
+		return
+	}
+	t := c.expr(x, nil)
+	if r, ok := t.(*Result); ok {
+		c.dropped(x, r)
+	}
+}
+
+// dropped warns of an error that is ignored where no value is needed.
+func (c *checker) dropped(x syntax.Expr, r *Result) {
+	if call, ok := x.(*syntax.Call); ok {
+		c.unhandledAs(Warning, call, r)
+	}
+}
+
+// unhandled reports a call whose result is used without looking at the error.
+func (c *checker) unhandled(x *syntax.Call, t Type) { c.unhandledAs(Error, x, t) }
+
+func (c *checker) unhandledAs(sev Severity, x *syntax.Call, t Type) {
+	c.report(x, sev, "unhandled", "`"+calleeName(x)+"()` returns `"+c.fmt(t)+"`: handle the error with an `or {}` block, or propagate it with `"+
+		map[bool]string{true: "?", false: "!"}[isOption(t)]+"`")
+}
+
+func isOption(t Type) bool { _, ok := t.(*Option); return ok }
+
+// option resolves an alias such as `type OptStr = ?string`.
+func (c *checker) option(t Type) Type {
+	if _, ok := t.(*Named); ok {
+		if u := c.under(t); u != nil {
+			if _, wrapped := unwrap(u); wrapped {
+				return u
+			}
+		}
+	}
+	return t
+}
+
+func calleeName(x *syntax.Call) string {
+	if p := path(x.Fn); p != "" {
+		return p
+	}
+	if s, ok := x.Fn.(*syntax.Selector); ok {
+		return s.Sel.Name
+	}
+	return "this call"
+}
+
+func (c *checker) fmt(t Type) string { return Format(t, c.pkg.Key) }
+
+// push checks `list << value`, where list has type lt.
+func (c *checker) push(x *syntax.Binary, lt Type, arr *Array) {
+	want := arr.Elem
+	if list, isList := x.Y.(*syntax.ArrayLit); isList {
+		one := false // the list is a single element
+		if t := c.typeQuietly(list); known(t) && known(arr.Elem) {
+			one = c.assignable(arr.Elem, t)
+		} else {
+			one = elemOf(c.under(arr.Elem)) != nil
+		}
+		if one && len(list.Elems) > 0 && elemOf(c.under(arr.Elem)) != nil && c.assignable(arr.Elem, c.typeQuietly(list.Elems[0])) {
+			one = false
+		}
+		if !one {
+			want = arr
+		}
+	}
+	rt := c.value(x.Y, want)
+	c.mutable(x.X, "append to")
+	if inner, isRes := rt.(*Result); isRes && !c.assignable(arr.Elem, rt) {
+		c.mustUnwrap(x.Y, inner)
+		return
+	}
+	if !c.assignable(arr.Elem, rt) && !c.assignable(arr, rt) {
+		if f, isFixed := c.under(rt).(*Fixed); isFixed && c.assignable(arr.Elem, f.Elem) {
+			return
+		}
+		if _, isLit := x.Y.(*syntax.StructLit); !isLit {
+			if p, ok := c.under(arr.Elem).(*Pointer); ok && c.assignable(p.Elem, rt) {
+				return // V may have moved the variable to the heap
+			}
+		}
+		if c.byReference(x.Y, arr.Elem, rt, "element") {
+			return
+		}
+		c.errorf(x.Y, "mismatch", "cannot append `"+c.fmt(rt)+"` to `"+c.fmt(lt)+"`")
+	}
+}
+
+func (c *checker) define(s *syntax.DefineStmt) {
+	types := make([]Type, len(s.Vars))
+	switch {
+	case len(s.Rhs) == len(s.Vars):
+		for i, r := range s.Rhs {
+			t := c.exprValued(r, nil)
+			c.elseless(r)
+			types[i] = c.initial(r, c.copied(r, t))
+		}
+	case len(s.Rhs) == 1:
+		t := c.exprValued(s.Rhs[0], nil)
+		c.mustHandle(s.Rhs[0], t)
+		if tup, ok := t.(*Tuple); ok {
+			if len(tup.Elems) == len(s.Vars) {
+				copy(types, tup.Elems)
+			} else {
+				c.errorf(s, "count", "assignment mismatch: "+count(len(s.Vars), "variable")+" but `"+c.fmt(t)+"` has "+count(len(tup.Elems), "value"))
+			}
+		} else if t != nil && known(t) && t != Void {
+			if _, wrapped := unwrap(t); !wrapped {
+				c.errorf(s, "count", "assignment mismatch: "+count(len(s.Vars), "variable")+" but 1 value")
+			}
+		}
+	default:
+		for _, r := range s.Rhs {
+			c.value(r, nil)
+		}
+		c.errorf(s, "count", "assignment mismatch: "+count(len(s.Vars), "variable")+" but "+count(len(s.Rhs), "value"))
+	}
+	for i, v := range s.Vars {
+		name := Plain(v.Name.Name)
+		if name == "_" {
+			continue
+		}
+		if c.redefines(name) && !c.receiving {
+			c.errorf(v.Name, "redefined", "`"+name+"` is already defined, use `=` to assign to it")
+		}
+		o := c.bind(v.Name, VarObj, settle(types[i]), v.Mut || v.Kind == syntax.KwStatic || v.Kind == syntax.KwShared || v.Kind == syntax.KwAtomic)
+		o.Node = v
+	}
+}
+
+// elseless reports an `if` that gives a value on one path only.
+func (c *checker) elseless(x syntax.Expr) {
+	if f, ok := x.(*syntax.If); ok && !f.Comptime && f.Branches[len(f.Branches)-1].Cond != nil {
+		c.errorf(syntax.Span{P: int32(f.Pos()), E: int32(f.Pos()) + 2}, "else", "an `if` used as a value needs an `else`")
+	}
+}
+
+func count(n int, what string) string {
+	s := strconv.Itoa(n) + " " + what
+	if n != 1 {
+		s += "s"
+	}
+	return s
+}
+
+// copied is the type of a copy of x. After `if v !is T { return }` v can be used
+// as a T, but a copy of it is still the whole sum type.
+func (c *checker) copied(x syntax.Expr, t Type) Type {
+	if c.casts == 0 {
+		return t
+	}
+	p := path(x)
+	if p == "" {
+		return t
+	}
+	if k, ok := c.findCast(p); !ok || !k.late {
+		return t
+	}
+	n := c.casts
+	c.casts = 0
+	whole := c.typeQuietly(x)
+	c.casts = n
+	if o, ok := c.under(whole).(*Named); ok {
+		if d := c.w.decl(c.pkg, o); d != nil && d.Kind == SumObj {
+			return whole
+		}
+	}
+	return t
+}
+
+// initial is the type a variable gets from its initial value.
+func (c *checker) initial(x syntax.Expr, t Type) Type {
+	switch t := t.(type) {
+	case *typeValue, *moduleRef:
+		return nil
+	case *Result:
+		c.mustHandle(x, t)
+		return nil
+	case *Basic:
+		if t == Void {
+			if call, ok := x.(*syntax.Call); ok {
+				c.errorf(x, "no-value", "`"+calleeName(call)+"()` does not return a value")
+			}
+			return nil
+		}
+		if t == Nil {
+			return Voidptr
+		}
+		if t == None {
+			return nil
+		}
+	}
+	return t
+}
+
+func (c *checker) mustHandle(x syntax.Expr, t Type) {
+	if r, ok := t.(*Result); ok {
+		if call, isCall := x.(*syntax.Call); isCall {
+			c.unhandled(call, r)
+		}
+	}
+}
+
+func (c *checker) mustUnwrap(x syntax.Expr, t Type) {
+	if call, ok := x.(*syntax.Call); ok && !isCast(call) {
+		c.unhandled(call, t)
+	}
+}
+
+// isCast reports whether a call is written with a type, as in ?int(x).
+func isCast(x *syntax.Call) bool {
+	switch x.Fn.(type) {
+	case *syntax.PrefixType, *syntax.ArrayType, *syntax.MapType, *syntax.ChanType, *syntax.FnType:
+		return true
+	}
+	return false
+}
+
+func (c *checker) assignStmt(s *syntax.AssignStmt) {
+	lts := make([]Type, len(s.Lhs))
+	for i, l := range s.Lhs {
+		if id, ok := l.(*syntax.Ident); ok && id.Name == "_" {
+			continue
+		}
+		if id, ok := l.(*syntax.Ident); ok && s.Op == syntax.Assign {
+			c.assigned = id
+		}
+		lts[i] = c.lhs(l)
+		if s.Op != syntax.Define {
+			c.mutable(l, "assign to")
+			c.immutableField(l)
+		}
+	}
+	if len(s.Rhs) == 1 && len(s.Lhs) > 1 {
+		t := c.exprValued(s.Rhs[0], &Tuple{lts})
+		c.mustHandle(s.Rhs[0], t)
+		if tup, ok := t.(*Tuple); ok {
+			if len(tup.Elems) != len(s.Lhs) {
+				c.errorf(s, "count", "assignment mismatch: "+count(len(s.Lhs), "variable")+" but `"+c.fmt(t)+"` has "+count(len(tup.Elems), "value"))
+				return
+			}
+			for i, et := range tup.Elems {
+				c.assign(s.Lhs[i], lts[i], et, "assignment")
+			}
+		}
+		return
+	}
+	for i, r := range s.Rhs {
+		var lt Type
+		if i < len(lts) && len(s.Rhs) == len(s.Lhs) {
+			lt = lts[i]
+		}
+		rt := c.exprValued(r, lt)
+		c.elseless(r)
+		if _, isType := rt.(*typeValue); isType {
+			rt = nil
+		}
+		if i >= len(s.Lhs) || len(s.Rhs) != len(s.Lhs) {
+			continue
+		}
+		if id, ok := s.Lhs[i].(*syntax.Ident); ok && id.Name == "_" {
+			c.mustHandle(r, rt)
+			continue
+		}
+		switch s.Op {
+		case syntax.Assign:
+			c.assign(r, lt, rt, "assignment")
+		case syntax.PlusAssign, syntax.MinusAssign, syntax.StarAssign, syntax.SlashAssign, syntax.PercentAssign:
+			c.mustHandle(r, rt)
+			c.operands(r, s.Op, lt, rt)
+		default:
+			c.mustHandle(r, rt)
+		}
+	}
+	if len(s.Rhs) != len(s.Lhs) {
+		c.errorf(s, "count", "assignment mismatch: "+count(len(s.Lhs), "variable")+" but "+count(len(s.Rhs), "value"))
+	}
+}
+
+// lhs types the target of an assignment. A smart cast does not apply to it.
+func (c *checker) lhs(x syntax.Expr) Type {
+	if c.casts == 0 {
+		return c.value(x, nil)
+	}
+	p := path(x)
+	if p == "" {
+		return c.value(x, nil)
+	}
+	if _, ok := c.castOf(p); ok {
+		c.value(x, nil)
+		return nil
+	}
+	return c.value(x, nil)
+}
+
+func (c *checker) returnStmt(s *syntax.Return) {
+	ret := c.fn.ret
+	inner, wrapped := unwrap(ret)
+	if len(s.Results) == 0 {
+		if ret != nil && !isVoid(ret) && !(wrapped && (inner == nil || isVoid(inner))) {
+			c.errorf(s, "return", "expected a value of type `"+c.fmt(ret)+"`")
+		}
+		return
+	}
+	if tup, ok := inner.(*Tuple); ok {
+		if len(s.Results) == 1 {
+			t := c.exprValued(s.Results[0], ret)
+			c.assignReturn(s.Results[0], ret, t)
+			return
+		}
+		for i, r := range s.Results {
+			var want Type
+			if i < len(tup.Elems) {
+				want = tup.Elems[i]
+			}
+			t := c.value(r, want)
+			c.assignReturn(r, want, t)
+		}
+		if len(s.Results) != len(tup.Elems) {
+			c.errorf(s, "count", "expected "+count(len(tup.Elems), "value")+", got "+strconv.Itoa(len(s.Results)))
+		}
+		return
+	}
+	for _, r := range s.Results {
+		t := c.exprValued(r, ret)
+		if len(s.Results) == 1 {
+			c.assignReturn(r, ret, t)
+		}
+	}
+	if len(s.Results) > 1 && ret != nil && known(ret) {
+		if ret == Void {
+			c.errorf(s, "return", "`"+c.fn.name+"` does not return a value")
+		} else {
+			c.errorf(s, "count", "expected 1 value, got "+strconv.Itoa(len(s.Results)))
+		}
+	}
+}
+
+func (c *checker) assignReturn(x syntax.Expr, want, got Type) {
+	if want == Void {
+		if got != nil && got != Void && known(got) {
+			c.errorf(x, "return", "`"+c.fn.name+"` does not return a value")
+		}
+		return
+	}
+	c.assign(x, want, got, "return value")
+}
+
+func (c *checker) forIn(s *syntax.ForIn) {
+	sc := c.open(s)
+	sc.loop = true
+	defer c.close(sc)
+	bind := func(i int, t Type) {
+		if i >= len(s.Vars) {
+			return
+		}
+		v := s.Vars[i]
+		if n := Plain(v.Name.Name); n != "_" && !s.Comptime {
+			if len(s.Vars) == 1 && c.hidden(n) != nil || len(s.Vars) > 1 && c.loopRedefines(n) {
+				c.errorf(v.Name, "redefined", "`"+n+"` is already defined")
+			} else if o := c.pkg.Lookup(n); o != nil && o.Kind == ConstObj {
+				c.errorf(v.Name, "redefined", "`"+n+"` is already the name of a constant")
+			}
+		}
+		o := c.bind(v.Name, VarObj, settle(t), v.Mut)
+		o.Node = v
+		o.ref = v.Mut
+		if len(s.Vars) > 1 && i == 0 {
+			o.used = true
+		}
+	}
+	// value declares the variable for the elements, which are references when
+	// the list is one.
+	value := func(t Type, byRef bool) {
+		i := len(s.Vars) - 1
+		_, ptr := c.under(t).(*Pointer)
+		_, opt := c.under(t).(*Option)
+		if byRef && t != nil && !ptr && !opt && i >= 0 && !s.Vars[i].Mut {
+			t = &Pointer{settle(t)}
+		}
+		bind(i, t)
+		if byRef && ptr && s.Vars[i].Mut {
+			if o, _ := c.local(Plain(s.Vars[i].Name.Name)); o != nil {
+				o.inner = true
+			}
+		}
+	}
+	if s.Comptime {
+		c.comptimeFor(s, bind)
+		return
+	}
+	t := c.value(s.X, nil)
+	var key, val Type = Int, nil
+	byRef := false
+	if _, isRange := s.X.(*syntax.Range); isRange {
+		val = settle(t)
+		if a, ok := t.(*Array); ok {
+			val = settle(a.Elem)
+		}
+	} else {
+		if _, wrapped := unwrap(t); wrapped {
+			c.mustHandle(s.X, t)
+		}
+		switch u := deref(c.under(t)).(type) {
+		case *Array:
+			val, byRef = u.Elem, c.pointsTo(s.X, t)
+		case *Fixed:
+			val, byRef = u.Elem, c.pointsTo(s.X, t)
+		case *Map:
+			key, val, byRef = u.Key, u.Val, c.pointsTo(s.X, t)
+			if len(s.Vars) == 1 && s.Vars[0].Name.Name != "_" {
+				c.errorf(s.Vars[0].Name, "for", "a map gives two values: `for key, value in m`")
+			}
+		case *Basic:
+			switch {
+			case u == String:
+				val = U8
+			case isNumber(u):
+				c.errorf(s.X, "for", "cannot iterate over `"+c.fmt(t)+"`, use a range such as `0 .. n`")
+			case u == Bool:
+				c.errorf(s.X, "for", "cannot iterate over `bool`")
+			}
+		case *Named:
+			if m, f := c.member(u, "next"); f == present {
+				if fn, ok := m.Type.(*Fn); ok {
+					val, _ = unwrap(fn.Ret)
+				}
+			}
+		}
+	}
+	if len(s.Vars) > 1 {
+		bind(0, key)
+	}
+	value(val, byRef)
+	c.block(s.Body)
+}
+
+// pointsTo reports whether x, of type t, is a pointer that was written as one,
+// not a `mut` variable that V passes by reference.
+func (c *checker) pointsTo(x syntax.Expr, t Type) bool {
+	if id, ok := x.(*syntax.Ident); ok {
+		if o, _ := c.local(Plain(id.Name)); o != nil && !o.inner && c.isReference(id) {
+			return false
+		}
+	}
+	_, ok := c.under(t).(*Pointer)
+	return ok
+}
+
+var comptimeKinds = map[string]string{
+	"fields": "FieldData", "methods": "FunctionData", "values": "EnumData", "attributes": "VAttribute",
+	"variants": "VariantData", "params": "FunctionParam",
+}
+
+func (c *checker) comptimeFor(s *syntax.ForIn, bind func(int, Type)) {
+	var t Type
+	if sel, ok := s.X.(*syntax.Selector); ok {
+		c.mute++
+		c.expr(sel.X, nil)
+		c.mute--
+		if name := comptimeKinds[sel.Sel.Name]; name != "" {
+			if o := c.w.Builtin.Lookup(name); o != nil {
+				t = named(o, nil)
+			}
+		}
+	} else {
+		c.mute++
+		c.expr(s.X, nil)
+		c.mute--
+	}
+	bind(len(s.Vars)-1, t)
+	// The body is compiled once per element, each time with other types.
+	c.mute++
+	c.block(s.Body)
+	c.mute--
+}
+
+// textUses marks the names in a stretch the parser does not understand, such as
+// assembly or SQL, as used.
+func (c *checker) textUses(s syntax.Span) {
+	text := s.Text(c.unit.File.Src)
+	for i := 0; i < len(text); {
+		if !isWord(text[i]) {
+			i++
+			continue
+		}
+		j := i
+		for j < len(text) && isWord(text[j]) {
+			j++
+		}
+		word := text[i:j]
+		if o, _ := c.local(word); o != nil {
+			o.markUsed()
+		} else {
+			for _, im := range c.unit.Imports {
+				if im.Name == word {
+					c.usedImport(im)
+				}
+				for _, sym := range im.Decl.Syms {
+					if sym.Name == word {
+						c.usedImport(im)
+					}
+				}
+			}
+		}
+		i = j
+	}
+}
+
+// casting returns the smart casts that hold when cond is true, or when it is
+// false.
+func (c *checker) casting(cond syntax.Expr, truth bool) []cast {
+	switch x := cond.(type) {
+	case *syntax.Paren:
+		return c.casting(x.X, truth)
+	case *syntax.Unary:
+		if x.Op == syntax.Not {
+			return c.casting(x.X, !truth)
+		}
+	case *syntax.Builtin:
+		if (x.Kind == syntax.KwLikely || x.Kind == syntax.KwUnlikely) && len(x.Args) == 1 {
+			return c.casting(x.Args[0], truth)
+		}
+	case *syntax.Binary:
+		switch x.Op {
+		case syntax.AndAnd:
+			a, b := c.casting(x.X, truth), c.casting(x.Y, truth)
+			if truth {
+				return append(a, b...)
+			}
+		case syntax.OrOr:
+			a, b := c.casting(x.X, truth), c.casting(x.Y, truth)
+			if !truth {
+				return append(a, b...)
+			}
+			for i := range a { // one or the other: nothing is known
+				a[i].t = nil
+			}
+			for i := range b {
+				b[i].t = nil
+			}
+			return append(a, b...)
+		case syntax.KwIs, syntax.NotIs:
+			p := path(x.X)
+			if p == "" || (x.Op == syntax.KwIs) != truth {
+				return nil
+			}
+			e := *c.env
+			e.c = nil
+			return []cast{{path: p, t: e.typ(x.Y)}}
+		case syntax.Ne, syntax.Eq:
+			if l, ok := x.Y.(*syntax.Lit); ok && l.Kind == syntax.KwNone && (x.Op == syntax.Ne) == truth {
+				if p := path(x.X); p != "" {
+					c.mute++
+					quiet := c.info
+					c.info = nil
+					t := c.expr(x.X, nil)
+					c.info = quiet
+					c.mute--
+					if o, ok := t.(*Option); ok {
+						return []cast{{path: p, t: o.Elem}}
+					}
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
+	var result Type
+	typed := false
+	join := func(b *syntax.Block) {
+		if !valued {
+			c.block(b)
+			return
+		}
+		if len(b.Stmts) == 0 && len(x.Branches) > 1 && !x.Comptime {
+			c.block(b)
+			return
+		}
+		w := want
+		if w == nil {
+			w = result
+		}
+		t, ends := c.blockValue(b, w)
+		if ends {
+			return
+		}
+		if !typed {
+			result, typed = t, true
+		} else {
+			result = c.merge(result, t)
+		}
+	}
+	guards := 0
+	var before []cast // what follows from the earlier conditions being false
+	for i, b := range x.Branches {
+		live := project.Yes
+		if x.Comptime {
+			live = branchTruth(x, i, c.w.Target)
+			if b.Cond != nil {
+				c.comptimeCond(b.Cond)
+			}
+			if live != project.Yes {
+				c.mute++
+			}
+			s := c.open(b)
+			if b.Cond != nil {
+				c.narrow(c.casting(b.Cond, true))
+			}
+			if live == project.No {
+				join2 := typed
+				old := result
+				join(b.Body)
+				typed, result = join2, old
+			} else {
+				join(b.Body)
+			}
+			c.close(s)
+			if live != project.Yes {
+				c.mute--
+			}
+			continue
+		}
+		s := c.open(b)
+		c.narrow(before)
+		switch cond := b.Cond.(type) {
+		case nil:
+			if guards > 0 {
+				c.magic("err", c.ierror())
+			}
+			join(b.Body)
+		case *syntax.Guard:
+			guards++
+			c.guard(cond)
+			join(b.Body)
+		default:
+			c.condition(cond, "if")
+			c.narrow(c.casting(cond, true))
+			join(b.Body)
+		}
+		c.close(s)
+		if b.Cond != nil && i+1 < len(x.Branches) {
+			before = append(before, c.casting(b.Cond, false)...)
+		}
+	}
+	if !valued {
+		return Void
+	}
+	return result
+}
+
+func (c *checker) ierror() Type {
+	if o := c.w.Builtin.names["IError"]; o != nil {
+		return named(o, nil)
+	}
+	return nil
+}
+
+// merge is the type of a value that has type a on one path and b on another.
+func (c *checker) merge(a, b Type) Type {
+	switch {
+	case a == nil || b == nil:
+		return nil
+	case identical(a, b):
+		return a
+	case a == IntLit && isNumber(b), a == None, a == Nil:
+		return b
+	case b == IntLit && isNumber(a), b == None, b == Nil:
+		return a
+	}
+	return nil
+}
+
+func (c *checker) comptimeCond(x syntax.Expr) {
+	switch x := x.(type) {
+	case *syntax.Paren:
+		c.comptimeCond(x.X)
+	case *syntax.Unary:
+		c.comptimeCond(x.X)
+	case *syntax.Binary:
+		if x.Op == syntax.AndAnd || x.Op == syntax.OrOr {
+			c.comptimeCond(x.X)
+			c.comptimeCond(x.Y)
+			return
+		}
+		c.mute++
+		c.expr(x, nil)
+		c.mute--
+	case *syntax.Ident, *syntax.Postfix: // a flag
+	default:
+		c.mute++
+		c.expr(x, nil)
+		c.mute--
+	}
+}
+
+func (c *checker) guard(g *syntax.Guard) {
+	t := c.value(g.X, nil)
+	if c.casts > 0 && path(g.X) != "" { // it may have been tested against none before
+		casts := c.casts
+		c.casts = 0
+		t = c.typeQuietly(g.X)
+		c.casts = casts
+	}
+	t = c.option(t)
+	inner, wrapped := unwrap(t)
+	if !wrapped && t != nil {
+		switch g.X.(type) {
+		case *syntax.Index, *syntax.Unary, *syntax.Paren: // a missing key or a closed channel
+		default:
+			if _, isCall := g.X.(*syntax.Call); isCall && known(t) && t != Void {
+				c.errorf(g.X, "guard", "`"+c.fmt(t)+"` is neither an option nor a result, so it cannot be tested with `:=`")
+			}
+		}
+	}
+	tup, _ := inner.(*Tuple)
+	for i, v := range g.Vars {
+		vt := inner
+		if len(g.Vars) > 1 {
+			vt = nil
+			if tup != nil && i < len(tup.Elems) {
+				vt = tup.Elems[i]
+			}
+		}
+		if vt == Void {
+			vt = nil
+		}
+		if n := Plain(v.Name.Name); n != "_" && c.hidden(n) != nil {
+			c.errorf(v.Name, "redefined", "`"+n+"` is already defined")
+		}
+		o := c.bind(v.Name, VarObj, settle(vt), v.Mut)
+		o.Node = v
+	}
+}
+
+func (c *checker) condition(x syntax.Expr, where string) {
+	t := c.value(x, Bool)
+	u := c.under(t)
+	if b, ok := u.(*Basic); ok && b != Bool && b != Void && b != Nil {
+		c.errorf(x, "condition", "the condition of `"+where+"` must be a `bool`, not `"+c.fmt(settle(t))+"`")
+	} else if r, ok := t.(*Result); ok {
+		c.mustUnwrap(x, r)
+	}
+}
+
+func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
+	if x.Comptime {
+		c.mute++
+		defer func() { c.mute-- }()
+	}
+	st := c.expr(x.Subject, nil)
+	_, onType := st.(*typeValue)
+	if onType {
+		st = nil
+	}
+	p := path(x.Subject)
+	subject := deref(c.under(st))
+	var result Type
+	typed, hasElse := false, false
+	seen := map[string]bool{}
+	var tested []Type
+	complete := true // every branch was understood
+	for _, b := range x.Branches {
+		s := c.open(b)
+		hasElse = hasElse || b.Else
+		var casts []cast
+		for _, cond := range b.Conds {
+			if v := c.pattern(cond); v != nil {
+				seen[v.Name] = true
+				continue
+			}
+			ct := c.expr(cond, st)
+			switch v := ct.(type) {
+			case *typeValue:
+				tested = append(tested, v.T)
+				if p != "" {
+					casts = append(casts, cast{path: p, t: v.T})
+				}
+				if v.T == nil {
+					complete = false
+				}
+				if sum, ok := subject.(*Named); ok && !onType {
+					c.checkVariant(cond, sum, v.T)
+				}
+			default:
+				switch e := cond.(type) {
+				case *syntax.EnumVal:
+					if seen["."+Plain(e.Name.Name)] && !x.Comptime {
+						c.errorf(e, "duplicate", "`."+e.Name.Name+"` is already handled above")
+					}
+					seen[Plain(e.Name.Name)], seen["."+Plain(e.Name.Name)] = true, true
+				case *syntax.Selector:
+					seen[Plain(e.Sel.Name)] = true
+				case *syntax.Lit:
+					if seen[e.Text] && !x.Comptime {
+						c.errorf(e, "duplicate", "`"+e.Text+"` is already handled above")
+					}
+					seen[e.Text] = true
+				case *syntax.Range:
+				default:
+					complete = false
+				}
+				if ct == nil {
+					complete = complete && isEnumVal(cond)
+				} else if _, isRange := cond.(*syntax.Range); !isRange && st != nil && !c.comparable(st, ct) {
+					c.errorf(cond, "mismatch", "cannot match `"+c.fmt(settle(ct))+"` against `"+c.fmt(settle(st))+"`")
+				}
+			}
+		}
+		if len(casts) == 1 {
+			c.narrow(casts)
+		} else if len(casts) > 1 {
+			c.narrow([]cast{{path: p}})
+		}
+		if valued {
+			w := want
+			if w == nil {
+				w = result
+			}
+			t, ends := c.blockValue(b.Body, w)
+			if !ends && !(len(b.Body.Stmts) == 0) {
+				if !typed {
+					result, typed = t, true
+				} else {
+					result = c.merge(result, t)
+				}
+			}
+		} else {
+			c.block(b.Body)
+		}
+		c.close(s)
+	}
+	if !hasElse && complete && !onType && !x.Comptime {
+		c.exhaustive(x, subject, seen, tested)
+	}
+	if !valued {
+		return Void
+	}
+	return result
+}
+
+// pattern reads the branch `Shape.Circle(r)` of a match, which names what the
+// variant holds. It returns nil for anything else.
+func (c *checker) pattern(x syntax.Expr) *Object {
+	call, ok := x.(*syntax.Call)
+	if !ok {
+		return nil
+	}
+	sel, ok := call.Fn.(*syntax.Selector)
+	if !ok {
+		return nil
+	}
+	info, outer := c.info, c.env.c
+	c.info, c.env.c = nil, nil
+	c.mute++
+	_, m := c.selector(sel, false)
+	c.mute--
+	c.info, c.env.c = info, outer
+	if m == nil || m.Obj == nil || m.Obj.Kind != VariantObj {
+		return nil
+	}
+	c.expr(sel, nil)
+	f, _ := m.Type.(*Fn)
+	for i, a := range call.Args {
+		if id, ok := a.X.(*syntax.Ident); ok {
+			var t Type
+			if f != nil && i < len(f.Params) {
+				t = f.Params[i].Type
+			}
+			c.bind(id, VarObj, t, a.Mut).used = true
+		}
+	}
+	return m.Obj
+}
+
+func isEnumVal(x syntax.Expr) bool { _, ok := x.(*syntax.EnumVal); return ok }
+
+// exhaustive reports the enum values or variants a match forgets.
+func (c *checker) exhaustive(x *syntax.Match, subject Type, seen map[string]bool, tested []Type) {
+	n, ok := subject.(*Named)
+	if !ok {
+		return
+	}
+	o := c.w.decl(c.pkg, n)
+	if o == nil || slices.ContainsFunc(tested, func(t Type) bool { return c.sameType(t, subject) }) {
+		return
+	}
+	var missing []string
+	switch o.Kind {
+	case EnumObj:
+		if o.HasAttr("flag") || o.HasAttr("_allow_multiple_values") {
+			return
+		}
+		for _, f := range c.w.info(o).fields {
+			if !seen[f.Name] {
+				missing = append(missing, "`."+f.Name+"`")
+			}
+		}
+	case SumObj:
+		if names := c.w.info(o).names; len(names) > 0 {
+			for _, v := range names {
+				if !seen[v.Name] {
+					missing = append(missing, "`"+o.Name+"."+v.Name+"`")
+				}
+			}
+			break
+		}
+		args := typeArgs(o.TypeParams(), n.Args)
+		done := map[*Object]bool{o: true}
+		var walk func(vs []Type)
+		walk = func(vs []Type) {
+			for _, v := range vs {
+				v = subst(v, args)
+				if v == nil {
+					missing = nil
+					return
+				}
+				same := func(t Type) bool { return c.sameType(t, v) }
+				if slices.ContainsFunc(tested, same) {
+					continue
+				}
+				if inner, ok := v.(*Named); ok {
+					if io := c.w.decl(c.pkg, inner); io != nil && io.Kind == SumObj {
+						if !done[io] {
+							done[io] = true
+							walk(c.w.info(io).variants)
+						}
+						continue
+					}
+				}
+				missing = append(missing, "`"+c.fmt(v)+"`")
+			}
+		}
+		walk(c.w.info(o).variants)
+	default:
+		return
+	}
+	if len(missing) == 0 {
+		return
+	}
+	list := strings.Join(missing[:min(len(missing), 5)], ", ")
+	if len(missing) > 5 {
+		list += " and " + strconv.Itoa(len(missing)-5) + " more"
+	}
+	at := syntax.Span{P: int32(x.Pos()), E: int32(x.Pos()) + int32(len("match"))}
+	c.errorf(at, "exhaustive", "this match does not cover "+list+". Add them or an `else {}` branch")
+}
+
+// sameType is identical for the branches of a match, which may spell a type
+// through an alias and need not repeat parameter names.
+func (c *checker) sameType(a, b Type) bool {
+	if identical(a, b) || identical(c.under(a), c.under(b)) {
+		return true
+	}
+	f, ok1 := a.(*Fn)
+	g, ok2 := b.(*Fn)
+	return ok1 && ok2 && len(f.Params) == len(g.Params) && identical(f.Ret, g.Ret)
+}
+
+// checkVariant reports a match branch or `is` test that can never hold.
+func (c *checker) checkVariant(at syntax.Node, n *Named, v Type) {
+	if !known(v) {
+		return
+	}
+	o := c.w.decl(c.pkg, n)
+	if o == nil || o.Kind != SumObj {
+		return
+	}
+	if !c.hasVariant(n, v, map[*Object]bool{}) {
+		c.errorf(at, "variant", "`"+c.fmt(v)+"` is not a variant of `"+c.fmt(n)+"`")
+	}
+}
+
+// hasVariant reports whether sum type n can hold a v, true when in doubt.
+func (c *checker) hasVariant(n *Named, v Type, done map[*Object]bool) bool {
+	o := c.w.decl(c.pkg, n)
+	if o == nil || o.Kind != SumObj || done[o] {
+		return o == nil
+	}
+	done[o] = true
+	args := typeArgs(o.TypeParams(), n.Args)
+	for _, x := range c.w.info(o).variants {
+		x = subst(x, args)
+		if x == nil || identical(x, v) || identical(deref(x), deref(v)) || identical(c.under(x), c.under(v)) {
+			return true
+		}
+		if in, ok := elemOf(c.under(x)).(*Named); ok && in.Name == n.Name && in.Pkg == n.Pkg { // []Any for an Any
+			if e := elemOf(c.under(v)); e != nil && c.hasVariant(n, e, map[*Object]bool{}) {
+				return true
+			}
+		}
+		if inner, ok := c.under(x).(*Named); ok {
+			if io := c.w.decl(c.pkg, inner); io != nil && (io.Kind == SumObj && c.hasVariant(inner, v, done) || io.Kind == InterfaceObj) {
+				return true
+			}
+		}
+	}
+	if vn, ok := c.under(v).(*Named); ok {
+		if vo := c.w.decl(c.pkg, vn); vo == nil || vo.Kind == InterfaceObj || vo.Kind == SumObj {
+			return true
+		}
+	}
+	return false
+}

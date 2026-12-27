@@ -1,0 +1,1586 @@
+package syntax
+
+import "strings"
+
+// Parse parses V source. It always returns a tree.
+func Parse(src string) *File {
+	l := lex(src, 0, len(src))
+	f := &File{Src: src, Comments: l.comments}
+	p := &parser{src: src, toks: l.toks, errs: l.errs}
+	p.file(f)
+	f.Errors = p.errs
+	return f
+}
+
+// header tells how a `{` after a type name is read. In `for x in T {` it opens
+// the body, in `x := T {` a struct literal.
+type header uint8
+
+const (
+	noHeader     header = iota
+	ifHeader            // only when attached, or when it looks like a literal
+	strictHeader        // only when attached
+)
+
+type parser struct {
+	src    string
+	toks   []Token
+	i      int
+	errs   []Error
+	hdr    header
+	inEnum bool // parsing an enum field value
+	inMap  bool // parsing a map literal value
+	inInit bool // a constant or field default, which a keyword on the next line ends
+	inList bool // elements of an array literal, separated by blanks
+	// inArrow is set for the operand of `<-`.
+	inArrow bool
+	depth   int
+	closes  []int32 // the closing token of each opening one, made on demand
+}
+
+const (
+	maxDepth = 400
+	maxChain = 20000 // operators or calls in a row
+)
+
+func (p *parser) tok() Token { return p.toks[p.i] }
+func (p *parser) k() Kind    { return p.toks[p.i].Kind }
+func (p *parser) nl() bool   { return p.toks[p.i].NL }
+func (p *parser) pos() int32 { return p.toks[p.i].Pos }
+func (p *parser) prevEnd() int32 {
+	if p.i == 0 {
+		return 0
+	}
+	return p.toks[p.i-1].End
+}
+
+func (p *parser) peek(n int) Token {
+	if p.i+n < len(p.toks) {
+		return p.toks[p.i+n]
+	}
+	return p.toks[len(p.toks)-1]
+}
+
+func (p *parser) next() Token {
+	t := p.toks[p.i]
+	if p.i < len(p.toks)-1 {
+		p.i++
+	}
+	return t
+}
+
+func (p *parser) text(t Token) string { return p.src[t.Pos:t.End] }
+
+func (p *parser) got(k Kind) bool {
+	if p.k() == k {
+		p.next()
+		return true
+	}
+	return false
+}
+
+func (p *parser) span(from int32) Span { return Span{from, max(from, p.prevEnd())} }
+
+// attached reports whether no blank separates the current token from the last.
+func (p *parser) attached() bool { return p.i > 0 && p.pos() == p.prevEnd() }
+
+func (p *parser) errorAt(pos, end int32, msg string) {
+	if n := len(p.errs); n > 0 && p.errs[n-1].Pos == pos {
+		return // one error per place: later ones are consequences
+	}
+	p.errs = append(p.errs, Error{pos, end, msg})
+}
+
+func (p *parser) unexpected(want string) {
+	t := p.tok()
+	if t.Kind == EOF || t.NL && p.i > 0 {
+		// The missing piece belongs at the end of the previous line.
+		e := p.prevEnd()
+		p.errorAt(max(0, e-1), e, "expected "+want)
+		return
+	}
+	p.errorAt(t.Pos, t.End, "unexpected `"+p.describe(t)+"`, expected "+want)
+}
+
+func (p *parser) describe(t Token) string {
+	s := p.text(t)
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		s = s[:i]
+	}
+	if len(s) > 30 {
+		s = s[:30] + "..."
+	}
+	return s
+}
+
+func (p *parser) want(k Kind) bool {
+	if p.got(k) {
+		return true
+	}
+	p.unexpected("`" + k.String() + "`")
+	return false
+}
+
+func (p *parser) skipSemis() {
+	for p.k() == Semi {
+		p.next()
+	}
+}
+
+// within runs f as if outside of any header, as inside brackets.
+func (p *parser) within(f func()) {
+	h, e, m, in, li, ar := p.hdr, p.inEnum, p.inMap, p.inInit, p.inList, p.inArrow
+	p.hdr, p.inEnum, p.inMap, p.inInit, p.inList, p.inArrow = noHeader, false, false, false, false, false
+	f()
+	p.hdr, p.inEnum, p.inMap, p.inInit, p.inList, p.inArrow = h, e, m, in, li, ar
+}
+
+func (p *parser) withHeader(h header, f func()) {
+	old, li := p.hdr, p.inList
+	p.hdr, p.inList = h, false
+	f()
+	p.hdr, p.inList = old, li
+}
+
+func isTypeName(s string) bool {
+	s = strings.TrimLeft(s, "_@")
+	return s != "" && s[0] >= 'A' && s[0] <= 'Z'
+}
+
+func (p *parser) ident() *Ident {
+	t := p.next()
+	return &Ident{exprNode{Span{t.Pos, t.End}}, p.text(t)}
+}
+
+// name parses a name, accepting keywords, which V allows in most name positions.
+func (p *parser) name(what string) *Ident {
+	if k := p.k(); k == Name || k.IsKeyword() && !p.nl() {
+		return p.ident()
+	}
+	p.unexpected(what)
+	e := p.prevEnd()
+	return &Ident{exprNode{Span{e, e}}, ""}
+}
+
+func (p *parser) indent(off int32) int {
+	i := strings.LastIndexByte(p.src[:off], '\n') + 1
+	n := 0
+	for i < len(p.src) && (p.src[i] == '\t' || p.src[i] == ' ') {
+		i++
+		n++
+	}
+	return n
+}
+
+// atColumn0 reports whether the current token starts its line without indentation.
+func (p *parser) atColumn0() bool {
+	t := p.tok()
+	return t.NL && (t.Pos == 0 || p.src[t.Pos-1] == '\n')
+}
+
+// startsDecl reports whether the current token can only start a declaration, so
+// that a block missing its brace ends before it instead of swallowing the file.
+func (p *parser) startsDecl() bool {
+	if !p.atColumn0() {
+		return false
+	}
+	switch p.k() {
+	case KwFn:
+		n := p.peek(1).Kind
+		if n == Name || n.IsKeyword() {
+			return true
+		}
+		if n != LParen { // fn (r T) name(
+			return false
+		}
+		depth := 0
+		for j := 1; j < 60; j++ {
+			switch p.peek(j).Kind {
+			case LParen:
+				depth++
+			case RParen:
+				if depth--; depth == 0 {
+					n := p.peek(j + 1)
+					return n.Kind == Name && !n.NL && p.peek(j+2).Kind == LParen
+				}
+			case EOF:
+				return false
+			}
+		}
+		return false
+	case KwPub:
+		n := p.peek(1).Kind
+		return n != Colon && n != KwMut
+	case KwConst, KwInterface, KwImport, KwModule, KwGlobal:
+		return p.peek(1).Kind != Colon && p.peek(1).Kind != KwMut
+	case KwStruct, KwEnum, KwUnion, KwType:
+		return p.peek(1).Kind == Name
+	case AttrOpen:
+		return true
+	}
+	return false
+}
+
+func (p *parser) attrs() (out []*Attr) {
+	for p.k() == AttrOpen {
+		start := p.pos()
+		p.next()
+		a := &Attr{}
+		out = append(out, a)
+		depth := 1
+		first := true // at the beginning of an attribute
+		for depth > 0 && p.k() != EOF {
+			if depth == 1 && first && p.customAttr() {
+				a.Uses = append(a.Uses, p.attrUse())
+				first = false
+				continue
+			}
+			if p.nl() && p.startsDecl() { // the bracket is not closed yet
+				p.unexpected("`]`")
+				a.Span = p.span(start)
+				return out
+			}
+			first = p.k() == Semi || p.k() == Comma
+			switch p.k() {
+			case LBrack, AttrOpen, HashLBrack:
+				depth++
+			case RBrack:
+				depth--
+			case LBrace, RBrace:
+				p.unexpected("`]`")
+				a.Span = p.span(start)
+				return out
+			}
+			p.next()
+		}
+		a.Span = p.span(start)
+		p.skipSemis()
+	}
+	return out
+}
+
+// customAttr reports whether the name of a type comes next, perhaps after that of
+// its module.
+func (p *parser) customAttr() bool {
+	i := 0
+	for p.peek(i).Kind == Name && p.peek(i+1).Kind == Dot {
+		i += 2
+	}
+	t := p.peek(i)
+	return t.Kind == Name && isTypeName(p.text(t)) || i > 0 && t.Kind != Name
+}
+
+func (p *parser) attrUse() *StructLit {
+	start := p.pos()
+	var name Expr = p.ident()
+	for p.k() == Dot {
+		p.next()
+		sel := &Selector{X: name, Sel: p.name("the name of an attribute")}
+		sel.Span = p.span(start)
+		name = sel
+	}
+	use := &StructLit{Type: name, LBrace: p.prevEnd()}
+	switch p.k() {
+	case LParen:
+		call := p.call(name).(*Call)
+		use.LBrace, use.Fields = call.LParen, call.Args
+	case Colon:
+		p.next()
+		use.LBrace = p.prevEnd()
+		if p.k() != RBrack && p.k() != Semi && p.k() != EOF {
+			use.Fields = []*Arg{p.arg()}
+		}
+	}
+	use.Span = p.span(start)
+	return use
+}
+
+// Declarations.
+
+func (p *parser) file(f *File) {
+	for {
+		p.skipSemis()
+		if p.k() == EOF {
+			return
+		}
+		before := p.i
+		d := p.topLevel()
+		f.Decls = append(f.Decls, d)
+		switch d := d.(type) {
+		case *ModuleDecl:
+			if f.Module == nil {
+				f.Module = d
+			}
+		case *ImportDecl:
+			f.Imports = append(f.Imports, d)
+		case *ComptimeIfDecl:
+			for _, b := range d.If.Branches {
+				for _, s := range b.Body.Stmts {
+					if imp, ok := s.(*ImportDecl); ok {
+						f.Imports = append(f.Imports, imp)
+					}
+				}
+			}
+		}
+		if p.i == before {
+			t := p.next()
+			p.errorAt(t.Pos, t.End, "unexpected `"+p.describe(t)+"`")
+		}
+	}
+}
+
+func (p *parser) topLevel() Stmt {
+	start := p.pos()
+	attrs := p.attrs()
+	pub := false
+	if p.k() == KwPub {
+		p.next()
+		pub = true
+	}
+	comptime := p.k() == Name && p.peek(1).Kind == KwFn && !p.peek(1).NL && p.text(p.tok()) == "comptime"
+	if comptime {
+		p.next()
+	}
+	switch p.k() {
+	case KwModule:
+		if p.peek(1).Kind == Name || p.peek(1).Kind.IsKeyword() || p.peek(1).NL {
+			p.next()
+			m := &ModuleDecl{Attrs: attrs, Name: p.name("module name")}
+			m.Span = p.span(start)
+			return m
+		}
+	case KwImport:
+		return p.importDecl()
+	case KwConst:
+		return p.constDecl(start, attrs, pub)
+	case KwGlobal:
+		return p.globalDecl(start, attrs)
+	case KwEnum:
+		return p.enumDecl(start, attrs, pub)
+	case KwStruct, KwUnion:
+		return p.structDecl(start, attrs, pub, false)
+	case KwInterface:
+		return p.interfaceDecl(start, attrs, pub)
+	case KwType:
+		if n := p.peek(1).Kind; n == Name {
+			return p.typeDecl(start, attrs, pub)
+		}
+	case KwFn:
+		if p.isFnDecl() {
+			d := p.fnDecl(start, attrs, pub)
+			d.Comptime = comptime
+			return d
+		}
+	case Dollar:
+		if p.peek(1).Kind == KwIf {
+			x := p.ifExpr(true, p.declBlock)
+			return &ComptimeIfDecl{stmtNode{x.Span}, x}
+		}
+		if p.peek(1).Kind == KwMatch {
+			x := p.matchExpr(true, p.declBlock)
+			return &ExprStmt{stmtNode{x.Span}, x}
+		}
+	}
+	if pub {
+		p.unexpected("a declaration after `pub`")
+		if p.nl() {
+			return &BadStmt{stmtNode{p.span(start)}}
+		}
+	}
+	return p.stmt()
+}
+
+// isFnDecl tells `fn (r T) name()` from the function literal `fn (x int) {}`.
+func (p *parser) isFnDecl() bool {
+	n := p.peek(1).Kind
+	if n != LParen {
+		return n == Name || n.IsKeyword() || n == EOF || p.peek(1).NL
+	}
+	depth := 0
+	for j := 1; ; j++ {
+		switch t := p.peek(j); t.Kind {
+		case LParen, LBrack, LBrace:
+			depth++
+		case RParen, RBrack, RBrace:
+			if depth--; depth == 0 {
+				a, b := p.peek(j+1), p.peek(j+2)
+				switch {
+				case a.Kind == Name || a.Kind.IsKeyword():
+					return b.Kind == LParen || b.Kind == LBrack && b.Pos == a.End
+				case a.Kind >= Not && a.Kind <= Dec:
+					return b.Kind == LParen
+				case a.Kind == LBrack:
+					return b.Kind == RBrack && (p.peek(j+3).Kind == LParen || p.peek(j+3).Kind == Assign)
+				}
+				return false
+			}
+		case EOF:
+			return false
+		}
+	}
+}
+
+func (p *parser) declBlock() *Block {
+	return p.blockOf(p.topLevel)
+}
+
+func (p *parser) importDecl() Stmt {
+	start := p.pos()
+	p.next()
+	d := &ImportDecl{}
+	if p.nl() {
+		p.unexpected("module name")
+		d.Span = p.span(start)
+		return d
+	}
+	d.Path = append(d.Path, p.name("module name"))
+	for p.k() == Dot && !p.nl() {
+		p.next()
+		d.Path = append(d.Path, p.name("module name"))
+	}
+	if p.k() == KwAs && !p.nl() {
+		p.next()
+		d.Alias = p.name("import alias")
+	}
+	if p.k() == LBrace && !p.nl() {
+		p.next()
+		for p.k() != RBrace && p.k() != EOF && !p.startsDecl() {
+			before := p.i
+			if p.k() == Name || p.k().IsKeyword() {
+				d.Syms = append(d.Syms, p.ident())
+			}
+			p.got(Comma)
+			if p.i == before {
+				p.unexpected("name")
+				p.next()
+			}
+		}
+		p.want(RBrace)
+	}
+	d.Span = p.span(start)
+	return d
+}
+
+func (p *parser) constDecl(start int32, attrs []*Attr, pub bool) Stmt {
+	p.next()
+	d := &ConstDecl{Attrs: attrs, Pub: pub}
+	spec := func() {
+		s := &ConstSpec{Attrs: p.attrs()}
+		from := p.pos()
+		s.Name = p.name("constant name")
+		foreign := false
+		for p.k() == Dot && p.attached() { // const C.X int
+			p.next()
+			s.Name = p.name("constant name")
+			foreign = true
+		}
+		if foreign && p.k() != Assign {
+			if !p.nl() && p.startsType() {
+				p.typ()
+			}
+		} else if p.want(Assign) {
+			s.Value = p.initExpr()
+		}
+		s.Span = p.span(from)
+		d.Specs = append(d.Specs, s)
+	}
+	if p.k() == LParen {
+		p.next()
+		p.list(RParen, spec)
+	} else {
+		spec()
+	}
+	d.Span = p.span(start)
+	return d
+}
+
+func (p *parser) initExpr() Expr {
+	old := p.inInit
+	p.inInit = true
+	x := p.expr(precLowest)
+	p.inInit = old
+	return x
+}
+
+// list parses entries until end, always making progress.
+func (p *parser) list(end Kind, entry func()) {
+	for {
+		p.skipSemis()
+		if p.k() == end {
+			p.next()
+			return
+		}
+		if p.k() == EOF || p.startsDecl() && p.k() != AttrOpen {
+			p.unexpected("`" + end.String() + "`")
+			return
+		}
+		before := p.i
+		entry()
+		if p.i == before {
+			t := p.next()
+			p.errorAt(t.Pos, t.End, "unexpected `"+p.describe(t)+"`")
+		}
+	}
+}
+
+func (p *parser) globalDecl(start int32, attrs []*Attr) Stmt {
+	p.next()
+	d := &GlobalDecl{Attrs: attrs}
+	spec := func() {
+		p.attrs()
+		from := p.pos()
+		for p.k() == KwVolatile || p.k() == KwMut || p.k() == KwConst || p.k() == KwPub {
+			p.next()
+		}
+		s := &GlobalSpec{Name: p.name("variable name")}
+		for p.k() == Dot && p.attached() {
+			p.next()
+			s.Name = p.name("variable name")
+		}
+		if p.k() != Assign && !p.nl() && p.startsType() {
+			s.Type = p.typ()
+		}
+		if p.got(Assign) {
+			s.Value = p.initExpr()
+		}
+		p.attrsInline()
+		s.Span = p.span(from)
+		d.Specs = append(d.Specs, s)
+	}
+	if p.k() == LParen {
+		p.next()
+		p.list(RParen, spec)
+	} else {
+		spec()
+	}
+	d.Span = p.span(start)
+	return d
+}
+
+// attrsInline parses the attributes that follow a field on its line.
+func (p *parser) attrsInline() []*Attr {
+	if p.k() == AttrOpen && !p.nl() {
+		return p.attrs()
+	}
+	return nil
+}
+
+func (p *parser) enumDecl(start int32, attrs []*Attr, pub bool) Stmt {
+	p.next()
+	d := &EnumDecl{Attrs: attrs, Pub: pub, Name: p.name("enum name")}
+	for p.k() == Dot && p.attached() {
+		p.next()
+		d.Name = p.name("enum name")
+	}
+	if p.got(KwAs) {
+		d.Base = p.typ()
+	}
+	if p.want(LBrace) {
+		var field func()
+		field = func() {
+			if p.k() == Dollar && p.peek(1).Kind == KwIf {
+				p.comptimeFields(field)
+				return
+			}
+			attrs := p.attrs()
+			if p.k() != Name && !p.k().IsKeyword() {
+				return
+			}
+			f := &EnumField{Attrs: attrs, Name: p.ident()}
+			if p.got(Assign) {
+				old := p.inEnum
+				p.inEnum = true
+				f.Value = p.initExpr()
+				p.inEnum = old
+			}
+			f.Attrs = append(f.Attrs, p.attrsInline()...)
+			f.Span = p.span(f.Name.P)
+			d.Fields = append(d.Fields, f)
+			p.got(Comma)
+		}
+		p.list(RBrace, field)
+	}
+	d.Span = p.span(start)
+	return d
+}
+
+// comptimeFields parses `$if cond { fields } $else { fields }` inside a body of
+// fields. Every branch contributes its fields.
+func (p *parser) comptimeFields(field func()) {
+	for {
+		p.next() // $
+		p.next() // if or else
+		if p.k() == Dollar && p.peek(1).Kind == KwIf {
+			p.next()
+			p.next()
+		}
+		if p.k() != LBrace {
+			p.withHeader(strictHeader, func() { p.expr(precLowest) })
+		}
+		if p.want(LBrace) {
+			p.list(RBrace, field)
+		}
+		if p.k() != Dollar || p.peek(1).Kind != KwElse {
+			return
+		}
+	}
+}
+
+func (p *parser) lang(name **Ident) string {
+	lang := ""
+	if (*name).Name == "C" || (*name).Name == "JS" || (*name).Name == "WASM" {
+		if p.k() == Dot {
+			lang = (*name).Name
+			p.next()
+			*name = p.name("name")
+			for p.k() == Dot && p.attached() { // JS.Foo.bar
+				p.next()
+				*name = p.name("name")
+			}
+		}
+	}
+	return lang
+}
+
+func (p *parser) typeParams() (out []*Ident) {
+	if p.k() != LBrack || p.nl() {
+		return nil
+	}
+	p.next()
+	for p.k() != RBrack && p.k() != EOF {
+		switch p.k() {
+		case Name:
+			out = append(out, p.ident())
+			if p.k() == Colon || p.k() == KwIs { // constraint
+				p.next()
+			}
+			for p.k() != Comma && p.k() != RBrack && p.k() != EOF && !p.nl() {
+				before := p.i
+				p.typ()
+				p.got(Pipe)
+				if p.i == before {
+					break
+				}
+			}
+		case Lifetime:
+			p.next()
+		default:
+			p.unexpected("type parameter")
+			if p.k() == LParen || p.k() == LBrace || p.nl() {
+				return out
+			}
+			p.next()
+		}
+		if !p.got(Comma) {
+			break
+		}
+	}
+	p.want(RBrack)
+	return out
+}
+
+// structDecl parses a struct or union. Only one written as a type may lack a
+// name, and then d.Name is nil.
+func (p *parser) structDecl(start int32, attrs []*Attr, pub, isType bool) *StructDecl {
+	d := &StructDecl{Attrs: attrs, Pub: pub, Union: p.next().Kind == KwUnion}
+	if !isType || p.k() != LBrace {
+		d.Name = p.name("struct name")
+		d.Lang = p.lang(&d.Name)
+		d.TypeParams = p.typeParams()
+		if p.k() == Name && p.text(p.tok()) == "implements" {
+			p.next()
+			for {
+				d.Implements = append(d.Implements, p.typ())
+				if !p.got(Comma) {
+					break
+				}
+			}
+		}
+	}
+	if p.k() == LBrace {
+		p.next()
+		d.Fields, _ = p.fields(false)
+	} else if d.Lang == "" {
+		p.unexpected("`{`")
+	}
+	d.Span = p.span(start)
+	return d
+}
+
+func (p *parser) fields(isInterface bool) (fields []*Field, methods []*FnDecl) {
+	mut, pub := false, false
+	var entry func()
+	entry = func() {
+		// Access modifiers: `mut:`, `pub:`, `pub mut:`, `__global:`, `module:`.
+		switch k, k1, k2 := p.k(), p.peek(1).Kind, p.peek(2).Kind; {
+		case k == KwPub && k1 == KwMut && k2 == Colon:
+			p.i += 3
+			mut, pub = true, true
+			return
+		case k1 == Colon && (k == KwPub || k == KwMut || k == KwGlobal || k == KwModule):
+			p.i += 2
+			mut, pub = k != KwPub && k != KwModule, k == KwPub || k == KwGlobal
+			return
+		case k == KwModule && k1 == KwMut && k2 == Colon:
+			p.i += 3
+			mut, pub = true, false
+			return
+		case k == Dollar && k1 == KwIf:
+			p.comptimeFields(entry)
+			return
+		}
+		// Modifiers of a single field: `pub mut b int`.
+		for k := p.k(); (k == KwPub || k == KwMut) && !p.peek(1).NL && (p.peek(1).Kind == KwMut ||
+			p.peek(1).Kind == Name && !p.peek(2).NL && p.peek(2).Kind != Assign && p.peek(2).Kind != AttrOpen); k = p.k() {
+			oldMut, oldPub := mut, pub
+			defer func() { mut, pub = oldMut, oldPub }()
+			mut, pub = mut || k == KwMut, pub || k == KwPub
+			p.next()
+		}
+		attrs := p.attrs()
+		from := p.pos()
+		if len(attrs) > 0 {
+			from = attrs[0].P
+		}
+		f := &Field{Mut: mut, Pub: pub, Attrs: attrs}
+		t, n := p.tok(), p.peek(1)
+		named := t.Kind == Name || t.Kind.IsKeyword() && (t.Kind != KwFn || n.Kind == Name) && t.Kind != KwStruct
+		switch {
+		case isInterface && named && (n.Kind == LParen || n.Kind == LBrack && n.Pos == t.End && p.peek(3).Kind != Dot) &&
+			(n.Kind == LParen || !isTypeName(p.text(t))):
+			m := &FnDecl{Attrs: attrs, Pub: true, Name: p.ident()}
+			p.signature(m)
+			m.Sig = p.span(from)
+			m.Attrs = append(m.Attrs, p.attrsInline()...)
+			m.Span = p.span(from)
+			methods = append(methods, m)
+			return
+		case named && !(n.NL || n.Kind == RBrace || n.Kind == Dot || n.Kind == AttrOpen || n.Kind == Semi || n.Kind == Assign ||
+			n.Kind == Comma || n.Kind == EOF || n.Kind == LBrack && n.Pos == t.End):
+			f.Name = p.ident()
+			f.Type = p.typ()
+		case named || t.Kind == Amp:
+			f.Type = p.typ()
+			if x, ok := f.Type.(*Ident); ok && !isTypeName(x.Name) {
+				// `count` alone: the type has not been typed yet.
+				f.Name = x
+				f.Type = &BadExpr{exprNode{Span{x.E, x.E}}}
+				p.errorAt(x.P, x.E, "expected a type for field `"+x.Name+"`")
+			}
+		default:
+			return
+		}
+		f.Attrs = append(f.Attrs, p.attrsInline()...)
+		if p.k() == Assign && !p.nl() {
+			p.next()
+			f.Default = p.initExpr()
+		}
+		f.Attrs = append(f.Attrs, p.attrsInline()...)
+		f.Span = p.span(from)
+		fields = append(fields, f)
+		p.got(Comma)
+	}
+	p.within(func() { p.list(RBrace, entry) })
+	return fields, methods
+}
+
+func (p *parser) interfaceDecl(start int32, attrs []*Attr, pub bool) Stmt {
+	p.next()
+	d := &InterfaceDecl{Attrs: attrs, Pub: pub, Name: p.name("interface name")}
+	d.Lang = p.lang(&d.Name)
+	d.TypeParams = p.typeParams()
+	if p.want(LBrace) {
+		fields, methods := p.fields(true)
+		d.Methods = methods
+		for _, f := range fields {
+			if f.Name == nil {
+				d.Embeds = append(d.Embeds, f.Type)
+			} else {
+				d.Fields = append(d.Fields, f)
+			}
+		}
+	}
+	d.Span = p.span(start)
+	return d
+}
+
+func (p *parser) typeDecl(start int32, attrs []*Attr, pub bool) Stmt {
+	p.next()
+	d := &TypeDecl{Attrs: attrs, Pub: pub, Name: p.name("type name")}
+	d.Lang = p.lang(&d.Name)
+	d.TypeParams = p.typeParams()
+	if p.want(Assign) {
+		p.got(Pipe)
+		for {
+			v := p.typ()
+			if p.k() == LParen && !p.nl() { // named variant: Circle(f64)
+				p.next()
+				call := &Call{Fn: v, LParen: p.prevEnd() - 1}
+				p.within(func() {
+					for p.k() != RParen && p.k() != EOF && !p.nl() {
+						call.Args = append(call.Args, &Arg{X: p.typ()})
+						if !p.got(Comma) {
+							break
+						}
+					}
+				})
+				p.want(RParen)
+				call.RParen = p.prevEnd() - 1
+				call.Span = p.span(int32(v.Pos()))
+				v = call
+			}
+			d.Variants = append(d.Variants, v)
+			if !p.got(Pipe) {
+				break
+			}
+		}
+	}
+	d.Span = p.span(start)
+	return d
+}
+
+func (p *parser) fnDecl(start int32, attrs []*Attr, pub bool) *FnDecl {
+	sig := p.pos()
+	p.next()
+	d := &FnDecl{Attrs: attrs, Pub: pub}
+	if p.k() == LParen {
+		params := p.params()
+		if len(params) > 0 {
+			d.Receiver = params[0]
+		}
+	}
+	if k := p.k(); d.Receiver != nil && k >= Not && k <= Dec {
+		d.Name = p.ident()
+	} else if d.Receiver != nil && k == LBrack && p.peek(1).Kind == RBrack {
+		from := p.pos()
+		p.i += 2
+		p.got(Assign)
+		s := p.span(from)
+		d.Name = &Ident{exprNode{s}, s.Text(p.src)}
+	} else {
+		d.Name = p.name("function name")
+		d.Lang = p.lang(&d.Name)
+		if d.Lang == "" && p.k() == Dot { // fn Type.name()
+			p.next()
+			d.Static = d.Name
+			d.Name = p.name("function name")
+		}
+	}
+	if p.k() == LBrack && p.attached() {
+		d.TypeParams = p.typeParams()
+	}
+	p.signature(d)
+	d.Sig = p.span(sig)
+	d.Contracts = p.contracts()
+	if p.k() == LBrace && (!p.nl() || d.Lang == "") {
+		p.within(func() { d.Body = p.block() })
+	}
+	d.Span = p.span(start)
+	return d
+}
+
+func (p *parser) atContract() bool {
+	if p.k() != Name || p.peek(1).Kind == Dot {
+		return false
+	}
+	switch p.text(p.tok()) {
+	case "requires", "ensures", "decreases", "modifies":
+		return true
+	}
+	return false
+}
+
+// contracts parses the conditions between a signature and its body.
+func (p *parser) contracts() (out []Expr) {
+	if !p.atContract() {
+		return nil
+	}
+	p.withHeader(strictHeader, func() {
+		for p.k() != LBrace && p.k() != EOF && !p.startsDecl() {
+			before := p.i
+			if p.atContract() {
+				p.next()
+			} else if p.k() == Semi || p.k() == Comma {
+				p.next()
+			} else {
+				out = append(out, p.expr(precLowest))
+			}
+			if p.i == before {
+				break
+			}
+		}
+	})
+	return out
+}
+
+func (p *parser) signature(d *FnDecl) {
+	if p.k() == LBrack {
+		d.TypeParams = p.typeParams()
+	}
+	if p.k() != LParen {
+		p.unexpected("`(`")
+		return
+	}
+	d.Params = p.params()
+	d.Ret = p.result()
+}
+
+// result parses an optional return type on the current line.
+func (p *parser) result() Expr {
+	if !p.nl() && p.startsType() && !p.atContract() {
+		return p.typ()
+	}
+	return nil
+}
+
+func (p *parser) params() (out []*Param) {
+	p.next() // (
+	p.within(func() {
+		for {
+			p.skipSemis()
+			if p.k() == RParen || p.k() == EOF || p.k() == LBrace || p.k() == RBrace || p.startsDecl() {
+				break
+			}
+			before := p.i
+			out = append(out, p.param())
+			if !p.got(Comma) && p.k() != RParen && p.k() != Semi && !p.nl() {
+				p.unexpected("`,` or `)`")
+				if p.i == before {
+					p.next()
+				}
+			}
+			if p.i == before {
+				break
+			}
+		}
+	})
+	p.want(RParen)
+	// In `a, b int` the names without a type share the next one.
+	for i := len(out) - 2; i >= 0; i-- {
+		q := out[i]
+		x, ok := q.Type.(*Ident)
+		if q.Name == nil && ok && !isTypeName(x.Name) && out[i+1].Name != nil && !basicTypes[x.Name] {
+			q.Name, q.Type = x, out[i+1].Type
+		}
+	}
+	return out
+}
+
+var basicTypes = map[string]bool{
+	"int": true, "i8": true, "i16": true, "i32": true, "i64": true, "isize": true, "u8": true, "u16": true,
+	"u32": true, "u64": true, "usize": true, "f32": true, "f64": true, "bool": true, "string": true, "rune": true,
+	"voidptr": true, "byteptr": true, "charptr": true, "char": true, "byte": true, "any": true, "map": true,
+	"chan": true, "thread": true,
+}
+
+func (p *parser) param() *Param {
+	from := p.pos()
+	p.attrs()
+	q := &Param{}
+	for {
+		if k := p.k(); (k == KwMut || k == KwShared || k == KwAtomic || k == KwStatic || k == KwVolatile) &&
+			p.peek(1).Kind != Comma && p.peek(1).Kind != RParen {
+			// `shared T` without a name is a type.
+			if n := p.peek(2).Kind; k == KwShared && (n == Comma || n == RParen) {
+				break
+			}
+			// In `shared []T` it is the name.
+			if n := p.peek(1).Kind; k == KwShared && (n == LBrack || n == Amp || n == Question) {
+				break
+			}
+			q.Mut = q.Mut || k != KwVolatile
+			p.next()
+			continue
+		}
+		break
+	}
+	t, n := p.tok(), p.peek(1)
+	named := t.Kind == Name || t.Kind.IsKeyword() && t.Kind != KwFn && t.Kind != KwStruct && t.Kind != KwNone
+	if named {
+		s := p.text(t)
+		switch {
+		case n.Kind == Comma || n.Kind == RParen || n.Kind == EOF || n.Kind == Dot || n.Kind == LBrace:
+			named = false
+		case n.Kind == LBrack && n.Pos == t.End:
+			named = false
+		case s == "chan" && n.Kind != KwFn, s == "thread" && !q.Mut:
+			named = false
+		}
+	}
+	if named {
+		q.Name = p.ident()
+	}
+	if p.startsType() {
+		q.Type = p.typ()
+	} else {
+		p.unexpected("a type")
+		q.Type = &BadExpr{exprNode{Span{p.prevEnd(), p.prevEnd()}}}
+	}
+	q.Span = p.span(from)
+	return q
+}
+
+// Types.
+
+func (p *parser) startsType() bool {
+	switch p.k() {
+	case Name, Amp, AndAnd, Question, Not, LBrack, LParen, Ellipsis, Dollar, Star, Lifetime,
+		KwFn, KwStruct, KwShared, KwAtomic, KwTypeOf, KwNone, KwUnion, KwVolatile, KwMut, KwType:
+		return true
+	}
+	return false
+}
+
+func (p *parser) typ() Expr {
+	start := p.pos()
+	p.depth++
+	defer func() { p.depth-- }()
+	if p.depth > maxDepth {
+		return p.bad("a simpler type")
+	}
+	switch k := p.k(); k {
+	case Lifetime:
+		p.next()
+		return p.typ()
+	case Amp, Star, Ellipsis, KwShared, KwAtomic, KwVolatile, KwMut:
+		p.next()
+		if k == Ellipsis && p.k() == RParen { // fn C.printf(...)
+			return &PrefixType{exprNode{p.span(start)}, k, nil}
+		}
+		x := p.typ()
+		return &PrefixType{exprNode{p.span(start)}, k, x}
+	case AndAnd:
+		p.next()
+		x := p.typ()
+		s := p.span(start)
+		return &PrefixType{exprNode{s}, Amp, &PrefixType{exprNode{Span{start + 1, s.E}}, Amp, x}}
+	case Question, Not:
+		p.next()
+		if p.nl() || !p.startsType() || p.k() == Not || p.k() == Question {
+			return &PrefixType{exprNode{p.span(start)}, k, nil}
+		}
+		x := p.typ()
+		return &PrefixType{exprNode{p.span(start)}, k, x}
+	case LBrack:
+		p.next()
+		var n Expr
+		if p.k() == DotDot { // [..]T counts its elements
+			from := p.next().Pos
+			n = &Range{exprNode: exprNode{p.span(from)}}
+		} else if p.k() != RBrack {
+			p.within(func() { n = p.expr(precLowest) })
+		}
+		p.want(RBrack)
+		if p.nl() || !p.startsType() {
+			p.unexpected("an element type")
+			return &ArrayType{exprNode{p.span(start)}, n, &BadExpr{exprNode{Span{p.prevEnd(), p.prevEnd()}}}}
+		}
+		el := p.typ()
+		return &ArrayType{exprNode{p.span(start)}, n, el}
+	case LParen:
+		p.next()
+		t := &TupleType{}
+		for p.k() != RParen && p.k() != EOF && p.startsType() {
+			t.Elems = append(t.Elems, p.typ())
+			if !p.got(Comma) {
+				break
+			}
+		}
+		p.want(RParen)
+		t.Span = p.span(start)
+		return t
+	case KwFn:
+		p.next()
+		if p.k() == LBrack {
+			p.typeParams()
+		}
+		t := &FnType{}
+		if p.k() == LParen {
+			t.Params = p.params()
+			t.Ret = p.result()
+		} else {
+			p.unexpected("`(`")
+		}
+		t.Span = p.span(start)
+		return t
+	case KwStruct, KwUnion:
+		d := p.structDecl(start, nil, false, true)
+		return &StructType{exprNode{d.Span}, d}
+	case Dollar:
+		p.next()
+		t := &ComptimeType{Name: p.name("a compile-time type")}
+		if p.k() == LParen && p.attached() { // $comptime(f(x))
+			p.next()
+			p.within(func() {
+				for p.k() != RParen && p.k() != EOF && !p.startsDecl() {
+					t.Args = append(t.Args, p.expr(precLowest))
+					if !p.got(Comma) {
+						break
+					}
+				}
+			})
+			p.want(RParen)
+		}
+		t.Span = p.span(start)
+		return t
+	case KwNone, KwNil:
+		t := p.next()
+		return &Lit{exprNode{Span{t.Pos, t.End}}, k, p.text(t)}
+	case KwTypeOf:
+		x := p.builtinExpr()
+		return p.typePath(x)
+	case String: // C types spelled as text
+		return p.stringLit()
+	}
+	if p.k() != Name && !p.k().IsKeyword() {
+		return p.bad("a type")
+	}
+	id := p.ident()
+	switch id.Name {
+	case "map":
+		if p.k() == LBrack && p.attached() {
+			p.next()
+			m := &MapType{}
+			m.Key = p.typ()
+			p.want(RBrack)
+			if !p.nl() && p.startsType() {
+				m.Val = p.typ()
+			} else {
+				p.unexpected("a value type")
+				m.Val = &BadExpr{exprNode{Span{p.prevEnd(), p.prevEnd()}}}
+			}
+			m.Span = p.span(start)
+			return m
+		}
+	case "chan", "thread":
+		if !p.nl() && !p.attached() && p.startsType() && (p.k() != LParen || id.Name == "thread") {
+			el := p.typ()
+			return &ChanType{exprNode{p.span(start)}, el, id.Name == "thread"}
+		}
+		return &ChanType{exprNode{p.span(start)}, nil, id.Name == "thread"}
+	}
+	if p.k() == LBrace && p.attached() && p.peek(1).Kind == Name && p.text(p.peek(1)) == "packed" {
+		p.skipBraces() // u7{packed: true}
+	}
+	if basicTypes[id.Name] && p.k() == LBrack { // [2]int[1, 2]
+		return id
+	}
+	return p.typePath(id)
+}
+
+// typePath parses the rest of mod.Type[Args].
+func (p *parser) typePath(x Expr) Expr {
+	start := int32(x.Pos())
+	for {
+		switch {
+		case p.k() == Dot && p.attached():
+			p.next()
+			if p.nl() || p.k() != Name && !p.k().IsKeyword() {
+				p.unexpected("a type name")
+				e := p.prevEnd()
+				return &Selector{exprNode{p.span(start)}, x, &Ident{exprNode{Span{e, e}}, ""}}
+			}
+			sel := p.ident()
+			x = &Selector{exprNode{p.span(start)}, x, sel}
+		case p.k() == LBrack && p.attached():
+			p.next()
+			ix := &Index{X: x}
+			for p.k() != RBrack && p.k() != EOF {
+				if p.k() == Lifetime {
+					p.next()
+				} else if k := p.k(); k == Number || k == String || k == Rune {
+					ix.Args = append(ix.Args, p.expr(precLowest))
+				} else if !p.startsType() {
+					break
+				} else {
+					ix.Args = append(ix.Args, p.typ())
+				}
+				if !p.got(Comma) {
+					break
+				}
+			}
+			p.want(RBrack)
+			ix.Span = p.span(start)
+			x = ix
+		default:
+			return x
+		}
+	}
+}
+
+func (p *parser) bad(want string) *BadExpr {
+	p.unexpected(want)
+	e := p.prevEnd()
+	if t := p.tok(); !t.NL && t.Kind != EOF {
+		e = t.Pos
+	}
+	return &BadExpr{exprNode{Span{e, e}}}
+}
+
+// Statements.
+
+func (p *parser) block() *Block { return p.blockOf(p.stmt) }
+
+func (p *parser) blockOf(stmt func() Stmt) *Block {
+	b := &Block{RBrace: -1}
+	b.P = p.pos()
+	if !p.want(LBrace) {
+		b.P, b.E = p.prevEnd(), p.prevEnd()
+		return b
+	}
+	p.within(func() {
+		for {
+			p.skipSemis()
+			if p.k() == RBrace {
+				b.RBrace = p.pos()
+				p.next()
+				return
+			}
+			if p.k() == EOF || p.startsDecl() {
+				p.errorAt(b.P, b.P+1, "this `{` is never closed")
+				return
+			}
+			before := p.i
+			b.Stmts = append(b.Stmts, stmt())
+			if p.i == before {
+				t := p.next()
+				p.errorAt(t.Pos, t.End, "unexpected `"+p.describe(t)+"`")
+			}
+		}
+	})
+	b.Span = p.span(b.P)
+	return b
+}
+
+func (p *parser) stmt() Stmt {
+	p.depth++
+	defer func() { p.depth-- }()
+	start := p.pos()
+	if p.depth > maxDepth {
+		p.unexpected("simpler code")
+		p.next()
+		return &BadStmt{stmtNode{p.span(start)}}
+	}
+	n := p.peek(1)
+	switch k := p.k(); k {
+	case Semi:
+		p.next()
+		return &EmptyStmt{stmtNode{p.span(start)}}
+	case AttrOpen:
+		p.attrs()
+		return p.stmt()
+	case Hash:
+		p.next()
+		return &HashStmt{stmtNode{p.span(start)}}
+	case KwReturn:
+		p.next()
+		r := &Return{}
+		if k := p.k(); k != RBrace && k != Semi && (!p.nl() || k != EOF && p.indent(p.pos()) > p.indent(start)) {
+			r.Results = p.exprList()
+		}
+		r.Span = p.span(start)
+		return r
+	case KwFor:
+		return p.forStmt(nil)
+	case KwBreak, KwContinue, KwGoto:
+		p.next()
+		b := &Branch{Kind: k}
+		if p.k() == Name && !p.nl() {
+			b.Label = p.ident()
+		}
+		b.Span = p.span(start)
+		return b
+	case KwDefer:
+		p.next()
+		d := &Defer{}
+		if p.k() == LParen && !p.nl() { // defer(fn) { }
+			p.next()
+			for p.k() != RParen && p.k() != EOF && p.k() != LBrace {
+				p.next()
+			}
+			p.want(RParen)
+		}
+		d.Body = p.block()
+		d.Span = p.span(start)
+		return d
+	case KwAssert:
+		p.next()
+		a := &Assert{X: p.expr(precLowest)}
+		if p.got(Comma) {
+			a.Msg = p.expr(precLowest)
+		}
+		a.Span = p.span(start)
+		return a
+	case KwAsm:
+		return p.asmStmt()
+	case KwFn:
+		if n.Kind == Name && !n.NL {
+			return p.fnDecl(start, nil, false)
+		}
+	case KwConst:
+		return p.constDecl(start, nil, false)
+	case KwStruct:
+		return p.structDecl(start, nil, false, false)
+	case KwEnum:
+		if n.Kind == Name {
+			return p.enumDecl(start, nil, false)
+		}
+	case KwType:
+		if n.Kind == Name && p.peek(2).Kind == Assign {
+			return p.typeDecl(start, nil, false)
+		}
+	case KwImport:
+		if n.Kind == Name && !n.NL {
+			return p.importDecl()
+		}
+	case Dollar:
+		if n.Kind == KwFor {
+			p.next()
+			return p.forStmt(nil)
+		}
+	case LBrace:
+		if !p.looksMapLit() {
+			return p.block()
+		}
+	case Name:
+		if n.Kind == Colon && !n.NL {
+			id := p.ident()
+			p.next()
+			if p.k() == KwFor {
+				return p.forStmt(id)
+			}
+			return &LabelStmt{stmtNode{p.span(start)}, id}
+		}
+	}
+	return p.simpleStmt(true)
+}
+
+// looksMapLit tells the map literal `{'a': 1}` from a block.
+func (p *parser) looksMapLit() bool {
+	a, b := p.peek(1), p.peek(2)
+	switch a.Kind {
+	case String, Number, Rune:
+		return b.Kind == Colon
+	case Name:
+		return b.Kind == Colon && p.peek(3).Kind != KwFor && !p.peek(3).NL
+	case Dot:
+		return p.peek(3).Kind == Colon
+	case Ellipsis:
+		return true
+	}
+	return false
+}
+
+func (p *parser) exprList() (out []Expr) {
+	for {
+		out = append(out, p.expr(precLowest))
+		if p.k() != Comma {
+			return out
+		}
+		p.next()
+	}
+}
+
+// simpleStmt parses an expression, assignment or definition.
+func (p *parser) simpleStmt(appends bool) Stmt {
+	start := p.pos()
+	var lhs []Expr
+	for {
+		lhs = append(lhs, p.lhsExpr(appends && len(lhs) == 0))
+		if p.k() != Comma {
+			break
+		}
+		p.next()
+		if p.nl() && p.k() == RBrace {
+			break
+		}
+	}
+	op := p.k()
+	if !op.IsAssign() || p.nl() {
+		if len(lhs) == 1 {
+			return &ExprStmt{stmtNode{p.span(start)}, lhs[0]}
+		}
+		// A bare list is the value of a block: `{ a, b }`.
+		return &Return{stmtNode{p.span(start)}, lhs}
+	}
+	p.next()
+	rhs := p.exprList()
+	if op == Define {
+		if vars, ok := p.bindings(lhs); ok {
+			return &DefineStmt{stmtNode{p.span(start)}, vars, rhs}
+		}
+	}
+	return &AssignStmt{stmtNode{p.span(start)}, op, lhs, rhs}
+}
+
+func (p *parser) lhsExpr(appends bool) Expr {
+	start := p.pos()
+	switch k := p.k(); k {
+	case KwMut, KwShared, KwStatic, KwVolatile, KwAtomic:
+		if n := p.peek(1).Kind; k != KwMut && !(n == Name || n == KwMut || n.IsKeyword() && n != KwIn && n != KwIs) {
+			break
+		}
+		p.next()
+		x := p.lhsExpr(false)
+		return &MutExpr{exprNode{p.span(start)}, k, x}
+	}
+	x := p.exprFrom(p.unary(), precLowest, appends)
+	return x
+}
+
+func (p *parser) bindings(lhs []Expr) ([]*Binding, bool) {
+	out := make([]*Binding, 0, len(lhs))
+	for _, x := range lhs {
+		b := &Binding{Span: Span{int32(x.Pos()), int32(x.End())}}
+		for {
+			m, ok := x.(*MutExpr)
+			if !ok {
+				break
+			}
+			if m.Kind == KwMut {
+				b.Mut = true
+			} else {
+				b.Kind = m.Kind
+			}
+			x = m.X
+		}
+		id, ok := x.(*Ident)
+		if !ok {
+			if _, isBad := x.(*BadExpr); !isBad {
+				p.errorAt(int32(x.Pos()), int32(x.End()), "expected a name on the left of `:=`")
+			}
+			return nil, false
+		}
+		b.Name = id
+		out = append(out, b)
+	}
+	return out, true
+}
+
+func (p *parser) binding() *Binding {
+	b := &Binding{}
+	start := p.pos()
+	for (p.k() == KwMut || p.k() == KwShared || p.k() == KwAtomic) &&
+		(p.peek(1).Kind == Name || p.peek(1).Kind.IsKeyword() && p.peek(1).Kind != KwIn) {
+		if k := p.next().Kind; k == KwMut {
+			b.Mut = true
+		} else {
+			b.Kind = k
+		}
+	}
+	b.Name = p.name("a variable name")
+	b.Span = p.span(start)
+	return b
+}
+
+// bindingsBefore reports whether the tokens from the current one are a list of
+// names followed by end.
+func (p *parser) bindingsBefore(end Kind) bool {
+	for j := 0; ; {
+		for k := p.peek(j).Kind; (k == KwMut || k == KwShared || k == KwAtomic) &&
+			p.peek(j+1).Kind != end && p.peek(j+1).Kind != Comma; k = p.peek(j).Kind {
+			j++
+		}
+		if k := p.peek(j).Kind; k != Name && !k.IsKeyword() {
+			return false
+		}
+		j++
+		if k := p.peek(j).Kind; k == end {
+			return true
+		} else if k != Comma {
+			return false
+		}
+		j++
+	}
+}
+
+func (p *parser) bindingList() (out []*Binding) {
+	for {
+		out = append(out, p.binding())
+		if !p.got(Comma) {
+			return out
+		}
+	}
+}
+
+func (p *parser) forStmt(label *Ident) Stmt {
+	start := p.pos()
+	comptime := p.i > 0 && p.toks[p.i-1].Kind == Dollar
+	if comptime {
+		start = p.prevEnd() - 1
+	}
+	if label != nil {
+		start = label.P
+	}
+	p.next()
+	if p.bindingsBefore(KwIn) {
+		f := &ForIn{Label: label, Comptime: comptime, Vars: p.bindingList()}
+		p.next() // in
+		p.withHeader(strictHeader, func() {
+			if p.k() == KwMut {
+				p.next()
+			}
+			f.X = p.expr(precLowest)
+		})
+		f.Body = p.block()
+		f.Span = p.span(start)
+		return f
+	}
+	f := &For{Label: label}
+	if p.k() != LBrace {
+		p.withHeader(strictHeader, func() {
+			var first Stmt
+			if p.k() != Semi {
+				first = p.simpleStmt(false)
+			}
+			if p.k() == Semi {
+				p.next()
+				f.Init = first
+				if p.k() != Semi && p.k() != LBrace {
+					f.Cond = p.expr(precLowest)
+				}
+				p.got(Semi)
+				if p.k() != LBrace {
+					f.Post = p.simpleStmt(false)
+				}
+				return
+			}
+			if s, ok := first.(*ExprStmt); ok {
+				f.Cond = s.X
+			} else {
+				f.Init = first
+				p.unexpected("`;`")
+			}
+		})
+	}
+	f.Body = p.block()
+	f.Span = p.span(start)
+	return f
+}
+
+func (p *parser) asmStmt() Stmt {
+	start := p.pos()
+	p.next()
+	for !p.nl() && p.k() != LBrace && p.k() != EOF {
+		p.next()
+	}
+	p.skipBraces()
+	return &Asm{stmtNode{p.span(start)}}
+}
+
+// skipBraces skips a balanced { ... } whose contents are not V.
+func (p *parser) skipBraces() Span {
+	start := p.pos()
+	if !p.want(LBrace) {
+		return Span{start, start}
+	}
+	for depth := 1; depth > 0 && p.k() != EOF && !p.startsDecl(); p.next() {
+		switch p.k() {
+		case LBrace:
+			depth++
+		case RBrace:
+			depth--
+		}
+	}
+	return p.span(start)
+}

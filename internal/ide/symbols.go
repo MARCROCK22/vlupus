@@ -1,0 +1,360 @@
+package ide
+
+import (
+	"cmp"
+	"context"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"vpls/internal/cache"
+	"vpls/internal/sema"
+	"vpls/internal/syntax"
+)
+
+// SymbolKind is the kind of a symbol, with the numbers of the protocol.
+type SymbolKind int
+
+const (
+	SymMethod     SymbolKind = 6
+	SymField      SymbolKind = 8
+	SymEnum       SymbolKind = 10
+	SymInterface  SymbolKind = 11
+	SymFunction   SymbolKind = 12
+	SymVariable   SymbolKind = 13
+	SymConstant   SymbolKind = 14
+	SymEnumMember SymbolKind = 22
+	SymStruct     SymbolKind = 23
+	SymOperator   SymbolKind = 25
+	SymType       SymbolKind = 26
+)
+
+// Symbol is a declaration of a file.
+type Symbol struct {
+	Name, Detail string
+	Kind         SymbolKind
+	Span         syntax.Span // the whole declaration
+	NameSpan     syntax.Span
+	Children     []Symbol
+}
+
+// Symbols lists the declarations of a file.
+func Symbols(f *cache.File) []Symbol { return symbols(f.Src, f.Unit().File.Decls) }
+
+func symbols(src string, decls []syntax.Stmt) []Symbol {
+	var out []Symbol
+	text := func(n syntax.Node) string {
+		if n == nil {
+			return ""
+		}
+		return strings.Join(strings.Fields(src[n.Pos():n.End()]), " ")
+	}
+	add := func(kind SymbolKind, id *syntax.Ident, n syntax.Node, name, detail string) *Symbol {
+		if id == nil || id.Name == "" {
+			return &Symbol{}
+		}
+		out = append(out, Symbol{Name: name, Detail: detail, Kind: kind, Span: syntax.Span{P: int32(n.Pos()), E: int32(n.End())}, NameSpan: id.Span})
+		return &out[len(out)-1]
+	}
+	fields := func(s *Symbol, list []*syntax.Field) {
+		for _, f := range list {
+			if f.Name != nil && f.Name.Name != "" && f.Type != nil {
+				s.Children = append(s.Children, Symbol{Name: f.Name.Name, Detail: text(f.Type), Kind: SymField, Span: f.Span, NameSpan: f.Name.Span})
+			}
+		}
+	}
+	for _, d := range decls {
+		switch d := d.(type) {
+		case *syntax.FnDecl:
+			if d.Name == nil {
+				continue
+			}
+			name, kind := d.Name.Name, SymFunction
+			if d.Receiver != nil && d.Receiver.Type != nil {
+				name, kind = strings.TrimLeft(text(d.Receiver.Type), "&")+"."+name, SymMethod
+			} else if d.Static != nil {
+				name, kind = d.Static.Name+"."+name, SymMethod
+			} else if d.Lang != "" {
+				name = d.Lang + "." + name
+			}
+			detail := ""
+			if from := d.Name.End(); from <= d.Sig.End() {
+				detail = "fn " + strings.Join(strings.Fields(src[from:d.Sig.End()]), " ")
+			}
+			add(kind, d.Name, d, name, detail)
+		case *syntax.StructDecl:
+			if d.Name != nil {
+				fields(add(SymStruct, d.Name, d, qualified(d.Lang, d.Name), "struct"), d.Fields)
+			}
+		case *syntax.InterfaceDecl:
+			if d.Name == nil {
+				continue
+			}
+			s := add(SymInterface, d.Name, d, qualified(d.Lang, d.Name), "interface")
+			fields(s, d.Fields)
+			for _, m := range d.Methods {
+				if m.Name != nil && m.Name.Name != "" {
+					s.Children = append(s.Children, Symbol{Name: m.Name.Name, Kind: SymMethod, Span: m.Span, NameSpan: m.Name.Span})
+				}
+			}
+		case *syntax.EnumDecl:
+			s := add(SymEnum, d.Name, d, name(d.Name), "enum")
+			for _, f := range d.Fields {
+				if f.Name != nil && f.Name.Name != "" {
+					s.Children = append(s.Children, Symbol{Name: f.Name.Name, Kind: SymEnumMember, Span: f.Span, NameSpan: f.Name.Span})
+				}
+			}
+		case *syntax.TypeDecl:
+			add(SymType, d.Name, d, qualified(d.Lang, d.Name), "type")
+		case *syntax.ConstDecl:
+			for _, sp := range d.Specs {
+				add(SymConstant, sp.Name, sp, name(sp.Name), "const")
+			}
+		case *syntax.GlobalDecl:
+			for _, sp := range d.Specs {
+				add(SymVariable, sp.Name, sp, name(sp.Name), "__global")
+			}
+		case *syntax.ComptimeIfDecl:
+			for _, b := range d.If.Branches {
+				out = append(out, symbols(src, b.Body.Stmts)...)
+			}
+		}
+	}
+	return out
+}
+
+func name(id *syntax.Ident) string {
+	if id == nil {
+		return ""
+	}
+	return id.Name
+}
+
+func qualified(lang string, id *syntax.Ident) string {
+	if lang != "" {
+		return lang + "." + name(id)
+	}
+	return name(id)
+}
+
+// WorkspaceSymbol is a declaration found by name.
+type WorkspaceSymbol struct {
+	Symbol
+	Location  Location
+	Container string // the module
+	score     int
+}
+
+// outline is what WorkspaceSymbols needs of a file.
+type outline struct {
+	module  string
+	names   []Symbol
+	imports []string
+}
+
+func outlineOf(f *cache.File) *outline {
+	return f.Outline(func(u *sema.Unit) any {
+		names := symbols(f.Src, u.File.Decls)
+		for i := range names {
+			names[i].Detail, names[i].Children = "", nil
+		}
+		out := &outline{module: u.Module, names: slices.Clip(names)}
+		for _, im := range u.Imports {
+			out.imports = append(out.imports, strings.Clone(im.Path))
+		}
+		return out
+	}).(*outline)
+}
+
+// WorkspaceSymbols finds declarations by name in all the files under roots.
+func WorkspaceSymbols(ctx context.Context, s *cache.Snapshot, roots []string, query string) []WorkspaceSymbol {
+	files := s.Sources(roots)
+	found := make([][]WorkspaceSymbol, len(files))
+	cache.Parallel(len(files), func(i int) {
+		if ctx.Err() != nil {
+			return
+		}
+		f := s.File(files[i])
+		if f == nil {
+			return
+		}
+		file := outlineOf(f)
+		for _, sym := range file.names {
+			last := sym.Name[strings.LastIndexByte(sym.Name, '.')+1:]
+			score, ok := 0, true
+			if query != "" {
+				score, ok = match(query, last)
+				if !ok {
+					score, ok = match(query, sym.Name)
+				}
+			}
+			if ok {
+				found[i] = append(found[i], WorkspaceSymbol{Symbol: sym, Location: Location{f, sym.NameSpan}, Container: file.module, score: score})
+			}
+		}
+	})
+	out := slices.Concat(found...)
+	slices.SortStableFunc(out, func(a, b WorkspaceSymbol) int {
+		return cmp.Or(a.score-b.score, len(a.Name)-len(b.Name), strings.Compare(a.Name, b.Name))
+	})
+	return out[:min(len(out), 200)]
+}
+
+// Fold is a stretch that can be hidden.
+type Fold struct {
+	Span syntax.Span
+	Kind string // "comment", "imports" or ""
+}
+
+// Folds lists the stretches of a file that can be hidden.
+func Folds(f *cache.File) []Fold {
+	file := f.Unit().File
+	var out []Fold
+	lines := f.Lines()
+	add := func(p, e int, kind string) {
+		a, _ := lines.Position(p)
+		b, _ := lines.Position(e)
+		if b > a {
+			out = append(out, Fold{syntax.Span{P: int32(p), E: int32(e)}, kind})
+		}
+	}
+	if n := len(file.Imports); n > 1 {
+		add(file.Imports[0].Pos(), file.Imports[n-1].End(), "imports")
+	}
+	for i := 0; i < len(file.Comments); {
+		j := i
+		for j+1 < len(file.Comments) && strings.TrimSpace(f.Src[file.Comments[j].End:file.Comments[j+1].Pos]) == "" &&
+			strings.Count(f.Src[file.Comments[j].End:file.Comments[j+1].Pos], "\n") <= 1 {
+			j++
+		}
+		add(int(file.Comments[i].Pos), int(file.Comments[j].End), "comment")
+		i = j + 1
+	}
+	for _, d := range file.Decls {
+		syntax.Walk(d, func(n syntax.Node) bool {
+			switch n := n.(type) {
+			case *syntax.Block, *syntax.ArrayLit, *syntax.MapLit, *syntax.StructDecl, *syntax.InterfaceDecl, *syntax.EnumDecl, *syntax.Match, *syntax.Select:
+				add(n.Pos(), n.End()-1, "")
+			case *syntax.StructLit:
+				add(int(n.LBrace), n.End()-1, "")
+			case *syntax.ConstDecl:
+				add(n.Pos(), n.End()-1, "")
+			}
+			return true
+		})
+	}
+	return out
+}
+
+// Token is a name colored by what it means.
+type Token struct {
+	Span syntax.Span
+	Type int // an index in TokenTypes
+	Mods int // bits, by the order of TokenModifiers
+}
+
+// TokenTypes and TokenModifiers are the names Token refers to.
+var (
+	TokenTypes     = []string{"namespace", "type", "struct", "enum", "interface", "enumMember", "function", "method", "property", "variable", "parameter", "typeParameter"}
+	TokenModifiers = []string{"declaration", "readonly", "defaultLibrary"}
+)
+
+// Tokens lists the names of a file that were resolved.
+func Tokens(s *cache.Snapshot, path string) []Token {
+	v := open(s, path)
+	if v == nil {
+		return nil
+	}
+	var out []Token
+	last := int32(-1)
+	for _, u := range v.in.Uses {
+		if u.Obj == nil || u.Span.P < last || u.Span.E <= u.Span.P {
+			continue
+		}
+		t := Token{Span: u.Span}
+		switch u.Obj.Kind {
+		case sema.ModuleObj:
+			t.Type = 0
+		case sema.AliasObj, sema.SumObj:
+			t.Type = 1
+		case sema.StructObj:
+			t.Type = 2
+		case sema.EnumObj:
+			t.Type = 3
+		case sema.InterfaceObj:
+			t.Type = 4
+		case sema.EnumValueObj, sema.VariantObj:
+			t.Type = 5
+		case sema.FnObj:
+			t.Type = 6
+		case sema.MethodObj:
+			t.Type = 7
+		case sema.FieldObj:
+			t.Type = 8
+		case sema.ConstObj:
+			t.Type, t.Mods = 9, 2
+		case sema.ParamObj:
+			t.Type = 10
+		case sema.TypeParamObj:
+			t.Type = 11
+		default:
+			t.Type = 9
+		}
+		if u.Def {
+			t.Mods |= 1
+		}
+		if u.Obj.Pkg != nil && u.Obj.Pkg == v.in.World.Builtin {
+			t.Mods |= 4
+		}
+		last = u.Span.E
+		out = append(out, t)
+	}
+	return out
+}
+
+// Hint is a type shown next to a name that has none written.
+type Hint struct {
+	At   int
+	Text string
+}
+
+// Hints lists the types of the variables declared inside span.
+func Hints(s *cache.Snapshot, path string, span syntax.Span) []Hint {
+	v := open(s, path)
+	if v == nil {
+		return nil
+	}
+	var out []Hint
+	for _, u := range v.in.Uses {
+		if !u.Def || u.Obj == nil || u.Obj.Kind != sema.VarObj || u.Type == nil || !span.Contains(u.Span.Pos()) {
+			continue
+		}
+		if _, ok := u.Obj.Node.(*syntax.Binding); !ok {
+			continue
+		}
+		if t := v.fmt(sema.Settled(u.Type)); t != "" && !strings.Contains(t, "unknown") && len(t) <= 60 {
+			out = append(out, Hint{u.Span.End(), t})
+		}
+	}
+	return out
+}
+
+// Diagnostics lists the problems of a file. Without the library of V only the
+// syntax can be judged.
+func Diagnostics(s *cache.Snapshot, path string) []sema.Diag {
+	f := s.File(path)
+	if f == nil {
+		return nil
+	}
+	var out []sema.Diag
+	for _, e := range f.Unit().File.Errors {
+		out = append(out, sema.Diag{Span: syntax.Span{P: e.Pos, E: e.End}, Severity: sema.Error, Code: "syntax", Msg: e.Msg})
+	}
+	if s.Config.VRoot == "" || filepath.Ext(path) == ".vv" {
+		return out
+	}
+	if in := s.Check(path); in != nil {
+		out = append(out, in.Diags...)
+	}
+	return out
+}

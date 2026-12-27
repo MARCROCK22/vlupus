@@ -1,0 +1,1387 @@
+package sema
+
+import (
+	"slices"
+	"strings"
+
+	"vpls/internal/syntax"
+)
+
+func (c *checker) record(x syntax.Expr, t Type) Type {
+	if c.info != nil {
+		c.info.types = append(c.info.types, typed{x, t})
+	}
+	return t
+}
+
+// value types an expression that must not be a type or a module.
+func (c *checker) value(x syntax.Expr, want Type) Type {
+	t := c.exprValued(x, want)
+	switch t.(type) {
+	case *typeValue, *moduleRef:
+		return nil
+	}
+	return t
+}
+
+func (c *checker) under(t Type) Type { return c.w.Under(c.pkg, t) }
+
+// expr types an expression. want is the type its context expects, which gives a
+// meaning to `.name`, `[]`, `none` and lambdas; nil when there is none.
+func (c *checker) expr(x syntax.Expr, want Type) Type {
+	return c.record(x, c.typeExpr(x, want))
+}
+
+func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
+	switch x := x.(type) {
+	case *syntax.Ident:
+		return c.ident(x)
+	case *syntax.Lit:
+		return c.literal(x, want)
+	case *syntax.StringLit:
+		for _, p := range x.Parts {
+			t := c.value(p, nil)
+			if r, ok := t.(*Result); ok {
+				c.dropped(p, r)
+			}
+			// The width and precision may be computed: '${x:(width).(precision)}'.
+			rest := c.unit.File.Src[p.End():x.End()]
+			if end := strings.IndexByte(rest, '}'); end > 0 && rest[0] == ':' {
+				c.textUses(syntax.Span{P: int32(p.End()), E: int32(p.End() + end)})
+			}
+		}
+		if x.Prefix == 'c' {
+			return &Pointer{U8}
+		}
+		return String
+	case *syntax.Paren:
+		return c.exprValued(x.X, want)
+	case *syntax.Selector:
+		t, _ := c.selector(x, false)
+		return t
+	case *syntax.Call:
+		return c.call(x, want)
+	case *syntax.Index:
+		t := c.index(x)
+		if c.casts > 0 {
+			if p := path(x); p != "" {
+				if s, ok := c.castOf(p); ok {
+					return s
+				}
+			}
+		}
+		return t
+	case *syntax.EnumVal:
+		return c.enumVal(x, want)
+	case *syntax.Binary:
+		return c.binary(x, want)
+	case *syntax.Unary:
+		return c.unary(x, want)
+	case *syntax.Postfix:
+		return c.postfix(x)
+	case *syntax.StructLit:
+		return c.structLit(x, want)
+	case *syntax.ArrayLit:
+		return c.arrayLit(x, want)
+	case *syntax.MapLit:
+		return c.mapLit(x, want)
+	case *syntax.OrExpr:
+		return c.orExpr(x, true)
+	case *syntax.AsExpr:
+		t := c.value(x.X, nil)
+		to := c.typ(x.Type)
+		if n, ok := deref(c.under(t)).(*Named); ok && to != nil {
+			c.checkVariant(x.Type, n, to)
+		}
+		return to
+	case *syntax.If:
+		return c.ifExpr(x, want, true)
+	case *syntax.Match:
+		return c.matchExpr(x, want, true)
+	case *syntax.Select:
+		for _, b := range x.Branches {
+			s := c.open(b)
+			if b.Comm != nil {
+				c.receiving = true
+				c.stmt(b.Comm)
+				c.receiving = false
+			}
+			c.block(b.Body)
+			c.close(s)
+		}
+		return Void
+	case *syntax.FnLit:
+		return c.fnLit(x)
+	case *syntax.Lambda:
+		return c.lambda(x, want)
+	case *syntax.Unsafe:
+		c.unsafe++
+		t, ends := c.blockValue(x.Body, want)
+		c.unsafe--
+		if ends {
+			return nil
+		}
+		return t
+	case *syntax.Lock:
+		n := c.lock(x)
+		t, ends := c.blockValue(x.Body, want)
+		c.locked = c.locked[:n]
+		if ends {
+			return nil
+		}
+		return t
+	case *syntax.Spawn:
+		t := c.value(x.X, nil)
+		return &Thread{t}
+	case *syntax.Builtin:
+		return c.builtin(x, want)
+	case *syntax.ComptimeCall:
+		for _, a := range x.Args {
+			c.mute++
+			c.expr(a, nil)
+			c.mute--
+		}
+		switch x.Name.Name {
+		case "tmpl", "html", "veb", "vweb": // the template sees everything in scope
+			for s := c.scope; s != nil; s = s.Parent {
+				for _, o := range s.Vars {
+					o.markUsed()
+				}
+			}
+			for _, im := range c.unit.Imports {
+				c.usedImport(im)
+			}
+			if x.Name.Name == "tmpl" {
+				return String
+			}
+		case "env":
+			return String
+		}
+		return nil
+	case *syntax.ComptimeSelector:
+		c.value(x.X, nil)
+		if _, bare := x.Name.(*syntax.Ident); !bare {
+			c.value(x.Name, nil)
+		} else {
+			c.mute++
+			c.value(x.Name, nil)
+			c.mute--
+		}
+		return nil
+	case *syntax.Sql:
+		c.value(x.DB, nil)
+		c.textUses(x.Body)
+		return nil
+	case *syntax.Range:
+		var lo, hi Type
+		if x.Lo != nil {
+			lo = c.value(x.Lo, want)
+		}
+		if x.Hi != nil {
+			hi = c.value(x.Hi, want)
+		}
+		if lo == IntLit && hi != nil {
+			lo = hi
+		}
+		return lo
+	case *syntax.MutExpr:
+		return c.expr(x.X, want)
+	case *syntax.Guard:
+		c.guard(x)
+		return Bool
+	case *syntax.PrefixType, *syntax.ArrayType, *syntax.MapType, *syntax.ChanType, *syntax.FnType, *syntax.TupleType,
+		*syntax.StructType, *syntax.ComptimeType:
+		return &typeValue{c.typ(x)}
+	}
+	return nil
+}
+
+func (c *checker) literal(x *syntax.Lit, want Type) Type {
+	switch x.Kind {
+	case syntax.Number:
+		t := x.Text
+		if len(t) > 1 && t[0] == '0' && (t[1]|0x20 == 'x' || t[1]|0x20 == 'b' || t[1]|0x20 == 'o') {
+			return IntLit
+		}
+		if strings.ContainsAny(t, ".eE") {
+			return FloatLit
+		}
+		return IntLit
+	case syntax.Rune:
+		return Rune
+	case syntax.KwTrue, syntax.KwFalse:
+		return Bool
+	case syntax.KwNone:
+		return None
+	case syntax.KwNil:
+		return Nil
+	}
+	return nil
+}
+
+func (c *checker) ident(x *syntax.Ident) Type {
+	name := x.Name
+	if name == "" || name == "_" {
+		return nil
+	}
+	if name[0] == '@' && len(name) > 1 && (name[1] >= 'A' && name[1] <= 'Z') {
+		return String // @FILE, @LINE, ...
+	}
+	name = Plain(name)
+	if o, captured := c.local(name); o != nil {
+		t := o.Type
+		if c.casts > 0 {
+			if s, ok := c.castOf(name); ok {
+				t = s
+			}
+		}
+		c.useAs(x, o, t)
+		if !captured && !o.Magic {
+			c.errorf(x, "capture", "`"+name+"` is not visible in this function: capture it with `fn ["+name+"] (...)`")
+			return nil
+		}
+		return t
+	}
+	if slices.Contains(c.tparams, name) {
+		return &typeValue{&TypeParam{name}}
+	}
+	if o := c.nearby(name); o != nil {
+		c.useAs(x, o, nil)
+		return &typeValue{named(o, nil)}
+	}
+	if b := basicType(name); b != nil { // builtin also declares a struct `string`
+		return &typeValue{b}
+	}
+	if o := c.lookup(name); o != nil {
+		c.useAs(x, o, nil)
+		t := c.w.typeOf(o, c.busy)
+		if o.Kind.IsType() {
+			return &typeValue{t}
+		}
+		if c.casts > 0 {
+			if s, ok := c.castOf(name); ok {
+				return s
+			}
+		}
+		if f, ok := t.(*Fn); ok && len(o.TypeParams()) > 0 {
+			return f // type arguments are inferred by the call
+		}
+		return t
+	}
+	if m, im := c.module(name); m != nil {
+		c.useModule(x, m, im)
+		return m
+	}
+	switch name {
+	case "chan":
+		return &typeValue{&Chan{nil}}
+	case "thread":
+		return &typeValue{&Thread{Void}}
+	case "any", "implicit", "__addr", "bitsof":
+		return nil
+	}
+	if looksGeneric(name) && len(c.tparams) > 0 {
+		return &typeValue{&TypeParam{name}}
+	}
+	if o := c.global(name); o != nil {
+		c.useAs(x, o, nil)
+		return c.w.typeOf(o, c.busy)
+	}
+	if !c.elsewhere(c.pkg, name) && !c.elsewhere(c.w.Builtin, name) {
+		if c.assigned == x {
+			c.errorf(x, "undefined", "undefined name `"+name+"`: use `:=` to declare it")
+			c.bind(x, VarObj, nil, true).used = true // one report is enough
+			return nil
+		}
+		if c.fn != nil && c.fn.recv != nil {
+			if _, found := c.member(c.fn.recv, name); found == present {
+				return nil // V lets a generic method leave out the receiver
+			}
+		}
+		c.errorf(x, "undefined", "undefined name `"+name+"`")
+	}
+	return nil
+}
+
+// lock reads what a lock is taken on. It returns how many there were before.
+func (c *checker) lock(x *syntax.Lock) int {
+	n := len(c.locked)
+	for _, e := range x.Exprs {
+		c.value(e, nil)
+		if p := path(e); p != "" {
+			c.locked = append(c.locked, p)
+		}
+	}
+	return n
+}
+
+// global finds a `__global` of an imported module, which needs no qualifier.
+func (c *checker) global(name string) *Object {
+	for _, im := range c.unit.Imports {
+		if p := c.at(c.w.Resolve(c.unit, im.Path)); p != nil {
+			if o := p.Lookup(name); o != nil && o.Kind == GlobalObj {
+				c.usedImport(im)
+				return o
+			}
+		}
+	}
+	return nil
+}
+
+func (c *checker) enumVal(x *syntax.EnumVal, want Type) Type {
+	if o, ok := want.(*Option); ok {
+		want = o.Elem
+	} else if r, ok := want.(*Result); ok {
+		want = r.Elem
+	}
+	n, ok := deref(c.under(want)).(*Named)
+	if !ok {
+		return nil
+	}
+	o := c.w.decl(c.pkg, n)
+	if o == nil || o.Kind != EnumObj {
+		return nil
+	}
+	if x.Name.Name == "" {
+		return n
+	}
+	m, f := c.static(n, Plain(x.Name.Name))
+	if f == present && m.Obj != nil {
+		c.useAs(x.Name, m.Obj, n)
+	} else if f == absent && !c.memberElsewhere(n, Plain(x.Name.Name)) {
+		c.errorf(x.Name, "enum-value", "enum `"+c.fmt(n)+"` has no value `"+x.Name.Name+"`")
+	}
+	return n
+}
+
+// selector types x.name. The member is returned as well, for calls.
+func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
+	var xt Type
+	c.recv = nil
+	if b, ok := x.X.(*syntax.Builtin); ok && b.Kind == syntax.KwTypeOf {
+		c.expr(b, nil)
+		switch x.Sel.Name {
+		case "name":
+			return String, nil
+		case "idx", "typ", "unaliased_typ", "indirections":
+			return Int, nil
+		}
+		return nil, nil
+	}
+	xt = c.expr(x.X, nil)
+	c.recv = xt
+	name := Plain(x.Sel.Name)
+	if name == "" {
+		return nil, nil
+	}
+	switch t := xt.(type) {
+	case nil:
+		return nil, nil
+	case *moduleRef:
+		return c.moduleMember(x, t, name), nil
+	case *typeValue:
+		m, f := c.static(t.T, name)
+		if f == present {
+			if m.Obj != nil {
+				c.useAs(x.Sel, m.Obj, m.Type)
+			}
+			if mod, ok := x.X.(*syntax.Selector); ok {
+				if n, ok := t.T.(*Named); ok {
+					if o := c.w.decl(c.pkg, n); o != nil {
+						c.checkPub(mod.Sel, o)
+					}
+				}
+			}
+			return m.Type, &m
+		}
+		if n, ok := t.T.(*Named); ok && f == absent && !c.memberElsewhere(n, name) {
+			c.errorf(x.Sel, "enum-value", "enum `"+c.fmt(t.T)+"` has no value `"+name+"`")
+		}
+		if name == "name" {
+			if _, generic := t.T.(*TypeParam); generic {
+				return String, nil
+			}
+		}
+		return nil, nil
+	}
+	if inner, wrapped := unwrap(xt); wrapped {
+		if call, ok := x.X.(*syntax.Call); ok && !isCast(call) {
+			c.unhandled(call, xt)
+		}
+		// Keep resolving, so completion and definition work before the `or`.
+		c.mute++
+		defer func() { c.mute-- }()
+		xt = inner
+	}
+	if c.casts > 0 {
+		if p := path(x); p != "" {
+			if t, ok := c.castOf(p); ok {
+				if m, f := c.find(xt, name, call); f == present && m.Obj != nil {
+					c.useAs(x.Sel, m.Obj, t)
+				}
+				return t, nil
+			}
+		}
+	}
+	m, f := c.find(xt, name, call)
+	switch f {
+	case present:
+		if m.Obj != nil {
+			c.useAs(x.Sel, m.Obj, m.Type)
+			if m.Obj.Kind == FieldObj {
+				c.checkField(x.Sel, xt, m.Obj)
+			} else if m.Obj.Owner == nil {
+				c.checkPub(x.Sel, m.Obj)
+			}
+		}
+		if fn, ok := m.Type.(*Fn); ok && fn == nil {
+			return nil, &m
+		}
+		return m.Type, &m
+	case absent:
+		if c.casts > 0 && path(x.X) != "" { // a smart cast keeps the methods of the sum type
+			casts := c.casts
+			c.casts = 0
+			t := c.typeQuietly(x.X)
+			c.casts = casts
+			if m, f := c.find(t, name, call); f == present {
+				if m.Obj != nil {
+					c.useAs(x.Sel, m.Obj, m.Type)
+				}
+				return m.Type, &m
+			} else if f == unsure {
+				return nil, nil
+			}
+		}
+		if id, ok := x.X.(*syntax.Ident); ok { // a variable named like the module
+			if ref, _ := c.module(Plain(id.Name)); ref != nil {
+				if p := c.at(ref.Key); p != nil && p.Lookup(name) != nil {
+					return c.moduleMember(x, ref, name), nil
+				}
+			}
+		}
+		if known(deref(xt)) && !c.memberElsewhere(xt, name) {
+			c.errorf(x.Sel, "no-member", "`"+c.fmt(deref(settle(xt)))+"` has no field or method `"+name+"`")
+		}
+	}
+	return nil, nil
+}
+
+// memberElsewhere reports whether a file that is not compiled here gives t the
+// method name.
+func (c *checker) memberElsewhere(t Type, name string) bool {
+	if c.mute > 0 {
+		return true
+	}
+	for _, u := range []Type{deref(t), deref(c.under(t))} {
+		pkg, recv := c.w.Builtin, ""
+		switch u := u.(type) {
+		case *Named:
+			pkg, recv = c.at(u.Pkg), u.Name
+		case *Basic:
+			recv = settle(u).(*Basic).Name
+		case *Array, *Fixed:
+			recv = "array"
+		case *Map:
+			recv = "map"
+		}
+		if recv == "" || pkg == nil {
+			continue
+		}
+		for _, h := range append(c.w.hidden(pkg), c.w.hidden(c.pkg)...) {
+			if h.declares(recv, name) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (c *checker) moduleMember(x *syntax.Selector, m *moduleRef, name string) Type {
+	if m.Lang != "" {
+		o := c.lookupC(name)
+		if o == nil {
+			return nil
+		}
+		c.useAs(x.Sel, o, nil)
+		if o.Kind == FnObj {
+			return c.w.typeOf(o, nil)
+		}
+		return &typeValue{named(o, nil)}
+	}
+	p := c.at(m.Key)
+	if p == nil {
+		return nil
+	}
+	o := p.Lookup(name)
+	if o == nil {
+		if len(p.Units) > 0 && !c.elsewhere(p, name) {
+			c.errorf(x.Sel, "undefined", "module `"+path(x.X)+"` has no `"+name+"`")
+		}
+		return nil
+	}
+	c.useAs(x.Sel, o, nil)
+	if !o.Kind.IsType() { // naming a private type is fine, making one is not
+		c.checkPub(x.Sel, o)
+	}
+	t := c.w.typeOf(o, c.busy)
+	if o.Kind.IsType() {
+		return &typeValue{t}
+	}
+	if c.casts > 0 {
+		if s, ok := c.castOf(path(x)); ok {
+			return s
+		}
+	}
+	return t
+}
+
+func (c *checker) index(x *syntax.Index) Type {
+	xt := c.expr(x.X, nil)
+	switch t := xt.(type) {
+	case *typeValue: // Foo[int]
+		args := make([]Type, len(x.Args))
+		for i, a := range x.Args {
+			args[i] = c.typeArg(a)
+		}
+		if n, ok := t.T.(*Named); ok {
+			return &typeValue{n.with(args)}
+		}
+		return t
+	case *Fn: // f[int]
+		var o *Object
+		if u := c.lastUse(x.X); u != nil {
+			o = u.Obj
+		}
+		if o == nil || o.Kind != FnObj && o.Kind != MethodObj || len(o.TypeParams()) == 0 {
+			for _, a := range x.Args {
+				c.mute++
+				c.expr(a, nil)
+				c.mute--
+			}
+			return nil
+		}
+		m := map[string]Type{}
+		for i, name := range o.TypeParams() {
+			if i < len(x.Args) {
+				m[name] = c.typeArg(x.Args[i])
+			}
+		}
+		return subst(t, m)
+	case nil:
+		for _, a := range x.Args {
+			c.mute++
+			c.expr(a, nil)
+			c.mute--
+		}
+		return nil
+	}
+	isRange := false
+	if len(x.Args) == 1 {
+		_, isRange = x.Args[0].(*syntax.Range)
+	}
+	if inner, wrapped := unwrap(xt); wrapped {
+		c.mustUnwrap(x.X, xt)
+		xt = inner
+	}
+	u := c.under(xt)
+	if p, ok := u.(*Pointer); ok {
+		switch e := c.under(p.Elem).(type) {
+		case *Fixed:
+			if _, alias := p.Elem.(*Named); alias {
+				u = nil // V indexes the pointer or the array, depending on how it was made
+			} else {
+				u = e
+			}
+		case *Array, *Map:
+			u = e
+		}
+	}
+	var key, elem Type = Int, nil
+	switch t := u.(type) {
+	case *Array:
+		elem = t.Elem
+		if isRange {
+			elem = xt
+		}
+	case *Fixed:
+		elem = t.Elem
+		if isRange {
+			elem = &Array{t.Elem}
+		}
+	case *Map:
+		key, elem = t.Key, t.Val
+	case *Pointer:
+		elem = t.Elem
+		if isRange {
+			elem = nil
+		}
+	case *Basic:
+		switch {
+		case t == String && isRange:
+			elem = String
+		case t == String:
+			elem = U8
+		case t == Voidptr || t == Byteptr || t == Charptr:
+			elem = nil
+			if t != Voidptr {
+				elem = U8
+			}
+		case isNumber(t) || t == Bool:
+			c.errorf(x, "index", "`"+c.fmt(settle(xt))+"` cannot be indexed")
+		}
+	case *Named:
+		key = nil
+		if m, ok := c.ownMethod(t, "[]"); ok {
+			if f, ok := m.Type.(*Fn); ok && f != nil {
+				elem = f.Ret
+				if len(f.Params) == 1 {
+					key = f.Params[0].Type
+				}
+			}
+		}
+	default:
+		key = nil
+	}
+	for _, a := range x.Args {
+		at := c.value(a, key)
+		if _, isMap := u.(*Map); isMap && !isRange {
+			c.assign(a, key, at, "key")
+		} else if _, isBasic := key.(*Basic); isBasic && !isRange {
+			if b, ok := c.under(at).(*Basic); ok && (b == String || b == Bool || isFloat(b)) {
+				c.errorf(a, "index", "an index must be an integer, not `"+c.fmt(settle(at))+"`")
+			}
+		}
+	}
+	return elem
+}
+
+func (c *checker) lastUse(x syntax.Expr) *Use {
+	if c.info == nil || len(c.info.Uses) == 0 {
+		// Without records the object is found again.
+		if id, ok := x.(*syntax.Ident); ok {
+			if o := c.lookup(Plain(id.Name)); o != nil {
+				return &Use{Obj: o}
+			}
+		}
+		return nil
+	}
+	u := &c.info.Uses[len(c.info.Uses)-1]
+	if u.Span.End() == x.End() {
+		return u
+	}
+	return nil
+}
+
+// typeArg reads a type written between the brackets of an index.
+func (c *checker) typeArg(x syntax.Expr) Type {
+	return c.typ(x)
+}
+
+func (c *checker) postfix(x *syntax.Postfix) Type {
+	t := c.value(x.X, nil)
+	switch x.Op {
+	case syntax.Inc, syntax.Dec:
+		c.mutable(x.X, "change")
+		if b, ok := c.under(t).(*Basic); ok && (b == String || b == Bool) {
+			c.errorf(x, "operand", "`"+x.Op.String()+"` needs a number, not `"+c.fmt(t)+"`")
+		}
+		return Void
+	}
+	inner, wrapped := unwrap(c.option(t))
+	if !wrapped {
+		if call, isCall := x.X.(*syntax.Call); isCall && known(t) && !c.isTypeExpr(call.Fn) {
+			c.errorf(x, "propagate", "`"+x.Op.String()+"` needs an option or a result, and this is `"+c.fmt(settle(t))+"`")
+		}
+		return t
+	}
+	if c.fn != nil && !c.fn.main && known(c.fn.ret) {
+		if _, ok := unwrap(c.fn.ret); !ok {
+			if _, isCall := x.X.(*syntax.Call); isCall {
+				c.errorf(syntax.Span{P: int32(x.End() - 1), E: int32(x.End())}, "propagate", "`"+c.fn.name+"` must return `!` or `?` to propagate an error")
+			}
+		}
+	}
+	return inner
+}
+
+// orExpr types `x or { ... }`. used is false when the value is dropped, and then
+// the block need not have one.
+func (c *checker) orExpr(x *syntax.OrExpr, used bool) Type {
+	t := c.option(c.value(x.X, nil))
+	inner, wrapped := unwrap(t)
+	if !wrapped {
+		inner = t
+		if call, isCall := x.X.(*syntax.Call); isCall && known(t) && !c.isTypeExpr(call.Fn) && !isInsert(call) {
+			c.errorf(syntax.Span{P: int32(x.X.End()), E: x.Body.P}, "or", "this `or` is never used: the call returns `"+c.fmt(settle(t))+"`, not an option or a result")
+		}
+	}
+	s := c.open(x.Body)
+	defer c.close(s)
+	c.magic("err", c.ierror())
+	if !used {
+		c.block(x.Body)
+		return inner
+	}
+	bt, ends := c.blockValue(x.Body, inner)
+	if _, isMatch := x.X.(*syntax.Match); isMatch {
+		return inner // the block handles the value that is matched
+	}
+	if !ends && known(inner) && !isVoid(inner) && !c.isVoidish(x.X) && bt == Void {
+		c.errorf(x.Body, "or-value", "this `or` block must end with a value of type `"+c.fmt(settle(inner))+"`, or leave with `return`, `continue`, `break` or `panic()`")
+	}
+	if !ends && inner != nil && inner != Void && bt != nil && len(x.Body.Stmts) > 0 {
+		last := x.Body.Stmts[len(x.Body.Stmts)-1]
+		// The block may also give another option, or an error to return.
+		value, _ := unwrap(bt)
+		if es, ok := last.(*syntax.ExprStmt); ok && value != Void && bt != None && bt != Nil && !c.isError(bt) && !c.assignable(inner, value) {
+			c.assign(es.X, inner, bt, "`or` value")
+		}
+	}
+	return inner
+}
+
+// isVoidish reports whether x may well not be used for its value.
+func (c *checker) isVoidish(x syntax.Expr) bool {
+	call, ok := x.(*syntax.Call)
+	return ok && isInsert(call)
+}
+
+// isInsert reports whether x calls an array method that can fail when memory runs
+// out, and takes an `or` for it.
+func isInsert(x *syntax.Call) bool {
+	s, ok := x.Fn.(*syntax.Selector)
+	return ok && (s.Sel.Name == "insert" || s.Sel.Name == "prepend" || s.Sel.Name == "ensure_cap")
+}
+
+// isTypeExpr reports whether x, which was typed already, names a type.
+func (c *checker) isTypeExpr(x syntax.Expr) bool {
+	if c.info == nil {
+		return false
+	}
+	_, ok := c.info.TypeOf(x).(*typeValue)
+	return ok
+}
+
+func (c *checker) structLit(x *syntax.StructLit, want Type) Type {
+	var t Type
+	if st, ok := x.Type.(*syntax.StructType); ok && st.Decl == nil { // struct { a: 1 }
+		t = nil
+	} else if x.Type != nil {
+		tv := c.expr(x.Type, nil)
+		if v, ok := tv.(*typeValue); ok {
+			t = v.T
+		}
+		if sel, ok := x.Type.(*syntax.Selector); ok {
+			if n, ok := t.(*Named); ok {
+				if o := c.w.decl(c.pkg, n); o != nil {
+					c.checkPub(sel.Sel, o)
+				}
+			}
+		}
+	} else {
+		t = want
+	}
+	if o, ok := t.(*Option); ok {
+		c.fieldValues(x, o.Elem)
+		return t
+	}
+	c.fieldValues(x, t)
+	return t
+}
+
+func (c *checker) fieldValues(x *syntax.StructLit, t Type) {
+	u := deref(c.under(t))
+	switch u := u.(type) {
+	case *Array, *Fixed:
+		for _, f := range x.Fields {
+			var ft Type
+			if f.Name != nil {
+				switch f.Name.Name {
+				case "len", "cap":
+					ft = Int
+				case "init":
+					s := c.open(f)
+					c.magic("index", Int)
+					c.magic("it", Int)
+					got := c.value(f.X, elemOf(u))
+					c.close(s)
+					c.assign(f.X, elemOf(u), got, "initial value")
+					continue
+				}
+				c.value(f.X, ft)
+				continue
+			}
+			c.value(f.X, u)
+		}
+		return
+	case *Map:
+		for _, f := range x.Fields {
+			c.value(f.X, u)
+		}
+		return
+	case *Named:
+		o := c.w.decl(c.pkg, u)
+		if o != nil && (o.Kind == StructObj) {
+			c.structFields(x, u, o)
+			return
+		}
+	}
+	for _, f := range x.Fields {
+		c.value(f.X, nil)
+	}
+}
+
+func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object) {
+	args := typeArgs(o.TypeParams(), n.Args)
+	in := c.w.info(o)
+	named, spread := false, false
+	given := map[string]bool{}
+	defer func() {
+		if spread || !named && len(x.Fields) > 0 {
+			return
+		}
+		for _, f := range in.fields {
+			if !given[f.Name] && f.HasAttr("required") {
+				c.errorf(x.Type, "required", "field `"+f.Name+"` of `"+c.fmt(n)+"` must be given")
+			}
+		}
+	}()
+	for i, f := range x.Fields {
+		if f.Spread {
+			c.value(f.X, n)
+			named, spread = true, true
+			continue
+		}
+		if f.Name != nil {
+			if name := Plain(f.Name.Name); given[name] {
+				c.errorf(f.Name, "duplicate", "field `"+name+"` is given twice")
+			} else {
+				given[name] = true
+			}
+		}
+		if f.Name == nil {
+			var ft Type
+			if i < len(in.fields) && len(in.embeds) == 0 {
+				ft = subst(in.fields[i].Type, args)
+			}
+			got := c.value(f.X, ft)
+			if !named && len(in.embeds) == 0 && o.Lang == "" {
+				if i < len(in.fields) {
+					c.assign(f.X, ft, got, "field `"+in.fields[i].Name+"`")
+				} else {
+					c.errorf(f, "count", "`"+c.fmt(n)+"` has "+count(len(in.fields), "field")+", got "+count(len(x.Fields), "value"))
+				}
+			}
+			continue
+		}
+		named = true
+		c.fieldValue(f, n)
+	}
+}
+
+// fieldValue checks `name: value` against a struct.
+func (c *checker) fieldValue(f *syntax.Arg, n *Named) {
+	m, found := c.find(n, Plain(f.Name.Name), false)
+	if found == present && !m.Method {
+		if m.Obj != nil {
+			c.useAs(f.Name, m.Obj, m.Type)
+			c.checkField(f.Name, n, m.Obj)
+		}
+		got := c.value(f.X, m.Type)
+		c.assign(f.X, m.Type, got, "field `"+m.Name+"`")
+		return
+	}
+	c.value(f.X, nil)
+	if (found == absent || found == present && m.Method) && !c.memberElsewhere(n, Plain(f.Name.Name)) {
+		c.errorf(f.Name, "no-member", "`"+c.fmt(n)+"` has no field `"+f.Name.Name+"`")
+	}
+}
+
+func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
+	if o, ok := want.(*Option); ok {
+		want = o.Elem
+	} else if r, ok := want.(*Result); ok {
+		want = r.Elem
+	}
+	u := deref(c.under(want))
+	elem := elemOf(u)
+	if n, ok := u.(*Named); ok { // a sum type may hold an array
+		if o := c.w.decl(c.pkg, n); o != nil && o.Kind == SumObj {
+			for _, v := range c.w.info(o).variants {
+				if e := elemOf(c.under(v)); e != nil {
+					for _, el := range x.Elems {
+						c.value(el, e)
+					}
+					return nil
+				}
+			}
+		}
+	}
+	wanted := elem
+	for i, e := range x.Elems {
+		t := c.value(e, elem)
+		if s, ok := e.(*syntax.Unary); ok && s.Op == syntax.Ellipsis { // ...other
+			if e := elemOf(deref(c.under(t))); wanted == nil && i == 0 {
+				elem = e
+			}
+			continue
+		}
+		if r, ok := t.(*Result); ok && wanted == nil {
+			c.mustUnwrap(e, r)
+			t = r.Elem
+		}
+		switch {
+		case wanted != nil:
+			c.assign(e, wanted, t, "element")
+		case i == 0:
+			elem = t
+		case elem == IntLit && isNumber(t):
+			elem = t
+		case elem != nil && t != nil && !c.assignable(elem, t):
+			if c.assignable(t, elem) {
+				elem = t
+			} else {
+				c.errorf(e, "mismatch", "this array holds `"+c.fmt(settle(elem))+"`, not `"+c.fmt(settle(t))+"`")
+			}
+		}
+	}
+	if x.Fixed {
+		return &Fixed{settle(elem), int64(len(x.Elems))}
+	}
+	if wanted != nil {
+		return u
+	}
+	return &Array{settle(elem)}
+}
+
+func (c *checker) mapLit(x *syntax.MapLit, want Type) Type {
+	if x.Orm { // it names the columns of a table
+		c.textUses(x.Span)
+		return nil
+	}
+	var key, val Type
+	m, _ := deref(c.under(want)).(*Map)
+	if m != nil {
+		key, val = m.Key, m.Val
+	}
+	if x.Spread != nil {
+		if s, ok := deref(c.under(c.value(x.Spread, want))).(*Map); ok && m == nil {
+			key, val = s.Key, s.Val
+			m = s
+		}
+	}
+	for i := range x.Keys {
+		kt := c.value(x.Keys[i], key)
+		vt := c.value(x.Vals[i], val)
+		if m != nil {
+			c.assign(x.Keys[i], key, kt, "key")
+			c.assign(x.Vals[i], val, vt, "value")
+			continue
+		}
+		if i == 0 {
+			key, val = settle(kt), vt
+			continue
+		}
+		val = c.merge(val, vt)
+	}
+	if m != nil {
+		return m
+	}
+	if len(x.Keys) == 0 {
+		return nil
+	}
+	return &Map{key, settle(val)}
+}
+
+func (c *checker) fnLit(x *syntax.FnLit) Type {
+	captures := make([]*Object, len(x.Captures))
+	for i, v := range x.Captures {
+		o, _ := c.local(Plain(v.Name.Name))
+		if o == nil {
+			if g := c.lookup(Plain(v.Name.Name)); g == nil {
+				c.errorf(v.Name, "undefined", "undefined name `"+v.Name.Name+"`")
+			}
+			continue
+		}
+		t := o.Type
+		if s, ok := c.castOf(o.Name); ok && c.casts > 0 {
+			t = s
+		}
+		c.useAs(v.Name, o, t)
+		inner := *o
+		inner.Type, inner.used, inner.captured, inner.Kind = t, true, true, ParamObj
+		inner.Mut = v.Mut || v.Kind == syntax.KwShared || v.Kind == syntax.KwAtomic
+		captures[i] = &inner
+	}
+	var f *Fn
+	c.withParams(x.Span, identNames(x.TypeParams), func() {
+		s := c.open(x)
+		s.fn = true
+		for _, o := range captures {
+			if o != nil {
+				c.declare(o)
+			}
+		}
+		for _, p := range x.Params {
+			if p.Name != nil && slices.ContainsFunc(captures, func(o *Object) bool { return o != nil && o.Name == Plain(p.Name.Name) }) {
+				c.errorf(p.Name, "redefined", "the closure already captures `"+p.Name.Name+"`")
+			}
+		}
+		e := *c.env
+		e.c = nil
+		f = e.fnType(x.Params, x.Ret)
+		ret := c.params(x.Params, x.Ret)
+		old, loops := c.fn, c.loops
+		c.fn, c.loops = &fnInfo{name: "fn", ret: ret}, 0
+		if x.Body != nil {
+			c.stmts(x.Body.Stmts)
+			c.missingReturn(syntax.Span{P: int32(x.Pos()), E: int32(x.Pos()) + 2}, x.Body, ret, false)
+		}
+		c.fn, c.loops = old, loops
+		c.close(s)
+	})
+	return f
+}
+
+func (c *checker) lambda(x *syntax.Lambda, want Type) Type {
+	w, _ := deref(c.under(want)).(*Fn)
+	s := c.open(x)
+	defer c.close(s)
+	f := &Fn{}
+	for i, p := range x.Params {
+		var t Type
+		if w != nil && i < len(w.Params) {
+			t = w.Params[i].Type
+			if _, generic := t.(*TypeParam); generic {
+				t = nil
+			}
+		}
+		o := c.bind(p.Name, ParamObj, t, p.Mut)
+		o.Node = p
+		f.Params = append(f.Params, Param{Type: t})
+	}
+	old := c.fn
+	c.fn = &fnInfo{name: "lambda", main: true}
+	var ret Type
+	if w != nil && known(w.Ret) && w.Ret != Void {
+		ret = w.Ret
+	}
+	f.Ret = c.exprValued(x.Body, ret)
+	c.fn = old
+	if w != nil && w.Ret == Void {
+		f.Ret = Void
+	}
+	f.Ret = settle(f.Ret)
+	return f
+}
+
+func (c *checker) builtin(x *syntax.Builtin, want Type) Type {
+	var t Type
+	for i, a := range x.Args {
+		if x.Kind == syntax.KwOffsetOf && i > 0 {
+			if id, ok := a.(*syntax.Ident); ok {
+				if s, ok := t.(*typeValue); ok {
+					if m, f := c.member(s.T, Plain(id.Name)); f == present && m.Obj != nil {
+						c.use(id, m.Obj)
+					}
+				}
+			}
+			break
+		}
+		if x.Kind != syntax.KwDump {
+			want = nil
+		}
+		v := c.expr(a, want)
+		if i == 0 {
+			t = v
+		}
+	}
+	switch x.Kind {
+	case syntax.KwTypeOf, syntax.KwSizeOf, syntax.KwOffsetOf:
+		return nil
+	case syntax.KwIsRefType, syntax.KwLikely, syntax.KwUnlikely:
+		return Bool
+	case syntax.KwDump:
+		if _, isType := t.(*typeValue); !isType {
+			return t
+		}
+	}
+	return nil
+}
+
+func (c *checker) unary(x *syntax.Unary, want Type) Type {
+	switch x.Op {
+	case syntax.Amp:
+		if p, ok := c.under(want).(*Pointer); ok {
+			want = p.Elem
+		}
+		var t Type
+		if or, ok := x.X.(*syntax.OrExpr); ok { // &m[key] or { nil }
+			t = c.record(or, c.orExpr(or, true))
+		} else {
+			t = c.expr(x.X, want)
+		}
+		if v, ok := t.(*typeValue); ok {
+			return &typeValue{&Pointer{v.T}}
+		}
+		if _, ok := t.(*moduleRef); ok || t == nil {
+			return nil
+		}
+		return &Pointer{settle(t)}
+	case syntax.Star:
+		t := c.value(x.X, nil)
+		if p, ok := c.under(t).(*Pointer); ok {
+			return p.Elem
+		}
+		if b, ok := c.under(t).(*Basic); ok && (isNumber(b) || b == String || b == Bool) && !c.isReference(x.X) {
+			c.errorf(x, "operand", "`*` needs a pointer, not `"+c.fmt(settle(t))+"`")
+		}
+		return nil
+	case syntax.Not:
+		t := c.value(x.X, Bool)
+		if b, ok := c.under(t).(*Basic); ok && b != Bool && b != Nil {
+			c.errorf(x, "operand", "`!` needs a `bool`, not `"+c.fmt(settle(t))+"`")
+		} else if r, ok := t.(*Result); ok {
+			c.mustUnwrap(x.X, r)
+		}
+		return Bool
+	case syntax.Arrow:
+		t := c.value(x.X, nil)
+		if ch, ok := deref(c.under(t)).(*Chan); ok {
+			return ch.Elem
+		}
+		return nil
+	case syntax.Ellipsis:
+		return c.value(x.X, want)
+	}
+	t := c.value(x.X, want)
+	if b, ok := c.under(t).(*Basic); ok && (b == String || b == Bool) {
+		c.errorf(x, "operand", "`"+x.Op.String()+"` needs a number, not `"+c.fmt(t)+"`")
+	}
+	if r, ok := t.(*Result); ok {
+		c.mustUnwrap(x.X, r)
+		return r.Elem
+	}
+	return t
+}
+
+func (c *checker) binary(x *syntax.Binary, want Type) Type {
+	switch x.Op {
+	case syntax.AndAnd, syntax.OrOr:
+		// In a && b && c each operand sees what the ones before it establish.
+		chain := []*syntax.Binary{x}
+		for {
+			left, ok := chain[len(chain)-1].X.(*syntax.Binary)
+			if !ok || left.Op != x.Op {
+				break
+			}
+			chain = append(chain, left)
+		}
+		slices.Reverse(chain)
+		last := chain[0].X
+		c.operandBool(last, x.Op)
+		s := c.open(syntax.Span{P: int32(chain[0].Y.Pos()), E: int32(x.End())})
+		for _, b := range chain {
+			c.narrow(c.casting(last, x.Op == syntax.AndAnd))
+			last = b.Y
+			c.operandBool(last, x.Op)
+		}
+		c.close(s)
+		return Bool
+	case syntax.KwIs, syntax.NotIs:
+		t := c.expr(x.X, nil)
+		if _, onType := t.(*typeValue); onType {
+			t = nil
+		}
+		v := c.typ(x.Y)
+		if n, ok := deref(c.under(t)).(*Named); ok && v != nil {
+			c.checkVariant(x.Y, n, v)
+		}
+		return Bool
+	case syntax.KwIn, syntax.NotIn:
+		// An enum value on the left takes its type from the right.
+		if _, short := x.X.(*syntax.EnumVal); short {
+			t := c.value(x.Y, nil)
+			c.value(x.X, elemOf(deref(c.under(t))))
+			return Bool
+		}
+		lt := c.value(x.X, nil)
+		if a, isList := x.Y.(*syntax.ArrayLit); isList {
+			// Elements may also be types, when the left side is a sum type.
+			for _, e := range a.Elems {
+				et := c.expr(e, lt)
+				if _, isType := et.(*typeValue); !isType && !c.comparable(lt, et) {
+					c.errorf(e, "mismatch", "cannot compare `"+c.fmt(settle(lt))+"` with `"+c.fmt(settle(et))+"`")
+					break // the others are of the same type
+				}
+			}
+			c.record(a, &Array{settle(lt)})
+			return Bool
+		}
+		rt := c.value(x.Y, nil)
+		var elem Type
+		switch u := deref(c.under(rt)).(type) {
+		case *Array, *Fixed:
+			elem = elemOf(u)
+		case *Map:
+			elem = u.Key
+		}
+		if elem != nil && !c.comparable(lt, elem) {
+			c.errorf(x.X, "mismatch", "cannot look for `"+c.fmt(settle(lt))+"` in `"+c.fmt(rt)+"`")
+		}
+		return Bool
+	case syntax.Arrow:
+		t := c.value(x.X, nil)
+		var elem Type
+		if ch, ok := deref(c.under(t)).(*Chan); ok {
+			elem = ch.Elem
+		}
+		y := x.Y
+		if or, ok := y.(*syntax.OrExpr); ok { // ch <- v or { ... } handles a closed channel
+			if _, wrapped := unwrap(c.typeQuietly(or.X)); !wrapped {
+				y = or.X
+				defer c.block(or.Body)
+			}
+		}
+		got := c.value(y, elem)
+		c.assign(y, elem, got, "value sent")
+		return Void
+	}
+	compare := x.Op >= syntax.Eq && x.Op <= syntax.Ge
+	if compare {
+		want = nil
+	}
+	if _, short := x.X.(*syntax.EnumVal); short && want == nil {
+		rt := c.value(x.Y, nil)
+		lt := c.value(x.X, rt)
+		return c.binaryResult(x, lt, rt)
+	}
+	lt := c.value(x.X, want)
+	if x.Op == syntax.Shl {
+		if arr, ok := deref(c.under(lt)).(*Array); ok {
+			c.push(x, lt, arr)
+			return Void
+		}
+	}
+	return c.binaryWith(x, lt, want)
+}
+
+func (c *checker) operandBool(x syntax.Expr, op syntax.Kind) {
+	t := c.value(x, Bool)
+	if b, ok := c.under(t).(*Basic); ok && b != Bool && b != Nil && b != Void {
+		c.errorf(x, "operand", "`"+op.String()+"` needs a `bool`, not `"+c.fmt(settle(t))+"`")
+	} else if r, ok := t.(*Result); ok {
+		c.mustUnwrap(x, r)
+	}
+}
+
+func (c *checker) binaryWith(x *syntax.Binary, lt, want Type) Type {
+	w := lt
+	if lt == nil || lt == IntLit || lt == FloatLit {
+		w = want
+	}
+	return c.binaryResult(x, lt, c.value(x.Y, w))
+}
+
+func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type) Type {
+	if lt == None || rt == None {
+		return Bool
+	}
+	if r, ok := lt.(*Result); ok {
+		c.mustUnwrap(x.X, r)
+		lt = r.Elem
+	}
+	if r, ok := rt.(*Result); ok {
+		c.mustUnwrap(x.Y, r)
+		rt = r.Elem
+	}
+	if x.Op >= syntax.Eq && x.Op <= syntax.Ge {
+		if !c.comparable(lt, rt) {
+			c.errorf(x, "mismatch", "cannot compare `"+c.fmt(settle(lt))+"` with `"+c.fmt(settle(rt))+"`")
+		}
+		return Bool
+	}
+	if x.Op == syntax.Shl || x.Op == syntax.Shr || x.Op == syntax.UShr {
+		if lt == IntLit && rt != IntLit {
+			return Int
+		}
+		return lt
+	}
+	// Operator overloading.
+	for _, t := range []Type{lt, rt} {
+		if n, ok := deref(t).(*Named); ok {
+			if m, ok := c.ownMethod(n, x.Op.String()); ok {
+				if f, ok := m.Type.(*Fn); ok && f != nil {
+					return f.Ret
+				}
+				return nil
+			}
+		}
+	}
+	for _, o := range []struct {
+		x syntax.Expr
+		t Type
+	}{{x.X, lt}, {x.Y, rt}} {
+		if opt, ok := o.t.(*Option); ok && known(opt) {
+			c.errorf(o.x, "mismatch", "`"+x.Op.String()+"` cannot be applied to `"+c.fmt(opt)+"`: unwrap it first, for example with `or {}`")
+			return nil
+		}
+		if n, ok := c.under(o.t).(*Named); ok && n.Mod != "C" && n.Mod != "JS" {
+			if d := c.w.decl(c.pkg, n); d != nil && (d.Kind == StructObj || d.Kind == SumObj) && d.Lang == "" && d.Pkg != c.w.Builtin {
+				if _, ok := c.ownMethod(n, x.Op.String()); !ok {
+					c.errorf(o.x, "mismatch", "`"+c.fmt(o.t)+"` does not define `"+x.Op.String()+"`")
+					return nil
+				}
+			}
+		}
+	}
+	c.operands(x, x.Op, lt, rt)
+	return c.promote(lt, rt)
+}
+
+// promote is the type of an arithmetic operation.
+func (c *checker) promote(a, b Type) Type {
+	if a == nil || b == nil {
+		return nil
+	}
+	if a == b {
+		return a
+	}
+	if _, ok := c.under(a).(*Pointer); ok {
+		return a
+	}
+	ka, wa := numeric(c.under(a))
+	kb, wb := numeric(c.under(b))
+	switch {
+	case ka == notNumber || kb == notNumber:
+		if identical(a, b) {
+			return a
+		}
+		return nil
+	case b == IntLit:
+		return a
+	case a == IntLit:
+		return b
+	case b == FloatLit && ka == float:
+		return a
+	case a == FloatLit && kb == float:
+		return b
+	case ka == float && kb != float:
+		return a
+	case kb == float && ka != float:
+		return b
+	case a == Rune || b == Rune:
+		return nil
+	case wa > wb:
+		return a
+	case wb > wa:
+		return b
+	case ka == kb:
+		if _, isAlias := a.(*Named); isAlias {
+			return a
+		}
+		return a
+	}
+	return nil
+}

@@ -1,0 +1,626 @@
+// Package sema gives meaning to V syntax: it resolves names, infers types and
+// finds mistakes.
+//
+// Two rules hold everywhere. A nil Type means "not known", and nothing is ever
+// reported about code that involves one: the server prefers silence to a wrong
+// claim. And a named type is identified by the package that declares it and its
+// name, never by pointer, so types stay valid while packages are rebuilt.
+package sema
+
+import (
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+)
+
+// Type is the type of an expression. A nil Type is unknown.
+type Type interface{ isType() }
+
+type (
+	// Basic is a type built into the language. Compare Basics by pointer.
+	Basic struct {
+		Name string
+		num  numClass
+		bits int
+	}
+	// Named is a declared type. Pkg is the key of its package.
+	Named struct {
+		Pkg, Mod, Name string
+		Args           []Type
+		local          *Object // set for a type declared inside a function
+		size           int     // see weigh; 0 without arguments
+	}
+	Pointer struct{ Elem Type }
+	Option  struct{ Elem Type } // Elem is Void for a bare ?
+	Result  struct{ Elem Type } // Elem is Void for a bare !
+	Array   struct{ Elem Type }
+	Fixed   struct {
+		Elem Type
+		Len  int64 // -1 when it could not be computed
+	}
+	Map    struct{ Key, Val Type }
+	Chan   struct{ Elem Type }
+	Thread struct{ Elem Type }
+	Fn     struct {
+		Params   []Param
+		Ret      Type
+		Variadic bool // the last parameter takes any number of values
+	}
+	Param struct {
+		Name string
+		Type Type
+		Mut  bool
+	}
+	Tuple     struct{ Elems []Type }
+	TypeParam struct{ Name string }
+
+	// typeValue is what the name of a type denotes where a value is expected.
+	typeValue struct{ T Type }
+	// moduleRef is what the name of a module denotes. Key is "" when the module
+	// was not found.
+	moduleRef struct {
+		Key  string
+		Lang string // "C" or "JS"
+	}
+)
+
+func (*Basic) isType()     {}
+func (*Named) isType()     {}
+func (*Pointer) isType()   {}
+func (*Option) isType()    {}
+func (*Result) isType()    {}
+func (*Array) isType()     {}
+func (*Fixed) isType()     {}
+func (*Map) isType()       {}
+func (*Chan) isType()      {}
+func (*Thread) isType()    {}
+func (*Fn) isType()        {}
+func (*Tuple) isType()     {}
+func (*TypeParam) isType() {}
+func (*typeValue) isType() {}
+func (*moduleRef) isType() {}
+
+var basics = map[string]*Basic{}
+
+func basic(name string, num numClass, bits int) *Basic {
+	b := &Basic{name, num, bits}
+	basics[name] = b
+	return b
+}
+
+// integers holds the types such as u24 that are named by their width.
+var integers sync.Map // string -> *Basic
+
+// basicType returns the built-in type with the given name.
+func basicType(name string) *Basic {
+	if b := basics[name]; b != nil {
+		return b
+	}
+	if len(name) < 2 || len(name) > 6 || name[0] != 'i' && name[0] != 'u' || name[1] < '1' || name[1] > '9' {
+		return nil
+	}
+	bits, err := strconv.Atoi(name[1:])
+	if err != nil || bits > 65535 {
+		return nil
+	}
+	num := signed
+	if name[0] == 'u' {
+		num = unsigned
+	}
+	b, _ := integers.LoadOrStore(name, &Basic{name, num, bits})
+	return b.(*Basic)
+}
+
+var (
+	Bool     = basic("bool", notNumber, 0)
+	String   = basic("string", notNumber, 0)
+	Rune     = basic("rune", unsigned, 32)
+	Char     = basic("char", unsigned, 8)
+	U8       = basic("u8", unsigned, 8)
+	U16      = basic("u16", unsigned, 16)
+	U32      = basic("u32", unsigned, 32)
+	U64      = basic("u64", unsigned, 64)
+	U128     = basic("u128", unsigned, 128)
+	Uint     = basic("uint", unsigned, 64)
+	Usize    = basic("usize", unsigned, 64)
+	I8       = basic("i8", signed, 8)
+	I16      = basic("i16", signed, 16)
+	I32      = basic("i32", signed, 32)
+	Int      = basic("int", signed, 64)
+	I64      = basic("i64", signed, 64)
+	I128     = basic("i128", signed, 128)
+	Isize    = basic("isize", signed, 64)
+	F32      = basic("f32", float, 32)
+	F64      = basic("f64", float, 64)
+	Voidptr  = basic("voidptr", notNumber, 0)
+	Byteptr  = basic("byteptr", notNumber, 0)
+	Charptr  = basic("charptr", notNumber, 0)
+	Void     = &Basic{Name: "void"}
+	Nil      = &Basic{Name: "nil"}
+	None     = &Basic{Name: "none"}
+	IntLit   = &Basic{"int literal", signed, 0}
+	FloatLit = &Basic{"float literal", float, 0}
+)
+
+func init() {
+	basics["byte"] = U8
+}
+
+// BasicNames lists the names of the built-in types.
+func BasicNames() []string {
+	var out []string
+	for n := range basics {
+		out = append(out, n)
+	}
+	slices.Sort(out)
+	return out
+}
+
+type numClass uint8
+
+const (
+	notNumber numClass = iota
+	signed
+	unsigned
+	float
+)
+
+// numeric classifies a basic number and gives its width in bits.
+func numeric(t Type) (numClass, int) {
+	if b, ok := t.(*Basic); ok {
+		return b.num, b.bits
+	}
+	return notNumber, 0
+}
+
+func isNumber(t Type) bool { c, _ := numeric(t); return c != notNumber }
+func isFloat(t Type) bool  { c, _ := numeric(t); return c == float }
+
+// settle turns the type of a literal into the type a variable gets from it.
+func settle(t Type) Type {
+	switch t {
+	case IntLit:
+		return Int
+	case FloatLit:
+		return F64
+	}
+	return t
+}
+
+func isVoid(t Type) bool { return t == Void }
+
+// deref removes every pointer level.
+func deref(t Type) Type {
+	for {
+		p, ok := t.(*Pointer)
+		if !ok {
+			return t
+		}
+		t = p.Elem
+	}
+}
+
+// unwrap returns the value an option or result holds.
+func unwrap(t Type) (Type, bool) {
+	switch t := t.(type) {
+	case *Option:
+		return t.Elem, true
+	case *Result:
+		return t.Elem, true
+	}
+	return t, false
+}
+
+// known reports whether no part of t is unknown or generic.
+func known(t Type) bool {
+	switch t := t.(type) {
+	case nil, *TypeParam, *typeValue, *moduleRef:
+		return false
+	case *Named:
+		return allKnown(t.Args)
+	case *Pointer:
+		return known(t.Elem)
+	case *Option:
+		return known(t.Elem)
+	case *Result:
+		return known(t.Elem)
+	case *Array:
+		return known(t.Elem)
+	case *Fixed:
+		return known(t.Elem) && t.Len >= 0
+	case *Map:
+		return known(t.Key) && known(t.Val)
+	case *Chan:
+		return known(t.Elem)
+	case *Thread:
+		return known(t.Elem)
+	case *Tuple:
+		return allKnown(t.Elems)
+	case *Fn:
+		for _, p := range t.Params {
+			if !known(p.Type) {
+				return false
+			}
+		}
+		return known(t.Ret)
+	}
+	return true
+}
+
+func allKnown(ts []Type) bool {
+	for _, t := range ts {
+		if !known(t) {
+			return false
+		}
+	}
+	return true
+}
+
+// identical reports whether two types are the same. Unknown parts match anything.
+func identical(a, b Type) bool {
+	if a == nil || b == nil || a == b {
+		return true
+	}
+	switch a := a.(type) {
+	case *TypeParam:
+		return true
+	case *Named:
+		b, ok := b.(*Named)
+		if !ok || a.Name != b.Name || a.local != b.local || !samePackage(a.Pkg, b.Pkg) {
+			return false
+		}
+		return len(a.Args) != len(b.Args) || identicalAll(a.Args, b.Args)
+	case *Pointer:
+		b, ok := b.(*Pointer)
+		return ok && identical(a.Elem, b.Elem)
+	case *Option:
+		b, ok := b.(*Option)
+		return ok && identical(a.Elem, b.Elem)
+	case *Result:
+		b, ok := b.(*Result)
+		return ok && identical(a.Elem, b.Elem)
+	case *Array:
+		b, ok := b.(*Array)
+		return ok && identical(a.Elem, b.Elem)
+	case *Fixed:
+		b, ok := b.(*Fixed)
+		return ok && identical(a.Elem, b.Elem) && (a.Len == b.Len || a.Len < 0 || b.Len < 0)
+	case *Map:
+		b, ok := b.(*Map)
+		return ok && identical(a.Key, b.Key) && identical(a.Val, b.Val)
+	case *Chan:
+		b, ok := b.(*Chan)
+		return ok && identical(a.Elem, b.Elem)
+	case *Thread:
+		b, ok := b.(*Thread)
+		return ok && identical(a.Elem, b.Elem)
+	case *Tuple:
+		b, ok := b.(*Tuple)
+		return ok && len(a.Elems) == len(b.Elems) && identicalAll(a.Elems, b.Elems)
+	case *Fn:
+		b, ok := b.(*Fn)
+		if !ok || len(a.Params) != len(b.Params) || a.Variadic != b.Variadic || !identical(a.Ret, b.Ret) {
+			return false
+		}
+		for i, p := range a.Params {
+			if !identical(p.Type, b.Params[i].Type) || p.Mut != b.Params[i].Mut {
+				return false
+			}
+		}
+		return true
+	}
+	_, generic := b.(*TypeParam)
+	return generic
+}
+
+// samePackage reports whether two keys stand for the same module: a program or
+// test, whose key is a file, is one with the rest of its directory.
+func samePackage(a, b string) bool {
+	return a == b || filepath.Dir(a) == b || filepath.Dir(b) == a
+}
+
+func identicalAll(a, b []Type) bool {
+	for i := range a {
+		if !identical(a[i], b[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+// subst replaces type parameters. A parameter mapped to nil becomes unknown.
+func subst(t Type, m map[string]Type) Type {
+	if len(m) == 0 {
+		return t
+	}
+	switch t := t.(type) {
+	case *TypeParam:
+		if r, ok := m[t.Name]; ok {
+			return r
+		}
+	case *Named:
+		if len(t.Args) > 0 {
+			n := t.with(substAll(t.Args, m))
+			if n.size > maxWeight {
+				return nil
+			}
+			return n
+		}
+	case *Pointer:
+		return &Pointer{subst(t.Elem, m)}
+	case *Option:
+		return &Option{subst(t.Elem, m)}
+	case *Result:
+		return &Result{subst(t.Elem, m)}
+	case *Array:
+		return &Array{subst(t.Elem, m)}
+	case *Fixed:
+		return &Fixed{subst(t.Elem, m), t.Len}
+	case *Map:
+		return &Map{subst(t.Key, m), subst(t.Val, m)}
+	case *Chan:
+		return &Chan{subst(t.Elem, m)}
+	case *Thread:
+		return &Thread{subst(t.Elem, m)}
+	case *Tuple:
+		return &Tuple{substAll(t.Elems, m)}
+	case *Fn:
+		f := &Fn{Ret: subst(t.Ret, m), Variadic: t.Variadic, Params: slices.Clone(t.Params)}
+		for i := range f.Params {
+			f.Params[i].Type = subst(f.Params[i].Type, m)
+		}
+		return f
+	}
+	return t
+}
+
+// maxWeight bounds the size of a type. A generic type that contains itself with
+// ever bigger arguments would double it at each step.
+const maxWeight = 1000
+
+// weigh stores how many types the arguments of n are made of.
+func (n *Named) weigh() *Named {
+	n.size = 0
+	for _, a := range n.Args {
+		n.size += weight(a)
+	}
+	return n
+}
+
+func weight(t Type) int {
+	sum := 1
+	switch t := t.(type) {
+	case *Named:
+		sum += t.size
+	case *Pointer:
+		sum += weight(t.Elem)
+	case *Option:
+		sum += weight(t.Elem)
+	case *Result:
+		sum += weight(t.Elem)
+	case *Array:
+		sum += weight(t.Elem)
+	case *Fixed:
+		sum += weight(t.Elem)
+	case *Map:
+		sum += weight(t.Key) + weight(t.Val)
+	case *Chan:
+		sum += weight(t.Elem)
+	case *Thread:
+		sum += weight(t.Elem)
+	case *Tuple:
+		for _, e := range t.Elems {
+			sum += weight(e)
+		}
+	case *Fn:
+		sum += weight(t.Ret)
+		for _, p := range t.Params {
+			sum += weight(p.Type)
+		}
+	}
+	return sum
+}
+
+// with returns the type with other type arguments.
+func (n *Named) with(args []Type) *Named {
+	c := *n
+	c.Args = args
+	return c.weigh()
+}
+
+func substAll(ts []Type, m map[string]Type) []Type {
+	out := make([]Type, len(ts))
+	for i, t := range ts {
+		out[i] = subst(t, m)
+	}
+	return out
+}
+
+// unify learns type arguments in m by matching a parameter type with the type of
+// what is passed.
+func unify(param, arg Type, m map[string]Type) {
+	if arg == nil {
+		return
+	}
+	switch p := param.(type) {
+	case *TypeParam:
+		// A literal takes the type of the other arguments.
+		if old := m[p.Name]; old == nil || old == IntLit && isNumber(arg) || old == FloatLit && isFloat(arg) {
+			m[p.Name] = arg
+		}
+	case *Named:
+		if a, ok := deref(arg).(*Named); ok && a.Name == p.Name && samePackage(a.Pkg, p.Pkg) && len(a.Args) == len(p.Args) {
+			for i := range p.Args {
+				unify(p.Args[i], a.Args[i], m)
+			}
+		}
+	case *Pointer:
+		if a, ok := arg.(*Pointer); ok {
+			unify(p.Elem, a.Elem, m)
+		} else {
+			unify(p.Elem, arg, m)
+		}
+	case *Option:
+		e, _ := unwrap(arg)
+		unify(p.Elem, e, m)
+	case *Result:
+		e, _ := unwrap(arg)
+		unify(p.Elem, e, m)
+	case *Array:
+		switch a := deref(arg).(type) {
+		case *Array:
+			unify(p.Elem, a.Elem, m)
+		case *Fixed:
+			unify(p.Elem, a.Elem, m)
+		}
+	case *Fixed:
+		if a, ok := deref(arg).(*Fixed); ok {
+			unify(p.Elem, a.Elem, m)
+		}
+	case *Map:
+		if a, ok := deref(arg).(*Map); ok {
+			unify(p.Key, a.Key, m)
+			unify(p.Val, a.Val, m)
+		}
+	case *Chan:
+		if a, ok := arg.(*Chan); ok {
+			unify(p.Elem, a.Elem, m)
+		}
+	case *Thread:
+		if a, ok := arg.(*Thread); ok {
+			unify(p.Elem, a.Elem, m)
+		}
+	case *Tuple:
+		if a, ok := arg.(*Tuple); ok && len(a.Elems) == len(p.Elems) {
+			for i := range p.Elems {
+				unify(p.Elems[i], a.Elems[i], m)
+			}
+		}
+	case *Fn:
+		if a, ok := arg.(*Fn); ok && len(a.Params) == len(p.Params) {
+			for i := range p.Params {
+				unify(p.Params[i].Type, a.Params[i].Type, m)
+			}
+			unify(p.Ret, a.Ret, m)
+		}
+	}
+}
+
+// Format spells t as V source seen from the package with the given key.
+func Format(t Type, from string) string {
+	var b strings.Builder
+	format(&b, t, from)
+	return b.String()
+}
+
+func format(b *strings.Builder, t Type, from string) {
+	switch t := t.(type) {
+	case nil:
+		b.WriteString("unknown")
+	case *Basic:
+		if t != Void {
+			b.WriteString(t.Name)
+		}
+	case *Named:
+		if t.Pkg != from && t.Mod != "" && t.Mod != "builtin" {
+			b.WriteString(t.Mod + ".")
+		}
+		b.WriteString(t.Name)
+		if len(t.Args) > 0 {
+			b.WriteByte('[')
+			formatList(b, t.Args, from)
+			b.WriteByte(']')
+		}
+	case *Pointer:
+		b.WriteByte('&')
+		format(b, t.Elem, from)
+	case *Option:
+		b.WriteByte('?')
+		format(b, t.Elem, from)
+	case *Result:
+		b.WriteByte('!')
+		format(b, t.Elem, from)
+	case *Array:
+		b.WriteString("[]")
+		format(b, t.Elem, from)
+	case *Fixed:
+		b.WriteByte('[')
+		if t.Len >= 0 {
+			b.WriteString(strconv.FormatInt(t.Len, 10))
+		} else {
+			b.WriteString("..")
+		}
+		b.WriteByte(']')
+		format(b, t.Elem, from)
+	case *Map:
+		b.WriteString("map[")
+		format(b, t.Key, from)
+		b.WriteByte(']')
+		format(b, t.Val, from)
+	case *Chan:
+		b.WriteString("chan ")
+		format(b, t.Elem, from)
+	case *Thread:
+		b.WriteString("thread")
+		if t.Elem != Void {
+			b.WriteByte(' ')
+			format(b, t.Elem, from)
+		}
+	case *Tuple:
+		b.WriteByte('(')
+		formatList(b, t.Elems, from)
+		b.WriteByte(')')
+	case *Fn:
+		b.WriteString("fn ")
+		formatSignature(b, t, from)
+	case *TypeParam:
+		b.WriteString(t.Name)
+	case *typeValue:
+		format(b, t.T, from)
+	case *moduleRef:
+		b.WriteString("module")
+	}
+}
+
+func formatList(b *strings.Builder, ts []Type, from string) {
+	for i, t := range ts {
+		if i > 0 {
+			b.WriteString(", ")
+		}
+		format(b, t, from)
+	}
+}
+
+func formatSignature(b *strings.Builder, f *Fn, from string) {
+	b.WriteByte('(')
+	for i := range f.Params {
+		if i > 0 {
+			b.WriteString(", ")
+		}
+		b.WriteString(f.ParamString(i, from))
+	}
+	b.WriteByte(')')
+	if f.Ret != Void {
+		b.WriteByte(' ')
+		format(b, f.Ret, from)
+	}
+}
+
+// ParamString spells the i-th parameter.
+func (f *Fn) ParamString(i int, from string) string {
+	p := f.Params[i]
+	var b strings.Builder
+	if p.Mut {
+		b.WriteString("mut ")
+	}
+	if p.Name != "" {
+		b.WriteString(p.Name + " ")
+	}
+	if f.Variadic && i == len(f.Params)-1 {
+		b.WriteString("...")
+	}
+	format(&b, p.Type, from)
+	return b.String()
+}

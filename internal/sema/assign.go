@@ -1,0 +1,578 @@
+package sema
+
+import (
+	"slices"
+
+	"vpls/internal/syntax"
+)
+
+// assign reports a value of type from that cannot be stored in a place of type to.
+func (c *checker) assign(x syntax.Expr, to, from Type, what string) {
+	if from == Void && to != nil && known(to) {
+		if call, ok := x.(*syntax.Call); ok {
+			c.errorf(x, "no-value", "`"+calleeName(call)+"()` does not return a value")
+		}
+		return
+	}
+	if c.assignable(to, from) {
+		return
+	}
+	if c.byReference(x, to, from, what) {
+		return
+	}
+	switch from.(type) {
+	case *Result, *Option:
+		if inner, _ := unwrap(from); c.assignable(to, inner) {
+			if call, ok := x.(*syntax.Call); ok {
+				c.unhandled(call, from)
+				return
+			}
+			c.errorf(x, "unhandled", what+": `"+c.fmt(from)+"` must be unwrapped first, for example with `or {}`")
+			return
+		}
+	}
+	c.errorf(x, "mismatch", what+": expected `"+c.fmt(to)+"`, not `"+c.fmt(settle(from))+"`")
+}
+
+// byReference reports whether V takes the address of x by itself where a pointer
+// is expected.
+func (c *checker) byReference(x syntax.Expr, to, from Type, what string) bool {
+	to, wrapped := unwrap(c.under(to))
+	if wrapped {
+		from, _ = unwrap(from)
+	}
+	p, ok := c.under(to).(*Pointer)
+	if !ok {
+		return false
+	}
+	elem := deref(p)
+	if inner, wrapped := unwrap(elem); wrapped {
+		elem = inner
+	}
+	if !c.assignable(elem, from) {
+		return false
+	}
+	if n, ok := c.under(elem).(*Named); ok {
+		if o := c.w.decl(c.pkg, n); o == nil || o.Kind == InterfaceObj || o.Kind == SumObj {
+			return true
+		}
+	}
+	switch what {
+	case "argument", "element":
+		return true
+	case "return value":
+		_, isLit := x.(*syntax.StructLit)
+		return !isLit
+	}
+	return c.isReference(x)
+}
+
+// isReference reports whether x is a `mut` parameter or the like, which V passes
+// by reference and lets stand for a pointer.
+func (c *checker) isReference(x syntax.Expr) bool {
+	switch x := x.(type) {
+	case *syntax.Ident:
+		o, _ := c.local(Plain(x.Name))
+		return o != nil && (o.ref || o.Kind == ParamObj && o.Mut)
+	case *syntax.Paren:
+		return c.isReference(x.X)
+	case *syntax.MutExpr:
+		return true
+	case *syntax.Unsafe:
+		return true
+	}
+	return false
+}
+
+// assignable reports whether V accepts a value of type from where to is expected.
+// It answers yes when it cannot tell.
+func (c *checker) assignable(to, from Type) bool { return c.assignableDepth(to, from, 0) }
+
+// assignableArg is assignable for arguments, which V also passes by reference.
+func (c *checker) assignableArg(to, from Type) bool {
+	if c.assignable(to, from) {
+		return true
+	}
+	if p, ok := c.under(to).(*Pointer); ok && c.assignable(p.Elem, from) {
+		return true
+	}
+	if p, ok := c.under(from).(*Pointer); ok && c.assignable(to, p.Elem) {
+		return true
+	}
+	if c.under(from) == Voidptr {
+		return true
+	}
+	if p, ok := c.under(to).(*Pointer); ok && c.under(from) == String && byteLike(c.under(p.Elem)) {
+		return true
+	}
+	return c.embeds(from, to, map[*Object]bool{})
+}
+
+// embeds reports whether struct t embeds struct in, which it can stand for in a
+// call. done holds the structs looked into already, here and in the functions
+// below: half-written code can make types contain each other.
+func (c *checker) embeds(t, in Type, done map[*Object]bool) bool {
+	n, ok := deref(c.under(t)).(*Named)
+	if !ok {
+		return false
+	}
+	o := c.w.decl(c.pkg, n)
+	if o == nil || o.Kind != StructObj || done[o] {
+		return false
+	}
+	done[o] = true
+	for _, em := range c.w.info(o).embeds {
+		em = subst(em, typeArgs(o.TypeParams(), n.Args))
+		if identical(deref(c.under(em)), deref(c.under(in))) || c.embeds(em, in, done) {
+			return true
+		}
+	}
+	return false
+}
+
+func (c *checker) assignableDepth(to, from Type, depth int) bool {
+	if to == nil || from == nil || depth > 8 || identical(to, from) {
+		return true
+	}
+	switch from.(type) {
+	case *TypeParam, *typeValue, *moduleRef:
+		return true
+	}
+	next := func(a, b Type) bool { return c.assignableDepth(a, b, depth+1) }
+	switch t := to.(type) {
+	case *TypeParam:
+		return true
+	case *Option:
+		if from == None {
+			return true
+		}
+		if f, ok := from.(*Option); ok {
+			if _, twice := c.under(f.Elem).(*Option); twice && next(to, f.Elem) {
+				return true // ?A where A is already an option
+			}
+			return next(t.Elem, f.Elem) || !isVoid(t.Elem) && next(t.Elem, from) // a sum type may hold options
+		}
+		if isVoid(t.Elem) || c.isError(from) {
+			return c.isError(from)
+		}
+		if p, ok := from.(*Pointer); ok { // &?T where ?&T is expected
+			if f, ok := c.under(p.Elem).(*Option); ok && next(deref(t.Elem), f.Elem) {
+				return true
+			}
+		}
+		return next(t.Elem, from)
+	case *Result:
+		if f, ok := from.(*Result); ok {
+			return next(t.Elem, f.Elem)
+		}
+		if c.isError(from) || from == None {
+			return true
+		}
+		if isVoid(t.Elem) {
+			return false
+		}
+		if p, ok := from.(*Pointer); ok {
+			if f, ok := c.under(p.Elem).(*Result); ok && next(deref(t.Elem), f.Elem) {
+				return true
+			}
+		}
+		return next(t.Elem, from)
+	}
+	tu, fu := c.under(to), c.under(from)
+	if tu == nil || fu == nil || identical(tu, fu) {
+		return true
+	}
+	if from == None {
+		_, ok := tu.(*Option)
+		return ok || c.isIError(to)
+	}
+	if t, ok := tu.(*Option); ok && to != tu { // an alias of ?T
+		return next(t, from)
+	}
+	switch fu.(type) {
+	case *Option, *Result:
+		if n, ok := tu.(*Named); ok {
+			if o := c.w.decl(c.pkg, n); o != nil && o.Kind == SumObj {
+				return c.hasVariant(n, fu, map[*Object]bool{})
+			}
+		}
+		return false
+	}
+	if n, ok := fu.(*Named); ok && n.Name == "array" && n.Pkg == c.w.Builtin.Key && elemOf(tu) != nil {
+		return true
+	}
+	if n, ok := tu.(*Named); ok {
+		if n.Mod == "C" || n.Mod == "JS" {
+			return true
+		}
+		o := c.w.decl(c.pkg, n)
+		if o == nil {
+			return true
+		}
+		if o.Pkg == c.w.Builtin { // the untyped array and map
+			_, isMap := fu.(*Map)
+			if n.Name == "array" && elemOf(fu) != nil || n.Name == "map" && isMap {
+				return true
+			}
+		}
+		switch o.Kind {
+		case InterfaceObj:
+			return c.implements(n, o, from)
+		case SumObj:
+			if p, ok := fu.(*Pointer); ok && next(to, p.Elem) || fu == Nil {
+				return true
+			}
+			return c.sumHolds(n, from)
+		case EnumObj:
+			return o.HasAttr("flag") && isNumber(fu)
+		}
+	}
+	if n, ok := fu.(*Named); ok && (n.Mod == "C" || n.Mod == "JS") {
+		return true
+	}
+	if f, ok := fu.(*Pointer); ok { // V reads through a pointer by itself
+		if _, both := tu.(*Pointer); !both && !isVoid(f.Elem) && tu != Voidptr && next(to, f.Elem) {
+			return true
+		}
+	}
+	switch t := tu.(type) {
+	case *Basic:
+		return c.basicAssignable(t, fu)
+	case *Pointer:
+		switch f := fu.(type) {
+		case *Pointer:
+			if isVoid(t.Elem) || isVoid(f.Elem) {
+				return true
+			}
+			return next(t.Elem, f.Elem) || byteLike(c.under(t.Elem)) && byteLike(c.under(f.Elem))
+		case *Basic:
+			return f == Nil || f == Voidptr || f == Byteptr || f == Charptr || f == IntLit
+		}
+		// Interfaces and sum types take references by themselves.
+		return false
+	case *Array:
+		if f := elemOf(fu); f != nil {
+			return next(t.Elem, f)
+		}
+		return false
+	case *Fixed:
+		if f, ok := fu.(*Fixed); ok {
+			return next(t.Elem, f.Elem) && (t.Len == f.Len || t.Len < 0 || f.Len < 0)
+		}
+		return false
+	case *Map:
+		if f, ok := fu.(*Map); ok {
+			return next(t.Key, f.Key) && next(t.Val, f.Val)
+		}
+		return false
+	case *Chan:
+		f, ok := fu.(*Chan)
+		return ok && next(t.Elem, f.Elem)
+	case *Thread:
+		f, ok := fu.(*Thread)
+		return ok && next(t.Elem, f.Elem)
+	case *Tuple:
+		f, ok := fu.(*Tuple)
+		if !ok || len(f.Elems) != len(t.Elems) {
+			return false
+		}
+		for i := range t.Elems {
+			if !next(t.Elems[i], f.Elems[i]) {
+				return false
+			}
+		}
+		return true
+	case *Fn:
+		f, ok := fu.(*Fn)
+		if !ok {
+			return fu == Nil || fu == Voidptr
+		}
+		return len(f.Params) <= len(t.Params) // the rest are ignored
+	case *Named:
+		if f, ok := fu.(*Named); ok && t.Name == f.Name && t.Pkg == f.Pkg {
+			return true
+		}
+		return false
+	}
+	return true
+}
+
+func byteLike(t Type) bool { return t == U8 || t == Char || t == I8 }
+
+func (c *checker) basicAssignable(to *Basic, from Type) bool {
+	f, ok := from.(*Basic)
+	if to == String && c.isIError(from) {
+		return true
+	}
+	if !ok {
+		if to == Voidptr {
+			return true
+		}
+		if n, isNamed := from.(*Named); isNamed {
+			if o := c.w.decl(c.pkg, n); o != nil && o.Kind == EnumObj {
+				k, _ := numeric(to)
+				return k == signed || k == unsigned
+			}
+		}
+		switch to {
+		case Byteptr, Charptr:
+			_, isPtr := from.(*Pointer)
+			return isPtr
+		}
+		return false
+	}
+	switch to {
+	case Voidptr, Byteptr, Charptr:
+		return f == Nil || f == Voidptr || f == Byteptr || f == Charptr || f == IntLit || f == Usize || f == Isize ||
+			f == U64 || to == Voidptr
+	case Nil, None, Void:
+		return true
+	}
+	kt, _ := numeric(to)
+	kf, _ := numeric(f)
+	if kt == notNumber || kf == notNumber {
+		return false
+	}
+	return kt == float || kf != float // numbers convert, except from float to integer
+}
+
+func (c *checker) isIError(t Type) bool {
+	n, ok := t.(*Named)
+	return ok && n.Name == "IError" && n.Pkg == c.w.Builtin.Key
+}
+
+// isError reports whether t can be returned as an error.
+func (c *checker) isError(t Type) bool {
+	if c.isIError(t) {
+		return true
+	}
+	n, ok := deref(t).(*Named)
+	if !ok {
+		return false
+	}
+	if c.w.decl(c.pkg, n) == nil {
+		return true
+	}
+	m, f := c.member(n, "msg")
+	return f == unsure || f == present && m.Method
+}
+
+// implements reports whether t has what interface n asks for.
+func (c *checker) implements(n *Named, o *Object, t Type) bool {
+	return c.missingMember(n, o, t, map[*Object]bool{}) == ""
+}
+
+func (c *checker) missingMember(n *Named, o *Object, t Type, done map[*Object]bool) string {
+	if done[o] {
+		return ""
+	}
+	done[o] = true
+	t = settle(deref(t))
+	if t == Nil || t == Voidptr {
+		return ""
+	}
+	in := c.w.info(o)
+	args := typeArgs(o.TypeParams(), n.Args)
+	for _, m := range in.methods {
+		got, f := c.member(t, m.Name)
+		if f == unsure || f == present && got.Obj == nil {
+			continue
+		}
+		if f == absent || !got.Method {
+			return m.Name
+		}
+		want, have := subst(c.w.Signature(m), args), got.Type
+		if fw, ok := want.(*Fn); ok {
+			if fh, ok := have.(*Fn); ok && fh != nil {
+				if len(fw.Params) != len(fh.Params) {
+					return m.Name
+				}
+				if known(fw.Ret) && known(fh.Ret) && !c.assignable(fw.Ret, fh.Ret) && !c.assignable(fh.Ret, fw.Ret) {
+					return m.Name
+				}
+			}
+		}
+	}
+	for _, f := range in.fields {
+		if got, found := c.find(t, f.Name, false); found == absent || found == present && got.Method {
+			return f.Name
+		}
+	}
+	for _, em := range in.embeds {
+		if en, ok := subst(em, args).(*Named); ok {
+			if eo := c.w.decl(c.pkg, en); eo != nil && eo.Kind == InterfaceObj {
+				if m := c.missingMember(en, eo, t, done); m != "" {
+					return m
+				}
+			}
+		}
+	}
+	return ""
+}
+
+// sumHolds reports whether a value of type t fits in sum type n.
+func (c *checker) sumHolds(n *Named, t Type) bool {
+	if !known(t) {
+		return true
+	}
+	if t == IntLit || t == FloatLit {
+		return c.sumHasNumber(n, map[*Object]bool{})
+	}
+	return c.hasVariant(n, t, map[*Object]bool{})
+}
+
+func (c *checker) sumHasNumber(n *Named, done map[*Object]bool) bool {
+	o := c.w.decl(c.pkg, n)
+	if o == nil || done[o] {
+		return o == nil
+	}
+	done[o] = true
+	for _, v := range c.w.info(o).variants {
+		u := c.under(v)
+		if u == nil || isNumber(u) {
+			return true
+		}
+		if inner, ok := u.(*Named); ok {
+			if io := c.w.decl(c.pkg, inner); io != nil && io.Kind == SumObj && c.sumHasNumber(inner, done) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// comparable reports whether == between the two types makes sense. It answers
+// yes when it cannot tell.
+func (c *checker) comparable(a, b Type) bool {
+	if a == nil || b == nil || identical(a, b) {
+		return true
+	}
+	ua, ub := c.under(a), c.under(b)
+	ba, ok1 := deref(ua).(*Basic)
+	bb, ok2 := deref(ub).(*Basic)
+	if !ok1 || !ok2 {
+		return true
+	}
+	class := func(t *Basic) int {
+		switch {
+		case t == String:
+			return 1
+		case t == Bool:
+			return 2
+		case isNumber(t):
+			return 3
+		}
+		return 0
+	}
+	ca, cb := class(ba), class(bb)
+	return ca == 0 || cb == 0 || ca == cb
+}
+
+// operands reports arithmetic between types that do not mix.
+func (c *checker) operands(x syntax.Node, op syntax.Kind, a, b Type) {
+	if a == nil || b == nil {
+		return
+	}
+	if o, ok := b.(*Option); ok && !isVoid(o.Elem) {
+		if _, both := a.(*Option); !both {
+			return
+		}
+	}
+	ba, ok1 := c.under(a).(*Basic)
+	bb, ok2 := c.under(b).(*Basic)
+	if !ok1 || !ok2 {
+		return
+	}
+	bad := false
+	switch {
+	case ba == String || bb == String:
+		bad = ba != bb && (isNumber(ba) || isNumber(bb) || ba == Bool || bb == Bool) || op != syntax.Plus && op != syntax.PlusAssign
+	case ba == Bool || bb == Bool:
+		bad = isNumber(ba) || isNumber(bb) || op != syntax.Amp && op != syntax.Pipe && op != syntax.Caret
+	}
+	if bad {
+		name := op.String()
+		if op >= syntax.Assign {
+			name = name[:len(name)-1]
+		}
+		c.errorf(x, "mismatch", "`"+name+"` cannot be applied to `"+c.fmt(settle(a))+"` and `"+c.fmt(settle(b))+"`")
+	}
+}
+
+// promoted reports whether a field of owner is reached through a struct that
+// embeds it. V lets those change.
+func (c *checker) promoted(s *syntax.Selector, owner *Object) bool {
+	info, outer := c.info, c.env.c
+	c.info, c.env.c = nil, nil
+	c.mute++
+	t := c.expr(s.X, nil)
+	c.mute--
+	c.info, c.env.c = info, outer
+	n, ok := deref(c.under(t)).(*Named)
+	return !ok || c.w.decl(c.pkg, n) != owner
+}
+
+// immutableField reports a change to a field that was not declared `mut`.
+func (c *checker) immutableField(x syntax.Expr) {
+	s, ok := x.(*syntax.Selector)
+	if !ok || c.unsafe > 0 || c.mute > 0 || len(c.locked) > 0 {
+		return
+	}
+	u := c.lastUse(s)
+	if u == nil || u.Obj == nil || u.Obj.Kind != FieldObj || u.Obj.Mut || u.Obj.Lang != "" {
+		return
+	}
+	if o := u.Obj.Owner; o != nil && o.Kind == StructObj && o.Lang == "" && o.Pkg != c.w.Builtin && !c.promoted(s, o) {
+		c.errorf(s.Sel, "immutable", "field `"+u.Obj.Name+"` is immutable: declare it after `mut:` in `"+o.Name+"`")
+	}
+}
+
+// mutable reports a change to something that was not declared `mut`.
+func (c *checker) mutable(x syntax.Expr, action string) {
+	if c.unsafe > 0 || c.mute > 0 || c.info == nil {
+		return
+	}
+	direct := true // the variable itself changes, not what it holds
+	for {
+		if !direct {
+			// What a pointer refers to can change without changing the pointer.
+			if _, ok := c.under(c.info.TypeOf(x)).(*Pointer); ok {
+				return
+			}
+		}
+		if len(c.locked) > 0 && slices.Contains(c.locked, path(x)) {
+			return
+		}
+		switch t := x.(type) {
+		case *syntax.Paren:
+			x = t.X
+			continue
+		case *syntax.MutExpr:
+			x = t.X
+			continue
+		case *syntax.Index:
+			x, direct = t.X, false
+			continue
+		case *syntax.Selector:
+			x, direct = t.X, false
+			continue
+		case *syntax.Ident:
+			name := Plain(t.Name)
+			if name == "" || name == "_" {
+				return
+			}
+			o, _ := c.local(name)
+			if o == nil {
+				if g := c.lookupQuiet(name); g != nil && g.Kind == ConstObj {
+					c.errorf(t, "immutable", "cannot "+action+" constant `"+name+"`")
+				}
+				return
+			}
+			if o.Mut || o.Magic {
+				return
+			}
+			c.errorf(t, "immutable", "`"+name+"` is immutable: declare it with `mut` to "+action+" it")
+		}
+		return
+	}
+}

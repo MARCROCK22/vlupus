@@ -1,0 +1,684 @@
+package sema
+
+import (
+	"slices"
+
+	"vpls/internal/syntax"
+)
+
+// Member is a field or method of a type.
+type Member struct {
+	Obj    *Object // nil when the compiler provides it
+	Name   string
+	Type   Type // of the field, or the *Fn of the method; nil if unknown
+	Method bool
+	// Mut tells that a method needs a mutable receiver.
+	Mut bool
+}
+
+type found uint8
+
+const (
+	unsure  found = iota // the type is not fully known
+	present              //
+	absent               // certain: there is no such member
+)
+
+func method(name string, ret Type, params ...Param) Member {
+	return Member{Name: name, Method: true, Type: &Fn{Params: params, Ret: ret}}
+}
+
+// member finds a field or method of a value of type t.
+func (e *env) member(t Type, name string) (Member, found) { return e.memberDepth(t, name, true, 0) }
+
+// find is member for the expression x.name. A type may have a field and a method
+// of the same name: x.name() is the method and x.name the field.
+func (e *env) find(t Type, name string, call bool) (Member, found) {
+	return e.memberDepth(t, name, call, 0)
+}
+
+func (e *env) memberDepth(t Type, name string, call bool, depth int) (Member, found) {
+	if depth > 12 {
+		return Member{}, unsure
+	}
+	t = deref(t)
+	switch t := t.(type) {
+	case *Named:
+		return e.namedMember(t, name, call, depth)
+	case *Basic:
+		if t == String && !call {
+			if f, ok := e.builtinField("string", name); ok {
+				return f, present
+			}
+		}
+		return e.basicMember(t, name)
+	case *Array, *Fixed:
+		return e.arrayMember(t, name)
+	case *Map:
+		return e.mapMember(t, name)
+	case *Chan:
+		switch name {
+		case "len", "cap":
+			return Member{Name: name, Type: Int}, present
+		case "closed":
+			return Member{Name: name, Type: Bool}, present
+		}
+		if o := e.w.Builtin.method("chan", name); o != nil {
+			f := *e.w.Signature(o)
+			f.Params = append([]Param(nil), f.Params...)
+			if name != "close" {
+				for i := range f.Params {
+					f.Params[i].Type = nil
+				}
+			}
+			return Member{Obj: o, Name: name, Method: true, Type: &f}, present
+		}
+		return universal(name)
+	case *Thread:
+		if name == "wait" {
+			return method("wait", t.Elem), present
+		}
+		return universal(name)
+	case *Fn:
+		return universal(name)
+	}
+	return Member{}, unsure
+}
+
+// universal are the methods every type has.
+func universal(name string) (Member, found) {
+	switch name {
+	case "str", "type_name":
+		return method(name, String), present
+	case "type_idx":
+		return method(name, Int), present
+	case "free":
+		return method(name, Void), present
+	}
+	return Member{}, absent
+}
+
+func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, found) {
+	o := e.w.decl(e.pkg, n)
+	if o == nil {
+		return Member{}, unsure
+	}
+	if len(e.inside) == 0 {
+		e.steps = 5000
+	}
+	if e.steps--; e.steps < 0 {
+		return Member{}, unsure
+	}
+	if slices.Contains(e.inside, o) {
+		return Member{}, absent
+	}
+	e.inside = append(e.inside, o)
+	defer func() { e.inside = e.inside[:len(e.inside)-1] }()
+	own, hasOwn := e.ownMethod(n, name)
+	if hasOwn && call {
+		return own, present
+	}
+	in := e.w.info(o)
+	args := typeArgs(o.TypeParams(), n.Args)
+	result := absent
+	if hasOwn && o.Kind != StructObj && o.Kind != InterfaceObj {
+		return own, present
+	}
+	switch o.Kind {
+	case StructObj, InterfaceObj:
+		for _, f := range in.fields {
+			if f.Name == name {
+				if m, ok := universal(name); call && ok == present && !callable(f.Type) {
+					return m, present // x.str() next to a field `str`
+				}
+				return Member{Obj: f, Name: name, Type: subst(f.Type, args)}, present
+			}
+		}
+		if hasOwn { // a promoted field comes first in x.name
+			for _, em := range in.embeds {
+				if m, f := e.memberDepth(subst(em, args), name, false, depth+1); f == present && !m.Method {
+					return m, f
+				}
+			}
+			return own, present
+		}
+		for _, m := range in.methods {
+			if m.Name == name {
+				return Member{Obj: m, Name: name, Method: true, Type: subst(e.w.Signature(m), args)}, present
+			}
+		}
+		for _, em := range in.embeds {
+			em = subst(em, args)
+			en, ok := deref(em).(*Named)
+			if !ok {
+				result = unsure
+				continue
+			}
+			if en.Name == name && o.Kind == StructObj {
+				return Member{Obj: e.w.decl(e.pkg, en), Name: name, Type: em}, present
+			}
+		}
+		for _, em := range in.embeds {
+			m, f := e.memberDepth(subst(em, args), name, call, depth+1)
+			if f == present && !(m.Obj == nil && name != "str") {
+				return m, f
+			}
+			if f == unsure {
+				result = unsure
+			}
+		}
+		if o.Lang != "" {
+			result = unsure // C structs are declared as far as needed
+		}
+	case SumObj:
+		if m, f := universal(name); f == present && call {
+			return m, f
+		}
+		// A field that all variants share can be read through the sum type.
+		var field Member
+		has := 0
+		for _, v := range in.variants {
+			m, f := e.memberDepth(subst(v, args), name, false, depth+1)
+			if f == unsure {
+				return Member{}, unsure
+			}
+			if f == present && !m.Method {
+				if has++; has == 1 {
+					field = m
+				}
+			}
+		}
+		if has > 0 && has == len(in.variants) {
+			return field, present
+		} else if has > 0 {
+			return Member{}, unsure
+		}
+	case AliasObj:
+		if len(in.variants) != 1 {
+			return Member{}, unsure
+		}
+		return e.memberDepth(subst(in.variants[0], args), name, call, depth+1)
+	case EnumObj:
+		self := Type(n)
+		if o.HasAttr("flag") {
+			switch name {
+			case "has", "all":
+				return method(name, Bool, Param{Type: self}), present
+			case "is_empty":
+				return method(name, Bool), present
+			case "set", "clear", "toggle":
+				m := method(name, Void, Param{Type: self})
+				m.Mut = true
+				return m, present
+			case "set_all", "clear_all":
+				m := method(name, Void)
+				m.Mut = true
+				return m, present
+			}
+		}
+	}
+	if m, f := universal(name); f == present {
+		return m, f
+	}
+	if d, ok := o.Node.(*syntax.StructDecl); ok && name == "clone" && len(d.Implements) > 0 {
+		return method(name, n), present // provided for IClone
+	}
+	return Member{}, result
+}
+
+func callable(t Type) bool {
+	switch t.(type) {
+	case nil, *Fn, *Named, *TypeParam, *Option, *Pointer:
+		return true
+	}
+	return false
+}
+
+// ownMethod finds a method declared on n itself.
+func (e *env) ownMethod(n *Named, name string) (Member, bool) {
+	p := e.at(n.Pkg)
+	if p == nil || n.local != nil {
+		return Member{}, false
+	}
+	o := p.method(n.Name, name)
+	if o == nil {
+		return Member{}, false
+	}
+	return e.methodMember(o, n.Args), true
+}
+
+func (e *env) methodMember(o *Object, args []Type) Member {
+	var t Type
+	if f := e.w.Signature(o); f != nil {
+		t = subst(f, typeArgs(receiverParams(o.Node.(*syntax.FnDecl)), args))
+	}
+	return Member{Obj: o, Name: o.Name, Method: true, Type: t, Mut: o.Mut}
+}
+
+func (e *env) basicMember(b *Basic, name string) (Member, found) {
+	recv := []string{b.Name}
+	switch b {
+	case IntLit:
+		recv = []string{"int", "u8", "i64", "u64", "f64"}
+	case FloatLit:
+		recv = []string{"f64"}
+	case Nil, None, Void:
+		return Member{}, unsure
+	}
+	for _, r := range recv {
+		if o := e.pkg.method(r, name); o != nil {
+			return e.methodMember(o, nil), present
+		}
+		if o := e.w.Builtin.method(r, name); o != nil {
+			return e.methodMember(o, nil), present
+		}
+	}
+	if b == String {
+		if f, ok := e.builtinField("string", name); ok {
+			return f, present
+		}
+	}
+	if basics[b.Name] == nil { // u24 and the like
+		return Member{}, unsure
+	}
+	return universal(name)
+}
+
+func (e *env) builtinField(typ, name string) (Member, bool) {
+	if o := e.w.Builtin.names[typ]; o != nil && o.Kind == StructObj {
+		for _, f := range e.w.info(o).fields {
+			if f.Name == name {
+				return Member{Obj: f, Name: name, Type: f.Type}, true
+			}
+		}
+	}
+	return Member{}, false
+}
+
+func elemOf(t Type) Type {
+	switch t := t.(type) {
+	case *Array:
+		return t.Elem
+	case *Fixed:
+		return t.Elem
+	}
+	return nil
+}
+
+func (e *env) arrayMember(t Type, name string) (Member, found) {
+	elem := elemOf(t)
+	recv := "[]" + Format(elem, e.pkg.Key)
+	for _, p := range []*Package{e.pkg, e.w.Builtin} {
+		if o := p.method(recv, name); o != nil {
+			return e.methodMember(o, nil), present
+		}
+	}
+	if n, ok := elem.(*Named); ok { // declared next to the element type
+		if p := e.at(n.Pkg); p != nil {
+			if o := p.method("[]"+Format(n, n.Pkg), name); o != nil {
+				return e.methodMember(o, nil), present
+			}
+		}
+	}
+	if u := e.w.Under(e.pkg, elem); u != elem && u != nil {
+		if o := e.w.Builtin.method("[]"+Format(u, e.pkg.Key), name); o != nil {
+			return e.methodMember(o, nil), present
+		}
+	}
+	if fixed, ok := t.(*Fixed); ok {
+		if o := e.pkg.method(Format(fixed, e.pkg.Key), name); o != nil {
+			return e.methodMember(o, nil), present
+		}
+	}
+	if f, ok := e.builtinField("array", name); ok {
+		return f, present
+	}
+	switch name {
+	case "to_fixed_size":
+		return method(name, nil), present
+	case "equals":
+		return method(name, Bool, Param{Name: "other", Type: t}), present
+	case "wait": // []thread T
+		if th, ok := e.w.Under(e.pkg, elem).(*Thread); ok {
+			ret := th.Elem
+			if inner, wrapped := unwrap(ret); wrapped {
+				if _, isOpt := ret.(*Option); isOpt {
+					return method(name, &Option{listOf(inner)}), present
+				}
+				return method(name, &Result{listOf(inner)}), present
+			}
+			return method(name, listOf(ret)), present
+		}
+	case "join":
+		if elem == nil || elem == String {
+			return Member{}, unsure
+		}
+	}
+	o := e.w.Builtin.method("array", name)
+	if o == nil {
+		if elem == nil {
+			return Member{}, unsure
+		}
+		// Generic methods may be declared on []T.
+		if m := e.pkg.method("[]T", name); m != nil {
+			return Member{}, unsure
+		}
+		return universal(name)
+	}
+	sig := e.w.Signature(o)
+	f := &Fn{Variadic: sig.Variadic, Ret: sig.Ret}
+	for _, p := range sig.Params {
+		switch p.Type.(type) {
+		case *Basic:
+			if p.Type == Voidptr {
+				p.Type = nil
+				if name == "contains" || name == "index" || name == "last_index" {
+					p.Type = elem
+				}
+			}
+		default:
+			p.Type = nil
+		}
+		f.Params = append(f.Params, p)
+	}
+	switch r := sig.Ret.(type) {
+	case *Basic:
+		if r == Voidptr {
+			f.Ret = elem
+		}
+	case *Named:
+		if r.Name == "array" {
+			f.Ret = &Array{elem}
+			if _, isFixed := t.(*Fixed); isFixed && (name == "reverse" || name == "sorted" || name == "sorted_with_compare" || name == "clone") {
+				f.Ret = nil
+			}
+		}
+	}
+	if name == "map" {
+		f.Ret = &Array{nil}
+	}
+	if name == "get" {
+		f.Ret = &Option{elem}
+	}
+	if name == "sort" || name == "sorted" { // the comparison is optional
+		f.Params = nil
+		f.Variadic = true
+		f.Params = []Param{{Name: "callback"}}
+	}
+	return Member{Obj: o, Name: name, Method: true, Type: f, Mut: o.Mut}, present
+}
+
+func listOf(t Type) Type {
+	if isVoid(t) {
+		return Void
+	}
+	return &Array{t}
+}
+
+func (e *env) mapMember(t *Map, name string) (Member, found) {
+	if f, ok := e.builtinField("map", name); ok {
+		return f, present
+	}
+	if name == "len" {
+		return Member{Name: name, Type: Int}, present
+	}
+	recv := Format(t, e.pkg.Key)
+	for _, p := range []*Package{e.pkg, e.w.Builtin} {
+		if o := p.method(recv, name); o != nil {
+			return e.methodMember(o, nil), present
+		}
+	}
+	for _, part := range []Type{t.Val, t.Key} { // declared next to what it holds
+		if n, ok := part.(*Named); ok {
+			if p := e.at(n.Pkg); p != nil {
+				if o := p.method(Format(t, n.Pkg), name); o != nil {
+					return e.methodMember(o, nil), present
+				}
+			}
+		}
+	}
+	o := e.w.Builtin.method("map", name)
+	if o == nil {
+		if !known(t) {
+			return Member{}, unsure
+		}
+		return universal(name)
+	}
+	sig := e.w.Signature(o)
+	f := &Fn{Ret: sig.Ret}
+	for _, p := range sig.Params {
+		if p.Type == Voidptr {
+			p.Type = nil
+			switch p.Name {
+			case "key":
+				p.Type = t.Key
+			case "value", "val":
+				p.Type = t.Val
+			}
+		}
+		f.Params = append(f.Params, p)
+	}
+	switch name {
+	case "keys":
+		f.Ret = &Array{t.Key}
+	case "values":
+		f.Ret = &Array{t.Val}
+	case "clone", "move":
+		f.Ret = t
+	}
+	return Member{Obj: o, Name: name, Method: true, Type: f, Mut: o.Mut}, present
+}
+
+// static finds what `Type.name` refers to.
+func (e *env) static(t Type, name string) (Member, found) {
+	if _, ok := t.(*TypeParam); ok || t == nil {
+		return Member{}, unsure
+	}
+	n, ok := t.(*Named)
+	if !ok {
+		return Member{}, unsure
+	}
+	o := e.w.decl(e.pkg, n)
+	if o == nil {
+		return Member{}, unsure
+	}
+	if p := e.at(n.Pkg); p != nil && n.local == nil {
+		if s := p.static(n.Name, name); s != nil {
+			var sig Type
+			if f := e.w.Signature(s); f != nil {
+				sig = subst(f, typeArgs(o.TypeParams(), n.Args))
+			}
+			return Member{Obj: s, Name: name, Method: true, Type: sig}, present
+		}
+	}
+	switch o.Kind {
+	case EnumObj:
+		for _, f := range e.w.info(o).fields {
+			if f.Name == name {
+				return Member{Obj: f, Name: name, Type: n}, present
+			}
+		}
+		switch name {
+		case "from":
+			return method(name, &Result{n}, Param{Name: "input"}), present
+		case "from_string":
+			return method(name, &Option{n}, Param{Name: "input", Type: String}), present
+		case "values":
+			return method(name, &Array{n}), present
+		case "zero":
+			return method(name, n), present
+		}
+		return Member{}, absent
+	case SumObj:
+		for i, v := range e.w.info(o).names {
+			if v.Name != name {
+				continue
+			}
+			payload := subst(e.w.info(o).variants[i], typeArgs(o.TypeParams(), n.Args))
+			if payload == Void {
+				return Member{Obj: v, Name: name, Type: n}, present
+			}
+			return Member{Obj: v, Name: name, Type: &Fn{Params: []Param{{Type: payload}}, Ret: n}}, present
+		}
+	case AliasObj:
+		u := e.w.Under(e.pkg, n)
+		if _, same := u.(*Named); same {
+			return e.static(u, name)
+		}
+	}
+	return Member{}, unsure
+}
+
+// Members lists the fields and methods of a value of type t for code in pkg.
+func (w *World) Members(pkg *Package, unit *Unit, t Type) []Member {
+	return w.members(pkg, unit, t, map[*Object]bool{})
+}
+
+// members is Members without the types in done, which it adds to.
+func (w *World) members(pkg *Package, unit *Unit, t Type, done map[*Object]bool) []Member {
+	e := &env{w: w, pkg: pkg, unit: unit}
+	seen := map[string]bool{}
+	var out []Member
+	add := func(m Member) {
+		if m.Name == "" || seen[m.Name] || !isName(m.Name) {
+			return
+		}
+		seen[m.Name] = true
+		out = append(out, m)
+	}
+	var walk func(t Type)
+	declared := func(p *Package, recv string, args []Type) {
+		if p != nil {
+			p.methodsOf(recv, func(o *Object) { add(e.methodMember(o, args)) })
+		}
+	}
+	builtin := func(typ string) {
+		if o := w.Builtin.names[typ]; o != nil && o.Kind == StructObj {
+			for _, f := range w.info(o).fields {
+				if f.Pub || f.Name == "len" || f.Name == "cap" {
+					add(Member{Obj: f, Name: f.Name, Type: f.Type})
+				}
+			}
+		}
+		w.Builtin.methodsOf(typ, func(o *Object) {
+			if o.Pub {
+				if m, f := e.member(t, o.Name); f == present {
+					add(m)
+				}
+			}
+		})
+	}
+	walk = func(t Type) {
+		switch t := deref(t).(type) {
+		case *Named:
+			o := w.decl(pkg, t)
+			if o == nil || done[o] {
+				return
+			}
+			done[o] = true
+			declared(e.at(t.Pkg), t.Name, t.Args)
+			in := w.info(o)
+			args := typeArgs(o.TypeParams(), t.Args)
+			switch o.Kind {
+			case StructObj, InterfaceObj:
+				for _, f := range in.fields {
+					add(Member{Obj: f, Name: f.Name, Type: subst(f.Type, args)})
+				}
+				for _, m := range in.methods {
+					add(Member{Obj: m, Name: m.Name, Method: true, Type: subst(w.Signature(m), args)})
+				}
+				for _, em := range in.embeds {
+					em = subst(em, args)
+					if n, ok := deref(em).(*Named); ok && o.Kind == StructObj {
+						add(Member{Obj: w.decl(pkg, n), Name: n.Name, Type: em})
+					}
+					walk(em)
+				}
+			case SumObj:
+				if len(in.variants) > 0 {
+					for _, m := range w.members(pkg, unit, subst(in.variants[0], args), done) {
+						if !m.Method {
+							if c, f := e.member(t, m.Name); f == present {
+								add(c)
+							}
+						}
+					}
+				}
+			case AliasObj:
+				if len(in.variants) == 1 {
+					walk(subst(in.variants[0], args))
+				}
+			case EnumObj:
+				for _, name := range []string{"has", "all", "is_empty", "set", "set_all", "clear", "clear_all", "toggle"} {
+					if m, f := e.member(t, name); f == present {
+						add(m)
+					}
+				}
+			}
+			add(method("str", String))
+		case *Basic:
+			declared(pkg, t.Name, nil)
+			builtin(settle(t).(*Basic).Name)
+		case *Array, *Fixed:
+			recv := "[]" + Format(elemOf(t), pkg.Key)
+			declared(pkg, recv, nil)
+			w.Builtin.methodsOf(recv, func(o *Object) { add(e.methodMember(o, nil)) })
+			if n, ok := elemOf(t).(*Named); ok {
+				declared(e.at(n.Pkg), "[]"+Format(n, n.Pkg), nil)
+			}
+			builtin("array")
+			if m, f := e.member(t, "wait"); f == present {
+				add(m)
+			}
+		case *Map:
+			builtin("map")
+			add(Member{Name: "len", Type: Int})
+		case *Chan:
+			for _, name := range []string{"len", "cap", "closed", "close", "try_push", "try_pop"} {
+				if m, f := e.member(t, name); f == present {
+					add(m)
+				}
+			}
+		case *Thread:
+			add(method("wait", t.Elem))
+		}
+	}
+	walk(t)
+	return out
+}
+
+func isName(s string) bool { return isWord(s[0]) }
+
+// Statics lists what can follow the name of a type and a dot.
+func (w *World) Statics(pkg *Package, unit *Unit, t Type) []Member {
+	e := &env{w: w, pkg: pkg, unit: unit}
+	n, ok := t.(*Named)
+	if !ok {
+		return nil
+	}
+	o := w.decl(pkg, n)
+	if o == nil {
+		return nil
+	}
+	var out []Member
+	for _, v := range w.info(o).names {
+		m, _ := e.static(n, v.Name)
+		out = append(out, m)
+	}
+	if o.Kind == EnumObj {
+		for _, f := range w.info(o).fields {
+			out = append(out, Member{Obj: f, Name: f.Name, Type: n})
+		}
+		for _, name := range []string{"from", "from_string", "values", "zero"} {
+			m, _ := e.static(n, name)
+			out = append(out, m)
+		}
+	}
+	if p := e.at(n.Pkg); p != nil {
+		p.Statics(n.Name, func(o *Object) {
+			m, _ := e.static(n, o.Name)
+			out = append(out, m)
+		})
+	}
+	return out
+}

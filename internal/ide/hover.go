@@ -1,0 +1,143 @@
+package ide
+
+import (
+	"slices"
+	"strings"
+
+	"vpls/internal/cache"
+	"vpls/internal/sema"
+	"vpls/internal/syntax"
+)
+
+// Info is what a hover shows.
+type Info struct {
+	Span syntax.Span
+	Code string // V code
+	Doc  string // Markdown
+}
+
+// Hover describes the name at off, nil if there is nothing certain to say.
+func Hover(s *cache.Snapshot, path string, off int) *Info {
+	v := open(s, path)
+	if v == nil {
+		return nil
+	}
+	if u := v.in.UseAt(off); u != nil && u.Obj != nil {
+		return v.info(u)
+	}
+	// Members that the compiler provides have no declaration.
+	nodes := v.in.Unit.File.PathTo(off)
+	for i := len(nodes) - 1; i > 0; i-- {
+		id, ok := nodes[i].(*syntax.Ident)
+		if !ok {
+			continue
+		}
+		switch p := nodes[i-1].(type) {
+		case *syntax.Selector:
+			if p.Sel != id {
+				return nil
+			}
+			if t := v.in.TypeOf(p); t != nil {
+				if f, isFn := t.(*sema.Fn); isFn && f != nil {
+					return &Info{Span: id.Span, Code: "fn " + id.Name + strings.TrimPrefix(v.fmt(f), "fn ")}
+				}
+				if _, isType := sema.AsType(t); !isType {
+					return &Info{Span: id.Span, Code: id.Name + " " + v.fmt(sema.Settled(t))}
+				}
+			}
+			return nil
+		case *syntax.Arg:
+			if p.Name == id {
+				return nil
+			}
+		}
+		if slices.Contains(sema.BasicNames(), id.Name) {
+			return &Info{Span: id.Span, Code: "type " + id.Name}
+		}
+		return nil
+	}
+	return nil
+}
+
+func (v *view) info(u *sema.Use) *Info {
+	o := u.Obj
+	out := &Info{Span: u.Span, Code: v.describe(o, u.Type), Doc: docOf(o)}
+	if o.Kind == sema.ModuleObj {
+		out.Doc = moduleDoc(v.in.World.Package(o.Import))
+	} else if o.Pkg != nil && o.Pkg.Name != "main" && o.Pkg.Name != "" && o.Kind != sema.FieldObj && o.Kind != sema.EnumValueObj {
+		out.Code = "module " + o.Pkg.Name + "\n\n" + out.Code
+	}
+	return out
+}
+
+// Definition returns where the name at off is declared.
+func Definition(s *cache.Snapshot, path string, off int) []Location {
+	v := open(s, path)
+	if v == nil {
+		return nil
+	}
+	u := v.in.UseAt(off)
+	if u == nil || u.Obj == nil {
+		return nil
+	}
+	if u.Obj.Kind == sema.ModuleObj {
+		if l, ok := v.moduleFile(u.Obj.Import); ok {
+			return []Location{l}
+		}
+	}
+	if l, ok := locate(s, u.Obj); ok {
+		return []Location{l}
+	}
+	return nil
+}
+
+// moduleFile picks the file that opens for a module: the one named after it, or
+// the first.
+func (v *view) moduleFile(key string) (Location, bool) {
+	p := v.in.World.Package(key)
+	if p == nil || len(p.Units) == 0 {
+		return Location{}, false
+	}
+	u := p.Units[0]
+	for _, x := range p.Units {
+		if strings.HasSuffix(x.Path, "\\"+p.Name+".v") || strings.HasSuffix(x.Path, "/"+p.Name+".v") {
+			u = x
+		}
+	}
+	f := v.s.File(u.Path)
+	if f == nil {
+		return Location{}, false
+	}
+	l := Location{File: f}
+	if m := u.File.Module; m != nil && m.Name != nil {
+		l.Span = m.Name.Span
+	}
+	return l, true
+}
+
+// TypeDefinition returns where the type of the name at off is declared.
+func TypeDefinition(s *cache.Snapshot, path string, off int) []Location {
+	v := open(s, path)
+	if v == nil {
+		return nil
+	}
+	u := v.in.UseAt(off)
+	if u == nil || u.Obj == nil {
+		return nil
+	}
+	o := u.Obj
+	if !o.Kind.IsType() {
+		t := u.Type
+		if t == nil {
+			t = v.in.World.TypeOf(o)
+		}
+		if f, ok := t.(*sema.Fn); ok && f != nil {
+			t = f.Ret
+		}
+		o = v.in.World.DeclOf(v.in.Pkg, t)
+	}
+	if l, ok := locate(s, o); ok {
+		return []Location{l}
+	}
+	return nil
+}

@@ -1,0 +1,461 @@
+-- int_to_u8.v --
+fn main() {
+	a := 300
+	mut x := u8(1)
+	x = a
+	println(x)
+}
+-- match_int.v --
+fn main() {
+	e := 1
+	match e {
+		1 { println('x') }
+	}
+}
+-- method_mut_immut_ptr.v --
+struct P {
+mut:
+	a int
+}
+fn (mut p P) inc() { p.a++ }
+fn main() {
+	p := &P{}
+	p.inc()
+	println(p.a)
+}
+-- narrow_none.v --
+fn f(s ?string) int {
+	if s == none {
+		return 0
+	}
+	return s.len
+}
+fn main() { println(f('a')) }
+-- opt_println.v --
+fn f() ?int { return 1 }
+fn main() {
+	println(f())
+}
+-- opt_stmt.v --
+fn f() ?int { return 1 }
+fn main() {
+	f()
+}
+-- opt_var.v --
+fn f() ?int { return 1 }
+fn main() {
+	x := f()
+	println(x)
+}
+-- ptr_to_val_assign.v --
+struct A {}
+fn main() {
+	a := &A{}
+	mut p := A{}
+	p = a
+	println(p)
+}
+-- res_println.v --
+fn f() !int { return 1 }
+fn main() {
+	println(f())
+}
+-- res_stmt.v --
+fn f() !int { return 1 }
+fn main() {
+	f()
+}
+-- val_to_ptr_arg.v --
+struct A {}
+fn f(a &A) {}
+fn main() {
+	a := A{}
+	f(a)
+}
+-- val_to_ptr_ret.v --
+struct A {}
+fn f() &A {
+	a := A{}
+	return a
+}
+fn main() {
+	println(f())
+}
+-- assign_only.v --
+fn main() {
+	mut x := 1
+	x = 2
+}
+-- capture_unused.v --
+fn main() {
+	x := 1
+	f := fn [x] () {}
+	f()
+}
+-- iface_mut.v --
+interface Sp {
+mut:
+	speak()
+}
+struct Dd {}
+fn (d Dd) speak() {}
+fn f(mut s Sp) {}
+fn main() {
+	mut d := Dd{}
+	f(mut d)
+}
+-- mut_param_lit.v --
+fn f(mut a []int) {}
+fn main() {
+	f(mut [1])
+}
+-- res_interp.v --
+fn f() !int { return 1 }
+fn main() {
+	println('${f()}')
+}
+-- unused_mut.v --
+fn main() {
+	mut x := 1
+	println(x)
+}
+-- unused_var.v --
+fn main() {
+	x := 1
+}
+-- mutcopy_if_use.v --
+type Ss = int | string
+fn main() {
+	v := Ss(1)
+	if v is int {
+		mut c := v
+		c += 1
+		println(c + 1)
+	}
+}
+-- mutcopy_match.v --
+type Ss = int | string
+fn main() {
+	v := Ss(1)
+	match v {
+		int {
+			mut c := v
+			c += 1
+			println(c)
+		}
+		else {}
+	}
+}
+-- assert_direct.v --
+type Ss = int | string
+struct W {
+	s Ss
+}
+fn g(x int) {}
+fn main() {
+	v := Ss(1)
+	assert v is int
+	println(v + 1)
+}
+-- guard_arg.v --
+type Ss = int | string
+struct W {
+	s Ss
+}
+fn g(x int) {}
+fn main() {
+	v := Ss(1)
+	if v !is int {
+		return
+	}
+	g(v)
+}
+-- guard_direct.v --
+type Ss = int | string
+struct W {
+	s Ss
+}
+fn g(x int) {}
+fn main() {
+	v := Ss(1)
+	if v !is int {
+		return
+	}
+	println(v + 1)
+}
+-- guard_field.v --
+type Ss = int | string
+struct W {
+	s Ss
+}
+fn g(x int) {}
+fn main() {
+	w := W{}
+	if w.s !is int {
+		return
+	}
+	g(w.s)
+}
+-- guard_method2.v --
+struct Aa { x int }
+struct Bb { y int }
+type Ss = Aa | Bb
+fn main() {
+	v := Ss(Aa{})
+	if v !is Aa {
+		return
+	}
+	println(v.x)
+}
+-- none_guard.v --
+fn f(x ?int) int {
+	if x == none {
+		return 0
+	}
+	return x + 1
+}
+fn main() {
+	println(f(1))
+}
+-- none_if.v --
+fn f(x ?int) int {
+	if x != none {
+		return x + 1
+	}
+	return 0
+}
+fn main() {
+	println(f(1))
+}
+-- none_copy.v --
+fn f(x ?int) int {
+	if x == none {
+		return 0
+	}
+	y := x
+	return y + 1
+}
+fn main() {
+	println(f(1))
+}
+-- none_if_copy.v --
+fn f(x ?int) int {
+	if x != none {
+		y := x
+		return y + 1
+	}
+	return 0
+}
+fn main() {
+	println(f(1))
+}
+-- redeclare.v --
+struct Foo {
+	a int
+}
+fn g() ?int {
+	return 1
+}
+fn main() {
+	y := 1
+	f := fn [y] () int {
+		first := y
+		y := 2
+		return y + first
+	}
+	println(f() + y)
+	h := fn (y int) int {
+		return y
+	}
+	println(h(2))
+	ch := chan int{cap: 1}
+	ch <- 1
+	select {
+		y := <-ch {
+			println(y)
+		}
+	}
+	$for y in Foo.fields {
+		println(y.name)
+	}
+	println([1, 2].map(|y| y * 2))
+	if z := g() {
+		println(z)
+	} else if z := g() {
+		println(z)
+	}
+	z := 3
+	println(z)
+}
+-- redeclare_loops.v --
+fn g() ?int {
+	return 1
+}
+fn main() {
+	x := 1
+	if x == 1 {
+		for k, x in [1] {
+			println(k + x)
+		}
+	}
+	if y := g() {
+		for k, y in [1] {
+			println(k + y)
+		}
+		println(y)
+	}
+	f := fn [x] () {
+		for k, x in [1] {
+			println(k + x)
+		}
+		println(x)
+		for x := 0; x < 2; x++ {
+			println(x)
+		}
+	}
+	f()
+	for k, k in [1] {
+		println(k)
+	}
+	assert unsafe { nil } == unsafe {
+		depth := 1
+		println(depth)
+		unsafe {
+			depth := 2
+			println(depth)
+			nil
+		}
+	}
+}
+-- embedded_field.v --
+struct Inner {
+	v int
+}
+struct Outer {
+	Inner
+}
+fn main() {
+	mut o := Outer{}
+	o.v = 2
+	println(o)
+}
+-- returns_early.v --
+struct Answer {}
+fn fails() !string {
+	return error('x')
+}
+fn handled() Answer {
+	r := fails() or {
+		match err.msg() {
+			'a' { return Answer{} }
+			else { return Answer{} }
+		}
+	}
+	println(r)
+}
+fn before(a int) int {
+	match a {
+		1 { return 1 }
+		else { return 2 }
+	}
+	println(a)
+}
+fn only_fails() ! {
+	return error('y')
+}
+fn passes_on[T](v T) !T {
+	only_fails()!
+}
+fn main() {
+	println(handled())
+	println(before(1))
+	passes_on(1) or { println(err) }
+}
+-- unsafe_statement.v --
+fn fails() !int {
+	return error('x')
+}
+fn main() {
+	mut m := ''
+	unsafe {
+		fails() or { m = err.msg() }
+	}
+	shared list := [1]
+	lock list {
+		fails() or { m = err.msg() }
+	}
+	println(m)
+}
+-- by_reference.v --
+fn total(list []int, by_ref &[]int) int {
+	mut n := 0
+	for x in list {
+		n += x
+	}
+	for x in by_ref {
+		n += *x
+	}
+	mut numbers := [1, 2]
+	mut groups := [&numbers]
+	for mut group in groups {
+		for x in group {
+			n += x
+		}
+	}
+	for mut group in &groups {
+		for x in group {
+			n += *x
+		}
+	}
+	return n
+}
+fn main() {
+	println(total([1], &[2]))
+}
+-- sum_of_lists.v --
+type Any = []Any | int | string
+type Maybe = ?int | ?string
+struct Config {
+	timeout ?int
+}
+fn show(a Any) {
+	println(a)
+}
+fn main() {
+	ints := [1, 2]
+	show(ints)
+	mut m := map[string]?Maybe{}
+	m['a'] = Config{}.timeout
+	println(m)
+	a := Any(ints)
+	match a {
+		Any {}
+	}
+}
+-- alias_of_option.v --
+type Text = ?string
+type Texts = []Text
+fn main() {
+	println(Texts([?Text('a'), ?Text(none)]))
+}
+-- array_methods.v --
+fn main() {
+	a := [2, 1]
+	a.trim(1)
+	a.drop(1)
+	println(a)
+	println(c'text'())
+}
+-- implicit_receiver.v --
+struct Box[T] {
+	v T
+}
+fn (b Box[T]) describe(v T) string {
+	return 'box'
+}
+fn (b Box[T]) show() string {
+	return describe(b.v)
+}
+fn main() {
+	println(Box[int]{1}.show())
+}

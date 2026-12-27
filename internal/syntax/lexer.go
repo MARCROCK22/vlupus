@@ -1,0 +1,548 @@
+package syntax
+
+type lexer struct {
+	src      string
+	off      int
+	toks     []Token
+	comments []Comment
+	errs     []Error
+}
+
+func isLetter(c byte) bool { return c|0x20 >= 'a' && c|0x20 <= 'z' || c == '_' }
+func isDigit(c byte) bool  { return c >= '0' && c <= '9' }
+func isIdent(c byte) bool  { return isLetter(c) || isDigit(c) }
+func isSpace(c byte) bool  { return c == ' ' || c == '\t' || c == '\n' || c == '\r' }
+
+func (l *lexer) at(i int) byte {
+	if i < len(l.src) {
+		return l.src[i]
+	}
+	return 0
+}
+
+func (l *lexer) errorf(pos, end int, msg string) {
+	l.errs = append(l.errs, Error{int32(pos), int32(end), msg})
+}
+
+// lex tokenizes src[from:to]. Tokens always end with EOF.
+func lex(src string, from, to int) *lexer {
+	l := &lexer{src: src[:to], off: from, toks: make([]Token, 0, (to-from)/4+8)}
+	if from == 0 && len(src) >= 3 && src[:3] == "\ufeff" {
+		l.off = 3
+	}
+	if from == 0 && l.off+1 < len(l.src) && l.src[l.off] == '#' && l.src[l.off+1] == '!' {
+		l.off = lineEnd(l.src, l.off)
+	}
+	pendingNL := false
+	for {
+		nl := l.skipSpace()
+		pos := l.off
+		if pos >= len(l.src) {
+			l.toks = append(l.toks, Token{int32(len(l.src)), int32(len(l.src)), EOF, true})
+			return l
+		}
+		k := l.scan()
+		if l.off <= pos { // never stall on unexpected input
+			l.off = pos + 1
+		}
+		if k == Unknown { // already reported
+			pendingNL = pendingNL || nl
+			continue
+		}
+		l.toks = append(l.toks, Token{int32(pos), int32(l.off), k, nl || pendingNL || len(l.toks) == 0})
+		pendingNL = false
+	}
+}
+
+func lineEnd(s string, i int) int {
+	for i < len(s) && s[i] != '\n' {
+		i++
+	}
+	return i
+}
+
+// skipSpace skips blanks and comments and reports whether it crossed a line.
+func (l *lexer) skipSpace() (nl bool) {
+	for l.off < len(l.src) {
+		c := l.src[l.off]
+		switch {
+		case c == '\n':
+			nl = true
+			l.off++
+		case c == ' ' || c == '\t' || c == '\r' || c == '\f' || c == '\v':
+			l.off++
+		case c == '/' && l.at(l.off+1) == '/':
+			start := l.off
+			l.off = lineEnd(l.src, l.off)
+			end := l.off
+			if end > start && l.src[end-1] == '\r' {
+				end--
+			}
+			l.comments = append(l.comments, Comment{int32(start), int32(end)})
+		case c == '/' && l.at(l.off+1) == '*':
+			start := l.off
+			end, ok := blockCommentEnd(l.src, l.off)
+			if !ok {
+				l.errorf(start, start+2, "unterminated block comment")
+			}
+			for i := start; i < end; i++ {
+				if l.src[i] == '\n' {
+					nl = true
+					break
+				}
+			}
+			l.off = end
+			l.comments = append(l.comments, Comment{int32(start), int32(end)})
+		default:
+			return nl
+		}
+	}
+	return nl
+}
+
+// blockCommentEnd returns the offset after the comment at i. V comments nest,
+// except that "/*/" does not open a nested comment.
+func blockCommentEnd(s string, i int) (int, bool) {
+	depth := 1
+	i += 2
+	for i < len(s) {
+		if i+1 < len(s) && s[i] == '/' && s[i+1] == '*' && (i+2 >= len(s) || s[i+2] != '/') {
+			depth++
+			i += 2
+		} else if i+1 < len(s) && s[i] == '*' && s[i+1] == '/' {
+			depth--
+			i += 2
+			if depth == 0 {
+				return i, true
+			}
+		} else {
+			i++
+		}
+	}
+	return len(s), false
+}
+
+func (l *lexer) prevKind() Kind {
+	if len(l.toks) == 0 {
+		return EOF
+	}
+	return l.toks[len(l.toks)-1].Kind
+}
+
+func (l *lexer) scan() Kind {
+	c := l.src[l.off]
+	switch {
+	case isLetter(c) || c == '@' && isLetter(l.at(l.off+1)):
+		start := l.off
+		l.off++
+		for l.off < len(l.src) && isIdent(l.src[l.off]) {
+			l.off++
+		}
+		word := l.src[start:l.off]
+		if q := l.at(l.off); q == '\'' || q == '"' {
+			switch word {
+			case "r":
+				l.scanString(q, true)
+				return String
+			case "c", "js":
+				l.scanString(q, false)
+				return String
+			}
+		}
+		if k, ok := keywords[word]; ok && l.prevKind() != Dot {
+			return k
+		}
+		return Name
+	case isDigit(c) || c == '.' && isDigit(l.at(l.off+1)) && l.prevKind() != Dot:
+		l.scanNumber()
+		return Number
+	case c == '\'' && l.scanLifetime():
+		return Lifetime
+	case c == '\'' || c == '"':
+		l.scanString(c, false)
+		return String
+	case c == '`':
+		l.scanRune()
+		return Rune
+	}
+	return l.scanOperator(c)
+}
+
+// scanLifetime recognizes &'a T, [ 'a ] and [ 'a, T ]. A quote that closes right
+// after the word is always a string.
+func (l *lexer) scanLifetime() bool {
+	prev := l.prevKind()
+	if prev != Amp && prev != LBrack && prev != Comma && prev != KwMut {
+		return false
+	}
+	i := l.off + 1
+	if !isLetter(l.at(i)) {
+		return false
+	}
+	for isIdent(l.at(i)) {
+		i++
+	}
+	end := i
+	if l.at(i) == '\'' {
+		return false
+	}
+	for l.at(i) == ' ' {
+		i++
+	}
+	c := l.at(i)
+	if prev == Amp || prev == KwMut {
+		if i == end || !(isLetter(c) || c == '[' || c == '&' || c == '?') {
+			return false
+		}
+	} else {
+		// A generic list is attached to a name and holds no closing quote.
+		if c != ']' && c != ',' || !l.inGenericList() {
+			return false
+		}
+		for j := i; j < len(l.src) && l.src[j] != '\n' && l.src[j] != ']'; j++ {
+			if l.src[j] == '\'' && !isLetter(l.at(j+1)) {
+				return false
+			}
+		}
+	}
+	l.off = end
+	return true
+}
+
+// inGenericList reports whether the innermost open bracket follows a name directly.
+func (l *lexer) inGenericList() bool {
+	depth := 0
+	for i := len(l.toks) - 1; i > 0; i-- {
+		switch t := l.toks[i]; t.Kind {
+		case RBrack:
+			depth++
+		case LBrack:
+			if depth == 0 {
+				q := l.toks[i-1]
+				return q.Kind == Name && q.End == t.Pos || q.Kind == KwFn
+			}
+			depth--
+		case LBrace, RBrace, LParen, Semi:
+			return false
+		}
+	}
+	return false
+}
+
+func (l *lexer) scanNumber() {
+	i := l.off
+	if l.src[i] == '0' && (l.at(i+1)|0x20 == 'x' || l.at(i+1)|0x20 == 'b' || l.at(i+1)|0x20 == 'o') {
+		i += 2
+		for isIdent(l.at(i)) {
+			i++
+		}
+		l.off = i
+		return
+	}
+	digits := func() {
+		for isDigit(l.at(i)) || l.at(i) == '_' {
+			i++
+		}
+	}
+	// exponent returns where the digits of an exponent at i start, 0 for none.
+	exponent := func(i int) int {
+		if l.at(i)|0x20 != 'e' {
+			return 0
+		}
+		i++
+		if l.at(i) == '+' || l.at(i) == '-' {
+			i++
+		}
+		if !isDigit(l.at(i)) {
+			return 0
+		}
+		return i
+	}
+	digits()
+	// "1..5" is a range and "1.str()" is a call, but "1.e5" is a number.
+	if l.at(i) == '.' && l.at(i+1) != '.' && (!isLetter(l.at(i+1)) || exponent(i+1) > 0) {
+		i++
+		digits()
+	}
+	if j := exponent(i); j > 0 {
+		i = j
+		digits()
+	}
+	l.off = i
+}
+
+func (l *lexer) scanRune() {
+	start := l.off
+	i := start + 1
+	for i < len(l.src) && l.src[i] != '\n' {
+		if l.src[i] == '\\' {
+			i += 2
+			continue
+		}
+		if l.src[i] == '`' {
+			l.off = i + 1
+			return
+		}
+		i++
+	}
+	l.off = min(i, len(l.src))
+	l.errorf(start, l.off, "unterminated rune literal")
+}
+
+// scanString consumes the literal whose opening quote is at l.off.
+func (l *lexer) scanString(quote byte, raw bool) {
+	start := l.off
+	end, ok := stringEnd(l.src, start, quote, raw, 0)
+	if !ok {
+		// Most likely the closing quote has not been typed yet: end the literal
+		// at its line, so that the rest of the file still parses.
+		end = lineEnd(l.src, start)
+		l.errorf(start, end, "unterminated string literal")
+	}
+	l.off = end
+}
+
+// maxQuotes is how deep strings can be nested in the interpolations of others.
+const maxQuotes = 50
+
+// stringEnd returns the offset after the closing quote of the string at i, which
+// lies inside of depth other strings.
+func stringEnd(s string, i int, quote byte, raw bool, depth int) (int, bool) {
+	if depth > maxQuotes {
+		return len(s), false
+	}
+	i++
+	for i < len(s) {
+		switch c := s[i]; {
+		case c == quote:
+			return i + 1, true
+		case c == '\\' && !raw:
+			i += 2
+		case c == '$' && !raw && i+1 < len(s) && s[i+1] == '{':
+			end, ok := interpolationEnd(s, i+2, depth)
+			if !ok {
+				return len(s), false
+			}
+			i = end
+		default:
+			i++
+		}
+	}
+	return len(s), false
+}
+
+// interpolationEnd returns the offset after the brace closing the ${ whose
+// contents start at i. The string it belongs to lies inside of others.
+func interpolationEnd(s string, i, strings int) (int, bool) {
+	depth := 1
+	for i < len(s) {
+		switch c := s[i]; {
+		case c == '{':
+			depth++
+			i++
+		case c == '}':
+			depth--
+			i++
+			if depth == 0 {
+				return i, true
+			}
+		case c == '\'' || c == '"':
+			raw := i > 0 && s[i-1] == 'r' && (i < 2 || !isIdent(s[i-2]))
+			end, ok := stringEnd(s, i, c, raw, strings+1)
+			if !ok {
+				return len(s), false
+			}
+			i = end
+		case c == '`':
+			j := i + 1
+			for j < len(s) && s[j] != '`' && s[j] != '\n' {
+				if s[j] == '\\' {
+					j++
+				}
+				j++
+			}
+			i = j + 1
+		case c == '/' && i+1 < len(s) && s[i+1] == '*':
+			i, _ = blockCommentEnd(s, i)
+		default:
+			i++
+		}
+	}
+	return len(s), false
+}
+
+func (l *lexer) scanOperator(c byte) Kind {
+	c1, c2, c3 := l.at(l.off+1), l.at(l.off+2), l.at(l.off+3)
+	take := func(n int, k Kind) Kind { l.off += n; return k }
+	switch c {
+	case '(':
+		return take(1, LParen)
+	case ')':
+		return take(1, RParen)
+	case '[':
+		return take(1, LBrack)
+	case ']':
+		return take(1, RBrack)
+	case '{':
+		return take(1, LBrace)
+	case '}':
+		return take(1, RBrace)
+	case ',':
+		return take(1, Comma)
+	case ';':
+		return take(1, Semi)
+	case '?':
+		return take(1, Question)
+	case '$':
+		return take(1, Dollar)
+	case '~':
+		return take(1, Tilde)
+	case '@':
+		if c1 == '[' {
+			return take(2, AttrOpen)
+		}
+	case '#':
+		if c1 == '[' {
+			return take(2, HashLBrack)
+		}
+		l.off = lineEnd(l.src, l.off)
+		return Hash
+	case ':':
+		if c1 == '=' {
+			return take(2, Define)
+		}
+		return take(1, Colon)
+	case '.':
+		if c1 == '.' {
+			if c2 == '.' {
+				return take(3, Ellipsis)
+			}
+			return take(2, DotDot)
+		}
+		return take(1, Dot)
+	case '!':
+		if c1 == '=' {
+			return take(2, Ne)
+		}
+		if c1 == 'i' && (c2 == 'n' || c2 == 's') && isSpace(c3) {
+			if c2 == 'n' {
+				return take(3, NotIn)
+			}
+			return take(3, NotIs)
+		}
+		return take(1, Not)
+	case '=':
+		if c1 == '=' {
+			return take(2, Eq)
+		}
+		return take(1, Assign)
+	case '+':
+		switch c1 {
+		case '+':
+			return take(2, Inc)
+		case '=':
+			return take(2, PlusAssign)
+		}
+		return take(1, Plus)
+	case '-':
+		switch c1 {
+		case '-':
+			return take(2, Dec)
+		case '=':
+			return take(2, MinusAssign)
+		}
+		return take(1, Minus)
+	case '*':
+		if c1 == '*' {
+			if c2 == '=' {
+				return take(3, PowerAssign)
+			}
+			return take(2, Power)
+		}
+		if c1 == '=' {
+			return take(2, StarAssign)
+		}
+		return take(1, Star)
+	case '/':
+		if c1 == '=' {
+			return take(2, SlashAssign)
+		}
+		return take(1, Slash)
+	case '%':
+		if c1 == '=' {
+			return take(2, PercentAssign)
+		}
+		return take(1, Percent)
+	case '^':
+		if c1 == '=' {
+			return take(2, CaretAssign)
+		}
+		if p := l.prevKind(); (p == Amp || p == LBrack || p == Comma) && isLetter(c1) {
+			l.off++
+			for isIdent(l.at(l.off)) {
+				l.off++
+			}
+			return Lifetime
+		}
+		return take(1, Caret)
+	case '&':
+		if c1 == '&' {
+			if c2 == '=' {
+				return take(3, AmpAssign)
+			}
+			return take(2, AndAnd)
+		}
+		if c1 == '=' {
+			return take(2, AmpAssign)
+		}
+		return take(1, Amp)
+	case '|':
+		if c1 == '|' {
+			if c2 == '=' {
+				return take(3, PipeAssign)
+			}
+			return take(2, OrOr)
+		}
+		if c1 == '=' {
+			return take(2, PipeAssign)
+		}
+		return take(1, Pipe)
+	case '<':
+		switch c1 {
+		case '<':
+			if c2 == '=' {
+				return take(3, ShlAssign)
+			}
+			return take(2, Shl)
+		case '=':
+			return take(2, Le)
+		case '-':
+			return take(2, Arrow)
+		}
+		return take(1, Lt)
+	case '>':
+		if c1 == '>' {
+			if c2 == '>' {
+				if c3 == '=' {
+					return take(4, UShrAssign)
+				}
+				return take(3, UShr)
+			}
+			if c2 == '=' {
+				return take(3, ShrAssign)
+			}
+			return take(2, Shr)
+		}
+		if c1 == '=' {
+			return take(2, Ge)
+		}
+		return take(1, Gt)
+	}
+	start := l.off
+	l.off++
+	for l.off < len(l.src) && l.src[l.off]&0xC0 == 0x80 {
+		l.off++
+	}
+	l.errorf(start, l.off, "invalid character `"+l.src[start:l.off]+"`")
+	return Unknown
+}

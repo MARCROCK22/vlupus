@@ -1,0 +1,308 @@
+package project
+
+import (
+	"cmp"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"slices"
+	"strings"
+)
+
+// FS is the view of the disk the resolver works on. The server overlays unsaved
+// files on it.
+type FS interface {
+	ReadFile(path string) (string, bool)
+	// List returns the names of the files of a directory, nil when it is missing.
+	List(dir string) []string
+}
+
+// Config is what an installation of V contributes to module lookup.
+type Config struct {
+	VRoot    string   // the directory that holds vlib, "" when V was not found
+	VModules []string // where `v install` puts modules
+	Target   Target
+}
+
+// Detect locates V. A root given explicitly wins, then the source code of V that
+// one of the folders is in, $VROOT, $VEXE and the command in $VLS_V_COMMAND, which
+// the V extension for VS Code sets, or `v`.
+func Detect(vroot string, folders ...string) Config {
+	c := Config{Target: Host()}
+	try := func(dir string) bool {
+		if c.VRoot == "" && dir != "" {
+			if st, err := os.Stat(filepath.Join(dir, "vlib", "builtin")); err == nil && st.IsDir() {
+				c.VRoot = OnDisk(dir)
+			}
+		}
+		return c.VRoot != ""
+	}
+	if !try(vroot) && !try(checkout(folders)) && !try(os.Getenv("VROOT")) && !try(filepath.Dir(os.Getenv("VEXE"))) {
+		if exe, err := exec.LookPath(cmp.Or(os.Getenv("VLS_V_COMMAND"), "v")); err == nil {
+			if real, err := filepath.EvalSymlinks(exe); err == nil {
+				exe = real
+			}
+			dir := filepath.Dir(exe)
+			_ = try(dir) || try(filepath.Dir(dir)) || try(shimTarget(exe))
+		}
+	}
+	if env := os.Getenv("VMODULES"); env != "" {
+		for _, d := range filepath.SplitList(env) {
+			c.VModules = append(c.VModules, OnDisk(d))
+		}
+	} else if home, err := os.UserHomeDir(); err == nil {
+		c.VModules = []string{OnDisk(filepath.Join(home, ".vmodules"))}
+	}
+	return c
+}
+
+// checkout returns the copy of the source code of V that holds one of the folders.
+// Its modules use each other, not those of the V that is installed.
+func checkout(folders []string) string {
+	for _, dir := range folders {
+		for {
+			if st, err := os.Stat(filepath.Join(dir, "cmd", "v", "v.v")); err == nil && !st.IsDir() {
+				return dir
+			}
+			parent := filepath.Dir(dir)
+			if parent == dir {
+				break
+			}
+			dir = parent
+		}
+	}
+	return ""
+}
+
+// shimTarget returns the directory of the program a `v.bat` launcher runs.
+// `v symlink` creates one on Windows.
+func shimTarget(path string) string {
+	if ext := strings.ToLower(filepath.Ext(path)); ext != ".bat" && ext != ".cmd" {
+		return ""
+	}
+	src, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	if m := regexp.MustCompile(`(?i)([a-z]:[^"%*?<>|\r\n]*v\.exe)`).FindSubmatch(src); m != nil {
+		return filepath.Dir(string(m[1]))
+	}
+	return ""
+}
+
+// Clean gives a path the single spelling used as a key everywhere: absolute, with
+// the system separator and an upper-case drive letter.
+func Clean(path string) string {
+	if abs, err := filepath.Abs(path); err == nil {
+		path = abs
+	}
+	if len(path) > 1 && path[1] == ':' && path[0] >= 'a' && path[0] <= 'z' {
+		path = string(path[0]-32) + path[1:]
+	}
+	return path
+}
+
+// OnDisk is Clean with the capitalization that the disk has. Windows and macOS find
+// a file under any, and one known by two names would count twice.
+func OnDisk(path string) string {
+	path = Clean(path)
+	switch runtime.GOOS {
+	case "windows":
+		if real, err := filepath.EvalSymlinks(path); err == nil && strings.EqualFold(real, path) {
+			return Clean(real)
+		}
+	case "darwin":
+	default:
+		return path
+	}
+	parent, name := filepath.Dir(path), filepath.Base(path)
+	if parent == path {
+		return path
+	}
+	entries, _ := os.ReadDir(parent)
+	if !slices.ContainsFunc(entries, func(e os.DirEntry) bool { return e.Name() == name }) {
+		for _, e := range entries {
+			if strings.EqualFold(e.Name(), name) {
+				name = e.Name()
+				break
+			}
+		}
+	}
+	return filepath.Join(OnDisk(parent), name)
+}
+
+// Within reports whether path is dir or lies below it.
+func Within(path, dir string) bool {
+	return dir != "" && len(path) >= len(dir) && path[:len(dir)] == dir &&
+		(len(path) == len(dir) || os.IsPathSeparator(path[len(dir)]) || os.IsPathSeparator(dir[len(dir)-1]))
+}
+
+// Manifest is the part of v.mod that affects lookup.
+type Manifest struct{ Name, BaseURL string }
+
+var manifestField = regexp.MustCompile(`(?m)\b(name|base_url)\s*:\s*['"]([^'"]*)['"]`)
+
+func readManifest(fs FS, dir string) (m Manifest, ok bool) {
+	src, ok := fs.ReadFile(filepath.Join(dir, "v.mod"))
+	if !ok {
+		return m, false
+	}
+	for _, f := range manifestField.FindAllStringSubmatch(src, -1) {
+		if f[1] == "name" && m.Name == "" {
+			m.Name = f[2]
+		} else if f[1] == "base_url" && m.BaseURL == "" {
+			m.BaseURL = f[2]
+		}
+	}
+	return m, true
+}
+
+// Root returns the nearest directory at or above dir that holds a v.mod, or "".
+func Root(fs FS, dir string) string {
+	for {
+		if slices.Contains(fs.List(dir), "v.mod") {
+			return dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return ""
+		}
+		dir = parent
+	}
+}
+
+// Resolver finds the directories of imported modules.
+type Resolver struct {
+	Config
+	FS FS
+}
+
+// Resolve returns the directory of the module that a file in importerDir gets
+// from `import mod`, or "" when there is none.
+func (r *Resolver) Resolve(importerDir, mod string) string {
+	inVlib := r.VRoot != "" && Within(importerDir, filepath.Join(r.VRoot, "vlib"))
+	root := ""
+	if !inVlib {
+		root = Root(r.FS, importerDir)
+	}
+	for _, p := range []string{root, importerDir} {
+		if p == "" {
+			continue
+		}
+		if dir := r.probe(p, mod); dir != "" {
+			return dir
+		}
+	}
+	// A module may import a standard one that has its own short name, and a folder
+	// of examples named `gg` must not hide the module gg.
+	if root != "" && importerDir != root {
+		if dir := r.probe(filepath.Dir(importerDir), mod); dir != "" && dir != importerDir && !r.onlyPrograms(dir) {
+			return dir
+		}
+	}
+	var global []string
+	if r.VRoot != "" {
+		global = append(global, filepath.Join(r.VRoot, "vlib"))
+	}
+	for _, p := range append(global, r.VModules...) {
+		if dir := r.probe(p, mod); dir != "" {
+			return dir
+		}
+	}
+	// A project checked out next to this one.
+	for dir := importerDir; ; {
+		if found := r.probe(dir, mod); found != "" && (found == importerDir || !r.onlyPrograms(found)) {
+			return found
+		}
+		names := r.FS.List(dir)
+		parent := filepath.Dir(dir)
+		if parent == dir || slices.Contains(names, ".v.mod.stop") {
+			break
+		}
+		dir = parent
+	}
+	// Layouts that older versions of V searched. Finding the module there is more
+	// useful than an error on a project that builds with them.
+	if root != "" {
+		for _, sub := range []string{"modules", "src", filepath.Join("src", "modules")} {
+			if dir := r.probe(filepath.Join(root, sub), mod); dir != "" && dir != importerDir {
+				return dir
+			}
+		}
+	}
+	return ""
+}
+
+var aliasAttr = regexp.MustCompile(`@\[\s*alias\s*:\s*['"]([^'"]+)['"]`)
+
+// probe looks for mod below one search directory.
+func (r *Resolver) probe(base, mod string) string {
+	dir := filepath.Join(base, strings.ReplaceAll(mod, ".", string(filepath.Separator)))
+	names := r.FS.List(dir)
+	if slices.Contains(names, "alias.v") {
+		if src, ok := r.FS.ReadFile(filepath.Join(dir, "alias.v")); ok {
+			if m := aliasAttr.FindStringSubmatch(src); m != nil {
+				to := strings.ReplaceAll(m[1], "@VMODROOT", Root(r.FS, dir))
+				if !filepath.IsAbs(to) {
+					to = filepath.Join(dir, to)
+				}
+				return Clean(to)
+			}
+		}
+	}
+	if slices.Contains(names, "v.mod") {
+		if m, ok := readManifest(r.FS, dir); ok && m.BaseURL != "" {
+			if src := filepath.Join(dir, m.BaseURL); r.hasSources(src) {
+				return src
+			}
+		}
+	}
+	if len(r.Target.Sources(names)) > 0 {
+		return dir
+	}
+	// Submodules of a module whose sources live under its base_url.
+	for i := strings.LastIndexByte(mod, '.'); i > 0; i = strings.LastIndexByte(mod[:i], '.') {
+		top := filepath.Join(base, strings.ReplaceAll(mod[:i], ".", string(filepath.Separator)))
+		if m, ok := readManifest(r.FS, top); ok && m.BaseURL != "" {
+			sub := filepath.Join(top, m.BaseURL, strings.ReplaceAll(mod[i+1:], ".", string(filepath.Separator)))
+			if r.hasSources(sub) {
+				return sub
+			}
+		}
+	}
+	return ""
+}
+
+var moduleClause = regexp.MustCompile(`(?m)^\s*module\s+([A-Za-z_]\w*)`)
+
+// onlyPrograms reports whether a directory holds no library.
+func (r *Resolver) onlyPrograms(dir string) bool {
+	if filepath.Base(dir) == "main" {
+		return false
+	}
+	for _, n := range r.Target.Sources(r.FS.List(dir)) {
+		if src, ok := r.FS.ReadFile(filepath.Join(dir, n)); ok {
+			if m := moduleClause.FindStringSubmatch(src); m != nil && m[1] != "main" {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func (r *Resolver) hasSources(dir string) bool { return len(r.Target.Sources(r.FS.List(dir))) > 0 }
+
+// Exists reports whether an import that Resolve does not find names a directory
+// with V files all the same: files for other platforms, or only tests.
+func (r *Resolver) Exists(importerDir, mod string) bool {
+	sub := strings.ReplaceAll(mod, ".", string(filepath.Separator))
+	bases := []string{Root(r.FS, importerDir), importerDir, filepath.Dir(importerDir), filepath.Join(r.VRoot, "vlib")}
+	for _, base := range append(bases, r.VModules...) {
+		if base != "" && slices.ContainsFunc(r.FS.List(filepath.Join(base, sub)), func(n string) bool { return strings.HasSuffix(n, ".v") }) {
+			return true
+		}
+	}
+	return false
+}

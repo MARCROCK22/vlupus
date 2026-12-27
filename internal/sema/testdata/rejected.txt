@@ -1,0 +1,609 @@
+-- arg_f64_int.v --
+fn f(a int) {}
+fn main() {
+	f(2.5) // ERROR `f` expects `int` for `a`, not `f64`
+}
+-- args_few.v --
+fn f(a int, b int) {}
+fn main() {
+	f(1) // ERROR `f` expects 2 arguments, got 1
+}
+-- args_many.v --
+fn f(a int) {}
+fn main() {
+	f(1, 2) // ERROR `f` expects 1 argument, got 2
+}
+-- capture.v --
+fn main() {
+	x := 1
+	f := fn () int { return x } // ERROR `x` is not visible in this function: capture it with `fn [x] (...)`
+	println(f())
+}
+-- clear_immut.v --
+fn main() {
+	x := [2,1]
+	x.clear() // ERROR `x` is immutable: declare it with `mut` to call `clear` on it
+	println(x)
+}
+-- cmp_str_int.v --
+fn main() {
+	a := 'x'
+	if a == 1 { // ERROR cannot compare `string` with `int`
+		println(a)
+	}
+}
+-- delete_immut.v --
+fn main() {
+	x := [2,1]
+	x.delete(0) // ERROR `x` is immutable: declare it with `mut` to call `delete` on it
+	println(x)
+}
+-- f64_to_int.v --
+fn main() {
+	mut x := 1
+	x = 2.5 // ERROR assignment: expected `int`, not `f64`
+	println(x)
+}
+-- field_immut_var.v --
+struct P {
+mut:
+	a int
+}
+fn main() {
+	p := P{}
+	p.a = 2 // ERROR `p` is immutable: declare it with `mut` to assign to it
+	println(p.a)
+}
+-- field_not_mut.v --
+struct P {
+	a int
+}
+fn main() {
+	mut p := P{}
+	p.a = 2 // ERROR field `a` is immutable: declare it after `mut:` in `P`
+	println(p.a)
+}
+-- for_int.v --
+fn main() {
+	for i in 5 { println(i) } // ERROR cannot iterate over `int literal`, use a range such as `0 .. n`
+}
+-- for_map1.v --
+fn main() {
+	m := {'a': 1}
+	for i in m { println(i) } // ERROR a map gives two values: `for key, value in m`
+}
+-- mapdel_immut.v --
+fn main() {
+	x := {'a': 1}
+	x.delete('a') // ERROR `x` is immutable: declare it with `mut` to call `delete` on it
+	println(x)
+}
+-- mapset_immut.v --
+fn main() {
+	x := {'a': 1}
+	x['b'] = 2 // ERROR `x` is immutable: declare it with `mut` to assign to it
+	println(x)
+}
+-- match_enum.v --
+enum E { a b }
+fn main() {
+	e := E.a
+	match e { // ERROR this match does not cover `.b`. Add them or an `else {}` branch
+		.a {}
+	}
+}
+-- method_mut_immut.v --
+struct P {
+mut:
+	a int
+}
+fn (mut p P) inc() { p.a++ }
+fn main() {
+	p := P{}
+	p.inc() // ERROR `p` is immutable: declare it with `mut` to call `inc` on it
+	println(p.a)
+}
+-- missing_ret.v --
+fn f(a int) int { // ERROR missing return at the end of `f`
+	if a > 1 {
+		return 1
+	}
+}
+fn main() {
+	f(2)
+}
+-- mutarg_missing.v --
+fn f(mut x []int) { x << 1 }
+fn main() {
+	mut a := [1]
+	f(a) // ERROR `f` changes this argument, so pass it as `mut a`
+	println(a)
+}
+-- no_iface.v --
+interface S { speak() string }
+struct D {}
+fn f(s S) {}
+fn main() {
+	f(D{}) // ERROR `f` expects `S` for `s`, not `D`
+}
+-- nonbool_if.v --
+fn main() {
+	x := 1
+	if x { println(x) } // ERROR the condition of `if` must be a `bool`, not `int`
+}
+-- opt_arg.v --
+fn f() ?int { return 1 }
+fn g(a int) {}
+fn main() {
+	g(f()) // ERROR `g` expects `int` for `a`, not `?int`
+}
+-- or_novalue.v --
+fn f() !int { return 1 }
+fn main() {
+	x := f() or { println('a') } // ERROR this `or` block must end with a value of type `int`, or leave with `return`, `continue`, `break` or `panic()`
+	println(x)
+}
+-- or_unused.v --
+fn f() int { return 1 }
+fn main() {
+	x := f() or { 2 } // ERROR this `or` is never used: the call returns `int`, not an option or a result
+	println(x)
+}
+-- or_wrongtype.v --
+fn f() !int { return 1 }
+fn main() {
+	x := f() or { 'a' } // ERROR `or` value: expected `int`, not `string`
+	println(x)
+}
+-- pop_immut.v --
+fn main() {
+	x := [2,1]
+	x.pop() // ERROR `x` is immutable: declare it with `mut` to call `pop` on it
+	println(x)
+}
+-- priv_missing_field.v --
+struct A { a int }
+fn main() {
+	println(A{b: 1}) // ERROR `A` has no field `b`
+}
+-- prop_void.v --
+fn f() !int { return 1 }
+fn g() int { return f()! } // ERROR `g` must return `!` or `?` to propagate an error
+fn main() {
+	g()
+}
+-- push_immut.v --
+fn main() {
+	x := [2,1]
+	x << 3 // ERROR `x` is immutable: declare it with `mut` to append to it
+	println(x)
+}
+-- shadow_for.v --
+fn main() {
+	x := 1
+	for x in [1,2] { // ERROR `x` is already defined
+		println(x)
+	}
+	println(x)
+}
+-- shadow_if.v --
+fn main() {
+	x := 1
+	if true {
+		x := 2 // ERROR `x` is already defined, use `=` to assign to it
+		println(x)
+	}
+	println(x)
+}
+-- shadow_param.v --
+fn f(x int) {
+	x := 2 // ERROR `x` is already defined, use `=` to assign to it
+	println(x)
+}
+fn main() { f(1) }
+-- shadow_param_in.v --
+fn f(x int) {
+	if true {
+		x := 2 // ERROR `x` is already defined, use `=` to assign to it
+		println(x)
+	}
+}
+fn main() { f(1) }
+-- shadow_same.v --
+fn main() {
+	x := 1
+	x := 2 // ERROR `x` is already defined, use `=` to assign to it
+	println(x)
+}
+-- sort_immut.v --
+fn main() {
+	x := [2,1]
+	x.sort() // ERROR `x` is immutable: declare it with `mut` to call `sort` on it
+	println(x)
+}
+-- sortcmp_immut.v --
+fn main() {
+	x := [2,1]
+	x.sort_with_compare(fn (a &int, b &int) int { return *a - *b }) // ERROR `x` is immutable: declare it with `mut` to call `sort_with_compare` on it
+	println(x)
+}
+-- str_plus_int.v --
+fn main() {
+	println('a' + 1) // ERROR `+` cannot be applied to `string` and `int`
+}
+-- val_lit_to_ptr_ret.v --
+struct A {}
+fn f() &A {
+	return A{} // ERROR return value: expected `&A`, not `A`
+}
+fn main() {
+	println(f())
+}
+-- val_to_ptr_assign.v --
+struct A {}
+fn main() {
+	a := A{}
+	mut p := &A{}
+	p = a // ERROR assignment: expected `&A`, not `A`
+	println(p)
+}
+-- val_to_ptr_field.v --
+struct A {}
+struct B {
+	a &A
+}
+fn main() {
+	a := A{}
+	b := B{
+		a: a // ERROR field `a`: expected `&A`, not `A`
+	}
+	println(b)
+}
+-- and_int.v --
+fn main() {
+	a := 1
+	println(a && true) // ERROR `&&` needs a `bool`, not `int`
+}
+-- arr_elem_type.v --
+fn main() {
+	mut a := [1]
+	a << 'x' // ERROR cannot append `string` to `[]int`
+	println(a)
+}
+-- arr_mixed.v --
+fn main() {
+	println([1, 'a']) // ERROR this array holds `int`, not `string`
+}
+-- arr_set.v --
+fn main() {
+	mut a := [1]
+	a[0] = 'x' // ERROR assignment: expected `int`, not `string`
+	println(a)
+}
+-- assign_undef.v --
+fn main() {
+	x = 1 // ERROR undefined name `x`: use `:=` to declare it
+	println(x)
+}
+-- break_out.v --
+fn main() {
+	break // ERROR `break` outside of a loop
+}
+-- call_nonfn.v --
+fn main() {
+	x := 1
+	println(x(2)) // ERROR `int` is not a function
+}
+-- cast_str.v --
+fn main() {
+	println(int('1')) // ERROR a string cannot be cast to `int`: use `.int()`
+}
+-- const_assign.v --
+const c = 1
+fn main() {
+	c = 2 // ERROR cannot assign to constant `c`
+	println(c)
+}
+-- deref_int.v --
+fn main() {
+	x := 1
+	println(*x) // ERROR `*` needs a pointer, not `int`
+}
+-- dup_field.v --
+struct Aa {
+	a int
+}
+fn main() {
+	println(Aa{a: 1, a: 2}) // ERROR field `a` is given twice
+}
+-- dup_fn.v --
+fn f() {}
+fn f() {} // ERROR `f` is already declared
+fn main() { f() }
+-- dup_match.v --
+fn main() {
+	x := 1
+	match x {
+		1 {}
+		1 {} // ERROR `1` is already handled above
+		else {}
+	}
+}
+-- dup_method.v --
+struct Aa {}
+fn (a Aa) f() {}
+fn (a Aa) f() {} // ERROR `f` is already declared
+fn main() { Aa{}.f() }
+-- dup_struct.v --
+struct Aa {}
+struct Aa {} // ERROR `Aa` is already declared
+fn main() { println(Aa{}) }
+-- idx_str.v --
+fn main() {
+	a := [1]
+	println(a['x']) // ERROR an index must be an integer, not `string`
+}
+-- if_noelse.v --
+fn main() {
+	x := if true { 1 } // ERROR an `if` used as a value needs an `else`
+	println(x)
+}
+-- iface_ret.v --
+interface Sp {
+	speak() int
+}
+struct Dd {}
+fn (d Dd) speak() string { return '' }
+fn f(s Sp) {}
+fn main() {
+	f(Dd{}) // ERROR `f` expects `Sp` for `s`, not `Dd`
+}
+-- in_wrong.v --
+fn main() {
+	println('a' in [1, 2]) // ERROR cannot compare `string` with `int`
+}
+-- is_wrong.v --
+struct Aa {}
+struct Bb {}
+struct Cc {}
+type Ss = Aa | Bb
+fn main() {
+	s := Ss(Aa{})
+	println(s is Cc) // ERROR `Cc` is not a variant of `Ss`
+}
+-- map_key.v --
+fn main() {
+	m := {'a': 1}
+	println(m[1]) // ERROR key: expected `string`, not `int`
+}
+-- neg_str.v --
+fn main() {
+	a := 'x'
+	println(-a) // ERROR `-` needs a number, not `string`
+}
+-- not_int.v --
+fn main() {
+	a := 1
+	println(!a) // ERROR `!` needs a `bool`, not `int`
+}
+-- opt_binary.v --
+fn f() ?int { return 1 }
+fn main() {
+	println(f() + 1) // ERROR `+` cannot be applied to `?int`: unwrap it first, for example with `or {}`
+}
+-- opt_field.v --
+struct A { a int }
+fn f() ?A { return A{} }
+fn main() {
+	println(f().a) // ERROR `f()` returns `?A`: handle the error with an `or {}` block, or propagate it with `?`
+}
+-- opt_method.v --
+fn f() ?int { return 1 }
+fn main() {
+	println(f().str()) // ERROR `f()` returns `?int`: handle the error with an `or {}` block, or propagate it with `?`
+}
+-- opt_ret.v --
+fn f() ?int { return 1 }
+fn g() int {
+	return f() // ERROR `f()` returns `?int`: handle the error with an `or {}` block, or propagate it with `?`
+}
+fn main() {
+	println(g())
+}
+-- or_empty.v --
+fn f() !int { return 1 }
+fn main() {
+	x := f() or {} // ERROR this `or` block must end with a value of type `int`, or leave with `return`, `continue`, `break` or `panic()`
+	println(x)
+}
+-- required.v --
+struct Aa {
+	a int @[required]
+}
+fn main() {
+	println(Aa{}) // ERROR field `a` of `Aa` must be given
+}
+-- res_arg.v --
+fn f() !int { return 1 }
+fn g(a int) {}
+fn main() {
+	g(f()) // ERROR `f()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`
+}
+-- res_assign.v --
+fn f() !int { return 1 }
+fn main() {
+	mut x := 1
+	x = f() // ERROR `f()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`
+	println(x)
+}
+-- res_binary.v --
+fn f() !int { return 1 }
+fn main() {
+	println(f() + 1) // ERROR `f()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`
+}
+-- res_method.v --
+fn f() !int { return 1 }
+fn main() {
+	println(f().str()) // ERROR `f()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`
+}
+-- res_ret.v --
+fn f() !int { return 1 }
+fn g() int {
+	return f() // ERROR `f()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`
+}
+fn main() {
+	println(g())
+}
+-- res_var.v --
+fn f() !int { return 1 }
+fn main() {
+	x := f() // ERROR `f()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`
+	println(x)
+}
+-- ret_count.v --
+fn f() (int, int) {
+	return 1 // ERROR return value: expected `(int, int)`, not `int`
+}
+fn main() { a, b := f() println(a+b) }
+-- ret_extra.v --
+fn f() {
+	return 1 // ERROR `f` does not return a value
+}
+fn main() { f() }
+-- ret_none.v --
+fn f() int {
+	return // ERROR expected a value of type `int`
+}
+fn main() { f() }
+-- void_arg.v --
+fn f() {}
+fn g(a int) {}
+fn main() {
+	g(f()) // ERROR `f()` does not return a value
+}
+-- void_var.v --
+fn f() {}
+fn main() {
+	x := f() // ERROR `f()` does not return a value
+	println(x)
+}
+-- copy_guard_use.v --
+type Ss = int | string
+fn main() {
+	v := Ss(1)
+	if v !is int {
+		return
+	}
+	c := v
+	println(c + 1) // ERROR `Ss` does not define `+`
+}
+-- mutcopy_guard_use.v --
+type Ss = int | string
+fn main() {
+	v := Ss(1)
+	if v !is int {
+		return
+	}
+	mut c := v
+	c += 1
+	println(c + 1) // ERROR `Ss` does not define `+`
+}
+-- mutcopy_if.v --
+type Ss = int | string
+fn main() {
+	v := Ss(1)
+	if v is int {
+		mut c := v
+		c = 'a' // ERROR assignment: expected `int`, not `string`
+		println(c)
+	}
+}
+-- redefined_guard.v --
+fn g() ?int {
+	return 1
+}
+fn main() {
+	x := 1
+	if x := g() { // ERROR `x` is already defined
+		println(x)
+	}
+	println(x)
+}
+-- redefined_const.v --
+const abc = 1
+fn main() {
+	for abc in 0 .. 2 { // ERROR `abc` is already the name of a constant
+		println(abc)
+	}
+}
+-- redefined_capture.v --
+fn main() {
+	b := 1
+	f := fn [b] (b int) int { // ERROR the closure already captures `b`
+		return b
+	}
+	println(f(2) + b)
+}
+-- redefined_loops.v --
+fn g() ?int {
+	return 1
+}
+fn f(p int) {
+	for k, p in [1] { // ERROR `p` is already defined
+		println(k + p)
+	}
+}
+fn main() {
+	f(1)
+	x := 1
+	for k, x in [1] { // ERROR `x` is already defined
+		println(k + x)
+	}
+	for y in [1] {
+		for k, y in [1] { // ERROR `y` is already defined
+			println(k + y)
+		}
+		println(y)
+	}
+	h := fn [x] () {
+		for x in [1] { // ERROR `x` is already defined
+			println(x)
+		}
+		if x := g() { // ERROR `x` is already defined
+			println(x)
+		}
+		println(x)
+	}
+	h()
+}
+-- by_reference.v --
+struct Inner {
+	v int
+}
+struct Outer {
+	Inner
+}
+fn no_return[T](v T) T { // ERROR missing return at the end of `no_return`
+	println(v)
+}
+fn passes_on[T](v T) !T { // ERROR missing return at the end of `passes_on`
+	fails()!
+}
+fn fails() !int {
+	return error('x')
+}
+fn propagates() !int { // ERROR missing return at the end of `propagates`
+	error_free()!
+}
+fn error_free() ! {
+}
+fn main() {
+	mut o := Outer{}
+	o.Inner.v = 2 // ERROR field `v` is immutable: declare it after `mut:` in `Inner`
+	a := [2, 1]
+	a.sort() // ERROR `a` is immutable: declare it with `mut` to call `sort` on it
+	println(o)
+	println(no_return(1))
+	println(propagates() or { 1 })
+	println(passes_on(1) or { 1 })
+}

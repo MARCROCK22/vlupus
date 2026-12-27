@@ -1,0 +1,46 @@
+module builtin
+
+// IError holds information about an error instance.
+pub interface IError {
+	msg() string
+	code() int
+}
+
+pub struct Error {}
+
+pub fn (err Error) msg() string {
+	return ''
+}
+
+pub fn (err Error) code() int {
+	return 0
+}
+
+// error returns a default error instance containing the error given in `message`.
+pub fn error(message string) IError {
+	return Error{}
+}
+
+pub fn error_with_code(message string, code int) IError {
+	return Error{}
+}
+
+// println prints a message with a line end, to stdout.
+pub fn println(s string) {
+}
+
+pub fn print(s string) {
+}
+
+pub fn eprintln(s string) {
+}
+
+@[noreturn]
+pub fn panic(s string) {
+	for {}
+}
+
+@[noreturn]
+pub fn exit(code int) {
+	for {}
+}

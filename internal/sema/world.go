@@ -1,0 +1,873 @@
+package sema
+
+import (
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+
+	"vpls/internal/project"
+	"vpls/internal/syntax"
+)
+
+// Loader supplies packages. A Loader stands for one immutable state of the disk,
+// and answers the same question always with the same package.
+type Loader interface {
+	// Package returns the package with the given key, nil if there is none.
+	Package(key string) *Package
+	// Resolve returns the key of the module a file imports, "" if not found.
+	Resolve(u *Unit, path string) string
+	// Exists reports whether the import names a directory with V files, even if
+	// none of them is compiled for this platform.
+	Exists(u *Unit, path string) bool
+	// Hidden returns the package with the given key as if the files and branches
+	// for every platform and flag were compiled at once. It is only consulted
+	// before reporting that something does not exist.
+	Hidden(key string) *Package
+}
+
+// World answers questions about one state of the program. It is safe for
+// concurrent use; everything it remembers is derived from the Loader.
+type World struct {
+	Loader
+	Target  project.Target
+	Builtin *Package
+
+	sigs   sync.Map // *Object -> *Fn
+	infos  sync.Map // *Object -> *typeInfo
+	values sync.Map // *Object -> Type of a const or global
+}
+
+// NewWorld returns a World over l. builtin is the key of the builtin module.
+func NewWorld(l Loader, t project.Target, builtin string) *World {
+	w := &World{Loader: l, Target: t}
+	if builtin != "" {
+		w.Builtin = l.Package(builtin)
+	}
+	if w.Builtin == nil {
+		w.Builtin = NewPackage("builtin", "", "builtin", nil, nil, t)
+	}
+	return w
+}
+
+// env is the place code is read from: it decides what names mean.
+type env struct {
+	w       *World
+	pkg     *Package
+	unit    *Unit
+	tparams []string
+	busy    []*Object // constants whose value is being typed, to stop cycles
+	near    []*Object // types declared inside the function being read
+	c       *checker  // nil unless a file is being checked
+
+	// The types a search for a member is inside of, and how many more it may look
+	// into: half-written code can make types contain each other.
+	inside []*Object
+	steps  int
+}
+
+func (w *World) envOf(o *Object) *env { return &env{w: w, pkg: o.Pkg, unit: o.Unit, near: o.near} }
+
+// nearby finds a type declared inside the function being read.
+func (e *env) nearby(name string) *Object {
+	for i := len(e.near) - 1; i >= 0; i-- {
+		if e.near[i].Name == name {
+			return e.near[i]
+		}
+	}
+	return nil
+}
+
+// at returns the package to search for members of a type declared in key: the
+// program or test being checked may add to it.
+func (e *env) at(key string) *Package { return e.w.from(e.pkg, key) }
+
+func (w *World) from(pkg *Package, key string) *Package {
+	for p := pkg; p != nil; p = p.Base {
+		if p.Key == key {
+			return pkg
+		}
+	}
+	if key == w.Builtin.Key {
+		return w.Builtin
+	}
+	if key == "" {
+		return nil
+	}
+	return w.Package(key)
+}
+
+// lookup resolves a name that is not a local.
+func (e *env) lookup(name string) *Object {
+	if o := e.pkg.Lookup(name); o != nil {
+		return o
+	}
+	for _, im := range e.unit.Imports {
+		for _, s := range im.Decl.Syms {
+			if Plain(s.Name) == name {
+				if p := e.w.from(e.pkg, e.w.Resolve(e.unit, im.Path)); p != nil {
+					if o := p.Lookup(name); o != nil {
+						e.usedImport(im)
+						return o
+					}
+				}
+			}
+		}
+	}
+	if strings.HasSuffix(e.unit.Path, ".vsh") { // scripts see the os module
+		if p := e.w.Package(e.w.Resolve(e.unit, "os")); p != nil {
+			if o := p.Lookup(name); o != nil && o.Pub {
+				return o
+			}
+		}
+	}
+	return e.w.Builtin.Lookup(name)
+}
+
+func (e *env) usedImport(im Import) {
+	if e.c != nil {
+		e.c.usedImports[im.Decl] = true
+	}
+}
+
+// module resolves the name of an imported module.
+func (e *env) module(name string) (*moduleRef, *Import) {
+	for i := range e.unit.Imports {
+		im := &e.unit.Imports[i]
+		if im.Name == name {
+			e.usedImport(*im)
+			return &moduleRef{Key: e.w.Resolve(e.unit, im.Path)}, im
+		}
+	}
+	switch {
+	case name == "C" || name == "JS" || name == "WASM":
+		return &moduleRef{Lang: name}, nil
+	case name == e.pkg.Name:
+		return &moduleRef{Key: e.pkg.Key}, nil
+	case name == "builtin":
+		return &moduleRef{Key: e.w.Builtin.Key}, nil
+	case name == "os" && strings.HasSuffix(e.unit.Path, ".vsh"):
+		return &moduleRef{Key: e.w.Resolve(e.unit, "os")}, nil
+	}
+	return nil, nil
+}
+
+// elsewhere reports whether name, which p lacks, is declared by a file of the
+// same directory that is not compiled here.
+func (e *env) elsewhere(p *Package, name string) bool {
+	if e.c == nil || e.c.mute > 0 || p == nil { // nothing would be reported anyway
+		return true
+	}
+	for _, h := range e.w.hidden(p) {
+		if h.names[name] != nil || h.c[name] != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// hidden returns the packages to look in before saying that p lacks something.
+func (w *World) hidden(p *Package) (out []*Package) {
+	for ; p != nil; p = p.Base {
+		if h := w.Hidden(p.Key); h != nil {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+func (e *env) errorf(n syntax.Node, code, msg string) {
+	if e.c != nil {
+		e.c.report(n, Error, code, msg)
+	}
+}
+
+func (e *env) use(id *syntax.Ident, o *Object) {
+	if e.c != nil {
+		e.c.use(id, o)
+	}
+}
+
+func named(o *Object, args []Type) *Named {
+	mod := o.Pkg.Name
+	if o.Lang != "" {
+		mod = o.Lang
+	}
+	n := &Named{Pkg: o.Pkg.Key, Mod: mod, Name: o.Name, Args: args}
+	if o.near != nil {
+		n.local = o
+	}
+	return n.weigh()
+}
+
+// looksGeneric reports whether an unresolved name can only be a type parameter.
+func looksGeneric(name string) bool { return len(name) == 1 && name[0] >= 'A' && name[0] <= 'Z' }
+
+// typ reads a type.
+func (e *env) typ(x syntax.Expr) Type {
+	switch x := x.(type) {
+	case *syntax.Ident:
+		return e.typeName(x, nil)
+	case *syntax.Selector:
+		return e.typeSelector(x, nil)
+	case *syntax.Index:
+		args := make([]Type, len(x.Args))
+		for i, a := range x.Args {
+			args[i] = e.typ(a)
+		}
+		switch b := x.X.(type) {
+		case *syntax.Ident:
+			return e.typeName(b, args)
+		case *syntax.Selector:
+			return e.typeSelector(b, args)
+		}
+	case *syntax.PrefixType:
+		if x.X == nil {
+			switch x.Op {
+			case syntax.Question:
+				return &Option{Void}
+			case syntax.Not:
+				return &Result{Void}
+			}
+			return nil
+		}
+		t := e.typ(x.X)
+		switch x.Op {
+		case syntax.Amp, syntax.Star, syntax.KwMut:
+			return &Pointer{t}
+		case syntax.Question:
+			return &Option{t}
+		case syntax.Not:
+			return &Result{t}
+		case syntax.Ellipsis:
+			return &Array{t}
+		}
+		return t
+	case *syntax.Unary: // &T written where a value may stand
+		if x.Op == syntax.Amp {
+			return &Pointer{e.typ(x.X)}
+		}
+	case *syntax.ArrayType:
+		t := e.typ(x.Elem)
+		if x.Len == nil {
+			return &Array{t}
+		}
+		n := int64(-1)
+		if v, ok := e.evalInt(x.Len, 0); ok {
+			n = v
+		}
+		return &Fixed{t, n}
+	case *syntax.MapType:
+		return &Map{e.typ(x.Key), e.typ(x.Val)}
+	case *syntax.ChanType:
+		if x.Thread {
+			if x.Elem == nil {
+				return &Thread{Void}
+			}
+			return &Thread{e.typ(x.Elem)}
+		}
+		if x.Elem == nil {
+			return &Chan{nil}
+		}
+		return &Chan{e.typ(x.Elem)}
+	case *syntax.FnType:
+		return e.fnType(x.Params, x.Ret)
+	case *syntax.TupleType:
+		t := &Tuple{}
+		for _, el := range x.Elems {
+			t.Elems = append(t.Elems, e.typ(el))
+		}
+		return t
+	case *syntax.Paren:
+		return e.typ(x.X)
+	case *syntax.Lit:
+		if x.Kind == syntax.KwNone {
+			return None
+		}
+	case *syntax.Call: // a named variant of a sum type
+		for _, a := range x.Args {
+			e.typ(a.X)
+		}
+	case *syntax.StructType:
+		if x.Decl != nil {
+			for _, f := range x.Decl.Fields {
+				if f.Type != nil {
+					e.typ(f.Type)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func (e *env) fnType(params []*syntax.Param, ret syntax.Expr) *Fn {
+	f := &Fn{Ret: Void}
+	for _, p := range params {
+		q := Param{Mut: p.Mut}
+		if p.Name != nil {
+			q.Name = Plain(p.Name.Name)
+		}
+		if v, ok := p.Type.(*syntax.PrefixType); ok && v.Op == syntax.Ellipsis {
+			f.Variadic = true
+			if v.X != nil {
+				q.Type = e.typ(v.X)
+			}
+		} else {
+			q.Type = e.typ(p.Type)
+		}
+		f.Params = append(f.Params, q)
+	}
+	if ret != nil {
+		f.Ret = e.typ(ret)
+	}
+	return f
+}
+
+func (e *env) typeName(id *syntax.Ident, args []Type) Type {
+	name := id.Name
+	if slices.Contains(e.tparams, name) {
+		return &TypeParam{name}
+	}
+	if b := basicType(name); b != nil {
+		return b
+	}
+	switch name {
+	case "", "any", "it", "type", "int_literal", "float_literal":
+		return nil
+	case "void":
+		return Void
+	case "chan":
+		return &Chan{nil}
+	case "thread":
+		return &Thread{Void}
+	}
+	if o := e.nearby(name); o != nil {
+		e.use(id, o)
+		return named(o, args)
+	}
+	if o := e.lookup(Plain(name)); o != nil && o.Kind.IsType() {
+		e.use(id, o)
+		return named(o, args)
+	}
+	if looksGeneric(name) {
+		return &TypeParam{name}
+	}
+	if name == "IClone" || name == "Drop" { // known to the compiler
+		return nil
+	}
+	if !e.elsewhere(e.pkg, Plain(name)) {
+		e.errorf(id, "unknown-type", "unknown type `"+name+"`")
+	}
+	return nil
+}
+
+func (e *env) typeSelector(x *syntax.Selector, args []Type) Type {
+	id, ok := x.X.(*syntax.Ident)
+	if !ok || x.Sel.Name == "" {
+		e.variant(x)
+		return nil
+	}
+	m, im := e.module(Plain(id.Name))
+	if m == nil {
+		if e.variant(x) {
+			return nil
+		}
+		e.errorf(id, "undefined", "undefined module `"+id.Name+"`")
+		return nil
+	}
+	e.useModule(id, m, im)
+	if m.Lang != "" {
+		if o := e.lookupC(x.Sel.Name); o != nil && o.Kind != FnObj {
+			e.use(x.Sel, o)
+			return named(o, args)
+		}
+		return &Named{Mod: m.Lang, Name: x.Sel.Name, Args: args}
+	}
+	p := e.at(m.Key)
+	if p == nil {
+		return nil
+	}
+	o := p.Lookup(Plain(x.Sel.Name))
+	if o == nil || !o.Kind.IsType() {
+		if !e.elsewhere(p, Plain(x.Sel.Name)) {
+			e.errorf(x.Sel, "unknown-type", "unknown type `"+id.Name+"."+x.Sel.Name+"`")
+		}
+		return nil
+	}
+	e.use(x.Sel, o) // V lets signatures name private types
+	return named(o, args)
+}
+
+// variant resolves the named variant Shape.Circle, which stands for a type only
+// after `is`.
+func (e *env) variant(x *syntax.Selector) bool {
+	if id, ok := x.X.(*syntax.Ident); ok {
+		if o := e.lookup(Plain(id.Name)); e.nearby(Plain(id.Name)) == nil && (o == nil || !o.Kind.IsType()) {
+			return false
+		}
+	}
+	if m, f := e.static(e.typ(x.X), Plain(x.Sel.Name)); f == present && m.Obj != nil {
+		e.use(x.Sel, m.Obj)
+	}
+	return true
+}
+
+func (e *env) useModule(id *syntax.Ident, m *moduleRef, im *Import) {
+	if e.c == nil || m.Lang != "" {
+		return
+	}
+	o := &Object{Kind: ModuleObj, Name: Plain(id.Name), Import: m.Key, Magic: im == nil}
+	if im != nil {
+		o.Unit, o.Node = e.unit, im.Decl
+		o.Span = im.Decl.Path[len(im.Decl.Path)-1].Span
+		if im.Decl.Alias != nil {
+			o.Span = im.Decl.Alias.Span
+		}
+	}
+	e.c.use(id, o)
+}
+
+// checkField reports a private field used outside its module. Fields reached
+// through an embedded struct, and those of interfaces and of C and builtin
+// structs, are open.
+func (e *env) checkField(n syntax.Node, t Type, o *Object) {
+	named, ok := deref(t).(*Named)
+	if ok && o.Owner != nil && o.Owner.Kind == StructObj && o.Owner.Lang == "" && o.Pkg != e.w.Builtin && e.w.decl(e.pkg, named) == o.Owner {
+		e.checkPub(n, o)
+	}
+}
+
+func (e *env) checkPub(n syntax.Node, o *Object) {
+	if e.c == nil || o.Pub || o.Lang != "" || o.Pkg == nil || e.pkg.SameModule(o.Pkg) {
+		return
+	}
+	if o.Kind != FieldObj && project.IsTest(filepath.Base(e.unit.Path)) {
+		return // tests see everything but private fields
+	}
+	what := map[Kind]string{FnObj: "function", MethodObj: "method", ConstObj: "constant", StructObj: "struct", FieldObj: "field",
+		EnumObj: "enum", InterfaceObj: "interface", SumObj: "type", AliasObj: "type"}[o.Kind]
+	if what != "" {
+		name := o.Pkg.Name + "." + o.Name
+		if o.Kind == MethodObj || o.Kind == FieldObj {
+			name = o.Name
+		}
+		e.errorf(n, "private", what+" `"+name+"` is private")
+	}
+}
+
+// lookupC finds a C declaration in this package, the modules it imports or
+// builtin. C names are global, so failing to find one proves nothing.
+func (e *env) lookupC(name string) *Object {
+	if o := e.pkg.lookupC(name); o != nil {
+		return o
+	}
+	for _, im := range e.unit.Imports {
+		if p := e.w.Package(e.w.Resolve(e.unit, im.Path)); p != nil {
+			if o := p.lookupC(name); o != nil {
+				return o
+			}
+		}
+	}
+	return e.w.Builtin.lookupC(name)
+}
+
+// evalInt computes a constant integer, for array sizes.
+func (e *env) evalInt(x syntax.Expr, depth int) (int64, bool) {
+	if depth > 20 {
+		return 0, false
+	}
+	constant := func(o *Object) (int64, bool) {
+		if o == nil || o.Kind != ConstObj {
+			return 0, false
+		}
+		return e.w.envOf(o).evalInt(o.Node.(*syntax.ConstSpec).Value, depth+1)
+	}
+	switch x := x.(type) {
+	case *syntax.Lit:
+		if x.Kind == syntax.Number {
+			v, err := strconv.ParseInt(x.Text, 0, 64)
+			return v, err == nil
+		}
+	case *syntax.Paren:
+		return e.evalInt(x.X, depth+1)
+	case *syntax.Ident:
+		o := e.lookup(Plain(x.Name))
+		if o != nil {
+			e.use(x, o)
+		}
+		return constant(o)
+	case *syntax.Selector:
+		if id, ok := x.X.(*syntax.Ident); ok {
+			if m, im := e.module(Plain(id.Name)); m != nil {
+				e.useModule(id, m, im)
+				if p := e.at(m.Key); p != nil {
+					o := p.Lookup(Plain(x.Sel.Name))
+					if o != nil {
+						e.use(x.Sel, o)
+					}
+					return constant(o)
+				}
+			}
+		}
+	case *syntax.Binary:
+		a, ok1 := e.evalInt(x.X, depth+1)
+		b, ok2 := e.evalInt(x.Y, depth+1)
+		if !ok1 || !ok2 {
+			return 0, false
+		}
+		switch x.Op {
+		case syntax.Plus:
+			return a + b, true
+		case syntax.Minus:
+			return a - b, true
+		case syntax.Star:
+			return a * b, true
+		case syntax.Slash:
+			if b != 0 {
+				return a / b, true
+			}
+		case syntax.Shl:
+			if b >= 0 && b < 63 {
+				return a << b, true
+			}
+		}
+	}
+	return 0, false
+}
+
+func identNames(ids []*syntax.Ident) []string {
+	out := make([]string, len(ids))
+	for i, id := range ids {
+		out[i] = id.Name
+	}
+	return out
+}
+
+// TypeParams returns the names of the type parameters a declaration introduces.
+func (o *Object) TypeParams() []string {
+	switch d := o.Node.(type) {
+	case *syntax.StructDecl:
+		return identNames(d.TypeParams)
+	case *syntax.InterfaceDecl:
+		return identNames(d.TypeParams)
+	case *syntax.TypeDecl:
+		return identNames(d.TypeParams)
+	case *syntax.FnDecl:
+		return identNames(d.TypeParams)
+	}
+	return nil
+}
+
+// receiverParams returns T for `fn (x Foo[T]) name()`.
+func receiverParams(d *syntax.FnDecl) []string {
+	if d.Receiver == nil {
+		return nil
+	}
+	t := d.Receiver.Type
+	for {
+		switch x := t.(type) {
+		case *syntax.PrefixType:
+			t = x.X
+			continue
+		case *syntax.Index:
+			var out []string
+			for _, a := range x.Args {
+				if id, ok := a.(*syntax.Ident); ok && basicType(id.Name) == nil {
+					out = append(out, id.Name)
+				} else {
+					out = append(out, "")
+				}
+			}
+			return out
+		}
+		return nil
+	}
+}
+
+// fnEnv is the environment of a function: its type parameters are in scope.
+func (e *env) fnEnv(d *syntax.FnDecl) *env {
+	f := *e
+	f.tparams = slices.Concat(e.tparams, identNames(d.TypeParams), receiverParams(d))
+	if d.Static != nil {
+		if o := e.pkg.Lookup(d.Static.Name); o != nil {
+			f.tparams = append(f.tparams, o.TypeParams()...)
+		}
+	}
+	return &f
+}
+
+// Signature returns the type of a function or method.
+func (w *World) Signature(o *Object) *Fn {
+	if f, ok := w.sigs.Load(o); ok {
+		return f.(*Fn)
+	}
+	d, ok := o.Node.(*syntax.FnDecl)
+	if !ok {
+		return nil
+	}
+	e := w.envOf(o)
+	if o.Owner != nil { // interface method
+		e.tparams = o.Owner.TypeParams()
+	}
+	f := e.fnEnv(d).fnType(d.Params, d.Ret)
+	w.sigs.Store(o, f)
+	return f
+}
+
+// TypeOf returns the type of an object, nil if it is not known.
+func (w *World) TypeOf(o *Object) Type { return w.typeOf(o, nil) }
+
+func (w *World) typeOf(o *Object, busy []*Object) Type {
+	switch o.Kind {
+	case FnObj, MethodObj:
+		if f := w.Signature(o); f != nil {
+			return f
+		}
+		return nil
+	case ConstObj, GlobalObj:
+		if o.Unsure {
+			return nil
+		}
+		if t, ok := w.values.Load(o); ok {
+			t, _ := t.(*typeValue)
+			return t.T
+		}
+		if slices.Contains(busy, o) || len(busy) > 50 {
+			return nil
+		}
+		e := w.envOf(o)
+		e.busy = append(slices.Clip(busy), o)
+		var t Type
+		switch d := o.Node.(type) {
+		case *syntax.ConstSpec:
+			if d.Value != nil {
+				t = e.quiet().expr(d.Value, nil)
+			}
+		case *syntax.GlobalSpec:
+			if d.Type != nil {
+				t = e.typ(d.Type)
+			} else if d.Value != nil {
+				t = settle(e.quiet().expr(d.Value, nil))
+			}
+		}
+		if _, isType := t.(*typeValue); isType {
+			t = nil
+		}
+		if len(busy) == 0 || t != nil {
+			w.values.Store(o, &typeValue{t})
+		}
+		return t
+	case StructObj, InterfaceObj, EnumObj, SumObj, AliasObj:
+		return named(o, nil)
+	}
+	return o.Type
+}
+
+// decl returns the declaration of a named type, nil if it is not known.
+func (w *World) decl(from *Package, n *Named) *Object {
+	if n.local != nil {
+		return n.local
+	}
+	p := w.from(from, n.Pkg)
+	if p == nil {
+		return nil
+	}
+	if n.Mod == "C" || n.Mod == "JS" {
+		if o := p.lookupC(n.Name); o != nil && o.Kind != FnObj {
+			return o
+		}
+		return nil
+	}
+	if o := p.Lookup(n.Name); o != nil && o.Kind.IsType() {
+		return o
+	}
+	return nil
+}
+
+// typeInfo is what the declaration of a type says, with its types resolved.
+type typeInfo struct {
+	fields   []*Object
+	embeds   []Type
+	methods  []*Object // of an interface
+	variants []Type    // of a sum type; the target of an alias
+	names    []*Object // the variants of a sum type that names them
+}
+
+func (w *World) info(o *Object) *typeInfo {
+	if i, ok := w.infos.Load(o); ok {
+		return i.(*typeInfo)
+	}
+	e := w.envOf(o)
+	e.tparams = o.TypeParams()
+	in := &typeInfo{}
+	field := func(f *syntax.Field) {
+		if f.Name == nil {
+			t := e.typ(f.Type)
+			in.embeds = append(in.embeds, t)
+			return
+		}
+		in.fields = append(in.fields, &Object{Kind: FieldObj, Name: Plain(f.Name.Name), Pkg: o.Pkg, Unit: o.Unit,
+			Span: f.Name.Span, Node: f, Owner: o, Pub: f.Pub, Mut: f.Mut, Type: e.typ(f.Type)})
+	}
+	switch d := o.Node.(type) {
+	case *syntax.StructDecl:
+		for _, f := range d.Fields {
+			field(f)
+		}
+	case *syntax.InterfaceDecl:
+		for _, f := range d.Fields {
+			field(f)
+		}
+		for _, x := range d.Embeds {
+			in.embeds = append(in.embeds, e.typ(x))
+		}
+		for _, m := range d.Methods {
+			in.methods = append(in.methods, &Object{Kind: MethodObj, Name: Plain(m.Name.Name), Pkg: o.Pkg, Unit: o.Unit,
+				Span: m.Name.Span, Node: m, Owner: o, Pub: true})
+		}
+	case *syntax.EnumDecl:
+		for _, f := range d.Fields {
+			in.fields = append(in.fields, &Object{Kind: EnumValueObj, Name: Plain(f.Name.Name), Pkg: o.Pkg, Unit: o.Unit,
+				Span: f.Name.Span, Node: f, Owner: o, Pub: true, Type: named(o, nil)})
+		}
+	case *syntax.TypeDecl:
+		if d.Named() {
+			for _, v := range d.Variants {
+				var payload Type = Void
+				id, _ := v.(*syntax.Ident)
+				if call, ok := v.(*syntax.Call); ok {
+					id, _ = call.Fn.(*syntax.Ident)
+					payload = nil
+					if len(call.Args) == 1 {
+						payload = e.typ(call.Args[0].X)
+					}
+				}
+				if id == nil {
+					continue
+				}
+				in.variants = append(in.variants, payload)
+				in.names = append(in.names, &Object{Kind: VariantObj, Name: Plain(id.Name), Pkg: o.Pkg, Unit: o.Unit,
+					Span: id.Span, Node: v, Owner: o, Pub: true, Type: payload})
+			}
+			break
+		}
+		for _, v := range d.Variants {
+			in.variants = append(in.variants, e.typ(v))
+		}
+	}
+	w.infos.Store(o, in)
+	return in
+}
+
+// typeArgs maps the type parameters of a declaration to the arguments of n.
+func typeArgs(params []string, args []Type) map[string]Type {
+	if len(params) == 0 {
+		return nil
+	}
+	m := make(map[string]Type, len(params))
+	for i, p := range params {
+		if i < len(args) {
+			m[p] = args[i]
+		} else {
+			m[p] = nil
+		}
+	}
+	return m
+}
+
+// Under resolves aliases. The result is unknown when a declaration is missing.
+func (w *World) Under(from *Package, t Type) Type {
+	for i := 0; i < 20; i++ {
+		n, ok := t.(*Named)
+		if !ok {
+			return t
+		}
+		o := w.decl(from, n)
+		if o == nil {
+			if n.Mod == "C" || n.Mod == "JS" {
+				return t
+			}
+			return nil
+		}
+		if o.Kind != AliasObj {
+			return t
+		}
+		if o.Unsure {
+			return nil
+		}
+		v := w.info(o).variants
+		if len(v) != 1 {
+			return nil
+		}
+		t = subst(v[0], typeArgs(o.TypeParams(), n.Args))
+	}
+	return nil
+}
+
+// hasAttr looks for the plain attribute called name, as in @[name] or
+// @[other: 'x'; name].
+func hasAttr(attrs []*syntax.Attr, src, name string) bool {
+	for _, a := range attrs {
+		text := a.Text(src)
+		var quote byte
+		first := false // at the beginning of an attribute
+		for i := 0; i < len(text); i++ {
+			switch b := text[i]; {
+			case quote != 0:
+				if b == '\\' {
+					i++
+				} else if b == quote {
+					quote = 0
+				}
+			case b == '\'' || b == '"':
+				quote, first = b, false
+			case b == '[' || b == ';' || b == ',':
+				first = true
+			case isWord(b):
+				j := i
+				for j < len(text) && isWord(text[j]) {
+					j++
+				}
+				if first && text[i:j] == name {
+					return true
+				}
+				first = false
+				i = j - 1
+			}
+		}
+	}
+	return false
+}
+
+func isWord(c byte) bool {
+	return c == '_' || c >= '0' && c <= '9' || c|0x20 >= 'a' && c|0x20 <= 'z'
+}
+
+// Attrs returns the attributes of a declaration.
+func (o *Object) Attrs() []*syntax.Attr {
+	switch d := o.Node.(type) {
+	case *syntax.FnDecl:
+		return d.Attrs
+	case *syntax.StructDecl:
+		return d.Attrs
+	case *syntax.InterfaceDecl:
+		return d.Attrs
+	case *syntax.EnumDecl:
+		return d.Attrs
+	case *syntax.TypeDecl:
+		return d.Attrs
+	case *syntax.ConstSpec:
+		return d.Attrs
+	case *syntax.Field:
+		return d.Attrs
+	case *syntax.EnumField:
+		return d.Attrs
+	}
+	return nil
+}
+
+// HasAttr reports whether the declaration carries an attribute.
+func (o *Object) HasAttr(name string) bool {
+	return o.Unit != nil && hasAttr(o.Attrs(), o.Unit.File.Src, name)
+}

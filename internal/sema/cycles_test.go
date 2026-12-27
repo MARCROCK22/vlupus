@@ -1,0 +1,188 @@
+package sema_test
+
+import (
+	"fmt"
+	"path/filepath"
+	"runtime/debug"
+	"strings"
+	"testing"
+	"time"
+
+	"vpls/internal/cache"
+	"vpls/internal/sema"
+	"vpls/internal/vtest"
+)
+
+// TestCycles checks types that contain each other, which code can do for a moment
+// while it is being written. It must neither crash nor take long.
+func TestCycles(t *testing.T) {
+	var b strings.Builder
+	b.WriteString(`module main
+
+struct Aa {
+	Bb
+}
+
+struct Bb {
+	Aa
+	x int
+}
+
+type Loop = Loop
+type Ping = Pong
+type Pong = Ping
+type Sum = Sum | int
+type Tree = Node | int
+
+struct Node {
+	Tree
+}
+
+interface Ii {
+	Jj
+	run()
+}
+
+interface Jj {
+	Ii
+}
+
+struct Gen[T] {
+	Gen[Gen[T]]
+	v T
+}
+
+const one = two
+const two = one
+
+fn use(i Ii, n int) {}
+
+fn main() {
+	a := Aa{}
+	println(a.x + a.y)
+	mut l := Loop(1)
+	println(l.z)
+	p := Ping(1)
+	println(p.z)
+	s := Sum(1)
+	println(s.z)
+	t := Tree(1)
+	println(t.z)
+	if s is Aa {
+		println(s.q)
+	}
+	match t {
+		Node { println(t.z) }
+	}
+	g := Gen[int]{}
+	println(g.z)
+	use(a, one)
+	use(l, two)
+	use(g, g)
+	l = p
+	l = t
+	println(a == a)
+}
+`)
+	// Twenty sum types and structs, each made of all the others.
+	const n = 20
+	for i := range n {
+		var sums, embeds []string
+		for j := range n {
+			if j != i {
+				sums = append(sums, fmt.Sprintf("Many%d", j))
+				embeds = append(embeds, fmt.Sprintf("\tEmb%d", j))
+			}
+		}
+		fmt.Fprintf(&b, "type Many%d = %s\n", i, strings.Join(sums, " | "))
+		fmt.Fprintf(&b, "struct Emb%d {\n%s\n}\n", i, strings.Join(embeds, "\n"))
+	}
+	b.WriteString("fn many(m Many0, e Emb0) {\n\tprintln(m.z)\n\tprintln(e.z)\n\tuse(m, e)\n\tif m is Aa {}\n\tmatch m { Aa {} }\n\tmut q := m\n\tq = 1\n\tq = 'a'\n\tq = e\n\tmany(e, m)\n}\n")
+	dir := vtest.Write(t, "-- a.v --\n"+b.String())
+	s := cache.New(vtest.Config())
+	path := filepath.Join(dir, "a.v")
+	start := time.Now()
+	in := s.Check(path)
+	if in == nil {
+		t.Fatal("not checked")
+	}
+	if took := time.Since(start); took > time.Second {
+		t.Errorf("checking took %v", took)
+	}
+	for _, d := range in.Uses {
+		if d.Obj != nil && d.Obj.Kind.IsType() {
+			in.World.Members(in.Pkg, in.Unit, in.World.TypeOf(d.Obj))
+			for _, u := range in.Uses {
+				if u.Def && u.Obj != nil && u.Obj.Kind == sema.InterfaceObj {
+					in.World.Implements(in.Pkg, d.Obj, u.Obj)
+				}
+			}
+		} else if d.Type != nil {
+			in.World.Members(in.Pkg, in.Unit, d.Type)
+		}
+	}
+}
+
+// A stack that overflows cannot be recovered, so long and deep code must not make
+// the checker go too far down.
+func TestDeepCode(t *testing.T) {
+	defer debug.SetMaxStack(debug.SetMaxStack(256 << 20))
+	n := 30_000
+	for name, src := range map[string]string{
+		"fields":   "x := a" + strings.Repeat(".a", n),
+		"calls":    "x := a" + strings.Repeat("(1)", n),
+		"methods":  "x := 'a'" + strings.Repeat(".str()", n),
+		"indexes":  "x := a" + strings.Repeat("[0]", n),
+		"sums":     "x := 1" + strings.Repeat(" + 1", n),
+		"strings":  "x := 'a'" + strings.Repeat(" + 'b'", n),
+		"parens":   "x := " + strings.Repeat("(", n) + "1" + strings.Repeat(")", n),
+		"nested":   "x := " + strings.Repeat("f(", n),
+		"arrays":   "x := " + strings.Repeat("[", n) + "1" + strings.Repeat("]", n),
+		"and":      "if a is A" + strings.Repeat(" && a is A", n) + " {}",
+		"or":       "x := f()" + strings.Repeat(" or { f() }", n),
+		"blocks":   strings.Repeat("if true {\n", n),
+		"else":     "if true {\n}" + strings.Repeat(" else if true {\n}", n),
+		"closures": strings.Repeat("x := fn () {\n", n),
+		"types":    "x := " + strings.Repeat("[]", n) + "int{}",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			path := filepath.Join(root, "main.v")
+			s := cache.New(vtest.Config()).WithOpen(path, "module main\n\ntype A = B | int\n\nstruct B {\n\ta &B\n}\n\nfn f() ?int {\n\treturn 1\n}\n\nfn g(a A) {\n\t"+src+"\n}\n", 1)
+			start := time.Now()
+			if s.Check(path) == nil {
+				t.Fatal("not checked")
+			}
+			if d := time.Since(start); d > 10*time.Second {
+				t.Errorf("took %v", d)
+			}
+		})
+	}
+}
+
+// TestGrowingTypes checks a generic type that doubles at every step.
+func TestGrowingTypes(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "main.v")
+	s := cache.New(vtest.Config()).WithOpen(path, `module main
+
+struct Gen[T, U] {
+	a &Gen[Gen[T, U], Gen[U, T]] = unsafe { nil }
+}
+
+fn (g Gen[T, U]) mix[X](x X) Gen[X, Gen[T, U]] {
+	return Gen[X, Gen[T, U]]{}
+}
+
+fn main() {
+	g := Gen[int, string]{}
+	_ = g`+strings.Repeat(".a", 200)+strings.Repeat(".mix(g)", 200)+`
+}
+`, 1)
+	start := time.Now()
+	s.Check(path)
+	if d := time.Since(start); d > 2*time.Second {
+		t.Errorf("took %v", d)
+	}
+}

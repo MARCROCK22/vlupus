@@ -1,0 +1,584 @@
+// Package server keeps the state of an editing session and answers the requests
+// of the editor.
+//
+// One goroutine reads messages. It applies notifications in order, which only
+// means making a new snapshot, and starts a goroutine per request with the
+// snapshot of that moment. Nothing it does depends on the size of the project, so
+// typing is never held up by an earlier request.
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"maps"
+	"path/filepath"
+	"runtime/debug"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"vpls/internal/cache"
+	"vpls/internal/ide"
+	"vpls/internal/lsp"
+	"vpls/internal/project"
+	"vpls/internal/sema"
+	"vpls/internal/syntax"
+	"vpls/internal/text"
+)
+
+// Options are the settings an editor can send as initializationOptions.
+type Options struct {
+	VRoot          string `json:"vroot"`          // where V is installed, found by itself when empty
+	InlayHints     bool   `json:"inlayHints"`     // show the types of variables
+	SemanticTokens *bool  `json:"semanticTokens"` // color names by meaning, on by default
+}
+
+// Server is one session.
+type Server struct {
+	conn    *lsp.Conn
+	log     *log.Logger
+	version string
+
+	mu      sync.Mutex
+	snap    *cache.Snapshot
+	roots   []string
+	uris    map[string]string // how the editor writes the paths of open files
+	paths   map[string]string // the reverse
+	changed string            // the file edited last
+	running map[string]context.CancelFunc
+	lists   uint64
+	last    *ide.Completion // kept for completionItem/resolve
+
+	// Set by initialize and constant from then on.
+	opts    Options
+	ready   bool
+	watches bool // the editor reports changes on disk
+	outside bool // and those out of its folders too
+	snippet bool
+	nested  bool // it can show the symbols of a file as a tree
+
+	shutdown   bool
+	kick       chan struct{}
+	formatting chan struct{} // holds a value while `v fmt` runs
+	wg         sync.WaitGroup
+
+	published map[string]report // by path; owned by the diagnostics goroutine
+}
+
+// report is what the editor was told about a file.
+type report struct {
+	src   string
+	diags []sema.Diag
+}
+
+// New returns a server that talks over conn.
+func New(conn *lsp.Conn, logger *log.Logger, version string, opts Options) *Server {
+	return &Server{
+		conn: conn, log: logger, version: version, opts: opts, uris: map[string]string{}, paths: map[string]string{}, running: map[string]context.CancelFunc{},
+		kick: make(chan struct{}, 1), formatting: make(chan struct{}, 1), published: map[string]report{},
+	}
+}
+
+// ErrNoShutdown is returned by Run when the editor leaves without saying goodbye.
+var ErrNoShutdown = errors.New("the connection closed without a shutdown request")
+
+// leaving is how long the server waits for what is still running when it exits.
+const leaving = 2 * time.Second
+
+// Run serves until the editor asks to exit or the connection closes.
+func (s *Server) Run() error {
+	done := make(chan struct{})
+	s.wg.Go(func() { s.diagnose(done) })
+	defer func() {
+		close(done)
+		s.mu.Lock()
+		for _, cancel := range s.running {
+			cancel()
+		}
+		s.mu.Unlock()
+		// An editor that has stopped reading would hold the last answers forever.
+		idle := make(chan struct{})
+		go func() {
+			s.wg.Wait()
+			close(idle)
+		}()
+		select {
+		case <-idle:
+		case <-time.After(leaving):
+		}
+	}()
+	for {
+		m, err := s.conn.Read()
+		if err != nil {
+			var bad *lsp.Error
+			if errors.As(err, &bad) {
+				s.reply(nil, nil, bad)
+				continue
+			}
+			if errors.Is(err, io.EOF) && s.shutdown {
+				return nil
+			}
+			if errors.Is(err, io.EOF) {
+				return ErrNoShutdown
+			}
+			return err
+		}
+		switch {
+		case m.Method == "exit":
+			if s.shutdown {
+				return nil
+			}
+			return ErrNoShutdown
+		case m.Method == "": // the answer to a request of ours
+			if m.Error != nil {
+				s.log.Printf("the editor refused %s: %s", m.ID, m.Error.Message)
+			}
+		case m.IsRequest():
+			s.request(m)
+		default:
+			s.guard(m.Method, func() { s.notification(m) })
+		}
+	}
+}
+
+// guard keeps a bug in one request from ending the session.
+func (s *Server) guard(what string, f func()) (ok bool) {
+	defer func() {
+		if r := recover(); r != nil {
+			s.log.Printf("panic in %s: %v\n%s", what, r, debug.Stack())
+			ok = false
+		}
+	}()
+	f()
+	return true
+}
+
+func (s *Server) reply(id json.RawMessage, result any, err error) {
+	if err := s.conn.Reply(id, result, err); err != nil {
+		s.log.Printf("cannot write an answer: %v", err)
+	}
+}
+
+func (s *Server) request(m *lsp.Message) {
+	switch {
+	case m.Method == "initialize":
+		if s.ready {
+			s.reply(m.ID, nil, &lsp.Error{Code: lsp.InvalidRequest, Message: "initialize was sent twice"})
+			return
+		}
+		var p lsp.InitializeParams
+		if err := json.Unmarshal(m.Params, &p); err != nil {
+			s.reply(m.ID, nil, &lsp.Error{Code: lsp.InvalidParams, Message: err.Error()})
+			return
+		}
+		s.reply(m.ID, s.initialize(&p), nil)
+		return
+	case !s.ready:
+		s.reply(m.ID, nil, &lsp.Error{Code: lsp.ServerNotInitialized, Message: "the server is not initialized"})
+		return
+	case s.shutdown:
+		s.reply(m.ID, nil, &lsp.Error{Code: lsp.InvalidRequest, Message: "the server is shutting down"})
+		return
+	case m.Method == "shutdown":
+		s.shutdown = true
+		s.reply(m.ID, nil, nil)
+		return
+	}
+	h := handlers[m.Method]
+	if h == nil {
+		s.reply(m.ID, nil, &lsp.Error{Code: lsp.MethodNotFound, Message: "unknown method " + m.Method})
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	id := string(m.ID)
+	s.mu.Lock()
+	s.running[id] = cancel
+	c := &call{s: s, ctx: ctx, snap: s.snap, roots: s.roots}
+	s.mu.Unlock()
+	s.wg.Go(func() {
+		var result any
+		var err error
+		if !s.guard(m.Method, func() { result, err = h(c, m.Params) }) {
+			err = &lsp.Error{Code: lsp.InternalError, Message: "the server failed on " + m.Method}
+		}
+		if ctx.Err() != nil {
+			result, err = nil, &lsp.Error{Code: lsp.RequestCancelled, Message: "cancelled"}
+		}
+		cancel()
+		s.mu.Lock()
+		delete(s.running, id)
+		s.mu.Unlock()
+		s.reply(m.ID, result, err)
+	})
+}
+
+func (s *Server) initialize(p *lsp.InitializeParams) any {
+	if len(p.InitializationOptions) > 0 {
+		if err := json.Unmarshal(p.InitializationOptions, &s.opts); err != nil {
+			s.log.Printf("cannot read initializationOptions: %v", err)
+		}
+	}
+	for _, f := range p.WorkspaceFolders {
+		if dir, ok := pathOf(f.URI); ok {
+			s.roots = append(s.roots, dir)
+		}
+	}
+	if len(s.roots) == 0 {
+		if dir, ok := pathOf(p.RootURI); ok {
+			s.roots = []string{dir}
+		} else if p.RootPath != "" {
+			s.roots = []string{project.OnDisk(p.RootPath)}
+		}
+	}
+	watch := p.Capabilities.Workspace.DidChangeWatchedFiles
+	s.watches = watch.DynamicRegistration
+	s.outside = watch.RelativePatternSupport
+	s.nested = p.Capabilities.TextDocument.DocumentSymbol.HierarchicalDocumentSymbolSupport
+	s.snippet = p.Capabilities.TextDocument.Completion.CompletionItem.SnippetSupport
+	s.snap = cache.New(project.Detect(s.opts.VRoot, s.roots...))
+	s.ready = true
+
+	type m = map[string]any
+	// Watching files does not tell about the folders that hold them.
+	folders := m{"filters": []m{{"scheme": "file", "pattern": m{"glob": "**/*", "matches": "folder"}}}}
+	caps := m{
+		"textDocumentSync":           m{"openClose": true, "change": 2, "save": m{"includeText": false}},
+		"hoverProvider":              true,
+		"definitionProvider":         true,
+		"typeDefinitionProvider":     true,
+		"implementationProvider":     true,
+		"referencesProvider":         true,
+		"documentHighlightProvider":  true,
+		"documentSymbolProvider":     true,
+		"workspaceSymbolProvider":    true,
+		"foldingRangeProvider":       true,
+		"documentFormattingProvider": vexe(s.snap.Config.VRoot) != "",
+		"renameProvider":             m{"prepareProvider": true},
+		"completionProvider":         m{"triggerCharacters": []string{".", "@"}, "resolveProvider": true},
+		"signatureHelpProvider":      m{"triggerCharacters": []string{"(", ","}, "retriggerCharacters": []string{")"}},
+		"workspace": m{
+			"workspaceFolders": m{"supported": true, "changeNotifications": true},
+			"fileOperations":   m{"didRename": folders, "didDelete": folders},
+		},
+	}
+	if s.opts.SemanticTokens == nil || *s.opts.SemanticTokens {
+		caps["semanticTokensProvider"] = m{
+			"legend": m{"tokenTypes": ide.TokenTypes, "tokenModifiers": ide.TokenModifiers}, "full": true,
+		}
+	}
+	if s.opts.InlayHints {
+		caps["inlayHintProvider"] = true
+	}
+	return m{"capabilities": caps, "serverInfo": m{"name": "vpls", "version": s.version}}
+}
+
+func (s *Server) initialized() {
+	if s.watches {
+		type m = map[string]any
+		watchers := []m{{"globPattern": "**/*.{v,vsh}"}, {"globPattern": "**/v.mod"}}
+		if s.outside {
+			for _, dir := range s.snap.Config.VModules {
+				watchers = append(watchers, m{"globPattern": m{"baseUri": uriOf(dir), "pattern": "**/*.v"}})
+			}
+		}
+		s.conn.Request("watch", "client/registerCapability", m{"registrations": []m{{
+			"id": "watch", "method": "workspace/didChangeWatchedFiles",
+			"registerOptions": m{"watchers": watchers},
+		}}})
+	}
+	// Finding what can be imported reads many directories. The first completion
+	// should not wait for it.
+	snap, roots := s.snap, s.roots
+	s.wg.Go(func() {
+		s.guard("listing modules", func() {
+			for _, dir := range roots {
+				snap.Modules(dir)
+			}
+		})
+	})
+	cfg := s.snap.Config
+	s.log.Printf("vpls %s, V in %q, modules in %q, folders %q", s.version, cfg.VRoot, cfg.VModules, s.roots)
+	if cfg.VRoot == "" {
+		s.message(2, "vpls did not find V, so it only checks the syntax. Set VROOT or the vroot option to the folder where V is installed.")
+	}
+}
+
+// message shows a message to the user. kind is 1 for errors, 2 for warnings and 3
+// for the rest.
+func (s *Server) message(kind int, text string) {
+	s.conn.Notify("window/showMessage", lsp.ShowMessageParams{Type: kind, Message: text})
+}
+
+func (s *Server) notification(m *lsp.Message) {
+	if m.Method == "$/cancelRequest" {
+		var p lsp.CancelParams
+		if json.Unmarshal(m.Params, &p) == nil {
+			s.mu.Lock()
+			if cancel := s.running[string(p.ID)]; cancel != nil {
+				cancel()
+			}
+			s.mu.Unlock()
+		}
+		return
+	}
+	if !s.ready {
+		return
+	}
+	read := func(p any) bool {
+		if err := json.Unmarshal(m.Params, p); err != nil {
+			s.log.Printf("%s: %v", m.Method, err)
+			return false
+		}
+		return true
+	}
+	switch m.Method {
+	case "initialized":
+		s.initialized()
+	case "textDocument/didOpen":
+		var p lsp.DidOpenParams
+		if read(&p) {
+			if path, ok := pathOf(p.TextDocument.URI); ok {
+				s.mu.Lock()
+				s.uris[path], s.paths[p.TextDocument.URI] = p.TextDocument.URI, path
+				s.mu.Unlock()
+				s.update(path, s.snap.WithOpen(path, p.TextDocument.Text, p.TextDocument.Version))
+			}
+		}
+	case "textDocument/didChange":
+		var p lsp.DidChangeParams
+		if read(&p) {
+			s.change(&p)
+		}
+	case "textDocument/didClose":
+		var p lsp.DocumentParams
+		if read(&p) {
+			if path, ok := s.path(p.TextDocument.URI); ok {
+				s.mu.Lock()
+				delete(s.paths, p.TextDocument.URI)
+				s.mu.Unlock()
+				s.update("", s.snap.WithClosed(path))
+			}
+		}
+	case "textDocument/didSave":
+		paths := s.snap.Moved(s.roots)
+		if !s.watches {
+			paths = append(paths, s.snap.Stale(s.roots)...)
+		}
+		s.reload(paths)
+	case "workspace/didRenameFiles", "workspace/didDeleteFiles":
+		var p lsp.FilesParams
+		if read(&p) {
+			var paths []string
+			for _, f := range p.Files {
+				for _, uri := range []string{f.URI, f.OldURI, f.NewURI} {
+					if path, ok := pathOf(uri); ok {
+						paths = append(paths, path)
+					}
+				}
+			}
+			s.reload(paths)
+		}
+	case "workspace/didChangeWatchedFiles":
+		var p lsp.WatchedFilesParams
+		if read(&p) {
+			var paths []string
+			for _, c := range p.Changes {
+				if path, ok := pathOf(c.URI); ok {
+					paths = append(paths, path)
+				}
+			}
+			s.reload(paths)
+		}
+	case "workspace/didChangeWorkspaceFolders":
+		var p lsp.WorkspaceFoldersParams
+		if read(&p) {
+			roots := slices.Clone(s.roots)
+			for _, f := range p.Event.Removed {
+				if dir, ok := pathOf(f.URI); ok {
+					roots = slices.DeleteFunc(roots, func(r string) bool { return r == dir })
+				}
+			}
+			for _, f := range p.Event.Added {
+				if dir, ok := pathOf(f.URI); ok && !slices.Contains(roots, dir) {
+					roots = append(roots, dir)
+				}
+			}
+			s.mu.Lock()
+			s.roots = roots
+			s.mu.Unlock()
+		}
+	}
+}
+
+// reload reads again what changed on the disk.
+func (s *Server) reload(paths []string) {
+	if len(paths) > 0 {
+		s.update("", s.snap.WithDiskChanges(paths))
+	}
+}
+
+// update makes snap the current state. Only the reading goroutine calls it, so s.snap
+// can be read there without the lock.
+func (s *Server) update(path string, snap *cache.Snapshot) {
+	s.mu.Lock()
+	s.snap = snap
+	if path != "" {
+		s.changed = path
+	}
+	s.mu.Unlock()
+	select {
+	case s.kick <- struct{}{}:
+	default: // the diagnostics goroutine will see this state anyway
+	}
+}
+
+func (s *Server) change(p *lsp.DidChangeParams) {
+	path, ok := s.path(p.TextDocument.URI)
+	if !ok {
+		return
+	}
+	f := s.snap.File(path)
+	if f == nil || !f.Open {
+		s.log.Printf("%s changed without being open", path)
+		return
+	}
+	src, lines := f.Src, f.Lines()
+	for i, c := range p.ContentChanges {
+		if c.Range == nil {
+			src = c.Text
+		} else {
+			if i > 0 {
+				lines = text.NewLines(src)
+			}
+			from := lines.Offset(c.Range.Start.Line, c.Range.Start.Character)
+			to := max(from, lines.Offset(c.Range.End.Line, c.Range.End.Character))
+			src = src[:from] + c.Text + src[to:]
+		}
+	}
+	s.update(path, s.snap.WithOpen(path, src, p.TextDocument.Version))
+}
+
+// diagnose publishes the problems of the open files whenever the state changes. It
+// begins with the file being edited, and starts over as soon as there is a newer
+// state.
+func (s *Server) diagnose(done <-chan struct{}) {
+	for {
+		select {
+		case <-done:
+			return
+		case <-s.kick:
+		}
+		s.guard("diagnostics", s.diagnoseOnce)
+	}
+}
+
+func (s *Server) diagnoseOnce() {
+	s.mu.Lock()
+	snap, first, roots := s.snap, s.changed, s.roots
+	s.mu.Unlock()
+	open := slices.DeleteFunc(snap.OpenFiles(), func(f *cache.File) bool { return !cache.IsSource(f.Path) })
+	for path := range s.published {
+		if !slices.ContainsFunc(open, func(f *cache.File) bool { return f.Path == path }) {
+			delete(s.published, path)
+			s.publish(path, nil, nil)
+		}
+	}
+	slices.SortStableFunc(open, func(a, b *cache.File) int {
+		if (a.Path == first) == (b.Path == first) {
+			return 0
+		} else if a.Path == first {
+			return -1
+		}
+		return 1
+	})
+	for _, f := range open {
+		s.mu.Lock()
+		current := s.snap == snap
+		s.mu.Unlock()
+		if !current {
+			return
+		}
+		var diags []sema.Diag
+		if s.guard("diagnostics of "+f.Path, func() { diags = ide.Diagnostics(snap, f.Path) }) && library(snap.Config, roots, f.Path) {
+			diags = slices.DeleteFunc(diags, func(d sema.Diag) bool { return d.Code != "syntax" })
+		}
+		old, known := s.published[f.Path]
+		if known && f.Path != first && old.src == f.Src && slices.Equal(old.diags, diags) {
+			continue
+		}
+		s.published[f.Path] = report{f.Src, diags}
+		s.publish(f.Path, f, diags)
+	}
+}
+
+// library reports whether a file belongs to V or an installed module that is only
+// being read.
+func library(cfg project.Config, roots []string, path string) bool {
+	if slices.ContainsFunc(roots, func(r string) bool { return project.Within(path, r) }) {
+		return false
+	}
+	return cfg.VRoot != "" && project.Within(path, filepath.Join(cfg.VRoot, "vlib")) ||
+		slices.ContainsFunc(cfg.VModules, func(d string) bool { return project.Within(path, d) })
+}
+
+func (s *Server) publish(path string, f *cache.File, diags []sema.Diag) {
+	p := lsp.PublishDiagnosticsParams{URI: s.uri(path), Diagnostics: []lsp.Diagnostic{}}
+	if f == nil {
+		s.mu.Lock()
+		if !slices.Contains(slices.Collect(maps.Values(s.paths)), path) { // it may be open again
+			delete(s.uris, path)
+		}
+		s.mu.Unlock()
+	} else {
+		p.Version = &f.Version
+	}
+	for _, d := range diags {
+		out := lsp.Diagnostic{Range: rangeOf(f, d.Span), Severity: int(d.Severity), Code: d.Code, Source: "vpls", Message: d.Msg}
+		if strings.HasPrefix(d.Code, "unused") {
+			out.Tags = []int{1} // shown faded
+		}
+		p.Diagnostics = append(p.Diagnostics, out)
+	}
+	if err := s.conn.Notify("textDocument/publishDiagnostics", p); err != nil {
+		s.log.Printf("cannot publish diagnostics: %v", err)
+	}
+}
+
+func (s *Server) uri(path string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if u, ok := s.uris[path]; ok {
+		return u
+	}
+	return uriOf(path)
+}
+
+func rangeOf(f *cache.File, sp syntax.Span) lsp.Range {
+	l := f.Lines()
+	var r lsp.Range
+	r.Start.Line, r.Start.Character = l.Position(sp.Pos())
+	r.End.Line, r.End.Character = l.Position(sp.End())
+	return r
+}
+
+func (s *Server) location(l ide.Location) lsp.Location {
+	return lsp.Location{URI: s.uri(l.File.Path), Range: rangeOf(l.File, l.Span)}
+}
+
+func plural(n int, one string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return strconv.Itoa(n) + " " + one + "s"
+}
+
+func where(l ide.Location) string {
+	line, _ := l.File.Lines().Position(l.Span.Pos())
+	return fmt.Sprintf("%s:%d", filepath.Base(l.File.Path), line+1)
+}

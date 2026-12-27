@@ -1,0 +1,543 @@
+package sema
+
+import (
+	"path/filepath"
+	"strings"
+
+	"vpls/internal/project"
+	"vpls/internal/syntax"
+)
+
+// Kind tells what an Object is.
+type Kind uint8
+
+const (
+	FnObj Kind = iota
+	MethodObj
+	StructObj
+	InterfaceObj
+	EnumObj
+	SumObj
+	AliasObj
+	ConstObj
+	GlobalObj
+	VarObj
+	ParamObj
+	FieldObj
+	EnumValueObj
+	VariantObj // a named variant of a sum type
+	ModuleObj
+	TypeParamObj
+)
+
+// IsType reports whether k is the kind of a declared type.
+func (k Kind) IsType() bool { return k >= StructObj && k <= AliasObj }
+
+// Object is anything a name can refer to. Objects of a package are immutable.
+type Object struct {
+	Kind  Kind
+	Name  string
+	Pkg   *Package    // nil for locals
+	Unit  *Unit       // the file that declares it
+	Span  syntax.Span // of the name
+	Node  syntax.Node // the declaration
+	Owner *Object     // the type of a field, enum value or interface method
+	Lang  string      // "C", "JS" or ""
+	Pub   bool
+	Mut   bool
+	Type  Type // of locals and fields; use World.TypeOf otherwise
+	// Import is the key of the package a ModuleObj stands for, "" if not found.
+	Import string
+	// Magic marks names that exist without being written, such as `it` or `err`.
+	Magic bool
+	// Unsure marks a declaration that depends on flags the server does not know.
+	Unsure bool
+	used   bool
+	// ref marks a variable that is a reference to what it stands for, as those of
+	// `for mut x in list` are.
+	ref      bool
+	inner    bool      // that reference holds another one, as for a list of pointers
+	captured bool      // the copy that a closure has of a variable
+	near     []*Object // the types declared inside the same function, for a local type
+}
+
+// Same reports whether two objects are the same declaration, even when they come
+// from different snapshots.
+func (o *Object) Same(p *Object) bool {
+	return o == p || o != nil && p != nil && o.Unit != nil && p.Unit != nil &&
+		o.Unit.Path == p.Unit.Path && o.Span == p.Span && o.Name == p.Name && !o.Magic && !p.Magic
+}
+
+// Import is one import of a file.
+type Import struct {
+	Path string // a.b.c
+	Name string // the name it is used by
+	Decl *syntax.ImportDecl
+}
+
+type guard struct {
+	x      *syntax.If
+	branch int
+}
+
+type decl struct {
+	stmt   syntax.Stmt
+	guards []guard
+}
+
+// Unit is what one file contributes, computed once from its syntax.
+type Unit struct {
+	Path    string
+	File    *syntax.File
+	Module  string // "main" when the file does not say
+	Imports []Import
+	// Program marks a file with `fn main` or top-level statements. A directory may
+	// hold several, which are then separate programs.
+	Program bool
+	decls   []decl
+}
+
+// Plain removes the @ that lets a keyword be a name. Compile-time names such as
+// @FILE keep it.
+func Plain(name string) string {
+	if len(name) > 1 && name[0] == '@' && name[1] >= 'a' && name[1] <= 'z' {
+		return name[1:]
+	}
+	return name
+}
+
+// NewUnit indexes a parsed file.
+func NewUnit(path string, f *syntax.File) *Unit {
+	u := &Unit{Path: path, File: f, Module: "main"}
+	if f.Module != nil && f.Module.Name.Name != "" {
+		u.Module = Plain(f.Module.Name.Name)
+	}
+	for _, d := range f.Imports {
+		if len(d.Path) == 0 {
+			continue
+		}
+		parts := make([]string, len(d.Path))
+		for i, id := range d.Path {
+			parts[i] = Plain(id.Name)
+		}
+		im := Import{Path: strings.Join(parts, "."), Name: parts[len(parts)-1], Decl: d}
+		if d.Alias != nil {
+			im.Name = Plain(d.Alias.Name)
+		}
+		u.Imports = append(u.Imports, im)
+	}
+	u.collect(f.Decls, nil)
+	return u
+}
+
+func (u *Unit) collect(stmts []syntax.Stmt, guards []guard) {
+	for _, s := range stmts {
+		switch s := s.(type) {
+		case *syntax.ComptimeIfDecl:
+			for i, b := range s.If.Branches {
+				u.collect(b.Body.Stmts, append(guards[:len(guards):len(guards)], guard{s.If, i}))
+			}
+		case *syntax.ExprStmt:
+			if m, ok := s.X.(*syntax.Match); ok && m.Comptime {
+				for _, b := range m.Branches {
+					u.collect(b.Body.Stmts, append(guards[:len(guards):len(guards)], guard{}))
+				}
+				continue
+			}
+			u.Program = u.Program || u.Module == "main"
+		case *syntax.FnDecl:
+			if s.Receiver == nil && s.Static == nil && s.Lang == "" && s.Name.Name == "main" {
+				u.Program = true
+			}
+			u.decls = append(u.decls, decl{s, guards})
+		case *syntax.ConstDecl, *syntax.GlobalDecl, *syntax.EnumDecl, *syntax.StructDecl, *syntax.InterfaceDecl, *syntax.TypeDecl:
+			u.decls = append(u.decls, decl{s, guards})
+		case *syntax.DefineStmt, *syntax.AssignStmt, *syntax.For, *syntax.ForIn, *syntax.Assert, *syntax.Defer, *syntax.Block:
+			u.Program = u.Program || u.Module == "main"
+		}
+	}
+}
+
+type methodKey struct{ recv, name string }
+
+// Package is the set of files that are compiled together as one module.
+//
+// Several programs may share a directory, and a test sees the module it sits in.
+// Those are packages of their own on top of the shared one, which is their Base.
+type Package struct {
+	Key   string // the directory, or the file for a program or test
+	Dir   string
+	Name  string
+	Units []*Unit
+	Base  *Package
+
+	names   map[string]*Object
+	c       map[string]*Object
+	methods map[methodKey]*Object
+	byRecv  map[string][]*Object
+	statics map[methodKey]*Object
+	unsure  bool         // declare marks what it adds as Unsure
+	again   []*Object    // further declarations of a name, for other flags or platforms
+	others  []*Object    // the same for methods
+	dups    [][2]*Object // a declaration, and an earlier one of the same thing
+}
+
+// NewPackage merges units into a package. With no target, both sides of every
+// compile-time if count.
+func NewPackage(key, dir, name string, units []*Unit, base *Package, target project.Target) *Package {
+	p := &Package{
+		Key: key, Dir: dir, Name: name, Units: units, Base: base,
+		names: map[string]*Object{}, c: map[string]*Object{},
+		methods: map[methodKey]*Object{}, byRecv: map[string][]*Object{}, statics: map[methodKey]*Object{},
+	}
+	for _, u := range units {
+		for _, d := range u.decls {
+			live := true
+			p.unsure = false
+			for _, g := range d.guards {
+				if g.x == nil { // one branch of a $match
+					p.unsure = true
+					continue
+				}
+				switch branchTruth(g.x, g.branch, target) {
+				case project.No:
+					live = live && target == (project.Target{})
+				case project.Maybe:
+					p.unsure = true
+				}
+			}
+			if live {
+				p.declare(u, d.stmt)
+			}
+		}
+	}
+	return p
+}
+
+func (p *Package) add(o *Object) {
+	if o.Name == "" { // the parser reported it
+		return
+	}
+	m := p.names
+	if o.Lang != "" {
+		m = p.c
+	}
+	if old := m[o.Name]; old == nil || old.Lang != "" && old.Kind == StructObj && len(old.Node.(*syntax.StructDecl).Fields) == 0 {
+		m[o.Name] = o
+	} else {
+		p.again = append(p.again, o)
+		p.twice(old, o)
+	}
+}
+
+func (p *Package) twice(old, o *Object) {
+	// A constant may share its name with a function. x.c.v replaces what x.v
+	// declares, and so do files for a flag.
+	if o.Lang != "" || old.Lang != "" || o.Unsure || old.Unsure || (o.Kind == ConstObj) != (old.Kind == ConstObj) ||
+		o.Unit != old.Unit && (special(o.Unit) || special(old.Unit)) {
+		return
+	}
+	if d, ok := o.Node.(*syntax.FnDecl); ok && d.Receiver != nil {
+		// Methods of List[T] and List[int] can live together.
+		if t := string(o.Unit.File.Src[d.Receiver.Type.Pos():d.Receiver.Type.End()]); strings.ContainsAny(t, "[.") {
+			return
+		}
+	}
+	p.dups = append(p.dups, [2]*Object{o, old})
+}
+
+func special(u *Unit) bool {
+	name := strings.TrimSuffix(filepath.Base(u.Path), ".v")
+	return strings.Contains(name, ".") || strings.Contains(name, "_d_") || strings.Contains(name, "_notd_")
+}
+
+func (p *Package) declare(u *Unit, s syntax.Stmt) {
+	obj := func(k Kind, id *syntax.Ident, n syntax.Node, pub bool, lang string) *Object {
+		return &Object{Kind: k, Name: Plain(id.Name), Pkg: p, Unit: u, Span: id.Span, Node: n, Pub: pub, Lang: lang, Unsure: p.unsure}
+	}
+	switch d := s.(type) {
+	case *syntax.FnDecl:
+		o := obj(FnObj, d.Name, d, d.Pub, d.Lang)
+		switch {
+		case d.Receiver != nil:
+			o.Kind = MethodObj
+			o.Mut = d.Receiver.Mut
+			recv := receiverName(d.Receiver.Type, u.File.Src)
+			k := methodKey{recv, o.Name}
+			if p.methods[k] == nil {
+				p.methods[k] = o
+				p.byRecv[recv] = append(p.byRecv[recv], o)
+			} else {
+				p.others = append(p.others, o)
+				p.twice(p.methods[k], o)
+			}
+		case d.Static != nil:
+			k := methodKey{d.Static.Name, o.Name}
+			if p.statics[k] == nil {
+				p.statics[k] = o
+			} else {
+				p.others = append(p.others, o)
+				p.twice(p.statics[k], o)
+			}
+		default:
+			p.add(o)
+		}
+	case *syntax.StructDecl:
+		p.add(obj(StructObj, d.Name, d, d.Pub, d.Lang))
+	case *syntax.InterfaceDecl:
+		p.add(obj(InterfaceObj, d.Name, d, d.Pub, d.Lang))
+	case *syntax.EnumDecl:
+		p.add(obj(EnumObj, d.Name, d, d.Pub, ""))
+	case *syntax.TypeDecl:
+		k := SumObj
+		if len(d.Variants) == 1 {
+			if _, named := d.Variants[0].(*syntax.Call); !named {
+				k = AliasObj
+			}
+		}
+		p.add(obj(k, d.Name, d, d.Pub, d.Lang))
+	case *syntax.ConstDecl:
+		for _, c := range d.Specs {
+			p.add(obj(ConstObj, c.Name, c, d.Pub, ""))
+		}
+	case *syntax.GlobalDecl:
+		for _, g := range d.Specs {
+			o := obj(GlobalObj, g.Name, g, true, "")
+			o.Mut = true
+			p.add(o)
+		}
+	}
+}
+
+// receiverName is the key methods are stored under: the bare type name, or the
+// text of the type for receivers such as []string.
+func receiverName(t syntax.Expr, src string) string {
+	for {
+		switch x := t.(type) {
+		case *syntax.PrefixType:
+			if x.X == nil {
+				return ""
+			}
+			t = x.X
+		case *syntax.Index:
+			t = x.X
+		case *syntax.Ident:
+			if x.Name == "byte" {
+				return "u8"
+			}
+			return x.Name
+		case *syntax.Selector:
+			return x.Sel.Name // C.FILE
+		default:
+			return strings.ReplaceAll(syntax.Span{P: int32(t.Pos()), E: int32(t.End())}.Text(src), " ", "")
+		}
+	}
+}
+
+// Lookup finds a top-level name, looking through the shared package too.
+func (p *Package) Lookup(name string) *Object {
+	for ; p != nil; p = p.Base {
+		if o := p.names[name]; o != nil {
+			return o
+		}
+	}
+	return nil
+}
+
+func (p *Package) lookupC(name string) *Object {
+	for ; p != nil; p = p.Base {
+		if o := p.c[name]; o != nil {
+			return o
+		}
+	}
+	return nil
+}
+
+func (p *Package) method(recv, name string) *Object {
+	for ; p != nil; p = p.Base {
+		if o := p.methods[methodKey{recv, name}]; o != nil {
+			return o
+		}
+	}
+	return nil
+}
+
+// declares reports whether any declaration of type recv has the method or field.
+func (p *Package) declares(recv, name string) bool {
+	if p.methods[methodKey{recv, name}] != nil {
+		return true
+	}
+	for _, o := range append([]*Object{p.names[recv]}, p.again...) {
+		if o == nil || o.Name != recv {
+			continue
+		}
+		switch d := o.Node.(type) {
+		case *syntax.StructDecl:
+			for _, f := range d.Fields {
+				if f.Name != nil && Plain(f.Name.Name) == name {
+					return true
+				}
+			}
+		case *syntax.EnumDecl:
+			for _, f := range d.Fields {
+				if Plain(f.Name.Name) == name {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+func (p *Package) static(recv, name string) *Object {
+	for ; p != nil; p = p.Base {
+		if o := p.statics[methodKey{recv, name}]; o != nil {
+			return o
+		}
+	}
+	return nil
+}
+
+// Names calls f for every top-level object.
+func (p *Package) Names(f func(*Object)) {
+	for ; p != nil; p = p.Base {
+		for _, o := range p.names {
+			f(o)
+		}
+	}
+}
+
+// Statics calls f for every function declared as `fn recv.name()`.
+func (p *Package) Statics(recv string, f func(*Object)) {
+	for ; p != nil; p = p.Base {
+		for k, o := range p.statics {
+			if k.recv == recv {
+				f(o)
+			}
+		}
+	}
+}
+
+func (p *Package) methodsOf(recv string, f func(*Object)) {
+	for ; p != nil; p = p.Base {
+		for _, o := range p.byRecv[recv] {
+			f(o)
+		}
+	}
+}
+
+// IsProgramDir reports the units of a directory that are programs of their own.
+// One program and the rest of the directory are a single package.
+func programs(units []*Unit) (n int) {
+	for _, u := range units {
+		if u.Program {
+			n++
+		}
+	}
+	return n
+}
+
+// Shared returns the units that every file of the module sees: all of them
+// unless the directory holds several programs.
+func Shared(units []*Unit) []*Unit {
+	if programs(units) <= 1 {
+		return units
+	}
+	var out []*Unit
+	for _, u := range units {
+		if !u.Program {
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
+// ModuleOf picks the module a directory holds. Stray files with another module
+// clause do not count.
+func ModuleOf(dir string, units []*Unit) string {
+	base := filepath.Base(dir)
+	count := map[string]int{}
+	best := ""
+	for _, u := range units {
+		if u.Module == base {
+			return base
+		}
+		count[u.Module]++
+		if best == "" || count[u.Module] > count[best] {
+			best = u.Module
+		}
+	}
+	return best
+}
+
+// branchTruth tells whether a branch of a compile-time if is compiled.
+func branchTruth(x *syntax.If, i int, t project.Target) project.Truth {
+	result := project.Yes
+	for j := 0; j <= i; j++ {
+		v := project.Yes
+		if c := x.Branches[j].Cond; c != nil {
+			v = condTruth(c, t)
+		}
+		if j == i {
+			if result == project.Yes || v == project.No {
+				return v
+			}
+			return result
+		}
+		switch v {
+		case project.Yes:
+			return project.No
+		case project.Maybe:
+			result = project.Maybe
+		}
+	}
+	return result
+}
+
+func condTruth(c syntax.Expr, t project.Target) project.Truth {
+	switch c := c.(type) {
+	case *syntax.Ident:
+		return t.Flag(c.Name)
+	case *syntax.Paren:
+		return condTruth(c.X, t)
+	case *syntax.Postfix:
+		if id, ok := c.X.(*syntax.Ident); ok {
+			return t.Defined(id.Name)
+		}
+	case *syntax.Lit:
+		switch c.Kind {
+		case syntax.KwTrue:
+			return project.Yes
+		case syntax.KwFalse:
+			return project.No
+		}
+	case *syntax.Unary:
+		if c.Op == syntax.Not {
+			switch condTruth(c.X, t) {
+			case project.Yes:
+				return project.No
+			case project.No:
+				return project.Yes
+			}
+		}
+	case *syntax.Binary:
+		a, b := condTruth(c.X, t), condTruth(c.Y, t)
+		switch c.Op {
+		case syntax.AndAnd:
+			if a == project.No || b == project.No {
+				return project.No
+			}
+			if a == project.Yes && b == project.Yes {
+				return project.Yes
+			}
+		case syntax.OrOr:
+			if a == project.Yes || b == project.Yes {
+				return project.Yes
+			}
+			if a == project.No && b == project.No {
+				return project.No
+			}
+		}
+	}
+	return project.Maybe
+}

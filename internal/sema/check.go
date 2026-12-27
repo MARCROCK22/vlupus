@@ -1,0 +1,1197 @@
+package sema
+
+import (
+	"path/filepath"
+	"slices"
+	"sort"
+	"strings"
+
+	"vpls/internal/project"
+	"vpls/internal/syntax"
+)
+
+// Severity ranks a Diag.
+type Severity uint8
+
+const (
+	Error Severity = iota + 1
+	Warning
+)
+
+// Diag is a problem found in a file.
+type Diag struct {
+	Span     syntax.Span
+	Severity Severity
+	Code     string
+	Msg      string
+}
+
+// Use is an occurrence of a name that was resolved.
+type Use struct {
+	Span syntax.Span
+	Obj  *Object
+	Type Type // the type here, after smart casts and generic arguments
+	Def  bool // the declaration itself
+}
+
+// Scope is a region of a function and the names declared in it.
+type Scope struct {
+	Parent *Scope
+	Span   syntax.Span
+	Vars   []*Object
+	casts  []cast
+	fn     bool // a function literal, which only sees what it captures
+	loop   bool // holds the variables of a `for ... in`
+}
+
+type cast struct {
+	path string
+	t    Type
+	// late tells that the cast comes from a statement before, as in
+	// `if v !is T { return }`, not from the branch that the code is in.
+	late bool
+}
+
+type typed struct {
+	x syntax.Expr
+	t Type
+}
+
+// Info is everything known about a checked file.
+type Info struct {
+	World  *World
+	Pkg    *Package
+	Unit   *Unit
+	Uses   []Use // by position
+	Scopes []*Scope
+	Diags  []Diag
+	types  []typed
+	calls  []CallInfo
+	tpars  []tparamRange
+}
+
+type tparamRange struct {
+	span  syntax.Span
+	names []string
+}
+
+// CallInfo is a resolved call.
+type CallInfo struct {
+	Call *syntax.Call
+	Obj  *Object
+	Name string
+	Fn   *Fn
+}
+
+// UseAt returns the use of the name at off.
+func (in *Info) UseAt(off int) *Use {
+	i := sort.Search(len(in.Uses), func(i int) bool { return in.Uses[i].Span.End() >= off })
+	for ; i < len(in.Uses) && in.Uses[i].Span.Pos() <= off; i++ {
+		if in.Uses[i].Span.Contains(off) {
+			return &in.Uses[i]
+		}
+	}
+	return nil
+}
+
+// TypeOf returns the type of an expression of the file.
+func (in *Info) TypeOf(x syntax.Expr) Type {
+	for i := len(in.types) - 1; i >= 0; i-- {
+		if in.types[i].x == x {
+			return in.types[i].t
+		}
+	}
+	return nil
+}
+
+// AsType returns the type that t names when it stands for a type, not a value.
+func AsType(t Type) (Type, bool) {
+	v, ok := t.(*typeValue)
+	if !ok {
+		return nil, false
+	}
+	return v.T, true
+}
+
+// AsModule returns the key of the package t stands for.
+func AsModule(t Type) (string, bool) {
+	m, ok := t.(*moduleRef)
+	if !ok || m.Lang != "" {
+		return "", false
+	}
+	return m.Key, true
+}
+
+// CallAt returns the innermost call whose arguments contain off.
+func (in *Info) CallAt(off int) *CallInfo {
+	var best *CallInfo
+	for i := range in.calls {
+		c := &in.calls[i]
+		end := c.Call.End()
+		if c.Call.RParen >= 0 {
+			end = int(c.Call.RParen)
+		}
+		if int(c.Call.LParen) < off && off <= end && (best == nil || c.Call.LParen > best.Call.LParen) {
+			best = c
+		}
+	}
+	return best
+}
+
+// ScopeAt returns the innermost scope at off.
+func (in *Info) ScopeAt(off int) *Scope {
+	var best *Scope
+	for _, s := range in.Scopes {
+		if s.Span.Contains(off) && (best == nil || s.Span.P >= best.Span.P && s.Span.E <= best.Span.E) {
+			best = s
+		}
+	}
+	return best
+}
+
+// Visible calls f for the locals that can be used at off, innermost first.
+func (s *Scope) Visible(off int, f func(*Object, Type)) {
+	seen := map[string]bool{}
+	casts := map[string]Type{}
+	crossed := false
+	for ; s != nil; s = s.Parent {
+		for i := len(s.casts) - 1; i >= 0; i-- {
+			if _, ok := casts[s.casts[i].path]; !ok {
+				casts[s.casts[i].path] = s.casts[i].t
+			}
+		}
+		for _, o := range s.Vars {
+			if o.Span.P < int32(off) && !seen[o.Name] && o.Name != "_" && !crossed {
+				seen[o.Name] = true
+				t := o.Type
+				if c, ok := casts[o.Name]; ok {
+					t = c
+				}
+				f(o, t)
+			}
+		}
+		crossed = crossed || s.fn
+	}
+}
+
+type fnInfo struct {
+	name string
+	ret  Type
+	main bool // main and tests may propagate errors
+	recv Type // the receiver of a generic method
+}
+
+type checker struct {
+	*env
+	info  *Info // nil when only the type of an expression is wanted
+	scope *Scope
+	fn    *fnInfo
+	mute  int // above zero, problems are not reported
+	casts int // how many smart casts are in force
+
+	usedImports map[*syntax.ImportDecl]bool
+	// bad holds the places with syntax errors. Code around them is not judged.
+	bad []syntax.Error
+	// diverged is set by a call to a function that never returns.
+	diverged  bool
+	recv      Type          // what the last selector was applied to
+	locked    []string      // the paths that `lock` statements around have made mutable
+	loops     int           // nesting of loops inside the function
+	unsafe    int           // nesting of unsafe blocks, where anything can be changed
+	assigned  *syntax.Ident // the name that `=` is about to change
+	receiving bool          // checking what a branch of a select waits for
+}
+
+// quiet returns a checker that types expressions without recording anything.
+func (e *env) quiet() *checker {
+	silent := *e
+	silent.c = nil
+	return &checker{env: &silent, mute: 1, scope: &Scope{}}
+}
+
+func (c *checker) report(n syntax.Node, sev Severity, code, msg string) {
+	if c.mute > 0 || c.info == nil {
+		return
+	}
+	c.info.Diags = append(c.info.Diags, Diag{syntax.Span{P: int32(n.Pos()), E: int32(n.End())}, sev, code, msg})
+}
+
+func (c *checker) errorf(n syntax.Node, code, msg string) { c.report(n, Error, code, msg) }
+
+func (c *checker) use(id *syntax.Ident, o *Object) { c.useAs(id, o, nil) }
+
+func (c *checker) useAs(id *syntax.Ident, o *Object, t Type) {
+	o.markUsed()
+	if c.info != nil {
+		c.info.Uses = append(c.info.Uses, Use{Span: id.Span, Obj: o, Type: t})
+	}
+}
+
+// markUsed only touches locals, which belong to a single checker.
+func (o *Object) markUsed() {
+	if o.Kind == VarObj {
+		o.used = true
+	}
+}
+
+func (c *checker) def(id *syntax.Ident, o *Object, t Type) {
+	if c.info != nil && id != nil && id.Name != "" {
+		c.info.Uses = append(c.info.Uses, Use{Span: o.Span, Obj: o, Type: t, Def: true})
+	}
+}
+
+// Check analyzes one file of a package.
+func (w *World) Check(pkg *Package, u *Unit) *Info {
+	info := &Info{World: w, Pkg: pkg, Unit: u}
+	c := &checker{info: info, usedImports: map[*syntax.ImportDecl]bool{}, bad: u.File.Errors}
+	c.env = &env{w: w, pkg: pkg, unit: u, c: c}
+	c.scope = &Scope{Span: syntax.Span{P: 0, E: int32(len(u.File.Src))}}
+	info.Scopes = append(info.Scopes, c.scope)
+	if strings.HasSuffix(u.Path, ".js.v") || strings.HasSuffix(u.Path, ".wasm.v") {
+		c.mute++ // compiled with another set of modules
+	}
+	if m := u.File.Module; m != nil && hasAttr(m.Attrs, u.File.Src, "translated") {
+		c.mute++ // C code, which V checks by the rules of C
+	}
+	if !builtHere(u.File, w.Target) {
+		c.mute++
+	}
+	c.imports()
+	c.fn = &fnInfo{name: "main", ret: Void, main: true}
+	c.topLevel(u.File.Decls)
+	c.unused(c.scope)
+	c.twice()
+	c.unusedImports()
+	slices.SortStableFunc(info.Uses, func(a, b Use) int { return int(a.Span.P - b.Span.P) })
+	slices.SortStableFunc(info.Diags, func(a, b Diag) int { return int(a.Span.P - b.Span.P) })
+	return info
+}
+
+// builtHere evaluates the `// vtest build: linux && !arm64` that a test starts with.
+func builtHere(f *syntax.File, t project.Target) bool {
+	for _, cm := range f.Comments {
+		if _, cond, ok := strings.Cut(f.Src[cm.Pos:cm.End], "vtest build:"); ok {
+			cond, _, _ = strings.Cut(cond, "//")
+			g := syntax.Parse("$if " + strings.TrimSpace(cond) + " {\n}\n")
+			if len(g.Decls) == 1 {
+				if d, ok := g.Decls[0].(*syntax.ComptimeIfDecl); ok && len(g.Errors) == 0 {
+					return branchTruth(d.If, 0, t) != project.No
+				}
+			}
+		}
+		if cm.Pos > 2000 {
+			break
+		}
+	}
+	return true
+}
+
+func (c *checker) imports() {
+	for _, im := range c.unit.Imports {
+		key := c.w.Resolve(c.unit, im.Path)
+		path := syntax.Span{P: im.Decl.Path[0].P, E: im.Decl.Path[len(im.Decl.Path)-1].E}
+		last := im.Decl.Path[len(im.Decl.Path)-1]
+		if im.Decl.Alias != nil {
+			last = im.Decl.Alias
+		}
+		o := &Object{Kind: ModuleObj, Name: im.Name, Import: key, Unit: c.unit, Node: im.Decl, Span: last.Span}
+		c.def(last, o, nil)
+		if key == "" {
+			if len(c.bad) == 0 && c.w.Builtin.Key != "" && !c.w.Exists(c.unit, im.Path) {
+				c.report(path, Error, "import", "cannot find module `"+im.Path+"`")
+			}
+			continue
+		}
+		p := c.at(key)
+		if p == nil {
+			continue
+		}
+		for _, s := range im.Decl.Syms {
+			if o := p.Lookup(Plain(s.Name)); o != nil {
+				c.use(s, o)
+				c.checkPub(s, o)
+			} else if s.Name != "" && !c.elsewhere(p, Plain(s.Name)) {
+				c.errorf(s, "undefined", "module `"+im.Path+"` has no `"+s.Name+"`")
+			}
+		}
+	}
+}
+
+// twice reports what the file declares although it exists already.
+func (c *checker) twice() {
+	for _, d := range c.pkg.dups {
+		o, old := d[0], d[1]
+		if o.Unit != c.unit {
+			continue
+		}
+		c.guarded(o.Node, func() {
+			where := ""
+			if old.Unit != o.Unit {
+				where = " in " + filepath.Base(old.Unit.Path)
+			}
+			c.errorf(o.Span, "redefined", "`"+o.Name+"` is already declared"+where)
+		})
+	}
+}
+
+func (c *checker) unusedImports() {
+	if len(c.bad) > 0 {
+		return
+	}
+	for _, im := range c.unit.Imports {
+		if !c.usedImports[im.Decl] && im.Name != "_" {
+			path := syntax.Span{P: im.Decl.Path[0].P, E: im.Decl.Path[len(im.Decl.Path)-1].E}
+			c.report(path, Warning, "unused-import", "module `"+im.Path+"` is imported but never used")
+		}
+	}
+}
+
+func (c *checker) topLevel(stmts []syntax.Stmt) {
+	for _, s := range stmts {
+		switch d := s.(type) {
+		case *syntax.ModuleDecl, *syntax.ImportDecl, *syntax.HashStmt, *syntax.EmptyStmt, *syntax.BadStmt:
+		case *syntax.ComptimeIfDecl:
+			for i, b := range d.If.Branches {
+				live := branchTruth(d.If, i, c.w.Target) == project.Yes
+				if !live {
+					c.mute++
+				}
+				c.topLevel(b.Body.Stmts)
+				if !live {
+					c.mute--
+				}
+			}
+		case *syntax.FnDecl:
+			c.guarded(d, func() { c.fnDecl(d) })
+		case *syntax.StructDecl:
+			c.guarded(d, func() { c.structDecl(d) })
+		case *syntax.InterfaceDecl:
+			c.guarded(d, func() { c.interfaceDecl(d) })
+		case *syntax.EnumDecl:
+			c.guarded(d, func() { c.enumDecl(d) })
+		case *syntax.TypeDecl:
+			c.guarded(d, func() {
+				c.attributes(d.Attrs)
+				c.defTop(d.Name)
+				c.typeDecl(d, c.declared(d.Name))
+			})
+		case *syntax.ConstDecl:
+			c.attributes(d.Attrs)
+			for _, spec := range d.Specs {
+				c.guarded(spec, func() {
+					c.attributes(spec.Attrs)
+					c.defTop(spec.Name)
+					if spec.Value != nil {
+						c.value(spec.Value, nil)
+					}
+				})
+			}
+		case *syntax.GlobalDecl:
+			for _, spec := range d.Specs {
+				c.guarded(spec, func() {
+					c.defTop(spec.Name)
+					var t Type
+					if spec.Type != nil {
+						t = c.typ(spec.Type)
+					}
+					if spec.Value != nil {
+						c.value(spec.Value, t)
+					}
+				})
+			}
+		case *syntax.ExprStmt:
+			if m, ok := d.X.(*syntax.Match); ok && m.Comptime {
+				c.mute++
+				for _, b := range m.Branches {
+					c.topLevel(b.Body.Stmts)
+				}
+				c.mute--
+				continue
+			}
+			c.guarded(s, func() { c.stmt(s) })
+		default:
+			c.guarded(s, func() { c.stmt(s) })
+		}
+	}
+}
+
+func (c *checker) typeDecl(d *syntax.TypeDecl, o *Object) {
+	c.withParams(d.Span, identNames(d.TypeParams), func() {
+		if !d.Named() {
+			for _, v := range d.Variants {
+				c.typ(v)
+			}
+			return
+		}
+		for _, v := range d.Variants {
+			if call, ok := v.(*syntax.Call); ok {
+				for _, a := range call.Args {
+					c.typ(a.X)
+				}
+			}
+		}
+		if o != nil {
+			for _, v := range c.w.info(o).names {
+				c.def(&syntax.Ident{Name: v.Name}, v, v.Type)
+			}
+		}
+	})
+}
+
+// localType declares a type inside a function.
+func (c *checker) localType(k Kind, id *syntax.Ident, n syntax.Stmt) *Object {
+	o := &Object{Kind: k, Name: Plain(id.Name), Pkg: c.pkg, Unit: c.unit, Span: id.Span, Node: n}
+	c.near = append(slices.Clip(c.near), o)
+	o.near = c.near
+	c.def(id, o, nil)
+	return o
+}
+
+// guarded runs f without reporting when n contains a syntax error.
+func (c *checker) guarded(n syntax.Node, f func()) {
+	for _, e := range c.bad {
+		if int(e.Pos) <= n.End() && int(e.End) >= n.Pos() {
+			c.mute++
+			f()
+			c.mute--
+			return
+		}
+	}
+	f()
+}
+
+func (c *checker) withParams(span syntax.Span, names []string, f func()) {
+	if len(names) == 0 {
+		f()
+		return
+	}
+	old := c.tparams
+	c.tparams = slices.Concat(old, names)
+	if c.info != nil {
+		c.info.tpars = append(c.info.tpars, tparamRange{span, names})
+	}
+	f()
+	c.tparams = old
+}
+
+// TypeParamsAt lists the type parameters in scope at off.
+func (in *Info) TypeParamsAt(off int) (out []string) {
+	for _, r := range in.tpars {
+		if r.span.Contains(off) {
+			for _, n := range r.names {
+				if n != "" {
+					out = append(out, n)
+				}
+			}
+		}
+	}
+	return out
+}
+
+// defTop records the declaration of a top-level name.
+func (c *checker) defTop(id *syntax.Ident) {
+	o := c.pkg.Lookup(Plain(id.Name))
+	if o == nil || o.Span != id.Span || o.Unit != c.unit {
+		o = c.pkg.lookupC(Plain(id.Name))
+	}
+	if o != nil && o.Span == id.Span && o.Unit == c.unit {
+		c.def(id, o, nil)
+	}
+}
+
+// attributes reads the attributes that structs declare. V has rules of its own for
+// them, so nothing is reported.
+func (c *checker) attributes(list []*syntax.Attr) {
+	c.mute++
+	for _, a := range list {
+		for _, use := range a.Uses {
+			c.record(use, c.structLit(use, nil))
+		}
+	}
+	c.mute--
+}
+
+func (c *checker) structDecl(d *syntax.StructDecl) {
+	c.attributes(d.Attrs)
+	c.defTop(d.Name)
+	c.structBody(d, c.declared(d.Name))
+}
+
+func (c *checker) structBody(d *syntax.StructDecl, o *Object) {
+	var fields []*Object
+	if o != nil {
+		fields = c.w.info(o).fields
+	}
+	c.withParams(d.Span, identNames(d.TypeParams), func() {
+		for _, x := range d.Implements {
+			c.typ(x)
+		}
+		c.fields(d.Fields, fields)
+	})
+}
+
+func (c *checker) declared(id *syntax.Ident) *Object {
+	for _, o := range []*Object{c.pkg.Lookup(Plain(id.Name)), c.pkg.lookupC(Plain(id.Name))} {
+		if o != nil && o.Span == id.Span && o.Unit == c.unit {
+			return o
+		}
+	}
+	return nil
+}
+
+func (c *checker) fields(fields []*syntax.Field, objs []*Object) {
+	for _, f := range fields {
+		defer c.attributes(f.Attrs)
+		t := c.typ(f.Type)
+		if f.Name != nil {
+			for _, o := range objs {
+				if o.Span == f.Name.Span {
+					c.def(f.Name, o, t)
+				}
+			}
+		}
+		if f.Default != nil {
+			got := c.value(f.Default, t)
+			c.assign(f.Default, t, got, "field default")
+		}
+	}
+}
+
+func (c *checker) interfaceDecl(d *syntax.InterfaceDecl) {
+	c.attributes(d.Attrs)
+	c.defTop(d.Name)
+	o := c.declared(d.Name)
+	var in typeInfo
+	if o != nil {
+		in = *c.w.info(o)
+	}
+	c.withParams(d.Span, identNames(d.TypeParams), func() {
+		for _, x := range d.Embeds {
+			c.typ(x)
+		}
+		c.fields(d.Fields, in.fields)
+		for i, m := range d.Methods {
+			c.attributes(m.Attrs)
+			if i < len(in.methods) {
+				c.def(m.Name, in.methods[i], nil)
+			}
+			c.fnType(m.Params, m.Ret)
+		}
+	})
+}
+
+func (c *checker) enumDecl(d *syntax.EnumDecl) {
+	c.attributes(d.Attrs)
+	c.defTop(d.Name)
+	c.enumBody(d, c.declared(d.Name))
+}
+
+func (c *checker) enumBody(d *syntax.EnumDecl, o *Object) {
+	if d.Base != nil {
+		c.typ(d.Base)
+	}
+	for i, f := range d.Fields {
+		c.attributes(f.Attrs)
+		if o != nil && i < len(c.w.info(o).fields) {
+			c.def(f.Name, c.w.info(o).fields[i], nil)
+		}
+		if f.Value != nil {
+			c.mute++ // values may refer to earlier ones by their bare name
+			c.value(f.Value, nil)
+			c.mute--
+		}
+	}
+}
+
+func (c *checker) open(n syntax.Node) *Scope {
+	s := &Scope{Parent: c.scope, Span: syntax.Span{P: int32(n.Pos()), E: int32(n.End())}}
+	c.scope = s
+	if c.info != nil {
+		c.info.Scopes = append(c.info.Scopes, s)
+	}
+	return s
+}
+
+func (c *checker) close(s *Scope) {
+	c.unused(s)
+	c.casts -= len(s.casts)
+	c.scope = s.Parent
+}
+
+func (c *checker) unused(s *Scope) {
+	if len(c.bad) > 0 {
+		return
+	}
+	for _, o := range s.Vars {
+		if o.Kind == VarObj && !o.used && !o.Magic && o.Name[0] != '_' {
+			c.report(o.Span, Warning, "unused-variable", "unused variable `"+o.Name+"`")
+		}
+	}
+}
+
+func (c *checker) declare(o *Object) *Object {
+	c.scope.Vars = append(c.scope.Vars, o)
+	return o
+}
+
+// bind declares the local that id names.
+func (c *checker) bind(id *syntax.Ident, k Kind, t Type, mut bool) *Object {
+	o := &Object{Kind: k, Name: Plain(id.Name), Unit: c.unit, Span: id.Span, Node: id, Type: t, Mut: mut}
+	if o.Name == "" {
+		return o
+	}
+	c.declare(o)
+	if o.Name != "_" {
+		c.def(id, o, t)
+	}
+	return o
+}
+
+func (c *checker) magic(name string, t Type) {
+	c.declare(&Object{Kind: VarObj, Name: name, Type: t, Magic: true, Mut: true, used: true,
+		Span: syntax.Span{P: c.scope.Span.P, E: c.scope.Span.P}})
+}
+
+// local finds a local variable. captured is false when a function literal lies
+// between the name and its declaration.
+func (c *checker) local(name string) (o *Object, captured bool) {
+	captured = true
+	for s := c.scope; s != nil; s = s.Parent {
+		for i := len(s.Vars) - 1; i >= 0; i-- {
+			if s.Vars[i].Name == name {
+				return s.Vars[i], captured
+			}
+		}
+		if s.fn {
+			captured = false
+		}
+	}
+	return nil, true
+}
+
+// hidden finds the variable of the same function that a new one called name
+// would hide, which V does not allow.
+func (c *checker) hidden(name string) *Object {
+	if old, near := c.local(name); old != nil && near && !old.Magic {
+		return old
+	}
+	return nil
+}
+
+// redefines reports whether `name :=` is an error here. It is not for what a
+// closure captures, nor in an unsafe block inside another one.
+func (c *checker) redefines(name string) bool {
+	old := c.hidden(name)
+	return old != nil && !old.captured && (c.unsafe < 2 || slices.Contains(c.scope.Vars, old))
+}
+
+// loopRedefines is redefines for `for key, value in`, where V only looks at the
+// block that the loop is in.
+func (c *checker) loopRedefines(name string) bool {
+	old := c.hidden(name)
+	if old == nil || old.captured {
+		return false
+	}
+	block := c.scope.Parent
+	if slices.Contains(block.Vars, old) {
+		return true
+	}
+	owner := block.Parent // the block may be the body of a function or a loop
+	return owner != nil && (owner.loop || old.Kind == ParamObj) && slices.Contains(owner.Vars, old)
+}
+
+func (c *checker) narrow(casts []cast) {
+	c.scope.casts = append(c.scope.casts, casts...)
+	c.casts += len(casts)
+}
+
+func (c *checker) castOf(path string) (Type, bool) {
+	k, ok := c.findCast(path)
+	return k.t, ok
+}
+
+func (c *checker) findCast(path string) (cast, bool) {
+	root := path
+	if i := strings.IndexAny(path, ".["); i >= 0 {
+		root = path[:i]
+	}
+	for s := c.scope; s != nil; s = s.Parent {
+		for i := len(s.casts) - 1; i >= 0; i-- {
+			if s.casts[i].path == path {
+				return s.casts[i], true
+			}
+		}
+		for _, o := range s.Vars {
+			if o.Name == root {
+				return cast{}, false
+			}
+		}
+	}
+	return cast{}, false
+}
+
+// late marks casts that a statement leaves behind.
+func late(casts []cast) []cast {
+	for i := range casts {
+		casts[i].late = true
+	}
+	return casts
+}
+
+// path spells a chain of names such as a.b[0].c, "" for anything else.
+func path(x syntax.Expr) string {
+	switch x := x.(type) {
+	case *syntax.Ident:
+		return Plain(x.Name)
+	case *syntax.Selector:
+		if p := path(x.X); p != "" && x.Sel.Name != "" {
+			return p + "." + Plain(x.Sel.Name)
+		}
+	case *syntax.Index:
+		if len(x.Args) != 1 {
+			return ""
+		}
+		at := path(x.Args[0])
+		if n, ok := x.Args[0].(*syntax.Lit); ok && n.Kind == syntax.Number {
+			at = n.Text
+		}
+		if p := path(x.X); p != "" && at != "" {
+			return p + "[" + at + "]"
+		}
+	case *syntax.Paren:
+		return path(x.X)
+	case *syntax.MutExpr:
+		return path(x.X)
+	case *syntax.Unary:
+		if x.Op == syntax.Star {
+			return path(x.X)
+		}
+	}
+	return ""
+}
+
+func (c *checker) fnDecl(d *syntax.FnDecl) {
+	c.attributes(d.Attrs)
+	recvObj := c.fnObject(d)
+	e := c.fnEnv(d)
+	names := e.tparams[len(c.tparams):]
+	if d.Comptime { // it computes types, which have no meaning here
+		c.mute++
+		defer func() { c.mute-- }()
+	}
+	near := c.near
+	defer func() { c.near = near }()
+	c.withParams(d.Span, names, func() {
+		s := c.open(d)
+		defer c.close(s)
+		if d.Static != nil {
+			if o := c.pkg.Lookup(d.Static.Name); o != nil {
+				c.use(d.Static, o)
+			}
+		}
+		if d.Receiver != nil {
+			t := c.typ(d.Receiver.Type)
+			if d.Receiver.Name != nil {
+				o := c.bind(d.Receiver.Name, ParamObj, t, d.Receiver.Mut)
+				o.Node = d.Receiver
+			}
+		}
+		if recvObj != nil {
+			c.def(d.Name, recvObj, nil)
+		}
+		ret := c.params(d.Params, d.Ret)
+		if n, ok := ret.(*Named); ok && d.Receiver != nil && n.Name == "Result" && n.Mod == "veb" {
+			// veb passes the request context to handlers that do not declare it.
+			if o, _ := c.local("ctx"); o == nil {
+				var t Type
+				if ctx := c.pkg.Lookup("Context"); ctx != nil && ctx.Kind == StructObj {
+					t = named(ctx, nil)
+				}
+				c.magic("ctx", t)
+			}
+		}
+		if len(d.Contracts) > 0 {
+			s := c.open(syntax.Span{P: d.Sig.E, E: int32(d.Contracts[len(d.Contracts)-1].End())})
+			c.magic("result", ret)
+			c.magic("old", nil)
+			for _, x := range d.Contracts {
+				c.value(x, nil)
+			}
+			c.close(s)
+		}
+		if d.Body == nil {
+			return
+		}
+		old := c.fn
+		isTest := strings.HasPrefix(d.Name.Name, "test_") || strings.HasPrefix(d.Name.Name, "testsuite_") ||
+			d.Name.Name == "before_each" || d.Name.Name == "after_each"
+		inTest := ret == Void && project.IsTest(filepath.Base(c.unit.Path)) // helpers of tests may use `!` too
+		c.fn = &fnInfo{name: d.Name.Name, ret: ret, main: d.Receiver == nil && (d.Name.Name == "main" || isTest) || inTest}
+		generic := len(c.tparams) > 0
+		if generic && d.Receiver != nil && d.Receiver.Name != nil {
+			c.fn.recv = c.typ(d.Receiver.Type)
+		}
+		c.stmts(d.Body.Stmts)
+		c.missingReturn(d.Name, d.Body, ret, c.isNoreturn(d) || generic && c.returnsLater(d.Body, ret))
+		c.fn = old
+	})
+}
+
+func (c *checker) isNoreturn(d *syntax.FnDecl) bool {
+	return hasAttr(d.Attrs, c.unit.File.Src, "noreturn") || hasAttr(d.Attrs, c.unit.File.Src, "_naked")
+}
+
+func (c *checker) missingReturn(at syntax.Node, b *syntax.Block, ret Type, exempt bool) {
+	if exempt || ret == nil || ret == Void || b.RBrace < 0 {
+		return
+	}
+	if e, ok := unwrap(ret); ok && isVoid(e) {
+		return
+	}
+	if !c.terminates(b.Stmts) && !slices.ContainsFunc(b.Stmts, c.returnsOnError) {
+		c.errorf(at, "missing-return", "missing return at the end of `"+c.fn.name+"`")
+	}
+}
+
+// returnsLater reports whether V leaves the missing return of a generic function
+// for when it is called.
+func (c *checker) returnsLater(b *syntax.Block, ret Type) bool {
+	if len(b.Stmts) == 0 {
+		return false
+	}
+	if s, ok := b.Stmts[len(b.Stmts)-1].(*syntax.ExprStmt); ok {
+		if p, ok := s.X.(*syntax.Postfix); ok && p.Op != syntax.Inc && p.Op != syntax.Dec && c.info != nil && isVoid(c.info.TypeOf(p)) {
+			return true // only passes the error on
+		}
+	}
+	found := false
+	syntax.Walk(b, func(n syntax.Node) bool {
+		if _, ok := n.(*syntax.Return); ok {
+			found = true
+		}
+		return !found
+	})
+	return found && !known(ret)
+}
+
+// returnsOnError reports whether a statement has an `or` block that returns. V
+// takes a function with one for complete, whatever follows.
+func (c *checker) returnsOnError(s syntax.Stmt) bool {
+	returns := func(x syntax.Expr) bool {
+		for {
+			switch y := x.(type) {
+			case *syntax.Paren:
+				x = y.X
+				continue
+			case *syntax.OrExpr:
+				return c.terminates(y.Body.Stmts)
+			}
+			return false
+		}
+	}
+	switch s := s.(type) {
+	case *syntax.ExprStmt:
+		return returns(s.X)
+	case *syntax.DefineStmt:
+		return slices.ContainsFunc(s.Rhs, returns)
+	case *syntax.AssignStmt:
+		return slices.ContainsFunc(s.Rhs, returns)
+	}
+	return false
+}
+
+func (c *checker) fnObject(d *syntax.FnDecl) *Object {
+	name := Plain(d.Name.Name)
+	var o *Object
+	switch {
+	case d.Receiver != nil:
+		o = c.pkg.method(receiverName(d.Receiver.Type, c.unit.File.Src), name)
+	case d.Static != nil:
+		o = c.pkg.static(d.Static.Name, name)
+	case d.Lang != "":
+		o = c.pkg.lookupC(name)
+	default:
+		o = c.pkg.Lookup(name)
+	}
+	if o != nil && o.Unit == c.unit && o.Span == d.Name.Span {
+		return o
+	}
+	return nil
+}
+
+// params declares the parameters of a function and returns its result type.
+func (c *checker) params(params []*syntax.Param, ret syntax.Expr) Type {
+	for _, p := range params {
+		t := c.typ(p.Type)
+		if p.Name != nil {
+			o := c.bind(p.Name, ParamObj, t, p.Mut)
+			o.Node = p
+		}
+	}
+	if ret == nil {
+		return Void
+	}
+	return c.typ(ret)
+}
+
+func (c *checker) block(b *syntax.Block) {
+	if b == nil {
+		return
+	}
+	s := c.open(b)
+	c.stmts(b.Stmts)
+	c.close(s)
+}
+
+func (c *checker) stmts(list []syntax.Stmt) {
+	for _, s := range list {
+		c.stmt(s)
+	}
+}
+
+// blockValue types a block whose last expression is its value. ends is true when
+// control never reaches the end of the block.
+func (c *checker) blockValue(b *syntax.Block, want Type) (t Type, ends bool) {
+	s := c.open(b)
+	defer c.close(s)
+	t = Void
+	for i, st := range b.Stmts {
+		if i < len(b.Stmts)-1 {
+			c.stmt(st)
+			continue
+		}
+		switch st := st.(type) {
+		case *syntax.ExprStmt:
+			c.diverged = false
+			t = c.exprValued(st.X, want)
+			if c.diverged || c.terminatesExpr(st.X) {
+				return nil, true
+			}
+		case *syntax.Return:
+			if st.Bare() {
+				tup := &Tuple{}
+				w, _ := want.(*Tuple)
+				for j, r := range st.Results {
+					var wj Type
+					if w != nil && j < len(w.Elems) {
+						wj = w.Elems[j]
+					}
+					tup.Elems = append(tup.Elems, c.value(r, wj))
+				}
+				return tup, false
+			}
+			c.stmt(st)
+			return nil, true
+		default:
+			c.stmt(st)
+			return Void, c.terminates(b.Stmts[i:])
+		}
+	}
+	return t, false
+}
+
+func (c *checker) exprValued(x syntax.Expr, want Type) Type {
+	switch x := x.(type) {
+	case *syntax.If:
+		return c.record(x, c.ifExpr(x, want, true))
+	case *syntax.Match:
+		return c.record(x, c.matchExpr(x, want, true))
+	}
+	return c.expr(x, want)
+}
+
+// terminates reports whether control cannot run past the end of the list.
+func (c *checker) terminates(list []syntax.Stmt) bool {
+	last := true
+	for _, s := range slices.Backward(list) {
+		switch s.(type) {
+		case *syntax.EmptyStmt, *syntax.HashStmt, *syntax.FnDecl, *syntax.Defer:
+			continue
+		}
+		if c.leaves(s, last) {
+			return true
+		}
+		last = false
+	}
+	return false
+}
+
+// leaves reports whether control cannot run past a statement. When in doubt it
+// says so of the last one of a block only.
+func (c *checker) leaves(s syntax.Stmt, last bool) bool {
+	switch s := s.(type) {
+	case *syntax.Return, *syntax.Branch:
+		return true
+	case *syntax.Assert:
+		l, ok := s.X.(*syntax.Lit)
+		return ok && l.Kind == syntax.KwFalse
+	case *syntax.ForIn:
+		return s.Comptime && last // its body may return for some element
+	case *syntax.Block:
+		return c.terminates(s.Stmts)
+	case *syntax.For:
+		if s.Cond != nil {
+			l, ok := s.Cond.(*syntax.Lit)
+			return ok && l.Kind == syntax.KwTrue
+		}
+		return !breaks(s.Body.Stmts)
+	case *syntax.ExprStmt:
+		if x, ok := s.X.(*syntax.If); ok && x.Comptime && x.Branches[len(x.Branches)-1].Cond != nil && !last {
+			return false
+		}
+		return c.terminatesExpr(s.X)
+	case *syntax.Asm, *syntax.BadStmt, *syntax.LabelStmt:
+		return last // not understood
+	}
+	return false
+}
+
+func (c *checker) terminatesExpr(x syntax.Expr) bool {
+	switch x := x.(type) {
+	case *syntax.If:
+		if x.Comptime {
+			// Judge only the branches that can be compiled. Without an $else, an
+			// earlier $if may cover the other cases.
+			for i, b := range x.Branches {
+				if branchTruth(x, i, c.w.Target) == project.No {
+					continue
+				}
+				if !c.terminates(b.Body.Stmts) {
+					return false
+				}
+				if branchTruth(x, i, c.w.Target) == project.Yes {
+					return true
+				}
+			}
+			return true
+		}
+		for _, b := range x.Branches {
+			if !c.terminates(b.Body.Stmts) {
+				return false
+			}
+		}
+		return x.Branches[len(x.Branches)-1].Cond == nil
+	case *syntax.Match:
+		for _, b := range x.Branches {
+			if !c.terminates(b.Body.Stmts) {
+				return false
+			}
+		}
+		return len(x.Branches) > 0
+	case *syntax.Select:
+		for _, b := range x.Branches {
+			if !c.terminates(b.Body.Stmts) {
+				return false
+			}
+		}
+		return len(x.Branches) > 0
+	case *syntax.Unsafe:
+		return c.terminates(x.Body.Stmts)
+	case *syntax.Lock:
+		return c.terminates(x.Body.Stmts)
+	case *syntax.OrExpr:
+		return c.terminatesExpr(x.X)
+	case *syntax.Call:
+		return c.neverReturns(x.Fn)
+	case *syntax.ComptimeCall:
+		return x.Name.Name == "compile_error"
+	case *syntax.BadExpr:
+		return true
+	}
+	return false
+}
+
+func (c *checker) neverReturns(fn syntax.Expr) bool {
+	switch f := fn.(type) {
+	case *syntax.Ident:
+		if o, _ := c.local(Plain(f.Name)); o != nil {
+			return false
+		}
+		o := c.lookupQuiet(Plain(f.Name))
+		return o != nil && o.Kind == FnObj && (o.HasAttr("noreturn") || o.Pkg == c.w.Builtin && (o.Name == "panic" || o.Name == "exit"))
+	case *syntax.Selector:
+		if id, ok := f.X.(*syntax.Ident); ok {
+			if id.Name == "C" {
+				return f.Sel.Name == "exit" || f.Sel.Name == "abort" || f.Sel.Name == "_exit" || f.Sel.Name == "longjmp"
+			}
+			for _, im := range c.unit.Imports {
+				if im.Name == id.Name {
+					if p := c.at(c.w.Resolve(c.unit, im.Path)); p != nil {
+						o := p.Lookup(f.Sel.Name)
+						return o != nil && o.Kind == FnObj && o.HasAttr("noreturn")
+					}
+				}
+			}
+			if o, _ := c.local(Plain(id.Name)); o != nil {
+				if m, ok := c.member(o.Type, Plain(f.Sel.Name)); ok == present && m.Obj != nil {
+					return m.Obj.HasAttr("noreturn")
+				}
+			}
+		}
+	}
+	return false
+}
+
+func (c *checker) lookupQuiet(name string) *Object {
+	e := *c.env
+	e.c = nil
+	return e.lookup(name)
+}
+
+// breaks reports whether a loop body can leave the loop with break or goto.
+func breaks(list []syntax.Stmt) bool {
+	found := false
+	var stmts func([]syntax.Stmt, bool)
+	expr := func(x syntax.Expr, inner bool) {}
+	expr = func(x syntax.Expr, inner bool) {
+		switch x := x.(type) {
+		case *syntax.If:
+			for _, b := range x.Branches {
+				stmts(b.Body.Stmts, inner)
+			}
+		case *syntax.Match:
+			for _, b := range x.Branches {
+				stmts(b.Body.Stmts, inner)
+			}
+		case *syntax.Select:
+			for _, b := range x.Branches {
+				stmts(b.Body.Stmts, inner)
+			}
+		case *syntax.Unsafe:
+			stmts(x.Body.Stmts, inner)
+		case *syntax.Lock:
+			stmts(x.Body.Stmts, inner)
+		case *syntax.OrExpr:
+			expr(x.X, inner)
+			stmts(x.Body.Stmts, inner)
+		}
+	}
+	stmts = func(list []syntax.Stmt, inner bool) {
+		for _, s := range list {
+			switch s := s.(type) {
+			case *syntax.Branch:
+				if s.Kind != syntax.KwContinue && (!inner || s.Label != nil) {
+					found = true
+				}
+			case *syntax.Block:
+				stmts(s.Stmts, inner)
+			case *syntax.For:
+				stmts(s.Body.Stmts, true)
+			case *syntax.ForIn:
+				stmts(s.Body.Stmts, true)
+			case *syntax.ExprStmt:
+				expr(s.X, inner)
+			case *syntax.DefineStmt:
+				for _, r := range s.Rhs {
+					expr(r, inner)
+				}
+			case *syntax.AssignStmt:
+				for _, r := range s.Rhs {
+					expr(r, inner)
+				}
+			}
+		}
+	}
+	stmts(list, false)
+	return found
+}

@@ -1,0 +1,228 @@
+package ide
+
+import (
+	"path/filepath"
+	"slices"
+	"sort"
+	"strings"
+
+	"vpls/internal/sema"
+	"vpls/internal/syntax"
+)
+
+// maxLines limits how much of a declaration is shown.
+const maxLines = 40
+
+// describe shows the declaration of o as V code. t is the type o has where it was
+// found, which may be more precise than what the declaration says.
+func (v *view) describe(o *sema.Object, t sema.Type) string {
+	if t == nil {
+		t = v.in.World.TypeOf(o)
+	}
+	typ := ""
+	if t != nil {
+		typ = v.fmt(sema.Settled(t))
+	}
+	switch o.Kind {
+	case sema.VarObj, sema.ParamObj:
+		s := o.Name + " " + typ
+		if typ == "" {
+			s = o.Name
+		}
+		if o.Mut && !o.Magic {
+			s = "mut " + s
+		}
+		return s
+	case sema.ModuleObj:
+		return "module " + v.moduleName(o)
+	case sema.TypeParamObj:
+		return o.Name
+	}
+	if o.Unit == nil || o.Node == nil {
+		return strings.TrimSpace(o.Name + " " + typ)
+	}
+	src := o.Unit.File.Src
+	switch d := o.Node.(type) {
+	case *syntax.FnDecl:
+		if f, ok := t.(*sema.Fn); ok && f != nil && o.Pkg == v.in.World.Builtin && d.Receiver != nil {
+			// Methods of arrays and maps are declared over untyped memory.
+			if recv := src[d.Receiver.Type.Pos():d.Receiver.Type.End()]; recv == "array" || recv == "&array" || recv == "map" || recv == "&map" {
+				return "fn " + o.Name + v.fmt(f)[len("fn "):]
+			}
+		}
+		s := dedent(src, d.Sig.Pos(), d.Sig.End())
+		if d.Pub {
+			s = "pub " + s
+		}
+		return s
+	case *syntax.ConstSpec:
+		s := "const " + o.Name
+		if typ != "" {
+			s += " " + typ
+		}
+		if d.Value != nil {
+			if text := src[d.Value.Pos():d.Value.End()]; !strings.Contains(text, "\n") && len(text) < 100 {
+				s += " = " + text
+			}
+		}
+		return s
+	case *syntax.GlobalSpec:
+		return "__global " + o.Name + " " + typ
+	case *syntax.Field:
+		s := o.Name + " " + typ
+		if d.Default != nil {
+			if text := src[d.Default.Pos():d.Default.End()]; !strings.Contains(text, "\n") {
+				s += " = " + text
+			}
+		}
+		access := ""
+		if d.Pub {
+			access = "pub "
+		}
+		if d.Mut {
+			access += "mut "
+		}
+		return access + s + owner(o)
+	case *syntax.EnumField:
+		s := o.Name
+		if o.Owner != nil {
+			s = o.Owner.Name + "." + s
+		}
+		if d.Value != nil {
+			s += " = " + src[d.Value.Pos():d.Value.End()]
+		}
+		return s
+	}
+	start := o.Node.Pos()
+	for _, a := range o.Attrs() {
+		start = max(start, a.End())
+	}
+	return dedent(src, start, o.Node.End())
+}
+
+func owner(o *sema.Object) string {
+	if o.Owner == nil {
+		return ""
+	}
+	return " // field of " + o.Owner.Name
+}
+
+func (v *view) moduleName(o *sema.Object) string {
+	if d, ok := o.Node.(*syntax.ImportDecl); ok {
+		return importPath(d)
+	}
+	return o.Name
+}
+
+func importPath(d *syntax.ImportDecl) string {
+	var parts []string
+	for _, p := range d.Path {
+		parts = append(parts, p.Name)
+	}
+	return strings.Join(parts, ".")
+}
+
+// dedent returns a stretch of source without the indentation of its first line.
+func dedent(src string, from, to int) string {
+	for from < to && (src[from] == ' ' || src[from] == '\t' || src[from] == '\n' || src[from] == '\r') {
+		from++
+	}
+	line := strings.LastIndexByte(src[:from], '\n') + 1
+	indent := src[line : line+len(src[line:from])-len(strings.TrimLeft(src[line:from], " \t"))]
+	lines := strings.Split(strings.ReplaceAll(src[from:to], "\r\n", "\n"), "\n")
+	for i := 1; i < len(lines); i++ {
+		lines[i] = strings.TrimPrefix(lines[i], indent)
+	}
+	if len(lines) > maxLines {
+		lines = append(lines[:maxLines], "\t// ...", "}")
+	}
+	return strings.Join(lines, "\n")
+}
+
+// docOf returns the comment above the declaration of o, or after it on the same
+// line.
+func docOf(o *sema.Object) string {
+	if o == nil || o.Unit == nil {
+		return ""
+	}
+	switch o.Kind {
+	case sema.VarObj, sema.ParamObj, sema.TypeParamObj:
+		return ""
+	}
+	if o.Node == nil {
+		return ""
+	}
+	if d := docAbove(o.Unit.File, o.Node.Pos()); d != "" {
+		return d
+	}
+	return docAfter(o.Unit.File, o.Node.End())
+}
+
+func docAbove(f *syntax.File, pos int) string {
+	src := f.Src
+	line := strings.LastIndexByte(src[:pos], '\n') + 1
+	for line > 0 { // attributes may stand between the comment and the declaration
+		prev := strings.LastIndexByte(src[:line-1], '\n') + 1
+		text := strings.TrimSpace(src[prev : line-1])
+		if !strings.HasPrefix(text, "@[") || !strings.HasSuffix(text, "]") {
+			break
+		}
+		line = prev
+	}
+	i := sort.Search(len(f.Comments), func(i int) bool { return int(f.Comments[i].Pos) >= line })
+	var parts []string
+	next := line
+	for i--; i >= 0; i-- {
+		c := f.Comments[i]
+		gap := src[c.End:next]
+		start := strings.LastIndexByte(src[:c.Pos], '\n') + 1
+		if strings.TrimSpace(gap) != "" || strings.Count(gap, "\n") > 1 || strings.TrimSpace(src[start:c.Pos]) != "" {
+			break
+		}
+		parts = append(parts, comment(src[c.Pos:c.End]))
+		next = start
+	}
+	slices.Reverse(parts)
+	return strings.TrimSpace(strings.Join(parts, "\n"))
+}
+
+func docAfter(f *syntax.File, end int) string {
+	i := sort.Search(len(f.Comments), func(i int) bool { return int(f.Comments[i].Pos) >= end })
+	if i < len(f.Comments) && strings.Trim(f.Src[end:f.Comments[i].Pos], " \t,") == "" {
+		return strings.TrimSpace(comment(f.Src[f.Comments[i].Pos:f.Comments[i].End]))
+	}
+	return ""
+}
+
+func comment(s string) string {
+	s = strings.TrimRight(s, "\r\n")
+	if t, ok := strings.CutPrefix(s, "//"); ok {
+		return strings.TrimPrefix(t, " ")
+	}
+	s = strings.TrimSuffix(strings.TrimPrefix(s, "/*"), "*/")
+	lines := strings.Split(s, "\n")
+	for i := range lines {
+		lines[i] = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(lines[i]), "* "))
+	}
+	return strings.TrimSpace(strings.Join(lines, "\n"))
+}
+
+// moduleDoc returns the comment above the module clause of a package.
+func moduleDoc(p *sema.Package) string {
+	if p == nil {
+		return ""
+	}
+	best := ""
+	for _, u := range p.Units {
+		if m := u.File.Module; m != nil {
+			d := docAbove(u.File, m.Pos())
+			if strings.HasPrefix(d, "Copyright") || strings.Contains(d, "that can be found in the LICENSE") {
+				continue
+			}
+			if d != "" && (best == "" || strings.TrimSuffix(filepath.Base(u.Path), ".v") == p.Name) {
+				best = d
+			}
+		}
+	}
+	return best
+}

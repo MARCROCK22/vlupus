@@ -1,0 +1,500 @@
+package syntax
+
+// Span is a half-open byte range of the source.
+type Span struct{ P, E int32 }
+
+func (s Span) Pos() int               { return int(s.P) }
+func (s Span) End() int               { return int(s.E) }
+func (s Span) Contains(off int) bool  { return int(s.P) <= off && off <= int(s.E) }
+func (s Span) Text(src string) string { return src[s.P:s.E] }
+func (s Span) Union(o Span) Span      { return Span{min(s.P, o.P), max(s.E, o.E)} }
+
+// Node is any element of the tree.
+type Node interface {
+	Pos() int
+	End() int
+}
+
+// Expr is an expression. Type syntax is also an Expr: V writes types where it
+// writes values (generic arguments, match branches, casts).
+type Expr interface {
+	Node
+	expr()
+}
+
+// Stmt is a statement or, at the top level, a declaration.
+type Stmt interface {
+	Node
+	stmt()
+}
+
+type exprNode struct{ Span }
+
+func (exprNode) expr() {}
+
+type stmtNode struct{ Span }
+
+func (stmtNode) stmt() {}
+
+// Expressions.
+type (
+	// BadExpr stands where an expression is missing or could not be parsed.
+	BadExpr struct{ exprNode }
+	Ident   struct {
+		exprNode
+		Name string
+	}
+	// Lit is a number, rune, true, false, none or nil, told apart by Kind.
+	Lit struct {
+		exprNode
+		Kind Kind
+		Text string
+	}
+	StringLit struct {
+		exprNode
+		Prefix byte // 'r', 'c', 'j' or 0
+		Parts  []Expr
+	}
+	// Selector is X.Sel. Sel.Name is empty while the name is not typed yet.
+	Selector struct {
+		exprNode
+		X   Expr
+		Sel *Ident
+	}
+	// ComptimeSelector is X.$(Name) or X.$name.
+	ComptimeSelector struct {
+		exprNode
+		X, Name Expr
+	}
+	Arg struct {
+		Span
+		Name   *Ident // set for `name: value`
+		Mut    bool
+		Spread bool
+		X      Expr
+	}
+	Call struct {
+		exprNode
+		Fn     Expr
+		Args   []*Arg
+		LParen int32
+		RParen int32 // -1 when missing
+	}
+	// Index is X[Args], which is an index or a list of generic arguments.
+	Index struct {
+		exprNode
+		X     Expr
+		Args  []Expr
+		Gated bool
+	}
+	Range struct {
+		exprNode
+		Lo, Hi Expr // nil when omitted
+	}
+	StructLit struct {
+		exprNode
+		Type   Expr
+		Fields []*Arg
+		LBrace int32
+	}
+	ArrayLit struct {
+		exprNode
+		Elems []Expr
+		Fixed bool // [1, 2]!
+	}
+	MapLit struct {
+		exprNode
+		Spread     Expr
+		Keys, Vals []Expr
+		Orm        bool // { name == x, if c { email == y } }, conditions for the ORM
+	}
+	Unary struct {
+		exprNode
+		Op Kind
+		X  Expr
+	}
+	Binary struct {
+		exprNode
+		Op    Kind
+		OpPos int32
+		X, Y  Expr
+	}
+	// Postfix is X++, X--, X? or X!.
+	Postfix struct {
+		exprNode
+		Op Kind
+		X  Expr
+	}
+	OrExpr struct {
+		exprNode
+		X    Expr
+		Body *Block
+	}
+	AsExpr struct {
+		exprNode
+		X, Type Expr
+	}
+	Paren struct {
+		exprNode
+		X Expr
+	}
+	// Guard is the `x := f()` of an if condition.
+	Guard struct {
+		exprNode
+		Vars []*Binding
+		X    Expr
+	}
+	IfBranch struct {
+		Span
+		Cond Expr // nil for else
+		Body *Block
+	}
+	If struct {
+		exprNode
+		Comptime bool
+		Branches []*IfBranch
+	}
+	MatchBranch struct {
+		Span
+		Conds []Expr
+		Else  bool
+		Body  *Block
+	}
+	Match struct {
+		exprNode
+		Comptime bool
+		Subject  Expr
+		Mut      bool
+		Branches []*MatchBranch
+	}
+	SelectBranch struct {
+		Span
+		Comm Stmt // nil for else
+		Body *Block
+	}
+	Select struct {
+		exprNode
+		Branches []*SelectBranch
+	}
+	FnLit struct {
+		exprNode
+		Captures   []*Binding
+		TypeParams []*Ident
+		Params     []*Param
+		Ret        Expr
+		Body       *Block
+	}
+	Lambda struct {
+		exprNode
+		Params []*Binding
+		Body   Expr
+	}
+	// EnumVal is .name.
+	EnumVal struct {
+		exprNode
+		Name *Ident
+	}
+	Unsafe struct {
+		exprNode
+		Body *Block
+	}
+	Lock struct {
+		exprNode
+		Exprs []Expr
+		Body  *Block
+	}
+	Spawn struct {
+		exprNode
+		X Expr
+	}
+	// Builtin is sizeof, typeof, isreftype, __offsetof, dump, _likely_ or _unlikely_.
+	Builtin struct {
+		exprNode
+		Kind Kind
+		Args []Expr
+	}
+	// ComptimeCall is $name(args), or $name alone.
+	ComptimeCall struct {
+		exprNode
+		Name *Ident
+		Args []Expr
+	}
+	Sql struct {
+		exprNode
+		DB   Expr
+		Body Span
+	}
+	// MutExpr is `mut x` or `shared x` where V allows it before a value.
+	MutExpr struct {
+		exprNode
+		Kind Kind
+		X    Expr
+	}
+)
+
+// Types. A plain type name is an Ident, Selector or Index.
+type (
+	PrefixType struct { // &T, ?T, !T, ...T, shared T, atomic T
+		exprNode
+		Op Kind
+		X  Expr // nil for a bare ? or !
+	}
+	ArrayType struct {
+		exprNode
+		Len  Expr // nil for []T
+		Elem Expr
+	}
+	MapType struct {
+		exprNode
+		Key, Val Expr
+	}
+	ChanType struct {
+		exprNode
+		Elem   Expr
+		Thread bool
+	}
+	FnType struct {
+		exprNode
+		Params []*Param
+		Ret    Expr
+	}
+	TupleType struct {
+		exprNode
+		Elems []Expr
+	}
+	StructType struct { // inline struct { ... }
+		exprNode
+		Decl *StructDecl
+	}
+	ComptimeType struct { // $int, $struct, $name(args)
+		exprNode
+		Name *Ident
+		Args []Expr
+	}
+)
+
+// Statements.
+type (
+	BadStmt struct{ stmtNode }
+	Block   struct {
+		stmtNode
+		Stmts  []Stmt
+		Unsafe bool
+		RBrace int32 // -1 when missing
+	}
+	ExprStmt struct {
+		stmtNode
+		X Expr
+	}
+	AssignStmt struct {
+		stmtNode
+		Op       Kind
+		Lhs, Rhs []Expr
+	}
+	// DefineStmt is `mut a, b := x, y`.
+	DefineStmt struct {
+		stmtNode
+		Vars []*Binding
+		Rhs  []Expr
+	}
+	Return struct {
+		stmtNode
+		Results []Expr
+	}
+	For struct {
+		stmtNode
+		Label *Ident
+		Init  Stmt
+		Cond  Expr
+		Post  Stmt
+		Body  *Block
+	}
+	ForIn struct {
+		stmtNode
+		Label    *Ident
+		Comptime bool
+		Vars     []*Binding
+		X        Expr
+		Body     *Block
+	}
+	Defer struct {
+		stmtNode
+		Body *Block
+	}
+	Assert struct {
+		stmtNode
+		X, Msg Expr
+	}
+	Branch struct { // break, continue, goto
+		stmtNode
+		Kind  Kind
+		Label *Ident
+	}
+	LabelStmt struct {
+		stmtNode
+		Name *Ident
+	}
+	Asm       struct{ stmtNode }
+	HashStmt  struct{ stmtNode }
+	EmptyStmt struct{ stmtNode }
+)
+
+// Binding introduces a local name.
+type Binding struct {
+	Span
+	Name *Ident
+	Mut  bool
+	Kind Kind // KwShared, KwStatic, KwVolatile or 0
+}
+
+// Attr is one @[...] group. Uses holds the attributes in it that structs declare,
+// such as Route('/x', method: .get) or Label: 'Text', in the shape of a literal of
+// that struct. The rest, such as `inline`, only has its text.
+type Attr struct {
+	Span
+	Uses []*StructLit
+}
+
+// Declarations.
+type (
+	ModuleDecl struct {
+		stmtNode
+		Attrs []*Attr
+		Name  *Ident
+	}
+	ImportDecl struct {
+		stmtNode
+		Path  []*Ident
+		Alias *Ident
+		Syms  []*Ident
+	}
+	ConstSpec struct {
+		Span
+		Attrs []*Attr
+		Name  *Ident
+		Value Expr
+	}
+	ConstDecl struct {
+		stmtNode
+		Attrs []*Attr
+		Pub   bool
+		Specs []*ConstSpec
+	}
+	GlobalSpec struct {
+		Span
+		Name  *Ident
+		Type  Expr
+		Value Expr
+	}
+	GlobalDecl struct {
+		stmtNode
+		Attrs []*Attr
+		Specs []*GlobalSpec
+	}
+	EnumField struct {
+		Span
+		Attrs []*Attr
+		Name  *Ident
+		Value Expr
+	}
+	EnumDecl struct {
+		stmtNode
+		Attrs  []*Attr
+		Pub    bool
+		Name   *Ident
+		Base   Expr
+		Fields []*EnumField
+	}
+	Field struct {
+		Span
+		Name     *Ident // nil for an embedded type
+		Type     Expr
+		Default  Expr
+		Mut, Pub bool
+		Attrs    []*Attr
+	}
+	StructDecl struct {
+		stmtNode
+		Attrs      []*Attr
+		Pub        bool
+		Union      bool
+		Lang       string // "C", "JS" or ""
+		Name       *Ident // nil for an inline struct
+		TypeParams []*Ident
+		Implements []Expr
+		Fields     []*Field
+	}
+	InterfaceDecl struct {
+		stmtNode
+		Attrs      []*Attr
+		Pub        bool
+		Lang       string
+		Name       *Ident
+		TypeParams []*Ident
+		Embeds     []Expr
+		Fields     []*Field
+		Methods    []*FnDecl
+	}
+	TypeDecl struct {
+		stmtNode
+		Attrs      []*Attr
+		Pub        bool
+		Lang       string
+		Name       *Ident
+		TypeParams []*Ident
+		Variants   []Expr // one for an alias, more for a sum type
+	}
+	Param struct {
+		Span
+		Name *Ident // nil when only the type is given
+		Mut  bool
+		Type Expr
+	}
+	FnDecl struct {
+		stmtNode
+		Attrs      []*Attr
+		Pub        bool
+		Lang       string
+		Comptime   bool // runs while compiling
+		Receiver   *Param
+		Static     *Ident // T of `fn T.name()`
+		Name       *Ident // the operator itself for an overload
+		TypeParams []*Ident
+		Params     []*Param
+		Ret        Expr
+		Sig        Span   // from fn to the end of the signature
+		Contracts  []Expr // conditions after requires and ensures
+		Body       *Block
+	}
+	// ComptimeIfDecl is a top-level $if, whose branches hold declarations.
+	ComptimeIfDecl struct {
+		stmtNode
+		If *If
+	}
+)
+
+// File is the result of parsing one source file.
+type File struct {
+	Src      string
+	Module   *ModuleDecl // nil when absent
+	Imports  []*ImportDecl
+	Decls    []Stmt // everything at the top level, in source order
+	Comments []Comment
+	Errors   []Error
+}
+
+// Named reports whether d is a sum type that names its variants:
+// `type Shape = Circle(f64) | Nothing`.
+func (d *TypeDecl) Named() bool {
+	for _, v := range d.Variants {
+		if _, ok := v.(*Call); ok {
+			return true
+		}
+	}
+	return false
+}
+
+// Bare reports whether r is the `a, b` that ends a block, without the keyword.
+func (r *Return) Bare() bool {
+	return len(r.Results) > 0 && r.Results[0].Pos() == r.Pos()
+}

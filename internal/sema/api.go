@@ -1,0 +1,278 @@
+package sema
+
+import (
+	"slices"
+
+	"vpls/internal/syntax"
+)
+
+// This file holds what editor features ask about a checked program.
+
+// SameModule reports whether code in p sees the private names of q. A test can lie
+// next to a module without being part of it.
+func (p *Package) SameModule(q *Package) bool { return p.Dir == q.Dir && p.Name == q.Name }
+
+// DeclOf returns the declaration of the type that t is made of: of Foo for &Foo,
+// ?Foo, []Foo and map[string]Foo.
+func (w *World) DeclOf(pkg *Package, t Type) *Object {
+	for range 20 {
+		switch x := t.(type) {
+		case *Named:
+			return w.decl(pkg, x)
+		case *Pointer:
+			t = x.Elem
+		case *Option:
+			t = x.Elem
+		case *Result:
+			t = x.Elem
+		case *Array:
+			t = x.Elem
+		case *Fixed:
+			t = x.Elem
+		case *Map:
+			t = x.Val
+		case *Chan:
+			t = x.Elem
+		case *Thread:
+			t = x.Elem
+		case *Basic:
+			if o := w.Builtin.names[x.Name]; o != nil && o.Kind.IsType() { // string
+				return o
+			}
+			return nil
+		default:
+			return nil
+		}
+	}
+	return nil
+}
+
+// Fields lists the fields that a literal of type t can set, those of embedded
+// structs included.
+func (w *World) Fields(pkg *Package, t Type) []Member {
+	n, ok := deref(w.Under(pkg, t)).(*Named)
+	if !ok {
+		return nil
+	}
+	o := w.decl(pkg, n)
+	if o == nil || o.Kind != StructObj {
+		return nil
+	}
+	var out []Member
+	in := w.info(o)
+	args := typeArgs(o.TypeParams(), n.Args)
+	for _, f := range in.fields {
+		out = append(out, Member{Obj: f, Name: f.Name, Type: subst(f.Type, args)})
+	}
+	for _, em := range in.embeds {
+		em = subst(em, args)
+		if en, ok := deref(em).(*Named); ok && !(en.Pkg == n.Pkg && en.Name == n.Name) {
+			out = append(out, Member{Obj: w.decl(pkg, en), Name: en.Name, Type: em})
+		}
+	}
+	return out
+}
+
+// OptionsOf returns the struct that a call to f takes as `name: value` arguments,
+// nil if there is none.
+func (w *World) OptionsOf(pkg *Package, f *Fn) Type {
+	if f == nil || len(f.Params) == 0 {
+		return nil
+	}
+	last := f.Params[len(f.Params)-1].Type
+	n, ok := deref(w.Under(pkg, last)).(*Named)
+	if !ok {
+		return nil
+	}
+	if o := w.decl(pkg, n); o != nil && o.HasAttr("params") {
+		return n
+	}
+	return nil
+}
+
+// CNames calls f for every C declaration of the package.
+func (p *Package) CNames(f func(*Object)) {
+	for ; p != nil; p = p.Base {
+		for _, o := range p.c {
+			f(o)
+		}
+	}
+}
+
+// InFunction reports whether off lies inside the body of a function.
+func (in *Info) InFunction(off int) bool {
+	for _, n := range in.Unit.File.PathTo(off) {
+		if b, ok := n.(*syntax.Block); ok && b.P < int32(off) && (b.RBrace < 0 || int32(off) <= b.RBrace) {
+			return true
+		}
+	}
+	return false
+}
+
+// Strip removes every pointer, and the ? or ! around a type.
+func Strip(t Type) Type {
+	t = deref(t)
+	if inner, ok := unwrap(t); ok {
+		return deref(inner)
+	}
+	return t
+}
+
+// Settled gives a literal the type it has without a context: int for 1.
+func Settled(t Type) Type { return settle(t) }
+
+// Implements reports whether type t, seen from pkg, can be used as the interface
+// iface.
+func (w *World) Implements(pkg *Package, t, iface *Object) bool {
+	c := (&env{w: w, pkg: pkg, unit: t.Unit}).quiet()
+	return c.implements(named(iface, nil), iface, named(t, nil))
+}
+
+// Clashes reports whether the local o, if it were called name, would redefine a
+// variable or be redefined by one.
+func (in *Info) Clashes(o *Object, name string) bool {
+	// hides tells if one variable, declared in s, would hide the other.
+	hides := func(s *Scope, inner, outer *Object) bool {
+		for up := s; up != nil; up = up.Parent {
+			if slices.ContainsFunc(up.Vars, outer.Same) {
+				return up == s || outer.Span.P < inner.Span.P
+			}
+			if up.fn { // a closure does not see what is around it
+				return false
+			}
+		}
+		return false
+	}
+	var own, others []*Scope
+	for _, s := range in.Scopes {
+		for _, x := range s.Vars {
+			if x.captured || x.Magic {
+				continue
+			}
+			if x.Same(o) {
+				own = append(own, s)
+			} else if x.Name == name {
+				others = append(others, s)
+			}
+		}
+	}
+	for _, s := range own {
+		for _, t := range others {
+			for _, x := range t.Vars {
+				if x.Name == name && !x.captured && !x.Magic && (hides(s, o, x) || hides(t, x, o)) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// MemberOf returns the field or method that name stands for in a value of type t,
+// nil if there is none or it has no declaration.
+func (w *World) MemberOf(pkg *Package, t *Object, name string) *Object {
+	e := &env{w: w, pkg: pkg, unit: t.Unit}
+	if m, f := e.member(named(t, nil), name); f == present {
+		return m.Obj
+	}
+	return nil
+}
+
+// VariantsOf returns the declared types among the variants of a sum type.
+func (w *World) VariantsOf(pkg *Package, sum *Object) []*Object {
+	var out []*Object
+	for _, t := range w.info(sum).variants {
+		if n, ok := deref(t).(*Named); ok {
+			if o := w.decl(pkg, n); o != nil {
+				out = append(out, o)
+			}
+		}
+	}
+	return out
+}
+
+// MembersOf lists the fields and methods written in the declaration of an
+// interface.
+func (w *World) MembersOf(iface *Object) []*Object {
+	in := w.info(iface)
+	return append(append([]*Object(nil), in.methods...), in.fields...)
+}
+
+// Twins returns the other declarations of what o declares: those that files or
+// compile-time branches for other platforms have in its place.
+func (w *World) Twins(o *Object) []*Object {
+	if o.Pkg == nil || o.Unit == nil || o.Lang != "" {
+		return nil
+	}
+	all := w.Hidden(o.Pkg.Dir)
+	if all == nil {
+		return nil
+	}
+	var out []*Object
+	add := func(x *Object) {
+		if x != nil && x.Kind == o.Kind && x.Name == o.Name && !x.Same(o) && x.Unit.Module == o.Unit.Module &&
+			(x.Unit.Path == o.Unit.Path || !x.Unit.Program && !o.Unit.Program) {
+			out = append(out, x)
+		}
+	}
+	if o.Owner != nil {
+		for _, owner := range append(w.Twins(o.Owner), o.Owner) {
+			in := w.info(owner)
+			for _, m := range slices.Concat(in.fields, in.methods, in.names) {
+				add(m)
+			}
+		}
+		return out
+	}
+	d, _ := o.Node.(*syntax.FnDecl)
+	switch {
+	case d != nil && (d.Receiver != nil || d.Static != nil):
+		recv := receiverOf(o)
+		add(all.methods[methodKey{recv, o.Name}])
+		add(all.statics[methodKey{recv, o.Name}])
+		for _, x := range all.others {
+			if receiverOf(x) == recv {
+				add(x)
+			}
+		}
+	default:
+		add(all.names[o.Name])
+		for _, x := range all.again {
+			add(x)
+		}
+	}
+	return out
+}
+
+// Types calls f for every type the package declares by itself.
+func (p *Package) Types(f func(*Object)) {
+	for _, o := range p.names {
+		if o.Kind.IsType() {
+			f(o)
+		}
+	}
+}
+
+// OwnerOf returns the type that a field, enum value or method belongs to.
+func (w *World) OwnerOf(o *Object) Type {
+	if o.Owner != nil {
+		return named(o.Owner, nil)
+	}
+	if owner := o.Pkg.Lookup(receiverOf(o)); owner != nil && owner.Kind.IsType() {
+		return named(owner, nil)
+	}
+	return nil
+}
+
+// receiverOf names the type that a method or static function is declared on.
+func receiverOf(o *Object) string {
+	if d, ok := o.Node.(*syntax.FnDecl); ok {
+		switch {
+		case d.Receiver != nil:
+			return receiverName(d.Receiver.Type, o.Unit.File.Src)
+		case d.Static != nil:
+			return d.Static.Name
+		}
+	}
+	return ""
+}

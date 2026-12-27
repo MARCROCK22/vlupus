@@ -1,0 +1,447 @@
+package sema
+
+import (
+	"strconv"
+	"strings"
+
+	"vpls/internal/syntax"
+)
+
+func (c *checker) call(x *syntax.Call, want Type) Type {
+	var ft Type
+	var m *Member
+	if sel, ok := x.Fn.(*syntax.Selector); ok {
+		ft, m = c.selector(sel, true)
+		recv := c.recv
+		c.record(sel, ft)
+		if elem, ok := overElements(sel, x, deref(c.under(recv))); ok {
+			return c.arrayCall(x, sel, ft, m, elem, want)
+		}
+		if m != nil && m.Mut && m.Obj != nil {
+			c.mutableReceiver(sel.X, m.Name)
+		}
+		if m != nil && m.Obj != nil && m.Obj.Kind == FieldObj && sel.Sel.Name == "str" && len(x.Args) == 0 {
+			if _, ok := deref(c.under(ft)).(*Fn); !ok {
+				return String // everything has a method str, whatever its fields
+			}
+		}
+	} else {
+		ft = c.expr(x.Fn, nil)
+		if s, ok := x.Fn.(*syntax.StringLit); ok && s.Prefix == 'c' {
+			return String // c'text'() converts it
+		}
+	}
+	var obj *Object
+	if c.info != nil {
+		fn := x.Fn
+		if ix, ok := fn.(*syntax.Index); ok {
+			fn = ix.X
+		}
+		for i := len(c.info.Uses) - 1; i >= 0 && c.info.Uses[i].Span.End() >= fn.Pos(); i-- {
+			if c.info.Uses[i].Span.End() == fn.End() {
+				obj = c.info.Uses[i].Obj
+				break
+			}
+		}
+	} else if m != nil {
+		obj = m.Obj
+	} else if id, ok := x.Fn.(*syntax.Ident); ok {
+		if l, _ := c.local(Plain(id.Name)); l == nil {
+			obj = c.lookup(Plain(id.Name))
+		}
+	}
+	if inner, wrapped := unwrap(ft); wrapped {
+		ft = inner
+	}
+	switch t := ft.(type) {
+	case *typeValue: // a cast
+		for _, a := range x.Args {
+			if _, isIdent := a.X.(*syntax.Ident); isIdent && t.T == nil {
+				c.expr(a.X, nil)
+				continue
+			}
+			w := t.T
+			if _, enum := a.X.(*syntax.EnumVal); !enum {
+				w = c.under(t.T)
+			}
+			at := c.value(a.X, w)
+			if b, ok := c.under(at).(*Basic); ok && b == String && known(t.T) && isNumber(c.under(t.T)) {
+				c.errorf(a.X, "cast", "a string cannot be cast to `"+c.fmt(t.T)+"`: use `."+c.fmt(c.under(t.T))+"()`")
+			}
+		}
+		return t.T
+	case *Fn:
+		return c.callFn(x, t, obj)
+	}
+	if u, ok := deref(c.under(ft)).(*Fn); ok && u != nil {
+		return c.callFn(x, u, obj)
+	}
+	if known(ft) && ft != Void {
+		if b, ok := deref(c.under(ft)).(*Basic); ok && b != Voidptr && b != Nil && b != None {
+			c.errorf(x.Fn, "not-callable", "`"+c.fmt(settle(ft))+"` is not a function")
+		}
+	}
+	for _, a := range x.Args {
+		c.mute++
+		c.expr(a.X, nil)
+		c.mute--
+	}
+	return nil
+}
+
+// mutableReceiver reports a call that changes a variable declared without `mut`.
+func (c *checker) mutableReceiver(x syntax.Expr, method string) {
+	if c.info == nil {
+		return
+	}
+	switch c.under(c.info.TypeOf(x)).(type) {
+	case *Pointer:
+		return
+	case *Array:
+		if !changesArray[method] {
+			return
+		}
+	}
+	c.mutable(x, "call `"+method+"` on")
+}
+
+// changesArray has the methods of arrays that V refuses to call on an array
+// declared without `mut`. It allows the rest, such as trim, although they change it.
+var changesArray = map[string]bool{
+	"clear": true, "delete": true, "delete_last": true, "insert": true, "move": true, "pop": true, "pop_left": true, "prepend": true,
+	"reverse_in_place": true, "sort": true, "sort_with_compare": true, "try_push": true, "try_insert": true,
+}
+
+func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
+	if f == nil {
+		for _, a := range x.Args {
+			c.expr(a.X, nil)
+		}
+		return nil
+	}
+	name := calleeName(x)
+	if obj != nil && c.info != nil {
+		c.info.calls = append(c.info.calls, CallInfo{x, obj, name, f})
+	} else if c.info != nil {
+		c.info.calls = append(c.info.calls, CallInfo{x, nil, name, f})
+	}
+	if obj != nil && (obj.Kind == FnObj || obj.Kind == MethodObj) {
+		if obj.HasAttr("noreturn") || obj.Pkg == c.w.Builtin && (obj.Name == "panic" || obj.Name == "exit") {
+			defer func() { c.diverged = true }()
+		}
+		if obj.Unsure { // another declaration may be the one in use
+			c.mute++
+			defer func() { c.mute-- }()
+			if f.Ret == Void {
+				f = &Fn{Params: f.Params, Variadic: f.Variadic}
+			}
+		}
+		if obj.Pkg == c.w.Builtin && anyArgument[obj.Name] {
+			for _, a := range x.Args {
+				c.value(a.X, nil)
+			}
+			return f.Ret
+		}
+		// json.decode(T, text) names its result type in the first argument.
+		if obj.Name == "decode" && len(x.Args) >= 2 && obj.Pkg.Name == "json" {
+			t := c.typ(x.Args[0].X)
+			for _, a := range x.Args[1:] {
+				c.value(a.X, String)
+			}
+			return &Result{t}
+		}
+	}
+	foreign := obj != nil && obj.Lang != ""
+
+	infer := map[string]Type{}
+	var generic []string
+	if obj != nil && (obj.Kind == FnObj || obj.Kind == MethodObj) {
+		generic = obj.TypeParams()
+		if d, ok := obj.Node.(*syntax.FnDecl); ok && d.Static != nil {
+			if o := obj.Pkg.Lookup(d.Static.Name); o != nil {
+				generic = append(generic, o.TypeParams()...)
+			}
+		}
+	}
+	hint := func(t Type) Type {
+		if len(generic) == 0 {
+			return t
+		}
+		m := map[string]Type{}
+		for _, g := range generic {
+			m[g] = infer[g]
+			if v := infer[g]; v == IntLit || v == FloatLit {
+				m[g] = nil // the next argument may decide
+			}
+		}
+		return subst(t, m)
+	}
+
+	pos := 0 // positional values so far
+	spread := false
+	filled := false // the options are complete: what follows is the next argument
+	var options *syntax.StructLit
+	for _, a := range x.Args {
+		if a.Name != nil || a.Spread && c.optionsStruct(f, pos) != nil && pos >= len(f.Params)-1 && !f.Variadic {
+			// Trailing `name: value` arguments build the last parameter.
+			if options == nil {
+				options = &syntax.StructLit{}
+			}
+			if n := c.optionsStruct(f, pos); n != nil && a.Name != nil {
+				c.fieldValue(a, n)
+			} else {
+				c.value(a.X, nil)
+			}
+			continue
+		}
+		if options != nil && !filled {
+			filled = true
+			pos++
+		}
+		var p *Param
+		switch {
+		case pos < len(f.Params):
+			p = &f.Params[pos]
+		case f.Variadic && len(f.Params) > 0:
+			p = &f.Params[len(f.Params)-1]
+		}
+		variadic := f.Variadic && pos >= len(f.Params)-1
+		var pt Type
+		if p != nil {
+			pt = hint(p.Type)
+		}
+		if a.Spread {
+			spread = true
+			c.value(a.X, &Array{pt})
+			pos++
+			continue
+		}
+		at := c.value(a.X, pt)
+		if tup, ok := at.(*Tuple); ok { // f(g()) with several results
+			pos += len(tup.Elems)
+			continue
+		}
+		if len(generic) > 0 && p != nil {
+			unify(p.Type, at, infer)
+			pt = hint(p.Type)
+		}
+		pos++
+		if p == nil || foreign {
+			if r, ok := at.(*Result); ok {
+				c.mustUnwrap(a.X, r)
+			}
+			continue
+		}
+		if variadic {
+			if _, isList := c.under(at).(*Array); isList && c.assignable(&Array{pt}, at) {
+				continue
+			}
+		}
+		c.argument(a, pt, at, name, p, pos)
+	}
+	if !foreign && !spread {
+		c.argCount(x, f, name, pos, options != nil && !filled)
+	}
+	ret := f.Ret
+	if len(generic) > 0 {
+		m := map[string]Type{}
+		for _, g := range generic {
+			m[g] = settle(infer[g])
+		}
+		ret = subst(ret, m)
+	}
+	return ret
+}
+
+// anyArgument lists the functions of builtin that take a value of any type.
+var anyArgument = map[string]bool{"print": true, "println": true, "eprint": true, "eprintln": true, "panic": true, "copy": true}
+
+func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, pos int) {
+	if r, ok := at.(*Result); ok && !c.assignable(pt, at) {
+		c.mustUnwrap(a.X, r)
+		return
+	}
+	if at == Void {
+		c.assign(a.X, pt, at, "argument")
+		return
+	}
+	if !c.assignableArg(pt, at) && !c.byReference(a.X, pt, at, "argument") {
+		what := "argument " + strconv.Itoa(pos)
+		if p.Name != "" {
+			what = "`" + p.Name + "`"
+		}
+		c.errorf(a.X, "mismatch", "`"+name+"` expects `"+c.fmt(pt)+"` for "+what+", not `"+c.fmt(settle(at))+"`")
+		return
+	}
+	if p.Mut && !a.Mut && known(p.Type) && known(at) {
+		switch a.X.(type) {
+		case *syntax.Ident, *syntax.Selector:
+			if _, isPtr := at.(*Pointer); !isPtr {
+				c.errorf(a.X, "mut-argument", "`"+name+"` changes this argument, so pass it as `mut "+path(a.X)+"`")
+			}
+		}
+	} else if a.Mut {
+		c.mutable(a.X, "pass as `mut`")
+	}
+}
+
+// optionsStruct returns the struct that named arguments fill when they follow
+// pos others: the next parameter, or the last one.
+func (c *checker) optionsStruct(f *Fn, pos int) *Named {
+	for _, i := range []int{pos, len(f.Params) - 1} {
+		if i < 0 || i >= len(f.Params) {
+			continue
+		}
+		n, ok := deref(c.under(f.Params[i].Type)).(*Named)
+		if !ok {
+			continue
+		}
+		if o := c.w.decl(c.pkg, n); o != nil && o.Kind == StructObj {
+			return n
+		}
+	}
+	return nil
+}
+
+// optional reports whether an argument may be left out: a struct of options, or
+// an option at the end.
+func (c *checker) optional(t Type) bool {
+	if isOption(c.under(t)) {
+		return true
+	}
+	n, ok := deref(c.under(t)).(*Named)
+	if !ok {
+		return false
+	}
+	o := c.w.decl(c.pkg, n)
+	return o == nil || o.HasAttr("params")
+}
+
+func (c *checker) argCount(x *syntax.Call, f *Fn, name string, got int, options bool) {
+	need := len(f.Params)
+	if f.Variadic {
+		need--
+	}
+	most := need
+	if options {
+		got++
+	}
+	for got < need && !f.Variadic && c.optional(f.Params[need-1].Type) {
+		need--
+	}
+	if got >= need && (got <= most || f.Variadic) {
+		return
+	}
+	at := syntax.Span{P: x.LParen, E: int32(x.End())}
+	if got > most && !options {
+		first := x.Args[min(most, len(x.Args)-1)]
+		at = syntax.Span{P: first.P, E: x.Args[len(x.Args)-1].E}
+	}
+	c.errorf(at, "count", "`"+name+"` expects "+count(need, "argument")+", got "+strconv.Itoa(got))
+}
+
+// overElements reports whether x calls an array method whose argument may be an
+// expression over `it`, or over `a` and `b`.
+func overElements(sel *syntax.Selector, x *syntax.Call, recv Type) (elem Type, ok bool) {
+	switch recv.(type) {
+	case *Array, *Fixed:
+	default:
+		return nil, false
+	}
+	switch sel.Sel.Name {
+	case "filter", "map", "any", "all", "count", "sort", "sorted":
+		return elemOf(recv), len(x.Args) == 1 && x.Args[0].Name == nil
+	}
+	return nil, false
+}
+
+func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Member, elem, want Type) Type {
+	_, fixed := deref(c.under(c.recv)).(*Fixed)
+	if f, ok := ft.(*Fn); ok && c.info != nil {
+		var o *Object
+		if m != nil {
+			o = m.Obj
+		}
+		c.info.calls = append(c.info.calls, CallInfo{x, o, calleeName(x), f})
+	}
+	if m != nil && m.Mut {
+		c.mutableReceiver(sel.X, m.Name)
+	}
+	name, arg := sel.Sel.Name, x.Args[0].X
+	s := c.open(syntax.Span{P: x.LParen, E: int32(x.End())})
+	_, isLambda := arg.(*syntax.Lambda) // it names its own parameters
+	magic := func(name string) {
+		if !isLambda {
+			c.magic(name, elem)
+		}
+	}
+	fn := &Fn{Params: []Param{{Type: elem}}, Ret: Bool}
+	switch name {
+	case "sort", "sorted":
+		magic("a")
+		magic("b")
+		fn.Params = append(fn.Params, Param{Type: elem})
+	case "map":
+		magic("it")
+		fn.Ret = nil
+	default:
+		magic("it")
+	}
+	var w Type = fn
+	if !isLambda {
+		w = Bool
+		if name == "map" {
+			w = nil
+			if a, ok := deref(c.under(want)).(*Array); ok {
+				w = a.Elem
+			}
+		}
+	}
+	at := c.value(arg, w)
+	c.close(s)
+	if f, ok := deref(c.under(at)).(*Fn); ok && f != nil && isFunction(arg) {
+		at = f.Ret
+	}
+	switch name {
+	case "map":
+		if at == Void {
+			at = nil
+		}
+		if fixed {
+			return nil // of the same length, where that is expected
+		}
+		return &Array{settle(at)}
+	case "filter", "any", "all":
+		if b, ok := c.under(at).(*Basic); ok && b != Bool && b != Nil && b != Void {
+			c.errorf(arg, "condition", "`"+name+"` needs a `bool` for each element, not `"+c.fmt(settle(at))+"`")
+		}
+	}
+	if f, ok := ft.(*Fn); ok && f != nil {
+		return f.Ret
+	}
+	return nil
+}
+
+// isFunction tells `list.map(f)` from `list.map(it.f)`, which collects functions.
+func isFunction(x syntax.Expr) bool {
+	switch x := x.(type) {
+	case *syntax.Paren:
+		return isFunction(x.X)
+	case *syntax.FnLit, *syntax.Lambda, *syntax.Ident, *syntax.Index:
+		return true
+	case *syntax.Selector:
+		return !strings.HasPrefix(path(x)+".", "it.")
+	}
+	return false
+}
+
+// typeQuietly types an expression without recording it or reporting problems.
+func (c *checker) typeQuietly(x syntax.Expr) Type {
+	info, outer := c.info, c.env.c
+	c.info, c.env.c = nil, nil
+	c.mute++
+	t := c.value(x, nil)
+	c.mute--
+	c.info, c.env.c = info, outer
+	return t
+}

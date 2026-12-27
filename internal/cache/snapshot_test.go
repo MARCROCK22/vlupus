@@ -1,0 +1,228 @@
+package cache_test
+
+import (
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"testing"
+
+	"vpls/internal/cache"
+	"vpls/internal/vtest"
+)
+
+const project = `
+-- v.mod --
+Module {}
+-- main.v --
+module main
+
+import lib
+
+fn main() {
+	println(lib.one())
+}
+-- other.v --
+module main
+
+fn helper() {}
+-- lib/lib.v --
+module lib
+
+pub fn one() string {
+	return 'x'
+}
+`
+
+func messages(s *cache.Snapshot, path string) (out []string) {
+	for _, d := range s.Check(path).Diags {
+		out = append(out, d.Msg)
+	}
+	return out
+}
+
+func TestSnapshotsShare(t *testing.T) {
+	dir := vtest.Write(t, project)
+	at := func(name string) string { return filepath.Join(dir, filepath.FromSlash(name)) }
+	s := cache.New(vtest.Config())
+	if got := messages(s, at("main.v")); len(got) > 0 {
+		t.Fatalf("reports %q", got)
+	}
+	w := s.World(s.Config.Target)
+	lib, builtin, own := w.Package(at("lib")), w.Builtin, w.Package(dir)
+	parsed := s.File(at("other.v")).Unit()
+
+	n := s.WithOpen(at("main.v"), s.File(at("main.v")).Src+"\nfn more() {\n\tlib.two()\n}\n", 2)
+	w2 := n.World(n.Config.Target)
+	if w2.Package(at("lib")) != lib || w2.Builtin != builtin {
+		t.Error("an edit rebuilt packages it does not touch")
+	}
+	if w2.Package(dir) == own {
+		t.Error("an edit kept the old package")
+	}
+	if n.File(at("other.v")).Unit() != parsed {
+		t.Error("an edit parsed another file again")
+	}
+	if got := messages(n, at("main.v")); !slices.Equal(got, []string{"module `lib` has no `two`"}) {
+		t.Errorf("after the edit: %q", got)
+	}
+	if got := messages(s, at("main.v")); len(got) > 0 {
+		t.Errorf("the old snapshot changed: %q", got)
+	}
+
+	// The same text again costs nothing.
+	same := n.WithOpen(at("main.v"), n.File(at("main.v")).Src, 3)
+	if same.File(at("main.v")).Unit() != n.File(at("main.v")).Unit() || same.World(same.Config.Target).Package(dir) != w2.Package(dir) {
+		t.Error("an edit without changes lost the analysis")
+	}
+}
+
+func TestFilesComeAndGo(t *testing.T) {
+	dir := vtest.Write(t, project)
+	main, added := filepath.Join(dir, "main.v"), filepath.Join(dir, "extra", "extra.v")
+	s := cache.New(vtest.Config())
+	src := "module main\n\nimport extra\n\nfn main() {\n\textra.run()\n}\n"
+	missing := []string{"cannot find module `extra`"}
+	s = s.WithOpen(main, src, 1)
+	if got := messages(s, main); !slices.Equal(got, missing) {
+		t.Fatalf("before: %q", got)
+	}
+	// A module that only exists in the editor counts.
+	open := s.WithOpen(added, "module extra\n\npub fn run() {}\n", 1)
+	if got := messages(open, main); len(got) > 0 {
+		t.Errorf("with the unsaved module: %q", got)
+	}
+	if got := messages(open.WithClosed(added), main); !slices.Equal(got, missing) {
+		t.Errorf("after closing it: %q", got)
+	}
+
+	os.MkdirAll(filepath.Dir(added), 0o755)
+	os.WriteFile(added, []byte("module extra\n\npub fn run() {}\n"), 0o644)
+	made := s.WithDiskChanges([]string{added})
+	if got := messages(made, main); len(got) > 0 {
+		t.Errorf("with the module on disk: %q", got)
+	}
+	if got := made.Stale([]string{dir}); len(got) > 0 {
+		t.Errorf("stale files right after reading them: %q", got)
+	}
+	os.WriteFile(added, []byte("module extra\n\npub fn walk() {}\n"), 0o644)
+	if got := made.Stale([]string{dir}); !slices.Equal(got, []string{added}) {
+		t.Errorf("stale files: %q", got)
+	}
+	if got := messages(made.WithDiskChanges([]string{added}), main); !slices.Equal(got, []string{"module `extra` has no `run`"}) {
+		t.Errorf("after the change: %q", got)
+	}
+	os.Remove(added)
+	if got := messages(made.WithDiskChanges([]string{added}), main); !slices.Equal(got, missing) {
+		t.Errorf("after deleting it: %q", got)
+	}
+}
+
+// TestFolders renames a folder and installs a module, of which editors do not tell.
+func TestFolders(t *testing.T) {
+	dir := vtest.Write(t, project+`-- needs.v --
+module main
+
+import extra
+
+fn needs() {
+	println(extra.two())
+}
+`)
+	at := func(name string) string { return filepath.Join(dir, filepath.FromSlash(name)) }
+	cfg := vtest.Config()
+	cfg.VModules = []string{at("modules_dir")}
+	s := cache.New(cfg)
+	if got := messages(s, at("needs.v")); len(got) == 0 {
+		t.Error("a missing module is not reported")
+	}
+	if got := s.Moved([]string{dir}); len(got) > 0 {
+		t.Errorf("nothing changed, yet it reports %q", got)
+	}
+	if err := os.MkdirAll(at("modules_dir/extra"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(at("modules_dir/extra/extra.v"), []byte("module extra\n\npub fn two() string {\n\treturn 'x'\n}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s = s.WithDiskChanges(s.Moved([]string{dir}))
+	if got := messages(s, at("needs.v")); len(got) > 0 {
+		t.Errorf("after installing the module it reports %q", got)
+	}
+
+	if got := messages(s, at("main.v")); len(got) > 0 {
+		t.Fatalf("reports %q", got)
+	}
+	if err := os.Rename(at("lib"), at("lib2")); err != nil {
+		t.Fatal(err)
+	}
+	moved := s.Moved([]string{dir})
+	if !slices.Equal(moved, []string{at("lib")}) {
+		t.Errorf("moved: %q", moved)
+	}
+	s = s.WithDiskChanges([]string{at("lib"), at("lib2")})
+	if got := messages(s, at("main.v")); len(got) == 0 {
+		t.Error("a module whose folder is gone is not reported")
+	}
+	if s.File(at("lib/lib.v")) != nil {
+		t.Error("a file of the old folder is still there")
+	}
+	if got := s.Sources([]string{dir}); !slices.Contains(got, at("lib2/lib.v")) || slices.Contains(got, at("lib/lib.v")) {
+		t.Errorf("sources: %q", got)
+	}
+}
+
+// TestUnfinished opens a file while the package it belongs to is being built.
+func TestUnfinished(t *testing.T) {
+	dir := vtest.Write(t, project)
+	path := filepath.Join(dir, "other.v")
+	for range 50 {
+		s := cache.New(vtest.Config())
+		go s.World(s.Config.Target).Package(dir)
+		s = s.WithOpen(filepath.Join(dir, "main.v"), "module main\n", 1)
+		if _, p, _ := s.PackageOf(path); p.Key != dir {
+			t.Fatalf("%s became a program of its own", path)
+		}
+	}
+}
+
+func TestParallelPanics(t *testing.T) {
+	defer func() {
+		if r := recover(); r == nil {
+			t.Error("the panic was lost")
+		}
+	}()
+	cache.Parallel(100, func(i int) {
+		if i == 50 {
+			panic("oh")
+		}
+	})
+}
+
+// TestSpelledImport imports a module by two capitalizations, which Windows and
+// macOS allow.
+func TestSpelledImport(t *testing.T) {
+	if runtime.GOOS != "windows" && runtime.GOOS != "darwin" {
+		t.Skip("the names of files are exact here")
+	}
+	dir := vtest.Write(t, `
+-- v.mod --
+Module { name: 'app' }
+-- shape/shape.v --
+module shape
+pub struct Shape {}
+-- maker/maker.v --
+module maker
+import SHAPE as shape
+pub fn make() shape.Shape { return shape.Shape{} }
+-- main.v --
+import maker
+import shape
+fn show(s shape.Shape) {}
+fn main() { show(maker.make()) }
+`)
+	s := cache.New(vtest.Config())
+	if in := s.Check(filepath.Join(dir, "main.v")); len(in.Diags) > 0 {
+		t.Errorf("got %v", in.Diags)
+	}
+}
