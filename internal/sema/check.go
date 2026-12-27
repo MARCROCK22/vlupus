@@ -177,8 +177,9 @@ func (s *Scope) Visible(off int, f func(*Object, Type)) {
 type fnInfo struct {
 	name string
 	ret  Type
-	main bool // main and tests may propagate errors
+	main bool // main and tests may propagate errors, and so may the functions in them
 	recv Type // the receiver of a generic method
+	body []syntax.Stmt
 }
 
 type checker struct {
@@ -188,6 +189,10 @@ type checker struct {
 	fn    *fnInfo
 	mute  int // above zero, problems are not reported
 	casts int // how many smart casts are in force
+	// typeArgs is the index whose left side is being typed: x.name[T] may be a
+	// generic method.
+	typeArgs *syntax.Index
+	callee   syntax.Expr // what the call being typed calls
 
 	usedImports map[*syntax.ImportDecl]bool
 	// bad holds the places with syntax errors. Code around them is not judged.
@@ -200,13 +205,14 @@ type checker struct {
 	unsafe    int           // nesting of unsafe blocks, where anything can be changed
 	assigned  *syntax.Ident // the name that `=` is about to change
 	receiving bool          // checking what a branch of a select waits for
+	matched   *matched
 }
 
 // quiet returns a checker that types expressions without recording anything.
 func (e *env) quiet() *checker {
 	silent := *e
 	silent.c = nil
-	return &checker{env: &silent, mute: 1, scope: &Scope{}}
+	return &checker{env: &silent, mute: 1, scope: &Scope{}, fn: &fnInfo{main: true}}
 }
 
 func (c *checker) report(n syntax.Node, sev Severity, code, msg string) {
@@ -257,7 +263,7 @@ func (w *World) Check(pkg *Package, u *Unit) *Info {
 		c.mute++
 	}
 	c.imports()
-	c.fn = &fnInfo{name: "main", ret: Void, main: true}
+	c.fn = &fnInfo{name: "main", ret: Void, main: true, body: u.File.Decls}
 	c.topLevel(u.File.Decls)
 	c.unused(c.scope)
 	c.twice()
@@ -490,11 +496,7 @@ func (in *Info) TypeParamsAt(off int) (out []string) {
 
 // defTop records the declaration of a top-level name.
 func (c *checker) defTop(id *syntax.Ident) {
-	o := c.pkg.Lookup(Plain(id.Name))
-	if o == nil || o.Span != id.Span || o.Unit != c.unit {
-		o = c.pkg.lookupC(Plain(id.Name))
-	}
-	if o != nil && o.Span == id.Span && o.Unit == c.unit {
+	if o := c.declared(id); o != nil {
 		c.def(id, o, nil)
 	}
 }
@@ -531,7 +533,8 @@ func (c *checker) structBody(d *syntax.StructDecl, o *Object) {
 }
 
 func (c *checker) declared(id *syntax.Ident) *Object {
-	for _, o := range []*Object{c.pkg.Lookup(Plain(id.Name)), c.pkg.lookupC(Plain(id.Name))} {
+	name := Plain(id.Name)
+	for _, o := range []*Object{c.pkg.Lookup(name), c.pkg.Function(name), c.pkg.lookupC(name)} {
 		if o != nil && o.Span == id.Span && o.Unit == c.unit {
 			return o
 		}
@@ -800,8 +803,7 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 			c.def(d.Name, recvObj, nil)
 		}
 		ret := c.params(d.Params, d.Ret)
-		if n, ok := ret.(*Named); ok && d.Receiver != nil && n.Name == "Result" && n.Mod == "veb" {
-			// veb passes the request context to handlers that do not declare it.
+		if d.Receiver != nil && givesPage(ret) {
 			if o, _ := c.local("ctx"); o == nil {
 				var t Type
 				if ctx := c.pkg.Lookup("Context"); ctx != nil && ctx.Kind == StructObj {
@@ -826,7 +828,7 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 		isTest := strings.HasPrefix(d.Name.Name, "test_") || strings.HasPrefix(d.Name.Name, "testsuite_") ||
 			d.Name.Name == "before_each" || d.Name.Name == "after_each"
 		inTest := ret == Void && project.IsTest(filepath.Base(c.unit.Path)) // helpers of tests may use `!` too
-		c.fn = &fnInfo{name: d.Name.Name, ret: ret, main: d.Receiver == nil && (d.Name.Name == "main" || isTest) || inTest}
+		c.fn = &fnInfo{name: d.Name.Name, ret: ret, main: d.Receiver == nil && (d.Name.Name == "main" || isTest) || inTest, body: d.Body.Stmts}
 		generic := len(c.tparams) > 0
 		if generic && d.Receiver != nil && d.Receiver.Name != nil {
 			c.fn.recv = c.typ(d.Receiver.Type)
@@ -911,7 +913,7 @@ func (c *checker) fnObject(d *syntax.FnDecl) *Object {
 	case d.Lang != "":
 		o = c.pkg.lookupC(name)
 	default:
-		o = c.pkg.Lookup(name)
+		o = c.pkg.Function(name)
 	}
 	if o != nil && o.Unit == c.unit && o.Span == d.Name.Span {
 		return o
@@ -1117,8 +1119,8 @@ func (c *checker) neverReturns(fn syntax.Expr) bool {
 			for _, im := range c.unit.Imports {
 				if im.Name == id.Name {
 					if p := c.at(c.w.Resolve(c.unit, im.Path)); p != nil {
-						o := p.Lookup(f.Sel.Name)
-						return o != nil && o.Kind == FnObj && o.HasAttr("noreturn")
+						o := p.Function(f.Sel.Name)
+						return o != nil && o.HasAttr("noreturn")
 					}
 				}
 			}

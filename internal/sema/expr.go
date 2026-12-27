@@ -249,10 +249,20 @@ func (c *checker) ident(x *syntax.Ident) Type {
 		c.useAs(x, o, nil)
 		return &typeValue{named(o, nil)}
 	}
-	if b := basicType(name); b != nil { // builtin also declares a struct `string`
+	// `byte` is the old name of `u8`, the only one that a function can also have.
+	own := name == "byte" && x == c.callee && c.pkg.Function(name) != nil
+	if b := basicType(name); b != nil && !own { // builtin also declares a struct `string`
 		return &typeValue{b}
 	}
-	if o := c.lookup(name); o != nil {
+	o := c.lookup(name)
+	if o != nil && o.Pkg == c.w.Builtin && c.pkg != o.Pkg {
+		if m, im := c.module(name); im != nil { // an import comes before what builtin has
+			c.useModule(x, m, im)
+			return m
+		}
+	}
+	if o != nil {
+		o = c.called(x, o)
 		c.useAs(x, o, nil)
 		t := c.w.typeOf(o, c.busy)
 		if o.Kind.IsType() {
@@ -297,6 +307,10 @@ func (c *checker) ident(x *syntax.Ident) Type {
 			if _, found := c.member(c.fn.recv, name); found == present {
 				return nil // V lets a generic method leave out the receiver
 			}
+		}
+		if name == "err" {
+			c.errorf(x, "undefined", "undefined name `err`: an option says nothing about why it is empty, only a result `!T` does")
+			return nil
 		}
 		c.errorf(x, "undefined", "undefined name `"+name+"`")
 	}
@@ -357,6 +371,8 @@ func (c *checker) enumVal(x *syntax.EnumVal, want Type) Type {
 // selector types x.name. The member is returned as well, for calls.
 func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 	var xt Type
+	indexed := c.typeArgs != nil && c.typeArgs.X == x
+	c.typeArgs = nil
 	c.recv = nil
 	if b, ok := x.X.(*syntax.Builtin); ok && b.Kind == syntax.KwTypeOf {
 		c.expr(b, nil)
@@ -387,7 +403,9 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 			}
 			if mod, ok := x.X.(*syntax.Selector); ok {
 				if n, ok := t.T.(*Named); ok {
-					if o := c.w.decl(c.pkg, n); o != nil {
+					if o := c.w.decl(c.pkg, n); m.Obj != nil && m.Obj.Kind == FnObj {
+						c.checkPub(x.Sel, m.Obj) // whatever the type
+					} else if o != nil {
 						c.checkPub(mod.Sel, o)
 					}
 				}
@@ -424,13 +442,25 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 		}
 	}
 	m, f := c.find(xt, name, call)
+	if indexed && f == present && !m.Method { // x.name[T]() is a method, whatever the field
+		if g, f := c.find(xt, name, true); f == present && g.Method && g.Obj != nil && len(g.Obj.TypeParams()) > 0 {
+			m = g
+		}
+	}
+	if call && f == present && m.Obj != nil && m.Obj.Kind == FieldObj {
+		if _, fn := deref(c.under(m.Type)).(*Fn); !fn && known(m.Type) {
+			if whole, f := c.beforeCasts(x.X, name, true); f == present { // not the field of the variant
+				m = whole
+			}
+		}
+	}
 	switch f {
 	case present:
 		if m.Obj != nil {
 			c.useAs(x.Sel, m.Obj, m.Type)
 			if m.Obj.Kind == FieldObj {
 				c.checkField(x.Sel, xt, m.Obj)
-			} else if m.Obj.Owner == nil {
+			} else if m.Obj.Owner == nil && m.Obj.Kind == MethodObj {
 				c.checkPub(x.Sel, m.Obj)
 			}
 		}
@@ -439,23 +469,19 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 		}
 		return m.Type, &m
 	case absent:
-		if c.casts > 0 && path(x.X) != "" { // a smart cast keeps the methods of the sum type
-			casts := c.casts
-			c.casts = 0
-			t := c.typeQuietly(x.X)
-			c.casts = casts
-			if m, f := c.find(t, name, call); f == present {
-				if m.Obj != nil {
-					c.useAs(x.Sel, m.Obj, m.Type)
-				}
-				return m.Type, &m
-			} else if f == unsure {
-				return nil, nil
+		if m, f := c.beforeCasts(x.X, name, call); f == present {
+			if m.Obj != nil {
+				c.useAs(x.Sel, m.Obj, m.Type)
 			}
+			return m.Type, &m
+		} else if f == unsure {
+			return nil, nil
 		}
 		if id, ok := x.X.(*syntax.Ident); ok { // a variable named like the module
 			if ref, _ := c.module(Plain(id.Name)); ref != nil {
-				if p := c.at(ref.Key); p != nil && p.Lookup(name) != nil {
+				if p := c.at(ref.Key); p == nil && ref.Lang == "" {
+					return nil, nil
+				} else if p != nil && p.Lookup(name) != nil {
 					return c.moduleMember(x, ref, name), nil
 				}
 			}
@@ -465,6 +491,19 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 		}
 	}
 	return nil, nil
+}
+
+// beforeCasts looks for a member that x has without the smart casts in force, which
+// keep the methods of the sum type.
+func (c *checker) beforeCasts(x syntax.Expr, name string, call bool) (Member, found) {
+	if c.casts == 0 || path(x) == "" {
+		return Member{}, absent
+	}
+	casts := c.casts
+	c.casts = 0
+	t := c.typeQuietly(x)
+	c.casts = casts
+	return c.find(t, name, call)
 }
 
 // memberElsewhere reports whether a file that is not compiled here gives t the
@@ -497,6 +536,17 @@ func (c *checker) memberElsewhere(t Type, name string) bool {
 	return false
 }
 
+// called returns the function with the name of the constant or global o if x is being
+// called.
+func (c *checker) called(x syntax.Expr, o *Object) *Object {
+	if o.Kind.isValue() && x == c.callee {
+		if f := o.Pkg.Function(o.Name); f != nil {
+			return f
+		}
+	}
+	return o
+}
+
 func (c *checker) moduleMember(x *syntax.Selector, m *moduleRef, name string) Type {
 	if m.Lang != "" {
 		o := c.lookupC(name)
@@ -520,8 +570,10 @@ func (c *checker) moduleMember(x *syntax.Selector, m *moduleRef, name string) Ty
 		}
 		return nil
 	}
+	o = c.called(x, o)
 	c.useAs(x.Sel, o, nil)
-	if !o.Kind.IsType() { // naming a private type is fine, making one is not
+	if !o.Kind.IsType() && (o.Kind != FnObj || x == c.callee) {
+		// naming a private type or function is fine, making or calling one is not
 		c.checkPub(x.Sel, o)
 	}
 	t := c.w.typeOf(o, c.busy)
@@ -537,7 +589,9 @@ func (c *checker) moduleMember(x *syntax.Selector, m *moduleRef, name string) Ty
 }
 
 func (c *checker) index(x *syntax.Index) Type {
+	c.typeArgs = x
 	xt := c.expr(x.X, nil)
+	c.typeArgs = nil
 	switch t := xt.(type) {
 	case *typeValue: // Foo[int]
 		args := make([]Type, len(x.Args))
@@ -688,12 +742,21 @@ func (c *checker) postfix(x *syntax.Postfix) Type {
 		}
 		return Void
 	}
-	inner, wrapped := unwrap(c.option(t))
+	t = c.option(t)
+	inner, wrapped := unwrap(t)
 	if !wrapped {
 		if call, isCall := x.X.(*syntax.Call); isCall && known(t) && !c.isTypeExpr(call.Fn) {
 			c.errorf(x, "propagate", "`"+x.Op.String()+"` needs an option or a result, and this is `"+c.fmt(settle(t))+"`")
 		}
 		return t
+	}
+	if call, isCall := x.X.(*syntax.Call); isCall && len(c.tparams) == 0 && isOption(t) != (x.Op == syntax.Question) {
+		what, op := "a result", "!"
+		if isOption(t) {
+			what, op = "an option", "?"
+		}
+		c.errorf(syntax.Span{P: int32(x.End() - 1), E: int32(x.End())}, "propagate", "`"+calleeName(call)+"()` returns "+what+": propagate it with `"+op+"`")
+		return inner
 	}
 	if c.fn != nil && !c.fn.main && known(c.fn.ret) {
 		if _, ok := unwrap(c.fn.ret); !ok {
@@ -713,12 +776,18 @@ func (c *checker) orExpr(x *syntax.OrExpr, used bool) Type {
 	if !wrapped {
 		inner = t
 		if call, isCall := x.X.(*syntax.Call); isCall && known(t) && !c.isTypeExpr(call.Fn) && !isInsert(call) {
-			c.errorf(syntax.Span{P: int32(x.X.End()), E: x.Body.P}, "or", "this `or` is never used: the call returns `"+c.fmt(settle(t))+"`, not an option or a result")
+			what := "nothing"
+			if t != Void {
+				what = "`" + c.fmt(settle(t)) + "`"
+			}
+			c.errorf(syntax.Span{P: int32(x.X.End()), E: x.Body.P}, "or", "this `or` is never used: the call returns "+what+", not an option or a result")
 		}
 	}
 	s := c.open(x.Body)
 	defer c.close(s)
-	c.magic("err", c.ierror())
+	if hasError(x.X, t) {
+		c.magic("err", c.ierror())
+	}
 	if !used {
 		c.block(x.Body)
 		return inner
@@ -1033,7 +1102,7 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 		f = e.fnType(x.Params, x.Ret)
 		ret := c.params(x.Params, x.Ret)
 		old, loops := c.fn, c.loops
-		c.fn, c.loops = &fnInfo{name: "fn", ret: ret}, 0
+		c.fn, c.loops = &fnInfo{name: "fn", ret: ret, main: old == nil || old.main}, 0
 		if x.Body != nil {
 			c.stmts(x.Body.Stmts)
 			c.missingReturn(syntax.Span{P: int32(x.Pos()), E: int32(x.Pos()) + 2}, x.Body, ret, false)

@@ -171,3 +171,182 @@ fn only_linux() {
 		verify(t, s, filepath.Join(dir, filepath.FromSlash(name)))
 	}
 }
+
+// TestHandlers has methods that answer requests of veb, which gives them `ctx`.
+func TestHandlers(t *testing.T) {
+	dir := vtest.Write(t, `
+-- v.mod --
+Module {
+	name: 'site'
+}
+-- veb/veb.v --
+module veb
+
+pub struct Result {}
+
+pub struct Context {}
+
+pub fn (mut ctx Context) text(s string) Result {
+	return Result{}
+}
+-- main.v --
+module main
+
+import veb
+
+struct App {}
+
+struct Context {
+	veb.Context
+}
+
+pub fn (mut app App) index() veb.Result {
+	return ctx.text('x')
+}
+
+pub fn (mut app App) show(id string) veb.Result {
+	return ctx.text(id)
+}
+
+pub fn (mut app App) declared(mut ctx Context) veb.Result {
+	return ctx.text('x')
+}
+
+pub fn (mut app App) other() veb.Result {
+	app.show('a')
+	app.show(mut ctx, 'a')
+	app.show(mut ctx, 1) // ERROR `+"`app.show` expects `string` for `id`, not `int`"+`
+	app.show(mut ctx) // ERROR `+"`app.show` expects 2 arguments, got 1"+`
+	app.declared(mut ctx)
+	return app.index(mut ctx)
+}
+
+fn main() {
+	mut app := App{}
+	app.index()
+}
+`)
+	verify(t, cache.New(vtest.Config()), filepath.Join(dir, "main.v"))
+}
+
+// TestMissingModule uses a module that is not there, which is the only thing to say.
+func TestMissingModule(t *testing.T) {
+	dir := vtest.Write(t, `
+-- main.v --
+module main
+
+import errno // ERROR cannot find module `+"`errno`"+`
+
+fn f() ! {
+	for key, value in errno.items() {
+		println(key.len + value.len)
+	}
+	x := errno.table['a']!
+	for k, v in x {
+		println(k.starts_with('a'))
+		println(v + 'a')
+	}
+	println(errno.einval)
+	println(errno.get().str())
+}
+
+fn main() {
+	f()!
+}
+`)
+	verify(t, cache.New(vtest.Config()), filepath.Join(dir, "main.v"))
+}
+
+// TestSameName has a generic method named like a private field, a function named like
+// a constant, and what a module lets others do with its private structs.
+func TestSameName(t *testing.T) {
+	dir := vtest.Write(t, `
+-- v.mod --
+Module {
+	name: 'demo'
+}
+-- main.v --
+module main
+
+import win
+
+struct App {
+	x int
+}
+
+struct Holder {
+	win.Base
+}
+
+fn main() {
+	mut w := win.Window{}
+	mut a := w.state[App]()
+	println(a.x)
+	println(w.list[0](3))
+	b := w.wrap().state[App]()
+	println(b.x)
+	println(w.items[0].y)
+	println(w.state) // ERROR field `+"`state`"+` is private
+	h := Holder{}
+	println(h.Base)
+	println(win.reset() + win.reset)
+	println(win.Env.make(3))
+	println(win.Env.hidden()) // ERROR function `+"`win.hidden`"+` is private
+	f := win.secret // only calls are refused
+	println(f())
+	println(win.secret()) // ERROR function `+"`win.secret`"+` is private
+}
+-- win/win.v --
+module win
+
+pub struct Item {
+pub:
+	y int
+}
+
+pub struct Window {
+	state voidptr = unsafe { nil }
+pub:
+	list  []fn (int) int
+	items []Item
+}
+
+pub fn (w &Window) state[T]() &T {
+	return unsafe { &T(w.state) }
+}
+
+pub fn (w &Window) wrap() &Window {
+	return unsafe { w }
+}
+
+struct Base {
+pub mut:
+	x int
+}
+
+fn secret() int {
+	return 1
+}
+
+pub const reset = 'a'
+
+pub fn reset() string {
+	return reset
+}
+
+struct Env {
+	x int
+}
+
+pub fn Env.make(i int) &Env {
+	return &Env{i}
+}
+
+fn Env.hidden() int {
+	return 1
+}
+`)
+	s := cache.New(vtest.Config())
+	verify(t, s, filepath.Join(dir, "main.v"))
+	verify(t, s, filepath.Join(dir, "win", "win.v"))
+}

@@ -116,6 +116,40 @@ func TestFilesComeAndGo(t *testing.T) {
 	if got := messages(made.WithDiskChanges([]string{added}), main); !slices.Equal(got, missing) {
 		t.Errorf("after deleting it: %q", got)
 	}
+
+	// The list of sources knows a file that was saved while it was open, and
+	// one that was deleted.
+	listed := func(s *cache.Snapshot) bool { return slices.Contains(s.Sources([]string{dir}), added) }
+	if !listed(open) {
+		t.Error("an unsaved file is not listed")
+	}
+	os.WriteFile(added, []byte("module extra\n"), 0o644)
+	saved := open.WithDiskChanges([]string{added})
+	if !listed(saved) || !listed(saved.WithClosed(added)) {
+		t.Error("a file saved while it was open is not listed")
+	}
+	os.Remove(added)
+	gone := saved.WithDiskChanges([]string{added})
+	if !listed(gone) || listed(gone.WithClosed(added)) {
+		t.Error("a file deleted while it was open is listed only until it is closed")
+	}
+
+	// Its folder is moved, and it is saved again where it was.
+	folder := filepath.Dir(added)
+	os.WriteFile(added, []byte("module extra\n"), 0o644)
+	there := s.WithDiskChanges([]string{added}).WithOpen(added, "module extra\n", 1)
+	if err := os.Rename(folder, folder+"_moved"); err != nil {
+		t.Fatal(err)
+	}
+	away := there.WithDiskChanges([]string{folder, folder + "_moved"})
+	if !listed(away) || listed(away.WithClosed(added)) {
+		t.Error("an open file whose folder moved is listed only until it is closed")
+	}
+	os.MkdirAll(folder, 0o755)
+	os.WriteFile(added, []byte("module extra\n"), 0o644)
+	if !listed(away.WithDiskChanges([]string{added}).WithClosed(added)) {
+		t.Error("a file saved again after its folder moved is not listed")
+	}
 }
 
 // TestFolders renames a folder and installs a module, of which editors do not tell.

@@ -88,7 +88,7 @@ fn main() {
 enum E { a b }
 fn main() {
 	e := E.a
-	match e { // ERROR this match does not cover `.b`. Add them or an `else {}` branch
+	match e { // ERROR this match does not cover `.b`. Add it or an `else {}` branch
 		.a {}
 	}
 }
@@ -606,4 +606,132 @@ fn main() {
 	println(no_return(1))
 	println(propagates() or { 1 })
 	println(passes_on(1) or { 1 })
+}
+-- mut_is_not_for_all.v --
+fn three() (int, int, int) {
+	return 1, 2, 3
+}
+fn pair() !(int, int) {
+	return 1, 2
+}
+fn main() {
+	a, mut b, c := three()
+	a = 1 // ERROR `a` is immutable: declare it with `mut` to assign to it
+	b = 1
+	c = 1 // ERROR `c` is immutable: declare it with `mut` to assign to it
+	if mut d, e := pair() {
+		d = 2
+		e = 2 // ERROR `e` is immutable: declare it with `mut` to assign to it
+		println(d + e)
+	}
+	println(a + b + c)
+}
+-- option_has_no_error.v --
+fn maybe() ?int {
+	return none
+}
+fn main() {
+	a := maybe() or {
+		println(err) // ERROR undefined name `err`: an option says nothing about why it is empty, only a result `!T` does
+		1
+	}
+	m := {
+		'a': 1
+	}
+	b := m['b'] or { err.msg().len } // ERROR undefined name `err`: an option says nothing about why it is empty, only a result `!T` does
+	if c := maybe() {
+		println(c)
+	} else {
+		println(err) // ERROR undefined name `err`: an option says nothing about why it is empty, only a result `!T` does
+	}
+	println(a + b)
+}
+-- optional_reference_to_text.v --
+struct Node {
+	name ?&string
+mut:
+	next &Node = unsafe { nil }
+}
+fn main() {
+	mut a := Node{
+		name: 'a' // ERROR field `name`: expected `?&string`, not `string`
+	}
+	a.next = Node{} // ERROR assignment: expected `&Node`, not `Node`
+	println(a)
+}
+-- nested_match_lacks.v --
+enum Color {
+	red
+	green
+	blue
+}
+fn main() {
+	c := Color.red
+	match c {
+		.red {}
+		.green, .blue {
+			match c { // ERROR this match does not cover `.blue`. Add it or an `else {}` branch
+				.green {}
+			}
+		}
+	}
+	match c {
+		.red {}
+		else {
+			match c { // ERROR this match does not cover `.red`. Add it or an `else {}` branch
+				.green {}
+				.blue {}
+			}
+		}
+	}
+	rows := {
+		'x': {
+			'n': 3
+		}
+	}
+	rows['x']['n'] = 5 // ERROR `rows` is immutable: declare it with `mut` to assign to it
+}
+-- handled_nowhere.v --
+fn check() !u64 {
+	return 1
+}
+
+fn main() {
+	x := check() // ERROR `check()` returns `!u64`: handle the error with an `or {}` block, or propagate it with `!`
+	f := fn [x] () u64 {
+		return x or { 1 }
+	}
+	println(f())
+}
+-- cast_is_no_reference.v --
+struct Epoll {
+	x int
+}
+
+type Un = Epoll | int
+
+fn main() {
+	mut u := Un(Epoll{})
+	mut e := &Epoll(unsafe { nil })
+	if mut u is Epoll {
+		e = u // ERROR assignment: expected `&Epoll`, not `Epoll`
+	}
+	println(e.x)
+}
+-- wrong_sign.v --
+fn g() !int {
+	return 1
+}
+
+fn h() ?int {
+	return 1
+}
+
+fn f() !int {
+	return g()? // ERROR `g()` returns a result: propagate it with `!`
+}
+
+fn main() {
+	println(f()!)
+	println(h()!) // ERROR `h()` returns an option: propagate it with `?`
 }

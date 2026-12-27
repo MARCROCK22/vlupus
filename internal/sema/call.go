@@ -10,6 +10,10 @@ import (
 func (c *checker) call(x *syntax.Call, want Type) Type {
 	var ft Type
 	var m *Member
+	c.callee = x.Fn
+	if ix, ok := x.Fn.(*syntax.Index); ok { // name[T]()
+		c.callee = ix.X
+	}
 	if sel, ok := x.Fn.(*syntax.Selector); ok {
 		ft, m = c.selector(sel, true)
 		recv := c.recv
@@ -89,6 +93,13 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 	return nil
 }
 
+// givesPage reports whether a method that returns t handles requests of veb, which
+// passes them the context `ctx` even if they do not declare it.
+func givesPage(t Type) bool {
+	n, ok := t.(*Named)
+	return ok && n.Name == "Result" && n.Mod == "veb"
+}
+
 // mutableReceiver reports a call that changes a variable declared without `mut`.
 func (c *checker) mutableReceiver(x syntax.Expr, method string) {
 	if c.info == nil {
@@ -124,6 +135,10 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 		c.info.calls = append(c.info.calls, CallInfo{x, obj, name, f})
 	} else if c.info != nil {
 		c.info.calls = append(c.info.calls, CallInfo{x, nil, name, f})
+	}
+	if obj != nil && obj.Kind == MethodObj && givesPage(f.Ret) && len(x.Args) > 0 && x.Args[0].Mut && (len(f.Params) == 0 || !f.Params[0].Mut) {
+		// Handlers can be called with the context that they do not declare.
+		f = &Fn{Params: append([]Param{{Name: "ctx", Mut: true}}, f.Params...), Variadic: f.Variadic, Ret: f.Ret}
 	}
 	if obj != nil && (obj.Kind == FnObj || obj.Kind == MethodObj) {
 		if obj.HasAttr("noreturn") || obj.Pkg == c.w.Builtin && (obj.Name == "panic" || obj.Name == "exit") {
@@ -280,7 +295,7 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 				c.errorf(a.X, "mut-argument", "`"+name+"` changes this argument, so pass it as `mut "+path(a.X)+"`")
 			}
 		}
-	} else if a.Mut {
+	} else if _, element := a.X.(*syntax.Index); a.Mut && !element { // V does not mind what list an element is of
 		c.mutable(a.X, "pass as `mut`")
 	}
 }

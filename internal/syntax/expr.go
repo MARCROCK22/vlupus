@@ -34,7 +34,7 @@ func (p *parser) exprRest(x Expr, prec int, appends bool) Expr {
 			}
 			x = p.selector(x)
 			continue
-		case k == LParen && !p.nl():
+		case k == LParen:
 			if q, ok := x.(*Postfix); ok && (q.Op == Inc || q.Op == Dec) {
 				return x
 			}
@@ -49,7 +49,7 @@ func (p *parser) exprRest(x Expr, prec int, appends bool) Expr {
 			}
 			x = p.index(x)
 			continue
-		case k == LBrace && !p.nl() && p.startsStructLit(x):
+		case k == LBrace && p.startsStructLit(x):
 			x = p.structLit(x)
 			continue
 		case p.inArrow && (k == KwOr || k == Not || k == Question):
@@ -69,6 +69,9 @@ func (p *parser) exprRest(x Expr, prec int, appends bool) Expr {
 				return x
 			}
 			p.next()
+			if (k == Inc || k == Dec) && p.k() == Dollar && p.attached() { // `x++$` in translated C
+				p.next()
+			}
 			x = &Postfix{exprNode{p.span(start)}, k, x}
 			continue
 		case k == KwAs:
@@ -82,7 +85,7 @@ func (p *parser) exprRest(x Expr, prec int, appends bool) Expr {
 			}
 			p.next()
 			var hi Expr
-			if p.startsExpr() {
+			if p.startsExpr() || p.inIndex && p.nl() && p.k() != RBrack && p.k() != RBrace && p.k() != EOF && !p.startsDecl() {
 				hi = p.expr(precOr)
 			}
 			x = &Range{exprNode{p.span(start)}, x, hi}
@@ -158,6 +161,14 @@ func (p *parser) continues(x Expr, prec int) bool {
 		return false
 	case Plus, Minus:
 		return p.indent(p.pos()) > p.indent(int32(x.Pos()))
+	case LParen: // the arguments may be one level deeper below the name
+		switch x.(type) {
+		case *Ident, *Selector:
+			return prec == precLowest && p.indent(p.pos()) > p.indent(int32(x.Pos()))
+		}
+		return false
+	case LBrace: // the fields may start on the next line
+		return p.hdr == noHeader && typeLike(x) && p.looksStructLit()
 	}
 	return k.precedence() != precLowest
 }
@@ -304,6 +315,9 @@ func (p *parser) call(fn Expr) Expr {
 				p.next()
 				continue
 			}
+			if p.startsExpr() && p.i > before { // V does not ask for the comma
+				continue
+			}
 			if p.k() != RParen && !p.nl() && p.k() != EOF {
 				p.unexpected("`,` or `)`")
 				if p.k() == LBrace || p.k() == RBrack {
@@ -332,6 +346,7 @@ func (p *parser) index(x Expr) Expr {
 	lifetimes := false
 	ix := &Index{X: x, Gated: p.next().Kind == HashLBrack}
 	p.within(func() {
+		p.inIndex = true
 		for p.k() != RBrack && p.k() != EOF && !p.startsDecl() {
 			before := p.i
 			if p.k() == DotDot {
@@ -345,6 +360,8 @@ func (p *parser) index(x Expr) Expr {
 			} else if p.k() == Lifetime {
 				p.next()
 				lifetimes = true
+			} else if (p.k() == KwShared || p.k() == KwAtomic) && p.peek(1).Kind == KwFn {
+				ix.Args = append(ix.Args, p.typ())
 			} else {
 				ix.Args = append(ix.Args, p.expr(precLowest))
 			}
@@ -486,7 +503,8 @@ func (p *parser) unary() Expr {
 		b := p.block()
 		return &Unsafe{exprNode{p.span(start)}, b}
 	case KwLock, KwRLock:
-		if n := p.peek(1).Kind; n == Dot || n.IsAssign() || n == RParen || n == Comma || n == LBrack {
+		if n := p.peek(1); n.Kind == Dot || n.Kind.IsAssign() || n.Kind == RParen || n.Kind == Comma || n.Kind == LBrack ||
+			n.Kind == LParen && n.Pos == p.tok().End { // a function called `lock`
 			return p.ident()
 		}
 		p.next()
@@ -665,9 +683,13 @@ func (p *parser) arrayExpr() Expr {
 	if end := p.matchingBracket(); end > 0 {
 		n := p.peek(end + 1)
 		empty := end == 1
-		if n.Pos == p.peek(end).End && !n.NL {
+		if n.Pos == p.peek(end).End && !n.NL && p.oneAtMost(end) {
 			switch n.Kind {
-			case Name, LBrack, Amp, Question, KwFn, KwShared, KwAtomic, KwStruct, KwUnion, AndAnd, Lifetime, KwMut:
+			case AndAnd: // `a == []&& b` compares, `[]&&T` is a type
+				if p.peek(end+2).Pos == n.End {
+					return p.typeExpr(p.typ())
+				}
+			case Name, LBrack, Amp, Question, KwFn, KwShared, KwAtomic, KwStruct, KwUnion, Lifetime, KwMut:
 				if empty || n.Kind != LBrack || p.typeAfterBrackets(end+1) {
 					return p.typeExpr(p.typ())
 				}
@@ -675,7 +697,7 @@ func (p *parser) arrayExpr() Expr {
 				if m := p.peek(end + 2); empty && m.Kind == Name && m.Pos == n.End {
 					return p.typeExpr(p.typ())
 				}
-			case LParen:
+			case LParen, KwTypeOf:
 				if empty {
 					return p.typeExpr(p.typ())
 				}
@@ -702,6 +724,22 @@ func (p *parser) arrayExpr() Expr {
 	}
 	a.Span = p.span(start)
 	return a
+}
+
+// oneAtMost reports whether the brackets at the cursor, which close end tokens
+// ahead, hold no list: those of `[2]T` and `[]T`.
+func (p *parser) oneAtMost(end int) bool {
+	for i := 1; i < end; i++ {
+		switch p.peek(i).Kind {
+		case Comma:
+			return false
+		case LBrack, LParen, LBrace, HashLBrack, AttrOpen:
+			if c := p.closing(i); c > i {
+				i = c
+			}
+		}
+	}
+	return true
 }
 
 // matchingBracket returns how many tokens ahead the bracket at the cursor closes.

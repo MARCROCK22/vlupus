@@ -29,6 +29,7 @@ func (c *checker) stmt(s syntax.Stmt) {
 		c.block(s)
 	case *syntax.For:
 		sc := c.open(s)
+		c.loops++ // `break` is also for the `or` of its header
 		if s.Init != nil {
 			c.stmt(s.Init)
 			for _, o := range sc.Vars { // the counter of a loop needs no `mut`
@@ -42,7 +43,6 @@ func (c *checker) stmt(s syntax.Stmt) {
 		if s.Post != nil {
 			c.stmt(s.Post)
 		}
-		c.loops++
 		c.block(s.Body)
 		c.loops--
 		c.close(sc)
@@ -132,7 +132,11 @@ func (c *checker) dropped(x syntax.Expr, r *Result) {
 }
 
 // unhandled reports a call whose result is used without looking at the error.
-func (c *checker) unhandled(x *syntax.Call, t Type) { c.unhandledAs(Error, x, t) }
+func (c *checker) unhandled(x *syntax.Call, t Type) {
+	if len(c.tparams) == 0 { // V does not ask for it in generic code
+		c.unhandledAs(Error, x, t)
+	}
+}
 
 func (c *checker) unhandledAs(sev Severity, x *syntax.Call, t Type) {
 	c.report(x, sev, "unhandled", "`"+calleeName(x)+"()` returns `"+c.fmt(t)+"`: handle the error with an `or {}` block, or propagate it with `"+
@@ -211,6 +215,10 @@ func (c *checker) define(s *syntax.DefineStmt) {
 		for i, r := range s.Rhs {
 			t := c.exprValued(r, nil)
 			c.elseless(r)
+			if _, ok := t.(*Result); ok && c.handledLater(s.Vars[i].Name) {
+				types[i] = t
+				continue
+			}
 			types[i] = c.initial(r, c.copied(r, t))
 		}
 	case len(s.Rhs) == 1:
@@ -241,9 +249,35 @@ func (c *checker) define(s *syntax.DefineStmt) {
 		if c.redefines(name) && !c.receiving {
 			c.errorf(v.Name, "redefined", "`"+name+"` is already defined, use `=` to assign to it")
 		}
-		o := c.bind(v.Name, VarObj, settle(types[i]), v.Mut || v.Kind == syntax.KwStatic || v.Kind == syntax.KwShared || v.Kind == syntax.KwAtomic)
+		o := c.bind(v.Name, VarObj, settle(types[i]), v.Mut || s.Vars[0].Mut || v.Kind == syntax.KwStatic || v.Kind == syntax.KwShared || v.Kind == syntax.KwAtomic)
 		o.Node = v
 	}
+}
+
+// handledLater reports whether the function goes on to handle the error that the
+// variable name was declared with: `x := f()` and then `x or {}` or `x!`.
+func (c *checker) handledLater(name *syntax.Ident) bool {
+	found := false
+	for _, s := range c.fn.body {
+		syntax.Walk(s, func(n syntax.Node) bool {
+			var x syntax.Expr
+			switch n := n.(type) {
+			case *syntax.FnLit, *syntax.FnDecl:
+				return false
+			case *syntax.OrExpr:
+				x = n.X
+			case *syntax.Postfix:
+				if n.Op == syntax.Not || n.Op == syntax.Question {
+					x = n.X
+				}
+			}
+			if id, ok := x.(*syntax.Ident); ok && id.Name == name.Name && id.Pos() > name.Pos() {
+				found = true
+			}
+			return !found
+		})
+	}
+	return found
 }
 
 // elseless reports an `if` that gives a value on one path only.
@@ -508,7 +542,7 @@ func (c *checker) forIn(s *syntax.ForIn) {
 		return
 	}
 	t := c.value(s.X, nil)
-	var key, val Type = Int, nil
+	var key, val Type // nil when it is not known what is iterated over
 	byRef := false
 	if _, isRange := s.X.(*syntax.Range); isRange {
 		val = settle(t)
@@ -521,9 +555,9 @@ func (c *checker) forIn(s *syntax.ForIn) {
 		}
 		switch u := deref(c.under(t)).(type) {
 		case *Array:
-			val, byRef = u.Elem, c.pointsTo(s.X, t)
+			key, val, byRef = Int, u.Elem, c.pointsTo(s.X, t)
 		case *Fixed:
-			val, byRef = u.Elem, c.pointsTo(s.X, t)
+			key, val, byRef = Int, u.Elem, c.pointsTo(s.X, t)
 		case *Map:
 			key, val, byRef = u.Key, u.Val, c.pointsTo(s.X, t)
 			if len(s.Vars) == 1 && s.Vars[0].Name.Name != "_" {
@@ -532,7 +566,7 @@ func (c *checker) forIn(s *syntax.ForIn) {
 		case *Basic:
 			switch {
 			case u == String:
-				val = U8
+				key, val = Int, U8
 			case isNumber(u):
 				c.errorf(s.X, "for", "cannot iterate over `"+c.fmt(t)+"`, use a range such as `0 .. n`")
 			case u == Bool:
@@ -540,6 +574,7 @@ func (c *checker) forIn(s *syntax.ForIn) {
 			}
 		case *Named:
 			if m, f := c.member(u, "next"); f == present {
+				key = Int
 				if fn, ok := m.Type.(*Fn); ok {
 					val, _ = unwrap(fn.Ret)
 				}
@@ -711,7 +746,7 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 			result = c.merge(result, t)
 		}
 	}
-	guards := 0
+	fails := false    // the condition of an earlier branch leaves an error
 	var before []cast // what follows from the earlier conditions being false
 	for i, b := range x.Branches {
 		live := project.Yes
@@ -745,13 +780,12 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 		c.narrow(before)
 		switch cond := b.Cond.(type) {
 		case nil:
-			if guards > 0 {
+			if fails {
 				c.magic("err", c.ierror())
 			}
 			join(b.Body)
 		case *syntax.Guard:
-			guards++
-			c.guard(cond)
+			fails = hasError(cond.X, c.guard(cond)) || fails
 			join(b.Body)
 		default:
 			c.condition(cond, "if")
@@ -814,7 +848,23 @@ func (c *checker) comptimeCond(x syntax.Expr) {
 	}
 }
 
-func (c *checker) guard(g *syntax.Guard) {
+// hasError reports whether `err` says why x, which has type t, gave no value. An
+// option does not tell.
+func hasError(x syntax.Expr, t Type) bool {
+	switch x := x.(type) {
+	case *syntax.Paren:
+		return hasError(x.X, t)
+	case *syntax.Index: // a missing key
+		_, isResult := t.(*Result)
+		return t == nil || isResult
+	case *syntax.Unary: // a closed channel
+		return true
+	}
+	return !isOption(t)
+}
+
+// guard types `a := x` in the condition of an if. It returns the type of x.
+func (c *checker) guard(g *syntax.Guard) Type {
 	t := c.value(g.X, nil)
 	if c.casts > 0 && path(g.X) != "" { // it may have been tested against none before
 		casts := c.casts
@@ -851,6 +901,7 @@ func (c *checker) guard(g *syntax.Guard) {
 		o := c.bind(v.Name, VarObj, settle(vt), v.Mut)
 		o.Node = v
 	}
+	return t
 }
 
 func (c *checker) condition(x syntax.Expr, where string) {
@@ -932,6 +983,10 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 		} else if len(casts) > 1 {
 			c.narrow([]cast{{path: p}})
 		}
+		outer := c.matched
+		if values := enumValues(b.Conds); p != "" && len(values) > 0 {
+			c.matched = &matched{p, values, outer}
+		}
 		if valued {
 			w := want
 			if w == nil {
@@ -948,6 +1003,7 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 		} else {
 			c.block(b.Body)
 		}
+		c.matched = outer
 		c.close(s)
 	}
 	if !hasElse && complete && !onType && !x.Comptime {
@@ -995,6 +1051,30 @@ func (c *checker) pattern(x syntax.Expr) *Object {
 
 func isEnumVal(x syntax.Expr) bool { _, ok := x.(*syntax.EnumVal); return ok }
 
+// matched holds the enum values that the branches of `match` around let an
+// expression have.
+type matched struct {
+	path   string
+	values []string
+	outer  *matched
+}
+
+// enumValues returns the names of the enum values that a branch is for, or nil if
+// it is for anything else.
+func enumValues(conds []syntax.Expr) (names []string) {
+	for _, x := range conds {
+		switch x := x.(type) {
+		case *syntax.EnumVal:
+			names = append(names, Plain(x.Name.Name))
+		case *syntax.Selector:
+			names = append(names, Plain(x.Sel.Name))
+		default:
+			return nil
+		}
+	}
+	return names
+}
+
 // exhaustive reports the enum values or variants a match forgets.
 func (c *checker) exhaustive(x *syntax.Match, subject Type, seen map[string]bool, tested []Type) {
 	n, ok := subject.(*Named)
@@ -1011,8 +1091,15 @@ func (c *checker) exhaustive(x *syntax.Match, subject Type, seen map[string]bool
 		if o.HasAttr("flag") || o.HasAttr("_allow_multiple_values") {
 			return
 		}
+		possible := func(string) bool { return true }
+		for m := c.matched; m != nil; m = m.outer {
+			if m.path == path(x.Subject) {
+				possible = func(name string) bool { return slices.Contains(m.values, name) }
+				break
+			}
+		}
 		for _, f := range c.w.info(o).fields {
-			if !seen[f.Name] {
+			if !seen[f.Name] && possible(f.Name) {
 				missing = append(missing, "`."+f.Name+"`")
 			}
 		}
@@ -1063,7 +1150,11 @@ func (c *checker) exhaustive(x *syntax.Match, subject Type, seen map[string]bool
 		list += " and " + strconv.Itoa(len(missing)-5) + " more"
 	}
 	at := syntax.Span{P: int32(x.Pos()), E: int32(x.Pos()) + int32(len("match"))}
-	c.errorf(at, "exhaustive", "this match does not cover "+list+". Add them or an `else {}` branch")
+	them := "them"
+	if len(missing) == 1 {
+		them = "it"
+	}
+	c.errorf(at, "exhaustive", "this match does not cover "+list+". Add "+them+" or an `else {}` branch")
 }
 
 // sameType is identical for the branches of a match, which may spell a type

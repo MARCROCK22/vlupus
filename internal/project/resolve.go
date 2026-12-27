@@ -17,6 +17,8 @@ type FS interface {
 	ReadFile(path string) (string, bool)
 	// List returns the names of the files of a directory, nil when it is missing.
 	List(dir string) []string
+	// Dirs returns the names of the directories in a directory, without links.
+	Dirs(dir string) []string
 }
 
 // Config is what an installation of V contributes to module lookup.
@@ -133,6 +135,38 @@ func OnDisk(path string) string {
 	return filepath.Join(OnDisk(parent), name)
 }
 
+// Real returns the place that the links in a path lead to, the junctions of Windows
+// included.
+func Real(path string) string {
+	for range 40 {
+		to := followed(path)
+		if to == path {
+			break
+		}
+		path = to
+	}
+	return path
+}
+
+// followed replaces the first link in a path by its target.
+func followed(path string) string {
+	for at := len(filepath.VolumeName(path)) + 1; at < len(path); at++ {
+		end := strings.IndexByte(path[at:], filepath.Separator)
+		if end < 0 {
+			end = len(path) - at
+		}
+		link := path[:at+end]
+		if to, err := os.Readlink(link); err == nil {
+			if !filepath.IsAbs(to) {
+				to = filepath.Join(filepath.Dir(link), to)
+			}
+			return Clean(filepath.Join(to, path[at+end:]))
+		}
+		at += end
+	}
+	return path
+}
+
 // Within reports whether path is dir or lies below it.
 func Within(path, dir string) bool {
 	return dir != "" && len(path) >= len(dir) && path[:len(dir)] == dir &&
@@ -140,9 +174,16 @@ func Within(path, dir string) bool {
 }
 
 // Manifest is the part of v.mod that affects lookup.
-type Manifest struct{ Name, BaseURL string }
+type Manifest struct {
+	Name, BaseURL string
+	Subdirs       []string // folders whose files belong to the module of the root
+}
 
-var manifestField = regexp.MustCompile(`(?m)\b(name|base_url)\s*:\s*['"]([^'"]*)['"]`)
+var (
+	manifestField = regexp.MustCompile(`(?m)\b(name|base_url)\s*:\s*['"]([^'"]*)['"]`)
+	subdirsField  = regexp.MustCompile(`(?m)^\s*subdirs\s*:\s*\[([^\]]*)\]`)
+	quoted        = regexp.MustCompile(`'([^'\n]+)'|"([^"\n]+)"`)
+)
 
 func readManifest(fs FS, dir string) (m Manifest, ok bool) {
 	src, ok := fs.ReadFile(filepath.Join(dir, "v.mod"))
@@ -156,7 +197,58 @@ func readManifest(fs FS, dir string) (m Manifest, ok bool) {
 			m.BaseURL = f[2]
 		}
 	}
+	if list := subdirsField.FindStringSubmatch(src); list != nil {
+		for _, q := range quoted.FindAllStringSubmatch(list[1], -1) {
+			m.Subdirs = append(m.Subdirs, q[1]+q[2])
+		}
+	}
 	return m, true
+}
+
+// sourceRoot returns the directory of the sources of the module whose v.mod is in
+// dir.
+func (m Manifest) sourceRoot(fs FS, dir string) string {
+	if m.BaseURL != "" {
+		if src := filepath.Join(dir, m.BaseURL); len(fs.List(src)) > 0 || len(fs.Dirs(src)) > 0 {
+			return src
+		}
+	}
+	return dir
+}
+
+// Spread returns the directory that stands for the module that the files of dir
+// belong to, and all the directories with files of that module. Both are dir alone
+// unless the `subdirs` of a v.mod make one module of several folders.
+func Spread(fs FS, dir string) (home string, dirs []string) {
+	root := Root(fs, dir)
+	if root == "" {
+		return dir, []string{dir}
+	}
+	m, _ := readManifest(fs, root)
+	if len(m.Subdirs) == 0 {
+		return dir, []string{dir}
+	}
+	home = m.sourceRoot(fs, root)
+	dirs = []string{home}
+	seen := map[string]bool{home: true}
+	var add func(d string)
+	add = func(d string) {
+		if seen[d] || slices.Contains(fs.List(d), "v.mod") {
+			return
+		}
+		seen[d] = true
+		dirs = append(dirs, d)
+		for _, n := range fs.Dirs(d) {
+			add(filepath.Join(d, n))
+		}
+	}
+	for _, sub := range m.Subdirs {
+		add(filepath.Join(home, filepath.FromSlash(sub)))
+	}
+	if !seen[dir] {
+		return dir, []string{dir}
+	}
+	return home, dirs
 }
 
 // Root returns the nearest directory at or above dir that holds a v.mod, or "".
@@ -253,10 +345,9 @@ func (r *Resolver) probe(base, mod string) string {
 		}
 	}
 	if slices.Contains(names, "v.mod") {
-		if m, ok := readManifest(r.FS, dir); ok && m.BaseURL != "" {
-			if src := filepath.Join(dir, m.BaseURL); r.hasSources(src) {
-				return src
-			}
+		m, _ := readManifest(r.FS, dir)
+		if src := m.sourceRoot(r.FS, dir); r.hasSources(src) {
+			return src
 		}
 	}
 	if len(r.Target.Sources(names)) > 0 {
@@ -277,22 +368,42 @@ func (r *Resolver) probe(base, mod string) string {
 
 var moduleClause = regexp.MustCompile(`(?m)^\s*module\s+([A-Za-z_]\w*)`)
 
+// SameModule reports whether a change to the text of a file leaves the imports that
+// find its directory as they were.
+func SameModule(path, old, src string) bool {
+	return moduleClause.FindString(old) == moduleClause.FindString(src) && filepath.Base(path) != "alias.v"
+}
+
 // onlyPrograms reports whether a directory holds no library.
 func (r *Resolver) onlyPrograms(dir string) bool {
 	if filepath.Base(dir) == "main" {
 		return false
 	}
-	for _, n := range r.Target.Sources(r.FS.List(dir)) {
-		if src, ok := r.FS.ReadFile(filepath.Join(dir, n)); ok {
-			if m := moduleClause.FindStringSubmatch(src); m != nil && m[1] != "main" {
-				return false
+	home, dirs := Spread(r.FS, dir)
+	if home != dir {
+		dirs = []string{dir}
+	}
+	for _, dir := range dirs {
+		for _, n := range r.Target.Sources(r.FS.List(dir)) {
+			if src, ok := r.FS.ReadFile(filepath.Join(dir, n)); ok {
+				if m := moduleClause.FindStringSubmatch(src); m != nil && m[1] != "main" {
+					return false
+				}
 			}
 		}
 	}
 	return true
 }
 
-func (r *Resolver) hasSources(dir string) bool { return len(r.Target.Sources(r.FS.List(dir))) > 0 }
+// hasSources reports whether a directory holds a module, in its own files or in
+// those of its subdirs.
+func (r *Resolver) hasSources(dir string) bool {
+	if len(r.Target.Sources(r.FS.List(dir))) > 0 {
+		return true
+	}
+	home, dirs := Spread(r.FS, dir)
+	return home == dir && slices.ContainsFunc(dirs, func(d string) bool { return len(r.Target.Sources(r.FS.List(d))) > 0 })
+}
 
 // Exists reports whether an import that Resolve does not find names a directory
 // with V files all the same: files for other platforms, or only tests.

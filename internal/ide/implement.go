@@ -55,7 +55,7 @@ func foreignInterfaces(s *cache.Snapshot, roots, files []string) []typeIn {
 		for _, im := range outlineOf(f).imports {
 			if k := (key{filepath.Dir(path), im}); !seen[k] {
 				seen[k] = true
-				if p := w.Package(w.Resolve(f.Unit(), im)); p != nil && !inside(roots, p.Dir) {
+				if p := w.Package(s.Import(path, im)); p != nil && !inside(roots, p.Dir) {
 					pkgs[p] = true
 				}
 			}
@@ -77,7 +77,7 @@ func containing(s *cache.Snapshot, files []string, words []string) []string {
 	keep := make([]bool, len(files))
 	cache.Parallel(len(files), func(i int) {
 		f := s.File(files[i])
-		keep[i] = f != nil && slices.ContainsFunc(words, func(w string) bool { return strings.Contains(f.Src, w) })
+		keep[i] = f != nil && slices.ContainsFunc(words, func(w string) bool { return mentions(f.Src, w) })
 	})
 	var out []string
 	for i, f := range files {
@@ -113,12 +113,8 @@ func having(ctx context.Context, s *cache.Snapshot, files []string, name string)
 type link struct{ iface, impl *sema.Object }
 
 // links pairs the members called name of the interfaces with those of the types
-// that implement them.
-func links(ctx context.Context, s *cache.Snapshot, roots []string, path, name string) []link {
-	files := s.Sources(roots)
-	if !slices.Contains(files, path) {
-		files = append(files, path)
-	}
+// that implement them, in some files under roots.
+func links(ctx context.Context, s *cache.Snapshot, roots, files []string, name string) []link {
 	types := having(ctx, s, files, name)
 	member := func(iface *sema.Object, w *sema.World) *sema.Object {
 		for _, m := range w.MembersOf(iface) {
@@ -148,9 +144,9 @@ func links(ctx context.Context, s *cache.Snapshot, roots []string, path, name st
 
 // shared pairs the fields called name of the variants of each sum type that lets
 // them be read without knowing the variant.
-func shared(ctx context.Context, s *cache.Snapshot, roots []string, name string) []link {
+func shared(ctx context.Context, s *cache.Snapshot, files []string, name string) []link {
 	var out []link
-	for _, t := range having(ctx, s, s.Sources(roots), name) {
+	for _, t := range having(ctx, s, files, name) {
 		if t.obj.Kind != sema.SumObj {
 			continue
 		}
@@ -167,13 +163,14 @@ func shared(ctx context.Context, s *cache.Snapshot, roots []string, name string)
 // family returns o with what must keep the same name: what other platforms have in
 // its place, and the members that let types implement the interfaces they do. With
 // sums, also the fields that are read through a sum type.
-func family(ctx context.Context, s *cache.Snapshot, roots []string, path string, o *sema.Object, sums bool) []*sema.Object {
+func family(ctx context.Context, s *cache.Snapshot, roots []string, o *sema.Object, sums bool) []*sema.Object {
 	var all []link
 	if o.Kind == sema.MethodObj || o.Kind == sema.FieldObj {
-		all = links(ctx, s, roots, path, o.Name)
-	}
-	if sums {
-		all = append(all, shared(ctx, s, roots, o.Name)...)
+		files := related(s, roots, o)
+		all = links(ctx, s, roots, files, o.Name)
+		if sums {
+			all = append(all, shared(ctx, s, files, o.Name)...)
+		}
 	}
 	out := []*sema.Object{o}
 	add := func(x *sema.Object) {
@@ -218,7 +215,7 @@ func Implementations(ctx context.Context, s *cache.Snapshot, roots []string, pat
 	o := u.Obj
 	switch {
 	case o.Kind == sema.MethodObj || o.Kind == sema.FieldObj:
-		for _, l := range links(ctx, s, roots, path, o.Name) {
+		for _, l := range links(ctx, s, roots, related(s, roots, o), o.Name) {
 			if l.iface.Same(o) {
 				found = append(found, l.impl)
 			} else if l.impl.Same(o) {
@@ -230,13 +227,13 @@ func Implementations(ctx context.Context, s *cache.Snapshot, roots []string, pat
 		if len(members) == 0 {
 			return nil
 		}
-		for _, t := range having(ctx, s, s.Sources(roots), members[0].Name) {
+		for _, t := range having(ctx, s, related(s, roots, o), members[0].Name) {
 			if !t.isInterface() && t.w.Implements(t.pkg, t.obj, o) {
 				found = append(found, t.obj)
 			}
 		}
 	case o.Kind.IsType():
-		files := s.Sources(roots)
+		files := related(s, roots, o)
 		w, pkg, _ := s.PackageOf(o.Unit.Path)
 		for _, i := range append(foreignInterfaces(s, roots, files), typesOf(ctx, s, containing(s, files, []string{"interface"}))...) {
 			if i.isInterface() && len(i.w.MembersOf(i.obj)) > 0 && w.Implements(pkg, o, i.obj) {

@@ -2,6 +2,7 @@ package project
 
 import (
 	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -18,40 +19,61 @@ type Module struct {
 func (r *Resolver) Modules(importerDir string) []Module {
 	var out []Module
 	seen := map[string]bool{}
-	add := func(base string) {
-		if base == "" {
-			return
-		}
-		filepath.WalkDir(base, func(p string, d fs.DirEntry, err error) error {
-			if err != nil {
-				return nil
+	// installed is how many levels of a folder of installed modules may hold links.
+	var walk func(dir, path string, installed int)
+	walk = func(dir, path string, installed int) {
+		if path != "" {
+			if home, _ := Spread(r.FS, dir); home != dir { // a part of the module above
+				return
 			}
-			if !d.IsDir() {
-				return nil
+			if slices.Contains(r.FS.List(dir), "v.mod") {
+				m, _ := readManifest(r.FS, dir)
+				dir = m.sourceRoot(r.FS, dir)
 			}
-			if name := d.Name(); p != base && (SkipDir(name) || name == "tests" || name == "examples" || !moduleName(name)) {
-				return filepath.SkipDir
-			}
-			rel, err := filepath.Rel(base, p)
-			if err != nil || rel == "." || len(r.Target.Sources(r.FS.List(p))) == 0 || r.onlyPrograms(p) {
-				return nil
-			}
-			path := strings.ReplaceAll(rel, string(filepath.Separator), ".")
-			if !seen[path] {
+			if !seen[path] && r.hasSources(dir) && !r.onlyPrograms(dir) {
 				seen[path] = true
-				out = append(out, Module{path, p})
+				out = append(out, Module{path, dir})
 			}
-			return nil
-		})
+			path += "."
+		}
+		enter := func(name, dir string, installed int) {
+			if !SkipDir(name) && name != "tests" && name != "examples" && moduleName(name) {
+				walk(dir, path+name, installed)
+			}
+		}
+		for _, name := range r.FS.Dirs(dir) {
+			enter(name, filepath.Join(dir, name), installed-1)
+		}
+		if installed > 0 {
+			for _, name := range links(dir) {
+				enter(name, Real(filepath.Join(dir, name)), 0)
+			}
+		}
 	}
-	add(Root(r.FS, importerDir))
+	if root := Root(r.FS, importerDir); root != "" {
+		walk(root, "", 0)
+	}
 	if r.VRoot != "" {
-		add(filepath.Join(r.VRoot, "vlib"))
+		walk(filepath.Join(r.VRoot, "vlib"), "", 0)
 	}
 	for _, dir := range r.VModules {
-		add(dir)
+		walk(Real(dir), "", 2) // module and author.module
 	}
 	return out
+}
+
+// links returns the names of the links to directories in a directory. `v link` makes
+// one for a module that is being worked on.
+func links(dir string) (names []string) {
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		if e.Type()&(fs.ModeSymlink|fs.ModeIrregular) != 0 {
+			if st, err := os.Stat(filepath.Join(dir, e.Name())); err == nil && st.IsDir() {
+				names = append(names, e.Name())
+			}
+		}
+	}
+	return names
 }
 
 func moduleName(s string) bool {

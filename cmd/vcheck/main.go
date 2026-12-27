@@ -19,6 +19,7 @@ import (
 	"vpls/internal/cache"
 	"vpls/internal/project"
 	"vpls/internal/sema"
+	"vpls/internal/syntax"
 )
 
 func main() {
@@ -60,10 +61,17 @@ func main() {
 					continue
 				}
 				in := s.Check(p)
-				if in == nil || len(f.Unit().File.Errors) > 0 {
+				if in == nil {
 					continue
 				}
-				for _, d := range in.Diags {
+				diags := in.Diags
+				if errs := f.Unit().File.Errors; len(errs) > 0 { // the rest may follow from these
+					diags = nil
+					for _, e := range errs {
+						diags = append(diags, sema.Diag{Span: syntax.Span{P: e.Pos, E: e.End}, Severity: sema.Error, Code: "syntax", Msg: e.Msg})
+					}
+				}
+				for _, d := range diags {
 					if d.Severity != sema.Error && !*warnings || *only != "" && d.Code != *only {
 						continue
 					}

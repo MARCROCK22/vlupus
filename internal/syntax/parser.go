@@ -23,19 +23,23 @@ const (
 )
 
 type parser struct {
-	src    string
-	toks   []Token
-	i      int
-	errs   []Error
-	hdr    header
-	inEnum bool // parsing an enum field value
-	inMap  bool // parsing a map literal value
-	inInit bool // a constant or field default, which a keyword on the next line ends
-	inList bool // elements of an array literal, separated by blanks
+	src     string
+	toks    []Token
+	i       int
+	errs    []Error
+	hdr     header
+	inEnum  bool // parsing an enum field value
+	inMap   bool // parsing a map literal value
+	inInit  bool // a constant or field default, which a keyword on the next line ends
+	inList  bool // elements of an array literal, separated by blanks
+	inIndex bool // between the brackets of an index, where a range may span lines
+	inDecls bool // the next block holds declarations: those of a file inside `$if`
 	// inArrow is set for the operand of `<-`.
 	inArrow bool
-	depth   int
-	closes  []int32 // the closing token of each opening one, made on demand
+	// generated is set in an `@[generated]` module, where types may have any name.
+	generated bool
+	depth     int
+	closes    []int32 // the closing token of each opening one, made on demand
 }
 
 const (
@@ -129,10 +133,10 @@ func (p *parser) skipSemis() {
 
 // within runs f as if outside of any header, as inside brackets.
 func (p *parser) within(f func()) {
-	h, e, m, in, li, ar := p.hdr, p.inEnum, p.inMap, p.inInit, p.inList, p.inArrow
-	p.hdr, p.inEnum, p.inMap, p.inInit, p.inList, p.inArrow = noHeader, false, false, false, false, false
+	h, e, m, in, li, ix, ar := p.hdr, p.inEnum, p.inMap, p.inInit, p.inList, p.inIndex, p.inArrow
+	p.hdr, p.inEnum, p.inMap, p.inInit, p.inList, p.inIndex, p.inArrow = noHeader, false, false, false, false, false, false
 	f()
-	p.hdr, p.inEnum, p.inMap, p.inInit, p.inList, p.inArrow = h, e, m, in, li, ar
+	p.hdr, p.inEnum, p.inMap, p.inInit, p.inList, p.inIndex, p.inArrow = h, e, m, in, li, ix, ar
 }
 
 func (p *parser) withHeader(h header, f func()) {
@@ -217,12 +221,48 @@ func (p *parser) startsDecl() bool {
 		return p.peek(1).Kind == Name
 	case AttrOpen:
 		return true
+	case LBrack:
+		return p.oldAttr()
+	}
+	return false
+}
+
+// oldAttr reports whether the bracket that comes next opens an attribute written as
+// it was in older versions of V, [inline]. It must have the line for itself, and a
+// declaration after it.
+func (p *parser) oldAttr() bool {
+	if p.k() != LBrack || !p.atColumn0() {
+		return false
+	}
+	depth := 0
+	for j := 0; j < 100; j++ {
+		switch p.peek(j).Kind {
+		case LBrack, AttrOpen:
+			depth++
+		case RBrack:
+			if depth--; depth > 0 {
+				continue
+			}
+			n := p.peek(j + 1)
+			if !n.NL {
+				return false
+			}
+			switch n.Kind {
+			case KwFn, KwPub, KwStruct, KwEnum, KwUnion, KwType, KwConst, KwInterface, AttrOpen:
+				return true
+			case LBrack: // one more
+			default:
+				return false
+			}
+		case LBrace, EOF:
+			return false
+		}
 	}
 	return false
 }
 
 func (p *parser) attrs() (out []*Attr) {
-	for p.k() == AttrOpen {
+	for p.k() == AttrOpen || p.k() == LBrack && p.oldAttr() {
 		start := p.pos()
 		p.next()
 		a := &Attr{}
@@ -346,6 +386,9 @@ func (p *parser) topLevel() Stmt {
 		if p.peek(1).Kind == Name || p.peek(1).Kind.IsKeyword() || p.peek(1).NL {
 			p.next()
 			m := &ModuleDecl{Attrs: attrs, Name: p.name("module name")}
+			for _, a := range attrs {
+				p.generated = p.generated || p.src[a.P:a.E] == "@[generated]"
+			}
 			m.Span = p.span(start)
 			return m
 		}
@@ -421,7 +464,11 @@ func (p *parser) isFnDecl() bool {
 }
 
 func (p *parser) declBlock() *Block {
-	return p.blockOf(p.topLevel)
+	old := p.inDecls
+	p.inDecls = true
+	b := p.blockOf(p.topLevel)
+	p.inDecls = old
+	return b
 }
 
 func (p *parser) importDecl() Stmt {
@@ -742,9 +789,13 @@ func (p *parser) fields(isInterface bool) (fields []*Field, methods []*FnDecl) {
 		if len(attrs) > 0 {
 			from = attrs[0].P
 		}
+		if v, t := p.peek(1), p.peek(2); p.k() == KwVolatile && !v.NL && (v.Kind == Name || v.Kind.IsKeyword()) && !t.NL &&
+			t.Kind != Semi && t.Kind != RBrace && t.Kind != Assign && t.Kind != AttrOpen && t.Kind != EOF {
+			p.next() // `volatile a int`, but not the field `volatile int`
+		}
 		f := &Field{Mut: mut, Pub: pub, Attrs: attrs}
 		t, n := p.tok(), p.peek(1)
-		named := t.Kind == Name || t.Kind.IsKeyword() && (t.Kind != KwFn || n.Kind == Name) && t.Kind != KwStruct
+		named := t.Kind == Name || t.Kind.IsKeyword() && (t.Kind != KwFn || n.Kind != LParen) && (t.Kind != KwStruct || n.Kind != LBrace)
 		switch {
 		case isInterface && named && (n.Kind == LParen || n.Kind == LBrack && n.Pos == t.End && p.peek(3).Kind != Dot) &&
 			(n.Kind == LParen || !isTypeName(p.text(t))):
@@ -759,9 +810,18 @@ func (p *parser) fields(isInterface bool) (fields []*Field, methods []*FnDecl) {
 			n.Kind == Comma || n.Kind == EOF || n.Kind == LBrack && n.Pos == t.End):
 			f.Name = p.ident()
 			f.Type = p.typ()
+			if p.k() == LBrack && !p.nl() { // old code
+				from := p.pos()
+				if end := p.matchingBracket(); end > 0 {
+					p.i += end + 1
+				} else {
+					p.next()
+				}
+				p.errorAt(from, p.prevEnd(), "attributes are written `@[...]`")
+			}
 		case named || t.Kind == Amp:
 			f.Type = p.typ()
-			if x, ok := f.Type.(*Ident); ok && !isTypeName(x.Name) {
+			if x, ok := f.Type.(*Ident); ok && !isTypeName(x.Name) && !p.generated {
 				// `count` alone: the type has not been typed yet.
 				f.Name = x
 				f.Type = &BadExpr{exprNode{Span{x.E, x.E}}}
@@ -985,7 +1045,8 @@ func (p *parser) param() *Param {
 				break
 			}
 			// In `shared []T` it is the name.
-			if n := p.peek(1).Kind; k == KwShared && (n == LBrack || n == Amp || n == Question) {
+			if n := p.peek(1); k == KwShared && (n.Kind == LBrack || n.Kind == Amp || n.Kind == Question ||
+				p.peek(2).Kind == LBrack && p.peek(2).Pos == n.End) { // shared map[K]V
 				break
 			}
 			q.Mut = q.Mut || k != KwVolatile
@@ -993,6 +1054,15 @@ func (p *parser) param() *Param {
 			continue
 		}
 		break
+	}
+	if n := p.peek(1); p.k() == Ellipsis && n.Kind == Name && !basicTypes[p.text(n)] && p.startsTypeAt(2) { // fn C.f(...values voidptr)
+		start := p.pos()
+		p.next()
+		q.Name = p.ident()
+		x := p.typ()
+		q.Type = &PrefixType{exprNode{p.span(start)}, Ellipsis, x}
+		q.Span = p.span(from)
+		return q
 	}
 	t, n := p.tok(), p.peek(1)
 	named := t.Kind == Name || t.Kind.IsKeyword() && t.Kind != KwFn && t.Kind != KwStruct && t.Kind != KwNone
@@ -1022,8 +1092,10 @@ func (p *parser) param() *Param {
 
 // Types.
 
-func (p *parser) startsType() bool {
-	switch p.k() {
+func (p *parser) startsType() bool { return p.startsTypeAt(0) }
+
+func (p *parser) startsTypeAt(n int) bool {
+	switch p.peek(n).Kind {
 	case Name, Amp, AndAnd, Question, Not, LBrack, LParen, Ellipsis, Dollar, Star, Lifetime,
 		KwFn, KwStruct, KwShared, KwAtomic, KwTypeOf, KwNone, KwUnion, KwVolatile, KwMut, KwType:
 		return true
@@ -1182,7 +1254,7 @@ func (p *parser) typePath(x Expr) Expr {
 			}
 			sel := p.ident()
 			x = &Selector{exprNode{p.span(start)}, x, sel}
-		case p.k() == LBrack && p.attached():
+		case p.k() == LBrack && p.attached() && p.peek(1).Kind != KwIf: // [2]T[if a { b } else { c }] is a value
 			p.next()
 			ix := &Index{X: x}
 			for p.k() != RBrack && p.k() != EOF {
@@ -1224,6 +1296,8 @@ func (p *parser) block() *Block { return p.blockOf(p.stmt) }
 func (p *parser) blockOf(stmt func() Stmt) *Block {
 	b := &Block{RBrace: -1}
 	b.P = p.pos()
+	decls := p.inDecls // only for this block, not for those inside it
+	p.inDecls = false
 	if !p.want(LBrace) {
 		b.P, b.E = p.prevEnd(), p.prevEnd()
 		return b
@@ -1236,7 +1310,7 @@ func (p *parser) blockOf(stmt func() Stmt) *Block {
 				p.next()
 				return
 			}
-			if p.k() == EOF || p.startsDecl() {
+			if p.k() == EOF || !decls && p.startsDecl() {
 				p.errorAt(b.P, b.P+1, "this `{` is never closed")
 				return
 			}
@@ -1352,7 +1426,9 @@ func (p *parser) stmt() Stmt {
 			return &LabelStmt{stmtNode{p.span(start)}, id}
 		}
 	}
-	return p.simpleStmt(true)
+	s := p.simpleStmt(true)
+	p.attrsInline() // a = b @[freed]
+	return s
 }
 
 // looksMapLit tells the map literal `{'a': 1}` from a block.

@@ -150,10 +150,10 @@ func Rename(ctx context.Context, s *cache.Snapshot, roots []string, path string,
 		return &Renaming{}, nil
 	}
 	r := renamer{ctx, s, roots, path, name}
-	out, err := r.rename(family(ctx, s, roots, path, u.Obj, false))
+	out, err := r.rename(family(ctx, s, roots, u.Obj, false))
 	if err != nil && u.Obj.Kind == sema.FieldObj {
 		// The field may be read through a sum type, whose variants all have it.
-		if wider, e := r.rename(family(ctx, s, roots, path, u.Obj, true)); e == nil {
+		if wider, e := r.rename(family(ctx, s, roots, u.Obj, true)); e == nil {
 			out, err = wider, nil
 		}
 	}
@@ -189,14 +189,17 @@ func (r *renamer) rename(all []*sema.Object) (*Renaming, error) {
 			return nil, err
 		}
 		files = append(files, candidates(r.s, r.roots, r.path, o, func(src string) bool {
-			return strings.Contains(src, old) || hasTemplate(src)
+			return mentions(src, old) || hasTemplate(src)
 		})...)
 		affected = append(affected, candidates(r.s, r.roots, r.path, o, func(src string) bool {
-			return strings.Contains(src, old) || strings.Contains(src, r.name)
+			return mentions(src, old) || mentions(src, r.name)
 		})...)
 	}
 	slices.Sort(files)
 	slices.Sort(affected)
+	if len(affected) > many {
+		r = &renamer{r.ctx, r.s.Aside(), r.roots, r.path, r.name}
+	}
 	refs, doubts := uses(r.ctx, r.s, slices.Compact(files), all, true)
 	out := &Renaming{Edits: map[*cache.File][]Edit{}, Doubts: doubts}
 	for _, ref := range refs {
@@ -246,7 +249,8 @@ func (v *view) conflict(o *sema.Object, name string) error {
 		}
 		return nil
 	}
-	if x := o.Pkg.Lookup(name); x != nil && (x.Kind == sema.ConstObj) == (o.Kind == sema.ConstObj) {
+	if x := o.Pkg.Lookup(name); x != nil && (x.Kind == sema.ConstObj) == (o.Kind == sema.ConstObj) ||
+		o.Kind != sema.ConstObj && o.Pkg.Function(name) != nil {
 		return taken
 	}
 	if x := v.in.World.Builtin.Lookup(name); x != nil && o.Pkg.Dir != v.in.World.Builtin.Dir && (x.Kind == o.Kind || x.Kind.IsType() && o.Kind.IsType()) {
@@ -307,14 +311,15 @@ func (r *renamer) apply(edits map[*cache.File][]Edit) (*cache.Snapshot, shifts) 
 func (r *renamer) implements(renamed []*sema.Object, after *cache.Snapshot, moved shifts) (notes []string) {
 	type pair struct{ iface, impl declared }
 	known := map[pair]bool{}
-	for _, l := range links(r.ctx, r.s, r.roots, r.path, renamed[0].Name) {
+	files := related(r.s, r.roots, renamed[0])
+	for _, l := range links(r.ctx, r.s, r.roots, files, renamed[0].Name) {
 		known[pair{moved.of(l.iface), moved.of(l.impl)}] = true
 	}
 	ours := map[declared]bool{}
 	for _, o := range renamed {
 		ours[moved.of(o)] = true
 	}
-	for _, l := range links(r.ctx, after, r.roots, r.path, r.name) {
+	for _, l := range links(r.ctx, after, r.roots, files, r.name) {
 		p := pair{shifts{}.of(l.iface), shifts{}.of(l.impl)}
 		if (ours[p.iface] || ours[p.impl]) && !known[p] {
 			owner := after.World(after.Config.Target).OwnerOf(l.impl)

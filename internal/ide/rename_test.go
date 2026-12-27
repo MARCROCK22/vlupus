@@ -62,6 +62,22 @@ fn main() {
 	println(a + total())
 }
 `, "total", "no longer mean the same in main.v:4"},
+		{"constant named like a function", `
+-- main.v --
+const same| = 3
+fn same() int { return same + 1 }
+fn main() {
+	println(same() + same)
+}
+`, "limit", "main.v:1: const limit = 3\nmain.v:2: fn same() int { return limit + 1 }\nmain.v:4: \tprintln(same() + limit)"},
+		{"function named like a constant", `
+-- main.v --
+const same = 3
+fn same|() int { return same + 1 }
+fn main() {
+	println(same() + same)
+}
+`, "limit", "main.v:2: fn limit() int { return same + 1 }\nmain.v:4: \tprintln(limit() + same)"},
 		{"printing", `
 -- main.v --
 struct User {}
@@ -254,12 +270,17 @@ Module {}
 @include 'header'
 -- templates/header.html --
 <h1>@{app.title}</h1>
--- app.v --
-struct App { title| string }
+-- shop/shop.v --
+module shop
+pub struct App { pub: title| string }
 -- web/web.v --
 module web
-fn (app &int) index() int { return $veb.html() }
-`, "name", "app.v:1: struct App { name string }\n? header.html:1"},
+import shop
+fn (app &shop.App) index() int { return $veb.html() }
+-- other/other.v --
+module other
+fn index(app int) int { return $veb.html() }
+`, "name", "shop.v:2: pub struct App { pub: name string }\n? header.html:1"},
 		{"offset", `
 -- main.v --
 struct Foo {

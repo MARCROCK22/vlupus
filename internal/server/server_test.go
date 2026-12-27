@@ -1095,3 +1095,114 @@ func TestManifest(t *testing.T) {
 		t.Errorf("it was taken for V: %v %v", d, folds)
 	}
 }
+
+// TestSubdirs has a module whose files are in several folders.
+func TestSubdirs(t *testing.T) {
+	c := start(t, `
+-- v.mod --
+Module {
+	name: 'site'
+	subdirs: ['repo']
+}
+-- main.v --
+module main
+
+fn main() {
+	println(open_repo('x').name)
+}
+
+fn own() int {
+	return 1
+}
+-- repo/repo.v --
+module main
+
+struct Repo {
+	name string
+}
+
+fn open_repo(name string) Repo {
+	return Repo{
+		name: name
+	}
+}
+-- repo/deep/deep_test.v --
+module main
+
+fn test_repo() {
+	assert open_repo('y').name == 'y' && own() == 1
+}
+`, nil)
+	files := []string{"main.v", "repo/repo.v", "repo/deep/deep_test.v"}
+	for _, f := range append(files, "v.mod") {
+		c.open(f)
+	}
+	for _, f := range files {
+		c.problems(f)
+	}
+	c.equal("definition", c.locations("textDocument/definition", c.at("main.v", "open|_repo")), []string{"repo/repo.v:7:open_repo"})
+	c.equal("references", c.locations("textDocument/references", with(c.at("main.v", "open|_repo"), "context", map[string]any{"includeDeclaration": true})),
+		[]string{"main.v:4:open_repo", "repo/deep/deep_test.v:4:open_repo", "repo/repo.v:7:open_repo"})
+	changed, err := c.rename("repo/repo.v", "\tna|me string\n", "title")
+	if err != nil || !strings.Contains(changed["main.v"], "('x').title") || !strings.Contains(changed["repo/deep/deep_test.v"], "('y').title") {
+		t.Errorf("rename: %v, %v", changed, err)
+	}
+
+	c.edit("repo/repo.v", "fn open_repo", "fn get_repo")
+	c.problems("main.v", "4: undefined name `open_repo`")
+	c.problems("repo/deep/deep_test.v", "4: undefined name `open_repo`")
+	c.edit("repo/repo.v", "fn get_repo", "fn open_repo")
+	c.problems("main.v")
+
+	c.edit("v.mod", "['repo']", "[]")
+	c.problems("main.v", "4: undefined name `open_repo`")
+	c.problems("repo/repo.v")
+	c.edit("v.mod", "[]", "['repo']")
+	for _, f := range files {
+		c.problems(f)
+	}
+
+	// A folder that appears belongs to the module too.
+	added := filepath.Join(c.dir, "repo", "late", "late.v")
+	c.edit("main.v", "return 1", "return late()")
+	c.problems("main.v", "8: undefined name `late`")
+	os.MkdirAll(filepath.Dir(added), 0o755)
+	os.WriteFile(added, []byte("module main\n\nfn late() int {\n\treturn 2\n}\n"), 0o644)
+	c.notify("workspace/didChangeWatchedFiles", map[string]any{"changes": []any{map[string]any{"uri": c.uri("repo/late/late.v"), "type": 1}}})
+	c.problems("main.v")
+}
+
+// TestLinkedModule works on a module that `v link` installed.
+func TestLinkedModule(t *testing.T) {
+	c := start(t, `
+-- lib/v.mod --
+Module { name: 'lib' }
+-- lib/lib.v --
+module lib
+
+pub fn one() int {
+	return 1
+}
+-- app/v.mod --
+Module { name: 'app' }
+-- app/main.v --
+module main
+
+import mylib
+
+fn main() {
+	println(mylib.one())
+}
+`, nil)
+	modules := filepath.Join(c.dir, "no_modules") // the $VMODULES of start
+	os.MkdirAll(modules, 0o755)
+	if err := os.Symlink(filepath.Join(c.dir, "lib"), filepath.Join(modules, "mylib")); err != nil {
+		t.Skip(err)
+	}
+	c.open("app/main.v")
+	c.problems("app/main.v")
+	c.open("lib/lib.v")
+	c.equal("definition", c.locations("textDocument/definition", c.at("app/main.v", "mylib.o|ne")), []string{"lib/lib.v:3:one"})
+	c.edit("lib/lib.v", "fn one", "fn two") // not saved
+	c.problems("app/main.v", "6: module `mylib` has no `one`")
+}

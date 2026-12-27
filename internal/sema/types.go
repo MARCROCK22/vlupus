@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"vpls/internal/project"
 )
 
 // Type is the type of an expression. A nil Type is unknown.
@@ -316,9 +318,9 @@ func identical(a, b Type) bool {
 }
 
 // samePackage reports whether two keys stand for the same module: a program or
-// test, whose key is a file, is one with the rest of its directory.
+// test, whose key is a file, is one with the module it is in.
 func samePackage(a, b string) bool {
-	return a == b || filepath.Dir(a) == b || filepath.Dir(b) == a
+	return a == b || filepath.Ext(a) == ".v" && project.Within(a, b) || filepath.Ext(b) == ".v" && project.Within(b, a)
 }
 
 func identicalAll(a, b []Type) bool {

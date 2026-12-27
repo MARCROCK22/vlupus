@@ -29,6 +29,7 @@ type File struct {
 	Src     string
 	Version int32
 	Open    bool // the editor owns it
+	unsaved bool // it is open and not on the disk
 
 	parse   sync.Once
 	unit    atomic.Pointer[sema.Unit]
@@ -36,6 +37,15 @@ type File struct {
 	lines   *text.Lines
 	outline sync.Once
 	decls   any
+}
+
+// again returns another File with the same text, and what is known of it.
+func (f *File) again() *File {
+	n := &File{Path: f.Path, Src: f.Src, Version: f.Version, Open: f.Open, unsaved: f.unsaved}
+	if u := f.unit.Load(); u != nil {
+		n.parse.Do(func() { n.unit.Store(u) })
+	}
+	return n
 }
 
 // Unit returns the parsed file.
@@ -85,6 +95,12 @@ func newListing() *listing {
 	return &listing{modules: map[string][]project.Module{}, sources: map[string][]string{}}
 }
 
+// spread is a module whose files are in several directories.
+type spread struct {
+	home string // the directory that stands for it
+	dirs []string
+}
+
 type lazy[T any] struct {
 	once sync.Once
 	v    T
@@ -108,8 +124,10 @@ type Snapshot struct {
 
 	disk    *listing
 	mu      sync.Mutex
-	files   map[string]*File // nil for a file that does not exist
-	dirs    map[string][]string
+	files   map[string]*File    // nil for a file that does not exist
+	dirs    map[string][]string // the files in a directory
+	folders map[string][]string // the directories in it
+	spreads map[string]spread   // by directory
 	pkgs    map[pkgKey]*lazy[*sema.Package]
 	imports map[importKey]string
 	// spellings has directories by any of their capitalizations.
@@ -121,7 +139,8 @@ type Snapshot struct {
 // New returns a snapshot with no open files.
 func New(cfg project.Config) *Snapshot {
 	return &Snapshot{
-		disk: newListing(), Config: cfg, files: map[string]*File{}, dirs: map[string][]string{}, pkgs: map[pkgKey]*lazy[*sema.Package]{},
+		disk: newListing(), Config: cfg, files: map[string]*File{}, dirs: map[string][]string{}, folders: map[string][]string{},
+		spreads: map[string]spread{}, pkgs: map[pkgKey]*lazy[*sema.Package]{},
 		imports: map[importKey]string{}, spellings: &sync.Map{}, worlds: map[project.Target]*lazy[*sema.World]{}, infos: map[string]*lazy[*sema.Info]{},
 	}
 }
@@ -138,27 +157,74 @@ func (s *Snapshot) clone() *Snapshot {
 		}
 	}
 	return &Snapshot{
-		ID: s.ID + 1, disk: s.disk, Config: s.Config, files: maps.Clone(s.files), dirs: maps.Clone(s.dirs), pkgs: pkgs,
+		ID: s.ID + 1, disk: s.disk, Config: s.Config, files: maps.Clone(s.files), dirs: maps.Clone(s.dirs),
+		folders: maps.Clone(s.folders), spreads: maps.Clone(s.spreads), pkgs: pkgs,
 		imports: maps.Clone(s.imports), spellings: s.spellings, worlds: map[project.Target]*lazy[*sema.World]{}, infos: map[string]*lazy[*sema.Info]{},
 	}
 }
 
+// Aside returns the same state for work that goes over much of a big project. What
+// that finds out is not kept: the trees of all the files take a lot of memory.
+func (s *Snapshot) Aside() *Snapshot {
+	n := s.clone()
+	n.ID = s.ID
+	for path, f := range n.files {
+		if f != nil && f.unit.Load() == nil {
+			n.files[path] = f.again()
+		}
+	}
+	return n
+}
+
 // forget drops the packages a file takes part in: that of its directory, and the
-// tests and programs in it, which may be layered on the former.
+// tests and programs in it, which may be layered on the former. A v.mod decides
+// which files make up the modules below it.
 func (s *Snapshot) forget(path string) {
 	dir := filepath.Dir(path)
+	home, _ := s.Spread(dir)
 	for k := range s.pkgs {
-		if key := strings.TrimSuffix(k.key, hiddenSuffix); key == dir || IsSource(key) && filepath.Dir(key) == dir {
+		key := strings.TrimSuffix(k.key, hiddenSuffix)
+		if IsSource(key) {
+			key = filepath.Dir(key)
+		}
+		own, _ := s.Spread(key)
+		if key == dir || own == home || isManifest(path) && project.Within(key, dir) {
 			delete(s.pkgs, k)
 		}
 	}
+}
+
+func isManifest(path string) bool { return filepath.Base(path) == "v.mod" }
+
+// forgetLayout drops what is known about where modules are.
+func (s *Snapshot) forgetLayout() {
+	s.imports, s.folders, s.spreads = map[importKey]string{}, map[string][]string{}, map[string]spread{}
+	s.disk = newListing()
+}
+
+// Spread returns the directory that stands for the module of the files in dir, and
+// all the directories of that module.
+func (s *Snapshot) Spread(dir string) (home string, dirs []string) {
+	s.mu.Lock()
+	m, ok := s.spreads[dir]
+	s.mu.Unlock()
+	if ok {
+		return m.home, m.dirs
+	}
+	m.home, m.dirs = project.Spread(s, dir)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, d := range m.dirs {
+		s.spreads[d] = m
+	}
+	return m.home, m.dirs
 }
 
 // WithOpen returns the snapshot after the editor opened or changed a file.
 func (s *Snapshot) WithOpen(path, src string, version int32) *Snapshot {
 	old := s.File(path)
 	n := s.clone()
-	f := &File{Path: path, Src: src, Version: version, Open: true}
+	f := &File{Path: path, Src: src, Version: version, Open: true, unsaved: old == nil || old.unsaved}
 	if old != nil && old.Src == src { // same text, same tree
 		f.unit.Store(old.Unit())
 		f.lines = old.Lines()
@@ -173,9 +239,13 @@ func (s *Snapshot) WithOpen(path, src string, version int32) *Snapshot {
 	if names := s.List(dir); !slices.Contains(names, name) { // not on disk yet
 		n.dirs[dir] = append(slices.Clone(names), name)
 		slices.Sort(n.dirs[dir])
+		n.forgetLayout()
 		n.forget(path)
-		n.imports = map[importKey]string{}
-		n.disk = newListing()
+	} else if isManifest(path) && (old == nil || old.Src != src) {
+		n.forgetLayout()
+		n.forget(path)
+	} else if old != nil && !project.SameModule(path, old.Src, src) {
+		n.forgetLayout()
 	}
 	return n
 }
@@ -184,12 +254,19 @@ func (s *Snapshot) WithOpen(path, src string, version int32) *Snapshot {
 // the contents on disk again.
 func (s *Snapshot) WithClosed(path string) *Snapshot {
 	n := s.clone()
+	old := n.files[path]
 	delete(n.files, path)
 	delete(n.dirs, filepath.Dir(path))
+	n.listOpen()
 	n.forget(path)
-	if !exists(path) { // it was never saved
-		n.imports, n.spellings = map[importKey]string{}, &sync.Map{}
-		n.disk = newListing()
+	saved := n.File(path)
+	if saved == nil { // it never was
+		delete(n.files, path)
+	}
+	if saved == nil || isManifest(path) || old != nil && !project.SameModule(path, old.Src, saved.Src) {
+		n.forgetLayout()
+		n.forget(path)
+		n.spellings = &sync.Map{}
 	}
 	return n
 }
@@ -200,9 +277,12 @@ func (s *Snapshot) WithEdits(contents map[string]string) *Snapshot {
 	for path, src := range contents {
 		f := &File{Path: path, Src: src}
 		if old := s.File(path); old != nil {
-			f.Version, f.Open = old.Version, old.Open
+			f.Version, f.Open, f.unsaved = old.Version, old.Open, old.unsaved
 		}
 		n.files[path] = f
+		if isManifest(path) {
+			n.forgetLayout()
+		}
 		n.forget(path)
 	}
 	return n
@@ -213,7 +293,7 @@ func (s *Snapshot) WithEdits(contents map[string]string) *Snapshot {
 func (s *Snapshot) WithDiskChanges(paths []string) *Snapshot {
 	n := s.clone()
 	for _, p := range paths {
-		if _, known := n.files[p]; !known && !IsSource(p) { // a directory
+		if n.isDir(p) {
 			n.forgetTree(p)
 		}
 		if f, known := n.files[p]; f == nil || !f.Open {
@@ -221,12 +301,48 @@ func (s *Snapshot) WithDiskChanges(paths []string) *Snapshot {
 			if !known || f == nil || !exists(p) {
 				n.disk = newListing()
 			}
+		} else if n.resaved(f) {
+			n.disk = newListing()
 		}
 		delete(n.dirs, filepath.Dir(p))
 		delete(n.dirs, p) // p may be a directory
 		n.forget(p)
 	}
-	n.imports, n.spellings = map[importKey]string{}, &sync.Map{}
+	disk := n.disk
+	n.forgetLayout()
+	n.disk, n.spellings = disk, &sync.Map{}
+	n.listOpen()
+	for _, p := range paths { // it may be part of another module now
+		if n.isDir(p) {
+			n.forgetWithin(p)
+		}
+		n.forget(p)
+	}
+	return n
+}
+
+// resaved notes whether an open file is on the disk, and reports whether that
+// changed: it was saved for the first time, or deleted.
+func (s *Snapshot) resaved(f *File) bool {
+	if exists(f.Path) != f.unsaved {
+		return false
+	}
+	again := f.again()
+	again.unsaved = !f.unsaved
+	s.files[f.Path] = again
+	return true
+}
+
+// isDir reports whether a path that changed on the disk is that of a directory,
+// which may be gone.
+func (s *Snapshot) isDir(path string) bool {
+	_, known := s.files[path]
+	return !known && !IsSource(path)
+}
+
+// listOpen puts the files of the editor that are not on the disk in the lists of
+// their directories.
+func (n *Snapshot) listOpen() {
 	for path, f := range n.files { // keep unsaved files listed
 		if f != nil && f.Open {
 			dir, name := filepath.Split(path)
@@ -237,15 +353,18 @@ func (s *Snapshot) WithDiskChanges(paths []string) *Snapshot {
 			}
 		}
 	}
-	return n
 }
 
 // forgetTree drops all that is known about what lies below a directory. The editor
 // still owns the files it has open.
 func (s *Snapshot) forgetTree(dir string) {
 	for p, f := range s.files {
-		if project.Within(p, dir) && (f == nil || !f.Open) {
+		switch {
+		case !project.Within(p, dir):
+		case f == nil || !f.Open:
 			delete(s.files, p)
+		default:
+			s.resaved(f)
 		}
 	}
 	for d := range s.dirs {
@@ -253,12 +372,21 @@ func (s *Snapshot) forgetTree(dir string) {
 			delete(s.dirs, d)
 		}
 	}
+	s.forgetWithin(dir)
+	s.disk = newListing()
+}
+
+// forgetWithin drops the packages with files below a directory.
+func (s *Snapshot) forgetWithin(dir string) {
 	for k := range s.pkgs {
-		if project.Within(k.key, dir) {
+		key := strings.TrimSuffix(k.key, hiddenSuffix)
+		if IsSource(key) {
+			key = filepath.Dir(key)
+		}
+		if _, dirs := s.Spread(key); slices.ContainsFunc(dirs, func(d string) bool { return project.Within(d, dir) }) {
 			delete(s.pkgs, k)
 		}
 	}
-	s.disk = newListing()
 }
 
 func exists(path string) bool {
@@ -406,19 +534,41 @@ func (s *Snapshot) List(dir string) []string {
 	if ok {
 		return names
 	}
-	entries, _ := os.ReadDir(dir)
-	for _, e := range entries {
-		if !e.IsDir() {
-			names = append(names, e.Name())
-		}
-	}
+	names, folders := read(dir)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if old, ok := s.dirs[dir]; ok {
 		return old
 	}
-	s.dirs[dir] = names
+	s.dirs[dir], s.folders[dir] = names, folders
 	return names
+}
+
+// Dirs implements project.FS.
+func (s *Snapshot) Dirs(dir string) []string {
+	s.mu.Lock()
+	folders, ok := s.folders[dir]
+	s.mu.Unlock()
+	if ok {
+		return folders
+	}
+	_, folders = read(dir)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.folders[dir] = folders
+	return folders
+}
+
+func read(dir string) (files, folders []string) {
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		if e.IsDir() {
+			folders = append(folders, e.Name())
+		} else {
+			files = append(files, e.Name())
+		}
+	}
+	return files, folders
 }
 
 // view is a Snapshot seen from one platform. It implements sema.Loader.
@@ -428,8 +578,22 @@ type view struct {
 }
 
 // Resolve implements sema.Loader.
-func (v view) Resolve(u *sema.Unit, path string) string {
-	k := importKey{filepath.Dir(u.Path), path, v.target}
+func (v view) Resolve(u *sema.Unit, path string) string { return v.resolve(filepath.Dir(u.Path), path) }
+
+// Import returns the directory of the module that a file gets from `import path`, on
+// any platform. It is "" when there is none.
+func (s *Snapshot) Import(file, path string) string {
+	own := s.Config.Target.For(filepath.Base(file))
+	for _, t := range []project.Target{own, {OS: "linux", Arch: own.Arch}, {OS: "macos", Arch: own.Arch}, {OS: "windows", Arch: own.Arch}} {
+		if dir := (view{s, t}).resolve(filepath.Dir(file), path); dir != "" {
+			return dir
+		}
+	}
+	return ""
+}
+
+func (v view) resolve(from, path string) string {
+	k := importKey{from, path, v.target}
 	v.s.mu.Lock()
 	dir, ok := v.s.imports[k]
 	v.s.mu.Unlock()
@@ -438,7 +602,17 @@ func (v view) Resolve(u *sema.Unit, path string) string {
 	}
 	cfg := v.s.Config
 	cfg.Target = v.target
-	dir = v.s.spelled((&project.Resolver{Config: cfg, FS: v.s}).Resolve(k.dir, path))
+	dir = (&project.Resolver{Config: cfg, FS: v.s}).Resolve(k.dir, path)
+	if real := v.s.spelled(dir); real != dir {
+		dir = real
+		// The module may be a link to this very project, which the editor can also
+		// have open by the name of a link.
+		if root := project.Root(v.s, k.dir); root != "" {
+			if to := project.Real(root); to != root && project.Within(dir, to) {
+				dir = root + dir[len(to):]
+			}
+		}
+	}
 	v.s.mu.Lock()
 	v.s.imports[k] = dir
 	v.s.mu.Unlock()
@@ -446,17 +620,19 @@ func (v view) Resolve(u *sema.Unit, path string) string {
 }
 
 // spelled returns dir with the capitalization of the disk, which an import need not
-// have on Windows: with two spellings a module would count as two.
+// have on Windows, and the target of a link for one that is installed: with two
+// names a module would count as two.
 func (s *Snapshot) spelled(dir string) string {
 	if dir == "" {
 		return ""
 	}
-	if real, ok := s.spellings.Load(dir); ok {
-		return real.(string)
-	}
-	real := project.OnDisk(dir)
-	s.spellings.Store(dir, real)
-	return real
+	e, _ := s.spellings.LoadOrStore(dir, &lazy[string]{})
+	return e.(*lazy[string]).get(func() string {
+		if slices.ContainsFunc(s.Config.VModules, func(m string) bool { return project.Within(dir, m) }) {
+			return project.OnDisk(project.Real(dir))
+		}
+		return project.OnDisk(dir)
+	})
 }
 
 // Exists implements sema.Loader.
@@ -481,10 +657,24 @@ func (v view) hidden(dir string) *sema.Package {
 	if IsSource(dir) {
 		return sema.NewPackage(dir, filepath.Dir(dir), "", v.units(filepath.Dir(dir), []string{filepath.Base(dir)}), nil, project.Target{})
 	}
-	names := slices.DeleteFunc(slices.Clone(v.s.List(dir)), func(n string) bool {
-		return !strings.HasSuffix(n, ".v") || project.IsTest(n)
+	units := v.gather(dir, func(names []string) []string {
+		return slices.DeleteFunc(slices.Clone(names), func(n string) bool { return !strings.HasSuffix(n, ".v") || project.IsTest(n) })
 	})
-	return sema.NewPackage(dir, dir, filepath.Base(dir), v.units(dir, names), nil, project.Target{})
+	return sema.NewPackage(dir, dir, filepath.Base(dir), units, nil, project.Target{})
+}
+
+// gather parses the files of the module that dir stands for, those that pick
+// chooses among the names in each of its directories.
+func (v view) gather(dir string, pick func(names []string) []string) []*sema.Unit {
+	home, dirs := v.s.Spread(dir)
+	if home != dir {
+		dirs = []string{dir}
+	}
+	var units []*sema.Unit
+	for _, d := range dirs {
+		units = append(units, v.units(d, pick(v.s.List(d)))...)
+	}
+	return units
 }
 
 // IsSource reports whether a file holds V code, by its name.
@@ -563,7 +753,7 @@ func Parallel(n int, f func(int)) {
 
 // shared builds the package that a directory holds.
 func (v view) shared(dir string) *sema.Package {
-	units := v.units(dir, v.target.Sources(v.s.List(dir)))
+	units := v.gather(dir, v.target.Sources)
 	if len(units) == 0 {
 		return nil
 	}
@@ -580,12 +770,15 @@ func (v view) program(path string) *sema.Package {
 		return nil
 	}
 	dir := filepath.Dir(path)
-	base := v.Package(dir)
 	u := f.Unit()
-	if base != nil && (base.Name != u.Module || slices.Contains(base.Units, u) || filepath.Ext(path) != ".v") {
-		base = nil
+	home, _ := v.s.Spread(dir)
+	for _, d := range []string{home, dir} {
+		base := v.Package(d)
+		if base != nil && base.Name == u.Module && !slices.Contains(base.Units, u) && filepath.Ext(path) == ".v" {
+			return sema.NewPackage(path, d, u.Module, []*sema.Unit{u}, base, v.target)
+		}
 	}
-	return sema.NewPackage(path, dir, u.Module, []*sema.Unit{u}, base, v.target)
+	return sema.NewPackage(path, dir, u.Module, []*sema.Unit{u}, nil, v.target)
 }
 
 // World returns the semantic view of the snapshot for a platform.
@@ -614,10 +807,28 @@ func (s *Snapshot) PackageOf(path string) (*sema.World, *sema.Package, *sema.Uni
 	}
 	w := s.World(s.Config.Target.For(filepath.Base(path)))
 	u := f.Unit()
-	if p := w.Package(filepath.Dir(path)); p != nil && slices.Contains(p.Units, u) {
-		return w, p, u
+	dir := filepath.Dir(path)
+	home, _ := s.Spread(dir)
+	for _, d := range []string{home, dir} {
+		if p := w.Package(d); p != nil && slices.Contains(p.Units, u) {
+			return w, p, u
+		}
 	}
 	return w, w.Package(path), u
+}
+
+// CheckOnce is Check for something that is not going to be asked again.
+func (s *Snapshot) CheckOnce(path string) *sema.Info {
+	s.mu.Lock()
+	e := s.infos[path]
+	s.mu.Unlock()
+	if e != nil {
+		return s.Check(path)
+	}
+	if w, p, u := s.PackageOf(path); p != nil {
+		return w.Check(p, u)
+	}
+	return nil
 }
 
 // Check returns what is known about a file, analyzing it the first time.

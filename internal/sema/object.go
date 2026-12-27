@@ -172,6 +172,7 @@ type Package struct {
 	Base  *Package
 
 	names   map[string]*Object
+	fns     map[string]*Object // functions named like a constant or a global, which names has
 	c       map[string]*Object
 	methods map[methodKey]*Object
 	byRecv  map[string][]*Object
@@ -187,7 +188,7 @@ type Package struct {
 func NewPackage(key, dir, name string, units []*Unit, base *Package, target project.Target) *Package {
 	p := &Package{
 		Key: key, Dir: dir, Name: name, Units: units, Base: base,
-		names: map[string]*Object{}, c: map[string]*Object{},
+		names: map[string]*Object{}, fns: map[string]*Object{}, c: map[string]*Object{},
 		methods: map[methodKey]*Object{}, byRecv: map[string][]*Object{}, statics: map[methodKey]*Object{},
 	}
 	for _, u := range units {
@@ -221,6 +222,12 @@ func (p *Package) add(o *Object) {
 	m := p.names
 	if o.Lang != "" {
 		m = p.c
+	} else if old := m[o.Name]; old != nil && old.Kind.isValue() && o.Kind == FnObj {
+		m = p.fns
+	} else if old != nil && old.Kind == FnObj && o.Kind.isValue() {
+		p.fns[o.Name] = old
+		m[o.Name] = o
+		return
 	}
 	if old := m[o.Name]; old == nil || old.Lang != "" && old.Kind == StructObj && len(old.Node.(*syntax.StructDecl).Fields) == 0 {
 		m[o.Name] = o
@@ -231,8 +238,7 @@ func (p *Package) add(o *Object) {
 }
 
 func (p *Package) twice(old, o *Object) {
-	// A constant may share its name with a function. x.c.v replaces what x.v
-	// declares, and so do files for a flag.
+	// x.c.v replaces what x.v declares, and so do files for a flag.
 	if o.Lang != "" || old.Lang != "" || o.Unsure || old.Unsure || (o.Kind == ConstObj) != (old.Kind == ConstObj) ||
 		o.Unit != old.Unit && (special(o.Unit) || special(old.Unit)) {
 		return
@@ -334,6 +340,21 @@ func receiverName(t syntax.Expr, src string) string {
 	}
 }
 
+func (k Kind) isValue() bool { return k == ConstObj || k == GlobalObj }
+
+// Function finds the function that name() calls. A constant or a global may have the
+// same name.
+func (p *Package) Function(name string) *Object {
+	for ; p != nil; p = p.Base {
+		for _, o := range []*Object{p.names[name], p.fns[name]} {
+			if o != nil && o.Kind == FnObj {
+				return o
+			}
+		}
+	}
+	return nil
+}
+
 // Lookup finds a top-level name, looking through the shared package too.
 func (p *Package) Lookup(name string) *Object {
 	for ; p != nil; p = p.Base {
@@ -402,6 +423,9 @@ func (p *Package) static(recv, name string) *Object {
 func (p *Package) Names(f func(*Object)) {
 	for ; p != nil; p = p.Base {
 		for _, o := range p.names {
+			f(o)
+		}
+		for _, o := range p.fns {
 			f(o)
 		}
 	}

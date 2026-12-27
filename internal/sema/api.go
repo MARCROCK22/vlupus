@@ -237,6 +237,7 @@ func (w *World) Twins(o *Object) []*Object {
 		}
 	default:
 		add(all.names[o.Name])
+		add(all.fns[o.Name])
 		for _, x := range all.again {
 			add(x)
 		}

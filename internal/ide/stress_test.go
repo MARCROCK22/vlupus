@@ -25,21 +25,26 @@ func TestBrokenCode(t *testing.T) {
 	if root == "" {
 		t.Skip("VROOT is not set")
 	}
-	var files []string
+	var dirs []string
 	for _, dir := range []string{"vlib/os", "vlib/json2", "vlib/net/http", "vlib/strings", "vlib/flag", "vlib/v/tests/generics", "vlib/v/tests/comptime", "vlib/v/tests/sumtypes", "vlib/v/tests/interfaces"} {
-		filepath.WalkDir(filepath.Join(root, dir), func(p string, d fs.DirEntry, err error) error {
+		dirs = append(dirs, filepath.Join(root, dir))
+	}
+	// STRESS_DIRS takes the files from other places.
+	if list := os.Getenv("STRESS_DIRS"); list != "" {
+		dirs = filepath.SplitList(list)
+	}
+	var files []string
+	for _, dir := range dirs {
+		filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 			if err == nil && !d.IsDir() && strings.HasSuffix(p, ".v") {
 				files = append(files, project.Clean(p))
 			}
 			return nil
 		})
 	}
-	// STRESS=n covers every file, with damage that depends on n.
-	count := 150
+	// STRESS=n takes other files and does other damage for every n.
 	round, _ := strconv.Atoi(os.Getenv("STRESS"))
-	if round != 0 {
-		count = len(files)
-	}
+	step := max(1, len(files)/150)
 	base := cache.New(project.Detect(root))
 	var wg sync.WaitGroup
 	work := make(chan int)
@@ -50,7 +55,7 @@ func TestBrokenCode(t *testing.T) {
 			}
 		})
 	}
-	for i := 0; i < len(files); i += max(1, len(files)/count) {
+	for i := round % step; i < len(files); i += step {
 		work <- i
 	}
 	close(work)
@@ -71,6 +76,8 @@ func damage(t *testing.T, base *cache.Snapshot, path string, seed uint64) {
 			t.Errorf("%s, seed %d, %s: %v\n%s", path, seed, what, e, buf[:runtime.Stack(buf, false)])
 		}
 	}()
+	what = "the file as it is"
+	ide.Diagnostics(base, path) // what follows shares what this reads
 	pieces := []string{".", "(", ")", "{", "}", "[", "]", "'", "`", "\"", "${", ",", " := ", " or {", "fn ", "mut ", "?", "!", "\n", "if ", "match ", "struct ", "é", "$if ", "@[", "import ", "&", "<-", "0x", "/*"}
 	for range 4 {
 		off := r.IntN(len(src))

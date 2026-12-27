@@ -4,7 +4,6 @@ import (
 	"context"
 	"path/filepath"
 	"slices"
-	"strings"
 
 	"vpls/internal/cache"
 	"vpls/internal/project"
@@ -21,6 +20,9 @@ func isLocal(o *sema.Object) bool {
 	return false
 }
 
+// many is how many files have to be looked at for the result not to be kept.
+const many = 200
+
 // candidates lists the files that may name o, among those whose text passes a test.
 func candidates(s *cache.Snapshot, roots []string, path string, o *sema.Object, passes func(src string) bool) []string {
 	if isLocal(o) {
@@ -28,10 +30,12 @@ func candidates(s *cache.Snapshot, roots []string, path string, o *sema.Object, 
 	}
 	var files []string
 	if o.Unit != nil {
-		dir := filepath.Dir(o.Unit.Path)
-		for _, n := range s.List(dir) {
-			if ext := filepath.Ext(n); ext == ".v" || ext == ".vsh" {
-				files = append(files, filepath.Join(dir, n))
+		_, dirs := s.Spread(filepath.Dir(o.Unit.Path))
+		for _, dir := range dirs {
+			for _, n := range s.List(dir) {
+				if ext := filepath.Ext(n); ext == ".v" || ext == ".vsh" {
+					files = append(files, filepath.Join(dir, n))
+				}
 			}
 		}
 	}
@@ -47,10 +51,18 @@ func candidates(s *cache.Snapshot, roots []string, path string, o *sema.Object, 
 	files = append(files, path)
 	slices.Sort(files)
 	files = slices.Compact(files)
-	return slices.DeleteFunc(files, func(p string) bool {
-		f := s.File(p)
-		return f == nil || !passes(f.Src)
+	keep := make([]bool, len(files))
+	cache.Parallel(len(files), func(i int) {
+		f := s.File(files[i])
+		keep[i] = f != nil && passes(f.Src)
 	})
+	var out []string
+	for i, f := range files {
+		if keep[i] {
+			out = append(out, f)
+		}
+	}
+	return seeing(s, out, o)
 }
 
 // withTwins returns o and what is declared in its place for other platforms.
@@ -66,13 +78,17 @@ func withTwins(s *cache.Snapshot, o *sema.Object) []*sema.Object {
 // doubts it also returns the places with that name whose meaning is not known.
 func uses(ctx context.Context, s *cache.Snapshot, files []string, objs []*sema.Object, doubts bool) (refs []Reference, unsure []Location) {
 	o := objs[0]
+	check := s.Check
+	if len(files) > many && !doubts {
+		check = s.CheckOnce
+	}
 	found := make([][]Reference, len(files))
 	maybe := make([][]Location, len(files))
 	cache.Parallel(len(files), func(i int) {
 		if ctx.Err() != nil {
 			return
 		}
-		in := s.Check(files[i])
+		in := check(files[i])
 		if in == nil {
 			return
 		}
@@ -143,7 +159,10 @@ func References(ctx context.Context, s *cache.Snapshot, roots []string, path str
 	if u == nil || u.Obj == nil || u.Obj.Magic {
 		return nil
 	}
-	files := candidates(s, roots, path, u.Obj, func(src string) bool { return strings.Contains(src, u.Obj.Name) })
+	files := candidates(s, roots, path, u.Obj, func(src string) bool { return mentions(src, u.Obj.Name) })
+	if len(files) > many {
+		s = s.Aside()
+	}
 	refs, _ := uses(ctx, s, files, withTwins(s, u.Obj), false)
 	return refs
 }

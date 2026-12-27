@@ -57,6 +57,9 @@ func (c *checker) byReference(x syntax.Expr, to, from Type, what string) bool {
 			return true
 		}
 	}
+	if wrapped && (what == "assignment" || isPlace(x)) {
+		return true
+	}
 	switch what {
 	case "argument", "element":
 		return true
@@ -64,7 +67,40 @@ func (c *checker) byReference(x syntax.Expr, to, from Type, what string) bool {
 		_, isLit := x.(*syntax.StructLit)
 		return !isLit
 	}
-	return c.isReference(x)
+	return c.isReference(x) || c.fromInterface(x)
+}
+
+// fromInterface reports whether x is known to be of some type by a smart cast from an
+// interface, which holds a reference.
+func (c *checker) fromInterface(x syntax.Expr) bool {
+	p := path(x)
+	if c.casts == 0 || p == "" {
+		return false
+	}
+	if _, ok := c.castOf(p); !ok {
+		return false
+	}
+	casts := c.casts
+	c.casts = 0
+	t := c.typeQuietly(x)
+	c.casts = casts
+	n, ok := deref(c.under(t)).(*Named)
+	if !ok {
+		return false
+	}
+	o := c.w.decl(c.pkg, n)
+	return o == nil || o.Kind == InterfaceObj
+}
+
+// isPlace reports whether x names something that has an address.
+func isPlace(x syntax.Expr) bool {
+	switch x := x.(type) {
+	case *syntax.Paren:
+		return isPlace(x.X)
+	case *syntax.Ident, *syntax.Selector, *syntax.Index:
+		return true
+	}
+	return false
 }
 
 // isReference reports whether x is a `mut` parameter or the like, which V passes
@@ -136,6 +172,9 @@ func (c *checker) assignableDepth(to, from Type, depth int) bool {
 	}
 	switch from.(type) {
 	case *TypeParam, *typeValue, *moduleRef:
+		return true
+	}
+	if p, ok := to.(*Pointer); ok && p.Elem == nil {
 		return true
 	}
 	next := func(a, b Type) bool { return c.assignableDepth(a, b, depth+1) }
@@ -515,7 +554,7 @@ func (c *checker) promoted(s *syntax.Selector, owner *Object) bool {
 // immutableField reports a change to a field that was not declared `mut`.
 func (c *checker) immutableField(x syntax.Expr) {
 	s, ok := x.(*syntax.Selector)
-	if !ok || c.unsafe > 0 || c.mute > 0 || len(c.locked) > 0 {
+	if !ok || c.unsafe > 0 || c.mute > 0 || len(c.locked) > 0 || len(c.tparams) > 0 { // V does not look at generic code
 		return
 	}
 	u := c.lastUse(s)

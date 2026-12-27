@@ -121,7 +121,14 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 	in := e.w.info(o)
 	args := typeArgs(o.TypeParams(), n.Args)
 	result := absent
-	if hasOwn && o.Kind != StructObj && o.Kind != InterfaceObj {
+	switch {
+	case !hasOwn || o.Kind == StructObj || o.Kind == InterfaceObj:
+	case o.Kind == SumObj || o.Kind == AliasObj:
+		if m, f := e.fieldBelow(o, args, name, depth); f == present || f == unsure {
+			return m, f
+		}
+		return own, present
+	default:
 		return own, present
 	}
 	switch o.Kind {
@@ -174,24 +181,8 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 		if m, f := universal(name); f == present && call {
 			return m, f
 		}
-		// A field that all variants share can be read through the sum type.
-		var field Member
-		has := 0
-		for _, v := range in.variants {
-			m, f := e.memberDepth(subst(v, args), name, false, depth+1)
-			if f == unsure {
-				return Member{}, unsure
-			}
-			if f == present && !m.Method {
-				if has++; has == 1 {
-					field = m
-				}
-			}
-		}
-		if has > 0 && has == len(in.variants) {
-			return field, present
-		} else if has > 0 {
-			return Member{}, unsure
+		if m, f := e.fieldBelow(o, args, name, depth); f != absent {
+			return m, f
 		}
 	case AliasObj:
 		if len(in.variants) != 1 {
@@ -224,6 +215,31 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 		return method(name, n), present // provided for IClone
 	}
 	return Member{}, result
+}
+
+// fieldBelow finds a field of what the alias o stands for, or one that all the
+// variants of the sum type o share.
+func (e *env) fieldBelow(o *Object, args map[string]Type, name string, depth int) (Member, found) {
+	var field Member
+	has, variants := 0, e.w.info(o).variants
+	for _, v := range variants {
+		m, f := e.memberDepth(subst(v, args), name, false, depth+1)
+		if f == unsure {
+			return Member{}, unsure
+		}
+		if f == present && !m.Method {
+			if has++; has == 1 {
+				field = m
+			}
+		}
+	}
+	switch has {
+	case 0:
+		return Member{}, absent
+	case len(variants):
+		return field, present
+	}
+	return Member{}, unsure
 }
 
 func callable(t Type) bool {

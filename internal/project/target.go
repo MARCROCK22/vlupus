@@ -147,6 +147,7 @@ func platformBase(name string) (base, suffix string) {
 // For returns a platform that compiles the named file, t itself when it does.
 // It is what lets `net_linux.c.v` be analyzed while working on Windows.
 func (t Target) For(name string) Target {
+	name = strings.Replace(name, "_test.", ".", 1) // the test of net_linux.c.v is for Linux too
 	if d, absent := define(name); d != "" && !absent {
 		t.Define = d
 	}

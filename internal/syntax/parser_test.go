@@ -57,6 +57,13 @@ func TestExpressions(t *testing.T) {
 		{"xs.map(|x| x + 1)", func(x Expr) bool { _, ok := x.(*Call).Args[0].X.(*Lambda); return ok }},
 		{"$embed_file('a')", func(x Expr) bool { return x.(*ComptimeCall).Name.Name == "embed_file" }},
 		{"'${a.b:08.2f} ${m['k']}'", func(x Expr) bool { return len(x.(*StringLit).Parts) == 2 }},
+		{"a == []&& b", func(x Expr) bool { return x.(*Binary).Op == AndAnd }},
+		{"i in [1, 2]&&!b", func(x Expr) bool { return x.(*Binary).Op == AndAnd }},
+		{"[]&&Foo{}", func(x Expr) bool { _, ok := x.(*StructLit).Type.(*ArrayType); return ok }},
+		{"f(a: 1 b: 2)", func(x Expr) bool { return len(x.(*Call).Args) == 2 }},
+		{"a[b..\n\t\tb + 2]", func(x Expr) bool { return x.(*Index).Args[0].(*Range).Hi != nil }},
+		{"a[\n\t\tb..\n\t]", func(x Expr) bool { return x.(*Index).Args[0].(*Range).Hi == nil }},
+		{"lock() + rlock(1)", func(x Expr) bool { _, ok := x.(*Binary).X.(*Call); return ok }},
 		{"a\n\t\t|| b", func(x Expr) bool { return x.(*Binary).Op == OrOr }},
 		{"a\n\t\t.b()\n\t\t.c()", func(x Expr) bool { _, ok := x.(*Call); return ok }},
 	}
@@ -173,6 +180,165 @@ fn C.puts(&char) int
 	want := "struct|type Sum|type Alias|type Handler|fn run|fn +|fn new|fn puts"
 	if got := strings.Join(kinds, "|"); got != want {
 		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}
+
+// Code of real projects that was refused once.
+func TestParams(t *testing.T) {
+	for src, want := range map[string]string{
+		"fn C.f(format &char, ...values voidptr) i32": "format &char, values ...values voidptr",
+		"fn C.f(&char, ...)":                          " &char,  ...",
+		"fn f(a ...string) {}":                        "a ...string",
+		"fn f(shared map[string]bool, b int) {}":      "shared map[string]bool, b int",
+		"fn f(shared []int) {}":                       "shared []int",
+		"fn f(shared string) {}":                      "shared string",
+		"fn f(shared a map[string]int) {}":            "mut a map[string]int",
+		"fn f(shared a []int, mut b Foo[int]) {}":     "mut a []int, mut b Foo[int]",
+	} {
+		f := parseOK(t, src+"\n")
+		var got []string
+		for _, p := range f.Decls[0].(*FnDecl).Params {
+			s := ""
+			if p.Mut {
+				s = "mut "
+			}
+			if p.Name != nil {
+				s += p.Name.Name
+			}
+			got = append(got, s+" "+Span{int32(p.Type.Pos()), int32(p.Type.End())}.Text(src))
+		}
+		if s := strings.Join(got, ", "); s != want {
+			t.Errorf("%s:\n got %q\nwant %q", src, s, want)
+		}
+	}
+}
+
+// TestOldAttributes reads [inline], which V still takes before a declaration.
+func TestOldAttributes(t *testing.T) {
+	f := parseOK(t, `module foo
+
+[heap; params]
+['json: x']
+pub struct A {
+	a int
+}
+
+[inline]
+fn (a A) b() int {
+	[1, 2]
+	return 1
+}
+[1, 2].map(it)
+[1, 2]
+c := 1
+`)
+	if len(f.Decls) != 6 {
+		t.Fatalf("%d declarations", len(f.Decls))
+	}
+	if a := f.Decls[1].(*StructDecl); len(a.Attrs) != 2 {
+		t.Errorf("attributes %+v", a.Attrs)
+	}
+	if b := f.Decls[2].(*FnDecl); len(b.Attrs) != 1 || len(b.Body.Stmts) != 2 {
+		t.Errorf("function %+v", b)
+	}
+}
+
+func TestUnusualCode(t *testing.T) {
+	f := parseOK(t, `module foo
+
+$if !custom ? {
+#include "a.h"
+struct A {
+	volatile a u8
+	volatile int
+}
+
+fn (a A) b() int {
+	if true {
+		a.b = &c @[freed]
+	}
+	d := 1 @[freed]
+	lock()
+}
+fn C.d() u32
+}
+
+fn lock() {}
+`)
+	if len(f.Decls) != 3 {
+		t.Fatalf("%d declarations", len(f.Decls))
+	}
+	inside := f.Decls[1].(*ComptimeIfDecl).If.Branches[0].Body.Stmts
+	if len(inside) != 4 {
+		t.Fatalf("%d declarations inside $if", len(inside))
+	}
+	if a := inside[1].(*StructDecl); len(a.Fields) != 2 || a.Fields[0].Name.Name != "a" || a.Fields[1].Name.Name != "volatile" {
+		t.Errorf("fields %+v", a.Fields)
+	}
+}
+
+func TestOldFieldAttributes(t *testing.T) {
+	f := Parse("module foo\n\nstruct A {\n\ta Foo [required]\n\tb []int = [1] @[json: c]\n\tc string [json: d; raw] // d\n\td int\n}\n")
+	if len(f.Errors) != 2 || f.Errors[0].Msg != "attributes are written `@[...]`" || f.Errors[1].Msg != f.Errors[0].Msg {
+		t.Errorf("errors %+v", f.Errors)
+	}
+	if a := f.Decls[1].(*StructDecl); len(a.Fields) != 4 {
+		t.Errorf("%d fields", len(a.Fields))
+	}
+}
+
+func TestCallOnNextLine(t *testing.T) {
+	f := parseOK(t, `module foo
+
+fn a() {
+	x := f
+		(1)
+	y := f
+	(2)
+	return m.g
+		(a: 3)
+}
+`)
+	stmts := body(f, "a")
+	if len(stmts) != 4 {
+		t.Fatalf("%d statements", len(stmts))
+	}
+	if _, ok := stmts[0].(*DefineStmt).Rhs[0].(*Call); !ok {
+		t.Error("the deeper parenthesis does not call")
+	}
+	if _, ok := stmts[1].(*DefineStmt).Rhs[0].(*Ident); !ok {
+		t.Error("a parenthesis at the same level calls")
+	}
+}
+
+func TestLiteralOnNextLine(t *testing.T) {
+	f := parseOK(t, `module foo
+
+fn a() {
+	x := A
+	{
+		y: 1
+	}
+	z := &A
+	{
+		...x
+	}
+	mut n := 0
+	{
+		n = 2
+	}
+	if n == A
+	{
+		n = 3
+	}
+}
+`)
+	stmts := body(f, "a")
+	if len(stmts) != 5 {
+		t.Fatalf("%d statements", len(stmts))
+	}
+	if _, ok := stmts[0].(*DefineStmt).Rhs[0].(*StructLit); !ok {
+		t.Error("the fields of the next line are not of the literal")
 	}
 }
 

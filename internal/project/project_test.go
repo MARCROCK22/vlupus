@@ -42,7 +42,8 @@ func TestFor(t *testing.T) {
 		"a_windows.c.v":   win,
 		"a_nix.c.v":       {OS: "linux", Arch: "amd64"},
 		"a_macos.c.v":     {OS: "macos", Arch: "amd64"},
-		"a_linux_test.v":  win, // V does not read a platform in the name of a test
+		"a_linux_test.v":  {OS: "linux", Arch: "amd64"},
+		"a_test.v":        win,
 		"a_arm64.v":       {OS: "windows", Arch: "arm64"},
 		"log_d_trace.v":   {OS: "windows", Arch: "amd64", Define: "trace"},
 		"log_notd_fast.v": win,
@@ -79,6 +80,16 @@ func (disk) List(dir string) (names []string) {
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
 		if !e.IsDir() {
+			names = append(names, e.Name())
+		}
+	}
+	return names
+}
+
+func (disk) Dirs(dir string) (names []string) {
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		if e.IsDir() {
 			names = append(names, e.Name())
 		}
 	}
@@ -175,6 +186,88 @@ module sibling
 	}
 }
 
+// TestSubdirs has a module whose files are in several folders.
+func TestSubdirs(t *testing.T) {
+	dir := vtest.Write(t, `
+-- app/v.mod --
+Module {
+	name: 'app'
+	subdirs: ['repo',
+		"user/admin"]
+}
+-- app/main.v --
+module main
+-- app/repo/repo.v --
+module main
+-- app/repo/deep/deep.v --
+module main
+-- app/repo/other/v.mod --
+Module { name: 'other' }
+-- app/repo/other/other.v --
+module other
+-- app/user/user.v --
+module user
+-- app/user/admin/admin_test.v --
+module main
+-- modules/gui/v.mod --
+Module {
+	name: 'gui'
+	base_url: 'src'
+	subdirs: ['parts']
+}
+-- modules/gui/src/parts/button.v --
+module gui
+-- modules/gui/src/colors/colors.v --
+module colors
+-- modules/plain/v.mod --
+Module { name: 'plain' }
+-- modules/plain/plain.v --
+module plain
+-- src/linked/linked.v --
+module linked
+-- src/linked/inner/inner.v --
+module inner
+`)
+	at := func(name string) string { return filepath.Join(dir, filepath.FromSlash(name)) }
+	all := []string{at("app"), at("app/repo"), at("app/repo/deep"), at("app/user/admin")}
+	for name, want := range map[string]string{
+		"app": "app", "app/repo": "app", "app/repo/deep": "app", "app/user/admin": "app",
+		"app/repo/other": "", "app/user": "", "modules/gui/src/parts": "modules/gui/src", "modules/gui": "", "modules/plain": "",
+	} {
+		home, dirs := project.Spread(disk{}, at(name))
+		switch {
+		case want == "" && (home != at(name) || !slices.Equal(dirs, []string{at(name)})):
+			t.Errorf("%s: got %q of %q, want it alone", name, home, dirs)
+		case want != "" && home != at(want), want == "app" && !slices.Equal(dirs, all):
+			t.Errorf("%s: got %q of %q", name, home, dirs)
+		}
+	}
+
+	linked := os.Symlink(at("src/linked"), at("modules/linked")) == nil
+	cfg := vtest.Config()
+	cfg.VModules = []string{at("modules")}
+	r := &project.Resolver{Config: cfg, FS: disk{}}
+	if got := r.Resolve(at("app"), "gui"); got != at("modules/gui/src") {
+		t.Errorf("a module without files in its root: got %q", got)
+	}
+	found := map[string]string{}
+	for _, m := range r.Modules(at("app")) {
+		found[m.Path] = m.Dir
+	}
+	want := map[string]string{"user": "app/user", "gui": "modules/gui/src", "gui.colors": "modules/gui/src/colors", "plain": "modules/plain", "repo": "", "gui.parts": "", "gui.src": ""}
+	if linked {
+		want["linked"], want["linked.inner"] = "src/linked", "src/linked/inner"
+	}
+	for path, name := range want {
+		if name != "" {
+			name = at(name)
+		}
+		if found[path] != name {
+			t.Errorf("module %s: got %q, want %q", path, found[path], name)
+		}
+	}
+}
+
 func TestClean(t *testing.T) {
 	if filepath.Separator == '\\' {
 		if got := project.Clean(`c:/a/../b`); got != `C:\b` {
@@ -201,6 +294,22 @@ func TestOnDisk(t *testing.T) {
 	if got, want := project.OnDisk(filepath.Join(dir, "lib", "New.v")), filepath.Join(dir, "Lib", "New.v"); got != want {
 		t.Errorf("a file that does not exist: got %s, want %s", got, want)
 	}
+}
+
+func TestReal(t *testing.T) {
+	dir := vtest.Write(t, "-- a/b/c.v --\nmodule b\n")
+	link := filepath.Join(dir, "link")
+	if err := os.Symlink(filepath.Join("a", "b"), link); err != nil {
+		t.Skip(err)
+	}
+	if got, want := project.Real(filepath.Join(link, "c.v")), filepath.Join(dir, "a", "b", "c.v"); got != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+	loop := filepath.Join(dir, "loop")
+	if err := os.Symlink("loop", loop); err != nil {
+		t.Fatal(err)
+	}
+	project.Real(loop) // it ends
 }
 
 func TestDetect(t *testing.T) {
