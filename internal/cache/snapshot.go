@@ -113,11 +113,6 @@ func (f *File) Lines() *text.Lines {
 	return f.lines
 }
 
-type pkgKey struct {
-	key    string
-	target project.Target
-}
-
 type importKey struct {
 	dir, path string
 	target    project.Target
@@ -169,7 +164,7 @@ type state struct {
 	dirs    map[string][]string // the files in a directory
 	folders map[string][]string // the directories in it
 	spreads map[string]spread   // by directory
-	pkgs    map[pkgKey]*lazy[*sema.Package]
+	pkgs    packages
 	imports map[importKey]string
 	// spellings has directories by any of their capitalizations.
 	spellings *sync.Map
@@ -181,7 +176,7 @@ type state struct {
 func newState(cfg project.Config) *state {
 	return &state{
 		disk: newListing(), tree: &tree{}, links: newLinks(), Config: cfg, files: map[string]*File{}, dirs: map[string][]string{}, folders: map[string][]string{},
-		spreads: map[string]spread{}, pkgs: map[pkgKey]*lazy[*sema.Package]{},
+		spreads: map[string]spread{}, pkgs: newPackages(),
 		imports: map[importKey]string{}, spellings: &sync.Map{}, worlds: map[project.Target]*lazy[*sema.World]{}, infos: map[string]*lazy[*sema.Info]{},
 	}
 }
@@ -189,17 +184,9 @@ func newState(cfg project.Config) *state {
 func (s *state) clone() *state {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	pkgs := make(map[pkgKey]*lazy[*sema.Package], len(s.pkgs))
-	for k, p := range s.pkgs {
-		// One that is still being built may read files that this snapshot does not
-		// have yet, and the new one would then hold them twice.
-		if p.done.Load() {
-			pkgs[k] = p
-		}
-	}
 	return &state{
 		disk: s.disk, tree: s.tree, links: s.links, changed: s.changed, Config: s.Config, files: maps.Clone(s.files), dirs: maps.Clone(s.dirs),
-		folders: maps.Clone(s.folders), spreads: maps.Clone(s.spreads), pkgs: pkgs,
+		folders: maps.Clone(s.folders), spreads: maps.Clone(s.spreads), pkgs: s.pkgs.next(),
 		imports: maps.Clone(s.imports), spellings: s.spellings, worlds: map[project.Target]*lazy[*sema.World]{}, infos: map[string]*lazy[*sema.Info]{},
 	}
 }
@@ -219,16 +206,10 @@ func (s *state) aside() *state {
 // which files make up the modules below it.
 func (s *state) forget(path string) {
 	dir := filepath.Dir(path)
-	home, _ := s.Spread(dir)
-	for k := range s.pkgs {
-		key := strings.TrimSuffix(k.key, hiddenSuffix)
-		if IsSource(key) {
-			key = filepath.Dir(key)
-		}
-		own, _ := s.Spread(key)
-		if key == dir || own == home || isManifest(path) && project.Within(key, dir) {
-			delete(s.pkgs, k)
-		}
+	_, dirs := s.Spread(dir)
+	s.pkgs.forget(append([]string{dir}, dirs...)...)
+	if isManifest(path) {
+		s.pkgs.forgetIf(func(folder string) bool { return project.Within(folder, dir) })
 	}
 }
 
@@ -426,15 +407,10 @@ func (s *state) forgetTree(dir string) {
 
 // forgetWithin drops the packages with files below a directory.
 func (s *state) forgetWithin(dir string) {
-	for k := range s.pkgs {
-		key := strings.TrimSuffix(k.key, hiddenSuffix)
-		if IsSource(key) {
-			key = filepath.Dir(key)
-		}
-		if _, dirs := s.Spread(key); slices.ContainsFunc(dirs, func(d string) bool { return project.Within(d, dir) }) {
-			delete(s.pkgs, k)
-		}
-	}
+	s.pkgs.forgetIf(func(folder string) bool {
+		_, dirs := s.Spread(folder)
+		return slices.ContainsFunc(dirs, func(d string) bool { return project.Within(d, dir) })
+	})
 }
 
 func exists(path string) bool {
@@ -772,11 +748,7 @@ func (v view) Package(key string) *sema.Package {
 	}
 	k := pkgKey{key, v.target}
 	v.s.mu.Lock()
-	e := v.s.pkgs[k]
-	if e == nil {
-		e = &lazy[*sema.Package]{}
-		v.s.pkgs[k] = e
-	}
+	e := v.s.pkgs.get(k)
 	v.s.mu.Unlock()
 	return e.get(func() *sema.Package {
 		if dir, ok := strings.CutSuffix(key, hiddenSuffix); ok {
