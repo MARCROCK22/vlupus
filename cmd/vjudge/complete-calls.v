@@ -25,7 +25,8 @@ fn (mut tc TypeChecker) vjudge_calls(file_id int) string {
 			mut args := []string{}
 			for i in 1 .. call.children_count {
 				arg := tc.a.child_node(call, i)
-				args << '${arg.pos.offset}-${arg.pos.end}'
+				kind := if arg.kind == .field_init { 1 } else { 0 }
+				args << '${arg.pos.offset}-${arg.pos.end}-${kind}'
 			}
 			resolved := tc.vls_call_target(id, tc.a.child(call, 0)) or { '' }
 			if resolved != '' && resolved !in signatures {

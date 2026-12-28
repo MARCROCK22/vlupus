@@ -135,8 +135,8 @@ func declared(f *syntax.File) (out []string) {
 // said is a call as V sees it. sign is nil if it does not know what is called.
 type said struct {
 	from int
-	args [][2]int
-	name string // with the module and the type
+	args [][3]int // where they begin and end, and 1 if they are `name: value`
+	name string   // with the module and the type
 	sign []string
 }
 
@@ -176,8 +176,8 @@ func askCalls(c *corpus, p program) map[string]map[int]said {
 			}
 			x := said{from: from, name: parts[1]}
 			for span := range strings.SplitSeq(spans, ",") {
-				var a [2]int
-				if k, _ := fmt.Sscanf(span, "%d-%d", &a[0], &a[1]); k == 2 {
+				var a [3]int
+				if k, _ := fmt.Sscanf(span, "%d-%d-%d", &a[0], &a[1], &a[2]); k == 3 {
 					x.args = append(x.args, a)
 				}
 			}
@@ -317,8 +317,9 @@ func compareCall(got *ide.Signature, v said, off int) (why, detail string) {
 	}
 	active := 0
 	for i, a := range v.args {
-		if a[0] <= off {
-			active = i
+		// V fills one struct with those that have a name.
+		if i > 0 && a[0] <= off && (a[2] == 0 || v.args[i-1][2] == 0) {
+			active++
 		}
 	}
 	active = min(active, max(0, len(params)-1))

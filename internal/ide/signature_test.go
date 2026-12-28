@@ -33,6 +33,16 @@ type One = Box[int] | Pair
 
 const one = One(Pair{})
 
+struct Login {
+	host string
+	user string
+}
+
+@[params]
+struct Pool {}
+
+fn connect(to Login, pool Pool, tries int) {}
+
 fn anonymous(p struct { x int }, mut list []string, more ...string) {}
 
 `
@@ -57,6 +67,10 @@ fn anonymous(p struct { x int }, mut list []string, more ...string) {}
 		"Box[int]{}.put('a', ¦1)":                             "fn put(name string, «val int»)",
 		"Box{}.put('a', ¦1)":                                  "fn put(name string, «val T»)",
 		"match one {\n\t\tBox[int], Pair { one.put(¦) }\n\t}": "fn put(«name string», val int)",
+		"connect(host: 'a', user: 'b'¦)":                      "fn connect(«to Login», pool Pool, tries int)",
+		"connect(host: 'a', ¦)":                               "fn connect(«to Login», pool Pool, tries int)",
+		"connect(host: 'a', user: 'b', Pool{}¦, 3)":           "fn connect(to Login, «pool Pool», tries int)",
+		"connect(Login{}, ¦)":                                 "fn connect(to Login, «pool Pool», tries int)",
 		"anonymous(¦)":                                        "fn anonymous(«p struct { x int }», mut list []string, more ...string)",
 		"anonymous(x, mut y, 'a', 'b'¦)":                      "fn anonymous(p struct { x int }, mut list []string, «more ...string»)",
 	} {

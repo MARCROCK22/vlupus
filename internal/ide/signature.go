@@ -99,15 +99,20 @@ func SignatureHelp(s *cache.Snapshot, path string, off int) *Signature {
 	}
 	out.Label = b.String()
 
-	for i, a := range call.Call.Args {
+	var last *syntax.Arg // that begins before off
+	for _, a := range call.Call.Args {
 		if a.Pos() > off {
 			break
 		}
-		out.Active = i // a line can end without a comma
-		if a.End() < off && strings.Contains(v.in.Unit.File.Src[a.End():off], ",") {
+		if last != nil && (last.Name == nil || a.Name == nil) { // `name: value` arguments fill one struct
 			out.Active++
 		}
+		last = a
 	}
-	out.Active = min(out.Active, max(0, len(out.Params)-1)) // variadic, or options by name
+	// A line can end without a comma.
+	if last != nil && last.Name == nil && last.End() < off && strings.Contains(v.in.Unit.File.Src[last.End():off], ",") {
+		out.Active++
+	}
+	out.Active = min(out.Active, max(0, len(out.Params)-1)) // variadic
 	return out
 }
