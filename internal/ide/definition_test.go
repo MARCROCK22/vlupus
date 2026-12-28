@@ -624,6 +624,16 @@ fn main() {
 	println(f(Box{})./*>n*/n + x)
 }
 `,
+	"a variant of a type": `
+fn name[T](x T) string {
+	$for /*v*/variant in T.variants {
+		if x is /*>v*/variant {
+			return 'one'
+		}
+	}
+	return ''
+}
+`,
 	"the error of the last guard": `
 fn may(n int) !int {
 	return n

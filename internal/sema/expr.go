@@ -1557,6 +1557,12 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 		if _, onType := t.(*typeValue); onType {
 			t = nil
 		}
+		if id, ok := x.Y.(*syntax.Ident); ok && c.mute > 0 { // $for variant in T.variants
+			if o, _ := c.local(Plain(id.Name)); o != nil {
+				c.expr(id, nil)
+				return Bool
+			}
+		}
 		v := c.typ(x.Y)
 		if n, ok := deref(c.under(t)).(*Named); ok && v != nil {
 			c.checkVariant(x.Y, n, v)
