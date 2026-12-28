@@ -198,34 +198,59 @@ func (v *view) moduleFile(key string) (Location, bool) {
 	return Location{f, at}, ok
 }
 
-// TypeDefinition returns where the type of the name at off is declared.
-func TypeDefinition(s *cache.Snapshot, path string, off int) []Location {
+// TypeDefinition returns where the type of the name at off is declared. It can be one of
+// several where a branch of a match has them.
+func TypeDefinition(s *cache.Snapshot, path string, off int) (all []Location) {
 	v, off := look(s, path, off)
 	if v == nil {
 		return nil
 	}
-	u := v.in.UseAt(off)
-	if u == nil || u.Obj == nil {
-		if name, _ := v.basic(off); name != "" { // string and map
-			if l, ok := locate(s, v.in.World.Builtin.Lookup(name)); ok {
-				return []Location{l}
-			}
+	lead := func(o *sema.Object) {
+		if l, ok := locate(s, o); ok && !slices.Contains(all, l) {
+			all = append(all, l)
 		}
-		return nil
 	}
-	o := u.Obj
-	if !o.Kind.IsType() {
-		t := u.Type
-		if t == nil {
-			t = v.in.World.TypeOf(o)
-		}
+	of := func(t sema.Type) { // for a function, what it returns in the end
 		for f, ok := sema.Core(t).(*sema.Fn); ok && f != nil; f, ok = sema.Core(t).(*sema.Fn) {
 			t = f.Ret
 		}
-		o = v.in.World.DeclOf(v.in.Pkg, t)
+		lead(v.in.World.DeclOf(v.in.Pkg, t))
 	}
-	if l, ok := locate(s, o); ok {
-		return []Location{l}
+	if u := v.in.UseAt(off); u != nil && u.Obj != nil {
+		switch {
+		case u.Obj.Kind.IsType():
+			lead(u.Obj)
+		case u.Type != nil:
+			of(u.Type)
+		default:
+			of(v.in.World.TypeOf(u.Obj))
+		}
+		return all
+	}
+	if name, _ := v.basic(off); name != "" { // string and map
+		lead(v.in.World.Builtin.Lookup(name))
+		return all
+	}
+	for _, o := range v.in.SharedAt(off) {
+		of(v.in.World.TypeOf(o))
+	}
+	if all == nil {
+		of(v.provided(off))
+	}
+	return all
+}
+
+// provided returns the type of the member at off, if it is one of those that the compiler
+// provides: they have no declaration.
+func (v *view) provided(off int) sema.Type {
+	nodes := v.in.Unit.File.PathTo(off)
+	for i := len(nodes) - 1; i > 0; i-- {
+		if id, ok := nodes[i].(*syntax.Ident); ok {
+			if x, ok := nodes[i-1].(*syntax.Selector); ok && x.Sel == id {
+				return v.in.TypeOf(x)
+			}
+			break
+		}
 	}
 	return nil
 }

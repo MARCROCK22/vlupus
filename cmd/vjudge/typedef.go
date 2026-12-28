@@ -135,12 +135,16 @@ func (j *typing) judge(path string, f *cache.File, a answer) (what, detail strin
 		return kind + ": as in V", ""
 	case len(want) == 0 && near && strings.HasPrefix(j.text(*ours), last) && last != "":
 		return kind + ": as in V, in a function or without its module", ""
-	case ours != nil && variantShown.MatchString(a.hover) && strings.HasPrefix(j.text(*ours), variantShown.FindStringSubmatch(a.hover)[1]):
+	case variantShown.MatchString(a.hover) && (ours == nil || slices.Contains([]string{variantShown.FindStringSubmatch(a.hover)[1], held.FindStringSubmatch(f.Text()[a.off:])[1]}, identifier.FindString(j.text(*ours)))):
 		return kind + ": the type of a variant with a name, as in V", ""
 	case len(want) == 0 && near && (strings.Contains(name, "AnonStruct") && strings.HasPrefix(j.text(*ours), "struct") || strings.Contains(name, "AnonUnion") && strings.HasPrefix(j.text(*ours), "union")):
 		return kind + ": a struct without a name, as in V", ""
 	case ours != nil && len(want) > 0 && filepath.Dir(ours.path) == here && identifier.FindString(j.text(*ours)) == identifier.FindString(j.text(want[0])) && (ours.path == j.c.rel(path) || filepath.Dir(want[0].path) != here):
 		return kind + ": declared next to the name too, in what V does not take into the program", ""
+	case ours != nil && len(want) == 0 && aliasOfFunction.MatchString(j.text(*ours)) && strings.Contains(a.hover, a.name+" fn "):
+		return kind + ": the alias of the function that V shows", ""
+	case ours == nil && j.isParameter(path, a.off):
+		return "V says what a type parameter is there", untold
 	case len(want) == 0 && parameter.MatchString(name):
 		return "V only says that it is a type parameter", untold
 	case kind == "value" && j.isFunction(a):
@@ -224,6 +228,27 @@ func lastOf(f *cache.File, off int) string {
 		}
 	}
 	return ""
+}
+
+// isParameter reports whether the type of a name is a type parameter, or made of one.
+func (j *typing) isParameter(path string, off int) bool {
+	in := j.s.Check(path)
+	if in == nil {
+		return false
+	}
+	u := in.UseAt(off)
+	if u == nil || u.Obj == nil {
+		return false
+	}
+	t := u.Type
+	if t == nil {
+		t = in.World.TypeOf(u.Obj)
+	}
+	for f, ok := sema.Core(t).(*sema.Fn); ok && f != nil; f, ok = sema.Core(t).(*sema.Fn) {
+		t = f.Ret
+	}
+	_, ok := sema.Core(t).(*sema.TypeParam)
+	return ok
 }
 
 // isFunction reports whether a name is that of a function.
@@ -314,14 +339,17 @@ func (j *typing) index() {
 }
 
 var (
-	aroundType   = regexp.MustCompile(`^(&|\?|!|\.\.\.|\[[^\]]*\]|mut |shared |atomic |chan |thread )`)
-	nameOfType   = regexp.MustCompile(`^[\w.]+`)
-	typeShows    = regexp.MustCompile(`^(struct|union|enum|interface|type) `)
-	enumValue    = regexp.MustCompile(`^([\w.]+)\.@?\w+( = .*)?$`)
-	variable     = regexp.MustCompile(`^(?:const |__global )?@?([\w.]*)`)
-	parameter    = regexp.MustCompile(`^[A-Z]$`)
-	variantShown = regexp.MustCompile(`^struct (?:\w+\.)?(\w+)@variant@`)
-	identifier   = regexp.MustCompile(`^\w*`)
+	aroundType      = regexp.MustCompile(`^(&|\?|!|\.\.\.|\[[^\]]*\]|mut |shared |atomic |chan |thread )`)
+	nameOfType      = regexp.MustCompile(`^[\w.]+`)
+	typeShows       = regexp.MustCompile(`^(struct|union|enum|interface|type) `)
+	enumValue       = regexp.MustCompile(`^([\w.]+)\.@?\w+( = .*)?$`)
+	variable        = regexp.MustCompile(`^(?:const |__global )?@?([\w.]*)`)
+	parameter       = regexp.MustCompile(`^[A-Z]$`)
+	variantShown    = regexp.MustCompile(`^struct (?:\w+\.)?(\w+)@variant@`)
+	held            = regexp.MustCompile(`^\w*(?:\((\w*))?`) // by a variant with a name
+	constraint      = regexp.MustCompile(`^\[\w* ?([\w.]*)`)
+	aliasOfFunction = regexp.MustCompile(`^\w+(?:\[[^\]]*\])? = fn\b`)
+	identifier      = regexp.MustCompile(`^\w*`)
 )
 
 // typeShown takes out of the code that V shows for a name what kind of name it is and its
@@ -332,8 +360,8 @@ func typeShown(a answer) (kind, name string) {
 	switch {
 	case typeShows.MatchString(text) && !strings.HasPrefix(text, a.name+" "): // or a field called type
 		return "type", ""
-	case strings.HasPrefix(text, "["):
-		return "type parameter", ""
+	case constraint.MatchString(text):
+		return "type parameter", constraint.FindStringSubmatch(text)[1]
 	case strings.HasPrefix(text, "fn "):
 		kind, text = "function", result(text)
 	case enumValue.MatchString(text):

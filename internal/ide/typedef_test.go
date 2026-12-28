@@ -22,7 +22,26 @@ fn makes() fn (int) !Foo {
 	}
 }
 
+enum Color {
+	red
+}
+
+struct Bar {
+	next &Foo
+}
+
+type Either = Bar | Foo | int
+
+fn either(x Either) {
+	match x {
+		Bar, Foo { println(x./*Foo*/next) }
+		else {}
+	}
+}
+
 fn main() {
+	println(Color./*Color*/from(0)!)
+	println([1]./*Foo*/map(Foo{}))
 	list := [/*Foo*/makes()]
 	foo := Foo{}
 	println(foo./*Foo*/next)
