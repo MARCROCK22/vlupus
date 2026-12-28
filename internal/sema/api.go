@@ -336,27 +336,27 @@ func (w *World) Twins(o *Object) []*Object {
 	return out
 }
 
-// SameParams returns the type parameters that go with o: that of a sum type and those of its
-// methods. V does not find a method that has another name for it.
+// SameParams returns the type parameters that go with o: that of a type and those of its
+// methods. V does not always find a method that has another name for it, as when it is an
+// operator, the value of a variable or what an interface asks for.
 func (p *Package) SameParams(o *Object) (out []*Object) {
 	name, at := "", -1
 	index := func(ids []*syntax.Ident) int {
 		return slices.IndexFunc(ids, func(id *syntax.Ident) bool { return id != nil && id.Span == o.Span })
 	}
 	for _, d := range o.Unit.decls {
-		switch d := d.stmt.(type) {
-		case *syntax.TypeDecl:
-			if i := index(d.TypeParams); i >= 0 {
-				name, at = d.Name.Name, i
+		if f, ok := d.stmt.(*syntax.FnDecl); ok {
+			if i := index(receiverIdents(f)); i >= 0 {
+				name, at = receiverName(f.Receiver.Type, o.Unit.File.Src), i
 			}
-		case *syntax.FnDecl:
-			if i := index(receiverIdents(d)); i >= 0 {
-				name, at = receiverName(d.Receiver.Type, o.Unit.File.Src), i
+		} else if id, ids := heading(d.stmt); id != nil {
+			if i := index(ids); i >= 0 {
+				name, at = id.Name, i
 			}
 		}
 	}
-	sum := p.Lookup(name)
-	if sum == nil || sum.Kind != SumObj {
+	of := p.Lookup(name)
+	if of == nil || !of.Kind.IsType() {
 		return nil
 	}
 	add := func(u *Unit, ids []*syntax.Ident) {
@@ -364,7 +364,8 @@ func (p *Package) SameParams(o *Object) (out []*Object) {
 			out = append(out, &Object{Kind: TypeParamObj, Name: o.Name, Unit: u, Span: ids[at].Span, Node: ids[at]})
 		}
 	}
-	add(sum.Unit, sum.Node.(*syntax.TypeDecl).TypeParams)
+	_, ids := heading(of.Node)
+	add(of.Unit, ids)
 	for ; p != nil; p = p.Base {
 		for _, m := range p.byRecv[name] {
 			add(m.Unit, receiverIdents(m.Node.(*syntax.FnDecl)))

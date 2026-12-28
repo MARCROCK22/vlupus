@@ -1068,17 +1068,23 @@ func identNames(ids []*syntax.Ident) []string {
 
 // TypeParams returns the names of the type parameters a declaration introduces.
 func (o *Object) TypeParams() []string {
-	switch d := o.Node.(type) {
+	_, ids := heading(o.Node)
+	return identNames(ids)
+}
+
+// heading returns the name of a declaration and its type parameters.
+func heading(n syntax.Node) (*syntax.Ident, []*syntax.Ident) {
+	switch d := n.(type) {
 	case *syntax.StructDecl:
-		return identNames(d.TypeParams)
+		return d.Name, d.TypeParams
 	case *syntax.InterfaceDecl:
-		return identNames(d.TypeParams)
+		return d.Name, d.TypeParams
 	case *syntax.TypeDecl:
-		return identNames(d.TypeParams)
+		return d.Name, d.TypeParams
 	case *syntax.FnDecl:
-		return identNames(d.TypeParams)
+		return d.Name, d.TypeParams
 	}
-	return nil
+	return nil, nil
 }
 
 // receiverParams returns T for `fn (x Foo[T]) name()`.

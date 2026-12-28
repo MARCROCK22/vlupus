@@ -58,7 +58,7 @@ fn main() {
 struct Box[T] { item T }
 fn (b Box[T|]) get(other []T) T { return T(b.item) }
 fn first[T](list []T) T { return list[0] }
-`, "U", "main.v:2: fn (b Box[U]) get(other []U) U { return U(b.item) }"},
+`, "U", "main.v:1: struct Box[U] { item U }\nmain.v:2: fn (b Box[U]) get(other []U) U { return U(b.item) }"},
 		{"type parameter called as a word", `
 -- main.v --
 fn first[T|](list []T) T { return list[0] }
@@ -771,6 +771,12 @@ module tree
 pub fn (t Tree[T|]) size[T]() int { return if t is Node[T] { 1 } else { 0 } }
 fn (n Node[T]) get() T { return n.value }
 `, "V", "size.v:2: pub fn (t Tree[V]) size[V]() int { return if t is Node[V] { 1 } else { 0 } }\ntree.v:4: pub type Tree[V] = Empty | Node[V]"},
+		{"type parameter of an interface and of its methods", `
+-- main.v --
+interface Iter[T|] { next() ?T }
+fn (mut i Iter[T]) count[T]() int { return if i.next() == none { 0 } else { 1 } }
+fn (i Iter[U]) first() U { return i.next() or { panic(err) } }
+`, "V", "main.v:1: interface Iter[V] { next() ?V }\nmain.v:2: fn (mut i Iter[V]) count[V]() int { return if i.next() == none { 0 } else { 1 } }"},
 		{"type parameter with the name of C", `
 -- main.v --
 struct Box[T] { value T }
@@ -781,7 +787,7 @@ fn (b Box[T|]) get() T { return b.value }
 struct Box[T] { value T }
 fn (b Box[T|]) get[T]() T { return b.value }
 fn main() { println(Box[int]{1}.get()) }
-`, "V", "main.v:2: fn (b Box[V]) get[V]() V { return b.value }"},
+`, "V", "main.v:1: struct Box[V] { value V }\nmain.v:2: fn (b Box[V]) get[V]() V { return b.value }"},
 		{"field of an interface next to a method", `
 -- main.v --
 interface Block { size| int }

@@ -183,7 +183,7 @@ func shared(ctx context.Context, s *cache.Snapshot, roots, files []string, name 
 
 // family returns objs with what must keep the same name: what other platforms have in
 // their place, the members that let types implement the interfaces they do, and the type
-// parameters of a sum type in its methods. With sums, also the fields that are read through
+// parameters of a type in its methods. With sums, also the fields that are read through
 // a sum type.
 func family(ctx context.Context, s *cache.Snapshot, roots []string, objs []*sema.Object, sums bool) []*sema.Object {
 	known := map[string][]link{} // by module: each takes part in other programs
