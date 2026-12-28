@@ -698,6 +698,9 @@ func TestHoverDocs(t *testing.T) {
 		"only a heading":         {"/*********\n* Tools\n*********/", "", ""},
 		"code that has no end":   {"// it is x\n// ```v\n// x()", "", "it is x\n```v\nx()\n```"},
 		"code that has its end":  {"// ```v\n// x()\n// ```\n// it is x", "", "```v\nx()\n```\nit is x"},
+		"an example":             {"// it is x\n// Example: assert x(2 * 3) == a_b_c\n// and more", "", "it is x\nExample:\n```v\nassert x(2 * 3) == a_b_c\n```\nand more"},
+		"an example in code":     {"// Example: `x()`", "", "Example: `x()`"},
+		"a line of code":         {"// ```x()``` is x", "", "```x()``` is x"},
 		"the comment of another": {"const y = 1 // it is y", "", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
