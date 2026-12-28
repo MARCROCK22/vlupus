@@ -48,6 +48,7 @@ type Object struct {
 	Pub   bool
 	Mut   bool
 	lent  bool // a copy of it is a reference as well; here it does not make objects larger
+	loose bool // it is assigned to, and nobody declared it
 	Type  Type // of locals and fields; use World.TypeOf otherwise
 	// Import is the key of the package a ModuleObj stands for, "" if not found.
 	Import string
@@ -58,7 +59,6 @@ type Object struct {
 	rare   bool // it is there only with a flag that nobody gives by default
 	twin   bool // its package has more declarations of the same thing
 	used   bool
-	loose  bool // it is assigned to, and nobody declared it
 	// ref marks a variable that is a reference to what it stands for, as those of
 	// `for mut x in list` are.
 	ref      bool
