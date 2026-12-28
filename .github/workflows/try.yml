@@ -1,0 +1,40 @@
+name: Try
+
+# The tests alone, for work that is not ready to be measured.
+on:
+  push:
+    branches: ["try/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: try-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: test -z "$(gofmt -l . | tee /dev/stderr)"
+      - run: go vet ./...
+      - run: go test ./...
+      - name: The code of V
+        if: success() || failure()
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/v.zip" https://github.com/vlang/v/releases/download/0.5.3/v_linux.zip
+          echo "e4af4b5a14bba7c070e1a0fdf504b28e96ed9a040a7c6ffdbe7d4c9fed7501e7  $RUNNER_TEMP/v.zip" | sha256sum -c --quiet
+          unzip -q "$RUNNER_TEMP/v.zip" -d "$RUNNER_TEMP"
+          VROOT=$RUNNER_TEMP/v go test -v -run 'Again|Damaged|Broken|History|Edits' ./internal/syntax ./internal/cache ./internal/ide
+      - name: gopls
+        if: success() || failure()
+        run: |
+          go run golang.org/x/tools/gopls@latest check -severity=hint $(git ls-files '*.go') | tee hints.txt
+          test ! -s hints.txt

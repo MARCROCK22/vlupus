@@ -480,7 +480,12 @@ type File struct {
 	Imports  []*ImportDecl
 	Decls    []Stmt // everything at the top level, in source order
 	Comments []Comment
-	Errors   []Error
+	Errors   []Error // by position
+	// Open is where a string or a comment begins that has no end, -1 if none does. What
+	// is written after it may close it, and then all that is in between changes.
+	Open int32
+	// Generated is set for an `@[generated]` module.
+	Generated bool
 }
 
 // Named reports whether d is a sum type that names its variants:

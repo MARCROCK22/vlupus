@@ -6,6 +6,7 @@ type lexer struct {
 	toks     []Token
 	comments []Comment
 	errs     []Error
+	open     int32 // where the first string or comment without an end begins, or -1
 }
 
 func isLetter(c byte) bool { return c|0x20 >= 'a' && c|0x20 <= 'z' || c == '_' }
@@ -24,9 +25,25 @@ func (l *lexer) errorf(pos, end int, msg string) {
 	l.errs = append(l.errs, Error{int32(pos), int32(end), msg})
 }
 
+// unclosed reports a string or a comment that has no end.
+func (l *lexer) unclosed(pos, end int, msg string) {
+	if l.open < 0 {
+		l.open = int32(pos)
+	}
+	l.errorf(pos, end, msg)
+}
+
 // lex tokenizes src[from:to]. Tokens always end with EOF.
 func lex(src string, from, to int) *lexer {
-	l := &lexer{src: src[:to], off: from, toks: make([]Token, 0, (to-from)/4+8)}
+	l := &lexer{src: src[:to], off: from, toks: make([]Token, 0, (to-from)/4+8), open: -1}
+	l.run(from, func() bool { return false })
+	return l
+}
+
+// run tokenizes from from on, until the end of the text or until done says that it is
+// enough. A last token tells where it stopped.
+func (l *lexer) run(from int, done func() bool) {
+	src := l.src
 	if from == 0 && len(src) >= 3 && src[:3] == "\ufeff" {
 		l.off = 3
 	}
@@ -37,9 +54,9 @@ func lex(src string, from, to int) *lexer {
 	for {
 		nl := l.skipSpace()
 		pos := l.off
-		if pos >= len(l.src) {
-			l.toks = append(l.toks, Token{int32(len(l.src)), int32(len(l.src)), EOF, true})
-			return l
+		if pos >= len(l.src) || done() {
+			l.toks = append(l.toks, Token{int32(pos), int32(pos), EOF, true})
+			return
 		}
 		k := l.scan()
 		if l.off <= pos { // never stall on unexpected input
@@ -83,7 +100,7 @@ func (l *lexer) skipSpace() (nl bool) {
 			start := l.off
 			end, ok := blockCommentEnd(l.src, l.off)
 			if !ok {
-				l.errorf(start, start+2, "unterminated block comment")
+				l.unclosed(start, start+2, "unterminated block comment")
 			}
 			for i := start; i < end; i++ {
 				if l.src[i] == '\n' {
@@ -297,7 +314,7 @@ func (l *lexer) scanString(quote byte, raw bool) {
 		// Most likely the closing quote has not been typed yet: end the literal
 		// at its line, so that the rest of the file still parses.
 		end = lineEnd(l.src, start)
-		l.errorf(start, end, "unterminated string literal")
+		l.unclosed(start, end, "unterminated string literal")
 	}
 	l.off = end
 }
