@@ -299,6 +299,30 @@ func (in *Info) naming(again []*Info, name string) (parts []*part) {
 	return parts
 }
 
+// About returns the names in the declarations that have one of some words in their text,
+// and what is wrong there. Nothing changes in the others when one of the words takes the
+// place of another. With soft, it is also what a file with syntax errors keeps to itself.
+func (in *Info) About(words []string, soft bool) (uses []Use, wrong []Diag) {
+	var parts []*part
+	for _, p := range in.parts {
+		if text := p.span.Text(in.Unit.File.Src); slices.ContainsFunc(words, func(w string) bool { return strings.Contains(text, w) }) {
+			parts = append(parts, p)
+		}
+	}
+	for _, p := range checked(parts) {
+		uses = append(uses, p.uses...)
+		for _, d := range p.diags {
+			if soft || !d.soft {
+				wrong = append(wrong, d)
+			}
+		}
+	}
+	if in.mute == 0 {
+		in.twice(nil, func(_ *Unit, d Diag) { wrong = append(wrong, d) })
+	}
+	return uses, wrong
+}
+
 // replaced returns the one of again that has what p was.
 func (in *Info) replaced(p *part, again []*Info) *Info {
 	for _, a := range again {
@@ -455,24 +479,7 @@ func (in *Info) Problems(again []*Info, f func(*Unit, Diag)) {
 	if in.mute > 0 {
 		return
 	}
-	for _, d := range in.Pkg.dups { // what the file declares although it exists already
-		o, old := d[0], d[1]
-		if o.Unit != in.Unit {
-			continue
-		}
-		if i := slices.IndexFunc(again, func(a *Info) bool { return o.Node == syntax.Node(a.was) }); i >= 0 {
-			if len(again[i].Unit.File.Errors()) > 0 {
-				continue
-			}
-		} else if in.Unit.File.Damaged(o.Node) {
-			continue
-		}
-		where := ""
-		if old.Unit != o.Unit {
-			where = " in " + filepath.Base(old.Unit.Path)
-		}
-		f(in.Unit, Diag{Span: o.Span, Severity: Error, Code: "redefined", Msg: "`" + o.Name + "` is already declared" + where})
-	}
+	in.twice(again, f)
 	if errs > 0 {
 		return
 	}
@@ -489,6 +496,28 @@ func (in *Info) Problems(again []*Info, f func(*Unit, Diag)) {
 		if users == 0 && im.Name != "_" {
 			f(in.Unit, Diag{Span: im.span(), Severity: Warning, Code: "unused-import", Msg: "module `" + im.Path + "` is imported but never used"})
 		}
+	}
+}
+
+// twice calls f for what the file declares although it exists already.
+func (in *Info) twice(again []*Info, f func(*Unit, Diag)) {
+	for _, d := range in.Pkg.dups {
+		o, old := d[0], d[1]
+		if o.Unit != in.Unit {
+			continue
+		}
+		if i := slices.IndexFunc(again, func(a *Info) bool { return o.Node == syntax.Node(a.was) }); i >= 0 {
+			if len(again[i].Unit.File.Errors()) > 0 {
+				continue
+			}
+		} else if in.Unit.File.Damaged(o.Node) {
+			continue
+		}
+		where := ""
+		if old.Unit != o.Unit {
+			where = " in " + filepath.Base(old.Unit.Path)
+		}
+		f(in.Unit, Diag{Span: o.Span, Severity: Error, Code: "redefined", Msg: "`" + o.Name + "` is already declared" + where})
 	}
 }
 

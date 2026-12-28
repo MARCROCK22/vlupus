@@ -161,6 +161,15 @@ func (s *Snapshot) PackageOf(path string) (*sema.World, *sema.Package, *sema.Uni
 // Check returns what is known about a file as it is now.
 func (s *Snapshot) Check(path string) *sema.Info { return s.Exact().check(path) }
 
+// About is Info.About for a file as it is now. The functions without the words are not even
+// parsed.
+func (s *Snapshot) About(path string, words []string, soft bool) (uses []sema.Use, wrong []sema.Diag) {
+	if in := s.Exact().info(path); in != nil {
+		return in.About(words, soft)
+	}
+	return nil, nil
+}
+
 // CheckOnce is Check for something that is not going to be asked again.
 func (s *Snapshot) CheckOnce(path string) *sema.Info {
 	st := s.Exact().state

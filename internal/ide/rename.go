@@ -209,7 +209,7 @@ func (r *renamer) rename(all []*sema.Object) (*Renaming, error) {
 		}
 	}
 	after, shifts := apply(r.s, out.Edits)
-	if err := r.verify(slices.Compact(affected), after, shifts); err != nil {
+	if err := r.verify(old, slices.Compact(affected), after, shifts); err != nil {
 		return nil, err
 	}
 	if o := all[0]; o.Kind == sema.MethodObj || o.Kind == sema.FieldObj {
@@ -346,7 +346,7 @@ func (r *renamer) implements(renamed []*sema.Object, after *cache.Snapshot, move
 // verify looks at the program after the edits. Every name must go on standing for the
 // same declaration, and there must not be new errors. It is what notices that a field
 // would hide that of an embedded struct, or a variable a constant.
-func (r *renamer) verify(files []string, after *cache.Snapshot, moved shifts) error {
+func (r *renamer) verify(old string, files []string, after *cache.Snapshot, moved shifts) error {
 	same := func(a, b *sema.Object) bool {
 		if a.Kind != b.Kind || (a.Unit == nil) != (b.Unit == nil) {
 			return false
@@ -357,24 +357,27 @@ func (r *renamer) verify(files []string, after *cache.Snapshot, moved shifts) er
 		return moved.of(a) == declared{b.Unit.Path, b.Span.P}
 	}
 	found := make([]error, len(files))
+	words := []string{old, r.name}
 	cache.Parallel(len(files), func(i int) {
 		if r.ctx.Err() != nil {
 			return
 		}
 		path := files[i]
-		was, is := r.s.Check(path), after.Check(path)
-		if was == nil || is == nil {
+		f, sh := r.s.File(path), moved[path]
+		if f == nil {
 			return
 		}
-		f, sh := r.s.File(path), moved[path]
+		soft := len(f.SyntaxErrors()) == 0
+		before, known := r.s.About(path, words, soft)
+		now, wrong := after.About(path, words, soft)
 		names := map[int32][]*sema.Object{}
-		for u := range is.All() {
-			if u.Obj != nil {
+		for i := range now {
+			if u := &now[i]; u.Obj != nil {
 				names[u.Span.P] = append(names[u.Span.P], u.Obj)
 			}
 		}
-		for u := range was.All() {
-			if u.Obj != nil && !slices.ContainsFunc(names[sh.of(u.Span.P)], func(o *sema.Object) bool { return same(u.Obj, o) }) {
+		for i := range before {
+			if u := &before[i]; u.Obj != nil && !slices.ContainsFunc(names[sh.of(u.Span.P)], func(o *sema.Object) bool { return same(u.Obj, o) }) {
 				found[i] = fmt.Errorf("with the name `%s`, `%s` would no longer mean the same in %s", r.name, u.Span.Text(f.Text()), where(f, u.Span))
 				return
 			}
@@ -383,12 +386,12 @@ func (r *renamer) verify(files []string, after *cache.Snapshot, moved shifts) er
 			at   int32
 			code string
 		}
-		known := map[problem]bool{}
-		for _, d := range was.Diags() {
-			known[problem{sh.of(d.Span.P), d.Code}] = true
+		already := map[problem]bool{}
+		for _, d := range known {
+			already[problem{sh.of(d.Span.P), d.Code}] = true
 		}
-		for _, d := range is.Diags() {
-			if d.Severity == sema.Error && !known[problem{d.Span.P, d.Code}] {
+		for _, d := range wrong {
+			if d.Severity == sema.Error && !already[problem{d.Span.P, d.Code}] {
 				line, _ := after.File(path).Lines().Position(d.Span.Pos())
 				found[i] = fmt.Errorf("with the name `%s` there would be an error in %s:%d: %s", r.name, filepath.Base(path), line+1, d.Msg)
 				return

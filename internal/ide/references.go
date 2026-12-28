@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
 	"github.com/MARCROCK22/vlupus/internal/project"
@@ -89,6 +90,12 @@ func uses(ctx context.Context, s *cache.Snapshot, files []string, objs []*sema.O
 			return
 		}
 		for _, d := range in.Unit.File.Decls {
+			if text := f.Text()[d.Pos():d.End()]; !strings.Contains(text, o.Name) && !hasTemplate(text) {
+				continue
+			}
+			if fn, ok := d.(*syntax.FnDecl); ok && isLocal(o) && o.Kind != sema.ModuleObj && !fn.Span.Contains(o.Span.Pos()) {
+				continue
+			}
 			for _, m := range foreign(s, f, d, o.Name) {
 				if !isLocal(o) || slices.ContainsFunc(reach(in, o), func(sp syntax.Span) bool { return sp.Contains(m.from.Pos()) }) {
 					maybe[i] = append(maybe[i], m.Location)
