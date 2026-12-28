@@ -587,6 +587,10 @@ func (c *checker) enumBody(d *syntax.EnumDecl, o *Object) {
 	if d.Base != nil {
 		c.typ(d.Base)
 	}
+	var own Type
+	if o != nil {
+		own = named(o, nil)
+	}
 	for i, f := range d.Fields {
 		c.attributes(f.Attrs)
 		if o != nil && i < len(c.w.info(o).fields) {
@@ -594,7 +598,7 @@ func (c *checker) enumBody(d *syntax.EnumDecl, o *Object) {
 		}
 		if f.Value != nil {
 			c.mute++ // values may refer to earlier ones by their bare name
-			c.value(f.Value, nil)
+			c.value(f.Value, own)
 			c.mute--
 		}
 	}

@@ -686,6 +686,50 @@ fn f[T](x T) {
 	}
 }
 `,
+	"an enum inside of itself": `
+enum Offset {
+	/*b*/base = 100
+	same = ./*>b*/base
+	plus = ./*>b*/base + 2
+}
+
+fn main() {
+	$for item in Offset.values {
+		println(item.value == ./*>b*/base)
+	}
+}
+`,
+	"a value after what a struct embeds": `
+struct Button {
+	width int
+}
+
+enum Color {
+	/*r*/red
+}
+
+struct Colored {
+	Button
+	color Color
+}
+
+fn main() {
+	println(Colored{Button{1}, ./*>r*/red})
+}
+`,
+	"options that are an alias": `
+struct Desc {
+	/*w*/width int
+}
+
+type Options = Desc
+
+fn run(desc &Options) {}
+
+fn main() {
+	run(/*>w*/width: 1)
+}
+`,
 	"a name of another language": `
 struct C.Window {}
 
@@ -808,6 +852,7 @@ func TestDefinitionElsewhere(t *testing.T) {
 		{"a function of C that an imported module imports", "-- a/a.v --\nmodule a\n\nimport b\n\npub fn f() { b.f() }\n-- b/b.v --\nmodule b\n\nfn C.thing() int\n\npub fn f() {}\n-- main.v --\nimport a\n\nfn f() int {\n\ta.f()\n\treturn C./*>*/thing()\n}\n", "b.v", "fn C.thing() int"},
 		{"replaced for C in its own file", "-- b.c.v --\nfn size() int { return 2 }\n-- b.v --\nfn size() int { return 1 }\n\nfn main() {\n\tprintln(/*>*/size())\n}\n", "b.c.v", "fn size() int { return 2 }"},
 		{"replaced for C", "-- a.v --\nfn size() int { return 1 }\n-- b.c.v --\nfn size() int { return 2 }\n-- main.v --\nfn main() {\n\tprintln(/*>*/size())\n}\n", "b.c.v", "fn size() int { return 2 }"},
+		{"a part of a text", "-- main.v --\nfn main() {\n\t$for part in 'a/b'.split('/') {\n\t\tprintln(part./*>*/len)\n\t}\n}\n", "string.v", "len int"},
 		{"the length of a list", "-- main.v --\nfn f() []int {\n\treturn []int{/*>*/len: 3}\n}\n", "array.v", "len  int // length of the array in elements."},
 		{"the text of what is not known", "-- main.v --\nfn f[T](x T) int {\n\treturn x.str()./*>*/len\n}\n", "string.v", "len int"},
 		{"a text and something not known", "-- main.v --\nfn f[T](x T) int {\n\treturn ('a' + x.name)./*>*/len\n}\n", "string.v", "len int"},

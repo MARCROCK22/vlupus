@@ -319,7 +319,7 @@ func (c *checker) optionsStruct(f *Fn, pos int) *Named {
 		if i < 0 || i >= len(f.Params) {
 			continue
 		}
-		n, ok := deref(c.under(f.Params[i].Type)).(*Named)
+		n, ok := c.under(deref(c.under(f.Params[i].Type))).(*Named) // of &Alias too
 		if !ok {
 			continue
 		}
