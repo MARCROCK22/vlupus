@@ -1062,6 +1062,25 @@ fn main() {
 	println(b.len)
 	println(l)
 }
+-- struct_operand.v --
+struct Aa {}
+
+fn pair() (int, int) {
+	return 1, 2
+}
+
+fn main() {
+	mut n := 1
+	n += Aa{} // ERROR `+` cannot be applied to `int` and `Aa`
+	n |= Aa{} // ERROR `|` cannot be applied to `int` and `Aa`
+	mut s := 'a'
+	s += Aa{} // ERROR `+` cannot be applied to `string` and `Aa`
+	mut m := 2
+	n, m = pair()
+	n, m = Aa{} // ERROR assignment mismatch: 2 variables but 1 value
+	println([1, 2].filter(Aa{})) // ERROR `filter` needs a `bool` for each element, not `Aa`
+	println('${n} ${m} ${s}')
+}
 -- mut_reference.v --
 @[heap]
 struct Aa {

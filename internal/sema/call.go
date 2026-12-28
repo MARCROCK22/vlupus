@@ -515,7 +515,7 @@ func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Me
 		}
 		return &Array{settle(at)}
 	case "filter", "any", "all":
-		if b, ok := c.under(at).(*Basic); ok && b != Bool && b != Nil && b != Void {
+		if b, ok := c.under(at).(*Basic); ok && b != Bool && b != Nil && b != Void || c.isStruct(at) {
 			c.errorf(arg, "condition", "`"+name+"` needs a `bool` for each element, not `"+c.fmt(settle(at))+"`")
 		}
 	}

@@ -546,12 +546,33 @@ func (c *checker) operands(x syntax.Node, op syntax.Kind, a, b Type) {
 		bad = isNumber(ba) || isNumber(bb) || op != syntax.Amp && op != syntax.Pipe && op != syntax.Caret
 	}
 	if bad {
-		name := op.String()
-		if op >= syntax.Assign {
-			name = name[:len(name)-1]
-		}
-		c.errorf(x, "mismatch", "`"+name+"` cannot be applied to `"+c.fmt(settle(a))+"` and `"+c.fmt(settle(b))+"`")
+		c.cannotApply(x, op, a, b)
 	}
+}
+
+func (c *checker) cannotApply(x syntax.Node, op syntax.Kind, a, b Type) {
+	name := op.String()
+	if op >= syntax.Assign {
+		name = name[:len(name)-1]
+	}
+	c.errorf(x, "mismatch", "`"+name+"` cannot be applied to `"+c.fmt(settle(a))+"` and `"+c.fmt(settle(b))+"`")
+}
+
+// addsStruct reports a struct b that changes a number or a text a, as in `n += b`.
+func (c *checker) addsStruct(x syntax.Expr, op syntax.Kind, a, b Type) {
+	if u := c.under(a); (u == String || isNumber(u)) && c.isStruct(b) && len(c.tparams) == 0 {
+		c.cannotApply(x, op, a, b)
+	}
+}
+
+// isStruct reports whether t is a struct that is declared in V.
+func (c *checker) isStruct(t Type) bool {
+	n, ok := c.under(t).(*Named)
+	if !ok {
+		return false
+	}
+	o := c.w.decl(c.pkg, n)
+	return o != nil && o.Kind == StructObj && o.Lang == "" && o.Pkg != c.w.Builtin
 }
 
 // promoted reports whether a field of owner is reached through a struct that

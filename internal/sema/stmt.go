@@ -249,17 +249,7 @@ func (c *checker) define(s *syntax.DefineStmt) {
 	case len(s.Rhs) == 1:
 		t := c.exprValued(s.Rhs[0], nil)
 		c.mustHandle(s.Rhs[0], t)
-		if tup, ok := t.(*Tuple); ok {
-			if len(tup.Elems) == len(s.Vars) {
-				copy(types, tup.Elems)
-			} else {
-				c.errorf(s, "count", "assignment mismatch: "+count(len(s.Vars), "variable")+" but `"+c.fmt(t)+"` has "+count(len(tup.Elems), "value"))
-			}
-		} else if t != nil && known(t) && t != Void {
-			if _, wrapped := unwrap(t); !wrapped {
-				c.errorf(s, "count", "assignment mismatch: "+count(len(s.Vars), "variable")+" but 1 value")
-			}
-		}
+		copy(types, c.spread(s, len(s.Vars), t))
 	default:
 		for _, r := range s.Rhs {
 			c.value(r, nil)
@@ -279,6 +269,21 @@ func (c *checker) define(s *syntax.DefineStmt) {
 		o.Node = v
 		o.used = failed
 	}
+}
+
+// spread gives the types of the values of t, that go to n variables, when there are as many.
+func (c *checker) spread(s syntax.Stmt, n int, t Type) []Type {
+	if tup, ok := t.(*Tuple); ok {
+		if len(tup.Elems) == n {
+			return tup.Elems
+		}
+		c.errorf(s, "count", "assignment mismatch: "+count(n, "variable")+" but `"+c.fmt(t)+"` has "+count(len(tup.Elems), "value"))
+	} else if known(t) && t != Void {
+		if _, wrapped := unwrap(t); !wrapped {
+			c.errorf(s, "count", "assignment mismatch: "+count(n, "variable")+" but 1 value")
+		}
+	}
+	return nil
 }
 
 // handledLater reports whether V leaves the error of `name := f()` for where the variable is
@@ -433,14 +438,8 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 	if len(s.Rhs) == 1 && len(s.Lhs) > 1 {
 		t := c.exprValued(s.Rhs[0], &Tuple{lts})
 		c.mustHandle(s.Rhs[0], t)
-		if tup, ok := t.(*Tuple); ok {
-			if len(tup.Elems) != len(s.Lhs) {
-				c.errorf(s, "count", "assignment mismatch: "+count(len(s.Lhs), "variable")+" but `"+c.fmt(t)+"` has "+count(len(tup.Elems), "value"))
-				return
-			}
-			for i, et := range tup.Elems {
-				c.assign(s.Lhs[i], lts[i], et, "assignment")
-			}
+		for i, et := range c.spread(s, len(s.Lhs), t) {
+			c.assign(s.Lhs[i], lts[i], et, "assignment")
 		}
 		return
 	}
@@ -469,8 +468,10 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 		case syntax.PlusAssign, syntax.MinusAssign, syntax.StarAssign, syntax.SlashAssign, syntax.PercentAssign:
 			c.mustHandle(r, rt)
 			c.operands(r, s.Op, lt, rt)
+			c.addsStruct(r, s.Op, lt, rt)
 		default:
 			c.mustHandle(r, rt)
+			c.addsStruct(r, s.Op, lt, rt)
 		}
 	}
 	if len(s.Rhs) != len(s.Lhs) {
