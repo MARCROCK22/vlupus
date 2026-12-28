@@ -350,3 +350,37 @@ fn Env.hidden() int {
 	verify(t, s, filepath.Join(dir, "main.v"))
 	verify(t, s, filepath.Join(dir, "win", "win.v"))
 }
+
+// TestInnerFunction declares a function where V does not allow it, in code whose type is
+// wanted and nothing else.
+func TestInnerFunction(t *testing.T) {
+	dir := vtest.Write(t, `
+-- a.v --
+module main
+
+const size = if true {
+	fn inner() {}
+	1
+} else {
+	2
+}
+
+fn main() {
+	println(size.str())
+	x := [1].map(fn (n int) int {
+		fn inner() {}
+		return n
+	})
+	println(x.len.str())
+}
+`)
+	s := cache.New(vtest.Config())
+	path := filepath.Join(dir, "a.v")
+	for _, d := range s.Check(path).Diags() {
+		t.Errorf("reports %q", d.Msg)
+	}
+	use := s.Check(path).UseAt(strings.Index(s.File(path).Text(), "size.str"))
+	if use == nil || s.World(s.Config.Target).TypeOf(use.Obj) == nil {
+		t.Error("the constant has no type")
+	}
+}
