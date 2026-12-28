@@ -1441,3 +1441,14 @@ fn g(s &S) voidptr {
 }
 
 fn main() {}
+-- backend.v --
+fn main() {
+	$if @BACKEND == 'c' {
+		println(missing) // ERROR undefined name `missing`
+	} $else {
+		println(other)
+	}
+	$if @BACKEND != 'c' {
+		println(other)
+	}
+}
