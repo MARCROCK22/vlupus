@@ -175,13 +175,27 @@ func (r *renamer) rename(all []*sema.Object) (*Renaming, error) {
 		}
 	}
 	after, shifts := apply(r.s, out.Edits)
-	if err := r.verify(old, slices.Compact(affected), after, shifts); err != nil {
+	var within syntax.Span // of a local, whose name nobody has out of its function
+	if isLocal(all[0]) && all[0].Kind != sema.ModuleObj {
+		within = v.function(all[0].Span.Pos())
+	}
+	if err := r.verify(old, slices.Compact(affected), after, shifts, within); err != nil {
 		return nil, err
 	}
 	if o := all[0]; o.Kind == sema.MethodObj || o.Kind == sema.FieldObj {
 		out.Notes = r.implements(all, after, shifts)
 	}
 	return out, r.ctx.Err()
+}
+
+// function returns where the function that has a place is, nothing if there is none.
+func (v *view) function(off int) syntax.Span {
+	for _, d := range v.in.Unit.File.Decls {
+		if fn, ok := d.(*syntax.FnDecl); ok && fn.Span.Contains(off) {
+			return fn.Span
+		}
+	}
+	return syntax.Span{}
 }
 
 // conflict reports what already has the new name where o is declared.
@@ -348,7 +362,8 @@ func (r *renamer) implements(renamed []*sema.Object, after *cache.Snapshot, move
 // verify looks at the program after the edits. Every name must go on standing for the
 // same declaration, and there must not be new errors. It is what notices that a field
 // would hide that of an embedded struct, or a variable a constant.
-func (r *renamer) verify(old string, files []string, after *cache.Snapshot, moved shifts) error {
+// Only a part of the code can change if within is not empty.
+func (r *renamer) verify(old string, files []string, after *cache.Snapshot, moved shifts, within syntax.Span) error {
 	same := func(a, b *sema.Object) bool {
 		if a.Kind != b.Kind || (a.Unit == nil) != (b.Unit == nil) {
 			return false
@@ -370,8 +385,8 @@ func (r *renamer) verify(old string, files []string, after *cache.Snapshot, move
 			return
 		}
 		soft := len(f.SyntaxErrors()) == 0
-		before, known := r.s.About(path, words, soft)
-		now, wrong := after.About(path, words, soft)
+		before, known := r.s.About(path, words, soft, within)
+		now, wrong := after.About(path, words, soft, syntax.Span{P: sh.of(within.P), E: sh.of(within.E)})
 		names := map[int32][]*sema.Object{}
 		for k := range now {
 			if u := &now[k]; u.Obj != nil {

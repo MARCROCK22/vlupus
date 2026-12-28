@@ -95,10 +95,10 @@ func uses(ctx context.Context, s *cache.Snapshot, files []string, objs []*sema.O
 			return
 		}
 		for _, d := range in.Unit.File.Decls {
-			if text := f.Text()[d.Pos():d.End()]; !strings.Contains(text, o.Name) && !hasTemplate(text) {
+			if fn, ok := d.(*syntax.FnDecl); ok && isLocal(o) && o.Kind != sema.ModuleObj && !fn.Span.Contains(o.Span.Pos()) {
 				continue
 			}
-			if fn, ok := d.(*syntax.FnDecl); ok && isLocal(o) && o.Kind != sema.ModuleObj && !fn.Span.Contains(o.Span.Pos()) {
+			if text := f.Text()[d.Pos():d.End()]; !strings.Contains(text, o.Name) && !hasTemplate(text) {
 				continue
 			}
 			for _, m := range foreign(s, f, d, o.Name) {

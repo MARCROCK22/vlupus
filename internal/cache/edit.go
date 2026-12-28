@@ -163,9 +163,9 @@ func (s *Snapshot) Check(path string) *sema.Info { return s.Exact().check(path) 
 
 // About is Info.About for a file as it is now. The functions without the words are not even
 // parsed.
-func (s *Snapshot) About(path string, words []string, soft bool) (uses []sema.Use, wrong []sema.Diag) {
+func (s *Snapshot) About(path string, words []string, soft bool, within syntax.Span) (uses []sema.Use, wrong []sema.Diag) {
 	if in := s.Exact().info(path); in != nil {
-		return in.About(words, soft)
+		return in.About(words, soft, within)
 	}
 	return nil, nil
 }

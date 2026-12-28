@@ -302,9 +302,13 @@ func (in *Info) naming(again []*Info, name string) (parts []*part) {
 // About returns the names in the declarations that have one of some words in their text,
 // and what is wrong there. Nothing changes in the others when one of the words takes the
 // place of another. With soft, it is also what a file with syntax errors keeps to itself.
-func (in *Info) About(words []string, soft bool) (uses []Use, wrong []Diag) {
+// They are only those of within if it is not empty.
+func (in *Info) About(words []string, soft bool, within syntax.Span) (uses []Use, wrong []Diag) {
 	var parts []*part
 	for _, p := range in.parts {
+		if within.E > 0 && (p.span.E <= within.P || within.E <= p.span.P) {
+			continue
+		}
 		if text := p.span.Text(in.Unit.File.Src); slices.ContainsFunc(words, func(w string) bool { return strings.Contains(text, w) }) {
 			parts = append(parts, p)
 		}
