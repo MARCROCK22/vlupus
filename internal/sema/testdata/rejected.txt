@@ -2136,3 +2136,14 @@ fn choose(n int) {
 fn main() {
 	choose(1)
 }
+-- imported_function_as_type.v --
+import os { exists }
+
+struct S {
+	field exists // ERROR unknown type `exists`
+}
+
+fn main() {
+	println(exists('a'))
+	_ = S{}
+}

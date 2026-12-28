@@ -497,9 +497,10 @@ func (e *env) typeName(id *syntax.Ident, args []Type) Type {
 		e.use(id, o)
 		return named(o, args)
 	}
-	if o := e.lookup(Plain(name)); o != nil && o.Kind.IsType() {
-		e.use(id, o)
-		return named(o, args)
+	declared := e.lookup(Plain(name))
+	if declared != nil && declared.Kind.IsType() {
+		e.use(id, declared)
+		return named(declared, args)
 	}
 	if looksGeneric(name) {
 		return &TypeParam{name}
@@ -511,7 +512,7 @@ func (e *env) typeName(id *syntax.Ident, args []Type) Type {
 		e.use(id, o)
 		return named(o, args)
 	}
-	if !e.elsewhere(e.pkg, Plain(name)) && !e.imported(Plain(name)) {
+	if !e.elsewhere(e.pkg, Plain(name)) && (declared != nil || !e.imported(Plain(name))) {
 		e.errorf(id, "unknown-type", "unknown type `"+name+"`")
 	}
 	return nil

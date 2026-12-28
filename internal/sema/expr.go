@@ -2223,8 +2223,8 @@ func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type) Type {
 		rt = r.Elem
 	}
 	if x.Op >= syntax.Eq && x.Op <= syntax.Ge {
-		l := isOption(lt) || c.wasOption(x.X)
-		r := isOption(rt) || c.wasOption(x.Y)
+		l, r := isOption(lt), isOption(rt)
+		l, r = l || r && c.wasOption(x.X), r || l && c.wasOption(x.Y) // it only matters next to an option
 		same := (l && r || lt == nil || rt == nil) && (x.Op == syntax.Eq || x.Op == syntax.Ne)
 		if !same && lt != Nil && rt != Nil && len(c.tparams) == 0 {
 			for _, o := range []struct {

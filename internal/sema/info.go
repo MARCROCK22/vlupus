@@ -530,10 +530,7 @@ func (in *Info) Problems(again []*Info, f func(*Unit, Diag)) {
 				users--
 			}
 		}
-		if users != 0 || im.Name == "_" {
-			continue
-		}
-		if slices.ContainsFunc(im.guards, func(g guard) bool {
+		if users != 0 || im.Name == "_" || slices.ContainsFunc(im.guards, func(g guard) bool {
 			return g.x == nil || branchTruth(g.x, g.branch, in.World.Target) != project.Yes
 		}) {
 			continue // it may be for what is not looked at here
