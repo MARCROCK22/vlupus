@@ -42,3 +42,4 @@
 \tvlib/builtin/linux_bare/old/\.checks/	a check of the old builtin that nothing builds
 \tvlib/v/tests/c_undeclared_identifier_test\.c\.v:.*\tx: 	a value of C that the test leaves without a declaration: its type is not known
 ^nothing: .*\tvlib/builtin/allocation\.c\.v:.*\trealloc: 	code for -freestanding, where realloc is a function of linux_bare: V leads to the one of C
+\tvlib/v/tests/unions/anonymous_union_literal_test\.v:.*\tnumber: 	a literal without a type: V leads to one of the same shape, or to no file
