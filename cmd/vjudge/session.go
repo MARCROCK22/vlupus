@@ -76,19 +76,19 @@ func session(c *corpus, r *report) error {
 		return err
 	}
 	s := &asker{c: c, r: r, e: e, base: newBase(c), roots: []string{c.root}, slow: map[string][]slow{}}
-	for len(c.files) > 0 {
+	for files := c.files; len(files) > 0; {
 		n, size := 0, 0
-		for n < min(len(c.files), filesAtOnce) && size < bytesAtOnce {
-			size += sizeOf(c.files[n])
+		for n < min(len(files), filesAtOnce) && size < bytesAtOnce {
+			size += sizeOf(files[n])
 			n++
 		}
-		if err := s.batch(c.files[:n]); err != nil {
-			r.skip("files after the server stopped", len(c.files))
+		if err := s.batch(files[:n]); err != nil {
+			r.skip("files after the server stopped", len(files))
 			break
 		}
 		now, _ := e.memory()
 		fmt.Printf("%v: %d files, %d MB\n", time.Since(began).Round(time.Second), n, now)
-		c.files = c.files[n:]
+		files = files[n:]
 	}
 	now, peak := e.memory()
 	fmt.Printf("memory of the server: %d MB at the end, %d MB at most\n", now, peak)
@@ -134,7 +134,7 @@ func (s *asker) batch(paths []string) error {
 		if err != nil {
 			return err
 		}
-		s.compare("diagnostics", s.c.rel(path), encode(got), a.problems(path))
+		s.e.compare("diagnostics", s.c.rel(path), encode(got), attempt(func() any { return a.problems(path) }))
 	}
 	for _, path := range paths {
 		if err := s.whole(a, path); err != nil {
@@ -214,16 +214,6 @@ func (s *asker) again() error {
 	return nil
 }
 
-func (s *asker) compare(what, place string, raw json.RawMessage, want any) bool {
-	d := same(raw, want)
-	if d == "" {
-		s.r.ok(what, 1)
-		return true
-	}
-	s.r.bad(what, place, "%s", d)
-	return false
-}
-
 // whole asks what is about all of a file, one thing after the other.
 func (s *asker) whole(a *answers, path string) error {
 	f := a.snap.File(path)
@@ -236,7 +226,7 @@ func (s *asker) whole(a *answers, path string) error {
 		if err := s.e.wait(q); err != nil {
 			return err
 		}
-		s.judge(q, want())
+		s.e.judge(q, want)
 		return nil
 	}
 	inside := func(r lsp.Range, only string) json.RawMessage {
@@ -253,32 +243,6 @@ func (s *asker) whole(a *answers, path string) error {
 		err = cmp.Or(err, one("textDocument/codeAction", inside(page.span(d.Span), ""), func() any { return a.fixes(path, d.Span, false) }))
 	}
 	return err
-}
-
-// judge compares an answer with what it should be, or the error with that.
-func (s *asker) judge(q *asked, want any) bool {
-	what := q.method[strings.IndexByte(q.method, '/')+1:]
-	if err, ok := want.(error); ok {
-		if q.err == nil || q.err.Message != err.Error() {
-			s.r.bad(what, q.place(s.c), "got %s %v, want the error %v", q.result[:min(len(q.result), 200)], q.err, err)
-			return false
-		}
-		s.r.ok(what+", refused with a reason", 1)
-		return true
-	}
-	if q.err != nil {
-		s.r.bad(what+": an error", q.place(s.c), "%s", q.err.Message)
-		return false
-	}
-	if d := same(q.result, want); d != "" {
-		s.r.bad(what, q.place(s.c), "%s", d)
-		return false
-	}
-	if text := string(q.result); text == "null" || text == "[]" {
-		what += ", nothing to say"
-	}
-	s.r.ok(what, 1)
-	return true
 }
 
 // names asks all about some names of a file.
@@ -327,19 +291,27 @@ func (s *asker) names(a *answers, path string, list []syntax.Span) error {
 			continue
 		}
 		ask("textDocument/references", params(off, `,"context":{"includeDeclaration":true}`), func(q *asked) any {
-			var list []ide.Location
-			for _, x := range ide.References(context.Background(), a.snap, s.roots, path, off) {
-				list = append(list, x.Location)
+			find := func() any {
+				var list []ide.Location
+				for _, x := range ide.References(context.Background(), a.snap, s.roots, path, off) {
+					list = append(list, x.Location)
+				}
+				s.point(q, word, list, o)
+				return encode(a.locations(list))
 			}
-			s.point(q, word, list, o)
-			return a.locations(list)
+			if o == nil {
+				return find()
+			}
+			// They are the same from every place that names the same thing.
+			once, _ := a.uses.LoadOrStore(o, sync.OnceValue(find))
+			return once.(func() any)()
 		})
 	}
 	for _, q := range all {
 		if err := s.e.wait(q.asked); err != nil {
 			return err
 		}
-		s.judge(q.asked, q.want(q.asked))
+		s.e.judge(q.asked, func() any { return q.want(q.asked) })
 	}
 	return nil
 }

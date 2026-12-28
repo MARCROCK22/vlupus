@@ -1,2 +1,4 @@
 parse 1
 session 40 2
+session-edits 30 2
+session-breaks 30 2

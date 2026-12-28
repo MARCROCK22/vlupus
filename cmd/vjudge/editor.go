@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -39,6 +40,8 @@ type editor struct {
 	newest  int                                       // the last request of those answered
 	heard   time.Time                                 // when the last answer came
 	slowest map[string][]*asked                       // by method
+
+	after string // what was done to the text, for the report
 }
 
 // asked is a request.
@@ -390,6 +393,54 @@ func (e *editor) history(uri string) []lsp.PublishDiagnosticsParams {
 	return slices.Clone(e.shown[uri])
 }
 
+// compare looks at an answer, which should be the JSON of want.
+func (e *editor) compare(what, place string, raw json.RawMessage, want any) bool {
+	d := same(raw, want)
+	if d == "" {
+		e.r.ok(what, 1)
+		return true
+	}
+	e.r.bad(what, place, "%s %s", d, e.after)
+	return false
+}
+
+// attempt returns what f does, or an error if it fails.
+func attempt(f func() any) (v any) {
+	defer func() {
+		if r := recover(); r != nil {
+			v = fmt.Errorf("the judge failed: %v\n%s", r, debug.Stack())
+		}
+	}()
+	return f()
+}
+
+// judge is compare for the answer to a question. An error has to be the one that f returns.
+func (e *editor) judge(q *asked, f func() any) bool {
+	want := attempt(f)
+	what := q.method[strings.IndexByte(q.method, '/')+1:]
+	if err, ok := want.(error); ok {
+		if q.err == nil || q.err.Message != err.Error() {
+			e.r.bad(what, q.place(e.c), "got %.200s %v, want the error %v %s", q.result, q.err, err, e.after)
+			return false
+		}
+		e.r.ok(what+", refused with a reason", 1)
+		return true
+	}
+	if q.err != nil {
+		e.r.bad(what+": an error", q.place(e.c), "%s %s", q.err.Message, e.after)
+		return false
+	}
+	if d := same(q.result, want); d != "" {
+		e.r.bad(what, q.place(e.c), "%s %s", d, e.after)
+		return false
+	}
+	if text := string(q.result); text == "null" || text == "[]" {
+		what += ", nothing to say"
+	}
+	e.r.ok(what, 1)
+	return true
+}
+
 // memory returns what the program takes now and the most that it took, in MB.
 func (e *editor) memory() (now, peak int) {
 	b, _ := os.ReadFile(fmt.Sprintf("/proc/%d/status", e.cmd.Process.Pid))
@@ -423,5 +474,6 @@ func (e *editor) end() {
 		i := max(0, strings.Index(log, "panic"))
 		e.r.bad("the server failed inside", "", "%s", log[i:min(len(log), i+3000)])
 	}
+	fmt.Printf("the server worked for %v\n", (e.cmd.ProcessState.UserTime() + e.cmd.ProcessState.SystemTime()).Round(time.Second))
 	e.r.ok("sessions that ended well", 1)
 }

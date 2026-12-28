@@ -26,6 +26,7 @@ type answers struct {
 	roots []string
 	open  map[string]int32 // the versions of the files that the editor has open, by path
 	pages sync.Map         // *cache.File to *page
+	uses  sync.Map         // *sema.Object to a function that returns where it is named
 }
 
 // page finds places of a text.
