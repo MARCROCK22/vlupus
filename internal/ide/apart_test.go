@@ -3,6 +3,7 @@ package ide_test
 import (
 	"context"
 	"fmt"
+	"io/fs"
 	"maps"
 	"math/rand/v2"
 	"os"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
 	"github.com/MARCROCK22/vlupus/internal/ide"
+	"github.com/MARCROCK22/vlupus/internal/project"
 	"github.com/MARCROCK22/vlupus/internal/syntax"
 	"github.com/MARCROCK22/vlupus/internal/vtest"
 )
@@ -264,7 +266,7 @@ var more = []string{
 // calm is typed by who hardly makes mistakes.
 var calm = []string{
 	"", " ", "\n", "x", "y", ".", "()", "\tzz := 1\n", "\tprintln('a')\n", "\tif 1 == 2 {\n\t\treturn\n\t}\n", "\tfor i in 0 .. 3 {\n\t\tprintln(i)\n\t}\n", "\tdescribe(Cart{})\n", "\titem := lib.new_item('é', 2)\n",
-	"\tafter(1, 'b')\n", "\ttwice(1)\n", "\t// limit\n", "limit", "\tlib.hidden()\n", "\tos.exists('a')\n", "\tl.new_item('b', 1)\n", "\r\n", "\n\n", "\tnothing.at_all()\n", "\tmut c2 := Cart{}\n\tc2.add(lib.Item{})\n",
+	"\tafter(1, 'b')\n", "\ttwice(1)\n", "\t// limit\n", "limit", "\tlib.hidden()\n", "\tos.exists('a')\n", "\tl.new_item('b', 1)\n", "\r\n", "\n\n", "\tnothing.at_all()\n", "\tnet.", "\trand.\n", "\thttp.x\n", "\tmut c2 := Cart{}\n\tc2.add(lib.Item{})\n",
 }
 
 // TestApart edits several files at once, inside of functions and out of them, with
@@ -358,6 +360,9 @@ func editSeveral(t *testing.T, seed uint64, count int, asked, short *atomic.Int6
 		f := s.File(path)
 		for range 1 + max(0, r.IntN(6)-3) {
 			text := opened[name]
+			if r.IntN(3) > 0 { // to know where the edit is, as in a notification
+				f.Lines()
+			}
 			c := change{}
 			if list := undo[name]; len(list) > 0 && (r.IntN(3) == 0 || len(list) > 6) {
 				last := list[len(list)-1]
@@ -538,7 +543,7 @@ func TestNearKinds(t *testing.T) {
 	base := cache.New(vtest.Config())
 	names := []string{"kinds.v", "main.v"}
 	pieces := slices.Concat(typing, more, []string{
-		"\tany.", "\tit.", "\terr.", "\tx.", "\tlist.", "\tif x is ", "\tif any is Node[int] && any.", "\ttwice(", "\tn.set(1, ", "\tfor q in list {\n\t\tq.", "\tmatch any {\n\t\tint {\n\t\t\tany.",
+		"\tany.", "\tit.", "\trand.", "\thttp.", "\terr.", "\tx.", "\tlist.", "\tif x is ", "\tif any is Node[int] && any.", "\ttwice(", "\tn.set(1, ", "\tfor q in list {\n\t\tq.", "\tmatch any {\n\t\tint {\n\t\t\tany.",
 		"\tlist.map(it.", "\tadd := fn (o Any) {\n\t\to.", "\tz := x or {\n\t\terr.", "\tif w := os.getenv_opt('a') {\n\t\tw.", " + x.", "?.", "!.", "\tnode := Node[int]{\n\t\t", "\tcolor := Color.", "\tif c == .", "\treturn ", "\t$if linux {\n\t\tx.",
 	})
 	cache.Parallel(texts, func(n int) {
@@ -574,6 +579,58 @@ func TestNearKinds(t *testing.T) {
 			}
 		}
 	})
+}
+
+// TestNearCalls asks for the signature of the calls of real code, also when they are not
+// finished.
+func TestNearCalls(t *testing.T) {
+	cfg := vtest.Config()
+	dirs := []string{"vlib"}
+	if root := os.Getenv("VROOT"); root != "" {
+		cfg = project.Detect(root)
+		dirs = []string{"vlib/os", "vlib/net/http", "vlib/v/parser", "vlib/v/checker", "vlib/v/tests", "vlib/x/json2", "vlib/arrays", "vlib/time", "examples"}
+	}
+	var files []string
+	for _, d := range dirs {
+		filepath.WalkDir(filepath.Join(cfg.VRoot, filepath.FromSlash(d)), func(p string, e fs.DirEntry, err error) error {
+			if err == nil && !e.IsDir() && strings.HasSuffix(p, ".v") {
+				files = append(files, project.Clean(p))
+			}
+			return nil
+		})
+	}
+	round, _ := strconv.Atoi(os.Getenv("STRESS"))
+	base := cache.New(cfg)
+	var asked, found atomic.Int64
+	count := min(len(files), 400)
+	cache.Parallel(count, func(n int) {
+		r := rand.New(rand.NewPCG(uint64(n+round*count), 13))
+		path := files[(n*len(files)/count+round)%len(files)]
+		text := base.File(path).Text()
+		if from, to := inside(r, text); r.IntN(3) > 0 {
+			typed := []string{"(", ")", ",", "foo(", "\tprintln(", "\tos.exists(", "\tx := fn (a int) {\n", "}", "{", "\n", "\tif x := f(", "\tmatch x {\n\t\ta { f("}[r.IntN(12)]
+			text = text[:from] + typed + text[to:]
+		}
+		part, all := base.WithOpen(path, text, 1), base.WithOpen(path, text, 1)
+		ide.Diagnostics(all, path)
+		var places []int
+		for off := range len(text) {
+			if text[off] == '(' || text[off] == ',' {
+				places = append(places, off+1)
+			}
+		}
+		for range min(len(places), 40) {
+			off := min(len(text), places[r.IntN(len(places))]+r.IntN(3))
+			got, want := ide.SignatureHelp(part, path, off), ide.SignatureHelp(all, path, off)
+			if asked.Add(1); want != nil {
+				found.Add(1)
+			}
+			if a, b := fmt.Sprintf("%+v", got), fmt.Sprintf("%+v", want); a != b {
+				t.Errorf("%s at %d, %q:\n got %s\nwant %s", path, off, text[max(0, off-60):off], a, b)
+			}
+		}
+	})
+	t.Logf("%d places, %d of them in calls", asked.Load(), found.Load())
 }
 
 // TestNearBrokenMatch completes after a branch of a match that something else follows.
