@@ -406,6 +406,29 @@ func TestHighlights(t *testing.T) {
 	}
 }
 
+// TestReferencesWithoutImport asks for the places of what a file uses from a module that it
+// does not import, or that is only in a file beside it.
+func TestReferencesWithoutImport(t *testing.T) {
+	for _, src := range []string{
+		"-- main.v --\nfn main() {\n\tf := $embed_file('main.v')\n\tprintln(f.^len + f.len)\n}\n",
+		"-- a.v --\nmodule a\n-- c.v --\nmodule c\n\npub fn one() int { return 1 }\n-- main.v --\nimport c\n\nfn main() {\n\tprintln(c.^one() + c.one())\n}\n",
+	} {
+		before, after, _ := strings.Cut(src, "^")
+		path := filepath.Join(vtest.Write(t, before+after), "main.v")
+		s := cache.New(vtest.Config())
+		_, main, _ := strings.Cut(before, "-- main.v --\n")
+		n := 0
+		for _, r := range References(t.Context(), s, []string{filepath.Dir(path)}, path, len(main)) {
+			if r.File.Path == path {
+				n++
+			}
+		}
+		if n != 2 {
+			t.Errorf("%d places, not 2, in\n%s", n, src)
+		}
+	}
+}
+
 // TestInferred checks the types of the variables of a program, which it has in comments.
 func TestInferred(t *testing.T) {
 	src := `type Text = string

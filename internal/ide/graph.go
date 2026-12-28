@@ -1,6 +1,7 @@
 package ide
 
 import (
+	"path/filepath"
 	"slices"
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
@@ -20,8 +21,10 @@ func seeing(s *cache.Snapshot, files []string, o *sema.Object) []string {
 	if everywhere(s, o) {
 		return files
 	}
-	if cache.IsSource(o.Pkg.Key) { // a program or a test, that nothing imports
-		return slices.DeleteFunc(files, func(f string) bool { return f != o.Pkg.Key })
+	if key := o.Pkg.Key; cache.IsSource(key) { // a program or a test, or a module of one file, for those beside it
+		return slices.DeleteFunc(files, func(f string) bool {
+			return f != key && (filepath.Dir(f) != o.Pkg.Dir || !slices.ContainsFunc(s.Imports(f), func(im string) bool { return s.Import(f, im) == key }))
+		})
 	}
 	return s.Users(files, o.Pkg.Dir)
 }
