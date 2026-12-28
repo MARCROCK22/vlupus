@@ -155,7 +155,8 @@ var example = regexp.MustCompile("(?m)^Example:\n```v\n(.*)\n```$")
 // noted tells if text is the comment that ends the line of a declaration.
 func noted(src string, end int, text string) bool {
 	line, _, _ := strings.Cut(src[end:], "\n")
-	return !strings.Contains(text, "\n") && strings.HasSuffix(strings.TrimSpace(line), "// "+text)
+	line, ok := strings.CutSuffix(strings.TrimSpace(line), text)
+	return ok && !strings.Contains(text, "\n") && strings.HasSuffix(strings.TrimSpace(line), "//")
 }
 
 // block tells if a comment with /* */ is what is above a declaration, or above its attributes.

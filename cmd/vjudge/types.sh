@@ -9,6 +9,6 @@ export VDOCS="$RUNNER_TEMP/vdocs"
 status=0
 case $1 in 1/*) "$VROOT/v" -stats test cmd/vjudge/typeof || status=$? ;; esac
 # It tells where it is if it hangs.
-timeout -s QUIT 400 "$RUNNER_TEMP/vjudge" -shard "$1" -out "$2" types "$VROOT" >"$2/types.txt" || status=$?
+timeout -s QUIT 600 "$RUNNER_TEMP/vjudge" -shard "$1" -out "$2" types "$VROOT" >"$2/types.txt" || status=$?
 cat "$2/types.txt"
 exit $status

@@ -437,7 +437,11 @@ func (t *typesOf) compare(a answer, u *sema.Use, h *ide.Info, kind, ours, v stri
 	}
 	o, w := t.sameWords(ours, from...), t.sameWords(v, from...)
 	alias := func(named bool) bool { // of a type of function, which V writes as what it is
-		f := t.in.World.Under(t.in.Pkg, u.Type)
+		of := u.Type
+		if of == nil {
+			of = t.in.World.TypeOf(u.Obj)
+		}
+		f := t.in.World.Under(t.in.Pkg, of)
 		if !named {
 			f = withoutNames(f)
 		}
