@@ -225,13 +225,14 @@ func (s *Snapshot) Spread(dir string) (home string, dirs []string) {
 func (s *Snapshot) WithOpen(path, src string, version int32) *Snapshot {
 	old := s.File(path)
 	n := s.clone()
-	f := &File{Path: path, Src: src, Version: version, Open: true, unsaved: old == nil || old.unsaved}
-	if old != nil && old.Src == src { // same text, same tree
-		f.unit.Store(old.Unit())
-		f.lines = old.Lines()
-		f.parse.Do(func() {})
-		f.index.Do(func() {})
+	var f *File
+	if old != nil && old.Src == src {
+		// The packages that n has are finished, so they have the tree of old if they
+		// have any. To make it now would keep the next message waiting.
+		f = old.again()
+		f.Version, f.Open = version, true
 	} else {
+		f = &File{Path: path, Src: src, Version: version, Open: true, unsaved: old == nil || old.unsaved}
 		n.forget(path)
 	}
 	n.files[path] = f

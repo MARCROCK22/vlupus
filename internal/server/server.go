@@ -68,6 +68,7 @@ type Server struct {
 	shutdown   bool
 	kick       chan struct{}
 	formatting chan struct{} // holds a value while `v fmt` runs
+	modules    sync.Once     // lists what can be imported
 	wg         sync.WaitGroup
 
 	published map[string]report // by path; owned by the diagnostics goroutine
@@ -297,16 +298,6 @@ func (s *Server) initialized() {
 			"registerOptions": m{"watchers": watchers},
 		}}})
 	}
-	// Finding what can be imported reads many directories. The first completion
-	// should not wait for it.
-	snap, roots := s.snap, s.roots
-	s.wg.Go(func() {
-		s.guard("listing modules", func() {
-			for _, dir := range roots {
-				snap.Modules(dir)
-			}
-		})
-	})
 	cfg := s.snap.Config
 	s.log.Printf("vlupus %s, V in %q, modules in %q, folders %q", s.version, cfg.VRoot, cfg.VModules, s.roots)
 	if cfg.VRoot == "" {
@@ -523,6 +514,20 @@ func (s *Server) diagnoseOnce() {
 		s.published[f.Path] = report{f.Src, diags}
 		s.publish(f.Path, f, diags)
 	}
+	if len(open) == 0 {
+		return
+	}
+	// Finding what can be imported reads many directories. The first completion should
+	// not wait for it, and the first answers are more urgent.
+	s.modules.Do(func() {
+		s.wg.Go(func() {
+			s.guard("listing modules", func() {
+				for _, dir := range roots {
+					snap.Modules(dir)
+				}
+			})
+		})
+	})
 }
 
 // library reports whether a file belongs to V or an installed module that is only

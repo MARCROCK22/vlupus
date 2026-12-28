@@ -206,17 +206,51 @@ fn needs() {
 	}
 }
 
-// TestUnfinished opens a file while the package it belongs to is being built.
+// TestUnfinished opens a file while the package it belongs to is being built, with
+// another text or with the one on the disk.
 func TestUnfinished(t *testing.T) {
 	dir := vtest.Write(t, project)
-	path := filepath.Join(dir, "other.v")
-	for range 50 {
+	main, other := filepath.Join(dir, "main.v"), filepath.Join(dir, "other.v")
+	saved, err := os.ReadFile(main)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 100 {
 		s := cache.New(vtest.Config())
 		go s.World(s.Config.Target).Package(dir)
-		s = s.WithOpen(filepath.Join(dir, "main.v"), "module main\n", 1)
-		if _, p, _ := s.PackageOf(path); p.Key != dir {
-			t.Fatalf("%s became a program of its own", path)
+		s = s.WithOpen(main, []string{"module main\n", string(saved)}[i%2], 1)
+		go s.Warm(main)
+		for _, path := range []string{main, other} {
+			if _, p, _ := s.PackageOf(path); p.Key != dir {
+				t.Fatalf("%s became a program of its own", path)
+			}
 		}
+	}
+}
+
+// TestOpen opens a file as it is on the disk, before and after something read it.
+func TestOpen(t *testing.T) {
+	dir := vtest.Write(t, project)
+	path := filepath.Join(dir, "main.v")
+	s := cache.New(vtest.Config())
+	src := s.File(path).Src
+	for version := range int32(3) {
+		n := s.WithOpen(path, src, version)
+		f := n.File(path)
+		if !f.Open || f.Version != version || f.Src != src {
+			t.Errorf("version %d is %+v", version, f)
+		}
+		_, p, u := n.PackageOf(path)
+		if version > 0 && p != s.World(s.Config.Target).Package(dir) {
+			t.Error("the package was built again for the same text")
+		}
+		if u != f.Unit() || !slices.Contains(p.Units, u) {
+			t.Error("the file has another tree than its package")
+		}
+		if got := messages(n, path); len(got) > 0 {
+			t.Errorf("reports %q", got)
+		}
+		s = n
 	}
 }
 

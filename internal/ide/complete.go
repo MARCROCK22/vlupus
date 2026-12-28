@@ -113,7 +113,7 @@ func gather(s *cache.Snapshot, path string, off int) *completer {
 	if v == nil {
 		return nil
 	}
-	src := v.file.Src
+	src := v.in.Unit.File.Src
 	off = min(off, len(src))
 	start := off
 	for start > 0 && isWord(src[start-1]) {
