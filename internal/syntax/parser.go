@@ -86,7 +86,7 @@ type parser struct {
 	// decl is the first token of the declaration, and spares how many braces close nothing
 	// in the one that begins before the token sparesOf.
 	decl, spares, sparesOf int
-	stray                  bool // there is a brace that closes nothing outside of the declarations
+	stray                  bool // a brace closes nothing outside of the declarations, or one is missing there
 	// lends is set if the brace that closes an interpolation can close a body in it that has
 	// none that opens it, and open when it does.
 	lends, open bool
@@ -858,9 +858,7 @@ func (p *parser) topLevel() Stmt {
 	case KwInterface:
 		return p.interfaceDecl(start, attrs, pub)
 	case KwType:
-		if n := p.peek(1).Kind; n == Name {
-			return p.typeDecl(start, attrs, pub)
-		}
+		return p.typeDecl(start, attrs, pub)
 	case KwFn:
 		d := p.fnDecl(start, attrs, pub)
 		d.Comptime = comptime
@@ -946,7 +944,7 @@ func (p *parser) constDecl(start int32, attrs []*Attr, pub bool) Stmt {
 	spec := func() {
 		from := p.pos()
 		s := &ConstSpec{Attrs: p.attrs()}
-		s.Name = p.name("constant name")
+		s.Name = p.newName("constant name")
 		if s.Lang = p.lang(&s.Name); (s.Lang != "" || p.translated) && p.k() != Assign { // const C.X int
 			if !p.nl() && p.startsType() {
 				s.Type = p.typ()
@@ -1705,6 +1703,9 @@ func (p *parser) fnDecl(start int32, attrs []*Attr, pub bool) *FnDecl {
 			if p.k() == RParen || p.k() == EOF || p.k() == LBrace || p.k() == RBrace || p.startsDecl() {
 				p.unexpected("a receiver")
 			} else {
+				if p.k() == LParen {
+					p.unexpected("the name of a receiver")
+				}
 				d.Receiver = p.param(false, true)
 			}
 		})
@@ -1762,6 +1763,9 @@ func (p *parser) fnDecl(start int32, attrs []*Attr, pub bool) *FnDecl {
 			break
 		}
 		t = x.X
+	}
+	if p.k() == LBrack && !p.lineEnds() {
+		p.unexpected("`{`")
 	}
 	d.Contracts = p.contracts()
 	if p.k() == LBrace && (!p.nl() || d.Lang == "") {
@@ -1902,6 +1906,9 @@ func (p *parser) result() Expr {
 func (p *parser) params(named, isType, decl bool) (out []*Param) {
 	if p.k() == LParen && p.peek(1).Kind == LParen && (p.closing(0) < 0 || isType && p.namesParam(2)) { // V takes one more
 		p.skip()
+		if t := p.peek(2); named && !isType && p.peek(1).Kind == Name && t.Kind == Name { // for the name of a parameter
+			p.errorAt(t.Pos, t.End, "unexpected `"+p.text(t)+"`, expected `,`")
+		}
 	}
 	open := p.i
 	if !p.got(LParen) {
@@ -2048,6 +2055,9 @@ func (p *parser) param(isType, decl bool) *Param {
 		q.Name = p.ident()
 		if k := p.k(); (k == KwMut || k == KwShared || k == KwAtomic) && !p.nl() { // V takes `a mut T` too
 			q.Mut = true
+			if k != KwMut {
+				q.Kind = k
+			}
 			p.skip()
 		}
 	}
@@ -2336,6 +2346,7 @@ func (p *parser) blockOf(stmt func() Stmt) *Block {
 				return
 			}
 			if p.k() == EOF || !decls && p.startsDecl() {
+				p.stray = p.stray || decls // perhaps the lexer took its end for that of a function
 				p.errorAt(b.P, b.P+1, "this `{` is never closed")
 				return
 			}
@@ -2426,8 +2437,14 @@ func (p *parser) anyStmt() Stmt {
 		a := &Assert{X: p.expr(precLowest)}
 		if p.got(Comma) {
 			a.Msg = p.expr(precLowest)
-		} else if p.k() == String && !p.nl() {
-			p.unexpected("`,`")
+		} else {
+			switch p.k() {
+			case Semi, RBrace, EOF, KwReturn, KwBreak, KwContinue:
+			default:
+				if !p.lineEnds() {
+					p.unexpected("`,`")
+				}
+			}
 		}
 		a.Span = p.span(start)
 		return a
@@ -2508,7 +2525,7 @@ func (p *parser) exprList() (out []Expr) {
 
 // simpleStmt parses an expression, assignment or definition.
 func (p *parser) simpleStmt(appends bool) Stmt {
-	start := p.pos()
+	start, first := p.pos(), p.k()
 	var lhs []Expr
 	for {
 		lhs = append(lhs, p.lhsExpr(appends && len(lhs) == 0))
@@ -2529,6 +2546,9 @@ func (p *parser) simpleStmt(appends bool) Stmt {
 	op := p.k()
 	if !op.IsAssign() || p.nl() {
 		if len(lhs) == 1 {
+			if op == RParen && appends && !p.lineEnds() && !ownStatement(first) {
+				p.unexpected("the end of the statement")
+			}
 			return &ExprStmt{stmtNode{p.span(start)}, lhs[0]}
 		}
 		// A bare list is the value of a block: `{ a, b }`.
@@ -2539,12 +2559,25 @@ func (p *parser) simpleStmt(appends bool) Stmt {
 	}
 	p.next()
 	rhs := p.exprList()
+	if p.k().IsAssign() && !p.lineEnds() {
+		p.unexpected("the end of the statement")
+	}
 	if op == Define {
 		if vars, ok := p.bindings(lhs, len(rhs)); ok {
 			return &DefineStmt{stmtNode{p.span(start)}, vars, rhs}
 		}
 	}
 	return &AssignStmt{stmtNode{p.span(start)}, op, lhs, rhs}
+}
+
+// ownStatement reports whether what begins with k is a statement of its own for V, which then
+// does not look at what comes after it.
+func ownStatement(k Kind) bool {
+	switch k {
+	case KwIf, KwMatch, KwUnsafe, KwLock, KwRLock, KwSelect, KwGo, KwSpawn, Dollar:
+		return true
+	}
+	return false
 }
 
 // name returns the name that x is, perhaps with `mut` before it, or nil.

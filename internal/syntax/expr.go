@@ -847,6 +847,7 @@ func (p *parser) anyUnary() Expr {
 		}
 	}
 	if k := p.k(); k == KwModule || k == KwType {
+		p.beforeString()
 		return p.ident()
 	}
 	t := p.tok()
@@ -969,14 +970,24 @@ func (p *parser) operand() Expr {
 	return p.exprFrom(p.unary(), precPower+1, false)
 }
 
+// beforeString looks at the name at the cursor if a string comes next.
+func (p *parser) beforeString() {
+	t, n := p.tok(), p.peek(1)
+	if n.Kind != String || n.NL {
+		return
+	}
+	if c := p.src[n.Pos]; c != '\'' && c != '"' && c != 'r' { // c'a' and js'a' begin with another name
+		return
+	}
+	if s := p.text(t); s != "c" && s != "r" && s != "js" {
+		p.errorAt(t.Pos, t.End, "only `c`, `r` and `js` go before a string")
+	}
+}
+
 func (p *parser) nameExpr() Expr {
 	t, n := p.tok(), p.peek(1)
 	attached := n.Pos == t.End
-	if n.Kind == String && !n.NL && (p.src[n.Pos] == '\'' || p.src[n.Pos] == '"') {
-		if s := p.text(t); s != "c" && s != "r" && s != "js" {
-			p.errorAt(t.Pos, t.End, "only `c`, `r` and `js` go before a string")
-		}
-	}
+	p.beforeString()
 	switch p.text(t) {
 	case "map":
 		if n.Kind == LBrack && attached {
@@ -1016,7 +1027,7 @@ func (p *parser) nameExpr() Expr {
 // sqlWord takes the type that follows the current word of a sql block, if one does.
 func (p *parser) sqlWord(s *Sql) bool {
 	word, last := p.text(p.tok()), p.toks[p.i-1]
-	first := p.nl() || last.Kind == LBrace || last.Kind == Semi || p.text(last) == "dynamic"
+	first := p.nl() || last.Kind == LBrace || last.Kind == Semi || p.text(last) == "dynamic" || p.text(last) == word
 	switch word {
 	case "select", "create", "drop", "insert", "upsert", "delete", "update":
 		if !first {
@@ -1275,7 +1286,7 @@ func (p *parser) mapLit() Expr {
 			var val Expr
 			_, isCond := key.(*Binary)
 			_, isIf := key.(*If)
-			if (isCond || isIf) && (p.nl() || p.k() == RBrace || p.k() == Comma && strings.Contains(p.src, "sql")) {
+			if (isCond || isIf) && (p.nl() || p.k() == RBrace || (p.k() == Comma || isIf && p.k() == KwIf) && strings.Contains(p.src, "sql")) {
 				val = p.missingExpr() // the conditions of a dynamic `where`
 				m.Orm = true
 			} else if colon := p.got(Colon); colon || !p.nl() && p.k() != RBrace && p.k() != Comma && p.k() != EOF || !p.nl() && p.want(Colon) {
@@ -1411,7 +1422,7 @@ func (p *parser) builtinExpr() *Builtin {
 				b.Args = append(b.Args, p.typ())
 				p.got(Comma)
 				b.Args = append(b.Args, p.name("the name of a field"))
-			case (b.Kind == KwSizeOf || b.Kind == KwIsRefType) && (p.measuresType() || p.k() == Name && !p.closed(open)):
+			case (b.Kind == KwSizeOf || b.Kind == KwIsRefType) && (p.measuresType() || (p.k() == Name || p.k() == LParen) && !p.closed(open)):
 				b.Args = append(b.Args, p.typ())
 			case p.k() != RParen && p.k() != EOF && p.k() != RBrace:
 				b.Args = append(b.Args, p.unclosed())
