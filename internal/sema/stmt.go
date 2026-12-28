@@ -317,7 +317,9 @@ func (c *checker) push(x *syntax.Binary, lt Type, arr *Array) {
 		}
 	}
 	rt := c.value(x.Y, want)
-	c.mutable(x.X, "append to it")
+	if !c.locksItself(x.X) {
+		c.mutable(x.X, "append to it")
+	}
 	if inner, isRes := rt.(*Result); isRes && !c.assignable(arr.Elem, rt) {
 		c.mustUnwrap(x.Y, inner)
 		return
@@ -336,6 +338,30 @@ func (c *checker) push(x *syntax.Binary, lt Type, arr *Array) {
 		}
 		c.errorf(x.Y, "mismatch", "cannot append `"+c.fmt(rt)+"` to `"+c.fmt(lt)+"`")
 	}
+}
+
+// locksItself reports whether x is a variable with a list of `shared` elements, which V locks to
+// append to it, whether it is `mut` or not.
+func (c *checker) locksItself(x syntax.Expr) bool {
+	o := c.variable(x)
+	if o == nil {
+		return false
+	}
+	if p, ok := o.Node.(*syntax.Param); ok {
+		return holdsShared(p.Type)
+	}
+	return o.locks
+}
+
+func holdsShared(x syntax.Expr) bool {
+	if lit, ok := x.(*syntax.StructLit); ok {
+		x = lit.Type
+	}
+	if list, ok := x.(*syntax.ArrayType); ok {
+		elem, ok := list.Elem.(*syntax.PrefixType)
+		return ok && elem.Op == syntax.KwShared
+	}
+	return false
 }
 
 // nested returns how many lists there are inside of each other: 3 in [[[]]].
@@ -401,6 +427,7 @@ func (c *checker) define(s *syntax.DefineStmt) {
 		o := c.bind(v.Name, VarObj, settle(types[i]), v.Mut || s.Vars[0].Mut || v.Kind == syntax.KwStatic || v.Kind == syntax.KwShared || v.Kind == syntax.KwAtomic)
 		o.Node = v
 		o.used = failed || c.receiving // V does not look at what a select receives
+		o.locks = len(s.Rhs) == len(s.Vars) && holdsShared(s.Rhs[i])
 		if !o.Mut && len(s.Rhs) == len(s.Vars) && c.narrows(s.Rhs[i]) && c.lasting(s.Rhs[i]) {
 			c.conditions = append(c.conditions, condition{o, s.Rhs[i]})
 		}

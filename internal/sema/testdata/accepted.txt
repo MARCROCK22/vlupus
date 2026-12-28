@@ -1646,3 +1646,18 @@ fn main() {
 	k.keep(3)
 	println(k.kept())
 }
+-- append_shared.v --
+struct Lent {
+	n int
+}
+
+fn append_lent(list []shared Lent) {
+	list << Lent{ n: 2 }
+	println(list.len)
+}
+
+fn main() {
+	list := []shared Lent{cap: 2}
+	list << Lent{ n: 1 }
+	append_lent(list)
+}

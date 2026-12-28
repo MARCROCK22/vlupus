@@ -48,6 +48,7 @@ type Object struct {
 	Pub   bool
 	Mut   bool
 	lent  bool // a copy of it is a reference as well; here it does not make objects larger
+	locks bool // its elements are `shared`
 	Type  Type // of locals and fields; use World.TypeOf otherwise
 	// Import is the key of the package a ModuleObj stands for, "" if not found.
 	Import string
