@@ -182,23 +182,36 @@ func (j *changer) changed(p *trial) {
 		return
 	}
 	_, always := j.look(p, nil)
-	refuses := func(f *doubtful) bool {
-		_, now := j.look(p, []*doubtful{f})
-		return slices.ContainsFunc(now, func(e said) bool { return !slices.Contains(always, e) })
+	refuses := func(f *doubtful, x *doubt, what string) bool {
+		_, now := j.look(p, []*doubtful{f.with([]*doubt{x})})
+		return slices.ContainsFunc(now, func(e said) bool {
+			return strings.Contains(e.Message, what) && !slices.Contains(always, e)
+		})
 	}
 	for _, f := range p.whole {
 		x := f.list[0]
-		broken := *f
-		broken.src += "\n}}"
 		switch {
-		case refuses(f):
+		case refuses(f, x, ""):
 			j.ok("V and vlupus refuse it: the checker of V", 1)
-		case !refuses(&broken):
-			j.skip("in a file that V does not read", 1)
+		case !refuses(f, f.plant(x), planted):
+			j.skip("in a file whose functions V does not check, or that it does not check with the change", 1)
 		default:
 			j.bad("V accepts "+x.group, x.place, "%s", x.shown)
 		}
 	}
+}
+
+// plant is the same change of a file, and another function that V refuses.
+func (f *doubtful) plant(x *doubt) *doubt {
+	c, text := *x, "\nfn zz_planted() {\n"+planted+"()\n}\n"
+	if f.cut < x.end {
+		c.at = min(f.cut, x.at)
+		c.text = text + f.src[c.at:x.at] + x.text
+	} else {
+		c.end = f.cut
+		c.text += f.src[x.end:f.cut] + text
+	}
+	return &c
 }
 
 // unchanged has a copy of each declaration with doubts, but without the changes, and with what

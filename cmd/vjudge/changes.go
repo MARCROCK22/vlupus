@@ -441,13 +441,13 @@ func (b *batch) compare(p pair, was, is *ours, before, now parsed) {
 		}
 		if _, ok := copyOf(b.src, p.d, p.change, 0); ok {
 			b.doubts.list = append(b.doubts.list, x)
-		} else if msg != "" && b.few(1, "whole "+x.group) {
+		} else if msg != "" && b.few(3, "whole "+x.group) {
 			x.whole = true
 			b.mu.Lock()
 			b.changer.whole = append(b.changer.whole, b.doubts.with([]*doubt{x}))
 			b.mu.Unlock()
 		} else if msg != "" {
-			b.skip("the parser of V reads something else, and its checker is only asked about one of each kind: "+x.group, 1)
+			b.skip("the parser of V reads something else, and its checker is only asked about a few of each kind: "+x.group, 1)
 		} else {
 			b.ok("the parsers of both read something else", 1)
 		}
