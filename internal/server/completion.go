@@ -57,7 +57,7 @@ func complete(c *call, p *lsp.TextDocumentPositionParams) (any, error) {
 	c.s.mu.Lock()
 	c.s.lists++
 	id := c.s.lists
-	c.s.last = list
+	c.s.recent[id%uint64(len(c.s.recent))] = list
 	c.s.mu.Unlock()
 	f := c.snap.File(path)
 	edit := `"textEdit":{"range":` + string(lsp.AppendRange(nil, rangeOf(f, list.Replace))) + `,"newText":"`
@@ -104,10 +104,16 @@ func complete(c *call, p *lsp.TextDocumentPositionParams) (any, error) {
 }
 
 func resolve(c *call, p *lsp.CompletionItem) (any, error) {
+	if p.Data == nil {
+		return p, nil
+	}
+	var list *ide.Completion
 	c.s.mu.Lock()
-	id, list := c.s.lists, c.s.last
+	if id, n := p.Data.List, uint64(len(c.s.recent)); id <= c.s.lists && id+n > c.s.lists {
+		list = c.s.recent[id%n]
+	}
 	c.s.mu.Unlock()
-	if p.Data != nil && list != nil && p.Data.List == id && p.Data.Item >= 0 && p.Data.Item < len(list.Items) {
+	if list != nil && p.Data.Item >= 0 && p.Data.Item < len(list.Items) {
 		if doc := list.Items[p.Data.Item].Doc(); doc != "" {
 			p.Documentation = &lsp.MarkupContent{Kind: "markdown", Value: doc}
 		}

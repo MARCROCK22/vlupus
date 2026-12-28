@@ -702,7 +702,9 @@ func TestCompletionItems(t *testing.T) {
 	c.equal("inserted text", it.TextEdit.NewText, "fetch($1)$0")
 	c.equal("replaced text", c.show(c.uri("main.v"), it.TextEdit.Range), "main.v:28:fe")
 
-	// Its documentation comes when asked for.
+	// Its documentation comes when asked for, even if there has been another list since:
+	// two requests at once can be over in any order.
+	c.complete("main.v", "http.fe|\n")
 	var full lsp.CompletionItem
 	c.call("completionItem/resolve", it, &full)
 	if full.Documentation == nil || !strings.Contains(full.Documentation.Value, "sends an HTTP request") {

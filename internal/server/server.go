@@ -56,7 +56,7 @@ type Server struct {
 	over    bool      // Run has ended
 	calm    sync.Cond // for when one of the three before or snap changes
 	lists   uint64
-	last    *ide.Completion // kept for completionItem/resolve
+	recent  [4]*ide.Completion // the last lists, for completionItem/resolve
 
 	// Set by initialize and constant from then on.
 	opts    Options
