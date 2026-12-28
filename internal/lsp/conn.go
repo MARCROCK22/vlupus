@@ -56,8 +56,6 @@ type Conn struct {
 	r  *bufio.Reader
 	mu sync.Mutex
 	w  io.Writer
-
-	buf []byte
 }
 
 // NewConn returns a connection over r and w.
@@ -129,9 +127,6 @@ var buffers = sync.Pool{New: func() any { return new([]byte) }}
 // send writes a message in one go: every write may wake up the other side. body appends
 // the message to a buffer, but for the rest of a long one, which is not worth copying.
 func (c *Conn) send(body func([]byte) ([]byte, error), rest ...[]byte) error {
-	if variant == "buffer" {
-		return c.sendLocked(body, rest...)
-	}
 	p := buffers.Get().(*[]byte)
 	b, err := body(append((*p)[:0], make([]byte, headerRoom)...))
 	if err != nil {
@@ -156,32 +151,6 @@ func (c *Conn) send(body func([]byte) ([]byte, error), rest ...[]byte) error {
 		*p = b
 		buffers.Put(p)
 	}
-	return err
-}
-
-var variant string
-
-func (c *Conn) sendLocked(body func([]byte) ([]byte, error), rest ...[]byte) error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	b, err := body(append(c.buf[:0], make([]byte, headerRoom)...))
-	if err != nil {
-		return err
-	}
-	size := len(b) - headerRoom
-	for _, r := range rest {
-		size += len(r)
-	}
-	head := append(make([]byte, 0, headerRoom), "Content-Length: "...)
-	head = strconv.AppendInt(head, int64(size), 10)
-	head = append(head, "\r\n\r\n"...)
-	start := headerRoom - len(head)
-	copy(b[start:], head)
-	_, err = c.w.Write(b[start:])
-	for i := 0; i < len(rest) && err == nil; i++ {
-		_, err = c.w.Write(rest[i])
-	}
-	c.buf = b
 	return err
 }
 

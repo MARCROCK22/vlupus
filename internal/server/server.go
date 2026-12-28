@@ -2,9 +2,9 @@
 // of the editor.
 //
 // One goroutine at a time reads messages. It applies notifications in order, which
-// only means making a new snapshot, and answers requests from the snapshot of that
-// moment. Before doing anything slow it lets another goroutine read, so typing is never
-// held up by an earlier request.
+// only means making a new snapshot, and answers the requests that take no time. For the
+// others it starts a goroutine with the snapshot of that moment. So typing is never held
+// up by an earlier request, whatever the size of the project.
 package server
 
 import (
@@ -83,12 +83,10 @@ type report struct {
 
 // New returns a server that talks over conn.
 func New(conn *lsp.Conn, logger *log.Logger, version string, opts Options) *Server {
-	s := &Server{
+	return &Server{
 		conn: conn, log: logger, version: version, opts: opts, uris: map[string]string{}, paths: map[string]string{}, running: map[string]context.CancelFunc{},
 		ended: make(chan error, 1), kick: make(chan struct{}, 1), formatting: make(chan struct{}, 1), published: map[string]report{},
 	}
-	s.turn.next = s.serve
-	return s
 }
 
 // ErrNoShutdown is returned by Run when the editor leaves without saying goodbye.
@@ -214,39 +212,43 @@ func (s *Server) request(m *lsp.Message) bool {
 		s.reply(m.ID, nil, &lsp.Error{Code: lsp.MethodNotFound, Message: "unknown method " + m.Method})
 		return true
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	id := string(m.ID)
+	c := &call{s: s, m: m, answer: h}
+	c.ctx, c.cancel = context.WithCancel(context.Background())
 	s.mu.Lock()
-	s.running[id] = cancel
-	c := &call{s: s, ctx: ctx, snap: s.snap, roots: s.roots}
+	s.running[string(m.ID)] = c.cancel
+	c.snap, c.roots = s.snap, s.roots
 	s.mu.Unlock()
-	if variant == "spawn" && !quick[m.Method] {
-		s.wg.Go(func() { s.answer(c, h, m, id, cancel) })
+	if !quick[m.Method] {
+		s.wg.Go(c.run)
 		return true
 	}
-	c.turn = s.begin()
-	if !quick[m.Method] {
-		c.slow()
+	n := s.begin()
+	c.hurry = true
+	if c.run(); c.late {
+		c.hurry = false
+		s.wg.Go(c.run)
 	}
-	return s.answer(c, h, m, id, cancel)
+	return s.end(n)
 }
 
-func (s *Server) answer(c *call, h handler, m *lsp.Message, id string, cancel func()) bool {
-	ctx := c.ctx
+// run makes and sends the answer. If there is a hurry it may find out that it is late.
+func (c *call) run() {
 	var result any
 	var err error
-	if !s.guard(m.Method, func() { result, err = h(c, m.Params) }) {
-		err = &lsp.Error{Code: lsp.InternalError, Message: "the server failed on " + m.Method}
+	if !c.s.guard(c.m.Method, func() { result, err = c.answer(c, c.m.Params) }) {
+		err = &lsp.Error{Code: lsp.InternalError, Message: "the server failed on " + c.m.Method}
 	}
-	if ctx.Err() != nil {
+	if c.hurry && c.late {
+		return
+	}
+	if c.ctx.Err() != nil {
 		result, err = nil, &lsp.Error{Code: lsp.RequestCancelled, Message: "cancelled"}
 	}
-	cancel()
-	s.mu.Lock()
-	delete(s.running, id)
-	s.mu.Unlock()
-	s.reply(m.ID, result, err) // it can block, if the editor does not read
-	return s.end(c.turn)
+	c.cancel()
+	c.s.mu.Lock()
+	delete(c.s.running, string(c.m.ID))
+	c.s.mu.Unlock()
+	c.s.reply(c.m.ID, result, err) // which can block, if the editor does not read
 }
 
 func (s *Server) initialize(p *lsp.InitializeParams) any {

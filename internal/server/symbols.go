@@ -19,14 +19,15 @@ func documentSymbols(c *call, p *lsp.DocumentParams) (any, error) {
 	if f == nil {
 		return nil, nil
 	}
-	if !c.s.nested {
-		c.slow()
-		return flatSymbols(p.TextDocument.URI, f.Lines(), ide.Symbols(f)), nil
-	}
 	if kept := f.Kept(outlineKey{}); kept != nil {
 		return kept, nil
 	}
-	c.slow()
+	if c.slow() {
+		return nil, nil
+	}
+	if !c.s.nested { // these have the URI, which can be written in several ways
+		return flatSymbols(p.TextDocument.URI, f.Lines(), ide.Symbols(f)), nil
+	}
 	lines := f.Lines().Cursor()
 	list := ide.Symbols(f)
 	out := json.RawMessage(appendSymbols(make([]byte, 0, sizeOf(list)), &lines, list))
