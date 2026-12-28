@@ -36,23 +36,21 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		}
 	}
 	var obj *Object
+	fn := x.Fn
+	if ix, ok := fn.(*syntax.Index); ok {
+		fn = ix.X
+	}
 	if m != nil && m.Obj != nil {
 		obj = m.Obj
 	} else if c.info != nil {
-		fn := x.Fn
-		if ix, ok := fn.(*syntax.Index); ok {
-			fn = ix.X
-		}
 		for i := len(c.info.uses) - 1; i >= 0 && c.info.uses[i].Span.End() >= fn.Pos(); i-- {
 			if c.info.uses[i].Span.End() == fn.End() {
 				obj = c.info.uses[i].Obj
 				break
 			}
 		}
-	} else if id, ok := x.Fn.(*syntax.Ident); ok {
-		if l, _ := c.local(Plain(id.Name)); l == nil {
-			obj = c.lookup(Plain(id.Name))
-		}
+	} else if c.lastEnd == int32(fn.End()) {
+		obj = c.last
 	}
 	if inner, wrapped := unwrap(ft); wrapped {
 		ft = inner

@@ -814,11 +814,8 @@ func (c *checker) index(x *syntax.Index) Type {
 
 func (c *checker) lastUse(x syntax.Expr) *Use {
 	if c.info == nil {
-		// Without records the object is found again.
-		if id, ok := x.(*syntax.Ident); ok {
-			if o := c.lookup(Plain(id.Name)); o != nil {
-				return &Use{Obj: o}
-			}
+		if c.last != nil && c.lastEnd == int32(x.End()) {
+			return &Use{Obj: c.last}
 		}
 		return nil
 	}
@@ -967,8 +964,7 @@ func (c *checker) structLit(x *syntax.StructLit, want Type) Type {
 		c.fieldValues(x, o.Elem)
 		return t
 	}
-	c.fieldValues(x, t)
-	return t
+	return c.fieldValues(x, t)
 }
 
 // namelessLit types struct { a: 1 }, whose fields are what it gives.
@@ -989,7 +985,9 @@ func (c *checker) namelessLit(x *syntax.StructLit, st *syntax.StructType) Type {
 	return named(o, nil)
 }
 
-func (c *checker) fieldValues(x *syntax.StructLit, t Type) {
+// fieldValues checks what a literal of type t gives. It returns that type, with the
+// arguments that a generic struct written without them gets from its fields.
+func (c *checker) fieldValues(x *syntax.StructLit, t Type) Type {
 	u := deref(c.under(t))
 	switch u := u.(type) {
 	case *Array, *Fixed:
@@ -1013,25 +1011,39 @@ func (c *checker) fieldValues(x *syntax.StructLit, t Type) {
 			}
 			c.value(f.X, u)
 		}
-		return
+		return t
 	case *Map:
 		for _, f := range x.Fields {
 			c.value(f.X, u)
 		}
-		return
+		return t
 	case *Named:
 		o := c.w.decl(c.pkg, u)
 		if o != nil && (o.Kind == StructObj) {
-			c.structFields(x, u, o)
-			return
+			params := o.TypeParams()
+			if len(params) == 0 || len(u.Args) > 0 || t != Type(u) {
+				c.structFields(x, u, o, nil)
+				return t
+			}
+			infer := map[string]Type{}
+			c.structFields(x, u, o, infer)
+			args := make([]Type, len(params))
+			for i, name := range params {
+				if args[i] = settle(infer[name]); args[i] == nil {
+					return t
+				}
+			}
+			return u.with(args)
 		}
 	}
 	for _, f := range x.Fields {
 		c.value(f.X, nil)
 	}
+	return t
 }
 
-func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object) {
+// structFields learns the arguments of a generic struct in infer, unless it is nil.
+func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer map[string]Type) {
 	args := typeArgs(o.TypeParams(), n.Args)
 	in := c.w.info(o)
 	named, spread := false, false
@@ -1067,6 +1079,9 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object) {
 			got := c.value(f.X, ft)
 			if !named && len(in.embeds) == 0 && o.Lang == "" {
 				if i < len(in.fields) {
+					if infer != nil {
+						unify(in.fields[i].Type, got, infer)
+					}
 					c.assign(f.X, ft, got, "field `"+in.fields[i].Name+"`")
 				} else {
 					c.errorf(f, "count", "`"+c.fmt(n)+"` has "+count(len(in.fields), "field")+", got "+count(len(x.Fields), "value"))
@@ -1075,12 +1090,15 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object) {
 			continue
 		}
 		named = true
-		c.fieldValue(f, n)
+		if got, field := c.fieldValue(f, n); infer != nil && field != nil && field.Owner == o {
+			unify(field.Type, got, infer)
+		}
 	}
 }
 
-// fieldValue checks `name: value` against a struct.
-func (c *checker) fieldValue(f *syntax.Arg, n *Named) {
+// fieldValue checks `name: value` against a struct. It returns the type of the value, and
+// the field.
+func (c *checker) fieldValue(f *syntax.Arg, n *Named) (Type, *Object) {
 	m, found := c.find(n, Plain(f.Name.Name), false)
 	if found == present && !m.Method {
 		if m.Obj != nil {
@@ -1089,12 +1107,13 @@ func (c *checker) fieldValue(f *syntax.Arg, n *Named) {
 		}
 		got := c.value(f.X, m.Type)
 		c.assign(f.X, m.Type, got, "field `"+m.Name+"`")
-		return
+		return got, m.Obj
 	}
 	c.value(f.X, nil)
 	if (found == absent || found == present && m.Method) && !c.memberElsewhere(n, Plain(f.Name.Name)) {
 		c.errorf(f.Name, "no-member", "`"+c.fmt(n)+"` has no field `"+f.Name.Name+"`")
 	}
+	return nil, nil
 }
 
 func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
