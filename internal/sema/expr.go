@@ -35,7 +35,7 @@ func (c *checker) expr(x syntax.Expr, want Type) Type {
 func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 	switch x := x.(type) {
 	case *syntax.Ident:
-		return c.ident(x)
+		return c.wider(x, c.ident(x), want)
 	case *syntax.Lit:
 		return c.literal(x)
 	case *syntax.StringLit:
@@ -58,6 +58,7 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		return c.exprValued(x.X, want)
 	case *syntax.Selector:
 		t, _ := c.selector(x, false)
+		t = c.wider(x, t, want)
 		return t
 	case *syntax.Call:
 		return c.call(x, want)
@@ -89,6 +90,7 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		return c.orExpr(x, want, true)
 	case *syntax.AsExpr:
 		t := c.value(x.X, nil)
+		c.unlessSum(x.X, t)
 		to := c.typ(x.Type)
 		if n, ok := deref(c.under(t)).(*Named); ok && to != nil {
 			c.checkVariant(x.Type, n, to)
@@ -612,11 +614,62 @@ func (c *checker) beforeCasts(x syntax.Expr, name string, call bool) (Member, fo
 	if c.casts == 0 || path(x) == "" {
 		return Member{}, absent
 	}
+	t := c.whole(x)
+	m, f := c.find(t, name, call)
+	if f == present && m.Method {
+		c.retype(x, t)
+	}
+	return m, f
+}
+
+// whole returns the type that x has without the smart casts in force.
+func (c *checker) whole(x syntax.Expr) Type {
 	casts := c.casts
 	c.casts = 0
 	t := c.typeQuietly(x)
 	c.casts = casts
-	return c.find(t, name, call)
+	return t
+}
+
+// wider returns the type of x, which has type t, where one of type want is expected: a
+// smart cast does not count if x is declared as one of those.
+func (c *checker) wider(x syntax.Expr, t, want Type) Type {
+	if c.casts == 0 || t == nil || identical(t, want) || !c.holdsOthers(want) || !c.isCast(x) {
+		return t
+	}
+	if whole := c.whole(x); identical(deref(whole), deref(want)) {
+		c.retype(x, whole)
+		return whole
+	}
+	return t
+}
+
+// unlessSum forgets the smart cast of x, which has type t, if nothing else can be asked
+// about its type.
+func (c *checker) unlessSum(x syntax.Expr, t Type) {
+	if c.info != nil && c.casts > 0 && t != nil && !c.holdsOthers(t) && c.isCast(x) {
+		c.retype(x, c.whole(x))
+	}
+}
+
+// holdsOthers reports whether t is a sum type or an interface.
+func (c *checker) holdsOthers(t Type) bool {
+	n, ok := deref(c.under(t)).(*Named)
+	if !ok {
+		return false
+	}
+	o := c.w.decl(c.pkg, n)
+	return o != nil && (o.Kind == SumObj || o.Kind == InterfaceObj)
+}
+
+// isCast reports whether a smart cast is in force for x.
+func (c *checker) isCast(x syntax.Expr) bool {
+	p := path(x)
+	if p == "" {
+		return false
+	}
+	_, ok := c.castOf(p)
+	return ok
 }
 
 // memberElsewhere reports whether a file that is not compiled here gives t the
@@ -830,36 +883,13 @@ func (c *checker) index(x *syntax.Index) Type {
 
 func (c *checker) lastUse(x syntax.Expr) *Use {
 	if c.info == nil {
-		if o := c.function(x); o != nil {
-			return &Use{Obj: o}
+		if c.last != nil && c.lastEnd == int32(x.End()) {
+			return &Use{Obj: c.last}
 		}
 		return nil
 	}
 	if n := len(c.info.uses); n > 0 && c.info.uses[n-1].Span.End() == x.End() {
 		return &c.info.uses[n-1]
-	}
-	return nil
-}
-
-// function finds what x, which is called, names. It is for when nothing is recorded.
-func (c *checker) function(x syntax.Expr) *Object {
-	switch x := x.(type) {
-	case *syntax.Ident:
-		if l, _ := c.local(Plain(x.Name)); l == nil {
-			return c.lookup(Plain(x.Name))
-		}
-	case *syntax.Selector:
-		id, ok := x.X.(*syntax.Ident)
-		if !ok {
-			break
-		}
-		if l, _ := c.local(Plain(id.Name)); l == nil {
-			if m, im := c.module(Plain(id.Name)); im != nil {
-				if p := c.at(m.Key); p != nil {
-					return p.Function(Plain(x.Sel.Name))
-				}
-			}
-		}
 	}
 	return nil
 }
@@ -1005,11 +1035,12 @@ func (c *checker) structLit(x *syntax.StructLit, want Type) Type {
 		c.fieldValues(x, o.Elem)
 		return t
 	}
-	c.fieldValues(x, t)
-	return t
+	return c.fieldValues(x, t)
 }
 
-func (c *checker) fieldValues(x *syntax.StructLit, t Type) {
+// fieldValues checks what a literal of type t gives. It returns that type, with the
+// arguments that a generic struct written without them gets from its fields.
+func (c *checker) fieldValues(x *syntax.StructLit, t Type) Type {
 	u := deref(c.under(t))
 	switch u := u.(type) {
 	case *Basic:
@@ -1023,7 +1054,7 @@ func (c *checker) fieldValues(x *syntax.StructLit, t Type) {
 			}
 			c.value(f.X, ft)
 		}
-		return
+		return t
 	case *Array, *Fixed:
 		for _, f := range x.Fields {
 			var ft Type
@@ -1031,6 +1062,9 @@ func (c *checker) fieldValues(x *syntax.StructLit, t Type) {
 				switch f.Name.Name {
 				case "len", "cap":
 					ft = Int
+					if m, ok := c.builtinField("array", f.Name.Name); ok {
+						c.useAs(f.Name, m.Obj, ft)
+					}
 				case "init":
 					s := c.open(f)
 					c.magic("index", Int, f.Name)
@@ -1045,25 +1079,39 @@ func (c *checker) fieldValues(x *syntax.StructLit, t Type) {
 			}
 			c.value(f.X, u)
 		}
-		return
+		return t
 	case *Map:
 		for _, f := range x.Fields {
 			c.value(f.X, u)
 		}
-		return
+		return t
 	case *Named:
 		o := c.w.decl(c.pkg, u)
 		if o != nil && (o.Kind == StructObj) {
-			c.structFields(x, u, o)
-			return
+			params := o.TypeParams()
+			if len(params) == 0 || len(u.Args) > 0 || t != Type(u) {
+				c.structFields(x, u, o, nil)
+				return t
+			}
+			infer := map[string]Type{}
+			c.structFields(x, u, o, infer)
+			args := make([]Type, len(params))
+			for i, name := range params {
+				if args[i] = settle(infer[name]); args[i] == nil {
+					return t
+				}
+			}
+			return u.with(args)
 		}
 	}
 	for _, f := range x.Fields {
 		c.value(f.X, nil)
 	}
+	return t
 }
 
-func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object) {
+// structFields learns the arguments of a generic struct in infer, unless it is nil.
+func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer map[string]Type) {
 	args := typeArgs(o.TypeParams(), n.Args)
 	in := c.w.info(o)
 	named, spread := false, false
@@ -1099,6 +1147,9 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object) {
 			got := c.value(f.X, ft)
 			if !named && len(in.embeds) == 0 && o.Lang == "" {
 				if i < len(in.fields) {
+					if infer != nil {
+						unify(in.fields[i].Type, got, infer)
+					}
 					c.assign(f.X, ft, got, "field `"+in.fields[i].Name+"`")
 				} else {
 					c.errorf(f, "count", "`"+c.fmt(n)+"` has "+count(len(in.fields), "field")+", got "+count(len(x.Fields), "value"))
@@ -1107,12 +1158,15 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object) {
 			continue
 		}
 		named = true
-		c.fieldValue(f, n)
+		if got, field := c.fieldValue(f, n); infer != nil && field != nil && field.Owner == o {
+			unify(field.Type, got, infer)
+		}
 	}
 }
 
-// fieldValue checks `name: value` against a struct.
-func (c *checker) fieldValue(f *syntax.Arg, n *Named) {
+// fieldValue checks `name: value` against a struct. It returns the type of the value, and
+// the field.
+func (c *checker) fieldValue(f *syntax.Arg, n *Named) (Type, *Object) {
 	m, found := c.find(n, Plain(f.Name.Name), false)
 	if found == present && !m.Method {
 		if m.Obj != nil {
@@ -1121,12 +1175,13 @@ func (c *checker) fieldValue(f *syntax.Arg, n *Named) {
 		}
 		got := c.value(f.X, m.Type)
 		c.assign(f.X, m.Type, got, "field `"+m.Name+"`")
-		return
+		return got, m.Obj
 	}
 	c.value(f.X, nil)
 	if (found == absent || found == present && m.Method) && !c.memberElsewhere(n, Plain(f.Name.Name)) {
 		c.errorf(f.Name, "no-member", "`"+c.fmt(n)+"` has no field `"+f.Name.Name+"`")
 	}
+	return nil, nil
 }
 
 func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
@@ -1150,6 +1205,7 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 		}
 	}
 	wanted := elem
+	var first Type
 	for i, e := range x.Elems {
 		t := c.value(e, elem)
 		if s, ok := e.(*syntax.Unary); ok && s.Op == syntax.Ellipsis { // ...other
@@ -1162,13 +1218,18 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 			c.mustUnwrap(e, r)
 			t = r.Elem
 		}
+		if i == 0 {
+			first = t
+		}
 		switch {
 		case wanted != nil:
 			c.assign(e, wanted, t, "element")
 		case i == 0:
 			elem = t
-		case elem == IntLit && isNumber(t):
-			elem = t
+		case (elem == IntLit || elem == FloatLit) && isNumber(t): // int, unless one has decimals
+			if isFloat(t) {
+				elem = t
+			}
 		case elem != nil && t != nil && !c.assignable(elem, t):
 			if c.assignable(t, elem) {
 				elem = t
@@ -1176,6 +1237,9 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 				c.errorf(e, "mismatch", "this array holds `"+c.fmt(settle(elem))+"`, not `"+c.fmt(settle(t))+"`")
 			}
 		}
+	}
+	if wanted != nil && !known(wanted) && known(first) { // what is wanted may depend on it
+		wanted, elem = nil, first
 	}
 	if x.Fixed {
 		return &Fixed{settle(elem), int64(len(x.Elems))}
@@ -1390,6 +1454,9 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 				return n
 			}
 		}
+		if c.isReference(x.X) {
+			return t
+		}
 		return nil
 	case syntax.Not:
 		t := c.value(x.X, Bool)
@@ -1447,6 +1514,7 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 		if _, onType := t.(*typeValue); onType {
 			t = nil
 		}
+		c.unlessSum(x.X, t)
 		v := c.typ(x.Y)
 		if n, ok := deref(c.under(t)).(*Named); ok && v != nil {
 			c.checkVariant(x.Y, n, v)
@@ -1581,7 +1649,10 @@ func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type) Type {
 		}
 		return Bool
 	}
-	if x.Op == syntax.Shl || x.Op == syntax.Shr || x.Op == syntax.UShr {
+	if x.Op == syntax.UShr {
+		return unsignedOf(c.under(lt))
+	}
+	if x.Op == syntax.Shl || x.Op == syntax.Shr {
 		if lt == IntLit && rt != IntLit {
 			return Int
 		}
@@ -1608,58 +1679,144 @@ func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type) Type {
 		}
 		if n, ok := c.under(o.t).(*Named); ok && n.Mod != "C" && n.Mod != "JS" {
 			if d := c.w.decl(c.pkg, n); d != nil && (d.Kind == StructObj || d.Kind == SumObj) && d.Lang == "" && d.Pkg != c.w.Builtin {
-				if _, ok := c.ownMethod(n, x.Op.String()); !ok {
+				m, ok := c.ownMethod(n, x.Op.String())
+				if !ok {
 					c.errorf(o.x, "mismatch", "`"+c.fmt(o.t)+"` does not define `"+x.Op.String()+"`")
 					return nil
+				}
+				if f, ok := m.Type.(*Fn); ok && f != nil { // of what the alias o.t stands for
+					return f.Ret
 				}
 			}
 		}
 	}
 	c.operands(x, x.Op, lt, rt)
-	return c.promote(lt, rt)
+	return c.promote(x, lt, rt)
 }
 
-// promote is the type of an arithmetic operation.
-func (c *checker) promote(a, b Type) Type {
+// promote is the type of an arithmetic operation, by the rules of V.
+func (c *checker) promote(x *syntax.Binary, a, b Type) Type {
 	if a == nil || b == nil {
 		return nil
 	}
-	if a == b {
+	ua, ub := c.under(a), c.under(b)
+	switch pa, pb := isAddress(ua), isAddress(ub); {
+	case pa && pb && x.Op == syntax.Minus:
+		return Int
+	case pb && !pa && x.Op == syntax.Plus && isNumber(ua):
+		return b
+	case pa || identical(a, b) || a == String:
 		return a
+	case b == String:
+		return b
+	case !isNumber(ua) || !isNumber(ub):
+		return nil
 	}
-	if _, ok := c.under(a).(*Pointer); ok {
-		return a
+	if t := c.adopt(x.X, a, b, ub); t != nil {
+		return t
 	}
-	ka, wa := numeric(c.under(a))
-	kb, wb := numeric(c.under(b))
+	if t := c.adopt(x.Y, b, a, ua); t != nil {
+		return t
+	}
+	if isFloat(a) || isFloat(b) { // an alias of a float does not count
+		single := func(t Type) bool { return t == F32 || t == FloatLit || !isFloat(c.under(t)) }
+		if (a == F32 || b == F32) && single(a) && single(b) {
+			return F32
+		}
+		return F64
+	}
+	if t := widened(settle(ua), settle(ub)); t != nil {
+		return t
+	}
+	return settle(a)
+}
+
+// unsignedOf is the type of `x >>> n` for an x of type t.
+func unsignedOf(t Type) Type {
+	switch t {
+	case I8:
+		return U8
+	case I16:
+		return U16
+	case I32, Rune, IntLit:
+		return U32
+	case Int, I64:
+		return U64
+	case I128:
+		return U128
+	case Isize:
+		return Usize
+	}
+	return t
+}
+
+func isAddress(t Type) bool {
+	_, ok := t.(*Pointer)
+	return ok || t == Voidptr || t == Byteptr || t == Charptr
+}
+
+// adopt is the type of an operation of the constant lit, of type t, with something of the
+// type other, which stands for under: it counts as one of those if it fits. It returns nil
+// if lit is not a constant that does so.
+func (c *checker) adopt(lit syntax.Expr, t, other, under Type) Type {
+	if t != IntLit && t != Int || other == IntLit || under == Int {
+		return nil
+	}
+	n, known := c.constInt(lit)
+	kind, bits := numeric(under)
 	switch {
-	case ka == notNumber || kb == notNumber:
-		if identical(a, b) {
-			return a
-		}
+	case !known && t == Int:
 		return nil
-	case b == IntLit:
-		return a
-	case a == IntLit:
-		return b
-	case b == FloatLit && ka == float:
-		return a
-	case a == FloatLit && kb == float:
-		return b
-	case ka == float && kb != float:
-		return a
-	case kb == float && ka != float:
-		return b
-	case a == Rune || b == Rune:
-		return nil
-	case wa > wb:
-		return a
-	case wb > wa:
-		return b
-	case ka == kb:
-		if _, isAlias := a.(*Named); isAlias {
-			return a
+	case kind == float:
+		return other
+	case known && kind == signed && bits <= 16 && n != n<<(64-bits)>>(64-bits),
+		known && kind == unsigned && bits <= 16 && n>>bits != 0:
+		return Int
+	}
+	return under
+}
+
+// constInt returns the value of a number that is written, or that of a constant.
+func (c *checker) constInt(x syntax.Expr) (int64, bool) {
+	local := false
+	syntax.Walk(x, func(n syntax.Node) bool {
+		if id, ok := n.(*syntax.Ident); ok && !local {
+			o, _ := c.local(Plain(id.Name))
+			local = o != nil
 		}
+		return !local
+	})
+	if local {
+		return 0, false
+	}
+	outer := c.env.c
+	c.env.c = nil
+	n, ok := c.evalInt(x, 0)
+	c.env.c = outer
+	return n, ok
+}
+
+// ranks is the order in which V takes one integer for another.
+var ranks = map[Type]int{I8: 5, I16: 6, I32: 7, Int: 8, I64: 9, Isize: 10, U8: 11, U16: 12, U32: 13, U64: 14, Uint: 15, U128: 17, Rune: 22}
+
+// widened returns the one of two types of integers that can take the values of the other,
+// nil if there is none.
+func widened(a, b Type) Type {
+	low, high := ranks[a], ranks[b]
+	if low > high {
+		a, b, low, high = b, a, high, low
+	}
+	switch {
+	case low == 0:
+		return nil
+	case low >= ranks[U8], low != ranks[I64] && (high <= ranks[Isize] || high == ranks[Rune]):
+		return b
+	case low == ranks[I64] && (high <= ranks[Isize] || high == ranks[Rune]),
+		high == ranks[U8] && low > ranks[I8],
+		high == ranks[U16] && low > ranks[I16],
+		high == ranks[U32] && low > ranks[Int],
+		high == ranks[U64] && low >= ranks[I64],
+		high == ranks[Uint] && low >= ranks[Isize]:
 		return a
 	}
 	return nil

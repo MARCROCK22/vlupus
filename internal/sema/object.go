@@ -384,6 +384,17 @@ func receiverName(t syntax.Expr, src string) string {
 
 func (k Kind) isValue() bool { return k == ConstObj || k == GlobalObj }
 
+// has reports whether code of the package writes the names of the one with that key as
+// its own.
+func (p *Package) has(key string) bool {
+	for ; p != nil; p = p.Base {
+		if p.Key == key {
+			return true
+		}
+	}
+	return false
+}
+
 // Function finds the function that name() calls. A constant or a global may have the
 // same name.
 func (p *Package) Function(name string) *Object {

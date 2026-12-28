@@ -201,7 +201,7 @@ func (j *typing) narrowed(path string, a answer, name string) bool {
 		case t.isInterface() && o != nil && t.w.Implements(t.pkg, o, t.o):
 			return true
 		case t.isSum():
-			text := sema.Format(sema.Strip(u.Type), "")
+			text := sema.Format(sema.Strip(u.Type), nil)
 			if last := regexp.MustCompile(`\w+$`).FindString(text); last != "" && regexp.MustCompile(`\b`+last+`\b`).MatchString(t.o.Unit.File.Src[t.o.Node.Pos():t.o.Node.End()]) {
 				return true
 			}

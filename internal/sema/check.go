@@ -141,6 +141,9 @@ type checker struct {
 	fn    *fnInfo
 	mute  int // above zero, problems are not reported
 	casts int // how many smart casts are in force
+	// last is what the last name stood for and lastEnd where it ends, without info.
+	last    *Object
+	lastEnd int32
 	// typeArgs is the index whose left side is being typed: x.name[T] may be a
 	// generic method.
 	typeArgs *syntax.Index
@@ -208,6 +211,25 @@ func (c *checker) useAs(id *syntax.Ident, o *Object, t Type) {
 	o.markUsed()
 	if c.info != nil {
 		c.info.uses = append(c.info.uses, Use{Span: id.Span, Obj: o, Type: t})
+	} else {
+		c.last, c.lastEnd = o, id.Span.E
+	}
+}
+
+// retype gives another type to the use of the last name of x, which is recorded already.
+func (c *checker) retype(x syntax.Expr, t Type) {
+	id, _ := x.(*syntax.Ident)
+	if s, ok := x.(*syntax.Selector); ok {
+		id = s.Sel
+	}
+	if c.info == nil || id == nil {
+		return
+	}
+	for i := len(c.info.uses) - 1; i >= 0; i-- {
+		if u := &c.info.uses[i]; u.Span == id.Span {
+			u.Type = t
+			return
+		}
 	}
 }
 

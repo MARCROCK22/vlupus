@@ -18,11 +18,17 @@ type Info struct {
 
 // Hover describes the name at off, nil if there is nothing certain to say.
 func Hover(s *cache.Snapshot, path string, off int) *Info {
-	v, off := look(s, path, off)
+	v, at := look(s, path, off)
 	if v == nil {
 		return nil
 	}
-	out := v.hover(off)
+	if t, ok := v.in.Foreign(at); ok { // code for another platform is read as such
+		if in := s.CheckFor(path, t); in != nil {
+			s = s.Exact()
+			v, at = &view{s, s.File(path), in}, off
+		}
+	}
+	out := v.hover(at)
 	if out != nil {
 		out.Span = v.here(out.Span)
 	}
@@ -90,7 +96,11 @@ func (v *view) basic(off int) (name string, at syntax.Span) {
 
 func (v *view) info(u *sema.Use) *Info {
 	o := u.Obj
-	out := &Info{Span: u.Span, Code: v.describe(o, u.Type), Doc: docOf(o)}
+	t := u.Type
+	if o.Kind == sema.VarObj && u.Def {
+		t = v.in.World.Shown(v.in.Pkg, u)
+	}
+	out := &Info{Span: u.Span, Code: v.describe(o, t), Doc: docOf(o)}
 	if o.Kind == sema.ModuleObj {
 		out.Doc = moduleDoc(v.in.World.Package(o.Import))
 	} else if o.Pkg != nil && o.Pkg.Name != "main" && o.Pkg.Name != "" && o.Kind != sema.FieldObj && o.Kind != sema.EnumValueObj {

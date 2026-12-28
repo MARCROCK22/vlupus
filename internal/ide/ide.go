@@ -71,7 +71,7 @@ func (v *view) here(sp syntax.Span) syntax.Span {
 }
 
 // fmt writes a type the way this file would.
-func (v *view) fmt(t sema.Type) string { return sema.Format(t, v.in.Pkg.Key) }
+func (v *view) fmt(t sema.Type) string { return sema.Format(t, v.in.Pkg) }
 
 // locate returns where o is declared, false when no file declares it.
 func locate(s *cache.Snapshot, o *sema.Object) (Location, bool) {

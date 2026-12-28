@@ -1,9 +1,12 @@
 package ide
 
 import (
+	"cmp"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/MARCROCK22/vlupus/internal/sema"
@@ -30,7 +33,7 @@ func (v *view) describe(o *sema.Object, t sema.Type) string {
 			s = o.Name
 		}
 		if o.Mut && !o.Magic {
-			s = "mut " + s
+			s = access(o) + " " + s
 		}
 		return s
 	case sema.ModuleObj:
@@ -51,6 +54,12 @@ func (v *view) describe(o *sema.Object, t sema.Type) string {
 			}
 		}
 		s := dedent(src, d.Sig.Pos(), d.Sig.End())
+		if o.Owner != nil {
+			if f, ok := t.(*sema.Fn); ok && f != nil && len(o.Owner.TypeParams()) > 0 {
+				s = o.Name + strings.TrimPrefix(v.fmt(f), "fn ")
+			}
+			return "fn " + s + " // method of " + o.Owner.Name
+		}
 		if d.Pub {
 			s = "pub " + s
 		}
@@ -70,34 +79,65 @@ func (v *view) describe(o *sema.Object, t sema.Type) string {
 		return "__global " + qualified(d.Lang, d.Name) + " " + typ
 	case *syntax.Field:
 		s := o.Name + " " + typ
+		if d.Name != nil && strings.HasPrefix(d.Name.Name, "@") {
+			s = "@" + s
+		}
 		if d.Default != nil {
 			if text := src[d.Default.Pos():d.Default.End()]; !strings.Contains(text, "\n") {
 				s += " = " + text
 			}
 		}
-		access := ""
-		if d.Pub {
-			access = "pub "
-		}
 		if d.Mut {
-			access += "mut "
+			s = "mut " + s
 		}
-		return access + s + owner(o)
+		if d.Pub {
+			s = "pub " + s
+		}
+		return s + owner(o)
 	case *syntax.EnumField:
-		s := o.Name
-		if o.Owner != nil {
-			s = o.Owner.Name + "." + s
-		}
-		if d.Value != nil {
-			s += " = " + src[d.Value.Pos():d.Value.End()]
-		}
-		return s
+		return v.enumValue(o, d)
 	}
 	start := o.Node.Pos()
 	for _, a := range o.Attrs() {
 		start = max(start, a.End())
 	}
 	return dedent(src, start, o.Node.End())
+}
+
+// enumValue shows a value of an enum with its number, and how it is written if that is
+// another thing: `Color.red = 0`, `Perm.write = 0b010 (2)`.
+func (v *view) enumValue(o *sema.Object, d *syntax.EnumField) string {
+	s, written := o.Owner.Name+"."+o.Name, ""
+	if d.Value != nil {
+		written = o.Unit.File.Src[d.Value.Pos():d.Value.End()]
+	}
+	n, known := v.in.World.Number(o)
+	number := strconv.FormatInt(n, 10)
+	if e, ok := o.Owner.Node.(*syntax.EnumDecl); ok && o.Owner.HasAttr("flag") {
+		number = strconv.FormatUint(uint64(n), 10)
+		written = fmt.Sprintf("0b%0*b", len(e.Fields), uint64(n))
+	}
+	switch {
+	case known && (written == "" || written == number):
+		return s + " = " + number
+	case known:
+		return s + " = " + written + " (" + number + ")"
+	case written != "":
+		return s + " = " + written
+	}
+	return s
+}
+
+// access returns the word that lets a variable change.
+func access(o *sema.Object) string {
+	kind := syntax.KwMut
+	switch d := o.Node.(type) {
+	case *syntax.Param:
+		kind = cmp.Or(d.Kind, kind)
+	case *syntax.Binding:
+		kind = cmp.Or(d.Kind, kind)
+	}
+	return kind.String()
 }
 
 func owner(o *sema.Object) string {

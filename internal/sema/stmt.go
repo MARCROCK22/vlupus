@@ -190,7 +190,7 @@ func calleeName(x *syntax.Call) string {
 	return "this call"
 }
 
-func (c *checker) fmt(t Type) string { return Format(t, c.pkg.Key) }
+func (c *checker) fmt(t Type) string { return Format(t, c.pkg) }
 
 // push checks `list << value`, where list has type lt.
 func (c *checker) push(x *syntax.Binary, lt Type, arr *Array) {
@@ -463,6 +463,9 @@ func (c *checker) lhs(x syntax.Expr) Type {
 	}
 	if _, ok := c.castOf(p); ok {
 		c.value(x, nil)
+		if c.info != nil {
+			c.retype(x, c.whole(x))
+		}
 		return nil
 	}
 	return c.value(x, nil)
@@ -770,7 +773,7 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 			return
 		}
 		t, ends := c.blockValue(b, c.wanted(b, want, result))
-		if ends {
+		if ends || x.Comptime && t == nil { // the files for a flag may be the ones that tell
 			return
 		}
 		if !typed {

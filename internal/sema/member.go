@@ -408,7 +408,7 @@ func elemOf(t Type) Type {
 
 func (e *env) arrayMember(t Type, name string) (Member, found) {
 	elem := elemOf(t)
-	recv := "[]" + Format(elem, e.pkg.Key)
+	recv := "[]" + Format(elem, e.pkg)
 	for _, p := range []*Package{e.pkg, e.w.Builtin} {
 		if o := p.method(recv, name); o != nil {
 			return e.methodMember(o, nil), present
@@ -416,18 +416,18 @@ func (e *env) arrayMember(t Type, name string) (Member, found) {
 	}
 	if n, ok := elem.(*Named); ok { // declared next to the element type
 		if p := e.at(n.Pkg); p != nil {
-			if o := p.method("[]"+Format(n, n.Pkg), name); o != nil {
+			if o := p.method("[]"+Format(n, p), name); o != nil {
 				return e.methodMember(o, nil), present
 			}
 		}
 	}
 	if u := e.w.Under(e.pkg, elem); u != elem && u != nil {
-		if o := e.w.Builtin.method("[]"+Format(u, e.pkg.Key), name); o != nil {
+		if o := e.w.Builtin.method("[]"+Format(u, e.pkg), name); o != nil {
 			return e.methodMember(o, nil), present
 		}
 	}
 	if fixed, ok := t.(*Fixed); ok {
-		if o := e.pkg.method(Format(fixed, e.pkg.Key), name); o != nil {
+		if o := e.pkg.method(Format(fixed, e.pkg), name); o != nil {
 			return e.methodMember(o, nil), present
 		}
 	}
@@ -499,14 +499,47 @@ func (e *env) arrayMember(t Type, name string) (Member, found) {
 		f.Ret = &Array{nil}
 	}
 	if name == "get" {
-		f.Ret = &Option{elem}
+		if f.Ret = elem; !isOption(elem) {
+			f.Ret = &Option{elem}
+		}
 	}
 	if name == "sort" || name == "sorted" { // the comparison is optional
 		f.Params = nil
 		f.Variadic = true
 		f.Params = []Param{{Name: "callback"}}
 	}
+	f.shown = func() *Fn {
+		if f.Ret == nil {
+			return overElements(sig, t, elem) // of the same length
+		}
+		return overElements(sig, f.Ret, elem)
+	}
 	return Member{Obj: o, Name: name, Method: true, Type: f, Mut: o.Mut}, present
+}
+
+// overElements writes the signature of a method of arrays, which is declared over untyped
+// memory, for those with elements of type elem.
+func overElements(sig *Fn, ret, elem Type) *Fn {
+	out := &Fn{Params: slices.Clone(sig.Params), Ret: ret, Variadic: sig.Variadic}
+	for i, p := range out.Params {
+		switch t := p.Type.(type) {
+		case *Basic:
+			if t == Voidptr && (i+1 == len(out.Params) || out.Params[i+1].Name != "size") {
+				out.Params[i].Type = elem
+			}
+		case *Fn:
+			over := &Fn{Params: slices.Clone(t.Params), Ret: t.Ret}
+			for j := range over.Params {
+				over.Params[j].Type = elem
+			}
+			if t.Ret == Voidptr { // what `map` makes of each element
+				over.Ret = &TypeParam{"U"}
+				out.Ret = &Array{over.Ret}
+			}
+			out.Params[i].Type = over
+		}
+	}
+	return out
 }
 
 func listOf(t Type) Type {
@@ -523,7 +556,7 @@ func (e *env) mapMember(t *Map, name string) (Member, found) {
 	if name == "len" {
 		return Member{Name: name, Type: Int}, present
 	}
-	recv := Format(t, e.pkg.Key)
+	recv := Format(t, e.pkg)
 	for _, p := range []*Package{e.pkg, e.w.Builtin} {
 		if o := p.method(recv, name); o != nil {
 			return e.methodMember(o, nil), present
@@ -532,7 +565,7 @@ func (e *env) mapMember(t *Map, name string) (Member, found) {
 	for _, part := range []Type{t.Val, t.Key} { // declared next to what it holds
 		if n, ok := part.(*Named); ok {
 			if p := e.at(n.Pkg); p != nil {
-				if o := p.method(Format(t, n.Pkg), name); o != nil {
+				if o := p.method(Format(t, p), name); o != nil {
 					return e.methodMember(o, nil), present
 				}
 			}
@@ -606,7 +639,10 @@ func (e *env) staticOnly(t Type, written string) (Member, found) {
 		if s := p.static(n.Name, name); s != nil {
 			var sig Type
 			if f := e.w.Signature(s); f != nil {
-				sig = subst(f, typeArgs(o.TypeParams(), n.Args))
+				sig = f
+				if len(n.Args) > 0 { // otherwise the call tells them
+					sig = subst(f, typeArgs(o.TypeParams(), n.Args))
+				}
 			}
 			return Member{Obj: s, Name: name, Method: true, Type: sig}, present
 		}
@@ -624,7 +660,7 @@ func (e *env) staticOnly(t Type, written string) (Member, found) {
 		}
 		switch name {
 		case "from":
-			return method(name, &Result{n}, Param{Name: "input"}), present
+			return method(name, &Result{n}, Param{Name: "input", Type: &TypeParam{Name: "T"}}), present
 		case "from_string":
 			return method(name, &Option{n}, Param{Name: "input", Type: String}), present
 		case "values":
@@ -744,11 +780,11 @@ func (w *World) members(pkg *Package, unit *Unit, t Type, done map[*Object]bool)
 			declared(pkg, t.Name, nil)
 			builtin(settle(t).(*Basic).Name)
 		case *Array, *Fixed:
-			recv := "[]" + Format(elemOf(t), pkg.Key)
+			recv := "[]" + Format(elemOf(t), pkg)
 			declared(pkg, recv, nil)
 			w.Builtin.methodsOf(recv, func(o *Object) { add(e.methodMember(o, nil)) })
 			if n, ok := elemOf(t).(*Named); ok {
-				declared(e.at(n.Pkg), "[]"+Format(n, n.Pkg), nil)
+				declared(e.at(n.Pkg), "[]"+Format(n, e.at(n.Pkg)), nil)
 			}
 			builtin("array")
 			if m, f := e.member(t, "wait"); f == present {

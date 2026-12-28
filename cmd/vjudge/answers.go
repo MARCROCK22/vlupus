@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"compress/gzip"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -23,30 +24,29 @@ type answer struct {
 // answers reads what cmd/vjudge/answers wrote in the folder $ANSWERS about some files, by
 // their path from the root of V.
 func answers(want func(path string) bool) (map[string][]answer, error) {
-	parts, _ := filepath.Glob(filepath.Join(os.Getenv("ANSWERS"), "answers-*", "*.gz"))
-	if len(parts) == 0 {
-		return nil, fmt.Errorf("no answers of V in $ANSWERS, %q", os.Getenv("ANSWERS"))
-	}
 	out := map[string][]answer{}
 	var mu sync.Mutex
+	err := eachAnswers(want, func(path string, list []answer) {
+		mu.Lock()
+		defer mu.Unlock()
+		out[path] = list
+	})
+	return out, err
+}
+
+// eachAnswers calls f, several times at once, with the answers about each of some files.
+func eachAnswers(want func(path string) bool, f func(path string, list []answer)) error {
+	parts, _ := filepath.Glob(filepath.Join(os.Getenv("ANSWERS"), "answers-*", "*.gz"))
+	if len(parts) == 0 {
+		return fmt.Errorf("no answers of V in $ANSWERS, %q", os.Getenv("ANSWERS"))
+	}
 	var wg sync.WaitGroup
 	errs := make([]error, len(parts))
 	for i, p := range parts {
-		wg.Go(func() {
-			errs[i] = readAnswers(p, want, func(path string, list []answer) {
-				mu.Lock()
-				defer mu.Unlock()
-				out[path] = list
-			})
-		})
+		wg.Go(func() { errs[i] = readAnswers(p, want, f) })
 	}
 	wg.Wait()
-	for _, err := range errs {
-		if err != nil {
-			return nil, err
-		}
-	}
-	return out, nil
+	return errors.Join(errs...)
 }
 
 // flagsOf returns the flags that V was asked with about each file.

@@ -18,7 +18,7 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		ft, m = c.selector(sel, true)
 		recv := c.recv
 		c.record(sel, ft)
-		if elem, ok := overElements(sel, x, deref(c.under(recv))); ok {
+		if elem, ok := takesElements(sel, x, deref(c.under(recv))); ok {
 			return c.arrayCall(x, sel, ft, m, elem, want)
 		}
 		if c.overUnknown(sel, x, recv) {
@@ -39,21 +39,19 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		}
 	}
 	var obj *Object
+	fn := x.Fn
+	if ix, ok := fn.(*syntax.Index); ok {
+		fn = ix.X
+	}
 	if c.info != nil {
-		fn := x.Fn
-		if ix, ok := fn.(*syntax.Index); ok {
-			fn = ix.X
-		}
 		for i := len(c.info.uses) - 1; i >= 0 && c.info.uses[i].Span.End() >= fn.Pos(); i-- {
 			if c.info.uses[i].Span.End() == fn.End() {
 				obj = c.info.uses[i].Obj
 				break
 			}
 		}
-	} else if m != nil {
-		obj = m.Obj
-	} else {
-		obj = c.function(x.Fn)
+	} else if c.lastEnd == int32(fn.End()) {
+		obj = c.last
 	}
 	if inner, wrapped := unwrap(ft); wrapped {
 		ft = inner
@@ -178,7 +176,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 
 	infer := map[string]Type{}
 	var generic []string
-	if obj != nil && (obj.Kind == FnObj || obj.Kind == MethodObj) {
+	if _, given := x.Fn.(*syntax.Index); !given && obj != nil && (obj.Kind == FnObj || obj.Kind == MethodObj) {
 		generic = obj.TypeParams()
 		if d, ok := obj.Node.(*syntax.FnDecl); ok && d.Static != nil {
 			if o := obj.Pkg.Lookup(d.Static.Name); o != nil {
@@ -366,9 +364,9 @@ func (c *checker) argCount(x *syntax.Call, f *Fn, name string, got int, options 
 	c.errorf(at, "count", "`"+name+"` expects "+count(need, "argument")+", got "+strconv.Itoa(got))
 }
 
-// overElements reports whether x calls an array method whose argument may be an
+// takesElements reports whether x calls an array method whose argument may be an
 // expression over `it`, or over `a` and `b`.
-func overElements(sel *syntax.Selector, x *syntax.Call, recv Type) (elem Type, ok bool) {
+func takesElements(sel *syntax.Selector, x *syntax.Call, recv Type) (elem Type, ok bool) {
 	switch recv.(type) {
 	case *Array, *Fixed:
 	default:
@@ -393,7 +391,7 @@ func (c *checker) overUnknown(sel *syntax.Selector, x *syntax.Call, recv Type) b
 	if _, param := deref(recv).(*TypeParam); recv != nil && !param {
 		return false
 	}
-	if _, ok := overElements(sel, x, &Array{}); !ok {
+	if _, ok := takesElements(sel, x, &Array{}); !ok {
 		return false
 	}
 	s := c.open(syntax.Span{P: x.LParen, E: int32(x.End())})
@@ -474,7 +472,9 @@ func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Me
 		if fixed {
 			return nil // of the same length, where that is expected
 		}
-		return &Array{settle(at)}
+		out := &Array{settle(at)}
+		c.retype(sel.Sel, &Fn{Params: []Param{{Name: "callback", Type: &Fn{Params: []Param{{Type: elem}}, Ret: out.Elem}}}, Ret: out})
+		return out
 	case "filter", "any", "all":
 		if b, ok := c.under(at).(*Basic); ok && b != Bool && b != Nil && b != Void {
 			c.errorf(arg, "condition", "`"+name+"` needs a `bool` for each element, not `"+c.fmt(settle(at))+"`")

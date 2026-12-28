@@ -10,6 +10,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/MARCROCK22/vlupus/internal/project"
 	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
@@ -510,4 +511,34 @@ func (in *Info) Problems(again []*Info, f func(*Unit, Diag)) {
 // span is where the path of the module is written.
 func (im *Import) span() syntax.Span {
 	return syntax.Span{P: im.Decl.Path[0].P, E: im.Decl.Path[len(im.Decl.Path)-1].E}
+}
+
+// Foreign returns a platform that compiles the code at off, if that of in leaves it out.
+func (in *Info) Foreign(off int) (t project.Target, ok bool) {
+	type branch struct {
+		x *syntax.If
+		i int
+	}
+	var all []branch
+	for _, n := range in.Unit.File.PathTo(off) {
+		if x, isIf := n.(*syntax.If); isIf && x.Comptime {
+			for i, b := range x.Branches {
+				if b.Body != nil && b.Body.Contains(off) {
+					all = append(all, branch{x, i})
+				}
+			}
+		}
+	}
+	compiled := func(t project.Target) bool {
+		return !slices.ContainsFunc(all, func(b branch) bool { return branchTruth(b.x, b.i, t) == project.No })
+	}
+	if compiled(in.World.Target) {
+		return t, false
+	}
+	for t := range in.World.Target.Others() {
+		if compiled(t) {
+			return t, true
+		}
+	}
+	return t, false
 }
