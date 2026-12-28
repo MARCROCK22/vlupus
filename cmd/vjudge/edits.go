@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
@@ -20,20 +21,21 @@ import (
 // change the server has to say what one does that opens that text for the first time.
 func init() {
 	tracks["session-edits"] = func(c *corpus, r *report) error {
-		c.files = share(c, c.all, func(path string) int { return 30*sizeOf(path) + 1<<17 })
-		return typists(c, r, (*typist).everyFunction)
+		return typists(c, r, func(src string) int {
+			n := strings.Count(src, "\nfn ") + strings.Count(src, "\npub fn ")
+			return (1 + n/atOnce(n, src)) * (len(src) + 20_000) / 1000
+		}, (*typist).everyFunction)
 	}
 	tracks["session-breaks"] = func(c *corpus, r *report) error {
-		c.files = share(c, c.all, func(path string) int { return sizeOf(path) + 20_000 })
-		return typists(c, r, (*typist).breaks)
+		return typists(c, r, func(src string) int { return (len(src) + 20_000) / 1000 }, (*typist).breaks)
 	}
 }
 
-// typist edits one file, in an editor with nothing else open.
+// typist edits one file, or a part of a long one, in an editor with nothing else open.
 type typist struct {
+	unit
 	e       *editor
 	base    *cache.Snapshot // with nothing open
-	path    string
 	uri     string
 	text    string
 	version int32
@@ -47,19 +49,42 @@ type change struct {
 	text     string
 }
 
-// typists lets several of them work on the files of this part, each with a server.
-func typists(c *corpus, r *report, work func(*typist) error) error {
+// typists lets several of them do this part of the work, each with a server. How much a
+// file is, by its text, decides whether it is for one.
+func typists(c *corpus, r *report, size func(src string) int, work func(*typist) error) error {
 	program, err := build()
 	if err != nil {
 		return err
 	}
-	files := make(chan string)
+	const most = 5000
+	sizes := make([]int, len(c.all))
+	cache.Parallel(len(c.all), func(i int) {
+		src, _ := os.ReadFile(c.all[i])
+		sizes[i] = size(string(src))
+	})
+	var units []unit
+	each := map[string]int{}
+	for i, path := range c.all {
+		parts := sizes[i]/most + 1
+		each[path] = sizes[i] / parts
+		for part := range parts {
+			units = append(units, unit{path, part, parts})
+		}
+	}
+	units = share(c, units, func(u unit) int { return each[u.path] })
+	c.files = nil
+	for _, u := range units {
+		if u.part == 0 {
+			c.files = append(c.files, u.path)
+		}
+	}
+	jobs := make(chan unit)
 	var wg sync.WaitGroup
 	for range 3 {
 		wg.Go(func() {
 			var e *editor
 			all := cache.New(project.Detect("", c.root))
-			for path := range files {
+			for u := range jobs {
 				if e == nil {
 					var err error
 					if e, err = start(program, c, r); err != nil {
@@ -67,7 +92,8 @@ func typists(c *corpus, r *report, work func(*typist) error) error {
 						continue
 					}
 				}
-				t := &typist{e: e, base: all, path: path, uri: uriOf(path)}
+				from := time.Now()
+				t := &typist{unit: u, e: e, base: all, uri: uriOf(u.path)}
 				err := t.begin()
 				if err == nil {
 					err = work(t)
@@ -78,7 +104,12 @@ func typists(c *corpus, r *report, work func(*typist) error) error {
 					continue
 				}
 				e.close(t.uri)
-				r.ok("files", 1)
+				if u.part == 0 {
+					r.ok("files", 1)
+				}
+				if took := time.Since(from); took > 4*time.Second {
+					fmt.Printf("%v for %s, part %d of %d, %d of work\n", took.Round(time.Second/10), c.rel(u.path), u.part+1, u.parts, each[u.path])
+				}
 			}
 			if e != nil {
 				now, peak := e.memory()
@@ -87,10 +118,10 @@ func typists(c *corpus, r *report, work func(*typist) error) error {
 			}
 		})
 	}
-	for _, path := range c.files {
-		files <- path
+	for _, u := range units {
+		jobs <- u
 	}
-	close(files)
+	close(jobs)
 	wg.Wait()
 	if b, _ := os.ReadFile("/proc/self/stat"); len(b) > 0 {
 		f := strings.Fields(string(b))
@@ -286,20 +317,22 @@ func (t *typist) everyFunction() error {
 	}
 	seed := hash(t.path)
 	alone := seed % len(list)
-	if err := t.typeIn(list[alone:alone+1], seed, seed%4 == 0); err != nil {
-		return err
-	}
+	groups := [][]*syntax.FnDecl{{list[alone]}}
 	list = slices.Delete(list, alone, alone+1)
-	many := min(max(8, len(list)*len(t.text)>>20), 40)
-	for len(list) > 0 {
-		n := min(many, len(list))
-		if err := t.typeIn(list[:n], seed+len(list), len(list)%4 == 0); err != nil {
+	groups = slices.AppendSeq(groups, slices.Chunk(list, atOnce(len(list), t.text)))
+	for i, group := range groups {
+		if i%t.parts != t.part {
+			continue
+		}
+		if err := t.typeIn(group, seed+i, (seed+i)%4 == 0); err != nil {
 			return err
 		}
-		list = list[n:]
 	}
 	return nil
 }
+
+// atOnce is in how many of the functions of a text to type at the same time.
+func atOnce(functions int, src string) int { return min(max(8, functions*len(src)>>20), 40) }
 
 func (t *typist) typeIn(list []*syntax.FnDecl, seed int, slowly bool) error {
 	var all []*typing
