@@ -681,3 +681,43 @@ func TestApartReturn(t *testing.T) {
 		compareLines(t, f, src[:at]+"x := 1\n\t"+src[at:])
 	}
 }
+
+// TestApartMany edits more functions of a file than those that can be apart from it, while
+// several ask about it at once.
+func TestApartMany(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("module main\n\nstruct Box {\n\tsize int\n}\n\n")
+	for i := range 80 {
+		fmt.Fprintf(&b, "// f%d is one of many.\nfn f%d(b Box) int {\n\treturn b.size\n}\n\n", i, i)
+	}
+	text := b.String()
+	path := filepath.Join(vtest.Write(t, "-- main.v --\n"+text), "main.v")
+	base := cache.New(vtest.Config())
+	s := base.WithOpen(path, text, 1)
+	ide.Diagnostics(s, path)
+	r := rand.New(rand.NewPCG(1, 17))
+	for n, i := range r.Perm(80) {
+		at := strings.Index(text, fmt.Sprintf("fn f%d(", i))
+		at += strings.Index(text[at:], "\treturn")
+		added := fmt.Sprintf("\tx%d := f%d(b) + nothing\n", i, (i+7)%80)
+		s = s.WithEdited(s.File(path).Edited(at, at, added), 2)
+		text = text[:at] + added + text[at:]
+		if n%9 != 8 {
+			continue
+		}
+		fresh := base.WithOpen(path, text, 2)
+		cache.Parallel(8, func(k int) {
+			if k == 0 {
+				if got, want := everything(s, path), everything(fresh, path); got != want {
+					t.Errorf("after %d edits: %s", n+1, firstDifference(got, want))
+				}
+				return
+			}
+			off := (at + k*331) % len(text) &^ 7
+			if got, want := place(s, path, off), place(fresh, path, off); got != want {
+				t.Errorf("after %d edits, at %d: %s", n+1, off, firstDifference(got, want))
+			}
+		})
+		compareLines(t, s.File(path), text)
+	}
+}
