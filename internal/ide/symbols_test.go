@@ -464,7 +464,7 @@ fn branches(on bool, b u8, head Head, p Point) {
 	c := if on { b } else { \x60x\x60 } // u8
 	d := match head { .from { b } .to { \x60x\x60 } } // rune
 	e := if on { 1.5 } else { f64(2) } // f64
-	f := if on { 0 } else { u64(2) } // u64
+	f := if on { 0 } else { u64(2) } // int
 	g := if on { Any(1) } else { 2 } // Any
 	h := if on { maybe() or { panic('') } } else { 'b' } // string
 	i, j := if on { pair() } else { 0, '' } // int, string

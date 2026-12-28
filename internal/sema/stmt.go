@@ -332,7 +332,7 @@ func (c *checker) define(s *syntax.DefineStmt) {
 			types[i] = c.initial(r, c.copied(r, t))
 			if types[i] == nil && c.macros(r) {
 				types[i] = Int
-			} else if o := c.variable(r); o != nil && o.lent && types[i] != nil {
+			} else if o := c.variable(r); types[i] != nil && (o != nil && o.lent || c.takesHeld(r, types[i])) {
 				types[i] = &Pointer{types[i]}
 			}
 		}
@@ -366,11 +366,21 @@ func (c *checker) define(s *syntax.DefineStmt) {
 		}
 		o := c.bind(v.Name, VarObj, settle(types[i]), v.Mut || s.Vars[0].Mut || v.Kind == syntax.KwStatic || v.Kind == syntax.KwShared || v.Kind == syntax.KwAtomic)
 		o.Node = v
-		o.ref = len(s.Rhs) == len(s.Vars) && c.fromInterface(s.Rhs[i]) && !c.holdsOthers(o.Type)
 		if !o.Mut && len(s.Rhs) == len(s.Vars) && narrows(s.Rhs[i]) {
 			c.conditions = append(c.conditions, condition{o, s.Rhs[i]})
 		}
 	}
+}
+
+// takesHeld reports whether x, of type t, is what an interface holds because of a smart
+// cast: a copy of it is a reference.
+func (c *checker) takesHeld(x syntax.Expr, t Type) bool {
+	switch bare(x).(type) {
+	case *syntax.Ident, *syntax.Selector:
+		_, ptr := t.(*Pointer)
+		return !ptr && c.fromInterface(x) && !c.holdsOthers(t)
+	}
+	return false
 }
 
 // handledLater reports whether the function goes on to handle the error that the
