@@ -212,6 +212,16 @@ func (c *checker) apart(n syntax.Node) bool {
 	return c.only > 0 && (n.End() < int(c.only) || int(c.only) < n.Pos())
 }
 
+// inFull calls f, which checks n, so that it finds all that is wrong there although only a place
+// after it matters: the type of n depends on it.
+func (c *checker) inFull(n syntax.Node, f func()) {
+	if c.apart(n) {
+		defer func(only int32) { c.only = only }(c.only)
+		c.only = 0
+	}
+	f()
+}
+
 // quiet returns a checker that types expressions without recording anything.
 func (e *env) quiet() *checker {
 	silent := *e

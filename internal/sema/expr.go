@@ -1363,7 +1363,8 @@ func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
 	}
 	told := c.told()
 	c.asked = bare(x.X)
-	t := c.option(c.value(x.X, want))
+	var t Type
+	c.inFull(x.X, func() { t = c.option(c.value(x.X, want)) })
 	c.unopened(x.X)
 	inner, wrapped := unwrap(t)
 	if !wrapped {
@@ -1392,11 +1393,9 @@ func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
 		return inner
 	}
 	told = c.told()
-	if c.apart(x.Body) { // but what is wrong anywhere in it matters
-		defer func(only int32) { c.only = only }(c.only)
-		c.only = 0
-	}
-	bt, ends := c.blockValue(x.Body, inner)
+	var bt Type
+	ends := false
+	c.inFull(x.Body, func() { bt, ends = c.blockValue(x.Body, inner) })
 	if c.told() > told {
 		return nil // V does not know what it gives either
 	}

@@ -107,8 +107,12 @@ func TestNear(t *testing.T) {
 // TestNearWrong asks about a call to something that has no type because of a mistake before,
 // when only what matters there is checked and when all of the function has been.
 func TestNearWrong(t *testing.T) {
-	for _, or := range []string{"nothing", "if true { nothing }\n\t\t''"} {
-		src := "fn f() ?string {\n\treturn 'a'\n}\n\nfn main() {\n\tx := f() or { " + or + " }\n\tx.contains('b')\n}\n"
+	for _, x := range []string{
+		"f() or { nothing }",
+		"f() or { if true { nothing }\n\t\t'' }",
+		"['a'][[1].size] or { return }",
+	} {
+		src := "fn f() ?string {\n\treturn 'a'\n}\n\nfn main() {\n\tx := " + x + "\n\tx.contains('b')\n}\n"
 		dir := vtest.Write(t, "-- a.v --\n"+src)
 		s := cache.New(vtest.Config())
 		path := filepath.Join(dir, "a.v")
@@ -116,7 +120,7 @@ func TestNearWrong(t *testing.T) {
 		first := SignatureHelp(s, path, off)
 		s.Check(path).Diags()
 		if then := SignatureHelp(s, path, off); (first == nil) != (then == nil) {
-			t.Errorf("or { %s }: got %v, and %v after checking the function", or, first, then)
+			t.Errorf("%s: got %v, and %v after checking the function", x, first, then)
 		}
 	}
 }
