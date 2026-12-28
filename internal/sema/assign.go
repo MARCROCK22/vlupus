@@ -93,6 +93,16 @@ func (c *checker) fromInterface(x syntax.Expr) bool {
 	return o == nil || o.Kind == InterfaceObj
 }
 
+func unparen(x syntax.Expr) syntax.Expr {
+	for {
+		p, ok := x.(*syntax.Paren)
+		if !ok {
+			return x
+		}
+		x = p.X
+	}
+}
+
 // isPlace reports whether x names something that has an address.
 func isPlace(x syntax.Expr) bool {
 	switch x := x.(type) {
@@ -585,13 +595,7 @@ func (c *checker) immutableField(x syntax.Expr) {
 // mutableList reports a loop that changes the elements of x, which was not declared
 // `mut`. V does not mind when x is an element itself or the result of a call.
 func (c *checker) mutableList(x syntax.Expr) {
-	for {
-		p, ok := x.(*syntax.Paren)
-		if !ok {
-			break
-		}
-		x = p.X
-	}
+	x = unparen(x)
 	if ix, ok := x.(*syntax.Index); ok && len(ix.Args) == 1 {
 		if _, slice := ix.Args[0].(*syntax.Range); slice {
 			x = ix.X

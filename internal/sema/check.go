@@ -50,7 +50,10 @@ type cast struct {
 	// late tells that the cast comes from a statement before, as in
 	// `if v !is T { return }`, not from the branch that the code is in.
 	late bool
-	from int32 // where it begins to hold
+	// either tells that it is one variant or another, so t is unknown. The methods are
+	// still those of the sum type.
+	either bool
+	from   int32 // where it begins to hold
 }
 
 type typed struct {
@@ -149,6 +152,8 @@ type checker struct {
 	receiving bool          // checking what a branch of a select waits for
 	matched   *matched
 	comparing []comparison // what has been asked to answer one question
+	// tests has what the variables that keep the answer of a test stand for.
+	tests map[*Object]syntax.Expr
 	// only, if it is not zero, is the place that matters. What cannot change the
 	// meaning of what is written there is left out.
 	only int32

@@ -402,6 +402,12 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 	}
 	switch t := xt.(type) {
 	case nil:
+		if k, _ := c.findCast(path(x.X)); call && k.either {
+			if m, f := c.beforeCasts(x.X, name, true); f == present && m.Method && m.Obj != nil {
+				c.useAs(x.Sel, m.Obj, m.Type)
+				return m.Type, &m
+			}
+		}
 		return nil, nil
 	case *moduleRef:
 		return c.moduleMember(x, t, name), nil

@@ -498,6 +498,30 @@ struct Failure { Base
 	code string }
 fn main() { println(Coded(Failure{ code: 'x' }).code()) }
 `, "number", "main.v:1: interface Coded { number () int }\nmain.v:3: fn (b Base) number() int { return 1 }\nmain.v:6: fn main() { println(Coded(Failure{ code: 'x' }).number()) }"},
+		{"test kept in a variable", `
+-- main.v --
+type Kind = Enum | Struct
+struct Enum { is_flag| bool }
+struct Struct {}
+fn f(a Kind) bool {
+	is_enum := a is Enum
+	return is_enum && a.is_flag
+}
+`, "flags", "main.v:2: struct Enum { flags bool }\nmain.v:6: \treturn is_enum && a.flags"},
+		{"method of a sum type for several variants", `
+-- main.v --
+type Kind = Enum | Struct | Union
+struct Enum { name string }
+struct Struct { name string }
+struct Union {}
+fn (k Kind) name|() string { return 'kind' }
+fn f(k Kind) string {
+	match k {
+		Enum, Struct { return k.name() }
+		else { return k.name() }
+	}
+}
+`, "text", "main.v:5: fn (k Kind) text() string { return 'kind' }\nmain.v:8: \t\tEnum, Struct { return k.text() }\nmain.v:9: \t\telse { return k.text() }"},
 		{"method of an alias of a C struct", `
 -- main.v --
 struct C.Counter { value int }

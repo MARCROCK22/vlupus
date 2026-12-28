@@ -329,6 +329,12 @@ func (c *checker) define(s *syntax.DefineStmt) {
 		}
 		o := c.bind(v.Name, VarObj, settle(types[i]), v.Mut || s.Vars[0].Mut || v.Kind == syntax.KwStatic || v.Kind == syntax.KwShared || v.Kind == syntax.KwAtomic)
 		o.Node = v
+		if x, ok := s.Rhs[min(i, len(s.Rhs)-1)].(*syntax.Binary); ok && o.Type == Bool && !o.Mut {
+			if c.tests == nil {
+				c.tests = map[*Object]syntax.Expr{}
+			}
+			c.tests[o] = x
+		}
 	}
 }
 
@@ -758,8 +764,15 @@ func (c *checker) casting(cond syntax.Expr, truth bool) []cast {
 	switch x := cond.(type) {
 	case *syntax.Paren:
 		return c.casting(x.X, truth)
+	case *syntax.Ident: // is_num := x is Num
+		if o, _ := c.local(Plain(x.Name)); o != nil && c.tests[o] != nil && !c.changes(c.tests[o]) {
+			return c.casting(c.tests[o], truth)
+		}
 	case *syntax.Unary:
 		if x.Op == syntax.Not {
+			if _, ok := unparen(x.X).(*syntax.Ident); ok { // V does not follow `!is_num`
+				return nil
+			}
 			return c.casting(x.X, !truth)
 		}
 	case *syntax.Builtin:
@@ -778,13 +791,11 @@ func (c *checker) casting(cond syntax.Expr, truth bool) []cast {
 			if !truth {
 				return append(a, b...)
 			}
-			for i := range a { // one or the other: nothing is known
-				a[i].t = nil
+			a = append(a, b...)
+			for i := range a { // one or the other
+				a[i].t, a[i].either = nil, true
 			}
-			for i := range b {
-				b[i].t = nil
-			}
-			return append(a, b...)
+			return a
 		case syntax.KwIs, syntax.NotIs:
 			p := path(x.X)
 			if p == "" || (x.Op == syntax.KwIs) != truth {
@@ -810,6 +821,18 @@ func (c *checker) casting(cond syntax.Expr, truth bool) []cast {
 		}
 	}
 	return nil
+}
+
+// changes reports whether x names a variable that can have another value later.
+func (c *checker) changes(x syntax.Expr) (found bool) {
+	syntax.Walk(x, func(n syntax.Node) bool {
+		if id, ok := n.(*syntax.Ident); ok {
+			o, _ := c.local(Plain(id.Name))
+			found = found || o != nil && o.Mut
+		}
+		return !found
+	})
+	return found
 }
 
 func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
@@ -1098,7 +1121,12 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 		if len(casts) == 1 {
 			c.narrow(casts, b.Body.Pos())
 		} else if len(casts) > 1 {
-			c.narrow([]cast{{path: p}}, b.Body.Pos())
+			k := cast{path: p}
+			if n, ok := subject.(*Named); ok {
+				o := c.w.decl(c.pkg, n)
+				k.either = o != nil && o.Kind == SumObj
+			}
+			c.narrow([]cast{k}, b.Body.Pos())
 		}
 		outer := c.matched
 		if values := enumValues(b.Conds); p != "" && len(values) > 0 {
