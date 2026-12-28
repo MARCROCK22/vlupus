@@ -2,6 +2,7 @@ package sema
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/MARCROCK22/vlupus/internal/project"
@@ -64,7 +65,7 @@ type Object struct {
 // Same reports whether two objects are the same declaration, even when they come
 // from different snapshots.
 func (o *Object) Same(p *Object) bool {
-	return o == p || o != nil && p != nil && o.Unit != nil && p.Unit != nil && (o.Unit == p.Unit || !o.Unit.apart && !p.Unit.apart) &&
+	return o == p || o != nil && p != nil && o.Unit != nil && p.Unit != nil && (o.Unit == p.Unit || o.Unit.base == nil && p.Unit.base == nil) &&
 		o.Unit.Path == p.Unit.Path && o.Span == p.Span && o.Name == p.Name && !o.Magic && !p.Magic
 }
 
@@ -95,13 +96,23 @@ type Unit struct {
 	// hold several, which are then separate programs.
 	Program bool
 	decls   []decl
-	apart   bool // it only has one function, which has changed since the rest was read
+	// base is the unit of the whole file when this one only has a function of it, which
+	// has changed since.
+	base *Unit
 }
 
 // Again returns a unit with one function of u that has been written again, which is all
 // that f has.
 func (u *Unit) Again(f *syntax.File) *Unit {
-	return &Unit{Path: u.Path, File: f, Module: u.Module, Imports: u.Imports, Program: u.Program, apart: true}
+	return &Unit{Path: u.Path, File: f, Module: u.Module, Imports: u.Imports, Program: u.Program, base: u}
+}
+
+// Whole returns the unit that has the imports and all the other declarations.
+func (u *Unit) Whole() *Unit {
+	if u.base != nil {
+		return u.base
+	}
+	return u
 }
 
 // Plain removes the @ that lets a keyword be a name. Compile-time names such as
@@ -142,12 +153,12 @@ func (u *Unit) collect(stmts []syntax.Stmt, guards []guard) {
 		switch s := s.(type) {
 		case *syntax.ComptimeIfDecl:
 			for i, b := range s.If.Branches {
-				u.collect(b.Body.Stmts, append(guards[:len(guards):len(guards)], guard{s.If, i}))
+				u.collect(b.Body.Stmts, append(slices.Clip(guards), guard{s.If, i}))
 			}
 		case *syntax.ExprStmt:
 			if m, ok := s.X.(*syntax.Match); ok && m.Comptime {
 				for _, b := range m.Branches {
-					u.collect(b.Body.Stmts, append(guards[:len(guards):len(guards)], guard{}))
+					u.collect(b.Body.Stmts, append(slices.Clip(guards), guard{}))
 				}
 				continue
 			}

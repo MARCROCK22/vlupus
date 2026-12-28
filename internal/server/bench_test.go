@@ -138,7 +138,7 @@ func BenchmarkSession(b *testing.B) {
 
 // BenchmarkOpen measures how long the first diagnostics of a session take.
 func BenchmarkOpen(b *testing.B) {
-	for range b.N {
+	for b.Loop() {
 		start := time.Now()
 		realProject(b)
 		b.ReportMetric(float64(time.Since(start).Microseconds())/1000, "ms/open")

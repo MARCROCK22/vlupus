@@ -419,7 +419,7 @@ func (e *env) useModule(id *syntax.Ident, m *moduleRef, im *Import) {
 	}
 	o := &Object{Kind: ModuleObj, Name: Plain(id.Name), Import: m.Key, Magic: im == nil}
 	if im != nil {
-		o.Unit, o.Node = e.unit, im.Decl
+		o.Unit, o.Node = e.unit.Whole(), im.Decl
 		o.Span = im.Decl.Path[len(im.Decl.Path)-1].Span
 		if im.Decl.Alias != nil {
 			o.Span = im.Decl.Alias.Span

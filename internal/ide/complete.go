@@ -366,7 +366,7 @@ func (c *completer) module(key string, edits []Edit) {
 func (c *completer) unimported(name string) {
 	for _, m := range c.s.Modules(filepath.Dir(c.file.Path)) {
 		if m.Path == name || strings.HasSuffix(m.Path, "."+name) {
-			c.module(m.Dir, []Edit{importEdit(c.in.Unit.File, m.Path)})
+			c.module(m.Dir, []Edit{importEdit(c.in.Unit.Whole().File, m.Path)})
 		}
 	}
 }
@@ -633,7 +633,7 @@ func (c *completer) general() {
 			name := m.Path[strings.LastIndexByte(m.Path, '.')+1:]
 			if !imported[name] && m.Dir != in.Pkg.Dir && strings.HasPrefix(name, c.prefix) {
 				depth := strings.Count(m.Path, ".")
-				c.add(Item{Label: name, Kind: KindModule, Detail: "import " + m.Path, rank: 6 + depth, Edits: []Edit{importEdit(in.Unit.File, m.Path)}})
+				c.add(Item{Label: name, Kind: KindModule, Detail: "import " + m.Path, rank: 6 + depth, Edits: []Edit{importEdit(in.Unit.Whole().File, m.Path)}})
 			}
 		}
 	}

@@ -58,7 +58,7 @@ func children(pid int) (out []int) {
 	lists, _ := filepath.Glob(fmt.Sprintf("/proc/%d/task/*/children", pid))
 	for _, l := range lists {
 		b, _ := os.ReadFile(l)
-		for _, w := range strings.Fields(string(b)) {
+		for w := range strings.FieldsSeq(string(b)) {
 			c, _ := strconv.Atoi(w)
 			out = append(append(out, c), children(c)...)
 		}

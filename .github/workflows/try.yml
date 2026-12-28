@@ -14,6 +14,30 @@ concurrency:
 
 jobs:
   try:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: tests
+            run: go vet ./... && go test ./...
+          - name: race
+            run: go test -race ./internal/cache ./internal/server ./internal/ide
+          - name: syntax
+            run: go test -run 'Again|Damaged' ./internal/syntax
+          - name: edits 0
+            run: STRESS=0 go test -v -run 'Edits' ./internal/ide
+          - name: edits 1
+            run: STRESS=1 go test -v -run 'Edits' ./internal/ide
+          - name: edits 2
+            run: STRESS=2 go test -v -run 'Edits' ./internal/ide
+          - name: broken
+            run: go test -run 'Broken|History' ./internal/ide
+          - name: hints
+            run: |
+              test -z "$(gofmt -l . | tee /dev/stderr)"
+              go run golang.org/x/tools/gopls@latest check -severity=hint $(git ls-files '*.go') | tee hints.txt
+              test ! -s hints.txt
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -23,18 +47,11 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - run: test -z "$(gofmt -l . | tee /dev/stderr)"
-      - run: go vet ./...
-      - run: go test ./...
       - name: The code of V
-        if: success() || failure()
+        if: matrix.name != 'tests' && matrix.name != 'race' && matrix.name != 'hints'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/v.zip" https://github.com/vlang/v/releases/download/0.5.3/v_linux.zip
           echo "e4af4b5a14bba7c070e1a0fdf504b28e96ed9a040a7c6ffdbe7d4c9fed7501e7  $RUNNER_TEMP/v.zip" | sha256sum -c --quiet
           unzip -q "$RUNNER_TEMP/v.zip" -d "$RUNNER_TEMP"
-          VROOT=$RUNNER_TEMP/v go test -v -run 'Again|Damaged|Broken|History|Edits' ./internal/syntax ./internal/cache ./internal/ide
-      - name: gopls
-        if: success() || failure()
-        run: |
-          go run golang.org/x/tools/gopls@latest check -severity=hint $(git ls-files '*.go') | tee hints.txt
-          test ! -s hints.txt
+          echo "VROOT=$RUNNER_TEMP/v" >> "$GITHUB_ENV"
+      - run: ${{ matrix.run }}
