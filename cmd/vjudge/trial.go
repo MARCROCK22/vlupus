@@ -147,13 +147,19 @@ type unity struct {
 	target project.Target
 }
 
-// programOf returns the one that has a file.
+var flagOfTest = regexp.MustCompile(`(?m)^// vtest (?:vflags:.*-d (\w+)|build:(?:.*[^!\w])?(\w+)\?)`)
+
+// unityOf returns the program that has a file, for the flag that a test asks for.
 func unityOf(s *cache.Snapshot, path string) (p unity, ok bool) {
 	_, pkg, _ := s.PackageOf(path)
 	if pkg == nil {
 		return p, false
 	}
-	return unity{pkg.Key, s.Config.Target.For(filepath.Base(path))}, true
+	t := s.Config.Target.For(filepath.Base(path))
+	if m := flagOfTest.FindStringSubmatch(s.File(path).Text()); m != nil && t.Define == "" && project.IsTest(filepath.Base(path)) {
+		t.Define = cmp.Or(m[1], m[2])
+	}
+	return unity{pkg.Key, t}, true
 }
 
 // home is where the function that a trial changes is, 0 if it changes something else.
@@ -330,7 +336,8 @@ func (t *tester) all(list []*trial) {
 // still says too is not the fault of the change.
 func (t *tester) compare(x *trial) {
 	var says [2][]string
-	seen := false // V says something in the line of the problem
+	var unsure []string // what V says where a name is still not defined
+	seen := false       // V says something in the line of the problem
 	for i, edits := range []map[string][]ide.Edit{{x.path: x.damage}, x.edits} {
 		files := map[string]string{}
 		for path := range x.edits { // even if there is no damage, so that the control is in the same file
@@ -356,6 +363,7 @@ func (t *tester) compare(x *trial) {
 			return
 		}
 		left, missing := map[string]bool{}, []string{}
+		doubtful := map[string][]stretch{} // the lines of the declarations with such a name, by file
 		if i == 0 {
 			broken, moved := changed(t.s.File(x.path).Text(), x.damage)
 			line := strings.Count(broken[:min(moved(x.at), len(broken))], "\n") + 1
@@ -363,24 +371,42 @@ func (t *tester) compare(x *trial) {
 		} else {
 			s := t.s.WithEdits(files)
 			for path := range files {
+				f := s.File(path)
+				line := func(off int) int {
+					n, _ := f.Lines().Position(off)
+					return int(n) + 1
+				}
 				for _, d := range ide.Diagnostics(s, path) {
-					if line, _ := s.File(path).Lines().Position(d.Span.Pos()); d.Severity == sema.Error {
-						left[fmt.Sprint(t.v.in(t.c, path), ":", line+1)] = true
+					if d.Severity == sema.Error {
+						left[fmt.Sprint(t.v.in(t.c, path), ":", line(d.Span.Pos()))] = true
 					}
-					if d.Code == "undefined" { // V gives the type `()` to what comes from it
-						missing = append(missing, "`()`", d.Span.Text(files[path]))
+					if d.Code != "undefined" {
+						continue
+					}
+					missing = append(missing, "`()`", d.Span.Text(files[path])) // V gives the type `()` to what comes from it
+					for _, decl := range f.Unit().File.Decls {
+						if decl.Pos() <= d.Span.Pos() && d.Span.End() <= decl.End() {
+							in := t.v.in(t.c, path)
+							doubtful[in] = append(doubtful[in], stretch{line(decl.Pos()), line(decl.End()) + 1})
+						}
 					}
 				}
 			}
 		}
 		for _, e := range found {
-			if !left[fmt.Sprint(e.File, ":", e.Line)] && !slices.ContainsFunc(missing, func(name string) bool { return cache.Mentions(e.Message, name) }) {
+			switch {
+			case left[fmt.Sprint(e.File, ":", e.Line)] || slices.ContainsFunc(missing, func(name string) bool { return cache.Mentions(e.Message, name) }):
+			case slices.ContainsFunc(doubtful[e.File], stretch{e.Line, e.Line + 1}.touches):
+				unsure = append(unsure, e.Message)
+			default:
 				says[i] = append(says[i], e.Message)
 			}
 		}
 	}
 	if x.says = worse(says[0], says[1]); strings.HasPrefix(x.says, same) && !seen {
 		x.says, x.skip = "", "V says nothing of this problem, but of others that the damage causes"
+	} else if more := worse(says[0], unsure); x.says == "" && more != "" && !strings.HasPrefix(more, same) {
+		x.skip = "V says something else in a function where a name is still not defined"
 	}
 }
 

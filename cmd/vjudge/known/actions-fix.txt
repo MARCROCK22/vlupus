@@ -1,2 +1,3 @@
 # A regular expression of "group<tab>place<tab>detail", a tab, and why it is not a fault of vlupus.
 ^fixes, remove an or: Handle it with _: V says _ does not return a value\tvlib/net/s3/integration_test\.v:112:20\t	the same option is used in a line above, which is not solved yet: until then V does not know what `res` is there, nor `o` in the loop over it
+^fixes, add a !: (Handle|Propagate) it with _: V says unexpected _.*\tvlib/v/checker/tests/modules/enum_from_string_in_different_mods/main\.v:6:34\t	V refuses the program as it is, because the enum is private to its module, and so says that its from_string returns no option

@@ -252,10 +252,14 @@ func inBody(fn *syntax.FnDecl, edits []ide.Edit) bool {
 
 // firstDecl returns where the first declaration of a file begins, after its imports.
 func firstDecl(f *syntax.File) int {
-	if len(f.Decls) == 0 {
-		return len(f.Src)
+	for _, d := range f.Decls {
+		switch d.(type) {
+		case *syntax.ModuleDecl, *syntax.ImportDecl:
+		default:
+			return d.Pos()
+		}
 	}
-	return f.Decls[0].Pos()
+	return len(f.Src)
 }
 
 // near reports whether two edits are in the same line.
