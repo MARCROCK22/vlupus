@@ -176,6 +176,11 @@ fn text(n int) ?string {
 	return none
 }
 `,
+	"parameters called like a word of types": `
+fn C.kill(/*c*//*>c*/thread u32, sig int) int
+
+fn wait(/*t*//*>t*/thread int) {}
+`,
 	"for a platform that is not this one": `
 $if haiku {
 	const /*c*//*>c*/size = 1
@@ -224,7 +229,7 @@ func TestDefinitionInBuiltin(t *testing.T) {
 func TestDefinitionElsewhere(t *testing.T) {
 	for _, tt := range []struct{ name, archive, file, line string }{
 		{"a field of string", "-- main.v --\nfn f(p &u8) string {\n\treturn unsafe { string{str: p, /*>*/len: 1} }\n}\n", "string.v", "len int"},
-		{"a file inside the program", "-- main.v --\nfn main() {\n\tf := $embed_file('main.v')\n\tprintln(f./*>*/len)\n}\n", "embed_file.v", "len int"},
+		{"a file inside the program", "-- main.v --\nfn main() {\n\tf := $embed_file('main.v')\n\tprintln(f./*>*/len)\n}\n", "embed_file.v", "len  int"},
 		{"a module called like a function of os", "-- exists/exists.v --\nmodule exists\n\npub fn here() {}\n-- main.vsh --\nimport exists\n\nexists./*>*/here()\n", "exists.v", "pub fn here() {}"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

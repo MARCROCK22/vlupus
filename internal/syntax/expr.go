@@ -1061,7 +1061,7 @@ func (p *parser) fnLit() Expr {
 		f.Span = p.span(start)
 		return f
 	}
-	f.Params = p.params(false)
+	f.Params = p.params(false, false)
 	f.Ret = p.result()
 	if p.k() == LBrace && !p.nl() {
 		p.checkParams(f.Params)
