@@ -50,8 +50,6 @@ type part struct {
 	span  syntax.Span
 	stmts []syntax.Stmt
 
-	foreign bool // some of it is not for the platform of here
-
 	uses   []Use // by position
 	shared []shared
 	kept   atomic.Value
@@ -375,6 +373,17 @@ func (in *Info) TypeOf(x syntax.Expr) (t Type) {
 	return t
 }
 
+// Macro returns the type of C.NAME, a value that nothing declares.
+func (in *Info) Macro(x *syntax.Selector) (t Type) {
+	in.around(x.Pos(), func(p *part) bool {
+		if slices.ContainsFunc(p.types, func(v typed) bool { return v.x == x }) { // and not a type
+			t = (&env{w: in.World, pkg: in.Pkg, unit: in.Unit}).macro(x)
+		}
+		return t == nil
+	})
+	return t
+}
+
 func (p *part) typeOf(x syntax.Expr) Type {
 	for _, e := range slices.Backward(p.types) {
 		if e.x == x {
@@ -527,7 +536,10 @@ func (in *Info) Problems(again []*Info, f func(*Unit, Diag)) {
 	if errs > 0 {
 		return
 	}
-	for _, im := range in.Unit.Imports {
+	for i, im := range in.Unit.Imports {
+		if slices.ContainsFunc(in.Unit.Imports[:i], func(o Import) bool { return o.Path == im.Path && o.Name == im.Name }) {
+			continue // the first has the uses of the one of each branch of a $if
+		}
 		users := sum.users[im.Decl]
 		for _, a := range again {
 			if slices.Contains(a.parts[0].imports, im.Decl) {
@@ -591,20 +603,26 @@ func asksPlatform(x syntax.Expr) bool {
 
 // Foreign returns a platform that compiles the code at off, if that of in leaves it out.
 func (in *Info) Foreign(off int) (t project.Target, ok bool) {
+	// This is asked everywhere, and there is hardly ever such a $if before.
+	f := in.Unit.File
+	i := sort.Search(len(f.Decls), func(i int) bool { return f.Decls[i].End() >= off })
+	if i == len(f.Decls) || f.Decls[i].Pos() > off {
+		return t, false
+	}
+	for _, src, found := strings.Cut(f.Src[f.Decls[i].Pos():off], "$if"); ; _, src, found = strings.Cut(src, "$if") {
+		if !found {
+			return t, false
+		}
+		if cond, _, _ := strings.Cut(src, "{"); !ofTypes(cond) {
+			break
+		}
+	}
 	type branch struct {
 		x *syntax.If
 		i int
 	}
 	var all []branch
-	some := false
-	in.around(off, func(p *part) bool {
-		some = some || p.foreign
-		return !some
-	})
-	if !some {
-		return t, false
-	}
-	for _, n := range in.Unit.File.PathTo(off) {
+	for _, n := range f.PathTo(off) {
 		if x, isIf := n.(*syntax.If); isIf && x.Comptime {
 			for i, b := range x.Branches {
 				if b.Body != nil && b.Body.Contains(off) {

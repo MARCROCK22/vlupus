@@ -230,7 +230,7 @@ type (
 		Names  []*Selector // those of its conditions that begin with a type
 		Verb   string      // of the last one, or what it selects if it is not rows: count, sum...
 		Rows   Expr        // of which table it selects
-		Column string      // the one that sum(x), avg(x), min(x) or max(x) looks at
+		Column string      // what it computes a sum, avg, min or max of
 	}
 	// MutExpr is `mut x` or `shared x` where V allows it before a value.
 	MutExpr struct {
@@ -272,7 +272,8 @@ type (
 	}
 	StructType struct { // inline struct { ... }
 		exprNode
-		Decl *StructDecl
+		Decl  *StructDecl // nil where the fields have values: struct { a: 1 }
+		Union bool        // of those
 	}
 	ComptimeType struct { // $int, $struct, $name(args)
 		exprNode

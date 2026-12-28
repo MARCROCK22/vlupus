@@ -367,8 +367,8 @@ func sameParam(have, want string, lists bool) bool {
 var (
 	qualifier = regexp.MustCompile(`\b(?:\w+\.)+`)
 	parameter = regexp.MustCompile(`\b[A-Z]\b`)
-	sized     = regexp.MustCompile(`(^|[^p])\\\[[a-z_]\w*\\\]`) // quoted, and not that of map[string]
-	unnamed   = regexp.MustCompile(`\bAnonStruct\w*`)
+	sizeName  = regexp.MustCompile(`(^|[^p])\\\[[a-z_]\w*\\\]`) // quoted, and not that of map[string]
+	anonymous = regexp.MustCompile(`\bAnonStruct\w*`)
 	anything  = regexp.MustCompile(`\bvoidptr\b|\barray\b|\bmap\b`)
 	apart     = regexp.MustCompile(`(\W) | (\W)`)
 	namedOnes = regexp.MustCompile(`([(,]|\bmut) ?[a-z_]\w* ([^,)])`) // the parameters of a function type
@@ -396,9 +396,9 @@ func sameType(have, want string, lists bool) bool {
 	}
 	re := strings.ReplaceAll(parameter.ReplaceAllString(regexp.QuoteMeta(want), "(.+)"), "unknown", "(.+)")
 	for range 2 { // as in [rows][columns]int
-		re = sized.ReplaceAllString(re, `$1\[(\d+|\.\.)\]`)
+		re = sizeName.ReplaceAllString(re, `$1\[(\d+|\.\.)\]`)
 	}
-	re = unnamed.ReplaceAllString(re, `struct\{.*\}`)
+	re = anonymous.ReplaceAllString(re, `struct\{.*\}`)
 	if lists {
 		re = anything.ReplaceAllString(re, "(.*)")
 	}

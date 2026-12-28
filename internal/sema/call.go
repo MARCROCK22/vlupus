@@ -18,8 +18,13 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		ft, m = c.selector(sel, true)
 		recv := c.recv
 		c.record(sel, ft)
-		if elem, ok := takesElements(sel, x, deref(c.under(recv))); ok {
+		if elem, ok := takesElements(sel, x, c.base(recv)); ok {
 			return c.arrayCall(x, sel, ft, m, elem, want)
+		}
+		if list, ok := sel.X.(*syntax.ArrayLit); ok && sel.Sel.Name == "to_fixed_size" {
+			if elem := elemOf(c.under(recv)); elem != nil {
+				return &Fixed{elem, int64(len(list.Elems))}
+			}
 		}
 		if c.overUnknown(sel, x, recv) {
 			return nil
@@ -29,12 +34,21 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		}
 		if sel.Sel.Name == "str" && len(x.Args) == 0 && (m == nil || m.Obj != nil && m.Obj.Kind == FieldObj) {
 			_, module := recv.(*moduleRef)
-			if _, ok := deref(c.under(ft)).(*Fn); !ok && !module {
+			if _, ok := c.base(ft).(*Fn); !ok && !module {
+				if c.lastUse(sel) == nil {
+					c.role(sel.Sel, OwnMethod, nil)
+				}
 				return String // everything has a method str, whatever its fields
 			}
 		}
 	} else {
 		ft = c.expr(x.Fn, nil)
+		if ft == nil && calleeName(x) == "__addr" && len(x.Args) == 1 {
+			if t := c.value(x.Args[0].X, nil); t != nil {
+				return &Pointer{settle(t)}
+			}
+			return nil
+		}
 		if s, ok := x.Fn.(*syntax.StringLit); ok && s.Prefix == 'c' {
 			return String // c'text'() converts it
 		}
@@ -79,11 +93,11 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 	case *Fn:
 		return c.callFn(x, t, obj)
 	}
-	if u, ok := deref(c.under(ft)).(*Fn); ok && u != nil {
+	if u, ok := c.base(ft).(*Fn); ok && u != nil {
 		return c.callFn(x, u, obj)
 	}
 	if known(ft) && ft != Void {
-		if b, ok := deref(c.under(ft)).(*Basic); ok && b != Voidptr && b != Nil && b != None {
+		if b, ok := c.base(ft).(*Basic); ok && b != Voidptr && b != Nil && b != None {
 			c.errorf(x.Fn, "not-callable", "`"+c.fmt(settle(ft))+"` is not a function")
 		}
 	}
@@ -209,6 +223,13 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 		}
 		return subst(t, m)
 	}
+	settled := func() map[string]Type {
+		m := map[string]Type{}
+		for _, g := range generic {
+			m[g] = settle(infer[g])
+		}
+		return m
+	}
 
 	// others learns from the arguments that come after a lambda, which has no types.
 	others := func(args []*syntax.Arg, pos int) {
@@ -227,10 +248,17 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 	}
 
 	pos := 0 // positional values so far
+	type untyped struct {
+		param Type
+		value syntax.Expr
+	}
+	var rest []untyped // they tell what the other arguments do not
 	spread := false
 	filled := false // the options are complete: what follows is the next argument
 	var options *syntax.StructLit
 	optionsAt := func(pos int) *Named { return c.w.options(c.pkg, f.Shown(), pos) }
+	var fills *Named // the struct of the named arguments
+	from := c.recorded()
 	for i, a := range x.Args {
 		if a.Name != nil || a.Spread && optionsAt(pos) != nil && pos >= len(f.Params)-1 && !f.Variadic {
 			// Trailing `name: value` arguments build the last parameter.
@@ -238,9 +266,10 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 				options = &syntax.StructLit{}
 			}
 			if n := optionsAt(pos); n != nil && a.Name != nil {
-				got, _ := c.fieldValue(a, hint(n, false).(*Named))
-				if m, f := c.find(n, Plain(a.Name.Name), false); f == present && len(generic) > 0 {
-					unify(m.Type, got, infer)
+				fills = n
+				got, field := c.fieldValue(a, hint(n, false).(*Named))
+				if o := c.w.decl(c.pkg, n); field != nil && field.Owner == o && len(generic) > 0 {
+					unify(subst(field.Type, typeArgs(o.TypeParams(), n.Args)), got, infer)
 				}
 			} else {
 				c.value(a.X, nil)
@@ -284,8 +313,11 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 			continue
 		}
 		if len(generic) > 0 && p != nil {
+			if at == nil {
+				rest = append(rest, untyped{p.Type, a.X})
+			}
 			unify(p.Type, at, infer)
-			c.unifyMethods(p.Type, at, infer)
+			c.implement(p.Type, at, infer)
 			pt = hint(p.Type, false)
 		}
 		pos++
@@ -307,30 +339,39 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 	}
 	ret := f.Ret
 	if len(generic) > 0 {
-		m := map[string]Type{}
-		for _, g := range generic {
-			m[g] = settle(infer[g])
+		for _, a := range rest {
+			unify(a.param, c.macro(a.value), infer)
 		}
+		m := settled()
 		ret = subst(ret, m)
+		if fills != nil {
+			o := c.w.decl(c.pkg, fills)
+			c.settleFields(o, x.Args, from, func(f *Object) Type {
+				return subst(subst(f.Type, typeArgs(o.TypeParams(), fills.Args)), m)
+			})
+		}
 	}
 	return ret
 }
 
-// unifyMethods is unify where the parameter is a generic interface and what is passed
-// another type: their methods tell.
-func (c *checker) unifyMethods(param, arg Type, infer map[string]Type) {
-	n, ok := deref(param).(*Named)
-	if !ok || len(n.Args) == 0 || arg == nil {
+// implement learns type arguments in m from what t has for the methods of the generic
+// interface that a parameter asks for.
+func (c *checker) implement(param, t Type, m map[string]Type) {
+	n, ok := param.(*Named)
+	if !ok || len(n.Args) == 0 || t == nil {
 		return
 	}
 	o := c.w.decl(c.pkg, n)
 	if o == nil || o.Kind != InterfaceObj {
 		return
 	}
-	for _, method := range c.w.info(o).methods {
-		if m, f := c.find(arg, method.Name, true); f == present {
-			of, _ := c.find(n, method.Name, true)
-			unify(of.Type, m.Type, infer)
+	if a, ok := deref(t).(*Named); !ok || c.w.decl(c.pkg, a) == o {
+		return
+	}
+	args := typeArgs(o.TypeParams(), n.Args)
+	for _, want := range c.w.info(o).methods {
+		if has, f := c.member(t, want.Name); f == present {
+			unify(subst(c.w.Signature(want), args), has.Type, m)
 		}
 	}
 }
@@ -376,7 +417,7 @@ func (c *checker) optional(t Type) bool {
 	if isOption(c.under(t)) {
 		return true
 	}
-	n, ok := deref(c.under(t)).(*Named)
+	n, ok := c.base(t).(*Named)
 	if !ok {
 		return false
 	}
@@ -464,7 +505,7 @@ func (c *checker) overUnknown(sel *syntax.Selector, x *syntax.Call, recv Type) b
 }
 
 func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Member, elem, want Type) Type {
-	fixed, _ := deref(c.under(c.recv)).(*Fixed)
+	fixed, _ := c.base(c.recv).(*Fixed)
 	if f, ok := ft.(*Fn); ok && c.info != nil {
 		var o *Object
 		if m != nil {
@@ -503,14 +544,14 @@ func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Me
 		w = Bool
 		if name == "map" {
 			w = nil
-			if a, ok := deref(c.under(want)).(*Array); ok {
+			if a, ok := c.base(want).(*Array); ok {
 				w = a.Elem
 			}
 		}
 	}
 	at := c.value(arg, w)
 	c.close(s)
-	if f, ok := deref(c.under(at)).(*Fn); ok && f != nil && isFunction(arg) {
+	if f, ok := c.base(at).(*Fn); ok && f != nil && isFunction(arg) {
 		at = f.Ret
 	}
 	switch name {
@@ -518,7 +559,7 @@ func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Me
 		if at == Void {
 			at = nil
 		}
-		if _, list := deref(c.under(want)).(*Array); fixed != nil && !list {
+		if _, list := c.base(want).(*Array); fixed != nil && !list {
 			return &Fixed{settle(at), fixed.Len}
 		}
 		out := &Array{settle(at)}

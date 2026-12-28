@@ -35,6 +35,9 @@ union Five {
 	six &int @[skip]
 	@[a]
 	seven int = 2 @[b]
+	eight struct { // of one
+		a int /* of a */
+	}
 }
 
 interface Eight {
@@ -42,7 +45,8 @@ interface Eight {
 	ten() !int
 mut:
 	eleven int
-	twelve(a int, ...string)
+	twelve(a int, // first
+		...string)
 	Thirteen
 }
 
@@ -86,11 +90,12 @@ $match @OS {
 		"  Seven|m.Seven[int]|m.Seven[int]",
 		"  six|&int|six &int @[skip]",
 		"  seven|int|@[a] seven int = 2 @[b]",
+		"  eight|struct { a int }|eight struct { // of one a int /* of a */ }",
 		"Eight|interface",
 		"  Nine|Nine|Nine",
 		"  ten|fn () !int|ten() !int",
 		"  eleven|int|eleven int",
-		"  twelve|fn (a int, ...string)|twelve(a int, ...string)",
+		"  twelve|fn (a int, ...string)|twelve(a int, // first ...string)",
 		"  Thirteen|Thirteen|Thirteen",
 		"Fourteen|enum",
 		"  fifteen||@[a] fifteen = 1",
@@ -381,12 +386,20 @@ fn show(any Any) {
 	}
 }
 
-// TestCapturedError checks that the copy of err that a closure has is highlighted with it.
-func TestCapturedError(t *testing.T) {
-	src := "fn f() ! {\n}\n\nfn main() {\n\tf() or {\n\t\tshow := fn [err] () string {\n\t\t\treturn err.msg()\n\t\t}\n\t\tprintln(err)\n\t}\n}\n"
-	path := filepath.Join(vtest.Write(t, "-- main.v --\n"+src), "main.v")
-	if n := len(Highlight(cache.New(vtest.Config()), path, strings.Index(src, "err.msg"))); n != 3 {
-		t.Errorf("%d places for err, not 3", n)
+// TestHighlights counts the places that are highlighted with the one at the mark: a closure
+// has a copy of err, and a branch for several types uses what each of them has.
+func TestHighlights(t *testing.T) {
+	const types = "struct A {\n\tname string\n}\n\nstruct B {\n\tname string\n}\n\ntype Any = A | B | int\n\n"
+	for _, src := range []string{
+		"fn f() ! {\n}\n\nfn main() {\n\tf() or {\n\t\tshow := fn [err] () string {\n\t\t\treturn ^err.msg()\n\t\t}\n\t\tprintln(err)\n\t}\n}\n",
+		types + "fn f(x Any) {\n\tmatch x {\n\t\tA, B { println(x.^name) }\n\t\telse {}\n\t}\n}\n",
+		types + "fn f(x Any, a A) {\n\tprintln(a.^name)\n\tmatch x {\n\t\tA, B { println(x.name) }\n\t\telse {}\n\t}\n}\n",
+	} {
+		before, after, _ := strings.Cut(src, "^")
+		path := filepath.Join(vtest.Write(t, "-- main.v --\n"+before+after), "main.v")
+		if n := len(Highlight(cache.New(vtest.Config()), path, len(before))); n != 3 {
+			t.Errorf("%d places, not 3, in\n%s", n, src)
+		}
 	}
 }
 
@@ -465,7 +478,11 @@ fn branches(on bool, b u8, head Head, p Point) {
 	m := if on { &p } else { unsafe { voidptr(0) } } // &Point
 }
 
-fn numbers(b u8) {
+fn numbers(b u8, on bool) {
+	g := b + if on { 1 } else { 2 } // int
+	h := union { b: b } // union
+	j := union {} // union
+	i := [struct { b: b }] // []struct
 	a := b - \x600\x60 // rune
 	c := u64(1) + i64(2) // i64
 	d := text() + '!' // string
@@ -513,6 +530,34 @@ fn result() int {
 	return 1
 }
 
+fn shared_value(any Any, ready chan int) {
+	match any {
+		int, string {
+			a := any // Any
+		}
+	}
+	b := $zero(Point) // Point
+	c := $new(Point) // &Point
+	d := []typeof(b){} // []Point
+	e := first_of({'a': 'b'}) // string
+	f := select { // bool
+		_ := <-ready {
+		}
+	}
+	db := 1 // int
+	g := sql db { // ?f64
+		select max(price) from Row
+	}!
+}
+
+struct Row {
+	price f32
+}
+
+fn first_of[T](m map[string]T) T {
+	return m['a']
+}
+
 fn generic[T](s string, t T) {
 	a := conv[T](s) // T
 	$if T is string {
@@ -533,6 +578,19 @@ fn receiver(b Box[[]f64]) {
 	a := b.first(1) // f64
 }
 
+type Maybe = ?int
+
+fn opened[T](t T, held map[string]T, mut options map[string]Maybe) {
+	if a := t {
+	}
+	if e := held['a'] { // T
+	}
+	b := C.lower_case
+	for _, mut c in &options { // Maybe
+		d := c // Maybe
+	}
+}
+
 fn (mut node Node) lend(points map[string]Point) {
 	a := node // Node
 	fn [mut node] () {
@@ -540,6 +598,101 @@ fn (mut node Node) lend(points map[string]Point) {
 	}()
 	for _, mut c in &points { // &Point
 		d := c // &Point
+	}
+}
+
+type Rows = [][2]int
+type RowsRef = &Rows
+type Bytes = []u8
+
+struct Slot[T] {
+	v ?T
+}
+
+fn copies(o ?int, or_two ?int, any Any, bytes Bytes, slot Slot[?int], held map[string]?int) {
+	if o == none {
+		return
+	}
+	a := o // int
+	if or_two == none || any is int {
+		return
+	}
+	b := or_two // ?int
+	mut c := maybe() // ?string
+	assert c != none
+	d := c // ?string
+	e := bytes.clone() // []u8
+	f := slot.v or { return } // int
+	g := held['a'] or { none } // ?int
+	$for attr in Node.attributes { // VAttribute
+		$if attr is Point {
+			h := attr // VAttribute
+		}
+	}
+}
+
+fn lists(mut rows RowsRef, mut points &map[string]Point) {
+	shared a := &[1] // &[]int
+	rlock a {
+		for b in a { // int
+		}
+	}
+	for c in rows { // [2]int
+	}
+	for mut d in rows { // &[2]int
+	}
+	for _, e in (points) { // Point
+	}
+	$for part in 'a/b'.split('/') { // string
+		f := part.trim_space() // string
+	}
+}
+
+type Parse[T] = fn (string) !T
+
+interface Gettable[T] {
+	get() T
+}
+
+fn (s Slot[T]) get() T {
+	return s.v or { panic('') }
+}
+
+fn got[T](x Gettable[T]) T {
+	return x.get()
+}
+
+fn (s Slot[T]) called[T](parse Parse[T], x T) ! {
+	a := parse[T]('')! // T
+	b := s.get[T]() // T
+	c := 1 / x // T
+	d := conv[map[string]int{}]('') // map[string]int
+}
+
+fn accessed(o ?Point, p ?&int, pp &&Point) {
+	a := $zero(typeof(o).payload_type) // Point
+	b := $new(typeof(p).payload_type.pointee_type) // &int
+	c := $zero([]typeof(o).payload_type{}) // []Point
+	d := **pp // Point
+	e := got(Slot[string]{}) // string
+}
+
+struct Pages {
+	left int
+}
+
+fn (mut p Pages) next() ?[]int {
+	return none
+}
+
+fn addresses(o ?int, mut m ?int, any Any, mut pages Pages) {
+	a := &o // ?&int
+	b := &m // &?int
+	c := unsafe { __addr(three) } // &[3]int
+	d := [1, 2].to_fixed_size() // [2]int
+	e := ?Maybe(1) // Maybe
+	f := if any is int || any is string { any } else { Any(1) } // Any
+	for mut g in pages { // []int
 	}
 }
 `

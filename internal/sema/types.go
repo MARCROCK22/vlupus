@@ -359,7 +359,11 @@ func subst(t Type, m map[string]Type) Type {
 	case *Pointer:
 		return &Pointer{subst(t.Elem, m)}
 	case *Option:
-		return &Option{subst(t.Elem, m)}
+		elem := subst(t.Elem, m)
+		if isOption(elem) { // ?T for the T ?int
+			return elem
+		}
+		return &Option{elem}
 	case *Result:
 		return &Result{subst(t.Elem, m)}
 	case *Array:
@@ -541,7 +545,7 @@ func format(b *strings.Builder, t Type, from *Package) {
 			b.WriteString(t.Name)
 		}
 	case *Named:
-		if t.Mod != "" && t.Mod != "builtin" && (t.Mod == "C" || t.Mod == "JS" || !from.has(t.Pkg)) {
+		if t.Name != inlineStruct && t.Mod != "" && t.Mod != "builtin" && (t.Mod == "C" || t.Mod == "JS" || !from.has(t.Pkg)) {
 			b.WriteString(t.Mod)
 			b.WriteByte('.')
 		}
@@ -582,8 +586,11 @@ func format(b *strings.Builder, t Type, from *Package) {
 		b.WriteByte(']')
 		format(b, t.Val, from)
 	case *Chan:
-		b.WriteString("chan ")
-		format(b, t.Elem, from)
+		b.WriteString("chan")
+		if t.Elem != nil {
+			b.WriteByte(' ')
+			format(b, t.Elem, from)
+		}
 	case *Thread:
 		b.WriteString("thread")
 		if t.Elem != Void {
@@ -653,6 +660,9 @@ func (f *Fn) ParamString(i int, from *Package) string {
 	}
 	if f.Variadic && i == len(f.Params)-1 {
 		b.WriteString("...")
+		if p.Type == nil && p.Name == "" { // as in C
+			return b.String()
+		}
 	}
 	format(&b, p.Type, from)
 	return b.String()

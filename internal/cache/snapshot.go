@@ -715,7 +715,9 @@ func (v view) resolve(from, path string) string {
 	cfg := v.s.Config
 	cfg.Target = v.target
 	dir = (&project.Resolver{Config: cfg, FS: v.s}).Resolve(k.dir, path)
-	if real := v.s.spelled(dir); real != dir {
+	if dir == "" {
+		dir = v.beside(k.dir, path)
+	} else if real := v.s.spelled(dir); real != dir {
 		dir = real
 		// The module may be a link to this very project, which the editor can also
 		// have open by the name of a link.
@@ -729,6 +731,27 @@ func (v view) resolve(from, path string) string {
 	v.s.imports[k] = dir
 	v.s.mu.Unlock()
 	return dir
+}
+
+// beside finds a module that files next to the importer declare, although their folder is
+// not called like it: V reads all the files of the folder that it builds.
+func (v view) beside(dir, name string) string {
+	if name == "main" {
+		return ""
+	}
+	var key string
+	for _, n := range v.target.Sources(v.s.List(dir)) {
+		if path := filepath.Join(dir, n); v.s.Module(path) != name {
+			continue
+		} else if p := v.Package(dir); p != nil && p.Name == name {
+			return dir
+		} else if key == "" { // the others are not of the package of the folder
+			key = path
+		} else {
+			return ""
+		}
+	}
+	return key
 }
 
 // spelled returns dir with the capitalization of the disk, which an import need not
@@ -751,7 +774,11 @@ func (s *state) spelled(dir string) string {
 func (v view) Exists(u *sema.Unit, path string) bool {
 	cfg := v.s.Config
 	cfg.Target = v.target
-	return (&project.Resolver{Config: cfg, FS: v.s}).Exists(filepath.Dir(u.Path), path)
+	dir := filepath.Dir(u.Path)
+	if slices.ContainsFunc(v.target.Sources(v.s.List(dir)), func(n string) bool { return v.s.Module(filepath.Join(dir, n)) == path }) {
+		return true
+	}
+	return (&project.Resolver{Config: cfg, FS: v.s}).Exists(dir, path)
 }
 
 // hiddenSuffix marks the keys of the packages that Hidden returns.

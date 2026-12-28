@@ -655,7 +655,7 @@ func (p *parser) anyUnary() Expr {
 		if p.peek(1).Kind == LBrace {
 			if p.anonStructValue() {
 				t := p.next()
-				return p.structLit(&StructType{exprNode: exprNode{Span{t.Pos, t.End}}})
+				return p.structLit(&StructType{exprNode: exprNode{Span{t.Pos, t.End}}, Union: t.Kind == KwUnion})
 			}
 			return p.typeExpr(p.typ())
 		}
@@ -713,7 +713,8 @@ func (p *parser) pointerCast() Expr {
 	return p.call(t)
 }
 
-// anonStructValue tells the literal `struct { a: 1 }` from the type `struct { a int }`.
+// anonStructValue tells the literals `struct { a: 1 }` and `struct {}` from the type
+// `struct { a int }`.
 func (p *parser) anonStructValue() bool {
 	a, b := p.peek(2), p.peek(3)
 	switch a.Kind {
@@ -803,7 +804,7 @@ func (p *parser) sqlWord(s *Sql) bool {
 		switch next := p.text(p.tok()); next {
 		case "count", "sum", "avg", "min", "max":
 			s.Verb = next
-			if p.peek(1).Kind == LParen && p.peek(3).Kind == RParen {
+			if p.peek(1).Kind == LParen && p.peek(2).Kind == Name {
 				s.Column = p.text(p.peek(2))
 			}
 		}
@@ -1132,8 +1133,10 @@ func (p *parser) comptimeExpr() Expr {
 		return p.ifExpr(true, p.block)
 	case KwMatch:
 		return p.matchExpr(true, p.block)
-	case KwTypeOf, KwSizeOf, KwIsRefType, KwOffsetOf, KwDump:
-		return p.builtinExpr()
+	case KwTypeOf, KwSizeOf, KwIsRefType, KwOffsetOf, KwDump: // the same as without the $
+		if n := p.peek(2).Kind; n == LParen || n == LBrack {
+			return p.builtinExpr()
+		}
 	}
 	p.next()
 	c := &ComptimeCall{Name: p.name("a compile-time function")}

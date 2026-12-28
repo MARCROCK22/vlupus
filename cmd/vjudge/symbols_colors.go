@@ -2,12 +2,14 @@ package main
 
 import (
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/MARCROCK22/vlupus/internal/ide"
 	"github.com/MARCROCK22/vlupus/internal/lsp"
+	"github.com/MARCROCK22/vlupus/internal/project"
 	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
@@ -35,9 +37,14 @@ func init() {
 		if err != nil {
 			return err
 		}
-		j := &judge{c: c, r: r, files: files}
+		flags, err := flagsOf()
+		if err != nil {
+			return err
+		}
+		target := project.Detect("", c.root).Target
 		c.each(func(path string) {
 			f := files[path]
+			j := &judge{c: c, r: r, files: files, apart: others(flags[c.rel(path)], target.For(filepath.Base(path)))}
 			if f.wrong != "" {
 				r.skip("files whose syntax V does not accept", 1)
 				return
@@ -80,13 +87,15 @@ func (f *listed) declared() map[int]string {
 			if at := strings.LastIndexByte(f.src[:d.name.from], '('); d.kind == "method" && strings.Contains(f.src[at:d.name.from], "[") {
 				at += strings.IndexByte(f.src[at:], '[')
 				for _, m := range typeParam.FindAllStringIndex(f.src[at:d.name.from], -1) {
-					out[at+m[0]] = "param"
+					if !f.again(d, f.src[at+m[0]:at+m[0]+1]) {
+						out[at+m[0]] = "param"
+					}
 				}
 			}
 			if at := d.name.to; at < len(f.src) && f.src[at] == '[' && colorOf[d.kind] != "variable" && colorOf[d.kind] != "property" {
 				for n := at + 1; n < f.balanced(at); n++ { // [T, U Foo]
 					name := f.one(n)
-					if name.to > n && f.src[n] != '\'' && !f.again(d, name) { // nor a lifetime
+					if name.to > n && f.src[n] != '\'' { // nor a lifetime
 						out[n] = "param"
 					}
 					more := strings.IndexByte(f.src[name.to:f.balanced(at)], ',')
@@ -106,11 +115,12 @@ func (f *listed) declared() map[int]string {
 	return out
 }
 
-// again reports whether a parameter of a generic method is one that its receiver has, as in
+// again reports whether a method declares a parameter of its receiver for itself, as in
 // `fn (l List[T]) add[T](x T)`.
-func (f *listed) again(d *decl, n span) bool {
-	at := strings.LastIndexByte(f.src[:d.name.from], '(')
-	return d.kind == "method" && regexp.MustCompile(`\[(.*\W)?`+f.text(n)+`\W`).MatchString(f.src[at:d.name.from])
+func (f *listed) again(d *decl, param string) bool {
+	list, ok := strings.CutPrefix(f.src[d.name.to:], "[")
+	list, _, _ = strings.Cut(list, "]")
+	return ok && regexp.MustCompile(`\b`+param+`\b`).MatchString(list)
 }
 
 // color is what a name is painted with, as the server tells it.
@@ -123,7 +133,7 @@ type color struct {
 func (j *judge) painted(s *session, f *listed) map[lsp.Position]color {
 	var tokens lsp.SemanticTokens
 	if err := s.about("textDocument/semanticTokens/full", f.path, &tokens); err != nil || len(tokens.Data)%5 != 0 {
-		j.r.bad("colors: fails", j.c.rel(f.path), "%v, %d numbers", err, len(tokens.Data))
+		j.bad("colors: fails", j.c.rel(f.path), "%v, %d numbers", err, len(tokens.Data))
 		return nil
 	}
 	got := map[lsp.Position]color{}
@@ -134,7 +144,7 @@ func (j *judge) painted(s *session, f *listed) map[lsp.Position]color {
 		}
 		at.Line, at.Character = at.Line+d[0], at.Character+d[1]
 		if at.Line < end.Line || at.Line == end.Line && at.Character < end.Character || d[2] == 0 {
-			j.r.bad("colors: overlaps another", j.at(f, at), "%d", d[2])
+			j.bad("colors: overlaps another", j.at(f, at), "%d", d[2])
 		}
 		end = lsp.Position{Line: at.Line, Character: at.Character + d[2]}
 		got[at] = color{d[2], int(d[3]), int(d[4])}
@@ -172,7 +182,7 @@ func (j *judge) colors(s *session, f *listed, said []answer) {
 		around := within(tree, n.from)
 		switch {
 		case !ok && kind != "":
-			j.r.bad("colors: none for the declaration of "+kind, j.at(f, at), "%s", f.text(n.span))
+			j.bad("colors: none for the declaration of "+kind, j.at(f, at), "%s", f.text(n.span))
 		case !ok && f.plain(n.span, around) != "":
 			j.r.skip("without a color: "+f.plain(n.span, around), 1)
 		case !ok && said == nil:
@@ -180,17 +190,17 @@ func (j *judge) colors(s *session, f *listed, said []answer) {
 		case !ok && lost[n.from]:
 			j.r.skip("without a color, and V does not know what declares it", 1)
 		case !ok:
-			j.r.bad("colors: none for a name in "+around, j.at(f, at), "%s", f.text(n.span))
+			j.bad("colors: none for a name in "+around, j.at(f, at), "%s", f.text(n.span))
 		case x.length != f.position(n.to).Character-at.Character:
-			j.r.bad("colors: another length", j.at(f, at), "%s: %d", f.text(n.span), x.length)
+			j.bad("colors: another length", j.at(f, at), "%s: %d", f.text(n.span), x.length)
 		case kind == "" && (strings.HasPrefix(around, "Ident in ImportDecl") || strings.HasPrefix(around, "Ident in Param in FnType")):
 			j.r.skip("declared for vlupus: "+around+", which V keeps as text", 1)
 		case kind == "" && x.mods&declaration != 0:
-			j.r.bad("colors: declares nothing for V", j.at(f, at), "%s: %s", f.text(n.span), ide.TokenTypes[x.kind])
+			j.bad("colors: declares nothing for V", j.at(f, at), "%s: %s", f.text(n.span), ide.TokenTypes[x.kind])
 		case kind != "" && (ide.TokenTypes[x.kind] != colorOf[kind] || x.mods&^library != modifiers(kind)):
-			j.r.bad("colors: another for the declaration of "+kind, j.at(f, at), "%s: %s %b", f.text(n.span), ide.TokenTypes[x.kind], x.mods)
+			j.bad("colors: another for the declaration of "+kind, j.at(f, at), "%s: %s %b", f.text(n.span), ide.TokenTypes[x.kind], x.mods)
 		case kind != "" && (x.mods&library != 0) != (builtin && !local(kind)):
-			j.r.bad("colors: of the library or not, "+kind, j.at(f, at), "%s: %b", f.text(n.span), x.mods)
+			j.bad("colors: of the library or not, "+kind, j.at(f, at), "%s: %b", f.text(n.span), x.mods)
 		default:
 			right++
 		}
@@ -198,7 +208,7 @@ func (j *judge) colors(s *session, f *listed, said []answer) {
 	for at, x := range got {
 		line := f.src[f.starts[at.Line]:]
 		line, _, _ = strings.Cut(line, "\n")
-		j.r.bad("colors: not a name", j.at(f, at), "%s of %d in %s", ide.TokenTypes[x.kind], x.length, strings.TrimSpace(line))
+		j.bad("colors: not a name", j.at(f, at), "%s of %d in %s", ide.TokenTypes[x.kind], x.length, strings.TrimSpace(line))
 	}
 	j.r.ok("semanticTokens: names", right)
 }
@@ -216,7 +226,8 @@ func (f *listed) plain(n span, around string) string {
 		return "types of the language, C and JS"
 	case name == "_":
 		return "_, which names nothing"
-	case name == "implements" && around == "StructDecl", name == "module" && around == "ModuleDecl":
+	case name == "implements" && around == "StructDecl", name == "module" && around == "ModuleDecl",
+		name == "struct" && strings.HasPrefix(around, "StructDecl in StructType"), slices.Contains([]string{"fn", "shared", "atomic"}, name):
 		return "words of the language that V takes for names"
 	case strings.HasPrefix(name, "@") && strings.ToUpper(name) == name:
 		return "values of the compiler, such as @FILE"

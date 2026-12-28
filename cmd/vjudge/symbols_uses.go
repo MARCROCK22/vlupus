@@ -80,15 +80,6 @@ type uses struct {
 	s     *session
 	snap  *cache.Snapshot
 	kinds map[string]map[int]string // what each file declares, by where it is
-	apart string                    // the flags that V had for the file and vlupus does not know of
-}
-
-func (j *uses) bad(group, where, format string, args ...any) {
-	if j.apart != "" {
-		j.r.skip("not the same, but V was asked with other flags: "+j.apart, 1)
-	} else {
-		j.r.bad(group, where, format, args...)
-	}
 }
 
 // declares is what names of the same thing have in common.
@@ -168,7 +159,7 @@ func (j *uses) file(f *listed, list []answer) {
 // highlights asks for the others at each name.
 func (j *uses) highlights(f *listed, tree *syntax.File, same map[declares][]int, of map[int]declares) {
 	path := j.c.rel(f.path)
-	right, more := 0, 0
+	right, more := 0, map[int]bool{}
 	for d, want := range same {
 		if j.kinds[path][d.at] != "" && d.path == path && !slices.Contains(want, d.at) {
 			want = append(want, d.at)
@@ -203,7 +194,7 @@ func (j *uses) highlights(f *listed, tree *syntax.File, same map[declares][]int,
 					}
 					j.bad(group, where, "%s: %d is of %s:%d", d.name, g, x.path, x.at)
 				} else {
-					more++
+					more[g] = true
 				}
 			}
 			if ok {
@@ -213,7 +204,7 @@ func (j *uses) highlights(f *listed, tree *syntax.File, same map[declares][]int,
 	}
 	j.r.ok("documentHighlight: names", right)
 	j.highlighted(f, same)
-	j.r.skip("highlighted, and V does not lead there", more)
+	j.r.skip("highlighted, and V does not know what declares it", len(more))
 }
 
 func (j *uses) embeds(d declares) bool { return j.kinds[d.path][d.at] == "embed" }
@@ -253,12 +244,20 @@ var (
 	inner   = regexp.MustCompile(`@local@\w+`)
 	named   = regexp.MustCompile(`([(,] ?(?:mut )?)(\w+) ([\w\[&?!(.])`)
 	module  = regexp.MustCompile(`\b[a-z_]\w*\.`)
+	unnamed = regexp.MustCompile(`\b(\w+\.)*Anon(Struct|Union)_\w+`)
 	simpler = strings.NewReplacer("fn(", "fn (", "!void", "!", "?void", "?", "mut ?&", "mut ?", "byteptr", "&u8", "charptr", "&char")
 )
 
 // plainType writes a type without what V and vlupus only write in another way: the names of
-// the parameters of a function, what returns nothing, and where a local type is.
+// the parameters of a function, what returns nothing, where a local type is, and one that has
+// no name.
 func plainType(t string) string {
+	t = unnamed.ReplaceAllStringFunc(t, func(s string) string {
+		if strings.Contains(s, "AnonUnion_") {
+			return "union"
+		}
+		return "struct"
+	})
 	t = named.ReplaceAllStringFunc(simpler.Replace(inner.ReplaceAllString(t, "")), func(s string) string {
 		m := named.FindStringSubmatch(s)
 		if m[2] == "mut" || m[2] == "chan" || m[2] == "thread" || m[2] == "fn" {
@@ -283,6 +282,17 @@ func (j *uses) stands(alias, other string) bool {
 		}
 	}
 	return false
+}
+
+// long reports whether vlupus knows that a variable has the type that V says, and does not
+// show it for its length.
+func (j *uses) long(f *listed, n name, own *regexp.Regexp, want string) bool {
+	h := ide.Hover(j.snap, f.path, n.from)
+	if h == nil {
+		return false
+	}
+	_, t, _ := strings.Cut(h.Code, f.text(n.span)+" ")
+	return len(t) > 60 && plainType(own.ReplaceAllString(t, "")) == want
 }
 
 // hints compares the types next to the variables, which V shows as in a hover.
@@ -319,7 +329,7 @@ func (j *uses) hints(f *listed, hovers map[int]string) {
 		case plain == want:
 			right++
 			continue
-		case ours == "" && len(want) > 60:
+		case ours == "" && j.long(f, n, own, want):
 			j.r.skip("a type of more than 60 letters, which is not shown", 1)
 			continue
 		case ours == "":

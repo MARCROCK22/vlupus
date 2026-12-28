@@ -91,7 +91,7 @@ func (v *view) describe(o *sema.Object, t sema.Type) string {
 		}
 		return s + owner(o)
 	case *syntax.Arg: // of a literal without a type
-		return o.Name + " " + typ
+		return written(o) + " " + typ
 	case *syntax.EnumField:
 		return v.enumValue(o, d)
 	}
@@ -119,10 +119,12 @@ func (v *view) enumValue(o *sema.Object, d *syntax.EnumField) string {
 	if d.Value != nil {
 		value = o.Unit.File.Src[d.Value.Pos():d.Value.End()]
 	}
-	n, known := v.in.World.Number(o)
+	n, unsigned, known := v.in.World.Number(o)
 	number := strconv.FormatInt(n, 10)
-	if e, ok := o.Owner.Node.(*syntax.EnumDecl); ok && o.Owner.HasAttr("flag") {
+	if unsigned {
 		number = strconv.FormatUint(uint64(n), 10)
+	}
+	if e, ok := o.Owner.Node.(*syntax.EnumDecl); ok && o.Owner.HasAttr("flag") {
 		value = fmt.Sprintf("0b%0*b", len(e.Fields), uint64(n))
 	}
 	switch {
@@ -201,9 +203,31 @@ func docOf(o *sema.Object) string {
 		return ""
 	}
 	if d := docAbove(o.Unit.File, o.Node.Pos()); d != "" {
-		return d
+		return markdown(d)
 	}
-	return docAfter(o.Unit.File, o.Node.End())
+	return markdown(docAfter(o.Unit.File, o.Node.End()))
+}
+
+// markdown returns a comment as it is shown: with the code of `Example: code` as code, and
+// with an end for the block that the comment leaves open, which would take in what follows.
+func markdown(doc string) string {
+	if !strings.Contains(doc, "```") && !strings.Contains(doc, "Example: ") {
+		return doc
+	}
+	var b strings.Builder
+	open := false
+	for line := range strings.Lines(doc) {
+		if rest, ok := strings.CutPrefix(strings.TrimSpace(line), "```"); ok && !strings.Contains(rest, "`") {
+			open = !open
+		} else if code, ok := strings.CutPrefix(line, "Example: "); ok && !open && !strings.HasPrefix(code, "`") {
+			line = "Example:\n```v\n" + strings.TrimSpace(code) + "\n```\n"
+		}
+		b.WriteString(line)
+	}
+	if open {
+		b.WriteString("\n```")
+	}
+	return strings.TrimSpace(b.String())
 }
 
 func docAbove(f *syntax.File, pos int) string {
@@ -220,7 +244,7 @@ func docAbove(f *syntax.File, pos int) string {
 	list := f.Comments() // once: there are more when somebody else fills the file
 	i := sort.Search(len(list), func(i int) bool { return int(list[i].Pos) >= line })
 	var parts []string
-	next := line
+	next, lines := line, false
 	for i--; i >= 0; i-- {
 		c := list[i]
 		if len(parts) > 0 && strings.HasPrefix(src[c.Pos:], "/*") { // it is the title of a part of the file
@@ -231,7 +255,15 @@ func docAbove(f *syntax.File, pos int) string {
 		if strings.TrimSpace(gap) != "" || strings.Count(gap, "\n") > 1 || strings.TrimSpace(src[start:c.Pos]) != "" {
 			break
 		}
-		parts = append(parts, comment(src[c.Pos:c.End]))
+		text := src[c.Pos:c.End]
+		// A block above the comment of a declaration, or one that starts with a line of
+		// stars, is the heading of all that comes after it.
+		if block := strings.HasPrefix(text, "/*"); block && lines || strings.HasPrefix(text, "/***") {
+			break
+		} else if !block {
+			lines = true
+		}
+		parts = append(parts, comment(text))
 		next = start
 	}
 	slices.Reverse(parts)
@@ -252,10 +284,20 @@ func comment(s string) string {
 	if t, ok := strings.CutPrefix(s, "//"); ok {
 		return strings.TrimPrefix(t, " ")
 	}
-	s = strings.TrimSuffix(strings.TrimPrefix(s, "/*"), "*/")
-	lines := strings.Split(s, "\n")
-	for i := range lines {
-		lines[i] = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(lines[i]), "* "))
+	lines := strings.Split(strings.TrimSuffix(strings.TrimPrefix(s, "/*"), "*/"), "\n")
+	indent := "" // that of the first line that has one of its own
+	for _, line := range lines[1:] {
+		if text := strings.TrimLeft(line, " \t"); strings.TrimSpace(text) != "" {
+			indent = line[:len(line)-len(text)]
+			break
+		}
+	}
+	for i, line := range lines {
+		line = strings.TrimPrefix(strings.TrimRight(line, " \t\r"), indent)
+		if star, ok := strings.CutPrefix(strings.TrimSpace(line), "*"); ok && (star == "" || star[0] == ' ') {
+			line = strings.TrimPrefix(star, " ")
+		}
+		lines[i] = line
 	}
 	return strings.TrimSpace(strings.Join(lines, "\n"))
 }

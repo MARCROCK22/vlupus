@@ -50,6 +50,15 @@ type judge struct {
 	c     *corpus
 	r     *report
 	files map[string]*listed
+	apart string // the flags that V had for the file and vlupus does not know of
+}
+
+func (j *judge) bad(group, where, format string, args ...any) {
+	if j.apart != "" {
+		j.r.skip("not the same, but V was asked with other flags: "+j.apart, 1)
+	} else {
+		j.r.bad(group, where, format, args...)
+	}
 }
 
 func (j *judge) at(f *listed, p lsp.Position) string {
@@ -88,7 +97,7 @@ func (f *listed) name(d *decl) string {
 func (f *listed) detail(d *decl) string {
 	switch d.kind {
 	case "fn", "foreign", "method", "static", "required":
-		return "fn " + spaced(f.src[d.name.to:f.tight(d.name.to, d.end)])
+		return "fn " + spaced(f.code(d.name.to, f.tight(d.name.to, d.end)))
 	case "embed":
 		to := d.name.to
 		if f.src[to] == '[' {
@@ -99,7 +108,7 @@ func (f *listed) detail(d *decl) string {
 		for _, kind := range []string{"Struct", "Union"} {
 			if i := strings.Index(d.typ, "Anon"+kind+"_"); i >= 0 { // V gives it a name
 				from := d.name.to + strings.Index(f.src[d.name.to:], strings.ToLower(kind))
-				return d.typ[:i] + f.src[from:f.balanced(from)]
+				return d.typ[:i] + f.code(from, f.balanced(from))
 			}
 		}
 		return d.typ
@@ -109,6 +118,21 @@ func (f *listed) detail(d *decl) string {
 		return "__global"
 	}
 	return d.kind
+}
+
+// code returns a stretch of the file without its comments.
+func (f *listed) code(from, to int) string {
+	if !strings.Contains(f.src[from:to], "/") {
+		return f.src[from:to]
+	}
+	var b strings.Builder
+	for _, c := range f.comments {
+		if c.from >= from && c.to <= to {
+			b.WriteString(f.src[from:c.from] + " ")
+			from = c.to
+		}
+	}
+	return b.String() + f.src[from:to]
 }
 
 // balanced returns where the pair of brackets that opens at a place ends.

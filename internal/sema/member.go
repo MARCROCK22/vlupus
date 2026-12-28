@@ -40,7 +40,7 @@ func (e *env) find(t Type, name string, call bool) (Member, found) {
 }
 
 func (e *env) memberDepth(t Type, name string, call bool, depth int) (Member, found) {
-	if depth > 12 {
+	if depth > 200 {
 		return Member{}, unsure
 	}
 	_, ptr := t.(*Pointer)
@@ -50,12 +50,12 @@ func (e *env) memberDepth(t Type, name string, call bool, depth int) (Member, fo
 		m, f := e.namedMember(t, name, call, depth)
 		if ptr && t.Mod == "C" && m.Method && m.Obj != nil && !m.Obj.byPointer() {
 			// Another module can declare the same struct, with the same method for pointers.
-			if o := e.nearest(func(p *Package) *Object {
+			if o := e.direct(func(p *Package) *Object {
 				if o := p.method(t.receiver(), name); o != nil && o.byPointer() {
 					return o
 				}
 				return nil
-			}, false); o != nil {
+			}); o != nil {
 				return e.methodMember(o, t.Args), present
 			}
 		}
@@ -239,8 +239,7 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 			return Member{}, unsure
 		}
 		if fn, ok := m.Type.(*Fn); ok && name == "clone" && m.Obj != nil && m.Obj.Pkg == e.w.Builtin {
-			switch fn.Ret.(type) {
-			case *Array, *Map:
+			if _, isMap := fn.Ret.(*Map); isMap { // the clone of an array is not of the alias
 				m.Type = &Fn{Ret: n}
 			}
 		}
@@ -323,13 +322,28 @@ func callable(t Type) bool {
 	return false
 }
 
+// within looks in p for what a type has, and in its files for other platforms where the type
+// or the code is for one of them.
+func (e *env) within(p *Package, typ string, in func(*Package) *Object) *Object {
+	o := in(p)
+	if o != nil || !e.dormant && p.Lookup(typ) != nil {
+		return o
+	}
+	for _, h := range e.w.hidden(p) {
+		if o := in(h); o != nil {
+			return o
+		}
+	}
+	return nil
+}
+
 // ownMethod finds a method declared on n itself.
 func (e *env) ownMethod(n *Named, name string) (Member, bool) {
 	p := e.at(n.Pkg)
 	if p == nil || n.local != nil {
 		return Member{}, false
 	}
-	o := p.method(n.receiver(), name)
+	o := e.within(p, n.Name, func(p *Package) *Object { return p.method(n.receiver(), name) })
 	if o == nil {
 		return Member{}, false
 	}
@@ -797,7 +811,7 @@ func (e *env) staticOnly(t Type, written string, call bool) (Member, found) {
 		return Member{}, unsure
 	}
 	if p := e.at(n.Pkg); p != nil && n.local == nil {
-		if s := p.static(n.Name, name); s != nil {
+		if s := e.within(p, n.Name, func(p *Package) *Object { return p.static(n.Name, name) }); s != nil {
 			var sig Type
 			if f := e.w.Signature(s); f != nil {
 				sig = f
