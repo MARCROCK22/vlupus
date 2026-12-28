@@ -77,3 +77,4 @@
 ^V accepts: name: parameter declared: mismatch: .*\tvlib/crypto/hkdf/hkdf\.v:.* for `key`, not `fn \(h fn \(\) H, 	v -check takes a generic function for a value of any type, and C refuses it
 ^V accepts: more arguments: count: .*\tvlib/gg/multiwindow_resource_impl_d_gg_multiwindow\.v:.*\t`clone` expects 0 arguments	V does not count the arguments of a method of `unsafe { a.b.f() }`, and does nothing with them
 ^V accepts: (more|less|type of an) arguments?: (count|mismatch): .*\tvlib/(veb/openapi_document|db/redis/key_commands)_test\.v:.*\t`(bool|as_array|starts_with)` expects	V does not look at the arguments of a method of what a generic method gives, and does nothing with those that are too many
+^V accepts: name: after a dot: .*\tvlib/v/tests/sumtypes/named_variants/\w+_test\.v:.* has no variant `\w+zz`	V does not look for the variants that a match names after `assert x is A`, and C refuses it
