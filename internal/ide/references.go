@@ -112,7 +112,10 @@ func uses(ctx context.Context, s *cache.Snapshot, files []string, objs []*sema.O
 				case *syntax.EnumVal:
 					members[n.Name] = true
 				case *syntax.Ident:
-					if sema.Plain(n.Name) == o.Name && members[n] == isMember(o) && in.UseAt(n.Pos()) == nil {
+					if sema.Plain(n.Name) != o.Name || members[n] != isMember(o) {
+						return true
+					}
+					if u := in.UseAt(n.Pos()); u == nil || u.Obj == nil && (u.Role == sema.Field || u.Role == sema.Method) {
 						maybe[i] = append(maybe[i], Location{f, n.Span})
 					}
 				}
