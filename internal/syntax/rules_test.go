@@ -224,6 +224,7 @@ func TestTaken(t *testing.T) {
 		in("a := !\nb := c(|d\n)\ne :=\n#f\ng(h] i = j : k)\nl(m(n + )))\no := [p + ]]"),
 		in("a := . 'b'\nc := . .d\ne.f((typeof typeof(g))))\nh := sizeof\ni := shared shared Jj{}"),
 		in("a := {b == c d}\ne := map[string]int{, }\nf := $embed_file('g' 'h')"),
+		in("if a == '${b c}' {\nd()\n}\nfor e[f['${g h}']] {\n}"),
 		in("a := b.\nc: d"),
 		in("a := Foo{\nb: c.\nd: 1\n}"),
 		in("a := Foo{\nb: dump\n12: 12\ndump dump: 12\n}"),

@@ -60,6 +60,7 @@ type parser struct {
 	flagged  bool // the next block is that of a `$if`
 	inBranch int  // the token that opens the branch of the `match`, or of the `$if`, that this is in, or 0
 	casts    int  // how many are around, which V does not ask to be closed
+	heads    int  // how many headers of a block this is in, also inside of brackets
 	// generated is set in an `@[generated]` module, where types may have any name.
 	generated bool
 	// translated is set in an `@[translated]` module, which c2v writes.
@@ -363,7 +364,9 @@ func (p *parser) within(f func()) {
 func (p *parser) withHeader(h header, f func()) {
 	old, li := p.hdr, p.inList
 	p.hdr, p.inList = h, false
+	p.heads++
 	f()
+	p.heads--
 	p.hdr, p.inList = old, li
 }
 

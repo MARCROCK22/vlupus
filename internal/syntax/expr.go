@@ -2023,7 +2023,7 @@ func (p *parser) interpolation(from, to int) Expr {
 	l := newLexer(p.src[:to], from, (to-from)/4)
 	l.run(from, func() bool { return false })
 	defer l.free()
-	q := &parser{src: p.src, toks: l.toks, partial: true, lends: true, depth: p.depth, translated: p.translated, defers: p.defers, unsafes: p.unsafes}
+	q := &parser{src: p.src, toks: l.toks, partial: true, lends: true, depth: p.depth, heads: p.heads, translated: p.translated, defers: p.defers, unsafes: p.unsafes}
 	if q.k() == EOF {
 		p.errorAt(int32(from)-2, int32(to)+1, "empty interpolation")
 		return &BadExpr{exprNode{Span{int32(from), int32(from)}}}
@@ -2032,8 +2032,11 @@ func (p *parser) interpolation(from, to int) Expr {
 	x := q.expr(precLowest)
 	p.types = p.types || q.types
 	// What follows a colon is a format such as `08.2f`, not V.
-	if q.k() != Colon && q.k() != EOF {
+	if q.k() == Colon || q.k() == EOF {
+	} else if p.heads == 0 || p.inCall || p.inList {
 		q.unexpected("`}`")
+	} else { // for V the block begins there, and that `}` ends it
+		q.forgive()
 	}
 	for _, e := range append(l.errs, q.errs...) {
 		if q.k() == Colon && e.Pos > q.pos() {
