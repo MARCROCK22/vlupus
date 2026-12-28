@@ -411,7 +411,7 @@ func (e *env) typeSelector(x *syntax.Selector, args []Type) Type {
 	}
 	e.useModule(id, m, im)
 	if m.Lang != "" {
-		if o := e.lookupC(x.Sel.Name); o != nil && o.Kind != FnObj {
+		if o := e.lookupC(x.Sel.Name); o != nil && o.Kind.IsType() {
 			e.use(x.Sel, o)
 			return named(o, args)
 		}
@@ -715,7 +715,7 @@ func (w *World) decl(from *Package, n *Named) *Object {
 		return nil
 	}
 	if n.Mod == "C" || n.Mod == "JS" {
-		if o := p.lookupC(n.Name); o != nil && o.Kind != FnObj {
+		if o := p.lookupC(n.Name); o != nil && o.Kind.IsType() {
 			return o
 		}
 		return nil

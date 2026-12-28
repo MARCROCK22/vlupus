@@ -437,7 +437,7 @@ func (p *parser) topLevel() Stmt {
 	case KwConst:
 		return p.constDecl(start, attrs, pub)
 	case KwGlobal:
-		return p.globalDecl(start, attrs)
+		return p.globalDecl(start, attrs, pub)
 	case KwEnum:
 		return p.enumDecl(start, attrs, pub)
 	case KwStruct, KwUnion:
@@ -611,9 +611,9 @@ func (p *parser) list(end Kind, entry func()) {
 	}
 }
 
-func (p *parser) globalDecl(start int32, attrs []*Attr) Stmt {
+func (p *parser) globalDecl(start int32, attrs []*Attr, pub bool) Stmt {
 	p.next()
-	d := &GlobalDecl{Attrs: attrs}
+	d := &GlobalDecl{Attrs: attrs, Pub: pub}
 	spec := func() {
 		p.attrs()
 		from := p.pos()
@@ -621,10 +621,7 @@ func (p *parser) globalDecl(start int32, attrs []*Attr) Stmt {
 			p.next()
 		}
 		s := &GlobalSpec{Name: p.name("variable name")}
-		for p.k() == Dot && p.attached() {
-			p.next()
-			s.Name = p.name("variable name")
-		}
+		s.Lang = p.lang(&s.Name)
 		if p.k() != Assign && !p.nl() && p.startsType() {
 			s.Type = p.typ()
 		}
@@ -818,8 +815,10 @@ func (p *parser) fields(isInterface bool) (fields []*Field, methods []*FnDecl) {
 			return
 		}
 		// Modifiers of a single field: `pub mut b int`.
+		// In `pub map[string]int` it is the name of the field.
 		for k := p.k(); (k == KwPub || k == KwMut) && !p.peek(1).NL && (p.peek(1).Kind == KwMut ||
-			p.peek(1).Kind == Name && !p.peek(2).NL && p.peek(2).Kind != Assign && p.peek(2).Kind != AttrOpen); k = p.k() {
+			p.peek(1).Kind == Name && !p.peek(2).NL && p.peek(2).Kind != Assign && p.peek(2).Kind != AttrOpen &&
+				!(p.peek(2).Kind == LBrack && p.text(p.peek(1)) == "map")); k = p.k() {
 			oldMut, oldPub := mut, pub
 			defer func() { mut, pub = oldMut, oldPub }()
 			mut, pub = mut || k == KwMut, pub || k == KwPub

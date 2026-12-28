@@ -386,12 +386,14 @@ type (
 	}
 	GlobalSpec struct {
 		Span
+		Lang  string // "C" or "JS" for `__global C.errno int`
 		Name  *Ident
 		Type  Expr
 		Value Expr
 	}
 	GlobalDecl struct {
 		stmtNode
+		Pub   bool
 		Attrs []*Attr
 		Specs []*GlobalSpec
 	}

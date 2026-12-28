@@ -215,7 +215,7 @@ func (b *outliner) collect(decls []syntax.Stmt) {
 			}
 		case *syntax.GlobalDecl:
 			for _, sp := range d.Specs {
-				b.add(sema.GlobalObj, sp.Name)
+				b.add(sema.GlobalObj, sp.Name, in(sp.Lang)...)
 			}
 		case *syntax.ComptimeIfDecl:
 			for _, branch := range d.If.Branches {

@@ -62,6 +62,14 @@ type Object struct {
 	near     []*Object // the types declared inside the same function, for a local type
 }
 
+// Spelled returns the name as it is declared, which may be with an @. V wants it like that.
+func (o *Object) Spelled() string {
+	if o.Unit != nil && o.Unit.File != nil && int(o.Span.P) < len(o.Unit.File.Src) && o.Unit.File.Src[o.Span.P] == '@' {
+		return "@" + o.Name
+	}
+	return o.Name
+}
+
 // Same reports whether two objects are the same declaration, even when they come
 // from different snapshots.
 func (o *Object) Same(p *Object) bool {
@@ -327,7 +335,7 @@ func (p *Package) declare(u *Unit, s syntax.Stmt) {
 		}
 	case *syntax.GlobalDecl:
 		for _, g := range d.Specs {
-			o := obj(GlobalObj, g.Name, g, true, "")
+			o := obj(GlobalObj, g.Name, g, d.Pub, g.Lang)
 			o.Mut = true
 			p.add(o)
 		}
