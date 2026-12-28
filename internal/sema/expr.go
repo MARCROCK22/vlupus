@@ -419,7 +419,7 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 	}
 	switch t := xt.(type) {
 	case nil:
-		return nil, nil
+		return c.uncast(x, name, call)
 	case *moduleRef:
 		return c.moduleMember(x, t, name), nil
 	case *typeValue:
@@ -469,6 +469,9 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 		}
 	}
 	m, f := c.find(xt, name, call)
+	if p, ok := deref(xt).(*TypeParam); ok {
+		m, f = c.memberOfParam(p, name, call)
+	}
 	if indexed && f == present && !m.Method { // x.name[T]() is a method, whatever the field
 		if g, f := c.find(xt, name, true); f == present && g.Method && g.Obj != nil && len(g.Obj.TypeParams()) > 0 {
 			m = g
@@ -518,6 +521,70 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 		}
 	}
 	return nil, nil
+}
+
+// uncast finds the member of x.X where a smart cast leaves it without a type: a branch for
+// several types has it in each of them, and otherwise it is that of the type before.
+func (c *checker) uncast(x *syntax.Selector, name string, call bool) (Type, *Member) {
+	k := cast{}
+	if p := path(x.X); c.casts > 0 && p != "" {
+		k, _ = c.findCast(p)
+	}
+	if k.path == "" {
+		return nil, nil
+	}
+	var all []*Object
+	var t Type
+	for i, of := range k.any {
+		m, f := c.find(of, name, call)
+		if f != present || m.Obj == nil {
+			all = nil
+			break
+		}
+		if i == 0 {
+			t = m.Type
+		} else if t != nil && (m.Type == nil || !identical(t, m.Type)) {
+			t = nil
+		}
+		all = append(all, m.Obj)
+	}
+	if len(all) > 0 {
+		if c.info != nil {
+			c.info.shared = append(c.info.shared, shared{x.Sel.Span, all})
+		}
+		return t, nil
+	}
+	if m, f := c.beforeCasts(x.X, name, call); f == present {
+		if m.Obj != nil {
+			c.useAs(x.Sel, m.Obj, m.Type)
+		}
+		return m.Type, &m
+	}
+	return nil, nil
+}
+
+// memberOfParam finds the member that a value of the type p has inside of `$if T is Foo`, or
+// because of `[T Foo]`. What T can have besides is not known.
+func (c *checker) memberOfParam(p *TypeParam, name string, call bool) (Member, found) {
+	var is Type
+	if c.casts > 0 {
+		is, _ = c.castOf(p.Name)
+	}
+	for i := len(c.typeParams) - 1; is == nil && i >= 0; i-- {
+		if o := c.typeParams[i]; o.Name == p.Name {
+			is = o.Type
+			break
+		}
+	}
+	if is == nil {
+		return Member{}, unsure
+	}
+	m, f := c.find(is, name, call)
+	if f != present {
+		return Member{}, unsure
+	}
+	m.Mut = false // T can be a reference
+	return m, f
 }
 
 // beforeCasts looks for a member that x has without the smart casts in force, which
@@ -1266,6 +1333,11 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 		}
 		if b, ok := c.under(t).(*Basic); ok && (isNumber(b) || b == String || b == Bool) && !c.isReference(x.X) {
 			c.errorf(x, "operand", "`*` needs a pointer, not `"+c.fmt(settle(t))+"`")
+		}
+		if n, ok := t.(*Named); ok { // an interface holds a reference to what it is cast to
+			if _, cast := c.castOf(path(x.X)); cast || c.isReference(x.X) {
+				return n
+			}
 		}
 		return nil
 	case syntax.Not:

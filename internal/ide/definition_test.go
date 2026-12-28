@@ -3,6 +3,7 @@ package ide_test
 import (
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -282,6 +283,72 @@ fn main() {
 	println(st./*>s*/st_size + st./*>m*/size())
 }
 `,
+	"what a cast interface refers to": `
+interface Item {}
+
+struct Box {
+	/*n*/n int
+}
+
+fn show(item Item) {
+	if item is Box {
+		copy := *item
+		println(copy./*>n*/n)
+	}
+}
+`,
+	"a branch for several types": `
+struct Dog {
+	/*n*/name string
+}
+
+struct Cat {
+	name string
+}
+
+struct Fish {
+	age int
+}
+
+type Pet = Cat | Dog | Fish
+
+interface Item {
+	/*id*/id int
+}
+
+struct A { id int }
+struct B { id int }
+
+fn show(p Pet, i Item) {
+	match p {
+		Dog, Cat { println(p./*>n*/name) }
+		Fish {}
+	}
+	if i is A || i is B {
+		println(i./*>id*/id)
+	}
+}
+`,
+	"what a type parameter is": `
+interface Named {
+	/*n*/name string
+	/*g*/greet() string
+}
+
+struct Dog {
+	/*d*/name string
+	/*a*/age int
+}
+
+fn show[K, T Named](k K, x T, list []T) {
+	println(x./*>n*/name + x./*>g*/greet())
+	println(k.name)
+	$if T is Dog {
+		println(x./*>a*/age)
+		println(list[0]./*>d*/name)
+	}
+}
+`,
 	"for a platform that is not this one": `
 $if haiku {
 	const /*c*//*>c*/size = 1
@@ -353,6 +420,24 @@ func TestDefinitionElsewhere(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestDefinitions asks about a name that several types have in a branch for all of them.
+func TestDefinitions(t *testing.T) {
+	src := "struct A { name string }\nstruct B { name string }\nstruct C { n int }\ntype Any = A | B | C\n\nfn f(x Any) {\n\tmatch x {\n\t\tA, B { println(x.name) }\n\t\tC {}\n\t}\n}\n"
+	path := filepath.Join(vtest.Write(t, "-- main.v --\n"+src), "main.v")
+	s := cache.New(vtest.Config())
+	at := strings.Index(src, "x.name") + len("x.")
+	var got []int
+	for _, l := range ide.Definition(s, path, at) {
+		got = append(got, l.Span.Pos())
+	}
+	if want := []int{strings.Index(src, "name"), strings.Index(src, "B {") + len("B { ")}; !slices.Equal(got, want) {
+		t.Errorf("got %v, not %v", got, want)
+	}
+	if out, err := ide.Rename(t.Context(), s, []string{filepath.Dir(path)}, path, strings.Index(src, "name"), "title"); err != nil || len(out.Doubts) != 1 {
+		t.Errorf("renaming one of them gives %v, %v", out, err)
 	}
 }
 

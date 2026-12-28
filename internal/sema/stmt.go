@@ -1053,7 +1053,11 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 		if len(casts) == 1 {
 			c.narrow(casts, b.Body.Pos())
 		} else if len(casts) > 1 {
-			c.narrow([]cast{{path: p}}, b.Body.Pos())
+			any := make([]Type, len(casts))
+			for i, k := range casts {
+				any[i] = k.t
+			}
+			c.narrow([]cast{{path: p, any: any}}, b.Body.Pos())
 		}
 		outer := c.matched
 		if values := enumValues(b.Conds); p != "" && len(values) > 0 {

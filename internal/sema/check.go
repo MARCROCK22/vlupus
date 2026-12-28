@@ -36,6 +36,12 @@ type Use struct {
 	Def  bool // the declaration itself
 }
 
+// shared is an occurrence of the name of a member that a value of several types has in each.
+type shared struct {
+	span syntax.Span
+	objs []*Object
+}
+
 // Scope is a region of a function and the names declared in it.
 type Scope struct {
 	Parent *Scope
@@ -49,6 +55,7 @@ type Scope struct {
 type cast struct {
 	path string
 	t    Type
+	any  []Type // the types it can be, when they are several
 	// late tells that the cast comes from a statement before, as in
 	// `if v !is T { return }`, not from the branch that the code is in.
 	late bool
@@ -356,7 +363,7 @@ func (c *checker) topLevel(stmts []syntax.Stmt) {
 
 func (c *checker) typeDecl(d *syntax.TypeDecl, o *Object) {
 	c.withParams(d.Span, identNames(d.TypeParams), d.TypeParams, func() {
-		c.constraints(d.Constraints)
+		c.constraints(d.TypeParams, d.Constraints)
 		if !d.Named() {
 			for _, v := range d.Variants {
 				c.typ(v)
@@ -434,10 +441,17 @@ func (c *checker) useParam(id *syntax.Ident) {
 
 // constraints finds what the types that type parameters can be are. V does not look at
 // them until something is made with the type parameters, so nothing is reported.
-func (c *checker) constraints(list []syntax.Expr) {
+func (c *checker) constraints(params []*syntax.Ident, list []syntax.Expr) {
 	c.mute++
 	for _, x := range list {
-		c.typ(x)
+		t := c.typ(x)
+		i := slices.IndexFunc(params, func(id *syntax.Ident) bool { return id.Pos() > x.Pos() })
+		if i < 0 {
+			i = len(params)
+		}
+		if o := c.typeParams[len(c.typeParams)-len(params)+i-1]; o != nil {
+			o.Type = t
+		}
 	}
 	c.mute--
 }
@@ -473,7 +487,7 @@ func (c *checker) structBody(d *syntax.StructDecl, o *Object) {
 		fields = c.w.info(o).fields
 	}
 	c.withParams(d.Span, identNames(d.TypeParams), d.TypeParams, func() {
-		c.constraints(d.Constraints)
+		c.constraints(d.TypeParams, d.Constraints)
 		for _, x := range d.Implements {
 			c.typ(x)
 		}
@@ -546,7 +560,7 @@ func (c *checker) interfaceDecl(d *syntax.InterfaceDecl) {
 		in = *c.w.info(o)
 	}
 	c.withParams(d.Span, identNames(d.TypeParams), d.TypeParams, func() {
-		c.constraints(d.Constraints)
+		c.constraints(d.TypeParams, d.Constraints)
 		for _, x := range d.Embeds {
 			c.typ(x)
 		}
@@ -773,7 +787,7 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 	}
 	defer func() { c.typeParams = objs }()
 	c.withParams(d.Span, names, d.TypeParams, func() {
-		c.constraints(d.Constraints)
+		c.constraints(d.TypeParams, d.Constraints)
 		s := c.open(d)
 		defer c.close(s)
 		if d.Static != nil {
