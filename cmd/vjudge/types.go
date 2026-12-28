@@ -205,6 +205,9 @@ func (t *typesOf) judge(list []answer) {
 				}
 				if alone == "" { // it is only declared in a $if
 					got = verdict{}
+				} else if other := in.in.UseAt(off); o.Lang != "" && (other == nil || other.Obj == nil || other.Obj.Unit == nil ||
+					other.Obj.Unit.Path != o.Unit.Path || other.Obj.Span.P != o.Span.P) {
+					got = verdict{state: unsure, what: "a name of C with several declarations, of which a use takes another"}
 				} else if alone != ours {
 					got = verdict{wrong, kind + ": another in a use", ours + ", and in a use " + alone}
 				}
@@ -247,15 +250,15 @@ func (t *typesOf) judge(list []answer) {
 			got, alone := in.alone(a, off, says)
 			alone = t.sameWords(alone)
 			ours := t.sameWords(ours)
-			cast := value(ours) != value(t.declared(u))
+			declared := value(t.sameWords(t.declared(u)))
 			switch {
-			case t.manyBelow(a.off, at) && (got.state != wrong || value(alone) == value(t.declared(u))):
+			case t.manyBelow(a.off, at) && (got.state != wrong || value(alone) == declared):
 				t.tell(a, kind, ours, how, verdict{state: unsure, what: "the value of a match in a branch for several types, of which V takes one"})
 			case put > 0 && alone != ours: // another place after all
 				t.tell(a, kind, ours, how, best)
 			case put > 0:
 				t.tell(a, kind, ours, ", by an error made beside", got)
-			case got.state != wrong && alone != ours && cast:
+			case got.state != wrong && alone != ours && value(ours) != declared:
 				t.tell(a, kind, ours, ", in its place", verdict{wrong, kind + ": " + shape(a.name, ours), ours + ", but alone " + alone + ", as V says"})
 			case got.state != wrong && alone != ours:
 				t.tell(a, kind, ours, how, verdict{state: unsure, what: "the declared type of a smart cast, that the place takes, where the hover of V says nothing or the cast"})
@@ -283,8 +286,18 @@ func (t *typesOf) alone(a answer, off int, says string) (verdict, string) {
 	return t.verdict(a, u, h, kind, ours, strings.TrimPrefix(a.name, "@")+" "+says), ours
 }
 
+// ofC tells if the name at a place is that of C, which nothing declares.
+func (t *typesOf) ofC(off int) bool {
+	path := t.f.Unit().File.PathTo(off)
+	s, ok := path[max(len(path)-2, 0)].(*syntax.Selector)
+	return ok && t.in.Macro(s) != nil
+}
+
 // declared writes the type that a variable or a field has without smart casts.
 func (t *typesOf) declared(u *sema.Use) string {
+	if u == nil || u.Obj == nil {
+		return ""
+	}
 	return t.full(u.Obj.Name + " " + sema.Format(t.in.World.TypeOf(u.Obj), t.in.Pkg))
 }
 
@@ -700,6 +713,8 @@ func (t *typesOf) words(off int, u *sema.Use, h *ide.Info) (kind, text string) {
 			return "type of the language", ""
 		case strings.HasPrefix(code, "fn "):
 			return "method of the language", t.full(code)
+		case strings.HasPrefix(code, "@") || t.ofC(off):
+			return "variable", t.full(code)
 		}
 		return "field of the language", t.full(code)
 	}
@@ -737,7 +752,7 @@ func (t *typesOf) words(off int, u *sema.Use, h *ide.Info) (kind, text string) {
 		name, value, _ := strings.Cut(code, " = ")
 		m := numbered.FindStringSubmatch(value)
 		switch _, err := strconv.ParseInt(value, 0, 64); {
-		case m != nil && !strings.HasPrefix(value, "0b"):
+		case m != nil && !o.Owner.HasAttr("flag"):
 			return "enum value", name + " = " + m[1]
 		case m == nil && err != nil:
 			return "enum value", name // a constant of C

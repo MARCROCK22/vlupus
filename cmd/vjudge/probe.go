@@ -263,8 +263,10 @@ func mistakes(c *corpus, list []question) (*mistake, error) {
 		if start.Module != nil {
 			head = start.Module.End()
 		}
-		for _, im := range start.Imports {
-			head = im.End()
+		for _, d := range start.Decls { // the imports can be in a $if
+			if slices.ContainsFunc(start.Imports, func(im *syntax.ImportDecl) bool { return d.Pos() <= im.Pos() && im.End() <= d.End() }) {
+				head = d.End()
+			}
 		}
 		var fns, b strings.Builder
 		at, from := head, len(m.now)
@@ -386,12 +388,16 @@ func replace(path, text string) error {
 
 // whole returns the place in path of the name at its end with what it is a field of.
 func whole(path []syntax.Node) (i int, id *syntax.Ident) {
-	i = len(path) - 1
-	if id, _ = path[max(i, 0)].(*syntax.Ident); id == nil || i == 0 {
+	if i = len(path) - 1; i < 1 {
+		return 0, nil
+	}
+	if id, _ = path[i].(*syntax.Ident); id == nil {
 		return 0, nil
 	}
 	if s, ok := path[i-1].(*syntax.Selector); ok && s.Sel == id {
 		i--
+	} else if ok && (id.Name == "C" || id.Name == "JS") {
+		return 0, nil
 	}
 	return i, id
 }

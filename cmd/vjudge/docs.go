@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -23,6 +24,11 @@ func (t *typesOf) docs() {
 	seen := map[int]bool{}
 	for line := range strings.Lines(string(out)) {
 		at, text, _ := strings.Cut(strings.TrimSuffix(line, "\n"), "\t")
+		text = strings.NewReplacer(`\\`, `\`, `\n`, "\n").Replace(text)
+		if at == "module" {
+			t.module(trimmed(text))
+			continue
+		}
 		off, err := strconv.Atoi(at)
 		if err != nil {
 			t.r.skip("documentation: v doc says something else", 1)
@@ -46,8 +52,7 @@ func (t *typesOf) docs() {
 		if h := ide.Hover(t.s, t.path, name.Pos()); h != nil {
 			ours = example.ReplaceAllString(trimmed(h.Doc), "Example: $1")
 		}
-		v := trimmed(strings.NewReplacer(`\\`, `\`, `\n`, "\n").Replace(text))
-		v = example.ReplaceAllString(v, "Example: $1")
+		v := example.ReplaceAllString(trimmed(text), "Example: $1")
 		switch src := t.f.Unit().File.Src; {
 		case ours == v && v == "":
 			t.r.ok("no documentation", 1)
@@ -57,7 +62,7 @@ func (t *typesOf) docs() {
 			t.r.ok("documentation, with the end that its code lacks", 1)
 		case v == "" && noted(src, name.End(), ours):
 			t.r.skip("documentation: a comment beside a declaration, which v doc leaves out", 1)
-		case v == "" && block(src[:off]):
+		case v == "" && block(src[:strings.LastIndexByte(src[:off], '\n')+1]):
 			t.r.skip("documentation: a comment with /* */, which v doc leaves out", 1)
 		default:
 			group := "documentation: another"
@@ -70,6 +75,43 @@ func (t *typesOf) docs() {
 		}
 	}
 }
+
+// module compares the documentation of the module of the file with what v doc takes for it: all
+// the comments there are before the first declaration, with the license and the notes.
+func (t *typesOf) module(v string) {
+	m := t.f.Unit().File.Module
+	if m == nil {
+		return
+	}
+	ours := ""
+	if h := ide.Hover(t.s, t.path, m.Name.Pos()); h != nil {
+		ours = example.ReplaceAllString(trimmed(h.Doc), "Example: $1")
+	}
+	v = example.ReplaceAllString(v, "Example: $1")
+	switch {
+	case ours == v:
+		t.r.ok("documentation of a module", 1)
+	case ours == "":
+		t.r.skip("documentation of a module: v doc takes comments that are not above it, or the license", 1)
+	case strings.Contains(v, ours):
+		t.r.ok("documentation of a module, among all that v doc takes", 1)
+	case docsOfFolder(filepath.Dir(t.path), ours):
+		t.r.skip("documentation of a module, that another file of it has", 1)
+	default:
+		t.r.bad("documentation of a module", place(t.c, t.path, t.f.Lines(), m.Name.Pos()), "%.200q, V says %.200q", ours, v)
+	}
+}
+
+// docsOfFolder tells if the comments of one of the files of a folder have a text.
+func docsOfFolder(dir, text string) bool {
+	list, _ := filepath.Glob(filepath.Join(dir, "*.v"))
+	return slices.ContainsFunc(list, func(path string) bool {
+		src, err := os.ReadFile(path)
+		return err == nil && strings.Contains(trimmed(ofComment.ReplaceAllString(string(src), "")), text)
+	})
+}
+
+var ofComment = regexp.MustCompile(`(?m)^[ \t]*(?://|/?\*+/?)`)
 
 // member compares the documentation of a field or a value of an enum, about which v doc says
 // nothing, with the comments in the text: those in the lines above, or else the one beside.
