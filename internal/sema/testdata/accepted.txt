@@ -1321,6 +1321,19 @@ fn change(mut rows RowsRef, mut counts Counts) {
 	for _, mut n in counts {
 		n = 2
 		n += 3
+	}
+}
+
+fn main() {
+	mut rows := Rows([[1, 2]!])
+	mut counts := {
+		'a': 1
+	}
+	mut to := Counts(&counts)
+	mut ref := RowsRef(&rows)
+	change(mut ref, mut to)
+	println(rows.len + counts['a'])
+}
 -- without_marks.v --
 enum Color {
 	red
@@ -1348,14 +1361,6 @@ fn table() ![string]int {
 }
 
 fn main() {
-	mut rows := Rows([[1, 2]!])
-	mut counts := {
-		'a': 1
-	}
-	mut to := Counts(&counts)
-	mut ref := RowsRef(&rows)
-	change(mut ref, mut to)
-	println(rows.len + counts['a'])
 	c := chan int{cap 3}
 	s := Size{1 height: 2}
 	mut a, mut b := 1, 2
@@ -1777,6 +1782,7 @@ fn (foo Foo) call(n int) bool {
 
 fn main() {
 	println(Foo{}.call(1))
+}
 -- target_through_a_pointer.v --
 fn main() {
 	unsafe {

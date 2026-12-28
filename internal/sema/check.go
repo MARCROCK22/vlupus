@@ -1275,7 +1275,7 @@ func (c *checker) exprValued(x syntax.Expr, want Type) Type {
 		c.expr(x, want)
 		return c.record(x, Bool)
 	case *syntax.Postfix:
-		if t := c.expr(x, want); t != Void || c.info == nil {
+		if t := c.expr(x, want); t != Void || c.info == nil || x.Op != syntax.Inc && x.Op != syntax.Dec {
 			return t
 		}
 		return c.record(x, c.info.typeOf(x.X)) // r := p++

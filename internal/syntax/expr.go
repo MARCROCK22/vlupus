@@ -1615,10 +1615,15 @@ func (p *parser) compression(c *ComptimeCall) {
 	for p.peek(i).Kind == Comma || p.peek(i).Kind == Dot {
 		i++
 	}
-	if t := p.peek(i); t.Kind == Name && !t.NL && i > 0 {
+	if t := p.peek(i); i > 0 && (t.Kind == Name && !t.NL || t.Kind == RParen && p.peek(i-1).Kind == Dot) {
 		p.i += i - 1
 		start := p.next().Pos
-		id := p.ident()
+		var id *Ident
+		if t.Kind == Name {
+			id = p.ident()
+		} else { // it is not written yet
+			id = &Ident{exprNode{p.missing(p.prevEnd())}, ""}
+		}
 		c.Args = append(c.Args, &EnumVal{exprNode{p.span(start)}, id})
 	}
 	if p.k() != RParen {
