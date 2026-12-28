@@ -568,7 +568,7 @@ fn f(k Kind) string {
 		else { return '' }
 	}
 }
-`, "text", "main.v:5: fn (k Kind) text() string { return 'kind' }\nmain.v:9: \t\treturn k.text()\n? main.v:12"},
+`, "text", "main.v:12: \t\tEnum, Struct { return k.text() }\nmain.v:5: fn (k Kind) text() string { return 'kind' }\nmain.v:6: fn (e Enum) text() string { return 'enum' }\nmain.v:9: \t\treturn k.text()"},
 		{"method in another file than its type", `
 -- shape/json.v --
 module shape
@@ -643,6 +643,24 @@ fn f(k Kind) int {
 	}
 }
 `, "item", "main.v:4: struct List { item Item }\nmain.v:5: struct Maybe { item Item }\nmain.v:9: \t\tList, Maybe { k.item.id() }"},
+		{"field where a branch for several variants reads it", `
+-- main.v --
+type Kind = List | Maybe | Struct
+struct List { elem int }
+struct Maybe { elem int }
+struct Struct { elem int }
+fn f(k Kind) int {
+	return match k {
+		List, Maybe { k.elem| }
+		Struct { k.elem }
+	}
+}
+`, "item", "main.v:2: struct List { item int }\nmain.v:3: struct Maybe { item int }\nmain.v:7: \t\tList, Maybe { k.item }"},
+		{"type parameter with the name of C", `
+-- main.v --
+struct Box[T] { value T }
+fn (b Box[T|]) get() T { return b.value }
+`, "C", "does not always take `C`"},
 		{"type parameter that the receiver has too", `
 -- main.v --
 struct Box[T] { value T }
@@ -893,6 +911,13 @@ pub fn id|() int { return 1 }
 -- lib/testdata/a.v --
 import lib
 fn main() { lib.id() }
+`, 2},
+		{"field that a branch for several variants reads", `
+-- main.v --
+type Kind = List | Maybe
+struct List { elem| int }
+struct Maybe { elem int }
+fn f(k Kind) int { return match k { List, Maybe { k.elem } } }
 `, 2},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

@@ -78,12 +78,18 @@ func uses(ctx context.Context, s *cache.Snapshot, files []string, objs []*sema.O
 		s.Uses(files[i], o.Name, func(n *cache.Names) {
 			for j := range n.Uses {
 				u := &n.Uses[j]
-				if u.Obj == nil || u.Obj.Name != o.Name || !slices.ContainsFunc(objs, u.Obj.Same) {
+				at := syntax.Span{P: u.Span.P + n.By, E: u.Span.E + n.By}
+				var with []*sema.Object
+				if u.Obj == nil {
+					if with = several(s, f, u, at, o.Name); !slices.ContainsFunc(with, func(x *sema.Object) bool { return slices.ContainsFunc(objs, x.Same) }) {
+						continue
+					}
+				} else if u.Obj.Name != o.Name || !slices.ContainsFunc(objs, u.Obj.Same) {
 					continue
 				}
-				if at := (syntax.Span{P: u.Span.P + n.By, E: u.Span.E + n.By}); at != last {
+				if at != last {
 					last = at
-					found[i] = append(found[i], Reference{Location{f, at}, u.Def})
+					found[i] = append(found[i], Reference{Location{f, at}, u.Def, with})
 				}
 			}
 		})
@@ -118,11 +124,21 @@ func uses(ctx context.Context, s *cache.Snapshot, files []string, objs []*sema.O
 	for _, o := range objs {
 		// The branch of a $if that is not for this platform is not analyzed.
 		if l, ok := locate(s, o); ok && slices.Contains(files, l.File.Path) && !slices.ContainsFunc(refs, func(r Reference) bool { return r.Location == l }) {
-			refs = append(refs, Reference{l, true})
+			refs = append(refs, Reference{l, true, nil})
 			unsure = slices.DeleteFunc(unsure, func(x Location) bool { return x == l })
 		}
 	}
 	return refs, unsure
+}
+
+// several returns the members that a use can mean, if it is one of a name that a branch for
+// several types uses, since each of them has it.
+func several(s *cache.Snapshot, f *cache.File, u *sema.Use, at syntax.Span, name string) []*sema.Object {
+	if u.Role != sema.Field && u.Role != sema.Method || sema.Plain(at.Text(f.Text())) != name {
+		return nil
+	}
+	in, off := s.Look(f.Path, at.Pos())
+	return in.SharedAt(off)
 }
 
 // unknown lists the places of a declaration that have the name of o and could mean it, for
@@ -141,7 +157,7 @@ func unknown(in *sema.Info, f *cache.File, d syntax.Stmt, o *sema.Object, asC []
 			members[n.Name] = true
 		case *syntax.Ident:
 			if sema.Plain(n.Name) == o.Name && members[n] == isMember(o) {
-				if u := in.UseAt(n.Pos()); u == nil || u.Obj == nil && (u.Role == sema.Field || u.Role == sema.Method) {
+				if u := in.UseAt(n.Pos()); u == nil || u.Obj == nil && (u.Role == sema.Field || u.Role == sema.Method) && in.SharedAt(n.Pos()) == nil {
 					out = append(out, Location{f, n.Span})
 				}
 			} else if strings.HasSuffix(n.Name, o.Name) && slices.Contains(asC, n.Name) {
@@ -156,7 +172,17 @@ func unknown(in *sema.Info, f *cache.File, d syntax.Stmt, o *sema.Object, asC []
 // Reference is a place that names something.
 type Reference struct {
 	Location
-	Def bool
+	Def  bool
+	with []*sema.Object // all that the name means there, if that is several members
+}
+
+// named returns what the name at off means: several members where a branch for several types
+// uses what each of them has.
+func (v *view) named(off int) []*sema.Object {
+	if u := v.in.UseAt(off); u != nil && u.Obj != nil {
+		return []*sema.Object{u.Obj}
+	}
+	return v.in.SharedAt(off)
 }
 
 // References lists the places in the files under roots that name what is at off.
@@ -165,18 +191,27 @@ func References(ctx context.Context, s *cache.Snapshot, roots []string, path str
 	if v == nil {
 		return nil
 	}
-	u := v.in.UseAt(at)
-	if u == nil || u.Obj == nil || u.Obj.Magic {
+	objs := v.named(at)
+	if len(objs) == 0 || objs[0].Magic {
 		return nil
 	}
-	files := candidates(ctx, s, roots, path, u.Obj, u.Obj.Name)
+	var files []string
+	for _, o := range objs {
+		files = append(files, candidates(ctx, s, roots, path, o, o.Name)...)
+	}
+	slices.Sort(files)
+	files = slices.Compact(files)
 	if len(files) > Many {
 		s = s.Aside()
-		if u = open(s, path).in.UseAt(off); u == nil || u.Obj == nil {
+		if objs = open(s, path).named(off); len(objs) == 0 {
 			return nil
 		}
 	}
-	refs, _ := uses(ctx, s, files, withTwins(s, u.Obj), false)
+	var all []*sema.Object
+	for _, o := range objs {
+		all = append(all, withTwins(s, o)...)
+	}
+	refs, _ := uses(ctx, s, files, all, false)
 	return refs
 }
 
@@ -186,10 +221,7 @@ func Highlight(s *cache.Snapshot, path string, off int) []Reference {
 	if v == nil {
 		return nil
 	}
-	objs := v.in.SharedAt(off)
-	if u := v.in.UseAt(off); u != nil && u.Obj != nil {
-		objs = []*sema.Object{u.Obj}
-	}
+	objs := v.named(off)
 	if len(objs) == 0 {
 		return nil
 	}
@@ -209,22 +241,17 @@ func Highlight(s *cache.Snapshot, path string, off int) []Reference {
 			if at == last || x.Obj != nil && !one(x.Obj) {
 				continue
 			}
-			if x.Obj == nil {
-				if x.Role != sema.Field && x.Role != sema.Method {
-					continue
-				}
-				if in, off := s.Look(path, at.Pos()); !slices.ContainsFunc(in.SharedAt(off), one) {
-					continue
-				}
+			if x.Obj == nil && !slices.ContainsFunc(several(s, v.file, x, at, name), one) {
+				continue
 			}
 			last = at
-			refs = append(refs, Reference{Location{v.file, at}, x.Def && !x.Obj.Magic})
+			refs = append(refs, Reference{Location{v.file, at}, x.Def && !x.Obj.Magic, nil})
 		}
 	})
 	for _, o := range objs {
 		// The branch of a $if that is not for this platform is not analyzed.
 		if l, ok := locate(s, o); ok && l.File == v.file && !slices.ContainsFunc(refs, func(r Reference) bool { return r.Location == l }) {
-			refs = append(refs, Reference{l, true})
+			refs = append(refs, Reference{l, true, nil})
 		}
 	}
 	return refs

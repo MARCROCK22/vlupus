@@ -30,26 +30,31 @@ type Renaming struct {
 // Renameable returns the name at off if it can be changed, or why it cannot.
 func Renameable(s *cache.Snapshot, roots []string, path string, off int) (syntax.Span, string, error) {
 	s = s.Exact()
-	u, err := renameable(s, roots, path, off)
+	at, objs, err := renameable(s, roots, path, off)
 	if err == nil {
-		err = together(s, roots, path, family(context.Background(), s, roots, u.Obj, false))
+		err = together(s, roots, path, family(context.Background(), s, roots, objs, false))
 	}
 	if err != nil {
 		return syntax.Span{}, "", err
 	}
-	return u.Span, u.Obj.Name, nil
+	return at, objs[0].Name, nil
 }
 
-func renameable(s *cache.Snapshot, roots []string, path string, off int) (*sema.Use, error) {
+func renameable(s *cache.Snapshot, roots []string, path string, off int) (syntax.Span, []*sema.Object, error) {
 	v := open(s, path)
 	if v == nil {
-		return nil, errors.New("this file is not part of a module")
+		return syntax.Span{}, nil, errors.New("this file is not part of a module")
 	}
-	u := v.in.UseAt(off)
-	if u == nil || u.Obj == nil {
-		return nil, errors.New("there is no known name here")
+	objs := v.named(off)
+	if len(objs) == 0 {
+		return syntax.Span{}, nil, errors.New("there is no known name here")
 	}
-	return u, stays(s, roots, path, u.Obj)
+	for _, o := range objs {
+		if err := stays(s, roots, path, o); err != nil {
+			return syntax.Span{}, nil, err
+		}
+	}
+	return v.in.UseAt(off).Span, objs, nil
 }
 
 // alias returns the import that gives a module another name, which is o, nil if none does.
@@ -83,6 +88,9 @@ func checkName(o *sema.Object, name string) error {
 		if len(name) != 1 || !upper {
 			return errors.New("the name of a type parameter is a capital letter")
 		}
+		if name == "C" {
+			return errors.New("V does not always take `C` for a type parameter, since it is where the code in C is")
+		}
 		return nil
 	}
 	if o.Kind.IsType() || o.Kind == sema.VariantObj {
@@ -112,28 +120,28 @@ func checkName(o *sema.Object, name string) error {
 // It fails if the program would not mean the same afterwards.
 func Rename(ctx context.Context, s *cache.Snapshot, roots []string, path string, off int, name string) (*Renaming, error) {
 	s = s.Exact()
-	u, err := renameable(s, roots, path, off)
+	_, objs, err := renameable(s, roots, path, off)
 	if err != nil {
 		return nil, err
 	}
-	if err := checkName(u.Obj, name); err != nil {
+	o := objs[0]
+	if err := checkName(o, name); err != nil {
 		return nil, err
 	}
-	if name == u.Obj.Name {
+	if name == o.Name {
 		return &Renaming{}, nil
 	}
 	r := renamer{ctx, s, roots, path, name}
-	out, err := r.rename(family(ctx, s, roots, u.Obj, false))
-	if err != nil && u.Obj.Kind == sema.FieldObj {
+	out, err := r.rename(objs, false)
+	if err != nil && o.Kind == sema.FieldObj {
 		// The field may be read through a sum type, whose variants all have it.
-		if wider, e := r.rename(family(ctx, s, roots, u.Obj, true)); e == nil {
+		if wider, e := r.rename(objs, true); e == nil {
 			out, err = wider, nil
 		}
 	}
 	if err != nil {
 		return nil, err
 	}
-	o := u.Obj
 	test := o.Kind == sema.FnObj && project.IsTest(filepath.Base(o.Unit.Path)) && strings.HasPrefix(name, "test_") && !strings.HasPrefix(o.Name, "test_")
 	if test || special(s.World(s.Config.Target), o, name) {
 		out.Notes = append(out.Notes, fmt.Sprintf("V gives `%s` a meaning of its own and may call it by itself.", name))
@@ -149,8 +157,10 @@ type renamer struct {
 	name  string // the new one
 }
 
-// rename gives all the objects, which share their name, the new one.
-func (r *renamer) rename(all []*sema.Object) (*Renaming, error) {
+// rename gives the objects and their family, which share their name, the new one.
+func (r *renamer) rename(objs []*sema.Object, sums bool) (*Renaming, error) {
+	asked := r
+	all := family(r.ctx, r.s, r.roots, objs, sums)
 	old := all[0].Name
 	v := open(r.s, r.path)
 	var files, affected, asC []string
@@ -179,6 +189,17 @@ func (r *renamer) rename(all []*sema.Object) (*Renaming, error) {
 		r = &renamer{r.ctx, r.s.Aside(), r.roots, r.path, r.name}
 	}
 	refs, doubts := uses(r.ctx, r.s, files, all, true, asC...)
+	more := all
+	for _, ref := range refs {
+		for _, o := range ref.with { // which has to go on being what each of the types has
+			if !slices.ContainsFunc(more, o.Same) {
+				more = append(slices.Clip(more), o)
+			}
+		}
+	}
+	if len(more) > len(all) {
+		return asked.rename(more, sums)
+	}
 	out := &Renaming{Edits: map[*cache.File][]Edit{}, Doubts: doubts}
 	for _, ref := range refs {
 		if text := ref.Span.Text(ref.File.Text()); sema.Plain(text) == old {

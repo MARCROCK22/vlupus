@@ -150,8 +150,7 @@ func links(ctx context.Context, s *cache.Snapshot, roots, files []string, name s
 }
 
 // shared pairs the fields called name of the variants of each sum type that lets
-// them be read without knowing the variant, and those that a branch for several of them
-// reads.
+// them be read without knowing the variant.
 func shared(ctx context.Context, s *cache.Snapshot, roots, files []string, name string) []link {
 	var out []link
 	for _, t := range having(ctx, s, roots, files, name) {
@@ -165,26 +164,15 @@ func shared(ctx context.Context, s *cache.Snapshot, roots, files []string, name 
 			}
 		}
 	}
-	for _, path := range containing(ctx, s, roots, files, name) {
-		in := s.Check(path)
-		if in == nil {
-			continue
-		}
-		for _, all := range in.SharedNamed(name) {
-			for _, o := range all[1:] {
-				out = append(out, link{all[0], o})
-			}
-		}
-	}
 	return out
 }
 
-// family returns o with what must keep the same name: what other platforms have in
-// its place, and the members that let types implement the interfaces they do. With
+// family returns objs with what must keep the same name: what other platforms have in
+// their place, and the members that let types implement the interfaces they do. With
 // sums, also the fields that are read through a sum type.
-func family(ctx context.Context, s *cache.Snapshot, roots []string, o *sema.Object, sums bool) []*sema.Object {
+func family(ctx context.Context, s *cache.Snapshot, roots []string, objs []*sema.Object, sums bool) []*sema.Object {
 	known := map[string][]link{} // by module: each takes part in other programs
-	out := []*sema.Object{o}
+	out := slices.Clone(objs)
 	add := func(x *sema.Object) {
 		if !slices.ContainsFunc(out, x.Same) {
 			out = append(out, x)

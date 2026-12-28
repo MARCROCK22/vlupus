@@ -227,7 +227,7 @@ func (j *renames) letter(path string, off int) string {
 	src := j.s.File(path).Text()
 	var free []string
 	for c := 'A'; c <= 'Z'; c++ {
-		if !cache.Mentions(src, string(c)) {
+		if c != 'C' && !cache.Mentions(src, string(c)) { // V does not always take that one
 			free = append(free, string(c))
 		}
 	}
@@ -257,11 +257,15 @@ func (j *renames) file(path string) {
 	}
 	asked := map[*symbol]bool{}
 	for u := range in.All() {
+		at := j.point(path, u.Span.Pos())
+		if u.Obj == nil {
+			j.several(in, at)
+			continue
+		}
 		x := j.declared(u.Obj)
 		if x == nil {
 			continue
 		}
-		at := j.point(path, u.Span.Pos())
 		if j.use(x.at) == nil {
 			j.r.skip("uses of what is declared in code for another platform", 1, j.place(at)+" "+x.obj.Name)
 			continue
@@ -298,6 +302,34 @@ func (j *renames) file(path string) {
 	}
 }
 
+// several checks a name that a branch for several types uses: it is a member of each of them.
+func (j *renames) several(in *sema.Info, at point) {
+	var all points
+	for _, o := range in.SharedAt(at.at()) {
+		x := j.declared(o)
+		if x == nil || j.use(x.at) == nil {
+			return
+		}
+		if !x.refs.has(at) {
+			j.r.bad("use that is not a reference", j.place(at), "`%s`, declared in %s, in a branch for several types", x.obj.Name, j.place(x.at))
+		}
+		all = append(all, x.refs...)
+	}
+	if len(all) == 0 {
+		return
+	}
+	slices.Sort(all)
+	var list []ide.Location
+	for _, l := range ide.References(context.Background(), j.s, j.roots, j.path(at), at.at()) {
+		list = append(list, l.Location)
+	}
+	if got, want := j.points(list), slices.Compact(all); !slices.Equal(got, want) {
+		j.r.bad("references of what a branch for several types uses", j.place(at), "%d, and %d from the declarations", len(got), len(want))
+		return
+	}
+	j.r.ok("names that a branch for several types uses, with the references of all they mean", 1)
+}
+
 // sameFrom asks for the references from a use.
 func (j *renames) sameFrom(x *symbol, at point) {
 	var list []ide.Location
@@ -330,7 +362,7 @@ func (j *renames) declaration(x *symbol) {
 		if x.refs.has(p) {
 			continue
 		}
-		if u := j.use(p); u == nil || j.declared(u.Obj) == nil {
+		if u := j.use(p); u == nil || j.declared(u.Obj) == nil && len(j.s.Check(j.path(p)).SharedAt(p.at())) == 0 {
 			j.r.bad("edit of something else", j.place(p), "`%s`, declared in %s", x.obj.Name, j.place(x.at))
 		}
 	}
@@ -374,8 +406,12 @@ func (j *renames) renameable(in *sema.Info, path string, off int, ready map[*sym
 	}
 	sp, name, err := ide.Renameable(j.s, j.roots, path, off)
 	if u == nil || u.Obj == nil {
-		if err == nil {
-			j.r.bad("unknown name that can be renamed", j.place(at), "%s", name)
+		all := in.SharedAt(off) // it can be renamed if all that it means can
+		can := len(all) > 0 && !slices.ContainsFunc(all, func(o *sema.Object) bool { x := j.declared(o); return x == nil || x.why != nil })
+		if can != (err == nil) {
+			j.r.bad("prepareRename of a name that is not known, or of several members", j.place(at), "%s %v", name, err)
+		} else if can {
+			j.r.ok("prepareRename that agrees with rename", 1)
 		} else {
 			j.r.ok("prepareRename of a name that is not known", 1)
 		}
