@@ -104,6 +104,10 @@ pub struct Hidden {
 	r &Opts
 }
 
+pub fn hidden() Hidden {
+	return Hidden{&Opts{}}
+}
+
 pub enum Color {
 	red
 	green

@@ -17,6 +17,7 @@ func TestFill(t *testing.T) {
 		"struct Named {\n\tname string\n}\n\nstruct Card {\n\tNamed\n\tside Side\n\tat   &P\n}\n\n" +
 		"struct Many {\n\ta []int\n\tb map[string]P\n\tc ?P\n\td Bits\n\te fn ()\n}\n\n" +
 		"fn count() int {\n\treturn 1\n}\n\nstruct Defaults {\n\ta int = -1\n\tb string = 'x'\n\tc int = count()\n\td Side = .right\n\te int @[deprecated]\n}\n\n" +
+		"type Maybe = ?int\n\nstruct Odd {\n\tn Maybe\n\ts string\n}\n\nstruct Holder {\n\th things.Hidden\n\tn int\n}\n\n" +
 		"union U {\n\ta int\n\tb f64\n}\n\nstruct Box[T] {\n\tv T\n\tn int\n}\n\n@[params]\nstruct Style {\n\tbold bool\n\tsize int\n}\n\n" +
 		"fn draw(s string, o Style) {}\n\nfn plain(p P) {}\n\nfn many(o Many) {}\n\nfn fit[T](v T, o Style) {}\n\n"
 	for _, c := range []struct{ code, title, want string }{
@@ -46,6 +47,9 @@ func TestFill(t *testing.T) {
 		{"m := Many{¦}", "Many", "m := Many{\n\t\ta: []\n\t\tb: {}\n\t\tc: none\n\t\td: Bits.zero()\n\t\te: unsafe { nil }\n\t}"},
 		{"m := Many{ a: [1]¦ }", "Many", "m := Many{\n\t\ta: [1]\n\t\tb: {}\n\t\tc: none\n\t\td: Bits.zero()\n\t\te: unsafe { nil }\n\t}"},
 		{"d := Defaults{¦}", "Defaults", "d := Defaults{ a: -1, b: 'x', d: .right }"},
+		{"o := Odd{¦}", "Odd", "o := Odd{ s: '' }"},
+		{"h := Holder{¦}", "", ""}, // h needs what only its module can give
+		{"h := Holder{ h: things.hidden()¦ }", "Holder", "h := Holder{ h: things.hidden(), n: 0 }"},
 		{"u := U{¦}", "", ""},
 		{"l := []int{¦}", "", ""},
 		{"b := Box[int]{¦}", "Box[int]", "b := Box[int]{ v: 0, n: 0 }"},

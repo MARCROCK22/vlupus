@@ -1,6 +1,7 @@
 package ide
 
 import (
+	"maps"
 	"slices"
 	"strings"
 
@@ -115,6 +116,7 @@ func (v *view) fill(t sema.Type, given []*syntax.Arg, from, to int, path []synta
 			have[sema.Plain(a.Name.Name)] = true
 		}
 	}
+	all := maps.Clone(have) // those that it will have
 	vars := v.variables(path, at)
 	p := v.pen(at)
 	var items []string
@@ -129,8 +131,9 @@ func (v *view) fill(t sema.Type, given []*syntax.Arg, from, to int, path []synta
 			continue
 		}
 		items = append(items, spelled(m)+": "+value)
+		all[m.Name] = true
 	}
-	if len(items) == 0 {
+	if len(items) == 0 || len(w.Needs(pkg, t, all)) > 0 { // V would still refuse it
 		return nil
 	}
 	e := entries(v.in.Unit.File.Src, from, to, given, items)

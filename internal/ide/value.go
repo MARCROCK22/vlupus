@@ -323,7 +323,9 @@ func (p *pen) zero(t sema.Type, depth int) string {
 	case *sema.Fn:
 		return null
 	case *sema.Option:
-		return "none"
+		if t == sema.Type(u) { // V does not take it for an alias
+			return "none"
+		}
 	case *sema.Array:
 		return "[]"
 	case *sema.Map:
