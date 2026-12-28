@@ -169,11 +169,12 @@ func docAbove(f *syntax.File, pos int) string {
 		}
 		line = prev
 	}
-	i := sort.Search(len(f.Comments()), func(i int) bool { return int(f.Comments()[i].Pos) >= line })
+	list := f.Comments() // once: there are more when somebody else fills the file
+	i := sort.Search(len(list), func(i int) bool { return int(list[i].Pos) >= line })
 	var parts []string
 	next := line
 	for i--; i >= 0; i-- {
-		c := f.Comments()[i]
+		c := list[i]
 		gap := src[c.End:next]
 		start := strings.LastIndexByte(src[:c.Pos], '\n') + 1
 		if strings.TrimSpace(gap) != "" || strings.Count(gap, "\n") > 1 || strings.TrimSpace(src[start:c.Pos]) != "" {
@@ -187,9 +188,10 @@ func docAbove(f *syntax.File, pos int) string {
 }
 
 func docAfter(f *syntax.File, end int) string {
-	i := sort.Search(len(f.Comments()), func(i int) bool { return int(f.Comments()[i].Pos) >= end })
-	if i < len(f.Comments()) && strings.Trim(f.Src[end:f.Comments()[i].Pos], " \t,") == "" {
-		return strings.TrimSpace(comment(f.Src[f.Comments()[i].Pos:f.Comments()[i].End]))
+	list := f.Comments()
+	i := sort.Search(len(list), func(i int) bool { return int(list[i].Pos) >= end })
+	if i < len(list) && strings.Trim(f.Src[end:list[i].Pos], " \t,") == "" {
+		return strings.TrimSpace(comment(f.Src[list[i].Pos:list[i].End]))
 	}
 	return ""
 }
