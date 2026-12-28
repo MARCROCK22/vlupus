@@ -611,7 +611,8 @@ func (t *typesOf) matches(ours, v string) (why string, ok bool) {
 		b.WriteString("(.+)")
 		at = to
 	}
-	b.WriteString(regexp.QuoteMeta(v[at:]) + "$")
+	b.WriteString(regexp.QuoteMeta(v[at:]))
+	b.WriteByte('$')
 	got := regexp.MustCompile(b.String()).FindStringSubmatch(ours)
 	if got == nil {
 		return "", false
@@ -840,7 +841,9 @@ func (t *typesOf) signature(o *sema.Object, typ sema.Type) string {
 	bare := *f
 	bare.Params = slices.Clone(f.Params)
 	var b strings.Builder
-	b.WriteString("fn " + o.Name + params(o) + "(")
+	for _, s := range []string{"fn ", o.Name, params(o), "("} {
+		b.WriteString(s)
+	}
 	for i, p := range f.Params {
 		if i > 0 {
 			b.WriteString(", ")
@@ -858,16 +861,10 @@ func (t *typesOf) signature(o *sema.Object, typ sema.Type) string {
 	}
 	b.WriteString(")")
 	if f.Ret != sema.Type(sema.Void) {
-		b.WriteString(" " + sema.Format(f.Ret, nil))
+		b.WriteByte(' ')
+		b.WriteString(sema.Format(f.Ret, nil))
 	}
 	return b.String()
-}
-
-func owner(o *sema.Object) string {
-	if o.Owner == nil {
-		return ""
-	}
-	return o.Owner.Name
 }
 
 // params returns the type parameters of a function as its declaration writes them.
