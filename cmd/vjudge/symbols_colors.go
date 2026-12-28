@@ -185,6 +185,8 @@ func (j *judge) colors(s *session, f *listed, said []answer) {
 			j.bad("colors: none for the declaration of "+kind, j.at(f, at), "%s", f.text(n.span))
 		case !ok && f.plain(n.span, around) != "":
 			j.r.nothing("without a color: "+f.plain(n.span, around), 1)
+		case !ok && unread(around):
+			j.r.skip("without a color in assembly and SQL: symbols-uses tells the words from the names", 1)
 		case !ok && f.foreign(n.from):
 			j.r.skip("names of C and JS that vlupus does not find: names tells who is right", 1)
 		case !ok && said == nil:
@@ -249,14 +251,17 @@ func (f *listed) plain(n span, around string) string {
 		return "letters of a format"
 	case strings.HasPrefix(around, "Attr"), strings.HasPrefix(around, "Ident in Attr"):
 		return "attributes"
-	case strings.HasPrefix(around, "Asm"), strings.HasPrefix(around, "Sql"):
-		return "words of assembly and SQL"
 	case strings.HasPrefix(around, "Ident in ModuleDecl"), strings.HasPrefix(around, "Ident in ImportDecl"):
 		return "paths of modules"
 	case strings.HasPrefix(around, "FnDecl") && strings.HasSuffix(before, "."): // JS.Array.prototype.at
 		return "paths of names of JS"
 	}
 	return ""
+}
+
+// unread reports whether a name is in what vlupus does not analyze.
+func unread(around string) bool {
+	return strings.HasPrefix(around, "Asm") || strings.HasPrefix(around, "Sql")
 }
 
 // foreign reports whether C or JS declares the name at a place.

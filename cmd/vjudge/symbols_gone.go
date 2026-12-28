@@ -34,7 +34,7 @@ type doubt struct {
 	a    *answer
 	tree *syntax.File
 	decl *declarer // for vlupus, nil if it knows none
-	asm  int       // where the assembly that it is in begins, or 0
+	asm  int       // where the assembly or the query that it is in begins, or 0 if V has to look at it
 	in   [3]int    // where its line, its statement and its declaration begin
 	why  string    // how V shows that this is what declares it
 	said string    // what V says when the name is another one that nothing declares
@@ -380,6 +380,10 @@ func (l *lab) settle(w way, list []*doubt) error {
 	return nil
 }
 
+// word reports whether it is a word of assembly or SQL, or a name that vlupus does not read
+// there: only the list of V can tell.
+func (d *doubt) word() bool { return d.asm > 0 && d.decl == nil }
+
 // needed is 0 for what is not a type, and 2 for the types that V itself needs.
 func (d *declarer) needed() int {
 	switch {
@@ -622,7 +626,7 @@ func (j *uses) settleAll(list []*doubt) error {
 	}
 	by := map[program]*task{}
 	for _, d := range list {
-		if d.why != "" {
+		if d.why != "" || d.word() {
 			continue
 		}
 		p := of[j.c.rel(d.f.path)]
@@ -644,7 +648,7 @@ func (j *uses) settleAll(list []*doubt) error {
 
 	tasks = nil
 	for _, d := range list {
-		if d.why != "" || d.said != "" {
+		if d.why != "" || d.said != "" || d.word() {
 			continue
 		}
 		cond := conds(d.f.path, d.tree.PathTo(d.a.off))
@@ -677,7 +681,7 @@ func (j *uses) settleAll(list []*doubt) error {
 
 	tests := map[*doubt][]string{} // generic code is checked when a program uses it
 	for _, d := range list {
-		if d.why == "" && d.said == "" && !project.IsTest(filepath.Base(d.f.path)) && strings.HasPrefix(unseen(d.tree.PathTo(d.a.off)), "generic") {
+		if d.why == "" && d.said == "" && !d.word() && !project.IsTest(filepath.Base(d.f.path)) && strings.HasPrefix(unseen(d.tree.PathTo(d.a.off)), "generic") {
 			tests[d] = j.testing(d)
 		}
 	}
@@ -808,7 +812,7 @@ func (j *uses) doubts(all map[string][]answer) (out []*doubt) {
 			}
 			x.in[0] = strings.LastIndexByte(f.src[:a.off], '\n')
 			for i, n := range tree.PathTo(a.off) {
-				if _, ok := n.(*syntax.Asm); ok {
+				if _, ok := n.(*syntax.Asm); ok || d == nil && unread(around) {
 					x.asm = n.Pos()
 				}
 				if _, ok := n.(syntax.Stmt); ok {
