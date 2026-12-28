@@ -3,7 +3,7 @@ package server
 import (
 	"encoding/json"
 	"strconv"
-	"unicode/utf8"
+	"sync"
 
 	"github.com/MARCROCK22/vlupus/internal/ide"
 	"github.com/MARCROCK22/vlupus/internal/lsp"
@@ -24,13 +24,13 @@ func piecesOf(it *ide.Item) *pieces {
 	if p, ok := it.Encoded.Load().(*pieces); ok {
 		return p
 	}
-	b := quote([]byte(`{"label":`), it.Label)
+	b := lsp.AppendString([]byte(`{"label":`), it.Label)
 	b = strconv.AppendInt(append(b, `,"kind":`...), int64(it.Kind), 10)
 	if it.Detail != "" {
-		b = quote(append(b, `,"detail":`...), it.Detail)
+		b = lsp.AppendString(append(b, `,"detail":`...), it.Detail)
 	}
 	inner := func(s string) string {
-		q := quote(nil, s)
+		q := lsp.AppendString(nil, s)
 		return string(q[1 : len(q)-1])
 	}
 	p := &pieces{head: string(append(b, `,"sortText":"`...)), label: inner(it.Label), snippet: inner(it.Snippet)}
@@ -42,31 +42,8 @@ func piecesOf(it *ide.Item) *pieces {
 	return p
 }
 
-// quote writes a string in JSON.
-func quote(b []byte, s string) []byte {
-	for i := range len(s) {
-		if c := s[i]; c < ' ' || c == '"' || c == '\\' || c >= utf8.RuneSelf {
-			text, _ := json.Marshal(s) // a string cannot fail
-			return append(b, text...)
-		}
-	}
-	b = append(b, '"')
-	b = append(b, s...)
-	return append(b, '"')
-}
-
-func appendRange(b []byte, r lsp.Range) []byte {
-	position := func(p lsp.Position) {
-		b = strconv.AppendUint(append(b, `{"line":`...), uint64(p.Line), 10)
-		b = strconv.AppendUint(append(b, `,"character":`...), uint64(p.Character), 10)
-		b = append(b, '}')
-	}
-	b = append(b, `{"start":`...)
-	position(r.Start)
-	b = append(b, `,"end":`...)
-	position(r.End)
-	return append(b, '}')
-}
+// rooms has the memory of answers that were sent.
+var rooms = sync.Pool{New: func() any { return new([]byte) }}
 
 func complete(c *call, p *lsp.TextDocumentPositionParams) (any, error) {
 	path, off, ok := c.at(p)
@@ -83,12 +60,12 @@ func complete(c *call, p *lsp.TextDocumentPositionParams) (any, error) {
 	c.s.last = list
 	c.s.mu.Unlock()
 	f := c.snap.File(path)
-	edit := `"textEdit":{"range":` + string(appendRange(nil, rangeOf(f, list.Replace))) + `,"newText":"`
+	edit := `"textEdit":{"range":` + string(lsp.AppendRange(nil, rangeOf(f, list.Replace))) + `,"newText":"`
 	plain, snippet := `",`+edit, `","insertTextFormat":2,`+edit
 	data := `,"data":{"list":` + strconv.FormatUint(id, 10) + `,"item":`
 
-	b := make([]byte, 0, 64+256*len(list.Items))
-	b = strconv.AppendBool(append(b, `{"isIncomplete":`...), list.Partial)
+	room := rooms.Get().(*[]byte)
+	b := strconv.AppendBool(append((*room)[:0], `{"isIncomplete":`...), list.Partial)
 	b = append(b, `,"items":[`...)
 	for i, it := range list.Items {
 		if i > 0 {
@@ -109,8 +86,8 @@ func complete(c *call, p *lsp.TextDocumentPositionParams) (any, error) {
 		b = append(b, `"}`...)
 		for j, e := range it.Edits {
 			b = append(b, []string{`,"additionalTextEdits":[`, `,`}[min(j, 1)]...)
-			b = appendRange(append(b, `{"range":`...), rangeOf(f, e.Span))
-			b = quote(append(b, `,"newText":`...), e.New)
+			b = lsp.AppendRange(append(b, `{"range":`...), rangeOf(f, e.Span))
+			b = lsp.AppendString(append(b, `,"newText":`...), e.New)
 			b = append(b, '}')
 		}
 		if len(it.Edits) > 0 {
@@ -118,7 +95,12 @@ func complete(c *call, p *lsp.TextDocumentPositionParams) (any, error) {
 		}
 		b = append(append(append(b, data...), n...), `}}`...)
 	}
-	return json.RawMessage(append(b, `]}`...)), nil
+	b = append(b, `]}`...)
+	c.sent = func() {
+		*room = b
+		rooms.Put(room)
+	}
+	return json.RawMessage(b), nil
 }
 
 func resolve(c *call, p *lsp.CompletionItem) (any, error) {
