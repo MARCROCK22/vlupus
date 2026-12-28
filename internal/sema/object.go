@@ -47,6 +47,7 @@ type Object struct {
 	Lang  string      // "C", "JS" or ""
 	Pub   bool
 	Mut   bool
+	lent  bool // a copy of it is a reference as well; here it does not make objects larger
 	Type  Type // of locals and fields; use World.TypeOf otherwise
 	// Import is the key of the package a ModuleObj stands for, "" if not found.
 	Import string
@@ -61,7 +62,6 @@ type Object struct {
 	// `for mut x in list` are.
 	ref      bool
 	inner    bool      // that reference holds another one, as for a list of pointers
-	lent     bool      // a copy of it is a reference as well
 	captured bool      // the copy that a closure has of a variable
 	near     []*Object // the types declared inside the same function, for a local type
 }
