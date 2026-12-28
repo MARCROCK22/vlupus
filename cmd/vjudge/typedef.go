@@ -108,13 +108,6 @@ func (j *typing) judge(in *typesOf, a answer) (what, detail string) {
 		return none("a module, where V answers about the member that follows")
 	}
 	kind, name := typeShown(a)
-	if as, rest, ok := strings.Cut(name, "."); ok { // V writes the name that the file gives to a module
-		for _, im := range f.Unit().Imports {
-			if im.Name == as {
-				name = im.Path[strings.LastIndexByte(im.Path, '.')+1:] + "." + rest
-			}
-		}
-	}
 	switch {
 	case a.hover == "":
 		return j.byHover(in, a, ours, "", "V shows nothing")
@@ -145,6 +138,13 @@ func (j *typing) judge(in *typesOf, a answer) (what, detail string) {
 	}
 	if want == nil {
 		want = j.find(name, a.def, path)
+		// V can write the name that the file gives to the module.
+		as, rest, _ := strings.Cut(name, ".")
+		for _, im := range f.Unit().Imports {
+			if of := im.Path[strings.LastIndexByte(im.Path, '.')+1:]; im.Name == as && of != as {
+				want = append(want, j.find(of+"."+rest, a.def, path)...)
+			}
+		}
 	}
 	last := lastWord(name)
 	here := filepath.Dir(path)
@@ -186,7 +186,7 @@ func (j *typing) byHover(in *typesOf, a answer, ours *spot, v, why string) (what
 		name = u.Obj.Owner.Name // V shows the sum type too, in `Shape@variant@Circle`
 	} else if text != "" && kind != "module" {
 		a := a
-		a.hover = text
+		a.hover = strings.TrimPrefix(text, "pub ") // as it is written, if V does not see the code
 		_, name = typeShown(a)
 	}
 	last, declared := lastWord(name), []spot(nil)
