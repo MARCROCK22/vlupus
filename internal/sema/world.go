@@ -170,6 +170,14 @@ func (e *env) elsewhere(p *Package, name string) bool {
 	return e.c == nil || e.c.silent() || p == nil || e.w.elsewhere(p, name)
 }
 
+// imported reports whether an import lists a name. If its module lacks it, or is missing,
+// that is said there.
+func (e *env) imported(name string) bool {
+	return slices.ContainsFunc(e.unit.Imports, func(im Import) bool {
+		return slices.ContainsFunc(im.Decl.Syms, func(s *syntax.Ident) bool { return Plain(s.Name) == name })
+	})
+}
+
 // elsewhere reports whether name, which p lacks, is declared by a file of the
 // same directory that is not compiled here. It may have to read all of them.
 func (w *World) elsewhere(p *Package, name string) bool {
@@ -488,7 +496,7 @@ func (e *env) typeName(id *syntax.Ident, args []Type) Type {
 		e.use(id, o)
 		return named(o, args)
 	}
-	if !e.elsewhere(e.pkg, Plain(name)) {
+	if !e.elsewhere(e.pkg, Plain(name)) && !e.imported(Plain(name)) {
 		e.errorf(id, "unknown-type", "unknown type `"+name+"`")
 	}
 	return nil

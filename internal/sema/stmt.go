@@ -414,12 +414,14 @@ func count(n int, what string) string {
 // be used as a T, but a copy of it has the type that v was declared with. So does one of what
 // `$for` goes through.
 func (c *checker) copied(x syntax.Expr, t Type) Type {
-	id, ok := x.(*syntax.Ident)
-	if !ok || c.casts == 0 {
+	if c.casts == 0 {
 		return t
 	}
-	k, ok := c.findCast(Plain(id.Name))
-	if !ok || k.copied {
+	k, ok := c.findCast(path(x))
+	if ok && t == nil && k.t == nil { // one of several types: it is what it was
+		return c.whole(x)
+	}
+	if _, isName := x.(*syntax.Ident); !ok || !isName || k.copied {
 		return t
 	}
 	whole := c.whole(x)

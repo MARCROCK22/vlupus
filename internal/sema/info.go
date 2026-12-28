@@ -492,7 +492,10 @@ func (in *Info) Problems(again []*Info, f func(*Unit, Diag)) {
 	if errs > 0 {
 		return
 	}
-	for _, im := range in.Unit.Imports {
+	for i, im := range in.Unit.Imports {
+		if slices.ContainsFunc(in.Unit.Imports[:i], func(o Import) bool { return o.Path == im.Path && o.Name == im.Name }) {
+			continue // the first has the uses of the one of each branch of a $if
+		}
 		users := sum.users[im.Decl]
 		for _, a := range again {
 			if slices.Contains(a.parts[0].imports, im.Decl) {

@@ -416,7 +416,7 @@ func (c *checker) ident(x *syntax.Ident) Type {
 		}
 		return t
 	}
-	if c.mute > 0 || c.silent() && c.assigned != x || c.w.elsewhere(c.pkg, name) || c.w.elsewhere(c.w.Builtin, name) {
+	if c.mute > 0 || c.silent() && c.assigned != x || c.imported(name) || c.w.elsewhere(c.pkg, name) || c.w.elsewhere(c.w.Builtin, name) {
 		return nil
 	}
 	if c.assigned == x {
