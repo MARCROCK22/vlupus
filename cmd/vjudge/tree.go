@@ -42,7 +42,7 @@ var own = map[string]string{
 	"Unsafe":           "unsafe",
 	"Lock":             "lock rlock , ;",
 	"Spawn":            "go spawn",
-	"Builtin":          "sizeof typeof isreftype __offsetof dump _likely_ _unlikely_ ( ) [ ] ,",
+	"Builtin":          "$ sizeof typeof isreftype __offsetof dump _likely_ _unlikely_ ( ) [ ] ,",
 	"ComptimeCall":     "$ ( ) ,",
 	"Sql":              "*",
 	"MutExpr":          "mut shared static volatile atomic",

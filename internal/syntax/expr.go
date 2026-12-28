@@ -1098,6 +1098,7 @@ func (p *parser) fnLit() Expr {
 
 func (p *parser) builtinExpr() Expr {
 	start := p.pos()
+	p.got(Dollar) // which changes nothing
 	b := &Builtin{Kind: p.next().Kind}
 	if p.k() == LBrack {
 		p.next()
@@ -1131,6 +1132,8 @@ func (p *parser) comptimeExpr() Expr {
 		return p.ifExpr(true, p.block)
 	case KwMatch:
 		return p.matchExpr(true, p.block)
+	case KwTypeOf, KwSizeOf, KwIsRefType, KwOffsetOf, KwDump:
+		return p.builtinExpr()
 	}
 	p.next()
 	c := &ComptimeCall{Name: p.name("a compile-time function")}
