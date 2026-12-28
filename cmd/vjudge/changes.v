@@ -46,7 +46,7 @@ fn main() {
 
 fn write(a &flat.FlatAst, id flat.NodeId, mut out strings.Builder) {
 	n := a.node(id)
-	out.write_string('(${n.kind} ${n.op} ${n.is_mut} ${flat.source_type_name(n.typ)} ${n.value_text()} ${n.generic_params()}')
+	out.write_string('(${n.kind} ${n.op} ${n.is_mut} ${flat.source_type_name(n.typ)} ${n.value_text()} ${n.generic_params()} ${n.generic_constraints()} ${flat.source_type_name(n.enum_backing_type_id())}')
 	for i in 0 .. n.children_count {
 		write(a, a.child(n, i), mut out)
 	}

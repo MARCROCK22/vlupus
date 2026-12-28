@@ -473,10 +473,11 @@ func (b *batch) v(texts []string) (out []parsed, err error) {
 
 // shape writes a tree without the places.
 func shape(f *syntax.File) string {
-	var out strings.Builder
+	var out bytes.Buffer
 	var write func(n syntax.Node)
 	write = func(n syntax.Node) {
 		v := reflect.ValueOf(n).Elem()
+		from := out.Len()
 		out.WriteString("(" + v.Type().Name())
 		switch n := n.(type) {
 		case *syntax.StringLit: // without what is interpolated
@@ -486,9 +487,20 @@ func shape(f *syntax.File) string {
 				at = x.End()
 			}
 			out.WriteString(f.Src[at:n.End()])
+		case *syntax.TupleType:
+			if len(n.Elems) == 1 { // for V (T) is T
+				out.Truncate(from)
+				write(n.Elems[0])
+				return
+			}
 		case *syntax.Attr:
 			if !conditional(f.Src, n) { // V only keeps what the condition gives
-				out.WriteString(strings.NewReplacer(" ", "", ";", "").Replace(n.Text(f.Src)))
+				toks, _, _ := syntax.Tokens(f.Src, n.Pos(), n.End())
+				for _, t := range toks { // and nothing of the marks
+					if t.Kind.IsKeyword() || t.Kind >= syntax.Name && t.Kind <= syntax.Rune {
+						out.WriteString(" " + f.Src[t.Pos:t.End])
+					}
+				}
 			}
 		case *syntax.HashStmt, *syntax.Asm, *syntax.Sql:
 			out.WriteString(n.(interface{ Text(string) string }).Text(f.Src))

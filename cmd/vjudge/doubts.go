@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"fmt"
+	"hash/fnv"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -49,6 +50,7 @@ type program struct {
 	// looks has the declarations that V looks at in a copy, and always what it says about
 	// other places anyway.
 	looks  map[syntax.Stmt]bool
+	values map[syntax.Stmt]bool // it also looks at the values in it
 	always map[said]bool
 }
 
@@ -70,7 +72,7 @@ func (j *changer) ask() error {
 		}
 		key := fmt.Sprint(pkg.Key, t)
 		if programs[key] == nil {
-			programs[key] = &program{s: s, key: pkg.Key, target: t, looks: map[syntax.Stmt]bool{}, always: map[said]bool{}}
+			programs[key] = &program{s: s, key: pkg.Key, target: t, looks: map[syntax.Stmt]bool{}, values: map[syntax.Stmt]bool{}, always: map[said]bool{}}
 		}
 		programs[key].files = append(programs[key].files, f)
 	}
@@ -103,7 +105,7 @@ func (j *changer) ask() error {
 }
 
 // planted is what V refuses in any function that it looks at.
-const planted = "zz_nothing()"
+const planted = "zz_nothing"
 
 // drop takes some doubts out of the files, and leaves the files that still have any.
 func drop(files []*doubtful, gone func(x *doubt) bool) (left []*doubtful) {
@@ -142,7 +144,7 @@ func (j *changer) program(p *program) {
 	says, _ := j.look(p, all)
 	for _, f := range same {
 		for _, x := range f.list {
-			p.looks[x.d] = says[x] == "" || x.planted(says[x])
+			p.looks[x.d] = says[x] == "" || strings.Contains(says[x], planted)
 		}
 	}
 	p.files = drop(p.files, func(x *doubt) bool {
@@ -158,7 +160,7 @@ func (j *changer) program(p *program) {
 }
 
 // unchanged has a copy of each declaration with doubts, but without the changes. Those of
-// functions have what is planted.
+// functions and structs have what is planted.
 func unchanged(files []*doubtful) (out []*doubtful) {
 	for _, f := range files {
 		c := &doubtful{path: f.path, src: f.src}
@@ -168,21 +170,18 @@ func unchanged(files []*doubtful) (out []*doubtful) {
 				continue
 			}
 			done[x.d] = true
-			same := change{at: x.d.End(), end: x.d.End()}
-			if d, ok := x.d.(*syntax.FnDecl); ok {
-				at := int(d.Body.P) + 1
-				same = change{planted, at, at, " " + planted + "\n"}
+			at, text := x.d.End(), ""
+			switch d := x.d.(type) {
+			case *syntax.FnDecl:
+				at, text = int(d.Body.P)+1, " "+planted+"()\n"
+			case *syntax.StructDecl:
+				at, text = at-1, "\nzz_planted int = "+planted+"()\n"
 			}
-			c.list = append(c.list, &doubt{change: same, d: x.d})
+			c.list = append(c.list, &doubt{change: change{at: at, end: at, text: text}, d: x.d})
 		}
 		out = append(out, c)
 	}
 	return out
-}
-
-// planted reports whether V says in a copy what it has to, because of what is planted.
-func (x *doubt) planted(msg string) bool {
-	return x.what == planted && strings.Contains(msg, "zz_nothing")
 }
 
 // control lets V check the declarations without the changes, to know which ones it looks at,
@@ -195,7 +194,9 @@ func (j *changer) control(p *program) {
 		clear(p.looks)
 		files = drop(files, func(x *doubt) bool {
 			msg := says[x]
-			p.looks[x.d] = x.planted(msg) || msg == "" && x.what != planted
+			p.values[x.d] = strings.Contains(msg, planted)
+			_, isFn := x.d.(*syntax.FnDecl)
+			p.looks[x.d] = p.values[x.d] || msg == "" && !isFn
 			gone := msg != "" && !p.looks[x.d]
 			again = again || gone
 			return gone
@@ -301,7 +302,7 @@ func (j *changer) decide(p *program, files []*doubtful) {
 			p.hear(files) // without those that V refuses
 			for _, f := range files {
 				for _, x := range f.list {
-					j.accepted(x)
+					j.accepted(p, x)
 				}
 			}
 			return
@@ -329,10 +330,13 @@ func halves(files []*doubtful, n int) (one, other []*doubtful) {
 	return one, other
 }
 
-func (j *changer) accepted(x *doubt) {
+func (j *changer) accepted(p *program, x *doubt) {
+	_, isStruct := x.d.(*syntax.StructDecl)
 	switch {
 	case x.group != "":
 		j.bad("V accepts "+x.group, x.place, "%s", x.shown)
+	case x.ours != "" && isStruct && !p.values[x.d]:
+		j.skip("V does not look at the values in a struct that nothing uses", 1)
 	case x.ours != "":
 		j.bad("V accepts "+x.what+": "+different.ReplaceAllString(x.ours, "_"), x.place, "%s", x.shown)
 	default:
@@ -340,13 +344,17 @@ func (j *changer) accepted(x *doubt) {
 	}
 }
 
-// write returns the file with its copies.
+// write returns the file with its copies. There is a function after each one, for V to
+// notice that the copy is not closed.
 func (f *doubtful) write() string {
 	var b strings.Builder
 	b.WriteString(f.src + "\n\n")
 	line := strings.Count(f.src, "\n") + 3
+	h := fnv.New32a()
+	h.Write([]byte(f.path))
 	for i, x := range f.list {
 		text, _ := copyOf(f.src, x.d, x.change, i)
+		text += fmt.Sprintf("\n\nfn zz_end%d_%d() {\n}", h.Sum32(), i)
 		x.from = line
 		line += strings.Count(text, "\n") + 2
 		x.to = line - 1
