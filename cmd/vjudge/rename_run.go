@@ -75,7 +75,7 @@ func (t *trial) run(trees []*tree) error {
 		}
 	}
 	close(failed)
-	t.until = time.Now().Add(patience)
+	t.until = time.Now().Add(searching)
 	return each(func(w *tree) error {
 		for rel := range failed {
 			if err := w.examine(rel); err != nil {
@@ -114,7 +114,7 @@ func (t *tree) tested(root string, tests []string, limit time.Duration) (ended m
 // as the JSON that it reads or how it expects a struct to be printed. It passes when all
 // that has that name gets the same new one, and the texts too.
 func (t *tree) examine(rel string) (err error) {
-	p := build{t.flags(rel), []string{rel}}
+	p := built{t.flags(rel), []string{rel}}
 	began := time.Now()
 	if was, _ := t.tested(t.c.root, p.of, 3*time.Minute); was[rel] != "OK" {
 		t.r.skip("tests that fail as they are", 1, rel)
@@ -130,7 +130,7 @@ func (t *tree) examine(rel string) (err error) {
 		}
 	}()
 	out := ""
-	try := func(on func(change) bool) bool {
+	try := func(on func(swap) bool) bool {
 		if err == nil {
 			err = t.set(files, on)
 		}
@@ -154,7 +154,7 @@ func (t *tree) examine(rel string) (err error) {
 	inTexts := t.same
 	t.same, t.texts = nil, nil
 	left := map[*symbol]part{}
-	on := func(ch change) bool {
+	on := func(ch swap) bool {
 		l := left[ch.x]
 		return t.sound(ch) && inTexts[ch.x.obj.Name] == nil && (l == nothing || l == doubts && !ch.doubt)
 	}
@@ -167,7 +167,7 @@ func (t *tree) examine(rel string) (err error) {
 		x := t.search(files, on, try)
 		inCode := x != nil && t.same[x.obj.Name] == nil && t.inTexts(x, files)
 		switch {
-		case inCode && try(func(ch change) bool { return t.first(ch.x) == x && t.sound(ch) }):
+		case inCode && try(func(ch swap) bool { return t.first(ch.x) == x && t.sound(ch) }):
 			t.r.ok("tests that pass when the new name is also in the texts of the program: "+kinds[x.obj.Kind], 1)
 		case x == nil:
 			t.r.bad("test that fails with no name to blame", rel+":1:1", "%s", said)
@@ -228,7 +228,7 @@ func (t *tree) rewrite(rel string, files, in []string, sure bool) {
 			}
 		}
 	}
-	t.same, t.texts = map[string]*symbol{}, map[string][]change{}
+	t.same, t.texts = map[string]*symbol{}, map[string][]swap{}
 	t.said(rel, sure, func(at int, word string) {
 		if old[word] != nil {
 			t.same[word] = old[word]
@@ -237,7 +237,7 @@ func (t *tree) rewrite(rel string, files, in []string, sure bool) {
 	for _, f := range in {
 		t.said(f, sure, func(at int, word string) {
 			if x := t.same[word]; x != nil {
-				t.texts[f] = append(t.texts[f], change{int32(at), int32(at + len(word)), x, false})
+				t.texts[f] = append(t.texts[f], swap{int32(at), int32(at + len(word)), x, false})
 			}
 		})
 	}
@@ -248,13 +248,13 @@ func (t *tree) rewrite(rel string, files, in []string, sure bool) {
 // text may be the key of several structs in JSON. It reports whether there is any.
 func (t *tree) inTexts(x *symbol, files []string) (found bool) {
 	if t.same == nil {
-		t.same, t.texts = map[string]*symbol{}, map[string][]change{}
+		t.same, t.texts = map[string]*symbol{}, map[string][]swap{}
 	}
 	for _, f := range files {
 		t.said(f, true, func(at int, word string) {
 			if word == x.obj.Name {
 				t.same[word], found = x, true
-				t.texts[f] = append(t.texts[f], change{int32(at), int32(at + len(word)), x, false})
+				t.texts[f] = append(t.texts[f], swap{int32(at), int32(at + len(word)), x, false})
 			}
 		})
 	}

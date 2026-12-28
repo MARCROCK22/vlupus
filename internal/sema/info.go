@@ -1,9 +1,11 @@
 package sema
 
 import (
+	"fmt"
 	"iter"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"slices"
 	"sort"
 	"strings"
@@ -137,7 +139,8 @@ func (in *Info) Again(was *syntax.FnDecl, u *Unit) *Info {
 	return out
 }
 
-// get checks the declaration if nobody has.
+// get checks the declaration if nobody has. If that fails once it always does: with half of
+// what is known, something that is used would seem not to be.
 func (p *part) get() *part {
 	p.once.Do(func() {
 		in := p.in
@@ -154,6 +157,9 @@ func (p *part) get() *part {
 		slices.SortStableFunc(p.diags, func(a, b Diag) int { return int(a.Span.P - b.Span.P) })
 		p.done.Store(true)
 	})
+	if !p.done.Load() {
+		panic(fmt.Sprintf("checking a declaration of %s failed before", p.in.Unit.Path))
+	}
 	return p
 }
 
@@ -199,6 +205,7 @@ func checked(parts []*part) []*part {
 		}
 	}
 	var next atomic.Int64
+	var failure atomic.Value
 	var wg sync.WaitGroup
 	work := func() {
 		for i := next.Add(1) - 1; i < int64(len(parts)); i = next.Add(1) - 1 {
@@ -207,13 +214,19 @@ func checked(parts []*part) []*part {
 	}
 	for range min(left/4, runtime.GOMAXPROCS(0)-1) {
 		wg.Go(func() {
-			// What fails here fails again below, where the caller can recover.
-			defer func() { _ = recover() }()
+			defer func() {
+				if r := recover(); r != nil {
+					failure.CompareAndSwap(nil, fmt.Sprintf("%v\n%s", r, debug.Stack()))
+				}
+			}()
 			work()
 		})
 	}
 	work()
 	wg.Wait()
+	if r := failure.Load(); r != nil {
+		panic(r) // where the caller can recover
+	}
 	return parts
 }
 

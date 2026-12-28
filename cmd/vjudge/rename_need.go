@@ -67,7 +67,7 @@ func (j *renames) needed() error {
 			}
 		}
 	})
-	t := &trial{renames: j, changes: map[string][]change{}, named: map[string]*symbol{}}
+	t := &trial{renames: j, changes: map[string][]swap{}, named: map[string]*symbol{}}
 	work := make(chan *symbol, len(list))
 	for _, x := range list {
 		what := "names that the compiler has"
@@ -83,7 +83,7 @@ func (j *renames) needed() error {
 		}
 		for _, p := range x.refs {
 			rel := j.c.rel(j.path(p))
-			t.changes[rel] = append(t.changes[rel], change{int32(p.at()), int32(p.at() + len(j.written(p))), x, false})
+			t.changes[rel] = append(t.changes[rel], swap{int32(p.at()), int32(p.at() + len(j.written(p))), x, false})
 		}
 		work <- x
 	}
@@ -130,7 +130,7 @@ func (t *trial) need(dir string, work <-chan *symbol) error {
 		for _, p := range x.refs {
 			files = append(files, t.c.rel(t.path(p)))
 		}
-		if err := w.set(files, func(ch change) bool { return ch.x == x }); err != nil {
+		if err := w.set(files, func(ch swap) bool { return ch.x == x }); err != nil {
 			return err
 		}
 		what := "names that the compiler has, without which "
@@ -142,7 +142,7 @@ func (t *trial) need(dir string, work <-chan *symbol) error {
 		} else {
 			t.r.skip(what+"some tests pass: "+kind, 1, t.place(x.at)+" "+x.why.Error())
 		}
-		if err := w.set(files, func(change) bool { return false }); err != nil {
+		if err := w.set(files, func(swap) bool { return false }); err != nil {
 			return err
 		}
 	}

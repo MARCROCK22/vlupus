@@ -27,7 +27,7 @@ import (
 // checks the programs with all the new names at once, in rename_v.go.
 func init() {
 	tracks["rename"] = func(c *corpus, r *report) error {
-		c.share()
+		c.level()
 		debug.SetGCPercent(300) // most of what there is stays
 		debug.SetMemoryLimit(10 << 30)
 		ide.Many = len(c.all) // everything is asked about many times

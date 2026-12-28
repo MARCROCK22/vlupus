@@ -184,7 +184,7 @@ func plainCandidates(s *cache.Snapshot, roots []string, path string, o *sema.Obj
 		}
 	}
 	for _, f := range s.Sources(roots) {
-		private := !o.Pub && (o.Kind == sema.FnObj || o.Kind == sema.ConstObj || o.Kind == sema.GlobalObj)
+		private := !o.Pub && o.Lang == "" && !everywhere(s, o) && (o.Kind == sema.FnObj || o.Kind == sema.ConstObj || o.Kind == sema.GlobalObj)
 		if !private || project.IsTest(filepath.Base(f)) {
 			files = append(files, f)
 		}
@@ -438,6 +438,80 @@ func TestGraphOfV(t *testing.T) {
 			}
 		}
 		t.Logf("%s: %d candidates, %d related", tt.word, len(candidates), len(related))
+	}
+}
+
+// TestBuiltinGone looks for problems when V has lost its builtin module, or most of it.
+func TestBuiltinGone(t *testing.T) {
+	const main = "\n-- main.v --\nfn main() {\n\tprintln([]string{}.len)\n}\n"
+	for _, archive := range []string{main, main + "-- vlib/builtin/bare.v --\nmodule builtin\n\nfn start() {}\n"} {
+		root := vtest.Write(t, archive)
+		cfg := vtest.Config()
+		cfg.VRoot = root
+		if list := ide.Diagnostics(cache.New(cfg), filepath.Join(root, "main.v")); len(list) > 0 {
+			t.Errorf("%v, want nothing", list)
+		}
+	}
+}
+
+// TestUsesOfWhatIsNotPub asks from each place for the uses of what other modules see
+// although it is not pub: the names of C, and those of builtin.
+func TestUsesOfWhatIsNotPub(t *testing.T) {
+	root := vtest.Write(t, `
+-- vlib/builtin/builtin.v --
+module builtin
+
+fn walk() {}
+-- vlib/builtin/bare/bare.v --
+module builtin
+
+fn start() {
+	walk()
+}
+-- vlib/gfx/gfx.v --
+module gfx
+
+fn C.query(n int) int
+
+pub fn ask() int {
+	return C.query(1)
+}
+-- one/one.v --
+module main
+
+import gfx
+
+fn main() {
+	C.query(gfx.ask())
+}
+-- two/two.v --
+module main
+
+import gfx
+
+fn main() {
+	C.query(gfx.ask())
+}
+`)
+	cfg := vtest.Config()
+	cfg.VRoot = root
+	s := cache.New(cfg)
+	for word, want := range map[string][]string{
+		"walk(":  {"vlib/builtin/bare/bare.v", "vlib/builtin/builtin.v"},
+		"query(": {"one/one.v", "two/two.v", "vlib/gfx/gfx.v", "vlib/gfx/gfx.v"},
+	} {
+		for _, from := range want {
+			path := filepath.Join(root, filepath.FromSlash(from))
+			var got []string
+			for _, r := range ide.References(context.Background(), s, []string{root}, path, strings.Index(s.File(path).Text(), word)) {
+				rel, _ := filepath.Rel(root, r.File.Path)
+				got = append(got, filepath.ToSlash(rel))
+			}
+			slices.Sort(got)
+			if !slices.Equal(got, want) {
+				t.Errorf("%s) from %s is in %v, want %v", word, from, got, want)
+			}
+		}
 	}
 }
 

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"cmp"
 	"fmt"
 	"hash/fnv"
 	"io/fs"
@@ -55,42 +54,58 @@ func open(root, shard string, exts ...string) (*corpus, error) {
 	return c, err
 }
 
-// share changes the files of this part for others, for all the parts to have as much to do.
+// level changes the files of this part for others, for all the parts to have as much to do.
 // Those of a big folder are not all in the same one.
-func (c *corpus) share() {
-	folders, sizes := map[string]int64{}, map[string]int64{}
-	var total int64
+func (c *corpus) level() {
+	sizes := map[string]int{} // of the files and of the folders
+	total := 0
 	for _, f := range c.all {
 		if info, err := os.Stat(f); err == nil {
-			sizes[f] = info.Size()
+			sizes[f] = int(info.Size())
 		}
 		if project.IsTest(f) {
 			sizes[f] += 4 << 10 // it has to run too
 		}
-		folders[filepath.Dir(f)] += sizes[f]
+		sizes[filepath.Dir(f)] += sizes[f]
 		total += sizes[f]
 	}
 	units := map[string][]string{}
 	for _, f := range c.all {
 		unit := filepath.Dir(f)
-		if folders[unit] > total/int64(4*c.parts) {
+		if sizes[unit] > total/int(4*c.parts) {
 			unit = f
-			folders[f] = sizes[f]
 		}
 		units[unit] = append(units[unit], f)
 	}
 	c.files = nil
-	load := make([]int64, c.parts)
-	for _, unit := range slices.SortedFunc(maps.Keys(units), func(a, b string) int {
-		return cmp.Or(cmp.Compare(folders[b], folders[a]), cmp.Compare(a, b))
-	}) {
-		i := slices.Index(load, slices.Min(load))
-		load[i] += folders[unit]
-		if i == int(c.part) {
-			c.files = append(c.files, units[unit]...)
-		}
+	for _, unit := range share(c, slices.Sorted(maps.Keys(units)), func(unit string) int { return sizes[unit] }) {
+		c.files = append(c.files, units[unit]...)
 	}
 	slices.Sort(c.files)
+}
+
+// share returns the jobs of this part when they are divided by how much work each one is.
+func share[T any](c *corpus, jobs []T, work func(T) int) (own []T) {
+	type job struct{ n, work int }
+	list := make([]job, len(jobs))
+	for i, j := range jobs {
+		list[i] = job{i, work(j)}
+	}
+	slices.SortStableFunc(list, func(a, b job) int { return b.work - a.work })
+	load := make([]int, c.parts)
+	var mine []int
+	for _, j := range list {
+		least := slices.Index(load, slices.Min(load))
+		load[least] += j.work
+		if least == int(c.part) {
+			mine = append(mine, j.n)
+		}
+	}
+	slices.Sort(mine)
+	for _, n := range mine {
+		own = append(own, jobs[n])
+	}
+	return own
 }
 
 func (c *corpus) rel(path string) string {

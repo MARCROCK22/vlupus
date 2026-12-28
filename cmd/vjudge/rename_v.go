@@ -21,28 +21,28 @@ import (
 	"github.com/MARCROCK22/vlupus/internal/project"
 )
 
-// change is a place where a new name goes.
-type change struct {
+// swap is a place where a new name goes.
+type swap struct {
 	at, to int32
 	x      *symbol
 	doubt  bool // the server only tells to look there
 }
 
-// build is something that V checks at once.
-type build struct {
+// built is something that V checks at once.
+type built struct {
 	flags string
 	of    []string // relative to the root
 }
 
-func (p build) String() string {
+func (p built) String() string {
 	return strings.TrimSpace(p.flags + " " + strings.Join(p.of[:min(3, len(p.of))], " "))
 }
 
 // trial has V check the programs of the files with every new name in them.
 type trial struct {
 	*renames
-	changes map[string][]change // by file, relative to the root
-	pages   []string            // those of the files that are not V code, as the templates
+	changes map[string][]swap // by file, relative to the root
+	pages   []string          // those of the files that are not V code, as the templates
 	named   map[string]*symbol
 	mu      sync.Mutex
 	broken  []broken  // what V does not take
@@ -75,14 +75,14 @@ type tree struct {
 	// same has what others change with, by its old name, while a test with that name in a
 	// text is looked into, and texts where to write the new one, by file.
 	same  map[string]*symbol
-	texts map[string][]change
+	texts map[string][]swap
 }
 
-// patience is how long it looks for what breaks programs, and then for what breaks tests.
-const patience = time.Hour
+// searching is how long it looks for what breaks programs, and then for what breaks tests.
+const searching = time.Hour
 
 func (j *renames) compile() error {
-	t := &trial{renames: j, changes: map[string][]change{}, named: map[string]*symbol{}, until: time.Now().Add(patience)}
+	t := &trial{renames: j, changes: map[string][]swap{}, named: map[string]*symbol{}, until: time.Now().Add(searching)}
 	for _, x := range merge(j.leaders()) {
 		if x.name != "" && len(x.name) > 1 {
 			t.named[x.name] = x
@@ -90,14 +90,14 @@ func (j *renames) compile() error {
 		for i, list := range []points{x.edits, x.doubts} {
 			for _, p := range list {
 				rel := j.c.rel(j.path(p))
-				t.changes[rel] = append(t.changes[rel], change{int32(p.at()), int32(p.at() + len(j.written(p))), x, i == 1})
+				t.changes[rel] = append(t.changes[rel], swap{int32(p.at()), int32(p.at() + len(j.written(p))), x, i == 1})
 			}
 		}
 	}
 	for rel, list := range t.changes {
-		slices.SortFunc(list, func(a, b change) int { return int(a.at - b.at) })
-		last := change{to: -1}
-		t.changes[rel] = slices.DeleteFunc(list, func(ch change) bool {
+		slices.SortFunc(list, func(a, b swap) int { return int(a.at - b.at) })
+		last := swap{to: -1}
+		t.changes[rel] = slices.DeleteFunc(list, func(ch swap) bool {
 			twice := ch.at < last.to
 			if twice && ch.x != last.x {
 				j.r.bad("name that two renames change", j.place(j.point(filepath.Join(j.c.root, rel), int(ch.at))), "that of `%s` in %s and that of `%s` in %s", last.x.obj.Name, j.place(last.x.at), ch.x.obj.Name, j.place(ch.x.at))
@@ -230,7 +230,7 @@ func (t *tree) plant() error {
 		return err
 	}
 	const file = "vlib/strings/builder.c.v"
-	p := build{"-shared", []string{"vlib/strings"}}
+	p := built{"-shared", []string{"vlib/strings"}}
 	if ok, out, _ := t.check(t.dir, p); !ok {
 		return fmt.Errorf("V does not take its own code: %s", out)
 	}
@@ -248,7 +248,7 @@ func (t *tree) plant() error {
 func (t *trial) changed() []string { return slices.Collect(maps.Keys(t.changes)) }
 
 // sound chooses all the changes but those that V does not take.
-func (t *tree) sound(ch change) bool {
+func (t *tree) sound(ch swap) bool {
 	left := t.left[ch.x]
 	return left == nothing || left == doubts && !ch.doubt
 }
@@ -278,14 +278,14 @@ func (t *tree) write(rel, text string) error {
 }
 
 // set gives some files the changes that a function chooses.
-func (t *tree) set(files []string, on func(change) bool) error {
+func (t *tree) set(files []string, on func(swap) bool) error {
 	for _, rel := range files {
 		var b strings.Builder
 		h := fnv.New64a()
 		src, at, some := "", int32(0), false
 		list := t.changes[rel]
 		if texts := t.texts[rel]; len(texts) > 0 {
-			list = slices.SortedFunc(slices.Values(slices.Concat(list, texts)), func(a, b change) int { return int(a.at - b.at) })
+			list = slices.SortedFunc(slices.Values(slices.Concat(list, texts)), func(a, b swap) int { return int(a.at - b.at) })
 		}
 		for _, ch := range list {
 			if !on(ch) || ch.at < at {
@@ -324,7 +324,7 @@ func (t *tree) set(files []string, on func(change) bool) error {
 }
 
 // check asks V about a program, and which files it has.
-func (t *tree) check(root string, p build) (ok bool, out string, files []string) {
+func (t *tree) check(root string, p built) (ok bool, out string, files []string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	list := t.dir + ".files"
@@ -383,7 +383,7 @@ func (j *renames) flags(rel string) string {
 }
 
 // programs lists what V can check in a folder.
-func (j *renames) programs(dir string, files []string) (out []build) {
+func (j *renames) programs(dir string, files []string) (out []built) {
 	tests := map[string][]string{}
 	modules := map[string]bool{}
 	for _, rel := range files {
@@ -393,24 +393,24 @@ func (j *renames) programs(dir string, files []string) (out []build) {
 		case project.IsTest(name):
 			tests[flags] = append(tests[flags], rel)
 		case u.Program || filepath.Ext(name) == ".vsh":
-			out = append(out, build{flags, []string{rel}})
+			out = append(out, built{flags, []string{rel}})
 		default:
 			modules[flags] = true
 		}
 	}
 	for _, flags := range slices.Sorted(maps.Keys(modules)) {
-		out = append(out, build{strings.TrimSpace(flags + " -shared"), []string{dir}})
+		out = append(out, built{strings.TrimSpace(flags + " -shared"), []string{dir}})
 	}
 	for _, flags := range slices.Sorted(maps.Keys(tests)) {
 		for list := range slices.Chunk(tests[flags], 16) {
-			out = append(out, build{flags, list})
+			out = append(out, built{flags, list})
 		}
 	}
 	return out
 }
 
 // hosts lists programs that V builds with the files of a folder that nothing imports.
-func hosts(dir string) (out []build) {
+func hosts(dir string) (out []built) {
 	var flags []string
 	if system, ok := strings.CutSuffix(filepath.Base(dir), "_bare"); ok {
 		flags = []string{"-freestanding -d vlibc -os " + system, "-d vlibc -os " + system}
@@ -418,7 +418,7 @@ func hosts(dir string) (out []build) {
 		flags = []string{"-profile out", "-live", "-sharedlive", "-trace-calls"}
 	}
 	for _, f := range flags {
-		out = append(out, build{f, []string{"examples/hello_world.v"}})
+		out = append(out, built{f, []string{"examples/hello_world.v"}})
 	}
 	return out
 }
@@ -437,7 +437,7 @@ func (t *tree) folder(dir string, files []string) error {
 			alone = true
 			for _, rel := range files { // those that no program of the folder has
 				if !taken[rel] && why[rel] == "" && !project.IsTest(filepath.Base(rel)) {
-					todo = append(todo, build{strings.TrimSpace(t.platform(filepath.Base(rel)) + " -shared"), []string{rel}})
+					todo = append(todo, built{strings.TrimSpace(t.platform(filepath.Base(rel)) + " -shared"), []string{rel}})
 				}
 			}
 			if i == len(todo) {
@@ -457,7 +457,7 @@ func (t *tree) folder(dir string, files []string) error {
 		}
 		if !ok && len(p.of) > 1 {
 			for _, rel := range p.of {
-				todo = slices.Insert(todo, i+1, build{p.flags, []string{rel}})
+				todo = slices.Insert(todo, i+1, built{p.flags, []string{rel}})
 			}
 		} else if !ok && why[p.of[0]] == "" {
 			why[p.of[0]] = reason
@@ -491,7 +491,7 @@ func (t *tree) folder(dir string, files []string) error {
 
 // accepts reports whether V takes a program with the new names, and what files it has. If
 // it does not, the reason is what V says about the program as it was.
-func (t *tree) accepts(p build) (ok bool, files []string, reason string, err error) {
+func (t *tree) accepts(p built) (ok bool, files []string, reason string, err error) {
 	if err := t.learn(); err != nil {
 		return false, nil, "", err
 	}
@@ -518,9 +518,9 @@ func firstError(out string) string {
 }
 
 // blame looks for the new names that make V refuse a program, until it takes the others.
-func (t *tree) blame(p build, files []string, out string) (ok bool, err error) {
+func (t *tree) blame(p built, files []string, out string) (ok bool, err error) {
 	files = append(files, t.pages...)
-	try := func(on func(change) bool) bool {
+	try := func(on func(swap) bool) bool {
 		if err == nil {
 			err = t.set(files, on)
 		}
@@ -528,7 +528,7 @@ func (t *tree) blame(p build, files []string, out string) (ok bool, err error) {
 		return ok
 	}
 	alone := func(x *symbol, left part) bool {
-		return try(func(ch change) bool { return ch.x == x && (left == nothing || !ch.doubt) })
+		return try(func(ch swap) bool { return ch.x == x && (left == nothing || !ch.doubt) })
 	}
 	for err == nil {
 		if time.Now().After(t.until) {
@@ -609,7 +609,7 @@ func firstLine(out string) string {
 }
 
 // search finds by halves, among some changes, a name that makes a program fail.
-func (t *tree) search(files []string, among func(change) bool, try func(func(change) bool) bool) *symbol {
+func (t *tree) search(files []string, among func(swap) bool, try func(func(swap) bool) bool) *symbol {
 	var all []*symbol
 	seen := map[*symbol]bool{}
 	for _, rel := range files {
@@ -620,12 +620,12 @@ func (t *tree) search(files []string, among func(change) bool, try func(func(cha
 			}
 		}
 	}
-	first := func(n int) func(change) bool {
+	first := func(n int) func(swap) bool {
 		set := map[*symbol]bool{}
 		for _, x := range all[:n] {
 			set[x] = true
 		}
-		return func(ch change) bool { return set[t.first(ch.x)] && among(ch) }
+		return func(ch swap) bool { return set[t.first(ch.x)] && among(ch) }
 	}
 	if try(first(len(all))) {
 		return nil
