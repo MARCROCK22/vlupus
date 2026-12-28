@@ -330,10 +330,12 @@ fn main() {
 	println(g())
 }
 -- fixes --
-* Make `g` return `?int`
+* Make `g` return `?int` (and 1 more change)
 main.v
 -fn g() int {
 +fn g() ?int {
+-	println(g())
++	println(g()?)
 * Handle it with `or { panic('no value') }`
 main.v
 -	return f()
@@ -1728,14 +1730,125 @@ fn main() {
 	println(work())
 }
 -- fixes --
-** Propagate it with `?`
+* Make `work` return `?int` (and 1 more change)
 main.v
--	return a.n
-+	return a?.n
+-fn work() int {
+-	a := find()
++fn work() ?int {
++	a := find()?
+-	println(work())
++	println(work()?)
 * Handle it with `or { panic('no value') }`
 main.v
--	return a.n
-+	return a or { panic('no value') }.n
+-	a := find()
++	a := find() or { panic('no value') }
+
+=== option that is used in several places
+-- main.v --
+struct Aa {
+	n int
+}
+
+fn find() ?Aa {
+	return Aa{1}
+}
+
+fn work() ?int {
+	a := find()
+	println(a.n)
+	b := find()
+	if b != none {
+		println(b.n)
+	}
+	c := find()
+	println(c.n)
+	d := c or { Aa{2} }
+	return a.n + d.n
+}
+
+fn main() {
+	println(work()?)
+}
+-- fixes --
+** Propagate it with `?`
+main.v
+-	a := find()
++	a := find()?
+* Handle it with `or { panic('no value') }`
+main.v
+-	a := find()
++	a := find() or { panic('no value') }
+** Propagate it with `?`
+main.v
+-	println(c.n)
++	println(c?.n)
+* Handle it with `or { panic('no value') }`
+main.v
+-	println(c.n)
++	println(c or { panic('no value') }.n)
+
+=== cast to an option
+-- main.v --
+fn main() {
+	n := ?int(1)!
+	println(n)
+}
+-- fixes --
+** Remove the `!`
+main.v
+-	n := ?int(1)!
++	n := ?int(1)
+
+=== error at the end of an or
+-- main.v --
+fn close() ! {
+	return
+}
+
+fn find() ?int {
+	return 1
+}
+
+fn done() ? {
+	return
+}
+
+fn main() {
+	find() or {
+		println('none')
+		close()
+	}
+	done() or { close() }
+}
+-- fixes --
+** Propagate it with `!`
+main.v
+-		close()
++		close()!
+* Handle it with `or { panic(err) }`
+main.v
+-		close()
++		close() or { panic(err) }
+* Handle it with `or { return }`
+main.v
+-		close()
++		close() or { return }
+** Propagate it with `!`
+main.v
+-	done() or { close() }
++	done() or { close()! }
+* Ignore it with `or {}`
+main.v
+-	done() or { close() }
++	done() or { close() or {} }
+* Handle it with `or { panic(err) }`
+main.v
+-	done() or { close() }
++	done() or { close() or { panic(err) } }
+* Handle it with `or { return }`
+main.v
+-	done() or { close() }
++	done() or { close() or { return } }
 
 === import of what declares a name of C
 -- v.mod --
@@ -1760,6 +1873,158 @@ main.v
 * Organize imports
 main.v
 -import os
+
+=== option that callers use as a value
+-- main.v --
+module main
+
+fn find() ?int {
+	return 1
+}
+
+fn small() bool {
+	return find() + 1 < 5
+}
+
+fn main() {
+	if !small() && true {
+		println('no')
+	}
+	x := small()
+	println(x)
+	spawn small()
+}
+-- fixes --
+* Make `small` return `?bool` (and 2 more changes)
+main.v
+-fn small() bool {
+-	return find() + 1 < 5
++fn small() ?bool {
++	return find()? + 1 < 5
+-	if !small() && true {
++	if !small()? && true {
+-	x := small()
++	x := small()?
+* Handle it with `or { panic('no value') }`
+main.v
+-	return find() + 1 < 5
++	return find() or { panic('no value') } + 1 < 5
+
+=== option that is not returned
+-- main.v --
+module main
+
+fn find() ?int {
+	return 1
+}
+
+fn same() bool {
+	return find()? == 1
+}
+
+fn main() {
+	println(same())
+}
+-- fixes --
+* Make `same` return `?bool` (and 1 more change)
+main.v
+-fn same() bool {
++fn same() ?bool {
+-	println(same())
++	println(same()?)
+* Handle it with `or { panic('no value') }`
+main.v
+-	return find()? == 1
++	return find() or { panic('no value') } == 1
+
+=== option in a lambda and in a defer
+-- main.v --
+module main
+
+fn find() ?int {
+	return 1
+}
+
+fn one(x int) int {
+	return find() + x
+}
+
+fn two() int {
+	return find() + 2
+}
+
+fn main() {
+	defer {
+		println(two())
+	}
+	println([1].map(|x| one(x)))
+}
+-- fixes --
+* Handle it with `or { panic('no value') }`
+main.v
+-	return find() + x
++	return find() or { panic('no value') } + x
+* Handle it with `or { panic('no value') }`
+main.v
+-	return find() + 2
++	return find() or { panic('no value') } + 2
+
+=== option in a function that V may leave out
+-- main.v --
+module main
+
+fn find() ?int {
+	return 1
+}
+
+@[if debug ?]
+fn show() {
+	println(find() + 1)
+}
+
+fn main() {
+	show()
+}
+-- fixes --
+* Handle it with `or { panic('no value') }`
+main.v
+-	println(find() + 1)
++	println(find() or { panic('no value') } + 1)
+* Handle it with `or { return }`
+main.v
+-	println(find() + 1)
++	println(find() or { return } + 1)
+
+=== error in a branch
+-- main.v --
+module main
+
+struct Aa {
+	n int
+}
+
+fn read() !int {
+	return 1
+}
+
+fn work(b bool) !Aa {
+	return Aa{
+		n: if b { read() } else { 0 }
+	}
+}
+
+fn main() {
+	println(work(true)!)
+}
+-- fixes --
+** Propagate it with `!`
+main.v
+-		n: if b { read() } else { 0 }
++		n: if b { read()! } else { 0 }
+* Handle it with `or { panic(err) }`
+main.v
+-		n: if b { read() } else { 0 }
++		n: if b { read() or { panic(err) } } else { 0 }
 
 === match that returns
 -- main.v --
