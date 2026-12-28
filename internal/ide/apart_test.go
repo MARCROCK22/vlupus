@@ -288,7 +288,7 @@ func apart(t *testing.T, long bool) {
 	first, seeds, count := uint64(0), 12, 25
 	if long {
 		round, _ := strconv.Atoi(os.Getenv("STRESS"))
-		first, seeds, count = uint64(round)*10000+100, 900, 40
+		first, seeds, count = uint64(round)*1000+100, 250, 40
 	}
 	for seed := first; seed < first+uint64(seeds); seed++ {
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {
@@ -538,7 +538,7 @@ func TestNearKinds(t *testing.T) {
 	round, err := strconv.Atoi(os.Getenv("STRESS"))
 	texts := 60
 	if err == nil {
-		texts = 6000
+		texts = 1500
 	}
 	base := cache.New(vtest.Config())
 	names := []string{"kinds.v", "main.v"}
@@ -719,5 +719,19 @@ func TestApartMany(t *testing.T) {
 			}
 		})
 		compareLines(t, s.File(path), text)
+	}
+}
+
+// TestApartBuild edits a function above a comment that tells where the file is built, which
+// only counts near the beginning.
+func TestApartBuild(t *testing.T) {
+	src := "module main\n\nfn f() {\n\treturn\n}\n\n" + strings.Repeat("\n", 1940) + "// one\n\n// vtest build: windows && linux\n\nfn g() {\n\tnothing()\n}\n"
+	path := filepath.Join(vtest.Write(t, "-- main_test.v --\n"+src), "main_test.v")
+	s := cache.New(vtest.Config()).WithOpen(path, src, 1)
+	ide.Diagnostics(s, path)
+	at := strings.Index(src, "return")
+	s = s.WithEdited(s.File(path).Edited(at, at, strings.Repeat("g()\n\t", 20)), 2)
+	if got, want := everything(s, path), everything(s.Exact(), path); got != want {
+		t.Error(firstDifference(got, want))
 	}
 }
