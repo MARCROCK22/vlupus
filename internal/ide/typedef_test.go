@@ -39,7 +39,21 @@ fn either(x Either) {
 	}
 }
 
+type Shape = /*Shape*/Round(int) | Flat
+
+fn C.open_handle(n int) C.handle
+
+type C.handle = voidptr
+
+fn shape(s Shape) {
+	match s {
+		/*Shape*/Round(r) { println(r) }
+		Shape./*Shape*/Flat {}
+	}
+}
+
 fn main() {
+	shape(Shape./*Shape*/Round(1))
 	println(Color./*Color*/from(0)!)
 	println([1]./*Foo*/map(Foo{}))
 	list := [/*Foo*/makes()]
@@ -56,6 +70,7 @@ fn main() {
 	$if windows {
 		/*WinError*/code := /*WinError*/win_error()
 		println(code)
+		println(voidptr(C./*handle*/open_handle(1)))
 	}
 }
 `

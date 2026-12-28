@@ -214,6 +214,8 @@ func TypeDefinition(s *cache.Snapshot, path string, off int) (all []Location) {
 		switch {
 		case u.Obj.Kind.IsType():
 			lead(u.Obj)
+		case u.Obj.Kind == sema.VariantObj:
+			lead(u.Obj.Owner)
 		case u.Type != nil:
 			of(u.Type)
 		default:
