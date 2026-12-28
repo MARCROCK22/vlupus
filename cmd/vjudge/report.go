@@ -17,9 +17,9 @@ type report struct {
 	mu      sync.Mutex
 	right   map[string]int // by what was checked
 	wrong   map[string][]string
-	excused map[string]int // by reason
-	skipped map[string]int // what nobody judges, by reason
-	missed  map[string][]string
+	excused map[string]int      // by reason
+	skipped map[string]int      // what nobody judges, by reason
+	missed  map[string][]string // what only V refuses
 	known   []excuse
 }
 

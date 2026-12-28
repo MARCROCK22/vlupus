@@ -17,7 +17,7 @@ func newCompiler(root string) (compiler, error) {
 	}
 	cmd := exec.Command("cp", "-a", root, dir)
 	cmd.Stderr = os.Stderr
-	return compiler{root: dir, from: root, few: true}, cmd.Run()
+	return compiler{root: dir, from: root, longest: usual, few: true}, cmd.Run()
 }
 
 // in returns where a file of the project is in the copy.

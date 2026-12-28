@@ -26,7 +26,7 @@ func init() {
 		if err != nil {
 			return err
 		}
-		v := &oracle{v: compiler{root: c.root}, known: map[inquiry]*remembered{}, shops: make(chan *workshop, len(shops))}
+		v := &oracle{v: compiler{root: c.root, longest: usual}, known: map[inquiry]*oneRuling{}, shops: make(chan *workshop, len(shops))}
 		for _, w := range shops {
 			v.shops <- w
 		}
@@ -40,7 +40,7 @@ type oracle struct {
 	v     compiler
 	shops chan *workshop
 	mu    sync.Mutex
-	known map[inquiry]*remembered
+	known map[inquiry]*oneRuling
 }
 
 type inquiry struct {
@@ -49,7 +49,7 @@ type inquiry struct {
 	flags  string
 }
 
-type remembered struct {
+type oneRuling struct {
 	once sync.Once
 	ruling
 }
@@ -78,7 +78,7 @@ func (a *oracle) once(q inquiry, f func() ruling) ruling {
 	a.mu.Lock()
 	n := a.known[q]
 	if n == nil {
-		n = &remembered{}
+		n = &oneRuling{}
 		a.known[q] = n
 	}
 	a.mu.Unlock()
@@ -185,7 +185,7 @@ func agree(c *corpus, r *report, s *cache.Snapshot, path string, d sema.Diag, v 
 	} else if d.Code == "syntax" && first != nil && first.Line < line {
 		r.skip("errors of syntax after the one where V stops", 1)
 		return false
-	} else if from := startOf(f, d.Span.Pos()); slices.ContainsFunc(v.list, func(x said) bool {
+	} else if from := functionAt(f, d.Span.Pos()); slices.ContainsFunc(v.list, func(x said) bool {
 		return x.File == path && x.Line < line && halts.MatchString(x.Message) && l.Offset(uint32(x.Line-1), 0) >= from
 	}) {
 		r.skip("reports about the rest of a function, where V stops at a name that does not exist", 1)
@@ -209,8 +209,8 @@ func agree(c *corpus, r *report, s *cache.Snapshot, path string, d sema.Diag, v 
 // halts tells the errors of V after which it does not look at the rest of the function.
 var halts = regexp.MustCompile("^undefined (variable|ident)")
 
-// startOf returns where the function that has a place of a file begins, or 0.
-func startOf(f *cache.File, off int) int {
+// functionAt returns where the function that has a place of a file begins, or 0.
+func functionAt(f *cache.File, off int) int {
 	for _, d := range f.Unit().File.Decls {
 		if d, ok := d.(*syntax.FnDecl); ok && d.Pos() <= off && off < d.End() {
 			return d.Pos()

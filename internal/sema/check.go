@@ -153,6 +153,9 @@ type fnInfo struct {
 	own  []*syntax.Ident // its type parameters, without those of the receiver
 	// unsafe is of a function that is `@[unsafe]`, where anything can be changed too.
 	unsafe, noreturn bool
+	// lost tells that what follows depends on a mistake before, such as a name that does not
+	// exist in `x != none`. Only names that do not exist are reported there.
+	lost bool
 }
 
 type checker struct {
@@ -210,6 +213,16 @@ func (c *checker) apart(n syntax.Node) bool {
 	return c.only > 0 && (n.End() < int(c.only) || int(c.only) < n.Pos())
 }
 
+// inFull calls f, which checks n, so that it finds all that is wrong there although only a place
+// after it matters: the type of n depends on it.
+func (c *checker) inFull(n syntax.Node, f func()) {
+	if c.apart(n) {
+		defer func(only int32) { c.only = only }(c.only)
+		c.only = 0
+	}
+	f()
+}
+
 // quiet returns a checker that types expressions without recording anything.
 func (e *env) quiet() *checker {
 	silent := *e
@@ -223,6 +236,9 @@ func (c *checker) silent() bool { return c.mute > 0 || c.doubt || c.only > 0 || 
 
 func (c *checker) report(n syntax.Node, sev Severity, code, msg string) {
 	if c.mute > 0 || c.doubt || c.info == nil { // when only a place matters, what follows depends on it too
+		return
+	}
+	if c.fn != nil && c.fn.lost && sev == Error && code != "undefined" && code != "unknown-type" { // V stops there
 		return
 	}
 	c.info.diags = append(c.info.diags, Diag{Span: syntax.Span{P: int32(n.Pos()), E: int32(n.End())}, Severity: sev, Code: code, Msg: msg})
@@ -785,11 +801,25 @@ func (c *checker) readByName(o *Object, s *Scope) bool {
 		}
 	}
 	found := false
+	third := func(vars []*syntax.Binding) { // in a, b, c := f() V takes the third name for a value
+		for i := 2; i < len(vars); i += 2 {
+			found = found || Plain(vars[i].Name.Name) == o.Name
+		}
+	}
+	skipped := false // V looks for the name in all that a $if leaves out, for that of a loop too
 	var look func(n syntax.Node) bool
 	look = func(n syntax.Node) bool {
 		switch n := n.(type) {
+		case *syntax.If:
+			for i, b := range n.Branches {
+				if n.Comptime && s.loop && !skipped && BranchTruth(n, i, c.w.Target) != project.Yes {
+					skipped = true
+					syntax.Walk(b.Body, look)
+					skipped = false
+				}
+			}
 		case *syntax.Ident:
-			found = found || Plain(n.Name) == o.Name && (!s.loop || o.Span.End() < n.Pos() && n.End() <= s.Span.End())
+			found = found || Plain(n.Name) == o.Name && (!s.loop || skipped || o.Span.End() < n.Pos() && n.End() <= s.Span.End())
 		case *syntax.Selector:
 			syntax.Walk(n.X, look)
 			return false
@@ -798,10 +828,12 @@ func (c *checker) readByName(o *Object, s *Scope) bool {
 			return false
 		case *syntax.Binding, *syntax.Param, *syntax.EnumVal:
 			return false
-		case *syntax.DefineStmt: // in a, b, c := f() V takes the third name for a value
-			for i := 2; i < len(n.Vars) && len(n.Rhs) == 1; i += 2 {
-				found = found || Plain(n.Vars[i].Name.Name) == o.Name
+		case *syntax.DefineStmt:
+			if len(n.Rhs) == 1 {
+				third(n.Vars)
 			}
+		case *syntax.Guard:
+			third(n.Vars)
 		case *syntax.AssignStmt:
 			for _, l := range n.Lhs {
 				if _, ok := l.(*syntax.Ident); !ok || n.Op != syntax.Assign {
@@ -1059,6 +1091,8 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 		if d.Static != nil {
 			if o := c.pkg.Lookup(d.Static.Name); o != nil {
 				c.use(d.Static, o)
+			} else {
+				c.typ(d.Static) // it tells if there is none
 			}
 		}
 		if d.Receiver != nil {
@@ -1078,7 +1112,7 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 		}
 		ret := c.params(d.Params, d.Ret)
 		if d.Receiver != nil && givesPage(ret) {
-			if o, _ := c.local("ctx"); o == nil {
+			if o, _ := c.local("ctx"); o == nil && !slices.ContainsFunc(d.Params, func(p *syntax.Param) bool { return c.isContext(p, ret.(*Named)) }) {
 				var t Type
 				if ctx := c.pkg.Lookup("Context"); ctx != nil && ctx.Kind == StructObj {
 					t = named(ctx, nil)
@@ -1426,10 +1460,10 @@ func (c *checker) terminatesExpr(x syntax.Expr) bool {
 		return c.terminatesExpr(x.X)
 	case *syntax.If:
 		if x.Comptime {
-			// Judge only the branches that can be compiled. Without an $else, an
-			// earlier $if may cover the other cases.
+			// Judge only the branches that are compiled if nobody asks for more. Without
+			// an $else, an earlier $if may cover the other cases.
 			for i, b := range x.Branches {
-				if BranchTruth(x, i, c.w.Target) == project.No {
+				if truth := BranchTruth(x, i, c.w.Target); truth == project.No || truth == project.Maybe && b.Cond != nil {
 					continue
 				}
 				if !c.terminates(b.Body.Stmts) {

@@ -74,7 +74,8 @@ func TestPrograms(t *testing.T) {
 // TestUnused checks which variables are said to be unused. V does not tell it in its tests,
 // outside of functions nor when what is wrong is the value. It goes by the name: one that is
 // read counts for all the variables of the function that have it, or of the loop. It does not
-// look into the methods of a list, at what a select receives nor at the third of some names.
+// look into the methods of a list, at what a select receives, at what a template gives nor at the
+// third of some names, and takes for used the names in what a $if leaves out.
 func TestUnused(t *testing.T) {
 	dir := vtest.Write(t, `-- a.v --
 fn f() {
@@ -126,13 +127,34 @@ fn f(c chan int) (int, int, int) {
 	a, b, d := f(c)
 	return 1, 2, 3
 }
+
+fn g() !(int, int, int) {
+	if x, y, z := g() {
+	}
+	return 1, 2, 3
+}
+
+fn h(n int) {
+	for i in 0 .. n {
+	}
+	$if nobody_sets_it ? {
+		for i in 0 .. n {
+			println(i)
+		}
+	}
+}
+-- template.v --
+fn f(name string) {
+	page := $tmpl('page.txt')
+	x := 1
+}
 -- a_test.v --
 fn test_f() {
 	x := 1
 }
 `)
 	s := cache.New(vtest.Config())
-	for name, want := range map[string]string{"a.v": "`x` `i` `w`", "names.v": "`b` `d` `e` `j`", "skipped.v": "`a` `b`", "a_test.v": ""} {
+	for name, want := range map[string]string{"a.v": "`x` `i` `w`", "names.v": "`b` `d` `e` `j`", "skipped.v": "`a` `b` `x` `y`", "template.v": "`x`", "a_test.v": ""} {
 		var got []string
 		for _, d := range s.Check(filepath.Join(dir, name)).Diags() {
 			if v, ok := strings.CutPrefix(d.Msg, "unused variable "); ok {
@@ -384,6 +406,32 @@ func TestTwice(t *testing.T) {
 	}
 }
 
+// TestDropped checks where a result that nobody looks at is warned about: V says nothing of
+// those that a list of threads gives.
+func TestDropped(t *testing.T) {
+	const src = `fn f() ! {
+	return error('a')
+}
+
+fn main() {
+	f()
+	one := spawn f()
+	one.wait()
+	mut all := []thread !{}
+	all << spawn f()
+	all.wait()
+}
+`
+	dir := vtest.Write(t, "-- a.v --\n"+src)
+	var got []string
+	for _, d := range cache.New(vtest.Config()).Check(filepath.Join(dir, "a.v")).Diags() {
+		got = append(got, src[d.Span.Pos():d.Span.End()])
+	}
+	if want := []string{"f()", "one.wait()"}; !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
 // TestBuild checks where a test says that it is only for some platforms: V goes by the last
 // line that begins with the words. Nothing is reported about code that is not built here.
 func TestBuild(t *testing.T) {
@@ -620,6 +668,10 @@ pub fn (mut app App) show(id string) veb.Result {
 
 pub fn (mut app App) declared(mut ctx Context) veb.Result {
 	return ctx.text('x')
+}
+
+pub fn (mut app App) renamed(mut c Context) veb.Result {
+	return ctx.text('x') // ERROR `+"undefined name `ctx`"+`
 }
 
 pub fn (mut app App) other() veb.Result {

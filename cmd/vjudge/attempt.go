@@ -247,7 +247,7 @@ func try(c *corpus, r *report, s *cache.Snapshot, list []*proposal) error {
 	testers := make([]*tester, runtime.GOMAXPROCS(0))
 	errs := make([]error, len(testers))
 	cache.Parallel(len(testers), func(i int) {
-		testers[i] = &tester{c: c, s: s, v: compiler{root: filepath.Join(os.TempDir(), fmt.Sprintf("vjudge%d", i)), from: c.root, few: true}}
+		testers[i] = &tester{c: c, s: s, v: compiler{root: filepath.Join(os.TempDir(), fmt.Sprintf("vjudge%d", i)), from: c.root, longest: usual, few: true}}
 		if errs[i] = os.RemoveAll(testers[i].v.root); errs[i] == nil {
 			errs[i] = exec.Command("cp", "-al", c.root, testers[i].v.root).Run()
 		}

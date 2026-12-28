@@ -50,6 +50,7 @@ type Object struct {
 	lent  bool // a copy of it is a reference as well; here it does not make objects larger
 	loose bool // it is assigned to, and nobody declared it
 	far   bool // V has it for a reference to its type, as in `for mut x in &list`
+	locks bool // its elements are `shared`
 	Type  Type // of locals and fields; use World.TypeOf otherwise
 	// Import is the key of the package a ModuleObj stands for, "" if not found.
 	Import string

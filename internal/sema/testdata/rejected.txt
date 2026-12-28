@@ -909,7 +909,7 @@ fn main() {
 	x := A{1}
 	println(x.n? + a(x)! + b(x) + c(1) + d(1) + e(1, x)?)
 }
--- several_values.v --
+-- option_of_several.v --
 fn f() ?(int, int) {
 	return 1, 2
 }
@@ -1633,8 +1633,8 @@ fn main() {
 type Any = int | string
 
 fn main() {
-	a := u8(1, 2) // ERROR a conversion to `u8` takes 1 value, got 2
-	b := Any(1, 2) // ERROR a conversion to `Any` takes 1 value, got 2
+	a := u8(1, 2) // ERROR assignment mismatch: 1 variable but 2 values
+	b := Any(1, 2) // ERROR assignment mismatch: 1 variable but 2 values
 	println('${a} ${b}')
 }
 -- struct_operand.v --
@@ -2156,6 +2156,159 @@ fn test_find() {
 	n := find()! // ERROR `test_find` must return `!` to propagate an error
 	assert n == 1
 }
+-- lost_condition.v --
+struct Node {
+	count int
+}
+
+type Value = Node | string
+
+fn lost_none(node ?Node) int {
+	if nodezz == none { // ERROR undefined name `nodezz`
+		return 0
+	}
+	println(otherzz) // ERROR undefined name `otherzz`
+	return node.count
+}
+
+fn lost_is(v Value) int {
+	if vzz is Node { // ERROR undefined name `vzz`
+		return v.count + 1
+	}
+	return 0
+}
+
+fn main() {
+	println(lost_none(none) + lost_is('a'))
+}
+-- several_values.v --
+struct S {}
+
+fn pair() (int, int) {
+	return 1, 2
+}
+
+fn takes(a int, b int, c string, d S) {
+	println('${a}${b}${c}${d}')
+}
+
+fn main() {
+	takes(pair(), 'a', S{})
+	takes(pairzz(), 'a', S{}) // ERROR undefined name `pairzz`
+	takes(5, 'a', S{}) // ERROR `takes` expects 4 arguments, got 3
+	takes(pair(), 'a') // ERROR `takes` expects 4 arguments, got 3
+	takes(pair(), pair(), S{}) // ERROR `takes` expects 4 arguments, got 5
+}
+-- method_of_a_variant.v --
+struct Time {
+	unix int
+}
+
+fn (t Time) unix() int {
+	return t.unix
+}
+
+type Value = Time | string
+
+fn f(v Value) {
+	match v {
+		timezz.Time { // ERROR undefined name `timezz`
+			println(v.unix())
+		}
+		else {}
+	}
+}
+
+fn main() {
+	f('a')
+}
+-- result_in_a_list.v --
+fn may_not() !int {
+	return 1
+}
+
+fn main() {
+	println([1, may_not()]) // ERROR `may_not()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`
+}
+-- append_shared_field.v --
+struct Shares {
+	list []shared Node
+}
+
+fn main() {
+	s := Shares{}
+	s.list << Node{} // ERROR `s` is immutable: declare it with `mut` to append to it
+	list := []shared Node{len: 1}
+	list[0] = Node{} // ERROR `list` is immutable: declare it with `mut` to assign to it
+	other := []Node{}
+	other << Node{} // ERROR `other` is immutable: declare it with `mut` to append to it
+}
+-- list_of_unknown.v --
+fn main() {
+	mut x := [[nothing, 2]!] // ERROR undefined name `nothing`
+	x << [1, 2]!
+	println(x)
+}
+-- static_of_unknown.v --
+fn Unknown.new() int { // ERROR unknown type `Unknown`
+	return 1
+}
+
+fn main() {}
+-- static_of_alias.v --
+type Size = int
+
+fn Size.new(n int) Size {
+	return Size(n)
+}
+
+fn main() {
+	println(Size.new(1))
+	println(Size.neww(1)) // ERROR `Size` has no static function `neww`
+}
+-- named_arguments.v --
+struct Process {
+	id int
+}
+
+struct Options {
+	name string
+	args []string
+}
+
+fn capture(process Process, options Options) {
+	println(process.id)
+	println(options)
+}
+
+fn main() {
+	capture(Process{}, name: 'a', args: [])
+	capture(name: 'a', args: []) // ERROR `capture` expects 2 arguments, got 1
+	capture( // ERROR `capture` expects 2 arguments, got 1
+		name: 'a'
+		args: [nothing] // ERROR undefined name `nothing`
+	)
+}
+-- or_of_unknown.v --
+fn main() {
+	name := 'a'
+	name.nope() or { // ERROR `string` has no field or method `nope`
+		println(name.neither)
+		return
+	}
+	name.neither() // ERROR `string` has no field or method `neither`
+}
+-- fixed_of_unknown.v --
+fn grid() [2][2]Missing { // ERROR unknown type `Missing`
+	return [
+		[1.5, 2],
+		[3.5, 4],
+	]
+}
+
+fn main() {
+	println(grid())
+}
 -- as_nothing.v --
 type Ss = int | string
 fn main() {
@@ -2254,4 +2407,41 @@ fn main() {
 	})
 	y := give() // ERROR `give()` returns `!Any`: handle the error with an `or {}` block, or propagate it with `!`
 	println(y)
+}
+-- bare_value_covers_nothing.v --
+enum Color {
+	red
+	green
+}
+
+fn area(color Color) int { // ERROR missing return at the end of `area`
+	match color {
+		red { return 1 }
+		.green { return 2 }
+	}
+}
+
+fn main() {
+	println(area(.red))
+}
+-- map_in_a_field.v --
+struct Cache {
+mut:
+	entries shared map[string]int
+	plain   map[string]int
+}
+
+fn count(c Cache, key string) {
+	c.entries[key] += 2
+	c.plain[key] += 2 // ERROR `c` is immutable: declare it with `mut` to assign to it
+}
+
+fn main() {
+	count(Cache{}, 'a')
+}
+-- own_module_as_value.v --
+module shapes
+
+pub fn same(name string) bool {
+	return shapes == name // ERROR undefined name `shapes`
 }

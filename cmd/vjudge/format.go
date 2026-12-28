@@ -125,7 +125,7 @@ func formats(c *corpus, r *report) error {
 		return err
 	}
 	// The formatter is of code that nobody changes: V builds it again if a file of it does.
-	tool := compiler{root: c.root}
+	tool := compiler{root: c.root, longest: usual}
 	build := exec.Command(filepath.Join(c.root, "v"), "-o", tool.formatter(), "cmd/tools/vfmt.v")
 	build.Dir = c.root
 	if out, err := build.CombinedOutput(); err != nil {

@@ -91,9 +91,6 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 	switch t := ft.(type) {
 	case *typeValue: // a cast
 		// V gives a zero for one without a value, except in the arguments of a call.
-		if known(t.T) && len(x.Args) > 1 {
-			c.errorf(x.Args[1].X, "count", "a conversion to `"+c.fmt(t.T)+"` takes 1 value, got "+strconv.Itoa(len(x.Args)))
-		}
 		for _, a := range x.Args {
 			if _, isIdent := a.X.(*syntax.Ident); isIdent && t.T == nil {
 				c.expr(a.X, nil)
@@ -179,9 +176,23 @@ func givesPage(t Type) bool {
 	return ok && n.Name == "Result" && n.Mod == "veb"
 }
 
+// isContext reports whether p is the context of a request. A function that returns page and has
+// one does not get another.
+func (c *checker) isContext(p *syntax.Param, page *Named) bool {
+	if p.Name == nil {
+		return false
+	}
+	o, _ := c.local(Plain(p.Name.Name))
+	context := &Named{Pkg: page.Pkg, Mod: page.Mod, Name: "Context"}
+	return o != nil && (identical(c.base(o.Type), context) || c.embeds(o.Type, context, map[*Object]bool{}))
+}
+
 // mutableReceiver reports a call that changes a variable declared without `mut`.
 func (c *checker) mutableReceiver(x syntax.Expr, m *Member) {
 	if c.silent() || len(c.tparams) > 0 {
+		return
+	}
+	if (m.Name == "delete" || m.Name == "clear") && c.locksMap(x) {
 		return
 	}
 	unsafe := c.unsafe > 0
@@ -210,7 +221,9 @@ func (c *checker) mutableReceiver(x syntax.Expr, m *Member) {
 		}
 		switch t := x.(type) {
 		case *syntax.Index:
-			x = t.X
+			if x = t.X; c.locksMap(x) {
+				return
+			}
 		case *syntax.Selector:
 			x = t.X
 		case *syntax.Ident:
@@ -329,13 +342,26 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 	var rest []untyped // they tell what the other arguments do not
 	spread := false
 	filled := false // the options are complete: what follows is the next argument
-	miscounted := !foreign && c.miscounted(x, f)
+	miscounted, doubt := false, false
+	if !foreign && given(x) != len(f.Params) {
+		miscounted, doubt = c.miscounted(x, f)
+	}
 	var options *syntax.StructLit
 	var fills *Named // the struct of the named arguments
 	from := c.recorded()
-	for _, a := range x.Args {
+	for i, a := range x.Args {
 		if miscounted {
-			c.value(a.X, nil)
+			if joins(x, i) {
+				pos--
+			}
+			if n := c.optionsStruct(f, pos); n != nil && a.Name != nil {
+				if m, found := c.find(n, Plain(a.Name.Name), false); found == present && !m.Method {
+					c.useMember(a.Name, &m)
+				}
+			}
+			if tup, ok := c.value(a.X, nil).(*Tuple); ok {
+				pos += len(tup.Elems) - 1
+			}
 			pos++
 			continue
 		}
@@ -414,16 +440,16 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 				continue
 			}
 		}
+		if _, isLit := x.Fn.(*syntax.FnLit); isLit && strings.HasPrefix(c.unit.File.Src[a.Pos():], "shared") {
+			continue // V does not look at what it is, as it does for a function with a name
+		}
 		if pt == Voidptr && !variadic && isWritten(a.X) && obj != nil && obj.Pkg != c.w.Builtin && obj.Pkg.Name != "sync" { // those are for maps, lists and channels
 			c.errorf(a.X, "mismatch", "`"+name+"` expects a pointer, which a value written in the call does not have")
 			continue
 		}
-		if _, isLit := x.Fn.(*syntax.FnLit); isLit && strings.HasPrefix(c.unit.File.Src[a.Pos():], "shared") {
-			continue // V does not look at what it is, as it does for a function with a name
-		}
 		c.argument(a, pt, at, name, p, pos)
 	}
-	if !foreign && !spread {
+	if !foreign && !spread && !doubt {
 		c.argCount(x, f, name, pos, options != nil && !filled)
 	}
 	ret := f.Ret
@@ -569,27 +595,47 @@ func (c *checker) optional(t Type) bool {
 	return o == nil || o.HasAttr("params")
 }
 
-// miscounted reports a call that has too many arguments or too few whatever they are. V does
-// not compare them with the parameters then.
-func (c *checker) miscounted(x *syntax.Call, f *Fn) bool {
-	if len(x.Args) == len(f.Params) {
-		return false
-	}
-	need, most := c.takes(f, len(x.Args))
-	if need <= len(x.Args) && len(x.Args) <= most {
-		return false
-	}
-	for _, a := range x.Args {
-		if a.Name != nil || a.Spread {
-			return false
+// joins reports whether the argument i of x is of the same struct as the one before: b in f(a: 1, b: 2).
+func joins(x *syntax.Call, i int) bool {
+	return i > 0 && x.Args[i].Name != nil && x.Args[i-1].Name != nil
+}
+
+// given returns how many arguments x has, where those with a name are one.
+func given(x *syntax.Call) int {
+	n := len(x.Args)
+	for i := range x.Args {
+		if joins(x, i) {
+			n--
 		}
-		if call, ok := a.X.(*syntax.Call); ok && len(x.Args) < need {
-			if _, several := c.typeQuietly(call).(*Tuple); several { // f(g())
-				return false
+	}
+	return n
+}
+
+// miscounted reports a call that has too many arguments or too few whatever they are. V does
+// not compare them with the parameters then. If it has too few, one that nothing is known about
+// may be a call that gives several, and doubt is true.
+func (c *checker) miscounted(x *syntax.Call, f *Fn) (is, doubt bool) {
+	got := given(x)
+	need, most := c.takes(f, got)
+	if need <= got && got <= most {
+		return false, false
+	}
+	few := got < need
+	for _, a := range x.Args {
+		if a.Spread {
+			return false, false
+		}
+		if call, ok := a.X.(*syntax.Call); ok && a.Name == nil && few {
+			switch t := c.typeQuietly(call).(type) {
+			case *Tuple: // f(g())
+				got += len(t.Elems) - 1
+			case nil:
+				doubt = doubt || !strings.HasPrefix(path(call.Fn), "C.")
 			}
 		}
 	}
-	return true
+	need, most = c.takes(f, got)
+	return doubt || got < need || got > most, doubt
 }
 
 // takes returns how many arguments f needs when it is given got of them, and how many it can have.

@@ -21,7 +21,7 @@ const (
 // inEditor writes the mutants of the copies of a file in the functions themselves, as an
 // editor does. What is said then about each function has to be what fresh, that has the
 // copies in a file that was just read, says about its copy.
-func inEditor(t *tryout, fresh *cache.Snapshot, path string, own []*clone) {
+func inEditor(t *hearing, fresh *cache.Snapshot, path string, own []*clone) {
 	head, tail := based(t.s, path)
 	opened := t.s.WithOpen(path, head+tail, 1)
 	ide.Diagnostics(opened, path)
@@ -79,6 +79,9 @@ func inEditor(t *tryout, fresh *cache.Snapshot, path string, own []*clone) {
 				}
 				length := m.from + len(m.text) - start - longer
 				got := stretch(ide.Diagnostics(e, path), from, from+length, func(off int) int { return off - from })
+				got = slices.DeleteFunc(got, func(d sema.Diag) bool { // the name of the copy is another
+					return d.Code == "redefined" && d.Span.Pos() == m.fn.Name.Pos()-m.fn.Sig.Pos()
+				})
 				by += length - (m.fn.End() - m.fn.Sig.Pos())
 				if slices.Equal(got, want) {
 					t.ok("mutants written in the editor", len(m.list))
@@ -117,6 +120,7 @@ func stretch(all []sema.Diag, from, to int, move func(off int) int) (out []sema.
 // some of the mutants of the functions with too many of them.
 func afterEdits(c *corpus, r *report) error {
 	base := cache.New(project.Detect(c.root))
+	c.files = slices.DeleteFunc(slices.Clone(c.all), func(path string) bool { return !c.mine(c.rel(path)) }) // the longest are in the same folders
 	cache.Parallel(len(c.files), func(i int) {
 		path := c.files[i]
 		if time.Now().After(c.until) {

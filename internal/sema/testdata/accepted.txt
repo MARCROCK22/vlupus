@@ -1938,6 +1938,78 @@ fn main() {
 	generic(1, 2)
 	println(both(1))
 }
+-- list_of_results.v --
+fn may_fail() !int {
+	return 1
+}
+
+fn main() {
+	x := [may_fail(), 1]
+	println(x[0]!)
+	for y in [may_fail(), may_fail()] {
+		println(y!)
+	}
+}
+-- generic_interface_mut.v --
+interface Keeps[T] {
+	kept() T
+mut:
+	keep(v T)
+}
+
+struct Kept {
+mut:
+	n int
+}
+
+fn (k Kept) kept() int {
+	return k.n
+}
+
+fn (mut k Kept) keep(v int) {
+	k.n = v
+}
+
+fn main() {
+	k := Keeps[int](Kept{})
+	k.keep(3)
+	println(k.kept())
+}
+-- append_shared.v --
+struct Lent {
+	n int
+}
+
+fn append_lent(list []shared Lent) {
+	list << Lent{ n: 2 }
+	println(list.len)
+}
+
+fn main() {
+	list := []shared Lent{cap: 2}
+	list << Lent{ n: 1 }
+	append_lent(list)
+}
+-- return_of_a_flag.v --
+enum Step {
+	first
+	second
+}
+
+fn f(step Step) int {
+	$if nobody_sets_it ? {
+		match step {
+			.first { return 1 }
+			.second { println('b') }
+		}
+	} $else {
+		return 2
+	}
+}
+
+fn main() {
+	println(f(.first))
+}
 -- without_marks.v --
 enum Color {
 	red
@@ -1956,6 +2028,7 @@ fn area(color Color) int {
 		red { return abs(-1) }
 		.green { return 2 }
 	}
+	return 0
 }
 
 fn table() ![string]int {
@@ -2408,4 +2481,28 @@ fn C.labs(a int) &Nothing
 
 fn main() {
 	println('a')
+}
+-- shared_map_in_a_field.v --
+struct Cache {
+mut:
+	entries shared map[string]int
+}
+
+struct App {
+mut:
+	service Cache
+}
+
+fn count(c Cache, key string) {
+	c.entries[key] = 2
+	c.entries[key] += 2
+	c.entries[key]++
+	c.entries.delete(key)
+}
+
+fn main() {
+	app := App{}
+	app.service.entries['a']++
+	app.service.entries.clear()
+	count(app.service, 'a')
 }

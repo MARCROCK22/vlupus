@@ -23,8 +23,8 @@ type bundle struct {
 
 const (
 	small        = 1 << 16 // bytes of a program that is not worth sharing out
-	perRun       = 100000  // lines of copies that V gets at once
-	copiesAtOnce = 50      // copies with a syntax error that V gets at once
+	linesAtOnce  = 100000  // lines of copies that V gets at once
+	brokenAtOnce = 50      // copies with a syntax error that V gets at once
 	tries        = 40      // times that V reads those of a batch
 )
 
@@ -57,7 +57,7 @@ func mutations(c *corpus, r *report) error {
 			names = append(names, k)
 		}
 	}
-	slices.SortFunc(names, func(a, b string) int { return cmp.Or(cmp.Compare(hashOf(a), hashOf(b)), cmp.Compare(a, b)) })
+	slices.SortFunc(names, func(a, b string) int { return cmp.Or(cmp.Compare(hash(a), hash(b)), cmp.Compare(a, b)) })
 	shops, err := workshops(c.root)
 	if err != nil {
 		return err
@@ -78,7 +78,7 @@ func mutations(c *corpus, r *report) error {
 				continue
 			}
 			r.ok("mutants", count(all))
-			t := &tryout{corpus: c, report: r, s: s, p: p}
+			t := &hearing{corpus: c, report: r, s: s, p: p}
 			work <- func(v *workshop) {
 				t.v = v
 				t.judge(all)

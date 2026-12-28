@@ -103,7 +103,7 @@ func (j *changer) ask() error {
 		}
 		wg.Go(func() {
 			for p := range work {
-				p.v = compiler{root: at, patience: 5 * time.Minute}
+				p.v = compiler{root: at, longest: 5 * time.Minute}
 				start := time.Now()
 				j.program(p)
 				j.changed(p)

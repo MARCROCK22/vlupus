@@ -180,7 +180,8 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 		}
 		for _, m := range in.methods {
 			if m.Name == name {
-				return Member{Obj: m, Name: name, Method: true, Type: subst(e.w.Signature(m), args), Mut: m.Mut}, present
+				return Member{Obj: m, Name: name, Method: true, Type: subst(e.w.Signature(m), args),
+					Mut: m.Mut && (o.Kind != InterfaceObj || len(args) == 0)}, present // V forgets it in a generic interface
 			}
 		}
 		for _, em := range in.embeds {
@@ -215,6 +216,9 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 			return m, f
 		}
 		if m, f := e.fieldBelow(o, args, name, depth); f != absent {
+			if call && m.part && !callable(m.Type) { // the variant may have a method with that name too
+				return Member{}, unsure
+			}
 			return m, f
 		}
 	case AliasObj:
@@ -722,7 +726,9 @@ func (e *env) static(t Type, name string, call bool) (Member, found) {
 	switch t := t.(type) {
 	case *Named:
 		if m, _ = e.ownMethod(t, Plain(name)); m.Obj == nil && e.isAlias(t) {
-			return e.static(e.w.Under(e.pkg, t), name, call)
+			if m, of := e.static(e.w.Under(e.pkg, t), name, call); of == present {
+				return m, of
+			}
 		}
 	case *Basic:
 		m, _ = e.basicMember(t, Plain(name))
@@ -817,7 +823,9 @@ func (e *env) staticOnly(t Type, written string, call bool) (Member, found) {
 		if _, same := u.(*Named); same {
 			return e.staticOnly(u, written, call)
 		}
-		return Member{}, unsure
+		if !known(u) {
+			return Member{}, unsure
+		}
 	}
 	if o.Lang != "" || name == "from" || name == "zero" {
 		return Member{}, unsure

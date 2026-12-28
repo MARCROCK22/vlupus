@@ -246,7 +246,7 @@ func (c *checker) exprStmt(x syntax.Expr) {
 
 // dropped warns of an error that is ignored where no value is needed.
 func (c *checker) dropped(x syntax.Expr, r *Result) {
-	if _, ok := x.(*syntax.Call); ok {
+	if call, ok := x.(*syntax.Call); ok && !c.waits(call) {
 		c.unhandledAs(Warning, x, r)
 	}
 }
@@ -317,12 +317,14 @@ func (c *checker) push(x *syntax.Binary, lt Type, arr *Array) {
 				}
 			}
 		}
-		if !one {
+		if !one && (arr.Elem == nil || known(arr.Elem)) {
 			want = arr
 		}
 	}
 	rt := c.value(x.Y, want)
-	c.mutable(x.X, "append to it")
+	if !c.locksItself(x.X) {
+		c.mutable(x.X, "append to it")
+	}
 	if inner, isRes := rt.(*Result); isRes && !c.assignable(arr.Elem, rt) {
 		c.mustUnwrap(x.Y, inner)
 		return
@@ -347,6 +349,30 @@ func (c *checker) push(x *syntax.Binary, lt Type, arr *Array) {
 		}
 		c.errorf(x.Y, "mismatch", "cannot append `"+c.fmt(rt)+"` to `"+c.fmt(lt)+"`")
 	}
+}
+
+// locksItself reports whether x is a variable with a list of `shared` elements, which V locks to
+// append to it, whether it is `mut` or not.
+func (c *checker) locksItself(x syntax.Expr) bool {
+	o := c.variable(x)
+	if o == nil {
+		return false
+	}
+	if p, ok := o.Node.(*syntax.Param); ok {
+		return holdsShared(p.Type)
+	}
+	return o.locks
+}
+
+func holdsShared(x syntax.Expr) bool {
+	if lit, ok := x.(*syntax.StructLit); ok {
+		x = lit.Type
+	}
+	if list, ok := x.(*syntax.ArrayType); ok {
+		elem, ok := list.Elem.(*syntax.PrefixType)
+		return ok && elem.Op == syntax.KwShared
+	}
+	return false
 }
 
 // nested returns how many lists there are inside of each other: 3 in [[[]]].
@@ -514,7 +540,10 @@ func (c *checker) define(s *syntax.DefineStmt) {
 		for _, r := range s.Rhs {
 			c.value(r, nil)
 		}
+		doubt := c.doubt
+		c.doubt = doubt && len(s.Vars) > 1 // V stops at the comma after the value of one, whatever that lacks
 		c.errorf(s, "count", "assignment mismatch: "+count(len(s.Vars), "variable")+" but "+count(len(s.Rhs), "value"))
+		c.doubt = doubt
 	}
 	failed := c.told() > told // that the variable is not used may follow from it
 	c.defining = defining
@@ -537,10 +566,18 @@ func (c *checker) define(s *syntax.DefineStmt) {
 			c.aliased(o, s.Rhs[i])
 		}
 		o.used = failed || c.receiving // V does not look at what a select receives
+		o.locks = len(s.Rhs) == len(s.Vars) && holdsShared(s.Rhs[i])
+		o.used = o.used || len(s.Rhs) == len(s.Vars) && isTemplate(s.Rhs[i]) // nor at what a template gives
 		if !o.Mut && len(s.Rhs) == len(s.Vars) && c.narrows(s.Rhs[i]) && c.lasting(s.Rhs[i]) {
 			c.conditions = append(c.conditions, condition{o, s.Rhs[i]})
 		}
 	}
+}
+
+// isTemplate reports whether x is the text of a template, as $tmpl('a.txt') and $veb.html() are.
+func isTemplate(x syntax.Expr) bool {
+	m, ok := x.(*syntax.ComptimeCall)
+	return ok && slices.Contains([]string{"tmpl", "html", "veb", "vweb"}, m.Name.Name)
 }
 
 // lends reports `&x`, that is kept in a variable, if x is a constant. If the variable can change
@@ -599,7 +636,8 @@ func (c *checker) takesHeld(x syntax.Expr, t Type) bool {
 	return false
 }
 
-// spread gives the types of the values of x, a t, that go to n variables, when there are as many.
+// spread gives the types of the values of x, which is a t, that go to n variables, when there are
+// as many.
 func (c *checker) spread(s syntax.Stmt, n int, x syntax.Expr, t Type) []Type {
 	if tup, ok := t.(*Tuple); ok {
 		if len(tup.Elems) == n {
@@ -1370,6 +1408,24 @@ func (c *checker) narrows(x syntax.Expr) bool {
 	return false
 }
 
+// asks reports whether the condition x is about the type of the variable at a place.
+func asks(x syntax.Expr, at int) bool {
+	switch x := x.(type) {
+	case *syntax.Paren:
+		return asks(x.X, at)
+	case *syntax.Unary:
+		return asks(x.X, at)
+	case *syntax.Binary:
+		switch x.Op {
+		case syntax.AndAnd, syntax.OrOr:
+			return asks(x.X, at) || asks(x.Y, at)
+		case syntax.KwIs, syntax.NotIs, syntax.Eq, syntax.Ne:
+			return x.X.Pos() == at && path(x.X) != "" && (isNothing(x.Y) || x.Op == syntax.KwIs || x.Op == syntax.NotIs)
+		}
+	}
+	return false
+}
+
 // lasting reports whether nothing can change what the condition x depends on: V does not
 // take smart casts from a variable that holds another one.
 func (c *checker) lasting(x syntax.Expr) bool {
@@ -1810,7 +1866,11 @@ func (c *checker) guard(g *syntax.Guard) Type {
 }
 
 func (c *checker) condition(x syntax.Expr, where string) {
+	told := c.told()
 	t := c.value(x, Bool)
+	if c.told() > told && c.fn != nil && slices.ContainsFunc(c.info.diags[told:], func(d Diag) bool { return d.Code == "undefined" && asks(x, d.Span.Pos()) }) {
+		c.fn.lost = true
+	}
 	u := c.under(t)
 	if b, ok := u.(*Basic); ok && b != Bool && b != Void && b != Nil {
 		c.errorf(x, "condition", "the condition of `"+where+"` must be a `bool`, not `"+c.fmt(settle(t))+"`")

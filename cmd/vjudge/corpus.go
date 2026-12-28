@@ -20,19 +20,19 @@ type corpus struct {
 	root  string
 	all   []string // every V file under root
 	files []string // those of this part; the files of a folder are in the same one, but for its tests
-	shard string   // as the flag has it
-
-	part, parts uint32    // from 0
-	until       time.Time // when to begin nothing else
+	shard string
+	part  uint32 // from 0
+	parts uint32
+	until time.Time // when to begin nothing else
 }
 
 // mine reports whether this part has to do something that all of them know about.
-func (c *corpus) mine(what string) bool { return hashOf(what)%c.parts == c.part }
+func (c *corpus) mine(what string) bool { return hash(what)%int(c.parts) == int(c.part) }
 
-func hashOf(s string) uint32 {
+func hash(s string) int {
 	h := fnv.New32a()
 	h.Write([]byte(s))
-	return h.Sum32()
+	return int(h.Sum32() >> 1)
 }
 
 // open finds the files with some extensions in the part of root that shard says.

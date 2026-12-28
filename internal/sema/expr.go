@@ -18,8 +18,13 @@ func (c *checker) record(x syntax.Expr, t Type) Type {
 // value types an expression that must not be a type or a module.
 func (c *checker) value(x syntax.Expr, want Type) Type {
 	t := c.exprValued(x, want)
-	switch t.(type) {
-	case *typeValue, *moduleRef:
+	switch t := t.(type) {
+	case *typeValue:
+		return nil
+	case *moduleRef:
+		if id, ok := x.(*syntax.Ident); ok && t.Key == c.pkg.Key { // V takes only the ones that are imported
+			c.errorf(id, "undefined", "undefined name `"+id.Name+"`")
+		}
 		return nil
 	}
 	return t
@@ -1387,7 +1392,8 @@ func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
 	}
 	told := c.told()
 	c.asked = bare(x.X)
-	t := c.option(c.value(x.X, want))
+	var t Type
+	c.inFull(x.X, func() { t = c.option(c.value(x.X, want)) })
 	c.unopened(x.X)
 	inner, wrapped := unwrap(t)
 	if !wrapped {
@@ -1401,6 +1407,10 @@ func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
 			}
 			c.errorf(syntax.Span{P: int32(x.X.End()), E: x.Body.P}, "or", "this `or` is never used: the call returns "+what+", not an option or a result")
 		}
+		if c.told() > told && c.fn != nil { // V does not look at the block
+			defer func(lost bool) { c.fn.lost = lost }(c.fn.lost)
+			c.fn.lost = true
+		}
 	}
 	s := c.open(x.Body)
 	defer c.close(s)
@@ -1412,7 +1422,9 @@ func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
 		return inner
 	}
 	told = c.told()
-	bt, ends := c.blockValue(x.Body, inner)
+	var bt Type
+	ends := false
+	c.inFull(x.Body, func() { bt, ends = c.blockValue(x.Body, inner) })
 	if c.told() > told {
 		return nil // V does not know what it gives either
 	}
@@ -1694,7 +1706,7 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer m
 			spread = true
 		case f.Name != nil:
 			if name := Plain(f.Name.Name); given[name] {
-				c.report(f.Name, Warning, "duplicate", "field `"+name+"` is given twice") // V keeps the last one
+				c.report(f.Name, Warning, "duplicate", "field `"+name+"` is given twice") // V takes the last one, without a word
 			} else {
 				given[name] = true
 			}
@@ -1789,9 +1801,16 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 			}
 			continue
 		}
-		if r, ok := t.(*Result); ok && (wanted == nil || c.assignable(wanted, r.Elem)) { // V lets it be
+		if r, ok := t.(*Result); ok && wanted != nil && c.assignable(wanted, r.Elem) { // V lets it be
 			c.dropped(e, r)
 			t = r.Elem
+		} else if ok && wanted == nil {
+			if _, held := elem.(*Result); held || i == 0 { // V only warns of a list of results
+				c.dropped(bare(e), r)
+			} else {
+				c.mustUnwrap(e, r)
+				t = r.Elem
+			}
 		}
 		if call, ok := e.(*syntax.Call); ok && t == Void && wanted == nil {
 			c.errorf(e, "no-value", "`"+calleeName(call)+"()` does not return a value")
@@ -1823,7 +1842,7 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 	if x.Fixed {
 		return &Fixed{settle(elem), int64(len(x.Elems))}
 	}
-	if wanted != nil {
+	if f, ok := u.(*Fixed); wanted != nil || ok && f.Elem == nil {
 		return u
 	}
 	if slice {
