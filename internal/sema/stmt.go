@@ -1045,8 +1045,8 @@ func (c *checker) condition(x syntax.Expr, where string) {
 	u := c.under(t)
 	if b, ok := u.(*Basic); ok && b != Bool && b != Void && b != Nil {
 		c.errorf(x, "condition", "the condition of `"+where+"` must be a `bool`, not `"+c.fmt(settle(t))+"`")
-	} else if r, ok := t.(*Result); ok {
-		c.mustUnwrap(x, r)
+	} else if _, wrapped := unwrap(t); wrapped {
+		c.mustUnwrap(x, t)
 	}
 }
 

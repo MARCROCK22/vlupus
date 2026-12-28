@@ -757,7 +757,7 @@ func (w *World) info(o *Object) *typeInfo {
 		}
 		for _, m := range d.Methods {
 			in.methods = append(in.methods, &Object{Kind: MethodObj, Name: Plain(m.Name.Name), Pkg: o.Pkg, Unit: o.Unit,
-				Span: m.Name.Span, Node: m, Owner: o, Pub: true})
+				Span: m.Name.Span, Node: m, Owner: o, Pub: true, Mut: m.Mut})
 		}
 	case *syntax.EnumDecl:
 		for _, f := range d.Fields {

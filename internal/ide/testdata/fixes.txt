@@ -1201,6 +1201,26 @@ main.v
 -	y = 2
 +	mut y := 2
 
+=== declaration of what changes in a $for
+-- main.v --
+struct Aa {
+	a int
+	b int
+}
+
+fn main() {
+	names = []string{}
+	$for f in Aa.fields {
+		names << f.name
+	}
+	println(names)
+}
+-- fixes --
+** Declare `names` with `mut` and `:=`
+main.v
+-	names = []string{}
++	mut names := []string{}
+
 === declaration of several
 -- main.v --
 fn main() {

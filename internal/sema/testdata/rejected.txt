@@ -1109,3 +1109,73 @@ fn main() {
 	c := Aa{}
 	println(c.b.n) // ERROR `c.b` is `?Bb`: unwrap it to use `n`, for example with `or {}`
 }
+-- mut_of_interface.v --
+interface Source {
+mut:
+	next() int
+}
+
+struct Count {
+mut:
+	n int
+}
+
+fn (mut c Count) next() int {
+	c.n++
+	return c.n
+}
+
+fn f(s Source) int {
+	return s.next() // ERROR `s` is immutable: declare it with `mut` to call `next` on it
+}
+
+fn g(mut s Source) int {
+	return s.next()
+}
+
+fn main() {
+	mut s := Source(Count{})
+	println(f(s) + g(mut s))
+}
+-- mut_argument_unsafe.v --
+struct Aa {
+mut:
+	n int
+}
+
+fn change(mut a Aa) {
+	a.n = 1
+}
+
+fn main() {
+	a := &Aa{}
+	b := Aa{}
+	unsafe {
+		change(mut a) // ERROR `a` is immutable: declare it with `mut` to pass it as `mut`
+		change(mut b) // ERROR `b` is immutable: declare it with `mut` to pass it as `mut`
+	}
+}
+-- if_option.v --
+fn f() ?bool {
+	return true
+}
+
+fn main() {
+	if f() { // ERROR `f()` returns `?bool`: handle the error with an `or {}` block, or propagate it with `?`
+		println('a')
+	}
+	if f()? {
+		println('b')
+	}
+}
+-- unknown_function_of_type.v --
+struct Aa {}
+
+fn Aa.make() Aa {
+	return Aa{}
+}
+
+fn main() {
+	_ := Aa.make()
+	_ := Aa.new() // ERROR `Aa` has no function `new`
+}
