@@ -211,6 +211,67 @@ fn needs() {
 }
 
 // TestStale changes files that were only read for the index, and does not tell.
+// A module that is missing next to others of its author is not news each time a file is
+// saved: all that is known would be found out again.
+func TestMissing(t *testing.T) {
+	dir := vtest.Write(t, `-- project/v.mod --
+Module {
+	name: 'project'
+}
+-- project/main.v --
+module main
+
+import someone.extra
+
+fn main() {
+	println(extra.two())
+}
+-- modules_dir/someone/other/other.v --
+module other
+`)
+	at := func(name string) string { return filepath.Join(dir, filepath.FromSlash(name)) }
+	cfg, roots := vtest.Config(), []string{at("project")}
+	cfg.VModules = []string{at("modules_dir")}
+	for _, indexed := range []bool{false, true} {
+		s := cache.New(cfg)
+		if indexed {
+			s.Index(roots, func() bool { return true })
+		} else if got := messages(s, at("project/main.v")); len(got) == 0 {
+			t.Error("a missing module is not reported")
+		}
+		if got := s.Moved(roots); len(got) > 0 {
+			t.Errorf("nothing changed, yet it reports %q", got)
+		}
+		// It is being installed: the folder has nothing yet.
+		if err := os.MkdirAll(at("modules_dir/someone/extra"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		s = s.WithDiskChanges(s.Moved(roots))
+		if !indexed && len(messages(s, at("project/main.v"))) == 0 {
+			t.Error("a module without files is not reported")
+		} else if indexed {
+			s.Index(roots, func() bool { return true })
+		}
+		if err := os.WriteFile(at("modules_dir/someone/extra/extra.v"), []byte("module extra\n\npub fn two() string {\n\treturn 'x'\n}\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		moved := s.Moved(roots)
+		if len(moved) == 0 {
+			t.Error("an installed module is not noticed")
+		}
+		s = s.WithDiskChanges(moved)
+		if got := messages(s, at("project/main.v")); len(got) > 0 {
+			t.Errorf("after installing the module it reports %q", got)
+		}
+		if got := s.Moved(roots); len(got) > 0 {
+			t.Errorf("it reports %q again", got)
+		}
+		if err := os.RemoveAll(at("modules_dir/someone/extra")); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestStale(t *testing.T) {
 	dir := vtest.Write(t, project)
 	at := func(name string) string { return filepath.Join(dir, filepath.FromSlash(name)) }
