@@ -647,6 +647,7 @@ func (e *env) direct(find func(*Package) *Object) *Object {
 	}
 	for _, im := range e.unit.Imports {
 		if o := find(e.w.Package(e.w.Resolve(e.unit, im.Path))); o != nil {
+			e.usedImport(im)
 			return o
 		}
 	}

@@ -1737,6 +1737,30 @@ main.v
 -	return a.n
 +	return a or { panic('no value') }.n
 
+=== import of what declares a name of C
+-- v.mod --
+Module { name: 'app' }
+-- kinds/kinds.c.v --
+module kinds
+
+pub type C.KIND = int
+-- main.v --
+module main
+
+import kinds
+import os
+
+fn main() {
+	println(C.KIND(0))
+}
+-- fixes --
+** Remove the import of `os`
+main.v
+-import os
+* Organize imports
+main.v
+-import os
+
 === match that returns
 -- main.v --
 enum Color {
