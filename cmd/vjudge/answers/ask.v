@@ -177,11 +177,10 @@ fn (mut tc TypeChecker) vls_answer_name(file_id int, offset int, source string) 
 fn (tc &TypeChecker) vls_asked_file(file_id int) &VlsAsked {
 	mut x := tc.vls_asked
 	if x.nodes_len != tc.a.nodes.len {
+		first := int_max(x.nodes_len, tc.a.user_code_start) // questions only add nodes
 		x.nodes_len = tc.a.nodes.len
 		x.file_id = -1
-		x.by_file = map[int][]int{}
-		x.ranges = map[int]int{}
-		for idx in tc.a.user_code_start .. tc.a.nodes.len {
+		for idx in first .. tc.a.nodes.len {
 			node := tc.a.nodes[idx]
 			x.by_file[int(node.pos.id)] << idx
 			if node.kind != .index || node.value != 'range' {
@@ -322,10 +321,27 @@ fn (tc &TypeChecker) vls_decl_at(file_id int, offset int) ?flat.NodeId {
 	return flat.NodeId(best)
 }
 
+// vls_known_parent is direct_parent_id without a look at every node for those that have
+// no parent: what a question adds comes with the index of its parents.
+fn (tc &TypeChecker) vls_known_parent(id flat.NodeId) flat.NodeId {
+	idx := int(id)
+	if isnil(tc.vls_asked) || idx < 0 {
+		return tc.direct_parent_id(id)
+	}
+	if idx < tc.direct_parent_ids.len {
+		return tc.direct_parent_ids[idx]
+	}
+	return if idx < tc.rewritten_parent_ids.len {
+		tc.rewritten_parent_ids[idx]
+	} else {
+		tc.direct_parent_id(id)
+	}
+}
+
 fn (tc &TypeChecker) vls_parent_id(id flat.NodeId) flat.NodeId {
-	parent := tc.direct_parent_id(id)
+	parent := tc.vls_known_parent(id)
 	if !tc.valid_node_id(parent) || tc.a.node(parent).kind != .range
-		|| tc.valid_node_id(tc.direct_parent_id(parent)) {
+		|| tc.valid_node_id(tc.vls_known_parent(parent)) {
 		return parent
 	}
 	if isnil(tc.vls_asked) || tc.vls_asked.nodes_len != tc.a.nodes.len {
