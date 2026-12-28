@@ -462,7 +462,7 @@ func (e *env) variant(x *syntax.Selector) bool {
 			return false
 		}
 	}
-	if m, f := e.static(e.typ(x.X), Plain(x.Sel.Name)); f == present && m.Obj != nil {
+	if m, f := e.static(e.typ(x.X), x.Sel.Name); f == present && m.Obj != nil {
 		e.use(x.Sel, m.Obj)
 	}
 	return true

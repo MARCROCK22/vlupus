@@ -214,6 +214,30 @@ fn main() {
 	println(List[[]int]{}./*>lists*/first())
 }
 `,
+	"a method without its receiver": `
+struct Box {
+	n int
+}
+
+fn (b Box) /*g*/get() int { return b.n }
+
+fn main() {
+	f := Box./*>g*/get
+	println(f(Box{}))
+}
+`,
+	"values written with and without @": `
+enum Kind {
+	/*a*/type
+	/*b*/@type
+}
+
+fn main() {
+	mut k := Kind./*>a*/type
+	k = ./*>b*/@type
+	println(k == Kind./*>b*/@type || k == ./*>a*/type)
+}
+`,
 	"a type and a function of C with the same name": `
 struct C./*t*/stat {
 	/*s*/st_size u64

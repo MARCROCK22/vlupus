@@ -386,7 +386,7 @@ func (c *checker) enumVal(x *syntax.EnumVal, want Type) Type {
 	if x.Name.Name == "" {
 		return n
 	}
-	m, f := c.static(n, Plain(x.Name.Name))
+	m, f := c.static(n, x.Name.Name)
 	if f == present && m.Obj != nil {
 		c.useAs(x.Name, m.Obj, n)
 	} else if f == absent && !c.memberElsewhere(n, Plain(x.Name.Name)) {
@@ -423,7 +423,7 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 	case *moduleRef:
 		return c.moduleMember(x, t, name), nil
 	case *typeValue:
-		m, f := c.static(t.T, name)
+		m, f := c.static(t.T, x.Sel.Name)
 		if f == present {
 			if m.Obj != nil {
 				c.useAs(x.Sel, m.Obj, m.Type)

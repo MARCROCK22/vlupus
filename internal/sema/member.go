@@ -572,9 +572,28 @@ func (e *env) mapMember(t *Map, name string) (Member, found) {
 
 // static finds what `Type.name` refers to.
 func (e *env) static(t Type, name string) (Member, found) {
-	if _, ok := t.(*TypeParam); ok || t == nil {
-		return Member{}, unsure
+	m, f := e.staticOnly(t, name)
+	if f == present {
+		return m, f
 	}
+	var ok bool
+	switch t := t.(type) { // a method without its receiver is a function that takes it
+	case *Named:
+		m, ok = e.ownMethod(t, Plain(name))
+	case *Basic:
+		m, _ = e.basicMember(t, Plain(name))
+		ok = m.Method && m.Obj != nil
+	}
+	if ok {
+		return Member{Obj: m.Obj, Name: m.Name, Method: true}, present
+	}
+	return Member{}, f
+}
+
+// staticOnly is static without the methods. The name is as it is written, since an enum can
+// have both `type` and `@type`.
+func (e *env) staticOnly(t Type, written string) (Member, found) {
+	name := Plain(written)
 	n, ok := t.(*Named)
 	if !ok {
 		return Member{}, unsure
@@ -594,10 +613,14 @@ func (e *env) static(t Type, name string) (Member, found) {
 	}
 	switch o.Kind {
 	case EnumObj:
+		var value *Object
 		for _, f := range e.w.info(o).fields {
-			if f.Name == name {
-				return Member{Obj: f, Name: name, Type: n}, present
+			if f.Name == name && (value == nil || f.Node.(*syntax.EnumField).Name.Name == written) {
+				value = f
 			}
+		}
+		if value != nil {
+			return Member{Obj: value, Name: name, Type: n}, present
 		}
 		switch name {
 		case "from":
@@ -624,7 +647,7 @@ func (e *env) static(t Type, name string) (Member, found) {
 	case AliasObj:
 		u := e.w.Under(e.pkg, n)
 		if _, same := u.(*Named); same {
-			return e.static(u, name)
+			return e.staticOnly(u, written)
 		}
 	}
 	return Member{}, unsure
