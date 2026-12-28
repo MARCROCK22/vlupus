@@ -9,3 +9,4 @@
 \tvlib/v/tests/testdata/enum_in_builtin/(c|main)\.v:	a folder with files of three modules, one of them builtin: vlupus takes one module from a folder
 ^missing, typed: nothing yet: Selector method\tvlib/v/tests/comptime/comptime_kinds_test\.v:197:\d+\t.*\(5\.«str»	`5.` is a number that may go on with its decimals: the names come with their first letter
 \tvlib/v/preludes_js/tests_with_stats\.v:3:\d+\t.*«stats_import»	the module is in a file .js.v next to it, which is only there with -b js
+^missing, typed: .*\tvlib/v/gen/fastc/macho_sign_test\.v:(38|41):\d+\t.*C\.«v_fastc_tcc_skipped_codesign_count»	only link_darwin.c.v declares it, and what leaves other systems out is an if and no $if: V for Linux refuses the call of an unknown C function
