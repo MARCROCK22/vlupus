@@ -1,0 +1,76 @@
+package main
+
+import (
+	"context"
+	"slices"
+
+	"github.com/MARCROCK22/vlupus/internal/cache"
+	"github.com/MARCROCK22/vlupus/internal/ide"
+	"github.com/MARCROCK22/vlupus/internal/project"
+)
+
+// symbols-refs checks that what is highlighted with each name is what a search for its
+// references finds in the file, asked from every name. A rename changes these.
+func init() {
+	tracks["symbols-refs"] = func(c *corpus, r *report) error {
+		names, err := listing(c.files, "names")
+		if err != nil {
+			return err
+		}
+		j := &judge{c: c, r: r, files: names}
+		s := cache.New(project.Detect("", c.root))
+		s.Index([]string{c.root}, func() bool { return true })
+		c.each(func(path string) { j.refs(s, names[path]) })
+		return nil
+	}
+}
+
+// refs asks at each name of a file. To look for the references in all the code of V from all
+// of them would take days, and what other files have changes nothing in this one: that is
+// made sure of for the name that the file has most.
+func (j *judge) refs(s *cache.Snapshot, f *listed) {
+	in := func(list []ide.Reference) (out []span) {
+		for _, x := range list {
+			if x.File.Path == f.path {
+				out = append(out, span{x.Span.Pos(), x.Span.End()})
+			}
+		}
+		slices.SortFunc(out, func(a, b span) int { return a.from - b.from })
+		return out
+	}
+	right, unknown, most, at := 0, 0, 0, 0
+	for _, n := range f.names {
+		lit := in(ide.Highlight(s, f.path, n.from))
+		refs := in(ide.References(context.Background(), s, nil, f.path, n.from))
+		if len(lit) == 0 && len(refs) == 0 {
+			unknown++
+			continue
+		}
+		if len(refs) > most {
+			most, at = len(refs), n.from
+		}
+		where := j.at(f, f.position(n.from))
+		switch u := s.Check(f.path).UseAt(n.from); {
+		case !slices.Contains(lit, n.span):
+			j.bad("refs: not highlighted itself", where, "%s: %v", f.text(n.span), lit)
+		case slices.Equal(lit, refs):
+			right++
+		case u != nil && u.Obj != nil && u.Obj.Magic && len(refs) == 0:
+			j.bad("refs: highlighted, and provided by the language", where, "%s", f.text(n.span))
+		case u == nil || u.Obj == nil:
+			j.bad("refs: highlighted, and of several types", where, "%s: %d", f.text(n.span), len(lit))
+		default:
+			j.bad("refs: highlighted, and not a reference, or the other way round", where, "%s: %d highlighted, %d references", f.text(n.span), len(lit), len(refs))
+		}
+	}
+	j.r.ok("names whose highlights are their references", right)
+	j.r.nothing("names that stand for nothing in vlupus, without highlights or references", unknown)
+	if most > 0 {
+		near := in(ide.References(context.Background(), s, nil, f.path, at))
+		if far := in(ide.References(context.Background(), s, []string{j.c.root}, f.path, at)); !slices.Equal(near, far) {
+			j.bad("refs: others when all the code is looked at", j.at(f, f.position(at)), "%d and %d", len(near), len(far))
+		} else {
+			j.r.ok("files with the same references when all the code is looked at", 1)
+		}
+	}
+}
