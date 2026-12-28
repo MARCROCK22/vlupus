@@ -588,6 +588,9 @@ func applied(args []string) string {
 	return "[" + strings.Join(args, ", ") + "]"
 }
 
+// lists has how to write the types behind lists and maps, whose names only V itself can use.
+var lists = map[string]string{"array": "[]int", "map": "map[string]int"}
+
 // ask writes a program with a function for each pair, which tries to use the type as the
 // interface, and another that does so with a mutable value. A sum type gets a value and a
 // pointer.
@@ -603,6 +606,9 @@ func (j *implementing) ask(pr *inquiry) {
 		}
 	}
 	name := func(t typeOf) (string, bool) {
+		if text := lists[t.o.Name]; t.pkg == t.w.Builtin && text != "" {
+			return text, true
+		}
 		if t.pkg == t.w.Builtin || t.pkg.Dir == pr.pkg.Dir && t.pkg.Name == pr.pkg.Name {
 			return t.o.Name, true
 		}
