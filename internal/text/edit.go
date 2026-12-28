@@ -56,6 +56,9 @@ func (l *Lines) Patched(list []Patch) *Lines {
 }
 
 func (l *Lines) patchedPosition(off int) (line, col uint32) {
+	if n := len(l.patches); n > 0 {
+		off = min(off, len(l.base.src)+l.patches[n-1].shift)
+	}
 	for i := range slices.Backward(l.patches) {
 		p := &l.patches[i]
 		if off > p.end {
