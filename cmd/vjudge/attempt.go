@@ -183,24 +183,29 @@ type answered struct {
 	unused  map[string]bool
 }
 
+// subject is a program that is being checked.
+type subject struct {
+	unity
+	before func() map[string]int // the errors that it has as it is
+	never  string                // why V does not check it as it is
+}
+
 // tester lets V check trials, many at a time.
 type tester struct {
 	c *corpus
 	s *cache.Snapshot
 	v compiler // in a copy that nobody else uses
 
-	unity                         // that is being checked
-	asked   int                   // times that V was asked about it
-	alone   int                   // of them, those about a single attempt at the end
-	damaged map[string]*answered  // what V says of some damage
-	before  func() map[string]int // the errors that it has as it is
-	never   string                // why V does not check it as it is
-	unused  map[string]bool       // the imports that V said to be unused the last time, as file:line
+	subject
+	asked   int                  // times that V was asked about it
+	damaged map[string]*answered // what V says of some damage
+	unused  map[string]bool      // the imports that V said to be unused the last time, as file:line
 }
 
-func (t *tester) known(e said) bool {
-	return t.before()[e.File+e.Message] > 0
-}
+func (t *tester) known(e said) bool { return t.before()[t.words(e)] > 0 }
+
+// words is an error as any other tester has it.
+func (t *tester) words(e said) string { return strings.ReplaceAll(e.File+e.Message, t.v.root, "") }
 
 // try asks V about all the trials and reports what it says.
 func try(c *corpus, r *report, s *cache.Snapshot, list []*attempt) error {
@@ -238,32 +243,51 @@ func try(c *corpus, r *report, s *cache.Snapshot, list []*attempt) error {
 	})
 	fmt.Printf("%d changes for V to check in %d programs\n", len(list), len(programs))
 	began := time.Now()
-	costs := make([]string, len(parts))
-	work := make(chan int)
-	errs := make([]error, runtime.GOMAXPROCS(0))
-	var wg sync.WaitGroup
-	for i := range errs {
-		wg.Go(func() {
-			t := &tester{c: c, s: s, v: compiler{root: filepath.Join(os.TempDir(), fmt.Sprintf("vjudge%d", i)), from: c.root, few: true}}
-			if errs[i] = os.RemoveAll(t.v.root); errs[i] == nil {
-				errs[i] = exec.Command("cp", "-al", c.root, t.v.root).Run()
-			}
-			for n := range work {
-				if p, start := parts[n], time.Now(); errs[i] == nil {
-					t.unity = p.unity
-					t.all(p.list)
-					costs[n] = fmt.Sprintf("%7.1fs: V asked %d times, %d for one change, about %d changes in %s %v", time.Since(start).Seconds(), t.asked, t.alone, len(p.list), c.rel(p.key), p.target)
+	testers := make([]*tester, runtime.GOMAXPROCS(0))
+	errs := make([]error, len(testers))
+	cache.Parallel(len(testers), func(i int) {
+		testers[i] = &tester{c: c, s: s, v: compiler{root: filepath.Join(os.TempDir(), fmt.Sprintf("vjudge%d", i)), from: c.root, few: true}}
+		if errs[i] = os.RemoveAll(testers[i].v.root); errs[i] == nil {
+			errs[i] = exec.Command("cp", "-al", c.root, testers[i].v.root).Run()
+		}
+	})
+	if err := cmp.Or(errs...); err != nil {
+		return err
+	}
+	each := func(n int, do func(t *tester, i int)) {
+		work := make(chan int)
+		var wg sync.WaitGroup
+		for _, t := range testers {
+			wg.Go(func() {
+				for i := range work {
+					do(t, i)
 				}
-			}
-		})
+			})
+		}
+		for i := range n {
+			work <- i
+		}
+		close(work)
+		wg.Wait()
 	}
-	for n := range parts {
-		work <- n
-	}
-	close(work)
-	wg.Wait()
+	costs := make([]string, len(parts))
+	left := make([][]alone, len(parts))
+	each(len(parts), func(t *tester, i int) {
+		p, start := parts[i], time.Now()
+		t.subject = subject{unity: p.unity}
+		left[i] = t.all(p.list)
+		costs[i] = fmt.Sprintf("%7.1fs: V asked %d times about %d changes in %s %v", time.Since(start).Seconds(), t.asked, len(p.list), c.rel(p.key), p.target)
+	})
+	fmt.Printf("V took %v for those that it can check together\n", time.Since(began).Round(time.Second))
+	apart := slices.Concat(left...)
+	each(len(apart), func(t *tester, i int) {
+		t.subject, t.damaged = apart[i].subject, map[string]*answered{}
+		for _, x := range apart[i].list {
+			t.compare(x)
+		}
+	})
 	slices.Sort(costs)
-	fmt.Printf("V took %v. The slowest programs:\n%s\n", time.Since(began).Round(time.Second), strings.Join(costs[max(0, len(costs)-10):], "\n"))
+	fmt.Printf("V took %v. The slowest programs, together:\n%s\n", time.Since(began).Round(time.Second), strings.Join(costs[max(0, len(costs)-10):], "\n"))
 	for _, x := range list {
 		for _, part := range x.parts {
 			x.says, x.skip = cmp.Or(x.says, part.says), cmp.Or(x.skip, part.skip)
@@ -282,13 +306,19 @@ func try(c *corpus, r *report, s *cache.Snapshot, list []*attempt) error {
 			r.ok(x.what+": V accepts it", 1)
 		}
 	}
-	return cmp.Or(errs...)
+	return nil
 }
 
-// all checks the trials of a program. Most of them only change the body of a
-// function, so that V can check a copy of it next to the others.
-func (t *tester) all(list []*attempt) {
-	t.asked, t.never, t.damaged = 0, "", map[string]*answered{}
+// alone has the trials for some damage that have to be compared with it.
+type alone struct {
+	subject
+	list []*attempt
+}
+
+// all checks the trials of a program. Most of them only change the body of a function, so that
+// V can check a copy of it next to the others. It returns those that are left.
+func (t *tester) all(list []*attempt) (left []alone) {
+	t.asked = 0
 	t.before = sync.OnceValue(func() map[string]int {
 		files := map[string]string{}
 		for path := range list[0].edits {
@@ -303,7 +333,7 @@ func (t *tester) all(list []*attempt) {
 		}
 		n := map[string]int{}
 		for _, x := range found {
-			n[x.File+x.Message]++
+			n[t.words(x)]++
 		}
 		return n
 	})
@@ -330,11 +360,16 @@ func (t *tester) all(list []*attempt) {
 			pairs = append(pairs, x)
 		}
 	}
-	together := t.asked
-	for _, x := range pairs {
-		t.compare(x)
+	if len(pairs) > 0 {
+		t.before() // here, and not for each one
 	}
-	t.alone = t.asked - together
+	for i, x := range pairs {
+		if i == 0 || x.path != pairs[i-1].path || !slices.Equal(x.damage, pairs[i-1].damage) {
+			left = append(left, alone{subject: t.subject})
+		}
+		left[len(left)-1].list = append(left[len(left)-1].list, x)
+	}
+	return left
 }
 
 // compare tells whether V has less against an attempt than against its damage. What the server
@@ -477,8 +512,8 @@ func (t *tester) ask(files map[string]string) (found []said, checked bool, loose
 			return nil, false, t.never
 		}
 		found = slices.DeleteFunc(found, func(x said) bool {
-			left[x.File+x.Message]--
-			return left[x.File+x.Message] >= 0
+			left[t.words(x)]--
+			return left[t.words(x)] >= 0
 		})
 	}
 	return found, checked, loose
