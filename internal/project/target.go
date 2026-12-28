@@ -15,6 +15,15 @@ type Target struct {
 	OS, Arch string
 	// Define is the flag given with -d, for files such as `log_d_trace.v`.
 	Define string
+	// usual tells that there is no other flag.
+	usual bool
+}
+
+// Usual returns the platform without the flags that nobody asked for, of which t says that
+// they may be there.
+func (t Target) Usual() Target {
+	t.usual = true
+	return t
 }
 
 // Host is the platform the server runs on, in V's spelling.
@@ -132,7 +141,7 @@ func (t Target) Sources(names []string) []string {
 		if own && n == "map.v" {
 			continue
 		}
-		if d, absent := define(n); d != "" && (d == t.Define || d == "gcboehm" || own && d == backend) == absent { // the usual garbage collector
+		if d, absent := define(n); d != "" && (d == t.Define || collector[d] || own && d == backend) == absent {
 			continue
 		}
 		switch base, suffix := platformBase(n); suffix {
@@ -155,6 +164,10 @@ func (t Target) Sources(names []string) []string {
 		return suffix == "default" && specific[base]
 	})
 }
+
+// collector has the flags of the garbage collector that programs have if they do not say
+// another thing.
+var collector = map[string]bool{"gcboehm": true, "gcboehm_full": true, "gcboehm_opt": true}
 
 // platformBase splits `term_nix.c.v` into `term` and `nix`.
 func platformBase(name string) (base, suffix string) {
@@ -182,12 +195,12 @@ func (t Target) For(name string) Target {
 	}
 	for _, os := range append([]string{t.OS, "linux", "macos", "windows", "android", "termux", "ios", "solaris",
 		"qnx", "haiku", "serenity", "vinix", "wasm32_emscripten"}, bsds...) {
-		if c := (Target{os, t.Arch, t.Define}); c.fits(name) {
+		if c := (Target{OS: os, Arch: t.Arch, Define: t.Define}); c.fits(name) {
 			return c
 		}
 		for _, arch := range []string{"amd64", "arm64", "i386", "arm32", "rv64", "rv32", "ppc64le", "ppc64", "ppc",
 			"s390x", "loongarch64", "mips64le", "mips64", "sparc64", "wasm32"} {
-			if c := (Target{os, arch, t.Define}); c.fits(name) {
+			if c := (Target{OS: os, Arch: arch, Define: t.Define}); c.fits(name) {
 				return c
 			}
 		}
@@ -237,8 +250,11 @@ func (t Target) Flag(name string) Truth {
 
 // Defined evaluates `$if name ?`.
 func (t Target) Defined(name string) Truth {
-	if name == t.Define {
+	switch {
+	case name == t.Define:
 		return Yes
+	case t.usual:
+		return truth(collector[name])
 	}
 	return Maybe
 }

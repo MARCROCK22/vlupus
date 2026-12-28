@@ -82,7 +82,15 @@ func (n *namesOf) judge(list []answer) {
 		}
 	}
 	for i, a := range list {
-		ours, v := n.ours(a.off), spot{a.def, a.at}
+		all, v := n.ours(a.off), spot{a.def, a.at}
+		ours := all[0]
+		if slices.Contains(all, v) { // a branch for several types has several
+			ours = v
+		}
+		if v.path == n.c.rel(n.path) && strings.HasSuffix(n.f.Text()[:a.off], ".") && n.declared(v).kind == "local" {
+			v = spot{} // no name after a dot is a local: V says nothing about it
+		}
+		why := n.better(a.off, a.name, ours, v)
 		where := place(n.c, n.path, n.f.Lines(), a.off)
 		bad := func(what string) {
 			if n.apart != "" {
@@ -100,6 +108,10 @@ func (n *namesOf) judge(list []answer) {
 			n.r.ok("definitions as in V", 1)
 		case ours == v && slices.Contains(n.basic, a.name):
 			n.r.ok("types of the language, which have no declaration", 1)
+		case v == spot{n.c.rel(n.path), a.off} && ours.path == "" && slices.Contains(n.basic, a.name):
+			n.r.ok("types of the language, which have no declaration", 1)
+		case why != "":
+			n.r.ok(why, 1)
 		case ours == v:
 			n.r.skip("neither knows: "+n.around(a.off), 1)
 		case v.path == "" && module[a.off]:
@@ -212,12 +224,15 @@ func (n *namesOf) within(at, v spot) bool {
 	return false
 }
 
-func (n *namesOf) ours(off int) spot {
-	l := ide.Definition(n.s, n.path, off)
-	if len(l) == 0 {
-		return spot{}
+// ours returns the places that vlupus leads to, an empty one if there are none.
+func (n *namesOf) ours(off int) (all []spot) {
+	for _, l := range ide.Definition(n.s, n.path, off) {
+		all = append(all, spot{n.c.rel(l.File.Path), l.Span.Pos()})
 	}
-	return spot{n.c.rel(l[0].File.Path), l[0].Span.Pos()}
+	if all == nil {
+		all = []spot{{}}
+	}
+	return all
 }
 
 // text returns what a file has from a place on.

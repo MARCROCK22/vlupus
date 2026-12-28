@@ -136,12 +136,15 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 	case *syntax.Builtin:
 		return c.builtin(x, want)
 	case *syntax.ComptimeCall:
+		var last Type
 		for _, a := range x.Args {
 			c.mute++
-			c.expr(a, nil)
+			last = c.expr(a, nil)
 			c.mute--
 		}
 		switch x.Name.Name {
+		case "d": // $d('name', value) has the type of the value
+			return settle(last)
 		case "tmpl", "html", "veb", "vweb": // the template sees everything in scope
 			for s := c.scope; s != nil; s = s.Parent {
 				for _, o := range s.Vars {
@@ -183,6 +186,18 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 				rows = t
 			}
 		}
+		c.mute++
+		for _, name := range x.Names {
+			t := c.typ(name.X)
+			m, _ := c.member(t, Plain(name.Sel.Name))
+			if m.Obj == nil || m.Obj.Kind != FieldObj {
+				m, _ = c.static(t, name.Sel.Name)
+			}
+			if m.Obj != nil {
+				c.use(name.Sel, m.Obj)
+			}
+		}
+		c.mute--
 		switch x.Verb {
 		case "":
 			return &Result{Void}
@@ -277,7 +292,11 @@ func (c *checker) ident(x *syntax.Ident) Type {
 	}
 	// `byte` is the old name of `u8`, the only one that a function can also have.
 	own := name == "byte" && x == c.callee && c.pkg.Function(name) != nil
-	if b := basicType(name); b != nil && !own { // builtin also declares a struct `string`
+	b := basicType(name)
+	if b != nil && basics[name] == nil { // such as u1
+		own = c.lookupQuiet(name) != nil
+	}
+	if b != nil && !own { // builtin also declares a struct `string`
 		return &typeValue{b}
 	}
 	o := c.lookup(name)
@@ -386,7 +405,7 @@ func (c *checker) enumVal(x *syntax.EnumVal, want Type) Type {
 	if x.Name.Name == "" {
 		return n
 	}
-	m, f := c.static(n, Plain(x.Name.Name))
+	m, f := c.static(n, x.Name.Name)
 	if f == present && m.Obj != nil {
 		c.useAs(x.Name, m.Obj, n)
 	} else if f == absent && !c.memberElsewhere(n, Plain(x.Name.Name)) {
@@ -419,11 +438,11 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 	}
 	switch t := xt.(type) {
 	case nil:
-		return nil, nil
+		return c.uncast(x, name, call)
 	case *moduleRef:
 		return c.moduleMember(x, t, name), nil
 	case *typeValue:
-		m, f := c.static(t.T, name)
+		m, f := c.static(t.T, x.Sel.Name)
 		if f == present {
 			if m.Obj != nil {
 				c.useAs(x.Sel, m.Obj, m.Type)
@@ -469,6 +488,9 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 		}
 	}
 	m, f := c.find(xt, name, call)
+	if p, ok := deref(xt).(*TypeParam); ok {
+		m, f = c.memberOfParam(p, name, call)
+	}
 	if indexed && f == present && !m.Method { // x.name[T]() is a method, whatever the field
 		if g, f := c.find(xt, name, true); f == present && g.Method && g.Obj != nil && len(g.Obj.TypeParams()) > 0 {
 			m = g
@@ -520,6 +542,70 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 	return nil, nil
 }
 
+// uncast finds the member of x.X where a smart cast leaves it without a type: a branch for
+// several types has it in each of them, and otherwise it is that of the type before.
+func (c *checker) uncast(x *syntax.Selector, name string, call bool) (Type, *Member) {
+	k := cast{}
+	if p := path(x.X); c.casts > 0 && p != "" {
+		k, _ = c.findCast(p)
+	}
+	if k.path == "" {
+		return nil, nil
+	}
+	var all []*Object
+	var t Type
+	for i, of := range k.any {
+		m, f := c.find(of, name, call)
+		if f != present || m.Obj == nil {
+			all = nil
+			break
+		}
+		if i == 0 {
+			t = m.Type
+		} else if t != nil && (m.Type == nil || !identical(t, m.Type)) {
+			t = nil
+		}
+		all = append(all, m.Obj)
+	}
+	if len(all) > 0 {
+		if c.info != nil {
+			c.info.shared = append(c.info.shared, shared{x.Sel.Span, all})
+		}
+		return t, nil
+	}
+	if m, f := c.beforeCasts(x.X, name, call); f == present {
+		if m.Obj != nil {
+			c.useAs(x.Sel, m.Obj, m.Type)
+		}
+		return m.Type, &m
+	}
+	return nil, nil
+}
+
+// memberOfParam finds the member that a value of the type p has inside of `$if T is Foo`, or
+// because of `[T Foo]`. What T can have besides is not known.
+func (c *checker) memberOfParam(p *TypeParam, name string, call bool) (Member, found) {
+	var is Type
+	if c.casts > 0 {
+		is, _ = c.castOf(p.Name)
+	}
+	for i := len(c.typeParams) - 1; is == nil && i >= 0; i-- {
+		if o := c.typeParams[i]; o.Name == p.Name {
+			is = o.Type
+			break
+		}
+	}
+	if is == nil {
+		return Member{}, unsure
+	}
+	m, f := c.find(is, name, call)
+	if f != present {
+		return Member{}, unsure
+	}
+	m.Mut = false // T can be a reference
+	return m, f
+}
+
 // beforeCasts looks for a member that x has without the smart casts in force, which
 // keep the methods of the sum type.
 func (c *checker) beforeCasts(x syntax.Expr, name string, call bool) (Member, found) {
@@ -543,7 +629,7 @@ func (c *checker) memberElsewhere(t Type, name string) bool {
 		pkg, recv := c.w.Builtin, ""
 		switch u := u.(type) {
 		case *Named:
-			pkg, recv = c.at(u.Pkg), u.Name
+			pkg, recv = c.at(u.Pkg), u.receiver()
 		case *Basic:
 			recv = settle(u).(*Basic).Name
 		case *Array, *Fixed:
@@ -577,6 +663,11 @@ func (c *checker) called(x syntax.Expr, o *Object) *Object {
 func (c *checker) moduleMember(x *syntax.Selector, m *moduleRef, name string) Type {
 	if m.Lang != "" {
 		o := c.lookupC(name)
+		if x != c.callee || o == nil {
+			if t := c.findC(func(p *Package) *Object { return p.typeC(name) }); t != nil {
+				o = t
+			}
+		}
 		if o == nil {
 			return nil
 		}
@@ -739,16 +830,36 @@ func (c *checker) index(x *syntax.Index) Type {
 
 func (c *checker) lastUse(x syntax.Expr) *Use {
 	if c.info == nil {
-		// Without records the object is found again.
-		if id, ok := x.(*syntax.Ident); ok {
-			if o := c.lookup(Plain(id.Name)); o != nil {
-				return &Use{Obj: o}
-			}
+		if o := c.function(x); o != nil {
+			return &Use{Obj: o}
 		}
 		return nil
 	}
 	if n := len(c.info.uses); n > 0 && c.info.uses[n-1].Span.End() == x.End() {
 		return &c.info.uses[n-1]
+	}
+	return nil
+}
+
+// function finds what x, which is called, names. It is for when nothing is recorded.
+func (c *checker) function(x syntax.Expr) *Object {
+	switch x := x.(type) {
+	case *syntax.Ident:
+		if l, _ := c.local(Plain(x.Name)); l == nil {
+			return c.lookup(Plain(x.Name))
+		}
+	case *syntax.Selector:
+		id, ok := x.X.(*syntax.Ident)
+		if !ok {
+			break
+		}
+		if l, _ := c.local(Plain(id.Name)); l == nil {
+			if m, im := c.module(Plain(id.Name)); im != nil {
+				if p := c.at(m.Key); p != nil {
+					return p.Function(Plain(x.Sel.Name))
+				}
+			}
+		}
 	}
 	return nil
 }
@@ -872,8 +983,12 @@ func (c *checker) structLit(x *syntax.StructLit, want Type) Type {
 			t = n
 		}
 	} else if x.Type != nil {
-		tv := c.expr(x.Type, nil)
-		if v, ok := tv.(*typeValue); ok {
+		if typ := path(x.Type); strings.HasPrefix(typ, "C.") {
+			if t = c.typ(x.Type); c.w.DeclOf(c.pkg, t) == nil {
+				t = nil
+			}
+			c.record(x.Type, &typeValue{t})
+		} else if v, ok := c.expr(x.Type, nil).(*typeValue); ok {
 			t = v.T
 		}
 		if sel, ok := x.Type.(*syntax.Selector); ok {
@@ -1135,8 +1250,20 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 		inner.Mut = v.Mut || v.Kind == syntax.KwShared || v.Kind == syntax.KwAtomic
 		captures[i] = &inner
 	}
+	var own []*syntax.Ident
+	for _, id := range x.TypeParams { // it can name what there is around it
+		if o := c.lookupQuiet(id.Name); slices.Contains(c.tparams, id.Name) {
+			if c.info != nil {
+				c.useParam(id)
+			}
+		} else if o != nil && o.Kind.IsType() {
+			c.use(id, o)
+		} else {
+			own = append(own, id)
+		}
+	}
 	var f *Fn
-	c.withParams(x.Span, identNames(x.TypeParams), x.TypeParams, func() {
+	c.withParams(x.Span, identNames(own), own, func() {
 		s := c.open(x)
 		s.fn = true
 		for _, o := range captures {
@@ -1257,6 +1384,11 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 		}
 		if b, ok := c.under(t).(*Basic); ok && (isNumber(b) || b == String || b == Bool) && !c.isReference(x.X) {
 			c.errorf(x, "operand", "`*` needs a pointer, not `"+c.fmt(settle(t))+"`")
+		}
+		if n, ok := t.(*Named); ok { // an interface holds a reference to what it is cast to
+			if _, cast := c.castOf(path(x.X)); cast || c.isReference(x.X) {
+				return n
+			}
 		}
 		return nil
 	case syntax.Not:

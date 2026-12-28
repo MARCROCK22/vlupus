@@ -3,6 +3,7 @@ package ide_test
 import (
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -176,6 +177,306 @@ fn text(n int) ?string {
 	return none
 }
 `,
+	"parameters called like a word of types": `
+fn C.kill(/*c*//*>c*/thread u32, sig int) int
+
+fn wait(/*t*//*>t*/thread int) {}
+`,
+	"declared with a flag that nobody gives": `
+$if trace ? {
+	fn size() int { return 1 }
+	struct Box { x int }
+	fn (b Box) get() int { return b.x }
+} $else {
+	fn /*f*/size() int { return 2 }
+	struct /*s*/Box { /*x*/x int }
+	fn (b Box) /*g*/get() int { return b.x }
+}
+
+fn main() {
+	b := /*>s*/Box{ /*>x*/x: /*>f*/size() }
+	println(b./*>g*/get())
+}
+`,
+	"methods for some arguments of a type": `
+struct List[T] {
+	items []T
+}
+
+fn (l List[T]) /*any*/first() string { return 'any' }
+
+fn (l List[int]) /*int*/first() string { return 'int' }
+
+fn (l List[[]T]) /*lists*/first() string { return 'lists' }
+
+fn main() {
+	println(List[int]{}./*>int*/first())
+	println(List[string]{}./*>any*/first())
+	println(List[[]int]{}./*>lists*/first())
+}
+`,
+	"a field that only one type of a sum has": `
+struct Dog {
+	/*n*/name string
+	/*a*/age int
+}
+
+struct Fish {
+	/*b*/age int
+}
+
+type Pet = Dog | Fish
+
+fn show(p Pet) {
+	println(p./*>n*/name)
+	println(p./*>a*/age)
+}
+`,
+	"methods of a literal": `
+fn (n int) /*i*/twice() int { return n * 2 }
+
+fn (n int_literal) /*l*/twice() int { return n * 2 }
+
+fn main() {
+	n := 1
+	println(n./*>i*/twice() + (1)./*>l*/twice())
+}
+`,
+	"a method without its receiver": `
+struct Box {
+	n int
+}
+
+fn (b Box) /*g*/get() int { return b.n }
+
+fn main() {
+	f := Box./*>g*/get
+	println(f(Box{}))
+}
+`,
+	"values written with and without @": `
+enum Kind {
+	/*a*/type
+	/*b*/@type
+}
+
+fn main() {
+	mut k := Kind./*>a*/type
+	k = ./*>b*/@type
+	println(k == Kind./*>b*/@type || k == ./*>a*/type)
+}
+`,
+	"a type and a function of C with the same name": `
+struct C./*t*/stat {
+	/*s*/st_size u64
+}
+
+fn C./*f*/stat(path &char, buf &C./*>t*/stat) int
+
+fn (s &C.stat) /*m*/size() u64 {
+	return s./*>s*/st_size
+}
+
+fn main() {
+	mut st := C./*>t*/stat{}
+	C./*>f*/stat(c'a', &st)
+	println(st./*>s*/st_size + st./*>m*/size())
+}
+`,
+	"names such as u1": `
+const /*u*/u1 = 'a'
+
+fn main() {
+	println(/*>u*/u1)
+}
+`,
+	"a closure with the type parameters around it": `
+struct Point {}
+
+fn each[/*t*/T](x T) {
+	f := fn [x] [/*>t*/T](y /*>t*/T) /*>t*/T { return x }
+	g := fn [/*u*/U](y /*>u*/U) {}
+	println(f(x))
+	g(x)
+}
+`,
+	"a value given when it is built": `
+struct Box {
+	/*n*/n int
+}
+
+fn main() {
+	box := $d('box', Box{})
+	println(box./*>n*/n)
+}
+`,
+	"what a cast interface refers to": `
+interface Item {}
+
+struct Box {
+	/*n*/n int
+}
+
+fn show(item Item) {
+	if item is Box {
+		copy := *item
+		println(copy./*>n*/n)
+	}
+}
+`,
+	"the length of an array": `
+enum Color {
+	/*r*/red
+}
+
+struct Pair {
+	a int
+}
+
+const /*n*/n = 2
+
+type /*l*/List = [/*>n*/n]int
+
+fn main() {
+	println([int(Color./*>r*/red)]int{})
+	println([sizeof(Pair)]u8{})
+	println([/*>n*/n * 2]u8{})
+}
+`,
+	"parameters of lambdas that compare": `
+struct Point {
+	/*x*/x int
+}
+
+fn main() {
+	mut points := []Point{}
+	points.sort_with_compare(|a, b| a./*>x*/x - b./*>x*/x)
+}
+`,
+	"a branch for several types": `
+struct Dog {
+	/*n*/name string
+}
+
+struct Cat {
+	name string
+}
+
+struct Fish {
+	age int
+}
+
+type Pet = Cat | Dog | Fish
+
+interface Item {
+	/*id*/id int
+}
+
+struct A { id int }
+struct B { id int }
+
+fn show(p Pet, i Item) {
+	match p {
+		Dog, Cat { println(p./*>n*/name) }
+		Fish {}
+	}
+	if i is A || i is B {
+		println(i./*>id*/id)
+	}
+}
+`,
+	"what a type parameter is": `
+interface Named {
+	/*n*/name string
+	/*g*/greet() string
+}
+
+struct Dog {
+	/*d*/name string
+	/*a*/age int
+}
+
+fn show[K, T Named](k K, x T, list []T) {
+	println(x./*>n*/name + x./*>g*/greet())
+	println(k.name)
+	$if T is Dog {
+		println(x./*>a*/age)
+		println(list[0]./*>d*/name)
+	}
+}
+`,
+	"elements of what is not known": `
+fn show[T](x T) {
+	println(x.items./*it*/filter(/*>it*/it != 0))
+	println(x.items./*n*/map(/*>n*/it.name).len)
+	mut list := x.items.clone()
+	list./*ab*/sort(/*>ab*/a.n < /*>ab*/b.n)
+}
+`,
+	"the error of the last guard": `
+fn may(n int) !int {
+	return n
+}
+
+fn main() {
+	may(1) or /*or*/{
+		if x := may(2) {
+			println(x)
+		} else if /*>or*/err.msg() == '' {
+			println(/*>or*/err)
+		} else {
+			println(/*>or*/err)
+		}
+		if y := may(3) {
+			println(y)
+		} else if z := may(4) {
+			println(z)
+		} else /*else*/{
+			println(/*>else*/err)
+		}
+	}
+}
+`,
+	"names in the conditions of sql": `
+enum Height {
+	/*s*/small
+}
+
+struct /*u*/User {
+	/*n*/name   string
+	/*h*/height Height
+}
+
+fn find(db int) ! {
+	users := sql db {
+		select from User where height == Height./*>s*/small && /*>u*/User./*>n*/name == 'a'
+	}!
+	println(users[0].name)
+	some := sql db {
+		select name, height from User
+	}!
+	println(some[0]./*>h*/height)
+}
+`,
+	"typeof as a type": `
+fn main() {
+	/*x*/x := 1
+	list := []typeof(/*>x*/x){}
+	println(list)
+}
+`,
+	"va_arg": `
+struct Box {
+	/*n*/n int
+}
+
+fn C.va_arg(voidptr, voidptr) voidptr
+
+fn show(list voidptr) {
+	b := C.va_arg(&Box, list)
+	println(b./*>n*/n)
+}
+`,
 	"for a platform that is not this one": `
 $if haiku {
 	const /*c*//*>c*/size = 1
@@ -224,7 +525,9 @@ func TestDefinitionInBuiltin(t *testing.T) {
 func TestDefinitionElsewhere(t *testing.T) {
 	for _, tt := range []struct{ name, archive, file, line string }{
 		{"a field of string", "-- main.v --\nfn f(p &u8) string {\n\treturn unsafe { string{str: p, /*>*/len: 1} }\n}\n", "string.v", "len int"},
-		{"a file inside the program", "-- main.v --\nfn main() {\n\tf := $embed_file('main.v')\n\tprintln(f./*>*/len)\n}\n", "embed_file.v", "len int"},
+		{"a file inside the program", "-- main.v --\nfn main() {\n\tf := $embed_file('main.v')\n\tprintln(f./*>*/len)\n}\n", "embed_file.v", "len  int"},
+		{"a type of C that an imported module imports", "-- a/a.v --\nmodule a\n\nimport b\n\npub fn f() { b.f() }\n-- b/b.v --\nmodule b\n\npub struct C.thing {}\n\npub fn f() {}\n-- main.v --\nimport a\n\nfn f(x &C./*>*/thing) { a.f() }\n", "b.v", "pub struct C.thing {}"},
+		{"declared in two files", "-- a.v --\nfn size() int { return 1 }\n-- b.v --\nfn size() int { return 2 }\n\nfn f() int { return /*>*/size() }\n", "b.v", "fn size() int { return 2 }"},
 		{"a module called like a function of os", "-- exists/exists.v --\nmodule exists\n\npub fn here() {}\n-- main.vsh --\nimport exists\n\nexists./*>*/here()\n", "exists.v", "pub fn here() {}"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -246,6 +549,24 @@ func TestDefinitionElsewhere(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestDefinitions asks about a name that several types have in a branch for all of them.
+func TestDefinitions(t *testing.T) {
+	src := "struct A { name string }\nstruct B { name string }\nstruct C { n int }\ntype Any = A | B | C\n\nfn f(x Any) {\n\tmatch x {\n\t\tA, B { println(x.name) }\n\t\tC {}\n\t}\n}\n"
+	path := filepath.Join(vtest.Write(t, "-- main.v --\n"+src), "main.v")
+	s := cache.New(vtest.Config())
+	at := strings.Index(src, "x.name") + len("x.")
+	var got []int
+	for _, l := range ide.Definition(s, path, at) {
+		got = append(got, l.Span.Pos())
+	}
+	if want := []int{strings.Index(src, "name"), strings.Index(src, "B {") + len("B { ")}; !slices.Equal(got, want) {
+		t.Errorf("got %v, not %v", got, want)
+	}
+	if out, err := ide.Rename(t.Context(), s, []string{filepath.Dir(path)}, path, strings.Index(src, "name"), "title"); err != nil || len(out.Doubts) != 1 {
+		t.Errorf("renaming one of them gives %v, %v", out, err)
 	}
 }
 

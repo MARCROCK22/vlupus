@@ -779,7 +779,7 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 			result = c.merge(result, t)
 		}
 	}
-	fails := false    // the condition of an earlier branch leaves an error
+	fails := false    // the branch before leaves an error
 	var before []cast // what follows from the earlier conditions being false
 	for i, b := range x.Branches {
 		live := project.Yes
@@ -818,12 +818,13 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 			}
 			join(b.Body)
 		case *syntax.Guard:
-			fails = hasError(cond.X, c.guard(cond)) || fails
+			fails = hasError(cond.X, c.guard(cond))
 			join(b.Body)
 		default:
 			if c.fn != nil && len(c.fn.own) > 0 {
 				c.genericCond(cond)
 			}
+			fails = false
 			c.condition(cond, "if")
 			c.narrow(c.casting(cond, true), cond.End())
 			join(b.Body)
@@ -1053,7 +1054,11 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 		if len(casts) == 1 {
 			c.narrow(casts, b.Body.Pos())
 		} else if len(casts) > 1 {
-			c.narrow([]cast{{path: p}}, b.Body.Pos())
+			any := make([]Type, len(casts))
+			for i, k := range casts {
+				any[i] = k.t
+			}
+			c.narrow([]cast{{path: p, any: any}}, b.Body.Pos())
 		}
 		outer := c.matched
 		if values := enumValues(b.Conds); p != "" && len(values) > 0 {
