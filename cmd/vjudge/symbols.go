@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"fmt"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -95,9 +96,11 @@ func (f *listed) detail(d *decl) string {
 		}
 		return f.src[d.at.from:to]
 	case "field":
-		if i := strings.Index(d.typ, "AnonStruct_"); i >= 0 { // V gives it a name
-			from := d.name.to + strings.Index(f.src[d.name.to:], "struct")
-			return d.typ[:i] + f.src[from:f.balanced(from)]
+		for _, kind := range []string{"Struct", "Union"} {
+			if i := strings.Index(d.typ, "Anon"+kind+"_"); i >= 0 { // V gives it a name
+				from := d.name.to + strings.Index(f.src[d.name.to:], strings.ToLower(kind))
+				return d.typ[:i] + f.src[from:f.balanced(from)]
+			}
 		}
 		return d.typ
 	case "value":
@@ -217,6 +220,11 @@ func (j *judge) documentSymbols(s *session, f *listed) {
 	j.r.ok("documentSymbol: declarations", right)
 }
 
+var (
+	index = regexp.MustCompile("[\\w)\\]}'\"`]$")        // what is before the bracket of an index
+	fixed = regexp.MustCompile(`\][&?]*[A-Za-z][\w.]*$`) // and before that of [2]int[1, 2]
+)
+
 // folds checks that everything of several lines can be hidden, but for its last line when
 // it only closes the rest.
 func (j *judge) folds(s *session, f *listed) {
@@ -241,7 +249,7 @@ func (j *judge) folds(s *session, f *listed) {
 		case '{':
 			add(b, 1, "", "block")
 		case '[':
-			if b.from == 0 || !isNamePart(f.src[b.from-1]) && !strings.ContainsRune(")]}'\"`", rune(f.src[b.from-1])) { // not an index
+			if line := f.src[f.starts[f.line(b.from)]:b.from]; !index.MatchString(line) || fixed.MatchString(line) {
 				add(b, 1, "", "list")
 			}
 		case '(':

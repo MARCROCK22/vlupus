@@ -188,10 +188,12 @@ fn (p &Parser) judge_field(mut out strings.Builder, kind string, id flat.NodeId)
 fn (p &Parser) judge_brackets(mut out strings.Builder) {
 	file := p.a.source_files[p.cur_file_id] or { return }
 	src := p.s.src
-	mut s := scanner.new_scanner(p.prefs, scanner.Mode.scan_comments | scanner.Mode.skip_interpolation)
+	mut s := scanner.new_scanner(p.prefs, .scan_comments)
 	s.init(file, src)
 	mut open := []int{}
+	mut texts := []int{} // strings that an interpolation has interrupted
 	for {
+		goes_on := s.in_str_incomplete && texts.len > 0
 		tok := s.scan()
 		if tok == .eof {
 			break
@@ -203,11 +205,21 @@ fn (p &Parser) judge_brackets(mut out strings.Builder) {
 			open << s.pos
 		} else if tok in [.rcbr, .rsbr, .rpar] && open.len > 0 {
 			from := open.pop()
-			if src[from] == `@` || src[from..s.offset].contains('\n') {
+			interpolation := from > 0 && src[from - 1] == `$`
+			if src[from] == `@` || (!interpolation && src[from..s.offset].contains('\n')) {
 				out.writeln('B\t${from}\t${s.offset}')
 			}
-		} else if tok == .string && src[s.pos..s.offset].contains('\n') {
-			out.writeln('S\t${s.pos}\t${s.offset}')
+		} else if tok == .string {
+			from := if goes_on { texts.pop() } else { s.pos }
+			mut unfinished := s.str_parent_quotes.len
+			if s.in_str_inter {
+				unfinished++
+			}
+			if unfinished > texts.len {
+				texts << from
+			} else if src[from..s.offset].contains('\n') {
+				out.writeln('S\t${from}\t${s.offset}')
+			}
 		}
 	}
 }
