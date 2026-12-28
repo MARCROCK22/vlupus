@@ -15,8 +15,15 @@ import (
 	"github.com/MARCROCK22/vlupus/internal/server"
 )
 
+// release is set by those who build a package without the history of the code:
+// -ldflags "-X main.release=1.2.3".
+var release string
+
 // version is the one of the release, or names the commit when built from the code.
 func version() string {
+	if release != "" {
+		return release
+	}
 	if info, ok := debug.ReadBuildInfo(); ok && strings.HasPrefix(info.Main.Version, "v") {
 		return info.Main.Version[1:]
 	}

@@ -333,3 +333,26 @@ module main
 		t.Errorf("with the option: %q, want %q", got, installed)
 	}
 }
+
+// The package of Nix leaves V in lib, and a script that runs it in bin.
+func TestDetectPackaged(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(vtest.Write(t, `
+-- bin/v.bat --
+#!/bin/sh
+-- lib/vlib/builtin/builtin.v --
+module builtin
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	command := filepath.Join(dir, "bin", "v.bat") // Windows only runs those with an extension
+	if err := os.Chmod(command, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("VROOT", "")
+	t.Setenv("VEXE", "")
+	t.Setenv("VLS_V_COMMAND", command)
+	if got, want := project.Detect("", t.TempDir()).VRoot, filepath.Join(dir, "lib"); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}

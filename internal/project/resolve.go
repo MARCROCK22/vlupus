@@ -47,7 +47,8 @@ func Detect(vroot string, folders ...string) Config {
 				exe = real
 			}
 			dir := filepath.Dir(exe)
-			_ = try(dir) || try(filepath.Dir(dir)) || try(shimTarget(exe))
+			up := filepath.Dir(dir)
+			_ = try(dir) || try(up) || try(filepath.Join(up, "lib")) || try(shimTarget(exe))
 		}
 	}
 	if env := os.Getenv("VMODULES"); env != "" {
