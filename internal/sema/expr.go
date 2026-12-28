@@ -234,7 +234,11 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 			}
 			return &Result{&Array{rows}}
 		case "sum", "avg", "min", "max":
-			return nil
+			m, f := c.member(rows, x.Column)
+			if f != present || m.Type == nil {
+				return nil
+			}
+			return &Result{&Option{c.aggregate(x.Verb, m.Type)}}
 		}
 		return &Result{Int}
 	case *syntax.Range:
@@ -259,6 +263,22 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		return &typeValue{c.typ(x)}
 	}
 	return nil
+}
+
+// aggregate is the type of what SQL computes over a column of type t.
+func (c *checker) aggregate(verb string, t Type) Type {
+	t = c.under(t)
+	if o, ok := t.(*Option); ok {
+		t = c.under(o.Elem)
+	}
+	n, _ := t.(*Named)
+	switch {
+	case verb == "avg" || isFloat(t):
+		return F64
+	case t == String, n != nil && n.Mod == "time" && n.Name == "Time":
+		return t
+	}
+	return Int
 }
 
 // result is the type of $res(), or of $res(i) where a function returns several values.
@@ -872,9 +892,9 @@ func (c *checker) called(x syntax.Expr, o *Object) *Object {
 func (c *checker) moduleMember(x *syntax.Selector, m *moduleRef, name string) Type {
 	if m.Lang != "" {
 		called := x == c.callee && x != c.typed
-		o := c.lookupC(name, called) // most constants of C are declared nowhere
+		o := c.lookupC(name) // most constants of C are declared nowhere
 		if !called || o == nil {
-			if t := c.typeC(name, false); t != nil {
+			if t := c.typeC(name); t != nil {
 				o = t
 			}
 		}
@@ -1483,6 +1503,11 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 func (c *checker) mapLit(x *syntax.MapLit, want Type) Type {
 	if x.Orm { // it names the columns of a table
 		c.textUses(x.Span)
+		if p := c.w.Package(c.w.Resolve(c.unit, "orm")); p != nil {
+			if o := p.Lookup("QueryData"); o != nil {
+				return named(o, nil)
+			}
+		}
 		return nil
 	}
 	var key, val Type

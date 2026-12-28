@@ -1142,6 +1142,14 @@ func (c *checker) exprValued(x syntax.Expr, want Type) Type {
 		return c.record(x, c.ifExpr(x, want, true))
 	case *syntax.Match:
 		return c.record(x, c.matchExpr(x, want, true))
+	case *syntax.Select: // whether there was something to receive
+		c.expr(x, nil)
+		return c.record(x, Bool)
+	case *syntax.Postfix:
+		if t := c.expr(x, want); t != Void || c.unsafe == 0 || c.info == nil {
+			return t
+		}
+		return c.record(x, c.info.typeOf(x.X)) // r := p++
 	}
 	return c.expr(x, want)
 }

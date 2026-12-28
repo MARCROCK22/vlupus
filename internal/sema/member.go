@@ -563,6 +563,7 @@ func (e *env) arrayMember(t Type, name string) (Member, found) {
 		}
 		f.Params = append(f.Params, p)
 	}
+	same := false // gives a fixed array of the same length
 	switch r := sig.Ret.(type) {
 	case *Basic:
 		if r == Voidptr {
@@ -572,7 +573,7 @@ func (e *env) arrayMember(t Type, name string) (Member, found) {
 		if r.Name == "array" {
 			f.Ret = &Array{elem}
 			if _, isFixed := t.(*Fixed); isFixed && (name == "reverse" || name == "sorted" || name == "sorted_with_compare" || name == "clone") {
-				f.Ret = &Fixed{elem, -1} // or an array
+				f.Ret, same = &Fixed{elem, -1}, true // or an array
 			}
 		}
 	}
@@ -594,8 +595,8 @@ func (e *env) arrayMember(t Type, name string) (Member, found) {
 		f.Params = []Param{{Name: "callback"}}
 	}
 	f.shown = func() *Fn {
-		if f.Ret == nil {
-			return overElements(sig, t, elem) // of the same length
+		if same {
+			return overElements(sig, t, elem)
 		}
 		return overElements(sig, f.Ret, elem)
 	}

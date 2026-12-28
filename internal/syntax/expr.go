@@ -780,7 +780,7 @@ func (p *parser) sqlWord(s *Sql) bool {
 		if !first {
 			return false
 		}
-		s.Verb, s.Rows = word, nil
+		s.Verb, s.Rows, s.Column = word, nil, ""
 	case "from", "into", "table", "join":
 		first = false
 	default:
@@ -803,6 +803,9 @@ func (p *parser) sqlWord(s *Sql) bool {
 		switch next := p.text(p.tok()); next {
 		case "count", "sum", "avg", "min", "max":
 			s.Verb = next
+			if p.peek(1).Kind == LParen && p.peek(3).Kind == RParen {
+				s.Column = p.text(p.peek(2))
+			}
 		}
 	case !first || word == "update":
 		if p.k() != Name {
