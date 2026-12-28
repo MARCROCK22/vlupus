@@ -283,6 +283,8 @@ type (
 		Stmts  []Stmt
 		Unsafe bool
 		RBrace int32 // -1 when missing
+		// Types is set in the body of a function when types are declared somewhere in it.
+		Types bool
 	}
 	ExprStmt struct {
 		stmtNode

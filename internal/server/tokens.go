@@ -72,7 +72,9 @@ func semanticTokens(c *call, p *lsp.DocumentParams) (any, error) {
 			return kept.data, nil
 		}
 	}
-	c.slow()
+	if c.slow() {
+		return nil, nil
+	}
 	out := json.RawMessage(appendTokens(nil, c.snap, f))
 	f.Keep(tokensKey{}, &tokensOf{weak.Make(c.snap.Known(f.Path)), out})
 	return out, nil

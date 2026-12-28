@@ -58,6 +58,7 @@ type parser struct {
 	// are in the tree.
 	skipped []int32
 	hollow  []*Block
+	types   bool // a function has declared some type
 }
 
 const (
@@ -974,7 +975,11 @@ func (p *parser) fnDecl(start int32, attrs []*Attr, pub bool) *FnDecl {
 	d.Contracts = p.contracts()
 	if p.k() == LBrace && (!p.nl() || d.Lang == "") {
 		if d.Body = p.hollowed(); d.Body == nil {
+			outer := p.types
+			p.types = false
 			p.within(func() { d.Body = p.block() })
+			d.Body.Types = p.types
+			p.types = p.types || outer
 		}
 	}
 	d.Span = p.span(start)
@@ -1436,13 +1441,16 @@ func (p *parser) stmt() Stmt {
 	case KwConst:
 		return p.constDecl(start, nil, false)
 	case KwStruct:
+		p.types = true
 		return p.structDecl(start, nil, false, false)
 	case KwEnum:
 		if n.Kind == Name {
+			p.types = true
 			return p.enumDecl(start, nil, false)
 		}
 	case KwType:
 		if n.Kind == Name && p.peek(2).Kind == Assign {
+			p.types = true
 			return p.typeDecl(start, nil, false)
 		}
 	case KwImport:

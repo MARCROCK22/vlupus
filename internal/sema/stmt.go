@@ -10,6 +10,17 @@ import (
 )
 
 func (c *checker) stmt(s syntax.Stmt) {
+	if c.apart(s) {
+		switch s := s.(type) {
+		case *syntax.ExprStmt:
+			if x, ok := s.X.(*syntax.If); ok {
+				c.since(x)
+			}
+			return
+		case *syntax.Block, *syntax.For, *syntax.ForIn, *syntax.Defer:
+			return
+		}
+	}
 	switch s := s.(type) {
 	case *syntax.ExprStmt:
 		c.exprStmt(s.X)
@@ -38,7 +49,7 @@ func (c *checker) stmt(s syntax.Stmt) {
 		}
 		if s.Cond != nil {
 			c.condition(s.Cond, "for")
-			c.narrow(c.casting(s.Cond, true))
+			c.narrow(c.casting(s.Cond, true), s.Cond.End())
 		}
 		if s.Post != nil {
 			c.stmt(s.Post)
@@ -61,7 +72,7 @@ func (c *checker) stmt(s syntax.Stmt) {
 		if s.Msg != nil {
 			c.value(s.Msg, String)
 		}
-		c.narrow(late(c.casting(s.X, true)))
+		c.narrow(late(c.casting(s.X, true)), s.End())
 	case *syntax.Asm:
 		c.textUses(s.Span)
 	case *syntax.ConstDecl:
@@ -90,14 +101,18 @@ func (c *checker) stmt(s syntax.Stmt) {
 	}
 }
 
+// since narrows what `if x !is T { return }` leaves behind for the rest of the block.
+func (c *checker) since(x *syntax.If) {
+	if !x.Comptime && len(x.Branches) == 1 && x.Branches[0].Cond != nil && c.terminates(x.Branches[0].Body.Stmts) {
+		c.narrow(late(c.casting(x.Branches[0].Cond, false)), x.End())
+	}
+}
+
 func (c *checker) exprStmt(x syntax.Expr) {
 	switch x := x.(type) {
 	case *syntax.If:
 		c.record(x, c.ifExpr(x, nil, false))
-		// `if x !is T { return }` leaves x narrowed for the rest of the block.
-		if !x.Comptime && len(x.Branches) == 1 && x.Branches[0].Cond != nil && c.terminates(x.Branches[0].Body.Stmts) {
-			c.narrow(late(c.casting(x.Branches[0].Cond, false)))
-		}
+		c.since(x)
 		return
 	case *syntax.Match:
 		c.record(x, c.matchExpr(x, nil, false))
@@ -774,7 +789,7 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 			}
 			s := c.open(b)
 			if b.Cond != nil {
-				c.narrow(c.casting(b.Cond, true))
+				c.narrow(c.casting(b.Cond, true), b.Cond.End())
 			}
 			if live == project.No {
 				join2 := typed
@@ -791,7 +806,7 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 			continue
 		}
 		s := c.open(b)
-		c.narrow(before)
+		c.narrow(before, b.Pos())
 		switch cond := b.Cond.(type) {
 		case nil:
 			if fails {
@@ -803,7 +818,7 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 			join(b.Body)
 		default:
 			c.condition(cond, "if")
-			c.narrow(c.casting(cond, true))
+			c.narrow(c.casting(cond, true), cond.End())
 			join(b.Body)
 		}
 		c.close(s)
@@ -946,6 +961,10 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 	var tested []Type
 	complete := true // every branch was understood
 	for _, b := range x.Branches {
+		if !valued && c.apart(b) {
+			complete = false
+			continue
+		}
 		s := c.open(b)
 		hasElse = hasElse || b.Else
 		var casts []cast
@@ -993,9 +1012,9 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 			}
 		}
 		if len(casts) == 1 {
-			c.narrow(casts)
+			c.narrow(casts, b.Body.Pos())
 		} else if len(casts) > 1 {
-			c.narrow([]cast{{path: p}})
+			c.narrow([]cast{{path: p}}, b.Body.Pos())
 		}
 		outer := c.matched
 		if values := enumValues(b.Conds); p != "" && len(values) > 0 {

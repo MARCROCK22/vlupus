@@ -146,8 +146,6 @@ jobs:
           go-version-file: go.mod
           cache: false
       - run: sh bench/scripts/setup.sh "$RUNNER_TEMP" ${{ matrix.project }}
-      - name: Transport
-        run: cd bench && go build -o "$RUNNER_TEMP/transport" ./transport && "$RUNNER_TEMP/transport"
       - name: Profile
         run: |
           export VROOT=$RUNNER_TEMP/v

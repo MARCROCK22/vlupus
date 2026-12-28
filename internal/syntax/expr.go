@@ -1154,6 +1154,7 @@ func (p *parser) interpolation(from, to int) Expr {
 	}
 	q.toks[0].NL = false
 	x := q.expr(precLowest)
+	p.types = p.types || q.types
 	// What follows a colon is a format such as `08.2f`, not V.
 	if q.k() != Colon && q.k() != EOF {
 		q.unexpected("`}`")

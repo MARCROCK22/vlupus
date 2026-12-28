@@ -1110,7 +1110,7 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 		ret := c.params(x.Params, x.Ret)
 		old, loops := c.fn, c.loops
 		c.fn, c.loops = &fnInfo{name: "fn", ret: ret, main: old == nil || old.main}, 0
-		if x.Body != nil {
+		if x.Body != nil && !c.apart(x.Body) {
 			c.stmts(x.Body.Stmts)
 			c.missingReturn(syntax.Span{P: int32(x.Pos()), E: int32(x.Pos()) + 2}, x.Body, ret, false)
 		}
@@ -1259,7 +1259,7 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 		c.operandBool(last, x.Op)
 		s := c.open(syntax.Span{P: int32(chain[0].Y.Pos()), E: int32(x.End())})
 		for _, b := range chain {
-			c.narrow(c.casting(last, x.Op == syntax.AndAnd))
+			c.narrow(c.casting(last, x.Op == syntax.AndAnd), last.End())
 			last = b.Y
 			c.operandBool(last, x.Op)
 		}

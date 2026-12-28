@@ -201,13 +201,14 @@ func TestShelves(t *testing.T) {
 				s = s.WithOpen(path, src[:at]+typed+src[at:], 2)
 				off = at + len(typed)
 			}
-			c := gather(s, path, off)
+			v, at := near(s, path, off)
+			c := gather(v, at)
 			if c == nil {
 				s = s.WithOpen(path, src, 3)
 				continue
 			}
 			want, partial := plainCollect(c.prefix, slices.Clone(c.sources), slices.Clone(c.loose))
-			got := Complete(s, path, off)
+			got := collect(&c.query, c.sources, c.loose)
 			sameChoices(t, fmt.Sprintf("%s at %d, %q", path, off, c.prefix), got, want, partial)
 			mu.Lock()
 			asked, items = asked+1, items+len(got.Items)

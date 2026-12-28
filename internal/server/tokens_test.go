@@ -49,8 +49,11 @@ func TestTokensJSON(t *testing.T) {
 	apart := 0
 	for _, path := range files {
 		s := cache.New(vtest.Config())
-		s = s.WithOpen(path, s.File(path).Text(), 1)
+		src := s.File(path).Text()
 		for i := range 60 {
+			if i%6 == 0 { // the code is broken by now
+				s = s.WithOpen(path, src, 1)
+			}
 			f := s.File(path)
 			for range 2 { // it is made, and then it was kept
 				var got lsp.SemanticTokens
