@@ -829,10 +829,19 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 		}
 		switch s.Op {
 		case syntax.Assign:
-			c.assign(r, lt, rt, "assignment")
-			if id, ok := s.Lhs[i].(*syntax.Ident); ok {
-				o, _ := c.local(Plain(id.Name))
+			id, _ := s.Lhs[i].(*syntax.Ident)
+			var o *Object
+			if id != nil {
+				o, _ = c.local(Plain(id.Name))
+			}
+			if o == nil || !o.far || rt != Nil {
+				c.assign(r, lt, rt, "assignment")
+			}
+			if id != nil {
 				c.lends(r, o != nil && o.Mut)
+				if o != nil && o.far {
+					c.toElement(o, r, rt)
+				}
 				if from, ok := r.(*syntax.Ident); ok {
 					if _, list := lt.(*Array); list && identical(lt, rt) && !c.unchecked() {
 						c.errorf(r, "copy", "`"+id.Name+"` would share its elements with `"+from.Name+"`: use `"+from.Name+".clone()`")
@@ -853,6 +862,30 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 	}
 	if len(s.Rhs) != len(s.Lhs) {
 		c.errorf(s, "count", "assignment mismatch: "+count(len(s.Lhs), "variable")+" but "+count(len(s.Rhs), "value"))
+	}
+}
+
+// toElement reports x, a value of type t for o, which is a reference to an element of a list: V
+// takes another reference, and other variables may be one as well.
+func (c *checker) toElement(o *Object, x syntax.Expr, t Type) {
+	switch u := c.under(o.Type).(type) {
+	case *Fn, *Fixed:
+		return
+	case *Named:
+		if d := c.w.decl(c.pkg, u); d == nil || d.Kind == InterfaceObj {
+			return
+		}
+	}
+	unsure := t == Nil || t == Voidptr
+	syntax.Walk(x, func(n syntax.Node) bool {
+		if id, ok := n.(*syntax.Ident); ok {
+			v, _ := c.local(Plain(id.Name))
+			unsure = unsure || v != nil && (v.Mut || v.Kind != ParamObj)
+		}
+		return !unsure
+	})
+	if _, ref := c.under(t).(*Pointer); !unsure && !ref && known(t) && !c.unchecked() && c.assignable(o.Type, t) {
+		c.errorf(x, "mismatch", "`"+o.Name+"` is a reference to the element: expected `&"+c.fmt(o.Type)+"`, not `"+c.fmt(settle(t))+"`")
 	}
 }
 
@@ -996,9 +1029,10 @@ func (c *checker) forIn(s *syntax.ForIn) {
 			t = &Pointer{settle(t)}
 		}
 		bind(i, t)
-		if byRef && ptr && s.Vars[i].Mut {
+		if byRef && s.Vars[i].Mut {
 			if o, _ := c.local(Plain(s.Vars[i].Name.Name)); o != nil {
-				o.inner = true
+				ix, _ := bare(s.X).(*syntax.Index) // a slice is not what it is of
+				o.inner, o.far = ptr, !ptr && !opt && ix == nil
 			}
 		}
 	}

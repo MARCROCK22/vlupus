@@ -2078,3 +2078,27 @@ fn main() {
 		println(z.len)
 	}
 }
+-- far_elements.v --
+struct Cell {
+mut:
+	n int
+}
+
+fn main() {
+	mut numbers := [1]
+	mut far := &numbers
+	for mut x in far {
+		x = 2 // ERROR `x` is a reference to the element: expected `&int`, not `int`
+	}
+	mut words := {
+		'a': 'b'
+	}
+	for _, mut x in &words {
+		x = 'c' // ERROR `x` is a reference to the element: expected `&string`, not `string`
+	}
+	mut cells := [Cell{}]
+	for mut x in &cells {
+		x = Cell{} // ERROR `x` is a reference to the element: expected `&Cell`, not `Cell`
+	}
+	println(numbers)
+}

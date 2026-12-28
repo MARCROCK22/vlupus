@@ -1838,3 +1838,50 @@ fn main() {
 	x := if o == none { [o] } else { [?string('b')] }
 	println(x)
 }
+-- near_elements.v --
+struct Cell {
+mut:
+	n int
+}
+
+fn fill(mut numbers []int) {
+	for mut x in numbers {
+		x = 2
+	}
+}
+
+fn main() {
+	mut numbers := [1]
+	fill(mut numbers)
+	mut far := &numbers
+	for mut x in *far {
+		x = 3
+	}
+	for mut x in far[0..1] {
+		x = 3
+	}
+	for mut x in far {
+		x = 1 + x
+		y := x
+		x = y
+	}
+	mut fills := [fill]
+	for mut x in &fills {
+		x = fill
+	}
+	mut cells := [Cell{}]
+	for mut x in &cells {
+		x.n = 2
+	}
+	for mut x in &cells {
+		x = &Cell{}
+	}
+	for mut x in far {
+		x = unsafe { nil }
+	}
+	mut unsure := [?int(1)]
+	for mut x in &unsure {
+		x = 2
+	}
+	println(cells)
+}
