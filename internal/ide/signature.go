@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
+	"github.com/MARCROCK22/vlupus/internal/sema"
 	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
@@ -25,14 +26,33 @@ func SignatureHelp(s *cache.Snapshot, path string, off int) *Signature {
 	if call == nil || call.Fn == nil {
 		return nil
 	}
-	// Inside the body of a callback the outer call no longer matters.
 	nodes := v.in.Unit.File.PathTo(off)
 	for i := len(nodes) - 1; i >= 0 && nodes[i] != syntax.Node(call.Call); i-- {
-		if b, ok := nodes[i].(*syntax.Block); ok && int(b.P) < off {
-			return nil
+		switch n := nodes[i].(type) {
+		case *syntax.Block: // inside the body of a callback the outer call no longer matters
+			if int(n.P) < off && (off < n.End() || n.RBrace < 0) {
+				return nil
+			}
+		case *syntax.Call: // nothing is known of this one, unless it is a cast
+			if _, cast := sema.AsType(v.in.TypeOf(n.Fn)); !cast && int(n.LParen) < off && (off < n.End() || n.RParen < 0) {
+				return nil
+			}
 		}
 	}
 	out := &Signature{Doc: docOf(call.Obj)}
+	// What a declaration says is there also when the type is not known.
+	decl := &syntax.FnDecl{}
+	if call.Obj != nil {
+		if d, ok := call.Obj.Node.(*syntax.FnDecl); ok {
+			decl = d
+		}
+	}
+	written := func(x syntax.Expr) string {
+		if x == nil {
+			return ""
+		}
+		return strings.Join(strings.Fields(call.Obj.Unit.File.Src[x.Pos():x.End()]), " ")
+	}
 	var b strings.Builder
 	name := call.Name
 	if call.Obj != nil {
@@ -53,12 +73,14 @@ func SignatureHelp(s *cache.Snapshot, path string, off int) *Signature {
 			b.WriteString(p.Name)
 			b.WriteByte(' ')
 		}
-		if call.Fn.Variadic && i == len(call.Fn.Params)-1 {
+		if p.Type == nil && len(decl.Params) == len(call.Fn.Params) {
+			b.WriteString(written(decl.Params[i].Type))
+		} else if call.Fn.Variadic && i == len(call.Fn.Params)-1 {
 			b.WriteString("...")
 		}
 		if p.Type != nil {
 			b.WriteString(v.fmt(p.Type))
-		} else if p.Name == "" {
+		} else if p.Name == "" && b.Len() == from {
 			b.WriteString("any")
 		}
 		label := strings.TrimSuffix(b.String(), " ")
@@ -67,19 +89,23 @@ func SignatureHelp(s *cache.Snapshot, path string, off int) *Signature {
 		out.Params = append(out.Params, [2]int{from, b.Len()})
 	}
 	b.WriteString(")")
-	if r := v.fmt(call.Fn.Ret); call.Fn.Ret != nil && r != "" {
+	result := written(decl.Ret)
+	if call.Fn.Ret != nil {
+		result = v.fmt(call.Fn.Ret)
+	}
+	if result != "" {
 		b.WriteByte(' ')
-		b.WriteString(r)
+		b.WriteString(result)
 	}
 	out.Label = b.String()
 
 	for i, a := range call.Call.Args {
-		next := off
-		if i+1 < len(call.Call.Args) {
-			next = min(off, call.Call.Args[i+1].Pos())
+		if a.Pos() > off {
+			break
 		}
-		if a.End() < next && strings.Contains(v.in.Unit.File.Src[a.End():next], ",") {
-			out.Active = i + 1
+		out.Active = i // a line can end without a comma
+		if a.End() < off && strings.Contains(v.in.Unit.File.Src[a.End():off], ",") {
+			out.Active++
 		}
 	}
 	out.Active = min(out.Active, max(0, len(out.Params)-1)) // variadic, or options by name
