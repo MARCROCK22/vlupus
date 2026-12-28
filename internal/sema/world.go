@@ -586,16 +586,25 @@ func (e *env) checkPub(n syntax.Node, o *Object) {
 
 // lookupC finds a function of C. It can be declared in any module that the program has,
 // but nothing says that it must be.
-func (e *env) lookupC(name string) *Object {
-	return e.findC(name, func(p *Package) map[string]*Object { return p.c })
-}
+func (e *env) lookupC(name string) *Object { return e.findC(name, false) }
 
 // typeC is lookupC for types.
-func (e *env) typeC(name string) *Object {
-	return e.findC(name, func(p *Package) map[string]*Object { return p.ctypes })
+func (e *env) typeC(name string) *Object { return e.findC(name, true) }
+
+// farKey is a name of C that none of the modules imported by one declares.
+type farKey struct {
+	from *Package
+	name string
+	typ  bool
 }
 
-func (e *env) findC(name string, in func(*Package) map[string]*Object) *Object {
+func (e *env) findC(name string, typ bool) *Object {
+	in := func(p *Package) map[string]*Object {
+		if typ {
+			return p.ctypes
+		}
+		return p.c
+	}
 	find := func(p *Package) *Object {
 		for ; p != nil; p = p.Base {
 			if o := in(p)[name]; o != nil {
@@ -615,10 +624,16 @@ func (e *env) findC(name string, in func(*Package) map[string]*Object) *Object {
 	if o := find(e.w.Builtin); o != nil {
 		return o
 	}
-	for _, p := range e.w.reach(e.pkg).pkgs {
-		if o := find(p); o != nil {
-			return o
+	far := e.w.Keep(farKey{e.pkg, name, typ}, func() any {
+		for _, p := range e.w.reach(e.pkg).pkgs {
+			if o := find(p); o != nil {
+				return o
+			}
 		}
+		return (*Object)(nil) // as most constants of C
+	}).(*Object)
+	if far != nil {
+		return far
 	}
 	return e.other(e.pkg, name, in)
 }

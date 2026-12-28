@@ -34,6 +34,7 @@ type Use struct {
 	Obj  *Object // nil where Role tells, but for an embedded struct
 	Type Type    // the type here, after smart casts and generic arguments
 	Def  bool    // the declaration itself
+	Part bool    // a field that only one of the variants of a sum type has
 	Role Role
 }
 
