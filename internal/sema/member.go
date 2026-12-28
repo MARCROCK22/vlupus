@@ -654,6 +654,12 @@ func (w *World) members(pkg *Package, unit *Unit, t Type, done map[*Object]bool)
 				add(m)
 			}
 		case *Map:
+			declared(pkg, Format(t, pkg.Key), nil)
+			for _, part := range []Type{t.Val, t.Key} {
+				if n, ok := part.(*Named); ok {
+					declared(e.at(n.Pkg), Format(t, n.Pkg), nil)
+				}
+			}
 			builtin("map")
 			add(Member{Name: "len", Type: Int})
 		case *Chan:
@@ -708,6 +714,13 @@ func (w *World) Statics(pkg *Package, unit *Unit, t Type) []Member {
 		for _, name := range []string{"from", "from_string", "values", "zero"} {
 			m, _ := e.static(n, name)
 			out = append(out, m)
+		}
+	}
+	if o.Kind == AliasObj && len(w.info(o).variants) == 1 {
+		for _, m := range w.Statics(pkg, unit, w.info(o).variants[0]) {
+			if m, f := e.static(n, m.Name); f == present {
+				out = append(out, m)
+			}
 		}
 	}
 	if p := e.at(n.Pkg); p != nil {
