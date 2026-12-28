@@ -171,7 +171,7 @@ func (t *tree) examine(rel string) (err error) {
 		x := t.search(files, on, try)
 		inCode := x != nil && t.same[x.obj.Name] == nil && t.inTexts(x, files)
 		switch {
-		case inCode && try(func(ch change) bool { return ch.x == x && t.sound(ch) }):
+		case inCode && try(func(ch change) bool { return t.first(ch.x) == x && t.sound(ch) }):
 			t.r.ok("tests that pass when the new name is also in the texts of the program: "+kinds[x.obj.Kind], 1)
 		case x == nil:
 			t.r.bad("test that fails with no name to blame", rel+":1:1", "%s", said)
@@ -246,7 +246,8 @@ func (t *tree) rewrite(rel string, files, in []string, sure bool) {
 }
 
 // inTexts has the texts of some files changed with a symbol, where they are its name, as in
-// a comparison with what V prints of an enum. It reports whether there is any.
+// a comparison with what V prints of an enum. All that has that name changes with it, for a
+// text may be the key of several structs in JSON. It reports whether there is any.
 func (t *tree) inTexts(x *symbol, files []string) (found bool) {
 	if t.same == nil {
 		t.same, t.texts = map[string]*symbol{}, map[string][]change{}
