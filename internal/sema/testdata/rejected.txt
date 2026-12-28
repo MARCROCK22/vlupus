@@ -1570,3 +1570,21 @@ fn lost_is(v Value) int {
 fn main() {
 	println(lost_none(none) + lost_is('a'))
 }
+-- several_values.v --
+struct S {}
+
+fn pair() (int, int) {
+	return 1, 2
+}
+
+fn takes(a int, b int, c string, d S) {
+	println('${a}${b}${c}${d}')
+}
+
+fn main() {
+	takes(pair(), 'a', S{})
+	takes(pairzz(), 'a', S{}) // ERROR undefined name `pairzz`
+	takes(5, 'a', S{}) // ERROR `takes` expects 4 arguments, got 3
+	takes(pair(), 'a') // ERROR `takes` expects 4 arguments, got 3
+	takes(pair(), pair(), S{}) // ERROR `takes` expects 4 arguments, got 5
+}

@@ -312,13 +312,18 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 	var rest []untyped // they tell what the other arguments do not
 	spread := false
 	filled := false // the options are complete: what follows is the next argument
-	miscounted := !foreign && c.miscounted(x, f)
+	miscounted, doubt := false, false
+	if !foreign && len(x.Args) != len(f.Params) {
+		miscounted, doubt = c.miscounted(x, f)
+	}
 	var options *syntax.StructLit
 	var fills *Named // the struct of the named arguments
 	from := c.recorded()
 	for _, a := range x.Args {
 		if miscounted {
-			c.value(a.X, nil)
+			if tup, ok := c.value(a.X, nil).(*Tuple); ok {
+				pos += len(tup.Elems) - 1
+			}
 			pos++
 			continue
 		}
@@ -397,7 +402,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 		}
 		c.argument(a, pt, at, name, p, pos)
 	}
-	if !foreign && !spread {
+	if !foreign && !spread && !doubt {
 		c.argCount(x, f, name, pos, options != nil && !filled)
 	}
 	ret := f.Ret
@@ -538,26 +543,29 @@ func (c *checker) optional(t Type) bool {
 }
 
 // miscounted reports a call that has too many arguments or too few whatever they are. V does
-// not compare them with the parameters then.
-func (c *checker) miscounted(x *syntax.Call, f *Fn) bool {
-	if len(x.Args) == len(f.Params) {
-		return false
-	}
+// not compare them with the parameters then. If it has too few, one that nothing is known about
+// may be a call that gives several, and doubt is true.
+func (c *checker) miscounted(x *syntax.Call, f *Fn) (is, doubt bool) {
 	need, most := c.takes(f, len(x.Args))
 	if need <= len(x.Args) && len(x.Args) <= most {
-		return false
+		return false, false
 	}
+	got := len(x.Args)
 	for _, a := range x.Args {
 		if a.Name != nil || a.Spread {
-			return false
+			return false, false
 		}
 		if call, ok := a.X.(*syntax.Call); ok && len(x.Args) < need {
-			if _, several := c.typeQuietly(call).(*Tuple); several { // f(g())
-				return false
+			switch t := c.typeQuietly(call).(type) {
+			case *Tuple: // f(g())
+				got += len(t.Elems) - 1
+			case nil:
+				doubt = doubt || !strings.HasPrefix(path(call.Fn), "C.")
 			}
 		}
 	}
-	return true
+	need, most = c.takes(f, got)
+	return doubt || got < need || got > most, doubt
 }
 
 // takes returns how many arguments f needs when it is given got of them, and how many it can have.
