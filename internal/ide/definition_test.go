@@ -38,7 +38,6 @@ struct Item {
 
 fn main() {
 	mut a := []Item{}
-	a.prepend(/*>n*/name: 'a')
 	a.insert(0, /*>n*/name: 'b')
 }
 `,
