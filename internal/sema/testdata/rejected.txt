@@ -1410,6 +1410,23 @@ fn main() {
 	mut b := &list
 	println('${a} ${b}')
 }
+-- interface_conversion.v --
+interface Named {
+	name() string
+}
+
+struct A {}
+
+fn (a A) name() string {
+	return 'a'
+}
+
+struct B {}
+
+fn main() {
+	println(Named(A{}).name())
+	println(Named(B{}).name()) // ERROR `B` does not implement `Named`
+}
 -- return_voidptr.v --
 struct S {
 	a int

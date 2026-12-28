@@ -145,10 +145,14 @@ func (c *checker) convert(x syntax.Expr, to, from Type) {
 			c.errorf(x, "cast", "a struct such as `"+c.fmt(from)+"` cannot be cast to `"+c.fmt(to)+"`")
 		}
 	case *Named:
-		if _, cast := c.castOf(path(x)); cast && c.wraps(from, u) {
+		_, cast := c.castOf(path(x))
+		if cast && c.wraps(from, u) {
 			return // V converts what it holds
 		}
 		c.checkVariant(x, u, from)
+		if o := c.w.decl(c.pkg, u); !cast && o != nil && o.Kind == InterfaceObj && !c.assignable(u, from) {
+			c.errorf(x, "cast", "`"+c.fmt(from)+"` does not implement `"+c.fmt(to)+"`")
+		}
 	}
 }
 
