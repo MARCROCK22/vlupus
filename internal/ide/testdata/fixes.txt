@@ -216,6 +216,9 @@ $if windows {
 
 fn main() {
 	println(os.args)
+	$if windows {
+		println(strings.new_builder(1))
+	}
 }
 -- fixes --
 ** Import `os`
@@ -301,12 +304,10 @@ fn main() {
 	println(g())
 }
 -- fixes --
-* Make `g` return `?int` (and 1 more change)
+* Make `g` return `?int`
 main.v
 -fn g() int {
 +fn g() ?int {
--	println(g())
-+	println(g()?)
 * Handle it with `or { panic('no value') }`
 main.v
 -	return f()
@@ -1631,6 +1632,34 @@ main.v
 main.v
 -	return find() + 1
 +	return find() or { panic('no value') } + 1
+
+=== member of an option
+-- main.v --
+struct Aa {
+	n int
+}
+
+fn find() ?Aa {
+	return Aa{1}
+}
+
+fn work() int {
+	a := find()
+	return a.n
+}
+
+fn main() {
+	println(work())
+}
+-- fixes --
+** Propagate it with `?`
+main.v
+-	return a.n
++	return a?.n
+* Handle it with `or { panic('no value') }`
+main.v
+-	return a.n
++	return a or { panic('no value') }.n
 
 === match that returns
 -- main.v --

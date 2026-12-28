@@ -424,8 +424,10 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 		return nil, nil
 	}
 	if inner, wrapped := unwrap(xt); wrapped {
-		if call, ok := x.X.(*syntax.Call); ok && !isCast(call) {
-			c.unhandled(call, xt)
+		if from, ok := x.X.(*syntax.Call); ok && !isCast(from) {
+			c.unhandled(from, xt)
+		} else if isOption(xt) && (call || name != "ok" && name != "value") {
+			c.unopened(x, xt)
 		}
 		// Keep resolving, so completion and definition work before the `or`.
 		c.mute++
@@ -492,6 +494,28 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 		}
 	}
 	return nil, nil
+}
+
+// unopened reports that x reads a member of a variable that is an option, or of a field of
+// it, if nothing before could have told V that it is not `none`.
+func (c *checker) unopened(x *syntax.Selector, t Type) {
+	base := x.X
+	for {
+		s, ok := base.(*syntax.Selector)
+		if !ok {
+			break
+		}
+		base = s.X
+	}
+	id, ok := base.(*syntax.Ident)
+	if !ok || len(c.tparams) > 0 || c.silent() {
+		return
+	}
+	o, _ := c.local(Plain(id.Name))
+	if o == nil || o.Mut || o.Magic || int(o.Span.P) > x.Pos() || strings.Contains(c.unit.File.Src[o.Span.P:x.Pos()], "none") {
+		return
+	}
+	c.errorf(x.X, "option", "`"+path(x.X)+"` is `"+c.fmt(t)+"`: unwrap it to use `"+Plain(x.Sel.Name)+"`, for example with `or {}`")
 }
 
 // beforeCasts looks for a member that x has without the smart casts in force, which
@@ -761,7 +785,7 @@ func (c *checker) postfix(x *syntax.Postfix) Type {
 	if c.fn != nil && known(c.fn.ret) {
 		ret := c.option(c.fn.ret)
 		_, fallible := unwrap(ret)
-		other := isOption(ret) != isOption(t) && len(c.tparams) == 0
+		other := isOption(ret) != isOption(t)
 		switch x.X.(type) {
 		case *syntax.Call:
 			if !fallible || other {
@@ -777,9 +801,9 @@ func (c *checker) postfix(x *syntax.Postfix) Type {
 }
 
 // cannotPropagate reports that the function around returns no option, or no error, that x
-// could be. Tests and main can propagate all.
+// could be. Tests and main can propagate all, and V does not look at generic code.
 func (c *checker) cannotPropagate(x *syntax.Postfix, t Type) {
-	if c.fn.main {
+	if c.fn.main || len(c.tparams) > 0 {
 		return
 	}
 	what := "`!` to propagate an error"

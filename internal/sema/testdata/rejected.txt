@@ -1082,3 +1082,30 @@ fn main() {
 	}
 	println(x + y)
 }
+-- option_member.v --
+struct Aa {
+	n int
+	b ?Bb
+}
+
+struct Bb {
+	n int
+}
+
+fn (a Aa) m() int {
+	return a.n
+}
+
+fn f() ?Aa {
+	return Aa{
+		n: 1
+	}
+}
+
+fn main() {
+	a := f()
+	println(a.n) // ERROR `a` is `?Aa`: unwrap it to use `n`, for example with `or {}`
+	println(a.m()) // ERROR `a` is `?Aa`: unwrap it to use `m`, for example with `or {}`
+	c := Aa{}
+	println(c.b.n) // ERROR `c.b` is `?Bb`: unwrap it to use `n`, for example with `or {}`
+}

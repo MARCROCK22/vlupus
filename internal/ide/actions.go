@@ -99,6 +99,7 @@ var fixes = map[string]func(*fixer){
 	"unhandled":     (*fixer).unhandled,
 	"mismatch":      (*fixer).unhandled,
 	"operand":       (*fixer).unhandled,
+	"option":        (*fixer).unhandled,
 	"propagate":     (*fixer).propagate,
 	"or":            (*fixer).uselessOr,
 	"immutable":     (*fixer).immutable,
