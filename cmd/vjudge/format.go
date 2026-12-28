@@ -121,16 +121,22 @@ func formats(c *corpus, r *report) error {
 	if err != nil {
 		return err
 	}
-	build := exec.Command(filepath.Join(v.root, "v"), "fmt", "vlib/os/os.c.v")
-	build.Dir = v.root
-	if out, err := build.Output(); err != nil || len(out) == 0 {
-		return fmt.Errorf("the formatter of V cannot be built: %v", err)
-	} else if text, complaint := v.format(filepath.Join(v.root, "vlib", "os", "os.c.v")); text != string(out) {
+	// The formatter is of code that nobody changes: V builds it again if a file of it does.
+	tool := compiler{c.root}
+	build := exec.Command(filepath.Join(c.root, "v"), "-o", tool.formatter(), "cmd/tools/vfmt.v")
+	build.Dir = c.root
+	if out, err := build.CombinedOutput(); err != nil {
+		return fmt.Errorf("the formatter of V cannot be built: %s", out)
+	}
+	sample := filepath.Join(c.root, "vlib", "os", "os.c.v")
+	if out, err := exec.Command(filepath.Join(c.root, "v"), "fmt", sample).Output(); err != nil {
+		return err
+	} else if text, complaint := tool.format(sample); text != string(out) || text == "" {
 		return fmt.Errorf("the formatter of V does not say the same by itself: %s", complaint)
 	}
 	clients := make(chan *client, runtime.GOMAXPROCS(0))
 	for range cap(clients) {
-		clients <- newClient(v.root)
+		clients <- newClient(c.root)
 	}
 	c.each(func(path string) {
 		cl := <-clients
@@ -141,21 +147,21 @@ func formats(c *corpus, r *report) error {
 			return
 		}
 		for what, text := range map[string]string{"as it is": string(b), "untidy": untidy(string(b), "\n"), "untidy with \\r\\n": untidy(string(b), "\r\n"), "cut": string(b[:len(b)*2/3])} {
-			formatOne(c, r, v, cl, path, what, text)
+			formatOne(c, r, v, tool, cl, path, what, text)
 		}
 	})
 	return nil
 }
 
 // formatOne compares what the server does to a text with what V prints for a file with it.
-func formatOne(c *corpus, r *report, v compiler, cl *client, path, what, text string) {
+func formatOne(c *corpus, r *report, v, tool compiler, cl *client, path, what, text string) {
 	in := v.in(c, path)
 	if old, err := os.ReadFile(in); err != nil || string(old) != text {
 		if err := os.WriteFile(in, []byte(text), 0o644); err != nil {
 			panic(err)
 		}
 	}
-	want, complaint := v.format(in)
+	want, complaint := tool.format(in)
 	got, edits, err := cl.format(in, text)
 	where := c.rel(path)
 	if strings.Contains(text, "\r\n") {
@@ -168,6 +174,10 @@ func formatOne(c *corpus, r *report, v compiler, cl *client, path, what, text st
 		r.bad("format, "+what+": V formats what the server says it cannot", where, "%v", err)
 	case complaint != "" && (err != nil || len(edits) == 0):
 		r.ok("format, "+what+": no edits, V cannot either", 1)
+		if what == "as it is" {
+			line, _, _ := strings.Cut(strings.TrimSpace(strings.TrimPrefix(complaint, in)), "\n")
+			r.miss("V cannot format it", where, "%s", line)
+		}
 	case complaint != "":
 		r.bad("format, "+what+": edits for what V refuses", where, "%s", complaint)
 	case got == want && got == text:
@@ -181,10 +191,12 @@ func formatOne(c *corpus, r *report, v compiler, cl *client, path, what, text st
 	}
 }
 
+func (v compiler) formatter() string { return filepath.Join(v.root, "cmd", "tools", "vfmt") }
+
 // format returns what `v fmt` prints for a file, or what it complains about. It starts by
 // itself the program that V starts for each file, which leaves the text in another file.
 func (v compiler) format(path string) (out, complaint string) {
-	cmd := exec.Command(filepath.Join(v.root, "cmd", "tools", "vfmt"), "fmt", "-worker", path)
+	cmd := exec.Command(v.formatter(), "fmt", "-worker", path)
 	cmd.Dir = filepath.Dir(path)
 	cmd.Env = append(os.Environ(), "VEXE="+filepath.Join(v.root, "v"))
 	said, err := cmd.CombinedOutput()
