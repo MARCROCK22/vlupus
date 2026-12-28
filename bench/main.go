@@ -87,9 +87,11 @@ func main() {
 		return
 	}
 	var t Targets
-	b, _ := os.ReadFile(*file)
-	if err := json.Unmarshal(b, &t); err != nil {
-		panic(err)
+	if *mode != "types" { // that one brings its own questions
+		b, _ := os.ReadFile(*file)
+		if err := json.Unmarshal(b, &t); err != nil {
+			panic(err)
+		}
 	}
 	environ := environment(*home)
 	for _, d := range []string{"local", "roaming", "tmp", "vmodules", "cache", "config"} {

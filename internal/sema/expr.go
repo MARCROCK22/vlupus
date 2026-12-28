@@ -1175,8 +1175,8 @@ func (c *checker) builtin(x *syntax.Builtin, want Type) Type {
 		}
 	}
 	switch x.Kind {
-	case syntax.KwTypeOf, syntax.KwSizeOf, syntax.KwOffsetOf:
-		return nil
+	case syntax.KwSizeOf, syntax.KwOffsetOf:
+		return U32
 	case syntax.KwIsRefType, syntax.KwLikely, syntax.KwUnlikely:
 		return Bool
 	case syntax.KwDump:
