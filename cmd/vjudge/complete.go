@@ -125,6 +125,8 @@ func (t *typist) file(pieces []bool) {
 var (
 	word  = regexp.MustCompile(`[A-Za-z_]\w*`)
 	words = regexp.MustCompile("'[^']*'|\"[^\"]*\"|\\w+") // or texts, or numbers
+
+	attributeWords = regexp.MustCompile(words.String() + `|[;\[]`)
 )
 
 // names lists the names under n that somebody has to choose, and counts the others.
@@ -163,11 +165,38 @@ func (t *typist) names(n, parent syntax.Node, out *[]name) {
 	case *syntax.Asm:
 		t.skip["words of assembly"] += len(word.FindAllString(n.Text(src), -1))
 	case *syntax.Attr:
-		if len(n.Uses) == 0 {
-			t.skip["words of attributes"] += len(word.FindAllString(n.Text(src), -1))
-		}
+		t.attribute(n, out)
 	}
 	syntax.Children(n, func(x syntax.Node) { t.names(x, n, out) })
+}
+
+// attribute lists the names in @[...] that V knows: those of the attributes and, after an
+// if, those of the flags. The structs that declare others are nodes.
+func (t *typist) attribute(n *syntax.Attr, out *[]name) {
+	src := t.in.Unit.File.Src
+	first, cond := true, false // at the beginning of one, in the condition of one
+	for _, at := range attributeWords.FindAllStringIndex(n.Text(src), -1) {
+		sp := syntax.Span{P: n.P + int32(at[0]), E: n.P + int32(at[1])}
+		if slices.ContainsFunc(n.Uses, func(x *syntax.StructLit) bool { return x.Pos() <= sp.Pos() && sp.End() <= x.End() }) {
+			continue
+		}
+		text := sp.Text(src)
+		switch {
+		case text == ";" || text == "[":
+			first, cond = true, false
+			continue
+		case word.FindString(text) != text || text == "true" || text == "false":
+		case first && t.c.attributes()[text], cond && !strings.HasPrefix(strings.TrimSpace(src[sp.E:]), "?"):
+			*out = append(*out, name{&syntax.Ident{Span: sp, Name: text}, n})
+		case first:
+			t.skip["an attribute that V does not know"]++
+		case cond:
+			t.skip["a flag that who builds makes up: $if x ?"]++
+		default:
+			t.skip["a word in the value of an attribute"]++
+		}
+		first, cond = false, cond || first && text == "if"
+	}
 }
 
 // isNew reports whether id is the name of what in declares.
@@ -297,7 +326,7 @@ func (t *typist) undeclared(n name, u *sema.Use) string {
 		if p.Sel == n.Ident {
 			return t.lost(p, 0)
 		}
-	case *syntax.EnumVal:
+	case *syntax.EnumVal, *syntax.Attr:
 		return ""
 	case *syntax.Arg:
 		if p.Name != n.Ident {

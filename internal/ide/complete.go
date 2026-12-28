@@ -673,13 +673,18 @@ func (c *completer) importSymbols(path string) {
 	c.bare = true
 }
 
-// knownAttrs are the attributes of V that people write by hand.
+// knownAttrs are the attributes that V knows.
 var knownAttrs = fixed(KindKeyword, "attribute",
-	"_allow_multiple_values", "aligned", "attribute", "autostr", "callconv", "default", "delete", "deprecated", "deprecated_after",
-	"direct_array_access", "export", "flag", "generated", "get", "has_globals", "head", "heap", "immutable", "inline", "json", "json_null",
-	"live", "manualfree", "markused", "minify", "must_use", "nocopy", "noinit", "noinline", "noreturn", "omitempty", "packed", "params",
-	"patch", "post", "primary", "put", "raw", "required", "skip", "soa", "sql", "str", "table", "translated", "trusted", "typedef",
-	"unique", "unsafe",
+	"_allow_multiple_values", "_constructor", "_destructor", "_linker_section", "_naked", "_pack", "_packed", "alias", "aligned", "application",
+	"assert_continues", "attribute", "autostr", "c", "c_anon", "c_extern", "callconv", "cbor", "cbor_rename_all", "cinit", "cold", "comment", "comptime",
+	"connect", "console", "context_specific", "default", "delete", "deprecated", "deprecated_after", "description", "direct_array_access", "doc", "email",
+	"env", "example", "explicit", "export", "fkey", "flag", "footer", "freed", "generated", "generic", "get", "has_default", "has_globals", "head",
+	"heap", "host", "if", "ignore", "ignore_overflow", "immutable", "implicit", "index", "inline", "inner", "json", "json_as_number", "json_null", "keep_args_alive",
+	"live", "long", "manualfree", "markused", "max", "min", "minify", "must_use", "name", "noalloc", "nocopy", "noinit", "noinline", "noreturn",
+	"omitempty", "only", "optional", "options", "packed", "params", "patch", "post", "primary", "private", "put", "raw", "references", "repeats",
+	"required", "serial", "serialize", "short", "skip", "soa", "spawn_stack", "sql", "sql_insert_only", "sql_select", "sql_type", "str",
+	"strict_map_index", "sumtype_to", "table", "tail", "toml", "trace", "translated", "trusted", "typedef", "union", "unique", "unique_key", "unsafe",
+	"unscoped", "version", "wasm_import_namespace", "weak", "xdoc",
 )
 
 // inAttribute reports whether the name at start is that of an attribute, or
@@ -707,8 +712,12 @@ func (c *completer) attribute(start int) bool {
 	if !c.inAttribute(start) {
 		return false
 	}
-	before := strings.TrimRight(c.src[:start], " \t")
-	if before == "" || !strings.HasSuffix(before, "[") && !strings.HasSuffix(before, ";") {
+	before := c.src[:start]
+	before = strings.TrimSpace(before[strings.LastIndexAny(before, "[;")+1:])
+	if word, _, _ := strings.Cut(before, " "); word == "if" { // @[if debug]
+		c.offer(flags, 0, nil)
+	}
+	if before != "" {
 		return true
 	}
 	declared := func(p *sema.Package, local bool) (any bool) {

@@ -167,6 +167,21 @@ type Paint = Color | string
 	}
 }
 
+// TestOffersAttributes completes the names in @[...].
+func TestOffersAttributes(t *testing.T) {
+	const names = "inline: keyword attribute, sql_type, _pack, if"
+	for _, c := range []offers{
+		{"@[¦]\nfn f() {}\n", names, "linux println"},
+		{"@[inline; ¦]\nfn f() {}\n", names, "linux println"},
+		{"struct A {\n\tx int @[primary; ¦]\n}\n", names, "linux println"},
+		{"@[if ¦]\nfn f() {}\n", "linux: keyword flag, debug", "inline println"},
+		{"@[if !li¦; inline]\nfn f() {}\n", "linux: keyword flag", "inline"},
+		{"@[deprecated: ¦]\nfn f() {}\n", "", "inline linux"},
+	} {
+		c.check(t, "main.v", "module main\n\n")
+	}
+}
+
 // TestOffersSeveral completes a value that is one of several variants: only what all of
 // them have is there, and what the sum type has.
 func TestOffersSeveral(t *testing.T) {

@@ -4,9 +4,11 @@ import (
 	"fmt"
 	"hash/fnv"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/MARCROCK22/vlupus/internal/project"
@@ -21,6 +23,21 @@ type corpus struct {
 
 	part, parts uint32
 	names       sync.Map // of a package, what it declares
+	attributes  func() map[string]bool
+}
+
+// knownAttributes reads in the code of V which attributes it knows.
+func knownAttributes(root string) map[string]bool {
+	src, _ := os.ReadFile(filepath.Join(root, "vlib", "v", "types", "checker.v"))
+	_, list, _ := strings.Cut(string(src), "\nconst builtin_attribute_names = [")
+	list, _, _ = strings.Cut(list, "]")
+	out := map[string]bool{"if": true}
+	for name := range strings.SplitSeq(list, ",") {
+		if name = strings.Trim(name, " \t\r\n'"); name != "" {
+			out[name] = true
+		}
+	}
+	return out
 }
 
 func open(root, shard string) (*corpus, error) {
@@ -35,6 +52,7 @@ func open(root, shard string) (*corpus, error) {
 		}
 		return err
 	})
+	c.attributes = sync.OnceValue(func() map[string]bool { return knownAttributes(c.root) })
 	slices.Sort(c.all)
 	for _, p := range c.all {
 		if c.hash(filepath.Dir(p))%parts == c.part {
