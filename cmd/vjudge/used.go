@@ -62,7 +62,7 @@ func useOf(o *sema.Object) (u using, ok bool) {
 			return using{"", owner + "." + name, len(owner) + 1}, true
 		case o.Kind == sema.MethodObj:
 			owner, ok := of(o.Owner)
-			if d.Receiver != nil && len(o.Owner.TypeParams()) == 0 { // the type may be in another file
+			if d.Receiver != nil && o.Owner != nil && len(o.Owner.TypeParams()) == 0 { // the type may be in another file
 				owner, ok = strings.TrimLeft(src[d.Receiver.Type.Pos():d.Receiver.Type.End()], "&?"), true
 			}
 			return member(owner), ok
@@ -80,6 +80,9 @@ func useOf(o *sema.Object) (u using, ok bool) {
 var (
 	plain   = regexp.MustCompile(`^@?\w+$`)
 	ofBytes = regexp.MustCompile(`^\[(\d+)\]u8$`)
+	section = regexp.MustCompile(`(?:^|[\s{;])(pub mut|pub module_mut|pub|mut|module mut|module|__global)\s*:`)
+	ofField = regexp.MustCompile(`(?:^|[\s{;])(pub mut|pub module_mut|pub|mut)\s+$`)
+	note    = regexp.MustCompile(`//.*|(?s:/\*.*?\*/)`)
 	number  = regexp.MustCompile(` = (?:.* \()?(-?\d+)\)?$`)
 )
 
@@ -97,4 +100,28 @@ func numberOf(ours, says string) verdict {
 		return verdict{wrong, "enum value: another number", ours + ", V says " + strconv.Itoa(length-1)}
 	}
 	return verdict{state: right, what: "enum value"}
+}
+
+// access returns the words that say who can use a field, by the text above it or before it.
+func access(o *sema.Object) string {
+	d, ok := o.Owner.Node.(*syntax.StructDecl)
+	if !ok {
+		return ""
+	}
+	src := note.ReplaceAllString(o.Unit.File.Src[d.LBrace:o.Span.P], "")
+	list := section.FindAllStringSubmatch(src, -1)
+	if m := ofField.FindStringSubmatch(src); m != nil { // before its name, instead of those of the section
+		list = append(list, m)
+	}
+	if len(list) == 0 {
+		return ""
+	}
+	switch last := list[len(list)-1][1]; last {
+	case "__global", "pub module_mut":
+		return "pub mut "
+	case "module", "module mut":
+		return strings.TrimPrefix(last+" ", "module ")
+	default:
+		return last + " "
+	}
 }

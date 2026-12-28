@@ -53,7 +53,7 @@
 ^variable: (int|\[3\]int) for \?(int|\[3\]int)\tvlib/v/tests/options/option_(var|fixed_array)_test\.v:	an option after `assert x != none`: typeof says that it is the value, and V's hover the option
 ^variable: \?\S+ for \?\S+\tvlib/v/tests/option_(payload_conversion|of_struct_ref_to_interface_field)_test\.v:	an option returned or put where another one is expected: V shows the expected one
 ^variable: (Name for &Name|\?\[\]int for &\?\[\]int).*\tvlib/v/tests/(interfaces/interface_closure|options/option_mut_param_by_reference)_test\.v:	a function that captures what `mut` lends has a reference to it, which vlupus shows where it is captured
-^variable: \[\]voidptr for \[\]fn .*\tvlib/(v/tests/fns/static_method_fn_value|veb/middleware_handler_alias)_test\.v:	typeof says that a list of `voidptr(f)` is one of voidptr, and V's hover shows the functions that are cast
+^variable: \[\]voidptr for \[\]fn .*\tvlib/(v/tests/fns/static_method_fn_value|veb/middleware_handler_alias)_test\.v:	V gives a list of `voidptr(f)` the type of the functions, and vlupus the voidptr that they are cast to
 ^variable: Name for fn.*\tvlib/v/tests/enums/enum_test\.v:	typeof says that a value of an enum with the name of one of its methods is the value, and V's hover shows the method
 ^variable: (i32|i64) for int.*\tvlib/v/tests/conditions/matches/match_(int_literal_then_int_cast_branch|expr_with_auto_promote_number)_test\.v:	the tests say that a branch that is a number written in the code takes the type of the others, and V's hover shows int
 ^variable: f32 for int\tvlib/v/gen/js/tests/js\.v:	typeof says that int(10) + f32(127) is a f32
