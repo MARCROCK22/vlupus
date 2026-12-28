@@ -1,7 +1,7 @@
 parse 1
 tokens 2
+session-edits 72
 session-cross 24
 session-disk 24
 session-breaks 16
 session 56
-session-edits 72
