@@ -624,6 +624,16 @@ fn main() {
 	println(f(Box{})./*>n*/n + x)
 }
 `,
+	"a type with one that names a parameter": `
+struct Box {
+	/*n*/n int
+}
+
+fn main() {
+	f := fn (x Box) []typeof(x) { return [x] }
+	println(f(Box{})[0]./*>n*/n)
+}
+`,
 	"a variant of a type": `
 fn name[T](x T) string {
 	$for /*v*/variant in T.variants {
