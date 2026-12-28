@@ -287,10 +287,19 @@ fn test_shapes() {
 	}
 	p := C.point{}
 	println(p.x)
+	b := Box{
+		item: 1
+	}
+	c := made
+	println('${b} ${c}')
 }
 `
-	dir := vtest.Write(t, `-- shapes/shapes.v --
+	dir := vtest.Write(t, `-- v.mod --
+Module {}
+-- shapes/shapes.v --
 module shapes
+
+import lists
 
 pub struct Shape {
 pub mut:
@@ -300,13 +309,29 @@ pub mut:
 pub struct C.point {
 	x int
 }
+
+pub struct Box[T] {
+	item T
+}
+
+const made = lists.make('')
+-- lists/lists.v --
+module lists
+
+pub struct List[T] {
+	item T
+}
+
+pub fn make[T](item T) &List[T] {
+	return &List[T]{item}
+}
 -- shapes/shapes_test.v --
 `+src)
 	var got []string
 	for _, h := range Hints(cache.New(vtest.Config()), filepath.Join(dir, "shapes", "shapes_test.v"), syntax.Span{E: int32(len(src))}) {
 		got = append(got, h.Text)
 	}
-	if want := []string{"[]Shape", "&Shape", "C.point"}; !slices.Equal(got, want) {
+	if want := []string{"[]Shape", "&Shape", "C.point", "Box[int]", "&lists.List[string]"}; !slices.Equal(got, want) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
