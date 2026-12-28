@@ -471,7 +471,7 @@ func (c *checker) structBody(d *syntax.StructDecl, o *Object) {
 
 func (c *checker) declared(id *syntax.Ident) *Object {
 	name := Plain(id.Name)
-	for _, o := range []*Object{c.pkg.Lookup(name), c.pkg.Function(name), c.pkg.lookupC(name)} {
+	for _, o := range []*Object{c.pkg.Lookup(name), c.pkg.Function(name), c.pkg.lookupC(name, false), c.pkg.lookupC(name, true)} {
 		if o != nil && o.Span == id.Span && o.Unit == c.unit {
 			return o
 		}
@@ -883,7 +883,7 @@ func (c *checker) fnObject(d *syntax.FnDecl) *Object {
 	case d.Static != nil:
 		o = c.pkg.static(d.Static.Name, name)
 	case d.Lang != "":
-		o = c.pkg.lookupC(name)
+		o = c.pkg.lookupC(name, false)
 	default:
 		o = c.pkg.Function(name)
 	}

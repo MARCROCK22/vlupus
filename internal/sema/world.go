@@ -165,7 +165,7 @@ func (e *env) elsewhere(p *Package, name string) bool {
 // same directory that is not compiled here. It may have to read all of them.
 func (w *World) elsewhere(p *Package, name string) bool {
 	for _, h := range w.hidden(p) {
-		if h.names[name] != nil || h.c[name] != nil {
+		if h.names[name] != nil || h.lookupC(name, false) != nil {
 			return true
 		}
 	}
@@ -438,7 +438,7 @@ func (e *env) typeSelector(x *syntax.Selector, args []Type) Type {
 	}
 	e.useModule(id, m, im)
 	if m.Lang != "" {
-		if o := e.lookupC(x.Sel.Name); o != nil && o.Kind.IsType() {
+		if o := e.lookupC(x.Sel.Name, true); o != nil {
 			e.use(x.Sel, o)
 			return named(o, args)
 		}
@@ -526,18 +526,18 @@ func (e *env) sees(o *Object) bool {
 
 // lookupC finds a C declaration in this package, the modules it imports or
 // builtin. C names are global, so failing to find one proves nothing.
-func (e *env) lookupC(name string) *Object {
-	if o := e.pkg.lookupC(name); o != nil {
+func (e *env) lookupC(name string, isType bool) *Object {
+	if o := e.pkg.lookupC(name, isType); o != nil {
 		return o
 	}
 	for _, im := range e.unit.Imports {
 		if p := e.w.Package(e.w.Resolve(e.unit, im.Path)); p != nil {
-			if o := p.lookupC(name); o != nil {
+			if o := p.lookupC(name, isType); o != nil {
 				return o
 			}
 		}
 	}
-	return e.w.Builtin.lookupC(name)
+	return e.w.Builtin.lookupC(name, isType)
 }
 
 // evalInt computes a constant integer, for array sizes.
@@ -744,10 +744,7 @@ func (w *World) decl(from *Package, n *Named) *Object {
 		return nil
 	}
 	if n.Mod == "C" || n.Mod == "JS" {
-		if o := p.lookupC(n.Name); o != nil && o.Kind.IsType() {
-			return o
-		}
-		return nil
+		return p.lookupC(n.Name, true)
 	}
 	if o := p.Lookup(n.Name); o != nil && o.Kind.IsType() {
 		return o

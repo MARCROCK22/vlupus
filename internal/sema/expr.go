@@ -651,7 +651,7 @@ func (c *checker) called(x syntax.Expr, o *Object) *Object {
 
 func (c *checker) moduleMember(x *syntax.Selector, m *moduleRef, name string) Type {
 	if m.Lang != "" {
-		o := c.lookupC(name)
+		o := c.lookupC(name, false)
 		if o == nil {
 			return nil
 		}

@@ -126,6 +126,9 @@ func (p *Package) CNames(f func(*Object)) {
 		for _, o := range p.c {
 			f(o)
 		}
+		for _, o := range p.ctypes {
+			f(o)
+		}
 	}
 }
 

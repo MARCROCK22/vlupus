@@ -201,6 +201,7 @@ type Package struct {
 	names   map[string]*Object
 	fns     map[string]*Object // functions named like a constant or a global, which names has
 	c       map[string]*Object
+	ctypes  map[string]*Object // apart: stat is a struct of C and a function
 	methods map[methodKey]*Object
 	byRecv  map[string][]*Object
 	statics map[methodKey]*Object
@@ -215,7 +216,7 @@ type Package struct {
 func NewPackage(key, dir, name string, units []*Unit, base *Package, target project.Target) *Package {
 	p := &Package{
 		Key: key, Dir: dir, Name: name, Units: units, Base: base,
-		names: map[string]*Object{}, fns: map[string]*Object{}, c: map[string]*Object{},
+		names: map[string]*Object{}, fns: map[string]*Object{}, c: map[string]*Object{}, ctypes: map[string]*Object{},
 		methods: map[methodKey]*Object{}, byRecv: map[string][]*Object{}, statics: map[methodKey]*Object{},
 	}
 	for _, u := range units {
@@ -248,7 +249,9 @@ func (p *Package) add(o *Object) {
 	}
 	m := p.names
 	if o.Lang != "" {
-		m = p.c
+		if m = p.c; o.Kind.IsType() {
+			m = p.ctypes
+		}
 	} else if old := m[o.Name]; old != nil && old.Kind.isValue() && o.Kind == FnObj {
 		m = p.fns
 	} else if old != nil && old.Kind == FnObj && o.Kind.isValue() {
@@ -392,9 +395,13 @@ func (p *Package) Lookup(name string) *Object {
 	return nil
 }
 
-func (p *Package) lookupC(name string) *Object {
+// lookupC finds a name of C: that of a type, or first those of the rest.
+func (p *Package) lookupC(name string, isType bool) *Object {
 	for ; p != nil; p = p.Base {
-		if o := p.c[name]; o != nil {
+		if o := p.c[name]; o != nil && !isType {
+			return o
+		}
+		if o := p.ctypes[name]; o != nil {
 			return o
 		}
 	}
