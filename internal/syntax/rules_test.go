@@ -226,6 +226,7 @@ func TestTaken(t *testing.T) {
 		in("a := {b == c d}\ne := map[string]int{, }\nf := $embed_file('g' 'h')"),
 		in("a := b.\nc: d"),
 		in("a := Foo{\nb: c.\nd: 1\n}"),
+		in("a := Foo{\nb: dump\n12: 12\ndump dump: 12\n}"),
 		in("match a b {\nif c {\n} else {\n}\nelse {\n}\n}\nselect {\nd := <-e\nelse\n}"),
 		in("$match a {\nb c d {\n}\n{\n}\n$ {\n}\n]?int, int {\n}\n}"),
 		in("a, 1 := b()"),
