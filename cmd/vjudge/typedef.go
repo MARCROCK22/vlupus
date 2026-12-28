@@ -45,7 +45,7 @@ func typeDefinitions(c *corpus, r *report) error {
 			switch kind, detail := j.judge(path, f, a); {
 			case detail == "":
 				r.ok("types, "+kind, 1)
-			case detail == unsure:
+			case detail == untold:
 				r.skip("types, "+kind, 1)
 			case apart != "":
 				r.skip("types: not the same, but V was asked with other flags: "+apart, 1)
@@ -64,14 +64,14 @@ type typing struct {
 	declared map[string][]typeOf // by module and name, as V writes them
 }
 
-// unsure is the detail of what cannot be judged.
-const unsure = "?"
+// untold is the detail of what cannot be judged.
+const untold = "?"
 
 // judge compares the type of a name with the one in what V shows. There is no detail if they
 // are the same.
 func (j *typing) judge(path string, f *cache.File, a answer) (what, detail string) {
 	if a.hover == "" {
-		return "V does not know", unsure
+		return "V does not know", untold
 	}
 	var ours *spot
 	for _, l := range ide.TypeDefinition(j.s, path, a.off) {
@@ -105,7 +105,7 @@ func (j *typing) judge(path string, f *cache.File, a answer) (what, detail strin
 	case kind == "enum value": // it does not show the module
 		want = j.enumWith(a)
 	case name == "array" || name == "map" || name == "voidptr" && ours != nil && strings.HasPrefix(a.def, "vlib/builtin/"):
-		return "V only says that it is an " + name, unsure
+		return "V only says that it is an " + name, untold
 	}
 	if want == nil {
 		want = j.find(name, a.def, j.c.rel(path))
@@ -125,11 +125,11 @@ func (j *typing) judge(path string, f *cache.File, a answer) (what, detail strin
 	case len(want) == 0 && near && strings.Contains(name, "AnonStruct") && strings.HasPrefix(j.text(*ours), "struct"):
 		return kind + ": a struct without a name, as in V", ""
 	case len(want) == 0 && regexp.MustCompile(`^[A-Z]$`).MatchString(name):
-		return "V only says that it is a type parameter", unsure
+		return "V only says that it is a type parameter", untold
 	case kind == "value" && j.isFunction(a):
-		return "V says what is wanted where a function is given", unsure
+		return "V says what is wanted where a function is given", untold
 	case kind == "value" && j.narrowed(path, a, name):
-		return "V says the type from before an `is`, a match or an `as`", unsure
+		return "V says the type from before an `is`, a match or an `as`", untold
 	case ours == nil:
 		return kind + ": nothing", fmt.Sprintf("%s is in %v", name, want)
 	case len(want) == 0:
