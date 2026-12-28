@@ -68,7 +68,6 @@
 ^variable: (e|data) for (Name|\[\]u8).*\tvlib/os/os(\.c)?\.v:	code for -d vlibc, for which V adds the folder linux_bare to builtin
 ^nothing: .*\tvlib/os/os(\.c)?\.v:.*\t(vlibc_\w+: V says fn |free: V says fn \(\)$)	the same: a function of that folder
 \tvlib/v/tests/testdata/enum_in_builtin/(c|main)\.v:.* V says 	a folder with files of three modules, one of them builtin: V reads them all as they are given to it
-\tvlib/v/tests/project_issue_21476/main\.v:	it imports a module that has no folder
 ^variable: &unknown for &Name\tvlib/net/openssl/openssl_openbsd\.c\.v:	it names a type SSL, which does not exist: V takes the one of C with that name
 ^nothing: .*\tvlib/v/checker/tests/modules/private_struct_field_read_err/main\.v:.*\textra: 	an error in the code: a field that only one of the types of a sum has
 \tvlib/v/checker/tests/modules/(unknown_type_named_like_main_type|private_symbol|indirect_import_unknown_module)/main\.v:.* V says |^field: value for any, .*\tvlib/v/checker/tests/modules/imported_struct_field_with_any_type_err/	an error in the code: a type that its module does not have, a module that is not imported, or a field that can be anything
@@ -81,8 +80,5 @@
 ^variable: value for Name.*\tvlib/v/tests/comptime/config_module_fields/generichelper/	the module is next to the program that uses this one: from here V does not find it either
 ^field: Name for i64, .*\tvlib/v/tests/(comptime/comptime_enum_values|enums/enum_wide_power_copy)_test\.v:	the value in a `$for x in Enum.values`: V says the i64 of its declaration, and its tests compare it with `.foo` and say that it is the value of the enum
 ^function as a value: fn for fn, by an error in a use\t.*\.v:\d+:\d+\t(dup|setpgid|abs|clock_gettime|setvbuf|sysconf|__qsort|vsnprintf) fn 	a function of C that is declared in several files, each with another type
-^function as a value: fn for fn, by an error in a use\tvlib/v/errors/util\.v:.*\terror fn 	a function called error: V takes the one of builtin for the value `error`, also in the module that declares its own
-^function as a value: fn for fn, by an error in a use\tvlib/v/tests/fns/fn_test\.c\.v:.*\tmyfn4 fn 	`fn myfn4(string )` has a space after the type, and V takes it for the name of a parameter without a type
-^constant: (u8|u16|i64) for int, by an error in a use\tvlib/(net/address_darwin|clipboard/x11/clipboard|v/tests/(c_const_u8_test|testdata/c_constants/constants))\.c\.v:	a constant of C with a type: typeof says that it has it, in c_const_u8_test.c.v, and an error of V an int
 ^function: fn for fn(, by its uses)?\tvlib/v/tests/comptime/config_module_fields/	the module is next to the program that uses this one: from here V does not find it either
 ^variable: \[2\]u8 for \[buf_size\]u8, .*\tvlib/v/tests/comptime/comptime_const_def_test\.v:	a length that a `$if true` gives: the test says that it is 2, and V writes its name
