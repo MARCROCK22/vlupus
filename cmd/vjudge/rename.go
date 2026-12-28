@@ -241,19 +241,19 @@ func (j *renames) file(path string) {
 			continue
 		}
 		at := j.spot(path, u.Span.Pos())
-		// A name may stand for two things, such as the field and the type that it embeds.
-		// The questions are about the first one.
-		if first := in.UseAt(u.Span.Pos()); !u.Obj.Same(first.Obj) {
-			j.r.skip("second meanings of a name", 1)
-			continue
-		}
-		if u.Def && at == x.at {
-			j.declaration(x)
-		}
 		if x.refs.has(at) {
 			j.r.ok("uses that are references of their declaration", 1)
 		} else {
 			j.r.bad("use that is not a reference", j.place(at), "`%s`, declared in %s", x.obj.Name, j.place(x.at))
+		}
+		// A name may stand for two things, such as the field and the type that it embeds.
+		// What is asked there is about the first one.
+		if first := in.UseAt(u.Span.Pos()); !u.Obj.Same(first.Obj) {
+			j.r.ok("second meanings of a name, which nobody can ask about there", 1)
+			continue
+		}
+		if u.Def && at == x.at {
+			j.declaration(x)
 		}
 		// The answer depends on what is named, and its place only adds the file to those to
 		// look at. For something that thousands of files name, some of them are enough.
