@@ -1216,6 +1216,12 @@ fn main() {
 		3, 4
 	}
 	f := | a area(.red)
-	for a > b
 	println('${c} ${s} ${d + e} ${f} ${table()!}')
+}
+-- dup_field.v --
+struct Aa {
+	a int
+}
+fn main() {
+	println(Aa{a: 1, a: 2})
 }

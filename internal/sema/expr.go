@@ -945,7 +945,7 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object) {
 			spread = true
 		case f.Name != nil:
 			if name := Plain(f.Name.Name); given[name] {
-				c.errorf(f.Name, "duplicate", "field `"+name+"` is given twice")
+				c.report(f.Name, Warning, "duplicate", "field `"+name+"` is given twice") // V keeps the last one
 			} else {
 				given[name] = true
 			}
