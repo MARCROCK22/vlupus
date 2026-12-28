@@ -25,6 +25,11 @@ func init() {
 	tracks["tokens-changes"] = func(c *corpus, r *report) error {
 		j := &changer{report: r, c: c, places: map[string]int{}, done: map[uint64]bool{}}
 		c.each(j.file)
+		fixtures, err := open(c.root, c.shard, ".vv")
+		if err != nil {
+			return err
+		}
+		fixtures.each(j.mend)
 		return j.ask()
 	}
 }
@@ -60,7 +65,7 @@ func (j *changer) file(path string) {
 	}
 	f := syntax.Parse(string(src))
 	if len(f.Errors()) > 0 {
-		j.skip("files with errors", 1)
+		j.mend(path)
 		return
 	}
 	b := &batch{changer: j, path: path, src: f.Src, at: text.NewLines(f.Src), asked: map[string]int{}, doubts: doubtful{path: path, src: f.Src}}
