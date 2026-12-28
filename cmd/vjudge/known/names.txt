@@ -49,3 +49,4 @@
 \tvlib/v/tests/project_issue_21476/main\.v:	it imports a module that has no folder
 \tvlib/v/tests/comptime/config_module_fields/generichelper/generichelper\.v:.*\tCfg: 	the module is next to the program that uses this one: from here V does not find it either
 \tvlib/v/tests/conditions/matches/match_expr_with_branch_returning_1_test\.v:9:.*\tstr: 	in that branch the value is a []int, for which V writes the method
+\tvlib/v/checker/tests/modules/private_struct_field_read_err/main\.v:.*\textra: 	a test of an error: only one of the types of the sum has that field

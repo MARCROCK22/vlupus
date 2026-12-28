@@ -221,7 +221,7 @@ func (n *namesOf) all(path []syntax.Node, name string) (could []declared, sure b
 		return nil, false
 	}
 	if _, ok := path[len(path)-1].(*syntax.MapType); ok {
-		return n.free("map", 0), true
+		return n.free("map", -1), true
 	}
 	id, ok := path[len(path)-1].(*syntax.Ident)
 	if !ok {
@@ -286,8 +286,9 @@ func (n *namesOf) free(name string, off int) []declared {
 	if d, ok := n.local(strings.TrimPrefix(name, "@"), off); ok {
 		return []declared{d}
 	}
-	isBasic := slices.Contains(n.basic, name) // rand has a function string
-	return n.visible(n.filter(name, func(d declared) bool { return d.owner == "" && d.lang == "" && (!isBasic || d.kind == "type") }), name, n.rel)
+	// rand has a function string, which the type string does not lead to.
+	isType := off >= 0 && slices.Contains(n.basic, name) && !strings.HasPrefix(n.f.Text()[off+len(name):], "(")
+	return n.visible(n.filter(name, func(d declared) bool { return d.owner == "" && d.lang == "" && (!isType || d.kind == "type") }), name, n.rel)
 }
 
 // visible keeps the declarations that a file sees without the name of a module: its own,
