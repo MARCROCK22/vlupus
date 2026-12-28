@@ -23,7 +23,7 @@ func expected(t *testing.T, head, code, rest string) string {
 	var got []string
 	for i, it := range list.Items {
 		if it.Fits {
-			if got = append(got, it.Label); len(got) <= i && it.Kind != ide.KindField && list.Items[0].Kind != ide.KindField {
+			if got = append(got, it.Label); len(got) <= i && strings.Contains(code, " ¦") {
 				t.Errorf("%s: %s comes after what does not fit", code, it.Label)
 			}
 		}
@@ -110,7 +110,7 @@ fn paint(c things.Color, o things.Opts) {}
 		{"fn f(o things.Opts) {\n\tpaint(.red, ¦)\n}", "things.Opts{}, o, build, usual, things.default_opts, things.Opts.new"},
 		{"fn f(o things.Opts) {\n\tpaint(.red, mut ¦)\n}", "o"},
 		{"fn f(o things.Opts, mut m Many) {\n\tm.color = ¦\n}", ".green, .red"},
-		{"fn f(o things.Opts, mut m Many) {\n\tmut p := o\n\tp = ¦\n}", "things.Opts{}, o, m.opts, build, usual, things.default_opts, things.Opts.new"},
+		{"fn f(o things.Opts, mut m Many) {\n\tmut p := o\n\tp = ¦\n}", "things.Opts{}, o, m.opts, m.ref, build, usual, things.default_opts, things.Opts.new"},
 		{"fn f(o things.Opts, mut l []things.Opts) {\n\tl << ¦\n}", "things.Opts{}, o, build, usual, things.default_opts, things.Opts.new"},
 		{"fn f(o things.Color, c chan things.Color) {\n\tc <- ¦\n}", ".green, .red, o"},
 		{"fn f(a things.Color, b things.Color) {\n\tif a == ¦ {}\n}", ".green, .red, b"},
@@ -121,7 +121,7 @@ fn paint(c things.Color, o things.Opts) {}
 		{"fn f(a map[string]things.Color) {\n\t_ := a['a'] or { ¦ }\n}", ".green, .red"},
 		{"fn f() {\n\tn := 1\n\t¦\n}", ""},
 		{"fn f() {\n\tn := ¦\n}", ""},
-		{"fn f(o things.Opts) {\n\t_ := Many{opts: ¦{}}\n}", "o, build, usual, things.default_opts, things.Opts.new"},
+		{"fn f(o things.Opts) {\n\t_ := Many{opts: ¦{}}\n}", ""},
 	} {
 		if got := expected(t, head, c.code, things); got != c.want {
 			t.Errorf("%s\noffers %s\nwant   %s", c.code, got, c.want)

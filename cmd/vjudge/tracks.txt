@@ -8,4 +8,5 @@ complete 4
 complete-calls 4
 complete-offers 4
 types 6
-values 4
+values 8
+values-expected 8

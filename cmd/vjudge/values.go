@@ -18,21 +18,38 @@ import (
 	"github.com/MARCROCK22/vlupus/internal/cache"
 	"github.com/MARCROCK22/vlupus/internal/ide"
 	"github.com/MARCROCK22/vlupus/internal/project"
+	"github.com/MARCROCK22/vlupus/internal/sema"
 	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
-// values takes each `name: value` of the code of V, writes it again as an editor does when the
-// completion of the name is accepted, and lets V tell whether the program is still right. Before
-// that, a value that does not exist there says whether V looks at the place.
+// These tracks write pieces of the code of V again, as an editor does when a completion is
+// accepted, and let V tell whether the program is still right. Before that, a name that does not
+// exist says whether V looks at the place.
 func init() {
-	tracks["values"] = func(c *corpus, r *report) error {
+	// Each `name: value`, from the completion of the name.
+	tracks["values"] = rewriting((*rewriter).fields)
+	// The values where some type is expected, from what is offered first. Of those that are in
+	// others, half of them.
+	tracks["values-expected"] = rewriting((*rewriter).expected)
+}
+
+func rewriting(changes func(v *rewriter, path, src string) []*change) func(*corpus, *report) error {
+	return func(c *corpus, r *report) error {
 		of, err := programs()
 		if err != nil {
 			return err
 		}
-		v := &rewriter{c: c, r: r, base: cache.New(project.Detect(c.root)), took: map[string]time.Duration{}}
+		v := &rewriter{c: c, r: r, changes: changes, base: cache.New(project.Detect(c.root)), took: map[string]time.Duration{}}
+		// The programs of a folder with many of them are shared out too.
+		c.files = c.all
+		all := bundles(c, v.base, of)
+		c.files = nil
 		var list []bundle
-		for _, p := range bundles(c, v.base, of) {
+		for _, p := range all {
+			if c.hash(p.input[0])%c.parts != c.part {
+				continue
+			}
+			c.files = append(c.files, p.files...)
 			if strings.Contains(p.flags, "-b ") {
 				r.skip("files for JavaScript and WebAssembly, which V does not check", len(p.files))
 			} else {
@@ -65,9 +82,10 @@ func init() {
 }
 
 type rewriter struct {
-	c    *corpus
-	r    *report
-	base *cache.Snapshot
+	c       *corpus
+	r       *report
+	base    *cache.Snapshot
+	changes func(v *rewriter, path, src string) []*change
 
 	mu    sync.Mutex
 	times int
@@ -106,7 +124,7 @@ func (v *rewriter) program(p bundle, root string) {
 			continue
 		}
 		texts[path] = string(src)
-		for _, x := range v.changes(path, string(src)) {
+		for _, x := range v.changes(v, path, string(src)) {
 			for len(levels) <= x.depth {
 				levels = append(levels, nil)
 			}
@@ -364,8 +382,8 @@ func expand(snippet string) string {
 	})
 }
 
-// changes accepts the name of each value that has one in a file.
-func (v *rewriter) changes(path, src string) (out []*change) {
+// fields accepts the name of each value that has one in a file.
+func (v *rewriter) fields(path, src string) (out []*change) {
 	s := v.base.WithOpen(path, src, 1)
 	in := s.Check(path)
 	if in == nil {
@@ -441,7 +459,115 @@ func (v *rewriter) field(s *cache.Snapshot, path, src string, a *syntax.Arg) *ch
 	if got := expand(it.Snippet); got != it.Insert {
 		v.r.bad("the snippet and the text differ", place(v.c, path, s.File(path).Lines(), a.Pos()), "%s and %s", got, it.Insert)
 	}
-	return &change{what: "a field with its value", path: path, Span: a.Span, text: it.Insert, none: name + ": vjudge_none", edits: it.Edits}
+	typed := name[:list.Replace.Pos()-a.Pos()] // the @ of @type stays
+	return &change{what: "a field with its value", path: path, Span: a.Span, text: typed + it.Insert, none: name + ": vjudge_none", edits: it.Edits}
+}
+
+// expected accepts one of the values that are offered first, wherever a value is in a place for
+// which something may tell its type.
+func (v *rewriter) expected(path, src string) (out []*change) {
+	s := v.base.WithOpen(path, src, 1)
+	in := s.Check(path)
+	if in == nil {
+		v.r.bad("no analysis", v.c.rel(path), "")
+		return nil
+	}
+	// Values that are in others cannot be written again together with them.
+	var walk func(n syntax.Node) []syntax.Expr
+	walk = func(n syntax.Node) (places []syntax.Expr) {
+		for _, x := range valuesOf(n) {
+			inside := walk(x)
+			if len(inside) == 0 || v.c.hash(fmt.Sprint(path, x.Pos()))%2 == 0 {
+				v.r.skip("inside of another value that is judged", len(inside))
+				inside = []syntax.Expr{x}
+			} else {
+				v.r.skip("another value that is inside is judged", 1)
+			}
+			places = append(places, inside...)
+		}
+		skip := valuesOf(n)
+		syntax.Children(n, func(m syntax.Node) {
+			if x, ok := m.(syntax.Expr); ok && slices.Contains(skip, x) {
+				return
+			}
+			if _, attr := m.(*syntax.Attr); !attr {
+				places = append(places, walk(m)...)
+			}
+		})
+		return places
+	}
+	for _, d := range in.Unit.File.Decls {
+		for _, x := range walk(d) {
+			if y := v.value(s, path, src, x); y != nil {
+				y.decl = d.Pos()
+				out = append(out, y)
+			}
+		}
+	}
+	return out
+}
+
+// valuesOf lists the values right inside of n for which the rest of n may tell a type.
+func valuesOf(n syntax.Node) (out []syntax.Expr) {
+	switch n := n.(type) {
+	case *syntax.Arg:
+		if n.X != nil && !n.Spread {
+			out = append(out, n.X)
+		}
+	case *syntax.AssignStmt:
+		out = append(out, n.Rhs...)
+	case *syntax.Return:
+		out = append(out, n.Results...)
+	case *syntax.ArrayLit:
+		out = append(out, n.Elems...)
+	case *syntax.MapLit:
+		out = append(out, n.Vals...)
+	case *syntax.Field:
+		if n.Default != nil {
+			out = append(out, n.Default)
+		}
+	case *syntax.Binary:
+		if n.Op != syntax.KwIs && n.Op != syntax.NotIs && n.Op != syntax.KwAs {
+			out = append(out, n.Y)
+		}
+	}
+	return out
+}
+
+// value accepts one of the first things that are offered in the place of x. Which one depends on
+// the place: half of the times, one of the first three.
+func (v *rewriter) value(s *cache.Snapshot, path, src string, x syntax.Expr) *change {
+	list := ide.Complete(s.WithEdited(s.File(path).Edited(x.Pos(), x.End(), ""), 2), path, x.Pos())
+	var fit []ide.Choice
+	if list != nil {
+		for _, it := range list.Items {
+			if it.Fits && !(it.Kind == ide.KindFunction && strings.HasSuffix(it.Snippet, "($1)$0")) {
+				fit = append(fit, it)
+			}
+		}
+	}
+	if len(fit) == 0 {
+		v.r.skip("nothing is known to fit, but for calls with arguments", 1)
+		return nil
+	}
+	h := v.c.hash(fmt.Sprint(path, ":", x.Pos()))
+	if h%2 == 0 {
+		fit = fit[:min(3, len(fit))]
+	}
+	it := fit[int(h/2)%len(fit)]
+	text := cmp.Or(it.Insert, it.Label)
+	if it.Snippet != "" && expand(it.Snippet) != text {
+		v.r.bad("the snippet and the text differ", place(v.c, path, s.File(path).Lines(), x.Pos()), "%s and %s", expand(it.Snippet), text)
+	}
+	what := "another name"
+	switch {
+	case strings.HasSuffix(text, "}"):
+		what = "a literal"
+	case it.Object() != nil:
+		what = map[sema.Kind]string{sema.VarObj: "a variable", sema.ParamObj: "a variable", sema.FieldObj: "a field", sema.ConstObj: "a constant",
+			sema.FnObj: "a call", sema.EnumValueObj: "a value of an enum"}[it.Object().Kind]
+	}
+	return &change{what: what, path: path, Span: syntax.Span{P: int32(x.Pos()), E: int32(x.End())}, text: text, none: "vjudge_none", edits: it.Edits}
 }
 
 // note prints one of many things that are worth a look.

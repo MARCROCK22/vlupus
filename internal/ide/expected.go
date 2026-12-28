@@ -14,9 +14,11 @@ import (
 const (
 	toSet     = -9 + iota // the fields that a literal or the options of a call can set
 	toWrite               // what a value of the expected type looks like
+	toLack                // none
 	ofLocal               // a variable that has that type, or a member of what is before the dot
 	ofField               // a field of a parameter
 	ofName                // a constant, or a function that returns it
+	ofModule              // those of the module that declares the type
 	oneOfMany             // the types that a sum type or an interface can hold, when they are many
 )
 
@@ -25,18 +27,21 @@ type hope struct {
 	typ       sema.Type // nil if it can be anything
 	asked     bool      // it is a condition
 	changed   bool      // the function changes it, so it needs a variable
-	others    []string  // the variables that make no sense there: x = x
+	others    []string  // what makes no sense there: x = x
 	qualifier string    // what is written before the name: `mod.`
 }
 
 // expecting finds out what is expected of the name at the place.
 func (c *completer) expecting() {
 	in, off, path := c.in, c.off, c.path
-	if c.prefix == "" && c.src[max(0, c.start-1)] != '.' {
+	if c.prefix == "" && (c.start == 0 || c.src[c.start-1] != '.') {
 		if n := len(path); n > 0 && strings.TrimSpace(c.src[strings.LastIndexByte(c.src[:off], '\n')+1:off]) == "" {
 			if _, ok := path[n-1].(*syntax.Block); ok { // a statement begins
 				return
 			}
+		}
+		if !c.inBody() { // to read the rest again takes longer
+			return
 		}
 		// Nothing is written: a letter there tells it.
 		at := c.here(syntax.Span{P: int32(off), E: int32(off)})
@@ -51,8 +56,8 @@ func (c *completer) expecting() {
 		return
 	}
 	other := func(x syntax.Expr) {
-		if id, ok := x.(*syntax.Ident); ok && id.End() < off {
-			c.hope.others = append(c.hope.others, id.Name)
+		if x.End() < off {
+			c.hope.others = append(c.hope.others, in.Unit.File.Src[x.Pos():x.End()])
 		}
 	}
 	for i, n := range slices.Backward(path) {
@@ -103,11 +108,11 @@ func (c *completer) fitting() {
 	}
 	key, ok := sema.KeyOf(want)
 	if name := sema.NameOf(want); ok && name != "" && !h.changed {
-		c.offer(c.having(c.in.Pkg, want, key, ""), ofName, func(o *sema.Object) bool { return !c.reserved(o) })
+		c.offer(c.having(c.in.Pkg, want, key, ""), ofName, func(o *sema.Object) bool { return !c.reserved(o) && (len(c.path) == 0 || o.Node != c.path[0]) })
 		if p := c.home(want); p != nil && !p.SameModule(c.in.Pkg) {
 			for _, im := range c.in.Unit.Imports {
 				if im.Name != "_" && c.in.World.Package(c.in.World.Resolve(c.in.Unit, im.Path)) == p {
-					c.offer(c.having(p, want, key, im.Name+"."), ofName, public)
+					c.offer(c.having(p, want, key, im.Name+"."), ofModule, public)
 				}
 			}
 		}
@@ -133,11 +138,12 @@ func (c *completer) fields(o *sema.Object, t sema.Type) {
 		return
 	}
 	for _, m := range c.in.World.Fields(c.in.Pkg, t) {
-		if m.Obj == nil || m.Obj.Kind != sema.FieldObj || !c.in.Unit.Sees(c.in.World, c.in.Pkg, t, m.Obj) {
+		label := o.Name + "." + m.Name
+		if m.Obj == nil || m.Obj.Kind != sema.FieldObj || slices.Contains(c.hope.others, label) || !c.in.Unit.Sees(c.in.World, c.in.Pkg, t, m.Obj) {
 			continue
 		}
-		if score, ok := c.either(m.Name, o.Name+"."+m.Name); ok && c.in.World.Fits(c.in.Pkg, c.hope.typ, m.Type) {
-			it := &Item{Label: o.Name + "." + m.Name, Insert: o.Spelled() + "." + m.Obj.Spelled(), Kind: KindField, obj: m.Obj}
+		if score, ok := c.either(m.Name, label); ok && c.in.World.Fits(c.in.Pkg, c.hope.typ, m.Type) {
+			it := &Item{Label: label, Insert: o.Spelled() + "." + m.Obj.Spelled(), Kind: KindField, obj: m.Obj}
 			c.typed(it, m.Type)
 			if it.Snippet == "" {
 				c.loose = append(c.loose, loose{Choice{Item: it}, ofField, score})
@@ -318,7 +324,7 @@ func (c *completer) write(t sema.Type) {
 		c.write(u.Elem)
 	case *sema.Option:
 		if c.hope.qualifier == "" {
-			c.offer(absent, toWrite, nil)
+			c.offer(absent, toLack, nil)
 		}
 		if _, alias := u.Elem.(*sema.Named); alias { // as in pen.value
 			if _, ref := w.Under(pkg, u.Elem).(*sema.Pointer); ref {
