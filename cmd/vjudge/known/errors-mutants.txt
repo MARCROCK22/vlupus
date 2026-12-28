@@ -35,7 +35,6 @@
 ^false: name: field given: undefined: .*\tundefined name `index`\. V says at \S+: wrong field `initzz`	`index` is there for `init` and not for the name that does not exist
 ^V accepts: name: field given: syntax: .*\t`init` needs `len`	v -check leaves the literal to the compiler of C, which has no field for the name that does not exist
 ^V accepts: no !: unhandled: .*\tvlib/arrays/arrays_test\.v:.*\t`(min|max)\(\)` returns `!	v -check does not see that r = min(a) lacks its `!` when min is generic, and C refuses it
-^V accepts: no mut: variable: immutable: .*\tvlib/v/tests/interfaces/interface_embedded_mut_receiver_issue_19550_test\.v:	V asks for `mut` to call a method of an interface that changes it, but not if it comes from an interface inside of it
 ^V accepts: no mut: parameter: immutable: .*\tvlib/v/tests/fns/mut_pointer_alias_param_receiver_test\.v:	V asks for `mut` to change what is given, but not for an alias of voidptr: the program fails when it runs
 ^V accepts: no !: mismatch: .*expected `&TypeNode`, not `&!TypeNode`	v -check takes the address of a result for that of its value, and C refuses it
 ^V does not accept the program: cannot use `_` as `_` operator method is not defined\t	V says it where a generic function compares what the mutant gives it

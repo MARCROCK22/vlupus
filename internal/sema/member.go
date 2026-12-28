@@ -196,6 +196,7 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 		}
 		for _, em := range in.embeds {
 			m, f := e.memberDepth(subst(em, args), name, call, depth+1)
+			m.Mut = m.Mut && o.Kind != InterfaceObj // V forgets it in an interface inside of another
 			if f == present && !(m.Obj == nil && name != "str") {
 				if len(in.embeds) > 1 && m.Obj != nil && m.Obj.Kind == FieldObj && e.inC(in.embeds, m.Obj, name) {
 					return Member{}, unsure
