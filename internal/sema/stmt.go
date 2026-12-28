@@ -781,8 +781,11 @@ func (c *checker) comptimeFor(s *syntax.ForIn, bind func(int, Type)) {
 	var t Type
 	if sel, ok := s.X.(*syntax.Selector); ok {
 		c.mute++
-		c.expr(sel.X, nil)
+		of, _ := c.expr(sel.X, nil).(*typeValue)
 		c.mute--
+		if of != nil && sel.Sel.Name == "values" && len(s.Vars) == 1 { // each has the type of the enum
+			c.narrow([]cast{{path: Plain(s.Vars[0].Name.Name) + ".value", t: of.T}}, s.Body.Pos())
+		}
 		if name := comptimeKinds[sel.Sel.Name]; name != "" {
 			c.useMember(sel.Sel, &Member{})
 			if o := c.w.Builtin.Lookup(name); o != nil {
@@ -1207,7 +1210,7 @@ func hasError(x syntax.Expr, t Type) bool {
 // guard types `a := x` in the condition of an if. It returns the type of x.
 func (c *checker) guard(g *syntax.Guard) Type {
 	t := c.value(g.X, nil)
-	if _, wrapped := unwrap(c.option(t)); !wrapped && c.casts > 0 && path(g.X) != "" { // it may have been tested against none before
+	if c.casts > 0 && path(g.X) != "" { // it may have been tested against none before
 		casts := c.casts
 		c.casts = 0
 		t = c.typeQuietly(g.X)
