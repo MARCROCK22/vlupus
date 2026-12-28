@@ -108,7 +108,7 @@ func TestSkim(t *testing.T) {
 		{"import a\n// import b\nfn important() {}\n", true},
 		{"import a {\nb }\nimport c", true},
 		{"#!/usr/bin/env v\nimport a // b\nprintln('import c')\n", true},
-		{"import a.\nfn b() {}\n", true},
+		{"import a.\nfn b() {}\n", false}, // a name
 		{"fn a() {}\n}\nfn b() {}\n", false},
 		{"fn a() {", false},
 	} {

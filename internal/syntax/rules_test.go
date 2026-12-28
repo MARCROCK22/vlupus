@@ -120,6 +120,7 @@ var (
 		"a «#line 12»",
 		"Foo[\nb«,» Bar[\nc]]",
 		"«`\\\n`»",
+		"a\nb(«c» 'd')", "[«a» 'b']", "a\nassert «b» 'c'",
 	}
 )
 
@@ -174,6 +175,8 @@ func TestTaken(t *testing.T) {
 		in("if {'a': 1} == b {\n}\nif v := (*p) {\n}\nmatch {'a': 1} {\nelse {}\n}"),
 		in("a := {\nif b := c {\nd == b\n},\ne == 1\n}\nsql f {\ndynamic select from Foo where a\n}!"),
 		in("_ = 1\nmut a, _ := b()\nassert a, 'b'"),
+		in("a := {, 'b': 1,, 'c': 2}\nif d == @E {\n}\nf(\n\ta\n\tb\nc\n)"),
+		in("x := c 'a' + r 'b'"),
 	} {
 		parseOK(t, src)
 	}
@@ -197,22 +200,30 @@ func TestWithoutMarks(t *testing.T) {
 		return out
 	}
 	for _, marked := range []string{
-		in("a := {'b'«:» 1«,» c.d«:» 2«,»}"),
+		in("a := {'b'«:» 1«,» c.d«:» 2«,»}\nb(c«,» {'d': 1}«,» {})"),
 		in("a(b«,» c«,» d: 1«,» e: 2«,»)\na(b.c(1)«,»\n\t2)"),
-		in("a := B{c: 1«,» d: 2«,»}\ne := []B{len: 1«,» cap: 2}"),
+		in("a := B{c: 1«,» d: 2«,»}\ne := []B{len: 1«,» cap: 2}\nf := B{...a«,» c«:» 1«,» d«:» .g}"),
+		in("a := int(b«)»\nc(D(d«)», 2)\ne := []B(f«)»\ng := &B(h«)»\ni := [u8(1«)», 2]\nj := map[string]int(k«)»\n'${f64(l«)»:.2f}'\nm(int(n«)»)"),
 		in("a := [1«,» 2«,» b«,»]"),
 		in("a := (b + c«)»\nd := (b)"),
-		in("a := b[c«]»\nd := b[c..e«]»\nf := '${b[1«]»}'"),
-		in("a := sizeof«(»B«)»\nc := typeof«(»d).name"),
-		"fn f(a [3«]» int, b map[string«]» int, c D[int«]» ) {}\n",
+		in("a := b[c«]»\nd := b[c..e«]»\nf := '${b[1«]»}'\na[1«]» <- 2\ng := Bar[int«]»{}"),
+		in("a := sizeof «(»B«)»\nc := typeof «(»d).name\ndump «(»a)\ne := sizeof(B«)» == 8\nf := __offsetof(B«,» c«)» == $__offsetof(B«,» d«)»"),
+		"fn f(a [3«]» int, b map[string«]» int, c D[int«]» , d map[B«]»[]string) {}\n",
+		"fn «(»mut a B«)» c «(»d int, mut e B) {\n\tf()\n}\n\nfn g() (int«,» string) {}\n",
+		"fn (mut a B[T«]») c(d int«,» mut e B«,» shared f B«,»\n\tg int) {}\n",
+		"type A = fn (b int«,» c string) int\ntype C«.»D = int\n",
+		"interface Aa {\n\tb(c int«,» d int)\nmut«:»\n\te int\n}\n",
+		"@[b«:» 'c'«;» d]\nfn f() {}\n",
+		in("a(fn [b] «(»c int«,» mut d E) {})\nf := [..]int «[»1, 2]"),
 		in("a(|b, c«|» b + c)"),
 		in("if a «{»\nb()\n} else if c «{»\nd()\n} else «{»\ne()\n}"),
-		in("for a in b «{»\nc()\n}\nfor a := 0; a < 1; a++ «{»\nd()\n}\ne()"),
-		in("match a «{»\n1, 2 «{» b() }\nelse «{»\nc()\n}\n}\nd()"),
-		in("a() or «{» b }\nc := unsafe «{» nil }\ndefer «{»\nd()\n}"),
-		in("lock a «{»\nb()\n}\nselect {\nc := <-d «{»\ne()\n}\n}"),
-		"enum A «{»\n\tb\n\tc = 1\n}\n\nfn f() {}\n",
-		"interface A «{»\n\tb int\n\tc()\n}\n\nfn f() {}\n",
+		in("for a in b «{»\nc()\n}\nfor a := 0«;» a < 1«;» a++ «{»\nd()\n}\n$for e «in» F.fields «{»\ng()\n}\ne()"),
+		in("match a «{»\n1, 2 «{» b() «}»\nelse «{»\nc()\n}\n}\nd()"),
+		in("a() or «{» b }\nc := unsafe «{» nil }\ndefer «{»\nd()\n}\nif e() or «{» true } {\n}"),
+		in("lock a «{»\nb()\n}\nselect «{»\nc := <-d «{»\ne()\n}\n}"),
+		in("a := struct «{»\nb: 1\n}\nc()"),
+		"enum Aa as «{»\n\tb\n\tc = 1\n}\n\nfn f() {}\n",
+		"interface Aa «{»\n\tb int\n\tc()\n}\n\nfn f() {}\n",
 		"import a { b«,» c }\n",
 	} {
 		full := parts(strings.NewReplacer("«", "", "»", "").Replace(marked))

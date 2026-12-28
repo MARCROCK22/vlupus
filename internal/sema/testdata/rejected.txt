@@ -900,7 +900,7 @@ fn main() {
 	println(BUFSIZ) // ERROR undefined name `BUFSIZ`
 }
 -- dot_at_the_end.v --
-struct Foo {
+struct Dotted {
 	a int
 }
 
@@ -908,17 +908,17 @@ enum Color {
 	red
 }
 
-fn f(foo Foo) int {
+fn f(dotted Dotted) int {
 	mut c := Color.red
-	foo. // ERROR expected a name after `.`
+	dotted. // ERROR expected a name after `.`
 	println(c)
 	c = . // ERROR expected a name after `.`
-	foo
+	dotted
 	c = Color. // ERROR expected a name after `.`
 	println(c)
-	foo.
-		b() // ERROR `Foo` has no field or method `b`
-	return foo.
+	dotted.
+		b() // ERROR `Dotted` has no field or method `b`
+	return dotted.
 	a
 }
 -- several_payloads.v --
