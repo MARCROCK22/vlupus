@@ -1074,7 +1074,7 @@ func (c *checker) index(x *syntax.Index) Type {
 	case *Map:
 		key, elem = t.Key, t.Val
 	case *Pointer:
-		elem = t.Elem
+		elem = c.w.unaliased(c.pkg, t.Elem)
 		if isRange {
 			elem = nil
 		}

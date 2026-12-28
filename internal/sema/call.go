@@ -202,6 +202,13 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 		}
 		return subst(t, m)
 	}
+	settled := func() map[string]Type {
+		m := map[string]Type{}
+		for _, g := range generic {
+			m[g] = settle(infer[g])
+		}
+		return m
+	}
 
 	pos := 0 // positional values so far
 	spread := false
@@ -248,6 +255,9 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 			pos++
 			continue
 		}
+		if _, ok := a.X.(*syntax.Lambda); ok && len(generic) > 0 && p != nil { // it needs the types now
+			pt = subst(p.Type, settled())
+		}
 		at := c.value(a.X, pt)
 		if tup, ok := at.(*Tuple); ok { // f(g()) with several results
 			pos += len(tup.Elems)
@@ -277,10 +287,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 	}
 	ret := f.Ret
 	if len(generic) > 0 {
-		m := map[string]Type{}
-		for _, g := range generic {
-			m[g] = settle(infer[g])
-		}
+		m := settled()
 		ret = subst(ret, m)
 		if fills != nil {
 			o := c.w.decl(c.pkg, fills)

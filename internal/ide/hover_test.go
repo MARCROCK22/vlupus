@@ -100,6 +100,40 @@ fn main() {
 	}
 }
 `,
+	"what V does with literals, aliases and variadics": `
+type Meters = f64
+
+type Val = int | string
+
+fn show(format &char, ...) int {
+	return 0
+}
+
+fn (/*: n int */n int_literal) twice() int {
+	return n * 2
+}
+
+fn fold[T, R](list []T, init R, f fn (acc R, elem T) R) R {
+	return init
+}
+
+fn main() {
+	list := [Meters(1)]
+	p := &list[0]
+	/*: first f64 */first := unsafe { p[0] }
+	/*: same Meters */same := *p
+	mut v := Val(1)
+	if mut v is int {
+		/*: mut v int */v += 2
+		/*: mut v Val */v = 'a'
+	}
+	on := first > 1
+	$if /*: on bool */on {
+		/*: fn show(format &char, ...) int */show(c'a')
+	}
+	/*: total int */total := fold(['a'], 0, |/*: acc int */acc, /*: s string */s| acc + s.len)
+}
+`,
 	"operations with numbers": `
 type Meters = f64
 
@@ -196,7 +230,26 @@ fn same(a Pet, b Pet, mut m Pet) bool {
 	} else if other {
 		println(/*: mut m Pet */m)
 	}
+	old := both && a.age > 9
+	if old {
+		println(/*: b Cat */b)
+	}
 	return both && /*: b Cat */b.age == 1
+}
+
+struct Owner {
+	pet Pet
+}
+
+fn owned(o Owner, p &Owner) {
+	cat := o.pet is Cat
+	if cat {
+		println(o./*: pet Cat // field of Owner */pet)
+	}
+	other := p.pet is Cat
+	if other {
+		println(p./*: pet Pet // field of Owner */pet)
+	}
 }
 `,
 	"copies, options and branches": `
