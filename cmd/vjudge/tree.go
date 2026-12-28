@@ -34,7 +34,7 @@ var own = map[string]string{
 	"If":               "$ else",
 	"MatchBranch":      ", else $",
 	"Match":            "$ match mut { } , ;",
-	"SelectBranch":     "else",
+	"SelectBranch":     "else >",
 	"Select":           "select { } ;",
 	"FnLit":            "fn [ ] ( ) , ;",
 	"Lambda":           "| || ,",
@@ -60,7 +60,7 @@ var own = map[string]string{
 	"Return":           "return ,",
 	"For":              "for : ;",
 	"ForIn":            "$ for : , in mut",
-	"Defer":            "defer ( )",
+	"Defer":            "defer ( fn )",
 	"Assert":           "assert ,",
 	"Branch":           "break continue goto",
 	"LabelStmt":        ":",
@@ -71,18 +71,18 @@ var own = map[string]string{
 	"Attr":             "*",
 	"ModuleDecl":       "module",
 	"ImportDecl":       "import . as { } ,",
-	"ConstSpec":        "=",
+	"ConstSpec":        "= .",
 	"ConstDecl":        "pub const ( ) ;",
-	"GlobalSpec":       "= volatile mut const pub",
+	"GlobalSpec":       "= volatile mut const pub .",
 	"GlobalDecl":       "__global ( ) ;",
 	"EnumField":        "=",
 	"EnumDecl":         "pub enum as { } , ;",
-	"Field":            "= volatile",
-	"StructDecl":       "pub struct union implements [ ] { } , ; : mut __global module",
-	"InterfaceDecl":    "pub interface [ ] { } , ; : mut",
-	"TypeDecl":         "pub type [ ] , = |",
+	"Field":            "= volatile pub mut module_mut ,",
+	"StructDecl":       "pub struct union implements [ ] { } , ; : mut __global module module_mut | . lifetime",
+	"InterfaceDecl":    "pub interface [ ] { } , ; : mut | .",
+	"TypeDecl":         "pub type [ ] , : = | .",
 	"Param":            "mut shared atomic static volatile",
-	"FnDecl":           "pub comptime fn ( ) [ ] , ; .",
+	"FnDecl":           "pub comptime fn ( ) [ ] , ; : | . lifetime",
 }
 
 var owns = func() map[string]map[string]bool {
@@ -152,7 +152,7 @@ func (w *walker) inside(n syntax.Node, kind string, sp syntax.Span, list []synta
 		at = to
 		w.nodes[what]++
 		if w.sound {
-			w.limits(what, int(from), int(to))
+			w.limits(what, kind, int(from), int(to))
 		}
 		var in []syntax.Node
 		syntax.Children(c, func(n syntax.Node) { in = append(in, n) })
@@ -168,10 +168,10 @@ func (w *walker) first(off int) int {
 	return i
 }
 
-// limits checks that a node begins and ends with a token.
-func (w *walker) limits(what string, from, to int) {
+// limits checks that a node inside of another begins and ends with a token.
+func (w *walker) limits(what, kind string, from, to int) {
 	if from == to {
-		w.bad("a "+what+" with nothing", w.place(from), "")
+		w.bad("a "+what+" with nothing in a "+kind, w.place(from), "")
 		return
 	}
 	// && before a type or a value is two times &.
@@ -206,6 +206,7 @@ func (w *walker) own(n syntax.Node, kind string, from, to int32) {
 			w.ok("not judged: token in "+kind+", which is not read as code", 1)
 			continue
 		case kind == "File" && (word == ";" || t.pos == 0 && word == "#"):
+		case t.kind == "name" && slices.Contains(strings.Split(lang(n), "."), word):
 		case !owns[kind][word]:
 			if t.kind == "name" {
 				word = "a name"
@@ -217,10 +218,35 @@ func (w *walker) own(n syntax.Node, kind string, from, to int32) {
 	}
 }
 
+// lang returns what is before the name that is declared: C, or JS.Foo.
+func lang(n syntax.Node) string {
+	switch n := n.(type) {
+	case *syntax.FnDecl:
+		return n.Lang
+	case *syntax.StructDecl:
+		return n.Lang
+	case *syntax.InterfaceDecl:
+		return n.Lang
+	case *syntax.TypeDecl:
+		return n.Lang
+	case *syntax.ConstSpec:
+		return n.Lang
+	case *syntax.GlobalSpec:
+		return n.Lang
+	}
+	return ""
+}
+
 // name checks that an identifier is the only token in its node and that it is found
 // from its beginning, its middle and its end.
 func (w *walker) name(id *syntax.Ident, t tok) {
-	if t.pos != id.Pos() || t.end != id.End() || id.Name != w.src[t.pos:t.end] {
+	if id.Name == "[]" || id.Name == "[]=" { // several tokens
+		if t.pos > id.Pos() {
+			return
+		}
+		t.end = id.End()
+	}
+	if t.pos != id.Pos() || t.end != id.End() || id.Name != strings.ReplaceAll(w.src[t.pos:t.end], " ", "") {
 		w.bad("a name that is not one token", w.place(t.pos), "%q", id.Name)
 		return
 	}

@@ -17,6 +17,7 @@ import (
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
 	"github.com/MARCROCK22/vlupus/internal/project"
+	"github.com/MARCROCK22/vlupus/internal/sema"
 	"github.com/MARCROCK22/vlupus/internal/syntax"
 	"github.com/MARCROCK22/vlupus/internal/text"
 )
@@ -296,11 +297,23 @@ var (
 
 // errors compares the errors of the syntax with those of V.
 func (j *judged) errors(snap *cache.Snapshot) {
+	line := func(off int) int { l, _ := j.at.Position(off); return int(l) + 1 }
 	ours := map[int]string{}
+	missing := map[int]bool{} // where V would find that something is missing before
 	for _, e := range j.file.Errors() {
-		line, _ := j.at.Position(int(e.Pos))
-		if ours[int(line)+1] == "" {
-			ours[int(line)+1] = e.Msg
+		at := line(int(e.Pos))
+		if ours[at] == "" {
+			ours[at] = e.Msg
+		}
+		next := len(j.src)
+		for _, t := range j.v {
+			if t.pos >= int(e.End) && t.kind != "comment" {
+				next = t.pos
+				break
+			}
+		}
+		for l := line(int(e.End)); l < line(next); l++ {
+			missing[l+1] = true
 		}
 	}
 	where := func(line int) string { return fmt.Sprintf("%s:%d", j.c.rel(j.path), line) }
@@ -316,7 +329,7 @@ func (j *judged) errors(snap *cache.Snapshot) {
 			said[n] = true
 		}
 		for line, msg := range ours {
-			if said[line] {
+			if said[line] || missing[line+1] && said[line+1] {
 				j.ok("error where the checker of V has one", 1)
 			} else {
 				j.bad("an error in what the parser of V takes: "+different.ReplaceAllString(msg, "_"), where(line), "%s", msg)
@@ -327,16 +340,19 @@ func (j *judged) errors(snap *cache.Snapshot) {
 		}
 		return
 	}
-	checked := map[int]string{}
+	checked := map[int]bool{}
 	for _, d := range snap.Problems(j.path) {
-		line, _ := j.at.Position(d.Span.Pos())
-		checked[int(line)+1] = d.Msg
+		if d.Severity == sema.Error {
+			checked[line(d.Span.Pos())] = true
+		}
 	}
 	for line, msg := range j.rejected {
 		switch {
 		case ours[line] != "":
 			j.ok("error in the line where the parser of V has one", 1)
-		case checked[line] != "":
+		case missing[line]:
+			j.ok("error at the end of the last line before the one where the parser of V has it", 1)
+		case checked[line]:
 			j.ok("error of the checker in the line where the parser of V has one", 1)
 		default:
 			j.bad("no error, in V: "+different.ReplaceAllString(msg, "_"), where(line), "%s", msg)
@@ -345,7 +361,7 @@ func (j *judged) errors(snap *cache.Snapshot) {
 	first := slices.Min(slices.Collect(maps.Keys(j.rejected)))
 	for line, msg := range ours {
 		if j.rejected[line] == "" {
-			if line < first {
+			if line < first && !missing[first] {
 				j.bad("an error before the first of V", where(line), "%s; in V %d: %s", msg, first, j.rejected[first])
 			} else {
 				j.ok("not judged: error after the first of V, in another line", 1)
