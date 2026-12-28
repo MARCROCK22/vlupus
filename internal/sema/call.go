@@ -392,7 +392,7 @@ func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Me
 	_, isLambda := arg.(*syntax.Lambda) // it names its own parameters
 	magic := func(name string) {
 		if !isLambda {
-			c.magic(name, elem)
+			c.magic(name, elem, sel.Sel)
 		}
 	}
 	fn := &Fn{Params: []Param{{Type: elem}}, Ret: Bool}

@@ -1,0 +1,7 @@
+# A regular expression of "group<tab>place<tab>detail", a tab, and why it is not a fault of vlupus.
+^V leads to the name itself: Ident in (InterfaceDecl|Field in StructDecl)\t	the line that embeds a type: for V it declares a field, and vlupus goes on to the type
+\tvlib/builtin/map\.v:.* V says vlib/builtin/map_d_v3_backend\.v:	V builds map_d_v3_backend.v in place of map.v, also when it is asked about map.v itself
+\tvlib/builtin/\w+_bare/.* V says vlib/builtin/linux_bare/	each folder *_bare is the same module for another system: V reads the one of Linux for all of them
+, V says <veb-template>:	V leads into the code that it makes of a template, which is in no file
+\t(int|[iu]\d+|f\d+): \S*, V says vlib/(rand/rand|builtin/string)\.v:	a basic type: V takes it for a function with that name
+ in ComptimeType in .*\t(array|map): :0, V says vlib/builtin/	`$array` and `$map` are kinds of types: V takes them for the structs of builtin

@@ -1,6 +1,8 @@
 package sema
 
 import (
+	"iter"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -147,6 +149,9 @@ type checker struct {
 	receiving bool          // checking what a branch of a select waits for
 	matched   *matched
 	comparing []comparison // what has been asked to answer one question
+	// typeParams are those of tparams that are written here.
+	typeParams []*Object
+	unbuilt    map[syntax.Span]*Object // what this file declares for any platform
 	// only, if it is not zero, is the place that matters. What cannot change the
 	// meaning of what is written there is left out.
 	only int32
@@ -350,7 +355,7 @@ func (c *checker) topLevel(stmts []syntax.Stmt) {
 }
 
 func (c *checker) typeDecl(d *syntax.TypeDecl, o *Object) {
-	c.withParams(d.Span, identNames(d.TypeParams), func() {
+	c.withParams(d.Span, identNames(d.TypeParams), d.TypeParams, func() {
 		c.constraints(d.Constraints)
 		if !d.Named() {
 			for _, v := range d.Variants {
@@ -391,18 +396,40 @@ func (c *checker) guarded(n syntax.Node, f func()) {
 	f()
 }
 
-func (c *checker) withParams(span syntax.Span, names []string, f func()) {
+// withParams calls f with some type parameters in scope. ids are those that the list of
+// the declaration has.
+func (c *checker) withParams(span syntax.Span, names []string, ids []*syntax.Ident, f func()) {
 	if len(names) == 0 {
 		f()
 		return
 	}
-	old := c.tparams
+	old, objs := c.tparams, c.typeParams
 	c.tparams = slices.Concat(old, names)
 	if c.info != nil {
 		c.info.tpars = append(c.info.tpars, tparamRange{span, names})
 	}
+	for _, id := range ids {
+		c.def(id, c.typeParam(id), nil)
+	}
 	f()
-	c.tparams = old
+	c.tparams, c.typeParams = old, objs
+}
+
+// typeParam declares the type parameter that id names.
+func (c *checker) typeParam(id *syntax.Ident) *Object {
+	o := &Object{Kind: TypeParamObj, Name: id.Name, Unit: c.unit, Span: id.Span, Node: id}
+	c.typeParams = append(slices.Clip(c.typeParams), o)
+	return o
+}
+
+// useParam records that id names a type parameter.
+func (c *checker) useParam(id *syntax.Ident) {
+	for _, o := range slices.Backward(c.typeParams) {
+		if o.Name == id.Name {
+			c.info.uses = append(c.info.uses, Use{Span: id.Span, Obj: o, Def: id.Span == o.Span})
+			return
+		}
+	}
 }
 
 // constraints finds what the types that type parameters can be are. V does not look at
@@ -445,7 +472,7 @@ func (c *checker) structBody(d *syntax.StructDecl, o *Object) {
 	if o != nil {
 		fields = c.w.info(o).fields
 	}
-	c.withParams(d.Span, identNames(d.TypeParams), func() {
+	c.withParams(d.Span, identNames(d.TypeParams), d.TypeParams, func() {
 		c.constraints(d.Constraints)
 		for _, x := range d.Implements {
 			c.typ(x)
@@ -461,7 +488,32 @@ func (c *checker) declared(id *syntax.Ident) *Object {
 			return o
 		}
 	}
-	return nil
+	return c.twin(c.unit, id.Span)
+}
+
+// twin returns the declaration at a place of u that is not the one its package has for
+// that name: a further one, or one in a branch for another platform.
+func (c *checker) twin(u *Unit, at syntax.Span) *Object {
+	for _, list := range [][]*Object{c.pkg.again, c.pkg.others} {
+		for _, o := range list {
+			if o.Span == at && o.Unit == u {
+				return o
+			}
+		}
+	}
+	if c.unbuilt == nil {
+		c.unbuilt = map[syntax.Span]*Object{}
+		p := NewPackage(c.pkg.Key, c.pkg.Dir, c.pkg.Name, []*Unit{u}, c.pkg, project.Target{})
+		for _, list := range []iter.Seq[*Object]{maps.Values(p.names), maps.Values(p.fns), maps.Values(p.c), maps.Values(p.methods), maps.Values(p.statics)} {
+			for o := range list {
+				c.unbuilt[o.Span] = o
+			}
+		}
+		for _, o := range slices.Concat(p.again, p.others) {
+			c.unbuilt[o.Span] = o
+		}
+	}
+	return c.unbuilt[at]
 }
 
 func (c *checker) fields(fields []*syntax.Field, objs []*Object) {
@@ -493,7 +545,7 @@ func (c *checker) interfaceDecl(d *syntax.InterfaceDecl) {
 	if o != nil {
 		in = *c.w.info(o)
 	}
-	c.withParams(d.Span, identNames(d.TypeParams), func() {
+	c.withParams(d.Span, identNames(d.TypeParams), d.TypeParams, func() {
 		c.constraints(d.Constraints)
 		for _, x := range d.Embeds {
 			c.typ(x)
@@ -573,8 +625,9 @@ func (c *checker) bind(id *syntax.Ident, k Kind, t Type, mut bool) *Object {
 	return o
 }
 
-func (c *checker) magic(name string, t Type) {
-	c.declare(&Object{Kind: VarObj, Name: name, Type: t, Magic: true, Mut: true, used: true,
+// magic declares a variable that nobody writes. at is what brings it, nil for nothing.
+func (c *checker) magic(name string, t Type, at syntax.Node) {
+	c.declare(&Object{Kind: VarObj, Name: name, Type: t, Magic: true, Mut: true, used: true, Node: at,
 		Span: syntax.Span{P: c.scope.Span.P, E: c.scope.Span.P}})
 }
 
@@ -712,7 +765,14 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 	near := c.near
 	defer func() { c.near = near }()
 	c.language(d)
-	c.withParams(d.Span, names, func() {
+	objs := c.typeParams
+	for _, id := range receiverIdents(d) {
+		if id != nil {
+			c.typeParam(id)
+		}
+	}
+	defer func() { c.typeParams = objs }()
+	c.withParams(d.Span, names, d.TypeParams, func() {
 		c.constraints(d.Constraints)
 		s := c.open(d)
 		defer c.close(s)
@@ -741,13 +801,13 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 				if ctx := c.pkg.Lookup("Context"); ctx != nil && ctx.Kind == StructObj {
 					t = named(ctx, nil)
 				}
-				c.magic("ctx", t)
+				c.magic("ctx", t, nil)
 			}
 		}
 		if len(d.Contracts) > 0 {
 			s := c.open(syntax.Span{P: d.Sig.E, E: int32(d.Contracts[len(d.Contracts)-1].End())})
-			c.magic("result", ret)
-			c.magic("old", nil)
+			c.magic("result", ret, nil)
+			c.magic("old", nil, nil)
 			for _, x := range d.Contracts {
 				c.value(x, nil)
 			}
@@ -879,7 +939,7 @@ func (c *checker) fnObject(d *syntax.FnDecl) *Object {
 	if o != nil && o.Unit == unit && o.Span == at {
 		return o
 	}
-	return nil
+	return c.twin(unit, at)
 }
 
 // params declares the parameters of a function and returns its result type.

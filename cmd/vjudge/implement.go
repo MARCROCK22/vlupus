@@ -66,11 +66,6 @@ func (t typeOf) flags() (out []string) {
 	return out
 }
 
-type spot struct {
-	path string
-	off  int
-}
-
 // pair is the question whether a type implements an interface, or is a variant of a sum type.
 type pair struct {
 	t, i  typeOf

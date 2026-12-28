@@ -75,6 +75,14 @@ func (c *checker) stmt(s syntax.Stmt) {
 		c.narrow(late(c.casting(s.X, true)), s.End())
 	case *syntax.Asm:
 		c.textUses(s.Span)
+		c.mute++
+		for _, x := range s.Args {
+			c.value(x, nil)
+		}
+		for _, x := range s.Names {
+			c.value(x, nil)
+		}
+		c.mute--
 	case *syntax.ConstDecl:
 		for _, spec := range s.Specs {
 			if spec.Value != nil {
@@ -118,7 +126,7 @@ func (c *checker) exprStmt(x syntax.Expr) {
 		c.record(x, c.matchExpr(x, nil, false))
 		return
 	case *syntax.OrExpr:
-		c.record(x, c.orExpr(x, false))
+		c.record(x, c.orExpr(x, nil, false))
 		return
 	case *syntax.Unsafe:
 		c.unsafe++
@@ -761,11 +769,7 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 			c.block(b)
 			return
 		}
-		w := want
-		if w == nil {
-			w = result
-		}
-		t, ends := c.blockValue(b, w)
+		t, ends := c.blockValue(b, c.wanted(b, want, result))
 		if ends {
 			return
 		}
@@ -810,7 +814,7 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 		switch cond := b.Cond.(type) {
 		case nil:
 			if fails {
-				c.magic("err", c.ierror())
+				c.magic("err", c.ierror(), b.Body)
 			}
 			join(b.Body)
 		case *syntax.Guard:
@@ -833,6 +837,20 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 		return Void
 	}
 	return result
+}
+
+// wanted is the type expected from a branch, given the one that is expected from all of
+// them and what the branches before it have.
+func (c *checker) wanted(b *syntax.Block, want, result Type) Type {
+	if n, ok := c.under(result).(*Named); want != nil && ok && isShortBlock(b) {
+		if o := c.w.decl(c.pkg, n); o != nil && o.Kind == EnumObj {
+			return result // the others say which enum of a sum type
+		}
+	}
+	if want == nil {
+		return result
+	}
+	return want
 }
 
 // genericCond reports `if T is int`, which only the compiler can answer.
@@ -1042,11 +1060,7 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 			c.matched = &matched{p, values, outer}
 		}
 		if valued {
-			w := want
-			if w == nil {
-				w = result
-			}
-			t, ends := c.blockValue(b.Body, w)
+			t, ends := c.blockValue(b.Body, c.wanted(b.Body, want, result))
 			if !ends && !(len(b.Body.Stmts) == 0) {
 				if !typed {
 					result, typed = t, true

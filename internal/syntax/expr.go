@@ -749,7 +749,7 @@ func (p *parser) nameExpr() Expr {
 			s := &Sql{}
 			p.withHeader(strictHeader, func() { s.DB = p.expr(precLowest) })
 			from := p.i
-			s.Body = p.skipBraces()
+			s.Body = p.skipBraces(func() bool { return p.sqlWord(s) })
 			for _, t := range p.toks[from:p.i] {
 				if t.Kind == Amp {
 					p.errorAt(t.Pos, t.End, "in `sql` the conditions are joined with `&&`")
@@ -760,6 +760,43 @@ func (p *parser) nameExpr() Expr {
 		}
 	}
 	return p.ident()
+}
+
+// sqlWord takes the type that follows the current word of a sql block, if one does.
+func (p *parser) sqlWord(s *Sql) bool {
+	word, last := p.text(p.tok()), p.toks[p.i-1]
+	first := p.nl() || last.Kind == LBrace || last.Kind == Semi || p.text(last) == "dynamic"
+	switch word {
+	case "select", "create", "drop", "insert", "upsert", "delete", "update":
+		if !first {
+			return false
+		}
+		s.Verb, s.Rows = word, nil
+	case "from", "into", "table", "join":
+		first = false
+	default:
+		return false
+	}
+	p.next()
+	switch {
+	case word == "select":
+		if p.text(p.tok()) == "distinct" {
+			p.next()
+		}
+		if next := p.text(p.tok()); p.k() == Name && next != "from" {
+			s.Verb = next
+		}
+	case !first || word == "update":
+		if p.k() != Name {
+			break
+		}
+		t := p.typ()
+		s.Tables = append(s.Tables, t)
+		if word == "from" && s.Rows == nil {
+			s.Rows = t
+		}
+	}
+	return true
 }
 
 func (p *parser) sqlFollows() bool {

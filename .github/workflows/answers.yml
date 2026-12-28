@@ -1,0 +1,76 @@
+name: Answers
+
+# Asks V about every name of its code. Its artifacts, answers-<n>, are what several judges
+# compare the server with, so this only runs when they must change.
+on:
+  push:
+    branches: ["judge/names-answers"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: answers
+  cancel-in-progress: true
+
+jobs:
+  compiler:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: kept
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/v/v_ask
+          key: v-ask-${{ hashFiles('cmd/vjudge/answers/ask.v', 'cmd/vjudge/answers/patch.sh') }}
+      - name: The code of V
+        if: steps.kept.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/v.zip" https://github.com/vlang/v/releases/download/0.5.3/v_linux.zip
+          echo "e4af4b5a14bba7c070e1a0fdf504b28e96ed9a040a7c6ffdbe7d4c9fed7501e7  $RUNNER_TEMP/v.zip" | sha256sum -c --quiet
+          unzip -q "$RUNNER_TEMP/v.zip" -d "$RUNNER_TEMP"
+      - if: steps.kept.outputs.cache-hit != 'true'
+        run: sh cmd/vjudge/answers/patch.sh "$RUNNER_TEMP/v"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: v-ask
+          path: ${{ runner.temp }}/v/v_ask
+          retention-days: 14
+
+  ask:
+    needs: compiler
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
+    name: ask ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: The code of V
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/v.zip" https://github.com/vlang/v/releases/download/0.5.3/v_linux.zip
+          echo "e4af4b5a14bba7c070e1a0fdf504b28e96ed9a040a7c6ffdbe7d4c9fed7501e7  $RUNNER_TEMP/v.zip" | sha256sum -c --quiet
+          unzip -q "$RUNNER_TEMP/v.zip" -d "$RUNNER_TEMP"
+      - uses: actions/download-artifact@v7
+        with:
+          name: v-ask
+          path: ${{ runner.temp }}/ask
+      - run: |
+          install -m 755 "$RUNNER_TEMP/ask/v_ask" "$RUNNER_TEMP/v/v_ask"
+          mkdir "$RUNNER_TEMP/answers"
+          go run ./cmd/vjudge/answers -shard "${{ matrix.part }}/6" -out "$RUNNER_TEMP/answers" "$RUNNER_TEMP/v"
+      - uses: actions/upload-artifact@v7
+        if: "!cancelled()"
+        with:
+          name: answers-${{ matrix.part }}
+          path: ${{ runner.temp }}/answers
+          retention-days: 14
