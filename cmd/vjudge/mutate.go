@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -22,6 +23,7 @@ import (
 // mutant is a change in a function that should make it wrong.
 type mutant struct {
 	kind  string // what it does, and to what
+	about string // the name that V may talk about in other lines
 	where syntax.Span
 	text  string // what is there instead
 }
@@ -30,14 +32,14 @@ type mutant struct {
 type clone struct {
 	path string
 	fn   *syntax.FnDecl
+	id   int // of those of the program that are read together
 	list []mutant
-	id   int  // of those of the file
-	hush bool // V does not check it, because it is generic and nobody calls it
 
-	text  string
-	marks []mark // by position
-	from  int    // where it is in the file with all of them
-	lines map[int]*line
+	text   string
+	marks  []mark // by position
+	from   int    // where it is in the file with all of them
+	lines  map[int]*line
+	broken bool // its syntax is wrong, which hides from V the rest of the program
 }
 
 // mark is where a copy differs from the function.
@@ -62,12 +64,13 @@ type program struct {
 }
 
 const (
-	apart = 40      // lines between two mutants of the same copy
 	small = 1 << 16 // bytes of a program that is not worth sharing out
+	batch = 100000  // lines of copies that V gets at once
 )
 
-// batchLines is how many lines of copies V gets at once.
-var batchLines = 40000
+// apart has the lines that there are between two mutants of the same copy, the first
+// time and for those that are still in doubt. In the last one each has its own copy.
+var apart = []int{10, 40, 160, 1 << 30}
 
 // mutations breaks the functions of every file, in copies of them that are added to the
 // file, and compares what is said about each.
@@ -118,7 +121,7 @@ func mutations(c *corpus, r *report) error {
 	}
 	for _, k := range names {
 		p := by[k]
-		for i, b := range p.batches(c, r, s) {
+		for i, b := range p.batches(r, s) {
 			if p.size > small && !c.mine(fmt.Sprint(k, i)) {
 				continue
 			}
@@ -134,7 +137,7 @@ func mutations(c *corpus, r *report) error {
 			}
 			r.ok("mutants", count)
 			r.ok("lines of mutants", lines)
-			work <- func(v *workshop) { p.batch(c, r, s, v, b) }
+			work <- func(v *workshop) { p.judge(c, r, s, v, b) }
 		}
 	}
 	close(work)
@@ -143,46 +146,60 @@ func mutations(c *corpus, r *report) error {
 }
 
 // batches makes the copies of the functions of a program, some for each time that V reads it.
-func (p *program) batches(c *corpus, r *report, s *cache.Snapshot) (out [][]*clone) {
-	lines := batchLines
+func (p *program) batches(r *report, s *cache.Snapshot) [][]*clone {
+	var all []*clone
 	for _, path := range p.paths {
 		in := s.Check(path)
 		if in.Silent() {
 			r.skip("files that vlupus says nothing about", 1)
 			continue
 		}
-		n := 0
 		for _, d := range in.Unit.File.Decls {
 			d, ok := d.(*syntax.FnDecl)
 			if !ok || d.Body == nil || d.Body.RBrace < 0 || d.Lang != "" || d.Comptime {
 				continue
 			}
 			list := mutants(in, d)
+			if len(d.TypeParams) > 0 || d.Receiver != nil && isGeneric(d.Receiver.Type) {
+				r.skip("mutants of generic functions, that V checks only if somebody calls them", len(list))
+				continue
+			}
 			head := 0 // those before the body, that change what it means
 			for head < len(list) && list[head].where.P <= d.Body.P {
 				head++
 			}
-			long := strings.Count(d.Text(in.Unit.File.Src), "\n") + 2
-			copies := (len(list) - head + long/apart) / (1 + long/apart)
-			for i := -min(head, 1); i < copies; i++ {
-				m := &clone{path: path, fn: d}
-				if i < 0 {
-					m.list = list[:head]
-				} else {
-					for j := head + i; j < len(list); j += copies {
-						m.list = append(m.list, list[j])
-					}
-				}
-				m.id = n
-				n++
-				m.write(in.Unit.File.Src)
-				if lines+long > batchLines {
-					out, lines = append(out, nil), 0
-				}
-				lines += long
-				out[len(out)-1] = append(out[len(out)-1], m)
-			}
+			all = append(all, copies(s, path, d, list[:head], apart[0])...)
+			all = append(all, copies(s, path, d, list[head:], apart[0])...)
 		}
+	}
+	return chunks(all)
+}
+
+// copies shares out some mutants of a function.
+func copies(s *cache.Snapshot, path string, d *syntax.FnDecl, list []mutant, apart int) (out []*clone) {
+	src := s.File(path).Text()
+	long := strings.Count(d.Text(src), "\n") + 1
+	n := (len(list) + long/apart) / (1 + long/apart)
+	for i := range n {
+		m := &clone{path: path, fn: d}
+		for j := i; j < len(list); j += n {
+			m.list = append(m.list, list[j])
+		}
+		m.write(src)
+		out = append(out, m)
+	}
+	return out
+}
+
+// chunks divides some copies so that V does not get too much at once.
+func chunks(all []*clone) (out [][]*clone) {
+	lines := batch
+	for _, m := range all {
+		long := strings.Count(m.text, "\n") + 2
+		if lines += long; lines > batch {
+			out, lines = append(out, nil), long
+		}
+		out[len(out)-1] = append(out[len(out)-1], m)
 	}
 	return out
 }
@@ -195,7 +212,6 @@ func (m *clone) write(src string) {
 		title.at.E = d.Sig.E
 		title.text += "() !"
 	}
-	m.hush = len(d.TypeParams) > 0 || d.Receiver != nil && isGeneric(d.Receiver.Type)
 	edits := []edit{title}
 	for i := range m.list {
 		edits = append(edits, edit{m.list[i].where, m.list[i].text, &m.list[i]})
@@ -207,6 +223,7 @@ func (m *clone) write(src string) {
 			b.WriteString(t + "\n")
 		}
 	}
+	m.marks = nil
 	from := d.Sig.P
 	for _, e := range edits {
 		if e.at.P < from { // inside of what another one changes
@@ -220,6 +237,7 @@ func (m *clone) write(src string) {
 	}
 	b.WriteString(src[from:d.E])
 	m.text = b.String()
+	m.broken = len(cache.NewFile(m.path, m.text).SyntaxErrors()) > 0
 }
 
 func (m *clone) name() string {
@@ -262,96 +280,98 @@ func (m *clone) original(off int) int {
 	return min(at, int(m.fn.E))
 }
 
-// blame returns the mutant that most likely makes a line wrong, and whether it is there.
-func (m *clone) blame(line int) (*mutant, bool) {
-	var best *mutant
-	near := 0
-	for _, k := range m.marks {
-		if k.mutant == nil {
-			continue
-		}
-		first := strings.Count(m.text[:k.at], "\n")
-		last := first + strings.Count(m.text[k.at:k.end], "\n")
-		if first <= line && line <= last {
-			return k.mutant, true
-		}
-		if by := min(abs(first-line), abs(last-line)); best == nil || by < near {
-			best, near = k.mutant, by
-		}
-	}
-	return best, false
-}
-
-// batch lets V and vlupus read some clones at once.
-func (p *program) batch(c *corpus, r *report, s *cache.Snapshot, v *workshop, clones []*clone) {
-	texts := map[string]string{}
-	for first := true; len(clones) > 0; first = false {
-		clear(texts)
-		bodies := map[string]*strings.Builder{}
-		for _, m := range clones {
-			b := bodies[m.path]
-			if b == nil {
-				b = &strings.Builder{}
-				b.WriteString(based(s, m.path))
-				bodies[m.path] = b
+// judge lets V and vlupus read some copies at once, and again those in doubt.
+func (p *program) judge(c *corpus, r *report, s *cache.Snapshot, v *workshop, all []*clone) {
+	for turn := range apart {
+		last := turn == len(apart)-1
+		var again []*clone
+		var ask func(some []*clone)
+		ask = func(some []*clone) {
+			if len(some) == 0 {
+				return
 			}
-			m.from = b.Len()
-			b.WriteString(m.text + "\n\n")
-		}
-		for path, b := range bodies {
-			texts[path] = b.String()
-		}
-		says, err := v.check(p, texts, vflags(s.File(p.paths[0]).Text()))
-		if err != nil {
-			r.bad("cannot be judged", c.rel(p.key), "%v", err)
-			return
-		}
-		r.ok("tenths of a second of V", int(says.took.Seconds()*10+0.5))
-		r.ok("runs of V", 1)
-		if says.late {
-			r.bad("V takes too long", c.rel(p.key), "%d copies", len(clones))
-			return
-		}
-		if says.loose != "" {
-			r.bad("V says more", c.rel(p.key), "%.500s", says.loose)
-		}
-		now := s.WithEdits(texts)
-		for path := range texts {
-			var own []*clone
-			for _, m := range clones {
-				if m.path == path {
-					m.lines = map[int]*line{}
-					own = append(own, m)
+			checked, late := p.ask(c, r, s, v, some, turn == 0)
+			if late && len(some) > 1 {
+				ask(some[:len(some)/2])
+				ask(some[len(some)/2:])
+				return
+			} else if late {
+				r.bad("V takes too long", some[0].place(c, s, 0, 0), "%s", some[0].list[0].kind)
+				return
+			}
+			var unheard []*clone
+			for _, m := range some {
+				if !checked && !m.wrong() {
+					unheard = append(unheard, m)
+				} else if left := m.compare(c, r, s, turn, last); len(left) > 0 {
+					again = append(again, copies(s, m.path, m.fn, left, apart[turn+1])...)
 				}
 			}
-			collect(c, r, now, path, own, says)
-			if first {
-				typed(c, r, s, now, path, own)
-			}
-		}
-		// What V finds first may hide the rest, so it is asked again about the ones it
-		// said nothing about.
-		var again []*clone
-		for _, m := range clones {
-			if m.compare(c, r, s) || m.hush {
-				r.ok("clones", 1)
+			if len(unheard) < len(some) {
+				for _, some := range unheard {
+					some.broken = false // V does not say so
+				}
+				ask(unheard)
 			} else {
-				again = append(again, m)
+				for _, m := range unheard {
+					r.skip("mutants in programs that V does not check, without a reason", len(m.list))
+				}
 			}
 		}
-		if len(again) == len(clones) {
-			for _, m := range again {
-				m.alone(c, r, s)
-			}
-			return
+		for _, some := range chunks(all) {
+			ask(slices.DeleteFunc(slices.Clone(some), func(m *clone) bool { return m.broken }))
+			ask(slices.DeleteFunc(some, func(m *clone) bool { return !m.broken }))
 		}
-		clones = again
+		all = again
 	}
 }
+
+// ask lets V and vlupus read a program with some copies. checked tells whether V has got
+// to what functions have inside, and late that it has not finished.
+func (p *program) ask(c *corpus, r *report, s *cache.Snapshot, v *workshop, all []*clone, first bool) (checked, late bool) {
+	bodies, own := map[string]*strings.Builder{}, map[string][]*clone{}
+	for i, m := range all {
+		m.id, m.lines = i, map[int]*line{}
+		m.write(s.File(m.path).Text())
+		b := bodies[m.path]
+		if b == nil {
+			b = &strings.Builder{}
+			b.WriteString(based(s, m.path))
+			bodies[m.path] = b
+		}
+		m.from = b.Len()
+		b.WriteString(m.text + "\n\n")
+		own[m.path] = append(own[m.path], m)
+	}
+	texts := map[string]string{}
+	for path, b := range bodies {
+		texts[path] = b.String()
+	}
+	says, err := v.check(p, texts, vflags(s.File(p.paths[0]).Text()))
+	r.ok("tenths of a second of V", int(says.took.Seconds()*10+0.5))
+	r.ok("runs of V", 1)
+	if err != nil || says.late {
+		return false, true
+	}
+	now := s.WithEdits(texts)
+	for path, own := range own {
+		collect(c, r, now, path, own, says)
+		if first {
+			typed(c, r, s, now, path, own)
+		}
+	}
+	if says.loose != "" {
+		r.bad("V says more", c.rel(p.key), "%.500s", says.loose)
+	}
+	return slices.ContainsFunc(says.list, func(x said) bool { return strings.Contains(x.Message, sentinel) }), false
+}
+
+// sentinel is a name that no program has. V complains about it when it checks functions.
+const sentinel = "zz_nobody"
 
 // based returns the text of a file that the copies are added to.
 func based(s *cache.Snapshot, path string) string {
-	return s.File(path).Text() + "\n\nstruct " + stranger(path) + " {}\n\n"
+	return s.File(path).Text() + "\n\nstruct " + stranger(path) + " {}\n\nfn zz_sentinel() {\n\tprintln(" + sentinel + ")\n}\n\n"
 }
 
 // stranger names a type of the file that nothing expects.
@@ -378,11 +398,11 @@ func collect(c *corpus, r *report, s *cache.Snapshot, path string, own []*clone,
 		return m.lines[n]
 	}
 	for _, x := range says.list {
-		if x.File != path {
+		if x.File != path || strings.Contains(x.Message, sentinel) {
 			continue
 		}
 		if at := at(l.Offset(uint32(x.Line-1), 0) + x.Col - 1); at == nil {
-			if x.Severity == "error" {
+			if x.Severity == "error" && !strings.HasPrefix(x.Message, "project must include a `main` module") {
 				r.bad("V does not accept the program: "+general(x.Message), fmt.Sprintf("%s:%d:%d", c.rel(path), x.Line, x.Col), "%s", x.Message)
 			}
 		} else if x.Severity == "error" {
@@ -398,63 +418,107 @@ func collect(c *corpus, r *report, s *cache.Snapshot, path string, own []*clone,
 	}
 }
 
-// compare tells what is right and wrong about a copy, unless V says nothing about it.
-func (m *clone) compare(c *corpus, r *report, s *cache.Snapshot) bool {
-	if !slices.ContainsFunc(slices.Collect(maps.Values(m.lines)), func(x *line) bool { return len(x.errors) > 0 }) {
-		return false
-	}
-	first := ""
-	for n, x := range m.lines {
-		by, here := m.blame(n)
-		kind := by.kind
-		if !here {
-			kind += ", elsewhere"
-		}
-		for i, e := range x.errors {
-			first = fmt.Sprintf("%s:%d %s", first, n, e.Message)
-			if slices.ContainsFunc(x.errors[:i], func(o said) bool { return o.Message == e.Message }) {
-				continue
-			}
-			if len(x.ours) > 0 {
-				r.ok("errors reported: "+by.kind, 1)
-			} else {
-				r.miss("missed: "+kind+": "+general(e.Message), m.place(c, s, n, e.Col-1), "%s", e.Message)
-			}
+// wrong reports whether V finds errors in the copy.
+func (m *clone) wrong() bool {
+	for _, x := range m.lines {
+		if len(x.errors) > 0 {
+			return true
 		}
 	}
-	for n, x := range m.lines {
-		by, here := m.blame(n)
-		kind := by.kind
-		if !here {
-			kind += ", elsewhere"
-		}
-		for _, d := range x.ours {
-			if len(x.errors) > 0 || d.Severity != sema.Error && len(x.others) > 0 {
-				r.ok("reports about mutants that V agrees with", 1)
-			} else {
-				r.bad("false: "+kind+": "+d.Code+": "+general(d.Msg), m.place(c, s, n, 0), "%s. V says %.200s", d.Msg, first)
-			}
-		}
-	}
-	return true
+	return false
 }
 
-// alone is compare for a copy that V accepts.
-func (m *clone) alone(c *corpus, r *report, s *cache.Snapshot) {
-	said := false
-	for n, x := range m.lines {
-		by, _ := m.blame(n)
-		for _, d := range x.ours {
-			if d.Severity != sema.Error && len(x.others) > 0 {
-				continue
+// undefined finds the name that a message says that does not exist.
+var undefined = regexp.MustCompile("^undefined (?:name|ident:|variable:|variable) `([^`]+)`")
+
+// compare tells what is right and wrong about the mutants of a copy, and returns those in
+// doubt, because the others may hide what V or vlupus would say about them.
+func (m *clone) compare(c *corpus, r *report, s *cache.Snapshot, turn int, last bool) []mutant {
+	names := map[string]bool{} // that V does not know, which it does not always repeat
+	var first *said
+	at := 0
+	for _, n := range slices.Sorted(maps.Keys(m.lines)) {
+		for i, x := range m.lines[n].errors {
+			if first == nil {
+				first, at = &m.lines[n].errors[i], n
 			}
-			said = true
-			r.bad("V accepts: "+by.kind+": "+d.Code+": "+general(d.Msg), m.place(c, s, n, 0), "%s", d.Msg)
+			if found := undefined.FindStringSubmatch(x.Message); found != nil {
+				names[found[1]] = true
+			}
 		}
 	}
-	if !said {
-		r.ok("clones that both accept", 1)
+	type remark struct {
+		line int
+		sema.Diag
 	}
+	var alone []remark // those that V does not agree with
+	agreed := 0
+	for n, x := range m.lines {
+		for _, d := range x.ours {
+			found := undefined.FindStringSubmatch(d.Msg)
+			if len(x.errors) > 0 || d.Severity != sema.Error && len(x.others) > 0 || found != nil && names[found[1]] {
+				agreed++
+			} else {
+				alone = append(alone, remark{n, d})
+			}
+		}
+	}
+	if len(alone) > 0 {
+		if !last && len(m.list) > 1 {
+			return m.list
+		}
+		for _, d := range alone {
+			group, says := "V accepts: ", "V accepts it"
+			if first != nil {
+				group, says = "false: ", fmt.Sprintf("V says %d lines after it: %s", at-d.line, first.Message)
+			}
+			r.bad(group+m.list[0].kind+": "+d.Code+": "+general(d.Msg), m.place(c, s, d.line, 0), "%s. %s", d.Msg, says)
+		}
+		return nil
+	} else if first == nil {
+		r.ok("mutants that both accept", len(m.list))
+		return nil
+	}
+	r.ok("reports about mutants that V agrees with", agreed)
+	var left []mutant
+	for i := range m.list {
+		x := &m.list[i]
+		v, ours := m.about(x)
+		switch {
+		case ours && (v != nil || len(m.list) == 1):
+			r.ok("found: "+x.kind, 1)
+		case len(m.list) == 1 || v != nil && turn > 0 && !strings.HasPrefix(x.kind, "name"):
+			if v == nil {
+				v = first
+			}
+			r.miss(x.kind+": "+general(v.Message), place(c, m.path, s.File(m.path).Lines(), x.where.Pos()), "%s", v.Message)
+		default:
+			left = append(left, *x)
+		}
+	}
+	return left
+}
+
+// about returns an error of V about a mutant, and whether vlupus finds any.
+func (m *clone) about(x *mutant) (v *said, ours bool) {
+	for _, k := range m.marks {
+		if k.mutant == x {
+			from := strings.Count(m.text[:k.at], "\n")
+			to := from + strings.Count(m.text[k.at:k.end], "\n")
+			for n, l := range m.lines {
+				here := from <= n && n <= to
+				for i, e := range l.errors {
+					if here || x.about != "" && strings.Contains(e.Message, "`"+x.about+"`") {
+						v = &l.errors[i]
+					}
+				}
+				for _, d := range l.ours {
+					ours = ours || d.Severity == sema.Error && (here || len(m.list) == 1 || x.about != "" && strings.Contains(d.Msg, "`"+x.about+"`"))
+				}
+			}
+		}
+	}
+	return v, ours
 }
 
 func (m *clone) place(c *corpus, s *cache.Snapshot, line, col int) string {
@@ -465,7 +529,8 @@ func (m *clone) place(c *corpus, s *cache.Snapshot, line, col int) string {
 	return place(c, m.path, s.File(m.path).Lines(), m.original(min(off+col, len(m.text))))
 }
 
-// workshop is a copy of the code of V where files are changed.
+// workshop is a copy of the code of V where files are changed. It is not a project, so
+// that V checks only the functions of the program, as it does for its own editor.
 type workshop struct {
 	compiler
 	from string
@@ -480,10 +545,12 @@ func newWorkshop(root string, n int) (*workshop, error) {
 		rel, _ := filepath.Rel(root, p)
 		if d.IsDir() {
 			return os.MkdirAll(filepath.Join(to, rel), 0o755)
+		} else if rel == "v.mod" {
+			return nil
 		}
 		return os.Link(p, filepath.Join(to, rel))
 	})
-	return &workshop{compiler{to}, root}, err
+	return &workshop{compiler{root: to, few: true}, root}, err
 }
 
 // check lets V check a program with some other texts.

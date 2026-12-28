@@ -15,11 +15,14 @@ func mutants(in *sema.Info, d *syntax.FnDecl) (out []mutant) {
 	src := in.Unit.File.Src
 	other := stranger(in.Unit.Path) + "{}"
 	add := func(kind string, from, to int, text string) {
-		out = append(out, mutant{kind, syntax.Span{P: int32(from), E: int32(to)}, text})
+		out = append(out, mutant{kind: kind, where: syntax.Span{P: int32(from), E: int32(to)}, text: text})
 	}
-	unmut := func(what string, n syntax.Node) {
+	unmut := func(what string, n syntax.Node, name *syntax.Ident) {
 		if at := strings.Index(src[n.Pos():n.End()], "mut "); at >= 0 {
 			add("no mut: "+what, n.Pos()+at, n.Pos()+at+4, "")
+			if name != nil {
+				out[len(out)-1].about = name.Name
+			}
 		}
 	}
 	var visit func(n, parent syntax.Node)
@@ -30,6 +33,9 @@ func mutants(in *sema.Info, d *syntax.FnDecl) (out []mutant) {
 		case *syntax.Ident:
 			if n != d.Name && named(n, parent) {
 				add("name: "+role(n, parent), n.End(), n.End(), "zz")
+				if strings.HasSuffix(role(n, parent), "declared") {
+					out[len(out)-1].about = n.Name
+				}
 			}
 		case *syntax.Call:
 			if n.RParen < 0 {
@@ -67,15 +73,15 @@ func mutants(in *sema.Info, d *syntax.FnDecl) (out []mutant) {
 			}
 		case *syntax.Binding:
 			if n.Mut {
-				unmut("variable", n)
+				unmut("variable", n, n.Name)
 			}
 		case *syntax.Param:
 			if n.Mut {
-				unmut("parameter", n)
+				unmut("parameter", n, n.Name)
 			}
 		case *syntax.Arg:
 			if n.Mut {
-				unmut("argument", n)
+				unmut("argument", n, nil)
 			}
 		case *syntax.OrExpr:
 			add("no or", n.X.End(), n.End(), "")

@@ -21,7 +21,7 @@ import (
 func init() {
 	tracks["errors-mutants"] = mutations
 	tracks["errors"] = func(c *corpus, r *report) error {
-		v := &asked{v: compiler{c.root}, known: map[question]*answer{}}
+		v := &asked{v: compiler{root: c.root}, known: map[question]*answer{}}
 		start := time.Now()
 		took := func(what string) {
 			fmt.Printf("%s: %v\n", what, time.Since(start).Round(time.Second))

@@ -19,6 +19,7 @@ const patience = 40 * time.Second
 // compiler is V itself.
 type compiler struct {
 	root string // a copy of its code
+	few  bool   // it checks only the functions of the program, not those that it imports
 }
 
 // said is something that V says about a place.
@@ -56,6 +57,9 @@ func (v compiler) check(t project.Target, what string, flags ...string) verdict 
 	cmd := exec.CommandContext(ctx, filepath.Join(v.root, "v"), append(append(args, flags...), what)...)
 	cmd.Dir = v.root
 	cmd.Env = append(os.Environ(), "VCOLORS=never", "VJOBS=1", "VMODULES="+filepath.Join(v.root, "none"))
+	if v.few {
+		cmd.Env = append(cmd.Env, "V_CHECK_SELECTED_FILES_ONLY=1")
+	}
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
 	start := time.Now()
