@@ -50,7 +50,11 @@ func (c *completer) postfix(start int) {
 	case *sema.Result:
 		inside, fails = o.Elem, true
 	}
-	_, statement := path[i-1].(*syntax.ExprStmt)
+	around := path[i-1]
+	if x, ok := around.(*syntax.Postfix); ok && x.End() == c.off && i > 1 {
+		around = path[i-2] // the ! of items.for! is part of what is typed
+	}
+	_, statement := around.(*syntax.ExprStmt)
 	if fails {
 		if all := c.handlers(in, u, statement); len(all) > 0 {
 			offer("or!", func(_ *pen, d *draft) bool { d.add(x + " "); all[0].in(d); return true })
