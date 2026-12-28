@@ -271,6 +271,11 @@ func (t Target) Flag(name string) Truth {
 		return Maybe
 	case "js", "js_node", "js_browser", "js_freestanding", "wasm":
 		return No
+	case "msvc", "mingw":
+		if t.OS != "windows" {
+			return No
+		}
+		return Maybe
 	}
 	if arch, ok := archAliases[name]; ok {
 		return truth(arch == t.Arch)

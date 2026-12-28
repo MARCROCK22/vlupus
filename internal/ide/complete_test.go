@@ -513,6 +513,7 @@ struct Point {
 	for _, c := range []offers{
 		{"fn f[T](val T) {\n\t$if T is Point {\n\t\tval.¦\n\t}\n}", "x: field int", ""},
 		{"interface Shape {\n\tsides int\n}\n\nfn f[T](val T) {\n\t$if T is Shape {\n\t\tval.¦\n\t}\n}", "sides: field int, str", "type_name"},
+		{"interface Shape {\n\tsides int\n}\n\nstruct Box[T] {\n\tall T\n}\n\nfn f(b Box[[]Shape]) {\n\tb.all.¦\n}", "len: field int", "sides"},
 		{"fn f[T](val T) {\n\t$if T is Point {\n\t\tother := val\n\t\tother.¦\n\t} $else {\n\t}\n}", "x: field int", ""},
 		{"fn f[T](list []T) {\n\t$if T is Point && linux {\n\t\tlist[0].¦\n\t}\n}", "x: field int", ""},
 		{"fn f[T](val T) {\n\t$match T {\n\t\tPoint { val.¦ }\n\t\t$else {}\n\t}\n}", "x: field int", ""},
@@ -750,6 +751,10 @@ fn draw(window int) {}
 
 fn windows_only() {}
 
+fn named(handle int) int {
+	return 0
+}
+
 struct Pipe {
 	handle int
 }
@@ -763,6 +768,10 @@ fn (p Pipe) close() int {
 }
 -- on_nix.c.v --
 module main
+
+fn named(path string) int {
+	return 1
+}
 
 struct Pipe {
 	file int
@@ -814,6 +823,11 @@ fn main() {}
 		{"fn main() {\n\t$if windows {\n\t\t¦\n\t}\n}" + systems, "draw, windows_only", "solaris_only haiku_only haiku_arm64 theirs in_browser"},
 		{"fn main() {\n\tp := Pipe{}\n\t$if windows {\n\t\tp.¦\n\t}\n}" + systems, "close: method fn () int, handle: field int", "file"},
 		{"fn main() {\n\t$if windows {\n\t\tPipe.¦\n\t}\n}" + systems, "new: function fn () Pipe", ""},
+		{"fn main() {\n\t$if windows {\n\t\tn¦\n\t}\n}" + systems, "named: function fn (handle int) int", ""},
+		{"fn main() {\n\tn¦\n}" + systems, "named: function fn (path string) int", ""},
+		{"fn main() {\n\t$if msvc {\n\t\t¦\n\t}\n}" + systems, "draw, windows_only", "solaris_only haiku_only"},
+		{"$if macos {\n\tfn C.make(mode u16) int\n} $else {\n\tfn C.make(mode u32) int\n}\n\nfn main() {\n\t$if macos {\n\t\tC.¦\n\t}\n}" + systems,
+			"make: function fn (mode u16) int", ""},
 		{"fn main() {\n\t$if solaris {\n\t\t¦\n\t}\n}" + systems, "draw, solaris_only", "windows_only haiku_only haiku_arm64 theirs"},
 		{"fn main() {\n\t$if haiku && amd64 {\n\t\t¦\n\t}\n}" + systems, "draw, haiku_only", "windows_only haiku_arm64"},
 		{"fn main() {\n\t$if haiku && fast ? {\n\t\t¦\n\t}\n}" + systems, "draw, haiku_only, haiku_arm64", "windows_only"},

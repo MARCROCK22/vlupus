@@ -346,9 +346,11 @@ func (p *Package) declare(u *Unit, s syntax.Stmt) {
 			case old == nil:
 				p.statics[k] = o
 			case o.instead(old):
+				o.twin = true
 				p.statics[k] = o
 				p.others = append(p.others, old)
 			default:
+				old.twin = true
 				p.others = append(p.others, o)
 				p.twice(old, o)
 			}

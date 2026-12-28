@@ -73,6 +73,22 @@ type wanted struct {
 	t  Type
 }
 
+// buffer is where the longest lists of a part grow, for the next one to use it too.
+type buffer struct {
+	uses  []Use
+	types []typed
+	wants []wanted
+}
+
+var buffers = sync.Pool{New: func() any { return new(buffer) }}
+
+// keep returns a copy of a list, with no room left over, and the list empty.
+func keep[T any](list []T) (kept, empty []T) {
+	kept = append(kept, list...)
+	clear(list)
+	return kept, list[:0]
+}
+
 type tparamRange struct {
 	span  syntax.Span
 	names []string
@@ -154,6 +170,8 @@ func (p *part) get() *part {
 		c := &checker{info: p, scope: in.scope, mute: in.mute, only: p.only}
 		c.env = &env{w: in.World, pkg: in.Pkg, unit: in.Unit, c: c}
 		c.fn = &fnInfo{name: "main", ret: Void, main: true, body: p.stmts}
+		b := buffers.Get().(*buffer)
+		p.uses, p.types, p.wants = b.uses, b.types, b.wants
 		c.topLevel(p.stmts)
 		if len(in.scope.Vars) > 0 { // only when this part is all of the file
 			c.unused(in.scope)
@@ -161,6 +179,10 @@ func (p *part) get() *part {
 		p.imports = c.imports
 		slices.SortStableFunc(p.uses, func(a, b Use) int { return int(a.Span.P - b.Span.P) })
 		slices.SortStableFunc(p.diags, func(a, b Diag) int { return int(a.Span.P - b.Span.P) })
+		p.uses, b.uses = keep(p.uses)
+		p.types, b.types = keep(p.types)
+		p.wants, b.wants = keep(p.wants)
+		buffers.Put(b)
 		p.done.Store(true)
 	})
 	if !p.done.Load() {
@@ -597,8 +619,9 @@ func (im *Import) span() syntax.Span {
 }
 
 // Dormant tells which declarations there are for the code at off, which has path around it, if it
-// is for another platform or flag than the ones here. For any other code it returns nil.
-func (in *Info) Dormant(path []syntax.Node, off int) func(*Object) bool {
+// is for another platform or flag than the ones here: it returns what gives, for each one, the
+// declaration of the same thing that the code has, nil if none. For any other code it is nil.
+func (in *Info) Dormant(path []syntax.Node, off int) func(*Object) *Object {
 	if !slices.ContainsFunc(path, func(n syntax.Node) bool {
 		switch n := n.(type) {
 		case *syntax.Match:
@@ -661,9 +684,18 @@ func (in *Info) Dormant(path []syntax.Node, off int) func(*Object) bool {
 		guards := u.guards(o.Span.P)
 		return len(targets) == 0 || slices.ContainsFunc(of, func(t project.Target) bool { return mayBuild(guards, t) })
 	}
-	return func(o *Object) bool {
-		return o.Unit == nil || o.Pkg == nil || there(o) ||
-			o.twin && slices.ContainsFunc(o.Pkg.again, func(x *Object) bool { return x.Name == o.Name && there(x) })
+	return func(o *Object) *Object {
+		if o.Unit == nil || o.Pkg == nil || there(o) {
+			return o
+		}
+		if o.twin {
+			for _, x := range o.Pkg.further(o) {
+				if there(x) {
+					return x
+				}
+			}
+		}
+		return nil
 	}
 }
 

@@ -169,8 +169,8 @@ func (w *World) Reach(p *Package) []*Package { return w.reach(p).pkgs }
 func (w *World) ForAll(p *Package) []*Package { return w.hidden(p) }
 
 // OtherMembers lists what a value of type t, or the type itself, only has for other platforms or
-// flags, as far as there says that its declarations are for the code.
-func (w *World) OtherMembers(pkg *Package, unit *Unit, t Type, static bool, there func(*Object) bool) (out []Member) {
+// flags. there returns the declaration of what one declares that is for the code, nil if none is.
+func (w *World) OtherMembers(pkg *Package, unit *Unit, t Type, static bool, there func(*Object) *Object) (out []Member) {
 	e := &env{w: w, pkg: pkg, unit: unit}
 	have := w.Members
 	if static {
@@ -178,34 +178,40 @@ func (w *World) OtherMembers(pkg *Package, unit *Unit, t Type, static bool, ther
 	}
 	seen := map[string]bool{}
 	for _, m := range have(pkg, unit, t) {
-		seen[m.Name] = m.Obj == nil || there(m.Obj)
+		seen[m.Name] = m.Obj == nil || there(m.Obj) != nil
 	}
 	add := func(m Member) {
-		if !seen[m.Name] && (m.Obj == nil || there(m.Obj) && unit.Sees(w, pkg, t, m.Obj)) {
+		if !seen[m.Name] && (m.Obj == nil || there(m.Obj) != nil && unit.Sees(w, pkg, t, m.Obj)) {
 			seen[m.Name] = true
 			out = append(out, m)
 		}
 	}
 	e.anywhere(t, func(h *Package, recv string) bool {
 		if static {
-			h.Statics(recv, func(o *Object) { add(Member{Obj: o, Name: o.Name, Type: w.Signature(o)}) })
+			h.Statics(recv, func(o *Object) {
+				if o = there(o); o != nil {
+					add(Member{Obj: o, Name: o.Name, Type: w.Signature(o)})
+				}
+			})
 			return false
 		}
 		here := e.at(h.Key)
 		h.methodsOf(recv, func(o *Object) {
 			if here != nil {
-				if own := here.method(recv, o.Name); own != nil && there(own) {
+				if own := here.method(recv, o.Name); own != nil && there(own) != nil {
 					return // V does not have it for this type
 				}
 			}
-			add(e.methodMember(o, nil))
+			if o = there(o); o != nil {
+				add(e.methodMember(o, nil))
+			}
 		})
 		var own *Object // what t is here, whose members are known
 		if here != nil {
 			own = here.Lookup(recv)
 		}
 		for _, o := range append([]*Object{h.Lookup(recv)}, h.again...) {
-			if o == nil || o.Name != recv || o.Kind != StructObj && o.Kind != AliasObj || !there(o) || own != nil && own.Unit.Path == o.Unit.Path && own.Span == o.Span {
+			if o == nil || o.Name != recv || o.Kind != StructObj && o.Kind != AliasObj || there(o) != o || own != nil && own.Unit.Path == o.Unit.Path && own.Span == o.Span {
 				continue
 			}
 			for _, f := range w.info(o).fields {
@@ -428,16 +434,25 @@ func (w *World) Twins(o *Object) []*Object {
 		recv := receiverOf(o)
 		add(all.methods[methodKey{recv, o.Name}])
 		add(all.statics[methodKey{recv, o.Name}])
-		for _, x := range all.others {
-			if receiverOf(x) == recv {
-				add(x)
-			}
-		}
 	default:
 		add(all.names[o.Name])
 		add(all.fns[o.Name])
-		for _, x := range all.again {
-			add(x)
+	}
+	for _, x := range all.further(o) {
+		add(x)
+	}
+	return out
+}
+
+// further lists the declarations of what o declares that p has besides the one that counts.
+func (p *Package) further(o *Object) (out []*Object) {
+	list, recv := p.again, ""
+	if d, ok := o.Node.(*syntax.FnDecl); ok && (d.Receiver != nil || d.Static != nil) {
+		list, recv = p.others, receiverOf(o)
+	}
+	for _, x := range list {
+		if x.Name == o.Name && x.Lang == o.Lang && x.Kind.IsType() == o.Kind.IsType() && (recv == "" || x.Kind == o.Kind && receiverOf(x) == recv) {
+			out = append(out, x)
 		}
 	}
 	return out

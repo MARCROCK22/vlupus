@@ -226,7 +226,7 @@ func (p *pen) value(d *draft, t sema.Type) bool {
 func (p *pen) literal(d *draft, t sema.Type, depth int) bool {
 	w, pkg := p.in.World, p.in.Pkg
 	alias, o := w.DeclOf(pkg, t), w.DeclOf(pkg, w.Under(pkg, t))
-	if _, ok := w.Under(pkg, t).(*sema.Named); !ok || o == nil || o.Kind != sema.StructObj || o.Lang == "" && !unicode.IsUpper(rune(o.Name[0])) || o.HasAttr("attribute") || o.HasAttr("noinit") && !pkg.SameModule(o.Pkg) ||
+	if _, ok := w.Under(pkg, t).(*sema.Named); !ok || o == nil || o.Kind != sema.StructObj || o.Lang == "" && o.Name != "struct" && !unicode.IsUpper(rune(o.Name[0])) || o.HasAttr("attribute") || o.HasAttr("noinit") && !pkg.SameModule(o.Pkg) ||
 		!p.in.Unit.Sees(w, pkg, t, o) || !p.in.Unit.Sees(w, pkg, t, alias) {
 		return false
 	}
