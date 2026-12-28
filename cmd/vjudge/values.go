@@ -33,7 +33,7 @@ func init() {
 	tracks["values-expected"] = rewriting((*rewriter).expected)
 }
 
-func rewriting(changes func(v *rewriter, path, src string) []*change) func(*corpus, *report) error {
+func rewriting(changes func(v *rewriter, path, src string) []*rewrite) func(*corpus, *report) error {
 	return func(c *corpus, r *report) error {
 		of, err := programs()
 		if err != nil {
@@ -85,7 +85,7 @@ type rewriter struct {
 	c       *corpus
 	r       *report
 	base    *cache.Snapshot
-	changes func(v *rewriter, path, src string) []*change
+	changes func(v *rewriter, path, src string) []*rewrite
 
 	mu    sync.Mutex
 	times int
@@ -98,8 +98,8 @@ func (v *rewriter) spent(what string, since time.Time) {
 	v.took[what] += time.Since(since).Round(time.Millisecond)
 }
 
-// change is a piece of a file that is written again.
-type change struct {
+// rewrite is a piece of a file that is written again.
+type rewrite struct {
 	what, path string
 	syntax.Span
 	text  string
@@ -115,7 +115,7 @@ type change struct {
 
 func (v *rewriter) program(p bundle, root string) {
 	start := time.Now()
-	var levels [][]*change
+	var levels [][]*rewrite
 	texts := map[string]string{}
 	for _, path := range p.files {
 		src, err := os.ReadFile(path)
@@ -132,14 +132,14 @@ func (v *rewriter) program(p bundle, root string) {
 		}
 	}
 	v.spent("server", start)
-	w := &attempt{rewriter: v, p: p, root: root, texts: texts}
+	w := &trial{rewriter: v, p: p, root: root, texts: texts}
 	for _, list := range levels {
 		w.judge(list)
 	}
 }
 
-// attempt is a program that is checked with some changes, again and again.
-type attempt struct {
+// trial is a program that is checked with some changes, again and again.
+type trial struct {
 	*rewriter
 	p      bundle
 	root   string
@@ -147,7 +147,7 @@ type attempt struct {
 	before map[string]bool // what V says without any change, nil if nobody asked
 }
 
-func (w *attempt) judge(list []*change) {
+func (w *trial) judge(list []*rewrite) {
 	for left := list; len(left) > 0; { // V may leave a block at the first fault
 		n := 0
 		for _, e := range w.ask("places", left, true) {
@@ -161,9 +161,9 @@ func (w *attempt) judge(list []*change) {
 		if n == 0 {
 			break
 		}
-		left = slices.DeleteFunc(slices.Clone(left), func(x *change) bool { return x.reached })
+		left = slices.DeleteFunc(slices.Clone(left), func(x *rewrite) bool { return x.reached })
 	}
-	var left []*change
+	var left []*rewrite
 	for _, x := range list {
 		if x.reached {
 			left = append(left, x)
@@ -177,7 +177,7 @@ func (w *attempt) judge(list []*change) {
 			return
 		}
 		// All of them at once, and then one of each declaration.
-		var now []*change
+		var now []*rewrite
 		taken := map[string]bool{}
 		for _, x := range left {
 			if key := fmt.Sprint(x.path, x.decl); !x.alone {
@@ -194,11 +194,11 @@ func (w *attempt) judge(list []*change) {
 				w.before[e.key()] = true
 			}
 		}
-		doubt := map[*change]bool{}
+		doubt := map[*rewrite]bool{}
 		for _, e := range errs {
 			switch {
 			case w.before[e.key()]:
-			case len(e.by) == 1 || len(e.by) > 1 && !slices.ContainsFunc(e.by, func(x *change) bool { return !x.alone }):
+			case len(e.by) == 1 || len(e.by) > 1 && !slices.ContainsFunc(e.by, func(x *rewrite) bool { return !x.alone }):
 				for _, x := range e.by {
 					x.says = cmp.Or(x.says, e.message)
 				}
@@ -216,7 +216,7 @@ func (w *attempt) judge(list []*change) {
 				}
 			}
 		}
-		var again []*change
+		var again []*rewrite
 		for _, x := range left {
 			switch {
 			case x.says != "" && w.refused(x.path):
@@ -238,7 +238,7 @@ func (w *attempt) judge(list []*change) {
 
 // refused reports whether V finds something wrong in a file without any change, as when it is for
 // another platform.
-func (w *attempt) refused(path string) bool {
+func (w *trial) refused(path string) bool {
 	for key := range w.before {
 		if strings.HasPrefix(key, w.c.rel(path)+":") {
 			return true
@@ -247,7 +247,7 @@ func (w *attempt) refused(path string) bool {
 	return false
 }
 
-func (w *attempt) place(x *change) string {
+func (w *trial) place(x *rewrite) string {
 	return place(w.c, x.path, w.base.File(x.path).Lines(), x.Pos())
 }
 
@@ -255,18 +255,18 @@ func (w *attempt) place(x *change) string {
 type fault struct {
 	path, message string
 	line          int // in the file as it was
-	by            []*change
+	by            []*rewrite
 }
 
 func (f *fault) key() string { return fmt.Sprintf("%s:%d: %s", f.path, f.line, f.message) }
 
 // ask checks the program with some changes in it, or with what V cannot accept in their places.
-func (w *attempt) ask(why string, list []*change, none bool) (out []*fault) {
+func (w *trial) ask(why string, list []*rewrite, none bool) (out []*fault) {
 	defer w.spent(why, time.Now())
 	type piece struct {
 		syntax.Span
 		text string
-		of   *change
+		of   *rewrite
 	}
 	pieces := map[string][]piece{}
 	for _, x := range list {
@@ -284,7 +284,7 @@ func (w *attempt) ask(why string, list []*change, none bool) (out []*fault) {
 	copied := func(path string) string { return filepath.Join(w.root, filepath.FromSlash(w.c.rel(path))) }
 	type line struct {
 		was int
-		by  []*change
+		by  []*rewrite
 	}
 	lines := map[string][]line{} // of the files as they are written
 	for path, all := range pieces {
@@ -293,7 +293,7 @@ func (w *attempt) ask(why string, list []*change, none bool) (out []*fault) {
 		var b strings.Builder
 		at := []line{{}, {was: 1}}
 		was, from := 1, 0
-		write := func(text string, of *change, old bool) {
+		write := func(text string, of *rewrite, old bool) {
 			b.WriteString(text)
 			for i, part := range strings.SplitAfter(text, "\n") {
 				if i > 0 {
@@ -396,7 +396,7 @@ func expand(snippet string) string {
 }
 
 // fields accepts the name of each value that has one in a file.
-func (v *rewriter) fields(path, src string) (out []*change) {
+func (v *rewriter) fields(path, src string) (out []*rewrite) {
 	s := v.base.WithOpen(path, src, 1)
 	in := s.Check(path)
 	if in == nil {
@@ -444,7 +444,7 @@ func (v *rewriter) fields(path, src string) (out []*change) {
 
 // field accepts the name of an argument after its first letter. It returns nil if nothing else
 // is written.
-func (v *rewriter) field(s *cache.Snapshot, path, src string, a *syntax.Arg) *change {
+func (v *rewriter) field(s *cache.Snapshot, path, src string, a *syntax.Arg) *rewrite {
 	name := src[a.Name.Pos():a.Name.End()]
 	list := ide.Complete(s.WithEdited(s.File(path).Edited(a.Pos(), a.End(), name[:1]), 2), path, a.Pos()+1)
 	i := -1
@@ -473,12 +473,12 @@ func (v *rewriter) field(s *cache.Snapshot, path, src string, a *syntax.Arg) *ch
 		v.r.bad("the snippet and the text differ", place(v.c, path, s.File(path).Lines(), a.Pos()), "%s and %s", got, it.Insert)
 	}
 	typed := name[:list.Replace.Pos()-a.Pos()] // the @ of @type stays
-	return &change{what: "a field with its value", path: path, Span: a.Span, text: typed + it.Insert, none: name + ": vjudge_none", edits: it.Edits}
+	return &rewrite{what: "a field with its value", path: path, Span: a.Span, text: typed + it.Insert, none: name + ": vjudge_none", edits: it.Edits}
 }
 
 // expected accepts one of the values that are offered first, wherever a value is in a place for
 // which something may tell its type.
-func (v *rewriter) expected(path, src string) (out []*change) {
+func (v *rewriter) expected(path, src string) (out []*rewrite) {
 	s := v.base.WithOpen(path, src, 1)
 	in := s.Check(path)
 	if in == nil {
@@ -549,7 +549,7 @@ func valuesOf(n syntax.Node) (out []syntax.Expr) {
 
 // value accepts one of the first things that are offered in the place of x. Which one depends on
 // the place: half of the times, one of the first three.
-func (v *rewriter) value(s *cache.Snapshot, path, src string, x syntax.Expr) *change {
+func (v *rewriter) value(s *cache.Snapshot, path, src string, x syntax.Expr) *rewrite {
 	list := ide.Complete(s.WithEdited(s.File(path).Edited(x.Pos(), x.End(), ""), 2), path, x.Pos())
 	var fit []ide.Choice
 	if list != nil {
@@ -580,7 +580,7 @@ func (v *rewriter) value(s *cache.Snapshot, path, src string, x syntax.Expr) *ch
 		what = map[sema.Kind]string{sema.VarObj: "a variable", sema.ParamObj: "a variable", sema.FieldObj: "a field", sema.ConstObj: "a constant",
 			sema.GlobalObj: "a variable", sema.FnObj: "a call", sema.MethodObj: "a call", sema.EnumValueObj: "a value of an enum"}[it.Object().Kind]
 	}
-	return &change{what: what, path: path, Span: syntax.Span{P: int32(x.Pos()), E: int32(x.End())}, text: text, none: "vjudge_none", edits: it.Edits}
+	return &rewrite{what: what, path: path, Span: syntax.Span{P: int32(x.Pos()), E: int32(x.End())}, text: text, none: "vjudge_none", edits: it.Edits}
 }
 
 // note prints one of many things that are worth a look.

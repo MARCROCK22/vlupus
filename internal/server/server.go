@@ -51,6 +51,7 @@ type Server struct {
 	uris    map[string]string // how the editor writes the paths of open files
 	paths   map[string]string // the reverse
 	changed string            // the file edited last
+	opened  []string          // the files opened since diagnoseOnce looked
 	running map[string]context.CancelFunc
 	busy    int       // how many requests and diagnostics are being worked on
 	asked   time.Time // when the last request was over
@@ -86,6 +87,9 @@ type report struct {
 	file  *cache.File
 	diags []sema.Diag
 	snap  *cache.Snapshot // that it was made from
+	// closed tells that the file was closed after that, although it is open again. The
+	// editor may have forgotten what it was told.
+	closed bool
 	// library is what library said, which depends on the folders of the project.
 	library bool
 }
@@ -396,6 +400,7 @@ func (s *Server) notification(m *lsp.Message) {
 			if path, ok := pathOf(p.TextDocument.URI); ok {
 				s.mu.Lock()
 				s.uris[path], s.paths[p.TextDocument.URI] = p.TextDocument.URI, path
+				s.opened = append(s.opened, path)
 				s.mu.Unlock()
 				s.update(path, s.snap.WithOpen(path, p.TextDocument.Text, p.TextDocument.Version))
 			}
@@ -596,8 +601,15 @@ func (s *Server) quiet(useful func(now *cache.Snapshot) bool) bool {
 
 func (s *Server) diagnoseOnce() {
 	s.mu.Lock()
-	snap, first, roots := s.snap, s.changed, s.roots
+	snap, first, roots, opened := s.snap, s.changed, s.roots, s.opened
+	s.opened = nil
 	s.mu.Unlock()
+	for _, path := range opened {
+		if old, known := s.published[path]; known {
+			old.closed = true
+			s.published[path] = old
+		}
+	}
 	open := slices.DeleteFunc(snap.OpenFiles(), func(f *cache.File) bool { return !cache.IsSource(f.Path) })
 	for path := range s.published {
 		if !slices.ContainsFunc(open, func(f *cache.File) bool { return f.Path == path }) {
@@ -622,7 +634,8 @@ func (s *Server) diagnoseOnce() {
 		}
 		old, known := s.published[f.Path]
 		foreign := library(snap.Config, roots, f.Path)
-		if known && f.Path != first && old.library == foreign && snap.Alike(old.snap, f.Path) {
+		told := known && !old.closed
+		if told && f.Path != first && old.library == foreign && snap.Alike(old.snap, f.Path) {
 			old.snap = snap // the other one can go
 			s.published[f.Path] = old
 			continue
@@ -634,8 +647,8 @@ func (s *Server) diagnoseOnce() {
 		if s.guard("diagnostics of "+f.Path, func() { diags = ide.Diagnostics(snap, f.Path) }) && foreign {
 			diags = slices.DeleteFunc(diags, func(d sema.Diag) bool { return d.Code != "syntax" })
 		}
-		s.published[f.Path] = report{f, diags, snap, foreign}
-		if known && f.Path != first && (old.file == f || old.file.Text() == f.Text()) && slices.Equal(old.diags, diags) {
+		s.published[f.Path] = report{file: f, diags: diags, snap: snap, library: foreign}
+		if told && f.Path != first && (old.file == f || old.file.Version == f.Version && old.file.Text() == f.Text()) && slices.Equal(old.diags, diags) {
 			continue
 		}
 		s.publish(f.Path, f, diags)

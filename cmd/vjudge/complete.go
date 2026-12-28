@@ -53,14 +53,14 @@ func init() {
 				r.bad("unreadable", c.rel(path), "%v", err)
 				return
 			}
-			(&typist{c: c, r: r, path: path, base: base, s: base.WithOpen(path, string(src), 1)}).file(pieces[path])
+			(&retyper{c: c, r: r, path: path, base: base, s: base.WithOpen(path, string(src), 1)}).file(pieces[path])
 		})
 		return nil
 	}
 }
 
-// typist writes again each name of a file.
-type typist struct {
+// retyper writes again each name of a file.
+type retyper struct {
 	c    *corpus
 	r    *report
 	path string
@@ -81,7 +81,7 @@ type usedName struct {
 }
 
 // file writes the names of some pieces of the file.
-func (t *typist) file(pieces []bool) {
+func (t *retyper) file(pieces []bool) {
 	t.right, t.skip, t.news = map[string]int{}, map[string]int{}, map[string]bool{}
 	t.in = t.s.Check(t.path)
 	if t.in == nil {
@@ -133,7 +133,7 @@ var (
 )
 
 // names lists the names under n that somebody has to choose, and counts the others.
-func (t *typist) names(n, parent syntax.Node, out *[]usedName) {
+func (t *retyper) names(n, parent syntax.Node, out *[]usedName) {
 	src := t.in.Unit.File.Src
 	switch n := n.(type) {
 	case *syntax.Ident:
@@ -183,7 +183,7 @@ func (t *typist) names(n, parent syntax.Node, out *[]usedName) {
 
 // attribute lists the names in @[...] that V knows: those of the attributes and, after an
 // if, those of the flags. The structs that declare others are nodes.
-func (t *typist) attribute(n *syntax.Attr, out *[]usedName) {
+func (t *retyper) attribute(n *syntax.Attr, out *[]usedName) {
 	src := t.in.Unit.File.Src
 	first, cond := true, false // at the beginning of one, in the condition of one
 	for _, at := range attributeWords.FindAllStringIndex(n.Text(src), -1) {
@@ -247,7 +247,7 @@ func isNew(id *syntax.Ident, in syntax.Node) bool {
 
 // declares reports whether id, which could be the name of something that is there, declares it:
 // a named variant and what a pattern takes from it, or a field of a struct without a name.
-func (t *typist) declares(id *syntax.Ident, in syntax.Node) bool {
+func (t *retyper) declares(id *syntax.Ident, in syntax.Node) bool {
 	switch in.(type) {
 	case *syntax.TypeDecl, *syntax.Call, *syntax.Arg:
 		u := t.in.UseAt(id.Pos())
@@ -257,7 +257,7 @@ func (t *typist) declares(id *syntax.Ident, in syntax.Node) bool {
 }
 
 // judge types n again.
-func (t *typist) judge(n usedName, right, skip map[string]int) {
+func (t *retyper) judge(n usedName, right, skip map[string]int) {
 	src := t.in.Unit.File.Src
 	what := strings.TrimPrefix(fmt.Sprintf("%T", n.in), "*syntax.")
 	where := place(t.c, t.path, t.s.File(t.path).Lines(), n.Pos())
@@ -359,7 +359,7 @@ const againOf = 1000
 var basicNames = sema.BasicNames()
 
 // given tells how a name that V has without a declaration is offered, 0 if it is another.
-func (t *typist) given(n usedName) (kind ide.ItemKind, detail string) {
+func (t *retyper) given(n usedName) (kind ide.ItemKind, detail string) {
 	switch p := n.in.(type) {
 	case *syntax.Attr:
 		if t.c.attributes()[n.Name] {
@@ -403,7 +403,7 @@ func (t *typist) given(n usedName) (kind ide.ItemKind, detail string) {
 
 // undeclared tells why nobody can know the name n, if it is so: V does not know it either,
 // or that is what happens to the value that has it.
-func (t *typist) undeclared(n usedName, u *sema.Use) string {
+func (t *retyper) undeclared(n usedName, u *sema.Use) string {
 	if p, ok := n.in.(*syntax.ImportDecl); ok {
 		for _, im := range t.in.Unit.Imports {
 			if im.Decl == p && t.in.World.Package(t.in.World.Resolve(t.in.Unit, im.Path)) == nil && !t.beside(im.Path) {
@@ -462,7 +462,7 @@ func (t *typist) undeclared(n usedName, u *sema.Use) string {
 }
 
 // beside reports whether a file next to this one says that it is of the module.
-func (t *typist) beside(module string) bool {
+func (t *retyper) beside(module string) bool {
 	files, _ := filepath.Glob(filepath.Join(filepath.Dir(t.path), "*.v"))
 	return slices.ContainsFunc(files, func(p string) bool {
 		src, _ := os.ReadFile(p)
@@ -471,7 +471,7 @@ func (t *typist) beside(module string) bool {
 }
 
 // refused tells if V refuses the line of a place, in the answers that its own tests have.
-func (t *typist) refused(where string) string {
+func (t *retyper) refused(where string) string {
 	line := "\n" + where[:strings.LastIndexByte(where, ':')+1]
 	for p := t.path; strings.Contains(p, "/checker/tests/"); p = filepath.Dir(p) {
 		if out, err := os.ReadFile(strings.TrimSuffix(p, ".v") + ".out"); err == nil {
@@ -485,7 +485,7 @@ func (t *typist) refused(where string) string {
 
 // lostValue is lost for what says which enum the value n is of: what it is compared with, or
 // what takes it.
-func (t *typist) lostValue(n usedName) (why string) {
+func (t *retyper) lostValue(n usedName) (why string) {
 	for _, x := range slices.Backward(t.in.Unit.File.PathTo(n.Pos())) {
 		switch x := x.(type) {
 		case *syntax.Binary:
@@ -513,7 +513,7 @@ var otherBuiltins = regexp.MustCompile(`^vlib/builtin/(js|wasm|\w+_bare)/`)
 
 // unbuilt tells if V leaves out the code at off when it builds for this platform without
 // flags. Then it says nothing about what is there.
-func (t *typist) unbuilt(off int) string {
+func (t *retyper) unbuilt(off int) string {
 	const why = "a name that is not known in code that V leaves out here: for other platforms or flags"
 	target, file := t.s.Config.Target.Usual(), strings.Replace(filepath.Base(t.path), "_test.", ".", 1)
 	if otherBuiltins.MatchString(t.c.rel(t.path)) || filepath.Ext(file) == ".v" && len(target.Sources([]string{file})) == 0 {
@@ -528,7 +528,7 @@ func (t *typist) unbuilt(off int) string {
 		for _, x := range path[i-1].(*syntax.If).Branches {
 			is := project.Yes
 			if x.Cond != nil {
-				is = asked(x.Cond, target)
+				is = condition(x.Cond, target)
 			}
 			if is == project.Yes && x != b || is == project.No && x == b {
 				return why
@@ -541,8 +541,8 @@ func (t *typist) unbuilt(off int) string {
 	return ""
 }
 
-// asked answers the condition of a $if.
-func asked(x syntax.Expr, t project.Target) project.Truth {
+// condition answers the condition of a $if.
+func condition(x syntax.Expr, t project.Target) project.Truth {
 	not := map[project.Truth]project.Truth{project.Yes: project.No, project.No: project.Yes}
 	switch x := x.(type) {
 	case *syntax.Ident:
@@ -552,13 +552,13 @@ func asked(x syntax.Expr, t project.Target) project.Truth {
 			return t.Defined(id.Name)
 		}
 	case *syntax.Paren:
-		return asked(x.X, t)
+		return condition(x.X, t)
 	case *syntax.Unary:
-		if is, ok := not[asked(x.X, t)]; ok && x.Op == syntax.Not {
+		if is, ok := not[condition(x.X, t)]; ok && x.Op == syntax.Not {
 			return is
 		}
 	case *syntax.Binary:
-		a, b := asked(x.X, t), asked(x.Y, t)
+		a, b := condition(x.X, t), condition(x.Y, t)
 		switch {
 		case x.Op == syntax.AndAnd && (a == project.No || b == project.No):
 			return project.No
@@ -572,7 +572,7 @@ func asked(x syntax.Expr, t project.Target) project.Truth {
 }
 
 // elsewhere tells if x has name only in files that V does not build.
-func (t *typist) elsewhere(x syntax.Expr, name string) string {
+func (t *retyper) elsewhere(x syntax.Expr, name string) string {
 	typ := t.in.TypeOf(x)
 	if is, ok := sema.AsType(typ); ok {
 		typ = is
@@ -599,7 +599,7 @@ const notThere = "a module that is not there"
 const onlyOthers = "a name that only other platforms or flags have"
 
 // lost follows x to the name that nobody knows and tells what is the matter with it.
-func (t *typist) lost(x syntax.Expr, steps int) string {
+func (t *retyper) lost(x syntax.Expr, steps int) string {
 	if x == nil || steps > 50 {
 		return ""
 	}
@@ -640,7 +640,7 @@ func (t *typist) lost(x syntax.Expr, steps int) string {
 		}
 		if in := u.Obj.Unit; in != nil && in != t.in.Unit && (u.Obj.Kind == sema.ConstObj || u.Obj.Kind == sema.FnObj) {
 			if other := t.s.Check(in.Path); other != nil {
-				return (&typist{c: t.c, r: t.r, path: in.Path, s: t.s, in: other}).made(u.Obj, steps)
+				return (&retyper{c: t.c, r: t.r, path: in.Path, s: t.s, in: other}).made(u.Obj, steps)
 			}
 		}
 		return t.made(u.Obj, steps)
@@ -725,7 +725,7 @@ func (t *typist) lost(x syntax.Expr, steps int) string {
 }
 
 // made is lost for what the variable or the constant o of the file was made with.
-func (t *typist) made(o *sema.Object, steps int) string {
+func (t *retyper) made(o *sema.Object, steps int) string {
 	path := t.in.Unit.File.PathTo(o.Span.Pos())
 	for i := len(path) - 1; i >= 0; i-- {
 		switch d := path[i].(type) {
@@ -757,7 +757,7 @@ func (t *typist) made(o *sema.Object, steps int) string {
 }
 
 // ending is lost for the value that a block gives.
-func (t *typist) ending(b *syntax.Block, steps int) string {
+func (t *retyper) ending(b *syntax.Block, steps int) string {
 	if b == nil || len(b.Stmts) == 0 {
 		return ""
 	}
@@ -775,7 +775,7 @@ func (t *typist) ending(b *syntax.Block, steps int) string {
 }
 
 // absent tells why nothing that the file sees has a name for V here.
-func (t *typist) absent(name string) string {
+func (t *retyper) absent(name string) string {
 	if t.news[name] || implied[name] {
 		return ""
 	}
@@ -788,7 +788,7 @@ func (t *typist) absent(name string) string {
 
 // missing tells why own and the modules in dirs do not have a name for V here: only files that
 // it does not build declare it, or none.
-func (t *typist) missing(name string, own *sema.Package, dirs ...string) string {
+func (t *retyper) missing(name string, own *sema.Package, dirs ...string) string {
 	seen, hidden := []*sema.Package{own}, []*sema.Package{}
 	for _, dir := range dirs {
 		seen, hidden = append(seen, t.in.World.Package(dir)), append(hidden, t.in.World.Hidden(dir))
@@ -806,7 +806,7 @@ func (t *typist) missing(name string, own *sema.Package, dirs ...string) string 
 // implied are the names that V gives without a declaration.
 var implied = map[string]bool{"it": true, "a": true, "b": true, "err": true, "index": true, "init": true, "len": true, "cap": true}
 
-func (t *typist) namesOf(p *sema.Package) map[string]bool {
+func (t *retyper) namesOf(p *sema.Package) map[string]bool {
 	if names, ok := t.c.names.Load(p); ok {
 		return names.(map[string]bool)
 	}
@@ -836,7 +836,7 @@ func (t *typist) namesOf(p *sema.Package) map[string]bool {
 }
 
 // ask completes n when the first letters of it are typed.
-func (t *typist) ask(n usedName, letters int) *ide.Completion {
+func (t *retyper) ask(n usedName, letters int) *ide.Completion {
 	off := n.Pos() + letters
 	if off == n.End() {
 		return ide.Complete(t.s, t.path, off)
@@ -845,7 +845,7 @@ func (t *typist) ask(n usedName, letters int) *ide.Completion {
 }
 
 // askAgain is ask without what is known of the file before the edit.
-func (t *typist) askAgain(n usedName, letters int) *ide.Completion {
+func (t *retyper) askAgain(n usedName, letters int) *ide.Completion {
 	src, off := t.in.Unit.File.Src, n.Pos()+letters
 	return ide.Complete(t.base.WithOpen(t.path, src[:off]+src[n.End():], 2), t.path, off)
 }
@@ -880,7 +880,7 @@ var kinds = map[sema.Kind]struct {
 
 // canBe reports whether a value of type whole, which is an option, a sum type or an interface,
 // can be known to have the type typ.
-func (t *typist) canBe(whole, typ sema.Type, depth int) bool {
+func (t *retyper) canBe(whole, typ sema.Type, depth int) bool {
 	name := func(typ sema.Type) string { return strings.TrimLeft(sema.Format(typ, t.in.Pkg), "&") }
 	if o, ok := whole.(*sema.Option); ok && says(name(typ), name(o.Elem)) {
 		return true
@@ -899,7 +899,7 @@ func (t *typist) canBe(whole, typ sema.Type, depth int) bool {
 }
 
 // compare checks that one of the items says what the name is, with its documentation.
-func (t *typist) compare(n usedName, u *sema.Use, found []*ide.Item, stage, what, where string, right, skip map[string]int) {
+func (t *retyper) compare(n usedName, u *sema.Use, found []*ide.Item, stage, what, where string, right, skip map[string]int) {
 	k := kinds[u.Obj.Kind]
 	details := []string{k.detail}
 	format := func(typ sema.Type) string { return sema.Format(sema.Settled(typ), t.in.Pkg) }
@@ -964,7 +964,12 @@ func (t *typist) compare(n usedName, u *sema.Use, found []*ide.Item, stage, what
 	}
 	plain := func(doc string) string { return strings.Join(strings.Fields(fence.ReplaceAllString(doc, " ")), " ") }
 	doc := plain(docAbove(u.Obj))
-	if !slices.ContainsFunc(found, func(it *ide.Item) bool { return doc == "" || plain(it.Doc()) == doc }) {
+	if !slices.ContainsFunc(found, func(it *ide.Item) bool {
+		if o := it.Object(); o != nil && o.Unit != nil && !t.in.World.Target.Fits(filepath.Base(o.Unit.Path)) {
+			return plain(it.Doc()) == plain(docAbove(o)) // what the platform of the code has with that name
+		}
+		return doc == "" || plain(it.Doc()) == doc
+	}) {
 		t.r.bad("documentation: "+what, where, "it is %q, not %q", found[i].Doc(), doc)
 		return
 	}

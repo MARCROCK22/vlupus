@@ -157,14 +157,14 @@ func (o *offers) program(p bundle, root string) {
 			o.r.bad("no analysis", o.c.rel(path), "")
 			continue
 		}
-		write := func(w *written, f func(*asker)) {
+		write := func(w *written, f func(*chooser)) {
 			w.files[path] = string(src)
-			f(&asker{w: w, path: path, s: s, file: in.Unit.File, flags: strings.Fields(p.flags)})
+			f(&chooser{w: w, path: path, s: s, file: in.Unit.File, flags: strings.Fields(p.flags)})
 		}
-		write(uses, (*asker).places)
+		write(uses, (*chooser).places)
 		if i == 0 && o.c.hash(path)/o.c.parts/programsOf%importsOf == 0 {
-			write(adds, (*asker).adds)
-			write(paths, (*asker).paths)
+			write(adds, (*chooser).adds)
+			write(paths, (*chooser).paths)
 		}
 	}
 	o.mu.Lock()
@@ -177,8 +177,8 @@ func (o *offers) program(p bundle, root string) {
 	}
 }
 
-// asker chooses the lines of a file.
-type asker struct {
+// chooser chooses the lines of a file.
+type chooser struct {
 	w     *written
 	path  string
 	s     *cache.Snapshot
@@ -189,14 +189,14 @@ type asker struct {
 }
 
 // ask completes at the ¦ of code that is written at the place.
-func (f *asker) ask(code string) *ide.Completion {
+func (f *chooser) ask(code string) *ide.Completion {
 	before, after, _ := strings.Cut(code, "¦")
 	s := f.s.WithEdited(f.s.File(f.path).Edited(f.at, f.at, "\n"+before+after+"\n"), 2)
 	return ide.Complete(s, f.path, f.at+1+len(before))
 }
 
 // all is what ask gives, or what it gives after each letter if there is more.
-func (f *asker) all(code string) (out []ide.Choice) {
+func (f *chooser) all(code string) (out []ide.Choice) {
 	list := f.ask(code)
 	if list == nil || !list.Partial {
 		if list != nil {
@@ -219,7 +219,7 @@ func (f *asker) all(code string) (out []ide.Choice) {
 }
 
 // use adds a line for something that is offered.
-func (f *asker) use(what, form, name, wrap string, it ide.Choice) {
+func (f *chooser) use(what, form, name, wrap string, it ide.Choice) {
 	seen := form + "\n" + name
 	if what == afterDot || what == aVariable { // it is another one elsewhere
 		seen += strconv.Itoa(f.at)
@@ -233,7 +233,7 @@ func (f *asker) use(what, form, name, wrap string, it ide.Choice) {
 
 // doubtful reports whether V may be right in not having o, for it builds the program with other
 // flags than the server, which does not know them.
-func (f *asker) doubtful(o *sema.Object) bool {
+func (f *chooser) doubtful(o *sema.Object) bool {
 	if o == nil || o.Unsure || o.Unit == nil || o.Pkg == nil {
 		return o != nil && o.Unsure
 	}
@@ -271,12 +271,12 @@ func (f *asker) doubtful(o *sema.Object) bool {
 	return flag != "" && given[flag] == absent || !v.Fits(name) && in.World.Target.Fits(name)
 }
 
-func (f *asker) probe(what, form, name, wrap string) *probe {
+func (f *chooser) probe(what, form, name, wrap string) *probe {
 	return &probe{what: what, path: f.path, where: place(f.w.o.c, f.path, f.s.File(f.path).Lines(), f.at), at: f.at, form: form, name: name, wrap: wrap}
 }
 
 // nothing uses like name something that does not exist. There is one for each form.
-func (f *asker) nothing(form, name, wrap string) *probe {
+func (f *chooser) nothing(form, name, wrap string) *probe {
 	fake := "vjudge_none%d"
 	if name != "" && name[0] >= 'A' && name[0] <= 'Z' && form != anyValue {
 		fake = "VjudgeNone%d"
@@ -299,7 +299,7 @@ func inserted(it ide.Choice) string {
 }
 
 // member uses something of x, "" if it is a name by itself.
-func (f *asker) member(what, x string, it ide.Choice) {
+func (f *chooser) member(what, x string, it ide.Choice) {
 	name := inserted(it)
 	switch it.Kind {
 	case ide.KindField, ide.KindVariable, ide.KindConstant, ide.KindEnumMember:
@@ -325,7 +325,7 @@ func (f *asker) member(what, x string, it ide.Choice) {
 
 // places asks at some blocks of the functions of the file, before their last statement:
 // that is where most is declared.
-func (f *asker) places() {
+func (f *chooser) places() {
 	var all []int
 	add := func(b *syntax.Block) {
 		if b == nil || len(b.Stmts) == 0 {
@@ -417,7 +417,7 @@ func (f *asker) places() {
 }
 
 // conditional reports whether an import is in an $if.
-func (f *asker) conditional(d *syntax.ImportDecl) bool {
+func (f *chooser) conditional(d *syntax.ImportDecl) bool {
 	return slices.ContainsFunc(f.file.Decls, func(x syntax.Stmt) bool {
 		_, is := x.(*syntax.ComptimeIfDecl)
 		return is && x.Pos() <= d.Pos() && d.End() <= x.End()
@@ -435,7 +435,7 @@ func sortOf(typ string) string {
 	return typ
 }
 
-func (f *asker) first(what string) bool {
+func (f *chooser) first(what string) bool {
 	if f.w.seen[what] {
 		return false
 	}
@@ -443,7 +443,7 @@ func (f *asker) first(what string) bool {
 	return true
 }
 
-func (f *asker) module(name string) {
+func (f *chooser) module(name string) {
 	for _, it := range f.all("_ = " + name + ".¦") {
 		f.member("of a module", name+".", it)
 		switch it.Kind {
@@ -456,7 +456,7 @@ func (f *asker) module(name string) {
 }
 
 // literal uses the fields of the struct o.
-func (f *asker) literal(name string, o *sema.Object) {
+func (f *chooser) literal(name string, o *sema.Object) {
 	if !f.first("literal " + name) {
 		return
 	}
@@ -474,7 +474,7 @@ func (f *asker) literal(name string, o *sema.Object) {
 }
 
 // enum uses the values of the enum o, with its name and without.
-func (f *asker) enum(name string, o *sema.Object) {
+func (f *chooser) enum(name string, o *sema.Object) {
 	if !f.first("enum " + name) {
 		return
 	}
@@ -496,7 +496,7 @@ func (f *asker) enum(name string, o *sema.Object) {
 }
 
 // adds uses what comes with an import of its module.
-func (f *asker) adds() {
+func (f *chooser) adds() {
 	i := slices.IndexFunc(f.file.Decls, func(d syntax.Stmt) bool {
 		fn, ok := d.(*syntax.FnDecl)
 		return ok && fn.Body != nil && len(fn.Body.Stmts) > 0
@@ -545,7 +545,7 @@ func (f *asker) adds() {
 }
 
 // paths uses the paths and the symbols that an import can have.
-func (f *asker) paths() {
+func (f *chooser) paths() {
 	list := slices.DeleteFunc(slices.Clone(f.file.Imports), f.conditional)
 	n := len(list)
 	if n == 0 {

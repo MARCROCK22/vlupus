@@ -13,3 +13,4 @@
 ^a parameter\tvlib/v/tests/generics/generic_function_callable_shadow_test\.v:.*\tV says callback\(x int\) \?bool	callback is what was given a line before, fn (value string) string: V describes a variable of another function
 ^the number of parameters\tvlib/builtin/map_d_v3_backend\.v:.*\tV says new_dense_array\(key_bytes int, value_bytes int\)	the file is for another flag and declares its own, with the four that the line gives: V describes that of map.v
 ^nothing is shown\tvlib/builtin/linux_bare/old/\.checks/string/string\.v:.*\tV says string\.clone\(\)	nothing that the file sees declares i64_str(), and V refuses the calls of it: it takes it for (i64) str()
+^nothing is shown\tvlib/builtin/ownership_notd_ownership\.v:.*\tV says OwnershipDrop\.drop\(\)	the interface is in a file for programs without v3_backend, which every program has: V reads it only when it is asked about the folder of builtin

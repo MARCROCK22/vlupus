@@ -65,7 +65,7 @@ func isPiece(it ide.Choice) bool { return it.Kind == ide.KindSnippet }
 
 // piece writes a text in the place of a piece of a file and takes one of the items that keep wants.
 // It returns nil if there is none.
-func (v *rewriter) piece(s *cache.Snapshot, path, src string, at syntax.Span, text string, keep func(ide.Choice) bool) *change {
+func (v *rewriter) piece(s *cache.Snapshot, path, src string, at syntax.Span, text string, keep func(ide.Choice) bool) *rewrite {
 	h := int(v.c.hash(fmt.Sprint(path, ":", at.P)))
 	now, list, found := v.typed(s, path, src, at, text, keep)
 	if len(found) == 0 {
@@ -85,11 +85,11 @@ func (v *rewriter) piece(s *cache.Snapshot, path, src string, at syntax.Span, te
 		next, others := v.accepted(now, list, found[h%min(3, len(found))], at.Pos(), at.Pos()+len(text))
 		text, edits = next, append(edits, others...)
 	}
-	return &change{what: what, path: path, Span: at, text: text, edits: edits}
+	return &rewrite{what: what, path: path, Span: at, text: text, edits: edits}
 }
 
 // postfixes takes one of the pieces of code that follow a value and a dot.
-func (v *rewriter) postfixes(path, src string) (out []*change) {
+func (v *rewriter) postfixes(path, src string) (out []*rewrite) {
 	s := v.base.WithOpen(path, src, 1)
 	in := s.Check(path)
 	if in == nil {
@@ -134,7 +134,7 @@ func (v *rewriter) postfixes(path, src string) (out []*change) {
 }
 
 // statements takes one of those that are offered in the place of others, and after them.
-func (v *rewriter) statements(path, src string) (out []*change) {
+func (v *rewriter) statements(path, src string) (out []*rewrite) {
 	s := v.base.WithOpen(path, src, 1)
 	in := s.Check(path)
 	if in == nil {

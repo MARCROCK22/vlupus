@@ -178,10 +178,10 @@ func (w *World) OtherMembers(pkg *Package, unit *Unit, t Type, static bool, ther
 	}
 	seen := map[string]bool{}
 	for _, m := range have(pkg, unit, t) {
-		seen[m.Name] = true
+		seen[m.Name] = m.Obj == nil || there(m.Obj)
 	}
 	add := func(m Member) {
-		if !seen[m.Name] && (m.Obj == nil || unit.Sees(w, pkg, t, m.Obj)) {
+		if !seen[m.Name] && (m.Obj == nil || there(m.Obj) && unit.Sees(w, pkg, t, m.Obj)) {
 			seen[m.Name] = true
 			out = append(out, m)
 		}
@@ -193,9 +193,12 @@ func (w *World) OtherMembers(pkg *Package, unit *Unit, t Type, static bool, ther
 		}
 		here := e.at(h.Key)
 		h.methodsOf(recv, func(o *Object) {
-			if here == nil || here.method(recv, o.Name) == nil { // or V does not have it for this type
-				add(e.methodMember(o, nil))
+			if here != nil {
+				if own := here.method(recv, o.Name); own != nil && there(own) {
+					return // V does not have it for this type
+				}
 			}
+			add(e.methodMember(o, nil))
 		})
 		var own *Object // what t is here, whose members are known
 		if here != nil {

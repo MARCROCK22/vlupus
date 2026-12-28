@@ -12,3 +12,8 @@ values 8
 values-expected 8
 values-postfix 8
 values-statements 8
+session-edits 72
+session-cross 24
+session-disk 24
+session-breaks 16
+session 56
