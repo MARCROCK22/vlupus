@@ -50,9 +50,12 @@ func (v compiler) check(t project.Target, what string, flags ...string) checking
 	if t.Define != "" {
 		args = append(args, "-d", t.Define)
 	}
+	env := append(os.Environ(), "VCOLORS=never", "VJOBS=1", "VMODULES="+filepath.Join(v.root, "none"))
 	if t.Define == "ownership" {
-		v.owner.Do(func() { // which takes longer than any check
-			exec.Command(filepath.Join(v.root, "v"), "-d", t.Define, "-check", filepath.Join(v.root, "examples", "hello_world.v")).Run()
+		v.owner.Do(func() { // which takes longer than any check, and needs all of its modules checked
+			cmd := exec.Command(filepath.Join(v.root, "v"), "-d", t.Define, "-check", filepath.Join(v.root, "examples", "hello_world.v"))
+			cmd.Env = env
+			cmd.Run()
 		})
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
@@ -60,7 +63,7 @@ func (v compiler) check(t project.Target, what string, flags ...string) checking
 	cmd := exec.CommandContext(ctx, filepath.Join(v.root, "v"), append(append(args, flags...), what)...)
 	cmd.Dir = v.root
 	// The bodies of the modules that it imports could only have something wrong themselves.
-	cmd.Env = append(os.Environ(), "V_CHECK_SELECTED_FILES_ONLY=1", "VCOLORS=never", "VJOBS=1", "VMODULES="+filepath.Join(v.root, "none"))
+	cmd.Env = append(env, "V_CHECK_SELECTED_FILES_ONLY=1")
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
 	start := time.Now()
