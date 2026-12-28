@@ -47,9 +47,9 @@ func (n *namesOf) silent(a answer, ours spot, bad func(string)) {
 	case ours.path != "" && is:
 		n.skip(n.quiet+" and several types have that member: "+n.around(a.off), a)
 	case ours.path != "" && sure:
-		bad("another, and "+n.quiet)
+		bad("another, and " + n.quiet)
 	case ours.path != "":
-		bad("not a declaration of that name, and "+n.quiet)
+		bad("not a declaration of that name, and " + n.quiet)
 	case n.inside(path, a):
 		n.skip("neither knows the names in "+strings.TrimPrefix(foreign(path, a.name), "words of "), a)
 	case foreign(path, a.name) != "":
@@ -57,7 +57,7 @@ func (n *namesOf) silent(a answer, ours spot, bad func(string)) {
 	case len(could) == 0:
 		n.r.ok("neither says anything: nothing that it could be is declared", 1)
 	case sure:
-		bad("nothing, and "+n.quiet)
+		bad("nothing, and " + n.quiet)
 	default:
 		n.skip("neither knows what the name before it is: "+n.around(a.off), a)
 	}
