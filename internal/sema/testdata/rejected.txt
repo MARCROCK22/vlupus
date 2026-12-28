@@ -1234,6 +1234,17 @@ fn main() {
 	x := nothing // ERROR undefined name `nothing`
 	println(x == ?int(7))
 }
+-- or_last_line.v --
+fn f() !int {
+	return 1
+}
+
+fn main() {
+	x := f() or {
+		println('a') // ERROR this `or` block must end with a value of type `int`, or leave with `return`, `continue`, `break` or `panic()`
+	}
+	println(x)
+}
 -- propagate_wrong_call.v --
 fn f(n int) string {
 	return 'a'

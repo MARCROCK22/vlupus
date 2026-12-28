@@ -1098,7 +1098,11 @@ func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
 		return inner // the block handles the value that is matched
 	}
 	if !ends && known(inner) && !isVoid(inner) && !c.isVoidish(x.X) && bt == Void {
-		c.errorf(x.Body, "or-value", "this `or` block must end with a value of type `"+c.fmt(settle(inner))+"`, or leave with `return`, `continue`, `break` or `panic()`")
+		at := syntax.Node(x.Body)
+		if n := len(x.Body.Stmts); n > 0 {
+			at = x.Body.Stmts[n-1]
+		}
+		c.errorf(at, "or-value", "this `or` block must end with a value of type `"+c.fmt(settle(inner))+"`, or leave with `return`, `continue`, `break` or `panic()`")
 	}
 	if !ends && inner != nil && inner != Void && bt != nil && len(x.Body.Stmts) > 0 {
 		last := x.Body.Stmts[len(x.Body.Stmts)-1]
