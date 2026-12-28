@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"runtime"
 	"slices"
+	"sort"
 	"strings"
 	"sync"
 
@@ -459,19 +460,19 @@ func (t *tester) look(list []*copied, ask asker, known func(said) bool) (checked
 func changed(src string, edits []ide.Edit) (string, func(off int) int) {
 	var b strings.Builder
 	at := 0
-	for _, e := range edits {
+	after := make([]int, len(edits)+1) // where what follows so many edits begins
+	for i, e := range edits {
 		b.WriteString(src[at:e.Span.P] + e.New)
 		at = e.Span.End()
+		after[i+1] = b.Len()
 	}
 	b.WriteString(src[at:])
 	return b.String(), func(off int) int {
-		moved := off
-		for _, e := range edits {
-			if e.Span.End() <= off {
-				moved += len(e.New) - (e.Span.End() - e.Span.Pos())
-			}
+		n := sort.Search(len(edits), func(i int) bool { return edits[i].Span.End() > off })
+		if n == 0 {
+			return off
 		}
-		return moved
+		return after[n] + off - edits[n-1].Span.End()
 	}
 }
 

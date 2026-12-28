@@ -6,6 +6,7 @@ import (
 	"maps"
 	"regexp"
 	"slices"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -480,10 +481,12 @@ func (j *fixing) repair(x *round) {
 	src := f.Text()
 	slices.SortFunc(x.all, func(a, b damage) int { return a.edits[0].Span.Pos() - b.edits[0].Span.Pos() })
 	var edits []ide.Edit
-	own := make([][]ide.Edit, len(x.all)) // as compose writes them
+	own := map[ide.Edit]int{} // whose damage each one is, as compose writes them
 	for i, d := range x.all {
 		edits = append(edits, d.edits...)
-		own[i] = compose(src, d.edits, nil)
+		for _, e := range compose(src, d.edits, nil) {
+			own[e] = i
+		}
 	}
 	text, before := src, j.s
 	if !x.full {
@@ -498,25 +501,25 @@ func (j *fixing) repair(x *round) {
 		known[d.Code+d.Msg]++
 	}
 	// Which damage causes a problem? One in the same lines, or in the same function.
-	cause := func(p sema.Diag) (i int, sure bool) {
-		at := p.Span.Pos()
-		if !x.near {
-			if len(x.all) == 1 {
-				return 0, true
-			}
-			i = slices.IndexFunc(x.all, func(d damage) bool { return moved(d.in.Pos()) <= at && at <= moved(d.in.End()) })
-			return i, i >= 0
+	places := make([]stretch, len(x.all))
+	for i, d := range x.all {
+		places[i] = stretch{d.in.Pos(), d.in.End() + 1}
+		if x.near {
+			places[i] = stretchOf(src, d.edits)
 		}
-		i = -1
-		for k, d := range x.all {
-			lines := stretchOf(src, d.edits)
-			from, to := moved(lines.from), moved(lines.to)
-			if from <= at && at < to {
-				return k, true
-			}
-			if from <= at && at <= moved(d.in.End()) {
-				i = k
-			}
+		places[i] = stretch{moved(places[i].from), moved(places[i].to)}
+	}
+	cause := func(p sema.Diag) (i int, sure bool) {
+		if len(x.all) == 1 && !x.near {
+			return 0, true
+		}
+		at := p.Span.Pos()
+		i = sort.Search(len(places), func(i int) bool { return places[i].from > at }) - 1
+		switch {
+		case i >= 0 && at < places[i].to:
+			return i, true
+		case i < 0 || !x.near || at > moved(x.all[i].in.End()):
+			return -1, false
 		}
 		return i, false
 	}
@@ -566,11 +569,10 @@ func (j *fixing) repair(x *round) {
 				}
 			}
 			here = compose(src, edits, here)
-			for k, other := range own { // the rest of the damage stays as it was
-				if k != i {
-					here = slices.DeleteFunc(here, func(e ide.Edit) bool { return slices.Contains(other, e) })
-				}
-			}
+			here = slices.DeleteFunc(here, func(e ide.Edit) bool { // the rest of the damage stays as it was
+				k, ok := own[e]
+				return ok && k != i
+			})
 			if len(here) > 0 {
 				t.edits[x.path] = here
 			}
