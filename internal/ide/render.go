@@ -56,7 +56,7 @@ func (v *view) describe(o *sema.Object, t sema.Type) string {
 		}
 		return s
 	case *syntax.ConstSpec:
-		s := "const " + o.Name
+		s := "const " + qualified(d.Lang, d.Name)
 		if typ != "" {
 			s += " " + typ
 		}
@@ -67,7 +67,7 @@ func (v *view) describe(o *sema.Object, t sema.Type) string {
 		}
 		return s
 	case *syntax.GlobalSpec:
-		return "__global " + o.Name + " " + typ
+		return "__global " + qualified(d.Lang, d.Name) + " " + typ
 	case *syntax.Field:
 		s := o.Name + " " + typ
 		if d.Default != nil {

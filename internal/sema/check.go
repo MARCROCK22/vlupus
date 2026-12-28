@@ -124,6 +124,7 @@ type fnInfo struct {
 	main bool // main and tests may propagate errors, and so may the functions in them
 	recv Type // the receiver of a generic method
 	body []syntax.Stmt
+	own  []*syntax.Ident // its type parameters, without those of the receiver
 }
 
 type checker struct {
@@ -316,6 +317,9 @@ func (c *checker) topLevel(stmts []syntax.Stmt) {
 				c.guarded(spec, func() {
 					c.attributes(spec.Attrs)
 					c.defTop(spec.Name)
+					if spec.Type != nil {
+						c.typ(spec.Type)
+					}
 					if spec.Value != nil {
 						c.value(spec.Value, nil)
 					}
@@ -351,7 +355,8 @@ func (c *checker) topLevel(stmts []syntax.Stmt) {
 }
 
 func (c *checker) typeDecl(d *syntax.TypeDecl, o *Object) {
-	c.withParams(d.Span, identNames(d.TypeParams), d.TypeParams, d.Bounds, func() {
+	c.withParams(d.Span, identNames(d.TypeParams), d.TypeParams, func() {
+		c.constraints(d.Constraints)
 		if !d.Named() {
 			for _, v := range d.Variants {
 				c.typ(v)
@@ -392,8 +397,8 @@ func (c *checker) guarded(n syntax.Node, f func()) {
 }
 
 // withParams calls f with some type parameters in scope. ids are those that the list of
-// the declaration has, each of which has to be one of bounds.
-func (c *checker) withParams(span syntax.Span, names []string, ids []*syntax.Ident, bounds []syntax.Expr, f func()) {
+// the declaration has.
+func (c *checker) withParams(span syntax.Span, names []string, ids []*syntax.Ident, f func()) {
 	if len(names) == 0 {
 		f()
 		return
@@ -405,9 +410,6 @@ func (c *checker) withParams(span syntax.Span, names []string, ids []*syntax.Ide
 	}
 	for _, id := range ids {
 		c.def(id, c.typeParam(id), nil)
-	}
-	for _, x := range bounds {
-		c.typ(x)
 	}
 	f()
 	c.tparams, c.typeParams = old, objs
@@ -428,6 +430,16 @@ func (c *checker) useParam(id *syntax.Ident) {
 			return
 		}
 	}
+}
+
+// constraints finds what the types that type parameters can be are. V does not look at
+// them until something is made with the type parameters, so nothing is reported.
+func (c *checker) constraints(list []syntax.Expr) {
+	c.mute++
+	for _, x := range list {
+		c.typ(x)
+	}
+	c.mute--
 }
 
 // defTop records the declaration of a top-level name.
@@ -460,7 +472,8 @@ func (c *checker) structBody(d *syntax.StructDecl, o *Object) {
 	if o != nil {
 		fields = c.w.info(o).fields
 	}
-	c.withParams(d.Span, identNames(d.TypeParams), d.TypeParams, d.Bounds, func() {
+	c.withParams(d.Span, identNames(d.TypeParams), d.TypeParams, func() {
+		c.constraints(d.Constraints)
 		for _, x := range d.Implements {
 			c.typ(x)
 		}
@@ -504,9 +517,12 @@ func (c *checker) twin(u *Unit, at syntax.Span) *Object {
 }
 
 func (c *checker) fields(fields []*syntax.Field, objs []*Object) {
-	for _, f := range fields {
-		defer c.attributes(f.Attrs)
-		t := c.typ(f.Type)
+	var t Type
+	for i, f := range fields {
+		if i == 0 || f.Type != fields[i-1].Type { // not after the first of `a, b int`
+			defer c.attributes(f.Attrs)
+			t = c.typ(f.Type)
+		}
 		if f.Name != nil {
 			for _, o := range objs {
 				if o.Span == f.Name.Span {
@@ -529,7 +545,8 @@ func (c *checker) interfaceDecl(d *syntax.InterfaceDecl) {
 	if o != nil {
 		in = *c.w.info(o)
 	}
-	c.withParams(d.Span, identNames(d.TypeParams), d.TypeParams, d.Bounds, func() {
+	c.withParams(d.Span, identNames(d.TypeParams), d.TypeParams, func() {
+		c.constraints(d.Constraints)
 		for _, x := range d.Embeds {
 			c.typ(x)
 		}
@@ -747,6 +764,7 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 	}
 	near := c.near
 	defer func() { c.near = near }()
+	c.language(d)
 	objs := c.typeParams
 	for _, id := range receiverIdents(d) {
 		if id != nil {
@@ -754,7 +772,8 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 		}
 	}
 	defer func() { c.typeParams = objs }()
-	c.withParams(d.Span, names, d.TypeParams, d.Bounds, func() {
+	c.withParams(d.Span, names, d.TypeParams, func() {
+		c.constraints(d.Constraints)
 		s := c.open(d)
 		defer c.close(s)
 		if d.Static != nil {
@@ -763,7 +782,10 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 			}
 		}
 		if d.Receiver != nil {
-			t := c.typ(d.Receiver.Type)
+			var t Type = &Chan{nil}
+			if x, ok := d.Receiver.Type.(*syntax.ChanType); !ok || x.Elem != nil || x.Thread { // not `ch chan`, for all of them
+				t = c.typ(d.Receiver.Type)
+			}
 			if d.Receiver.Name != nil {
 				o := c.bind(d.Receiver.Name, ParamObj, t, d.Receiver.Mut)
 				o.Node = d.Receiver
@@ -798,7 +820,8 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 		isTest := strings.HasPrefix(d.Name.Name, "test_") || strings.HasPrefix(d.Name.Name, "testsuite_") ||
 			d.Name.Name == "before_each" || d.Name.Name == "after_each"
 		inTest := ret == Void && project.IsTest(filepath.Base(c.unit.Path)) // helpers of tests may use `!` too
-		c.fn = &fnInfo{name: d.Name.Name, ret: ret, main: d.Receiver == nil && (d.Name.Name == "main" || isTest) || inTest, body: d.Body.Stmts}
+		c.fn = &fnInfo{name: d.Name.Name, ret: ret, main: d.Receiver == nil && (d.Name.Name == "main" || isTest) || inTest, body: d.Body.Stmts,
+			own: d.TypeParams}
 		generic := len(c.tparams) > 0
 		if generic && d.Receiver != nil && d.Receiver.Name != nil {
 			c.fn.recv = c.typ(d.Receiver.Type)
@@ -807,6 +830,26 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 		c.missingReturn(d.Name, d.Body, ret, c.isNoreturn(d) || generic && c.returnsLater(d.Body, ret))
 		c.fn = old
 	})
+}
+
+// language reports a function of JS in a file for C, or the other way round.
+func (c *checker) language(d *syntax.FnDecl) {
+	lang, _, _ := strings.Cut(d.Lang, ".")
+	other := "JS"
+	switch lang {
+	case "C":
+	case "JS":
+		other = "C"
+	default:
+		return
+	}
+	if file := strings.TrimRight(c.unit.Path, "v"); c.info == nil || !strings.HasSuffix(file, "."+strings.ToLower(other)+".") {
+		return
+	}
+	mute := c.mute
+	c.mute -= c.info.in.mute // this is reported even where nothing else is, in files for JS
+	c.errorf(d.Name, "language", "a function of "+lang+" cannot be in this file, whose name says that it is for "+other)
+	c.mute = mute
 }
 
 func (c *checker) isNoreturn(d *syntax.FnDecl) bool {
@@ -901,8 +944,11 @@ func (c *checker) fnObject(d *syntax.FnDecl) *Object {
 
 // params declares the parameters of a function and returns its result type.
 func (c *checker) params(params []*syntax.Param, ret syntax.Expr) Type {
-	for _, p := range params {
-		t := c.typ(p.Type)
+	var t Type
+	for i, p := range params {
+		if i == 0 || p.Type != params[i-1].Type { // not after the first of `a, b int`
+			t = c.typ(p.Type)
+		}
 		if p.Name != nil {
 			o := c.bind(p.Name, ParamObj, t, p.Mut)
 			o.Node = p

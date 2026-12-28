@@ -67,7 +67,7 @@ func (n *namesOf) judge(list []answer) {
 	n.f.Unit().File.Fill()
 	tokens := ide.Tokens(n.s, n.path)
 	if list == nil {
-		n.r.unjudged("in a file that V does not check", len(tokens))
+		n.r.skip("in a file that V does not check", len(tokens))
 		return
 	}
 	asked := map[int]int{}
@@ -78,7 +78,7 @@ func (n *namesOf) judge(list []answer) {
 	for _, t := range tokens {
 		module[t.Span.Pos()] = t.Type == 0
 		if _, ok := asked[t.Span.Pos()]; !ok {
-			n.r.unjudged("not a name for V: "+n.around(t.Span.Pos()), 1)
+			n.r.skip("not a name for V: "+n.around(t.Span.Pos()), 1)
 		}
 	}
 	for i, a := range list {
@@ -86,7 +86,7 @@ func (n *namesOf) judge(list []answer) {
 		where := place(n.c, n.path, n.f.Lines(), a.off)
 		bad := func(what string) {
 			if n.apart != "" {
-				n.r.unjudged("not the same, but V was asked with other flags: "+n.apart, 1)
+				n.r.skip("not the same, but V was asked with other flags: "+n.apart, 1)
 				return
 			}
 			n.r.bad(what+": "+n.around(a.off), where, "%s: %s:%d, V says %s:%d", a.name, ours.path, ours.off, v.path, v.off)
@@ -101,12 +101,12 @@ func (n *namesOf) judge(list []answer) {
 		case ours == v && slices.Contains(n.basic, a.name):
 			n.r.ok("types of the language, which have no declaration", 1)
 		case ours == v:
-			n.r.unjudged("neither knows: "+n.around(a.off), 1)
+			n.r.skip("neither knows: "+n.around(a.off), 1)
 		case v.path == "" && module[a.off]:
 			if n.isModule(a.name, ours.path) {
 				n.r.ok("V is silent: modules that lead to their folder", 1)
 			} else if n.missing(a.name) {
-				n.r.unjudged("modules that are not in V", 1)
+				n.r.skip("modules that are not in V", 1)
 			} else {
 				bad("not that module")
 			}
@@ -116,7 +116,7 @@ func (n *namesOf) judge(list []answer) {
 			if ok, why := n.alone(list, i, ours); ok {
 				n.r.ok("V is silent: the only declaration that it could be", 1)
 			} else {
-				n.r.unjudged("V is silent and "+why, 1)
+				n.r.skip("V is silent and "+why, 1)
 			}
 		case module[a.off] && filepath.Dir(ours.path) == filepath.Dir(v.path):
 			n.r.ok("modules: V leads to the member that follows, which is there", 1)

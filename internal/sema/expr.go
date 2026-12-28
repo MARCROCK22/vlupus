@@ -581,8 +581,8 @@ func (c *checker) moduleMember(x *syntax.Selector, m *moduleRef, name string) Ty
 			return nil
 		}
 		c.useAs(x.Sel, o, nil)
-		if o.Kind == FnObj {
-			return c.w.typeOf(o, nil)
+		if !o.Kind.IsType() {
+			return c.w.typeOf(o, c.busy)
 		}
 		return &typeValue{named(o, nil)}
 	}
@@ -1136,7 +1136,7 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 		captures[i] = &inner
 	}
 	var f *Fn
-	c.withParams(x.Span, identNames(x.TypeParams), x.TypeParams, nil, func() {
+	c.withParams(x.Span, identNames(x.TypeParams), x.TypeParams, func() {
 		s := c.open(x)
 		s.fn = true
 		for _, o := range captures {
