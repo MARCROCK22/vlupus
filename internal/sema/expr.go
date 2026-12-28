@@ -638,8 +638,7 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 				}
 			}
 		}
-		if o := c.otherMethod(xt, name); o != nil {
-			m := c.methodMember(o, nil)
+		if m, ok := c.otherMember(xt, name); ok {
 			c.useMember(x.Sel, &m)
 			return m.Type, &m
 		}
@@ -811,6 +810,10 @@ func (c *checker) whole(x syntax.Expr) Type {
 // wider returns the type of x, which has type t, where one of type want is expected: a
 // smart cast does not count if x is declared as one of those.
 func (c *checker) wider(x syntax.Expr, t, want Type) Type {
+	if isOption(want) {
+		c.unopened(x)
+		return t
+	}
 	if c.casts == 0 || t == nil || identical(t, want) || !c.holdsOthers(want) || !c.isCast(x) {
 		return t
 	}
@@ -819,6 +822,18 @@ func (c *checker) wider(x syntax.Expr, t, want Type) Type {
 		return whole
 	}
 	return t
+}
+
+// unopened tells that x, which may have been tested against none, is the option that it was
+// declared as: that is what `x?` and `x or {}` are for.
+func (c *checker) unopened(x syntax.Expr) {
+	p := path(x)
+	if c.info == nil || c.casts == 0 || p == "" {
+		return
+	}
+	if k, ok := c.findCast(p); ok && k.opened {
+		c.retype(x, c.whole(x))
+	}
 }
 
 // unlessSum forgets the smart cast of x, which has type t, if nothing else can be asked
@@ -855,15 +870,30 @@ func (c *checker) memberElsewhere(t Type, name string) bool {
 	return c.silent() || c.anywhere(t, func(h *Package, recv string) bool { return h.declares(recv, name) })
 }
 
-// otherMethod is other for a method of t.
-func (c *checker) otherMethod(t Type, name string) (o *Object) {
-	if c.dormant {
-		c.anywhere(t, func(h *Package, recv string) bool {
-			o = h.method(recv, name)
-			return o != nil
-		})
+// otherMember is other for a method of t, or a field that t has with some flag.
+func (c *checker) otherMember(t Type, name string) (m Member, ok bool) {
+	if !c.dormant {
+		return Member{}, false
 	}
-	return o
+	c.anywhere(t, func(h *Package, recv string) bool {
+		if o := h.method(recv, name); o != nil {
+			m, ok = c.methodMember(o, nil), true
+			return true
+		}
+		for _, o := range append([]*Object{h.Lookup(recv)}, h.again...) {
+			if o == nil || o.Name != recv || o.Kind != StructObj {
+				continue
+			}
+			for _, f := range c.w.info(o).fields {
+				if f.Name == name {
+					m, ok = Member{Obj: f, Name: name, Type: f.Type}, true
+					return true
+				}
+			}
+		}
+		return false
+	})
+	return m, ok
 }
 
 // anywhere reports whether f is true for any package that can declare methods of t, with
@@ -1162,6 +1192,7 @@ func (c *checker) postfix(x *syntax.Postfix) Type {
 		}
 		return Void
 	}
+	c.unopened(x.X)
 	t = c.option(t)
 	inner, wrapped := unwrap(t)
 	if !wrapped {
@@ -1198,6 +1229,7 @@ func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
 		want = nil
 	}
 	t := c.option(c.value(x.X, want))
+	c.unopened(x.X)
 	inner, wrapped := unwrap(t)
 	if !wrapped {
 		inner = t
@@ -1651,6 +1683,7 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 		inner := *o
 		inner.Type, inner.used, inner.captured = t, true, true
 		inner.Mut = v.Mut || v.Kind == syntax.KwShared || v.Kind == syntax.KwAtomic
+		inner.ref = c.isReference(v.Name)
 		inner.lent = o.lent || v.Mut && o.Kind == ParamObj && o.Node == c.self && c.onHeap(t)
 		captures[i] = &inner
 	}
@@ -1735,7 +1768,7 @@ func (c *checker) lambda(x *syntax.Lambda, want Type) Type {
 		var t Type
 		if w != nil && i < len(w.Params) {
 			t = w.Params[i].Type
-			if _, generic := t.(*TypeParam); generic {
+			if p, ok := t.(*TypeParam); ok && !slices.Contains(c.tparams, p.Name) {
 				t = nil
 			}
 		}

@@ -439,7 +439,11 @@ func (e *env) fnType(params []*syntax.Param, ret syntax.Expr) *Fn {
 			q.Type = e.typ(p.Type)
 		}
 		if e.c != nil && p.Name != nil {
-			e.c.def(p.Name, &Object{Kind: ParamObj, Name: q.Name, Unit: e.unit, Span: p.Name.Span, Node: p, Mut: p.Mut}, q.Type)
+			t := q.Type
+			if f.Variadic && t != nil {
+				t = &Array{t}
+			}
+			e.c.def(p.Name, &Object{Kind: ParamObj, Name: q.Name, Unit: e.unit, Span: p.Name.Span, Node: p, Mut: p.Mut}, t)
 		}
 		f.Params = append(f.Params, q)
 	}
@@ -816,6 +820,10 @@ func (e *env) evalInt(x syntax.Expr, depth int) (int64, bool) {
 		case syntax.Tilde:
 			return ^v, ok
 		}
+	case *syntax.ComptimeCall: // $d('jobs', 4) is 4 unless a flag says something else
+		if x.Name.Name == "d" && len(x.Args) == 2 {
+			return e.evalInt(x.Args[1], depth+1)
+		}
 	case *syntax.Call: // u8(3)
 		to, _ := x.Fn.(*syntax.Ident)
 		if to == nil || len(x.Args) != 1 {
@@ -856,10 +864,15 @@ func (e *env) evalInt(x syntax.Expr, depth int) (int64, bool) {
 			}
 		}
 		if o := e.enumAt(x.X); o != nil { // Color.red
+			var found *Object
 			for _, f := range e.w.info(o).fields {
-				if f.Name == Plain(x.Sel.Name) {
-					return e.w.number(f, depth+7) // two enums may ask for each other
+				same := f.Node.(*syntax.EnumField).Name.Name == x.Sel.Name // it can have both type and @type
+				if same || found == nil && f.Name == Plain(x.Sel.Name) {
+					found = f
 				}
+			}
+			if found != nil {
+				return e.w.number(found, depth+7) // two enums may ask for each other
 			}
 		}
 	case *syntax.Binary:

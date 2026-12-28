@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -90,12 +91,17 @@ func askAll(c *corpus, list []question) error {
 			}
 			for p := range work {
 				if errs[i] == nil {
+					start := time.Now()
 					errs[i] = ask(c, root, p, by[p])
+					if took := time.Since(start); took > 20*time.Second {
+						fmt.Printf("## %s %s took %s for %d names\n", p.path, p.flags, took.Round(time.Second), len(by[p]))
+					}
 				}
 			}
 		})
 	}
-	for p := range by {
+	order := slices.SortedFunc(maps.Keys(by), func(a, b program) int { return cmp.Compare(len(by[b]), len(by[a])) })
+	for _, p := range order { // the longest first
 		work <- p
 	}
 	close(work)
@@ -264,7 +270,7 @@ func (m *mistake) check(c *corpus, root string, p program) (string, error) {
 			return "", err
 		}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	// -autofree builds another V first, which takes minutes
 	flags := strings.Fields(strings.ReplaceAll(p.flags, "-autofree", "-d autofree"))
@@ -272,11 +278,8 @@ func (m *mistake) check(c *corpus, root string, p program) (string, error) {
 	cmd := exec.CommandContext(ctx, filepath.Join(root, "v"), args...)
 	cmd.Dir = root
 	cmd.Env = append(os.Environ(), "VFLAGS=")
-	start := time.Now()
-	out, err := cmd.CombinedOutput() // it fails: that is what it is for
-	if took := time.Since(start); took > 8*time.Second {
-		fmt.Printf("## %s %s took %s, %v\n", p.path, p.flags, took.Round(time.Second), err)
-	}
+	cmd.WaitDelay = time.Second    // what it runs can go on
+	out, _ := cmd.CombinedOutput() // it fails: that is what it is for
 	for path := range m.changed {
 		text, err := os.ReadFile(path)
 		if err != nil {

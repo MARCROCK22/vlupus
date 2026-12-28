@@ -76,6 +76,7 @@ type cast struct {
 	copied bool  // a copy has the type of the cast too, although it is late
 	opened bool  // an option that is not none
 	anew   bool  // it was assigned: what was known of its fields does not count, nor of it if t is nil
+	empty  bool  // an option that is none, until something is assigned to it
 	from   int32 // where it begins to hold
 }
 
@@ -181,10 +182,17 @@ type checker struct {
 	comparing []comparison // what has been asked to answer one question
 	// typeParams are those of tparams that are written here.
 	typeParams []*Object
+	conditions []condition
 	unbuilt    map[syntax.Span]*Object // what this file declares for any platform
 	// only, if it is not zero, is the place that matters. What cannot change the
 	// meaning of what is written there is left out.
 	only int32
+}
+
+// condition is a variable that holds what x tells.
+type condition struct {
+	of *Object
+	x  syntax.Expr
 }
 
 // apart reports whether n does not hold the place that matters.
@@ -260,6 +268,7 @@ func (c *checker) role(id *syntax.Ident, r Role, t Type) {
 
 // retype gives another type to the use of the last name of x, which is recorded already.
 func (c *checker) retype(x syntax.Expr, t Type) {
+	x = bare(x)
 	id, _ := x.(*syntax.Ident)
 	if s, ok := x.(*syntax.Selector); ok {
 		id = s.Sel
@@ -809,6 +818,12 @@ func (c *checker) rewritten(x syntax.Expr, t Type, end int) {
 		return
 	}
 	k, ok := c.findCast(p)
+	if k.empty && t != nil && t != None && !isOption(c.option(t)) {
+		if o, _ := c.option(c.whole(x)).(*Option); o != nil {
+			c.narrow([]cast{{path: p, t: o.Elem, opened: true}}, end)
+		}
+		return
+	}
 	ends := ok && t != nil && !(k.t != nil && c.assignable(k.t, t))
 	if !ends && !c.fieldCast(p) {
 		return
@@ -882,6 +897,7 @@ func path(x syntax.Expr) string {
 
 func (c *checker) fnDecl(d *syntax.FnDecl) {
 	c.attributes(d.Attrs)
+	c.conditions = nil
 	recvObj := c.fnObject(d)
 	e := c.fnEnv(d)
 	names := e.tparams[len(c.tparams):]

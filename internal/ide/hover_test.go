@@ -170,16 +170,124 @@ type Pet = Dog | int
 fn main() {
 	mut p := Pet(Dog{Ball{}})
 	if mut p is Dog && p.toy is Ball {
-		println(p./*: toy Ball // field of Dog */toy)
+		println(p./*: mut toy Ball // field of Dog */toy)
 		p.toy = Ball{}
-		println(p./*: toy Ball // field of Dog */toy)
+		println(p./*: mut toy Ball // field of Dog */toy)
 		p = Dog{Stick{}}
 		println(/*: mut p Dog */p)
-		println(p./*: toy Toy // field of Dog */toy)
+		println(p./*: mut toy Toy // field of Dog */toy)
 		p = 1
 		println(/*: mut p Pet */p)
 	}
 }
+`,
+	"smart casts by what a variable tells": `
+struct Cat {
+	age int
+}
+
+type Pet = Cat | int
+
+fn same(a Pet, b Pet, mut m Pet) bool {
+	both := a is Cat && b is Cat
+	other := m is Cat
+	if both {
+		println(/*: a Cat */a)
+	} else if other {
+		println(/*: mut m Pet */m)
+	}
+	return both && /*: b Cat */b.age == 1
+}
+`,
+	"copies, options and branches": `
+interface Shape {
+	area() int
+	add(/*: sides []int */sides ...int)
+}
+
+struct Square {
+	side int
+}
+
+fn (s Square) area() int {
+	return s.side
+}
+
+fn (s Square) add(sides ...int) {}
+
+struct App {
+	/*: jobs [4]int // field of App */jobs [$d('jobs', 4)]int
+}
+
+fn f(s Shape, o ?int, b bool, n i32) ?int {
+	if s is Square {
+		c := s
+		println(/*: c &Square */c)
+	}
+	if o != none {
+		println(/*: o ?int */o?)
+		println(/*: o ?int */o or { 0 })
+		println(/*: o int */o)
+	}
+	x := if b { 0 } else { n }
+	println(/*: x int */x)
+	y := match b {
+		true { 0 }
+		false { n }
+	}
+	println(/*: y i32 */y)
+	assert o != none
+	return /*: o ?int */o
+}
+`,
+	"an option that is filled": `
+struct Foo {
+	n int
+}
+
+fn f(foo ?Foo) {
+	mut x := foo
+	if x == none {
+		println(/*: mut x ?Foo */x)
+		x = Foo{}
+		println(/*: mut x Foo */x)
+	}
+	println(/*: mut x ?Foo */x)
+}
+`,
+	"a lambda in generic code": `
+fn f[T](xs []T) []string {
+	return xs.map(|x| /*: x T */x.name)
+}
+`,
+	"values of an enum that differ in @": `
+enum Word {
+	type  = 1
+	@type = 5
+	next  = int(Word.@type) + 1
+}
+
+fn main() {
+	println(Word./*: Word.next = int(Word.@type) + 1 (6) */next)
+}
+`,
+	"fields that a struct has with a flag": `
+$if big ? {
+	struct Window {
+		width int
+	}
+} $else {
+	struct Window {}
+}
+
+$if big ? {
+	fn show(w Window) {
+		x := w.width
+		println(/*: x int */x)
+	}
+}
+
+fn main() {}
 `,
 	"types that something else tells": `
 type Vec = Point[f64]
@@ -388,7 +496,7 @@ fn main() {
 	$if fast ? {
 		mut p := Program.new()
 		p.run()
-		println(/*: p &Program */p./*: size int // field of Program */size)
+		println(/*: mut p &Program */p./*: size int // field of Program */size)
 	}
 }
 -- main_d_fast.v --
