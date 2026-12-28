@@ -313,14 +313,22 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 	spread := false
 	filled := false // the options are complete: what follows is the next argument
 	miscounted, doubt := false, false
-	if !foreign && len(x.Args) != len(f.Params) {
+	if !foreign && given(x) != len(f.Params) {
 		miscounted, doubt = c.miscounted(x, f)
 	}
 	var options *syntax.StructLit
 	var fills *Named // the struct of the named arguments
 	from := c.recorded()
-	for _, a := range x.Args {
+	for i, a := range x.Args {
 		if miscounted {
+			if joins(x, i) {
+				pos--
+			}
+			if n := c.optionsStruct(f, pos); n != nil && a.Name != nil {
+				if m, found := c.find(n, Plain(a.Name.Name), false); found == present && !m.Method {
+					c.useMember(a.Name, &m)
+				}
+			}
 			if tup, ok := c.value(a.X, nil).(*Tuple); ok {
 				pos += len(tup.Elems) - 1
 			}
@@ -542,20 +550,37 @@ func (c *checker) optional(t Type) bool {
 	return o == nil || o.HasAttr("params")
 }
 
+// joins reports whether the argument i of x is of the same struct as the one before: b in f(a: 1, b: 2).
+func joins(x *syntax.Call, i int) bool {
+	return i > 0 && x.Args[i].Name != nil && x.Args[i-1].Name != nil
+}
+
+// given returns how many arguments x has, where those with a name are one.
+func given(x *syntax.Call) int {
+	n := len(x.Args)
+	for i := range x.Args {
+		if joins(x, i) {
+			n--
+		}
+	}
+	return n
+}
+
 // miscounted reports a call that has too many arguments or too few whatever they are. V does
 // not compare them with the parameters then. If it has too few, one that nothing is known about
 // may be a call that gives several, and doubt is true.
 func (c *checker) miscounted(x *syntax.Call, f *Fn) (is, doubt bool) {
-	need, most := c.takes(f, len(x.Args))
-	if need <= len(x.Args) && len(x.Args) <= most {
+	got := given(x)
+	need, most := c.takes(f, got)
+	if need <= got && got <= most {
 		return false, false
 	}
-	got := len(x.Args)
+	few := got < need
 	for _, a := range x.Args {
-		if a.Name != nil || a.Spread {
+		if a.Spread {
 			return false, false
 		}
-		if call, ok := a.X.(*syntax.Call); ok && len(x.Args) < need {
+		if call, ok := a.X.(*syntax.Call); ok && a.Name == nil && few {
 			switch t := c.typeQuietly(call).(type) {
 			case *Tuple: // f(g())
 				got += len(t.Elems) - 1

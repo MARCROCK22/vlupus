@@ -1655,3 +1655,26 @@ fn main() {
 	println(Size.new(1))
 	println(Size.neww(1)) // ERROR `Size` has no static function `neww`
 }
+-- named_arguments.v --
+struct Process {
+	id int
+}
+
+struct Options {
+	name string
+	args []string
+}
+
+fn capture(process Process, options Options) {
+	println(process.id)
+	println(options)
+}
+
+fn main() {
+	capture(Process{}, name: 'a', args: [])
+	capture(name: 'a', args: []) // ERROR `capture` expects 2 arguments, got 1
+	capture( // ERROR `capture` expects 2 arguments, got 1
+		name: 'a'
+		args: [nothing] // ERROR undefined name `nothing`
+	)
+}
