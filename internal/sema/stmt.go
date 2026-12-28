@@ -1026,7 +1026,8 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 		live := project.Yes
 		if x.Comptime {
 			live = branchTruth(x, i, c.w.Target)
-			if live == project.No && c.info == nil && c.mute > 0 { // it gives no type, and nobody asks for the rest
+			tells := live != project.No && branchTruth(x, i, c.w.Target.Usual()) != project.No // the type
+			if !tells && c.info == nil && c.mute > 0 {                                         // nobody asks for the rest
 				continue
 			}
 			if b.Cond != nil {
@@ -1053,7 +1054,7 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 			} else {
 				c.asleep(body)
 			}
-			if live == project.No || result == nil || branchTruth(x, i, c.w.Target.Usual()) == project.No { // the others tell
+			if !tells || result == nil {
 				typed, result = was, old
 			}
 			continue
