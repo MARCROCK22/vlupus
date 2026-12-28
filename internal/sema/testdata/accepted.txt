@@ -1237,6 +1237,8 @@ fn main() {
 	ts << spawn f()
 	r := ts.wait(0)
 	println(r)
+	more := &ts
+	println(more.wait(0))
 }
 -- generic_changes.v --
 fn f[T](a T) int {

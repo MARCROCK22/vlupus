@@ -336,7 +336,7 @@ func (c *checker) waits(x *syntax.Call) bool {
 	if !ok || s.Sel.Name != "wait" || c.info == nil {
 		return false
 	}
-	_, ok = c.under(c.info.typeOf(s.X)).(*Array)
+	_, ok = deref(c.under(c.info.typeOf(s.X))).(*Array)
 	return ok
 }
 
