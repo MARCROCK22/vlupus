@@ -43,6 +43,10 @@ fn (s string) secret() int {
 	return 0
 }
 
+pub fn (b bool) str() string {
+	return ''
+}
+
 pub fn (n int) str() string {
 	return ''
 }

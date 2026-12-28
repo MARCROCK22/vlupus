@@ -123,7 +123,7 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 			c.block(b.Body)
 			c.close(s)
 		}
-		return Void
+		return Bool // whether some channel was open
 	case *syntax.FnLit:
 		return c.fnLit(x)
 	case *syntax.Lambda:
@@ -367,8 +367,12 @@ func (c *checker) ident(x *syntax.Ident) Type {
 		c.useAs(x, o, nil)
 		return &typeValue{named(o, nil)}
 	}
-	// `byte` is the old name of `u8`, the only one that a function can also have.
-	own := name == "byte" && x == c.callee && c.pkg.Function(name) != nil
+	// `byte` is the old name of `u8`, the only one that other things can also have.
+	own := false
+	if name == "byte" {
+		o := c.lookupQuiet(name)
+		own = o != nil && o.Kind.isValue() || x == c.callee && c.pkg.Function(name) != nil
+	}
 	b := basicType(name)
 	if b != nil && basics[name] == nil { // such as u1
 		own = c.lookupQuiet(name) != nil
@@ -727,12 +731,8 @@ func (c *checker) choices(x syntax.Expr) (list []Type) {
 	}
 	switch x := x.(type) {
 	case *syntax.Index:
-		for _, of := range c.choices(x.X) {
-			of = elemOf(c.base(of))
-			if _, isRange := x.Args[0].(*syntax.Range); isRange || of == nil {
-				return nil
-			}
-			list = append(list, of)
+		if _, isRange := x.Args[0].(*syntax.Range); !isRange {
+			return c.elemChoices(x.X)
 		}
 	case *syntax.Selector:
 		for _, of := range c.choices(x.X) {
@@ -742,6 +742,17 @@ func (c *checker) choices(x syntax.Expr) (list []Type) {
 			}
 			list = append(list, m.Type)
 		}
+	}
+	return list
+}
+
+// elemChoices are the types that the elements of x can have, as in choices.
+func (c *checker) elemChoices(x syntax.Expr) (list []Type) {
+	for _, of := range c.choices(x) {
+		if of = elemOf(deref(c.under(of))); of == nil {
+			return nil
+		}
+		list = append(list, of)
 	}
 	return list
 }
@@ -1821,7 +1832,7 @@ func (c *checker) lambda(x *syntax.Lambda, want Type) Type {
 				t = nil
 			}
 		}
-		o := c.bind(p.Name, ParamObj, t, p.Mut)
+		o := c.bind(p.Name, ParamObj, settle(t), p.Mut)
 		o.Node = p
 		f.Params = append(f.Params, Param{Type: t})
 	}

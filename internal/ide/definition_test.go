@@ -624,6 +624,16 @@ fn main() {
 	println(f(Box{})./*>n*/n + x)
 }
 `,
+	"a type with one that names a parameter": `
+struct Box {
+	/*n*/n int
+}
+
+fn main() {
+	f := fn (x Box) []typeof(x) { return [x] }
+	println(f(Box{})[0]./*>n*/n)
+}
+`,
 	"a variant of a type": `
 fn name[T](x T) string {
 	$for /*v*/variant in T.variants {
@@ -696,6 +706,39 @@ enum Offset {
 fn main() {
 	$for item in Offset.values {
 		println(item.value == ./*>b*/base)
+	}
+}
+`,
+	"a const called byte": `
+const /*b*/byte = f64(8)
+
+fn half() f64 {
+	println(sizeof(/*>b*/byte))
+	return /*>b*/byte / 2
+}
+`,
+	"the elements of several lists": `
+struct Shape {
+	/*n*/name string
+}
+
+struct Circle {
+	Shape
+}
+
+struct Square {
+	Shape
+}
+
+type Shapes = []Circle | []Square
+
+fn show(list Shapes) {
+	match list {
+		[]Circle, []Square {
+			for x in list {
+				println(x./*>n*/name)
+			}
+		}
 	}
 }
 `,
@@ -853,6 +896,9 @@ func TestDefinitionElsewhere(t *testing.T) {
 		{"replaced for C in its own file", "-- b.c.v --\nfn size() int { return 2 }\n-- b.v --\nfn size() int { return 1 }\n\nfn main() {\n\tprintln(/*>*/size())\n}\n", "b.c.v", "fn size() int { return 2 }"},
 		{"replaced for C", "-- a.v --\nfn size() int { return 1 }\n-- b.c.v --\nfn size() int { return 2 }\n-- main.v --\nfn main() {\n\tprintln(/*>*/size())\n}\n", "b.c.v", "fn size() int { return 2 }"},
 		{"a part of a text", "-- main.v --\nfn main() {\n\t$for part in 'a/b'.split('/') {\n\t\tprintln(part./*>*/len)\n\t}\n}\n", "string.v", "len int"},
+		{"whether a channel is open", "-- main.v --\nfn f(c chan int) string {\n\topen := select {\n\t\t_ := <-c {}\n\t}\n\treturn open./*>*/str()\n}\n", "string.v", "pub fn (b bool) str() string {"},
+		{"the parameter of a lambda", "-- main.v --\nfn f[T](x T, g fn (x T) string) string {\n\treturn g(x)\n}\n\nfn main() {\n\tprintln(f(1, |x| x./*>*/str()))\n}\n", "string.v", "pub fn (n int) str() string {"},
+		{"a method for pointers", "-- left/left.v --\nmodule left\n\npub struct C.Box {}\n\npub fn make() C.Box { return C.Box{} }\n\npub fn (b C.Box) hex() string { return 'value' }\n-- right/right.v --\nmodule right\n\npub struct C.Box {}\n\npub fn (b &C.Box) hex() string { return 'pointer' }\n-- main.v --\nimport left\nimport right\n\nfn main() {\n\tb := left.make()\n\tp := &b\n\tprintln(p./*>*/hex())\n}\n", "right.v", "pub fn (b &C.Box) hex() string { return 'pointer' }"},
 		{"the length of a list", "-- main.v --\nfn f() []int {\n\treturn []int{/*>*/len: 3}\n}\n", "array.v", "len  int // length of the array in elements."},
 		{"the text of what is not known", "-- main.v --\nfn f[T](x T) int {\n\treturn x.str()./*>*/len\n}\n", "string.v", "len int"},
 		{"a text and something not known", "-- main.v --\nfn f[T](x T) int {\n\treturn ('a' + x.name)./*>*/len\n}\n", "string.v", "len int"},

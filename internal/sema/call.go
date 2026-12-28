@@ -194,14 +194,14 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 			}
 		}
 	}
-	hint := func(t Type) Type {
+	hint := func(t Type, literals bool) Type {
 		if len(generic) == 0 {
 			return t
 		}
 		m := map[string]Type{}
 		for _, g := range generic {
 			m[g] = infer[g]
-			if v := infer[g]; v == IntLit || v == FloatLit {
+			if v := infer[g]; !literals && (v == IntLit || v == FloatLit) {
 				m[g] = nil // the next argument may decide
 			}
 		}
@@ -229,7 +229,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 			}
 			if n := c.optionsStruct(f, pos); n != nil && a.Name != nil {
 				fills = n
-				got, field := c.fieldValue(a, hint(n).(*Named))
+				got, field := c.fieldValue(a, hint(n, false).(*Named))
 				if o := c.w.decl(c.pkg, n); field != nil && field.Owner == o && len(generic) > 0 {
 					unify(subst(field.Type, typeArgs(o.TypeParams(), n.Args)), got, infer)
 				}
@@ -252,7 +252,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 		variadic := f.Variadic && pos >= len(f.Params)-1
 		var pt Type
 		if p != nil {
-			pt = hint(p.Type)
+			pt = hint(p.Type, false)
 		}
 		if a.Spread {
 			spread = true
@@ -260,10 +260,13 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 			pos++
 			continue
 		}
-		if _, ok := a.X.(*syntax.Lambda); ok && len(generic) > 0 && p != nil { // it needs the types now
-			pt = subst(p.Type, settled())
+		want := pt
+		if _, ok := a.X.(*syntax.Lambda); ok && len(generic) > 0 {
+			if w, ok := pt.(*Fn); ok { // what its parameters are cannot wait for the next argument
+				want = &Fn{Params: hint(p.Type, true).(*Fn).Params, Variadic: w.Variadic, Ret: w.Ret}
+			}
 		}
-		at := c.value(a.X, pt)
+		at := c.value(a.X, want)
 		if tup, ok := at.(*Tuple); ok { // f(g()) with several results
 			pos += len(tup.Elems)
 			continue
@@ -271,7 +274,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 		if len(generic) > 0 && p != nil {
 			unify(p.Type, at, infer)
 			c.implement(p.Type, at, infer)
-			pt = hint(p.Type)
+			pt = hint(p.Type, false)
 		}
 		pos++
 		if p == nil || foreign {

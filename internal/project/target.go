@@ -130,19 +130,18 @@ func IsTest(name string) bool { return strings.Contains(name, "_test.") }
 // holds them, tests excluded.
 func (t Target) Sources(names []string) []string {
 	var out []string
-	// The files of builtin that say so are for the backend that V has, and one of them is
-	// there instead of map.v.
-	own := slices.Contains(names, "map_d_"+backend+".v")
 	var specific map[string]bool // bases that have a file for this very platform
 	general := false             // there are files for the other platforms
+	// V builds its module builtin with a flag that nobody else sees, and without map.v.
+	builtin := slices.Contains(names, "map_d_"+backend+".v")
 	for _, n := range names {
 		if !strings.HasSuffix(n, ".v") || strings.HasSuffix(n, ".js.v") || strings.HasSuffix(n, ".wasm.v") || IsTest(n) || !t.fits(n) {
 			continue
 		}
-		if own && n == "map.v" {
+		if d, absent := define(n); d != "" && (d == t.Define || collector[d] || builtin && d == backend) == absent {
 			continue
 		}
-		if d, absent := define(n); d != "" && (d == t.Define || collector[d] || own && d == backend) == absent {
+		if builtin && n == "map.v" {
 			continue
 		}
 		switch base, suffix := platformBase(n); suffix {
