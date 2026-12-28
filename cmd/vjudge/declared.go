@@ -24,6 +24,7 @@ type declared struct {
 	in    syntax.Node // what a local can be used in, nil for the whole of a script
 	from  int         // and from where
 	apart bool        // it is in a $if
+	mod   string      // the module of the file
 }
 
 // declarations lists what the files declare for others, by name.
@@ -64,7 +65,7 @@ func declaredIn(f *syntax.File, path string) map[string][]declared {
 	apart := false
 	add := func(id *syntax.Ident, d declared) {
 		if id != nil {
-			d.spot, d.apart = spot{path, id.Pos()}, apart
+			d.spot, d.apart, d.mod = spot{path, id.Pos()}, apart, moduleOf(f)
 			name := strings.TrimPrefix(id.Name, "@")
 			out[name] = append(out[name], d)
 		}
@@ -170,6 +171,11 @@ func declaredIn(f *syntax.File, path string) map[string][]declared {
 				}
 			}
 		case *syntax.FnLit:
+			for _, id := range n.TypeParams {
+				if !slices.ContainsFunc(out[id.Name], func(d declared) bool { return d.in != nil && id.Pos() < d.in.End() }) {
+					types([]*syntax.Ident{id}) // the function around does not have it
+				}
+			}
 			in = n
 			params(n.Params)
 		case *syntax.FnType:
@@ -228,6 +234,13 @@ func declaredIn(f *syntax.File, path string) map[string][]declared {
 		visit(d, nil)
 	}
 	return out
+}
+
+func moduleOf(f *syntax.File) string {
+	if f.Module == nil {
+		return "main"
+	}
+	return f.Module.Name.Name
 }
 
 func nameOf(id *syntax.Ident) string {

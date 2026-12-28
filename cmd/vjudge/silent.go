@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -59,6 +60,10 @@ func (n *namesOf) silent(a answer, ours spot, bad func(string)) {
 		n.r.ok("neither says anything: "+foreign(path, a.name), 1)
 	case len(could) == 0:
 		n.r.ok("neither says anything: nothing that it could be is declared", 1)
+	case could[0].lang != "":
+		n.skip("neither finds a name of C that other modules declare", a)
+	case sure && inIf(path):
+		n.skip("neither knows what is in a $if that may not be there", a)
 	case strings.HasSuffix(n.rel, ".js.v"):
 		n.skip("neither says anything of the code for JavaScript", a)
 	case n.elsewhere:
@@ -98,7 +103,7 @@ func (n *namesOf) unread(path []syntax.Node, a answer) string {
 // given has the methods that V writes for the types that do not have them: str for all,
 // wait for threads and the rest for the enums that are flags.
 var given = map[string]bool{"str": true, "wait": true, "has": true, "all": true, "set": true, "set_all": true, "clear": true,
-	"clear_all": true, "toggle": true, "is_empty": true, "zero": true, "from": true, "from_string": true}
+	"clear_all": true, "toggle": true, "is_empty": true, "zero": true, "from": true, "from_string": true, "free": true, "clone": true}
 
 var provided = regexp.MustCompile(`^@[A-Z_]+$`)
 
@@ -127,6 +132,8 @@ func foreign(path []syntax.Node, name string) string {
 		return ""
 	}
 	switch p := path[len(path)-2].(type) {
+	case *syntax.ComptimeType:
+		return "kinds of types, such as $array"
 	case *syntax.ModuleDecl:
 		return "the module that a file says to be of"
 	case *syntax.ImportDecl:
@@ -136,6 +143,9 @@ func foreign(path []syntax.Node, name string) string {
 	case *syntax.Selector:
 		if b, ok := p.X.(*syntax.Builtin); ok && b.Kind == syntax.KwTypeOf {
 			return "what typeof has"
+		}
+		if f, ok := path[len(path)-3].(*syntax.ForIn); ok && f.Comptime && f.X == syntax.Expr(p) {
+			return "what a $for goes over"
 		}
 	}
 	for i := len(path) - 2; i > 0; i-- {
@@ -150,6 +160,17 @@ func foreign(path []syntax.Node, name string) string {
 		break
 	}
 	return ""
+}
+
+// inIf reports whether a place is in the body of a $if.
+func inIf(path []syntax.Node) bool {
+	for i := 1; i < len(path)-1; i++ {
+		b, ok := path[i].(*syntax.IfBranch)
+		if x, isIf := path[i-1].(*syntax.If); ok && isIf && x.Comptime && path[i+1] == syntax.Node(b.Body) {
+			return true
+		}
+	}
+	return false
 }
 
 func (n *namesOf) filter(name string, f func(d declared) bool) []declared {
@@ -218,8 +239,11 @@ func (n *namesOf) all(path []syntax.Node, name string) (could []declared, sure b
 			if in := n.module(x.Name); in != "" && !isLocal {
 				return n.filter(name, func(d declared) bool { return d.owner == "" && d.lang == "" && inModule(d, in) }), true
 			}
-			if m := n.f.Unit().File.Module; !isLocal && (m == nil && x.Name == "main" || m != nil && x.Name == m.Name.Name) { // its own
-				return n.free(name, -1), true
+			if !isLocal && x.Name == moduleOf(n.f.Unit().File) { // its own, unless it also names a value
+				isValue := func(d declared) bool { return d.kind == "value" }
+				if out := n.free(name, -1); len(only(n.free(x.Name, -1), isValue)) == 0 || len(only(out, isValue)) > 0 && !n.isGlobal(x.Name) {
+					return out, true
+				}
 			}
 		}
 		owner = n.typeOf(p.X)
@@ -260,10 +284,13 @@ func (n *namesOf) free(name string, off int) []declared {
 // visible keeps the declarations that a file sees without the name of a module: its own,
 // those of its folder, what it imports by name and those of builtin.
 func (n *namesOf) visible(list []declared, name, file string) []declared {
-	dir := filepath.Dir(file)
+	dir, mod := filepath.Dir(file), "main"
+	if f := n.s.File(filepath.Join(n.c.root, file)); f != nil {
+		mod = moduleOf(f.Unit().File)
+	}
 	for _, in := range []func(d declared) bool{
 		func(d declared) bool { return d.path == file },
-		func(d declared) bool { return filepath.Dir(d.path) == dir && n.built(d) },
+		func(d declared) bool { return filepath.Dir(d.path) == dir && d.mod == mod && n.built(d) },
 		func(d declared) bool {
 			return slices.ContainsFunc(n.imports(file), func(im *syntax.ImportDecl) bool {
 				return slices.ContainsFunc(im.Syms, func(id *syntax.Ident) bool { return id.Name == name }) && inModule(d, importPath(im))
@@ -271,7 +298,7 @@ func (n *namesOf) visible(list []declared, name, file string) []declared {
 		},
 		func(d declared) bool { return inModule(d, "vlib/builtin") },
 		func(d declared) bool { return strings.HasSuffix(file, ".vsh") && inModule(d, "vlib/os") },
-		func(d declared) bool { return filepath.Dir(d.path) == dir },
+		func(d declared) bool { return filepath.Dir(d.path) == dir && d.mod == mod },
 	} {
 		if out := only(list, in); len(out) > 0 {
 			return out
@@ -303,10 +330,22 @@ func inModule(d declared, module string) bool {
 func (n *namesOf) module(name string) string {
 	for _, im := range n.f.Unit().Imports {
 		if im.Name == name {
+			if n.missing(name) { // x.json2 is now json2
+				return im.Path[strings.LastIndexByte(im.Path, '.')+1:]
+			}
 			return strings.ReplaceAll(im.Path, ".", "/")
 		}
 	}
 	return ""
+}
+
+func (n *namesOf) isGlobal(name string) bool {
+	return slices.ContainsFunc(n.free(name, -1), func(d declared) bool {
+		f := n.s.File(filepath.Join(n.c.root, d.path))
+		path := f.Unit().File.PathTo(d.off)
+		_, ok := path[len(path)-2].(*syntax.GlobalSpec)
+		return ok
+	})
 }
 
 // typed is a type as the code of a file writes it, or as V does if there is no file.
@@ -319,7 +358,9 @@ func (n *namesOf) members(t typed, name string, depth int) (out []declared) {
 		file := t.file
 		switch {
 		case strings.HasPrefix(owner, "["):
-			return list
+			return only(list, func(d declared) bool {
+				return filepath.Dir(d.path) == filepath.Dir(cmp.Or(file, n.rel)) || inModule(d, "vlib/builtin")
+			})
 		case module == "" && file == "":
 			file = n.rel
 		case module != "":
@@ -426,7 +467,7 @@ func (n *namesOf) typeAt(id *syntax.Ident) typed {
 		return typed{rest, ""}
 	}
 	could, sure := n.meant(n.f.Unit().File.PathTo(id.Pos()), id.Name)
-	if len(could) == 0 || !sure && len(could) > 1 {
+	if len(could) == 0 || !sure {
 		return typed{}
 	}
 	switch d := could[0]; {
@@ -512,7 +553,7 @@ func (n *namesOf) wanted(path []syntax.Node) typed {
 	return typed{}
 }
 
-var typeName = regexp.MustCompile(`^(?:mut |shared |atomic |[&?!]|\.\.\.)*(\[.*|(?:([\w.]*)\.)?@?(\w+))`)
+var typeName = regexp.MustCompile(`^(?:mut |shared |atomic |[&?!]|'\w+ |\.\.\.)*(\[.*|(?:([\w.]*)\.)?@?(\w+))`)
 
 // split returns the module and the name of a type: `list` and `Node` of `&list.Node[int]`.
 // The name of a list is all of it.

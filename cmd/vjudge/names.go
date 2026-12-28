@@ -232,7 +232,7 @@ func (n *namesOf) isModule(name, file string) bool {
 			return true
 		}
 	}
-	return strings.HasSuffix(dir, "/"+name)
+	return strings.HasSuffix(dir, "/"+name) || name == moduleOf(n.f.Unit().File) && filepath.Dir(file) == filepath.Dir(n.rel)
 }
 
 // missing reports whether the module that this file names so has no folder.
