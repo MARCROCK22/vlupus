@@ -1687,3 +1687,14 @@ fn main() {
 	}
 	name.neither() // ERROR `string` has no field or method `neither`
 }
+-- fixed_of_unknown.v --
+fn grid() [2][2]Missing { // ERROR unknown type `Missing`
+	return [
+		[1.5, 2],
+		[3.5, 4],
+	]
+}
+
+fn main() {
+	println(grid())
+}

@@ -1737,7 +1737,7 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 	if x.Fixed {
 		return &Fixed{settle(elem), int64(len(x.Elems))}
 	}
-	if wanted != nil {
+	if f, ok := u.(*Fixed); wanted != nil || ok && f.Elem == nil {
 		return u
 	}
 	return &Array{settle(elem)}
