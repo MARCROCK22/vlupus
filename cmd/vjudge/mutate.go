@@ -31,6 +31,7 @@ type clone struct {
 	path string
 	fn   *syntax.FnDecl
 	list []mutant
+	id   int  // of those of the file
 	hush bool // V does not check it, because it is generic and nobody calls it
 
 	text  string
@@ -121,10 +122,18 @@ func mutations(c *corpus, r *report) error {
 			if p.size > small && !c.mine(fmt.Sprint(k, i)) {
 				continue
 			}
+			count, lines := 0, 0
+			for _, m := range b {
+				count += len(m.list)
+				lines += strings.Count(m.text, "\n")
+			}
 			if time.Now().After(c.until) {
-				r.skip("copies that there was no time for", len(b))
+				r.skip("mutants that there was no time for", count)
+				r.skip("lines that there was no time for", lines)
 				continue
 			}
+			r.ok("mutants", count)
+			r.ok("lines of mutants", lines)
 			work <- func(v *workshop) { p.batch(c, r, s, v, b) }
 		}
 	}
@@ -149,15 +158,24 @@ func (p *program) batches(c *corpus, r *report, s *cache.Snapshot) (out [][]*clo
 				continue
 			}
 			list := mutants(in, d)
+			head := 0 // those before the body, that change what it means
+			for head < len(list) && list[head].where.P <= d.Body.P {
+				head++
+			}
 			long := strings.Count(d.Text(in.Unit.File.Src), "\n") + 2
-			copies := (len(list) + long/apart) / (1 + long/apart)
-			for i := range copies {
+			copies := (len(list) - head + long/apart) / (1 + long/apart)
+			for i := -min(head, 1); i < copies; i++ {
 				m := &clone{path: path, fn: d}
-				for j := i; j < len(list); j += copies {
-					m.list = append(m.list, list[j])
+				if i < 0 {
+					m.list = list[:head]
+				} else {
+					for j := head + i; j < len(list); j += copies {
+						m.list = append(m.list, list[j])
+					}
 				}
+				m.id = n
 				n++
-				m.write(in.Unit.File.Src, n)
+				m.write(in.Unit.File.Src)
 				if lines+long > batchLines {
 					out, lines = append(out, nil), 0
 				}
@@ -170,14 +188,10 @@ func (p *program) batches(c *corpus, r *report, s *cache.Snapshot) (out [][]*clo
 }
 
 // write makes the text of the copy.
-func (m *clone) write(src string, n int) {
+func (m *clone) write(src string) {
 	d := m.fn
-	name := d.Name.Name
-	if !isLetter(name[0]) {
-		name = "operator"
-	}
-	title := edit{d.Name.Span, fmt.Sprintf("%s_zz%d", strings.TrimPrefix(name, "@"), n), nil}
-	if name == "main" && d.Receiver == nil { // the only one that can propagate errors without saying so
+	title := edit{d.Name.Span, m.name(), nil}
+	if d.Name.Name == "main" && d.Receiver == nil { // the only one that can propagate errors without saying so
 		title.at.E = d.Sig.E
 		title.text += "() !"
 	}
@@ -206,6 +220,14 @@ func (m *clone) write(src string, n int) {
 	}
 	b.WriteString(src[from:d.E])
 	m.text = b.String()
+}
+
+func (m *clone) name() string {
+	name := strings.TrimPrefix(m.fn.Name.Name, "@")
+	if !isLetter(name[0]) {
+		name = "operator"
+	}
+	return fmt.Sprintf("%s_zz%d", name, m.id)
 }
 
 type edit struct {
@@ -263,7 +285,7 @@ func (m *clone) blame(line int) (*mutant, bool) {
 // batch lets V and vlupus read some clones at once.
 func (p *program) batch(c *corpus, r *report, s *cache.Snapshot, v *workshop, clones []*clone) {
 	texts := map[string]string{}
-	for len(clones) > 0 {
+	for first := true; len(clones) > 0; first = false {
 		clear(texts)
 		bodies := map[string]*strings.Builder{}
 		for _, m := range clones {
@@ -303,6 +325,9 @@ func (p *program) batch(c *corpus, r *report, s *cache.Snapshot, v *workshop, cl
 				}
 			}
 			collect(c, r, now, path, own, says)
+			if first {
+				typed(c, r, s, now, path, own)
+			}
 		}
 		// What V finds first may hide the rest, so it is asked again about the ones it
 		// said nothing about.

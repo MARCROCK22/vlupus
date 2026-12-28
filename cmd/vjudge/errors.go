@@ -31,6 +31,8 @@ func init() {
 		took("files as they are")
 		err := fixtures(c, r, v)
 		took("fixtures")
+		afterEdits(c, r)
+		took("after edits")
 		return err
 	}
 }
