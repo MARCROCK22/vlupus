@@ -687,6 +687,21 @@ func (c *checker) letChange(x syntax.Expr) {
 	}
 }
 
+// locksMap reports whether x is a field with a `shared` map, which V locks for each change to what
+// it holds, whether the variable that has the field is `mut` or not.
+func (c *checker) locksMap(x syntax.Expr) bool {
+	for i := len(c.info.uses) - 1; i >= 0 && c.info.uses[i].Span.Pos() >= x.Pos(); i-- {
+		if u := c.info.uses[i]; u.Span.End() == x.End() && u.Obj != nil && u.Obj.Kind == FieldObj {
+			if f, ok := u.Obj.Node.(*syntax.Field); ok {
+				p, ok := f.Type.(*syntax.PrefixType)
+				_, isMap := c.base(u.Obj.Type).(*Map)
+				return isMap && ok && p.Op == syntax.KwShared
+			}
+		}
+	}
+	return false
+}
+
 // mutable reports a change to something that was not declared `mut`. action tells
 // what is done to "it".
 func (c *checker) mutable(x syntax.Expr, action string) {
@@ -705,7 +720,9 @@ func (c *checker) mutable(x syntax.Expr, action string) {
 			x = t.X
 			continue
 		case *syntax.Index:
-			x = t.X
+			if x = t.X; c.locksMap(x) {
+				return
+			}
 			continue
 		case *syntax.Selector:
 			x = t.X

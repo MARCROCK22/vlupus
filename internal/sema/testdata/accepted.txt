@@ -2153,3 +2153,27 @@ fn C.labs(a int) &Nothing
 fn main() {
 	println('a')
 }
+-- shared_map_in_a_field.v --
+struct Cache {
+mut:
+	entries shared map[string]int
+}
+
+struct App {
+mut:
+	service Cache
+}
+
+fn count(c Cache, key string) {
+	c.entries[key] = 2
+	c.entries[key] += 2
+	c.entries[key]++
+	c.entries.delete(key)
+}
+
+fn main() {
+	app := App{}
+	app.service.entries['a']++
+	app.service.entries.clear()
+	count(app.service, 'a')
+}

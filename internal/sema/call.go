@@ -202,6 +202,9 @@ func (c *checker) mutableReceiver(x syntax.Expr, m *Member) {
 			held = nil
 		}
 	}
+	if (m.Name == "delete" || m.Name == "clear") && c.locksMap(x) {
+		return
+	}
 	c.mutable(x, "call `"+m.Name+"` on it")
 }
 

@@ -1813,3 +1813,18 @@ fn area(color Color) int { // ERROR missing return at the end of `area`
 fn main() {
 	println(area(.red))
 }
+-- map_in_a_field.v --
+struct Cache {
+mut:
+	entries shared map[string]int
+	plain   map[string]int
+}
+
+fn count(c Cache, key string) {
+	c.entries[key] += 2
+	c.plain[key] += 2 // ERROR `c` is immutable: declare it with `mut` to assign to it
+}
+
+fn main() {
+	count(Cache{}, 'a')
+}
