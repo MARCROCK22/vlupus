@@ -103,17 +103,15 @@ func appendList[T any](b []byte, list []T, add func([]byte, *T) []byte) []byte {
 
 // AppendRange adds r to b as JSON.
 func AppendRange(b []byte, r Range) []byte {
-	b = append(b, `{"start":`...)
-	b = appendPosition(b, r.Start)
-	b = append(b, `,"end":`...)
-	return append(appendPosition(b, r.End), '}')
-}
-
-func appendPosition(b []byte, p Position) []byte {
-	b = append(b, `{"line":`...)
-	b = strconv.AppendUint(b, uint64(p.Line), 10)
+	b = append(b, `{"start":{"line":`...)
+	b = strconv.AppendUint(b, uint64(r.Start.Line), 10)
 	b = append(b, `,"character":`...)
-	return append(strconv.AppendUint(b, uint64(p.Character), 10), '}')
+	b = strconv.AppendUint(b, uint64(r.Start.Character), 10)
+	b = append(b, `},"end":{"line":`...)
+	b = strconv.AppendUint(b, uint64(r.End.Line), 10)
+	b = append(b, `,"character":`...)
+	b = strconv.AppendUint(b, uint64(r.End.Character), 10)
+	return append(b, "}}"...)
 }
 
 // AppendString adds s to b as a JSON string. Bytes that are not UTF-8 become U+FFFD, as

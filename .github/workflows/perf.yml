@@ -125,13 +125,15 @@ jobs:
           go-version-file: go.mod
           cache: false
       - run: sh bench/scripts/setup.sh "$RUNNER_TEMP" ${{ matrix.project }}
+      - name: Transport
+        run: cd bench && go build -o "$RUNNER_TEMP/transport" ./transport && "$RUNNER_TEMP/transport"
       - name: Profile
         run: |
           export VROOT=$RUNNER_TEMP/v
           export $(cat "$RUNNER_TEMP/project.env")
           mkdir "$RUNNER_TEMP/profiles" && cd "$RUNNER_TEMP/profiles"
           go -C "$GITHUB_WORKSPACE" test -c -o "$PWD/server.test" ./internal/server
-          for f in Open Session/Hover Session/Definition Session/References Session/EditHover Session/EditComplete Session/EditError Session/Complete Session/DocumentSymbol Session/SemanticTokens Session/WorkspaceSymbol; do
+          for f in Symbols Open Session/Hover Session/Definition Session/References Session/EditHover Session/EditComplete Session/EditError Session/Complete Session/DocumentSymbol Session/SemanticTokens Session/WorkspaceSymbol; do
             n=$(basename $f)
             ./server.test -test.run '^$' -test.bench "$(echo "$f" | sed 's/^/^Benchmark/; s/\//$\/^/; s/$/$/')" -test.benchtime 2s -test.benchmem -test.cpuprofile $n.cpu -test.memprofile $n.mem -test.memprofilerate 65536 | tee -a bench.txt
             go tool pprof -top -nodecount 60 server.test $n.cpu >$n.cpu.txt 2>/dev/null

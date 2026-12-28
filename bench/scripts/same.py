@@ -28,10 +28,12 @@ class Server:
 servers = [Server(before), Server(now)]
 def notify(method, params):
     for s in servers: s.send(method=method, params=params)
-count, different = {}, {}
+count, empty, different = {}, {}, {}
 def ask(method, params):
     a, b = (s.ask(method, params) for s in servers)
     count[method] = count.get(method, 0) + 1
+    if not a[0]:
+        empty[method] = empty.get(method, 0) + 1
     if a != b:
         different.setdefault(method, []).append((params, a, b))
 
@@ -69,7 +71,7 @@ for version, (at, new) in enumerate([(a, n) for n in ("const zz_a = 'é𝕍 \\\\
     notify('textDocument/didChange', {'textDocument': {**doc, 'version': version}, 'contentChanges': [{'range': {'start': p, 'end': p}, 'text': new}]})
     everything(60, 3)
 for s in servers: s.p.kill()
-print('asked', count)
+print('asked', count, '\nwith nothing to say', empty)
 for method, list in different.items():
     print(f'{method}: {len(list)} of {count[method]} are different')
     for params, a, b in list[:5]:
