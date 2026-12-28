@@ -27,6 +27,7 @@ func init() { tracks["actions-fix"] = fixes }
 type damage struct {
 	kind  string
 	edits []ide.Edit
+	where syntax.Span    // from the beginning of what it is done to
 	in    syntax.Span    // the declaration that it is in
 	fn    *syntax.FnDecl // the function whose body it is in, if it is
 	names []string       // what may have to change with it, wherever it is named
@@ -62,8 +63,13 @@ func damages(in *sema.Info, unusedImport string) (out []damage) {
 	var decl syntax.Span
 	var fn *syntax.FnDecl
 	var names []string
+	var node syntax.Node
 	add := func(kind string, edits ...ide.Edit) {
 		d := damage{kind: kind, edits: edits, in: decl, names: names}
+		d.where = syntax.Span{P: edits[0].Span.P, E: edits[len(edits)-1].Span.E}
+		if node != nil {
+			d.where.P = min(d.where.P, int32(node.Pos()))
+		}
 		if fn != nil && inBody(fn, edits) {
 			d.fn, d.names = fn, nil // unless an action changes more
 		}
@@ -81,6 +87,7 @@ func damages(in *sema.Info, unusedImport string) (out []damage) {
 	handled := map[syntax.Node]bool{} // calls whose failure is dealt with, or that cannot fail there
 	misspelled := map[string]bool{}
 	visit := func(n syntax.Node) bool {
+		node = n
 		switch n := n.(type) {
 		case *syntax.DefineStmt:
 			from, to := n.Vars[len(n.Vars)-1].End(), n.Rhs[0].Pos()
@@ -203,7 +210,7 @@ func damages(in *sema.Info, unusedImport string) (out []damage) {
 	}
 	for _, d := range f.Decls {
 		decl = syntax.Span{P: int32(d.Pos()), E: int32(d.End())}
-		names = nil
+		names, node = nil, nil
 		switch d := d.(type) {
 		case *syntax.FnDecl:
 			names = []string{sema.Plain(d.Name.Name)}
@@ -246,8 +253,13 @@ func renewed(f *syntax.File, edits []ide.Edit) (names []string) {
 	return names
 }
 
+var (
+	nameToCopy = regexp.MustCompile(`^[@\w]`)
+	ofTests    = regexp.MustCompile(`^(testsuite_|(before|after)_(each|all)$)`)
+)
+
 // copyable reports whether V says the same about a copy of a function with another name. It
-// does not look at a generic one that nobody calls.
+// does not look at a generic one that nobody calls, and knows some of the tests by theirs.
 func copyable(fn *syntax.FnDecl) bool {
 	generic := len(fn.TypeParams) > 0
 	if fn.Receiver != nil {
@@ -257,7 +269,7 @@ func copyable(fn *syntax.FnDecl) bool {
 			return true
 		})
 	}
-	return !generic && !fn.Comptime && fn.Lang == "" && regexp.MustCompile(`^[@\w]`).MatchString(fn.Name.Name)
+	return !generic && !fn.Comptime && fn.Lang == "" && nameToCopy.MatchString(fn.Name.Name) && !ofTests.MatchString(fn.Name.Name)
 }
 
 func fixes(c *corpus, r *report) error {
@@ -362,7 +374,7 @@ func (j *fixing) file(path string) {
 			if near[d.fn] == nil {
 				near[d.fn] = &layers{}
 			}
-			put(&together, near[d.fn].add(stretchOf(src, d.edits)), d, true)
+			put(&together, near[d.fn].add(linesOf(src, d.where)), d, true)
 		case d.fn != nil:
 			put(&apart, others[d.fn], d, false)
 			others[d.fn]++
@@ -505,7 +517,7 @@ func (j *fixing) repair(x *round) {
 	for i, d := range x.all {
 		places[i] = stretch{d.in.Pos(), d.in.End() + 1}
 		if x.near {
-			places[i] = stretchOf(src, d.edits)
+			places[i] = linesOf(src, d.where)
 		}
 		places[i] = stretch{moved(places[i].from), moved(places[i].to)}
 	}
@@ -557,7 +569,7 @@ func (j *fixing) repair(x *round) {
 			continue
 		}
 		for n, a := range actions {
-			t := &trial{what: "fixes, " + d.kind + ": " + generalize(a.Title), where: where, note: p.Msg + ": " + a.Title, path: x.path, damage: d.edits, edits: map[string][]ide.Edit{}, first: n == 0}
+			t := &trial{what: "fixes, " + d.kind + ": " + generalize(a.Title), where: where, note: p.Msg + ": " + a.Title, path: x.path, damage: d.edits, edits: map[string][]ide.Edit{}, first: n == 0, partial: p.Severity != sema.Error}
 			var here []ide.Edit
 			var others []string // the functions that are not called as before
 			for f, list := range a.Edits {
@@ -579,9 +591,10 @@ func (j *fixing) repair(x *round) {
 			if d.fn != nil && len(here) > 0 && len(t.edits) == 1 && inBody(d.fn, here) && copyable(d.fn) {
 				t.fn = d.fn
 			}
-			// Who calls them may have to change too, and could have been taken out of the file.
+			// Who calls them may have to change too, and could have been taken out of the file or
+			// have some other damage.
 			for _, name := range append(others, renewed(f.Unit().File, here)...) {
-				if text != src && !slices.Contains(d.names, name) {
+				if (text != src || len(x.all) > 1) && !slices.Contains(d.names, name) {
 					again[i] = true
 					d.names = append(slices.Clone(d.names), name)
 				}
@@ -603,7 +616,7 @@ func (j *fixing) repair(x *round) {
 				j.r.ok("fixes, "+d.kind+": "+nth+" restores the code", 1)
 				continue
 			}
-			t.partial = errors[i] > 1
+			t.partial = errors[i] > 1 || t.partial && errors[i] > 0
 			j.r.miss(d.kind+": "+nth+" is "+t.what, t.where, "%s", t.note)
 			j.mu.Lock()
 			j.trials = append(j.trials, t)

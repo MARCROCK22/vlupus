@@ -114,8 +114,11 @@ func (a stretch) touches(b stretch) bool { return a.from < b.to && b.from < a.to
 
 // stretchOf returns the lines that some edits change.
 func stretchOf(src string, edits []ide.Edit) stretch {
-	from, _ := lineOf(src, edits[0].Span.Pos(), edits[0].Span.End())
-	_, to := lineOf(src, edits[len(edits)-1].Span.Pos(), edits[len(edits)-1].Span.End())
+	return linesOf(src, syntax.Span{P: edits[0].Span.P, E: edits[len(edits)-1].Span.E})
+}
+
+func linesOf(src string, s syntax.Span) stretch {
+	from, to := lineOf(src, s.Pos(), s.End())
 	return stretch{from, to}
 }
 
@@ -388,7 +391,7 @@ func worse(before, after []string) string {
 	return ""
 }
 
-var nameOfCopy = regexp.MustCompile(`vj\d+_`)
+var nameOfCopy = regexp.MustCompile(`[Vv]j\d+_`)
 
 // look lets V check some copies at the same time. It tells whether V gets to the end, and
 // whether it says something about another place.
@@ -417,9 +420,15 @@ func (t *tester) look(list []*copied, ask asker, known func(said) bool) (checked
 			}
 		}
 		slices.SortStableFunc(edits, func(a, b ide.Edit) int { return a.Span.Pos() - b.Span.Pos() })
-		name := fn.Name.Pos()
-		text, moved := changed(src[:fn.End()], append([]ide.Edit{put(name, name, fmt.Sprintf("vj%d_", i))}, edits...))
-		c.from = add(path, text[fn.Pos():])
+		name, prefix, after := fn.Name.Pos(), fmt.Sprintf("vj%d_", i), ""
+		switch { // these can propagate errors that they do not return
+		case strings.HasPrefix(fn.Name.Name, "test_"):
+			name += len("test_")
+		case fn.Name.Name == "main" && fn.Receiver == nil:
+			prefix, after = fmt.Sprintf("(vj%d_ Vj%[1]d_) ", i), fmt.Sprintf("\nstruct Vj%d_ {}", i)
+		}
+		text, moved := changed(src[:fn.End()], append([]ide.Edit{put(name, name, prefix)}, edits...))
+		c.from = add(path, text[fn.Pos():]+after)
 		c.says, c.places, c.blamed = nil, nil, make([]bool, len(c.list))
 		line := func(off int) int {
 			return c.from + strings.Count(text[fn.Pos():max(min(moved(off), len(text)), fn.Pos())], "\n")
