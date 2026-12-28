@@ -940,7 +940,7 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 	recvObj := c.fnObject(d)
 	e := c.fnEnv(d)
 	names := e.tparams[len(c.tparams):]
-	if d.Comptime { // it computes types, which have no meaning here
+	if d.Comptime || d.Lang != "" { // it computes types, which have no meaning here, or V does not look for them
 		c.mute++
 		defer func() { c.mute-- }()
 	}

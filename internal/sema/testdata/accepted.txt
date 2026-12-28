@@ -1657,3 +1657,12 @@ fn f(db voidptr) ! {
 fn main() {
 	f(unsafe { nil }) or {}
 }
+-- types_in_c_functions.v --
+struct C.Only {}
+
+fn C.abs(a &Only) int
+fn C.labs(a int) &Nothing
+
+fn main() {
+	println('a')
+}

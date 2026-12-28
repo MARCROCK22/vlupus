@@ -899,6 +899,15 @@ fn main() {
 	println(C.BUFSIZ.str())
 	println(BUFSIZ) // ERROR undefined name `BUFSIZ`
 }
+-- type_of_c.v --
+struct C.Only {}
+
+fn f(a &Only) { // ERROR unknown type `Only`
+}
+
+fn main() {
+	println('a')
+}
 -- dot_at_the_end.v --
 struct Dotted {
 	a int
