@@ -187,6 +187,34 @@ fn (l Label) str() string {
 	return ''
 }
 
+struct Holder[T] {
+	value T
+}
+
+fn (h Holder[T]) held() T {
+	return h.value
+}
+
+fn (h Holder[T]) held_count() int {
+	return 1
+}
+
+struct IntHolder {
+	Holder[int]
+}
+
+interface Held {
+	held() int
+}
+
+interface HeldAny[T] {
+	held() T
+}
+
+interface Counted {
+	held_count() int
+}
+
 fn main() {}
 `
 	dir := vtest.Write(t, src)
@@ -214,6 +242,9 @@ fn main() {}
 		"main.v: type Tr|ee":         "",
 		"main.v: interface Print|ed": "Label",
 		"main.v: type Num|ber":       "",
+		"main.v: interface Hel|d ":   "Holder",
+		"main.v: interface Held|Any": "Holder",
+		"main.v: interface Coun|ted": "Holder IntHolder",
 		"main.v: \twr|ite(s string)": "write",
 		"more.v: File) re|ad":        "read read",
 	} {
