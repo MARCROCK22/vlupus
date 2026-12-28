@@ -147,7 +147,7 @@ type renamer struct {
 func (r *renamer) rename(all []*sema.Object) (*Renaming, error) {
 	old := all[0].Name
 	v := open(r.s, r.path)
-	var files, affected []string
+	var files, affected, asC []string
 	if err := together(r.s, r.roots, r.path, all); err != nil {
 		return nil, err
 	}
@@ -155,8 +155,13 @@ func (r *renamer) rename(all []*sema.Object) (*Renaming, error) {
 		if err := v.conflict(o, r.name); err != nil {
 			return nil, err
 		}
-		for _, path := range candidates(r.ctx, r.s, r.roots, r.path, o, old, "tmpl", "html") {
-			if f := r.s.File(path); f != nil && (mentions(f.Text(), old) || hasTemplate(f.Text())) {
+		words := []string{old, "tmpl", "html"}
+		name := inC(r.s, o)
+		if name != "" {
+			words, asC = append(words, name), append(asC, name)
+		}
+		for _, path := range candidates(r.ctx, r.s, r.roots, r.path, o, words...) {
+			if f := r.s.File(path); f != nil && (mentions(f.Text(), old) || mentions(f.Text(), name) || hasTemplate(f.Text())) {
 				files = append(files, path)
 			}
 		}
@@ -168,7 +173,7 @@ func (r *renamer) rename(all []*sema.Object) (*Renaming, error) {
 	if len(affected) > Many {
 		r = &renamer{r.ctx, r.s.Aside(), r.roots, r.path, r.name}
 	}
-	refs, doubts := uses(r.ctx, r.s, files, all, true)
+	refs, doubts := uses(r.ctx, r.s, files, all, true, asC...)
 	out := &Renaming{Edits: map[*cache.File][]Edit{}, Doubts: doubts}
 	for _, ref := range refs {
 		if text := ref.Span.Text(ref.File.Text()); sema.Plain(text) == old {
@@ -237,7 +242,7 @@ func (r *renamer) inGenerics(all []*sema.Object, seen []string) (out []Location)
 		}
 		for _, d := range in.Unit.File.Decls {
 			if generic(r.s.File(path), d) {
-				out = append(out, unknown(in, r.s.File(path), d, all[0])...)
+				out = append(out, unknown(in, r.s.File(path), d, all[0], nil)...)
 			}
 		}
 	}

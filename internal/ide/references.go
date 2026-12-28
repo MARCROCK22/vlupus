@@ -64,8 +64,8 @@ func withTwins(s *cache.Snapshot, o *sema.Object) []*sema.Object {
 
 // uses finds every place that names one of objs, which share their name. With
 // doubts it also returns the places with that name whose meaning is not known, for which
-// nothing can be apart in s.
-func uses(ctx context.Context, s *cache.Snapshot, files []string, objs []*sema.Object, doubts bool) (refs []Reference, unsure []Location) {
+// nothing can be apart in s, and those that have one of the names in C.
+func uses(ctx context.Context, s *cache.Snapshot, files []string, objs []*sema.Object, doubts bool, asC ...string) (refs []Reference, unsure []Location) {
 	o := objs[0]
 	found := make([][]Reference, len(files))
 	maybe := make([][]Location, len(files))
@@ -107,7 +107,7 @@ func uses(ctx context.Context, s *cache.Snapshot, files []string, objs []*sema.O
 				}
 			}
 			if !isLocal(o) { // the uses of a local are all known
-				maybe[i] = append(maybe[i], unknown(in, f, d, o)...)
+				maybe[i] = append(maybe[i], unknown(in, f, d, o, asC)...)
 			}
 		}
 	})
@@ -123,8 +123,8 @@ func uses(ctx context.Context, s *cache.Snapshot, files []string, objs []*sema.O
 }
 
 // unknown lists the places of a declaration that have the name of o and could mean it, for
-// nothing tells what they mean.
-func unknown(in *sema.Info, f *cache.File, d syntax.Stmt, o *sema.Object) (out []Location) {
+// nothing tells what they mean. It is the end of its name in C, one of asC.
+func unknown(in *sema.Info, f *cache.File, d syntax.Stmt, o *sema.Object, asC []string) (out []Location) {
 	members := map[*syntax.Ident]bool{} // the names that follow a dot or precede a colon
 	syntax.Walk(d, func(n syntax.Node) bool {
 		switch n := n.(type) {
@@ -139,6 +139,8 @@ func unknown(in *sema.Info, f *cache.File, d syntax.Stmt, o *sema.Object) (out [
 		case *syntax.Ident:
 			if sema.Plain(n.Name) == o.Name && members[n] == isMember(o) && in.UseAt(n.Pos()) == nil && !in.Given(n.Pos()) {
 				out = append(out, Location{f, n.Span})
+			} else if strings.HasSuffix(n.Name, o.Name) && slices.Contains(asC, n.Name) {
+				out = append(out, Location{f, syntax.Span{P: n.Span.E - int32(len(o.Name)), E: n.Span.E}})
 			}
 		}
 		return true

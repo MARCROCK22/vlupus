@@ -14,6 +14,25 @@ import (
 // V programs name things in places that are not V: SQL, assembly and templates.
 // The server does not analyze them, but it can say where a name appears.
 
+// inC returns the name that C gives to a declaration, "" if it has none of its own. The
+// code of V can use it as well: C.log__Logger is the type of module log.
+func inC(s *cache.Snapshot, o *sema.Object) string {
+	if isLocal(o) || o.Kind == sema.FieldObj || language(o) != "" || o.Unit == nil || o.Unit.Module == "" {
+		return ""
+	}
+	name := o.Unit.Module
+	for _, m := range s.ModulesNamed(o.Pkg.Dir, name) {
+		if m.Dir == o.Pkg.Dir && m.Name() == name {
+			name = strings.ReplaceAll(m.Path, ".", "__")
+			break
+		}
+	}
+	if t, ok := s.World(s.Config.Target).OwnerOf(o).(*sema.Named); ok {
+		name += "__" + t.Name
+	}
+	return name + "__" + o.Name
+}
+
 // mention is a place that may name something.
 type mention struct {
 	from syntax.Span // the V code that leads to it

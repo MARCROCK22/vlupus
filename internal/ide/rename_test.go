@@ -570,6 +570,15 @@ import shape
 import web
 fn main() { println(web.Encoder(shape.Shape{}).encode()) }
 `, "text", "json.v:2: pub fn (s Shape) text() string { return '' }\nmain.v:3: fn main() { println(web.Encoder(shape.Shape{}).text()) }\nweb.v:2: pub interface Encoder { text() string }"},
+		{"type with its name in C", `
+-- log/log.v --
+module log
+pub struct Logger| {}
+-- main.v --
+import log
+pub struct C.log__Logger {}
+fn main() { println(log.Logger{}) }
+`, "Writer", "log.v:2: pub struct Writer {}\nmain.v:3: fn main() { println(log.Writer{}) }\n? main.v:2"},
 		{"function only for another platform", `
 -- a_windows.c.v --
 fn trace|() {}
