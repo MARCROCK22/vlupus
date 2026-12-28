@@ -1102,7 +1102,11 @@ func (x *fixer) declare(s *syntax.AssignStmt) {
 // changesLater reports whether one of the variables that s would declare could not
 // be immutable.
 func (x *fixer) changesLater(s *syntax.AssignStmt, names []string) bool {
-	if writes(x.in.Unit.File.PathTo(s.Pos()), s.End(), names) {
+	path := x.in.Unit.File.PathTo(s.Pos())
+	if slices.ContainsFunc(path, func(n syntax.Node) bool { f, ok := n.(*syntax.For); return ok && f.Init == syntax.Stmt(s) }) {
+		return false // what a loop counts with can always change
+	}
+	if writes(path, s.End(), names) {
 		return true
 	}
 	from, to := s.Lhs[len(s.Lhs)-1].End(), s.Rhs[0].Pos()

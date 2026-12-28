@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"hash/crc32"
 	"maps"
 	"math/big"
 	"os"
@@ -443,10 +444,15 @@ type inquiry struct {
 // hides reports whether a type of the folder is not the one that has its name in the program:
 // each test there can have its own.
 func (q *inquiry) hides(t typeOf) bool {
-	if t.pkg.Dir != q.pkg.Dir || t.o.Lang != "" || !cache.IsSource(q.pkg.Key) {
+	return cache.IsSource(q.pkg.Key) && another(q.pkg, t)
+}
+
+// another reports whether a type of the same folder has its name in the package.
+func another(p *sema.Package, t typeOf) bool {
+	if t.pkg.Dir != p.Dir || t.o.Lang != "" {
 		return false
 	}
-	o := q.pkg.Lookup(t.o.Name)
+	o := p.Lookup(t.o.Name)
 	return o != nil && !o.Same(t.o)
 }
 
@@ -507,6 +513,7 @@ func (j *implementing) importable(dir string) map[string]string {
 
 // judge asks V about the pairs of this part. All those of an interface are in the same one.
 func (j *implementing) judge() {
+	start := time.Now()
 	keys := slices.SortedFunc(maps.Keys(j.pairs), func(a, b couple) int {
 		return cmp.Or(strings.Compare(a.t.path, b.t.path), a.t.off-b.t.off, strings.Compare(a.i.path, b.i.path), a.i.off-b.i.off, strings.Compare(a.file, b.file))
 	})
@@ -553,11 +560,18 @@ func (j *implementing) judge() {
 	list := slices.SortedFunc(maps.Values(files), func(a, b []*inquiry) int {
 		return cmp.Or(len(b[0].pairs)-len(a[0].pairs), strings.Compare(a[0].file, b[0].file))
 	})
-	cache.Parallel(len(list), func(i int) {
-		for _, h := range list[i] {
-			j.ask(h)
-		}
-	})
+	fmt.Printf("ready to ask V in %v\n", time.Since(start).Round(time.Second))
+	// V builds its compiler for ownership again if there is a new file in one of its modules.
+	first := func(h *inquiry) bool { return h.target.Define == "ownership" }
+	for _, now := range []bool{true, false} {
+		cache.Parallel(len(list), func(i int) {
+			for _, h := range list[i] {
+				if first(h) == now {
+					j.ask(h)
+				}
+			}
+		})
+	}
 	fmt.Printf("%d pairs in %d programs. The slowest:\n", n, len(programs))
 	for _, h := range slices.SortedFunc(maps.Values(programs), func(a, b *inquiry) int { return cmp.Compare(b.took, a.took) })[:min(len(programs), 5)] {
 		fmt.Printf("  %v: %d questions, %s for %v %v: %s\n", h.took.Round(time.Millisecond), h.asked, j.c.rel(h.file), h.target, h.flags, h.says)
@@ -719,14 +733,19 @@ func (j *implementing) ask(pr *inquiry) {
 			j.r.miss(p.why, j.place(p.t.at()), "%s as %s, in %s", p.t.o.Name, p.i.o.Name, j.c.rel(pr.file))
 			continue
 		}
-		if t == i || pr.hides(p.t) || pr.hides(p.i) {
+		if t == i || pr.hides(p.t) || pr.hides(p.i) || p.i.isSum() && another(p.i.pkg, p.t) {
 			p.why = "another type has the same name in the program"
 			continue
 		}
 		own, all := len(p.t.o.TypeParams()), len(p.t.o.TypeParams())+len(p.i.o.TypeParams())
 		if own == all && own > 0 && p.i.isSum() { // as its declaration says
 			text := p.i.text()
-			for _, m := range regexp.MustCompile(`\b`+p.t.o.Name+`\[`).FindAllStringIndex(text, -1) {
+			uses := regexp.MustCompile(`\b`+p.t.o.Name+`\[`).FindAllStringIndex(text, -1)
+			if len(uses) == 0 {
+				p.why = "the sum type does not say what the type parameters of the other one are"
+				j.r.miss(p.why, j.place(p.i.at()), "%s, %s", p.i.o.Name, p.t.o.Name)
+			}
+			for _, m := range uses {
 				question(p, t+text[m[1]-1:closes(text, m[1]-1)+1], i)
 			}
 			continue
@@ -740,7 +759,7 @@ func (j *implementing) ask(pr *inquiry) {
 		var ours, theirs []sema.Type
 		for _, m := range p.i.w.Demands(p.i.pkg, p.i.o) {
 			if x := p.t.w.Gives(p.t.pkg, p.t.o, m.Obj); x != nil {
-				ours, theirs = append(ours, p.t.w.TypeOf(x)), append(theirs, m.Type)
+				ours, theirs = append(ours, p.t.w.TypeOf(x)), append(theirs, m.Type, p.i.w.TypeOf(m.Obj))
 			}
 		}
 		texts := func(all []sema.Type) (out []string) {
@@ -787,6 +806,9 @@ func (j *implementing) ask(pr *inquiry) {
 	}
 	src = head + imports.String() + src + "\n\nstruct VjNone {}\n\ninterface VjSome {\n\tvj_some()\n}\n\n"
 	first := strings.Count(src, "\n") + 1
+	// A test can be checked while there are questions in the folder that it is part of.
+	id := fmt.Sprintf("%08x", crc32.ChecksumIEEE([]byte(pr.file)))
+	own := strings.NewReplacer("vj_", "vj"+id+"_", "VjNone", "Vj"+id+"None", "VjSome", "Vj"+id+"Some")
 	file := j.v.in(j.c, pr.file)
 	if pr.src == "" {
 		defer os.Remove(file)
@@ -808,7 +830,7 @@ func (j *implementing) ask(pr *inquiry) {
 				body.WriteString("\n")
 			}
 		}
-		if err := os.WriteFile(file, []byte(src+body.String()), 0o644); err != nil {
+		if err := os.WriteFile(file, []byte(own.Replace(src+body.String())), 0o644); err != nil {
 			panic(err)
 		}
 		says := j.v.check(pr.target, j.v.in(j.c, pr.what), pr.flags...)

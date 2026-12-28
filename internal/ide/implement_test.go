@@ -215,38 +215,64 @@ interface Counted {
 	held_count() int
 }
 
+type Three = [3]int
+
+type Many = []int
+
+interface Cloner {
+	clone() Cloner
+}
+
+interface Lasting {
+	last() bool
+}
+
+interface Inserter {
+mut:
+	insert(i int, val ?string)
+}
+
+interface Clearer {
+mut:
+	clear()
+}
+
 fn main() {}
 `
 	dir := vtest.Write(t, src)
 	c := vtest.Config()
 	s := cache.New(c)
 	for mark, want := range map[string]string{
-		"main.v: interface Rea|der":  "File Handle Log",
-		"main.v: interface Wri|ter":  "File Handle Log",
-		"main.v: interface Bo|th":    "File Handle Log",
-		"main.v: interface Siz|ed":   "File Handle Log Wrong",
-		"main.v: interface Nam|ed":   "",
-		"main.v: interface Cod|ed":   "Error Log",
-		"main.v: interface It|er":    "Runes",
-		"main.v: interface Mak|er":   "Factory",
-		"main.v: interface Sha|pe":   "Square",
-		"main.v: interface Tex|ted":  "File Handle Log",
-		"file.v: struct Fi|le":       "Both Reader Sized Texted Writer",
-		"file.v: struct Lo|g":        "Both Coded IError Reader Sized Texted Writer",
-		"main.v: struct Wro|ng":      "Sized",
-		"main.v: struct Opa|que":     "",
-		"main.v: struct Mix|ed":      "",
-		"main.v: struct Cir|cle":     "",
-		"main.v: type Fig|ure":       "Circle Mixed Square string",
-		"main.v: type Cha|in":        "Square",
-		"main.v: type Tr|ee":         "",
-		"main.v: interface Print|ed": "Label",
-		"main.v: type Num|ber":       "",
-		"main.v: interface Hel|d ":   "Holder",
-		"main.v: interface Held|Any": "Holder",
-		"main.v: interface Coun|ted": "Holder IntHolder",
-		"main.v: \twr|ite(s string)": "write",
-		"more.v: File) re|ad":        "read read",
+		"main.v: interface Rea|der":   "File Handle Log",
+		"main.v: interface Wri|ter":   "File Handle Log",
+		"main.v: interface Bo|th":     "File Handle Log",
+		"main.v: interface Siz|ed":    "File Handle Log Wrong",
+		"main.v: interface Nam|ed":    "",
+		"main.v: interface Cod|ed":    "Error Log",
+		"main.v: interface It|er":     "Runes",
+		"main.v: interface Mak|er":    "Factory",
+		"main.v: interface Sha|pe":    "Square",
+		"main.v: interface Tex|ted":   "File Handle Log",
+		"file.v: struct Fi|le":        "Both Reader Sized Texted Writer",
+		"file.v: struct Lo|g":         "Both Coded IError Reader Sized Texted Writer",
+		"main.v: struct Wro|ng":       "Sized",
+		"main.v: struct Opa|que":      "",
+		"main.v: struct Mix|ed":       "",
+		"main.v: struct Cir|cle":      "",
+		"main.v: type Fig|ure":        "Circle Mixed Square string",
+		"main.v: type Cha|in":         "Square",
+		"main.v: type Tr|ee":          "",
+		"main.v: interface Print|ed":  "Label",
+		"main.v: type Num|ber":        "",
+		"main.v: interface Hel|d ":    "Holder",
+		"main.v: interface Held|Any":  "Holder",
+		"main.v: interface Coun|ted":  "Holder IntHolder",
+		"main.v: interface Clo|ner":   "",
+		"main.v: interface Last|ing":  "",
+		"main.v: interface Ins|erter": "",
+		"main.v: interface Clear|er":  "Many",
+		"main.v: \twr|ite(s string)":  "write",
+		"more.v: File) re|ad":         "read read",
 	} {
 		name, at, _ := strings.Cut(mark, ": ")
 		path := filepath.Join(dir, name)

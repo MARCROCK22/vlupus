@@ -1221,6 +1221,36 @@ main.v
 -	names = []string{}
 +	mut names := []string{}
 
+=== declaration of what a loop counts with
+-- main.v --
+fn main() {
+	for i = 0; i < 3; i++ {
+		println(i)
+	}
+}
+-- fixes --
+** Declare `i` with `:=`
+main.v
+-	for i = 0; i < 3; i++ {
++	for i := 0; i < 3; i++ {
+
+=== declaration of what an interface changes
+-- main.v --
+interface Source {
+mut:
+	next() int
+}
+
+fn use(given Source) {
+	s = given
+	println(s.next())
+}
+-- fixes --
+** Declare `s` with `mut` and `:=`
+main.v
+-	s = given
++	mut s := given
+
 === declaration of several
 -- main.v --
 fn main() {
