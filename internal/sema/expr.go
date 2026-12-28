@@ -2,6 +2,7 @@ package sema
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/MARCROCK22/vlupus/internal/syntax"
@@ -136,12 +137,21 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 	case *syntax.Builtin:
 		return c.builtin(x, want)
 	case *syntax.ComptimeCall:
+		var last Type
 		for _, a := range x.Args {
 			c.mute++
-			c.expr(a, nil)
+			last = c.value(a, nil)
 			c.mute--
 		}
 		switch x.Name.Name {
+		case "d": // $d('name', default)
+			if len(x.Args) == 2 {
+				return last
+			}
+		case "res": // what the function returns, in a defer
+			if c.fn != nil {
+				return result(c.fn.ret, x.Args)
+			}
 		case "tmpl", "html", "veb", "vweb": // the template sees everything in scope
 			for s := c.scope; s != nil; s = s.Parent {
 				for _, o := range s.Vars {
@@ -217,6 +227,26 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		return &typeValue{c.typ(x)}
 	}
 	return nil
+}
+
+// result is the type of $res(), or of $res(i) where a function returns several values.
+func result(ret Type, args []syntax.Expr) Type {
+	if len(args) == 0 {
+		if _, ok := ret.(*Result); ok {
+			return nil // V does not give it
+		}
+		return ret
+	}
+	t, _ := ret.(*Tuple)
+	l, _ := args[0].(*syntax.Lit)
+	if t == nil || l == nil {
+		return nil
+	}
+	i, err := strconv.Atoi(l.Text)
+	if err != nil || i < 0 || i >= len(t.Elems) {
+		return nil
+	}
+	return t.Elems[i]
 }
 
 func (c *checker) literal(x *syntax.Lit) Type {
@@ -425,6 +455,11 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 	name := Plain(x.Sel.Name)
 	if name == "" {
 		return nil, nil
+	}
+	if p, ok := deref(xt).(*TypeParam); ok && c.casts > 0 { // $if T is string
+		if t, ok := c.castOf(p.Name); ok {
+			xt = t
+		}
 	}
 	switch t := xt.(type) {
 	case nil:
@@ -1103,7 +1138,7 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 			c.assign(e, wanted, t, "element")
 		case i == 0:
 			elem = t
-		case elem == IntLit && isNumber(t):
+		case isNumber(elem) && isFloat(t) && elem != F64 && (t != FloatLit || !isFloat(elem)):
 			elem = t
 		case elem != nil && t != nil && !c.assignable(elem, t):
 			if c.assignable(t, elem) {
@@ -1150,7 +1185,9 @@ func (c *checker) mapLit(x *syntax.MapLit, want Type) Type {
 			key, val = settle(kt), vt
 			continue
 		}
-		val = c.merge(val, vt)
+		if vt != nil || val == Nil || val == None || isNumber(val) { // or else the first one tells
+			val = c.merge(val, vt)
+		}
 	}
 	if m != nil {
 		return m
@@ -1184,6 +1221,7 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 		inner := *o
 		inner.Type, inner.used, inner.captured = t, true, true
 		inner.Mut = v.Mut || v.Kind == syntax.KwShared || v.Kind == syntax.KwAtomic
+		inner.lent = o.lent || v.Mut && o.Kind == ParamObj && o.Node == c.self && c.onHeap(t)
 		captures[i] = &inner
 	}
 	var f *Fn
@@ -1215,6 +1253,34 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 		c.close(s)
 	})
 	return f
+}
+
+// onHeap reports whether t is a struct that V always makes on the heap.
+func (c *checker) onHeap(t Type) bool {
+	n, ok := c.under(t).(*Named)
+	if !ok {
+		return false
+	}
+	o := c.w.decl(c.pkg, n)
+	return o != nil && o.Kind == StructObj && o.HasAttr("heap")
+}
+
+// variable returns the local that x stands for, in a block or not.
+func (c *checker) variable(x syntax.Expr) *Object {
+	switch x := x.(type) {
+	case *syntax.Ident:
+		o, _ := c.local(Plain(x.Name))
+		return o
+	case *syntax.Paren:
+		return c.variable(x.X)
+	case *syntax.Unsafe:
+		if n := len(x.Body.Stmts); n > 0 {
+			if s, ok := x.Body.Stmts[n-1].(*syntax.ExprStmt); ok {
+				return c.variable(s.X)
+			}
+		}
+	}
+	return nil
 }
 
 func (c *checker) lambda(x *syntax.Lambda, want Type) Type {
@@ -1306,6 +1372,9 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 		t := c.value(x.X, nil)
 		if p, ok := c.under(t).(*Pointer); ok {
 			return p.Elem
+		}
+		if c.pointsBelow(x.X, t) {
+			return t
 		}
 		if b, ok := c.under(t).(*Basic); ok && (isNumber(b) || b == String || b == Bool) && !c.isReference(x.X) {
 			c.errorf(x, "operand", "`*` needs a pointer, not `"+c.fmt(settle(t))+"`")
@@ -1550,12 +1619,16 @@ func (c *checker) promote(a, b Type) Type {
 	if _, ok := c.under(a).(*Pointer); ok {
 		return a
 	}
-	ka, wa := numeric(c.under(a))
-	kb, wb := numeric(c.under(b))
+	ua, ub := c.under(a), c.under(b)
+	ka, wa := numeric(ua)
+	kb, wb := numeric(ub)
 	switch {
 	case ka == notNumber || kb == notNumber:
 		if identical(a, b) {
 			return a
+		}
+		if ua == String && ub == String {
+			return String
 		}
 		return nil
 	case b == IntLit:
@@ -1570,17 +1643,59 @@ func (c *checker) promote(a, b Type) Type {
 		return a
 	case kb == float && ka != float:
 		return b
-	case a == Rune || b == Rune:
+	}
+	if t := mixed(ua.(*Basic), ub.(*Basic)); t != nil {
+		return t
+	}
+	switch {
+	case ua == Rune || ub == Rune:
 		return nil
 	case wa > wb:
 		return a
 	case wb > wa:
 		return b
 	case ka == kb:
-		if _, isAlias := a.(*Named); isAlias {
-			return a
-		}
 		return a
 	}
 	return nil
+}
+
+// ranks has the integers in the order in which V prefers them, those with a sign first.
+var ranks = []*Basic{I8, I16, I32, Int, I64, Isize, U8, U16, U32, U64, Uint, Rune}
+
+// mixed is the type of an operation on two integers of different types: the last in
+// ranks, or the one with a sign if it has more bits or both have 64. It is nil for those
+// that V does not mix.
+func mixed(a, b *Basic) Type {
+	low, high := slices.Index(ranks, a), slices.Index(ranks, b)
+	if low > high {
+		low, high = high, low
+	}
+	if low < 0 || low == high {
+		return nil
+	}
+	small, big := ranks[low], ranks[high]
+	switch {
+	case big == Rune && small == I64:
+		return I64
+	case big == Rune || small.num == big.num:
+		return big
+	case small.bits > big.bits && !(big == U32 && small == Int), small == I64 && big == U64, small == Isize:
+		return small
+	}
+	return nil
+}
+
+// pointsBelow reports whether x, whose type t is not a pointer, is one all the same: V
+// writes so what it passes by reference.
+func (c *checker) pointsBelow(x syntax.Expr, t Type) bool {
+	switch x.(type) {
+	case *syntax.Ident, *syntax.Paren:
+	default:
+		return false
+	}
+	if b, ok := c.under(t).(*Basic); t == nil || ok && !isNumber(b) && b != String && b != Bool {
+		return false
+	}
+	return c.isReference(x) || c.fromInterface(x)
 }

@@ -306,6 +306,11 @@ func (c *checker) define(s *syntax.DefineStmt) {
 				continue
 			}
 			types[i] = c.initial(r, c.copied(r, t))
+			if types[i] == nil && c.macros(r) {
+				types[i] = Int
+			} else if o := c.variable(r); o != nil && o.lent && types[i] != nil {
+				types[i] = &Pointer{types[i]}
+			}
 		}
 	case len(s.Rhs) == 1:
 		t := c.exprValued(s.Rhs[0], nil)
@@ -685,6 +690,12 @@ func (c *checker) forIn(s *syntax.ForIn) {
 		bind(0, key)
 	}
 	value(val, byRef)
+	if _, isMap := deref(c.under(t)).(*Map); isMap && byRef && len(s.Vars) > 0 {
+		v := s.Vars[len(s.Vars)-1]
+		if o, _ := c.local(Plain(v.Name.Name)); o != nil && v.Mut && !o.inner {
+			o.lent = true
+		}
+	}
 	c.block(s.Body)
 }
 
@@ -787,13 +798,12 @@ func (c *checker) casting(cond syntax.Expr, truth bool) []cast {
 			if !truth {
 				return append(a, b...)
 			}
-			for i := range a { // one or the other: nothing is known
+			// One or the other: nothing is known, but an option is still one.
+			a = slices.DeleteFunc(append(a, b...), func(k cast) bool { return k.opened })
+			for i := range a {
 				a[i].t = nil
 			}
-			for i := range b {
-				b[i].t = nil
-			}
-			return append(a, b...)
+			return a
 		case syntax.KwIs, syntax.NotIs:
 			p := path(x.X)
 			if p == "" || (x.Op == syntax.KwIs) != truth {
@@ -812,7 +822,7 @@ func (c *checker) casting(cond syntax.Expr, truth bool) []cast {
 					c.info = quiet
 					c.mute--
 					if o, ok := t.(*Option); ok {
-						return []cast{{path: p, t: o.Elem}}
+						return []cast{{path: p, t: o.Elem, opened: true}}
 					}
 				}
 			}
@@ -824,6 +834,7 @@ func (c *checker) casting(cond syntax.Expr, truth bool) []cast {
 func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 	var result Type
 	typed := false
+	letters := true // the characters that the branches give are written there
 	join := func(b *syntax.Block) {
 		if !valued {
 			c.block(b)
@@ -837,9 +848,13 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 		if ends {
 			return
 		}
-		if !typed {
+		letters = letters && (t != Rune || endsInRune(b))
+		switch {
+		case !typed:
 			result, typed = t, true
-		} else {
+		case letters && (result == U8 && t == Rune || result == Rune && t == U8):
+			result = U8
+		default:
 			result = c.merge(result, t)
 		}
 	}
@@ -937,19 +952,89 @@ func (c *checker) ierror() Type {
 	return nil
 }
 
-// merge is the type of a value that has type a on one path and b on another.
+// endsInRune reports whether the value of a block is a character such as `a`.
+func endsInRune(b *syntax.Block) bool {
+	s, ok := b.Stmts[len(b.Stmts)-1].(*syntax.ExprStmt)
+	if !ok {
+		return false
+	}
+	l, ok := s.X.(*syntax.Lit)
+	return ok && l.Kind == syntax.Rune
+}
+
+// merge is the type of a value that has type a on one path and b on another, as V
+// chooses it: the first one, unless it is a plain number or a variant of the other.
 func (c *checker) merge(a, b Type) Type {
 	switch {
 	case a == nil || b == nil:
 		return nil
+	case a == Nil:
+		return b
+	case b == Nil:
+		return a
+	case a == None:
+		return optional(b)
+	case b == None:
+		return optional(a)
 	case identical(a, b):
 		return a
-	case a == IntLit && isNumber(b), a == None, a == Nil:
+	case a == Void || b == Void:
+		return nil
+	}
+	if ta, ok := a.(*Tuple); ok {
+		tb, ok := b.(*Tuple)
+		if !ok || len(ta.Elems) != len(tb.Elems) {
+			return nil
+		}
+		t := &Tuple{}
+		for i := range ta.Elems {
+			t.Elems = append(t.Elems, c.merge(ta.Elems[i], tb.Elems[i]))
+		}
+		return t
+	}
+	if isNumber(c.under(a)) && isNumber(c.under(b)) {
+		if a == IntLit || a == FloatLit && isFloat(c.under(b)) || b != IntLit && b != FloatLit && plain(a) && !plain(b) {
+			return b
+		}
+		return a
+	}
+	first := c.assignable(a, b)
+	if c.isSum(b) && !(first && c.isSum(a)) && c.assignable(b, a) {
 		return b
-	case b == IntLit && isNumber(a), b == None, b == Nil:
+	}
+	if first {
 		return a
 	}
 	return nil
+}
+
+// optional is the type of a value that has type t or is none.
+func optional(t Type) Type {
+	switch t.(type) {
+	case *Option:
+		return t
+	case *Result, *Tuple, *typeValue, *moduleRef:
+		return nil
+	}
+	if t == None || t == Void {
+		return t
+	}
+	return &Option{settle(t)}
+}
+
+// plain reports whether t is one of the numbers that give way to any other type of
+// another branch.
+func plain(t Type) bool {
+	return isNumber(t) && t != Rune && t != Char && t != Isize && t != Usize
+}
+
+func (c *checker) isSum(t Type) bool {
+	n, ok := c.under(t).(*Named)
+	if !ok {
+		return false
+	}
+	o := c.w.decl(c.pkg, n)
+	return o != nil && o.Kind == SumObj
 }
 
 func (c *checker) comptimeCond(x syntax.Expr) {

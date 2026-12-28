@@ -193,7 +193,14 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 		if len(in.variants) != 1 {
 			return Member{}, unsure
 		}
-		return e.memberDepth(subst(in.variants[0], args), name, call, depth+1)
+		m, f := e.memberDepth(subst(in.variants[0], args), name, call, depth+1)
+		if fn, ok := m.Type.(*Fn); ok && name == "clone" && m.Obj != nil && m.Obj.Pkg == e.w.Builtin {
+			switch fn.Ret.(type) {
+			case *Array, *Map:
+				m.Type = &Fn{Ret: n}
+			}
+		}
+		return m, f
 	case EnumObj:
 		self := Type(n)
 		if o.HasAttr("flag") {
@@ -419,7 +426,10 @@ func (e *env) arrayMember(t Type, name string) (Member, found) {
 		f.Ret = &Array{nil}
 	}
 	if name == "get" {
-		f.Ret = &Option{elem}
+		f.Ret = elem
+		if _, already := elem.(*Option); !already {
+			f.Ret = &Option{elem}
+		}
 	}
 	if name == "sort" || name == "sorted" { // the comparison is optional
 		f.Params = nil

@@ -24,7 +24,7 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		if m != nil && m.Mut && m.Obj != nil {
 			c.mutableReceiver(sel.X, m.Name)
 		}
-		if m != nil && m.Obj != nil && m.Obj.Kind == FieldObj && sel.Sel.Name == "str" && len(x.Args) == 0 {
+		if sel.Sel.Name == "str" && len(x.Args) == 0 && (recv == nil || m != nil && m.Obj != nil && m.Obj.Kind == FieldObj) {
 			if _, ok := deref(c.under(ft)).(*Fn); !ok {
 				return String // everything has a method str, whatever its fields
 			}
@@ -138,7 +138,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 	}
 	if obj != nil && (obj.Kind == FnObj || obj.Kind == MethodObj) {
 		if obj.HasAttr("noreturn") || obj.Pkg == c.w.Builtin && (obj.Name == "panic" || obj.Name == "exit") {
-			defer func() { c.diverged = true }()
+			c.ends = x
 		}
 		if obj.Unsure { // another declaration may be the one in use
 			c.mute++
@@ -168,7 +168,8 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 
 	infer := map[string]Type{}
 	var generic []string
-	if obj != nil && (obj.Kind == FnObj || obj.Kind == MethodObj) {
+	ix, _ := x.Fn.(*syntax.Index) // f[int](x) leaves nothing to infer
+	if obj != nil && (obj.Kind == FnObj || obj.Kind == MethodObj) && (ix == nil || len(ix.Args) < len(obj.TypeParams())) {
 		generic = obj.TypeParams()
 		if d, ok := obj.Node.(*syntax.FnDecl); ok && d.Static != nil {
 			if o := obj.Pkg.Lookup(d.Static.Name); o != nil {
@@ -372,7 +373,7 @@ func overElements(sel *syntax.Selector, x *syntax.Call, recv Type) (elem Type, o
 }
 
 func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Member, elem, want Type) Type {
-	_, fixed := deref(c.under(c.recv)).(*Fixed)
+	fixed, _ := deref(c.under(c.recv)).(*Fixed)
 	if f, ok := ft.(*Fn); ok && c.info != nil {
 		var o *Object
 		if m != nil {
@@ -423,8 +424,8 @@ func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Me
 		if at == Void {
 			at = nil
 		}
-		if fixed {
-			return nil // of the same length, where that is expected
+		if _, list := deref(c.under(want)).(*Array); fixed != nil && !list {
+			return &Fixed{settle(at), fixed.Len}
 		}
 		return &Array{settle(at)}
 	case "filter", "any", "all":

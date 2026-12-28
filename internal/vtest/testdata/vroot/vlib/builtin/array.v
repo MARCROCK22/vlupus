@@ -35,6 +35,10 @@ pub fn (a array) first() voidptr {
 	return a.data
 }
 
+pub fn (a array) get(i int) ?voidptr {
+	return a.data
+}
+
 pub fn (a array) last() voidptr {
 	return a.data
 }

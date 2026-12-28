@@ -867,9 +867,7 @@ func (w *World) decl(from *Package, n *Named) *Object {
 		if o := p.lookupC(n.Name); o != nil && o.Kind.IsType() {
 			return o
 		}
-		return nil
-	}
-	if o := p.Lookup(n.Name); o != nil && o.Kind.IsType() {
+	} else if o := p.Lookup(n.Name); o != nil && o.Kind.IsType() {
 		return o
 	}
 	for _, h := range w.hidden(p) { // for another platform

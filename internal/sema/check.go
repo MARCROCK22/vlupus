@@ -52,8 +52,9 @@ type cast struct {
 	t    Type
 	// late tells that the cast comes from a statement before, as in
 	// `if v !is T { return }`, not from the branch that the code is in.
-	late bool
-	from int32 // where it begins to hold
+	late   bool
+	opened bool  // an option that is not none
+	from   int32 // where it begins to hold
 }
 
 type typed struct {
@@ -144,8 +145,9 @@ type checker struct {
 	typeArgs *syntax.Index
 	callee   syntax.Expr          // what the call being typed calls
 	imports  []*syntax.ImportDecl // the ones that have been used
-	// diverged is set by a call to a function that never returns.
-	diverged  bool
+	// ends is the last call to a function that never returns.
+	ends      *syntax.Call
+	self      *syntax.Param // the receiver of the method being read
 	recv      Type          // what the last selector was applied to
 	locked    []string      // the paths that `lock` statements around have made mutable
 	loops     int           // nesting of loops inside the function
@@ -813,6 +815,8 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 			if d.Receiver.Name != nil {
 				o := c.bind(d.Receiver.Name, ParamObj, t, d.Receiver.Mut)
 				o.Node = d.Receiver
+				defer func(old *syntax.Param) { c.self = old }(c.self)
+				c.self = d.Receiver
 			}
 		}
 		if recvObj != nil && c.info != nil {
@@ -1015,9 +1019,8 @@ func (c *checker) blockValue(b *syntax.Block, want Type) (t Type, ends bool) {
 		}
 		switch st := st.(type) {
 		case *syntax.ExprStmt:
-			c.diverged = false
 			t = c.exprValued(st.X, want)
-			if c.diverged || c.terminatesExpr(st.X) {
+			if call, ok := st.X.(*syntax.Call); ok && c.ends == call || c.terminatesExpr(st.X) {
 				return nil, true
 			}
 		case *syntax.Return:

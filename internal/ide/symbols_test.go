@@ -336,6 +336,163 @@ pub fn make[T](item T) &List[T] {
 	}
 }
 
+// TestInferred checks the types of the variables of a program, which it has in comments.
+func TestInferred(t *testing.T) {
+	src := `type Text = string
+type Any = int | string
+type Props = map[string]int
+
+@[heap]
+struct Node {
+	n int
+}
+
+struct Point {
+	x int
+}
+
+fn (p &Point) one(x int) int {
+	return p.x + x
+}
+
+struct C.thing {
+	name voidptr
+}
+
+interface Placed {
+	x int
+}
+
+enum Head {
+	from
+	to
+}
+
+const flags = C.O_RDWR | C.O_CREAT
+const three = [1, 2, 3]!
+
+$if never ? {
+	struct Window {
+		title string
+	}
+
+	fn window() Window {
+		return Window{}
+	}
+}
+
+fn text() Text {
+	return 'a'
+}
+
+fn maybe() ?string {
+	return none
+}
+
+fn pair() (int, string) {
+	return 1, 'a'
+}
+
+fn conv[T](s string) T {
+	return T{}
+}
+
+fn branches(on bool, b u8, head Head, p Point) {
+	a := if on { none } else { 'a' } // ?string
+	c := if on { b } else { \x60x\x60 } // u8
+	d := match head { .from { b } .to { \x60x\x60 } } // rune
+	e := if on { 1.5 } else { f64(2) } // f64
+	f := if on { 0 } else { u64(2) } // u64
+	g := if on { Any(1) } else { 2 } // Any
+	h := if on { maybe() or { panic('') } } else { 'b' } // string
+	i, j := if on { pair() } else { 0, '' } // int, string
+	k := $if never ? { missing() } $else { 'a' } // string
+	l := {'a': Any(1), 'b': missing()} // map[string]Any
+	m := if on { &p } else { unsafe { voidptr(0) } } // &Point
+}
+
+fn numbers(b u8) {
+	a := b - \x600\x60 // rune
+	c := u64(1) + i64(2) // i64
+	d := text() + '!' // string
+	e := [0, i64(2)] // []int
+	f := [1, 2.5] // []f64
+}
+
+fn members(p Props, placed Placed, any Any, on bool) {
+	a := Point.one // fn (&Point, x int) int
+	c := string.trim_space // fn (string) string
+	d := three.map(it * 2) // [3]int
+	e := Head.from(1) or { return } // Head
+	f := p.clone() // Props
+	g := [maybe()].get(0) or { 'a' } // string
+	h := &C.thing(unsafe { nil }).name // voidptr
+	if placed is Point {
+		i := *placed // Point
+	}
+	match any {
+		int, string {
+			j := any.str() // string
+		}
+	}
+	k := maybe() // ?string
+	if on || k != none {
+		l := k or { '' } // string
+	}
+}
+
+fn foreign() {
+	a := $d('flag', 'x') // string
+	b := C.O_RDWR // int
+	c := C.timeval{} // C.timeval
+	d := flags // int
+	$if never ? {
+		e := window() // Window
+		f := e.title // string
+	}
+}
+
+fn result() int {
+	defer {
+		a := $res() // int
+	}
+	return 1
+}
+
+fn generic[T](s string, t T) {
+	a := conv[T](s) // T
+	$if T is string {
+		b := t.to_upper() // string
+	}
+}
+
+fn (mut node Node) lend(points map[string]Point) {
+	a := node // Node
+	fn [mut node] () {
+		b := unsafe { node } // &Node
+	}()
+	for _, mut c in &points { // &Point
+		d := c // &Point
+	}
+}
+`
+	src = strings.ReplaceAll(src, `\x60`, "`")
+	path := filepath.Join(vtest.Write(t, "-- main.v --\n"+src), "main.v")
+	got := map[int]string{}
+	for _, h := range Hints(cache.New(vtest.Config()), path, syntax.Span{E: int32(len(src))}) {
+		n := strings.Count(src[:h.At], "\n")
+		if got[n] != "" {
+			got[n] += ", "
+		}
+		got[n] += h.Text
+	}
+	for n, line := range strings.Split(src, "\n") {
+		if _, want, _ := strings.Cut(line, " // "); got[n] != want {
+			t.Errorf("%s: got %q", strings.TrimSpace(line), got[n])
+		}
+	}
+}
+
 // TestLibraryColors checks that what builtin has for other flags is of the library too.
 func TestLibraryColors(t *testing.T) {
 	cfg := vtest.Config()
