@@ -3,13 +3,13 @@ package main
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"os"
 	"regexp"
 	"runtime/debug"
 	"slices"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
 	"github.com/MARCROCK22/vlupus/internal/ide"
@@ -27,30 +27,33 @@ func init() {
 		debug.SetGCPercent(400)
 		debug.SetMemoryLimit(11 << 30)
 		base := cache.New(project.Detect(c.root))
-		var mu sync.Mutex
-		took := map[string]time.Duration{}
-		c.each(func(path string) {
-			start := time.Now()
+		// Big files take most of the time: each part has some pieces of them.
+		pieces := map[string][]bool{}
+		for _, p := range c.all {
+			size := int64(0)
+			if i, err := os.Stat(p); err == nil {
+				size = i.Size()
+			}
+			mine := make([]bool, size/32000+1)
+			for i := range mine {
+				if (c.hash(p)+uint32(i))%c.parts == c.part {
+					mine[i] = true
+					pieces[p] = mine
+				}
+			}
+		}
+		// Those that take longer go first, not to wait for one of them at the end.
+		files := slices.SortedFunc(maps.Keys(pieces), func(a, b string) int {
+			return cmp.Or(len(pieces[b])-len(pieces[a]), strings.Compare(a, b))
+		})
+		c.over(files, func(path string) {
 			src, err := os.ReadFile(path)
 			if err != nil {
 				r.bad("unreadable", c.rel(path), "%v", err)
 				return
 			}
-			(&typist{c: c, r: r, path: path, s: base.WithOpen(path, string(src), 1)}).file()
-			mu.Lock()
-			took[c.rel(path)] = time.Since(start)
-			mu.Unlock()
+			(&typist{c: c, r: r, path: path, s: base.WithOpen(path, string(src), 1)}).file(pieces[path])
 		})
-		slow := slices.SortedFunc(func(yield func(string) bool) {
-			for p := range took {
-				if !yield(p) {
-					return
-				}
-			}
-		}, func(a, b string) int { return cmp.Compare(took[b], took[a]) })
-		for _, p := range slow[:min(len(slow), 10)] {
-			fmt.Printf("  %v %s\n", took[p].Round(time.Millisecond), p)
-		}
 		return nil
 	}
 }
@@ -74,17 +77,25 @@ type name struct {
 	in syntax.Node
 }
 
-func (t *typist) file() {
+// file writes the names of some pieces of the file.
+func (t *typist) file(pieces []bool) {
 	t.right, t.skip = map[string]int{}, map[string]int{}
 	t.in = t.s.Check(t.path)
 	if t.in == nil {
 		t.r.bad("no analysis", t.c.rel(t.path), "")
 		return
 	}
-	var names []name
-	file := t.in.Unit.File
-	for _, d := range file.Decls {
-		t.names(d, nil, &names)
+	var all, names []name
+	for _, d := range t.in.Unit.File.Decls {
+		t.names(d, nil, &all)
+	}
+	if !pieces[0] {
+		clear(t.skip) // another part counts them
+	}
+	for i, mine := range pieces {
+		if mine {
+			names = append(names, all[i*len(all)/len(pieces):(i+1)*len(all)/len(pieces)]...)
+		}
 	}
 	t.in.Diags() // all of the file is checked, once
 	const some = 64
@@ -119,11 +130,23 @@ func (t *typist) names(n, parent syntax.Node, out *[]name) {
 	case *syntax.Ident:
 		switch {
 		case n.Name == "" || !word.MatchString(n.Name):
+		case n.Name == "_":
+			t.skip["the name of nothing: _"]++
 		case isNew(n, parent):
 			t.skip["the name of something new"]++
 		default:
 			*out = append(*out, name{n, parent})
 		}
+		return
+	case *syntax.FnLit:
+		for _, b := range n.Captures {
+			*out = append(*out, name{b.Name, b})
+		}
+		syntax.Children(n, func(x syntax.Node) {
+			if b, ok := x.(*syntax.Binding); !ok || !slices.Contains(n.Captures, b) {
+				t.names(x, n, out)
+			}
+		})
 		return
 	case *syntax.Sql:
 		t.skip["words of SQL"] += len(word.FindAllString(n.Body.Text(src), -1))
@@ -140,8 +163,12 @@ func (t *typist) names(n, parent syntax.Node, out *[]name) {
 // isNew reports whether id is the name of what in declares.
 func isNew(id *syntax.Ident, in syntax.Node) bool {
 	switch p := in.(type) {
-	case *syntax.Binding, *syntax.LabelStmt, *syntax.ModuleDecl, *syntax.EnumField, *syntax.For, *syntax.ForIn:
+	case *syntax.Binding, *syntax.LabelStmt, *syntax.ModuleDecl, *syntax.EnumField:
 		return true
+	case *syntax.For:
+		return p.Label == id
+	case *syntax.ForIn:
+		return p.Label == id
 	case *syntax.Param:
 		return p.Name == id
 	case *syntax.Field:
@@ -223,7 +250,11 @@ func (t *typist) judge(n name, right, skip map[string]int) {
 				right["there are more, typed: "+stage]++
 				continue
 			}
-			t.r.bad("missing, typed: "+stage+": "+what, where, "%s", around(src, n.Span))
+			if why := t.undeclared(n, u); why != "" {
+				skip[why]++
+			} else {
+				t.r.bad("missing, typed: "+stage+": "+what, where, "%s", around(src, n.Span))
+			}
 		} else {
 			right["offered, typed: "+stage]++
 			if u == nil || u.Obj == nil {
@@ -239,6 +270,24 @@ func (t *typist) judge(n name, right, skip map[string]int) {
 			at = len(n.Name) - 1 // all that is left is the whole name
 		}
 	}
+}
+
+// undeclared tells why nobody can know the name n, if it is so.
+func (t *typist) undeclared(n name, u *sema.Use) string {
+	if u != nil && u.Obj != nil {
+		return ""
+	}
+	switch p := n.in.(type) {
+	case *syntax.Postfix:
+		if p.Op == syntax.Question {
+			return "a flag that who builds makes up: $if x ?"
+		}
+	case *syntax.Selector:
+		if x, ok := p.X.(*syntax.Ident); ok && p.Sel == n.Ident && (x.Name == "C" || x.Name == "JS") {
+			return "a name of C or JavaScript that no file declares"
+		}
+	}
+	return ""
 }
 
 // ask completes n when the first letters of it are typed.
@@ -267,28 +316,37 @@ var kinds = map[sema.Kind]struct {
 // compare checks that one of the items says what the name is, with its documentation.
 func (t *typist) compare(n name, u *sema.Use, found []*ide.Item, stage, what, where string, right map[string]int) {
 	k := kinds[u.Obj.Kind]
-	i := slices.IndexFunc(found, func(it *ide.Item) bool { return it.Kind == k.item })
-	if i < 0 {
-		t.r.bad("kind: "+what, where, "typed: %s, it is %d %s, not %d", stage, found[0].Kind, found[0].Detail, k.item)
-		return
-	}
-	want := k.detail
-	switch want {
-	case "":
-		typ := u.Type
-		if typ == nil {
-			typ = t.in.World.TypeOf(u.Obj)
-		}
-		if typ != nil {
-			want = sema.Format(sema.Settled(typ), t.in.Pkg.Key)
+	details := []string{k.detail}
+	format := func(typ sema.Type) string { return sema.Format(sema.Settled(typ), t.in.Pkg.Key) }
+	switch k.detail {
+	case "": // both what is declared and what it is known to be here are true
+		details = []string{format(t.in.World.TypeOf(u.Obj))}
+		if u.Type != nil {
+			details = append(details, format(u.Type))
 		}
 	case "-":
-		want = ""
+		details = []string{""}
+	case "module": // with the path to import, if there is one
+		for _, it := range found {
+			if _, path, _ := strings.Cut(it.Detail, " "); strings.HasSuffix(u.Obj.Import, strings.ReplaceAll(path, ".", "/")) {
+				details = append(details, it.Detail)
+			}
+		}
 	}
-	if !slices.ContainsFunc(found, func(it *ide.Item) bool {
-		return it.Kind == k.item && (it.Detail == want || k.item == ide.KindModule && strings.HasPrefix(it.Detail, want))
-	}) {
-		t.r.bad("detail: "+what, where, "typed: %s, it is %q, not %q", stage, found[i].Detail, want)
+	if i := slices.IndexFunc(found, func(it *ide.Item) bool { return it.Kind == ide.KindField }); i >= 0 && u.Obj.Kind.IsType() {
+		k.item = ide.KindField // an embedded struct
+		details = []string{found[i].Detail}
+		if typ, _, _ := strings.Cut(found[i].Detail, "["); strings.TrimLeft(typ[strings.LastIndexByte(typ, '.')+1:], "&") != u.Obj.Name {
+			details = []string{u.Obj.Name}
+		}
+	}
+	i := slices.IndexFunc(found, func(it *ide.Item) bool { return it.Kind == k.item })
+	if i < 0 {
+		t.r.bad("kind: "+what, where, "typed: %s, it is %d %s, not %d: %s", stage, found[0].Kind, found[0].Detail, k.item, around(t.in.Unit.File.Src, n.Span))
+		return
+	}
+	if !slices.ContainsFunc(found, func(it *ide.Item) bool { return it.Kind == k.item && slices.Contains(details, it.Detail) }) {
+		t.r.bad("detail: "+what, where, "typed: %s, it is %q, not %q: %s", stage, found[i].Detail, details, around(t.in.Unit.File.Src, n.Span))
 		return
 	}
 	right["kind and detail"]++

@@ -18,6 +18,8 @@ type corpus struct {
 	root  string
 	all   []string // every V file under root
 	files []string // those of this part; the files of a folder are in the same one
+
+	part, parts uint32
 }
 
 func open(root, shard string) (*corpus, error) {
@@ -25,7 +27,7 @@ func open(root, shard string) (*corpus, error) {
 	if _, err := fmt.Sscanf(shard, "%d/%d", &part, &parts); err != nil || part < 1 || part > parts {
 		return nil, fmt.Errorf("bad -shard %q", shard)
 	}
-	c := &corpus{root: project.OnDisk(root)}
+	c := &corpus{root: project.OnDisk(root), part: part - 1, parts: parts}
 	err := filepath.WalkDir(c.root, func(p string, d fs.DirEntry, err error) error {
 		if ext := filepath.Ext(p); err == nil && !d.IsDir() && (ext == ".v" || ext == ".vsh") {
 			c.all = append(c.all, p)
@@ -34,13 +36,17 @@ func open(root, shard string) (*corpus, error) {
 	})
 	slices.Sort(c.all)
 	for _, p := range c.all {
-		h := fnv.New32a()
-		h.Write([]byte(filepath.ToSlash(c.rel(filepath.Dir(p)))))
-		if h.Sum32()%parts == part-1 {
+		if c.hash(filepath.Dir(p))%parts == c.part {
 			c.files = append(c.files, p)
 		}
 	}
 	return c, err
+}
+
+func (c *corpus) hash(path string) uint32 {
+	h := fnv.New32a()
+	h.Write([]byte(c.rel(path)))
+	return h.Sum32()
 }
 
 func (c *corpus) rel(path string) string {
@@ -51,7 +57,9 @@ func (c *corpus) rel(path string) string {
 }
 
 // each calls f for every file of the part, several at a time.
-func (c *corpus) each(f func(path string)) {
+func (c *corpus) each(f func(path string)) { c.over(c.files, f) }
+
+func (c *corpus) over(files []string, f func(path string)) {
 	work := make(chan string)
 	var wg sync.WaitGroup
 	for range runtime.GOMAXPROCS(0) {
@@ -61,7 +69,7 @@ func (c *corpus) each(f func(path string)) {
 			}
 		})
 	}
-	for _, p := range c.files {
+	for _, p := range files {
 		work <- p
 	}
 	close(work)

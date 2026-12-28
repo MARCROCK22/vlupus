@@ -188,7 +188,8 @@ func askCalls(c *corpus, p program) map[string]map[int]said {
 		}
 		out[p.files[i]] = in
 	}
-	if !answered && len(p.input) > 1 { // one of them has the fault
+	// One of them has the fault, or V changed the names that several have, and the places.
+	if len(p.input) > 1 && (!answered || strings.Contains(string(text), "vbatch")) {
 		for _, path := range p.files {
 			for k, v := range askCalls(c, program{[]string{path}, []string{path}}) {
 				out[k] = v
@@ -234,6 +235,8 @@ func (t *caller) file(calls map[int]said) {
 	for end, x := range calls {
 		if end > len(t.src) || x.from > end {
 			t.r.bad("V sees a call outside of the file", t.c.rel(t.path), "%s at %d", x.name, x.from)
+		} else if x.name == "" {
+			t.r.skip("V does not know what is called", 1) // $compile_error() and the like
 		} else if !seen[end] {
 			t.r.bad("V sees a call", t.where(x.from), "%s: %s", x.name, around(t.src, syntax.Span{P: int32(x.from), E: int32(end)}))
 		}
@@ -290,6 +293,7 @@ func compareCall(got *ide.Signature, v said, off int) (why, detail string) {
 	if name != v.sign[0] {
 		return "another function", ""
 	}
+	lists := strings.HasPrefix(v.name, "array.") || strings.HasPrefix(v.name, "map.")
 	var params []string
 	if v.sign[1] != "" {
 		params = strings.Split(v.sign[1], "\x03")
@@ -299,21 +303,22 @@ func compareCall(got *ide.Signature, v said, off int) (why, detail string) {
 	}
 	for i, p := range got.Params {
 		have, want := got.Label[p[0]:p[1]], params[i]
-		if !sameParam(have, want) {
+		if !sameParam(have, want, lists) {
 			return "a parameter", fmt.Sprintf("%q is not %q", have, want)
 		}
 	}
-	after := got.Label[strings.LastIndexByte(got.Label, ')')+1:]
+	after := strings.TrimPrefix(got.Label, "fn "+name+"(")
 	if len(got.Params) > 0 {
-		after = strings.TrimPrefix(got.Label[got.Params[len(got.Params)-1][1]:], ")")
+		after = got.Label[got.Params[len(got.Params)-1][1]:]
 	}
-	if !sameType(strings.TrimSpace(after), strings.TrimSpace(v.sign[2])) {
+	after = strings.TrimPrefix(after, ")")
+	if !sameType(strings.TrimSpace(after), strings.TrimSpace(v.sign[2]), lists) {
 		return "the result", ""
 	}
 	active := 0
 	for i, a := range v.args {
-		if a[1] < off {
-			active = i + 1
+		if a[0] <= off {
+			active = i
 		}
 	}
 	active = min(active, max(0, len(params)-1))
@@ -323,30 +328,47 @@ func compareCall(got *ide.Signature, v said, off int) (why, detail string) {
 	return "", ""
 }
 
-// sameParam compares parameters, of which V leaves out mut.
-func sameParam(have, want string) bool {
+// sameParam compares parameters.
+func sameParam(have, want string, lists bool) bool {
+	mut := strings.HasPrefix(have, "mut ")
 	have = strings.TrimPrefix(have, "mut ")
 	a, at, _ := strings.Cut(have, " ")
 	b, bt, _ := strings.Cut(want, " ")
-	return a == b && sameType(at, bt) || b == "" && sameType(have, bt)
+	if b == "" {
+		a, at = "", have
+	}
+	// V writes what is mut as the pointer that it is.
+	return a == b && (sameType(at, bt, lists) || mut && sameType(at, strings.TrimPrefix(bt, "&"), lists))
 }
 
 var (
 	qualifier = regexp.MustCompile(`\b(?:\w+\.)+`)
-	parameter = regexp.MustCompile(`\\?\b[A-Z]\b`)
+	parameter = regexp.MustCompile(`\b[A-Z]\b`)
+	sized     = regexp.MustCompile(`\\\[[a-z_]\w*\\\]`) // quoted
+	anything  = regexp.MustCompile(`\bvoidptr\b|\barray\b|\bmap\b`)
+	named     = regexp.MustCompile(`([(,]|\bmut) ?[a-z_]\w* ([^,)])`) // the parameters of a function type
+	nothing   = regexp.MustCompile(`([!?])void\b`)
 )
 
-// sameType compares types, whatever the names of the modules. Where V has a type
-// parameter there may be the type that it stands for.
-func sameType(have, want string) bool {
-	plain := func(s string) string { return strings.ReplaceAll(qualifier.ReplaceAllString(s, ""), " ", "") }
+// sameType compares types, whatever the names of the modules and those of the parameters
+// of a function type. Where V has a type parameter, a constant as the size of an array, or
+// in the methods of lists a pointer to anything, there may be what it stands for.
+func sameType(have, want string, lists bool) bool {
+	plain := func(s string) string {
+		s = nothing.ReplaceAllString(qualifier.ReplaceAllString(s, ""), "$1")
+		for range 2 { // each one ends where the next one begins
+			s = named.ReplaceAllString(s, "$1 $2")
+		}
+		return strings.ReplaceAll(s, " ", "")
+	}
 	have, want = plain(have), plain(want)
 	if have == want {
 		return true
 	}
-	if !parameter.MatchString(want) {
-		return false
+	re := sized.ReplaceAllString(parameter.ReplaceAllString(regexp.QuoteMeta(want), "(.+)"), `\[\d+\]`)
+	if lists {
+		re = anything.ReplaceAllString(re, "(.*)")
 	}
-	re, err := regexp.Compile("^" + parameter.ReplaceAllString(regexp.QuoteMeta(want), "(.+)") + "$")
-	return err == nil && re.MatchString(have)
+	ok, err := regexp.MatchString("^"+re+"$", have)
+	return err == nil && ok
 }
