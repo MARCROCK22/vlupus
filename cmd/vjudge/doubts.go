@@ -33,6 +33,7 @@ type doubt struct {
 	to    int
 	ours  string // the first error of vlupus in the copy
 	where string // the line of it
+	of    *doubt // the one that it is asked for
 }
 
 // doubtful is a file with doubts.
@@ -304,9 +305,14 @@ func (j *changer) decide(p *program, files []*doubtful) {
 			})
 		case len(elsewhere) == 0:
 			p.hear(files) // without those that V refuses
+			unread := j.unread(p, files)
 			for _, f := range files {
 				for _, x := range f.list {
-					j.accepted(p, x)
+					if unread[x] {
+						j.skip("in a block that V does not look into, as a branch of `$if` for another system", 1)
+					} else {
+						j.accepted(p, x)
+					}
 				}
 			}
 			return
@@ -337,8 +343,6 @@ func halves(files []*doubtful, n int) (one, other []*doubtful) {
 func (j *changer) accepted(p *program, x *doubt) {
 	_, isStruct := x.d.(*syntax.StructDecl)
 	switch {
-	case (x.group != "" || x.ours != "") && unread(x.d, x.at, p.target):
-		j.skip("in a branch of `$if` that V does not read for the target", 1)
 	case x.group != "":
 		j.bad("V accepts "+x.group, x.place, "%s", x.shown)
 	case x.ours != "" && isStruct && !p.values[x.d]:
@@ -350,19 +354,44 @@ func (j *changer) accepted(p *program, x *doubt) {
 	}
 }
 
-// unread reports whether an offset is in a branch of a `$if` that the target leaves out, of
-// which V only looks for the end.
-func unread(d syntax.Node, off int, t project.Target) (yes bool) {
-	syntax.Walk(d, func(n syntax.Node) bool {
-		if x, ok := n.(*syntax.If); ok && x.Comptime {
-			for i, b := range x.Branches {
-				in := b.Body.Pos() <= off && off < b.Body.End()
-				yes = yes || in && sema.BranchTruth(x, i, t) == project.No
+// unread tells which of the changes that vlupus refuses are in a block that V does not look
+// into: it says nothing of what is planted there.
+func (j *changer) unread(p *program, files []*doubtful) map[*doubt]bool {
+	var asked []*doubtful
+	for _, f := range files {
+		c := &doubtful{path: f.path, src: f.src}
+		for _, x := range f.list {
+			if at := blockAt(x.d, x.at); at >= 0 && (x.group != "" || x.ours != "") {
+				c.list = append(c.list, &doubt{change: change{at: at, end: at, text: " " + planted + "()\n"}, d: x.d, of: x})
 			}
 		}
-		return n.Pos() <= off && off < n.End()
+		if len(c.list) > 0 {
+			asked = append(asked, c)
+		}
+	}
+	unread := map[*doubt]bool{}
+	if len(asked) > 0 {
+		says, _ := j.look(p, asked)
+		for _, f := range asked {
+			for _, x := range f.list {
+				unread[x.of] = !strings.Contains(says[x], planted)
+			}
+		}
+	}
+	return unread
+}
+
+// blockAt returns where the innermost block around an offset begins, or -1.
+func blockAt(d syntax.Node, off int) int {
+	at := -1
+	syntax.Walk(d, func(n syntax.Node) bool {
+		in := n.Pos() <= off && off < n.End()
+		if b, ok := n.(*syntax.Block); ok && in {
+			at = b.Pos() + 1
+		}
+		return in || n == d
 	})
-	return yes
+	return at
 }
 
 // write returns the file with its copies. There is a function after each one, for V to

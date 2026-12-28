@@ -407,6 +407,8 @@ func (b *batch) compare(p pair, was, is *ours, before, now parsed) {
 		b.ok("both refuse it", 1)
 	case now.line > 0:
 		b.skip("only V refuses it: "+different.ReplaceAllString(now.msg, "_"), 1)
+	case alike && (msg != "" || !same) && decided(p.d, p.at):
+		b.skip("in a `$match`, of which V does not read the branches that it does not take", 1)
 	case alike && msg != "":
 		b.bad("V reads the same "+p.what+": "+msg, place, "%s", shown(p, b.src))
 	case alike && !same && shape(syntax.Parse(was.text), false) == shape(syntax.Parse(is.text), false):
@@ -428,6 +430,17 @@ func (b *batch) compare(p pair, was, is *ours, before, now parsed) {
 			b.ok("the parsers of both read something else", 1)
 		}
 	}
+}
+
+// decided reports whether an offset is in a `$match`.
+func decided(d syntax.Node, off int) (yes bool) {
+	syntax.Walk(d, func(n syntax.Node) bool {
+		in := n.Pos() <= off && off < n.End()
+		m, ok := n.(*syntax.Match)
+		yes = yes || in && ok && m.Comptime
+		return in || n == d
+	})
+	return yes
 }
 
 // shown is the line of a change.
@@ -484,7 +497,7 @@ func shape(f *syntax.File, all bool) string {
 		from := out.Len()
 		if u, ok := n.(*syntax.Unary); ok && u.Op == syntax.Power { // the same as `* *`
 			for range 2 {
-				fmt.Fprint(&out, "(Unary ", syntax.Star, " false")
+				fmt.Fprint(&out, "(Unary ", uint8(syntax.Star), " false")
 			}
 			write(u.X)
 			out.WriteString("))")
@@ -518,8 +531,10 @@ func shape(f *syntax.File, all bool) string {
 			if !all {
 				return
 			}
-		case *syntax.HashStmt, *syntax.Asm, *syntax.Sql:
+		case *syntax.HashStmt, *syntax.Asm:
 			out.WriteString(n.(interface{ Text(string) string }).Text(f.Src))
+		case *syntax.Sql: // not how it is parted
+			out.WriteString(strings.Join(strings.Fields(n.Text(f.Src)), ""))
 		}
 		for i := range v.NumField() {
 			switch x := v.Field(i); x.Kind() {
