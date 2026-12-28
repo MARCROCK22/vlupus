@@ -726,7 +726,9 @@ func (e *env) static(t Type, name string, call bool) (Member, found) {
 	switch t := t.(type) {
 	case *Named:
 		if m, _ = e.ownMethod(t, Plain(name)); m.Obj == nil && e.isAlias(t) {
-			return e.static(e.w.Under(e.pkg, t), name, call)
+			if m, of := e.static(e.w.Under(e.pkg, t), name, call); of == present {
+				return m, of
+			}
 		}
 	case *Basic:
 		m, _ = e.basicMember(t, Plain(name))
@@ -821,7 +823,9 @@ func (e *env) staticOnly(t Type, written string, call bool) (Member, found) {
 		if _, same := u.(*Named); same {
 			return e.staticOnly(u, written, call)
 		}
-		return Member{}, unsure
+		if !known(u) {
+			return Member{}, unsure
+		}
 	}
 	if o.Lang != "" || name == "from" || name == "zero" {
 		return Member{}, unsure

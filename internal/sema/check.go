@@ -1039,6 +1039,8 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 		if d.Static != nil {
 			if o := c.pkg.Lookup(d.Static.Name); o != nil {
 				c.use(d.Static, o)
+			} else {
+				c.typ(d.Static) // it tells if there is none
 			}
 		}
 		if d.Receiver != nil {

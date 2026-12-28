@@ -1638,3 +1638,20 @@ fn main() {
 	x << [1, 2]!
 	println(x)
 }
+-- static_of_unknown.v --
+fn Unknown.new() int { // ERROR unknown type `Unknown`
+	return 1
+}
+
+fn main() {}
+-- static_of_alias.v --
+type Size = int
+
+fn Size.new(n int) Size {
+	return Size(n)
+}
+
+fn main() {
+	println(Size.new(1))
+	println(Size.neww(1)) // ERROR `Size` has no static function `neww`
+}
