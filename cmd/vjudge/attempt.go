@@ -32,12 +32,13 @@ type attempt struct {
 	path              string                // where fn is
 	partial           bool                  // V has something against it, but less than against damage
 	damage            []ide.Edit
-	at                int        // the place of the problem, in the code as it is
-	unused            int        // the line of an import that nothing uses with the damage, for the server
-	agreed            bool       // V says that nothing uses it either
-	says              string     // what V has against it
-	skip              string     // why V cannot tell
-	parts             []*attempt // the same in each program that it changes
+	at                int         // the place of the problem, in the code as it is
+	unused            int         // the line of an import that nothing uses with the damage, for the server
+	agreed            bool        // V says that nothing uses it either
+	says              string      // what V has against it
+	skip              string      // why V cannot tell
+	misplaced         func() bool // whether the problem is from something else, nil if it cannot be
+	parts             []*attempt  // the same in each program that it changes
 }
 
 // compose returns the edits that do what a does and then what b does.
@@ -294,6 +295,8 @@ func try(c *corpus, r *report, s *cache.Snapshot, list []*attempt) error {
 			x.partial, x.agreed = x.partial || part.partial, x.agreed || part.agreed
 		}
 		switch {
+		case x.says != "" && x.misplaced != nil && x.misplaced():
+			r.skip(x.what+": the problem comes from some other damage", 1)
 		case x.says != "":
 			r.bad(x.what+": V says "+generalize(x.says), x.where, "%s: %s", x.note, x.says)
 		case x.skip != "":

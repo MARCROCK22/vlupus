@@ -329,13 +329,33 @@ func fixes(c *corpus, r *report) error {
 	j := &fixing{c: c, r: r, s: s}
 	began := time.Now()
 	c.each(j.file)
-	for rounds := j.rounds; len(rounds) > 0; rounds = j.rounds {
-		slices.SortFunc(rounds, func(a, b *round) int { return b.size - a.size }) // the longest first
-		j.rounds = nil
-		cache.Parallel(len(rounds), func(i int) { j.repair(rounds[i]) })
-		fmt.Printf("%d rounds in %v\n", len(rounds), time.Since(began).Round(time.Second))
+	for len(j.rounds)+len(j.trials) > 0 {
+		for rounds := j.rounds; len(rounds) > 0; rounds = j.rounds {
+			slices.SortFunc(rounds, func(a, b *round) int { return b.size - a.size }) // the longest first
+			j.rounds = nil
+			cache.Parallel(len(rounds), func(i int) { j.repair(rounds[i]) })
+			fmt.Printf("%d rounds in %v\n", len(rounds), time.Since(began).Round(time.Second))
+		}
+		trials := j.trials
+		j.trials = nil
+		if err := try(c, r, s, trials); err != nil {
+			return err
+		}
 	}
-	return try(c, r, s, j.trials)
+	return nil
+}
+
+// apart tells whether a problem comes from other damage than d, that was done to the file at the
+// same time. If so, d is to be judged alone.
+func (j *fixing) apart(path string, d damage, p sema.Diag) bool {
+	broken, _ := changed(j.s.File(path).Text(), d.edits)
+	if slices.ContainsFunc(ide.Diagnostics(j.s.WithEdits(map[string]string{path: broken}), path), func(o sema.Diag) bool {
+		return o.Code == p.Code && o.Msg == p.Msg
+	}) {
+		return false
+	}
+	j.later(&round{path: path, all: []damage{d}})
+	return true
 }
 
 type fixing struct {
@@ -680,6 +700,9 @@ func (j *fixing) repair(x *round) {
 		}
 		for n, a := range actions {
 			t := &attempt{what: "fixes, " + d.kind + ": " + generalize(a.Title), where: where, note: p.Msg + ": " + a.Title, path: x.path, damage: d.edits, at: sort.Search(len(src), func(off int) bool { return moved(off) >= p.Span.Pos() }), edits: map[string][]ide.Edit{}, first: n == 0, partial: p.Severity != sema.Error, unused: unused}
+			if len(x.all) > 1 {
+				t.misplaced = func() bool { return j.apart(x.path, x.all[i], p) }
+			}
 			var here []ide.Edit
 			var others []string // the functions that are not called as before
 			for f, list := range a.Edits {
