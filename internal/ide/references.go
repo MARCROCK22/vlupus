@@ -48,9 +48,9 @@ func candidates(ctx context.Context, s *cache.Snapshot, roots []string, path str
 	if !o.Pub && o.Lang == "" && (o.Kind == sema.FnObj || o.Kind == sema.ConstObj || o.Kind == sema.GlobalObj) {
 		// V lets the tests of any module use these, and so do the folders of builtin. Types
 		// and methods that are private can be used from other modules too.
-		b := s.World(s.Config.Target).Builtin
+		b, common := s.World(s.Config.Target).Builtin, everywhere(s, o)
 		files = slices.DeleteFunc(files, func(f string) bool {
-			return !project.IsTest(filepath.Base(f)) && !slices.Contains(own, f) && !(everywhere(s, o) && project.Within(f, b.Dir))
+			return !project.IsTest(filepath.Base(f)) && !slices.Contains(own, f) && !(common && project.Within(f, b.Dir))
 		})
 	}
 	return seeing(s, files, o)

@@ -121,14 +121,9 @@ func links(ctx context.Context, s *cache.Snapshot, roots, files []string, name s
 	builtin := s.World(s.Config.Target).Builtin.Dir
 	if inside(roots, builtin) { // it may have others for some flags
 		_, dirs := s.Spread(builtin)
-		var own []string
-		for _, dir := range dirs {
-			for _, n := range s.List(dir) {
-				if filepath.Ext(n) == ".v" {
-					own = append(own, filepath.Join(dir, n))
-				}
-			}
-		}
+		own := slices.DeleteFunc(s.Naming(ctx, roots, nil, name), func(f string) bool {
+			return !strings.HasPrefix(f, builtin) || filepath.Ext(f) != ".v" || !slices.Contains(dirs, filepath.Dir(f))
+		})
 		if len(own) > 0 && !slices.Contains(files, own[0]) { // or else it has all of them
 			files = slices.Concat(files, own)
 		}
