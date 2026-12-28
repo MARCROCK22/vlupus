@@ -130,7 +130,14 @@ func inCompiler(s *cache.Snapshot, roots []string, o *sema.Object) (Location, bo
 		}
 	}
 	all := append(inC, texts...)
-	for _, path := range naming(append(slices.Clip(inC), o.Name)...) {
+	words := append(slices.Clip(inC), o.Name)
+	generic := len(o.TypeParams()) > 0
+	if generic { // an instance is called name_T_int
+		for _, word := range words {
+			words = append(words, word+"_T_")
+		}
+	}
+	for _, path := range naming(words...) {
 		f := s.File(path)
 		src := f.Text()
 		if member && o.Kind != sema.EnumValueObj {
@@ -147,7 +154,8 @@ func inCompiler(s *cache.Snapshot, roots []string, o *sema.Object) (Location, bo
 			if at += i + len(o.Name); at == len(src) {
 				break
 			}
-			if isWord(src[at]) {
+			instance := generic && strings.HasPrefix(src[at:], "_T_")
+			if isWord(src[at]) && !instance {
 				continue
 			}
 			for i, name := range all {
@@ -155,7 +163,7 @@ func inCompiler(s *cache.Snapshot, roots []string, o *sema.Object) (Location, bo
 				if from < 1 || src[from:at] != name {
 					continue
 				}
-				before, quoted := src[from-1], src[at] == '\'' || src[at] == '"'
+				before, quoted := src[from-1], src[at] == '\'' || src[at] == '"' || instance
 				if i < len(inC) && !isWord(before) || quoted && (before == '\'' || before == '"' || before == '.' && name != o.Name) {
 					return Location{f, syntax.Span{P: int32(from), E: int32(at)}}, true
 				}
@@ -166,14 +174,17 @@ func inCompiler(s *cache.Snapshot, roots []string, o *sema.Object) (Location, bo
 }
 
 // withType finds the name of a member in a text, in a function that has that of its type in
-// another: V makes a value of the type there, or writes it in C as (mod__Type){.name = 1}.
+// another: V makes a value of the type there, or writes it in C as (mod__Type){.name = 1},
+// where mod__ may be a constant.
 func withType(f *cache.File, mod, of, name string) (Location, bool) {
 	quoted := func(text, name string) int {
 		return max(strings.Index(text, "'"+name+"'"), strings.Index(text, `"`+name+`"`))
 	}
+	prefix := mod[strings.LastIndexByte(mod, '.')+1:] + "__"
+	constant := quoted(f.Text(), prefix) >= 0
 	typed := func(text string) bool {
 		return quoted(text, mod+"."+of) >= 0 || mod == "builtin" && quoted(text, of) >= 0 ||
-			strings.Contains(text, "("+mod[strings.LastIndexByte(mod, '.')+1:]+"__"+of+"){")
+			strings.Contains(text, "("+prefix+of+"){") || constant && strings.Contains(text, "}"+of+"){")
 	}
 	if !typed(f.Text()) {
 		return Location{}, false

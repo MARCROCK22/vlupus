@@ -672,6 +672,27 @@ pub struct Function { args| []int }
 module c
 fn made(args string) string { return '(reflection__Function){.mod = 1, .args = ${args}}' }
 `, "params", "looks for `args` by its name, in reflection.v:2"},
+		{"field that the compiler has in C after a constant", `
+-- vlib/builtin/builtin.v --
+module builtin
+-- vlib/v/reflection/reflection.v --
+module reflection
+pub struct Type { idx| int }
+-- vlib/v/gen/c/reflection.v --
+module c
+const prefix = 'reflection__'
+fn made(idx int) string { return 'add((${prefix}Type){.name = 1, .idx = ${idx}})' }
+`, "index", "looks for `idx` by its name, in reflection.v:3"},
+		{"function that the compiler looks for with its types", `
+-- vlib/builtin/builtin.v --
+module builtin
+-- vlib/orm/orm.v --
+module orm
+pub fn new_query|[T](x T) {}
+-- vlib/v/transform/orm.v --
+module transform
+fn query(of string) string { return 'orm.new_query_T_${of}' }
+`, "ask", "looks for `new_query` by its name, in orm.v:2"},
 		{"field of builtin that the compiler has in C", `
 -- vlib/builtin/builtin.v --
 module builtin
