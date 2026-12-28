@@ -35,6 +35,16 @@ func TestSources(t *testing.T) {
 	}
 }
 
+func TestSourcesOfBuiltin(t *testing.T) {
+	names := []string{"gc_notd_v3_backend.v", "map.v", "map_d_v3_backend.v", "string.v"}
+	if got := project.Host().Sources(names); !slices.Equal(got, names[2:]) {
+		t.Errorf("V builds %q", got)
+	}
+	if got := project.Host().Sources(names[:2]); !slices.Equal(got, names[:2]) { // an older V
+		t.Errorf("an older V builds %q", got)
+	}
+}
+
 func TestFor(t *testing.T) {
 	win := project.Target{OS: "windows", Arch: "amd64"}
 	for name, want := range map[string]project.Target{
@@ -80,6 +90,16 @@ func TestFlags(t *testing.T) {
 	}
 	if linux.Defined("trace") != project.Yes || linux.Defined("other") != project.Maybe {
 		t.Error("a flag given by a file name is known, any other is not")
+	}
+	if u := linux.Usual(); u.Defined("trace") != project.Yes || u.Defined("other") != project.No || u.Defined("gcboehm_opt") != project.Yes {
+		t.Error("usually there are only the flags that are given and those of the collector")
+	}
+}
+
+func TestSourcesOfTheCollector(t *testing.T) {
+	names := []string{"a_d_gcboehm.c.v", "a_d_gcboehm_opt.v", "b_notd_gcboehm.c.v", "b_notd_gcboehm_opt.v"}
+	if got := project.Host().Sources(names); !slices.Equal(got, names[:2]) && !slices.Equal(got, []string{names[1], names[0]}) {
+		t.Errorf("V builds %q", got)
 	}
 }
 

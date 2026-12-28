@@ -25,7 +25,7 @@ var reasons = []string{
 // refused counts a refusal. It is false if its reason cannot be true of a new name. Why a
 // name that V needs has to stay is in meanings, and those that the compiler has are for
 // needed.
-func (j *renames) refused(o *sema.Object, at spot, err error) bool {
+func (j *renames) refused(o *sema.Object, at point, err error) bool {
 	why := err.Error()
 	if _, which, ok := strings.Cut(why, goes); ok {
 		if x := j.declared(o); x != nil && x.why != nil {

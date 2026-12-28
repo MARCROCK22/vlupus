@@ -87,7 +87,7 @@ func (j *renames) compile() error {
 		if x.name != "" && len(x.name) > 1 {
 			t.named[x.name] = x
 		}
-		for i, list := range []spots{x.edits, x.doubts} {
+		for i, list := range []points{x.edits, x.doubts} {
 			for _, p := range list {
 				rel := j.c.rel(j.path(p))
 				t.changes[rel] = append(t.changes[rel], change{int32(p.at()), int32(p.at() + len(j.written(p))), x, i == 1})
@@ -100,7 +100,7 @@ func (j *renames) compile() error {
 		t.changes[rel] = slices.DeleteFunc(list, func(ch change) bool {
 			twice := ch.at < last.to
 			if twice && ch.x != last.x {
-				j.r.bad("name that two renames change", j.place(j.spot(filepath.Join(j.c.root, rel), int(ch.at))), "that of `%s` in %s and that of `%s` in %s", last.x.obj.Name, j.place(last.x.at), ch.x.obj.Name, j.place(ch.x.at))
+				j.r.bad("name that two renames change", j.place(j.point(filepath.Join(j.c.root, rel), int(ch.at))), "that of `%s` in %s and that of `%s` in %s", last.x.obj.Name, j.place(last.x.at), ch.x.obj.Name, j.place(ch.x.at))
 			}
 			last = ch
 			return twice
@@ -183,7 +183,7 @@ func merge(list []*symbol) []*symbol {
 		}
 		return x
 	}
-	at := map[spot]*symbol{}
+	at := map[point]*symbol{}
 	for _, x := range list {
 		for _, p := range x.doubts {
 			if at[p] == nil {
@@ -594,7 +594,7 @@ func (t *tree) told(x *symbol, out string) bool {
 	line := func(place string) string { return place[:max(0, strings.LastIndexByte(place, ':'))] }
 	place, _, _ := strings.Cut(firstLine(out), ": error: ")
 	at := line(strings.TrimPrefix(place, t.dir+"/"))
-	return slices.ContainsFunc(x.doubts, func(p spot) bool { return line(t.place(p)) == at })
+	return slices.ContainsFunc(x.doubts, func(p point) bool { return line(t.place(p)) == at })
 }
 
 // firstLine returns the error with its place, or the beginning of what there is.

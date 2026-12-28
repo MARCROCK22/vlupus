@@ -32,9 +32,9 @@ func init() {
 		debug.SetMemoryLimit(10 << 30)
 		ide.Many = len(c.all) // everything is asked about many times
 		j := &renames{c: c, r: r, s: cache.New(project.Detect(c.root)), roots: []string{c.root},
-			all: map[spot]*symbol{}, files: c.all, numbers: map[string]spot{}, own: map[string]bool{}, foreign: map[string]bool{}, with: map[string]*symbol{}, began: time.Now()}
+			all: map[point]*symbol{}, files: c.all, numbers: map[string]point{}, own: map[string]bool{}, foreign: map[string]bool{}, with: map[string]*symbol{}, began: time.Now()}
 		for i, f := range c.all {
-			j.numbers[f] = spot(i)
+			j.numbers[f] = point(i)
 		}
 		for _, f := range c.files {
 			j.own[f] = true
@@ -55,15 +55,15 @@ func init() {
 	}
 }
 
-// spot is where a name begins: the number of a file and the place in it. There are millions.
-type spot int64
+// point is where a name begins: the number of a file and the place in it. There are millions.
+type point int64
 
-func (p spot) at() int { return int(int32(p)) }
+func (p point) at() int { return int(int32(p)) }
 
-// spots are in order.
-type spots []spot
+// points are in order.
+type points []point
 
-func (l spots) has(p spot) bool {
+func (l points) has(p point) bool {
 	_, ok := slices.BinarySearch(l, p)
 	return ok
 }
@@ -71,16 +71,16 @@ func (l spots) has(p spot) bool {
 // symbol is a declaration and what the server says about it.
 type symbol struct {
 	once   sync.Once
-	at     spot
+	at     point
 	obj    *sema.Object
 	own    bool   // it is declared in a file of this part
 	name   string // the new one
-	refs   spots
-	defs   spots // those of refs that declare it, which other platforms do elsewhere
-	edits  spots
-	doubts spots // where the server tells to look
-	why    error // it cannot be renamed
-	whole  bool  // a rename was asked for, and not only the references
+	refs   points
+	defs   points // those of refs that declare it, which other platforms do elsewhere
+	edits  points
+	doubts points // where the server tells to look
+	why    error  // it cannot be renamed
+	whole  bool   // a rename was asked for, and not only the references
 	asked  atomic.Int32
 	ready  atomic.Int32 // how many times it was asked whether it can be renamed
 }
@@ -96,9 +96,9 @@ type renames struct {
 	own     map[string]bool // the files of this part
 	foreign map[string]bool // those with code that is not V, where the server only tells to look
 	mu      sync.Mutex
-	all     map[spot]*symbol
+	all     map[point]*symbol
 	files   []string // by number: those of the corpus and then the templates
-	numbers map[string]spot
+	numbers map[string]point
 	with    map[string]*symbol // one for each name that others have to go with
 
 	began time.Time
@@ -110,42 +110,42 @@ func (j *renames) lap(what string) {
 	j.began = time.Now()
 }
 
-func (j *renames) spot(path string, off int) spot {
+func (j *renames) point(path string, off int) point {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	n, ok := j.numbers[path]
 	if !ok {
-		n = spot(len(j.files))
+		n = point(len(j.files))
 		j.numbers[path] = n
 		j.files = append(slices.Clip(j.files), path)
 	}
-	return n<<32 | spot(off)
+	return n<<32 | point(off)
 }
 
-func (j *renames) spots(list []ide.Location) (out spots) {
+func (j *renames) points(list []ide.Location) (out points) {
 	for _, l := range list {
-		out = append(out, j.spot(l.File.Path, l.Span.Pos()))
+		out = append(out, j.point(l.File.Path, l.Span.Pos()))
 	}
 	slices.Sort(out)
 	return slices.Compact(out)
 }
 
-func (j *renames) path(p spot) string {
+func (j *renames) path(p point) string {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	return j.files[p>>32]
 }
 
-func (j *renames) place(p spot) string {
+func (j *renames) place(p point) string {
 	path := j.path(p)
 	return place(j.c, path, j.s.File(path).Lines(), p.at())
 }
 
 // use returns what is named at a place, nil in code that is not for this platform.
-func (j *renames) use(p spot) *sema.Use { return j.s.Check(j.path(p)).UseAt(p.at()) }
+func (j *renames) use(p point) *sema.Use { return j.s.Check(j.path(p)).UseAt(p.at()) }
 
 // written returns the name at a place as it is written.
-func (j *renames) written(p spot) string {
+func (j *renames) written(p point) string {
 	text := j.s.File(j.path(p)).Text()[p.at():]
 	end := strings.IndexFunc(text[1:], func(c rune) bool { return c != '_' && !unicode.IsLetter(c) && !unicode.IsDigit(c) })
 	if end < 0 {
@@ -159,7 +159,7 @@ func (j *renames) declared(o *sema.Object) *symbol {
 	if o == nil || o.Magic || o.Unit == nil || !project.Within(o.Unit.Path, j.c.root) {
 		return nil
 	}
-	at := j.spot(o.Unit.Path, o.Span.Pos())
+	at := j.point(o.Unit.Path, o.Span.Pos())
 	j.mu.Lock()
 	x := j.all[at]
 	if x == nil {
@@ -182,8 +182,8 @@ func (j *renames) ask(x *symbol) {
 			defs = append(defs, l.Location)
 		}
 	}
-	x.refs, x.defs = j.spots(all), j.spots(defs)
-	x.whole = x.own || x.member() || j.platform(filepath.Base(path)) != "" || slices.ContainsFunc(x.refs, func(p spot) bool { return j.foreign[j.path(p)] })
+	x.refs, x.defs = j.points(all), j.points(defs)
+	x.whole = x.own || x.member() || j.platform(filepath.Base(path)) != "" || slices.ContainsFunc(x.refs, func(p point) bool { return j.foreign[j.path(p)] })
 	if !x.whole {
 		// Only its references change, which the part that declares it makes sure of.
 		if _, _, x.why = ide.Renameable(j.s, j.roots, path, off); x.why == nil {
@@ -200,7 +200,7 @@ func (j *renames) ask(x *symbol) {
 			edits = append(edits, ide.Location{File: f, Span: e.Span})
 		}
 	}
-	x.edits, x.doubts = j.spots(edits), j.spots(done.Doubts)
+	x.edits, x.doubts = j.points(edits), j.points(done.Doubts)
 }
 
 var notV = regexp.MustCompile(`\$(tmpl|html|v?w?eb\.html)\(|\bsql\b|\basm\b`)
@@ -261,7 +261,7 @@ func (j *renames) file(path string) {
 		if x == nil {
 			continue
 		}
-		at := j.spot(path, u.Span.Pos())
+		at := j.point(path, u.Span.Pos())
 		if j.use(x.at) == nil {
 			j.r.skip("uses of what is declared in code for another platform", 1, j.place(at)+" "+x.obj.Name)
 			continue
@@ -299,12 +299,12 @@ func (j *renames) file(path string) {
 }
 
 // sameFrom asks for the references from a use.
-func (j *renames) sameFrom(x *symbol, at spot) {
+func (j *renames) sameFrom(x *symbol, at point) {
 	var list []ide.Location
 	for _, l := range ide.References(context.Background(), j.s, j.roots, j.path(at), at.at()) {
 		list = append(list, l.Location)
 	}
-	if got := j.spots(list); !slices.Equal(got, x.refs) {
+	if got := j.points(list); !slices.Equal(got, x.refs) {
 		j.r.bad("references that depend on where they are asked", j.place(at), "`%s`: %d, and %d from %s", x.obj.Name, len(got), len(x.refs), j.place(x.at))
 		return
 	}
@@ -346,7 +346,7 @@ func (j *renames) declaration(x *symbol) {
 
 // also returns the other declarations that change with one, but for those that are not for
 // this platform.
-func (j *renames) also(x *symbol) (out spots) {
+func (j *renames) also(x *symbol) (out points) {
 	for _, p := range x.edits {
 		if p == x.at || x.refs.has(p) && !x.defs.has(p) {
 			continue
@@ -362,7 +362,7 @@ func (j *renames) also(x *symbol) (out spots) {
 // depends on what is named and on the file, so it is asked once in each for a declaration,
 // and for a member, which takes longer, in some files.
 func (j *renames) renameable(in *sema.Info, path string, off int, ready map[*symbol]bool) {
-	u, at := in.UseAt(off), j.spot(path, off)
+	u, at := in.UseAt(off), j.point(path, off)
 	if u != nil && u.Obj != nil {
 		if x := j.declared(u.Obj); x != nil {
 			if ready[x] || x.member() && x.ready.Add(1) > 4 {

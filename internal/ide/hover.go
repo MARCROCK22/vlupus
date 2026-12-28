@@ -34,6 +34,9 @@ func (v *view) hover(off int) *Info {
 		return v.info(u)
 	}
 	// Members that the compiler provides have no declaration.
+	if name, at := v.basic(off); name != "" {
+		return &Info{Span: at, Code: "type " + name}
+	}
 	nodes := v.in.Unit.File.PathTo(off)
 	for i := len(nodes) - 1; i > 0; i-- {
 		id, ok := nodes[i].(*syntax.Ident)
@@ -53,18 +56,36 @@ func (v *view) hover(off int) *Info {
 					return &Info{Span: id.Span, Code: id.Name + " " + v.fmt(sema.Settled(t))}
 				}
 			}
-			return nil
-		case *syntax.Arg:
-			if p.Name == id {
-				return nil
-			}
-		}
-		if slices.Contains(sema.BasicNames(), id.Name) {
-			return &Info{Span: id.Span, Code: "type " + id.Name}
 		}
 		return nil
 	}
 	return nil
+}
+
+// basic returns the type of the language that is written at off, and where.
+func (v *view) basic(off int) (name string, at syntax.Span) {
+	nodes := v.in.Unit.File.PathTo(off)
+	for i := len(nodes) - 1; i > 0; i-- {
+		switch n := nodes[i].(type) {
+		case *syntax.Ident:
+			if s, ok := nodes[i-1].(*syntax.Selector); ok && s.Sel == n {
+				return "", at
+			}
+			if a, ok := nodes[i-1].(*syntax.Arg); ok && a.Name == n {
+				return "", at
+			}
+			if slices.Contains(sema.BasicNames(), n.Name) {
+				return n.Name, n.Span
+			}
+			return "", at
+		case *syntax.MapType:
+			if at := (syntax.Span{P: n.P, E: n.P + int32(len("map"))}); at.Contains(off) {
+				return "map", at
+			}
+			return "", at
+		}
+	}
+	return "", at
 }
 
 func (v *view) info(u *sema.Use) *Info {
@@ -79,22 +100,69 @@ func (v *view) info(u *sema.Use) *Info {
 }
 
 // Definition returns where the name at off is declared.
-func Definition(s *cache.Snapshot, path string, off int) []Location {
+func Definition(s *cache.Snapshot, path string, off int) (all []Location) {
 	v, off := look(s, path, off)
 	if v == nil {
 		return nil
 	}
 	u := v.in.UseAt(off)
 	if u == nil || u.Obj == nil {
-		return nil
+		if name, _ := v.basic(off); name != "" { // string and map are structs of V
+			if l, ok := locate(s, v.in.World.Builtin.Lookup(name)); ok {
+				return []Location{l}
+			}
+		}
+		for _, o := range v.in.SharedAt(off) {
+			if l, ok := locate(s, o); ok && !slices.Contains(all, l) {
+				all = append(all, l)
+			}
+		}
+		return all
 	}
 	if u.Obj.Kind == sema.ModuleObj {
 		if l, ok := v.moduleFile(u.Obj.Import); ok {
 			return []Location{l}
 		}
 	}
+	if o := u.Obj; o.Magic && o.Node != nil { // `it` or `err`: what brings it
+		at := int32(o.Node.Pos())
+		return []Location{{v.file, v.here(syntax.Span{P: at, E: at + 1})}}
+	}
+	if u.Obj.Kind.IsType() {
+		if l, ok := locate(s, v.embed(off, u.Obj)); ok {
+			return []Location{l}
+		}
+	}
 	if l, ok := locate(s, u.Obj); ok {
 		return []Location{l}
+	}
+	return nil
+}
+
+// embed returns the line that embeds the struct o where its name at off is a field of
+// something, and not the type.
+func (v *view) embed(off int, o *sema.Object) *sema.Object {
+	nodes := v.in.Unit.File.PathTo(off)
+	for i := len(nodes) - 1; i > 1; i-- {
+		id, ok := nodes[i].(*syntax.Ident)
+		if !ok {
+			continue
+		}
+		var of syntax.Node
+		switch p := nodes[i-1].(type) {
+		case *syntax.Selector:
+			if p.Sel == id {
+				of = p.X
+			}
+		case *syntax.Arg:
+			if p.Name == id {
+				of = nodes[i-2]
+			}
+		}
+		if x, ok := of.(syntax.Expr); ok {
+			return v.in.World.Embed(v.in.Pkg, v.in.TypeOf(x), o)
+		}
+		break
 	}
 	return nil
 }
