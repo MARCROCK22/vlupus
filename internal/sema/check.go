@@ -368,10 +368,10 @@ func (c *checker) topLevel(stmts []syntax.Stmt) {
 			c.importDecl(d)
 		case *syntax.ComptimeIfDecl:
 			for i, b := range d.If.Branches {
-				if branchTruth(d.If, i, c.w.Target) == project.Yes {
+				if live := branchTruth(d.If, i, c.w.Target); live == project.Yes {
 					c.topLevel(b.Body.Stmts)
 				} else {
-					c.asleep(func() { c.topLevel(b.Body.Stmts) })
+					c.asleep(live, func() { c.topLevel(b.Body.Stmts) })
 				}
 			}
 		case *syntax.FnDecl:
@@ -417,7 +417,7 @@ func (c *checker) topLevel(stmts []syntax.Stmt) {
 			}
 		case *syntax.ExprStmt:
 			if m, ok := d.X.(*syntax.Match); ok && m.Comptime {
-				c.asleep(func() {
+				c.asleep(project.Maybe, func() {
 					for _, b := range m.Branches {
 						c.topLevel(b.Body.Stmts)
 					}
@@ -467,8 +467,12 @@ func (c *checker) localType(k Kind, id *syntax.Ident, n syntax.Stmt) *Object {
 	return o
 }
 
-// asleep runs f for code that is for another platform or flag.
-func (c *checker) asleep(f func()) {
+// asleep runs f for code that is for another platform or flag. live tells whether it can be for
+// this one.
+func (c *checker) asleep(live project.Truth, f func()) {
+	if live == project.No && c.info != nil {
+		c.info.foreign = true
+	}
 	old := c.dormant
 	c.dormant = true
 	c.mute++
