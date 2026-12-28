@@ -83,6 +83,7 @@ func most(times map[string]int) {
 const (
 	programsOf  = 3  // one of this many files that are programs
 	importsOf   = 3  // one of this many programs gets other imports
+	modulesOf   = 20 // and it is one of this many
 	placesOf    = 5  // in each file
 	receiversOf = 25 // in each file
 
@@ -419,8 +420,11 @@ func (f *asker) adds() {
 	body := f.file.Decls[i].(*syntax.FnDecl).Body
 	f.at = body.Stmts[len(body.Stmts)-1].Pos()
 	added := map[string]string{} // the import for each name
-	take := func(x string, items []ide.Choice) (modules []string) {
-		for _, it := range items {
+	take := func(x string, list *ide.Completion) {
+		if list == nil {
+			return
+		}
+		for _, it := range list.Items {
 			if len(it.Edits) != 1 {
 				continue
 			}
@@ -435,25 +439,21 @@ func (f *asker) adds() {
 				continue
 			}
 			if _, ok := added[name]; !ok {
-				if len(added) == 30 {
-					continue
-				}
 				added[name] = line
 				p := f.probe("an import that is added", "import %s", path, strings.Replace(it.Edits[0].New, line, imported, 1))
 				p.at, p.none, p.alone = it.Edits[0].Span.Pos(), f.nothing(value, "", inBlock), true
 				f.w.probes = append(f.w.probes, p)
 			}
-			if it.Kind == ide.KindModule {
-				modules = append(modules, name)
-			} else {
+			if it.Kind != ide.KindModule {
 				f.member("what adds an import", x, it)
 			}
 		}
-		return modules
 	}
-	modules := take("", f.all("¦"))
-	for _, m := range modules {
-		take(m+".", f.all("_ = "+m+".¦"))
+	for _, m := range f.s.Modules(filepath.Dir(f.path)) {
+		if name := m.Name(); f.w.o.c.hash(f.path+m.Path)%modulesOf == 0 {
+			take("", f.ask(name[:min(2, len(name))]+"¦"))
+			take(name+".", f.ask("_ = "+name+".¦"))
+		}
 	}
 }
 
@@ -465,7 +465,7 @@ func (f *asker) paths() {
 	}
 	f.at = f.file.Imports[n-1].End()
 	for _, it := range f.all("import ¦") {
-		if f.w.o.c.hash(f.path+it.Label)%10 != 0 {
+		if f.w.o.c.hash(f.path+it.Label)%modulesOf != 0 {
 			continue
 		}
 		path := it.Label
