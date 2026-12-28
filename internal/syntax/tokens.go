@@ -14,7 +14,7 @@ func Tokens(src string, from, to int) ([]Token, []Comment, []Error) {
 // begins and ends, counted from the beginning of the literal.
 func Interpolations(lit string, f func(from, to int)) {
 	i := strings.IndexAny(lit, `'"`)
-	if i > 0 && lit[0] == 'r' || !strings.Contains(lit, "${") {
+	if i > 0 && lit[0] != 'j' || !strings.Contains(lit, "${") {
 		return
 	}
 	quote := lit[i]

@@ -1,0 +1,240 @@
+package syntax
+
+import (
+	"slices"
+	"strings"
+	"testing"
+)
+
+// What V 0.5.3 refuses, with the place of the first error between « and ».
+var (
+	refusedDecls = []string{
+		"module a\nmodule «match» b",
+		"module\n«main»\n",
+		"module a«.»b\n",
+		"import a as «_b»\n",
+		"x := 1\nfn «f»() {}\n",
+		"fn main() {}\n«x := 1»\n",
+		"fn «dump»(a int) {}\n",
+		"struct «match» {\n}\n",
+		"@[inline; «inline»]\nfn f() {}\n",
+		"@[a.B]\n@[«a.B»('x')]\nfn f() {}\n",
+		"«@[]»\nfn f() {}\n",
+		"@[foo:«]»\nfn f() {}\n",
+		"@[inline] «@[»heap]\nfn f() {}\n",
+		"struct Foo {\n\ta int @[json: b;«]»\n}\n",
+		"__global «array» [16]int\n",
+		"fn f[«Abc»]() {}\n",
+		"fn f[«a»]() {}\n",
+		"fn f[T, «T»]() {}\n",
+		"fn f[A, B, D, E, F, G, H, I, J, «K»]() {}\n",
+		"interface «A» {\n}\n",
+		"interface Foo {\n\tf«[T»]()\n}\n",
+		"interface Foo {\n\tf()\n\t«f»()\n}\n",
+		"type «A» = int | string\n",
+		"type Foo = «Foo»\n",
+		"type Foo = int | «none»\n",
+		"type Foo = Num(int) | «string»\n",
+		"type Foo = Num(int) | «Num»(string)\n",
+		"type Foo = «num»(int) | Empty\n",
+		"type Foo = «Empty()» | Full(int)\n",
+		"type Foo = «Pair(int, int)» | Full(int)\n",
+		"type Foo = fn («Foo») string\n",
+		"type «Foo» = fn (T) int\n",
+		"fn (a Foo) «!=»(b Foo) bool {\n\treturn true\n}\n",
+		"fn (a Foo) «^»(b Foo) Foo {\n\treturn a\n}\n",
+		"«@[export: 'a']»\nfn f[T]() {}\n",
+		"«@[export: 'a']»\nfn C.f()\n",
+		"fn f() («mut» Foo) {}\n",
+		"fn f() ?«mut» Foo {}\n",
+		"fn C.f() «{»}\n",
+		"fn f(«int») {}\n",
+		"fn f(«sql» string) {}\n",
+		"fn f(«mut a ...string») {}\n",
+		"fn f(«a» ...int, b int) {}\n",
+		"fn f(«a» ...int,) {}\n",
+		"fn f()«[»\n",
+		"\n«#!/usr/bin/env v»\n",
+		"«#flag»\n",
+		"«#line abc»\n",
+		"«#line 0»\n",
+		"«#line 12 a.b»\n",
+		"«#line 12 \"a»\n",
+		"«#line 12 \"a\" b»\n",
+		"struct Foo {\n\ta «mut» string\n}\n",
+		"struct Foo {\n\ta Bar @[required] «=» .b\n}\n",
+		"struct Foo {\n\ta «&[]»int\n}\n",
+		"struct Foo {\n\ta int\n\t«Bar»\n}\n",
+		"struct Foo {\npub:\n\t«Bar»\n}\n",
+		"struct Foo {\n\tBar\n\t«Bar»\n}\n",
+		"struct Foo {\n\tBar\n\t«mod.Bar»\n}\n",
+		"struct Foo {\n\t«Bar» @[skip]\n}\n",
+	}
+	refusedCode = []string{
+		"0b11«2»", "0o11«8»", "0x1«g»2", "«0x»", "1«_»_000", "1_000«_»", "0x«_»1", "«3a»", "«1e»", "1e2«.»5", "1.2«.»3",
+		"«``»", "«`ab`»", "`«\\j»`", "'«\\j»'", "'«\\x»g'", "'«\\u»345'", "'«\\uD8FF»'", "'${a}«\\j»'",
+		"a - «-»-5", "a - «-»(((-5)))", "a[0]«?»", "f(«?»)",
+		"Foo{\n\ta: 1\n\t«...»b\n}",
+		"«chan»{}", "chan «!»string{}", "[]«!»int{}", "[3]«!»int{}",
+		"[3][]string{«len»: 3}", "[][]f64{«init»: [0.0]}",
+		"«$res»()", "«$vml»('a')",
+		"unsafe {\n\t«unsafe» {\n\t\tb()\n\t}\n}",
+		"a\nif «mut» true {\n}",
+		"a\nif «match» b {\n1 { true }\nelse { false }\n} {\n}",
+		"a\nif «if» b { c } else { d } {\n}",
+		"a\nif («if» b { c } else { d }) {\n}",
+		"a\nif v := «(m['a'])» {\n}",
+		"a\nmatch b {\n0«..»9 {}\nelse {}\n}",
+		"a\nmatch b {\n1, «{»}\nelse {}\n}",
+		"a\nselect {\nelse {}\n«else» {}\n}",
+		"a\nselect {\n5 * ms {}\n«else» {}\n}",
+		"a\nselect {\nb := «17» {}\n}",
+		"a\nfor b in 1«...»10 {\n}",
+		"a\nfor «mut i», _ in b {\n}",
+		"a\nfor i := 0; i < 2; «j := 1» {\n}",
+		"a\n$for b in Foo.«abc» {\n}",
+		"a\n$for b in «$»Foo.fields {\n}",
+		"a\ndefer {\n«return»\n}",
+		"a\ndefer {\n«defer» {\n}\n}",
+		"a\ndefer {\nb()«!»\n}",
+		"a\ndefer(«b») {\n}",
+		"a\nassert false «'b'»",
+		"a\nb, c «+=» 1, 2",
+		"a\n«mut» _ = 3",
+		"a «#line 12»",
+	}
+)
+
+func TestRefused(t *testing.T) {
+	check := func(marked string) {
+		from, rest, _ := strings.Cut(marked, "«")
+		bad, _, _ := strings.Cut(rest, "»")
+		src := strings.NewReplacer("«", "", "»", "").Replace(marked)
+		errs := Parse(src).Errors()
+		if len(errs) == 0 {
+			t.Errorf("no error in %q", marked)
+		} else if e := errs[0]; int(e.Pos) != len(from) || src[e.Pos:e.End] != bad {
+			t.Errorf("in %q the error is in %q at %d: %s", marked, src[e.Pos:e.End], e.Pos, e.Msg)
+		}
+	}
+	for _, src := range refusedDecls {
+		check(src)
+	}
+	for _, src := range refusedCode {
+		check(in("x := " + src))
+	}
+}
+
+// What V takes.
+func TestTaken(t *testing.T) {
+	for _, src := range []string{
+		"module a\n\npub const C.X int\n__global C.y int\n",
+		"@[inline]\n@[foo: 'a'; a.b; a.c]\nfn f() {}\n",
+		"enum Foo {\n\ta @[b]\n\tc = 1 [d: e]\n}\n",
+		"struct Foo {\n\tBar\n\tmod.Baz\n\tBox[int]\npub module_mut:\n\ta, b int @[c]\n\tpub mut d int\n\tpub e int = 1 @[f]\n\tmut g map[string]int\n}\n",
+		"struct Foo {\n\ta ??int\n\tData [8]u8\n\tb [2]struct {\n\t\tc int\n\t}\n}\n",
+		"interface Foo[T] {\n\tBar\n\ta int\n\tf[U]() T\nmut:\n\tb int\n}\n",
+		"type Foo = Num(int) | Empty\ntype Bar[T] = fn (T) mod.T\ntype A = int\n",
+		"fn f[T Foo, U Bar | mod.Baz]() {}\n",
+		"fn C.f(int, ...)\nfn f(a int, b ...int) {}\n",
+		"#flag -lm\n#include <a.h>\n#line 12 \"a.b\" // c\n#line 3\nfn f() {}\n",
+		"fn f() {\n}\nf()\n",
+		in("a := [1_000.5e-3, 0xFF_ff, 0b1, 0O17, 1., 2.]\nb := 1..2\nc := 1.str()"),
+		in("a := '\\x41\\101\\u2605\\U0001F600\\n\\0 ${b['\\t']} \\\n\\${'\nc := `\\xe2\\x98\\x85`\nd := `★`"),
+		in("a := c'${b} \\j'\nd := r'${ \\j'\ne := js'${f}'"),
+		in("a - -5\nb := a - -(c)"),
+		in("defer {\na := fn () ! {\nreturn b()!\n}\n$res()\n}\ndefer\n(fn) {\n}"),
+		in("unsafe {\na = unsafe { nil }\ndefer { unsafe { b() } }\n}"),
+		in("a := [3]int{init: 1}\nb := []int{len: 2, init: 0}\nc := chan int{}\nd := []?int{}"),
+		in("select {\na := <-b or { 0 } {}\nc << 1 {}\n> 5 * ms {}\n}"),
+		in("match a {\nFoo {}\nmod.Bar[int] {}\n$int {}\n$embed_file('a').len {}\nelse {}\n}"),
+		in("if {'a': 1} == b {\n}\nif v := (*p) {\n}\nmatch {'a': 1} {\nelse {}\n}"),
+		in("_ = 1\nmut a, _ := b()\nassert a, 'b'"),
+	} {
+		parseOK(t, src)
+	}
+}
+
+func TestTokens(t *testing.T) {
+	for src, want := range map[string][]Kind{
+		"a !in b":     {Name, NotIn, Name},
+		"a !in\nb":    {Name, Not, KwIn, Name},
+		"a[^b]":       {Name, LBrack, Caret, Name, RBrack},
+		"a.1b":        {Name, Dot, Number},
+		"1..2":        {Number, DotDot, Number},
+		"1.e2.f":      {Number, Dot, Name},
+		"c'${' + 'a'": {String, Plus, String},
+	} {
+		toks, _, _ := Tokens(src, 0, len(src))
+		var got []Kind
+		for _, tok := range toks {
+			got = append(got, tok.Kind)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%q has %v, not %v", src, got, want)
+		}
+	}
+	if _, _, errs := Tokens("a\f+\vb", 0, 5); len(errs) != 2 {
+		t.Errorf("a form feed and a vertical tab give %v", errs)
+	}
+}
+
+// TestPlaces checks that the nodes inside of another do not go out of it, and that
+// Children gives them in order and without overlaps, also in broken code.
+func TestPlaces(t *testing.T) {
+	broken := []string{
+		"f(c.)", "f(c,", "a := ", "a := 1 +", "if ", "if a := ", "for a in ", "match ", "a := B{c: ", "a := b as ", "a.", "x := .", "f(fn (a, ) {})",
+		"a := []", "a := map[string]", "a := {'b' 1}", "a := {b == 1, if c { d == 1 }}", "$", "a := &", "defer", "a := 'b${}c${d'",
+	}
+	sources := []string{
+		"struct Foo[T Bar, U] {\n\t@[a] b, c int @[d]\n\te int = 1 @[f]\n\tpub mut g int\n\th\n}\n",
+		"enum Foo {\n\t@[a]\n\tb = 1 @[c]\n}\n",
+		"interface Foo {\n\ta int\n\tb()\n\tBar\n\tc int\n}\n",
+		"@[a]\nfn f[T Foo, U Bar](a, b int, c mod.Foo) (int, string) {}\nfn g(a, ) {}\nfn (a) h() {}\nfn i(a ...) {}\n",
+		"const (\n\t@[a]\n\tb = 1\n\tc\n)\nconst C.X Foo\ntype Foo = Bar(int, int) | Baz\ntype Bar = \n",
+		in("a := {'b': 1, ...c, 'd': 2}\ne := {...f, 'g': 3}\nh := Foo{...i, j: 2}\nk(mut l, m: 1)"),
+	}
+	for _, code := range broken {
+		sources = append(sources, in(code))
+	}
+	for _, src := range sources {
+		f := Parse(src)
+		for _, d := range f.Decls {
+			Walk(d, func(n Node) bool {
+				at := n.Pos()
+				Children(n, func(c Node) {
+					if c.Pos() < at || c.End() < c.Pos() || c.End() > n.End() {
+						t.Errorf("a %T at %d-%d is after %d in a %T that ends at %d, in %q", c, c.Pos(), c.End(), at, n, n.End(), src)
+					}
+					at = c.End()
+				})
+				return true
+			})
+		}
+	}
+}
+
+func TestPathToEndOfWord(t *testing.T) {
+	for _, marked := range []string{"if a|{\n}", "b(a|)", "b := a|[0]", "b := a|{\n}", "'${a|}'"} {
+		src := in(marked)
+		off := strings.IndexByte(src, '|')
+		src = src[:off] + src[off+1:]
+		path := Parse(src).PathTo(off)
+		if id, ok := path[len(path)-1].(*Ident); !ok || id.Name != "a" {
+			t.Errorf("%q: the innermost node is %T", marked, path[len(path)-1])
+		}
+	}
+}
+
+func TestLangOfConstants(t *testing.T) {
+	f := parseOK(t, "const C.X int\n__global C.y int\n")
+	if c := f.Decls[0].(*ConstDecl).Specs[0]; c.Lang != "C" || c.Name.Name != "X" || c.Type == nil {
+		t.Errorf("the constant is %+v", c)
+	}
+	if f := parseOK(t, "fn JS.Math.abs(f64) f64\n").Decls[0].(*FnDecl); f.Lang != "JS.Math" || f.Name.Name != "abs" {
+		t.Errorf("the function is %s of %s", f.Name.Name, f.Lang)
+	}
+	if g := f.Decls[1].(*GlobalDecl).Specs[0]; g.Lang != "C" || g.Name.Name != "y" {
+		t.Errorf("the global is %+v", g)
+	}
+}

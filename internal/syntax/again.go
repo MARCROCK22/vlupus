@@ -57,7 +57,7 @@ func (f *File) Again(d *FnDecl, text string) *File {
 	l := newLexer(text+rest, 0, to/4)
 	defer l.free()
 	l.run(0, func() bool { return false })
-	p := &parser{src: l.src, toks: l.toks, lexed: l.errs, generated: f.Generated, partial: more}
+	p := &parser{src: l.src, toks: l.toks, lexed: l.errs, generated: f.Generated, translated: f.Translated, partial: more}
 	n, ok := p.topLevel().(*FnDecl)
 	if !ok || l.open >= 0 && int(l.open) < to || p.beyond || p.partial && p.k() == EOF {
 		return nil
@@ -78,7 +78,8 @@ func (f *File) Again(d *FnDecl, text string) *File {
 			return nil
 		}
 	}
-	return &File{Src: text, Module: f.Module, Imports: f.Imports, Decls: []Stmt{n}, Open: -1, Generated: f.Generated, comments: comments, errors: errs}
+	return &File{Src: text, Module: f.Module, Imports: f.Imports, Decls: []Stmt{n}, Open: -1, Generated: f.Generated,
+		Translated: f.Translated, comments: comments, errors: errs}
 }
 
 // after returns the text of the first tokens after off, more than what the parser looks
