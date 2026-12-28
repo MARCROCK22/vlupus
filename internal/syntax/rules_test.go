@@ -23,6 +23,7 @@ var (
 		"@[inline] «@[»heap]\nfn f() {}\n",
 		"struct Foo {\n\ta int @[json: b;«]»\n}\n",
 		"__global «array» [16]int\n",
+		"__global ( a «)»\n",
 		"fn f[«Abc»]() {}\n",
 		"fn f[«a»]() {}\n",
 		"fn f[T, «T»]() {}\n",
@@ -132,6 +133,7 @@ func TestRefused(t *testing.T) {
 func TestTaken(t *testing.T) {
 	for _, src := range []string{
 		"module a\n\npub const C.X int\n__global C.y int\n",
+		"@[translated]\nmodule a\n\nconst b int\n",
 		"@[inline]\n@[foo: 'a'; a.b; a.c]\nfn f() {}\n",
 		"enum Foo {\n\ta @[b]\n\tc [d: e]\n\t[f]\n\tg = 1 @[h]\n}\n",
 		"struct Foo {\n\tBar @[skip]\n\tmod.Baz\n\tBox[int]\n\tother.Box[int]\npub module_mut:\n\ta, b int @[c]\n\tpub mut d int\n\tpub e int = 1 @[f]\n\tmut g map[string]int\n}\n",

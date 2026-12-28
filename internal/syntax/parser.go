@@ -740,7 +740,7 @@ func (p *parser) constDecl(start int32, attrs []*Attr, pub bool) Stmt {
 		from := p.pos()
 		s := &ConstSpec{Attrs: p.attrs()}
 		s.Name = p.name("constant name")
-		if s.Lang = p.lang(&s.Name); s.Lang != "" && p.k() != Assign { // const C.X int
+		if s.Lang = p.lang(&s.Name); (s.Lang != "" || p.translated) && p.k() != Assign { // const C.X int
 			if !p.nl() && p.startsType() {
 				s.Type = p.typ()
 			}
@@ -807,8 +807,10 @@ func (p *parser) globalDecl(start int32, attrs []*Attr) Stmt {
 			p.next()
 			s.Name = p.name("variable name")
 		}
-		if p.k() != Assign && !p.nl() && p.startsType() {
+		if !p.nl() && p.startsType() {
 			s.Type = p.typ()
+		} else if p.k() != Assign {
+			p.unexpected("the type of the variable")
 		}
 		if p.got(Assign) {
 			s.Value = p.initExpr()
