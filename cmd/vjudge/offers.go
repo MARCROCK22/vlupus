@@ -20,6 +20,7 @@ import (
 	"github.com/MARCROCK22/vlupus/internal/cache"
 	"github.com/MARCROCK22/vlupus/internal/ide"
 	"github.com/MARCROCK22/vlupus/internal/project"
+	"github.com/MARCROCK22/vlupus/internal/sema"
 	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
@@ -30,8 +31,16 @@ func init() {
 	tracks["complete-offers"] = func(c *corpus, r *report) error {
 		base := cache.New(project.Detect(c.root))
 		o := &offers{c: c, r: r, base: base, said: map[string]int{}, stops: map[string]int{}}
+		of, err := programs()
+		if err != nil {
+			return err
+		}
 		var list []bundle
-		for _, p := range bundles(c, base) {
+		for _, p := range bundles(c, base, of) {
+			if strings.Contains(p.flags, "-b ") {
+				r.skip("files for JavaScript and WebAssembly, which V does not check", len(p.files))
+				continue
+			}
 			// All the folders, and some of the files that are a program.
 			if p.files[0] != p.input[0] || c.hash(p.files[0])/c.parts%programsOf == 0 {
 				list = append(list, p)
@@ -115,6 +124,7 @@ type probe struct {
 	wrap              string // the line, with %s for that and %d for its number
 	none              *probe // V has to complain about this one, which comes later
 	alone             bool   // and then no error is right
+	maybe             bool   // it is declared for a flag that V may not have
 	says              []string
 }
 
@@ -207,14 +217,14 @@ func (f *asker) all(code string) (out []ide.Choice) {
 }
 
 // use adds a line for something that is offered.
-func (f *asker) use(what, form, name, wrap string) {
+func (f *asker) use(what, form, name, wrap string, it ide.Choice) {
 	seen := form + "\n" + name
 	if what == afterDot || what == aVariable || what == aSymbol { // it is another one elsewhere
 		seen += strconv.Itoa(f.at)
 	}
 	if f.first(seen) {
 		p := f.probe(what, form, name, wrap)
-		p.none = f.nothing(form, name, wrap)
+		p.none, p.maybe = f.nothing(form, name, wrap), it.Object() != nil && it.Object().Unsure
 		f.w.probes = append(f.w.probes, p)
 	}
 }
@@ -251,11 +261,15 @@ func (f *asker) member(what, x string, it ide.Choice) {
 	name := inserted(it)
 	switch it.Kind {
 	case ide.KindField, ide.KindVariable, ide.KindConstant, ide.KindEnumMember:
-		f.use(what, "_ = "+x+"%s", name, inBlock)
+		f.use(what, "_ = "+x+"%s", name, inBlock, it)
 	case ide.KindMethod, ide.KindFunction:
-		f.use(what, x+"%s()", name, inBlock)
+		if it.Snippet == "" { // it is a value
+			f.use(what, "_ = "+x+"%s", name, inBlock, it)
+		} else {
+			f.use(what, x+"%s()", name, inBlock, it)
+		}
 	case ide.KindStruct, ide.KindInterface, ide.KindEnum, ide.KindType:
-		f.use(what, "_ = sizeof("+x+"%s)", name, inBlock)
+		f.use(what, "_ = sizeof("+x+"%s)", name, inBlock, it)
 	case ide.KindModule:
 		if f.first("module " + name) {
 			f.w.o.r.skip("a module as a name", 1)
@@ -318,7 +332,11 @@ func (f *asker) places() {
 				values = append(values, value{inserted(it), it.Detail})
 			case ide.KindModule:
 				if name := inserted(it); i == 0 && name != "C" && name != "JS" && f.first("in module "+name) {
-					f.module(name)
+					if slices.ContainsFunc(f.s.Check(f.path).Unit.Imports, func(im sema.Import) bool { return im.Name == name && f.conditional(im.Decl) }) {
+						f.w.o.r.skip("the names of a module that is imported in an $if", 1)
+					} else {
+						f.module(name)
+					}
 				}
 			case ide.KindStruct:
 				f.literal(inserted(it))
@@ -344,11 +362,19 @@ func (f *asker) places() {
 		if i == 0 {
 			for _, it := range f.all("mut vjudge := []¦{}") {
 				if it.Kind != ide.KindModule && it.Kind != ide.KindKeyword && len(it.Edits) == 0 {
-					f.use("a type", "_ = []%s{}", inserted(it), inBlock)
+					f.use("a type", "_ = []%s{}", inserted(it), inBlock, it)
 				}
 			}
 		}
 	}
+}
+
+// conditional reports whether an import is in an $if.
+func (f *asker) conditional(d *syntax.ImportDecl) bool {
+	return slices.ContainsFunc(f.file.Decls, func(x syntax.Stmt) bool {
+		_, is := x.(*syntax.ComptimeIfDecl)
+		return is && x.Pos() <= d.Pos() && d.End() <= x.End()
+	})
 }
 
 // sortOf is typ, but that of any list for a list: they have the same members.
@@ -393,7 +419,7 @@ func (f *asker) literal(name string) {
 	}
 	for _, it := range f.all("_ = " + name + "{¦}") {
 		if it.Kind == ide.KindField {
-			f.use("a field in a literal", "_ = "+name+"{%s: unsafe { nil }}", inserted(it), inBlock)
+			f.use("a field in a literal", "_ = "+name+"{%s: unsafe { nil }}", inserted(it), inBlock, it)
 		}
 	}
 }
@@ -414,7 +440,7 @@ func (f *asker) enum(name string) {
 		return
 	}
 	for _, it := range f.all("_ = " + name + "." + value + " == .¦") {
-		f.use("a value without its enum", "_ = "+name+"."+value+" == .%s", inserted(it), inBlock)
+		f.use("a value without its enum", "_ = "+name+"."+value+" == .%s", inserted(it), inBlock, it)
 	}
 }
 
@@ -469,13 +495,14 @@ func (f *asker) adds() {
 
 // paths uses the paths and the symbols that an import can have.
 func (f *asker) paths() {
-	n := len(f.file.Imports)
+	list := slices.DeleteFunc(slices.Clone(f.file.Imports), f.conditional)
+	n := len(list)
 	if n == 0 {
 		return
 	}
 	// Those imports need braces for more symbols.
 	src := f.w.files[f.path]
-	for _, d := range slices.Backward(f.file.Imports[:min(n, 4)]) {
+	for _, d := range slices.Backward(list[:min(n, 4)]) {
 		if len(d.Syms) == 0 {
 			src = src[:d.End()] + " {}" + src[d.End():]
 		}
@@ -483,7 +510,8 @@ func (f *asker) paths() {
 	f.w.files[f.path] = src
 	f.s = f.s.WithOpen(f.path, src, 2)
 	f.file = f.s.Check(f.path).Unit.File
-	f.at = f.file.Imports[n-1].End()
+	list = slices.DeleteFunc(slices.Clone(f.file.Imports), f.conditional)
+	f.at = list[n-1].End()
 	for _, it := range f.all("import ¦") {
 		if f.w.o.c.hash(f.path+it.Label)%modulesOf != 0 {
 			continue
@@ -492,9 +520,9 @@ func (f *asker) paths() {
 		for under := f.all("import " + path + ".¦"); len(under) > 0; under = f.all("import " + path + ".¦") {
 			path += "." + under[f.w.o.c.hash(path)%uint32(len(under))].Label
 		}
-		f.use("the path of an import", "import %s as _", path, imported)
+		f.use("the path of an import", "import %s as _", path, imported, it)
 	}
-	for _, d := range f.file.Imports[:min(n, 4)] {
+	for _, d := range list[:min(n, 4)] {
 		var names []string
 		for _, id := range d.Path {
 			names = append(names, id.Name)
@@ -505,7 +533,7 @@ func (f *asker) paths() {
 		f.at = d.Pos() + strings.IndexByte(src[d.Pos():], '{') + 1
 		for _, it := range items {
 			if f.w.o.c.hash(f.path+it.Label)%4 == 0 {
-				f.use(aSymbol, "%s", inserted(it), "%s, // vjudge %d")
+				f.use(aSymbol, "%s", inserted(it), "%s, // vjudge %d", it)
 			}
 		}
 		f.at = was
@@ -519,7 +547,7 @@ func (w *written) judge(p bundle, root string) {
 		answered := w.ask(p, root, left)
 		if !answered && len(p.input) > 1 { // one of them has the fault
 			for _, path := range p.files {
-				w.judge(bundle{[]string{path}, []string{path}}, root)
+				w.judge(bundle{[]string{path}, []string{path}, p.flags}, root)
 			}
 			return
 		}
@@ -541,7 +569,10 @@ func (w *written) judge(p bundle, root string) {
 }
 
 func (o *offers) verdict(x *probe) {
-	if m := x.refusal(); m != "" {
+	if m := x.refusal(); m != "" && x.maybe {
+		o.r.skip("V does not know what is declared for a flag: "+x.what, 1)
+		return
+	} else if m != "" {
 		o.r.bad("V does not know "+x.what, x.where, "%s: %s", fmt.Sprintf(x.form, x.name), m)
 		return
 	}
@@ -563,7 +594,7 @@ func (o *offers) verdict(x *probe) {
 func (x *probe) refusal() string {
 	name := regexp.MustCompile(`(^|\W)` + regexp.QuoteMeta(x.name) + `(\W|$)`)
 	for _, m := range x.says {
-		if x.alone || strings.Contains(m, "was declared as private to module") ||
+		if x.alone ||
 			unknown.MatchString(quoted.ReplaceAllString(m, "")) && name.MatchString(m) {
 			return m
 		}
@@ -636,7 +667,7 @@ func (w *written) ask(p bundle, root string, probes []*probe) bool {
 			}
 		}()
 	}
-	args := []string{"-check", "-json-errors"}
+	args := append([]string{"-check", "-json-errors"}, strings.Fields(p.flags)...)
 	for _, in := range p.input {
 		args = append(args, copied(in))
 	}
@@ -655,6 +686,9 @@ func (w *written) ask(p bundle, root string, probes []*probe) bool {
 		}
 		if !filepath.IsAbs(e.File) {
 			e.File = filepath.Join(root, e.File)
+		}
+		if strings.Contains(e.Message, fmt.Sprintf("already imported on line %d`", e.Line)) {
+			continue // V reads the files of builtin twice
 		}
 		if x := at[fmt.Sprint(e.File, ":", e.Line)]; x != nil {
 			x.says = append(x.says, e.Message)

@@ -26,7 +26,7 @@ func init() {
 		base := cache.New(project.Detect(c.root))
 		var asked, compared time.Duration
 		var mu sync.Mutex
-		list := bundles(c, base)
+		list := bundles(c, base, nil)
 		cache.Parallel(len(list), func(i int) {
 			start := time.Now()
 			said := askCalls(c, list[i])
@@ -48,11 +48,12 @@ func init() {
 type bundle struct {
 	input []string
 	files []string // those of the part
+	flags string
 }
 
 // bundles groups the files of the part. The tests of a folder go together if they do not
-// declare the same names.
-func bundles(c *corpus, s *cache.Snapshot) (out []bundle) {
+// declare the same names. of tells for the files that it has what V builds them with.
+func bundles(c *corpus, s *cache.Snapshot, of map[string]program) (out []bundle) {
 	at := map[string]int{}
 	type batch struct {
 		i     int
@@ -62,18 +63,26 @@ func bundles(c *corpus, s *cache.Snapshot) (out []bundle) {
 next:
 	for _, path := range c.files {
 		_, p, u := s.PackageOf(path)
-		if p != nil && p.Key != path {
-			i, ok := at[p.Key]
+		input := path
+		if p != nil {
+			input = p.Key
+		}
+		built, ok := of[c.rel(path)]
+		if ok {
+			input = filepath.Join(c.root, filepath.FromSlash(built.path))
+		}
+		if input != path {
+			i, ok := at[input+" "+built.flags]
 			if !ok {
 				i = len(out)
-				at[p.Key] = i
-				out = append(out, bundle{input: []string{p.Key}})
+				at[input+" "+built.flags] = i
+				out = append(out, bundle{input: []string{input}, flags: built.flags})
 			}
 			out[i].files = append(out[i].files, path)
 			continue
 		}
 		if u != nil && (strings.HasSuffix(path, "_test.v") || strings.HasSuffix(path, "_test.c.v")) {
-			key, names := filepath.Dir(path)+" "+u.Module, topNames(u.File)
+			key, names := filepath.Dir(path)+" "+u.Module+" "+built.flags, topNames(u.File)
 			for _, b := range tests[key] {
 				if len(out[b.i].files) < 40 && !slices.ContainsFunc(names, func(n string) bool { return b.names[n] }) {
 					for _, n := range names {
@@ -90,7 +99,7 @@ next:
 			}
 			tests[key] = append(tests[key], b)
 		}
-		out = append(out, bundle{[]string{path}, []string{path}})
+		out = append(out, bundle{[]string{path}, []string{path}, built.flags})
 	}
 	return out
 }
@@ -193,7 +202,7 @@ func askCalls(c *corpus, p bundle) map[string]map[int]said {
 	// One of them has the fault, or V changed the names that several have, and the places.
 	if len(p.input) > 1 && (!answered || strings.Contains(string(text), "vbatch")) {
 		for _, path := range p.files {
-			for k, v := range askCalls(c, bundle{[]string{path}, []string{path}}) {
+			for k, v := range askCalls(c, bundle{[]string{path}, []string{path}, p.flags}) {
 				out[k] = v
 			}
 		}
