@@ -649,7 +649,7 @@ func TestCompletion(t *testing.T) {
 		{typed: "sha|", has: list{"shapes"}},
 		{typed: "if c|", has: list{"cfg", "continue"}},
 		{typed: "x := '|'"},
-		{typed: "x := 'a ${cfg.|}'", only: list{"free", "name", "print!", "sizes", "str", "var!"}},
+		{typed: "x := 'a ${cfg.|}'", only: list{"free", "name", "sizes", "str"}},
 		{typed: "// cf|"},
 		{typed: "x := 12|"},
 		{typed: "mut fresh|"},
