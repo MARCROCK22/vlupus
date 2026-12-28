@@ -40,9 +40,8 @@ type rows struct {
 	outlines []atomic.Pointer[Outline]
 }
 
-// merged has all the outlines of a table, whose parts are next to each other.
+// merged is for going over the names of all the files of a table.
 type merged struct {
-	files   []Outline
 	starts  []int32  // which is the first declaration of each file, and how many there are
 	letters []uint32 // those of the name of each declaration
 }
@@ -203,43 +202,21 @@ func (t *tree) whole(x *table, goOn func() bool) *merged {
 	return m
 }
 
-// merge puts the outlines together, which then take less memory.
+// merge lists the names of all the files.
 func (r *rows) merge() *merged {
-	var names, decls, words, imports int
+	m := &merged{starts: make([]int32, len(r.outlines)+1)}
+	n := 0
 	for i := range r.outlines {
-		o := r.outlines[i].Load()
-		names += int(o.decls[len(o.decls)-1].name - o.decls[0].name)
-		decls += len(o.decls) - 1
-		words += len(o.words)
-		imports += len(o.Imports)
+		m.starts[i] = int32(n)
+		n += len(r.outlines[i].Load().decls) - 1
 	}
-	m := &merged{make([]Outline, len(r.paths)), make([]int32, len(r.paths)+1), make([]uint32, 0, decls)}
-	var allNames strings.Builder
-	allNames.Grow(names)
-	allDecls := make([]declared, 0, decls+1)
-	allWords := make([]uint32, 0, words)
-	allImports := make([]string, 0, imports)
+	m.starts[len(r.outlines)] = int32(n)
+	m.letters = make([]uint32, 0, n)
 	for i := range r.outlines {
 		o := r.outlines[i].Load()
-		m.starts[i] = int32(len(allDecls))
-		by := uint32(allNames.Len()) - o.decls[0].name
-		allNames.WriteString(o.names[o.decls[0].name:o.decls[len(o.decls)-1].name])
-		for j, d := range o.decls[:len(o.decls)-1] {
-			d.name += by
-			allDecls = append(allDecls, d)
+		for j := range len(o.decls) - 1 {
 			m.letters = append(m.letters, Letters(o.name(j)))
 		}
-		w, im := len(allWords), len(allImports)
-		allWords = append(allWords, o.words...)
-		allImports = append(allImports, o.Imports...)
-		m.files[i] = Outline{stamp: o.stamp, Module: o.Module, words: allWords[w:len(allWords):len(allWords)], Imports: allImports[im:len(allImports):len(allImports)]}
-	}
-	m.starts[len(r.paths)] = int32(len(allDecls))
-	allDecls = append(allDecls, declared{name: uint32(allNames.Len())})
-	for i := range m.files {
-		m.files[i].names = allNames.String()
-		m.files[i].decls = allDecls[m.starts[i] : m.starts[i+1]+1 : m.starts[i+1]+1]
-		r.outlines[i].Store(&m.files[i])
 	}
 	return m
 }
@@ -503,17 +480,17 @@ func (s *Snapshot) Find(ctx context.Context, roots []string, letters uint32, mos
 		return nil
 	}
 	const part = 1 << 13 // declarations at a time, more or less
-	parts := len(m.letters)/part + 1
+	n, parts := len(x.files.v.paths), len(m.letters)/part+1
 	found := make([]first, parts+1)
 	Parallel(parts, func(k int) {
 		list := &found[k]
 		list.most = most
-		for i := len(m.files) * k / parts; i < len(m.files)*(k+1)/parts; i++ {
-			o := &m.files[i]
+		for i := n * k / parts; i < n*(k+1)/parts; i++ {
 			for j, set := range m.letters[m.starts[i]:m.starts[i+1]] {
 				if set&letters != letters {
 					continue
 				}
+				o := x.files.v.outlines[i].Load()
 				name := o.name(j)
 				if n, ok := rank(name); ok && !skip[i] {
 					list.add(hit{n, name, x.files.v.paths[i], o, j, nil})
