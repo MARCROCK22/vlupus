@@ -39,7 +39,6 @@
 \tvlib/v/tests/fns/fn_test\.c\.v:.*\tstring: 	`fn f(string)` has a parameter of that type and no name, and V leads to the name itself
 \tvlib/db/driver\.v:.*\t(Conn|DB): 	a type of the module that the $if imports, and V leads to one of this module
 \tvlib/builtin/cfns\.c\.v:.*\ttimeval: 	C.timeval is declared in modules that builtin does not import
-\tvlib/builtin/linux_bare/old/\.checks/	a check of the old builtin that nothing builds
 \tvlib/v/tests/c_undeclared_identifier_test\.c\.v:.*\tx: 	a value of C that the test leaves without a declaration: its type is not known
 ^nothing: .*\tvlib/builtin/allocation\.c\.v:.*\trealloc: 	code for -freestanding, where realloc is a function of linux_bare: V leads to the one of C
 \tvlib/v/tests/(unions/anonymous_union_literal|structs/anon_struct_(array|assign_expr))_test\.v:.*\t(number|name|age): 	a literal without a type: V leads to one of the same shape, or to no file
