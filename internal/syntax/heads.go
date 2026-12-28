@@ -25,32 +25,33 @@ type inside struct {
 // Heads parses a file without what is inside of its functions, until Fill is called.
 func Heads(src string) *File {
 	l := newLexer(src, 0, len(src)/8)
-	l.skips = true
+	l.skips = skipsFunctions
 	l.run(0, func() bool { return false })
-	f := &File{Src: src, comments: l.comments, Open: l.open}
-	p := &parser{src: src, toks: l.toks, lexed: l.errs, skipped: l.skipped}
+	if f, sure := l.file(); sure {
+		return f
+	}
+	return whole(src)
+}
+
+// file parses the tokens, which others can use from then on. It is false if the lexer took
+// something for the body of a function that is not one.
+func (l *lexer) file() (f *File, sure bool) {
+	f = &File{Src: l.src, comments: l.comments, Open: l.open}
+	p := &parser{src: l.src, toks: l.toks, lexed: l.errs, skipped: l.skipped}
 	p.file(f)
 	f.errors, f.Generated = p.errors(), p.generated
 	l.free()
-	if len(p.hollow) != len(l.skipped) {
-		// Something that is not the body of a function was taken for one.
-		return whole(src)
-	}
-	if len(p.hollow) > 0 {
+	if len(p.hollow) > 0 && l.skips == skipsFunctions {
 		f.inside = &inside{bodies: p.hollow}
 	}
-	return f
+	return f, len(p.hollow) == len(l.skipped)
 }
 
 // whole parses a file in one step.
 func whole(src string) *File {
 	l := newLexer(src, 0, len(src)/4)
 	l.run(0, func() bool { return false })
-	f := &File{Src: src, comments: l.comments, Open: l.open}
-	p := &parser{src: src, toks: l.toks, lexed: l.errs}
-	p.file(f)
-	f.errors, f.Generated = p.errors(), p.generated
-	l.free()
+	f, _ := l.file()
 	return f
 }
 
@@ -176,15 +177,26 @@ func (p *parser) hollowed() *Block {
 	return b
 }
 
+// skips is what a lexer goes over without looking.
+type skips uint8
+
+const (
+	skipsNothing   skips = iota
+	skipsFunctions       // what is inside of them
+	skipsAll             // the same, and what is inside of the types, and the comments
+)
+
 // skipping follows the tokens outside of functions, to know which brace opens the body
 // of one.
 type skipping struct {
+	what   skips
 	depth  int  // of the parentheses and brackets that are open
 	begins bool // a declaration begins with the next token
-	body   bool // the next brace opens the body of a function
+	of     Kind // the declaration whose body the next brace opens, if it is one to skip
+	body   bool
 }
 
-// opens reports whether the token opens the body of a function.
+// opens reports whether the token opens the body of a function, or of a type.
 func (s *skipping) opens(k Kind, nl bool) bool {
 	switch {
 	case k == LParen || k == LBrack || k == HashLBrack || k == AttrOpen:
@@ -196,7 +208,15 @@ func (s *skipping) opens(k Kind, nl bool) bool {
 		s.body = false
 		return true
 	case nl && k != LBrace || s.begins:
-		s.body = k == KwFn
+		s.of = k
+		switch k {
+		case KwFn:
+			s.body = true
+		case KwStruct, KwUnion, KwInterface, KwEnum:
+			s.body = s.what == skipsAll
+		default:
+			s.body = false
+		}
 		s.begins = k == KwPub
 	}
 	return false
@@ -221,7 +241,7 @@ const maxNested = 100
 // is not sure that the lexer and the parser would take the same one, because the code
 // is broken or unusual.
 func bodyEnd(s string, i int) (int, bool) {
-	var open [maxNested]byte // what closes each bracket
+	var open [maxNested]int32 // where the brackets are
 	n := 0
 	for i < len(s) {
 		c := s[i]
@@ -239,17 +259,15 @@ func bodyEnd(s string, i int) (int, bool) {
 			if n == len(open) {
 				return 0, false
 			}
-			open[n] = c + 2 // in ASCII, [ and { are two before ] and }
-			if c == '(' {
-				open[n] = ')'
-			}
+			open[n] = int32(i)
 			n++
 			i++
 		case ')', ']', '}':
 			if n == 0 {
 				return i, c == '}'
 			}
-			if open[n-1] != c {
+			// In ASCII, [ and { are two before ] and }.
+			if o := s[open[n-1]]; o == '(' && c != ')' || o != '(' && c != o+2 {
 				return 0, false
 			}
 			n--
@@ -281,7 +299,7 @@ func bodyEnd(s string, i int) (int, bool) {
 			i = end
 		default: // a quote
 			raw := s[i-1] == 'r' && !isIdent(s[i-2]) && s[i-2] != '@'
-			if s[i-1] == 'r' && isDigit(s[i-2]) || c == '\'' && mayBeLifetime(s, i) {
+			if s[i-1] == 'r' && isDigit(s[i-2]) || c == '\'' && mayBeLifetime(s, i, n > 0 && generic(s, int(open[n-1]))) {
 				return 0, false
 			}
 			end, ok := stringEnd(s, i, c, raw, 0)
@@ -311,9 +329,14 @@ func declares(line string) bool {
 	return false
 }
 
-// mayBeLifetime is scanLifetime for when the tokens before the quote are not known. It
-// is also true for a few strings.
-func mayBeLifetime(s string, i int) bool {
+// generic is inGenericList for when only the place of the bracket is known.
+func generic(s string, bracket int) bool {
+	return s[bracket] == '[' && (isIdent(s[bracket-1]) || strings.HasSuffix(strings.TrimRight(s[:bracket], " \t\r\n"), "fn"))
+}
+
+// mayBeLifetime is scanLifetime for when the tokens before the quote are not known, only
+// whether it is in a generic list. It is also true for a few strings.
+func mayBeLifetime(s string, i int, generic bool) bool {
 	end := i + 1
 	if end == len(s) || !isLetter(s[end]) {
 		return false
@@ -335,5 +358,6 @@ func mayBeLifetime(s string, i int) bool {
 	if strings.HasSuffix(before, "&") || strings.HasSuffix(before, "mut") {
 		return next > end && (isLetter(s[next]) || s[next] == '[' || s[next] == '&' || s[next] == '?')
 	}
-	return s[next] == ']' || s[next] == ',' // in a list
+	return generic && (strings.HasSuffix(before, "[") || strings.HasSuffix(before, ",")) &&
+		(s[next] == ']' || s[next] == ',')
 }

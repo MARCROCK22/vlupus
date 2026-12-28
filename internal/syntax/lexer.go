@@ -12,9 +12,9 @@ type lexer struct {
 	comments []Comment
 	errs     []Error
 	open     int32 // where the first string or comment without an end begins, or -1
-	// With skips, the bodies of functions only leave their braces. skipped is where they
+	// What the lexer skips only leaves its braces. skipped is where those of functions
 	// begin.
-	skips   bool
+	skips   skips
 	skipped []int32
 	from    *[]Token // what holds the tokens, to use it again
 }
@@ -69,9 +69,12 @@ func (l *lexer) run(from int, done func() bool) {
 		l.off = lineEnd(l.src, l.off)
 	}
 	pendingNL := false
-	var skip skipping
+	skip := skipping{what: l.skips}
 	for {
 		nl := l.skipSpace()
+		if l.skips == skipsAll {
+			l.comments = l.comments[:0]
+		}
 		pos := l.off
 		if pos >= len(l.src) || done() {
 			l.toks = append(l.toks, Token{int32(pos), int32(pos), EOF, true})
@@ -88,9 +91,11 @@ func (l *lexer) run(from int, done func() bool) {
 		nl = nl || pendingNL || len(l.toks) == 0
 		l.toks = append(l.toks, Token{int32(pos), int32(l.off), k, nl})
 		pendingNL = false
-		if l.skips && skip.opens(k, nl) {
+		if l.skips != skipsNothing && skip.opens(k, nl) {
 			if end, ok := bodyEnd(src, l.off); ok {
-				l.skipped = append(l.skipped, int32(pos))
+				if skip.of == KwFn {
+					l.skipped = append(l.skipped, int32(pos))
+				}
 				l.toks = append(l.toks, Token{int32(end), int32(end) + 1, RBrace, true})
 				l.off = end + 1
 			}

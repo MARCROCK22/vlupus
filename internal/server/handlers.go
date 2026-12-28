@@ -7,6 +7,7 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf16"
 
@@ -30,6 +31,13 @@ type call struct {
 // slow lets another goroutine read the next messages. Whoever answers a request calls it
 // before anything that can take long.
 func (c *call) slow() { c.s.pass(c.turn) }
+
+// whole is for the requests about the whole project, which take long until it is indexed.
+func (c *call) whole() {
+	if !c.snap.Indexed(c.roots) {
+		c.slow()
+	}
+}
 
 type handler func(*call, json.RawMessage) (any, error)
 
@@ -60,9 +68,11 @@ var quick = map[string]bool{
 	"textDocument/hover":               true,
 	"textDocument/definition":          true,
 	"textDocument/typeDefinition":      true,
+	"textDocument/references":          true,
 	"textDocument/documentHighlight":   true,
 	"textDocument/signatureHelp":       true,
 	"textDocument/documentSymbol":      true,
+	"workspace/symbol":                 true,
 	"textDocument/semanticTokens/full": true,
 	"textDocument/completion":          true,
 	"completionItem/resolve":           true,
@@ -168,6 +178,7 @@ func implementation(c *call, p *lsp.TextDocumentPositionParams) (any, error) {
 }
 
 func references(c *call, p *lsp.ReferenceParams) (any, error) {
+	c.whole()
 	path, off, ok := c.at(&p.TextDocumentPositionParams)
 	if !ok {
 		return nil, nil
@@ -219,11 +230,29 @@ func signature(c *call, p *lsp.TextDocumentPositionParams) (any, error) {
 }
 
 func workspaceSymbols(c *call, p *lsp.WorkspaceSymbolParams) (any, error) {
-	out := []lsp.SymbolInformation{}
-	for _, s := range ide.WorkspaceSymbols(c.ctx, c.snap, c.roots, p.Query) {
-		out = append(out, lsp.SymbolInformation{Name: s.Name, Kind: int(s.Kind), Location: c.s.location(s.Location), ContainerName: s.Container})
+	c.whole()
+	return symbolList(ide.WorkspaceSymbols(c.ctx, c.snap, c.roots, p.Query), c.s.uri), nil
+}
+
+// symbolList writes a list of lsp.SymbolInformation. encoding/json would take longer than
+// finding them.
+func symbolList(list []cache.Found, uri func(path string) string) json.RawMessage {
+	b := append(make([]byte, 0, 2+len(list)*256), '[')
+	for i, f := range list {
+		if i > 0 {
+			b = append(b, ',')
+		}
+		b = lsp.AppendString(append(b, `{"name":`...), f.Name)
+		b = strconv.AppendInt(append(b, `,"kind":`...), int64(ide.KindOf(f)), 10)
+		b = lsp.AppendString(append(b, `,"location":{"uri":`...), uri(f.Path))
+		b = lsp.AppendRange(append(b, `,"range":`...), lsp.Range{Start: lsp.Position{Line: f.Line, Character: f.Col}, End: lsp.Position{Line: f.EndLine, Character: f.EndCol}})
+		b = append(b, '}')
+		if f.Module != "" {
+			b = lsp.AppendString(append(b, `,"containerName":`...), f.Module)
+		}
+		b = append(b, '}')
 	}
-	return out, nil
+	return append(b, ']')
 }
 
 func prepareRename(c *call, p *lsp.TextDocumentPositionParams) (any, error) {

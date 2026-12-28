@@ -1,6 +1,7 @@
 package ide_test
 
 import (
+	"context"
 	"fmt"
 	"io/fs"
 	"math/rand/v2"
@@ -267,6 +268,9 @@ func everything(s *cache.Snapshot, path string) string {
 		}
 	}
 	symbols(ide.Symbols(s.File(path)))
+	for _, x := range ide.WorkspaceSymbols(context.Background(), s, []string{filepath.Dir(path)}, "") {
+		fmt.Fprintf(&b, "in the project %+v\n", x)
+	}
 	return b.String()
 }
 
@@ -286,6 +290,11 @@ func place(s *cache.Snapshot, path string, off int) string {
 	at("type", ide.TypeDefinition(s, path, off))
 	if h := ide.SignatureHelp(s, path, off); h != nil {
 		fmt.Fprintf(&b, "signature %q %v %d %q\n", h.Label, h.Params, h.Active, h.Doc)
+	}
+	if off%8 == 0 { // it takes long
+		for _, r := range ide.References(context.Background(), s, []string{filepath.Dir(path)}, path, off) {
+			at(fmt.Sprint("reference ", r.Def), []ide.Location{r.Location})
+		}
 	}
 	for _, h := range ide.Highlight(s, path, off) {
 		at(fmt.Sprint("highlight ", h.Def), []ide.Location{h.Location})

@@ -30,6 +30,7 @@ type File struct {
 	Version int32
 	Open    bool // the editor owns it
 	unsaved bool // it is open and not on the disk
+	stamp        // of the file, when it was read
 	src     string
 
 	parse   sync.Once
@@ -37,7 +38,7 @@ type File struct {
 	index   sync.Once
 	lines   *text.Lines
 	outline sync.Once
-	decls   any
+	decls   *Outline
 	kept    sync.Map // by the keys of Keep
 
 	// base is the file as it was the last time that all of it was parsed, nil if that
@@ -60,7 +61,7 @@ func (f *File) Text() string {
 
 // copied returns another File with the same text, and what is known of it.
 func (f *File) copied() *File {
-	n := &File{Path: f.Path, src: f.Text(), Version: f.Version, Open: f.Open, unsaved: f.unsaved}
+	n := &File{Path: f.Path, src: f.Text(), Version: f.Version, Open: f.Open, unsaved: f.unsaved, stamp: f.stamp}
 	if u := f.unit.Load(); u != nil {
 		n.parse.Do(func() { n.unit.Store(u) })
 	}
@@ -81,15 +82,20 @@ func (f *File) heads() *sema.Unit {
 	return f.unit.Load()
 }
 
-// Outline returns what make extracts from the parsed file. Only the result is
-// kept: the trees of all the files of a big project take a lot of memory.
-func (f *File) Outline(make func(*sema.Unit) any) any {
+// Outline returns what the file declares and imports. That does not change with the inside
+// of functions, but the places are those of the file that this one is based on.
+func (f *File) Outline() *Outline {
+	if f.base != nil {
+		return f.base.Outline()
+	}
 	f.outline.Do(func() {
 		u := f.unit.Load()
-		if u == nil {
-			u = sema.NewUnit(f.Path, syntax.Heads(f.Text()))
+		if u == nil { // its tree is not worth keeping only for this
+			u = sema.NewUnit(f.Path, syntax.Skim(f.src))
 		}
-		f.decls = make(u)
+		b := outliners.Get().(*outliner)
+		defer outliners.Put(b)
+		f.decls = b.outline(f.src, u)
 	})
 	return f.decls
 }
@@ -116,17 +122,14 @@ type importKey struct {
 	target    project.Target
 }
 
-// listing remembers what is on the disk. Snapshots share it until files appear or
+// listing remembers what can be imported. Snapshots share it until files appear or
 // disappear.
 type listing struct {
 	mu      sync.Mutex
 	modules map[string]*modules // by project root
-	sources map[string][]string // by the directories asked for
 }
 
-func newListing() *listing {
-	return &listing{modules: map[string]*modules{}, sources: map[string][]string{}}
-}
+func newListing() *listing { return &listing{modules: map[string]*modules{}} }
 
 // spread is a module whose files are in several directories.
 type spread struct {
@@ -156,6 +159,9 @@ type state struct {
 	Config project.Config
 
 	disk    *listing
+	tree    *tree
+	links   *links
+	changed map[string]bool // the files that may not be as the tree and the links have them
 	mu      sync.Mutex
 	files   map[string]*File    // nil for a file that does not exist
 	dirs    map[string][]string // the files in a directory
@@ -171,7 +177,7 @@ type state struct {
 
 func newState(cfg project.Config) *state {
 	return &state{
-		disk: newListing(), Config: cfg, files: map[string]*File{}, dirs: map[string][]string{}, folders: map[string][]string{},
+		disk: newListing(), tree: &tree{}, links: newLinks(), Config: cfg, files: map[string]*File{}, dirs: map[string][]string{}, folders: map[string][]string{},
 		spreads: map[string]spread{}, pkgs: map[pkgKey]*lazy[*sema.Package]{},
 		imports: map[importKey]string{}, spellings: &sync.Map{}, worlds: map[project.Target]*lazy[*sema.World]{}, infos: map[string]*lazy[*sema.Info]{},
 	}
@@ -189,7 +195,7 @@ func (s *state) clone() *state {
 		}
 	}
 	return &state{
-		disk: s.disk, Config: s.Config, files: maps.Clone(s.files), dirs: maps.Clone(s.dirs),
+		disk: s.disk, tree: s.tree, links: s.links, changed: s.changed, Config: s.Config, files: maps.Clone(s.files), dirs: maps.Clone(s.dirs),
 		folders: maps.Clone(s.folders), spreads: maps.Clone(s.spreads), pkgs: pkgs,
 		imports: maps.Clone(s.imports), spellings: s.spellings, worlds: map[project.Target]*lazy[*sema.World]{}, infos: map[string]*lazy[*sema.Info]{},
 	}
@@ -228,7 +234,7 @@ func isManifest(path string) bool { return filepath.Base(path) == "v.mod" }
 // forgetLayout drops what is known about where modules are.
 func (s *state) forgetLayout() {
 	s.imports, s.folders, s.spreads = map[importKey]string{}, map[string][]string{}, map[string]spread{}
-	s.disk = newListing()
+	s.disk, s.links = newListing(), newLinks()
 }
 
 // Spread returns the directory that stands for the module of the files in dir, and
@@ -292,6 +298,11 @@ func (s *state) withClosed(path string) *state {
 	if saved == nil { // it never was
 		delete(n.files, path)
 	}
+	if n.tree.outdated(path) {
+		n.relist()
+	} else if o := n.tree.known(path); o == nil || !o.current(path) {
+		n.touched(path)
+	}
 	if saved == nil || isManifest(path) || old != nil && !project.SameModule(path, old.Text(), saved.Text()) {
 		n.forgetLayout()
 		n.forget(path)
@@ -302,6 +313,7 @@ func (s *state) withClosed(path string) *state {
 
 func (s *state) withEdits(contents map[string]string) *state {
 	n := s.clone()
+	n.touched(slices.Collect(maps.Keys(contents))...)
 	for path, src := range contents {
 		f := &File{Path: path, src: src}
 		if old := s.File(path); old != nil {
@@ -318,15 +330,18 @@ func (s *state) withEdits(contents map[string]string) *state {
 
 func (s *state) withDiskChanges(paths []string) *state {
 	n := s.clone()
+	var touched []string
 	for _, p := range paths {
 		if n.isDir(p) {
 			n.forgetTree(p)
 		}
-		if f, known := n.files[p]; f == nil || !f.Open {
+		if f := n.files[p]; f == nil || !f.Open {
 			delete(n.files, p)
-			if !known || f == nil || !exists(p) {
+			_, listed := n.tree.row(p)
+			if f == nil && !listed || !exists(p) {
 				n.disk = newListing()
 			}
+			touched = append(touched, p)
 		} else if n.resaved(f) {
 			n.disk = newListing()
 		}
@@ -338,6 +353,9 @@ func (s *state) withDiskChanges(paths []string) *state {
 	n.forgetLayout()
 	n.disk, n.spellings = disk, &sync.Map{}
 	n.listOpen()
+	if n.touched(touched...); len(n.changed) > tooMany || slices.ContainsFunc(paths, n.tree.outdated) {
+		n.relist()
+	}
 	for _, p := range paths { // it may be part of another module now
 		if n.isDir(p) {
 			n.forgetWithin(p)
@@ -400,6 +418,7 @@ func (s *state) forgetTree(dir string) {
 	}
 	s.forgetWithin(dir)
 	s.disk = newListing()
+	s.relist()
 }
 
 // forgetWithin drops the packages with files below a directory.
@@ -420,26 +439,6 @@ func exists(path string) bool {
 	return err == nil
 }
 
-// Sources lists the V files below the given directories, unsaved ones included.
-func (s *state) Sources(roots []string) []string {
-	key := strings.Join(roots, "\x00")
-	s.disk.mu.Lock()
-	files, ok := s.disk.sources[key]
-	if !ok {
-		files = project.Sources(roots)
-		s.disk.sources[key] = files
-	}
-	s.disk.mu.Unlock()
-	files = slices.Clone(files)
-	for _, f := range s.openFiles() {
-		if _, found := slices.BinarySearch(files, f.Path); !found && slices.ContainsFunc(roots, func(r string) bool { return project.Within(f.Path, r) }) {
-			files = append(files, f.Path)
-			slices.Sort(files)
-		}
-	}
-	return files
-}
-
 // Moved returns the directories that are not as they were read, among those that
 // editors do not report on: folders that are gone, and those of modules that were
 // missing and have been installed since.
@@ -458,7 +457,16 @@ func (s *state) Moved(within []string) []string {
 		}
 	}
 	s.mu.Unlock()
-	out := slices.DeleteFunc(dirs, exists)
+	for _, x := range s.tree.listed() {
+		for i, f := range x.files.v.paths {
+			if d := filepath.Dir(f); (i == 0 || d != filepath.Dir(x.files.v.paths[i-1])) && slices.ContainsFunc(within, func(root string) bool { return project.Within(d, root) }) {
+				dirs = append(dirs, d)
+			}
+		}
+	}
+	slices.Sort(dirs)
+	out := slices.DeleteFunc(slices.Compact(dirs), exists)
+	out = append(out, s.links.installed()...)
 	for k := range missing {
 		for _, base := range s.Config.VModules {
 			name, _, _ := strings.Cut(k.path, ".")
@@ -471,21 +479,45 @@ func (s *state) Moved(within []string) []string {
 	return slices.Compact(out)
 }
 
-// Stale returns the files read from disk whose contents changed since.
+// Stale returns the files read from disk that changed since.
 func (s *state) Stale(within []string) []string {
-	s.mu.Lock()
-	files := maps.Clone(s.files)
-	s.mu.Unlock()
-	var out []string
-	for path, f := range files {
-		if f != nil && f.Open || !slices.ContainsFunc(within, func(dir string) bool { return project.Within(path, dir) }) {
-			continue
+	stamps := map[string][]stamp{}
+	add := func(path string, st stamp) {
+		if slices.ContainsFunc(within, func(dir string) bool { return project.Within(path, dir) }) {
+			stamps[path] = append(stamps[path], st)
 		}
-		b, err := os.ReadFile(path)
-		if (err != nil) != (f == nil) || f != nil && string(b) != f.Text() {
+	}
+	for _, x := range s.tree.listed() {
+		for i, path := range x.files.v.paths {
+			if o := x.files.v.outlines[i].Load(); o != nil && !s.changed[path] {
+				add(path, o.stamp)
+			}
+		}
+	}
+	s.mu.Lock()
+	for path, f := range s.files {
+		switch {
+		case f == nil:
+			add(path, stamp{size: -1})
+		case f.Open:
+			delete(stamps, path)
+		default:
+			add(path, f.stamp)
+		}
+	}
+	s.mu.Unlock()
+	paths := slices.Collect(maps.Keys(stamps))
+	stale := make([]bool, len(paths))
+	Parallel(len(paths), func(i int) {
+		stale[i] = slices.ContainsFunc(stamps[paths[i]], func(st stamp) bool { return !st.current(paths[i]) })
+	})
+	var out []string
+	for i, path := range paths {
+		if stale[i] {
 			out = append(out, path)
 		}
 	}
+	slices.Sort(out)
 	return out
 }
 
@@ -510,8 +542,8 @@ func (s *state) File(path string) *File {
 	if ok {
 		return f
 	}
-	if b, err := os.ReadFile(path); err == nil {
-		f = &File{Path: path, src: unsafe.String(unsafe.SliceData(b), len(b))} // nobody else has b
+	if b, st, ok := load(path, nil); ok {
+		f = &File{Path: path, src: unsafe.String(unsafe.SliceData(b), len(b)), stamp: st} // nobody else has b
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

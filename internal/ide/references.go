@@ -23,46 +23,28 @@ func isLocal(o *sema.Object) bool {
 // many is how many files have to be looked at for the result not to be kept.
 const many = 200
 
-// candidates lists the files that may name o, among those whose text passes a test.
-func candidates(s *cache.Snapshot, roots []string, path string, o *sema.Object, passes func(src string) bool) []string {
+// candidates lists the files that may name o, among those with one of some words.
+func candidates(ctx context.Context, s *cache.Snapshot, roots []string, path string, o *sema.Object, words ...string) []string {
 	if isLocal(o) {
 		return []string{path}
 	}
-	var files []string
+	own := []string{path} // and those of its module
 	if o.Unit != nil {
 		_, dirs := s.Spread(filepath.Dir(o.Unit.Path))
 		for _, dir := range dirs {
 			for _, n := range s.List(dir) {
 				if ext := filepath.Ext(n); ext == ".v" || ext == ".vsh" {
-					files = append(files, filepath.Join(dir, n))
+					own = append(own, filepath.Join(dir, n))
 				}
 			}
 		}
 	}
-	if o.Pub || o.Kind == sema.FieldObj || o.Kind == sema.EnumValueObj || o.Kind == sema.VariantObj || o.Owner != nil {
-		files = append(files, s.Sources(roots)...)
-	} else { // V lets the tests of any module use private functions and constants
-		for _, f := range s.Sources(roots) {
-			if project.IsTest(filepath.Base(f)) {
-				files = append(files, f)
-			}
-		}
+	files := s.Naming(ctx, roots, own, words...)
+	if !(o.Pub || o.Kind == sema.FieldObj || o.Kind == sema.EnumValueObj || o.Kind == sema.VariantObj || o.Owner != nil) {
+		// V lets the tests of any module use private functions and constants.
+		files = slices.DeleteFunc(files, func(f string) bool { return !project.IsTest(filepath.Base(f)) && !slices.Contains(own, f) })
 	}
-	files = append(files, path)
-	slices.Sort(files)
-	files = slices.Compact(files)
-	keep := make([]bool, len(files))
-	cache.Parallel(len(files), func(i int) {
-		f := s.File(files[i])
-		keep[i] = f != nil && passes(f.Text())
-	})
-	var out []string
-	for i, f := range files {
-		if keep[i] {
-			out = append(out, f)
-		}
-	}
-	return seeing(s, out, o)
+	return seeing(s, files, o)
 }
 
 // withTwins returns o and what is declared in its place for other platforms.
@@ -75,32 +57,35 @@ func withTwins(s *cache.Snapshot, o *sema.Object) []*sema.Object {
 }
 
 // uses finds every place that names one of objs, which share their name. With
-// doubts it also returns the places with that name whose meaning is not known.
+// doubts it also returns the places with that name whose meaning is not known, for which
+// nothing can be apart in s.
 func uses(ctx context.Context, s *cache.Snapshot, files []string, objs []*sema.Object, doubts bool) (refs []Reference, unsure []Location) {
 	o := objs[0]
-	check := s.Check
-	if len(files) > many && !doubts {
-		check = s.CheckOnce
-	}
 	found := make([][]Reference, len(files))
 	maybe := make([][]Location, len(files))
 	cache.Parallel(len(files), func(i int) {
 		if ctx.Err() != nil {
 			return
 		}
-		in := check(files[i])
-		if in == nil {
-			return
-		}
 		f := s.File(files[i])
 		last := syntax.Span{P: -1, E: -1}
-		for u := range in.All() {
-			if u.Span != last && u.Obj != nil && u.Obj.Name == o.Name && slices.ContainsFunc(objs, u.Obj.Same) {
-				last = u.Span
-				found[i] = append(found[i], Reference{Location{f, u.Span}, u.Def})
+		s.Uses(files[i], o.Name, func(n *cache.Names) {
+			for j := range n.Uses {
+				u := &n.Uses[j]
+				if u.Obj == nil || u.Obj.Name != o.Name || !slices.ContainsFunc(objs, u.Obj.Same) {
+					continue
+				}
+				if at := (syntax.Span{P: u.Span.P + n.By, E: u.Span.E + n.By}); at != last {
+					last = at
+					found[i] = append(found[i], Reference{Location{f, at}, u.Def})
+				}
 			}
-		}
+		})
 		if !doubts {
+			return
+		}
+		in := s.Check(files[i])
+		if in == nil {
 			return
 		}
 		for _, d := range in.Unit.File.Decls {
@@ -151,18 +136,20 @@ type Reference struct {
 
 // References lists the places in the files under roots that name what is at off.
 func References(ctx context.Context, s *cache.Snapshot, roots []string, path string, off int) []Reference {
-	s = s.Exact()
-	v := open(s, path)
+	v, at := look(s, path, off)
 	if v == nil {
 		return nil
 	}
-	u := v.in.UseAt(off)
+	u := v.in.UseAt(at)
 	if u == nil || u.Obj == nil || u.Obj.Magic {
 		return nil
 	}
-	files := candidates(s, roots, path, u.Obj, func(src string) bool { return mentions(src, u.Obj.Name) })
+	files := candidates(ctx, s, roots, path, u.Obj, u.Obj.Name)
 	if len(files) > many {
 		s = s.Aside()
+		if u = open(s, path).in.UseAt(off); u == nil || u.Obj == nil {
+			return nil
+		}
 	}
 	refs, _ := uses(ctx, s, files, withTwins(s, u.Obj), false)
 	return refs

@@ -100,6 +100,16 @@ func (s *Snapshot) WithEdits(contents map[string]string) *Snapshot {
 // WithDiskChanges returns the snapshot after files or directories changed outside
 // the editor.
 func (s *Snapshot) WithDiskChanges(paths []string) *Snapshot {
+	// Nothing changes with an open file that was saved: the editor already gave its text.
+	paths = slices.DeleteFunc(slices.Clone(paths), func(path string) bool {
+		s.mu.Lock()
+		f := s.files[path]
+		s.mu.Unlock()
+		return f != nil && f.Open && exists(path) != f.unsaved
+	})
+	if len(paths) == 0 {
+		return s
+	}
 	return s.Exact().withDiskChanges(paths).snapshot()
 }
 

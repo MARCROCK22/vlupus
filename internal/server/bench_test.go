@@ -7,6 +7,8 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
+	"runtime/pprof"
 	"strings"
 	"sync"
 	"testing"
@@ -20,7 +22,7 @@ import (
 
 // realProject begins a session on a file of a real project: $PROJECT/$FILE, with the V in
 // $VROOT. These benchmarks are for finding out where the time goes.
-func realProject(b *testing.B) (c *client, name string) {
+func realProject(b testing.TB) (c *client, name string) {
 	dir, name, vroot := os.Getenv("PROJECT"), os.Getenv("FILE"), os.Getenv("VROOT")
 	if dir == "" || name == "" || vroot == "" {
 		b.Skip("PROJECT, FILE and VROOT are not set")
@@ -64,10 +66,23 @@ func realSession(b *testing.B) (c *client, name string) {
 	return c, name
 }
 
-type question struct{ Pos lsp.Position }
+// question is a place of the file to ask about.
+type question struct {
+	Name string
+	Pos  lsp.Position
+}
+
+// aWhile is enough for what the server does when there is nothing else to do.
+const aWhile = 3 * time.Second
+
+// end closes a session, so that the next one has the machine for itself.
+func (c *client) end() {
+	c.out.Close()
+	c.done <- <-c.done // where the end of the test looks for it too
+}
 
 // questions reads those of bench/.
-func questions(b *testing.B) (targets, refs []question) {
+func questions(b testing.TB) (targets, refs []question) {
 	var all struct{ Targets, Refs []question }
 	if raw, err := os.ReadFile(os.Getenv("QUESTIONS")); err == nil {
 		if err := json.Unmarshal(raw, &all); err != nil {
@@ -95,6 +110,7 @@ func (c *client) replace(name string, r lsp.Range, new string) {
 
 func BenchmarkSession(b *testing.B) {
 	c, name := realSession(b)
+	time.Sleep(aWhile)
 	doc := map[string]any{"uri": c.uri(name)}
 	at := body(c.texts[name])
 	next := lsp.Position{Line: at.Line + 1}
@@ -171,9 +187,55 @@ func BenchmarkSymbols(b *testing.B) {
 func BenchmarkOpen(b *testing.B) {
 	for b.Loop() {
 		start := time.Now()
-		realSession(b)
+		c, _ := realSession(b)
 		b.ReportMetric(float64(time.Since(start).Microseconds())/1000, "ms/open")
+		c.end()
 	}
+}
+
+// TestStages tells how much memory a session takes as it goes on, and how long the first
+// answers about the whole project do. It leaves a profile of the heap of each stage.
+func TestStages(t *testing.T) {
+	c, name := realProject(t)
+	_, refs := questions(t)
+	if len(refs) == 0 {
+		t.Skip("QUESTIONS is not set")
+	}
+	stage := func(what string, took ...time.Duration) {
+		var m runtime.MemStats
+		runtime.GC()
+		runtime.ReadMemStats(&m)
+		status, _ := os.ReadFile("/proc/self/status")
+		_, peak, _ := strings.Cut(string(status), "VmHWM:")
+		peak, _, _ = strings.Cut(peak, "\n")
+		t.Logf("%-10s heap %.1f MB, %d objects, %d collections, peak %s, took %v", what, float64(m.HeapAlloc)/(1<<20), m.HeapObjects, m.NumGC, strings.TrimSpace(peak), took)
+		f, err := os.Create(what + ".heap")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		pprof.WriteHeapProfile(f)
+	}
+	ask := func(method string, params map[string]any) time.Duration {
+		start := time.Now()
+		c.call(method, params, nil)
+		return time.Since(start).Round(time.Microsecond)
+	}
+	stage("open")
+	time.Sleep(aWhile)
+	stage("idle")
+	var took []time.Duration
+	for _, q := range refs {
+		took = append(took, ask("textDocument/references", map[string]any{
+			"textDocument": map[string]any{"uri": c.uri(name)}, "position": q.Pos, "context": map[string]any{"includeDeclaration": true},
+		}))
+	}
+	stage("references", took...)
+	took = nil
+	for _, q := range refs {
+		took = append(took, ask("workspace/symbol", map[string]any{"query": q.Name}))
+	}
+	stage("symbols", took...)
 }
 
 // BenchmarkFirst measures how long the first answer of a session takes.
@@ -189,6 +251,7 @@ func BenchmarkFirst(b *testing.B) {
 		c.call("textDocument/definition", map[string]any{"textDocument": map[string]any{"uri": c.uri(name)}, "position": targets[0].Pos}, nil)
 		total += time.Since(start)
 		c.wait("the first diagnostics", func() bool { _, ok := c.diags[c.uri(name)]; return ok })
+		c.end()
 	}
 	b.ReportMetric(float64(total.Microseconds())/1000/float64(b.N), "ms/first")
 }
@@ -210,6 +273,7 @@ func BenchmarkFresh(b *testing.B) {
 			}, nil)
 		}
 		total += time.Since(start)
+		c.end()
 	}
 	b.ReportMetric(float64(total.Microseconds())/float64(b.N*len(targets)), "us/answer")
 }

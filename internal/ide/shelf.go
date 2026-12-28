@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"sync/atomic"
+	"unicode/utf8"
+	"unsafe"
 
 	"github.com/MARCROCK22/vlupus/internal/sema"
 )
@@ -226,7 +228,20 @@ func (q *query) match(name string) (score int, ok bool) {
 	if strings.HasPrefix(name, q.prefix) {
 		return 0, name != ""
 	}
-	return q.fits(name, strings.ToLower(name))
+	var space [64]byte // most names fit in it, and need nothing else
+	if len(name) > len(space) {
+		return q.fits(name, strings.ToLower(name))
+	}
+	for i := range len(name) {
+		c := name[i]
+		if c >= utf8.RuneSelf {
+			return q.fits(name, strings.ToLower(name))
+		} else if c >= 'A' && c <= 'Z' {
+			c += 'a' - 'A'
+		}
+		space[i] = c
+	}
+	return q.fits(name, unsafe.String(&space[0], len(name)))
 }
 
 // source is a shelf that an answer takes items from.

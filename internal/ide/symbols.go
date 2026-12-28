@@ -1,10 +1,8 @@
 package ide
 
 import (
-	"cmp"
 	"context"
 	"path/filepath"
-	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -166,68 +164,35 @@ func qualified(lang string, id *syntax.Ident) string {
 	return name(id)
 }
 
-// WorkspaceSymbol is a declaration found by name.
-type WorkspaceSymbol struct {
-	Symbol
-	Location  Location
-	Container string // the module
-	score     int
+// kinds has those of what files declare.
+var kinds = map[sema.Kind]SymbolKind{
+	sema.FnObj: SymFunction, sema.MethodObj: SymMethod, sema.StructObj: SymStruct, sema.InterfaceObj: SymInterface,
+	sema.EnumObj: SymEnum, sema.AliasObj: SymType, sema.ConstObj: SymConstant, sema.GlobalObj: SymVariable,
 }
 
-// outline is what WorkspaceSymbols needs of a file.
-type outline struct {
-	module  string
-	names   []Symbol
-	imports []string
-}
+// KindOf returns the kind of a declaration found by WorkspaceSymbols.
+func KindOf(f cache.Found) SymbolKind { return kinds[f.Kind] }
 
-func outlineOf(f *cache.File) *outline {
-	return f.Outline(func(u *sema.Unit) any {
-		names := symbols(f.Text(), u.File.Decls)
-		for i := range names {
-			names[i].Detail, names[i].Children = "", nil
-		}
-		out := &outline{module: u.Module, names: slices.Clip(names)}
-		for _, im := range u.Imports {
-			out.imports = append(out.imports, strings.Clone(im.Path))
-		}
-		return out
-	}).(*outline)
-}
+// mostSymbols is how many declarations WorkspaceSymbols returns.
+const mostSymbols = 200
 
 // WorkspaceSymbols finds declarations by name in all the files under roots.
-func WorkspaceSymbols(ctx context.Context, s *cache.Snapshot, roots []string, query string) []WorkspaceSymbol {
-	files := s.Sources(roots)
-	q := newQuery(query)
-	found := make([][]WorkspaceSymbol, len(files))
-	cache.Parallel(len(files), func(i int) {
-		if ctx.Err() != nil {
-			return
+func WorkspaceSymbols(ctx context.Context, s *cache.Snapshot, roots []string, query string) []cache.Found {
+	if query == "" {
+		return s.Find(ctx, roots, 0, mostSymbols, func(string) (int, bool) { return 0, true })
+	}
+	q, letters := newQuery(query), cache.Letters(query)
+	if strings.IndexFunc(query, func(r rune) bool { return r >= utf8.RuneSelf }) >= 0 {
+		letters = 0 // its lower-case letters may be in ASCII
+	}
+	return s.Find(ctx, roots, letters, mostSymbols, func(name string) (int, bool) {
+		dot := strings.LastIndexByte(name, '.')
+		score, ok := q.match(name[dot+1:])
+		if !ok && dot >= 0 {
+			score, ok = q.match(name)
 		}
-		f := s.File(files[i])
-		if f == nil {
-			return
-		}
-		file := outlineOf(f)
-		for _, sym := range file.names {
-			last := sym.Name[strings.LastIndexByte(sym.Name, '.')+1:]
-			score, ok := 0, true
-			if query != "" {
-				score, ok = q.match(last)
-				if !ok {
-					score, ok = q.match(sym.Name)
-				}
-			}
-			if ok {
-				found[i] = append(found[i], WorkspaceSymbol{Symbol: sym, Location: Location{f, sym.NameSpan}, Container: file.module, score: score})
-			}
-		}
+		return score, ok
 	})
-	out := slices.Concat(found...)
-	slices.SortStableFunc(out, func(a, b WorkspaceSymbol) int {
-		return cmp.Or(a.score-b.score, len(a.Name)-len(b.Name), strings.Compare(a.Name, b.Name))
-	})
-	return out[:min(len(out), 200)]
 }
 
 // Fold is a stretch that can be hidden.

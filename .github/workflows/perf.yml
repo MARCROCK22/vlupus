@@ -77,7 +77,7 @@ jobs:
           diff results/offers-base.txt results/offers-now.txt >offers.diff || { head -c 20000 offers.diff; wc -l offers.diff; exit 1; }
       - name: Tests with the code of V
         if: "!cancelled()"
-        run: VROOT=$RUNNER_TEMP/v go test -v -run 'TestShelves|TestBrokenCode|TestModulesOfV' ./internal/ide ./internal/project
+        run: VROOT=$RUNNER_TEMP/v go test -v -run 'TestShelves|TestBrokenCode|OfV|Skim' ./internal/syntax ./internal/ide ./internal/project
       - name: Reports
         if: "!cancelled()"
         run: |
@@ -160,6 +160,11 @@ jobs:
             go tool pprof -top -nodecount 60 server.test $n.cpu >$n.cpu.txt 2>/dev/null
             go tool pprof -top -cum -nodecount 90 server.test $n.cpu >$n.cum.txt 2>/dev/null
             go tool pprof -sample_index=alloc_space -top -nodecount 40 server.test $n.mem >$n.mem.txt 2>/dev/null
+          done
+          ./server.test -test.run '^TestStages$' -test.v -test.memprofilerate 16384 -test.cpuprofile Stages.cpu | tee stages.txt
+          go tool pprof -top -cum -nodecount 90 server.test Stages.cpu >Stages.cum.txt 2>/dev/null
+          for f in *.heap; do
+            go tool pprof -sample_index=inuse_space -top -nodecount 60 server.test $f >$f.txt 2>/dev/null
           done
           rm server.test
       - uses: actions/upload-artifact@v7

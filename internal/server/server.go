@@ -51,6 +51,9 @@ type Server struct {
 	paths   map[string]string // the reverse
 	changed string            // the file edited last
 	running map[string]context.CancelFunc
+	busy    int       // how many requests and diagnostics are being worked on
+	over    bool      // Run has ended
+	calm    sync.Cond // for when one of the three before or snap changes
 	lists   uint64
 	last    *ide.Completion // kept for completionItem/resolve
 
@@ -68,6 +71,7 @@ type Server struct {
 	turn       turn
 	ended      chan error // gets why the session ended
 	kick       chan struct{}
+	idle       chan struct{} // holds a value when the diagnostics are done
 	formatting chan struct{} // holds a value while `v fmt` runs
 	prepared   sync.Once     // makes what completions offer
 	wg         sync.WaitGroup
@@ -86,8 +90,9 @@ type report struct {
 func New(conn *lsp.Conn, logger *log.Logger, version string, opts Options) *Server {
 	s := &Server{
 		conn: conn, log: logger, version: version, opts: opts, uris: map[string]string{}, paths: map[string]string{}, running: map[string]context.CancelFunc{},
-		ended: make(chan error, 1), kick: make(chan struct{}, 1), formatting: make(chan struct{}, 1), published: map[string]report{},
+		ended: make(chan error, 1), kick: make(chan struct{}, 1), idle: make(chan struct{}, 1), formatting: make(chan struct{}, 1), published: map[string]report{},
 	}
+	s.calm.L = &s.mu
 	s.turn.next = s.serve
 	return s
 }
@@ -102,9 +107,12 @@ const leaving = 2 * time.Second
 func (s *Server) Run() error {
 	done := make(chan struct{})
 	s.wg.Go(func() { s.diagnose(done) })
+	s.wg.Go(func() { s.prepare(done) })
 	defer func() {
 		close(done)
 		s.mu.Lock()
+		s.over = true
+		s.calm.Broadcast()
 		for _, cancel := range s.running {
 			cancel()
 		}
@@ -219,6 +227,7 @@ func (s *Server) request(m *lsp.Message) bool {
 	id := string(m.ID)
 	s.mu.Lock()
 	s.running[id] = cancel
+	s.busy++
 	c := &call{s: s, ctx: ctx, snap: s.snap, roots: s.roots}
 	s.mu.Unlock()
 	c.turn = s.begin()
@@ -236,6 +245,8 @@ func (s *Server) request(m *lsp.Message) bool {
 	cancel()
 	s.mu.Lock()
 	delete(s.running, id)
+	s.busy--
+	s.calm.Broadcast()
 	s.mu.Unlock()
 	s.reply(m.ID, result, err) // it can block, if the editor does not read
 	if c.sent != nil {
@@ -322,6 +333,7 @@ func (s *Server) initialized() {
 			"registerOptions": m{"watchers": watchers},
 		}}})
 	}
+	time.AfterFunc(time.Second, s.rest) // if no file is opened
 	cfg := s.snap.Config
 	s.log.Printf("vlupus %s, V in %q, modules in %q, folders %q", s.version, cfg.VRoot, cfg.VModules, s.roots)
 	if cfg.VRoot == "" {
@@ -451,6 +463,7 @@ func (s *Server) update(path string, snap *cache.Snapshot) {
 	if path != "" {
 		s.changed = path
 	}
+	s.calm.Broadcast()
 	s.mu.Unlock()
 	select {
 	case s.kick <- struct{}{}:
@@ -493,7 +506,50 @@ func (s *Server) diagnose(done <-chan struct{}) {
 			return
 		case <-s.kick:
 		}
+		s.work(1)
 		s.guard("diagnostics", s.diagnoseOnce)
+		s.work(-1)
+		s.rest()
+	}
+}
+
+func (s *Server) work(more int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.busy += more
+	s.calm.Broadcast()
+}
+
+// rest lets prepare begin.
+func (s *Server) rest() {
+	select {
+	case s.idle <- struct{}{}:
+	default:
+	}
+}
+
+// prepare reads the whole project when there is nothing else to do, for the questions
+// about it. Whatever comes in the meantime goes first.
+func (s *Server) prepare(done <-chan struct{}) {
+	for {
+		select {
+		case <-done:
+			return
+		case <-s.idle:
+		}
+		s.mu.Lock()
+		snap, roots := s.snap, s.roots
+		s.mu.Unlock()
+		s.guard("reading the project", func() {
+			snap.Index(roots, func() bool {
+				s.mu.Lock()
+				defer s.mu.Unlock()
+				for s.busy > 0 && snap.Shares(s.snap) && !s.over {
+					s.calm.Wait()
+				}
+				return snap.Shares(s.snap) && !s.over
+			})
+		})
 	}
 }
 
@@ -548,7 +604,9 @@ func (s *Server) diagnoseOnce() {
 	// The first completions should not wait for this, and the first answers are more
 	// urgent.
 	s.prepared.Do(func() {
+		s.work(1)
 		s.wg.Go(func() {
+			defer s.work(-1)
 			s.guard("preparing completions", func() {
 				ide.Prepare(snap, open[0].Path, func(it *ide.Item) { piecesOf(it) })
 				for _, dir := range roots {
