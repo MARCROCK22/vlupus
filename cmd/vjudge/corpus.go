@@ -6,7 +6,6 @@ import (
 	"io/fs"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"sync"
 
 	"github.com/MARCROCK22/vlupus/internal/project"
@@ -18,6 +17,7 @@ type corpus struct {
 	root  string
 	all   []string // every V file under root
 	files []string // those of this part; the files of a folder are in the same one
+	tests []string // the .vv files of this part, which V is tested with and may be wrong
 }
 
 func open(root, shard string) (*corpus, error) {
@@ -27,19 +27,25 @@ func open(root, shard string) (*corpus, error) {
 	}
 	c := &corpus{root: project.OnDisk(root)}
 	err := filepath.WalkDir(c.root, func(p string, d fs.DirEntry, err error) error {
-		if ext := filepath.Ext(p); err == nil && !d.IsDir() && (ext == ".v" || ext == ".vsh") {
-			c.all = append(c.all, p)
+		if err != nil || d.IsDir() {
+			return err
 		}
-		return err
-	})
-	slices.Sort(c.all)
-	for _, p := range c.all {
 		h := fnv.New32a()
 		h.Write([]byte(filepath.ToSlash(c.rel(filepath.Dir(p)))))
-		if h.Sum32()%parts == part-1 {
-			c.files = append(c.files, p)
+		mine := h.Sum32()%parts == part-1
+		switch filepath.Ext(p) {
+		case ".v", ".vsh":
+			c.all = append(c.all, p)
+			if mine {
+				c.files = append(c.files, p)
+			}
+		case ".vv":
+			if h.Write([]byte(filepath.Base(p))); h.Sum32()%parts == part-1 { // most are in the same folder
+				c.tests = append(c.tests, p)
+			}
 		}
-	}
+		return nil
+	})
 	return c, err
 }
 

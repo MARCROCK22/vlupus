@@ -94,6 +94,10 @@ func (w *World) Check(pkg *Package, u *Unit) *Info {
 	return in
 }
 
+// Silent reports whether nothing is said about the file, whatever it has: V compiles it with
+// other rules, or not at all here.
+func (in *Info) Silent() bool { return in.mute > 0 }
+
 // Split reports whether each declaration of the file can be understood without the
 // others: no statement is outside of a function.
 func (u *Unit) Split() bool { return !slices.ContainsFunc(u.File.Decls, loose) }
