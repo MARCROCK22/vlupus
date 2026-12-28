@@ -244,7 +244,7 @@ var (
 	inner   = regexp.MustCompile(`@local@\w+`)
 	named   = regexp.MustCompile(`([(,] ?(?:mut )?)(\w+) ([\w\[&?!(.])`)
 	module  = regexp.MustCompile(`\b[a-z_]\w*\.`)
-	unnamed = regexp.MustCompile(`\bAnon(Struct|Union)_\w+`)
+	unnamed = regexp.MustCompile(`\b(\w+\.)*Anon(Struct|Union)_\w+`)
 	simpler = strings.NewReplacer("fn(", "fn (", "!void", "!", "?void", "?", "mut ?&", "mut ?", "byteptr", "&u8", "charptr", "&char")
 )
 
@@ -253,7 +253,7 @@ var (
 // no name.
 func plainType(t string) string {
 	t = unnamed.ReplaceAllStringFunc(t, func(s string) string {
-		if strings.HasPrefix(s, "AnonUnion") {
+		if strings.Contains(s, "AnonUnion_") {
 			return "union"
 		}
 		return "struct"
