@@ -156,6 +156,7 @@ type checker struct {
 	receiving bool          // checking what a branch of a select waits for
 	matched   *matched
 	answers   map[*Object]syntax.Expr // what the variables that hold a condition ask
+	instance  map[string]Type         // what the type parameters are in a branch of $if T is string
 	comparing []comparison            // what has been asked to answer one question
 	// only, if it is not zero, is the place that matters. What cannot change the
 	// meaning of what is written there is left out.

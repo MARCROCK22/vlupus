@@ -30,7 +30,11 @@ func (c *checker) under(t Type) Type { return c.w.Under(c.pkg, t) }
 // expr types an expression. want is the type its context expects, which gives a
 // meaning to `.name`, `[]`, `none` and lambdas; nil when there is none.
 func (c *checker) expr(x syntax.Expr, want Type) Type {
-	return c.record(x, c.typeExpr(x, want))
+	t := c.typeExpr(x, want)
+	if c.instance != nil {
+		t = subst(t, c.instance)
+	}
+	return c.record(x, t)
 }
 
 func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
@@ -137,12 +141,15 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 	case *syntax.Builtin:
 		return c.builtin(x, want)
 	case *syntax.ComptimeCall:
+		var last Type
 		for _, a := range x.Args {
 			c.mute++
-			c.expr(a, nil)
+			last = c.expr(a, nil)
 			c.mute--
 		}
 		switch x.Name.Name {
+		case "d": // the default is a literal
+			return last
 		case "tmpl", "html", "veb", "vweb": // the template sees everything in scope
 			for s := c.scope; s != nil; s = s.Parent {
 				for _, o := range s.Vars {
@@ -173,6 +180,10 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 			c.mute++
 			c.value(x.Name, nil)
 			c.mute--
+		}
+		if f, ok := x.Name.(*syntax.Selector); ok && f.Sel.Name == "name" { // in $if field.typ is string
+			t, _ := c.castOf(path(f.X) + ".typ")
+			return t
 		}
 		return nil
 	case *syntax.Sql:
@@ -928,7 +939,12 @@ func (c *checker) isTypeExpr(x syntax.Expr) bool {
 func (c *checker) structLit(x *syntax.StructLit, want Type) Type {
 	var t Type
 	if st, ok := x.Type.(*syntax.StructType); ok && st.Decl == nil { // struct { a: 1 }
-		t = nil
+		if t = want; isOption(t) {
+			t, _ = unwrap(t)
+		}
+		if !isNameless(t) {
+			return c.namelessLit(x, st)
+		}
 	} else if x.Type != nil {
 		tv := c.expr(x.Type, nil)
 		if v, ok := tv.(*typeValue); ok {
@@ -950,6 +966,24 @@ func (c *checker) structLit(x *syntax.StructLit, want Type) Type {
 	}
 	c.fieldValues(x, t)
 	return t
+}
+
+// namelessLit types struct { a: 1 }, whose fields are what it gives.
+func (c *checker) namelessLit(x *syntax.StructLit, st *syntax.StructType) Type {
+	o := c.nameless(st, &syntax.StructDecl{})
+	in := &typeInfo{}
+	for _, f := range x.Fields {
+		t := settle(c.value(f.X, nil))
+		if f.Name != nil {
+			in.fields = append(in.fields, &Object{Kind: FieldObj, Name: Plain(f.Name.Name), Pkg: c.pkg, Unit: c.unit, Span: f.Name.Span,
+				Node: f, Owner: o, Pub: true, Mut: true, Type: t})
+		}
+	}
+	first, _ := c.w.infos.LoadOrStore(o, in)
+	for _, f := range first.(*typeInfo).fields {
+		c.def(f.Node.(*syntax.Arg).Name, f, f.Type)
+	}
+	return named(o, nil)
 }
 
 func (c *checker) fieldValues(x *syntax.StructLit, t Type) {

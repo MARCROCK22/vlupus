@@ -1174,3 +1174,68 @@ fn main() {
 	grow(mut all[0])
 	println(n.kids.len)
 }
+-- inline_struct.v --
+struct Command {
+mut:
+	defaults struct {
+	mut:
+		help struct {
+		mut:
+			flag bool
+			name string = 'help'
+		}
+	}
+	data union {
+		small u8
+		large u64
+	}
+}
+fn greet(arg struct { name string greeting string = 'hi' }) string {
+	return '${arg.greeting} ${arg.name}'
+}
+fn main() {
+	mut c := Command{
+		data: union { small: 5 }
+	}
+	c.defaults.help.flag = true
+	if c.defaults.help.name.len > 0 {
+		println(c.defaults.help.name.to_upper())
+	}
+	c.data = union { large: 6 }
+	println(unsafe { c.data.large } + 1)
+	println(greet(name: 'a'))
+	row := struct { x: 1, y: 'b' }
+	println(row.x + 1)
+	println(row.y.len)
+	limit := $d('limit', 3)
+	println(limit + 1)
+	mut words := ['b', 'a']
+	words.sort_with_compare(|a, b| compare_strings(a, b))
+	println(words)
+}
+-- type_branches.v --
+struct Point {
+	x int
+}
+fn size[T](val T) int {
+	$if T is string {
+		copy := val
+		return copy.len
+	} $else $if T is []int {
+		return val.len + 1
+	} $else $if T is Point {
+		return val.x
+	}
+	return 0
+}
+fn both[T](val T) T {
+	$if T is string {
+		return val + 'a'
+	}
+	return val
+}
+fn main() {
+	println(size('abc') + size([1, 2]) + size(Point{3}) + size(1.5))
+	println(both('b'))
+	println(both(2))
+}

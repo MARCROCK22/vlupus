@@ -778,6 +778,36 @@ func (c *checker) casting(cond syntax.Expr, truth bool) []cast {
 	return nil
 }
 
+// instantiate takes from the condition of a `$if` what the type parameters are if it is
+// true: V checks the branch only for them.
+func (c *checker) instantiate(cond syntax.Expr) {
+	switch x := cond.(type) {
+	case *syntax.Paren:
+		c.instantiate(x.X)
+	case *syntax.Binary:
+		if x.Op == syntax.AndAnd {
+			c.instantiate(x.X)
+			c.instantiate(x.Y)
+		} else if x.Op == syntax.KwIs {
+			e := *c.env
+			e.c = nil
+			c.instanceOf(e.typ(x.X), e.typ(x.Y))
+		}
+	}
+}
+
+func (c *checker) instanceOf(param, t Type) {
+	if p, ok := param.(*TypeParam); ok && t != nil {
+		all := map[string]Type{p.Name: t}
+		for name, t := range c.instance {
+			if name != p.Name {
+				all[name] = t
+			}
+		}
+		c.instance = all
+	}
+}
+
 func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 	var result Type
 	typed := false
@@ -812,18 +842,17 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 			if live != project.Yes {
 				c.mute++
 			}
-			s := c.open(b)
+			s, instance := c.open(b), c.instance
 			if b.Cond != nil {
 				c.narrow(c.casting(b.Cond, true), b.Cond.End())
+				c.instantiate(b.Cond)
 			}
-			if live == project.No {
-				join2 := typed
-				old := result
-				join(b.Body)
-				typed, result = join2, old
-			} else {
-				join(b.Body)
+			had, old := typed, result
+			join(b.Body)
+			if live == project.No || live == project.Maybe && result == nil { // or from what only others have
+				typed, result = had, old
 			}
+			c.instance = instance
 			c.close(s)
 			if live != project.Yes {
 				c.mute--
@@ -974,7 +1003,7 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 		defer func() { c.mute-- }()
 	}
 	st := c.expr(x.Subject, nil)
-	_, onType := st.(*typeValue)
+	param, onType := st.(*typeValue)
 	if onType {
 		st = nil
 	}
@@ -990,7 +1019,7 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 			complete = false
 			continue
 		}
-		s := c.open(b)
+		s, instance := c.open(b), c.instance
 		hasElse = hasElse || b.Else
 		var casts []cast
 		for _, cond := range b.Conds {
@@ -1052,6 +1081,9 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 			}
 			c.narrow([]cast{one}, b.Body.Pos())
 		}
+		if onType && x.Comptime && len(casts) == 1 && len(b.Conds) == 1 {
+			c.instanceOf(param.T, casts[0].t)
+		}
 		outer := c.matched
 		if values := enumValues(b.Conds); p != "" && len(values) > 0 {
 			c.matched = &matched{p, values, outer}
@@ -1068,7 +1100,7 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 		} else {
 			c.block(b.Body)
 		}
-		c.matched = outer
+		c.matched, c.instance = outer, instance
 		c.close(s)
 	}
 	if !hasElse && complete && !onType && !x.Comptime {

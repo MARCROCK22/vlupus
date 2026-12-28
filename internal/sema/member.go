@@ -416,6 +416,10 @@ func (e *env) arrayMember(t Type, name string) (Member, found) {
 	if name == "get" {
 		f.Ret = &Option{elem}
 	}
+	if name == "sort_with_compare" || name == "sorted_with_compare" {
+		item := Param{Type: &Pointer{elem}}
+		f.Params = []Param{{Name: "callback", Type: &Fn{Params: []Param{item, item}, Ret: Int}}}
+	}
 	if name == "sort" || name == "sorted" { // the comparison is optional
 		f.Params = nil
 		f.Variadic = true

@@ -484,9 +484,23 @@ func (c *completer) member(start int) {
 			}
 		case *syntax.Range: // a..b, where the name after a. is not written yet
 			if n.Lo != nil && n.Lo.End() == start-1 {
-				c.membersOf(n.Lo)
+				c.membersOf(lastOperand(n.Lo))
 				return
 			}
+		}
+	}
+}
+
+// lastOperand returns what a dot written after x belongs to.
+func lastOperand(x syntax.Expr) syntax.Expr {
+	for {
+		switch y := x.(type) {
+		case *syntax.Binary:
+			x = y.Y
+		case *syntax.Unary:
+			x = y.X
+		default:
+			return x
 		}
 	}
 }
@@ -883,10 +897,19 @@ func (c *completer) fieldNames(t sema.Type, fields []sema.Member, given []*synta
 		}
 		named = named || a.Spread
 	}
+	named = named || len(have) > 0
+	c.settable(t, fields, have, 0)
+	return named
+}
+
+// settable offers the fields of t that a literal can set, but for those in have. Those of an
+// embedded struct are among them.
+func (c *completer) settable(t sema.Type, fields []sema.Member, have map[string]bool, depth int) {
 	for _, m := range fields {
 		if have[m.Name] || m.Obj != nil && !c.in.Unit.Sees(c.in.World, c.in.Pkg, t, m.Obj) {
 			continue
 		}
+		have[m.Name] = true
 		it := &Item{Label: m.Name, Kind: KindField, obj: m.Obj}
 		c.typed(it, m.Type)
 		if syntax.Reserved(m.Name) {
@@ -896,8 +919,10 @@ func (c *completer) fieldNames(t sema.Type, fields []sema.Member, given []*synta
 			it.Insert = cmp.Or(it.Insert, m.Name) + ": "
 		}
 		c.add(it, -1)
+		if m.Obj != nil && m.Obj.Kind == sema.StructObj && depth < 8 {
+			c.settable(m.Type, c.in.World.Fields(c.in.Pkg, m.Type), have, depth+1)
+		}
 	}
-	return named || len(have) > 0
 }
 
 var (

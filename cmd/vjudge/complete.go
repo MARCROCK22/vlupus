@@ -326,7 +326,7 @@ func (t *typist) judge(n name, right, skip map[string]int) {
 					t.r.bad("kind: "+what, where, "typed: %s, it is %d %q, not %d %q: %s", stage, found[0].Kind, found[0].Detail, kind, detail, around(src, n.Span))
 				}
 			} else {
-				t.compare(n, u, found, stage, what, where, right)
+				t.compare(n, u, found, stage, what, where, right, skip)
 			}
 		}
 		if stage == all {
@@ -387,6 +387,7 @@ func (t *typist) undeclared(n name, u *sema.Use) string {
 	if u != nil && u.Obj != nil {
 		return ""
 	}
+	var of syntax.Expr // what should have it
 	switch p := n.in.(type) {
 	case *syntax.Postfix:
 		if p.Op == syntax.Question {
@@ -394,7 +395,7 @@ func (t *typist) undeclared(n name, u *sema.Use) string {
 		}
 	case *syntax.Selector:
 		if p.Sel == n.Ident {
-			return t.lost(p, 0)
+			return cmp.Or(t.lost(p, 0), t.elsewhere(p.X, n.Name))
 		}
 	case *syntax.EnumVal, *syntax.Attr:
 		return ""
@@ -406,22 +407,48 @@ func (t *typist) undeclared(n name, u *sema.Use) string {
 		for i := len(path) - 1; i >= 0; i-- {
 			switch x := path[i].(type) {
 			case *syntax.StructLit:
-				return t.lost(x.Type, 0)
+				of = x.Type
 			case *syntax.Call:
-				return t.lost(x.Fn, 0)
+				of = x.Fn
+			default:
+				continue
 			}
+			return cmp.Or(t.lost(of, 0), t.elsewhere(of, n.Name))
 		}
 	}
 	return t.lost(n.Ident, 0)
 }
+
+// elsewhere tells if x has name only in files that V does not build.
+func (t *typist) elsewhere(x syntax.Expr, name string) string {
+	typ := t.in.TypeOf(x)
+	if is, ok := sema.AsType(typ); ok {
+		typ = is
+	}
+	n, ok := sema.Strip(typ).(*sema.Named)
+	if !ok {
+		return ""
+	}
+	member := n.Name + "." + sema.Plain(name)
+	if hidden, seen := t.in.World.Hidden(n.Pkg), t.in.World.Package(n.Pkg); hidden != nil && t.namesOf(hidden)[member] && (seen == nil || !t.namesOf(seen)[member]) {
+		return onlyOthers
+	}
+	return ""
+}
+
+const onlyOthers = "a name that only other platforms or flags have"
 
 // lost follows x to the name that nobody knows and tells what is the matter with it.
 func (t *typist) lost(x syntax.Expr, steps int) string {
 	if x == nil || steps > 50 {
 		return ""
 	}
-	if _, ok := sema.Strip(t.in.TypeOf(x)).(*sema.TypeParam); ok {
-		return "a member of a value whose type is a parameter: T"
+	typ := t.in.TypeOf(x)
+	if is, ok := sema.AsType(typ); ok {
+		typ = is
+	}
+	if _, ok := sema.Strip(typ).(*sema.TypeParam); ok {
+		return "what a value has whose type is a parameter: T"
 	}
 	steps++
 	switch x := x.(type) {
@@ -465,9 +492,23 @@ func (t *typist) lost(x syntax.Expr, steps int) string {
 				return t.absent(x.Sel.Name)
 			}
 		}
-		return t.lost(x.X, steps)
+		return cmp.Or(t.lost(x.X, steps), t.elsewhere(x.X, x.Sel.Name))
+	case *syntax.ComptimeSelector:
+		return "a value that $for or $if choose: x.$(name)"
 	case *syntax.Call:
 		return t.lost(x.Fn, steps)
+	case *syntax.FnType:
+		return t.lost(x.Ret, steps)
+	case *syntax.Binary:
+		return cmp.Or(t.lost(x.X, steps), t.lost(x.Y, steps))
+	case *syntax.MutExpr:
+		return t.lost(x.X, steps)
+	case *syntax.Unsafe:
+		if n := len(x.Body.Stmts); n > 0 {
+			if s, ok := x.Body.Stmts[n-1].(*syntax.ExprStmt); ok {
+				return t.lost(s.X, steps)
+			}
+		}
 	case *syntax.Index:
 		return t.lost(x.X, steps)
 	case *syntax.Paren:
@@ -503,7 +544,7 @@ func (t *typist) absent(name string) string {
 	case t.news[name] || magic[name] || slices.ContainsFunc(seen, has):
 		return ""
 	case slices.ContainsFunc(hidden, has):
-		return "a name that only other platforms or flags have"
+		return onlyOthers
 	}
 	return "a name that nothing declares, in code that V does not build"
 }
@@ -515,10 +556,25 @@ func (t *typist) namesOf(p *sema.Package) map[string]bool {
 	if names, ok := t.c.names.Load(p); ok {
 		return names.(map[string]bool)
 	}
-	names := map[string]bool{}
+	names := map[string]bool{} // name, Type.name
 	for _, u := range p.Units {
 		for _, name := range declared(u.File) {
-			names[name[strings.LastIndexByte(name, '.')+1:]] = true
+			of, name := name[:strings.LastIndexByte(name, '.')+1], name[strings.LastIndexByte(name, '.')+1:]
+			of, _, _ = strings.Cut(strings.TrimLeft(of, "&"), "[")
+			names[name], names[strings.TrimSuffix(of, ".")+"."+name] = true, true
+		}
+		for _, d := range u.File.Decls {
+			syntax.Walk(d, func(n syntax.Node) bool {
+				if s, ok := n.(*syntax.StructDecl); ok && s.Name != nil {
+					for _, f := range s.Fields {
+						if f.Name != nil {
+							names[sema.Plain(s.Name.Name)+"."+sema.Plain(f.Name.Name)] = true
+						}
+					}
+				}
+				_, body := n.(*syntax.FnDecl)
+				return !body
+			})
 		}
 	}
 	t.c.names.Store(p, names)
@@ -568,7 +624,7 @@ var kinds = map[sema.Kind]struct {
 }
 
 // compare checks that one of the items says what the name is, with its documentation.
-func (t *typist) compare(n name, u *sema.Use, found []*ide.Item, stage, what, where string, right map[string]int) {
+func (t *typist) compare(n name, u *sema.Use, found []*ide.Item, stage, what, where string, right, skip map[string]int) {
 	k := kinds[u.Obj.Kind]
 	details := []string{k.detail}
 	format := func(typ sema.Type) string { return sema.Format(sema.Settled(typ), t.in.Pkg.Key) }
@@ -600,6 +656,12 @@ func (t *typist) compare(n name, u *sema.Use, found []*ide.Item, stage, what, wh
 		return
 	}
 	if !slices.ContainsFunc(found, func(it *ide.Item) bool { return it.Kind == k.item && slices.Contains(details, it.Detail) }) {
+		if !slices.ContainsFunc(details, func(d string) bool { return d != format(nil) }) {
+			if why := t.lost(n.Ident, 0); why != "" {
+				skip[why]++
+				return
+			}
+		}
 		t.r.bad("detail: "+what, where, "typed: %s, it is %q, not %q: %s", stage, found[i].Detail, details, around(t.in.Unit.File.Src, n.Span))
 		return
 	}

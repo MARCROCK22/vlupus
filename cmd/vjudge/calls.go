@@ -108,6 +108,8 @@ func declared(f *syntax.File) (out []string) {
 			case *syntax.FnDecl:
 				if n.Receiver != nil {
 					out = append(out, f.Src[n.Receiver.Type.Pos():n.Receiver.Type.End()]+"."+n.Name.Name)
+				} else if n.Static != nil {
+					out = append(out, n.Static.Name+"."+n.Name.Name)
 				} else {
 					add(n.Name)
 				}

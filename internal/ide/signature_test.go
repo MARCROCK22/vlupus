@@ -63,6 +63,7 @@ fn anonymous(p struct { x int }, mut list []string, more ...string) {}
 		"each([1], fn (x int) {\n\t\t¦\n\t}, '')":             "",
 		"[1].filter(¦it > 0)":                                 "fn filter(«predicate fn (voidptr) bool») []int",
 		"[1].sort(¦a < b)":                                    "fn sort(«callback fn (voidptr, voidptr) int»)",
+		"[1].sort_with_compare(¦)":                            "fn sort_with_compare(«callback fn (&int, &int) int»)",
 		"[1].contains(¦1)":                                    "fn contains(«value int») bool",
 		"Box[int]{}.put('a', ¦1)":                             "fn put(name string, «val int»)",
 		"Box{}.put('a', ¦1)":                                  "fn put(name string, «val T»)",

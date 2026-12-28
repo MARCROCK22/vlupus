@@ -219,7 +219,7 @@ func (c *checker) assignableDepth(to, from Type, depth int) bool {
 		return next(t.Elem, from)
 	}
 	tu, fu := c.under(to), c.under(from)
-	if tu == nil || fu == nil || identical(tu, fu) {
+	if tu == nil || fu == nil || identical(tu, fu) || isNameless(tu) || isNameless(fu) {
 		return true
 	}
 	if from == None {

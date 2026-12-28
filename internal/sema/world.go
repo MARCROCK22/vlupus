@@ -38,6 +38,7 @@ type World struct {
 	sigs   sync.Map // *Object -> *Fn
 	infos  sync.Map // *Object -> *typeInfo
 	values sync.Map // *Object -> Type of a const or global
+	inline sync.Map // *syntax.StructType -> *Object
 }
 
 // NewWorld returns a World over l. builtin is the key of the builtin module.
@@ -201,6 +202,9 @@ func named(o *Object, args []Type) *Named {
 	n := &Named{Pkg: o.Pkg.Key, Mod: mod, Name: o.Name, Args: args}
 	if o.near != nil {
 		n.local = o
+		if isNameless(n) {
+			n.Mod = ""
+		}
 	}
 	return n.weigh()
 }
@@ -294,15 +298,40 @@ func (e *env) typ(x syntax.Expr) Type {
 			e.typ(a.X)
 		}
 	case *syntax.StructType:
-		if x.Decl != nil {
-			for _, f := range x.Decl.Fields {
-				if f.Type != nil {
-					e.typ(f.Type)
-				}
-			}
+		if x.Decl == nil {
+			return nil
 		}
+		o := e.nameless(x, x.Decl)
+		if e.c != nil {
+			e.c.structBody(x.Decl, o)
+		}
+		return named(o, nil)
 	}
 	return nil
+}
+
+// nameless returns the object of a struct that is declared where it is used, with the
+// text that it has as its name.
+func (e *env) nameless(x *syntax.StructType, d *syntax.StructDecl) *Object {
+	if o, ok := e.w.inline.Load(x); ok {
+		return o.(*Object)
+	}
+	text := strings.Join(strings.Fields(x.Text(e.unit.File.Src)), " ")
+	o := &Object{Kind: StructObj, Name: text, Pkg: e.pkg, Unit: e.unit, Span: x.Span, Node: d}
+	o.near = append(slices.Clip(e.near), o)
+	old, _ := e.w.inline.LoadOrStore(x, o)
+	return old.(*Object)
+}
+
+// isNameless reports whether t is such a struct. V takes another with the same fields in
+// its place.
+func isNameless(t Type) bool {
+	n, ok := deref(t).(*Named)
+	if !ok || n.local == nil {
+		return false
+	}
+	d, ok := n.local.Node.(*syntax.StructDecl)
+	return ok && d.Name == nil
 }
 
 func (e *env) fnType(params []*syntax.Param, ret syntax.Expr) *Fn {

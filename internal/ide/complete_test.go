@@ -75,6 +75,8 @@ fn (p Point) where() Point {
 	for _, c := range []offers{
 		{"fn f(p Point) {\n\tprintln(p.¦.len)\n}", "x: field int, where", "println"},
 		{"fn f(p Point) {\n\tprintln(p.where().¦.tags)\n}", "x, where", "println"},
+		{"fn f(p Point) {\n\tif p.x == 1 || p.x > p.¦.len {}\n}", "x: field int, where", "println"},
+		{"fn f(p Point) {\n\tassert !p.¦.len\n}", "x: field int, where", "println"},
 		{"fn f(p Point) {\n\tif p.¦ in [1, 2] {}\n}", "x, tags", "println"},
 		{"fn f(p Point) {\n\tif p.¦ is Point {}\n}", "x, tags", "println"},
 		{"fn f(p Point) {\n\ty := p.¦ or { return }\n}", "x, tags", "println"},
@@ -326,6 +328,64 @@ const typical = 1
 	c.check(t, "script.vsh", "")
 	c = offers{"fn f() {\n\tz¦\n}", "zoo: module", ""}
 	c.check(t, "zoo.v", "module zoo\n\n")
+}
+
+// TestOffersInline completes the fields of structs without a name.
+func TestOffersInline(t *testing.T) {
+	const rest = `module main
+
+struct Base {
+	id   int
+	size int
+}
+
+struct Sized {
+	Base
+	size f64
+	data struct {
+		small u8
+		deep  union {
+			large u64
+		}
+	}
+}
+
+`
+	for _, c := range []offers{
+		{"fn f(s Sized) {\n\ts.data.¦\n}", "small: field u8, deep: field union { large u64 }", "size println"},
+		{"fn f(s Sized) {\n\ts.data.deep.l¦\n}", "large: field u64", "small"},
+		{"fn f(s Sized) {\n\tx := Sized{\n\t\tdata: struct {\n\t\t\ts¦: 1\n\t\t}\n\t}\n}", "small: field u8", "size"},
+		{"fn f(arg struct { name string }) {\n\targ.¦\n}", "name: field string", "println"},
+		{"fn f() {\n\tx := struct { a: 1, name: 'b' }\n\tx.¦\n}", "a: field int, name: field string, str", "println"},
+		{"fn f() {\n\tx := Sized{\n\t\t¦\n\t}\n}", "size: field f64, Base: field Base, id: field int", ""},
+		{"fn f() {\n\tx := Sized{\n\t\tBase: Base{}\n\t\t¦\n\t}\n}", "size: field f64, data", "Base id"},
+	} {
+		c.check(t, "main.v", rest)
+	}
+}
+
+// TestOffersInTypeBranches completes values whose type V knows from what `$if` asks.
+func TestOffersInTypeBranches(t *testing.T) {
+	const rest = `module main
+
+struct Point {
+	x int
+}
+
+`
+	for _, c := range []offers{
+		{"fn f[T](val T) {\n\t$if T is Point {\n\t\tval.¦\n\t}\n}", "x: field int", ""},
+		{"fn f[T](val T) {\n\t$if T is Point {\n\t\tother := val\n\t\tother.¦\n\t} $else {\n\t}\n}", "x: field int", ""},
+		{"fn f[T](list []T) {\n\t$if T is Point && linux {\n\t\tlist[0].¦\n\t}\n}", "x: field int", ""},
+		{"fn f[T](val T) {\n\t$match T {\n\t\tPoint { val.¦ }\n\t\t$else {}\n\t}\n}", "x: field int", ""},
+		{"fn f[T](val T) {\n\t$if T is Point {\n\t}\n\tval.¦\n}", "str", "x"},
+		{"fn f[T](val T) {\n\t$for f in T.fields {\n\t\t$if f.typ is Point {\n\t\t\tp := val.$(f.name)\n\t\t\tp.¦\n\t\t}\n\t}\n}", "x: field int", ""},
+		{"fn f() {\n\tname := $d('name', 'a')\n\tname.¦\n}", "len: field int", ""},
+		{"const most = $if other ? {\n\tnot_here()\n} $else {\n\t'a'\n}\n\nfn f() {\n\tmost.¦\n}", "len: field int", ""},
+		{"fn f(list []Point) {\n\tlist.sorted_with_compare(|a, b| a.¦)\n}", "x: field int", ""},
+	} {
+		c.check(t, "main.v", rest)
+	}
 }
 
 // TestOffersInSQL completes the words of a block of SQL.
