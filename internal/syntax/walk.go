@@ -105,6 +105,7 @@ func Children(n Node, f func(Node)) {
 	case *Sql:
 		node(n.DB, f)
 		each(n.Tables, f)
+		each(n.Names, f)
 	case *MutExpr:
 		node(n.X, f)
 

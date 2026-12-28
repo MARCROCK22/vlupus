@@ -183,6 +183,18 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 				rows = t
 			}
 		}
+		c.mute++
+		for _, name := range x.Names {
+			t := c.typ(name.X)
+			m, _ := c.member(t, Plain(name.Sel.Name))
+			if m.Obj == nil || m.Obj.Kind != FieldObj {
+				m, _ = c.static(t, name.Sel.Name)
+			}
+			if m.Obj != nil {
+				c.use(name.Sel, m.Obj)
+			}
+		}
+		c.mute--
 		switch x.Verb {
 		case "":
 			return &Result{Void}

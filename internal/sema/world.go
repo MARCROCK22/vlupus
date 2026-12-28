@@ -268,7 +268,13 @@ func (e *env) typ(x syntax.Expr) Type {
 			return &Array{t}
 		}
 		n := int64(-1)
-		if v, ok := e.evalInt(x.Len, 0); ok {
+		by := *e
+		if by.c = nil; e.c != nil { // the names of the length are those of any value
+			e.c.mute++
+			e.c.value(x.Len, nil)
+			e.c.mute--
+		}
+		if v, ok := by.evalInt(x.Len, 0); ok {
 			n = v
 		}
 		return &Fixed{t, n}
@@ -303,6 +309,12 @@ func (e *env) typ(x syntax.Expr) Type {
 	case *syntax.Call: // a named variant of a sum type
 		for _, a := range x.Args {
 			e.typ(a.X)
+		}
+	case *syntax.Builtin: // typeof(x)
+		if e.c != nil {
+			e.c.mute++
+			e.c.expr(x, nil)
+			e.c.mute--
 		}
 	case *syntax.StructType:
 		if x.Decl == nil {

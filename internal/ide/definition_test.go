@@ -297,6 +297,25 @@ fn show(item Item) {
 	}
 }
 `,
+	"the length of an array": `
+enum Color {
+	/*r*/red
+}
+
+struct Pair {
+	a int
+}
+
+const /*n*/n = 2
+
+type /*l*/List = [/*>n*/n]int
+
+fn main() {
+	println([int(Color./*>r*/red)]int{})
+	println([sizeof(Pair)]u8{})
+	println([/*>n*/n * 2]u8{})
+}
+`,
 	"parameters of lambdas that compare": `
 struct Point {
 	/*x*/x int
@@ -389,6 +408,34 @@ fn main() {
 			println(/*>else*/err)
 		}
 	}
+}
+`,
+	"names in the conditions of sql": `
+enum Height {
+	/*s*/small
+}
+
+struct /*u*/User {
+	/*n*/name   string
+	/*h*/height Height
+}
+
+fn find(db int) ! {
+	users := sql db {
+		select from User where height == Height./*>s*/small && /*>u*/User./*>n*/name == 'a'
+	}!
+	println(users[0].name)
+	some := sql db {
+		select name, height from User
+	}!
+	println(some[0]./*>h*/height)
+}
+`,
+	"typeof as a type": `
+fn main() {
+	/*x*/x := 1
+	list := []typeof(/*>x*/x){}
+	println(list)
 }
 `,
 	"for a platform that is not this one": `
