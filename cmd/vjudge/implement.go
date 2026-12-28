@@ -8,6 +8,7 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -21,7 +22,7 @@ import (
 
 // implement checks which types implement each interface. V has to accept a value of the
 // type where the interface is wanted, in a program written for that, and no other type
-// with a member called like one of the interface.
+// with a member called like one of the interface. The same with the variants of each sum type.
 func init() { tracks["actions-implement"] = implementations }
 
 // typeOf is a type declaration with the package it is seen from.
@@ -35,6 +36,8 @@ func (t typeOf) at() spot { return spot{t.o.Unit.Path, int(t.o.Span.P)} }
 
 func (t typeOf) isInterface() bool { return t.o.Kind == sema.InterfaceObj }
 
+func (t typeOf) isSum() bool { return t.o.Kind == sema.SumObj }
+
 // alone reports whether nothing can import the package of the type.
 func (t typeOf) alone() bool { return cache.IsSource(t.pkg.Key) || t.pkg.Name == "main" }
 
@@ -43,7 +46,7 @@ type spot struct {
 	off  int
 }
 
-// pair is the question whether a type implements an interface.
+// pair is the question whether a type implements an interface, or is a variant of a sum type.
 type pair struct {
 	t, i  typeOf
 	other bool // for another part to ask
@@ -132,7 +135,7 @@ func implementations(c *corpus, r *report) error {
 		}
 		own := j.at[spot{q.o.Unit.Path, int(q.o.Span.P)}]
 		for _, at := range q.found {
-			if other, ok := j.at[at]; ok && own.isInterface() {
+			if other, ok := j.at[at]; ok && (own.isInterface() || own.isSum() && !other.isInterface()) {
 				j.pair(other, own)
 			} else if ok {
 				j.pair(own, other)
@@ -153,6 +156,10 @@ func implementations(c *corpus, r *report) error {
 		}
 	}
 	for _, p := range j.pairs {
+		if p.i.isSum() {
+			link(p.i.at(), p.t.at(), p)
+			continue
+		}
 		if !p.t.isInterface() {
 			link(p.t.at(), p.i.at(), p)
 			link(p.i.at(), p.t.at(), p)
@@ -167,7 +174,7 @@ func implementations(c *corpus, r *report) error {
 	}
 	for _, q := range asked {
 		at := spot{q.o.Unit.Path, int(q.o.Span.P)}
-		what := map[sema.Kind]string{sema.InterfaceObj: "interface", sema.MethodObj: "method", sema.FieldObj: "field"}[q.o.Kind]
+		what := map[sema.Kind]string{sema.InterfaceObj: "interface", sema.SumObj: "sum type", sema.MethodObj: "method", sema.FieldObj: "field"}[q.o.Kind]
 		what = cmp.Or(what, "type")
 		for other, p := range want[at] {
 			given := slices.Contains(q.found, other)
@@ -181,7 +188,7 @@ func implementations(c *corpus, r *report) error {
 				r.bad(what+": V does not accept what is given", j.place(at), "%s: %s: %s", q.o.Name, j.place(other), p.why)
 			default:
 				note := ""
-				if !slices.ContainsFunc(p.i.w.Demands(p.i.pkg, p.i.o), func(m sema.Member) bool { return p.t.w.Gives(p.t.pkg, p.t.o, m.Obj) != nil }) {
+				if p.i.isInterface() && !slices.ContainsFunc(p.i.w.Demands(p.i.pkg, p.i.o), func(m sema.Member) bool { return p.t.w.Gives(p.t.pkg, p.t.o, m.Obj) != nil }) {
 					note = ", which writes nothing of it"
 				}
 				r.bad(what+": it lacks what V accepts", j.place(at), "%s: %s, `%s` as `%s`%s", q.o.Name, j.place(other), p.t.o.Name, p.i.o.Name, note)
@@ -287,24 +294,30 @@ func (j *implementing) pair(t, i typeOf) {
 	}
 }
 
-// candidates adds the types that have a member called like one of an interface, if some
-// program has both.
+// candidates adds the types that have a member called like one of an interface, and those
+// called like something in the declaration of a sum type, if some program has both.
 func (j *implementing) candidates() {
-	having := map[string][]typeOf{}
+	having, called := map[string][]typeOf{}, map[string][]typeOf{}
 	for _, t := range j.types {
+		called[t.o.Name] = append(called[t.o.Name], t)
 		for _, m := range t.w.Members(t.pkg, t.o.Unit, named(t.o)) {
 			having[m.Name] = append(having[m.Name], t)
 		}
 	}
 	for _, i := range j.types {
-		if !i.isInterface() {
-			continue
+		var all []typeOf
+		if i.isInterface() {
+			for _, m := range i.members() {
+				all = append(all, having[m.Name]...)
+			}
+		} else if i.isSum() {
+			for _, word := range regexp.MustCompile(`\w+`).FindAllString(i.o.Unit.File.Src[i.o.Node.Pos():i.o.Node.End()], -1) {
+				all = append(all, called[word]...)
+			}
 		}
-		for _, m := range i.members() {
-			for _, t := range having[m.Name] {
-				if j.with[j.id(i.pkg)].Bit(j.id(t.pkg)) == 1 {
-					j.pair(t, i)
-				}
+		for _, t := range all {
+			if j.with[j.id(i.pkg)].Bit(j.id(t.pkg)) == 1 {
+				j.pair(t, i)
 			}
 		}
 	}
@@ -476,7 +489,8 @@ func arguments(p *pair) []sema.Type {
 }
 
 // ask writes a program with a function for each pair, which tries to use the type as the
-// interface, and another that does so with a mutable value.
+// interface, and another that does so with a mutable value. A sum type gets a value and a
+// pointer.
 func (j *implementing) ask(pr *program) {
 	aliases := map[string]string{}
 	var imports, body strings.Builder
@@ -540,6 +554,10 @@ func (j *implementing) ask(pr *program) {
 	question := func(p *pair, t, i string) {
 		n := len(asked)
 		asked = append(asked, p)
+		if p.i.isSum() {
+			fmt.Fprintf(&body, "fn vj_a%d(x &%s) { _ = %s(*x) }\nfn vj_b%d(x &%s) %s { return x }\n", n, t, i, n, t, i)
+			return
+		}
 		fmt.Fprintf(&body, "fn vj_a%d(x &%s) { _ = %s(x) }\nfn vj_b%d(mut x %s) { vj_c%d(mut x) } fn vj_c%d(mut x %s) {}\n", n, t, i, n, t, n, n, i)
 	}
 	for _, p := range pr.pairs {
@@ -629,7 +647,9 @@ func (j *implementing) ask(pr *program) {
 	}
 	for n, p := range asked {
 		a, b := bad[n][0], bad[n][1]
-		switch no := func(s string) bool { return strings.Contains(s, "implement") }; {
+		switch no := func(s string) bool {
+			return strings.Contains(s, "implement") || p.i.isSum() && strings.Contains(s, "cannot")
+		}; {
 		case p.says == accepts:
 		case a == "" || b == "":
 			p.says = accepts
