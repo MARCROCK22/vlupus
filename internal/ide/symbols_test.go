@@ -1,8 +1,14 @@
 package ide
 
 import (
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/MARCROCK22/vlupus/internal/cache"
+	"github.com/MARCROCK22/vlupus/internal/syntax"
+	"github.com/MARCROCK22/vlupus/internal/vtest"
 )
 
 func TestOneLine(t *testing.T) {
@@ -12,5 +18,40 @@ func TestOneLine(t *testing.T) {
 		if got, want := oneLine(code), strings.Join(strings.Fields(code), " "); got != want {
 			t.Errorf("%q gives %q, want %q", code, got, want)
 		}
+	}
+}
+
+// TestHints checks how types are written, in a test of the module that declares them.
+func TestHints(t *testing.T) {
+	src := `module shapes
+
+fn test_shapes() {
+	mut all := [Shape{}]
+	for mut one in all {
+		one.sides = 1
+	}
+	p := C.point{}
+	println(p.x)
+}
+`
+	dir := vtest.Write(t, `-- shapes/shapes.v --
+module shapes
+
+pub struct Shape {
+pub mut:
+	sides int
+}
+
+pub struct C.point {
+	x int
+}
+-- shapes/shapes_test.v --
+`+src)
+	var got []string
+	for _, h := range Hints(cache.New(vtest.Config()), filepath.Join(dir, "shapes", "shapes_test.v"), syntax.Span{E: int32(len(src))}) {
+		got = append(got, h.Text)
+	}
+	if want := []string{"[]Shape", "&Shape", "C.point"}; !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }
