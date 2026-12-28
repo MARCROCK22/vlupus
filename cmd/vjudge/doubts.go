@@ -36,10 +36,19 @@ type doubt struct {
 	of    *doubt // the one that it is asked for
 }
 
-// doubtful is a file with doubts.
+// doubtful is a file with doubts. The copies go before the statements of a script, if it has
+// them.
 type doubtful struct {
 	path, src string
+	cut       int
 	list      []*doubt
+}
+
+// with returns the file with other doubts.
+func (f *doubtful) with(list []*doubt) *doubtful {
+	c := *f
+	c.list = list
+	return &c
 }
 
 // program is what V checks at once.
@@ -123,9 +132,7 @@ func drop(files []*doubtful, gone func(x *doubt) bool) (left []*doubtful) {
 func (j *changer) program(p *program) {
 	var sound []*doubtful // an error of syntax may hide others
 	for _, f := range p.files {
-		c := *f
-		c.list = slices.Clone(f.list)
-		sound = append(sound, &c)
+		sound = append(sound, f.with(slices.Clone(f.list)))
 	}
 	p.hear(drop(sound, func(x *doubt) bool { return x.group != "" }))
 	p.files = drop(p.files, func(x *doubt) bool {
@@ -141,7 +148,7 @@ func (j *changer) program(p *program) {
 	same := unchanged(p.files)
 	var all []*doubtful
 	for i, f := range p.files {
-		all = append(all, &doubtful{path: f.path, src: f.src, list: slices.Concat(same[i].list, f.list)})
+		all = append(all, f.with(slices.Concat(same[i].list, f.list)))
 	}
 	says, _ := j.look(p, all)
 	for _, f := range same {
@@ -161,11 +168,11 @@ func (j *changer) program(p *program) {
 	}
 }
 
-// unchanged has a copy of each declaration with doubts, but without the changes. Those of
-// functions and structs have what is planted.
+// unchanged has a copy of each declaration with doubts, but without the changes, and with what
+// is planted in it or next to it.
 func unchanged(files []*doubtful) (out []*doubtful) {
 	for _, f := range files {
-		c := &doubtful{path: f.path, src: f.src}
+		c := f.with(nil)
 		done := map[syntax.Stmt]bool{}
 		for _, x := range f.list {
 			if done[x.d] {
@@ -178,6 +185,10 @@ func unchanged(files []*doubtful) (out []*doubtful) {
 				at, text = int(d.Body.P)+1, " "+planted+"()\n"
 			case *syntax.StructDecl:
 				at, text = at-1, "\nzz_planted int = "+planted+"()\n"
+			case *syntax.ConstDecl:
+				text = fmt.Sprintf("\nconst zz_planted%d_%d = %s()", f.hash(), at, planted)
+			default:
+				text = fmt.Sprintf("\nfn zz_planted%d_%d() {\n%s()\n}", f.hash(), at, planted)
 			}
 			c.list = append(c.list, &doubt{change: change{at: at, end: at, text: text}, d: x.d})
 		}
@@ -197,8 +208,9 @@ func (j *changer) control(p *program) {
 		files = drop(files, func(x *doubt) bool {
 			msg := says[x]
 			p.values[x.d] = strings.Contains(msg, planted)
-			_, isFn := x.d.(*syntax.FnDecl)
-			p.looks[x.d] = p.values[x.d] || msg == "" && !isFn
+			_, isStruct := x.d.(*syntax.StructDecl)
+			_, isConst := x.d.(*syntax.ConstDecl)
+			p.looks[x.d] = p.values[x.d] || msg == "" && (isStruct || isConst)
 			gone := msg != "" && !p.looks[x.d]
 			again = again || gone
 			return gone
@@ -229,9 +241,7 @@ func (p *program) hear(files []*doubtful) {
 		lines := strings.Split(now.File(f.path).Text(), "\n")
 		for _, d := range ide.Diagnostics(now, f.path) {
 			line, _ := now.File(f.path).Lines().Position(d.Span.Pos())
-			// The copies go after the statements of a script, where they all are wrong for both.
-			late := strings.HasSuffix(d.Msg, "the declarations go before them")
-			if x := f.at(int(line) + 1); x != nil && x.ours == "" && d.Severity == sema.Error && !late {
+			if x := f.at(int(line) + 1); x != nil && x.ours == "" && d.Severity == sema.Error {
 				x.ours, x.where = d.Code+": "+d.Msg, strings.TrimSpace(lines[line])
 			}
 		}
@@ -262,9 +272,7 @@ func (j *changer) look(p *program, files []*doubtful) (says map[*doubt]string, e
 			x = f.at(e.Line)
 		}
 		switch {
-		case e.Message == "script mode started here" && x != nil: // and all that is after it is refused
-			says[x] = e.Message
-		case e.Severity != "error" || e.Message == "all definitions must occur before code in script mode":
+		case e.Severity != "error":
 		case x == nil:
 			elsewhere = append(elsewhere, said{File: e.File, Message: e.Message})
 		case says[x] == "":
@@ -331,22 +339,30 @@ func halves(files []*doubtful, n int) (one, other []*doubtful) {
 		k := min(len(f.list), n)
 		n -= k
 		if k > 0 {
-			one = append(one, &doubtful{path: f.path, src: f.src, list: f.list[:k:k]})
+			one = append(one, f.with(f.list[:k:k]))
 		}
 		if k < len(f.list) {
-			other = append(other, &doubtful{path: f.path, src: f.src, list: f.list[k:]})
+			other = append(other, f.with(f.list[k:]))
 		}
 	}
 	return one, other
 }
 
 func (j *changer) accepted(p *program, x *doubt) {
-	_, isStruct := x.d.(*syntax.StructDecl)
+	unused := ""
+	switch x.d.(type) {
+	case *syntax.StructDecl:
+		unused = "struct"
+	case *syntax.ConstDecl:
+		unused = "constant"
+	}
 	switch {
+	case (x.group != "" || x.ours != "") && decided(x.d, x.at):
+		j.skip(inMatch, 1)
 	case x.group != "":
 		j.bad("V accepts "+x.group, x.place, "%s", x.shown)
-	case x.ours != "" && isStruct && !p.values[x.d]:
-		j.skip("V does not look at the values in a struct that nothing uses", 1)
+	case x.ours != "" && unused != "" && !p.values[x.d]:
+		j.skip("V does not look at the values in a "+unused+" that nothing uses", 1)
 	case x.ours != "":
 		j.bad("V accepts "+x.what+": "+different.ReplaceAllString(x.ours, "_"), x.place, "%s (%s, in %s)", x.shown, x.ours, x.where)
 	default:
@@ -359,9 +375,9 @@ func (j *changer) accepted(p *program, x *doubt) {
 func (j *changer) unread(p *program, files []*doubtful) map[*doubt]bool {
 	var asked []*doubtful
 	for _, f := range files {
-		c := &doubtful{path: f.path, src: f.src}
+		c := f.with(nil)
 		for _, x := range f.list {
-			if at := blockAt(x.d, x.at); at >= 0 && (x.group != "" || x.ours != "") {
+			if at := blockAt(x.d, x.at, x.group == ""); at >= 0 && (x.group != "" || x.ours != "") {
 				c.list = append(c.list, &doubt{change: change{at: at, end: at, text: " " + planted + "()\n"}, d: x.d, of: x})
 			}
 		}
@@ -381,9 +397,13 @@ func (j *changer) unread(p *program, files []*doubtful) map[*doubt]bool {
 	return unread
 }
 
-// blockAt returns where the innermost block around an offset begins, or -1.
-func blockAt(d syntax.Node, off int) int {
+// blockAt returns where the innermost block around an offset begins, or -1. It may be the body
+// of a function with something odd before it.
+func blockAt(d syntax.Node, off int, body bool) int {
 	at := -1
+	if f, ok := d.(*syntax.FnDecl); ok && body && f.Body != nil {
+		at = f.Body.Pos() + 1
+	}
 	syntax.Walk(d, func(n syntax.Node) bool {
 		in := n.Pos() <= off && off < n.End()
 		if b, ok := n.(*syntax.Block); ok && in {
@@ -394,23 +414,27 @@ func blockAt(d syntax.Node, off int) int {
 	return at
 }
 
-// write returns the file with its copies. There is a function after each one, for V to
-// notice that the copy is not closed.
-func (f *doubtful) write() string {
-	var b strings.Builder
-	b.WriteString(f.src + "\n\n")
-	line := strings.Count(f.src, "\n") + 3
+func (f *doubtful) hash() uint32 {
 	h := fnv.New32a()
 	h.Write([]byte(f.path))
+	return h.Sum32()
+}
+
+// write returns the file with its copies. There is a function after each one, for V to
+// notice that the copy is not closed, or that some of it is outside of the function.
+func (f *doubtful) write() string {
+	var b strings.Builder
+	b.WriteString(f.src[:f.cut] + "\n\n")
+	line := strings.Count(f.src[:f.cut], "\n") + 3
 	for i, x := range f.list {
 		text, _ := copyOf(f.src, x.d, x.change, i)
-		text += fmt.Sprintf("\n\npub fn zz_end%d_%d() {\n}", h.Sum32(), i)
+		text += fmt.Sprintf("\n\npub fn zz_end%d_%d() {\n}", f.hash(), i)
 		x.from = line
 		line += strings.Count(text, "\n") + 2
 		x.to = line - 1
 		b.WriteString(text + "\n\n")
 	}
-	return b.String()
+	return b.String() + f.src[f.cut:]
 }
 
 // at returns the doubt whose copy has a line.

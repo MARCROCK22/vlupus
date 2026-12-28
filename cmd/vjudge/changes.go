@@ -71,7 +71,10 @@ func (j *changer) file(path string) {
 		j.mend(path)
 		return
 	}
-	b := &batch{changer: j, path: path, src: f.Src, at: text.NewLines(f.Src), asked: map[string]int{}, doubts: doubtful{path: path, src: f.Src}}
+	b := &batch{changer: j, path: path, src: f.Src, at: text.NewLines(f.Src), asked: map[string]int{}, doubts: doubtful{path: path, src: f.Src, cut: len(f.Src)}}
+	if i := slices.IndexFunc(f.Decls, isStatement); i >= 0 {
+		b.doubts.cut = f.Decls[i].Pos()
+	}
 	if f.Module != nil {
 		b.head = f.Module.Text(f.Src) + "\n\n"
 	}
@@ -89,6 +92,19 @@ func (j *changer) file(path string) {
 		j.mu.Unlock()
 	}
 }
+
+// isStatement reports whether what is at the top level of a file is a statement of a script.
+func isStatement(s syntax.Stmt) bool {
+	switch s.(type) {
+	case *syntax.ModuleDecl, *syntax.ImportDecl, *syntax.FnDecl, *syntax.StructDecl, *syntax.InterfaceDecl, *syntax.EnumDecl, *syntax.TypeDecl,
+		*syntax.ConstDecl, *syntax.GlobalDecl, *syntax.ComptimeIfDecl, *syntax.HashStmt, *syntax.EmptyStmt:
+		return false
+	}
+	return true
+}
+
+// inMatch is why nothing about a `$match` is judged.
+const inMatch = "in a `$match`, of which V does not read the branches that it does not take"
 
 // decl chooses the changes in a declaration.
 func (b *batch) decl(d syntax.Stmt) {
@@ -408,7 +424,7 @@ func (b *batch) compare(p pair, was, is *ours, before, now parsed) {
 	case now.line > 0:
 		b.skip("only V refuses it: "+different.ReplaceAllString(now.msg, "_"), 1)
 	case alike && (msg != "" || !same) && decided(p.d, p.at):
-		b.skip("in a `$match`, of which V does not read the branches that it does not take", 1)
+		b.skip(inMatch, 1)
 	case alike && msg != "":
 		b.bad("V reads the same "+p.what+": "+msg, place, "%s", shown(p, b.src))
 	case alike && !same && shape(syntax.Parse(was.text), false) == shape(syntax.Parse(is.text), false):
