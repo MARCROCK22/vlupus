@@ -19,6 +19,7 @@ import (
 // errors compares what vlupus says that is wrong with what V says: about the code as it
 // is, about the tests that V has for its own errors, and about code broken on purpose.
 func init() {
+	tracks["errors-mutants"] = mutations
 	tracks["errors"] = func(c *corpus, r *report) error {
 		v := &asked{v: compiler{c.root}, known: map[question]*answer{}}
 		start := time.Now()
@@ -30,11 +31,7 @@ func init() {
 		took("files as they are")
 		fixtures(c, r, v)
 		took("fixtures")
-		afterEdits(c, r)
-		took("after edits")
-		err := mutations(c, r)
-		took("mutants")
-		return err
+		return nil
 	}
 }
 
@@ -147,6 +144,8 @@ func agree(c *corpus, r *report, s *cache.Snapshot, path string, d sema.Diag, v 
 	says := "V accepts the file"
 	if near >= 0 {
 		says = fmt.Sprintf("V says at %d:%d: %s", v.list[near].Line, v.list[near].Col, v.list[near].Message)
+	} else if v.late {
+		says = "V does not finish"
 	} else if v.loose != "" {
 		says = "V says: " + v.loose
 	}

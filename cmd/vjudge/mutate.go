@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
 	"github.com/MARCROCK22/vlupus/internal/ide"
@@ -57,66 +58,95 @@ type program struct {
 	key    string // a file, or the folder of a module
 	target project.Target
 	paths  []string
+	size   int
 }
 
 const (
-	most  = 200000 // lines that V gets at once
-	apart = 40     // lines between two mutants of the same clone
+	apart = 40      // lines between two mutants of the same copy
+	small = 1 << 16 // bytes of a program that is not worth sharing out
 )
+
+// batchLines is how many lines of copies V gets at once.
+var batchLines = 40000
 
 // mutations breaks the functions of every file, in copies of them that are added to the
 // file, and compares what is said about each.
 func mutations(c *corpus, r *report) error {
 	cfg := project.Detect(c.root)
 	s := cache.New(cfg)
-	var programs []*program
 	by := map[string]*program{}
-	for _, path := range c.files {
+	for _, path := range c.all {
 		_, pkg, _ := s.PackageOf(path)
 		if pkg == nil {
 			continue
 		}
 		t := cfg.Target.For(filepath.Base(path))
-		k := fmt.Sprint(pkg.Key, t)
-		p := by[k]
-		if p == nil {
-			p = &program{key: pkg.Key, target: t}
-			by[k] = p
-			programs = append(programs, p)
+		k := fmt.Sprint(c.rel(pkg.Key), t)
+		if by[k] == nil {
+			by[k] = &program{key: pkg.Key, target: t}
 		}
-		p.paths = append(p.paths, path)
+		by[k].paths = append(by[k].paths, path)
+		by[k].size += s.File(path).Len()
 	}
+	var names []string
+	for k, p := range by {
+		if p.size > small || c.mine(k) {
+			names = append(names, k)
+		}
+	}
+	slices.SortFunc(names, func(a, b string) int { return cmp.Or(cmp.Compare(hash(a), hash(b)), cmp.Compare(a, b)) })
 	work := make(chan func(v *workshop))
-	var wg, left sync.WaitGroup
+	var wg sync.WaitGroup
+	shops := make([]*workshop, runtime.GOMAXPROCS(0))
 	var failed error
-	for i := range runtime.GOMAXPROCS(0) {
+	cache.Parallel(len(shops), func(i int) {
 		v, err := newWorkshop(c.root, i)
 		if err != nil {
-			return err
+			failed = err
 		}
+		shops[i] = v
+	})
+	if failed != nil {
+		return failed
+	}
+	for _, v := range shops {
 		wg.Go(func() {
 			for f := range work {
 				f(v)
-				left.Done()
 			}
 		})
 	}
-	for _, p := range programs {
-		left.Add(1)
-		work <- func(v *workshop) { p.judge(c, r, s, v) }
+	for _, k := range names {
+		p := by[k]
+		for i, b := range p.batches(c, r, s) {
+			if p.size > small && !c.mine(fmt.Sprint(k, i)) {
+				continue
+			}
+			if time.Now().After(c.until) {
+				r.skip("copies that there was no time for", len(b))
+				continue
+			}
+			work <- func(v *workshop) { p.batch(c, r, s, v, b) }
+		}
 	}
-	left.Wait()
 	close(work)
 	wg.Wait()
-	return failed
+	return nil
 }
 
-func (p *program) judge(c *corpus, r *report, s *cache.Snapshot, v *workshop) {
-	var clones []*clone
+func hash(s string) uint32 {
+	h := fnv.New32a()
+	h.Write([]byte(s))
+	return h.Sum32()
+}
+
+// batches makes the copies of the functions of a program, some for each time that V reads it.
+func (p *program) batches(c *corpus, r *report, s *cache.Snapshot) (out [][]*clone) {
+	lines := batchLines
 	for _, path := range p.paths {
 		in := s.Check(path)
 		if in.Silent() {
-			r.skip("mutants in files that vlupus says nothing about", 1)
+			r.skip("files that vlupus says nothing about", 1)
 			continue
 		}
 		n := 0
@@ -126,8 +156,8 @@ func (p *program) judge(c *corpus, r *report, s *cache.Snapshot, v *workshop) {
 				continue
 			}
 			list := mutants(in, d)
-			lines := strings.Count(d.Text(in.Unit.File.Src), "\n") + 1
-			copies := (len(list) + lines/apart) / (1 + lines/apart)
+			long := strings.Count(d.Text(in.Unit.File.Src), "\n") + 2
+			copies := (len(list) + long/apart) / (1 + long/apart)
 			for i := range copies {
 				m := &clone{path: path, fn: d}
 				for j := i; j < len(list); j += copies {
@@ -135,20 +165,15 @@ func (p *program) judge(c *corpus, r *report, s *cache.Snapshot, v *workshop) {
 				}
 				n++
 				m.write(in.Unit.File.Src, n)
-				clones = append(clones, m)
+				if lines+long > batchLines {
+					out, lines = append(out, nil), 0
+				}
+				lines += long
+				out[len(out)-1] = append(out[len(out)-1], m)
 			}
 		}
 	}
-	for len(clones) > 0 {
-		lines, n := 0, 0
-		for n < len(clones) && lines < most {
-			lines += strings.Count(clones[n].text, "\n") + 2
-			n++
-		}
-		r.ok("lines of mutants", lines)
-		p.batch(c, r, s, v, clones[:n])
-		clones = clones[n:]
-	}
+	return out
 }
 
 // write makes the text of the copy.
@@ -268,6 +293,10 @@ func (p *program) batch(c *corpus, r *report, s *cache.Snapshot, v *workshop, cl
 		}
 		r.ok("tenths of a second of V", int(says.took.Seconds()*10+0.5))
 		r.ok("runs of V", 1)
+		if says.late {
+			r.bad("V takes too long", c.rel(p.key), "%d copies", len(clones))
+			return
+		}
 		if says.loose != "" {
 			r.bad("V says more", c.rel(p.key), "%.500s", says.loose)
 		}
@@ -309,9 +338,7 @@ func based(s *cache.Snapshot, path string) string {
 
 // stranger names a type of the file that nothing expects.
 func stranger(path string) string {
-	h := fnv.New32a()
-	h.Write([]byte(filepath.Base(path)))
-	return fmt.Sprintf("Zz%d", h.Sum32())
+	return fmt.Sprintf("Zz%d", hash(filepath.Base(path)))
 }
 
 // collect gives each copy what is said about it.

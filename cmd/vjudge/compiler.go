@@ -13,6 +13,9 @@ import (
 	"github.com/MARCROCK22/vlupus/internal/project"
 )
 
+// patience is how long V can take for a program.
+const patience = 40 * time.Second
+
 // compiler is V itself.
 type compiler struct {
 	root string // a copy of its code
@@ -33,6 +36,7 @@ type verdict struct {
 	// loose is what it says about no place, or without saying it well.
 	loose string
 	took  time.Duration
+	late  bool // it did not finish
 }
 
 // check lets V check a file or a folder for a platform.
@@ -47,7 +51,7 @@ func (v compiler) check(t project.Target, what string, flags ...string) verdict 
 	if t.Define != "" {
 		args = append(args, "-d", t.Define)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), patience)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, filepath.Join(v.root, "v"), append(append(args, flags...), what)...)
 	cmd.Dir = v.root
@@ -69,7 +73,7 @@ func (v compiler) check(t project.Target, what string, flags ...string) verdict 
 		r.list = append(r.list, s)
 	}
 	if ctx.Err() != nil {
-		r.loose += "it takes too long\n"
+		r.late = true
 	} else if err != nil && len(r.list) == 0 && r.loose == "" {
 		r.loose = err.Error()
 	}

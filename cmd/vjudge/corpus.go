@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sync"
+	"time"
 
 	"github.com/MARCROCK22/vlupus/internal/project"
 	"github.com/MARCROCK22/vlupus/internal/text"
@@ -18,6 +19,16 @@ type corpus struct {
 	all   []string // every V file under root
 	files []string // those of this part; the files of a folder are in the same one
 	tests []string // the .vv files of this part, which V is tested with and may be wrong
+	part  uint32   // from 0
+	parts uint32
+	until time.Time // when to begin nothing else
+}
+
+// mine reports whether this part has to do something that all of them know about.
+func (c *corpus) mine(what string) bool {
+	h := fnv.New32a()
+	h.Write([]byte(what))
+	return h.Sum32()%c.parts == c.part
 }
 
 func open(root, shard string) (*corpus, error) {
@@ -25,22 +36,19 @@ func open(root, shard string) (*corpus, error) {
 	if _, err := fmt.Sscanf(shard, "%d/%d", &part, &parts); err != nil || part < 1 || part > parts {
 		return nil, fmt.Errorf("bad -shard %q", shard)
 	}
-	c := &corpus{root: project.OnDisk(root)}
+	c := &corpus{root: project.OnDisk(root), part: part - 1, parts: parts}
 	err := filepath.WalkDir(c.root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
 		}
-		h := fnv.New32a()
-		h.Write([]byte(filepath.ToSlash(c.rel(filepath.Dir(p)))))
-		mine := h.Sum32()%parts == part-1
 		switch filepath.Ext(p) {
 		case ".v", ".vsh":
 			c.all = append(c.all, p)
-			if mine {
+			if c.mine(c.rel(filepath.Dir(p))) {
 				c.files = append(c.files, p)
 			}
 		case ".vv":
-			if h.Write([]byte(filepath.Base(p))); h.Sum32()%parts == part-1 { // most are in the same folder
+			if c.mine(c.rel(p)) { // most are in the same folder
 				c.tests = append(c.tests, p)
 			}
 		}
