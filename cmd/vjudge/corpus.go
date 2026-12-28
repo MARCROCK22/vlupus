@@ -19,16 +19,18 @@ type corpus struct {
 	root  string
 	all   []string // every V file under root
 	files []string // those of this part; the files of a folder are in the same one, but for its tests
-	shard string
+	shard string   // as the flag has it
+
+	part, parts uint32
 }
 
 // open finds the files with some extensions in the part of root that shard says.
 func open(root, shard string, exts ...string) (*corpus, error) {
-	var part, parts uint32
-	if _, err := fmt.Sscanf(shard, "%d/%d", &part, &parts); err != nil || part < 1 || part > parts {
+	c := &corpus{root: project.OnDisk(root), shard: shard}
+	if _, err := fmt.Sscanf(shard, "%d/%d", &c.part, &c.parts); err != nil || c.part < 1 || c.part > c.parts {
 		return nil, fmt.Errorf("bad -shard %q", shard)
 	}
-	c := &corpus{root: project.OnDisk(root), shard: shard}
+	c.part--
 	err := filepath.WalkDir(c.root, func(p string, d fs.DirEntry, err error) error {
 		if err == nil && !d.IsDir() && slices.Contains(exts, filepath.Ext(p)) {
 			c.all = append(c.all, p)
@@ -43,7 +45,7 @@ func open(root, shard string, exts ...string) (*corpus, error) {
 		}
 		h := fnv.New32a()
 		h.Write([]byte(c.rel(program)))
-		if h.Sum32()%parts == part-1 {
+		if h.Sum32()%c.parts == c.part {
 			c.files = append(c.files, p)
 		}
 	}

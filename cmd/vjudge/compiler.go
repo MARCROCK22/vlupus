@@ -27,8 +27,8 @@ type said struct {
 	Message  string
 }
 
-// verdict is what V says about a program.
-type verdict struct {
+// checked is what V says about a program.
+type checked struct {
 	list []said
 	// loose is what it says about no place, or without saying it well.
 	loose string
@@ -36,7 +36,7 @@ type verdict struct {
 }
 
 // check lets V check a file or a folder for a platform.
-func (v compiler) check(t project.Target, what string, flags ...string) verdict {
+func (v compiler) check(t project.Target, what string, flags ...string) checked {
 	args := []string{"-check", "-json-errors", "-message-limit", "1000000"}
 	if t.OS != project.Host().OS {
 		args = append(args, "-os", t.OS)
@@ -56,7 +56,7 @@ func (v compiler) check(t project.Target, what string, flags ...string) verdict 
 	cmd.Stdout, cmd.Stderr = &out, &out
 	start := time.Now()
 	err := cmd.Run()
-	r := verdict{took: time.Since(start)}
+	r := checked{took: time.Since(start)}
 	for line := range strings.Lines(out.String()) {
 		var s said
 		if json.Unmarshal([]byte(line), &s) != nil || s.File == "" {

@@ -104,6 +104,8 @@ func Children(n Node, f func(Node)) {
 		each(n.Args, f)
 	case *Sql:
 		node(n.DB, f)
+		each(n.Tables, f)
+		each(n.Names, f)
 	case *MutExpr:
 		node(n.X, f)
 
@@ -155,6 +157,9 @@ func Children(n Node, f func(Node)) {
 		one(n.Body, f)
 	case *Defer:
 		one(n.Body, f)
+	case *Asm:
+		each(n.Args, f)
+		each(n.Names, f)
 	case *Assert:
 		node(n.X, f)
 		node(n.Msg, f)

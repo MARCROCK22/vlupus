@@ -36,7 +36,7 @@ func (s *state) importable(dir string) *modules {
 	if m, ok := s.disk.modules[root]; ok {
 		return m
 	}
-	m := &modules{all: (&project.Resolver{Config: s.Config, FS: s}).Modules(dir)}
+	m := &modules{all: (&project.Resolver{Config: s.Config, FS: reader{s, s.disk}}).Modules(dir)}
 	m.byName = slices.Clone(m.all)
 	slices.SortStableFunc(m.byName, func(a, b project.Module) int { return strings.Compare(a.Name(), b.Name()) })
 	for _, x := range m.byName {

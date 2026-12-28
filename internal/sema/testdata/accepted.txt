@@ -1580,4 +1580,26 @@ fn main() {
 	b << [[u64(3), 4]]
 	b = [[u64(3), 4]]
 	println(b)
+-- reference_to_option.v --
+fn main() {
+	mut n := ?int(1)
+	r := &n
+	if r == none {
+		return
+	}
+	unsafe {
+		*r? = 2
+	}
+	println(*r? + 1)
+}
+-- fixed_size.v --
+fn sum(list [3]int) int {
+	return list[0] + list[1] + list[2]
+}
+
+fn main() {
+	mut n := sum([1, 2, 3].to_fixed_size())
+	p := unsafe { __addr(n) }
+	n = 3
+	println(*p)
 }

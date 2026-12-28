@@ -14,7 +14,7 @@ import (
 // isLocal reports whether o can only be named in the file that declares it.
 func isLocal(o *sema.Object) bool {
 	switch o.Kind {
-	case sema.VarObj, sema.ParamObj, sema.TypeParamObj, sema.ModuleObj:
+	case sema.VarObj, sema.ParamObj, sema.TypeParamObj, sema.ModuleObj, sema.LabelObj:
 		return true
 	}
 	return false
@@ -90,7 +90,10 @@ func uses(ctx context.Context, s *cache.Snapshot, files []string, objs []*sema.O
 		}
 		for _, d := range in.Unit.File.Decls {
 			for _, m := range foreign(s, f, d, o.Name) {
-				if !isLocal(o) || slices.ContainsFunc(reach(in, o), func(sp syntax.Span) bool { return sp.Contains(m.from.Pos()) }) {
+				if m.File == f && in.UseAt(m.Span.Pos()) != nil {
+					continue // it is V after all
+				}
+				if !isLocal(o) || o.Kind == sema.ModuleObj || o.Kind == sema.LabelObj || slices.ContainsFunc(reach(in, o), func(sp syntax.Span) bool { return sp.Contains(m.from.Pos()) }) {
 					maybe[i] = append(maybe[i], m.Location)
 				}
 			}
@@ -109,7 +112,10 @@ func uses(ctx context.Context, s *cache.Snapshot, files []string, objs []*sema.O
 				case *syntax.EnumVal:
 					members[n.Name] = true
 				case *syntax.Ident:
-					if sema.Plain(n.Name) == o.Name && members[n] == isMember(o) && in.UseAt(n.Pos()) == nil {
+					if sema.Plain(n.Name) != o.Name || members[n] != isMember(o) {
+						return true
+					}
+					if u := in.UseAt(n.Pos()); u == nil || u.Obj == nil && (u.Role == sema.Field || u.Role == sema.Method) {
 						maybe[i] = append(maybe[i], Location{f, n.Span})
 					}
 				}
@@ -161,27 +167,46 @@ func Highlight(s *cache.Snapshot, path string, off int) []Reference {
 	if v == nil {
 		return nil
 	}
-	u := v.in.UseAt(off)
-	if u == nil || u.Obj == nil {
+	objs := v.in.SharedAt(off)
+	if u := v.in.UseAt(off); u != nil && u.Obj != nil {
+		objs = []*sema.Object{u.Obj}
+	}
+	if len(objs) == 0 {
 		return nil
 	}
-	o := u.Obj
+	name := objs[0].Name
+	one := func(x *sema.Object) bool {
+		return x.Name == name && slices.ContainsFunc(objs, func(o *sema.Object) bool {
+			// `it` and `err` have no declaration to compare, and a closure has a copy of them.
+			return x == o || o.Magic && o.Node != nil && x.Node == o.Node || !o.Magic && o.Same(x)
+		})
+	}
 	var refs []Reference
 	last := syntax.Span{P: -1, E: -1}
-	s.Uses(path, o.Name, func(n *cache.Names) {
+	s.Uses(path, name, func(n *cache.Names) {
 		for i := range n.Uses {
-			// `it` and `err` have no declaration to compare.
-			if x := &n.Uses[i]; x.Obj != nil && x.Obj.Name == o.Name && (o.Magic && x.Obj == o || !o.Magic && o.Same(x.Obj)) {
-				if at := (syntax.Span{P: x.Span.P + n.By, E: x.Span.E + n.By}); at != last {
-					last = at
-					refs = append(refs, Reference{Location{v.file, at}, x.Def && !o.Magic})
+			x := &n.Uses[i]
+			at := syntax.Span{P: x.Span.P + n.By, E: x.Span.E + n.By}
+			if at == last || x.Obj != nil && !one(x.Obj) {
+				continue
+			}
+			if x.Obj == nil {
+				if x.Role != sema.Field && x.Role != sema.Method {
+					continue
+				}
+				if in, off := s.Look(path, at.Pos()); !slices.ContainsFunc(in.SharedAt(off), one) {
+					continue
 				}
 			}
+			last = at
+			refs = append(refs, Reference{Location{v.file, at}, x.Def && !x.Obj.Magic})
 		}
 	})
-	// The branch of a $if that is not for this platform is not analyzed.
-	if l, ok := locate(s, o); ok && l.File == v.file && !slices.ContainsFunc(refs, func(r Reference) bool { return r.Location == l }) {
-		refs = append(refs, Reference{l, true})
+	for _, o := range objs {
+		// The branch of a $if that is not for this platform is not analyzed.
+		if l, ok := locate(s, o); ok && l.File == v.file && !slices.ContainsFunc(refs, func(r Reference) bool { return r.Location == l }) {
+			refs = append(refs, Reference{l, true})
+		}
 	}
 	return refs
 }

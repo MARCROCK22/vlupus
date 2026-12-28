@@ -400,7 +400,7 @@ type ours struct {
 
 func read(text string) *ours {
 	f := syntax.Parse(text)
-	o := &ours{text: text, tree: shape(f, true)}
+	o := &ours{text: text, tree: skeleton(f, true)}
 	if errs := f.Errors(); len(errs) > 0 {
 		o.msg = errs[0].Msg
 	}
@@ -422,19 +422,19 @@ func (b *batch) compare(p pair, was, is *ours, before, now parsed) {
 	case now.line > 0 && msg != "":
 		b.ok("both refuse it", 1)
 	case now.line > 0:
-		b.miss(different.ReplaceAllString(now.msg, "_"), p.what, place, shown(p, b.src))
+		b.miss(different.ReplaceAllString(now.msg, "_"), p.what, place, marked(p, b.src))
 	case alike && (msg != "" || !same) && decided(p.d, p.at):
 		b.skip(inMatch, 1)
 	case alike && msg != "":
-		b.bad("V reads the same "+p.what+": "+msg, place, "%s", shown(p, b.src))
-	case alike && !same && shape(syntax.Parse(was.text), false) == shape(syntax.Parse(is.text), false):
+		b.bad("V reads the same "+p.what+": "+msg, place, "%s", marked(p, b.src))
+	case alike && !same && skeleton(syntax.Parse(was.text), false) == skeleton(syntax.Parse(is.text), false):
 		b.skip("in a struct without a name, which the tree of V has only as a name", 1)
 	case alike && !same:
-		b.bad("another tree "+p.what, place, "%s", shown(p, b.src))
+		b.bad("another tree "+p.what, place, "%s", marked(p, b.src))
 	case alike:
 		b.ok("both read the same "+p.what, 1)
 	default:
-		x := &doubt{change: p.change, d: p.d, place: place, shown: shown(p, b.src)}
+		x := &doubt{change: p.change, d: p.d, place: place, shown: marked(p, b.src)}
 		if msg != "" {
 			x.group = p.what + ": " + msg
 		}
@@ -459,8 +459,8 @@ func decided(d syntax.Node, off int) (yes bool) {
 	return yes
 }
 
-// shown is the line of a change.
-func shown(p pair, src string) string {
+// marked is the line of a change.
+func marked(p pair, src string) string {
 	from := strings.LastIndexByte(src[:p.at], '\n') + 1
 	to := p.end
 	if i := strings.IndexByte(src[to:], '\n'); i >= 0 {
@@ -503,9 +503,9 @@ func (b *batch) v(texts []string) (out []parsed, err error) {
 	return out, nil
 }
 
-// shape writes a tree without the places, and perhaps without the fields of structs that
+// skeleton writes a tree without the places, and perhaps without the fields of structs that
 // have no name.
-func shape(f *syntax.File, all bool) string {
+func skeleton(f *syntax.File, all bool) string {
 	var out bytes.Buffer
 	var write func(n syntax.Node)
 	write = func(n syntax.Node) {

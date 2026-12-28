@@ -1,6 +1,7 @@
 package syntax
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 	"strings"
@@ -694,21 +695,35 @@ func (p *parser) file(f *File) {
 			if f.Module == nil {
 				f.Module = d
 			}
-		case *ImportDecl:
-			f.Imports = append(f.Imports, d)
-		case *ComptimeIfDecl:
-			for _, b := range d.If.Branches {
-				for _, s := range b.Body.Stmts {
-					if imp, ok := s.(*ImportDecl); ok {
-						f.Imports = append(f.Imports, imp)
-					}
-				}
-			}
+		default:
+			f.imports(d)
 		}
 		if p.i == before {
 			t := p.next()
 			p.stray = p.stray || t.Kind == RBrace
 			p.errorAt(t.Pos, t.End, "unexpected `"+p.describe(t)+"`")
+		}
+	}
+}
+
+// imports adds what a declaration imports, which may be in the branches of a $if or $match.
+func (f *File) imports(d Stmt) {
+	switch d := d.(type) {
+	case *ImportDecl:
+		f.Imports = append(f.Imports, d)
+	case *ComptimeIfDecl:
+		for _, b := range d.If.Branches {
+			for _, s := range b.Body.Stmts {
+				f.imports(s)
+			}
+		}
+	case *ExprStmt:
+		if m, ok := d.X.(*Match); ok && m.Comptime {
+			for _, b := range m.Branches {
+				for _, s := range b.Body.Stmts {
+					f.imports(s)
+				}
+			}
 		}
 	}
 }
@@ -927,7 +942,7 @@ func (p *parser) importDecl() Stmt {
 
 func (p *parser) constDecl(start int32, attrs []*Attr, pub bool) Stmt {
 	p.next()
-	d := &ConstDecl{Attrs: attrs, Pub: pub}
+	d := &ConstDecl{Attrs: attrs, Pub: pub, LParen: -1}
 	spec := func() {
 		from := p.pos()
 		s := &ConstSpec{Attrs: p.attrs()}
@@ -946,7 +961,7 @@ func (p *parser) constDecl(start int32, attrs []*Attr, pub bool) Stmt {
 		d.Specs = append(d.Specs, s)
 	}
 	if p.k() == LParen {
-		p.next()
+		d.LParen = p.next().Pos
 		p.list(RParen, spec)
 	} else {
 		spec()
@@ -990,7 +1005,7 @@ func (p *parser) list(end Kind, entry func()) {
 
 func (p *parser) globalDecl(start int32, attrs []*Attr) Stmt {
 	p.next()
-	d := &GlobalDecl{Attrs: attrs}
+	d := &GlobalDecl{Attrs: attrs, LParen: -1}
 	spec := func() {
 		p.attrs()
 		from := p.pos()
@@ -1004,6 +1019,7 @@ func (p *parser) globalDecl(start int32, attrs []*Attr) Stmt {
 		s.Lang = p.lang(&s.Name)
 		for p.k() == Dot && p.attached() {
 			p.next()
+			s.Lang = cmp.Or(s.Lang, s.Name.Name)
 			s.Name = p.name("variable name")
 		}
 		if !p.nl() && p.startsType() {
@@ -1019,7 +1035,7 @@ func (p *parser) globalDecl(start int32, attrs []*Attr) Stmt {
 		d.Specs = append(d.Specs, s)
 	}
 	if p.k() == LParen {
-		p.next()
+		d.LParen = p.next().Pos
 		p.list(RParen, func() {
 			if k := p.k(); k != Name && k != AttrOpen && !k.IsKeyword() {
 				p.forgive()
@@ -1037,8 +1053,8 @@ func (p *parser) globalDecl(start int32, attrs []*Attr) Stmt {
 
 // attrsInline parses the attributes that follow a field on its line.
 func (p *parser) attrsInline() []*Attr {
-	if p.k() == AttrOpen && !p.nl() {
-		return p.attrs()
+	if p.k() == AttrOpen {
+		return p.fieldAttrs()
 	}
 	return nil
 }
@@ -1053,6 +1069,7 @@ func (p *parser) enumDecl(start int32, attrs []*Attr, pub bool) Stmt {
 	if p.got(KwAs) && p.k() != LBrace {
 		d.Base = p.typ()
 	}
+	d.LBrace = p.pos()
 	if !p.begins() {
 		d.Span = p.span(start)
 		return d
@@ -1206,6 +1223,7 @@ func (p *parser) structDecl(start int32, attrs []*Attr, pub, isType bool) *Struc
 			}
 		}
 	}
+	d.LBrace = p.pos()
 	if p.k() == LBrace || isType {
 		p.opens()
 		d.Fields, _ = p.fields(false, isType)
@@ -1518,6 +1536,7 @@ func (p *parser) interfaceDecl(start int32, attrs []*Attr, pub bool) Stmt {
 	d.Lang = p.lang(&d.Name)
 	p.longName(d.Name)
 	d.TypeParams, d.Constraints = p.typeParams()
+	d.LBrace = p.pos()
 	if p.begins() {
 		fields, methods := p.fields(true, true)
 		d.Methods = methods
@@ -1686,7 +1705,7 @@ func (p *parser) fnDecl(start int32, attrs []*Attr, pub bool) *FnDecl {
 			if p.k() == RParen || p.k() == EOF || p.k() == LBrace || p.k() == RBrace || p.startsDecl() {
 				p.unexpected("a receiver")
 			} else {
-				d.Receiver = p.param(false)
+				d.Receiver = p.param(false, true)
 			}
 		})
 		p.mark(RParen)
@@ -1838,7 +1857,7 @@ func (p *parser) signature(d *FnDecl, method bool) {
 		p.unexpected("`(`")
 		return
 	}
-	d.Params = p.params(d.Lang == "", method)
+	d.Params = p.params(d.Lang == "", method, true)
 	if p.k() == LBrack && !p.nl() && p.peek(1).NL && !p.typeAfterBrackets(0) {
 		p.unexpected("`{`")
 	}
@@ -1879,7 +1898,8 @@ func (p *parser) result() Expr {
 // params parses `(a, b int, c string)`. The parameters have names for sure if it is
 // named: otherwise `(int, b string)` begins with a type. V only asks for the commas before
 // the names of those of functions, not in types nor in the methods of interfaces.
-func (p *parser) params(named, isType bool) (out []*Param) {
+// In a declaration `thread int` is a parameter called `thread`.
+func (p *parser) params(named, isType, decl bool) (out []*Param) {
 	if p.k() == LParen && p.peek(1).Kind == LParen && (p.closing(0) < 0 || isType && p.namesParam(2)) { // V takes one more
 		p.skip()
 	}
@@ -1919,7 +1939,7 @@ func (p *parser) params(named, isType bool) (out []*Param) {
 				p.got(Comma)
 				continue
 			}
-			q := p.param(isType)
+			q := p.param(isType, decl)
 			out = append(out, q)
 			if !p.got(Comma) && p.k() == Name && !p.nl() && !isType && (named || q.Name != nil) {
 				p.unexpected("`,` or `)`")
@@ -1969,7 +1989,7 @@ var basicTypes = map[string]bool{
 	"chan": true, "thread": true, "uint": true, "i128": true, "u128": true,
 }
 
-func (p *parser) param(isType bool) *Param {
+func (p *parser) param(isType, decl bool) *Param {
 	from := p.pos()
 	q := &Param{}
 	for {
@@ -1986,6 +2006,9 @@ func (p *parser) param(isType bool) *Param {
 				break
 			}
 			q.Mut = q.Mut || k != KwVolatile
+			if k == KwShared || k == KwAtomic {
+				q.Kind = k
+			}
 			p.next()
 			continue
 		}
@@ -2018,7 +2041,7 @@ func (p *parser) param(isType bool) *Param {
 		case n.Kind == LBrack && n.Pos == t.End:
 			named = false
 		case s == "chan" && n.Kind != KwFn, s == "thread" && !q.Mut:
-			named = false
+			named = decl
 		}
 	}
 	if named {
@@ -2124,7 +2147,7 @@ func (p *parser) anyType() Expr {
 		}
 		t := &FnType{}
 		if p.k() == LParen {
-			t.Params = p.params(false, true)
+			t.Params = p.params(false, true, false)
 			for _, q := range t.Params {
 				if x, ok := q.Type.(*PrefixType); ok && x.Op == Ellipsis && strings.HasPrefix(p.src[q.P:], "mut") {
 					p.errorAt(q.P, q.E, notMut)
@@ -2140,7 +2163,7 @@ func (p *parser) anyType() Expr {
 			return p.missingExpr()
 		}
 		d := p.structDecl(start, nil, false, true)
-		return &StructType{exprNode{d.Span}, d}
+		return &StructType{exprNode{d.Span}, d, d.Union}
 	case Dollar:
 		if p.inField { // V does not know them here
 			return p.missingExpr()
@@ -2198,7 +2221,7 @@ func (p *parser) anyType() Expr {
 		return &ChanType{exprNode{p.span(start)}, nil, id.Name == "thread"}
 	}
 	if p.k() == LBrace && p.attached() && p.peek(1).Kind == Name && p.text(p.peek(1)) == "packed" {
-		p.skipBraces() // u7{packed: true}
+		p.skipBraces(nil) // u7{packed: true}
 	}
 	if basicTypes[id.Name] && p.k() == LBrack { // [2]int[1, 2]
 		return id
@@ -2807,25 +2830,60 @@ func (p *parser) asmStmt() Stmt {
 	for !p.nl() && p.k() != LBrace && p.k() != EOF {
 		p.next()
 	}
-	p.skipBraces()
-	return &Asm{stmtNode{p.span(start)}}
+	s := &Asm{}
+	part := 0 // the code, what it writes, what it reads, and what it spoils
+	var code []*Ident
+	named := map[string]bool{}
+	s.Body, _ = p.skipBraces(func() bool {
+		switch {
+		case p.k() == Semi:
+			part++
+		case p.k() == Name && part == 0:
+			code = append(code, p.ident())
+			return true
+		case p.k() == LParen && (part == 1 || part == 2):
+			p.next()
+			if p.k() == RParen {
+				return false
+			}
+			p.within(func() { s.Args = append(s.Args, p.expr(precLowest)) })
+			if id, ok := s.Args[len(s.Args)-1].(*Ident); ok && p.peek(1).Kind != KwAs {
+				named[id.Name] = true
+			}
+			return true
+		}
+		return false
+	})
+	s.Names = slices.DeleteFunc(code, func(id *Ident) bool { return !named[id.Name] })
+	s.Span = p.span(start)
+	return s
 }
 
-// skipBraces skips a balanced { ... } whose contents are not V.
-func (p *parser) skipBraces() Span {
+// skipBraces skips a balanced { ... } whose contents are not V. take is called before
+// each token that is not in other braces, and tells if it has gone past it. It returns
+// where they are, and where those inside of them are.
+func (p *parser) skipBraces(take func() bool) (all Span, inside []Span) {
 	start := p.pos()
 	if !p.want(LBrace) {
-		return Span{start, start}
+		return Span{start, start}, nil
 	}
-	for depth := 1; depth > 0 && p.k() != EOF && !p.startsDecl(); p.next() {
-		switch p.k() {
+	open := []int32{start}
+	for len(open) > 0 && p.k() != EOF && !p.startsDecl() {
+		if len(open) == 1 && take != nil && take() {
+			continue
+		}
+		switch t := p.next(); t.Kind {
 		case LBrace:
-			depth++
+			open = append(open, t.Pos)
 		case RBrace:
-			depth--
+			last := len(open) - 1
+			if last > 0 {
+				inside = append(inside, Span{open[last], t.End})
+			}
+			open = open[:last]
 		}
 	}
-	return p.span(start)
+	return p.span(start), inside
 }
 
 // checkDirective looks at a line such as `#flag -lm`.

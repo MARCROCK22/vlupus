@@ -89,7 +89,7 @@ func fixed(kind ItemKind, detail string, words ...string) *shelf {
 // maker makes items the way the code of a package writes their types.
 type maker struct {
 	world *sema.World
-	from  string // the key of that package
+	from  *sema.Package
 }
 
 type (
@@ -109,7 +109,7 @@ type (
 
 // names returns the shelf of the top-level names of a package.
 func (m maker) names(p *sema.Package) *shelf {
-	return m.world.Keep(packageKey{p, m.from, false}, func() any {
+	return m.world.Keep(packageKey{p, m.from.Key, false}, func() any {
 		return m.objects(p.Keep(namesKey{}, func() any {
 			var objs []*sema.Object
 			p.Names(func(o *sema.Object) { objs = append(objs, o) })
@@ -120,7 +120,7 @@ func (m maker) names(p *sema.Package) *shelf {
 
 // cNames returns the shelf of what a package declares of C.
 func (m maker) cNames(p *sema.Package) *shelf {
-	return m.world.Keep(packageKey{p, m.from, true}, func() any {
+	return m.world.Keep(packageKey{p, m.from.Key, true}, func() any {
 		return m.objects(p.Keep(cKey{}, func() any {
 			var objs []*sema.Object
 			p.CNames(func(o *sema.Object) { objs = append(objs, o) })

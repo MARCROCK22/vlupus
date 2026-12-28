@@ -51,8 +51,8 @@ func (f *doubtful) with(list []*doubt) *doubtful {
 	return &c
 }
 
-// program is what V checks at once.
-type program struct {
+// trial is what V checks at once.
+type trial struct {
 	v      compiler
 	s      *cache.Snapshot
 	key    string
@@ -69,7 +69,7 @@ type program struct {
 func (j *changer) ask() error {
 	cfg := project.Detect(j.c.root)
 	s := cache.New(cfg)
-	programs := map[string]*program{}
+	programs := map[string]*trial{}
 	for _, f := range j.doubts {
 		_, pkg, _ := s.PackageOf(f.path)
 		if pkg == nil {
@@ -83,12 +83,12 @@ func (j *changer) ask() error {
 		}
 		key := fmt.Sprint(pkg.Key, t)
 		if programs[key] == nil {
-			programs[key] = &program{s: s, key: pkg.Key, target: t, looks: map[syntax.Stmt]bool{}, values: map[syntax.Stmt]bool{}, always: map[said]bool{}}
+			programs[key] = &trial{s: s, key: pkg.Key, target: t, looks: map[syntax.Stmt]bool{}, values: map[syntax.Stmt]bool{}, always: map[said]bool{}}
 		}
 		programs[key].files = append(programs[key].files, f)
 	}
 	start := time.Now()
-	work := make(chan *program)
+	work := make(chan *trial)
 	var wg sync.WaitGroup
 	for i := range runtime.GOMAXPROCS(0) {
 		at := fmt.Sprintf("%s-copy%d", j.c.root, i)
@@ -129,7 +129,7 @@ func drop(files []*doubtful, gone func(x *doubt) bool) (left []*doubtful) {
 }
 
 // program judges the doubts in a program.
-func (j *changer) program(p *program) {
+func (j *changer) program(p *trial) {
 	var sound []*doubtful // an error of syntax may hide others
 	for _, f := range p.files {
 		sound = append(sound, f.with(slices.Clone(f.list)))
@@ -199,7 +199,7 @@ func unchanged(files []*doubtful) (out []*doubtful) {
 
 // control lets V check the declarations without the changes, to know which ones it looks at,
 // and does not refuse only because there are two.
-func (j *changer) control(p *program) {
+func (j *changer) control(p *trial) {
 	files := unchanged(p.files)
 	for again := true; again; {
 		again = false
@@ -228,7 +228,7 @@ func (j *changer) control(p *program) {
 }
 
 // hear lets vlupus check the files with their copies, and leaves in each what it says.
-func (p *program) hear(files []*doubtful) {
+func (p *trial) hear(files []*doubtful) {
 	texts := map[string]string{}
 	for _, f := range files {
 		texts[f.path] = f.write()
@@ -250,7 +250,7 @@ func (p *program) hear(files []*doubtful) {
 
 // look lets V check the files with their copies. It returns what V says first about each
 // one, and about other places.
-func (j *changer) look(p *program, files []*doubtful) (says map[*doubt]string, elsewhere []said) {
+func (j *changer) look(p *trial, files []*doubtful) (says map[*doubt]string, elsewhere []said) {
 	inCopy := func(path string) string { return p.v.root + strings.TrimPrefix(path, j.c.root) }
 	says = map[*doubt]string{}
 	at := map[string]*doubtful{}
@@ -287,7 +287,7 @@ func (j *changer) look(p *program, files []*doubtful) (says map[*doubt]string, e
 
 // decide asks V about the doubts in some files, without those that it refuses, until it says
 // nothing more. If it is about another place, it is because of one of those that are left.
-func (j *changer) decide(p *program, files []*doubtful) {
+func (j *changer) decide(p *trial, files []*doubtful) {
 	for round := 0; ; round++ {
 		n := 0
 		for _, f := range files {
@@ -348,7 +348,7 @@ func halves(files []*doubtful, n int) (one, other []*doubtful) {
 	return one, other
 }
 
-func (j *changer) accepted(p *program, x *doubt) {
+func (j *changer) accepted(p *trial, x *doubt) {
 	unused := ""
 	switch x.d.(type) {
 	case *syntax.StructDecl:
@@ -372,7 +372,7 @@ func (j *changer) accepted(p *program, x *doubt) {
 
 // unread tells which of the changes that vlupus refuses are in a block that V does not look
 // into: it says nothing of what is planted there.
-func (j *changer) unread(p *program, files []*doubtful) map[*doubt]bool {
+func (j *changer) unread(p *trial, files []*doubtful) map[*doubt]bool {
 	var asked []*doubtful
 	for _, f := range files {
 		c := f.with(nil)

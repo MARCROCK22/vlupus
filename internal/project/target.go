@@ -4,6 +4,7 @@
 package project
 
 import (
+	"iter"
 	"runtime"
 	"slices"
 	"strings"
@@ -15,6 +16,15 @@ type Target struct {
 	OS, Arch string
 	// Define is the flag given with -d, for files such as `log_d_trace.v`.
 	Define string
+	// usual tells that there is no other flag.
+	usual bool
+}
+
+// Usual returns the platform without the flags that nobody asked for, of which t says that
+// they may be there.
+func (t Target) Usual() Target {
+	t.usual = true
+	return t
 }
 
 // Host is the platform the server runs on, in V's spelling.
@@ -119,11 +129,16 @@ func (t Target) Sources(names []string) []string {
 	var out []string
 	var specific map[string]bool // bases that have a file for this very platform
 	general := false             // there are files for the other platforms
+	// V builds its module builtin with a flag that nobody else sees, and without map.v.
+	builtin := slices.Contains(names, "map_d_v3_backend.v")
 	for _, n := range names {
 		if !strings.HasSuffix(n, ".v") || strings.HasSuffix(n, ".js.v") || strings.HasSuffix(n, ".wasm.v") || IsTest(n) || !t.fits(n) {
 			continue
 		}
-		if d, absent := define(n); d != "" && (d == t.Define || d == "gcboehm") == absent { // the usual garbage collector
+		if d, absent := define(n); d != "" && (d == t.Define || collector[d] || builtin && d == "v3_backend") == absent {
+			continue
+		}
+		if builtin && n == "map.v" {
 			continue
 		}
 		switch base, suffix := platformBase(n); suffix {
@@ -146,6 +161,10 @@ func (t Target) Sources(names []string) []string {
 		return suffix == "default" && specific[base]
 	})
 }
+
+// collector has the flags of the garbage collector that programs have if they do not say
+// another thing.
+var collector = map[string]bool{"gcboehm": true, "gcboehm_full": true, "gcboehm_opt": true}
 
 // platformBase splits `term_nix.c.v` into `term` and `nix`.
 func platformBase(name string) (base, suffix string) {
@@ -171,19 +190,27 @@ func (t Target) For(name string) Target {
 	if t.fits(name) {
 		return t
 	}
-	for _, os := range append([]string{t.OS, "linux", "macos", "windows", "android", "termux", "ios", "solaris",
-		"qnx", "haiku", "serenity", "vinix", "wasm32_emscripten"}, bsds...) {
-		if c := (Target{os, t.Arch, t.Define}); c.fits(name) {
+	for c := range t.Others() {
+		if c.fits(name) {
 			return c
-		}
-		for _, arch := range []string{"amd64", "arm64", "i386", "arm32", "rv64", "rv32", "ppc64le", "ppc64", "ppc",
-			"s390x", "loongarch64", "mips64le", "mips64", "sparc64", "wasm32"} {
-			if c := (Target{os, arch, t.Define}); c.fits(name) {
-				return c
-			}
 		}
 	}
 	return t
+}
+
+// Others goes over the platforms there are, the nearest to t first.
+func (t Target) Others() iter.Seq[Target] {
+	return func(yield func(Target) bool) {
+		for _, os := range append([]string{t.OS, "linux", "macos", "windows", "android", "termux", "ios", "solaris",
+			"qnx", "haiku", "serenity", "vinix", "wasm32_emscripten"}, bsds...) {
+			for _, arch := range []string{t.Arch, "amd64", "arm64", "i386", "arm32", "rv64", "rv32", "ppc64le", "ppc64", "ppc",
+				"s390x", "loongarch64", "mips64le", "mips64", "sparc64", "wasm32"} {
+				if !yield(Target{OS: os, Arch: arch, Define: t.Define}) {
+					return
+				}
+			}
+		}
+	}
 }
 
 // Truth is the value of a compile-time condition.
@@ -217,7 +244,14 @@ func (t Target) Flag(name string) Truth {
 		return truth(!slices.Contains([]string{"i386", "arm32", "rv32", "ppc", "wasm32"}, t.Arch))
 	case "x32":
 		return truth(slices.Contains([]string{"i386", "arm32", "rv32", "ppc", "wasm32"}, t.Arch))
-	case "js", "js_node", "js_browser", "js_freestanding", "wasm", "native", "freestanding":
+	case "freestanding":
+		return truth(t.Define == name) // for a file that is only for that
+	case "native":
+		if t.Define != "freestanding" {
+			return No
+		}
+		return Maybe
+	case "js", "js_node", "js_browser", "js_freestanding", "wasm":
 		return No
 	}
 	if arch, ok := archAliases[name]; ok {
@@ -228,8 +262,11 @@ func (t Target) Flag(name string) Truth {
 
 // Defined evaluates `$if name ?`.
 func (t Target) Defined(name string) Truth {
-	if name == t.Define {
+	switch {
+	case name == t.Define:
 		return Yes
+	case t.usual:
+		return truth(collector[name])
 	}
 	return Maybe
 }

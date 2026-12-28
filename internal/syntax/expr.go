@@ -828,7 +828,7 @@ func (p *parser) anyUnary() Expr {
 			}
 			if p.anonStructValue(first) {
 				t := p.next()
-				return p.structLit(&StructType{exprNode: exprNode{Span{t.Pos, t.End}}})
+				return p.structLit(&StructType{exprNode: exprNode{Span{t.Pos, t.End}}, Union: t.Kind == KwUnion})
 			}
 			return p.typeExpr(p.typ())
 		}
@@ -916,13 +916,12 @@ func (p *parser) pointerCast() Expr {
 		n++
 	}
 	name := p.peek(n)
+	ofC := false
 	if q := p.peek(n + 2); name.Kind == Name && p.peek(n+1).Kind == Dot && q.Kind == Name {
-		if s := p.text(name); s == "C" || s == "JS" { // may be a function as well
-			return nil
-		}
+		ofC = p.text(name) == "C"
 		name = q
 	}
-	if s := p.text(name); name.Kind != Name || !basicTypes[s] && !isTypeName(s) {
+	if s := p.text(name); name.Kind != Name || !basicTypes[s] && !isTypeName(s) && !ofC {
 		return nil
 	}
 	i, errs := p.i, len(p.errs)
@@ -936,16 +935,14 @@ func (p *parser) pointerCast() Expr {
 	return p.call(t)
 }
 
-// anonStructValue tells the literal `struct { a: 1 }` from the type `struct { a int }`, by
-// what is in the braces, which begins with the token first.
+// anonStructValue tells the literals `struct { a: 1 }` and `struct {}` from the type
+// `struct { a int }`, by what is in the braces, which begins with the token first.
 func (p *parser) anonStructValue(first int) bool {
 	a, b := p.peek(first), p.peek(first+1)
 	switch a.Kind {
-	case RBrace:
-		return false
 	case Name:
 		return b.Kind == Colon || b.Kind == Comma || b.Kind == LParen || b.Kind == RBrace && !isTypeName(p.text(a)) || b.Kind == LBrace
-	case Number, String, Rune, KwTrue, KwFalse, Minus, Ellipsis, LBrack:
+	case Number, String, Rune, KwTrue, KwFalse, Minus, Ellipsis, LBrack, RBrace:
 		return true
 	}
 	return a.Kind.IsKeyword() && b.Kind == Colon && a.Kind != KwMut && a.Kind != KwPub && a.Kind != KwGlobal
@@ -987,7 +984,7 @@ func (p *parser) nameExpr() Expr {
 			s := &Sql{}
 			p.withHeader(strictHeader, func() { s.DB = p.expr(precLowest) })
 			from := p.i
-			s.Body = p.skipBraces()
+			s.Body, s.Blocks = p.skipBraces(func() bool { return p.sqlWord(s) })
 			for _, t := range p.toks[from:p.i] {
 				if t.Kind == Amp {
 					p.errorAt(t.Pos, t.End, "in `sql` the conditions are joined with `&&`")
@@ -998,6 +995,55 @@ func (p *parser) nameExpr() Expr {
 		}
 	}
 	return p.ident()
+}
+
+// sqlWord takes the type that follows the current word of a sql block, if one does.
+func (p *parser) sqlWord(s *Sql) bool {
+	word, last := p.text(p.tok()), p.toks[p.i-1]
+	first := p.nl() || last.Kind == LBrace || last.Kind == Semi || p.text(last) == "dynamic"
+	switch word {
+	case "select", "create", "drop", "insert", "upsert", "delete", "update":
+		if !first {
+			return false
+		}
+		s.Verb, s.Rows, s.Column = word, nil, ""
+	case "from", "into", "table", "join":
+		first = false
+	default:
+		// Height.small, or User.id where there are several tables
+		if p.k() == Name && word[0] >= 'A' && word[0] <= 'Z' && p.peek(1).Kind == Dot && p.peek(2).Kind == Name {
+			id := p.ident()
+			p.next()
+			sel := p.ident()
+			s.Names = append(s.Names, &Selector{exprNode{p.span(id.P)}, id, sel})
+			return true
+		}
+		return false
+	}
+	p.next()
+	switch {
+	case word == "select":
+		if p.text(p.tok()) == "distinct" {
+			p.next()
+		}
+		switch next := p.text(p.tok()); next {
+		case "count", "sum", "avg", "min", "max":
+			s.Verb = next
+			if p.peek(1).Kind == LParen && p.peek(2).Kind == Name {
+				s.Column = p.text(p.peek(2))
+			}
+		}
+	case !first || word == "update":
+		if p.k() != Name {
+			break
+		}
+		t := p.typ()
+		s.Tables = append(s.Tables, t)
+		if word == "from" && s.Rows == nil {
+			s.Rows = t
+		}
+	}
+	return true
 }
 
 func (p *parser) sqlFollows() bool {
@@ -1306,7 +1352,7 @@ func (p *parser) fnLit() Expr {
 		f.Span = p.span(start)
 		return f
 	}
-	f.Params = p.params(false, false)
+	f.Params = p.params(false, false, false)
 	f.Ret = p.result()
 	if p.k() == LBrace && !p.nl() {
 		p.checkParams(f.Params, "")
