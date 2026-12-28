@@ -167,23 +167,41 @@ func (t *typist) now() *answers {
 	}
 }
 
-// edit makes some changes at once, which come in order.
+// edit makes some changes at once, which come in order. The editor tells the last one first
+// or, every other time, begins at the top, when each moves the places of the next ones.
 func (t *typist) edit(changes ...change) {
-	page := newPage(t.text)
 	type m = map[string]any
-	list := []m{}
-	for _, c := range slices.Backward(changes) { // so that each leaves the places of the others
-		list = append(list, m{"range": page.span(syntax.Span{P: int32(c.from), E: int32(c.to)}), "text": c.text})
-	}
+	before := newPage(t.text)
 	var b strings.Builder
 	at := 0
+	var starts []int // of each in the new text
 	for _, c := range changes {
 		b.WriteString(t.text[at:c.from])
+		starts = append(starts, b.Len())
 		b.WriteString(c.text)
 		at = c.to
 	}
 	b.WriteString(t.text[at:])
-	t.text = b.String()
+	after := newPage(b.String())
+	list := []m{}
+	for i, c := range changes {
+		where := before.span(syntax.Span{P: int32(c.from), E: int32(c.to)})
+		if t.version%2 == 0 {
+			// What is above is as in the new text already, and what goes away is not gone.
+			start := after.position(starts[i])
+			end := newPage(t.text[c.from:c.to]).position(c.to - c.from)
+			if end.Line == 0 {
+				end.Character += start.Character
+			}
+			end.Line += start.Line
+			where = lsp.Range{Start: start, End: end}
+		}
+		list = append(list, m{"range": where, "text": c.text})
+	}
+	if t.version%2 != 0 {
+		slices.Reverse(list)
+	}
+	t.text = after.src
 	t.version++
 	t.e.tell("textDocument/didChange", m{"textDocument": m{"uri": t.uri, "version": t.version}, "contentChanges": list})
 }
