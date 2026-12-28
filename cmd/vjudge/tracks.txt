@@ -6,7 +6,7 @@ names 4
 tokens 2
 actions-implement 3
 actions-format 2
-actions-fix 4
+actions-fix 16
 actions-types 2
 errors 4
 errors-edited 16
