@@ -11,7 +11,8 @@ import v.pref
 
 fn main() {
 	text := os.read_file(os.args[1])!
-	prefs := pref.new_preferences()
+	mut prefs := pref.new_preferences()
+	prefs.preserve_comptime_conditionals = true // or it does not read the code for others
 	mut at := 0
 	for at < text.len {
 		from := text.index_after('\n', at) or { break } + 1
