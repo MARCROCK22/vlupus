@@ -14,7 +14,6 @@ import (
 	"strings"
 	"syscall"
 	"time"
-	"unsafe"
 )
 
 const ways = 8
@@ -26,13 +25,13 @@ func main() {
 		serve(way, size)
 		return
 	}
-	names := []string{"copy", "copy, 1M pipe", "3 writes", "3 writes, 1M pipe", "writev, 1M pipe", "writev", "copy, 256K pipe", "copy, waits 100 us awake"}
+	names := []string{"copy", "60K rest }", "60K rest 16K}", "copy, 64K each", "60K 64K.. }", "16K rest 16K}", "16K 32K.. }", "4K rest 16K}"}
 	fmt.Print("| bytes |")
 	for _, n := range names {
 		fmt.Printf(" %s |", n)
 	}
 	fmt.Println()
-	for _, size := range []int{300, 1000, 40000} {
+	for _, size := range []int{40000, 67500, 212000, 470000} {
 		all := make([][]float64, ways)
 		for range 5 {
 			for w := range ways {
@@ -111,26 +110,12 @@ func serve(way, size int) {
 		raw = append(append(raw, ','), item...)
 	}
 	raw = append(raw, ']')
-	pipe := map[int]uintptr{1: 1 << 20, 3: 1 << 20, 4: 1 << 20, 6: 1 << 18}[way]
-	if pipe > 0 {
-		if _, _, e := syscall.Syscall(syscall.SYS_FCNTL, 1, 1031, pipe); e != 0 {
-			fmt.Fprintln(os.Stderr, "no pipe", e)
-		}
+	if _, _, e := syscall.Syscall(syscall.SYS_FCNTL, 1, 1031, 1<<20); e != 0 {
+		fmt.Fprintln(os.Stderr, "no pipe", e)
 	}
 	r := bufio.NewReaderSize(os.Stdin, 1<<16)
 	var buf []byte
 	for id := 0; ; id++ {
-		if way == 7 {
-			p := struct {
-				fd              int32
-				events, revents int16
-			}{0, 1, 0}
-			for from := time.Now(); time.Since(from) < 100*time.Microsecond; {
-				if n, _, _ := syscall.Syscall(syscall.SYS_POLL, uintptr(unsafe.Pointer(&p)), 1, 0); n == 1 {
-					break
-				}
-			}
-		}
 		line, err := r.ReadSlice('\n')
 		if err != nil {
 			return
@@ -141,40 +126,32 @@ func serve(way, size int) {
 		io.ReadFull(r, body)
 		prefix := fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"result":`, id)
 		buf = append(buf[:0], fmt.Sprintf("Content-Length: %d\r\n\r\n%s", len(prefix)+len(raw)+1, prefix)...)
-		switch way {
-		case 0, 1, 6, 7:
+		const all = 1 << 30
+		first := []int{all, 60 << 10, 60 << 10, all, 60 << 10, 16 << 10, 16 << 10, 4 << 10}[way]
+		chunk := []int{all, all, all, 64 << 10, 64 << 10, all, 32 << 10, all}[way]
+		last := []int{0, 0, 16 << 10, 0, 1, 16 << 10, 1, 16 << 10}[way]
+		if first >= len(raw) {
 			buf = append(append(buf, raw...), '}')
-			os.Stdout.Write(buf)
-		case 2, 3:
-			first := min(len(raw), 1<<16-len(buf))
-			buf = append(buf, raw[:first]...)
-			if first == len(raw) {
-				os.Stdout.Write(append(buf, '}'))
-				break
+			for b := buf; len(b) > 0; {
+				n := min(chunk, len(b))
+				os.Stdout.Write(b[:n])
+				b = b[n:]
 			}
-			os.Stdout.Write(buf)
-			os.Stdout.Write(raw[first:])
-			os.Stdout.Write([]byte{'}'})
-		default:
-			end := []byte{'}'}
-			parts := [][]byte{buf, raw, end}
-			for len(parts) > 0 {
-				var vec [3]syscall.Iovec
-				for i, p := range parts {
-					vec[i] = syscall.Iovec{Base: &p[0], Len: uint64(len(p))}
-				}
-				n, _, e := syscall.Syscall(syscall.SYS_WRITEV, 1, uintptr(unsafe.Pointer(&vec)), uintptr(len(parts)))
-				if e != 0 {
-					panic(e)
-				}
-				for n > 0 && n >= uintptr(len(parts[0])) {
-					n -= uintptr(len(parts[0]))
-					parts = parts[1:]
-				}
-				if n > 0 {
-					parts[0] = parts[0][n:]
-				}
-			}
+			continue
 		}
+		buf = append(buf, raw[:first]...)
+		os.Stdout.Write(buf)
+		rest := raw[first:]
+		for len(rest) > max(last, 1) && len(rest) > chunk || last > 1 && len(rest) > last {
+			n := min(chunk, len(rest)-last)
+			os.Stdout.Write(rest[:n])
+			rest = rest[n:]
+		}
+		if way == 1 {
+			os.Stdout.Write(rest)
+			rest = nil
+		}
+		buf = append(append(buf[:0], rest...), '}')
+		os.Stdout.Write(buf)
 	}
 }

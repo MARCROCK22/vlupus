@@ -90,14 +90,10 @@ jobs:
         env:
           B: ${{ runner.temp }}
           VROOT: ${{ runner.temp }}/v
-          SERVERS: before now rival spawn buffer noclock
+          SERVERS: before now rival
           MODES: ${{ matrix.modes }}
         run: |
-          for v in spawn buffer noclock; do
-            mkdir "$B/srv/$v"
-            CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X github.com/MARCROCK22/vlupus/internal/server.variant=$v -X github.com/MARCROCK22/vlupus/internal/lsp.variant=$v" -o "$B/srv/$v/" .
-          done
-          sh bench/scripts/compare.sh ${{ matrix.modes == 'ask' && 7 || 3 }} ${{ matrix.project }}
+          sh bench/scripts/compare.sh ${{ matrix.modes == 'ask' && 5 || 3 }} ${{ matrix.project }}
           cd "$B/run" && python3 "$GITHUB_WORKSPACE/bench/scripts/table.py" before now rival >results/table.md
       - uses: actions/upload-artifact@v7
         with:
@@ -129,6 +125,8 @@ jobs:
           go-version-file: go.mod
           cache: false
       - run: sh bench/scripts/setup.sh "$RUNNER_TEMP" ${{ matrix.project }}
+      - name: Transport
+        run: cd bench && go build -o "$RUNNER_TEMP/transport" ./transport && "$RUNNER_TEMP/transport"
       - name: Profile
         run: |
           export VROOT=$RUNNER_TEMP/v
