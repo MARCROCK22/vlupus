@@ -17,7 +17,7 @@ import (
 	"unsafe"
 )
 
-const ways = 7
+const ways = 8
 
 func main() {
 	if len(os.Args) > 2 {
@@ -26,13 +26,13 @@ func main() {
 		serve(way, size)
 		return
 	}
-	names := []string{"copy", "copy, 1M pipe", "3 writes", "3 writes, 1M pipe", "writev, 1M pipe", "writev", "copy, 256K pipe"}
+	names := []string{"copy", "copy, 1M pipe", "3 writes", "3 writes, 1M pipe", "writev, 1M pipe", "writev", "copy, 256K pipe", "copy, waits 100 us awake"}
 	fmt.Print("| bytes |")
 	for _, n := range names {
 		fmt.Printf(" %s |", n)
 	}
 	fmt.Println()
-	for _, size := range []int{300, 22000, 40000, 67000, 212000, 470000} {
+	for _, size := range []int{300, 1000, 40000} {
 		all := make([][]float64, ways)
 		for range 5 {
 			for w := range ways {
@@ -120,6 +120,17 @@ func serve(way, size int) {
 	r := bufio.NewReaderSize(os.Stdin, 1<<16)
 	var buf []byte
 	for id := 0; ; id++ {
+		if way == 7 {
+			p := struct {
+				fd              int32
+				events, revents int16
+			}{0, 1, 0}
+			for from := time.Now(); time.Since(from) < 100*time.Microsecond; {
+				if n, _, _ := syscall.Syscall(syscall.SYS_POLL, uintptr(unsafe.Pointer(&p)), 1, 0); n == 1 {
+					break
+				}
+			}
+		}
 		line, err := r.ReadSlice('\n')
 		if err != nil {
 			return
@@ -131,7 +142,7 @@ func serve(way, size int) {
 		prefix := fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"result":`, id)
 		buf = append(buf[:0], fmt.Sprintf("Content-Length: %d\r\n\r\n%s", len(prefix)+len(raw)+1, prefix)...)
 		switch way {
-		case 0, 1, 6:
+		case 0, 1, 6, 7:
 			buf = append(append(buf, raw...), '}')
 			os.Stdout.Write(buf)
 		case 2, 3:
