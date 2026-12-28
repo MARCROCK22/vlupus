@@ -450,7 +450,9 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 			continue
 		}
 		if id, ok := s.Lhs[i].(*syntax.Ident); ok && id.Name == "_" {
-			c.mustHandle(r, rt)
+			if t, ok := rt.(*Result); ok { // V lets it be
+				c.dropped(r, t)
+			}
 			continue
 		}
 		switch s.Op {

@@ -1225,3 +1225,21 @@ struct Aa {
 fn main() {
 	println(Aa{a: 1, a: 2})
 }
+-- embedded_default.v --
+struct Payload {
+	size int
+}
+
+type PayloadRef = &Payload
+
+const empty_payload = &Payload{}
+
+struct Box {
+	PayloadRef = empty_payload
+	name string
+}
+
+fn main() {
+	box := Box{}
+	println('${box.size} ${box.name}')
+}

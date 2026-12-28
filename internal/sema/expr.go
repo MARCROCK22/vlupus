@@ -825,7 +825,7 @@ func (c *checker) orExpr(x *syntax.OrExpr, used bool) Type {
 	if _, isMatch := x.X.(*syntax.Match); isMatch {
 		return inner // the block handles the value that is matched
 	}
-	if !ends && known(inner) && !isVoid(inner) && !c.isVoidish(x.X) && bt == Void {
+	if !ends && known(inner) && !isVoid(inner) && !c.isVoidish(x.X) && bt == Void && x != c.last && !endsEmpty(x.Body) {
 		c.errorf(x.Body, "or-value", "this `or` block must end with a value of type `"+c.fmt(settle(inner))+"`, or leave with `return`, `continue`, `break` or `panic()`")
 	}
 	if !ends && inner != nil && inner != Void && bt != nil && len(x.Body.Stmts) > 0 {
@@ -839,10 +839,25 @@ func (c *checker) orExpr(x *syntax.OrExpr, used bool) Type {
 	return inner
 }
 
-// isVoidish reports whether x may well not be used for its value.
+// isVoidish reports whether x may well not be used for its value, or V does not ask for another
+// one, as for what a channel gives.
 func (c *checker) isVoidish(x syntax.Expr) bool {
+	if u, ok := x.(*syntax.Unary); ok {
+		return u.Op == syntax.Arrow
+	}
 	call, ok := x.(*syntax.Call)
 	return ok && isInsert(call)
+}
+
+// endsEmpty reports whether other statements and then a block without any are what is in b. V
+// says nothing of the value that it does not give.
+func endsEmpty(b *syntax.Block) bool {
+	n := len(b.Stmts)
+	if n < 2 {
+		return false
+	}
+	last, ok := b.Stmts[n-1].(*syntax.Block)
+	return ok && len(last.Stmts) == 0
 }
 
 // isInsert reports whether x calls an array method that can fail when memory runs
@@ -1028,8 +1043,8 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 			}
 			continue
 		}
-		if r, ok := t.(*Result); ok && wanted == nil {
-			c.mustUnwrap(e, r)
+		if r, ok := t.(*Result); ok && (wanted == nil || c.assignable(wanted, r.Elem)) { // V lets it be
+			c.dropped(e, r)
 			t = r.Elem
 		}
 		switch {
@@ -1120,7 +1135,8 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 		}
 		inner := *o
 		inner.Type, inner.used, inner.captured, inner.Kind = t, true, true, ParamObj
-		inner.Mut = v.Mut || v.Kind == syntax.KwShared || v.Kind == syntax.KwAtomic
+		inner.Mut = v.Mut || v.Kind == syntax.KwShared || v.Kind == syntax.KwAtomic ||
+			slices.ContainsFunc(captures[:i], func(o *Object) bool { return o != nil && o.Name == inner.Name && o.Mut })
 		captures[i] = &inner
 	}
 	var f *Fn

@@ -140,6 +140,7 @@ type checker struct {
 	// generic method.
 	typeArgs *syntax.Index
 	callee   syntax.Expr          // what the call being typed calls
+	last     *syntax.OrExpr       // that ends the block being typed, and need not have a value
 	imports  []*syntax.ImportDecl // the ones that have been used
 	// diverged is set by a call to a function that never returns.
 	diverged  bool
@@ -964,6 +965,9 @@ func (c *checker) blockValue(b *syntax.Block, want Type) (t Type, ends bool) {
 		switch st := st.(type) {
 		case *syntax.ExprStmt:
 			c.diverged = false
+			if or, ok := st.X.(*syntax.OrExpr); ok {
+				c.last = or
+			}
 			t = c.exprValued(st.X, want)
 			if c.diverged || c.terminatesExpr(st.X) {
 				return nil, true
