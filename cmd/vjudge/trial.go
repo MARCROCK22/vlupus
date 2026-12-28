@@ -348,7 +348,7 @@ func (t *tester) compare(x *trial) {
 		}
 		found := now.found
 		if i == 0 && now.unused[fmt.Sprint(t.v.in(t.c, x.path), ":", x.unused)] {
-			x.agreed = true
+			x.says, x.agreed = "", true
 			return
 		}
 		if len(found) == 0 && !now.checked {
