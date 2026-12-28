@@ -504,7 +504,7 @@ func overElements(sel *syntax.Selector, x *syntax.Call, recv Type) (elem Type, o
 	default:
 		return nil, false
 	}
-	if len(x.Args) != 1 || x.Args[0].Name != nil {
+	if len(x.Args) == 0 || x.Args[0].Name != nil {
 		return nil, false
 	}
 	switch sel.Sel.Name {
@@ -593,6 +593,12 @@ func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Me
 	}
 	at := c.value(arg, w)
 	c.close(s)
+	if len(x.Args) > 1 {
+		for _, a := range x.Args[1:] {
+			c.value(a.X, nil)
+		}
+		c.argCount(x, &Fn{Params: make([]Param, 1)}, calleeName(x), len(x.Args), false)
+	}
 	if f, ok := deref(c.under(at)).(*Fn); ok && f != nil && isFunction(arg) {
 		at = f.Ret
 	}

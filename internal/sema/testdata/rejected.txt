@@ -1224,6 +1224,11 @@ fn main() {
 	mut to := []u8{len: 2}
 	copy(to, [u8(1)]) // ERROR `copy` changes this argument, so pass it as `mut to`
 }
+-- map_arguments.v --
+fn main() {
+	a := [1, 2].map(it, 3) // ERROR `map` expects 1 argument, got 2
+	println(a)
+}
 -- compared_unknown.v --
 fn main() {
 	x := nothing // ERROR undefined name `nothing`
