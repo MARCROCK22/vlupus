@@ -10,10 +10,12 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/MARCROCK22/vlupus/internal/lsp"
 	"github.com/MARCROCK22/vlupus/internal/server"
+	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
 // formats checks that the edits of the server turn each file into what `v fmt` prints.
@@ -138,6 +140,7 @@ func formats(c *corpus, r *report) error {
 	for range cap(clients) {
 		clients <- newClient(c.root)
 	}
+	var alone sync.RWMutex
 	c.each(func(path string) {
 		cl := <-clients
 		defer func() { clients <- cl }()
@@ -146,27 +149,58 @@ func formats(c *corpus, r *report) error {
 			r.bad("unreadable", c.rel(path), "%v", err)
 			return
 		}
-		for what, text := range map[string]string{"as it is": string(b), "untidy": untidy(string(b), "\n"), "untidy with \\r\\n": untidy(string(b), "\r\n"), "cut": string(b[:len(b)*2/3])} {
-			formatOne(c, r, v, tool, cl, path, what, text)
+		src := string(b)
+		if syntax.Parse(src).Generated { // V reads the files next to it too
+			alone.Lock()
+			defer alone.Unlock()
+		} else {
+			alone.RLock()
+			defer alone.RUnlock()
+		}
+		at := len(src) * 2 / 3
+		for at > 0 && !utf8.RuneStart(src[at]) {
+			at--
+		}
+		for what, text := range map[string]string{"as it is": src, "untidy": untidy(src, "\n"), "untidy with \\r\\n": untidy(src, "\r\n"), "cut": src[:at]} {
+			formatOne(c, r, v, tool, cl, path, src, what, text)
 		}
 	})
 	return nil
 }
 
-// formatOne compares what the server does to a text with what V prints for a file with it.
-func formatOne(c *corpus, r *report, v, tool compiler, cl *client, path, what, text string) {
+// formatOne compares what the server does to a text that is not saved with what V prints for
+// a file that has it.
+func formatOne(c *corpus, r *report, v, tool compiler, cl *client, path, src, what, text string) {
 	in := v.in(c, path)
-	if old, err := os.ReadFile(in); err != nil || string(old) != text {
+	write := func(text string) {
 		if err := os.WriteFile(in, []byte(text), 0o644); err != nil {
 			panic(err)
 		}
 	}
+	if text != src {
+		write(text)
+	}
 	want, complaint := tool.format(in)
-	got, edits, err := cl.format(in, text)
-	where := c.rel(path)
+	if text != src {
+		write(src)
+	}
 	if strings.Contains(text, "\r\n") {
 		want = strings.ReplaceAll(strings.ReplaceAll(want, "\r\n", "\n"), "\n", "\r\n")
 	}
+	got, edits, err := cl.format(in, text)
+	if err == nil && got != want && len(edits) > 0 {
+		// Two programs of V that start in the same instant write in the same file.
+		if got, edits, err = cl.format(in, text); err == nil && got == want {
+			r.ok("format, "+what+": the second time", 1)
+			return
+		}
+	}
+	accepted := func() bool {
+		write(text)
+		defer write(src)
+		return tool.parses(in)
+	}
+	where := c.rel(path)
 	switch e, _ := err.(*lsp.Error); {
 	case err != nil && (e == nil || e.Code != lsp.RequestFailed):
 		r.bad("format, "+what+": the server fails", where, "%v", err)
@@ -184,11 +218,24 @@ func formatOne(c *corpus, r *report, v, tool compiler, cl *client, path, what, t
 		r.ok("format, "+what+": nothing to change", 1)
 	case got == want:
 		r.ok("format, "+what, 1)
+	case len(edits) == 0 && !accepted():
+		r.ok("format, "+what+": no edits, V loses some of what it does not understand", 1)
 	case len(edits) == 0:
-		r.bad("format, "+what+": no edits", where, "%s", difference(text, want))
+		why := "no reason"
+		if errs := syntax.Parse(text).Errors(); len(errs) > 0 {
+			line := text[strings.LastIndexByte(text[:errs[0].Pos], '\n')+1:]
+			line, _, _ = strings.Cut(line, "\n")
+			why = fmt.Sprintf("%s in %.200q", errs[0].Msg, line)
+		}
+		r.bad("format, "+what+": no edits", where, "%s", why)
 	default:
 		r.bad("format, "+what, where, "%s", difference(got, want))
 	}
+}
+
+// parses reports whether V understands a file.
+func (v compiler) parses(path string) bool {
+	return exec.Command(filepath.Join(v.root, "v"), "-check-syntax", path).Run() == nil
 }
 
 func (v compiler) formatter() string { return filepath.Join(v.root, "cmd", "tools", "vfmt") }

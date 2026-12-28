@@ -1,1 +1,3 @@
 # A regular expression of "group<tab>place<tab>detail", a tab, and why it is not a fault of vlupus.
+\tvlib/v/gen/js/tests/js\.v\t	the formatter of V has the path of this test of its own as an exception
+V formats what the server says it cannot\t.*generated.*(only format a file of a generated module once it is saved|invalid expression)	V reads the types of a generated module from the files next to it, and does not know where they are for a text that is not saved
