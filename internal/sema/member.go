@@ -215,6 +215,9 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 			return m, f
 		}
 		if m, f := e.fieldBelow(o, args, name, depth); f != absent {
+			if call && m.part && !callable(m.Type) { // the variant may have a method with that name too
+				return Member{}, unsure
+			}
 			return m, f
 		}
 	case AliasObj:

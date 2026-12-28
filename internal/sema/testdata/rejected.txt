@@ -1588,3 +1588,26 @@ fn main() {
 	takes(pair(), 'a') // ERROR `takes` expects 4 arguments, got 3
 	takes(pair(), pair(), S{}) // ERROR `takes` expects 4 arguments, got 5
 }
+-- method_of_a_variant.v --
+struct Time {
+	unix int
+}
+
+fn (t Time) unix() int {
+	return t.unix
+}
+
+type Value = Time | string
+
+fn f(v Value) {
+	match v {
+		timezz.Time { // ERROR undefined name `timezz`
+			println(v.unix())
+		}
+		else {}
+	}
+}
+
+fn main() {
+	f('a')
+}
