@@ -487,7 +487,7 @@ func (p *parser) selector(x Expr) Expr {
 		return s
 	}
 	// A dot may end a line when the name follows, further indented, on the next.
-	if p.k() == Name || p.k().IsKeyword() && !p.nl() {
+	if p.k() == Name {
 		if n := p.peek(1).Kind; !p.nl() || n != Define && n != Assign && p.indent(p.pos()) > p.indent(start) {
 			sel := p.ident()
 			return &Selector{exprNode{p.span(start)}, x, sel}
