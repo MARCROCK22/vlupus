@@ -222,6 +222,11 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 	}
 
 	pos := 0 // positional values so far
+	type untyped struct {
+		param Type
+		value syntax.Expr
+	}
+	var rest []untyped // they tell what the other arguments do not
 	spread := false
 	filled := false // the options are complete: what follows is the next argument
 	var options *syntax.StructLit
@@ -278,6 +283,9 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 			continue
 		}
 		if len(generic) > 0 && p != nil {
+			if at == nil {
+				rest = append(rest, untyped{p.Type, a.X})
+			}
 			unify(p.Type, at, infer)
 			c.implement(p.Type, at, infer)
 			pt = hint(p.Type, false)
@@ -301,6 +309,9 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 	}
 	ret := f.Ret
 	if len(generic) > 0 {
+		for _, a := range rest {
+			unify(a.param, c.macro(a.value), infer)
+		}
 		m := settled()
 		ret = subst(ret, m)
 		if fills != nil {

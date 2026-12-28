@@ -1026,6 +1026,11 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 		live := project.Yes
 		if x.Comptime {
 			live = branchTruth(x, i, c.w.Target)
+			// Whether the type can be that of this branch: if not, a quiet checker has nothing to do.
+			tells := live != project.No && branchTruth(x, i, c.w.Target.Usual()) != project.No
+			if !tells && c.info == nil && c.mute > 0 {
+				continue
+			}
 			if b.Cond != nil {
 				c.comptimeCond(b.Cond)
 				forTypes = forTypes && ofTypes(c.unit.File.Src[b.Cond.Pos():b.Cond.End()])
@@ -1050,7 +1055,7 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 			} else {
 				c.asleep(body)
 			}
-			if live == project.No || result == nil || branchTruth(x, i, c.w.Target.Usual()) == project.No { // the others tell
+			if !tells || result == nil {
 				typed, result = was, old
 			}
 			continue
