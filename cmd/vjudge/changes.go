@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"cmp"
-	"context"
 	"fmt"
 	"hash/fnv"
 	"os"
@@ -13,7 +12,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/MARCROCK22/vlupus/internal/syntax"
 	"github.com/MARCROCK22/vlupus/internal/text"
@@ -403,9 +401,13 @@ func shown(p pair, src string) string {
 	return strings.TrimSpace(src[from:p.at] + "«" + p.text + "»" + src[p.end:to])
 }
 
+// limited runs a program that may never end, or ask for all of the memory before it does.
+const limited = `ulimit -t 5 -v 3000000; exec "$VCHANGES" "$0"`
+
 // v lets V read some texts.
 func (b *batch) v(texts []string) (out []parsed, err error) {
 	for len(out) < len(texts) {
+		first := len(out)
 		f, err := os.CreateTemp("", "changes")
 		if err != nil {
 			return nil, err
@@ -414,9 +416,7 @@ func (b *batch) v(texts []string) (out []parsed, err error) {
 			fmt.Fprintf(f, "%d\n%s", len(t), t)
 		}
 		f.Close()
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-		text, err := exec.CommandContext(ctx, os.Getenv("VCHANGES"), f.Name()).Output()
-		cancel()
+		text, err := exec.Command("sh", "-c", limited, f.Name()).Output()
 		os.Remove(f.Name())
 		for line := range bytes.Lines(text) {
 			tree, rest, _ := strings.Cut(strings.TrimSuffix(string(line), "\n"), " ")
@@ -427,7 +427,7 @@ func (b *batch) v(texts []string) (out []parsed, err error) {
 			}
 			out = append(out, parsed{tree, n, msg})
 		}
-		if len(out) < len(texts) { // the next one is too much for it
+		if len(out) == first { // this one is too much for it, and not all of those before
 			b.skip("V does not come back: "+fmt.Sprint(err), 1)
 			out = append(out, parsed{"", 1, "nothing"})
 		}
