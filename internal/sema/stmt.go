@@ -428,14 +428,12 @@ func count(n int, what string) string {
 // be used as a T, but a copy of it has the type that v was declared with. So does one of what
 // `$for` goes through.
 func (c *checker) copied(x syntax.Expr, t Type) Type {
-	if c.casts == 0 {
+	id, ok := x.(*syntax.Ident)
+	if !ok || c.casts == 0 {
 		return t
 	}
-	k, ok := c.findCast(path(x))
-	if ok && t == nil && k.t == nil { // one of several types: it is what it was
-		return c.whole(x)
-	}
-	if _, isName := x.(*syntax.Ident); !ok || !isName || k.copied {
+	k, ok := c.findCast(Plain(id.Name))
+	if !ok || k.copied {
 		return t
 	}
 	whole := c.whole(x)
@@ -653,6 +651,7 @@ func (c *checker) forIn(s *syntax.ForIn) {
 	sc := c.open(s)
 	sc.loop = true
 	defer c.close(sc)
+	made := false // the values are not elements of a list, but what next() returns
 	bind := func(i int, t Type) {
 		if i >= len(s.Vars) {
 			return
@@ -667,7 +666,7 @@ func (c *checker) forIn(s *syntax.ForIn) {
 		}
 		o := c.bind(v.Name, VarObj, settle(t), v.Mut)
 		o.Node = v
-		o.ref = v.Mut
+		o.ref = v.Mut && !made
 		if len(s.Vars) > 1 && i == 0 {
 			o.used = true
 		}
@@ -732,7 +731,7 @@ func (c *checker) forIn(s *syntax.ForIn) {
 			}
 		case *Named:
 			if m, f := c.member(u, "next"); f == present {
-				key = Int
+				key, made = Int, true
 				if fn, ok := m.Type.(*Fn); ok {
 					val, _ = unwrap(fn.Ret)
 				}

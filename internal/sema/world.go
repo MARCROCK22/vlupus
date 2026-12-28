@@ -298,6 +298,9 @@ func (e *env) typ(x syntax.Expr) Type {
 		case syntax.Amp, syntax.Star, syntax.KwMut:
 			return &Pointer{t}
 		case syntax.Question:
+			if e.optional(t) {
+				return t
+			}
 			return &Option{t}
 		case syntax.Not:
 			return &Result{t}
@@ -564,6 +567,25 @@ func (e *env) typeSelector(x *syntax.Selector, args []Type) Type {
 	}
 	e.use(x.Sel, o) // V lets signatures name private types
 	return named(o, args)
+}
+
+// optional reports whether t is an alias of an option, which one more `?` does not change.
+// It reads the declaration, since the types that it has may be being resolved.
+func (e *env) optional(t Type) bool {
+	n, ok := t.(*Named)
+	if !ok {
+		return false
+	}
+	o := e.w.decl(e.pkg, n)
+	if o == nil || o.Kind != AliasObj {
+		return false
+	}
+	d, ok := o.Node.(*syntax.TypeDecl)
+	if !ok || len(d.Variants) != 1 {
+		return false
+	}
+	op, _ := wrapper(d.Variants[0])
+	return op == syntax.Question
 }
 
 // variant resolves the named variant Shape.Circle, which stands for a type only

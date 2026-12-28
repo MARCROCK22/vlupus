@@ -17,6 +17,11 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 	if sel, ok := x.Fn.(*syntax.Selector); ok {
 		ft, m = c.selector(sel, true)
 		recv := c.recv
+		if list, ok := sel.X.(*syntax.ArrayLit); ok && sel.Sel.Name == "to_fixed_size" {
+			if a, ok := recv.(*Array); ok {
+				ft = &Fn{Ret: &Fixed{settle(a.Elem), int64(len(list.Elems))}}
+			}
+		}
 		c.record(sel, ft)
 		if elem, ok := takesElements(sel, x, c.base(recv)); ok {
 			return c.arrayCall(x, sel, ft, m, elem, want)
@@ -38,6 +43,12 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		}
 	} else {
 		ft = c.expr(x.Fn, nil)
+		if ft == nil && calleeName(x) == "__addr" && len(x.Args) == 1 {
+			if t := c.value(x.Args[0].X, nil); t != nil {
+				return &Pointer{settle(t)}
+			}
+			return nil
+		}
 		if s, ok := x.Fn.(*syntax.StringLit); ok && s.Prefix == 'c' {
 			return String // c'text'() converts it
 		}

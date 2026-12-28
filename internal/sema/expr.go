@@ -1830,8 +1830,10 @@ func (c *checker) builtin(x *syntax.Builtin, want Type) Type {
 func (c *checker) unary(x *syntax.Unary, want Type) Type {
 	switch x.Op {
 	case syntax.Amp:
+		toOption := false
 		if p, ok := c.under(want).(*Pointer); ok {
 			want = p.Elem
+			toOption = isOption(c.under(want))
 		}
 		var t Type
 		if or, ok := x.X.(*syntax.OrExpr); ok { // &m[key] or { nil }
@@ -1844,6 +1846,12 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 		}
 		if _, ok := t.(*moduleRef); ok || t == nil {
 			return nil
+		}
+		if in, wrapped := unwrap(t); wrapped && !toOption && !c.isReference(x.X) {
+			if isOption(t) { // of a reference to what it has
+				return &Option{&Pointer{in}}
+			}
+			return &Result{&Pointer{in}}
 		}
 		return &Pointer{settle(t)}
 	case syntax.Star:
