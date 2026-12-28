@@ -27,12 +27,21 @@ type question struct {
 	of  *typesOf
 	off int         // the name
 	at  syntax.Span // the same, with what it is a field of
+	put int         // where to ask in a statement of its own, 0 to do it in the place of the name
 	// hear gets the type, "" if V tells nothing, and the place of the name in the file with
 	// the error.
 	hear func(says string, in *typesOf, off int)
 }
 
 func (q question) path() string { return q.of.c.rel(q.of.path) }
+
+// span returns the code that the question takes.
+func (q question) span() syntax.Span {
+	if q.put > 0 {
+		return syntax.Span{P: int32(q.put), E: int32(q.put)}
+	}
+	return q.at
+}
 
 type program struct{ path, flags string }
 
@@ -62,7 +71,13 @@ func askAll(c *corpus, list []question) error {
 	}
 	by := map[program][]question{}
 	for _, q := range list {
-		by[of[q.path()]] = append(by[of[q.path()]], q)
+		p := of[q.path()]
+		for _, flag := range flagsAt(q.of.f.Unit().File.PathTo(q.off)) {
+			if name, _, _ := strings.Cut(flag, " "); !strings.Contains(p.flags, flag) && (name == "-d" || !strings.Contains(p.flags, name+" ")) {
+				p.flags = strings.TrimSpace(p.flags + " " + flag)
+			}
+		}
+		by[p] = append(by[p], q)
 	}
 	work := make(chan program)
 	errs := make([]error, runtime.GOMAXPROCS(0))
@@ -88,101 +103,201 @@ func askAll(c *corpus, list []question) error {
 	return cmp.Or(errs...)
 }
 
-var told = regexp.MustCompile("cannot use `(.*?)` as `[^`]*` in argument 2 to `(?:\\w+\\.)*judge__(\\d+)`")
+// flagsAt returns what V has to be told to check the code at the end of path: what the
+// $if around it ask for.
+func flagsAt(path []syntax.Node) (flags []string) {
+	var add func(x syntax.Expr)
+	add = func(x syntax.Expr) {
+		switch x := x.(type) {
+		case *syntax.Paren:
+			add(x.X)
+		case *syntax.Binary:
+			if add(x.X); x.Op == syntax.AndAnd {
+				add(x.Y)
+			}
+		case *syntax.Postfix:
+			if id, ok := x.X.(*syntax.Ident); ok {
+				flags = append(flags, "-d "+id.Name)
+			}
+		case *syntax.Ident:
+			switch x.Name {
+			case "windows", "macos", "freebsd", "openbsd", "netbsd", "dragonfly", "solaris", "android", "ios", "termux":
+				flags = append(flags, "-os "+x.Name)
+			case "darwin", "mac":
+				flags = append(flags, "-os macos")
+			case "arm64", "arm32", "i386", "rv64":
+				flags = append(flags, "-arch "+x.Name)
+			case "prealloc", "prod", "autofree":
+				flags = append(flags, "-"+x.Name)
+			case "debug":
+				flags = append(flags, "-cg")
+			case "msvc":
+				flags = append(flags, "-cc msvc")
+			}
+		}
+	}
+	for i, n := range path {
+		if f, ok := n.(*syntax.If); ok && f.Comptime && i+2 < len(path) {
+			if b, ok := path[i+1].(*syntax.IfBranch); ok && b.Cond != nil && path[i+2] == syntax.Node(b.Body) {
+				add(b.Cond)
+			}
+		}
+	}
+	return flags
+}
 
-var failure = regexp.MustCompile(`(?m)^.*(?:error|panic|fatal).*$`)
+var (
+	// told is an error made on purpose. The function has another name in generic code.
+	told = regexp.MustCompile("cannot use `(.*?)` as (?:`[^`]*` in )?argument 2 to `(?:\\w+\\.)*judge__(\\d+)(?:_\\w+)?`")
+	// other is one that V finds in what was changed.
+	other   = regexp.MustCompile(`(?m)^(\S+?:\d+):\d+: error: `)
+	failure = regexp.MustCompile(`(?m)^(?:\S+:\d+:\d+: )?(?:\w+ )?(?:error|panic|fatal)\b.*$`)
+)
 
 // ask changes the files of p in root, which is a copy of the code of V, and checks it.
 func ask(c *corpus, root string, p program, left []question) error {
-	slices.SortFunc(left, func(a, b question) int {
-		return cmp.Or(strings.Compare(a.path(), b.path()), cmp.Compare(a.at.P, b.at.P), cmp.Compare(a.at.E, b.at.E))
-	})
-	for len(left) > 0 {
-		var now, later []question
-		var places []int // of each name in the changed files
-		changed := map[string]string{}
-		for i := 0; i < len(left); {
-			path := left[i].path()
-			text, err := os.ReadFile(filepath.Join(c.root, path))
-			if err != nil {
-				return err
-			}
-			src, start := string(text), syntax.Parse(string(text))
-			var fns, b strings.Builder
-			if len(now) == 0 {
-				fns.WriteString("struct Judge__ {}\n")
-			}
-			head := 0
-			if strings.HasPrefix(src, "#!") {
-				head = strings.IndexByte(src, '\n')
-			}
-			if start.Module != nil {
-				head = start.Module.End()
-			}
-			for _, im := range start.Imports {
-				head = im.End()
-			}
-			at := head
-			from := len(now)
-			for ; i < len(left) && left[i].path() == path; i++ {
-				q := left[i]
-				if q.at.Pos() < at { // inside of another one
-					later = append(later, q)
-					continue
-				}
-				x := q.at.Text(src)
-				fmt.Fprintf(&fns, "fn judge__%d[T](x T, y Judge__) T { return x }\n", len(now))
-				fmt.Fprintf(&b, "%sjudge__%d(", src[at:q.at.Pos()], len(now))
-				places = append(places, b.Len()+q.off-q.at.Pos())
-				fmt.Fprintf(&b, "%s, %s)", x, x)
-				at = q.at.End()
-				now = append(now, q)
-			}
-			before := src[:head] + "\n" + fns.String()
-			for i := range places[from:] {
-				places[from+i] += len(before)
-			}
-			changed[filepath.Join(c.root, path)] = before + b.String() + src[at:]
-			if err := replace(filepath.Join(root, path), before+b.String()+src[at:]); err != nil {
-				return err
+	for tries := 0; len(left) > 0; {
+		slices.SortFunc(left, func(a, b question) int {
+			x, y := a.span(), b.span()
+			return cmp.Or(strings.Compare(a.path(), b.path()), cmp.Compare(x.P, y.P), cmp.Compare(x.E, y.E))
+		})
+		m, err := mistakes(c, left)
+		if err != nil {
+			return err
+		}
+		out, err := m.check(c, root, p)
+		if err != nil {
+			return err
+		}
+		says, some := make([]string, len(m.now)), false
+		for _, found := range told.FindAllStringSubmatch(out, -1) {
+			if n, err := strconv.Atoi(found[2]); err == nil && n < len(says) {
+				says[n], some = found[1], true
 			}
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
-		args := append(strings.Fields(p.flags), "-check", "-nocache", "-no-parallel", "-nocolor", "-message-limit", "1000000", p.path)
-		cmd := exec.CommandContext(ctx, filepath.Join(root, "v"), args...)
-		cmd.Dir = root
-		cmd.Env = append(os.Environ(), "VFLAGS=")
-		out, _ := cmd.CombinedOutput() // it fails: that is what it is for
-		cancel()
-		says := make([]string, len(now))
-		for _, m := range told.FindAllStringSubmatch(string(out), -1) {
-			if n, err := strconv.Atoi(m[2]); err == nil && n < len(says) {
-				says[n] = m[1]
-			}
+		if !some && !strings.Contains(p.flags, "-shared") && strings.Contains(out, "`v -shared`") {
+			p.flags += " -shared"
+			continue
 		}
-		if !slices.ContainsFunc(says, func(s string) bool { return s != "" }) {
-			why := strings.Join(failure.FindAllString(string(out), 3), "\n")
-			fmt.Printf("%s %s tells nothing about %d names: %.600s\n", p.path, p.flags, len(now), cmp.Or(why, string(out)))
+		left = m.later
+		s := m.now[0].of.s.WithEdits(m.changed)
+		stops := m.stops(c, out)
+		again := !some && len(stops) > 0 && tries < 12 // V did not go on
+		if again {
+			tries++
+		} else if !some {
+			fmt.Printf("%s %s tells nothing about %d names: %.600s\n", p.path, p.flags, len(m.now), strings.Join(failure.FindAllString(out, 3), "\n"))
 		}
-		for path := range changed {
-			text, err := os.ReadFile(path)
-			if err != nil {
-				return err
+		for i, q := range m.now {
+			if again && !stops[i] {
+				left = append(left, q)
+				continue
 			}
-			if err := replace(filepath.Join(root, c.rel(path)), string(text)); err != nil {
-				return err
-			}
-		}
-		s := now[0].of.s.WithEdits(changed)
-		for i, q := range now {
 			in := *q.of
 			in.s, in.f, in.in = s, s.File(in.path), s.Check(in.path)
 			in.f.Unit().File.Fill()
-			q.hear(says[i], &in, places[i])
+			q.hear(says[i], &in, m.places[i])
 		}
-		left = later
 	}
 	return nil
+}
+
+// mistake is a program with an error for each name to ask about.
+type mistake struct {
+	now, later []question // later are those inside of another one
+	places     []int      // of each name in the changed files
+	changed    map[string]string
+}
+
+func mistakes(c *corpus, list []question) (*mistake, error) {
+	m := &mistake{changed: map[string]string{}}
+	for i := 0; i < len(list); {
+		path := list[i].path()
+		text, err := os.ReadFile(filepath.Join(c.root, path))
+		if err != nil {
+			return nil, err
+		}
+		src, start := string(text), syntax.Parse(string(text))
+		head := 0
+		if strings.HasPrefix(src, "#!") {
+			head = strings.IndexByte(src, '\n')
+		}
+		if start.Module != nil {
+			head = start.Module.End()
+		}
+		for _, im := range start.Imports {
+			head = im.End()
+		}
+		var fns, b strings.Builder
+		at, from := head, len(m.now)
+		fmt.Fprintf(&fns, "struct Judge__%d {}\n", from)
+		for ; i < len(list) && list[i].path() == path; i++ {
+			q := list[i]
+			span := q.span()
+			if span.Pos() < at {
+				m.later = append(m.later, q)
+				continue
+			}
+			x, line := q.at.Text(src), ""
+			if q.put > 0 {
+				line = "\n"
+			}
+			fmt.Fprintf(&fns, "fn judge__%d[T](x T, y Judge__%d) T { return x }\n", len(m.now), from)
+			fmt.Fprintf(&b, "%s%sjudge__%d(", src[at:span.Pos()], line, len(m.now))
+			m.places = append(m.places, b.Len()+q.off-q.at.Pos())
+			fmt.Fprintf(&b, "%s, %s)%s", x, x, line)
+			at = span.End()
+			m.now = append(m.now, q)
+		}
+		before := src[:head] + "\n" + fns.String()
+		for i := range m.places[from:] {
+			m.places[from+i] += len(before)
+		}
+		m.changed[filepath.Join(c.root, path)] = before + b.String() + src[at:]
+	}
+	return m, nil
+}
+
+// check returns what V says of the program, and leaves the files in root as they were.
+func (m *mistake) check(c *corpus, root string, p program) (string, error) {
+	for path, text := range m.changed {
+		if err := replace(filepath.Join(root, c.rel(path)), text); err != nil {
+			return "", err
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+	defer cancel()
+	args := append(strings.Fields(p.flags), "-check", "-nocache", "-no-parallel", "-nocolor", "-message-limit", "1000000", p.path)
+	cmd := exec.CommandContext(ctx, filepath.Join(root, "v"), args...)
+	cmd.Dir = root
+	cmd.Env = append(os.Environ(), "VFLAGS=")
+	out, _ := cmd.CombinedOutput() // it fails: that is what it is for
+	for path := range m.changed {
+		text, err := os.ReadFile(path)
+		if err != nil {
+			return "", err
+		}
+		if err := replace(filepath.Join(root, c.rel(path)), string(text)); err != nil {
+			return "", err
+		}
+	}
+	return string(out), nil
+}
+
+// stops returns the names in the lines where V finds another error.
+func (m *mistake) stops(c *corpus, out string) map[int]bool {
+	lines := map[string]bool{}
+	for _, e := range other.FindAllStringSubmatch(out, -1) {
+		lines[e[1]] = true
+	}
+	stops := map[int]bool{}
+	for i, q := range m.now {
+		text := m.changed[filepath.Join(c.root, q.path())]
+		if lines[fmt.Sprintf("%s:%d", q.path(), 1+strings.Count(text[:m.places[i]], "\n"))] {
+			stops[i] = true
+		}
+	}
+	return stops
 }
 
 // replace writes a file that may be a link to that of another folder.
@@ -193,23 +308,95 @@ func replace(path, text string) error {
 	return os.WriteFile(path, []byte(text), 0o644)
 }
 
+// whole returns the place in path of the name at its end with what it is a field of.
+func whole(path []syntax.Node) (i int, id *syntax.Ident) {
+	i = len(path) - 1
+	if id, _ = path[max(i, 0)].(*syntax.Ident); id == nil || i == 0 {
+		return 0, nil
+	}
+	if s, ok := path[i-1].(*syntax.Selector); ok && s.Sel == id {
+		i--
+	}
+	return i, id
+}
+
+// beside returns where a statement can ask about the name at the end of path: before the one
+// it is in, or after what declares it.
+func beside(path []syntax.Node) (at syntax.Span, put int, ok bool) {
+	i, id := whole(path)
+	if id == nil {
+		return at, 0, false
+	}
+	x := path[i]
+	at = syntax.Span{P: int32(x.Pos()), E: int32(x.End())}
+	declares := func(list []*syntax.Binding) bool {
+		return slices.ContainsFunc(list, func(b *syntax.Binding) bool { return b.Name == id })
+	}
+	in := func(b *syntax.Block) (syntax.Span, int, bool) {
+		if b == nil {
+			return at, 0, false
+		}
+		return at, b.Pos() + 1, true
+	}
+	param := false
+	for i--; i >= 0; i-- {
+		switch n := path[i].(type) {
+		case *syntax.Param:
+			param = n.Name == id
+		case *syntax.FnDecl:
+			if param {
+				return in(n.Body)
+			}
+			return at, 0, false
+		case *syntax.FnLit:
+			if param {
+				return in(n.Body)
+			}
+		case *syntax.Lambda, *syntax.Asm, *syntax.Sql:
+			return at, 0, false
+		case *syntax.ForIn:
+			if declares(n.Vars) {
+				return in(n.Body)
+			}
+		case *syntax.Guard:
+			if b, ok := path[max(i-1, 0)].(*syntax.IfBranch); ok && declares(n.Vars) {
+				return in(b.Body)
+			}
+		case *syntax.DefineStmt:
+			if !declares(n.Vars) {
+				continue
+			}
+			switch b := path[max(i-1, 0)].(type) {
+			case *syntax.Block:
+				return at, n.End(), true
+			case *syntax.For:
+				return in(b.Body)
+			}
+			return at, 0, false
+		case *syntax.Block:
+			return at, path[i+1].Pos(), true
+		}
+	}
+	return at, 0, false
+}
+
 // wrapped returns the name at the end of path, with what it is a field of, and whether a call
 // can take its place there without changing the type of anything.
 func wrapped(path []syntax.Node) (at syntax.Span, ok bool) {
-	i := len(path) - 1
-	id, isName := path[max(i, 0)].(*syntax.Ident)
-	if !isName || i == 0 {
+	i, id := whole(path)
+	if id == nil {
 		return at, false
 	}
-	var x syntax.Node = id
-	if s, isField := path[i-1].(*syntax.Selector); isField && s.Sel == id {
-		x, i = s, i-1
-	}
+	x := path[i]
 	at = syntax.Span{P: int32(x.Pos()), E: int32(x.End())}
-	for _, n := range path {
+	for i, n := range path {
 		switch n := n.(type) {
 		case *syntax.Sql, *syntax.Asm, *syntax.ComptimeCall, *syntax.ComptimeSelector:
 			return at, false
+		case *syntax.IfBranch: // nothing is called to know what a $if says
+			if f, ok := path[i-1].(*syntax.If); ok && f.Comptime && n.Cond != nil && n.Cond.Pos() <= id.Pos() && id.End() <= n.Cond.End() {
+				return at, false
+			}
 		case *syntax.Builtin:
 			if n.Kind != syntax.KwTypeOf && n.Kind != syntax.KwDump {
 				return at, false

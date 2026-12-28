@@ -172,28 +172,43 @@ func (t *typesOf) judge(list []answer) {
 				best = got
 			}
 		}
-		if ours != "" && (best.state == none || best.state == wrong) && (kind == "variable" || kind == "field") {
-			if at, ok := wrapped(t.f.Unit().File.PathTo(a.off)); ok {
-				t.ask(question{t, a.off, at, func(says string, in *typesOf, off int) {
-					if says == "" {
-						t.tell(a, kind, ours, how, best)
-						return
-					}
-					switch got, alone := in.alone(a, off, says); {
-					case got.state != wrong && t.manyBelow(a.off, at):
-						t.tell(a, kind, ours, how, verdict{state: unsure, what: "the value of a match in a branch for several types, of which V takes one"})
-					case got.state != wrong && alone != ours && value(ours) != value(t.declared(u)):
-						t.tell(a, kind, ours, ", in its place", verdict{wrong, kind + ": " + shape(a.name, ours), ours + ", but alone " + alone + ", as V says"})
-					case got.state != wrong && alone != ours:
-						t.tell(a, kind, ours, how, verdict{state: unsure, what: "the declared type of a smart cast, that the place takes, where the hover of V says nothing or the cast"})
-					default:
-						t.tell(a, kind, ours, ", by an error made there", got)
-					}
-				}})
-				continue
-			}
+		if ours == "" || best.state != none && best.state != wrong || kind != "variable" && kind != "field" {
+			t.tell(a, kind, ours, how, best)
+			continue
 		}
-		t.tell(a, kind, ours, how, best)
+		// The type is told by an error, in the place of the name or else in one with the same.
+		path, put := t.f.Unit().File.PathTo(a.off), 0
+		at, ok := wrapped(path)
+		if !ok {
+			at, put, ok = beside(path)
+			ok = ok && (kind == "variable" || at.End()-at.Pos() > len(a.name)) // not `f: 1`
+		}
+		if !ok {
+			t.tell(a, kind, ours, how, best)
+			continue
+		}
+		t.ask(question{t, a.off, at, put, func(says string, in *typesOf, off int) {
+			if says == "" {
+				t.tell(a, kind, ours, how, best)
+				return
+			}
+			got, alone := in.alone(a, off, says)
+			cast := value(ours) != value(t.declared(u))
+			switch {
+			case t.manyBelow(a.off, at) && (got.state != wrong || value(alone) == value(t.declared(u))):
+				t.tell(a, kind, ours, how, verdict{state: unsure, what: "the value of a match in a branch for several types, of which V takes one"})
+			case put > 0 && alone != ours: // another place after all
+				t.tell(a, kind, ours, how, best)
+			case put > 0:
+				t.tell(a, kind, ours, ", by an error made beside", got)
+			case got.state != wrong && alone != ours && cast:
+				t.tell(a, kind, ours, ", in its place", verdict{wrong, kind + ": " + shape(a.name, ours), ours + ", but alone " + alone + ", as V says"})
+			case got.state != wrong && alone != ours:
+				t.tell(a, kind, ours, how, verdict{state: unsure, what: "the declared type of a smart cast, that the place takes, where the hover of V says nothing or the cast"})
+			default:
+				t.tell(a, kind, ours, ", by an error made there", got)
+			}
+		}})
 	}
 }
 
