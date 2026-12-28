@@ -53,3 +53,4 @@
 \tvlib/v/tests/static_method_fn_value_\w+_root_test\.v:.*\t(MyStruct|new): 	a const, a global or a parameter called like a module that the file imports with another name: V leads to the module, and the test proves that it is not
 \tvlib/v/checker/tests/modules/indirect_import_unknown_module/main\.v:.*\t(m2|Struct): 	a test of an error: the file does not import m2
 \tvlib/net/ssl/ssl_bsd_tinyc_backend_test\.v:.*\tsslctx: 	a test for tinyc on BSD, where a connection is the one of openssl
+\tvlib/v/tests/c_structs/imported_c_index_hex_methods/main_test\.v:12:.*\thex: 	`callback := ptr.hex` is the method for pointers, which the test proves, and V leads to the other one

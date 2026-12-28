@@ -333,7 +333,7 @@ func (n *namesOf) free(name string, off int) []declared {
 		return []declared{d}
 	}
 	// rand has a function string, which the type string does not lead to.
-	isType := off >= 0 && slices.Contains(n.basic, name) && !strings.HasPrefix(n.f.Text()[off+len(name):], "(")
+	isType := off >= 0 && name != "byte" && slices.Contains(n.basic, name) && !strings.HasPrefix(n.f.Text()[off+len(name):], "(")
 	return n.visible(n.filter(name, func(d declared) bool { return d.owner == "" && d.lang == "" && (!isType || d.kind == "type") }), name, n.rel)
 }
 
