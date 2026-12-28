@@ -317,7 +317,7 @@ func (t *typist) judge(n usedName, right, skip map[string]int) {
 				}
 			}
 		}
-		if u != nil && u.Obj != nil && u.Obj.Lang != "" && !slices.ContainsFunc(found, func(it *ide.Item) bool { return it.Kind == kinds[u.Obj.Kind].item }) {
+		if u != nil && u.Obj != nil && u.Obj.Lang != "" && u.Obj.Kind == sema.FnObj && !slices.ContainsFunc(found, func(it *ide.Item) bool { return it.Kind == ide.KindFunction }) {
 			found = nil // C has a struct stat and a function stat
 		}
 		if len(found) == 0 {
@@ -624,8 +624,8 @@ func (t *typist) lost(x syntax.Expr, steps int) string {
 		if u.Obj.Unsure {
 			return byFlags
 		}
-		if len(t.in.Variants(x)) > 1 {
-			return several
+		if len(t.in.Variants(x)) > 1 || typ == nil && (u.Obj.Kind == sema.VarObj || u.Obj.Kind == sema.ParamObj) && t.in.World.TypeOf(u.Obj) != nil {
+			return several // x is A || x is B
 		}
 		if u.Obj.Magic { // it, in the arguments of a method
 			for _, n := range slices.Backward(t.in.Unit.File.PathTo(x.Pos())) {
