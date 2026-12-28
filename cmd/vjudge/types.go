@@ -250,6 +250,8 @@ func (t *typesOf) tell(a answer, kind, ours, how string, v verdict) {
 		t.r.bad(v.what+how, place(t.c, t.path, t.f.Lines(), a.off), "%s", v.detail)
 	case v.state == unsure:
 		t.r.skip(v.what, 1)
+	case kind == "type of the language": // `type int`, about which V has nothing to say
+		t.r.ok(kind+", by its name", 1)
 	case ours == "":
 		t.r.skip("neither says anything: "+t.around(a.off), 1)
 	default:
@@ -606,7 +608,7 @@ func (t *typesOf) words(off int, u *sema.Use, h *ide.Info) (kind, text string) {
 		switch name, isType := strings.CutPrefix(code, "type "); {
 		case isType && (name == "string" || name == "array" || name == "map"):
 			return "type of the language", "struct " + name
-		case isType:
+		case isType && name == t.f.Unit().File.Src[off:min(off+len(name), len(t.f.Unit().File.Src))]:
 			return "type of the language", ""
 		case strings.HasPrefix(code, "fn "):
 			return "method of the language", t.full(code)
