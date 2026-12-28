@@ -255,7 +255,7 @@ func unchanged(files []*doubtful) (out []*doubtful) {
 			case *syntax.ConstDecl:
 				text = fmt.Sprintf("\nconst zz_planted%d_%d = %s()", f.hash(), at, plantedValue) + text
 			}
-			c.list = append(c.list, &doubt{patch: patch{at: at, end: end, text: text}, d: x.d})
+			c.list = append(c.list, &doubt{at: at, end: end, text: text, d: x.d})
 		}
 		out = append(out, c)
 	}
@@ -456,7 +456,7 @@ func (j *changer) unread(p *trial, files []*doubtful) map[*doubt]bool {
 		c := f.with(nil)
 		for _, x := range f.list {
 			if at := blockAt(x.d, x.at, x.group == ""); at >= 0 && x.refused() {
-				c.list = append(c.list, &doubt{patch: patch{at: at, end: at, text: " " + planted + "()\n"}, d: x.d, of: x})
+				c.list = append(c.list, &doubt{at: at, end: at, text: " " + planted + "()\n", d: x.d, of: x})
 			}
 		}
 		if len(c.list) > 0 {
@@ -506,7 +506,8 @@ func (f *doubtful) write() string {
 		return f.src[:x.at] + x.text + f.src[x.end:]
 	}
 	var b strings.Builder
-	b.WriteString(f.src[:f.cut] + "\n\n")
+	b.WriteString(f.src[:f.cut])
+	b.WriteString("\n\n")
 	line := strings.Count(f.src[:f.cut], "\n") + 3
 	for i, x := range f.list {
 		text, _ := copyOf(f.src, x.d, x.patch, i)
@@ -514,7 +515,8 @@ func (f *doubtful) write() string {
 		x.from = line
 		line += strings.Count(text, "\n") + 2
 		x.to = line - 1
-		b.WriteString(text + "\n\n")
+		b.WriteString(text)
+		b.WriteString("\n\n")
 	}
 	return b.String() + f.src[f.cut:]
 }
@@ -539,7 +541,7 @@ func copyOf(src string, d syntax.Stmt, ch patch, n int) (string, bool) {
 	rename := func(id *syntax.Ident, by string) {
 		list = append(list, patch{at: id.Pos(), end: id.End(), text: fmt.Sprintf(by, strings.TrimPrefix(id.Name, "@"), n)})
 	}
-	kept := ""
+	var out strings.Builder
 	switch d := d.(type) {
 	case *syntax.FnDecl:
 		if d.Lang != "" || d.Body == nil || d.Comptime {
@@ -548,7 +550,8 @@ func copyOf(src string, d syntax.Stmt, ch patch, n int) (string, bool) {
 		from = int(d.Sig.P)
 		for _, a := range d.Attrs {
 			if t := a.Text(src); strings.Contains(t, "noreturn") || strings.Contains(t, "unsafe") {
-				kept += t + "\n"
+				out.WriteString(t)
+				out.WriteByte('\n')
 			}
 		}
 		switch id := d.Name; {
@@ -589,10 +592,9 @@ func copyOf(src string, d syntax.Stmt, ch patch, n int) (string, bool) {
 		}
 	}
 	slices.SortStableFunc(list, func(a, b patch) int { return a.at - b.at })
-	var out strings.Builder
-	out.WriteString(kept)
 	for _, c := range list {
-		out.WriteString(src[from:c.at] + c.text)
+		out.WriteString(src[from:c.at])
+		out.WriteString(c.text)
 		from = c.end
 	}
 	return out.String() + src[from:d.End()], true

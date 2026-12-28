@@ -525,7 +525,8 @@ func skeleton(f *syntax.File, all bool) string {
 			out.WriteString("))")
 			return
 		}
-		out.WriteString("(" + v.Type().Name())
+		out.WriteByte('(')
+		out.WriteString(v.Type().Name())
 		switch n := n.(type) {
 		case *syntax.StringLit: // without what is interpolated
 			at := n.Pos()
@@ -545,7 +546,8 @@ func skeleton(f *syntax.File, all bool) string {
 				toks, _, _ := syntax.Tokens(f.Src, n.Pos(), n.End())
 				for _, t := range toks { // and nothing of the marks
 					if t.Kind.IsKeyword() || t.Kind >= syntax.Name && t.Kind <= syntax.Rune {
-						out.WriteString(" " + f.Src[t.Pos:t.End])
+						out.WriteByte(' ')
+						out.WriteString(f.Src[t.Pos:t.End])
 					}
 				}
 			}
@@ -564,10 +566,11 @@ func skeleton(f *syntax.File, all bool) string {
 		case *syntax.Sql: // not how it is parted
 			out.WriteString(strings.Join(strings.Fields(n.Text(f.Src)), ""))
 		}
-		for i := range v.NumField() {
-			switch x := v.Field(i); x.Kind() {
+		for _, x := range v.Fields() {
+			switch x.Kind() {
 			case reflect.String:
-				out.WriteString(" " + x.String())
+				out.WriteByte(' ')
+				out.WriteString(x.String())
 			case reflect.Bool:
 				fmt.Fprint(&out, " ", x.Bool())
 			case reflect.Uint8:
