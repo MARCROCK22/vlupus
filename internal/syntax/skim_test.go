@@ -92,6 +92,7 @@ func TestSkim(t *testing.T) {
 		{"fn a() {\n\tx := '${b['}']} {'\n\ty := r'\\'\n\tz := c\"}\"\n\tw := `}`\n\tv := `\\``\n}\nfn b() {}\n", true},
 		{"pub struct A {\n\tb struct {\n\t\tc int = '}'\n\t}\n}\nenum B as u8 {\n\ta = 1\n}\ninterface Cc {\n\td() int\n}\nunion D {}\n", true},
 		{"$if linux {\n\tfn a() { b() }\n\tstruct C { d int }\n} $else {\n\tfn e() {}\n}\nfn f() {}\n", true},
+		{"$if linux {\n\t$if a ? {\n\t\timport b\n\t} $else {\n\t\timport c\n\t}\n}\nfn d() {}\n", true},
 		{"type Aa = fn (int) int\n\n$if linux {\n\tfn b() {}\n}\n", true},
 		{"const a = fn () int {\n\treturn 1\n}\nconst b = [\n\t'x',\n]\nfn c() {\n}\n", true},
 		{"fn C.a(b int) int\n\nfn c()\n{\n\td()\n}\nstruct C.E {\n\tf int\n}\n", true},

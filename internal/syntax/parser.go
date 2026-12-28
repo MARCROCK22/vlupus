@@ -497,20 +497,26 @@ func (p *parser) file(f *File) {
 			if f.Module == nil {
 				f.Module = d
 			}
-		case *ImportDecl:
-			f.Imports = append(f.Imports, d)
-		case *ComptimeIfDecl:
-			for _, b := range d.If.Branches {
-				for _, s := range b.Body.Stmts {
-					if imp, ok := s.(*ImportDecl); ok {
-						f.Imports = append(f.Imports, imp)
-					}
-				}
-			}
+		default:
+			f.imported(d)
 		}
 		if p.i == before {
 			t := p.next()
 			p.errorAt(t.Pos, t.End, "unexpected `"+p.describe(t)+"`")
+		}
+	}
+}
+
+// imported adds the imports that there are in d, a declaration of the file.
+func (f *File) imported(d Stmt) {
+	switch d := d.(type) {
+	case *ImportDecl:
+		f.Imports = append(f.Imports, d)
+	case *ComptimeIfDecl:
+		for _, b := range d.If.Branches {
+			for _, s := range b.Body.Stmts {
+				f.imported(s)
+			}
 		}
 	}
 }
