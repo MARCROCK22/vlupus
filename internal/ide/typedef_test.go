@@ -26,6 +26,8 @@ fn main() {
 	list := [/*Foo*/makes()]
 	foo := Foo{}
 	println(foo./*Foo*/next)
+	/*Foo*/each := [foo.next]
+	println(each)
 	println(/*Foo*/foo)
 	/*string*/text := 'text'
 	println(/*string*/string(text))

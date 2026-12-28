@@ -13,13 +13,10 @@ import (
 // next to a module without being part of it.
 func (p *Package) SameModule(q *Package) bool { return p.Dir == q.Dir && p.Name == q.Name }
 
-// DeclOf returns the declaration of the type that t is made of: of Foo for &Foo,
-// ?Foo, []Foo and map[string]Foo.
-func (w *World) DeclOf(pkg *Package, t Type) *Object {
+// Core returns the type that t is made of: Foo for &Foo, ?Foo, []Foo and map[string]Foo.
+func Core(t Type) Type {
 	for range 20 {
 		switch x := t.(type) {
-		case *Named:
-			return w.decl(pkg, x)
 		case *Pointer:
 			t = x.Elem
 		case *Option:
@@ -36,13 +33,21 @@ func (w *World) DeclOf(pkg *Package, t Type) *Object {
 			t = x.Elem
 		case *Thread:
 			t = x.Elem
-		case *Basic:
-			if o := w.Builtin.names[x.Name]; o != nil && o.Kind.IsType() { // string
-				return o
-			}
-			return nil
 		default:
-			return nil
+			return t
+		}
+	}
+	return nil
+}
+
+// DeclOf returns the declaration of the type that t is made of.
+func (w *World) DeclOf(pkg *Package, t Type) *Object {
+	switch x := Core(t).(type) {
+	case *Named:
+		return w.decl(pkg, x)
+	case *Basic:
+		if o := w.Builtin.names[x.Name]; o != nil && o.Kind.IsType() { // string
+			return o
 		}
 	}
 	return nil

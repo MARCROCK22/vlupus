@@ -219,7 +219,7 @@ func TypeDefinition(s *cache.Snapshot, path string, off int) []Location {
 		if t == nil {
 			t = v.in.World.TypeOf(o)
 		}
-		for f, ok := sema.Strip(t).(*sema.Fn); ok && f != nil; f, ok = sema.Strip(t).(*sema.Fn) {
+		for f, ok := sema.Core(t).(*sema.Fn); ok && f != nil; f, ok = sema.Core(t).(*sema.Fn) {
 			t = f.Ret
 		}
 		o = v.in.World.DeclOf(v.in.Pkg, t)

@@ -84,16 +84,23 @@ func (j *typing) judge(path string, f *cache.File, a answer) (what, detail strin
 		return what + ": it has none", fmt.Sprint(*ours)
 	}
 	followed := strings.HasPrefix(f.Text()[a.off+len(a.name):], ".")
-	module := followed && slices.ContainsFunc(f.Unit().Imports, func(im sema.Import) bool { return im.Name == a.name }) && !strings.HasPrefix(a.hover, a.name+" ")
+	module := followed && !strings.HasPrefix(a.hover, a.name+" ") &&
+		(a.name == f.Unit().Module || slices.ContainsFunc(f.Unit().Imports, func(im sema.Import) bool { return im.Name == a.name }))
 	switch {
 	case a.name == "_":
 		return none("_, which names nothing")
 	case module || followed && (a.name == "C" || a.name == "JS"):
 		return none("a module, where V answers about the member that follows")
-	case strings.HasPrefix(f.Text()[max(0, a.off-1):], "$"):
-		return none("a kind of types in a compile-time condition")
 	}
 	kind, name := typeShown(a)
+	switch {
+	case strings.HasPrefix(f.Text()[max(0, a.off-1):], "$") && (ours == nil || *ours != spot{a.def, a.at}):
+		return none("a kind of types in a compile-time condition")
+	case kind == "value" && variable.FindStringSubmatch(a.hover)[1] != a.name:
+		return "V answers about another name", untold
+	case name == "unknown" || name == "void":
+		return "V does not know the type", untold
+	}
 	var want []spot
 	switch {
 	case kind == "type":
@@ -102,6 +109,11 @@ func (j *typing) judge(path string, f *cache.File, a answer) (what, detail strin
 			at.off += strings.IndexByte(text, '.') + 1
 		}
 		want = []spot{at}
+		if off := at.off - 2; off > 0 && strings.HasPrefix(j.text(spot{at.path, off}), "C.") || at.path == "" {
+			for _, t := range j.declared["C."+a.name] {
+				want = append(want, j.at(t))
+			}
+		}
 	case kind == "enum value": // it does not show the module
 		want = j.enumWith(a)
 	case name == "array" || name == "map" || name == "voidptr" && ours != nil && strings.HasPrefix(a.def, "vlib/builtin/"):
@@ -111,7 +123,8 @@ func (j *typing) judge(path string, f *cache.File, a answer) (what, detail strin
 		want = j.find(name, a.def, j.c.rel(path))
 	}
 	last := name[strings.LastIndexByte(name, '.')+1:]
-	near := ours != nil && (filepath.Dir(ours.path) == filepath.Dir(j.c.rel(path)) || filepath.Dir(ours.path) == filepath.Dir(a.def))
+	here := filepath.Dir(j.c.rel(path))
+	near := ours != nil && (strings.HasPrefix(name, "C.") || filepath.Dir(ours.path) == here || filepath.Dir(ours.path) == filepath.Dir(a.def))
 	switch {
 	case ours == nil && len(want) == 0:
 		return kind + ": none is declared", ""
@@ -122,12 +135,16 @@ func (j *typing) judge(path string, f *cache.File, a answer) (what, detail strin
 		return kind + ": as in V", ""
 	case len(want) == 0 && near && strings.HasPrefix(j.text(*ours), last) && last != "":
 		return kind + ": as in V, in a function or without its module", ""
-	case len(want) == 0 && near && strings.Contains(name, "AnonStruct") && strings.HasPrefix(j.text(*ours), "struct"):
+	case len(want) == 0 && near && (strings.Contains(name, "AnonStruct") && strings.HasPrefix(j.text(*ours), "struct") || strings.Contains(name, "AnonUnion") && strings.HasPrefix(j.text(*ours), "union")):
 		return kind + ": a struct without a name, as in V", ""
-	case len(want) == 0 && regexp.MustCompile(`^[A-Z]$`).MatchString(name):
+	case ours != nil && len(want) > 0 && filepath.Dir(ours.path) == here && identifier.FindString(j.text(*ours)) == identifier.FindString(j.text(want[0])) && (ours.path == j.c.rel(path) || filepath.Dir(want[0].path) != here):
+		return kind + ": declared next to the name too, in what V does not take into the program", ""
+	case len(want) == 0 && parameter.MatchString(name):
 		return "V only says that it is a type parameter", untold
 	case kind == "value" && j.isFunction(a):
 		return "V says what is wanted where a function is given", untold
+	case kind == "value" && ours != nil && lastOf(f, a.off) == last && j.isSum(*ours):
+		return "V says only the last of the types of a branch", untold
 	case kind == "value" && j.narrowed(path, a, name):
 		return "V says the type from before an `is`, a match or an `as`", untold
 	case ours == nil:
@@ -150,6 +167,13 @@ func (j *typing) text(at spot) string {
 // of the file that declares or names something. There are many modules called main.
 func (j *typing) find(name, def, path string) (out []spot) {
 	all := j.declared[name]
+	if parameter.MatchString(name) { // not one that a test of the same folder declares
+		all = slices.DeleteFunc(slices.Clone(j.declared[name+" of "+filepath.Dir(path)]), func(t typeOf) bool { return j.at(t).path != path })
+		for _, t := range all {
+			out = append(out, j.at(t))
+		}
+		return out
+	}
 	for _, dir := range []string{filepath.Dir(def), filepath.Dir(path)} {
 		if len(all) > 0 && !strings.HasPrefix(name, "main.") {
 			break
@@ -168,6 +192,24 @@ func (j *typing) find(name, def, path string) (out []spot) {
 }
 
 func (j *typing) at(t typeOf) spot { return spot{j.c.rel(t.o.Unit.Path), int(t.o.Span.P)} }
+
+// isSum reports whether a place is where a sum type is declared.
+func (j *typing) isSum(at spot) bool {
+	dir := " of " + filepath.Dir(at.path)
+	return slices.ContainsFunc(j.declared[identifier.FindString(j.text(at))+dir], func(t typeOf) bool { return j.at(t) == at && t.isSum() })
+}
+
+// lastOf returns the last type of the branch of a match that off is in, if it has several.
+func lastOf(f *cache.File, off int) string {
+	for _, n := range slices.Backward(f.Unit().File.PathTo(off)) {
+		if b, ok := n.(*syntax.MatchBranch); ok && len(b.Conds) > 1 {
+			last := b.Conds[len(b.Conds)-1]
+			text := f.Text()[last.Pos():last.End()]
+			return text[strings.LastIndexByte(text, '.')+1:]
+		}
+	}
+	return ""
+}
 
 // isFunction reports whether a name is that of a function.
 func (j *typing) isFunction(a answer) bool {
@@ -198,10 +240,10 @@ func (j *typing) narrowed(path string, a answer, name string) bool {
 	for _, t := range slices.Concat(j.declared[name], j.declared[name+" of "+filepath.Dir(j.c.rel(path))]) {
 		switch {
 		case o != nil && t.o.Same(o):
-		case t.isInterface() && o != nil && t.w.Implements(t.pkg, o, t.o):
+		case t.isInterface() && o != nil && (o.Kind == t.o.Kind || t.w.Implements(t.pkg, o, t.o)):
 			return true
 		case t.isSum():
-			text := sema.Format(sema.Strip(u.Type), nil)
+			text, _, _ := strings.Cut(strings.TrimLeft(sema.Format(sema.Strip(u.Type), nil), "[]"), "[")
 			if last := regexp.MustCompile(`\w+$`).FindString(text); last != "" && regexp.MustCompile(`\b`+last+`\b`).MatchString(t.o.Unit.File.Src[t.o.Node.Pos():t.o.Node.End()]) {
 				return true
 			}
@@ -261,6 +303,9 @@ var (
 	nameOfType = regexp.MustCompile(`^[\w.]+`)
 	typeShows  = regexp.MustCompile(`^(struct|union|enum|interface|type) `)
 	enumValue  = regexp.MustCompile(`^([\w.]+)\.@?\w+( = .*)?$`)
+	variable   = regexp.MustCompile(`^(?:const |__global )?@?([\w.]*)`)
+	parameter  = regexp.MustCompile(`^[A-Z]$`)
+	identifier = regexp.MustCompile(`^\w*`)
 )
 
 // typeShown takes out of the code that V shows for a name what kind of name it is and its
@@ -269,7 +314,7 @@ func typeShown(a answer) (kind, name string) {
 	text, _, _ := strings.Cut(a.hover, "\n")
 	kind = "value"
 	switch {
-	case typeShows.MatchString(text):
+	case typeShows.MatchString(text) && !strings.HasPrefix(text, a.name+" "): // or a field called type
 		return "type", ""
 	case strings.HasPrefix(text, "["):
 		return "type parameter", ""
