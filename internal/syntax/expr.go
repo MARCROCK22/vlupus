@@ -348,7 +348,7 @@ func (p *parser) looksStructLit() bool {
 }
 
 func (p *parser) structLit(typ Expr) Expr {
-	s := &StructLit{Type: typ, LBrace: p.pos()}
+	s, let := &StructLit{Type: typ, LBrace: p.pos()}, len(p.loose)
 	p.opens()
 	p.within(func() {
 		p.list(RBrace, func() {
@@ -363,7 +363,6 @@ func (p *parser) structLit(typ Expr) Expr {
 				a.Span = p.span(a.Name.P)
 				s.Fields = append(s.Fields, a)
 			} else {
-				let := len(p.loose)
 				a := p.arg()
 				s.Fields = append(s.Fields, a)
 				if _, isMap := typ.(*MapType); p.k() == Colon && !p.nl() && len(p.loose) == let && a.Name == nil && !s.Fields[0].Spread && !isMap {
