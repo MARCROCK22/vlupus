@@ -351,9 +351,21 @@ func apply(s *cache.Snapshot, edits map[*cache.File][]Edit) (*cache.Snapshot, sh
 
 // implements tells which types the new name makes implement an interface.
 func (r *renamer) implements(renamed []*sema.Object, after *cache.Snapshot, moved shifts) (notes []string) {
+	var files []string
+	seen := map[string]bool{}
+	for _, o := range renamed {
+		if !seen[o.Pkg.Key] {
+			seen[o.Pkg.Key] = true
+			files = append(files, related(r.s, r.roots, o)...)
+		}
+	}
+	slices.Sort(files)
+	files = slices.Compact(files)
+	if len(containing(r.ctx, r.s, r.roots, files, r.name)) == 0 && !slices.ContainsFunc(foreignInterfaces(r.s, r.roots, files), func(i typeIn) bool { return i.member(r.name) != nil }) {
+		return nil // nothing had that name: the renamed ones go on as they were among them
+	}
 	type pair struct{ iface, impl declared }
 	known := map[pair]bool{}
-	files := related(r.s, r.roots, renamed[0])
 	for _, l := range links(r.ctx, r.s, r.roots, files, renamed[0].Name) {
 		known[pair{moved.of(l.iface), moved.of(l.impl)}] = true
 	}

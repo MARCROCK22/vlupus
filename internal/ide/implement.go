@@ -19,6 +19,16 @@ type typeIn struct {
 
 func (t typeIn) isInterface() bool { return t.obj.Kind == sema.InterfaceObj }
 
+// member returns what is called name in the declaration of an interface.
+func (t typeIn) member(name string) *sema.Object {
+	for _, m := range t.w.MembersOf(t.obj) {
+		if m.Name == name {
+			return m
+		}
+	}
+	return nil
+}
+
 // typesOf lists the types declared in some files.
 func typesOf(ctx context.Context, s *cache.Snapshot, files []string) []typeIn {
 	found := make([][]typeIn, len(files))
@@ -105,20 +115,12 @@ type link struct{ iface, impl *sema.Object }
 // that implement them, in some files under roots.
 func links(ctx context.Context, s *cache.Snapshot, roots, files []string, name string) []link {
 	types := having(ctx, s, roots, files, name)
-	member := func(iface *sema.Object, w *sema.World) *sema.Object {
-		for _, m := range w.MembersOf(iface) {
-			if m.Name == name {
-				return m
-			}
-		}
-		return nil
-	}
 	var out []link
 	for _, i := range append(foreignInterfaces(s, roots, files), types...) {
 		if !i.isInterface() {
 			continue
 		}
-		m := member(i.obj, i.w)
+		m := i.member(name)
 		if m == nil {
 			continue
 		}
