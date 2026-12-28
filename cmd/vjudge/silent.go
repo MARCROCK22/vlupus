@@ -103,7 +103,8 @@ func (n *namesOf) unread(path []syntax.Node, a answer) string {
 // given has the methods that V writes for the types that do not have them: str for all,
 // wait for threads and the rest for the enums that are flags.
 var given = map[string]bool{"str": true, "wait": true, "has": true, "all": true, "set": true, "set_all": true, "clear": true,
-	"clear_all": true, "toggle": true, "is_empty": true, "zero": true, "from": true, "from_string": true, "free": true, "clone": true}
+	"clear_all": true, "toggle": true, "is_empty": true, "zero": true, "from": true, "from_string": true, "free": true, "clone": true,
+	"type_name": true, "type_idx": true}
 
 var provided = regexp.MustCompile(`^@[A-Z_]+$`)
 
@@ -134,6 +135,13 @@ func foreign(path []syntax.Node, name string) string {
 	switch p := path[len(path)-2].(type) {
 	case *syntax.ComptimeType:
 		return "kinds of types, such as $array"
+	case *syntax.Arg:
+		if x, ok := path[len(path)-3].(*syntax.StructLit); ok && (name == "init" || name == "cap" || name == "len") {
+			switch x.Type.(type) {
+			case *syntax.ArrayType, *syntax.ChanType:
+				return "len, cap and init of lists and channels"
+			}
+		}
 	case *syntax.ModuleDecl:
 		return "the module that a file says to be of"
 	case *syntax.ImportDecl:
@@ -278,7 +286,8 @@ func (n *namesOf) free(name string, off int) []declared {
 	if d, ok := n.local(strings.TrimPrefix(name, "@"), off); ok {
 		return []declared{d}
 	}
-	return n.visible(n.filter(name, func(d declared) bool { return d.owner == "" && d.lang == "" }), name, n.rel)
+	isBasic := slices.Contains(n.basic, name) // rand has a function string
+	return n.visible(n.filter(name, func(d declared) bool { return d.owner == "" && d.lang == "" && (!isBasic || d.kind == "type") }), name, n.rel)
 }
 
 // visible keeps the declarations that a file sees without the name of a module: its own,
@@ -330,10 +339,11 @@ func inModule(d declared, module string) bool {
 func (n *namesOf) module(name string) string {
 	for _, im := range n.f.Unit().Imports {
 		if im.Name == name {
-			if n.missing(name) { // x.json2 is now json2
-				return im.Path[strings.LastIndexByte(im.Path, '.')+1:]
+			dir := strings.ReplaceAll(im.Path, ".", "/")
+			if slices.Equal(n.folders["vlib/"+dir], []string{"alias.v"}) { // x.json2 is now json2
+				return filepath.Base(dir)
 			}
-			return strings.ReplaceAll(im.Path, ".", "/")
+			return dir
 		}
 	}
 	return ""
@@ -383,7 +393,13 @@ func (n *namesOf) members(t typed, name string, depth int) (out []declared) {
 	}
 	for _, d := range of(n.filter(owner, func(d declared) bool { return d.kind == "type" })) {
 		for _, up := range d.ups {
-			out = append(out, n.members(typed{up, d.path}, name, depth-1)...)
+			more := n.members(typed{up, d.path}, name, depth-1)
+			if d.sum { // it has the fields that all of them have
+				if more = only(more, func(d declared) bool { return d.kind == "field" }); len(more) == 0 {
+					return nil
+				}
+			}
+			out = append(out, more...)
 		}
 	}
 	return out
@@ -425,11 +441,27 @@ func (n *namesOf) typeOf(x syntax.Expr) typed {
 	case *syntax.AsExpr:
 		return n.written(x.Type)
 	case *syntax.StringLit:
-		return typed{"string", ""}
+		if x.Prefix != 'c' {
+			return typed{"string", ""}
+		}
+	case *syntax.Unsafe:
+		return n.last(x.Body)
+	case *syntax.If:
+		return n.last(x.Branches[0].Body)
 	case *syntax.ArrayLit:
 		if len(x.Elems) > 0 {
 			t := n.typeOf(x.Elems[0])
 			return typed{"[]" + t.text, t.file}
+		}
+	}
+	return typed{}
+}
+
+// last returns the type of the value that a block gives.
+func (n *namesOf) last(b *syntax.Block) typed {
+	if len(b.Stmts) > 0 {
+		if s, ok := b.Stmts[len(b.Stmts)-1].(*syntax.ExprStmt); ok {
+			return n.typeOf(s.X)
 		}
 	}
 	return typed{}
@@ -467,10 +499,21 @@ func (n *namesOf) typeAt(id *syntax.Ident) typed {
 		return typed{rest, ""}
 	}
 	could, sure := n.meant(n.f.Unit().File.PathTo(id.Pos()), id.Name)
-	if len(could) == 0 || !sure {
+	switch {
+	case len(could) == 0 && id.Name == "err":
+		return typed{"IError", ""}
+	case len(could) == 0 && slices.Contains(n.basic, id.Name):
+		return typed{id.Name, ""}
+	case len(could) == 0 && provided.MatchString(id.Name):
+		return typed{"string", ""}
+	case len(could) == 0 || !sure:
 		return typed{}
 	}
-	switch d := could[0]; {
+	d := could[0]
+	if d.path == n.rel {
+		d = n.declared(d.spot, id.Name) // which has its value
+	}
+	switch {
 	case d.typ != "":
 		return typed{d.typ, d.path}
 	case d.kind == "type":

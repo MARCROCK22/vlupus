@@ -19,7 +19,8 @@ type declared struct {
 	owner string      // the type that has it, if any does
 	typ   string      // its type as the code writes it, the whole signature for a function
 	ups   []string    // the types that a type embeds or is made of
-	value syntax.Expr // where a local without a type takes it from
+	sum   bool        // it is one of ups
+	value syntax.Expr // where it takes its type from if it has none
 	item  bool        // it is one of those of value
 	in    syntax.Node // what a local can be used in, nil for the whole of a script
 	from  int         // and from where
@@ -42,6 +43,7 @@ func declarations(c *corpus) map[string][]declared {
 				for name, all := range list {
 					for _, d := range all {
 						if d.kind != "local" {
+							d.value = nil // it would keep the tree of the file
 							out[name] = append(out[name], d)
 						}
 					}
@@ -109,7 +111,7 @@ func declaredIn(f *syntax.File, path string) map[string][]declared {
 		}
 		switch n := n.(type) {
 		case *syntax.ConstSpec:
-			add(n.Name, declared{kind: "value", lang: n.Lang, typ: text(n.Type)})
+			add(n.Name, declared{kind: "value", lang: n.Lang, typ: text(n.Type), value: n.Value})
 		case *syntax.GlobalSpec:
 			add(n.Name, declared{kind: "value", lang: n.Lang, typ: text(n.Type)})
 		case *syntax.StructDecl:
@@ -123,7 +125,7 @@ func declaredIn(f *syntax.File, path string) map[string][]declared {
 			face = nameOf(n.Name)
 			defer func() { face = "" }()
 		case *syntax.TypeDecl:
-			add(n.Name, declared{kind: "type", lang: n.Lang, ups: texts(n.Variants)})
+			add(n.Name, declared{kind: "type", lang: n.Lang, ups: texts(n.Variants), sum: len(n.Variants) > 1})
 			types(n.TypeParams)
 			isCall := func(x syntax.Expr) bool { _, ok := x.(*syntax.Call); return ok }
 			for _, v := range n.Variants { // type Opt[T] = Some(T) | None
@@ -206,7 +208,9 @@ func declaredIn(f *syntax.File, path string) map[string][]declared {
 			in = n
 			for i, b := range n.Vars {
 				d := declared{kind: "local", in: in, from: n.X.End()}
-				if i == len(n.Vars)-1 {
+				if sel, ok := n.X.(*syntax.Selector); ok && n.Comptime {
+					d.typ = reflected[sel.Sel.Name]
+				} else if i == len(n.Vars)-1 {
 					d.value, d.item = n.X, true
 				}
 				add(b.Name, d)
@@ -235,6 +239,10 @@ func declaredIn(f *syntax.File, path string) map[string][]declared {
 	}
 	return out
 }
+
+// reflected has the types of builtin that tell what a type has: $for x in T.fields.
+var reflected = map[string]string{"fields": "FieldData", "methods": "FunctionData", "values": "EnumData",
+	"attributes": "VAttribute", "variants": "VariantData", "params": "FunctionParam"}
 
 func moduleOf(f *syntax.File) string {
 	if f.Module == nil {

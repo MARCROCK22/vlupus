@@ -31,7 +31,7 @@
 \tvlib/builtin/grapheme\.v:.*\tstring: vlib/builtin/rune\.v:\d+, V says vlib/builtin/string\.v:	the method string of []rune: V leads to the type string
 \tvlib/v/tests/aliases/type_alias_test\.v:.*\teq_epsilon: 	the method of f32, since the alias is of that type, and V leads to the one of f64
 \tvlib/v/tests/comptime/comptime_call_test\.v:.*\ts[visc]+: 	`x.$sv()` calls the method that the variable sv names: V leads to the method and vlupus to the variable
-\tvlib/v/tests/comptime/comptime_call_test\.v:38:.*\tstr: 	the value of `x.$method()` depends on the method
+\tvlib/v/tests/comptime/(comptime_call_test\.v:38|comptime_for_method_call_test\.v):.*\tstr: 	the value of `x.$method()` depends on the method
 \tvlib/v/tests/comptime/comptime_smartcast_test\.v:.*\tdraw: 	the method of the variant that T is, which is not one alone: V leads to the function around it
 \tvlib/v/tests/comptime/comptime_attribute_schema_test\.v:.*\tname: 	a field of the struct of the test, and V leads to the one of VAttribute
 \tvlib/v/tests/fns/method_call_resolve_test\.v:.*\t(Animal|Human): 	`@[sumtype_to: Animal]` is only text, that nothing reads
@@ -48,3 +48,4 @@
 \tvlib/v/tests/testdata/enum_in_builtin/	files that a test puts in several folders before it builds them
 \tvlib/v/tests/project_issue_21476/main\.v:	it imports a module that has no folder
 \tvlib/v/tests/comptime/config_module_fields/generichelper/generichelper\.v:.*\tCfg: 	the module is next to the program that uses this one: from here V does not find it either
+\tvlib/v/tests/conditions/matches/match_expr_with_branch_returning_1_test\.v:9:.*\tstr: 	in that branch the value is a []int, for which V writes the method
