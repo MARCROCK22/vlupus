@@ -785,6 +785,10 @@ func (p *parser) sqlWord(s *Sql) bool {
 	}
 	p.next()
 	switch {
+	case word == "insert" || word == "upsert":
+		if p.k() == Name && p.text(p.peek(1)) == "into" {
+			s.Values = append(s.Values, p.ident())
+		}
 	case word == "select":
 		if p.text(p.tok()) == "distinct" {
 			p.next()

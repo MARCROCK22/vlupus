@@ -1441,6 +1441,51 @@ fn g(s &S) voidptr {
 }
 
 fn main() {}
+-- goto_unknown.v --
+fn main() {
+	unsafe {
+		goto there
+		there:
+		goto nowhere // ERROR there is no label `nowhere` in this function
+	}
+	_ = fn () {
+		unsafe {
+			goto there // ERROR there is no label `there` in this function
+		}
+	}
+}
+-- insert_unknown.v --
+import db.sqlite
+
+struct User {
+	id   int @[primary; sql: serial]
+	name string
+}
+
+fn main() {
+	mut db := sqlite.connect(':memory:')!
+	first := User{
+		name: 'one'
+	}
+	sql db {
+		insert first into User
+		insert second into User // ERROR undefined name `second`
+	}!
+}
+-- asm_unknown.v --
+fn main() {
+	mut a := 1
+	b := 2
+	asm amd64 {
+		mov eax, b
+		mov a, eax
+		; =r (a)
+		; r (b)
+		  r (missing) // ERROR undefined name `missing`
+		; eax
+	}
+	println(a)
+}
 -- backend.v --
 fn main() {
 	$if @BACKEND == 'c' {

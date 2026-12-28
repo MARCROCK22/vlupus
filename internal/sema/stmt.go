@@ -84,10 +84,10 @@ func (c *checker) stmt(s syntax.Stmt) {
 		c.narrow(late(c.casting(s.X, true)), s.End())
 	case *syntax.Asm:
 		c.textUses(s.Span)
-		c.mute++
 		for _, x := range s.Args {
 			c.value(x, nil)
 		}
+		c.mute++
 		for _, x := range s.Names {
 			c.value(x, nil)
 		}
@@ -146,6 +146,7 @@ func (c *checker) jump(s *syntax.Branch) {
 				return
 			}
 		}
+		c.errorf(s.Label, "undefined", "no loop around this has the label `"+name+"`")
 		return
 	}
 	var found *Object
@@ -169,9 +170,11 @@ func (c *checker) jump(s *syntax.Branch) {
 			return true
 		})
 	}
-	if found != nil {
-		c.use(s.Label, found)
+	if found == nil {
+		c.errorf(s.Label, "undefined", "there is no label `"+name+"` in this function")
+		return
 	}
+	c.use(s.Label, found)
 }
 
 // since narrows what `if x !is T { return }` and `if x is T {} else { return }` leave
