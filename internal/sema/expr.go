@@ -654,7 +654,7 @@ func (c *checker) moduleMember(x *syntax.Selector, m *moduleRef, name string) Ty
 		}
 		c.useAs(x.Sel, o, nil)
 		if !o.Kind.IsType() {
-			return c.w.typeOf(o, nil)
+			return c.w.typeOf(o, c.busy)
 		}
 		return &typeValue{named(o, nil)}
 	}

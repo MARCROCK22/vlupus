@@ -331,7 +331,7 @@ func (p *Package) declare(u *Unit, s syntax.Stmt) {
 		p.add(obj(k, d.Name, d, d.Pub, d.Lang))
 	case *syntax.ConstDecl:
 		for _, c := range d.Specs {
-			p.add(obj(ConstObj, c.Name, c, d.Pub, ""))
+			p.add(obj(ConstObj, c.Name, c, d.Pub, c.Lang))
 		}
 	case *syntax.GlobalDecl:
 		for _, g := range d.Specs {

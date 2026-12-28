@@ -176,6 +176,23 @@ var keywords = func() map[string]Kind {
 // @ before it.
 func Reserved(word string) bool { return keywords[word] != 0 }
 
+// lengths has those of the keywords that begin with each byte, as bits. Most names are
+// told from them without looking in the map.
+var lengths = func() (t [256]uint32) {
+	for word := range keywords {
+		t[word[0]] |= 1 << len(word)
+	}
+	return t
+}()
+
+// keyword returns the reserved word that a word is, 0 if it is none.
+func keyword(word string) Kind {
+	if lengths[word[0]]>>len(word)&1 == 0 {
+		return 0
+	}
+	return keywords[word]
+}
+
 // Keywords returns the spelling of every reserved word.
 func Keywords() []string {
 	out := make([]string, 0, len(keywords))

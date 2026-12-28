@@ -18,6 +18,7 @@ import (
 // corpus is the V code to check.
 type corpus struct {
 	root  string
+	shard string
 	all   []string // every V file under root
 	files []string // those of this part; the files of a folder are in the same one
 
@@ -40,14 +41,15 @@ func knownAttributes(root string) map[string]bool {
 	return out
 }
 
-func open(root, shard string) (*corpus, error) {
+// open finds the files with some extensions in the part of root that shard says.
+func open(root, shard string, exts ...string) (*corpus, error) {
 	var part, parts uint32
 	if _, err := fmt.Sscanf(shard, "%d/%d", &part, &parts); err != nil || part < 1 || part > parts {
 		return nil, fmt.Errorf("bad -shard %q", shard)
 	}
-	c := &corpus{root: project.OnDisk(root), part: part - 1, parts: parts}
+	c := &corpus{root: project.OnDisk(root), shard: shard, part: part - 1, parts: parts}
 	err := filepath.WalkDir(c.root, func(p string, d fs.DirEntry, err error) error {
-		if ext := filepath.Ext(p); err == nil && !d.IsDir() && (ext == ".v" || ext == ".vsh") {
+		if err == nil && !d.IsDir() && slices.Contains(exts, filepath.Ext(p)) {
 			c.all = append(c.all, p)
 		}
 		return err

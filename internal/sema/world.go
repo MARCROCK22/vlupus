@@ -216,6 +216,10 @@ func looksGeneric(name string) bool { return len(name) == 1 && name[0] >= 'A' &&
 func (e *env) typ(x syntax.Expr) Type {
 	switch x := x.(type) {
 	case *syntax.Ident:
+		if (x.Name == "map" || x.Name == "array") && !ofRuntime[e.pkg.Name] {
+			e.errorf(x, "type", "`"+x.Name+"` alone is a type of the runtime: write what it holds, such as "+
+				map[string]string{"map": "`map[string]int`", "array": "`[]int`"}[x.Name])
+		}
 		return e.typeName(x, nil)
 	case *syntax.Selector:
 		return e.typeSelector(x, nil)
@@ -239,6 +243,11 @@ func (e *env) typ(x syntax.Expr) Type {
 				return &Result{Void}
 			}
 			return nil
+		}
+		if op, wraps := wrapper(x); wraps {
+			if in, twice := wrapper(x.X); twice {
+				e.errorf(x, "type", "`"+op.String()+in.String()+"`: a type is an option or a result only once")
+			}
 		}
 		t := e.typ(x.X)
 		switch x.Op {
@@ -276,6 +285,7 @@ func (e *env) typ(x syntax.Expr) Type {
 			return &Thread{e.typ(x.Elem)}
 		}
 		if x.Elem == nil {
+			e.errorf(x, "type", "expected what goes through the channel: `chan int`")
 			return &Chan{nil}
 		}
 		return &Chan{e.typ(x.Elem)}
@@ -334,9 +344,24 @@ func isNameless(t Type) bool {
 	return ok && d.Name == nil
 }
 
+// ofRuntime has the modules that can name the types behind arrays and maps.
+var ofRuntime = map[string]bool{"builtin": true, "os": true, "strconv": true, "sync": true}
+
+// wrapper returns the ? or ! that a type begins with.
+func wrapper(x syntax.Expr) (syntax.Kind, bool) {
+	if t, ok := x.(*syntax.TupleType); ok && len(t.Elems) == 1 { // ?(?int)
+		x = t.Elems[0]
+	}
+	p, ok := x.(*syntax.PrefixType)
+	if !ok {
+		return 0, false
+	}
+	return p.Op, p.Op == syntax.Question || p.Op == syntax.Not
+}
+
 func (e *env) fnType(params []*syntax.Param, ret syntax.Expr) *Fn {
 	f := &Fn{Ret: Void}
-	for _, p := range params {
+	for i, p := range params {
 		q := Param{Mut: p.Mut}
 		if p.Name != nil {
 			q.Name = Plain(p.Name.Name)
@@ -346,6 +371,8 @@ func (e *env) fnType(params []*syntax.Param, ret syntax.Expr) *Fn {
 			if v.X != nil {
 				q.Type = e.typ(v.X)
 			}
+		} else if i > 0 && p.Type == params[i-1].Type { // a, b int
+			q.Type = f.Params[i-1].Type
 		} else {
 			q.Type = e.typ(p.Type)
 		}
@@ -682,7 +709,9 @@ func (w *World) typeOf(o *Object, busy []*Object) Type {
 		var t Type
 		switch d := o.Node.(type) {
 		case *syntax.ConstSpec:
-			if d.Value != nil {
+			if d.Type != nil {
+				t = e.typ(d.Type)
+			} else if d.Value != nil {
 				t = e.quiet().expr(d.Value, nil)
 			}
 		case *syntax.GlobalSpec:

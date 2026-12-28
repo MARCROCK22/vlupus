@@ -2,7 +2,10 @@ package syntax
 
 import (
 	"slices"
+	"strconv"
+	"strings"
 	"sync"
+	"unicode/utf8"
 )
 
 type lexer struct {
@@ -118,7 +121,7 @@ func (l *lexer) skipSpace() (nl bool) {
 		case c == '\n':
 			nl = true
 			l.off++
-		case c == ' ' || c == '\t' || c == '\r' || c == '\f' || c == '\v':
+		case c == ' ' || c == '\t' || c == '\r':
 			l.off++
 		case c == '/' && l.at(l.off+1) == '/':
 			start := l.off
@@ -200,15 +203,12 @@ func (l *lexer) scan() Kind {
 		word := l.src[start:l.off]
 		if q := l.at(l.off); q == '\'' || q == '"' {
 			switch word {
-			case "r":
-				l.scanString(q, true)
-				return String
-			case "c", "js":
-				l.scanString(q, false)
+			case "r", "c", "js":
+				l.scanString(q, word[0])
 				return String
 			}
 		}
-		if k, ok := keywords[word]; ok && (l.prevKind() != Dot || l.resumes(k, start)) {
+		if k := keyword(word); k != 0 && (l.prevKind() != Dot || l.resumes(k, start)) {
 			return k
 		}
 		return Name
@@ -218,7 +218,7 @@ func (l *lexer) scan() Kind {
 	case c == '\'' && l.scanLifetime():
 		return Lifetime
 	case c == '\'' || c == '"':
-		l.scanString(c, false)
+		l.scanString(c, 0)
 		return String
 	case c == '`':
 		l.scanRune()
@@ -289,45 +289,101 @@ func (l *lexer) inGenericList() bool {
 }
 
 func (l *lexer) scanNumber() {
-	i := l.off
-	if l.src[i] == '0' && (l.at(i+1)|0x20 == 'x' || l.at(i+1)|0x20 == 'b' || l.at(i+1)|0x20 == 'o') {
-		i += 2
-		for isIdent(l.at(i)) {
-			i++
+	start := l.off
+	if l.src[start] == '0' {
+		switch l.at(start+1) | 0x20 {
+		case 'x':
+			l.scanDigits(16, "hexadecimal")
+			return
+		case 'b':
+			l.scanDigits(2, "binary")
+			return
+		case 'o':
+			l.scanDigits(8, "octal")
+			return
 		}
-		l.off = i
-		return
 	}
-	digits := func() {
-		for isDigit(l.at(i)) || l.at(i) == '_' {
-			i++
+	i := l.decimals(start)
+	point := false
+	// "1..5" is a range and "1.str()" is a call, but "1.e5" is a number.
+	if l.at(i) == '.' {
+		switch c := l.at(i + 1); {
+		case isDigit(c) || c|0x20 == 'e':
+			i, point = l.decimals(i+1), true
+		case i+1 == len(l.src) || isSpace(c) || c == ',' || c == ';' || c == ')' || c == ']' || c == '}':
+			i, point = i+1, true
 		}
 	}
-	// exponent returns where the digits of an exponent at i start, 0 for none.
-	exponent := func(i int) int {
-		if l.at(i)|0x20 != 'e' {
-			return 0
-		}
+	exponent, digits := l.at(i)|0x20 == 'e', true
+	if exponent {
 		i++
 		if l.at(i) == '+' || l.at(i) == '-' {
 			i++
 		}
-		if !isDigit(l.at(i)) {
-			return 0
+		from := i
+		i = l.decimals(i)
+		digits = i > from
+	}
+	if (point || exponent) && l.at(i) == '.' && isDigit(l.at(i+1)) {
+		msg := "a number has only one decimal point"
+		if exponent {
+			msg = "an exponent has no decimal point"
 		}
-		return i
+		l.errorf(i, i+1, msg)
+		i = l.decimals(i + 1)
 	}
-	digits()
-	// "1..5" is a range and "1.str()" is a call, but "1.e5" is a number.
-	if l.at(i) == '.' && l.at(i+1) != '.' && (!isLetter(l.at(i+1)) || exponent(i+1) > 0) {
-		i++
-		digits()
-	}
-	if j := exponent(i); j > 0 {
-		i = j
-		digits()
+	if isLetter(l.at(i)) {
+		for isIdent(l.at(i)) {
+			i++
+		}
+		l.errorf(start, i, "`"+l.src[start:i]+"` is not a number, and a name cannot begin with a digit")
+	} else if !digits {
+		l.errorf(start, i, "the exponent of this number has no digits")
 	}
 	l.off = i
+}
+
+// decimals returns where the digits that begin at i end.
+func (l *lexer) decimals(i int) int {
+	from := i
+	for isDigit(l.at(i)) || l.at(i) == '_' {
+		if l.src[i] == '_' && (i == from || !isDigit(l.at(i+1))) {
+			l.misplaced(i)
+		}
+		i++
+	}
+	return i
+}
+
+func (l *lexer) misplaced(i int) {
+	l.errorf(i, i+1, "`_` can only be between two digits of a number")
+}
+
+// scanDigits consumes a number such as 0xff.
+func (l *lexer) scanDigits(base byte, name string) {
+	start := l.off
+	i := start + 2
+	for l.off = i; isIdent(l.at(l.off)); l.off++ {
+	}
+	if i == l.off {
+		l.errorf(start, i, "this "+name+" number has no digits")
+	}
+	for from := i; i < l.off; i++ {
+		c := l.src[i]
+		value := c - '0'
+		if c >= 'A' {
+			value = c | 0x20 - 'a' + 10
+		}
+		if c == '_' {
+			if i == from || i+1 == l.off || l.src[i+1] == '_' {
+				l.misplaced(i)
+				return
+			}
+		} else if value >= base {
+			l.errorf(i, i+1, "`"+l.src[i:i+1]+"` is not a digit of a "+name+" number")
+			return
+		}
+	}
 }
 
 func (l *lexer) scanRune() {
@@ -336,7 +392,91 @@ func (l *lexer) scanRune() {
 	l.off = end
 	if !ok {
 		l.errorf(start, end, "unterminated rune literal")
+		return
 	}
+	if strings.IndexByte(l.src[start:end], '\n') >= 0 {
+		l.errorf(start, end, "a rune literal goes in one line; the end of a line is `\\n`")
+		return
+	}
+	n := 0
+	for i := start + 1; i < end-1; n++ {
+		if l.src[i] == '\\' {
+			to := l.escape(i)
+			if to < 0 {
+				return
+			}
+			i = bytesEnd(l.src[:end-1], i, to)
+			continue
+		}
+		_, size := utf8.DecodeRuneInString(l.src[i:])
+		i += size
+	}
+	if n == 0 {
+		l.errorf(start, end, "empty rune literal")
+	} else if n > 1 {
+		l.errorf(start, end, "a rune literal has only one character; use quotes for a string")
+	}
+}
+
+// escape reports what is wrong with the escape at i and returns where it ends, or -1.
+func (l *lexer) escape(i int) int {
+	digits := 0
+	switch c := l.at(i + 1); c {
+	case 'x':
+		digits = 2
+	case 'u':
+		digits = 4
+	case 'U':
+		digits = 8
+	case 'e', 'n', 'r', 't', 'v', 'a', 'f', 'b', '\\', '`', '$', '@', '?', '{', '}', '\'', '"', '\n', '\r':
+		return i + 2
+	default:
+		if isDigit(c) {
+			if n := i + 4; n <= len(l.src) && strings.Trim(l.src[i+1:n], "01234567") == "" {
+				return n
+			}
+			return i + 2
+		}
+		_, size := utf8.DecodeRuneInString(l.src[i+1:])
+		l.errorf(i, i+1+size, "unknown escape `"+l.src[i:i+1+size]+"`")
+		return -1
+	}
+	end := min(i+2+digits, len(l.src))
+	text := l.src[i+2 : end]
+	n, err := strconv.ParseUint(text, 16, 32)
+	switch {
+	case err != nil || len(text) < digits:
+		l.errorf(i, i+2, "`"+l.src[i:i+2]+"` needs "+strconv.Itoa(digits)+" hexadecimal digits")
+		return -1
+	case digits > 2 && !utf8.ValidRune(rune(n)):
+		l.errorf(i, end, "`"+l.src[i:end]+"` is not a character")
+		return -1
+	}
+	return end
+}
+
+// bytesEnd returns where the character ends whose first byte is the escape between two
+// places of s, `\xe2\x98\x85`: the others follow it.
+func bytesEnd(s string, from, to int) int {
+	var text []byte
+	for i, end := from, to; end <= len(s) && end-i == 4 && len(text) < utf8.UTFMax; i, end = end, end+4 {
+		if s[i] != '\\' {
+			break
+		}
+		digits, base := s[i+1:end], 8
+		if digits[0] == 'x' {
+			digits, base = digits[1:], 16
+		}
+		b, err := strconv.ParseUint(digits, base, 8)
+		if err != nil {
+			break
+		}
+		text = append(text, byte(b))
+		if r, size := utf8.DecodeRune(text); r != utf8.RuneError || size > 1 {
+			return end
+		}
+	}
+	return to
 }
 
 // runeEnd returns the offset after the rune literal at i, or that of the end of its
@@ -355,25 +495,42 @@ func runeEnd(s string, i int) (int, bool) {
 	return min(i, len(s)), false
 }
 
-// scanString consumes the literal whose opening quote is at l.off.
-func (l *lexer) scanString(quote byte, raw bool) {
+// scanString consumes the literal whose opening quote is at l.off, after its prefix.
+func (l *lexer) scanString(quote, prefix byte) {
 	start := l.off
-	end, ok := stringEnd(l.src, start, quote, raw, 0)
+	end, ok := stringEnd(l.src, start, quote, prefix, 0)
 	if !ok {
 		// Most likely the closing quote has not been typed yet: end the literal
 		// at its line, so that the rest of the file still parses.
 		end = lineEnd(l.src, start)
 		l.unclosed(start, end, "unterminated string literal")
+	} else if prefix != 'r' && prefix != 'c' && strings.Contains(l.src[start:end], `\`) {
+		l.escapes(start+1, end-1)
 	}
 	l.off = end
+}
+
+// escapes looks at the escapes of a string, but not at those of the strings inside of
+// its interpolations.
+func (l *lexer) escapes(i, end int) {
+	for i < end {
+		switch {
+		case l.src[i] == '\\':
+			i = max(i+2, l.escape(i))
+		case l.src[i] == '$' && l.src[i+1] == '{':
+			i, _ = interpolationEnd(l.src, i+2, 0)
+		default:
+			i++
+		}
+	}
 }
 
 // maxQuotes is how deep strings can be nested in the interpolations of others.
 const maxQuotes = 50
 
 // stringEnd returns the offset after the closing quote of the string at i, which
-// lies inside of depth other strings.
-func stringEnd(s string, i int, quote byte, raw bool, depth int) (int, bool) {
+// lies inside of depth other strings. Only without the prefix c does V interpolate.
+func stringEnd(s string, i int, quote, prefix byte, depth int) (int, bool) {
 	if depth > maxQuotes {
 		return len(s), false
 	}
@@ -382,9 +539,9 @@ func stringEnd(s string, i int, quote byte, raw bool, depth int) (int, bool) {
 		switch c := s[i]; {
 		case c == quote:
 			return i + 1, true
-		case c == '\\' && !raw:
+		case c == '\\' && prefix != 'r':
 			i += 2
-		case c == '$' && !raw && i+1 < len(s) && s[i+1] == '{':
+		case c == '$' && prefix != 'r' && prefix != 'c' && i+1 < len(s) && s[i+1] == '{':
 			end, ok := interpolationEnd(s, i+2, depth)
 			if !ok {
 				return len(s), false
@@ -397,9 +554,18 @@ func stringEnd(s string, i int, quote byte, raw bool, depth int) (int, bool) {
 	return len(s), false
 }
 
+// prefixAt returns the r or the c that is the prefix of the string at i, 0 if there is
+// none.
+func prefixAt(s string, i int) byte {
+	if i == 0 || s[i-1] != 'r' && s[i-1] != 'c' || i > 1 && (isIdent(s[i-2]) || s[i-2] == '@') {
+		return 0
+	}
+	return s[i-1]
+}
+
 // interpolationEnd returns the offset after the brace closing the ${ whose
 // contents start at i. The string it belongs to lies inside of others.
-func interpolationEnd(s string, i, strings int) (int, bool) {
+func interpolationEnd(s string, i, outer int) (int, bool) {
 	depth := 1
 	for i < len(s) {
 		switch c := s[i]; {
@@ -413,8 +579,7 @@ func interpolationEnd(s string, i, strings int) (int, bool) {
 				return i, true
 			}
 		case c == '\'' || c == '"':
-			raw := i > 0 && s[i-1] == 'r' && (i < 2 || !isIdent(s[i-2]))
-			end, ok := stringEnd(s, i, c, raw, strings+1)
+			end, ok := stringEnd(s, i, c, prefixAt(s, i), outer+1)
 			if !ok {
 				return len(s), false
 			}
@@ -490,7 +655,7 @@ func (l *lexer) scanOperator(c byte) Kind {
 		if c1 == '=' {
 			return take(2, Ne)
 		}
-		if c1 == 'i' && (c2 == 'n' || c2 == 's') && isSpace(c3) {
+		if c1 == 'i' && (c2 == 'n' || c2 == 's') && (c3 == ' ' || c3 == '\t') {
 			if c2 == 'n' {
 				return take(3, NotIn)
 			}
@@ -542,13 +707,6 @@ func (l *lexer) scanOperator(c byte) Kind {
 	case '^':
 		if c1 == '=' {
 			return take(2, CaretAssign)
-		}
-		if p := l.prevKind(); (p == Amp || p == LBrack || p == Comma) && isLetter(c1) {
-			l.off++
-			for isIdent(l.at(l.off)) {
-				l.off++
-			}
-			return Lifetime
 		}
 		return take(1, Caret)
 	case '&':

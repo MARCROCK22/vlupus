@@ -120,11 +120,11 @@ fn main() {
 	println(a)
 }
 -- no_iface.v --
-interface S { speak() string }
+interface Speaker { speak() string }
 struct D {}
-fn f(s S) {}
+fn f(s Speaker) {}
 fn main() {
-	f(D{}) // ERROR `f` expects `S` for `s`, not `D`
+	f(D{}) // ERROR `f` expects `Speaker` for `s`, not `D`
 }
 -- nonbool_if.v --
 fn main() {
@@ -856,4 +856,53 @@ fn main() {
 	a := [3, 1, 2]!
 	println(a.cap) // ERROR `[3]int` has no field or method `cap`
 	unsafe { a.free() } // ERROR `[3]int` has no field or method `free`
+}
+-- runtime_types.v --
+struct Foo {
+	a map // ERROR `map` alone is a type of the runtime: write what it holds, such as `map[string]int`
+	b array // ERROR `array` alone is a type of the runtime: write what it holds, such as `[]int`
+	c []?map // ERROR `map` alone is a type of the runtime: write what it holds, such as `map[string]int`
+}
+
+fn f(a chan, b map[string]chan) {} // ERROR expected what goes through the channel: `chan int` // ERROR expected what goes through the channel: `chan int`
+
+fn main() {}
+-- nested_option.v --
+struct Foo {
+	a ??int // ERROR `??`: a type is an option or a result only once
+	b []??string // ERROR `??`: a type is an option or a result only once
+}
+
+fn f() !!int { // ERROR `!!`: a type is an option or a result only once
+	return 1
+}
+
+fn g() ?!int { // ERROR `?!`: a type is an option or a result only once
+	return 1
+}
+
+fn main() {}
+-- if_type_param.v --
+fn f[T](a T) {
+	if T is int { // ERROR `T` is a type parameter: ask what it is with `$if`
+		println(a)
+	}
+}
+
+fn main() {
+	f(1)
+}
+-- js_in_c.c.v --
+fn JS.a() int // ERROR a function of JS cannot be in this file, whose name says that it is for C
+-- c_in_js.js.v --
+fn C.a() int // ERROR a function of C cannot be in this file, whose name says that it is for JS
+-- several_payloads.v --
+type Expr = Count(int) | Size(int) | Empty
+
+fn main() {
+	e := Expr.Count(1)
+	match e {
+		Expr.Count(n), Expr.Size(m) { println(1) } // ERROR a branch for several variants cannot name what they hold // ERROR a branch for several variants cannot name what they hold
+		else {}
+	}
 }

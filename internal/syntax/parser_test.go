@@ -278,12 +278,9 @@ fn lock() {}
 }
 
 func TestOldFieldAttributes(t *testing.T) {
-	f := Parse("module foo\n\nstruct A {\n\ta Foo [required]\n\tb []int = [1] @[json: c]\n\tc string [json: d; raw] // d\n\td int\n}\n")
-	if len(f.Errors()) != 2 || f.Errors()[0].Msg != "attributes are written `@[...]`" || f.Errors()[1].Msg != f.Errors()[0].Msg {
-		t.Errorf("errors %+v", f.Errors())
-	}
-	if a := f.Decls[1].(*StructDecl); len(a.Fields) != 4 {
-		t.Errorf("%d fields", len(a.Fields))
+	f := parseOK(t, "module foo\n\nstruct A {\n\ta Foo [required]\n\tb []int = [1] @[json: c]\n\tc string [json: d; raw] // d\n\td int\n}\n")
+	if a := f.Decls[1].(*StructDecl); len(a.Fields) != 4 || len(a.Fields[0].Attrs) != 1 || len(a.Fields[2].Attrs) != 1 {
+		t.Errorf("fields %+v", a.Fields)
 	}
 }
 
