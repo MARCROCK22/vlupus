@@ -25,6 +25,7 @@ func init() { tracks["session-disk"] = disk }
 
 type mover struct {
 	e       *editor
+	v       project.Config    // which the server looks for once, when it starts
 	open    map[string]string // the text of the files that the editor has open
 	version map[string]int32
 	near    map[string]bool // the functions of the file that changes
@@ -65,6 +66,7 @@ func disk(c *corpus, r *report) error {
 		return err
 	}
 	c.root = project.OnDisk(root)
+	v := project.Detect("", c.root)
 	e, err := start(program, c, r)
 	if err != nil {
 		return err
@@ -76,7 +78,7 @@ func disk(c *corpus, r *report) error {
 		}
 		c.files = append(c.files, folders[dir]...)
 		rel := folders[dir]
-		m := &mover{e: e, open: map[string]string{}, version: map[string]int32{}, dir: filepath.Join(c.root, filepath.Dir(filepath.FromSlash(rel[0])))}
+		m := &mover{e: e, v: v, open: map[string]string{}, version: map[string]int32{}, dir: filepath.Join(c.root, filepath.Dir(filepath.FromSlash(rel[0])))}
 		name := strings.ReplaceAll(strings.TrimPrefix(filepath.ToSlash(filepath.Dir(rel[0])), "vlib/"), "/", ".")
 		if err := m.folder(rel, users[name]); err != nil {
 			r.skip("folders after the server stopped", len(folders)/c.parts-r.right["folders"])
@@ -318,7 +320,7 @@ func folders(gone, from, to string) (p lsp.FilesParams) {
 func (m *mover) check(what string) error {
 	m.step++
 	m.e.after = "after " + what
-	snap := cache.New(project.Detect("", m.e.c.root))
+	snap := cache.New(m.v)
 	a := &answers{roots: []string{m.e.c.root}, open: map[string]int32{}}
 	paths := slices.Sorted(maps.Keys(m.open))
 	for _, path := range paths {
