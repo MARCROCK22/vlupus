@@ -579,7 +579,6 @@ func arguments(members []sema.Type) []sema.Type {
 			return
 		case *sema.Option:
 			add(t.Elem)
-			return
 		case *sema.Result:
 			add(t.Elem)
 			return
@@ -673,6 +672,8 @@ func (j *implementing) ask(pr *inquiry) {
 			}
 		case *sema.Pointer:
 			return around("&", t.Elem)
+		case *sema.Option:
+			return around("?", t.Elem)
 		case *sema.Array:
 			return around("[]", t.Elem)
 		case *sema.Map:
