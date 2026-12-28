@@ -547,8 +547,14 @@ func skeleton(f *syntax.File, all bool) string {
 			if !all {
 				return
 			}
-		case *syntax.HashStmt, *syntax.Asm:
-			out.WriteString(n.(interface{ Text(string) string }).Text(f.Src))
+		case *syntax.HashStmt: // the scanner of V goes over `# #`
+			out.WriteString(strings.TrimLeft(n.Text(f.Src), "# "))
+		case *syntax.Asm:
+			out.WriteString(n.Text(f.Src))
+		case *syntax.FnDecl:
+			if n.Receiver != nil && n.Receiver.Name == nil {
+				n.Receiver.Name = &syntax.Ident{Name: "_"}
+			}
 		case *syntax.Sql: // not how it is parted
 			out.WriteString(strings.Join(strings.Fields(n.Text(f.Src)), ""))
 		}

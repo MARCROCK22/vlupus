@@ -115,8 +115,9 @@ func (j *changer) ask() error {
 	return nil
 }
 
-// planted is what V refuses in any function that it looks at.
-const planted = "zz_nothing"
+// planted is what V refuses in any function that it looks at, and plantedValue in any other
+// value.
+const planted, plantedValue = "zz_nothing", "zz_no_value"
 
 // drop takes some doubts out of the files, and leaves the files that still have any.
 func drop(files []*doubtful, gone func(x *doubt) bool) (left []*doubtful) {
@@ -179,18 +180,18 @@ func unchanged(files []*doubtful) (out []*doubtful) {
 				continue
 			}
 			done[x.d] = true
-			at, text := x.d.End(), ""
+			end := x.d.End()
+			at, text := end, fmt.Sprintf("\nfn zz_planted%d_%d() {\n%s()\n}", f.hash(), end, planted)
 			switch d := x.d.(type) {
 			case *syntax.FnDecl:
 				at, text = int(d.Body.P)+1, " "+planted+"()\n"
+				end = at
 			case *syntax.StructDecl:
-				at, text = at-1, "\nzz_planted int = "+planted+"()\n"
+				at, text = at-1, "\nzz_planted int = "+plantedValue+"()\n}"+text
 			case *syntax.ConstDecl:
-				text = fmt.Sprintf("\nconst zz_planted%d_%d = %s()", f.hash(), at, planted)
-			default:
-				text = fmt.Sprintf("\nfn zz_planted%d_%d() {\n%s()\n}", f.hash(), at, planted)
+				text = fmt.Sprintf("\nconst zz_planted%d_%d = %s()", f.hash(), at, plantedValue) + text
 			}
-			c.list = append(c.list, &doubt{change: change{at: at, end: at, text: text}, d: x.d})
+			c.list = append(c.list, &doubt{change: change{at: at, end: end, text: text}, d: x.d})
 		}
 		out = append(out, c)
 	}
@@ -207,10 +208,8 @@ func (j *changer) control(p *trial) {
 		clear(p.looks)
 		files = drop(files, func(x *doubt) bool {
 			msg := says[x]
-			p.values[x.d] = strings.Contains(msg, planted)
-			_, isStruct := x.d.(*syntax.StructDecl)
-			_, isConst := x.d.(*syntax.ConstDecl)
-			p.looks[x.d] = p.values[x.d] || msg == "" && (isStruct || isConst)
+			p.values[x.d] = strings.Contains(msg, plantedValue)
+			p.looks[x.d] = strings.Contains(msg, planted)
 			gone := msg != "" && !p.looks[x.d]
 			again = again || gone
 			return gone
@@ -248,8 +247,8 @@ func (p *trial) hear(files []*doubtful) {
 	}
 }
 
-// look lets V check the files with their copies. It returns what V says first about each
-// one, and about other places.
+// look lets V check the files with their copies. It returns what V says about each one, and
+// about other places.
 func (j *changer) look(p *trial, files []*doubtful) (says map[*doubt]string, elsewhere []said) {
 	inCopy := func(path string) string { return p.v.root + strings.TrimPrefix(path, j.c.root) }
 	says = map[*doubt]string{}
@@ -275,8 +274,8 @@ func (j *changer) look(p *trial, files []*doubtful) (says map[*doubt]string, els
 		case e.Severity != "error":
 		case x == nil:
 			elsewhere = append(elsewhere, said{File: e.File, Message: e.Message})
-		case says[x] == "":
-			says[x] = e.Message
+		default:
+			says[x] += e.Message + "\n"
 		}
 	}
 	if v.loose != "" {
