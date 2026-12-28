@@ -24,6 +24,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/MARCROCK22/vlupus/internal/project"
@@ -158,6 +159,7 @@ func plan(dir string, files []string) []*program {
 func main() {
 	shard := flag.String("shard", "1/1", "which part of the programs to check, and of how many")
 	out := flag.String("out", ".", "folder for the answers")
+	only := flag.Duration("for", time.Hour, "do not begin to check any program after this time")
 	flag.Parse()
 	root := project.OnDisk(flag.Arg(0))
 	var part, parts int
@@ -191,7 +193,8 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	a := &asker{root: root, out: gzip.NewWriter(f)}
+	a := &asker{root: root, out: gzip.NewWriter(f), room: room}
+	a.free = sync.NewCond(&a.mu)
 	work := make(chan *program)
 	var wg sync.WaitGroup
 	start := time.Now()
@@ -203,6 +206,10 @@ func main() {
 		})
 	}
 	for _, p := range mine {
+		if time.Since(start) > *only {
+			fmt.Println("no time for", a.rel(p.path))
+			continue
+		}
 		work <- p
 	}
 	close(work)
@@ -214,14 +221,19 @@ func main() {
 	fmt.Printf("%d of %d programs in %v; files: %d answered, %d not; names: %d, %d with definition, %d with hover\n",
 		len(mine), len(all), time.Since(start).Round(time.Second), a.done, a.failed, a.names, a.defs, a.hovers)
 	slices.SortFunc(a.slow, func(x, y string) int { return cmp.Compare(y, x) })
-	fmt.Println(strings.Join(a.slow[:min(len(a.slow), 15)], "\n"))
+	fmt.Println(strings.Join(a.slow[:min(len(a.slow), 40)], "\n"))
 }
+
+// room is how much code may be asked about at once: V keeps in memory all that it makes.
+const room = 1_500_000
 
 type asker struct {
 	root string
 	out  *gzip.Writer
 
 	mu                                sync.Mutex
+	free                              *sync.Cond
+	room                              int
 	status                            []string // of each file: path, program, flags, names, definitions, hovers, why not
 	slow                              []string
 	done, failed, names, defs, hovers int
@@ -242,7 +254,7 @@ func (a *asker) ask(p *program) {
 		if len(left) == 0 {
 			return
 		}
-		way.files = left
+		way.files, way.size = left, p.size
 		answered, err := a.run(way)
 		if why == "" || err != "" && len(answered) == 0 {
 			why = cmp.Or(why, err)
@@ -280,6 +292,19 @@ func ways(p *program) []*program {
 
 // run asks V about the files of p and returns those that it answered about.
 func (a *asker) run(p *program) (map[string]bool, string) {
+	need := min(p.size+100_000, room)
+	a.mu.Lock()
+	for a.room < need {
+		a.free.Wait()
+	}
+	a.room -= need
+	a.mu.Unlock()
+	defer func() {
+		a.mu.Lock()
+		a.room += need
+		a.mu.Unlock()
+		a.free.Broadcast()
+	}()
 	start := time.Now()
 	dir, err := os.MkdirTemp("", "ask")
 	if err != nil {
@@ -308,7 +333,8 @@ func (a *asker) run(p *program) (map[string]bool, string) {
 
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.slow = append(a.slow, fmt.Sprintf("%7.1fs %s %v (%d files)", time.Since(start).Seconds(), a.rel(p.path), p.flags, len(p.files)))
+	used, _ := cmd.ProcessState.SysUsage().(*syscall.Rusage)
+	a.slow = append(a.slow, fmt.Sprintf("%7.1fs %5d MB %s %v (%d files, %d kB)", time.Since(start).Seconds(), used.Maxrss>>10, a.rel(p.path), p.flags, len(p.files), p.size>>10))
 	var block []string
 	path, names, defs, hovers := "", 0, 0, 0
 	r := bufio.NewReaderSize(f, 1<<20)
