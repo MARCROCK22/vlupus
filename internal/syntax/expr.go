@@ -476,16 +476,46 @@ func (p *parser) selector(x Expr) Expr {
 		s.Span = p.span(start)
 		return s
 	}
-	// A dot may end a line when the name follows, further indented, on the next.
-	if p.k() == Name || p.k().IsKeyword() && !p.nl() {
-		if n := p.peek(1).Kind; !p.nl() || n != Define && n != Assign && p.indent(p.pos()) > p.indent(start) {
-			sel := p.ident()
-			return &Selector{exprNode{p.span(start)}, x, sel}
-		}
+	if (p.k() == Name || p.k().IsKeyword()) && (!p.nl() || p.nameBelow(start == p.left)) {
+		sel := p.ident()
+		return &Selector{exprNode{p.span(start)}, x, sel}
 	}
 	p.unexpected("a name after `.`")
 	id := &Ident{exprNode{p.missing(p.prevEnd())}, ""}
 	return &Selector{exprNode{p.span(start)}, x, id}
+}
+
+// nameBelow reports whether the word that begins the line after a dot is the name after the
+// dot. It is for V whenever it can be, so only what cannot is left for another statement. An
+// operand that is on the left of its statement can be assigned.
+func (p *parser) nameBelow(left bool) bool {
+	n := p.peek(1)
+	if n.Kind == Colon || p.k() == KwElse || p.startsDecl() {
+		return false
+	}
+	if p.k() != Name && !n.NL {
+		switch n.Kind { // `return a`, `if a`, `mut a`, `unsafe {`
+		case Name, Number, String, Rune, Dollar, Dot:
+			return false
+		case LBrace:
+			return p.hdr != noHeader
+		}
+		if n.Kind.IsKeyword() && n.Kind.precedence() == precLowest && n.Kind != KwAs && n.Kind != KwOr {
+			return false
+		}
+	}
+	for j := 1; ; j++ {
+		switch t := p.peek(j); {
+		case t.NL || t.Kind == Semi || t.Kind == EOF:
+			return true
+		case t.Kind.IsAssign():
+			return left && t.Kind != Define
+		case t.Kind == LParen || t.Kind == LBrack || t.Kind == LBrace || t.Kind == HashLBrack:
+			if j = p.closing(j); j < 0 {
+				return true
+			}
+		}
+	}
 }
 
 func (p *parser) unary() Expr {
@@ -556,7 +586,7 @@ func (p *parser) anyUnary() Expr {
 		return p.mapLit()
 	case Dot:
 		p.next()
-		if (p.k() == Name || p.k().IsKeyword()) && !p.nl() {
+		if (p.k() == Name || p.k().IsKeyword()) && (!p.nl() || p.nameBelow(false)) {
 			id := p.ident()
 			return &EnumVal{exprNode{p.span(start)}, id}
 		}

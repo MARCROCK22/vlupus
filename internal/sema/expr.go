@@ -364,7 +364,7 @@ func (c *checker) enumVal(x *syntax.EnumVal, want Type) Type {
 	if f == present && m.Obj != nil {
 		c.useAs(x.Name, m.Obj, n)
 	} else if f == absent && !c.memberElsewhere(n, Plain(x.Name.Name)) {
-		c.errorf(x.Name, "enum-value", "enum `"+c.fmt(n)+"` has no value `"+x.Name.Name+"`")
+		c.noMember(x.Pos(), x.Name, "enum-value", "enum `"+c.fmt(n)+"` has no value `"+x.Name.Name+"`")
 	}
 	return n
 }
@@ -414,7 +414,7 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 			return m.Type, &m
 		}
 		if n, ok := t.T.(*Named); ok && f == absent && !c.memberElsewhere(n, name) {
-			c.errorf(x.Sel, "enum-value", "enum `"+c.fmt(t.T)+"` has no value `"+name+"`")
+			c.noMember(x.X.End(), x.Sel, "enum-value", "enum `"+c.fmt(t.T)+"` has no value `"+name+"`")
 		}
 		if name == "name" {
 			if _, generic := t.T.(*TypeParam); generic {
@@ -488,10 +488,28 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 			}
 		}
 		if known(deref(xt)) && !c.memberElsewhere(xt, name) {
-			c.errorf(x.Sel, "no-member", "`"+c.fmt(deref(settle(xt)))+"` has no field or method `"+name+"`")
+			c.noMember(x.X.End(), x.Sel, "no-member", "`"+c.fmt(deref(settle(xt)))+"` has no field or method `"+name+"`")
 		}
 	}
 	return nil, nil
+}
+
+// noMember reports that the name after the dot that comes from an offset on is not there. One
+// that begins the next line is rather that of another statement, and what goes after the dot
+// is not written yet.
+func (c *checker) noMember(from int, name *syntax.Ident, code, msg string) {
+	src := c.unit.File.Src
+	line := func(off int) (start, indent int) {
+		start = strings.LastIndexByte(src[:off], '\n') + 1
+		return start, len(src[start:]) - len(strings.TrimLeft(src[start:], " \t"))
+	}
+	_, outer := line(from)
+	start, indent := line(name.Pos())
+	if dot := from + strings.IndexByte(src[from:], '.'); dot < start && start+indent == name.Pos() && indent <= outer {
+		c.errorf(syntax.Span{P: int32(dot), E: int32(dot) + 1}, "syntax", "expected a name after `.`")
+		return
+	}
+	c.errorf(name, code, msg)
 }
 
 // beforeCasts looks for a member that x has without the smart casts in force, which
@@ -567,7 +585,7 @@ func (c *checker) moduleMember(x *syntax.Selector, m *moduleRef, name string) Ty
 	o := p.Lookup(name)
 	if o == nil {
 		if len(p.Units) > 0 && !c.elsewhere(p, name) {
-			c.errorf(x.Sel, "undefined", "module `"+path(x.X)+"` has no `"+name+"`")
+			c.noMember(x.X.End(), x.Sel, "undefined", "module `"+path(x.X)+"` has no `"+name+"`")
 		}
 		return nil
 	}

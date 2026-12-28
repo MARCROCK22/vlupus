@@ -69,6 +69,7 @@ type parser struct {
 	// How many blocks of these the statement is in, counted from its function. Those of
 	// unsafe count from the last defer.
 	defers, unsafes int
+	left            int32    // where the last operand on the left of a statement begins
 	inField         bool     // the type of a field
 	names           []string // of the attributes that are being parsed
 }
@@ -1813,7 +1814,7 @@ func (p *parser) typePath(x Expr) Expr {
 		switch {
 		case p.k() == Dot && p.attached():
 			p.next()
-			if p.nl() || p.k() != Name && !p.k().IsKeyword() {
+			if p.k() != Name && !p.k().IsKeyword() || p.nl() && !isTypeName(p.text(p.tok())) {
 				p.unexpected("a type name")
 				id := &Ident{exprNode{p.missing(p.prevEnd())}, ""}
 				return &Selector{exprNode{p.span(start)}, x, id}
@@ -2099,8 +2100,8 @@ func (p *parser) lhsExpr(appends bool) Expr {
 		x := p.lhsExpr(false)
 		return &MutExpr{exprNode{p.span(start)}, k, x}
 	}
-	x := p.exprFrom(p.unary(), precLowest, appends)
-	return x
+	p.left = start
+	return p.exprFrom(p.unary(), precLowest, appends)
 }
 
 func (p *parser) bindings(lhs []Expr) ([]*Binding, bool) {
