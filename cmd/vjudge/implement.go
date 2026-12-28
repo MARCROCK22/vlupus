@@ -413,6 +413,8 @@ type program struct {
 	pkg    *sema.Package // that they are part of
 	src    string        // what the file has already
 	pairs  []*pair
+	asked  int
+	took   time.Duration
 }
 
 // home returns the program where V can see both sides of a pair, or why there is none.
@@ -518,17 +520,20 @@ func (j *implementing) judge() {
 	list := slices.SortedFunc(maps.Values(files), func(a, b []*program) int {
 		return cmp.Or(len(b[0].pairs)-len(a[0].pairs), strings.Compare(a[0].file, b[0].file))
 	})
-	fmt.Printf("%d pairs in %d programs\n", n, len(programs))
 	cache.Parallel(len(list), func(i int) {
 		for _, h := range list[i] {
 			j.ask(h)
 		}
 	})
+	fmt.Printf("%d pairs in %d programs. The slowest:\n", n, len(programs))
+	for _, h := range slices.SortedFunc(maps.Values(programs), func(a, b *program) int { return cmp.Compare(b.took, a.took) })[:min(len(programs), 5)] {
+		fmt.Printf("  %v: %d questions, %s\n", h.took.Round(time.Millisecond), h.asked, j.c.rel(h.file))
+	}
 }
 
-// arguments lists what the type parameters of a pair may stand for: the types that the
-// members of both have.
-func arguments(p *pair) []sema.Type {
+// arguments lists what the type parameters of a type may stand for: the types that some
+// members have, or nothing in particular.
+func arguments(members []sema.Type) []sema.Type {
 	out := []sema.Type{sema.Int}
 	var add func(t sema.Type)
 	add = func(t sema.Type) {
@@ -568,11 +573,8 @@ func arguments(p *pair) []sema.Type {
 			out = append(out, t)
 		}
 	}
-	for _, m := range p.i.w.Demands(p.i.pkg, p.i.o) {
-		add(m.Type)
-		if x := p.t.w.Gives(p.t.pkg, p.t.o, m.Obj); x != nil {
-			add(p.t.w.TypeOf(x))
-		}
+	for _, t := range members {
+		add(t)
 	}
 	return out
 }
@@ -679,21 +681,46 @@ func (j *implementing) ask(pr *program) {
 			question(p, t, i)
 			continue
 		}
-		var texts []string
-		for _, a := range arguments(p) {
-			if text := write(p, a); text != "" && !slices.Contains(texts, text) {
-				texts = append(texts, text)
+		// What stands for a parameter of one side is something of the other, or the same
+		// for all of them.
+		var ours, theirs []sema.Type
+		for _, m := range p.i.w.Demands(p.i.pkg, p.i.o) {
+			if x := p.t.w.Gives(p.t.pkg, p.t.o, m.Obj); x != nil {
+				ours, theirs = append(ours, p.t.w.TypeOf(x)), append(theirs, m.Type)
 			}
 		}
+		texts := func(all []sema.Type) (out []string) {
+			for _, a := range arguments(all) {
+				if text := write(p, a); text != "" && !slices.Contains(out, text) {
+					out = append(out, text)
+				}
+			}
+			return out
+		}
+		picks := map[string]bool{}
 		pick := make([]string, all)
+		use := func() {
+			if key := applied(pick); !picks[key] {
+				picks[key] = true
+				question(p, t+applied(pick[:own]), i+applied(pick[own:]))
+			}
+		}
+		for _, text := range texts(slices.Concat(ours, theirs)) {
+			for n := range pick {
+				pick[n] = text
+			}
+			use()
+		}
+		of := [2][]string{texts(theirs), texts(ours)}
 		var choose func(n int)
 		choose = func(n int) {
-			for _, text := range texts {
-				if pick[n] = text; n+1 < all {
-					choose(n + 1)
-					continue
-				}
-				question(p, t+applied(pick[:own]), i+applied(pick[own:]))
+			if n == all {
+				use()
+				return
+			}
+			for _, text := range of[map[bool]int{false: 0, true: 1}[n >= own]] {
+				pick[n] = text
+				choose(n + 1)
 			}
 		}
 		choose(0)
@@ -717,6 +744,7 @@ func (j *implementing) ask(pr *program) {
 		panic(err)
 	}
 	says := j.v.check(pr.target, j.v.in(j.c, pr.what), pr.flags...)
+	pr.asked, pr.took = len(asked), says.took
 	control := false
 	bad := make([][2]string, len(asked))
 	other := ""
