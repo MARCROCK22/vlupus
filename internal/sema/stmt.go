@@ -133,7 +133,7 @@ func (c *checker) exprStmt(x syntax.Expr) {
 		c.record(x, Void)
 		return
 	}
-	t := c.expr(x, nil)
+	t := c.exprValued(x, nil)
 	if r, ok := t.(*Result); ok {
 		c.dropped(x, r)
 	}
@@ -219,6 +219,12 @@ func (c *checker) push(x *syntax.Binary, lt Type, arr *Array) {
 		if c.byReference(x.Y, arr.Elem, rt, "element") {
 			return
 		}
+		switch x.Y.(type) {
+		case *syntax.Match, *syntax.Unsafe:
+			if rt == Void { // V does not see that there is no value
+				return
+			}
+		}
 		c.errorf(x.Y, "mismatch", "cannot append `"+c.fmt(rt)+"` to `"+c.fmt(lt)+"`")
 	}
 }
@@ -249,6 +255,10 @@ func single(x syntax.Expr, t Type) bool {
 
 func (c *checker) define(s *syntax.DefineStmt) {
 	types := make([]Type, len(s.Vars))
+	defining := c.defining
+	if len(s.Vars) > 1 {
+		c.defining = s.Vars
+	}
 	switch {
 	case len(s.Rhs) == len(s.Vars):
 		for i, r := range s.Rhs {
@@ -278,6 +288,7 @@ func (c *checker) define(s *syntax.DefineStmt) {
 		}
 		c.errorf(s, "count", "assignment mismatch: "+count(len(s.Vars), "variable")+" but "+count(len(s.Rhs), "value"))
 	}
+	c.defining = defining
 	for i, v := range s.Vars {
 		name := Plain(v.Name.Name)
 		if name == "_" {
@@ -291,28 +302,36 @@ func (c *checker) define(s *syntax.DefineStmt) {
 	}
 }
 
-// handledLater reports whether the function goes on to handle the error that the
-// variable name was declared with: `x := f()` and then `x or {}` or `x!`.
+// handledLater reports whether the function goes on to handle the error that the variable name
+// was declared with: `x := f()` and then `x or {}`, or `g(x)!`, where V also stops asking for it.
 func (c *checker) handledLater(name *syntax.Ident) bool {
 	found := false
-	for _, s := range c.fn.body {
-		syntax.Walk(s, func(n syntax.Node) bool {
-			var x syntax.Expr
+	var look func(handled *bool) func(syntax.Node) bool
+	look = func(handled *bool) func(syntax.Node) bool {
+		return func(n syntax.Node) bool {
+			yes, no := true, false
 			switch n := n.(type) {
 			case *syntax.FnLit, *syntax.FnDecl:
 				return false
 			case *syntax.OrExpr:
-				x = n.X
+				syntax.Walk(n.X, look(&yes))
+				syntax.Walk(n.Body, look(&no))
+				return false
 			case *syntax.Postfix:
 				if n.Op == syntax.Not || n.Op == syntax.Question {
-					x = n.X
+					syntax.Walk(n.X, look(&yes))
+					return false
+				}
+			case *syntax.Ident:
+				if handled != nil && n.Name == name.Name && n.Pos() > name.Pos() {
+					found = *handled // the last one counts
 				}
 			}
-			if id, ok := x.(*syntax.Ident); ok && id.Name == name.Name && id.Pos() > name.Pos() {
-				found = true
-			}
-			return !found
-		})
+			return true
+		}
+	}
+	for _, s := range c.fn.body {
+		syntax.Walk(s, look(nil))
 	}
 	return found
 }
@@ -585,10 +604,17 @@ func (c *checker) forIn(s *syntax.ForIn) {
 			t = &Pointer{settle(t)}
 		}
 		bind(i, t)
-		if byRef && ptr && s.Vars[i].Mut {
-			if o, _ := c.local(Plain(s.Vars[i].Name.Name)); o != nil {
-				o.inner = true
-			}
+		if i < 0 {
+			return
+		}
+		o, _ := c.local(Plain(s.Vars[i].Name.Name))
+		if o == nil {
+			return
+		}
+		o.inner = byRef && s.Vars[i].Mut
+		if id, ok := s.X.(*syntax.Ident); ok && !ptr { // `for mut row in &rows { for x in row {`
+			list, _ := c.local(Plain(id.Name))
+			o.ref = o.ref || list != nil && list.inner // V takes x for a reference too
 		}
 	}
 	if s.Comptime {

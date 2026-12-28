@@ -241,9 +241,14 @@ func (c *checker) ident(x *syntax.Ident) Type {
 		}
 		c.useAs(x, o, t)
 		if !captured && !o.Magic {
-			c.errorf(x, "capture", "`"+name+"` is not visible in this function: capture it with `fn ["+name+"] (...)`")
+			sev := Error
+			if _, isFn := c.under(t).(*Fn); isFn && x == c.callee { // V does not see that it is wrong
+				sev = Warning
+			}
+			c.report(x, sev, "capture", "`"+name+"` is not visible in this function: capture it with `fn ["+name+"] (...)`")
 			return nil
 		}
+		c.doubt = c.doubt || o.Unsure
 		return t
 	}
 	if slices.Contains(c.tparams, name) {
@@ -316,6 +321,13 @@ func (c *checker) ident(x *syntax.Ident) Type {
 	}
 	if o := c.lookupC(name); o != nil && o.Kind == FnObj && x == c.callee {
 		c.useAs(x, o, nil) // V does not need the `C.`
+		return nil
+	}
+	if slices.ContainsFunc(c.defining, func(v *syntax.Binding) bool { return Plain(v.Name.Name) == name }) {
+		return nil // V takes `a, b := 0, a`
+	}
+	// V finds the type `Duration` of an imported `time`, but not to make one with `{`.
+	if c.imported(name) && !strings.HasPrefix(c.unit.File.Src[x.End():], "{") {
 		return nil
 	}
 	if name == "err" {
@@ -768,6 +780,9 @@ func (c *checker) postfix(x *syntax.Postfix) Type {
 		}
 		return Void
 	}
+	if _, isList := x.X.(*syntax.ArrayLit); isList {
+		return nil
+	}
 	t = c.option(t)
 	inner, wrapped := unwrap(t)
 	if !wrapped {
@@ -822,10 +837,23 @@ func (c *checker) orExpr(x *syntax.OrExpr, used bool) Type {
 		return inner
 	}
 	bt, ends := c.blockValue(x.Body, inner)
-	if _, isMatch := x.X.(*syntax.Match); isMatch {
+	switch y := x.X.(type) {
+	case *syntax.Match:
 		return inner // the block handles the value that is matched
+	case *syntax.Unary:
+		if y.Op == syntax.Arrow { // V does not look at the value for a closed channel
+			return inner
+		}
+	case *syntax.Ident, *syntax.Selector:
+		if !wrapped { // it is known not to be `none`
+			return inner
+		}
+	case *syntax.Call:
+		if isInsert(y) {
+			return inner
+		}
 	}
-	if !ends && known(inner) && !isVoid(inner) && !c.isVoidish(x.X) && bt == Void && x != c.last && !endsEmpty(x.Body) {
+	if !ends && known(inner) && !isVoid(inner) && bt == Void && x != c.last && lacksValue(x.Body) {
 		c.errorf(x.Body, "or-value", "this `or` block must end with a value of type `"+c.fmt(settle(inner))+"`, or leave with `return`, `continue`, `break` or `panic()`")
 	}
 	if !ends && inner != nil && inner != Void && bt != nil && len(x.Body.Stmts) > 0 {
@@ -839,25 +867,24 @@ func (c *checker) orExpr(x *syntax.OrExpr, used bool) Type {
 	return inner
 }
 
-// isVoidish reports whether x may well not be used for its value, or V does not ask for another
-// one, as for what a channel gives.
-func (c *checker) isVoidish(x syntax.Expr) bool {
-	if u, ok := x.(*syntax.Unary); ok {
-		return u.Op == syntax.Arrow
-	}
-	call, ok := x.(*syntax.Call)
-	return ok && isInsert(call)
-}
-
-// endsEmpty reports whether other statements and then a block without any are what is in b. V
-// says nothing of the value that it does not give.
-func endsEmpty(b *syntax.Block) bool {
+// lacksValue reports whether V notices that the block of an `or`, which has no value, needs one.
+// It does not after `x++`, a loop, a `defer` or a block, unless that is empty and there is
+// nothing else.
+func lacksValue(b *syntax.Block) bool {
 	n := len(b.Stmts)
-	if n < 2 {
-		return false
+	if n == 0 {
+		return true
 	}
-	last, ok := b.Stmts[n-1].(*syntax.Block)
-	return ok && len(last.Stmts) == 0
+	switch last := b.Stmts[n-1].(type) {
+	case *syntax.ExprStmt:
+		x, ok := last.X.(*syntax.Postfix)
+		return !ok || x.Op != syntax.Inc && x.Op != syntax.Dec
+	case *syntax.AssignStmt, *syntax.Assert:
+		return true
+	case *syntax.Block:
+		return n == 1 && len(last.Stmts) == 0
+	}
+	return false
 }
 
 // isInsert reports whether x calls an array method that can fail when memory runs
@@ -1048,6 +1075,7 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 			t = r.Elem
 		}
 		switch {
+		case c.shorter(e, elem, t):
 		case wanted != nil:
 			c.assign(e, wanted, t, "element")
 		case i == 0:
@@ -1072,6 +1100,17 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 		return nil
 	}
 	return &Array{settle(elem)}
+}
+
+// shorter reports whether x is a `[...]!` of type t that does not fill the type of the list that
+// it is in. V accepts it.
+func (c *checker) shorter(x syntax.Expr, elem, t Type) bool {
+	if lit, ok := x.(*syntax.ArrayLit); !ok || !lit.Fixed {
+		return false
+	}
+	to, ok := c.under(elem).(*Fixed)
+	from, ok2 := c.under(t).(*Fixed)
+	return ok && ok2 && from.Len < to.Len && c.assignable(to.Elem, from.Elem)
 }
 
 func (c *checker) mapLit(x *syntax.MapLit, want Type) Type {
@@ -1160,6 +1199,7 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 		old, loops := c.fn, c.loops
 		c.fn, c.loops = &fnInfo{name: "fn", ret: ret, main: old == nil || old.main}, 0
 		if x.Body != nil && !c.apart(x.Body) {
+			c.fn.body = x.Body.Stmts
 			c.stmts(x.Body.Stmts)
 			c.missingReturn(syntax.Span{P: int32(x.Pos()), E: int32(x.Pos()) + 2}, x.Body, ret, false)
 		}
@@ -1182,9 +1222,13 @@ func (c *checker) lambda(x *syntax.Lambda, want Type) Type {
 				t = nil
 			}
 		}
-		o := c.bind(p.Name, ParamObj, t, p.Mut)
+		o := c.bind(p.Name, ParamObj, t, p.Mut || w != nil && i < len(w.Params) && w.Params[i].Mut)
 		o.Node = p
 		f.Params = append(f.Params, Param{Type: t})
+	}
+	if w != nil && len(x.Params) < len(w.Params) { // V says that, and nothing of what is in it
+		c.mute++
+		defer func() { c.mute-- }()
 	}
 	old := c.fn
 	c.fn = &fnInfo{name: "lambda", main: true}
@@ -1228,9 +1272,9 @@ func (c *checker) builtin(x *syntax.Builtin, want Type) Type {
 	switch x.Kind {
 	case syntax.KwSizeOf, syntax.KwOffsetOf:
 		return U32
-	case syntax.KwIsRefType, syntax.KwLikely, syntax.KwUnlikely:
+	case syntax.KwIsRefType:
 		return Bool
-	case syntax.KwDump:
+	case syntax.KwDump, syntax.KwLikely, syntax.KwUnlikely:
 		if _, isType := t.(*typeValue); !isType {
 			return t
 		}
@@ -1323,6 +1367,11 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 			t = nil
 		}
 		v := c.typ(x.Y)
+		if p, ok := x.Y.(*syntax.PrefixType); ok && p.Op == syntax.Not { // V takes `is !mod.T` for `is mod.T`
+			if _, ok := p.X.(*syntax.Selector); ok {
+				v, _ = unwrap(v)
+			}
+		}
 		if n, ok := deref(c.under(t)).(*Named); ok && v != nil {
 			c.checkVariant(x.Y, n, v)
 		}

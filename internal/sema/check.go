@@ -144,12 +144,13 @@ type checker struct {
 	imports  []*syntax.ImportDecl // the ones that have been used
 	// diverged is set by a call to a function that never returns.
 	diverged  bool
-	recv      Type          // what the last selector was applied to
-	locked    []string      // the paths that `lock` statements around have made mutable
-	loops     int           // nesting of loops inside the function
-	unsafe    int           // nesting of unsafe blocks, where anything can be changed
-	assigned  *syntax.Ident // the name that `=` is about to change
-	receiving bool          // checking what a branch of a select waits for
+	recv      Type              // what the last selector was applied to
+	locked    []string          // the paths that `lock` statements around have made mutable
+	loops     int               // nesting of loops inside the function
+	unsafe    int               // nesting of unsafe blocks, where anything can be changed
+	assigned  *syntax.Ident     // the name that `=` is about to change
+	defining  []*syntax.Binding // the names that `a, b :=` is about to declare
+	receiving bool              // checking what a branch of a select waits for
 	matched   *matched
 	comparing []comparison // what has been asked to answer one question
 	// only, if it is not zero, is the place that matters. What cannot change the
@@ -186,10 +187,19 @@ func (c *checker) soft(f func()) {
 	if c.silent() {
 		return
 	}
+	c.mark(f, func(d *Diag) { d.soft = true })
+}
+
+// mark changes what f reports.
+func (c *checker) mark(f func(), by func(*Diag)) {
+	if c.silent() {
+		f()
+		return
+	}
 	from := len(c.info.diags)
 	f()
 	for i := range c.info.diags[from:] {
-		c.info.diags[from+i].soft = true
+		by(&c.info.diags[from+i])
 	}
 }
 
@@ -499,8 +509,9 @@ func (c *checker) fields(fields []*syntax.Field, objs []*Object) {
 			}
 		}
 		if f.Default != nil {
-			got := c.value(f.Default, t)
-			c.assign(f.Default, t, got, "field default")
+			if got := c.value(f.Default, t); got != None { // V says nothing of `none`, whatever the type
+				c.assign(f.Default, t, got, "field default")
+			}
 		}
 	}
 }
@@ -515,9 +526,11 @@ func (c *checker) interfaceDecl(d *syntax.InterfaceDecl) {
 	}
 	c.withParams(d.Span, identNames(d.TypeParams), func() {
 		c.constraints(d.Constraints)
-		for _, x := range d.Embeds {
-			c.typ(x)
-		}
+		c.mark(func() { // V does not look for them
+			for _, x := range d.Embeds {
+				c.typ(x)
+			}
+		}, func(d *Diag) { d.Severity = Warning })
 		c.fields(d.Fields, in.fields)
 		for i, m := range d.Methods {
 			c.attributes(m.Attrs)
@@ -582,7 +595,7 @@ func (c *checker) declare(o *Object) *Object {
 
 // bind declares the local that id names.
 func (c *checker) bind(id *syntax.Ident, k Kind, t Type, mut bool) *Object {
-	o := &Object{Kind: k, Name: Plain(id.Name), Unit: c.unit, Span: id.Span, Node: id, Type: t, Mut: mut}
+	o := &Object{Kind: k, Name: Plain(id.Name), Unit: c.unit, Span: id.Span, Node: id, Type: t, Mut: mut, Unsure: c.doubt}
 	if o.Name == "" {
 		return o
 	}
@@ -785,6 +798,10 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 		generic := len(c.tparams) > 0
 		if generic && d.Receiver != nil && d.Receiver.Name != nil {
 			c.fn.recv = c.typ(d.Receiver.Type)
+		}
+		if hasAttr(d.Attrs, c.unit.File.Src, "unsafe") {
+			c.unsafe++
+			defer func() { c.unsafe-- }()
 		}
 		c.stmts(d.Body.Stmts)
 		c.missingReturn(d.Name, d.Body, ret, c.isNoreturn(d) || generic && c.returnsLater(d.Body, ret))
@@ -1001,6 +1018,18 @@ func (c *checker) exprValued(x syntax.Expr, want Type) Type {
 		return c.record(x, c.ifExpr(x, want, true))
 	case *syntax.Match:
 		return c.record(x, c.matchExpr(x, want, true))
+	case *syntax.PrefixType:
+		switch x.Op {
+		case syntax.Question: // V does not look at what follows, unless it is a cast or a literal
+			c.mute++
+			c.expr(x, nil)
+			c.mute--
+			return nil
+		case syntax.KwShared:
+			if id, ok := x.X.(*syntax.Ident); ok {
+				return c.record(x, c.expr(id, want))
+			}
+		}
 	}
 	return c.expr(x, want)
 }
@@ -1053,6 +1082,8 @@ func (c *checker) leaves(s syntax.Stmt, last bool) bool {
 
 func (c *checker) terminatesExpr(x syntax.Expr) bool {
 	switch x := x.(type) {
+	case *syntax.MutExpr:
+		return c.terminatesExpr(x.X)
 	case *syntax.If:
 		if x.Comptime {
 			// Judge only the branches that can be compiled. Without an $else, an

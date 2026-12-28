@@ -51,7 +51,8 @@ type Object struct {
 	Import string
 	// Magic marks names that exist without being written, such as `it` or `err`.
 	Magic bool
-	// Unsure marks a declaration that depends on flags the server does not know.
+	// Unsure marks a declaration that depends on flags the server does not know, or a
+	// variable of a statement where V goes on although something is missing or left over.
 	Unsure bool
 	used   bool
 	// ref marks a variable that is a reference to what it stands for, as those of

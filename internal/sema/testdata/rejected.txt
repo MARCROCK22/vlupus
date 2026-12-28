@@ -954,3 +954,32 @@ fn main() {
 	println(sum(1 2))
 	println(summ(1, 2)) // ERROR undefined name `summ`
 }
+-- nearly_let_be.v --
+type Any = int | string
+
+struct Table {
+	cells [2][2]int
+}
+
+fn give() !Any {
+	return Any(1)
+}
+
+fn size[T](a T) ?T {
+	return none
+}
+
+fn again() Any {
+	return give() // ERROR `give()` returns `!Any`: handle the error with an `or {}` block, or propagate it with `!`
+}
+
+fn main() {
+	x := Any(1)
+	println(x is ! int) // ERROR `!int` is not a variant of `Any`
+	println(size[int](1) or { 'a' }) // ERROR `or` value: expected `int`, not `string`
+	println(Table{
+		cells: [[1, 2, 3]!, [3, 4]!]! // ERROR element: expected `[2]int`, not `[3]int`
+	})
+	y := give() // ERROR `give()` returns `!Any`: handle the error with an `or {}` block, or propagate it with `!`
+	println(y)
+}

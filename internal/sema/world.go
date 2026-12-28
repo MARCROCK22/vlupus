@@ -154,6 +154,18 @@ func (e *env) module(name string) (*moduleRef, *Import) {
 	return nil, nil
 }
 
+// imported reports whether one of the modules that the file imports has the type name.
+func (e *env) imported(name string) bool {
+	return name[0] >= 'A' && name[0] <= 'Z' && slices.ContainsFunc(e.unit.Imports, func(im Import) bool {
+		p := e.at(e.w.Resolve(e.unit, im.Path))
+		if p == nil {
+			return false
+		}
+		o := p.Lookup(name)
+		return o != nil && o.Kind.IsType()
+	})
+}
+
 // elsewhere reports whether to say nothing about name, which p lacks: either nobody
 // would hear it, or a file of the same directory that is not compiled here declares it.
 func (e *env) elsewhere(p *Package, name string) bool {
