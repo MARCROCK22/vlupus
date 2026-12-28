@@ -82,11 +82,7 @@ func (c *checker) fromInterface(x syntax.Expr) bool {
 	if _, ok := c.castOf(p); !ok {
 		return false
 	}
-	casts := c.casts
-	c.casts = 0
-	t := c.typeQuietly(x)
-	c.casts = casts
-	n, ok := c.base(t).(*Named)
+	n, ok := c.base(c.whole(x)).(*Named)
 	if !ok {
 		return false
 	}
@@ -244,7 +240,7 @@ func (c *checker) assignableDepth(to, from Type, depth int) bool {
 		}
 		return false
 	}
-	if n, ok := fu.(*Named); ok && n.Name == "array" && n.Pkg == c.w.Builtin.Key && elemOf(tu) != nil {
+	if n, ok := fu.(*Named); ok && n.Name == "array" && n.Pkg == c.w.Builtin.Key && isList(tu) {
 		return true
 	}
 	if n, ok := tu.(*Named); ok {
@@ -257,7 +253,7 @@ func (c *checker) assignableDepth(to, from Type, depth int) bool {
 		}
 		if o.Pkg == c.w.Builtin { // the untyped array and map
 			_, isMap := fu.(*Map)
-			if n.Name == "array" && elemOf(fu) != nil || n.Name == "map" && isMap {
+			if n.Name == "array" && isList(fu) || n.Name == "map" && isMap {
 				return true
 			}
 		}
@@ -546,18 +542,41 @@ func (c *checker) operands(x syntax.Node, op syntax.Kind, a, b Type) {
 	}
 	bad := false
 	switch {
+	case bb == String && (ba == Rune || ba == Char) && op == syntax.Plus, ba == String && (bb == Rune || bb == Char) && op == syntax.PlusAssign:
+		// V joins `a` + 'b' and s += `b`, but not 'a' + `b`.
 	case ba == String || bb == String:
 		bad = ba != bb && (isNumber(ba) || isNumber(bb) || ba == Bool || bb == Bool) || op != syntax.Plus && op != syntax.PlusAssign
 	case ba == Bool || bb == Bool:
 		bad = isNumber(ba) || isNumber(bb) || op != syntax.Amp && op != syntax.Pipe && op != syntax.Caret
 	}
 	if bad {
-		name := op.String()
-		if op >= syntax.Assign {
-			name = name[:len(name)-1]
-		}
-		c.errorf(x, "mismatch", "`"+name+"` cannot be applied to `"+c.fmt(settle(a))+"` and `"+c.fmt(settle(b))+"`")
+		c.cannotApply(x, op, a, b)
 	}
+}
+
+func (c *checker) cannotApply(x syntax.Node, op syntax.Kind, a, b Type) {
+	name := op.String()
+	if op >= syntax.Assign {
+		name = name[:len(name)-1]
+	}
+	c.errorf(x, "mismatch", "`"+name+"` cannot be applied to `"+c.fmt(settle(a))+"` and `"+c.fmt(settle(b))+"`")
+}
+
+// addsStruct reports a struct b that changes a number or a text a, as in `n += b`.
+func (c *checker) addsStruct(x syntax.Expr, op syntax.Kind, a, b Type) {
+	if u := c.under(a); (u == String || isNumber(u)) && c.isStruct(b) && len(c.tparams) == 0 {
+		c.cannotApply(x, op, a, b)
+	}
+}
+
+// isStruct reports whether t is a struct that is declared in V.
+func (c *checker) isStruct(t Type) bool {
+	n, ok := c.under(t).(*Named)
+	if !ok {
+		return false
+	}
+	o := c.w.decl(c.pkg, n)
+	return o != nil && o.Kind == StructObj && o.Lang == "" && o.Pkg != c.w.Builtin
 }
 
 // promoted reports whether a field of owner is reached through a struct that
@@ -573,10 +592,15 @@ func (c *checker) promoted(s *syntax.Selector, owner *Object) bool {
 	return !ok || c.w.decl(c.pkg, n) != owner
 }
 
+// unchecked reports whether V does not look at what is changed here, as in generic code.
+func (c *checker) unchecked() bool {
+	return c.unsafe > 0 || c.silent() || len(c.tparams) > 0 || c.fn != nil && c.fn.unsafe
+}
+
 // immutableField reports a change to a field that was not declared `mut`.
 func (c *checker) immutableField(x syntax.Expr) {
 	s, ok := x.(*syntax.Selector)
-	if !ok || c.unsafe > 0 || c.fn != nil && c.fn.unsafe || c.silent() || len(c.locked) > 0 || len(c.tparams) > 0 { // V does not look at generic code
+	if !ok || c.unchecked() || len(c.locked) > 0 {
 		return
 	}
 	u := c.lastUse(s)
@@ -585,40 +609,6 @@ func (c *checker) immutableField(x syntax.Expr) {
 	}
 	if o := u.Obj.Owner; o != nil && o.Kind == StructObj && o.Lang == "" && !o.inline() && o.Pkg != c.w.Builtin && !c.promoted(s, o) {
 		c.errorf(s.Sel, "immutable", "field `"+u.Obj.Name+"` is immutable: declare it after `mut:` in `"+o.Name+"`")
-	}
-}
-
-// refers reports the immutable variables that x, the value of a `mut` one, would let
-// change: `mut p := &a`.
-func (c *checker) refers(x syntax.Expr) {
-	if c.silent() || len(c.tparams) > 0 {
-		return
-	}
-	to := func(x syntax.Expr, field bool) {
-		u, ok := x.(*syntax.Unary)
-		if !ok || u.Op != syntax.Amp {
-			return
-		}
-		id, ok := bare(u.X).(*syntax.Ident)
-		if !ok {
-			return
-		}
-		if o, _ := c.local(Plain(id.Name)); o != nil {
-			if _, pointer := c.under(o.Type).(*Pointer); !pointer || !field {
-				c.mutable(id, "have a `mut` reference to it", false)
-			}
-		}
-	}
-	to(x, false)
-	if lit, ok := x.(*syntax.StructLit); ok {
-		for _, f := range lit.Fields {
-			if _, ref := f.X.(*syntax.Unary); !ref || f.Name == nil {
-				continue
-			}
-			if m, found := c.member(c.info.typeOf(lit), Plain(f.Name.Name)); found == present && m.Obj != nil && m.Obj.Mut {
-				to(f.X, true)
-			}
-		}
 	}
 }
 
@@ -685,7 +675,7 @@ func (c *checker) changesShared(x, value syntax.Expr) {
 }
 
 // mutableList reports a loop that changes the elements of x, which was not declared
-// `mut`. V does not mind when x is an element itself or the result of a call.
+// `mut`. V does not mind when x is an element itself, a slice or the result of a call.
 func (c *checker) mutableList(x syntax.Expr) {
 	for {
 		p, ok := x.(*syntax.Paren)
@@ -694,11 +684,6 @@ func (c *checker) mutableList(x syntax.Expr) {
 		}
 		x = p.X
 	}
-	if ix, ok := x.(*syntax.Index); ok && len(ix.Args) == 1 {
-		if _, slice := ix.Args[0].(*syntax.Range); slice {
-			x = ix.X
-		}
-	}
 	for {
 		s, ok := x.(*syntax.Selector)
 		if !ok {
@@ -706,60 +691,66 @@ func (c *checker) mutableList(x syntax.Expr) {
 		}
 		x = s.X
 	}
-	if id, ok := x.(*syntax.Ident); ok {
+	if id, ok := x.(*syntax.Ident); ok && len(c.tparams) == 0 {
 		if o, _ := c.local(Plain(id.Name)); o != nil && !o.Mut && !o.Magic && !slices.Contains(c.locked, path(x)) {
 			c.errorf(id, "immutable", "`"+o.Name+"` is immutable: declare it with `mut` to change its elements")
 		}
 	}
 }
 
-// mutable reports a change to something that was not declared `mut`. action tells
-// what is done to "it". Only a method can change what a reference refers to when the
-// variable that has it is not `mut`.
-func (c *checker) mutable(x syntax.Expr, action string, method bool) {
-	if c.unsafe > 0 || !method && c.fn != nil && c.fn.unsafe || c.silent() {
-		return
-	}
-	direct := true // the variable itself changes, not what it holds
+// letChange has the variable that x belongs to for a `mut` one until the scope ends.
+func (c *checker) letChange(x syntax.Expr) {
 	for {
-		if !direct && method {
-			if _, ok := c.under(c.info.typeOf(x)).(*Pointer); ok {
-				return
+		switch y := x.(type) {
+		case *syntax.Selector:
+			x = y.X
+			continue
+		case *syntax.Index:
+			x = y.X
+			continue
+		case *syntax.Ident:
+			if o, _ := c.local(Plain(y.Name)); o != nil && !o.Mut {
+				o.Mut = true
+				c.scope.muted = append(c.scope.muted, o)
 			}
 		}
-		if len(c.locked) > 0 && slices.Contains(c.locked, path(x)) {
-			return
-		}
+		return
+	}
+}
+
+// mutable reports a change to something that was not declared `mut`. action tells
+// what is done to "it".
+func (c *checker) mutable(x syntax.Expr, action string) {
+	for !c.unchecked() && !slices.Contains(c.locked, path(x)) {
 		switch t := x.(type) {
 		case *syntax.Paren:
 			x = t.X
-			continue
 		case *syntax.MutExpr:
 			x = t.X
-			continue
 		case *syntax.Index:
-			x, direct = t.X, false
-			continue
+			x = t.X
 		case *syntax.Selector:
-			x, direct = t.X, false
-			continue
+			x = t.X
 		case *syntax.Ident:
-			name := Plain(t.Name)
-			if name == "" || name == "_" {
-				return
-			}
-			o, _ := c.local(name)
-			if o == nil {
-				if g := c.lookupQuiet(name); g != nil && g.Kind == ConstObj {
-					c.errorf(t, "immutable", "cannot "+strings.Replace(action, " it", " constant `"+name+"`", 1))
-				}
-				return
-			}
-			if o.Mut || o.Magic {
-				return
-			}
-			c.errorf(t, "immutable", "`"+name+"` is immutable: declare it with `mut` to "+action)
+			c.immutable(t, action)
+			return
+		default:
+			return
 		}
+	}
+}
+
+// immutable reports x if it is a constant or a variable that was not declared `mut`.
+func (c *checker) immutable(x *syntax.Ident, action string) {
+	name := Plain(x.Name)
+	if name == "" || name == "_" {
 		return
+	}
+	if o, _ := c.local(name); o == nil {
+		if g := c.lookupQuiet(name); g != nil && g.Kind == ConstObj {
+			c.errorf(x, "immutable", "cannot "+strings.Replace(action, " it", " constant `"+name+"`", 1))
+		}
+	} else if !o.Mut && !o.Magic {
+		c.errorf(x, "immutable", "`"+name+"` is immutable: declare it with `mut` to "+action)
 	}
 }

@@ -1,0 +1,22 @@
+# A regular expression of "group<tab>place<tab>detail", a tab, and why it is not a fault of vlupus.
+^false: no-member: .*\tvlib/(net/jsonrpc/interceptors\.v:67|x/encoding/asn1/parser\.v:126):	the method does not exist: V does not look into a generic method that nobody calls
+^false: unused-import: .*\tvlib/v/tests/cached_declarations_test\.v:2:.*`time`	V takes the `time.` of a text for a use of the module
+^false: unused-import: .*\tvlib/v/parser/tests/(register_imported_\w+|redeclaration_of_imported_fn)\.vv:	V goes by the name, and the file declares another thing with that of what it imports
+^false: unused-import: .*\tvlib/v/fmt/tests/conditional_import_(input|expected)\.vv:	V goes by the name, and the import for another platform lists the same one
+^false: unused-import: .*V says at \S+: unknown module `([\w.]+)`; did you mean	V counts a name with the whole path of the module as a use, although it refuses it
+^false: unused-import: .*\tvlib/v/checker/tests/undefined_ident_in_if_guard_err_a\.vv:	V does not say it when a name that does not exist begins like that of the module
+^false: syntax: .*\t(vlib/v/tests/vls/sample_text|vlib/v/fmt/tests/donut_card_input)\.vv:.*V says at \S+: invalid expression: unexpected token	V reads what follows a dot at the end of a line in the next one, also without more indentation, until it does not understand something
+^false: syntax: this `_` is never closed	vlupus says it where the brace opens, and V where it finds what cannot be inside
+^false: syntax: unterminated string literal	vlupus says it where the text begins, and V at the end of the file
+^false: syntax: .*\tvlib/v/fmt/tests/(allow_const_with_decl_assign|old_attrs_to_new)_input\.vv:	an old syntax that only `v fmt` reads: V refuses the file too, for the next thing that it does not expect
+^false: (undefined|unknown-type): .*, in a fixture\. V says at \S+: (unknown function: |unknown struct |undefined ident: )	the name does not exist, and V does not look into the `or` block, the arguments or the fields of something that does not exist either
+^false: unknown-type: .*unknown type `Token`, in a fixture	v -check leaves a type that does not exist to the compiler of C when it is an argument of a generic one
+^false: undefined: .*\tvlib/v/checker/tests/(import_not_same_line_err|import_mod_as_import_duplicate_err|import_mod_duplicate_as_alias_err)\.vv:	V refuses the import and says nothing of what uses it
+^false: import: .*\tvlib/v/checker/tests/deprecations_consts\.vv:	V looks for the modules of its own tests in the folder `modules` next to them
+^false: mismatch: element: .*\tvlib/v/fmt/tests/array_init_expected\.vv:	vlupus points at each element, and V at the list that has them
+^false: mismatch: .*\tvlib/v/checker/tests/method_op_alias_err\.vv:16:	v -check does not look for the operator of an alias of string in `-=`, and C refuses it
+^false: (mismatch|unused-variable): .*\tvlib/v/checker/tests/function_arg_redefinition\.vv:	V says nothing else of a function with two parameters of the same name
+^false: missing-return: .*\tvlib/v/checker/tests/generics_method_receiver_type_err_b\.vv:	V does not look into a generic function that nobody calls
+^false: or-value: .*\tvlib/v/fmt/tests/chan_or_keep\.vv:	v -check does not look at what the `or` of a channel gives, and C refuses it
+^false: redefined: .*\tvlib/v/checker/tests/void_fn_multiple_ret_err\.vv:	V says it when there is nothing else wrong in the file
+^false: unhandled: .*\tvlib/v/checker/tests/option_fn_err\.vv:16:	v -check does not look at the value of a field when it is an option, and C refuses it

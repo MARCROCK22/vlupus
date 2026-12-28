@@ -191,6 +191,11 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		case "env":
 			return String
 		case "embed_file":
+			for _, im := range c.unit.Imports {
+				if im.Path == "v.embed_file" { // what it gives is of that module
+					c.usedImport(im)
+				}
+			}
 			if p := c.w.Package(c.w.Resolve(c.unit, "v.embed_file")); p != nil {
 				if o := p.Lookup("EmbedFileData"); o != nil && o.Kind == StructObj {
 					return named(o, nil)
@@ -213,57 +218,34 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		}
 		return nil
 	case *syntax.Sql:
-		c.value(x.DB, nil)
-		c.textUses(x.Body)
-		var rows Type
-		for _, table := range x.Tables {
-			if t := c.typ(table); table == x.Rows {
-				rows = t
+		handled := c.asked == x
+		t := c.query(x)
+		if !handled {
+			if len(c.tparams) == 0 {
+				c.errorf(x, "unhandled", "the query may fail: handle the error with an `or {}` block, or propagate it with `!`")
 			}
+			t, _ = unwrap(t)
 		}
-		c.mute++
-		for _, name := range x.Names {
-			t := c.typ(name.X)
-			m, _ := c.member(t, Plain(name.Sel.Name))
-			if m.Obj == nil || m.Obj.Kind != FieldObj {
-				m, _ = c.static(t, name.Sel.Name, false)
-			}
-			if m.Obj != nil {
-				c.use(name.Sel, m.Obj)
-			}
-		}
-		c.mute--
-		switch x.Verb {
-		case "":
-			return &Result{Void}
-		case "select":
-			if rows == nil {
-				return nil
-			}
-			return &Result{&Array{rows}}
-		case "sum", "avg", "min", "max":
-			if m, f := c.member(rows, Plain(x.Column)); f == present {
-				if t := c.aggregate(x.Verb, m.Type); t != nil {
-					return &Result{&Option{t}}
-				}
-			}
-			return nil
-		}
-		return &Result{Int}
+		return t
 	case *syntax.Range:
 		var lo, hi Type
 		if x.Lo != nil {
-			lo = c.value(x.Lo, want)
+			lo = c.bound(x.Lo, want)
 		}
 		if x.Hi != nil {
-			hi = c.value(x.Hi, want)
+			hi = c.bound(x.Hi, want)
 		}
 		if lo == IntLit && hi != nil {
 			lo = hi
 		}
 		return lo
 	case *syntax.MutExpr:
-		return c.expr(x.X, want)
+		t := c.expr(x.X, want)
+		if !c.silent() {
+			c.mutable(x.X, "cast it as `mut`")
+			c.letChange(x.X)
+		}
+		return t
 	case *syntax.Guard:
 		c.guard(x)
 		return Bool
@@ -272,6 +254,58 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		return &typeValue{c.typ(x)}
 	}
 	return nil
+}
+
+// query types what a sql block gives.
+func (c *checker) query(x *syntax.Sql) Type {
+	c.value(x.DB, nil)
+	c.textUses(x.Body)
+	var rows Type
+	for _, table := range x.Tables {
+		if t := c.typ(table); table == x.Rows {
+			rows = t
+		}
+	}
+	c.mute++
+	for _, name := range x.Names {
+		t := c.typ(name.X)
+		m, _ := c.member(t, Plain(name.Sel.Name))
+		if m.Obj == nil || m.Obj.Kind != FieldObj {
+			m, _ = c.static(t, name.Sel.Name, false)
+		}
+		if m.Obj != nil {
+			c.use(name.Sel, m.Obj)
+		}
+	}
+	c.mute--
+	switch x.Verb {
+	case "":
+		return &Result{Void}
+	case "select":
+		if rows == nil {
+			return nil
+		}
+		return &Result{&Array{rows}}
+	case "sum", "avg", "min", "max":
+		if m, f := c.member(rows, Plain(x.Column)); f == present {
+			if t := c.aggregate(x.Verb, m.Type); t != nil {
+				return &Result{&Option{t}}
+			}
+		}
+		return nil
+	}
+	return &Result{Int}
+}
+
+// bound types one end of a range, which cannot be an option.
+func (c *checker) bound(x syntax.Expr, want Type) Type {
+	t := c.value(x, want)
+	inner, wrapped := unwrap(t)
+	if !wrapped {
+		return t
+	}
+	c.unhandled(x, t)
+	return inner
 }
 
 // aggregate is the type that SQL gives for the sum, min or max of a column of type t: V only
@@ -433,7 +467,7 @@ func (c *checker) ident(x *syntax.Ident) Type {
 		}
 		return t
 	}
-	if c.mute > 0 || c.silent() && c.assigned != x || c.imported(name) || c.w.elsewhere(c.pkg, name) || c.w.elsewhere(c.w.Builtin, name) {
+	if c.mute > 0 || c.info == nil && c.assigned != x || (c.only == 0 || c.assigned == x) && (c.imported(name) || c.w.elsewhere(c.pkg, name) || c.w.elsewhere(c.w.Builtin, name)) {
 		return nil
 	}
 	if c.assigned == x {
@@ -539,6 +573,20 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 	if name == "" {
 		return nil, nil
 	}
+	if id, ok := x.X.(*syntax.Ident); ok {
+		if _, isModule := xt.(*moduleRef); !isModule {
+			for _, im := range c.unit.Imports {
+				if im.Name == id.Name { // a variable named like the module: V does not tell them apart here
+					c.usedImport(im)
+				}
+			}
+			if id.Name == c.pkg.Name && c.pkg.Lookup(name) != nil {
+				if o, _ := c.local(id.Name); o == nil { // the module itself, not a constant named like it
+					return c.moduleMember(x, &moduleRef{Key: c.pkg.Key}, name), nil
+				}
+			}
+		}
+	}
 	switch t := xt.(type) {
 	case nil:
 		return c.uncast(x, name, call)
@@ -567,11 +615,14 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 			return m.Type, &m
 		}
 		if n, ok := t.T.(*Named); ok && f == absent && !c.memberElsewhere(n, name) {
-			c.errorf(x.Sel, "enum-value", "enum `"+c.fmt(t.T)+"` has no value `"+name+"`")
-		} else if ok && call && f == unsure && n.local == nil {
 			o := c.w.decl(c.pkg, n)
-			if _, method := c.find(n, name, true); o != nil && o.Kind == StructObj && o.Lang == "" && method == absent && !c.memberElsewhere(n, name) {
-				c.errorf(x.Sel, "no-member", "`"+c.fmt(t.T)+"` has no function `"+name+"`")
+			switch {
+			case o.Kind == EnumObj:
+				c.errorf(x.Sel, "enum-value", "enum `"+c.fmt(t.T)+"` has no value `"+name+"`")
+			case len(c.w.info(o).names) > 0:
+				c.errorf(x.Sel, "no-member", "`"+c.fmt(t.T)+"` has no variant `"+name+"`")
+			case call:
+				c.errorf(x.Sel, "no-member", "`"+c.fmt(t.T)+"` has no static function `"+name+"`")
 			}
 		}
 		if _, generic := t.T.(*TypeParam); generic && !call {
@@ -583,9 +634,8 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 		return nil, nil
 	}
 	if inner, wrapped := unwrap(xt); wrapped {
-		c.mustUnwrap(x.X, xt)
-		if isOption(xt) && (call || name != "ok" && name != "value") {
-			c.closed(x.X, xt, "use `"+name+"`")
+		if call || name != "ok" && name != "value" { // V reads these of the option itself
+			c.mustUnwrap(x.X, xt)
 		}
 		// Keep resolving, so completion and definition work before the `or`.
 		c.mute++
@@ -626,8 +676,10 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 				c.info.uses[len(c.info.uses)-1].Part = m.part
 			}
 			if m.Obj.Kind == FieldObj {
-				c.checkField(x.Sel, xt, m.Obj)
-			} else if m.Obj.Owner == nil && m.Obj.Kind == MethodObj {
+				if !call { // V lets a function be called wherever it is kept
+					c.checkField(x.Sel, xt, m.Obj)
+				}
+			} else if m.Obj.Owner == nil && m.Obj.Kind == MethodObj && !c.ownType(xt) {
 				c.checkPub(x.Sel, m.Obj)
 			}
 		}
@@ -804,31 +856,6 @@ func (c *checker) memberOfParam(p *TypeParam, name string, call bool) (Member, f
 	return m, f
 }
 
-// closed reports that x reads a member of a variable that is an option, or of a field of
-// it, if nothing before could have told V that it has a value: a comparison with none or nil.
-func (c *checker) closed(x syntax.Expr, t Type, what string) {
-	base := x
-	for {
-		s, ok := base.(*syntax.Selector)
-		if !ok {
-			break
-		}
-		base = s.X
-	}
-	id, ok := base.(*syntax.Ident)
-	if !ok || len(c.tparams) > 0 || c.silent() {
-		return
-	}
-	o, _ := c.local(Plain(id.Name))
-	if o == nil || o.Mut || o.Magic || int(o.Span.P) > x.Pos() {
-		return
-	}
-	if before := c.unit.File.Src[o.Span.P:x.Pos()]; strings.Contains(before, "none") || strings.Contains(before, "nil") {
-		return
-	}
-	c.errorf(x, "option", "`"+path(x)+"` is `"+c.fmt(t)+"`: unwrap it to "+what+", for example with `or {}`")
-}
-
 // beforeCasts looks for a member that x has without the smart casts in force, which
 // keep the methods of the sum type.
 func (c *checker) beforeCasts(x syntax.Expr, name string, call bool) (Member, found) {
@@ -850,6 +877,11 @@ func (c *checker) whole(x syntax.Expr) Type {
 	t := c.typeQuietly(x)
 	c.casts = casts
 	return t
+}
+
+// wasOption reports whether x is an option that is known to have a value here.
+func (c *checker) wasOption(x syntax.Expr) bool {
+	return c.isCast(x) && isOption(c.whole(x))
 }
 
 // wider returns the type of x, which has type t, where one of type want is expected: a
@@ -1094,7 +1126,7 @@ func (c *checker) index(x *syntax.Index) Type {
 		_, isRange = x.Args[0].(*syntax.Range)
 	}
 	if inner, wrapped := unwrap(xt); wrapped {
-		c.mustOpen(x.X, xt, "use its elements")
+		c.mustUnwrap(x.X, xt)
 		xt = inner
 	}
 	u := c.under(xt)
@@ -1168,7 +1200,9 @@ func (c *checker) index(x *syntax.Index) Type {
 		if _, isMap := u.(*Map); isMap && !isRange {
 			c.assign(a, key, at, "key")
 		} else if _, isBasic := key.(*Basic); isBasic && !isRange {
-			if b, ok := c.under(at).(*Basic); ok && (b == String || b == Bool || isFloat(b)) {
+			if _, wrapped := unwrap(at); wrapped {
+				c.unhandled(a, at)
+			} else if b, ok := c.under(at).(*Basic); ok && (b == String || b == Bool || isFloat(b)) {
 				c.errorf(a, "index", "an index must be an integer, not `"+c.fmt(settle(at))+"`")
 			}
 		}
@@ -1234,10 +1268,12 @@ func (c *checker) accessed(t Type, name string) (Type, bool) {
 }
 
 func (c *checker) postfix(x *syntax.Postfix) Type {
+	told := c.told()
+	c.asked = bare(x.X)
 	t := c.value(x.X, nil)
 	switch x.Op {
 	case syntax.Inc, syntax.Dec:
-		c.mutable(x.X, "change it", false)
+		c.mutable(x.X, "change it")
 		if b, ok := c.under(t).(*Basic); ok && (b == String || b == Bool) {
 			c.errorf(x, "operand", "`"+x.Op.String()+"` needs a number, not `"+c.fmt(t)+"`")
 		}
@@ -1247,10 +1283,13 @@ func (c *checker) postfix(x *syntax.Postfix) Type {
 	t = c.option(t)
 	inner, wrapped := unwrap(t)
 	if !wrapped {
-		if call, isCall := x.X.(*syntax.Call); isCall && known(t) && !c.isTypeExpr(call.Fn) {
+		if c.told() > told { // it may be another call that was meant
+			inner = nil
+		}
+		if call, isCall := x.X.(*syntax.Call); isCall && known(t) && !c.isTypeExpr(call.Fn) && len(c.tparams) == 0 {
 			c.errorf(x, "propagate", "`"+x.Op.String()+"` needs an option or a result, and this is `"+c.fmt(settle(t))+"`")
 		}
-		return t
+		return inner
 	}
 	if call, isCall := x.X.(*syntax.Call); isCall && len(c.tparams) == 0 && isOption(t) != (x.Op == syntax.Question) {
 		what, op := "a result", "!"
@@ -1300,12 +1339,16 @@ func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
 	if _, isMatch := x.X.(*syntax.Match); !isMatch {
 		want = nil
 	}
+	told := c.told()
+	c.asked = bare(x.X)
 	t := c.option(c.value(x.X, want))
 	c.unopened(x.X)
 	inner, wrapped := unwrap(t)
 	if !wrapped {
-		inner = t
-		if call, isCall := x.X.(*syntax.Call); isCall && known(t) && !c.isTypeExpr(call.Fn) && !isInsert(call) {
+		if inner = t; c.told() > told { // it may be another call that was meant
+			inner = nil
+		}
+		if call, isCall := x.X.(*syntax.Call); isCall && known(t) && !c.isTypeExpr(call.Fn) && !isInsert(call) && len(c.tparams) == 0 {
 			what := "nothing"
 			if t != Void {
 				what = "`" + c.fmt(settle(t)) + "`"
@@ -1322,12 +1365,20 @@ func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
 		c.block(x.Body)
 		return inner
 	}
+	told = c.told()
 	bt, ends := c.blockValue(x.Body, inner)
+	if c.told() > told {
+		return nil // V does not know what it gives either
+	}
 	if _, isMatch := x.X.(*syntax.Match); isMatch {
 		return inner // the block handles the value that is matched
 	}
 	if !ends && known(inner) && !isVoid(inner) && !c.isVoidish(x.X) && bt == Void {
-		c.errorf(x.Body, "or-value", "this `or` block must end with a value of type `"+c.fmt(settle(inner))+"`, or leave with `return`, `continue`, `break` or `panic()`")
+		at := syntax.Node(x.Body)
+		if n := len(x.Body.Stmts); n > 0 {
+			at = x.Body.Stmts[n-1]
+		}
+		c.errorf(at, "or-value", "this `or` block must end with a value of type `"+c.fmt(settle(inner))+"`, or leave with `return`, `continue`, `break` or `panic()`")
 	}
 	if ix, ok := x.X.(*syntax.Index); ok && bt == None && isOption(t) {
 		if _, isMap := c.base(c.typeQuietly(ix.X)).(*Map); isMap {
@@ -1462,6 +1513,10 @@ func (c *checker) fieldValues(x *syntax.StructLit, t Type) Type {
 					c.close(s)
 					c.assign(f.X, elemOf(u), got, "initial value")
 					continue
+				default:
+					if x.Type != nil {
+						c.errorf(f.Name, "no-member", "an array has no `"+f.Name.Name+"` to give, only `len`, `cap` and `init`")
+					}
 				}
 				c.value(f.X, ft)
 				continue
@@ -1575,7 +1630,8 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer m
 		}
 		if f.Name != nil {
 			if name := Plain(f.Name.Name); given[name] {
-				c.errorf(f.Name, "duplicate", "field `"+name+"` is given twice")
+				// V takes the last one, without a word.
+				c.report(f.Name, Warning, "duplicate", "field `"+name+"` is given twice")
 			} else {
 				given[name] = true
 			}
@@ -1661,6 +1717,10 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 			c.mustUnwrap(e, r)
 			t = r.Elem
 		}
+		if call, ok := e.(*syntax.Call); ok && t == Void && wanted == nil {
+			c.errorf(e, "no-value", "`"+calleeName(call)+"()` does not return a value")
+			t = nil
+		}
 		if i == 0 {
 			first = t
 		}
@@ -1673,7 +1733,7 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 			elem = t
 		case (elem == IntLit || elem == FloatLit) && isNumber(t): // the first one tells
 		case elem != nil && t != nil && !c.assignable(elem, t):
-			if c.assignable(t, elem) {
+			if c.assignable(t, elem) && c.under(t) != Voidptr && (elem == None || !isOption(t)) {
 				elem = t
 			} else {
 				c.errorf(e, "mismatch", "this array holds `"+c.fmt(settle(elem))+"`, not `"+c.fmt(settle(t))+"`")
@@ -1751,7 +1811,7 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 		c.useAs(v.Name, o, t)
 		if !near && !o.Magic {
 			c.errorf(v.Name, "capture", "`"+o.Name+"` is not visible in this function: capture it with `fn ["+o.Name+"] (...)`")
-		} else if v.Mut && !o.Mut && !o.Magic {
+		} else if v.Mut && !o.Mut && !o.Magic && len(c.tparams) == 0 {
 			c.errorf(v.Name, "immutable", "`"+o.Name+"` is immutable: declare it with `mut` to capture it as `mut`")
 		}
 		inner := *o
@@ -1932,7 +1992,7 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 			return p.Elem
 		}
 		if inner, wrapped := unwrap(t); wrapped {
-			c.mustOpen(x.X, t, "follow it")
+			c.mustUnwrap(x.X, t)
 			if p, ok := c.under(inner).(*Pointer); ok {
 				return p.Elem
 			}
@@ -1965,7 +2025,7 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 		if b, ok := c.under(t).(*Basic); ok && b != Bool && b != Nil {
 			c.errorf(x, "operand", "`!` needs a `bool`, not `"+c.fmt(settle(t))+"`")
 		} else if _, wrapped := unwrap(t); wrapped {
-			c.mustOpen(x.X, t, "use its value")
+			c.mustUnwrap(x.X, t)
 		}
 		return Bool
 	case syntax.Arrow:
@@ -1982,7 +2042,7 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 		c.errorf(x, "operand", "`"+x.Op.String()+"` needs a number, not `"+c.fmt(t)+"`")
 	}
 	if inner, wrapped := unwrap(t); wrapped {
-		c.mustOpen(x.X, t, "use its value")
+		c.mustUnwrap(x.X, t)
 		return inner
 	}
 	return t
@@ -2017,7 +2077,7 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 			t = nil
 		}
 		if isOption(t) {
-			c.mustOpen(x.X, t, "tell what it has")
+			c.mustUnwrap(x.X, t)
 		}
 		c.unlessSum(x.X, t)
 		if id, ok := x.Y.(*syntax.Ident); ok && c.mute > 0 { // $for variant in T.variants
@@ -2130,7 +2190,7 @@ func (c *checker) operandBool(x syntax.Expr, op syntax.Kind) {
 	if b, ok := c.under(t).(*Basic); ok && b != Bool && b != Nil && b != Void {
 		c.errorf(x, "operand", "`"+op.String()+"` needs a `bool`, not `"+c.fmt(settle(t))+"`")
 	} else if _, wrapped := unwrap(t); wrapped {
-		c.mustOpen(x, t, "use its value")
+		c.mustUnwrap(x, t)
 	}
 }
 
@@ -2146,15 +2206,34 @@ func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type) Type {
 	if lt == None || rt == None {
 		return Bool
 	}
-	if r, ok := lt.(*Result); ok {
-		c.mustUnwrap(x.X, r)
-		lt = r.Elem
-	}
-	if r, ok := rt.(*Result); ok {
+	l, left := lt.(*Result)
+	r, right := rt.(*Result)
+	if left && right { // V compares two variables with one
+		c.mustHandle(x.X, l)
+		c.mustHandle(x.Y, r)
+		lt, rt = l.Elem, r.Elem
+	} else if left {
+		c.mustUnwrap(x.X, l)
+		lt = l.Elem
+	} else if right {
 		c.mustUnwrap(x.Y, r)
 		rt = r.Elem
 	}
 	if x.Op >= syntax.Eq && x.Op <= syntax.Ge {
+		l := isOption(lt) || c.wasOption(x.X)
+		r := isOption(rt) || c.wasOption(x.Y)
+		same := (l && r || lt == nil || rt == nil) && (x.Op == syntax.Eq || x.Op == syntax.Ne)
+		if !same && lt != Nil && rt != Nil && len(c.tparams) == 0 {
+			for _, o := range []struct {
+				x syntax.Expr
+				t Type
+			}{{x.X, lt}, {x.Y, rt}} {
+				if opt, ok := o.t.(*Option); ok && known(opt) {
+					c.errorf(o.x, "mismatch", "`"+c.fmt(opt)+"` cannot be compared: unwrap it first, for example with `or {}`")
+					return Bool
+				}
+			}
+		}
 		if !c.comparable(lt, rt) {
 			c.errorf(x, "mismatch", "cannot compare `"+c.fmt(settle(lt))+"` with `"+c.fmt(settle(rt))+"`")
 		}

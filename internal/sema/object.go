@@ -76,9 +76,10 @@ func (o *Object) Same(p *Object) bool {
 
 // Import is one import of a file.
 type Import struct {
-	Path string // a.b.c
-	Name string // the name it is used by
-	Decl *syntax.ImportDecl
+	Path   string // a.b.c
+	Name   string // the name it is used by
+	Decl   *syntax.ImportDecl
+	guards []guard
 }
 
 type guard struct {
@@ -156,6 +157,10 @@ func NewUnit(path string, f *syntax.File) *Unit {
 func (u *Unit) collect(stmts []syntax.Stmt, guards []guard) {
 	for _, s := range stmts {
 		switch s := s.(type) {
+		case *syntax.ImportDecl:
+			if i := slices.IndexFunc(u.Imports, func(im Import) bool { return im.Decl == s }); i >= 0 {
+				u.Imports[i].guards = guards
+			}
 		case *syntax.ComptimeIfDecl:
 			for i, b := range s.If.Branches {
 				u.collect(b.Body.Stmts, append(slices.Clip(guards), guard{s.If, i}))
@@ -274,12 +279,20 @@ func (p *Package) add(o *Object) {
 }
 
 // instead reports whether o is used and not an earlier declaration of the same thing: that
-// one needs a flag, or o is what x.c.v has for C.
+// one needs a flag, or o is in a file for the flag that is given, or it is what x.c.v has for C.
 func (o *Object) instead(old *Object) bool {
 	if o.rare != old.rare {
 		return old.rare
 	}
+	if o.flagged() != old.flagged() {
+		return o.flagged()
+	}
 	return o.forC() && !old.forC() && (old.Unsure || !o.Unsure)
+}
+
+// flagged reports whether o is in a file that is there only with a flag, such as map_d_big.v.
+func (o *Object) flagged() bool {
+	return strings.Contains(filepath.Base(o.Unit.Path), "_d_")
 }
 
 func (o *Object) forC() bool {
@@ -292,10 +305,12 @@ func (p *Package) twice(old, o *Object) {
 		o.Unit != old.Unit && (special(o.Unit) || special(old.Unit)) {
 		return
 	}
-	if d, ok := o.Node.(*syntax.FnDecl); ok && d.Receiver != nil {
-		// Methods of List[T] and List[int] can live together.
-		if t := string(o.Unit.File.Src[d.Receiver.Type.Pos():d.Receiver.Type.End()]); strings.ContainsAny(t, "[.") {
-			return
+	for _, o := range []*Object{old, o} {
+		if d, ok := o.Node.(*syntax.FnDecl); ok && d.Receiver != nil {
+			// Methods of List[T] and List[int] can live together, and those of C.List and List.
+			if t := string(o.Unit.File.Src[d.Receiver.Type.Pos():d.Receiver.Type.End()]); strings.ContainsAny(t, "[.") {
+				return
+			}
 		}
 	}
 	p.dups = append(p.dups, [2]*Object{o, old})

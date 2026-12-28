@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/MARCROCK22/vlupus/internal/project"
 	"github.com/MARCROCK22/vlupus/internal/text"
@@ -18,9 +19,19 @@ type corpus struct {
 	root  string
 	all   []string // every V file under root
 	files []string // those of this part; the files of a folder are in the same one
-	shard string   // as the flag has it
+	shard string
+	part  uint32 // from 0
+	parts uint32
+	until time.Time // when to begin nothing else
+}
 
-	part, parts uint32
+// mine reports whether this part has to do something that all of them know about.
+func (c *corpus) mine(what string) bool { return hash(what)%c.parts == c.part }
+
+func hash(s string) uint32 {
+	h := fnv.New32a()
+	h.Write([]byte(s))
+	return h.Sum32()
 }
 
 // open finds the files with some extensions in the part of root that shard says.
@@ -38,9 +49,7 @@ func open(root, shard string, exts ...string) (*corpus, error) {
 	})
 	slices.Sort(c.all)
 	for _, p := range c.all {
-		h := fnv.New32a()
-		h.Write([]byte(filepath.ToSlash(c.rel(filepath.Dir(p)))))
-		if h.Sum32()%c.parts == c.part {
+		if c.mine(c.rel(filepath.Dir(p))) {
 			c.files = append(c.files, p)
 		}
 	}

@@ -608,6 +608,17 @@ func (e *env) checkField(n syntax.Node, t Type, o *Object) {
 	}
 }
 
+// ownType reports whether t is a type of this module, which can use the private methods of
+// what it embeds.
+func (e *env) ownType(t Type) bool {
+	n, ok := deref(e.w.Under(e.pkg, t)).(*Named)
+	if !ok {
+		return false
+	}
+	o := e.w.decl(e.pkg, n)
+	return o != nil && o.Pkg != nil && e.pkg.SameModule(o.Pkg)
+}
+
 func (e *env) checkPub(n syntax.Node, o *Object) {
 	if e.c == nil || o.Pub || o.Lang != "" || o.Pkg == nil || e.pkg.SameModule(o.Pkg) {
 		return

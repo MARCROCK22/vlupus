@@ -328,8 +328,8 @@ type fixing struct {
 	undamaged sync.Map // what the server says of each text, by its hash
 
 	mu     sync.Mutex
-	rounds []*round // to do
-	trials []*trial // for V to judge
+	rounds []*round   // to do
+	trials []*attempt // for V to judge
 }
 
 // round is some damage that is done to a file at the same time.
@@ -525,7 +525,7 @@ func (j *fixing) organize(path string, f *syntax.File) {
 			continue
 		}
 		j.mu.Lock()
-		j.trials = append(j.trials, &trial{what: what, where: where, path: path, edits: map[string][]ide.Edit{path: left}})
+		j.trials = append(j.trials, &attempt{what: what, where: where, path: path, edits: map[string][]ide.Edit{path: left}})
 		j.mu.Unlock()
 	}
 }
@@ -593,13 +593,13 @@ func (j *fixing) repair(x *round) {
 	s := j.s.WithEdits(map[string]string{x.path: broken})
 	known := maps.Clone(j.before(x.path, text))
 	// Which damage causes a problem? One in the same lines, or in the same function.
-	places := make([]stretch, len(x.all))
+	places := make([]rows, len(x.all))
 	for i, d := range x.all {
-		places[i] = stretch{d.in.Pos(), d.in.End() + 1}
+		places[i] = rows{d.in.Pos(), d.in.End() + 1}
 		if x.near {
 			places[i] = linesOf(src, d.where)
 		}
-		places[i] = stretch{moved(places[i].from), moved(places[i].to)}
+		places[i] = rows{moved(places[i].from), moved(places[i].to)}
 	}
 	cause := func(p sema.Diag) (i int, sure bool) {
 		if len(x.all) == 1 && !x.near {
@@ -618,7 +618,7 @@ func (j *fixing) repair(x *round) {
 	found, again := make([]int, len(x.all)), make([]bool, len(x.all))
 	full := make([]bool, len(x.all))              // it takes the whole file to tell
 	errors := make([]map[string]bool, len(x.all)) // by what they say
-	trials := make([][]*trial, len(x.all))
+	trials := make([][]*attempt, len(x.all))
 	seen := map[string]bool{}
 	for _, p := range ide.Diagnostics(s, x.path) {
 		if known[p.Code+p.Msg]--; known[p.Code+p.Msg] >= 0 {
@@ -663,7 +663,7 @@ func (j *fixing) repair(x *round) {
 			continue
 		}
 		for n, a := range actions {
-			t := &trial{what: "fixes, " + d.kind + ": " + generalize(a.Title), where: where, note: p.Msg + ": " + a.Title, path: x.path, damage: d.edits, at: sort.Search(len(src), func(off int) bool { return moved(off) >= p.Span.Pos() }), edits: map[string][]ide.Edit{}, first: n == 0, partial: p.Severity != sema.Error, unused: unused}
+			t := &attempt{what: "fixes, " + d.kind + ": " + generalize(a.Title), where: where, note: p.Msg + ": " + a.Title, path: x.path, damage: d.edits, at: sort.Search(len(src), func(off int) bool { return moved(off) >= p.Span.Pos() }), edits: map[string][]ide.Edit{}, first: n == 0, partial: p.Severity != sema.Error, unused: unused}
 			var here []ide.Edit
 			var others []string // the functions that are not called as before
 			for f, list := range a.Edits {
@@ -700,7 +700,7 @@ func (j *fixing) repair(x *round) {
 					d.names = append(slices.Clone(d.names), name)
 				}
 			}
-			if slices.ContainsFunc(trials[i], func(o *trial) bool { return maps.EqualFunc(o.edits, t.edits, slices.Equal) }) {
+			if slices.ContainsFunc(trials[i], func(o *attempt) bool { return maps.EqualFunc(o.edits, t.edits, slices.Equal) }) {
 				j.r.skip("fixes, "+d.kind+": the same change again", 1)
 				continue
 			}

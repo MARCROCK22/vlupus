@@ -17,7 +17,7 @@ func newCompiler(root string) (compiler, error) {
 	}
 	cmd := exec.Command("cp", "-a", root, dir)
 	cmd.Stderr = os.Stderr
-	return compiler{dir, root}, cmd.Run()
+	return compiler{root: dir, from: root, few: true}, cmd.Run()
 }
 
 // in returns where a file of the project is in the copy.
@@ -25,10 +25,10 @@ func (v compiler) in(c *corpus, path string) string {
 	return filepath.Join(v.root, filepath.FromSlash(c.rel(path)))
 }
 
-var quoted = regexp.MustCompile("`[^`]*`|\\d+")
+var inQuotes = regexp.MustCompile("`[^`]*`|\\d+")
 
 // generalize leaves the names out of a message, to group it with others.
-func generalize(s string) string { return quoted.ReplaceAllString(s, "_") }
+func generalize(s string) string { return inQuotes.ReplaceAllString(s, "_") }
 
 func typeNamed(o *sema.Object) *sema.Named {
 	return &sema.Named{Pkg: o.Pkg.Key, Mod: o.Pkg.Name, Name: o.Name}

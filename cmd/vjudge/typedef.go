@@ -98,7 +98,7 @@ func (j *typing) judge(in *typesOf, a answer) (what, detail string) {
 		return what + ": it has none", fmt.Sprint(*ours)
 	}
 	followed := strings.HasPrefix(f.Text()[a.off+len(a.name):], ".")
-	about := variable.FindStringSubmatch(a.hover)[1] == a.name // and not what follows
+	about := shownName.FindStringSubmatch(a.hover)[1] == a.name // and not what follows
 	module := followed && !about && (a.hover != "" || ours == nil) &&
 		(a.name == f.Unit().Module || slices.ContainsFunc(f.Unit().Imports, func(im sema.Import) bool { return im.Name == a.name }))
 	switch {
@@ -302,7 +302,7 @@ var (
 	nameOfType   = regexp.MustCompile(`^[\w.]+`)
 	typeShows    = regexp.MustCompile(`^(struct|union|enum|interface|type) `)
 	enumValue    = regexp.MustCompile(`^([\w.]+)\.@?\w+( = .*)?$`)
-	variable     = regexp.MustCompile(`^(?:const |__global )?@?([\w.]*)`)
+	shownName    = regexp.MustCompile(`^(?:const |__global )?@?([\w.]*)`)
 	parameter    = regexp.MustCompile(`^[A-Z]$`)
 	variantShown = regexp.MustCompile(`^struct (?:\w+\.)?(\w+)@variant@(\w+)`)
 	held         = regexp.MustCompile(`^\w*(?:\((\w*))?`) // by a variant with a name

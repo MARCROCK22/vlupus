@@ -1282,13 +1282,329 @@ fn main() {
 	println(first(Aa[int]{1}))
 	Ee{}.one(1)
 }
+-- match_some.v --
+enum Color {
+	red
+	green
+	blue
+}
+
+fn stmt(c Color) {
+	match c {
+		.red { println('r') }
+	}
+}
+
+fn value(c Color) int {
+	x := match c {
+		.red { 1 }
+		.green { 2 }
+	}
+	return x
+}
+
+fn main() {
+	stmt(.blue)
+	println(value(.blue))
+}
+-- mut_select.v --
+fn main() {
+	ch := chan int{cap: 1}
+	ch <- 1
+	v := 0
+	select {
+		v = <-ch {
+			println(v)
+		}
+	}
+}
+-- mut_unsafe_fn.v --
+struct Tt {
+mut:
+	x int
+}
+
+@[unsafe]
+fn (t &Tt) release(l []int) {
+	t.x = 5
+	l << 1
+	n := 1
+	n = 2
+}
+
+fn main() {
+	t := &Tt{}
+	unsafe { t.release([]) }
+	println(t.x)
+}
+-- wait_args.v --
+fn f() int {
+	return 1
+}
+
+fn main() {
+	mut ts := []thread int{}
+	ts << spawn f()
+	r := ts.wait(0)
+	println(r)
+	more := &ts
+	println(more.wait(0))
+}
+-- generic_changes.v --
+fn f[T](a T) int {
+	n := 1
+	n = 2
+	n++
+	l := [1]
+	l << 2
+	for mut x in l {
+		x = 3
+	}
+	g := fn [mut n] () int {
+		n = 5
+		return n
+	}
+	return n + l.len + g()
+}
+
+fn main() {
+	println(f(1))
+}
+-- error_code.v --
+struct ParseError {
+	Error
+	code int
+}
+
+fn (e ParseError) msg() string {
+	return 'error ${e.code}'
+}
+
+fn f() IError {
+	return ParseError{
+		code: 3
+	}
+}
+
+fn main() {
+	println(f().msg())
+}
+-- c_receivers.c.v --
+struct C.Counter {
+	value int
+}
+
+type Counter = C.Counter
+
+fn (c C.Counter) read() int {
+	return c.value
+}
+
+fn (c Counter) read() int {
+	return c.value + 100
+}
+
+fn main() {}
+-- c_beside.c.v --
+struct C.Record {
+	type u32
+}
+
+struct Plain {
+	type string
+}
+
+struct Mixed {
+	Plain
+	C.Record
+}
+
+fn f(m Mixed) bool {
+	return m.@type == 67
+}
+
+fn main() {}
+-- main_const_test.v --
+module main
+
+struct Record {
+	answer string
+}
+
+const main = Record{
+	answer: 'field'
+}
+const answer = 42
+
+fn test_answer() {
+	assert main.answer == 42
+}
+-- conversions_zero.v --
+struct Aa {
+	x int
+	y u8
+}
+
+fn address(mut a Aa) bool {
+	return u64(a) != 0
+}
+
+fn main() {
+	mut a := Aa{
+		x: int()
+		y: 3
+	}
+	println(address(mut a))
+}
+-- generic_never_fails.v --
+struct Point {
+	x int
+}
+
+fn new(x int) &Point {
+	return &Point{
+		x: x
+	}
+}
+
+fn result[T](x int) !T {
+	p := new(x)!
+	return T(p.x)
+}
+
+fn option[T](x int) ?T {
+	p := new(x)?
+	return T(p.x)
+}
+
+fn value[T](x int) T {
+	p := new(x) or { return T(0) }
+	return T(p.x)
+}
+
+fn main() {
+	println(result[int](3)!)
+	println(option[int](3))
+	println(value[int](3))
+}
+-- nested_lists.v --
+fn main() {
+	mut a := [][][]int{}
+	a << [[1]]
+	a << [[[]]]
+	mut b := [][]int{}
+	b << [[]]
+	b << []
+	println(a.len + b.len)
+}
+-- option_of_option.v --
+struct Box[T] {
+	v ?T
+}
+
+fn (b Box[T]) get() ?T {
+	return b.v
+}
+
+fn main() {
+	b := Box[?int]{
+		v: 5
+	}
+	println((b.get() or { -1 }) == 5)
+}
+-- option_reference.v --
+fn main() {
+	a := ?int(-1)
+	r := &a
+	println(*r? == a?)
+}
+-- option_narrowed.v --
+fn same(a ?int, b ?int) bool {
+	return a != none && b == a
+}
+
+fn main() {
+	println(same(1, 1))
+}
+-- wrapped_value.v --
+type Res = Result[int, string]
+
+type Opt[T] = None[T] | Some[T]
+
+struct None[T] {}
+
+struct Some[T] {
+	value T
+}
+
+type Result[T, U] = Err[U] | Ok[T]
+
+struct Ok[T] {
+	value T
+}
+
+struct Err[U] {
+	value U
+}
+
+fn main() {
+	r := Opt[Res](Some[Res]{
+		value: Res(Ok[int]{
+			value: 1
+		})
+	})
+	match r {
+		Some[Res] {
+			x := Result[int, string](r)
+			println(x is Ok[int])
+		}
+		None[Res] {}
+	}
+}
+-- struct_in_parentheses.v --
+struct Hh {
+mut:
+	prev u64
+}
+
+fn address(mut h Hh) u64 {
+	return u64((h))
+}
+
+fn main() {
+	mut h := Hh{}
+	println(address(mut h) > 0)
+}
+-- fn_next_line.v --
+fn main() {
+	f := fn (s string)
+	{
+		println(s)
+	}
+	f('a')
+}
+-- mut_after_name.v --
+fn f(x mut []int) {
+	x[0] = 1
+}
+
+fn main() {
+	mut a := [0]
+	f(mut a)
+	println(a)
+}
+-- text_and_rune.v --
+fn main() {
+	mut s := `a` + 'b'
+	s += `c`
+	s += char(0x41)
+	println(char(0x41) + s)
+}
 -- reference_to_option.v --
 fn main() {
 	mut n := ?int(1)
 	r := &n
-	if r == none {
-		return
-	}
+	println(r == none)
 	unsafe {
 		*r? = 2
 	}
@@ -1368,4 +1684,76 @@ fn main() {
 	list[0].n = 4
 	println(p)
 	println(c)
+}
+-- list_of_options.v --
+fn f() ?int {
+	return 1
+}
+
+fn main() {
+	println([f(), 2])
+	println([f(), none])
+}
+-- error_for_pointer.v --
+struct Failed {
+	Error
+}
+
+fn f() !voidptr {
+	return Failed{}
+}
+
+fn main() {
+	f() or { println(err) }
+}
+-- option_field_known.v --
+struct P {
+mut:
+	a int
+}
+
+fn (p P) get() int {
+	return p.a
+}
+
+fn f() ?P {
+	return P{
+		a: 1
+	}
+}
+
+fn after_none(x ?P) {
+	if x == none {
+		return
+	}
+	println(x.a)
+	println(x.get())
+}
+
+fn if_else(x ?P) {
+	if x == none {
+		println('none')
+	} else {
+		println(x.a)
+	}
+}
+
+fn main() {
+	after_none(f())
+	if_else(f())
+	x := f()
+	if x != none && x.a == 1 {
+		println(x.get())
+	}
+	println(of_nil(none))
+}
+
+fn of_nil(x ?&P) int {
+	return unsafe {
+		if x == nil {
+			0
+		} else {
+			x.a
+		}
+	}
 }

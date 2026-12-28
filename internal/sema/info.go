@@ -96,6 +96,10 @@ func (w *World) Check(pkg *Package, u *Unit) *Info {
 	return in
 }
 
+// Silent reports whether nothing is said about the file, whatever it has: V compiles it with
+// other rules, or not at all here.
+func (in *Info) Silent() bool { return in.mute > 0 }
+
 // Split reports whether each declaration of the file can be understood without the
 // others: no statement is outside of a function.
 func (u *Unit) Split() bool { return !slices.ContainsFunc(u.File.Decls, loose) }
@@ -516,7 +520,10 @@ func (in *Info) Problems(again []*Info, f func(*Unit, Diag)) {
 				users--
 			}
 		}
-		if users == 0 && im.Name != "_" {
+		unsure := slices.ContainsFunc(im.guards, func(g guard) bool {
+			return g.x == nil || branchTruth(g.x, g.branch, in.World.Target) != project.Yes
+		})
+		if users == 0 && im.Name != "_" && !unsure {
 			f(in.Unit, Diag{Span: im.span(), Severity: Warning, Code: "unused-import", Msg: "module `" + im.Path + "` is imported but never used"})
 		}
 	}

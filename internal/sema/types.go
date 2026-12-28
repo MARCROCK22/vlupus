@@ -206,6 +206,14 @@ func deref(t Type) Type {
 	}
 }
 
+// withOption is ?T, which with an option for T is that option.
+func withOption(t Type) Type {
+	if isOption(t) {
+		return t
+	}
+	return &Option{t}
+}
+
 // unwrap returns the value an option or result holds.
 func unwrap(t Type) (Type, bool) {
 	switch t := t.(type) {
@@ -361,11 +369,7 @@ func subst(t Type, m map[string]Type) Type {
 	case *Pointer:
 		return &Pointer{subst(t.Elem, m)}
 	case *Option:
-		elem := subst(t.Elem, m)
-		if isOption(elem) { // ?T for the T ?int
-			return elem
-		}
-		return &Option{elem}
+		return withOption(subst(t.Elem, m))
 	case *Result:
 		return &Result{subst(t.Elem, m)}
 	case *Array:

@@ -426,8 +426,8 @@ func (j *implementing) candidates() {
 	}
 }
 
-// inquiry is a program that V is asked about.
-type inquiry struct {
+// survey is a program that V is asked about.
+type survey struct {
 	file   string // where the questions go
 	what   string // what to check
 	target project.Target
@@ -443,7 +443,7 @@ type inquiry struct {
 
 // hides reports whether a type of the folder is not the one that has its name in the program:
 // each test there can have its own.
-func (q *inquiry) hides(t typeOf) bool {
+func (q *survey) hides(t typeOf) bool {
 	return cache.IsSource(q.pkg.Key) && another(q.pkg, t)
 }
 
@@ -457,7 +457,7 @@ func another(p *sema.Package, t typeOf) bool {
 }
 
 // home returns the program where V can see both sides of a pair, or why there is none.
-func (j *implementing) home(p *pair) (*inquiry, string) {
+func (j *implementing) home(p *pair) (*survey, string) {
 	for _, t := range []typeOf{p.t, p.i} {
 		if t.pkg.Name == "builtin" && t.pkg != t.w.Builtin {
 			return nil, "it is of the builtin of another backend"
@@ -478,7 +478,7 @@ func (j *implementing) home(p *pair) (*inquiry, string) {
 		if !t.alone() {
 			continue
 		}
-		pr := &inquiry{file: filepath.Join(t.pkg.Dir, "vj_questions.v"), what: t.pkg.Dir, target: target, flags: flags, w: t.w, pkg: t.pkg}
+		pr := &survey{file: filepath.Join(t.pkg.Dir, "vj_questions.v"), what: t.pkg.Dir, target: target, flags: flags, w: t.w, pkg: t.pkg}
 		if cache.IsSource(t.pkg.Key) {
 			pr.file, pr.what = t.pkg.Key, t.pkg.Key
 			pr.src = j.s.File(t.pkg.Key).Text()
@@ -489,7 +489,7 @@ func (j *implementing) home(p *pair) (*inquiry, string) {
 		if paths := j.importable(dir); (p.t.pkg == p.t.w.Builtin || paths[p.t.pkg.Dir] != "") && (p.i.pkg == p.i.w.Builtin || paths[p.i.pkg.Dir] != "") {
 			name := strings.Join(strings.FieldsFunc(j.c.rel(p.t.pkg.Dir), func(r rune) bool { return r == '/' || r == '.' }), "_")
 			file := filepath.Join(dir, "vj_"+name+"_"+target.OS+target.Arch+target.Define+"_test.v")
-			return &inquiry{file: file, what: file, target: target, flags: flags, w: p.t.w, pkg: &sema.Package{Key: file, Dir: dir, Name: "main"}}, ""
+			return &survey{file: file, what: file, target: target, flags: flags, w: p.t.w, pkg: &sema.Package{Key: file, Dir: dir, Name: "main"}}, ""
 		}
 	}
 	return nil, "no program can import both"
@@ -517,7 +517,7 @@ func (j *implementing) judge() {
 	keys := slices.SortedFunc(maps.Keys(j.pairs), func(a, b couple) int {
 		return cmp.Or(strings.Compare(a.t.path, b.t.path), a.t.off-b.t.off, strings.Compare(a.i.path, b.i.path), a.i.off-b.i.off, strings.Compare(a.file, b.file))
 	})
-	homes := map[*pair]*inquiry{}
+	homes := map[*pair]*survey{}
 	costs := map[spot]map[string]bool{} // the programs of each interface
 	for _, k := range keys {
 		p := j.pairs[k]
@@ -537,7 +537,7 @@ func (j *implementing) judge() {
 		part[i] = uint32(least)
 		load[least] += len(costs[i])
 	}
-	programs := map[string]*inquiry{}
+	programs := map[string]*survey{}
 	n := 0
 	for _, k := range keys {
 		p := j.pairs[k]
@@ -553,11 +553,11 @@ func (j *implementing) judge() {
 			programs[key].pairs = append(programs[key].pairs, p)
 		}
 	}
-	files := map[string][]*inquiry{} // those of different platforms are written in the same file
+	files := map[string][]*survey{} // those of different platforms are written in the same file
 	for _, h := range programs {
 		files[h.file] = append(files[h.file], h)
 	}
-	list := slices.SortedFunc(maps.Values(files), func(a, b []*inquiry) int {
+	list := slices.SortedFunc(maps.Values(files), func(a, b []*survey) int {
 		return cmp.Or(len(b[0].pairs)-len(a[0].pairs), strings.Compare(a[0].file, b[0].file))
 	})
 	fmt.Printf("ready to ask V in %v\n", time.Since(start).Round(time.Second))
@@ -567,7 +567,7 @@ func (j *implementing) judge() {
 		}
 	})
 	fmt.Printf("%d pairs in %d programs. The slowest:\n", n, len(programs))
-	for _, h := range slices.SortedFunc(maps.Values(programs), func(a, b *inquiry) int { return cmp.Compare(b.took, a.took) })[:min(len(programs), 5)] {
+	for _, h := range slices.SortedFunc(maps.Values(programs), func(a, b *survey) int { return cmp.Compare(b.took, a.took) })[:min(len(programs), 5)] {
 		fmt.Printf("  %v: %d questions, %s for %v %v: %s\n", h.took.Round(time.Millisecond), h.asked, j.c.rel(h.file), h.target, h.flags, h.says)
 	}
 }
@@ -633,7 +633,7 @@ var lists = map[string]string{"array": "[]int", "map": "map[string]int"}
 // ask writes a program with a function for each pair, which tries to use the type as the
 // interface, and another that does so with a mutable value. A sum type gets a value and a
 // pointer.
-func (j *implementing) ask(pr *inquiry) {
+func (j *implementing) ask(pr *survey) {
 	aliases := map[string]string{}
 	var imports, body strings.Builder
 	paths := maps.Clone(j.importable(pr.pkg.Dir))
