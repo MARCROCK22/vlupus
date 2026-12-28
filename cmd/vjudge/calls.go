@@ -26,7 +26,7 @@ func init() {
 		base := cache.New(project.Detect(c.root))
 		var asked, compared time.Duration
 		var mu sync.Mutex
-		list := programs(c, base)
+		list := bundles(c, base)
 		cache.Parallel(len(list), func(i int) {
 			start := time.Now()
 			said := askCalls(c, list[i])
@@ -44,15 +44,15 @@ func init() {
 	}
 }
 
-// program is what V checks at once: a folder, or some files of it.
-type program struct {
+// bundle is what V checks at once: a folder, or some files of it.
+type bundle struct {
 	input []string
 	files []string // those of the part
 }
 
-// programs groups the files of the part. The tests of a folder go together if they do not
+// bundles groups the files of the part. The tests of a folder go together if they do not
 // declare the same names.
-func programs(c *corpus, s *cache.Snapshot) (out []program) {
+func bundles(c *corpus, s *cache.Snapshot) (out []bundle) {
 	at := map[string]int{}
 	type batch struct {
 		i     int
@@ -67,7 +67,7 @@ next:
 			if !ok {
 				i = len(out)
 				at[p.Key] = i
-				out = append(out, program{input: []string{p.Key}})
+				out = append(out, bundle{input: []string{p.Key}})
 			}
 			out[i].files = append(out[i].files, path)
 			continue
@@ -90,7 +90,7 @@ next:
 			}
 			tests[key] = append(tests[key], b)
 		}
-		out = append(out, program{[]string{path}, []string{path}})
+		out = append(out, bundle{[]string{path}, []string{path}})
 	}
 	return out
 }
@@ -143,7 +143,7 @@ type said struct {
 }
 
 // askCalls returns the calls that V sees in each file that it reads, by where they end.
-func askCalls(c *corpus, p program) map[string]map[int]said {
+func askCalls(c *corpus, p bundle) map[string]map[int]said {
 	out := map[string]map[int]said{}
 	questions := make([]string, len(p.files))
 	for i, path := range p.files {
@@ -193,7 +193,7 @@ func askCalls(c *corpus, p program) map[string]map[int]said {
 	// One of them has the fault, or V changed the names that several have, and the places.
 	if len(p.input) > 1 && (!answered || strings.Contains(string(text), "vbatch")) {
 		for _, path := range p.files {
-			for k, v := range askCalls(c, program{[]string{path}, []string{path}}) {
+			for k, v := range askCalls(c, bundle{[]string{path}, []string{path}}) {
 				out[k] = v
 			}
 		}

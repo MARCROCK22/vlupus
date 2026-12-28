@@ -35,6 +35,10 @@ func init() {
 		if err != nil {
 			return err
 		}
+		uses, err := usesOf(mine)
+		if err != nil {
+			return err
+		}
 		lengths, err := numbers(c)
 		if err != nil {
 			return err
@@ -42,6 +46,12 @@ func init() {
 		config := project.Detect("", c.root)
 		var mu sync.Mutex
 		with := map[project.Target]*cache.Snapshot{} // one for each way in which V was asked
+		var asked []question
+		ask := func(q question) {
+			mu.Lock()
+			defer mu.Unlock()
+			asked = append(asked, q)
+		}
 		c.each(func(path string) {
 			given := flags[c.rel(path)]
 			t := targetOf(given, config.Target)
@@ -52,11 +62,11 @@ func init() {
 				with[t] = s
 			}
 			mu.Unlock()
-			o := &typesOf{c: c, r: r, s: s, path: path, f: s.File(path), in: s.Check(path), lengths: lengths}
+			o := &typesOf{c: c, r: r, s: s, path: path, f: s.File(path), in: s.Check(path), lengths: lengths, uses: uses, ask: ask}
 			o.apart = others(given, t.For(filepath.Base(path)))
 			o.judge(all[c.rel(path)])
 		})
-		return nil
+		return askAll(c, asked)
 	}
 }
 
@@ -105,6 +115,26 @@ type typesOf struct {
 	in      *sema.Info
 	apart   string             // the flags that V had and vlupus does not know of
 	lengths map[string][]int64 // the values of the constants with each name
+	uses    map[spot][]string  // what V says where the name of each declaration is used
+	ask     func(question)
+}
+
+// usesOf collects what V says at the uses of what some files declare. It can be several
+// things: a variable has another type after a smart cast.
+func usesOf(mine map[string]bool) (map[spot][]string, error) {
+	out := map[spot][]string{}
+	var mu sync.Mutex
+	err := eachAnswers(func(string) bool { return true }, func(path string, list []answer) {
+		mu.Lock()
+		defer mu.Unlock()
+		for _, a := range list {
+			if at := (spot{a.def, a.at}); a.hover != "" && mine[a.def] && len(out[at]) < 8 && !slices.Contains(out[at], a.hover) {
+				at.path = strings.Clone(at.path)
+				out[at] = append(out[at], strings.Clone(a.hover))
+			}
+		}
+	})
+	return out, err
 }
 
 func (t *typesOf) judge(list []answer) {
@@ -123,30 +153,84 @@ func (t *typesOf) judge(list []answer) {
 		}
 		u, h := t.in.UseAt(a.off), ide.Hover(t.s, t.path, a.off)
 		kind, ours := t.words(a.off, u, h)
-		// The lines after the first one tell what the type parameters can be.
-		v, _, _ := strings.Cut(a.hover, "\n")
-		switch {
-		case kind == "module":
-			t.r.skip("a module, for which V answers about the member that follows", 1)
-		case v == "" && ours == "":
-			t.r.skip("neither says anything: "+t.around(a.off), 1)
-		case v == "":
-			t.r.skip("V says nothing: "+kind, 1)
-		case ours == "" && t.apart != "":
-			t.r.skip("a name of the files for `"+t.apart+"`", 1)
-		case ours == "":
-			if len(t.in.TypeParamsAt(a.off)) > 0 {
-				t.bad(a, "nothing, in generic code: "+kindOf(a.name, v)+" in "+t.around(a.off), h, v)
+		says, how := []string{a.hover}, ""
+		if a.hover == "" { // as in most declarations
+			says, how = t.uses[spot{t.c.rel(t.path), a.off}], ", by its uses"
+		}
+		var best verdict
+		for _, text := range says {
+			// The lines after the first one tell what the type parameters can be.
+			v, _, _ := strings.Cut(text, "\n")
+			if got := t.verdict(a, u, h, kind, ours, v); best.state == none || got.state < best.state {
+				best = got
+			}
+		}
+		if ours != "" && (best.state == none || best.state == wrong) && (kind == "variable" || kind == "field") {
+			if at, ok := wrapped(t.f.Unit().File.PathTo(a.off)); ok {
+				t.ask(question{t.c.rel(t.path), at, func(says string) {
+					if says == "" {
+						t.tell(a, kind, ours, how, best)
+						return
+					}
+					got := t.verdict(a, u, h, kind, ours, a.name+" "+says)
+					t.tell(a, kind, ours, ", by an error made there", got)
+				}})
 				continue
 			}
-			t.bad(a, "nothing: "+kindOf(a.name, v)+" in "+t.around(a.off), h, v)
-		default:
-			t.compare(a, u, h, kind, ours, v)
 		}
+		t.tell(a, kind, ours, how, best)
 	}
 }
 
-func (t *typesOf) compare(a answer, u *sema.Use, h *ide.Info, kind, ours, v string) {
+// tell puts a verdict in the report.
+func (t *typesOf) tell(a answer, kind, ours, how string, v verdict) {
+	switch {
+	case v.state == right:
+		t.r.ok(v.what+how, 1)
+	case v.state == wrong:
+		t.r.bad(v.what+how, place(t.c, t.path, t.f.Lines(), a.off), "%s", v.detail)
+	case v.state == unsure:
+		t.r.skip(v.what, 1)
+	case ours == "":
+		t.r.skip("neither says anything: "+t.around(a.off), 1)
+	default:
+		t.r.skip("V says nothing: "+kind, 1)
+	}
+}
+
+// verdict is what a hover is, the best first.
+type verdict struct {
+	state  state
+	what   string // the kind of name, why nobody can tell, or the group of what is wrong
+	detail string
+}
+
+type state int8
+
+const (
+	none state = iota
+	right
+	unsure
+	wrong
+)
+
+func (t *typesOf) verdict(a answer, u *sema.Use, h *ide.Info, kind, ours, v string) verdict {
+	switch {
+	case kind == "module":
+		return verdict{state: unsure, what: "a module, for which V answers about the member that follows"}
+	case ours == "" && t.apart != "":
+		return verdict{state: unsure, what: "a name of the files for `" + t.apart + "`"}
+	case ours == "":
+		what := "nothing: "
+		if len(t.in.TypeParamsAt(a.off)) > 0 {
+			what = "nothing, in generic code: "
+		}
+		return verdict{wrong, what + kindOf(a.name, v) + " in " + t.around(a.off), a.name + ": V says " + v}
+	}
+	return t.compare(a, u, h, kind, ours, v)
+}
+
+func (t *typesOf) compare(a answer, u *sema.Use, h *ide.Info, kind, ours, v string) verdict {
 	var from []string // the module that declares it
 	if u != nil && u.Obj != nil && u.Obj.Pkg != nil {
 		from = append(from, u.Obj.Pkg.Name)
@@ -168,10 +252,9 @@ func (t *typesOf) compare(a answer, u *sema.Use, h *ide.Info, kind, ours, v stri
 	}
 	if kind == "function" && strings.HasPrefix(v, a.name+" ") {
 		if !strings.HasPrefix(v, a.name+" fn (") {
-			t.r.skip("a function that V calls by the name of the type that is expected", 1)
-			return
+			return verdict{state: unsure, what: "a function that V calls by the name of the type that is expected"}
 		}
-		kind, ours = "function as a value", a.name+" "+ownNames.ReplaceAllString(ours, "fn (")
+		kind, ours = "function as a value", a.name+" "+sema.Format(t.in.World.TypeOf(u.Obj), nil)
 	}
 	if kind == "type" && !strings.HasPrefix(v, "type ") && strings.HasPrefix(v, a.name+" ") {
 		// V tells about the field that embeds the type, or of what a cast gives.
@@ -185,30 +268,55 @@ func (t *typesOf) compare(a answer, u *sema.Use, h *ide.Info, kind, ours, v stri
 		}
 	}
 	o, w := t.sameWords(ours, from...), t.sameWords(v, from...)
+	if kind == "variable" && t.lent(u.Obj) { // V tells it with & or without
+		o, w = value(o), value(w)
+	}
 	if o == w {
-		t.r.ok(kind, 1)
-		return
+		return verdict{state: right, what: kind}
 	}
 	if kind == "function as a value" && strings.Contains(w, "voidptr") {
 		if ok, _ := regexp.MatchString("^"+strings.ReplaceAll(regexp.QuoteMeta(w), "voidptr", "(?:mut |&|voidptr).*")+"$", o); ok {
-			t.r.skip("a function that V calls by the type that is expected, with voidptr", 1)
-			return
+			return verdict{state: unsure, what: "a function that V calls by the type that is expected, with voidptr"}
 		}
 	}
 	switch why, ok := t.matches(o, w); {
 	case ok && why == "":
-		t.r.ok(kind, 1)
+		return verdict{state: right, what: kind}
 	case ok:
-		t.r.skip(why, 1)
+		return verdict{state: unsure, what: why}
 	case t.generic(a.off, o):
-		t.r.skip("in generic code V tells the type of one of its uses", 1)
-	default:
-		t.bad(a, kind+": "+shape(a.name, o)+" for "+shape(a.name, w), h, v)
+		return verdict{state: unsure, what: "in generic code V tells the type of one of its uses"}
 	}
+	return verdict{wrong, kind + ": " + shape(a.name, o) + " for " + shape(a.name, w), fmt.Sprintf("%.300s, V says %.300s", o, w)}
+}
+
+// lent tells if o is what a parameter or a loop with `mut` gives: a reference to something
+// that is in another place.
+func (t *typesOf) lent(o *sema.Object) bool {
+	if o.Kind == sema.ParamObj || o.Unit == nil {
+		return o.Mut && o.Kind == sema.ParamObj
+	}
+	path := o.Unit.File.PathTo(int(o.Span.P))
+	for i, n := range path {
+		if b, ok := n.(*syntax.Binding); ok && b.Mut && i > 0 {
+			_, loop := path[i-1].(*syntax.ForIn)
+			return loop
+		}
+	}
+	return false
+}
+
+// value removes the reference from a variable and its type.
+func value(text string) string {
+	name, typ, _ := strings.Cut(text, " ")
+	typ = strings.TrimPrefix(typ, "&")
+	if elem, ok := strings.CutPrefix(typ, "?&"); ok {
+		typ = "?" + elem
+	}
+	return name + " " + typ
 }
 
 var (
-	ownNames  = regexp.MustCompile(`^fn \w+(?:\[[^\]]*\])? ?\(`)
 	variant   = regexp.MustCompile(`(?:\w+\.)*\w+@variant@(\w+)`)
 	payload   = regexp.MustCompile(`\([^)]*\)|\[[^\]]*\]`)
 	loose     = regexp.MustCompile(`(^|[^\w])\[([^\[\]]*[^\d\[\]][^\[\]]*)\]|\bunknown\b|\b[A-Z]\b`)
@@ -345,14 +453,6 @@ var (
 	fixedMethod = regexp.MustCompile(`^fn (?:clone|reverse|sorted\w*)\(`) // that give another one as long
 	mapped      = regexp.MustCompile(`^fn map\(callback fn \((.*)\) (.+)\) \[\](.+)$`)
 )
-
-func (t *typesOf) bad(a answer, group string, h *ide.Info, v string) {
-	code := "nothing"
-	if h != nil {
-		code = strings.ReplaceAll(h.Code, "\n\n", ": ")
-	}
-	t.r.bad(group, place(t.c, t.path, t.f.Lines(), a.off), "%s: %.200s, V says %s", a.name, code, v)
-}
 
 // words says what a hover does in the words of V, which writes the module of every type
 // and nothing about the access, the value or the receiver of what it shows.
@@ -554,7 +654,9 @@ var (
 	oldPointer = regexp.MustCompile(`\b(byteptr|charptr)\b`)
 	mutable    = regexp.MustCompile(`([(,] ?)mut (\??)&?`)
 	anonymous  = regexp.MustCompile(`(?:\w+\.)?AnonStruct__\w+`)
-	variadic   = regexp.MustCompile(`^(\w+ )\.\.\.`)
+	// V writes `m shared T` in one place and `shared m T` in others.
+	sharedParam = regexp.MustCompile(`\b(\w+) shared `)
+	variadic    = regexp.MustCompile(`^(\w+ )\.\.\.`)
 )
 
 // sameWords removes what V writes in one way and vlupus in another. V only writes the
@@ -566,7 +668,8 @@ func (t *typesOf) sameWords(text string, modules ...string) string {
 	for _, m := range append(modules, "main", t.in.Pkg.Name) {
 		text = regexp.MustCompile(`(^|[^\w.])`+regexp.QuoteMeta(m)+`\.`).ReplaceAllString(text, "$1")
 	}
-	text = strings.NewReplacer("!void", "!", "?void", "?").Replace(text)
+	text = strings.NewReplacer("!void", "!", "?void", "?", "...void", "...", "&?&", "&?").Replace(text)
+	text = sharedParam.ReplaceAllString(text, "shared $1 ")
 	text = oldPointer.ReplaceAllStringFunc(text, func(s string) string {
 		return map[string]string{"byteptr": "&u8", "charptr": "&char"}[s]
 	})

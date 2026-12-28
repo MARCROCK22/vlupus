@@ -153,6 +153,89 @@ fn main() {
 	}
 }
 `,
+	"types that something else tells": `
+type Vec = Point[f64]
+
+type Items = []int
+
+enum Color {
+	red
+}
+
+struct Point[T] {
+	x T
+}
+
+fn (p Point[T]) - (o Point[T]) Point[T] {
+	return Point[T]{p.x - o.x}
+}
+
+fn Point.new[T](x T) Point[T] {
+	return Point[T]{x}
+}
+
+interface Shelf[T] {
+	@type string
+	get() T
+}
+
+fn rows[T](list [][]T) Point[T] {
+	return Point[T]{list[0][0]}
+}
+
+fn most[T]() T {
+	return T(9)
+}
+
+fn double[T](x T) T {
+	top := most[T]()
+	return if /*: top T */top < x { top } else { x }
+}
+
+fn change(mut list []int, shelf Shelf[int], a Vec, b Vec, small u64) {
+	unsafe {
+		mut copy := *list
+		println(/*: mut copy []int */copy)
+	}
+	println(shelf./*: fn get() int // method of Shelf */get())
+	println(shelf./*: @type string // field of Shelf */@type)
+	diff := a - b
+	println(/*: diff Point[f64] */diff)
+	numbers := [0, small]
+	println(/*: numbers []int */numbers)
+	decimals := [1, 2.5, f32(3)]
+	println(/*: decimals []f32 */decimals)
+	three := Items{/*: pub mut len int // field of array */len: 3}
+	made := Point.new[string]('a')
+	println(/*: made Point[string] */made)
+	all := rows([[1, 2], [3]])
+	println(/*: all Point[int] */all)
+	println(Color./*: fn from(input T) !Color */from(0)!)
+}
+`,
+	"code for other platforms": `
+$if macos && arm64 {
+	struct Rect {
+		size int
+	}
+
+	fn area(r Rect) int {
+		return r.size
+	}
+
+	fn side() int {
+		r := Rect{}
+		return /*: fn area(r Rect) int */area(/*: r Rect */r) + r./*: size int // field of Rect */size
+	}
+}
+
+fn main() {
+	$if windows {
+		x := 1
+		println(/*: x int */x)
+	}
+}
+`,
 	"constants that depend on flags": `
 const biggest = $if other ? {
 	biggest_there()

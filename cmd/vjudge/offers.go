@@ -30,8 +30,8 @@ func init() {
 	tracks["complete-offers"] = func(c *corpus, r *report) error {
 		base := cache.New(project.Detect(c.root))
 		o := &offers{c: c, r: r, base: base, said: map[string]int{}, stops: map[string]int{}}
-		var list []program
-		for _, p := range programs(c, base) {
+		var list []bundle
+		for _, p := range bundles(c, base) {
 			// All the folders, and some of the files that are a program.
 			if p.files[0] != p.input[0] || c.hash(p.files[0])/c.parts%programsOf == 0 {
 				list = append(list, p)
@@ -48,7 +48,7 @@ func init() {
 			}
 			copies <- to
 		}
-		next := make(chan program)
+		next := make(chan bundle)
 		var wg sync.WaitGroup
 		for range cap(copies) {
 			wg.Go(func() {
@@ -58,7 +58,7 @@ func init() {
 				}
 			})
 		}
-		slices.SortStableFunc(list, func(a, b program) int { return len(b.files) - len(a.files) })
+		slices.SortStableFunc(list, func(a, b bundle) int { return len(b.files) - len(a.files) })
 		for _, p := range list {
 			next <- p
 		}
@@ -88,7 +88,7 @@ const (
 	receiversOf = 25 // in each file
 
 	afterDot = "after a dot"
-	value    = "_ = %s"
+	anyValue = "_ = %s"
 	inBlock  = "if true { %s } // vjudge %d"
 	imported = "%s // vjudge %d"
 	letters  = "abcdefghijklmnopqrstuvwxyz_ABCDEFGHIJKLMNOPQRSTUVWXYZ"
@@ -129,7 +129,7 @@ func (o *offers) write() *written {
 	return &written{o: o, files: map[string]string{}, seen: map[string]bool{}, none: map[string]*probe{}}
 }
 
-func (o *offers) program(p program, root string) {
+func (o *offers) program(p bundle, root string) {
 	start := time.Now()
 	uses, adds, paths := o.write(), o.write(), o.write()
 	for i, path := range p.files {
@@ -224,7 +224,7 @@ func (f *asker) probe(what, form, name, wrap string) *probe {
 // nothing uses like name something that does not exist. There is one for each form.
 func (f *asker) nothing(form, name, wrap string) *probe {
 	fake := "vjudge_none%d"
-	if name != "" && name[0] >= 'A' && name[0] <= 'Z' && form != value {
+	if name != "" && name[0] >= 'A' && name[0] <= 'Z' && form != anyValue {
 		fake = "VjudgeNone%d"
 	}
 	key := fmt.Sprint(f.path, f.at, fake, form)
@@ -441,7 +441,7 @@ func (f *asker) adds() {
 			if _, ok := added[name]; !ok {
 				added[name] = line
 				p := f.probe("an import that is added", "import %s", path, strings.Replace(it.Edits[0].New, line, imported, 1))
-				p.at, p.none, p.alone = it.Edits[0].Span.Pos(), f.nothing(value, "", inBlock), true
+				p.at, p.none, p.alone = it.Edits[0].Span.Pos(), f.nothing(anyValue, "", inBlock), true
 				f.w.probes = append(f.w.probes, p)
 			}
 			if it.Kind != ide.KindModule {
@@ -489,13 +489,13 @@ func (f *asker) paths() {
 }
 
 // judge lets V check the program, and compares what it says of the lines.
-func (w *written) judge(p program, root string) {
+func (w *written) judge(p bundle, root string) {
 	left := slices.DeleteFunc(slices.Clone(w.probes), func(x *probe) bool { return !slices.Contains(p.files, x.path) })
 	for round := 0; len(left) > 0; round++ {
 		answered := w.ask(p, root, left)
 		if !answered && len(p.input) > 1 { // one of them has the fault
 			for _, path := range p.files {
-				w.judge(program{[]string{path}, []string{path}}, root)
+				w.judge(bundle{[]string{path}, []string{path}}, root)
 			}
 			return
 		}
@@ -536,7 +536,7 @@ func (o *offers) verdict(x *probe) {
 
 // ask writes the lines in a copy of V, checks the program there and keeps what V says. It
 // tells whether that is something about the lines.
-func (w *written) ask(p program, root string, probes []*probe) bool {
+func (w *written) ask(p bundle, root string, probes []*probe) bool {
 	c := w.o.c
 	lines := map[string]map[int][]*probe{} // by file and place
 	add := func(x *probe) {
@@ -553,7 +553,7 @@ func (w *written) ask(p program, root string, probes []*probe) bool {
 	var last []*probe
 	for _, x := range w.nones {
 		x.says = nil
-		if needed[x] && x.form == value { // V does not go further
+		if needed[x] && x.form == anyValue { // V does not go further
 			last = append(last, x)
 		} else if needed[x] {
 			add(x)

@@ -870,14 +870,8 @@ func (w *World) typeOf(o *Object, busy []*Object) Type {
 		}
 		busy := append(slices.Clip(busy), o)
 		t := w.valueType(o, busy)
-		if o.Unsure { // the branches of an $if may not agree
-			for _, other := range o.Pkg.again {
-				if other.Name == o.Name && other.Lang == o.Lang && other != o {
-					if u := w.valueType(other, busy); u == nil || !identical(t, u) {
-						t = nil
-					}
-				}
-			}
+		if o.Unsure && o.twin && t != nil && !w.everywhere(o, t, busy) {
+			t = nil
 		}
 		if len(busy) == 1 || t != nil {
 			w.values.Store(o, &typeValue{t})
@@ -912,6 +906,19 @@ func (w *World) valueType(o *Object, busy []*Object) Type {
 		return nil
 	}
 	return t
+}
+
+// everywhere reports whether o has type t whatever the flags are that say which of its
+// declarations counts.
+func (w *World) everywhere(o *Object, t Type, busy []*Object) bool {
+	for _, x := range append([]*Object{o.Pkg.names[o.Name]}, o.Pkg.again...) {
+		if x != nil && x.Name == o.Name && x.Lang == o.Lang && x != o {
+			if u := w.valueType(x, busy); u == nil || !identical(settle(t), settle(u)) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // decl returns the declaration of a named type, nil if it is not known.

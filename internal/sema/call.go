@@ -178,7 +178,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 
 	infer := map[string]Type{}
 	var generic []string
-	if obj != nil && (obj.Kind == FnObj || obj.Kind == MethodObj) {
+	if _, given := x.Fn.(*syntax.Index); !given && obj != nil && (obj.Kind == FnObj || obj.Kind == MethodObj) {
 		generic = obj.TypeParams()
 		if ix, ok := x.Fn.(*syntax.Index); ok { // f[T](x) says them
 			generic = generic[min(len(ix.Args), len(generic)):]

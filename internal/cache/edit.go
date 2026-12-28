@@ -161,6 +161,11 @@ func (s *Snapshot) PackageOf(path string) (*sema.World, *sema.Package, *sema.Uni
 // Check returns what is known about a file as it is now.
 func (s *Snapshot) Check(path string) *sema.Info { return s.Exact().check(path) }
 
+// CheckFor is Check with t in place of the platform that the file has.
+func (s *Snapshot) CheckFor(path string, t project.Target) *sema.Info {
+	return s.Exact().checkFor(path, t)
+}
+
 // CheckOnce is Check for something that is not going to be asked again.
 func (s *Snapshot) CheckOnce(path string) *sema.Info {
 	st := s.Exact().state

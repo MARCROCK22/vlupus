@@ -687,7 +687,10 @@ func (e *env) staticOnly(t Type, written string) (Member, found) {
 		if s := p.static(n.Name, name); s != nil {
 			var sig Type
 			if f := e.w.Signature(s); f != nil {
-				sig = subst(f, typeArgs(o.TypeParams(), n.Args))
+				sig = f
+				if len(n.Args) > 0 { // otherwise the call tells them
+					sig = subst(f, typeArgs(o.TypeParams(), n.Args))
+				}
 			}
 			return Member{Obj: s, Name: name, Method: true, Type: sig}, present
 		}
@@ -705,7 +708,7 @@ func (e *env) staticOnly(t Type, written string) (Member, found) {
 		}
 		switch name {
 		case "from":
-			return method(name, &Result{n}, Param{Name: "input"}), present
+			return method(name, &Result{n}, Param{Name: "input", Type: &TypeParam{Name: "T"}}), present
 		case "from_string":
 			return method(name, &Option{n}, Param{Name: "input", Type: String}), present
 		case "zero":
