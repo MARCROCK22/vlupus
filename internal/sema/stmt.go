@@ -541,8 +541,16 @@ func (c *checker) mustHandleAll(x syntax.Expr, t Type) {
 }
 
 func (c *checker) mustUnwrap(x syntax.Expr, t Type) {
-	if call, ok := x.(*syntax.Call); ok && !isCast(call) {
+	if call, ok := bare(x).(*syntax.Call); ok && !isCast(call) {
 		c.unhandled(call, t)
+	}
+}
+
+// mustOpen is mustUnwrap for where a variable that is an option will not do either.
+func (c *checker) mustOpen(x syntax.Expr, t Type, what string) {
+	c.mustUnwrap(x, t)
+	if isOption(t) {
+		c.closed(x, t, what)
 	}
 }
 
@@ -662,6 +670,7 @@ func (c *checker) returnStmt(s *syntax.Return) {
 				want = tup.Elems[i]
 			}
 			t := c.value(r, want)
+			c.returned(r, ret)
 			c.assignReturn(r, want, t)
 		}
 		if len(s.Results) != len(tup.Elems) {
@@ -700,9 +709,9 @@ func (c *checker) returned(x syntax.Expr, ret Type) {
 		if isOption(c.option(ret)) && c.assignable(ret, from) {
 			c.errorf(syntax.Span{P: int32(p.End() - 1), E: int32(p.End())}, "propagate", "`return "+calleeName(x)+"()` passes the option on without `?`")
 		}
-	case *syntax.Ident: // V only looks at these here
+	case *syntax.Ident: // V only looks at these here, and in the closures of a test too
 		if !isOption(c.option(ret)) {
-			c.cannotPropagate(p, from)
+			c.mustReturn(p, from)
 		}
 	}
 }
@@ -1413,7 +1422,7 @@ func (c *checker) condition(x syntax.Expr, where string) {
 	if b, ok := u.(*Basic); ok && b != Bool && b != Void && b != Nil {
 		c.errorf(x, "condition", "the condition of `"+where+"` must be a `bool`, not `"+c.fmt(settle(t))+"`")
 	} else if _, wrapped := unwrap(t); wrapped {
-		c.mustUnwrap(x, t)
+		c.mustOpen(x, t, "use its value")
 	}
 }
 

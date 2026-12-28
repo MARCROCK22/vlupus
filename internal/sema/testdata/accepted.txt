@@ -1305,3 +1305,43 @@ fn main() {
 	n = 3
 	println(*p)
 }
+-- option_known.v --
+type Num = int | string
+
+fn number() ?int {
+	return 1
+}
+
+fn truth() ?bool {
+	return true
+}
+
+fn num() ?Num {
+	return Num(1)
+}
+
+fn main() {
+	a := number()
+	if a != none {
+		println(-a)
+	}
+	b := truth()
+	if b == none {
+		return
+	}
+	println(!b)
+	c := truth()
+	if c != none && c {
+		println(1)
+	}
+	d := num()
+	if d != none {
+		println(d is int)
+	}
+	println(?int(1)?)
+	println(num() as int)
+	f := fn [a] () int {
+		return a? + 1
+	}
+	println(f())
+}

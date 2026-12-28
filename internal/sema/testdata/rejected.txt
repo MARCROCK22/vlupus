@@ -1179,3 +1179,70 @@ fn main() {
 	_ := Aa.make()
 	_ := Aa.new() // ERROR `Aa` has no function `new`
 }
+-- option_used.v --
+struct Aa {
+mut:
+	n int
+}
+
+type Num = int | string
+
+fn number() ?int {
+	return 1
+}
+
+fn truth() ?bool {
+	return true
+}
+
+fn list() ?[]int {
+	return [1]
+}
+
+fn ref() ?&Aa {
+	return &Aa{}
+}
+
+fn num() ?Num {
+	return Num(1)
+}
+
+fn main() {
+	a := number()
+	println(-a) // ERROR `a` is `?int`: unwrap it to use its value, for example with `or {}`
+	println(-number()) // ERROR `number()` returns `?int`: handle the error with an `or {}` block, or propagate it with `?`
+	b := truth()
+	println(!b) // ERROR `b` is `?bool`: unwrap it to use its value, for example with `or {}`
+	if b { // ERROR `b` is `?bool`: unwrap it to use its value, for example with `or {}`
+		println(1)
+	}
+	if truth() && true { // ERROR `truth()` returns `?bool`: handle the error with an `or {}` block, or propagate it with `?`
+		println(3)
+	}
+	c := list()
+	println(c[0]) // ERROR `c` is `?[]int`: unwrap it to use its elements, for example with `or {}`
+	println((list()).len) // ERROR `list()` returns `?[]int`: handle the error with an `or {}` block, or propagate it with `?`
+	d := ref()
+	println(*d) // ERROR `d` is `?&Aa`: unwrap it to follow it, for example with `or {}`
+	println(*ref()) // ERROR `ref()` returns `?&Aa`: handle the error with an `or {}` block, or propagate it with `?`
+	e := num()
+	println(e is int) // ERROR `e` is `?Num`: unwrap it to tell what it has, for example with `or {}`
+}
+-- option_returned.v --
+fn number() ?int {
+	return 1
+}
+
+fn several() (int, bool) {
+	n := number()
+	return n?, true // ERROR `several` must return `?` to propagate an option
+}
+
+fn main() {
+	n := number()
+	f := fn [n] () int {
+		return n? // ERROR `fn` must return `?` to propagate an option
+	}
+	println(f())
+	println(several())
+}

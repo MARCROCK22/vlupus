@@ -580,10 +580,9 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 		return nil, nil
 	}
 	if inner, wrapped := unwrap(xt); wrapped {
-		if from, ok := x.X.(*syntax.Call); ok && !isCast(from) {
-			c.unhandled(from, xt)
-		} else if isOption(xt) && (call || name != "ok" && name != "value") {
-			c.closed(x, xt)
+		c.mustUnwrap(x.X, xt)
+		if isOption(xt) && (call || name != "ok" && name != "value") {
+			c.closed(x.X, xt, "use `"+name+"`")
 		}
 		// Keep resolving, so completion and definition work before the `or`.
 		c.mute++
@@ -804,8 +803,8 @@ func (c *checker) memberOfParam(p *TypeParam, name string, call bool) (Member, f
 
 // closed reports that x reads a member of a variable that is an option, or of a field of
 // it, if nothing before could have told V that it has a value: a comparison with none or nil.
-func (c *checker) closed(x *syntax.Selector, t Type) {
-	base := x.X
+func (c *checker) closed(x syntax.Expr, t Type, what string) {
+	base := x
 	for {
 		s, ok := base.(*syntax.Selector)
 		if !ok {
@@ -824,7 +823,7 @@ func (c *checker) closed(x *syntax.Selector, t Type) {
 	if before := c.unit.File.Src[o.Span.P:x.Pos()]; strings.Contains(before, "none") || strings.Contains(before, "nil") {
 		return
 	}
-	c.errorf(x.X, "option", "`"+path(x.X)+"` is `"+c.fmt(t)+"`: unwrap it to use `"+Plain(x.Sel.Name)+"`, for example with `or {}`")
+	c.errorf(x, "option", "`"+path(x)+"` is `"+c.fmt(t)+"`: unwrap it to "+what+", for example with `or {}`")
 }
 
 // beforeCasts looks for a member that x has without the smart casts in force, which
@@ -1092,7 +1091,7 @@ func (c *checker) index(x *syntax.Index) Type {
 		_, isRange = x.Args[0].(*syntax.Range)
 	}
 	if inner, wrapped := unwrap(xt); wrapped {
-		c.mustUnwrap(x.X, xt)
+		c.mustOpen(x.X, xt, "use its elements")
 		xt = inner
 	}
 	u := c.under(xt)
@@ -1262,9 +1261,9 @@ func (c *checker) postfix(x *syntax.Postfix) Type {
 		ret := c.option(c.fn.ret)
 		_, fallible := unwrap(ret)
 		other := isOption(ret) != isOption(t)
-		switch x.X.(type) {
+		switch from := x.X.(type) {
 		case *syntax.Call:
-			if !fallible || other {
+			if (!fallible || other) && !isCast(from) {
 				c.cannotPropagate(x, t)
 			}
 		case *syntax.Selector:
@@ -1279,9 +1278,12 @@ func (c *checker) postfix(x *syntax.Postfix) Type {
 // cannotPropagate reports that the function around returns no option, or no error, that x
 // could be. Tests and main can propagate all, and V does not look at generic code.
 func (c *checker) cannotPropagate(x *syntax.Postfix, t Type) {
-	if c.fn.main || len(c.tparams) > 0 {
-		return
+	if !c.fn.main && len(c.tparams) == 0 {
+		c.mustReturn(x, t)
 	}
+}
+
+func (c *checker) mustReturn(x *syntax.Postfix, t Type) {
 	what := "`!` to propagate an error"
 	if isOption(t) {
 		what = "`?` to propagate an option"
@@ -1926,6 +1928,13 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 		if p, ok := c.under(t).(*Pointer); ok {
 			return p.Elem
 		}
+		if inner, wrapped := unwrap(t); wrapped {
+			c.mustOpen(x.X, t, "follow it")
+			if p, ok := c.under(inner).(*Pointer); ok {
+				return p.Elem
+			}
+			return nil
+		}
 		if b, ok := c.under(t).(*Basic); ok && (isNumber(b) || b == String || b == Bool) && !c.isReference(x.X) {
 			c.errorf(x, "operand", "`*` needs a pointer, not `"+c.fmt(settle(t))+"`")
 		}
@@ -1952,8 +1961,8 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 		t := c.value(x.X, Bool)
 		if b, ok := c.under(t).(*Basic); ok && b != Bool && b != Nil {
 			c.errorf(x, "operand", "`!` needs a `bool`, not `"+c.fmt(settle(t))+"`")
-		} else if r, ok := t.(*Result); ok {
-			c.mustUnwrap(x.X, r)
+		} else if _, wrapped := unwrap(t); wrapped {
+			c.mustOpen(x.X, t, "use its value")
 		}
 		return Bool
 	case syntax.Arrow:
@@ -1969,9 +1978,9 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 	if b, ok := c.under(t).(*Basic); ok && (b == String || b == Bool) {
 		c.errorf(x, "operand", "`"+x.Op.String()+"` needs a number, not `"+c.fmt(t)+"`")
 	}
-	if r, ok := t.(*Result); ok {
-		c.mustUnwrap(x.X, r)
-		return r.Elem
+	if inner, wrapped := unwrap(t); wrapped {
+		c.mustOpen(x.X, t, "use its value")
+		return inner
 	}
 	return t
 }
@@ -2003,6 +2012,9 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 		t := c.expr(x.X, nil)
 		if _, onType := t.(*typeValue); onType {
 			t = nil
+		}
+		if isOption(t) {
+			c.mustOpen(x.X, t, "tell what it has")
 		}
 		c.unlessSum(x.X, t)
 		if id, ok := x.Y.(*syntax.Ident); ok && c.mute > 0 { // $for variant in T.variants
@@ -2114,8 +2126,8 @@ func (c *checker) operandBool(x syntax.Expr, op syntax.Kind) {
 	t := c.value(x, Bool)
 	if b, ok := c.under(t).(*Basic); ok && b != Bool && b != Nil && b != Void {
 		c.errorf(x, "operand", "`"+op.String()+"` needs a `bool`, not `"+c.fmt(settle(t))+"`")
-	} else if r, ok := t.(*Result); ok {
-		c.mustUnwrap(x, r)
+	} else if _, wrapped := unwrap(t); wrapped {
+		c.mustOpen(x, t, "use its value")
 	}
 }
 
