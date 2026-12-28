@@ -282,6 +282,18 @@ func (in *Info) SharedAt(off int) (objs []*Object) {
 	return objs
 }
 
+// SharedNamed returns what each name can be that SharedAt has something for.
+func (in *Info) SharedNamed(name string) (sets [][]*Object) {
+	for _, p := range checked(in.naming(nil, name)) {
+		for _, s := range p.shared {
+			if s.objs[0].Name == name {
+				sets = append(sets, s.objs)
+			}
+		}
+	}
+	return sets
+}
+
 // Uses calls f with the occurrences of names in each declaration of the file, by
 // position. Those of a function that has been written again come with its Info. With a
 // name, the declarations that cannot have it are left out. kept is a place to store

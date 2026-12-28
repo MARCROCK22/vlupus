@@ -129,6 +129,10 @@ func links(ctx context.Context, s *cache.Snapshot, roots, files []string, name s
 		if m == nil {
 			continue
 		}
+		of := (*sema.World).MemberOf
+		if m.Kind == sema.FieldObj {
+			of = (*sema.World).FieldOf
+		}
 		for _, t := range types {
 			// An array has a method `clone`, but not because of the interfaces of others.
 			if t.pkg.Dir == builtin && i.pkg.Dir != builtin {
@@ -136,7 +140,7 @@ func links(ctx context.Context, s *cache.Snapshot, roots, files []string, name s
 			}
 			if ctx.Err() == nil && !t.obj.Same(i.obj) && t.w.Implements(t.pkg, t.obj, i.obj) {
 				// What a type has from C or JS goes on having its name.
-				if impl := t.w.MemberOf(t.pkg, t.obj, name); language(impl) == "" {
+				if impl := of(t.w, t.pkg, t.obj, name); impl != nil && language(impl) == "" {
 					out = append(out, link{m, impl})
 				}
 			}
@@ -146,17 +150,29 @@ func links(ctx context.Context, s *cache.Snapshot, roots, files []string, name s
 }
 
 // shared pairs the fields called name of the variants of each sum type that lets
-// them be read without knowing the variant.
+// them be read without knowing the variant, and those that a branch for several of them
+// reads.
 func shared(ctx context.Context, s *cache.Snapshot, roots, files []string, name string) []link {
 	var out []link
 	for _, t := range having(ctx, s, roots, files, name) {
 		if t.obj.Kind != sema.SumObj {
 			continue
 		}
-		first := t.w.MemberOf(t.pkg, t.obj, name)
+		first := t.w.FieldOf(t.pkg, t.obj, name)
 		for _, v := range t.w.VariantsOf(t.pkg, t.obj) {
-			if m := t.w.MemberOf(t.pkg, v, name); m != nil && first != nil && !m.Same(first) {
+			if m := t.w.FieldOf(t.pkg, v, name); m != nil && first != nil && !m.Same(first) {
 				out = append(out, link{first, m})
+			}
+		}
+	}
+	for _, path := range containing(ctx, s, roots, files, name) {
+		in := s.Check(path)
+		if in == nil {
+			continue
+		}
+		for _, all := range in.SharedNamed(name) {
+			for _, o := range all[1:] {
+				out = append(out, link{all[0], o})
 			}
 		}
 	}

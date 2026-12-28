@@ -180,8 +180,17 @@ func (p *Package) MethodIn(u *Unit, t *Object, name string) bool {
 // MemberOf returns the field or method that name stands for in a value of type t,
 // nil if there is none or it has no declaration.
 func (w *World) MemberOf(pkg *Package, t *Object, name string) *Object {
+	return w.memberOf(pkg, t, name, true)
+}
+
+// FieldOf is MemberOf for what may have a method with the same name as well.
+func (w *World) FieldOf(pkg *Package, t *Object, name string) *Object {
+	return w.memberOf(pkg, t, name, false)
+}
+
+func (w *World) memberOf(pkg *Package, t *Object, name string, call bool) *Object {
 	e := &env{w: w, pkg: pkg, unit: t.Unit}
-	if m, f := e.member(named(t, nil), name); f == present {
+	if m, f := e.find(named(t, nil), name, call); f == present {
 		return m.Obj
 	}
 	return nil
