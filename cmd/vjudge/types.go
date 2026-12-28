@@ -200,7 +200,7 @@ var (
 	variant  = regexp.MustCompile(`(?:\w+\.)*\w+@variant@(\w+)`)
 	payload  = regexp.MustCompile(`\([^)]*\)`)
 	loose    = regexp.MustCompile(`(^|[^\w])\[([a-zA-Z_]\w*)\]|\bunknown\b|\b[A-Z]\b`)
-	letter = regexp.MustCompile(`\b[A-Z]\b`)
+	letter   = regexp.MustCompile(`\b[A-Z]\b`)
 )
 
 // generic tells if a type depends on the type parameters of the function around it.
