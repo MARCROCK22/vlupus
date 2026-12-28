@@ -260,6 +260,9 @@ func (e *env) ownMethod(n *Named, name string) (Member, bool) {
 	if o == nil {
 		return Member{}, false
 	}
+	if o.twin && len(n.Args) > 0 {
+		o = e.closest(o, n)
+	}
 	return e.methodMember(o, n.Args), true
 }
 

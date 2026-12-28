@@ -197,6 +197,23 @@ fn main() {
 	println(b./*>g*/get())
 }
 `,
+	"methods for some arguments of a type": `
+struct List[T] {
+	items []T
+}
+
+fn (l List[T]) /*any*/first() string { return 'any' }
+
+fn (l List[int]) /*int*/first() string { return 'int' }
+
+fn (l List[[]T]) /*lists*/first() string { return 'lists' }
+
+fn main() {
+	println(List[int]{}./*>int*/first())
+	println(List[string]{}./*>any*/first())
+	println(List[[]int]{}./*>lists*/first())
+}
+`,
 	"a type and a function of C with the same name": `
 struct C./*t*/stat {
 	/*s*/st_size u64
