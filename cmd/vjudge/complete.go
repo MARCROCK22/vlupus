@@ -261,7 +261,7 @@ func (t *typist) judge(n name, right, skip map[string]int) {
 	}
 	first += len(n.Name) - len(label)
 	least := first
-	if n.Pos() > 0 && src[n.Pos()-1] == '.' {
+	if strings.HasSuffix(src[:n.Pos()], ".") && !strings.HasSuffix(src[:n.Pos()], "..") {
 		least = 0
 	}
 	u := t.in.UseAt(n.Pos())
@@ -358,7 +358,9 @@ func (t *typist) given(n name) (kind ide.ItemKind, detail string) {
 	case *syntax.ComptimeType:
 		return ide.KindKeyword, "type"
 	case *syntax.ComptimeCall:
-		return ide.KindKeyword, ""
+		if p.Name == n.Ident {
+			return ide.KindKeyword, ""
+		}
 	case *syntax.Selector:
 		if p.Sel == n.Ident {
 			return 0, ""
