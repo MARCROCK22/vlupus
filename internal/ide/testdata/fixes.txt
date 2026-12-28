@@ -161,6 +161,51 @@ tools/tools_test.v
 +import tools
 +
 
+=== import of the one that fits
+-- v.mod --
+Module { name: 'app' }
+-- main.v --
+module main
+
+fn main() {
+	println(tools.twice(2))
+}
+-- a/tools/tools.v --
+module tools
+
+pub fn twice(s string) string {
+	return s + s
+}
+-- b/tools/tools.v --
+module tools
+
+pub fn twice(n int) int {
+	return 2 * n
+}
+-- fixes --
+** Import `b.tools`
+main.v
++import b.tools
++
+
+=== import of what another one uncovers
+-- main.v --
+module main
+
+fn main() {
+	println(strconv.format_int(os.args.len, 10))
+}
+-- fixes --
+** Import `strconv`
+main.v
++import strconv
++
+* Organize imports
+main.v
++import os
++import strconv
++
+
 === shared argument
 -- main.v --
 module main

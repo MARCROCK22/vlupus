@@ -366,8 +366,21 @@ func (x *fixer) undefined() {
 	case *syntax.Selector:
 		if p.X == syntax.Expr(id) {
 			found, clear := x.modules(sema.Plain(id.Name), p.Sel.Name)
+			offer := func(m string, preferred bool, how trial) bool {
+				return x.offer("Import `"+m+"`", preferred, how, changes{x.file.Path: {importEdit(x.in.Unit.File, m)}})
+			}
+			if len(found) > 1 { // the one that goes with the rest of the code
+				n := len(x.out)
+				good := slices.DeleteFunc(slices.Clone(found), func(m string) bool { return !offer(m, clear && m == found[0], strict) })
+				if len(good) == 1 && len(x.out) == n+1 {
+					x.out[n].Preferred = true
+				}
+				if len(good) > 0 {
+					return
+				}
+			}
 			for i, m := range found {
-				x.offer("Import `"+m+"`", clear && i == 0, reveals, changes{x.file.Path: {importEdit(x.in.Unit.File, m)}})
+				offer(m, clear && i == 0, reveals)
 			}
 		}
 	case *syntax.AssignStmt:
@@ -385,18 +398,26 @@ func (x *fixer) modules(name, member string) (paths []string, clear bool) {
 	}
 	var all, with []candidate
 	used := x.importsNearby(name)
-	seen := map[string]bool{}
+	named := map[string]string{} // by directory: in the code of V, net is vlib.net too
+	var dirs []string
 	for _, m := range x.s.Modules(x.in.Pkg.Dir) {
-		if m.Path != name && !strings.HasSuffix(m.Path, "."+name) || seen[m.Dir] {
+		if m.Path != name && !strings.HasSuffix(m.Path, "."+name) {
 			continue
 		}
-		seen[m.Dir] = true
-		c := candidate{m.Path, false}
-		if path := used[m.Dir]; path != "" {
+		if path, seen := named[m.Dir]; !seen {
+			dirs = append(dirs, m.Dir)
+		} else if len(path) < len(m.Path) {
+			continue
+		}
+		named[m.Dir] = m.Path
+	}
+	for _, dir := range dirs {
+		c := candidate{named[dir], false}
+		if path := used[dir]; path != "" {
 			c = candidate{path, true}
 		}
-		p := x.in.World.Package(m.Dir)
-		own := p != nil && m.Dir == x.in.Pkg.Dir && p.Name == x.in.Unit.Module // a test can be outside of it
+		p := x.in.World.Package(dir)
+		own := p != nil && dir == x.in.Pkg.Dir && p.Name == x.in.Unit.Module // a test can be outside of it
 		if p == nil || own || x.reaches(p, map[*sema.Package]bool{}) {
 			continue
 		}
@@ -566,35 +587,13 @@ func OrganizeImports(ctx context.Context, s *cache.Snapshot, roots []string, pat
 	if x == nil || len(x.in.Unit.File.Errors()) > 0 {
 		return nil
 	}
-	var solved []sema.Diag
-	var unused []*syntax.ImportDecl
-	var missing []string
 	known := map[string]string{}
+	missing, solved := x.missing(known)
+	var unused []*syntax.ImportDecl
 	for _, d := range x.problems(path) {
-		switch d.Code {
-		case "unused-import":
-			for _, im := range x.in.Unit.File.Imports {
-				if im.Contains(d.Span.Pos()) {
-					unused, solved = append(unused, im), append(solved, d)
-				}
-			}
-		case "undefined":
-			nodes := x.in.Unit.File.PathTo(d.Span.Pos())
-			if len(nodes) < 2 {
-				continue
-			}
-			sel, ok := nodes[len(nodes)-2].(*syntax.Selector)
-			if id, isName := nodes[len(nodes)-1].(*syntax.Ident); !ok || !isName || sel.X != syntax.Expr(id) || id.Span != d.Span {
-				continue
-			} else if _, tried := known[id.Name]; !tried {
-				known[id.Name] = ""
-				if found, clear := x.modules(sema.Plain(id.Name), sel.Sel.Name); clear {
-					known[id.Name] = found[0]
-					missing = append(missing, found[0])
-				}
-			}
-			if known[nodes[len(nodes)-1].(*syntax.Ident).Name] != "" {
-				solved = append(solved, d)
+		for _, im := range x.in.Unit.File.Imports {
+			if d.Code == "unused-import" && im.Contains(d.Span.Pos()) {
+				unused, solved = append(unused, im), append(solved, d)
 			}
 		}
 	}
@@ -603,9 +602,18 @@ func OrganizeImports(ctx context.Context, s *cache.Snapshot, roots []string, pat
 	}
 	slices.SortFunc(unused, func(a, b *syntax.ImportDecl) int { return a.Pos() - b.Pos() })
 	edits := x.without(unused, len(missing) == 0)
-	if len(missing) > 0 {
+	// What an import brings lets the server see what else is not there.
+	for more := missing; len(more) > 0; {
 		slices.Sort(missing)
-		edits = append(edits, importEdit(x.in.Unit.File, missing...))
+		all := append(slices.Clone(edits), importEdit(x.in.Unit.File, missing...))
+		after, _ := retouch(s, map[*cache.File][]Edit{x.file: all})
+		next := newFixer(ctx, after, roots, path)
+		if more = nil; next != nil && ctx.Err() == nil {
+			more, _ = next.missing(known)
+		}
+		if missing = append(missing, more...); len(more) == 0 {
+			edits = all
+		}
 	}
 	x.target = solved[0]
 	if !x.offer("Organize imports", false, reveals, changes{path: edits}) {
@@ -613,6 +621,33 @@ func OrganizeImports(ctx context.Context, s *cache.Snapshot, roots []string, pat
 	}
 	x.out[0].Solves = solved
 	return &x.out[0]
+}
+
+// missing lists the modules that a file names and does not import, as long as it is clear
+// which ones they are, and the problems that come from it. known has the names looked for.
+func (x *fixer) missing(known map[string]string) (paths []string, solved []sema.Diag) {
+	for _, d := range x.problems(x.file.Path) {
+		nodes := x.in.Unit.File.PathTo(d.Span.Pos())
+		if d.Code != "undefined" || len(nodes) < 2 {
+			continue
+		}
+		sel, _ := nodes[len(nodes)-2].(*syntax.Selector)
+		id, _ := nodes[len(nodes)-1].(*syntax.Ident)
+		if sel == nil || id == nil || sel.X != syntax.Expr(id) || id.Span != d.Span {
+			continue
+		}
+		if _, tried := known[id.Name]; !tried {
+			known[id.Name] = ""
+			if found, clear := x.modules(sema.Plain(id.Name), sel.Sel.Name); clear {
+				known[id.Name] = found[0]
+				paths = append(paths, found[0])
+			}
+		}
+		if known[id.Name] != "" {
+			solved = append(solved, d)
+		}
+	}
+	return paths, solved
 }
 
 // Errors and options.
