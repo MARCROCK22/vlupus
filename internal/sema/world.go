@@ -107,7 +107,7 @@ func (e *env) lookup(name string) *Object {
 	if o := e.pkg.Lookup(name); o != nil {
 		if o.twin && o.Unit != e.unit.Whole() { // the one of this file comes first
 			for _, x := range o.Pkg.again {
-				if x.Name == name && x.Unit == e.unit.Whole() && x.Kind == o.Kind {
+				if x.Name == name && x.Unit == e.unit.Whole() && x.Kind == o.Kind && (x.forC() || !o.forC()) {
 					return x
 				}
 			}
@@ -349,13 +349,15 @@ func (e *env) typ(x syntax.Expr) Type {
 		for _, a := range x.Args {
 			e.typ(a.X)
 		}
-	case *syntax.Builtin:
-		if e.c == nil || x.Kind != syntax.KwTypeOf || len(x.Args) != 1 {
-			return nil
+	case *syntax.Builtin: // typeof(x)
+		if e.c != nil {
+			e.c.mute++
+			defer func() { e.c.mute-- }()
+			if x.Kind == syntax.KwTypeOf && len(x.Args) == 1 {
+				return settle(e.c.value(x.Args[0], nil))
+			}
+			e.c.expr(x, nil)
 		}
-		e.c.mute++
-		defer func() { e.c.mute-- }()
-		return settle(e.c.value(x.Args[0], nil))
 	case *syntax.StructType:
 		if x.Decl == nil {
 			return nil
@@ -498,11 +500,11 @@ func (e *env) typeSelector(x *syntax.Selector, args []Type) Type {
 	}
 	e.useModule(id, m, im)
 	if m.Lang != "" {
-		if o := e.typeC(x.Sel.Name, true); o != nil {
+		if o := e.typeC(x.Sel.Name); o != nil {
 			e.use(x.Sel, o)
 			return named(o, args)
 		}
-		if o := e.lookupC(x.Sel.Name, true); o != nil { // V takes &C.name(x) for a cast in any case
+		if o := e.lookupC(x.Sel.Name); o != nil { // V takes &C.name(x) for a cast in any case
 			e.use(x.Sel, o)
 		}
 		return &Named{Mod: m.Lang, Name: x.Sel.Name, Args: args}
@@ -584,17 +586,25 @@ func (e *env) checkPub(n syntax.Node, o *Object) {
 
 // lookupC finds a function of C. It can be declared in any module that the program has,
 // but nothing says that it must be.
-func (e *env) lookupC(name string, far bool) *Object {
-	return e.findC(name, func(p *Package) map[string]*Object { return p.c }, far)
-}
+func (e *env) lookupC(name string) *Object { return e.findC(name, false) }
 
 // typeC is lookupC for types.
-func (e *env) typeC(name string, far bool) *Object {
-	return e.findC(name, func(p *Package) map[string]*Object { return p.ctypes }, far)
+func (e *env) typeC(name string) *Object { return e.findC(name, true) }
+
+// farKey is a name of C that none of the modules imported by one declares.
+type farKey struct {
+	from *Package
+	name string
+	typ  bool
 }
 
-// findC looks far when it has to: in what the imported modules import.
-func (e *env) findC(name string, in func(*Package) map[string]*Object, far bool) *Object {
+func (e *env) findC(name string, typ bool) *Object {
+	in := func(p *Package) map[string]*Object {
+		if typ {
+			return p.ctypes
+		}
+		return p.c
+	}
 	find := func(p *Package) *Object {
 		for ; p != nil; p = p.Base {
 			if o := in(p)[name]; o != nil {
@@ -614,13 +624,16 @@ func (e *env) findC(name string, in func(*Package) map[string]*Object, far bool)
 	if o := find(e.w.Builtin); o != nil {
 		return o
 	}
-	if !far {
-		return e.other(e.pkg, name, in)
-	}
-	for _, p := range e.w.reach(e.pkg).pkgs {
-		if o := find(p); o != nil {
-			return o
+	far := e.w.Keep(farKey{e.pkg, name, typ}, func() any {
+		for _, p := range e.w.reach(e.pkg).pkgs {
+			if o := find(p); o != nil {
+				return o
+			}
 		}
+		return (*Object)(nil) // as most constants of C
+	}).(*Object)
+	if far != nil {
+		return far
 	}
 	return e.other(e.pkg, name, in)
 }
@@ -687,7 +700,7 @@ func (e *env) macros(x syntax.Expr) bool {
 			return field && e.macros(x.X)
 		}
 		name := x.Sel.Name
-		return id.Name == "C" && name != "" && e.lookupC(name, true) == nil && e.w.reach(e.pkg).whole && !e.w.elsewhere(e.pkg, name)
+		return id.Name == "C" && name != "" && e.lookupC(name) == nil && e.w.reach(e.pkg).whole && !e.w.elsewhere(e.pkg, name)
 	}
 	return false
 }

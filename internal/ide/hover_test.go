@@ -276,6 +276,50 @@ struct C.buffer {
 	at &u8
 }
 `,
+	"values of SQL and of statements": `
+struct Person {
+	age  int
+	name string
+	tall ?f32
+}
+
+fn ask(db voidptr, c chan int) ! {
+	total := sql db {
+		select sum(age) from Person
+	}!
+	println(/*: total ?int */total)
+	middle := sql db {
+		select avg(age) from Person where age > 3
+	}!
+	println(/*: middle ?f64 */middle)
+	top := sql db {
+		select max(tall) from Person
+	}!
+	println(/*: top ?f64 */top)
+	first := sql db {
+		select min(name) from Person
+	}!
+	println(/*: first ?string */first)
+	which := {
+		age == 3
+		name == 'b'
+	}
+	println(/*: which orm.QueryData */which)
+	got := select {
+		_ := <-c {}
+	}
+	println(/*: got bool */got)
+	unsafe {
+		mut at := &u8(db)
+		before := at++
+		println(/*: before &u8 */before)
+	}
+}
+-- orm/orm.v --
+module orm
+
+pub struct QueryData {}
+`,
 	"code for other platforms": `
 $if macos && arm64 {
 	struct Rect {

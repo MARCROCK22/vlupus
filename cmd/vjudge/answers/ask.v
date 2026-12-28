@@ -39,8 +39,12 @@ struct VlsWord {
 	keyword bool
 }
 
-// vls_answer_all writes in the file $V_ANSWERS the hover and the definition of every name
-// of the files that $V_ASK lists.
+// How many names a process answers about: the memory that answers take is never freed.
+const vls_names_at_once = 20_000
+
+// vls_answer_all writes in the file $V_ANSWERS the hover and the definition of the names
+// of the files that $V_ASK lists, from the one with the number $V_FROM on. It ends with a
+// line Z when there are no more.
 pub fn (mut tc TypeChecker) vls_answer_all() {
 	mut x := &VlsAsked{}
 	for i in tc.top_level_idx {
@@ -68,6 +72,9 @@ pub fn (mut tc TypeChecker) vls_answer_all() {
 	}
 	tc.vls_asked = x
 	answers := os.getenv('V_ANSWERS')
+	from := os.getenv('V_FROM').int()
+	to := from + vls_names_at_once
+	mut before := 0 // the names of the files that come first
 	for path in os.read_lines(os.getenv('V_ASK')) or { panic(err) } {
 		mut file_id := -1
 		for id, name in paths {
@@ -79,24 +86,23 @@ pub fn (mut tc TypeChecker) vls_answer_all() {
 		if file_id < 0 {
 			continue
 		}
-		vls_append(answers, 'F\t${path}\n')
 		words := vls_words(x.sources[file_id])
-		tc.vls_asked_file(file_id)
-		mut done := true
-		for from := 0; from < words.len && done; from += 10_000 {
-			// The memory that answers take is never freed: a process for some of them.
-			pid := os.fork()
-			if pid == 0 {
-				vls_append(answers, tc.vls_answer_words(file_id, words[from..int_min(from + 10_000, words.len)], paths))
-				unsafe { C._exit(0) }
-			}
-			mut status := 1
-			os.wait4(pid, &status, 0, unsafe { nil })
-			done = pid > 0 && status == 0
+		first, end := from - before, to - before
+		before += words.len
+		if end <= 0 || first >= words.len && first > 0 {
+			continue
 		}
-		if done {
+		if first <= 0 {
+			vls_append(answers, 'F\t${path}\n')
+		}
+		tc.vls_asked_file(file_id)
+		vls_append(answers, tc.vls_answer_words(file_id, words[int_max(first, 0)..int_min(end, words.len)], paths))
+		if end >= words.len {
 			vls_append(answers, 'E\n')
 		}
+	}
+	if before <= to {
+		vls_append(answers, 'Z\n')
 	}
 }
 

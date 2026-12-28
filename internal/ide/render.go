@@ -91,7 +91,7 @@ func (v *view) describe(o *sema.Object, t sema.Type) string {
 		}
 		return s + owner(o)
 	case *syntax.Arg: // of a literal without a type
-		return o.Name + " " + typ
+		return written(o) + " " + typ
 	case *syntax.EnumField:
 		return v.enumValue(o, d)
 	}

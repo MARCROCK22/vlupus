@@ -34,9 +34,8 @@ type Use struct {
 	Obj  *Object // nil where Role tells, but for an embedded struct
 	Type Type    // the type here, after smart casts and generic arguments
 	Def  bool    // the declaration itself
+	Part bool    // a field that only one of the variants of a sum type has
 	Role Role
-	// Part tells that x.name is a field that only one of the variants of x has.
-	Part bool
 }
 
 // Role is what a name is where that is not what declares it.
@@ -1110,8 +1109,22 @@ func (c *checker) exprValued(x syntax.Expr, want Type) Type {
 		return c.record(x, c.ifExpr(x, want, true))
 	case *syntax.Match:
 		return c.record(x, c.matchExpr(x, want, true))
+	case *syntax.Select:
+		c.expr(x, want)
+		return c.record(x, Bool)
+	case *syntax.Postfix:
+		if t := c.expr(x, want); t != Void || c.unsafe == 0 || c.info == nil {
+			return t
+		}
+		return c.record(x, c.info.typeOf(x.X)) // r := p++
 	}
-	return c.expr(x, want)
+	t := c.expr(x, want)
+	if t == nil && c.casts > 0 { // one of several types: it is what it was
+		if k, ok := c.findCast(path(x)); ok && k.t == nil {
+			return c.whole(x)
+		}
+	}
+	return t
 }
 
 // terminates reports whether control cannot run past the end of the list.

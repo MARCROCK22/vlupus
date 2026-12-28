@@ -115,21 +115,28 @@ type typesOf struct {
 	in      *sema.Info
 	apart   string             // the flags that V had and vlupus does not know of
 	lengths map[string][]int64 // the values of the constants with each name
-	uses    map[spot][]string  // what V says where the name of each declaration is used
+	uses    map[use][]string   // what V says where the name of each declaration is used
 	ask     func(question)
+}
+
+// use is what a name leads to. The name counts: `it` leads to the method that has it.
+type use struct {
+	spot
+	name string
 }
 
 // usesOf collects what V says at the uses of what some files declare. It can be several
 // things: a variable has another type after a smart cast.
-func usesOf(mine map[string]bool) (map[spot][]string, error) {
-	out := map[spot][]string{}
+func usesOf(mine map[string]bool) (map[use][]string, error) {
+	out := map[use][]string{}
 	var mu sync.Mutex
 	err := eachAnswers(func(string) bool { return true }, func(path string, list []answer) {
 		mu.Lock()
 		defer mu.Unlock()
 		for _, a := range list {
-			if at := (spot{a.def, a.at}); a.hover != "" && mine[a.def] && len(out[at]) < 8 && !slices.Contains(out[at], a.hover) {
-				at.path = strings.Clone(at.path)
+			at := use{spot{a.def, a.at}, strings.TrimPrefix(a.name, "@")}
+			if a.hover != "" && mine[a.def] && len(out[at]) < 8 && !slices.Contains(out[at], a.hover) {
+				at.path, at.name = strings.Clone(at.path), strings.Clone(at.name)
 				out[at] = append(out[at], strings.Clone(a.hover))
 			}
 		}
@@ -155,7 +162,7 @@ func (t *typesOf) judge(list []answer) {
 		kind, ours := t.words(a.off, u, h)
 		says, how := []string{a.hover}, ""
 		if a.hover == "" { // as in most declarations
-			says, how = t.uses[spot{t.c.rel(t.path), a.off}], ", by its uses"
+			says, how = t.uses[use{spot{t.c.rel(t.path), a.off}, strings.TrimPrefix(a.name, "@")}], ", by its uses"
 		}
 		var best verdict
 		for _, text := range says {
@@ -165,21 +172,73 @@ func (t *typesOf) judge(list []answer) {
 				best = got
 			}
 		}
-		if ours != "" && (best.state == none || best.state == wrong) && (kind == "variable" || kind == "field") {
-			if at, ok := wrapped(t.f.Unit().File.PathTo(a.off)); ok {
-				t.ask(question{t.c.rel(t.path), at, func(says string) {
-					if says == "" {
-						t.tell(a, kind, ours, how, best)
-						return
-					}
-					got := t.verdict(a, u, h, kind, ours, a.name+" "+says)
-					t.tell(a, kind, ours, ", by an error made there", got)
-				}})
-				continue
+		if ours == "" || best.state != none && best.state != wrong || kind != "variable" && kind != "field" {
+			t.tell(a, kind, ours, how, best)
+			continue
+		}
+		// The type is told by an error, in the place of the name or else in one with the same.
+		path, put := t.f.Unit().File.PathTo(a.off), 0
+		at, ok := wrapped(path)
+		if !ok {
+			at, put, ok = beside(path)
+			ok = ok && (kind == "variable" || at.End()-at.Pos() > len(a.name)) // not `f: 1`
+		}
+		if !ok {
+			t.tell(a, kind, ours, how, best)
+			continue
+		}
+		t.ask(question{t, a.off, at, put, func(says string, in *typesOf, off int) {
+			if says == "" {
+				t.tell(a, kind, ours, how, best)
+				return
+			}
+			got, alone := in.alone(a, off, says)
+			cast := value(ours) != value(t.declared(u))
+			switch {
+			case t.manyBelow(a.off, at) && (got.state != wrong || value(alone) == value(t.declared(u))):
+				t.tell(a, kind, ours, how, verdict{state: unsure, what: "the value of a match in a branch for several types, of which V takes one"})
+			case put > 0 && alone != ours: // another place after all
+				t.tell(a, kind, ours, how, best)
+			case put > 0:
+				t.tell(a, kind, ours, ", by an error made beside", got)
+			case got.state != wrong && alone != ours && cast:
+				t.tell(a, kind, ours, ", in its place", verdict{wrong, kind + ": " + shape(a.name, ours), ours + ", but alone " + alone + ", as V says"})
+			case got.state != wrong && alone != ours:
+				t.tell(a, kind, ours, how, verdict{state: unsure, what: "the declared type of a smart cast, that the place takes, where the hover of V says nothing or the cast"})
+			default:
+				t.tell(a, kind, ours, ", by an error made there", got)
+			}
+		}})
+	}
+}
+
+// alone judges the name at off as V has it in the file of t, which is one with errors made
+// on purpose, where no type is expected of it. It returns as well what vlupus says.
+func (t *typesOf) alone(a answer, off int, says string) (verdict, string) {
+	a.off = off
+	u, h := t.in.UseAt(off), ide.Hover(t.s, t.path, off)
+	kind, ours := t.words(off, u, h)
+	return t.verdict(a, u, h, kind, ours, a.name+" "+says), ours
+}
+
+// declared writes the type that a variable or a field has without smart casts.
+func (t *typesOf) declared(u *sema.Use) string {
+	return t.full(u.Obj.Name + " " + sema.Format(t.in.World.TypeOf(u.Obj), t.in.Pkg))
+}
+
+// manyBelow tells if the value at a place is that of a match, inside of a branch of it for
+// several types.
+func (t *typesOf) manyBelow(off int, at syntax.Span) bool {
+	src, path := t.f.Unit().File.Src, t.f.Unit().File.PathTo(off)
+	for i, n := range path {
+		if b, ok := n.(*syntax.MatchBranch); ok && len(b.Conds) > 1 && i > 0 {
+			m, ok := path[i-1].(*syntax.Match)
+			if ok && strings.HasPrefix(at.Text(src)+".", strings.TrimPrefix(src[m.Subject.Pos():m.Subject.End()], "mut ")+".") {
+				return true
 			}
 		}
-		t.tell(a, kind, ours, how, best)
 	}
+	return false
 }
 
 // tell puts a verdict in the report.
@@ -247,13 +306,13 @@ func (t *typesOf) compare(a answer, u *sema.Use, h *ide.Info, kind, ours, v stri
 	if kind == "method of arrays and maps" {
 		switch m := mapped.FindStringSubmatch(ours); {
 		case a.name == "map" && m != nil && m[2] == m[3]: // V does not write what it makes
-			ours, v = "fn map(callback fn ("+m[1]+") U) []U", strings.Replace(t.untyped(a.off, v), ") "+m[1]+") ", ") U) ", 1)
+			ours, v = "fn map(callback fn ("+m[1]+") U) []U", strings.Replace(t.untyped(a, v), ") "+m[1]+") ", ") U) ", 1)
 			v = v[:strings.LastIndexByte(v, ')')+1] + " []U"
 		case a.name == "get" && strings.Contains(ours, "?"): // it is not for others than V
 			ours = strings.Replace(ours, "?", "", 1)
-			v = strings.Replace(t.untyped(a.off, v), "?", "", 1)
+			v = strings.Replace(t.untyped(a, v), "?", "", 1)
 		case a.name != "pointers" && a.name != "push_many":
-			v = t.untyped(a.off, v)
+			v = t.untyped(a, v)
 		}
 	}
 	if kind == "variant" && strings.HasPrefix(v, "type "+a.name+" = ") {
@@ -269,6 +328,12 @@ func (t *typesOf) compare(a answer, u *sema.Use, h *ide.Info, kind, ours, v stri
 		// V tells about the field that embeds the type, or of what a cast gives.
 		kind, ours = "type as a value", a.name+" "+a.name
 	}
+	if kind == "constant" && strings.HasPrefix(v, a.name+" ") { // os.args is a variable for V
+		ours = strings.TrimPrefix(ours, "const ")
+	}
+	if name, _, _ := strings.Cut(ours, " = "); kind == "enum value" && strings.ReplaceAll(v, "@", "") == strings.ReplaceAll(name, "@", "") && name != ours {
+		return verdict{state: unsure, what: "a value of an enum that V shows without its number"}
+	}
 	if strings.Contains(v, "@variant@") {
 		v = variant.ReplaceAllString(v, "$1")
 		if h != nil && kind == "type" {
@@ -277,7 +342,7 @@ func (t *typesOf) compare(a answer, u *sema.Use, h *ide.Info, kind, ours, v stri
 		}
 	}
 	o, w := t.sameWords(ours, from...), t.sameWords(v, from...)
-	if kind == "variable" && t.lent(u.Obj) { // V tells it with & or without
+	if kind == "variable" && t.lent(u.Obj) || t.held(u, ours) { // V tells it with & or without
 		o, w = value(o), value(w)
 	}
 	if o == w {
@@ -313,6 +378,16 @@ func (t *typesOf) lent(o *sema.Object) bool {
 		}
 	}
 	return false
+}
+
+// held tells if a name is that of an interface, with a smart cast to what it holds, which is
+// a reference.
+func (t *typesOf) held(u *sema.Use, ours string) bool {
+	if u == nil || u.Obj == nil || u.Obj.Kind != sema.VarObj && u.Obj.Kind != sema.ParamObj && u.Obj.Kind != sema.FieldObj {
+		return false
+	}
+	o := t.in.World.DeclOf(t.in.Pkg, t.in.World.TypeOf(u.Obj))
+	return o != nil && o.Kind == sema.InterfaceObj && value(ours) != value(t.declared(u))
 }
 
 // value removes the reference from a variable and its type.
@@ -420,11 +495,11 @@ func (t *typesOf) length(text string) (values []int64, known bool) {
 
 // untyped puts the elements of an array, or of a map, in what V says of its methods, which
 // are declared over untyped memory.
-func (t *typesOf) untyped(off int, v string) string {
-	path := t.f.Unit().File.PathTo(off)
+func (t *typesOf) untyped(a answer, v string) string {
+	path := t.f.Unit().File.PathTo(a.off)
 	var recv sema.Type
 	for _, n := range path {
-		if s, ok := n.(*syntax.Selector); ok && s.Sel.Pos() <= off && off < s.Sel.End() {
+		if s, ok := n.(*syntax.Selector); ok && s.Sel.Pos() <= a.off && a.off < s.Sel.End() {
 			recv = t.in.World.Under(t.in.Pkg, t.in.TypeOf(s.X))
 		}
 	}
@@ -438,7 +513,9 @@ func (t *typesOf) untyped(off int, v string) string {
 		})
 	}
 	// Those that take a depth are what V calls for the methods without one.
-	v = strings.NewReplacer("_to_depth(count int, depth int)", "(count int)", "_to_depth(depth int)", "()").Replace(v)
+	if !strings.HasSuffix(a.name, "_to_depth") {
+		v = strings.NewReplacer("_to_depth(count int, depth int)", "(count int)", "_to_depth(depth int)", "()").Replace(v)
+	}
 	switch r := recv.(type) {
 	case *sema.Map:
 		list := write(&sema.Array{Elem: r.Key})
@@ -508,7 +585,7 @@ func (t *typesOf) words(off int, u *sema.Use, h *ide.Info) (kind, text string) {
 		return "field", t.full(strings.TrimPrefix(strings.TrimPrefix(code, "pub "), "mut "))
 	case sema.ConstObj:
 		code, _, _ = strings.Cut(code, " = ")
-		return "constant", t.full(strings.Replace(code, " C.", " ", 1))
+		return "constant", t.full(strings.Replace(code, "const C.", "const ", 1))
 	case sema.GlobalObj:
 		return "global", t.full(code)
 	case sema.EnumValueObj: // V does not write how it is declared
@@ -659,7 +736,7 @@ func (t *typesOf) full(code string) string {
 
 var (
 	spaces     = regexp.MustCompile(`\s+`)
-	longModule = regexp.MustCompile(`(?:\w+\.)+(\w+\.@?\w)`)
+	longModule = regexp.MustCompile(`(?:[\w-]+\.)+(\w+\.@?\w)`)
 	oldPointer = regexp.MustCompile(`\b(byteptr|charptr)\b`)
 	mutable    = regexp.MustCompile(`([(,] ?)mut (\??)&?`)
 	anonStruct = regexp.MustCompile(`(?:\w+\.)?AnonStruct__\w+`)

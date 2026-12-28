@@ -739,6 +739,7 @@ func TestDefinitionElsewhere(t *testing.T) {
 		{"a file inside the program", "-- main.v --\nfn main() {\n\tf := $embed_file('main.v')\n\tprintln(f./*>*/len)\n}\n", "embed_file.v", "len  int"},
 		{"a type of C that an imported module imports", "-- a/a.v --\nmodule a\n\nimport b\n\npub fn f() { b.f() }\n-- b/b.v --\nmodule b\n\npub struct C.thing {}\n\npub fn f() {}\n-- main.v --\nimport a\n\nfn f(x &C./*>*/thing) { a.f() }\n", "b.v", "pub struct C.thing {}"},
 		{"a function of C that an imported module imports", "-- a/a.v --\nmodule a\n\nimport b\n\npub fn f() { b.f() }\n-- b/b.v --\nmodule b\n\nfn C.thing() int\n\npub fn f() {}\n-- main.v --\nimport a\n\nfn f() int {\n\ta.f()\n\treturn C./*>*/thing()\n}\n", "b.v", "fn C.thing() int"},
+		{"replaced for C in its own file", "-- b.c.v --\nfn size() int { return 2 }\n-- b.v --\nfn size() int { return 1 }\n\nfn main() {\n\tprintln(/*>*/size())\n}\n", "b.c.v", "fn size() int { return 2 }"},
 		{"replaced for C", "-- a.v --\nfn size() int { return 1 }\n-- b.c.v --\nfn size() int { return 2 }\n-- main.v --\nfn main() {\n\tprintln(/*>*/size())\n}\n", "b.c.v", "fn size() int { return 2 }"},
 		{"the length of a list", "-- main.v --\nfn f() []int {\n\treturn []int{/*>*/len: 3}\n}\n", "array.v", "len  int // length of the array in elements."},
 		{"the text of what is not known", "-- main.v --\nfn f[T](x T) int {\n\treturn x.str()./*>*/len\n}\n", "string.v", "len int"},
