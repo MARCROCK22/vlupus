@@ -123,7 +123,32 @@ func (c *checker) isReference(x syntax.Expr) bool {
 
 // assignable reports whether V accepts a value of type from where to is expected.
 // It answers yes when it cannot tell.
-func (c *checker) assignable(to, from Type) bool { return c.assignableDepth(to, from, 0) }
+func (c *checker) assignable(to, from Type) bool {
+	if n, ok := to.(*Named); ok && n.Name == inlineStruct {
+		c.tie(n, from, nil)
+	}
+	return c.assignableDepth(to, from, 0)
+}
+
+// tie records the fields that a struct takes from another, which are those with the same
+// name, but for the ones given apart.
+func (c *checker) tie(to *Named, from Type, given map[string]bool) {
+	n, ok := c.base(from).(*Named)
+	if !ok || c.info == nil {
+		return
+	}
+	a, b := c.w.decl(c.pkg, to), c.w.decl(c.pkg, n)
+	if a == nil || b == nil || a.Kind != StructObj || b.Kind != StructObj || a.Same(b) {
+		return
+	}
+	for _, f := range c.w.info(a).fields {
+		for _, g := range c.w.info(b).fields {
+			if f.Name == g.Name && !given[f.Name] {
+				c.info.ties = append(c.info.ties, [2]*Object{f, g})
+			}
+		}
+	}
+}
 
 // assignableArg is assignable for arguments, which V also passes by reference.
 func (c *checker) assignableArg(to, from Type) bool {

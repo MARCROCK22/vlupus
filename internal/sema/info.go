@@ -52,6 +52,7 @@ type part struct {
 
 	uses   []Use // by position
 	shared []shared
+	ties   [][2]*Object
 	kept   atomic.Value
 	scopes []*Scope
 	diags  []Diag // by position
@@ -270,6 +271,18 @@ func (in *Info) SharedAt(off int) (objs []*Object) {
 		return objs == nil
 	})
 	return objs
+}
+
+// Ties calls f with the fields called name that two structs have to go on calling the same:
+// V makes one of the other, as in A{...b}, or takes it for the other when they have no name.
+func (in *Info) Ties(name string, f func(a, b *Object)) {
+	for _, p := range in.all() {
+		for _, t := range p.ties {
+			if t[0].Name == name {
+				f(t[0], t[1])
+			}
+		}
+	}
 }
 
 // Uses calls f with the occurrences of names in each declaration of the file, by

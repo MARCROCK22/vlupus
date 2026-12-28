@@ -318,10 +318,14 @@ fn (a Foo) + (b Foo) Foo { // only plus
 
 // ünï.word1 2word @type
 fn main() {}
+
+fn all(list ...int) {}
 -- lib/lib.v --
 module lib
 
-pub fn one_two() {}
+pub fn one_two(o Opts) Opts {
+	return Opts{ ...o }
+}
 -- node_modules/a.v --
 module a
 
@@ -333,7 +337,7 @@ fn word1() {}
 	for range 2 {
 		for _, tt := range []struct{ name, want string }{
 			{"word1", "main.v"}, {"word", ""}, {"2word", "main.v"}, {"type", "main.v"}, {"plus", "main.v"}, {"+", "main.v"}, {"one_two", "lib/lib.v"}, {"one", ""},
-			{"pub", "lib/lib.v"}, {"module", "lib/lib.v main.v"}, {"ünï", "main.v"}, {"", ""},
+			{"pub", "lib/lib.v"}, {"module", "lib/lib.v main.v"}, {cache.Spread, "lib/lib.v"}, {"ünï", "main.v"}, {"", ""},
 		} {
 			var want []string
 			for name := range strings.FieldsSeq(tt.want) {

@@ -1503,8 +1503,12 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer m
 	args := typeArgs(o.TypeParams(), n.Args)
 	in := c.w.info(o)
 	named, spread := false, false
+	var other Type // the one that gives the rest
 	given := map[string]bool{}
 	defer func() {
+		if spread {
+			c.tie(n, other, given)
+		}
 		if spread || !named && len(x.Fields) > 0 {
 			return
 		}
@@ -1516,7 +1520,7 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer m
 	}()
 	for i, f := range x.Fields {
 		if f.Spread {
-			c.value(f.X, n)
+			other = c.value(f.X, n)
 			named, spread = true, true
 			continue
 		}

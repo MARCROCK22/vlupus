@@ -713,6 +713,36 @@ fn show(x f64) {
 	println('${x:(wide).(wide - 5)f} ${x:0(wide)d}')
 }
 `, "width", "main.v:2: \twidth := 8\nmain.v:3: \tprintln('${x:(width).(width - 5)f} ${x:0(width)d}')"},
+		{"field that another struct takes", `
+-- conf/conf.v --
+module conf
+pub struct Config { pub: wide| int, name string }
+-- main.v --
+import conf
+struct Window { wide int, name string, open bool }
+-- open.v --
+import conf
+fn open(c conf.Config) Window {
+	return Window{
+		...c
+		name: 'main'
+	}
+}
+`, "width", "conf.v:2: pub struct Config { pub: width int, name string }\nmain.v:2: struct Window { width int, name string, open bool }"},
+		{"field that is given apart from another struct", `
+-- main.v --
+struct Config { wide int, name| string }
+struct Window { wide int, name string }
+fn open(c &Config) Window { return Window{ ...c, name: 'main' } }
+`, "title", "main.v:1: struct Config { wide int, title string }"},
+		{"field of structs without a name", `
+-- main.v --
+fn show(a struct { name string age int }) { println(a.age) }
+fn main() {
+	a := struct { name: 'x', age|: 1 }
+	show(a)
+}
+`, "years", "main.v:1: fn show(a struct { name string years int }) { println(a.years) }\nmain.v:3: \ta := struct { name: 'x', years: 1 }"},
 		{"type parameter of a sum type and of its methods", `
 -- tree/tree.v --
 module tree

@@ -193,13 +193,19 @@ func (r *renamer) rename(objs []*sema.Object, sums bool) (*Renaming, error) {
 		r = &renamer{r.ctx, r.s.Aside(), r.roots, r.path, r.name}
 	}
 	refs, doubts := uses(r.ctx, r.s, files, all, true, asC...)
-	more := all
+	more := slices.Clone(all)
+	add := func(o *sema.Object) {
+		if !slices.ContainsFunc(more, o.Same) {
+			more = append(more, o)
+		}
+	}
 	for _, ref := range refs {
 		for _, o := range ref.with { // which has to go on being what each of the types has
-			if !slices.ContainsFunc(more, o.Same) {
-				more = append(slices.Clip(more), o)
-			}
+			add(o)
 		}
+	}
+	if all[0].Kind == sema.FieldObj {
+		asked.ties(all, files, add)
 	}
 	if len(more) > len(all) {
 		return asked.rename(more, sums)
@@ -227,6 +233,28 @@ func (r *renamer) rename(objs []*sema.Object, sums bool) (*Renaming, error) {
 
 // function returns where the function that has a place is, nothing if there is none.
 func (v *view) function(off int) syntax.Span {
+// ties calls add with the fields that V takes for some others by their name, in the files that
+// have it and in those that may take it without saying so.
+func (r *renamer) ties(all []*sema.Object, files []string, add func(*sema.Object)) {
+	files = slices.Clone(files)
+	for _, o := range all {
+		files = append(files, containing(r.ctx, r.s, r.roots, related(r.s, r.roots, o), cache.Spread)...)
+	}
+	slices.Sort(files)
+	for _, path := range slices.Compact(files) {
+		in := r.s.Check(path)
+		if in == nil || r.ctx.Err() != nil {
+			continue
+		}
+		in.Ties(all[0].Name, func(a, b *sema.Object) {
+			if slices.ContainsFunc(all, a.Same) || slices.ContainsFunc(all, b.Same) {
+				add(a)
+				add(b)
+			}
+		})
+	}
+}
+
 	for _, d := range v.in.Unit.File.Decls {
 		if fn, ok := d.(*syntax.FnDecl); ok && fn.Span.Contains(off) {
 			return fn.Span

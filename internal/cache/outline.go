@@ -369,8 +369,29 @@ const (
 	hashPrime = 16777619
 )
 
+// Spread is what Naming takes for the files that make a struct of another, as in A{...b}.
+// It may give some more.
+const Spread = "..."
+
+// spreads looks for one in a text, at the beginning of a line, of a list or of an element.
+func spreads(src string) bool {
+	for at := 0; ; at += len(Spread) {
+		i := strings.Index(src[at:], Spread)
+		if i < 0 {
+			return false
+		}
+		at += i
+		if before := strings.TrimRight(src[:at], " \t"); before == "" || strings.IndexByte("{,\n", before[len(before)-1]) >= 0 {
+			return true
+		}
+	}
+}
+
 // hashOf returns the hash of a word, and false for what is not one that a name can be.
 func hashOf(word string) (h uint32, ok bool) {
+	if word == Spread {
+		return mixed(hashStart), true
+	}
 	if word == "" || word[0] >= '0' && word[0] <= '9' {
 		return 0, false
 	}
@@ -414,6 +435,9 @@ func (w *words) of(src string) []uint32 {
 		if !number {
 			w.add(mixed(h))
 		}
+	}
+	if spreads(src) {
+		w.add(mixed(hashStart))
 	}
 	clear(w.slots) // for the next text
 	slices.Sort(w.list)
