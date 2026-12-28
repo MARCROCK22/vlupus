@@ -1115,7 +1115,6 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 		old, loops := c.fn, c.loops
 		c.fn, c.loops = &fnInfo{name: "fn", ret: ret, main: old == nil || old.main}, 0
 		if x.Body != nil && !c.apart(x.Body) {
-			c.fn.body = x.Body.Stmts
 			c.stmts(x.Body.Stmts)
 			c.missingReturn(syntax.Span{P: int32(x.Pos()), E: int32(x.Pos()) + 2}, x.Body, ret, false)
 		}

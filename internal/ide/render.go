@@ -37,8 +37,6 @@ func (v *view) describe(o *sema.Object, t sema.Type) string {
 		return "module " + v.moduleName(o)
 	case sema.TypeParamObj:
 		return o.Name
-	case sema.LabelObj:
-		return o.Name + ":"
 	}
 	if o.Unit == nil || o.Node == nil {
 		return strings.TrimSpace(o.Name + " " + typ)
@@ -148,7 +146,7 @@ func docOf(o *sema.Object) string {
 		return ""
 	}
 	switch o.Kind {
-	case sema.VarObj, sema.ParamObj, sema.TypeParamObj, sema.LabelObj:
+	case sema.VarObj, sema.ParamObj, sema.TypeParamObj:
 		return ""
 	}
 	if o.Node == nil {
