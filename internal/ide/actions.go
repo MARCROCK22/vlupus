@@ -240,8 +240,16 @@ func count(list []sema.Diag, d sema.Diag) (n int) {
 // fresh returns the problems of a file that were not there before.
 func (x *fixer) fresh(path string, now []sema.Diag, moved shift) (out []sema.Diag) {
 	old := x.problems(path)
+	kind := func(d sema.Diag) sema.Diag { return sema.Diag{Severity: d.Severity, Code: d.Code, Msg: d.Msg} }
+	more := map[sema.Diag]int{} // than there were, wherever they are
 	for _, d := range now {
-		if count(now, d) > count(old, d) && !slices.ContainsFunc(old, func(o sema.Diag) bool { return same(o, d) && moved.of(o.Span.P) == d.Span.P }) {
+		more[kind(d)]++
+	}
+	for _, d := range old {
+		more[kind(d)]--
+	}
+	for _, d := range now {
+		if more[kind(d)] > 0 && !slices.ContainsFunc(old, func(o sema.Diag) bool { return same(o, d) && moved.of(o.Span.P) == d.Span.P }) {
 			out = append(out, d)
 		}
 	}
