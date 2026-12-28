@@ -1344,3 +1344,34 @@ fn main() {
 	}
 	println(address(mut a))
 }
+-- generic_never_fails.v --
+struct Point {
+	x int
+}
+
+fn new(x int) &Point {
+	return &Point{
+		x: x
+	}
+}
+
+fn result[T](x int) !T {
+	p := new(x)!
+	return T(p.x)
+}
+
+fn option[T](x int) ?T {
+	p := new(x)?
+	return T(p.x)
+}
+
+fn value[T](x int) T {
+	p := new(x) or { return T(0) }
+	return T(p.x)
+}
+
+fn main() {
+	println(result[int](3)!)
+	println(option[int](3))
+	println(value[int](3))
+}

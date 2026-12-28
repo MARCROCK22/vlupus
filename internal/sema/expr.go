@@ -772,7 +772,7 @@ func (c *checker) postfix(x *syntax.Postfix) Type {
 	t = c.option(t)
 	inner, wrapped := unwrap(t)
 	if !wrapped {
-		if call, isCall := x.X.(*syntax.Call); isCall && known(t) && !c.isTypeExpr(call.Fn) {
+		if call, isCall := x.X.(*syntax.Call); isCall && known(t) && !c.isTypeExpr(call.Fn) && len(c.tparams) == 0 {
 			c.errorf(x, "propagate", "`"+x.Op.String()+"` needs an option or a result, and this is `"+c.fmt(settle(t))+"`")
 		}
 		return t
@@ -801,11 +801,14 @@ func (c *checker) postfix(x *syntax.Postfix) Type {
 // orExpr types `x or { ... }`. used is false when the value is dropped, and then
 // the block need not have one.
 func (c *checker) orExpr(x *syntax.OrExpr, used bool) Type {
+	told := c.told()
 	t := c.option(c.value(x.X, nil))
 	inner, wrapped := unwrap(t)
 	if !wrapped {
-		inner = t
-		if call, isCall := x.X.(*syntax.Call); isCall && known(t) && !c.isTypeExpr(call.Fn) && !isInsert(call) {
+		if inner = t; c.told() > told { // it may be another call that was meant
+			inner = nil
+		}
+		if call, isCall := x.X.(*syntax.Call); isCall && known(t) && !c.isTypeExpr(call.Fn) && !isInsert(call) && len(c.tparams) == 0 {
 			what := "nothing"
 			if t != Void {
 				what = "`" + c.fmt(settle(t)) + "`"
@@ -822,7 +825,11 @@ func (c *checker) orExpr(x *syntax.OrExpr, used bool) Type {
 		c.block(x.Body)
 		return inner
 	}
+	told = c.told()
 	bt, ends := c.blockValue(x.Body, inner)
+	if c.told() > told {
+		return nil // V does not know what it gives either
+	}
 	if _, isMatch := x.X.(*syntax.Match); isMatch {
 		return inner // the block handles the value that is matched
 	}
