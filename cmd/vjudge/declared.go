@@ -21,6 +21,7 @@ type declared struct {
 	item  bool        // it is one of those of value
 	in    syntax.Node // what a local can be used in, nil for the whole of a script
 	from  int         // and from where
+	apart bool        // it is in a $if
 }
 
 // declarations lists what the files declare for others, by name.
@@ -58,9 +59,10 @@ func declarations(c *corpus) map[string][]declared {
 func declaredIn(f *syntax.File, path string) map[string][]declared {
 	f.Fill()
 	out := map[string][]declared{}
+	apart := false
 	add := func(id *syntax.Ident, d declared) {
 		if id != nil {
-			d.spot = spot{path, id.Pos()}
+			d.spot, d.apart = spot{path, id.Pos()}, apart
 			name := strings.TrimPrefix(id.Name, "@")
 			out[name] = append(out[name], d)
 		}
@@ -118,6 +120,13 @@ func declaredIn(f *syntax.File, path string) map[string][]declared {
 		case *syntax.TypeDecl:
 			add(n.Name, declared{kind: "type", lang: n.Lang, ups: texts(n.Variants)})
 			types(n.TypeParams)
+			for _, v := range n.Variants { // type Opt[T] = Some(T) | None
+				if c, ok := v.(*syntax.Call); ok {
+					if id, ok := c.Fn.(*syntax.Ident); ok {
+						add(id, declared{kind: "field", owner: nameOf(n.Name), typ: nameOf(n.Name)})
+					}
+				}
+			}
 		case *syntax.EnumDecl:
 			add(n.Name, declared{kind: "type"})
 			for _, x := range n.Fields {
@@ -189,6 +198,7 @@ func declaredIn(f *syntax.File, path string) map[string][]declared {
 		syntax.Children(n, func(x syntax.Node) { visit(x, in) })
 	}
 	for _, d := range f.Decls {
+		_, apart = d.(*syntax.ComptimeIfDecl)
 		visit(d, nil)
 	}
 	return out
@@ -216,7 +226,7 @@ func bare(x syntax.Expr) syntax.Expr {
 // before it.
 func (n *namesOf) local(name string, off int) (out declared, ok bool) {
 	for _, d := range n.own[name] {
-		if d.kind == "local" && d.from <= off && (d.in == nil || d.in.Pos() <= off && off < d.in.End()) && (!ok || d.off > out.off) {
+		if d.kind == "local" && (d.from <= off || d.off == off) && (d.in == nil || d.in.Pos() <= off && off < d.in.End()) && (!ok || d.off > out.off) {
 			out, ok = d, true
 		}
 	}
