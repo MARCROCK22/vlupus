@@ -679,7 +679,7 @@ func (j *implementing) ask(pr *inquiry) {
 		if own == all && own > 0 && p.i.isSum() { // as its declaration says
 			text := p.i.o.Unit.File.Src[p.i.o.Node.Pos():p.i.o.Node.End()]
 			for _, m := range regexp.MustCompile(`\b`+p.t.o.Name+`\[`).FindAllStringIndex(text, -1) {
-				question(p, t+text[m[1]-1:closing(text, m[1]-1)+1], i)
+				question(p, t+text[m[1]-1:closes(text, m[1]-1)+1], i)
 			}
 			continue
 		}
