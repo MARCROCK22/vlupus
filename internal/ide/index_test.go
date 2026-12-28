@@ -152,8 +152,8 @@ func (g graph) back() graph {
 }
 
 func everywhere(s *cache.Snapshot, o *sema.Object) bool {
-	b := s.World(s.Config.Target).Builtin
-	return o.Pkg == nil || b != nil && (o.Pkg.Dir == b.Dir || o.Pkg.Dir == filepath.Join(b.Dir, "js"))
+	builtin := filepath.Join(s.Config.VRoot, "vlib", "builtin")
+	return o.Pkg == nil || o.Pkg.Dir == builtin || o.Pkg.Dir == filepath.Join(builtin, "js")
 }
 
 func plainCandidates(s *cache.Snapshot, roots []string, path string, o *sema.Object, words ...string) []string {

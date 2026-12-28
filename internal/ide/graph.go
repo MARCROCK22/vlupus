@@ -11,8 +11,8 @@ import (
 // everywhere reports whether every file can use what o declares without importing
 // anything: it is of builtin, or of the one that JavaScript has in its place.
 func everywhere(s *cache.Snapshot, o *sema.Object) bool {
-	b := s.World(s.Config.Target).Builtin
-	return o.Pkg == nil || b != nil && (o.Pkg.Dir == b.Dir || o.Pkg.Dir == filepath.Join(b.Dir, "js"))
+	builtin := filepath.Join(s.Config.VRoot, "vlib", "builtin")
+	return o.Pkg == nil || o.Pkg.Dir == builtin || o.Pkg.Dir == filepath.Join(builtin, "js")
 }
 
 // seeing keeps the files that can come across what o declares. The others are of
