@@ -27,6 +27,31 @@ func NewLines(src string) *Lines {
 	}
 }
 
+// Source returns the text that l indexes.
+func (l *Lines) Source() string { return l.src }
+
+// Edit returns the index of the text with another stretch in the place of the one between
+// two offsets. The lines around it are not searched again.
+func (l *Lines) Edit(from, to int, with string) *Lines {
+	before := l.starts[:l.search(0, len(l.starts), from)+1]
+	after := l.starts[l.search(0, len(l.starts), to)+1:]
+	n := &Lines{
+		src:    l.src[:from] + with + l.src[to:],
+		starts: make([]int32, 0, len(before)+strings.Count(with, "\n")+len(after)),
+		ascii:  l.ascii && asciiLen(with) == len(with),
+	}
+	n.starts = append(n.starts, before...)
+	for i := range len(with) {
+		if with[i] == '\n' {
+			n.starts = append(n.starts, int32(from+i+1))
+		}
+	}
+	for _, s := range after {
+		n.starts = append(n.starts, s+int32(len(with)-(to-from)))
+	}
+	return n
+}
+
 // asciiLen returns the length of an ASCII prefix of s, which is all of it when s is
 // ASCII and may be shorter than the longest one otherwise.
 func asciiLen(s string) int {
