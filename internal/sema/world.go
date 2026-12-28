@@ -837,9 +837,6 @@ func (w *World) typeOf(o *Object, busy []*Object) Type {
 		}
 		return nil
 	case ConstObj, GlobalObj:
-		if o.Unsure {
-			return nil
-		}
 		if t, ok := w.values.Load(o); ok {
 			t, _ := t.(*typeValue)
 			return t.T
@@ -867,7 +864,11 @@ func (w *World) typeOf(o *Object, busy []*Object) Type {
 		if _, isType := t.(*typeValue); isType {
 			t = nil
 		}
-		if len(busy) == 0 || t != nil {
+		flags := o.Unsure && o.twin
+		if flags && t != nil && !w.everywhere(o, t, e.busy) {
+			t = nil
+		}
+		if len(busy) == 0 || t != nil && !flags {
 			w.values.Store(o, &typeValue{t})
 		}
 		return t
@@ -875,6 +876,17 @@ func (w *World) typeOf(o *Object, busy []*Object) Type {
 		return named(o, nil)
 	}
 	return o.Type
+}
+
+// everywhere reports whether o has type t whatever the flags are that say which of its
+// declarations counts.
+func (w *World) everywhere(o *Object, t Type, busy []*Object) bool {
+	for _, x := range append([]*Object{o.Pkg.names[o.Name]}, o.Pkg.again...) {
+		if x != nil && x.Name == o.Name && !slices.Contains(busy, x) && !identical(settle(t), settle(w.typeOf(x, busy))) {
+			return false
+		}
+	}
+	return true
 }
 
 // decl returns the declaration of a named type, nil if it is not known.

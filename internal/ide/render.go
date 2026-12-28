@@ -55,6 +55,9 @@ func (v *view) describe(o *sema.Object, t sema.Type) string {
 		}
 		s := dedent(src, d.Sig.Pos(), d.Sig.End())
 		if o.Owner != nil {
+			if f, ok := t.(*sema.Fn); ok && f != nil && len(o.Owner.TypeParams()) > 0 {
+				s = o.Name + strings.TrimPrefix(v.fmt(f), "fn ")
+			}
 			return "fn " + s + " // method of " + o.Owner.Name
 		}
 		if d.Pub {
@@ -76,6 +79,9 @@ func (v *view) describe(o *sema.Object, t sema.Type) string {
 		return "__global " + qualified(d.Lang, d.Name) + " " + typ
 	case *syntax.Field:
 		s := o.Name + " " + typ
+		if d.Name != nil && strings.HasPrefix(d.Name.Name, "@") {
+			s = "@" + s
+		}
 		if d.Default != nil {
 			if text := src[d.Default.Pos():d.Default.End()]; !strings.Contains(text, "\n") {
 				s += " = " + text

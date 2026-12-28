@@ -176,7 +176,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 
 	infer := map[string]Type{}
 	var generic []string
-	if obj != nil && (obj.Kind == FnObj || obj.Kind == MethodObj) {
+	if _, given := x.Fn.(*syntax.Index); !given && obj != nil && (obj.Kind == FnObj || obj.Kind == MethodObj) {
 		generic = obj.TypeParams()
 		if d, ok := obj.Node.(*syntax.FnDecl); ok && d.Static != nil {
 			if o := obj.Pkg.Lookup(d.Static.Name); o != nil {

@@ -1062,6 +1062,9 @@ func (c *checker) fieldValues(x *syntax.StructLit, t Type) Type {
 				switch f.Name.Name {
 				case "len", "cap":
 					ft = Int
+					if m, ok := c.builtinField("array", f.Name.Name); ok {
+						c.useAs(f.Name, m.Obj, ft)
+					}
 				case "init":
 					s := c.open(f)
 					c.magic("index", Int, f.Name)
@@ -1202,6 +1205,7 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 		}
 	}
 	wanted := elem
+	var first Type
 	for i, e := range x.Elems {
 		t := c.value(e, elem)
 		if s, ok := e.(*syntax.Unary); ok && s.Op == syntax.Ellipsis { // ...other
@@ -1214,13 +1218,18 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 			c.mustUnwrap(e, r)
 			t = r.Elem
 		}
+		if i == 0 {
+			first = t
+		}
 		switch {
 		case wanted != nil:
 			c.assign(e, wanted, t, "element")
 		case i == 0:
 			elem = t
-		case elem == IntLit && isNumber(t):
-			elem = t
+		case (elem == IntLit || elem == FloatLit) && isNumber(t): // int, unless one has decimals
+			if isFloat(t) {
+				elem = t
+			}
 		case elem != nil && t != nil && !c.assignable(elem, t):
 			if c.assignable(t, elem) {
 				elem = t
@@ -1228,6 +1237,9 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 				c.errorf(e, "mismatch", "this array holds `"+c.fmt(settle(elem))+"`, not `"+c.fmt(settle(t))+"`")
 			}
 		}
+	}
+	if wanted != nil && !known(wanted) && known(first) { // what is wanted may depend on it
+		wanted, elem = nil, first
 	}
 	if x.Fixed {
 		return &Fixed{settle(elem), int64(len(x.Elems))}
@@ -1441,6 +1453,9 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 			if _, cast := c.castOf(path(x.X)); cast || c.isReference(x.X) {
 				return n
 			}
+		}
+		if c.isReference(x.X) {
+			return t
 		}
 		return nil
 	case syntax.Not:
@@ -1664,9 +1679,13 @@ func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type) Type {
 		}
 		if n, ok := c.under(o.t).(*Named); ok && n.Mod != "C" && n.Mod != "JS" {
 			if d := c.w.decl(c.pkg, n); d != nil && (d.Kind == StructObj || d.Kind == SumObj) && d.Lang == "" && d.Pkg != c.w.Builtin {
-				if _, ok := c.ownMethod(n, x.Op.String()); !ok {
+				m, ok := c.ownMethod(n, x.Op.String())
+				if !ok {
 					c.errorf(o.x, "mismatch", "`"+c.fmt(o.t)+"` does not define `"+x.Op.String()+"`")
 					return nil
+				}
+				if f, ok := m.Type.(*Fn); ok && f != nil { // of what the alias o.t stands for
+					return f.Ret
 				}
 			}
 		}
