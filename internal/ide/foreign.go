@@ -14,23 +14,26 @@ import (
 // V programs name things in places that are not V: SQL, assembly and templates.
 // The server does not analyze them, but it can say where a name appears.
 
-// inC returns the name that C gives to a declaration, "" if it has none of its own. The
-// code of V can use it as well: C.log__Logger is the type of module log.
-func inC(s *cache.Snapshot, o *sema.Object) string {
+// inC returns the names that C can give to a declaration, none if it has none of its own:
+// a module can have more than one path. The code of V can use them as well: C.log__Logger
+// is the type of module log.
+func inC(s *cache.Snapshot, o *sema.Object) (names []string) {
 	if isLocal(o) || o.Kind == sema.FieldObj || language(o) != "" || o.Unit == nil || o.Unit.Module == "" {
-		return ""
+		return nil
 	}
-	name := o.Unit.Module
-	for _, m := range s.ModulesNamed(o.Pkg.Dir, name) {
-		if m.Dir == o.Pkg.Dir && m.Name() == name {
-			name = strings.ReplaceAll(m.Path, ".", "__")
-			break
+	of := "__"
+	if t, ok := s.World(s.Config.Target).OwnerOf(o).(*sema.Named); ok {
+		of += t.Name + "__"
+	}
+	for _, m := range s.ModulesNamed(o.Pkg.Dir, o.Unit.Module) {
+		if m.Dir == o.Pkg.Dir && m.Name() == o.Unit.Module {
+			names = append(names, strings.ReplaceAll(m.Path, ".", "__")+of+o.Name)
 		}
 	}
-	if t, ok := s.World(s.Config.Target).OwnerOf(o).(*sema.Named); ok {
-		name += "__" + t.Name
+	if names == nil {
+		names = []string{o.Unit.Module + of + o.Name}
 	}
-	return name + "__" + o.Name
+	return names
 }
 
 // mention is a place that may name something.

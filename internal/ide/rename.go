@@ -161,13 +161,10 @@ func (r *renamer) rename(all []*sema.Object) (*Renaming, error) {
 		if err := v.conflict(o, r.name); err != nil {
 			return nil, err
 		}
-		words := []string{old, "tmpl", "html"}
-		name := inC(r.s, o)
-		if name != "" {
-			words, asC = append(words, name), append(asC, name)
-		}
-		for _, path := range candidates(r.ctx, r.s, r.roots, r.path, o, words...) {
-			if f := r.s.File(path); f != nil && (mentions(f.Text(), old) || mentions(f.Text(), name) || hasTemplate(f.Text())) {
+		names := inC(r.s, o)
+		asC = append(asC, names...)
+		for _, path := range candidates(r.ctx, r.s, r.roots, r.path, o, append(names, old, "tmpl", "html")...) {
+			if f := r.s.File(path); f != nil && (mentions(f.Text(), old) || slices.ContainsFunc(names, func(name string) bool { return mentions(f.Text(), name) }) || hasTemplate(f.Text())) {
 				files = append(files, path)
 			}
 		}
