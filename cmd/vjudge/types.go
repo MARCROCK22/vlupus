@@ -168,7 +168,7 @@ func (t *typesOf) judge(list []answer) {
 		for _, text := range says {
 			// The lines after the first one tell what the type parameters can be.
 			v, _, _ := strings.Cut(text, "\n")
-			if got := t.verdict(a, u, h, kind, ours, v); best.state == none || got.state < best.state {
+			if got := t.verdict(a, u, h, kind, ours, v); best.state == none || got.state != none && got.state < best.state {
 				best = got
 			}
 		}
@@ -218,7 +218,7 @@ func (t *typesOf) alone(a answer, off int, says string) (verdict, string) {
 	a.off = off
 	u, h := t.in.UseAt(off), ide.Hover(t.s, t.path, off)
 	kind, ours := t.words(off, u, h)
-	return t.verdict(a, u, h, kind, ours, a.name+" "+says), ours
+	return t.verdict(a, u, h, kind, ours, strings.TrimPrefix(a.name, "@")+" "+says), ours
 }
 
 // declared writes the type that a variable or a field has without smart casts.
@@ -283,6 +283,8 @@ func (t *typesOf) verdict(a answer, u *sema.Use, h *ide.Info, kind, ours, v stri
 		return verdict{state: unsure, what: "a type, for which V answers about the variant that follows"}
 	case kind == "method of the language" && strings.HasSuffix(v, "."+a.name):
 		return verdict{state: unsure, what: "a function of an enum, which V names without its type"}
+	case ours == "" && noType.MatchString(v):
+		return verdict{}
 	case ours == "" && t.apart != "":
 		return verdict{state: unsure, what: "a name of the files for `" + t.apart + "`"}
 	case ours == "":
@@ -347,6 +349,9 @@ func (t *typesOf) compare(a answer, u *sema.Use, h *ide.Info, kind, ours, v stri
 	if kind == "variable" && t.lent(u.Obj) || t.held(u, ours) { // V tells it with & or without
 		o, w = value(o), value(w)
 	}
+	if kind == "function" && !strings.Contains(w, "shared ") { // V forgets it at times
+		o = strings.ReplaceAll(o, "shared ", "")
+	}
 	switch {
 	case o == w,
 		kind == "function" && w == t.sameWords(t.signature(u.Obj, u.Type), from...), // with what the type parameters are there
@@ -367,6 +372,8 @@ func (t *typesOf) compare(a answer, u *sema.Use, h *ide.Info, kind, ours, v stri
 		return verdict{state: unsure, what: "in generic code V tells the type of one of its uses"}
 	case kind == "variable" && o == a.name && t.depends(u.Obj, 0):
 		return verdict{state: unsure, what: "no type, since it depends on a type parameter or on the turn of a $for: V tells that of one of them"}
+	case noType.MatchString(w):
+		return verdict{}
 	}
 	return verdict{wrong, kind + ": " + shape(a.name, o) + " for " + shape(a.name, w), fmt.Sprintf("%.300s, V says %.300s", o, w)}
 }
@@ -374,6 +381,9 @@ func (t *typesOf) compare(a answer, u *sema.Use, h *ide.Info, kind, ours, v stri
 // lent tells if o is what a parameter or a loop with `mut` gives: a reference to something
 // that is in another place.
 func (t *typesOf) lent(o *sema.Object) bool {
+	if o.Magic && o.Name == "ctx" { // that of veb
+		return true
+	}
 	if o.Kind == sema.ParamObj || o.Unit == nil {
 		return o.Mut && o.Kind == sema.ParamObj
 	}
@@ -587,6 +597,9 @@ func (t *typesOf) untyped(a answer, v string) string {
 	}
 	return v
 }
+
+// noType is what V says of a value that it has no type for.
+var noType = regexp.MustCompile(`^(?:(?:const|__global) )?\S+ (?:unknown|void|map|array)$`)
 
 var (
 	untypedWord = regexp.MustCompile(`\bvoidptr\b| (?:array|map)$`)
@@ -808,7 +821,7 @@ var (
 func (t *typesOf) sameWords(text string, modules ...string) string {
 	text = strings.ReplaceAll(spaces.ReplaceAllString(text, " "), "fn(", "fn (")
 	text = strings.NewReplacer("( ", "(", ",  ", ", ").Replace(text) // a parameter without a name
-	text = longModule.ReplaceAllString(text, "$1")
+	text = strings.TrimPrefix(longModule.ReplaceAllString(text, "$1"), "volatile ")
 	for _, m := range append(modules, "main", t.in.Pkg.Name) {
 		text = regexp.MustCompile(`(^|\.\.\.|[^\w.])`+regexp.QuoteMeta(m)+`\.`).ReplaceAllString(text, "$1")
 	}
@@ -826,7 +839,7 @@ func (t *typesOf) sameWords(text string, modules ...string) string {
 	if strings.HasPrefix(text, "fn ") { // its own parameters keep their names
 		depth = 2
 	}
-	return nameless(text, depth)
+	return mutable.ReplaceAllString(nameless(text, depth), "${1}mut $2")
 }
 
 var paramName = regexp.MustCompile(`^( ?(?:mut )?)([a-z_]\w*) [^,)]`)

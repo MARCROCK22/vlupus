@@ -219,8 +219,6 @@ struct App {
 	/*: jobs [4]int // field of App */jobs [$d('jobs', 4)]int
 }
 
-fn change(mut s &Square) {}
-
 fn f(s Shape, o ?int, b bool, n i32) ?int {
 	if s is Square {
 		c := s
@@ -238,8 +236,6 @@ fn f(s Shape, o ?int, b bool, n i32) ?int {
 		false { n }
 	}
 	println(/*: y i32 */y)
-	by := change
-	println(/*: by fn (mut Square) */by)
 	assert o != none
 	return /*: o ?int */o
 }

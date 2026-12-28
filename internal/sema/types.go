@@ -311,7 +311,7 @@ func identical(a, b Type) bool {
 			return false
 		}
 		for i, p := range a.Params {
-			if p.Mut != b.Params[i].Mut || !identical(p.lent(), b.Params[i].lent()) {
+			if !identical(p.Type, b.Params[i].Type) || p.Mut != b.Params[i].Mut {
 				return false
 			}
 		}
@@ -636,14 +636,6 @@ func formatSignature(b *strings.Builder, f *Fn, from *Package) {
 	}
 }
 
-// lent is the type of what p takes: `mut &T` is the same as `mut T`.
-func (p Param) lent() Type {
-	if p.Mut {
-		return deref(p.Type)
-	}
-	return p.Type
-}
-
 // ParamString spells the i-th parameter.
 func (f *Fn) ParamString(i int, from *Package) string {
 	p := f.Params[i]
@@ -657,9 +649,6 @@ func (f *Fn) ParamString(i int, from *Package) string {
 	}
 	if f.Variadic && i == len(f.Params)-1 {
 		b.WriteString("...")
-	}
-	if p.Name == "" {
-		p.Type = p.lent()
 	}
 	format(&b, p.Type, from)
 	return b.String()
