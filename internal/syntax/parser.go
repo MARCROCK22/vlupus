@@ -1825,7 +1825,11 @@ func (p *parser) typePath(x Expr) Expr {
 			if p.nl() || p.k() != Name {
 				p.unexpected("a type name")
 				id := &Ident{exprNode{p.missing(p.prevEnd())}, ""}
-				return &Selector{exprNode{p.span(start)}, x, id}
+				x = &Selector{exprNode{p.span(start)}, x, id}
+				if p.k() == LBrack && p.attached() { // mod.[int], where the name comes later
+					continue
+				}
+				return x
 			}
 			sel := p.ident()
 			x = &Selector{exprNode{p.span(start)}, x, sel}

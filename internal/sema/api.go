@@ -100,7 +100,7 @@ func (w *World) Fields(pkg *Package, t Type) []Member {
 	}
 	var out []Member
 	in := w.info(o)
-	args := typeArgs(o.TypeParams(), n.Args)
+	args := typeArgs(o.TypeParams(), shownArgs(o.TypeParams(), n.Args))
 	for _, f := range in.fields {
 		out = append(out, Member{Obj: f, Name: f.Name, Type: subst(f.Type, args)})
 	}

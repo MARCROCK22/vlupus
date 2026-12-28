@@ -1204,6 +1204,20 @@ func typeArgs(params []string, args []Type) map[string]Type {
 	return m
 }
 
+// shownArgs returns the arguments of a type with parameters where one that is not known has
+// the name of its parameter, as the declaration has it.
+func shownArgs(params []string, args []Type) []Type {
+	out := make([]Type, len(params))
+	for i, p := range params {
+		if i < len(args) && args[i] != nil {
+			out[i] = args[i]
+		} else {
+			out[i] = &TypeParam{p}
+		}
+	}
+	return out
+}
+
 // Under resolves aliases. The result is unknown when a declaration is missing.
 func (w *World) Under(from *Package, t Type) Type {
 	for range 20 {

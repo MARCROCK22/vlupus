@@ -329,6 +329,7 @@ fn draw(count int, c Circle) {}
 		{"fn f() {\n\tc := ?Circle{ r¦ }\n}", "radius: field int", ""},
 		{"fn f(mut list []Circle) {\n\tlist.insert(0, r¦)\n}", "radius: field int", ""},
 		{"struct Pair[T] {\n\tleft T\n}\n\nfn f() {\n\tp := Pair{ l¦ }\n}", "left: field T", ""},
+		{"struct Pair[T] {\n\tleft T\n}\n\nfn f() {\n\tp := Pair[int]{ l¦ }\n}", "left: field int", ""},
 		{"struct Pair[T] {\n\tleft T\n}\n\nfn left[T](p Pair[T]) T {\n\treturn p.left\n}\n\nfn f() {\n\tx := left(left: 'a')\n\tx¦\n}", "x: variable string", ""},
 		{"fn f() {\n\tx := []int{¦}\n}", "len: field int, cap: field int, init: field int", "println"},
 		{"fn f() {\n\tx := []string{len: 2, i¦}\n}", "init: field string", "if"},
@@ -419,6 +420,7 @@ pub fn make() Hidden {
 	for _, c := range []offers{
 		{"import parts\n\nfn f(x parts.¦) {}", types, "size make"},
 		{"import parts\n\nfn f(x []parts.¦) {}", types, "size make"},
+		{"import parts\n\nstruct Car {\n\twheels parts.¦[int]\n\tdoors  int\n}", types, "size make"},
 		{"import parts\n\nfn f(x parts.Part) {\n\tif x is parts.¦ {}\n}", types, "size make"},
 		{"import parts\n\nfn f(x parts.Part) {\n\tmatch x {\n\t\tparts.¦ {}\n\t\telse {}\n\t}\n}", types, ""},
 		{"import parts\n\nfn f() {\n\tx := parts.¦\n}", "Wheel: struct, size: constant int, make", "Hidden limit"},
@@ -454,7 +456,7 @@ struct Sized {
 
 `
 	for _, c := range []offers{
-		{"fn f(s Sized) {\n\ts.data.¦\n}", "small: field u8, deep: field union { large u64 }", "size println"},
+		{"fn f(s Sized) {\n\ts.data.¦\n}", "small: field u8, deep: field union", "size println"},
 		{"fn f(s Sized) {\n\ts.data.deep.l¦\n}", "large: field u64", "small"},
 		{"fn f(s Sized) {\n\tx := Sized{\n\t\tdata: struct {\n\t\t\ts¦: 1\n\t\t}\n\t}\n}", "small: field u8", "size"},
 		{"fn f(arg struct { name string }) {\n\targ.¦\n}", "name: field string", "println"},

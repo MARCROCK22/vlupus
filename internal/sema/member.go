@@ -843,9 +843,9 @@ func (w *World) members(pkg *Package, unit *Unit, t Type, done map[*Object]bool)
 				return
 			}
 			done[o] = true
-			declared(e.at(t.Pkg), t.receiver(), t.Args)
-			in := w.info(o)
-			args := typeArgs(o.TypeParams(), t.Args)
+			in, list := w.info(o), shownArgs(o.TypeParams(), t.Args)
+			declared(e.at(t.Pkg), t.receiver(), list)
+			args := typeArgs(o.TypeParams(), list)
 			switch o.Kind {
 			case StructObj, InterfaceObj:
 				for _, f := range in.fields {
@@ -863,12 +863,16 @@ func (w *World) members(pkg *Package, unit *Unit, t Type, done map[*Object]bool)
 					walk(em)
 				}
 			case SumObj:
-				if len(in.variants) > 0 {
-					for _, m := range w.members(pkg, unit, subst(in.variants[0], args), done) {
-						if !m.Method {
-							if c, f := e.member(t, m.Name); f == present {
-								add(c)
-							}
+				if len(in.variants) == 0 {
+					return
+				}
+				for _, m := range w.members(pkg, unit, subst(in.variants[0], args), done) {
+					if !m.Method && !slices.ContainsFunc(in.variants[1:], func(v Type) bool {
+						other, f := e.find(subst(v, args), m.Name, false)
+						return f != present || other.Method
+					}) {
+						if c, f := e.member(t, m.Name); f == present {
+							add(c)
 						}
 					}
 				}
