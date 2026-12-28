@@ -53,7 +53,12 @@ func plainSymbols(all []cache.Found, query string) []cache.Found {
 	for _, d := range all {
 		score, ok := 0, true
 		if query != "" {
-			if score, ok = ide.Match(query, d.Name[strings.LastIndexByte(d.Name, '.')+1:]); !ok {
+			last := d.Name[strings.LastIndexByte(d.Name, '.')+1:]
+			if last == query || d.Name == query {
+				score = -2
+			} else if strings.EqualFold(last, query) || strings.EqualFold(d.Name, query) {
+				score = -1
+			} else if score, ok = ide.Match(query, last); !ok {
 				score, ok = ide.Match(query, d.Name)
 			}
 		}
@@ -65,8 +70,10 @@ func plainSymbols(all []cache.Found, query string) []cache.Found {
 		return cmp.Or(a.score-b.score, len(a.Name)-len(b.Name), strings.Compare(a.Name, b.Name))
 	})
 	out := []cache.Found{}
-	for _, d := range list[:min(len(list), 200)] {
-		out = append(out, d.Found)
+	for i, d := range list {
+		if i < 200 || d.score < 0 {
+			out = append(out, d.Found)
+		}
 	}
 	return out
 }
@@ -267,6 +274,28 @@ func compareIndex(t *testing.T, s, fresh *cache.Snapshot, roots, paths, words []
 			if got, want := ide.Related(s, roots, o), plainRelated(fresh, roots, same); !slices.Equal(got, want) {
 				t.Fatalf("related to %s in %s, of %q:\n got %q\nwant %q", o.Name, path, roots, got, want)
 			}
+		}
+	}
+}
+
+// TestSameName asks for a name that more declarations have than are shown of the others.
+func TestSameName(t *testing.T) {
+	src := "module main\n\nfn getter() {}\n\nfn get() {}\n\nfn Get.x() {}\n\nconst C.GET int\n"
+	for i := range 250 {
+		src += fmt.Sprintf("\nfn (x LongName%d) get() {}\n", i)
+	}
+	dir := vtest.Write(t, "\n-- v.mod --\nModule {}\n-- main.v --\n"+src)
+	s := cache.New(vtest.Config())
+	for query, first := range map[string]string{"get": "get", "GET": "C.GET", "Get": "get", "c.get": "C.GET", "LongName7.get": "LongName7.get"} {
+		found := ide.WorkspaceSymbols(context.Background(), s, []string{dir}, query)
+		n := 0
+		for _, f := range found {
+			if strings.HasSuffix(f.Name, ".get") {
+				n++
+			}
+		}
+		if len(found) == 0 || found[0].Name != first || strings.EqualFold(query, "get") && (n != 250 || len(found) != 252) {
+			t.Errorf("%q: %d found, %d methods, first %v", query, len(found), n, found[:min(len(found), 1)])
 		}
 	}
 }

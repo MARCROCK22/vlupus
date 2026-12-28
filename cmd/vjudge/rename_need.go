@@ -91,7 +91,7 @@ func (j *renames) needed() error {
 	ended, out := w.tested(j.c.root, probes)
 	for _, rel := range probes {
 		if ended[rel] != "OK" {
-			return errors.New("V does not pass its own test " + rel + ": " + failure(out))
+			return errors.New("V does not pass its own test " + rel + ": " + whyFailed(out))
 		}
 	}
 	fail := make([]error, runtime.NumCPU())

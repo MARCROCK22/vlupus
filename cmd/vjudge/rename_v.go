@@ -28,13 +28,13 @@ type change struct {
 	doubt  bool // the server only tells to look there
 }
 
-// program is something that V checks at once.
-type program struct {
+// build is something that V checks at once.
+type build struct {
 	flags string
 	of    []string // relative to the root
 }
 
-func (p program) String() string {
+func (p build) String() string {
 	return strings.TrimSpace(p.flags + " " + strings.Join(p.of[:min(3, len(p.of))], " "))
 }
 
@@ -60,8 +60,8 @@ type broken struct {
 type part int8
 
 const (
-	none   part = iota
-	doubts      // those where the server only tells to look
+	nothing part = iota
+	doubts       // those where the server only tells to look
 	all
 )
 
@@ -229,7 +229,7 @@ func (t *tree) plant() error {
 		return err
 	}
 	const file = "vlib/strings/builder.c.v"
-	p := program{"-shared", []string{"vlib/strings"}}
+	p := build{"-shared", []string{"vlib/strings"}}
 	if ok, out, _ := t.check(t.dir, p); !ok {
 		return fmt.Errorf("V does not take its own code: %s", out)
 	}
@@ -249,7 +249,7 @@ func (t *trial) changed() []string { return slices.Collect(maps.Keys(t.changes))
 // sound chooses all the changes but those that V does not take.
 func (t *tree) sound(ch change) bool {
 	left := t.left[ch.x]
-	return left == none || left == doubts && !ch.doubt
+	return left == nothing || left == doubts && !ch.doubt
 }
 
 // learn gives their old names back to the symbols that others have found out about.
@@ -323,7 +323,7 @@ func (t *tree) set(files []string, on func(change) bool) error {
 }
 
 // check asks V about a program, and which files it has.
-func (t *tree) check(root string, p program) (ok bool, out string, files []string) {
+func (t *tree) check(root string, p build) (ok bool, out string, files []string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	list := t.dir + ".files"
@@ -382,7 +382,7 @@ func (j *renames) flags(rel string) string {
 }
 
 // programs lists what V can check in a folder.
-func (j *renames) programs(dir string, files []string) (out []program) {
+func (j *renames) programs(dir string, files []string) (out []build) {
 	tests := map[string][]string{}
 	modules := map[string]bool{}
 	for _, rel := range files {
@@ -392,24 +392,24 @@ func (j *renames) programs(dir string, files []string) (out []program) {
 		case project.IsTest(name):
 			tests[flags] = append(tests[flags], rel)
 		case u.Program || filepath.Ext(name) == ".vsh":
-			out = append(out, program{flags, []string{rel}})
+			out = append(out, build{flags, []string{rel}})
 		default:
 			modules[flags] = true
 		}
 	}
 	for _, flags := range slices.Sorted(maps.Keys(modules)) {
-		out = append(out, program{strings.TrimSpace(flags + " -shared"), []string{dir}})
+		out = append(out, build{strings.TrimSpace(flags + " -shared"), []string{dir}})
 	}
 	for _, flags := range slices.Sorted(maps.Keys(tests)) {
 		for list := range slices.Chunk(tests[flags], 16) {
-			out = append(out, program{flags, list})
+			out = append(out, build{flags, list})
 		}
 	}
 	return out
 }
 
 // hosts lists programs that V builds with the files of a folder that nothing imports.
-func hosts(dir string) (out []program) {
+func hosts(dir string) (out []build) {
 	var flags []string
 	if system, ok := strings.CutSuffix(filepath.Base(dir), "_bare"); ok {
 		flags = []string{"-freestanding -d vlibc -os " + system, "-d vlibc -os " + system}
@@ -417,7 +417,7 @@ func hosts(dir string) (out []program) {
 		flags = []string{"-profile out", "-live", "-sharedlive", "-trace-calls"}
 	}
 	for _, f := range flags {
-		out = append(out, program{f, []string{"examples/hello_world.v"}})
+		out = append(out, build{f, []string{"examples/hello_world.v"}})
 	}
 	return out
 }
@@ -436,7 +436,7 @@ func (t *tree) folder(dir string, files []string) error {
 			alone = true
 			for _, rel := range files { // those that no program of the folder has
 				if !taken[rel] && why[rel] == "" && !project.IsTest(filepath.Base(rel)) {
-					todo = append(todo, program{strings.TrimSpace(t.platform(filepath.Base(rel)) + " -shared"), []string{rel}})
+					todo = append(todo, build{strings.TrimSpace(t.platform(filepath.Base(rel)) + " -shared"), []string{rel}})
 				}
 			}
 			if i == len(todo) {
@@ -456,7 +456,7 @@ func (t *tree) folder(dir string, files []string) error {
 		}
 		if !ok && len(p.of) > 1 {
 			for _, rel := range p.of {
-				todo = slices.Insert(todo, i+1, program{p.flags, []string{rel}})
+				todo = slices.Insert(todo, i+1, build{p.flags, []string{rel}})
 			}
 		} else if !ok && why[p.of[0]] == "" {
 			why[p.of[0]] = reason
@@ -490,7 +490,7 @@ func (t *tree) folder(dir string, files []string) error {
 
 // accepts reports whether V takes a program with the new names, and what files it has. If
 // it does not, the reason is what V says about the program as it was.
-func (t *tree) accepts(p program) (ok bool, files []string, reason string, err error) {
+func (t *tree) accepts(p build) (ok bool, files []string, reason string, err error) {
 	if err := t.learn(); err != nil {
 		return false, nil, "", err
 	}
@@ -517,7 +517,7 @@ func firstError(out string) string {
 }
 
 // blame looks for the new names that make V refuse a program, until it takes the others.
-func (t *tree) blame(p program, files []string, out string) (ok bool, err error) {
+func (t *tree) blame(p build, files []string, out string) (ok bool, err error) {
 	files = append(files, t.pages...)
 	try := func(on func(change) bool) bool {
 		if err == nil {
@@ -527,7 +527,7 @@ func (t *tree) blame(p program, files []string, out string) (ok bool, err error)
 		return ok
 	}
 	alone := func(x *symbol, left part) bool {
-		return try(func(ch change) bool { return ch.x == x && (left == none || !ch.doubt) })
+		return try(func(ch change) bool { return ch.x == x && (left == nothing || !ch.doubt) })
 	}
 	for err == nil {
 		if time.Now().After(t.until) {
@@ -558,7 +558,7 @@ func (t *tree) blame(p program, files []string, out string) (ok bool, err error)
 		}
 		for _, x := range found {
 			b := broken{x, all}
-			if t.left[x] == none && len(x.doubts) > 0 && alone(x, doubts) {
+			if t.left[x] == nothing && len(x.doubts) > 0 && alone(x, doubts) {
 				b.left = doubts
 			}
 			t.mu.Lock()

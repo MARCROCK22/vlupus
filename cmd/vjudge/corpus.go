@@ -21,16 +21,16 @@ type corpus struct {
 	root  string
 	all   []string // every V file under root
 	files []string // those of this part; the files of a folder are in the same one
+	shard string   // as the flag has it
 
 	part, parts uint32
-	shard       string
 }
 
 // mine reports whether this part has to deal with what is called key.
 func (c *corpus) mine(key string) bool {
 	h := fnv.New32a()
 	h.Write([]byte(key))
-	return h.Sum32()%c.parts == c.part-1
+	return h.Sum32()%c.parts == c.part
 }
 
 // open finds the files with some extensions in the part of root that shard says.
@@ -39,6 +39,7 @@ func open(root, shard string, exts ...string) (*corpus, error) {
 	if _, err := fmt.Sscanf(shard, "%d/%d", &c.part, &c.parts); err != nil || c.part < 1 || c.part > c.parts {
 		return nil, fmt.Errorf("bad -shard %q", shard)
 	}
+	c.part--
 	err := filepath.WalkDir(c.root, func(p string, d fs.DirEntry, err error) error {
 		if err == nil && !d.IsDir() && slices.Contains(exts, filepath.Ext(p)) {
 			c.all = append(c.all, p)
@@ -85,7 +86,7 @@ func (c *corpus) share() {
 	}) {
 		i := slices.Index(load, slices.Min(load))
 		load[i] += folders[unit]
-		if i == int(c.part)-1 {
+		if i == int(c.part) {
 			c.files = append(c.files, units[unit]...)
 		}
 	}

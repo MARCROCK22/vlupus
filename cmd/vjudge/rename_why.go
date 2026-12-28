@@ -117,7 +117,7 @@ func init() {
 	meanings["[]="] = meaning{src: "struct A {\nmut:\n\tx int\n}\n\nfn (mut a A) NAME (i int, x int) {\n\ta.x = x\n}\n\nfn main() {\n\tmut a := A{1}\n\ta[0] = 2\n\tprintln('> ${a.x}')\n}\n"}
 }
 
-var told = regexp.MustCompile(`(?m)^> .*$`)
+var printed = regexp.MustCompile(`(?m)^> .*$`)
 
 // reason has V see the programs of the names that are for this part, as they are and with
 // another name.
@@ -157,7 +157,7 @@ func (j *renames) prove(name string, m meaning) error {
 		// It takes another compiler, which V would make with all the optimizations.
 		own := v + "-ownership"
 		if out, ok := run("-d", "ownership", "-gc", "none", "-prealloc", "-o", own, filepath.Join(j.c.root, "cmd", "v")); !ok {
-			return errors.New("V does not make its compiler for -autofree: " + failure(out))
+			return errors.New("V does not make its compiler for -autofree: " + whyFailed(out))
 		}
 		defer os.Remove(own)
 		v = own
@@ -178,11 +178,11 @@ func (j *renames) prove(name string, m meaning) error {
 			return nil, "", false
 		}
 		out, ok = run(append(args, file)...)
-		return told.FindAllString(out, -1), out, ok
+		return printed.FindAllString(out, -1), out, ok
 	}
 	was, out, ok := try("old", cmp.Or(m.old, name))
 	if err == nil && (!ok || len(was) == 0 && m.flags != "-check") {
-		j.r.bad("program for a name that V does not take", "rename_why.go:1:1", "`%s`: %s", name, failure(out))
+		j.r.bad("program for a name that V does not take", "rename_why.go:1:1", "`%s`: %s", name, whyFailed(out))
 	} else if now, _, ok := try("new", "other_name"); err == nil && ok && slices.Equal(was, now) {
 		j.r.bad("refusal without a reason", "rename_why.go:1:1", "`%s`", name)
 	} else {

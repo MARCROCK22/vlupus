@@ -657,14 +657,14 @@ fn (c Cipher) size() int { return 16 }
 fn f(b Block) int { return b.size }
 fn main() { println(f(Cipher{})) }
 `, "width", "main.v:1: interface Block { width int }\nmain.v:2: struct Cipher { width int }\nmain.v:4: fn f(b Block) int { return b.width }"},
-		{"function of a module that the import does not find", `
+		{"function of a module that a file next to the program declares", `
 -- c.v --
 module c
 pub fn greet|() {}
 -- main.v --
 import c
 fn main() { c.greet() }
-`, "hello", "c.v:2: pub fn hello() {}\n? main.v:2"},
+`, "hello", "c.v:2: pub fn hello() {}\nmain.v:2: fn main() { c.hello() }"},
 		{"type with its name in C", `
 -- log/log.v --
 module log

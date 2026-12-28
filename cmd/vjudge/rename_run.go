@@ -123,7 +123,7 @@ func (t *tree) tested(root string, tests []string) (ended map[string]string, out
 // as the JSON that it reads or how it expects a struct to be printed. It passes when all
 // that has that name gets the same new one, and the texts too.
 func (t *tree) examine(rel string) (err error) {
-	p := program{t.flags(rel), []string{rel}}
+	p := build{t.flags(rel), []string{rel}}
 	_, _, files := t.check(t.dir, p)
 	defer func() {
 		t.same, t.texts = nil, nil
@@ -158,14 +158,14 @@ func (t *tree) examine(rel string) (err error) {
 	left := map[*symbol]part{}
 	on := func(ch change) bool {
 		l := left[ch.x]
-		return t.sound(ch) && inTexts[ch.x.obj.Name] == nil && (l == none || l == doubts && !ch.doubt)
+		return t.sound(ch) && inTexts[ch.x.obj.Name] == nil && (l == nothing || l == doubts && !ch.doubt)
 	}
 	if len(inTexts) > 0 && try(on) {
 		t.r.skip("tests that only pass if the names in their texts stay", 1, rel)
 		return err
 	}
 	for err == nil && time.Now().Before(t.until) {
-		said := failure(out)
+		said := whyFailed(out)
 		x := t.search(files, on, try)
 		inCode := x != nil && t.same[x.obj.Name] == nil && t.inTexts(x, files)
 		switch {
@@ -174,7 +174,7 @@ func (t *tree) examine(rel string) (err error) {
 		case x == nil:
 			t.r.bad("test that fails with no name to blame", rel+":1:1", "%s", said)
 			return err
-		case left[x] == none && len(x.doubts) > 0:
+		case left[x] == nothing && len(x.doubts) > 0:
 			left[x] = doubts
 		default:
 			left[x] = all
@@ -196,7 +196,7 @@ func (t *tree) examine(rel string) (err error) {
 		return err
 	}
 	if err == nil {
-		t.r.bad("test that nobody looked into", rel+":1:1", "%s", failure(out))
+		t.r.bad("test that nobody looked into", rel+":1:1", "%s", whyFailed(out))
 	}
 	return err
 }
@@ -286,8 +286,8 @@ func (t *trial) said(rel string, sure bool, f func(at int, word string)) {
 	}
 }
 
-// failure returns what a test says when it fails.
-func failure(out string) string {
+// whyFailed returns what a test says when it fails.
+func whyFailed(out string) string {
 	for _, mark := range []string{"error: ", "assert ", "panic", "compilation failed:", "FAIL"} {
 		if i := strings.Index(out, mark); i >= 0 {
 			return strings.TrimSpace(out[i:min(len(out), i+400)])

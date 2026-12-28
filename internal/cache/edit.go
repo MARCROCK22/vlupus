@@ -170,6 +170,11 @@ func (s *Snapshot) About(path string, words []string, soft bool, within syntax.S
 	return nil, nil
 }
 
+// CheckFor is Check with t in place of the platform that the file has.
+func (s *Snapshot) CheckFor(path string, t project.Target) *sema.Info {
+	return s.Exact().checkFor(path, t)
+}
+
 // CheckOnce is Check for something that is not going to be asked again.
 func (s *Snapshot) CheckOnce(path string) *sema.Info {
 	st := s.Exact().state

@@ -1,9 +1,12 @@
 package ide
 
 import (
+	"cmp"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/MARCROCK22/vlupus/internal/sema"
@@ -25,12 +28,9 @@ func (v *view) describe(o *sema.Object, t sema.Type) string {
 	}
 	switch o.Kind {
 	case sema.VarObj, sema.ParamObj:
-		s := o.Name + " " + typ
-		if typ == "" {
-			s = o.Name
-		}
+		s := strings.TrimSpace(written(o) + " " + typ)
 		if o.Mut && !o.Magic {
-			s = "mut " + s
+			s = access(o) + " " + s
 		}
 		return s
 	case sema.ModuleObj:
@@ -53,6 +53,12 @@ func (v *view) describe(o *sema.Object, t sema.Type) string {
 			}
 		}
 		s := dedent(src, d.Sig.Pos(), d.Sig.End())
+		if o.Owner != nil {
+			if f, ok := t.(*sema.Fn); ok && f != nil && len(o.Owner.TypeParams()) > 0 {
+				s = o.Name + strings.TrimPrefix(v.fmt(f), "fn ")
+			}
+			return "fn " + s + " // method of " + o.Owner.Name
+		}
 		if d.Pub {
 			s = "pub " + s
 		}
@@ -71,37 +77,77 @@ func (v *view) describe(o *sema.Object, t sema.Type) string {
 	case *syntax.GlobalSpec:
 		return "__global " + qualified(d.Lang, d.Name) + " " + typ
 	case *syntax.Field:
-		s := o.Name + " " + typ
+		s := written(o) + " " + typ
 		if d.Default != nil {
 			if text := src[d.Default.Pos():d.Default.End()]; !strings.Contains(text, "\n") {
 				s += " = " + text
 			}
 		}
-		access := ""
-		if d.Pub {
-			access = "pub "
-		}
 		if d.Mut {
-			access += "mut "
+			s = "mut " + s
 		}
-		return access + s + owner(o)
+		if d.Pub {
+			s = "pub " + s
+		}
+		return s + owner(o)
 	case *syntax.Arg: // of a literal without a type
-		return o.Name + " " + typ
+		return written(o) + " " + typ
 	case *syntax.EnumField:
-		s := o.Name
-		if o.Owner != nil {
-			s = o.Owner.Name + "." + s
-		}
-		if d.Value != nil {
-			s += " = " + src[d.Value.Pos():d.Value.End()]
-		}
-		return s
+		return v.enumValue(o, d)
 	}
 	start := o.Node.Pos()
 	for _, a := range o.Attrs() {
 		start = max(start, a.End())
 	}
 	return dedent(src, start, o.Node.End())
+}
+
+// written returns the name of o as its declaration writes it: `@type`.
+func written(o *sema.Object) string {
+	if o.Unit != nil && !o.Magic {
+		if at := o.Unit.File.Src[o.Span.P:o.Span.E]; at == "@"+o.Name {
+			return at
+		}
+	}
+	return o.Name
+}
+
+// enumValue shows a value of an enum with its number, and how it is written if that is
+// another thing: `Color.red = 0`, `Perm.write = 0b010 (2)`.
+func (v *view) enumValue(o *sema.Object, d *syntax.EnumField) string {
+	s, value := o.Owner.Name+"."+written(o), ""
+	if d.Value != nil {
+		value = o.Unit.File.Src[d.Value.Pos():d.Value.End()]
+	}
+	n, unsigned, known := v.in.World.Number(o)
+	number := strconv.FormatInt(n, 10)
+	if unsigned {
+		number = strconv.FormatUint(uint64(n), 10)
+	}
+	if e, ok := o.Owner.Node.(*syntax.EnumDecl); ok && o.Owner.HasAttr("flag") {
+		value = fmt.Sprintf("0b%0*b", len(e.Fields), uint64(n))
+	}
+	switch {
+	case known && (value == "" || value == number):
+		return s + " = " + number
+	case known:
+		return s + " = " + value + " (" + number + ")"
+	case value != "":
+		return s + " = " + value
+	}
+	return s
+}
+
+// access returns the word that lets a variable change.
+func access(o *sema.Object) string {
+	kind := syntax.KwMut
+	switch d := o.Node.(type) {
+	case *syntax.Param:
+		kind = cmp.Or(d.Kind, kind)
+	case *syntax.Binding:
+		kind = cmp.Or(d.Kind, kind)
+	}
+	return kind.String()
 }
 
 func owner(o *sema.Object) string {
@@ -157,9 +203,31 @@ func docOf(o *sema.Object) string {
 		return ""
 	}
 	if d := docAbove(o.Unit.File, o.Node.Pos()); d != "" {
-		return d
+		return markdown(d)
 	}
-	return docAfter(o.Unit.File, o.Node.End())
+	return markdown(docAfter(o.Unit.File, o.Node.End()))
+}
+
+// markdown returns a comment as it is shown: with the code of `Example: code` as code, and
+// with an end for the block that the comment leaves open, which would take in what follows.
+func markdown(doc string) string {
+	if !strings.Contains(doc, "```") && !strings.Contains(doc, "Example: ") {
+		return doc
+	}
+	var b strings.Builder
+	open := false
+	for line := range strings.Lines(doc) {
+		if rest, ok := strings.CutPrefix(strings.TrimSpace(line), "```"); ok && !strings.Contains(rest, "`") {
+			open = !open
+		} else if code, ok := strings.CutPrefix(line, "Example: "); ok && !open && !strings.HasPrefix(code, "`") {
+			line = "Example:\n```v\n" + strings.TrimSpace(code) + "\n```\n"
+		}
+		b.WriteString(line)
+	}
+	if open {
+		b.WriteString("\n```")
+	}
+	return strings.TrimSpace(b.String())
 }
 
 func docAbove(f *syntax.File, pos int) string {
@@ -176,7 +244,7 @@ func docAbove(f *syntax.File, pos int) string {
 	list := f.Comments() // once: there are more when somebody else fills the file
 	i := sort.Search(len(list), func(i int) bool { return int(list[i].Pos) >= line })
 	var parts []string
-	next := line
+	next, lines := line, false
 	for i--; i >= 0; i-- {
 		c := list[i]
 		gap := src[c.End:next]
@@ -184,7 +252,15 @@ func docAbove(f *syntax.File, pos int) string {
 		if strings.TrimSpace(gap) != "" || strings.Count(gap, "\n") > 1 || strings.TrimSpace(src[start:c.Pos]) != "" {
 			break
 		}
-		parts = append(parts, comment(src[c.Pos:c.End]))
+		text := src[c.Pos:c.End]
+		// A block above the comment of a declaration, or one that starts with a line of
+		// stars, is the heading of all that comes after it.
+		if block := strings.HasPrefix(text, "/*"); block && lines || strings.HasPrefix(text, "/***") {
+			break
+		} else if !block {
+			lines = true
+		}
+		parts = append(parts, comment(text))
 		next = start
 	}
 	slices.Reverse(parts)
@@ -205,10 +281,20 @@ func comment(s string) string {
 	if t, ok := strings.CutPrefix(s, "//"); ok {
 		return strings.TrimPrefix(t, " ")
 	}
-	s = strings.TrimSuffix(strings.TrimPrefix(s, "/*"), "*/")
-	lines := strings.Split(s, "\n")
-	for i := range lines {
-		lines[i] = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(lines[i]), "* "))
+	lines := strings.Split(strings.TrimSuffix(strings.TrimPrefix(s, "/*"), "*/"), "\n")
+	indent := "" // that of the first line that has one of its own
+	for _, line := range lines[1:] {
+		if text := strings.TrimLeft(line, " \t"); strings.TrimSpace(text) != "" {
+			indent = line[:len(line)-len(text)]
+			break
+		}
+	}
+	for i, line := range lines {
+		line = strings.TrimPrefix(strings.TrimRight(line, " \t\r"), indent)
+		if star, ok := strings.CutPrefix(strings.TrimSpace(line), "*"); ok && (star == "" || star[0] == ' ') {
+			line = strings.TrimPrefix(star, " ")
+		}
+		lines[i] = line
 	}
 	return strings.TrimSpace(strings.Join(lines, "\n"))
 }

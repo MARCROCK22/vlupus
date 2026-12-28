@@ -3,10 +3,13 @@ package ide
 import (
 	"context"
 	"path/filepath"
+	"slices"
+	"sort"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
+	"github.com/MARCROCK22/vlupus/internal/project"
 	"github.com/MARCROCK22/vlupus/internal/sema"
 	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
@@ -40,7 +43,7 @@ type Symbol struct {
 // Symbols lists the declarations of a file.
 func Symbols(f *cache.File) []Symbol {
 	u, now := f.Base()
-	list := symbols(u.File.Src, u.File.Decls)
+	list := symbols(u.File.Src, u.File.Comments(), u.File.Decls)
 	if now != nil {
 		move(list, now)
 	}
@@ -55,13 +58,25 @@ func move(list []Symbol, now func(syntax.Span) syntax.Span) {
 	}
 }
 
-func symbols(src string, decls []syntax.Stmt) []Symbol {
+func symbols(src string, comments []syntax.Comment, decls []syntax.Stmt) []Symbol {
 	out := make([]Symbol, 0, len(decls))
+	code := func(p, e int) string {
+		if strings.IndexByte(src[p:e], '/') < 0 {
+			return oneLine(src[p:e])
+		}
+		var b strings.Builder
+		i := sort.Search(len(comments), func(i int) bool { return int(comments[i].Pos) >= p })
+		for ; i < len(comments) && int(comments[i].Pos) < e; i++ {
+			b.WriteString(src[p:comments[i].Pos] + " ")
+			p = int(comments[i].End)
+		}
+		return oneLine(b.String() + src[p:e])
+	}
 	text := func(n syntax.Node) string {
 		if n == nil {
 			return ""
 		}
-		return oneLine(src[n.Pos():n.End()])
+		return code(n.Pos(), n.End())
 	}
 	add := func(kind SymbolKind, id *syntax.Ident, n syntax.Node, name, detail string) *Symbol {
 		if id == nil || id.Name == "" {
@@ -70,13 +85,19 @@ func symbols(src string, decls []syntax.Stmt) []Symbol {
 		out = append(out, Symbol{Name: name, Detail: detail, Kind: kind, Span: syntax.Span{P: int32(n.Pos()), E: int32(n.End())}, NameSpan: id.Span})
 		return &out[len(out)-1]
 	}
-	fields := func(s *Symbol, list []*syntax.Field) {
-		s.Children = make([]Symbol, 0, len(list))
-		for _, f := range list {
-			if f.Name != nil && f.Name.Name != "" && f.Type != nil {
-				s.Children = append(s.Children, Symbol{Name: f.Name.Name, Detail: text(f.Type), Kind: SymField, Span: f.Span, NameSpan: f.Name.Span})
-			}
+	field := func(s *Symbol, name *syntax.Ident, typ syntax.Expr, span syntax.Span) {
+		if name == nil { // what is embedded goes by the name of its type
+			name = lastName(typ)
 		}
+		if name != nil && name.Name != "" && typ != nil {
+			s.Children = append(s.Children, Symbol{Name: name.Name, Detail: text(typ), Kind: SymField, Span: span, NameSpan: name.Span})
+		}
+	}
+	signature := func(d *syntax.FnDecl) string {
+		if from := d.Name.End(); from <= d.Sig.End() {
+			return "fn " + code(from, d.Sig.End())
+		}
+		return ""
 	}
 	for _, d := range decls {
 		switch d := d.(type) {
@@ -92,26 +113,32 @@ func symbols(src string, decls []syntax.Stmt) []Symbol {
 			} else if d.Lang != "" {
 				name = d.Lang + "." + name
 			}
-			detail := ""
-			if from := d.Name.End(); from <= d.Sig.End() {
-				detail = "fn " + oneLine(src[from:d.Sig.End()])
-			}
-			add(kind, d.Name, d, name, detail)
+			add(kind, d.Name, d, name, signature(d))
 		case *syntax.StructDecl:
-			if d.Name != nil {
-				fields(add(SymStruct, d.Name, d, qualified(d.Lang, d.Name), "struct"), d.Fields)
+			detail := "struct"
+			if d.Union {
+				detail = "union"
+			}
+			s := add(SymStruct, d.Name, d, qualified(d.Lang, d.Name), detail)
+			s.Children = make([]Symbol, 0, len(d.Fields))
+			for _, f := range d.Fields {
+				field(s, f.Name, f.Type, f.Span)
 			}
 		case *syntax.InterfaceDecl:
-			if d.Name == nil {
-				continue
-			}
 			s := add(SymInterface, d.Name, d, qualified(d.Lang, d.Name), "interface")
-			fields(s, d.Fields)
+			s.Children = make([]Symbol, 0, len(d.Embeds)+len(d.Fields)+len(d.Methods))
+			for _, x := range d.Embeds {
+				field(s, nil, x, syntax.Span{P: int32(x.Pos()), E: int32(x.End())})
+			}
+			for _, f := range d.Fields {
+				field(s, f.Name, f.Type, f.Span)
+			}
 			for _, m := range d.Methods {
 				if m.Name != nil && m.Name.Name != "" {
-					s.Children = append(s.Children, Symbol{Name: m.Name.Name, Kind: SymMethod, Span: m.Span, NameSpan: m.Name.Span})
+					s.Children = append(s.Children, Symbol{Name: m.Name.Name, Detail: signature(m), Kind: SymMethod, Span: m.Span, NameSpan: m.Name.Span})
 				}
 			}
+			slices.SortFunc(s.Children, func(a, b Symbol) int { return int(a.NameSpan.P - b.NameSpan.P) })
 		case *syntax.EnumDecl:
 			s := add(SymEnum, d.Name, d, name(d.Name), "enum")
 			for _, f := range d.Fields {
@@ -123,19 +150,49 @@ func symbols(src string, decls []syntax.Stmt) []Symbol {
 			add(SymType, d.Name, d, qualified(d.Lang, d.Name), "type")
 		case *syntax.ConstDecl:
 			for _, sp := range d.Specs {
-				add(SymConstant, sp.Name, sp, qualified(sp.Lang, sp.Name), "const")
+				add(SymConstant, sp.Name, whole(d, d.LParen, sp), qualified(sp.Lang, sp.Name), "const")
 			}
 		case *syntax.GlobalDecl:
 			for _, sp := range d.Specs {
-				add(SymVariable, sp.Name, sp, qualified(sp.Lang, sp.Name), "__global")
+				add(SymVariable, sp.Name, whole(d, d.LParen, sp), qualified(sp.Lang, sp.Name), "__global")
 			}
 		case *syntax.ComptimeIfDecl:
 			for _, b := range d.If.Branches {
-				out = append(out, symbols(src, b.Body.Stmts)...)
+				out = append(out, symbols(src, comments, b.Body.Stmts)...)
+			}
+		case *syntax.ExprStmt:
+			if m, ok := d.X.(*syntax.Match); ok && m.Comptime {
+				for _, b := range m.Branches {
+					out = append(out, symbols(src, comments, b.Body.Stmts)...)
+				}
 			}
 		}
 	}
 	return out
+}
+
+// whole returns what declares a constant or a variable: only its part of a declaration of
+// several, which are between parentheses.
+func whole(decl syntax.Node, paren int32, part syntax.Node) syntax.Node {
+	if paren >= 0 {
+		return part
+	}
+	return decl
+}
+
+// lastName returns the name of a type without its module and its arguments.
+func lastName(x syntax.Expr) *syntax.Ident {
+	switch x := x.(type) {
+	case *syntax.Ident:
+		return x
+	case *syntax.Selector:
+		return x.Sel
+	case *syntax.Index:
+		return lastName(x.X)
+	case *syntax.PrefixType:
+		return lastName(x.X)
+	}
+	return nil
 }
 
 // oneLine returns code with single spaces for all its white space, as most code has
@@ -173,7 +230,8 @@ var kinds = map[sema.Kind]SymbolKind{
 // KindOf returns the kind of a declaration found by WorkspaceSymbols.
 func KindOf(f cache.Found) SymbolKind { return kinds[f.Kind] }
 
-// mostSymbols is how many declarations WorkspaceSymbols returns.
+// mostSymbols is how many declarations WorkspaceSymbols returns, unless there are more with
+// the very name that is asked for.
 const mostSymbols = 200
 
 // WorkspaceSymbols finds declarations by name in all the files under roots.
@@ -187,6 +245,12 @@ func WorkspaceSymbols(ctx context.Context, s *cache.Snapshot, roots []string, qu
 	}
 	return s.Find(ctx, roots, letters, mostSymbols, func(name string) (int, bool) {
 		dot := strings.LastIndexByte(name, '.')
+		switch last := name[dot+1:]; { // with these, none is too many
+		case last == query || name == query:
+			return -2, true
+		case strings.EqualFold(last, query) || strings.EqualFold(name, query):
+			return -1, true
+		}
 		score, ok := q.match(name[dot+1:])
 		if !ok && dot >= 0 {
 			score, ok = q.match(name)
@@ -203,40 +267,82 @@ type Fold struct {
 
 // Folds lists the stretches of a file that can be hidden.
 func Folds(f *cache.File) []Fold {
-	file := f.Unit().File
+	file, src := f.Unit().File, f.Text()
 	var out []Fold
-	lines := f.Lines()
 	add := func(p, e int, kind string) {
-		a, _ := lines.Position(p)
-		b, _ := lines.Position(e)
-		if b > a {
+		if p < e && strings.IndexByte(src[p:e], '\n') >= 0 {
 			out = append(out, Fold{syntax.Span{P: int32(p), E: int32(e)}, kind})
 		}
 	}
-	if n := len(file.Imports); n > 1 {
-		add(file.Imports[0].Pos(), file.Imports[n-1].End(), "imports")
-	}
-	for i := 0; i < len(file.Comments()); {
-		j := i
-		for j+1 < len(file.Comments()) && strings.TrimSpace(f.Text()[file.Comments()[j].End:file.Comments()[j+1].Pos]) == "" &&
-			strings.Count(f.Text()[file.Comments()[j].End:file.Comments()[j+1].Pos], "\n") <= 1 {
-			j++
+	imports := func(list []syntax.Stmt) {
+		first := -1
+		for i, s := range list {
+			if _, ok := s.(*syntax.ImportDecl); !ok {
+				first = -1
+				continue
+			}
+			if first < 0 {
+				first = i
+			}
+			if i+1 < len(list) {
+				if _, more := list[i+1].(*syntax.ImportDecl); more {
+					continue
+				}
+			}
+			add(list[first].Pos(), s.End(), "imports")
 		}
-		add(int(file.Comments()[i].Pos), int(file.Comments()[j].End), "comment")
-		i = j + 1
 	}
+	imports(file.Decls)
 	for _, d := range file.Decls {
 		syntax.Walk(d, func(n syntax.Node) bool {
 			switch n := n.(type) {
-			case *syntax.Block, *syntax.ArrayLit, *syntax.MapLit, *syntax.StructDecl, *syntax.InterfaceDecl, *syntax.EnumDecl, *syntax.Match, *syntax.Select:
+			case *syntax.Block:
+				imports(n.Stmts)
+				add(n.Pos(), n.End()-1, "")
+			case *syntax.ArrayLit, *syntax.MapLit, *syntax.StringLit, *syntax.ImportDecl, *syntax.Match, *syntax.Select:
 				add(n.Pos(), n.End()-1, "")
 			case *syntax.StructLit:
 				add(int(n.LBrace), n.End()-1, "")
+			case *syntax.StructDecl:
+				add(int(n.LBrace), n.End()-1, "")
+			case *syntax.InterfaceDecl:
+				add(int(n.LBrace), n.End()-1, "")
+			case *syntax.EnumDecl:
+				add(int(n.LBrace), n.End()-1, "")
 			case *syntax.ConstDecl:
-				add(n.Pos(), n.End()-1, "")
+				if n.LParen >= 0 {
+					add(int(n.LParen), n.End()-1, "")
+				}
+			case *syntax.GlobalDecl:
+				if n.LParen >= 0 {
+					add(int(n.LParen), n.End()-1, "")
+				}
+			case *syntax.Asm:
+				add(n.Body.Pos(), n.Body.End()-1, "")
+			case *syntax.Sql:
+				add(n.Body.Pos(), n.Body.End()-1, "")
+				for _, b := range n.Blocks {
+					add(b.Pos(), b.End()-1, "")
+				}
 			}
 			return true
 		})
+	}
+	comments := file.Comments()
+	for i := 0; i < len(comments); {
+		j := i
+		// One after some code is about it, and those below are not.
+		if line := strings.LastIndexByte(src[:comments[i].Pos], '\n') + 1; strings.TrimSpace(src[line:comments[i].Pos]) == "" {
+			for j+1 < len(comments) {
+				between := src[comments[j].End:comments[j+1].Pos]
+				if strings.TrimSpace(between) != "" || strings.Count(between, "\n") > 1 {
+					break
+				}
+				j++
+			}
+		}
+		add(int(comments[i].Pos), int(comments[j].End), "comment")
+		i = j + 1
 	}
 	return out
 }
@@ -250,7 +356,7 @@ type Token struct {
 
 // TokenTypes and TokenModifiers are the names Token refers to.
 var (
-	TokenTypes     = []string{"namespace", "type", "struct", "enum", "interface", "enumMember", "function", "method", "property", "variable", "parameter", "typeParameter"}
+	TokenTypes     = []string{"namespace", "type", "struct", "enum", "interface", "enumMember", "function", "method", "property", "variable", "parameter", "typeParameter", "label"}
 	TokenModifiers = []string{"declaration", "readonly", "defaultLibrary"}
 )
 
@@ -278,16 +384,19 @@ func TokensOf(s *cache.Snapshot, path string, f func(n *cache.Names, tokens func
 			last := int32(-1)
 			for i := range n.Uses {
 				u := &n.Uses[i]
-				if u.Obj == nil || u.Obj.Kind == sema.LabelObj || u.Span.P < last || u.Span.E <= u.Span.P {
+				if u.Span.P < last || u.Span.E <= u.Span.P {
 					continue
 				}
-				t := Token{Span: u.Span}
-				t.Type, t.Mods = looks(u.Obj)
-				if u.Def {
-					t.Mods |= 1
-				}
-				if u.Obj.Pkg != nil && u.Obj.Pkg == in.World.Builtin {
-					t.Mods |= 4
+				t := roles[u.Role]
+				t.Span = u.Span
+				if u.Role == sema.Declared {
+					t.Type, t.Mods = looks(u.Obj)
+					if u.Def {
+						t.Mods |= 1
+					}
+					if u.Obj.Pkg != nil && ofBuiltin(u.Obj.Pkg, in.World.Builtin) {
+						t.Mods |= 4
+					}
 				}
 				last = t.Span.E
 				out = append(out, t)
@@ -295,6 +404,16 @@ func TokensOf(s *cache.Snapshot, path string, f func(n *cache.Names, tokens func
 			return out
 		})
 	})
+}
+
+// roles has the colors of the names whose declaration does not tell.
+var roles = [...]Token{sema.Declared: {}, sema.Field: {Type: 8}, sema.Method: {Type: 7}, sema.OwnField: {Type: 8, Mods: 4},
+	sema.OwnMethod: {Type: 7, Mods: 4}, sema.Flag: {Type: 9, Mods: 2 | 4}}
+
+// ofBuiltin reports whether p is the module builtin, or a file of it that is for another
+// platform or flag.
+func ofBuiltin(p, builtin *sema.Package) bool {
+	return p == builtin || p.Dir == builtin.Dir && !project.IsTest(filepath.Base(p.Key))
 }
 
 // looks returns the color of what a name stands for.
@@ -313,6 +432,9 @@ func looks(o *sema.Object) (kind, mods int) {
 	case sema.EnumValueObj, sema.VariantObj:
 		return 5, 0
 	case sema.FnObj:
+		if d, ok := o.Node.(*syntax.FnDecl); ok && d.Static != nil {
+			return 7, 0
+		}
 		return 6, 0
 	case sema.MethodObj:
 		return 7, 0
@@ -324,6 +446,8 @@ func looks(o *sema.Object) (kind, mods int) {
 		return 10, 0
 	case sema.TypeParamObj:
 		return 11, 0
+	case sema.LabelObj:
+		return 12, 0
 	}
 	return 9, 0
 }
@@ -348,7 +472,7 @@ func Hints(s *cache.Snapshot, path string, span syntax.Span) []Hint {
 		if _, ok := u.Obj.Node.(*syntax.Binding); !ok {
 			continue
 		}
-		if t := v.fmt(sema.Settled(u.Type)); t != "" && !strings.Contains(t, "unknown") && len(t) <= 60 {
+		if t := v.fmt(v.in.World.Shown(v.in.Pkg, u)); t != "" && !strings.Contains(t, "unknown") && len(t) <= 60 {
 			out = append(out, Hint{u.Span.End(), t})
 		}
 	}
