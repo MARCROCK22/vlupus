@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"hash/crc32"
 	"maps"
 	"math/big"
 	"os"
@@ -810,6 +811,9 @@ func (j *implementing) ask(pr *inquiry) {
 	}
 	src = head + imports.String() + src + "\n\nstruct VjNone {}\n\ninterface VjSome {\n\tvj_some()\n}\n\n"
 	first := strings.Count(src, "\n") + 1
+	// A test can be checked while there are questions in the folder that it is part of.
+	id := fmt.Sprintf("%08x", crc32.ChecksumIEEE([]byte(pr.file)))
+	own := strings.NewReplacer("vj_", "vj"+id+"_", "VjNone", "Vj"+id+"None", "VjSome", "Vj"+id+"Some")
 	file := j.v.in(j.c, pr.file)
 	if pr.src == "" {
 		defer os.Remove(file)
@@ -831,7 +835,7 @@ func (j *implementing) ask(pr *inquiry) {
 				body.WriteString("\n")
 			}
 		}
-		if err := os.WriteFile(file, []byte(src+body.String()), 0o644); err != nil {
+		if err := os.WriteFile(file, []byte(own.Replace(src+body.String())), 0o644); err != nil {
 			panic(err)
 		}
 		says := j.v.check(pr.target, j.v.in(j.c, pr.what), pr.flags...)
