@@ -47,7 +47,12 @@ func (v compiler) check(t project.Target, what string, flags ...string) checking
 	if t.Arch != project.Host().Arch {
 		args = append(args, "-arch", t.Arch)
 	}
-	if t.Define != "" {
+	switch {
+	case t.Define == "vgc": // V does not take the flags of a garbage collector by themselves
+		args = append(args, "-gc", t.Define)
+	case strings.HasPrefix(t.Define, "gcboehm"):
+		args = append(args, "-gc", "boehm")
+	case t.Define != "":
 		args = append(args, "-d", t.Define)
 	}
 	env := append(os.Environ(), "VCOLORS=never", "VJOBS=1", "VMODULES="+filepath.Join(v.root, "none"))
