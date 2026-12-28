@@ -143,6 +143,8 @@ func (j *typing) judge(path string, f *cache.File, a answer) (what, detail strin
 		return kind + ": declared next to the name too, in what V does not take into the program", ""
 	case ours != nil && len(want) == 0 && aliasOfFunction.MatchString(j.text(*ours)) && strings.Contains(a.hover, a.name+" fn "):
 		return kind + ": the alias of the function that V shows", ""
+	case ours != nil && last != "" && !j.isSum(*ours) && j.declaredWith(*ours, last):
+		return kind + ": an alias of what V shows", ""
 	case variantShown.MatchString(a.hover) && variantShown.FindStringSubmatch(a.hover)[2] != a.name:
 		return "V answers about the variant that holds the type", untold
 	case kind == "enum value" && len(want) > 0 && j.isSum(want[0]):
@@ -155,7 +157,7 @@ func (j *typing) judge(path string, f *cache.File, a answer) (what, detail strin
 		return "V says what is wanted where a function is given", untold
 	case kind == "value" && ours != nil && lastOf(f, a.off) == last && j.isSum(*ours):
 		return "V says only the last of the types of a branch", untold
-	case kind == "value" && ours != nil && j.isSum(*ours) && j.hasVariant(*ours, last):
+	case kind == "value" && ours != nil && j.isSum(*ours) && j.declaredWith(*ours, last):
 		return "V says the type of a smart cast, which the code does not need there", untold
 	case kind == "value" && j.narrowed(path, a, name):
 		return "V says the type from before an `is`, a match or an `as`", untold
@@ -211,12 +213,12 @@ func (j *typing) isSum(at spot) bool {
 	return slices.ContainsFunc(j.declared[identifier.FindString(j.text(at))+dir], func(t typeOf) bool { return j.at(t) == at && t.isSum() })
 }
 
-// hasVariant reports whether the declaration of a sum type names another type.
-func (j *typing) hasVariant(sum spot, name string) bool {
-	f := j.s.File(filepath.Join(j.c.root, sum.path))
-	for _, n := range f.Unit().File.PathTo(sum.off) {
+// declaredWith reports whether the declaration of an alias or a sum type names another type.
+func (j *typing) declaredWith(at spot, name string) bool {
+	f := j.s.File(filepath.Join(j.c.root, at.path))
+	for _, n := range f.Unit().File.PathTo(at.off) {
 		if d, ok := n.(*syntax.TypeDecl); ok {
-			return regexp.MustCompile(`\b` + regexp.QuoteMeta(name) + `\b`).MatchString(f.Text()[sum.off+1 : d.End()])
+			return regexp.MustCompile(`\b` + regexp.QuoteMeta(name) + `\b`).MatchString(f.Text()[at.off+1 : d.End()])
 		}
 	}
 	return false
@@ -282,6 +284,9 @@ func (j *typing) narrowed(path string, a answer, name string) bool {
 	}
 	o := in.World.DeclOf(in.Pkg, u.Type)
 	for _, t := range slices.Concat(j.declared[name], j.declared[name+" of "+filepath.Dir(j.c.rel(path))]) {
+		if target := t.w.DeclOf(t.pkg, sema.Core(t.w.Under(t.pkg, typeNamed(t.o)))); target != nil && target.Unit != nil { // of an alias
+			t = typeOf{t.w, target.Pkg, target, target.Unit.Path}
+		}
 		switch {
 		case o != nil && t.o.Same(o):
 		case t.isInterface() && o != nil && (o.Kind == t.o.Kind || t.w.Implements(t.pkg, o, t.o)):
