@@ -118,9 +118,18 @@ func (e *env) gives(t Type, name string, method bool, done map[*Object]bool) (Me
 		inside = in.variants
 	}
 	for _, x := range inside {
-		if m, ok := e.gives(subst(x, args), name, method, done); ok {
-			return m, true
+		m, ok := e.gives(subst(x, args), name, method, done)
+		if !ok {
+			continue
 		}
+		if f, _ := m.Type.(*Fn); f != nil && o.Kind == StructObj {
+			// In a struct with a Holder[int], what the methods of Holder return is still a T for
+			// V, which is nothing that an interface wants.
+			if w := e.w.Signature(m.Obj); w != nil && !identical(w.Ret, f.Ret) {
+				m.Type = &Fn{Params: f.Params, Variadic: f.Variadic, Ret: &Tuple{}}
+			}
+		}
+		return m, true
 	}
 	return Member{}, false
 }
