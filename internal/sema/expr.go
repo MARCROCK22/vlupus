@@ -906,7 +906,7 @@ func (c *checker) fieldValues(x *syntax.StructLit, t Type) Type {
 			}
 			c.value(f.X, ft)
 		}
-		return
+		return t
 	case *Array, *Fixed:
 		for _, f := range x.Fields {
 			var ft Type

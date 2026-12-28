@@ -140,7 +140,7 @@ func (t *typesOf) words(u *sema.Use, h *ide.Info) (kind, text string) {
 		if !ok {
 			return "function", ""
 		}
-		return "function", "fn " + o.Name + params(o) + strings.TrimPrefix(sema.Format(f, ""), "fn ")
+		return "function", "fn " + o.Name + params(o) + strings.TrimPrefix(sema.Format(f, nil), "fn ")
 	case sema.StructObj, sema.EnumObj, sema.InterfaceObj, sema.SumObj, sema.AliasObj:
 		return "type", t.declaration(o, code)
 	}
@@ -177,7 +177,7 @@ func (t *typesOf) declaration(o *sema.Object, code string) string {
 		if k == "type" {
 			var parts []string
 			for _, v := range t.in.World.Variants(o) {
-				parts = append(parts, sema.Format(v, ""))
+				parts = append(parts, sema.Format(v, nil))
 			}
 			return "type " + o.Name + " = " + strings.Join(parts, " | ")
 		}
