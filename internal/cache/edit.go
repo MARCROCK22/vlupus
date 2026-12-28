@@ -320,7 +320,8 @@ func byPlace(e syntax.Error, off int32) int { return int(e.Pos - off) }
 // Problems returns what is wrong in a file, by position, besides its syntax.
 func (s *Snapshot) Problems(path string) []sema.Diag {
 	in := s.check(path)
-	if in == nil {
+	// Nothing is certain without builtin, which may go away while V is being updated.
+	if in == nil || in.World.Builtin.Lookup("string") == nil {
 		return nil
 	}
 	f := s.edited[path]
