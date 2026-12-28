@@ -2169,8 +2169,9 @@ func (p *parser) simpleStmt(appends bool) Stmt {
 			break
 		}
 	}
-	if id := name(lhs[0]); appends && id != nil && len(lhs) == 1 && p.k() == Name && !p.nl() {
-		if line, _, _ := strings.Cut(p.src[p.pos():], "\n"); strings.Contains(line, ":=") {
+	if appends && len(lhs) == 1 && p.k() == Name && !p.nl() {
+		line, _, _ := strings.Cut(p.src[p.pos():], "\n")
+		if id := name(lhs[0]); id != nil && strings.Contains(line, ":=") {
 			p.errorAt(id.P, id.E, "unexpected `"+id.Name+"` before another name")
 		}
 	}
