@@ -1,0 +1,24 @@
+# A regular expression of "group<tab>place<tab>detail", a tab, and why it is not a fault of vlupus.
+# The names that a mutant changes end in zz, and nothing has such a name. V 0.5.3 was asked to
+# build a program with each of these forms: C refuses all but the first.
+^V accepts: name: in (Builtin|TupleType): .*\t(undefined name|unknown type) `\w+zz`\. V accepts it$	the type of typeof[T]() does not exist, and V writes its name without looking for it
+^V accepts: name: (in (PrefixType|ArrayType|MapType|Index)|type of a parameter): .*\tvlib/v/tests/(typeof_type_test|comptime/comptime_type_accessors_zero_new_test)\.v:.*\t(undefined name|unknown type) `\w+zz`\. V accepts it$	the type of typeof[T]() does not exist, and V writes its name without looking for it
+^V accepts: name: before a dot: .*\tundefined (name|module) `\w+zz`\. V accepts it$	the module or the variable before a dot does not exist, and v -check leaves it to the compiler of C
+^V accepts: name: (after a dot|before a dot|in Index|in ArrayType|in PrefixType|in MatchBranch|in Range|in Unary|argument|called|type of a parameter): .*\t((undefined name|undefined module|unknown type) `[\w.]+zz`|module `\w+` has no `\w+zz`|`[\w.]+` has no field or method `\w+zz`)\. V accepts it$	the name does not exist, and v -check leaves it to the compiler of C: in the conditions of a match, chan T{cap: x}, *x = 1, []T{} as an argument, T[X]{}, ?T(none) and f or {x}(y)
+^V accepts: name: variable declared: undefined: .*\tundefined name `\w+`\. V accepts it$	V does not look for x in *x = 1
+^V accepts: name: variable declared: .*\tmodule `x` has no `str`\. V accepts it$	V does not look for the function of a module in a lambda
+^false: name: in ArrayType: .*\tunknown type `\w+zz`\. V says at \S+: invalid number of operand	the type does not exist: V says that what is compared later has none
+^(false|V accepts): .*\tvlib/v/tests/fns/optional_fn_selector_call_test\.v:(19|28):.*\t(undefined name `err`: |`panic` expects 1 argument)	V does not look at the block of `f or {x}(y)`, where there is no `err` for an option
+^(V accepts|false): more arguments: count: .*\ta conversion to `.*` takes 1 value, got 2\. V (accepts it$|says at \S+: cannot cast `\[6\]u8`)	V 0.5.3 reads [u8(1, 2), 3] as [1, 2, 0, 3]: its parser goes on after the value that is too much
+^V accepts: type of an argument: cast: .* cannot be cast to `uint`\. V accepts it$	v -check leaves a struct that is converted to uint to the compiler of C, which refuses it
+^(V accepts|false): less results: return: expected a value of type	V says it at the line before that begins with `return` (previous_source_line_matching), which may be of another function
+^V does not accept the program: (expected `_` argument|`_` used as value)\t	V says it of a `return` in a later function, whose line does not begin with it
+^V does not accept the program: cannot cast `_` to `_`\t.*zz`$	V says it where a generic function uses the type that does not exist
+^V does not accept the program: .*\tvlib/builtin/builtin_backtraces_d_musl\.c\.v:.*(Zz|zz)[0-9]+	V reads this file twice for its flag, with what the judge adds
+^V says more\t.*cannot build the V3 ownership compiler	V needs another compiler for this option, which it does not build in a copy of its code: these mutants are not judged
+^(V accepts|false): (no branch of match|no else of match|name): .*\tthis match does not cover `\.	the documentation of V asks for all the values of an enum, but V compiles a match that lacks some: a warning
+^(V accepts|false): .*\t`[\w.]+` expects `\[\]\w` for `\w+`, not	V does not compare what is given for `[]T`, and does not build it
+^(V accepts|false): no (!|or|\?): unhandled: .*\tfield `\w+`: `[!?].*` must be unwrapped first	v -check lets a struct have a result for a field, and C refuses it
+^V accepts: no mut: .* is immutable: .*\. V accepts it, and another variable of that name is `mut`$	V goes by the name when it looks for a `mut`, and finds that of another variable of the function
+^false: .*unused-variable: .*\tvlib/compress/snappy/snappy_(block\.v:(69|94)|framing\.v:(92|221|368)):	V takes the third name of `a, b, c := f()` for one that is read (fn_body_read_names goes by pairs)
+^false: .*unused-variable: .*\tthirdparty/stdatomic/nix/cpp/gen\.v:13:	V takes the third name of `a, b, c := f()` for one that is read (fn_body_read_names goes by pairs)

@@ -21,7 +21,14 @@ import (
 func init() {
 	tracks["errors-mutants"] = mutations
 	tracks["errors"] = func(c *corpus, r *report) error {
-		v := &asked{v: compiler{root: c.root}, known: map[question]*answer{}}
+		shops, err := workshops(c.root)
+		if err != nil {
+			return err
+		}
+		v := &asked{v: compiler{root: c.root}, known: map[question]*answer{}, shops: make(chan *workshop, len(shops))}
+		for _, w := range shops {
+			v.shops <- w
+		}
 		start := time.Now()
 		took := func(what string) {
 			fmt.Printf("%s: %v\n", what, time.Since(start).Round(time.Second))
@@ -29,7 +36,7 @@ func init() {
 		}
 		asIs(c, r, v)
 		took("files as they are")
-		err := fixtures(c, r, v)
+		err = fixtures(c, r, v)
 		took("fixtures")
 		afterEdits(c, r)
 		took("after edits")
@@ -40,6 +47,7 @@ func init() {
 // asked remembers what V says about each program.
 type asked struct {
 	v     compiler
+	shops chan *workshop
 	mu    sync.Mutex
 	known map[question]*answer
 }
@@ -56,7 +64,26 @@ type answer struct {
 }
 
 func (a *asked) check(t project.Target, what string, flags ...string) verdict {
-	q := question{t, what, strings.Join(flags, " ")}
+	return a.once(question{t, what, strings.Join(flags, " ")}, func() verdict { return a.v.check(t, what, flags...) })
+}
+
+// stops reports whether something in a program does not let V look into the functions of
+// a file.
+func (a *asked) stops(s *cache.Snapshot, path string, t project.Target, what string, flags ...string) bool {
+	v := a.once(question{t, what, path}, func() verdict {
+		w := <-a.shops
+		defer func() { a.shops <- w }()
+		head, tail := based(s, path)
+		v, err := w.check(t, what, map[string]string{path: head + tail}, flags...)
+		if err != nil {
+			v.loose += err.Error()
+		}
+		return v
+	})
+	return !slices.ContainsFunc(v.list, func(x said) bool { return strings.Contains(x.Message, sentinel) })
+}
+
+func (a *asked) once(q question, f func() verdict) verdict {
 	a.mu.Lock()
 	n := a.known[q]
 	if n == nil {
@@ -64,7 +91,7 @@ func (a *asked) check(t project.Target, what string, flags ...string) verdict {
 		a.known[q] = n
 	}
 	a.mu.Unlock()
-	n.once.Do(func() { n.verdict = a.v.check(t, what, flags...) })
+	n.once.Do(func() { n.verdict = f() })
 	return n.verdict
 }
 
@@ -106,7 +133,7 @@ func asIs(c *corpus, r *report, v *asked) {
 				}
 			}
 			for _, d := range found {
-				agree(c, r, s, path, d, says, "for "+os)
+				agree(c, r, s, path, d, says, "for "+os, func() bool { return v.stops(s, path, t, pkg.Key, vflags(s.File(path).Text())...) })
 			}
 			if len(found) == 0 {
 				r.ok("files without reports for "+os, 1)
@@ -125,27 +152,52 @@ func vflags(src string) (out []string) {
 	return out
 }
 
-// agree looks for something that V says in the line of d.
-func agree(c *corpus, r *report, s *cache.Snapshot, path string, d sema.Diag, v verdict, where string) bool {
-	l := s.File(path).Lines()
+// agree looks for something that V says about what d is about. stops tells whether V
+// looks at the functions of the file at all.
+func agree(c *corpus, r *report, s *cache.Snapshot, path string, d sema.Diag, v verdict, where string, stops func() bool) bool {
+	f := s.File(path)
+	l := f.Lines()
 	at, _ := l.Position(d.Span.Pos())
 	line := int(at) + 1
-	near := -1
-	for i, x := range v.list {
+	how := ""
+	var first, near *said
+	for i := range v.list {
+		x := &v.list[i]
 		if x.File != path {
 			continue
 		}
 		if x.Line == line && (x.Severity == "error" || d.Severity != sema.Error) {
-			r.ok("reports that V agrees with", 1)
-			return true
+			how = "in the same line"
+			break
+		} else if x.Severity != "error" {
+			continue
 		}
-		if x.Severity == "error" && (near < 0 || abs(x.Line-line) < abs(v.list[near].Line-line)) {
-			near = i
+		if off := l.Offset(uint32(x.Line-1), 0) + x.Col - 1; d.Code == "syntax" && d.Span.End() <= off && off <= len(f.Text()) && blank(f.Text()[d.Span.End():off]) {
+			how = "about what is missing, which V says at what comes next"
+		} else if sameName(d.Msg, x.Message) {
+			how = "about the same name, which V does not say every time"
+		}
+		if first == nil || x.Line < first.Line {
+			first = x
+		}
+		if near == nil || abs(x.Line-line) < abs(near.Line-line) {
+			near = x
 		}
 	}
+	if how != "" {
+		r.ok("reports that V agrees with, "+how, 1)
+		return true
+	}
+	if d.Code == "syntax" && first != nil && first.Line < line {
+		r.skip("errors of syntax after the one where V stops", 1)
+		return false
+	} else if d.Code != "syntax" && stops() {
+		r.skip("reports about files that V does not check, because of what is wrong before", 1)
+		return false
+	}
 	says := "V accepts the file"
-	if near >= 0 {
-		says = fmt.Sprintf("V says at %d:%d: %s", v.list[near].Line, v.list[near].Col, v.list[near].Message)
+	if near != nil {
+		says = fmt.Sprintf("V says at %d:%d: %s", near.Line, near.Col, near.Message)
 	} else if v.late {
 		says = "V does not finish"
 	} else if v.loose != "" {
@@ -153,6 +205,25 @@ func agree(c *corpus, r *report, s *cache.Snapshot, path string, d sema.Diag, v 
 	}
 	r.bad("false: "+d.Code+": "+general(d.Msg), place(c, path, l, d.Span.Pos()), "%s, %s. %s", d.Msg, where, says)
 	return false
+}
+
+// blank reports whether there are only comments in a text.
+func blank(text string) bool {
+	for line := range strings.Lines(text) {
+		if code, _, _ := strings.Cut(line, "//"); strings.TrimSpace(code) != "" {
+			return false
+		}
+	}
+	return true
+}
+
+// undefined finds the name that a message says that does not exist.
+var undefined = regexp.MustCompile("^(?:undefined|unknown) (?:name|ident:|identifier|variable:?|function:|type) `?([\\w.]+)`?")
+
+// sameName reports whether two messages say that the same name does not exist.
+func sameName(a, b string) bool {
+	x, y := undefined.FindStringSubmatch(a), undefined.FindStringSubmatch(b)
+	return x != nil && y != nil && x[1] == y[1]
 }
 
 func abs(n int) int { return max(n, -n) }
@@ -204,7 +275,7 @@ func fixtures(c *corpus, r *report, v *asked) error {
 		lines := map[int]bool{}
 		f := s.File(path)
 		for _, d := range slices.Concat(syntaxOf(f), s.Problems(path)) {
-			if agree(c, r, s, path, d, says, "in a fixture") {
+			if agree(c, r, s, path, d, says, "in a fixture", func() bool { return v.stops(s, path, s.Config.Target, path) }) {
 				line, _ := f.Lines().Position(d.Span.Pos())
 				lines[int(line)+1] = true
 			}

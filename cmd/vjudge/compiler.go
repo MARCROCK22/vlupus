@@ -34,6 +34,7 @@ type said struct {
 	Col      int
 	Severity string
 	Message  string
+	at       int // in the text of a copy
 }
 
 // verdict is what V says about a program.

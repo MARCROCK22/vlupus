@@ -146,6 +146,9 @@ func (m *clone) copied(off int32) int {
 	return strings.Count(m.text[:min(max(0, at), len(m.text))], "\n")
 }
 
+// line returns the line of the copy where a place of it is.
+func (m *clone) line(at int) int { return strings.Count(m.text[:at], "\n") }
+
 // place writes where a line of the copy is in the file.
 func (m *clone) place(t *trial, line int) string {
 	off := 0
@@ -158,27 +161,33 @@ func (m *clone) place(t *trial, line int) string {
 // collect gives each copy what is said about it.
 func collect(t *trial, s *cache.Snapshot, path string, own []*clone, says verdict) {
 	l := s.File(path).Lines()
-	at := func(off int) *line {
+	at := func(off int) (*line, int) {
 		i, there := slices.BinarySearchFunc(own, off, func(m *clone, off int) int { return cmp.Compare(m.from, off) })
 		if !there {
 			i--
 		}
 		if i < 0 || off > own[i].from+len(own[i].text) {
-			return nil
+			return nil, 0
 		}
 		m := own[i]
-		n := strings.Count(m.text[:off-m.from], "\n")
+		n := m.line(off - m.from)
 		if m.lines[n] == nil {
 			m.lines[n] = &line{}
 		}
-		return m.lines[n]
+		return m.lines[n], off - m.from
 	}
 	for _, x := range says.list {
 		if x.File != path || strings.Contains(x.Message, sentinel) {
 			continue
 		}
-		if at := at(l.Offset(uint32(x.Line-1), 0) + x.Col - 1); at == nil {
-			if x.Severity == "error" && !strings.HasPrefix(x.Message, "project must include a `main` module") && !strings.HasPrefix(x.Message, "unexpected eof") {
+		at, off := at(l.Offset(uint32(x.Line-1), 0) + x.Col - 1)
+		x.at = off
+		if at == nil {
+			if x.Severity != "error" || strings.HasPrefix(x.Message, "project must include a `main` module") || strings.HasPrefix(x.Message, "unexpected eof") {
+				continue
+			} else if t.before(x) {
+				t.ok("errors of V in the rest of the file, which it has without the copies too", 1)
+			} else {
 				t.bad("V does not accept the program: "+general(x.Message), fmt.Sprintf("%s:%d:%d", t.rel(path), x.Line, x.Col), "%s", x.Message)
 			}
 		} else if x.Severity == "error" {
@@ -188,7 +197,7 @@ func collect(t *trial, s *cache.Snapshot, path string, own []*clone, says verdic
 		}
 	}
 	for _, d := range ide.Diagnostics(s, path) {
-		if at := at(d.Span.Pos()); at != nil {
+		if at, _ := at(d.Span.Pos()); at != nil {
 			at.ours = append(at.ours, d)
 		}
 	}
@@ -219,19 +228,18 @@ func (m *clone) ours() bool {
 	return false
 }
 
-// undefined finds the name that a message says that does not exist.
-var undefined = regexp.MustCompile("^(?:undefined|unknown) (?:name|ident:|identifier|variable:|variable) `([^`]+)`")
-
 // agrees reports whether V says what vlupus does about a line, and where.
 func (m *clone) agrees(n int, d sema.Diag) (how string, ok bool) {
 	l := m.lines[n]
 	if len(l.errors) > 0 || d.Severity != sema.Error && len(l.others) > 0 {
 		return "in the same line", true
 	}
-	found := undefined.FindStringSubmatch(d.Msg)
 	m.errors(func(line int, x *said) {
-		if v := undefined.FindStringSubmatch(x.Message); v != nil && found != nil && v[1] == found[1] {
+		if sameName(d.Msg, x.Message) || d.Code == "unhandled" && m.names(x) != "" && strings.HasPrefix(d.Msg, "`"+m.names(x)+"` is ") {
 			how, ok = "about the same name, which V does not say every time", true
+		}
+		if name := m.names(x); name != "" && strings.HasPrefix(m.text[min(d.Span.End()-m.from, len(m.text)):], "."+name) {
+			how, ok = "about the same field, which V points at in the closest text like it", true
 		}
 		for i := range m.list {
 			k := &m.list[i]
@@ -246,6 +254,25 @@ func (m *clone) agrees(n int, d sema.Diag) (how string, ok bool) {
 	})
 	return how, ok
 }
+
+// twins reports whether the variable that is not `mut` now has a name that others have.
+func (m *clone) twins() bool {
+	n := 0
+	syntax.Walk(m.fn, func(x syntax.Node) bool {
+		if b, ok := x.(*syntax.Binding); ok && b.Mut && b.Name.Name == m.list[0].about {
+			n++
+		}
+		return true
+	})
+	return n > 1
+}
+
+// names returns the variable that V points at, if it is one.
+func (m *clone) names(x *said) string {
+	return variable.FindString(m.text[min(x.at, len(m.text)):])
+}
+
+var variable = regexp.MustCompile(`^\w+`)
 
 // compare tells what is right and wrong about the mutants of a copy, and returns those in
 // doubt, because the others may hide what V or vlupus would say about them.
@@ -264,7 +291,9 @@ func (m *clone) compare(t *trial, turn int) []mutant {
 			alone = true
 			group, says := "V accepts: ", "V accepts it"
 			if first != nil {
-				group, says = "false: ", "V says: "+first.Message
+				group, says = "false: ", "V says at "+m.place(t, m.line(first.at))+": "+first.Message
+			} else if m.twins() {
+				says += ", and another variable of that name is `mut`"
 			}
 			t.bad(group+m.list[0].kind+": "+d.Code+": "+general(d.Msg), m.place(t, n), "%s. %s", d.Msg, says)
 		}
@@ -297,7 +326,14 @@ func (m *clone) compare(t *trial, turn int) []mutant {
 }
 
 func (m *clone) miss(t *trial, x *mutant, v *said) {
-	t.miss(x.kind+": "+general(v.Message), place(t.corpus, m.path, t.s.File(m.path).Lines(), x.where.Pos()), "%s", v.Message)
+	where := ""
+	syntax.Walk(m.fn, func(n syntax.Node) bool {
+		if n, ok := n.(*syntax.If); ok && n.Comptime && n.P <= x.where.P && x.where.E <= n.E {
+			where = " inside of an `$if`, which vlupus may not know if it is built"
+		}
+		return where == ""
+	})
+	t.miss(x.kind+where+": "+general(v.Message), place(t.corpus, m.path, t.s.File(m.path).Lines(), x.where.Pos()), "%s", v.Message)
 }
 
 // about returns an error of V about a mutant, and whether vlupus finds any.

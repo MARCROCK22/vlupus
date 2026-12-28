@@ -20,8 +20,23 @@ type trial struct {
 	s    *cache.Snapshot
 	v    *workshop
 	p    *program
-	runs int // for the copies with a syntax error
+	runs int             // for the copies with a syntax error
+	was  map[string]bool // what V says about the program as it is
 }
+
+// before reports whether V says the same about the program as it is.
+func (t *trial) before(x said) bool {
+	if t.was == nil {
+		t.was = map[string]bool{}
+		v, _ := t.v.check(t.p.target, t.p.key, nil, t.flags()...)
+		for _, x := range append(v.list, said{Message: v.loose}) {
+			t.was[x.File+x.Message] = true
+		}
+	}
+	return t.was[x.File+x.Message]
+}
+
+func (t *trial) flags() []string { return vflags(t.s.File(t.p.paths[0]).Text()) }
 
 func count(all []*clone) (n int) {
 	for _, m := range all {
@@ -206,10 +221,10 @@ func (t *trial) read(all []*clone, first bool) outcome {
 		_, tail := based(t.s, path)
 		texts[path] = b.String() + tail
 	}
-	says, err := t.v.check(t.p.target, t.p.key, texts, vflags(t.s.File(t.p.paths[0]).Text())...)
+	says, err := t.v.check(t.p.target, t.p.key, texts, t.flags()...)
 	t.ok("tenths of a second of V", int(says.took.Seconds()*10+0.5))
 	t.ok("times that V reads a program", 1)
-	if err != nil || says.late {
+	if err != nil || says.late || strings.Contains(says.loose, "memory usage reached") {
 		return stopped
 	}
 	now := t.s.WithEdits(texts)
@@ -219,7 +234,7 @@ func (t *trial) read(all []*clone, first bool) outcome {
 			typed(t, now, path, own)
 		}
 	}
-	if says.loose != "" {
+	if says.loose != "" && !t.before(said{Message: says.loose}) {
 		t.bad("V says more", t.rel(t.p.key), "%.500s", says.loose)
 	}
 	how := unparsed
@@ -246,14 +261,22 @@ const sentinel = "zz_nobody"
 func based(s *cache.Snapshot, path string) (head, tail string) {
 	f := s.File(path)
 	src := f.Text()
-	at := len(src)
+	at := 0
+	if strings.HasPrefix(src, "#!") {
+		at = strings.Index(src, "\n") + 1
+	}
 	for _, d := range f.Unit().File.Decls {
-		if d, ok := d.(*syntax.FnDecl); ok && d.Body != nil {
+		switch d := d.(type) {
+		case *syntax.FnDecl:
+			if d.Body != nil {
+				at = d.End()
+			}
+		case *syntax.ModuleDecl, *syntax.ImportDecl:
 			at = d.End()
 		}
 	}
 	name := stranger(path)
-	return src[:at] + "\n\nstruct Z" + name[1:] + " {}\n\nconst " + name + " = Z" + name[1:] + "{}\n\nfn zz_sentinel() {\n\tprintln(" + sentinel + ")\n}\n\n", src[at:]
+	return src[:at] + "\n\nstruct Z" + name[1:] + " {}\n\nconst " + name + " = Z" + name[1:] + "{}\n\nfn sentinel" + name[2:] + "() {\n\tprintln(" + sentinel + ")\n}\n\n", src[at:]
 }
 
 // stranger names a constant of the file with a type that nothing expects.
