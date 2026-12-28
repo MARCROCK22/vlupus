@@ -614,7 +614,8 @@ func (in *Info) Dormant(path []syntax.Node, off int) func(*Object) bool {
 		if !ok {
 			name := filepath.Base(u.Path)
 			flag, absent := project.Define(name)
-			lacks := flag != "" && !absent && !asked[flag] && given.Defined(flag) != project.Yes || !js && strings.HasSuffix(name, ".js.v")
+			lacks := flag != "" && !absent && !asked[flag] && given.Defined(flag) != project.Yes ||
+				!js && strings.HasSuffix(name, ".js.v") || name == "map.v" && o.Pkg.hasBackend()
 			of = slices.DeleteFunc(slices.Clone(targets), func(t project.Target) bool { return lacks || !t.Fits(name) })
 			files[u] = of
 		}
@@ -628,6 +629,16 @@ func (in *Info) Dormant(path []syntax.Node, off int) func(*Object) bool {
 		return o.Unit == nil || o.Pkg == nil || there(o) ||
 			o.twin && slices.ContainsFunc(o.Pkg.again, func(x *Object) bool { return x.Name == o.Name && there(x) })
 	}
+}
+
+// hasBackend reports whether p is builtin with files for the backend that V has, one of which is
+// there instead of map.v.
+func (p *Package) hasBackend() bool {
+	names := make([]string, len(p.Units))
+	for i, u := range p.Units {
+		names[i] = filepath.Base(u.Path)
+	}
+	return project.HasBackend(names)
 }
 
 // guards returns the branches of $if that the declaration at p is in.

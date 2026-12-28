@@ -549,7 +549,7 @@ func (c *completer) after(t sema.Type, static bool) {
 	c.offer(ms.declared, 0, nil)
 	c.offer(ms.provided, 1, nil)
 	if c.dormant != nil {
-		for _, m := range c.in.World.OtherMembers(c.in.Pkg, c.in.Unit, t, static) {
+		for _, m := range c.in.World.OtherMembers(c.in.Pkg, c.in.Unit, t, static, c.dormant) {
 			c.add(c.maker.member(&m), 1)
 		}
 	}

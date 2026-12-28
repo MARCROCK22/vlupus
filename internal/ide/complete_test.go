@@ -736,7 +736,7 @@ $if fast ? {
 		{"fn f(s State) {\n\t$if fast ? {\n\t\ts.¦\n\t}\n}" + rest, "speed: field int", ""},
 		{"fn f(s State) {\n\ts.¦\n}" + rest, "str", "speed"},
 		{"fn f(list [3]int) {\n\t$if windows {\n\t\tlist.¦\n\t}\n}" + rest, "len", "cap data"},
-		{"type Words = []string\n\nfn f(list Words) {\n\t$if windows {\n\t\tlist.¦\n\t}\n}" + rest, "len", "equals"},
+		{"type Words = []string\n\nfn f(list Words) {\n\t$if windows {\n\t\tlist.¦\n\t}\n}" + rest + "-- words.js.v --\nmodule main\n\ntype Words = []string\n", "len", "equals"},
 		{"fn f() {\n\t$if fast ? {\n\t\tEngine.¦\n\t}\n}" + rest, "new: function fn () Engine", ""},
 		{"fn f() {\n\t$if fast ? {\n\t\tEngine.new().¦\n\t}\n}" + rest, "start: method fn ()", ""},
 	} {
@@ -796,6 +796,43 @@ fn main() {}
 	left := offers{"fn f() {\n\t¦\n}\n-- sys_linux.c.v --\nmodule sys\n\nfn linux_only() {}\n-- sys_windows.c.v --\nmodule sys\n\nfn windows_only() {}\n" +
 		"-- sys.c.v --\nmodule sys\n\nfn everywhere() {}\n-- sys_macos.c.v --\nmodule sys\n\nfn macos_only() {}", "f, everywhere", "linux_only windows_only macos_only"}
 	left.check(t, "sys_default.c.v", "module sys\n\n") // the one that the others leave
+}
+
+// TestOffersOfTheBackend completes the methods of a map with those of the file that V reads
+// instead of map.v.
+func TestOffersOfTheBackend(t *testing.T) {
+	const code = "fn test_map() {\n\tm := {\n\t\t'a': 1\n\t}\n\t$if windows {\n\t\tm."
+	cfg := vtest.Config()
+	cfg.VRoot = vtest.Write(t, `
+-- vlib/builtin/builtin.v --
+module builtin
+
+pub struct string {}
+-- vlib/builtin/map_d_v3_backend.v --
+module builtin
+
+pub struct map {}
+
+fn (m &map) place() int {
+	return 0
+}
+-- vlib/builtin/map.v --
+module builtin
+
+pub struct map {}
+
+fn (m &map) old_place() int {
+	return 0
+}
+-- maps_test.v --
+`+code+"\n\t}\n}\n")
+	got := map[string]bool{}
+	for _, it := range ide.Complete(cache.New(cfg), filepath.Join(cfg.VRoot, "maps_test.v"), len(code)).Items {
+		got[it.Label] = true
+	}
+	if !got["place"] || got["old_place"] {
+		t.Errorf("it offers %v", got)
+	}
 }
 
 // TestOffersOfTheFile completes a name that two files declare with the one of the file.

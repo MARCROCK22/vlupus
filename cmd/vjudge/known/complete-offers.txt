@@ -9,3 +9,4 @@
 ^V does not know after a dot\t[^\t]*\tdefault_logger\.type_(idx|name)\(\): unknown method or field: `Log\.	the global of the module log is an interface, which has them, and V takes it for the struct that is in it
 ^V does not know after a dot\tvlib/builtin/linux_bare/old/array_bare\.v:[^\t]*\t[^\t]*\bas_cast_type_indexes\.(flags|offset)\b	the folder has an old struct array of its own, without these fields, and V takes it for that of any array
 ^V does not know a name\tvlib/encoding/utf8/view_d_ownership\.v:[^\t]*\t_ = sizeof\(IClone\)	it is declared in string_d_ownership.v of builtin, which V only reads if it was built with its checker for ownership
+^V does not know a name\tvlib/readline/readline_default\.c\.v:[^\t]*\t_ = sizeof\(Action\)	all the platforms have a file of their own, so V reads this one by itself, and vlupus with that of Linux, which declares it

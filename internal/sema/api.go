@@ -169,8 +169,8 @@ func (w *World) Reach(p *Package) []*Package { return w.reach(p).pkgs }
 func (w *World) ForAll(p *Package) []*Package { return w.hidden(p) }
 
 // OtherMembers lists what a value of type t, or the type itself, only has for other platforms or
-// flags.
-func (w *World) OtherMembers(pkg *Package, unit *Unit, t Type, static bool) (out []Member) {
+// flags, as far as there says that its declarations are for the code.
+func (w *World) OtherMembers(pkg *Package, unit *Unit, t Type, static bool, there func(*Object) bool) (out []Member) {
 	e := &env{w: w, pkg: pkg, unit: unit}
 	have := w.Members
 	if static {
@@ -202,7 +202,7 @@ func (w *World) OtherMembers(pkg *Package, unit *Unit, t Type, static bool) (out
 			own = here.Lookup(recv)
 		}
 		for _, o := range append([]*Object{h.Lookup(recv)}, h.again...) {
-			if o == nil || o.Name != recv || o.Kind != StructObj && o.Kind != AliasObj || own != nil && own.Unit.Path == o.Unit.Path && own.Span == o.Span {
+			if o == nil || o.Name != recv || o.Kind != StructObj && o.Kind != AliasObj || !there(o) || own != nil && own.Unit.Path == o.Unit.Path && own.Span == o.Span {
 				continue
 			}
 			for _, f := range w.info(o).fields {
