@@ -156,6 +156,22 @@ func programOf(s *cache.Snapshot, path string) (p program, ok bool) {
 	return program{pkg.Key, s.Config.Target.For(filepath.Base(path))}, true
 }
 
+// home is where the function that a trial changes is, 0 if it changes something else.
+func (x *trial) home() int {
+	if x.fn == nil {
+		return 0
+	}
+	return x.fn.Pos()
+}
+
+// reply is what V says of some changes to a program.
+type reply struct {
+	found   []said
+	checked bool // V gets to the end
+	loose   string
+	unused  map[string]bool
+}
+
 // tester lets V check trials, many at a time.
 type tester struct {
 	c *corpus
@@ -164,6 +180,8 @@ type tester struct {
 
 	program                       // that is being checked
 	asked   int                   // times that V was asked about it
+	alone   int                   // of them, those about a single trial at the end
+	damaged map[string]*reply     // what V says of some damage
 	before  func() map[string]int // the errors that it has as it is
 	never   string                // why V does not check it as it is
 	unused  map[string]bool       // the imports that V said to be unused the last time, as file:line
@@ -187,12 +205,29 @@ func try(c *corpus, r *report, s *cache.Snapshot, list []*trial) error {
 			}
 		}
 	}
-	keys := slices.SortedFunc(maps.Keys(programs), func(a, b program) int {
-		return cmp.Or(len(programs[b])-len(programs[a]), strings.Compare(a.key, b.key))
+	// Those about a large program are shared out, each function to one of the parts.
+	type part struct {
+		program
+		list []*trial
+	}
+	var parts []part
+	for p, all := range programs {
+		slices.SortStableFunc(all, func(a, b *trial) int { return cmp.Or(strings.Compare(a.path, b.path), a.home()-b.home()) })
+		for from := 0; from < len(all); {
+			to := min(from+100, len(all))
+			for to < len(all) && all[to].path == all[to-1].path && all[to].home() == all[to-1].home() {
+				to++
+			}
+			parts = append(parts, part{p, all[from:to]})
+			from = to
+		}
+	}
+	slices.SortFunc(parts, func(a, b part) int {
+		return cmp.Or(len(b.list)-len(a.list), strings.Compare(a.key, b.key), strings.Compare(a.list[0].path, b.list[0].path), a.list[0].home()-b.list[0].home())
 	})
-	fmt.Printf("%d changes for V to check in %d programs\n", len(list), len(keys))
+	fmt.Printf("%d changes for V to check in %d programs\n", len(list), len(programs))
 	began := time.Now()
-	costs := make([]string, len(keys))
+	costs := make([]string, len(parts))
 	work := make(chan int)
 	errs := make([]error, runtime.GOMAXPROCS(0))
 	var wg sync.WaitGroup
@@ -203,15 +238,15 @@ func try(c *corpus, r *report, s *cache.Snapshot, list []*trial) error {
 				errs[i] = exec.Command("cp", "-al", c.root, t.v.root).Run()
 			}
 			for n := range work {
-				if p, start := keys[n], time.Now(); errs[i] == nil {
-					t.program = p
-					t.all(programs[p])
-					costs[n] = fmt.Sprintf("%7.1fs: V asked %d times about %d changes in %s %v", time.Since(start).Seconds(), t.asked, len(programs[p]), c.rel(p.key), p.target)
+				if p, start := parts[n], time.Now(); errs[i] == nil {
+					t.program = p.program
+					t.all(p.list)
+					costs[n] = fmt.Sprintf("%7.1fs: V asked %d times, %d for one change, about %d changes in %s %v", time.Since(start).Seconds(), t.asked, t.alone, len(p.list), c.rel(p.key), p.target)
 				}
 			}
 		})
 	}
-	for n := range keys {
+	for n := range parts {
 		work <- n
 	}
 	close(work)
@@ -242,7 +277,7 @@ func try(c *corpus, r *report, s *cache.Snapshot, list []*trial) error {
 // all checks the trials of a program. Most of them only change the body of a
 // function, so that V can check a copy of it next to the others.
 func (t *tester) all(list []*trial) {
-	t.asked, t.never = 0, ""
+	t.asked, t.never, t.damaged = 0, "", map[string]*reply{}
 	t.before = sync.OnceValue(func() map[string]int {
 		files := map[string]string{}
 		for path := range list[0].edits {
@@ -284,9 +319,11 @@ func (t *tester) all(list []*trial) {
 			pairs = append(pairs, x)
 		}
 	}
+	together := t.asked
 	for _, x := range pairs {
 		t.compare(x)
 	}
+	t.alone = t.asked - together
 }
 
 // compare tells whether V has less against a trial than against its damage. What the server
@@ -300,13 +337,22 @@ func (t *tester) compare(x *trial) {
 			files[path], _ = changed(t.s.File(path).Text(), edits[path])
 		}
 		files[x.path], _ = changed(t.s.File(x.path).Text(), edits[x.path])
-		found, checked, loose := t.ask(files)
-		if i == 0 && t.unused[fmt.Sprint(t.v.in(t.c, x.path), ":", x.unused)] {
+		key := fmt.Sprint(slices.Sorted(maps.Keys(files)), x.damage)
+		now := t.damaged[key]
+		if i > 0 || now == nil {
+			found, checked, loose := t.ask(files)
+			now = &reply{found, checked, loose, t.unused}
+		}
+		if i == 0 {
+			t.damaged[key] = now // several actions are for the same
+		}
+		found := now.found
+		if i == 0 && now.unused[fmt.Sprint(t.v.in(t.c, x.path), ":", x.unused)] {
 			x.agreed = true
 			return
 		}
-		if len(found) == 0 && !checked {
-			x.skip = cmp.Or(t.never, "V does not check the program: "+generalize(loose))
+		if len(found) == 0 && !now.checked {
+			x.skip = cmp.Or(t.never, "V does not check the program: "+generalize(now.loose))
 			return
 		}
 		left := map[string]bool{}
