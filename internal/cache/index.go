@@ -196,8 +196,10 @@ func (t *tree) whole(x *table, goOn func() bool) *merged {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.full = true
-	if t.before != nil {
-		t.before = &tree{loose: t.before.loose}
+	if b := t.before; b != nil { // to which old snapshots may still add
+		b.mu.Lock()
+		t.before = &tree{loose: maps.Clone(b.loose)}
+		b.mu.Unlock()
 	}
 	return m
 }
