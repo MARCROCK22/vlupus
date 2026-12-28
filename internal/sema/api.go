@@ -191,6 +191,9 @@ func (w *World) VariantsOf(pkg *Package, sum *Object) []*Object {
 	return out
 }
 
+// Variants returns the types of a sum type, or the one that an alias stands for.
+func (w *World) Variants(o *Object) []Type { return w.info(o).variants }
+
 // MembersOf lists the fields and methods written in the declaration of an
 // interface, or the values in that of an enum.
 func (w *World) MembersOf(o *Object) []*Object {
