@@ -419,9 +419,7 @@ func (n *namesOf) near(t typed, list []declared) []declared {
 		})
 	case module == "C" || module == "JS":
 		return only(list, func(d declared) bool { return d.lang == module })
-	case (module == "" || module == "main") && file == "":
-		file = n.rel
-	case module != "":
+	case module != "" && module != "main":
 		in := module
 		for _, im := range n.imports(file) {
 			if path := importPath(im); path == module || strings.HasSuffix(path, "/"+module) || im.Alias != nil && im.Alias.Name == module {
@@ -430,7 +428,7 @@ func (n *namesOf) near(t typed, list []declared) []declared {
 		}
 		return only(list, func(d declared) bool { return inModule(d, in) })
 	}
-	return n.visible(list, owner, file)
+	return n.visible(list, owner, cmp.Or(file, n.rel))
 }
 
 // undeclared reports whether nothing that this file can use declares a type of a module.
@@ -557,7 +555,7 @@ func (n *namesOf) typeAt(id *syntax.Ident) typed {
 		first, rest, _ := strings.Cut(n.list[i].hover, " ")
 		switch first {
 		case "fn":
-			return typed{"fn " + rest, ""}
+			return typed{"fn " + rest, n.list[i].def}
 		case "struct", "union", "enum", "interface", "type":
 			first, _, _ = strings.Cut(rest, " ")
 			return typed{first, n.list[i].def}
