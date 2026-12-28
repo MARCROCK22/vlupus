@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
 	"github.com/MARCROCK22/vlupus/internal/ide"
@@ -15,6 +16,8 @@ import (
 )
 
 // It compares where the type of each name is declared with the type that V shows for it.
+// Where V shows none, or another one than vlupus, which the track types judges, it has to be
+// where the type that vlupus shows is declared.
 func init() { tracks["actions-types"] = typeDefinitions }
 
 func typeDefinitions(c *corpus, r *report) error {
@@ -30,19 +33,32 @@ func typeDefinitions(c *corpus, r *report) error {
 	if err != nil {
 		return err
 	}
-	s := cache.New(project.Detect(c.root, c.root))
+	config := project.Detect(c.root, c.root)
+	s := cache.New(config)
 	j := &typing{c: c, r: r, s: s}
 	j.index()
+	var mu sync.Mutex
+	with := map[project.Target]*cache.Snapshot{config.Target: s} // one for each way in which V was asked
 	c.each(func(path string) {
 		list, ok := all[c.rel(path)]
 		if !ok {
 			r.skip("types: in a file that V does not check", len(ide.Tokens(s, path)))
 			return
 		}
+		given := flags[c.rel(path)]
+		t := targetOf(given, config.Target)
+		mu.Lock()
+		s := with[t]
+		if s == nil {
+			s = cache.New(project.Config{VRoot: config.VRoot, VModules: config.VModules, Target: t})
+			with[t] = s
+		}
+		mu.Unlock()
 		f := s.File(path)
-		apart := others(flags[c.rel(path)], s.Config.Target.For(filepath.Base(path)))
+		in := &typesOf{c: c, r: r, s: s, path: path, f: f, in: s.Check(path)}
+		apart := others(given, t.For(filepath.Base(path)))
 		for _, a := range list {
-			switch kind, detail := j.judge(path, f, a); {
+			switch kind, detail := j.judge(in, a); {
 			case detail == "":
 				r.ok("types, "+kind, 1)
 			case detail == untold:
@@ -69,12 +85,10 @@ const untold = "?"
 
 // judge compares the type of a name with the one in what V shows. There is no detail if they
 // are the same.
-func (j *typing) judge(path string, f *cache.File, a answer) (what, detail string) {
-	if a.hover == "" {
-		return "V does not know", untold
-	}
+func (j *typing) judge(in *typesOf, a answer) (what, detail string) {
+	f, path := in.f, j.c.rel(in.path)
 	var ours *spot
-	for _, l := range ide.TypeDefinition(j.s, path, a.off) {
+	for _, l := range ide.TypeDefinition(in.s, in.path, a.off) {
 		ours = &spot{j.c.rel(l.File.Path), l.Span.Pos()}
 	}
 	none := func(what string) (string, string) {
@@ -94,12 +108,12 @@ func (j *typing) judge(path string, f *cache.File, a answer) (what, detail strin
 	}
 	kind, name := typeShown(a)
 	switch {
-	case strings.HasPrefix(f.Text()[max(0, a.off-1):], "$") && (ours == nil || *ours != spot{a.def, a.at}):
-		return none("a kind of types in a compile-time condition")
+	case a.hover == "":
+		return j.byHover(in, a, ours, "", "V shows nothing")
 	case kind == "value" && variable.FindStringSubmatch(a.hover)[1] != a.name:
-		return "V answers about another name", untold
+		return j.byHover(in, a, ours, "", "V answers about another name")
 	case name == "unknown" || name == "void":
-		return "V does not know the type", untold
+		return j.byHover(in, a, ours, "", "V does not know the type")
 	}
 	var want []spot
 	switch {
@@ -117,13 +131,13 @@ func (j *typing) judge(path string, f *cache.File, a answer) (what, detail strin
 	case kind == "enum value": // it does not show the module
 		want = j.enumWith(a)
 	case name == "array" || name == "map" || name == "voidptr" && ours != nil && strings.HasPrefix(a.def, "vlib/builtin/"):
-		return "V only says that it is an " + name, untold
+		return j.byHover(in, a, ours, "", "V only says that it is an "+name)
 	}
 	if want == nil {
-		want = j.find(name, a.def, j.c.rel(path))
+		want = j.find(name, a.def, path)
 	}
-	last := name[strings.LastIndexByte(name, '.')+1:]
-	here := filepath.Dir(j.c.rel(path))
+	last := lastWord(name)
+	here := filepath.Dir(path)
 	near := ours != nil && (strings.HasPrefix(name, "C.") || filepath.Dir(ours.path) == here || filepath.Dir(ours.path) == filepath.Dir(a.def))
 	switch {
 	case ours == nil && len(want) == 0:
@@ -139,35 +153,50 @@ func (j *typing) judge(path string, f *cache.File, a answer) (what, detail strin
 		return kind + ": the type of a variant with a name, as in V", ""
 	case len(want) == 0 && near && (strings.Contains(name, "AnonStruct") && strings.HasPrefix(j.text(*ours), "struct") || strings.Contains(name, "AnonUnion") && strings.HasPrefix(j.text(*ours), "union")):
 		return kind + ": a struct without a name, as in V", ""
-	case ours != nil && len(want) > 0 && filepath.Dir(ours.path) == here && identifier.FindString(j.text(*ours)) == identifier.FindString(j.text(want[0])) && (ours.path == j.c.rel(path) || filepath.Dir(want[0].path) != here):
+	case ours != nil && len(want) > 0 && filepath.Dir(ours.path) == here && identifier.FindString(j.text(*ours)) == identifier.FindString(j.text(want[0])) && (ours.path == path || filepath.Dir(want[0].path) != here):
 		return kind + ": declared next to the name too, in what V does not take into the program", ""
-	case ours != nil && len(want) == 0 && aliasOfFunction.MatchString(j.text(*ours)) && strings.Contains(a.hover, a.name+" fn "):
-		return kind + ": the alias of the function that V shows", ""
-	case ours != nil && last != "" && !j.isSum(*ours) && j.declaredWith(*ours, last):
-		return kind + ": an alias of what V shows", ""
-	case variantShown.MatchString(a.hover) && variantShown.FindStringSubmatch(a.hover)[2] != a.name:
-		return "V answers about the variant that holds the type", untold
-	case kind == "enum value" && len(want) > 0 && j.isSum(want[0]):
-		return "V says a sum type where the value is of one of its enums", untold
-	case ours == nil && j.isParameter(path, a.off):
-		return "V says what a type parameter is there", untold
-	case len(want) == 0 && parameter.MatchString(name):
-		return "V only says that it is a type parameter", untold
-	case kind == "value" && j.isFunction(a):
-		return "V says what is wanted where a function is given", untold
-	case kind == "value" && ours != nil && lastOf(f, a.off) == last && j.isSum(*ours):
-		return "V says only the last of the types of a branch", untold
-	case kind == "value" && ours != nil && j.isSum(*ours) && j.declaredWith(*ours, last):
-		return "V says the type of a smart cast, which the code does not need there", untold
-	case kind == "value" && j.narrowed(path, a, name):
-		return "V says the type from before an `is`, a match or an `as`", untold
-	case ours == nil:
-		return kind + ": nothing", fmt.Sprintf("%s is in %v", name, want)
-	case len(want) == 0:
-		return kind + ": V has none", fmt.Sprint(*ours)
+	case kind == "type":
+		for _, l := range ide.Definition(in.s, in.path, a.off) {
+			if ours == nil || *ours == (spot{j.c.rel(l.File.Path), l.Span.Pos()}) {
+				return "the declaration of a type is another than in V, which the track names judges", untold
+			}
+		}
 	}
-	return kind + ": another", fmt.Sprintf("%v and not %v", *ours, want)
+	return j.byHover(in, a, ours, name, fmt.Sprintf("%s is in %v", name, want))
 }
+
+// byHover judges the place of a type by the type that vlupus shows. If that is the type that
+// V names, v, then V knows better where it is.
+func (j *typing) byHover(in *typesOf, a answer, ours *spot, v, why string) (what, detail string) {
+	kind, text := in.words(a.off, in.in.UseAt(a.off), ide.Hover(in.s, in.path, a.off))
+	name := ""
+	if text != "" && kind != "module" {
+		a := a
+		a.hover = text
+		_, name = typeShown(a)
+	}
+	last, declared := lastWord(name), []spot(nil)
+	if last != "" && !parameter.MatchString(last) {
+		declared = j.find(name, a.def, j.c.rel(in.path))
+	}
+	switch {
+	case v != "" && last == lastWord(v) && ours == nil:
+		return "nothing", why
+	case v != "" && last == lastWord(v):
+		return "another", fmt.Sprintf("%v and %s", *ours, why)
+	case ours == nil && len(declared) > 0:
+		return "nothing for the type of the hover", fmt.Sprintf("%s, and %s is in %v", why, text, declared)
+	case ours != nil && identifier.FindString(j.text(*ours)) != last:
+		return "another than the type of the hover", fmt.Sprintf("%s, and %s is not in %v", why, text, *ours)
+	case v != "":
+		return "the hover shows another type than V, which the track types judges, and it leads to it", untold
+	case text == "":
+		return why + ", nor does vlupus", untold
+	}
+	return "the type that the hover shows, where " + why, ""
+}
+
+func lastWord(name string) string { return name[strings.LastIndexByte(name, '.')+1:] }
 
 // text returns what a file has from a place on.
 func (j *typing) text(at spot) string {
@@ -206,100 +235,6 @@ func (j *typing) find(name, def, path string) (out []spot) {
 }
 
 func (j *typing) at(t typeOf) spot { return spot{j.c.rel(t.o.Unit.Path), int(t.o.Span.P)} }
-
-// isSum reports whether a place is where a sum type is declared.
-func (j *typing) isSum(at spot) bool {
-	dir := " of " + filepath.Dir(at.path)
-	return slices.ContainsFunc(j.declared[identifier.FindString(j.text(at))+dir], func(t typeOf) bool { return j.at(t) == at && t.isSum() })
-}
-
-// declaredWith reports whether the declaration of an alias or a sum type names another type.
-func (j *typing) declaredWith(at spot, name string) bool {
-	f := j.s.File(filepath.Join(j.c.root, at.path))
-	for _, n := range f.Unit().File.PathTo(at.off) {
-		if d, ok := n.(*syntax.TypeDecl); ok {
-			return regexp.MustCompile(`\b` + regexp.QuoteMeta(name) + `\b`).MatchString(f.Text()[at.off+1 : d.End()])
-		}
-	}
-	return false
-}
-
-// lastOf returns the last type of the branch of a match that off is in, if it has several.
-func lastOf(f *cache.File, off int) string {
-	for _, n := range slices.Backward(f.Unit().File.PathTo(off)) {
-		if b, ok := n.(*syntax.MatchBranch); ok && len(b.Conds) > 1 {
-			last := b.Conds[len(b.Conds)-1]
-			text := f.Text()[last.Pos():last.End()]
-			return text[strings.LastIndexByte(text, '.')+1:]
-		}
-	}
-	return ""
-}
-
-// isParameter reports whether the type of a name is a type parameter, or made of one.
-func (j *typing) isParameter(path string, off int) bool {
-	in := j.s.Check(path)
-	if in == nil {
-		return false
-	}
-	u := in.UseAt(off)
-	if u == nil || u.Obj == nil {
-		return false
-	}
-	t := u.Type
-	if t == nil {
-		t = in.World.TypeOf(u.Obj)
-	}
-	for f, ok := sema.Core(t).(*sema.Fn); ok && f != nil; f, ok = sema.Core(t).(*sema.Fn) {
-		t = f.Ret
-	}
-	_, ok := sema.Core(t).(*sema.TypeParam)
-	return ok
-}
-
-// isFunction reports whether a name is that of a function.
-func (j *typing) isFunction(a answer) bool {
-	f := j.s.File(filepath.Join(j.c.root, a.def))
-	if a.def == "" || f == nil {
-		return false
-	}
-	for _, n := range f.Unit().File.PathTo(a.at) {
-		if fn, ok := n.(*syntax.FnDecl); ok && fn.Name.Pos() == a.at {
-			return true
-		}
-	}
-	return false
-}
-
-// narrowed reports whether the type of a name is one of those of the sum type or interface
-// that V says.
-func (j *typing) narrowed(path string, a answer, name string) bool {
-	in := j.s.Check(path)
-	if in == nil {
-		return false
-	}
-	u := in.UseAt(a.off)
-	if u == nil || u.Type == nil {
-		return false
-	}
-	o := in.World.DeclOf(in.Pkg, u.Type)
-	for _, t := range slices.Concat(j.declared[name], j.declared[name+" of "+filepath.Dir(j.c.rel(path))]) {
-		if target := t.w.DeclOf(t.pkg, sema.Core(t.w.Under(t.pkg, typeNamed(t.o)))); target != nil && target.Unit != nil { // of an alias
-			t = typeOf{t.w, target.Pkg, target, target.Unit.Path}
-		}
-		switch {
-		case o != nil && t.o.Same(o):
-		case t.isInterface() && o != nil && (o.Kind == t.o.Kind || t.w.Implements(t.pkg, o, t.o)):
-			return true
-		case t.isSum():
-			text, _, _ := strings.Cut(strings.TrimLeft(sema.Format(sema.Strip(u.Type), nil), "[]"), "[")
-			if last := regexp.MustCompile(`\w+$`).FindString(text); last != "" && regexp.MustCompile(`\b`+last+`\b`).MatchString(t.o.Unit.File.Src[t.o.Node.Pos():t.o.Node.End()]) {
-				return true
-			}
-		}
-	}
-	return false
-}
 
 // enumWith finds the enum that declares the value of an answer.
 func (j *typing) enumWith(a answer) []spot {
@@ -348,17 +283,16 @@ func (j *typing) index() {
 }
 
 var (
-	aroundType      = regexp.MustCompile(`^(&|\?|!|\.\.\.|\[[^\]]*\]|mut |shared |atomic |chan |thread )`)
-	nameOfType      = regexp.MustCompile(`^[\w.]+`)
-	typeShows       = regexp.MustCompile(`^(struct|union|enum|interface|type) `)
-	enumValue       = regexp.MustCompile(`^([\w.]+)\.@?\w+( = .*)?$`)
-	variable        = regexp.MustCompile(`^(?:const |__global )?@?([\w.]*)`)
-	parameter       = regexp.MustCompile(`^[A-Z]$`)
-	variantShown    = regexp.MustCompile(`^struct (?:\w+\.)?(\w+)@variant@(\w+)`)
-	held            = regexp.MustCompile(`^\w*(?:\((\w*))?`) // by a variant with a name
-	constraint      = regexp.MustCompile(`^\[\w* ?([\w.]*)`)
-	aliasOfFunction = regexp.MustCompile(`^\w+(?:\[[^\]]*\])? = fn\b`)
-	identifier      = regexp.MustCompile(`^\w*`)
+	aroundType   = regexp.MustCompile(`^(&|\?|!|\.\.\.|\[[^\]]*\]|mut |shared |atomic |chan |thread )`)
+	nameOfType   = regexp.MustCompile(`^[\w.]+`)
+	typeShows    = regexp.MustCompile(`^(struct|union|enum|interface|type) `)
+	enumValue    = regexp.MustCompile(`^([\w.]+)\.@?\w+( = .*)?$`)
+	variable     = regexp.MustCompile(`^(?:const |__global )?@?([\w.]*)`)
+	parameter    = regexp.MustCompile(`^[A-Z]$`)
+	variantShown = regexp.MustCompile(`^struct (?:\w+\.)?(\w+)@variant@(\w+)`)
+	held         = regexp.MustCompile(`^\w*(?:\((\w*))?`) // by a variant with a name
+	constraint   = regexp.MustCompile(`^\[\w* ?([\w.]*)`)
+	identifier   = regexp.MustCompile(`^\w*`)
 )
 
 // typeShown takes out of the code that V shows for a name what kind of name it is and its
@@ -368,7 +302,8 @@ func typeShown(a answer) (kind, name string) {
 	kind = "value"
 	switch {
 	case typeShows.MatchString(text) && !strings.HasPrefix(text, a.name+" "): // or a field called type
-		return "type", ""
+		_, name, _ = strings.Cut(text, " ")
+		return "type", nameOfType.FindString(name)
 	case constraint.MatchString(text):
 		return "type parameter", constraint.FindStringSubmatch(text)[1]
 	case strings.HasPrefix(text, "fn "):
