@@ -564,13 +564,16 @@ func (im *Import) span() syntax.Span {
 // is for another platform or flag than the ones here. For any other code it returns nil.
 func (in *Info) Dormant(path []syntax.Node, off int) func(*Object) bool {
 	if !slices.ContainsFunc(path, func(n syntax.Node) bool {
-		if m, ok := n.(*syntax.Match); ok {
-			return m.Comptime && asksPlatform(m.Subject)
+		switch n := n.(type) {
+		case *syntax.Match:
+			return n.Comptime && asksPlatform(n.Subject)
+		case *syntax.If:
+			return slices.ContainsFunc(branchesAt(n, off), func(g guard) bool {
+				return branchTruth(g.x, g.branch, in.World.Target) != project.Yes &&
+					slices.ContainsFunc(g.x.Branches[:g.branch+1], func(b *syntax.IfBranch) bool { return asksPlatform(b.Cond) })
+			})
 		}
-		return slices.ContainsFunc(branchesAt(n, off), func(g guard) bool {
-			return branchTruth(g.x, g.branch, in.World.Target) != project.Yes &&
-				slices.ContainsFunc(g.x.Branches[:g.branch+1], func(b *syntax.IfBranch) bool { return asksPlatform(b.Cond) })
-		})
+		return false
 	}) {
 		return nil
 	}

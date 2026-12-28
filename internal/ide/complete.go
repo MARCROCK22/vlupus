@@ -1295,10 +1295,11 @@ func (c *completer) reserved(o *sema.Object) bool {
 
 // locals offers the names that are declared around the place.
 func (c *completer) locals(types bool) {
+	late := c.defining()
 	around := func(at int) {
 		if sc := c.in.ScopeAt(at); sc != nil {
 			sc.Visible(at, func(o *sema.Object, t sema.Type) bool {
-				if c.defining(o) {
+				if slices.ContainsFunc(late, func(s syntax.Span) bool { return s.P <= o.Span.P && o.Span.P < s.E }) {
 					return false
 				}
 				if !types || o.Kind.IsType() || c.looping(o) {
@@ -1324,19 +1325,27 @@ func (c *completer) looping(o *sema.Object) bool {
 	})
 }
 
-// defining reports whether the place is in the value that a variable is going to have.
-func (c *completer) defining(o *sema.Object) bool {
-	return slices.ContainsFunc(c.path, func(n syntax.Node) bool {
+// defining returns where the variables are that are going to have the value that the place is in.
+func (c *completer) defining() (names []syntax.Span) {
+	for _, n := range c.path {
+		var value syntax.Expr
 		switch n := n.(type) {
 		case *syntax.DefineStmt:
-			return n.Pos() <= o.Span.Pos() && len(n.Rhs) > 0 && o.Span.Pos() < n.Rhs[0].Pos()
+			if len(n.Rhs) > 0 {
+				value = n.Rhs[0]
+			}
 		case *syntax.Guard:
-			return n.Pos() <= o.Span.Pos() && n.X != nil && o.Span.Pos() < n.X.Pos()
+			value = n.X
 		case *syntax.ForIn:
-			return n.Pos() <= o.Span.Pos() && n.X != nil && o.Span.Pos() < n.X.Pos() && c.off <= n.X.End()
+			if n.X != nil && c.off <= n.X.End() {
+				value = n.X
+			}
 		}
-		return false
-	})
+		if value != nil {
+			names = append(names, syntax.Span{P: int32(n.Pos()), E: int32(value.Pos())})
+		}
+	}
+	return names
 }
 
 // compiled reports whether the place is in what `$if` or `$match` ask.
