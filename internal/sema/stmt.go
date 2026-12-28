@@ -360,6 +360,7 @@ func (c *checker) define(s *syntax.DefineStmt) {
 	case len(s.Rhs) == len(s.Vars):
 		for i, r := range s.Rhs {
 			t := c.exprValued(r, nil)
+			c.lends(r, s.Vars[i].Mut)
 			if p, ok := r.(*syntax.Postfix); ok && (p.Op == syntax.Inc || p.Op == syntax.Dec) && c.info != nil {
 				t = c.record(p, c.info.typeOf(p.X)) // x := i++
 			}
@@ -399,6 +400,29 @@ func (c *checker) define(s *syntax.DefineStmt) {
 		o.used = failed || c.receiving // V does not look at what a select receives
 		if !o.Mut && len(s.Rhs) == len(s.Vars) && c.narrows(s.Rhs[i]) && c.lasting(s.Rhs[i]) {
 			c.conditions = append(c.conditions, condition{o, s.Rhs[i]})
+		}
+	}
+}
+
+// lends reports `&x`, that is kept in a variable, if x is a constant. If the variable can change
+// what it refers to, x has to be `mut`.
+func (c *checker) lends(x syntax.Expr, mut bool) {
+	u, ok := x.(*syntax.Unary)
+	if !ok || u.Op != syntax.Amp || len(c.tparams) > 0 {
+		return
+	}
+	id, ok := bare(u.X).(*syntax.Ident)
+	if !ok {
+		return
+	}
+	name := Plain(id.Name)
+	if o, _ := c.local(name); o != nil {
+		if mut {
+			c.mutable(id, "have a `mut` reference to it")
+		}
+	} else if o := c.lookupQuiet(name); o != nil && o.Kind == ConstObj {
+		if t := c.under(c.typeQuietly(id)); known(t) && elemOf(t) == nil {
+			c.errorf(id, "immutable", "a constant such as `"+name+"` cannot have a reference that is kept")
 		}
 	}
 }
@@ -618,6 +642,9 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 		switch s.Op {
 		case syntax.Assign:
 			c.assign(r, lt, rt, "assignment")
+			if _, ok := s.Lhs[i].(*syntax.Ident); ok {
+				c.lends(r, true)
+			}
 			defer c.rewritten(s.Lhs[i], r, rt, s.End())
 		case syntax.PlusAssign, syntax.MinusAssign, syntax.StarAssign, syntax.SlashAssign, syntax.PercentAssign:
 			c.mustHandle(r, rt)

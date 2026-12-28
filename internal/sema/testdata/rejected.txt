@@ -1391,6 +1391,25 @@ fn main() {
 	l.add() // ERROR `l` is immutable: declare it with `mut` to call `add` on it
 	println(l.len)
 }
+-- mutable_reference.v --
+fn main() {
+	x := 1
+	mut y := 2
+	mut r := &x // ERROR `x` is immutable: declare it with `mut` to have a `mut` reference to it
+	r = &y
+	r = &x // ERROR `x` is immutable: declare it with `mut` to have a `mut` reference to it
+	s := &x
+	println('${r} ${s}')
+}
+-- constant_reference.v --
+const count = 3
+const list = [1, 2]
+
+fn main() {
+	a := &count // ERROR a constant such as `count` cannot have a reference that is kept
+	mut b := &list
+	println('${a} ${b}')
+}
 -- return_voidptr.v --
 struct S {
 	a int
