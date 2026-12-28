@@ -126,6 +126,7 @@ var (
 	word  = regexp.MustCompile(`[A-Za-z_]\w*`)
 	words = regexp.MustCompile("'[^']*'|\"[^\"]*\"|\\w+") // or texts, or numbers
 
+	operand        = regexp.MustCompile(`\(([a-z_]\w*)\)`)
 	attributeWords = regexp.MustCompile(words.String() + `|[;\[]`)
 )
 
@@ -163,7 +164,15 @@ func (t *typist) names(n, parent syntax.Node, out *[]name) {
 			}
 		}
 	case *syntax.Asm:
-		t.skip["words of assembly"] += len(word.FindAllString(n.Text(src), -1))
+		text := n.Text(src)
+		t.skip["a word of assembly"] += len(word.FindAllString(text, -1))
+		for _, at := range operand.FindAllStringSubmatchIndex(text, -1) {
+			if at[0] > strings.IndexByte(text, ';') { // after the instructions
+				t.skip["a word of assembly"]--
+				sp := syntax.Span{P: n.P + int32(at[2]), E: n.P + int32(at[3])}
+				*out = append(*out, name{&syntax.Ident{Span: sp, Name: sp.Text(src)}, n})
+			}
+		}
 	case *syntax.Attr:
 		t.attribute(n, out)
 	}
