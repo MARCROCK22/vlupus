@@ -45,27 +45,28 @@ func open(root, shard string) (*corpus, error) {
 	return c, err
 }
 
-// share divides the files by how much work they are, those of a folder as well.
-func (c *corpus) share(work func(path string) int) {
-	type job struct {
-		path string
-		work int
+// share returns the jobs of this part when they are divided by how much work each one is.
+func share[T any](c *corpus, jobs []T, work func(T) int) (own []T) {
+	type job struct{ n, work int }
+	list := make([]job, len(jobs))
+	for i, j := range jobs {
+		list[i] = job{i, work(j)}
 	}
-	jobs := make([]job, len(c.all))
-	for i, p := range c.all {
-		jobs[i] = job{p, work(p)}
-	}
-	slices.SortStableFunc(jobs, func(a, b job) int { return b.work - a.work })
+	slices.SortStableFunc(list, func(a, b job) int { return b.work - a.work })
 	load := make([]int, c.parts)
-	c.files = nil
-	for _, j := range jobs {
+	var mine []int
+	for _, j := range list {
 		least := slices.Index(load, slices.Min(load))
 		load[least] += j.work
 		if least == c.part-1 {
-			c.files = append(c.files, j.path)
+			mine = append(mine, j.n)
 		}
 	}
-	slices.Sort(c.files)
+	slices.Sort(mine)
+	for _, n := range mine {
+		own = append(own, jobs[n])
+	}
+	return own
 }
 
 func (c *corpus) rel(path string) string {

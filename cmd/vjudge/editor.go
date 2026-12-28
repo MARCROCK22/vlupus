@@ -31,6 +31,7 @@ type editor struct {
 
 	writing sync.Mutex
 	in      *bufio.Writer // which wait and problems flush
+	pipe    io.Closer     // where it goes
 
 	mu      sync.Mutex
 	cond    sync.Cond
@@ -111,7 +112,7 @@ func start(program string, c *corpus, r *report) (*editor, error) {
 	if err != nil {
 		return nil, err
 	}
-	e.in = bufio.NewWriterSize(in, 1<<18)
+	e.in, e.pipe = bufio.NewWriterSize(in, 1<<18), in
 	if err := e.cmd.Start(); err != nil {
 		return nil, err
 	}
@@ -404,6 +405,25 @@ func (e *editor) compare(what, place string, raw json.RawMessage, want any) bool
 	return false
 }
 
+// settled waits until the diagnostics of a version of a file are what they should be, when
+// other files may change them. The server only sends them again if they are others.
+func (e *editor) settled(path string, version int32, want any) error {
+	uri := uriOf(path)
+	if _, err := e.problems(uri, version); err != nil {
+		return err
+	}
+	last := ""
+	for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(time.Millisecond) {
+		list := e.history(uri)
+		if last = same(encode(list[len(list)-1].Diagnostics), want); last == "" {
+			e.r.ok("diagnostics", 1)
+			return nil
+		}
+	}
+	e.r.bad("diagnostics", e.c.rel(path), "%s %s", last, e.after)
+	return nil
+}
+
 // attempt returns what f does, or an error if it fails.
 func attempt(f func() any) (v any) {
 	defer func() {
@@ -470,10 +490,17 @@ func (e *editor) end() {
 	if err := e.cmd.Wait(); err != nil {
 		e.r.bad("the server ended badly", "", "%v: %s", err, tail(e.log.String()))
 	}
-	if log := e.log.String(); strings.Contains(log, "panic") || strings.Contains(log, "DATA RACE") {
-		i := max(0, strings.Index(log, "panic"))
-		e.r.bad("the server failed inside", "", "%s", log[i:min(len(log), i+3000)])
-	}
+	e.sound()
 	fmt.Printf("the server worked for %v\n", (e.cmd.ProcessState.UserTime() + e.cmd.ProcessState.SystemTime()).Round(time.Second))
 	e.r.ok("sessions that ended well", 1)
+}
+
+// sound makes sure that the log of the program has nothing about failures.
+func (e *editor) sound() {
+	log := e.log.String()
+	for _, what := range []string{"panic", "DATA RACE", "fatal error"} {
+		if i := strings.Index(log, what); i >= 0 {
+			e.r.bad("the server failed inside", what, "%s", log[i:min(len(log), i+4000)])
+		}
+	}
 }

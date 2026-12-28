@@ -66,32 +66,51 @@ type slow struct {
 }
 
 func session(c *corpus, r *report) error {
+	var units []unit
+	for _, path := range c.all {
+		parts := unit{path, 0, 1}.work()/20_000 + 1
+		for i := range parts {
+			units = append(units, unit{path, i, parts})
+		}
+	}
+	units = share(c, units, unit.work)
+	c.files = nil
+	for _, u := range units {
+		if u.part == 0 {
+			c.files = append(c.files, u.path)
+		}
+	}
+	base := make(chan *cache.Snapshot, 1)
+	go func() { base <- newBase(c) }()
 	program, err := build()
 	if err != nil {
 		return err
 	}
-	c.share(sizeOf)
 	e, err := start(program, c, r)
 	if err != nil {
 		return err
 	}
-	s := &asker{c: c, r: r, e: e, base: newBase(c), roots: []string{c.root}, slow: map[string][]slow{}}
-	for files := c.files; len(files) > 0; {
+	s := &asker{c: c, r: r, e: e, base: <-base, roots: []string{c.root}, slow: map[string][]slow{}}
+	fmt.Printf("%v: ready\n", time.Since(began).Round(time.Second))
+	for len(units) > 0 {
 		n, size := 0, 0
-		for n < min(len(files), filesAtOnce) && size < bytesAtOnce {
-			size += sizeOf(files[n])
+		for n < min(len(units), filesAtOnce) && size < bytesAtOnce {
+			size += sizeOf(units[n].path)
 			n++
 		}
-		if err := s.batch(files[:n]); err != nil {
-			r.skip("files after the server stopped", len(files))
+		if err := s.batch(units[:n]); err != nil {
+			r.skip("files after the server stopped", len(units))
 			break
 		}
 		now, _ := e.memory()
 		fmt.Printf("%v: %d files, %d MB\n", time.Since(began).Round(time.Second), n, now)
-		files = files[n:]
+		units = units[n:]
 	}
 	now, peak := e.memory()
 	fmt.Printf("memory of the server: %d MB at the end, %d MB at most\n", now, peak)
+	if err := s.growth(c.files[:min(len(c.files), filesAtOnce)]); err != nil {
+		return nil
+	}
 	for _, method := range slices.Sorted(maps.Keys(s.slow)) {
 		for i, x := range s.slow[method] {
 			if i < 3 {
@@ -104,6 +123,19 @@ func session(c *corpus, r *report) error {
 }
 
 var began = time.Now()
+
+// unit is a file, or a part of the names of one that is long: who asks about a name in a
+// long file has to look at all of it.
+type unit struct {
+	path        string
+	part, parts int
+}
+
+// work is about how many milliseconds a unit takes.
+func (u unit) work() int {
+	size := sizeOf(u.path)
+	return (30 + size/1000*size/1000*65/1000) / u.parts
+}
 
 func sizeOf(path string) int {
 	st, err := os.Stat(path)
@@ -120,11 +152,49 @@ func newBase(c *corpus) *cache.Snapshot {
 	return base
 }
 
+// growth opens the same files again and again, and edits them. What the server takes for
+// that has to be the same after a few times.
+func (s *asker) growth(paths []string) error {
+	const rounds = 16
+	var took []int
+	for range rounds {
+		for _, path := range paths {
+			src := s.base.File(path).Text()
+			s.e.open(uriOf(path), src, 1)
+			end := newPage(src).position(len(src))
+			s.e.tell("textDocument/didChange", map[string]any{
+				"textDocument":   map[string]any{"uri": uriOf(path), "version": 2},
+				"contentChanges": []any{map[string]any{"range": lsp.Range{Start: end, End: end}, "text": "\n// more\n"}},
+			})
+		}
+		for _, path := range paths {
+			if _, err := s.e.problems(uriOf(path), 2); err != nil {
+				return err
+			}
+		}
+		for _, path := range paths {
+			s.e.close(uriOf(path))
+		}
+		now, _ := s.e.memory()
+		took = append(took, now)
+	}
+	before, after := slices.Max(took[:rounds/2]), slices.Max(took[rounds/2:])
+	fmt.Printf("memory after opening the same files again: %d MB\n", took)
+	if after > before*5/4+50 {
+		s.r.bad("the memory grows", "", "from %d to %d MB", before, after)
+	} else {
+		s.r.ok("sessions whose memory does not grow", 1)
+	}
+	return nil
+}
+
 // batch opens some files, asks all about them and closes them.
-func (s *asker) batch(paths []string) error {
+func (s *asker) batch(units []unit) error {
 	a := &answers{snap: s.base.Aside(), roots: s.roots, open: map[string]int32{}}
-	for _, path := range paths {
-		a.open[path] = 1
+	var paths []string
+	for _, u := range units {
+		a.open[u.path] = 1
+		paths = append(paths, u.path)
 	}
 	for _, path := range paths {
 		s.e.open(uriOf(path), a.snap.File(path).Text(), 1)
@@ -136,8 +206,11 @@ func (s *asker) batch(paths []string) error {
 		}
 		s.e.compare("diagnostics", s.c.rel(path), encode(got), attempt(func() any { return a.problems(path) }))
 	}
-	for _, path := range paths {
-		if err := s.whole(a, path); err != nil {
+	for _, u := range units {
+		if u.part > 0 {
+			continue
+		}
+		if err := s.whole(a, u.path); err != nil {
 			return err
 		}
 	}
@@ -146,9 +219,10 @@ func (s *asker) batch(paths []string) error {
 		names []syntax.Span
 	}
 	var parts []part
-	for _, path := range paths {
-		for list := range slices.Chunk(names(a.snap.File(path).Unit().File), namesAtOnce) {
-			parts = append(parts, part{path, list})
+	for _, u := range units {
+		list := names(a.snap.File(u.path).Unit().File)
+		for list := range slices.Chunk(list[len(list)*u.part/u.parts:len(list)*(u.part+1)/u.parts], namesAtOnce) {
+			parts = append(parts, part{u.path, list})
 		}
 	}
 	failed := make(chan error, len(parts))

@@ -19,11 +19,11 @@ import (
 // change the server has to say what one does that opens that text for the first time.
 func init() {
 	tracks["session-edits"] = func(c *corpus, r *report) error {
-		c.share(func(path string) int { return 30*sizeOf(path) + 1<<17 })
+		c.files = share(c, c.all, func(path string) int { return 30*sizeOf(path) + 1<<17 })
 		return typists(c, r, (*typist).everyFunction)
 	}
 	tracks["session-breaks"] = func(c *corpus, r *report) error {
-		c.share(func(path string) int { return sizeOf(path) + 20_000 })
+		c.files = share(c, c.all, func(path string) int { return sizeOf(path) + 20_000 })
 		return typists(c, r, (*typist).breaks)
 	}
 }
