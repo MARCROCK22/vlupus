@@ -683,3 +683,33 @@ func TestHover(t *testing.T) {
 		})
 	}
 }
+
+func TestHoverDocs(t *testing.T) {
+	for name, tt := range map[string]struct{ above, after, want string }{
+		"lines":                  {"// it is x\n// and more", "", "it is x\nand more"},
+		"after an empty line":    {"// about another\n\n// it is x", "", "it is x"},
+		"above attributes":       {"// it is x\n@[deprecated]\n@[export: 'x']", "", "it is x"},
+		"beside":                 {"", " // it is x", "it is x"},
+		"a block":                {"/* it is x */", "", "it is x"},
+		"a block with stars":     {"/**\n * it is x:\n *   - one\n *\n * two\n */", "", "it is x:\n  - one\n\ntwo"},
+		"a block without stars":  {"/*\n\tit is x:\n\t* one\n\t\ttwo\n*/", "", "it is x:\none\n\ttwo"},
+		"a heading above":        {"/*\n-- Tools --\n*/\n// it is x", "", "it is x"},
+		"lines above a block":    {"// it is x\n/*\nand more\n*/", "", "it is x\nand more"},
+		"only a heading":         {"/*********\n* Tools\n*********/", "", ""},
+		"code that has no end":   {"// it is x\n// ```v\n// x()", "", "it is x\n```v\nx()\n```"},
+		"code that has its end":  {"// ```v\n// x()\n// ```\n// it is x", "", "```v\nx()\n```\nit is x"},
+		"the comment of another": {"const y = 1 // it is y", "", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			src := "module main\n\n" + tt.above + "\nfn x() {}" + tt.after + "\n"
+			path := filepath.Join(vtest.Write(t, "-- main.v --\n"+src), "main.v")
+			h := ide.Hover(cache.New(vtest.Config()), path, strings.Index(src, "fn x")+3)
+			if h == nil {
+				t.Fatal("no hover")
+			}
+			if h.Doc != tt.want {
+				t.Errorf("got %q, want %q", h.Doc, tt.want)
+			}
+		})
+	}
+}
