@@ -630,7 +630,7 @@ func (j *fixing) repair(x *round) {
 			continue
 		}
 		for n, a := range actions {
-			t := &trial{what: "fixes, " + d.kind + ": " + generalize(a.Title), where: where, note: p.Msg + ": " + a.Title, path: x.path, damage: d.edits, edits: map[string][]ide.Edit{}, first: n == 0, partial: p.Severity != sema.Error, unused: unused}
+			t := &trial{what: "fixes, " + d.kind + ": " + generalize(a.Title), where: where, note: p.Msg + ": " + a.Title, path: x.path, damage: d.edits, at: sort.Search(len(src), func(off int) bool { return moved(off) >= p.Span.Pos() }), edits: map[string][]ide.Edit{}, first: n == 0, partial: p.Severity != sema.Error, unused: unused}
 			var here []ide.Edit
 			var others []string // the functions that are not called as before
 			for f, list := range a.Edits {

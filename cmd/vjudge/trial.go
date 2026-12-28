@@ -32,6 +32,7 @@ type trial struct {
 	path              string                // where fn is
 	partial           bool                  // V has something against it, but less than against damage
 	damage            []ide.Edit
+	at                int      // the place of the problem, in the code as it is
 	unused            int      // the line of an import that nothing uses with the damage, for the server
 	agreed            bool     // V says that nothing uses it either
 	says              string   // what V has against it
@@ -292,6 +293,7 @@ func (t *tester) all(list []*trial) {
 // still says too is not the fault of the change.
 func (t *tester) compare(x *trial) {
 	var says [2][]string
+	seen := false // V says something in the line of the problem
 	for i, edits := range []map[string][]ide.Edit{{x.path: x.damage}, x.edits} {
 		files := map[string]string{}
 		for path := range x.edits { // even if there is no damage, so that the control is in the same file
@@ -308,7 +310,11 @@ func (t *tester) compare(x *trial) {
 			return
 		}
 		left := map[string]bool{}
-		if i > 0 {
+		if i == 0 {
+			broken, moved := changed(t.s.File(x.path).Text(), x.damage)
+			line := strings.Count(broken[:min(moved(x.at), len(broken))], "\n") + 1
+			seen = slices.ContainsFunc(found, func(e said) bool { return e.File == t.v.in(t.c, x.path) && e.Line == line })
+		} else {
 			s := t.s.WithEdits(files)
 			for path := range files {
 				for _, d := range ide.Diagnostics(s, path) {
@@ -324,8 +330,8 @@ func (t *tester) compare(x *trial) {
 			}
 		}
 	}
-	if x.says = worse(says[0], says[1]); x.unused > 0 && strings.HasPrefix(x.says, same) {
-		x.says, x.skip = "", "V has something else against the program, and does not say what it does not use"
+	if x.says = worse(says[0], says[1]); strings.HasPrefix(x.says, same) && !seen {
+		x.says, x.skip = "", "V says nothing of this problem, but of others that the damage causes"
 	}
 }
 
