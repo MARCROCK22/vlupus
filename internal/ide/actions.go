@@ -675,7 +675,11 @@ func (x *fixer) unhandled() {
 	end := e.End()
 	one := func(text string) changes { return changes{x.file.Path: {insert(end, text)}} }
 	if !in.deferred && !x.offer("Propagate it with `"+sign+"`", true, strict, one(sign)) {
-		x.offerFallible(in, sign, one(sign))
+		with := one(sign)
+		if sign == "?" && x.returned(e) { // which passes the option on by itself
+			with = nil
+		}
+		x.offerFallible(in, sign, with)
 	}
 	if x.target.Severity == sema.Warning {
 		x.offer("Ignore it with `or {}`", false, strict, one(" or {}"))
@@ -683,6 +687,14 @@ func (x *fixer) unhandled() {
 	for _, block := range blocks(in, sign) {
 		x.offer("Handle it with `"+block+"`", false, strict, one(" "+block))
 	}
+}
+
+// returned reports whether e is all that a statement returns.
+func (x *fixer) returned(e syntax.Expr) bool {
+	return slices.ContainsFunc(x.in.Unit.File.PathTo(e.Pos()), func(n syntax.Node) bool {
+		r, ok := n.(*syntax.Return)
+		return ok && len(r.Results) == 1 && r.Results[0] == e
+	})
 }
 
 // blocks lists the ways to handle the lack of a value.

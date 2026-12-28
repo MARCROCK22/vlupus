@@ -902,10 +902,15 @@ fn f() ?(int, int) {
 	return 1, 2
 }
 
+fn g() ?(int, int) {
+	return f()? // ERROR `return f()` passes the option on without `?`
+}
+
 fn main() {
 	a, b := f() // ERROR `f()` returns `?(int, int)`: handle the error with an `or {}` block, or propagate it with `?`
 	mut c, mut d := f()?
 	c, d = f() // ERROR `f()` returns `?(int, int)`: handle the error with an `or {}` block, or propagate it with `?`
+	g()?
 	println(a + b + c + d)
 }
 -- match_result.v --

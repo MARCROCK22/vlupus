@@ -518,6 +518,7 @@ func (c *checker) returnStmt(s *syntax.Return) {
 	if tup, ok := inner.(*Tuple); ok {
 		if len(s.Results) == 1 {
 			t := c.exprValued(s.Results[0], ret)
+			c.returned(s.Results[0], ret)
 			c.assignReturn(s.Results[0], ret, t)
 			return
 		}
@@ -536,19 +537,7 @@ func (c *checker) returnStmt(s *syntax.Return) {
 	}
 	for _, r := range s.Results {
 		t := c.exprValued(r, ret)
-		if p, ok := r.(*syntax.Postfix); ok && p.Op == syntax.Question && c.info != nil && len(c.tparams) == 0 {
-			from := c.option(c.info.typeOf(p.X))
-			switch x := p.X.(type) {
-			case *syntax.Call:
-				if isOption(from) && isOption(c.option(ret)) && c.assignable(ret, from) {
-					c.errorf(syntax.Span{P: int32(p.End() - 1), E: int32(p.End())}, "propagate", "`return "+calleeName(x)+"()` passes the option on without `?`")
-				}
-			case *syntax.Ident: // V only looks at these here
-				if isOption(from) && !isOption(c.option(ret)) {
-					c.cannotPropagate(p, from)
-				}
-			}
-		}
+		c.returned(r, ret)
 		if len(s.Results) == 1 {
 			c.assignReturn(r, ret, t)
 		}
@@ -558,6 +547,28 @@ func (c *checker) returnStmt(s *syntax.Return) {
 			c.errorf(s, "return", "`"+c.fn.name+"` does not return a value")
 		} else {
 			c.errorf(s, "count", "expected 1 value, got "+strconv.Itoa(len(s.Results)))
+		}
+	}
+}
+
+// returned reports a `?` that V refuses right after a `return`.
+func (c *checker) returned(x syntax.Expr, ret Type) {
+	p, ok := x.(*syntax.Postfix)
+	if !ok || p.Op != syntax.Question || c.info == nil || len(c.tparams) > 0 {
+		return
+	}
+	from := c.option(c.info.typeOf(p.X))
+	if !isOption(from) {
+		return
+	}
+	switch x := p.X.(type) {
+	case *syntax.Call:
+		if isOption(c.option(ret)) && c.assignable(ret, from) {
+			c.errorf(syntax.Span{P: int32(p.End() - 1), E: int32(p.End())}, "propagate", "`return "+calleeName(x)+"()` passes the option on without `?`")
+		}
+	case *syntax.Ident: // V only looks at these here
+		if !isOption(c.option(ret)) {
+			c.cannotPropagate(p, from)
 		}
 	}
 }

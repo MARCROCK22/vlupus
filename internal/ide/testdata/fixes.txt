@@ -285,6 +285,33 @@ main.v
 -	match e() {
 +	match e() or { return } {
 
+=== option that is returned
+-- main.v --
+module main
+
+fn f() ?int {
+	return none
+}
+
+fn g() int {
+	return f()
+}
+
+fn main() {
+	println(g())
+}
+-- fixes --
+* Make `g` return `?int` (and 1 more change)
+main.v
+-fn g() int {
++fn g() ?int {
+-	println(g())
++	println(g()?)
+* Handle it with `or { panic('no value') }`
+main.v
+-	return f()
++	return f() or { panic('no value') }
+
 === import cycle
 -- v.mod --
 Module { name: 'app' }
