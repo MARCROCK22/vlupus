@@ -1,0 +1,392 @@
+// Command answers asks V for the hover and the definition of every name of its own code.
+// It checks each file as part of the program or module it belongs to, for a platform that
+// builds it, with the compiler that patch.sh makes.
+//
+//	answers [-shard 1/4] [-out folder] vroot
+//
+// ../answers.go reads what it writes.
+package main
+
+import (
+	"bufio"
+	"cmp"
+	"compress/gzip"
+	"context"
+	"flag"
+	"fmt"
+	"io/fs"
+	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"slices"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/MARCROCK22/vlupus/internal/project"
+	"github.com/MARCROCK22/vlupus/internal/syntax"
+)
+
+// program is something to check: a folder or a file, and what to ask about in it.
+type program struct {
+	path  string
+	flags []string
+	files []string
+	size  int
+}
+
+// source is what is known of a file before checking it.
+type source struct {
+	path, text string
+	module     string
+	main       bool
+	flags      []string // that its name or its comments ask for
+}
+
+var (
+	mainFn     = regexp.MustCompile(`(?m)^\s*(pub )?fn main\s*\(`)
+	vtestFlags = regexp.MustCompile(`(?m)^// vtest vflags:(.*)`)
+	vtestBuild = regexp.MustCompile(`(?m)^// vtest build:([^/\n]*)`)
+)
+
+func read(path string) *source {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		panic(err)
+	}
+	s := &source{path: path, text: string(b), module: "main"}
+	s.main = mainFn.MatchString(s.text)
+	if m := syntax.Parse(s.text).Module; m != nil {
+		s.module = m.Name.Name
+	}
+	name := filepath.Base(path)
+	host := project.Target{OS: "linux", Arch: "amd64"}
+	t := host.For(name)
+	if m := vtestBuild.FindStringSubmatch(s.text); m != nil && t == host {
+		for _, os := range []string{"macos", "windows"} {
+			if strings.Contains(m[1], os) && !strings.Contains(m[1], "!") && !strings.Contains(m[1], "linux") {
+				t.OS = os
+			}
+		}
+		if t.OS == "macos" && strings.Contains(m[1], "arm64") {
+			t.Arch = "arm64"
+		}
+	}
+	if t.OS != host.OS {
+		s.flags = append(s.flags, "-os", t.OS)
+	}
+	if t.Arch != host.Arch {
+		s.flags = append(s.flags, "-arch", t.Arch)
+	}
+	if t.Define != "" {
+		s.flags = append(s.flags, "-d", t.Define)
+	}
+	switch {
+	case strings.Contains(name, ".js."):
+		s.flags = append(s.flags, "-b", "js")
+	case strings.Contains(name, ".wasm."):
+		s.flags = append(s.flags, "-b", "wasm")
+	}
+	for _, m := range vtestFlags.FindAllStringSubmatch(s.text, -1) {
+		s.flags = append(s.flags, strings.Fields(m[1])...)
+	}
+	if strings.Contains(s.text, "__global") {
+		s.flags = append(s.flags, "-enable-globals")
+	}
+	return s
+}
+
+// plan tells which programs there are in a folder with these files.
+func plan(dir string, files []string) []*program {
+	var out []*program
+	alone := func(s *source) {
+		out = append(out, &program{s.path, s.flags, []string{s.path}, len(s.text)})
+	}
+	var parts []*source
+	mains := 0
+	for _, p := range files {
+		s := read(p)
+		if project.IsTest(filepath.Base(p)) || strings.HasSuffix(p, ".vsh") {
+			alone(s)
+			continue
+		}
+		parts = append(parts, s)
+		if s.main {
+			mains++
+		}
+	}
+	// Files that each have a main, or are scripts, are programs of their own.
+	byFlags := map[string]*program{}
+	for _, s := range parts {
+		if s.module == "main" && (mains > 1 || mains == 0) {
+			alone(s)
+			continue
+		}
+		k := strings.Join(s.flags, " ")
+		if byFlags[k] == nil {
+			byFlags[k] = &program{path: dir, flags: s.flags}
+			out = append(out, byFlags[k])
+		}
+		byFlags[k].files = append(byFlags[k].files, s.path)
+		byFlags[k].size += len(s.text)
+	}
+	// So that no check has too many answers in memory.
+	const most = 1 << 20
+	for n := 0; n < len(out); n++ {
+		p := out[n]
+		if p.size <= most {
+			continue
+		}
+		rest, size := *p, 0
+		for i, f := range p.files {
+			st, _ := os.Stat(f)
+			if size > 0 && size+int(st.Size()) > most {
+				rest.files, rest.size = p.files[i:], p.size-size
+				p.files, p.size = p.files[:i], size
+				out = append(out, &rest)
+				break
+			}
+			size += int(st.Size())
+		}
+	}
+	return out
+}
+
+func main() {
+	shard := flag.String("shard", "1/1", "which part of the programs to check, and of how many")
+	out := flag.String("out", ".", "folder for the answers")
+	only := flag.Duration("for", time.Hour, "do not begin to check any program after this time")
+	flag.Parse()
+	root := project.OnDisk(flag.Arg(0))
+	var part, parts int
+	if _, err := fmt.Sscanf(*shard, "%d/%d", &part, &parts); err != nil || part < 1 || part > parts {
+		fmt.Fprintln(os.Stderr, "bad -shard")
+		os.Exit(2)
+	}
+	dirs := map[string][]string{}
+	filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if ext := filepath.Ext(p); err == nil && !d.IsDir() && (ext == ".v" || ext == ".vsh") {
+			dirs[filepath.Dir(p)] = append(dirs[filepath.Dir(p)], p)
+		}
+		return err
+	})
+	var all []*program
+	for _, dir := range slices.Sorted(maps.Keys(dirs)) {
+		all = append(all, plan(dir, dirs[dir])...)
+	}
+	slices.SortStableFunc(all, func(a, b *program) int { return cmp.Compare(b.size, a.size) })
+	load := make([]int, parts) // the largest first, each to who has less to do
+	var mine []*program
+	for _, p := range all {
+		i := slices.Index(load, slices.Min(load))
+		load[i] += 200_000 + p.size
+		if i == part-1 {
+			mine = append(mine, p)
+		}
+	}
+
+	f, err := os.Create(filepath.Join(*out, fmt.Sprintf("answers-%d.tsv.gz", part)))
+	if err != nil {
+		panic(err)
+	}
+	a := &asker{root: root, out: gzip.NewWriter(f), room: room}
+	a.free = sync.NewCond(&a.mu)
+	work := make(chan *program)
+	var wg sync.WaitGroup
+	start := time.Now()
+	for range runtime.GOMAXPROCS(0) {
+		wg.Go(func() {
+			for p := range work {
+				a.ask(p)
+			}
+		})
+	}
+	for _, p := range mine {
+		if time.Since(start) > *only {
+			fmt.Println("no time for", a.rel(p.path))
+			continue
+		}
+		work <- p
+	}
+	close(work)
+	wg.Wait()
+	a.out.Close()
+	f.Close()
+	slices.Sort(a.status)
+	os.WriteFile(filepath.Join(*out, fmt.Sprintf("status-%d.tsv", part)), []byte(strings.Join(a.status, "")), 0o644)
+	fmt.Printf("%d of %d programs in %v; files: %d answered, %d not; names: %d, %d with definition, %d with hover\n",
+		len(mine), len(all), time.Since(start).Round(time.Second), a.done, a.failed, a.names, a.defs, a.hovers)
+	slices.SortFunc(a.slow, func(x, y string) int { return cmp.Compare(y, x) })
+	fmt.Println(strings.Join(a.slow[:min(len(a.slow), 40)], "\n"))
+}
+
+// room is how much code may be asked about at once: V keeps in memory all that it makes.
+const room = 1_500_000
+
+type asker struct {
+	root string
+	out  *gzip.Writer
+
+	mu                                sync.Mutex
+	free                              *sync.Cond
+	room                              int
+	status                            []string // of each file: path, program, flags, names, definitions, hovers, why not
+	slow                              []string
+	done, failed, names, defs, hovers int
+}
+
+func (a *asker) rel(p string) string {
+	if r, ok := strings.CutPrefix(p, a.root+"/"); ok {
+		return r
+	}
+	return p
+}
+
+// ask checks a program, and what it does not build in other ways.
+func (a *asker) ask(p *program) {
+	left := p.files
+	why := ""
+	for _, way := range ways(p) {
+		if len(left) == 0 {
+			return
+		}
+		way.files, way.size = left, p.size
+		answered, err := a.run(way)
+		if why == "" || err != "" && len(answered) == 0 {
+			why = cmp.Or(why, err)
+		}
+		left = slices.DeleteFunc(slices.Clone(left), func(f string) bool { return answered[f] })
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, f := range left {
+		a.failed++
+		a.status = append(a.status, fmt.Sprintf("%s\t%s\t%s\t0\t0\t0\t%s\n", a.rel(f), a.rel(p.path), strings.Join(p.flags, " "), cmp.Or(why, "V does not build it")))
+	}
+}
+
+func ways(p *program) []*program {
+	out := []*program{p}
+	add := func(path string, flags ...string) {
+		out = append(out, &program{path: path, flags: append(slices.Clone(p.flags), flags...)})
+	}
+	if !slices.Contains(p.flags, "-os") {
+		add(p.path, "-os", "macos")
+		add(p.path, "-os", "windows")
+	}
+	if len(p.files) == 1 && p.path != p.files[0] {
+		add(p.files[0])
+	}
+	if !slices.Contains(p.flags, "-enable-globals") {
+		add(p.path, "-enable-globals")
+	}
+	if !slices.Contains(p.flags, "-b") {
+		add(p.path, "-b", "js")
+	}
+	return out
+}
+
+// run asks V about the files of p and returns those that it answered about.
+func (a *asker) run(p *program) (map[string]bool, string) {
+	need := min(p.size+100_000, room)
+	a.mu.Lock()
+	for a.room < need {
+		a.free.Wait()
+	}
+	a.room -= need
+	a.mu.Unlock()
+	defer func() {
+		a.mu.Lock()
+		a.room += need
+		a.mu.Unlock()
+		a.free.Broadcast()
+	}()
+	start := time.Now()
+	dir, err := os.MkdirTemp("", "ask")
+	if err != nil {
+		panic(err)
+	}
+	defer os.RemoveAll(dir)
+	list, answers := filepath.Join(dir, "files"), filepath.Join(dir, "answers")
+	os.WriteFile(list, []byte(strings.Join(p.files, "\n")), 0o644)
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+	defer cancel()
+	args := append(slices.Clone(p.flags), "-check", "-nocache", "-no-parallel", "-nocolor", "-line-info", "x.v:1:ih^0", p.path)
+	cmd := exec.CommandContext(ctx, filepath.Join(a.root, "v_ask"), args...)
+	cmd.Dir = a.root
+	cmd.Env = append(os.Environ(), "VFLAGS=", "V_ASK="+list, "V_ANSWERS="+answers, "VTMP="+dir)
+	output, err := cmd.CombinedOutput()
+	why := ""
+	if err != nil {
+		why = "exit " + err.Error() + ": " + firstError(string(output))
+	}
+	got := map[string]bool{}
+	f, err := os.Open(answers)
+	if err != nil {
+		return got, cmp.Or(why, "no answers: "+firstError(string(output)))
+	}
+	defer f.Close()
+
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	used, _ := cmd.ProcessState.SysUsage().(*syscall.Rusage)
+	a.slow = append(a.slow, fmt.Sprintf("%7.1fs %5d MB %s %v (%d files, %d kB)", time.Since(start).Seconds(), used.Maxrss>>10, a.rel(p.path), p.flags, len(p.files), p.size>>10))
+	var block []string
+	path, names, defs, hovers := "", 0, 0, 0
+	r := bufio.NewReaderSize(f, 1<<20)
+	for {
+		line, err := r.ReadString('\n')
+		if err != nil {
+			break
+		}
+		if s, ok := strings.CutPrefix(line, "F\t"); ok {
+			path = strings.TrimSuffix(s, "\n")
+			block, names, defs, hovers = nil, 0, 0, 0
+			continue
+		}
+		if line == "E\n" { // the whole file is there
+			got[path] = true
+			fmt.Fprintf(a.out, "F\t%s\t%s\t%s\n", a.rel(path), a.rel(p.path), strings.Join(p.flags, " "))
+			for _, l := range block {
+				a.out.Write([]byte(l))
+			}
+			a.done++
+			a.names += names
+			a.defs += defs
+			a.hovers += hovers
+			a.status = append(a.status, fmt.Sprintf("%s\t%s\t%s\t%d\t%d\t%d\t\n", a.rel(path), a.rel(p.path), strings.Join(p.flags, " "), names, defs, hovers))
+			continue
+		}
+		f := strings.SplitN(line, "\t", 4)
+		names++
+		if f[2] != "" {
+			defs++
+			if s, ok := strings.CutPrefix(f[2], path+":"); ok {
+				f[2] = ":" + s
+			}
+			f[2] = a.rel(f[2])
+		}
+		if f[3] != "\n" {
+			hovers++
+		}
+		block = append(block, strings.Join(f, "\t"))
+	}
+	return got, why
+}
+
+// firstError is the first line of the output of V that tells what is wrong.
+func firstError(output string) string {
+	first := ""
+	for line := range strings.Lines(output) {
+		line = strings.ReplaceAll(strings.TrimSpace(line), "\t", " ")
+		if strings.Contains(line, "error") || strings.Contains(line, "panic") {
+			return line
+		}
+		first = cmp.Or(first, line)
+	}
+	return first
+}
