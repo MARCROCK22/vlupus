@@ -43,7 +43,7 @@ type Symbol struct {
 func Symbols(f *cache.File) []Symbol {
 	u, now := f.Base()
 	list := symbols(u.File.Src, u.File.Decls)
-	if u.File.Src != f.Src {
+	if now != nil {
 		move(list, now)
 	}
 	return list
@@ -183,7 +183,7 @@ type outline struct {
 
 func outlineOf(f *cache.File) *outline {
 	return f.Outline(func(u *sema.Unit) any {
-		names := symbols(f.Src, u.File.Decls)
+		names := symbols(f.Text(), u.File.Decls)
 		for i := range names {
 			names[i].Detail, names[i].Children = "", nil
 		}
@@ -252,8 +252,8 @@ func Folds(f *cache.File) []Fold {
 	}
 	for i := 0; i < len(file.Comments()); {
 		j := i
-		for j+1 < len(file.Comments()) && strings.TrimSpace(f.Src[file.Comments()[j].End:file.Comments()[j+1].Pos]) == "" &&
-			strings.Count(f.Src[file.Comments()[j].End:file.Comments()[j+1].Pos], "\n") <= 1 {
+		for j+1 < len(file.Comments()) && strings.TrimSpace(f.Text()[file.Comments()[j].End:file.Comments()[j+1].Pos]) == "" &&
+			strings.Count(f.Text()[file.Comments()[j].End:file.Comments()[j+1].Pos], "\n") <= 1 {
 			j++
 		}
 		add(int(file.Comments()[i].Pos), int(file.Comments()[j].End), "comment")
@@ -288,35 +288,47 @@ var (
 	TokenModifiers = []string{"declaration", "readonly", "defaultLibrary"}
 )
 
-// Tokens lists the names of a file that were resolved.
-func Tokens(s *cache.Snapshot, path string) []Token {
-	in, _ := s.Look(path, 0)
-	if in == nil {
-		return nil
-	}
-	var out []Token
-	last := int32(-1)
-	s.Uses(path, "", func(uses []sema.Use, by int32) {
-		out = slices.Grow(out, len(uses))
-		for i := range uses {
-			u := &uses[i]
-			at := syntax.Span{P: u.Span.P + by, E: u.Span.E + by}
-			if u.Obj == nil || at.P < last || at.E <= at.P {
-				continue
-			}
-			t := Token{Span: at}
-			t.Type, t.Mods = looks(u.Obj)
-			if u.Def {
-				t.Mods |= 1
-			}
-			if u.Obj.Pkg != nil && u.Obj.Pkg == in.World.Builtin {
-				t.Mods |= 4
-			}
-			last = at.E
+// Tokens lists the names of a file by position, with what they stand for.
+func Tokens(s *cache.Snapshot, path string) (out []Token) {
+	TokensOf(s, path, func(n *cache.Names, tokens func() []Token) {
+		for _, t := range tokens() {
+			t.Span.P, t.Span.E = t.Span.P+n.By, t.Span.E+n.By
 			out = append(out, t)
 		}
 	})
 	return out
+}
+
+// TokensOf calls f with a function that lists the tokens of each declaration of a file.
+// They are where its names say.
+func TokensOf(s *cache.Snapshot, path string, f func(n *cache.Names, tokens func() []Token)) {
+	in, _ := s.Look(path, 0)
+	if in == nil {
+		return
+	}
+	s.Uses(path, "", func(n *cache.Names) {
+		f(n, func() []Token {
+			out := make([]Token, 0, len(n.Uses))
+			last := int32(-1)
+			for i := range n.Uses {
+				u := &n.Uses[i]
+				if u.Obj == nil || u.Span.P < last || u.Span.E <= u.Span.P {
+					continue
+				}
+				t := Token{Span: u.Span}
+				t.Type, t.Mods = looks(u.Obj)
+				if u.Def {
+					t.Mods |= 1
+				}
+				if u.Obj.Pkg != nil && u.Obj.Pkg == in.World.Builtin {
+					t.Mods |= 4
+				}
+				last = t.Span.E
+				out = append(out, t)
+			}
+			return out
+		})
+	})
 }
 
 // looks returns the color of what a name stands for.

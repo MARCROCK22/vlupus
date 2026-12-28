@@ -186,7 +186,7 @@ func TestShelves(t *testing.T) {
 	cache.Parallel(min(len(files), 250), func(n int) {
 		r := rand.New(rand.NewPCG(uint64(n), 3))
 		path := files[n*max(1, len(files)/250)%len(files)]
-		s, src := s, s.File(path).Src
+		s, src := s, s.File(path).Text()
 		for i := range 60 {
 			if len(src) == 0 {
 				return
@@ -212,7 +212,7 @@ func TestShelves(t *testing.T) {
 			mu.Lock()
 			asked, items = asked+1, items+len(got.Items)
 			mu.Unlock()
-			if s.File(path).Src != src {
+			if s.File(path).Text() != src {
 				s = s.WithOpen(path, src, 3)
 			}
 		}

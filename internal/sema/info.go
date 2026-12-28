@@ -38,6 +38,7 @@ type part struct {
 	stmts []syntax.Stmt
 
 	uses   []Use // by position
+	kept   atomic.Value
 	scopes []*Scope
 	diags  []Diag // by position
 	gaps   []Gap
@@ -189,8 +190,9 @@ func (in *Info) UseAt(off int) (found *Use) {
 
 // Uses calls f with the occurrences of names in each declaration of the file, by
 // position. Those of a function that has been written again come with its Info. With a
-// name, the declarations that cannot have it are left out.
-func (in *Info) Uses(again []*Info, name string, f func(again *Info, uses []Use)) {
+// name, the declarations that cannot have it are left out. kept is a place to store
+// what is made out of the uses, for the next time.
+func (in *Info) Uses(again []*Info, name string, f func(again *Info, uses []Use, kept *atomic.Value)) {
 	parts := in.parts
 	if name == "" {
 		parts = in.all()
@@ -201,7 +203,7 @@ func (in *Info) Uses(again []*Info, name string, f func(again *Info, uses []Use)
 			p = a.parts[0]
 		}
 		if name == "" || strings.Contains(p.span.Text(p.in.Unit.File.Src), name) {
-			f(a, p.get().uses)
+			f(a, p.get().uses, &p.kept)
 		}
 	}
 }

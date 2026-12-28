@@ -47,27 +47,22 @@ func (f *File) Enclosing(from, to int) *FnDecl {
 // special reports whether a comment says something about all of the file.
 func special(comment string) bool { return strings.Contains(comment, "vtest build:") }
 
-// Again parses d, which Enclosing returned, after an edit inside of its body. In src,
-// the new text of the file, it goes from from to to. The result has only the function,
-// and the module and the imports of f. It is nil if the edit changes how the rest of
-// the file is read: then all of it has to be parsed.
-func (f *File) Again(d *FnDecl, src string, from, to int) *File {
-	l := newLexer(src, from, (to-from)/4)
+// Again parses d, which Enclosing returned, after an edit inside of its body. text is
+// what the function is now, and the places in the result begin with it. The result has
+// only the function, and the module and the imports of f. It is nil if the edit changes
+// how the rest of the file is read: then all of it has to be parsed.
+func (f *File) Again(d *FnDecl, text string) *File {
+	to := len(text)
+	rest, more := f.after(int(d.E))
+	l := newLexer(text+rest, 0, to/4)
 	defer l.free()
-	after := 0
-	l.run(from, func() bool {
-		if l.off < to {
-			return false
-		}
-		after++
-		return after > 4 // more than what the parser looks at when it is done
-	})
-	p := &parser{src: src, toks: l.toks, lexed: l.errs, generated: f.Generated, partial: after > 4}
+	l.run(0, func() bool { return false })
+	p := &parser{src: l.src, toks: l.toks, lexed: l.errs, generated: f.Generated, partial: more}
 	n, ok := p.topLevel().(*FnDecl)
 	if !ok || l.open >= 0 && int(l.open) < to || p.beyond || p.partial && p.k() == EOF {
 		return nil
 	}
-	if n.Span != (Span{int32(from), int32(to)}) || n.Body == nil || n.Body.RBrace != n.E-1 || n.Body.P-n.P != d.Body.P-d.P || n.Sig.E-n.P != d.Sig.E-d.P {
+	if n.Span != (Span{0, int32(to)}) || n.Body == nil || n.Body.RBrace != n.E-1 || n.Body.P != d.Body.P-d.P || n.Sig.E != d.Sig.E-d.P {
 		return nil
 	}
 	errs := p.errors()
@@ -79,11 +74,30 @@ func (f *File) Again(d *FnDecl, src string, from, to int) *File {
 	}
 	comments := l.comments[:len(l.comments)-count(l.comments, func(c Comment) bool { return c.Pos >= n.E })]
 	for _, c := range comments {
-		if special(src[c.Pos:c.End]) {
+		if special(text[c.Pos:c.End]) {
 			return nil
 		}
 	}
-	return &File{Src: src, Module: f.Module, Imports: f.Imports, Decls: []Stmt{n}, Open: -1, Generated: f.Generated, comments: comments, errors: errs}
+	return &File{Src: text, Module: f.Module, Imports: f.Imports, Decls: []Stmt{n}, Open: -1, Generated: f.Generated, comments: comments, errors: errs}
+}
+
+// after returns the text of the first tokens after off, more than what the parser looks
+// at when it is done with a function, and whether there are others after them.
+func (f *File) after(off int) (text string, more bool) {
+	l := newLexer(f.Src, off, 8)
+	defer l.free()
+	n, end := 0, off
+	l.run(off, func() bool {
+		n = len(l.toks)
+		if n > 0 {
+			end = int(l.toks[n-1].End)
+		}
+		return n == 5
+	})
+	if n < 5 {
+		return f.Src[off:], false
+	}
+	return f.Src[off:end], true
 }
 
 func count[T any](list []T, is func(T) bool) (n int) {

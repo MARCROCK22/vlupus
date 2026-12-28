@@ -65,7 +65,7 @@ func TestBrokenCode(t *testing.T) {
 
 func damage(t *testing.T, base *cache.Snapshot, path string, seed uint64) {
 	r := rand.New(rand.NewPCG(seed, 1))
-	src := base.File(path).Src
+	src := base.File(path).Text()
 	if len(src) < 10 {
 		return
 	}
@@ -114,8 +114,8 @@ func damage(t *testing.T, base *cache.Snapshot, path string, seed uint64) {
 			for f, edits := range a.Edits {
 				last := int32(0)
 				for _, e := range edits {
-					if e.Span.P < last || e.Span.E < e.Span.P || int(e.Span.E) > len(f.Src) {
-						t.Errorf("%s, seed %d: %q edits %v of %d after %d", path, seed, a.Title, e.Span, len(f.Src), last)
+					if e.Span.P < last || e.Span.E < e.Span.P || int(e.Span.E) > len(f.Text()) {
+						t.Errorf("%s, seed %d: %q edits %v of %d after %d", path, seed, a.Title, e.Span, len(f.Text()), last)
 					}
 					last = e.Span.E
 				}

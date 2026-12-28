@@ -40,7 +40,7 @@ func verify(t *testing.T, s *cache.Snapshot, path string) {
 			got[int(line)+1] = append(got[int(line)+1], d.Msg)
 		}
 	}
-	all := want(f.Src)
+	all := want(f.Text())
 	for line, msgs := range got {
 		slices.Sort(msgs)
 		slices.Sort(all[line])

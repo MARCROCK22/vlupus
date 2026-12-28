@@ -25,7 +25,7 @@ func (s *state) Warm(path string) {
 		func() { s.World(target) },
 		func() { home, _ := s.Spread(dir); v.Package(home) },
 	}
-	for _, name := range imports(f.Src) {
+	for _, name := range imports(f.Text()) {
 		load = append(load, func() { v.Package(v.resolve(dir, name)) })
 	}
 	Parallel(len(load), func(i int) { load[i]() })
@@ -62,7 +62,7 @@ func (s *state) Module(path string) string {
 		if f == nil {
 			return ""
 		}
-		return project.Clause(f.Src)
+		return project.Clause(f.Text())
 	}
 	file, err := os.Open(path)
 	if err != nil {

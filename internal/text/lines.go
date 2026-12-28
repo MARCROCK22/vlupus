@@ -12,6 +12,11 @@ type Lines struct {
 	src    string
 	starts []int32
 	ascii  bool
+
+	// With a base, these are its lines with others in some places, and nothing of the
+	// above is set.
+	base    *Lines
+	patches []patch
 }
 
 // NewLines indexes src.
@@ -46,6 +51,9 @@ func asciiLen(s string) int {
 
 // Position returns the zero-based line and UTF-16 column of a byte offset.
 func (l *Lines) Position(off int) (line, col uint32) {
+	if l.base != nil {
+		return l.patchedPosition(off)
+	}
 	off = max(0, min(off, len(l.src)))
 	i := l.search(0, len(l.starts), off)
 	start := int(l.starts[i])
@@ -87,6 +95,9 @@ func utf16Len(r rune) int {
 // Offset returns the byte offset of a position. Positions past the end of a line
 // or of the file are moved back to it, as the protocol asks.
 func (l *Lines) Offset(line, col uint32) int {
+	if l.base != nil {
+		return l.patchedOffset(line, col)
+	}
 	if int(line) >= len(l.starts) {
 		return len(l.src)
 	}
@@ -130,6 +141,9 @@ func (l *Lines) Cursor() Cursor { return Cursor{l: l} }
 // Position returns the same as that of Lines.
 func (c *Cursor) Position(off int) (line, col uint32) {
 	l := c.l
+	if l.base != nil {
+		return l.patchedPosition(off)
+	}
 	off = max(0, min(off, len(l.src)))
 	if i := c.near(off); i != c.line || off < c.off {
 		c.line, c.off, c.col = i, int(l.starts[i]), 0

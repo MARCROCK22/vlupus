@@ -130,7 +130,7 @@ func TestAgain(t *testing.T) {
 			now := src[:from] + what + src[to:]
 			tried++
 			by := len(now) - len(src)
-			got := f.Again(d, now, int(d.P), int(d.E)+by)
+			got := f.Again(d, now[d.P:int(d.E)+by])
 			if got == nil {
 				continue
 			}
@@ -156,7 +156,7 @@ func differ(was *File, d *FnDecl, got, is *File, by int32) string {
 		y := is.Decls[i]
 		switch {
 		case x == Stmt(d):
-			if why := unlike(reflect.ValueOf(got.Decls[0]), reflect.ValueOf(y), 0); why != "" {
+			if why := unlike(reflect.ValueOf(got.Decls[0]), reflect.ValueOf(y), d.P); why != "" {
 				return "in the function: " + why
 			}
 		case x.Pos() < d.Pos():
@@ -175,7 +175,9 @@ func differ(was *File, d *FnDecl, got, is *File, by int32) string {
 			errs = append(errs, e)
 		}
 	}
-	errs = append(errs, got.Errors()...)
+	for _, e := range got.Errors() {
+		errs = append(errs, Error{e.Pos + d.P, e.End + d.P, e.Msg})
+	}
 	for _, e := range was.Errors() {
 		if e.Pos >= d.E {
 			errs = append(errs, Error{e.Pos + by, e.End + by, e.Msg})

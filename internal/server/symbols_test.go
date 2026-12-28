@@ -82,7 +82,7 @@ func TestSymbolsJSON(t *testing.T) {
 	}
 	count := 0
 	for _, src := range sources {
-		f := &cache.File{Path: "a.v", Src: src}
+		f := cache.NewFile("a.v", src)
 		list := ide.Symbols(f)
 		want := tree(f, list)
 		lines := f.Lines().Cursor()

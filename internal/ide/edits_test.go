@@ -170,9 +170,9 @@ func TestEdits(t *testing.T) {
 
 func edits(t *testing.T, base *cache.Snapshot, path string, seed uint64, count, places int) {
 	r := rand.New(rand.NewPCG(seed, 3))
-	src := base.File(path).Src
+	src := base.File(path).Text()
 	bodies := func(f *cache.File) (out []syntax.Span) {
-		for _, d := range syntax.Parse(f.Src).Decls {
+		for _, d := range syntax.Parse(f.Text()).Decls {
 			if d, ok := d.(*syntax.FnDecl); ok && d.Body != nil && d.Body.RBrace > 0 {
 				out = append(out, syntax.Span{P: d.Body.P + 1, E: d.Body.RBrace})
 			}
@@ -195,7 +195,7 @@ func edits(t *testing.T, base *cache.Snapshot, path string, seed uint64, count, 
 		body := list[r.IntN(len(list))]
 		from := int(body.P) + r.IntN(int(body.E-body.P)+1)
 		if r.IntN(3) == 0 { // at the beginning of a line
-			from = int(body.P) + strings.LastIndexByte(f.Src[body.P:from], '\n') + 1
+			from = int(body.P) + strings.LastIndexByte(f.Text()[body.P:from], '\n') + 1
 		}
 		to := from
 		if r.IntN(3) == 0 {
@@ -203,13 +203,13 @@ func edits(t *testing.T, base *cache.Snapshot, path string, seed uint64, count, 
 		}
 		added := typing[r.IntN(len(typing))]
 		now := f.Edited(from, to, added)
-		done = append(done, fmt.Sprintf("%q in place of %q at %d", added, f.Src[from:to], from))
+		done = append(done, fmt.Sprintf("%q in place of %q at %d", added, f.Text()[from:to], from))
 		if len(done) > 8 {
 			done = done[1:]
 		}
 		s = s.WithEdited(now, 2)
-		text := f.Src[:from] + added + f.Src[to:]
-		if s.File(path).Src != text {
+		text := f.Text()[:from] + added + f.Text()[to:]
+		if s.File(path).Text() != text {
 			t.Errorf("%s, seed %d: after %s the text is wrong", path, seed, strings.Join(done, "; "))
 			return
 		}
@@ -305,12 +305,12 @@ func TestEditsStayApart(t *testing.T) {
 	dir := vtest.Write(t, shop)
 	path := filepath.Join(dir, "main.v")
 	s := cache.New(vtest.Config())
-	s = s.WithOpen(path, s.File(path).Src, 1)
+	s = s.WithOpen(path, s.File(path).Text(), 1)
 	ide.Diagnostics(s, path)
 	for _, place := range []string{"\tx := a + 1", "\tmut cart := Cart{}", "\tc.items << it", "\t\tint { 'number"} {
 		for _, added := range []string{"\tzz := 1\n", "\tprintln(1, ))\n", "\tx.\n"} {
 			f := s.File(path)
-			at := strings.Index(f.Src, place)
+			at := strings.Index(f.Text(), place)
 			next := s.WithEdited(f.Edited(at, at, added), 2)
 			if next.Exact() == next {
 				t.Errorf("%q before %q makes the whole file be parsed again", added, place)
@@ -319,7 +319,7 @@ func TestEditsStayApart(t *testing.T) {
 		}
 	}
 	f := s.File(path)
-	at := strings.Index(f.Src, "\nfn after(") + 4
+	at := strings.Index(f.Text(), "\nfn after(") + 4
 	if next := s.WithEdited(f.Edited(at, at, "x"), 2); next.Exact() != next {
 		t.Error("the name of a function changes, and nothing else is parsed again")
 	}

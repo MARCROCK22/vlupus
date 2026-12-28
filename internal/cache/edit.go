@@ -3,10 +3,13 @@ package cache
 import (
 	"maps"
 	"slices"
+	"strings"
+	"sync/atomic"
 
 	"github.com/MARCROCK22/vlupus/internal/project"
 	"github.com/MARCROCK22/vlupus/internal/sema"
 	"github.com/MARCROCK22/vlupus/internal/syntax"
+	"github.com/MARCROCK22/vlupus/internal/text"
 )
 
 // Snapshot is the state of all files at one moment. It is safe for concurrent use.
@@ -26,16 +29,18 @@ type Snapshot struct {
 type again struct {
 	was  *syntax.FnDecl // in the base of the file
 	now  syntax.Span    // where it is in the text
-	unit *sema.Unit     // the text when it was last edited, with nothing else than it
-	info *lazy[*sema.Info]
+	unit *sema.Unit     // nothing else than it
+	// lines are those of the function.
+	lines *text.Lines
+	info  *lazy[*sema.Info]
 }
 
 // at returns where the function is in its unit.
 func (a *again) at() syntax.Span { return a.unit.File.Decls[0].(*syntax.FnDecl).Span }
 
-// maxAgain is how many functions of a file can be apart from it. Each keeps the whole
-// text that it was parsed from.
-const maxAgain = 32
+// maxAgain is how many functions of a file can be apart from it. It takes longer to find
+// a place when there are more.
+const maxAgain = 64
 
 // New returns a snapshot with no open files.
 func New(cfg project.Config) *Snapshot { return newState(cfg).snapshot() }
@@ -64,7 +69,7 @@ func (s *Snapshot) without(path string) *state {
 
 // WithOpen returns the snapshot after the editor opened or changed a file.
 func (s *Snapshot) WithOpen(path, src string, version int32) *Snapshot {
-	return s.without(path).withOpen(&File{Path: path, Src: src, Version: version}).snapshot()
+	return s.without(path).withOpen(&File{Path: path, src: src, Version: version}).snapshot()
 }
 
 // WithEdited returns the snapshot after an edit of an open file, which is f now.
@@ -135,7 +140,7 @@ func (s *Snapshot) Holds(f *File) bool {
 		now = s.files[f.Path]
 		s.mu.Unlock()
 	}
-	return now == f || now != nil && now.Src == f.Src
+	return now == f || now != nil && now.Text() == f.Text()
 }
 
 // PackageOf returns the package a file is compiled in.
@@ -187,7 +192,7 @@ func (s *Snapshot) Here(u *sema.Unit, sp syntax.Span) (f *File, at syntax.Span, 
 		return nil, sp, false
 	}
 	at, ok = f.here(u, sp)
-	return f, at, ok && int(at.E) <= len(f.Src)
+	return f, at, ok && int(at.E) <= f.Len()
 }
 
 func (f *File) here(u *sema.Unit, sp syntax.Span) (at syntax.Span, ok bool) {
@@ -220,38 +225,46 @@ func (f *File) now(off int32) int32 {
 }
 
 // Base returns the unit that has all the declarations of the file, and a function that
-// tells where they are now.
+// tells where they are now, nil if they are where they say.
 func (f *File) Base() (*sema.Unit, func(syntax.Span) syntax.Span) {
 	if f.base == nil {
-		return f.Unit(), func(sp syntax.Span) syntax.Span { return sp }
+		return f.Unit(), nil
 	}
 	return f.base.Unit(), func(sp syntax.Span) syntax.Span { return syntax.Span{P: f.now(sp.P), E: f.now(sp.E)} }
 }
 
-// Uses calls yield with the names that a file has, by position, and how far they are
-// from where they say. With a name, what cannot have it is left out.
-func (s *Snapshot) Uses(path, name string, yield func(uses []sema.Use, by int32)) {
+// Names are the occurrences of names in a declaration, or in several.
+type Names struct {
+	Uses []sema.Use  // by position
+	By   int32       // how far they are from where they say
+	Text *text.Lines // where they say
+	Kept *atomic.Value
+}
+
+// Uses calls yield with the names that a file has, by position. With a name, the
+// declarations that cannot have it are left out.
+func (s *Snapshot) Uses(path, name string, yield func(*Names)) {
 	in := s.check(path)
 	if in == nil {
 		return
 	}
-	f := s.edited[path]
-	var list []*sema.Info
-	if f != nil {
-		list = f.checked(in)
+	f := s.File(path)
+	base, list := f, []*sema.Info(nil)
+	if f.base != nil {
+		base, list = f.base, f.checked(in)
 	}
 	i, by := 0, int32(0)
-	in.Uses(list, name, func(a *sema.Info, uses []sema.Use) {
-		if a == nil {
-			for f != nil && i < len(f.again) && len(uses) > 0 && f.again[i].was.P < uses[0].Span.P {
-				by = f.again[i].now.E - f.again[i].was.E
-				i++
-			}
-			yield(uses, by)
+	in.Uses(list, name, func(a *sema.Info, uses []sema.Use, kept *atomic.Value) {
+		if a != nil {
+			at := &f.again[slices.Index(list, a)]
+			yield(&Names{uses, at.now.P - at.at().P, at.lines, kept})
 			return
 		}
-		at := &f.again[slices.Index(list, a)]
-		yield(uses, at.now.P-at.at().P)
+		for i < len(f.again) && len(uses) > 0 && f.again[i].was.P < uses[0].Span.P {
+			by = f.again[i].now.E - f.again[i].was.E
+			i++
+		}
+		yield(&Names{uses, by, base.Lines(), kept})
 	})
 }
 
@@ -313,14 +326,81 @@ func (f *File) whole() *File {
 	if f.base == nil {
 		return f
 	}
-	n := f.copied()
-	n.index.Do(func() { n.lines = f.Lines() })
+	return f.copied()
+}
+
+// join makes the text out of that of the base and those of the functions.
+func (f *File) join() {
+	var b strings.Builder
+	b.Grow(f.Len())
+	done := int32(0)
+	for i := range f.again {
+		a := &f.again[i]
+		b.WriteString(f.base.src[done:a.was.P])
+		b.WriteString(a.unit.File.Src)
+		done = a.was.E
+	}
+	b.WriteString(f.base.src[done:])
+	f.src = b.String()
+}
+
+// Len returns the length of the text.
+func (f *File) Len() int {
+	if f.base == nil {
+		return len(f.src)
+	}
+	n := len(f.base.src)
+	if len(f.again) > 0 {
+		last := &f.again[len(f.again)-1]
+		n += int(last.now.E - last.was.E)
+	}
 	return n
+}
+
+// patched returns the lines.
+func (f *File) patched() *text.Lines {
+	list := make([]text.Patch, len(f.again))
+	for i := range f.again {
+		a := &f.again[i]
+		list[i] = text.Patch{From: int(a.was.P), To: int(a.was.E), Lines: a.lines}
+	}
+	return f.base.Lines().Patched(list)
+}
+
+// slice returns a part of the text.
+func (f *File) slice(from, to int) string {
+	if f.base == nil {
+		return f.src[from:to]
+	}
+	next := f.Len() + 1 // where the function after from begins
+	for i := range slices.Backward(f.again) {
+		a := &f.again[i]
+		if from > int(a.now.E) {
+			break
+		} else if from >= int(a.now.P) {
+			if to <= int(a.now.E) {
+				return a.unit.File.Src[from-int(a.now.P) : to-int(a.now.P)]
+			}
+			return f.Text()[from:to]
+		}
+		next = int(a.now.P)
+	}
+	if to > next {
+		return f.Text()[from:to]
+	}
+	by := 0
+	for i := range slices.Backward(f.again) {
+		if a := &f.again[i]; from > int(a.now.E) {
+			by = int(a.now.E - a.was.E)
+			break
+		}
+	}
+	return f.base.src[from-by : to-by]
 }
 
 // Edited returns the file after what is between from and to becomes added.
 func (f *File) Edited(from, to int, added string) *File {
-	old := f.Src[from:to]
+	old := f.slice(from, to)
 	same := 0
 	for same < min(len(old), len(added)) && old[same] == added[same] {
 		same++
@@ -331,76 +411,85 @@ func (f *File) Edited(from, to int, added string) *File {
 		same++
 	}
 	to, added = to-same, added[:len(added)-same]
+	n := &File{Path: f.Path, Version: f.Version, Open: f.Open, unsaved: f.unsaved, base: f.base}
+	if f.base == nil {
+		n.base = f
+	}
 	if from == to && added == "" {
-		n := f.copied()
-		n.index.Do(func() { n.lines = f.Lines() })
-		n.base, n.again = f.base, f.again
-		if f.base == nil {
-			n.base = f
-		}
+		n.again = f.again
 		return n
 	}
-	n := &File{Path: f.Path, Src: f.Src[:from] + added + f.Src[to:], Version: f.Version, Open: f.Open, unsaved: f.unsaved}
-	n.index.Do(func() { n.lines = f.Lines().Edit(n.Src, from, to, added) })
-	if base, list := f.rewrite(n.Src, from, to, len(added)); base != nil {
-		n.base, n.again = base, list
+	if list, ok := f.rewrite(from, to, added); ok {
+		n.again = list
+		return n
+	}
+	n.base = nil
+	was := f.Text()
+	n.src = was[:from] + added + was[to:]
+	if f.base == nil {
+		n.index.Do(func() { n.lines = f.Lines().Edit(n.src, from, to, added) })
 	}
 	return n
 }
 
-// rewrite parses again the function that an edit is inside of. It returns nil if the
-// edit can matter to what is outside.
-func (f *File) rewrite(src string, from, to, added int) (*File, []again) {
+// rewrite parses again the function that an edit is inside of, and returns all those
+// that are apart then. It is false if the edit can matter to what is outside.
+func (f *File) rewrite(from, to int, added string) ([]again, bool) {
 	base := f.base
 	if base == nil {
 		base = f
 	}
 	unit := base.unit.Load()
 	if unit == nil || !unit.Split() {
-		return nil, nil
+		return nil, false
 	}
-	by := int32(added - (to - from))
 	// Which of the functions that are apart is it, or before which?
 	i := 0
 	for i < len(f.again) && int(f.again[i].now.E) < to {
 		i++
 	}
 	var a again
+	var was string // the text of the function
 	next := i
 	if i < len(f.again) && int(f.again[i].now.P) <= from {
 		a = f.again[i]
 		if from <= int(a.now.P+a.was.Body.P-a.was.P) || to >= int(a.now.E) {
-			return nil, nil
+			return nil, false
 		}
+		was = a.unit.File.Src
 		next++
 	} else {
 		moved := int32(0)
 		if i > 0 {
 			before := &f.again[i-1]
 			if int(before.now.E) > from {
-				return nil, nil
+				return nil, false
 			}
 			moved = before.now.E - before.was.E
 		}
 		if i < len(f.again) && int(f.again[i].now.P) <= to || len(f.again) == maxAgain {
-			return nil, nil
+			return nil, false
 		}
 		a.was = unit.File.Enclosing(from-int(moved), to-int(moved))
 		if a.was == nil {
-			return nil, nil
+			return nil, false
 		}
 		a.now = syntax.Span{P: a.was.P + moved, E: a.was.E + moved}
+		was = a.was.Text(base.src)
 	}
-	a.now.E += by
-	tree := unit.File.Again(a.was, src, int(a.now.P), int(a.now.E))
+	at := int(a.now.P)
+	src := was[:from-at] + added + was[to-at:]
+	tree := unit.File.Again(a.was, src)
 	if tree == nil {
-		return nil, nil
+		return nil, false
 	}
-	a.unit, a.info = unit.Again(tree), &lazy[*sema.Info]{}
+	by := int32(len(src) - len(was))
+	a.now.E += by
+	a.unit, a.info, a.lines = unit.Again(tree), &lazy[*sema.Info]{}, text.NewLines(src)
 	list := slices.Concat(f.again[:i], []again{a}, f.again[next:])
 	for j := i + 1; j < len(list); j++ {
 		list[j].now.P += by
 		list[j].now.E += by
 	}
-	return base, list
+	return list, true
 }

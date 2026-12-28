@@ -54,7 +54,7 @@ func candidates(s *cache.Snapshot, roots []string, path string, o *sema.Object, 
 	keep := make([]bool, len(files))
 	cache.Parallel(len(files), func(i int) {
 		f := s.File(files[i])
-		keep[i] = f != nil && passes(f.Src)
+		keep[i] = f != nil && passes(f.Text())
 	})
 	var out []string
 	for i, f := range files {
@@ -181,11 +181,11 @@ func Highlight(s *cache.Snapshot, path string, off int) []Reference {
 	o := u.Obj
 	var refs []Reference
 	last := syntax.Span{P: -1, E: -1}
-	s.Uses(path, o.Name, func(uses []sema.Use, by int32) {
-		for i := range uses {
+	s.Uses(path, o.Name, func(n *cache.Names) {
+		for i := range n.Uses {
 			// `it` and `err` have no declaration to compare.
-			if x := &uses[i]; x.Obj != nil && x.Obj.Name == o.Name && (o.Magic && x.Obj == o || !o.Magic && o.Same(x.Obj)) {
-				if at := (syntax.Span{P: x.Span.P + by, E: x.Span.E + by}); at != last {
+			if x := &n.Uses[i]; x.Obj != nil && x.Obj.Name == o.Name && (o.Magic && x.Obj == o || !o.Magic && o.Same(x.Obj)) {
+				if at := (syntax.Span{P: x.Span.P + n.By, E: x.Span.E + n.By}); at != last {
 					last = at
 					refs = append(refs, Reference{Location{v.file, at}, x.Def && !o.Magic})
 				}

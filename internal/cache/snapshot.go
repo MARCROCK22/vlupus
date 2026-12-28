@@ -27,10 +27,10 @@ import (
 // File is one version of the contents of a file.
 type File struct {
 	Path    string
-	Src     string
 	Version int32
 	Open    bool // the editor owns it
 	unsaved bool // it is open and not on the disk
+	src     string
 
 	parse   sync.Once
 	unit    atomic.Pointer[sema.Unit]
@@ -42,13 +42,25 @@ type File struct {
 
 	// base is the file as it was the last time that all of it was parsed, nil if that
 	// is this one. Since then only some functions have changed, inside.
-	base  *File
-	again []again // those functions, by position
+	base   *File
+	again  []again   // those functions, by position
+	joined sync.Once // src, which is only made if somebody wants all of it
+}
+
+// NewFile returns a file that is not on the disk.
+func NewFile(path, src string) *File { return &File{Path: path, src: src} }
+
+// Text returns the contents of the file.
+func (f *File) Text() string {
+	if f.base != nil {
+		f.joined.Do(f.join)
+	}
+	return f.src
 }
 
 // copied returns another File with the same text, and what is known of it.
 func (f *File) copied() *File {
-	n := &File{Path: f.Path, Src: f.Src, Version: f.Version, Open: f.Open, unsaved: f.unsaved}
+	n := &File{Path: f.Path, src: f.Text(), Version: f.Version, Open: f.Open, unsaved: f.unsaved}
 	if u := f.unit.Load(); u != nil {
 		n.parse.Do(func() { n.unit.Store(u) })
 	}
@@ -65,7 +77,7 @@ func (f *File) Unit() *sema.Unit {
 // heads returns the parsed file, whose functions may have nothing inside yet. That is
 // all that other files need.
 func (f *File) heads() *sema.Unit {
-	f.parse.Do(func() { f.unit.Store(sema.NewUnit(f.Path, syntax.Heads(f.Src))) })
+	f.parse.Do(func() { f.unit.Store(sema.NewUnit(f.Path, syntax.Heads(f.Text()))) })
 	return f.unit.Load()
 }
 
@@ -75,7 +87,7 @@ func (f *File) Outline(make func(*sema.Unit) any) any {
 	f.outline.Do(func() {
 		u := f.unit.Load()
 		if u == nil {
-			u = sema.NewUnit(f.Path, syntax.Heads(f.Src))
+			u = sema.NewUnit(f.Path, syntax.Heads(f.Text()))
 		}
 		f.decls = make(u)
 	})
@@ -84,7 +96,13 @@ func (f *File) Outline(make func(*sema.Unit) any) any {
 
 // Lines returns the line index of the file.
 func (f *File) Lines() *text.Lines {
-	f.index.Do(func() { f.lines = text.NewLines(f.Src) })
+	f.index.Do(func() {
+		if f.base != nil {
+			f.lines = f.patched()
+		} else {
+			f.lines = text.NewLines(f.src)
+		}
+	})
 	return f.lines
 }
 
@@ -233,11 +251,11 @@ func (s *state) Spread(dir string) (home string, dirs []string) {
 
 // withOpen returns the state after the editor opened or changed a file, which is f now.
 func (s *state) withOpen(f *File) *state {
-	path, src, version := f.Path, f.Src, f.Version
+	path, src, version := f.Path, f.Text(), f.Version
 	old := s.File(path)
 	n := s.clone()
 	f.unsaved = old == nil || old.unsaved
-	if old != nil && old.Src == src {
+	if old != nil && old.Text() == src {
 		// The packages that n has are finished, so they have the tree of old if they
 		// have any. To make it now would keep the next message waiting.
 		f = old.copied()
@@ -254,10 +272,10 @@ func (s *state) withOpen(f *File) *state {
 		slices.Sort(n.dirs[dir])
 		n.forgetLayout()
 		n.forget(path)
-	} else if isManifest(path) && (old == nil || old.Src != src) {
+	} else if isManifest(path) && (old == nil || old.Text() != src) {
 		n.forgetLayout()
 		n.forget(path)
-	} else if old != nil && !project.SameModule(path, old.Src, src) {
+	} else if old != nil && !project.SameModule(path, old.Text(), src) {
 		n.forgetLayout()
 	}
 	return n
@@ -274,7 +292,7 @@ func (s *state) withClosed(path string) *state {
 	if saved == nil { // it never was
 		delete(n.files, path)
 	}
-	if saved == nil || isManifest(path) || old != nil && !project.SameModule(path, old.Src, saved.Src) {
+	if saved == nil || isManifest(path) || old != nil && !project.SameModule(path, old.Text(), saved.Text()) {
 		n.forgetLayout()
 		n.forget(path)
 		n.spellings = &sync.Map{}
@@ -285,7 +303,7 @@ func (s *state) withClosed(path string) *state {
 func (s *state) withEdits(contents map[string]string) *state {
 	n := s.clone()
 	for path, src := range contents {
-		f := &File{Path: path, Src: src}
+		f := &File{Path: path, src: src}
 		if old := s.File(path); old != nil {
 			f.Version, f.Open, f.unsaved = old.Version, old.Open, old.unsaved
 		}
@@ -477,7 +495,7 @@ func (s *state) Stale(within []string) []string {
 			continue
 		}
 		b, err := os.ReadFile(path)
-		if (err != nil) != (f == nil) || f != nil && string(b) != f.Src {
+		if (err != nil) != (f == nil) || f != nil && string(b) != f.Text() {
 			out = append(out, path)
 		}
 	}
@@ -506,7 +524,7 @@ func (s *state) File(path string) *File {
 		return f
 	}
 	if b, err := os.ReadFile(path); err == nil {
-		f = &File{Path: path, Src: unsafe.String(unsafe.SliceData(b), len(b))} // nobody else has b
+		f = &File{Path: path, src: unsafe.String(unsafe.SliceData(b), len(b))} // nobody else has b
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -520,7 +538,7 @@ func (s *state) File(path string) *File {
 // ReadFile implements project.FS.
 func (s *state) ReadFile(path string) (string, bool) {
 	if f := s.File(path); f != nil {
-		return f.Src, true
+		return f.Text(), true
 	}
 	return "", false
 }

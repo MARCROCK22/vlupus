@@ -56,12 +56,13 @@ var handlers = map[string]handler{
 // quick has the requests that call slow by themselves, when what they need is not known
 // yet. The others are taken for slow.
 var quick = map[string]bool{
-	"textDocument/hover":             true,
-	"textDocument/definition":        true,
-	"textDocument/typeDefinition":    true,
-	"textDocument/documentHighlight": true,
-	"textDocument/signatureHelp":     true,
-	"textDocument/documentSymbol":    true,
+	"textDocument/hover":               true,
+	"textDocument/definition":          true,
+	"textDocument/typeDefinition":      true,
+	"textDocument/documentHighlight":   true,
+	"textDocument/signatureHelp":       true,
+	"textDocument/documentSymbol":      true,
+	"textDocument/semanticTokens/full": true,
 }
 
 func handle[P any](f func(*call, *P) (any, error)) handler {
@@ -369,28 +370,6 @@ func folding(c *call, p *lsp.DocumentParams) (any, error) {
 		}
 	}
 	return out, nil
-}
-
-func semanticTokens(c *call, p *lsp.DocumentParams) (any, error) {
-	f := c.file(p.TextDocument.URI)
-	if f == nil {
-		return nil, nil
-	}
-	tokens := ide.Tokens(c.snap, f.Path)
-	data := make([]uint32, 0, 5*len(tokens))
-	var line, col uint32
-	for _, t := range tokens {
-		r := rangeOf(f, t.Span)
-		if r.End.Line != r.Start.Line {
-			continue
-		}
-		if r.Start.Line != line {
-			col = 0
-		}
-		data = append(data, r.Start.Line-line, r.Start.Character-col, r.End.Character-r.Start.Character, uint32(t.Type), uint32(t.Mods))
-		line, col = r.Start.Line, r.Start.Character
-	}
-	return &lsp.SemanticTokens{Data: data}, nil
 }
 
 func inlayHints(c *call, p *lsp.InlayHintParams) (any, error) {

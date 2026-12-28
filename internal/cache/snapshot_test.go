@@ -52,7 +52,7 @@ func TestSnapshotsShare(t *testing.T) {
 	lib, builtin, own := w.Package(at("lib")), w.Builtin, w.Package(dir)
 	parsed := s.File(at("other.v")).Unit()
 
-	n := s.WithOpen(at("main.v"), s.File(at("main.v")).Src+"\nfn more() {\n\tlib.two()\n}\n", 2)
+	n := s.WithOpen(at("main.v"), s.File(at("main.v")).Text()+"\nfn more() {\n\tlib.two()\n}\n", 2)
 	w2 := n.World(n.Config.Target)
 	if w2.Package(at("lib")) != lib || w2.Builtin != builtin {
 		t.Error("an edit rebuilt packages it does not touch")
@@ -71,7 +71,7 @@ func TestSnapshotsShare(t *testing.T) {
 	}
 
 	// The same text again costs nothing.
-	same := n.WithOpen(at("main.v"), n.File(at("main.v")).Src, 3)
+	same := n.WithOpen(at("main.v"), n.File(at("main.v")).Text(), 3)
 	if same.File(at("main.v")).Unit() != n.File(at("main.v")).Unit() || same.World(same.Config.Target).Package(dir) != w2.Package(dir) {
 		t.Error("an edit without changes lost the analysis")
 	}
@@ -233,11 +233,11 @@ func TestOpen(t *testing.T) {
 	dir := vtest.Write(t, project)
 	path := filepath.Join(dir, "main.v")
 	s := cache.New(vtest.Config())
-	src := s.File(path).Src
+	src := s.File(path).Text()
 	for version := range int32(3) {
 		n := s.WithOpen(path, src, version)
 		f := n.File(path)
-		if !f.Open || f.Version != version || f.Src != src {
+		if !f.Open || f.Version != version || f.Text() != src {
 			t.Errorf("version %d is %+v", version, f)
 		}
 		_, p, u := n.PackageOf(path)

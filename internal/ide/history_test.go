@@ -159,7 +159,7 @@ func answers(s *cache.Snapshot, root, path string) string {
 		fmt.Fprintf(&b, "%v %s; ", d.Span, d.Msg)
 	}
 	for _, word := range []string{"part(", "helper(", "one(", "deep(", "Thing{"} {
-		if i := strings.Index(f.Src, word); i >= 0 {
+		if i := strings.Index(f.Text(), word); i >= 0 {
 			fmt.Fprintf(&b, "%s used at", word)
 			for _, ref := range ide.References(context.Background(), s, []string{root}, path, i) {
 				rel, _ := filepath.Rel(root, ref.File.Path)

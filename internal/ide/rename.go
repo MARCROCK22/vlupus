@@ -204,7 +204,7 @@ func (r *renamer) rename(all []*sema.Object) (*Renaming, error) {
 	refs, doubts := uses(r.ctx, r.s, slices.Compact(files), all, true)
 	out := &Renaming{Edits: map[*cache.File][]Edit{}, Doubts: doubts}
 	for _, ref := range refs {
-		if text := ref.Span.Text(ref.File.Src); sema.Plain(text) == old {
+		if text := ref.Span.Text(ref.File.Text()); sema.Plain(text) == old {
 			out.Edits[ref.File] = append(out.Edits[ref.File], Edit{ref.Span, r.name})
 		}
 	}
@@ -305,13 +305,13 @@ func apply(s *cache.Snapshot, edits map[*cache.File][]Edit) (*cache.Snapshot, sh
 		var sh shift
 		at, by := int32(0), int32(0)
 		for _, e := range list {
-			b.WriteString(f.Src[at:e.Span.P])
+			b.WriteString(f.Text()[at:e.Span.P])
 			b.WriteString(e.New)
 			at = e.Span.E
 			by += int32(len(e.New)) - (e.Span.E - e.Span.P)
 			sh = append(sh, struct{ end, by int32 }{at, by})
 		}
-		b.WriteString(f.Src[at:])
+		b.WriteString(f.Text()[at:])
 		contents[f.Path], all[f.Path] = b.String(), sh
 	}
 	return s.WithEdits(contents), all
@@ -375,7 +375,7 @@ func (r *renamer) verify(files []string, after *cache.Snapshot, moved shifts) er
 		}
 		for u := range was.All() {
 			if u.Obj != nil && !slices.ContainsFunc(names[sh.of(u.Span.P)], func(o *sema.Object) bool { return same(u.Obj, o) }) {
-				found[i] = fmt.Errorf("with the name `%s`, `%s` would no longer mean the same in %s", r.name, u.Span.Text(f.Src), where(f, u.Span))
+				found[i] = fmt.Errorf("with the name `%s`, `%s` would no longer mean the same in %s", r.name, u.Span.Text(f.Text()), where(f, u.Span))
 				return
 			}
 		}

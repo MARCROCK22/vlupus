@@ -159,10 +159,10 @@ func BenchmarkSymbols(b *testing.B) {
 	if err != nil {
 		b.Skip("PROJECT and FILE are not set")
 	}
-	f := &cache.File{Path: "a.v", Src: string(src)}
+	f := cache.NewFile("a.v", string(src))
 	f.Unit()
 	for b.Loop() {
-		lines := text.NewLines(f.Src).Cursor()
+		lines := text.NewLines(f.Text()).Cursor()
 		b.SetBytes(int64(len(appendSymbols(nil, &lines, ide.Symbols(f)))))
 	}
 }

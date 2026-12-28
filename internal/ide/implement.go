@@ -77,7 +77,7 @@ func containing(s *cache.Snapshot, files []string, words []string) []string {
 	keep := make([]bool, len(files))
 	cache.Parallel(len(files), func(i int) {
 		f := s.File(files[i])
-		keep[i] = f != nil && slices.ContainsFunc(words, func(w string) bool { return mentions(f.Src, w) })
+		keep[i] = f != nil && slices.ContainsFunc(words, func(w string) bool { return mentions(f.Text(), w) })
 	})
 	var out []string
 	for i, f := range files {

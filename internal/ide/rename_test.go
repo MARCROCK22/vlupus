@@ -337,11 +337,11 @@ fn main() {
 			}
 			var got []string
 			for f, edits := range r.Edits {
-				src := f.Src
+				src := f.Text()
 				for _, e := range slices.Backward(edits) {
 					src = src[:e.Span.P] + e.New + src[e.Span.E:]
 				}
-				was := strings.Split(f.Src, "\n")
+				was := strings.Split(f.Text(), "\n")
 				for i, line := range strings.Split(src, "\n") {
 					if line != was[i] {
 						got = append(got, fmt.Sprintf("%s:%d: %s", filepath.Base(f.Path), i+1, line))

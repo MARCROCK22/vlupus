@@ -43,7 +43,7 @@ func (s *Server) format(ctx context.Context, vroot string, f *cache.File) ([]lsp
 	limit, cancel := context.WithTimeout(context.Background(), formatTimeout)
 	cmd := exec.CommandContext(limit, exe, "fmt", "-")
 	cmd.Dir = filepath.Dir(f.Path)
-	cmd.Stdin = strings.NewReader(f.Src)
+	cmd.Stdin = strings.NewReader(f.Text())
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	cmd.WaitDelay = time.Second // the programs that V starts may outlive it
@@ -74,7 +74,7 @@ func (s *Server) format(ctx context.Context, vroot string, f *cache.File) ([]lsp
 		return nil, fmt.Errorf("v fmt failed: %s", strings.TrimSpace(firstLine(stderr.String())+" "+err.Error()))
 	}
 	out := stdout.String()
-	if strings.TrimSpace(out) == "" && strings.TrimSpace(f.Src) != "" {
+	if strings.TrimSpace(out) == "" && strings.TrimSpace(f.Text()) != "" {
 		return nil, fmt.Errorf("v fmt gave no output: %s", firstLine(stderr.String()))
 	}
 	return diff(f, out), nil
@@ -98,10 +98,10 @@ func vexe(vroot string) string {
 // diff returns the edit that turns the file into text, without the lines that are
 // equal at both ends.
 func diff(f *cache.File, text string) []lsp.TextEdit {
-	if strings.Contains(f.Src, "\r\n") {
+	if strings.Contains(f.Text(), "\r\n") {
 		text = strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\n", "\r\n")
 	}
-	old := f.Src
+	old := f.Text()
 	if old == text {
 		return nil
 	}

@@ -77,7 +77,7 @@ type Server struct {
 
 // report is what the editor was told about a file.
 type report struct {
-	src   string
+	file  *cache.File
 	diags []sema.Diag
 	snap  *cache.Snapshot // that it was made from
 }
@@ -466,7 +466,7 @@ func (s *Server) change(p *lsp.DidChangeParams) {
 		return
 	}
 	for _, c := range p.ContentChanges {
-		from, to := 0, len(f.Src)
+		from, to := 0, f.Len()
 		if c.Range != nil {
 			lines := f.Lines()
 			from = lines.Offset(c.Range.Start.Line, c.Range.Start.Character)
@@ -533,8 +533,8 @@ func (s *Server) diagnoseOnce() {
 		if s.guard("diagnostics of "+f.Path, func() { diags = ide.Diagnostics(snap, f.Path) }) && library(snap.Config, roots, f.Path) {
 			diags = slices.DeleteFunc(diags, func(d sema.Diag) bool { return d.Code != "syntax" })
 		}
-		s.published[f.Path] = report{f.Src, diags, snap}
-		if known && f.Path != first && old.src == f.Src && slices.Equal(old.diags, diags) {
+		s.published[f.Path] = report{f, diags, snap}
+		if known && f.Path != first && (old.file == f || old.file.Text() == f.Text()) && slices.Equal(old.diags, diags) {
 			continue
 		}
 		s.publish(f.Path, f, diags)

@@ -27,3 +27,51 @@ func TestEdit(t *testing.T) {
 		}
 	}
 }
+
+func TestPatched(t *testing.T) {
+	r := rand.New(rand.NewPCG(3, 4))
+	src := "one\ntwo\r\n\nthree ñ\nfn a() {\n}\n\nfn b() { 'é𝄞' }\r\nend"
+	base := NewLines(src)
+	pieces := []string{"", "x", "a\nb", "é\n\n𝄞 c", "fn b() {\r\n\treturn\r\n}"}
+	for range 3000 {
+		var list []Patch
+		now, done := "", 0
+		for at := 0; at < len(base.starts); at++ {
+			if r.IntN(3) > 0 {
+				continue
+			}
+			last := min(len(base.starts)-1, at+r.IntN(3))
+			p := Patch{From: int(base.starts[at]), To: len(src)}
+			if last+1 < len(base.starts) {
+				p.To = int(base.starts[last+1]) - 1
+			}
+			if p.To > p.From && src[p.To-1] == '\r' {
+				p.To--
+			}
+			what := pieces[r.IntN(len(pieces))]
+			p.Lines = NewLines(what)
+			list = append(list, p)
+			now += src[done:p.From] + what
+			done, at = p.To, last
+		}
+		now += src[done:]
+		got, want := base.Patched(list), NewLines(now)
+		cursor := got.Cursor()
+		for off := range len(now) + 2 {
+			line, col := want.Position(off)
+			if l, c := got.Position(off); l != line || c != col {
+				t.Fatalf("%d of %q is at %d:%d, want %d:%d", off, now, l, c, line, col)
+			}
+			if l, c := cursor.Position(off); l != line || c != col {
+				t.Fatalf("%d of %q is at %d:%d for the cursor, want %d:%d", off, now, l, c, line, col)
+			}
+		}
+		for line := range uint32(len(want.starts) + 2) {
+			for col := range uint32(20) {
+				if o, w := got.Offset(line, col), want.Offset(line, col); o != w {
+					t.Fatalf("%d:%d of %q is at %d, want %d", line, col, now, o, w)
+				}
+			}
+		}
+	}
+}
