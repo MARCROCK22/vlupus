@@ -202,14 +202,20 @@ type state struct {
 	spellings *sync.Map
 	worlds    map[project.Target]*lazy[*sema.World]
 	infos     map[string]*lazy[*sema.Info]
-	warm      map[string]bool // the files that WarmUsers is done with
+	foreign   map[foreignKey]*lazy[*sema.Info] // for a platform that is not that of the file
+	warm      map[string]bool                  // the files that WarmUsers is done with
+}
+
+type foreignKey struct {
+	path   string
+	target project.Target
 }
 
 func newState(cfg project.Config) *state {
 	return &state{
 		disk: newListing(), tree: &tree{}, links: newLinks(), Config: cfg, files: map[string]*File{}, dirs: map[string][]string{}, folders: map[string][]string{},
 		spreads: map[string]spread{}, pkgs: map[pkgKey]*lazy[*sema.Package]{},
-		imports: map[importKey]string{}, spellings: &sync.Map{}, worlds: map[project.Target]*lazy[*sema.World]{}, infos: map[string]*lazy[*sema.Info]{},
+		imports: map[importKey]string{}, spellings: &sync.Map{}, worlds: map[project.Target]*lazy[*sema.World]{}, infos: map[string]*lazy[*sema.Info]{}, foreign: map[foreignKey]*lazy[*sema.Info]{},
 	}
 }
 
@@ -227,7 +233,7 @@ func (s *state) clone() *state {
 	return &state{
 		disk: s.disk, tree: s.tree, links: s.links, changed: s.changed, Config: s.Config, files: maps.Clone(s.files), dirs: maps.Clone(s.dirs),
 		folders: maps.Clone(s.folders), spreads: maps.Clone(s.spreads), pkgs: pkgs,
-		imports: maps.Clone(s.imports), spellings: s.spellings, worlds: map[project.Target]*lazy[*sema.World]{}, infos: map[string]*lazy[*sema.Info]{},
+		imports: maps.Clone(s.imports), spellings: s.spellings, worlds: map[project.Target]*lazy[*sema.World]{}, infos: map[string]*lazy[*sema.Info]{}, foreign: map[foreignKey]*lazy[*sema.Info]{},
 	}
 }
 
@@ -709,7 +715,9 @@ func (v view) resolve(from, path string) string {
 	cfg := v.s.Config
 	cfg.Target = v.target
 	dir = (&project.Resolver{Config: cfg, FS: v.s}).Resolve(k.dir, path)
-	if real := v.s.spelled(dir); real != dir {
+	if dir == "" {
+		dir = v.beside(k.dir, path)
+	} else if real := v.s.spelled(dir); real != dir {
 		dir = real
 		// The module may be a link to this very project, which the editor can also
 		// have open by the name of a link.
@@ -723,6 +731,27 @@ func (v view) resolve(from, path string) string {
 	v.s.imports[k] = dir
 	v.s.mu.Unlock()
 	return dir
+}
+
+// beside finds a module that files next to the importer declare, although their folder is
+// not called like it: V reads all the files of the folder that it builds.
+func (v view) beside(dir, name string) string {
+	if name == "main" {
+		return ""
+	}
+	var key string
+	for _, n := range v.target.Sources(v.s.List(dir)) {
+		if path := filepath.Join(dir, n); v.s.Module(path) != name {
+			continue
+		} else if p := v.Package(dir); p != nil && p.Name == name {
+			return dir
+		} else if key == "" { // the others are not of the package of the folder
+			key = path
+		} else {
+			return ""
+		}
+	}
+	return key
 }
 
 // spelled returns dir with the capitalization of the disk, which an import need not
@@ -745,7 +774,11 @@ func (s *state) spelled(dir string) string {
 func (v view) Exists(u *sema.Unit, path string) bool {
 	cfg := v.s.Config
 	cfg.Target = v.target
-	return (&project.Resolver{Config: cfg, FS: v.s}).Exists(filepath.Dir(u.Path), path)
+	dir := filepath.Dir(u.Path)
+	if slices.ContainsFunc(v.target.Sources(v.s.List(dir)), func(n string) bool { return v.s.Module(filepath.Join(dir, n)) == path }) {
+		return true
+	}
+	return (&project.Resolver{Config: cfg, FS: v.s}).Exists(dir, path)
 }
 
 // hiddenSuffix marks the keys of the packages that Hidden returns.
@@ -907,11 +940,15 @@ func (s *state) World(t project.Target) *sema.World {
 
 // packageOf returns the package a file is compiled in.
 func (s *state) packageOf(path string) (*sema.World, *sema.Package, *sema.Unit) {
+	return s.packageFor(path, s.Config.Target.For(filepath.Base(path)))
+}
+
+func (s *state) packageFor(path string, t project.Target) (*sema.World, *sema.Package, *sema.Unit) {
 	f := s.File(path)
 	if f == nil {
 		return nil, nil, nil
 	}
-	w := s.World(s.Config.Target.For(filepath.Base(path)))
+	w := s.World(t)
 	u := f.heads()
 	dir := filepath.Dir(path)
 	home, _ := s.Spread(dir)
@@ -925,6 +962,23 @@ func (s *state) packageOf(path string) (*sema.World, *sema.Package, *sema.Unit) 
 
 // check returns what is known about a file, with all of its tree.
 func (s *state) check(path string) *sema.Info { return filled(s.info(path)) }
+
+func (s *state) checkFor(path string, t project.Target) *sema.Info {
+	k := foreignKey{path, t}
+	s.mu.Lock()
+	e := s.foreign[k]
+	if e == nil {
+		e = &lazy[*sema.Info]{}
+		s.foreign[k] = e
+	}
+	s.mu.Unlock()
+	return filled(e.get(func() *sema.Info {
+		if w, p, u := s.packageFor(path, t); p != nil {
+			return w.Check(p, u)
+		}
+		return nil
+	}))
+}
 
 func filled(in *sema.Info) *sema.Info {
 	if in != nil {

@@ -221,6 +221,12 @@ func (b *outliner) collect(decls []syntax.Stmt) {
 			for _, branch := range d.If.Branches {
 				b.collect(branch.Body.Stmts)
 			}
+		case *syntax.ExprStmt:
+			if m, ok := d.X.(*syntax.Match); ok && m.Comptime {
+				for _, branch := range m.Branches {
+					b.collect(branch.Body.Stmts)
+				}
+			}
 		}
 	}
 }

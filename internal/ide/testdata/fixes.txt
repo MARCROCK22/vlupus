@@ -36,6 +36,32 @@ main.v
 main.v
 +import os
 
+=== import with others for a branch
+-- main.v --
+module main
+
+import strings
+
+$if linux {
+	import rand
+}
+
+fn main() {
+	mut b := strings.new_builder(10)
+	b.write_string(os.args.str())
+	println(b.str())
+	$if linux {
+		println(rand.int())
+	}
+}
+-- fixes --
+** Import `os`
+main.v
++import os
+* Organize imports
+main.v
++import os
+
 === import in a script
 -- main.vsh --
 #!/usr/bin/env -S v run

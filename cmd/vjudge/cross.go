@@ -48,7 +48,7 @@ func cross(c *corpus, r *report) error {
 					r.bad("the server does not start", "", "%v", err)
 					return
 				}
-				x := &crosser{e: e, base: base, r: rand.New(rand.NewPCG(uint64(n+c.part*1000), 5))}
+				x := &crosser{e: e, base: base, r: rand.New(rand.NewPCG(uint64(n+int(c.part)*1000), 5))}
 				if err := x.session(parts[n]); err != nil {
 					e.cmd.Process.Kill()
 					r.skip("files of a session that broke", len(parts[n]))

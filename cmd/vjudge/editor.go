@@ -153,10 +153,6 @@ func encode(v any) json.RawMessage {
 	return bytes.TrimSuffix(b.Bytes(), []byte("\n"))
 }
 
-func uriOf(path string) string {
-	return (&url.URL{Scheme: "file", Path: filepath.ToSlash(path)}).String()
-}
-
 // write is called with writing locked. What cannot be written shows as an answer that is
 // missing.
 func (e *editor) write(body []byte) {
@@ -315,11 +311,11 @@ func (e *editor) answered(id int, now time.Time, result json.RawMessage, err *ls
 	}
 	e.heard = now
 	q.took = now.Sub(from)
-	if list := e.slowest[q.kind]; err == nil && (len(list) < slowOnes || list[slowOnes-1].took < q.took || q.took > limit(q.kind)) {
+	if list := e.slowest[q.kind]; err == nil && (len(list) < slowOnes || list[slowOnes-1].took < q.took || q.took > timeFor(q.kind)) {
 		list = append(list, q)
 		slices.SortFunc(list, func(a, b *asked) int { return int(b.took - a.took) })
 		n := min(len(list), slowOnes)
-		for n < len(list) && list[n].took > limit(q.kind) {
+		for n < len(list) && list[n].took > timeFor(q.kind) {
 			n++
 		}
 		e.slowest[q.kind] = list[:n]

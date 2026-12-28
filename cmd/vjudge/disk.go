@@ -73,7 +73,7 @@ func disk(c *corpus, r *report) error {
 	}
 	c.files = nil
 	for i, dir := range slices.Sorted(maps.Keys(folders)) {
-		if i%c.parts != c.part-1 {
+		if uint32(i)%c.parts != c.part {
 			continue
 		}
 		c.files = append(c.files, folders[dir]...)
@@ -81,7 +81,7 @@ func disk(c *corpus, r *report) error {
 		m := &mover{e: e, v: v, open: map[string]string{}, version: map[string]int32{}, dir: filepath.Join(c.root, filepath.Dir(filepath.FromSlash(rel[0])))}
 		name := strings.ReplaceAll(strings.TrimPrefix(filepath.ToSlash(filepath.Dir(rel[0])), "vlib/"), "/", ".")
 		if err := m.folder(rel, users[name]); err != nil {
-			r.skip("folders after the server stopped", len(folders)/c.parts-r.right["folders"])
+			r.skip("folders after the server stopped", len(folders)/int(c.parts)-r.right["folders"])
 			return nil
 		}
 		r.ok("folders", 1)

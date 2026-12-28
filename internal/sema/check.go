@@ -31,12 +31,24 @@ type Diag struct {
 // Use is an occurrence of a name that was resolved.
 type Use struct {
 	Span syntax.Span
-	Obj  *Object
-	Type Type // the type here, after smart casts and generic arguments
-	Def  bool // the declaration itself
-	// Part tells that x.name is a field that only one of the variants of x has.
-	Part bool
+	Obj  *Object // nil where Role tells, but for an embedded struct
+	Type Type    // the type here, after smart casts and generic arguments
+	Def  bool    // the declaration itself
+	Part bool    // a field that only one of the variants of a sum type has
+	Role Role
 }
+
+// Role is what a name is where that is not what declares it.
+type Role uint8
+
+const (
+	Declared  Role = iota
+	Field          // an embedded struct, or a field that several types have
+	Method         // one that several types have
+	OwnField       // of the compiler
+	OwnMethod      // of the compiler
+	Flag           // such as linux in `$if linux`
+)
 
 // shared is an occurrence of the name of a member that a value of several types has in each.
 type shared struct {
@@ -60,8 +72,12 @@ type cast struct {
 	any  []Type // the types it can be, when they are several
 	// late tells that the cast comes from a statement before, as in
 	// `if v !is T { return }`, not from the branch that the code is in.
-	late bool
-	from int32 // where it begins to hold
+	late   bool
+	copied bool  // a copy has the type of the cast too, although it is late
+	opened bool  // an option that is not none
+	anew   bool  // it was assigned: what was known of its fields does not count, nor of it if t is nil
+	empty  bool  // an option that is none, until something is assigned to it
+	from   int32 // where it begins to hold
 }
 
 type typed struct {
@@ -117,7 +133,7 @@ func (s *Scope) Visible(off int, f func(*Object, Type)) {
 			if o.Span.P < int32(off) && !seen[o.Name] && o.Name != "_" && !crossed {
 				seen[o.Name] = true
 				t := o.Type
-				if c, ok := casts[o.Name]; ok {
+				if c := casts[o.Name]; c != nil {
 					t = c
 				}
 				f(o, t)
@@ -133,6 +149,7 @@ type fnInfo struct {
 	main bool // main and tests may propagate errors, and so may the functions in them
 	recv Type // the receiver of a generic method
 	body []syntax.Stmt
+	lit  []syntax.Stmt   // the body of a function literal
 	own  []*syntax.Ident // its type parameters, without those of the receiver
 }
 
@@ -143,16 +160,21 @@ type checker struct {
 	fn    *fnInfo
 	mute  int // above zero, problems are not reported
 	casts int // how many smart casts are in force
+	// last is what the last name stood for and lastEnd where it ends, without info.
+	last    *Object
+	lastEnd int32
 	// typeArgs is the index whose left side is being typed: x.name[T] may be a
 	// generic method.
 	typeArgs *syntax.Index
 	callee   syntax.Expr          // what the call being typed calls
 	imports  []*syntax.ImportDecl // the ones that have been used
-	// diverged is set by a call to a function that never returns.
-	diverged  bool
+	// ends is the last call to a function that never returns.
+	ends      *syntax.Call
+	self      *syntax.Param // the receiver of the method being read
 	recv      Type          // what the last selector was applied to
 	locked    []string      // the paths that `lock` statements around have made mutable
 	loops     int           // nesting of loops inside the function
+	labels    []*Object     // those of the loops around, the innermost last
 	unsafe    int           // nesting of unsafe blocks, where anything can be changed
 	assigned  *syntax.Ident // the name that `=` is about to change
 	receiving bool          // checking what a branch of a select waits for
@@ -160,10 +182,17 @@ type checker struct {
 	comparing []comparison // what has been asked to answer one question
 	// typeParams are those of tparams that are written here.
 	typeParams []*Object
+	conditions []condition
 	unbuilt    map[syntax.Span]*Object // what this file declares for any platform
 	// only, if it is not zero, is the place that matters. What cannot change the
 	// meaning of what is written there is left out.
 	only int32
+}
+
+// condition is a variable that holds what x tells.
+type condition struct {
+	of *Object
+	x  syntax.Expr
 }
 
 // apart reports whether n does not hold the place that matters.
@@ -210,6 +239,48 @@ func (c *checker) useAs(id *syntax.Ident, o *Object, t Type) {
 	o.markUsed()
 	if c.info != nil {
 		c.info.uses = append(c.info.uses, Use{Span: id.Span, Obj: o, Type: t})
+	} else {
+		c.last, c.lastEnd = o, id.Span.E
+	}
+}
+
+// useMember records the use of a member, which has no declaration if the compiler provides it.
+func (c *checker) useMember(id *syntax.Ident, m *Member) {
+	switch {
+	case m.Obj != nil:
+		c.useAs(id, m.Obj, m.Type)
+		if c.info != nil && m.Obj.Kind.IsType() {
+			c.info.uses[len(c.info.uses)-1].Role = Field
+		}
+	case m.Method:
+		c.role(id, OwnMethod, m.Type)
+	default:
+		c.role(id, OwnField, m.Type)
+	}
+}
+
+// role records the use of a name that has no declaration, or several.
+func (c *checker) role(id *syntax.Ident, r Role, t Type) {
+	if c.info != nil {
+		c.info.uses = append(c.info.uses, Use{Span: id.Span, Type: t, Role: r})
+	}
+}
+
+// retype gives another type to the use of the last name of x, which is recorded already.
+func (c *checker) retype(x syntax.Expr, t Type) {
+	x = bare(x)
+	id, _ := x.(*syntax.Ident)
+	if s, ok := x.(*syntax.Selector); ok {
+		id = s.Sel
+	}
+	if c.info == nil || id == nil {
+		return
+	}
+	for i := len(c.info.uses) - 1; i >= 0; i-- {
+		if u := &c.info.uses[i]; u.Span == id.Span {
+			u.Type = t
+			return
+		}
 	}
 }
 
@@ -257,9 +328,6 @@ func (c *checker) importDecl(d *syntax.ImportDecl) {
 		return
 	}
 	im := &c.unit.Imports[i]
-	mute := c.mute
-	c.mute = c.info.in.mute // it counts in every branch of an $if
-	defer func() { c.mute = mute }()
 	key := c.w.Resolve(c.unit, im.Path)
 	last := d.Path[len(d.Path)-1]
 	if d.Alias != nil {
@@ -297,13 +365,10 @@ func (c *checker) topLevel(stmts []syntax.Stmt) {
 			c.importDecl(d)
 		case *syntax.ComptimeIfDecl:
 			for i, b := range d.If.Branches {
-				live := branchTruth(d.If, i, c.w.Target) == project.Yes
-				if !live {
-					c.mute++
-				}
-				c.topLevel(b.Body.Stmts)
-				if !live {
-					c.mute--
+				if branchTruth(d.If, i, c.w.Target) == project.Yes {
+					c.topLevel(b.Body.Stmts)
+				} else {
+					c.asleep(func() { c.topLevel(b.Body.Stmts) })
 				}
 			}
 		case *syntax.FnDecl:
@@ -349,11 +414,11 @@ func (c *checker) topLevel(stmts []syntax.Stmt) {
 			}
 		case *syntax.ExprStmt:
 			if m, ok := d.X.(*syntax.Match); ok && m.Comptime {
-				c.mute++
-				for _, b := range m.Branches {
-					c.topLevel(b.Body.Stmts)
-				}
-				c.mute--
+				c.asleep(func() {
+					for _, b := range m.Branches {
+						c.topLevel(b.Body.Stmts)
+					}
+				})
 				continue
 			}
 			c.guarded(s, func() { c.stmt(s) })
@@ -394,6 +459,16 @@ func (c *checker) localType(k Kind, id *syntax.Ident, n syntax.Stmt) *Object {
 	o.near = c.near
 	c.def(id, o, nil)
 	return o
+}
+
+// asleep runs f for code that is for another platform or flag.
+func (c *checker) asleep(f func()) {
+	old := c.dormant
+	c.dormant = true
+	c.mute++
+	f()
+	c.mute--
+	c.dormant = old
 }
 
 // guarded runs f without reporting when n contains a syntax error.
@@ -721,7 +796,10 @@ func (c *checker) findCast(path string) (cast, bool) {
 	for s := c.scope; s != nil; s = s.Parent {
 		for _, k := range slices.Backward(s.casts) {
 			if k.path == path {
-				return k, true
+				return k, !k.anew || k.t != nil
+			}
+			if k.anew && within(path, k.path) {
+				return cast{}, false
 			}
 		}
 		for _, o := range s.Vars {
@@ -731,6 +809,57 @@ func (c *checker) findCast(path string) (cast, bool) {
 		}
 	}
 	return cast{}, false
+}
+
+// rewritten ends the smart casts of the fields of x, and that of x unless t, the type of its
+// new value, is one that it can hold, or the value is that of a call that changes x itself.
+func (c *checker) rewritten(x, value syntax.Expr, t Type, end int) {
+	p := path(x)
+	if c.casts == 0 || p == "" {
+		return
+	}
+	k, ok := c.findCast(p)
+	if k.empty && t != nil && t != None && !isOption(c.option(t)) {
+		if o, _ := c.option(c.whole(x)).(*Option); o != nil {
+			c.narrow([]cast{{path: p, t: o.Elem, opened: true}}, end)
+		}
+		return
+	}
+	ends := ok && t != nil && !(k.t != nil && (c.assignable(k.t, t) || changes(value, p) && c.assignable(t, k.t)))
+	if !ends && !c.fieldCast(p) {
+		return
+	}
+	if ends || !ok {
+		k = cast{path: p}
+	}
+	k.anew = true
+	c.narrow([]cast{k}, end)
+}
+
+// changes reports whether x is a call that takes `mut` what path spells.
+func changes(x syntax.Expr, name string) bool {
+	call, ok := bare(x).(*syntax.Call)
+	return ok && slices.ContainsFunc(call.Args, func(a *syntax.Arg) bool { return a.Mut && path(a.X) == name })
+}
+
+// fieldCast reports whether a smart cast is in force for something inside of path.
+func (c *checker) fieldCast(path string) bool {
+	for s := c.scope; s != nil; s = s.Parent {
+		for _, k := range s.casts {
+			if within(k.path, path) {
+				if _, ok := c.findCast(k.path); ok {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// within reports whether path is a field or an element of what outer spells.
+func within(path, outer string) bool {
+	rest, ok := strings.CutPrefix(path, outer)
+	return ok && rest != "" && (rest[0] == '.' || rest[0] == '[')
 }
 
 // late marks casts that a statement leaves behind.
@@ -775,6 +904,7 @@ func path(x syntax.Expr) string {
 
 func (c *checker) fnDecl(d *syntax.FnDecl) {
 	c.attributes(d.Attrs)
+	c.conditions = nil
 	recvObj := c.fnObject(d)
 	e := c.fnEnv(d)
 	names := e.tparams[len(c.tparams):]
@@ -786,7 +916,7 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 	defer func() { c.near = near }()
 	c.language(d)
 	objs := c.typeParams
-	for _, id := range receiverIdents(d) {
+	for _, id := range append(receiverIdents(d), innerParams(d)...) {
 		if id != nil {
 			c.typeParam(id)
 		}
@@ -809,6 +939,8 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 			if d.Receiver.Name != nil {
 				o := c.bind(d.Receiver.Name, ParamObj, t, d.Receiver.Mut)
 				o.Node = d.Receiver
+				defer func(old *syntax.Param) { c.self = old }(c.self)
+				c.self = d.Receiver
 			}
 		}
 		if recvObj != nil && c.info != nil {
@@ -1011,9 +1143,8 @@ func (c *checker) blockValue(b *syntax.Block, want Type) (t Type, ends bool) {
 		}
 		switch st := st.(type) {
 		case *syntax.ExprStmt:
-			c.diverged = false
 			t = c.exprValued(st.X, want)
-			if c.diverged || c.terminatesExpr(st.X) {
+			if call, ok := st.X.(*syntax.Call); ok && c.ends == call || c.terminatesExpr(st.X) {
 				return nil, true
 			}
 		case *syntax.Return:
@@ -1045,8 +1176,24 @@ func (c *checker) exprValued(x syntax.Expr, want Type) Type {
 		return c.record(x, c.ifExpr(x, want, true))
 	case *syntax.Match:
 		return c.record(x, c.matchExpr(x, want, true))
+	case *syntax.Select:
+		c.expr(x, want)
+		return c.record(x, Bool)
+	case *syntax.Postfix:
+		if t := c.expr(x, want); t != Void || c.unsafe == 0 || c.info == nil {
+			return t
+		}
+		return c.record(x, c.info.typeOf(x.X)) // r := p++
 	}
-	return c.expr(x, want)
+	t := c.expr(x, want)
+	if t == nil && c.casts > 0 { // one of several types: it is what it was
+		if k, ok := c.findCast(path(x)); ok && k.t == nil {
+			if whole := c.whole(x); want == nil || c.assignable(want, whole) {
+				return whole
+			}
+		}
+	}
+	return t
 }
 
 // terminates reports whether control cannot run past the end of the list.
