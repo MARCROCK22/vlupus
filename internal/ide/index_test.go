@@ -149,6 +149,18 @@ func everywhere(s *cache.Snapshot, o *sema.Object) bool {
 	return o.Pkg == nil || b != nil && o.Pkg.Dir == b.Dir
 }
 
+// plainHome returns the folder of the module that has o, "" if nothing can import it.
+func plainHome(s *cache.Snapshot, o *sema.Object) string {
+	if !cache.IsSource(o.Pkg.Key) {
+		return o.Pkg.Dir
+	}
+	if o.Unit.Module == "main" || project.IsTest(filepath.Base(o.Pkg.Key)) {
+		return ""
+	}
+	home, _ := s.Spread(filepath.Dir(o.Pkg.Key))
+	return home
+}
+
 func plainCandidates(s *cache.Snapshot, roots []string, path string, o *sema.Object, words ...string) []string {
 	var files []string
 	if o.Unit != nil {
@@ -162,7 +174,8 @@ func plainCandidates(s *cache.Snapshot, roots []string, path string, o *sema.Obj
 		}
 	}
 	for _, f := range s.Sources(roots) {
-		if o.Pub || o.Kind == sema.FieldObj || o.Kind == sema.EnumValueObj || o.Kind == sema.VariantObj || o.Owner != nil || project.IsTest(filepath.Base(f)) {
+		private := !o.Pub && (o.Kind == sema.FnObj || o.Kind == sema.ConstObj || o.Kind == sema.GlobalObj)
+		if !private || project.IsTest(filepath.Base(f)) {
 			files = append(files, f)
 		}
 	}
@@ -172,10 +185,11 @@ func plainCandidates(s *cache.Snapshot, roots []string, path string, o *sema.Obj
 	if everywhere(s, o) {
 		return files
 	}
-	if cache.IsSource(o.Pkg.Key) {
+	home := plainHome(s, o)
+	if home == "" {
 		return slices.DeleteFunc(files, func(f string) bool { return f != o.Pkg.Key })
 	}
-	users := plainGraph(s, files).back().from(o.Pkg.Dir)
+	users := plainGraph(s, files).back().from(home)
 	return slices.DeleteFunc(files, func(f string) bool { return !users[f] })
 }
 
@@ -186,11 +200,11 @@ func plainRelated(s *cache.Snapshot, roots []string, o *sema.Object) []string {
 	}
 	g := plainGraph(s, files)
 	var users []string
-	if cache.IsSource(o.Pkg.Key) {
+	if home := plainHome(s, o); home == "" {
 		users = []string{o.Pkg.Key}
 		g = plainGraph(s, users)
 	} else {
-		for n := range g.back().from(o.Pkg.Dir) {
+		for n := range g.back().from(home) {
 			users = append(users, n)
 		}
 	}
