@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"hash/fnv"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -91,6 +92,10 @@ func typists(c *corpus, r *report, work func(*typist) error) error {
 	}
 	close(files)
 	wg.Wait()
+	if b, _ := os.ReadFile("/proc/self/stat"); len(b) > 0 {
+		f := strings.Fields(string(b))
+		fmt.Printf("the judge worked for %s + %s hundredths of a second\n", f[13], f[14])
+	}
 	return nil
 }
 
@@ -185,6 +190,7 @@ func (t *typist) check(places []int) error {
 		return err
 	}
 	t.e.compare("diagnostics", t.e.c.rel(t.path), encode(got), want)
+	t.e.r.ok("texts", 1)
 	for _, q := range all {
 		if err := t.e.wait(q.asked); err != nil {
 			return err
@@ -269,22 +275,41 @@ func typingIn(src string, d *syntax.FnDecl, n int) *typing {
 	return t
 }
 
-// everyFunction types in all the functions of the file: in one after the other, or in many
-// at once if the file is long, because each key makes the judge read all of it.
+// everyFunction types in all the functions of the file: first in one alone, and then in
+// several at once, as with many cursors, because after each key the judge reads the whole
+// file again. All of it is compared, so a fault in any of them shows.
 func (t *typist) everyFunction() error {
 	list := functions(t.text)
-	first := hash(t.path)
-	many := min(max(1, len(list)*len(t.text)>>20), 40)
-	for from := 0; from < len(list); from += many {
-		var all []*typing
-		for i := from; i < min(from+many, len(list)); i++ {
-			all = append(all, typingIn(t.text, list[i], first+i))
-		}
-		if err := t.write(all, from/many%4 == 0); err != nil {
+	if len(list) == 0 {
+		t.e.r.skip("files without functions", 1)
+		return nil
+	}
+	seed := hash(t.path)
+	alone := seed % len(list)
+	if err := t.typeIn(list[alone:alone+1], seed, seed%4 == 0); err != nil {
+		return err
+	}
+	list = slices.Delete(list, alone, alone+1)
+	many := min(max(8, len(list)*len(t.text)>>20), 40)
+	for len(list) > 0 {
+		n := min(many, len(list))
+		if err := t.typeIn(list[:n], seed+len(list), len(list)%4 == 0); err != nil {
 			return err
 		}
-		t.e.r.ok("functions that were edited", len(all))
+		list = list[n:]
 	}
+	return nil
+}
+
+func (t *typist) typeIn(list []*syntax.FnDecl, seed int, slowly bool) error {
+	var all []*typing
+	for i, d := range list {
+		all = append(all, typingIn(t.text, d, seed+i))
+	}
+	if err := t.write(all, slowly); err != nil {
+		return err
+	}
+	t.e.r.ok("functions that were edited", len(all))
 	return nil
 }
 
