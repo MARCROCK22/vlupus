@@ -11,6 +11,7 @@ import (
 	"github.com/MARCROCK22/vlupus/internal/ide"
 	"github.com/MARCROCK22/vlupus/internal/project"
 	"github.com/MARCROCK22/vlupus/internal/sema"
+	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
 // It compares where the type of each name is declared with the type that V shows for it.
@@ -34,7 +35,7 @@ func typeDefinitions(c *corpus, r *report) error {
 			return
 		}
 		f := s.File(path)
-		for _, a := range list {
+		for i, a := range list {
 			if a.hover == "" {
 				r.skip("types: V does not know", 1)
 				continue
@@ -45,8 +46,20 @@ func typeDefinitions(c *corpus, r *report) error {
 			}
 			kind, name := typeShown(a)
 			want := declared[name]
-			if kind == "type" {
+			switch {
+			case strings.HasPrefix(f.Text()[a.off+len(a.name):], ".") && (a.name == "C" || a.name == "JS" || i+1 < len(list) && sameAnswer(a, list[i+1])):
+				kind, want = "module, where V answers about the member after it", nil
+			case kind == "type":
 				want = []spot{{a.def, a.at}}
+			case kind == "enum value": // it does not show the module
+				want = enumWith(s, filepath.Join(c.root, a.def), a)
+			case name == "array" || name == "map":
+				r.skip("types: V only says that it is an "+name, 1)
+				continue
+			case strings.HasPrefix(name, "main."): // there are many programs
+				if here := slices.DeleteFunc(slices.Clone(want), func(x spot) bool { return filepath.Dir(x.path) != filepath.Dir(c.rel(path)) }); len(here) > 0 {
+					want = here
+				}
 			}
 			where := place(c, path, f.Lines(), a.off)
 			switch {
@@ -70,6 +83,20 @@ func typeDefinitions(c *corpus, r *report) error {
 	return nil
 }
 
+func sameAnswer(a, b answer) bool { return a.def == b.def && a.at == b.at && a.hover == b.hover }
+
+// enumWith finds the enum that declares the value of an answer.
+func enumWith(s *cache.Snapshot, path string, a answer) []spot {
+	if f := s.File(path); f != nil {
+		for _, n := range f.Unit().File.PathTo(a.at) {
+			if d, ok := n.(*syntax.EnumDecl); ok {
+				return []spot{{a.def, d.Name.Pos()}}
+			}
+		}
+	}
+	return nil
+}
+
 // typesByName finds the types by module and name, as V writes them.
 func typesByName(c *corpus, s *cache.Snapshot) map[string][]spot {
 	found := make([][]*sema.Object, len(c.all))
@@ -90,7 +117,7 @@ func typesByName(c *corpus, s *cache.Snapshot) map[string][]spot {
 		names := []string{o.Unit.Module + "." + o.Name}
 		if o.Lang != "" {
 			names[0] = o.Lang + "." + o.Name
-		} else if o.Unit.Module == "builtin" || o.Unit.Module == "main" {
+		} else if o.Unit.Module == "builtin" {
 			names = append(names, o.Name)
 		}
 		for _, name := range names {
