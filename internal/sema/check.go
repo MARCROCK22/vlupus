@@ -28,10 +28,11 @@ type Diag struct {
 
 // Use is an occurrence of a name that was resolved.
 type Use struct {
-	Span syntax.Span
-	Obj  *Object
-	Type Type // the type here, after smart casts and generic arguments
-	Def  bool // the declaration itself
+	Span   syntax.Span
+	Obj    *Object // nil for a member that the compiler provides
+	Type   Type    // the type here, after smart casts and generic arguments
+	Def    bool    // the declaration itself
+	Method bool    // one without Obj is a method, and not a field
 }
 
 // Scope is a region of a function and the names declared in it.
@@ -199,6 +200,15 @@ func (c *checker) useAs(id *syntax.Ident, o *Object, t Type) {
 	o.markUsed()
 	if c.info != nil {
 		c.info.uses = append(c.info.uses, Use{Span: id.Span, Obj: o, Type: t})
+	}
+}
+
+// useMember records the use of a member, which has no declaration if the compiler provides it.
+func (c *checker) useMember(id *syntax.Ident, m *Member) {
+	if m.Obj != nil {
+		c.useAs(id, m.Obj, m.Type)
+	} else if c.info != nil {
+		c.info.uses = append(c.info.uses, Use{Span: id.Span, Type: m.Type, Method: m.Method})
 	}
 }
 

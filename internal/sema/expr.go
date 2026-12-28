@@ -397,6 +397,7 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 	c.recv = nil
 	if b, ok := x.X.(*syntax.Builtin); ok && b.Kind == syntax.KwTypeOf {
 		c.expr(b, nil)
+		c.useMember(x.Sel, &Member{})
 		switch x.Sel.Name {
 		case "name":
 			return String, nil
@@ -419,9 +420,7 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 	case *typeValue:
 		m, f := c.static(t.T, name)
 		if f == present {
-			if m.Obj != nil {
-				c.useAs(x.Sel, m.Obj, m.Type)
-			}
+			c.useMember(x.Sel, &m)
 			if mod, ok := x.X.(*syntax.Selector); ok {
 				if n, ok := t.T.(*Named); ok {
 					if o := c.w.decl(c.pkg, n); m.Obj != nil && m.Obj.Kind == FnObj {
@@ -436,8 +435,9 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 		if n, ok := t.T.(*Named); ok && f == absent && !c.memberElsewhere(n, name) {
 			c.errorf(x.Sel, "enum-value", "enum `"+c.fmt(t.T)+"` has no value `"+name+"`")
 		}
-		if name == "name" {
-			if _, generic := t.T.(*TypeParam); generic {
+		if _, generic := t.T.(*TypeParam); generic && !call {
+			c.useMember(x.Sel, &Member{})
+			if name == "name" {
 				return String, nil
 			}
 		}
@@ -477,8 +477,8 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 	}
 	switch f {
 	case present:
+		c.useMember(x.Sel, &m)
 		if m.Obj != nil {
-			c.useAs(x.Sel, m.Obj, m.Type)
 			if m.Obj.Kind == FieldObj {
 				c.checkField(x.Sel, xt, m.Obj)
 			} else if m.Obj.Owner == nil && m.Obj.Kind == MethodObj {
@@ -491,9 +491,7 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 		return m.Type, &m
 	case absent:
 		if m, f := c.beforeCasts(x.X, name, call); f == present {
-			if m.Obj != nil {
-				c.useAs(x.Sel, m.Obj, m.Type)
-			}
+			c.useMember(x.Sel, &m)
 			return m.Type, &m
 		} else if f == unsure {
 			return nil, nil
@@ -889,6 +887,7 @@ func (c *checker) fieldValues(x *syntax.StructLit, t Type) {
 		for _, f := range x.Fields {
 			var ft Type
 			if f.Name != nil {
+				c.useMember(f.Name, &Member{})
 				switch f.Name.Name {
 				case "len", "cap":
 					ft = Int
@@ -1107,7 +1106,7 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 			c.errorf(v.Name, "immutable", "`"+o.Name+"` is immutable: declare it with `mut` to capture it as `mut`")
 		}
 		inner := *o
-		inner.Type, inner.used, inner.captured, inner.Kind = t, true, true, ParamObj
+		inner.Type, inner.used, inner.captured = t, true, true
 		inner.Mut = v.Mut || v.Kind == syntax.KwShared || v.Kind == syntax.KwAtomic
 		captures[i] = &inner
 	}

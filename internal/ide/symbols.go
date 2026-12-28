@@ -370,15 +370,22 @@ func TokensOf(s *cache.Snapshot, path string, f func(n *cache.Names, tokens func
 			last := int32(-1)
 			for i := range n.Uses {
 				u := &n.Uses[i]
-				if u.Obj == nil || u.Span.P < last || u.Span.E <= u.Span.P {
+				if u.Span.P < last || u.Span.E <= u.Span.P {
 					continue
 				}
 				t := Token{Span: u.Span}
-				t.Type, t.Mods = looks(u.Obj)
+				switch {
+				case u.Obj != nil:
+					t.Type, t.Mods = looks(u.Obj)
+				case u.Method:
+					t.Type = 7
+				default:
+					t.Type = 8
+				}
 				if u.Def {
 					t.Mods |= 1
 				}
-				if u.Obj.Pkg != nil && u.Obj.Pkg == in.World.Builtin {
+				if u.Obj == nil || u.Obj.Pkg != nil && u.Obj.Pkg == in.World.Builtin {
 					t.Mods |= 4
 				}
 				last = t.Span.E
@@ -405,6 +412,9 @@ func looks(o *sema.Object) (kind, mods int) {
 	case sema.EnumValueObj, sema.VariantObj:
 		return 5, 0
 	case sema.FnObj:
+		if d, ok := o.Node.(*syntax.FnDecl); ok && d.Static != nil {
+			return 7, 0
+		}
 		return 6, 0
 	case sema.MethodObj:
 		return 7, 0

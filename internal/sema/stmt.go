@@ -712,6 +712,7 @@ func (c *checker) comptimeFor(s *syntax.ForIn, bind func(int, Type)) {
 		c.expr(sel.X, nil)
 		c.mute--
 		if name := comptimeKinds[sel.Sel.Name]; name != "" {
+			c.useMember(sel.Sel, &Member{})
 			if o := c.w.Builtin.Lookup(name); o != nil {
 				t = named(o, nil)
 			}

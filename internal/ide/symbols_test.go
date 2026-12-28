@@ -233,6 +233,49 @@ func TestLabels(t *testing.T) {
 	}
 }
 
+// TestColors checks the colors of what has no declaration, and of what looks like
+// something else.
+func TestColors(t *testing.T) {
+	src := `struct Box {
+	n int
+}
+
+fn Box.of(n int) Box {
+	return Box{n}
+}
+
+@[flag]
+enum Mode {
+	read
+}
+
+fn show[T](m Mode, t thread, x T) string {
+	t.wait()
+	list := []int{len: 2, cap: 2}
+	count := fn [list] () int {
+		return list.len
+	}
+	if m.has(.read) {
+		return Box.of(count()).str()
+	}
+	return T.name + typeof(x).name
+}
+`
+	path := filepath.Join(vtest.Write(t, "-- main.v --\n"+src), "main.v")
+	var got []string
+	for _, tok := range Tokens(cache.New(vtest.Config()), path) {
+		switch word := tok.Span.Text(src); word {
+		case "of", "wait", "len", "cap", "list", "has", "str", "name":
+			got = append(got, fmt.Sprintf("%s %s %b", word, TokenTypes[tok.Type], tok.Mods))
+		}
+	}
+	want := []string{"of method 1", "wait method 100", "list variable 1", "len property 100", "cap property 100", "list variable 0",
+		"list variable 0", "len property 100", "has method 100", "of method 0", "str method 100", "name property 100", "name property 100"}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q\nwant %q", got, want)
+	}
+}
+
 // TestHints checks how types are written, in a test of the module that declares them.
 func TestHints(t *testing.T) {
 	src := `module shapes
