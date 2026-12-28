@@ -83,8 +83,8 @@ func damages(in *sema.Info, unusedImport string) (out []damage) {
 		from, to := lineOf(src, im.Pos(), im.End())
 		add("remove an import", cut(from, to))
 	}
-	if n := len(f.Imports); n > 0 && unusedImport != "" {
-		_, to := lineOf(src, f.Imports[n-1].Pos(), f.Imports[n-1].End())
+	if len(f.Imports) > 0 && unusedImport != "" {
+		_, to := roomForImports(f)
 		add("import what is not used", put(to, to, "import "+unusedImport+"\n"))
 	}
 	// What gives an option can be kept in a variable without a word.
@@ -260,6 +260,24 @@ func firstDecl(f *syntax.File) int {
 		}
 	}
 	return len(f.Src)
+}
+
+// roomForImports returns where there can be more imports: after the first and the last that
+// are not in a $if, which could be for something else.
+func roomForImports(f *syntax.File) (first, last int) {
+	first, last = -1, -1
+	for _, d := range f.Decls {
+		if _, ok := d.(*syntax.ImportDecl); ok {
+			if _, last = lineOf(f.Src, d.Pos(), d.End()); first < 0 {
+				first = last
+			}
+		}
+	}
+	if first < 0 {
+		first, _ = lineOf(f.Src, firstDecl(f), firstDecl(f))
+		last = first
+	}
+	return first, last
 }
 
 // near reports whether two edits are in the same line.
@@ -440,9 +458,8 @@ func (j *fixing) organize(path string, f *syntax.File) {
 			none = append(none, cut(from, to))
 		}
 	}
-	if n, other := len(f.Imports), j.unused(path, f.Src); n > 0 && other != "" {
-		_, first := lineOf(f.Src, f.Imports[0].Pos(), f.Imports[0].End())
-		_, last := lineOf(f.Src, f.Imports[n-1].Pos(), f.Imports[n-1].End())
+	if other := j.unused(path, f.Src); len(f.Imports) > 0 && other != "" {
+		first, last := roomForImports(f)
 		more = []ide.Edit{put(first, first, "import "+other+"\n")}
 		if last > first {
 			more = append(more, put(last, last, "import "+other+" as vj_other\n"))
