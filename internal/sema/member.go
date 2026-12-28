@@ -180,7 +180,8 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 		}
 		for _, m := range in.methods {
 			if m.Name == name {
-				return Member{Obj: m, Name: name, Method: true, Type: subst(e.w.Signature(m), args), Mut: m.Mut}, present
+				return Member{Obj: m, Name: name, Method: true, Type: subst(e.w.Signature(m), args),
+					Mut: m.Mut && (o.Kind != InterfaceObj || len(args) == 0)}, present // V forgets it in a generic interface
 			}
 		}
 		for _, em := range in.embeds {
