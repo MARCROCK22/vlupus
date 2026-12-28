@@ -553,13 +553,21 @@ func (w *World) Members(pkg *Package, unit *Unit, t Type) []Member {
 // members is Members without the types in done, which it adds to.
 func (w *World) members(pkg *Package, unit *Unit, t Type, done map[*Object]bool) []Member {
 	e := &env{w: w, pkg: pkg, unit: unit}
-	seen := map[string]bool{}
+	seen := map[string]Member{}
 	var out []Member
 	add := func(m Member) {
-		if m.Name == "" || seen[m.Name] || !isName(m.Name) {
+		if m.Name == "" || !isName(m.Name) {
 			return
 		}
-		seen[m.Name] = true
+		if old, ok := seen[m.Name]; ok { // x.name can be a field where x.name() is a method
+			if m.Method == old.Method {
+				return
+			}
+			if same, f := e.find(t, m.Name, m.Method); f != present || same.Method != m.Method || same.Obj != m.Obj {
+				return
+			}
+		}
+		seen[m.Name] = m
 		out = append(out, m)
 	}
 	var walk func(t Type)
@@ -571,13 +579,13 @@ func (w *World) members(pkg *Package, unit *Unit, t Type, done map[*Object]bool)
 	builtin := func(typ string) {
 		if o := w.Builtin.names[typ]; o != nil && o.Kind == StructObj {
 			for _, f := range w.info(o).fields {
-				if f.Pub || f.Name == "len" || f.Name == "cap" {
+				if f.Pub || f.Name == "len" || f.Name == "cap" || pkg == w.Builtin {
 					add(Member{Obj: f, Name: f.Name, Type: f.Type})
 				}
 			}
 		}
 		w.Builtin.methodsOf(typ, func(o *Object) {
-			if o.Pub {
+			if o.Pub || pkg == w.Builtin {
 				if m, f := e.member(t, o.Name); f == present {
 					add(m)
 				}
@@ -631,7 +639,6 @@ func (w *World) members(pkg *Package, unit *Unit, t Type, done map[*Object]bool)
 					}
 				}
 			}
-			add(method("str", String))
 		case *Basic:
 			declared(pkg, t.Name, nil)
 			builtin(settle(t).(*Basic).Name)
@@ -657,9 +664,22 @@ func (w *World) members(pkg *Package, unit *Unit, t Type, done map[*Object]bool)
 			}
 		case *Thread:
 			add(method("wait", t.Elem))
+		case *TypeParam:
+			add(method("str", String))
 		}
 	}
 	walk(t)
+	provided := []string{"str", "free", "clone"}
+	if n, ok := deref(w.Under(pkg, deref(t))).(*Named); ok {
+		if o := w.decl(pkg, n); o != nil && (o.Kind == SumObj || o.Kind == InterfaceObj) {
+			provided = append(provided, "type_name", "type_idx")
+		}
+	}
+	for _, name := range provided {
+		if m, f := e.find(t, name, true); f == present {
+			add(m)
+		}
+	}
 	return out
 }
 

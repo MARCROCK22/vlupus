@@ -12,6 +12,13 @@ import (
 // next to a module without being part of it.
 func (p *Package) SameModule(q *Package) bool { return p.Dir == q.Dir && p.Name == q.Name }
 
+// Sees reports whether the code of a file can use what another module may keep for itself.
+// With a type t, o is a member of its values.
+func (u *Unit) Sees(w *World, pkg *Package, t Type, o *Object) bool {
+	e := &env{w: w, pkg: pkg, unit: u}
+	return e.sees(o) || o.Kind == FieldObj && !e.closed(t, o)
+}
+
 // DeclOf returns the declaration of the type that t is made of: of Foo for &Foo,
 // ?Foo, []Foo and map[string]Foo.
 func (w *World) DeclOf(pkg *Package, t Type) *Object {
@@ -47,11 +54,20 @@ func (w *World) DeclOf(pkg *Package, t Type) *Object {
 	return nil
 }
 
-// Fields lists the fields that a literal of type t can set, those of embedded
-// structs included.
+// Fields lists the fields that a literal of type t can set, with embedded structs as one
+// field each.
 func (w *World) Fields(pkg *Package, t Type) []Member {
-	n, ok := deref(w.Under(pkg, t)).(*Named)
-	if !ok {
+	var n *Named
+	switch t := deref(w.Under(pkg, t)).(type) {
+	case *Named:
+		n = t
+	case *Array:
+		return []Member{{Name: "len", Type: Int}, {Name: "cap", Type: Int}, {Name: "init", Type: t.Elem}}
+	case *Fixed:
+		return []Member{{Name: "init", Type: t.Elem}}
+	case *Chan:
+		return []Member{{Name: "cap", Type: Int}}
+	default:
 		return nil
 	}
 	o := w.decl(pkg, n)
@@ -84,7 +100,7 @@ func (w *World) OptionsOf(pkg *Package, f *Fn) Type {
 	if !ok {
 		return nil
 	}
-	if o := w.decl(pkg, n); o != nil && o.HasAttr("params") {
+	if o := w.decl(pkg, n); o != nil && o.Kind == StructObj {
 		return n
 	}
 	return nil

@@ -432,22 +432,24 @@ func (e *env) useModule(id *syntax.Ident, m *moduleRef, im *Import) {
 	e.c.use(id, o)
 }
 
-// checkField reports a private field used outside its module. Fields reached
-// through an embedded struct, and those of interfaces and of C and builtin
-// structs, are open.
+// checkField reports a private field used outside its module.
 func (e *env) checkField(n syntax.Node, t Type, o *Object) {
-	named, ok := deref(t).(*Named)
-	if ok && o.Owner != nil && o.Owner.Kind == StructObj && o.Owner.Lang == "" && o.Pkg != e.w.Builtin && e.w.decl(e.pkg, named) == o.Owner {
+	if e.closed(t, o) {
 		e.checkPub(n, o)
 	}
 }
 
+// closed reports whether o is a field that only its module can use if it is private.
+// Fields reached through an embedded struct, and those of interfaces and of C and builtin
+// structs, are open.
+func (e *env) closed(t Type, o *Object) bool {
+	named, ok := deref(t).(*Named)
+	return ok && o.Owner != nil && o.Owner.Kind == StructObj && o.Owner.Lang == "" && o.Pkg != e.w.Builtin && e.w.decl(e.pkg, named) == o.Owner
+}
+
 func (e *env) checkPub(n syntax.Node, o *Object) {
-	if e.c == nil || o.Pub || o.Lang != "" || o.Pkg == nil || e.pkg.SameModule(o.Pkg) {
+	if e.c == nil || e.sees(o) {
 		return
-	}
-	if o.Kind != FieldObj && project.IsTest(filepath.Base(e.unit.Path)) {
-		return // tests see everything but private fields
 	}
 	what := map[Kind]string{FnObj: "function", MethodObj: "method", ConstObj: "constant", StructObj: "struct", FieldObj: "field",
 		EnumObj: "enum", InterfaceObj: "interface", SumObj: "type", AliasObj: "type"}[o.Kind]
@@ -458,6 +460,12 @@ func (e *env) checkPub(n syntax.Node, o *Object) {
 		}
 		e.errorf(n, "private", what+" `"+name+"` is private")
 	}
+}
+
+// sees reports whether the code can use a name of a module, or a field that is closed.
+func (e *env) sees(o *Object) bool {
+	return o.Pub || o.Lang != "" || o.Pkg == nil || e.pkg.SameModule(o.Pkg) ||
+		o.Kind != FieldObj && project.IsTest(filepath.Base(e.unit.Path)) // tests see everything but private fields
 }
 
 // lookupC finds a C declaration in this package, the modules it imports or

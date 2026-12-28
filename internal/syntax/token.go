@@ -172,6 +172,10 @@ var keywords = func() map[string]Kind {
 	return m
 }()
 
+// Reserved reports whether a word is one of the language, which a name can only be with an
+// @ before it.
+func Reserved(word string) bool { return keywords[word] != 0 }
+
 // Keywords returns the spelling of every reserved word.
 func Keywords() []string {
 	out := make([]string, 0, len(keywords))

@@ -159,7 +159,7 @@ func (m maker) members(p *sema.Package, u *sema.Unit, t sema.Type, static bool) 
 			case x.Name == "":
 			case o == nil:
 				provided = append(provided, x)
-			case o.Pub || o.Pkg == nil || p.SameModule(o.Pkg) || o.Owner != nil && o.Owner.Kind == sema.InterfaceObj:
+			case u.Sees(m.world, p, t, o):
 				declared = append(declared, x)
 			}
 		}

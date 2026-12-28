@@ -39,6 +39,7 @@ type Scope struct {
 	Parent *Scope
 	Span   syntax.Span
 	Vars   []*Object
+	types  []*Object // declared in it
 	casts  []cast
 	fn     bool // a function literal, which only sees what it captures
 	loop   bool // holds the variables of a `for ... in`
@@ -91,7 +92,8 @@ func AsModule(t Type) (string, bool) {
 	return m.Key, true
 }
 
-// Visible calls f for the locals that can be used at off, innermost first.
+// Visible calls f for the variables and the types that are declared around off and can be
+// used there, innermost first.
 func (s *Scope) Visible(off int, f func(*Object, Type)) {
 	seen := map[string]bool{}
 	casts := map[string]Type{}
@@ -110,6 +112,12 @@ func (s *Scope) Visible(off int, f func(*Object, Type)) {
 					t = c
 				}
 				f(o, t)
+			}
+		}
+		for _, o := range s.types {
+			if o.Span.P < int32(off) && !seen[o.Name] {
+				seen[o.Name] = true
+				f(o, nil)
 			}
 		}
 		crossed = crossed || s.fn
@@ -373,6 +381,9 @@ func (c *checker) localType(k Kind, id *syntax.Ident, n syntax.Stmt) *Object {
 	o := &Object{Kind: k, Name: Plain(id.Name), Pkg: c.pkg, Unit: c.unit, Span: id.Span, Node: n}
 	c.near = append(slices.Clip(c.near), o)
 	o.near = c.near
+	if c.scope != nil {
+		c.scope.types = append(c.scope.types, o)
+	}
 	c.def(id, o, nil)
 	return o
 }

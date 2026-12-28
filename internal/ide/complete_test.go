@@ -85,3 +85,131 @@ fn (p Point) where() Point {
 		c.check(t, "main.v", rest)
 	}
 }
+
+// TestOffersMembers checks what follows the dot after values and types of each kind.
+func TestOffersMembers(t *testing.T) {
+	const rest = `module main
+
+struct Base {
+	id int
+}
+
+struct Cat {
+	Base
+	name  string
+	@type int
+}
+
+fn (c Cat) name() string {
+	return c.name
+}
+
+fn (c Cat) @lock() {}
+
+struct Dog {}
+
+type Animal = Cat | Dog
+
+fn (a Animal) legs() int {
+	return 4
+}
+
+interface Named {
+	name string
+}
+
+`
+	for _, c := range []offers{
+		{"fn f(c Cat) {\n\tc.¦\n}", "name: field string, name: method fn () string, id: field int, str: method fn () string, free, lock", "type_name legs"},
+		{"fn f(c Cat) {\n\tc.@t¦\n}", "type: field int", "FILE id"},
+		{"fn f(c Cat) {\n\tc.@¦\n}", "type, lock", "name"},
+		{"fn f(cats []Cat) {\n\tcats.¦\n}", "str, len, first", "type_name key_bytes"},
+		{"fn f(ages map[string]int) {\n\tages.¦\n}", "str, len, keys", "key_bytes"},
+		{"fn f(s string) {\n\ts.¦\n}", "len, str, trim_space", "secret is_lit"},
+		{"fn f(a Animal) {\n\ta.¦\n}", "legs, type_name, type_idx, str", "name"},
+		{"fn f(a Animal) {\n\tif a is Cat {\n\t\ta.¦\n\t}\n}", "name, id, legs", ""},
+		{"fn f(n Named) {\n\tn.¦\n}", "name: field string, type_name", ""},
+		{"fn f[T](x T) {\n\tx.¦\n}", "str", "name"},
+		{"fn f[T]() {\n\tprintln(T.¦)\n}", "name: field string, idx: field int, unaliased_typ", "fields"},
+		{"fn f[T]() {\n\t$for field in T.¦ {}\n}", "fields, methods, attributes, variants, values", ""},
+		{"fn f(c Cat) {\n\tprintln(typeof(c).¦)\n}", "name: field string, idx", "trim_space"},
+		{"fn f[T]() {\n\tprintln(typeof[T]().key_type.¦)\n}", "name, pointee_type", ""},
+		{"fn f[T](x T) {\n\t$for m in T.methods {\n\t\tx.$m¦\n\t}\n}", "m", "match embed_file"},
+	} {
+		c.check(t, "main.v", rest)
+	}
+}
+
+// TestOffersInLiterals completes the fields of literals, with their names or without.
+func TestOffersInLiterals(t *testing.T) {
+	const rest = `module main
+
+struct Circle {
+	radius int
+	@type  int
+}
+
+struct Square {
+	side int
+}
+
+type Shape = Circle | Square
+
+fn draw(count int, c Circle) {}
+
+`
+	for _, c := range []offers{
+		{"fn f() {\n\tc := Circle{r¦}\n}", "radius: field int", ""},
+		{"fn f() {\n\tc := Circle{radius: 1, t¦}\n}", "type: field int", "radius true"},
+		{"fn f() {\n\tc := Shape(Circle{r¦})\n}", "radius", "side"},
+		{"fn f(first int) {\n\tc := Circle{fi¦, 2}\n}", "first: variable int", ""},
+		{"fn f(first int) {\n\tc := Circle{1, fi¦}\n}", "first: variable int", ""},
+		{"fn f(first int) {\n\tc := Circle{radius: fi¦}\n}", "first: variable int", ""},
+		{"fn f() {\n\tdraw(1, r¦)\n}", "radius: field int", ""},
+		{"fn f() {\n\tx := []int{¦}\n}", "len: field int, cap: field int, init: field int", "println"},
+		{"fn f() {\n\tx := []string{len: 2, i¦}\n}", "init: field string", "if"},
+		{"fn f() {\n\tx := [3]int{i¦}\n}", "init: field int", "len if"},
+		{"fn f() {\n\tx := chan int{c¦}\n}", "cap: field int", "Circle"},
+	} {
+		c.check(t, "main.v", rest)
+	}
+}
+
+// TestOffersNames completes names where only some can come, or where they come from
+// somewhere special.
+func TestOffersNames(t *testing.T) {
+	const rest = `module main
+
+import os
+
+fn C.getpid() int
+
+const typical = 1
+
+`
+	for _, c := range []offers{
+		{"fn f() {\n\tprintln(@F¦)\n}", "FILE: constant string, FN", "f"},
+		{"fn f(@type int) {\n\tprintln(@t¦)\n}", "type: variable int", "typical"},
+		{"fn f() {\n\tx := $e¦\n}", "embed_file, env", "enum"},
+		{"fn f[T]() {\n\t$if T is $s¦ {}\n}", "struct: keyword type, string, sumtype", ""},
+		{"fn f() {\n\t$if l¦ {}\n}", "linux: keyword flag, little_endian", ""},
+		{"fn f() {\n\tif l¦ {}\n}", "", "linux"},
+		{"fn f() {\n\tprintln(C¦)\n}", "C: module", "JS"},
+		{"fn f() {\n\tprintln(C.g¦)\n}", "getpid: function fn () int", ""},
+		{"fn is_old() bool {\n\treturn true\n}\n\nfn f(a bool) {\n\tif a || is¦() {}\n}", "is_old", ""},
+		{"fn as_int() int {\n\treturn 1\n}\n\nfn f() {\n\tprintln(as¦())\n}", "as_int", ""},
+		{"fn f() {\n\touter: for i in 0 .. 3 {\n\t\tfor {\n\t\t\tcontinue o¦\n\t\t}\n\t}\n}", "outer: keyword label", "os"},
+		{"fn f() {\n\tagain:\n\tprintln('')\n\tgoto a¦\n}", "again: keyword label", "args"},
+		{"fn f() {\n\tcount := 1\n\tg := fn [c¦] () {}\n}", "count: variable int", "continue"},
+		{"fn f() {\n\tstruct Local {\n\t\tx int\n\t}\n\ty := L¦{}\n}", "Local: struct", ""},
+		{"fn f() {\n\tstruct Local {\n\t\tx int\n\t}\n\ty := []L¦{}\n}", "Local: struct", ""},
+	} {
+		c.check(t, "main.v", rest)
+	}
+	c := offers{"fn f() {\n\tprintln(os.is¦('a'))\n}", "", "is_there"}
+	c.check(t, "main.v", rest)
+	c.yes, c.no = "is_there", ""
+	c.check(t, "main_test.v", rest) // tests see the private names of other modules
+	c = offers{"fn f() {\n\tz¦\n}", "zoo: module", ""}
+	c.check(t, "zoo.v", "module zoo\n\n")
+}
