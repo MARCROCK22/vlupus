@@ -68,7 +68,8 @@ type parser struct {
 	// How many blocks of these the statement is in, counted from its function. Those of
 	// unsafe count from the last defer.
 	defers, unsafes int
-	inField         bool // the type of a field
+	inField         bool     // the type of a field
+	names           []string // of the attributes that are being parsed
 }
 
 const (
@@ -333,28 +334,27 @@ func (p *parser) oldAttr() bool {
 }
 
 func (p *parser) attrs() (out []*Attr) {
-	var names []string
+	names := len(p.names)
 	for p.k() == AttrOpen || p.k() == LBrack && p.oldAttr() {
 		if len(out) > 0 && !p.nl() {
 			p.errorAt(p.pos(), p.tok().End, sameBrackets)
 		}
-		var a *Attr
-		var closed bool
-		a, names, closed = p.attr(names)
+		a, closed := p.attr(names)
 		out = append(out, a)
 		if !closed {
 			break
 		}
 		p.skipSemis()
 	}
+	p.names = p.names[:names]
 	return out
 }
 
 const sameBrackets = "the attributes of a line go between the same brackets, separated by `;`"
 
-// attr parses what is between the brackets that come next. names are the attributes
-// that there are already, which none can repeat.
-func (p *parser) attr(names []string) (a *Attr, all []string, closed bool) {
+// attr parses what is between the brackets that come next. p.names has the attributes
+// that there are already, from the place names on, which none can repeat.
+func (p *parser) attr(names int) (a *Attr, closed bool) {
 	start := p.pos()
 	p.next()
 	a = &Attr{}
@@ -366,10 +366,10 @@ func (p *parser) attr(names []string) (a *Attr, all []string, closed bool) {
 	for depth > 0 && p.k() != EOF {
 		if before := p.toks[p.i-1].Kind; depth == 1 && first && before != Comma {
 			if name := p.attrName(); name != "" {
-				if slices.Contains(names, name) {
+				if slices.Contains(p.names[names:], name) {
 					p.errorAt(p.pos(), p.pos()+int32(len(name)), "the attribute `"+name+"` is already there")
 				}
-				names = append(names, name)
+				p.names = append(p.names, name)
 			} else if before == Semi && p.k() == RBrack {
 				p.unexpected("an attribute after `;`")
 			}
@@ -382,7 +382,7 @@ func (p *parser) attr(names []string) (a *Attr, all []string, closed bool) {
 		if p.nl() && p.startsDecl() { // the bracket is not closed yet
 			p.unexpected("`]`")
 			a.Span = p.span(start)
-			return a, names, false
+			return a, false
 		}
 		first = p.k() == Semi || p.k() == Comma
 		switch p.k() {
@@ -393,7 +393,7 @@ func (p *parser) attr(names []string) (a *Attr, all []string, closed bool) {
 		case LBrace, RBrace:
 			p.unexpected("`]`")
 			a.Span = p.span(start)
-			return a, names, false
+			return a, false
 		case Colon:
 			if n := p.peek(1); depth == 1 && (n.Kind == RBrack || n.Kind == Colon) {
 				p.errorAt(n.Pos, n.End, "expected a value after `:`")
@@ -402,7 +402,7 @@ func (p *parser) attr(names []string) (a *Attr, all []string, closed bool) {
 		p.next()
 	}
 	a.Span = p.span(start)
-	return a, names, true
+	return a, true
 }
 
 // attrName returns the name of the attribute that comes next, perhaps after that of its
@@ -421,19 +421,18 @@ func (p *parser) attrName() string {
 // fieldAttrs parses the attributes of a field, or of a value of an enum, that begin in
 // this line. V still takes those of older versions here: `name string [json: id]`.
 func (p *parser) fieldAttrs() (out []*Attr) {
-	var names []string
+	names := len(p.names)
 	for (p.k() == AttrOpen || p.k() == LBrack) && !p.nl() {
 		if len(out) > 0 {
 			p.errorAt(p.pos(), p.tok().End, sameBrackets)
 		}
-		var a *Attr
-		var closed bool
-		a, names, closed = p.attr(names)
+		a, closed := p.attr(names)
 		out = append(out, a)
 		if !closed {
 			break
 		}
 	}
+	p.names = p.names[:names]
 	return out
 }
 
@@ -481,7 +480,7 @@ func (p *parser) file(f *File) {
 	for {
 		p.skipSemis()
 		if p.k() == EOF {
-			if p.sound(f) {
+			if (f.Module == nil || f.Module.Name.Name == "main") && p.sound(f) {
 				p.whole(f)
 			}
 			return
@@ -534,9 +533,6 @@ func (p *parser) sound(f *File) bool {
 // whole looks at what a file cannot have all at once. In broken code the statements may
 // be those of a function that ended too early.
 func (p *parser) whole(f *File) {
-	if f.Module != nil && f.Module.Name.Name != "main" {
-		return
-	}
 	var script, main bool // there are statements outside of functions, and `fn main`
 	for _, d := range f.Decls {
 		var name *Ident
@@ -859,7 +855,7 @@ func (p *parser) enumDecl(start int32, attrs []*Attr, pub bool) Stmt {
 			from := p.pos()
 			attrs := p.attrs()
 			if p.k() == LBrack {
-				a, _, _ := p.attr(nil)
+				a, _ := p.attr(len(p.names))
 				attrs = append(attrs, a)
 				p.skipSemis()
 			}
