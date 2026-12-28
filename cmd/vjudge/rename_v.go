@@ -408,11 +408,25 @@ func (j *renames) programs(dir string, files []string) (out []program) {
 	return out
 }
 
+// hosts lists programs that V builds with the files of a folder that nothing imports.
+func hosts(dir string) (out []program) {
+	var flags []string
+	if system, ok := strings.CutSuffix(filepath.Base(dir), "_bare"); ok {
+		flags = []string{"-freestanding -d vlibc -os " + system, "-d vlibc -os " + system}
+	} else if dir == "vlib/v/preludes" {
+		flags = []string{"-profile out", "-live", "-sharedlive", "-trace-calls"}
+	}
+	for _, f := range flags {
+		out = append(out, program{f, []string{"examples/hello_world.v"}})
+	}
+	return out
+}
+
 // folder has V check all that is in a folder.
 func (t *tree) folder(dir string, files []string) error {
 	taken := map[string]bool{}
 	why := map[string]string{}
-	todo := t.programs(dir, files)
+	todo := append(hosts(dir), t.programs(dir, files)...)
 	alone := false
 	for i := 0; ; i++ {
 		if i == len(todo) {
