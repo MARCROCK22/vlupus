@@ -118,8 +118,22 @@ type link struct{ iface, impl *sema.Object }
 // links pairs the members called name of the interfaces with those of the types
 // that implement them, in some files under roots.
 func links(ctx context.Context, s *cache.Snapshot, roots, files []string, name string) []link {
-	types := having(ctx, s, roots, files, name)
 	builtin := s.World(s.Config.Target).Builtin.Dir
+	if inside(roots, builtin) { // it may have others for some flags
+		_, dirs := s.Spread(builtin)
+		var own []string
+		for _, dir := range dirs {
+			for _, n := range s.List(dir) {
+				if filepath.Ext(n) == ".v" {
+					own = append(own, filepath.Join(dir, n))
+				}
+			}
+		}
+		if len(own) > 0 && !slices.Contains(files, own[0]) { // or else it has all of them
+			files = slices.Concat(files, own)
+		}
+	}
+	types := having(ctx, s, roots, files, name)
 	var out []link
 	for _, i := range append(foreignInterfaces(s, roots, files), types...) {
 		if !i.isInterface() {
