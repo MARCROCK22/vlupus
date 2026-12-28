@@ -647,7 +647,7 @@ func (s *Server) diagnoseOnce() {
 			diags = slices.DeleteFunc(diags, func(d sema.Diag) bool { return d.Code != "syntax" })
 		}
 		s.published[f.Path] = report{file: f, diags: diags, snap: snap, library: foreign}
-		if told && f.Path != first && (old.file == f || old.file.Text() == f.Text()) && slices.Equal(old.diags, diags) {
+		if told && f.Path != first && (old.file == f || old.file.Version == f.Version && old.file.Text() == f.Text()) && slices.Equal(old.diags, diags) {
 			continue
 		}
 		s.publish(f.Path, f, diags)

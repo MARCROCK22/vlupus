@@ -32,30 +32,39 @@ func TestFoldersOfLibrary(t *testing.T) {
 	c.problems("no_modules/other/other.v")
 }
 
-// TestOpenAgain closes a file and opens it again while the server is busy with another one.
-// An editor can forget the problems of what it closes, so it has to be told all of them.
-func TestOpenAgain(t *testing.T) {
-	c := start(t, demo, nil)
-	c.open("shapes/shapes.v")
-	c.open("main.v")
-	c.edit("main.v", "cfg.sizes << 3", "cfg.sizes << nope")
-	c.problems("shapes/shapes.v")
-	c.problems("main.v", "28: undefined name `nope`")
-	c.mu.Lock() // nothing is read, and the server cannot write what it finds
-	c.edit("shapes/shapes.v", "mut max := 0", "mut max := 1")
-	c.edit("shapes/shapes.v", "mut max := 1", "mut max := 2")
-	time.Sleep(50 * time.Millisecond)
-	c.edit("shapes/shapes.v", "mut max := 2", "mut max := 3")
-	time.Sleep(50 * time.Millisecond)
-	c.notify("textDocument/didClose", map[string]any{"textDocument": map[string]any{"uri": c.uri("main.v")}})
-	c.openAs("main.v", c.texts["main.v"])
-	version := c.version
-	c.edit("shapes/shapes.v", "mut max := 3", "mut max := 4")
-	c.mu.Unlock()
-	c.wait("the diagnostics of the file that is open again", func() bool {
-		p := c.diags[c.uri("main.v")]
-		return p.Version != nil && *p.Version == version && len(p.Diagnostics) == 1
-	})
+// TestToldAgain does things to a file whose text stays the same while the server is busy with
+// another one. An editor can forget the problems of what it closes, and take no notice of
+// those of an old version, so it has to be told them again.
+func TestToldAgain(t *testing.T) {
+	for what, do := range map[string]func(c *client){
+		"closed and opened": func(c *client) {
+			c.notify("textDocument/didClose", map[string]any{"textDocument": map[string]any{"uri": c.uri("main.v")}})
+			c.openAs("main.v", c.texts["main.v"])
+		},
+		"another version": func(c *client) { c.edit("main.v", "nope", "nope") },
+	} {
+		t.Run(what, func(t *testing.T) {
+			c := start(t, demo, nil)
+			c.open("shapes/shapes.v")
+			c.open("main.v")
+			c.edit("main.v", "cfg.sizes << 3", "cfg.sizes << nope")
+			c.problems("shapes/shapes.v")
+			c.problems("main.v", "28: undefined name `nope`")
+			c.mu.Lock() // nothing is read, and the server cannot write what it finds
+			for i := range 3 {
+				c.edit("shapes/shapes.v", fmt.Sprintf("mut max := %d", i), fmt.Sprintf("mut max := %d", i+1))
+				time.Sleep(50 * time.Millisecond)
+			}
+			do(c)
+			version := c.version
+			c.edit("shapes/shapes.v", "mut max := 3", "mut max := 4")
+			c.mu.Unlock()
+			c.wait("the diagnostics of the last version", func() bool {
+				p := c.diags[c.uri("main.v")]
+				return p.Version != nil && *p.Version == version && len(p.Diagnostics) == 1
+			})
+		})
+	}
 }
 
 // session is an editor that does things at random.
