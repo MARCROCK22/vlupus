@@ -1454,19 +1454,30 @@ fn main() {
 		}
 	}
 }
+-- break_unknown.v --
+fn main() {
+	outer: for i in 0 .. 3 {
+		for {
+			if i == 1 {
+				continue outer
+			}
+			break nowhere // ERROR no loop around this has the label `nowhere`
+		}
+	}
+	for {
+		break outer // ERROR no loop around this has the label `outer`
+	}
+}
 -- insert_unknown.v --
-import db.sqlite
+struct DB {}
 
 struct User {
-	id   int @[primary; sql: serial]
-	name string
+	id int
 }
 
 fn main() {
-	mut db := sqlite.connect(':memory:')!
-	first := User{
-		name: 'one'
-	}
+	db := DB{}
+	first := User{}
 	sql db {
 		insert first into User
 		insert second into User // ERROR undefined name `second`
@@ -1496,4 +1507,30 @@ fn main() {
 	$if @BACKEND != 'c' {
 		println(other)
 	}
+}
+-- paren_option.v --
+struct P {
+	a int
+}
+
+fn option() ?P {
+	return none
+}
+
+fn result() !int {
+	return 1
+}
+
+fn takes(n int) {
+	println(n)
+}
+
+fn main() {
+	x := option()
+	println((option()).a) // ERROR `option()` returns `?P`: handle the error with an `or {}` block, or propagate it with `?`
+	println((x).a) // ERROR `x` is `?P`: handle the error with an `or {}` block, or propagate it with `?`
+	println((result()) + 1) // ERROR `result()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`
+	takes((result())) // ERROR `result()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`
+	println([1, (result())]) // ERROR `result()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`
+	println((option() or { P{} }).a)
 }

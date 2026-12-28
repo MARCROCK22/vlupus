@@ -585,6 +585,8 @@ func (c *checker) mustUnwrap(x syntax.Expr, t Type) {
 		}
 	case *syntax.Ident, *syntax.Selector, *syntax.Index:
 		c.unhandled(x, t)
+	case *syntax.Paren:
+		c.mustUnwrap(x.X, t)
 	}
 }
 
