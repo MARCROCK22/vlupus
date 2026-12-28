@@ -788,6 +788,42 @@ fn run(ctx app.Context) ! {
 	}
 }
 
+// TestPlaceholders completes calls with a place for each argument, if the editor asks for them.
+func TestPlaceholders(t *testing.T) {
+	const project = `
+-- main.v --
+struct Point {}
+
+@[params]
+struct Look {
+	thin bool
+}
+
+fn draw(mut p Point, at map[string]int, look Look) {}
+
+fn draw_all(points ...Point) {}
+
+fn draw_nothing() {}
+
+fn main() {
+	dra
+}
+`
+	for option, want := range map[bool]map[string]string{
+		false: {"draw": "draw($1)$0", "draw_all": "draw_all($1)$0", "draw_nothing": "draw_nothing()"},
+		true:  {"draw": "draw(mut ${1:p Point}, ${2:at map[string]int})$0", "draw_all": "draw_all(${1:points ...Point})$0", "draw_nothing": "draw_nothing()"},
+	} {
+		c := start(t, project, map[string]any{"snippets": true, "placeholders": option})
+		c.open("main.v")
+		_, items := c.complete("main.v", "\tdra|\n")
+		for name, text := range want {
+			if it := items[name]; it.TextEdit == nil || it.TextEdit.NewText != text {
+				t.Errorf("with the option %v, %s writes %+v; want %s", option, name, it.TextEdit, text)
+			}
+		}
+	}
+}
+
 func TestSignature(t *testing.T) {
 	c := start(t, demo, nil)
 	c.open("main.v")

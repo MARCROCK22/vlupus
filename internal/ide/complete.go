@@ -45,6 +45,33 @@ type Item struct {
 	// Encoded is where who sends the item can keep the form in which it is sent.
 	Encoded atomic.Value
 	obj     *sema.Object
+	call    *sema.Fn // what the snippet calls, if it takes something
+	by      maker
+}
+
+// Call returns the snippet of a call with a place for each argument, which tells its name and
+// its type. It is the usual one for what is no call, or takes nothing.
+func (it *Item) Call() string {
+	before, ok := strings.CutSuffix(it.Snippet, "($1)$0")
+	if it.call == nil || !ok {
+		return it.Snippet
+	}
+	f, d := it.call.Shown(), &draft{}
+	d.snippet.WriteString(before + "(")
+	n := len(f.Params)
+	if o := it.by.world.DeclOf(it.by.from, f.Params[n-1].Type); o != nil && o.HasAttr("params") { // it can be left out
+		n--
+	}
+	for i := range n {
+		if i > 0 {
+			d.add(", ")
+		}
+		change := f.Params[i].Changes()
+		d.add(change)
+		d.stop(strings.TrimPrefix(f.ParamString(i, it.by.from), change))
+	}
+	d.add(")")
+	return d.snippet.String() + "$0"
 }
 
 // Doc returns the documentation of what the item stands for.
@@ -461,7 +488,7 @@ func escaped(o *sema.Object) bool { return syntax.Reserved(o.Name) || o.Spelled(
 func (c *completer) unescape() {
 	var out []loose
 	take := func(it *Item, rank int, edits []Edit) {
-		x := &Item{Label: it.Label, Kind: it.Kind, Detail: it.Detail, obj: it.obj}
+		x := &Item{Label: it.Label, Kind: it.Kind, Detail: it.Detail, obj: it.obj, call: it.call, by: it.by}
 		x.Insert, x.Snippet = strings.TrimPrefix(it.Insert, "@"), strings.TrimPrefix(it.Snippet, "@")
 		if score, ok := c.fits(x.Label, x.Label); ok {
 			out = append(out, loose{Choice{Item: x, Edits: edits}, rank, score})
@@ -572,6 +599,7 @@ func (m maker) typed(it *Item, t sema.Type) {
 	it.Insert, it.Snippet = name+"()", name+"()"
 	if len(f.Params) > 0 {
 		it.Insert, it.Snippet = name, name+"($1)$0"
+		it.call, it.by = f, m
 	}
 }
 

@@ -37,7 +37,7 @@ export function activate(context: vscode.ExtensionContext): void {
 		vscode.commands.registerCommand('vlupus.restart', restart),
 		vscode.workspace.onDidGrantWorkspaceTrust(restart),
 		vscode.workspace.onDidChangeConfiguration((e) => {
-			if (['path', 'vroot', 'inlayHints'].some((name) => e.affectsConfiguration(`vlupus.${name}`))) {
+			if (['path', 'vroot', 'inlayHints', 'placeholders'].some((name) => e.affectsConfiguration(`vlupus.${name}`))) {
 				void restart();
 			}
 		}),
@@ -69,7 +69,11 @@ async function start(context: vscode.ExtensionContext, log: vscode.LogOutputChan
 		{ command },
 		{
 			documentSelector: [{ scheme: 'file', language: 'v' }],
-			initializationOptions: { vroot: settings.get('vroot', '').trim(), inlayHints: settings.get('inlayHints', false) },
+			initializationOptions: {
+				vroot: settings.get('vroot', '').trim(),
+				inlayHints: settings.get('inlayHints', false),
+				placeholders: settings.get('placeholders', false),
+			},
 			middleware: { provideDocumentFormattingEdits: format },
 			errorHandler: {
 				// Writing fails when the server is gone, which `closed` takes care of.

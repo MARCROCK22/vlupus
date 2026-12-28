@@ -12,7 +12,7 @@ running the compiler while you type.
 
 - **Errors as you type**, in the open files and in those that depend on them
 - **Quick fixes** for imports, unhandled errors, `mut`, `match`, struct fields and more
-- **Completion** that adds the imports it needs, and signature help
+- **Completion** that puts first what fits, writes values, loops and other code (`items.for!`) and adds the imports it needs, and signature help
 - **Navigation**: definitions, implementations, references and symbols
 - **Rename** across the project, refused if any name would change its meaning
 - **Formatting** with `v fmt`, semantic colors and, if you want them, inlay hints
@@ -99,6 +99,7 @@ Editors send them as `initializationOptions`. In VS Code they are in the setting
 | --- | --- | --- |
 | `vroot` | found by itself | Folder where V is installed |
 | `inlayHints` | `false` | Show the types of variables in the code |
+| `placeholders` | `false` | Complete a call with the name and the type of each argument in its place |
 | `semanticTokens` | `true` | Color names by what they mean |
 
 V is looked for in `VROOT`, `VEXE`, `VLS_V_COMMAND` and the `PATH`, in that order.
