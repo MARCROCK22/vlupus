@@ -1,3 +1,4 @@
 # A regular expression of "group<tab>place<tab>detail", a tab, and why it is not a fault of vlupus.
-^(type|interface): it lacks what V accepts.*, which writes nothing of it$	V gives every struct and enum an `str`: listing all of them for an interface that only asks for that says nothing
-^\w+: it lacks what V accepts\t[^\t]*\t[^:]+: \S*/testdata/	vlupus does not search the folders called testdata: what they have is for a test to read, not code of the project
+^\w+: it lacks what V accepts.*, which writes nothing of it$	V gives every type an `str`: listing all of them for an interface that only asks for that says nothing
+^\w+( type)?: it lacks what V accepts.*, an alias that it does not have as such$	V takes an alias for the type that it stands for, and vlupus gives the variant that is written
+^\w+( type)?: it lacks what V accepts\t[^\t]*\t[^:]+: \S*/testdata/	vlupus does not search the folders called testdata: what they have is for a test to read, not code of the project

@@ -399,9 +399,14 @@ func (j *implementing) pair(t, i typeOf) {
 func (j *implementing) candidates() {
 	having, called := map[string][]typeOf{}, map[string][]typeOf{}
 	for _, t := range j.types {
-		called[t.o.Name] = append(called[t.o.Name], t)
+		declared := t.file == t.o.Unit.Path
+		if declared {
+			called[t.o.Name] = append(called[t.o.Name], t)
+		}
 		for _, m := range t.w.Members(t.pkg, t.o.Unit, typeNamed(t.o)) {
-			having[m.Name] = append(having[m.Name], t)
+			if declared || m.Obj != nil && m.Obj.Unit != nil && m.Obj.Unit.Path == t.file {
+				having[m.Name] = append(having[m.Name], t)
+			}
 		}
 	}
 	for _, i := range j.types {
@@ -858,7 +863,7 @@ func (j *implementing) ask(pr *inquiry) {
 				j.r.miss(fmt.Sprintf("one way: value %q, mut %q", generalize(a), generalize(b)), j.place(p.t.at()), "%s as %s", p.t.o.Name, p.i.o.Name)
 			}
 		case no(a) || no(b):
-			p.says, p.why = rejects, cmp.Or(a, b)
+			p.says, p.why = rejects, strings.TrimPrefix(p.why+"; "+cmp.Or(a, b), "; ")
 		case p.says == notAsked:
 			p.why = "V says something else: " + generalize(a)
 			j.r.miss(p.why, j.place(p.t.at()), "%s as %s: %s", p.t.o.Name, p.i.o.Name, a)
