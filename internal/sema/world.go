@@ -382,8 +382,13 @@ func (o *Object) union() bool {
 	if o == nil || !o.inline() {
 		return false
 	}
-	d, ok := o.Node.(*syntax.StructDecl)
-	return ok && d.Union
+	switch d := o.Node.(type) {
+	case *syntax.StructDecl:
+		return d.Union
+	case *syntax.StructLit: // union { a: 1 }
+		return strings.HasPrefix(o.Unit.File.Src[d.Pos():], "union")
+	}
+	return false
 }
 
 func (e *env) inline(d *syntax.StructDecl) *Object {
