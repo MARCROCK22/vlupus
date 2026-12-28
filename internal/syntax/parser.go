@@ -1097,7 +1097,7 @@ func (p *parser) fields(isInterface, loose bool) (fields []*Field, methods []*Fn
 		switch {
 		case isInterface && named && (n.Kind == LParen || n.Kind == LBrack && n.Pos == t.End && p.peek(3).Kind != Dot) &&
 			(n.Kind == LParen || !isTypeName(p.text(t))):
-			m := &FnDecl{Attrs: attrs, Pub: true, Name: p.ident()}
+			m := &FnDecl{Attrs: attrs, Pub: true, Mut: mut, Name: p.ident()}
 			p.signature(m)
 			m.Sig = p.span(from)
 			m.Attrs = append(m.Attrs, p.attrsInline()...)

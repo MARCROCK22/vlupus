@@ -1362,6 +1362,35 @@ fn main() {
 	f('text') // ERROR `f` expects a pointer, which a value written in the call does not have
 	f(true) // ERROR `f` expects a pointer, which a value written in the call does not have
 }
+-- interface_mut.v --
+interface Shape {
+	area() int
+mut:
+	grow(by int)
+}
+
+fn by_value(s Shape) {
+	println(s.area())
+	s.grow(1) // ERROR `s` is immutable: declare it with `mut` to call `grow` on it
+}
+
+fn by_mut(mut s Shape) {
+	s.grow(1)
+}
+
+fn main() {}
+-- alias_of_list_mut.v --
+type L = []int
+
+fn (mut l L) add() {
+	l << 1
+}
+
+fn main() {
+	l := L([1])
+	l.add() // ERROR `l` is immutable: declare it with `mut` to call `add` on it
+	println(l.len)
+}
 -- return_voidptr.v --
 struct S {
 	a int

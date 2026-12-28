@@ -485,6 +485,7 @@ type (
 		Attrs       []*Attr
 		Pub         bool
 		Comptime    bool // runs while compiling
+		Mut         bool // of an interface that is changed by it
 		Lang        string
 		Receiver    *Param
 		Static      *Ident // T of `fn T.name()`

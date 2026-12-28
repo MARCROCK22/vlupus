@@ -180,7 +180,7 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 		}
 		for _, m := range in.methods {
 			if m.Name == name {
-				return Member{Obj: m, Name: name, Method: true, Type: subst(e.w.Signature(m), args)}, present
+				return Member{Obj: m, Name: name, Method: true, Type: subst(e.w.Signature(m), args), Mut: m.Mut}, present
 			}
 		}
 		for _, em := range in.embeds {
@@ -880,7 +880,7 @@ func (w *World) members(pkg *Package, unit *Unit, t Type, done map[*Object]bool)
 					add(Member{Obj: f, Name: f.Name, Type: subst(f.Type, args)})
 				}
 				for _, m := range in.methods {
-					add(Member{Obj: m, Name: m.Name, Method: true, Type: subst(w.Signature(m), args)})
+					add(Member{Obj: m, Name: m.Name, Method: true, Type: subst(w.Signature(m), args), Mut: m.Mut})
 				}
 				for _, em := range in.embeds {
 					em = subst(em, args)

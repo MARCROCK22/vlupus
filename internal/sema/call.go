@@ -36,7 +36,7 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 			return nil
 		}
 		if m != nil && m.Mut && m.Obj != nil {
-			c.mutableReceiver(sel.X, m.Name)
+			c.mutableReceiver(sel.X, m)
 		}
 		if sel.Sel.Name == "str" && len(x.Args) == 0 && (m == nil || m.Obj != nil && m.Obj.Kind == FieldObj) {
 			_, module := recv.(*moduleRef)
@@ -168,11 +168,11 @@ func givesPage(t Type) bool {
 }
 
 // mutableReceiver reports a call that changes a variable declared without `mut`.
-func (c *checker) mutableReceiver(x syntax.Expr, method string) {
+func (c *checker) mutableReceiver(x syntax.Expr, m *Member) {
 	if c.info == nil {
 		return
 	}
-	if _, ok := c.under(c.info.typeOf(x)).(*Array); ok && !changesArray[method] {
+	if _, ok := c.under(c.info.typeOf(x)).(*Array); ok && !changesArray[m.Name] && (m.Obj == nil || m.Obj.Pkg == c.w.Builtin) {
 		return
 	}
 	for held := x; held != nil; {
@@ -190,7 +190,7 @@ func (c *checker) mutableReceiver(x syntax.Expr, method string) {
 			held = nil
 		}
 	}
-	c.mutable(x, "call `"+method+"` on it")
+	c.mutable(x, "call `"+m.Name+"` on it")
 }
 
 // changesArray has the methods of arrays that V refuses to call on an array
@@ -634,7 +634,7 @@ func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Me
 		c.info.calls = append(c.info.calls, CallInfo{x, o, calleeName(x), f})
 	}
 	if m != nil && m.Mut {
-		c.mutableReceiver(sel.X, m.Name)
+		c.mutableReceiver(sel.X, m)
 	}
 	name, arg := sel.Sel.Name, x.Args[0].X
 	s := c.open(syntax.Span{P: x.LParen, E: int32(x.End())})
