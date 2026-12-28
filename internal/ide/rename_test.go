@@ -608,6 +608,14 @@ fn get(key string) string { return find(key) }
 module os
 fn find(key string) string { return key }
 `, 2},
+		{"code that a test reads", `
+-- lib/lib.v --
+module lib
+pub fn id|() int { return 1 }
+-- lib/testdata/a.v --
+import lib
+fn main() { lib.id() }
+`, 2},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
