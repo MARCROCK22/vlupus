@@ -7,6 +7,8 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
+	"runtime/pprof"
 	"strings"
 	"sync"
 	"testing"
@@ -18,7 +20,7 @@ import (
 
 // realProject opens a session on a file of a real project: $PROJECT/$FILE, with the V in
 // $VROOT. These benchmarks are for finding out where the time goes.
-func realProject(b *testing.B) (c *client, name string) {
+func realProject(b testing.TB) (c *client, name string) {
 	dir, name, vroot := os.Getenv("PROJECT"), os.Getenv("FILE"), os.Getenv("VROOT")
 	if dir == "" || name == "" || vroot == "" {
 		b.Skip("PROJECT, FILE and VROOT are not set")
@@ -64,6 +66,24 @@ func body(src string) lsp.Position {
 	return lsp.Position{Line: line}
 }
 
+// question is a place of the file to ask about.
+type question struct {
+	Name string
+	Pos  lsp.Position
+}
+
+// questions has those of bench/, that $QUESTIONS names.
+func questions(t testing.TB) (all struct{ Targets, Refs []question }, ok bool) {
+	raw, err := os.ReadFile(os.Getenv("QUESTIONS"))
+	if err != nil {
+		return all, false
+	}
+	if err := json.Unmarshal(raw, &all); err != nil {
+		t.Fatal(err)
+	}
+	return all, true
+}
+
 func (c *client) replace(name string, r lsp.Range, new string) {
 	c.version++
 	c.notify("textDocument/didChange", map[string]any{
@@ -95,12 +115,7 @@ func BenchmarkSession(b *testing.B) {
 		}
 	}
 	word := map[string]any{"textDocument": doc, "position": lsp.Position{Line: at.Line, Character: 4}}
-	if raw, err := os.ReadFile(os.Getenv("QUESTIONS")); err == nil { // those of bench/
-		type question struct{ Pos lsp.Position }
-		var all struct{ Targets, Refs []question }
-		if err := json.Unmarshal(raw, &all); err != nil {
-			b.Fatal(err)
-		}
+	if all, ok := questions(b); ok {
 		each := func(method string, list []question) func(*testing.B) {
 			return func(b *testing.B) {
 				for b.Loop() {
@@ -143,4 +158,49 @@ func BenchmarkOpen(b *testing.B) {
 		realProject(b)
 		b.ReportMetric(float64(time.Since(start).Microseconds())/1000, "ms/open")
 	}
+}
+
+// TestStages tells how much memory a session takes as it goes on, and how long the first
+// answers about the whole project do. It leaves a profile of the heap of each stage.
+func TestStages(t *testing.T) {
+	c, name := realProject(t)
+	all, ok := questions(t)
+	if !ok {
+		t.Skip("QUESTIONS is not set")
+	}
+	stage := func(what string, took ...time.Duration) {
+		var m runtime.MemStats
+		runtime.GC()
+		runtime.ReadMemStats(&m)
+		status, _ := os.ReadFile("/proc/self/status")
+		_, peak, _ := strings.Cut(string(status), "VmHWM:")
+		peak, _, _ = strings.Cut(peak, "\n")
+		t.Logf("%-10s heap %.1f MB, %d objects, %d collections, peak %s, took %v", what, float64(m.HeapAlloc)/(1<<20), m.HeapObjects, m.NumGC, strings.TrimSpace(peak), took)
+		f, err := os.Create(what + ".heap")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		pprof.WriteHeapProfile(f)
+	}
+	ask := func(method string, params map[string]any) time.Duration {
+		start := time.Now()
+		c.call(method, params, nil)
+		return time.Since(start).Round(time.Microsecond)
+	}
+	stage("open")
+	time.Sleep(3 * time.Second) // for what is done when there is nothing else to do
+	stage("idle")
+	var took []time.Duration
+	for _, q := range all.Refs {
+		took = append(took, ask("textDocument/references", map[string]any{
+			"textDocument": map[string]any{"uri": c.uri(name)}, "position": q.Pos, "context": map[string]any{"includeDeclaration": true},
+		}))
+	}
+	stage("references", took...)
+	took = nil
+	for _, q := range all.Refs {
+		took = append(took, ask("workspace/symbol", map[string]any{"query": q.Name}))
+	}
+	stage("symbols", took...)
 }

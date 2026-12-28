@@ -130,6 +130,11 @@ jobs:
             go tool pprof -top -cum -nodecount 90 server.test $n.cpu >$n.cum.txt 2>/dev/null
             go tool pprof -sample_index=alloc_space -top -nodecount 40 server.test $n.mem >$n.mem.txt 2>/dev/null
           done
+          ./server.test -test.run '^TestStages$' -test.v -test.memprofilerate 16384 -test.cpuprofile Stages.cpu | tee stages.txt
+          go tool pprof -top -cum -nodecount 90 server.test Stages.cpu >Stages.cum.txt 2>/dev/null
+          for f in *.heap; do
+            go tool pprof -sample_index=inuse_space -top -nodecount 60 server.test $f >$f.txt 2>/dev/null
+          done
           rm server.test
       - uses: actions/upload-artifact@v7
         with:
