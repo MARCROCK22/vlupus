@@ -371,13 +371,13 @@ func (r *renamer) verify(old string, files []string, after *cache.Snapshot, move
 		before, known := r.s.About(path, words, soft)
 		now, wrong := after.About(path, words, soft)
 		names := map[int32][]*sema.Object{}
-		for i := range now {
-			if u := &now[i]; u.Obj != nil {
+		for k := range now {
+			if u := &now[k]; u.Obj != nil {
 				names[u.Span.P] = append(names[u.Span.P], u.Obj)
 			}
 		}
-		for i := range before {
-			if u := &before[i]; u.Obj != nil && !slices.ContainsFunc(names[sh.of(u.Span.P)], func(o *sema.Object) bool { return same(u.Obj, o) }) {
+		for k := range before {
+			if u := &before[k]; u.Obj != nil && !slices.ContainsFunc(names[sh.of(u.Span.P)], func(o *sema.Object) bool { return same(u.Obj, o) }) {
 				found[i] = fmt.Errorf("with the name `%s`, `%s` would no longer mean the same in %s", r.name, u.Span.Text(f.Text()), where(f, u.Span))
 				return
 			}
