@@ -535,7 +535,14 @@ func (p *parser) attr(names int) (a *Attr, closed bool) {
 	if p.k() == RBrack {
 		p.errorAt(start, p.tok().End, "there is no attribute between the brackets")
 	}
-	conditional := p.k() == KwIf // and all of it is the condition
+	conditional := p.k() == KwIf                 // and all of it is the condition
+	if conditional && p.peek(1).Kind == RBrack { // without one V leaves out what comes next
+		for p.i += 2; p.k() == Name && !p.nl(); {
+			p.skip()
+		}
+		a.Span = p.span(start)
+		return a, true
+	}
 	for p.k() != RBrack && p.k() != EOF {
 		if p.nl() {
 			if p.k() == AttrOpen { // V does not ask for the bracket before others
@@ -641,7 +648,12 @@ func (p *parser) attrUse() *StructLit {
 	var name Expr = p.ident()
 	for p.k() == Dot {
 		p.next()
-		sel := &Selector{X: name, Sel: p.name("the name of an attribute")}
+		sel := &Selector{X: name}
+		if p.k() == LParen { // V does not ask for it
+			sel.Sel = &Ident{exprNode{p.missing(p.prevEnd())}, ""}
+		} else {
+			sel.Sel = p.name("the name of an attribute")
+		}
 		sel.Span = p.span(start)
 		name = sel
 	}
@@ -874,10 +886,12 @@ func (p *parser) topLevel() Stmt {
 			return &ExprStmt{stmtNode{x.Span}, x}
 		}
 	}
-	if pub && p.k() == Name && p.peek(1).Kind == Assign { // V does not ask for its `const`
-		p.forgive()
-	} else if pub {
-		p.unexpected("a declaration after `pub`")
+	if pub {
+		if p.k() == EOF {
+			p.unexpected("a declaration after `pub`")
+		} else { // V does not ask for it
+			p.forgive()
+		}
 		if p.nl() {
 			return &BadStmt{stmtNode{p.span(start)}}
 		}
@@ -945,6 +959,9 @@ func (p *parser) constDecl(start int32, attrs []*Attr, pub bool) Stmt {
 	spec := func() {
 		from := p.pos()
 		s := &ConstSpec{Attrs: p.attrs()}
+		if p.nameless() {
+			return
+		}
 		s.Name = p.newName("constant name")
 		if s.Lang = p.lang(&s.Name); (s.Lang != "" || p.translated) && p.k() != Assign { // const C.X int
 			if !p.nl() && p.startsType() {
@@ -967,6 +984,17 @@ func (p *parser) constDecl(start int32, attrs []*Attr, pub bool) Stmt {
 	}
 	d.Span = p.span(start)
 	return d
+}
+
+// nameless takes the mark that is where the name of a constant or of a variable goes. The
+// declaration ends there for V, which says nothing.
+func (p *parser) nameless() bool {
+	if k := p.k(); k == Name || k == EOF || k.IsKeyword() || p.startsDecl() {
+		return false
+	}
+	p.forgive()
+	p.pass()
+	return true
 }
 
 func (p *parser) initExpr() Expr {
@@ -1010,6 +1038,9 @@ func (p *parser) globalDecl(start int32, attrs []*Attr) Stmt {
 		from := p.pos()
 		for p.k() == KwVolatile || p.k() == KwMut || p.k() == KwConst || p.k() == KwPub {
 			p.next()
+		}
+		if p.nameless() {
+			return
 		}
 		s := &GlobalSpec{Name: p.name("variable name")}
 		if n := s.Name; n.Name == "array" || isBasic(n.Name) && n.Name != "byte" && n.Name != "chan" && n.Name != "thread" {
@@ -1132,6 +1163,10 @@ func (p *parser) comptimeFields(field func()) {
 	}
 }
 
+// isForeign reports whether a name is that of another language, which goes before the names
+// of it.
+func isForeign(name string) bool { return name == "C" || name == "JS" || name == "WASM" }
+
 // lang returns the language that a name begins with, and what is between them: JS.Foo
 // for JS.Foo.bar. The name becomes the last one.
 func (p *parser) lang(name **Ident) string {
@@ -1145,7 +1180,7 @@ func (p *parser) lang(name **Ident) string {
 		}
 		return &Ident{exprNode{p.missing(p.prevEnd())}, ""}
 	}
-	if (*name).Name == "C" || (*name).Name == "JS" || (*name).Name == "WASM" {
+	if isForeign((*name).Name) {
 		if p.k() == Dot {
 			lang = (*name).Name
 			*name = after()
@@ -1355,6 +1390,11 @@ func (p *parser) fields(isInterface, loose bool) (fields []*Field, methods []*Fn
 			last.Span = p.span(last.P)
 			late = true
 			return
+		case t.Kind == KwFn && n.Kind == LParen && !isInterface: // V takes it for the name
+			p.forgive()
+			f.Name = p.ident()
+			f.Type = p.typ()
+			late = true
 		case named && p.namesField():
 			f.Name = p.ident()
 			if p.k() == KwMut && !nameless {
@@ -1961,7 +2001,7 @@ func (p *parser) params(named, isType, decl bool) (out []*Param) {
 			if isType && p.k() == Amp && p.namesParam(1) { // `& a B`
 				p.skip()
 			}
-			if p.k() == RParen || p.k() == EOF || (p.k() == LBrace || p.k() == RBrace) && p.peek(1).Kind != RParen || p.startsDecl() {
+			if p.k() == RParen || p.k() == EOF || (p.k() == LBrace || p.k() == RBrace) && p.peek(1).Kind != RParen || p.startsDecl() || p.startsForeign() {
 				break
 			}
 			before := p.i
@@ -1992,7 +2032,11 @@ func (p *parser) params(named, isType, decl bool) (out []*Param) {
 			}
 		}
 	})
-	p.want(RParen)
+	if p.startsForeign() { // V takes it for more parameters, up to its parenthesis
+		p.forgive()
+	} else {
+		p.want(RParen)
+	}
 	// In `a, b int` the names without a type share the next one.
 	for i := len(out) - 2; i >= 0; i-- {
 		q := out[i]
@@ -2002,6 +2046,12 @@ func (p *parser) params(named, isType, decl bool) (out []*Param) {
 		}
 	}
 	return out
+}
+
+// startsForeign reports whether a line comes next that declares a function of another
+// language.
+func (p *parser) startsForeign() bool {
+	return p.k() == KwFn && p.nl() && p.peek(2).Kind == Dot && isForeign(p.text(p.peek(1)))
 }
 
 // namesParam reports whether the name of a parameter comes n ahead, with its type after it.
@@ -2070,7 +2120,7 @@ func (p *parser) param(isType, decl bool) *Param {
 		return q
 	}
 	t, n := p.tok(), p.peek(1)
-	if !isType && t.Kind != Name && !t.Kind.IsKeyword() && !p.startsType() { // V takes any mark for the name
+	if !isType && t.Kind != Name && !t.Kind.IsKeyword() && (!p.startsType() || t.Kind == Dollar && n.Kind != Name) { // V takes any mark for the name
 		p.skip()
 	}
 	if !isType && t.Kind.IsKeyword() && t.Kind != KwFn && t.Kind != KwStruct && n.Kind == Comma && p.k() == t.Kind { // `module, a int`
@@ -2293,7 +2343,7 @@ func (p *parser) typePath(x Expr) Expr {
 				p.skip()
 			}
 			if p.k() != Name && !p.k().IsKeyword() || p.nl() && !isTypeName(p.text(p.tok())) {
-				if p.k() == Name { // of what is in the next line, but V takes it for the type
+				if id, ok := x.(*Ident); p.k() == Name && !(ok && isForeign(id.Name)) { // of what is in the next line, but V takes it for the type
 					p.unexpected("a type name")
 				}
 				id := &Ident{exprNode{p.missing(p.prevEnd())}, ""}

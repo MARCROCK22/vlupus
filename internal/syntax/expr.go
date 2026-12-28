@@ -758,6 +758,9 @@ func (p *parser) anyUnary() Expr {
 			id := p.ident()
 			return &EnumVal{exprNode{p.span(start)}, id}
 		}
+		if p.k() == LBrace && !p.nl() && p.hdr == branchHeader { // V takes the brace for its name, and does not ask for another
+			return &EnumVal{exprNode{p.span(start)}, &Ident{exprNode{p.missing(p.prevEnd())}, ""}}
+		}
 		if k := p.k(); !p.nl() && (k == String || k == Number || k == Rune || k == LBrack || k != RParen && k != RBrack && p.isEmpty()) {
 			t := p.tok() // V takes any of them for its name
 			p.skip()

@@ -194,24 +194,43 @@ func (j *changer) changed(p *trial) {
 		case refuses(f, x, ""):
 			j.ok("V and vlupus refuse it: the checker of V", 1)
 		case !refuses(f, f.plant(x), planted):
-			j.skip("in a file whose functions V does not check, or that it does not check with the change", 1)
+			j.skip("in a block that V does not look into, as a branch of `$if` for another system", 1)
 		default:
 			j.bad("V accepts "+x.group, x.place, "%s", x.shown)
 		}
 	}
 }
 
-// plant is the same change of a file, and another function that V refuses.
+// plant is the same change of a file, and something else that V refuses in the block of it, or
+// in another function.
 func (f *doubtful) plant(x *doubt) *doubt {
-	c, text := *x, "\nfn zz_planted() {\n"+planted+"()\n}\n"
-	if f.cut < x.end {
-		c.at = min(f.cut, x.at)
+	c, text := *x, " "+planted+"()\n"
+	at := blockAt(x.d, x.at, false)
+	if !inFunction(x.d, x.at) {
+		text = "\nfn zz_planted() {\n" + text + "}\n"
+	}
+	if at < 0 {
+		at = f.cut
+	}
+	if at < x.end {
+		c.at = min(at, x.at)
 		c.text = text + f.src[c.at:x.at] + x.text
 	} else {
-		c.end = f.cut
-		c.text += f.src[x.end:f.cut] + text
+		c.end = at
+		c.text += f.src[x.end:at] + text
 	}
 	return &c
+}
+
+// inFunction reports whether an offset is in the body of a function.
+func inFunction(d syntax.Node, off int) (yes bool) {
+	syntax.Walk(d, func(n syntax.Node) bool {
+		if f, ok := n.(*syntax.FnDecl); ok && f.Body != nil && f.Body.Pos() < off && off < f.Body.End() {
+			yes = true
+		}
+		return !yes && n.Pos() <= off && off < n.End()
+	})
+	return yes
 }
 
 // unchanged has a copy of each declaration with doubts, but without the changes, and with what
