@@ -362,6 +362,35 @@ fn main() {
 	verify(t, cache.New(vtest.Config()), filepath.Join(dir, "main.v"))
 }
 
+// TestNeighbours has the files of several modules in a folder, which V builds together.
+func TestNeighbours(t *testing.T) {
+	dir := vtest.Write(t, `
+-- circle.v --
+module circle
+
+pub fn area() int {
+	return 1
+}
+-- main.v --
+module main
+
+import circle
+import square
+
+fn main() {
+	println(circle.area() + square.area())
+	println(square.nothing) // ERROR module `+"`square`"+` has no `+"`nothing`"+`
+}
+-- square.v --
+module square
+
+pub fn area() int {
+	return 1
+}
+`)
+	verify(t, cache.New(vtest.Config()), filepath.Join(dir, "main.v"))
+}
+
 // TestMissingModule uses a module that is not there, which is the only thing to say.
 func TestMissingModule(t *testing.T) {
 	dir := vtest.Write(t, `

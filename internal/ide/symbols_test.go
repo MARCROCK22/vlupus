@@ -676,6 +676,25 @@ fn accessed(o ?Point, p ?&int, pp &&Point) {
 	d := **pp // Point
 	e := got(Slot[string]{}) // string
 }
+
+struct Pages {
+	left int
+}
+
+fn (mut p Pages) next() ?[]int {
+	return none
+}
+
+fn addresses(o ?int, mut m ?int, any Any, mut pages Pages) {
+	a := &o // ?&int
+	b := &m // &?int
+	c := unsafe { __addr(three) } // &[3]int
+	d := [1, 2].to_fixed_size() // [2]int
+	e := ?Maybe(1) // Maybe
+	f := if any is int || any is string { any } else { Any(1) } // Any
+	for mut g in pages { // []int
+	}
+}
 `
 	src = strings.ReplaceAll(src, `\x60`, "`")
 	path := filepath.Join(vtest.Write(t, "-- main.v --\n"+src), "main.v")

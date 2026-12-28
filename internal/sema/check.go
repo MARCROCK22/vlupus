@@ -1144,9 +1144,6 @@ func (c *checker) blockValue(b *syntax.Block, want Type) (t Type, ends bool) {
 		switch st := st.(type) {
 		case *syntax.ExprStmt:
 			t = c.exprValued(st.X, want)
-			if t == nil && want == nil {
-				t = c.several(st.X)
-			}
 			if call, ok := st.X.(*syntax.Call); ok && c.ends == call || c.terminatesExpr(st.X) {
 				return nil, true
 			}
@@ -1188,7 +1185,15 @@ func (c *checker) exprValued(x syntax.Expr, want Type) Type {
 		}
 		return c.record(x, c.info.typeOf(x.X)) // r := p++
 	}
-	return c.expr(x, want)
+	t := c.expr(x, want)
+	if t == nil && c.casts > 0 { // one of several types: it is what it was
+		if k, ok := c.findCast(path(x)); ok && k.t == nil {
+			if whole := c.whole(x); want == nil || c.assignable(want, whole) {
+				return whole
+			}
+		}
+	}
+	return t
 }
 
 // terminates reports whether control cannot run past the end of the list.

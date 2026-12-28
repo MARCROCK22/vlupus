@@ -43,6 +43,12 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		}
 	} else {
 		ft = c.expr(x.Fn, nil)
+		if ft == nil && calleeName(x) == "__addr" && len(x.Args) == 1 {
+			if t := c.value(x.Args[0].X, nil); t != nil {
+				return &Pointer{settle(t)}
+			}
+			return nil
+		}
 		if s, ok := x.Fn.(*syntax.StringLit); ok && s.Prefix == 'c' {
 			return String // c'text'() converts it
 		}
@@ -93,14 +99,10 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 			c.errorf(x.Fn, "not-callable", "`"+c.fmt(settle(ft))+"` is not a function")
 		}
 	}
-	var last Type
 	for _, a := range x.Args {
 		c.mute++
-		last = c.expr(a.X, nil)
+		c.expr(a.X, nil)
 		c.mute--
-	}
-	if id, ok := x.Fn.(*syntax.Ident); ok && id.Name == "__addr" && known(last) {
-		return &Pointer{settle(last)}
 	}
 	return nil
 }

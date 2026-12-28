@@ -226,7 +226,8 @@ func (f *listed) plain(n span, around string) string {
 		return "types of the language, C and JS"
 	case name == "_":
 		return "_, which names nothing"
-	case name == "implements" && around == "StructDecl", name == "module" && around == "ModuleDecl", slices.Contains([]string{"fn", "shared", "atomic"}, name):
+	case name == "implements" && around == "StructDecl", name == "module" && around == "ModuleDecl",
+		name == "struct" && strings.HasPrefix(around, "StructDecl in StructType"), slices.Contains([]string{"fn", "shared", "atomic"}, name):
 		return "words of the language that V takes for names"
 	case strings.HasPrefix(name, "@") && strings.ToUpper(name) == name:
 		return "values of the compiler, such as @FILE"
