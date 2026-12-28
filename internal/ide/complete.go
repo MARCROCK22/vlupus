@@ -201,7 +201,8 @@ var (
 		"VMODHASH", "VMODROOT", "VMOD_FILE", "VROOT")
 	comptimeWords = fixed(KindKeyword, "", "__offsetof", "compile_error", "compile_notice", "compile_warn", "d", "dbg", "dump", "else", "embed_file",
 		"env", "for", "if", "isreftype", "match", "new", "pkgconfig", "res", "sizeof", "tmpl", "typeof", "veb", "zero")
-	templates     = fixed(KindFunction, "", "html") // of $veb
+	templates     = fixed(KindFunction, "", "html")   // of $veb
+	compressions  = fixed(KindEnumMember, "", "zlib") // of $embed_file
 	comptimeTypes = fixed(KindKeyword, "type", "alias", "array", "array_dynamic", "array_fixed", "enum", "float", "function", "int", "interface",
 		"map", "option", "pointer", "shared", "string", "struct", "sumtype", "voidptr")
 	// flags are what `$if` can ask without a `?`.
@@ -469,7 +470,9 @@ func (c *completer) member(start int) {
 			}
 		case *syntax.EnumVal:
 			if n.Name.Pos() == start {
-				if t := c.in.TypeOf(n); t != nil {
+				if call, ok := path[max(0, i-1)].(*syntax.ComptimeCall); ok && call.Name.Name == "embed_file" {
+					c.offer(compressions, 0, nil)
+				} else if t := c.in.TypeOf(n); t != nil {
 					c.enum(t)
 				}
 				return

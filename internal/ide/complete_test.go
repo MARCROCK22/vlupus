@@ -292,6 +292,9 @@ pub fn (d EmbedFileData) to_string() string {
 }
 `, "len: field int, to_string: method fn () string", "path"}
 	c.check(t, "main.v", "")
+	for _, code := range []string{"$embed_file('a.txt', .¦)", "$embed_file('a.txt', .z¦)"} {
+		offers{"fn f() {\n\tx := " + code + "\n}\n", "zlib: value", "f"}.check(t, "main.v", "")
+	}
 }
 
 // TestOffersImports completes the path of an import.
