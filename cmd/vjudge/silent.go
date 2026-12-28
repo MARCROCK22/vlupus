@@ -27,7 +27,7 @@ func declarations() (map[string][]spot, error) {
 				mu.Lock()
 				defer mu.Unlock()
 				for _, a := range list {
-					if a.def == path && a.at == a.off {
+					if a.def == path && (a.at == a.off || a.at == a.off-len("C.")) {
 						name := strings.Clone(a.name)
 						out[name] = append(out[name], spot{path, a.off})
 					}
@@ -178,12 +178,11 @@ func lastName(typ string) string {
 	return m[1] + m[2]
 }
 
-// alone tells whether at is the only declaration that the name a could stand for, and why
-// not if it is not.
+// alone tells whether at is the only declaration that the name a could stand for, and why.
 func (n *namesOf) alone(list []answer, i int, at spot) (bool, string) {
 	a, src := list[i], n.f.Text()
 	path := n.f.Unit().File.PathTo(a.off)
-	module, member, receiver := "", false, ""
+	module, member, receiver, lang := "", false, "", ""
 	if len(path) > 1 {
 		id := path[len(path)-1]
 		switch p := path[len(path)-2].(type) {
@@ -197,7 +196,8 @@ func (n *namesOf) alone(list []answer, i int, at spot) (bool, string) {
 				break
 			}
 			if x.Name == "C" || x.Name == "JS" {
-				return false, "a name of C, which V does not lead to"
+				lang = x.Name
+				break
 			}
 			for _, im := range n.f.Unit().Imports {
 				if im.Name == x.Name {
@@ -220,6 +220,10 @@ func (n *namesOf) alone(list []answer, i int, at spot) (bool, string) {
 		d := n.declared(s)
 		folder := filepath.Dir(d.path)
 		switch {
+		case lang != "":
+			if d.lang != lang || d.owner != "" {
+				continue
+			}
 		case module != "":
 			if d.kind == "local" || d.owner != "" || !strings.HasSuffix("/"+folder, "/"+module) {
 				continue
@@ -240,8 +244,10 @@ func (n *namesOf) alone(list []answer, i int, at spot) (bool, string) {
 	switch {
 	case !slices.ContainsFunc(could, func(d declared) bool { return d.spot == at }):
 		return false, "V does not say that it is a declaration"
+	case lang != "":
+		return true, "a declaration of that name of C"
 	case len(could) > 1:
 		return false, "several declarations have that name"
 	}
-	return true, ""
+	return true, "the only declaration that it could be"
 }
