@@ -42,7 +42,7 @@ func (j *judge) globals() *globals {
 			x := &global{short: f.text(d.name), site: site{path, f.position(d.name.from)}}
 			if hidden {
 				if j.c.ours(x.short) {
-					j.r.unjudged("workspace/symbol: in testdata and folders with a dot, which have no code of the project", 1)
+					j.r.skip("workspace/symbol: in testdata and folders with a dot, which have no code of the project", 1)
 				}
 				continue
 			}
@@ -159,7 +159,7 @@ func (j *judge) names(s *session, g *globals, name string) {
 				}
 				check(got[x.site], "a part of its name", part, x)
 			}
-			j.r.unjudged("workspace/symbol: a part of a name with more results as good as fit", crowded)
+			j.r.skip("workspace/symbol: a part of a name with more results as good as fit", crowded)
 		}
 	}
 	for _, x := range g.named[name] {

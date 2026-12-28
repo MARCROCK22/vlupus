@@ -270,6 +270,9 @@ func identical(a, b Type) bool {
 		return true
 	case *Named:
 		b, ok := b.(*Named)
+		if ok && (a.Name == inlineStruct || b.Name == inlineStruct) {
+			return true
+		}
 		if !ok || a.Name != b.Name || a.local != b.local || !samePackage(a.Pkg, b.Pkg) {
 			return false
 		}

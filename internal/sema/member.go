@@ -174,8 +174,8 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 				result = unsure
 			}
 		}
-		if o.Lang != "" {
-			result = unsure // C structs are declared as far as needed
+		if o.Lang != "" || o.inline() {
+			result = unsure // C structs, and what is in them, are declared as far as needed
 		}
 	case SumObj:
 		if m, f := universal(name); f == present && call {
@@ -605,7 +605,7 @@ func (w *World) members(pkg *Package, unit *Unit, t Type, done map[*Object]bool)
 				}
 				for _, em := range in.embeds {
 					em = subst(em, args)
-					if n, ok := deref(em).(*Named); ok && o.Kind == StructObj {
+					if n, ok := deref(em).(*Named); ok && o.Kind == StructObj && n.Name != inlineStruct {
 						add(Member{Obj: w.decl(pkg, n), Name: n.Name, Type: em})
 					}
 					walk(em)

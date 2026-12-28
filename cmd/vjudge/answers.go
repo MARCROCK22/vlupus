@@ -49,6 +49,24 @@ func answers(want func(path string) bool) (map[string][]answer, error) {
 	return out, nil
 }
 
+// flagsOf returns the flags that V was asked with about each file.
+func flagsOf() (map[string]string, error) {
+	parts, _ := filepath.Glob(filepath.Join(os.Getenv("ANSWERS"), "answers-*", "status-*.tsv"))
+	out := map[string]string{}
+	for _, p := range parts {
+		text, err := os.ReadFile(p)
+		if err != nil {
+			return nil, err
+		}
+		for line := range strings.Lines(string(text)) {
+			if f := strings.Split(line, "\t"); len(f) > 2 {
+				out[f[0]] = f[2]
+			}
+		}
+	}
+	return out, nil
+}
+
 func readAnswers(file string, want func(string) bool, f func(path string, list []answer)) error {
 	in, err := os.Open(file)
 	if err != nil {

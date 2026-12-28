@@ -123,8 +123,41 @@ func Definition(s *cache.Snapshot, path string, off int) []Location {
 		at := int32(o.Node.Pos())
 		return []Location{{v.file, v.here(syntax.Span{P: at, E: at + 1})}}
 	}
+	if u.Obj.Kind.IsType() {
+		if l, ok := locate(s, v.embed(off, u.Obj)); ok {
+			return []Location{l}
+		}
+	}
 	if l, ok := locate(s, u.Obj); ok {
 		return []Location{l}
+	}
+	return nil
+}
+
+// embed returns the line that embeds the struct o where its name at off is a field of
+// something, and not the type.
+func (v *view) embed(off int, o *sema.Object) *sema.Object {
+	nodes := v.in.Unit.File.PathTo(off)
+	for i := len(nodes) - 1; i > 1; i-- {
+		id, ok := nodes[i].(*syntax.Ident)
+		if !ok {
+			continue
+		}
+		var of syntax.Node
+		switch p := nodes[i-1].(type) {
+		case *syntax.Selector:
+			if p.Sel == id {
+				of = p.X
+			}
+		case *syntax.Arg:
+			if p.Name == id {
+				of = nodes[i-2]
+			}
+		}
+		if x, ok := of.(syntax.Expr); ok {
+			return v.in.World.Embed(v.in.Pkg, v.in.TypeOf(x), o)
+		}
+		break
 	}
 	return nil
 }

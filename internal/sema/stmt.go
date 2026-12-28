@@ -189,7 +189,7 @@ func (c *checker) exprStmt(x syntax.Expr) {
 		c.record(x, c.matchExpr(x, nil, false))
 		return
 	case *syntax.OrExpr:
-		c.record(x, c.orExpr(x, false))
+		c.record(x, c.orExpr(x, nil, false))
 		return
 	case *syntax.Unsafe:
 		c.unsafe++
@@ -833,11 +833,7 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 			c.block(b)
 			return
 		}
-		w := want
-		if w == nil {
-			w = result
-		}
-		t, ends := c.blockValue(b, w)
+		t, ends := c.blockValue(b, c.wanted(b, want, result))
 		if ends {
 			return
 		}
@@ -889,6 +885,9 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 			fails = hasError(cond.X, c.guard(cond)) || fails
 			join(b.Body)
 		default:
+			if c.fn != nil && len(c.fn.own) > 0 {
+				c.genericCond(cond)
+			}
 			c.condition(cond, "if")
 			c.narrow(c.casting(cond, true), cond.End())
 			join(b.Body)
@@ -902,6 +901,35 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 		return Void
 	}
 	return result
+}
+
+// wanted is the type expected from a branch, given the one that is expected from all of
+// them and what the branches before it have.
+func (c *checker) wanted(b *syntax.Block, want, result Type) Type {
+	if n, ok := c.under(result).(*Named); want != nil && ok && isShortBlock(b) {
+		if o := c.w.decl(c.pkg, n); o != nil && o.Kind == EnumObj {
+			return result // the others say which enum of a sum type
+		}
+	}
+	if want == nil {
+		return result
+	}
+	return want
+}
+
+// genericCond reports `if T is int`, which only the compiler can answer.
+func (c *checker) genericCond(x syntax.Expr) {
+	for {
+		b, ok := x.(*syntax.Binary)
+		if !ok {
+			return
+		}
+		id, ok := b.X.(*syntax.Ident)
+		if ok && b.Op == syntax.KwIs && slices.ContainsFunc(c.fn.own, func(p *syntax.Ident) bool { return p.Name == id.Name }) {
+			c.errorf(id, "condition", "`"+id.Name+"` is a type parameter: ask what it is with `$if`")
+		}
+		x = b.X
+	}
 }
 
 func (c *checker) ierror() Type {
@@ -1042,6 +1070,9 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 		var casts []cast
 		for _, cond := range b.Conds {
 			if v := c.pattern(cond); v != nil {
+				if len(b.Conds) > 1 {
+					c.errorf(cond, "variant", "a branch for several variants cannot name what they hold")
+				}
 				seen[v.Name] = true
 				continue
 			}
@@ -1093,11 +1124,7 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 			c.matched = &matched{p, values, outer}
 		}
 		if valued {
-			w := want
-			if w == nil {
-				w = result
-			}
-			t, ends := c.blockValue(b.Body, w)
+			t, ends := c.blockValue(b.Body, c.wanted(b.Body, want, result))
 			if !ends && !(len(b.Body.Stmts) == 0) {
 				if !typed {
 					result, typed = t, true

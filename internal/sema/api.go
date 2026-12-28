@@ -66,7 +66,7 @@ func (w *World) Fields(pkg *Package, t Type) []Member {
 	}
 	for _, em := range in.embeds {
 		em = subst(em, args)
-		if en, ok := deref(em).(*Named); ok && !(en.Pkg == n.Pkg && en.Name == n.Name) {
+		if en, ok := deref(em).(*Named); ok && en.Name != inlineStruct && !(en.Pkg == n.Pkg && en.Name == n.Name) {
 			out = append(out, Member{Obj: w.decl(pkg, en), Name: en.Name, Type: em})
 		}
 	}
@@ -188,6 +188,52 @@ func (w *World) MemberOf(pkg *Package, t *Object, name string) *Object {
 	e := &env{w: w, pkg: pkg, unit: t.Unit}
 	if m, f := e.member(named(t, nil), name); f == present {
 		return m.Obj
+	}
+	return nil
+}
+
+// Embed returns the line that embeds the struct o in what t is, or in one of the structs
+// that this one embeds. It is where the field called like o is declared.
+func (w *World) Embed(pkg *Package, t Type, o *Object) *Object {
+	return w.embed(pkg, t, o, map[*Object]bool{})
+}
+
+func (w *World) embed(pkg *Package, t Type, o *Object, done map[*Object]bool) *Object {
+	n, ok := deref(w.Under(pkg, Strip(t))).(*Named)
+	if !ok {
+		return nil
+	}
+	owner := w.decl(pkg, n)
+	if owner == nil || done[owner] {
+		return nil
+	}
+	done[owner] = true
+	d, ok := owner.Node.(*syntax.StructDecl)
+	if !ok {
+		return nil
+	}
+	embeds := w.info(owner).embeds
+	i := 0
+	for _, f := range d.Fields {
+		if f.Name != nil {
+			continue
+		}
+		if n, ok := deref(embeds[i]).(*Named); ok && o.Same(w.decl(pkg, n)) {
+			at := f.Type
+			if x, ok := at.(*syntax.Index); ok {
+				at = x.X
+			}
+			if x, ok := at.(*syntax.Selector); ok {
+				at = x.Sel
+			}
+			return &Object{Kind: FieldObj, Name: o.Name, Pkg: owner.Pkg, Unit: owner.Unit, Span: syntax.Span{P: int32(at.Pos()), E: int32(at.End())}, Node: f, Owner: owner}
+		}
+		i++
+	}
+	for _, em := range embeds {
+		if f := w.embed(pkg, em, o, done); f != nil {
+			return f
+		}
 	}
 	return nil
 }

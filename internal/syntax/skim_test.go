@@ -90,14 +90,14 @@ func TestSkim(t *testing.T) {
 		{"#!/usr/bin/env v\nmodule main\nimport os\nfn main() {\n\tprintln('}')\n}\nfn b() {}\n", true},
 		{"pub fn (mut s []Foo) a[T](x fn (int) int) !(int, string) {\n\tif x { y() } // }\n\t/* } /* } */ */\n}\nconst a = 1\n", true},
 		{"fn a() {\n\tx := '${b['}']} {'\n\ty := r'\\'\n\tz := c\"}\"\n\tw := `}`\n\tv := `\\``\n}\nfn b() {}\n", true},
-		{"pub struct A {\n\tb struct {\n\t\tc int = '}'\n\t}\n}\nenum B as u8 {\n\ta = 1\n}\ninterface C {\n\td() int\n}\nunion D {}\n", true},
+		{"pub struct A {\n\tb struct {\n\t\tc int = '}'\n\t}\n}\nenum B as u8 {\n\ta = 1\n}\ninterface Cc {\n\td() int\n}\nunion D {}\n", true},
 		{"$if linux {\n\tfn a() { b() }\n\tstruct C { d int }\n} $else {\n\tfn e() {}\n}\nfn f() {}\n", true},
-		{"type A = fn (int) int\n\n$if linux {\n\tfn b() {}\n}\n", true},
+		{"type Aa = fn (int) int\n\n$if linux {\n\tfn b() {}\n}\n", true},
 		{"const a = fn () int {\n\treturn 1\n}\nconst b = [\n\t'x',\n]\nfn c() {\n}\n", true},
 		{"fn C.a(b int) int\n\nfn c()\n{\n\td()\n}\nstruct C.E {\n\tf int\n}\n", true},
 		{"fn a(b int,\n\tc int) !int {\n\t#include <x{.h>\n}\nfn d() struct { e int } {\n\treturn 1\n}\nfn f() {}\n", false}, // the first brace is that of a type
 		{"@[attr: 'x{']\nfn (a A) + (b A) A {\n\treturn a\n}\n@[inline]\npub fn b() {}\n", true},
-		{"println('a')\nfor x in y {\n\tz()\n}\nfn a() {}\nif b { c() }\n", true},
+		{"fn a() {}\nprintln('a')\nfor x in y {\n\tz()\n}\nif b { c() }\n", true},
 		{"fn a() {\n\tb(\n}\nfn c() {}\n", false},       // a parenthesis is missing
 		{"fn a() {\n\tif b {\n}\n\nfn c() {}\n", false}, // a brace
 		{"fn a() {\n\tb('x)\n}\n\nfn c() {}\n", false},  // a quote

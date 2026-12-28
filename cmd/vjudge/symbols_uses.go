@@ -61,7 +61,7 @@ func init() {
 			if list, ok := all[c.rel(path)]; ok {
 				j.file(files[path], list)
 			} else {
-				r.unjudged("in a file that V does not check", len(files[path].names))
+				r.skip("in a file that V does not check", len(files[path].names))
 			}
 		})
 		return nil
@@ -94,7 +94,7 @@ func (j *uses) file(f *listed, list []answer) {
 		hovers[a.off] = a.hover
 		at := f.position(a.off)
 		if a.def == "" {
-			j.r.unjudged("V does not know what declares it: "+within(tree, a.off), 1)
+			j.r.skip("V does not know what declares it: "+within(tree, a.off), 1)
 			continue
 		}
 		d := declares{a.def, a.at, a.name}
@@ -104,12 +104,12 @@ func (j *uses) file(f *listed, list []answer) {
 		named := kind != "" && from.text(from.one(a.at)) == a.name
 		if i+1 < len(list) && list[i+1].def == a.def && list[i+1].at == a.at && f.src[a.off+len(a.name):list[i+1].off] == "." { // V tells of the member that follows
 			if a.name == "C" || a.name == "JS" {
-				j.r.unjudged("without a color: types of the language, C and JS", 1)
+				j.r.skip("without a color: types of the language, C and JS", 1)
 				continue
 			}
 			want, d.name = "namespace", ""
 		} else if l := ide.Definition(j.snap, f.path, a.off); len(l) == 0 || j.c.rel(l[0].File.Path) != a.def || l[0].Span.Pos() != a.at {
-			j.r.unjudged("declared in another place for V: names tells who is right", 1)
+			j.r.skip("declared in another place for V: names tells who is right", 1)
 			continue
 		} else if named {
 			want, mods = colorOf[kind], modifiers(kind)&^declaration
@@ -185,7 +185,7 @@ func (j *uses) highlights(f *listed, tree *syntax.File, same map[declares][]int,
 	}
 	j.r.ok("documentHighlight: names", right)
 	j.highlighted(f, same)
-	j.r.unjudged("highlighted, and V does not lead there", more)
+	j.r.skip("highlighted, and V does not lead there", more)
 }
 
 // highlighted asks the server about the name that a file uses most, for the places that it
@@ -283,13 +283,13 @@ func (j *uses) hints(f *listed, hovers map[int]string) {
 		group, plain := "hints: another type", plainType(ours)
 		switch {
 		case !ok, strings.Contains(want, "unknown"):
-			j.r.unjudged("V does not know the type of the variable", 1)
+			j.r.skip("V does not know the type of the variable", 1)
 			continue
 		case plain == want:
 			right++
 			continue
 		case ours == "" && len(want) > 60:
-			j.r.unjudged("a type of more than 60 letters, which is not shown", 1)
+			j.r.skip("a type of more than 60 letters, which is not shown", 1)
 			continue
 		case ours == "":
 			group = "hints: none in " + within(tree, n.from)

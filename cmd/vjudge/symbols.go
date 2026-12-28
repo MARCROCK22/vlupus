@@ -33,7 +33,7 @@ func init() {
 		c.each(func(path string) {
 			f := files[path]
 			if f.wrong != "" {
-				r.unjudged("files whose syntax V does not accept", 1)
+				r.skip("files whose syntax V does not accept", 1)
 				return
 			}
 			s := <-sessions

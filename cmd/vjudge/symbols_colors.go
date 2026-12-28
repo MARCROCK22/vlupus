@@ -31,7 +31,7 @@ func init() {
 		c.each(func(path string) {
 			f := files[path]
 			if f.wrong != "" {
-				r.unjudged("files whose syntax V does not accept", 1)
+				r.skip("files whose syntax V does not accept", 1)
 				return
 			}
 			f.names = names[path].names
@@ -155,13 +155,13 @@ func (j *judge) colors(s *session, f *listed) {
 		case !ok && kind != "":
 			j.r.bad("colors: none for the declaration of "+kind, j.at(f, at), "%s", f.text(n.span))
 		case !ok && f.plain(n.span, around) != "":
-			j.r.unjudged("without a color: "+f.plain(n.span, around), 1)
+			j.r.skip("without a color: "+f.plain(n.span, around), 1)
 		case !ok:
 			j.r.bad("colors: none for a name in "+around, j.at(f, at), "%s", f.text(n.span))
 		case x.length != f.position(n.to).Character-at.Character:
 			j.r.bad("colors: another length", j.at(f, at), "%s: %d", f.text(n.span), x.length)
 		case kind == "" && (strings.HasPrefix(around, "Ident in ImportDecl") || strings.HasPrefix(around, "Ident in Param in FnType")):
-			j.r.unjudged("declared for vlupus: "+around+", which V keeps as text", 1)
+			j.r.skip("declared for vlupus: "+around+", which V keeps as text", 1)
 		case kind == "" && x.mods&declaration != 0:
 			j.r.bad("colors: declares nothing for V", j.at(f, at), "%s: %s", f.text(n.span), ide.TokenTypes[x.kind])
 		case kind != "" && (ide.TokenTypes[x.kind] != colorOf[kind] || x.mods&^library != modifiers(kind)):

@@ -54,7 +54,7 @@ func (l *lexer) file() (f *File, sure bool) {
 	f = &File{Src: l.src, comments: l.comments, Open: l.open}
 	p := &parser{src: l.src, toks: l.toks, lexed: l.errs, skipped: l.skipped}
 	p.file(f)
-	f.errors, f.Generated = p.errors(), p.generated
+	f.errors, f.Generated, f.Translated = p.errors(), p.generated, p.translated
 	l.free()
 	if len(p.hollow) > 0 && l.skips == skipsFunctions {
 		f.inside = &inside{bodies: make([]hollow, len(p.hollow))}
@@ -189,7 +189,7 @@ func (f *File) parse(b *hollow) {
 		from, to := int(b.block.P), int(b.block.E)
 		l := newLexer(f.Src[:to], from, (to-from)/4)
 		l.run(from, func() bool { return false })
-		p := &parser{src: f.Src, toks: l.toks, lexed: l.errs, generated: f.Generated}
+		p := &parser{src: f.Src, toks: l.toks, lexed: l.errs, generated: f.Generated, translated: f.Translated}
 		b.block.Stmts = p.between(b.block.P)
 		b.block.Types = p.types
 		l.free()
@@ -358,11 +358,10 @@ func bodyEnd(s string, i int) (int, bool) {
 			}
 			i = end
 		default: // a quote
-			raw := s[i-1] == 'r' && !isIdent(s[i-2]) && s[i-2] != '@'
 			if s[i-1] == 'r' && isDigit(s[i-2]) || c == '\'' && mayBeLifetime(s, i, n > 0 && generic(s, int(open[n-1]))) {
 				return 0, false
 			}
-			end, ok := stringEnd(s, i, c, raw, 0)
+			end, ok := stringEnd(s, i, c, prefixAt(s, i), 0)
 			if !ok {
 				return 0, false
 			}
@@ -382,7 +381,7 @@ func declares(line string) bool {
 	for n < len(line) && isIdent(line[n]) {
 		n++
 	}
-	switch keywords[line[:n]] {
+	switch keyword(line[:n]) {
 	case KwFn, KwPub, KwConst, KwInterface, KwImport, KwModule, KwGlobal, KwStruct, KwEnum, KwUnion, KwType:
 		return true
 	}

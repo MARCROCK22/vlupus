@@ -388,6 +388,7 @@ type (
 		Attrs []*Attr
 		Lang  string // "C" in `const C.X int`
 		Name  *Ident
+		Type  Expr // of a constant of C, which has no value
 		Value Expr
 	}
 	ConstDecl struct {
@@ -435,39 +436,39 @@ type (
 	}
 	StructDecl struct {
 		stmtNode
-		Attrs      []*Attr
-		Pub        bool
-		Union      bool
-		Lang       string // "C", "JS" or ""
-		Name       *Ident // nil for an inline struct
-		TypeParams []*Ident
-		Bounds     []Expr // what those have to be
-		Implements []Expr
-		LBrace     int32
-		Fields     []*Field
+		Attrs       []*Attr
+		Pub         bool
+		Union       bool
+		Lang        string // "C" for C.name, "JS.Foo" for JS.Foo.name
+		Name        *Ident // nil for an inline struct
+		TypeParams  []*Ident
+		Constraints []Expr // of the type parameters
+		Implements  []Expr
+		LBrace      int32
+		Fields      []*Field
 	}
 	InterfaceDecl struct {
 		stmtNode
-		Attrs      []*Attr
-		Pub        bool
-		Lang       string
-		Name       *Ident
-		TypeParams []*Ident
-		Bounds     []Expr // what those have to be
-		LBrace     int32
-		Embeds     []Expr
-		Fields     []*Field
-		Methods    []*FnDecl
+		Attrs       []*Attr
+		Pub         bool
+		Lang        string
+		Name        *Ident
+		TypeParams  []*Ident
+		Constraints []Expr
+		LBrace      int32
+		Embeds      []Expr
+		Fields      []*Field
+		Methods     []*FnDecl
 	}
 	TypeDecl struct {
 		stmtNode
-		Attrs      []*Attr
-		Pub        bool
-		Lang       string
-		Name       *Ident
-		TypeParams []*Ident
-		Bounds     []Expr // what those have to be
-		Variants   []Expr // one for an alias, more for a sum type
+		Attrs       []*Attr
+		Pub         bool
+		Lang        string
+		Name        *Ident
+		TypeParams  []*Ident
+		Constraints []Expr
+		Variants    []Expr // one for an alias, more for a sum type
 	}
 	Param struct {
 		Span
@@ -477,20 +478,20 @@ type (
 	}
 	FnDecl struct {
 		stmtNode
-		Attrs      []*Attr
-		Pub        bool
-		Lang       string
-		Comptime   bool // runs while compiling
-		Receiver   *Param
-		Static     *Ident // T of `fn T.name()`
-		Name       *Ident // the operator itself for an overload
-		TypeParams []*Ident
-		Bounds     []Expr // what those have to be
-		Params     []*Param
-		Ret        Expr
-		Sig        Span   // from fn to the end of the signature
-		Contracts  []Expr // conditions after requires and ensures
-		Body       *Block
+		Attrs       []*Attr
+		Pub         bool
+		Comptime    bool // runs while compiling
+		Lang        string
+		Receiver    *Param
+		Static      *Ident // T of `fn T.name()`
+		Name        *Ident // the operator itself for an overload
+		TypeParams  []*Ident
+		Constraints []Expr
+		Params      []*Param
+		Ret         Expr
+		Sig         Span   // from fn to the end of the signature
+		Contracts   []Expr // conditions after requires and ensures
+		Body        *Block
 	}
 	// ComptimeIfDecl is a top-level $if, whose branches hold declarations.
 	ComptimeIfDecl struct {
@@ -508,8 +509,8 @@ type File struct {
 	// Open is where a string or a comment begins that has no end, -1 if none does. What
 	// is written after it may close it, and then all that is in between changes.
 	Open int32
-	// Generated is set for an `@[generated]` module.
-	Generated bool
+	// Generated is set for an `@[generated]` module, and Translated for one that was C.
+	Generated, Translated bool
 
 	// comments and errors are by position. Those of the bodies are in inside.
 	comments []Comment

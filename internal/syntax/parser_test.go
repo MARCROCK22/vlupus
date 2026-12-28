@@ -279,12 +279,9 @@ fn lock() {}
 }
 
 func TestOldFieldAttributes(t *testing.T) {
-	f := Parse("module foo\n\nstruct A {\n\ta Foo [required]\n\tb []int = [1] @[json: c]\n\tc string [json: d; raw] // d\n\td int\n}\n")
-	if len(f.Errors()) != 2 || f.Errors()[0].Msg != "attributes are written `@[...]`" || f.Errors()[1].Msg != f.Errors()[0].Msg {
-		t.Errorf("errors %+v", f.Errors())
-	}
-	if a := f.Decls[1].(*StructDecl); len(a.Fields) != 4 {
-		t.Errorf("%d fields", len(a.Fields))
+	f := parseOK(t, "module foo\n\nstruct A {\n\ta Foo [required]\n\tb []int = [1] @[json: c]\n\tc string [json: d; raw] // d\n\td int\n}\n")
+	if a := f.Decls[1].(*StructDecl); len(a.Fields) != 4 || len(a.Fields[0].Attrs) != 1 || len(a.Fields[2].Attrs) != 1 {
+		t.Errorf("fields %+v", a.Fields)
 	}
 }
 
@@ -304,7 +301,7 @@ func TestFieldsCalledPub(t *testing.T) {
 
 // TestFieldAttributes has some after a field, and others in the line of the next one.
 func TestFieldAttributes(t *testing.T) {
-	f := parseOK(t, "module foo\n\nstruct A {\n\ta int @[one] @[two]\n\t@[three]\n\t@[four]\n\tb int\n}\n\nenum B {\n\ta @[one]\n\t@[two]\n\tb\n}\n")
+	f := parseOK(t, "module foo\n\nstruct A {\n\ta int @[one; two]\n\t@[three]\n\t@[four]\n\tb int\n}\n\nenum B {\n\ta @[one]\n\t@[two]\n\tb\n}\n")
 	count := func(attrs ...[]*Attr) (out []int) {
 		for _, list := range attrs {
 			out = append(out, len(list))
@@ -312,7 +309,7 @@ func TestFieldAttributes(t *testing.T) {
 		return out
 	}
 	a, b := f.Decls[1].(*StructDecl).Fields, f.Decls[2].(*EnumDecl).Fields
-	if got := count(a[0].Attrs, a[1].Attrs, b[0].Attrs, b[1].Attrs); !slices.Equal(got, []int{2, 2, 1, 1}) {
+	if got := count(a[0].Attrs, a[1].Attrs, b[0].Attrs, b[1].Attrs); !slices.Equal(got, []int{1, 2, 1, 1}) {
 		t.Errorf("the fields have %v attributes", got)
 	}
 }

@@ -35,9 +35,10 @@ type World struct {
 	Builtin *Package
 	memo
 
-	sigs   sync.Map // *Object -> *Fn
-	infos  sync.Map // *Object -> *typeInfo
-	values sync.Map // *Object -> Type of a const or global
+	sigs    sync.Map // *Object -> *Fn
+	infos   sync.Map // *Object -> *typeInfo
+	values  sync.Map // *Object -> Type of a const or global
+	inlines sync.Map // *syntax.StructDecl -> *Object of a struct without a name
 }
 
 // NewWorld returns a World over l. builtin is the key of the builtin module.
@@ -210,6 +211,10 @@ func looksGeneric(name string) bool { return len(name) == 1 && name[0] >= 'A' &&
 func (e *env) typ(x syntax.Expr) Type {
 	switch x := x.(type) {
 	case *syntax.Ident:
+		if (x.Name == "map" || x.Name == "array") && !ofRuntime[e.pkg.Name] {
+			e.errorf(x, "type", "`"+x.Name+"` alone is a type of the runtime: write what it holds, such as "+
+				map[string]string{"map": "`map[string]int`", "array": "`[]int`"}[x.Name])
+		}
 		return e.typeName(x, nil)
 	case *syntax.Selector:
 		return e.typeSelector(x, nil)
@@ -233,6 +238,11 @@ func (e *env) typ(x syntax.Expr) Type {
 				return &Result{Void}
 			}
 			return nil
+		}
+		if op, wraps := wrapper(x); wraps {
+			if in, twice := wrapper(x.X); twice {
+				e.errorf(x, "type", "`"+op.String()+in.String()+"`: a type is an option or a result only once")
+			}
 		}
 		t := e.typ(x.X)
 		switch x.Op {
@@ -270,6 +280,7 @@ func (e *env) typ(x syntax.Expr) Type {
 			return &Thread{e.typ(x.Elem)}
 		}
 		if x.Elem == nil {
+			e.errorf(x, "type", "expected what goes through the channel: `chan int`")
 			return &Chan{nil}
 		}
 		return &Chan{e.typ(x.Elem)}
@@ -292,20 +303,52 @@ func (e *env) typ(x syntax.Expr) Type {
 			e.typ(a.X)
 		}
 	case *syntax.StructType:
-		if x.Decl != nil {
-			for _, f := range x.Decl.Fields {
-				if f.Type != nil {
-					e.typ(f.Type)
-				}
-			}
+		if x.Decl == nil {
+			return nil
 		}
+		o := e.inline(x.Decl)
+		if e.c != nil {
+			e.c.structBody(x.Decl, o)
+		}
+		return named(o, nil)
 	}
 	return nil
 }
 
+// inlineStruct is the name of the types that `struct { ... }` declares where a type is
+// expected. V has rules of its own to compare them, so nothing is reported about that.
+const inlineStruct = "struct"
+
+func (o *Object) inline() bool { return o.Name == inlineStruct }
+
+func (e *env) inline(d *syntax.StructDecl) *Object {
+	if o, ok := e.w.inlines.Load(d); ok {
+		return o.(*Object)
+	}
+	o := &Object{Kind: StructObj, Name: inlineStruct, Pkg: e.pkg, Unit: e.unit, Span: syntax.Span{P: d.P, E: d.P + int32(len(inlineStruct))}, Node: d}
+	o.near = append(slices.Clip(e.near), o)
+	first, _ := e.w.inlines.LoadOrStore(d, o)
+	return first.(*Object)
+}
+
+// ofRuntime has the modules that can name the types behind arrays and maps.
+var ofRuntime = map[string]bool{"builtin": true, "os": true, "strconv": true, "sync": true}
+
+// wrapper returns the ? or ! that a type begins with.
+func wrapper(x syntax.Expr) (syntax.Kind, bool) {
+	if t, ok := x.(*syntax.TupleType); ok && len(t.Elems) == 1 { // ?(?int)
+		x = t.Elems[0]
+	}
+	p, ok := x.(*syntax.PrefixType)
+	if !ok {
+		return 0, false
+	}
+	return p.Op, p.Op == syntax.Question || p.Op == syntax.Not
+}
+
 func (e *env) fnType(params []*syntax.Param, ret syntax.Expr) *Fn {
 	f := &Fn{Ret: Void}
-	for _, p := range params {
+	for i, p := range params {
 		q := Param{Mut: p.Mut}
 		if p.Name != nil {
 			q.Name = Plain(p.Name.Name)
@@ -315,6 +358,8 @@ func (e *env) fnType(params []*syntax.Param, ret syntax.Expr) *Fn {
 			if v.X != nil {
 				q.Type = e.typ(v.X)
 			}
+		} else if i > 0 && p.Type == params[i-1].Type { // a, b int
+			q.Type = f.Params[i-1].Type
 		} else {
 			q.Type = e.typ(p.Type)
 		}
@@ -386,7 +431,7 @@ func (e *env) typeSelector(x *syntax.Selector, args []Type) Type {
 	}
 	e.useModule(id, m, im)
 	if m.Lang != "" {
-		if o := e.lookupC(x.Sel.Name); o != nil && o.Kind != FnObj {
+		if o := e.lookupC(x.Sel.Name); o != nil && o.Kind.IsType() {
 			e.use(x.Sel, o)
 			return named(o, args)
 		}
@@ -441,7 +486,7 @@ func (e *env) useModule(id *syntax.Ident, m *moduleRef, im *Import) {
 // structs, are open.
 func (e *env) checkField(n syntax.Node, t Type, o *Object) {
 	named, ok := deref(t).(*Named)
-	if ok && o.Owner != nil && o.Owner.Kind == StructObj && o.Owner.Lang == "" && o.Pkg != e.w.Builtin && e.w.decl(e.pkg, named) == o.Owner {
+	if ok && o.Owner != nil && o.Owner.Kind == StructObj && o.Owner.Lang == "" && !o.Owner.inline() && o.Pkg != e.w.Builtin && e.w.decl(e.pkg, named) == o.Owner {
 		e.checkPub(n, o)
 	}
 }
@@ -663,7 +708,9 @@ func (w *World) typeOf(o *Object, busy []*Object) Type {
 		var t Type
 		switch d := o.Node.(type) {
 		case *syntax.ConstSpec:
-			if d.Value != nil {
+			if d.Type != nil {
+				t = e.typ(d.Type)
+			} else if d.Value != nil {
 				t = e.quiet().expr(d.Value, nil)
 			}
 		case *syntax.GlobalSpec:
@@ -696,7 +743,7 @@ func (w *World) decl(from *Package, n *Named) *Object {
 		return nil
 	}
 	if n.Mod == "C" || n.Mod == "JS" {
-		if o := p.lookupC(n.Name); o != nil && o.Kind != FnObj {
+		if o := p.lookupC(n.Name); o != nil && o.Kind.IsType() {
 			return o
 		}
 		return nil
