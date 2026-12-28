@@ -1,1 +1,8 @@
 # A regular expression of "group<tab>place<tab>detail", a tab, and why it is not a fault of vlupus.
+^no error, in V: _ block in a build for the _ target	assembly for another processor is only wrong if the program is not built for it with -arch, which the server does not know
+^no error, in V: undefined ident: _\t[^\t]*(custom_comptime_define_error|gen/wasm/tests/comptime)\.vv:	a flag of `$if` that is only wrong if the program is not built with -d and its name, or with -b wasm, which the server does not know
+^no error, in V: (veb HTML template|template file) _ not found\t	the file of a template is not there: nothing is wrong in how the code is written
+^no error, in V: expr level > _\t	a limit of the compiler for expressions of more than 100 levels, which the server does not have
+^a BadExpr with nothing in a MapLit\t	the conditions of a dynamic `where` are written like a map whose keys have no value
+^(a name|@\[|\]) that the tree does not tell, in (File|Block)\t[^\t]*\t"(@\[|\]|use_once|freed|another|custom_tag)"$	the attribute of a statement is for the compiler: its words name nothing that the server could show
+^(an error before the first of V\t[^\t]*c_struct_no_embed.vv:6\t|no error, in V: expecting type declaration\t[^\t]*c_struct_no_embed.vv:7\t)	a type embedded in a struct of C is reported where it is, and by V at the brace that closes the struct
