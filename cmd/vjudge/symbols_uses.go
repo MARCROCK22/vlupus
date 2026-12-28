@@ -3,6 +3,7 @@ package main
 import (
 	"maps"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -225,6 +226,7 @@ func (j *uses) hints(f *listed, hovers map[int]string) {
 	for _, h := range hints {
 		got[h.Position] = h.Label
 	}
+	own := regexp.MustCompile(`\b(main|` + regexp.QuoteMeta(f.module) + `)\.`)
 	right := 0
 	for _, n := range f.names {
 		if n.kind != "variable" {
@@ -235,7 +237,7 @@ func (j *uses) hints(f *listed, hovers map[int]string) {
 		delete(got, at)
 		text, _, _ := strings.Cut(hovers[n.from], "\n")
 		want, ok := strings.CutPrefix(text, f.text(n.span)+" ")
-		want = strings.ReplaceAll(want, "main.", "")
+		want = own.ReplaceAllString(want, "") // as code of the module writes it
 		switch {
 		case !ok:
 			j.r.unjudged("V does not know the type of the variable", 1)
