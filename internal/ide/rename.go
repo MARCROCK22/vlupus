@@ -293,28 +293,54 @@ func (s shifts) of(o *sema.Object) declared {
 	return declared{o.Unit.Path, s[o.Unit.Path].of(o.Span.P)}
 }
 
-// apply returns the program with the edits made. It also puts them in order.
-func apply(s *cache.Snapshot, edits map[*cache.File][]Edit) (*cache.Snapshot, shifts) {
-	contents := map[string]string{}
+// order puts edits in order and returns how they move the code.
+func order(edits map[*cache.File][]Edit) shifts {
 	all := shifts{}
 	for f, list := range edits {
 		slices.SortFunc(list, func(a, b Edit) int { return int(a.Span.P - b.Span.P) })
 		list = slices.Compact(list)
 		edits[f] = list
-		var b strings.Builder
 		var sh shift
-		at, by := int32(0), int32(0)
+		by := int32(0)
+		for _, e := range list {
+			by += int32(len(e.New)) - (e.Span.E - e.Span.P)
+			sh = append(sh, struct{ end, by int32 }{e.Span.E, by})
+		}
+		all[f.Path] = sh
+	}
+	return all
+}
+
+// apply returns the program with the edits made. It also puts them in order.
+func apply(s *cache.Snapshot, edits map[*cache.File][]Edit) (*cache.Snapshot, shifts) {
+	all := order(edits)
+	contents := map[string]string{}
+	for f, list := range edits {
+		var b strings.Builder
+		at := int32(0)
 		for _, e := range list {
 			b.WriteString(f.Text()[at:e.Span.P])
 			b.WriteString(e.New)
 			at = e.Span.E
-			by += int32(len(e.New)) - (e.Span.E - e.Span.P)
-			sh = append(sh, struct{ end, by int32 }{at, by})
 		}
 		b.WriteString(f.Text()[at:])
-		contents[f.Path], all[f.Path] = b.String(), sh
+		contents[f.Path] = b.String()
 	}
 	return s.WithEdits(contents), all
+}
+
+// retouch is apply for a few edits. Only the functions that they are inside of are
+// analyzed again, if they are inside of functions.
+func retouch(s *cache.Snapshot, edits map[*cache.File][]Edit) (*cache.Snapshot, shifts) {
+	all := order(edits)
+	for f, list := range edits {
+		now := f
+		for _, e := range slices.Backward(list) {
+			now = now.Edited(e.Span.Pos(), e.Span.End(), e.New)
+		}
+		s = s.WithEdited(now, f.Version)
+	}
+	return s, all
 }
 
 // implements tells which types the new name makes implement an interface.

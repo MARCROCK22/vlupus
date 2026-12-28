@@ -162,7 +162,7 @@ func (x *fixer) try(how trial, edits changes, others []string) (changes, bool) {
 			}
 			byFile[f] = list
 		}
-		after, moved := apply(x.s, byFile)
+		after, moved := retouch(x.s, byFile)
 		for f, list := range byFile {
 			edits[f.Path] = list // in order now
 		}
@@ -1028,7 +1028,7 @@ func (x *fixer) declare(s *syntax.AssignStmt) {
 // be immutable.
 func (x *fixer) changesLater(s *syntax.AssignStmt, names []string) bool {
 	from, to := s.Lhs[len(s.Lhs)-1].End(), s.Rhs[0].Pos()
-	after, moved := apply(x.s, map[*cache.File][]Edit{x.file: {replace(from, to, " := ")}})
+	after, moved := retouch(x.s, map[*cache.File][]Edit{x.file: {replace(from, to, " := ")}})
 	return slices.ContainsFunc(x.fresh(x.file.Path, Diagnostics(after, x.file.Path), moved[x.file.Path]), func(d sema.Diag) bool {
 		return d.Code == "immutable" && slices.ContainsFunc(names, func(n string) bool { return strings.HasPrefix(d.Msg, "`"+n+"` ") })
 	})
