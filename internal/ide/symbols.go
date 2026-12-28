@@ -3,6 +3,7 @@ package ide
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -70,13 +71,19 @@ func symbols(src string, decls []syntax.Stmt) []Symbol {
 		out = append(out, Symbol{Name: name, Detail: detail, Kind: kind, Span: syntax.Span{P: int32(n.Pos()), E: int32(n.End())}, NameSpan: id.Span})
 		return &out[len(out)-1]
 	}
-	fields := func(s *Symbol, list []*syntax.Field) {
-		s.Children = make([]Symbol, 0, len(list))
-		for _, f := range list {
-			if f.Name != nil && f.Name.Name != "" && f.Type != nil {
-				s.Children = append(s.Children, Symbol{Name: f.Name.Name, Detail: text(f.Type), Kind: SymField, Span: f.Span, NameSpan: f.Name.Span})
-			}
+	field := func(s *Symbol, name *syntax.Ident, typ syntax.Expr, span syntax.Span) {
+		if name == nil { // what is embedded goes by the name of its type
+			name = lastName(typ)
 		}
+		if name != nil && name.Name != "" && typ != nil {
+			s.Children = append(s.Children, Symbol{Name: name.Name, Detail: text(typ), Kind: SymField, Span: span, NameSpan: name.Span})
+		}
+	}
+	signature := func(d *syntax.FnDecl) string {
+		if from := d.Name.End(); from <= d.Sig.End() {
+			return "fn " + oneLine(src[from:d.Sig.End()])
+		}
+		return ""
 	}
 	for _, d := range decls {
 		switch d := d.(type) {
@@ -92,26 +99,32 @@ func symbols(src string, decls []syntax.Stmt) []Symbol {
 			} else if d.Lang != "" {
 				name = d.Lang + "." + name
 			}
-			detail := ""
-			if from := d.Name.End(); from <= d.Sig.End() {
-				detail = "fn " + oneLine(src[from:d.Sig.End()])
-			}
-			add(kind, d.Name, d, name, detail)
+			add(kind, d.Name, d, name, signature(d))
 		case *syntax.StructDecl:
-			if d.Name != nil {
-				fields(add(SymStruct, d.Name, d, qualified(d.Lang, d.Name), "struct"), d.Fields)
+			detail := "struct"
+			if d.Union {
+				detail = "union"
+			}
+			s := add(SymStruct, d.Name, d, qualified(d.Lang, d.Name), detail)
+			s.Children = make([]Symbol, 0, len(d.Fields))
+			for _, f := range d.Fields {
+				field(s, f.Name, f.Type, f.Span)
 			}
 		case *syntax.InterfaceDecl:
-			if d.Name == nil {
-				continue
-			}
 			s := add(SymInterface, d.Name, d, qualified(d.Lang, d.Name), "interface")
-			fields(s, d.Fields)
+			s.Children = make([]Symbol, 0, len(d.Embeds)+len(d.Fields)+len(d.Methods))
+			for _, x := range d.Embeds {
+				field(s, nil, x, syntax.Span{P: int32(x.Pos()), E: int32(x.End())})
+			}
+			for _, f := range d.Fields {
+				field(s, f.Name, f.Type, f.Span)
+			}
 			for _, m := range d.Methods {
 				if m.Name != nil && m.Name.Name != "" {
-					s.Children = append(s.Children, Symbol{Name: m.Name.Name, Kind: SymMethod, Span: m.Span, NameSpan: m.Name.Span})
+					s.Children = append(s.Children, Symbol{Name: m.Name.Name, Detail: signature(m), Kind: SymMethod, Span: m.Span, NameSpan: m.Name.Span})
 				}
 			}
+			slices.SortFunc(s.Children, func(a, b Symbol) int { return int(a.NameSpan.P - b.NameSpan.P) })
 		case *syntax.EnumDecl:
 			s := add(SymEnum, d.Name, d, name(d.Name), "enum")
 			for _, f := range d.Fields {
@@ -123,19 +136,49 @@ func symbols(src string, decls []syntax.Stmt) []Symbol {
 			add(SymType, d.Name, d, qualified(d.Lang, d.Name), "type")
 		case *syntax.ConstDecl:
 			for _, sp := range d.Specs {
-				add(SymConstant, sp.Name, sp, name(sp.Name), "const")
+				add(SymConstant, sp.Name, whole(d, d.LParen, sp), qualified(sp.Lang, sp.Name), "const")
 			}
 		case *syntax.GlobalDecl:
 			for _, sp := range d.Specs {
-				add(SymVariable, sp.Name, sp, name(sp.Name), "__global")
+				add(SymVariable, sp.Name, whole(d, d.LParen, sp), qualified(sp.Lang, sp.Name), "__global")
 			}
 		case *syntax.ComptimeIfDecl:
 			for _, b := range d.If.Branches {
 				out = append(out, symbols(src, b.Body.Stmts)...)
 			}
+		case *syntax.ExprStmt:
+			if m, ok := d.X.(*syntax.Match); ok && m.Comptime {
+				for _, b := range m.Branches {
+					out = append(out, symbols(src, b.Body.Stmts)...)
+				}
+			}
 		}
 	}
 	return out
+}
+
+// whole returns what declares a constant or a variable: only its part of a declaration of
+// several, which are between parentheses.
+func whole(decl syntax.Node, paren int32, part syntax.Node) syntax.Node {
+	if paren > 0 {
+		return part
+	}
+	return decl
+}
+
+// lastName returns the name of a type without its module and its arguments.
+func lastName(x syntax.Expr) *syntax.Ident {
+	switch x := x.(type) {
+	case *syntax.Ident:
+		return x
+	case *syntax.Selector:
+		return x.Sel
+	case *syntax.Index:
+		return lastName(x.X)
+	case *syntax.PrefixType:
+		return lastName(x.X)
+	}
+	return nil
 }
 
 // oneLine returns code with single spaces for all its white space, as most code has
