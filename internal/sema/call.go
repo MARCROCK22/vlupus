@@ -87,9 +87,6 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 	switch t := ft.(type) {
 	case *typeValue: // a cast
 		// V gives a zero for one without a value, except in the arguments of a call.
-		if known(t.T) && len(x.Args) > 1 {
-			c.errorf(x.Args[1].X, "count", "a conversion to `"+c.fmt(t.T)+"` takes 1 value, got "+strconv.Itoa(len(x.Args)))
-		}
 		for _, a := range x.Args {
 			if _, isIdent := a.X.(*syntax.Ident); isIdent && t.T == nil {
 				c.expr(a.X, nil)
@@ -369,8 +366,14 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 		}
 		if a.Spread {
 			spread = true
-			c.value(a.X, &Array{pt})
 			pos++
+			if list, ok := a.X.(*syntax.ArrayLit); ok && !variadic { // V does not compare what is in it
+				for _, e := range list.Elems {
+					c.value(e, nil)
+				}
+				continue
+			}
+			c.value(a.X, &Array{pt})
 			continue
 		}
 		want := pt
@@ -403,6 +406,9 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 			if _, isList := c.under(at).(*Array); isList && c.assignable(&Array{pt}, at) {
 				continue
 			}
+		}
+		if _, isLit := x.Fn.(*syntax.FnLit); isLit && strings.HasPrefix(c.unit.File.Src[a.Pos():], "shared") {
+			continue // V does not look at what it is, as it does for a function with a name
 		}
 		if pt == Voidptr && !variadic && isWritten(a.X) && obj != nil && obj.Pkg != c.w.Builtin && obj.Pkg.Name != "sync" { // those are for maps, lists and channels
 			c.errorf(a.X, "mismatch", "`"+name+"` expects a pointer, which a value written in the call does not have")
@@ -467,7 +473,11 @@ var anyArgument = map[string]bool{"print": true, "println": true, "eprint": true
 
 func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, pos int) {
 	if r, ok := at.(*Result); ok && !c.assignable(pt, at) {
-		c.mustUnwrap(a.X, r)
+		if c.lets(pt, r, "argument") {
+			c.dropped(a.X, r)
+		} else {
+			c.mustUnwrap(a.X, r)
+		}
 		return
 	}
 	if at == Void {

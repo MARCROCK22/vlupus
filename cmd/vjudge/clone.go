@@ -151,7 +151,7 @@ func (m *clone) copied(off int32) int {
 func (m *clone) line(at int) int { return strings.Count(m.text[:at], "\n") }
 
 // place writes where a line of the copy is in the file.
-func (m *clone) place(t *trial, line int) string {
+func (m *clone) place(t *hearing, line int) string {
 	off := 0
 	for range line {
 		off += strings.IndexByte(m.text[off:], '\n') + 1
@@ -160,7 +160,7 @@ func (m *clone) place(t *trial, line int) string {
 }
 
 // collect gives each copy what is said about it. got tells that V checked what they have inside.
-func collect(t *trial, s *cache.Snapshot, path string, own []*clone, says ruling, got bool) {
+func collect(t *hearing, s *cache.Snapshot, path string, own []*clone, says ruling, got bool) {
 	l := s.File(path).Lines()
 	at := func(off int) (*line, int) {
 		i, there := slices.BinarySearchFunc(own, off, func(m *clone, off int) int { return cmp.Compare(m.from, off) })
@@ -273,7 +273,7 @@ func (m *clone) agrees(n int, d sema.Diag) (how string, ok bool) {
 
 // before reports whether vlupus says the same about the function as it is, which is judged
 // apart: V stops at a name that does not exist, so it may not get there in the copy.
-func (m *clone) before(t *trial, d sema.Diag) bool {
+func (m *clone) before(t *hearing, d sema.Diag) bool {
 	at, msg := m.original(d.Span.Pos()-m.from), strings.ReplaceAll(d.Msg, m.name(), m.fn.Name.Name)
 	return slices.ContainsFunc(ide.Diagnostics(t.s, m.path), func(x sema.Diag) bool { return x.Span.Pos() == at && x.Msg == msg })
 }
@@ -288,7 +288,7 @@ func (m *clone) halted(n int) (is bool) {
 }
 
 // refused reports whether V finds an error in the copy that it finds in the function too.
-func (m *clone) refused(t *trial) (is bool) {
+func (m *clone) refused(t *hearing) (is bool) {
 	m.errors(func(_ int, x *said) {
 		is = is || t.before(said{File: m.path, Message: strings.ReplaceAll(x.Message, m.name(), m.fn.Name.Name)})
 	})
@@ -316,7 +316,7 @@ var variable = regexp.MustCompile(`^\w+`)
 
 // compare tells what is right and wrong about the mutants of a copy, and returns those in
 // doubt, because the others may hide what V or vlupus would say about them.
-func (m *clone) compare(t *trial, turn int) []mutant {
+func (m *clone) compare(t *hearing, turn int) []mutant {
 	if m.unseen {
 		t.skip("mutants of files whose functions V does not check", len(m.list))
 		return nil
@@ -378,7 +378,7 @@ func (m *clone) compare(t *trial, turn int) []mutant {
 	return left
 }
 
-func (m *clone) miss(t *trial, x *mutant, v *said) {
+func (m *clone) miss(t *hearing, x *mutant, v *said) {
 	where := ""
 	if src := t.s.File(m.path).Text(); strings.Contains(v.Message+src[x.stmt.P:x.stmt.E], "C.") {
 		where = " next to a name of C, which vlupus takes as it comes"

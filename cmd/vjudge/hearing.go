@@ -13,8 +13,8 @@ import (
 	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
-// trial judges some copies of the functions of a program.
-type trial struct {
+// hearing judges some copies of the functions of a program.
+type hearing struct {
 	*corpus
 	*report
 	s    *cache.Snapshot
@@ -25,7 +25,7 @@ type trial struct {
 }
 
 // before reports whether V says the same about the program as it is.
-func (t *trial) before(x said) bool {
+func (t *hearing) before(x said) bool {
 	if t.was == nil {
 		t.was = map[string]bool{}
 		v, _ := t.v.check(t.p.target, t.p.key, nil, t.flags()...)
@@ -36,7 +36,7 @@ func (t *trial) before(x said) bool {
 	return t.was[x.File+x.Message]
 }
 
-func (t *trial) flags() []string { return vflags(t.s.File(t.p.paths[0]).Text()) }
+func (t *hearing) flags() []string { return vflags(t.s.File(t.p.paths[0]).Text()) }
 
 func count(all []*clone) (n int) {
 	for _, m := range all {
@@ -51,7 +51,7 @@ func chunks(all []*clone) func(yield func([]*clone) bool) {
 		from, lines := 0, 0
 		for i, m := range all {
 			long := strings.Count(m.text, "\n") + 2
-			if lines += long; lines > batch && i > from {
+			if lines += long; lines > linesAtOnce && i > from {
 				if !yield(all[from:i]) {
 					return
 				}
@@ -65,7 +65,7 @@ func chunks(all []*clone) func(yield func([]*clone) bool) {
 }
 
 // judge lets V and vlupus read some copies at once, and again those in doubt.
-func (t *trial) judge(all []*clone) {
+func (t *hearing) judge(all []*clone) {
 	for turn := range apart {
 		var doubts, refused, alone []*clone
 		later := func(m *clone, list []mutant) {
@@ -115,7 +115,7 @@ func (t *trial) judge(all []*clone) {
 
 // ask calls f with the copies after V has checked them, and gives back those that it does
 // not parse, which hide the rest.
-func (t *trial) ask(all []*clone, first bool, refused *[]*clone, f func(*clone)) {
+func (t *hearing) ask(all []*clone, first bool, refused *[]*clone, f func(*clone)) {
 	for len(all) > 0 {
 		how := t.read(all, first)
 		if how == stopped && len(all) > 1 {
@@ -147,7 +147,7 @@ func (t *trial) ask(all []*clone, first bool, refused *[]*clone, f func(*clone))
 }
 
 // careful judges copies with one mutant each that V may not parse.
-func (t *trial) careful(all []*clone) {
+func (t *hearing) careful(all []*clone) {
 	for len(all) > 0 {
 		if t.runs++; t.runs > tries {
 			t.skip("mutants that V does not parse, where there are too many of them", len(all))
@@ -197,7 +197,7 @@ func (o outcome) String() string {
 }
 
 // read lets V and vlupus read a program with some copies.
-func (t *trial) read(all []*clone, first bool) outcome {
+func (t *hearing) read(all []*clone, first bool) outcome {
 	if time.Now().After(t.until) {
 		return late
 	}

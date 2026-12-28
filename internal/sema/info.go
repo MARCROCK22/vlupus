@@ -508,7 +508,7 @@ func (in *Info) Problems(again []*Info, f func(*Unit, Diag)) {
 			if len(again[i].Unit.File.Errors()) > 0 {
 				continue
 			}
-		} else if in.Unit.File.Damaged(o.Node) {
+		} else if bad, _ := in.Unit.File.Damaged(o.Node); bad {
 			continue
 		}
 		where := ""
@@ -531,7 +531,7 @@ func (in *Info) Problems(again []*Info, f func(*Unit, Diag)) {
 			}
 		}
 		if users != 0 || im.Name == "_" || slices.ContainsFunc(im.guards, func(g guard) bool {
-			return g.x == nil || branchTruth(g.x, g.branch, in.World.Target) != project.Yes
+			return g.x == nil || BranchTruth(g.x, g.branch, in.World.Target) != project.Yes
 		}) {
 			continue
 		}
@@ -578,7 +578,7 @@ func (in *Info) Foreign(off int) (t project.Target, ok bool) {
 		}
 	}
 	compiled := func(t project.Target) bool {
-		return !slices.ContainsFunc(all, func(b branch) bool { return branchTruth(b.x, b.i, t) == project.No })
+		return !slices.ContainsFunc(all, func(b branch) bool { return BranchTruth(b.x, b.i, t) == project.No })
 	}
 	if compiled(in.World.Target) {
 		return t, false

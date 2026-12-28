@@ -1681,3 +1681,475 @@ fn f(step Step) int {
 fn main() {
 	println(f(.first))
 }
+-- without_marks.v --
+enum Color {
+	red
+	green
+}
+
+struct Size {
+	width  int @[required]
+	height int
+}
+
+fn C.abs(a int) int
+
+fn area(color Color) int {
+	match color {
+		red { return abs(-1) }
+		.green { return 2 }
+	}
+	return 0
+}
+
+fn table() ![string]int {
+	return {
+		'a': 1
+	}
+}
+
+fn main() {
+	c := chan int{cap 3}
+	s := Size{1 height: 2}
+	mut a, mut b := 1, 2
+	mut list := [1, 2]
+	a, b = 2, 3, 4
+	a, b = b list[0]
+	list << [list..1]
+	unsafe {
+		*a = 3
+	}
+	d, e := if a > b {
+		1
+		2
+	} else {
+		3, 4
+	}
+	f := | a area(.red)
+	println('${c} ${s} ${d + e} ${f} ${table()!}')
+}
+-- dup_field.v --
+struct Aa {
+	a int
+}
+fn main() {
+	println(Aa{a: 1, a: 2})
+}
+-- embedded_default.v --
+struct Payload {
+	size int
+}
+
+type PayloadRef = &Payload
+
+const empty_payload = &Payload{}
+
+struct Box {
+	PayloadRef = empty_payload
+	name string
+}
+
+fn main() {
+	box := Box{}
+	println('${box.size} ${box.name}')
+}
+-- appends_nothing.v --
+fn main() {
+	mut a := []int{}
+	mut b := 0
+	a << 1
+	a <<
+	match a.len {
+		0 { b = 1 }
+		else {}
+	}
+	a <<
+	unsafe {
+		a[0] = 2
+	}
+	println(a)
+	println(b)
+}
+-- calls_without_a_capture.v --
+fn g(next fn (int) int) fn (int) int {
+	return fn (c int) int {
+		return next(c)
+	}
+}
+
+fn h(a int) int {
+	return a
+}
+
+fn main() {
+	println(g(h)(1))
+}
+-- likely.v --
+fn main() {
+	a := 3
+	mask := _unlikely_(if a == 3 { u32(1) } else { u32(2) })
+	println(u32(7) & mask)
+}
+-- mut_before_if.v --
+struct Raw {
+	s string
+}
+
+type Element = Raw | int
+
+fn f(mut e Element) string {
+	mut if e is Raw {
+		return e.s
+	} else {
+		return ''
+	}
+}
+
+fn g(mut e Element) int {
+	mut match e {
+		Raw { return 1 }
+		else { return 2 }
+	}
+}
+
+fn main() {
+	mut e := Element(1)
+	println(f(mut e))
+	println(g(mut e))
+}
+-- mut_of_a_lambda.v --
+struct Size {
+mut:
+	width int
+}
+
+fn (mut s Size) grow() {
+	s.width++
+}
+
+struct Conf {
+	f fn (mut s Size) = unsafe { nil }
+}
+
+fn main() {
+	mut s := Size{}
+	c := Conf{
+		f: |w| w.grow()
+	}
+	c.f(mut s)
+	println(s)
+}
+-- none_for_a_field.v --
+enum Kind {
+	a
+	b
+}
+
+struct Conf {
+	kind Kind = none
+	size int  = none
+}
+
+fn main() {
+	println(Conf{})
+}
+-- question_before_a_value.v --
+struct Holder {
+mut:
+	name string
+}
+
+fn main() {
+	present := 6
+	x := ? present
+	println(x)
+	mut m := Holder{}
+	? m.name = 'foo'
+	println('${? m.name}')
+	mut list := []?int{}
+	list << ?(present)
+	? present
+	println([shared present])
+}
+-- several_names.v --
+fn main() {
+	mut l, mut r := 0, l
+	l++
+	r++
+	println(l + r)
+	a, b := 0, a
+	println(a + b)
+}
+-- shared_with_a_literal.v --
+struct Size {
+mut:
+	width int
+}
+
+fn main() {
+	s := Size{}
+	t := spawn fn (shared s Size) {
+		lock s {
+			s.width++
+		}
+	}(shared s)
+	t.wait()
+}
+-- unsafe_function.v --
+struct Size {
+mut:
+	width int
+}
+
+@[unsafe]
+fn (s Size) grow(by int) {
+	s.width += by
+	by = 3
+}
+
+fn main() {
+	s := Size{}
+	unsafe { s.grow(1) }
+	println(s)
+}
+-- list_for_one_list.v --
+fn f(a string, b []string) {
+	println(a)
+	println(b)
+}
+
+fn main() {
+	c := ['a']
+	f('x', ... [c, 'b'])
+}
+-- or_that_needs_no_value.v --
+fn f() ?int {
+	return none
+}
+
+fn g(force ?bool) bool {
+	return force == none || force or { }
+}
+
+fn main() {
+	mut y := 1
+	c := chan int{cap: 1}
+	c <- 1
+	x := <-c or { y = 2 }
+	z := f() or {
+		for i in 0 .. 2 {
+			println(i)
+		}
+	}
+	a := f() or {
+		y++
+		{}
+	}
+	b := f() or {
+		defer {
+			y++
+		}
+	}
+	d := f() or {
+		y++
+		{ 3 }
+	}
+	e := f() or { y++ }
+	h := f() or { i := 2 }
+	println(x + y + z + a + b + d + e + h)
+	println(g(none))
+}
+-- lists_in_lists.v --
+struct Table {
+	cells [2][3]int
+	keys  [][2]u64
+}
+
+fn third[T](arr [3]T) T {
+	return arr[0]
+}
+
+fn main() {
+	rows := [[1, 1, 2]!, [3, 4]!]
+	println(rows)
+	println(Table{
+		cells: [[1, 2]!, [3, 4, 5]!]!
+		keys: [[u64(3), 2]] !
+	})
+	b := ['a', 'b', 'c']
+	println(third(b))
+}
+-- references.v --
+struct Aa {
+	b int
+}
+
+fn list(a ?[]int) ?&[]int {
+	if a == none {
+		return none
+	}
+	return []int{}
+}
+
+fn f(p voidptr) &Aa {
+	return unsafe { &(p) }
+}
+
+fn keep(mut link &&Aa, mut gp Aa) {
+	unsafe {
+		link = &gp
+	}
+}
+
+fn main() {
+	mut b := &[1, 2, 3]!
+	b = [4, 5, 6]!
+	println(*b)
+	println(list(none) == none)
+	println(f(unsafe { nil }) == unsafe { nil })
+}
+-- shared_by_name.v --
+struct Memo {
+	ready bool
+}
+
+fn f(shared &Memo) bool {
+	return shared.ready
+}
+
+fn g(shared Memo &) bool {
+	return shared.ready
+}
+
+fn main() {
+	println(f(&Memo{}))
+	s := Memo{}
+	fn (shared s Memo) {
+		println('a')
+	}(shared s)
+}
+-- deref_in_a_loop.v --
+fn main() {
+	numbers := [1, 2]
+	mut groups := [numbers]
+	for mut values in &groups {
+		for number in values {
+			unsafe {
+				assert *number > 0
+				println(*number + 1)
+			}
+			println(*number)
+		}
+		for i, number in values {
+			println(*number + i)
+		}
+	}
+	for values in &groups {
+		for number in values {
+			println(*number)
+		}
+	}
+}
+-- interface_embeds_nothing.v --
+interface Aa {
+	nothing.Thing
+	Nothing
+	a int
+}
+
+interface Bb {
+mut:
+	blink .Thing
+}
+
+fn main() {
+	println('a')
+}
+-- result_for_several_values.v --
+fn two() !(int, int) {
+	return 1, 2
+}
+
+fn h() (int, int) {
+	return two()
+}
+
+fn main() {
+	println(h())
+}
+-- fixed_lists.v --
+struct Aa {
+	a [][2]u64
+}
+
+fn main() {
+	println(Aa{
+		a: [[u64(3), 2]]
+	})
+	mut b := [][2]u64{}
+	b << [[u64(3), 4]]
+	b = [[u64(3), 4]]
+	println(b)
+}
+-- target_through_a_pointer.v --
+fn main() {
+	unsafe {
+		*nothing = 2
+	}
+	println('a')
+}
+-- question_after_reference.v --
+fn main() {
+	z := 2
+	a := 3
+	assert a == &? z
+	b := &? nothing
+	println(b)
+}
+-- returns_for_the_target.v --
+fn f() int {
+	$if msvc {
+		return 1
+	} $else $if !android {
+		return 2
+	}
+	println('a')
+}
+
+fn main() {
+	println(f())
+}
+-- append_what_a_lock_does_not_have.v --
+struct Aa {
+	n int
+}
+
+fn main() {
+	shared m := map[string]int{}
+	mut items := []Aa{}
+	items <<
+	rlock m {
+		assert m['a'] == 0
+	}
+	println(items)
+}
+-- table_nobody_has.v --
+fn f(db voidptr) ! {
+	a := sql db {
+		select count from Nothing
+	}!
+	println(a)
+}
+
+fn main() {
+	f(unsafe { nil }) or {}
+}
+-- types_in_c_functions.v --
+struct C.Only {}
+
+fn C.abs(a &Only) int
+fn C.labs(a int) &Nothing
+
+fn main() {
+	println('a')
+}

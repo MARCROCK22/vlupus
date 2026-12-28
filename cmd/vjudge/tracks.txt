@@ -7,6 +7,7 @@ tokens 2
 errors 4
 errors-edited 16
 errors-mutants 48
+tokens-changes 12
 types 6
 session-edits 72
 session-cross 24

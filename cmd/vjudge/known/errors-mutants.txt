@@ -10,7 +10,6 @@
 ^V accepts: name: variable declared: .*\tmodule `x` has no `str`\. V accepts it$	V does not look for the function of a module in a lambda
 ^false: name: in ArrayType: .*\tunknown type `\w+zz`\. V says at \S+: invalid number of operand	the type does not exist: V says that what is compared later has none
 ^(false|V accepts): .*\tvlib/v/tests/fns/optional_fn_selector_call_test\.v:(19|28):.*\t(undefined name `err`: |`panic` expects 1 argument)	V does not look at the block of `f or {x}(y)`, where there is no `err` for an option
-^(V accepts|false): more arguments: count: .*\ta conversion to `.*` takes 1 value, got 2\.	V 0.5.3 reads [u8(1, 2), 3] as [1, 2, 0, 3]: its parser goes on after the value that is too much, and what it says is of the rest
 ^V accepts: type of an argument: cast: .* cannot be cast to `(uint|isize|char|C\.\w+|EncodedAddress)`\. V accepts it$	v -check leaves a struct that is converted to uint, isize, char, an alias of them or a type of C to the compiler of C, which refuses it
 ^(V accepts|false): less results: return: expected a value of type	V says it at the line before that begins with `return` (previous_source_line_matching), which may be of another function
 ^V does not accept the program: (expected `_` argument|`_` used as value)\t	V says it of a `return` in a later function, whose line does not begin with it

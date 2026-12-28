@@ -1165,8 +1165,8 @@ fn main() {
 type Any = int | string
 
 fn main() {
-	a := u8(1, 2) // ERROR a conversion to `u8` takes 1 value, got 2
-	b := Any(1, 2) // ERROR a conversion to `Any` takes 1 value, got 2
+	a := u8(1, 2) // ERROR assignment mismatch: 1 variable but 2 values
+	b := Any(1, 2) // ERROR assignment mismatch: 1 variable but 2 values
 	println('${a} ${b}')
 }
 -- struct_operand.v --
@@ -1697,4 +1697,119 @@ fn grid() [2][2]Missing { // ERROR unknown type `Missing`
 
 fn main() {
 	println(grid())
+}
+-- as_nothing.v --
+type Ss = int | string
+fn main() {
+	s := Ss(1)
+	println(s)
+	s as // ERROR expected a variant of `Ss` after `as`
+}
+-- c_constant.v --
+#include <stdio.h>
+
+const C.BUFSIZ int
+
+fn main() {
+	println(C.BUFSIZ.str())
+	println(BUFSIZ) // ERROR undefined name `BUFSIZ`
+}
+-- type_of_c.v --
+struct C.Only {}
+
+fn f(a &Only) { // ERROR unknown type `Only`
+}
+
+fn main() {
+	println('a')
+}
+-- dot_at_the_end.v --
+struct Dotted {
+	a int
+}
+
+enum Color {
+	red
+}
+
+fn f(dotted Dotted) int {
+	mut c := Color.red
+	dotted. // ERROR expected a name after `.`
+	println(c)
+	c = . // ERROR expected a name after `.`
+	dotted
+	c = Color. // ERROR expected a name after `.`
+	println(c)
+	dotted.
+		b() // ERROR `Dotted` has no field or method `b`
+	return dotted.
+	a
+}
+-- few_values.v --
+struct Size {
+	width  int
+	height int @[required]
+}
+
+fn main() {
+	mut a, mut b := 1, 2
+	a, b = 3 // ERROR assignment mismatch: 2 variables but 1 value
+	println(Size{1}) // ERROR `Size` has 2 fields, got 1 value // ERROR field `height` of `Size` must be given
+	println(Size{1, width: 2}) // ERROR field `height` of `Size` must be given
+	println(Size{1, 2, 3}) // ERROR `Size` has 2 fields, got 3 values
+	println(a + b)
+}
+-- one_mark_less.v --
+fn sum(a int, b int) int {
+	return a + b
+}
+
+fn main() {
+	println(sum(1 2))
+	println(summ(1, 2)) // ERROR undefined name `summ`
+}
+-- nearly_let_be.v --
+type Any = int | string
+
+struct Table {
+	cells [2][2]int
+}
+
+fn give() !Any {
+	return Any(1)
+}
+
+fn size[T](a T) ?T {
+	return none
+}
+
+fn again() Any {
+	return give() // ERROR `give()` returns `!Any`: handle the error with an `or {}` block, or propagate it with `!`
+}
+
+fn main() {
+	x := Any(1)
+	println(x is ! int) // ERROR `!int` is not a variant of `Any`
+	println(size[int](1) or { 'a' }) // ERROR `or` value: expected `int`, not `string`
+	println(Table{
+		cells: [[1, 2, 3]!, [3, 4]!]! // ERROR element: expected `[2]int`, not `[3]int`
+	})
+	y := give() // ERROR `give()` returns `!Any`: handle the error with an `or {}` block, or propagate it with `!`
+	println(y)
+}
+-- bare_value_covers_nothing.v --
+enum Color {
+	red
+	green
+}
+
+fn area(color Color) int { // ERROR missing return at the end of `area`
+	match color {
+		red { return 1 }
+		.green { return 2 }
+	}
+}
+
+fn main() {
+	println(area(.red))
 }

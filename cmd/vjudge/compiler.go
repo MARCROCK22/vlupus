@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -18,13 +19,11 @@ import (
 	"github.com/MARCROCK22/vlupus/internal/project"
 )
 
-// longest is how long V can take for a program.
-const longest = 40 * time.Second
-
 // compiler is V itself.
 type compiler struct {
-	root string // a copy of its code
-	few  bool   // it checks only the functions of the program, not those that it imports
+	root    string        // a copy of its code
+	longest time.Duration // that it can take for a program
+	few     bool          // it checks only the functions of the program, not those that it imports
 }
 
 // said is something that V says about a place.
@@ -58,7 +57,7 @@ func (v compiler) check(t project.Target, what string, flags ...string) ruling {
 	if t.Define != "" {
 		args = append(args, "-d", t.Define)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), longest)
+	ctx, cancel := context.WithTimeout(context.Background(), v.longest)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, filepath.Join(v.root, "v"), append(append(args, flags...), what)...)
 	cmd.Dir = v.root
@@ -84,8 +83,9 @@ func (v compiler) check(t project.Target, what string, flags ...string) ruling {
 	}
 	if ctx.Err() != nil {
 		r.late = true
-	} else if err != nil && len(r.list) == 0 && r.loose == "" {
-		r.loose = err.Error()
+		r.loose += "it takes too long\n"
+	} else if err != nil && !slices.ContainsFunc(r.list, func(s said) bool { return s.Severity == "error" }) {
+		r.loose = "it fails: " + err.Error() + "\n" + r.loose
 	}
 	return r
 }
@@ -119,7 +119,7 @@ func newWorkshop(root string, n int) (*workshop, error) {
 		}
 		return os.Link(p, filepath.Join(to, rel))
 	})
-	return &workshop{compiler{root: to, few: true}, root}, err
+	return &workshop{compiler{to, 40 * time.Second, true}, root}, err
 }
 
 // check lets V check a program with some other texts.

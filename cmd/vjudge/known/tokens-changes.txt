@@ -1,0 +1,15 @@
+# A regular expression of "group<tab>place<tab>detail", a tab, and why it is not a fault of vlupus.
+^V accepts name before \] in Index: no-member: _ has no field or method _\t[^\t]*\t[^\t]*\.\.«\w+\\n *\]»\.\w+\(	V takes `x[1..a].b()` for a call of the method `b` of `a`, not of the list, and only notices if it has none
+^V accepts [^\t]*: missing-return: missing return at the end of _\tcmd/v/	V does not look for missing returns when what it checks is itself
+^V accepts without mut in Binding: immutable: [^\t]*\t(vlib/db/redis/redis_test\.v:293|vlib/x/crypto/mldsa/ntt\.v:142):	V takes the variable for the one with the same name of a block before, which has `mut`: they are at the same place in the block
+^V accepts \] before ! in Postfix: unhandled: [^\t]*\t[^\t]*\t[^\t]*\[\w+\(\w+\)«\] !» \+= 	in `m[f()] ! += 1` V takes the `!` for the result of `f`, which is in the brackets
+^V accepts without == in Binary: operand: _ needs a _, not _\t[^\t]*\t[^\t]*return \w+ is \w+ && 	in `return a is B && c` V does not look at the type of `c`, but it does anywhere else
+^V accepts name before name in Ident: unknown-type: unknown type _\tvlib/v/types/incremental_check\.v:146:	V itself has a type `generic`, so it says nothing of a field of that type
+^another tree without : in Arg\tvlib/v/tests/generated_module_29413/generated_module_29413_test\.v:107:	V knows by the declarations of the file that `_zbr_ty_Point` is a type, and they are not there when it reads one alone; in the whole file it refuses the change
+^another tree twice \) in Paren\tvlib/picoev/loop_linux\.c\.v:75:	V ends the line before the `)` that is alone in the next one, so one is left over with the change and without it
+^another tree @\[ before \) in Call\tvlib/builtin/freestanding_math_d_freestanding\.c\.v:165:	V gives the attributes that are in the line of a global to the declaration that comes next
+^another tree without # in HashStmt\tvlib/v/tests/comptime/comptime_literal_interpolation_clones_test\.v:196:	the tree of V does not have `#line`
+^an error that V does not have without those before: unexpected _, expected _\t[^\t]*/allow_const_with_decl_assign_input\.vv:\d+:\d+\tV says in \d+: all definitions must occur before code in script mode	for V `const a := 1` is a constant without a value and then a statement, so it only complains about the declarations after it
+^an error that V does not have without those before: expected a name after _\t[^\t]*/vls/sample_text\.vv:(23|28):	the checker of V refuses it: a line that ends in a dot is being typed
+^an error that V does not have without those before: expected module name\t[^\t]*/import_not_same_line_err\.vv:1:	V refuses it too, in the line 2, where the name is
+^an error that V does not have without those before: unterminated rune literal\t[^\t]*/newline_character_literal_err\.vv:3:	V reads to the end of the file and only says there that something is not closed
