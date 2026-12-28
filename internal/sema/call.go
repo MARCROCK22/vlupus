@@ -373,8 +373,14 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 		}
 		if a.Spread {
 			spread = true
-			c.value(a.X, &Array{pt})
 			pos++
+			if list, ok := a.X.(*syntax.ArrayLit); ok && !variadic { // V does not compare what is in it
+				for _, e := range list.Elems {
+					c.value(e, nil)
+				}
+				continue
+			}
+			c.value(a.X, &Array{pt})
 			continue
 		}
 		want := pt
@@ -411,6 +417,9 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 		if pt == Voidptr && !variadic && isWritten(a.X) && obj != nil && obj.Pkg != c.w.Builtin && obj.Pkg.Name != "sync" { // those are for maps, lists and channels
 			c.errorf(a.X, "mismatch", "`"+name+"` expects a pointer, which a value written in the call does not have")
 			continue
+		}
+		if _, isLit := x.Fn.(*syntax.FnLit); isLit && strings.HasPrefix(c.unit.File.Src[a.Pos():], "shared") {
+			continue // V does not look at what it is, as it does for a function with a name
 		}
 		c.argument(a, pt, at, name, p, pos)
 	}
@@ -471,7 +480,11 @@ var anyArgument = map[string]bool{"print": true, "println": true, "eprint": true
 
 func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, pos int) {
 	if r, ok := at.(*Result); ok && !c.assignable(pt, at) {
-		c.mustUnwrap(a.X, r)
+		if c.lets(pt, r, "argument") {
+			c.dropped(a.X, r)
+		} else {
+			c.mustUnwrap(a.X, r)
+		}
 		return
 	}
 	if at == Void {

@@ -80,7 +80,7 @@ func (t typeOf) flags() (out []string) {
 }
 
 // pair is the question whether a type implements an interface, or is a variant of a sum type.
-type pair struct {
+type relation struct {
 	t, i  typeOf
 	other bool // for another part to ask
 	says  opinion
@@ -109,7 +109,7 @@ type implementing struct {
 
 	mu    sync.Mutex
 	paths map[string]map[string]string // what each folder can import
-	pairs map[couple]*pair
+	pairs map[couple]*relation
 }
 
 // couple is what V is asked about: whether a type of a file is what another one wants.
@@ -123,7 +123,7 @@ func implementations(c *corpus, r *report) error {
 	if err != nil {
 		return err
 	}
-	j := &implementing{c: c, r: r, v: v, at: map[spot]typeOf{}, has: map[spot][]typeOf{}, ids: map[string]int{}, used: map[string]*big.Int{}, paths: map[string]map[string]string{}, pairs: map[couple]*pair{}}
+	j := &implementing{c: c, r: r, v: v, at: map[spot]typeOf{}, has: map[spot][]typeOf{}, ids: map[string]int{}, used: map[string]*big.Int{}, paths: map[string]map[string]string{}, pairs: map[couple]*relation{}}
 	j.s = cache.New(project.Detect(c.root, c.root))
 	j.s.Index([]string{c.root}, func() bool { return true })
 	j.collect()
@@ -237,11 +237,11 @@ func implementations(c *corpus, r *report) error {
 }
 
 // links tells which pair relates two places: that with the best answer.
-type links map[spot]map[spot]*pair
+type links map[spot]map[spot]*relation
 
-func (l links) add(a, b spot, p *pair) {
+func (l links) add(a, b spot, p *relation) {
 	if l[a] == nil {
-		l[a] = map[spot]*pair{}
+		l[a] = map[spot]*relation{}
 	}
 	if old := l[a][b]; old == nil || p.says > old.says {
 		l[a][b] = p
@@ -386,7 +386,7 @@ func (j *implementing) uses(w *sema.World, p *sema.Package) *big.Int {
 
 func (j *implementing) pair(t, i typeOf) {
 	if k := (couple{t.at(), i.at(), t.file}); t.o != i.o && j.pairs[k] == nil {
-		j.pairs[k] = &pair{t: t, i: i}
+		j.pairs[k] = &relation{t: t, i: i}
 	}
 }
 
@@ -435,7 +435,7 @@ type survey struct {
 	w      *sema.World
 	pkg    *sema.Package // that they are part of
 	src    string        // what the file has already
-	pairs  []*pair
+	pairs  []*relation
 	asked  int
 	took   time.Duration
 	says   string // instead of checking it
@@ -457,7 +457,7 @@ func another(p *sema.Package, t typeOf) bool {
 }
 
 // home returns the program where V can see both sides of a pair, or why there is none.
-func (j *implementing) home(p *pair) (*survey, string) {
+func (j *implementing) home(p *relation) (*survey, string) {
 	for _, t := range []typeOf{p.t, p.i} {
 		if t.pkg.Name == "builtin" && t.pkg != t.w.Builtin {
 			return nil, "it is of the builtin of another backend"
@@ -517,7 +517,7 @@ func (j *implementing) judge() {
 	keys := slices.SortedFunc(maps.Keys(j.pairs), func(a, b couple) int {
 		return cmp.Or(strings.Compare(a.t.path, b.t.path), a.t.off-b.t.off, strings.Compare(a.i.path, b.i.path), a.i.off-b.i.off, strings.Compare(a.file, b.file))
 	})
-	homes := map[*pair]*survey{}
+	homes := map[*relation]*survey{}
 	costs := map[spot]map[string]bool{} // the programs of each interface
 	for _, k := range keys {
 		p := j.pairs[k]
@@ -665,8 +665,8 @@ func (j *implementing) ask(pr *survey) {
 		return aliases[t.pkg.Dir] + "." + t.o.Name, true
 	}
 	// write returns the code of a type, with int for its parameters, "" if there is none.
-	var write func(p *pair, t sema.Type) string
-	write = func(p *pair, t sema.Type) string {
+	var write func(p *relation, t sema.Type) string
+	write = func(p *relation, t sema.Type) string {
 		around := func(before string, t sema.Type) string {
 			if text := write(p, t); text != "" {
 				return before + text
@@ -705,9 +705,9 @@ func (j *implementing) ask(pr *survey) {
 		}
 		return ""
 	}
-	var asked []*pair // more than once if there are type parameters
+	var asked []*relation // more than once if there are type parameters
 	var lines [][2]string
-	question := func(p *pair, t, i string) {
+	question := func(p *relation, t, i string) {
 		n := len(asked)
 		asked = append(asked, p)
 		if p.i.isSum() {

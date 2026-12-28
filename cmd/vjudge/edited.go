@@ -21,7 +21,7 @@ const (
 // inEditor writes the mutants of the copies of a file in the functions themselves, as an
 // editor does. What is said then about each function has to be what fresh, that has the
 // copies in a file that was just read, says about its copy.
-func inEditor(t *trial, fresh *cache.Snapshot, path string, own []*clone) {
+func inEditor(t *tryout, fresh *cache.Snapshot, path string, own []*clone) {
 	head, tail := based(t.s, path)
 	opened := t.s.WithOpen(path, head+tail, 1)
 	ide.Diagnostics(opened, path)

@@ -80,7 +80,8 @@ func TestFillIn(t *testing.T) {
 				if why := unlike(reflect.ValueOf(some.Decls[i]), reflect.ValueOf(d), 0); why != "" {
 					t.Fatalf("file %d: %s in %q of\n%s", n, why, now[d.Pos():d.End()], now)
 				}
-				if got, want := some.Damaged(some.Decls[i]), all.Damaged(d); got != want {
+				got, _ := some.Damaged(some.Decls[i])
+				if want, _ := all.Damaged(d); got != want {
 					t.Fatalf("file %d: damaged is %v, not %v, in %q of\n%s", n, got, want, now[d.Pos():d.End()], now)
 				} else if got {
 					damaged++

@@ -303,12 +303,12 @@ func (c *completer) member(start int) {
 	for _, n := range slices.Backward(c.path) {
 		switch n := n.(type) {
 		case *syntax.Selector:
-			if n.Sel != nil && n.Sel.Pos() == start {
+			if n.X.End() < start && start <= n.Sel.Pos() { // the name may be that in the next line
 				c.membersOf(n.X)
 				return
 			}
 		case *syntax.EnumVal:
-			if n.Name != nil && n.Name.Pos() == start {
+			if n.Pos() < start && start <= n.Name.Pos() {
 				if t := c.in.TypeOf(n); t != nil {
 					c.enum(t)
 				}

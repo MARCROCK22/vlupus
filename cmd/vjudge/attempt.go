@@ -446,9 +446,9 @@ func (t *tester) compare(x *proposal) {
 			}
 		}
 	}
-	if x.says = worse(says[0], says[1]); strings.HasPrefix(x.says, unchanged) && !seen {
+	if x.says = worse(says[0], says[1]); strings.HasPrefix(x.says, asBefore) && !seen {
 		x.says, x.skip = "", "V says nothing of this problem, but of others that the damage causes"
-	} else if more := worse(says[0], unsure); x.says == "" && more != "" && !strings.HasPrefix(more, unchanged) {
+	} else if more := worse(says[0], unsure); x.says == "" && more != "" && !strings.HasPrefix(more, asBefore) {
 		x.skip = "V says something else in a function where a name is still not defined"
 	}
 }
@@ -633,12 +633,12 @@ func worse(before, after []string) string {
 		left = slices.Delete(left, i, i+1)
 	}
 	if len(before) > 0 && len(left) == 0 {
-		return unchanged + before[0]
+		return asBefore + before[0]
 	}
 	return ""
 }
 
-const unchanged = "the same as before: "
+const asBefore = "the same as before: "
 
 var undeclared = regexp.MustCompile("^undefined (?:ident|variable): ")
 

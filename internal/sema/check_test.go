@@ -526,6 +526,62 @@ fn only_linux() {
 	}
 }
 
+// TestTypesOfModules has what V accepts, or not, of the types of another module, that it does not
+// of those of `main`. It was asked with those of json2 and time.
+func TestTypesOfModules(t *testing.T) {
+	dir := vtest.Write(t, `
+-- v.mod --
+Module {
+	name: 'demo'
+}
+-- data/data.v --
+module data
+
+pub struct Null {}
+
+pub type Any = Null | int | []Any
+
+pub fn read(s string) !Any {
+	return Any(1)
+}
+
+pub fn size(a Any) !int {
+	return 1
+}
+-- main.v --
+module main
+
+import data
+
+struct Holder {
+	null data .Null
+}
+
+fn again() data.Any {
+	return data.read('a')
+}
+
+fn show(a data.Any) {
+	println(a is ! data.Null)
+}
+
+fn main() {
+	mut x := data.read('a')!
+	x = data.read('b')
+	show(x)
+	show(data.read('c'))
+	show(again())
+	y := data.read('d')
+	println(data.size(y)!)
+	println([Any(1)])
+	println(Holder{})
+	z := data.read('e') // ERROR `+"`data.read()` returns `!data.Any`: handle the error with an `or {}` block, or propagate it with `!`"+`
+	show(z)
+}
+`)
+	verify(t, cache.New(vtest.Config()), filepath.Join(dir, "main.v"))
+}
+
 // TestHandlers has methods that answer requests of veb, which gives them `ctx`.
 func TestHandlers(t *testing.T) {
 	dir := vtest.Write(t, `

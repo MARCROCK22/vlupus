@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -19,7 +20,7 @@ import (
 	"github.com/MARCROCK22/vlupus/internal/project"
 )
 
-// patienceWithV is how long V can take for a program.
+// patienceWithV is how long V can take for a program, if nobody says another thing.
 const patienceWithV = 40 * time.Second
 
 // compiler is V itself.
@@ -27,6 +28,8 @@ type compiler struct {
 	root string // a copy of its code
 	from string // the code itself
 	few  bool   // it checks only the functions of the program, not those that it imports
+
+	patience time.Duration
 }
 
 // said is something that V says about a place.
@@ -75,7 +78,7 @@ func (v compiler) check(t project.Target, what string, flags ...string) ruling {
 			return ruling{loose: err.Error()}
 		}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), patienceWithV)
+	ctx, cancel := context.WithTimeout(context.Background(), cmp.Or(v.patience, patienceWithV))
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, append(append(args, flags...), what)...)
 	cmd.Dir = v.root
@@ -101,7 +104,7 @@ func (v compiler) check(t project.Target, what string, flags ...string) ruling {
 	}
 	if ctx.Err() != nil {
 		r.late = true
-	} else if err != nil && len(r.list) == 0 && r.loose == "" {
+	} else if err != nil && r.loose == "" && !slices.ContainsFunc(r.list, func(s said) bool { return s.Severity == "error" }) {
 		r.loose = err.Error()
 	}
 	return r

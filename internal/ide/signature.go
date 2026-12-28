@@ -71,12 +71,11 @@ func SignatureHelp(s *cache.Snapshot, path string, off int) *Signature {
 	}
 	out.Label = b.String()
 
-	for i, a := range call.Call.Args {
-		next := off
-		if i+1 < len(call.Call.Args) {
-			next = min(off, call.Call.Args[i+1].Pos())
+	for i, a := range call.Call.Args { // the commas between them can be missing
+		if a.Pos() <= off {
+			out.Active = i
 		}
-		if a.End() < next && strings.Contains(v.in.Unit.File.Src[a.End():next], ",") {
+		if a.End() < off && strings.Contains(v.in.Unit.File.Src[a.End():off], ",") {
 			out.Active = i + 1
 		}
 	}

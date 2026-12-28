@@ -23,7 +23,7 @@ type bundle struct {
 
 const (
 	small        = 1 << 16 // bytes of a program that is not worth sharing out
-	batch        = 100000  // lines of copies that V gets at once
+	perRun       = 100000  // lines of copies that V gets at once
 	copiesAtOnce = 50      // copies with a syntax error that V gets at once
 	tries        = 40      // times that V reads those of a batch
 )
@@ -78,7 +78,7 @@ func mutations(c *corpus, r *report) error {
 				continue
 			}
 			r.ok("mutants", count(all))
-			t := &trial{corpus: c, report: r, s: s, p: p}
+			t := &tryout{corpus: c, report: r, s: s, p: p}
 			work <- func(v *workshop) {
 				t.v = v
 				t.judge(all)

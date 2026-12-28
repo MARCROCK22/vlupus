@@ -19,6 +19,10 @@ func (c *checker) assign(x syntax.Expr, to, from Type, what string) {
 	if c.byReference(x, to, from, what) {
 		return
 	}
+	if r, ok := from.(*Result); ok && c.lets(to, r, what) {
+		c.dropped(x, r)
+		return
+	}
 	switch from.(type) {
 	case *Result, *Option:
 		if inner, _ := unwrap(from); c.assignable(to, inner) {
@@ -33,6 +37,22 @@ func (c *checker) assign(x syntax.Expr, to, from Type, what string) {
 	c.errorf(x, "mismatch", what+": expected `"+c.fmt(to)+"`, not `"+c.fmt(settle(from))+"`")
 }
 
+// lets reports whether V does not mind the error that r may be where a value of type to is
+// expected: a sum type of a module that is not `main`, or the several values that a function
+// returns.
+func (c *checker) lets(to Type, r *Result, what string) bool {
+	switch t := c.under(to).(type) {
+	case *Tuple:
+		return what == "return value" && c.assignable(to, r.Elem)
+	case *Named:
+		if what == "return value" || what == "assignment" || what == "argument" {
+			o := c.w.decl(c.pkg, t)
+			return o != nil && o.Kind == SumObj && o.Unit.Module != "main" && c.assignable(r.Elem, to)
+		}
+	}
+	return false
+}
+
 // byReference reports whether V takes the address of x by itself where a pointer
 // is expected.
 func (c *checker) byReference(x syntax.Expr, to, from Type, what string) bool {
@@ -43,6 +63,9 @@ func (c *checker) byReference(x syntax.Expr, to, from Type, what string) bool {
 	p, ok := c.under(to).(*Pointer)
 	if !ok {
 		return false
+	}
+	if u, ok := x.(*syntax.Unary); ok && u.Op == syntax.Amp && c.isReference(u.X) && c.assignable(p.Elem, from) {
+		return true // that of a `mut` parameter is a pointer to a pointer
 	}
 	elem := deref(p)
 	if inner, wrapped := unwrap(elem); wrapped {
@@ -63,14 +86,22 @@ func (c *checker) byReference(x syntax.Expr, to, from Type, what string) bool {
 	case "argument", "element":
 		return true
 	case "return value":
-		switch bare(x).(type) {
-		case *syntax.StructLit, *syntax.Call, *syntax.OrExpr:
+		switch y := bare(x).(type) {
+		case *syntax.StructLit:
+			return isListType(y.Type)
+		case *syntax.Call, *syntax.OrExpr:
 			return false
 		}
 		return true
+	case "assignment":
+		if lit, ok := x.(*syntax.ArrayLit); ok && lit.Fixed {
+			return true
+		}
 	}
 	return c.isReference(x) || c.fromInterface(x)
 }
+
+func isListType(x syntax.Expr) bool { _, ok := x.(*syntax.ArrayType); return ok }
 
 // fromInterface reports whether x is known to be of some type by a smart cast from an
 // interface, which holds a reference.
@@ -283,7 +314,7 @@ func (c *checker) assignableDepth(to, from Type, depth int) bool {
 	case *Pointer:
 		switch f := fu.(type) {
 		case *Pointer:
-			if isVoid(t.Elem) || isVoid(f.Elem) {
+			if isVoid(t.Elem) || isVoid(f.Elem) || c.under(f.Elem) == Voidptr {
 				return true
 			}
 			return next(t.Elem, f.Elem) || byteLike(c.under(t.Elem)) && byteLike(c.under(f.Elem))
@@ -298,8 +329,11 @@ func (c *checker) assignableDepth(to, from Type, depth int) bool {
 		}
 		return false
 	case *Fixed:
-		if f, ok := fu.(*Fixed); ok {
+		switch f := fu.(type) {
+		case *Fixed:
 			return next(t.Elem, f.Elem) && (t.Len == f.Len || t.Len < 0 || f.Len < 0)
+		case *Array: // V does not know it either in generic code
+			return !known(t.Elem)
 		}
 		return false
 	case *Map:

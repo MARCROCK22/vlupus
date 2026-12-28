@@ -150,7 +150,7 @@ func (m *clone) copied(off int32) int {
 func (m *clone) line(at int) int { return strings.Count(m.text[:at], "\n") }
 
 // place writes where a line of the copy is in the file.
-func (m *clone) place(t *trial, line int) string {
+func (m *clone) place(t *tryout, line int) string {
 	off := 0
 	for range line {
 		off += strings.IndexByte(m.text[off:], '\n') + 1
@@ -159,7 +159,7 @@ func (m *clone) place(t *trial, line int) string {
 }
 
 // collect gives each copy what is said about it.
-func collect(t *trial, s *cache.Snapshot, path string, own []*clone, says ruling) {
+func collect(t *tryout, s *cache.Snapshot, path string, own []*clone, says ruling) {
 	l := s.File(path).Lines()
 	at := func(off int) (*line, int) {
 		i, there := slices.BinarySearchFunc(own, off, func(m *clone, off int) int { return cmp.Compare(m.from, off) })
@@ -257,7 +257,7 @@ func (m *clone) agrees(n int, d sema.Diag) (how string, ok bool) {
 
 // before reports whether vlupus says the same about the function as it is, which is judged
 // apart: V stops at a name that does not exist, so it may not get there in the copy.
-func (m *clone) before(t *trial, d sema.Diag) bool {
+func (m *clone) before(t *tryout, d sema.Diag) bool {
 	at, msg := m.original(d.Span.Pos()-m.from), strings.ReplaceAll(d.Msg, m.name(), m.fn.Name.Name)
 	return slices.ContainsFunc(ide.Diagnostics(t.s, m.path), func(x sema.Diag) bool { return x.Span.Pos() == at && x.Msg == msg })
 }
@@ -290,7 +290,7 @@ var variable = regexp.MustCompile(`^\w+`)
 
 // compare tells what is right and wrong about the mutants of a copy, and returns those in
 // doubt, because the others may hide what V or vlupus would say about them.
-func (m *clone) compare(t *trial, turn int) []mutant {
+func (m *clone) compare(t *tryout, turn int) []mutant {
 	agreed := map[string]int{}
 	first, alone := m.first(), false
 	for n, l := range m.lines {
@@ -345,7 +345,7 @@ func (m *clone) compare(t *trial, turn int) []mutant {
 	return left
 }
 
-func (m *clone) miss(t *trial, x *mutant, v *said) {
+func (m *clone) miss(t *tryout, x *mutant, v *said) {
 	where := ""
 	if src := t.s.File(m.path).Text(); strings.Contains(v.Message+src[x.stmt.P:x.stmt.E], "C.") {
 		where = " next to a name of C, which vlupus takes as it comes"

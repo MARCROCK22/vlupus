@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -18,11 +19,11 @@ import (
 type corpus struct {
 	root  string
 	all   []string // every V file under root
-	files []string // those of this part; the files of a folder are in the same one
-	shard string
-	part  uint32 // from 0
-	parts uint32
-	until time.Time // when to begin nothing else
+	files []string // those of this part; the files of a folder are in the same one, but for its tests
+	shard string   // as the flag has it
+
+	part, parts uint32    // from 0
+	until       time.Time // when to begin nothing else
 }
 
 // mine reports whether this part has to do something that all of them know about.
@@ -49,7 +50,11 @@ func open(root, shard string, exts ...string) (*corpus, error) {
 	})
 	slices.Sort(c.all)
 	for _, p := range c.all {
-		if c.mine(c.rel(filepath.Dir(p))) {
+		program := p
+		if !strings.HasSuffix(p, "_test.v") { // each test is a program of its own
+			program = filepath.Dir(p)
+		}
+		if c.mine(c.rel(program)) {
 			c.files = append(c.files, p)
 		}
 	}

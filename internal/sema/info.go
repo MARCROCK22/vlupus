@@ -508,7 +508,7 @@ func (in *Info) Problems(again []*Info, f func(*Unit, Diag)) {
 			if len(again[i].Unit.File.Errors()) > 0 {
 				continue
 			}
-		} else if in.Unit.File.Damaged(o.Node) {
+		} else if bad, _ := in.Unit.File.Damaged(o.Node); bad {
 			continue
 		}
 		where := ""
@@ -531,7 +531,7 @@ func (in *Info) Problems(again []*Info, f func(*Unit, Diag)) {
 			}
 		}
 		if users != 0 || im.Name == "_" || slices.ContainsFunc(im.guards, func(g guard) bool {
-			return g.x == nil || branchTruth(g.x, g.branch, in.World.Target) != project.Yes
+			return g.x == nil || BranchTruth(g.x, g.branch, in.World.Target) != project.Yes
 		}) {
 			continue // it may be for what is not looked at here
 		}
@@ -559,7 +559,7 @@ type branch struct {
 	i int
 }
 
-func (b branch) truth(t project.Target) project.Truth { return branchTruth(b.x, b.i, t) }
+func (b branch) truth(t project.Target) project.Truth { return BranchTruth(b.x, b.i, t) }
 
 // branches lists those that the code at off is in.
 func (in *Info) branches(off int) (all []branch) {

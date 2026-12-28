@@ -160,7 +160,7 @@ func (c *checker) jump(s *syntax.Branch) {
 			found = c.label(id, n)
 		}
 	}
-	for _, x := range slices.Concat(c.fn.body, c.fn.lit) {
+	for _, x := range c.fn.body {
 		syntax.Walk(x, func(n syntax.Node) bool {
 			switch n := n.(type) {
 			case *syntax.FnLit, *syntax.FnDecl, *syntax.Lambda:
@@ -238,7 +238,7 @@ func (c *checker) exprStmt(x syntax.Expr) {
 		c.record(x, Void)
 		return
 	}
-	t := c.expr(x, nil)
+	t := c.exprValued(x, nil)
 	if r, ok := t.(*Result); ok {
 		c.dropped(x, r)
 	}
@@ -338,6 +338,12 @@ func (c *checker) push(x *syntax.Binary, lt Type, arr *Array) {
 		}
 		if c.byReference(x.Y, arr.Elem, rt, "element") {
 			return
+		}
+		switch x.Y.(type) {
+		case *syntax.Match, *syntax.Unsafe, *syntax.Lock:
+			if rt == Void { // V does not see that there is no value
+				return
+			}
 		}
 		c.errorf(x.Y, "mismatch", "cannot append `"+c.fmt(rt)+"` to `"+c.fmt(lt)+"`")
 	}
@@ -442,9 +448,37 @@ func (c *checker) levels(t Type) (n int) {
 	return n
 }
 
+// single reports whether x, which is a t, can only be for one variable. If there are several,
+// V also takes the statements before the last one of a block for values.
+func single(x syntax.Expr, t Type) bool {
+	if _, wrapped := unwrap(t); wrapped || !known(t) || t == Void {
+		return false
+	}
+	var blocks []*syntax.Block
+	switch x := x.(type) {
+	case *syntax.If:
+		for _, b := range x.Branches {
+			blocks = append(blocks, b.Body)
+		}
+	case *syntax.Match:
+		for _, b := range x.Branches {
+			blocks = append(blocks, b.Body)
+		}
+	case *syntax.Lock:
+		blocks = append(blocks, x.Body)
+	case *syntax.Unsafe:
+		blocks = append(blocks, x.Body)
+	}
+	return !slices.ContainsFunc(blocks, func(b *syntax.Block) bool { return len(b.Stmts) > 1 })
+}
+
 func (c *checker) define(s *syntax.DefineStmt) {
 	types := make([]Type, len(s.Vars))
 	told := c.told()
+	defining := c.defining
+	if len(s.Vars) > 1 {
+		c.defining = s.Vars
+	}
 	switch {
 	case len(s.Rhs) == len(s.Vars):
 		for i, r := range s.Rhs {
@@ -472,7 +506,7 @@ func (c *checker) define(s *syntax.DefineStmt) {
 	case len(s.Rhs) == 1:
 		t := c.exprValued(s.Rhs[0], nil)
 		c.mustHandleAll(s.Rhs[0], t)
-		copy(types, c.spread(s, len(s.Vars), t))
+		copy(types, c.spread(s, len(s.Vars), s.Rhs[0], t))
 		if slices.Contains(types, Type(None)) { // each branch gives it
 			c.onlyNone(s.Rhs[0])
 		}
@@ -483,6 +517,7 @@ func (c *checker) define(s *syntax.DefineStmt) {
 		c.errorf(s, "count", "assignment mismatch: "+count(len(s.Vars), "variable")+" but "+count(len(s.Rhs), "value"))
 	}
 	failed := c.told() > told // that the variable is not used may follow from it
+	c.defining = defining
 	for i, v := range s.Vars {
 		name := Plain(v.Name.Name)
 		if name == "_" {
@@ -564,17 +599,15 @@ func (c *checker) takesHeld(x syntax.Expr, t Type) bool {
 	return false
 }
 
-// spread gives the types of the values of t, that go to n variables, when there are as many.
-func (c *checker) spread(s syntax.Stmt, n int, t Type) []Type {
+// spread gives the types of the values of x, a t, that go to n variables, when there are as many.
+func (c *checker) spread(s syntax.Stmt, n int, x syntax.Expr, t Type) []Type {
 	if tup, ok := t.(*Tuple); ok {
 		if len(tup.Elems) == n {
 			return tup.Elems
 		}
 		c.errorf(s, "count", "assignment mismatch: "+count(n, "variable")+" but `"+c.fmt(t)+"` has "+count(len(tup.Elems), "value"))
-	} else if known(t) && t != Void {
-		if _, wrapped := unwrap(t); !wrapped {
-			c.errorf(s, "count", "assignment mismatch: "+count(n, "variable")+" but 1 value")
-		}
+	} else if single(x, t) {
+		c.errorf(s, "count", "assignment mismatch: "+count(n, "variable")+" but 1 value")
 	}
 	return nil
 }
@@ -619,7 +652,7 @@ func (c *checker) handledLater(name *syntax.Ident) bool {
 			return true
 		})
 	}
-	for _, s := range slices.Concat(c.fn.body, c.fn.lit) {
+	for _, s := range c.fn.body {
 		look(s, false, false)
 	}
 	return handled
@@ -813,7 +846,7 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 	if len(s.Rhs) == 1 && len(s.Lhs) > 1 {
 		t := c.exprValued(s.Rhs[0], &Tuple{lts})
 		c.mustHandleAll(s.Rhs[0], t)
-		for i, et := range c.spread(s, len(s.Lhs), t) {
+		for i, et := range c.spread(s, len(s.Lhs), s.Rhs[0], t) {
 			c.assign(s.Lhs[i], lts[i], et, "assignment")
 			if s.Op == syntax.Assign {
 				c.rewritten(s.Lhs[i], nil, et, s.End())
@@ -835,8 +868,8 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 			continue
 		}
 		if id, ok := s.Lhs[i].(*syntax.Ident); ok && id.Name == "_" {
-			if res, ok := rt.(*Result); ok {
-				c.dropped(r, res)
+			if t, ok := rt.(*Result); ok { // V lets it be
+				c.dropped(r, t)
 			}
 			continue
 		}
@@ -873,7 +906,7 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 			c.addsStruct(r, s.Op, lt, rt)
 		}
 	}
-	if len(s.Rhs) != len(s.Lhs) {
+	if len(s.Rhs) > 1 && len(s.Lhs) == 1 { // V says nothing if there are several of both
 		c.errorf(s, "count", "assignment mismatch: "+count(len(s.Lhs), "variable")+" but "+count(len(s.Rhs), "value"))
 	}
 }
@@ -905,6 +938,15 @@ func (c *checker) toElement(o *Object, x syntax.Expr, t Type) {
 // lhs types the target of an assignment. A smart cast does not apply to it, unless what it
 // holds is changed: x += 1.
 func (c *checker) lhs(x syntax.Expr, op syntax.Kind) Type {
+	if p, ok := x.(*syntax.Unary); ok && p.Op == syntax.Star { // V does not look at what it is of
+		c.mute++
+		t, ok := c.under(c.lhs(p.X, op)).(*Pointer)
+		c.mute--
+		if ok {
+			return c.record(x, t.Elem)
+		}
+		return nil
+	}
 	if c.casts == 0 {
 		return c.value(x, nil)
 	}
@@ -1042,11 +1084,19 @@ func (c *checker) forIn(s *syntax.ForIn) {
 			t = &Pointer{settle(t)}
 		}
 		bind(i, t)
-		if byRef && s.Vars[i].Mut {
-			if o, _ := c.local(Plain(s.Vars[i].Name.Name)); o != nil {
-				ix, _ := bare(s.X).(*syntax.Index) // a slice is not what it is of
-				o.inner, o.far = ptr, !ptr && !opt && ix == nil
-			}
+		if i < 0 {
+			return
+		}
+		o, _ := c.local(Plain(s.Vars[i].Name.Name))
+		if o == nil {
+			return
+		}
+		o.inner = byRef && s.Vars[i].Mut
+		_, slice := bare(s.X).(*syntax.Index) // which is not what it is of
+		o.far = o.inner && !ptr && !opt && !slice
+		if id, ok := s.X.(*syntax.Ident); ok && !ptr { // `for mut row in &rows { for x in row {`
+			list, _ := c.local(Plain(id.Name))
+			o.ref = o.ref || list != nil && list.inner // V takes x for a reference too
 		}
 	}
 	if s.Comptime {
@@ -1112,9 +1162,10 @@ func (c *checker) forIn(s *syntax.ForIn) {
 		}
 	}
 	value(val, byRef)
-	if _, isMap := c.base(t).(*Map); isMap && byRef && len(s.Vars) > 0 && !isOption(c.under(val)) {
+	_, ptr := c.under(val).(*Pointer)
+	if _, isMap := c.base(t).(*Map); isMap && byRef && !ptr && len(s.Vars) > 0 && !isOption(c.under(val)) {
 		v := s.Vars[len(s.Vars)-1]
-		if o, _ := c.local(Plain(v.Name.Name)); o != nil && v.Mut && !o.inner {
+		if o, _ := c.local(Plain(v.Name.Name)); o != nil && v.Mut {
 			o.lent = true
 		}
 	}
@@ -1393,9 +1444,9 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 	for i, b := range x.Branches {
 		live := project.Yes
 		if x.Comptime {
-			live = branchTruth(x, i, c.w.Target)
+			live = BranchTruth(x, i, c.w.Target)
 			// Whether the type can be that of this branch: if not, a quiet checker has nothing to do.
-			tells := live != project.No && branchTruth(x, i, c.w.Target.Usual()) != project.No
+			tells := live != project.No && BranchTruth(x, i, c.w.Target.Usual()) != project.No
 			if !tells && c.info == nil && c.mute > 0 {
 				continue
 			}
@@ -1817,6 +1868,10 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 				seen[v.Name] = true
 				continue
 			}
+			if id, ok := cond.(*syntax.Ident); ok && c.bareValue(id, subject) {
+				seen[Plain(id.Name)] = true
+				continue
+			}
 			ct := c.expr(cond, st)
 			switch v := ct.(type) {
 			case *typeValue:
@@ -1936,6 +1991,28 @@ func (c *checker) pattern(x syntax.Expr) *Object {
 		}
 	}
 	return m.Obj
+}
+
+// bareValue reports whether a branch has the name of an enum value without its dot, which
+// V takes.
+func (c *checker) bareValue(id *syntax.Ident, subject Type) bool {
+	n, ok := subject.(*Named)
+	if !ok {
+		return false
+	}
+	name := Plain(id.Name)
+	if o := c.w.decl(c.pkg, n); o == nil || o.Kind != EnumObj || c.lookupQuiet(name) != nil {
+		return false
+	}
+	if o, _ := c.local(name); o != nil {
+		return false
+	}
+	m, f := c.static(n, id.Name, false)
+	if f != present || m.Method {
+		return false
+	}
+	c.useMember(id, &m)
+	return true
 }
 
 func isEnumVal(x syntax.Expr) bool { _, ok := x.(*syntax.EnumVal); return ok }
