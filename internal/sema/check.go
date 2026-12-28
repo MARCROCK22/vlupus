@@ -209,6 +209,19 @@ func (c *checker) useAs(id *syntax.Ident, o *Object, t Type) {
 	}
 }
 
+// retype gives another type to the use of a name that is recorded already.
+func (c *checker) retype(id *syntax.Ident, t Type) {
+	if c.info == nil {
+		return
+	}
+	for i := len(c.info.uses) - 1; i >= 0; i-- {
+		if u := &c.info.uses[i]; u.Span == id.Span {
+			u.Type = t
+			return
+		}
+	}
+}
+
 // markUsed only touches locals, which belong to a single checker.
 func (o *Object) markUsed() {
 	if o.Kind == VarObj {

@@ -467,6 +467,7 @@ type (
 		Span
 		Name *Ident // nil when only the type is given
 		Mut  bool
+		Kind Kind // KwShared, KwAtomic or 0
 		Type Expr
 	}
 	FnDecl struct {

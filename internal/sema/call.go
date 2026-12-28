@@ -18,7 +18,7 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		ft, m = c.selector(sel, true)
 		recv := c.recv
 		c.record(sel, ft)
-		if elem, ok := overElements(sel, x, deref(c.under(recv))); ok {
+		if elem, ok := takesElements(sel, x, deref(c.under(recv))); ok {
 			return c.arrayCall(x, sel, ft, m, elem, want)
 		}
 		if m != nil && m.Mut && m.Obj != nil {
@@ -356,9 +356,9 @@ func (c *checker) argCount(x *syntax.Call, f *Fn, name string, got int, options 
 	c.errorf(at, "count", "`"+name+"` expects "+count(need, "argument")+", got "+strconv.Itoa(got))
 }
 
-// overElements reports whether x calls an array method whose argument may be an
+// takesElements reports whether x calls an array method whose argument may be an
 // expression over `it`, or over `a` and `b`.
-func overElements(sel *syntax.Selector, x *syntax.Call, recv Type) (elem Type, ok bool) {
+func takesElements(sel *syntax.Selector, x *syntax.Call, recv Type) (elem Type, ok bool) {
 	switch recv.(type) {
 	case *Array, *Fixed:
 	default:
@@ -426,7 +426,9 @@ func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Me
 		if fixed {
 			return nil // of the same length, where that is expected
 		}
-		return &Array{settle(at)}
+		out := &Array{settle(at)}
+		c.retype(sel.Sel, &Fn{Params: []Param{{Name: "callback", Type: &Fn{Params: []Param{{Type: elem}}, Ret: out.Elem}}}, Ret: out})
+		return out
 	case "filter", "any", "all":
 		if b, ok := c.under(at).(*Basic); ok && b != Bool && b != Nil && b != Void {
 			c.errorf(arg, "condition", "`"+name+"` needs a `bool` for each element, not `"+c.fmt(settle(at))+"`")

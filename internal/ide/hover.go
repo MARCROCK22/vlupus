@@ -90,7 +90,11 @@ func (v *view) basic(off int) (name string, at syntax.Span) {
 
 func (v *view) info(u *sema.Use) *Info {
 	o := u.Obj
-	out := &Info{Span: u.Span, Code: v.describe(o, u.Type), Doc: docOf(o)}
+	t := u.Type
+	if o.Kind == sema.VarObj {
+		t = v.in.World.Shown(v.in.Pkg, u)
+	}
+	out := &Info{Span: u.Span, Code: v.describe(o, t), Doc: docOf(o)}
 	if o.Kind == sema.ModuleObj {
 		out.Doc = moduleDoc(v.in.World.Package(o.Import))
 	} else if o.Pkg != nil && o.Pkg.Name != "main" && o.Pkg.Name != "" && o.Kind != sema.FieldObj && o.Kind != sema.EnumValueObj {

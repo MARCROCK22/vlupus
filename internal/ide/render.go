@@ -1,6 +1,7 @@
 package ide
 
 import (
+	"cmp"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -32,7 +33,7 @@ func (v *view) describe(o *sema.Object, t sema.Type) string {
 			s = o.Name
 		}
 		if o.Mut && !o.Magic {
-			s = "mut " + s
+			s = access(o) + " " + s
 		}
 		return s
 	case sema.ModuleObj:
@@ -53,6 +54,9 @@ func (v *view) describe(o *sema.Object, t sema.Type) string {
 			}
 		}
 		s := dedent(src, d.Sig.Pos(), d.Sig.End())
+		if o.Owner != nil {
+			return "fn " + s + " // method of " + o.Owner.Name
+		}
 		if d.Pub {
 			s = "pub " + s
 		}
@@ -77,14 +81,13 @@ func (v *view) describe(o *sema.Object, t sema.Type) string {
 				s += " = " + text
 			}
 		}
-		access := ""
-		if d.Pub {
-			access = "pub "
-		}
 		if d.Mut {
-			access += "mut "
+			s = "mut " + s
 		}
-		return access + s + owner(o)
+		if d.Pub {
+			s = "pub " + s
+		}
+		return s + owner(o)
 	case *syntax.EnumField:
 		return v.enumValue(o, d)
 	}
@@ -117,6 +120,18 @@ func (v *view) enumValue(o *sema.Object, d *syntax.EnumField) string {
 		return s + " = " + written
 	}
 	return s
+}
+
+// access returns the word that lets a variable change.
+func access(o *sema.Object) string {
+	kind := syntax.KwMut
+	switch d := o.Node.(type) {
+	case *syntax.Param:
+		kind = cmp.Or(d.Kind, kind)
+	case *syntax.Binding:
+		kind = cmp.Or(d.Kind, kind)
+	}
+	return kind.String()
 }
 
 func owner(o *sema.Object) string {

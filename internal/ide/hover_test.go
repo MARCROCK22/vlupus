@@ -49,6 +49,69 @@ fn main() {
 	println(Perm./*: Perm.write = 0b010 (2) */write)
 }
 `,
+	"methods that arrays have": `
+fn main() {
+	mut list := [1, 2]
+	list./*: fn insert(i int, val int) */insert(0, 3)
+	list./*: fn sort(callback fn (int, int) int) */sort(a < b)
+	println(list./*: fn filter(predicate fn (int) bool) []int */filter(it > 1))
+	println(list./*: fn map(callback fn (int) string) []string */map(it.str()))
+	println(list./*: fn pop() int */pop())
+	names := ['a']!
+	println(names./*: fn sorted(callback fn (string, string) int) [1]string */sorted())
+}
+`,
+	"methods of interfaces": `
+interface Animal {
+	/*: pub name string // field of Animal */name string
+	say(what string) string
+mut:
+	/*: fn grow(by int) // method of Animal */grow(by int)
+}
+
+fn hear(a Animal) string {
+	return a./*: fn say(what string) string // method of Animal */say('hi')
+}
+`,
+	"shared variables": `
+struct Data {
+mut:
+	n int
+}
+
+fn add(shared /*: shared data Data */data Data, mut /*: mut n int */n int) {
+	lock data {
+		data.n += n
+	}
+}
+
+fn main() {
+	shared /*: shared data Data */data := Data{}
+	mut n := 1
+	add(shared data, mut n)
+}
+`,
+	"variables of loops": `
+fn main() {
+	mut list := [1, 2]
+	for mut /*: mut x &int */x in list {
+		x = 3
+	}
+}
+`,
+	"constants that depend on flags": `
+const biggest = $if other ? {
+	biggest_there()
+} $else $if small ? && x64 {
+	int(9)
+} $else {
+	int(8)
+}
+
+fn main() {
+	println(/*: const biggest int */biggest)
+}
+`,
 }
 
 func TestHover(t *testing.T) {

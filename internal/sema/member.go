@@ -414,14 +414,47 @@ func (e *env) arrayMember(t Type, name string) (Member, found) {
 		f.Ret = &Array{nil}
 	}
 	if name == "get" {
-		f.Ret = &Option{elem}
+		if f.Ret = elem; !isOption(elem) {
+			f.Ret = &Option{elem}
+		}
 	}
 	if name == "sort" || name == "sorted" { // the comparison is optional
 		f.Params = nil
 		f.Variadic = true
 		f.Params = []Param{{Name: "callback"}}
 	}
+	f.shown = func() *Fn {
+		if f.Ret == nil {
+			return overElements(sig, t, elem) // of the same length
+		}
+		return overElements(sig, f.Ret, elem)
+	}
 	return Member{Obj: o, Name: name, Method: true, Type: f, Mut: o.Mut}, present
+}
+
+// overElements writes the signature of a method of arrays, which is declared over untyped
+// memory, for those with elements of type elem.
+func overElements(sig *Fn, ret, elem Type) *Fn {
+	out := &Fn{Params: slices.Clone(sig.Params), Ret: ret, Variadic: sig.Variadic}
+	for i, p := range out.Params {
+		switch t := p.Type.(type) {
+		case *Basic:
+			if t == Voidptr && (i+1 == len(out.Params) || out.Params[i+1].Name != "size") {
+				out.Params[i].Type = elem
+			}
+		case *Fn:
+			over := &Fn{Params: slices.Clone(t.Params), Ret: t.Ret}
+			for j := range over.Params {
+				over.Params[j].Type = elem
+			}
+			if t.Ret == Voidptr { // what `map` makes of each element
+				over.Ret = &TypeParam{"U"}
+				out.Ret = &Array{over.Ret}
+			}
+			out.Params[i].Type = over
+		}
+	}
+	return out
 }
 
 func listOf(t Type) Type {
