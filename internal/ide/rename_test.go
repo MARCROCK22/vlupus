@@ -498,6 +498,16 @@ struct Failure { Base
 	code string }
 fn main() { println(Coded(Failure{ code: 'x' }).code()) }
 `, "number", "main.v:1: interface Coded { number () int }\nmain.v:3: fn (b Base) number() int { return 1 }\nmain.v:6: fn main() { println(Coded(Failure{ code: 'x' }).number()) }"},
+		{"method of an alias of a C struct", `
+-- main.v --
+struct C.Counter { value int }
+type Counter = C.Counter
+fn (c Counter) read|() int { return c.value }
+fn main() {
+	read := Counter{}.read
+	println(read())
+}
+`, "get", "main.v:3: fn (c Counter) get() int { return c.value }\nmain.v:5: \tread := Counter{}.get"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()

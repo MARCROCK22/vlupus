@@ -133,7 +133,7 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 	switch {
 	case !hasOwn || o.Kind == StructObj || o.Kind == InterfaceObj:
 	case o.Kind == SumObj || o.Kind == AliasObj:
-		if m, f := e.fieldBelow(o, args, name, depth); f == present || f == unsure {
+		if m, f := e.fieldBelow(o, args, name, depth); f == present || f == unsure && !e.isC(n) {
 			return m, f
 		}
 		return own, present
@@ -239,6 +239,17 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 		return method(name, n), present // provided for IClone
 	}
 	return Member{}, result
+}
+
+// isC reports whether n is another name for a struct of C, whose declaration may leave out
+// fields that nobody uses.
+func (e *env) isC(n *Named) bool {
+	u, ok := deref(e.w.Under(e.pkg, n)).(*Named)
+	if !ok {
+		return false
+	}
+	o := e.w.decl(e.pkg, u)
+	return o != nil && o.Lang != ""
 }
 
 // fieldBelow finds a field of what the alias o stands for, or one that all the
