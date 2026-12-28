@@ -263,7 +263,7 @@ fn show[T](m Mode, t thread, x T) string {
 	if m.has(.read) {
 		return Box.of(count()).str()
 	}
-	return T.name + typeof(x).name
+	return T.name + typeof(x).name + typeof(m).str()
 }
 `
 	path := filepath.Join(vtest.Write(t, "-- main.v --\n"+src), "main.v")
@@ -275,7 +275,7 @@ fn show[T](m Mode, t thread, x T) string {
 		}
 	}
 	want := []string{"of method 1", "wait method 100", "list variable 1", "len property 100", "cap property 100", "list variable 0",
-		"list variable 0", "len property 100", "has method 100", "of method 0", "str method 100", "name property 100", "name property 100"}
+		"list variable 0", "len property 100", "has method 100", "of method 0", "str method 100", "name property 100", "name property 100", "str method 100"}
 	if !slices.Equal(got, want) {
 		t.Errorf("got %q\nwant %q", got, want)
 	}
