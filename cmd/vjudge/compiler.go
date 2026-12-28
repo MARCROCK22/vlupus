@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/MARCROCK22/vlupus/internal/project"
@@ -16,7 +17,8 @@ import (
 
 // compiler is V itself.
 type compiler struct {
-	root string // a copy of its code
+	root  string     // a copy of its code
+	owner *sync.Once // builds the compiler that V has apart for ownership
 }
 
 // said is something that V says about a place.
@@ -47,6 +49,11 @@ func (v compiler) check(t project.Target, what string, flags ...string) checking
 	}
 	if t.Define != "" {
 		args = append(args, "-d", t.Define)
+	}
+	if t.Define == "ownership" {
+		v.owner.Do(func() { // which takes longer than any check
+			exec.Command(filepath.Join(v.root, "v"), "-d", t.Define, "-check", filepath.Join(v.root, "examples", "hello_world.v")).Run()
+		})
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()

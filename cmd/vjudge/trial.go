@@ -233,7 +233,7 @@ func try(c *corpus, r *report, s *cache.Snapshot, list []*trial) error {
 	var wg sync.WaitGroup
 	for i := range errs {
 		wg.Go(func() {
-			t := &tester{c: c, s: s, v: compiler{filepath.Join(os.TempDir(), fmt.Sprintf("vjudge%d", i))}}
+			t := &tester{c: c, s: s, v: compiler{filepath.Join(os.TempDir(), fmt.Sprintf("vjudge%d", i)), new(sync.Once)}}
 			if errs[i] = os.RemoveAll(t.v.root); errs[i] == nil {
 				errs[i] = exec.Command("cp", "-al", c.root, t.v.root).Run()
 			}

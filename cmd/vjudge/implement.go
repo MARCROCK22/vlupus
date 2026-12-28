@@ -40,6 +40,18 @@ func (t typeOf) isInterface() bool { return t.o.Kind == sema.InterfaceObj }
 
 func (t typeOf) isSum() bool { return t.o.Kind == sema.SumObj }
 
+// text returns the declaration of the type.
+func (t typeOf) text() string { return t.o.Unit.File.Src[t.o.Node.Pos():t.o.Node.End()] }
+
+// writes reports whether something written for the type is what an interface asks for. V
+// gives all types an `str`, and builtin those that are only a name of one of its own.
+func (t typeOf) writes(i typeOf) bool {
+	return slices.ContainsFunc(i.w.Demands(i.pkg, i.o), func(m sema.Member) bool {
+		x := t.w.Gives(t.pkg, t.o, m.Obj)
+		return x != nil && (x.Name != "str" || x.Pkg != t.w.Builtin || t.o.Kind != sema.AliasObj)
+	})
+}
+
 // alone reports whether nothing can import the package of the type.
 func (t typeOf) alone() bool { return cache.IsSource(t.pkg.Key) || t.pkg.Name == "main" }
 
@@ -211,8 +223,10 @@ func implementations(c *corpus, r *report) error {
 				r.bad(what+": V does not accept what is given", j.place(at), "%s: %s: %s", q.o.Name, j.place(other), p.why)
 			default:
 				note := ""
-				if p.i.isInterface() && !slices.ContainsFunc(p.i.w.Demands(p.i.pkg, p.i.o), func(m sema.Member) bool { return p.t.w.Gives(p.t.pkg, p.t.o, m.Obj) != nil }) {
+				if p.i.isInterface() && !p.t.writes(p.i) {
 					note = ", which writes nothing of it"
+				} else if p.i.isSum() && p.t.o.Kind == sema.AliasObj && !regexp.MustCompile(`[=|]\s*&?(\w+\.)*`+p.t.o.Name+`\b`).MatchString(p.i.text()) {
+					note = ", an alias that it does not have as such"
 				}
 				r.bad(what+": it lacks what V accepts", j.place(at), "%s: %s, `%s` as `%s`%s", q.o.Name, j.place(other), p.t.o.Name, p.i.o.Name, note)
 			}
@@ -283,6 +297,7 @@ func (t typeOf) members() []sema.Member {
 // collect finds the types, and which packages are in the same programs.
 func (j *implementing) collect() {
 	found := make([][]typeOf, len(j.c.all))
+	others := make([][]typeOf, len(j.c.all)) // those of C, which several files declare again
 	pkgs := make([]typeOf, len(j.c.all))
 	cache.Parallel(len(j.c.all), func(i int) {
 		w, p, u := j.s.PackageOf(j.c.all[i])
@@ -293,6 +308,11 @@ func (j *implementing) collect() {
 		p.Types(func(o *sema.Object) {
 			if o.Unit == u && o.Lang == "" {
 				found[i] = append(found[i], typeOf{w, p, o, u.Path})
+			}
+		})
+		p.CNames(func(o *sema.Object) {
+			if o.Unit == u && o.Kind.IsType() {
+				others[i] = append(others[i], typeOf{w, p, o, u.Path})
 			}
 		})
 		if j.s.Config.Target.For(filepath.Base(u.Path)) == j.s.Config.Target && !strings.HasSuffix(u.Path, ".js.v") {
@@ -309,7 +329,7 @@ func (j *implementing) collect() {
 		}
 	})
 	j.types = slices.Concat(found...)
-	for _, t := range j.types {
+	for _, t := range slices.Concat(slices.Concat(others...), j.types) {
 		if t.file == t.o.Unit.Path {
 			j.at[t.at()] = t
 		}
@@ -391,8 +411,10 @@ func (j *implementing) candidates() {
 				all = append(all, having[m.Name]...)
 			}
 		} else if i.isSum() {
-			for _, word := range regexp.MustCompile(`\w+`).FindAllString(i.o.Unit.File.Src[i.o.Node.Pos():i.o.Node.End()], -1) {
-				all = append(all, called[word]...)
+			for _, word := range regexp.MustCompile(`\w+`).FindAllString(i.text(), -1) {
+				if lists[word] == "" {
+					all = append(all, called[word]...)
+				}
 			}
 		}
 		for _, t := range all {
@@ -416,6 +438,16 @@ type inquiry struct {
 	asked  int
 	took   time.Duration
 	says   string // instead of checking it
+}
+
+// hides reports whether a type of the folder is not the one that has its name in the program:
+// each test there can have its own.
+func (q *inquiry) hides(t typeOf) bool {
+	if t.pkg.Dir != q.pkg.Dir || t.o.Lang != "" || !cache.IsSource(q.pkg.Key) {
+		return false
+	}
+	o := q.pkg.Lookup(t.o.Name)
+	return o != nil && !o.Same(t.o)
 }
 
 // home returns the program where V can see both sides of a pair, or why there is none.
@@ -609,6 +641,9 @@ func (j *implementing) ask(pr *inquiry) {
 		if text := lists[t.o.Name]; t.pkg == t.w.Builtin && text != "" {
 			return text, true
 		}
+		if t.o.Lang != "" {
+			return t.o.Lang + "." + t.o.Name, true
+		}
 		if t.pkg == t.w.Builtin || t.pkg.Dir == pr.pkg.Dir && t.pkg.Name == pr.pkg.Name {
 			return t.o.Name, true
 		}
@@ -683,13 +718,13 @@ func (j *implementing) ask(pr *inquiry) {
 			j.r.miss(p.why, j.place(p.t.at()), "%s as %s, in %s", p.t.o.Name, p.i.o.Name, j.c.rel(pr.file))
 			continue
 		}
-		if t == i {
-			p.why = "both have the same name in the program"
+		if t == i || pr.hides(p.t) || pr.hides(p.i) {
+			p.why = "another type has the same name in the program"
 			continue
 		}
 		own, all := len(p.t.o.TypeParams()), len(p.t.o.TypeParams())+len(p.i.o.TypeParams())
 		if own == all && own > 0 && p.i.isSum() { // as its declaration says
-			text := p.i.o.Unit.File.Src[p.i.o.Node.Pos():p.i.o.Node.End()]
+			text := p.i.text()
 			for _, m := range regexp.MustCompile(`\b`+p.t.o.Name+`\[`).FindAllStringIndex(text, -1) {
 				question(p, t+text[m[1]-1:closing(text, m[1]-1)+1], i)
 			}
