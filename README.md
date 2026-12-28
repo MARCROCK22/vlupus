@@ -19,6 +19,36 @@ running the compiler while you type.
 
 When it is not certain of something it says nothing. If it reports an error, V should too.
 
+## Speed
+
+vlupus next to [vpls](https://github.com/plos-clan/vpls) 0.2.0, which came closest to it among
+the other V servers we tried:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="bench/charts/vrepo-dark.svg">
+  <img src="bench/charts/vrepo-light.svg" width="860" alt="In the repository of V, vlupus takes from 4% to 82% of the time of vpls, except for the symbols of a file, where they tie, and 67% of its memory">
+</picture>
+
+<details>
+<summary>The same in two smaller projects</summary>
+<br>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="bench/charts/vlssrc-dark.svg">
+  <img src="bench/charts/vlssrc-light.svg" width="860" alt="In the code of vls, vlupus takes from 8% to 87% of the time of vpls, and 59% of its memory">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="bench/charts/veyfert-dark.svg">
+  <img src="bench/charts/veyfert-light.svg" width="860" alt="In veyfert, vlupus takes from 3% to 89% of the time of vpls, and 47% of its memory">
+</picture>
+
+</details>
+
+These are medians of vlupus 0.3.0 on the Linux machines of GitHub Actions, in December 2026. The
+first answer is the one after opening a project that the server had already seen. The program that
+measures is in [`bench`](bench).
+
 ## Install
 
 You need [V](https://github.com/vlang/v#installing-v-from-source) installed.
