@@ -61,7 +61,10 @@ func (l *Lines) patchedPosition(off int) (line, col uint32) {
 	}
 	for i := range slices.Backward(l.patches) {
 		p := &l.patches[i]
-		if off > p.end {
+		if off == p.end+1 && l.base.src[p.end-p.shift] == '\r' { // it is still on the last line of the patch
+			line, col = p.lines.Position(p.end - p.at)
+			return line + p.line, col + 1
+		} else if off > p.end {
 			line, col = l.base.Position(off - p.shift)
 			return line + p.moved, col
 		} else if off >= p.at {
