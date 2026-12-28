@@ -566,6 +566,10 @@ pub fn (mut app App) declared(mut ctx Context) veb.Result {
 	return ctx.text('x')
 }
 
+pub fn (mut app App) renamed(mut c Context) veb.Result {
+	return ctx.text('x') // ERROR `+"undefined name `ctx`"+`
+}
+
 pub fn (mut app App) other() veb.Result {
 	app.show('a')
 	app.show(mut ctx, 'a')

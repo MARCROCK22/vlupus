@@ -171,6 +171,17 @@ func givesPage(t Type) bool {
 	return ok && n.Name == "Result" && n.Mod == "veb"
 }
 
+// isContext reports whether p is the context of a request. A function that returns page and has
+// one does not get another.
+func (c *checker) isContext(p *syntax.Param, page *Named) bool {
+	if p.Name == nil {
+		return false
+	}
+	o, _ := c.local(Plain(p.Name.Name))
+	context := &Named{Pkg: page.Pkg, Mod: page.Mod, Name: "Context"}
+	return o != nil && (identical(c.base(o.Type), context) || c.embeds(o.Type, context, map[*Object]bool{}))
+}
+
 // mutableReceiver reports a call that changes a variable declared without `mut`.
 func (c *checker) mutableReceiver(x syntax.Expr, m *Member) {
 	if c.info == nil {
