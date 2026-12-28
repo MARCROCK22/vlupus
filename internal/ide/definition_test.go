@@ -214,6 +214,33 @@ fn main() {
 	println(List[[]int]{}./*>lists*/first())
 }
 `,
+	"a field that only one type of a sum has": `
+struct Dog {
+	/*n*/name string
+	/*a*/age int
+}
+
+struct Fish {
+	/*b*/age int
+}
+
+type Pet = Dog | Fish
+
+fn show(p Pet) {
+	println(p./*>n*/name)
+	println(p./*>a*/age)
+}
+`,
+	"methods of a literal": `
+fn (n int) /*i*/twice() int { return n * 2 }
+
+fn (n int_literal) /*l*/twice() int { return n * 2 }
+
+fn main() {
+	n := 1
+	println(n./*>i*/twice() + (1)./*>l*/twice())
+}
+`,
 	"a method without its receiver": `
 struct Box {
 	n int

@@ -236,7 +236,7 @@ func (e *env) fieldBelow(o *Object, args map[string]Type, name string, depth int
 	switch has {
 	case 0:
 		return Member{}, absent
-	case len(variants):
+	case 1, len(variants): // V also gives the field that only one variant has
 		return field, present
 	}
 	return Member{}, unsure
@@ -360,9 +360,9 @@ func (e *env) basicMember(b *Basic, name string) (Member, found) {
 	recv := []string{b.Name}
 	switch b {
 	case IntLit:
-		recv = []string{"int", "u8", "i64", "u64", "f64"}
+		recv = []string{"int_literal", "int", "u8", "i64", "u64", "f64"}
 	case FloatLit:
-		recv = []string{"f64"}
+		recv = []string{"float_literal", "f64"}
 	case Nil, None, Void:
 		return Member{}, unsure
 	}
