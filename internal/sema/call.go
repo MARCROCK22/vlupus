@@ -19,6 +19,10 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 	if sel, ok := x.Fn.(*syntax.Selector); ok {
 		ft, m = c.selector(sel, true)
 		recv := c.recv
+		if c.reported(told, "unhandled", sel.X) { // V does not look at the arguments then
+			c.mute++
+			defer func() { c.mute-- }()
+		}
 		c.record(sel, ft)
 		if elem, ok := overElements(sel, x, deref(c.under(recv))); ok {
 			return c.arrayCall(x, sel, ft, m, elem, want)
@@ -259,7 +263,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 		}
 		pos++
 		if p == nil || foreign {
-			if r, ok := at.(*Result); ok {
+			if r, ok := at.(*Result); ok && foreign {
 				c.mustUnwrap(a.X, r)
 			}
 			continue

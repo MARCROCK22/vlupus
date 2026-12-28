@@ -141,20 +141,24 @@ func (c *checker) exprStmt(x syntax.Expr) {
 
 // dropped warns of an error that is ignored where no value is needed.
 func (c *checker) dropped(x syntax.Expr, r *Result) {
-	if call, ok := x.(*syntax.Call); ok {
-		c.unhandledAs(Warning, call, r)
+	if _, ok := x.(*syntax.Call); ok {
+		c.unhandledAs(Warning, x, r)
 	}
 }
 
-// unhandled reports a call whose result is used without looking at the error.
-func (c *checker) unhandled(x *syntax.Call, t Type) {
+// unhandled reports a value that is used without looking at the error it may be.
+func (c *checker) unhandled(x syntax.Expr, t Type) {
 	if len(c.tparams) == 0 { // V does not ask for it in generic code
 		c.unhandledAs(Error, x, t)
 	}
 }
 
-func (c *checker) unhandledAs(sev Severity, x *syntax.Call, t Type) {
-	c.report(x, sev, "unhandled", "`"+calleeName(x)+"()` returns `"+c.fmt(t)+"`: handle the error with an `or {}` block, or propagate it with `"+
+func (c *checker) unhandledAs(sev Severity, x syntax.Expr, t Type) {
+	what := "`" + path(x) + "` is"
+	if call, ok := x.(*syntax.Call); ok {
+		what = "`" + calleeName(call) + "()` returns"
+	}
+	c.report(x, sev, "unhandled", what+" `"+c.fmt(t)+"`: handle the error with an `or {}` block, or propagate it with `"+
 		map[bool]string{true: "?", false: "!"}[isOption(t)]+"`")
 }
 
@@ -272,30 +276,43 @@ func (c *checker) define(s *syntax.DefineStmt) {
 	}
 }
 
-// handledLater reports whether the function goes on to handle the error that the
-// variable name was declared with: `x := f()` and then `x or {}` or `x!`.
+// handledLater reports whether V leaves the error of `name := f()` for where the variable is
+// used: its last use in something that has an `or`, a `!` or a `?` is not in the block of the `or`.
 func (c *checker) handledLater(name *syntax.Ident) bool {
-	found := false
-	for _, s := range c.fn.body {
-		syntax.Walk(s, func(n syntax.Node) bool {
-			var x syntax.Expr
+	last, handled := name.Pos(), false
+	var look func(n syntax.Node, within, left bool)
+	look = func(n syntax.Node, within, left bool) {
+		syntax.Walk(n, func(n syntax.Node) bool {
 			switch n := n.(type) {
 			case *syntax.FnLit, *syntax.FnDecl:
 				return false
+			case *syntax.Selector:
+				look(n.X, within, left)
+				return false
+			case *syntax.Arg:
+				look(n.X, within, left)
+				return false
 			case *syntax.OrExpr:
-				x = n.X
+				look(n.X, true, true)
+				look(n.Body, true, false)
+				return false
 			case *syntax.Postfix:
 				if n.Op == syntax.Not || n.Op == syntax.Question {
-					x = n.X
+					look(n.X, true, true)
+					return false
+				}
+			case *syntax.Ident:
+				if within && n.Name == name.Name && n.Pos() > last {
+					last, handled = n.Pos(), left
 				}
 			}
-			if id, ok := x.(*syntax.Ident); ok && id.Name == name.Name && id.Pos() > name.Pos() {
-				found = true
-			}
-			return !found
+			return true
 		})
 	}
-	return found
+	for _, s := range c.fn.body {
+		look(s, false, false)
+	}
+	return handled
 }
 
 // elseless reports an `if` that gives a value on one path only.
@@ -372,8 +389,15 @@ func (c *checker) mustHandle(x syntax.Expr, t Type) {
 }
 
 func (c *checker) mustUnwrap(x syntax.Expr, t Type) {
-	if call, ok := x.(*syntax.Call); ok && !isCast(call) {
-		c.unhandled(call, t)
+	switch x := x.(type) {
+	case *syntax.Call:
+		if !isCast(x) {
+			c.unhandled(x, t)
+		}
+	case *syntax.Ident:
+		if _, ok := t.(*Result); ok { // see handledLater
+			c.unhandled(x, t)
+		}
 	}
 }
 
@@ -429,7 +453,9 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 			continue
 		}
 		if id, ok := s.Lhs[i].(*syntax.Ident); ok && id.Name == "_" {
-			c.mustHandle(r, rt)
+			if res, ok := rt.(*Result); ok {
+				c.dropped(r, res)
+			}
 			continue
 		}
 		switch s.Op {
@@ -576,8 +602,8 @@ func (c *checker) forIn(s *syntax.ForIn) {
 			val = settle(a.Elem)
 		}
 	} else {
-		if _, wrapped := unwrap(t); wrapped {
-			c.mustHandle(s.X, t)
+		if r, ok := t.(*Result); ok {
+			c.mustUnwrap(s.X, r)
 		}
 		u := deref(c.under(t))
 		switch u.(type) {

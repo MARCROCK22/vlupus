@@ -429,9 +429,7 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 		return nil, nil
 	}
 	if inner, wrapped := unwrap(xt); wrapped {
-		if call, ok := x.X.(*syntax.Call); ok && !isCast(call) {
-			c.unhandled(call, xt)
-		}
+		c.mustUnwrap(x.X, xt)
 		// Keep resolving, so completion and definition work before the `or`.
 		c.mute++
 		defer func() { c.mute-- }()
@@ -1373,11 +1371,16 @@ func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type) Type {
 	if lt == None || rt == None {
 		return Bool
 	}
-	if r, ok := lt.(*Result); ok {
-		c.mustUnwrap(x.X, r)
-		lt = r.Elem
-	}
-	if r, ok := rt.(*Result); ok {
+	l, left := lt.(*Result)
+	r, right := rt.(*Result)
+	if left && right { // V compares two variables with one
+		c.mustHandle(x.X, l)
+		c.mustHandle(x.Y, r)
+		lt, rt = l.Elem, r.Elem
+	} else if left {
+		c.mustUnwrap(x.X, l)
+		lt = l.Elem
+	} else if right {
 		c.mustUnwrap(x.Y, r)
 		rt = r.Elem
 	}

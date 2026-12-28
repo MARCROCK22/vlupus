@@ -900,6 +900,75 @@ fn main() {
 		else {}
 	}
 }
+-- result_later.v --
+struct Pp {
+	x int
+}
+
+fn f() !Pp {
+	return Pp{}
+}
+
+fn l() ![]int {
+	return [1]
+}
+
+fn (p Pp) m() !int {
+	return p.x
+}
+
+fn used(p Pp) !int {
+	return p.x
+}
+
+fn argument() ! {
+	a := f()
+	used(a)! // ERROR `a` is `!Pp`: handle the error with an `or {}` block, or propagate it with `!`
+}
+
+fn receiver() ! {
+	a := f()
+	a.m()! // ERROR `a` is `!Pp`: handle the error with an `or {}` block, or propagate it with `!`
+}
+
+fn inside() ! {
+	a := f() // ERROR `f()` returns `!Pp`: handle the error with an `or {}` block, or propagate it with `!`
+	used(Pp{}) or {
+		println(a.x)
+		0
+	}
+}
+
+fn last() ! {
+	a := f() // ERROR `f()` returns `!Pp`: handle the error with an `or {}` block, or propagate it with `!`
+	b := a or { Pp{} }
+	used(Pp{}) or {
+		println(a.x)
+		0
+	}
+	println(b)
+}
+
+fn others() ! {
+	a := l()
+	println(a == a)
+	for e in a { // ERROR `a` is `![]int`: handle the error with an `or {}` block, or propagate it with `!`
+		println(e)
+	}
+	println(a[0]) // ERROR `a` is `![]int`: handle the error with an `or {}` block, or propagate it with `!`
+	b := a!
+	println(b)
+	println(l().filter(it > 1).len) // ERROR `l()` returns `![]int`: handle the error with an `or {}` block, or propagate it with `!`
+}
+
+fn main() {
+	argument()!
+	receiver()!
+	inside()!
+	last()!
+	others()!
+	_ = f()
+}
 -- args_apart.v --
 fn f(list []u8, n int) {}
 
