@@ -35,6 +35,8 @@ type Use struct {
 	Type Type    // the type here, after smart casts and generic arguments
 	Def  bool    // the declaration itself
 	Role Role
+	// Part tells that x.name is a field that only one of the variants of x has.
+	Part bool
 }
 
 // Role is what a name is where that is not what declares it.

@@ -64,7 +64,7 @@ fn f(s Sum) int {
 		C { 0 }
 	}
 }
-`, "y", "no longer mean the same in main.v:7"},
+`, "y", "main.v:1: struct A { y int }\n? main.v:7"},
 		{"local hides constant", `
 -- main.v --
 const limit = 5

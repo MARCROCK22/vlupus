@@ -108,7 +108,7 @@ V is looked for in `VROOT`, `VEXE`, `VLS_V_COMMAND` and the `PATH`, in that orde
 - A file that has never been saved gets no help.
 - V builds its formatter the first time and after each update, so that format can take a minute.
 - Renaming a field also changes its name in JSON and in the database, unless an attribute sets it.
-- Inside a generic function, what depends on `T` has no type.
+- Inside a generic function, what depends on `T` has no type unless `[T Foo]` or `$if T is Foo` says what it is.
 
 ## Contributing
 

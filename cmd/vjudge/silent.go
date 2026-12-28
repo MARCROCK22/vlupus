@@ -27,7 +27,7 @@ func declarations() (map[string][]spot, error) {
 				mu.Lock()
 				defer mu.Unlock()
 				for _, a := range list {
-					if a.def == path && a.at == a.off {
+					if a.def == path && (a.at == a.off || a.at == a.off-len("C.")) {
 						name := strings.Clone(a.name)
 						out[name] = append(out[name], spot{path, a.off})
 					}
@@ -51,7 +51,7 @@ type declared struct {
 	lang  string         // C or JS
 	owner string         // the type that has it, if any does
 	fn    *syntax.FnDecl // the function it is local to
-	in    syntax.Node    // what a local can be used in
+	in    syntax.Node    // what a local can be used in, nil for the whole of a script
 }
 
 func (n *namesOf) declared(at spot) declared {
@@ -110,7 +110,13 @@ func (n *namesOf) declaredAt(at spot) (d declared) {
 		case *syntax.StructDecl:
 			d.kind, d.lang = "type", p.Lang
 			return d
-		case *syntax.InterfaceDecl, *syntax.EnumDecl, *syntax.TypeDecl:
+		case *syntax.InterfaceDecl:
+			d.kind, d.lang = "type", p.Lang
+			return d
+		case *syntax.TypeDecl:
+			d.kind, d.lang = "type", p.Lang
+			return d
+		case *syntax.EnumDecl:
 			d.kind = "type"
 			return d
 		}
@@ -135,10 +141,10 @@ func (n *namesOf) better(off int, name string, at, v spot) string {
 	ours, theirs, here := n.declared(at), n.declared(v), spot{n.c.rel(n.path), off}
 	src := n.f.Text()
 	switch {
-	case at == here && ours.kind != "local":
+	case at == here && (ours.kind != "local" || theirs.kind != "local"):
 		return "declarations, for which V leads to another one of that name"
 	case ours.kind == "local" && theirs.kind != "local" && at.path == here.path && at.off < off &&
-		ours.in != nil && off < ours.in.End() && !strings.HasSuffix(src[:off], "."):
+		(ours.in == nil || off < ours.in.End()) && !strings.HasSuffix(src[:off], "."):
 		return "local variables, for which V leads to what the module declares with that name"
 	case ours.kind == "field" && theirs.kind == "method" && !strings.HasPrefix(src[off+len(name):], "("):
 		return "fields that are not called, for which V leads to the method of that name"
@@ -178,12 +184,11 @@ func lastName(typ string) string {
 	return m[1] + m[2]
 }
 
-// alone tells whether at is the only declaration that the name a could stand for, and why
-// not if it is not.
+// alone tells whether at is the only declaration that the name a could stand for, and why.
 func (n *namesOf) alone(list []answer, i int, at spot) (bool, string) {
 	a, src := list[i], n.f.Text()
 	path := n.f.Unit().File.PathTo(a.off)
-	module, member, receiver := "", false, ""
+	module, member, receiver, lang := "", false, "", ""
 	if len(path) > 1 {
 		id := path[len(path)-1]
 		switch p := path[len(path)-2].(type) {
@@ -197,7 +202,8 @@ func (n *namesOf) alone(list []answer, i int, at spot) (bool, string) {
 				break
 			}
 			if x.Name == "C" || x.Name == "JS" {
-				return false, "a name of C, which V does not lead to"
+				lang = x.Name
+				break
 			}
 			for _, im := range n.f.Unit().Imports {
 				if im.Name == x.Name {
@@ -220,6 +226,10 @@ func (n *namesOf) alone(list []answer, i int, at spot) (bool, string) {
 		d := n.declared(s)
 		folder := filepath.Dir(d.path)
 		switch {
+		case lang != "":
+			if d.lang != lang || d.owner != "" {
+				continue
+			}
 		case module != "":
 			if d.kind == "local" || d.owner != "" || !strings.HasSuffix("/"+folder, "/"+module) {
 				continue
@@ -240,8 +250,10 @@ func (n *namesOf) alone(list []answer, i int, at spot) (bool, string) {
 	switch {
 	case !slices.ContainsFunc(could, func(d declared) bool { return d.spot == at }):
 		return false, "V does not say that it is a declaration"
+	case lang != "":
+		return true, "a declaration of that name of C"
 	case len(could) > 1:
 		return false, "several declarations have that name"
 	}
-	return true, ""
+	return true, "the only declaration that it could be"
 }

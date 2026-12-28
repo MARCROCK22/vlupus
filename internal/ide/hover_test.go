@@ -262,6 +262,8 @@ fn literals(shared_ voidptr, count int) {
 	println(/*: same []int */same)
 	field := &C.buffer(shared_).at
 	println(/*: field &u8 */field)
+	table := [..][..]int[[1, 2], [3, 4], [5, 6]]
+	println(/*: table [3][2]int */table)
 	rows := [struct {
 		item: count
 		name: 'b'
