@@ -749,6 +749,32 @@ module main
 fn draw(window int) {}
 
 fn windows_only() {}
+
+struct Pipe {
+	handle int
+}
+
+fn Pipe.new() Pipe {
+	return Pipe{}
+}
+
+fn (p Pipe) close() int {
+	return 0
+}
+-- on_nix.c.v --
+module main
+
+struct Pipe {
+	file int
+}
+
+fn Pipe.new() Pipe {
+	return Pipe{}
+}
+
+fn (p Pipe) close() int {
+	return 1
+}
 -- on_solaris.c.v --
 module main
 
@@ -786,6 +812,8 @@ fn main() {}
 `
 	for _, c := range []offers{
 		{"fn main() {\n\t$if windows {\n\t\t¦\n\t}\n}" + systems, "draw, windows_only", "solaris_only haiku_only haiku_arm64 theirs in_browser"},
+		{"fn main() {\n\tp := Pipe{}\n\t$if windows {\n\t\tp.¦\n\t}\n}" + systems, "close: method fn () int, handle: field int", "file"},
+		{"fn main() {\n\t$if windows {\n\t\tPipe.¦\n\t}\n}" + systems, "new: function fn () Pipe", ""},
 		{"fn main() {\n\t$if solaris {\n\t\t¦\n\t}\n}" + systems, "draw, solaris_only", "windows_only haiku_only haiku_arm64 theirs"},
 		{"fn main() {\n\t$if haiku && amd64 {\n\t\t¦\n\t}\n}" + systems, "draw, haiku_only", "windows_only haiku_arm64"},
 		{"fn main() {\n\t$if haiku && fast ? {\n\t\t¦\n\t}\n}" + systems, "draw, haiku_only, haiku_arm64", "windows_only"},

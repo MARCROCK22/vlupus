@@ -964,7 +964,12 @@ func (t *retyper) compare(n usedName, u *sema.Use, found []*ide.Item, stage, wha
 	}
 	plain := func(doc string) string { return strings.Join(strings.Fields(fence.ReplaceAllString(doc, " ")), " ") }
 	doc := plain(docAbove(u.Obj))
-	if !slices.ContainsFunc(found, func(it *ide.Item) bool { return doc == "" || plain(it.Doc()) == doc }) {
+	if !slices.ContainsFunc(found, func(it *ide.Item) bool {
+		if o := it.Object(); o != nil && o.Unit != nil && !t.in.World.Target.Fits(filepath.Base(o.Unit.Path)) {
+			return plain(it.Doc()) == plain(docAbove(o)) // what the platform of the code has with that name
+		}
+		return doc == "" || plain(it.Doc()) == doc
+	}) {
 		t.r.bad("documentation: "+what, where, "it is %q, not %q", found[i].Doc(), doc)
 		return
 	}
