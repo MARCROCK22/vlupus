@@ -1186,6 +1186,25 @@ fn f[T](a T) {
 fn main() {
 	f(1)
 }
+-- option_member_nil.v --
+struct Node {
+	id     int
+	parent ?&Node
+}
+
+fn above(node &Node) int {
+	return unsafe {
+		if node.parent == nil {
+			0
+		} else {
+			node.parent.id
+		}
+	}
+}
+
+fn main() {
+	println(above(&Node{}))
+}
 -- option_member_tested.v --
 struct Aa {
 	n int

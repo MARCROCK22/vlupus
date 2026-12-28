@@ -574,7 +574,7 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 }
 
 // unopened reports that x reads a member of a variable that is an option, or of a field of
-// it, if nothing before could have told V that it is not `none`.
+// it, if nothing before could have told V that it has a value: a comparison with none or nil.
 func (c *checker) unopened(x *syntax.Selector, t Type) {
 	base := x.X
 	for {
@@ -589,7 +589,10 @@ func (c *checker) unopened(x *syntax.Selector, t Type) {
 		return
 	}
 	o, _ := c.local(Plain(id.Name))
-	if o == nil || o.Mut || o.Magic || int(o.Span.P) > x.Pos() || strings.Contains(c.unit.File.Src[o.Span.P:x.Pos()], "none") {
+	if o == nil || o.Mut || o.Magic || int(o.Span.P) > x.Pos() {
+		return
+	}
+	if before := c.unit.File.Src[o.Span.P:x.Pos()]; strings.Contains(before, "none") || strings.Contains(before, "nil") {
 		return
 	}
 	c.errorf(x.X, "option", "`"+path(x.X)+"` is `"+c.fmt(t)+"`: unwrap it to use `"+Plain(x.Sel.Name)+"`, for example with `or {}`")
