@@ -160,7 +160,7 @@ func symbols(src string, decls []syntax.Stmt) []Symbol {
 // whole returns what declares a constant or a variable: only its part of a declaration of
 // several, which are between parentheses.
 func whole(decl syntax.Node, paren int32, part syntax.Node) syntax.Node {
-	if paren > 0 {
+	if paren >= 0 {
 		return part
 	}
 	return decl
@@ -296,11 +296,11 @@ func Folds(f *cache.File) []Fold {
 			case *syntax.EnumDecl:
 				add(int(n.LBrace), n.End()-1, "")
 			case *syntax.ConstDecl:
-				if n.LParen > 0 {
+				if n.LParen >= 0 {
 					add(int(n.LParen), n.End()-1, "")
 				}
 			case *syntax.GlobalDecl:
-				if n.LParen > 0 {
+				if n.LParen >= 0 {
 					add(int(n.LParen), n.End()-1, "")
 				}
 			case *syntax.Asm:

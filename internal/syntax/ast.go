@@ -387,7 +387,7 @@ type (
 		stmtNode
 		Attrs  []*Attr
 		Pub    bool
-		LParen int32 // 0 for a single one without parentheses
+		LParen int32 // -1 for a single one without parentheses
 		Specs  []*ConstSpec
 	}
 	GlobalSpec struct {
@@ -400,7 +400,7 @@ type (
 	GlobalDecl struct {
 		stmtNode
 		Attrs  []*Attr
-		LParen int32 // 0 for a single one without parentheses
+		LParen int32 // -1 for a single one without parentheses
 		Specs  []*GlobalSpec
 	}
 	EnumField struct {

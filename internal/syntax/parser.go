@@ -555,7 +555,7 @@ func (p *parser) importDecl() Stmt {
 
 func (p *parser) constDecl(start int32, attrs []*Attr, pub bool) Stmt {
 	p.next()
-	d := &ConstDecl{Attrs: attrs, Pub: pub}
+	d := &ConstDecl{Attrs: attrs, Pub: pub, LParen: -1}
 	spec := func() {
 		s := &ConstSpec{Attrs: p.attrs()}
 		from := p.pos()
@@ -616,7 +616,7 @@ func (p *parser) list(end Kind, entry func()) {
 
 func (p *parser) globalDecl(start int32, attrs []*Attr) Stmt {
 	p.next()
-	d := &GlobalDecl{Attrs: attrs}
+	d := &GlobalDecl{Attrs: attrs, LParen: -1}
 	spec := func() {
 		p.attrs()
 		from := p.pos()
