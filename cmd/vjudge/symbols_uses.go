@@ -179,7 +179,37 @@ func (j *uses) highlights(f *listed, tree *syntax.File, same map[declares][]int,
 		}
 	}
 	j.r.ok("documentHighlight: names", right)
+	j.highlighted(f, same)
 	j.r.unjudged("highlighted, and V does not lead there", more)
+}
+
+// highlighted asks the server about the name that a file uses most, for the places that it
+// counts as the protocol does.
+func (j *uses) highlighted(f *listed, same map[declares][]int) {
+	off, most := 0, 0
+	for _, list := range same {
+		if len(list) > most || len(list) == most && list[0] < off {
+			off, most = list[0], len(list)
+		}
+	}
+	if most == 0 {
+		return
+	}
+	var want, got []lsp.Range
+	for _, r := range ide.Highlight(j.snap, f.path, off) {
+		want = append(want, f.rangeOf(span{r.Span.Pos(), r.Span.End()}))
+	}
+	var list []lsp.DocumentHighlight
+	at := f.position(off)
+	err := j.s.ask("textDocument/documentHighlight", lsp.TextDocumentPositionParams{TextDocument: lsp.TextDocumentIdentifier{URI: uriOf(f.path)}, Position: at}, &list)
+	for _, h := range list {
+		got = append(got, h.Range)
+	}
+	if err != nil || !slices.Equal(got, want) {
+		j.r.bad("highlights: the server tells other places", j.at(f, at), "%v: %v, not %v", err, got, want)
+	} else {
+		j.r.ok("documentHighlight: files asked to the server", 1)
+	}
 }
 
 // hints compares the types next to the variables, which V shows as in a hover.
