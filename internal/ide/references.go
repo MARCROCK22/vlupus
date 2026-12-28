@@ -159,7 +159,7 @@ func unknown(in *sema.Info, f *cache.File, d syntax.Stmt, o *sema.Object, asC []
 		case *syntax.EnumVal:
 			members[n.Name] = true
 		case *syntax.Ident:
-			if sema.Plain(n.Name) == o.Name && members[n] == isMember(o) {
+			if sema.Plain(n.Name) == o.Name && (members[n] == isMember(o) || o.Kind == sema.StructObj) {
 				if u := in.UseAt(n.Pos()); u == nil || u.Obj == nil && (u.Role == sema.Field || u.Role == sema.Method) && in.SharedAt(n.Pos()) == nil {
 					out = append(out, Location{f, n.Span})
 				}

@@ -743,6 +743,12 @@ fn main() {
 	show(a)
 }
 `, "years", "main.v:1: fn show(a struct { name string years int }) { println(a.years) }\nmain.v:3: \ta := struct { name: 'x', years: 1 }"},
+		{"struct that a generic function finds embedded", `
+-- main.v --
+struct Base| { id int }
+struct App { Base }
+fn reset[T](mut app T) { app.Base = Base{} }
+`, "Core", "main.v:1: struct Core { id int }\nmain.v:2: struct App { Core }\nmain.v:3: fn reset[T](mut app T) { app.Base = Core{} }\n? main.v:3"},
 		{"type parameter of a sum type and of its methods", `
 -- tree/tree.v --
 module tree

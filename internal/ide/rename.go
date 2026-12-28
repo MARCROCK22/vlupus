@@ -224,15 +224,15 @@ func (r *renamer) rename(objs []*sema.Object, sums bool) (*Renaming, error) {
 	if err := r.verify(old, slices.Compact(affected), after, shifts, within, doubts); err != nil {
 		return nil, err
 	}
-	if o := all[0]; o.Kind == sema.MethodObj || o.Kind == sema.FieldObj {
+	if o := all[0]; isMember(o) || o.Kind == sema.StructObj { // which is also a field where it is embedded
 		out.Doubts = append(out.Doubts, r.inGenerics(all, files)...)
+	}
+	if o := all[0]; o.Kind == sema.MethodObj || o.Kind == sema.FieldObj {
 		out.Notes = r.implements(all, after, shifts)
 	}
 	return out, r.ctx.Err()
 }
 
-// function returns where the function that has a place is, nothing if there is none.
-func (v *view) function(off int) syntax.Span {
 // ties calls add with the fields that V takes for some others by their name, in the files that
 // have it and in those that may take it without saying so.
 func (r *renamer) ties(all []*sema.Object, files []string, add func(*sema.Object)) {
@@ -255,6 +255,8 @@ func (r *renamer) ties(all []*sema.Object, files []string, add func(*sema.Object
 	}
 }
 
+// function returns where the function that has a place is, nothing if there is none.
+func (v *view) function(off int) syntax.Span {
 	for _, d := range v.in.Unit.File.Decls {
 		if fn, ok := d.(*syntax.FnDecl); ok && fn.Span.Contains(off) {
 			return fn.Span
