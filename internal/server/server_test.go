@@ -524,6 +524,38 @@ func TestHover(t *testing.T) {
 	}
 }
 
+// TestHoverBuiltins checks the types of what the compiler computes. V 0.5.3 says that
+// they are these.
+func TestHoverBuiltins(t *testing.T) {
+	c := start(t, `
+-- main.v --
+struct Point {
+	x int
+	y int
+}
+
+fn main() {
+	size := sizeof(Point)
+	double := sizeof(int) * 2
+	is_ref := isreftype(Point)
+	println('${size} ${double} ${is_ref}')
+}
+`, nil)
+	c.open("main.v")
+	for mark, want := range map[string]string{
+		"si|ze := ":   "```v\nsize u32\n```",
+		"dou|ble := ": "```v\ndouble u32\n```",
+		"is_|ref := ": "```v\nis_ref bool\n```",
+	} {
+		var h lsp.Hover
+		c.call("textDocument/hover", c.at("main.v", mark), &h)
+		if h.Contents.Value != want {
+			t.Errorf("%s: got %q, want %q", mark, h.Contents.Value, want)
+		}
+	}
+	c.problems("main.v")
+}
+
 func TestNavigation(t *testing.T) {
 	c := start(t, demo, nil)
 	c.open("main.v")
