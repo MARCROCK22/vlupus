@@ -266,7 +266,40 @@ func (c *checker) define(s *syntax.DefineStmt) {
 		}
 		o := c.bind(v.Name, VarObj, settle(types[i]), v.Mut || s.Vars[0].Mut || v.Kind == syntax.KwStatic || v.Kind == syntax.KwShared || v.Kind == syntax.KwAtomic)
 		o.Node = v
+		if !o.Mut && types[i] == Bool && len(s.Rhs) == len(s.Vars) {
+			if r := s.Rhs[i]; (c.casting(r, true) != nil || c.casting(r, false) != nil) && !c.mayChange(r) {
+				if c.answers == nil {
+					c.answers = map[*Object]syntax.Expr{}
+				}
+				c.answers[o] = r
+			}
+		}
 	}
+}
+
+// mayChange reports whether what a condition is about can be another thing later, and then
+// a variable with the answer says nothing.
+func (c *checker) mayChange(cond syntax.Expr) (change bool) {
+	syntax.Walk(cond, func(n syntax.Node) bool {
+		pointer := func(x syntax.Expr) bool {
+			_, ok := c.typeQuietly(x).(*Pointer)
+			return ok
+		}
+		switch n := n.(type) {
+		case *syntax.Ident:
+			o, _ := c.local(Plain(n.Name))
+			change = change || o != nil && o.Mut
+		case *syntax.Unary:
+			change = change || n.Op == syntax.Star
+		case *syntax.Index:
+			change = change || pointer(n.X)
+		case *syntax.Selector:
+			change = change || pointer(n.X) || c.mayChange(n.X)
+			return false // not the name of the member
+		}
+		return !change
+	})
+	return change
 }
 
 // handledLater reports whether the function goes on to handle the error that the
@@ -693,6 +726,10 @@ func (c *checker) textUses(s syntax.Span) {
 // false.
 func (c *checker) casting(cond syntax.Expr, truth bool) []cast {
 	switch x := cond.(type) {
+	case *syntax.Ident: // a variable with the answer
+		if o, _ := c.local(Plain(x.Name)); o != nil && c.answers[o] != nil {
+			return c.casting(c.answers[o], truth)
+		}
 	case *syntax.Paren:
 		return c.casting(x.X, truth)
 	case *syntax.Unary:

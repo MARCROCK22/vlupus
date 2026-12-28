@@ -45,6 +45,8 @@ fn sum(n Named, s Shape) int {
 		else {}
 	}
 	if s is Circle || s is Square { all += s.draw().len }
+	round := s is Circle
+	if round { all += s.name.len }
 	return all
 }
 fn main() { println(show(Circle{}) + sum(Circle{}, Nothing{}).str()) }

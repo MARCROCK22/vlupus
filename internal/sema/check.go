@@ -155,7 +155,8 @@ type checker struct {
 	assigned  *syntax.Ident // the name that `=` is about to change
 	receiving bool          // checking what a branch of a select waits for
 	matched   *matched
-	comparing []comparison // what has been asked to answer one question
+	answers   map[*Object]syntax.Expr // what the variables that hold a condition ask
+	comparing []comparison            // what has been asked to answer one question
 	// only, if it is not zero, is the place that matters. What cannot change the
 	// meaning of what is written there is left out.
 	only int32
