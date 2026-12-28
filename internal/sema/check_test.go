@@ -34,7 +34,7 @@ func verify(t *testing.T, s *cache.Snapshot, path string) {
 		t.Errorf("%s: syntax error: %s", filepath.Base(path), e.Msg)
 	}
 	got := map[int][]string{}
-	for _, d := range in.Diags {
+	for _, d := range in.Diags() {
 		if d.Severity == sema.Error {
 			line, _ := f.Lines().Position(d.Span.Pos())
 			got[int(line)+1] = append(got[int(line)+1], d.Msg)

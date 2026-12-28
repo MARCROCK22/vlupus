@@ -35,7 +35,7 @@ pub fn one() string {
 `
 
 func messages(s *cache.Snapshot, path string) (out []string) {
-	for _, d := range s.Check(path).Diags {
+	for _, d := range s.Check(path).Diags() {
 		out = append(out, d.Msg)
 	}
 	return out
@@ -256,7 +256,7 @@ fn show(s shape.Shape) {}
 fn main() { show(maker.make()) }
 `)
 	s := cache.New(vtest.Config())
-	if in := s.Check(filepath.Join(dir, "main.v")); len(in.Diags) > 0 {
-		t.Errorf("got %v", in.Diags)
+	if in := s.Check(filepath.Join(dir, "main.v")); len(in.Diags()) > 0 {
+		t.Errorf("got %v", in.Diags())
 	}
 }

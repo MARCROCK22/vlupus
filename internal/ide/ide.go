@@ -23,23 +23,42 @@ type Edit struct {
 	New  string
 }
 
-// view is a checked file of a snapshot.
+// view is a checked file of a snapshot, or the code around a place in it.
 type view struct {
 	s    *cache.Snapshot
 	file *cache.File
 	in   *sema.Info
 }
 
+// open returns all of a file as it is now.
 func open(s *cache.Snapshot, path string) *view {
-	f := s.File(path)
-	if f == nil {
-		return nil
-	}
-	in := s.Check(path)
-	if in == nil {
+	s = s.Exact()
+	f, in := s.File(path), s.Check(path)
+	if f == nil || in == nil {
 		return nil
 	}
 	return &view{s, f, in}
+}
+
+// look returns the code around off, and which place that is in the text of its unit.
+// It is all that has to be analyzed after an edit, but where things are in that text
+// has to go through here.
+func look(s *cache.Snapshot, path string, off int) (*view, int) {
+	f := s.File(path)
+	if f == nil {
+		return nil, 0
+	}
+	in, at := s.Look(path, off)
+	if in == nil {
+		return nil, 0
+	}
+	return &view{s, f, in}, at
+}
+
+// here returns where a stretch of the unit is now in the file.
+func (v *view) here(sp syntax.Span) syntax.Span {
+	_, at, _ := v.s.Here(v.in.Unit, sp)
+	return at
 }
 
 // fmt writes a type the way this file would.
@@ -50,11 +69,8 @@ func locate(s *cache.Snapshot, o *sema.Object) (Location, bool) {
 	if o == nil || o.Unit == nil || o.Magic {
 		return Location{}, false
 	}
-	f := s.File(o.Unit.Path)
-	if f == nil || int(o.Span.E) > len(f.Src) {
-		return Location{}, false
-	}
-	return Location{f, o.Span}, true
+	f, at, ok := s.Here(o.Unit, o.Span)
+	return Location{f, at}, ok
 }
 
 func isWord(c byte) bool {

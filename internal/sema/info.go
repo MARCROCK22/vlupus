@@ -1,0 +1,384 @@
+package sema
+
+import (
+	"iter"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"sort"
+	"strings"
+	"sync"
+	"sync/atomic"
+
+	"github.com/MARCROCK22/vlupus/internal/syntax"
+)
+
+// Info is everything known about a file. Each of its declarations is checked by itself,
+// the first time that something about it is asked.
+type Info struct {
+	World *World
+	Pkg   *Package
+	Unit  *Unit
+
+	parts []*part // by position
+	scope *Scope  // the file
+	mute  int     // nothing is reported about all of the file
+	// was is the function of base that this one was before an edit. The rest of the
+	// file is not here.
+	was  *syntax.FnDecl
+	base *Unit
+}
+
+// part is what is known about one declaration, or about all of them in a file with
+// statements outside of functions, where each sees the variables of those before.
+type part struct {
+	in    *Info
+	once  sync.Once
+	span  syntax.Span
+	stmts []syntax.Stmt
+
+	uses   []Use // by position
+	scopes []*Scope
+	diags  []Diag // by position
+	gaps   []Gap
+	types  []typed
+	calls  []CallInfo
+	tpars  []tparamRange
+	// imports are the ones used, and pending those that the file only checks when it
+	// has no syntax errors.
+	imports []*syntax.ImportDecl // the ones used
+}
+
+type tparamRange struct {
+	span  syntax.Span
+	names []string
+}
+
+// Check returns what is known about one file of a package.
+func (w *World) Check(pkg *Package, u *Unit) *Info {
+	f := u.File
+	in := &Info{World: w, Pkg: pkg, Unit: u, scope: &Scope{Span: syntax.Span{P: 0, E: int32(len(f.Src))}}}
+	if strings.HasSuffix(u.Path, ".js.v") || strings.HasSuffix(u.Path, ".wasm.v") {
+		in.mute++ // compiled with another set of modules
+	}
+	if m := f.Module; m != nil && hasAttr(m.Attrs, f.Src, "translated") {
+		in.mute++ // C code, which V checks by the rules of C
+	}
+	if !builtHere(f, w.Target) {
+		in.mute++
+	}
+	if !u.Split() {
+		in.parts = []*part{{in: in, span: in.scope.Span, stmts: f.Decls}}
+		return in
+	}
+	parts := make([]part, len(f.Decls))
+	in.parts = make([]*part, len(parts))
+	for i, d := range f.Decls {
+		parts[i] = part{in: in, span: syntax.Span{P: int32(d.Pos()), E: int32(d.End())}, stmts: f.Decls[i : i+1]}
+		in.parts[i] = &parts[i]
+	}
+	return in
+}
+
+// Split reports whether each declaration of the file can be understood without the
+// others: no statement is outside of a function.
+func (u *Unit) Split() bool { return !slices.ContainsFunc(u.File.Decls, loose) }
+
+// loose reports whether a statement at the top level of a file can declare variables
+// for those below.
+func loose(s syntax.Stmt) bool {
+	switch d := s.(type) {
+	case *syntax.ModuleDecl, *syntax.ImportDecl, *syntax.HashStmt, *syntax.EmptyStmt, *syntax.BadStmt, *syntax.FnDecl,
+		*syntax.StructDecl, *syntax.InterfaceDecl, *syntax.EnumDecl, *syntax.TypeDecl, *syntax.ConstDecl, *syntax.GlobalDecl:
+		return false
+	case *syntax.ComptimeIfDecl:
+		for _, b := range d.If.Branches {
+			if slices.ContainsFunc(b.Body.Stmts, loose) {
+				return true
+			}
+		}
+		return false
+	case *syntax.ExprStmt:
+		if m, ok := d.X.(*syntax.Match); ok && m.Comptime {
+			for _, b := range m.Branches {
+				if slices.ContainsFunc(b.Body.Stmts, loose) {
+					return true
+				}
+			}
+			return false
+		}
+	}
+	return true
+}
+
+// Again returns what is known about a function of the file whose body has been written
+// again. u has nothing else, as syntax.File.Again gives it.
+func (in *Info) Again(was *syntax.FnDecl, u *Unit) *Info {
+	out := &Info{World: in.World, Pkg: in.Pkg, Unit: u, mute: in.mute, scope: &Scope{Span: syntax.Span{P: 0, E: int32(len(u.File.Src))}}, was: was, base: in.Unit}
+	d := u.File.Decls[0]
+	out.parts = []*part{{in: out, span: syntax.Span{P: int32(d.Pos()), E: int32(d.End())}, stmts: u.File.Decls}}
+	return out
+}
+
+// get checks the declaration if nobody has.
+func (p *part) get() *part {
+	p.once.Do(func() {
+		in := p.in
+		c := &checker{info: p, scope: in.scope, mute: in.mute}
+		c.env = &env{w: in.World, pkg: in.Pkg, unit: in.Unit, c: c}
+		c.fn = &fnInfo{name: "main", ret: Void, main: true, body: p.stmts}
+		c.topLevel(p.stmts)
+		if len(in.scope.Vars) > 0 { // only when this part is all of the file
+			c.unused(in.scope)
+		}
+		p.imports = c.imports
+		slices.SortStableFunc(p.uses, func(a, b Use) int { return int(a.Span.P - b.Span.P) })
+		slices.SortStableFunc(p.diags, func(a, b Diag) int { return int(a.Span.P - b.Span.P) })
+	})
+	return p
+}
+
+// all returns the parts, all of them checked.
+func (in *Info) all() []*part {
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	work := func() {
+		for i := next.Add(1) - 1; i < int64(len(in.parts)); i = next.Add(1) - 1 {
+			in.parts[i].get()
+		}
+	}
+	if len(in.parts) > 20 {
+		for range runtime.GOMAXPROCS(0) - 1 {
+			wg.Go(func() {
+				// What fails here fails again below, where the caller can recover.
+				defer func() { _ = recover() }()
+				work()
+			})
+		}
+	}
+	work()
+	wg.Wait()
+	return in.parts
+}
+
+// around calls f with the declarations that off lies in or at the edge of.
+func (in *Info) around(off int, f func(*part) bool) {
+	i := sort.Search(len(in.parts), func(i int) bool { return in.parts[i].span.End() >= off })
+	for ; i < len(in.parts) && in.parts[i].span.Pos() <= off; i++ {
+		if !f(in.parts[i].get()) {
+			return
+		}
+	}
+}
+
+// UseAt returns the use of the name at off.
+func (in *Info) UseAt(off int) (found *Use) {
+	in.around(off, func(p *part) bool {
+		i := sort.Search(len(p.uses), func(i int) bool { return p.uses[i].Span.End() >= off })
+		for ; i < len(p.uses) && p.uses[i].Span.Pos() <= off; i++ {
+			if p.uses[i].Span.Contains(off) {
+				found = &p.uses[i]
+				return false
+			}
+		}
+		return true
+	})
+	return found
+}
+
+// Uses calls f with the occurrences of names in each declaration of the file, by
+// position. Those of a function that has been written again come with its Info. With a
+// name, the declarations that cannot have it are left out.
+func (in *Info) Uses(again []*Info, name string, f func(again *Info, uses []Use)) {
+	parts := in.parts
+	if name == "" {
+		parts = in.all()
+	}
+	for _, p := range parts {
+		a := in.replaced(p, again)
+		if a != nil {
+			p = a.parts[0]
+		}
+		if name == "" || strings.Contains(p.span.Text(p.in.Unit.File.Src), name) {
+			f(a, p.get().uses)
+		}
+	}
+}
+
+// replaced returns the one of again that has what p was.
+func (in *Info) replaced(p *part, again []*Info) *Info {
+	for _, a := range again {
+		if p.stmts[0] == syntax.Stmt(a.was) {
+			return a
+		}
+	}
+	return nil
+}
+
+// All calls f for the occurrences of names in the file, by position.
+func (in *Info) All() iter.Seq[*Use] {
+	return func(yield func(*Use) bool) {
+		for _, p := range in.all() {
+			for i := range p.uses {
+				if !yield(&p.uses[i]) {
+					return
+				}
+			}
+		}
+	}
+}
+
+// Scopes returns the regions of the functions of the file.
+func (in *Info) Scopes() []*Scope {
+	out := []*Scope{in.scope}
+	for _, p := range in.all() {
+		out = append(out, p.scopes...)
+	}
+	return out
+}
+
+// Gaps returns the matches that do not cover every case.
+func (in *Info) Gaps() (out []Gap) {
+	for _, p := range in.all() {
+		out = append(out, p.gaps...)
+	}
+	return out
+}
+
+// TypeOf returns the type of an expression of the file.
+func (in *Info) TypeOf(x syntax.Expr) (t Type) {
+	in.around(x.Pos(), func(p *part) bool {
+		t = p.typeOf(x)
+		return t == nil
+	})
+	return t
+}
+
+func (p *part) typeOf(x syntax.Expr) Type {
+	for _, e := range slices.Backward(p.types) {
+		if e.x == x {
+			return e.t
+		}
+	}
+	return nil
+}
+
+// CallAt returns the innermost call whose arguments contain off.
+func (in *Info) CallAt(off int) (best *CallInfo) {
+	in.around(off, func(p *part) bool {
+		for i := range p.calls {
+			c := &p.calls[i]
+			end := c.Call.End()
+			if c.Call.RParen >= 0 {
+				end = int(c.Call.RParen)
+			}
+			if int(c.Call.LParen) < off && off <= end && (best == nil || c.Call.LParen > best.Call.LParen) {
+				best = c
+			}
+		}
+		return true
+	})
+	return best
+}
+
+// ScopeAt returns the innermost scope at off.
+func (in *Info) ScopeAt(off int) *Scope {
+	best := in.scope
+	in.around(off, func(p *part) bool {
+		for _, s := range p.scopes {
+			if s.Span.Contains(off) && s.Span.P >= best.Span.P && s.Span.E <= best.Span.E {
+				best = s
+			}
+		}
+		return true
+	})
+	return best
+}
+
+// TypeParamsAt lists the type parameters in scope at off.
+func (in *Info) TypeParamsAt(off int) (out []string) {
+	in.around(off, func(p *part) bool {
+		for _, r := range p.tpars {
+			if r.span.Contains(off) {
+				for _, n := range r.names {
+					if n != "" {
+						out = append(out, n)
+					}
+				}
+			}
+		}
+		return true
+	})
+	return out
+}
+
+// Diags returns what is wrong in the file, by position, besides its syntax.
+func (in *Info) Diags() []Diag {
+	var out []Diag
+	in.Problems(nil, func(_ *Unit, d Diag) { out = append(out, d) })
+	slices.SortStableFunc(out, func(a, b Diag) int { return int(a.Span.P - b.Span.P) })
+	return out
+}
+
+// Problems calls f for each thing that is wrong in a file when some of its functions
+// have been written again, as again has them. The places are those of the unit that f
+// gets.
+func (in *Info) Problems(again []*Info, f func(*Unit, Diag)) {
+	errs := 0
+	for _, e := range in.Unit.File.Errors {
+		if !slices.ContainsFunc(again, func(a *Info) bool { return a.was.P <= e.Pos && e.Pos < a.was.E }) {
+			errs++
+		}
+	}
+	for _, a := range again {
+		errs += len(a.Unit.File.Errors)
+	}
+	used := map[*syntax.ImportDecl]bool{}
+	for _, p := range in.all() {
+		if a := in.replaced(p, again); a != nil {
+			p = a.parts[0].get()
+		}
+		for _, d := range p.diags {
+			if errs == 0 || !d.soft {
+				f(p.in.Unit, d)
+			}
+		}
+		for _, im := range p.imports {
+			used[im] = true
+		}
+	}
+	if in.mute > 0 {
+		return
+	}
+	for _, d := range in.Pkg.dups { // what the file declares although it exists already
+		o, old := d[0], d[1]
+		if o.Unit != in.Unit {
+			continue
+		}
+		if i := slices.IndexFunc(again, func(a *Info) bool { return o.Node == syntax.Node(a.was) }); i >= 0 {
+			if len(again[i].Unit.File.Errors) > 0 {
+				continue
+			}
+		} else if in.Unit.File.Damaged(o.Node) {
+			continue
+		}
+		where := ""
+		if old.Unit != o.Unit {
+			where = " in " + filepath.Base(old.Unit.Path)
+		}
+		f(in.Unit, Diag{Span: o.Span, Severity: Error, Code: "redefined", Msg: "`" + o.Name + "` is already declared" + where})
+	}
+	if errs > 0 {
+		return
+	}
+	for _, im := range in.Unit.Imports {
+		if !used[im.Decl] && im.Name != "_" {
+			f(in.Unit, Diag{Span: im.span(), Severity: Warning, Code: "unused-import", Msg: "module `" + im.Path + "` is imported but never used"})
+		}
+	}
+}
+
+// span is where the path of the module is written.
+func (im *Import) span() syntax.Span {
+	return syntax.Span{P: im.Decl.Path[0].P, E: im.Decl.Path[len(im.Decl.Path)-1].E}
+}

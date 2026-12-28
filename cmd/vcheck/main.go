@@ -64,7 +64,7 @@ func main() {
 				if in == nil {
 					continue
 				}
-				diags := in.Diags
+				diags := in.Diags()
 				if errs := f.Unit().File.Errors; len(errs) > 0 { // the rest may follow from these
 					diags = nil
 					for _, e := range errs {

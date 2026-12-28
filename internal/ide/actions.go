@@ -63,13 +63,19 @@ const (
 
 // Fixes lists the changes that solve the problems of a file that touch span.
 func Fixes(ctx context.Context, s *cache.Snapshot, roots []string, path string, span syntax.Span) []Action {
+	far := func(d sema.Diag) bool { return d.Span.P > span.E || d.Span.E < span.P }
+	list := slices.DeleteFunc(Diagnostics(s, path), far)
+	if len(list) == 0 {
+		return nil
+	}
+	s = s.Exact()
 	x := newFixer(ctx, s, roots, path)
 	if x == nil {
 		return nil
 	}
-	for _, d := range Diagnostics(s, path) {
-		if d.Span.P > span.E || d.Span.E < span.P || ctx.Err() != nil {
-			continue
+	for _, d := range list {
+		if ctx.Err() != nil {
+			break
 		}
 		x.target = d
 		if fix := fixes[d.Code]; fix != nil {
@@ -538,6 +544,7 @@ func (x *fixer) without(list []*syntax.ImportDecl, tidy bool) (out []Edit) {
 // and adds those it lacks, as long as there is only one module it can mean. It is
 // nil if there is nothing to change.
 func OrganizeImports(ctx context.Context, s *cache.Snapshot, roots []string, path string) *Action {
+	s = s.Exact()
 	x := newFixer(ctx, s, roots, path)
 	if x == nil || len(x.in.Unit.File.Errors) > 0 {
 		return nil
@@ -1078,11 +1085,12 @@ func (x *fixer) capture() {
 // Literals and matches.
 
 func (x *fixer) exhaustive() {
-	i := slices.IndexFunc(x.in.Gaps, func(g sema.Gap) bool { return g.Match.Pos() == x.target.Span.Pos() })
+	gaps := x.in.Gaps()
+	i := slices.IndexFunc(gaps, func(g sema.Gap) bool { return g.Match.Pos() == x.target.Span.Pos() })
 	if i < 0 {
 		return
 	}
-	g := x.in.Gaps[i]
+	g := gaps[i]
 	title := "Add a branch for `" + g.Missing[0] + "`"
 	if n := len(g.Missing); n > 1 {
 		title = "Add the " + strconv.Itoa(n) + " missing branches"

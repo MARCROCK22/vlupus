@@ -41,9 +41,9 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		if ix, ok := fn.(*syntax.Index); ok {
 			fn = ix.X
 		}
-		for i := len(c.info.Uses) - 1; i >= 0 && c.info.Uses[i].Span.End() >= fn.Pos(); i-- {
-			if c.info.Uses[i].Span.End() == fn.End() {
-				obj = c.info.Uses[i].Obj
+		for i := len(c.info.uses) - 1; i >= 0 && c.info.uses[i].Span.End() >= fn.Pos(); i-- {
+			if c.info.uses[i].Span.End() == fn.End() {
+				obj = c.info.uses[i].Obj
 				break
 			}
 		}
@@ -105,7 +105,7 @@ func (c *checker) mutableReceiver(x syntax.Expr, method string) {
 	if c.info == nil {
 		return
 	}
-	switch c.under(c.info.TypeOf(x)).(type) {
+	switch c.under(c.info.typeOf(x)).(type) {
 	case *Pointer:
 		return
 	case *Array:

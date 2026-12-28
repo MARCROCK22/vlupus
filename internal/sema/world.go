@@ -126,8 +126,8 @@ func (e *env) lookup(name string) *Object {
 }
 
 func (e *env) usedImport(im Import) {
-	if e.c != nil {
-		e.c.usedImports[im.Decl] = true
+	if e.c != nil && !slices.Contains(e.c.imports, im.Decl) {
+		e.c.imports = append(e.c.imports, im.Decl)
 	}
 }
 

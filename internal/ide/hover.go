@@ -18,10 +18,18 @@ type Info struct {
 
 // Hover describes the name at off, nil if there is nothing certain to say.
 func Hover(s *cache.Snapshot, path string, off int) *Info {
-	v := open(s, path)
+	v, off := look(s, path, off)
 	if v == nil {
 		return nil
 	}
+	out := v.hover(off)
+	if out != nil {
+		out.Span = v.here(out.Span)
+	}
+	return out
+}
+
+func (v *view) hover(off int) *Info {
 	if u := v.in.UseAt(off); u != nil && u.Obj != nil {
 		return v.info(u)
 	}
@@ -72,7 +80,7 @@ func (v *view) info(u *sema.Use) *Info {
 
 // Definition returns where the name at off is declared.
 func Definition(s *cache.Snapshot, path string, off int) []Location {
-	v := open(s, path)
+	v, off := look(s, path, off)
 	if v == nil {
 		return nil
 	}
@@ -104,20 +112,17 @@ func (v *view) moduleFile(key string) (Location, bool) {
 			u = x
 		}
 	}
-	f := v.s.File(u.Path)
-	if f == nil {
-		return Location{}, false
-	}
-	l := Location{File: f}
+	at := syntax.Span{}
 	if m := u.File.Module; m != nil && m.Name != nil {
-		l.Span = m.Name.Span
+		at = m.Name.Span
 	}
-	return l, true
+	f, at, ok := v.s.Here(u, at)
+	return Location{f, at}, ok
 }
 
 // TypeDefinition returns where the type of the name at off is declared.
 func TypeDefinition(s *cache.Snapshot, path string, off int) []Location {
-	v := open(s, path)
+	v, off := look(s, path, off)
 	if v == nil {
 		return nil
 	}

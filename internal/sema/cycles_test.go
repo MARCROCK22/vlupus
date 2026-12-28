@@ -132,14 +132,14 @@ fn main() {
 		t.Errorf("checking took %v", took)
 	}
 	asked := map[*sema.Object]bool{}
-	for _, d := range in.Uses {
+	for d := range in.All() {
 		if d.Obj != nil && d.Obj.Kind.IsType() {
 			if asked[d.Obj] {
 				continue
 			}
 			asked[d.Obj] = true
 			in.World.Members(in.Pkg, in.Unit, in.World.TypeOf(d.Obj))
-			for _, u := range in.Uses {
+			for u := range in.All() {
 				if u.Def && u.Obj != nil && u.Obj.Kind == sema.InterfaceObj {
 					in.World.Implements(in.Pkg, d.Obj, u.Obj)
 				}

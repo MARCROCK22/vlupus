@@ -158,7 +158,7 @@ func words(f *cache.File, sp syntax.Span, name string) []Location {
 // reach returns the stretches of a file where a local can be named.
 func reach(in *sema.Info, o *sema.Object) []syntax.Span {
 	var out []syntax.Span
-	for _, sc := range in.Scopes {
+	for _, sc := range in.Scopes() {
 		for _, x := range sc.Vars {
 			if x.Same(o) {
 				out = append(out, sc.Span)

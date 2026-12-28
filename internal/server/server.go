@@ -29,7 +29,6 @@ import (
 	"github.com/MARCROCK22/vlupus/internal/project"
 	"github.com/MARCROCK22/vlupus/internal/sema"
 	"github.com/MARCROCK22/vlupus/internal/syntax"
-	"github.com/MARCROCK22/vlupus/internal/text"
 )
 
 // Options are the settings an editor can send as initializationOptions.
@@ -453,20 +452,19 @@ func (s *Server) change(p *lsp.DidChangeParams) {
 		s.log.Printf("%s changed without being open", path)
 		return
 	}
-	src, lines := f.Src, f.Lines()
-	for i, c := range p.ContentChanges {
-		if c.Range == nil {
-			src = c.Text
-		} else {
-			if i > 0 {
-				lines = text.NewLines(src)
-			}
-			from := lines.Offset(c.Range.Start.Line, c.Range.Start.Character)
-			to := max(from, lines.Offset(c.Range.End.Line, c.Range.End.Character))
-			src = src[:from] + c.Text + src[to:]
+	for _, c := range p.ContentChanges {
+		from, to := 0, len(f.Src)
+		if c.Range != nil {
+			lines := f.Lines()
+			from = lines.Offset(c.Range.Start.Line, c.Range.Start.Character)
+			to = max(from, lines.Offset(c.Range.End.Line, c.Range.End.Character))
 		}
+		f = f.Edited(from, to, c.Text)
 	}
-	s.update(path, s.snap.WithOpen(path, src, p.TextDocument.Version))
+	if len(p.ContentChanges) == 0 { // only the version is new
+		f = f.Edited(0, 0, "")
+	}
+	s.update(path, s.snap.WithEdited(f, p.TextDocument.Version))
 }
 
 // diagnose publishes the problems of the open files whenever the state changes. It

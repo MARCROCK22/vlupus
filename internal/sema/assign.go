@@ -621,7 +621,7 @@ func (c *checker) mutable(x syntax.Expr, action string) {
 	for {
 		if !direct {
 			// What a pointer refers to can change without changing the pointer.
-			if _, ok := c.under(c.info.TypeOf(x)).(*Pointer); ok {
+			if _, ok := c.under(c.info.typeOf(x)).(*Pointer); ok {
 				return
 			}
 		}

@@ -75,11 +75,11 @@ var (
 
 // Complete lists what can be written at off.
 func Complete(s *cache.Snapshot, path string, off int) *Completion {
-	v := open(s, path)
+	v, off := look(s, path, off)
 	if v == nil {
 		return nil
 	}
-	src := v.file.Src
+	src := v.in.Unit.File.Src
 	off = min(off, len(src))
 	start := off
 	for start > 0 && isWord(src[start-1]) {
@@ -134,7 +134,7 @@ func Complete(s *cache.Snapshot, path string, off int) *Completion {
 	slices.SortStableFunc(c.items, func(a, b Item) int {
 		return cmp.Or(a.score-b.score, a.rank-b.rank, strings.Compare(a.Label, b.Label))
 	})
-	out := &Completion{Items: c.items, Replace: syntax.Span{P: int32(start), E: int32(off)}}
+	out := &Completion{Items: c.items, Replace: v.here(syntax.Span{P: int32(start), E: int32(off)})}
 	if len(out.Items) > maxItems {
 		out.Items, out.Partial = out.Items[:maxItems], true
 	}

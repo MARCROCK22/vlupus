@@ -477,7 +477,7 @@ func (c *checker) returnStmt(s *syntax.Return) {
 		t := c.exprValued(r, ret)
 		if p, ok := r.(*syntax.Postfix); ok && p.Op == syntax.Question && c.info != nil && len(c.tparams) == 0 {
 			if call, ok := p.X.(*syntax.Call); ok && isOption(c.option(ret)) {
-				if from := c.info.TypeOf(call); from != nil && isOption(c.option(from)) && c.assignable(ret, from) {
+				if from := c.info.typeOf(call); from != nil && isOption(c.option(from)) && c.assignable(ret, from) {
 					c.errorf(syntax.Span{P: int32(p.End() - 1), E: int32(p.End())}, "propagate", "`return "+calleeName(call)+"()` passes the option on without `?`")
 				}
 			}
@@ -1164,7 +1164,7 @@ func (c *checker) exhaustive(x *syntax.Match, subject Type, seen map[string]bool
 		list += " and " + strconv.Itoa(len(missing)-5) + " more"
 	}
 	if c.mute == 0 && c.info != nil {
-		c.info.Gaps = append(c.info.Gaps, Gap{x, missing, valued})
+		c.info.gaps = append(c.info.gaps, Gap{x, missing, valued})
 	}
 	at := syntax.Span{P: int32(x.Pos()), E: int32(x.Pos()) + int32(len("match"))}
 	them := "them"

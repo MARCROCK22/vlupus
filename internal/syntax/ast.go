@@ -1,5 +1,7 @@
 package syntax
 
+import "slices"
+
 // Span is a half-open byte range of the source.
 type Span struct{ P, E int32 }
 
@@ -486,6 +488,11 @@ type File struct {
 	Open int32
 	// Generated is set for an `@[generated]` module.
 	Generated bool
+}
+
+// Damaged reports whether n contains a syntax error, or touches one.
+func (f *File) Damaged(n Node) bool {
+	return slices.ContainsFunc(f.Errors, func(e Error) bool { return int(e.Pos) <= n.End() && int(e.End) >= n.Pos() })
 }
 
 // Named reports whether d is a sum type that names its variants:

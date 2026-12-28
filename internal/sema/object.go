@@ -64,7 +64,7 @@ type Object struct {
 // Same reports whether two objects are the same declaration, even when they come
 // from different snapshots.
 func (o *Object) Same(p *Object) bool {
-	return o == p || o != nil && p != nil && o.Unit != nil && p.Unit != nil &&
+	return o == p || o != nil && p != nil && o.Unit != nil && p.Unit != nil && (o.Unit == p.Unit || !o.Unit.apart && !p.Unit.apart) &&
 		o.Unit.Path == p.Unit.Path && o.Span == p.Span && o.Name == p.Name && !o.Magic && !p.Magic
 }
 
@@ -95,6 +95,13 @@ type Unit struct {
 	// hold several, which are then separate programs.
 	Program bool
 	decls   []decl
+	apart   bool // it only has one function, which has changed since the rest was read
+}
+
+// Again returns a unit with one function of u that has been written again, which is all
+// that f has.
+func (u *Unit) Again(f *syntax.File) *Unit {
+	return &Unit{Path: u.Path, File: f, Module: u.Module, Imports: u.Imports, Program: u.Program, apart: true}
 }
 
 // Plain removes the @ that lets a keyword be a name. Compile-time names such as

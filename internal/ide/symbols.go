@@ -39,7 +39,22 @@ type Symbol struct {
 }
 
 // Symbols lists the declarations of a file.
-func Symbols(f *cache.File) []Symbol { return symbols(f.Src, f.Unit().File.Decls) }
+func Symbols(f *cache.File) []Symbol {
+	u, now := f.Base()
+	list := symbols(u.File.Src, u.File.Decls)
+	if u.File.Src != f.Src {
+		move(list, now)
+	}
+	return list
+}
+
+func move(list []Symbol, now func(syntax.Span) syntax.Span) {
+	for i := range list {
+		s := &list[i]
+		s.Span, s.NameSpan = now(s.Span), now(s.NameSpan)
+		move(s.Children, now)
+	}
+}
 
 func symbols(src string, decls []syntax.Stmt) []Symbol {
 	var out []Symbol
@@ -261,55 +276,64 @@ var (
 
 // Tokens lists the names of a file that were resolved.
 func Tokens(s *cache.Snapshot, path string) []Token {
-	v := open(s, path)
-	if v == nil {
+	in, _ := s.Look(path, 0)
+	if in == nil {
 		return nil
 	}
 	var out []Token
 	last := int32(-1)
-	for _, u := range v.in.Uses {
-		if u.Obj == nil || u.Span.P < last || u.Span.E <= u.Span.P {
-			continue
+	s.Uses(path, "", func(uses []sema.Use, by int32) {
+		out = slices.Grow(out, len(uses))
+		for i := range uses {
+			u := &uses[i]
+			at := syntax.Span{P: u.Span.P + by, E: u.Span.E + by}
+			if u.Obj == nil || at.P < last || at.E <= at.P {
+				continue
+			}
+			t := Token{Span: at}
+			t.Type, t.Mods = looks(u.Obj)
+			if u.Def {
+				t.Mods |= 1
+			}
+			if u.Obj.Pkg != nil && u.Obj.Pkg == in.World.Builtin {
+				t.Mods |= 4
+			}
+			last = at.E
+			out = append(out, t)
 		}
-		t := Token{Span: u.Span}
-		switch u.Obj.Kind {
-		case sema.ModuleObj:
-			t.Type = 0
-		case sema.AliasObj, sema.SumObj:
-			t.Type = 1
-		case sema.StructObj:
-			t.Type = 2
-		case sema.EnumObj:
-			t.Type = 3
-		case sema.InterfaceObj:
-			t.Type = 4
-		case sema.EnumValueObj, sema.VariantObj:
-			t.Type = 5
-		case sema.FnObj:
-			t.Type = 6
-		case sema.MethodObj:
-			t.Type = 7
-		case sema.FieldObj:
-			t.Type = 8
-		case sema.ConstObj:
-			t.Type, t.Mods = 9, 2
-		case sema.ParamObj:
-			t.Type = 10
-		case sema.TypeParamObj:
-			t.Type = 11
-		default:
-			t.Type = 9
-		}
-		if u.Def {
-			t.Mods |= 1
-		}
-		if u.Obj.Pkg != nil && u.Obj.Pkg == v.in.World.Builtin {
-			t.Mods |= 4
-		}
-		last = u.Span.E
-		out = append(out, t)
-	}
+	})
 	return out
+}
+
+// looks returns the color of what a name stands for.
+func looks(o *sema.Object) (kind, mods int) {
+	switch o.Kind {
+	case sema.ModuleObj:
+		return 0, 0
+	case sema.AliasObj, sema.SumObj:
+		return 1, 0
+	case sema.StructObj:
+		return 2, 0
+	case sema.EnumObj:
+		return 3, 0
+	case sema.InterfaceObj:
+		return 4, 0
+	case sema.EnumValueObj, sema.VariantObj:
+		return 5, 0
+	case sema.FnObj:
+		return 6, 0
+	case sema.MethodObj:
+		return 7, 0
+	case sema.FieldObj:
+		return 8, 0
+	case sema.ConstObj:
+		return 9, 2
+	case sema.ParamObj:
+		return 10, 0
+	case sema.TypeParamObj:
+		return 11, 0
+	}
+	return 9, 0
 }
 
 // Hint is a type shown next to a name that has none written.
@@ -325,7 +349,7 @@ func Hints(s *cache.Snapshot, path string, span syntax.Span) []Hint {
 		return nil
 	}
 	var out []Hint
-	for _, u := range v.in.Uses {
+	for u := range v.in.All() {
 		if !u.Def || u.Obj == nil || u.Obj.Kind != sema.VarObj || u.Type == nil || !span.Contains(u.Span.Pos()) {
 			continue
 		}
@@ -347,14 +371,11 @@ func Diagnostics(s *cache.Snapshot, path string) []sema.Diag {
 		return nil
 	}
 	var out []sema.Diag
-	for _, e := range f.Unit().File.Errors {
+	for _, e := range f.SyntaxErrors() {
 		out = append(out, sema.Diag{Span: syntax.Span{P: e.Pos, E: e.End}, Severity: sema.Error, Code: "syntax", Msg: e.Msg})
 	}
 	if s.Config.VRoot == "" || filepath.Ext(path) == ".vv" {
 		return out
 	}
-	if in := s.Check(path); in != nil {
-		out = append(out, in.Diags...)
-	}
-	return out
+	return append(out, s.Problems(path)...)
 }
