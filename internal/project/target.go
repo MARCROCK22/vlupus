@@ -186,6 +186,26 @@ func (t Target) For(name string) Target {
 	return t
 }
 
+// With returns the target of a test that asks for a flag in the comments it begins with:
+// `// vtest vflags: -d name`. V goes by the last of them.
+func (t Target) With(text string) Target {
+	for strings.HasPrefix(text, "//") {
+		var line string
+		line, text, _ = strings.Cut(text, "\n")
+		flags, ok := strings.CutPrefix(line, "// vtest vflags:")
+		if !ok {
+			continue
+		}
+		t.Define = ""
+		for f := strings.Fields(flags); len(f) > 1; f = f[1:] {
+			if f[0] == "-d" {
+				t.Define = f[1]
+			}
+		}
+	}
+	return t
+}
+
 // Truth is the value of a compile-time condition.
 type Truth int8
 

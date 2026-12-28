@@ -1277,6 +1277,22 @@ fn f() IError {
 fn main() {
 	println(f().msg())
 }
+-- c_receivers.c.v --
+struct C.Counter {
+	value int
+}
+
+type Counter = C.Counter
+
+fn (c C.Counter) read() int {
+	return c.value
+}
+
+fn (c Counter) read() int {
+	return c.value + 100
+}
+
+fn main() {}
 -- c_beside.c.v --
 struct C.Record {
 	type u32

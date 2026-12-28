@@ -190,6 +190,74 @@ fn main() {}
 	}
 }
 
+// TestFlag has files for a flag, which replace what others declare, and a test that asks
+// for it.
+func TestFlag(t *testing.T) {
+	dir := vtest.Write(t, `
+-- v.mod --
+Module {
+	name: 'demo'
+}
+-- lib/lib.v --
+module lib
+
+struct Big {}
+
+fn add(a int) int {
+	return a
+}
+
+fn (b Big) add(a int) int {
+	return a
+}
+
+pub fn result() int {
+	return add(1)
+}
+-- lib/lib_d_big.v --
+module lib
+
+fn add(a int, b int) int {
+	return a + b
+}
+
+fn (b Big) add(a int, b int) int {
+	return a + b
+}
+
+fn both() int {
+	return add(1, 2) + Big{}.add(1, 2)
+}
+-- lib/name_d_big.v --
+module lib
+
+pub const name = 'big'
+-- lib/name_notd_big.v --
+module lib
+
+pub const name = 1
+-- flag_test.v --
+// vtest vflags: -w -d big
+import lib
+
+fn test_name() {
+	assert lib.name == 'big'
+}
+-- plain_test.v --
+import lib
+
+fn test_name() {
+	assert lib.name == 1
+}
+`)
+	s := cache.New(vtest.Config())
+	for _, name := range []string{"lib/lib.v", "lib/lib_d_big.v", "flag_test.v", "plain_test.v"} {
+		for _, d := range s.Check(filepath.Join(dir, name)).Diags() {
+			t.Errorf("%s: %s", name, d.Msg)
+		}
+	}
+}
+
 // TestLacks checks which matches are said to forget values of an enum. V compiles them all,
 // although its documentation does not allow it.
 func TestLacks(t *testing.T) {

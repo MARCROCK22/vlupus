@@ -256,9 +256,17 @@ func (p *Package) add(o *Object) {
 	if old := m[o.Name]; old == nil || old.Lang != "" && old.Kind == StructObj && len(old.Node.(*syntax.StructDecl).Fields) == 0 {
 		m[o.Name] = o
 	} else {
-		p.again = append(p.again, o)
 		p.twice(old, o)
+		if replaces(o, old) {
+			m[o.Name], o = o, old
+		}
+		p.again = append(p.again, o)
 	}
+}
+
+// replaces reports whether o is in a file for a flag, such as map_d_big.v, and old is not.
+func replaces(o, old *Object) bool {
+	return o.Unit != old.Unit && strings.Contains(filepath.Base(o.Unit.Path), "_d_") && !strings.Contains(filepath.Base(old.Unit.Path), "_d_")
 }
 
 func (p *Package) twice(old, o *Object) {
@@ -267,10 +275,12 @@ func (p *Package) twice(old, o *Object) {
 		o.Unit != old.Unit && (special(o.Unit) || special(old.Unit)) {
 		return
 	}
-	if d, ok := o.Node.(*syntax.FnDecl); ok && d.Receiver != nil {
-		// Methods of List[T] and List[int] can live together.
-		if t := string(o.Unit.File.Src[d.Receiver.Type.Pos():d.Receiver.Type.End()]); strings.ContainsAny(t, "[.") {
-			return
+	for _, o := range []*Object{old, o} {
+		if d, ok := o.Node.(*syntax.FnDecl); ok && d.Receiver != nil {
+			// Methods of List[T] and List[int] can live together, and those of C.List and List.
+			if t := string(o.Unit.File.Src[d.Receiver.Type.Pos():d.Receiver.Type.End()]); strings.ContainsAny(t, "[.") {
+				return
+			}
 		}
 	}
 	p.dups = append(p.dups, [2]*Object{o, old})
@@ -294,12 +304,16 @@ func (p *Package) declare(u *Unit, s syntax.Stmt) {
 			o.Mut = d.Receiver.Mut
 			recv := receiverName(d.Receiver.Type, u.File.Src)
 			k := methodKey{recv, o.Name}
-			if p.methods[k] == nil {
+			if old := p.methods[k]; old == nil {
 				p.methods[k] = o
 				p.byRecv[recv] = append(p.byRecv[recv], o)
 			} else {
+				p.twice(old, o)
+				if replaces(o, old) {
+					p.byRecv[recv][slices.Index(p.byRecv[recv], old)] = o
+					p.methods[k], o = o, old
+				}
 				p.others = append(p.others, o)
-				p.twice(p.methods[k], o)
 			}
 		case d.Static != nil:
 			k := methodKey{d.Static.Name, o.Name}

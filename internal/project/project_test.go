@@ -54,6 +54,23 @@ func TestFor(t *testing.T) {
 	}
 }
 
+// TestWith checks which flag a test asks for.
+func TestWith(t *testing.T) {
+	for text, want := range map[string]string{
+		"module main\n":                                        "",
+		"// vtest vflags: -d big\nmodule main\n":               "big",
+		"// vtest vflags: -w -d big -prod":                     "big",
+		"// vtest build: linux\r\n// vtest vflags: -d big\r\n": "big",
+		"// vtest vflags: -d big\n// vtest vflags: -w\n":       "",
+		"// vtest vflags: -d\nmodule main\n":                   "",
+		"module main\n// vtest vflags: -d big\n":               "",
+	} {
+		if got := (project.Target{OS: "linux"}).With(text); got != (project.Target{OS: "linux", Define: want}) {
+			t.Errorf("%q: got %v, want %q", text, got, want)
+		}
+	}
+}
+
 func TestFlags(t *testing.T) {
 	linux := project.Target{OS: "linux", Arch: "amd64", Define: "trace"}
 	for name, want := range map[string]project.Truth{
