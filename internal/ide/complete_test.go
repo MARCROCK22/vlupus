@@ -689,5 +689,7 @@ nothing to import
 	own.check(t, "parts/parts_test.v", "")
 	own = offers{"import ¦" + files, "os: module, parts: module", ""} // it can import what is below it
 	own.check(t, "parts/parts.v", "module parts\n\n")
+	beside := offers{"import ¦\n-- app/kinds.v --\nmodule kinds", "kinds: module", "main"}
+	beside.check(t, "app/main.v", "module main\n\n")
 	own.check(t, "parts/parts_test.v", "module parts\n\n")
 }

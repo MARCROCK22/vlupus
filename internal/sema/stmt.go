@@ -1136,6 +1136,9 @@ func endsInRune(b *syntax.Block) bool {
 // merge is the type of a value that has type a on one path and b on another, as V
 // chooses it: the first one, unless it is a plain number or a variant of the other.
 func (c *checker) merge(a, b Type) Type {
+	if t := c.translated(a, b); t != nil {
+		return t
+	}
 	switch {
 	case a == nil || b == nil:
 		return nil
@@ -1161,9 +1164,6 @@ func (c *checker) merge(a, b Type) Type {
 		for i := range ta.Elems {
 			t.Elems = append(t.Elems, c.merge(ta.Elems[i], tb.Elems[i]))
 		}
-		return t
-	}
-	if t := c.translated(a, b); t != nil {
 		return t
 	}
 	if isNumber(c.under(a)) && isNumber(c.under(b)) {
@@ -1197,11 +1197,13 @@ func (c *checker) translated(a, b Type) Type {
 	promoted := func(t Type) (Type, numClass, int) {
 		u := settle(c.under(t))
 		kind, bits := numeric(u)
-		if o := c.enumOf(u); o != nil {
-			if d, ok := c.w.decl(c.pkg, o).Node.(*syntax.EnumDecl); !ok || d.Base != nil {
-				return nil, notNumber, 0
+		if n := c.enumOf(u); n != nil {
+			u, kind, bits = Int, signed, 32
+			o := c.w.decl(c.pkg, n)
+			if d, ok := o.Node.(*syntax.EnumDecl); ok && d.Base != nil {
+				u = c.w.envOf(o).typ(d.Base)
+				kind, bits = numeric(u)
 			}
-			kind = signed
 		}
 		if u == Bool || u == Char || kind != notNumber && bits < 32 {
 			return Int, signed, 32

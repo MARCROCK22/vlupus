@@ -846,6 +846,9 @@ func (c *completer) imports(typed string) {
 		}
 		c.add(&Item{Label: name, Kind: KindModule, Detail: "module"}, 0)
 	}
+	if p := c.in.World.Package(dir); parent == "" && p != nil && p.Name != c.in.Unit.Module && p.Name != "main" { // that of the folder of a program
+		c.add(&Item{Label: p.Name, Kind: KindModule, Detail: "module"}, 0)
+	}
 	r := &project.Resolver{Config: c.s.Config, FS: c.s}
 	for _, m := range r.Folders(dir, parent) {
 		if !c.own(m) || len(r.Folders(dir, m.Path+".")) > 0 { // a module can import what is below it
