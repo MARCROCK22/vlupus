@@ -64,6 +64,7 @@ func init() {
 			mu.Unlock()
 			o := &typesOf{c: c, r: r, s: s, path: path, f: s.File(path), in: s.Check(path), lengths: lengths, uses: uses, ask: ask}
 			o.apart = others(given, t.For(filepath.Base(path)))
+			o.docs()
 			o.judge(all[c.rel(path)])
 		})
 		return askAll(c, asked)
@@ -159,6 +160,13 @@ func (t *typesOf) judge(list []answer) {
 			a.off += len(a.name) + 1
 		}
 		u, h := t.in.UseAt(a.off), ide.Hover(t.s, t.path, a.off)
+		if h != nil && u != nil && u.Def && h.Doc != "" {
+			if why := markdown(h.Doc); why != "" {
+				t.r.bad("documentation: "+why, place(t.c, t.path, t.f.Lines(), a.off), "%s: %.200q", a.name, h.Doc)
+			} else {
+				t.r.ok("documentation that is well formed", 1)
+			}
+		}
 		kind, ours := t.words(a.off, u, h)
 		says, how := []string{a.hover}, ""
 		if a.hover == "" { // as in most declarations
