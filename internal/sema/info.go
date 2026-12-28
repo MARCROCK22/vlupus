@@ -573,7 +573,11 @@ func (in *Info) Foreign(off int) (t project.Target, ok bool) {
 		i int
 	}
 	var all []branch
-	for _, n := range in.Unit.File.PathTo(off) {
+	f := in.Unit.File
+	if i := slices.IndexFunc(f.Decls, func(d syntax.Stmt) bool { return d.Pos() <= off && off <= d.End() }); i < 0 || !strings.Contains(f.Src[f.Decls[i].Pos():off], "$if") {
+		return t, false // as nearly always
+	}
+	for _, n := range f.PathTo(off) {
 		if x, isIf := n.(*syntax.If); isIf && x.Comptime {
 			for i, b := range x.Branches {
 				if b.Body != nil && b.Body.Contains(off) {
