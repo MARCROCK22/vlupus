@@ -14,6 +14,7 @@ import (
 type draft struct {
 	plain, snippet strings.Builder
 	stops          int
+	ended          bool
 }
 
 var escapes, escapesInside = strings.NewReplacer(`\`, `\\`, `$`, `\$`), strings.NewReplacer(`\`, `\\`, `$`, `\$`, `}`, `\}`)
@@ -35,10 +36,25 @@ func (d *draft) stop(text string) {
 	}
 }
 
+// end makes this the last place to go to, instead of the end of the text.
+func (d *draft) end() {
+	d.ended = true
+	d.snippet.WriteString("$0")
+}
+
+// body adds a block, where the cursor stays.
+func (d *draft) body() {
+	d.add("{\n\t")
+	d.end()
+	d.add("\n}")
+}
+
 // into makes it insert the draft.
 func (d *draft) into(it *Item) {
 	it.Insert = d.plain.String()
-	if d.stops > 0 {
+	if d.ended {
+		it.Snippet = d.snippet.String()
+	} else if d.stops > 0 {
 		it.Snippet = d.snippet.String() + "$0"
 	}
 }
@@ -199,7 +215,7 @@ func (p *pen) value(d *draft, t sema.Type) bool {
 func (p *pen) literal(d *draft, t sema.Type, depth int) bool {
 	w, pkg := p.in.World, p.in.Pkg
 	alias, o := w.DeclOf(pkg, t), w.DeclOf(pkg, w.Under(pkg, t))
-	if o == nil || o.Kind != sema.StructObj || o.HasAttr("attribute") || o.HasAttr("noinit") && !pkg.SameModule(o.Pkg) ||
+	if _, ok := w.Under(pkg, t).(*sema.Named); !ok || o == nil || o.Kind != sema.StructObj || o.HasAttr("attribute") || o.HasAttr("noinit") && !pkg.SameModule(o.Pkg) ||
 		!p.in.Unit.Sees(w, pkg, t, o) || !p.in.Unit.Sees(w, pkg, t, alias) {
 		return false
 	}

@@ -292,6 +292,28 @@ type surroundings struct {
 	deferred bool
 }
 
+// enter goes on to a node inside.
+func (in *surroundings) enter(n syntax.Node) {
+	switch n := n.(type) {
+	case *syntax.FnDecl:
+		*in = surroundings{fn: n, ret: n.Ret}
+	case *syntax.FnLit:
+		*in = surroundings{fn: n, ret: n.Ret}
+	case *syntax.Lambda:
+		in.lambda = true
+	case *syntax.Defer:
+		in.deferred = true
+	}
+}
+
+// surroundingsOf returns those of what path leads to.
+func surroundingsOf(path []syntax.Node) (in surroundings) {
+	for _, n := range path {
+		in.enter(n)
+	}
+	return in
+}
+
 // exprAt returns the expression that takes up span, the call if there are several. A
 // span that starts at -1 only has an end.
 func (v *view) exprAt(span syntax.Span) (syntax.Expr, surroundings) {
@@ -309,16 +331,7 @@ func (v *view) exprAt(span syntax.Span) (syntax.Expr, surroundings) {
 				best, found = e, in
 			}
 		}
-		switch n := n.(type) {
-		case *syntax.FnDecl:
-			in = surroundings{fn: n, ret: n.Ret}
-		case *syntax.FnLit:
-			in = surroundings{fn: n, ret: n.Ret}
-		case *syntax.Lambda:
-			in.lambda = true
-		case *syntax.Defer:
-			in.deferred = true
-		}
+		in.enter(n)
 	}
 	return best, found
 }

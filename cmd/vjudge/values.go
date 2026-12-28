@@ -578,7 +578,7 @@ func (v *rewriter) value(s *cache.Snapshot, path, src string, x syntax.Expr) *ch
 		what = "a literal"
 	case it.Object() != nil:
 		what = map[sema.Kind]string{sema.VarObj: "a variable", sema.ParamObj: "a variable", sema.FieldObj: "a field", sema.ConstObj: "a constant",
-			sema.FnObj: "a call", sema.EnumValueObj: "a value of an enum"}[it.Object().Kind]
+			sema.GlobalObj: "a variable", sema.FnObj: "a call", sema.MethodObj: "a call", sema.EnumValueObj: "a value of an enum"}[it.Object().Kind]
 	}
 	return &change{what: what, path: path, Span: syntax.Span{P: int32(x.Pos()), E: int32(x.End())}, text: text, none: "vjudge_none", edits: it.Edits}
 }

@@ -289,7 +289,7 @@ func (c *checker) push(x *syntax.Binary, lt Type, arr *Array) {
 		} else {
 			one = elemOf(c.under(arr.Elem)) != nil
 		}
-		if one && len(list.Elems) > 0 && elemOf(c.under(arr.Elem)) != nil && c.assignable(arr.Elem, c.typeQuietly(list.Elems[0])) {
+		if one && !list.Fixed && len(list.Elems) > 0 && elemOf(c.under(arr.Elem)) != nil && c.assignable(arr.Elem, c.typeQuietly(list.Elems[0])) {
 			one = false
 		}
 		if !one {

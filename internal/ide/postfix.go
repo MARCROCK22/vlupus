@@ -1,0 +1,301 @@
+package ide
+
+import (
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/MARCROCK22/vlupus/internal/sema"
+	"github.com/MARCROCK22/vlupus/internal/syntax"
+)
+
+// afterMembers is the place of the pieces of code that are made of what is before a dot.
+const afterMembers = 5
+
+// postfix offers code made of the value before the dot at start-1, which goes in its place:
+// items.for! is a loop. Most of it is only for a value that is a whole statement.
+func (c *completer) postfix(start int) {
+	path := c.in.Unit.File.PathTo(start - 1)
+	i := len(path) - 1
+	for ; i > 0; i-- {
+		if s, ok := path[i].(*syntax.Selector); ok && s.Sel.Pos() == start {
+			break
+		}
+	}
+	if i <= 0 || c.bare {
+		return
+	}
+	s := path[i].(*syntax.Selector)
+	x, t := c.src[s.X.Pos():s.X.End()], sema.Settled(c.in.TypeOf(s.X))
+	_, isType := sema.AsType(t)
+	if _, isModule := sema.AsModule(t); t == nil || t == sema.Void || isType || isModule || strings.Contains(x, "\n") {
+		return
+	}
+	cut := Edit{Span: c.here(syntax.Span{P: int32(s.X.Pos()), E: int32(start)})}
+	offer := func(label string, write func(p *pen, d *draft) bool) {
+		score, ok := c.fits(label, label)
+		if !ok {
+			return
+		}
+		d, p := &draft{}, c.pen(c.off)
+		if !write(p, d) || p.stuck {
+			return
+		}
+		it := &Item{Label: label, Kind: KindSnippet, Detail: strings.Join(strings.Fields(d.plain.String()), " ")}
+		d.into(it)
+		c.loose = append(c.loose, loose{Choice{Item: it, Edits: append(p.edits(), cut)}, afterMembers, score})
+	}
+	code := func(before, after string) func(*pen, *draft) bool {
+		return func(_ *pen, d *draft) bool { d.add(before + x + after); return true }
+	}
+	block := func(before, after string) func(*pen, *draft) bool {
+		return func(_ *pen, d *draft) bool { d.add(before + x + after); d.body(); return true }
+	}
+
+	in := surroundingsOf(path[:i])
+	w, pkg := c.in.World, c.in.Pkg
+	u := w.Under(pkg, t)
+	inside, fails := t, false // what it is once that it is there
+	switch o := u.(type) {
+	case *sema.Option:
+		inside, fails = o.Elem, true
+	case *sema.Result:
+		inside, fails = o.Elem, true
+	}
+	_, statement := path[i-1].(*syntax.ExprStmt)
+	if fails {
+		if all := c.handlers(in, u, statement); len(all) > 0 {
+			offer("or!", func(_ *pen, d *draft) bool { d.add(x + " "); all[0].in(d); return true })
+		}
+	}
+	if !statement {
+		return
+	}
+	if inside != sema.Void {
+		offer("var!", func(_ *pen, d *draft) bool {
+			d.stop(c.fresh(path, called(inside)))
+			d.add(" := " + x)
+			switch s.X.(type) {
+			case *syntax.Ident, *syntax.Selector, *syntax.Index:
+				switch w.Under(pkg, inside).(type) {
+				case *sema.Array, *sema.Map:
+					if fails {
+						return false
+					}
+					d.add(".clone()")
+				}
+			}
+			if fails {
+				d.add(" ")
+				c.handlers(in, u, false)[0].in(d)
+			}
+			return true
+		})
+		if fails {
+			offer("if!", func(_ *pen, d *draft) bool {
+				d.add("if ")
+				d.stop(c.fresh(path, called(inside)))
+				d.add(" := " + x + " ")
+				d.body()
+				return true
+			})
+		}
+	}
+	if _, ok := u.(*sema.Result); ok {
+		return
+	}
+	offer("print!", code("println(", ")"))
+	if ret := c.returns(in); ret != nil && !in.deferred && (sema.Same(ret, t) || w.Fits(pkg, ret, t)) {
+		offer("return!", code("return ", ""))
+	}
+	loop := func(label string, elem sema.Type, first string) {
+		offer(label, func(_ *pen, d *draft) bool {
+			d.add("for ")
+			if first != "" {
+				d.stop(c.fresh(path, first))
+				d.add(", ")
+			}
+			d.stop(c.fresh(path, each(s.X, elem)))
+			d.add(" in " + x + " ")
+			d.body()
+			return true
+		})
+	}
+	switch u := u.(type) {
+	case *sema.Option:
+		offer("ifnone!", block("if ", " == none "))
+	case *sema.Array:
+		loop("for!", u.Elem, "")
+		loop("fori!", u.Elem, "i")
+		if c.changes(s.X) {
+			offer("append!", func(_ *pen, d *draft) bool { d.add(x + " << "); d.end(); return true })
+		}
+	case *sema.Fixed:
+		loop("for!", u.Elem, "")
+		loop("fori!", u.Elem, "i")
+	case *sema.Map:
+		loop("for!", u.Val, "key")
+	case *sema.Basic:
+		switch u {
+		case sema.Bool:
+			offer("if!", block("if ", " "))
+		case sema.String:
+			loop("for!", sema.U8, "")
+			loop("fori!", sema.U8, "i")
+		case sema.Int:
+			offer("for!", func(_ *pen, d *draft) bool {
+				d.add("for ")
+				d.stop(c.fresh(path, "i"))
+				d.add(" in 0 .. " + x + " ")
+				d.body()
+				return true
+			})
+		}
+	case *sema.Pointer:
+		offer("ifnil!", block("if ", " == "+null+" "))
+		offer("ifnotnil!", block("if ", " != "+null+" "))
+	case *sema.Named:
+		if o := w.DeclOf(pkg, u); o != nil && (o.Kind == sema.EnumObj && !o.HasAttr("flag") || o.Kind == sema.SumObj && len(u.Args) == 0) {
+			offer("match!", func(p *pen, d *draft) bool { return p.match(d, x, o) })
+		}
+	}
+}
+
+// match writes one of x, of the enum or the sum type o, with all of its branches.
+func (p *pen) match(d *draft, x string, o *sema.Object) bool {
+	var patterns []string
+	if o.Kind == sema.EnumObj {
+		for _, v := range p.in.World.MembersOf(o) {
+			if v.Kind == sema.EnumValueObj {
+				patterns = append(patterns, "."+v.Spelled())
+			}
+		}
+	} else {
+		for _, t := range p.in.World.Variants(o) {
+			patterns = append(patterns, p.typ(t))
+		}
+	}
+	if len(patterns) == 0 || slices.Contains(patterns, "") {
+		return false
+	}
+	d.add("match " + x + " {\n")
+	for _, pattern := range patterns {
+		d.add("\t" + pattern + " {")
+		d.stop("")
+		d.add("}\n")
+	}
+	d.add("}")
+	return true
+}
+
+// handler is a block for what has no value, with something to write in the middle.
+type handler struct{ before, value, after string }
+
+func (h handler) in(d *draft) {
+	if d.add(h.before); h.value != "" || strings.HasSuffix(h.before, "'") {
+		d.stop(h.value)
+	}
+	d.add(h.after)
+}
+
+// handlers returns the ways to go on when a value of type t, an option or a result, is not there.
+// The first one is what the function around does more often.
+func (c *completer) handlers(in surroundings, t sema.Type, statement bool) (all []handler) {
+	elem, err := sema.Type(sema.Void), "err"
+	switch t := t.(type) {
+	case *sema.Option:
+		elem, err = t.Elem, ""
+	case *sema.Result:
+		elem = t.Elem
+	}
+	fail := func(how string) handler {
+		if err != "" {
+			return handler{before: "or { " + how + "(err) }"}
+		}
+		return handler{"or { " + how + "('", "", "') }"}
+	}
+	leaves := in.fn != nil && !in.deferred && !in.lambda
+	ret, _ := in.ret.(*syntax.PrefixType)
+	if leaves && ret != nil && ret.Op == syntax.Not {
+		if err != "" {
+			all = append(all, handler{before: "or { return err }"})
+		} else {
+			all = append(all, fail("return error"))
+		}
+	} else if leaves && ret != nil && ret.Op == syntax.Question {
+		all = append(all, handler{before: "or { return none }"})
+	}
+	if !statement {
+		if value := c.pen(c.off).zero(elem, 0); value != "" && value != null {
+			all = append(all, handler{"or { ", value, " }"})
+		}
+	}
+	if d, _ := in.fn.(*syntax.FnDecl); leaves && in.ret == nil && (d == nil || d.Name.Name != "main") {
+		all = append(all, handler{before: "or { return }"})
+	}
+	return append(all, fail("panic"))
+}
+
+// returns gives the type of what the function around returns, nil if it is not known.
+func (c *completer) returns(in surroundings) sema.Type {
+	var f *sema.Fn
+	switch d := in.fn.(type) {
+	case *syntax.FnDecl:
+		if u := c.in.UseAt(d.Name.Pos()); u != nil && u.Obj != nil {
+			f = c.in.World.Signature(u.Obj)
+		}
+	case *syntax.FnLit:
+		f, _ = c.in.TypeOf(d).(*sema.Fn)
+	}
+	if f == nil || f.Ret == sema.Void {
+		return nil
+	}
+	return f.Ret
+}
+
+// changes reports whether x is a variable, or something in one, that can change.
+func (c *completer) changes(x syntax.Expr) bool {
+	switch x := x.(type) {
+	case *syntax.Ident:
+		u := c.in.UseAt(x.Pos())
+		return u != nil && u.Obj != nil && u.Obj.Mut
+	case *syntax.Selector:
+		u := c.in.UseAt(x.Sel.Pos())
+		return u != nil && u.Obj != nil && u.Obj.Kind == sema.FieldObj && u.Obj.Mut && c.changes(x.X)
+	}
+	return false
+}
+
+// fresh returns a name for a new variable that the function which path leads to does not have:
+// base, or with a number after it.
+func (c *completer) fresh(path []syntax.Node, base string) string {
+	text := c.src
+	if d, ok := path[0].(*syntax.FnDecl); ok {
+		text = c.src[d.Pos():d.End()]
+	}
+	for n, name := 2, base; ; n++ {
+		if !syntax.Reserved(name) && !mentions(text, name) && c.in.Pkg.Lookup(name) == nil &&
+			!slices.ContainsFunc(c.in.Unit.Imports, func(im sema.Import) bool { return im.Name == name }) {
+			return name
+		}
+		name = base + strconv.Itoa(n)
+	}
+}
+
+// each returns a name for one of the elements of x, which have type t: item for items.
+func each(x syntax.Expr, t sema.Type) string {
+	name := ""
+	switch x := x.(type) {
+	case *syntax.Ident:
+		name = sema.Plain(x.Name)
+	case *syntax.Selector:
+		name = sema.Plain(x.Sel.Name)
+	}
+	switch {
+	case strings.HasSuffix(name, "ies") && len(name) > 4:
+		return name[:len(name)-3] + "y"
+	case strings.HasSuffix(name, "s") && !strings.HasSuffix(name, "ss") && len(name) > 2:
+		return name[:len(name)-1]
+	}
+	return called(t)
+}

@@ -27,6 +27,7 @@ const (
 	KindModule     ItemKind = 9
 	KindEnum       ItemKind = 13
 	KindKeyword    ItemKind = 14
+	KindSnippet    ItemKind = 15
 	KindEnumMember ItemKind = 20
 	KindConstant   ItemKind = 21
 	KindStruct     ItemKind = 22
@@ -133,8 +134,14 @@ func gather(v *view, off int) *completer {
 	src := v.in.Unit.File.Src
 	off = min(off, len(src))
 	start := off
+	if off > 0 && src[off-1] == '!' { // items.for!
+		start--
+	}
 	for start > 0 && isWord(src[start-1]) {
 		start--
+	}
+	if start < off && src[off-1] == '!' && (start == off-1 || start == 0 || src[start-1] != '.') {
+		start = off
 	}
 	c := &completer{
 		view: v, maker: maker{v.in.World, v.in.Pkg}, query: newQuery(src[start:off]), src: src, start: start, off: off,
@@ -196,6 +203,7 @@ func gather(v *view, off int) *completer {
 		}
 		c.member(from)
 		c.memberFits()
+		c.postfix(from)
 		if len(c.path) > 1 && c.inAttribute(from) {
 			c.restrict(func(o *sema.Object) bool { return o != nil && o.HasAttr("attribute") })
 		}
@@ -1161,7 +1169,7 @@ func (c *completer) literalField(start int) bool {
 			// The values can also come without names, in the order of the fields. Those of an
 			// attribute are literals.
 			isAttr := slices.ContainsFunc(c.path, func(n syntax.Node) bool { _, ok := n.(*syntax.Attr); return ok })
-			named := c.fieldNames(t, fields, n.Fields, start, isAttr)
+			named := c.fieldNames(t, fields, n.Fields, start, false, isAttr)
 			return len(fields) > 0 && (named || fields[0].Obj == nil || isAttr)
 		case *syntax.Call:
 			if !c.atEntry(start) {
@@ -1175,7 +1183,7 @@ func (c *completer) literalField(start int) bool {
 			pos := c.before(n.Args, start)
 			t := c.in.World.OptionsOf(c.in.Pkg, ci.Fn, pos)
 			o := c.in.World.DeclOf(c.in.Pkg, t)
-			named := c.fieldNames(t, c.in.World.Fields(c.in.Pkg, t), n.Args, start, o != nil && o.Name == "struct")
+			named := c.fieldNames(t, c.in.World.Fields(c.in.Pkg, t), n.Args, start, true, o != nil && o.Name == "struct")
 			return named && t != nil && !ci.Fn.Variadic && pos == len(ci.Fn.Params)-1 // there is no other argument
 		default:
 			return false
@@ -1238,7 +1246,7 @@ func (c *completer) colon() bool {
 
 // fieldNames offers the fields of t that are not given yet, and also the private ones where
 // V does not mind: if all is true, or in an unsafe block. It reports whether some are given.
-func (c *completer) fieldNames(t sema.Type, fields []sema.Member, given []*syntax.Arg, start int, all bool) (named bool) {
+func (c *completer) fieldNames(t sema.Type, fields []sema.Member, given []*syntax.Arg, start int, call, all bool) (named bool) {
 	have := map[string]bool{}
 	for _, a := range given {
 		if a.Name != nil && a.Name.Pos() != start {
@@ -1248,13 +1256,17 @@ func (c *completer) fieldNames(t sema.Type, fields []sema.Member, given []*synta
 	}
 	named = named || len(have) > 0
 	all = all || slices.ContainsFunc(c.path, func(n syntax.Node) bool { _, ok := n.(*syntax.Unsafe); return ok })
-	c.settable(t, fields, have, all, 0)
+	rank := toSet
+	if o := c.in.World.DeclOf(c.in.Pkg, t); call && !named && o != nil && !o.HasAttr("params") { // it may come as a value too
+		rank = 0
+	}
+	c.settable(t, fields, have, all, rank, 0)
 	return named
 }
 
 // settable offers the fields of t that a literal can set, but for those in have. Those of an
 // embedded struct are among them.
-func (c *completer) settable(t sema.Type, fields []sema.Member, have map[string]bool, all bool, depth int) {
+func (c *completer) settable(t sema.Type, fields []sema.Member, have map[string]bool, all bool, rank, depth int) {
 	colon := c.colon()
 	for _, m := range fields {
 		if have[m.Name] {
@@ -1265,11 +1277,11 @@ func (c *completer) settable(t sema.Type, fields []sema.Member, have map[string]
 			if _, ok := c.fits(m.Name, strings.ToLower(m.Name)); ok { // values take long to write
 				it := &Item{Label: m.Name, Kind: KindField, obj: m.Obj}
 				c.typed(it, m.Type)
-				c.add(it, toSet, c.give(it, spelled(m), m.Type, colon)...)
+				c.add(it, rank, c.give(it, spelled(m), m.Type, colon)...)
 			}
 		}
 		if m.Obj != nil && m.Obj.Kind.IsType() && depth < 8 { // embedded, maybe with another name
-			c.settable(m.Type, c.in.World.Fields(c.in.Pkg, m.Type), have, all, depth+1)
+			c.settable(m.Type, c.in.World.Fields(c.in.Pkg, m.Type), have, all, rank, depth+1)
 		}
 	}
 }

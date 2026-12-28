@@ -1,0 +1,99 @@
+package ide_test
+
+import (
+	"cmp"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/MARCROCK22/vlupus/internal/cache"
+	"github.com/MARCROCK22/vlupus/internal/ide"
+	"github.com/MARCROCK22/vlupus/internal/vtest"
+)
+
+// taken completes at the ¦ of main.v in an archive and returns the file once that the item called
+// label is taken, with the places to go to, or "" if there is no such item.
+func taken(t *testing.T, archive, label string) string {
+	t.Helper()
+	at, text := -1, ""
+	for _, f := range vtest.Split(archive) {
+		if before, after, ok := strings.Cut(f.Text, "¦"); ok {
+			at, text = len(before), before+after
+		}
+	}
+	dir := vtest.Write(t, strings.Replace(archive, "¦", "", 1))
+	list := ide.Complete(cache.New(vtest.Config()), filepath.Join(dir, "main.v"), at)
+	if list == nil {
+		return ""
+	}
+	i := slices.IndexFunc(list.Items, func(it ide.Choice) bool { return it.Label == label })
+	if i < 0 {
+		return ""
+	}
+	it := list.Items[i]
+	edits := append([]ide.Edit{{Span: list.Replace, New: cmp.Or(it.Snippet, it.Insert, it.Label)}}, it.Edits...)
+	slices.SortFunc(edits, func(a, b ide.Edit) int { return b.Span.Pos() - a.Span.Pos() })
+	for _, e := range edits {
+		text = text[:e.Span.Pos()] + e.New + text[e.Span.End():]
+	}
+	return text
+}
+
+// TestPostfix writes code around the value before a dot.
+func TestPostfix(t *testing.T) {
+	const head = "module main\n\nimport things\n\ntype Any = things.Opts | []int\n\nenum Side {\n\tleft\n\tright\n}\n\nstruct S {\nmut:\n\tnames []string\n}\n\n" +
+		"fn may() !int {\n\treturn 1\n}\n\nfn maybe() ?string {\n\treturn none\n}\n\nfn act() ! {}\n\n"
+	for _, c := range []struct{ code, label, want string }{
+		{"fn f(items []int) {\n\titems.¦\n}", "for!", "for ${1:item} in items {\n\t$0\n}"},
+		{"fn f(items []int) {\n\titems.fo¦\n}", "fori!", "for ${1:i}, ${2:item} in items {\n\t$0\n}"},
+		{"fn f(items []int) {\n\titems.for!¦\n}", "for!", "for ${1:item} in items {\n\t$0\n}"},
+		{"fn f(items []int, item int) {\n\titems.¦\n}", "for!", "for ${1:item2} in items {\n\t$0\n}"},
+		{"fn f(list []things.Opts) {\n\tlist.¦\n}", "for!", "for ${1:opts} in list {\n\t$0\n}"},
+		{"fn f(s S) {\n\ts.names.¦\n}", "for!", "for ${1:name} in s.names {\n\t$0\n}"},
+		{"fn f(m map[string]int) {\n\tm.¦\n}", "for!", "for ${1:key}, ${2:n} in m {\n\t$0\n}"},
+		{"fn f(n int) {\n\tn.¦\n}", "for!", "for ${1:i} in 0 .. n {\n\t$0\n}"},
+		{"fn f(n int) {\n\tn.¦\n}", "print!", "println(n)"},
+		{"fn f(n int) {\n\tn.¦\n}", "return!", ""},
+		{"fn f(n int) int {\n\tn.¦\n}", "return!", "return n"},
+		{"fn f(n int) !int {\n\tmay().¦\n}", "return!", ""},
+		{"fn f(n int) string {\n\tn.¦\n}", "return!", ""},
+		{"fn f(n int) {\n\tn.str().¦\n}", "var!", "${1:s} := n.str()$0"},
+		{"fn f(l []int) {\n\tl.¦\n}", "var!", "${1:list} := l.clone()$0"},
+		{"fn f() ! {\n\tmay().¦\n}", "var!", "${1:n} := may() or { return err }$0"},
+		{"fn f() {\n\tmay().¦\n}", "var!", "${1:n} := may() or { ${2:0} }$0"},
+		{"fn f() {\n\tact().¦\n}", "var!", ""},
+		{"fn f() {\n\tact().¦\n}", "or!", "act() or { return }"},
+		{"fn main() {\n\tact().¦\n}", "or!", "act() or { panic(err) }"},
+		{"fn f() !int {\n\tact().¦\n}", "or!", "act() or { return err }"},
+		{"fn f() !int {\n\tn := maybe().¦\n}", "or!", "n := maybe() or { return error('$1') }$0"},
+		{"fn f() ?int {\n\tn := maybe().¦\n}", "or!", "n := maybe() or { return none }"},
+		{"fn f() int {\n\tn := maybe().¦\n}", "or!", "n := maybe() or { ${1:''} }$0"},
+		{"fn f() {\n\tdefer {\n\t\tact().¦\n\t}\n}", "or!", "act() or { panic(err) }"},
+		{"fn f() {\n\tn := maybe().¦\n}", "print!", ""},
+		{"fn f() {\n\tmaybe().¦\n}", "if!", "if ${1:s} := maybe() {\n\t$0\n}"},
+		{"fn f(on bool) {\n\ton.¦\n}", "if!", "if on {\n\t$0\n}"},
+		{"fn f(o ?int) {\n\to.¦\n}", "ifnone!", "if o == none {\n\t$0\n}"},
+		{"fn f(o &S) {\n\to.¦\n}", "ifnotnil!", "if o != unsafe { nil } {\n\t$0\n}"},
+		{"fn f(mut l []int) {\n\tl.¦\n}", "append!", "l << $0"},
+		{"fn f(l []int) {\n\tl.¦\n}", "append!", ""},
+		{"fn f(mut s S) {\n\ts.names.¦\n}", "append!", "s.names << $0"},
+		{"fn f(s Side) {\n\ts.¦\n}", "match!", "match s {\n\t.left {$1}\n\t.right {$2}\n}$0"},
+		{"fn f(a Any) {\n\ta.¦\n}", "match!", "match a {\n\tthings.Opts {$1}\n\t[]int {$2}\n}$0"},
+		{"fn f() {\n\tthings.¦\n}", "print!", ""},
+		{"fn f() {\n\tS.¦\n}", "print!", ""},
+		{"fn f(n int) {\n\tprintln(n.¦)\n}", "print!", ""},
+	} {
+		got := taken(t, "-- v.mod --\nModule {}\n-- main.v --\n"+head+c.code+"\n"+things, c.label)
+		_, got, _ = strings.Cut(got, "fn act() ! {}\n\n")
+		_, got, _ = strings.Cut(got, "{\n\t")
+		got = strings.TrimPrefix(got, "defer {\n\t\t")
+		if got, _, _ = strings.Cut(got, "\n}\n"); strings.Contains(c.want, "$0\n}") && got != "" {
+			got += "\n}"
+		}
+		got = strings.TrimSuffix(got, "\n\t}")
+		if strings.TrimSuffix(got, "\n}") != strings.TrimSuffix(c.want, "\n}") {
+			t.Errorf("%s\nwith %s it is %q\nwant %q", c.code, c.label, got, c.want)
+		}
+	}
+}

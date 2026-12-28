@@ -12,7 +12,7 @@ import (
 
 // What comes before anything else, in this order.
 const (
-	toSet     = -9 + iota // the fields that a literal or the options of a call can set
+	toSet     = -9 + iota // the fields of a literal, or of the options of a call
 	toWrite               // what a value of the expected type looks like
 	toLack                // none
 	ofLocal               // a variable that has that type, or a member of what is before the dot
@@ -28,7 +28,7 @@ type hope struct {
 	exact     bool      // V converts nothing there: only what has that very type can come
 	short     bool      // V knows there which type [], {}, none and nil have
 	read      bool      // V reads through a reference there
-	copied    bool      // a list or a map that is somewhere else needs a clone
+	fresh     bool      // it has to be made there: a variable needs a clone, or its value is not known
 	compared  bool      // with ==
 	asked     bool      // it is a condition
 	changed   bool      // the function changes it, so it needs a variable
@@ -66,13 +66,9 @@ func (c *completer) expecting() {
 
 // around finds out what the code does with the value at off, which path leads to.
 func (h *hope) around(in *sema.Info, path []syntax.Node, off int) {
-	for _, n := range slices.Backward(path) {
-		if _, ok := n.(*syntax.Block); ok {
-			break
-		} else if _, ok := n.(*syntax.SelectBranch); ok { // what a channel gives
-			h.typ = nil
-			return
-		}
+	if apart(path, off) {
+		h.typ = nil
+		return
 	}
 	src := in.Unit.File.Src
 	other := func(x syntax.Expr) {
@@ -98,6 +94,9 @@ func (h *hope) around(in *sema.Info, path []syntax.Node, off int) {
 			h.asked = n.Op == syntax.AndAnd || n.Op == syntax.OrOr
 			h.compared = n.Op == syntax.Eq || n.Op == syntax.Ne
 			h.exact = n.Op != syntax.Shl && n.Op != syntax.Arrow
+			if _, ok := in.World.Under(in.Pkg, h.typ).(*sema.Pointer); ok && h.exact && !h.compared { // p + 1
+				h.typ = nil
+			}
 		case *syntax.AssignStmt:
 			for _, x := range n.Lhs {
 				other(x)
@@ -105,7 +104,7 @@ func (h *hope) around(in *sema.Info, path []syntax.Node, off int) {
 			h.short, h.exact = n.Op == syntax.Assign, n.Op != syntax.Assign
 			switch in.World.Under(in.Pkg, h.typ).(type) {
 			case *sema.Array, *sema.Map:
-				h.copied = true
+				h.fresh = true
 			}
 		case *syntax.Return:
 			h.short = len(n.Results) == 1
@@ -121,9 +120,12 @@ func (h *hope) around(in *sema.Info, path []syntax.Node, off int) {
 					}
 				}
 			}
-			h.exact = true
+			h.exact, h.compared, h.fresh = true, true, true
 		case *syntax.Unary:
 			h.asked, h.exact = n.Op == syntax.Not, true
+			if n.Op == syntax.Star {
+				h.typ = nil
+			}
 		case *syntax.If, *syntax.IfBranch, *syntax.For, *syntax.Assert:
 			h.asked, h.exact = i > 0, true
 		default:
@@ -131,6 +133,24 @@ func (h *hope) around(in *sema.Info, path []syntax.Node, off int) {
 		}
 		return
 	}
+}
+
+// apart reports whether V takes there only something that no list of names can tell: what a
+// channel gives in a select, and how to compare a and b in a sort.
+func apart(path []syntax.Node, off int) bool {
+	for _, n := range slices.Backward(path) {
+		switch n := n.(type) {
+		case *syntax.Block:
+			return false
+		case *syntax.SelectBranch:
+			return true
+		case *syntax.Call:
+			if s, ok := n.Fn.(*syntax.Selector); ok && int(n.LParen) < off && (s.Sel.Name == "sort" || s.Sel.Name == "sorted") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // argument is around for an argument of a call.
@@ -144,13 +164,7 @@ func (h *hope) argument(in *sema.Info, call *syntax.Call, arg *syntax.Arg, off i
 		return
 	}
 	if m, ok := call.Fn.(*syntax.Selector); ok && h.typ == sema.Bool && (ci.Obj == nil || ci.Obj.Pkg == w.Builtin) {
-		switch m.Sel.Name {
-		case "sort", "sorted": // it has to compare a and b
-			h.typ = nil
-			return
-		case "filter", "any", "all", "count":
-			h.asked = true
-		}
+		h.asked = slices.Contains([]string{"filter", "any", "all", "count"}, m.Sel.Name)
 	}
 	if _, ok := w.Under(in.Pkg, h.typ).(*sema.Fn); ok && ci.Obj != nil && ci.Obj.Lang != "" {
 		h.typ = nil // C has other sizes for the numbers
@@ -184,7 +198,7 @@ func (c *completer) fitting() {
 	if next := c.src[c.off:]; !h.changed && (next == "" || !isWord(next[0]) && !strings.ContainsRune("({[.", rune(next[0]))) {
 		c.write(h.typ)
 	}
-	if h.qualifier != "" || h.changed {
+	if h.qualifier != "" || h.changed || h.compared && h.fresh {
 		return
 	}
 	want := h.typ
@@ -195,7 +209,7 @@ func (c *completer) fitting() {
 	if !ok || sema.NameOf(want) == "" {
 		return
 	}
-	keep := func(o *sema.Object) bool { return !(h.copied && o.Kind == sema.ConstObj) }
+	keep := func(o *sema.Object) bool { return !(h.fresh && o.Kind == sema.ConstObj) }
 	c.offer(c.having(c.in.Pkg, want, key, ""), ofName, func(o *sema.Object) bool {
 		return keep(o) && !c.reserved(o) && !c.inside(o) && !slices.Contains(h.hidden, o.Name)
 	})
@@ -232,7 +246,7 @@ func (c *completer) home(t sema.Type) *sema.Package {
 // takes reports whether what has type t can be given at the place.
 func (c *completer) takes(t sema.Type) bool {
 	w, h := c.in.World, &c.hope
-	if h.typ == nil || h.copied {
+	if h.typ == nil || h.fresh {
 		return false
 	}
 	if h.exact || h.changed {

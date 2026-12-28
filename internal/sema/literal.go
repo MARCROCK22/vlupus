@@ -98,8 +98,11 @@ func (w *World) Fits(pkg *Package, to, from Type) bool {
 	}
 	switch o.Kind {
 	case InterfaceObj:
-		s := w.DeclOf(pkg, deref(fu))
-		c := (&env{w: w, pkg: pkg, unit: o.Unit}).quiet()
+		f, ok := deref(fu).(*Named)
+		if !ok {
+			return false
+		}
+		s, c := w.decl(pkg, f), (&env{w: w, pkg: pkg, unit: o.Unit}).quiet()
 		return s != nil && s.Kind == StructObj && s.Lang == "" && !c.isIError(to) && c.implements(n, o, from)
 	case SumObj:
 		return len(n.Args) == 0 && slices.ContainsFunc(w.info(o).variants, func(v Type) bool { return Same(v, from) })
