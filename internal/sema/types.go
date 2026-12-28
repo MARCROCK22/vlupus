@@ -15,6 +15,7 @@ import (
 	"sync"
 
 	"github.com/MARCROCK22/vlupus/internal/project"
+	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
 // Type is the type of an expression. A nil Type is unknown.
@@ -55,6 +56,7 @@ type (
 		Name string
 		Type Type
 		Mut  bool
+		Kind syntax.Kind // KwShared, KwAtomic or 0
 	}
 	Tuple     struct{ Elems []Type }
 	TypeParam struct{ Name string }
@@ -629,13 +631,22 @@ func formatSignature(b *strings.Builder, f *Fn, from *Package) {
 	}
 }
 
+// Changes returns the word before a parameter that the function can change, with a space.
+func (p *Param) Changes() string {
+	switch {
+	case p.Kind != 0:
+		return p.Kind.String() + " "
+	case p.Mut:
+		return "mut "
+	}
+	return ""
+}
+
 // ParamString spells the i-th parameter.
 func (f *Fn) ParamString(i int, from *Package) string {
 	p := f.Params[i]
 	var b strings.Builder
-	if p.Mut {
-		b.WriteString("mut ")
-	}
+	b.WriteString(p.Changes())
 	if p.Name != "" {
 		b.WriteString(p.Name)
 		b.WriteByte(' ')

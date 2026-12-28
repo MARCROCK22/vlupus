@@ -43,6 +43,12 @@ struct Pool {}
 
 fn connect(to Login, pool Pool, tries int) {}
 
+fn grow(shared list []string, by int) {}
+
+fn missing(list []&Absent) []&Absent {
+	return list
+}
+
 fn anonymous(p struct { x int }, mut list []string, more ...string) {}
 
 `
@@ -72,6 +78,8 @@ fn anonymous(p struct { x int }, mut list []string, more ...string) {}
 		"connect(host: 'a', ¦)":                               "fn connect(«to Login», pool Pool, tries int)",
 		"connect(host: 'a', user: 'b', Pool{}¦, 3)":           "fn connect(to Login, «pool Pool», tries int)",
 		"connect(Login{}, ¦)":                                 "fn connect(to Login, «pool Pool», tries int)",
+		"grow(shared names, ¦2)":                              "fn grow(shared list []string, «by int»)",
+		"missing(¦)":                                          "fn missing(«list []&Absent») []&Absent",
 		"anonymous(¦)":                                        "fn anonymous(«p struct { x int }», mut list []string, more ...string)",
 		"anonymous(x, mut y, 'a', 'b'¦)":                      "fn anonymous(p struct { x int }, mut list []string, «more ...string»)",
 	} {

@@ -66,9 +66,7 @@ func SignatureHelp(s *cache.Snapshot, path string, off int) *Signature {
 			b.WriteString(", ")
 		}
 		from := b.Len()
-		if p.Mut {
-			b.WriteString("mut ")
-		}
+		b.WriteString(p.Changes())
 		if p.Name != "" {
 			b.WriteString(p.Name)
 			b.WriteByte(' ')
@@ -78,7 +76,7 @@ func SignatureHelp(s *cache.Snapshot, path string, off int) *Signature {
 			text = v.fmt(p.Type)
 		}
 		switch {
-		case len(decl.Params) == len(call.Fn.Params) && (text == "" || strings.HasSuffix(text, "struct")): // with its fields
+		case len(decl.Params) == len(call.Fn.Params) && (text == "" || strings.HasSuffix(text, "struct") || strings.Contains(text, "unknown")): // with its fields
 			b.WriteString(written(decl.Params[i].Type))
 		case call.Fn.Variadic && i == len(call.Fn.Params)-1:
 			b.WriteString("...")
@@ -96,8 +94,8 @@ func SignatureHelp(s *cache.Snapshot, path string, off int) *Signature {
 	}
 	b.WriteString(")")
 	result := written(decl.Ret)
-	if call.Fn.Ret != nil {
-		result = v.fmt(call.Fn.Ret)
+	if text := v.fmt(call.Fn.Ret); call.Fn.Ret != nil && (result == "" || !strings.Contains(text, "unknown")) {
+		result = text
 	}
 	if result != "" {
 		b.WriteByte(' ')

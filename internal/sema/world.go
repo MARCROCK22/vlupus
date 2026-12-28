@@ -434,7 +434,7 @@ func wrapper(x syntax.Expr) (syntax.Kind, bool) {
 func (e *env) fnType(params []*syntax.Param, ret syntax.Expr) *Fn {
 	f := &Fn{Ret: Void}
 	for i, p := range params {
-		q := Param{Mut: p.Mut}
+		q := Param{Mut: p.Mut, Kind: p.Kind}
 		if p.Name != nil {
 			q.Name = Plain(p.Name.Name)
 		}
@@ -523,11 +523,11 @@ func (e *env) typeSelector(x *syntax.Selector, args []Type) Type {
 		return nil
 	}
 	if m.Lang != "" {
-		if o := e.typeC(x.Sel.Name); o != nil {
+		if o := e.typeC(m.Lang, x.Sel.Name); o != nil {
 			e.use(x.Sel, o)
 			return named(o, args)
 		}
-		if o := e.lookupC(x.Sel.Name); o != nil { // V takes &C.name(x) for a cast in any case
+		if o := e.lookupC(m.Lang, x.Sel.Name); o != nil { // V takes &C.name(x) for a cast in any case
 			e.use(x.Sel, o)
 		}
 		return &Named{Mod: m.Lang, Name: x.Sel.Name, Args: args}
@@ -636,21 +636,21 @@ func (e *env) sees(o *Object) bool {
 		o.Kind != FieldObj && project.IsTest(filepath.Base(e.unit.Path)) // tests see everything but private fields
 }
 
-// lookupC finds a function of C. It can be declared in any module that the program has,
-// but nothing says that it must be.
-func (e *env) lookupC(name string) *Object {
-	return e.findC(name, func(p *Package) map[string]*Object { return p.c })
+// lookupC finds a function of C, or of the other language lang. It can be declared in any
+// module that the program has, but nothing says that it must be.
+func (e *env) lookupC(lang, name string) *Object {
+	return e.findC(lang, name, func(p *Package) map[string]*Object { return p.c })
 }
 
 // typeC is lookupC for types.
-func (e *env) typeC(name string) *Object {
-	return e.findC(name, func(p *Package) map[string]*Object { return p.ctypes })
+func (e *env) typeC(lang, name string) *Object {
+	return e.findC(lang, name, func(p *Package) map[string]*Object { return p.ctypes })
 }
 
-func (e *env) findC(name string, in func(*Package) map[string]*Object) *Object {
+func (e *env) findC(lang, name string, in func(*Package) map[string]*Object) *Object {
 	find := func(p *Package) *Object {
 		for ; p != nil; p = p.Base {
-			if o := in(p)[name]; o != nil {
+			if o := in(p)[name]; o != nil && o.Lang == lang {
 				return o
 			}
 		}
@@ -672,7 +672,10 @@ func (e *env) findC(name string, in func(*Package) map[string]*Object) *Object {
 			return o
 		}
 	}
-	return e.other(e.pkg, name, in)
+	if o := e.other(e.pkg, name, in); o != nil && o.Lang == lang {
+		return o
+	}
+	return nil
 }
 
 // reached is every module that a program has because of one of them.
@@ -737,7 +740,7 @@ func (e *env) macros(x syntax.Expr) bool {
 			return field && e.macros(x.X)
 		}
 		name := x.Sel.Name
-		return id.Name == "C" && name != "" && e.lookupC(name) == nil && e.w.reach(e.pkg).whole && !e.w.elsewhere(e.pkg, name)
+		return id.Name == "C" && name != "" && e.lookupC("C", name) == nil && e.w.reach(e.pkg).whole && !e.w.elsewhere(e.pkg, name)
 	}
 	return false
 }

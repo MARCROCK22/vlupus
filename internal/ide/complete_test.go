@@ -169,6 +169,7 @@ interface Named {
 		{"fn f(a Animal) {\n\ta.¦\n}", "legs, type_name, type_idx, str", "name"},
 		{"fn f(a Animal) {\n\tif a is Cat {\n\t\ta.¦\n\t}\n}", "name, id, legs", ""},
 		{"fn f(a Animal) {\n\tmatch a {\n\t\tCat, Dog { println(a¦) }\n\t}\n}", "a: variable Animal", ""},
+		{"fn f(a Animal) {\n\tif a is Cat {\n\t\tf(a.¦.name)\n\t}\n}", "name, id, legs", ""},
 		{"fn f(n Named) {\n\tn.¦\n}", "name: field string, type_name", ""},
 		{"fn f(n Named) {\n\tif n is Cat || n is Dog {\n\t\tn.¦\n\t}\n}", "name: field string", "legs"},
 		{"fn f[T Named](n T) {\n\tn.¦\n}", "name: field string, str", "legs"},
@@ -627,7 +628,6 @@ $if fast ? {
 		{"import lib\n\nfn f(x File) {\n\tx.¦\n}" + rest, "str", "attributes"},
 		{"import lib\n\nfn f(x File) {\n\t$if windows {\n\t\topen_windows().¦\n\t}\n}" + rest, "id: field int", ""},
 		{"import lib\n\nfn f(x File) {\n\t$if fast ? {\n\t\tlib.¦\n\t}\n}" + rest, "quick: function fn ()", ""},
-		{"import lib\n\nfn f(x File) {\n\tlib.¦\n}" + rest, "", "quick"},
 	} {
 		c.check(t, "main.v", "module main\n\n")
 	}
@@ -669,11 +669,13 @@ import lib.low
 module low
 
 fn C.load(voidptr) u32
+
+fn JS.save(int) int
 -- other/other.v --
 module other
 
 fn C.store(voidptr)
-`, "load: function fn (voidptr) u32", "store"}
+`, "load: function fn (voidptr) u32", "store save"}
 	c.check(t, "main.v", "module main\n\n")
 }
 

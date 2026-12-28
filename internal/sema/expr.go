@@ -238,6 +238,9 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		}
 		return &Result{Int}
 	case *syntax.Range:
+		if c.holdsOthers(want) { // no range is one: what is known of its ends still holds
+			want = nil
+		}
 		var lo, hi Type
 		if x.Lo != nil {
 			lo = c.value(x.Lo, want)
@@ -902,9 +905,9 @@ func (c *checker) called(x syntax.Expr, o *Object) *Object {
 func (c *checker) moduleMember(x *syntax.Selector, m *moduleRef, name string) Type {
 	if m.Lang != "" {
 		called := x == c.callee && x != c.typed
-		o := c.lookupC(name) // most constants of C are declared nowhere
+		o := c.lookupC(m.Lang, name) // most constants of C are declared nowhere
 		if !called || o == nil {
-			if t := c.typeC(name); t != nil {
+			if t := c.typeC(m.Lang, name); t != nil {
 				o = t
 			}
 		}
