@@ -286,8 +286,69 @@ func (t *typist) undeclared(n name, u *sema.Use) string {
 		if x, ok := p.X.(*syntax.Ident); ok && p.Sel == n.Ident && (x.Name == "C" || x.Name == "JS") {
 			return "a name of C or JavaScript that no file declares"
 		}
+		if p.Sel == n.Ident && t.generic(p.X) {
+			return "a member of a value whose type is a parameter: T"
+		}
+	}
+	if t.elsewhere(sema.Plain(n.Name)) {
+		return "a name that only other platforms or flags have"
 	}
 	return ""
+}
+
+// generic reports whether x is, or comes from, a value of a type that only each use of the
+// function tells.
+func (t *typist) generic(x syntax.Expr) bool {
+	for x != nil {
+		if _, ok := sema.Strip(t.in.TypeOf(x)).(*sema.TypeParam); ok {
+			return true
+		}
+		switch y := x.(type) {
+		case *syntax.Selector:
+			x = y.X
+		case *syntax.Call:
+			x = y.Fn
+		case *syntax.Index:
+			x = y.X
+		case *syntax.Paren:
+			x = y.X
+		case *syntax.OrExpr:
+			x = y.X
+		case *syntax.Postfix:
+			x = y.X
+		default:
+			return false
+		}
+	}
+	return false
+}
+
+// elsewhere reports whether the modules that the file sees declare a name, but only in
+// files that V does not build here.
+func (t *typist) elsewhere(name string) bool {
+	w := t.in.World
+	seen := []*sema.Package{t.in.Pkg, w.Builtin, w.Package(t.in.Pkg.Dir)}
+	hidden := []*sema.Package{w.Hidden(t.in.Pkg.Dir), w.Hidden(w.Builtin.Dir)}
+	for _, im := range t.in.Unit.Imports {
+		dir := w.Resolve(t.in.Unit, im.Path)
+		seen, hidden = append(seen, w.Package(dir)), append(hidden, w.Hidden(dir))
+	}
+	has := func(p *sema.Package) bool { return p != nil && t.namesOf(p)[name] }
+	return !slices.ContainsFunc(seen, has) && slices.ContainsFunc(hidden, has)
+}
+
+func (t *typist) namesOf(p *sema.Package) map[string]bool {
+	if names, ok := t.c.names.Load(p); ok {
+		return names.(map[string]bool)
+	}
+	names := map[string]bool{}
+	for _, u := range p.Units {
+		for _, name := range declared(u.File) {
+			names[name[strings.LastIndexByte(name, '.')+1:]] = true
+		}
+	}
+	t.c.names.Store(p, names)
+	return names
 }
 
 // ask completes n when the first letters of it are typed.

@@ -20,6 +20,7 @@ type corpus struct {
 	files []string // those of this part; the files of a folder are in the same one
 
 	part, parts uint32
+	names       sync.Map // of a package, what it declares
 }
 
 func open(root, shard string) (*corpus, error) {
