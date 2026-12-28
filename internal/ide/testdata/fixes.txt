@@ -2129,6 +2129,53 @@ main.v
 -	println(find() + 1)
 +	println(find() or { return } + 1)
 
+=== error that the functions around cannot give
+-- main.v --
+module main
+
+fn read() !int {
+	return 1
+}
+
+fn show() {
+	println(read() + 1)
+}
+
+@[noreturn]
+fn stop() {
+	println(read() - 1)
+	exit(1)
+}
+
+fn main() {
+	show()
+	stop()
+}
+-- main_test.v --
+// vtest build: false
+module main
+
+fn shown() {
+	show() // nothing is known about this file
+}
+
+fn test_show() {
+	shown()
+}
+-- fixes --
+* Handle it with `or { panic(err) }`
+main.v
+-	println(read() + 1)
++	println(read() or { panic(err) } + 1)
+* Handle it with `or { return }`
+main.v
+-	println(read() + 1)
++	println(read() or { return } + 1)
+* Handle it with `or { panic(err) }`
+main.v
+-	println(read() - 1)
++	println(read() or { panic(err) } - 1)
+
 === error in a branch
 -- main.v --
 module main

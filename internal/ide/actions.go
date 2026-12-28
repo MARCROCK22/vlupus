@@ -965,7 +965,7 @@ func (x *fixer) callers(v *view, d *syntax.FnDecl, mut *syntax.Param) (map[strin
 		return nil, false
 	}
 	u := v.in.UseAt(d.Name.Pos())
-	if u == nil || u.Obj == nil || u.Obj.Unit == nil || mut == nil && (special(v.in.World, u.Obj, u.Obj.Name) || u.Obj.HasAttr("if")) {
+	if u == nil || u.Obj == nil || u.Obj.Unit == nil || mut == nil && (special(v.in.World, u.Obj, u.Obj.Name) || u.Obj.HasAttr("if") || u.Obj.HasAttr("noreturn")) {
 		return nil, false
 	}
 	twins := withTwins(v.s, u.Obj)
@@ -987,7 +987,8 @@ func (x *fixer) callers(v *view, d *syntax.FnDecl, mut *syntax.Param) (map[strin
 		if r.Def {
 			continue
 		}
-		if r.File.Path != v.file.Path && !inside(x.roots, r.File.Path) {
+		// Where nothing is reported, what follows from the change would not be seen either.
+		if r.File.Path != v.file.Path && (!inside(x.roots, r.File.Path) || v.s.Check(r.File.Path).Silent()) {
 			return nil, false
 		}
 		called := false
