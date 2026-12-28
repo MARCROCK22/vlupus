@@ -165,14 +165,21 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 				return Member{Obj: e.w.decl(e.pkg, en), Name: name, Type: em}, present
 			}
 		}
+		var promoted Member
 		for _, em := range in.embeds {
 			m, f := e.memberDepth(subst(em, args), name, call, depth+1)
 			if f == present && !(m.Obj == nil && name != "str") {
-				return m, f
+				if promoted.Name != "" && promoted.Obj != m.Obj { // V calls it ambiguous
+					return Member{}, unsure
+				}
+				promoted, result = m, present
 			}
-			if f == unsure {
+			if f == unsure && result != present {
 				result = unsure
 			}
+		}
+		if result == present {
+			return promoted, present
 		}
 		if o.Lang != "" {
 			result = unsure // C structs are declared as far as needed
@@ -188,7 +195,19 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 		if len(in.variants) != 1 {
 			return Member{}, unsure
 		}
-		return e.memberDepth(subst(in.variants[0], args), name, call, depth+1)
+		of := deref(subst(in.variants[0], args))
+		m, f := e.memberDepth(of, name, call, depth+1)
+		switch of.(type) { // V does without some of what it provides for the type itself
+		case *Fixed:
+			if m.Obj != nil && m.Obj == e.w.Builtin.method("array", name) && slices.Contains(ownFixedMethods, name) {
+				return Member{}, unsure
+			}
+		case *Named:
+			if m.Method && m.Obj == nil && slices.Contains(flagMethods, name) {
+				return Member{}, unsure
+			}
+		}
+		return m, f
 	case EnumObj:
 		self := Type(n)
 		if o.HasAttr("flag") {
@@ -211,8 +230,11 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 	if m, f := universal(name); f == present {
 		return m, f
 	}
-	if d, ok := o.Node.(*syntax.StructDecl); ok && name == "clone" && len(d.Implements) > 0 {
-		return method(name, n), present // provided for IClone
+	if d, ok := o.Node.(*syntax.StructDecl); ok && name == "clone" && slices.ContainsFunc(d.Implements, func(x syntax.Expr) bool {
+		id, ok := x.(*syntax.Ident)
+		return ok && id.Name == "IClone"
+	}) {
+		return method(name, n), present
 	}
 	return Member{}, result
 }
@@ -321,6 +343,15 @@ func elemOf(t Type) Type {
 	return nil
 }
 
+// fixedMethods are the methods of arrays that work with those of a fixed length. Of them,
+// another name for such an array does not have ownFixedMethods.
+var (
+	fixedMethods = append([]string{"all", "any", "clone", "contains", "count", "filter", "index", "last_index", "map", "pointers", "sort", "str", "wait"},
+		ownFixedMethods...)
+	ownFixedMethods = []string{"reverse", "reverse_in_place", "sort_with_compare", "sorted", "sorted_with_compare"}
+	flagMethods     = []string{"has", "all", "is_empty", "set", "set_all", "clear", "clear_all", "toggle"}
+)
+
 func (e *env) arrayMember(t Type, name string) (Member, found) {
 	elem := elemOf(t)
 	recv := "[]" + Format(elem, e.pkg.Key)
@@ -341,13 +372,23 @@ func (e *env) arrayMember(t Type, name string) (Member, found) {
 			return e.methodMember(o, nil), present
 		}
 	}
-	if fixed, ok := t.(*Fixed); ok {
-		if o := e.pkg.method(Format(fixed, e.pkg.Key), name); o != nil {
+	if f, ok := t.(*Fixed); ok {
+		if o := e.pkg.method(Format(f, e.pkg.Key), name); o != nil {
 			return e.methodMember(o, nil), present
 		}
 	}
+	_, fixed := t.(*Fixed)
 	if f, ok := e.builtinField("array", name); ok {
+		if fixed && name != "len" {
+			return Member{}, absent
+		}
 		return f, present
+	}
+	if fixed && name == "free" {
+		return Member{}, absent
+	}
+	if fixed && !slices.Contains(fixedMethods, name) && e.w.Builtin.method("array", name) != nil {
+		return Member{}, unsure // it does not work, but V does not say so
 	}
 	switch name {
 	case "to_fixed_size":
@@ -405,7 +446,7 @@ func (e *env) arrayMember(t Type, name string) (Member, found) {
 	case *Named:
 		if r.Name == "array" {
 			f.Ret = &Array{elem}
-			if _, isFixed := t.(*Fixed); isFixed && (name == "reverse" || name == "sorted" || name == "sorted_with_compare" || name == "clone") {
+			if fixed && slices.Contains(ownFixedMethods, name) { // V does not tell what it returns
 				f.Ret = nil
 			}
 		}
@@ -523,10 +564,10 @@ func (e *env) static(t Type, name string) (Member, found) {
 			return method(name, &Result{n}, Param{Name: "input"}), present
 		case "from_string":
 			return method(name, &Option{n}, Param{Name: "input", Type: String}), present
-		case "values":
-			return method(name, &Array{n}), present
 		case "zero":
-			return method(name, n), present
+			if o.HasAttr("flag") {
+				return method(name, n), present
+			}
 		}
 		return Member{}, absent
 	case SumObj:
@@ -637,7 +678,7 @@ func (w *World) members(pkg *Package, unit *Unit, t Type, done map[*Object]bool)
 					walk(subst(in.variants[0], args))
 				}
 			case EnumObj:
-				for _, name := range []string{"has", "all", "is_empty", "set", "set_all", "clear", "clear_all", "toggle"} {
+				for _, name := range flagMethods {
 					if m, f := e.member(t, name); f == present {
 						add(m)
 					}
@@ -679,11 +720,16 @@ func (w *World) members(pkg *Package, unit *Unit, t Type, done map[*Object]bool)
 		}
 	}
 	walk(t)
-	provided := []string{"str", "free", "clone"}
+	provided := []string{"free", "clone"}
+	var o *Object
 	if n, ok := deref(w.Under(pkg, deref(t))).(*Named); ok {
-		if o := w.decl(pkg, n); o != nil && (o.Kind == SumObj || o.Kind == InterfaceObj) {
-			provided = append(provided, "type_name", "type_idx")
-		}
+		o = w.decl(pkg, n)
+	}
+	if o != nil && (o.Kind == SumObj || o.Kind == InterfaceObj) {
+		provided = append(provided, "type_name", "type_idx")
+	}
+	if o == nil || o.Kind != StructObj || e.pkg.SameModule(o.Pkg) || o.Pub || o.Lang != "" { // V does not print what is private
+		provided = append(provided, "str")
 	}
 	for _, name := range provided {
 		if m, f := e.find(t, name, true); f == present {
@@ -715,9 +761,10 @@ func (w *World) Statics(pkg *Package, unit *Unit, t Type) []Member {
 		for _, f := range w.info(o).fields {
 			out = append(out, Member{Obj: f, Name: f.Name, Type: n})
 		}
-		for _, name := range []string{"from", "from_string", "values", "zero"} {
-			m, _ := e.static(n, name)
-			out = append(out, m)
+		for _, name := range []string{"from", "from_string", "zero"} {
+			if m, f := e.static(n, name); f == present {
+				out = append(out, m)
+			}
 		}
 	}
 	if u, ok := w.Under(pkg, n).(*Named); ok && o.Kind == AliasObj {

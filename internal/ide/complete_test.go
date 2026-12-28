@@ -50,6 +50,19 @@ var kindNames = map[ide.ItemKind]string{
 	ide.KindKeyword: "keyword", ide.KindEnumMember: "value", ide.KindConstant: "constant", ide.KindStruct: "struct", ide.KindType: "type",
 }
 
+// TestInserts writes a name as it is declared: V asks for the same @.
+func TestInserts(t *testing.T) {
+	const code = "struct Door {\n\tlock  int\n\t@type int\n}\n\nfn f(d Door) {\n\td."
+	path := filepath.Join(vtest.Write(t, "-- main.v --\n"+code+"\n}\n"), "main.v")
+	got := map[string]string{}
+	for _, it := range ide.Complete(cache.New(vtest.Config()), path, len(code)).Items {
+		got[it.Label] = it.Insert
+	}
+	if got["lock"] != "" || got["type"] != "@type" {
+		t.Errorf("it writes %q for lock and %q for type", got["lock"], got["type"])
+	}
+}
+
 // TestOffersAfterDot completes a name that is not written yet in the middle of code.
 func TestOffersAfterDot(t *testing.T) {
 	const rest = `module main
@@ -382,10 +395,68 @@ struct Point {
 		{"fn f[T](val T) {\n\t$for f in T.fields {\n\t\t$if f.typ is Point {\n\t\t\tp := val.$(f.name)\n\t\t\tp.¦\n\t\t}\n\t}\n}", "x: field int", ""},
 		{"fn f() {\n\tname := $d('name', 'a')\n\tname.¦\n}", "len: field int", ""},
 		{"const most = $if other ? {\n\tnot_here()\n} $else {\n\t'a'\n}\n\nfn f() {\n\tmost.¦\n}", "len: field int", ""},
-		{"fn f(list []Point) {\n\tlist.sorted_with_compare(|a, b| a.¦)\n}", "x: field int", ""},
+		{"fn f(list []Point) {\n\tlist.sort_with_compare(|a, b| a.¦)\n}", "x: field int", ""},
 	} {
 		c.check(t, "main.v", rest)
 	}
+}
+
+// TestOffersOnlyWhatIsThere looks for what V would refuse.
+func TestOffersOnlyWhatIsThere(t *testing.T) {
+	const lib = `
+-- lib/lib.v --
+module lib
+
+__global hidden int
+
+pub const size = 3
+
+struct Secret {
+	id int
+}
+
+pub struct Box {
+	Secret
+	key int
+pub:
+	name   string
+	secret Secret
+}
+
+$if some_flag ? {
+	fn maybe() {}
+}
+
+fn inside() {}
+-- lib/checks/lib_test.v --
+module checks
+`
+	for _, c := range []offers{
+		{"fn f(list [3]int) {\n\tlist.¦\n}", "len, contains, sorted, clone", "cap data free first"},
+		{"type Row = [3]int\n\nfn f(row Row) {\n\trow.¦\n}", "len, contains, clone", "cap free first sorted"},
+		{"fn f() {\n\tnames := [1, 2]!.map('a')\n\tnames[0].¦\n}", "trim_space", ""},
+		{"@[flag]\nenum Bits {\n\ta\n}\n\nfn f() {\n\tBits.¦\n}", "a, from, zero", "values"},
+		{"enum Bits {\n\ta\n}\n\nfn f() {\n\tBits.¦\n}", "a, from", "values zero"},
+		{"@[flag]\nenum Bits {\n\ta\n}\n\ntype Same = Bits\n\nfn f(b Same) {\n\tb.¦\n}", "str", "has set clear_all"},
+		{"struct Copy implements IClone {}\n\nfn f(c Copy) {\n\tc.¦\n}", "clone", ""},
+		{"struct Copy implements Other {}\n\nfn f(c Copy) {\n\tc.¦\n}", "str", "clone"},
+		{"struct A {\n\tid int\n\ta int\n}\n\nstruct B {\n\tid int\n}\n\nstruct Both {\n\tA\n\tB\n}\n\nfn f(b Both) {\n\tb.¦\n}", "A, B, a", "id"},
+		{"fn f() {\n\tsize := if true { ¦ } else { 1 }\n}", "f", "size"},
+		{"fn f() {\n\tif size := g(¦) {\n\t}\n}", "f", "size"},
+		{"fn f() {\n\t¦\n}\n\nfn testsuite_begin() {}", "f, u8", "testsuite_begin byte"},
+		{"__global C.errno int\n\nfn f() {\n\tC.¦\n}", "errno: variable int", ""},
+		{"__global C.errno int\n\nfn f() {\n\t¦\n}", "f", "errno"},
+		{"import lib\n\nfn f(b lib.Box) {\n\tb.¦\n}" + lib, "name, secret", "key id Secret"},
+		{"import lib\n\nfn f(b lib.Box) {\n\tb.secret.¦\n}" + lib, "free", "id str"},
+		{"import lib\n\ntype Mine = lib.Box\n\nfn f(b Mine) {\n\tb.¦\n}" + lib, "name, key", ""},
+		{"import lib\n\nfn f() {\n\tlib.¦\n}" + lib, "Box, size", "hidden inside maybe"},
+		{"import lib { ¦ }" + lib, "Box", "size hidden"},
+		{"import lib.¦" + lib, "", "checks"},
+	} {
+		c.check(t, "main.v", "")
+	}
+	test := offers{"import lib\n\nfn test_f() {\n\tlib.¦\n}" + lib, "Box, hidden, inside", "maybe"}
+	test.check(t, "main_test.v", "")
 }
 
 // TestOffersInSQL completes the words of a block of SQL.

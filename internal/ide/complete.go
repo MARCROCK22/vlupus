@@ -338,10 +338,13 @@ func (c *completer) local(o *sema.Object, t sema.Type, rank int) {
 	}
 }
 
-// unescape leaves only what has the name of a word of the language, whose @ is there.
+// unescape leaves only what is declared with an @, which is there.
 func (c *completer) unescape() {
 	var out []loose
 	take := func(it *Item, rank int, edits []Edit) {
+		if !strings.HasPrefix(it.Insert, "@") {
+			return
+		}
 		x := &Item{Label: it.Label, Kind: it.Kind, Detail: it.Detail, obj: it.obj}
 		x.Insert, x.Snippet = strings.TrimPrefix(it.Insert, "@"), strings.TrimPrefix(it.Snippet, "@")
 		if score, ok := c.fits(x.Label, x.Label); ok {
@@ -379,8 +382,8 @@ func (c *completer) restrict(keep func(*sema.Object) bool) {
 // object makes the item of o, which has type t.
 func (m maker) object(o *sema.Object, t sema.Type) *Item {
 	it := &Item{Label: o.Name, obj: o}
-	if syntax.Reserved(o.Name) {
-		it.Insert = "@" + o.Name
+	if name := o.Spelled(); name != o.Name {
+		it.Insert = name
 	}
 	switch o.Kind {
 	case sema.FnObj, sema.MethodObj:
@@ -641,8 +644,10 @@ func (c *completer) module(key string, edits ...Edit) {
 		return
 	}
 	keep := public
-	if c.in.Pkg.SameModule(p) || project.IsTest(filepath.Base(c.in.Unit.Path)) {
+	if c.in.Pkg.SameModule(p) {
 		keep = nil
+	} else if project.IsTest(filepath.Base(c.in.Unit.Path)) {
+		keep = func(o *sema.Object) bool { return o.Pub || !o.Unsure }
 	}
 	c.offer(c.names(p), 0, keep, edits...)
 }
@@ -687,8 +692,11 @@ func (c *completer) imports(typed string) {
 	}
 }
 
+// importSymbols completes the names in braces after the path of an import. V does not take
+// constants there.
 func (c *completer) importSymbols(path string) {
 	c.module(c.in.World.Resolve(c.in.Unit, path))
+	c.restrict(func(o *sema.Object) bool { return o != nil && o.Kind != sema.ConstObj })
 	c.bare = true
 }
 
@@ -847,11 +855,12 @@ func (c *completer) literalField(start int) bool {
 				return false
 			}
 			t := c.in.TypeOf(n)
-			fields := c.in.World.Fields(c.in.Pkg, t)
-			if len(fields) == 0 && n.Type != nil { // Shape(Circle{}) has the type of Shape
-				t, _ = sema.AsType(c.in.TypeOf(n.Type))
-				fields = c.in.World.Fields(c.in.Pkg, t)
+			if n.Type != nil { // the literal of Shape(Circle{}) has the type of Shape
+				if own, ok := sema.AsType(c.in.TypeOf(n.Type)); ok && c.in.World.DeclOf(c.in.Pkg, own) != c.in.World.DeclOf(c.in.Pkg, t) {
+					t = own
+				}
 			}
+			fields := c.in.World.Fields(c.in.Pkg, t)
 			// The values can also come without names, in the order of the fields. Those of an
 			// attribute are literals.
 			named := c.fieldNames(t, fields, n.Fields, start)
@@ -912,8 +921,8 @@ func (c *completer) settable(t sema.Type, fields []sema.Member, have map[string]
 		have[m.Name] = true
 		it := &Item{Label: m.Name, Kind: KindField, obj: m.Obj}
 		c.typed(it, m.Type)
-		if syntax.Reserved(m.Name) {
-			it.Insert = "@" + m.Name
+		if m.Obj != nil && m.Obj.Name == m.Name && m.Obj.Spelled() != m.Name {
+			it.Insert = m.Obj.Spelled()
 		}
 		if c.off == len(c.src) || c.src[c.off] != ':' {
 			it.Insert = cmp.Or(it.Insert, m.Name) + ": "
@@ -929,18 +938,33 @@ var (
 	topKeywords = fixed(KindKeyword, "", "fn", "pub", "struct", "enum", "interface", "type", "const", "import", "module", "__global", "union")
 	bodyWords   = fixed(KindKeyword, "", "mut", "if", "else", "for", "in", "match", "return", "or", "defer", "unsafe", "lock", "rlock", "select", "spawn", "go",
 		"break", "continue", "goto", "assert", "is", "as", "none", "true", "false", "sizeof", "typeof", "isreftype", "dump", "shared", "static", "fn", "struct", "asm", "nil")
-	basicTypes = fixed(KindType, "type", sema.BasicNames()...)
+	// byte is what u8 was called, and V does not know it any more.
+	basicTypes = fixed(KindType, "type", slices.DeleteFunc(sema.BasicNames(), func(name string) bool { return name == "byte" })...)
+	uncalled   = []string{"main", "init", "testsuite_begin", "testsuite_end"} // only V calls them
 )
 
 // locals offers the names that are declared around the place.
 func (c *completer) locals(types bool) {
 	if sc := c.in.ScopeAt(c.off); sc != nil {
 		sc.Visible(c.off, func(o *sema.Object, t sema.Type) {
-			if !types || o.Kind.IsType() {
+			if (!types || o.Kind.IsType()) && !c.defining(o) {
 				c.local(o, t, 0)
 			}
 		})
 	}
+}
+
+// defining reports whether the place is in the value that a variable is going to have.
+func (c *completer) defining(o *sema.Object) bool {
+	return slices.ContainsFunc(c.path, func(n syntax.Node) bool {
+		switch n := n.(type) {
+		case *syntax.DefineStmt:
+			return n.Pos() <= o.Span.Pos() && len(n.Rhs) > 0 && o.Span.Pos() < n.Rhs[0].Pos()
+		case *syntax.Guard:
+			return n.Pos() <= o.Span.Pos() && n.X != nil && o.Span.Pos() < n.X.Pos()
+		}
+		return false
+	})
 }
 
 // compiled reports whether the place is in what `$if` or `$match` ask.
@@ -979,7 +1003,7 @@ func (c *completer) general() {
 	}
 	pick := func(all bool) func(*sema.Object) bool {
 		return func(o *sema.Object) bool {
-			return (all || o.Pub) && (!types || o.Kind.IsType()) && !(o.Kind == sema.FnObj && (o.Name == "main" || o.Name == "init"))
+			return (all || o.Pub || o.Kind == sema.GlobalObj) && (!types || o.Kind.IsType()) && !(o.Kind == sema.FnObj && slices.Contains(uncalled, o.Name))
 		}
 	}
 	c.offer(c.names(in.Pkg), 1, pick(true))
@@ -995,7 +1019,7 @@ func (c *completer) general() {
 			}
 		}
 	}
-	if own := in.Unit.Module; own != "main" { // a module can say its own name
+	if own := in.Unit.Module; own != "main" && own != "builtin" { // a module can say its own name
 		c.add(&Item{Label: own, Kind: KindModule, Detail: "module"}, 2)
 	}
 	lang := "C"

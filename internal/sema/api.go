@@ -1,8 +1,10 @@
 package sema
 
 import (
+	"path/filepath"
 	"slices"
 
+	"github.com/MARCROCK22/vlupus/internal/project"
 	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
@@ -12,11 +14,23 @@ import (
 // next to a module without being part of it.
 func (p *Package) SameModule(q *Package) bool { return p.Dir == q.Dir && p.Name == q.Name }
 
-// Sees reports whether the code of a file can use what another module may keep for itself.
-// With a type t, o is a member of its values.
+// Sees reports whether the code of a file can use o, a member of the values of type t.
 func (u *Unit) Sees(w *World, pkg *Package, t Type, o *Object) bool {
-	e := &env{w: w, pkg: pkg, unit: u}
-	return e.sees(o) || o.Kind == FieldObj && !e.closed(t, o)
+	if o.Pub || o.Lang != "" || o.Pkg == nil || pkg.SameModule(o.Pkg) {
+		return true
+	}
+	if o.Kind != FieldObj {
+		return !o.Unsure && project.IsTest(filepath.Base(u.Path)) // tests see everything but private fields
+	}
+	if o.Owner != nil && (o.Owner.Kind != StructObj || o.Owner.Lang != "") {
+		return true
+	}
+	n, ok := deref(t).(*Named) // a type of this module opens what it is made of
+	if !ok {
+		return false
+	}
+	d := w.decl(pkg, n)
+	return d == nil || pkg.SameModule(d.Pkg)
 }
 
 // DeclOf returns the declaration of the type that t is made of: of Foo for &Foo,

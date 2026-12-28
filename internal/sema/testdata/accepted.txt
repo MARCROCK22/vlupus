@@ -1210,7 +1210,7 @@ fn main() {
 	limit := $d('limit', 3)
 	println(limit + 1)
 	mut words := ['b', 'a']
-	words.sort_with_compare(|a, b| compare_strings(a, b))
+	words.sort_with_compare(|a, b| a.len - b.len)
 	println(words)
 }
 -- type_branches.v --
@@ -1238,4 +1238,34 @@ fn main() {
 	println(size('abc') + size([1, 2]) + size(Point{3}) + size(1.5))
 	println(both('b'))
 	println(both(2))
+}
+-- fixed_methods.v --
+struct Item {
+	age int
+}
+type Row = [3]int
+struct Named {
+	pub map[string]int
+}
+fn main() {
+	mut a := [3, 1, 2]!
+	a.sort()
+	println(a.sorted())
+	mut texts := ['a', 'b', 'c']!
+	texts = a.map('${it}')
+	println(texts[0].to_upper())
+	mut list := [1]
+	list = a.clone()
+	list = a.filter(it > 1)
+	println(list.len + a.len)
+	println([Item{1}, Item{2}]!.map(it.age)[0] + 1)
+	row := Row([1, 2, 3]!)
+	println(row.contains(2))
+	println(row.map(it * 2)[0] + row.len)
+	named := Named{
+		pub: {
+			'a': 3
+		}
+	}
+	println(named.pub['a'] + 1)
 }
