@@ -37,7 +37,7 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 	case *syntax.Ident:
 		return c.ident(x)
 	case *syntax.Lit:
-		return c.literal(x, want)
+		return c.literal(x)
 	case *syntax.StringLit:
 		for _, p := range x.Parts {
 			t := c.value(p, nil)
@@ -196,7 +196,7 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 	return nil
 }
 
-func (c *checker) literal(x *syntax.Lit, want Type) Type {
+func (c *checker) literal(x *syntax.Lit) Type {
 	switch x.Kind {
 	case syntax.Number:
 		t := x.Text
@@ -736,7 +736,7 @@ func (c *checker) postfix(x *syntax.Postfix) Type {
 	t := c.value(x.X, nil)
 	switch x.Op {
 	case syntax.Inc, syntax.Dec:
-		c.mutable(x.X, "change")
+		c.mutable(x.X, "change it")
 		if b, ok := c.under(t).(*Basic); ok && (b == String || b == Bool) {
 			c.errorf(x, "operand", "`"+x.Op.String()+"` needs a number, not `"+c.fmt(t)+"`")
 		}
@@ -758,11 +758,14 @@ func (c *checker) postfix(x *syntax.Postfix) Type {
 		c.errorf(syntax.Span{P: int32(x.End() - 1), E: int32(x.End())}, "propagate", "`"+calleeName(call)+"()` returns "+what+": propagate it with `"+op+"`")
 		return inner
 	}
-	if c.fn != nil && !c.fn.main && known(c.fn.ret) {
-		if _, ok := unwrap(c.fn.ret); !ok {
-			if _, isCall := x.X.(*syntax.Call); isCall {
-				c.errorf(syntax.Span{P: int32(x.End() - 1), E: int32(x.End())}, "propagate", "`"+c.fn.name+"` must return `!` or `?` to propagate an error")
+	if _, isCall := x.X.(*syntax.Call); isCall && c.fn != nil && !c.fn.main && known(c.fn.ret) {
+		ret := c.option(c.fn.ret)
+		if _, ok := unwrap(ret); !ok || isOption(ret) != isOption(t) && len(c.tparams) == 0 {
+			what := "`!` to propagate an error"
+			if isOption(t) {
+				what = "`?` to propagate an option"
 			}
+			c.errorf(syntax.Span{P: int32(x.End() - 1), E: int32(x.End())}, "propagate", "`"+c.fn.name+"` must return "+what)
 		}
 	}
 	return inner
@@ -1066,7 +1069,7 @@ func (c *checker) mapLit(x *syntax.MapLit, want Type) Type {
 func (c *checker) fnLit(x *syntax.FnLit) Type {
 	captures := make([]*Object, len(x.Captures))
 	for i, v := range x.Captures {
-		o, _ := c.local(Plain(v.Name.Name))
+		o, near := c.local(Plain(v.Name.Name))
 		if o == nil {
 			if g := c.lookup(Plain(v.Name.Name)); g == nil {
 				c.errorf(v.Name, "undefined", "undefined name `"+v.Name.Name+"`")
@@ -1078,6 +1081,11 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 			t = s
 		}
 		c.useAs(v.Name, o, t)
+		if !near && !o.Magic {
+			c.errorf(v.Name, "capture", "`"+o.Name+"` is not visible in this function: capture it with `fn ["+o.Name+"] (...)`")
+		} else if v.Mut && !o.Mut && !o.Magic {
+			c.errorf(v.Name, "immutable", "`"+o.Name+"` is immutable: declare it with `mut` to capture it as `mut`")
+		}
 		inner := *o
 		inner.Type, inner.used, inner.captured, inner.Kind = t, true, true, ParamObj
 		inner.Mut = v.Mut || v.Kind == syntax.KwShared || v.Kind == syntax.KwAtomic

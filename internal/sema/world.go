@@ -71,9 +71,9 @@ func (w *World) envOf(o *Object) *env { return &env{w: w, pkg: o.Pkg, unit: o.Un
 
 // nearby finds a type declared inside the function being read.
 func (e *env) nearby(name string) *Object {
-	for i := len(e.near) - 1; i >= 0; i-- {
-		if e.near[i].Name == name {
-			return e.near[i]
+	for _, o := range slices.Backward(e.near) {
+		if o.Name == name {
+			return o
 		}
 	}
 	return nil
@@ -778,7 +778,7 @@ func typeArgs(params []string, args []Type) map[string]Type {
 
 // Under resolves aliases. The result is unknown when a declaration is missing.
 func (w *World) Under(from *Package, t Type) Type {
-	for i := 0; i < 20; i++ {
+	for range 20 {
 		n, ok := t.(*Named)
 		if !ok {
 			return t
@@ -815,9 +815,10 @@ func hasAttr(attrs []*syntax.Attr, src, name string) bool {
 		for i := 0; i < len(text); i++ {
 			switch b := text[i]; {
 			case quote != 0:
-				if b == '\\' {
+				switch b {
+				case '\\':
 					i++
-				} else if b == quote {
+				case quote:
 					quote = 0
 				}
 			case b == '\'' || b == '"':

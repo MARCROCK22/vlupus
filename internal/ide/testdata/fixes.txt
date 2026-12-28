@@ -1,0 +1,1485 @@
+Programs with problems, and the changes that are offered for them. See TestFixes.
+
+=== import
+-- main.v --
+module main
+
+fn main() {
+	println(os.args)
+}
+-- fixes --
+** Import `os`
+main.v
++import os
++
+* Organize imports
+main.v
++import os
++
+
+=== import after others
+-- main.v --
+module main
+
+import strings // for the builder
+
+fn main() {
+	mut b := strings.new_builder(10)
+	b.write_string(os.args.str())
+	println(b.str())
+}
+-- fixes --
+** Import `os`
+main.v
++import os
+* Organize imports
+main.v
++import os
+
+=== import in a script
+-- main.vsh --
+#!/usr/bin/env -S v run
+
+// Licence: none.
+
+// about main
+fn hello() {}
+
+println(rand.int())
+hello()
+-- fixes --
+** Import `rand`
+main.vsh
++import rand
++
+* Organize imports
+main.vsh
++import rand
++
+
+=== import for a type
+-- main.v --
+fn get(r http.Request) {}
+
+fn main() {
+	get(http.Request{})
+}
+-- fixes --
+** Import `net.http`
+main.v
++import net.http
++
+* Organize imports
+main.v
++import net.http
++
+
+=== import of the project
+-- v.mod --
+Module { name: 'app' }
+-- main.v --
+module main
+
+fn main() {
+	println(tools.twice(2))
+}
+-- tools/tools.v --
+module tools
+
+pub fn twice(n int) int {
+	return 2 * n
+}
+-- fixes --
+** Import `tools`
+main.v
++import tools
++
+* Organize imports
+main.v
++import tools
++
+
+=== import as the others write it
+-- app/v.mod --
+Module { name: 'app' }
+-- app/one.v --
+module app
+
+import app.tools
+
+pub fn one() int {
+	return tools.twice(1)
+}
+-- app/two.v --
+module app
+
+pub fn two() int {
+	return tools.twice(2)
+}
+-- app/tools/tools.v --
+module tools
+
+pub fn twice(n int) int {
+	return 2 * n
+}
+-- fixes --
+** Import `app.tools`
+app/two.v
++import app.tools
++
+* Organize imports
+app/two.v
++import app.tools
++
+
+=== import cycle
+-- v.mod --
+Module { name: 'app' }
+-- main.v --
+module main
+
+import tools
+
+fn main() {
+	println(tools.twice(2))
+}
+-- tools/tools.v --
+module tools
+
+import more
+
+pub fn twice(n int) int {
+	return more.half(n)
+}
+-- more/more.v --
+module more
+
+pub fn half(n int) int {
+	return tools.twice(n)
+}
+-- fixes --
+
+
+=== unused import
+-- main.v --
+module main
+
+import os
+
+fn main() {}
+-- fixes --
+** Remove the import of `os`
+main.v
+-import os
++fn main() {}
+-fn main() {}
+-
+* Organize imports
+main.v
+-import os
++fn main() {}
+-fn main() {}
+-
+
+=== unused imports
+-- main.v --
+module main
+
+import os
+import strings
+import rand // dice
+
+fn main() {
+	println(rand.int())
+}
+-- fixes --
+** Remove the import of `os`
+main.v
+-import os
+** Remove the import of `strings`
+main.v
+-import strings
+* Organize imports
+main.v
+-import os
+-import strings
+
+=== organize
+-- main.v --
+module main
+
+import os
+import rand
+
+fn main() {
+	mut b := strings.new_builder(10)
+	b.write_string(rand.int().str())
+	println(b.str())
+	r := http.Request{}
+	println(r)
+}
+-- fixes --
+** Remove the import of `os`
+main.v
+-import os
+** Import `strings`
+main.v
++import strings
+** Import `net.http`
+main.v
++import net.http
+* Organize imports
+main.v
+-import os
++import net.http
++import strings
+
+=== organize all
+-- main.v --
+module main
+
+import os
+
+fn main() {
+	println(rand.int())
+}
+-- fixes --
+** Remove the import of `os`
+main.v
+-import os
+-
+** Import `rand`
+main.v
++import rand
+* Organize imports
+main.v
+-import os
++import rand
+
+=== error propagated
+-- main.v --
+fn read() !int {
+	return 1
+}
+
+fn twice() !int {
+	n := read()
+	return n * 2
+}
+
+fn main() {
+	println(twice()!)
+}
+-- fixes --
+** Propagate it with `!`
+main.v
+-	n := read()
++	n := read()!
+* Handle it with `or { panic(err) }`
+main.v
+-	n := read()
++	n := read() or { panic(err) }
+
+=== error in main
+-- main.v --
+fn read() !int {
+	return 1
+}
+
+fn main() {
+	println(read())
+}
+-- fixes --
+** Propagate it with `!`
+main.v
+-	println(read())
++	println(read()!)
+* Handle it with `or { panic(err) }`
+main.v
+-	println(read())
++	println(read() or { panic(err) })
+* Handle it with `or { return }`
+main.v
+-	println(read())
++	println(read() or { return })
+
+=== error where none is expected
+-- main.v --
+fn read() !int {
+	return 1
+}
+
+fn twice() int {
+	return read() * 2
+}
+
+fn four() int {
+	return twice() + twice()
+}
+
+fn main() {
+	println(four())
+}
+-- fixes --
+* Make `twice` return `!int` (and 4 more changes)
+main.v
+-fn twice() int {
+-	return read() * 2
++fn twice() !int {
++	return read()! * 2
+-fn four() int {
+-	return twice() + twice()
++fn four() !int {
++	return twice()! + twice()!
+-	println(four())
++	println(four()!)
+* Handle it with `or { panic(err) }`
+main.v
+-	return read() * 2
++	return read() or { panic(err) } * 2
+
+=== error dropped
+-- main.v --
+fn save() ! {}
+
+fn work() {
+	save()
+}
+
+fn main() {
+	work()
+}
+-- fixes --
+* Make `work` return `!` (and 1 more change)
+main.v
+-fn work() {
+-	save()
++fn work() ! {
++	save()!
+-	work()
++	work()!
+* Ignore it with `or {}`
+main.v
+-	save()
++	save() or {}
+* Handle it with `or { panic(err) }`
+main.v
+-	save()
++	save() or { panic(err) }
+* Handle it with `or { return }`
+main.v
+-	save()
++	save() or { return }
+
+=== option
+-- main.v --
+fn find() ?int {
+	return 1
+}
+
+fn get() !int {
+	return find()
+}
+
+fn text() string {
+	return '${find()}'
+}
+
+fn main() {
+	println(get()!)
+	println(text())
+}
+-- fixes --
+* Handle it with `or { panic('no value') }`
+main.v
+-	return find()
++	return find() or { panic('no value') }
+* Handle it with `or { return error('no value') }`
+main.v
+-	return find()
++	return find() or { return error('no value') }
+
+=== error in an option
+-- main.v --
+fn read() !int {
+	return 1
+}
+
+fn get() ?int {
+	n := read()
+	return n
+}
+
+fn main() {
+	println(get()?)
+}
+-- fixes --
+* Handle it with `or { panic(err) }`
+main.v
+-	n := read()
++	n := read() or { panic(err) }
+* Handle it with `or { return none }`
+main.v
+-	n := read()
++	n := read() or { return none }
+
+=== error in defer
+-- main.v --
+fn close() !int {
+	return 1
+}
+
+fn work() ! {
+	defer {
+		n := close()
+		println(n)
+	}
+}
+
+fn main() {
+	work()!
+}
+-- fixes --
+* Handle it with `or { panic(err) }`
+main.v
+-		n := close()
++		n := close() or { panic(err) }
+
+=== error in a constant and a lambda
+-- main.v --
+const first = read(1)
+
+fn read(n int) !int {
+	return n
+}
+
+fn main() {
+	println([1].map(|x| read(x)))
+	println(first)
+}
+-- fixes --
+
+
+=== wrong sign
+-- main.v --
+fn read() !int {
+	return 1
+}
+
+fn get() !int {
+	return read()?
+}
+
+fn plain() int {
+	return 1
+}
+
+fn main() {
+	println(get()!)
+	println(plain()!)
+	println(plain() or { 2 })
+}
+-- fixes --
+** Propagate it with `!`
+main.v
+-	return read()?
++	return read()!
+* Handle it with `or { panic(err) }`
+main.v
+-	return read()?
++	return read() or { panic(err) }
+** Remove the `!`
+main.v
+-	println(plain()!)
++	println(plain())
+** Remove the `or` block
+main.v
+-	println(plain() or { 2 })
++	println(plain())
+
+=== sign that cannot be
+-- main.v --
+struct Store {}
+
+fn (s Store) read() !int {
+	return 1
+}
+
+fn (s Store) get() (int, string) {
+	return s.read()!, ''
+}
+
+fn show(s Store) {
+	n, _ := s.get()
+	println(n)
+}
+
+fn main() {
+	show(Store{})
+}
+-- fixes --
+* Make `get` return `!(int, string)` (and 3 more changes)
+main.v
+-fn (s Store) get() (int, string) {
++fn (s Store) get() !(int, string) {
+-fn show(s Store) {
+-	n, _ := s.get()
++fn show(s Store) ! {
++	n, _ := s.get()!
+-	show(Store{})
++	show(Store{})!
+* Handle it with `or { panic(err) }`
+main.v
+-	return s.read()!, ''
++	return s.read() or { panic(err) }, ''
+
+=== option passed on
+-- main.v --
+fn find() ?int {
+	return 1
+}
+
+fn get() ?int {
+	return find()?
+}
+
+fn main() {
+	println(get()?)
+}
+-- fixes --
+** Remove the `?`
+main.v
+-	return find()?
++	return find()
+
+=== variable
+-- main.v --
+fn main() {
+	a := [1]
+	n, m := 1, 2
+	a << n
+	m++
+	println(a)
+}
+-- fixes --
+** Declare `a` with `mut`
+main.v
+-	a := [1]
++	mut a := [1]
+** Declare `m` with `mut`
+main.v
+-	n, m := 1, 2
++	n, mut m := 1, 2
+
+=== loops
+-- main.v --
+struct P {
+mut:
+	x int
+}
+
+fn main() {
+	list := [P{}]
+	for p in list {
+		p.x = 1
+	}
+	for i in 0 .. 3 {
+		i++
+	}
+	println(list)
+}
+-- fixes --
+** Declare `p` with `mut` (and 1 more change)
+main.v
+-	list := [P{}]
+-	for p in list {
++	mut list := [P{}]
++	for mut p in list {
+
+=== parameter
+-- main.v --
+fn add(list []int, n int) {
+	list << n
+	n++
+}
+
+fn both(list []int) {
+	add(list, 1)
+	add(list, 2)
+}
+
+fn main() {
+	list := [1]
+	both(list)
+	println(list)
+}
+-- fixes --
+* Declare `list` with `mut` (and 5 more changes)
+main.v
+-fn add(list []int, n int) {
++fn add(mut list []int, n int) {
+-fn both(list []int) {
+-	add(list, 1)
+-	add(list, 2)
++fn both(mut list []int) {
++	add(mut list, 1)
++	add(mut list, 2)
+-	list := [1]
+-	both(list)
++	mut list := [1]
++	both(mut list)
+
+=== parameter of a callback
+-- main.v --
+fn add(list []int) {
+	list << 1
+}
+
+fn run(f fn (list []int)) {
+	f([1])
+}
+
+fn main() {
+	run(add)
+}
+-- fixes --
+
+
+=== parameter with a literal
+-- main.v --
+fn add(list []int) {
+	list << 1
+}
+
+fn main() {
+	add([1])
+}
+-- fixes --
+
+
+=== receiver
+-- main.v --
+struct A {
+mut:
+	n int
+}
+
+fn (a A) set() {
+	a.n = 1
+}
+
+fn main() {
+	a := A{}
+	a.set()
+	println(a)
+}
+-- fixes --
+** Declare `a` with `mut` (and 1 more change)
+main.v
+-fn (a A) set() {
++fn (mut a A) set() {
+-	a := A{}
++	mut a := A{}
+
+=== receiver of an interface
+-- main.v --
+interface Setter {
+	set()
+}
+
+struct A {
+mut:
+	n int
+}
+
+fn (a A) set() {
+	a.n = 1
+}
+
+fn main() {
+	s := Setter(A{})
+	s.set()
+}
+-- fixes --
+
+
+=== parameter in other files
+-- v.mod --
+Module { name: 'app' }
+-- main.v --
+module main
+
+import tools
+
+fn main() {
+	mut list := [1]
+	tools.add(list)
+	println(list)
+}
+-- tools/tools.v --
+module tools
+
+pub fn add(list []int) {
+	list << 1
+}
+-- tools/more.v --
+module tools
+
+fn twice(list []int) {
+	add(list)
+	add(list)
+}
+-- fixes --
+* Declare `list` with `mut` (and 4 more changes)
+main.v
+-	tools.add(list)
++	tools.add(mut list)
+tools/more.v
+-fn twice(list []int) {
+-	add(list)
+-	add(list)
++fn twice(mut list []int) {
++	add(mut list)
++	add(mut list)
+tools/tools.v
+-pub fn add(list []int) {
++pub fn add(mut list []int) {
+
+=== argument
+-- main.v --
+struct A {
+mut:
+	list []int
+}
+
+fn add(mut list []int) {
+	list << 1
+}
+
+fn main() {
+	list := [1]
+	mut a := A{}
+	add(list)
+	add(a.list)
+	println(list)
+	println(a)
+}
+-- fixes --
+** Pass it as `mut list` (and 1 more change)
+main.v
+-	list := [1]
++	mut list := [1]
+-	add(list)
++	add(mut list)
+** Pass it as `mut a.list`
+main.v
+-	add(a.list)
++	add(mut a.list)
+
+=== guard
+-- main.v --
+fn get() ?[]int {
+	return [1]
+}
+
+fn main() {
+	if list := get() {
+		list << 1
+		println(list)
+	}
+}
+-- fixes --
+** Declare `list` with `mut`
+main.v
+-	if list := get() {
++	if mut list := get() {
+
+=== last field
+-- main.v --
+struct A {
+	a int
+	n int // counts
+}
+
+fn main() {
+	mut a := A{1, 2}
+	a.n = 1
+	println(a)
+}
+-- fixes --
+** Make the field `n` mutable
+main.v
++mut:
+
+=== field before others
+-- main.v --
+struct A {
+	a int
+	// n counts.
+	n int
+	b int
+pub mut:
+	c int
+}
+
+fn main() {
+	mut a := A{}
+	a.n = 1
+	println(a)
+}
+-- fixes --
+** Make the field `n` mutable
+main.v
+-	// n counts.
+-	n int
++mut:
++	// n counts.
++	n int
+
+=== field given by place
+-- main.v --
+struct A {
+	n int
+	b int
+}
+
+fn main() {
+	mut a := A{1, 2}
+	a.n = 1
+	println(a)
+}
+-- fixes --
+** Make the field `n` and those below mutable
+main.v
++mut:
+
+=== fields in sections
+-- main.v --
+struct A {
+	z int
+pub:
+	a int
+pub mut:
+	b int
+	c int
+}
+
+struct B {
+	x int
+mut:
+	y int
+}
+
+fn main() {
+	mut a := A{}
+	mut b := B{}
+	a.a = 1
+	b.x = 1
+	a.z = 2
+	println(a)
+	println(b)
+}
+-- fixes --
+** Make the field `a` mutable
+main.v
+-pub:
++pub mut:
+** Make the field `x` mutable
+main.v
++mut:
+-mut:
+** Make the field `z` mutable
+main.v
++mut:
+
+=== closure
+-- main.v --
+fn main() {
+	a := 1
+	b := 2
+	list := [1]
+	f := fn [b] () int {
+		list << 1
+		return a + b
+	}
+	g := fn () {
+		println(a)
+	}
+	println(f())
+	g()
+}
+-- fixes --
+** Capture `mut list` (and 1 more change)
+main.v
+-	list := [1]
+-	f := fn [b] () int {
++	mut list := [1]
++	f := fn [b, mut list] () int {
+** Capture `a`
+main.v
+-	f := fn [b] () int {
++	f := fn [b, a] () int {
+** Capture `a`
+main.v
+-	g := fn () {
++	g := fn [a] () {
+
+=== closure in another
+-- main.v --
+fn main() {
+	list := [1]
+	f := fn () {
+		g := fn () {
+			println(list)
+		}
+		g()
+	}
+	f()
+	h := fn [list] () {
+		list << 1
+	}
+	h()
+}
+-- fixes --
+** Capture `list`
+main.v
+-	f := fn () {
+-		g := fn () {
++	f := fn [list] () {
++		g := fn [list] () {
+** Declare `list` with `mut` (and 1 more change)
+main.v
+-	list := [1]
++	mut list := [1]
+-	h := fn [list] () {
++	h := fn [mut list] () {
+
+=== declaration
+-- main.v --
+fn main() {
+	x = 1
+	println(x)
+}
+-- fixes --
+** Declare `x` with `:=`
+main.v
+-	x = 1
++	x := 1
+
+=== declaration of what changes
+-- main.v --
+fn main() {
+	y = 2
+	y++
+	println(y)
+}
+-- fixes --
+** Declare `y` with `mut` and `:=`
+main.v
+-	y = 2
++	mut y := 2
+
+=== declaration of several
+-- main.v --
+fn main() {
+	a, _, b = 1, 2, 3
+	println(a + b)
+}
+-- fixes --
+** Declare `a`, `_`, `b` with `:=`
+main.v
+-	a, _, b = 1, 2, 3
++	a, _, b := 1, 2, 3
+
+=== declaration of some
+-- main.v --
+fn main() {
+	mut a := 1
+	a, b = 1, 2
+	c += 1
+	println(a + b)
+}
+-- fixes --
+
+
+=== argument that is no variable
+-- main.v --
+fn add(mut list []int) {
+	list << 1
+}
+
+fn main() {
+	mut all := [[1]]
+	add(all[0])
+	add([1])
+}
+-- fixes --
+** Pass it as `mut all[0]`
+main.v
+-	add(all[0])
++	add(mut all[0])
+
+=== field and receiver
+-- main.v --
+struct A {
+	n int
+}
+
+fn (a A) set() {
+	a.n = 1
+}
+
+fn main() {
+	mut a := A{}
+	a.set()
+	println(a)
+}
+-- fixes --
+** Declare `a` with `mut`
+main.v
+-fn (a A) set() {
++fn (mut a A) set() {
+** Make the field `n` mutable
+main.v
++mut:
+
+=== printed error
+-- main.v --
+fn read() !int {
+	return 1
+}
+
+fn main() {
+	println(read())
+	println('${read()}')
+}
+-- fixes --
+** Propagate it with `!`
+main.v
+-	println(read())
++	println(read()!)
+* Handle it with `or { panic(err) }`
+main.v
+-	println(read())
++	println(read() or { panic(err) })
+* Handle it with `or { return }`
+main.v
+-	println(read())
++	println(read() or { return })
+** Propagate it with `!`
+main.v
+-	println('${read()}')
++	println('${read()!}')
+* Handle it with `or { panic(err) }`
+main.v
+-	println('${read()}')
++	println('${read() or { panic(err) }}')
+* Handle it with `or { return }`
+main.v
+-	println('${read()}')
++	println('${read() or { return }}')
+
+=== defined twice
+-- main.v --
+fn main() {
+	x := 1
+	x := 2
+	mut y := 1
+	mut y := 3
+	println(x + y)
+}
+-- fixes --
+** Assign to `x` with `=` (and 1 more change)
+main.v
+-	x := 1
+-	x := 2
++	mut x := 1
++	x = 2
+** Assign to `y` with `=`
+main.v
+-	mut y := 3
++	y = 3
+
+=== enum
+-- main.v --
+enum Color {
+	red
+	green
+	blue
+}
+
+fn name(c Color) string {
+	return match c {
+		.red { 'red' }
+	}
+}
+
+fn show(c Color) {
+	match c {
+		.red, .green {}
+	}
+	match c { .red {} .blue {} }
+	match c {}
+}
+
+fn main() {
+	println(name(.red))
+	show(.red)
+}
+-- fixes --
+** Add the 2 missing branches
+main.v
++		.green { panic('not implemented') }
++		.blue { panic('not implemented') }
+* Add an `else` branch
+main.v
++		else { panic('not implemented') }
+** Add a branch for `.blue`
+main.v
++		.blue {}
+* Add an `else` branch
+main.v
++		else {}
+** Add a branch for `.green`
+main.v
+-	match c { .red {} .blue {} }
++	match c { .red {} .blue {} .green {} }
+* Add an `else` branch
+main.v
+-	match c { .red {} .blue {} }
++	match c { .red {} .blue {} else {} }
+** Add the 3 missing branches
+main.v
+-	match c {}
++	match c { .red {} .green {} .blue {} }
+
+=== sum type
+-- main.v --
+struct A {}
+
+struct B {}
+
+type Any = A | B | []string | map[string]int | string
+
+type Shape = Circle(f64) | Nothing
+
+fn size(x Any) int {
+	return match x {
+		A {
+			1
+		}
+		B {
+			2
+		}
+	}
+}
+
+fn round(s Shape) bool {
+	match s {
+		Shape.Nothing { return false }
+	}
+	return true
+}
+
+fn main() {
+	println(size(A{}))
+	println(round(Shape.Circle(1.0)))
+}
+-- fixes --
+** Add the 3 missing branches
+main.v
++		[]string { panic('not implemented') }
++		map[string]int { panic('not implemented') }
++		string { panic('not implemented') }
+* Add an `else` branch
+main.v
++		else { panic('not implemented') }
+** Add a branch for `Shape.Circle`
+main.v
++		Shape.Circle {}
+* Add an `else` branch
+main.v
++		else {}
+
+=== sum type of a module
+-- v.mod --
+Module { name: 'app' }
+-- main.v --
+module main
+
+import shapes
+
+fn main() {
+	s := shapes.make()
+	match s {
+		shapes.Circle {}
+	}
+	n := shapes.named()
+	match n {}
+}
+-- shapes/shapes.v --
+module shapes
+
+pub struct Circle {}
+
+pub struct Square {}
+
+pub type Shape = Circle | Square
+
+pub type Named = One(int) | Two
+
+pub fn make() Shape {
+	return Circle{}
+}
+
+pub fn named() Named {
+	return Named.Two
+}
+-- fixes --
+** Add a branch for `shapes.Square`
+main.v
++		shapes.Square {}
+* Add an `else` branch
+main.v
++		else {}
+** Add the 2 missing branches
+main.v
+-	match n {}
++	match n { shapes.Named.One {} shapes.Named.Two {} }
+
+=== required
+-- main.v --
+enum Color {
+	red
+	green
+}
+
+@[flag]
+enum Flags {
+	one
+	two
+}
+
+type Name = string
+
+type Any = int | string
+
+interface Shower {
+	show()
+}
+
+struct Inner {
+	x int @[required]
+}
+
+struct All {
+	a int            @[required]
+	b f64            @[required]
+	c string         @[required]
+	d bool           @[required]
+	e rune           @[required]
+	f u8             @[required]
+	g []string       @[required]
+	h map[string]int @[required]
+	i [3]int         @[required]
+	j ?int           @[required]
+	k &Inner         @[required]
+	l voidptr        @[required]
+	m fn (int) int   @[required]
+	n Color          @[required]
+	o Flags          @[required]
+	p Name           @[required]
+	q Any            @[required]
+	r Shower         @[required]
+	s Inner          @[required]
+	t IError         @[required]
+	u chan int       @[required]
+	v []Inner        @[required]
+	w usize          @[required]
+	free int
+}
+
+struct Few {
+	a int @[required]
+	b string @[required]
+	c int
+}
+
+struct Box[T] {
+	v T @[required]
+}
+
+fn main() {
+	println(All{})
+	println(Few{})
+	println(&Few{ c: 1 })
+	println(Few{
+		c: 1
+	})
+	println(Few{
+		// nothing yet
+	})
+	println(Few{ a: 1 })
+	println(Box[int]{})
+	println('${Few{}}')
+}
+-- fixes --
+** Give the 23 required fields
+main.v
+-	println(All{})
++	println(All{
++		a: 0
++		b: 0
++		c: ''
++		d: false
++		e: 0
++		f: 0
++		g: []string{}
++		h: map[string]int{}
++		i: [3]int{}
++		j: none
++		k: unsafe { nil }
++		l: unsafe { nil }
++		m: unsafe { nil }
++		n: .red
++		o: Flags.zero()
++		p: ''
++		q: Any{}
++		r: unsafe { nil }
++		s: Inner{ x: 0 }
++		t: error('')
++		u: chan int{}
++		v: []Inner{}
++		w: 0
++	})
+** Give the 2 required fields
+main.v
+-	println(Few{})
++	println(Few{ a: 0, b: '' })
+** Give the 2 required fields
+main.v
+-	println(&Few{ c: 1 })
++	println(&Few{ c: 1, a: 0, b: '' })
+** Give the 2 required fields
+main.v
++		a: 0
++		b: ''
+** Give the field `b`
+main.v
+-	println(Few{ a: 1 })
++	println(Few{ a: 1, b: '' })
+** Give the field `v`
+main.v
+-	println(Box[int]{})
++	println(Box[int]{ v: 0 })
+** Give the 2 required fields
+main.v
+-	println('${Few{}}')
++	println('${Few{ a: 0, b: '' }}')
+
+=== option in an expression
+-- main.v --
+fn find() ?int {
+	return 1
+}
+
+fn use(n int) {}
+
+fn work() ?int {
+	use(find())
+	return find() + 1
+}
+
+fn main() {
+	println(work()?)
+}
+-- fixes --
+** Propagate it with `?`
+main.v
+-	use(find())
++	use(find()?)
+* Handle it with `or { panic('no value') }`
+main.v
+-	use(find())
++	use(find() or { panic('no value') })
+** Propagate it with `?`
+main.v
+-	return find() + 1
++	return find()? + 1
+* Handle it with `or { panic('no value') }`
+main.v
+-	return find() + 1
++	return find() or { panic('no value') } + 1
+
+=== match that returns
+-- main.v --
+enum Color {
+	red
+	green
+}
+
+fn name(c Color) string {
+	match c {
+		.red { return 'red' }
+	}
+}
+
+fn main() {
+	println(name(.red))
+}
+-- fixes --
+** Add a branch for `.green`
+main.v
++		.green { panic('not implemented') }
+* Add an `else` branch
+main.v
++		else { panic('not implemented') }
+
+=== platforms
+-- v.mod --
+Module { name: 'app' }
+-- main.v --
+module main
+
+fn main() {
+	mut l := Lock{}
+	l.take()
+	work(l)
+	println(l)
+}
+-- lock_windows.c.v --
+module main
+
+struct Lock {
+	held bool
+}
+
+fn (l Lock) take() {
+	l.held = true
+}
+
+fn work(l Lock) {
+	l.held = false
+}
+-- lock_nix.c.v --
+module main
+
+struct Lock {
+mut:
+	held bool
+}
+
+fn (mut l Lock) take() {
+	l.held = true
+}
+
+fn work(l Lock) {
+}
+-- fixes --
+** Declare `l` with `mut`
+lock_windows.c.v
+-fn (l Lock) take() {
++fn (mut l Lock) take() {
+** Make the field `held` mutable
+lock_windows.c.v
++mut:

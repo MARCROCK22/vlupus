@@ -40,6 +40,7 @@ var handlers = map[string]handler{
 	"workspace/symbol":                 handle(workspaceSymbols),
 	"textDocument/prepareRename":       handle(prepareRename),
 	"textDocument/rename":              handle(rename),
+	"textDocument/codeAction":          handle(codeActions),
 	"textDocument/formatting":          handle(formatting),
 	"textDocument/foldingRange":        handle(folding),
 	"textDocument/semanticTokens/full": handle(semanticTokens),
@@ -299,13 +300,7 @@ func rename(c *call, p *lsp.RenameParams) (any, error) {
 	if err := c.fresh(maps.Keys(r.Edits)); err != nil {
 		return nil, err
 	}
-	out := &lsp.WorkspaceEdit{Changes: map[string][]lsp.TextEdit{}}
-	for f, edits := range r.Edits {
-		uri := c.s.uri(f.Path)
-		for _, e := range edits {
-			out.Changes[uri] = append(out.Changes[uri], lsp.TextEdit{Range: rangeOf(f, e.Span), NewText: e.New})
-		}
-	}
+	out := c.workspaceEdit(r.Edits)
 	if len(r.Notes) > 0 {
 		c.s.message(3, strings.Join(r.Notes[:min(len(r.Notes), 5)], " "))
 	}
@@ -320,6 +315,76 @@ func rename(c *call, p *lsp.RenameParams) (any, error) {
 		c.s.message(2, "Rename left "+plural(n, "place")+" with the same name alone, because it is not certain what they mean: "+strings.Join(list, ", "))
 	}
 	return out, nil
+}
+
+func (c *call) workspaceEdit(edits map[*cache.File][]ide.Edit) *lsp.WorkspaceEdit {
+	out := &lsp.WorkspaceEdit{Changes: map[string][]lsp.TextEdit{}}
+	for f, list := range edits {
+		var texts []lsp.TextEdit
+		for _, e := range list {
+			texts = append(texts, lsp.TextEdit{Range: rangeOf(f, e.Span), NewText: e.New})
+		}
+		if !c.s.versions {
+			out.Changes[c.s.uri(f.Path)] = texts
+			continue
+		}
+		d := lsp.TextDocumentEdit{Edits: texts}
+		d.TextDocument.URI = c.s.uri(f.Path)
+		if f.Open {
+			d.TextDocument.Version = &f.Version
+		}
+		out.DocumentChanges = append(out.DocumentChanges, d)
+	}
+	slices.SortFunc(out.DocumentChanges, func(a, b lsp.TextDocumentEdit) int {
+		return strings.Compare(a.TextDocument.URI, b.TextDocument.URI)
+	})
+	return out
+}
+
+const (
+	quickFix        = "quickfix"
+	organizeImports = "source.organizeImports"
+)
+
+func codeActions(c *call, p *lsp.CodeActionParams) (any, error) {
+	f := c.file(p.TextDocument.URI)
+	if f == nil || library(c.snap.Config, c.roots, f.Path) {
+		return nil, nil
+	}
+	wanted := func(kind string) bool {
+		return len(p.Context.Only) == 0 || slices.ContainsFunc(p.Context.Only, func(k string) bool {
+			return k == "" || k == kind || strings.HasPrefix(kind, k+".")
+		})
+	}
+	out := []lsp.CodeAction{}
+	files := map[*cache.File]bool{}
+	add := func(kind string, a *ide.Action) {
+		for f := range a.Edits {
+			files[f] = true
+		}
+		action := lsp.CodeAction{Title: a.Title, Kind: kind, IsPreferred: a.Preferred, Edit: c.workspaceEdit(a.Edits)}
+		for _, d := range a.Solves {
+			action.Diagnostics = append(action.Diagnostics, diagnostic(f, d))
+		}
+		out = append(out, action)
+	}
+	if wanted(quickFix) {
+		l := f.Lines()
+		span := syntax.Span{
+			P: int32(l.Offset(p.Range.Start.Line, p.Range.Start.Character)),
+			E: int32(l.Offset(p.Range.End.Line, p.Range.End.Character)),
+		}
+		for _, a := range ide.Fixes(c.ctx, c.snap, c.roots, f.Path, span) {
+			add(quickFix, &a)
+		}
+	}
+	// Editors ask at every move of the cursor, which cannot be for this.
+	if wanted(organizeImports) && (len(p.Context.Only) > 0 || p.Context.TriggerKind != 2) {
+		if a := ide.OrganizeImports(c.ctx, c.snap, c.roots, f.Path); a != nil {
+			add(organizeImports, a)
+		}
+	}
+	return out, c.fresh(maps.Keys(files))
 }
 
 func formatting(c *call, p *lsp.DocumentParams) (any, error) {

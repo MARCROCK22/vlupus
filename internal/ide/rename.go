@@ -207,7 +207,7 @@ func (r *renamer) rename(all []*sema.Object) (*Renaming, error) {
 			out.Edits[ref.File] = append(out.Edits[ref.File], Edit{ref.Span, r.name})
 		}
 	}
-	after, shifts := r.apply(out.Edits)
+	after, shifts := apply(r.s, out.Edits)
 	if err := r.verify(slices.Compact(affected), after, shifts); err != nil {
 		return nil, err
 	}
@@ -272,6 +272,15 @@ func (s shift) of(p int32) int32 {
 	return p
 }
 
+// back is the opposite of of. It is false for what the edits brought.
+func (s shift) back(p int32) (int32, bool) {
+	i := sort.Search(len(s), func(i int) bool { return s[i].end+s[i].by > p })
+	if i > 0 {
+		p -= s[i-1].by
+	}
+	return p, i == len(s) || p <= s[i].end
+}
+
 // declared is the place of a declaration.
 type declared struct {
 	path string
@@ -284,7 +293,7 @@ func (s shifts) of(o *sema.Object) declared {
 }
 
 // apply returns the program with the edits made. It also puts them in order.
-func (r *renamer) apply(edits map[*cache.File][]Edit) (*cache.Snapshot, shifts) {
+func apply(s *cache.Snapshot, edits map[*cache.File][]Edit) (*cache.Snapshot, shifts) {
 	contents := map[string]string{}
 	all := shifts{}
 	for f, list := range edits {
@@ -304,7 +313,7 @@ func (r *renamer) apply(edits map[*cache.File][]Edit) (*cache.Snapshot, shifts) 
 		b.WriteString(f.Src[at:])
 		contents[f.Path], all[f.Path] = b.String(), sh
 	}
-	return r.s.WithEdits(contents), all
+	return s.WithEdits(contents), all
 }
 
 // implements tells which types the new name makes implement an interface.

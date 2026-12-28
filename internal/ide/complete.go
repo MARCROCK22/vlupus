@@ -285,8 +285,8 @@ func (c *completer) foreign(o *sema.Object) bool {
 
 // member completes what follows a dot at start-1.
 func (c *completer) member(start int) {
-	for i := len(c.path) - 1; i >= 0; i-- {
-		switch n := c.path[i].(type) {
+	for _, n := range slices.Backward(c.path) {
+		switch n := n.(type) {
 		case *syntax.Selector:
 			if n.Sel != nil && n.Sel.Pos() == start {
 				c.membersOf(n.X)
@@ -366,34 +366,9 @@ func (c *completer) module(key string, edits []Edit) {
 func (c *completer) unimported(name string) {
 	for _, m := range c.s.Modules(filepath.Dir(c.file.Path)) {
 		if m.Path == name || strings.HasSuffix(m.Path, "."+name) {
-			c.module(m.Dir, []Edit{c.importEdit(m.Path)})
+			c.module(m.Dir, []Edit{importEdit(c.in.Unit.File, m.Path)})
 		}
 	}
-}
-
-// importEdit adds an import below the others.
-func (c *completer) importEdit(path string) Edit {
-	f := c.in.Unit.File
-	at, text := 0, "import "+path+"\n"
-	if n := len(f.Imports); n > 0 {
-		at = lineAfter(c.src, f.Imports[n-1].End())
-	} else if f.Module != nil {
-		at = lineAfter(c.src, f.Module.End())
-		text = "\n" + text
-	} else {
-		text += "\n"
-	}
-	if at == len(c.src) && at > 0 && c.src[at-1] != '\n' {
-		text = "\n" + text
-	}
-	return Edit{syntax.Span{P: int32(at), E: int32(at)}, text}
-}
-
-func lineAfter(src string, off int) int {
-	if i := strings.IndexByte(src[off:], '\n'); i >= 0 {
-		return off + i + 1
-	}
-	return len(src)
 }
 
 // imports completes the path of an import.
@@ -440,8 +415,8 @@ var knownAttrs = []string{
 // inAttribute reports whether the name at start is that of an attribute, or
 // something else inside @[...] that has no completions.
 func (c *completer) inAttribute(start int) bool {
-	for i := len(c.path) - 1; i >= 0; i-- {
-		switch n := c.path[i].(type) {
+	for _, n := range slices.Backward(c.path) {
+		switch n := n.(type) {
 		case *syntax.Ident, *syntax.Selector:
 		case *syntax.StructLit:
 			if n.Type == nil || n.Type.End() < start {
@@ -527,8 +502,8 @@ func (c *completer) naming(start int) bool {
 // literalField completes the name of a field in Foo{ ... } or in the options of a
 // call. It reports whether nothing else can come here.
 func (c *completer) literalField(start int) bool {
-	for i := len(c.path) - 1; i >= 0; i-- {
-		switch n := c.path[i].(type) {
+	for _, n := range slices.Backward(c.path) {
+		switch n := n.(type) {
 		case *syntax.Ident, *syntax.BadExpr:
 			continue
 		case *syntax.Arg:
@@ -658,7 +633,7 @@ func (c *completer) general() {
 			name := m.Path[strings.LastIndexByte(m.Path, '.')+1:]
 			if !imported[name] && m.Dir != in.Pkg.Dir && strings.HasPrefix(name, c.prefix) {
 				depth := strings.Count(m.Path, ".")
-				c.add(Item{Label: name, Kind: KindModule, Detail: "import " + m.Path, rank: 6 + depth, Edits: []Edit{c.importEdit(m.Path)}})
+				c.add(Item{Label: name, Kind: KindModule, Detail: "import " + m.Path, rank: 6 + depth, Edits: []Edit{importEdit(in.Unit.File, m.Path)}})
 			}
 		}
 	}

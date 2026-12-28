@@ -113,7 +113,7 @@ func (c *checker) mutableReceiver(x syntax.Expr, method string) {
 			return
 		}
 	}
-	c.mutable(x, "call `"+method+"` on")
+	c.mutable(x, "call `"+method+"` on it")
 }
 
 // changesArray has the methods of arrays that V refuses to call on an array
@@ -153,7 +153,9 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 		}
 		if obj.Pkg == c.w.Builtin && anyArgument[obj.Name] {
 			for _, a := range x.Args {
-				c.value(a.X, nil)
+				if r, ok := c.value(a.X, nil).(*Result); ok {
+					c.dropped(a.X, r)
+				}
 			}
 			return f.Ret
 		}
@@ -289,14 +291,17 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 		return
 	}
 	if p.Mut && !a.Mut && known(p.Type) && known(at) {
-		switch a.X.(type) {
-		case *syntax.Ident, *syntax.Selector:
-			if _, isPtr := at.(*Pointer); !isPtr {
-				c.errorf(a.X, "mut-argument", "`"+name+"` changes this argument, so pass it as `mut "+path(a.X)+"`")
-			}
+		if _, isPtr := at.(*Pointer); isPtr {
+			return
 		}
-	} else if _, element := a.X.(*syntax.Index); a.Mut && !element { // V does not mind what list an element is of
-		c.mutable(a.X, "pass as `mut`")
+		switch a.X.(type) {
+		case *syntax.Ident, *syntax.Selector, *syntax.Index:
+			c.errorf(a.X, "mut-argument", "`"+name+"` changes this argument, so pass it as `mut "+c.unit.File.Src[a.X.Pos():a.X.End()]+"`")
+		case *syntax.StructLit, *syntax.ArrayLit, *syntax.MapLit, *syntax.Call:
+			c.errorf(a.X, "mut-argument", "`"+name+"` changes this argument, so it needs a variable passed as `mut`")
+		}
+	} else if id, ok := a.X.(*syntax.Ident); a.Mut && ok { // V does not mind what a field or an element is of
+		c.mutable(id, "pass it as `mut`")
 	}
 }
 

@@ -1,0 +1,1256 @@
+package ide
+
+import (
+	"cmp"
+	"context"
+	"maps"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"vpls/internal/cache"
+	"vpls/internal/sema"
+	"vpls/internal/syntax"
+)
+
+// Action is a change that solves problems of a file.
+type Action struct {
+	Title     string
+	Solves    []sema.Diag
+	Preferred bool // the one to make without asking
+	Edits     map[*cache.File][]Edit
+}
+
+// changes are edits by the path of the file they are for.
+type changes map[string][]Edit
+
+func (c changes) add(path string, edits ...Edit) { c[path] = append(c[path], edits...) }
+
+func (c changes) count() (n int) {
+	for _, list := range c {
+		n += len(list)
+	}
+	return n
+}
+
+func insert(at int, text string) Edit {
+	return Edit{syntax.Span{P: int32(at), E: int32(at)}, text}
+}
+
+func replace(from, to int, text string) Edit {
+	return Edit{syntax.Span{P: int32(from), E: int32(to)}, text}
+}
+
+// fixer looks for the changes that solve a problem. It tries each of them, and
+// keeps those after which the problem is gone and no other has come.
+type fixer struct {
+	*view
+	ctx    context.Context
+	roots  []string
+	target sema.Diag
+	before map[string][]sema.Diag // the problems of the files as they are
+	tries  int                    // how many more changes can be tried
+	out    []Action
+}
+
+const (
+	maxTries   = 40 // changes tried for a request
+	maxRounds  = 8  // how far a change is followed through the callers
+	maxChanges = 30 // edits in a change that nobody asked to be that large
+)
+
+// Fixes lists the changes that solve the problems of a file that touch span.
+func Fixes(ctx context.Context, s *cache.Snapshot, roots []string, path string, span syntax.Span) []Action {
+	x := newFixer(ctx, s, roots, path)
+	if x == nil {
+		return nil
+	}
+	for _, d := range Diagnostics(s, path) {
+		if d.Span.P > span.E || d.Span.E < span.P || ctx.Err() != nil {
+			continue
+		}
+		x.target = d
+		if fix := fixes[d.Code]; fix != nil {
+			fix(x)
+		}
+	}
+	return x.out
+}
+
+func newFixer(ctx context.Context, s *cache.Snapshot, roots []string, path string) *fixer {
+	v := open(s, path)
+	if v == nil {
+		return nil
+	}
+	return &fixer{view: v, ctx: ctx, roots: roots, before: map[string][]sema.Diag{}, tries: maxTries}
+}
+
+var fixes = map[string]func(*fixer){
+	"undefined":     (*fixer).undefined,
+	"unused-import": (*fixer).unusedImport,
+	"unhandled":     (*fixer).unhandled,
+	"mismatch":      (*fixer).unhandled,
+	"operand":       (*fixer).unhandled,
+	"propagate":     (*fixer).propagate,
+	"or":            (*fixer).uselessOr,
+	"immutable":     (*fixer).immutable,
+	"mut-argument":  (*fixer).immutable,
+	"exhaustive":    (*fixer).exhaustive,
+	"required":      (*fixer).required,
+	"capture":       (*fixer).capture,
+	"redefined":     (*fixer).redefined,
+}
+
+// trial tells how a change is judged.
+type trial uint8
+
+const (
+	strict  trial = iota // nothing else may be wrong afterwards
+	reveals              // it may uncover problems that could not be seen before
+	follows              // what it breaks in the callers is changed as well
+)
+
+// offer adds a change if it turns out well, and reports whether it does.
+func (x *fixer) offer(title string, preferred bool, how trial, edits changes, others ...string) bool {
+	for i := range x.out { // the same change may solve several problems
+		if a := &x.out[i]; a.Title == title && len(a.Edits) == 1 && slices.Equal(a.Edits[x.file], edits[x.file.Path]) {
+			a.Solves = append(a.Solves, x.target)
+			return true
+		}
+	}
+	own := edits.count()
+	edits, ok := x.try(how, edits, others)
+	if !ok {
+		return false
+	}
+	if n := edits.count() - own; n == 1 {
+		title += " (and 1 more change)"
+	} else if n > 1 {
+		title += " (and " + strconv.Itoa(n) + " more changes)"
+		preferred = false
+	}
+	a := Action{Title: title, Solves: []sema.Diag{x.target}, Preferred: preferred, Edits: map[*cache.File][]Edit{}}
+	for path, list := range edits {
+		a.Edits[x.s.File(path)] = list
+	}
+	x.out = append(x.out, a)
+	return true
+}
+
+// try makes a change and looks at the problems of the files it has to do with. The
+// change it returns has what follows from it too.
+func (x *fixer) try(how trial, edits changes, others []string) (changes, bool) {
+	files := append(slices.Collect(maps.Keys(edits)), others...)
+	files = append(files, x.file.Path)
+	for range maxRounds {
+		if x.tries--; x.tries < 0 || x.ctx.Err() != nil {
+			return nil, false
+		}
+		byFile := map[*cache.File][]Edit{}
+		for path, list := range edits {
+			f := x.s.File(path)
+			if f == nil {
+				return nil, false
+			}
+			byFile[f] = list
+		}
+		after, moved := apply(x.s, byFile)
+		for f, list := range byFile {
+			edits[f.Path] = list // in order now
+		}
+		slices.Sort(files)
+		files = slices.Compact(files)
+		more := changes{}
+		var touched []string
+		for _, path := range files {
+			now := Diagnostics(after, path)
+			if path == x.file.Path && count(now, x.target) >= count(x.problems(path), x.target) {
+				return nil, false
+			}
+			for _, d := range x.fresh(path, now, moved[path]) {
+				switch {
+				case d.Severity != sema.Error && (how != follows || d.Code != "unhandled"):
+				case how == reveals && d.Code != "syntax":
+				case how == follows:
+					next := x.consequence(after, path, d)
+					if next == nil {
+						return nil, false
+					}
+					for p, list := range next.edits {
+						more.add(p, list...)
+					}
+					touched = append(touched, next.touches...)
+				default:
+					return nil, false
+				}
+			}
+		}
+		if len(more) == 0 {
+			return edits, true
+		}
+		for path, list := range more {
+			for _, e := range list {
+				p, ok := moved[path].back(e.Span.P)
+				if !ok {
+					return nil, false
+				}
+				e.Span = syntax.Span{P: p, E: p + e.Span.E - e.Span.P}
+				if !slices.Contains(edits[path], e) {
+					edits.add(path, e)
+				}
+			}
+		}
+		files = append(append(files, slices.Collect(maps.Keys(more))...), touched...)
+		if edits.count() > maxChanges {
+			return nil, false
+		}
+	}
+	return nil, false
+}
+
+// problems returns those of a file as it is.
+func (x *fixer) problems(path string) []sema.Diag {
+	list, ok := x.before[path]
+	if !ok {
+		list = Diagnostics(x.s, path)
+		x.before[path] = list
+	}
+	return list
+}
+
+func same(a, b sema.Diag) bool { return a.Code == b.Code && a.Msg == b.Msg && a.Severity == b.Severity }
+
+func count(list []sema.Diag, d sema.Diag) (n int) {
+	for _, o := range list {
+		if same(o, d) {
+			n++
+		}
+	}
+	return n
+}
+
+// fresh returns the problems of a file that were not there before.
+func (x *fixer) fresh(path string, now []sema.Diag, moved shift) (out []sema.Diag) {
+	old := x.problems(path)
+	for _, d := range now {
+		if count(now, d) > count(old, d) && !slices.ContainsFunc(old, func(o sema.Diag) bool { return same(o, d) && moved.of(o.Span.P) == d.Span.P }) {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+// step is a change that may bring others.
+type step struct {
+	edits   changes
+	touches []string // the files where it can cause problems
+	also    string   // what else it does, for its title
+}
+
+func at(path string, edits ...Edit) *step { return &step{edits: changes{path: edits}} }
+
+// consequence returns what solves a problem that another change caused.
+func (x *fixer) consequence(s *cache.Snapshot, path string, d sema.Diag) *step {
+	v := open(s, path)
+	if v == nil {
+		return nil
+	}
+	switch d.Code {
+	case "immutable":
+		return x.mutable(v, d)
+	case "mut-argument":
+		if e, _ := v.exprAt(d.Span); isPlace(e) {
+			return at(path, insert(d.Span.Pos(), "mut "))
+		}
+	case "unhandled":
+		if e, in := v.exprAt(d.Span); e != nil && !in.deferred {
+			if sign := v.sign(e); sign != "" {
+				return at(path, insert(e.End(), sign))
+			}
+		}
+	case "propagate":
+		if e, in := v.exprAt(syntax.Span{P: -1, E: d.Span.E}); e != nil {
+			return x.fallible(v, in, v.file.Src[d.Span.P:d.Span.E])
+		}
+	}
+	return nil
+}
+
+// surroundings is where an expression is.
+type surroundings struct {
+	fn       syntax.Node // the *syntax.FnDecl or *syntax.FnLit, nil outside of functions
+	ret      syntax.Expr
+	lambda   bool // in a |x| f(x)
+	deferred bool
+}
+
+// exprAt returns the expression that takes up span, the call if there are several. A
+// span that starts at -1 only has an end.
+func (v *view) exprAt(span syntax.Span) (syntax.Expr, surroundings) {
+	at := span.Pos()
+	if at < 0 {
+		at = span.End() - 1
+	}
+	var best syntax.Expr
+	var in, found surroundings
+	for _, n := range v.in.Unit.File.PathTo(at) {
+		if e, ok := n.(syntax.Expr); ok && e.End() == span.End() && (span.P < 0 || e.Pos() == span.Pos()) {
+			_, isCall := n.(*syntax.Call)
+			_, isPostfix := n.(*syntax.Postfix)
+			if best == nil || isCall && span.P >= 0 || isPostfix && span.P < 0 {
+				best, found = e, in
+			}
+		}
+		switch n := n.(type) {
+		case *syntax.FnDecl:
+			in = surroundings{fn: n, ret: n.Ret}
+		case *syntax.FnLit:
+			in = surroundings{fn: n, ret: n.Ret}
+		case *syntax.Lambda:
+			in.lambda = true
+		case *syntax.Defer:
+			in.deferred = true
+		}
+	}
+	return best, found
+}
+
+// sign returns the one that propagates what x returns, "" if it returns neither an
+// option nor a result.
+func (v *view) sign(x syntax.Expr) string {
+	switch v.in.World.Under(v.in.Pkg, v.in.TypeOf(x)).(type) {
+	case *sema.Option:
+		return "?"
+	case *sema.Result:
+		return "!"
+	}
+	return ""
+}
+
+// Imports.
+
+func (x *fixer) undefined() {
+	path := x.in.Unit.File.PathTo(x.target.Span.Pos())
+	if len(path) < 2 {
+		return
+	}
+	id, ok := path[len(path)-1].(*syntax.Ident)
+	if !ok || id.Span != x.target.Span {
+		return
+	}
+	switch p := path[len(path)-2].(type) {
+	case *syntax.Selector:
+		if p.X == syntax.Expr(id) {
+			found, clear := x.modules(sema.Plain(id.Name), p.Sel.Name)
+			for i, m := range found {
+				x.offer("Import `"+m+"`", clear && i == 0, reveals, changes{x.file.Path: {importEdit(x.in.Unit.File, m)}})
+			}
+		}
+	case *syntax.AssignStmt:
+		x.declare(p)
+	}
+}
+
+// modules lists those called name that have the public name member, or all if none
+// has it. It is clear which one is meant if there is no other, or if the first is the
+// only one that the files next to this one use.
+func (x *fixer) modules(name, member string) (paths []string, clear bool) {
+	type candidate struct {
+		path string
+		used bool
+	}
+	var all, with []candidate
+	used := x.importsNearby(name)
+	seen := map[string]bool{}
+	for _, m := range x.s.Modules(x.in.Pkg.Dir) {
+		if m.Path != name && !strings.HasSuffix(m.Path, "."+name) || m.Dir == x.in.Pkg.Dir || seen[m.Dir] {
+			continue
+		}
+		seen[m.Dir] = true
+		c := candidate{m.Path, false}
+		if path := used[m.Dir]; path != "" {
+			c = candidate{path, true}
+		}
+		p := x.in.World.Package(m.Dir)
+		if p == nil || x.reaches(p, map[*sema.Package]bool{}) {
+			continue
+		}
+		all = append(all, c)
+		o := p.Lookup(sema.Plain(member))
+		if o == nil {
+			o = p.Function(sema.Plain(member))
+		}
+		if member == "" || o != nil && o.Pub {
+			with = append(with, c)
+		}
+	}
+	if len(with) == 0 {
+		with = all
+	}
+	slices.SortStableFunc(with, func(a, b candidate) int {
+		if a.used != b.used {
+			if a.used {
+				return -1
+			}
+			return 1
+		}
+		return cmp.Compare(strings.Count(a.path, "."), strings.Count(b.path, "."))
+	})
+	for _, c := range with[:min(len(with), 5)] {
+		paths = append(paths, c.path)
+	}
+	return paths, len(with) == 1 || len(with) > 1 && with[0].used && !with[1].used
+}
+
+// importsNearby returns how the other files of the folder write the import of the
+// modules called name, by the directory of each. There can be several ways.
+func (x *fixer) importsNearby(name string) map[string]string {
+	out := map[string]string{}
+	dir := filepath.Dir(x.file.Path)
+	for _, n := range x.s.List(dir) {
+		path := filepath.Join(dir, n)
+		if path == x.file.Path || !cache.IsSource(path) {
+			continue
+		}
+		f := x.s.File(path)
+		if f == nil || !mentions(f.Src, name) {
+			continue
+		}
+		u := f.Unit()
+		for _, im := range u.Imports {
+			if im.Path[strings.LastIndexByte(im.Path, '.')+1:] != name {
+				continue
+			}
+			if to := x.in.World.Resolve(u, im.Path); to != "" && out[to] == "" {
+				out[to] = im.Path
+			}
+		}
+	}
+	return out
+}
+
+// reaches reports whether p imports the package of the file, which then cannot
+// import p. Only what is in the project can do that.
+func (x *fixer) reaches(p *sema.Package, done map[*sema.Package]bool) bool {
+	if p == nil || done[p] || !inside(x.roots, p.Dir) {
+		return false
+	}
+	done[p] = true
+	for _, u := range p.Units {
+		for _, im := range u.Imports {
+			dir := x.in.World.Resolve(u, im.Path)
+			if dir == x.in.Pkg.Key || x.reaches(x.in.World.Package(dir), done) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// importEdit adds imports below the others.
+func importEdit(f *syntax.File, paths ...string) Edit {
+	text := "import " + strings.Join(paths, "\nimport ") + "\n"
+	at := 0
+	if n := len(f.Imports); n > 0 {
+		at = lineAfter(f.Src, f.Imports[n-1].End())
+	} else if f.Module != nil {
+		at = lineAfter(f.Src, f.Module.End())
+		text = "\n" + text
+	} else {
+		at = heading(f)
+		text += "\n"
+	}
+	if at == len(f.Src) && at > 0 && f.Src[at-1] != '\n' {
+		text = "\n" + text
+	}
+	return insert(at, text)
+}
+
+// heading returns where the comments about the whole file end: a line such as
+// #!/usr/bin/env v, and those that an empty line follows.
+func heading(f *syntax.File) int {
+	at := 0
+	if strings.HasPrefix(f.Src, "#!") {
+		at = lineAfter(f.Src, 0)
+	}
+	line := at
+	for _, c := range f.Comments {
+		if int(c.Pos) < line {
+			continue
+		}
+		if strings.TrimSpace(f.Src[line:c.Pos]) != "" {
+			break
+		}
+		line = lineAfter(f.Src, int(c.End))
+		if next := lineAfter(f.Src, line); next > line && strings.TrimSpace(f.Src[line:next]) == "" {
+			at = next
+		}
+	}
+	return at
+}
+
+func lineAfter(src string, off int) int {
+	if i := strings.IndexByte(src[off:], '\n'); i >= 0 {
+		return off + i + 1
+	}
+	return len(src)
+}
+
+func (x *fixer) unusedImport() {
+	for _, im := range x.in.Unit.File.Imports {
+		if im.Contains(x.target.Span.Pos()) {
+			x.offer("Remove the import of `"+importPath(im)+"`", true, strict, changes{x.file.Path: x.without([]*syntax.ImportDecl{im}, true)})
+		}
+	}
+}
+
+// without removes imports with their lines. If an empty line stays at each side,
+// tidy removes one of them too.
+func (x *fixer) without(list []*syntax.ImportDecl, tidy bool) (out []Edit) {
+	src := x.file.Src
+	for _, im := range list {
+		from, to := im.Pos(), im.End()
+		start, end := strings.LastIndexByte(src[:from], '\n')+1, lineAfter(src, to)
+		if rest := strings.TrimSpace(src[to:end]); strings.TrimSpace(src[start:from]) == "" && (rest == "" || strings.HasPrefix(rest, "//")) {
+			from, to = start, end
+		}
+		if n := len(out); n > 0 && out[n-1].Span.End() == from {
+			out[n-1].Span.E = int32(to)
+			continue
+		}
+		out = append(out, replace(from, to, ""))
+	}
+	blank := func(line string) bool { return strings.TrimSpace(line) == "" }
+	for i := range out {
+		if sp := &out[i].Span; tidy && sp.End() < len(src) && (sp.P == 0 || src[sp.P-1] == '\n') {
+			above := strings.LastIndexByte(src[:max(sp.P-1, 0)], '\n') + 1
+			if next := lineAfter(src, sp.End()); blank(src[above:sp.P]) && blank(src[sp.E:next]) {
+				sp.E = int32(next)
+			}
+		}
+	}
+	return out
+}
+
+// OrganizeImports returns the change that removes the imports a file does not use
+// and adds those it lacks, as long as there is only one module it can mean. It is
+// nil if there is nothing to change.
+func OrganizeImports(ctx context.Context, s *cache.Snapshot, roots []string, path string) *Action {
+	x := newFixer(ctx, s, roots, path)
+	if x == nil || len(x.in.Unit.File.Errors) > 0 {
+		return nil
+	}
+	var solved []sema.Diag
+	var unused []*syntax.ImportDecl
+	var missing []string
+	known := map[string]string{}
+	for _, d := range x.problems(path) {
+		switch d.Code {
+		case "unused-import":
+			for _, im := range x.in.Unit.File.Imports {
+				if im.Contains(d.Span.Pos()) {
+					unused, solved = append(unused, im), append(solved, d)
+				}
+			}
+		case "undefined":
+			nodes := x.in.Unit.File.PathTo(d.Span.Pos())
+			if len(nodes) < 2 {
+				continue
+			}
+			sel, ok := nodes[len(nodes)-2].(*syntax.Selector)
+			if id, isName := nodes[len(nodes)-1].(*syntax.Ident); !ok || !isName || sel.X != syntax.Expr(id) || id.Span != d.Span {
+				continue
+			} else if _, tried := known[id.Name]; !tried {
+				known[id.Name] = ""
+				if found, clear := x.modules(sema.Plain(id.Name), sel.Sel.Name); clear {
+					known[id.Name] = found[0]
+					missing = append(missing, found[0])
+				}
+			}
+			if known[nodes[len(nodes)-1].(*syntax.Ident).Name] != "" {
+				solved = append(solved, d)
+			}
+		}
+	}
+	if len(solved) == 0 {
+		return nil
+	}
+	slices.SortFunc(unused, func(a, b *syntax.ImportDecl) int { return a.Pos() - b.Pos() })
+	edits := x.without(unused, len(missing) == 0)
+	if len(missing) > 0 {
+		slices.Sort(missing)
+		edits = append(edits, importEdit(x.in.Unit.File, missing...))
+	}
+	x.target = solved[0]
+	if !x.offer("Organize imports", false, reveals, changes{path: edits}) {
+		return nil
+	}
+	x.out[0].Solves = solved
+	return &x.out[0]
+}
+
+// Errors and options.
+
+func (x *fixer) unhandled() {
+	e, in := x.exprAt(x.target.Span)
+	if e == nil {
+		return
+	}
+	sign := x.sign(e)
+	if b, ok := e.(*syntax.Binary); ok && sign == "" { // one side of it may lack a value
+		if e, sign = b.Y, x.sign(b.Y); sign == "" {
+			e, sign = b.X, x.sign(b.X)
+		}
+	}
+	if sign == "" {
+		return
+	}
+	end := e.End()
+	one := func(text string) changes { return changes{x.file.Path: {insert(end, text)}} }
+	if !in.deferred && !x.offer("Propagate it with `"+sign+"`", true, strict, one(sign)) {
+		x.offerFallible(in, sign, one(sign))
+	}
+	if x.target.Severity == sema.Warning {
+		x.offer("Ignore it with `or {}`", false, strict, one(" or {}"))
+	}
+	for _, block := range blocks(in, sign) {
+		x.offer("Handle it with `"+block+"`", false, strict, one(" "+block))
+	}
+}
+
+// blocks lists the ways to handle the lack of a value.
+func blocks(in surroundings, sign string) []string {
+	out := []string{"or { panic(err) }"}
+	if sign == "?" {
+		out[0] = "or { panic('no value') }"
+	}
+	if in.fn == nil || in.deferred || in.lambda {
+		return out
+	}
+	ret, _ := in.ret.(*syntax.PrefixType)
+	switch {
+	case in.ret == nil:
+		out = append(out, "or { return }")
+	case ret != nil && ret.Op == syntax.Not && sign == "?":
+		out = append(out, "or { return error('no value') }")
+	case ret != nil && ret.Op == syntax.Question && sign == "!":
+		out = append(out, "or { return none }")
+	}
+	return out
+}
+
+func (x *fixer) propagate() {
+	src := x.file.Src
+	at := x.target.Span.End() - 1
+	e, in := x.exprAt(syntax.Span{P: -1, E: x.target.Span.E})
+	p, ok := e.(*syntax.Postfix)
+	if !ok || p.End() != at+1 {
+		return
+	}
+	sign := x.sign(p.X)
+	one := func(text string) changes { return changes{x.file.Path: {replace(at, at+1, text)}} }
+	old := src[at : at+1]
+	switch {
+	case sign == "":
+		x.offer("Remove the `"+old+"`", true, strict, one(""))
+	case sign != old:
+		if !x.offer("Propagate it with `"+sign+"`", true, strict, one(sign)) {
+			x.offerFallible(in, sign, one(sign))
+		}
+	default:
+		if x.offer("Remove the `"+old+"`", true, strict, one("")) {
+			return
+		}
+		x.offerFallible(in, sign, changes{})
+	}
+	if sign != "" {
+		for _, block := range blocks(in, sign) {
+			x.offer("Handle it with `"+block+"`", false, strict, one(" "+block))
+		}
+	}
+}
+
+// offerFallible proposes to let the function around return an error, or nothing.
+func (x *fixer) offerFallible(in surroundings, sign string, with changes) {
+	d, _ := in.fn.(*syntax.FnDecl)
+	do := x.fallible(x.view, in, sign)
+	if do == nil {
+		return
+	}
+	for path, list := range with {
+		do.edits.add(path, list...)
+	}
+	ret := ""
+	if d.Ret != nil {
+		ret = x.file.Src[d.Ret.Pos():d.Ret.End()]
+	}
+	x.offer("Make `"+d.Name.Name+"` return `"+sign+ret+"`", false, follows, do.edits, do.touches...)
+}
+
+// fallible makes the function around return an error too, or an option.
+func (x *fixer) fallible(v *view, in surroundings, sign string) *step {
+	d, ok := in.fn.(*syntax.FnDecl)
+	if !ok || in.lambda || in.deferred || d.Comptime {
+		return nil
+	}
+	if t, ok := d.Ret.(*syntax.PrefixType); ok && (t.Op == syntax.Not || t.Op == syntax.Question) {
+		return nil
+	}
+	files, ok := x.callers(v, d, nil)
+	if !ok {
+		return nil
+	}
+	e := insert(d.Sig.End(), " "+sign)
+	if d.Ret != nil {
+		e = insert(d.Ret.Pos(), sign)
+	}
+	return &step{edits: changes{v.file.Path: {e}}, touches: files}
+}
+
+// callers lists the files that call a function. It is false if something else than a
+// call depends on its type: an interface, a variable that holds it, V itself or
+// another declaration for some platform. What the calls give for the parameter mut,
+// if there is one, has to be a variable or be part of one.
+func (x *fixer) callers(v *view, d *syntax.FnDecl, mut *syntax.Param) ([]string, bool) {
+	if d.Body == nil || d.Lang != "" || d.Name == nil || d.Name.Name == "" || !isWord(d.Name.Name[0]) {
+		return nil, false
+	}
+	u := v.in.UseAt(d.Name.Pos())
+	if u == nil || u.Obj == nil || u.Obj.Unit == nil || mut == nil && special(v.in.World, u.Obj, u.Obj.Name) {
+		return nil, false
+	}
+	twins := withTwins(v.s, u.Obj)
+	for _, twin := range twins[1:] {
+		other, ok := twin.Node.(*syntax.FnDecl)
+		if ok && mut != nil { // it may be `mut` there already
+			i := slices.Index(d.Params, mut)
+			ok = i < 0 && other.Receiver != nil && other.Receiver.Mut || i >= 0 && i < len(other.Params) && other.Params[i].Mut
+		}
+		if !ok || mut == nil {
+			return nil, false
+		}
+	}
+	if u.Obj.Kind == sema.MethodObj && len(family(x.ctx, v.s, x.roots, u.Obj, false)) > len(twins) {
+		return nil, false
+	}
+	files := []string{v.file.Path}
+	for _, r := range References(x.ctx, v.s, x.roots, v.file.Path, d.Name.Pos()) {
+		if r.Def {
+			continue
+		}
+		if r.File.Path != v.file.Path && !inside(x.roots, r.File.Path) {
+			return nil, false
+		}
+		called := false
+		for _, n := range r.File.Unit().File.PathTo(r.Span.Pos()) {
+			c, ok := n.(*syntax.Call)
+			if !ok {
+				continue
+			}
+			fn := c.Fn
+			if ix, ok := fn.(*syntax.Index); ok { // f[int](x)
+				fn = ix.X
+			}
+			if fn.End() != r.Span.End() {
+				continue
+			}
+			called = true
+			if i := slices.Index(d.Params, mut); i >= 0 {
+				called = i < len(c.Args) && c.Args[i].Name == nil && isPlace(c.Args[i].X) && !slices.ContainsFunc(c.Args[:i+1], func(a *syntax.Arg) bool { return a.Spread })
+			} else if mut != nil {
+				sel, ok := fn.(*syntax.Selector)
+				called = ok && isPlace(sel.X)
+			}
+		}
+		if !called {
+			return nil, false
+		}
+		files = append(files, r.File.Path)
+	}
+	return files, x.ctx.Err() == nil
+}
+
+func isPlace(x syntax.Expr) bool {
+	switch x := x.(type) {
+	case *syntax.Paren:
+		return isPlace(x.X)
+	case *syntax.Selector:
+		return isPlace(x.X)
+	case *syntax.Index:
+		return isPlace(x.X)
+	case *syntax.Ident:
+		return true
+	}
+	return false
+}
+
+func (x *fixer) uselessOr() {
+	for _, n := range x.in.Unit.File.PathTo(x.target.Span.End()) {
+		if or, ok := n.(*syntax.OrExpr); ok && or.X.End() == x.target.Span.Pos() {
+			x.offer("Remove the `or` block", true, strict, changes{x.file.Path: {replace(or.X.End(), or.End(), "")}})
+		}
+	}
+}
+
+// Variables.
+
+func (x *fixer) immutable() {
+	d := x.target
+	name := ""
+	if u := x.in.UseAt(d.Span.Pos()); u != nil && u.Obj != nil {
+		name = u.Obj.Name
+	}
+	do := x.consequence(x.s, x.file.Path, d)
+	if do == nil {
+		return
+	}
+	title := "Declare `" + name + "` with `mut`"
+	if d.Code == "mut-argument" {
+		title = "Pass it as `mut " + d.Span.Text(x.file.Src) + "`"
+	} else if u := x.in.UseAt(d.Span.Pos()); u != nil && u.Obj.Kind == sema.FieldObj {
+		title = "Make the field `" + name + "`" + do.also + " mutable"
+	}
+	x.offer(title, true, follows, do.edits, do.touches...)
+}
+
+// mutable makes what a problem of a view is about mutable: a variable, a parameter
+// or a field.
+func (x *fixer) mutable(v *view, d sema.Diag) *step {
+	u := v.in.UseAt(d.Span.Pos())
+	if u == nil || u.Obj == nil || u.Obj.Unit == nil {
+		return nil
+	}
+	o := u.Obj
+	switch o.Kind {
+	case sema.FieldObj:
+		return x.mutableField(v, o)
+	case sema.VarObj, sema.ParamObj:
+	default:
+		return nil
+	}
+	one := func(off int) *step { return at(v.file.Path, insert(off, "mut ")) }
+	file := v.in.Unit.File
+	for _, n := range slices.Backward(file.PathTo(d.Span.Pos())) {
+		// What a function captures is a variable of its own.
+		if lit, ok := n.(*syntax.FnLit); ok && lit.Body != nil && lit.Body.Contains(d.Span.Pos()) && !lit.Contains(o.Span.Pos()) {
+			for _, b := range lit.Captures {
+				if sema.Plain(b.Name.Name) == o.Name && !b.Mut {
+					return one(b.Pos())
+				}
+			}
+		}
+	}
+	path := file.PathTo(o.Span.Pos())
+	for i, n := range path {
+		if i == 0 {
+			continue
+		}
+		switch n := n.(type) {
+		case *syntax.Binding:
+			if n.Name.Span == o.Span && !n.Mut && n.Kind == 0 && canChange(path[i-1], n) {
+				return one(n.Pos())
+			}
+		case *syntax.Param:
+			fn, ok := path[i-1].(*syntax.FnDecl)
+			if !ok || n.Name == nil || n.Name.Span != o.Span || n.Mut || !v.byReference(n, o.Type) {
+				continue
+			}
+			files, ok := x.callers(v, fn, n)
+			if !ok {
+				return nil
+			}
+			return &step{edits: changes{v.file.Path: {insert(n.Pos(), "mut ")}}, touches: files}
+		}
+	}
+	return nil
+}
+
+var header = regexp.MustCompile(`^[ \t]*(pub[ \t]+mut|mut|pub|module|__global)[ \t]*:[ \t]*(//.*)?\r?\n?$`)
+
+// mutableField declares a field in the section of its struct for those that can
+// change. If a literal gives the values of the fields without their names, they have
+// to stay in order, and those below become mutable too.
+func (x *fixer) mutableField(v *view, o *sema.Object) *step {
+	if o.Owner == nil || o.Unit.Path != x.file.Path && !inside(x.roots, o.Unit.Path) {
+		return nil
+	}
+	d, ok := o.Owner.Node.(*syntax.StructDecl)
+	if !ok || d.Name == nil {
+		return nil
+	}
+	nth := slices.IndexFunc(d.Fields, func(f *syntax.Field) bool { return f.Name != nil && f.Name.Span == o.Span })
+	src := o.Unit.File.Src
+	brace := d.End() - 1
+	line := strings.LastIndexByte(src[:brace], '\n') + 1
+	if nth < 0 || src[brace] != '}' || strings.TrimSpace(src[line:brace]) != "" {
+		return nil
+	}
+	margin := src[line:brace]
+
+	// The lines of each field, with the comments above, and the headers.
+	type section struct {
+		header      syntax.Span // empty for the first one
+		word        string
+		first, last int // the fields in it
+	}
+	sections := []section{{last: -1}}
+	lines := make([]syntax.Span, len(d.Fields))
+	from := lineAfter(src, d.Name.End())
+	in := 0
+	for i, f := range d.Fields {
+		start := strings.LastIndexByte(src[:f.Pos()], '\n') + 1
+		if start < from { // it shares its line with something
+			return nil
+		}
+		above := start
+		for from < start {
+			next := lineAfter(src, from)
+			text := src[from:next]
+			if m := header.FindStringSubmatch(text); m != nil {
+				word := strings.Join(strings.Fields(m[1]), " ")
+				sections = append(sections, section{syntax.Span{P: int32(from), E: int32(next)}, word, i, i - 1})
+				above = start
+			} else if comment := strings.HasPrefix(strings.TrimSpace(text), "//"); !comment {
+				above = start
+			} else if above == start {
+				above = from
+			}
+			from = next
+		}
+		from = lineAfter(src, f.End())
+		if from > line {
+			return nil
+		}
+		lines[i] = syntax.Span{P: int32(above), E: int32(from)}
+		sections[len(sections)-1].last = i
+		if i == nth {
+			in = len(sections) - 1
+		}
+	}
+	word := "mut"
+	if d.Fields[nth].Pub {
+		word = "pub mut"
+	}
+	head := margin + word + ":\n"
+	sec, own := sections[in], lines[nth]
+	path := o.Unit.Path
+	switch {
+	case sec.first == sec.last && sec.word != "":
+		text := src[sec.header.P:sec.header.E]
+		p := int(sec.header.P) + strings.Index(text, sec.word[:3])
+		return at(path, replace(p, p+strings.IndexByte(src[p:], ':'), word))
+	case nth == sec.last && in+1 < len(sections) && sections[in+1].word == word && !strings.Contains(sections[in+1].header.Text(src), "//"):
+		next := sections[in+1].header
+		return at(path, insert(own.Pos(), head), replace(next.Pos(), next.End(), ""))
+	case nth == sec.last:
+		return at(path, insert(own.Pos(), head))
+	}
+	for _, r := range References(x.ctx, v.s, x.roots, path, o.Owner.Span.Pos()) {
+		for _, n := range r.File.Unit().File.PathTo(r.Span.Pos()) {
+			if lit, ok := n.(*syntax.StructLit); ok && lit.Type != nil && lit.Type.Pos() <= r.Span.Pos() && r.Span.End() <= lit.Type.End() &&
+				len(lit.Fields) > 0 && lit.Fields[0].Name == nil && !lit.Fields[0].Spread {
+				do := at(path, insert(own.Pos(), head))
+				do.also = " and those below"
+				return do
+			}
+		}
+	}
+	text := own.Text(src)
+	to := lines[len(lines)-1].End()
+	if i := slices.IndexFunc(sections, func(s section) bool { return s.word == word && s.last >= s.first }); i >= 0 {
+		to = lines[sections[i].last].End()
+	} else {
+		text = head + text
+	}
+	return at(path, replace(own.Pos(), own.End(), ""), insert(to, text))
+}
+
+// canChange reports whether V lets a variable declared in a statement be `mut`.
+func canChange(in syntax.Node, b *syntax.Binding) bool {
+	switch in := in.(type) {
+	case *syntax.ForIn:
+		_, isRange := in.X.(*syntax.Range)
+		_, isList := in.X.(*syntax.ArrayLit)
+		return !isRange && !isList && !in.Comptime && in.Vars[len(in.Vars)-1] == b
+	case *syntax.DefineStmt, *syntax.Guard:
+		return true
+	}
+	return false
+}
+
+// byReference reports whether V accepts a `mut` parameter of a type.
+func (v *view) byReference(p *syntax.Param, t sema.Type) bool {
+	if prefix, ok := p.Type.(*syntax.PrefixType); ok && prefix.Op != syntax.Amp {
+		return false
+	}
+	switch v.in.World.Under(v.in.Pkg, t).(type) {
+	case nil, *sema.Basic, *sema.Option, *sema.Result, *sema.Pointer:
+		return false
+	}
+	return true
+}
+
+func (x *fixer) declare(s *syntax.AssignStmt) {
+	src := x.file.Src
+	from, to := s.Lhs[len(s.Lhs)-1].End(), s.Rhs[0].Pos()
+	op := strings.IndexByte(src[from:to], '=')
+	if s.Op != syntax.Assign || op < 0 || strings.TrimSpace(src[from:to]) != "=" {
+		return
+	}
+	var names []string
+	for _, l := range s.Lhs {
+		id, ok := l.(*syntax.Ident)
+		if !ok || id.Name != "_" && !slices.ContainsFunc(x.problems(x.file.Path), func(d sema.Diag) bool { return d.Code == "undefined" && d.Span == id.Span }) {
+			return
+		}
+		names = append(names, id.Name)
+	}
+	define := replace(from+op, from+op+1, ":=")
+	what := "`" + strings.Join(names, "`, `") + "`"
+	// The variable may change below.
+	if edits := (changes{x.file.Path: {insert(s.Pos(), "mut "), define}}); x.changesLater(s, names) {
+		x.offer("Declare "+what+" with `mut` and `:=`", true, reveals, edits)
+		return
+	}
+	x.offer("Declare "+what+" with `:=`", true, reveals, changes{x.file.Path: {define}})
+}
+
+// changesLater reports whether one of the variables that s would declare could not
+// be immutable.
+func (x *fixer) changesLater(s *syntax.AssignStmt, names []string) bool {
+	from, to := s.Lhs[len(s.Lhs)-1].End(), s.Rhs[0].Pos()
+	after, moved := apply(x.s, map[*cache.File][]Edit{x.file: {replace(from, to, " := ")}})
+	return slices.ContainsFunc(x.fresh(x.file.Path, Diagnostics(after, x.file.Path), moved[x.file.Path]), func(d sema.Diag) bool {
+		return d.Code == "immutable" && slices.ContainsFunc(names, func(n string) bool { return strings.HasPrefix(d.Msg, "`"+n+"` ") })
+	})
+}
+
+func (x *fixer) redefined() {
+	nodes := x.in.Unit.File.PathTo(x.target.Span.Pos())
+	for _, n := range slices.Backward(nodes) {
+		s, ok := n.(*syntax.DefineStmt)
+		if !ok {
+			continue
+		}
+		from, to := s.Vars[0].Pos(), s.Rhs[0].Pos()
+		op := strings.Index(x.file.Src[from:to], ":=")
+		if len(s.Vars) != 1 || s.Vars[0].Name.Span != x.target.Span || op < 0 {
+			return
+		}
+		name := s.Vars[0].Name
+		edits := changes{x.file.Path: {replace(from+op, from+op+2, "=")}}
+		if from < name.Pos() {
+			edits.add(x.file.Path, replace(from, name.Pos(), ""))
+		}
+		x.offer("Assign to `"+name.Name+"` with `=`", true, follows, edits)
+		return
+	}
+}
+
+func (x *fixer) capture() {
+	u := x.in.UseAt(x.target.Span.Pos())
+	if u == nil || u.Obj == nil {
+		return
+	}
+	name := u.Obj.Name
+	for _, mut := range []string{"", "mut "} {
+		var edits []Edit
+		for _, n := range x.in.Unit.File.PathTo(x.target.Span.Pos()) {
+			lit, ok := n.(*syntax.FnLit)
+			if !ok || lit.Contains(u.Obj.Span.Pos()) || lit.Body == nil || !lit.Body.Contains(x.target.Span.Pos()) ||
+				slices.ContainsFunc(lit.Captures, func(b *syntax.Binding) bool { return sema.Plain(b.Name.Name) == name }) {
+				continue
+			}
+			if n := len(lit.Captures); n > 0 {
+				edits = append(edits, insert(lit.Captures[n-1].End(), ", "+mut+name))
+			} else {
+				edits = append(edits, insert(lit.Pos()+len("fn"), " ["+mut+name+"]"))
+			}
+		}
+		if len(edits) == 0 || x.offer("Capture `"+mut+name+"`", true, follows, changes{x.file.Path: edits}) {
+			return
+		}
+	}
+}
+
+// Literals and matches.
+
+func (x *fixer) exhaustive() {
+	i := slices.IndexFunc(x.in.Gaps, func(g sema.Gap) bool { return g.Match.Pos() == x.target.Span.Pos() })
+	if i < 0 {
+		return
+	}
+	g := x.in.Gaps[i]
+	title := "Add a branch for `" + g.Missing[0] + "`"
+	if n := len(g.Missing); n > 1 {
+		title = "Add the " + strconv.Itoa(n) + " missing branches"
+	}
+	add := func(title string, preferred bool, patterns []string) {
+		// An empty branch may be one without the value or the return that is needed.
+		for _, body := range []string{" {}", " { panic('not implemented') }"} {
+			if g.Valued && body == " {}" {
+				continue
+			}
+			var branches []string
+			for _, p := range patterns {
+				branches = append(branches, p+body)
+			}
+			if x.offer(title, preferred, strict, changes{x.file.Path: {x.within(g.Match, branches, " ")}}) {
+				return
+			}
+		}
+	}
+	add(title, true, g.Missing)
+	if len(g.Match.Branches) > 0 { // V wants another one before it
+		add("Add an `else` branch", false, []string{"else"})
+	}
+}
+
+// within adds items at the end of what is between the braces of n, each in its line
+// unless n has only one. between separates them there.
+func (x *fixer) within(n syntax.Node, items []string, between string) Edit {
+	src := x.file.Src
+	brace := n.End() - 1
+	line := strings.LastIndexByte(src[:brace], '\n') + 1
+	margin := src[line:brace]
+	if line > n.Pos() && strings.TrimSpace(margin) == "" {
+		var b strings.Builder
+		for _, it := range items {
+			b.WriteString(margin)
+			b.WriteString("\t")
+			b.WriteString(it)
+			b.WriteString("\n")
+		}
+		return insert(line, b.String())
+	}
+	text := strings.Join(items, between) + " "
+	if c := src[brace-1]; c != ' ' && c != '\t' && c != '\n' {
+		text = " " + text
+	}
+	return insert(brace, text)
+}
+
+func (x *fixer) required() {
+	var lit *syntax.StructLit
+	for _, n := range x.in.Unit.File.PathTo(x.target.Span.Pos()) {
+		if s, ok := n.(*syntax.StructLit); ok && s.Type != nil && s.Type.Pos() == x.target.Span.Pos() && s.Type.End() == x.target.Span.End() {
+			lit = s
+		}
+	}
+	src := x.file.Src
+	if lit == nil || lit.LBrace < 0 || src[lit.End()-1] != '}' {
+		return
+	}
+	given := map[string]bool{}
+	for _, f := range lit.Fields {
+		if f.Name != nil {
+			given[sema.Plain(f.Name.Name)] = true
+		}
+	}
+	items, ok := x.fields(x.in.TypeOf(lit), given, 0)
+	if !ok || len(items) == 0 {
+		return
+	}
+	name, _, _ := strings.Cut(items[0], ":")
+	title := "Give the field `" + name + "`"
+	if n := len(items); n > 1 {
+		title = "Give the " + strconv.Itoa(n) + " required fields"
+	}
+	open := int(lit.LBrace) + 1
+	end := lit.End() - 1
+	last := src[strings.LastIndexByte(src[:end], '\n')+1 : end]
+	var e Edit
+	switch {
+	case len(lit.Fields) == 0 && strings.TrimSpace(src[open:end]) == "":
+		if len(items) <= 3 {
+			e = replace(open, end, " "+strings.Join(items, ", ")+" ")
+			break
+		}
+		start := strings.LastIndexByte(src[:lit.Pos()], '\n') + 1
+		margin := src[start : start+len(src[start:])-len(strings.TrimLeft(src[start:], " \t"))]
+		e = replace(open, end, "\n"+margin+"\t"+strings.Join(items, "\n"+margin+"\t")+"\n"+margin)
+	case len(lit.Fields) > 0 && strings.TrimSpace(last) != "":
+		e = insert(lit.Fields[len(lit.Fields)-1].End(), ", "+strings.Join(items, ", "))
+	default:
+		e = x.within(lit, items, ", ")
+	}
+	x.offer(title, true, strict, changes{x.file.Path: {e}})
+}
+
+// fields writes the fields that a literal of type t cannot leave out, with an empty
+// value.
+func (x *fixer) fields(t sema.Type, given map[string]bool, depth int) (out []string, ok bool) {
+	for _, m := range x.in.World.Fields(x.in.Pkg, t) {
+		if m.Obj == nil || m.Obj.Kind != sema.FieldObj || given[m.Name] || !m.Obj.HasAttr("required") {
+			continue
+		}
+		value := x.zero(m.Type, depth)
+		if value == "" {
+			return nil, false
+		}
+		out = append(out, m.Name+": "+value)
+	}
+	return out, true
+}
+
+// zero writes the empty value of a type, "" if it is not known.
+func (x *fixer) zero(t sema.Type, depth int) string {
+	w, pkg := x.in.World, x.in.Pkg
+	const null = "unsafe { nil }"
+	switch u := w.Under(pkg, t).(type) {
+	case *sema.Basic:
+		switch u {
+		case sema.Bool:
+			return "false"
+		case sema.String:
+			return "''"
+		case sema.Voidptr, sema.Byteptr, sema.Charptr:
+			return null
+		case sema.Void, sema.Nil, sema.None:
+			return ""
+		}
+		return "0"
+	case *sema.Pointer, *sema.Fn:
+		return null
+	case *sema.Option:
+		return "none"
+	case *sema.Array, *sema.Map, *sema.Fixed, *sema.Chan:
+		return x.fmt(t) + "{}"
+	case *sema.Named:
+		o := w.DeclOf(pkg, u)
+		if o == nil || o.Lang != "" {
+			return ""
+		}
+		switch o.Kind {
+		case sema.EnumObj:
+			if o.HasAttr("flag") {
+				return x.fmt(t) + ".zero()"
+			}
+			if all := w.MembersOf(o); len(all) > 0 {
+				return "." + all[0].Name
+			}
+		case sema.InterfaceObj:
+			if o.Name == "IError" && o.Pkg == w.Builtin {
+				return "error('')"
+			}
+			return null
+		case sema.SumObj:
+			return x.fmt(t) + "{}"
+		case sema.StructObj:
+			if depth > 3 {
+				return ""
+			}
+			inner, ok := x.fields(t, nil, depth+1)
+			if !ok {
+				return ""
+			}
+			if len(inner) == 0 {
+				return x.fmt(t) + "{}"
+			}
+			return x.fmt(t) + "{ " + strings.Join(inner, ", ") + " }"
+		}
+	}
+	return ""
+}

@@ -235,7 +235,7 @@ func (p *parser) oldAttr() bool {
 		return false
 	}
 	depth := 0
-	for j := 0; j < 100; j++ {
+	for j := range 100 {
 		switch p.peek(j).Kind {
 		case LBrack, AttrOpen:
 			depth++

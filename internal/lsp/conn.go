@@ -112,7 +112,9 @@ func (c *Conn) write(v any) error {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.w.WriteString("Content-Length: " + strconv.Itoa(len(body)) + "\r\n\r\n")
+	c.w.WriteString("Content-Length: ")
+	c.w.WriteString(strconv.Itoa(len(body)))
+	c.w.WriteString("\r\n\r\n")
 	c.w.Write(body)
 	return c.w.Flush()
 }

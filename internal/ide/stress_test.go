@@ -95,12 +95,32 @@ func damage(t *testing.T, base *cache.Snapshot, path string, seed uint64) {
 		}
 		s := base.WithOpen(path, text, 1)
 		what = "diagnostics"
-		for _, d := range ide.Diagnostics(s, path) {
+		diags := ide.Diagnostics(s, path)
+		for _, d := range diags {
 			if d.Span.P < 0 || d.Span.E < d.Span.P || int(d.Span.E) > len(text) {
 				t.Errorf("%s, seed %d: %q is at %v of %d", path, seed, d.Msg, d.Span, len(text))
 			}
 		}
 		f := s.File(path)
+		what = "fixes"
+		var actions []ide.Action
+		for range min(len(diags), 3) {
+			actions = append(actions, ide.Fixes(context.Background(), s, nil, path, diags[r.IntN(len(diags))].Span)...)
+		}
+		if a := ide.OrganizeImports(context.Background(), s, nil, path); a != nil {
+			actions = append(actions, *a)
+		}
+		for _, a := range actions {
+			for f, edits := range a.Edits {
+				last := int32(0)
+				for _, e := range edits {
+					if e.Span.P < last || e.Span.E < e.Span.P || int(e.Span.E) > len(f.Src) {
+						t.Errorf("%s, seed %d: %q edits %v of %d after %d", path, seed, a.Title, e.Span, len(f.Src), last)
+					}
+					last = e.Span.E
+				}
+			}
+		}
 		what = "document features"
 		ide.Symbols(f)
 		ide.Folds(f)

@@ -65,6 +65,7 @@ type Info struct {
 	Uses   []Use // by position
 	Scopes []*Scope
 	Diags  []Diag
+	Gaps   []Gap
 	types  []typed
 	calls  []CallInfo
 	tpars  []tparamRange
@@ -73,6 +74,13 @@ type Info struct {
 type tparamRange struct {
 	span  syntax.Span
 	names []string
+}
+
+// Gap is what a match does not cover, as its branches would name it.
+type Gap struct {
+	Match   *syntax.Match
+	Missing []string
+	Valued  bool // the branches must have a value
 }
 
 // CallInfo is a resolved call.
@@ -96,9 +104,9 @@ func (in *Info) UseAt(off int) *Use {
 
 // TypeOf returns the type of an expression of the file.
 func (in *Info) TypeOf(x syntax.Expr) Type {
-	for i := len(in.types) - 1; i >= 0; i-- {
-		if in.types[i].x == x {
-			return in.types[i].t
+	for _, e := range slices.Backward(in.types) {
+		if e.x == x {
+			return e.t
 		}
 	}
 	return nil
@@ -155,9 +163,9 @@ func (s *Scope) Visible(off int, f func(*Object, Type)) {
 	casts := map[string]Type{}
 	crossed := false
 	for ; s != nil; s = s.Parent {
-		for i := len(s.casts) - 1; i >= 0; i-- {
-			if _, ok := casts[s.casts[i].path]; !ok {
-				casts[s.casts[i].path] = s.casts[i].t
+		for _, k := range slices.Backward(s.casts) {
+			if _, ok := casts[k.path]; !ok {
+				casts[k.path] = k.t
 			}
 		}
 		for _, o := range s.Vars {
@@ -206,6 +214,7 @@ type checker struct {
 	assigned  *syntax.Ident // the name that `=` is about to change
 	receiving bool          // checking what a branch of a select waits for
 	matched   *matched
+	comparing []comparison // what has been asked to answer one question
 }
 
 // quiet returns a checker that types expressions without recording anything.
@@ -660,9 +669,9 @@ func (c *checker) magic(name string, t Type) {
 func (c *checker) local(name string) (o *Object, captured bool) {
 	captured = true
 	for s := c.scope; s != nil; s = s.Parent {
-		for i := len(s.Vars) - 1; i >= 0; i-- {
-			if s.Vars[i].Name == name {
-				return s.Vars[i], captured
+		for _, o := range slices.Backward(s.Vars) {
+			if o.Name == name {
+				return o, captured
 			}
 		}
 		if s.fn {
@@ -719,9 +728,9 @@ func (c *checker) findCast(path string) (cast, bool) {
 		root = path[:i]
 	}
 	for s := c.scope; s != nil; s = s.Parent {
-		for i := len(s.casts) - 1; i >= 0; i-- {
-			if s.casts[i].path == path {
-				return s.casts[i], true
+		for _, k := range slices.Backward(s.casts) {
+			if k.path == path {
+				return k, true
 			}
 		}
 		for _, o := range s.Vars {

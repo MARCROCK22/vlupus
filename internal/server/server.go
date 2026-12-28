@@ -62,6 +62,8 @@ type Server struct {
 	outside bool // and those out of its folders too
 	snippet bool
 	nested  bool // it can show the symbols of a file as a tree
+	// versions tells that edits can say which version of a file they are for.
+	versions bool
 
 	shutdown   bool
 	kick       chan struct{}
@@ -116,8 +118,7 @@ func (s *Server) Run() error {
 	for {
 		m, err := s.conn.Read()
 		if err != nil {
-			var bad *lsp.Error
-			if errors.As(err, &bad) {
+			if bad, ok := errors.AsType[*lsp.Error](err); ok {
 				s.reply(nil, nil, bad)
 				continue
 			}
@@ -241,6 +242,7 @@ func (s *Server) initialize(p *lsp.InitializeParams) any {
 	s.outside = watch.RelativePatternSupport
 	s.nested = p.Capabilities.TextDocument.DocumentSymbol.HierarchicalDocumentSymbolSupport
 	s.snippet = p.Capabilities.TextDocument.Completion.CompletionItem.SnippetSupport
+	s.versions = p.Capabilities.Workspace.WorkspaceEdit.DocumentChanges
 	s.snap = cache.New(project.Detect(s.opts.VRoot, s.roots...))
 	s.ready = true
 
@@ -266,6 +268,9 @@ func (s *Server) initialize(p *lsp.InitializeParams) any {
 			"workspaceFolders": m{"supported": true, "changeNotifications": true},
 			"fileOperations":   m{"didRename": folders, "didDelete": folders},
 		},
+	}
+	if p.Capabilities.TextDocument.CodeAction.CodeActionLiteralSupport != nil {
+		caps["codeActionProvider"] = m{"codeActionKinds": []string{quickFix, organizeImports}}
 	}
 	if s.opts.SemanticTokens == nil || *s.opts.SemanticTokens {
 		caps["semanticTokensProvider"] = m{
@@ -539,15 +544,19 @@ func (s *Server) publish(path string, f *cache.File, diags []sema.Diag) {
 		p.Version = &f.Version
 	}
 	for _, d := range diags {
-		out := lsp.Diagnostic{Range: rangeOf(f, d.Span), Severity: int(d.Severity), Code: d.Code, Source: "vpls", Message: d.Msg}
-		if strings.HasPrefix(d.Code, "unused") {
-			out.Tags = []int{1} // shown faded
-		}
-		p.Diagnostics = append(p.Diagnostics, out)
+		p.Diagnostics = append(p.Diagnostics, diagnostic(f, d))
 	}
 	if err := s.conn.Notify("textDocument/publishDiagnostics", p); err != nil {
 		s.log.Printf("cannot publish diagnostics: %v", err)
 	}
+}
+
+func diagnostic(f *cache.File, d sema.Diag) lsp.Diagnostic {
+	out := lsp.Diagnostic{Range: rangeOf(f, d.Span), Severity: int(d.Severity), Code: d.Code, Source: "vpls", Message: d.Msg}
+	if strings.HasPrefix(d.Code, "unused") {
+		out.Tags = []int{1} // shown faded
+	}
+	return out
 }
 
 func (s *Server) uri(path string) string {

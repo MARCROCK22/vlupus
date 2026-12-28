@@ -37,11 +37,11 @@ func Host() Target {
 func define(name string) (flag string, absent bool) {
 	name, _, _ = strings.Cut(name, ".")
 	name = strings.TrimSuffix(name, "_test")
-	if i := strings.Index(name, "_notd_"); i >= 0 {
-		return name[i+len("_notd_"):], true
+	if _, flag, ok := strings.Cut(name, "_notd_"); ok {
+		return flag, true
 	}
-	if i := strings.Index(name, "_d_"); i >= 0 {
-		return name[i+len("_d_"):], false
+	if _, flag, ok := strings.Cut(name, "_d_"); ok {
+		return flag, false
 	}
 	return "", false
 }

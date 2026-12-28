@@ -13,6 +13,7 @@ analyzes the code by itself: the V compiler is only run to format, never while y
 - Completion, with imports added when needed, and signature help
 - Hover, go to definition, to type definition and to implementations
 - References, highlights and rename across the whole project
+- Quick fixes, listed below
 - Symbols of the file and of the project, folding and semantic colors
 - Types shown in the code (off by default)
 - Formatting, through `v fmt`
@@ -24,6 +25,19 @@ calls: V does not check those.
 Rename analyzes the program again with the changes made before it answers. It refuses if
 any name would mean something else, and tells you which places it left alone because it
 could not be certain about them, such as those in generic code, SQL or templates.
+
+### Quick fixes
+
+- Add a missing import or remove an unused one, and organize all the imports of a file
+- Handle an error or a missing value: with `!` or `?`, with an `or` block, or by letting
+  the function around return it as well
+- Declare with `mut` a variable, a parameter or a field, and pass it as `mut` in the calls
+- Add the branches that a `match` lacks, or the fields that a struct requires
+- Capture a variable in a closure, and swap `=` and `:=`
+
+Each one is tried before it is offered: the problem has to be gone, and no other may have
+come in its place. The only exception are the errors that a missing import or declaration
+was hiding.
 
 ## Build
 

@@ -45,8 +45,14 @@ type (
 					DynamicRegistration    bool `json:"dynamicRegistration"`
 					RelativePatternSupport bool `json:"relativePatternSupport"`
 				} `json:"didChangeWatchedFiles"`
+				WorkspaceEdit struct {
+					DocumentChanges bool `json:"documentChanges"`
+				} `json:"workspaceEdit"`
 			} `json:"workspace"`
 			TextDocument struct {
+				CodeAction struct {
+					CodeActionLiteralSupport *struct{} `json:"codeActionLiteralSupport"`
+				} `json:"codeAction"`
 				Completion struct {
 					CompletionItem struct {
 						SnippetSupport bool `json:"snippetSupport"`
@@ -201,8 +207,34 @@ type (
 		Range       Range  `json:"range"`
 		Placeholder string `json:"placeholder"`
 	}
+	// WorkspaceEdit has either Changes, by URI, or DocumentChanges, which editors
+	// refuse when they are for another version of a file.
 	WorkspaceEdit struct {
-		Changes map[string][]TextEdit `json:"changes"`
+		Changes         map[string][]TextEdit `json:"changes,omitempty"`
+		DocumentChanges []TextDocumentEdit    `json:"documentChanges,omitempty"`
+	}
+	TextDocumentEdit struct {
+		TextDocument struct {
+			URI     string `json:"uri"`
+			Version *int32 `json:"version"` // null for a file that is not open
+		} `json:"textDocument"`
+		Edits []TextEdit `json:"edits"`
+	}
+
+	CodeActionParams struct {
+		TextDocument TextDocumentIdentifier `json:"textDocument"`
+		Range        Range                  `json:"range"`
+		Context      struct {
+			Only        []string `json:"only"`
+			TriggerKind int      `json:"triggerKind"` // 1 when asked for, 2 when the cursor moves
+		} `json:"context"`
+	}
+	CodeAction struct {
+		Title       string         `json:"title"`
+		Kind        string         `json:"kind"`
+		Diagnostics []Diagnostic   `json:"diagnostics,omitempty"`
+		IsPreferred bool           `json:"isPreferred,omitempty"`
+		Edit        *WorkspaceEdit `json:"edit"`
 	}
 
 	FoldingRange struct {

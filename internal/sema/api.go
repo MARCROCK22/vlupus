@@ -192,9 +192,9 @@ func (w *World) VariantsOf(pkg *Package, sum *Object) []*Object {
 }
 
 // MembersOf lists the fields and methods written in the declaration of an
-// interface.
-func (w *World) MembersOf(iface *Object) []*Object {
-	in := w.info(iface)
+// interface, or the values in that of an enum.
+func (w *World) MembersOf(o *Object) []*Object {
+	in := w.info(o)
 	return append(append([]*Object(nil), in.methods...), in.fields...)
 }
 

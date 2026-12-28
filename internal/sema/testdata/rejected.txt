@@ -168,7 +168,7 @@ fn main() {
 }
 -- prop_void.v --
 fn f() !int { return 1 }
-fn g() int { return f()! } // ERROR `g` must return `!` or `?` to propagate an error
+fn g() int { return f()! } // ERROR `g` must return `!` to propagate an error
 fn main() {
 	g()
 }
@@ -734,4 +734,120 @@ fn f() !int {
 fn main() {
 	println(f()!)
 	println(h()!) // ERROR `h()` returns an option: propagate it with `?`
+}
+-- mut_loop.v --
+struct A {
+mut:
+	x int
+}
+
+struct B {
+mut:
+	l []A
+}
+
+fn f(l []A) {
+	for mut a in l { // ERROR `l` is immutable: declare it with `mut` to change its elements
+		a.x = 1
+	}
+}
+
+fn main() {
+	f([A{}])
+	b := B{}
+	for mut a in b.l { // ERROR `b` is immutable: declare it with `mut` to change its elements
+		a.x = 1
+	}
+	m := {'a': 1}
+	for _, mut v in m { // ERROR `m` is immutable: declare it with `mut` to change its elements
+		v = 2
+	}
+	l := [1, 2]
+	for mut v in l[..1] { // ERROR `l` is immutable: declare it with `mut` to change its elements
+		v = 2
+	}
+}
+-- propagate_kind.v --
+fn r() !int {
+	return 1
+}
+
+fn o() ?int {
+	return 1
+}
+
+fn a() ?int {
+	x := r()! // ERROR `a` must return `!` to propagate an error
+	return x
+}
+
+fn b() !int {
+	x := o()? // ERROR `b` must return `?` to propagate an option
+	return x
+}
+
+fn c() ?int {
+	return o()? // ERROR `return o()` passes the option on without `?`
+}
+
+fn main() {
+	println(a()? + b()! + c()?)
+}
+-- mut_pass.v --
+fn f(mut a []int) {
+	a << 1
+}
+
+fn main() {
+	a := []int{}
+	f(mut a) // ERROR `a` is immutable: declare it with `mut` to pass it as `mut`
+}
+-- capture_nested.v --
+fn main() {
+	a := 1
+	f := fn () {
+		g := fn [a] () { // ERROR `a` is not visible in this function: capture it with `fn [a] (...)`
+			println(a)
+		}
+		g()
+	}
+	f()
+}
+-- capture_mut.v --
+fn work(list []int) {
+	f := fn [mut list] () { // ERROR `list` is immutable: declare it with `mut` to capture it as `mut`
+		list << 1
+	}
+	f()
+}
+
+fn main() {
+	work([1])
+}
+-- mut_argument_forms.v --
+struct Node {
+mut:
+	x int
+}
+
+fn (mut n Node) take(mut list []int) {
+	list << n.x
+}
+
+fn set(mut n Node) {
+	n.x = 1
+}
+
+fn make() Node {
+	return Node{}
+}
+
+fn main() {
+	mut all := [Node{}]
+	mut lists := [[1]]
+	set(all[0]) // ERROR `set` changes this argument, so pass it as `mut all[0]`
+	set(Node{}) // ERROR `set` changes this argument, so it needs a variable passed as `mut`
+	set(make()) // ERROR `set` changes this argument, so it needs a variable passed as `mut`
+	all[0].take([1]) // ERROR `all[0].take` changes this argument, so it needs a variable passed as `mut`
+	all[0].take(lists[0]) // ERROR `all[0].take` changes this argument, so pass it as `mut lists[0]`
 }

@@ -2,6 +2,7 @@ package sema
 
 import (
 	"slices"
+	"strings"
 
 	"vpls/internal/syntax"
 )
@@ -398,7 +399,22 @@ func (c *checker) isError(t Type) bool {
 
 // implements reports whether t has what interface n asks for.
 func (c *checker) implements(n *Named, o *Object, t Type) bool {
+	// A method such as `next() Node` asks the same again about its result. The answer
+	// to the first question is then up to the rest.
+	if len(c.comparing) > 100 || slices.ContainsFunc(c.comparing, func(p comparison) bool { return p.iface == o && identical(p.t, t) }) {
+		return true
+	}
+	if len(c.comparing) == 0 {
+		defer func() { c.comparing = nil }()
+	}
+	c.comparing = append(c.comparing, comparison{o, t})
 	return c.missingMember(n, o, t, map[*Object]bool{}) == ""
+}
+
+// comparison is the question whether a type implements an interface.
+type comparison struct {
+	iface *Object
+	t     Type
 }
 
 func (c *checker) missingMember(n *Named, o *Object, t Type, done map[*Object]bool) string {
@@ -566,7 +582,37 @@ func (c *checker) immutableField(x syntax.Expr) {
 	}
 }
 
-// mutable reports a change to something that was not declared `mut`.
+// mutableList reports a loop that changes the elements of x, which was not declared
+// `mut`. V does not mind when x is an element itself or the result of a call.
+func (c *checker) mutableList(x syntax.Expr) {
+	for {
+		p, ok := x.(*syntax.Paren)
+		if !ok {
+			break
+		}
+		x = p.X
+	}
+	if ix, ok := x.(*syntax.Index); ok && len(ix.Args) == 1 {
+		if _, slice := ix.Args[0].(*syntax.Range); slice {
+			x = ix.X
+		}
+	}
+	for {
+		s, ok := x.(*syntax.Selector)
+		if !ok {
+			break
+		}
+		x = s.X
+	}
+	if id, ok := x.(*syntax.Ident); ok {
+		if o, _ := c.local(Plain(id.Name)); o != nil && !o.Mut && !o.Magic && !slices.Contains(c.locked, path(x)) {
+			c.errorf(id, "immutable", "`"+o.Name+"` is immutable: declare it with `mut` to change its elements")
+		}
+	}
+}
+
+// mutable reports a change to something that was not declared `mut`. action tells
+// what is done to "it".
 func (c *checker) mutable(x syntax.Expr, action string) {
 	if c.unsafe > 0 || c.mute > 0 || c.info == nil {
 		return
@@ -603,14 +649,14 @@ func (c *checker) mutable(x syntax.Expr, action string) {
 			o, _ := c.local(name)
 			if o == nil {
 				if g := c.lookupQuiet(name); g != nil && g.Kind == ConstObj {
-					c.errorf(t, "immutable", "cannot "+action+" constant `"+name+"`")
+					c.errorf(t, "immutable", "cannot "+strings.Replace(action, " it", " constant `"+name+"`", 1))
 				}
 				return
 			}
 			if o.Mut || o.Magic {
 				return
 			}
-			c.errorf(t, "immutable", "`"+name+"` is immutable: declare it with `mut` to "+action+" it")
+			c.errorf(t, "immutable", "`"+name+"` is immutable: declare it with `mut` to "+action)
 		}
 		return
 	}

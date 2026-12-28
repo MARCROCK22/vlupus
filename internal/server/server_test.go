@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -43,6 +44,12 @@ const patience = 10 * time.Second
 // start opens a session on the files of an archive.
 func start(t testing.TB, archive string, options map[string]any) *client {
 	t.Helper()
+	return startWith(t, archive, options, map[string]any{})
+}
+
+// startWith is start for an editor that can do more in its workspace.
+func startWith(t testing.TB, archive string, options, workspace map[string]any) *client {
+	t.Helper()
 	fromServer, toClient := io.Pipe()
 	fromClient, toServer := io.Pipe()
 	c := &client{
@@ -71,13 +78,15 @@ func start(t testing.TB, archive string, options map[string]any) *client {
 			t.Errorf("the server logged:\n%s", text)
 		}
 	})
+	workspace["didChangeWatchedFiles"] = map[string]any{"dynamicRegistration": true}
 	params := map[string]any{
 		"rootUri": uriOf(c.dir), "initializationOptions": options,
 		"capabilities": map[string]any{
-			"workspace": map[string]any{"didChangeWatchedFiles": map[string]any{"dynamicRegistration": true}},
+			"workspace": workspace,
 			"textDocument": map[string]any{
 				"completion":     map[string]any{"completionItem": map[string]any{"snippetSupport": true}},
 				"documentSymbol": map[string]any{"hierarchicalDocumentSymbolSupport": true},
+				"codeAction":     map[string]any{"codeActionLiteralSupport": map[string]any{"codeActionKind": map[string]any{"valueSet": []string{"quickfix"}}}},
 			},
 		},
 	}
@@ -689,8 +698,20 @@ func (c *client) rename(name, mark, to string) (map[string]string, error) {
 	if err := c.try("textDocument/rename", with(c.at(name, mark), "newName", to), &e); err != nil {
 		return nil, err
 	}
+	return c.after(&e), nil
+}
+
+// after returns the files that an edit changes, as they are then.
+func (c *client) after(e *lsp.WorkspaceEdit) map[string]string {
+	all := maps.Clone(e.Changes)
+	for _, d := range e.DocumentChanges {
+		if all == nil {
+			all = map[string][]lsp.TextEdit{}
+		}
+		all[d.TextDocument.URI] = d.Edits
+	}
 	out := map[string]string{}
-	for uri, edits := range e.Changes {
+	for uri, edits := range all {
 		path, _ := pathOf(uri)
 		rel, _ := filepath.Rel(c.dir, path)
 		rel = filepath.ToSlash(rel)
@@ -708,7 +729,79 @@ func (c *client) rename(name, mark, to string) (map[string]string, error) {
 		}
 		out[rel] = src
 	}
-	return out, nil
+	return out
+}
+
+func TestCodeActions(t *testing.T) {
+	const archive = `
+-- v.mod --
+Module { name: 'app' }
+-- main.v --
+module main
+
+import os
+import tools
+
+fn main() {
+	list := [1]
+	tools.add(list)
+	println(rand.int())
+}
+-- tools/tools.v --
+module tools
+
+pub fn add(list []int) {
+	list << 1
+}
+`
+	for _, versions := range []bool{false, true} {
+		c := startWith(t, archive, nil, map[string]any{"workspaceEdit": map[string]any{"documentChanges": versions}})
+		c.open("main.v")
+		c.open("tools/tools.v")
+		c.edit("main.v", "println(rand.int())", "println(rand.int() + 1)")
+		c.problems("main.v", "3: module `os` is imported but never used", "9: undefined name `rand`")
+		ask := func(name, mark string, context map[string]any) (list []lsp.CodeAction) {
+			p := c.at(name, mark)
+			p["range"] = lsp.Range{Start: p["position"].(lsp.Position), End: p["position"].(lsp.Position)}
+			delete(p, "position")
+			c.call("textDocument/codeAction", with(p, "context", context), &list)
+			return list
+		}
+		titles := func(list []lsp.CodeAction) (out []string) {
+			for _, a := range list {
+				out = append(out, a.Kind+": "+a.Title)
+			}
+			return out
+		}
+
+		got := ask("main.v", "println(ra|nd", map[string]any{"triggerKind": 2})
+		c.equal("at the cursor", titles(got), []string{"quickfix: Import `rand`"})
+		src := c.texts["main.v"]
+		c.equal("edit", c.after(got[0].Edit), map[string]string{"main.v": strings.Replace(src, "import tools\n", "import tools\nimport rand\n", 1)})
+		c.mu.Lock()
+		told := c.diags[c.uri("main.v")].Diagnostics
+		c.mu.Unlock()
+		c.equal("what it solves", got[0].Diagnostics, told[1:])
+		if !got[0].IsPreferred {
+			t.Error("the only import there can be is not preferred")
+		}
+		if d := got[0].Edit.DocumentChanges; versions && (len(d) != 1 || d[0].TextDocument.Version == nil || *d[0].TextDocument.Version != c.version) || !versions && d != nil {
+			t.Errorf("got the changes %+v", d)
+		}
+
+		c.equal("nothing wrong", titles(ask("main.v", "fn ma|in", map[string]any{"triggerKind": 2})), []string(nil))
+		c.equal("of another kind", titles(ask("main.v", "println(ra|nd", map[string]any{"only": []string{"refactor"}})), []string(nil))
+		got = ask("main.v", "fn ma|in", map[string]any{"only": []string{"source"}})
+		c.equal("source", titles(got), []string{"source.organizeImports: Organize imports"})
+		c.equal("organized", c.after(got[0].Edit), map[string]string{"main.v": strings.NewReplacer("import os\n", "", "import tools\n", "import tools\nimport rand\n").Replace(src)})
+
+		got = ask("tools/tools.v", "li|st << 1", map[string]any{"triggerKind": 1})
+		c.equal("several files", titles(got), []string{"quickfix: Declare `list` with `mut` (and 2 more changes)"})
+		c.equal("their edits", c.after(got[0].Edit), map[string]string{
+			"main.v":        strings.NewReplacer("list :=", "mut list :=", "add(list)", "add(mut list)").Replace(src),
+			"tools/tools.v": strings.Replace(c.texts["tools/tools.v"], "add(list", "add(mut list", 1),
+		})
+	}
 }
 
 func TestRename(t *testing.T) {

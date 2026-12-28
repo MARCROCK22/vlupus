@@ -187,7 +187,7 @@ func (c *checker) push(x *syntax.Binary, lt Type, arr *Array) {
 		}
 	}
 	rt := c.value(x.Y, want)
-	c.mutable(x.X, "append to")
+	c.mutable(x.X, "append to it")
 	if inner, isRes := rt.(*Result); isRes && !c.assignable(arr.Elem, rt) {
 		c.mustUnwrap(x.Y, inner)
 		return
@@ -379,7 +379,7 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 		}
 		lts[i] = c.lhs(l)
 		if s.Op != syntax.Define {
-			c.mutable(l, "assign to")
+			c.mutable(l, "assign to it")
 			c.immutableField(l)
 		}
 	}
@@ -475,6 +475,13 @@ func (c *checker) returnStmt(s *syntax.Return) {
 	}
 	for _, r := range s.Results {
 		t := c.exprValued(r, ret)
+		if p, ok := r.(*syntax.Postfix); ok && p.Op == syntax.Question && c.info != nil && len(c.tparams) == 0 {
+			if call, ok := p.X.(*syntax.Call); ok && isOption(c.option(ret)) {
+				if from := c.info.TypeOf(call); from != nil && isOption(c.option(from)) && c.assignable(ret, from) {
+					c.errorf(syntax.Span{P: int32(p.End() - 1), E: int32(p.End())}, "propagate", "`return "+calleeName(call)+"()` passes the option on without `?`")
+				}
+			}
+		}
 		if len(s.Results) == 1 {
 			c.assignReturn(r, ret, t)
 		}
@@ -553,7 +560,14 @@ func (c *checker) forIn(s *syntax.ForIn) {
 		if _, wrapped := unwrap(t); wrapped {
 			c.mustHandle(s.X, t)
 		}
-		switch u := deref(c.under(t)).(type) {
+		u := deref(c.under(t))
+		switch u.(type) {
+		case *Array, *Fixed, *Map:
+			if len(s.Vars) > 0 && s.Vars[len(s.Vars)-1].Mut {
+				c.mutableList(s.X)
+			}
+		}
+		switch u := u.(type) {
 		case *Array:
 			key, val, byRef = Int, u.Elem, c.pointsTo(s.X, t)
 		case *Fixed:
@@ -1007,7 +1021,7 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 		c.close(s)
 	}
 	if !hasElse && complete && !onType && !x.Comptime {
-		c.exhaustive(x, subject, seen, tested)
+		c.exhaustive(x, subject, seen, tested, valued)
 	}
 	if !valued {
 		return Void
@@ -1076,7 +1090,7 @@ func enumValues(conds []syntax.Expr) (names []string) {
 }
 
 // exhaustive reports the enum values or variants a match forgets.
-func (c *checker) exhaustive(x *syntax.Match, subject Type, seen map[string]bool, tested []Type) {
+func (c *checker) exhaustive(x *syntax.Match, subject Type, seen map[string]bool, tested []Type, valued bool) {
 	n, ok := subject.(*Named)
 	if !ok {
 		return
@@ -1100,14 +1114,14 @@ func (c *checker) exhaustive(x *syntax.Match, subject Type, seen map[string]bool
 		}
 		for _, f := range c.w.info(o).fields {
 			if !seen[f.Name] && possible(f.Name) {
-				missing = append(missing, "`."+f.Name+"`")
+				missing = append(missing, "."+f.Name)
 			}
 		}
 	case SumObj:
 		if names := c.w.info(o).names; len(names) > 0 {
 			for _, v := range names {
 				if !seen[v.Name] {
-					missing = append(missing, "`"+o.Name+"."+v.Name+"`")
+					missing = append(missing, c.fmt(named(o, nil))+"."+v.Name)
 				}
 			}
 			break
@@ -1135,7 +1149,7 @@ func (c *checker) exhaustive(x *syntax.Match, subject Type, seen map[string]bool
 						continue
 					}
 				}
-				missing = append(missing, "`"+c.fmt(v)+"`")
+				missing = append(missing, c.fmt(v))
 			}
 		}
 		walk(c.w.info(o).variants)
@@ -1145,9 +1159,12 @@ func (c *checker) exhaustive(x *syntax.Match, subject Type, seen map[string]bool
 	if len(missing) == 0 {
 		return
 	}
-	list := strings.Join(missing[:min(len(missing), 5)], ", ")
+	list := "`" + strings.Join(missing[:min(len(missing), 5)], "`, `") + "`"
 	if len(missing) > 5 {
 		list += " and " + strconv.Itoa(len(missing)-5) + " more"
+	}
+	if c.mute == 0 && c.info != nil {
+		c.info.Gaps = append(c.info.Gaps, Gap{x, missing, valued})
 	}
 	at := syntax.Span{P: int32(x.Pos()), E: int32(x.Pos()) + int32(len("match"))}
 	them := "them"

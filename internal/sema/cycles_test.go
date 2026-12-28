@@ -47,6 +47,28 @@ interface Jj {
 	Ii
 }
 
+interface Link {
+	next() Link
+	other(l Link) Chain
+}
+
+interface Chain {
+	next() Chain
+	link() Link
+}
+
+struct Ring {}
+
+fn (r Ring) next() Ring { return r }
+fn (r Ring) other(l Link) Rope { return Rope{} }
+
+struct Rope {}
+
+fn (r Rope) next() Rope { return r }
+fn (r Rope) link() Ring { return Ring{} }
+
+fn joined(l Link) Chain { return Rope{} }
+
 struct Gen[T] {
 	Gen[Gen[T]]
 	v T
@@ -109,8 +131,13 @@ fn main() {
 	if took := time.Since(start); took > time.Second {
 		t.Errorf("checking took %v", took)
 	}
+	asked := map[*sema.Object]bool{}
 	for _, d := range in.Uses {
 		if d.Obj != nil && d.Obj.Kind.IsType() {
+			if asked[d.Obj] {
+				continue
+			}
+			asked[d.Obj] = true
 			in.World.Members(in.Pkg, in.Unit, in.World.TypeOf(d.Obj))
 			for _, u := range in.Uses {
 				if u.Def && u.Obj != nil && u.Obj.Kind == sema.InterfaceObj {

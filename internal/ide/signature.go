@@ -38,7 +38,9 @@ func SignatureHelp(s *cache.Snapshot, path string, off int) *Signature {
 	if call.Obj != nil {
 		name = call.Obj.Name
 	}
-	b.WriteString("fn " + name + "(")
+	b.WriteString("fn ")
+	b.WriteString(name)
+	b.WriteByte('(')
 	for i, p := range call.Fn.Params {
 		if i > 0 {
 			b.WriteString(", ")
@@ -48,7 +50,8 @@ func SignatureHelp(s *cache.Snapshot, path string, off int) *Signature {
 			b.WriteString("mut ")
 		}
 		if p.Name != "" {
-			b.WriteString(p.Name + " ")
+			b.WriteString(p.Name)
+			b.WriteByte(' ')
 		}
 		if call.Fn.Variadic && i == len(call.Fn.Params)-1 {
 			b.WriteString("...")
@@ -65,7 +68,8 @@ func SignatureHelp(s *cache.Snapshot, path string, off int) *Signature {
 	}
 	b.WriteString(")")
 	if r := v.fmt(call.Fn.Ret); call.Fn.Ret != nil && r != "" {
-		b.WriteString(" " + r)
+		b.WriteByte(' ')
+		b.WriteString(r)
 	}
 	out.Label = b.String()
 

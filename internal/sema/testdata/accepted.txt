@@ -1016,3 +1016,123 @@ const late = check()!
 fn main() {
 	println(before())
 }
+-- mut_part.v --
+struct B {
+mut:
+	v int
+}
+
+struct A {
+	b B
+mut:
+	l []int
+}
+
+struct Count {
+mut:
+	n int
+}
+
+fn (mut c Count) next() ?int {
+	if c.n > 3 {
+		return none
+	}
+	c.n++
+	return c.n
+}
+
+fn f(mut a []int) {
+	a << 1
+}
+
+fn fb(mut b B) {
+	b.v = 2
+}
+
+fn list() []B {
+	return [B{}]
+}
+
+fn main() {
+	a := A{}
+	f(mut a.l)
+	fb(mut a.b)
+	k := [A{}]
+	f(mut k[0].l)
+	for mut b in list() {
+		b.v = 1
+	}
+	it := Count{}
+	for mut x in it {
+		println(x)
+	}
+	nested := [[B{}]]
+	for mut b in nested[0] {
+		b.v = 1
+	}
+	fixed := [1, 2, 3]!
+	for mut v in (fixed[1..])[..1] {
+		v = 8
+	}
+}
+-- captures.v --
+struct Counter {
+mut:
+	n int
+}
+
+fn (mut c Counter) work(mut list []int) {
+	f := fn [mut c] () {
+		c.n++
+	}
+	f()
+	g := fn [list] () {
+		h := fn [list] () {
+			println(list)
+		}
+		h()
+	}
+	g()
+}
+
+fn main() {
+	mut c := Counter{}
+	mut list := [1]
+	shared all := [1]
+	c.work(mut list)
+	f := fn [mut list, shared all] () {
+		list << 1
+		lock all {
+			all << 1
+		}
+	}
+	f()
+	for mut n in list {
+		h := fn [mut n] () {
+			n++
+		}
+		h()
+	}
+	println(c)
+}
+-- mut_arguments.v --
+struct Node {
+mut:
+	kids []Node
+	next &Node = unsafe { nil }
+}
+
+fn grow(mut n Node) {
+	n.kids << Node{}
+}
+
+fn main() {
+	mut n := Node{}
+	grow(mut n)
+	grow(mut n.kids[0])
+	mut p := &n
+	grow(mut p)
+	mut all := [&n]
+	grow(mut all[0])
+	println(n.kids.len)
+}

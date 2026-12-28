@@ -527,7 +527,8 @@ func format(b *strings.Builder, t Type, from string) {
 		}
 	case *Named:
 		if t.Pkg != from && t.Mod != "" && t.Mod != "builtin" {
-			b.WriteString(t.Mod + ".")
+			b.WriteString(t.Mod)
+			b.WriteByte('.')
 		}
 		b.WriteString(t.Name)
 		if len(t.Args) > 0 {
@@ -618,7 +619,8 @@ func (f *Fn) ParamString(i int, from string) string {
 		b.WriteString("mut ")
 	}
 	if p.Name != "" {
-		b.WriteString(p.Name + " ")
+		b.WriteString(p.Name)
+		b.WriteByte(' ')
 	}
 	if f.Variadic && i == len(f.Params)-1 {
 		b.WriteString("...")

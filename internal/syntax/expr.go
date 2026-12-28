@@ -432,7 +432,7 @@ func (p *parser) unary() Expr {
 			return p.typeExpr(p.typ())
 		}
 		if k == Amp || k == AndAnd {
-			if c := p.pointerCast(start); c != nil {
+			if c := p.pointerCast(); c != nil {
 				return c
 			}
 		}
@@ -562,7 +562,7 @@ func (p *parser) unary() Expr {
 
 // pointerCast parses the rest of &T(x), a cast to a pointer that an index or a
 // field may follow. It returns nil, and reads nothing, if that is not what it is.
-func (p *parser) pointerCast(start int32) Expr {
+func (p *parser) pointerCast() Expr {
 	n := 0
 	for n < 8 && (p.peek(n).Kind == Amp || p.peek(n).Kind == AndAnd) {
 		n++
