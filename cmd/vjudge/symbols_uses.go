@@ -122,7 +122,7 @@ func (j *uses) file(f *listed, list []answer) {
 		from := j.files[filepath.Join(j.c.root, a.def)]
 		kind := j.kinds[a.def][a.at]
 		named := kind != "" && from.text(from.one(a.at)) == a.name
-		if i+1 < len(list) && list[i+1].def == a.def && list[i+1].at == a.at && f.src[a.off+len(a.name):list[i+1].off] == "." { // V tells of the member that follows
+		if i+1 < len(list) && list[i+1].def == a.def && list[i+1].at == a.at && list[i+1].name != a.name && f.src[a.off+len(a.name):list[i+1].off] == "." { // V tells of the member that follows
 			if a.name == "C" || a.name == "JS" {
 				j.r.skip("without a color: types of the language, C and JS", 1)
 				continue
@@ -187,13 +187,21 @@ func (j *uses) highlights(f *listed, tree *syntax.File, same map[declares][]int,
 				if ok = ok && found; !found {
 					j.bad("highlights: none for one in "+within(tree, w), where, "%s: %d", d.name, w)
 				} else if def != (d.path == path && d.at == w) {
-					j.bad("highlights: declares it or not", where, "%s: %d", d.name, w)
+					group := "highlights: declares it or not"
+					if j.embeds(d) {
+						group = "highlights: a struct and what embeds it"
+					}
+					j.bad(group, where, "%s: %d", d.name, w)
 				}
 			}
 			for g := range got {
 				if x, known := of[g]; known {
 					ok = false
-					j.bad("highlights: one of something else in "+within(tree, g), where, "%s: %d is of %s:%d", d.name, g, x.path, x.at)
+					group := "highlights: one of something else in " + within(tree, g)
+					if x.name == d.name && (j.embeds(d) || j.embeds(x)) {
+						group = "highlights: a struct and what embeds it"
+					}
+					j.bad(group, where, "%s: %d is of %s:%d", d.name, g, x.path, x.at)
 				} else {
 					more++
 				}
@@ -207,6 +215,8 @@ func (j *uses) highlights(f *listed, tree *syntax.File, same map[declares][]int,
 	j.highlighted(f, same)
 	j.r.skip("highlighted, and V does not lead there", more)
 }
+
+func (j *uses) embeds(d declares) bool { return j.kinds[d.path][d.at] == "embed" }
 
 // highlighted asks the server about the name that a file uses most, for the places that it
 // counts as the protocol does.

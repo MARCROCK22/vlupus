@@ -23,6 +23,14 @@ func init() {
 		if err != nil {
 			return err
 		}
+		mine := map[string]bool{}
+		for _, p := range c.files {
+			mine[c.rel(p)] = true
+		}
+		said, err := answers(func(path string) bool { return mine[path] })
+		if err != nil {
+			return err
+		}
 		s, err := newSession(c.root, nil)
 		if err != nil {
 			return err
@@ -35,7 +43,7 @@ func init() {
 				return
 			}
 			f.names = names[path].names
-			j.colors(s, f)
+			j.colors(s, f, said[c.rel(path)])
 		})
 		return nil
 	}
@@ -78,7 +86,7 @@ func (f *listed) declared() map[int]string {
 			if at := d.name.to; at < len(f.src) && f.src[at] == '[' && colorOf[d.kind] != "variable" && colorOf[d.kind] != "property" {
 				for n := at + 1; n < f.balanced(at); n++ { // [T, U Foo]
 					name := f.one(n)
-					if name.to > n {
+					if name.to > n && f.src[n] != '\'' && !f.again(d, name) { // nor a lifetime
 						out[n] = "param"
 					}
 					more := strings.IndexByte(f.src[name.to:f.balanced(at)], ',')
@@ -96,6 +104,13 @@ func (f *listed) declared() map[int]string {
 	}
 	add(f.decls)
 	return out
+}
+
+// again reports whether a parameter of a generic method is one that its receiver has, as in
+// `fn (l List[T]) add[T](x T)`.
+func (f *listed) again(d *decl, n span) bool {
+	at := strings.LastIndexByte(f.src[:d.name.from], '(')
+	return d.kind == "method" && regexp.MustCompile(`\[(.*\W)?`+f.text(n)+`\W`).MatchString(f.src[at:d.name.from])
 }
 
 // color is what a name is painted with, as the server tells it.
@@ -127,7 +142,11 @@ func (j *judge) painted(s *session, f *listed) map[lsp.Position]color {
 	return got
 }
 
-func (j *judge) colors(s *session, f *listed) {
+func (j *judge) colors(s *session, f *listed, said []answer) {
+	lost := map[int]bool{} // the names that V does not find
+	for _, a := range said {
+		lost[a.off] = a.def == ""
+	}
 	got := j.painted(s, f)
 	declared := f.declared()
 	tree := syntax.Parse(f.src)
@@ -156,6 +175,10 @@ func (j *judge) colors(s *session, f *listed) {
 			j.r.bad("colors: none for the declaration of "+kind, j.at(f, at), "%s", f.text(n.span))
 		case !ok && f.plain(n.span, around) != "":
 			j.r.skip("without a color: "+f.plain(n.span, around), 1)
+		case !ok && said == nil:
+			j.r.skip("without a color, in a file that V does not check", 1)
+		case !ok && lost[n.from]:
+			j.r.skip("without a color, and V does not know what declares it", 1)
 		case !ok:
 			j.r.bad("colors: none for a name in "+around, j.at(f, at), "%s", f.text(n.span))
 		case x.length != f.position(n.to).Character-at.Character:
@@ -193,6 +216,8 @@ func (f *listed) plain(n span, around string) string {
 		return "types of the language, C and JS"
 	case name == "_":
 		return "_, which names nothing"
+	case name == "implements" && around == "StructDecl", name == "module" && around == "ModuleDecl":
+		return "words of the language that V takes for names"
 	case strings.HasPrefix(name, "@") && strings.ToUpper(name) == name:
 		return "values of the compiler, such as @FILE"
 	case strings.HasSuffix(before, "$"):
@@ -205,6 +230,8 @@ func (f *listed) plain(n span, around string) string {
 		return "words of assembly and SQL"
 	case strings.HasPrefix(around, "Ident in ModuleDecl"), strings.HasPrefix(around, "Ident in ImportDecl"):
 		return "paths of modules"
+	case strings.HasPrefix(around, "FnDecl") && strings.HasSuffix(before, "."): // JS.Array.prototype.at
+		return "paths of names of JS"
 	case strings.HasSuffix(before, "C."), strings.HasSuffix(before, "JS."):
 		return "names of C and JS that vlupus does not find: names tells who is right"
 	}

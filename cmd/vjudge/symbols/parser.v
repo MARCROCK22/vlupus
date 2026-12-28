@@ -236,7 +236,7 @@ pub fn judge_names(path string, prefs &pref.Preferences) {
 	mut idents := map[int]bool{} // a keyword can be one
 	for i in 0 .. p.a.nodes.len {
 		node := p.a.node(flat.NodeId(i))
-		if node.kind in [.ident, .field_init] {
+		if node.kind in [.ident, .field_init] && int(node.pos.offset) > 0 {
 			idents[int(node.pos.offset)] = true
 		}
 	}
@@ -296,11 +296,15 @@ fn (p &Parser) judge_locals(mut methods map[int]bool, mut types map[int]string) 
 					at += 4
 				}
 				if node.op != .dot && node.value_text() !in ['', '_']
-					&& p.s.src[at..].starts_with(node.value_text()) {
+					&& p.s.src[at..].starts_with(node.value_text())
+					&& !p.s.src[at + node.value_text().len..].trim_left(' ').starts_with(')') { // the type
 					declared[at] = 'parameter'
 				}
 			}
 			.struct_decl, .interface_decl {
+				if p.a.contextual_anon_struct_types[flat.source_type_id(node.value_text())] {
+					continue // it is made from the arguments of a call
+				}
 				if node.kind == .interface_decl {
 					types[int(node.pos.offset)] = 'interface'
 				} else if p.s.src[int(node.pos.offset)..].starts_with('struct') {
@@ -342,7 +346,9 @@ fn (p &Parser) judge_locals(mut methods map[int]bool, mut types map[int]string) 
 				for p.s.src[at] == ` ` {
 					at++
 				}
-				declared[at] = 'variable'
+				if p.s.src[at] != `_` {
+					declared[at] = 'variable'
+				}
 			}
 			.fn_decl, .c_fn_decl {
 				if node.children_count > 0 && p.a.child_node(node, 0).kind == .param
@@ -379,7 +385,8 @@ fn (p &Parser) judge_locals(mut methods map[int]bool, mut types map[int]string) 
 			else {}
 		}
 		for id in ids {
-			if int(id) >= 0 && p.a.node(id).kind == .ident && p.a.node(id).value_text() != '_' {
+			if int(id) >= 0 && p.a.node(id).kind == .ident && p.a.node(id).value_text() != '_'
+				&& !p.s.src[int(p.a.node(id).pos.offset)].is_digit() {
 				declared[int(p.a.node(id).pos.offset)] = kind
 			}
 		}
