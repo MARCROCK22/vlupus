@@ -1,0 +1,54 @@
+package ide_test
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/MARCROCK22/vlupus/internal/cache"
+	"github.com/MARCROCK22/vlupus/internal/ide"
+	"github.com/MARCROCK22/vlupus/internal/vtest"
+)
+
+// TestTypeDefinition asks where the type of each name after a mark is declared.
+func TestTypeDefinition(t *testing.T) {
+	src := `struct Foo {
+	next ?fn () &Foo
+}
+
+fn makes() fn (int) !Foo {
+	return fn (n int) !Foo {
+		return Foo{}
+	}
+}
+
+fn main() {
+	list := [/*Foo*/makes()]
+	foo := Foo{}
+	println(foo./*Foo*/next)
+	println(/*Foo*/foo)
+	/*string*/text := 'text'
+	println(/*string*/string(text))
+	println(/*map*/map[string]int{})
+	/**/number := list.len
+	println(number)
+}
+`
+	path := filepath.Join(vtest.Write(t, "-- main.v --\n"+src), "main.v")
+	s := cache.New(vtest.Config())
+	for rest := src; ; {
+		_, after, ok := strings.Cut(rest, "/*")
+		if !ok {
+			break
+		}
+		want, name, _ := strings.Cut(after, "*/")
+		rest = name
+		got := ""
+		if l := ide.TypeDefinition(s, path, len(src)-len(name)); len(l) > 0 {
+			got = l[0].Span.Text(l[0].File.Text())
+		}
+		if got != want {
+			t.Errorf("the type of %.10q is %q, not %q", name, got, want)
+		}
+	}
+}

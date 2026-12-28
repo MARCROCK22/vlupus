@@ -196,6 +196,11 @@ func TypeDefinition(s *cache.Snapshot, path string, off int) []Location {
 	}
 	u := v.in.UseAt(off)
 	if u == nil || u.Obj == nil {
+		if name, _ := v.basic(off); name != "" { // string and map
+			if l, ok := locate(s, v.in.World.Builtin.Lookup(name)); ok {
+				return []Location{l}
+			}
+		}
 		return nil
 	}
 	o := u.Obj
@@ -204,7 +209,7 @@ func TypeDefinition(s *cache.Snapshot, path string, off int) []Location {
 		if t == nil {
 			t = v.in.World.TypeOf(o)
 		}
-		if f, ok := t.(*sema.Fn); ok && f != nil {
+		for f, ok := sema.Strip(t).(*sema.Fn); ok && f != nil; f, ok = sema.Strip(t).(*sema.Fn) {
 			t = f.Ret
 		}
 		o = v.in.World.DeclOf(v.in.Pkg, t)
