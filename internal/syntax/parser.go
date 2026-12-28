@@ -702,6 +702,15 @@ func (p *parser) file(f *File) {
 		before := p.i
 		p.decl = p.i
 		d := p.topLevel()
+		if x, ok := d.(*ExprStmt); ok && !p.nl() && (f.Module == nil || f.Module.Name.Name == "main") {
+			id, _ := x.X.(*Ident)
+			switch k, n := p.k(), p.peek(1).Kind; k {
+			case KwConst, KwGlobal, KwFn, KwStruct, KwEnum, KwInterface:
+				if id != nil && (n == Name || n == Dot) {
+					p.errorAt(id.P, id.E, "unexpected `"+id.Name+"` before a declaration")
+				}
+			}
+		}
 		p.apart()
 		f.Decls = append(f.Decls, d)
 		switch d := d.(type) {
@@ -805,19 +814,8 @@ func (p *parser) whole(f *File) {
 			p.errorAt(int32(d.Pos()), min(int32(d.End()), int32(lineEnd(p.src, d.Pos()))), "this file has a function `main`, which its statements belong in")
 		case name == nil:
 			script = script || alone(p.src, f.Decls, i)
-			if x, ok := d.(*ExprStmt); ok && !script && i+1 < len(f.Decls) && isDecl(f.Decls[i+1]) && !strings.ContainsAny(p.src[x.End():f.Decls[i+1].Pos()], "\n;") {
-				p.errorAt(int32(x.Pos()), int32(x.End()), "unexpected `"+x.Text(p.src)+"` before a declaration")
-			}
 		}
 	}
-}
-
-func isDecl(s Stmt) bool {
-	switch s.(type) {
-	case *ConstDecl, *GlobalDecl, *FnDecl, *StructDecl, *InterfaceDecl, *EnumDecl, *TypeDecl:
-		return true
-	}
-	return false
 }
 
 // alone reports whether a statement does not share its line with the one before or after
@@ -2630,7 +2628,7 @@ func (p *parser) anyStmt() Stmt {
 			switch p.k() {
 			case Semi, RBrace, EOF, KwReturn, KwBreak, KwContinue, DotDot:
 			default:
-				if !p.nl() {
+				if !p.nl() && p.toks[p.i-1].Kind != DotDot { // V takes any mark for the end of a range
 					p.unexpected("`,`")
 				}
 			}
