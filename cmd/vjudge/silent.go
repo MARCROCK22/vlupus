@@ -41,7 +41,10 @@ func (n *namesOf) silent(a answer, ours spot, bad func(string)) {
 	n.elsewhere = false
 	could, sure := n.meant(path, a.name)
 	is := slices.ContainsFunc(could, func(d declared) bool { return d.spot == ours })
+	brings := brings(path, a.name)
 	switch around, words := n.around(a.off), n.unread(path, a); {
+	case ours.path != "" && brings >= 0 && ours == spot{n.rel, brings}:
+		n.r.ok(n.quiet+": it, err and the like, which lead to what brings them", 1)
 	case ours.path != "" && is && (sure || len(could) == 1):
 		n.r.ok(n.quiet+": the only declaration that it could be", 1)
 	case ours.path != "" && !is && magic[a.name]:
@@ -76,6 +79,48 @@ func (n *namesOf) silent(a answer, ours spot, bad func(string)) {
 		n.skip("neither knows what the name before it is: "+around, a)
 	}
 }
+
+// brings returns where the innermost thing is that gives a meaning to it, index, a, b or err
+// at the end of path: the method of a list, `init:` or the block for an error. It is -1 if
+// there is none.
+func brings(path []syntax.Node, name string) int {
+	for i := len(path) - 2; i > 0; i-- {
+		switch p := path[i].(type) {
+		case *syntax.OrExpr:
+			if name == "err" && path[i+1] == syntax.Node(p.Body) {
+				return p.Body.Pos()
+			}
+		case *syntax.IfBranch:
+			x, ok := path[i-1].(*syntax.If)
+			at := 0
+			if ok {
+				at = slices.Index(x.Branches, p)
+			}
+			if name != "err" || at == 0 || path[i+1] != syntax.Node(p.Body) {
+				continue
+			}
+			if _, ok := x.Branches[at-1].Cond.(*syntax.Guard); ok {
+				return p.Body.Pos()
+			}
+		case *syntax.Arg:
+			call, _ := path[i-1].(*syntax.Call)
+			if p.Name != nil && p.Name.Name == "init" && (name == "index" || name == "it") {
+				return p.Name.Pos()
+			} else if call == nil {
+				continue
+			}
+			sel, ok := call.Fn.(*syntax.Selector)
+			sorts := ok && strings.HasPrefix(sel.Sel.Name, "sort")
+			if sorts && (name == "a" || name == "b") || ok && !sorts && name == "it" && overAll[sel.Sel.Name] {
+				return sel.Sel.Pos()
+			}
+		}
+	}
+	return -1
+}
+
+// overAll has the methods of lists that take an expression about `it`.
+var overAll = map[string]bool{"filter": true, "map": true, "any": true, "all": true, "count": true}
 
 // unread tells the language of a word that could be a name of V, if it is not V.
 func (n *namesOf) unread(path []syntax.Node, a answer) string {
@@ -428,15 +473,22 @@ func (n *namesOf) typeOf(x syntax.Expr) typed {
 		if strings.HasPrefix(t.text, "fn ") {
 			_, t = t.signature()
 		}
+		if sel, ok := x.Fn.(*syntax.Selector); ok && t.text == "array" { // list.reverse()
+			return n.typeOf(sel.X)
+		}
 		return t // of a cast if it is not a function
 	case *syntax.Index:
 		t := n.typeOf(x.X)
 		if len(x.Args) == 1 {
-			if _, part := x.Args[0].(*syntax.Range); part || strings.HasPrefix(t.text, "fn ") {
+			if _, part := x.Args[0].(*syntax.Range); part && strings.HasPrefix(t.text, "[") {
+				return typed{"[]" + t.item().text, t.file}
+			} else if part || strings.HasPrefix(t.text, "fn ") {
 				return t
 			}
 		}
 		return t.item()
+	case *syntax.PrefixType, *syntax.ArrayType, *syntax.MapType: // of a cast
+		return n.written(x)
 	case *syntax.StructLit:
 		return n.written(x.Type)
 	case *syntax.AsExpr:

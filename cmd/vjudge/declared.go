@@ -113,7 +113,7 @@ func declaredIn(f *syntax.File, path string) map[string][]declared {
 		case *syntax.ConstSpec:
 			add(n.Name, declared{kind: "value", lang: n.Lang, typ: text(n.Type), value: n.Value})
 		case *syntax.GlobalSpec:
-			add(n.Name, declared{kind: "value", lang: n.Lang, typ: text(n.Type)})
+			add(n.Name, declared{kind: "value", lang: n.Lang, typ: text(n.Type), value: n.Value})
 		case *syntax.StructDecl:
 			ups := fields(n.Fields, n.Lang, nameOf(n.Name))
 			add(n.Name, declared{kind: "type", lang: n.Lang, ups: ups})
