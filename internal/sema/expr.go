@@ -433,7 +433,15 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 			return m.Type, &m
 		}
 		if n, ok := t.T.(*Named); ok && f == absent && !c.memberElsewhere(n, name) {
-			c.errorf(x.Sel, "enum-value", "enum `"+c.fmt(t.T)+"` has no value `"+name+"`")
+			o := c.w.decl(c.pkg, n)
+			switch {
+			case o.Kind == EnumObj:
+				c.errorf(x.Sel, "enum-value", "enum `"+c.fmt(t.T)+"` has no value `"+name+"`")
+			case len(c.w.info(o).names) > 0:
+				c.errorf(x.Sel, "no-member", "`"+c.fmt(t.T)+"` has no variant `"+name+"`")
+			case call:
+				c.errorf(x.Sel, "no-member", "`"+c.fmt(t.T)+"` has no static function `"+name+"`")
+			}
 		}
 		if name == "name" {
 			if _, generic := t.T.(*TypeParam); generic {

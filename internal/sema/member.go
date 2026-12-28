@@ -572,8 +572,12 @@ func (e *env) static(t Type, name string) (Member, found) {
 		if _, same := u.(*Named); same {
 			return e.static(u, name)
 		}
+		return Member{}, unsure
 	}
-	return Member{}, unsure
+	if o.Lang != "" || name == "from" || name == "zero" {
+		return Member{}, unsure
+	}
+	return Member{}, absent
 }
 
 // Members lists the fields and methods of a value of type t for code in pkg.

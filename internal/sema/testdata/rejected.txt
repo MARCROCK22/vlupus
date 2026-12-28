@@ -1081,6 +1081,23 @@ fn main() {
 	mut b := Aa{}
 	println(u8(b)) // ERROR a struct such as `Aa` cannot be cast to `u8`
 }
+-- static_missing.v --
+struct Aa {
+	x int
+}
+
+fn Aa.new() Aa {
+	return Aa{}
+}
+
+type Tree = Leaf(int) | Nil
+
+fn main() {
+	println(Aa.new())
+	println(Aa.nothing()) // ERROR `Aa` has no static function `nothing`
+	println(Tree.Leaf(1))
+	println(Tree.Nothing(1)) // ERROR `Tree` has no variant `Nothing`
+}
 -- conversion_count.v --
 type Any = int | string
 
