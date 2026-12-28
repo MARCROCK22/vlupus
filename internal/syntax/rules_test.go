@@ -66,6 +66,10 @@ var (
 		"fn f(«a» ...int,) {}\n",
 		"type Foo = fn («mut ...string»)\n",
 		"fn f()«[»\n",
+		"fn f(a int «=» 2, b int) int {\n\treturn a\n}\n", "interface Foo {\n\tf(a int «=» 2) int\n}\n", "type Foo = fn (a int «=» 2, b int) int\n",
+		"fn f() ?string «|» int {\n}\n", "fn f() (string, int) «|» string {\n}\n", "fn f(a string «|» int) {}\n", "interface Foo {\n\ta string«|»int\n}\n",
+		"module main «os»\nfn main() {}\n", "fn (a Foo) «Foo».new() Foo {\n\treturn a\n}\n", "fn f[T](a T) «[T]» {\n\treturn a\n}\n",
+		"struct Foo {\n\t«c».close int\n}\n", "struct Foo {\n«#line 1 \"a\"»\n\ta int\n}\n", "«$»fn f() {}\n", "«$»",
 		"fn f(1 a «b») {}\n",
 		"fn f(«A» int) {}\n", "fn f(a, «B» Foo)\n", "fn (a A) + («B» A) A {\n}\n",
 		"import a «b»\n", "import a.b as c«,» d\n", "import a { b } «c»\nimport d\n",
@@ -138,6 +142,8 @@ var (
 		"«`\\\n`»",
 		"a\nb(«d» 'e')", "[«a» 'b']", "a\nassert «b» 'c'", "«a» r'b'", "«module» 'a'",
 		"a\nassert b «c»", "a\nassert (b)«)»", "a\nassert b «{» c() }",
+		"Foo{\n\t.a«:» 'b'\n}", "map{'a'«:» 1}", "map[u8][«u8»]{}", "fn (a int) «'b'» + c", "{if a != '' {b == c}«,» if d {e >= f}}\ndynamic_where := 1",
+		"a\n«go» := 1",
 		"a\nb = c «=» d", "a «:=» b", "a\nb()«)»",
 	}
 )

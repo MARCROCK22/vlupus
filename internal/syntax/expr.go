@@ -363,7 +363,13 @@ func (p *parser) structLit(typ Expr) Expr {
 				a.Span = p.span(a.Name.P)
 				s.Fields = append(s.Fields, a)
 			} else {
-				s.Fields = append(s.Fields, p.arg())
+				a := p.arg()
+				s.Fields = append(s.Fields, a)
+				if _, isMap := typ.(*MapType); p.k() == Colon && !p.nl() && a.Name == nil && !s.Fields[0].Spread && !isMap {
+					p.unexpected("`,`")
+					p.next()
+					p.expr(precLowest)
+				}
 			}
 			p.comma()
 			if s.Fields[len(s.Fields)-1].Spread && p.k() == Comma {
@@ -873,9 +879,6 @@ func (p *parser) anyUnary() Expr {
 		return p.ident()
 	}
 	t := p.tok()
-	if t.Kind == Hash && strings.HasPrefix(p.text(t), "#line") {
-		p.errorAt(t.Pos, t.End, "`#line` goes between statements")
-	}
 	if p.isEmpty() {
 		if t.Kind == RParen && p.inCall && p.casts > 0 { // that of the cast
 			p.casts--
@@ -1015,7 +1018,15 @@ func (p *parser) nameExpr() Expr {
 	switch p.text(t) {
 	case "map":
 		if n.Kind == LBrack && attached {
-			return p.typeExpr(p.typ())
+			x := p.typ()
+			if m, ok := x.(*MapType); ok && p.k() == LBrace && !p.nl() {
+				if a, ok := m.Val.(*ArrayType); ok && name(a.Len) != nil {
+					if _, missing := a.Elem.(*BadExpr); missing { // map[string][Foo]{}
+						p.errorAt(int32(a.Len.Pos()), int32(a.Len.End()), "a map has only one type of key: `map[Key]Value{}`")
+					}
+				}
+			}
+			return p.typeExpr(x)
 		}
 	case "chan":
 		if n.Kind == Not && !n.NL && !attached && p.startsTypeAt(2) && p.peek(2).Pos == n.End {
@@ -1328,7 +1339,7 @@ func (p *parser) mapLit() Expr {
 			p.comma()
 		})
 	})
-	if m.Orm && len(p.errs) > errs && strings.Contains(p.src, "dynamic") { // V only keeps the words in it
+	if m.Orm && len(p.errs) > errs && strings.Contains(p.src, "dynamic") && strings.Contains(p.src, "sql") { // V only keeps the words in it
 		p.errs = p.errs[:errs]
 		p.loose = append(p.loose, Error{Pos: start, End: p.prevEnd()})
 	}
@@ -1409,6 +1420,10 @@ func (p *parser) fnLit() Expr {
 	}
 	f.Params = p.params(false, false, false)
 	f.Ret = p.result()
+	p.inlineSum(f.Ret)
+	if k := p.k(); f.Ret == nil && !p.nl() && (k == String || k == Number || k == Rune) {
+		p.unexpected("the type that the function returns, or its body")
+	}
 	if p.k() == LBrace && !p.nl() {
 		p.checkParams(f.Params, "")
 		defers := p.defers

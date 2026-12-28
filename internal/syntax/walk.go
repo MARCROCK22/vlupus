@@ -158,8 +158,8 @@ func Children(n Node, f func(Node)) {
 	case *Defer:
 		one(n.Body, f)
 	case *Asm:
-		each(n.Args, f)
 		each(n.Names, f)
+		each(n.Args, f)
 	case *Assert:
 		node(n.X, f)
 		node(n.Msg, f)

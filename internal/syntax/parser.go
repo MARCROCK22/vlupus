@@ -155,8 +155,12 @@ func (p *parser) forgive() {
 	p.loose = append(p.loose, Error{Pos: from, End: to})
 }
 
-// skip leaves out a token as V does, which says nothing.
+// skip leaves out a token as V does, which says nothing, but of a `#line` that is not between
+// statements.
 func (p *parser) skip() {
+	if t := p.tok(); t.Kind == Hash && strings.HasPrefix(p.text(t), "#line") {
+		p.errorAt(t.Pos, t.End, "`#line` goes between statements")
+	}
 	p.forgive()
 	p.next()
 }
@@ -847,6 +851,9 @@ func (p *parser) topLevel() Stmt {
 					p.next()
 					p.got(Name)
 				}
+			} else if t := p.tok(); t.Kind == Name && !t.NL {
+				p.errorAt(t.Pos, t.End, "a file is only of one module")
+				p.next()
 			}
 			for _, a := range attrs {
 				p.generated = p.generated || p.src[a.P:a.E] == "@[generated]"
@@ -874,6 +881,14 @@ func (p *parser) topLevel() Stmt {
 		d.Comptime = comptime
 		return d
 	case Dollar:
+		if n := p.peek(1).Kind; n == EOF || n == KwFn {
+			t := p.next()
+			p.errorAt(t.Pos, t.End, "expected `if` or `match` after `$`")
+			if n == KwFn {
+				return p.fnDecl(start, attrs, pub)
+			}
+			return &BadStmt{stmtNode{p.span(start)}}
+		}
 		if p.peek(1).Kind == KwIf {
 			x := p.ifExpr(true, p.declBlock)
 			return &ComptimeIfDecl{stmtNode{x.Span}, x}
@@ -1388,6 +1403,7 @@ func (p *parser) fields(isInterface, loose bool) (fields []*Field, methods []*Fn
 			var x Expr = p.missingExpr()
 			if !p.nl() {
 				x = p.typ()
+				p.inlineSum(x)
 			}
 			attrs = append(slices.Clip(attrs), p.fieldAttrs()...)
 			for _, f := range fields[first:] {
@@ -1413,6 +1429,7 @@ func (p *parser) fields(isInterface, loose bool) (fields []*Field, methods []*Fn
 				p.inField = true
 				f.Type = p.typ()
 				p.inField = false
+				p.inlineSum(f.Type)
 			}
 			late = true
 		case named && (n.Kind == Assign || n.Kind == AttrOpen) && !n.NL:
@@ -1435,6 +1452,9 @@ func (p *parser) fields(isInterface, loose bool) (fields []*Field, methods []*Fn
 			f.Type = p.missingExpr()
 		case named:
 			f.Type = p.typ()
+			if s, ok := f.Type.(*Selector); ok && !loose && !isInterface && s.Sel.Name != "" && s.Sel.Name[0] >= 'a' && s.Sel.Name[0] <= 'z' {
+				p.errorAt(int32(s.X.Pos()), int32(s.X.End()), "expected the name of a field, or a type to embed")
+			}
 			if x, ok := f.Type.(*Ident); ok && !isTypeName(x.Name) && !p.generated {
 				// `count` alone: the type has not been typed yet. V takes it for an embedded
 				// type, and does not look for it.
@@ -1787,6 +1807,9 @@ func (p *parser) fnDecl(start int32, attrs []*Attr, pub bool) *FnDecl {
 		d.Name = p.fnName()
 		d.Lang = p.lang(&d.Name)
 		if d.Lang == "" && p.k() == Dot { // fn Type.name()
+			if d.Receiver != nil && d.Name.Name != "" {
+				p.errorAt(d.Name.P, d.Name.E, "a function that is called on a type has no receiver")
+			}
 			p.next()
 			d.Static = d.Name
 			d.Name = p.name("function name")
@@ -1801,6 +1824,12 @@ func (p *parser) fnDecl(start int32, attrs []*Attr, pub bool) *FnDecl {
 	for _, a := range d.Attrs {
 		if s, ok := strings.CutPrefix(p.src[a.P:a.E], "@[export"); ok && s != "" && !isIdent(s[0]) && (d.Lang != "" || len(d.TypeParams) > 0) {
 			p.errorAt(a.P, a.E, "only a function of V without type parameters can be exported")
+		}
+	}
+	if a, ok := d.Ret.(*ArrayType); ok {
+		id, named := a.Len.(*Ident)
+		if _, missing := a.Elem.(*BadExpr); missing && named && slices.ContainsFunc(d.TypeParams, func(t *Ident) bool { return t.Name == id.Name }) {
+			p.errorAt(a.P, a.E, "a type parameter goes without brackets here: `"+id.Name+"`")
 		}
 	}
 	for t := d.Ret; t != nil; {
@@ -1936,7 +1965,9 @@ func (p *parser) signature(d *FnDecl, method bool) {
 	if p.k() == LBrack && !p.nl() && p.peek(1).NL && !p.typeAfterBrackets(0) {
 		p.unexpected("`{`")
 	}
-	d.Ret = p.result()
+	if d.Ret = p.result(); !method {
+		p.inlineSum(d.Ret)
+	}
 }
 
 // closesParams reports whether what comes next are parameters without their `(`, which V
@@ -1971,6 +2002,17 @@ func (p *parser) beforeParams() (n int) {
 		case t.Kind == LParen && n == 0:
 			n = j
 		}
+	}
+}
+
+// inlineSum refuses the other types of `A | B` after the first one, where V only takes one.
+func (p *parser) inlineSum(first Expr) {
+	if p.k() != Pipe || p.nl() || first == nil {
+		return
+	}
+	p.errorAt(p.pos(), p.tok().End, "several types go in one of their own: `type Name = A | B`")
+	for p.got(Pipe) {
+		p.typ()
 	}
 }
 
@@ -2034,8 +2076,29 @@ func (p *parser) params(named, isType, decl bool) (out []*Param) {
 			}
 			q := p.param(isType, decl)
 			out = append(out, q)
-			if !p.got(Comma) && p.k() == Name && !p.nl() && !isType && (named || q.Name != nil) {
-				p.unexpected("`,` or `)`")
+			// V does not look at what follows `...T` nor the types of C.
+			spread, _ := q.Type.(*PrefixType)
+			whole := isType || q.Name != nil || named && (spread == nil || spread.Op != Ellipsis)
+			switch p.k() {
+			case Comma:
+				p.next()
+			case Name:
+				if !p.nl() && !isType && whole {
+					p.unexpected("`,` or `)`")
+				}
+			case Pipe:
+				if !isType && whole {
+					p.inlineSum(q.Type)
+				}
+				p.got(Comma)
+			case Assign:
+				if whole {
+					p.errorAt(p.pos(), p.tok().End, "a parameter has no default value")
+					if p.next(); p.k() != Comma && p.k() != RParen && p.k() != EOF {
+						p.expr(precLowest)
+					}
+				}
+				p.got(Comma)
 			}
 			if p.i == before { // it is not a parameter
 				p.skip()
@@ -2244,7 +2307,7 @@ func (p *parser) anyType() Expr {
 		if p.startsType() {
 			t.Elems = append(t.Elems, p.typ())
 		}
-		for p.got(Comma) {
+		for p.got(Comma) && p.k() != RParen {
 			t.Elems = append(t.Elems, p.typ())
 		}
 		p.mark(RParen)
@@ -2502,6 +2565,15 @@ func (p *parser) anyStmt() Stmt {
 		}
 		r.Span = p.span(start)
 		return r
+	case KwGo, KwSpawn:
+		if n.Kind == Define {
+			p.errorAt(start, p.tok().End, "`"+p.text(p.tok())+"` is a word of the language, expected the name of a variable")
+			lhs := []Expr{p.ident()}
+			p.next()
+			rhs := p.exprList()
+			vars, _ := p.bindings(lhs, len(rhs))
+			return &DefineStmt{stmtNode{p.span(start)}, vars, rhs}
+		}
 	case KwFor:
 		return p.forStmt(nil)
 	case KwBreak, KwContinue, KwGoto:
