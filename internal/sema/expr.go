@@ -1345,6 +1345,10 @@ func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
 		return inner
 	}
 	told = c.told()
+	if c.apart(x.Body) { // but what is wrong anywhere in it matters
+		defer func(only int32) { c.only = only }(c.only)
+		c.only = 0
+	}
 	bt, ends := c.blockValue(x.Body, inner)
 	if c.told() > told {
 		return nil // V does not know what it gives either

@@ -107,22 +107,16 @@ func TestNear(t *testing.T) {
 // TestNearWrong asks about a call to something that has no type because of a mistake before,
 // when only what matters there is checked and when all of the function has been.
 func TestNearWrong(t *testing.T) {
-	const src = `fn f() string {
-	return 'a'
-}
-
-fn main() {
-	x := f() or { nothing }
-	x.contains('b')
-}
-`
-	dir := vtest.Write(t, "-- a.v --\n"+src)
-	s := cache.New(vtest.Config())
-	path := filepath.Join(dir, "a.v")
-	off := strings.Index(src, "'b'")
-	first := SignatureHelp(s, path, off)
-	s.Check(path).Diags()
-	if then := SignatureHelp(s, path, off); (first == nil) != (then == nil) {
-		t.Errorf("got %v, and %v after checking the function", first, then)
+	for _, or := range []string{"nothing", "if true { nothing }\n\t\t''"} {
+		src := "fn f() ?string {\n\treturn 'a'\n}\n\nfn main() {\n\tx := f() or { " + or + " }\n\tx.contains('b')\n}\n"
+		dir := vtest.Write(t, "-- a.v --\n"+src)
+		s := cache.New(vtest.Config())
+		path := filepath.Join(dir, "a.v")
+		off := strings.Index(src, "'b'")
+		first := SignatureHelp(s, path, off)
+		s.Check(path).Diags()
+		if then := SignatureHelp(s, path, off); (first == nil) != (then == nil) {
+			t.Errorf("or { %s }: got %v, and %v after checking the function", or, first, then)
+		}
 	}
 }
