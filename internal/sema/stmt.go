@@ -1073,6 +1073,24 @@ func (c *checker) narrows(x syntax.Expr) bool {
 	return false
 }
 
+// asks reports whether the condition x is about the type of the variable at a place.
+func asks(x syntax.Expr, at int) bool {
+	switch x := x.(type) {
+	case *syntax.Paren:
+		return asks(x.X, at)
+	case *syntax.Unary:
+		return asks(x.X, at)
+	case *syntax.Binary:
+		switch x.Op {
+		case syntax.AndAnd, syntax.OrOr:
+			return asks(x.X, at) || asks(x.Y, at)
+		case syntax.KwIs, syntax.NotIs, syntax.Eq, syntax.Ne:
+			return x.X.Pos() == at && path(x.X) != "" && (isNothing(x.Y) || x.Op == syntax.KwIs || x.Op == syntax.NotIs)
+		}
+	}
+	return false
+}
+
 // lasting reports whether nothing can change what the condition x depends on: V does not
 // take smart casts from a variable that holds another one.
 func (c *checker) lasting(x syntax.Expr) bool {
@@ -1435,7 +1453,11 @@ func (c *checker) guard(g *syntax.Guard) Type {
 }
 
 func (c *checker) condition(x syntax.Expr, where string) {
+	told := c.told()
 	t := c.value(x, Bool)
+	if c.told() > told && c.fn != nil && slices.ContainsFunc(c.info.diags[told:], func(d Diag) bool { return d.Code == "undefined" && asks(x, d.Span.Pos()) }) {
+		c.fn.lost = true
+	}
 	u := c.under(t)
 	if b, ok := u.(*Basic); ok && b != Bool && b != Void && b != Nil {
 		c.errorf(x, "condition", "the condition of `"+where+"` must be a `bool`, not `"+c.fmt(settle(t))+"`")

@@ -1545,3 +1545,28 @@ fn main() {
 	println(exists('a'))
 	_ = S{}
 }
+-- lost_condition.v --
+struct Node {
+	count int
+}
+
+type Value = Node | string
+
+fn lost_none(node ?Node) int {
+	if nodezz == none { // ERROR undefined name `nodezz`
+		return 0
+	}
+	println(otherzz) // ERROR undefined name `otherzz`
+	return node.count
+}
+
+fn lost_is(v Value) int {
+	if vzz is Node { // ERROR undefined name `vzz`
+		return v.count + 1
+	}
+	return 0
+}
+
+fn main() {
+	println(lost_none(none) + lost_is('a'))
+}

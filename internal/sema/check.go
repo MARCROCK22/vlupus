@@ -154,6 +154,9 @@ type fnInfo struct {
 	own  []*syntax.Ident // its type parameters, without those of the receiver
 	// unsafe is of a function that is `@[unsafe]`, where anything can be changed too.
 	unsafe bool
+	// lost tells that a condition such as `x != none` has a name that does not exist, so that
+	// what it was going to tell of a variable is not known.
+	lost bool
 }
 
 type checker struct {
@@ -217,6 +220,9 @@ func (c *checker) silent() bool { return c.mute > 0 || c.only > 0 || c.info == n
 
 func (c *checker) report(n syntax.Node, sev Severity, code, msg string) {
 	if c.mute > 0 || c.info == nil { // when only a place matters, what follows depends on it too
+		return
+	}
+	if c.fn != nil && c.fn.lost && sev == Error && code != "undefined" && code != "unknown-type" { // V stops there
 		return
 	}
 	c.info.diags = append(c.info.diags, Diag{Span: syntax.Span{P: int32(n.Pos()), E: int32(n.End())}, Severity: sev, Code: code, Msg: msg})
