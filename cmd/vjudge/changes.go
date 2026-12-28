@@ -47,8 +47,8 @@ type changer struct {
 	whole  []*doubtful // each has one, that no copy can have
 }
 
-// change is some text instead of another.
-type change struct {
+// patch is some text instead of another.
+type patch struct {
 	what    string // the change, the token and what it belongs to
 	at, end int
 	text    string
@@ -127,18 +127,18 @@ func (b *batch) decl(d syntax.Stmt) {
 		}
 		separates := t.kind == syntax.Comma || t.kind == syntax.Colon || t.kind == syntax.Semi
 		if separates || i == less || b.few(3, "less "+key) {
-			b.add(d, change{"without " + around, t.pos, t.end, joined(b.src, t.pos, "", t.end)})
+			b.add(d, patch{"without " + around, t.pos, t.end, joined(b.src, t.pos, "", t.end)})
 		}
 		word := b.src[t.pos:t.end]
 		if i == twice || b.few(3, "twice "+key) {
-			b.add(d, change{"twice " + around, t.pos, t.end, joined(b.src, t.pos, word+" "+word, t.end)})
+			b.add(d, patch{"twice " + around, t.pos, t.end, joined(b.src, t.pos, word+" "+word, t.end)})
 		}
 		if i+1 == len(list) || list[i+1].pos < t.end {
 			continue
 		}
 		if n := list[i+1]; i == swapped || b.few(3, "swapped "+key) {
 			mid := b.src[n.pos:n.end] + cmp.Or(b.src[t.end:n.pos], " ") + word
-			b.add(d, change{n.kind.String() + " before " + around, t.pos, n.end, joined(b.src, t.pos, mid, n.end)})
+			b.add(d, patch{n.kind.String() + " before " + around, t.pos, n.end, joined(b.src, t.pos, mid, n.end)})
 		}
 	}
 }
@@ -219,35 +219,35 @@ type batch struct {
 
 // pair is a piece of code and the same with a change.
 type pair struct {
-	change
+	patch
 	d           syntax.Stmt
 	before, now int // in texts
 	whole       bool
 }
 
 // add takes the declaration with a change, without what is far from it.
-func (b *batch) add(d syntax.Stmt, ch change) {
+func (b *batch) add(d syntax.Stmt, ch patch) {
 	b.cut(d, ch, false)
 	if len(b.texts) > 1000 { // V keeps too much of each one
 		b.judge()
 	}
 }
 
-func (b *batch) cut(d syntax.Stmt, ch change, whole bool) {
-	var cuts []change
+func (b *batch) cut(d syntax.Stmt, ch patch, whole bool) {
+	var cuts []patch
 	syntax.Walk(d, func(n syntax.Node) bool {
 		f, ok := n.(*syntax.FnDecl)
 		if ok {
 			for _, a := range f.Attrs {
 				if conditional(b.src, a) && (ch.at >= a.End() || ch.end <= a.Pos()) {
-					cuts = append(cuts, change{at: a.Pos(), end: a.End()}) // V would not read the body
+					cuts = append(cuts, patch{at: a.Pos(), end: a.End()}) // V would not read the body
 				}
 			}
 		}
 		return !ok
 	})
 	if !whole {
-		trim(d, ch.at, ch.end, func(from, to int) { cuts = append(cuts, change{at: from, end: to}) })
+		trim(d, ch.at, ch.end, func(from, to int) { cuts = append(cuts, patch{at: from, end: to}) })
 	}
 	before := b.head + apply(b.src, d, cuts) + "\n"
 	cuts = append(cuts, ch)
@@ -279,8 +279,8 @@ func (b *batch) ask(text string) int {
 	return i
 }
 
-func apply(src string, d syntax.Node, list []change) string {
-	slices.SortFunc(list, func(a, b change) int { return cmp.Or(a.at-b.at, b.end-a.end) })
+func apply(src string, d syntax.Node, list []patch) string {
+	slices.SortFunc(list, func(a, b patch) int { return cmp.Or(a.at-b.at, b.end-a.end) })
 	var out strings.Builder
 	at := d.Pos()
 	for _, c := range list {
@@ -411,7 +411,7 @@ func read(text string) *ours {
 func (b *batch) compare(p pair, was, is *ours, before, now parsed) {
 	if before.line > 0 || was.msg != "" {
 		if !p.whole {
-			b.cut(p.d, p.change, true)
+			b.cut(p.d, p.patch, true)
 			return
 		}
 		b.skip("in a declaration that V or vlupus does not take alone", 1)
@@ -435,11 +435,11 @@ func (b *batch) compare(p pair, was, is *ours, before, now parsed) {
 	case alike:
 		b.ok("both read the same "+p.what, 1)
 	default:
-		x := &doubt{change: p.change, d: p.d, place: place, shown: marked(p, b.src)}
+		x := &doubt{patch: p.patch, d: p.d, place: place, shown: marked(p, b.src)}
 		if msg != "" {
 			x.group = p.what + ": " + msg
 		}
-		if _, ok := copyOf(b.src, p.d, p.change, 0); ok {
+		if _, ok := copyOf(b.src, p.d, p.patch, 0); ok {
 			b.doubts.list = append(b.doubts.list, x)
 		} else if msg != "" && b.few(3, "whole "+x.group) {
 			x.whole = true

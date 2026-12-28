@@ -24,7 +24,7 @@ import (
 // its checker knows if V accepts it: it looks at a copy of the declaration, with the change
 // and another name, that goes after the file.
 type doubt struct {
-	change
+	patch
 	d     syntax.Stmt
 	place string
 	group string // of the syntax error of vlupus, if it says one
@@ -255,7 +255,7 @@ func unchanged(files []*doubtful) (out []*doubtful) {
 			case *syntax.ConstDecl:
 				text = fmt.Sprintf("\nconst zz_planted%d_%d = %s()", f.hash(), at, plantedValue) + text
 			}
-			c.list = append(c.list, &doubt{change: change{at: at, end: end, text: text}, d: x.d})
+			c.list = append(c.list, &doubt{patch: patch{at: at, end: end, text: text}, d: x.d})
 		}
 		out = append(out, c)
 	}
@@ -453,7 +453,7 @@ func (j *changer) unread(p *trial, files []*doubtful) map[*doubt]bool {
 		c := f.with(nil)
 		for _, x := range f.list {
 			if at := blockAt(x.d, x.at, x.group == ""); at >= 0 && x.refused() {
-				c.list = append(c.list, &doubt{change: change{at: at, end: at, text: " " + planted + "()\n"}, d: x.d, of: x})
+				c.list = append(c.list, &doubt{patch: patch{at: at, end: at, text: " " + planted + "()\n"}, d: x.d, of: x})
 			}
 		}
 		if len(c.list) > 0 {
@@ -506,7 +506,7 @@ func (f *doubtful) write() string {
 	b.WriteString(f.src[:f.cut] + "\n\n")
 	line := strings.Count(f.src[:f.cut], "\n") + 3
 	for i, x := range f.list {
-		text, _ := copyOf(f.src, x.d, x.change, i)
+		text, _ := copyOf(f.src, x.d, x.patch, i)
 		text += fmt.Sprintf("\n\npub fn zz_end%d_%d() {\n}", f.hash(), i)
 		x.from = line
 		line += strings.Count(text, "\n") + 2
@@ -530,11 +530,11 @@ func (f *doubtful) at(line int) *doubt {
 
 // copyOf writes a declaration with a change and another name. It is false if it cannot be
 // twice in a program, or if the name is what changes.
-func copyOf(src string, d syntax.Stmt, ch change, n int) (string, bool) {
+func copyOf(src string, d syntax.Stmt, ch patch, n int) (string, bool) {
 	from := d.Pos()
-	list := []change{ch}
+	list := []patch{ch}
 	rename := func(id *syntax.Ident, by string) {
-		list = append(list, change{at: id.Pos(), end: id.End(), text: fmt.Sprintf(by, strings.TrimPrefix(id.Name, "@"), n)})
+		list = append(list, patch{at: id.Pos(), end: id.End(), text: fmt.Sprintf(by, strings.TrimPrefix(id.Name, "@"), n)})
 	}
 	kept := ""
 	switch d := d.(type) {
@@ -550,9 +550,9 @@ func copyOf(src string, d syntax.Stmt, ch change, n int) (string, bool) {
 		}
 		switch id := d.Name; {
 		case id.Name == "main" && d.Receiver == nil: // the only one that can return errors without saying it
-			list = append(list, change{at: id.Pos(), end: d.Sig.End(), text: fmt.Sprintf("main_zz%d() !", n)})
+			list = append(list, patch{at: id.Pos(), end: d.Sig.End(), text: fmt.Sprintf("main_zz%d() !", n)})
 		case id.Name[0]|0x20 < 'a' && id.Name[0] != '_' && id.Name[0] != '@':
-			list = append(list, change{at: id.Pos(), end: id.End(), text: fmt.Sprintf("operator_zz%d", n)})
+			list = append(list, patch{at: id.Pos(), end: id.End(), text: fmt.Sprintf("operator_zz%d", n)})
 		default:
 			rename(id, "%s_zz%d")
 		}
@@ -585,7 +585,7 @@ func copyOf(src string, d syntax.Stmt, ch change, n int) (string, bool) {
 			return "", false
 		}
 	}
-	slices.SortStableFunc(list, func(a, b change) int { return a.at - b.at })
+	slices.SortStableFunc(list, func(a, b patch) int { return a.at - b.at })
 	var out strings.Builder
 	out.WriteString(kept)
 	for _, c := range list {
