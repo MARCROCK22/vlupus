@@ -896,6 +896,9 @@ func (x *fixer) mutableField(v *view, o *sema.Object) *step {
 	if nth < 0 || src[brace] != '}' || strings.TrimSpace(src[line:brace]) != "" {
 		return nil
 	}
+	if at := d.Fields[nth].Pos(); strings.TrimSpace(src[strings.LastIndexByte(src[:at], '\n')+1:at]) != "" {
+		return nil // it says itself who can change it, as in `pub n int`
+	}
 	margin := src[line:brace]
 
 	// The lines of each field, with the comments above, and the headers.

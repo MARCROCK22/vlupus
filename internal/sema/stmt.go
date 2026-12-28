@@ -880,6 +880,9 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 			fails = hasError(cond.X, c.guard(cond)) || fails
 			join(b.Body)
 		default:
+			if c.fn != nil && len(c.fn.own) > 0 {
+				c.genericCond(cond)
+			}
 			c.condition(cond, "if")
 			c.narrow(c.casting(cond, true), cond.End())
 			join(b.Body)
@@ -893,6 +896,21 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 		return Void
 	}
 	return result
+}
+
+// genericCond reports `if T is int`, which only the compiler can answer.
+func (c *checker) genericCond(x syntax.Expr) {
+	for {
+		b, ok := x.(*syntax.Binary)
+		if !ok {
+			return
+		}
+		id, ok := b.X.(*syntax.Ident)
+		if ok && b.Op == syntax.KwIs && slices.ContainsFunc(c.fn.own, func(p *syntax.Ident) bool { return p.Name == id.Name }) {
+			c.errorf(id, "condition", "`"+id.Name+"` is a type parameter: ask what it is with `$if`")
+		}
+		x = b.X
+	}
 }
 
 func (c *checker) ierror() Type {
@@ -1033,6 +1051,9 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 		var casts []cast
 		for _, cond := range b.Conds {
 			if v := c.pattern(cond); v != nil {
+				if len(b.Conds) > 1 {
+					c.errorf(cond, "variant", "a branch for several variants cannot name what they hold")
+				}
 				seen[v.Name] = true
 				continue
 			}

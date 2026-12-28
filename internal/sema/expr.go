@@ -569,8 +569,8 @@ func (c *checker) moduleMember(x *syntax.Selector, m *moduleRef, name string) Ty
 			return nil
 		}
 		c.useAs(x.Sel, o, nil)
-		if o.Kind == FnObj {
-			return c.w.typeOf(o, nil)
+		if !o.Kind.IsType() {
+			return c.w.typeOf(o, c.busy)
 		}
 		return &typeValue{named(o, nil)}
 	}

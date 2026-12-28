@@ -30,7 +30,7 @@ func main() {
 		flag.Usage()
 		os.Exit(2)
 	}
-	c, err := open(flag.Arg(1), *shard)
+	c, err := open(flag.Arg(1), *shard, ".v", ".vsh")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
