@@ -273,6 +273,27 @@ struct Filter {
 	}
 }
 
+// TestOffersEmbedded completes what a file that is put in the program has.
+func TestOffersEmbedded(t *testing.T) {
+	c := offers{"fn f() {\n\tx := $embed_file('a.txt')\n\tprintln(x.¦)\n}\n" + `
+-- v.mod --
+Module {}
+-- v/embed_file/embed_file.v --
+module embed_file
+
+pub struct EmbedFileData {
+	path string
+pub:
+	len int
+}
+
+pub fn (d EmbedFileData) to_string() string {
+	return d.path
+}
+`, "len: field int, to_string: method fn () string", "path"}
+	c.check(t, "main.v", "")
+}
+
 // TestOffersImports completes the path of an import.
 func TestOffersImports(t *testing.T) {
 	const files = `

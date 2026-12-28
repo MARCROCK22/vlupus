@@ -157,6 +157,12 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 			}
 		case "env":
 			return String
+		case "embed_file":
+			if p := c.w.Package(c.w.Resolve(c.unit, "v.embed_file")); p != nil {
+				if o := p.Lookup("EmbedFileData"); o != nil {
+					return named(o, nil)
+				}
+			}
 		}
 		return nil
 	case *syntax.ComptimeSelector:
