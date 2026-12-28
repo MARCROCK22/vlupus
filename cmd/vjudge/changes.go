@@ -44,6 +44,7 @@ type changer struct {
 	places map[string]int  // how many changes there are in each kind of place
 	done   map[uint64]bool // the changes of the same text that there are already
 	doubts []*doubtful
+	whole  []*doubtful // each has one, that no copy can have
 }
 
 // change is some text instead of another.
@@ -125,29 +126,29 @@ func (b *batch) decl(d syntax.Stmt) {
 			key += " " + list[i+1].kind.String()
 		}
 		separates := t.kind == syntax.Comma || t.kind == syntax.Colon || t.kind == syntax.Semi
-		if separates || i == less || b.fresh("less "+key) {
+		if separates || i == less || b.few(3, "less "+key) {
 			b.add(d, change{"without " + around, t.pos, t.end, joined(b.src, t.pos, "", t.end)})
 		}
 		word := b.src[t.pos:t.end]
-		if i == twice || b.fresh("twice "+key) {
+		if i == twice || b.few(3, "twice "+key) {
 			b.add(d, change{"twice " + around, t.pos, t.end, joined(b.src, t.pos, word+" "+word, t.end)})
 		}
 		if i+1 == len(list) || list[i+1].pos < t.end {
 			continue
 		}
-		if n := list[i+1]; i == swapped || b.fresh("swapped "+key) {
+		if n := list[i+1]; i == swapped || b.few(3, "swapped "+key) {
 			mid := b.src[n.pos:n.end] + cmp.Or(b.src[t.end:n.pos], " ") + word
 			b.add(d, change{n.kind.String() + " before " + around, t.pos, n.end, joined(b.src, t.pos, mid, n.end)})
 		}
 	}
 }
 
-// fresh reports whether there are few changes yet in such a place.
-func (j *changer) fresh(place string) bool {
+// few reports whether there are less than n changes yet in such a place, and counts another.
+func (j *changer) few(n int, place string) bool {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	j.places[place]++
-	return j.places[place] <= 3
+	return j.places[place] <= n
 }
 
 // joined returns mid with blanks where it would make one word with the text before from or
@@ -440,8 +441,13 @@ func (b *batch) compare(p pair, was, is *ours, before, now parsed) {
 		}
 		if _, ok := copyOf(b.src, p.d, p.change, 0); ok {
 			b.doubts.list = append(b.doubts.list, x)
+		} else if msg != "" && b.few(1, "whole "+x.group) {
+			x.whole = true
+			b.mu.Lock()
+			b.changer.whole = append(b.changer.whole, b.doubts.with([]*doubt{x}))
+			b.mu.Unlock()
 		} else if msg != "" {
-			b.skip("the parser of V reads something else, and its checker is not asked: "+p.what+": "+msg, 1)
+			b.skip("the parser of V reads something else, and its checker is only asked about one of each kind: "+x.group, 1)
 		} else {
 			b.ok("the parsers of both read something else", 1)
 		}

@@ -34,6 +34,7 @@ type doubt struct {
 	ours  string // the first error of vlupus in the copy
 	where string // the line of it
 	of    *doubt // the one that it is asked for
+	whole bool   // it goes in the file itself
 }
 
 // doubtful is a file with doubts. The copies go before the statements of a script, if it has
@@ -58,6 +59,7 @@ type trial struct {
 	key    string
 	target project.Target
 	files  []*doubtful
+	whole  []*doubtful
 	// looks has the declarations that V looks at in a copy, and always what it says about
 	// other places anyway.
 	looks  map[syntax.Stmt]bool
@@ -70,7 +72,7 @@ func (j *changer) ask() error {
 	cfg := project.Detect(j.c.root)
 	s := cache.New(cfg)
 	programs := map[string]*trial{}
-	for _, f := range j.doubts {
+	for _, f := range slices.Concat(j.doubts, j.whole) {
 		_, pkg, _ := s.PackageOf(f.path)
 		if pkg == nil {
 			j.skip("doubts in files without a package", len(f.list))
@@ -85,7 +87,11 @@ func (j *changer) ask() error {
 		if programs[key] == nil {
 			programs[key] = &trial{s: s, key: pkg.Key, target: t, looks: map[syntax.Stmt]bool{}, values: map[syntax.Stmt]bool{}, always: map[said]bool{}}
 		}
-		programs[key].files = append(programs[key].files, f)
+		if p := programs[key]; f.list[0].whole {
+			p.whole = append(p.whole, f)
+		} else {
+			p.files = append(p.files, f)
+		}
 	}
 	start := time.Now()
 	work := make(chan *trial)
@@ -100,6 +106,7 @@ func (j *changer) ask() error {
 				p.v = compiler{at}
 				start := time.Now()
 				j.program(p)
+				j.changed(p)
 				if took := time.Since(start); took > 20*time.Second {
 					fmt.Printf("%s takes %v\n", j.c.rel(p.key), took.Round(time.Second))
 				}
@@ -166,6 +173,31 @@ func (j *changer) program(p *trial) {
 	if len(p.files) > 0 {
 		j.control(p)
 		j.decide(p, p.files)
+	}
+}
+
+// changed asks V about the changes that go in the files themselves, one at a time.
+func (j *changer) changed(p *trial) {
+	if len(p.whole) == 0 {
+		return
+	}
+	_, always := j.look(p, nil)
+	refuses := func(f *doubtful) bool {
+		_, now := j.look(p, []*doubtful{f})
+		return slices.ContainsFunc(now, func(e said) bool { return !slices.Contains(always, e) })
+	}
+	for _, f := range p.whole {
+		x := f.list[0]
+		broken := *f
+		broken.src += "\n}}"
+		switch {
+		case refuses(f):
+			j.ok("V and vlupus refuse it: the checker of V", 1)
+		case !refuses(&broken):
+			j.skip("in a file that V does not read", 1)
+		default:
+			j.bad("V accepts "+x.group, x.place, "%s", x.shown)
+		}
 	}
 }
 
@@ -434,6 +466,10 @@ func (f *doubtful) hash() uint32 {
 // write returns the file with its copies. There is a function after each one, for V to
 // notice that the copy is not closed, or that some of it is outside of the function.
 func (f *doubtful) write() string {
+	if x := f.list[0]; x.whole { // the only one
+		x.from, x.to = 0, -1
+		return f.src[:x.at] + x.text + f.src[x.end:]
+	}
 	var b strings.Builder
 	b.WriteString(f.src[:f.cut] + "\n\n")
 	line := strings.Count(f.src[:f.cut], "\n") + 3
