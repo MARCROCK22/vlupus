@@ -948,9 +948,12 @@ func TestDefinitionForJavaScript(t *testing.T) {
 	dir := vtest.Write(t, "-- v/vlib/builtin/js/js.js.v --\nmodule builtin\n\npub interface JS.Number {}\n-- main.js.v --\n"+src)
 	cfg := vtest.Config()
 	cfg.VRoot = filepath.Join(dir, "v")
-	l := ide.Definition(cache.New(cfg), filepath.Join(dir, "main.js.v"), strings.Index(src, "Number"))
-	if len(l) != 1 || filepath.Base(l[0].File.Path) != "js.js.v" {
+	s, path, at := cache.New(cfg), filepath.Join(dir, "main.js.v"), strings.Index(src, "Number")
+	if l := ide.Definition(s, path, at); len(l) != 1 || filepath.Base(l[0].File.Path) != "js.js.v" {
 		t.Errorf("leads to %v", l)
+	}
+	if l := ide.References(t.Context(), s, []string{dir}, path, at); len(l) != 2 {
+		t.Errorf("%d places, not 2: %v", len(l), l)
 	}
 }
 

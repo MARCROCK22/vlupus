@@ -9,10 +9,10 @@ import (
 )
 
 // everywhere reports whether every file can use what o declares without importing
-// anything.
+// anything: it is of builtin, or of the one that JavaScript has in its place.
 func everywhere(s *cache.Snapshot, o *sema.Object) bool {
 	b := s.World(s.Config.Target).Builtin
-	return o.Pkg == nil || b != nil && o.Pkg.Dir == b.Dir
+	return o.Pkg == nil || b != nil && (o.Pkg.Dir == b.Dir || o.Pkg.Dir == filepath.Join(b.Dir, "js"))
 }
 
 // seeing keeps the files that can come across what o declares. The others are of
