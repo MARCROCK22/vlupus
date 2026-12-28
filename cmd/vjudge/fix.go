@@ -4,9 +4,11 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
@@ -25,8 +27,8 @@ func init() { tracks["actions-fix"] = fixes }
 type damage struct {
 	kind  string
 	edits []ide.Edit
-	in    syntax.Span // the declaration that it is in
-	inner bool        // it is inside of the body of a function
+	in    syntax.Span    // the declaration that it is in
+	fn    *syntax.FnDecl // the function whose body it is in, if it is
 }
 
 func cut(from, to int) ide.Edit { return put(from, to, "") }
@@ -51,9 +53,13 @@ func damages(in *sema.Info, unusedImport string) (out []damage) {
 	f := in.Unit.File
 	src := f.Src
 	var decl syntax.Span
-	var body *syntax.Block
+	var fn *syntax.FnDecl
 	add := func(kind string, edits ...ide.Edit) {
-		out = append(out, damage{kind, edits, decl, body != nil && edits[0].Span.P > body.P && edits[len(edits)-1].Span.E < body.E})
+		d := damage{kind: kind, edits: edits, in: decl}
+		if fn != nil && inBody(fn, edits) {
+			d.fn = fn
+		}
+		out = append(out, d)
 	}
 	for _, im := range f.Imports {
 		decl = im.Span
@@ -188,9 +194,8 @@ func damages(in *sema.Info, unusedImport string) (out []damage) {
 		return true
 	}
 	for _, d := range f.Decls {
-		decl, body = syntax.Span{P: int32(d.Pos()), E: int32(d.End())}, nil
-		if fn, ok := d.(*syntax.FnDecl); ok {
-			body = fn.Body
+		decl = syntax.Span{P: int32(d.Pos()), E: int32(d.End())}
+		if fn, _ = d.(*syntax.FnDecl); fn != nil {
 			if t, ok := fn.Ret.(*syntax.PrefixType); ok && (t.Op == syntax.Not || t.Op == syntax.Question) {
 				from, to := t.Pos(), t.Pos()+1
 				if t.X == nil {
@@ -204,10 +209,30 @@ func damages(in *sema.Info, unusedImport string) (out []damage) {
 	return out
 }
 
+// inBody reports whether some edits only change the body of a function.
+func inBody(fn *syntax.FnDecl, edits []ide.Edit) bool {
+	return fn.Body != nil && fn.Body.RBrace > 0 && !slices.ContainsFunc(edits, func(e ide.Edit) bool { return e.Span.P <= fn.Body.P || e.Span.E > fn.Body.RBrace })
+}
+
+// alike reports whether V says the same about a copy of a function with another name. It
+// does not look at a generic one that nobody calls.
+func alike(fn *syntax.FnDecl) bool {
+	generic := len(fn.TypeParams) > 0
+	if fn.Receiver != nil {
+		syntax.Walk(fn.Receiver.Type, func(n syntax.Node) bool {
+			_, args := n.(*syntax.Index)
+			generic = generic || args
+			return true
+		})
+	}
+	return !generic && !fn.Comptime && fn.Lang == "" && regexp.MustCompile(`^[@\w]`).MatchString(fn.Name.Name)
+}
+
 func fixes(c *corpus, r *report) error {
 	s := cache.New(project.Detect(c.root, c.root))
 	s.Index([]string{c.root}, func() bool { return true })
 	j := &fixing{c: c, r: r, s: s}
+	began := time.Now()
 	files := slices.Clone(c.files) // the longest take the most time
 	slices.SortFunc(files, func(a, b string) int { return cmp.Compare(s.File(b).Len(), s.File(a).Len()) })
 	cache.Parallel(len(files), func(i int) {
@@ -217,13 +242,17 @@ func fixes(c *corpus, r *report) error {
 			fmt.Println(c.rel(files[i]), d.Round(time.Second))
 		}
 	})
-	return nil
+	fmt.Println("the server took", time.Since(began).Round(time.Second))
+	return try(c, r, s, j.trials)
 }
 
 type fixing struct {
 	c *corpus
 	r *report
 	s *cache.Snapshot
+
+	mu     sync.Mutex
+	trials []*trial // for V to judge
 }
 
 // unused picks a module that a file does not name.
@@ -249,7 +278,7 @@ func (j *fixing) file(path string) {
 	var rounds [][]damage
 	round := map[int32]int{}
 	for _, d := range list {
-		if !d.inner {
+		if d.fn == nil {
 			rounds = append(rounds, []damage{d})
 			continue
 		}
@@ -264,27 +293,115 @@ func (j *fixing) file(path string) {
 	for _, all := range rounds {
 		j.repair(path, src, all, before)
 	}
+	j.organize(path, in.Unit.File)
+}
+
+// organize lets the server put the imports of a file in order: as they are, without any
+// and with some more. What comes out has to be in order, with the same comments.
+func (j *fixing) organize(path string, f *syntax.File) {
+	var none, more []ide.Edit
+	names := map[string]bool{}
+	for _, im := range f.Imports {
+		from, to := lineOf(f.Src, im.Pos(), im.End())
+		if n := len(none); n == 0 || none[n-1].Span.End() <= from {
+			none = append(none, cut(from, to))
+		}
+		names[strings.Join(strings.Fields(im.Text(f.Src)), " ")] = true
+	}
+	if n, other := len(f.Imports), j.unused(path, f.Src); n > 0 && other != "" {
+		_, first := lineOf(f.Src, f.Imports[0].Pos(), f.Imports[0].End())
+		_, last := lineOf(f.Src, f.Imports[n-1].Pos(), f.Imports[n-1].End())
+		more = []ide.Edit{put(first, first, "import "+other+"\n")}
+		if last > first {
+			more = append(more, put(last, last, "import "+other+" as vj_other\n"))
+		}
+	}
+	for what, damage := range map[string][]ide.Edit{"as they are": nil, "without them": none, "with more": more} {
+		if damage == nil && what != "as they are" {
+			continue
+		}
+		what = "organize imports, " + what
+		where := j.c.rel(path) + ":1:1"
+		text, _ := changed(f.Src, damage)
+		s := j.s.WithEdits(map[string]string{path: text})
+		order := func(s *cache.Snapshot) []ide.Edit {
+			if a := ide.OrganizeImports(context.Background(), s, []string{j.c.root}, path); a != nil {
+				for f, list := range a.Edits {
+					if f.Path != path {
+						j.r.bad(what+": it changes another file", where, "%s", j.c.rel(f.Path))
+						continue
+					}
+					return list
+				}
+			}
+			return nil
+		}
+		list := order(s)
+		after, _ := changed(text, list)
+		if len(list) > 0 {
+			if again := order(j.s.WithEdits(map[string]string{path: after})); len(again) > 0 {
+				j.r.bad(what+": it changes them twice", where, "%q", again)
+			}
+		}
+		comments := func(src string) (all []string) {
+			for _, c := range syntax.Parse(src).Comments() {
+				all = append(all, src[c.Pos:c.End])
+			}
+			return all
+		}
+		if a, b := comments(text), comments(after); !slices.Equal(a, b) {
+			j.r.bad(what+": it changes the comments", where, "%d are %d", len(a), len(b))
+		}
+		left := compose(f.Src, damage, list)
+		if len(left) == 0 {
+			j.r.ok(what+": they are as they were", 1)
+			continue
+		}
+		lacks, extra := maps.Clone(names), 0
+		now := syntax.Parse(after)
+		for _, im := range now.Imports {
+			if text := strings.Join(strings.Fields(im.Text(after)), " "); lacks[text] {
+				delete(lacks, text)
+			} else {
+				extra++
+			}
+		}
+		switch {
+		case extra > 0 && what != "organize imports, without them":
+			j.r.bad(what+": it leaves what is not used", where, "%d", extra)
+			continue
+		case len(lacks) > 0 && what != "organize imports, as they are":
+			j.r.miss(what+": some are not there", where, "%s", strings.Join(slices.Sorted(maps.Keys(lacks)), ", "))
+			continue
+		case extra+len(lacks) == 0 && withoutImports(now) == withoutImports(f):
+			j.r.ok(what+": they are the same", 1)
+			continue
+		}
+		j.mu.Lock()
+		j.trials = append(j.trials, &trial{what: what, where: where, path: path, edits: map[string][]ide.Edit{path: left}})
+		j.mu.Unlock()
+	}
+}
+
+// withoutImports returns the words of a file that are not in its imports.
+func withoutImports(f *syntax.File) string {
+	src := f.Src
+	for _, im := range slices.Backward(f.Imports) {
+		src = src[:im.Pos()] + src[im.End():]
+	}
+	return strings.Join(strings.Fields(src), " ")
 }
 
 // repair does some damage to a file and applies each action that the server offers for the
 // problems that come.
 func (j *fixing) repair(path, src string, all []damage, before []sema.Diag) {
-	var b strings.Builder
-	at := 0
-	type stretch struct{ from, to int }
-	now, decls := make([]stretch, len(all)), make([]stretch, len(all)) // where each damage is, and what it is in
+	var edits []ide.Edit
+	own := make([][]ide.Edit, len(all)) // as compose writes them
 	for i, d := range all {
-		decls[i].from = b.Len() + d.in.Pos() - at
-		now[i].from = b.Len() + d.edits[0].Span.Pos() - at
-		for _, e := range d.edits {
-			b.WriteString(src[at:e.Span.P] + e.New)
-			at = e.Span.End()
-		}
-		now[i].to = b.Len()
-		decls[i].to = b.Len() + d.in.End() - at
+		edits = append(edits, d.edits...)
+		own[i] = compose(src, d.edits, nil)
 	}
-	b.WriteString(src[at:])
-	broken := b.String()
+	broken, moved := changed(src, edits)
 	s := j.s.WithEdits(map[string]string{path: broken})
 	known := map[string]int{}
 	for _, d := range before {
@@ -297,7 +414,7 @@ func (j *fixing) repair(path, src string, all []damage, before []sema.Diag) {
 		}
 		i := 0 // the damage in the same function
 		if len(all) > 1 {
-			i = slices.IndexFunc(decls, func(d stretch) bool { return d.from <= p.Span.Pos() && p.Span.Pos() <= d.to })
+			i = slices.IndexFunc(all, func(d damage) bool { return moved(d.in.Pos()) <= p.Span.Pos() && p.Span.Pos() <= moved(d.in.End()) })
 		}
 		if i < 0 {
 			j.r.miss("a problem elsewhere", place(j.c, path, s.File(path).Lines(), p.Span.Pos()), "%s", p.Msg)
@@ -312,19 +429,39 @@ func (j *fixing) repair(path, src string, all []damage, before []sema.Diag) {
 			continue
 		}
 		for n, a := range actions {
-			same := len(a.Edits) == 1
-			for f, edits := range a.Edits {
-				same = same && f.Path == path && restores(broken, src, edits, all[i], now[i].from, now[i].to)
+			x := &trial{what: "fixes, " + d.kind + ": " + generalize(a.Title), where: where, note: p.Msg + ": " + a.Title, path: path, edits: map[string][]ide.Edit{}}
+			var here []ide.Edit
+			for f, list := range a.Edits {
+				if f.Path == path {
+					here = list
+				} else {
+					x.edits[f.Path] = compose(f.Text(), nil, list)
+				}
+			}
+			here = compose(src, edits, here)
+			for k, other := range own { // the rest of the damage stays as it was
+				if k != i {
+					here = slices.DeleteFunc(here, func(e ide.Edit) bool { return slices.Contains(other, e) })
+				}
+			}
+			if len(here) > 0 {
+				x.edits[path] = here
 			}
 			nth := "another action"
 			if n == 0 {
 				nth = "the first action"
 			}
-			if same {
+			if len(x.edits) == 0 {
 				j.r.ok("fixes, "+d.kind+": "+nth+" restores the code", 1)
-			} else {
-				j.r.miss(d.kind+": "+nth+" is "+generalize(a.Title), where, "%s: %s", p.Msg, a.Title)
+				continue
 			}
+			j.r.miss(d.kind+": "+nth+" is "+generalize(a.Title), where, "%s: %s", p.Msg, a.Title)
+			if len(x.edits) == 1 && len(here) > 0 && d.fn != nil && inBody(d.fn, here) && alike(d.fn) {
+				x.fn = d.fn
+			}
+			j.mu.Lock()
+			j.trials = append(j.trials, x)
+			j.mu.Unlock()
 		}
 	}
 	for i, n := range found {
@@ -332,22 +469,4 @@ func (j *fixing) repair(path, src string, all []damage, before []sema.Diag) {
 			j.r.skip("fixes, "+all[i].kind+": the server sees no problem", 1)
 		}
 	}
-}
-
-// restores reports whether some edits of the broken text undo a damage, which is between
-// from and to there.
-func restores(broken, src string, edits []ide.Edit, d damage, from, to int) bool {
-	lo, hi := min(from, edits[0].Span.Pos()), max(to, edits[len(edits)-1].Span.End())
-	var b strings.Builder
-	at := lo
-	for _, e := range edits {
-		b.WriteString(broken[at:e.Span.P] + e.New)
-		at = e.Span.End()
-	}
-	b.WriteString(broken[at:hi])
-	first, last := d.edits[0].Span.Pos(), d.edits[len(d.edits)-1].Span.End()
-	if from-lo > first || hi-to > len(src)-last {
-		return false
-	}
-	return b.String() == src[first-(from-lo):last+hi-to]
 }
