@@ -490,7 +490,12 @@ func (p *parser) selector(x Expr) Expr {
 
 func (p *parser) unary() Expr {
 	p.depth++
-	defer func() { p.depth-- }()
+	x := p.anyUnary()
+	p.depth--
+	return x
+}
+
+func (p *parser) anyUnary() Expr {
 	start := p.pos()
 	if p.depth > maxDepth {
 		x := p.bad("a simpler expression")

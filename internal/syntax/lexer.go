@@ -198,7 +198,7 @@ func (l *lexer) scan() Kind {
 				return String
 			}
 		}
-		if k, ok := keywords[word]; ok && l.prevKind() != Dot {
+		if k := keyword(word); k != 0 && l.prevKind() != Dot {
 			return k
 		}
 		return Name

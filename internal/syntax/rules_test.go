@@ -153,6 +153,7 @@ func TestTaken(t *testing.T) {
 		"fn C.f(int, ...)\nfn f(a int, b ...int) {}\nfn g(byte, a u8, b int, ...) {}\ntype Foo = fn (int, a u8)\n",
 		"#flag -lm\n#include <a.h>\n#line 12 \"a.b\" // c\n#line 3\nfn f() {}\n",
 		"fn f() {\n}\nf()\n",
+		"cosnt a = 1\nfn f() {}\n",
 		in("a := [1_000.5e-3, 0xFF_ff, 0b1, 0O17, 1., 2.]\nb := 1..2\nc := 1.str()"),
 		in("a := '\\x41\\101\\u2605\\U0001F600\\n\\0 ${b['\\t']} \\\n\\${'\nc := `\\xe2\\x98\\x85`\nd := `★`"),
 		in("a := c'${b} \\j'\nd := r'${ \\j'\ne := js'${f}'"),

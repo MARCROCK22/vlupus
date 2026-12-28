@@ -464,8 +464,8 @@ type (
 		stmtNode
 		Attrs       []*Attr
 		Pub         bool
-		Lang        string
 		Comptime    bool // runs while compiling
+		Lang        string
 		Receiver    *Param
 		Static      *Ident // T of `fn T.name()`
 		Name        *Ident // the operator itself for an overload

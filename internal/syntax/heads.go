@@ -381,7 +381,7 @@ func declares(line string) bool {
 	for n < len(line) && isIdent(line[n]) {
 		n++
 	}
-	switch keywords[line[:n]] {
+	switch keyword(line[:n]) {
 	case KwFn, KwPub, KwConst, KwInterface, KwImport, KwModule, KwGlobal, KwStruct, KwEnum, KwUnion, KwType:
 		return true
 	}

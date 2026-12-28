@@ -287,7 +287,7 @@ func (p *parser) startsDecl() bool {
 		return false
 	case KwPub:
 		n := p.peek(1).Kind
-		return n != Colon && n != KwMut
+		return n != Colon && n != KwMut && p.peek(2).Kind != Colon // pub module_mut:
 	case KwConst, KwInterface, KwImport, KwModule, KwGlobal:
 		return p.peek(1).Kind != Colon && p.peek(1).Kind != KwMut
 	case KwStruct, KwEnum, KwUnion, KwType:
@@ -537,7 +537,7 @@ func (p *parser) sound(f *File) bool {
 // be those of a function that ended too early.
 func (p *parser) whole(f *File) {
 	var script, main bool // there are statements outside of functions, and `fn main`
-	for _, d := range f.Decls {
+	for i, d := range f.Decls {
 		var name *Ident
 		switch d := d.(type) {
 		case *ModuleDecl, *ImportDecl, *HashStmt, *ComptimeIfDecl, *EmptyStmt, *Asm:
@@ -576,19 +576,18 @@ func (p *parser) whole(f *File) {
 		case name == nil && main:
 			p.errorAt(int32(d.Pos()), min(int32(d.End()), int32(lineEnd(p.src, d.Pos()))), "this file has a function `main`, which its statements belong in")
 		case name == nil:
-			script = script || !p.wrongLine(d.Pos())
+			script = script || alone(p.src, f.Decls, i)
 		}
 	}
 }
 
-// wrongLine reports whether there is an error in the line of off, which may be that of a
-// declaration then: `cosnt a = 1`.
-func (p *parser) wrongLine(off int) bool {
-	if len(p.errs) == 0 {
-		return false
+// alone reports whether a statement does not share its line with the one before or after
+// it. Those of `cosnt a = 1` do, which may be a declaration.
+func alone(src string, all []Stmt, i int) bool {
+	apart := func(i int) bool {
+		return i == 0 || i == len(all) || strings.ContainsAny(src[all[i-1].End():all[i].Pos()], "\n;")
 	}
-	from, to := strings.LastIndexByte(p.src[:off], '\n'), lineEnd(p.src, off)
-	return slices.ContainsFunc(p.errs, func(e Error) bool { return from < int(e.Pos) && int(e.Pos) < to })
+	return apart(i) && apart(i+1)
 }
 
 func (p *parser) topLevel() Stmt {
@@ -1650,9 +1649,14 @@ func (p *parser) startsTypeAt(n int) bool {
 }
 
 func (p *parser) typ() Expr {
-	start := p.pos()
 	p.depth++
-	defer func() { p.depth-- }()
+	x := p.anyType()
+	p.depth-- // not in a defer, which these functions are called too often for
+	return x
+}
+
+func (p *parser) anyType() Expr {
+	start := p.pos()
 	if p.depth > maxDepth {
 		return p.bad("a simpler type")
 	}
@@ -1886,7 +1890,12 @@ func (p *parser) blockOf(stmt func() Stmt) *Block {
 
 func (p *parser) stmt() Stmt {
 	p.depth++
-	defer func() { p.depth-- }()
+	s := p.anyStmt()
+	p.depth--
+	return s
+}
+
+func (p *parser) anyStmt() Stmt {
 	start := p.pos()
 	if p.depth > maxDepth {
 		p.unexpected("simpler code")
