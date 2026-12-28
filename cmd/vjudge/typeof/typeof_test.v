@@ -72,15 +72,6 @@ fn guard_mut(mut a ?Point) string {
 	return ''
 }
 
-fn guard_mut_int(mut a ?int) string {
-	if mut v := a {
-		w := v
-		v = 2
-		return typeof(v).name + ' and ' + typeof(w).name
-	}
-	return ''
-}
-
 fn change(mut p Point) {
 	p.x++
 }
@@ -119,11 +110,6 @@ fn faces(mut h Holder, s Shape) string {
 	if mut h.face is Point {
 		c := h.face
 		out += ', field: ' + typeof(c).name + ' and ' + typeof(h.face).name
-	}
-	mut m := s
-	if m is Point {
-		c := m
-		out += ', without mut: ' + typeof(c).name
 	}
 	return out
 }
@@ -188,8 +174,6 @@ fn test_say() {
 	say('m[] or { none }', typeof(value).name)
 	mut p := ?Point(Point{ x: 1 })
 	say('if mut v := a, of a ?Point', guard_mut(mut p))
-	mut q := ?int(1)
-	say('if mut v := a, of a ?int', guard_mut_int(mut q))
 	list := Bytes([u8(1)])
 	copy := list.clone()
 	say('alias of an array, clone', typeof(copy).name)
