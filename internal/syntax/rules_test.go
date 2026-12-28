@@ -81,6 +81,7 @@ var (
 		"Foo{\n\ta: 1\n\t«...»b\n}",
 		"«chan»{}", "chan «!»string{}", "[]«!»int{}", "[3]«!»int{}",
 		"[3][]string{«len»: 3}", "[][]f64{«init»: [0.0]}",
+		"{\n\tb == 1«,»\n}", "{\n\tif b { c == 1 }«,»\n}",
 		"«$res»()", "«$vml»('a')",
 		"unsafe {\n\t«unsafe» {\n\t\tb()\n\t}\n}",
 		"a\nif «mut» true {\n}",
@@ -148,12 +149,14 @@ func TestTaken(t *testing.T) {
 		in("a := '\\x41\\101\\u2605\\U0001F600\\n\\0 ${b['\\t']} \\\n\\${'\nc := `\\xe2\\x98\\x85`\nd := `★`"),
 		in("a := c'${b} \\j'\nd := r'${ \\j'\ne := js'${f}'"),
 		in("a - -5\nb := a - -(c)"),
+		in("a := b.\n\t\tc +\n\t\td.\n\t\te()"),
 		in("defer {\na := fn () ! {\nreturn b()!\n}\n$res()\n}\ndefer\n(fn) {\n}"),
 		in("unsafe {\na = unsafe { nil }\ndefer { unsafe { b() } }\n}"),
 		in("a := [3]int{init: 1}\nb := []int{len: 2, init: 0}\nc := chan int{}\nd := []?int{}"),
 		in("select {\na := <-b or { 0 } {}\nc <- 1 {}\n> 5 * ms {}\n}"),
 		in("match a {\nFoo {}\nmod.Bar[int] {}\n$int {}\n$embed_file('a').len {}\nelse {}\n}"),
 		in("if {'a': 1} == b {\n}\nif v := (*p) {\n}\nmatch {'a': 1} {\nelse {}\n}"),
+		in("a := {\nif b := c {\nd == b\n},\ne == 1\n}\nsql f {\ndynamic select from Foo where a\n}!"),
 		in("_ = 1\nmut a, _ := b()\nassert a, 'b'"),
 	} {
 		parseOK(t, src)

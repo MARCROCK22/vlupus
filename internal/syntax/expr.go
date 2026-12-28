@@ -473,7 +473,7 @@ func (p *parser) selector(x Expr) Expr {
 	}
 	// A dot may end a line when the name follows, further indented, on the next.
 	if p.k() == Name || p.k().IsKeyword() && !p.nl() {
-		if !p.nl() || p.indent(p.pos()) > p.indent(start) && p.peek(1).Kind == LParen {
+		if n := p.peek(1).Kind; !p.nl() || n != Define && n != Assign && p.indent(p.pos()) > p.indent(start) {
 			sel := p.ident()
 			return &Selector{exprNode{p.span(start)}, x, sel}
 		}
@@ -916,8 +916,8 @@ func (p *parser) mapLit() Expr {
 			var val Expr
 			_, isCond := key.(*Binary)
 			_, isIf := key.(*If)
-			if (isCond || isIf) && p.k() != Colon {
-				val = p.missingExpr()
+			if (isCond || isIf) && p.k() != Colon && strings.Contains(p.src, "sql") {
+				val = p.missingExpr() // the conditions of a dynamic `where`
 				m.Orm = true
 			} else if p.want(Colon) {
 				p.inMap = true
