@@ -425,6 +425,7 @@ type (
 		Lang       string // "C", "JS" or ""
 		Name       *Ident // nil for an inline struct
 		TypeParams []*Ident
+		Bounds     []Expr // what those have to be
 		Implements []Expr
 		Fields     []*Field
 	}
@@ -435,6 +436,7 @@ type (
 		Lang       string
 		Name       *Ident
 		TypeParams []*Ident
+		Bounds     []Expr // what those have to be
 		Embeds     []Expr
 		Fields     []*Field
 		Methods    []*FnDecl
@@ -446,6 +448,7 @@ type (
 		Lang       string
 		Name       *Ident
 		TypeParams []*Ident
+		Bounds     []Expr // what those have to be
 		Variants   []Expr // one for an alias, more for a sum type
 	}
 	Param struct {
@@ -464,6 +467,7 @@ type (
 		Static     *Ident // T of `fn T.name()`
 		Name       *Ident // the operator itself for an overload
 		TypeParams []*Ident
+		Bounds     []Expr // what those have to be
 		Params     []*Param
 		Ret        Expr
 		Sig        Span   // from fn to the end of the signature
