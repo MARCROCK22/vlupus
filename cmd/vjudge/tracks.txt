@@ -5,6 +5,6 @@ symbols-uses 4
 names 4
 tokens 2
 errors 4
-errors-edited 16
+errors-edited 24
 errors-mutants 48
 types 6

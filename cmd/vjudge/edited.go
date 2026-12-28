@@ -117,6 +117,7 @@ func stretch(all []sema.Diag, from, to int, move func(off int) int) (out []sema.
 // some of the mutants of the functions with too many of them.
 func afterEdits(c *corpus, r *report) error {
 	base := cache.New(project.Detect(c.root))
+	c.files = slices.DeleteFunc(slices.Clone(c.all), func(path string) bool { return !c.mine(c.rel(path)) }) // the longest are in the same folders
 	cache.Parallel(len(c.files), func(i int) {
 		path := c.files[i]
 		if time.Now().After(c.until) {
