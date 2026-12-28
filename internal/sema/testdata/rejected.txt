@@ -1272,3 +1272,22 @@ fn main() {
 fn main() {
 	println('a' + `b`) // ERROR `+` cannot be applied to `string` and `rune`
 }
+-- range_option.v --
+fn f(n int) ?int {
+	return n
+}
+
+fn main() {
+	for i in f(1) .. 3 { // ERROR `f()` returns `?int`: handle the error with an `or {}` block, or propagate it with `?`
+		println(i)
+	}
+	o := f(4)
+	for i in 0 .. o { // ERROR `o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`
+		println(i)
+	}
+	a := [1, 2, 3]
+	println(a[f(1)..]) // ERROR `f()` returns `?int`: handle the error with an `or {}` block, or propagate it with `?`
+	println(a#[..o]) // ERROR `o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`
+	b := [2, f(1)] // ERROR this array holds `int`, not `?int`
+	println(b)
+}

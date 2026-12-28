@@ -256,10 +256,10 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 	case *syntax.Range:
 		var lo, hi Type
 		if x.Lo != nil {
-			lo = c.value(x.Lo, want)
+			lo = c.bound(x.Lo, want)
 		}
 		if x.Hi != nil {
-			hi = c.value(x.Hi, want)
+			hi = c.bound(x.Hi, want)
 		}
 		if lo == IntLit && hi != nil {
 			lo = hi
@@ -280,6 +280,17 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		return &typeValue{c.typ(x)}
 	}
 	return nil
+}
+
+// bound types one end of a range, which cannot be an option.
+func (c *checker) bound(x syntax.Expr, want Type) Type {
+	t := c.value(x, want)
+	inner, wrapped := unwrap(t)
+	if !wrapped {
+		return t
+	}
+	c.unhandled(x, t)
+	return inner
 }
 
 // aggregate is the type that SQL gives for the sum, min or max of a column of type t: V only
@@ -1679,7 +1690,7 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 			elem = t
 		case (elem == IntLit || elem == FloatLit) && isNumber(t): // the first one tells
 		case elem != nil && t != nil && !c.assignable(elem, t):
-			if c.assignable(t, elem) && c.under(t) != Voidptr {
+			if c.assignable(t, elem) && c.under(t) != Voidptr && (elem == None || !isOption(t)) {
 				elem = t
 			} else {
 				c.errorf(e, "mismatch", "this array holds `"+c.fmt(settle(elem))+"`, not `"+c.fmt(settle(t))+"`")
