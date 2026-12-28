@@ -669,3 +669,15 @@ func TestApartAttribute(t *testing.T) {
 		t.Error(firstDifference(got, want))
 	}
 }
+
+// TestApartReturn edits a function with a \r behind that ends no line.
+func TestApartReturn(t *testing.T) {
+	for _, src := range []string{"fn f() {\n\treturn\n}\r", "fn f() {\n\treturn\n}\r// é\n\nfn g() {}\n", "fn f() {\r\n\treturn\r\n}\r\n"} {
+		path := filepath.Join(vtest.Write(t, "-- main.v --\n"+src), "main.v")
+		s := cache.New(vtest.Config()).WithOpen(path, src, 1)
+		ide.Diagnostics(s, path)
+		at := strings.Index(src, "return")
+		f := s.File(path).Edited(at, at, "x := 1\n\t")
+		compareLines(t, f, src[:at]+"x := 1\n\t"+src[at:])
+	}
+}
