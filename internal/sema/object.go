@@ -197,6 +197,7 @@ type Package struct {
 	methods map[methodKey]*Object
 	byRecv  map[string][]*Object
 	statics map[methodKey]*Object
+	every   bool         // it has what is for any platform or flag
 	unsure  bool         // declare marks what it adds as Unsure
 	again   []*Object    // further declarations of a name, for other flags or platforms
 	others  []*Object    // the same for methods
@@ -207,7 +208,7 @@ type Package struct {
 // compile-time if count.
 func NewPackage(key, dir, name string, units []*Unit, base *Package, target project.Target) *Package {
 	p := &Package{
-		Key: key, Dir: dir, Name: name, Units: units, Base: base,
+		Key: key, Dir: dir, Name: name, Units: units, Base: base, every: target == (project.Target{}),
 		names: map[string]*Object{}, fns: map[string]*Object{}, c: map[string]*Object{},
 		methods: map[methodKey]*Object{}, byRecv: map[string][]*Object{}, statics: map[methodKey]*Object{},
 	}

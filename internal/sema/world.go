@@ -62,6 +62,7 @@ type env struct {
 	busy    []*Object // constants whose value is being typed, to stop cycles
 	near    []*Object // types declared inside the function being read
 	c       *checker  // nil unless a file is being checked
+	dormant bool      // the code is for another platform or flag than the one compiled here
 
 	// The types a search for a member is inside of, and how many more it may look
 	// into: half-written code can make types contain each other.
@@ -69,7 +70,9 @@ type env struct {
 	steps  int
 }
 
-func (w *World) envOf(o *Object) *env { return &env{w: w, pkg: o.Pkg, unit: o.Unit, near: o.near} }
+func (w *World) envOf(o *Object) *env {
+	return &env{w: w, pkg: o.Pkg, unit: o.Unit, near: o.near, dormant: o.Pkg != nil && o.Pkg.every}
+}
 
 // nearby finds a type declared inside the function being read.
 func (e *env) nearby(name string) *Object {
@@ -178,6 +181,37 @@ func (w *World) hidden(p *Package) (out []*Package) {
 		}
 	}
 	return out
+}
+
+// other finds what p lacks among what its files declare for other platforms and flags,
+// for code that is for one of them too. When there are several with that name it is the
+// only one of the same file, if any. lang is "C" for a name of C.
+func (e *env) other(p *Package, name, lang string) *Object {
+	if !e.dormant {
+		return nil
+	}
+	for _, h := range e.w.hidden(p) {
+		var all, near []*Object
+		o := h.names[name]
+		if lang != "" {
+			o = h.c[name]
+		}
+		for _, o := range append([]*Object{o}, h.again...) {
+			if o != nil && o.Name == name && o.Lang == lang {
+				all = append(all, o)
+				if o.Unit.Path == e.unit.Path {
+					near = append(near, o)
+				}
+			}
+		}
+		if len(near) > 0 {
+			all = near
+		}
+		if len(all) == 1 {
+			return all[0]
+		}
+	}
+	return nil
 }
 
 func (e *env) errorf(n syntax.Node, code, msg string) {
@@ -409,6 +443,10 @@ func (e *env) typeName(id *syntax.Ident, args []Type) Type {
 	if name == "IClone" || name == "Drop" { // known to the compiler
 		return nil
 	}
+	if o := e.other(e.pkg, Plain(name), ""); o != nil && o.Kind.IsType() {
+		e.use(id, o)
+		return named(o, args)
+	}
 	if !e.elsewhere(e.pkg, Plain(name)) {
 		e.errorf(id, "unknown-type", "unknown type `"+name+"`")
 	}
@@ -431,9 +469,11 @@ func (e *env) typeSelector(x *syntax.Selector, args []Type) Type {
 	}
 	e.useModule(id, m, im)
 	if m.Lang != "" {
-		if o := e.lookupC(x.Sel.Name); o != nil && o.Kind.IsType() {
+		if o := e.lookupC(x.Sel.Name); o != nil {
 			e.use(x.Sel, o)
-			return named(o, args)
+			if o.Kind.IsType() {
+				return named(o, args)
+			}
 		}
 		return &Named{Mod: m.Lang, Name: x.Sel.Name, Args: args}
 	}
@@ -442,6 +482,9 @@ func (e *env) typeSelector(x *syntax.Selector, args []Type) Type {
 		return nil
 	}
 	o := p.Lookup(Plain(x.Sel.Name))
+	if o == nil {
+		o = e.other(p, Plain(x.Sel.Name), "")
+	}
 	if o == nil || !o.Kind.IsType() {
 		if !e.elsewhere(p, Plain(x.Sel.Name)) {
 			e.errorf(x.Sel, "unknown-type", "unknown type `"+id.Name+"."+x.Sel.Name+"`")
@@ -522,7 +565,82 @@ func (e *env) lookupC(name string) *Object {
 			}
 		}
 	}
-	return e.w.Builtin.lookupC(name)
+	if o := e.w.Builtin.lookupC(name); o != nil {
+		return o
+	}
+	for _, p := range e.w.reach(e.pkg).pkgs {
+		if o := p.lookupC(name); o != nil {
+			return o
+		}
+	}
+	return e.other(e.pkg, name, "C")
+}
+
+// reached is every module that a program has because of one of them.
+type reached struct {
+	pkgs  []*Package // it, and those that are imported from there on
+	whole bool       // all of them were found
+}
+
+type reachKey struct{ from *Package }
+
+// reach finds the modules in which a name of C may be declared: it needs no import.
+func (w *World) reach(p *Package) *reached {
+	return w.Keep(reachKey{p}, func() any {
+		r := &reached{whole: true}
+		done := map[string]bool{"": true}
+		add := func(p *Package) {
+			if p != nil && !done[p.Key] {
+				done[p.Key] = true
+				r.pkgs = append(r.pkgs, p)
+			}
+		}
+		add(p)
+		for i := 0; i < len(r.pkgs); i++ {
+			for q := r.pkgs[i]; q != nil; q = q.Base {
+				for _, u := range q.Units {
+					for _, im := range u.Imports {
+						at := w.Package(w.Resolve(u, im.Path))
+						r.whole = r.whole && at != nil
+						add(at)
+					}
+				}
+			}
+		}
+		return r
+	}).(*reached)
+}
+
+// macros reports whether x is made of names of C that nothing declares, which are integers
+// for V.
+func (e *env) macros(x syntax.Expr) bool {
+	switch x := x.(type) {
+	case *syntax.Paren:
+		return e.macros(x.X)
+	case *syntax.Lit:
+		return x.Kind == syntax.Number && !strings.Contains(x.Text, ".")
+	case *syntax.Binary:
+		return x.Op == syntax.Pipe && e.macros(x.X) && e.macros(x.Y)
+	case *syntax.If:
+		for _, b := range x.Branches {
+			if len(b.Body.Stmts) != 1 {
+				return false
+			}
+			if s, ok := b.Body.Stmts[0].(*syntax.ExprStmt); !ok || !e.macros(s.X) {
+				return false
+			}
+		}
+		return x.Branches[len(x.Branches)-1].Cond == nil
+	case *syntax.Selector:
+		id, ok := x.X.(*syntax.Ident)
+		if !ok {
+			_, field := x.X.(*syntax.Selector)
+			return field && e.macros(x.X)
+		}
+		name := x.Sel.Name
+		return id.Name == "C" && name != "" && e.lookupC(name) == nil && e.w.reach(e.pkg).whole && !e.w.elsewhere(e.pkg, name)
+	}
+	return false
 }
 
 // evalInt computes a constant integer, for array sizes.
@@ -712,6 +830,9 @@ func (w *World) typeOf(o *Object, busy []*Object) Type {
 				t = e.typ(d.Type)
 			} else if d.Value != nil {
 				t = e.quiet().expr(d.Value, nil)
+				if t == nil && e.macros(d.Value) {
+					t = Int
+				}
 			}
 		case *syntax.GlobalSpec:
 			if d.Type != nil {
@@ -750,6 +871,15 @@ func (w *World) decl(from *Package, n *Named) *Object {
 	}
 	if o := p.Lookup(n.Name); o != nil && o.Kind.IsType() {
 		return o
+	}
+	for _, h := range w.hidden(p) { // for another platform
+		o := h.names[n.Name]
+		if n.Mod == "C" || n.Mod == "JS" {
+			o = h.c[n.Name]
+		}
+		if o != nil && o.Kind.IsType() {
+			return o
+		}
 	}
 	return nil
 }

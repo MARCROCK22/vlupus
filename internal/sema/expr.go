@@ -323,6 +323,14 @@ func (c *checker) ident(x *syntax.Ident) Type {
 		c.useAs(x, o, nil)
 		return c.w.typeOf(o, c.busy)
 	}
+	if o := c.other(c.pkg, name, ""); o != nil {
+		c.useAs(x, o, nil)
+		t := c.w.typeOf(o, c.busy)
+		if o.Kind.IsType() {
+			return &typeValue{t}
+		}
+		return t
+	}
 	if c.mute > 0 || c.silent() && c.assigned != x || c.w.elsewhere(c.pkg, name) || c.w.elsewhere(c.w.Builtin, name) {
 		return nil
 	}
@@ -511,6 +519,11 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 				}
 			}
 		}
+		if o := c.otherMethod(xt, name); o != nil {
+			m := c.methodMember(o, nil)
+			c.useMember(x.Sel, &m)
+			return m.Type, &m
+		}
 		if known(deref(xt)) && !c.memberElsewhere(xt, name) {
 			c.errorf(x.Sel, "no-member", "`"+c.fmt(deref(settle(xt)))+"` has no field or method `"+name+"`")
 		}
@@ -534,9 +547,23 @@ func (c *checker) beforeCasts(x syntax.Expr, name string, call bool) (Member, fo
 // memberElsewhere reports whether a file that is not compiled here gives t the
 // method name.
 func (c *checker) memberElsewhere(t Type, name string) bool {
-	if c.silent() {
-		return true
+	return c.silent() || c.anywhere(t, func(h *Package, recv string) bool { return h.declares(recv, name) })
+}
+
+// otherMethod is other for a method of t.
+func (c *checker) otherMethod(t Type, name string) (o *Object) {
+	if c.dormant {
+		c.anywhere(t, func(h *Package, recv string) bool {
+			o = h.method(recv, name)
+			return o != nil
+		})
 	}
+	return o
+}
+
+// anywhere reports whether f is true for any package that can declare methods of t, with
+// what it has for every platform, and the name that t has as their receiver.
+func (c *checker) anywhere(t Type, f func(h *Package, recv string) bool) bool {
 	for _, u := range []Type{deref(t), deref(c.under(t))} {
 		pkg, recv := c.w.Builtin, ""
 		switch u := u.(type) {
@@ -553,7 +580,7 @@ func (c *checker) memberElsewhere(t Type, name string) bool {
 			continue
 		}
 		for _, h := range append(c.w.hidden(pkg), c.w.hidden(c.pkg)...) {
-			if h.declares(recv, name) {
+			if f(h, recv) {
 				return true
 			}
 		}
@@ -589,6 +616,9 @@ func (c *checker) moduleMember(x *syntax.Selector, m *moduleRef, name string) Ty
 		return nil
 	}
 	o := p.Lookup(name)
+	if o == nil {
+		o = c.other(p, name, "")
+	}
 	if o == nil {
 		if len(p.Units) > 0 && !c.elsewhere(p, name) {
 			c.errorf(x.Sel, "undefined", "module `"+path(x.X)+"` has no `"+name+"`")
@@ -872,6 +902,9 @@ func (c *checker) structLit(x *syntax.StructLit, want Type) Type {
 			t = v.T
 		}
 		if sel, ok := x.Type.(*syntax.Selector); ok {
+			if id, ok := sel.X.(*syntax.Ident); ok && t == nil && id.Name == "C" {
+				t = &Named{Mod: "C", Name: sel.Sel.Name} // which nothing declares, or a function that has the same name
+			}
 			if n, ok := t.(*Named); ok {
 				if o := c.w.decl(c.pkg, n); o != nil {
 					c.checkPub(sel.Sel, o)

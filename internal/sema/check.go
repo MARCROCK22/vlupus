@@ -305,13 +305,10 @@ func (c *checker) topLevel(stmts []syntax.Stmt) {
 			c.importDecl(d)
 		case *syntax.ComptimeIfDecl:
 			for i, b := range d.If.Branches {
-				live := branchTruth(d.If, i, c.w.Target) == project.Yes
-				if !live {
-					c.mute++
-				}
-				c.topLevel(b.Body.Stmts)
-				if !live {
-					c.mute--
+				if branchTruth(d.If, i, c.w.Target) == project.Yes {
+					c.topLevel(b.Body.Stmts)
+				} else {
+					c.asleep(func() { c.topLevel(b.Body.Stmts) })
 				}
 			}
 		case *syntax.FnDecl:
@@ -357,11 +354,11 @@ func (c *checker) topLevel(stmts []syntax.Stmt) {
 			}
 		case *syntax.ExprStmt:
 			if m, ok := d.X.(*syntax.Match); ok && m.Comptime {
-				c.mute++
-				for _, b := range m.Branches {
-					c.topLevel(b.Body.Stmts)
-				}
-				c.mute--
+				c.asleep(func() {
+					for _, b := range m.Branches {
+						c.topLevel(b.Body.Stmts)
+					}
+				})
 				continue
 			}
 			c.guarded(s, func() { c.stmt(s) })
@@ -402,6 +399,16 @@ func (c *checker) localType(k Kind, id *syntax.Ident, n syntax.Stmt) *Object {
 	o.near = c.near
 	c.def(id, o, nil)
 	return o
+}
+
+// asleep runs f for code that is for another platform or flag.
+func (c *checker) asleep(f func()) {
+	old := c.dormant
+	c.dormant = true
+	c.mute++
+	f()
+	c.mute--
+	c.dormant = old
 }
 
 // guarded runs f without reporting when n contains a syntax error.

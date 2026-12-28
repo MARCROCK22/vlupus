@@ -115,6 +115,11 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 	e.inside = append(e.inside, o)
 	defer func() { e.inside = e.inside[:len(e.inside)-1] }()
 	own, hasOwn := e.ownMethod(n, name)
+	if !hasOwn && o.Pkg.every { // a type for another platform
+		if m := o.Pkg.method(n.Name, name); m != nil {
+			own, hasOwn = e.methodMember(m, n.Args), true
+		}
+	}
 	if hasOwn && call {
 		return own, present
 	}

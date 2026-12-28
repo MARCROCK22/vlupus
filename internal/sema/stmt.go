@@ -852,24 +852,22 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 			if b.Cond != nil {
 				c.comptimeCond(b.Cond)
 			}
-			if live != project.Yes {
-				c.mute++
-			}
-			s := c.open(b)
-			if b.Cond != nil {
-				c.narrow(c.casting(b.Cond, true), b.Cond.End())
-			}
-			if live == project.No {
-				join2 := typed
-				old := result
+			body := func() {
+				s := c.open(b)
+				if b.Cond != nil {
+					c.narrow(c.casting(b.Cond, true), b.Cond.End())
+				}
 				join(b.Body)
-				typed, result = join2, old
-			} else {
-				join(b.Body)
+				c.close(s)
 			}
-			c.close(s)
-			if live != project.Yes {
-				c.mute--
+			if live == project.Yes {
+				body()
+				continue
+			}
+			was, old := typed, result
+			c.asleep(body)
+			if live == project.No || result == nil { // the others tell
+				typed, result = was, old
 			}
 			continue
 		}
@@ -1046,7 +1044,8 @@ func (c *checker) condition(x syntax.Expr, where string) {
 func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 	if x.Comptime {
 		c.mute++
-		defer func() { c.mute-- }()
+		defer func(old bool) { c.dormant = old; c.mute-- }(c.dormant)
+		c.dormant = true
 	}
 	st := c.expr(x.Subject, nil)
 	_, onType := st.(*typeValue)
