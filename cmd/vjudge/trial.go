@@ -106,7 +106,7 @@ func (t *trial) judge(all []*clone) {
 				later(m, rest)
 			}
 		}
-		for some := range slices.Chunk(alone, atOnce) {
+		for some := range slices.Chunk(alone, brokenAtOnce) {
 			t.careful(some)
 		}
 		all = doubts

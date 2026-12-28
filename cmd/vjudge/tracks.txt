@@ -5,6 +5,11 @@ symbols-uses 4
 names 4
 tokens 2
 errors 4
-errors-edited 24
+errors-edited 16
 errors-mutants 48
 types 6
+session-edits 72
+session-cross 24
+session-disk 24
+session-breaks 16
+session 56

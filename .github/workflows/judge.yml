@@ -1,7 +1,7 @@
 name: Judge
 
 # Checks a feature of the server on every file of the V repository: that of the branch,
-# judge/<track>, or all of them on judge/all.
+# judge/<track>, all of them on judge/all, or those that begin with a word on judge/<word>-all.
 on:
   push:
     branches: ["judge/**", "!judge/names-answers"] # answers.yml has that one
@@ -26,13 +26,13 @@ jobs:
       - id: parts
         run: |
           track=${GITHUB_REF_NAME#judge/}
-          awk -v t="$track" 't == "all" || t == $1 { for (i = 1; i <= $2; i++) printf "%s{\"track\":\"%s\",\"shard\":\"%d/%d\"}", n++ ? "," : "parts=[", $1, i, $2 } END { if (!n) exit 1; print "]" }' cmd/vjudge/tracks.txt >>"$GITHUB_OUTPUT"
+          awk -v t="$track" 'BEGIN { all = sub(/-?all$/, "", t) } t == $1 || all && index($1, t) == 1 { for (i = 1; i <= $2; i++) printf "%s{\"track\":\"%s\",\"shard\":\"%d/%d\"}", n++ ? "," : "parts=[", $1, i, $2 } END { if (!n) exit 1; print "]" }' cmd/vjudge/tracks.txt >>"$GITHUB_OUTPUT"
 
   judge:
     needs: plan
     strategy:
       fail-fast: false
-      max-parallel: 4 # the account has 20 jobs at once, for all the branches
+      max-parallel: ${{ github.ref_name == 'judge/all' && 20 || 4 }} # what is judged at the same time needs room too
       matrix:
         part: ${{ fromJSON(needs.plan.outputs.parts) }}
     name: ${{ matrix.part.track }} ${{ matrix.part.shard }}

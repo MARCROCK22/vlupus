@@ -22,10 +22,10 @@ type bundle struct {
 }
 
 const (
-	small  = 1 << 16 // bytes of a program that is not worth sharing out
-	batch  = 100000  // lines of copies that V gets at once
-	atOnce = 50      // copies with a syntax error that V gets at once
-	tries  = 40      // times that V reads those of a batch
+	small        = 1 << 16 // bytes of a program that is not worth sharing out
+	batch        = 100000  // lines of copies that V gets at once
+	brokenAtOnce = 50      // copies with a syntax error that V gets at once
+	tries        = 40      // times that V reads those of a batch
 )
 
 // apart has the lines that there are between two mutants of the same copy, the first

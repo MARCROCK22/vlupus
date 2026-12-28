@@ -18,8 +18,8 @@ import (
 	"github.com/MARCROCK22/vlupus/internal/project"
 )
 
-// patience is how long V can take for a program.
-const patience = 40 * time.Second
+// longest is how long V can take for a program.
+const longest = 40 * time.Second
 
 // compiler is V itself.
 type compiler struct {
@@ -58,7 +58,7 @@ func (v compiler) check(t project.Target, what string, flags ...string) ruling {
 	if t.Define != "" {
 		args = append(args, "-d", t.Define)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), patience)
+	ctx, cancel := context.WithTimeout(context.Background(), longest)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, filepath.Join(v.root, "v"), append(append(args, flags...), what)...)
 	cmd.Dir = v.root

@@ -26,7 +26,7 @@ func init() {
 		if err != nil {
 			return err
 		}
-		v := &asked{v: compiler{root: c.root}, known: map[inquiry]*reply{}, shops: make(chan *workshop, len(shops))}
+		v := &oracle{v: compiler{root: c.root}, known: map[inquiry]*oneRuling{}, shops: make(chan *workshop, len(shops))}
 		for _, w := range shops {
 			v.shops <- w
 		}
@@ -35,12 +35,12 @@ func init() {
 	}
 }
 
-// asked remembers what V says about each program.
-type asked struct {
+// oracle remembers what V says about each program.
+type oracle struct {
 	v     compiler
 	shops chan *workshop
 	mu    sync.Mutex
-	known map[inquiry]*reply
+	known map[inquiry]*oneRuling
 }
 
 type inquiry struct {
@@ -49,18 +49,18 @@ type inquiry struct {
 	flags  string
 }
 
-type reply struct {
+type oneRuling struct {
 	once sync.Once
 	ruling
 }
 
-func (a *asked) check(t project.Target, what string, flags ...string) ruling {
+func (a *oracle) check(t project.Target, what string, flags ...string) ruling {
 	return a.once(inquiry{t, what, strings.Join(flags, " ")}, func() ruling { return a.v.check(t, what, flags...) })
 }
 
 // stops reports whether something in a program does not let V look into the functions of
 // a file.
-func (a *asked) stops(s *cache.Snapshot, path string, t project.Target, what string, flags ...string) bool {
+func (a *oracle) stops(s *cache.Snapshot, path string, t project.Target, what string, flags ...string) bool {
 	v := a.once(inquiry{t, what, path}, func() ruling {
 		w := <-a.shops
 		defer func() { a.shops <- w }()
@@ -74,11 +74,11 @@ func (a *asked) stops(s *cache.Snapshot, path string, t project.Target, what str
 	return !slices.ContainsFunc(v.list, func(x said) bool { return strings.Contains(x.Message, sentinel) })
 }
 
-func (a *asked) once(q inquiry, f func() ruling) ruling {
+func (a *oracle) once(q inquiry, f func() ruling) ruling {
 	a.mu.Lock()
 	n := a.known[q]
 	if n == nil {
-		n = &reply{}
+		n = &oneRuling{}
 		a.known[q] = n
 	}
 	a.mu.Unlock()
@@ -91,7 +91,7 @@ var skippedBefore = regexp.MustCompile(`testdata|/\.checks|checker/tests|parser/
 
 // asIs analyzes every file for the platform that it is for, and for the most usual ones if
 // they build it. V has to agree with all that is said.
-func asIs(c *corpus, r *report, v *asked) {
+func asIs(c *corpus, r *report, v *oracle) {
 	for _, os := range []string{"linux", "windows", "macos"} {
 		cfg := project.Detect(c.root)
 		cfg.Target.OS = os
@@ -185,7 +185,7 @@ func agree(c *corpus, r *report, s *cache.Snapshot, path string, d sema.Diag, v 
 	} else if d.Code == "syntax" && first != nil && first.Line < line {
 		r.skip("errors of syntax after the one where V stops", 1)
 		return false
-	} else if from := start(f, d.Span.Pos()); slices.ContainsFunc(v.list, func(x said) bool {
+	} else if from := functionAt(f, d.Span.Pos()); slices.ContainsFunc(v.list, func(x said) bool {
 		return x.File == path && x.Line < line && halts.MatchString(x.Message) && l.Offset(uint32(x.Line-1), 0) >= from
 	}) {
 		r.skip("reports about the rest of a function, where V stops at a name that does not exist", 1)
@@ -209,8 +209,8 @@ func agree(c *corpus, r *report, s *cache.Snapshot, path string, d sema.Diag, v 
 // halts tells the errors of V after which it does not look at the rest of the function.
 var halts = regexp.MustCompile("^undefined (variable|ident)")
 
-// start returns where the function that has a place of a file begins, or 0.
-func start(f *cache.File, off int) int {
+// functionAt returns where the function that has a place of a file begins, or 0.
+func functionAt(f *cache.File, off int) int {
 	for _, d := range f.Unit().File.Decls {
 		if d, ok := d.(*syntax.FnDecl); ok && d.Pos() <= off && off < d.End() {
 			return d.Pos()
@@ -255,7 +255,7 @@ var located = regexp.MustCompile(`(?m)^(\S+\.vv?):([0-9]+):([0-9]+): (error|warn
 
 // fixtures compares the errors in the code that V is tested with. Each has the output of V
 // next to it, but only for some options, so V is asked too.
-func fixtures(c *corpus, r *report, v *asked) error {
+func fixtures(c *corpus, r *report, v *oracle) error {
 	all, err := open(c.root, "1/1", ".vv")
 	if err != nil {
 		return err
