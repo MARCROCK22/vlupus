@@ -4,7 +4,7 @@ name: Judge
 # judge/<track>, or all of them on judge/all.
 on:
   push:
-    branches: ["judge/**"]
+    branches: ["judge/**", "!judge/names-answers"] # answers.yml has that one
 
 permissions:
   contents: read
