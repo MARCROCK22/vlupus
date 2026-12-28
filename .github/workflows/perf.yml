@@ -14,6 +14,9 @@ concurrency:
 
 env:
   BEFORE: v0.2.0
+  # What the server says is compared with this commit, whose answers are known to be right
+  # where they are not those of v0.2.0.
+  BASE: 93be4da75972c171d32d2d4dfb802501abde907c
 
 jobs:
   # Everything runs on the main branch of this work. The branches that feed it only get
@@ -58,15 +61,9 @@ jobs:
           ./bench -mode types -server now -cmd "$RUNNER_TEMP/srv/now/vlupus" -home "$RUNNER_TEMP/home/types" -root "$RUNNER_TEMP/work/types"
           python3 "$GITHUB_WORKSPACE/bench/scripts/cmp.py" now | tee types.txt
           grep -q '^now: 85 of 85$' types.txt
-      # v0.2.0 does not tell the type of the constants made with sizeof, so this compares
-      # with a commit that does.
       - name: Completions
-        env:
-          BASE: 3aba3f94c62d9fc724c867c2a2d7fcbc90bc7d6e
         run: |
-          git worktree add -q --detach "$RUNNER_TEMP/base" "$BASE"
-          mkdir "$RUNNER_TEMP/srv/base"
-          (cd "$RUNNER_TEMP/base" && CGO_ENABLED=0 go build -o "$RUNNER_TEMP/srv/base/" .)
+          sh bench/scripts/base.sh "$RUNNER_TEMP"
           cd "$RUNNER_TEMP/run"
           export VROOT=$RUNNER_TEMP/v
           for s in base now; do
@@ -124,9 +121,10 @@ jobs:
       - name: Same answers
         if: matrix.modes == 'ask'
         run: |
+          sh bench/scripts/base.sh "$RUNNER_TEMP" || exit
           export VROOT=$RUNNER_TEMP/v
           export $(cat "$RUNNER_TEMP/project.env")
-          same() { python3 bench/scripts/same.py "$RUNNER_TEMP/srv/before/vlupus" "$RUNNER_TEMP/srv/now/vlupus" "$PROJECT" "$FILE" "$@"; }
+          same() { python3 bench/scripts/same.py "$RUNNER_TEMP/srv/base/vlupus" "$RUNNER_TEMP/srv/now/vlupus" "$PROJECT" "$FILE" "$@"; }
           same; a=$?; same -flat; exit $((a + $?))
         shell: bash --noprofile --norc {0}
 
