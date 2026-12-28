@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
 	"github.com/MARCROCK22/vlupus/internal/ide"
@@ -44,17 +45,18 @@ type spot struct {
 
 // pair is the question whether a type implements an interface.
 type pair struct {
-	t, i typeOf
-	says opinion
-	why  string
+	t, i  typeOf
+	other bool // for another part to ask
+	says  opinion
+	why   string
 }
 
 type opinion uint8
 
 const (
-	notAsked opinion = iota
+	rejects opinion = iota
+	notAsked
 	accepts
-	rejects
 )
 
 type implementing struct {
@@ -112,12 +114,16 @@ func implementations(c *corpus, r *report) error {
 			}
 		}
 	}
+	start := time.Now()
+	defer func() { fmt.Printf("%v in all\n", time.Since(start).Round(time.Second)) }()
 	cache.Parallel(len(asked), func(i int) {
 		q := asked[i]
 		for _, l := range ide.Implementations(context.Background(), j.s, []string{c.root}, q.o.Unit.Path, q.o.Span.Pos()) {
 			q.found = append(q.found, spot{l.File.Path, l.Span.Pos()})
 		}
 	})
+
+	fmt.Printf("%d questions in %v\n", len(asked), time.Since(start).Round(time.Millisecond))
 
 	// What V says about the same, and about all that could be.
 	for _, q := range asked {
@@ -142,7 +148,7 @@ func implementations(c *corpus, r *report) error {
 		if want[a] == nil {
 			want[a] = map[spot]*pair{}
 		}
-		if old := want[a][b]; old == nil || p.says == accepts {
+		if old := want[a][b]; old == nil || p.says > old.says {
 			want[a][b] = p
 		}
 	}
@@ -152,7 +158,7 @@ func implementations(c *corpus, r *report) error {
 			link(p.i.at(), p.t.at(), p)
 		}
 		for _, m := range p.i.w.MembersOf(p.i.o) {
-			if x := p.t.w.MemberOf(p.t.pkg, p.t.o, m.Name); x != nil && x.Unit != nil {
+			if x := p.t.w.Gives(p.t.pkg, p.t.o, m); x != nil {
 				a, b := spot{m.Unit.Path, int(m.Span.P)}, spot{x.Unit.Path, int(x.Span.P)}
 				link(a, b, p)
 				link(b, a, p)
@@ -166,6 +172,7 @@ func implementations(c *corpus, r *report) error {
 		for other, p := range want[at] {
 			given := slices.Contains(q.found, other)
 			switch {
+			case p.other:
 			case p.says == notAsked:
 				r.skip("implementation: "+p.why, 1)
 			case given == (p.says == accepts):
@@ -173,11 +180,15 @@ func implementations(c *corpus, r *report) error {
 			case given:
 				r.bad(what+": V does not accept what is given", j.place(at), "%s: %s: %s", q.o.Name, j.place(other), p.why)
 			default:
-				r.bad(what+": it lacks what V accepts", j.place(at), "%s: %s, `%s` as `%s`", q.o.Name, j.place(other), p.t.o.Name, p.i.o.Name)
+				note := ""
+				if !slices.ContainsFunc(p.i.w.Demands(p.i.pkg, p.i.o), func(m sema.Member) bool { return p.t.w.Gives(p.t.pkg, p.t.o, m.Obj) != nil }) {
+					note = ", which writes nothing of it"
+				}
+				r.bad(what+": it lacks what V accepts", j.place(at), "%s: %s, `%s` as `%s`%s", q.o.Name, j.place(other), p.t.o.Name, p.i.o.Name, note)
 			}
 		}
 		for _, other := range q.found {
-			if want[at][other] == nil {
+			if want[at][other] == nil && c.part == 1 {
 				r.bad(what+": it gives something else", j.place(at), "%s: %s", q.o.Name, j.place(other))
 			}
 		}
@@ -301,44 +312,58 @@ func (j *implementing) candidates() {
 
 // program is one that V is asked about.
 type program struct {
-	file  string // where the questions go, in the copy
-	what  string // what to check
-	w     *sema.World
-	pkg   *sema.Package // that they are part of
-	src   string        // what the file has already
-	pairs []*pair
+	file   string // where the questions go
+	what   string // what to check
+	target project.Target
+	w      *sema.World
+	pkg    *sema.Package // that they are part of
+	src    string        // what the file has already
+	pairs  []*pair
 }
 
-// home returns the program where V can see both sides of a pair, nil if there is none.
-func (j *implementing) home(p *pair) *program {
+// home returns the program where V can see both sides of a pair, or why there is none.
+func (j *implementing) home(p *pair) (*program, string) {
+	for _, t := range []typeOf{p.t, p.i} {
+		if t.pkg.Name == "builtin" && t.pkg != t.w.Builtin {
+			return nil, "it is of the builtin of another backend"
+		}
+	}
+	own := j.s.Config.Target
+	target := own.For(filepath.Base(p.t.o.Unit.Path))
+	if target == own {
+		target = own.For(filepath.Base(p.i.o.Unit.Path))
+	} else if other := own.For(filepath.Base(p.i.o.Unit.Path)); other != own && other != target {
+		return nil, "they are of different platforms"
+	}
 	for _, t := range []typeOf{p.t, p.i} {
 		if !t.alone() {
 			continue
 		}
-		file := filepath.Join(t.pkg.Dir, "vj_questions.v")
-		pr := &program{file: file, what: t.pkg.Dir, w: t.w, pkg: t.pkg}
+		pr := &program{file: filepath.Join(t.pkg.Dir, "vj_questions.v"), what: t.pkg.Dir, target: target, w: t.w, pkg: t.pkg}
 		if cache.IsSource(t.pkg.Key) {
 			pr.file, pr.what = t.pkg.Key, t.pkg.Key
 			pr.src = j.s.File(t.pkg.Key).Text()
 		}
-		return pr
+		return pr, ""
 	}
 	for _, dir := range []string{j.c.root, p.t.pkg.Dir, p.i.pkg.Dir} {
 		if paths := j.importable(dir); (p.t.pkg == p.t.w.Builtin || paths[p.t.pkg.Dir] != "") && (p.i.pkg == p.i.w.Builtin || paths[p.i.pkg.Dir] != "") {
-			file := filepath.Join(dir, "vj_"+strings.Join(strings.FieldsFunc(j.c.rel(p.t.pkg.Dir), func(r rune) bool { return r == '/' || r == '.' }), "_")+"_test.v")
-			return &program{file: file, what: file, w: p.t.w, pkg: &sema.Package{Key: file, Dir: dir, Name: "main"}}
+			name := strings.Join(strings.FieldsFunc(j.c.rel(p.t.pkg.Dir), func(r rune) bool { return r == '/' || r == '.' }), "_")
+			file := filepath.Join(dir, "vj_"+name+"_"+target.OS+target.Arch+target.Define+"_test.v")
+			return &program{file: file, what: file, target: target, w: p.t.w, pkg: &sema.Package{Key: file, Dir: dir, Name: "main"}}, ""
 		}
 	}
-	return nil
+	return nil, "no program can import both"
 }
 
+// importable returns what to write to import each folder from another.
 func (j *implementing) importable(dir string) map[string]string {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.paths[dir] == nil {
 		m := map[string]string{}
 		for _, x := range j.s.Modules(dir) {
-			if m[x.Dir] == "" {
+			if old := m[x.Dir]; old == "" || len(x.Path) < len(old) {
 				m[x.Dir] = x.Path
 			}
 		}
@@ -347,28 +372,107 @@ func (j *implementing) importable(dir string) map[string]string {
 	return j.paths[dir]
 }
 
-// judge asks V about all the pairs.
+// judge asks V about the pairs of this part. All those of an interface are in the same one.
 func (j *implementing) judge() {
-	programs := map[string]*program{}
 	keys := slices.SortedFunc(maps.Keys(j.pairs), func(a, b [2]spot) int {
 		return cmp.Or(strings.Compare(a[0].path, b[0].path), a[0].off-b[0].off, strings.Compare(a[1].path, b[1].path), a[1].off-b[1].off)
 	})
+	homes := map[*pair]*program{}
+	costs := map[spot]map[string]bool{} // the programs of each interface
 	for _, k := range keys {
 		p := j.pairs[k]
-		h := j.home(p)
-		if h == nil {
-			p.why = "no program can import both"
+		p.says = notAsked
+		if costs[k[1]] == nil {
+			costs[k[1]] = map[string]bool{}
+		}
+		if homes[p], p.why = j.home(p); homes[p] != nil {
+			costs[k[1]][homes[p].file] = true
+		}
+	}
+	part, load := map[spot]int{}, make([]int, j.c.parts)
+	for _, i := range slices.SortedFunc(maps.Keys(costs), func(a, b spot) int {
+		return cmp.Or(len(costs[b])-len(costs[a]), strings.Compare(a.path, b.path), a.off-b.off)
+	}) {
+		least := slices.Index(load, slices.Min(load))
+		part[i] = least + 1
+		load[least] += len(costs[i])
+	}
+	programs := map[string]*program{}
+	n := 0
+	for _, k := range keys {
+		p := j.pairs[k]
+		if p.other = part[k[1]] != j.c.part; p.other {
 			continue
 		}
-		if programs[h.file] == nil {
-			programs[h.file] = h
+		n++
+		if h := homes[p]; h != nil {
+			key := h.file + " " + fmt.Sprint(h.target)
+			if programs[key] == nil {
+				programs[key] = h
+			}
+			programs[key].pairs = append(programs[key].pairs, p)
 		}
-		programs[h.file].pairs = append(programs[h.file].pairs, p)
 	}
-	list := slices.Collect(maps.Values(programs))
-	slices.SortFunc(list, func(a, b *program) int { return len(b.pairs) - len(a.pairs) })
-	fmt.Printf("%d pairs in %d programs\n", len(j.pairs), len(list))
-	cache.Parallel(len(list), func(i int) { j.ask(list[i]) })
+	files := map[string][]*program{} // those of different platforms are written in the same file
+	for _, h := range programs {
+		files[h.file] = append(files[h.file], h)
+	}
+	list := slices.SortedFunc(maps.Values(files), func(a, b []*program) int {
+		return cmp.Or(len(b[0].pairs)-len(a[0].pairs), strings.Compare(a[0].file, b[0].file))
+	})
+	fmt.Printf("%d pairs in %d programs\n", n, len(programs))
+	cache.Parallel(len(list), func(i int) {
+		for _, h := range list[i] {
+			j.ask(h)
+		}
+	})
+}
+
+// arguments lists what the type parameters of a pair may stand for: the types that the
+// members of both have.
+func arguments(p *pair) []sema.Type {
+	out := []sema.Type{sema.Int}
+	var add func(t sema.Type)
+	add = func(t sema.Type) {
+		switch t := t.(type) {
+		case *sema.Fn:
+			for _, x := range t.Params {
+				add(x.Type)
+			}
+			add(t.Ret)
+			return
+		case *sema.Option:
+			add(t.Elem)
+			return
+		case *sema.Result:
+			add(t.Elem)
+			return
+		case *sema.Pointer:
+			add(t.Elem)
+		case *sema.Array:
+			add(t.Elem)
+		case *sema.Map:
+			add(t.Key)
+			add(t.Val)
+		case *sema.Tuple:
+			for _, x := range t.Elems {
+				add(x)
+			}
+			return
+		case nil, *sema.TypeParam:
+			return
+		}
+		if !slices.ContainsFunc(out, func(x sema.Type) bool { return sema.Format(x, "") == sema.Format(t, "") }) {
+			out = append(out, t)
+		}
+	}
+	for _, m := range p.i.w.Demands(p.i.pkg, p.i.o) {
+		add(m.Type)
+		if x := p.t.w.Gives(p.t.pkg, p.t.o, m.Obj); x != nil {
+			add(p.t.w.TypeOf(x))
+		}
+	}
+	return out
 }
 
 // ask writes a program with a function for each pair, which tries to use the type as the
@@ -376,14 +480,17 @@ func (j *implementing) judge() {
 func (j *implementing) ask(pr *program) {
 	aliases := map[string]string{}
 	var imports, body strings.Builder
-	paths := j.importable(pr.pkg.Dir)
-	name := func(t typeOf) (string, bool) {
-		text := t.o.Name
-		if n := len(t.o.TypeParams()); n > 0 {
-			text += "[" + strings.TrimSuffix(strings.Repeat("int, ", n), ", ") + "]"
+	paths := maps.Clone(j.importable(pr.pkg.Dir))
+	for p := pr.pkg; p != nil; p = p.Base { // it may have modules of its own
+		for _, u := range p.Units {
+			for _, im := range u.Imports {
+				paths[pr.w.Resolve(u, im.Path)] = im.Path
+			}
 		}
+	}
+	name := func(t typeOf) (string, bool) {
 		if t.pkg == t.w.Builtin || t.pkg.Dir == pr.pkg.Dir && t.pkg.Name == pr.pkg.Name {
-			return text, true
+			return t.o.Name, true
 		}
 		if aliases[t.pkg.Dir] == "" {
 			path := paths[t.pkg.Dir]
@@ -393,20 +500,85 @@ func (j *implementing) ask(pr *program) {
 			aliases[t.pkg.Dir] = fmt.Sprintf("vj_m%d", len(aliases))
 			fmt.Fprintf(&imports, "import %s as %s; ", path, aliases[t.pkg.Dir])
 		}
-		return aliases[t.pkg.Dir] + "." + text, true
+		return aliases[t.pkg.Dir] + "." + t.o.Name, true
+	}
+	// write returns the code of a type, "" if there is none.
+	var write func(p *pair, t sema.Type) string
+	write = func(p *pair, t sema.Type) string {
+		around := func(before string, t sema.Type) string {
+			if text := write(p, t); text != "" {
+				return before + text
+			}
+			return ""
+		}
+		switch t := t.(type) {
+		case *sema.Basic:
+			if t != sema.Void {
+				return t.Name
+			}
+		case *sema.Pointer:
+			return around("&", t.Elem)
+		case *sema.Array:
+			return around("[]", t.Elem)
+		case *sema.Map:
+			if key := write(p, t.Key); key != "" {
+				return around("map["+key+"]", t.Val)
+			}
+		case *sema.Named:
+			for _, side := range []typeOf{p.t, p.i} {
+				if o := side.w.DeclOf(side.pkg, t); o != nil && o.Unit != nil && len(t.Args) == 0 {
+					if text, ok := name(typeOf{side.w, o.Pkg, o}); ok {
+						return text
+					}
+				}
+			}
+		}
+		return ""
 	}
 	body.WriteString("\nstruct VjNone {}\n\ninterface VjSome {\n\tvj_some()\n}\n\nfn vj_control(x &VjNone) { _ = VjSome(x) }\n")
-	var asked []*pair
+	var asked []*pair // more than once if there are type parameters
+	question := func(p *pair, t, i string) {
+		n := len(asked)
+		asked = append(asked, p)
+		fmt.Fprintf(&body, "fn vj_a%d(x &%s) { _ = %s(x) }\nfn vj_b%d(mut x %s) { vj_c%d(mut x) } fn vj_c%d(mut x %s) {}\n", n, t, i, n, t, n, n, i)
+	}
 	for _, p := range pr.pairs {
 		t, ok1 := name(p.t)
 		i, ok2 := name(p.i)
 		if !ok1 || !ok2 {
 			p.why = "the program cannot import it"
+			j.r.miss(p.why, j.place(p.t.at()), "%s as %s, in %s", p.t.o.Name, p.i.o.Name, j.c.rel(pr.file))
 			continue
 		}
-		n := len(asked)
-		asked = append(asked, p)
-		fmt.Fprintf(&body, "fn vj_a%d(x &%s) { _ = %s(x) }\nfn vj_b%d(mut x %s) { vj_c%d(mut x) } fn vj_c%d(mut x %s) {}\n", n, t, i, n, t, n, n, i)
+		own, all := len(p.t.o.TypeParams()), len(p.t.o.TypeParams())+len(p.i.o.TypeParams())
+		if all == 0 {
+			question(p, t, i)
+			continue
+		}
+		var texts []string
+		for _, a := range arguments(p) {
+			if text := write(p, a); text != "" && !slices.Contains(texts, text) {
+				texts = append(texts, text)
+			}
+		}
+		pick := make([]string, all)
+		var choose func(n int)
+		choose = func(n int) {
+			for _, text := range texts {
+				if pick[n] = text; n+1 < all {
+					choose(n + 1)
+					continue
+				}
+				list := func(args []string) string {
+					if len(args) == 0 {
+						return ""
+					}
+					return "[" + strings.Join(args, ", ") + "]"
+				}
+				question(p, t+list(pick[:own]), i+list(pick[own:]))
+			}
+		}
+		choose(0)
 	}
 	src := pr.src
 	head := "module " + pr.pkg.Name + "\n"
@@ -426,7 +598,7 @@ func (j *implementing) ask(pr *program) {
 	if err := os.WriteFile(file, []byte(src), 0o644); err != nil {
 		panic(err)
 	}
-	says := j.v.check(j.s.Config.Target.For(filepath.Base(pr.file)), j.v.in(j.c, pr.what))
+	says := j.v.check(pr.target, j.v.in(j.c, pr.what))
 	control := false
 	bad := make([][2]string, len(asked))
 	other := ""
@@ -447,11 +619,18 @@ func (j *implementing) ask(pr *program) {
 			*b = x.Message
 		}
 	}
+	if !control {
+		why := "V does not check the program: " + generalize(cmp.Or(other, says.loose, "nothing said"))
+		for _, p := range asked {
+			p.why = why
+		}
+		j.r.miss(why, j.c.rel(pr.file), "%d pairs, for %v", len(pr.pairs), pr.target)
+		return
+	}
 	for n, p := range asked {
 		a, b := bad[n][0], bad[n][1]
 		switch no := func(s string) bool { return strings.Contains(s, "implement") }; {
-		case !control:
-			p.why = "V does not check the program: " + generalize(cmp.Or(other, says.loose, "nothing said"))
+		case p.says == accepts:
 		case a == "" || b == "":
 			p.says = accepts
 			j.r.ok("implementation, V: "+map[bool]string{true: "accepted", false: "accepted in one way"}[a == b], 1)
@@ -460,8 +639,9 @@ func (j *implementing) ask(pr *program) {
 			}
 		case no(a) || no(b):
 			p.says, p.why = rejects, cmp.Or(a, b)
-		default:
+		case p.says == notAsked:
 			p.why = "V says something else: " + generalize(a)
+			j.r.miss(p.why, j.place(p.t.at()), "%s as %s: %s", p.t.o.Name, p.i.o.Name, a)
 		}
 	}
 }
