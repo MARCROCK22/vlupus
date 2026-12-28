@@ -1063,9 +1063,10 @@ func isName(s string) bool { return isWord(s[0]) }
 
 // Apart reports whether V gives a pointer to t other members than those of t.
 func (w *World) Apart(pkg *Package, t Type) bool {
+	_, named := t.(*Named)
 	switch t := w.Under(pkg, t).(type) {
 	case *Basic:
-		return t != String
+		return named || t != String
 	case *Named:
 		o := w.decl(pkg, t)
 		return o != nil && o.Kind == InterfaceObj

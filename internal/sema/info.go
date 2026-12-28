@@ -579,6 +579,7 @@ func (in *Info) Dormant(path []syntax.Node, off int) func(*Object) bool {
 	}
 	var around []guard
 	asked := map[string]bool{} // the flags that the code is for
+	js := strings.HasSuffix(in.Unit.Path, ".js.v")
 	for _, n := range path {
 		for _, g := range branchesAt(n, off) {
 			around = append(around, g)
@@ -587,6 +588,7 @@ func (in *Info) Dormant(path []syntax.Node, off int) func(*Object) bool {
 					syntax.Walk(b.Cond, func(n syntax.Node) bool {
 						if id, ok := n.(*syntax.Ident); ok {
 							asked[id.Name] = true
+							js = js || strings.HasPrefix(id.Name, "js")
 						}
 						return true
 					})
@@ -612,7 +614,7 @@ func (in *Info) Dormant(path []syntax.Node, off int) func(*Object) bool {
 		if !ok {
 			name := filepath.Base(u.Path)
 			flag, absent := project.Define(name)
-			lacks := flag != "" && !absent && !asked[flag] && given.Defined(flag) != project.Yes
+			lacks := flag != "" && !absent && !asked[flag] && given.Defined(flag) != project.Yes || !js && strings.HasSuffix(name, ".js.v")
 			of = slices.DeleteFunc(slices.Clone(targets), func(t project.Target) bool { return lacks || !t.Fits(name) })
 			files[u] = of
 		}

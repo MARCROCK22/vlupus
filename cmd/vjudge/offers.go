@@ -254,6 +254,9 @@ func (f *asker) doubtful(o *sema.Object) bool {
 			given[next] = true
 		}
 	}
+	if slices.Contains(f.flags, "-race") || given["freestanding"] || given["is_coroutine"] {
+		has = "none"
+	}
 	if i := slices.Index(f.flags, "-gc"); i >= 0 && has != "none" {
 		has = f.flags[i+1]
 	} else if strings.HasPrefix(f.w.o.c.rel(f.path), "cmd/v/") { // V itself has no collector

@@ -70,6 +70,8 @@ next:
 		built, ok := of[c.rel(path)]
 		if ok {
 			input = filepath.Join(c.root, filepath.FromSlash(built.path))
+		} else if of != nil {
+			built.flags = needs(filepath.Base(path))
 		}
 		if input == path && p != nil && u.Module == "main" && !cache.IsSource(p.Key) {
 			input = p.Key // a file next to it only writes `fn main` in a text
@@ -105,6 +107,26 @@ next:
 		out = append(out, bundle{[]string{path}, []string{path}, built.flags})
 	}
 	return out
+}
+
+// needs returns what V has to be told to compile a file with that name.
+func needs(name string) string {
+	switch flag, absent := project.Define(name); {
+	case absent || flag == "":
+	case flag == "race":
+		return "-race"
+	case flag == "vgc":
+		return "-gc vgc"
+	case !strings.HasPrefix(flag, "gcboehm"):
+		return "-d " + flag
+	}
+	v := project.Target{OS: "linux", Arch: "amd64"}
+	for t := range v.Others() {
+		if t.Fits(name) {
+			return others("-os "+t.OS+" -arch "+t.Arch, v)
+		}
+	}
+	return ""
 }
 
 // topNames lists the names that a file declares for all of its module.

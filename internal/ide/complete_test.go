@@ -593,6 +593,8 @@ module checks
 		{"fn f(n &int) {\n\tn.¦\n}", "str, free", "hex"},
 		{"type Count = int\n\nfn f(n Count) {\n\tn.¦\n}", "hex, str", ""},
 		{"type Count = int\n\nfn f(n &Count) {\n\tn.¦\n}", "str, free", "hex"},
+		{"type Word = string\n\nfn f(w Word) {\n\tw.¦\n}", "hex, len", ""},
+		{"type Word = string\n\nfn f(w &Word) {\n\tw.¦\n}", "str, len", "hex"},
 		{"fn f(list []int) {\n\tlist.¦\n}", "len", "get"},
 		{"struct C.dot {\n\tx int\n}\n\nfn (d C.dot) far() {}\n\ntype Dot = C.dot\n\ntype Ref = &Dot\n\nfn f(d Ref) {\n\td.¦\n}", "x, far", ""},
 		{"fn f(x ?int) {\n\ty := x or { ¦ }\n}", "x", "err"},
@@ -733,6 +735,8 @@ $if fast ? {
 		{"import lib\n\nfn f(x File) {\n\t$if fast ? {\n\t\tlib.¦\n\t}\n}" + rest, "quick: function fn ()", ""},
 		{"fn f(s State) {\n\t$if fast ? {\n\t\ts.¦\n\t}\n}" + rest, "speed: field int", ""},
 		{"fn f(s State) {\n\ts.¦\n}" + rest, "str", "speed"},
+		{"fn f(list [3]int) {\n\t$if windows {\n\t\tlist.¦\n\t}\n}" + rest, "len", "cap data"},
+		{"type Words = []string\n\nfn f(list Words) {\n\t$if windows {\n\t\tlist.¦\n\t}\n}" + rest, "len", "equals"},
 		{"fn f() {\n\t$if fast ? {\n\t\tEngine.¦\n\t}\n}" + rest, "new: function fn () Engine", ""},
 		{"fn f() {\n\t$if fast ? {\n\t\tEngine.new().¦\n\t}\n}" + rest, "start: method fn ()", ""},
 	} {
@@ -769,6 +773,10 @@ fn fast_only() {}
 module main
 
 fn slow_only() {}
+-- on.js.v --
+module main
+
+fn in_browser() {}
 -- other.v --
 module main
 
@@ -777,7 +785,7 @@ fn theirs() {}
 fn main() {}
 `
 	for _, c := range []offers{
-		{"fn main() {\n\t$if windows {\n\t\t¦\n\t}\n}" + systems, "draw, windows_only", "solaris_only haiku_only haiku_arm64 theirs"},
+		{"fn main() {\n\t$if windows {\n\t\t¦\n\t}\n}" + systems, "draw, windows_only", "solaris_only haiku_only haiku_arm64 theirs in_browser"},
 		{"fn main() {\n\t$if solaris {\n\t\t¦\n\t}\n}" + systems, "draw, solaris_only", "windows_only haiku_only haiku_arm64 theirs"},
 		{"fn main() {\n\t$if haiku && amd64 {\n\t\t¦\n\t}\n}" + systems, "draw, haiku_only", "windows_only haiku_arm64"},
 		{"fn main() {\n\t$if haiku && fast ? {\n\t\t¦\n\t}\n}" + systems, "draw, haiku_only, haiku_arm64", "windows_only"},

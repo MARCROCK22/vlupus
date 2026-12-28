@@ -197,8 +197,12 @@ func (w *World) OtherMembers(pkg *Package, unit *Unit, t Type, static bool) (out
 				add(e.methodMember(o, nil))
 			}
 		})
+		var own *Object // what t is here, whose members are known
+		if here != nil {
+			own = here.Lookup(recv)
+		}
 		for _, o := range append([]*Object{h.Lookup(recv)}, h.again...) {
-			if o == nil || o.Name != recv || o.Kind != StructObj && o.Kind != AliasObj {
+			if o == nil || o.Name != recv || o.Kind != StructObj && o.Kind != AliasObj || own != nil && own.Unit.Path == o.Unit.Path && own.Span == o.Span {
 				continue
 			}
 			for _, f := range w.info(o).fields {
