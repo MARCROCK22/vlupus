@@ -527,6 +527,7 @@ func TestDefinitionElsewhere(t *testing.T) {
 		{"a field of string", "-- main.v --\nfn f(p &u8) string {\n\treturn unsafe { string{str: p, /*>*/len: 1} }\n}\n", "string.v", "len int"},
 		{"a file inside the program", "-- main.v --\nfn main() {\n\tf := $embed_file('main.v')\n\tprintln(f./*>*/len)\n}\n", "embed_file.v", "len  int"},
 		{"a type of C that an imported module imports", "-- a/a.v --\nmodule a\n\nimport b\n\npub fn f() { b.f() }\n-- b/b.v --\nmodule b\n\npub struct C.thing {}\n\npub fn f() {}\n-- main.v --\nimport a\n\nfn f(x &C./*>*/thing) { a.f() }\n", "b.v", "pub struct C.thing {}"},
+		{"replaced for C", "-- a.v --\nfn size() int { return 1 }\n-- b.c.v --\nfn size() int { return 2 }\n-- main.v --\nfn main() {\n\tprintln(/*>*/size())\n}\n", "b.c.v", "fn size() int { return 2 }"},
 		{"declared in two files", "-- a.v --\nfn size() int { return 1 }\n-- b.v --\nfn size() int { return 2 }\n\nfn f() int { return /*>*/size() }\n", "b.v", "fn size() int { return 2 }"},
 		{"a module called like a function of os", "-- exists/exists.v --\nmodule exists\n\npub fn here() {}\n-- main.vsh --\nimport exists\n\nexists./*>*/here()\n", "exists.v", "pub fn here() {}"},
 	} {
