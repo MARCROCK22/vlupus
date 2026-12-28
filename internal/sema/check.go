@@ -50,6 +50,7 @@ type cast struct {
 	// late tells that the cast comes from a statement before, as in
 	// `if v !is T { return }`, not from the branch that the code is in.
 	late bool
+	from int32 // where it begins to hold
 }
 
 type typed struct {
@@ -97,7 +98,7 @@ func (s *Scope) Visible(off int, f func(*Object, Type)) {
 	crossed := false
 	for ; s != nil; s = s.Parent {
 		for _, k := range slices.Backward(s.casts) {
-			if _, ok := casts[k.path]; !ok {
+			if _, ok := casts[k.path]; !ok && int(k.from) <= off {
 				casts[k.path] = k.t
 			}
 		}
@@ -145,6 +146,14 @@ type checker struct {
 	receiving bool          // checking what a branch of a select waits for
 	matched   *matched
 	comparing []comparison // what has been asked to answer one question
+	// only, if it is not zero, is the place that matters. What cannot change the
+	// meaning of what is written there is left out.
+	only int32
+}
+
+// apart reports whether n does not hold the place that matters.
+func (c *checker) apart(n syntax.Node) bool {
+	return c.only > 0 && (n.End() < int(c.only) || int(c.only) < n.Pos())
 }
 
 // quiet returns a checker that types expressions without recording anything.
@@ -587,8 +596,12 @@ func (c *checker) loopRedefines(name string) bool {
 	return owner != nil && (owner.loop || old.Kind == ParamObj) && slices.Contains(owner.Vars, old)
 }
 
-func (c *checker) narrow(casts []cast) {
-	c.scope.casts = append(c.scope.casts, casts...)
+// narrow puts casts in force from a place on.
+func (c *checker) narrow(casts []cast, from int) {
+	for _, k := range casts {
+		k.from = int32(from)
+		c.scope.casts = append(c.scope.casts, k)
+	}
 	c.casts += len(casts)
 }
 
@@ -828,7 +841,7 @@ func (c *checker) params(params []*syntax.Param, ret syntax.Expr) Type {
 }
 
 func (c *checker) block(b *syntax.Block) {
-	if b == nil {
+	if b == nil || c.apart(b) {
 		return
 	}
 	s := c.open(b)
@@ -838,6 +851,9 @@ func (c *checker) block(b *syntax.Block) {
 
 func (c *checker) stmts(list []syntax.Stmt) {
 	for _, s := range list {
+		if c.only > 0 && int(c.only) < s.Pos() {
+			return
+		}
 		c.stmt(s)
 	}
 }

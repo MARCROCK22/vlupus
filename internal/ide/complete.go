@@ -98,7 +98,11 @@ func importing(line string) (path string, symbols, ok bool) {
 
 // Complete lists what can be written at off.
 func Complete(s *cache.Snapshot, path string, off int) *Completion {
-	c := gather(s, path, off)
+	v, off := near(s, path, off)
+	if v == nil {
+		return nil
+	}
+	c := gather(v, off)
 	if c == nil {
 		return nil
 	}
@@ -108,11 +112,7 @@ func Complete(s *cache.Snapshot, path string, off int) *Completion {
 }
 
 // gather finds out what kind of name is being written at off, and where to take it from.
-func gather(s *cache.Snapshot, path string, off int) *completer {
-	v, off := look(s, path, off)
-	if v == nil {
-		return nil
-	}
+func gather(v *view, off int) *completer {
 	src := v.in.Unit.File.Src
 	off = min(off, len(src))
 	start := off

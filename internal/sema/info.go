@@ -34,6 +34,8 @@ type Info struct {
 type part struct {
 	in    *Info
 	once  sync.Once
+	done  atomic.Bool
+	only  int32 // the place that matters, if it is not zero
 	span  syntax.Span
 	stmts []syntax.Stmt
 
@@ -126,7 +128,7 @@ func (in *Info) Again(was *syntax.FnDecl, u *Unit) *Info {
 func (p *part) get() *part {
 	p.once.Do(func() {
 		in := p.in
-		c := &checker{info: p, scope: in.scope, mute: in.mute}
+		c := &checker{info: p, scope: in.scope, mute: in.mute, only: p.only}
 		c.env = &env{w: in.World, pkg: in.Pkg, unit: in.Unit, c: c}
 		c.fn = &fnInfo{name: "main", ret: Void, main: true, body: p.stmts}
 		c.topLevel(p.stmts)
@@ -136,8 +138,32 @@ func (p *part) get() *part {
 		p.imports = c.imports
 		slices.SortStableFunc(p.uses, func(a, b Use) int { return int(a.Span.P - b.Span.P) })
 		slices.SortStableFunc(p.diags, func(a, b Diag) int { return int(a.Span.P - b.Span.P) })
+		p.done.Store(true)
 	})
 	return p
+}
+
+// Near returns an Info to ask about the code at off alone: the types of what is there,
+// the names that can be used and the calls that it is in. In a function that has not
+// been checked, only what they depend on will be.
+func (in *Info) Near(off int) *Info {
+	out := &Info{World: in.World, Pkg: in.Pkg, Unit: in.Unit, scope: &Scope{Span: in.scope.Span}, mute: in.mute, was: in.was, base: in.base}
+	some := false
+	i := sort.Search(len(in.parts), func(i int) bool { return in.parts[i].span.End() >= off })
+	for ; i < len(in.parts) && in.parts[i].span.Pos() <= off; i++ {
+		p := in.parts[i]
+		if len(p.stmts) == 1 && !p.done.Load() {
+			if d, ok := p.stmts[0].(*syntax.FnDecl); ok && d.Body != nil && !d.Body.Types {
+				p = &part{in: out, only: int32(off), span: p.span, stmts: p.stmts}
+				some = true
+			}
+		}
+		out.parts = append(out.parts, p)
+	}
+	if !some {
+		return in
+	}
+	return out
 }
 
 // all returns the parts, all of them checked.

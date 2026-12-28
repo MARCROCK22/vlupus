@@ -55,6 +55,15 @@ func look(s *cache.Snapshot, path string, off int) (*view, int) {
 	return &view{s, f, in}, at
 }
 
+// near is look for what is only going to ask about the code at that place.
+func near(s *cache.Snapshot, path string, off int) (*view, int) {
+	v, at := look(s, path, off)
+	if v != nil {
+		v.in = v.in.Near(at)
+	}
+	return v, at
+}
+
 // here returns where a stretch of the unit is now in the file.
 func (v *view) here(sp syntax.Span) syntax.Span {
 	_, at, _ := v.s.Here(v.in.Unit, sp)

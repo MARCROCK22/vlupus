@@ -133,6 +133,7 @@ func (f *File) body(b *Block) found {
 	l.run(int(b.P), func() bool { return false })
 	p := &parser{src: f.Src, toks: l.toks, lexed: l.errs, generated: f.Generated}
 	b.Stmts = p.between(b.P)
+	b.Types = p.types
 	l.free()
 	return found{l.comments, p.errors()}
 }

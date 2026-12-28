@@ -17,7 +17,7 @@ type Signature struct {
 
 // SignatureHelp describes the innermost call whose arguments contain off.
 func SignatureHelp(s *cache.Snapshot, path string, off int) *Signature {
-	v, off := look(s, path, off)
+	v, off := near(s, path, off)
 	if v == nil {
 		return nil
 	}

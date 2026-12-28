@@ -201,7 +201,8 @@ func TestShelves(t *testing.T) {
 				s = s.WithOpen(path, src[:at]+typed+src[at:], 2)
 				off = at + len(typed)
 			}
-			c := gather(s, path, off)
+			v, at := near(s, path, off)
+			c := gather(v, at)
 			if c == nil {
 				s = s.WithOpen(path, src, 3)
 				continue

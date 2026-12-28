@@ -25,11 +25,11 @@ jobs:
           - name: syntax
             run: go test -v -run 'Again|Damaged|Heads' -bench 'Parse|Heads' ./internal/syntax
           - name: edits 0
-            run: STRESS=0 go test -v -run 'Edits' ./internal/ide
+            run: STRESS=0 go test -v -run 'Edits|Near' ./internal/ide
           - name: edits 1
-            run: STRESS=1 go test -v -run 'Edits' ./internal/ide
+            run: STRESS=1 go test -v -run 'Edits|Near' ./internal/ide
           - name: edits 2
-            run: STRESS=2 go test -v -run 'Edits' ./internal/ide
+            run: STRESS=2 go test -v -run 'Edits|Near' ./internal/ide
           - name: broken
             run: go test -run 'Broken|History' ./internal/ide
           - name: hints
