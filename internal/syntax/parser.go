@@ -733,6 +733,8 @@ func (p *parser) isFnDecl() bool {
 			if depth--; depth == 0 {
 				a, b := p.peek(j+1), p.peek(j+2)
 				switch {
+				case a.Kind == Name && !b.NL && (b.Kind == Name || b.Kind == KwMut || b.Kind == RParen):
+					return p.text(a) != "chan" && p.text(a) != "thread" // V does not ask for the `(`
 				case a.Kind == Name || a.Kind.IsKeyword():
 					return b.Kind == LParen || b.Kind == LBrack && b.Pos == a.End
 				case a.Kind >= Not && a.Kind <= Dec:
@@ -792,6 +794,12 @@ func (p *parser) importDecl() Stmt {
 			}
 		}
 		p.mark(RBrace)
+	}
+	if k := p.k(); !p.nl() && k != EOF && k != Semi && k != KwImport && k != RBrace {
+		p.unexpected("the end of the line: each `import` takes one module")
+		for !p.nl() && p.k() != EOF && p.k() != Semi {
+			p.next()
+		}
 	}
 	d.Span = p.span(start)
 	return d
@@ -1489,7 +1497,7 @@ func (p *parser) fnDecl(start int32, attrs []*Attr, pub bool) *FnDecl {
 	}
 	p.signature(d, false)
 	d.Sig = p.span(sig)
-	p.checkParams(d.Params)
+	p.checkParams(d.Params, d.Lang)
 	for _, a := range d.Attrs {
 		if s, ok := strings.CutPrefix(p.src[a.P:a.E], "@[export"); ok && s != "" && !isIdent(s[0]) && (d.Lang != "" || len(d.TypeParams) > 0) {
 			p.errorAt(a.P, a.E, "only a function of V without type parameters can be exported")
@@ -1536,10 +1544,13 @@ func (p *parser) fnDecl(start int32, attrs []*Attr, pub bool) *FnDecl {
 const notMut = "a parameter for any number of values cannot be `mut`, `shared` or `atomic`"
 
 // checkParams looks at the parameters of a function that is not only a type.
-func (p *parser) checkParams(list []*Param) {
+func (p *parser) checkParams(list []*Param, lang string) {
 	for i, q := range list {
 		if q.Name != nil && q.Name.Name == "sql" {
 			p.errorAt(q.Name.P, q.Name.E, "`sql` is a word of the language, expected a name")
+		}
+		if _, isBad := q.Type.(*BadExpr); q.Name != nil && lang == "" && !isBad && q.Name.Name[0] >= 'A' && q.Name.Name[0] <= 'Z' {
+			p.errorAt(q.Name.P, q.Name.E, "the name of a parameter cannot begin with a capital letter")
 		}
 		t, ok := q.Type.(*PrefixType)
 		if !ok || t.Op != Ellipsis || t.P >= q.E { // `a` of `a, b ...int`
@@ -2158,6 +2169,11 @@ func (p *parser) simpleStmt(appends bool) Stmt {
 			break
 		}
 	}
+	if id := name(lhs[0]); appends && id != nil && len(lhs) == 1 && p.k() == Name && !p.nl() {
+		if line, _, _ := strings.Cut(p.src[p.pos():], "\n"); strings.Contains(line, ":=") {
+			p.errorAt(id.P, id.E, "unexpected `"+id.Name+"` before another name")
+		}
+	}
 	op := p.k()
 	if !op.IsAssign() || p.nl() {
 		if len(lhs) == 1 {
@@ -2177,6 +2193,18 @@ func (p *parser) simpleStmt(appends bool) Stmt {
 		}
 	}
 	return &AssignStmt{stmtNode{p.span(start)}, op, lhs, rhs}
+}
+
+// name returns the name that x is, perhaps with `mut` before it, or nil.
+func name(x Expr) *Ident {
+	for {
+		m, ok := x.(*MutExpr)
+		if !ok {
+			id, _ := x.(*Ident)
+			return id
+		}
+		x = m.X
+	}
 }
 
 func (p *parser) lhsExpr(appends bool) Expr {

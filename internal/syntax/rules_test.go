@@ -58,6 +58,8 @@ var (
 		"fn f(«a» ...int,) {}\n",
 		"type Foo = fn («mut ...string»)\n",
 		"fn f()«[»\n",
+		"fn f(«A» int) {}\n", "fn f(a, «B» Foo)\n", "fn (a A) + («B» A) A {\n}\n",
+		"import a «b»\n", "import a.b as c«,» d\n", "import a { b } «c»\nimport d\n",
 		"\n«#!/usr/bin/env v»\n",
 		"«#flag»\n",
 		"«#line abc»\n",
@@ -84,6 +86,9 @@ var (
 		"a - «-» -5", "a - «-»(((-5)))", "a[0]«?»", "f(«?»)",
 		"Foo{\n\ta: 1\n\t«...»b\n}",
 		"«chan»{}", "chan «!»string{}", "[]«!»int{}", "[3]«!»int{}",
+		"1\n«a» b := 2", "1\nmut «a» b c := 2", "1\n«a» b(c := 2)", "«a»?(b)", "fn («A» int) {}",
+		"[]int{«1», 2}", "[3]int{init: 1, «a.b»}", "[]Foo{«...a»}",
+		"«enum»", "(«for» a)", "[a, «assert»]", "f(«goto», b)",
 		"[3][]string{«len»: 3}", "[][]f64{«init»: [0.0]}",
 		"«{»\n\tb()\n\tc()\n}", "{\n\tb == 1«,»\n}", "{\n\tif b { c == 1 }«,»\n}",
 		"«$res»()", "«$vml»('a')",
@@ -120,7 +125,7 @@ var (
 		"a «#line 12»",
 		"Foo[\nb«,» Bar[\nc]]",
 		"«`\\\n`»",
-		"a\nb(«c» 'd')", "[«a» 'b']", "a\nassert «b» 'c'",
+		"a\nb(«d» 'e')", "[«a» 'b']", "a\nassert «b» 'c'",
 	}
 )
 
@@ -177,6 +182,10 @@ func TestTaken(t *testing.T) {
 		in("_ = 1\nmut a, _ := b()\nassert a, 'b'"),
 		in("a := {, 'b': 1,, 'c': 2}\nif d == @E {\n}\nf(\n\ta\n\tb\nc\n)"),
 		in("x := c 'a' + r 'b'"),
+		"type C Foo = int\n",
+		"import a import b.c { d } import e as f\nfn C.f(A int)\ntype B = fn (A int)\n",
+		in("a b\nc?.d()\ne?\n(f)"),
+		in(")\n(a + )\n]"),
 	} {
 		parseOK(t, src)
 	}
@@ -203,15 +212,15 @@ func TestWithoutMarks(t *testing.T) {
 		in("a := {'b'«:» 1«,» c.d«:» 2«,»}\nb(c«,» {'d': 1}«,» {})"),
 		in("a(b«,» c«,» d: 1«,» e: 2«,»)\na(b.c(1)«,»\n\t2)"),
 		in("a := B{c: 1«,» d: 2«,»}\ne := []B{len: 1«,» cap: 2}\nf := B{...a«,» c«:» 1«,» d«:» .g}"),
-		in("a := int(b«)»\nc(D(d«)», 2)\ne := []B(f«)»\ng := &B(h«)»\ni := [u8(1«)», 2]\nj := map[string]int(k«)»\n'${f64(l«)»:.2f}'\nm(int(n«)»)"),
+		in("a := int(b«)»\nc(D(d«)», 2)\ne := []B(f«)»\ng := &B(h«)»\ni := [u8(1«)», 2]\nj := map[string]int(k«)»\n'${f64(l«)»:.2f}'"),
 		in("a := [1«,» 2«,» b«,»]"),
 		in("a := (b + c«)»\nd := (b)"),
 		in("a := b[c«]»\nd := b[c..e«]»\nf := '${b[1«]»}'\na[1«]» <- 2\ng := Bar[int«]»{}"),
 		in("a := sizeof «(»B«)»\nc := typeof «(»d).name\ndump «(»a)\ne := sizeof(B«)» == 8\nf := __offsetof(B«,» c«)» == $__offsetof(B«,» d«)»"),
-		"fn f(a [3«]» int, b map[string«]» int, c D[int«]» , d map[B«]»[]string) {}\n",
-		"fn «(»mut a B«)» c «(»d int, mut e B) {\n\tf()\n}\n\nfn g() (int«,» string) {}\n",
+		"fn f(a [3«]» int, b map[string«]» int, c map[B«]»[]string, d D[int«]») {}\n",
+		"fn (mut a B«)» c «(»d int, mut e B) {\n\tf()\n}\n\nfn g() (int, string«)» {}\n",
 		"fn (mut a B[T«]») c(d int«,» mut e B«,» shared f B«,»\n\tg int) {}\n",
-		"type A = fn (b int«,» c string) int\ntype C«.»D = int\n",
+		"type A = fn (b int«,» c string) int\n",
 		"interface Aa {\n\tb(c int«,» d int)\nmut«:»\n\te int\n}\n",
 		"@[b«:» 'c'«;» d]\nfn f() {}\n",
 		in("a(fn [b] «(»c int«,» mut d E) {})\nf := [..]int «[»1, 2]"),
@@ -222,7 +231,7 @@ func TestWithoutMarks(t *testing.T) {
 		in("a() or «{» b }\nc := unsafe «{» nil }\ndefer «{»\nd()\n}\nif e() or «{» true } {\n}"),
 		in("lock a «{»\nb()\n}\nselect «{»\nc := <-d «{»\ne()\n}\n}"),
 		in("a := struct «{»\nb: 1\n}\nc()"),
-		"enum Aa as «{»\n\tb\n\tc = 1\n}\n\nfn f() {}\n",
+		"enum Aa «{»\n\tb\n\tc = 1\n}\n\nfn f() {}\n",
 		"interface Aa «{»\n\tb int\n\tc()\n}\n\nfn f() {}\n",
 		"import a { b«,» c }\n",
 	} {

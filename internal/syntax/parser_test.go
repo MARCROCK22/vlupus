@@ -359,7 +359,7 @@ func TestRecovery(t *testing.T) {
 		"half guard":    "\tif x := ",
 		"half as":       "\ty := x as ",
 		"half interp":   "\ty := '${",
-		"stray close":   "\t)",
+		"stray comma":   "\t,",
 		"garbage":       "\t§ ¿ @ $",
 	}
 	for name, src := range broken {

@@ -77,6 +77,8 @@ func (p *parser) exprRest(x Expr, prec int, appends bool) Expr {
 			}
 			if _, isIndex := x.(*Index); k == Question && isIndex {
 				p.errorAt(sign.Pos, sign.End, "an index gives its error with `!`, not with `?`")
+			} else if id, ok := x.(*Ident); ok && k == Question && p.k() == LParen && !p.nl() {
+				p.errorAt(id.P, id.E, "a name with `?` cannot be called")
 			} else if p.defers > 0 && (k == Question || k == Not) {
 				p.errorAt(sign.Pos, sign.End, "`defer` runs when the function has already returned, so it cannot return an error")
 			}
@@ -329,7 +331,7 @@ func (p *parser) structLit(typ Expr) Expr {
 	return s
 }
 
-// checkLit looks at the fields that arrays and channels do not have.
+// checkLit looks at what arrays and channels do not have.
 func (p *parser) checkLit(s *StructLit) {
 	field := func(name string) *Ident {
 		for _, a := range s.Fields {
@@ -345,6 +347,12 @@ func (p *parser) checkLit(s *StructLit) {
 			p.errorAt(t.P, t.E, "a channel needs the type of what it carries: `chan int{}`")
 		}
 	case *ArrayType:
+		for _, a := range s.Fields {
+			if a.Name == nil {
+				p.errorAt(a.P, a.E, "the elements of an array go in brackets, and only `len`, `cap` and `init` in braces")
+				break
+			}
+		}
 		if t.Len != nil && !isCounted(t) {
 			for _, name := range []string{"len", "cap"} {
 				if id := field(name); id != nil {
@@ -419,14 +427,16 @@ func (p *parser) callOf(fn Expr, cast bool) *Call {
 				return
 			}
 			before := p.i
-			c.Args = append(c.Args, p.arg())
 			if cast {
+				x := p.expr(precLowest)
+				c.Args = append(c.Args, &Arg{Span: p.span(p.toks[before].Pos), X: x})
 				if p.k() == RParen {
 					c.RParen = p.pos()
 				}
 				p.mark(RParen)
 				return
 			}
+			c.Args = append(c.Args, p.arg())
 			if p.k() == Comma {
 				p.next()
 				continue
@@ -739,15 +749,7 @@ func (p *parser) anyUnary() Expr {
 			return p.typeExpr(p.typ())
 		}
 	}
-	// V accepts most keywords as plain names.
-	if k := p.k(); k.IsKeyword() && !p.nl() {
-		switch k {
-		case KwElse, KwIn, KwIs, KwAs, KwOr, KwReturn, KwImport, KwPub, KwConst, KwStruct, KwInterface, KwBreak, KwContinue:
-		default:
-			return p.ident()
-		}
-	}
-	if k := p.k(); k == KwModule || k == KwType || k == KwEnum || k == KwAsm {
+	if k := p.k(); k == KwModule || k == KwType {
 		return p.ident()
 	}
 	if p.isEmpty() {
@@ -1140,7 +1142,7 @@ func (p *parser) fnLit() Expr {
 		})
 		p.mark(RBrack)
 	}
-	if p.k() != LParen {
+	if p.k() != LParen && !p.closesParams() {
 		p.unexpected("`(`")
 		f.Span = p.span(start)
 		return f
@@ -1148,7 +1150,7 @@ func (p *parser) fnLit() Expr {
 	f.Params = p.params(false, false)
 	f.Ret = p.result()
 	if p.k() == LBrace && !p.nl() {
-		p.checkParams(f.Params)
+		p.checkParams(f.Params, "")
 		defers := p.defers
 		p.defers = 0
 		f.Body = p.block()
