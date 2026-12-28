@@ -145,21 +145,26 @@ func (l *layers) add(s rows) int {
 type unity struct {
 	key    string // a folder or a file
 	target project.Target
+	flags  string // that a test asks for
 }
 
 var flagOfTest = regexp.MustCompile(`(?m)^// vtest (?:vflags:.*-d (\w+)|build:(?:.*[^!\w])?(\w+)\?)`)
 
-// unityOf returns the program that has a file, for the flag that a test asks for.
+// unityOf returns the program that has a file, for the flags that a test asks for.
 func unityOf(s *cache.Snapshot, path string) (p unity, ok bool) {
 	_, pkg, _ := s.PackageOf(path)
 	if pkg == nil {
 		return p, false
 	}
 	t := s.Config.Target.For(filepath.Base(path))
-	if m := flagOfTest.FindStringSubmatch(s.File(path).Text()); m != nil && t.Define == "" && project.IsTest(filepath.Base(path)) {
-		t.Define = cmp.Or(m[1], m[2])
+	flags := ""
+	if text := s.File(path).Text(); t.Define == "" && project.IsTest(filepath.Base(path)) {
+		flags = strings.Join(vflags(text), " ")
+		if m := flagOfTest.FindStringSubmatch(text); m != nil {
+			t.Define = cmp.Or(m[1], m[2])
+		}
 	}
-	return unity{pkg.Key, t}, true
+	return unity{pkg.Key, t, flags}, true
 }
 
 // home is where the function that an attempt changes is, 0 if it changes something else.
@@ -438,7 +443,7 @@ func (t *tester) check(files map[string]string) (found []said, checked bool, loo
 			}
 		}()
 	}
-	says := t.v.check(t.target, t.v.in(t.c, t.key))
+	says := t.v.check(t.target, t.v.in(t.c, t.key), strings.Fields(t.flags)...)
 	t.asked++
 	t.unused = map[string]bool{}
 	line := strings.Count(files[last], "\n") + 2
