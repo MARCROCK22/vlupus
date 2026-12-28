@@ -188,7 +188,6 @@ type batch struct {
 	asked     map[string]int
 	texts     []string
 	pairs     []pair
-	size      int
 }
 
 // pair is a piece of code and the same with a change.
@@ -202,7 +201,7 @@ type pair struct {
 // add takes the declaration with a change, without what is far from it.
 func (b *batch) add(d syntax.Stmt, ch change) {
 	b.cut(d, ch, false)
-	if b.size > 8<<20 {
+	if len(b.texts) > 1000 { // V keeps too much of each one
 		b.judge()
 	}
 }
@@ -234,7 +233,6 @@ func (b *batch) ask(text string) int {
 		i = len(b.texts)
 		b.asked[text] = i
 		b.texts = append(b.texts, text)
-		b.size += len(text)
 	}
 	return i
 }
@@ -330,22 +328,42 @@ type parsed struct {
 func (b *batch) judge() {
 	for len(b.pairs) > 0 {
 		pairs, texts := b.pairs, b.texts
-		b.pairs, b.texts, b.size = nil, nil, 0
+		b.pairs, b.texts = nil, nil
 		clear(b.asked)
 		says, err := b.v(texts)
 		if err != nil {
 			b.bad("V does not answer", b.c.rel(b.path), "%v", err)
 			return
 		}
+		ours := make([]*ours, len(texts))
 		for _, p := range pairs {
-			b.compare(p, texts, says)
+			for _, i := range []int{p.before, p.now} {
+				if ours[i] == nil {
+					ours[i] = read(texts[i])
+				}
+			}
+			b.compare(p, ours[p.before], ours[p.now], says[p.before], says[p.now])
 		}
 	}
 }
 
-func (b *batch) compare(p pair, texts []string, says []parsed) {
-	was, is := syntax.Parse(texts[p.before]), syntax.Parse(texts[p.now])
-	if says[p.before].line > 0 || len(was.Errors()) > 0 {
+// ours is what vlupus makes of a text.
+type ours struct {
+	msg  string // of the first error
+	tree string
+}
+
+func read(text string) *ours {
+	f := syntax.Parse(text)
+	o := &ours{tree: shape(f)}
+	if errs := f.Errors(); len(errs) > 0 {
+		o.msg = errs[0].Msg
+	}
+	return o
+}
+
+func (b *batch) compare(p pair, was, is *ours, before, now parsed) {
+	if before.line > 0 || was.msg != "" {
 		if !p.whole {
 			b.cut(p.d, p.change, true)
 			return
@@ -353,26 +371,21 @@ func (b *batch) compare(p pair, texts []string, says []parsed) {
 		b.skip("in a declaration that V or vlupus does not take alone", 1)
 		return
 	}
-	v := says[p.now]
 	place := place(b.c, b.path, b.at, p.at)
-	msg := ""
-	if errs := is.Errors(); len(errs) > 0 {
-		msg = errs[0].Msg
-	}
-	same := shape(was) == shape(is)
-	switch alike := v.tree == says[p.before].tree; {
-	case v.line > 0 && msg != "":
+	same, msg := was.tree == is.tree, different.ReplaceAllString(is.msg, "_")
+	switch alike := before.tree == now.tree; {
+	case now.line > 0 && msg != "":
 		b.ok("both refuse it", 1)
-	case v.line > 0:
-		b.skip("only V refuses it: "+different.ReplaceAllString(v.msg, "_"), 1)
+	case now.line > 0:
+		b.skip("only V refuses it: "+different.ReplaceAllString(now.msg, "_"), 1)
 	case alike && msg != "":
-		b.bad("V reads the same "+p.what+": "+different.ReplaceAllString(msg, "_"), place, "%s", shown(p, b.src))
+		b.bad("V reads the same "+p.what+": "+msg, place, "%s", shown(p, b.src))
 	case alike && !same:
 		b.bad("another tree "+p.what, place, "%s", shown(p, b.src))
 	case alike:
 		b.ok("both read the same", 1)
 	case msg != "":
-		b.skip("the parser of V reads something else: "+p.what+": "+different.ReplaceAllString(msg, "_"), 1)
+		b.bad("the parser of V reads something else "+p.what+": "+msg, place, "%s", shown(p, b.src))
 	case same:
 		b.skip("only V reads something else "+p.what, 1)
 	default:
