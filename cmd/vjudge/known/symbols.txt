@@ -1,0 +1,2 @@
+^not judged: V does not accept the syntax	not judged: V does not accept the syntax of the file
+^not judged: workspace/symbol leaves the folder out	not judged: folders called testdata and those that begin with a dot have no code of the project

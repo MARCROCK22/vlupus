@@ -1,0 +1,200 @@
+module parser
+
+import strings
+import v.flat
+import v.pref
+import v.scanner
+import v.token
+
+// symbols.sh adds this file to the parser of V, to know where each declaration begins and
+// ends. That goes in the tables of the formatter, with negative numbers, which it does not use.
+
+fn (mut p Parser) top_level_stmt() flat.NodeId {
+	start := p.tok_pos
+	id := p.top_level_stmt_of_v()
+	if int(id) >= 0 { // attributes and `pub` ask again, and the first one that asks ends last
+		p.a.formatter_node_ends[-2 - 2 * int(id)] = start
+		p.a.formatter_node_ends[-3 - 2 * int(id)] = p.prev_tok_end
+	}
+	return id
+}
+
+// judged_match parses the declarations in the branches of a `$match`, which the formatter
+// only copies.
+fn (mut p Parser) judged_match(start int) flat.NodeId {
+	for p.tok != .lcbr && p.tok != .eof {
+		p.next()
+	}
+	p.next()
+	mut ids := []flat.NodeId{}
+	for p.tok != .rcbr && p.tok != .eof {
+		if p.tok == .lcbr {
+			ids << p.top_level_block_stmt()
+		} else {
+			p.next()
+		}
+	}
+	p.next()
+	children := p.add_children(ids)
+	return p.a.add_node(flat.Node{
+		kind:           .comptime_if
+		children_start: children
+		children_count: flat.child_count(ids.len)
+		pos:            token.new_span(p.cur_file_id, start, p.prev_tok_end)
+	})
+}
+
+// judge prints what a file has, each thing in a line, with places in bytes.
+pub fn judge(path string, prefs &pref.Preferences) {
+	mut p := Parser.new(prefs)
+	p.parse_into(path)
+	mut wrong := ''
+	for d in p.diagnostics {
+		if d.severity in ['', 'error:'] {
+			wrong = d.message.replace('\n', ' ').replace('\t', ' ')
+			break
+		}
+	}
+	mut out := strings.new_builder(4096)
+	out.writeln('F\t${path}\t${wrong}')
+	for c in p.a.comments {
+		out.writeln('C\t${c.pos.offset}\t${c.pos.end}')
+	}
+	if p.a.file_node_ids.len > 1 {
+		file := p.a.node(flat.NodeId(int(p.a.file_node_ids.last())))
+		for id in p.a.children_of(file) {
+			p.judge_decl(mut out, id)
+		}
+	}
+	p.judge_brackets(mut out)
+	print(out.str())
+}
+
+// judge_decl prints a declaration as D, level, kind, start, end, place of the name, end of
+// the signature, and type, which is that of the receiver for a method.
+fn (p &Parser) judge_decl(mut out strings.Builder, id flat.NodeId) {
+	node := p.a.node(id)
+	at := int(node.pos.offset)
+	start := p.a.formatter_node_ends[-2 - 2 * int(id)]
+	end := p.a.formatter_node_ends[-3 - 2 * int(id)]
+	noted := p.a.formatter_param_list_end[-1 - at]
+	match node.kind {
+		.fn_decl, .c_fn_decl {
+			value := node.value_text().trim_string_left('V:')
+			mut kind := 'fn'
+			mut typ := ''
+			if value.contains(flat.static_type_method_name_marker) {
+				kind = 'static'
+				typ = value.all_before(flat.static_type_method_name_marker)
+			} else if value.contains(':') {
+				kind = 'foreign'
+				typ = value.all_before(':')
+			} else if node.children_count > 0 && p.a.child_node(node, 0).kind == .param
+				&& p.a.child_node(node, 0).op == .dot {
+				kind = 'method'
+				typ = p.a.child_node(node, 0).typ_text()
+			}
+			out.writeln('D\t0\t${kind}\t${start}\t${end}\t${at}\t${noted}\t${typ}')
+		}
+		.struct_decl {
+			kind := if 'union' in node.typ_text().split(',') { 'union' } else { 'struct' }
+			out.writeln('D\t0\t${kind}\t${start}\t${end}\t${at}\t0\t')
+			for child in p.a.children_of(node) {
+				p.judge_field(mut out, 'field', child)
+			}
+		}
+		.interface_decl {
+			out.writeln('D\t0\tinterface\t${start}\t${end}\t${at}\t0\t')
+			for child in p.a.children_of(node) {
+				field := p.a.node(child)
+				kind := if field.op == .dot {
+					'required'
+				} else if field.typ_text() == '' {
+					'embedded'
+				} else {
+					'field'
+				}
+				p.judge_field(mut out, kind, child)
+			}
+		}
+		.enum_decl {
+			out.writeln('D\t0\tenum\t${start}\t${end}\t${at}\t0\t')
+			// Those inside a `$if` are no children of anything.
+			mut fields := []flat.NodeId{}
+			for i := int(id) - 1; i >= 0; i-- {
+				field := p.a.node(flat.NodeId(i))
+				if field.kind == .enum_field {
+					if int(field.pos.offset) < at {
+						break
+					}
+					fields << flat.NodeId(i)
+				}
+			}
+			for field in fields.reverse() {
+				p.judge_field(mut out, 'value', field)
+			}
+		}
+		.type_decl {
+			out.writeln('D\t0\ttype\t${start}\t${end}\t${noted}\t0\t')
+		}
+		.const_decl, .global_decl {
+			kind := if node.kind == .const_decl { 'const' } else { 'global' }
+			word := if node.kind == .const_decl { 'const' } else { '__global' }
+			grouped := p.s.src[at + word.len..].trim_space().starts_with('(')
+			for child in p.a.children_of(node) {
+				if grouped {
+					p.judge_field(mut out, kind, child)
+				} else {
+					out.writeln('D\t0\t${kind}\t${start}\t${end}\t${p.a.node(child).pos.offset}\t0\t')
+				}
+			}
+		}
+		.comptime_if, .block, .expr_stmt {
+			for child in p.a.children_of(node) {
+				if p.a.node(child).kind != .block || node.kind == .comptime_if {
+					p.judge_decl(mut out, child)
+				}
+			}
+		}
+		.import_decl {
+			out.writeln('I\t${start}\t${end}')
+		}
+		.module_decl {
+			out.writeln('M\t${node.value_text()}')
+		}
+		else {}
+	}
+}
+
+fn (p &Parser) judge_field(mut out strings.Builder, kind string, id flat.NodeId) {
+	field := p.a.node(id)
+	level := if kind in ['const', 'global'] { 0 } else { 1 }
+	typ := field.typ_text().replace('\n', ' ').replace('\t', ' ')
+	out.writeln('D\t${level}\t${kind}\t${field.pos.offset}\t${field.pos.end}\t${field.pos.offset}\t${field.pos.end}\t${typ}')
+}
+
+// judge_brackets prints the attributes, and the pairs of brackets and the strings that take
+// more than one line.
+fn (p &Parser) judge_brackets(mut out strings.Builder) {
+	file := p.a.source_files[p.cur_file_id] or { return }
+	src := p.s.src
+	mut s := scanner.new_scanner(p.prefs, scanner.Mode.scan_comments | scanner.Mode.skip_interpolation)
+	s.init(file, src)
+	mut open := []int{}
+	for {
+		tok := s.scan()
+		if tok == .eof {
+			break
+		}
+		if tok in [.lcbr, .lsbr, .lpar, .attribute] {
+			open << s.pos
+		} else if tok in [.rcbr, .rsbr, .rpar] && open.len > 0 {
+			from := open.pop()
+			if src[from] == `@` || src[from..s.offset].contains('\n') {
+				out.writeln('B\t${from}\t${s.offset}')
+			}
+		} else if tok == .string && src[s.pos..s.offset].contains('\n') {
+			out.writeln('S\t${s.pos}\t${s.offset}')
+		}
+	}
+}
