@@ -32,6 +32,14 @@ enum Color {
 	byte_ = u8(260)
 	tens  = 010
 	big   = Big(3)
+	power = u64(2) ** 40
+}
+
+enum Wide as u64 {
+	high = 0xFFFF_FFFF_FFFF_FFF0
+	next
+	all  = ~u64(0)
+	odd  = .high >> 1
 }
 
 @[flag]
@@ -54,6 +62,11 @@ fn main() {
 	println(Color./*: Color.byte_ = u8(260) (4) */byte_)
 	println(Color./*: Color.tens = 010 (10) */tens)
 	println(Color./*: Color.big = Big(3) (3) */big)
+	println(Color./*: Color.power = u64(2) ** 40 (1099511627776) */power)
+	println(Wide./*: Wide.high = 0xFFFF_FFFF_FFFF_FFF0 (18446744073709551600) */high)
+	println(Wide./*: Wide.next = 18446744073709551601 */next)
+	println(Wide./*: Wide.all = ~u64(0) (18446744073709551615) */all)
+	println(Wide./*: Wide.odd = .high >> 1 */odd)
 	println(Perm./*: Perm.write = 0b010 (2) */write)
 }
 `,

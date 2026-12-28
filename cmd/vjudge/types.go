@@ -755,7 +755,7 @@ func (t *typesOf) words(off int, u *sema.Use, h *ide.Info) (kind, text string) {
 	case sema.EnumValueObj: // V does not write how it is declared
 		name, value, _ := strings.Cut(code, " = ")
 		m := numbered.FindStringSubmatch(value)
-		switch _, err := strconv.ParseInt(value, 0, 64); {
+		switch _, err := strconv.ParseUint(strings.TrimPrefix(value, "-"), 0, 64); {
 		case m != nil && !o.Owner.HasAttr("flag"):
 			return "enum value", name + " = " + m[1]
 		case m == nil && err != nil:

@@ -5,7 +5,7 @@
 ^function: fn for fn\tvlib/builtin/allocation\.c\.v:.*\tfn realloc	code for -freestanding, where realloc is a function of linux_bare: V shows another one
 ^function: fn for fn\tvlib/v/tests/same_name_interface_and_struct/generic_interface_alias_cross_file_project/	a parameter written as genstream.Reader: V names another module that has a Reader
 ^function as a value: fn for fn(, by its uses)?\t.*\t(gg_event_fn|callback|find_impl|returns_fn) fn \(	a function given where a type of function is expected: V shows the expected one
-^enum value: Name\.(high|big|[abc]|negative) for Name\.\w+ = -?\d{10,}\t	a value of an enum beyond 32 bits that a power or a shift gives, which vlupus does not compute
+^enum value: Name\.\w+ = \d{19,} for Name\.\w+ = (9223372036854775807|-9223372036854775808)	a number that an i64 does not have, in an enum that is a u64: V shows the largest one, or the smallest after it
 ^enum value: Name\.\w+ for Name\.\w+ = -?\d+\tvlib/v/tests/(c_enums|enums)/(enum_with_comptime_fn_calls|enum_imported_comptime_context|enum_symbolic_comptime_call)_test(\.c)?\.v:	a value that V computes by calling functions while it compiles
 ^enum value: Name\.known for Name\.known = 12\tvlib/v/tests/c_enums/enumhelperconsumer/	a value that V computes by calling functions while it compiles
 ^enum value: Name\.(red|green|blue) = \d for Name\.\w+\tvlib/v/tests/sumtypes/sumtype_test\.v:	`.red` in a `match` over a value that has been tested to be a Color: V names the sum type, which has no such value
