@@ -1125,6 +1125,8 @@ func (p *parser) fields(isInterface, loose bool) (fields []*Field, methods []*Fn
 				f.Name = x
 				f.Type = &BadExpr{exprNode{Span{x.E, x.E}}}
 				p.errorAt(x.P, x.E, "expected a type for field `"+x.Name+"`")
+			} else if p.k() == AttrOpen && !p.nl() && n.Kind != Dot {
+				late = true // for V `Bar @[skip]` is a field like any other
 			} else if !loose {
 				p.checkEmbed(f, fields, late)
 			}
@@ -1210,7 +1212,7 @@ func (p *parser) checkEmbed(f *Field, before []*Field, late bool) {
 		last = before[n-1]
 	}
 	switch {
-	case last.Name == nil && len(last.Attrs) > 0: // `Bar @[skip]`: for V they are of what follows
+	case !late && last.Name == nil && len(last.Attrs) > 0: // `mod.Bar @[skip]`: for V they are of what follows
 		p.errorAt(last.Attrs[0].P, last.Attrs[0].E, noAttributes)
 	case len(f.Attrs) > 0:
 		p.errorAt(f.Attrs[0].P, f.Attrs[0].E, noAttributes)

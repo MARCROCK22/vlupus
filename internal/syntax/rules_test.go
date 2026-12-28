@@ -73,7 +73,8 @@ var (
 		"struct Foo {\n\tBar\n\t«mod.Bar»\n}\n",
 		"struct Foo {\n\t«@[skip]»\n\tBar\n}\n",
 		"struct Foo {\n\tBar «[»skip]\n}\n",
-		"struct Foo {\n\tBar «@[skip]»\n\tBaz\n}\n",
+		"struct Foo {\n\tBar @[skip]\n\t«Baz»\n}\n",
+		"struct Foo {\n\tmod.Bar «@[skip]»\n\tBaz\n}\n",
 		"struct C.Foo {\n\t«Bar»\n}\n",
 	}
 	refusedCode = []string{
@@ -146,7 +147,8 @@ func TestTaken(t *testing.T) {
 		"@[translated]\nmodule a\n\nconst b int\n",
 		"@[inline]\n@[foo: 'a'; a.b; a.c]\nfn f() {}\n",
 		"enum Foo {\n\ta @[b]\n\tc [d: e]\n\t[f]\n\tg = 1 @[h]\n}\n",
-		"struct Foo {\n\tBar @[skip]\n\tmod.Baz\n\tBox[int]\n\tother.Box[int]\npub module_mut:\n\ta, b int @[c]\n\tpub mut d int\n\tpub e int = 1 @[f]\n\tmut g map[string]int\n}\n",
+		"struct Foo {\n\tmod.Baz\n\tBox[int]\n\tother.Box[int]\npub module_mut:\n\ta, b int @[c]\n\tpub mut d int\n\tpub e int = 1 @[f]\n\tmut g map[string]int\n}\n",
+		"struct Foo {\n\ta int\n\tBar @[skip]\n\tb int\n}\n",
 		"struct Foo {\n\ta ??int\n\tData [8]u8\n\tb [2]struct {\n\t\tc int\n\t}\n}\n",
 		"interface Foo[T] {\n\tBar\n\ta int\n\tf[U]() T\nmut:\n\tb int\n}\n",
 		"type Foo = Num(int) | Empty\ntype Bar[T] = fn (T) mod.T\ntype A = int\n",
