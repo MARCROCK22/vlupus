@@ -379,7 +379,7 @@ func (x *fixer) modules(name, member string) (paths []string, clear bool) {
 	used := x.importsNearby(name)
 	seen := map[string]bool{}
 	for _, m := range x.s.Modules(x.in.Pkg.Dir) {
-		if m.Path != name && !strings.HasSuffix(m.Path, "."+name) || m.Dir == x.in.Pkg.Dir || seen[m.Dir] {
+		if m.Path != name && !strings.HasSuffix(m.Path, "."+name) || seen[m.Dir] {
 			continue
 		}
 		seen[m.Dir] = true
@@ -388,7 +388,8 @@ func (x *fixer) modules(name, member string) (paths []string, clear bool) {
 			c = candidate{path, true}
 		}
 		p := x.in.World.Package(m.Dir)
-		if p == nil || x.reaches(p, map[*sema.Package]bool{}) {
+		own := p != nil && m.Dir == x.in.Pkg.Dir && p.Name == x.in.Unit.Module // a test can be outside of it
+		if p == nil || own || x.reaches(p, map[*sema.Package]bool{}) {
 			continue
 		}
 		all = append(all, c)

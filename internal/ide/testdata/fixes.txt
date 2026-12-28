@@ -132,6 +132,35 @@ app/two.v
 +import app.tools
 +
 
+=== import of the module around
+-- v.mod --
+Module { name: 'app' }
+-- tools/tools.v --
+module tools
+
+pub fn twice(n int) int {
+	return 2 * n
+}
+-- tools/tools_test.v --
+fn test_twice() {
+	assert tools.twice(1) == 2
+}
+-- other/tools/tools.v --
+module tools
+
+pub fn thrice(n int) int {
+	return 3 * n
+}
+-- fixes --
+** Import `tools`
+tools/tools_test.v
++import tools
++
+* Organize imports
+tools/tools_test.v
++import tools
++
+
 === import cycle
 -- v.mod --
 Module { name: 'app' }
