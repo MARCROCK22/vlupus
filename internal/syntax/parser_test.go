@@ -3,6 +3,7 @@ package syntax
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -298,6 +299,21 @@ func TestFieldsCalledPub(t *testing.T) {
 		if a := f.Decls[1].(*StructDecl); len(a.Fields) != 1 || a.Fields[0].Name == nil || a.Fields[0].Name.Name != want {
 			t.Errorf("%s has %d fields, the first %+v", code, len(a.Fields), a.Fields[0].Name)
 		}
+	}
+}
+
+// TestFieldAttributes has some after a field, and others in the line of the next one.
+func TestFieldAttributes(t *testing.T) {
+	f := parseOK(t, "module foo\n\nstruct A {\n\ta int @[one] @[two]\n\t@[three]\n\t@[four]\n\tb int\n}\n\nenum B {\n\ta @[one]\n\t@[two]\n\tb\n}\n")
+	count := func(attrs ...[]*Attr) (out []int) {
+		for _, list := range attrs {
+			out = append(out, len(list))
+		}
+		return out
+	}
+	a, b := f.Decls[1].(*StructDecl).Fields, f.Decls[2].(*EnumDecl).Fields
+	if got := count(a[0].Attrs, a[1].Attrs, b[0].Attrs, b[1].Attrs); !slices.Equal(got, []int{2, 2, 1, 1}) {
+		t.Errorf("the fields have %v attributes", got)
 	}
 }
 

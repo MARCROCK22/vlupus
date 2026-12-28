@@ -302,8 +302,11 @@ func (p *parser) oldAttr() bool {
 	return false
 }
 
-func (p *parser) attrs() (out []*Attr) {
-	for p.k() == AttrOpen || p.k() == LBrack && p.oldAttr() {
+func (p *parser) attrs() []*Attr { return p.attrGroups(false) }
+
+// attrGroups parses groups of attributes, with inline only those of the same line.
+func (p *parser) attrGroups(inline bool) (out []*Attr) {
+	for !(inline && p.nl()) && (p.k() == AttrOpen || p.k() == LBrack && p.oldAttr()) {
 		start := p.pos()
 		p.next()
 		a := &Attr{}
@@ -648,8 +651,8 @@ func (p *parser) globalDecl(start int32, attrs []*Attr) Stmt {
 
 // attrsInline parses the attributes that follow a field on its line.
 func (p *parser) attrsInline() []*Attr {
-	if p.k() == AttrOpen && !p.nl() {
-		return p.attrs()
+	if p.k() == AttrOpen {
+		return p.attrGroups(true)
 	}
 	return nil
 }
