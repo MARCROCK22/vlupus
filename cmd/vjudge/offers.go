@@ -81,14 +81,16 @@ func most(times map[string]int) {
 }
 
 const (
-	programsOf   = 3  // one of this many files that are programs
-	placesOf     = 5  // in each file
-	receiversOf  = 25 // in each file
-	none         = "vjudge_none"
-	noneType     = "VjudgeNone"
-	letters      = "abcdefghijklmnopqrstuvwxyz_ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-	linux        = "$if linux { %s } // vjudge %d" // V goes on after an error in one of these
-	everyImports = 3                               // one of this many programs gets other imports
+	programsOf  = 3  // one of this many files that are programs
+	placesOf    = 5  // in each file
+	receiversOf = 25 // in each file
+	afterDot    = "after a dot"
+	none        = "vjudge_none"
+	noneType    = "VjudgeNone"
+	letters     = "abcdefghijklmnopqrstuvwxyz_ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+	linux       = "$if linux { %s } // vjudge %d" // V goes on after an error in one of these
+	imported    = "%s // vjudge %d"
+	importsOf   = 3 // one of this many programs gets other imports
 )
 
 type offers struct {
@@ -105,8 +107,10 @@ type offers struct {
 type probe struct {
 	what, path, where string
 	form, name        string
-	none              *probe // the same with a name that does not exist
-	says              []string
+	// The same with a name that does not exist, and another one after all those of the
+	// place: V has to say something about both.
+	none, end *probe
+	says      []string
 }
 
 // written is a program with the lines that V has to check.
@@ -124,7 +128,7 @@ func (o *offers) write() *written {
 
 func (o *offers) program(p program, root string) {
 	start := time.Now()
-	uses, imports := o.write(), o.write()
+	uses, adds, paths := o.write(), o.write(), o.write()
 	for i, path := range p.files {
 		src, err := os.ReadFile(path)
 		if err != nil {
@@ -137,19 +141,21 @@ func (o *offers) program(p program, root string) {
 			o.r.bad("no analysis", o.c.rel(path), "")
 			continue
 		}
-		f := &asker{w: uses, path: path, src: string(src), s: s, file: in.Unit.File, lines: map[int][]string{}}
-		f.places()
-		uses.files[path] = f.text()
-		if i == 0 && o.c.hash(path)/o.c.parts/programsOf%everyImports == 0 {
-			f = &asker{w: imports, path: path, src: f.src, s: s, file: f.file, lines: map[int][]string{}}
-			f.imports()
-			imports.files[path] = f.text()
+		write := func(w *written, f func(*asker)) {
+			a := &asker{w: w, path: path, src: string(src), s: s, file: in.Unit.File, lines: map[int][]string{}, ends: map[int]end{}}
+			f(a)
+			w.files[path] = a.text()
+		}
+		write(uses, (*asker).places)
+		if i == 0 && o.c.hash(path)/o.c.parts/programsOf%importsOf == 0 {
+			write(adds, (*asker).adds)
+			write(paths, (*asker).paths)
 		}
 	}
 	o.mu.Lock()
 	o.offered += time.Since(start)
 	o.mu.Unlock()
-	for _, w := range []*written{uses, imports} {
+	for _, w := range []*written{uses, adds, paths} {
 		if len(w.probes) > 0 {
 			w.judge(p, root)
 		}
@@ -164,7 +170,19 @@ type asker struct {
 	s     *cache.Snapshot
 	file  *syntax.File
 	lines map[int][]string // by where they go
+	ends  map[int]end      // the last one of each place
 	at    int
+}
+
+type end struct {
+	*probe
+	wrap string
+}
+
+// line is that of a probe, which has a number to find it.
+func (w *written) line(p *probe, wrap string) string {
+	w.probes = append(w.probes, p)
+	return fmt.Sprintf(wrap, fmt.Sprintf(p.form, p.name), len(w.probes)-1)
 }
 
 func (f *asker) text() string {
@@ -173,6 +191,9 @@ func (f *asker) text() string {
 	for _, at := range slices.Sorted(maps.Keys(f.lines)) {
 		b.WriteString(f.src[from:at])
 		b.WriteString("\n" + strings.Join(f.lines[at], "\n") + "\n")
+		if e, ok := f.ends[at]; ok {
+			b.WriteString(f.w.line(e.probe, e.wrap) + "\n")
+		}
 		from = at
 	}
 	return b.String() + f.src[from:]
@@ -210,15 +231,17 @@ func (f *asker) all(code string) (out []ide.Choice) {
 
 // use adds a line for something that is offered, and one for something that is not.
 func (f *asker) use(what, form, name, wrap string) {
-	if f.w.seen[form+"\n"+name] {
+	where := place(f.w.o.c, f.path, f.s.File(f.path).Lines(), f.at)
+	seen := form + "\n" + name
+	if what == afterDot { // of a variable, which is another one elsewhere
+		seen += where
+	}
+	if !f.first(seen) {
 		return
 	}
-	f.w.seen[form+"\n"+name] = true
-	where := place(f.w.o.c, f.path, f.s.File(f.path).Lines(), f.at)
 	add := func(name string) *probe {
 		p := &probe{what: what, path: f.path, where: where, form: form, name: name}
-		f.lines[f.at] = append(f.lines[f.at], fmt.Sprintf(wrap, fmt.Sprintf(form, name), len(f.w.probes)))
-		f.w.probes = append(f.w.probes, p)
+		f.lines[f.at] = append(f.lines[f.at], f.w.line(p, wrap))
 		return p
 	}
 	fake := none
@@ -229,7 +252,17 @@ func (f *asker) use(what, form, name, wrap string) {
 	if f.w.none[key] == nil {
 		f.w.none[key] = add(fake)
 	}
-	add(name).none = f.w.none[key]
+	p := add(name)
+	p.none, p.end = f.w.none[key], f.last(form, fake, wrap)
+}
+
+// last returns the line that ends the place.
+func (f *asker) last(form, fake, wrap string) *probe {
+	if _, ok := f.ends[f.at]; !ok {
+		f.lines[f.at] = append(f.lines[f.at], "")
+		f.ends[f.at] = end{&probe{path: f.path, form: form, name: fake}, wrap}
+	}
+	return f.ends[f.at].probe
 }
 
 // inserted is the name that is written for an item.
@@ -244,19 +277,19 @@ func (f *asker) member(what, x string, it ide.Choice) {
 	name := inserted(it)
 	switch it.Kind {
 	case ide.KindField, ide.KindVariable, ide.KindConstant, ide.KindEnumMember:
-		if it.Label[0] == '@' || strings.HasPrefix(name, "@") && it.Detail == "string" {
-			f.w.o.r.skip("@FILE and the like", 1)
-			return
-		}
 		f.use(what, "_ = "+x+"%s", name, linux)
 	case ide.KindMethod, ide.KindFunction:
 		f.use(what, x+"%s()", name, linux)
 	case ide.KindStruct, ide.KindInterface, ide.KindEnum, ide.KindType:
 		f.use(what, "_ = sizeof("+x+"%s)", name, linux)
 	case ide.KindModule:
-		f.w.o.r.skip("a module as a name", 1)
+		if f.first("module " + name) {
+			f.w.o.r.skip("a module as a name", 1)
+		}
 	default:
-		f.w.o.r.skip("words of V", 1)
+		if f.first("word " + name) {
+			f.w.o.r.skip("words of V", 1)
+		}
 	}
 }
 
@@ -306,7 +339,7 @@ func (f *asker) places() {
 			case ide.KindVariable, ide.KindConstant:
 				values = append(values, value{inserted(it), it.Detail})
 			case ide.KindModule:
-				if name := inserted(it); i == 0 && name != "C" && name != "JS" && f.first("module "+it.Detail+name) {
+				if name := inserted(it); i == 0 && name != "C" && name != "JS" && f.first("in module "+name) {
 					f.module(name)
 				}
 			case ide.KindStruct:
@@ -324,7 +357,7 @@ func (f *asker) places() {
 			}
 			receivers++
 			for _, it := range f.all("_ = " + x.name + ".¦") {
-				f.member("after a dot", x.name+".", it)
+				f.member(afterDot, x.name+".", it)
 				if it.Kind == ide.KindField && strings.Count(x.name, ".") < 3 {
 					values = append(values, value{x.name + "." + inserted(it), it.Detail})
 				}
@@ -403,8 +436,8 @@ func (f *asker) enum(name string) {
 	}
 }
 
-// imports uses what adds an import, and what can be imported.
-func (f *asker) imports() {
+// adds uses what comes with an import of its module.
+func (f *asker) adds() {
 	i := slices.IndexFunc(f.file.Decls, func(d syntax.Stmt) bool {
 		fn, ok := d.(*syntax.FnDecl)
 		return ok && fn.Body != nil && len(fn.Body.Stmts) > 0
@@ -436,8 +469,9 @@ func (f *asker) imports() {
 				}
 				added[name] = line
 				at := it.Edits[0].Span.Pos()
-				f.lines[at] = append(f.lines[at], fmt.Sprintf(strings.Replace(it.Edits[0].New, line, "%s // vjudge %d", 1), line, len(f.w.probes)))
-				f.w.probes = append(f.w.probes, &probe{what: "an import that is added", path: f.path, where: f.w.o.c.rel(f.path), form: "import %s", name: path})
+				p := &probe{what: "an import that is added", path: f.path, where: f.w.o.c.rel(f.path), form: "import %s", name: path}
+				f.lines[at] = append(f.lines[at], strings.Replace(it.Edits[0].New, line, f.w.line(p, imported), 1))
+				p.end = f.last("%s()", none, linux)
 			}
 			if it.Kind == ide.KindModule {
 				modules = append(modules, name)
@@ -451,7 +485,10 @@ func (f *asker) imports() {
 	for _, m := range modules {
 		take(m+".", f.all("_ = "+m+".¦"))
 	}
-	const wrap = "%s // vjudge %d"
+}
+
+// paths uses the paths and the symbols that an import can have.
+func (f *asker) paths() {
 	n := len(f.file.Imports)
 	if n == 0 {
 		return
@@ -465,7 +502,7 @@ func (f *asker) imports() {
 		for under := f.all("import " + path + ".¦"); len(under) > 0; under = f.all("import " + path + ".¦") {
 			path += "." + under[f.w.o.c.hash(path)%uint32(len(under))].Label
 		}
-		f.use("the path of an import", "import %s as _", path, wrap)
+		f.use("the path of an import", "import %s as _", path, imported)
 	}
 	for _, d := range f.file.Imports[:min(n, 4)] {
 		var names []string
@@ -475,7 +512,7 @@ func (f *asker) imports() {
 		path := strings.Join(names, ".")
 		for _, it := range f.all("import " + path + " { ¦ }") {
 			if f.w.o.c.hash(f.path+it.Label)%4 == 0 {
-				f.use("a symbol of an import", "import "+path+" { %s }", inserted(it), wrap)
+				f.use("a symbol of an import", "import "+path+" { %s }", inserted(it), imported)
 			}
 		}
 	}
@@ -559,11 +596,11 @@ func (w *written) judge(p program, root string) {
 		w.o.stops[quoted.ReplaceAllString(other, "`…`")]++
 	}
 	for _, x := range mine {
-		if x.name == none || x.name == noneType {
+		if x.end == nil { // it does not exist
 			continue
 		}
 		code := fmt.Sprintf(x.form, x.name)
-		if x.none != nil && len(x.none.says) == 0 {
+		if x.none != nil && len(x.none.says) == 0 || len(x.end.says) == 0 {
 			r.skip("V does not check the place", 1)
 			continue
 		}
