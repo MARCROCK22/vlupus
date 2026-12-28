@@ -570,6 +570,19 @@ import shape
 import web
 fn main() { println(web.Encoder(shape.Shape{}).encode()) }
 `, "text", "json.v:2: pub fn (s Shape) text() string { return '' }\nmain.v:3: fn main() { println(web.Encoder(shape.Shape{}).text()) }\nweb.v:2: pub interface Encoder { text() string }"},
+		{"function only for another platform", `
+-- a_windows.c.v --
+fn trace|() {}
+-- main.v --
+fn main() { trace() }
+`, "follow", "a_windows.c.v:1: fn follow() {}\n? main.v:1"},
+		{"field of one variant of what is in an array", `
+-- main.v --
+type Shape = Circle | Square
+struct Circle { radius| int }
+struct Square { side int }
+fn f(shapes []Shape) { println(shapes[0].radius) }
+`, "width", "main.v:2: struct Circle { width int }\n? main.v:4"},
 		{"method after a field of several variants", `
 -- main.v --
 type Kind = List | Maybe | Struct

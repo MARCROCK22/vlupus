@@ -180,7 +180,7 @@ func (r *renamer) rename(all []*sema.Object) (*Renaming, error) {
 	if isLocal(all[0]) && all[0].Kind != sema.ModuleObj {
 		within = v.function(all[0].Span.Pos())
 	}
-	if err := r.verify(old, slices.Compact(affected), after, shifts, within); err != nil {
+	if err := r.verify(old, slices.Compact(affected), after, shifts, within, doubts); err != nil {
 		return nil, err
 	}
 	if o := all[0]; o.Kind == sema.MethodObj || o.Kind == sema.FieldObj {
@@ -348,7 +348,7 @@ func (s shift) back(p int32) (int32, bool) {
 	return p, i == len(s) || p <= s[i].end
 }
 
-// declared is the place of a declaration.
+// declared is a place, that of a declaration for one.
 type declared struct {
 	path string
 	at   int32
@@ -424,8 +424,13 @@ func (r *renamer) implements(renamed []*sema.Object, after *cache.Snapshot, move
 // verify looks at the program after the edits. Every name must go on standing for the
 // same declaration, and there must not be new errors. It is what notices that a field
 // would hide that of an embedded struct, or a variable a constant.
-// Only a part of the code can change if within is not empty.
-func (r *renamer) verify(old string, files []string, after *cache.Snapshot, moved shifts, within syntax.Span) error {
+// Only a part of the code can change if within is not empty. The doubts are places that
+// may need the new name too, so there can be errors without it.
+func (r *renamer) verify(old string, files []string, after *cache.Snapshot, moved shifts, within syntax.Span, doubts []Location) error {
+	doubtful := map[declared]bool{}
+	for _, l := range doubts {
+		doubtful[declared{l.File.Path, moved[l.File.Path].of(l.Span.P)}] = true
+	}
 	same := func(a, b *sema.Object) bool {
 		if a.Kind != b.Kind || (a.Unit == nil) != (b.Unit == nil) {
 			return false
@@ -470,7 +475,7 @@ func (r *renamer) verify(old string, files []string, after *cache.Snapshot, move
 			already[problem{sh.of(d.Span.P), d.Code}] = true
 		}
 		for _, d := range wrong {
-			if d.Severity == sema.Error && !already[problem{d.Span.P, d.Code}] {
+			if d.Severity == sema.Error && !already[problem{d.Span.P, d.Code}] && !doubtful[declared{path, d.Span.P}] {
 				line, _ := after.File(path).Lines().Position(d.Span.Pos())
 				found[i] = fmt.Errorf("with the name `%s` there would be an error in %s:%d: %s", r.name, filepath.Base(path), line+1, d.Msg)
 				return
