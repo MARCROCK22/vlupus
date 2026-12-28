@@ -250,13 +250,13 @@ func Folds(f *cache.File) []Fold {
 	if n := len(file.Imports); n > 1 {
 		add(file.Imports[0].Pos(), file.Imports[n-1].End(), "imports")
 	}
-	for i := 0; i < len(file.Comments); {
+	for i := 0; i < len(file.Comments()); {
 		j := i
-		for j+1 < len(file.Comments) && strings.TrimSpace(f.Src[file.Comments[j].End:file.Comments[j+1].Pos]) == "" &&
-			strings.Count(f.Src[file.Comments[j].End:file.Comments[j+1].Pos], "\n") <= 1 {
+		for j+1 < len(file.Comments()) && strings.TrimSpace(f.Src[file.Comments()[j].End:file.Comments()[j+1].Pos]) == "" &&
+			strings.Count(f.Src[file.Comments()[j].End:file.Comments()[j+1].Pos], "\n") <= 1 {
 			j++
 		}
-		add(int(file.Comments[i].Pos), int(file.Comments[j].End), "comment")
+		add(int(file.Comments()[i].Pos), int(file.Comments()[j].End), "comment")
 		i = j + 1
 	}
 	for _, d := range file.Decls {

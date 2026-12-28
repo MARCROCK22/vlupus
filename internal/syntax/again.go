@@ -31,12 +31,12 @@ func (f *File) Enclosing(from, to int) *FnDecl {
 	if n := len(f.Imports); n > 0 && f.Imports[n-1].P > d.P {
 		return nil
 	}
-	for _, e := range f.Errors {
+	for _, e := range f.Errors() {
 		if d.P <= e.Pos && e.Pos <= d.Body.P || e.Pos == d.Body.RBrace {
 			return nil // in the head, or perhaps of what follows
 		}
 	}
-	for _, c := range f.Comments {
+	for _, c := range f.Comments() {
 		if d.P <= c.Pos && c.Pos < d.E && special(f.Src[c.Pos:c.End]) {
 			return nil
 		}
@@ -52,7 +52,8 @@ func special(comment string) bool { return strings.Contains(comment, "vtest buil
 // and the module and the imports of f. It is nil if the edit changes how the rest of
 // the file is read: then all of it has to be parsed.
 func (f *File) Again(d *FnDecl, src string, from, to int) *File {
-	l := &lexer{src: src, off: from, toks: make([]Token, 0, (to-from)/4+16), open: -1}
+	l := newLexer(src, from, (to-from)/4)
+	defer l.free()
 	after := 0
 	l.run(from, func() bool {
 		if l.off < to {
@@ -82,7 +83,7 @@ func (f *File) Again(d *FnDecl, src string, from, to int) *File {
 			return nil
 		}
 	}
-	return &File{Src: src, Module: f.Module, Imports: f.Imports, Decls: []Stmt{n}, Comments: comments, Errors: errs, Open: -1, Generated: f.Generated}
+	return &File{Src: src, Module: f.Module, Imports: f.Imports, Decls: []Stmt{n}, Open: -1, Generated: f.Generated, comments: comments, errors: errs}
 }
 
 func count[T any](list []T, is func(T) bool) (n int) {

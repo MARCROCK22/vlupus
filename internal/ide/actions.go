@@ -482,7 +482,7 @@ func heading(f *syntax.File) int {
 		at = lineAfter(f.Src, 0)
 	}
 	line := at
-	for _, c := range f.Comments {
+	for _, c := range f.Comments() {
 		if int(c.Pos) < line {
 			continue
 		}
@@ -546,7 +546,7 @@ func (x *fixer) without(list []*syntax.ImportDecl, tidy bool) (out []Edit) {
 func OrganizeImports(ctx context.Context, s *cache.Snapshot, roots []string, path string) *Action {
 	s = s.Exact()
 	x := newFixer(ctx, s, roots, path)
-	if x == nil || len(x.in.Unit.File.Errors) > 0 {
+	if x == nil || len(x.in.Unit.File.Errors()) > 0 {
 		return nil
 	}
 	var solved []sema.Diag

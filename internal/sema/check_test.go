@@ -30,7 +30,7 @@ func verify(t *testing.T, s *cache.Snapshot, path string) {
 	if in == nil {
 		t.Fatalf("%s was not checked", path)
 	}
-	for _, e := range f.Unit().File.Errors {
+	for _, e := range f.Unit().File.Errors() {
 		t.Errorf("%s: syntax error: %s", filepath.Base(path), e.Msg)
 	}
 	got := map[int][]string{}

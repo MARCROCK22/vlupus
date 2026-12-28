@@ -60,7 +60,7 @@ func main() {
 					bad[name] = true
 					all = append(all, found{name, name, "PANIC " + crash})
 				} else {
-					for _, e := range f.Errors {
+					for _, e := range f.Errors() {
 						bad[name] = true
 						ln := strings.Count(src[:e.Pos], "\n") + 1
 						from := strings.LastIndexByte(src[:e.Pos], '\n') + 1

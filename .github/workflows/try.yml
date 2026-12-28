@@ -23,7 +23,7 @@ jobs:
           - name: race
             run: go test -race ./internal/cache ./internal/server ./internal/ide
           - name: syntax
-            run: go test -run 'Again|Damaged' ./internal/syntax
+            run: go test -v -run 'Again|Damaged|Heads' -bench 'Parse|Heads' ./internal/syntax
           - name: edits 0
             run: STRESS=0 go test -v -run 'Edits' ./internal/ide
           - name: edits 1

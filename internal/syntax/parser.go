@@ -7,11 +7,8 @@ import (
 
 // Parse parses V source. It always returns a tree.
 func Parse(src string) *File {
-	l := lex(src, 0, len(src))
-	f := &File{Src: src, Comments: l.comments, Open: l.open}
-	p := &parser{src: src, toks: l.toks, lexed: l.errs}
-	p.file(f)
-	f.Errors, f.Generated = p.errors(), p.generated
+	f := Heads(src)
+	f.Fill()
 	return f
 }
 
@@ -57,6 +54,10 @@ type parser struct {
 	// partial is set when the tokens end before the text does. beyond is set in turn
 	// when something depended on what follows.
 	partial, beyond bool
+	// skipped is where the bodies begin that the lexer went over, and hollow what they
+	// are in the tree.
+	skipped []int32
+	hollow  []*Block
 }
 
 const (
@@ -972,7 +973,9 @@ func (p *parser) fnDecl(start int32, attrs []*Attr, pub bool) *FnDecl {
 	d.Sig = p.span(sig)
 	d.Contracts = p.contracts()
 	if p.k() == LBrace && (!p.nl() || d.Lang == "") {
-		p.within(func() { d.Body = p.block() })
+		if d.Body = p.hollowed(); d.Body == nil {
+			p.within(func() { d.Body = p.block() })
+		}
 	}
 	d.Span = p.span(start)
 	return d

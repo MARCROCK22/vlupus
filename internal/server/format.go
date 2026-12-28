@@ -28,7 +28,7 @@ var formatSlow = 3 * time.Second
 // when they format on save, so the program always runs to its end, even if nobody
 // waits for it anymore, and never twice at once.
 func (s *Server) format(ctx context.Context, vroot string, f *cache.File) ([]lsp.TextEdit, error) {
-	if len(f.Unit().File.Errors) > 0 {
+	if len(f.Unit().File.Errors()) > 0 {
 		return nil, nil // v fmt would refuse it
 	}
 	exe := vexe(vroot)

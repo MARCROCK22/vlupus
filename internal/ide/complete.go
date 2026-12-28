@@ -173,7 +173,7 @@ func gather(s *cache.Snapshot, path string, off int) *completer {
 var pseudo = fixed(KindConstant, "string", "FILE", "LINE", "FILE_LINE", "COLUMN", "FN", "METHOD", "MOD", "STRUCT", "LOCATION", "VEXE", "VEXEROOT", "VHASH", "VMODROOT", "VMOD_FILE", "DIR")
 
 func (c *completer) inComment() bool {
-	list := c.in.Unit.File.Comments
+	list := c.in.Unit.File.Comments()
 	i := sort.Search(len(list), func(i int) bool { return int(list[i].Pos) >= c.off }) - 1
 	if i < 0 || c.off > int(list[i].End) {
 		return false

@@ -477,22 +477,41 @@ type (
 
 // File is the result of parsing one source file.
 type File struct {
-	Src      string
-	Module   *ModuleDecl // nil when absent
-	Imports  []*ImportDecl
-	Decls    []Stmt // everything at the top level, in source order
-	Comments []Comment
-	Errors   []Error // by position
+	Src     string
+	Module  *ModuleDecl // nil when absent
+	Imports []*ImportDecl
+	Decls   []Stmt // everything at the top level, in source order
 	// Open is where a string or a comment begins that has no end, -1 if none does. What
 	// is written after it may close it, and then all that is in between changes.
 	Open int32
 	// Generated is set for an `@[generated]` module.
 	Generated bool
+
+	comments []Comment // those of the bodies are in inside
+	errors   []Error   // by position
+	inside   *inside   // nil if everything was parsed at once
+}
+
+// Comments returns the comments by position. Those in the bodies of functions are only
+// there after Fill.
+func (f *File) Comments() []Comment {
+	if f.inside != nil {
+		if all := f.inside.all.Load(); all != nil {
+			return *all
+		}
+	}
+	return f.comments
+}
+
+// Errors returns what is wrong with the syntax of the file, by position.
+func (f *File) Errors() []Error {
+	f.Fill()
+	return f.errors
 }
 
 // Damaged reports whether n contains a syntax error, or touches one.
 func (f *File) Damaged(n Node) bool {
-	return slices.ContainsFunc(f.Errors, func(e Error) bool { return int(e.Pos) <= n.End() && int(e.End) >= n.Pos() })
+	return slices.ContainsFunc(f.Errors(), func(e Error) bool { return int(e.Pos) <= n.End() && int(e.End) >= n.Pos() })
 }
 
 // Named reports whether d is a sum type that names its variants:

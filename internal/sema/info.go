@@ -57,6 +57,7 @@ type tparamRange struct {
 // Check returns what is known about one file of a package.
 func (w *World) Check(pkg *Package, u *Unit) *Info {
 	f := u.File
+	f.Fill()
 	in := &Info{World: w, Pkg: pkg, Unit: u, scope: &Scope{Span: syntax.Span{P: 0, E: int32(len(f.Src))}}}
 	if strings.HasSuffix(u.Path, ".js.v") || strings.HasSuffix(u.Path, ".wasm.v") {
 		in.mute++ // compiled with another set of modules
@@ -325,13 +326,13 @@ func (in *Info) Diags() []Diag {
 // gets.
 func (in *Info) Problems(again []*Info, f func(*Unit, Diag)) {
 	errs := 0
-	for _, e := range in.Unit.File.Errors {
+	for _, e := range in.Unit.File.Errors() {
 		if !slices.ContainsFunc(again, func(a *Info) bool { return a.was.P <= e.Pos && e.Pos < a.was.E }) {
 			errs++
 		}
 	}
 	for _, a := range again {
-		errs += len(a.Unit.File.Errors)
+		errs += len(a.Unit.File.Errors())
 	}
 	used := map[*syntax.ImportDecl]bool{}
 	for _, p := range in.all() {
@@ -356,7 +357,7 @@ func (in *Info) Problems(again []*Info, f func(*Unit, Diag)) {
 			continue
 		}
 		if i := slices.IndexFunc(again, func(a *Info) bool { return o.Node == syntax.Node(a.was) }); i >= 0 {
-			if len(again[i].Unit.File.Errors) > 0 {
+			if len(again[i].Unit.File.Errors()) > 0 {
 				continue
 			}
 		} else if in.Unit.File.Damaged(o.Node) {

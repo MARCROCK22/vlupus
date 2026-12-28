@@ -142,7 +142,7 @@ func TestModulesOfV(t *testing.T) {
 	if root == "" {
 		t.Skip("VROOT is not set")
 	}
-	r := &Resolver{Config: Config{VRoot: Clean(root), Target: Host()}, FS: plainDisk{}}
+	r := &Resolver{VRoot: Clean(root), Target: Host(), FS: plainDisk{}}
 	for _, dir := range []string{"", "vlib", "examples", "cmd/tools"} {
 		from := filepath.Join(r.VRoot, filepath.FromSlash(dir))
 		got, want := r.Modules(from), plainModules(r, from)

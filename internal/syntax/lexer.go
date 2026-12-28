@@ -1,5 +1,10 @@
 package syntax
 
+import (
+	"slices"
+	"sync"
+)
+
 type lexer struct {
 	src      string
 	off      int
@@ -7,6 +12,26 @@ type lexer struct {
 	comments []Comment
 	errs     []Error
 	open     int32 // where the first string or comment without an end begins, or -1
+	// With skips, the bodies of functions only leave their braces. skipped is where they
+	// begin.
+	skips   bool
+	skipped []int32
+	from    *[]Token // what holds the tokens, to use it again
+}
+
+var tokens = sync.Pool{New: func() any { return new([]Token) }}
+
+// newLexer returns a lexer with room for a number of tokens.
+func newLexer(src string, off, room int) *lexer {
+	buf := tokens.Get().(*[]Token)
+	return &lexer{src: src, off: off, toks: slices.Grow((*buf)[:0], room+8), open: -1, from: buf}
+}
+
+// free lets others use the space of the tokens. Nobody can look at them after it.
+func (l *lexer) free() {
+	*l.from = l.toks[:0]
+	tokens.Put(l.from)
+	l.toks, l.from = nil, nil
 }
 
 func isLetter(c byte) bool { return c|0x20 >= 'a' && c|0x20 <= 'z' || c == '_' }
@@ -33,13 +58,6 @@ func (l *lexer) unclosed(pos, end int, msg string) {
 	l.errorf(pos, end, msg)
 }
 
-// lex tokenizes src[from:to]. Tokens always end with EOF.
-func lex(src string, from, to int) *lexer {
-	l := &lexer{src: src[:to], off: from, toks: make([]Token, 0, (to-from)/4+8), open: -1}
-	l.run(from, func() bool { return false })
-	return l
-}
-
 // run tokenizes from from on, until the end of the text or until done says that it is
 // enough. A last token tells where it stopped.
 func (l *lexer) run(from int, done func() bool) {
@@ -51,6 +69,7 @@ func (l *lexer) run(from int, done func() bool) {
 		l.off = lineEnd(l.src, l.off)
 	}
 	pendingNL := false
+	var skip skipping
 	for {
 		nl := l.skipSpace()
 		pos := l.off
@@ -66,8 +85,16 @@ func (l *lexer) run(from int, done func() bool) {
 			pendingNL = pendingNL || nl
 			continue
 		}
-		l.toks = append(l.toks, Token{int32(pos), int32(l.off), k, nl || pendingNL || len(l.toks) == 0})
+		nl = nl || pendingNL || len(l.toks) == 0
+		l.toks = append(l.toks, Token{int32(pos), int32(l.off), k, nl})
 		pendingNL = false
+		if l.skips && skip.opens(k, nl) {
+			if end, ok := bodyEnd(src, l.off); ok {
+				l.skipped = append(l.skipped, int32(pos))
+				l.toks = append(l.toks, Token{int32(end), int32(end) + 1, RBrace, true})
+				l.off = end + 1
+			}
+		}
 	}
 }
 
@@ -290,20 +317,27 @@ func (l *lexer) scanNumber() {
 
 func (l *lexer) scanRune() {
 	start := l.off
-	i := start + 1
-	for i < len(l.src) && l.src[i] != '\n' {
-		if l.src[i] == '\\' {
-			i += 2
-			continue
-		}
-		if l.src[i] == '`' {
-			l.off = i + 1
-			return
+	end, ok := runeEnd(l.src, start)
+	l.off = end
+	if !ok {
+		l.errorf(start, end, "unterminated rune literal")
+	}
+}
+
+// runeEnd returns the offset after the rune literal at i, or that of the end of its
+// line if it is not closed.
+func runeEnd(s string, i int) (int, bool) {
+	i++
+	for i < len(s) && s[i] != '\n' {
+		switch s[i] {
+		case '\\':
+			i++
+		case '`':
+			return i + 1, true
 		}
 		i++
 	}
-	l.off = min(i, len(l.src))
-	l.errorf(start, l.off, "unterminated rune literal")
+	return min(i, len(s)), false
 }
 
 // scanString consumes the literal whose opening quote is at l.off.

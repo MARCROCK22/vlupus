@@ -57,7 +57,15 @@ func (f *File) copied() *File {
 
 // Unit returns the parsed file.
 func (f *File) Unit() *sema.Unit {
-	f.parse.Do(func() { f.unit.Store(sema.NewUnit(f.Path, syntax.Parse(f.Src))) })
+	u := f.heads()
+	u.File.Fill()
+	return u
+}
+
+// heads returns the parsed file, whose functions may have nothing inside yet. That is
+// all that other files need.
+func (f *File) heads() *sema.Unit {
+	f.parse.Do(func() { f.unit.Store(sema.NewUnit(f.Path, syntax.Heads(f.Src))) })
 	return f.unit.Load()
 }
 
@@ -67,7 +75,7 @@ func (f *File) Outline(make func(*sema.Unit) any) any {
 	f.outline.Do(func() {
 		u := f.unit.Load()
 		if u == nil {
-			u = sema.NewUnit(f.Path, syntax.Parse(f.Src))
+			u = sema.NewUnit(f.Path, syntax.Heads(f.Src))
 		}
 		f.decls = make(u)
 	})
@@ -705,7 +713,7 @@ func (v view) units(dir string, names []string) []*sema.Unit {
 	out := make([]*sema.Unit, len(names))
 	Parallel(len(names), func(i int) {
 		if f := v.s.File(filepath.Join(dir, names[i])); f != nil {
-			out[i] = f.Unit()
+			out[i] = f.heads()
 		}
 	})
 	return slices.DeleteFunc(out, func(u *sema.Unit) bool { return u == nil })
@@ -761,7 +769,7 @@ func (v view) program(path string) *sema.Package {
 		return nil
 	}
 	dir := filepath.Dir(path)
-	u := f.Unit()
+	u := f.heads()
 	home, _ := v.s.Spread(dir)
 	for _, d := range []string{home, dir} {
 		base := v.Package(d)
@@ -797,7 +805,7 @@ func (s *state) packageOf(path string) (*sema.World, *sema.Package, *sema.Unit) 
 		return nil, nil, nil
 	}
 	w := s.World(s.Config.Target.For(filepath.Base(path)))
-	u := f.Unit()
+	u := f.heads()
 	dir := filepath.Dir(path)
 	home, _ := s.Spread(dir)
 	for _, d := range []string{home, dir} {

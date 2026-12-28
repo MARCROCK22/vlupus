@@ -200,12 +200,12 @@ func (c *checker) def(id *syntax.Ident, o *Object, t Type) {
 
 // builtHere evaluates the `// vtest build: linux && !arm64` that a test starts with.
 func builtHere(f *syntax.File, t project.Target) bool {
-	for _, cm := range f.Comments {
+	for _, cm := range f.Comments() {
 		if _, cond, ok := strings.Cut(f.Src[cm.Pos:cm.End], "vtest build:"); ok {
 			cond, _, _ = strings.Cut(cond, "//")
 			g := syntax.Parse("$if " + strings.TrimSpace(cond) + " {\n}\n")
 			if len(g.Decls) == 1 {
-				if d, ok := g.Decls[0].(*syntax.ComptimeIfDecl); ok && len(g.Errors) == 0 {
+				if d, ok := g.Decls[0].(*syntax.ComptimeIfDecl); ok && len(g.Errors()) == 0 {
 					return branchTruth(d.If, 0, t) != project.No
 				}
 			}

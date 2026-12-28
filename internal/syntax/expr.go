@@ -1144,7 +1144,9 @@ func (p *parser) stringLit() Expr {
 }
 
 func (p *parser) interpolation(from, to int) Expr {
-	l := lex(p.src, from, to)
+	l := newLexer(p.src[:to], from, (to-from)/4)
+	l.run(from, func() bool { return false })
+	defer l.free()
 	q := &parser{src: p.src, toks: l.toks, depth: p.depth}
 	if q.k() == EOF {
 		p.errorAt(int32(from)-2, int32(to)+1, "empty interpolation")

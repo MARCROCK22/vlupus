@@ -170,19 +170,19 @@ func differ(was *File, d *FnDecl, got, is *File, by int32) string {
 		}
 	}
 	var errs []Error
-	for _, e := range was.Errors {
+	for _, e := range was.Errors() {
 		if e.Pos < d.P {
 			errs = append(errs, e)
 		}
 	}
-	errs = append(errs, got.Errors...)
-	for _, e := range was.Errors {
+	errs = append(errs, got.Errors()...)
+	for _, e := range was.Errors() {
 		if e.Pos >= d.E {
 			errs = append(errs, Error{e.Pos + by, e.End + by, e.Msg})
 		}
 	}
-	if fmt.Sprint(errs) != fmt.Sprint(is.Errors) {
-		return fmt.Sprintf("the errors are %v, not %v", errs, is.Errors)
+	if fmt.Sprint(errs) != fmt.Sprint(is.Errors()) {
+		return fmt.Sprintf("the errors are %v, not %v", errs, is.Errors())
 	}
 	return ""
 }

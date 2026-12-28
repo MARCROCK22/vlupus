@@ -266,7 +266,7 @@ func (f *File) checked(in *sema.Info) []*sema.Info {
 // SyntaxErrors returns those of a file.
 func (f *File) SyntaxErrors() []syntax.Error {
 	if f.base == nil {
-		return f.Unit().File.Errors
+		return f.Unit().File.Errors()
 	}
 	var out []syntax.Error
 	add := func(list []syntax.Error, by int32) {
@@ -274,13 +274,13 @@ func (f *File) SyntaxErrors() []syntax.Error {
 			out = append(out, syntax.Error{Pos: e.Pos + by, End: e.End + by, Msg: e.Msg})
 		}
 	}
-	rest, by := f.base.Unit().File.Errors, int32(0)
+	rest, by := f.base.Unit().File.Errors(), int32(0)
 	for i := range f.again {
 		a := &f.again[i]
 		first, _ := slices.BinarySearchFunc(rest, a.was.P, byPlace)
 		next, _ := slices.BinarySearchFunc(rest, a.was.E, byPlace)
 		add(rest[:first], by)
-		add(a.unit.File.Errors, a.now.P-a.at().P)
+		add(a.unit.File.Errors(), a.now.P-a.at().P)
 		rest, by = rest[next:], a.now.E-a.was.E
 	}
 	add(rest, by)
