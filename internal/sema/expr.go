@@ -451,7 +451,7 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 			}
 		}
 	}
-	m, f := c.find(xt, name, call)
+	m, f := c.findNamed(xt, x.Sel, call)
 	if indexed && f == present && !m.Method { // x.name[T]() is a method, whatever the field
 		if g, f := c.find(xt, name, true); f == present && g.Method && g.Obj != nil && len(g.Obj.TypeParams()) > 0 {
 			m = g
@@ -968,7 +968,7 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object) {
 
 // fieldValue checks `name: value` against a struct.
 func (c *checker) fieldValue(f *syntax.Arg, n *Named) {
-	m, found := c.find(n, Plain(f.Name.Name), false)
+	m, found := c.findNamed(n, f.Name, false)
 	if found == present && !m.Method {
 		if m.Obj != nil {
 			c.useAs(f.Name, m.Obj, m.Type)

@@ -125,6 +125,11 @@ func Plain(name string) string {
 	return name
 }
 
+// plainKeyword reports whether o is a field of a V struct whose name needs no @ there.
+func (o *Object) plainKeyword() bool {
+	return o.Kind == FieldObj && o.Owner != nil && o.Owner.Lang == "" && o.Unit.File.Src[o.Span.P] != '@'
+}
+
 // NewUnit indexes a parsed file.
 func NewUnit(path string, f *syntax.File) *Unit {
 	u := &Unit{Path: path, File: f, Module: "main"}

@@ -66,6 +66,8 @@ type env struct {
 	// into: half-written code can make types contain each other.
 	inside []*Object
 	steps  int
+
+	escaped bool // the name that is looked for has an @
 }
 
 func (w *World) envOf(o *Object) *env { return &env{w: w, pkg: o.Pkg, unit: o.Unit, near: o.near} }

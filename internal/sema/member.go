@@ -31,6 +31,15 @@ func method(name string, ret Type, params ...Param) Member {
 // member finds a field or method of a value of type t.
 func (e *env) member(t Type, name string) (Member, found) { return e.memberDepth(t, name, true, 0) }
 
+// findNamed is find for a name as it is written. The field `type` of an embedded struct of
+// V comes after `@type`, and after that of a C struct, when the name has an @.
+func (e *env) findNamed(t Type, id *syntax.Ident, call bool) (Member, found) {
+	name := Plain(id.Name)
+	e.escaped = name != id.Name
+	defer func() { e.escaped = false }()
+	return e.memberDepth(t, name, call, 0)
+}
+
 // find is member for the expression x.name. A type may have a field and a method
 // of the same name: x.name() is the method and x.name the field.
 func (e *env) find(t Type, name string, call bool) (Member, found) {
@@ -165,14 +174,22 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 				return Member{Obj: e.w.decl(e.pkg, en), Name: name, Type: em}, present
 			}
 		}
+		var plain *Member
 		for _, em := range in.embeds {
 			m, f := e.memberDepth(subst(em, args), name, call, depth+1)
 			if f == present && !(m.Obj == nil && name != "str") {
+				if e.escaped && m.Obj != nil && m.Obj.plainKeyword() {
+					plain = &m
+					continue
+				}
 				return m, f
 			}
 			if f == unsure {
 				result = unsure
 			}
+		}
+		if plain != nil {
+			return *plain, present
 		}
 		if o.Lang != "" {
 			result = unsure // C structs are declared as far as needed

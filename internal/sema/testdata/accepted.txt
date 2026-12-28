@@ -1152,3 +1152,25 @@ fn main() {
 	println(main.answer + 1)
 	println(main.name + '!')
 }
+-- escaped_field_of_c.v --
+struct C.Native {
+	type u32
+}
+
+struct Plain {
+	type string
+}
+
+struct Both {
+	Plain
+	C.Native
+}
+
+fn main() {
+	mut b := Both{
+		@type: u32(67)
+	}
+	b.@type = 71
+	println(b.@type + 1)
+	println(b.Plain.type + '!')
+}
