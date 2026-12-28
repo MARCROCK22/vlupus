@@ -100,6 +100,14 @@ jobs:
           name: results-${{ matrix.project }}-${{ matrix.modes == 'ask' && 'ask' || 'diag' }}
           path: ${{ runner.temp }}/run/results
           retention-days: 30
+      - name: Same answers
+        if: matrix.modes == 'ask'
+        run: |
+          export VROOT=$RUNNER_TEMP/v
+          export $(cat "$RUNNER_TEMP/project.env")
+          same() { python3 bench/scripts/same.py "$RUNNER_TEMP/srv/before/vlupus" "$RUNNER_TEMP/srv/now/vlupus" "$PROJECT" "$FILE" "$@"; }
+          same; a=$?; same -flat; exit $((a + $?))
+        shell: bash --noprofile --norc {0}
 
   profile:
     strategy:
