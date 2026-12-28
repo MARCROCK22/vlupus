@@ -607,6 +607,12 @@ fn main() {
 	println(C./*: SIG_IGN voidptr */SIG_IGN)
 	n := C.NULL
 	println(/*: n voidptr */n)
+	m := same(C.EINTR)
+	println(/*: m int */m)
+}
+
+fn same[T](x T) T {
+	return x
 }
 `,
 	"a module imported for two flags": `

@@ -8,4 +8,4 @@ actions-implement 3
 actions-format 2
 actions-fix 4
 actions-types 2
-types 4
+types 6

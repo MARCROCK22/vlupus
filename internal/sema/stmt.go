@@ -472,14 +472,12 @@ func count(n int, what string) string {
 // be used as a T, but a copy of it has the type that v was declared with. So does one of what
 // `$for` goes through.
 func (c *checker) copied(x syntax.Expr, t Type) Type {
-	if c.casts == 0 {
+	id, ok := x.(*syntax.Ident)
+	if !ok || c.casts == 0 {
 		return t
 	}
-	if t == nil {
-		t = c.several(x)
-	}
-	k, ok := c.findCast(path(x))
-	if _, isName := x.(*syntax.Ident); !ok || !isName || k.copied {
+	k, ok := c.findCast(Plain(id.Name))
+	if !ok || k.copied {
 		return t
 	}
 	whole := c.whole(x)
@@ -487,18 +485,6 @@ func (c *checker) copied(x syntax.Expr, t Type) Type {
 		return whole
 	}
 	return t
-}
-
-// several returns the type that x was declared with if what is known of it is that it is one
-// of several types, and nil if it is something else.
-func (c *checker) several(x syntax.Expr) Type {
-	if c.casts == 0 {
-		return nil
-	}
-	if k, ok := c.findCast(path(x)); !ok || k.t != nil {
-		return nil
-	}
-	return c.whole(x)
 }
 
 // bare is x without the parentheses around it.
@@ -735,6 +721,7 @@ func (c *checker) forIn(s *syntax.ForIn) {
 	sc := c.open(s)
 	sc.loop = true
 	defer c.close(sc)
+	made := false // the values are not elements of a list, but what next() returns
 	bind := func(i int, t Type) {
 		if i >= len(s.Vars) {
 			return
@@ -749,7 +736,7 @@ func (c *checker) forIn(s *syntax.ForIn) {
 		}
 		o := c.bind(v.Name, VarObj, settle(t), v.Mut)
 		o.Node = v
-		o.ref = v.Mut
+		o.ref = v.Mut && !made
 		if len(s.Vars) > 1 && i == 0 {
 			o.used = true
 		}
@@ -815,7 +802,7 @@ func (c *checker) forIn(s *syntax.ForIn) {
 			}
 		case *Named:
 			if m, f := c.member(u, "next"); f == present {
-				key = Int
+				key, made = Int, true
 				if fn, ok := m.Type.(*Fn); ok {
 					val, _ = unwrap(fn.Ret)
 				}
@@ -1122,13 +1109,20 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 		}
 	}
 	fails := false    // the branch before leaves an error
+	forTypes := true  // no condition of a $if up to here asks about the platform or a flag
 	var before []cast // what follows from the earlier conditions being false
 	for i, b := range x.Branches {
 		live := project.Yes
 		if x.Comptime {
 			live = branchTruth(x, i, c.w.Target)
+			// Whether the type can be that of this branch: if not, a quiet checker has nothing to do.
+			tells := live != project.No && branchTruth(x, i, c.w.Target.Usual()) != project.No
+			if !tells && c.info == nil && c.mute > 0 {
+				continue
+			}
 			if b.Cond != nil {
 				c.comptimeCond(b.Cond)
+				forTypes = forTypes && ofTypes(c.unit.File.Src[b.Cond.Pos():b.Cond.End()])
 			}
 			body := func() {
 				s := c.open(b)
@@ -1143,8 +1137,14 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 				continue
 			}
 			was, old := typed, result
-			c.asleep(body)
-			if live == project.No || result == nil || branchTruth(x, i, c.w.Target.Usual()) == project.No { // the others tell
+			if forTypes {
+				c.mute++
+				body()
+				c.mute--
+			} else {
+				c.asleep(body)
+			}
+			if !tells || result == nil {
 				typed, result = was, old
 			}
 			continue
@@ -1421,10 +1421,12 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 	if x.Comptime {
 		c.mute++
 		defer func(old bool) { c.dormant = old; c.mute-- }(c.dormant)
-		c.dormant = true
 	}
 	st := c.expr(x.Subject, nil)
 	_, onType := st.(*typeValue)
+	if x.Comptime && !onType && !ofTypes(c.unit.File.Src[x.Subject.Pos():x.Subject.End()]) {
+		c.dormant = true
+	}
 	if onType {
 		st = nil
 	}

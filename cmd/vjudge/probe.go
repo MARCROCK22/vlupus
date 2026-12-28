@@ -102,9 +102,9 @@ func askAll(c *corpus, list []question) error {
 			}
 		})
 	}
-	long := func(p program) int { // V is slow with ownership
+	long := func(p program) int { // the V for ownership is still being built
 		if strings.Contains(p.flags, "-d ownership") {
-			return len(by[p]) + len(list)
+			return len(by[p]) - len(list)
 		}
 		return len(by[p])
 	}
