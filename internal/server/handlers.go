@@ -24,6 +24,7 @@ type call struct {
 	snap  *cache.Snapshot
 	roots []string
 	turn  uint64
+	sent  func() // what to do when the answer has been sent, if anything
 }
 
 // slow lets another goroutine read the next messages. Whoever answers a request calls it
@@ -63,6 +64,8 @@ var quick = map[string]bool{
 	"textDocument/signatureHelp":       true,
 	"textDocument/documentSymbol":      true,
 	"textDocument/semanticTokens/full": true,
+	"textDocument/completion":          true,
+	"completionItem/resolve":           true,
 }
 
 func handle[P any](f func(*call, *P) (any, error)) handler {

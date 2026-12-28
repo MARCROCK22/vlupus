@@ -69,7 +69,7 @@ type Server struct {
 	ended      chan error // gets why the session ended
 	kick       chan struct{}
 	formatting chan struct{} // holds a value while `v fmt` runs
-	modules    sync.Once     // lists what can be imported
+	prepared   sync.Once     // makes what completions offer
 	wg         sync.WaitGroup
 
 	published map[string]report // by path; owned by the diagnostics goroutine
@@ -238,6 +238,9 @@ func (s *Server) request(m *lsp.Message) bool {
 	delete(s.running, id)
 	s.mu.Unlock()
 	s.reply(m.ID, result, err) // it can block, if the editor does not read
+	if c.sent != nil {
+		c.sent()
+	}
 	return s.end(c.turn)
 }
 
@@ -542,11 +545,12 @@ func (s *Server) diagnoseOnce() {
 	if len(open) == 0 {
 		return
 	}
-	// Finding what can be imported reads many directories. The first completion should
-	// not wait for it, and the first answers are more urgent.
-	s.modules.Do(func() {
+	// The first completions should not wait for this, and the first answers are more
+	// urgent.
+	s.prepared.Do(func() {
 		s.wg.Go(func() {
-			s.guard("listing modules", func() {
+			s.guard("preparing completions", func() {
+				ide.Prepare(snap, open[0].Path, func(it *ide.Item) { piecesOf(it) })
 				for _, dir := range roots {
 					snap.Modules(dir)
 				}

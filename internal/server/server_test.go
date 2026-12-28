@@ -605,8 +605,8 @@ func (c *client) complete(name, mark string) (labels []string, items map[string]
 			c.t.Fatal(err)
 		}
 		again, written, _ := strings.Cut(b.String(), "\n")
-		if plain := strings.NewReplacer(`\u0026`, "&", `\u003c`, "<", `\u003e`, ">").Replace(written); plain != again {
-			c.t.Errorf("%s: wrote\n%s\nwant\n%s", mark, plain, again)
+		if written != again {
+			c.t.Errorf("%s: wrote\n%s\nwant\n%s", mark, written, again)
 		}
 		for _, it := range list.Items {
 			labels = append(labels, it.Label)

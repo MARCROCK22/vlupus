@@ -622,10 +622,9 @@ func (c *completer) general() {
 		c.offer(bodyWords, 5, nil)
 	}
 	if len(c.prefix) >= 2 {
-		for _, m := range c.s.Modules(filepath.Dir(c.file.Path)) {
-			name := m.Path[strings.LastIndexByte(m.Path, '.')+1:]
-			if !strings.HasPrefix(name, c.prefix) || m.Dir == in.Pkg.Dir ||
-				slices.ContainsFunc(in.Unit.Imports, func(im sema.Import) bool { return im.Name == name }) {
+		for _, m := range c.s.ModulesNamed(filepath.Dir(c.file.Path), c.prefix) {
+			name := m.Name()
+			if m.Dir == in.Pkg.Dir || slices.ContainsFunc(in.Unit.Imports, func(im sema.Import) bool { return im.Name == name }) {
 				continue
 			}
 			depth := strings.Count(m.Path, ".")

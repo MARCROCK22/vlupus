@@ -14,6 +14,9 @@ type Module struct {
 	Dir  string
 }
 
+// Name returns what the module is called in the code that imports it.
+func (m Module) Name() string { return m.Path[strings.LastIndexByte(m.Path, '.')+1:] }
+
 // Modules lists the modules that a file in importerDir can import, those of its
 // own project first. It walks the disk, so its result is worth keeping.
 func (r *Resolver) Modules(importerDir string) []Module {

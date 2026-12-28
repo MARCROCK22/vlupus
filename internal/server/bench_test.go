@@ -192,3 +192,24 @@ func BenchmarkFirst(b *testing.B) {
 	}
 	b.ReportMetric(float64(total.Microseconds())/1000/float64(b.N), "ms/first")
 }
+
+// BenchmarkFresh measures the completions of a session in which nobody asked for any yet.
+func BenchmarkFresh(b *testing.B) {
+	targets, _ := questions(b)
+	if len(targets) == 0 {
+		b.Skip("QUESTIONS is not set")
+	}
+	total := time.Duration(0)
+	for range b.N {
+		c, name := realSession(b)
+		time.Sleep(100 * time.Millisecond) // an editor does not ask at once either
+		start := time.Now()
+		for _, q := range targets {
+			c.call("textDocument/completion", map[string]any{
+				"textDocument": map[string]any{"uri": c.uri(name)}, "position": lsp.Position{Line: q.Pos.Line, Character: q.Pos.Character + 3},
+			}, nil)
+		}
+		total += time.Since(start)
+	}
+	b.ReportMetric(float64(total.Microseconds())/float64(b.N*len(targets)), "us/answer")
+}

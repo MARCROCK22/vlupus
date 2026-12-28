@@ -120,12 +120,12 @@ type importKey struct {
 // disappear.
 type listing struct {
 	mu      sync.Mutex
-	modules map[string][]project.Module // by project root
-	sources map[string][]string         // by the directories asked for
+	modules map[string]*modules // by project root
+	sources map[string][]string // by the directories asked for
 }
 
 func newListing() *listing {
-	return &listing{modules: map[string][]project.Module{}, sources: map[string][]string{}}
+	return &listing{modules: map[string]*modules{}, sources: map[string][]string{}}
 }
 
 // spread is a module whose files are in several directories.
@@ -418,19 +418,6 @@ func (s *state) forgetWithin(dir string) {
 func exists(path string) bool {
 	_, err := os.Stat(path)
 	return err == nil
-}
-
-// Modules lists the modules a file in dir can import.
-func (s *state) Modules(dir string) []project.Module {
-	root := project.Root(s, dir)
-	s.disk.mu.Lock()
-	defer s.disk.mu.Unlock()
-	if m, ok := s.disk.modules[root]; ok {
-		return m
-	}
-	m := (&project.Resolver{Config: s.Config, FS: s}).Modules(dir)
-	s.disk.modules[root] = m
-	return m
 }
 
 // Sources lists the V files below the given directories, unsaved ones included.
