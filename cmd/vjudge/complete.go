@@ -1,0 +1,335 @@
+package main
+
+import (
+	"cmp"
+	"fmt"
+	"os"
+	"regexp"
+	"runtime/debug"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/MARCROCK22/vlupus/internal/cache"
+	"github.com/MARCROCK22/vlupus/internal/ide"
+	"github.com/MARCROCK22/vlupus/internal/project"
+	"github.com/MARCROCK22/vlupus/internal/sema"
+	"github.com/MARCROCK22/vlupus/internal/syntax"
+)
+
+// complete asks what can be written at every name that is not a new one, as an editor
+// does while somebody types it: before its first letter if it follows a dot, after that
+// letter, both without the rest of the name, and with all of it there. The name must be
+// offered each time, as what it is.
+func init() {
+	tracks["complete"] = func(c *corpus, r *report) error {
+		debug.SetGCPercent(400)
+		debug.SetMemoryLimit(11 << 30)
+		base := cache.New(project.Detect(c.root))
+		var mu sync.Mutex
+		took := map[string]time.Duration{}
+		c.each(func(path string) {
+			start := time.Now()
+			src, err := os.ReadFile(path)
+			if err != nil {
+				r.bad("unreadable", c.rel(path), "%v", err)
+				return
+			}
+			(&typist{c: c, r: r, path: path, s: base.WithOpen(path, string(src), 1)}).file()
+			mu.Lock()
+			took[c.rel(path)] = time.Since(start)
+			mu.Unlock()
+		})
+		slow := slices.SortedFunc(func(yield func(string) bool) {
+			for p := range took {
+				if !yield(p) {
+					return
+				}
+			}
+		}, func(a, b string) int { return cmp.Compare(took[b], took[a]) })
+		for _, p := range slow[:min(len(slow), 10)] {
+			fmt.Printf("  %v %s\n", took[p].Round(time.Millisecond), p)
+		}
+		return nil
+	}
+}
+
+// typist writes again each name of a file.
+type typist struct {
+	c    *corpus
+	r    *report
+	path string
+	s    *cache.Snapshot
+	in   *sema.Info
+
+	mu    sync.Mutex
+	right map[string]int
+	skip  map[string]int
+}
+
+// name is one that is used in a file, and what it is part of.
+type name struct {
+	*syntax.Ident
+	in syntax.Node
+}
+
+func (t *typist) file() {
+	t.right, t.skip = map[string]int{}, map[string]int{}
+	t.in = t.s.Check(t.path)
+	if t.in == nil {
+		t.r.bad("no analysis", t.c.rel(t.path), "")
+		return
+	}
+	var names []name
+	file := t.in.Unit.File
+	for _, d := range file.Decls {
+		t.names(d, nil, &names)
+	}
+	t.in.Diags() // all of the file is checked, once
+	const some = 64
+	cache.Parallel((len(names)+some-1)/some, func(i int) {
+		right, skip := map[string]int{}, map[string]int{}
+		for _, n := range names[i*some : min(len(names), (i+1)*some)] {
+			t.judge(n, right, skip)
+		}
+		t.mu.Lock()
+		defer t.mu.Unlock()
+		for k, n := range right {
+			t.right[k] += n
+		}
+		for k, n := range skip {
+			t.skip[k] += n
+		}
+	})
+	for k, n := range t.right {
+		t.r.ok(k, n)
+	}
+	for k, n := range t.skip {
+		t.r.skip(k, n)
+	}
+}
+
+var word = regexp.MustCompile(`[A-Za-z_]\w*`)
+
+// names lists the names under n that somebody has to choose, and counts the others.
+func (t *typist) names(n, parent syntax.Node, out *[]name) {
+	src := t.in.Unit.File.Src
+	switch n := n.(type) {
+	case *syntax.Ident:
+		switch {
+		case n.Name == "" || !word.MatchString(n.Name):
+		case isNew(n, parent):
+			t.skip["the name of something new"]++
+		default:
+			*out = append(*out, name{n, parent})
+		}
+		return
+	case *syntax.Sql:
+		t.skip["words of SQL"] += len(word.FindAllString(n.Body.Text(src), -1))
+	case *syntax.Asm:
+		t.skip["words of assembly"] += len(word.FindAllString(n.Text(src), -1))
+	case *syntax.Attr:
+		if len(n.Uses) == 0 {
+			t.skip["words of attributes"] += len(word.FindAllString(n.Text(src), -1))
+		}
+	}
+	syntax.Children(n, func(x syntax.Node) { t.names(x, n, out) })
+}
+
+// isNew reports whether id is the name of what in declares.
+func isNew(id *syntax.Ident, in syntax.Node) bool {
+	switch p := in.(type) {
+	case *syntax.Binding, *syntax.LabelStmt, *syntax.ModuleDecl, *syntax.EnumField, *syntax.For, *syntax.ForIn:
+		return true
+	case *syntax.Param:
+		return p.Name == id
+	case *syntax.Field:
+		return p.Name == id
+	case *syntax.ConstSpec:
+		return p.Name == id
+	case *syntax.GlobalSpec:
+		return p.Name == id
+	case *syntax.ImportDecl:
+		return p.Alias == id
+	case *syntax.EnumDecl:
+		return p.Name == id
+	case *syntax.StructDecl:
+		return p.Name == id || slices.Contains(p.TypeParams, id)
+	case *syntax.InterfaceDecl:
+		return p.Name == id || slices.Contains(p.TypeParams, id)
+	case *syntax.TypeDecl:
+		return p.Name == id || slices.Contains(p.TypeParams, id)
+	case *syntax.FnDecl:
+		return p.Name == id || slices.Contains(p.TypeParams, id)
+	case *syntax.FnLit:
+		return slices.Contains(p.TypeParams, id)
+	}
+	return false
+}
+
+// judge types n again.
+func (t *typist) judge(n name, right, skip map[string]int) {
+	src := t.in.Unit.File.Src
+	what := strings.TrimPrefix(fmt.Sprintf("%T", n.in), "*syntax.")
+	where := place(t.c, t.path, t.s.File(t.path).Lines(), n.Pos())
+	defer func() {
+		if e := recover(); e != nil {
+			t.r.bad("panic", where, "%v", e)
+		}
+	}()
+	label := sema.Plain(n.Name)
+	first := 1
+	if label[0] == '@' {
+		label = label[1:] // @FILE
+	}
+	first += len(n.Name) - len(label)
+	least := first
+	if n.Pos() > 0 && src[n.Pos()-1] == '.' {
+		least = 0
+	}
+	u := t.in.UseAt(n.Pos())
+	if u != nil && u.Span != n.Span {
+		u = nil
+	}
+	if u != nil && u.Obj != nil {
+		what += " " + kinds[u.Obj.Kind].name
+	}
+	const all = "all of the name"
+	for at := least; ; at++ {
+		stage := all
+		switch {
+		case at == len(n.Name):
+		case at == 0:
+			stage = "nothing yet"
+		case at == first:
+			stage = "a letter"
+		case at < first:
+			continue
+		default:
+			stage = "more letters"
+		}
+		list := t.ask(n, at)
+		var found []*ide.Item
+		if list != nil {
+			for _, it := range list.Items {
+				if it.Label == label {
+					found = append(found, it.Item)
+				}
+			}
+		}
+		if len(found) == 0 {
+			if list != nil && list.Partial && stage != all {
+				right["there are more, typed: "+stage]++
+				continue
+			}
+			t.r.bad("missing, typed: "+stage+": "+what, where, "%s", around(src, n.Span))
+		} else {
+			right["offered, typed: "+stage]++
+			if u == nil || u.Obj == nil {
+				skip["kind and detail of a name without a declaration"]++
+			} else {
+				t.compare(n, u, found, stage, what, where, right)
+			}
+		}
+		if stage == all {
+			return
+		}
+		if at >= first {
+			at = len(n.Name) - 1 // all that is left is the whole name
+		}
+	}
+}
+
+// ask completes n when the first letters of it are typed.
+func (t *typist) ask(n name, letters int) *ide.Completion {
+	off := n.Pos() + letters
+	if off == n.End() {
+		return ide.Complete(t.s, t.path, off)
+	}
+	return ide.Complete(t.s.WithEdited(t.s.File(t.path).Edited(off, n.End(), ""), 2), t.path, off)
+}
+
+// kinds has how each thing is offered.
+var kinds = map[sema.Kind]struct {
+	name   string
+	item   ide.ItemKind
+	detail string // "" for its type
+}{
+	sema.FnObj: {"function", ide.KindFunction, ""}, sema.MethodObj: {"method", ide.KindMethod, ""},
+	sema.StructObj: {"struct", ide.KindStruct, "struct"}, sema.InterfaceObj: {"interface", ide.KindInterface, "interface"},
+	sema.EnumObj: {"enum", ide.KindEnum, "enum"}, sema.SumObj: {"sum type", ide.KindType, "type"}, sema.AliasObj: {"alias", ide.KindType, "type"},
+	sema.ConstObj: {"constant", ide.KindConstant, ""}, sema.GlobalObj: {"global", ide.KindVariable, ""}, sema.VarObj: {"variable", ide.KindVariable, ""},
+	sema.ParamObj: {"parameter", ide.KindVariable, ""}, sema.FieldObj: {"field", ide.KindField, ""}, sema.EnumValueObj: {"enum value", ide.KindEnumMember, "-"},
+	sema.VariantObj: {"variant", ide.KindEnumMember, "-"}, sema.ModuleObj: {"module", ide.KindModule, "module"}, sema.TypeParamObj: {"type parameter", ide.KindType, "type parameter"},
+}
+
+// compare checks that one of the items says what the name is, with its documentation.
+func (t *typist) compare(n name, u *sema.Use, found []*ide.Item, stage, what, where string, right map[string]int) {
+	k := kinds[u.Obj.Kind]
+	i := slices.IndexFunc(found, func(it *ide.Item) bool { return it.Kind == k.item })
+	if i < 0 {
+		t.r.bad("kind: "+what, where, "typed: %s, it is %d %s, not %d", stage, found[0].Kind, found[0].Detail, k.item)
+		return
+	}
+	want := k.detail
+	switch want {
+	case "":
+		typ := u.Type
+		if typ == nil {
+			typ = t.in.World.TypeOf(u.Obj)
+		}
+		if typ != nil {
+			want = sema.Format(sema.Settled(typ), t.in.Pkg.Key)
+		}
+	case "-":
+		want = ""
+	}
+	if !slices.ContainsFunc(found, func(it *ide.Item) bool {
+		return it.Kind == k.item && (it.Detail == want || k.item == ide.KindModule && strings.HasPrefix(it.Detail, want))
+	}) {
+		t.r.bad("detail: "+what, where, "typed: %s, it is %q, not %q", stage, found[i].Detail, want)
+		return
+	}
+	right["kind and detail"]++
+	if stage != "all of the name" || u.Obj.Unit == nil || k.item == ide.KindVariable || k.item == ide.KindModule || k.detail == "type parameter" {
+		return
+	}
+	doc := docAbove(u.Obj)
+	if !slices.ContainsFunc(found, func(it *ide.Item) bool { return doc == "" || strings.Join(strings.Fields(it.Doc()), " ") == doc }) {
+		t.r.bad("documentation: "+what, where, "it is %q, not %q", found[i].Doc(), doc)
+		return
+	}
+	if doc == "" {
+		right["nothing is written above the declaration"]++
+	} else {
+		right["documentation"]++
+	}
+}
+
+// docAbove reads the lines of comments above a declaration, without the breaks.
+func docAbove(o *sema.Object) string {
+	lines := strings.Split(o.Unit.File.Src[:o.Span.P], "\n")
+	var doc []string
+	for i := len(lines) - 2; i >= 0; i-- {
+		line := strings.TrimSpace(lines[i])
+		if text, ok := strings.CutPrefix(line, "//"); ok {
+			doc = append(doc, strings.Join(strings.Fields(text), " "))
+		} else if len(doc) > 0 || !strings.HasPrefix(line, "@[") {
+			break
+		}
+	}
+	slices.Reverse(doc)
+	return strings.Join(strings.Fields(strings.Join(doc, " ")), " ")
+}
+
+// around shows the line of a name, which has marks.
+func around(src string, sp syntax.Span) string {
+	from := strings.LastIndexByte(src[:sp.P], '\n') + 1
+	to := len(src)
+	if i := strings.IndexByte(src[sp.E:], '\n'); i >= 0 {
+		to = sp.End() + i
+	}
+	from, to = max(from, sp.Pos()-80), min(to, sp.End()+60)
+	return strings.TrimSpace(src[from:sp.P] + "«" + sp.Text(src) + "»" + src[sp.E:to])
+}
