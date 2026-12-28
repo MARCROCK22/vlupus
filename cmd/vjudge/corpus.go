@@ -18,6 +18,8 @@ type corpus struct {
 	root  string
 	all   []string // every V file under root
 	files []string // those of this part; the files of a folder are in the same one
+
+	part, parts int
 }
 
 func open(root, shard string) (*corpus, error) {
@@ -25,7 +27,7 @@ func open(root, shard string) (*corpus, error) {
 	if _, err := fmt.Sscanf(shard, "%d/%d", &part, &parts); err != nil || part < 1 || part > parts {
 		return nil, fmt.Errorf("bad -shard %q", shard)
 	}
-	c := &corpus{root: project.OnDisk(root)}
+	c := &corpus{root: project.OnDisk(root), part: int(part), parts: int(parts)}
 	err := filepath.WalkDir(c.root, func(p string, d fs.DirEntry, err error) error {
 		if ext := filepath.Ext(p); err == nil && !d.IsDir() && (ext == ".v" || ext == ".vsh") {
 			c.all = append(c.all, p)
@@ -41,6 +43,29 @@ func open(root, shard string) (*corpus, error) {
 		}
 	}
 	return c, err
+}
+
+// share divides the files by how much work they are, those of a folder as well.
+func (c *corpus) share(work func(path string) int) {
+	type job struct {
+		path string
+		work int
+	}
+	jobs := make([]job, len(c.all))
+	for i, p := range c.all {
+		jobs[i] = job{p, work(p)}
+	}
+	slices.SortStableFunc(jobs, func(a, b job) int { return b.work - a.work })
+	load := make([]int, c.parts)
+	c.files = nil
+	for _, j := range jobs {
+		least := slices.Index(load, slices.Min(load))
+		load[least] += j.work
+		if least == c.part-1 {
+			c.files = append(c.files, j.path)
+		}
+	}
+	slices.Sort(c.files)
 }
 
 func (c *corpus) rel(path string) string {

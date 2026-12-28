@@ -1,0 +1,448 @@
+package main
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/MARCROCK22/vlupus/internal/cache"
+	"github.com/MARCROCK22/vlupus/internal/ide"
+	"github.com/MARCROCK22/vlupus/internal/lsp"
+	"github.com/MARCROCK22/vlupus/internal/project"
+	"github.com/MARCROCK22/vlupus/internal/sema"
+	"github.com/MARCROCK22/vlupus/internal/syntax"
+)
+
+// session opens every file in the program itself, as an editor does, and asks about every
+// name. The answers must be those that the functions of internal/ide give for a snapshot
+// that has just been made.
+func init() { tracks["session"] = session }
+
+const (
+	// A few files are open at once, and then others. Each time the server begins anew with
+	// what it knows of them.
+	filesAtOnce = 48
+	bytesAtOnce = 3 << 20
+	// namesAtOnce is how many a goroutine asks about before it looks at the answers.
+	namesAtOnce = 40
+	// fewFiles is in how many a name can be for its references to be asked at every place.
+	// Those of the others are asked where they are declared.
+	fewFiles = 12
+)
+
+// limits are how long answers can take. People take 0.1 seconds for instantly, which is
+// what hovers and completions have to be, and lose the thread of what they do after 1 second.
+// The answers about all of a file or of the project have that.
+func limit(method string) time.Duration {
+	switch method {
+	case "textDocument/hover", "textDocument/definition", "textDocument/typeDefinition", "textDocument/documentHighlight", "textDocument/prepareRename", "textDocument/completion":
+		return 100 * time.Millisecond
+	}
+	return time.Second
+}
+
+type asker struct {
+	c     *corpus
+	r     *report
+	e     *editor
+	base  *cache.Snapshot
+	roots []string
+	files sync.Map // in how many files a word is
+	slow  map[string][]slow
+}
+
+// slow is an answer that took long, asked again with nothing else going on.
+type slow struct {
+	place string
+	took  time.Duration
+}
+
+func session(c *corpus, r *report) error {
+	program, err := build()
+	if err != nil {
+		return err
+	}
+	c.share(sizeOf)
+	e, err := start(program, c, r)
+	if err != nil {
+		return err
+	}
+	s := &asker{c: c, r: r, e: e, base: newBase(c), roots: []string{c.root}, slow: map[string][]slow{}}
+	for len(c.files) > 0 {
+		n, size := 0, 0
+		for n < min(len(c.files), filesAtOnce) && size < bytesAtOnce {
+			size += sizeOf(c.files[n])
+			n++
+		}
+		if err := s.batch(c.files[:n]); err != nil {
+			r.skip("files after the server stopped", len(c.files))
+			break
+		}
+		now, _ := e.memory()
+		fmt.Printf("%v: %d files, %d MB\n", time.Since(began).Round(time.Second), n, now)
+		c.files = c.files[n:]
+	}
+	now, peak := e.memory()
+	fmt.Printf("memory of the server: %d MB at the end, %d MB at most\n", now, peak)
+	for _, method := range slices.Sorted(maps.Keys(s.slow)) {
+		for i, x := range s.slow[method] {
+			if i < 3 {
+				fmt.Printf("slowest %s: %v at %s\n", method, x.took.Round(time.Microsecond), x.place)
+			}
+		}
+	}
+	e.end()
+	return nil
+}
+
+var began = time.Now()
+
+func sizeOf(path string) int {
+	st, err := os.Stat(path)
+	if err != nil {
+		return 0
+	}
+	return int(st.Size()) + 500
+}
+
+// newBase returns a snapshot with nothing open, which knows what words each file has.
+func newBase(c *corpus) *cache.Snapshot {
+	base := cache.New(project.Detect("", c.root))
+	base.Index([]string{c.root}, func() bool { return true })
+	return base
+}
+
+// batch opens some files, asks all about them and closes them.
+func (s *asker) batch(paths []string) error {
+	a := &answers{snap: s.base.Aside(), roots: s.roots, open: map[string]int32{}}
+	for _, path := range paths {
+		a.open[path] = 1
+	}
+	for _, path := range paths {
+		s.e.open(uriOf(path), a.snap.File(path).Text(), 1)
+	}
+	for _, path := range paths {
+		got, err := s.e.problems(uriOf(path), 1)
+		if err != nil {
+			return err
+		}
+		s.compare("diagnostics", s.c.rel(path), encode(got), a.problems(path))
+	}
+	for _, path := range paths {
+		if err := s.whole(a, path); err != nil {
+			return err
+		}
+	}
+	type part struct {
+		path  string
+		names []syntax.Span
+	}
+	var parts []part
+	for _, path := range paths {
+		for list := range slices.Chunk(names(a.snap.File(path).Unit().File), namesAtOnce) {
+			parts = append(parts, part{path, list})
+		}
+	}
+	failed := make(chan error, len(parts))
+	cache.Parallel(len(parts), func(i int) {
+		if len(failed) == 0 {
+			if err := s.names(a, parts[i].path, parts[i].names); err != nil {
+				failed <- err
+			}
+		}
+	})
+	if len(failed) > 0 {
+		return <-failed
+	}
+	if err := s.again(); err != nil {
+		return err
+	}
+	for _, path := range paths {
+		want := a.problems(path)
+		for _, p := range s.e.history(uriOf(path)) {
+			if len(p.Diagnostics) != len(want) {
+				s.r.bad("diagnostics that change by themselves", s.c.rel(path), "%d and then %d", len(p.Diagnostics), len(want))
+			}
+		}
+		s.e.close(uriOf(path))
+	}
+	return nil
+}
+
+// again asks again, one by one, what took longest, because a machine that has a lot to do
+// at once does not tell how long an answer takes.
+func (s *asker) again() error {
+	s.e.mu.Lock()
+	all := s.e.slowest
+	s.e.slowest = map[string][]*asked{}
+	s.e.mu.Unlock()
+	for method, list := range all {
+		for _, q := range list {
+			took := q.took
+			switch method {
+			case "textDocument/documentSymbol", "textDocument/semanticTokens/full", "initialize": // which the server keeps, and were alone
+			default:
+				took = time.Hour
+				for i := 0; i < 3 && took > limit(method)/2; i++ {
+					q := s.e.ask(method, q.params)
+					if err := s.e.wait(q); err != nil {
+						return err
+					}
+					took = min(took, q.took)
+				}
+			}
+			x := slow{q.place(s.c), took}
+			if took > limit(method) {
+				s.r.bad("slow "+method, x.place, "%v", took)
+			}
+			s.slow[method] = append(s.slow[method], x)
+		}
+		slices.SortFunc(s.slow[method], func(a, b slow) int { return cmp.Compare(b.took, a.took) })
+		s.slow[method] = s.slow[method][:min(len(s.slow[method]), slowOnes)]
+	}
+	s.e.mu.Lock()
+	s.e.slowest = map[string][]*asked{}
+	s.e.mu.Unlock()
+	return nil
+}
+
+func (s *asker) compare(what, place string, raw json.RawMessage, want any) bool {
+	d := same(raw, want)
+	if d == "" {
+		s.r.ok(what, 1)
+		return true
+	}
+	s.r.bad(what, place, "%s", d)
+	return false
+}
+
+// whole asks what is about all of a file, one thing after the other.
+func (s *asker) whole(a *answers, path string) error {
+	f := a.snap.File(path)
+	page := a.page(f)
+	uri := encode(uriOf(path))
+	doc := fmt.Appendf(nil, `{"textDocument":{"uri":%s}}`, uri)
+	all := page.span(syntax.Span{E: int32(len(f.Text()))})
+	one := func(method string, params json.RawMessage, want func() any) error {
+		q := s.e.ask(method, params)
+		if err := s.e.wait(q); err != nil {
+			return err
+		}
+		s.judge(q, want())
+		return nil
+	}
+	inside := func(r lsp.Range, only string) json.RawMessage {
+		return fmt.Appendf(nil, `{"textDocument":{"uri":%s},"range":%s,"context":{"diagnostics":[],"triggerKind":1%s}}`, uri, encode(r), only)
+	}
+	err := cmp.Or(
+		one("textDocument/semanticTokens/full", doc, func() any { return a.tokens(path) }),
+		one("textDocument/documentSymbol", doc, func() any { return a.symbols(path) }),
+		one("textDocument/foldingRange", doc, func() any { return a.folds(path) }),
+		one("textDocument/inlayHint", fmt.Appendf(nil, `{"textDocument":{"uri":%s},"range":%s}`, uri, encode(all)), func() any { return a.hints(path) }),
+		one("textDocument/codeAction", inside(all, `,"only":["source.organizeImports"]`), func() any { return a.fixes(path, syntax.Span{}, true) }),
+	)
+	for _, d := range ide.Diagnostics(a.snap, path) {
+		err = cmp.Or(err, one("textDocument/codeAction", inside(page.span(d.Span), ""), func() any { return a.fixes(path, d.Span, false) }))
+	}
+	return err
+}
+
+// judge compares an answer with what it should be, or the error with that.
+func (s *asker) judge(q *asked, want any) bool {
+	what := q.method[strings.IndexByte(q.method, '/')+1:]
+	if err, ok := want.(error); ok {
+		if q.err == nil || q.err.Message != err.Error() {
+			s.r.bad(what, q.place(s.c), "got %s %v, want the error %v", q.result[:min(len(q.result), 200)], q.err, err)
+			return false
+		}
+		s.r.ok(what+", refused with a reason", 1)
+		return true
+	}
+	if q.err != nil {
+		s.r.bad(what+": an error", q.place(s.c), "%s", q.err.Message)
+		return false
+	}
+	if d := same(q.result, want); d != "" {
+		s.r.bad(what, q.place(s.c), "%s", d)
+		return false
+	}
+	if text := string(q.result); text == "null" || text == "[]" {
+		what += ", nothing to say"
+	}
+	s.r.ok(what, 1)
+	return true
+}
+
+// names asks all about some names of a file.
+func (s *asker) names(a *answers, path string, list []syntax.Span) error {
+	f := a.snap.File(path)
+	page := a.page(f)
+	uri := encode(uriOf(path))
+	type question struct {
+		*asked
+		want func(q *asked) any
+	}
+	var all []question
+	for i, name := range list {
+		// The cursor can be before a name, inside or after.
+		off := name.Pos() + (name.End()-name.Pos())*(i%3)/2
+		params := func(off int, more string) json.RawMessage {
+			p := page.position(off)
+			b := append(make([]byte, 0, len(uri)+120), `{"textDocument":{"uri":`...)
+			b = append(append(b, uri...), `},"position":{"line":`...)
+			b = append(strconv.AppendUint(b, uint64(p.Line), 10), `,"character":`...)
+			b = append(strconv.AppendUint(b, uint64(p.Character), 10), '}')
+			return append(append(b, more...), '}')
+		}
+		ask := func(method string, params json.RawMessage, want func(q *asked) any) {
+			all = append(all, question{s.e.ask(method, params), want})
+		}
+		here := params(off, "")
+		word := strings.TrimPrefix(name.Text(f.Text()), "@")
+		o := object(a.snap, path, off)
+		ask("textDocument/hover", here, func(*asked) any { return a.hover(path, off) })
+		ask("textDocument/definition", here, func(q *asked) any {
+			list := ide.Definition(a.snap, path, off)
+			s.point(q, word, list, o)
+			return a.locations(list)
+		})
+		ask("textDocument/typeDefinition", here, func(q *asked) any {
+			list := ide.TypeDefinition(a.snap, path, off)
+			s.point(q, "", list, o)
+			return a.locations(list)
+		})
+		ask("textDocument/documentHighlight", here, func(*asked) any { return a.highlights(path, off) })
+		ask("textDocument/prepareRename", here, func(*asked) any { return a.renameable(path, off) })
+		ask("textDocument/completion", params(name.End(), ""), func(q *asked) any { return a.completion(path, name.End(), listNumber(q.result)) })
+		if !s.few(o, word, name) {
+			s.r.skip("references to a name of many files, away from its declaration", 1)
+			continue
+		}
+		ask("textDocument/references", params(off, `,"context":{"includeDeclaration":true}`), func(q *asked) any {
+			var list []ide.Location
+			for _, x := range ide.References(context.Background(), a.snap, s.roots, path, off) {
+				list = append(list, x.Location)
+			}
+			s.point(q, word, list, o)
+			return a.locations(list)
+		})
+	}
+	for _, q := range all {
+		if err := s.e.wait(q.asked); err != nil {
+			return err
+		}
+		s.judge(q.asked, q.want(q.asked))
+	}
+	return nil
+}
+
+// object returns what a name stands for, nil if it is not known.
+func object(s *cache.Snapshot, path string, off int) *sema.Object {
+	in, at := s.Look(path, off)
+	if in == nil {
+		return nil
+	}
+	if u := in.UseAt(at); u != nil {
+		return u.Obj
+	}
+	return nil
+}
+
+// few reports whether to ask for the references at a place.
+func (s *asker) few(o *sema.Object, word string, at syntax.Span) bool {
+	if o == nil || o.Span == at {
+		return true
+	}
+	switch o.Kind {
+	case sema.VarObj, sema.ParamObj, sema.TypeParamObj, sema.ModuleObj: // only its file has them
+		return true
+	}
+	n, ok := s.files.Load(word)
+	if !ok {
+		n = len(s.base.Naming(context.Background(), s.roots, nil, word))
+		s.files.Store(word, n)
+	}
+	return n.(int) <= fewFiles
+}
+
+// point checks that an answer points at whole names, and at the name that was asked about
+// if there is one. A module is not where its name is.
+func (s *asker) point(q *asked, word string, list []ide.Location, o *sema.Object) {
+	for _, l := range list {
+		src := l.File.Text()
+		p, e := l.Span.Pos(), l.Span.End()
+		if p < 0 || e < p || e > len(src) {
+			s.r.bad("a place out of its file", q.place(s.c), "%s gives %v of %d", q.method, l.Span, len(src))
+			continue
+		}
+		if o != nil && o.Kind == sema.ModuleObj {
+			continue
+		}
+		text := strings.TrimPrefix(src[p:e], "@")
+		if word != "" && text != word {
+			s.r.bad("another name", q.place(s.c), "%s of %s gives %s, which is %q", q.method, word, place(s.c, l.File.Path, l.File.Lines(), p), text)
+		} else if text == "" || p > 0 && isWord(src[p-1]) || e < len(src) && isWord(src[e]) || strings.ContainsFunc(text, func(r rune) bool { return r < 0x80 && !isWord(byte(r)) }) {
+			s.r.bad("not a name", q.place(s.c), "%s gives %s, which is %q", q.method, place(s.c, l.File.Path, l.File.Lines(), p), text)
+		}
+	}
+}
+
+func isWord(c byte) bool {
+	return c == '_' || c >= '0' && c <= '9' || c|0x20 >= 'a' && c|0x20 <= 'z'
+}
+
+// names returns where the names of a file are: every word that is not one of the language,
+// nor in a comment or in the text of a string.
+func names(f *syntax.File) (out []syntax.Span) {
+	hidden := make([]bool, len(f.Src))
+	mark := func(p, e int, as bool) {
+		for i := max(0, p); i < min(e, len(hidden)); i++ {
+			hidden[i] = as
+		}
+	}
+	for _, c := range f.Comments() {
+		mark(int(c.Pos), int(c.End), true)
+	}
+	for _, d := range f.Decls {
+		syntax.Walk(d, func(n syntax.Node) bool {
+			switch n := n.(type) {
+			case *syntax.StringLit:
+				mark(n.Pos(), n.End(), true)
+				for _, p := range n.Parts {
+					mark(p.Pos(), p.End(), false)
+				}
+			case *syntax.Lit:
+				mark(n.Pos(), n.End(), n.Kind == syntax.Rune)
+			case *syntax.HashStmt:
+				mark(n.Pos(), n.End(), true)
+			}
+			return true
+		})
+	}
+	words := map[string]bool{}
+	for _, w := range syntax.Keywords() {
+		words[w] = true
+	}
+	for i := 0; i < len(f.Src); i++ {
+		if hidden[i] || !isWord(f.Src[i]) {
+			continue
+		}
+		from := i
+		for i < len(f.Src) && !hidden[i] && isWord(f.Src[i]) {
+			i++
+		}
+		if c := f.Src[from]; c >= '0' && c <= '9' || words[f.Src[from:i]] {
+			continue
+		}
+		out = append(out, syntax.Span{P: int32(from), E: int32(i)})
+	}
+	return out
+}
