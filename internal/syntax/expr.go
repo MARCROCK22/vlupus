@@ -586,7 +586,7 @@ func (p *parser) anyUnary() Expr {
 		return p.mapLit()
 	case Dot:
 		p.next()
-		if (p.k() == Name || p.k().IsKeyword()) && (!p.nl() || p.nameBelow(false)) {
+		if (p.k() == Name || p.k().IsKeyword()) && (!p.nl() || p.peek(1).Kind != LParen && p.peek(1).Kind != Dot && p.nameBelow(false)) {
 			id := p.ident()
 			return &EnumVal{exprNode{p.span(start)}, id}
 		}

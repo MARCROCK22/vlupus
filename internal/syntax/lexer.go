@@ -92,6 +92,9 @@ func (l *lexer) run(from int, done func() bool) {
 			continue
 		}
 		nl = nl || pendingNL || len(l.toks) == 0
+		if nl && k == Name && l.prevKind() == Dot { // it may begin another statement
+			k = max(k, keyword(src[pos:l.off]))
+		}
 		l.toks = append(l.toks, Token{int32(pos), int32(l.off), k, nl})
 		pendingNL = false
 		if l.skips != skipsNothing && skip.opens(k, nl) {

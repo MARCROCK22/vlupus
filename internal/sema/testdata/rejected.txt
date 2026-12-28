@@ -913,6 +913,7 @@ fn f(foo Foo) int {
 	foo. // ERROR expected a name after `.`
 	println(c)
 	c = . // ERROR expected a name after `.`
+	foo
 	c = Color. // ERROR expected a name after `.`
 	println(c)
 	foo.

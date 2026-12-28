@@ -188,7 +188,7 @@ func TestWithoutMarks(t *testing.T) {
 				s := fmt.Sprintf("%T", n)
 				switch n.(type) {
 				case *Ident, *Lit:
-					s += " " + n.(interface{ Text(string) string }).Text(src)
+					s += " " + src[n.Pos():n.End()]
 				}
 				out = append(out, s)
 				return true
