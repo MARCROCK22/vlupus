@@ -73,6 +73,7 @@ var (
 		"struct Foo {\n\tBar\n\t«mod.Bar»\n}\n",
 		"struct Foo {\n\t«@[skip]»\n\tBar\n}\n",
 		"struct Foo {\n\tBar «[»skip]\n}\n",
+		"struct Foo {\n\tBar «@[skip]»\n\tBaz\n}\n",
 		"struct C.Foo {\n\t«Bar»\n}\n",
 	}
 	refusedCode = []string{

@@ -1205,7 +1205,13 @@ func (p *parser) checkEmbed(f *Field, before []*Field, late bool) {
 		}
 		return s
 	}
+	last := &Field{}
+	if n := len(before); n > 0 {
+		last = before[n-1]
+	}
 	switch {
+	case last.Name == nil && len(last.Attrs) > 0: // `Bar @[skip]`: for V they are of what follows
+		p.errorAt(last.Attrs[0].P, last.Attrs[0].E, noAttributes)
 	case len(f.Attrs) > 0:
 		p.errorAt(f.Attrs[0].P, f.Attrs[0].E, noAttributes)
 	case p.k() == LBrack && !p.nl():
