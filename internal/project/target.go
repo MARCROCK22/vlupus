@@ -4,6 +4,7 @@
 package project
 
 import (
+	"cmp"
 	"iter"
 	"runtime"
 	"slices"
@@ -16,6 +17,8 @@ type Target struct {
 	OS, Arch string
 	// Define is the flag given with -d, for files such as `log_d_trace.v`.
 	Define string
+	// Backend is js or wasm, whose files are read in the place of those for C, or "" for C.
+	Backend string
 	// usual tells that there is no other flag.
 	usual bool
 }
@@ -132,7 +135,7 @@ func (t Target) Sources(names []string) []string {
 	// V builds its module builtin with a flag that nobody else sees, and without map.v.
 	builtin := slices.Contains(names, "map_d_v3_backend.v")
 	for _, n := range names {
-		if !strings.HasSuffix(n, ".v") || strings.HasSuffix(n, ".js.v") || strings.HasSuffix(n, ".wasm.v") || IsTest(n) || !t.fits(n) {
+		if !strings.HasSuffix(n, ".v") || !t.speaks(n) || IsTest(n) || !t.fits(n) {
 			continue
 		}
 		if d, absent := define(n); d != "" && (d == t.Define || collector[d] || builtin && d == "v3_backend") == absent {
@@ -162,6 +165,21 @@ func (t Target) Sources(names []string) []string {
 	})
 }
 
+// backend returns what a file name says that its code is for: c, js, wasm or "" for any.
+func backend(name string) string {
+	name = strings.TrimSuffix(name, ".v")
+	switch b := name[strings.LastIndexByte(name, '.')+1:]; b {
+	case "c", "js", "wasm":
+		return b
+	}
+	return ""
+}
+
+func (t Target) speaks(name string) bool {
+	b := backend(name)
+	return b == "" || b == cmp.Or(t.Backend, "c")
+}
+
 // collector has the flags of the garbage collector that programs have if they do not say
 // another thing.
 var collector = map[string]bool{"gcboehm": true, "gcboehm_full": true, "gcboehm_opt": true}
@@ -187,6 +205,9 @@ func (t Target) For(name string) Target {
 	if d, absent := define(name); d != "" && !absent {
 		t.Define = d
 	}
+	if !t.speaks(name) {
+		t.Backend = backend(name)
+	}
 	if t.fits(name) {
 		return t
 	}
@@ -205,7 +226,7 @@ func (t Target) Others() iter.Seq[Target] {
 			"qnx", "haiku", "serenity", "vinix", "wasm32_emscripten"}, bsds...) {
 			for _, arch := range []string{t.Arch, "amd64", "arm64", "i386", "arm32", "rv64", "rv32", "ppc64le", "ppc64", "ppc",
 				"s390x", "loongarch64", "mips64le", "mips64", "sparc64", "wasm32"} {
-				if !yield(Target{OS: os, Arch: arch, Define: t.Define}) {
+				if !yield(Target{OS: os, Arch: arch, Define: t.Define, Backend: t.Backend}) {
 					return
 				}
 			}
@@ -251,7 +272,12 @@ func (t Target) Flag(name string) Truth {
 			return No
 		}
 		return Maybe
-	case "js", "js_node", "js_browser", "js_freestanding", "wasm":
+	case "js", "wasm":
+		return truth(t.Backend == name)
+	case "js_node", "js_browser", "js_freestanding":
+		if t.Backend == "js" {
+			return Maybe
+		}
 		return No
 	}
 	if arch, ok := archAliases[name]; ok {
