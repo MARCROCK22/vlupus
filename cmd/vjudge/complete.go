@@ -52,7 +52,7 @@ func init() {
 				r.bad("unreadable", c.rel(path), "%v", err)
 				return
 			}
-			(&typist{c: c, r: r, path: path, s: base.WithOpen(path, string(src), 1)}).file(pieces[path])
+			(&typist{c: c, r: r, path: path, base: base, s: base.WithOpen(path, string(src), 1)}).file(pieces[path])
 		})
 		return nil
 	}
@@ -63,6 +63,7 @@ type typist struct {
 	c    *corpus
 	r    *report
 	path string
+	base *cache.Snapshot // without the file
 	s    *cache.Snapshot
 	in   *sema.Info
 
@@ -285,6 +286,17 @@ func (t *typist) judge(n name, right, skip map[string]int) {
 			stage = "more letters"
 		}
 		list := t.ask(n, at)
+		if stage != all && t.c.hash(where)%againOf == 0 {
+			if a, b := shown(list), shown(t.askAgain(n, at)); a == b {
+				right["the same as with the file read again"]++
+			} else {
+				i := 0
+				for i < min(len(a), len(b)) && a[i] == b[i] {
+					i++
+				}
+				t.r.bad("another list with the file read again", where, "typed: %s, %.80q is not %.80q: %s", stage, a[i:], b[i:], around(src, n.Span))
+			}
+		}
 		var found []*ide.Item
 		if list != nil {
 			for _, it := range list.Items {
@@ -325,6 +337,9 @@ func (t *typist) judge(n name, right, skip map[string]int) {
 		}
 	}
 }
+
+// againOf is one of how many names are asked for again without the way of the server.
+const againOf = 1000
 
 var basicNames = sema.BasicNames()
 
@@ -517,6 +532,25 @@ func (t *typist) ask(n name, letters int) *ide.Completion {
 		return ide.Complete(t.s, t.path, off)
 	}
 	return ide.Complete(t.s.WithEdited(t.s.File(t.path).Edited(off, n.End(), ""), 2), t.path, off)
+}
+
+// askAgain is ask without what is known of the file before the edit.
+func (t *typist) askAgain(n name, letters int) *ide.Completion {
+	src, off := t.in.Unit.File.Src, n.Pos()+letters
+	return ide.Complete(t.base.WithOpen(t.path, src[:off]+src[n.End():], 2), t.path, off)
+}
+
+// shown writes a list, to compare it.
+func shown(list *ide.Completion) string {
+	if list == nil {
+		return ""
+	}
+	var b strings.Builder
+	fmt.Fprintln(&b, list.Partial, list.Bare, list.Replace)
+	for _, it := range list.Items {
+		fmt.Fprintln(&b, it.Label, it.Kind, it.Detail, it.Insert, it.Snippet, it.Edits)
+	}
+	return b.String()
 }
 
 // kinds has how each thing is offered.
