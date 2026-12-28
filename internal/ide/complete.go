@@ -192,8 +192,9 @@ var (
 	pseudo = fixed(KindConstant, "string", "BACKEND", "BUILD_DATE", "BUILD_TIME", "BUILD_TIMESTAMP", "CCOMPILER", "COLUMN", "DIR", "FILE",
 		"FILE_LINE", "FN", "LINE", "LOCATION", "METHOD", "MOD", "OS", "PLATFORM", "STRUCT", "VCURRENTHASH", "VEXE", "VEXEROOT", "VHASH",
 		"VMODHASH", "VMODROOT", "VMOD_FILE", "VROOT")
-	comptimeWords = fixed(KindKeyword, "", "compile_error", "compile_warn", "d", "dbg", "else", "embed_file", "env", "for", "if", "match", "new",
-		"pkgconfig", "tmpl", "zero")
+	comptimeWords = fixed(KindKeyword, "", "__offsetof", "compile_error", "compile_notice", "compile_warn", "d", "dbg", "dump", "else", "embed_file",
+		"env", "for", "if", "isreftype", "match", "new", "pkgconfig", "res", "sizeof", "tmpl", "typeof", "veb", "zero")
+	templates     = fixed(KindFunction, "", "html") // of $veb
 	comptimeTypes = fixed(KindKeyword, "type", "alias", "array", "array_dynamic", "array_fixed", "enum", "float", "function", "int", "interface",
 		"map", "option", "pointer", "shared", "string", "struct", "sumtype", "voidptr")
 	// flags are what `$if` can ask without a `?`.
@@ -409,6 +410,10 @@ func (c *completer) membersOf(x syntax.Expr) {
 			c.module(u.Obj.Import)
 			return
 		}
+	}
+	if call, ok := x.(*syntax.ComptimeCall); ok && call.Name.Name == "veb" {
+		c.offer(templates, 0, nil)
+		return
 	}
 	t := c.in.TypeOf(x)
 	if key, ok := sema.AsModule(t); ok {

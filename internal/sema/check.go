@@ -517,7 +517,11 @@ func (c *checker) enumBody(d *syntax.EnumDecl, o *Object) {
 		}
 		if f.Value != nil {
 			c.mute++ // values may refer to earlier ones by their bare name
-			c.value(f.Value, nil)
+			var t Type
+			if o != nil {
+				t = named(o, nil)
+			}
+			c.value(f.Value, t)
 			c.mute--
 		}
 	}
@@ -878,6 +882,20 @@ func (c *checker) stmts(list []syntax.Stmt) {
 		}
 		c.stmt(s)
 	}
+}
+
+// expected is what a branch should give: what is wanted, or what the branches before it
+// gave. A value without its enum may take it from them if a sum type is wanted.
+func (c *checker) expected(b *syntax.Block, want, before Type) Type {
+	if want == nil {
+		return before
+	}
+	if n := len(b.Stmts); n > 0 {
+		if last, ok := b.Stmts[n-1].(*syntax.ExprStmt); ok && isEnumVal(last.X) && c.enumOf(want) == nil && c.enumOf(before) != nil {
+			return before
+		}
+	}
+	return want
 }
 
 // blockValue types a block whose last expression is its value. ends is true when

@@ -118,7 +118,7 @@ func (c *checker) exprStmt(x syntax.Expr) {
 		c.record(x, c.matchExpr(x, nil, false))
 		return
 	case *syntax.OrExpr:
-		c.record(x, c.orExpr(x, false))
+		c.record(x, c.orExpr(x, nil, false))
 		return
 	case *syntax.Unsafe:
 		c.unsafe++
@@ -761,11 +761,7 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 			c.block(b)
 			return
 		}
-		w := want
-		if w == nil {
-			w = result
-		}
-		t, ends := c.blockValue(b, w)
+		t, ends := c.blockValue(b, c.expected(b, want, result))
 		if ends {
 			return
 		}
@@ -1021,11 +1017,7 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 			c.matched = &matched{p, values, outer}
 		}
 		if valued {
-			w := want
-			if w == nil {
-				w = result
-			}
-			t, ends := c.blockValue(b.Body, w)
+			t, ends := c.blockValue(b.Body, c.expected(b.Body, want, result))
 			if !ends && !(len(b.Body.Stmts) == 0) {
 				if !typed {
 					result, typed = t, true

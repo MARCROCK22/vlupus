@@ -140,6 +140,30 @@ interface Named {
 	}
 }
 
+// TestOffersEnumValues completes values without their enum where V finds it.
+func TestOffersEnumValues(t *testing.T) {
+	const rest = `module main
+
+enum Color {
+	red
+	blue
+}
+
+type Paint = Color | string
+
+`
+	for _, c := range []offers{
+		{"enum Level {\n\tlow = 1\n\tsame = .¦\n}", "low", "red"},
+		{"enum Level {\n\tlow = 1\n\tnext = .¦ + 1\n}", "low", "red"},
+		{"fn f(s string) ?Color {\n\treturn match s {\n\t\t'r' { .¦ }\n\t\telse { none }\n\t} or { return none }\n}", "red, blue", ""},
+		{"fn f(s string) ?Color {\n\treturn match s {\n\t\t'r' { .red }\n\t\telse { none }\n\t} or { return .¦ }\n}", "red, blue", ""},
+		{"fn f(n int, mut list []Paint) {\n\tlist << match n {\n\t\t1 { Color.red }\n\t\telse { .¦ }\n\t}\n}", "red, blue", ""},
+		{"fn f(n int) {\n\tx := if n == 1 { Color.red } else { .¦ }\n}", "red, blue", ""},
+	} {
+		c.check(t, "main.v", rest)
+	}
+}
+
 // TestOffersInLiterals completes the fields of literals, with their names or without.
 func TestOffersInLiterals(t *testing.T) {
 	const rest = `module main
@@ -191,6 +215,8 @@ const typical = 1
 		{"fn f() {\n\tprintln(@F¦)\n}", "FILE: constant string, FN", "f"},
 		{"fn f(@type int) {\n\tprintln(@t¦)\n}", "type: variable int", "typical"},
 		{"fn f() {\n\tx := $e¦\n}", "embed_file, env", "enum"},
+		{"fn f() {\n\tx := $¦\n}", "sizeof, veb, res", "enum"},
+		{"fn f() {\n\tx := $veb.¦\n}", "html: function", "sizeof f"},
 		{"fn f[T]() {\n\t$if T is $s¦ {}\n}", "struct: keyword type, string, sumtype", ""},
 		{"fn f() {\n\t$if l¦ {}\n}", "linux: keyword flag, little_endian", ""},
 		{"fn f() {\n\tif l¦ {}\n}", "", "linux"},

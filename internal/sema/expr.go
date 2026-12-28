@@ -86,7 +86,7 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 	case *syntax.MapLit:
 		return c.mapLit(x, want)
 	case *syntax.OrExpr:
-		return c.orExpr(x, true)
+		return c.orExpr(x, want, true)
 	case *syntax.AsExpr:
 		t := c.value(x.X, nil)
 		to := c.typ(x.Type)
@@ -343,18 +343,24 @@ func (c *checker) global(name string) *Object {
 	return nil
 }
 
+// enumOf returns the enum that t is, or an option or a result of it. It may be nil.
+func (c *checker) enumOf(t Type) *Named {
+	if o, ok := t.(*Option); ok {
+		t = o.Elem
+	} else if r, ok := t.(*Result); ok {
+		t = r.Elem
+	}
+	if n, ok := deref(c.under(t)).(*Named); ok {
+		if o := c.w.decl(c.pkg, n); o != nil && o.Kind == EnumObj {
+			return n
+		}
+	}
+	return nil
+}
+
 func (c *checker) enumVal(x *syntax.EnumVal, want Type) Type {
-	if o, ok := want.(*Option); ok {
-		want = o.Elem
-	} else if r, ok := want.(*Result); ok {
-		want = r.Elem
-	}
-	n, ok := deref(c.under(want)).(*Named)
-	if !ok {
-		return nil
-	}
-	o := c.w.decl(c.pkg, n)
-	if o == nil || o.Kind != EnumObj {
+	n := c.enumOf(want)
+	if n == nil {
 		return nil
 	}
 	if x.Name.Name == "" {
@@ -773,8 +779,11 @@ func (c *checker) postfix(x *syntax.Postfix) Type {
 
 // orExpr types `x or { ... }`. used is false when the value is dropped, and then
 // the block need not have one.
-func (c *checker) orExpr(x *syntax.OrExpr, used bool) Type {
-	t := c.option(c.value(x.X, nil))
+func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
+	if _, isMatch := x.X.(*syntax.Match); !isMatch {
+		want = nil
+	}
+	t := c.option(c.value(x.X, want))
 	inner, wrapped := unwrap(t)
 	if !wrapped {
 		inner = t
@@ -1195,7 +1204,7 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 		}
 		var t Type
 		if or, ok := x.X.(*syntax.OrExpr); ok { // &m[key] or { nil }
-			t = c.record(or, c.orExpr(or, true))
+			t = c.record(or, c.orExpr(or, nil, true))
 		} else {
 			t = c.expr(x.X, want)
 		}

@@ -634,7 +634,7 @@ func TestCompletion(t *testing.T) {
 		hasNot list
 		only   list
 	}{
-		{typed: "cfg.|", only: list{"name", "sizes", "str"}},
+		{typed: "cfg.|", only: list{"free", "name", "sizes", "str"}},
 		{typed: "cfg.si|", only: list{"sizes"}},
 		{typed: "cfg.name.|", has: list{"to_upper", "len", "split"}, hasNot: list{"secret", "is_lit"}},
 		{typed: "cfg.sizes.|", has: list{"filter", "len", "clone"}, hasNot: list{"join"}},
@@ -649,7 +649,7 @@ func TestCompletion(t *testing.T) {
 		{typed: "sha|", has: list{"shapes"}},
 		{typed: "if c|", has: list{"cfg", "continue"}},
 		{typed: "x := '|'"},
-		{typed: "x := 'a ${cfg.|}'", only: list{"name", "sizes", "str"}},
+		{typed: "x := 'a ${cfg.|}'", only: list{"free", "name", "sizes", "str"}},
 		{typed: "// cf|"},
 		{typed: "x := 12|"},
 		{typed: "mut fresh|"},
