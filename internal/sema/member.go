@@ -772,7 +772,7 @@ func (w *World) members(pkg *Package, unit *Unit, t Type, done map[*Object]bool)
 				if _, fixed := deref(w.Under(pkg, deref(t))).(*Fixed); fixed && e.onlyDynamic(f.Name) {
 					continue
 				}
-				if f.Pub || f.Name == "len" || f.Name == "cap" || pkg == w.Builtin {
+				if f.Pub || f.Name == "len" || f.Name == "cap" || pkg.Dir == w.Builtin.Dir {
 					add(Member{Obj: f, Name: f.Name, Type: f.Type})
 				}
 			}
@@ -898,18 +898,52 @@ func (w *World) members(pkg *Package, unit *Unit, t Type, done map[*Object]bool)
 
 func isName(s string) bool { return isWord(s[0]) }
 
+// Rare lists the fields that only one of the types of the sum type t has. V gives them for a
+// value about which a smart cast cannot say anything, such as what a call returns.
+func (w *World) Rare(pkg *Package, unit *Unit, t Type) (out []Member) {
+	n, ok := deref(w.Under(pkg, t)).(*Named)
+	if !ok {
+		return nil
+	}
+	o := w.decl(pkg, n)
+	if o == nil || o.Kind != SumObj {
+		return nil
+	}
+	e := &env{w: w, pkg: pkg, unit: unit}
+	args := typeArgs(o.TypeParams(), n.Args)
+	for _, v := range w.info(o).variants {
+		for _, m := range w.Members(pkg, unit, subst(v, args)) {
+			if m.Method || m.Obj == nil || !unit.Sees(w, pkg, v, m.Obj) {
+				continue
+			}
+			if m, f := e.fieldBelow(o, args, m.Name, 0); f == present {
+				out = append(out, m)
+			}
+		}
+	}
+	return out
+}
+
 // Statics lists what can follow the name of a type and a dot.
 func (w *World) Statics(pkg *Package, unit *Unit, t Type) []Member {
 	e := &env{w: w, pkg: pkg, unit: unit}
+	var out []Member
+	method := func(o *Object) { // without its receiver it is a function that takes it
+		if m, f := e.static(t, o.Name); f == present && m.Obj == o {
+			out = append(out, m)
+		}
+	}
+	if b, ok := t.(*Basic); ok {
+		w.Builtin.methodsOf(b.Name, method)
+	}
 	n, ok := t.(*Named)
 	if !ok {
-		return nil
+		return out
 	}
 	o := w.decl(pkg, n)
 	if o == nil {
 		return nil
 	}
-	var out []Member
 	for _, v := range w.info(o).names {
 		m, _ := e.static(n, v.Name)
 		out = append(out, m)
@@ -936,6 +970,7 @@ func (w *World) Statics(pkg *Package, unit *Unit, t Type) []Member {
 			m, _ := e.static(n, o.Name)
 			out = append(out, m)
 		})
+		p.methodsOf(n.receiver(), method)
 	}
 	return out
 }

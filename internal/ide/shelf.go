@@ -134,8 +134,9 @@ func (m maker) objects(l *list) *shelf {
 }
 
 // membership has the members of a type: those with a declaration, and those that the
-// compiler provides, which are offered after them.
-type membership struct{ declared, provided *shelf }
+// compiler provides, which are offered after them. After a type its methods come apart:
+// they are not called there.
+type membership struct{ declared, provided, methods *shelf }
 
 // members returns what follows a dot after a value of type t in the code of p, or after
 // the type itself.
@@ -152,24 +153,41 @@ func (m maker) members(p *sema.Package, u *sema.Unit, t sema.Type, static bool) 
 		if static {
 			all = m.world.Statics
 		}
-		var declared, provided []sema.Member
+		var declared, provided, methods []sema.Member
 		for _, x := range all(p, u, t) {
 			o := x.Obj
 			switch {
 			case x.Name == "":
 			case o == nil:
 				provided = append(provided, x)
-			case u.Sees(m.world, p, t, o):
+			case !u.Sees(m.world, p, t, o):
+			case static && o.Kind == sema.MethodObj:
+				methods = append(methods, x)
+			default:
 				declared = append(declared, x)
 			}
 		}
-		return &membership{m.memberShelf(declared), m.memberShelf(provided)}
+		return &membership{m.memberShelf(declared), m.memberShelf(provided), m.memberShelf(methods)}
 	}
 	key, ok := sema.KeyOf(t)
 	if !ok {
 		return gather().(*membership)
 	}
 	return m.world.Keep(membersKey{p, key, static}, gather).(*membership)
+}
+
+// rare returns the fields that only one of the types of a sum type has.
+func (m maker) rare(p *sema.Package, u *sema.Unit, t sema.Type) *shelf {
+	type rareKey struct {
+		p   *sema.Package
+		typ string
+	}
+	gather := func() any { return m.memberShelf(m.world.Rare(p, u, t)) }
+	key, ok := sema.KeyOf(t)
+	if !ok {
+		return gather().(*shelf)
+	}
+	return m.world.Keep(rareKey{p, key}, gather).(*shelf)
 }
 
 func (m maker) memberShelf(ms []sema.Member) *shelf {

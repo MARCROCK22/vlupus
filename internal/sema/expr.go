@@ -1226,6 +1226,8 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer m
 			var ft Type
 			if i < len(in.fields) && len(in.embeds) == 0 {
 				ft = subst(in.fields[i].Type, args)
+			} else if d, ok := o.Node.(*syntax.StructDecl); ok && i < len(d.Fields) {
+				ft = c.inOrder(in, d, i)
 			}
 			got := c.value(f.X, ft)
 			if !named && len(in.embeds) == 0 && o.Lang == "" {
@@ -1249,6 +1251,23 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer m
 
 // fieldValue checks `name: value` against a struct. It returns the type of the value, and
 // the field.
+// inOrder returns the type of what comes i-th in a struct, with those that it embeds.
+func (c *checker) inOrder(in *typeInfo, d *syntax.StructDecl, i int) Type {
+	embeds := 0
+	for _, f := range d.Fields[:i] {
+		if f.Name == nil {
+			embeds++
+		}
+	}
+	switch named := d.Fields[i].Name != nil; {
+	case named && i-embeds < len(in.fields):
+		return in.fields[i-embeds].Type
+	case !named && embeds < len(in.embeds):
+		return in.embeds[embeds]
+	}
+	return nil
+}
+
 func (c *checker) fieldValue(f *syntax.Arg, n *Named) (Type, *Object) {
 	m, found := c.find(n, Plain(f.Name.Name), false)
 	if found == present && !m.Method {

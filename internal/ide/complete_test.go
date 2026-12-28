@@ -116,6 +116,9 @@ fn (p Point) where() Point {
 		{"fn f(p Point, a []int) {\n\tx := a[p.¦..2]\n}", "x, tags", "println"},
 		{"fn f(p Point, a []int) {\n\tx := a[1 + p.¦..]\n}", "x, tags", "println"},
 		{"fn f(p Point, a []int) {\n\tx := a[1..p.¦]\n}", "x, tags", "println"},
+		{"fn f(p Point) {\n\tfor i in 0 .. p.¦.len {}\n}", "x, tags", "println"},
+		{"fn f(p Point) {\n\tfor i in 0 .. p.¦ {}\n}", "x, tags", "println"},
+		{"fn f() {\n\tm := {\n\t\tColor.red: 1\n\t\t.¦: 2\n\t}\n}", "blue: value", ""},
 	} {
 		c.check(t, "main.v", rest)
 	}
@@ -173,6 +176,8 @@ interface Named {
 		{"fn f(c Cat) {\n\tprintln(typeof(c).¦)\n}", "name: field string, idx", "trim_space"},
 		{"fn f[T]() {\n\tprintln(typeof[T]().key_type.¦)\n}", "name, pointee_type", ""},
 		{"fn f(c Cat) {\n\tprintln(typeof(c).name.¦)\n}", "trim_space", "idx"},
+		{"fn f() {\n\tg := Cat.¦\n}", "name: method fn () string", "id"},
+		{"fn f() {\n\tg := string.¦\n}", "trim_space: method fn () string", "len"},
 		{"type Word = string\n\nfn f(words []Word) {\n\twords.¦\n}", "join, len, to_fixed_size", ""},
 		{"fn f(c Cat) {\n\tprintln(c.\n\t\tna¦)\n}", "name: field string", "none"},
 		{"fn f(c Cat) {\n\tprintln(__offsetof(Cat, n¦))\n}", "name: field string", "name() none"},
@@ -244,6 +249,10 @@ struct Nothing {}
 
 type Shape = Circle | Nothing | Square
 
+fn shape() Shape {
+	return Nothing{}
+}
+
 fn (c Circle) area() int {
 	return c.radius
 }
@@ -274,6 +283,7 @@ interface Named {
 		{"fn f(s Shape) {\n\tmatch s {\n\t\tCircle, Square { println(s.name.¦) }\n\t\telse {}\n\t}\n}", "len: field int", "name"},
 		{"fn f(b Box) {\n\tmatch b.inside {\n\t\tSquare, Circle { println(b.inside.n¦) }\n\t\telse {}\n\t}\n}", "name: field string", no},
 		{"fn f(n Named) {\n\tmatch n {\n\t\tSquare, Circle { println(n.¦) }\n\t\telse {}\n\t}\n}", "name: field string, area: method fn () int", no},
+		{"fn f() {\n\tshape().¦\n}", "radius: field int, side: field int, draw", "name corners"},
 		{"fn f(s Shape) {\n\tround := s is Circle\n\tif round && true {\n\t\ts.¦\n\t}\n}", "radius, draw", "side"},
 		{"fn f(s Shape) {\n\tother := s !is Circle\n\tif other {\n\t\treturn\n\t}\n\ts.¦\n}", "radius, draw", "side"},
 		{"fn f(s Shape) {\n\tmut round := s is Circle\n\tif round {\n\t\ts.¦\n\t}\n}", "draw", no},
@@ -312,6 +322,14 @@ fn draw(count int, c Circle) {}
 		{"fn f(first int) {\n\tc := Circle{1, fi¦}\n}", "first: variable int", ""},
 		{"fn f(first int) {\n\tc := Circle{radius: fi¦}\n}", "first: variable int", ""},
 		{"fn f() {\n\tdraw(1, r¦)\n}", "radius: field int", ""},
+		{"fn put(c Circle, s Square) {}\n\nfn f() {\n\tput(¦)\n}", "radius: field int", "side"},
+		{"fn put(c Circle, s Square) {}\n\nfn f() {\n\tput(radius: 1, ty¦)\n}", "type: field int", "side"},
+		{"fn put(c Circle, s Square) {}\n\nfn f(c Circle) {\n\tput(c, ¦)\n}", "side: field int", "radius"},
+		{"fn put(c struct { wide int }) {}\n\nfn f() {\n\tput(w¦)\n}", "wide: field int", ""},
+		{"fn f() {\n\tc := ?Circle{ r¦ }\n}", "radius: field int", ""},
+		{"fn f(mut list []Circle) {\n\tlist.insert(0, r¦)\n}", "radius: field int", ""},
+		{"struct Pair[T] {\n\tleft T\n}\n\nfn f() {\n\tp := Pair{ l¦ }\n}", "left: field T", ""},
+		{"struct Pair[T] {\n\tleft T\n}\n\nfn left[T](p Pair[T]) T {\n\treturn p.left\n}\n\nfn f() {\n\tx := left(left: 'a')\n\tx¦\n}", "x: variable string", ""},
 		{"fn f() {\n\tx := []int{¦}\n}", "len: field int, cap: field int, init: field int", "println"},
 		{"fn f() {\n\tx := []string{len: 2, i¦}\n}", "init: field string", "if"},
 		{"fn f() {\n\tx := [3]int{i¦}\n}", "init: field int", "len if"},
@@ -353,7 +371,7 @@ const typical = 1
 		{"fn f() {\n\tagain:\n\tprintln('')\n\tgoto a¦\n}", "again: keyword label", "args"},
 		{"fn f() {\n\tgoto a¦\n\tagain: for {}\n}", "again: keyword label", "args"},
 		{"fn init(n int) {}\n\nfn f() {\n\ti¦\n}", "init: function fn (n int)", ""},
-		{"fn init() {}\n\nfn main() {\n\t¦\n}", "println", "init main"},
+		{"fn init() {}\n\nfn main() {\n\t¦\n}", "println, main: module", "init"},
 		{"fn f() {\n\tcount := 1\n\tg := fn [c¦] () {}\n}", "count: variable int", "continue"},
 		{"fn f() {\n\tcount := 1\n\tg := fn [c¦\n}", "count: variable int", "continue"},
 		{"fn f() {\n\tstruct Local {\n\t\tx int\n\t}\n\ty := L¦{}\n}", "Local: struct", ""},
@@ -369,6 +387,49 @@ const typical = 1
 	c.check(t, "script.vsh", "")
 	c = offers{"fn f() {\n\tz¦\n}", "zoo: module", ""}
 	c.check(t, "zoo.v", "module zoo\n\n")
+}
+
+// TestOffersOfModules completes the names of a module: what is private in it can only be
+// named as a type.
+func TestOffersOfModules(t *testing.T) {
+	const rest = `
+-- v.mod --
+Module {}
+-- parts/parts.v --
+module parts
+
+pub const size = 3
+
+const limit = parts.size + 1
+
+struct Hidden {
+pub:
+	id int
+}
+
+pub struct Wheel {}
+
+pub interface Part {}
+
+pub fn make() Hidden {
+	return Hidden{}
+}
+`
+	const types = "Hidden: struct, Wheel: struct"
+	for _, c := range []offers{
+		{"import parts\n\nfn f(x parts.¦) {}", types, "size make"},
+		{"import parts\n\nfn f(x []parts.¦) {}", types, "size make"},
+		{"import parts\n\nfn f(x parts.Part) {\n\tif x is parts.¦ {}\n}", types, "size make"},
+		{"import parts\n\nfn f(x parts.Part) {\n\tmatch x {\n\t\tparts.¦ {}\n\t\telse {}\n\t}\n}", types, ""},
+		{"import parts\n\nfn f() {\n\tx := parts.¦\n}", "Wheel: struct, size: constant int, make", "Hidden limit"},
+		{"import parts { ¦ }", "Wheel: struct, make", "Hidden size"},
+		{"import parts {\n\tWheel,\n\t¦\n}", "make: function fn () parts.Hidden", "Hidden size println"},
+		{"import parts {\n\tWheel,\n\tm¦,\n}\n", "make: function fn () parts.Hidden", "Hidden size println"},
+		{"import parts {\n\tWheel,\n}\n\nfn f() {\n\tW¦\n}\n", "Wheel: struct", "Hidden"},
+	} {
+		c.code += rest
+		c.check(t, "main.v", "module main\n\n")
+	}
 }
 
 // TestOffersInline completes the fields of structs without a name.
@@ -500,6 +561,23 @@ struct Filter {
 	user User
 }
 
+fn people() []User {
+	return []
+}
+
+enum Size {
+	small
+	large
+}
+
+struct Box {
+	size Size
+}
+
+fn (b Box) sized(s Size) string {
+	return ''
+}
+
 `
 	for _, c := range []offers{
 		{"fn f(db int) {\n\tsql db {\n\t\ts¦\n\t}!\n}", "select: keyword, set", ""},
@@ -511,6 +589,13 @@ struct Filter {
 		{"fn f(db int) {\n\tx := sql db {\n\t\tselect count from User\n\t}!\n\tprintln(x¦)\n}", "x: variable int", ""},
 		{"fn f(db int, a Filter) {\n\tx := sql db {\n\t\tselect from User where id == a.¦\n\t}!\n}", "user: field User", "id select"},
 		{"fn f(db int, a Filter) {\n\tx := sql db {\n\t\tselect from User where id == a.user.i¦\n\t}!\n}", "id: field int", "user"},
+		{"fn f(db int) {\n\tx := sql db {\n\t\tselect from User where name == people().¦\n\t}!\n}", "last, len", "id select"},
+		{"fn f(db int) {\n\tx := sql db {\n\t\tselect from User where name == '(' + (people())[0].n¦ && id == 1\n\t}!\n}", "name: field string", ""},
+		{"fn f(db int) {\n\tsql db {\n\t\tupdate User set id = 1, name = people()[0].name.¦ where id == 1\n\t}!\n}", "to_upper, len", "id"},
+		{"fn f(db int) {\n\tx := sql db {\n\t\tselect from Box where size == .¦\n\t}!\n}", "small: value, large", "size"},
+		{"fn f(db int, b Box) {\n\tx := sql db {\n\t\tselect from User where name == b.sized(.¦)\n\t}!\n}", "small: value, large", "size"},
+		{"fn f(db int) {\n\tx := sql db {\n\t\tselect from Box where size == Size.¦\n\t}!\n}", "small: value, large", "size"},
+		{"fn f(db int) {\n\tx := sql db {\n\t\tselect from User where User.¦ == 1\n\t}!\n}", "id: field int", "size"},
 	} {
 		c.check(t, "main.v", rest)
 	}

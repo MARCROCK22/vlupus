@@ -74,6 +74,9 @@ func (w *World) DeclOf(pkg *Package, t Type) *Object {
 func (w *World) Fields(pkg *Package, t Type) []Member {
 	var n *Named
 	text := w.Builtin.names["string"]
+	if inner, ok := unwrap(t); ok { // ?Foo{ a: 1 }
+		t = inner
+	}
 	switch t := deref(w.Under(pkg, t)).(type) {
 	case *Named:
 		n = t
@@ -124,19 +127,32 @@ func (w *World) Shown(pkg *Package, u *Use) Type {
 	return t
 }
 
-// OptionsOf returns the struct that a call to f takes as `name: value` arguments,
-// nil if there is none.
-func (w *World) OptionsOf(pkg *Package, f *Fn) Type {
-	if f == nil || len(f.Params) == 0 {
+// OptionsOf returns the struct that a call to f takes as `name: value` arguments when they
+// follow pos others, nil if there is none: the next parameter, or the last one.
+func (w *World) OptionsOf(pkg *Package, f *Fn, pos int) Type {
+	if f == nil {
 		return nil
 	}
-	last := f.Params[len(f.Params)-1].Type
-	n, ok := deref(w.Under(pkg, last)).(*Named)
-	if !ok {
-		return nil
-	}
-	if o := w.decl(pkg, n); o != nil && o.Kind == StructObj {
+	if n := w.options(pkg, f.Shown(), pos); n != nil {
 		return n
+	}
+	return nil
+}
+
+func (w *World) options(pkg *Package, f *Fn, pos int) *Named {
+	for _, i := range []int{pos, len(f.Params) - 1} {
+		if i < 0 || i >= len(f.Params) {
+			continue
+		}
+		t := w.Under(pkg, f.Params[i].Type)
+		if inner, ok := unwrap(t); ok {
+			t = w.Under(pkg, inner)
+		}
+		if n, ok := deref(t).(*Named); ok {
+			if o := w.decl(pkg, n); o != nil && o.Kind == StructObj {
+				return n
+			}
+		}
 	}
 	return nil
 }

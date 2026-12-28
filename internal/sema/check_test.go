@@ -533,5 +533,5 @@ func typeOfX(t *testing.T, program string) string {
 	if typ == nil {
 		typ = in.World.TypeOf(u.Obj)
 	}
-	return sema.Format(sema.Settled(typ), in.Pkg.Key)
+	return sema.Format(sema.Settled(typ), in.Pkg)
 }

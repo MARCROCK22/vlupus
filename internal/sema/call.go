@@ -207,14 +207,18 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 	spread := false
 	filled := false // the options are complete: what follows is the next argument
 	var options *syntax.StructLit
+	optionsAt := func(pos int) *Named { return c.w.options(c.pkg, f.Shown(), pos) }
 	for _, a := range x.Args {
-		if a.Name != nil || a.Spread && c.optionsStruct(f, pos) != nil && pos >= len(f.Params)-1 && !f.Variadic {
+		if a.Name != nil || a.Spread && optionsAt(pos) != nil && pos >= len(f.Params)-1 && !f.Variadic {
 			// Trailing `name: value` arguments build the last parameter.
 			if options == nil {
 				options = &syntax.StructLit{}
 			}
-			if n := c.optionsStruct(f, pos); n != nil && a.Name != nil {
-				c.fieldValue(a, n)
+			if n := optionsAt(pos); n != nil && a.Name != nil {
+				got, _ := c.fieldValue(a, hint(n).(*Named))
+				if m, f := c.find(n, Plain(a.Name.Name), false); f == present && len(generic) > 0 {
+					unify(m.Type, got, infer)
+				}
 			} else {
 				c.value(a.X, nil)
 			}
@@ -312,24 +316,6 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 	} else if id, ok := a.X.(*syntax.Ident); a.Mut && ok { // V does not mind what a field or an element is of
 		c.mutable(id, "pass it as `mut`")
 	}
-}
-
-// optionsStruct returns the struct that named arguments fill when they follow
-// pos others: the next parameter, or the last one.
-func (c *checker) optionsStruct(f *Fn, pos int) *Named {
-	for _, i := range []int{pos, len(f.Params) - 1} {
-		if i < 0 || i >= len(f.Params) {
-			continue
-		}
-		n, ok := deref(c.under(f.Params[i].Type)).(*Named)
-		if !ok {
-			continue
-		}
-		if o := c.w.decl(c.pkg, n); o != nil && o.Kind == StructObj {
-			return n
-		}
-	}
-	return nil
 }
 
 // optional reports whether an argument may be left out: a struct of options, or
