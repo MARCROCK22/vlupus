@@ -40,3 +40,4 @@
 ^colors: other modifiers for .*\tvlib/builtin/js/builtin\.v:	the only file of the builtin for JavaScript that does not say it in its name: vlupus does not give its names the modifier of the library
 ^hints: what an alias stands for\texamples/snek/snek\.js\.v:	two programs in a folder that declare the same: V shows the types of the other one
 ^hints: (none in Ident in Binding in DefineStmt|another type)\tvlib/(builtin/js/(array|array_test|promise)|js/js|strconv/format_mem)\.js\.v:	code for JavaScript, for which V has no backend: types.txt says why for each one
+^colors: none for what V finds: a member of a value (without a type|whose type depends on a parameter) in generic code\t	a member of what is of the type of a parameter, or comes from it: V knows it for each type that the program uses, and vlupus says nothing since it cannot be certain

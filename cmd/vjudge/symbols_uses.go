@@ -186,7 +186,13 @@ func (j *uses) file(f *listed, list []answer) {
 		from := j.files[filepath.Join(j.c.root, a.def)]
 		kind := j.kind(f, tree, a)
 		named := kind != "" && strings.TrimPrefix(from.text(from.one(a.at)), "@") == strings.TrimPrefix(a.name, "@")
-		if i+1 < len(list) && list[i+1].def == a.def && list[i+1].at == a.at && list[i+1].name != a.name && f.src[a.off+len(a.name):list[i+1].off] == "." { // V tells of the member that follows
+		next := i+1 < len(list) && list[i+1].def == a.def && list[i+1].at == a.at && list[i+1].name != a.name && f.src[a.off+len(a.name):list[i+1].off] == "." // V tells of the member that follows
+		if im, ok := j.module(f, a, next); ok {
+			want, d.path, d.at = "namespace", path, im
+			if im == a.off {
+				mods = declaration
+			}
+		} else if next {
 			if a.name == "C" || a.name == "JS" {
 				j.r.nothing("without a color: C and JS before a name", 1)
 				continue
@@ -218,6 +224,22 @@ func (j *uses) file(f *listed, list []answer) {
 	j.r.ok("semanticTokens: names as what V says that they are", right)
 	j.highlights(f, tree, same, of)
 	j.hints(f, hovers)
+}
+
+// module returns where a file imports the module that a name stands for, if V shows that it is
+// that one: it finds there what follows the name, or what else the file uses from it.
+func (j *uses) module(f *listed, a answer, next bool) (int, bool) {
+	u := j.snap.Check(f.path).UseAt(a.off)
+	if u == nil || u.Obj == nil || u.Obj.Kind != sema.ModuleObj {
+		return 0, false
+	}
+	d := j.declaring(f.path, a.off)
+	if d == nil || d.path != f.path {
+		return 0, false
+	}
+	asked := j.asked[f.path][a.off]
+	return d.at, next && filepath.Join(j.c.root, filepath.Dir(a.def)) == d.dir || asked != nil && asked.why != "" ||
+		d.at == a.off && a.at == a.off && a.def == j.c.rel(f.path)
 }
 
 // kind tells what declares a name of a file.
@@ -308,7 +330,7 @@ func (j *uses) alone(f *listed, tree *syntax.File, a answer, painted map[lsp.Pos
 	case unknown && !ok && d != nil && d.none != "" && d.said == "":
 		j.r.nothing("without a color, and V does not look at it: "+strings.TrimPrefix(d.none, "neither says anything: "), 1)
 	case unknown && d != nil && d.said != "":
-		j.bad("colors: none for what V finds in "+unseen(path), j.at(f, at), "%s: %s", a.name, d.said)
+		j.bad("colors: none for what V finds: "+j.before(f, a.off)+" in "+unseen(path), j.at(f, at), "%s: %s", a.name, d.said)
 	case unknown:
 		j.r.skip("neither V nor vlupus finds it: "+unseen(path), 1)
 	case d == nil && strings.HasPrefix(around, "Ident in Param in FnType") && ok && ide.TokenTypes[x.kind] == "parameter" && x.mods == declaration:
@@ -324,6 +346,28 @@ func (j *uses) alone(f *listed, tree *syntax.File, a answer, painted map[lsp.Pos
 		}
 		j.r.skip("V does not look at it: "+unseen(path), 1)
 	}
+}
+
+// before tells what vlupus knows of the value that the name at off is a member of.
+func (j *uses) before(f *listed, off int) string {
+	in, path := j.snap.Check(f.path), j.snap.File(f.path).Unit().File.PathTo(off)
+	sel, ok := path[len(path)-2].(*syntax.Selector)
+	if !ok || sel.Sel.Pos() != off {
+		return "a name"
+	}
+	if u := in.UseAt(sel.X.Pos()); u != nil && u.Obj != nil && u.Obj.Kind == sema.ModuleObj && u.Span.End() == sel.X.End() {
+		return "a name of a module"
+	}
+	t := in.TypeOf(sel.X)
+	if t == nil {
+		return "a member of a value without a type"
+	}
+	for _, p := range in.TypeParamsAt(off) {
+		if regexp.MustCompile(`\b` + p + `\b`).MatchString(sema.Format(t, in.Pkg)) {
+			return "a member of a value whose type depends on a parameter"
+		}
+	}
+	return "a member"
 }
 
 // conditional reports whether a path ends in the condition of a $if.
