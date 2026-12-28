@@ -137,10 +137,10 @@ func (j *changer) program(p *trial) {
 	}
 	p.hear(drop(sound, func(x *doubt) bool { return x.group != "" }))
 	p.files = drop(p.files, func(x *doubt) bool {
-		if x.group == "" && x.ours == "" {
+		if !x.refused() {
 			j.skip("vlupus says nothing about another program, and the checker of V is not asked", 1)
 		}
-		return x.group == "" && x.ours == ""
+		return !x.refused()
 	})
 	if len(p.files) == 0 {
 		return
@@ -315,9 +315,12 @@ func (j *changer) decide(p *trial, files []*doubtful) {
 			unread := j.unread(p, files)
 			for _, f := range files {
 				for _, x := range f.list {
-					if unread[x] {
+					switch {
+					case unread[x]:
 						j.skip("in a block that V does not look into, as a branch of `$if` for another system", 1)
-					} else {
+					case n > 1 && x.refused() && j.refusesAlone(p, f, x):
+						j.ok("V and vlupus refuse it: the checker of V", 1)
+					default:
 						j.accepted(p, x)
 					}
 				}
@@ -330,6 +333,15 @@ func (j *changer) decide(p *trial, files []*doubtful) {
 			return
 		}
 	}
+}
+
+// refused reports whether vlupus says an error.
+func (x *doubt) refused() bool { return x.group != "" || x.ours != "" }
+
+// refusesAlone asks V about only one: some odd changes make it end without a word of the others.
+func (j *changer) refusesAlone(p *trial, f *doubtful, x *doubt) bool {
+	says, elsewhere := j.look(p, []*doubtful{f.with([]*doubt{x})})
+	return says[x] != "" || slices.ContainsFunc(elsewhere, func(e said) bool { return !p.always[e] })
 }
 
 // halves parts the doubts after the first n.
@@ -356,7 +368,7 @@ func (j *changer) accepted(p *trial, x *doubt) {
 		unused = "constant"
 	}
 	switch {
-	case (x.group != "" || x.ours != "") && decided(x.d, x.at):
+	case x.refused() && decided(x.d, x.at):
 		j.skip(inMatch, 1)
 	case x.group != "":
 		j.bad("V accepts "+x.group, x.place, "%s", x.shown)
@@ -376,7 +388,7 @@ func (j *changer) unread(p *trial, files []*doubtful) map[*doubt]bool {
 	for _, f := range files {
 		c := f.with(nil)
 		for _, x := range f.list {
-			if at := blockAt(x.d, x.at, x.group == ""); at >= 0 && (x.group != "" || x.ours != "") {
+			if at := blockAt(x.d, x.at, x.group == ""); at >= 0 && x.refused() {
 				c.list = append(c.list, &doubt{change: change{at: at, end: at, text: " " + planted + "()\n"}, d: x.d, of: x})
 			}
 		}
