@@ -1303,11 +1303,7 @@ func (c *completer) general() {
 		}
 	}
 	c.offer(c.names(in.Pkg), 1, pick(true))
-	for _, o := range in.Twice() {
-		if pick(true)(o) {
-			c.local(o, nil, 0)
-		}
-	}
+	c.offer(c.twice(in.Unit), 0, pick(true))
 	for _, p := range c.others(in.Pkg) {
 		c.offer(c.names(p), 2, func(o *sema.Object) bool { return in.Pkg.Lookup(o.Name) == nil && pick(true)(o) })
 	}
@@ -1316,16 +1312,19 @@ func (c *completer) general() {
 	}
 	for _, im := range in.Unit.Imports {
 		c.add(&Item{Label: im.Name, Kind: KindModule, Detail: "module " + im.Path}, 2)
+		if len(im.Decl.Syms) == 0 {
+			continue
+		}
 		if p := in.World.Package(in.World.Resolve(in.Unit, im.Path)); p != nil {
 			for _, s := range im.Decl.Syms {
 				if o := p.Lookup(sema.Plain(s.Name)); o != nil && pick(true)(o) {
 					c.local(o, nil, 1)
 				}
 			}
-			if body && !types {
-				c.offer(c.globals(p), 2, nil)
-			}
 		}
+	}
+	if body && !types {
+		c.offer(c.globals(in.Unit), 2, nil)
 	}
 	if own := in.Unit.Module; own != "builtin" { // a module can say its own name
 		rank := 2

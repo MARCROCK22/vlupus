@@ -96,10 +96,8 @@ type (
 	namesKey   struct{}
 	cKey       struct{}
 	reachedKey struct{ from *sema.Package }
-	globalsKey struct {
-		p    *sema.Package
-		from string
-	}
+	globalsKey struct{ u *sema.Unit }
+	twiceKey   struct{ u *sema.Unit }
 	packageKey struct {
 		p    *sema.Package
 		from string
@@ -160,16 +158,27 @@ func (m maker) reached() *shelf {
 	}).(*shelf)
 }
 
-// globals returns the shelf of the variables of a package that can be named alone where it
-// is imported.
-func (m maker) globals(p *sema.Package) *shelf {
-	return m.world.Keep(globalsKey{p, m.from.Key}, func() any {
+// twice returns the shelf of what a file declares that another one of its package declares too.
+func (m maker) twice(u *sema.Unit) *shelf {
+	return m.world.Keep(twiceKey{u.Whole()}, func() any {
+		return m.objects(listObjects(m.world.Twice(m.from, u.Whole())))
+	}).(*shelf)
+}
+
+// globals returns the shelf of the variables of the modules that a file imports, which can
+// be named alone there.
+func (m maker) globals(u *sema.Unit) *shelf {
+	return m.world.Keep(globalsKey{u.Whole()}, func() any {
 		var objs []*sema.Object
-		p.Names(func(o *sema.Object) {
-			if o.Kind == sema.GlobalObj {
-				objs = append(objs, o)
+		for _, im := range u.Imports {
+			if p := m.world.Package(m.world.Resolve(u, im.Path)); p != nil {
+				p.Names(func(o *sema.Object) {
+					if o.Kind == sema.GlobalObj {
+						objs = append(objs, o)
+					}
+				})
 			}
-		})
+		}
 		return m.objects(listObjects(objs))
 	}).(*shelf)
 }

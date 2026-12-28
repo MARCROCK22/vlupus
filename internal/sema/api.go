@@ -184,11 +184,11 @@ func (w *World) OtherMethods(pkg *Package, unit *Unit, t Type) (out []Member) {
 
 // Twice lists what the file declares that another one of its package declares too: in the file,
 // that is what the name stands for.
-func (in *Info) Twice() (out []*Object) {
-	e := &env{w: in.World, pkg: in.Pkg, unit: in.Unit}
-	for p := in.Pkg; p != nil; p = p.Base {
+func (w *World) Twice(p *Package, u *Unit) (out []*Object) {
+	e := &env{w: w, pkg: p, unit: u}
+	for ; p != nil; p = p.Base {
 		for _, o := range p.again {
-			if o.Unit == in.Unit.Whole() && e.lookup(o.Name) == o {
+			if o.Unit == u && e.lookup(o.Name) == o {
 				out = append(out, o)
 			}
 		}
