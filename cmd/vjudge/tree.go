@@ -203,7 +203,7 @@ func (w *walker) own(n syntax.Node, kind string, from, to int32) {
 		case isName:
 			w.name(id, t)
 		case own[kind] == "*":
-			w.ok("not judged: token in "+kind+", which is not read as code", 1)
+			w.skip("token in "+kind+", which is not read as code", 1)
 			continue
 		case kind == "File" && (word == ";" || t.pos == 0 && word == "#"):
 		case t.kind == "name" && slices.Contains(strings.Split(lang(n), "."), word):

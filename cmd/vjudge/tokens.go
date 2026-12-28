@@ -203,7 +203,7 @@ func (j *judged) tokens() {
 			b = v[0]
 		}
 		if min(a.pos, b.pos) >= j.broken {
-			j.ok("not judged: tokens after something that the scanner of V does not understand", len(v))
+			j.skip("tokens after something that the scanner of V does not understand", len(v))
 			break
 		}
 		switch {
@@ -364,7 +364,7 @@ func (j *judged) errors(snap *cache.Snapshot) {
 			if line < first && !missing[first] {
 				j.bad("an error before the first of V", where(line), "%s; in V %d: %s", msg, first, j.rejected[first])
 			} else {
-				j.ok("not judged: error after the first of V, in another line", 1)
+				j.skip("error after the first of V, in another line", 1)
 			}
 		}
 	}
