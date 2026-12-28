@@ -48,7 +48,7 @@ func (v compiler) check(t project.Target, what string, flags ...string) checking
 	if t.Define != "" {
 		args = append(args, "-d", t.Define)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, filepath.Join(v.root, "v"), append(append(args, flags...), what)...)
 	cmd.Dir = v.root

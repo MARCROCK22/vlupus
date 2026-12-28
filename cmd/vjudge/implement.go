@@ -415,6 +415,7 @@ type inquiry struct {
 	pairs  []*pair
 	asked  int
 	took   time.Duration
+	says   string // instead of checking it
 }
 
 // home returns the program where V can see both sides of a pair, or why there is none.
@@ -527,7 +528,7 @@ func (j *implementing) judge() {
 	})
 	fmt.Printf("%d pairs in %d programs. The slowest:\n", n, len(programs))
 	for _, h := range slices.SortedFunc(maps.Values(programs), func(a, b *inquiry) int { return cmp.Compare(b.took, a.took) })[:min(len(programs), 5)] {
-		fmt.Printf("  %v: %d questions, %s\n", h.took.Round(time.Millisecond), h.asked, j.c.rel(h.file))
+		fmt.Printf("  %v: %d questions, %s for %v %v: %s\n", h.took.Round(time.Millisecond), h.asked, j.c.rel(h.file), h.target, h.flags, h.says)
 	}
 }
 
@@ -794,6 +795,7 @@ func (j *implementing) ask(pr *inquiry) {
 		why, _, _ = strings.Cut(cmp.Or(other, strings.TrimSpace(says.loose), "nothing said"), "\n")
 	}
 	if !control {
+		pr.says = why
 		why = "V does not check the program: " + generalize(why)
 		for _, p := range asked {
 			p.why = why
