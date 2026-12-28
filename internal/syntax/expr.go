@@ -1060,7 +1060,8 @@ func (p *parser) matchExpr(comptime bool, body func() *Block) *Match {
 				if p.k() != LBrace {
 					p.unexpected("`{`")
 					b.Body = &Block{RBrace: -1}
-					b.Body.Span = Span{p.prevEnd(), p.prevEnd()}
+					end := p.span(from).E // not where the branch before ends, if nothing is here
+					b.Body.Span = Span{end, end}
 				} else {
 					b.Body = body()
 				}
