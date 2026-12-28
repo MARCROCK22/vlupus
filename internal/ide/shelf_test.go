@@ -208,7 +208,7 @@ func TestShelves(t *testing.T) {
 				continue
 			}
 			want, partial := plainCollect(c.prefix, slices.Clone(c.sources), slices.Clone(c.loose))
-			got := Complete(s, path, off)
+			got := collect(&c.query, c.sources, c.loose)
 			sameChoices(t, fmt.Sprintf("%s at %d, %q", path, off, c.prefix), got, want, partial)
 			mu.Lock()
 			asked, items = asked+1, items+len(got.Items)
