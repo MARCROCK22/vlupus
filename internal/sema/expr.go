@@ -42,9 +42,11 @@ func (e *env) base(t Type) Type {
 // meaning to `.name`, `[]`, `none` and lambdas; nil when there is none.
 func (c *checker) expr(x syntax.Expr, want Type) Type {
 	if want != nil && c.info != nil {
-		switch x.(type) {
-		case *syntax.Ident, *syntax.Selector:
-			c.info.wants = append(c.info.wants, typed{x, want})
+		switch x := x.(type) {
+		case *syntax.Ident:
+			c.info.wants = append(c.info.wants, wanted{x.Span, want})
+		case *syntax.Selector:
+			c.info.wants = append(c.info.wants, wanted{x.Sel.Span, want})
 		}
 	}
 	t := c.typeExpr(x, want)

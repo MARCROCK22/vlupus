@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/MARCROCK22/vlupus/internal/project"
 	"github.com/MARCROCK22/vlupus/internal/sema"
@@ -33,6 +34,16 @@ func (d *draft) stop(text string) {
 		d.snippet.WriteString("$" + n)
 	} else {
 		d.snippet.WriteString("${" + n + ":" + escapesInside.Replace(text) + "}")
+	}
+}
+
+// each adds a place for each of some values.
+func (d *draft) each(values []string) {
+	for i, value := range values {
+		if i > 0 {
+			d.add(", ")
+		}
+		d.stop(value)
 	}
 }
 
@@ -215,7 +226,7 @@ func (p *pen) value(d *draft, t sema.Type) bool {
 func (p *pen) literal(d *draft, t sema.Type, depth int) bool {
 	w, pkg := p.in.World, p.in.Pkg
 	alias, o := w.DeclOf(pkg, t), w.DeclOf(pkg, w.Under(pkg, t))
-	if _, ok := w.Under(pkg, t).(*sema.Named); !ok || o == nil || o.Kind != sema.StructObj || o.HasAttr("attribute") || o.HasAttr("noinit") && !pkg.SameModule(o.Pkg) ||
+	if _, ok := w.Under(pkg, t).(*sema.Named); !ok || o == nil || o.Kind != sema.StructObj || o.Lang == "" && !unicode.IsUpper(rune(o.Name[0])) || o.HasAttr("attribute") || o.HasAttr("noinit") && !pkg.SameModule(o.Pkg) ||
 		!p.in.Unit.Sees(w, pkg, t, o) || !p.in.Unit.Sees(w, pkg, t, alias) {
 		return false
 	}
@@ -249,6 +260,23 @@ func spelled(m sema.Member) string {
 		return m.Obj.Spelled()
 	}
 	return m.Name
+}
+
+// returned writes an empty value for each thing that a function gives, nil if one of them has none.
+func (p *pen) returned(ret sema.Type) (out []string) {
+	values, write := []sema.Type{ret}, func(t sema.Type) string { return p.zero(t, 0) }
+	if t, ok := ret.(*sema.Tuple); ok { // V does not tell them which type they have
+		values, write = t.Elems, p.typed
+	}
+	for _, t := range values {
+		value := write(t)
+		_, named := p.in.World.Under(p.in.Pkg, t).(*sema.Named)
+		if value == "" || value == null && named { // V does not return nil as an interface
+			return nil
+		}
+		out = append(out, value)
+	}
+	return out
 }
 
 const null = "unsafe { nil }"

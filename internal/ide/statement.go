@@ -119,26 +119,13 @@ func (c *completer) results() {
 	if ret == sema.Void {
 		return
 	}
-	values := []sema.Type{ret}
-	if t, ok := ret.(*sema.Tuple); ok {
-		values = t.Elems
-	}
-	p := c.pen(c.off)
-	zeros := make([]string, len(values))
-	for i, t := range values {
-		_, named := c.in.World.Under(c.in.Pkg, t).(*sema.Named)
-		if zeros[i] = p.zero(t, 0); zeros[i] == "" || zeros[i] == null && named { // V does not return nil as an interface
-			return
-		}
+	zeros := c.pen(c.off).returned(ret)
+	if zeros == nil {
+		return
 	}
 	c.piece("return "+strings.Join(zeros, ", "), withWords, func(p *pen, d *draft) bool {
 		d.add("return ")
-		for i, t := range values {
-			if i > 0 {
-				d.add(", ")
-			}
-			d.stop(p.zero(t, 0))
-		}
+		d.each(p.returned(ret))
 		return true
 	})
 }

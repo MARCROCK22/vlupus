@@ -25,7 +25,10 @@ func (c *completer) postfix(start int, path []syntax.Node) {
 		return
 	}
 	s := path[i].(*syntax.Selector)
-	x, t := c.src[s.X.Pos():s.X.End()], sema.Settled(c.in.TypeOf(s.X))
+	if s.X != c.owner {
+		return
+	}
+	x, t := c.src[s.X.Pos():s.X.End()], sema.Settled(c.owns)
 	_, isType := sema.AsType(t)
 	if _, isModule := sema.AsModule(t); t == nil || t == sema.Void || isType || isModule || strings.Contains(x, "\n") {
 		return

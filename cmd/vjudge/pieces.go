@@ -220,6 +220,10 @@ func (v *rewriter) fills(path, src string) (out []*rewrite) {
 		for _, edits := range a.Edits {
 			x.text, x.edits = apply(now, edits, n.Pos(), n.End()+len(now)-len(src))
 		}
+		if slices.ContainsFunc(x.edits, func(e ide.Edit) bool { return !strings.Contains(e.New, "import ") }) {
+			v.r.skip("there is nothing to fill in, but for what is around", 1)
+			return nil
+		}
 		return x
 	}
 	var walk func(n syntax.Node, decl, depth int)

@@ -107,6 +107,7 @@ type rewrite struct {
 	edits []ide.Edit
 	depth int // how many others it is in
 	decl  int // where the declaration that has it begins
+	in    int // the end of the literal that it is part of, of which V looks at all or at none, 0 for none
 
 	reached bool // V looks at the place
 	alone   bool // it has to be judged without the others of its declaration
@@ -124,7 +125,10 @@ func (v *rewriter) program(p bundle, root string) {
 			continue
 		}
 		texts[path] = string(src)
+		f := v.base.File(path).Unit().File
+		f.Fill()
 		for _, x := range v.changes(v, path, string(src)) {
+			x.in = literalAround(f, x.Span)
 			for len(levels) <= x.depth {
 				levels = append(levels, nil)
 			}
@@ -138,6 +142,26 @@ func (v *rewriter) program(p bundle, root string) {
 	}
 }
 
+// literalAround returns the end of the outermost literal that has a piece of a file as one of its
+// values, or of those of the literals in it. It is 0 if there is none.
+func literalAround(f *syntax.File, at syntax.Span) (end int) {
+	for _, n := range f.PathTo(at.Pos()) {
+		if n.Pos() == at.Pos() && n.End() == at.End() {
+			break
+		}
+		switch n := n.(type) {
+		case *syntax.ArrayLit, *syntax.MapLit, *syntax.StructLit:
+			if end == 0 {
+				end = n.End()
+			}
+		case *syntax.Arg:
+		default:
+			end = 0
+		}
+	}
+	return end
+}
+
 // trial is a program that is checked with some changes, again and again.
 type trial struct {
 	*rewriter
@@ -149,17 +173,23 @@ type trial struct {
 
 func (w *trial) judge(list []*rewrite) {
 	for left := list; len(left) > 0; { // V may leave a block at the first fault
-		n := 0
+		n, whole := 0, map[string]bool{}
 		for _, e := range w.ask("places", left, true) {
 			for _, x := range e.by {
 				if !x.reached {
 					x.reached = true
 					n++
 				}
+				if x.in > 0 {
+					whole[fmt.Sprint(x.path, x.in)] = true
+				}
 			}
 		}
 		if n == 0 {
 			break
+		}
+		for _, x := range left {
+			x.reached = x.reached || whole[fmt.Sprint(x.path, x.in)]
 		}
 		left = slices.DeleteFunc(slices.Clone(left), func(x *rewrite) bool { return x.reached })
 	}
@@ -178,12 +208,16 @@ func (w *trial) judge(list []*rewrite) {
 		}
 		// All of them at once, and then one of each declaration.
 		var now []*rewrite
-		taken := map[string]bool{}
+		beside := map[string]int{} // how many there are in each declaration, which may define the same names
 		for _, x := range left {
-			if key := fmt.Sprint(x.path, x.decl); !x.alone {
+			if !x.alone {
+				beside[fmt.Sprint(x.path, x.decl)]++
 				now = append(now, x)
-			} else if !taken[key] {
-				taken[key] = true
+			}
+		}
+		for _, x := range left {
+			if key := fmt.Sprint(x.path, x.decl); x.alone && beside[key] == 0 {
+				beside[key]++
 				now = append(now, x)
 			}
 		}
@@ -195,10 +229,6 @@ func (w *trial) judge(list []*rewrite) {
 			}
 		}
 		doubt := map[*rewrite]bool{}
-		beside := map[string]int{} // how many there are in each declaration, which may define the same names
-		for _, x := range now {
-			beside[fmt.Sprint(x.path, x.decl)]++
-		}
 		for _, e := range errs {
 			switch {
 			case w.before[e.key()]:

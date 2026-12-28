@@ -1,0 +1,1 @@
+^V refuses a literal: .*aliases mutable data.*\tvlib/v/tests/maps/map_field_clone_before_entry_write_test\.v:	V asks for the clone itself there

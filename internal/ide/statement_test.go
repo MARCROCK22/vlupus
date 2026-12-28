@@ -18,6 +18,8 @@ func TestStatements(t *testing.T) {
 		{"fn f() int {\n\tret¦\n}", "return ${1:0}$0"},
 		{"fn f() things.Opts {\n\treturn¦\n}", "return ${1:things.Opts{\\}}$0"},
 		{"fn f() (int, ?string) {\n\tret¦\n}", "return ${1:0}, ${2:none}$0"},
+		{"fn f() ([]int, Side) {\n\tret¦\n}", "return ${1:[]int{\\}}, ${2:Side.left}$0"},
+		{"fn f() []int {\n\tret¦\n}", "return ${1:[]}$0"},
 		{"fn f() !int {\n\tret¦\n}", "return ${1:0}$0 | return error('$1')$0"},
 		{"fn f() ! {\n\tret¦\n}", "return error('$1')$0"},
 		{"fn f() ! {\n\tact() or { ret¦ }\n}", "return err | return error('$1')$0"},

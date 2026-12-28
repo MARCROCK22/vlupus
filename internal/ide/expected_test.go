@@ -159,6 +159,8 @@ fn of_any[T]() things.Opts {
 		{"const all = [things.Opts{}]\n\nfn g(l []things.Opts) {}\n\nfn f() {\n\tg(¦)\n}", "[], []things.Opts{}, all"},
 		{"fn may() !string {\n\treturn ''\n}\n\nfn f(s string) {\n\tif may() == ¦ {}\n}", ""},
 		{"fn f(a chan mut things.Opts, b chan &things.Opts) {\n\t_ := [a, ¦]\n}", "chan mut things.Opts{}, a"},
+		{"fn f(mut l [][]string, words []string, s string) {\n\tl << [¦, s]\n}", "s"},
+		{"fn f(mut l [][]string, words []string, s string) {\n\tl << [¦, words]\n}", "[]string{}, words"},
 		{"fn f(usual int) {\n\tpaint(.red, ¦)\n}", "things.Opts{}, build, things.default_opts, things.Opts.new"},
 	} {
 		if got := expected(t, head, c.code, things); got != c.want {
@@ -177,6 +179,7 @@ func TestExpectedText(t *testing.T) {
 		"fn () (int, ?bool)":                   "fn () (int, ?bool) { return ${1:0}, ${2:none} }$0",
 		"fn () !Shape":                         "fn () !Shape { return error('$1') }$0",
 		"fn () Shape":                          "nothing",
+		"fn () ([]int, things.Color)":          "fn () ([]int, things.Color) { return ${1:[]int{\\}}, ${2:things.Color.red} }$0",
 		"fn () !things.Opts":                   "fn () !things.Opts { return ${1:things.Opts{\\}} }$0",
 	} {
 		archive := "-- v.mod --\nModule {}\n-- main.v --\nmodule main\n\nimport things\n\nstruct Context {}\n\nstruct HTTPRequest {}\n\ninterface Shape {\n\tarea() int\n}\n\nstruct S {\n\tx " + typ + " = unsafe { nil }\n}\n\nfn f() {\n\t_ := S{x: ¦}\n}\n" + things

@@ -111,6 +111,8 @@ type completer struct {
 	sources    []source
 	loose      []loose
 	bare       bool
+	owner      syntax.Expr // the value whose members are offered
+	owns       sema.Type   // its type
 	hope       hope
 	late       []syntax.Span // where the variables are that get their value from the place
 	infers     bool          // V finds out types from the options that are being written
@@ -733,6 +735,7 @@ func (c *completer) membersOf(x syntax.Expr) {
 		return
 	}
 	t := c.in.TypeOf(x)
+	c.owner, c.owns = x, t
 	if list, ok := x.(*syntax.ArrayLit); ok { // no other array has it
 		if of, ok := t.(*sema.Array); ok {
 			it := &Item{Label: "to_fixed_size", Kind: KindMethod}

@@ -59,12 +59,18 @@ type part struct {
 	diags  []Diag // by position
 	gaps   []Gap
 	types  []typed
-	wants  []typed // the names in a place where some type is expected, with that type
+	wants  []wanted
 	calls  []CallInfo
 	tpars  []tparamRange
 	// imports are the ones used, and pending those that the file only checks when it
 	// has no syntax errors.
 	imports []*syntax.ImportDecl // the ones used
+}
+
+// wanted is the type that is expected where a name is.
+type wanted struct {
+	at syntax.Span
+	t  Type
 }
 
 type tparamRange struct {
@@ -391,13 +397,9 @@ func (in *Info) TypeOf(x syntax.Expr) (t Type) {
 // there. The name can be the one after a dot.
 func (in *Info) Expected(off int) (t Type) {
 	in.around(off, func(p *part) bool {
-		for _, e := range slices.Backward(p.wants) {
-			at := e.x
-			if s, ok := at.(*syntax.Selector); ok {
-				at = s.Sel
-			}
-			if at.Pos() <= off && off <= at.End() {
-				t = e.t
+		for i := len(p.wants) - 1; i >= 0; i-- {
+			if w := &p.wants[i]; int(w.at.P) <= off && off <= int(w.at.E) {
+				t = w.t
 				return false
 			}
 		}

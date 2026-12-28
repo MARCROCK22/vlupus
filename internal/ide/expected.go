@@ -687,11 +687,8 @@ func (p *pen) function(d *draft, f *sema.Fn) bool {
 		d.add(" }")
 		return true
 	}
-	values := []sema.Type{ret}
-	if t, ok := ret.(*sema.Tuple); ok {
-		values = t.Elems
-	}
-	if slices.ContainsFunc(values, func(t sema.Type) bool { return p.zero(t, 0) == null }) { // V does not return it as an interface
+	values := p.returned(ret)
+	if values == nil {
 		if fails {
 			d.add("{ return error('")
 			d.stop("")
@@ -700,16 +697,7 @@ func (p *pen) function(d *draft, f *sema.Fn) bool {
 		return fails
 	}
 	d.add("{ return ")
-	for i, t := range values {
-		value := p.zero(t, 0)
-		if value == "" {
-			return false
-		}
-		if i > 0 {
-			d.add(", ")
-		}
-		d.stop(value)
-	}
+	d.each(values)
 	d.add(" }")
 	return true
 }
