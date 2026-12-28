@@ -168,9 +168,11 @@ func (t Target) Sources(names []string) []string {
 // backend returns what a file name says that its code is for: c, js, wasm or "" for any.
 func backend(name string) string {
 	name = strings.TrimSuffix(name, ".v")
-	switch b := name[strings.LastIndexByte(name, '.')+1:]; b {
-	case "c", "js", "wasm":
-		return b
+	if dot := strings.LastIndexByte(name, '.'); dot >= 0 {
+		switch b := name[dot+1:]; b {
+		case "c", "js", "wasm":
+			return b
+		}
 	}
 	return ""
 }

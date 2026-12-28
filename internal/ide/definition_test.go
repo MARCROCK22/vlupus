@@ -905,7 +905,6 @@ func TestDefinitionElsewhere(t *testing.T) {
 		{"a method of byteptr", "-- main.v --\nfn f(p &u8) string {\n\treturn unsafe { p./*>*/vstring() }\n}\n", "string.v", "pub fn (p byteptr) vstring() string {"},
 		{"a method of &u8", "-- main.v --\nfn f(p byteptr) string {\n\treturn unsafe { p./*>*/vstring_literal() }\n}\n", "string.v", "pub fn (p &u8) vstring_literal() string {"},
 		{"declared in two files", "-- a.v --\nfn size() int { return 1 }\n-- b.v --\nfn size() int { return 2 }\n\nfn f() int { return /*>*/size() }\n", "b.v", "fn size() int { return 2 }"},
-		{"a type of JavaScript", "-- main.js.v --\nfn f(n JS./*>*/Number) {}\n", "jsfns.js.v", "pub interface JS.Number {"},
 		{"a function for JavaScript", "-- a.c.v --\nfn size() int { return 1 }\n-- a.js.v --\nfn size() int { return 2 }\n-- main.js.v --\nfn main() {\n\tprintln(/*>*/size())\n}\n", "a.js.v", "fn size() int { return 2 }"},
 		{"a module called like a function of os", "-- exists/exists.v --\nmodule exists\n\npub fn here() {}\n-- main.vsh --\nimport exists\n\nexists./*>*/here()\n", "exists.v", "pub fn here() {}"},
 	} {
@@ -928,6 +927,18 @@ func TestDefinitionElsewhere(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestDefinitionForJavaScript looks into the builtin that V has for it.
+func TestDefinitionForJavaScript(t *testing.T) {
+	src := "fn f(n JS.Number) {}\n"
+	dir := vtest.Write(t, "-- v/vlib/builtin/js/js.js.v --\nmodule builtin\n\npub interface JS.Number {}\n-- main.js.v --\n"+src)
+	cfg := vtest.Config()
+	cfg.VRoot = filepath.Join(dir, "v")
+	l := ide.Definition(cache.New(cfg), filepath.Join(dir, "main.js.v"), strings.Index(src, "Number"))
+	if len(l) != 1 || filepath.Base(l[0].File.Path) != "js.js.v" {
+		t.Errorf("leads to %v", l)
 	}
 }
 

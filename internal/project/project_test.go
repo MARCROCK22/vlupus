@@ -58,6 +58,7 @@ func TestFor(t *testing.T) {
 		"a_arm64.v":       {OS: "windows", Arch: "arm64"},
 		"log_d_trace.v":   {OS: "windows", Arch: "amd64", Define: "trace"},
 		"log_notd_fast.v": win,
+		"js.v":            win,
 		"a_test.wasm.v":   {OS: "windows", Arch: "amd64", Backend: "wasm"},
 		"a.js.v":          {OS: "windows", Arch: "amd64", Backend: "js"},
 	} {
