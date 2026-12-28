@@ -739,8 +739,8 @@ func (p *parser) topLevel() Stmt {
 		p.next()
 	}
 	switch p.k() {
-	case LBrack: // for V all of it is an attribute
-		if n := p.closing(0); n > 0 {
+	case LBrack: // for V it is an attribute
+		if n := p.closing(0); n > 0 && p.peek(n+1).Kind != Dot {
 			p.skip()
 			p.i += n
 			return &EmptyStmt{stmtNode{p.span(start)}}
@@ -871,8 +871,10 @@ func (p *parser) constDecl(start int32, attrs []*Attr, pub bool) Stmt {
 			if !p.nl() && p.startsType() {
 				s.Type = p.typ()
 			}
-		} else if p.startsExpr() || p.k() == LBrace && !p.nl() || p.want(Assign) { // V does not ask for the `=`
+		} else if p.k() != Assign && (p.startsExpr() || p.k() == LBrace && !p.nl()) { // V does not ask for the `=`
 			p.forgive()
+			s.Value = p.initExpr()
+		} else if p.want(Assign) {
 			s.Value = p.initExpr()
 		}
 		s.Span = p.span(min(from, s.Name.P))
@@ -1151,6 +1153,7 @@ func (p *parser) structDecl(start int32, attrs []*Attr, pub, isType bool) *Struc
 func (p *parser) fields(isInterface, loose bool) (fields []*Field, methods []*FnDecl) {
 	mut, pub := false, false
 	late := false // it is too late to embed a type
+	nameless := loose && !isInterface
 	var entry func()
 	entry = func() {
 		// Access modifiers: `mut:`, `pub:`, `pub mut:`, `__global:`, `module:`.
@@ -1184,9 +1187,14 @@ func (p *parser) fields(isInterface, loose bool) (fields []*Field, methods []*Fn
 			p.skipLine()
 			return
 		}
+		if nameless && k == AttrOpen && k1 == RBrace {
+			p.skip()
+			return
+		}
 		attrs := p.attrs()
-		// Modifiers of a single field, instead of those above it: `pub mut b int`.
-		if p.modifiesField() {
+		// Modifiers of a single field, instead of those above it: `pub mut b int`. A struct
+		// without a name does not have them.
+		if !nameless && p.modifiesField() {
 			oldMut, oldPub := mut, pub
 			defer func() { mut, pub = oldMut, oldPub }()
 			pub = p.next().Kind == KwPub
@@ -1205,7 +1213,7 @@ func (p *parser) fields(isInterface, loose bool) (fields []*Field, methods []*Fn
 		if len(attrs) > 0 {
 			from = attrs[0].P
 		}
-		if v, t := p.peek(1), p.peek(2); p.k() == KwVolatile && !v.NL && (v.Kind == Name || v.Kind.IsKeyword()) && !t.NL &&
+		if v, t := p.peek(1), p.peek(2); p.k() == KwVolatile && (v.Kind == Name || v.Kind.IsKeyword()) && !t.NL &&
 			t.Kind != Semi && t.Kind != RBrace && t.Kind != Assign && t.Kind != AttrOpen && t.Kind != EOF {
 			p.next() // `volatile a int`, but not the field `volatile int`
 		}
@@ -1247,14 +1255,15 @@ func (p *parser) fields(isInterface, loose bool) (fields []*Field, methods []*Fn
 			return
 		case named && p.namesField():
 			f.Name = p.ident()
-			if p.k() == KwMut {
+			if p.k() == KwMut && !nameless {
 				p.errorAt(p.pos(), p.tok().End, "`mut` goes before the name of a field, or in a line `mut:` above it")
 			}
-			p.inField = true
-			f.Type = p.typ()
-			p.inField = false
-			if _, isBad := f.Type.(*BadExpr); isBad && !p.nl() && p.k().IsKeyword() { // for V it is a type
-				p.skip()
+			if p.k() == KwVolatile {
+				f.Type = p.missingExpr()
+			} else {
+				p.inField = true
+				f.Type = p.typ()
+				p.inField = false
 			}
 			late = true
 		case named && (n.Kind == Assign || n.Kind == AttrOpen) && !n.NL: // `Bar @[skip]` too
@@ -1263,8 +1272,15 @@ func (p *parser) fields(isInterface, loose bool) (fields []*Field, methods []*Fn
 			late = true
 		case t.Kind.IsKeyword() && n.NL && n.Kind != RBrace && !endsLine(t.Kind): // V looks for its type in the next line
 			f.Name = p.ident()
-			f.Type = p.missingExpr()
+			if nameless && p.k() == Name {
+				f.Type = p.typ()
+			} else {
+				f.Type = p.missingExpr()
+			}
 			late = true
+		case nameless && t.Kind.IsKeyword():
+			f.Name = p.ident()
+			f.Type = p.missingExpr()
 		case named:
 			f.Type = p.typ()
 			if x, ok := f.Type.(*Ident); ok && !isTypeName(x.Name) && !p.generated {
@@ -1355,7 +1371,7 @@ func (p *parser) modifiesField() bool {
 	case LBrack: // pub Box[int]
 		return p.typeAfterBrackets(2)
 	}
-	return !b.NL
+	return !b.NL || a.Kind.IsKeyword() && !endsLine(a.Kind)
 }
 
 // namesField reports whether the word that comes next is the name of a field, with its
@@ -2543,13 +2559,34 @@ func (p *parser) forStmt(label *Ident) Stmt {
 		}
 	}
 	_, isList := f.Init.(*Return)
-	if (isList || f.Cond != nil && f.Init == nil && f.Post == nil) && p.k() != LBrace && !p.spare() {
+	alone := isList || f.Cond != nil && f.Init == nil && f.Post == nil
+	if alone && p.k() != LBrace && !p.spare() && (!p.nl() || p.k() == RBrace || p.k() == EOF || p.callsFollow()) {
 		f.Body = &Block{Span: p.missing(p.prevEnd()), RBrace: -1} // V forgets the loop
 	} else {
 		f.Body = p.block()
 	}
 	f.Span = p.span(start)
 	return f
+}
+
+// callsFollow reports whether the next two lines are calls. V takes them for the rest of
+// what a loop has before its body.
+func (p *parser) callsFollow() bool {
+	n := 0
+	for range 2 {
+		for p.peek(n).Kind == Name && p.peek(n+1).Kind == Dot {
+			n += 2
+		}
+		if p.peek(n).Kind != Name || p.peek(n+1).Kind != LParen {
+			return false
+		}
+		end := p.closing(n + 1)
+		if end < 0 || !p.peek(end+1).NL {
+			return false
+		}
+		n = end + 1
+	}
+	return true
 }
 
 func (p *parser) asmStmt() Stmt {

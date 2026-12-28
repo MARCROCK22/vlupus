@@ -215,6 +215,7 @@ func (p *parser) between(open int32) (out []Stmt) {
 		before := p.i
 		if p.k() != RBrace {
 			out = append(out, p.stmt())
+			p.apart()
 		}
 		if p.i == before {
 			t := p.next()

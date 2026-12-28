@@ -82,7 +82,11 @@ func (p *parser) exprRest(x Expr, prec int, appends bool) Expr {
 			continue
 		case k == KwAs:
 			p.next()
+			n := len(p.loose)
 			t := p.typ()
+			if _, missing := t.(*BadExpr); missing && len(p.loose) > n { // V looks for it, although only in its checker
+				p.loose = p.loose[:n]
+			}
 			x = &AsExpr{exprNode{p.span(start)}, x, t}
 			continue
 		case k == DotDot || k == Ellipsis && prec <= precLowest && p.hdr >= strictHeader:
@@ -1589,6 +1593,7 @@ func (p *parser) branchesFollow() bool {
 			if !inIf {
 				return true
 			}
+			inIf = p.peek(i+1).Kind == KwIf
 		case LBrace:
 			if i = p.closing(i); i < 0 {
 				return false
