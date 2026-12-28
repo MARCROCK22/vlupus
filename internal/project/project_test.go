@@ -35,6 +35,23 @@ func TestSources(t *testing.T) {
 	}
 }
 
+// TestSourcesOfBuiltin chooses the files that are for the backend of V, as V does for
+// builtin alone.
+func TestSourcesOfBuiltin(t *testing.T) {
+	linux := project.Target{OS: "linux", Arch: "amd64"}
+	for _, tt := range []struct{ names, want []string }{
+		{[]string{"int.v", "int_d_v3_backend.v", "gc_notd_v3_backend.v", "map.v", "map_d_v3_backend.v"}, []string{"int.v", "int_d_v3_backend.v", "map_d_v3_backend.v"}},
+		{[]string{"int_d_v3_backend.v", "gc_notd_v3_backend.v", "map.v"}, []string{"gc_notd_v3_backend.v", "map.v"}},
+	} {
+		if got := linux.Sources(tt.names); !slices.Equal(got, tt.want) {
+			t.Errorf("%q:\n got %q\nwant %q", tt.names, got, tt.want)
+		}
+	}
+	if got := linux.For("int_d_v3_backend.v"); got != linux {
+		t.Errorf("the platform of a file of builtin is %v", got)
+	}
+}
+
 func TestFor(t *testing.T) {
 	win := project.Target{OS: "windows", Arch: "amd64"}
 	for name, want := range map[string]project.Target{
