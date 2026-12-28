@@ -22,8 +22,9 @@ func init() { tracks["actions-format"] = formats }
 
 // client is an editor that asks a server for one thing at a time.
 type client struct {
-	conn *lsp.Conn
-	last int
+	conn    *lsp.Conn
+	last    int
+	answers chan *lsp.Message
 }
 
 func newClient(vroot string) *client {
@@ -31,7 +32,19 @@ func newClient(vroot string) *client {
 	fromClient, toServer := io.Pipe()
 	s := server.New(lsp.NewConn(fromClient, toClient), log.New(io.Discard, "", 0), "judge", server.Options{VRoot: vroot})
 	go s.Run()
-	c := &client{conn: lsp.NewConn(fromServer, toServer)}
+	c := &client{conn: lsp.NewConn(fromServer, toServer), answers: make(chan *lsp.Message, 1)}
+	go func() { // what the server says by itself does not matter, but it has to be read
+		defer close(c.answers)
+		for {
+			m, err := c.conn.Read()
+			if err != nil {
+				return
+			}
+			if m.Method == "" {
+				c.answers <- m
+			}
+		}
+	}()
 	c.ask("initialize", map[string]any{"capabilities": map[string]any{}}, nil)
 	c.conn.Notify("initialized", map[string]any{})
 	return c
@@ -43,22 +56,16 @@ func (c *client) ask(method string, params, to any) error {
 	if err := c.conn.Request(id, method, params); err != nil {
 		return err
 	}
-	for {
-		m, err := c.conn.Read()
-		if err != nil {
-			return err
-		}
-		if m.Method != "" || string(m.ID) != `"`+id+`"` {
-			continue
-		}
-		if m.Error != nil {
-			return m.Error
-		}
-		if to == nil {
-			return nil
-		}
-		return json.Unmarshal(m.Result, to)
+	m, ok := <-c.answers
+	switch {
+	case !ok:
+		return io.ErrUnexpectedEOF
+	case m.Error != nil:
+		return m.Error
+	case to == nil:
+		return nil
 	}
+	return json.Unmarshal(m.Result, to)
 }
 
 // format asks for the edits of a file that has some text, and makes them.
