@@ -2147,3 +2147,12 @@ fn main() {
 	println(exists('a'))
 	_ = S{}
 }
+-- propagate_test.native.v --
+fn find() !int {
+	return 1
+}
+
+fn test_find() {
+	n := find()! // ERROR `test_find` must return `!` to propagate an error
+	assert n == 1
+}

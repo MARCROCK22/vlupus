@@ -1090,7 +1090,8 @@ func (c *checker) propagates(name string) bool {
 			return false
 		}
 	}
-	return project.IsTest(filepath.Base(c.unit.Path))
+	file := filepath.Base(c.unit.Path)
+	return project.IsTest(file) && !strings.HasSuffix(file, ".native.v") // V only knows the tests for C
 }
 
 // language reports a function of JS in a file for C, or the other way round.
