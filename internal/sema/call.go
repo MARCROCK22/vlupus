@@ -119,6 +119,9 @@ func (c *checker) convert(x syntax.Expr, to, from Type) {
 	if len(c.tparams) > 0 || !c.isStruct(from) {
 		return
 	}
+	for p, ok := x.(*syntax.Paren); ok; p, ok = x.(*syntax.Paren) {
+		x = p.X
+	}
 	if id, ok := x.(*syntax.Ident); ok {
 		if o, _ := c.local(Plain(id.Name)); o != nil && o.Mut && o.Kind == ParamObj {
 			return // it is a reference, which has a number
@@ -130,8 +133,19 @@ func (c *checker) convert(x syntax.Expr, to, from Type) {
 			c.errorf(x, "cast", "a struct such as `"+c.fmt(from)+"` cannot be cast to `"+c.fmt(to)+"`")
 		}
 	case *Named:
+		if _, cast := c.castOf(path(x)); cast && c.wraps(from, u) {
+			return // V converts what it holds
+		}
 		c.checkVariant(x, u, from)
 	}
+}
+
+// wraps reports whether t is a struct with a field of type of and nothing else.
+func (c *checker) wraps(t, of Type) bool {
+	n := c.under(t).(*Named)
+	o := c.w.decl(c.pkg, n)
+	in := c.w.info(o)
+	return len(in.fields) == 1 && len(in.embeds) == 0 && identical(c.under(subst(in.fields[0].Type, typeArgs(o.TypeParams(), n.Args))), of)
 }
 
 // givesPage reports whether a method that returns t handles requests of veb, which

@@ -1413,3 +1413,52 @@ fn same(a ?int, b ?int) bool {
 fn main() {
 	println(same(1, 1))
 }
+-- wrapped_value.v --
+type Res = Result[int, string]
+
+type Opt[T] = None[T] | Some[T]
+
+struct None[T] {}
+
+struct Some[T] {
+	value T
+}
+
+type Result[T, U] = Err[U] | Ok[T]
+
+struct Ok[T] {
+	value T
+}
+
+struct Err[U] {
+	value U
+}
+
+fn main() {
+	r := Opt[Res](Some[Res]{
+		value: Res(Ok[int]{
+			value: 1
+		})
+	})
+	match r {
+		Some[Res] {
+			x := Result[int, string](r)
+			println(x is Ok[int])
+		}
+		None[Res] {}
+	}
+}
+-- struct_in_parentheses.v --
+struct Hh {
+mut:
+	prev u64
+}
+
+fn address(mut h Hh) u64 {
+	return u64((h))
+}
+
+fn main() {
+	mut h := Hh{}
+	println(address(mut h) > 0)
+}
