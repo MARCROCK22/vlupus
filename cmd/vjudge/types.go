@@ -2,9 +2,13 @@ package main
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
 	"github.com/MARCROCK22/vlupus/internal/ide"
@@ -24,22 +28,80 @@ func init() {
 		if err != nil {
 			return err
 		}
-		s := cache.New(project.Detect("", c.root))
+		flags, err := flagsOf()
+		if err != nil {
+			return err
+		}
+		lengths, err := numbers(c)
+		if err != nil {
+			return err
+		}
+		config := project.Detect("", c.root)
+		var mu sync.Mutex
+		with := map[project.Target]*cache.Snapshot{} // one for each way in which V was asked
 		c.each(func(path string) {
-			t := &typesOf{c: c, r: r, s: s, path: path, f: s.File(path), in: s.Check(path)}
-			t.judge(all[c.rel(path)])
+			given := flags[c.rel(path)]
+			t := targetOf(given, config.Target)
+			mu.Lock()
+			s := with[t]
+			if s == nil {
+				s = cache.New(project.Config{VRoot: config.VRoot, VModules: config.VModules, Target: t})
+				with[t] = s
+			}
+			mu.Unlock()
+			o := &typesOf{c: c, r: r, s: s, path: path, f: s.File(path), in: s.Check(path), lengths: lengths}
+			o.apart = others(given, t.For(filepath.Base(path)))
+			o.judge(all[c.rel(path)])
 		})
 		return nil
 	}
 }
 
+// targetOf returns the platform that the flags of V ask for, with the first name that
+// they define, which is all that vlupus can be told.
+func targetOf(flags string, t project.Target) project.Target {
+	list := strings.Fields(flags)
+	for i := 1; i < len(list); i++ {
+		switch flag, v := list[i-1], list[i]; {
+		case flag == "-os":
+			t.OS = v
+		case flag == "-arch":
+			t.Arch = v
+		case (flag == "-d" || flag == "-gc") && t.Define == "":
+			t.Define = v
+		}
+	}
+	return t
+}
+
+var numberConst = regexp.MustCompile(`(?m)^\s*(?:pub )?(?:const )?(\w+) *= *(\w+)\s*(?://.*)?$`)
+
+// numbers reads the constants that are plain numbers in all the code of V, by name.
+func numbers(c *corpus) (map[string][]int64, error) {
+	out := map[string][]int64{}
+	for _, p := range c.all {
+		text, err := os.ReadFile(p)
+		if err != nil {
+			return nil, err
+		}
+		for _, m := range numberConst.FindAllStringSubmatch(string(text), -1) {
+			if n, err := strconv.ParseInt(m[2], 0, 64); err == nil {
+				out[m[1]] = append(out[m[1]], n)
+			}
+		}
+	}
+	return out, nil
+}
+
 type typesOf struct {
-	c    *corpus
-	r    *report
-	s    *cache.Snapshot
-	path string
-	f    *cache.File
-	in   *sema.Info
+	c       *corpus
+	r       *report
+	s       *cache.Snapshot
+	path    string
+	f       *cache.File
+	in      *sema.Info
+	apart   string             // the flags that V had and vlupus does not know of
+	lengths map[string][]int64 // the values of the constants with each name
 }
 
 func (t *typesOf) judge(list []answer) {
@@ -53,8 +115,11 @@ func (t *typesOf) judge(list []answer) {
 			t.r.ok("_, which names nothing", 1)
 			continue
 		}
+		if a.name == "C" || a.name == "JS" { // V tells there about the name after it
+			a.off += len(a.name) + 1
+		}
 		u, h := t.in.UseAt(a.off), ide.Hover(t.s, t.path, a.off)
-		kind, ours := t.words(u, h)
+		kind, ours := t.words(a.off, u, h)
 		// The lines after the first one tell what the type parameters can be.
 		v, _, _ := strings.Cut(a.hover, "\n")
 		switch {
@@ -64,22 +129,187 @@ func (t *typesOf) judge(list []answer) {
 			t.r.skip("neither says anything: "+t.around(a.off), 1)
 		case v == "":
 			t.r.skip("V says nothing: "+kind, 1)
+		case ours == "" && t.apart != "":
+			t.r.skip("a name of the files for `"+t.apart+"`", 1)
 		case ours == "":
+			if len(t.in.TypeParamsAt(a.off)) > 0 {
+				t.bad(a, "nothing, in generic code: "+kindOf(a.name, v)+" in "+t.around(a.off), h, v)
+				continue
+			}
 			t.bad(a, "nothing: "+kindOf(a.name, v)+" in "+t.around(a.off), h, v)
 		default:
-			var from []string // the module that declares it
-			if u != nil && u.Obj != nil && u.Obj.Pkg != nil {
-				from = append(from, u.Obj.Pkg.Name)
-			}
-			o, w := t.sameWords(ours, from...), t.sameWords(v, from...)
-			if o == w {
-				t.r.ok(kind, 1)
-			} else {
-				t.bad(a, kind+": "+shape(a.name, o)+" for "+shape(a.name, w), h, v)
-			}
+			t.compare(a, u, h, kind, ours, v)
 		}
 	}
 }
+
+func (t *typesOf) compare(a answer, u *sema.Use, h *ide.Info, kind, ours, v string) {
+	var from []string // the module that declares it
+	if u != nil && u.Obj != nil && u.Obj.Pkg != nil {
+		from = append(from, u.Obj.Pkg.Name)
+	}
+	if kind == "method of arrays and maps" {
+		switch m := mapped.FindStringSubmatch(ours); {
+		case a.name == "map" && m != nil && m[2] == m[3]: // V does not write what it makes
+			ours, v = "fn map(callback fn ("+m[1]+") U) []U", strings.Replace(t.untyped(a.off, v), ") "+m[1]+") ", ") U) ", 1)
+			v = v[:strings.LastIndexByte(v, ')')+1] + " []U"
+		case a.name == "get" && strings.Contains(ours, "?"): // it is not for others than V
+			ours = strings.Replace(ours, "?", "", 1)
+			v = strings.Replace(t.untyped(a.off, v), "?", "", 1)
+		case a.name != "pointers" && a.name != "push_many":
+			v = t.untyped(a.off, v)
+		}
+	}
+	if kind == "function" && strings.HasPrefix(v, a.name+" ") {
+		if !strings.HasPrefix(v, a.name+" fn (") {
+			t.r.skip("a function that V calls by the name of the type that is expected", 1)
+			return
+		}
+		kind, ours = "function as a value", a.name+" "+ownNames.ReplaceAllString(ours, "fn (")
+	}
+	if kind == "type" && !strings.HasPrefix(v, "type ") && strings.HasPrefix(v, a.name+" ") {
+		// V tells about the field that embeds the type, or of what a cast gives.
+		kind, ours = "type as a value", a.name+" "+a.name
+	}
+	if strings.Contains(v, "@variant@") {
+		v = variant.ReplaceAllString(v, "$1")
+		if h != nil && kind == "type" {
+			_, code, _ := strings.Cut(" "+h.Code, " type ")
+			ours = "type " + payload.ReplaceAllString(code, "")
+		}
+	}
+	o, w := t.sameWords(ours, from...), t.sameWords(v, from...)
+	if o == w {
+		t.r.ok(kind, 1)
+		return
+	}
+	switch why, ok := t.matches(o, w); {
+	case ok && why == "":
+		t.r.ok(kind, 1)
+	case ok:
+		t.r.skip(why, 1)
+	case t.generic(a.off, o):
+		t.r.skip("in generic code V tells the type of one of its uses", 1)
+	default:
+		t.bad(a, kind+": "+shape(a.name, o)+" for "+shape(a.name, w), h, v)
+	}
+}
+
+var (
+	ownNames = regexp.MustCompile(`^fn \w+(?:\[[^\]]*\])? ?\(`)
+	variant  = regexp.MustCompile(`(?:\w+\.)*\w+@variant@(\w+)`)
+	payload  = regexp.MustCompile(`\([^)]*\)`)
+	loose    = regexp.MustCompile(`(^|[^\w])\[([a-zA-Z_]\w*)\]|\bunknown\b|\b[A-Z]\b`)
+	letter = regexp.MustCompile(`\b[A-Z]\b`)
+)
+
+// generic tells if a type depends on the type parameters of the function around it.
+func (t *typesOf) generic(off int, ours string) bool {
+	in := t.in.TypeParamsAt(off)
+	return slices.ContainsFunc(letter.FindAllString(ours, -1), func(s string) bool { return slices.Contains(in, s) })
+}
+
+// matches compares with what V says where that is not whole: it writes the length of an
+// array by the name of its constant, `unknown` for the type parameters of a generic type
+// inside of another one, and T for what a field of a generic type holds in a value.
+func (t *typesOf) matches(ours, v string) (why string, ok bool) {
+	places := loose.FindAllStringSubmatchIndex(v, -1)
+	if places == nil {
+		return "", false
+	}
+	var b strings.Builder
+	b.WriteString("^")
+	at := 0
+	for _, m := range places {
+		from, to := m[0], m[1]
+		if m[4] >= 0 { // a length
+			from, to = m[4], m[5]
+		}
+		b.WriteString(regexp.QuoteMeta(v[at:from]))
+		b.WriteString("(.+)")
+		at = to
+	}
+	b.WriteString(regexp.QuoteMeta(v[at:]) + "$")
+	got := regexp.MustCompile(b.String()).FindStringSubmatch(ours)
+	if got == nil {
+		return "", false
+	}
+	stands := map[string]string{}
+	for i, m := range places {
+		is := got[i+1]
+		switch what := v[m[0]:m[1]]; {
+		case m[4] >= 0:
+			name := v[m[4]:m[5]]
+			n, err := strconv.ParseInt(is, 10, 64)
+			if err != nil && is != name {
+				return "", false
+			}
+			if values := t.lengths[name]; err == nil && len(values) == 0 {
+				why = "a length that V writes by its name, and that is not a plain number"
+			} else if err == nil && !slices.Contains(values, n) {
+				return "", false
+			}
+		case what == "unknown":
+			if !letter.MatchString(is) {
+				why = "V does not know a part of the type"
+			}
+		default:
+			if was, ok := stands[what]; ok && was != is {
+				return "", false
+			}
+			stands[what] = is
+			if is != what {
+				why = "V writes a type parameter, and vlupus what it is there"
+			}
+		}
+	}
+	return why, true
+}
+
+// untyped puts the elements of an array, or of a map, in what V says of its methods, which
+// are declared over untyped memory.
+func (t *typesOf) untyped(off int, v string) string {
+	path := t.f.Unit().File.PathTo(off)
+	var recv sema.Type
+	for _, n := range path {
+		if s, ok := n.(*syntax.Selector); ok && s.Sel.Pos() <= off && off < s.Sel.End() {
+			recv = t.in.World.Under(t.in.Pkg, t.in.TypeOf(s.X))
+		}
+	}
+	for p, ok := recv.(*sema.Pointer); ok; p, ok = recv.(*sema.Pointer) {
+		recv = t.in.World.Under(t.in.Pkg, p.Elem)
+	}
+	write := func(s sema.Type) string { return sema.Format(s, nil) }
+	put := func(data, array, itself string) string {
+		return untypedWord.ReplaceAllStringFunc(v, func(s string) string {
+			return map[string]string{"voidptr": data, " array": " " + array, " map": " " + itself}[s]
+		})
+	}
+	// Those that take a depth are what V calls for the methods without one.
+	v = strings.NewReplacer("_to_depth(count int, depth int)", "(count int)", "_to_depth(depth int)", "()").Replace(v)
+	switch r := recv.(type) {
+	case *sema.Map:
+		list := write(&sema.Array{Elem: r.Key})
+		if strings.HasPrefix(v, "fn values") {
+			list = write(&sema.Array{Elem: r.Val})
+		}
+		return put(write(r.Key), list, write(r))
+	case *sema.Array:
+		return put(write(r.Elem), write(r), "")
+	case *sema.Fixed:
+		if fixedMethod.MatchString(v) {
+			return put(write(r.Elem), write(r), "")
+		}
+		return put(write(r.Elem), write(&sema.Array{Elem: r.Elem}), "")
+	}
+	return v
+}
+
+var (
+	untypedWord = regexp.MustCompile(`\bvoidptr\b| (?:array|map)$`)
+	fixedMethod = regexp.MustCompile(`^fn (?:clone|reverse|sorted\w*)\(`) // that give another one as long
+	mapped      = regexp.MustCompile(`^fn map\(callback fn \((.*)\) (.+)\) \[\](.+)$`)
+)
 
 func (t *typesOf) bad(a answer, group string, h *ide.Info, v string) {
 	code := "nothing"
@@ -91,7 +321,7 @@ func (t *typesOf) bad(a answer, group string, h *ide.Info, v string) {
 
 // words says what a hover does in the words of V, which writes the module of every type
 // and nothing about the access, the value or the receiver of what it shows.
-func (t *typesOf) words(u *sema.Use, h *ide.Info) (kind, text string) {
+func (t *typesOf) words(off int, u *sema.Use, h *ide.Info) (kind, text string) {
 	if h == nil {
 		return "nothing", ""
 	}
@@ -100,8 +330,10 @@ func (t *typesOf) words(u *sema.Use, h *ide.Info) (kind, text string) {
 		code = rest
 	}
 	if u == nil || u.Obj == nil { // what the compiler provides
-		switch {
-		case strings.HasPrefix(code, "type "):
+		switch name, isType := strings.CutPrefix(code, "type "); {
+		case isType && (name == "string" || name == "array" || name == "map"):
+			return "type of the language", "struct " + name
+		case isType:
 			return "type of the language", ""
 		case strings.HasPrefix(code, "fn "):
 			return "method of the language", t.full(code)
@@ -109,23 +341,24 @@ func (t *typesOf) words(u *sema.Use, h *ide.Info) (kind, text string) {
 		return "field of the language", t.full(code)
 	}
 	o := u.Obj
-	typ := u.Type
-	if typ == nil {
-		typ = t.in.World.TypeOf(o)
-	}
 	switch o.Kind {
 	case sema.ModuleObj:
 		return "module", code
 	case sema.TypeParamObj:
 		return "type parameter", "[" + code + "]"
 	case sema.VarObj, sema.ParamObj:
-		code, mut := strings.CutPrefix(code, "mut ")
-		if name, typ, ok := strings.Cut(code, " "); ok && mut && o.Kind == sema.ParamObj && !strings.HasPrefix(typ, "&") {
-			code = name + " &" + typ // V keeps what it is given, which is a reference
+		word, rest, _ := strings.Cut(code, " ")
+		switch name, typ, _ := strings.Cut(rest, " "); {
+		case word == "shared", word == "atomic":
+			code = rest
+		case word == "mut" && o.Kind == sema.ParamObj && typ != "" && !t.captured(off, o):
+			code = name + " " + reference(typ) // V keeps what it is given
+		case word == "mut":
+			code = rest
 		}
 		return "variable", t.full(code)
 	case sema.FieldObj:
-		code = strings.TrimSuffix(code, " // field of "+owner(o))
+		code, _, _ = strings.Cut(code, " // field of ")
 		code, _, _ = strings.Cut(code, " = ")
 		return "field", t.full(strings.TrimPrefix(strings.TrimPrefix(code, "pub "), "mut "))
 	case sema.ConstObj:
@@ -133,18 +366,84 @@ func (t *typesOf) words(u *sema.Use, h *ide.Info) (kind, text string) {
 		return "constant", t.full(strings.Replace(code, " C.", " ", 1))
 	case sema.GlobalObj:
 		return "global", t.full(code)
-	case sema.EnumValueObj:
+	case sema.EnumValueObj: // V does not write how it is declared
+		name, value, _ := strings.Cut(code, " = ")
+		if m := numbered.FindStringSubmatch(value); m != nil && !strings.HasPrefix(value, "0b") || value == "" {
+			return "enum value", name + " = " + m[1]
+		} else if _, err := strconv.ParseInt(value, 0, 64); err != nil && m == nil {
+			return "enum value", name // a constant of C
+		}
 		return "enum value", code
 	case sema.FnObj, sema.MethodObj:
-		f, ok := typ.(*sema.Fn)
-		if !ok {
-			return "function", ""
+		if d, ok := o.Node.(*syntax.FnDecl); ok && d.Receiver != nil && o.Pkg == t.in.World.Builtin {
+			if _, after, _ := strings.Cut(o.Unit.File.Src[d.Receiver.Pos():d.Receiver.End()], " "); overMemory.MatchString(after) {
+				return "method of arrays and maps", t.full(code)
+			}
 		}
-		return "function", "fn " + o.Name + params(o) + strings.TrimPrefix(sema.Format(f, nil), "fn ")
+		return "function", t.signature(o)
 	case sema.StructObj, sema.EnumObj, sema.InterfaceObj, sema.SumObj, sema.AliasObj:
 		return "type", t.declaration(o, code)
 	}
 	return "other", code
+}
+
+var (
+	numbered   = regexp.MustCompile(`\((-?\d+)\)$`)
+	overMemory = regexp.MustCompile(`(?:^| |&)(?:array|map)$`)
+)
+
+// reference writes the type of what a parameter with `mut` keeps.
+func reference(typ string) string {
+	option := strings.HasPrefix(typ, "?")
+	typ = strings.TrimPrefix(typ, "?")
+	if !strings.HasPrefix(typ, "&") {
+		typ = "&" + typ
+	}
+	if option {
+		return "?" + typ
+	}
+	return typ
+}
+
+// captured tells if o is used inside of a function that captures it, which has a copy.
+func (t *typesOf) captured(off int, o *sema.Object) bool {
+	for _, n := range t.f.Unit().File.PathTo(off) {
+		if f, ok := n.(*syntax.FnLit); ok && (o.Span.Pos() < f.Pos() || f.End() <= o.Span.Pos()) {
+			return true
+		}
+	}
+	return false
+}
+
+// signature writes a function as it is declared, without its receiver.
+func (t *typesOf) signature(o *sema.Object) string {
+	f, ok := t.in.World.TypeOf(o).(*sema.Fn)
+	if !ok {
+		return ""
+	}
+	d, _ := o.Node.(*syntax.FnDecl)
+	bare := *f
+	bare.Params = slices.Clone(f.Params)
+	var b strings.Builder
+	b.WriteString("fn " + o.Name + params(o) + "(")
+	for i, p := range f.Params {
+		if i > 0 {
+			b.WriteString(", ")
+		}
+		bare.Params[i] = sema.Param{Type: p.Type}
+		typ := bare.ParamString(i, nil)
+		if shared := d != nil && i < len(d.Params) && d.Params[i].Kind == syntax.KwShared; p.Mut && !shared {
+			if typ = reference(typ); strings.HasPrefix(typ, "?") {
+				typ = "&" + typ
+			}
+		}
+		b.WriteString(strings.TrimSpace(p.Name + " " + typ))
+	}
+	b.WriteString(")")
+	if f.Ret != sema.Type(sema.Void) {
+		b.WriteString(" " + sema.Format(f.Ret, nil))
+	}
+	return b.String()
 }
 
 func owner(o *sema.Object) string {
@@ -212,26 +511,31 @@ func (t *typesOf) full(code string) string {
 var (
 	spaces     = regexp.MustCompile(`\s+`)
 	longModule = regexp.MustCompile(`(?:\w+\.)+(\w+\.@?\w)`)
-	reference  = regexp.MustCompile(`\b(byteptr|charptr)\b`)
-	mutable    = regexp.MustCompile(`([(,] ?)mut (@?\w+) &?`)
+	oldPointer = regexp.MustCompile(`\b(byteptr|charptr)\b`)
+	mutable    = regexp.MustCompile(`([(,] ?)mut (\??)&?`)
+	anonymous  = regexp.MustCompile(`(?:\w+\.)?AnonStruct__\w+`)
+	variadic   = regexp.MustCompile(`^(\w+ )\.\.\.`)
 )
 
 // sameWords removes what V writes in one way and vlupus in another. V only writes the
 // module of its own types sometimes; that of the others, without the path.
 func (t *typesOf) sameWords(text string, modules ...string) string {
 	text = strings.ReplaceAll(spaces.ReplaceAllString(text, " "), "fn(", "fn (")
+	text = strings.NewReplacer("( ", "(", ",  ", ", ").Replace(text) // a parameter without a name
 	text = longModule.ReplaceAllString(text, "$1")
 	for _, m := range append(modules, "main", t.in.Pkg.Name) {
 		text = regexp.MustCompile(`(^|[^\w.])`+regexp.QuoteMeta(m)+`\.`).ReplaceAllString(text, "$1")
 	}
 	text = strings.NewReplacer("!void", "!", "?void", "?").Replace(text)
-	text = reference.ReplaceAllStringFunc(text, func(s string) string {
+	text = oldPointer.ReplaceAllStringFunc(text, func(s string) string {
 		return map[string]string{"byteptr": "&u8", "charptr": "&char"}[s]
 	})
+	text = anonymous.ReplaceAllString(text, "struct")
+	text = variadic.ReplaceAllString(text, "$1[]") // what the function has is a list
+	text = mutable.ReplaceAllString(text, "${1}mut $2")
 	depth := 1
 	if strings.HasPrefix(text, "fn ") { // its own parameters keep their names
 		depth = 2
-		text = mutable.ReplaceAllString(text, "$1$2 &")
 	}
 	return nameless(text, depth)
 }
