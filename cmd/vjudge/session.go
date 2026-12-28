@@ -40,14 +40,20 @@ const (
 
 // limits are how long answers can take. People take 0.1 seconds for instantly, which is
 // what hovers and completions have to be, and lose the thread of what they do after 1 second.
-// The answers about all of a file or of the project have that.
-func limit(method string) time.Duration {
-	switch method {
+// The answers about all of a file or of the project have that. For the references to a name
+// that is in a great many files, up to 7000 of them, these are read and checked again each
+// time, because their trees would take too much memory.
+func limit(kind string) time.Duration {
+	switch kind {
 	case "textDocument/hover", "textDocument/definition", "textDocument/typeDefinition", "textDocument/documentHighlight", "textDocument/prepareRename", "textDocument/completion":
 		return 100 * time.Millisecond
+	case manyReferences:
+		return 3 * time.Second
 	}
 	return time.Second
 }
+
+const manyReferences = "textDocument/references to a name of many files"
 
 type asker struct {
 	c     *corpus
@@ -111,10 +117,10 @@ func session(c *corpus, r *report) error {
 	if err := s.growth(c.files[:min(len(c.files), filesAtOnce)]); err != nil {
 		return nil
 	}
-	for _, method := range slices.Sorted(maps.Keys(s.slow)) {
-		for i, x := range s.slow[method] {
+	for _, kind := range slices.Sorted(maps.Keys(s.slow)) {
+		for i, x := range s.slow[kind] {
 			if i < 3 {
-				fmt.Printf("slowest %s: %v at %s\n", method, x.took.Round(time.Microsecond), x.place)
+				fmt.Printf("slowest %s: %v at %s\n", kind, x.took.Round(time.Microsecond), x.place)
 			}
 		}
 	}
@@ -265,15 +271,15 @@ func (s *asker) again() error {
 	all := s.e.slowest
 	s.e.slowest = map[string][]*asked{}
 	s.e.mu.Unlock()
-	for method, list := range all {
+	for kind, list := range all {
 		for _, q := range list {
 			took := q.took
-			switch method {
+			switch kind {
 			case "textDocument/documentSymbol", "textDocument/semanticTokens/full", "initialize": // which the server keeps, and were alone
 			default:
 				took = time.Hour
-				for i := 0; i < 3 && took > limit(method)/2; i++ {
-					q := s.e.ask(method, q.params)
+				for i := 0; i < 3 && took > limit(kind)/2; i++ {
+					q := s.e.ask(q.method, q.params)
 					if err := s.e.wait(q); err != nil {
 						return err
 					}
@@ -281,13 +287,13 @@ func (s *asker) again() error {
 				}
 			}
 			x := slow{q.place(s.c), took}
-			if took > limit(method) {
-				s.r.bad("slow "+method, x.place, "%v", took)
+			if took > limit(kind) {
+				s.r.bad("slow "+kind, x.place, "%v", took)
 			}
-			s.slow[method] = append(s.slow[method], x)
+			s.slow[kind] = append(s.slow[kind], x)
 		}
-		slices.SortFunc(s.slow[method], func(a, b slow) int { return cmp.Compare(b.took, a.took) })
-		s.slow[method] = s.slow[method][:min(len(s.slow[method]), slowOnes)]
+		slices.SortFunc(s.slow[kind], func(a, b slow) int { return cmp.Compare(b.took, a.took) })
+		s.slow[kind] = s.slow[kind][:min(len(s.slow[kind]), slowOnes)]
 	}
 	s.e.mu.Lock()
 	s.e.slowest = map[string][]*asked{}
@@ -367,11 +373,16 @@ func (s *asker) names(a *answers, path string, list []syntax.Span) error {
 		ask("textDocument/documentHighlight", here, func(*asked) any { return a.highlights(path, off) })
 		ask("textDocument/prepareRename", here, func(*asked) any { return a.renameable(path, off) })
 		ask("textDocument/completion", params(name.End(), ""), func(q *asked) any { return a.completion(path, name.End(), listNumber(q.result)) })
-		if !s.few(o, word, name) {
+		files := s.having(word)
+		if !few(o, files, name) {
 			s.r.skip("references to a name of many files, away from its declaration", 1)
 			continue
 		}
-		ask("textDocument/references", params(off, `,"context":{"includeDeclaration":true}`), func(q *asked) any {
+		kind := "textDocument/references"
+		if files > ide.Many {
+			kind = manyReferences
+		}
+		all = append(all, question{s.e.askAs(kind, "textDocument/references", params(off, `,"context":{"includeDeclaration":true}`)), func(q *asked) any {
 			find := func() any {
 				var list []ide.Location
 				for _, x := range ide.References(context.Background(), a.snap, s.roots, path, off) {
@@ -386,7 +397,7 @@ func (s *asker) names(a *answers, path string, list []syntax.Span) error {
 			// They are the same from every place that names the same thing.
 			once, _ := a.uses.LoadOrStore(o, sync.OnceValue(find))
 			return once.(func() any)()
-		})
+		}})
 	}
 	for _, q := range all {
 		if err := s.e.wait(q.asked); err != nil {
@@ -409,21 +420,26 @@ func object(s *cache.Snapshot, path string, off int) *sema.Object {
 	return nil
 }
 
-// few reports whether to ask for the references at a place.
-func (s *asker) few(o *sema.Object, word string, at syntax.Span) bool {
-	if o == nil || o.Span == at {
+// having returns in how many files a word is.
+func (s *asker) having(word string) int {
+	n, ok := s.files.Load(word)
+	if !ok {
+		n = len(s.base.Naming(context.Background(), s.roots, nil, word))
+		s.files.Store(word, n)
+	}
+	return n.(int)
+}
+
+// few reports whether to ask for the references to o at a place where its name is.
+func few(o *sema.Object, files int, at syntax.Span) bool {
+	if o == nil || o.Span == at || files <= fewFiles {
 		return true
 	}
 	switch o.Kind {
 	case sema.VarObj, sema.ParamObj, sema.TypeParamObj, sema.ModuleObj: // only its file has them
 		return true
 	}
-	n, ok := s.files.Load(word)
-	if !ok {
-		n = len(s.base.Naming(context.Background(), s.roots, nil, word))
-		s.files.Store(word, n)
-	}
-	return n.(int) <= fewFiles
+	return false
 }
 
 // point checks that an answer points at whole names, and at the name that was asked about

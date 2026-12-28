@@ -40,7 +40,7 @@ type editor struct {
 	shown   map[string][]lsp.PublishDiagnosticsParams // by URI, since it was opened
 	newest  int                                       // the last request of those answered
 	heard   time.Time                                 // when the last answer came
-	slowest map[string][]*asked                       // by method
+	slowest map[string][]*asked                       // by kind
 
 	after string // what was done to the text, for the report
 }
@@ -48,6 +48,7 @@ type editor struct {
 // asked is a request.
 type asked struct {
 	id     int
+	kind   string // the method, or more than that if it is about how long it takes
 	method string
 	params json.RawMessage
 	sent   time.Time
@@ -177,7 +178,11 @@ func (e *editor) tell(method string, params any) {
 }
 
 func (e *editor) ask(method string, params json.RawMessage) *asked {
-	q := &asked{method: method, params: params, done: make(chan struct{})}
+	return e.askAs(method, method, params)
+}
+
+func (e *editor) askAs(kind, method string, params json.RawMessage) *asked {
+	q := &asked{kind: kind, method: method, params: params, done: make(chan struct{})}
 	e.writing.Lock()
 	defer e.writing.Unlock()
 	e.mu.Lock()
@@ -310,15 +315,20 @@ func (e *editor) answered(id int, now time.Time, result json.RawMessage, err *ls
 	}
 	e.heard = now
 	q.took = now.Sub(from)
-	if list := e.slowest[q.method]; err == nil && (len(list) < slowOnes || list[slowOnes-1].took < q.took) {
+	if list := e.slowest[q.kind]; err == nil && (len(list) < slowOnes || list[slowOnes-1].took < q.took || q.took > limit(q.kind)) {
 		list = append(list, q)
 		slices.SortFunc(list, func(a, b *asked) int { return int(b.took - a.took) })
-		e.slowest[q.method] = list[:min(len(list), slowOnes)]
+		n := min(len(list), slowOnes)
+		for n < len(list) && list[n].took > limit(q.kind) {
+			n++
+		}
+		e.slowest[q.kind] = list[:n]
 	}
 	close(q.done)
 }
 
-// slowOnes is how many of the slowest answers of each kind are kept.
+// slowOnes is how many of the slowest answers of each kind are kept, besides all those that
+// took too long.
 const slowOnes = 5
 
 // told deals with what the server says by itself.
