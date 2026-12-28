@@ -28,6 +28,7 @@ type question struct {
 	off int         // the name
 	at  syntax.Span // the same, with what it is a field of
 	put int         // where to ask in a statement of its own, 0 to do it in the place of the name
+	use using       // the function to do it in, after all the code of the file
 	// hear gets the type, "" if V tells nothing, and the place of the name in the file with
 	// the error.
 	hear func(says string, in *typesOf, off int)
@@ -200,6 +201,12 @@ func ask(c *corpus, root string, p program, left []question) error {
 				why = out[max(0, len(out)-400):]
 			}
 			fmt.Printf("%s %s tells nothing about %d names: %.1500s\n", p.path, p.flags, len(m.now), why)
+			if m.late { // nor will it for the others
+				for _, q := range left {
+					q.hear("", q.of, q.off)
+				}
+				left = nil
+			}
 		}
 		for i, q := range m.now {
 			if again && !stops[i] {
@@ -252,14 +259,18 @@ func mistakes(c *corpus, list []question) (*mistake, error) {
 				m.later = append(m.later, q)
 				continue
 			}
-			x, line := q.at.Text(src), ""
+			x, line, end, name := q.at.Text(src), "", "", q.off-q.at.Pos()
 			if q.put > 0 {
-				line = "\n"
+				line, end = "\n", "\n"
+			}
+			if q.use.code != "" {
+				x, name = q.use.code, q.use.name
+				line, end = fmt.Sprintf("\nfn judge__use_%d(%s) {\n", len(m.now), q.use.takes), "\n}\n"
 			}
 			fmt.Fprintf(&fns, "fn judge__%d[T](x T, y Judge__%d) T { return x }\n", len(m.now), from)
 			fmt.Fprintf(&b, "%s%sjudge__%d(", src[at:span.Pos()], line, len(m.now))
-			m.places = append(m.places, b.Len()+q.off-q.at.Pos())
-			fmt.Fprintf(&b, "%s, %s)%s", x, x, line)
+			m.places = append(m.places, b.Len()+name)
+			fmt.Fprintf(&b, "%s, %s)%s", x, x, end)
 			at = span.End()
 			m.now = append(m.now, q)
 		}

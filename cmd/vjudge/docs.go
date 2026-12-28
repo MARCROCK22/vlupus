@@ -17,6 +17,7 @@ func (t *typesOf) docs() {
 		t.r.skip("documentation: v doc does not read the file", 1)
 		return
 	}
+	seen := map[int]bool{}
 	for line := range strings.Lines(string(out)) {
 		at, text, _ := strings.Cut(strings.TrimSuffix(line, "\n"), "\t")
 		off, err := strconv.Atoi(at)
@@ -24,6 +25,11 @@ func (t *typesOf) docs() {
 			t.r.skip("documentation: v doc says something else", 1)
 			return
 		}
+		if seen[off] {
+			t.r.skip("documentation: a method that V writes for an enum", 1)
+			continue
+		}
+		seen[off] = true
 		name, one := declaredAt(t.f.Unit().File.PathTo(off))
 		if name == nil {
 			t.r.skip("documentation: a declaration that vlupus reads in another way", 1)
@@ -43,7 +49,11 @@ func (t *typesOf) docs() {
 			t.r.ok("no documentation", 1)
 		case ours == v:
 			t.r.ok("documentation", 1)
-		case v == "" && (strings.Contains(src, "/*"+ours) || strings.Contains(src, "/* "+ours)):
+		case markdown(v) != "" && ours == v+"\n```":
+			t.r.ok("documentation, with the end that its code lacks", 1)
+		case v == "" && noted(src, name.End(), ours):
+			t.r.skip("documentation: a comment beside a declaration, which v doc leaves out", 1)
+		case v == "" && block(src[:off]):
 			t.r.skip("documentation: a comment with /* */, which v doc leaves out", 1)
 		default:
 			group := "documentation: another"
@@ -54,6 +64,24 @@ func (t *typesOf) docs() {
 			}
 			t.r.bad(group, place(t.c, t.path, t.f.Lines(), name.Pos()), "%.200q, V says %.200q", ours, v)
 		}
+	}
+}
+
+// noted tells if text is the comment that ends the line of a declaration.
+func noted(src string, end int, text string) bool {
+	line, _, _ := strings.Cut(src[end:], "\n")
+	return !strings.Contains(text, "\n") && strings.HasSuffix(strings.TrimSpace(line), "// "+text)
+}
+
+// block tells if a comment with /* */ is what is above a declaration, or above its attributes.
+func block(src string) bool {
+	for {
+		src = strings.TrimSpace(src)
+		at := strings.LastIndexByte(src, '\n') + 1
+		if !strings.HasPrefix(src[at:], "@[") {
+			return strings.HasSuffix(src, "*/")
+		}
+		src = src[:at]
 	}
 }
 

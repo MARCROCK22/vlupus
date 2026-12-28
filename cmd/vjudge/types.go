@@ -180,6 +180,20 @@ func (t *typesOf) judge(list []answer) {
 				best = got
 			}
 		}
+		if how, ok := useOf(t.objectAt(u)); ok && best.state == none && ours != "" {
+			src := t.f.Unit().File.Src
+			t.ask(question{t, a.off, syntax.Span{}, len(src), how, func(says string, in *typesOf, off int) {
+				got, alone := numberOf(ours, says), ours
+				if says != "" && kind != "enum value" {
+					got, alone = in.alone(a, off, says)
+				}
+				if alone != ours {
+					got = verdict{wrong, kind + ": another in a use", ours + ", and in a use " + alone}
+				}
+				t.tell(a, kind, ours, ", by an error in a use", got)
+			}})
+			continue
+		}
 		if ours == "" || best.state != none && best.state != wrong || kind != "variable" && kind != "field" {
 			t.tell(a, kind, ours, how, best)
 			continue
@@ -195,7 +209,7 @@ func (t *typesOf) judge(list []answer) {
 			t.tell(a, kind, ours, how, best)
 			continue
 		}
-		t.ask(question{t, a.off, at, put, func(says string, in *typesOf, off int) {
+		t.ask(question{t, a.off, at, put, using{}, func(says string, in *typesOf, off int) {
 			if says == "" {
 				t.tell(a, kind, ours, how, best)
 				return
@@ -218,6 +232,14 @@ func (t *typesOf) judge(list []answer) {
 			}
 		}})
 	}
+}
+
+// objectAt returns what u declares, nil if it only uses it.
+func (t *typesOf) objectAt(u *sema.Use) *sema.Object {
+	if u == nil || !u.Def {
+		return nil
+	}
+	return u.Obj
 }
 
 // alone judges the name at off as V has it in the file of t, which is one with errors made
@@ -447,7 +469,11 @@ func (t *typesOf) depends(o *sema.Object, depth int) (found bool) {
 		return false
 	}
 	var from syntax.Node
-	path := o.Unit.File.PathTo(int(o.Span.P))
+	at := int(o.Span.P)
+	if o.Magic && o.Node != nil {
+		at = o.Node.Pos()
+	}
+	path := o.Unit.File.PathTo(at)
 	for i := len(path) - 1; i >= 0 && from == nil; i-- {
 		switch n := path[i].(type) {
 		case *syntax.ForIn:
@@ -457,6 +483,10 @@ func (t *typesOf) depends(o *sema.Object, depth int) (found bool) {
 			from = n.X
 		case *syntax.Guard, *syntax.DefineStmt, *syntax.Param:
 			from = n
+		case *syntax.Selector:
+			if o.Magic { // the list whose method gives `it`
+				from = n.X
+			}
 		case *syntax.Block:
 			return false
 		}
@@ -464,7 +494,7 @@ func (t *typesOf) depends(o *sema.Object, depth int) (found bool) {
 	if from == nil {
 		return false
 	}
-	params := t.in.TypeParamsAt(int(o.Span.P))
+	params := t.in.TypeParamsAt(at)
 	syntax.Walk(from, func(n syntax.Node) bool {
 		switch n := n.(type) {
 		case *syntax.ComptimeCall, *syntax.ComptimeSelector:
