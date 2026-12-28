@@ -70,6 +70,25 @@ func TestPrograms(t *testing.T) {
 	}
 }
 
+// TestUnused checks which variables are said to be unused. V does not tell it in its tests,
+// nor when what is wrong is the value.
+func TestUnused(t *testing.T) {
+	dir := vtest.Write(t, "-- a.v --\nfn f() {\n\tx := 1\n\ty := nothing\n\ta, b := nothing\n\tfor v in nothing {\n\t}\n\tfor w in [1] {\n\t}\n}\n"+
+		"-- a_test.v --\nfn test_f() {\n\tx := 1\n}\n")
+	s := cache.New(vtest.Config())
+	for name, want := range map[string]string{"a.v": "`x` `w`", "a_test.v": ""} {
+		var got []string
+		for _, d := range s.Check(filepath.Join(dir, name)).Diags() {
+			if v, ok := strings.CutPrefix(d.Msg, "unused variable "); ok {
+				got = append(got, v)
+			}
+		}
+		if got := strings.Join(got, " "); got != want {
+			t.Errorf("%s: %q is unused, want %q", name, got, want)
+		}
+	}
+}
+
 // TestBuild checks where a test says that it is only for some platforms: V goes by the last
 // line that begins with the words. Nothing is reported about code that is not built here.
 func TestBuild(t *testing.T) {

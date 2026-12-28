@@ -225,6 +225,7 @@ func (c *checker) push(x *syntax.Binary, lt Type, arr *Array) {
 
 func (c *checker) define(s *syntax.DefineStmt) {
 	types := make([]Type, len(s.Vars))
+	told := c.told()
 	switch {
 	case len(s.Rhs) == len(s.Vars):
 		for i, r := range s.Rhs {
@@ -256,6 +257,7 @@ func (c *checker) define(s *syntax.DefineStmt) {
 		}
 		c.errorf(s, "count", "assignment mismatch: "+count(len(s.Vars), "variable")+" but "+count(len(s.Rhs), "value"))
 	}
+	failed := c.told() > told // that the variable is not used may follow from it
 	for i, v := range s.Vars {
 		name := Plain(v.Name.Name)
 		if name == "_" {
@@ -266,6 +268,7 @@ func (c *checker) define(s *syntax.DefineStmt) {
 		}
 		o := c.bind(v.Name, VarObj, settle(types[i]), v.Mut || s.Vars[0].Mut || v.Kind == syntax.KwStatic || v.Kind == syntax.KwShared || v.Kind == syntax.KwAtomic)
 		o.Node = v
+		o.used = failed
 	}
 }
 
@@ -524,6 +527,7 @@ func (c *checker) forIn(s *syntax.ForIn) {
 	sc := c.open(s)
 	sc.loop = true
 	defer c.close(sc)
+	failed := false // about what it iterates over
 	bind := func(i int, t Type) {
 		if i >= len(s.Vars) {
 			return
@@ -539,9 +543,7 @@ func (c *checker) forIn(s *syntax.ForIn) {
 		o := c.bind(v.Name, VarObj, settle(t), v.Mut)
 		o.Node = v
 		o.ref = v.Mut
-		if len(s.Vars) > 1 && i == 0 {
-			o.used = true
-		}
+		o.used = failed || len(s.Vars) > 1 && i == 0
 	}
 	// value declares the variable for the elements, which are references when
 	// the list is one.
@@ -563,7 +565,9 @@ func (c *checker) forIn(s *syntax.ForIn) {
 		c.comptimeFor(s, bind)
 		return
 	}
+	told := c.told()
 	t := c.value(s.X, nil)
+	failed = c.told() > told
 	var key, val Type // nil when it is not known what is iterated over
 	byRef := false
 	if _, isRange := s.X.(*syntax.Range); isRange {

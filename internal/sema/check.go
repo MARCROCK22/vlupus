@@ -175,6 +175,14 @@ func (c *checker) report(n syntax.Node, sev Severity, code, msg string) {
 	c.info.diags = append(c.info.diags, Diag{Span: syntax.Span{P: int32(n.Pos()), E: int32(n.End())}, Severity: sev, Code: code, Msg: msg})
 }
 
+// told returns how many things have been reported.
+func (c *checker) told() int {
+	if c.info == nil {
+		return 0
+	}
+	return len(c.info.diags)
+}
+
 // soft marks what f reports as something that may just follow from a syntax error
 // anywhere in the file.
 func (c *checker) soft(f func()) {
@@ -549,7 +557,7 @@ func (c *checker) close(s *Scope) {
 
 func (c *checker) unused(s *Scope) {
 	for _, o := range s.Vars {
-		if o.Kind == VarObj && !o.used && !o.Magic && o.Name[0] != '_' {
+		if o.Kind == VarObj && !o.used && !o.Magic && o.Name[0] != '_' && !project.IsTest(filepath.Base(c.unit.Path)) {
 			c.soft(func() { c.report(o.Span, Warning, "unused-variable", "unused variable `"+o.Name+"`") })
 		}
 	}
