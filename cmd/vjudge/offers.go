@@ -24,8 +24,8 @@ import (
 )
 
 // complete-offers takes what is offered at places of the code of V, writes a line that uses
-// each thing there, and lets V tell whether it exists. Next to them is one that uses
-// something that does not: if V says nothing about it, it does not check that place.
+// each thing there, and lets V tell whether it exists. After them come others that use
+// something that does not: if V says nothing about them, it does not check the place.
 func init() {
 	tracks["complete-offers"] = func(c *corpus, r *report) error {
 		base := cache.New(project.Detect(c.root))
@@ -82,15 +82,15 @@ func most(times map[string]int) {
 
 const (
 	programsOf  = 3  // one of this many files that are programs
+	importsOf   = 3  // one of this many programs gets other imports
 	placesOf    = 5  // in each file
 	receiversOf = 25 // in each file
-	afterDot    = "after a dot"
-	none        = "vjudge_none"
-	noneType    = "VjudgeNone"
-	letters     = "abcdefghijklmnopqrstuvwxyz_ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-	linux       = "$if linux { %s } // vjudge %d" // V goes on after an error in one of these
-	imported    = "%s // vjudge %d"
-	importsOf   = 3 // one of this many programs gets other imports
+
+	afterDot = "after a dot"
+	value    = "_ = %s"
+	inBlock  = "if true { %s } // vjudge %d"
+	imported = "%s // vjudge %d"
+	letters  = "abcdefghijklmnopqrstuvwxyz_ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 )
 
 type offers struct {
@@ -103,22 +103,24 @@ type offers struct {
 	asked, offered time.Duration
 }
 
-// probe is a line that uses one thing. form is how, with %s for the name.
+// probe is a line that uses one thing.
 type probe struct {
 	what, path, where string
-	form, name        string
-	// The same with a name that does not exist, and another one after all those of the
-	// place: V has to say something about both.
-	none, end *probe
-	says      []string
+	at                int
+	form, name        string // how it is used, with %s for the name
+	wrap              string // the line, with %s for that and %d for its number
+	none              *probe // V has to complain about this one, which comes later
+	alone             bool   // and then no error is right
+	says              []string
 }
 
 // written is a program with the lines that V has to check.
 type written struct {
 	o      *offers
-	files  map[string]string // with what they have now
+	files  map[string]string // as they are
 	probes []*probe
-	seen   map[string]bool   // what does not need another line, by the form and the name
+	nones  []*probe
+	seen   map[string]bool   // what does not need another line
 	none   map[string]*probe // by the place and the form
 }
 
@@ -142,9 +144,8 @@ func (o *offers) program(p program, root string) {
 			continue
 		}
 		write := func(w *written, f func(*asker)) {
-			a := &asker{w: w, path: path, src: string(src), s: s, file: in.Unit.File, lines: map[int][]string{}, ends: map[int]end{}}
-			f(a)
-			w.files[path] = a.text()
+			w.files[path] = string(src)
+			f(&asker{w: w, path: path, s: s, file: in.Unit.File})
 		}
 		write(uses, (*asker).places)
 		if i == 0 && o.c.hash(path)/o.c.parts/programsOf%importsOf == 0 {
@@ -162,41 +163,13 @@ func (o *offers) program(p program, root string) {
 	}
 }
 
-// asker writes the lines of a file.
+// asker chooses the lines of a file.
 type asker struct {
-	w     *written
-	path  string
-	src   string
-	s     *cache.Snapshot
-	file  *syntax.File
-	lines map[int][]string // by where they go
-	ends  map[int]end      // the last one of each place
-	at    int
-}
-
-type end struct {
-	*probe
-	wrap string
-}
-
-// line is that of a probe, which has a number to find it.
-func (w *written) line(p *probe, wrap string) string {
-	w.probes = append(w.probes, p)
-	return fmt.Sprintf(wrap, fmt.Sprintf(p.form, p.name), len(w.probes)-1)
-}
-
-func (f *asker) text() string {
-	var b strings.Builder
-	from := 0
-	for _, at := range slices.Sorted(maps.Keys(f.lines)) {
-		b.WriteString(f.src[from:at])
-		b.WriteString("\n" + strings.Join(f.lines[at], "\n") + "\n")
-		if e, ok := f.ends[at]; ok {
-			b.WriteString(f.w.line(e.probe, e.wrap) + "\n")
-		}
-		from = at
-	}
-	return b.String() + f.src[from:]
+	w    *written
+	path string
+	s    *cache.Snapshot
+	file *syntax.File
+	at   int
 }
 
 // ask completes at the ¦ of code that is written at the place.
@@ -229,40 +202,38 @@ func (f *asker) all(code string) (out []ide.Choice) {
 	return out
 }
 
-// use adds a line for something that is offered, and one for something that is not.
+// use adds a line for something that is offered.
 func (f *asker) use(what, form, name, wrap string) {
 	where := place(f.w.o.c, f.path, f.s.File(f.path).Lines(), f.at)
 	seen := form + "\n" + name
 	if what == afterDot { // of a variable, which is another one elsewhere
 		seen += where
 	}
-	if !f.first(seen) {
-		return
+	if f.first(seen) {
+		p := f.probe(what, form, name, wrap)
+		p.none = f.nothing(form, name, wrap)
+		f.w.probes = append(f.w.probes, p)
 	}
-	add := func(name string) *probe {
-		p := &probe{what: what, path: f.path, where: where, form: form, name: name}
-		f.lines[f.at] = append(f.lines[f.at], f.w.line(p, wrap))
-		return p
-	}
-	fake := none
-	if name[0] >= 'A' && name[0] <= 'Z' {
-		fake = noneType
-	}
-	key := where + " " + fake + " " + form
-	if f.w.none[key] == nil {
-		f.w.none[key] = add(fake)
-	}
-	p := add(name)
-	p.none, p.end = f.w.none[key], f.last(form, fake, wrap)
 }
 
-// last returns the line that ends the place.
-func (f *asker) last(form, fake, wrap string) *probe {
-	if _, ok := f.ends[f.at]; !ok {
-		f.lines[f.at] = append(f.lines[f.at], "")
-		f.ends[f.at] = end{&probe{path: f.path, form: form, name: fake}, wrap}
+func (f *asker) probe(what, form, name, wrap string) *probe {
+	return &probe{what: what, path: f.path, where: place(f.w.o.c, f.path, f.s.File(f.path).Lines(), f.at), at: f.at, form: form, name: name, wrap: wrap}
+}
+
+// nothing uses like name something that does not exist. There is one for each form.
+func (f *asker) nothing(form, name, wrap string) *probe {
+	fake := "vjudge_none%d"
+	if name != "" && name[0] >= 'A' && name[0] <= 'Z' && form != value {
+		fake = "VjudgeNone%d"
 	}
-	return f.ends[f.at].probe
+	key := fmt.Sprint(f.path, f.at, fake, form)
+	p := f.w.none[key]
+	if p == nil {
+		p = f.probe("", form, fmt.Sprintf(fake, len(f.w.nones)), wrap)
+		f.w.none[key] = p
+		f.w.nones = append(f.w.nones, p)
+	}
+	return p
 }
 
 // inserted is the name that is written for an item.
@@ -277,11 +248,11 @@ func (f *asker) member(what, x string, it ide.Choice) {
 	name := inserted(it)
 	switch it.Kind {
 	case ide.KindField, ide.KindVariable, ide.KindConstant, ide.KindEnumMember:
-		f.use(what, "_ = "+x+"%s", name, linux)
+		f.use(what, "_ = "+x+"%s", name, inBlock)
 	case ide.KindMethod, ide.KindFunction:
-		f.use(what, x+"%s()", name, linux)
+		f.use(what, x+"%s()", name, inBlock)
 	case ide.KindStruct, ide.KindInterface, ide.KindEnum, ide.KindType:
-		f.use(what, "_ = sizeof("+x+"%s)", name, linux)
+		f.use(what, "_ = sizeof("+x+"%s)", name, inBlock)
 	case ide.KindModule:
 		if f.first("module " + name) {
 			f.w.o.r.skip("a module as a name", 1)
@@ -366,7 +337,7 @@ func (f *asker) places() {
 		if i == 0 {
 			for _, it := range f.all("mut vjudge := []¦{}") {
 				if it.Kind != ide.KindModule && it.Kind != ide.KindKeyword && len(it.Edits) == 0 {
-					f.use("a type", "_ = []%s{}", inserted(it), linux)
+					f.use("a type", "_ = []%s{}", inserted(it), inBlock)
 				}
 			}
 		}
@@ -411,7 +382,7 @@ func (f *asker) literal(name string) {
 	}
 	for _, it := range f.all("_ = " + name + "{¦}") {
 		if it.Kind == ide.KindField {
-			f.use("a field in a literal", "_ = "+name+"{%s: unsafe { nil }}", inserted(it), linux)
+			f.use("a field in a literal", "_ = "+name+"{%s: unsafe { nil }}", inserted(it), inBlock)
 		}
 	}
 }
@@ -432,7 +403,7 @@ func (f *asker) enum(name string) {
 		return
 	}
 	for _, it := range f.all("_ = " + name + "." + value + " == .¦") {
-		f.use("a value without its enum", "_ = "+name+"."+value+" == .%s", inserted(it), linux)
+		f.use("a value without its enum", "_ = "+name+"."+value+" == .%s", inserted(it), inBlock)
 	}
 }
 
@@ -468,10 +439,9 @@ func (f *asker) adds() {
 					continue
 				}
 				added[name] = line
-				at := it.Edits[0].Span.Pos()
-				p := &probe{what: "an import that is added", path: f.path, where: f.w.o.c.rel(f.path), form: "import %s", name: path}
-				f.lines[at] = append(f.lines[at], strings.Replace(it.Edits[0].New, line, f.w.line(p, imported), 1))
-				p.end = f.last("%s()", none, linux)
+				p := f.probe("an import that is added", "import %s", path, strings.Replace(it.Edits[0].New, line, imported, 1))
+				p.at, p.none, p.alone = it.Edits[0].Span.Pos(), f.nothing(value, "", inBlock), true
+				f.w.probes = append(f.w.probes, p)
 			}
 			if it.Kind == ide.KindModule {
 				modules = append(modules, name)
@@ -520,35 +490,112 @@ func (f *asker) paths() {
 
 // judge lets V check the program, and compares what it says of the lines.
 func (w *written) judge(p program, root string) {
-	c, r := w.o.c, w.o.r
-	at := map[string]*probe{} // by file and line
-	mine := slices.DeleteFunc(slices.Clone(w.probes), func(x *probe) bool { return !slices.Contains(p.files, x.path) })
-	copied := func(path string) string { return filepath.Join(root, filepath.FromSlash(c.rel(path))) }
-	if len(mine) == 0 {
-		return
-	}
-	for _, path := range p.files {
-		text, ok := w.files[path]
-		if !ok {
-			continue
+	left := slices.DeleteFunc(slices.Clone(w.probes), func(x *probe) bool { return !slices.Contains(p.files, x.path) })
+	for round := 0; len(left) > 0; round++ {
+		answered := w.ask(p, root, left)
+		if !answered && len(p.input) > 1 { // one of them has the fault
+			for _, path := range p.files {
+				w.judge(program{[]string{path}, []string{path}}, root)
+			}
+			return
 		}
+		// V leaves a block at some faults. Without what it told already, it goes further.
+		var again []*probe
+		for _, x := range left {
+			if len(x.says)+len(x.none.says) > 0 {
+				w.o.verdict(x)
+			} else {
+				again = append(again, x)
+			}
+		}
+		if len(again) == len(left) || round == 9 {
+			w.o.r.skip("V says nothing of a name that does not exist there", len(again))
+			return
+		}
+		left = again
+	}
+}
+
+func (o *offers) verdict(x *probe) {
+	code := fmt.Sprintf(x.form, x.name)
+	for _, m := range x.says {
+		if x.alone || unknown.MatchString(m) || slices.ContainsFunc(x.none.says, func(n string) bool {
+			return m == strings.ReplaceAll(n, x.none.name, x.name)
+		}) {
+			o.r.bad("V does not know "+x.what, x.where, "%s: %s", code, m)
+			return
+		}
+	}
+	o.r.ok("V knows "+x.what, 1)
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	for _, m := range x.says {
+		o.said[quoted.ReplaceAllString(m, "`…`")]++
+	}
+}
+
+// ask writes the lines in a copy of V, checks the program there and keeps what V says. It
+// tells whether that is something about the lines.
+func (w *written) ask(p program, root string, probes []*probe) bool {
+	c := w.o.c
+	lines := map[string]map[int][]*probe{} // by file and place
+	add := func(x *probe) {
+		if lines[x.path] == nil {
+			lines[x.path] = map[int][]*probe{}
+		}
+		lines[x.path][x.at] = append(lines[x.path][x.at], x)
+	}
+	needed := map[*probe]bool{}
+	for _, x := range probes {
+		add(x)
+		needed[x.none] = true
+	}
+	var last []*probe
+	for _, x := range w.nones {
+		x.says = nil
+		if needed[x] && x.form == value { // V does not go further
+			last = append(last, x)
+		} else if needed[x] {
+			add(x)
+		}
+	}
+	for _, x := range last {
+		add(x)
+	}
+	var all []*probe
+	at := map[string]*probe{} // by file and line
+	copied := func(path string) string { return filepath.Join(root, filepath.FromSlash(c.rel(path))) }
+	for path, places := range lines {
+		src := w.files[path]
+		var b strings.Builder
+		from := 0
+		for _, i := range slices.Sorted(maps.Keys(places)) {
+			b.WriteString(src[from:i])
+			for _, x := range places[i] {
+				b.WriteString("\n" + fmt.Sprintf(x.wrap, fmt.Sprintf(x.form, x.name), len(all)))
+				all = append(all, x)
+			}
+			b.WriteString("\n")
+			from = i
+		}
+		b.WriteString(src[from:])
 		n := 0
-		for line := range strings.Lines(text) {
+		for line := range strings.Lines(b.String()) {
 			n++
-			if _, id, ok := strings.Cut(strings.TrimSuffix(line, "\n"), "// vjudge "); ok {
+			if _, id, ok := strings.Cut(strings.TrimSpace(line), " // vjudge "); ok {
 				if i, err := strconv.Atoi(id); err == nil {
-					at[fmt.Sprint(copied(path), ":", n)] = w.probes[i]
+					at[fmt.Sprint(copied(path), ":", n)] = all[i]
 				}
 			}
 		}
 		os.Remove(copied(path)) // it is the same file as that of the other copies
-		if err := os.WriteFile(copied(path), []byte(text), 0o644); err != nil {
-			r.bad("unwritable", c.rel(path), "%v", err)
+		if err := os.WriteFile(copied(path), []byte(b.String()), 0o644); err != nil {
+			w.o.r.bad("unwritable", c.rel(path), "%v", err)
 		}
 		defer func() {
 			os.Remove(copied(path))
 			if err := os.Link(path, copied(path)); err != nil {
-				r.bad("unwritable", c.rel(path), "%v", err)
+				w.o.r.bad("unwritable", c.rel(path), "%v", err)
 			}
 		}()
 	}
@@ -560,7 +607,7 @@ func (w *written) judge(p program, root string) {
 	cmd := exec.Command(filepath.Join(root, "v"), args...)
 	cmd.Dir = root
 	text, _ := cmd.CombinedOutput()
-	other, checked := "", false
+	other, answered := "", false
 	for line := range bytes.Lines(text) {
 		var e struct {
 			File, Severity, Message string
@@ -572,53 +619,27 @@ func (w *written) judge(p program, root string) {
 		if !filepath.IsAbs(e.File) {
 			e.File = filepath.Join(root, e.File)
 		}
-		if p := at[fmt.Sprint(e.File, ":", e.Line)]; p != nil {
-			p.says = append(p.says, e.Message)
-			checked = true
+		if x := at[fmt.Sprint(e.File, ":", e.Line)]; x != nil {
+			x.says = append(x.says, e.Message)
+			answered = true
 		} else if other == "" {
 			other = e.Message
 		}
 	}
-	// One of them has the fault, or V changed the names that several have, and the places.
-	if len(p.input) > 1 && (!checked || bytes.Contains(text, []byte("vbatch"))) {
-		for _, x := range mine {
+	// V changed the names that several files declare, and the places.
+	if len(p.input) > 1 && bytes.Contains(text, []byte("vbatch")) {
+		for _, x := range all {
 			x.says = nil
 		}
-		for _, path := range p.files {
-			w.judge(program{[]string{path}, []string{path}}, root)
-		}
-		return
+		answered = false
 	}
 	w.o.mu.Lock()
 	defer w.o.mu.Unlock()
 	w.o.asked += time.Since(start)
-	if !checked {
-		w.o.stops[quoted.ReplaceAllString(other, "`…`")]++
+	if !answered {
+		w.o.stops[quoted.ReplaceAllString(cmp.Or(other, "nothing"), "`…`")]++
 	}
-	for _, x := range mine {
-		if x.end == nil { // it does not exist
-			continue
-		}
-		code := fmt.Sprintf(x.form, x.name)
-		if x.none != nil && len(x.none.says) == 0 || len(x.end.says) == 0 {
-			r.skip("V does not check the place", 1)
-			continue
-		}
-		bad := ""
-		for _, m := range x.says {
-			if x.none == nil || unknown.MatchString(m) || slices.ContainsFunc(x.none.says, func(n string) bool {
-				return m == strings.NewReplacer(none, x.name, noneType, x.name).Replace(n)
-			}) {
-				bad = m
-			}
-			w.o.said[quoted.ReplaceAllString(m, "`…`")]++
-		}
-		if bad != "" {
-			r.bad("V does not know "+x.what, x.where, "%s: %s", code, bad)
-		} else {
-			r.ok("V knows "+x.what, 1)
-		}
-	}
+	return answered
 }
 
 var (
