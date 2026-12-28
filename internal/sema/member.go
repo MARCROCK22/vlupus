@@ -196,8 +196,7 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 		}
 		m, f := e.memberDepth(subst(in.variants[0], args), name, call, depth+1)
 		if fn, ok := m.Type.(*Fn); ok && name == "clone" && m.Obj != nil && m.Obj.Pkg == e.w.Builtin {
-			switch fn.Ret.(type) {
-			case *Array, *Map:
+			if _, isMap := fn.Ret.(*Map); isMap { // the clone of an array is not of the alias
 				m.Type = &Fn{Ret: n}
 			}
 		}

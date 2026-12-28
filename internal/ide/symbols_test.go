@@ -578,6 +578,82 @@ fn (mut node Node) lend(points map[string]Point) {
 		d := c // &Point
 	}
 }
+
+type Rows = [][2]int
+type RowsRef = &Rows
+type Bytes = []u8
+
+struct Slot[T] {
+	v ?T
+}
+
+fn copies(o ?int, or_two ?int, any Any, bytes Bytes, slot Slot[?int], held map[string]?int) {
+	if o == none {
+		return
+	}
+	a := o // int
+	if or_two == none || any is int {
+		return
+	}
+	b := or_two // ?int
+	mut c := maybe() // ?string
+	assert c != none
+	d := c // ?string
+	e := bytes.clone() // []u8
+	f := slot.v or { return } // int
+	g := held['a'] or { none } // ?int
+	$for attr in Node.attributes { // VAttribute
+		$if attr is Point {
+			h := attr // VAttribute
+		}
+	}
+}
+
+fn lists(mut rows RowsRef, mut points &map[string]Point) {
+	shared a := &[1] // &[]int
+	rlock a {
+		for b in a { // int
+		}
+	}
+	for c in rows { // [2]int
+	}
+	for mut d in rows { // &[2]int
+	}
+	for _, e in (points) { // Point
+	}
+	$for part in 'a/b'.split('/') { // string
+		f := part.trim_space() // string
+	}
+}
+
+type Parse[T] = fn (string) !T
+
+interface Gettable[T] {
+	get() T
+}
+
+fn (s Slot[T]) get() T {
+	return s.v or { panic('') }
+}
+
+fn got[T](x Gettable[T]) T {
+	return x.get()
+}
+
+fn (s Slot[T]) called[T](parse Parse[T], x T) ! {
+	a := parse[T]('')! // T
+	b := s.get[T]() // T
+	c := 1 / x // T
+	d := conv[map[string]int{}]('') // map[string]int
+}
+
+fn accessed(o ?Point, p ?&int, pp &&Point) {
+	a := $zero(typeof(o).payload_type) // Point
+	b := $new(typeof(p).payload_type.pointee_type) // &int
+	c := $zero([]typeof(o).payload_type{}) // []Point
+	d := **pp // Point
+	e := got(Slot[string]{}) // string
+}
 `
 	src = strings.ReplaceAll(src, `\x60`, "`")
 	path := filepath.Join(vtest.Write(t, "-- main.v --\n"+src), "main.v")

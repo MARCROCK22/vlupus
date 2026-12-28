@@ -487,6 +487,15 @@ func (e *env) typeName(id *syntax.Ident, args []Type) Type {
 func (e *env) typeSelector(x *syntax.Selector, args []Type) Type {
 	id, ok := x.X.(*syntax.Ident)
 	if !ok || x.Sel.Name == "" {
+		if e.c != nil && ofTypeOf(x) {
+			e.c.mute++
+			t := e.c.expr(x, nil)
+			e.c.mute--
+			if v, ok := t.(*typeValue); ok {
+				return v.T
+			}
+			return nil
+		}
 		e.variant(x)
 		return nil
 	}

@@ -252,6 +252,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 		}
 		if len(generic) > 0 && p != nil {
 			unify(p.Type, at, infer)
+			c.implement(p.Type, at, infer)
 			pt = hint(p.Type)
 		}
 		pos++
@@ -280,6 +281,28 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 		ret = subst(ret, m)
 	}
 	return ret
+}
+
+// implement learns type arguments in m from what t has for the methods of the generic
+// interface that a parameter asks for.
+func (c *checker) implement(param, t Type, m map[string]Type) {
+	n, ok := param.(*Named)
+	if !ok || len(n.Args) == 0 || t == nil {
+		return
+	}
+	o := c.w.decl(c.pkg, n)
+	if o == nil || o.Kind != InterfaceObj {
+		return
+	}
+	if a, ok := deref(t).(*Named); !ok || c.w.decl(c.pkg, a) == o {
+		return
+	}
+	args := typeArgs(o.TypeParams(), n.Args)
+	for _, want := range c.w.info(o).methods {
+		if has, f := c.member(t, want.Name); f == present {
+			unify(subst(c.w.Signature(want), args), has.Type, m)
+		}
+	}
 }
 
 // anyArgument lists the functions of builtin that take a value of any type.

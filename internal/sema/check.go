@@ -73,6 +73,7 @@ type cast struct {
 	// late tells that the cast comes from a statement before, as in
 	// `if v !is T { return }`, not from the branch that the code is in.
 	late   bool
+	copied bool  // a copy has the type of the cast too, although it is late
 	opened bool  // an option that is not none
 	from   int32 // where it begins to hold
 }
