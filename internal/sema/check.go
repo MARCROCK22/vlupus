@@ -569,10 +569,68 @@ func (c *checker) close(s *Scope) {
 
 func (c *checker) unused(s *Scope) {
 	for _, o := range s.Vars {
-		if o.Kind == VarObj && !o.used && !o.Magic && o.Name[0] != '_' && !project.IsTest(filepath.Base(c.unit.Path)) {
+		if o.Kind == VarObj && !o.used && !o.Magic && o.Name[0] != '_' && !c.silent() && !project.IsTest(filepath.Base(c.unit.Path)) && !c.readByName(o, s) {
 			c.soft(func() { c.report(o.Span, Warning, "unused-variable", "unused variable `"+o.Name+"`") })
 		}
 	}
+}
+
+// readByName reports whether V takes the variable o of s for used because of another one: it
+// looks for the name in all of the function, or in the loop that it belongs to. It does not
+// look for variables outside of functions.
+func (c *checker) readByName(o *Object, s *Scope) bool {
+	where := make([]syntax.Stmt, 0, len(c.info.stmts))
+	for _, d := range c.info.stmts {
+		within := d.Pos() <= o.Span.Pos() && o.Span.End() <= d.End()
+		switch d := d.(type) {
+		case *syntax.FnDecl:
+			if within {
+				where = d.Body.Stmts
+			}
+		case *syntax.ConstDecl, *syntax.GlobalDecl, *syntax.StructDecl, *syntax.EnumDecl:
+			if within {
+				return true
+			}
+			continue
+		default: // of a script
+			where = append(where, d)
+			continue
+		}
+		if within {
+			break
+		}
+	}
+	found := false
+	var look func(n syntax.Node) bool
+	look = func(n syntax.Node) bool {
+		switch n := n.(type) {
+		case *syntax.Ident:
+			found = found || Plain(n.Name) == o.Name && (!s.loop || o.Span.End() < n.Pos() && n.End() <= s.Span.End())
+		case *syntax.Selector:
+			syntax.Walk(n.X, look)
+			return false
+		case *syntax.Arg:
+			syntax.Walk(n.X, look)
+			return false
+		case *syntax.Binding, *syntax.Param, *syntax.EnumVal:
+			return false
+		case *syntax.AssignStmt:
+			for _, l := range n.Lhs {
+				if _, ok := l.(*syntax.Ident); !ok || n.Op != syntax.Assign {
+					syntax.Walk(l, look)
+				}
+			}
+			for _, r := range n.Rhs {
+				syntax.Walk(r, look)
+			}
+			return false
+		}
+		return !found
+	}
+	for _, d := range where {
+		syntax.Walk(d, look)
+	}
+	return found
 }
 
 func (c *checker) declare(o *Object) *Object {

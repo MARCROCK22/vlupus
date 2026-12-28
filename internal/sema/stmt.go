@@ -570,7 +570,7 @@ func (c *checker) forIn(s *syntax.ForIn) {
 		o := c.bind(v.Name, VarObj, settle(t), v.Mut)
 		o.Node = v
 		o.ref = v.Mut
-		o.used = failed || len(s.Vars) > 1 && i == 0
+		o.used = failed || s.Comptime
 	}
 	// value declares the variable for the elements, which are references when
 	// the list is one.

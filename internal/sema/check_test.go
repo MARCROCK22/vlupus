@@ -71,12 +71,53 @@ func TestPrograms(t *testing.T) {
 }
 
 // TestUnused checks which variables are said to be unused. V does not tell it in its tests,
-// nor when what is wrong is the value.
+// outside of functions nor when what is wrong is the value. It goes by the name: one that is
+// read counts for all the variables of the function that have it, or of the loop.
 func TestUnused(t *testing.T) {
-	dir := vtest.Write(t, "-- a.v --\nfn f() {\n\tx := 1\n\ty := nothing\n\ta, b := nothing\n\tfor v in nothing {\n\t}\n\tfor w in [1] {\n\t}\n}\n"+
-		"-- a_test.v --\nfn test_f() {\n\tx := 1\n}\n")
+	dir := vtest.Write(t, `-- a.v --
+fn f() {
+	x := 1
+	y := nothing
+	a, b := nothing
+	for v in nothing {
+	}
+	for i, w in [1] {
+	}
+}
+-- names.v --
+const g = fn () {
+	x := 1
+}
+
+struct Ss {
+	e int
+}
+
+fn f() {
+	a := 1
+	_ = fn (a int) {
+		println(a)
+	}
+	b := 1
+	println(Ss{ e: 1 }.e)
+	h := fn () {
+		d := 1
+	}
+	h()
+	e := 1
+	for j in 0 .. 3 {
+		println(j)
+	}
+	for j in 0 .. 3 {
+	}
+}
+-- a_test.v --
+fn test_f() {
+	x := 1
+}
+`)
 	s := cache.New(vtest.Config())
-	for name, want := range map[string]string{"a.v": "`x` `w`", "a_test.v": ""} {
+	for name, want := range map[string]string{"a.v": "`x` `i` `w`", "names.v": "`b` `d` `e` `j`", "a_test.v": ""} {
 		var got []string
 		for _, d := range s.Check(filepath.Join(dir, name)).Diags() {
 			if v, ok := strings.CutPrefix(d.Msg, "unused variable "); ok {
