@@ -105,12 +105,12 @@ fn (p &Parser) judge_decl(mut out strings.Builder, id flat.NodeId) {
 			for child in p.a.children_of(node) {
 				field := p.a.node(child)
 				flags := field.generic_params()
-				kind := if (flags.len > 0 && flags[0].contains('e')) || field.typ_text() == '' {
+				what := if (flags.len > 0 && flags[0].contains('e')) || field.typ_text() == '' {
 					'embed'
 				} else {
 					'field'
 				}
-				p.judge_field(mut out, kind, child)
+				p.judge_field(mut out, what, child)
 			}
 		}
 		.interface_decl {
