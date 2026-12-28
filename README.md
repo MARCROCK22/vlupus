@@ -1,69 +1,49 @@
-<img src="assets/icon.svg" width="64" height="64" alt="">
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
+    <img src="assets/logo-light.svg" height="88" alt="vlupus">
+  </picture>
+</h1>
 
-# vlupus
+A fast language server for [V](https://vlang.io). It understands the code by itself, without
+running the compiler while you type.
 
-A language server for [V](https://vlang.io), written in Go and without dependencies. It
-analyzes the code by itself: the V compiler is only run to format, never while you type.
+<img src="editors/vscode/screenshot.png" width="860" alt="Errors in V code, and two quick fixes for a match that lacks a branch">
 
-## What it does
+- **Errors as you type**, in the open files and in those that depend on them
+- **Quick fixes** for imports, unhandled errors, `mut`, `match`, struct fields and more
+- **Completion** that adds the imports it needs, and signature help
+- **Navigation**: definitions, implementations, references and symbols
+- **Rename** across the project, refused if any name would change its meaning
+- **Formatting** with `v fmt`, semantic colors and, if you want them, inlay hints
 
-- Errors and warnings as you type, for the files that are open and those that depend on them
-- Completion, with imports added when needed, and signature help
-- Hover, go to definition, to type definition and to implementations
-- References, highlights and rename across the whole project
-- Quick fixes, listed below
-- Symbols of the file and of the project, folding and semantic colors
-- Types shown in the code (off by default)
-- Formatting, through `v fmt`
-
-When it cannot be certain of a type it says nothing, instead of guessing. An error it
-reports should always be one that V reports too, except in generic functions that nobody
-calls: V does not check those.
-
-Rename analyzes the program again with the changes made before it answers. It refuses if
-any name would mean something else, and tells you which places it left alone because it
-could not be certain about them, such as those in generic code, SQL or templates.
-
-### Quick fixes
-
-- Add a missing import or remove an unused one, and organize all the imports of a file
-- Handle an error or a missing value: with `!` or `?`, with an `or` block, or by letting
-  the function around return it as well
-- Declare with `mut` a variable, a parameter or a field, and pass it as `mut` in the calls
-- Add the branches that a `match` lacks, or the fields that a struct requires
-- Capture a variable in a closure, and swap `=` and `:=`
-
-Each one is tried before it is offered: the problem has to be gone, and no other may have
-come in its place. The only exception are the errors that a missing import or declaration
-was hiding.
+When it is not certain of something it says nothing. If it reports an error, V should too.
 
 ## Install
 
-Download it from the [releases](https://github.com/MARCROCK22/vlupus/releases), or build it
-with Go 1.27 or newer:
+You need [V](https://github.com/vlang/v#installing-v-from-source) installed.
+
+### VS Code
+
+Install [vlupus](https://marketplace.visualstudio.com/items?itemName=MARCROCK22.vlupus) from
+the Marketplace. The server comes with it.
+
+### Other editors
+
+Download the server from the [releases](https://github.com/MARCROCK22/vlupus/releases), or
+build it with Go 1.27 or newer:
 
     go install github.com/MARCROCK22/vlupus@latest
 
-V has to be installed. The server looks for it in the `vroot` option, then in the variables
-`VROOT`, `VEXE` and `VLS_V_COMMAND`, and then in the `PATH`. Inside a copy of the source code
-of V it uses that copy.
+With Nix, this repository is a flake:
 
-## Editors
-
-**VS Code**, with the official V extension:
-
-```json
-{
-  "v.vls.command": "/path/to/vlupus",
-  "v.vls.args": ["-inlay-hints"]
-}
-```
+    nix profile add github:MARCROCK22/vlupus
 
 **Neovim** 0.11 or newer:
 
 ```lua
 vim.lsp.config('vlupus', {
-  cmd = { '/path/to/vlupus' },
+  cmd = { 'vlupus' },
   filetypes = { 'v', 'vsh' },
   root_markers = { 'v.mod', '.git' },
 })
@@ -74,7 +54,7 @@ vim.lsp.enable('vlupus')
 
 ```toml
 [language-server.vlupus]
-command = "/path/to/vlupus"
+command = "vlupus"
 
 [[language]]
 name = "v"
@@ -83,7 +63,7 @@ language-servers = ["vlupus"]
 
 ## Options
 
-They go in the `initializationOptions` of the editor.
+Editors send them as `initializationOptions`. In VS Code they are in the settings.
 
 | Option | Default | Meaning |
 | --- | --- | --- |
@@ -91,7 +71,7 @@ They go in the `initializationOptions` of the editor.
 | `inlayHints` | `false` | Show the types of variables in the code |
 | `semanticTokens` | `true` | Color names by what they mean |
 
-`vlupus -help` lists the flags. `-log file` writes a log, useful to report a problem.
+V is looked for in `VROOT`, `VEXE`, `VLS_V_COMMAND` and the `PATH`, in that order.
 
 ## Limits
 
@@ -100,27 +80,9 @@ They go in the `initializationOptions` of the editor.
 - Renaming a field also changes its name in JSON and in the database, unless an attribute sets it.
 - Inside a generic function, what depends on `T` has no type.
 
-## Development
+## Contributing
 
-    go test ./...
-    VROOT=/path/to/v go test ./internal/ide
-    go run ./cmd/vcheck /path/to/v/examples
-
-The second command also tests every feature against the code of V itself, whole and damaged.
-The third prints what the server would report about code that V accepts, where there should be
-nothing.
-
-| Package | Role |
-| --- | --- |
-| `internal/syntax` | Lexer and parser, which always produce a tree |
-| `internal/project` | Where modules are and which files each target builds |
-| `internal/sema` | Names, types and errors |
-| `internal/cache` | Immutable snapshots of the project, analyzed on demand |
-| `internal/ide` | What each editor feature answers |
-| `internal/server`, `internal/lsp` | The protocol |
-
-[The diagnosis of vls and gopls](docs/research/2026-12-27-diagnostico-vls-y-gopls.md) (in
-Spanish) explains the reasons behind this design.
+[CONTRIBUTING.md](CONTRIBUTING.md) explains how the code is organized and tested.
 
 ## License
 

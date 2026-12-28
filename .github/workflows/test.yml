@@ -61,3 +61,37 @@ jobs:
           unzip -q "$RUNNER_TEMP/v.zip" -d "$RUNNER_TEMP"
           echo "VROOT=$RUNNER_TEMP/v" >> "$GITHUB_ENV"
       - run: go test ./internal/syntax ./internal/ide
+
+  nix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@v32
+      - run: nix flake check -L
+      - run: test "$(nix run . -- -version)" = "vlupus version ${GITHUB_SHA::7}"
+
+  extension:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: editors/vscode
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - run: bun install --frozen-lockfile
+      - run: bun run check
+      - run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} bun run test

@@ -49,3 +49,40 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes dist/*.zip dist/*.tar.gz dist/checksums.txt
+
+  extension:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write # The Marketplace trusts this workflow, so there is no token to keep.
+    defaults:
+      run:
+        working-directory: editors/vscode
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+          no-cache: true
+      - run: bun install --frozen-lockfile
+      - name: Package
+        run: |
+          VERSION=${GITHUB_REF_NAME#v} bun run package all
+          unzip -Z dist/vlupus-linux-x64.vsix extension/bin/vlupus | grep '^-rwx'
+      - name: Add to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" dist/*.vsix
+      - name: Publish on the Marketplace
+        run: bunx vsce publish --oidc --packagePath dist/*.vsix

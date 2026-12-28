@@ -1,0 +1,10 @@
+{
+  "name": "v.mod",
+  "scopeName": "source.v.mod",
+  "patterns": [
+    { "name": "comment.line.double-slash.v", "match": "//.*$" },
+    { "name": "entity.name.type.v", "match": "^\\s*Module\\b" },
+    { "name": "variable.other.property.v", "match": "\\b\\w+(?=\\s*:)" },
+    { "include": "source.v#string" }
+  ]
+}

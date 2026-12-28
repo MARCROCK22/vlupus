@@ -1,0 +1,264 @@
+{
+  "name": "V",
+  "scopeName": "source.v",
+  "fileTypes": ["v", "vsh", "vv"],
+  "patterns": [
+    { "name": "comment.line.shebang.v", "match": "\\A#!.*$" },
+    { "include": "#directive" },
+    { "include": "#code" }
+  ],
+  "repository": {
+    "code": {
+      "patterns": [
+        { "include": "#line-comment" },
+        { "include": "#expression" }
+      ]
+    },
+    "expression": {
+      "patterns": [
+        { "include": "#block-comment" },
+        { "include": "#attribute" },
+        { "include": "#lifetime" },
+        { "include": "#string" },
+        { "include": "#rune" },
+        { "include": "#number" },
+        { "include": "#import" },
+        { "include": "#sql" },
+        { "include": "#function" },
+        { "include": "#declaration" },
+        { "include": "#keyword" },
+        { "include": "#name" },
+        { "include": "#operator" }
+      ]
+    },
+    "line-comment": {
+      "name": "comment.line.double-slash.v",
+      "match": "//.*$"
+    },
+    "block-comment": {
+      "name": "comment.block.v",
+      "begin": "/\\*",
+      "end": "\\*/",
+      "patterns": [{ "include": "#inner-comment" }]
+    },
+    "inner-comment": {
+      "begin": "/\\*(?!/)",
+      "end": "\\*/",
+      "patterns": [{ "include": "#inner-comment" }]
+    },
+    "directive": {
+      "comment": "C code and flags: #include <x.h>. `#[` is an attribute or an index.",
+      "match": "^\\s*(#)(?!\\[)\\s*(\\w*)(.*)$",
+      "captures": {
+        "1": { "name": "keyword.control.directive.v" },
+        "2": { "name": "keyword.control.directive.v" },
+        "3": { "name": "string.unquoted.directive.v" }
+      }
+    },
+    "attribute": {
+      "name": "meta.attribute.v",
+      "begin": "@\\[",
+      "end": "\\]",
+      "beginCaptures": { "0": { "name": "punctuation.definition.attribute.v" } },
+      "endCaptures": { "0": { "name": "punctuation.definition.attribute.v" } },
+      "patterns": [
+        { "include": "#string" },
+        { "include": "#number" },
+        { "name": "keyword.control.conditional.v", "match": "\\bif\\b" },
+        { "name": "constant.language.v", "match": "(?<=:)\\s*(?:true|false)\\b" },
+        { "name": "entity.other.attribute-name.v", "match": "[A-Za-z_]\\w*" }
+      ]
+    },
+    "lifetime": {
+      "patterns": [
+        {
+          "comment": "&'a T",
+          "name": "storage.modifier.lifetime.v",
+          "match": "(?:(?<=&)|(?<=&mut ))'[A-Za-z_]\\w*(?=\\s+[A-Za-z_\\[&?])"
+        },
+        {
+          "comment": "name['a, T]",
+          "match": "(?<=\\w)\\[('[A-Za-z_]\\w*(?:\\s*,\\s*'?[A-Za-z_]\\w*)*)\\s*\\](?!')",
+          "captures": {
+            "1": {
+              "patterns": [
+                { "name": "storage.modifier.lifetime.v", "match": "'\\w+" },
+                { "include": "#name" }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "string": {
+      "patterns": [
+        {
+          "name": "string.quoted.single.raw.v",
+          "begin": "\\b(r)(')",
+          "end": "'",
+          "beginCaptures": { "1": { "name": "storage.type.string.v" } }
+        },
+        {
+          "name": "string.quoted.double.raw.v",
+          "begin": "\\b(r)(\")",
+          "end": "\"",
+          "beginCaptures": { "1": { "name": "storage.type.string.v" } }
+        },
+        {
+          "name": "string.quoted.single.v",
+          "begin": "(?:\\b(c|js))?(')",
+          "end": "'",
+          "beginCaptures": { "1": { "name": "storage.type.string.v" } },
+          "patterns": [{ "include": "#string-content" }]
+        },
+        {
+          "name": "string.quoted.double.v",
+          "begin": "(?:\\b(c|js))?(\")",
+          "end": "\"",
+          "beginCaptures": { "1": { "name": "storage.type.string.v" } },
+          "patterns": [{ "include": "#string-content" }]
+        }
+      ]
+    },
+    "string-content": {
+      "patterns": [
+        {
+          "name": "constant.character.escape.v",
+          "match": "\\\\(?:x[0-9A-Fa-f]{1,2}|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|[0-7]{1,3}|.|$)"
+        },
+        {
+          "name": "meta.interpolation.v",
+          "contentName": "meta.embedded.line.v",
+          "begin": "\\$\\{",
+          "end": "\\}",
+          "beginCaptures": { "0": { "name": "punctuation.section.interpolation.begin.v" } },
+          "endCaptures": { "0": { "name": "punctuation.section.interpolation.end.v" } },
+          "patterns": [{ "include": "#braces" }, { "include": "#expression" }]
+        }
+      ]
+    },
+    "braces": {
+      "begin": "\\{",
+      "end": "\\}",
+      "patterns": [{ "include": "#braces" }, { "include": "#expression" }]
+    },
+    "rune": {
+      "name": "string.quoted.other.rune.v",
+      "match": "`(?:(\\\\(?:x[0-9A-Fa-f]{1,2}|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|[0-7]{1,3}|.))|[^`\\\\])*`",
+      "captures": { "1": { "name": "constant.character.escape.v" } }
+    },
+    "number": {
+      "patterns": [
+        { "name": "constant.numeric.hex.v", "match": "\\b0[xX][0-9A-Fa-f_]+\\b" },
+        { "name": "constant.numeric.binary.v", "match": "\\b0[bB][01_]+\\b" },
+        { "name": "constant.numeric.octal.v", "match": "\\b0[oO][0-7_]+\\b" },
+        {
+          "name": "constant.numeric.v",
+          "match": "(?:\\b\\d[\\d_]*(?:\\.\\d[\\d_]*|\\.(?=[eE][+-]?\\d)|\\.(?![.\\w]))?|(?<![\\w)\\]}.])\\.\\d[\\d_]*)(?:[eE][+-]?\\d[\\d_]*)?"
+        }
+      ]
+    },
+    "import": {
+      "match": "^\\s*(module|import)\\s+([A-Za-z_@][\\w.]*)(?:\\s+(as)\\s+(\\w+))?",
+      "captures": {
+        "1": { "name": "keyword.control.import.v" },
+        "2": { "name": "entity.name.namespace.v" },
+        "3": { "name": "keyword.control.import.v" },
+        "4": { "name": "entity.name.namespace.v" }
+      }
+    },
+    "sql": {
+      "begin": "\\b(sql)\\s+([A-Za-z_][\\w.]*)\\s*(\\{)",
+      "end": "\\}",
+      "beginCaptures": {
+        "1": { "name": "keyword.other.sql.v" },
+        "2": { "name": "variable.other.v" }
+      },
+      "patterns": [
+        {
+          "name": "keyword.other.sql.v",
+          "match": "\\b(?:select|distinct|insert|upsert|update|delete|from|into|set|where|order|by|asc|desc|limit|offset|create|drop|table|join|on|count|dynamic|like|ilike)\\b"
+        },
+        { "include": "#braces" },
+        { "include": "#code" }
+      ]
+    },
+    "function": {
+      "patterns": [
+        {
+          "comment": "fn (mut a App) name[T](",
+          "match": "(?<![\\w.@])(fn)(?:\\s*\\(([^()]*)\\))?\\s+(?:(C|JS|WASM)\\.)?(@?[A-Za-z_]\\w*)(?:\\.([a-z_]\\w*))?(?=\\s*(?:\\[[^\\]]*\\]\\s*)?\\()",
+          "captures": {
+            "1": { "name": "keyword.other.fn.v" },
+            "2": { "patterns": [{ "include": "#expression" }] },
+            "3": { "name": "support.class.v" },
+            "4": { "name": "entity.name.function.v" },
+            "5": { "name": "entity.name.function.v" }
+          }
+        },
+        { "name": "keyword.other.fn.v", "match": "(?<![\\w@]|[^.]\\.|^\\.)fn\\b" }
+      ]
+    },
+    "declaration": {
+      "match": "(?<![\\w@]|[^.]\\.|^\\.)(struct|union|enum|interface|type)\\s+(?:(C|JS|WASM)\\.)?([A-Za-z_]\\w*)",
+      "captures": {
+        "1": { "name": "keyword.other.declaration.v" },
+        "2": { "name": "support.class.v" },
+        "3": { "name": "entity.name.type.v" }
+      }
+    },
+    "keyword": {
+      "patterns": [
+        { "name": "keyword.control.compile-time.v", "match": "\\$[a-z_]\\w*" },
+        { "name": "constant.language.builtin.v", "match": "@[A-Z][A-Z_]*\\b" },
+        { "match": "@[A-Za-z_]\\w*" },
+        {
+          "name": "keyword.control.v",
+          "match": "(?<![\\w@]|[^.]\\.|^\\.)(?:asm|assert|break|continue|defer|else|for|go|goto|if|import|lock|match|module|or|return|rlock|select|spawn|unsafe)\\b"
+        },
+        {
+          "name": "keyword.other.declaration.v",
+          "match": "(?<![\\w@]|[^.]\\.|^\\.)(?:struct|union|enum|interface|type|const|__global)\\b"
+        },
+        {
+          "name": "storage.modifier.v",
+          "match": "(?<![\\w@]|[^.]\\.|^\\.)(?:pub|mut|shared|static|volatile|atomic)\\b"
+        },
+        {
+          "name": "keyword.operator.expression.v",
+          "match": "(?<![\\w@]|[^.]\\.|^\\.)(?:as|in|is)\\b"
+        },
+        {
+          "name": "support.function.builtin.v",
+          "match": "(?<![\\w@]|[^.]\\.|^\\.)(?:dump|isreftype|sizeof|typeof|__offsetof|_likely_|_unlikely_)\\b"
+        },
+        { "name": "constant.language.v", "match": "(?<![\\w@]|[^.]\\.|^\\.)(?:true|false|none|nil)\\b" }
+      ]
+    },
+    "name": {
+      "patterns": [
+        {
+          "name": "support.type.builtin.v",
+          "match": "(?<![\\w@]|[^.]\\.|^\\.)(?:bool|string|rune|char|[iu](?:8|16|32|64|128)|int|byte|isize|usize|f32|f64|voidptr|byteptr|charptr|any|(?:map|chan|thread)(?=\\[|\\s+[\\w&\\[?!]))\\b"
+        },
+        {
+          "match": "\\b(C|JS|WASM)\\.([A-Za-z_]\\w*)(?=\\s*(\\()?)",
+          "captures": { "1": { "name": "support.class.v" } }
+        },
+        {
+          "name": "entity.name.function.call.v",
+          "match": "\\b[a-z_]\\w*(?=(?:\\[[\\w.&\\[\\], ]*\\])?\\()"
+        },
+        { "name": "entity.name.type.v", "match": "\\b[A-Z]\\w*\\b" },
+        { "match": "\\b[a-z_]\\w*\\b" }
+      ]
+    },
+    "operator": {
+      "patterns": [
+        { "name": "keyword.operator.expression.v", "match": "!(?:in|is)(?=\\s)" },
+        { "name": "keyword.operator.assignment.v", "match": ":=|(?:\\*\\*|<<|>>>|>>|[-+*/%&|^])=|(?<![=!<>])=(?!=)" },
+        { "name": "keyword.operator.v", "match": "\\.\\.\\.?|<-|\\+\\+|--|&&|\\|\\||[=!<>]=|\\*\\*|<<|>>>?|[-+*/%&|^~!?<>]" }
+      ]
+    }
+  }
+}

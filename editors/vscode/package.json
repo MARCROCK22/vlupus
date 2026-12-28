@@ -1,0 +1,170 @@
+{
+  "name": "vlupus",
+  "displayName": "vlupus — V language server",
+  "description": "Fast language support for V: errors as you type, quick fixes, completion, navigation, rename and formatting",
+  "version": "0.0.0",
+  "publisher": "MARCROCK22",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MARCROCK22/vlupus.git",
+    "directory": "editors/vscode"
+  },
+  "bugs": "https://github.com/MARCROCK22/vlupus/issues",
+  "homepage": "https://github.com/MARCROCK22/vlupus#readme",
+  "icon": "dist/icon.png",
+  "galleryBanner": {
+    "color": "#141d28",
+    "theme": "dark"
+  },
+  "categories": [
+    "Programming Languages",
+    "Linters",
+    "Formatters"
+  ],
+  "keywords": [
+    "v",
+    "vlang",
+    "language server",
+    "lsp",
+    "vfmt"
+  ],
+  "engines": {
+    "vscode": "^1.91.0"
+  },
+  "main": "./dist/extension.cjs",
+  "files": [
+    "bin",
+    "dist/extension.cjs",
+    "dist/icon.png",
+    "dist/licenses.txt",
+    "syntaxes",
+    "language-configuration.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "activationEvents": [
+    "workspaceContains:v.mod"
+  ],
+  "capabilities": {
+    "virtualWorkspaces": false,
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "The server starts when you trust the folder, since it runs the V compiler to format.",
+      "restrictedConfigurations": [
+        "vlupus.path",
+        "vlupus.vroot"
+      ]
+    }
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "v",
+        "aliases": [
+          "V",
+          "v"
+        ],
+        "extensions": [
+          ".v",
+          ".vsh",
+          ".vv"
+        ],
+        "firstLine": "^#!.*\\bv\\b",
+        "configuration": "./language-configuration.json"
+      },
+      {
+        "id": "v.mod",
+        "aliases": [
+          "v.mod"
+        ],
+        "filenames": [
+          "v.mod"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "v",
+        "scopeName": "source.v",
+        "path": "./syntaxes/v.tmLanguage.json"
+      },
+      {
+        "language": "v.mod",
+        "scopeName": "source.v.mod",
+        "path": "./syntaxes/v.mod.tmLanguage.json"
+      }
+    ],
+    "configurationDefaults": {
+      "[v]": {
+        "editor.insertSpaces": false,
+        "editor.formatOnSave": true,
+        "editor.defaultFormatter": "MARCROCK22.vlupus"
+      }
+    },
+    "configuration": {
+      "title": "vlupus",
+      "properties": {
+        "vlupus.inlayHints": {
+          "type": "boolean",
+          "default": false,
+          "description": "Show the types of variables in the code."
+        },
+        "vlupus.vroot": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "markdownDescription": "Folder where V is installed. When empty, it is found through `VROOT`, `VEXE` or the `PATH`."
+        },
+        "vlupus.path": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "markdownDescription": "Another `vlupus` to run, instead of the one that comes with the extension."
+        },
+        "vlupus.trace.server": {
+          "type": "string",
+          "enum": [
+            "off",
+            "messages",
+            "verbose"
+          ],
+          "default": "off",
+          "description": "Log what the editor and the server tell each other."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "vlupus.restart",
+        "title": "Restart server",
+        "category": "vlupus"
+      },
+      {
+        "command": "vlupus.log",
+        "title": "Show log",
+        "category": "vlupus"
+      }
+    ]
+  },
+  "scripts": {
+    "build": "bun build.js",
+    "check": "tsc",
+    "test": "bun test/grammar.js && bun test/run.js",
+    "package": "bun package.js"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "@types/vscode": "1.91.0",
+    "@vscode/test-electron": "4.0.0",
+    "@vscode/vsce": "4.1.1",
+    "esbuild": "0.28.2",
+    "typescript": "7.1.2",
+    "vscode-languageclient": "12.0.0",
+    "vscode-oniguruma": "2.0.1",
+    "vscode-textmate": "9.4.1"
+  }
+}
