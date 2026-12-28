@@ -210,6 +210,7 @@ func damages(in *sema.Info, unusedImport string) (out []damage) {
 				if u := in.UseAt(id.Pos()); u != nil && u.Obj != nil && u.Obj.Kind == sema.ModuleObj {
 					misspelled[id.Name] = true
 					add("misspell a module", put(id.End(), id.End(), "x"))
+					out[len(out)-1].fn, out[len(out)-1].names = nil, nil // whether it is used somewhere else matters
 				}
 			}
 		}
@@ -289,6 +290,7 @@ func copyable(src string, fn *syntax.FnDecl) bool {
 }
 
 func fixes(c *corpus, r *report) error {
+	c.apart() // a few folders have most of the code
 	s := cache.New(project.Detect(c.root, c.root))
 	s.Index([]string{c.root}, func() bool { return true })
 	j := &fixing{c: c, r: r, s: s}
@@ -375,6 +377,11 @@ func (j *fixing) file(path string) {
 		j.r.skip("fixes: the file has syntax errors", 1)
 		return
 	}
+	for _, d := range ide.Diagnostics(j.s, path) {
+		if d.Severity == sema.Error {
+			j.r.miss("a problem of the code as it is", place(j.c, path, j.s.File(path).Lines(), d.Span.Pos()), "%s", d.Msg)
+		}
+	}
 	src := in.Unit.File.Src
 	near, others := map[*syntax.FnDecl]*layers{}, map[*syntax.FnDecl]int{}
 	var together, apart []*round
@@ -422,6 +429,7 @@ func (j *fixing) organize(path string, f *syntax.File) {
 			more = append(more, put(last, last, "import "+other+" as vj_other\n"))
 		}
 	}
+	broken := slices.ContainsFunc(ide.Diagnostics(j.s, path), func(d sema.Diag) bool { return d.Severity == sema.Error })
 	for what, damage := range map[string][]ide.Edit{"as they are": nil, "without them": none, "with more": more} {
 		if damage == nil && what != "as they are" {
 			continue
@@ -474,6 +482,9 @@ func (j *fixing) organize(path string, f *syntax.File) {
 			}
 		}
 		switch {
+		case len(extra) > 0 && broken: // the server does not say then what is not used
+			j.r.skip(what+": the file has a problem as it is", 1)
+			continue
 		case len(extra) > 0 && what != "organize imports, without them":
 			j.r.bad(what+": it leaves what is not used", where, "%s", strings.Join(extra, ", "))
 			continue
@@ -565,6 +576,7 @@ func (j *fixing) repair(x *round) {
 		return i, false
 	}
 	found, again := make([]int, len(x.all)), make([]bool, len(x.all))
+	full := make([]bool, len(x.all))              // it takes the whole file to tell
 	errors := make([]map[string]bool, len(x.all)) // by what they say
 	trials := make([][]*trial, len(x.all))
 	seen := map[string]bool{}
@@ -580,6 +592,15 @@ func (j *fixing) repair(x *round) {
 		if !sure {
 			again[i] = true // to see it without the others
 			continue
+		}
+		unused := 0
+		if p.Code == "unused-import" {
+			if text != src { // what was taken out could use it
+				again[i], full[i] = true, true
+				continue
+			}
+			line, _ := s.File(x.path).Lines().Position(p.Span.Pos())
+			unused = int(line) + 1
 		}
 		found[i]++
 		if p.Severity == sema.Error {
@@ -602,7 +623,7 @@ func (j *fixing) repair(x *round) {
 			continue
 		}
 		for n, a := range actions {
-			t := &trial{what: "fixes, " + d.kind + ": " + generalize(a.Title), where: where, note: p.Msg + ": " + a.Title, path: x.path, damage: d.edits, edits: map[string][]ide.Edit{}, first: n == 0, partial: p.Severity != sema.Error}
+			t := &trial{what: "fixes, " + d.kind + ": " + generalize(a.Title), where: where, note: p.Msg + ": " + a.Title, path: x.path, damage: d.edits, edits: map[string][]ide.Edit{}, first: n == 0, partial: p.Severity != sema.Error, unused: unused}
 			var here []ide.Edit
 			var others []string // the functions that are not called as before
 			for f, list := range a.Edits {
@@ -641,7 +662,7 @@ func (j *fixing) repair(x *round) {
 	}
 	for i, d := range x.all {
 		if again[i] {
-			j.later(&round{path: x.path, all: []damage{d}})
+			j.later(&round{path: x.path, all: []damage{d}, full: full[i]})
 			continue
 		}
 		if found[i] == 0 {

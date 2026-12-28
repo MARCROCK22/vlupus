@@ -31,6 +31,8 @@ type trial struct {
 	path              string                // where fn is
 	partial           bool                  // V has something against it, but less than against damage
 	damage            []ide.Edit
+	unused            int      // the line of an import that nothing uses with the damage, for the server
+	agreed            bool     // V says that nothing uses it either
 	says              string   // what V has against it
 	skip              string   // why V cannot tell
 	parts             []*trial // the same in each program that it changes
@@ -162,6 +164,7 @@ type tester struct {
 	asked   int                   // times that V was asked about it
 	before  func() map[string]int // the errors that it has as it is
 	never   string                // why V does not check it as it is
+	unused  map[string]bool       // the imports that V said to be unused the last time, as file:line
 }
 
 func (t *tester) known(e said) bool {
@@ -215,13 +218,16 @@ func try(c *corpus, r *report, s *cache.Snapshot, list []*trial) error {
 	fmt.Printf("V took %v. The slowest programs:\n%s\n", time.Since(began).Round(time.Second), strings.Join(costs[max(0, len(costs)-10):], "\n"))
 	for _, x := range list {
 		for _, part := range x.parts {
-			x.says, x.skip, x.partial = cmp.Or(x.says, part.says), cmp.Or(x.skip, part.skip), x.partial || part.partial
+			x.says, x.skip = cmp.Or(x.says, part.says), cmp.Or(x.skip, part.skip)
+			x.partial, x.agreed = x.partial || part.partial, x.agreed || part.agreed
 		}
 		switch {
 		case x.says != "":
 			r.bad(x.what+": V says "+generalize(x.says), x.where, "%s: %s", x.note, x.says)
 		case x.skip != "":
 			r.skip(x.what+": "+x.skip, 1)
+		case x.agreed:
+			r.ok(x.what+": V says too that nothing uses it", 1)
 		case x.partial:
 			r.ok(x.what+": V has less against it", 1)
 		default:
@@ -291,6 +297,10 @@ func (t *tester) compare(x *trial) {
 		}
 		files[x.path], _ = changed(t.s.File(x.path).Text(), edits[x.path])
 		found, checked, loose := t.ask(files)
+		if i == 0 && t.unused[fmt.Sprint(t.v.in(t.c, x.path), ":", x.unused)] {
+			x.agreed = true
+			return
+		}
 		if len(found) == 0 && !checked {
 			x.skip = cmp.Or(t.never, "V does not check the program: "+generalize(loose))
 			return
@@ -332,12 +342,15 @@ func (t *tester) check(files map[string]string) (found []said, checked bool, loo
 	}
 	says := t.v.check(t.target, t.v.in(t.c, t.key))
 	t.asked++
+	t.unused = map[string]bool{}
 	line := strings.Count(files[last], "\n") + 2
 	for _, x := range says.list {
 		if x.File == t.v.in(t.c, last) && x.Line == line {
 			checked = true
 		} else if x.Severity == "error" {
 			found = append(found, x)
+		} else if strings.Contains(x.Message, "is imported but never used") {
+			t.unused[fmt.Sprint(x.File, ":", x.Line)] = true
 		}
 	}
 	return found, checked, says.loose
@@ -345,12 +358,13 @@ func (t *tester) check(files map[string]string) (found []said, checked bool, loo
 
 // ask is check without the errors that the program has as it is.
 func (t *tester) ask(files map[string]string) (found []said, checked bool, loose string) {
-	if t.never != "" {
+	if t.unused = nil; t.never != "" {
 		return nil, false, t.never
 	}
 	found, checked, loose = t.check(files)
-	if len(found) > 0 || !checked {
-		left := maps.Clone(t.before())
+	if unused := t.unused; len(found) > 0 || !checked {
+		left := maps.Clone(t.before()) // which may ask V too
+		t.unused = unused
 		if t.never != "" {
 			return nil, false, t.never
 		}

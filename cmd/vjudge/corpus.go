@@ -47,6 +47,16 @@ func open(root, shard string, exts ...string) (*corpus, error) {
 	return c, err
 }
 
+// apart shares out the files again, so that all the parts have as much of each folder.
+func (c *corpus) apart() {
+	c.files = nil
+	for i, p := range c.all {
+		if uint32(i)%c.parts == c.part {
+			c.files = append(c.files, p)
+		}
+	}
+}
+
 func (c *corpus) rel(path string) string {
 	if r, err := filepath.Rel(c.root, path); err == nil {
 		return filepath.ToSlash(r)
