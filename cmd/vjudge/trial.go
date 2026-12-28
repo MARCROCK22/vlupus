@@ -141,19 +141,19 @@ func (l *layers) add(s stretch) int {
 	return i
 }
 
-// program is what V checks at once.
-type program struct {
+// unity is what V checks at once.
+type unity struct {
 	key    string // a folder or a file
 	target project.Target
 }
 
 // programOf returns the one that has a file.
-func programOf(s *cache.Snapshot, path string) (p program, ok bool) {
+func unityOf(s *cache.Snapshot, path string) (p unity, ok bool) {
 	_, pkg, _ := s.PackageOf(path)
 	if pkg == nil {
 		return p, false
 	}
-	return program{pkg.Key, s.Config.Target.For(filepath.Base(path))}, true
+	return unity{pkg.Key, s.Config.Target.For(filepath.Base(path))}, true
 }
 
 // home is where the function that a trial changes is, 0 if it changes something else.
@@ -178,7 +178,7 @@ type tester struct {
 	s *cache.Snapshot
 	v compiler // in a copy that nobody else uses
 
-	program                       // that is being checked
+	unity                         // that is being checked
 	asked   int                   // times that V was asked about it
 	alone   int                   // of them, those about a single trial at the end
 	damaged map[string]*reply     // what V says of some damage
@@ -193,11 +193,11 @@ func (t *tester) known(e said) bool {
 
 // try asks V about all the trials and reports what it says.
 func try(c *corpus, r *report, s *cache.Snapshot, list []*trial) error {
-	programs := map[program][]*trial{}
+	programs := map[unity][]*trial{}
 	for _, x := range list {
-		seen := map[program]bool{}
+		seen := map[unity]bool{}
 		for path := range x.edits {
-			if p, ok := programOf(s, path); ok && !seen[p] {
+			if p, ok := unityOf(s, path); ok && !seen[p] {
 				seen[p] = true
 				part := *x
 				x.parts = append(x.parts, &part)
@@ -207,7 +207,7 @@ func try(c *corpus, r *report, s *cache.Snapshot, list []*trial) error {
 	}
 	// Those about a large program are shared out, each function to one of the parts.
 	type part struct {
-		program
+		unity
 		list []*trial
 	}
 	var parts []part
@@ -239,7 +239,7 @@ func try(c *corpus, r *report, s *cache.Snapshot, list []*trial) error {
 			}
 			for n := range work {
 				if p, start := parts[n], time.Now(); errs[i] == nil {
-					t.program = p.program
+					t.unity = p.unity
 					t.all(p.list)
 					costs[n] = fmt.Sprintf("%7.1fs: V asked %d times, %d for one change, about %d changes in %s %v", time.Since(start).Seconds(), t.asked, t.alone, len(p.list), c.rel(p.key), p.target)
 				}
@@ -389,7 +389,7 @@ const control = "\nfn vj_control() int { return 'text' }\n"
 func (t *tester) check(files map[string]string) (found []said, checked bool, loose string) {
 	last := ""
 	for path := range files {
-		if p, _ := programOf(t.s, path); p == t.program {
+		if p, _ := unityOf(t.s, path); p == t.unity {
 			last = max(last, path)
 		}
 	}

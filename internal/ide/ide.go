@@ -55,6 +55,21 @@ func look(s *cache.Snapshot, path string, off int) (*view, int) {
 	return &view{s, f, in}, at
 }
 
+// lookAsBuilt is look, but code for another platform is read as such.
+func lookAsBuilt(s *cache.Snapshot, path string, off int) (*view, int) {
+	v, at := look(s, path, off)
+	if v == nil {
+		return nil, 0
+	}
+	if t, ok := v.in.Foreign(at); ok {
+		if in := s.CheckFor(path, t); in != nil {
+			s = s.Exact()
+			return &view{s, s.File(path), in}, off
+		}
+	}
+	return v, at
+}
+
 // near is look for what is only going to ask about the code at that place.
 func near(s *cache.Snapshot, path string, off int) (*view, int) {
 	v, at := look(s, path, off)
@@ -71,7 +86,7 @@ func (v *view) here(sp syntax.Span) syntax.Span {
 }
 
 // fmt writes a type the way this file would.
-func (v *view) fmt(t sema.Type) string { return sema.Format(t, v.in.Pkg.Key) }
+func (v *view) fmt(t sema.Type) string { return sema.Format(t, v.in.Pkg) }
 
 // locate returns where o is declared, false when no file declares it.
 func locate(s *cache.Snapshot, o *sema.Object) (Location, bool) {

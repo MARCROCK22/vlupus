@@ -225,10 +225,12 @@ type (
 		exprNode
 		DB     Expr
 		Body   Span
+		Blocks []Span      // the pairs of braces in the body
 		Tables []Expr      // the types that its statements name
 		Names  []*Selector // those of its conditions that begin with a type
 		Verb   string      // of the last one, or what it selects if it is not rows: count, sum...
 		Rows   Expr        // of which table it selects
+		Column string      // what it computes a sum, avg, min or max of
 	}
 	// MutExpr is `mut x` or `shared x` where V allows it before a value.
 	MutExpr struct {
@@ -270,7 +272,8 @@ type (
 	}
 	StructType struct { // inline struct { ... }
 		exprNode
-		Decl *StructDecl
+		Decl  *StructDecl // nil where the fields have values: struct { a: 1 }
+		Union bool        // of those
 	}
 	ComptimeType struct { // $int, $struct, $name(args)
 		exprNode
@@ -346,6 +349,7 @@ type (
 	// the code gives to those that are just a name.
 	Asm struct {
 		stmtNode
+		Body  Span
 		Args  []Expr
 		Names []*Ident
 	}
@@ -385,16 +389,17 @@ type (
 	ConstSpec struct {
 		Span
 		Attrs []*Attr
-		Lang  string
+		Lang  string // "C" in `const C.X int`
 		Name  *Ident
 		Type  Expr // of a constant of C, which has no value
 		Value Expr
 	}
 	ConstDecl struct {
 		stmtNode
-		Attrs []*Attr
-		Pub   bool
-		Specs []*ConstSpec
+		Attrs  []*Attr
+		Pub    bool
+		LParen int32 // -1 for a single one without parentheses
+		Specs  []*ConstSpec
 	}
 	GlobalSpec struct {
 		Span
@@ -405,8 +410,9 @@ type (
 	}
 	GlobalDecl struct {
 		stmtNode
-		Attrs []*Attr
-		Specs []*GlobalSpec
+		Attrs  []*Attr
+		LParen int32 // -1 for a single one without parentheses
+		Specs  []*GlobalSpec
 	}
 	EnumField struct {
 		Span
@@ -420,6 +426,7 @@ type (
 		Pub    bool
 		Name   *Ident
 		Base   Expr
+		LBrace int32
 		Fields []*EnumField
 	}
 	Field struct {
@@ -440,6 +447,7 @@ type (
 		TypeParams  []*Ident
 		Constraints []Expr // of the type parameters
 		Implements  []Expr
+		LBrace      int32
 		Fields      []*Field
 	}
 	InterfaceDecl struct {
@@ -450,6 +458,7 @@ type (
 		Name        *Ident
 		TypeParams  []*Ident
 		Constraints []Expr
+		LBrace      int32
 		Embeds      []Expr
 		Fields      []*Field
 		Methods     []*FnDecl
@@ -466,10 +475,10 @@ type (
 	}
 	Param struct {
 		Span
-		Name   *Ident // nil when only the type is given
-		Mut    bool
-		Shared bool // which is Mut too
-		Type   Expr
+		Name *Ident // nil when only the type is given
+		Mut  bool
+		Kind Kind // KwShared, KwAtomic or 0
+		Type Expr
 	}
 	FnDecl struct {
 		stmtNode

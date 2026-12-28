@@ -615,7 +615,7 @@ func arguments(members []sema.Type) []sema.Type {
 		case nil, *sema.TypeParam:
 			return
 		}
-		if !slices.ContainsFunc(out, func(x sema.Type) bool { return sema.Format(x, "") == sema.Format(t, "") }) {
+		if !slices.ContainsFunc(out, func(x sema.Type) bool { return sema.Format(x, nil) == sema.Format(t, nil) }) {
 			out = append(out, t)
 		}
 	}

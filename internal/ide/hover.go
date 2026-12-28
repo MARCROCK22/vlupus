@@ -18,11 +18,11 @@ type Info struct {
 
 // Hover describes the name at off, nil if there is nothing certain to say.
 func Hover(s *cache.Snapshot, path string, off int) *Info {
-	v, off := look(s, path, off)
+	v, at := lookAsBuilt(s, path, off)
 	if v == nil {
 		return nil
 	}
-	out := v.hover(off)
+	out := v.hover(at)
 	if out != nil {
 		out.Span = v.here(out.Span)
 	}
@@ -34,21 +34,31 @@ func (v *view) hover(off int) *Info {
 		return v.info(u)
 	}
 	// Members that the compiler provides have no declaration.
-	if name, at := v.basic(off); name != "" {
+	nodes := v.in.Unit.File.PathTo(off)
+	if name, at := basic(nodes, off); name != "" {
 		return &Info{Span: at, Code: "type " + name}
 	}
-	nodes := v.in.Unit.File.PathTo(off)
 	for i := len(nodes) - 1; i > 0; i-- {
 		id, ok := nodes[i].(*syntax.Ident)
 		if !ok {
 			continue
+		}
+		if atName(id) {
+			if t := v.in.TypeOf(id); t != nil {
+				return &Info{Span: id.Span, Code: id.Name + " " + v.fmt(t)}
+			}
+			return nil
 		}
 		switch p := nodes[i-1].(type) {
 		case *syntax.Selector:
 			if p.Sel != id {
 				return nil
 			}
-			if t := v.in.TypeOf(p); t != nil {
+			t := v.in.TypeOf(p)
+			if call, ok := nodes[max(i-2, 0)].(*syntax.Call); t == nil && (!ok || call.Fn != p) {
+				t = v.in.Macro(p)
+			}
+			if t != nil {
 				if f, isFn := t.(*sema.Fn); isFn && f != nil {
 					return &Info{Span: id.Span, Code: "fn " + id.Name + strings.TrimPrefix(v.fmt(f), "fn ")}
 				}
@@ -62,9 +72,14 @@ func (v *view) hover(off int) *Info {
 	return nil
 }
 
-// basic returns the type of the language that is written at off, and where.
-func (v *view) basic(off int) (name string, at syntax.Span) {
-	nodes := v.in.Unit.File.PathTo(off)
+// atName reports whether id is one of the names that the compiler gives a value, such as @FILE.
+func atName(id *syntax.Ident) bool {
+	return strings.HasPrefix(id.Name, "@") && sema.Plain(id.Name) == id.Name
+}
+
+// basic returns the type of the language that is written at off, and where. nodes are those
+// that contain it.
+func basic(nodes []syntax.Node, off int) (name string, at syntax.Span) {
 	for i := len(nodes) - 1; i > 0; i-- {
 		switch n := nodes[i].(type) {
 		case *syntax.Ident:
@@ -90,7 +105,11 @@ func (v *view) basic(off int) (name string, at syntax.Span) {
 
 func (v *view) info(u *sema.Use) *Info {
 	o := u.Obj
-	out := &Info{Span: u.Span, Code: v.describe(o, u.Type), Doc: docOf(o)}
+	t := u.Type
+	if o.Kind == sema.VarObj && u.Def {
+		t = v.in.World.Shown(v.in.Pkg, u)
+	}
+	out := &Info{Span: u.Span, Code: v.describe(o, t), Doc: docOf(o)}
 	if o.Kind == sema.ModuleObj {
 		out.Doc = moduleDoc(v.in.World.Package(o.Import))
 	} else if o.Pkg != nil && o.Pkg.Name != "main" && o.Pkg.Name != "" && o.Kind != sema.FieldObj && o.Kind != sema.EnumValueObj {
@@ -107,7 +126,7 @@ func Definition(s *cache.Snapshot, path string, off int) (all []Location) {
 	}
 	u := v.in.UseAt(off)
 	if u == nil || u.Obj == nil {
-		if name, _ := v.basic(off); name != "" { // string and map are structs of V
+		if name, _ := basic(v.in.Unit.File.PathTo(off), off); name != "" { // string and map are structs of V
 			if l, ok := locate(s, v.in.World.Builtin.Lookup(name)); ok {
 				return []Location{l}
 			}
@@ -188,29 +207,64 @@ func (v *view) moduleFile(key string) (Location, bool) {
 	return Location{f, at}, ok
 }
 
-// TypeDefinition returns where the type of the name at off is declared.
-func TypeDefinition(s *cache.Snapshot, path string, off int) []Location {
-	v, off := look(s, path, off)
+// TypeDefinition returns where the type of the name at off is declared. It can be one of
+// several where a branch of a match has them.
+func TypeDefinition(s *cache.Snapshot, path string, off int) (all []Location) {
+	v, off := lookAsBuilt(s, path, off)
 	if v == nil {
 		return nil
 	}
-	u := v.in.UseAt(off)
-	if u == nil || u.Obj == nil {
-		return nil
-	}
-	o := u.Obj
-	if !o.Kind.IsType() {
-		t := u.Type
-		if t == nil {
-			t = v.in.World.TypeOf(o)
+	lead := func(o *sema.Object) {
+		if l, ok := locate(v.s, o); ok && !slices.Contains(all, l) {
+			all = append(all, l)
 		}
-		if f, ok := t.(*sema.Fn); ok && f != nil {
+	}
+	of := func(t sema.Type) { // for a function, what it returns in the end
+		for f, ok := sema.Core(t).(*sema.Fn); ok && f != nil; f, ok = sema.Core(t).(*sema.Fn) {
 			t = f.Ret
 		}
-		o = v.in.World.DeclOf(v.in.Pkg, t)
+		lead(v.in.World.DeclOf(v.in.Pkg, t))
 	}
-	if l, ok := locate(s, o); ok {
-		return []Location{l}
+	if u := v.in.UseAt(off); u != nil && u.Obj != nil {
+		switch {
+		case u.Obj.Kind.IsType():
+			lead(u.Obj)
+		case u.Obj.Kind == sema.VariantObj:
+			lead(u.Obj.Owner)
+		case u.Type != nil:
+			of(u.Type)
+		default:
+			of(v.in.World.TypeOf(u.Obj))
+		}
+		return all
+	}
+	if name, _ := basic(v.in.Unit.File.PathTo(off), off); name != "" { // string and map
+		lead(v.in.World.Builtin.Lookup(name))
+		return all
+	}
+	for _, o := range v.in.SharedAt(off) {
+		of(v.in.World.TypeOf(o))
+	}
+	if all == nil {
+		of(v.provided(off))
+	}
+	return all
+}
+
+// provided returns the type of the name at off, if it is one of those that the compiler
+// provides, such as @FILE and some members: they have no declaration.
+func (v *view) provided(off int) sema.Type {
+	nodes := v.in.Unit.File.PathTo(off)
+	for i := len(nodes) - 1; i > 0; i-- {
+		if id, ok := nodes[i].(*syntax.Ident); ok {
+			if atName(id) {
+				return v.in.TypeOf(id)
+			}
+			if x, ok := nodes[i-1].(*syntax.Selector); ok && x.Sel == id {
+				return v.in.TypeOf(x)
+			}
+			break
+		}
 	}
 	return nil
 }

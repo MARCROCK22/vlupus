@@ -498,13 +498,7 @@ func (x *fixer) reaches(p *sema.Package, done map[*sema.Package]bool) bool {
 func importEdit(f *syntax.File, paths ...string) Edit {
 	text := "import " + strings.Join(paths, "\nimport ") + "\n"
 	at := 0
-	var last *syntax.ImportDecl // and not one inside of a $if
-	for _, d := range f.Decls {
-		if im, ok := d.(*syntax.ImportDecl); ok {
-			last = im
-		}
-	}
-	if last != nil {
+	if last := lastImport(f); last != nil {
 		at = lineAfter(f.Src, last.End())
 	} else if f.Module != nil {
 		at = lineAfter(f.Src, f.Module.End())
@@ -517,6 +511,16 @@ func importEdit(f *syntax.File, paths ...string) Edit {
 		text = "\n" + text
 	}
 	return insert(at, text)
+}
+
+// lastImport returns the last one that is not only for a branch of a $if.
+func lastImport(f *syntax.File) *syntax.ImportDecl {
+	for _, im := range slices.Backward(f.Imports) {
+		if _, ok := slices.BinarySearchFunc(f.Decls, im.Pos(), func(d syntax.Stmt, off int) int { return d.Pos() - off }); ok {
+			return im
+		}
+	}
+	return nil
 }
 
 // heading returns where the comments about the whole file end: a line such as
@@ -888,7 +892,7 @@ func (x *fixer) immutable() {
 	title := "Declare `" + name + "` with `mut`"
 	if d.Code == "mut-argument" {
 		title = "Pass it as `" + asked(d) + d.Span.Text(x.file.Text()) + "`"
-	} else if u := x.in.UseAt(d.Span.Pos()); u != nil && u.Obj.Kind == sema.FieldObj {
+	} else if u := x.in.UseAt(d.Span.Pos()); u != nil && u.Obj != nil && u.Obj.Kind == sema.FieldObj {
 		title = "Make the field `" + name + "`" + do.also + " mutable"
 	}
 	x.offer(title, true, follows, do.edits, do.touches...)

@@ -316,6 +316,40 @@ fn main() {
 `, "radius", `main.v:1: struct Circle { radius int }
 main.v:2: struct Square { radius int }
 main.v:7: 	println(s.radius + Other{}.r)`},
+		{"alias of a module", `
+-- main.v --
+import os as system
+fn first() string { return system.args[0] }
+fn main() { println(sys|tem.args.len) }
+`, "sys", "main.v:1: import os as sys\nmain.v:2: fn first() string { return sys.args[0] }\nmain.v:3: fn main() { println(sys.args.len) }"},
+		{"alias like the module", "\n-- main.v --\nimport os as system|\nfn main() { println(system.args) }\n", "os", "take away the `as`"},
+		{"alias like a variable", "\n-- main.v --\nimport os as system|\nfn main() {\n\ta := system.args\n\tprintln(a)\n}\n", "a", "`a` already exists"},
+		{"module without an alias", "\n-- main.v --\nimport os|\nfn main() { println(os.args) }\n", "system", "named after their directory"},
+		{"label", `
+-- main.v --
+fn main() {
+	outer|: for i in 0 .. 3 {
+		for {
+			if i == 1 { continue outer }
+			break outer
+		}
+	}
+	outer: for { break outer }
+}
+`, "rows", "main.v:2: \trows: for i in 0 .. 3 {\nmain.v:4: \t\t\tif i == 1 { continue rows }\nmain.v:5: \t\t\tbreak rows"},
+		{"label to go to", `
+-- main.v --
+fn main() {
+	f := fn () {
+		unsafe { goto done }
+		done:
+	}
+	f()
+	unsafe { goto do|ne }
+	done:
+}
+`, "end", "main.v:7: \tunsafe { goto end }\nmain.v:8: \tend:"},
+		{"label like another", "\n-- main.v --\nfn main() {\n\ta|: for { break a }\n\tb: for { break b }\n}\n", "b", "`b` already exists"},
 		{"field of a variant only", `
 -- main.v --
 struct Circle { r| int }

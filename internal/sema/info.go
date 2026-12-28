@@ -10,6 +10,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/MARCROCK22/vlupus/internal/project"
 	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
@@ -372,6 +373,17 @@ func (in *Info) TypeOf(x syntax.Expr) (t Type) {
 	return t
 }
 
+// Macro returns the type of C.NAME, a value that nothing declares.
+func (in *Info) Macro(x *syntax.Selector) (t Type) {
+	in.around(x.Pos(), func(p *part) bool {
+		if slices.ContainsFunc(p.types, func(v typed) bool { return v.x == x }) { // and not a type
+			t = (&env{w: in.World, pkg: in.Pkg, unit: in.Unit}).macro(x)
+		}
+		return t == nil
+	})
+	return t
+}
+
 func (p *part) typeOf(x syntax.Expr) Type {
 	for _, e := range slices.Backward(p.types) {
 		if e.x == x {
@@ -491,7 +503,10 @@ func (in *Info) Problems(again []*Info, f func(*Unit, Diag)) {
 	if errs > 0 {
 		return
 	}
-	for _, im := range in.Unit.Imports {
+	for i, im := range in.Unit.Imports {
+		if slices.ContainsFunc(in.Unit.Imports[:i], func(o Import) bool { return o.Path == im.Path && o.Name == im.Name }) {
+			continue // the first has the uses of the one of each branch of a $if
+		}
 		users := sum.users[im.Decl]
 		for _, a := range again {
 			if slices.Contains(a.parts[0].imports, im.Decl) {
@@ -510,4 +525,40 @@ func (in *Info) Problems(again []*Info, f func(*Unit, Diag)) {
 // span is where the path of the module is written.
 func (im *Import) span() syntax.Span {
 	return syntax.Span{P: im.Decl.Path[0].P, E: im.Decl.Path[len(im.Decl.Path)-1].E}
+}
+
+// Foreign returns a platform that compiles the code at off, if that of in leaves it out.
+func (in *Info) Foreign(off int) (t project.Target, ok bool) {
+	// This is asked everywhere, and there is hardly ever a $if around.
+	f := in.Unit.File
+	i := sort.Search(len(f.Decls), func(i int) bool { return f.Decls[i].End() >= off })
+	if i == len(f.Decls) || !strings.Contains(f.Src[f.Decls[i].Pos():f.Decls[i].End()], "$if") {
+		return t, false
+	}
+	type branch struct {
+		x *syntax.If
+		i int
+	}
+	var all []branch
+	for _, n := range f.PathTo(off) {
+		if x, isIf := n.(*syntax.If); isIf && x.Comptime {
+			for i, b := range x.Branches {
+				if b.Body != nil && b.Body.Contains(off) {
+					all = append(all, branch{x, i})
+				}
+			}
+		}
+	}
+	compiled := func(t project.Target) bool {
+		return !slices.ContainsFunc(all, func(b branch) bool { return branchTruth(b.x, b.i, t) == project.No })
+	}
+	if compiled(in.World.Target) {
+		return t, false
+	}
+	for t := range in.World.Target.Others() {
+		if compiled(t) {
+			return t, true
+		}
+	}
+	return t, false
 }

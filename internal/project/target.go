@@ -4,6 +4,7 @@
 package project
 
 import (
+	"iter"
 	"runtime"
 	"slices"
 	"strings"
@@ -192,19 +193,27 @@ func (t Target) For(name string) Target {
 	if t.fits(name) {
 		return t
 	}
-	for _, os := range append([]string{t.OS, "linux", "macos", "windows", "android", "termux", "ios", "solaris",
-		"qnx", "haiku", "serenity", "vinix", "wasm32_emscripten"}, bsds...) {
-		if c := (Target{OS: os, Arch: t.Arch, Define: t.Define}); c.fits(name) {
+	for c := range t.Others() {
+		if c.fits(name) {
 			return c
-		}
-		for _, arch := range []string{"amd64", "arm64", "i386", "arm32", "rv64", "rv32", "ppc64le", "ppc64", "ppc",
-			"s390x", "loongarch64", "mips64le", "mips64", "sparc64", "wasm32"} {
-			if c := (Target{OS: os, Arch: arch, Define: t.Define}); c.fits(name) {
-				return c
-			}
 		}
 	}
 	return t
+}
+
+// Others goes over the platforms there are, the nearest to t first.
+func (t Target) Others() iter.Seq[Target] {
+	return func(yield func(Target) bool) {
+		for _, os := range append([]string{t.OS, "linux", "macos", "windows", "android", "termux", "ios", "solaris",
+			"qnx", "haiku", "serenity", "vinix", "wasm32_emscripten"}, bsds...) {
+			for _, arch := range []string{t.Arch, "amd64", "arm64", "i386", "arm32", "rv64", "rv32", "ppc64le", "ppc64", "ppc",
+				"s390x", "loongarch64", "mips64le", "mips64", "sparc64", "wasm32"} {
+				if !yield(Target{OS: os, Arch: arch, Define: t.Define}) {
+					return
+				}
+			}
+		}
+	}
 }
 
 // Truth is the value of a compile-time condition.
@@ -238,7 +247,14 @@ func (t Target) Flag(name string) Truth {
 		return truth(!slices.Contains([]string{"i386", "arm32", "rv32", "ppc", "wasm32"}, t.Arch))
 	case "x32":
 		return truth(slices.Contains([]string{"i386", "arm32", "rv32", "ppc", "wasm32"}, t.Arch))
-	case "js", "js_node", "js_browser", "js_freestanding", "wasm", "native", "freestanding":
+	case "freestanding":
+		return truth(t.Define == name) // for a file that is only for that
+	case "native":
+		if t.Define != "freestanding" {
+			return No
+		}
+		return Maybe
+	case "js", "js_node", "js_browser", "js_freestanding", "wasm":
 		return No
 	}
 	if arch, ok := archAliases[name]; ok {

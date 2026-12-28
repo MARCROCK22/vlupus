@@ -1,7 +1,11 @@
 parse 1
+symbols 4
+symbols-colors 4
+symbols-uses 4
 names 4
 tokens 2
 actions-implement 3
 actions-format 2
 actions-fix 4
 actions-types 2
+types 4

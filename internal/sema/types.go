@@ -49,6 +49,7 @@ type (
 		Params   []Param
 		Ret      Type
 		Variadic bool // the last parameter takes any number of values
+		shown    func() *Fn
 	}
 	Param struct {
 		Name   string
@@ -141,7 +142,7 @@ var (
 	Byteptr  = basic("byteptr", notNumber, 0)
 	Charptr  = basic("charptr", notNumber, 0)
 	Void     = &Basic{Name: "void"}
-	Nil      = &Basic{Name: "nil"}
+	Nil      = &Basic{Name: "voidptr"} // what `nil` gives to a variable
 	None     = &Basic{Name: "none"}
 	IntLit   = &Basic{"int literal", signed, 0}
 	FloatLit = &Basic{"float literal", float, 0}
@@ -360,7 +361,11 @@ func subst(t Type, m map[string]Type) Type {
 	case *Pointer:
 		return &Pointer{subst(t.Elem, m)}
 	case *Option:
-		return &Option{subst(t.Elem, m)}
+		elem := subst(t.Elem, m)
+		if isOption(elem) { // ?T for the T ?int
+			return elem
+		}
+		return &Option{elem}
 	case *Result:
 		return &Result{subst(t.Elem, m)}
 	case *Array:
@@ -517,14 +522,23 @@ func unify(param, arg Type, m map[string]Type) {
 	}
 }
 
-// Format spells t as V source seen from the package with the given key.
-func Format(t Type, from string) string {
+// Shown is the signature to write for f. The methods that arrays have are declared over
+// untyped memory, and take more than what theirs can say.
+func (f *Fn) Shown() *Fn {
+	if f.shown != nil {
+		return f.shown()
+	}
+	return f
+}
+
+// Format spells t as code of the package from writes it.
+func Format(t Type, from *Package) string {
 	var b strings.Builder
 	format(&b, t, from)
 	return b.String()
 }
 
-func format(b *strings.Builder, t Type, from string) {
+func format(b *strings.Builder, t Type, from *Package) {
 	switch t := t.(type) {
 	case nil:
 		b.WriteString("unknown")
@@ -533,9 +547,13 @@ func format(b *strings.Builder, t Type, from string) {
 			b.WriteString(t.Name)
 		}
 	case *Named:
-		if t.Pkg != from && t.Mod != "" && t.Mod != "builtin" {
+		if t.Name != inlineStruct && t.Mod != "" && t.Mod != "builtin" && (t.Mod == "C" || t.Mod == "JS" || !from.has(t.Pkg)) {
 			b.WriteString(t.Mod)
 			b.WriteByte('.')
+		}
+		if t.local.union() {
+			b.WriteString("union")
+			break
 		}
 		b.WriteString(t.Name)
 		if len(t.Args) > 0 {
@@ -570,8 +588,11 @@ func format(b *strings.Builder, t Type, from string) {
 		b.WriteByte(']')
 		format(b, t.Val, from)
 	case *Chan:
-		b.WriteString("chan ")
-		format(b, t.Elem, from)
+		b.WriteString("chan")
+		if t.Elem != nil {
+			b.WriteByte(' ')
+			format(b, t.Elem, from)
+		}
 	case *Thread:
 		b.WriteString("thread")
 		if t.Elem != Void {
@@ -594,7 +615,7 @@ func format(b *strings.Builder, t Type, from string) {
 	}
 }
 
-func formatList(b *strings.Builder, ts []Type, from string) {
+func formatList(b *strings.Builder, ts []Type, from *Package) {
 	for i, t := range ts {
 		if i > 0 {
 			b.WriteString(", ")
@@ -603,7 +624,8 @@ func formatList(b *strings.Builder, ts []Type, from string) {
 	}
 }
 
-func formatSignature(b *strings.Builder, f *Fn, from string) {
+func formatSignature(b *strings.Builder, f *Fn, from *Package) {
+	f = f.Shown()
 	b.WriteByte('(')
 	for i := range f.Params {
 		if i > 0 {
@@ -630,7 +652,7 @@ func (p *Param) Prefix() string {
 }
 
 // ParamString spells the i-th parameter.
-func (f *Fn) ParamString(i int, from string) string {
+func (f *Fn) ParamString(i int, from *Package) string {
 	p := f.Params[i]
 	var b strings.Builder
 	b.WriteString(p.Prefix())
@@ -640,6 +662,9 @@ func (f *Fn) ParamString(i int, from string) string {
 	}
 	if f.Variadic && i == len(f.Params)-1 {
 		b.WriteString("...")
+		if p.Type == nil && p.Name == "" { // as in C
+			return b.String()
+		}
 	}
 	format(&b, p.Type, from)
 	return b.String()
