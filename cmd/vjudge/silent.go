@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
@@ -319,7 +320,7 @@ func (n *namesOf) all(path []syntax.Node, name string) (could []declared, sure b
 		return n.free(name, id.Pos()), true
 	}
 	if owner.text != "" {
-		if could := n.members(owner, name, 4); len(could) > 0 {
+		if could := n.members(owner, name, 4); len(could) > 0 || n.undeclared(owner) {
 			return could, true
 		}
 	}
@@ -407,29 +408,47 @@ func (n *namesOf) isGlobal(name string) bool {
 // typed is a type as the code of a file writes it, or as V does if there is no file.
 type typed struct{ text, file string }
 
+// near keeps the declarations that are of the module of a type.
+func (n *namesOf) near(t typed, list []declared) []declared {
+	module, owner := split(t.text)
+	file := t.file
+	switch {
+	case strings.HasPrefix(owner, "["):
+		return only(list, func(d declared) bool {
+			return filepath.Dir(d.path) == filepath.Dir(cmp.Or(file, n.rel)) || inModule(d, "vlib/builtin")
+		})
+	case module == "C" || module == "JS":
+		return only(list, func(d declared) bool { return d.lang == module })
+	case (module == "" || module == "main") && file == "":
+		file = n.rel
+	case module != "":
+		in := module
+		for _, im := range n.imports(file) {
+			if path := importPath(im); path == module || strings.HasSuffix(path, "/"+module) || im.Alias != nil && im.Alias.Name == module {
+				in = path
+			}
+		}
+		return only(list, func(d declared) bool { return inModule(d, in) })
+	}
+	return n.visible(list, owner, file)
+}
+
+// undeclared reports whether nothing that this file can use declares a type of a module.
+func (n *namesOf) undeclared(t typed) bool {
+	_, name := split(t.text)
+	if name == "" || !unicode.IsUpper(rune(name[0])) || len(name) == 1 {
+		return false
+	}
+	if slices.ContainsFunc(n.own[name], func(d declared) bool { return d.kind == "local" }) { // a type parameter
+		return false
+	}
+	return len(n.near(t, n.filter(name, func(d declared) bool { return d.kind == "type" }))) == 0
+}
+
 // members lists what a type has with a name, or those that it embeds or is made of.
 func (n *namesOf) members(t typed, name string, depth int) (out []declared) {
-	module, owner := split(t.text)
-	of := func(list []declared) []declared { // those of the module of the type
-		file := t.file
-		switch {
-		case strings.HasPrefix(owner, "["):
-			return only(list, func(d declared) bool {
-				return filepath.Dir(d.path) == filepath.Dir(cmp.Or(file, n.rel)) || inModule(d, "vlib/builtin")
-			})
-		case module == "" && file == "":
-			file = n.rel
-		case module != "":
-			in := module
-			for _, im := range n.imports(file) {
-				if path := importPath(im); path == module || strings.HasSuffix(path, "/"+module) || im.Alias != nil && im.Alias.Name == module {
-					in = path
-				}
-			}
-			return only(list, func(d declared) bool { return inModule(d, in) })
-		}
-		return n.visible(list, owner, file)
-	}
+	_, owner := split(t.text)
+	of := func(list []declared) []declared { return n.near(t, list) }
 	out = of(n.filter(name, func(d declared) bool { return d.owner == owner }))
 	if len(out) > 0 || depth == 0 {
 		return out
@@ -541,7 +560,7 @@ func (n *namesOf) typeAt(id *syntax.Ident) typed {
 			return typed{"fn " + rest, ""}
 		case "struct", "union", "enum", "interface", "type":
 			first, _, _ = strings.Cut(rest, " ")
-			return typed{first, ""}
+			return typed{first, n.list[i].def}
 		case "const", "__global", "mut":
 			_, rest, _ = strings.Cut(rest, " ")
 		default:
