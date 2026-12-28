@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
+	"github.com/MARCROCK22/vlupus/internal/project"
 	"github.com/MARCROCK22/vlupus/internal/sema"
 	"github.com/MARCROCK22/vlupus/internal/vtest"
 )
@@ -261,6 +262,41 @@ fn main() {
 }
 
 // TestMissingModule uses a module that is not there, which is the only thing to say.
+// TestBranchImports has modules that only a branch imports. V reads those that it takes like
+// the rest of the file, and nothing of the others.
+func TestBranchImports(t *testing.T) {
+	dir := vtest.Write(t, `
+-- main.v --
+module main
+
+$match @OS {
+	'linux' {
+		import os
+	}
+	$else {
+		import missing
+	}
+}
+
+$if linux {
+	$if !windows {
+		import rand
+		import gone // ERROR cannot find module `+"`gone`"+`
+	}
+} $else {
+	import other
+}
+
+fn main() {
+	println(os.args.len + rand.int())
+	println(os.nothing) // ERROR module `+"`os`"+` has no `+"`nothing`"+`
+}
+`)
+	cfg := vtest.Config()
+	cfg.Target = project.Target{OS: "linux", Arch: "amd64"}
+	verify(t, cache.New(cfg), filepath.Join(dir, "main.v"))
+}
+
 func TestMissingModule(t *testing.T) {
 	dir := vtest.Write(t, `
 -- main.v --

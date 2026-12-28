@@ -109,6 +109,7 @@ func TestSkim(t *testing.T) {
 		{"import a {\nb }\nimport c", true},
 		{"#!/usr/bin/env v\nimport a // b\nprintln('import c')\n", true},
 		{"import a.\nfn b() {}\n", true},
+		{"module a\n\n$match @OS {\n\t'linux' {\n\t\timport b\n\t}\n}\n$if c ? {\n\t$if d ? {\n\t\timport e\n\t}\n}\nfn f() {}\n", true},
 		{"fn a() {}\n}\nfn b() {}\n", false},
 		{"fn a() {", false},
 	} {

@@ -318,9 +318,6 @@ func (c *checker) importDecl(d *syntax.ImportDecl) {
 		return
 	}
 	im := &c.unit.Imports[i]
-	mute := c.mute
-	c.mute = c.info.in.mute // it counts in every branch of an $if
-	defer func() { c.mute = mute }()
 	key := c.w.Resolve(c.unit, im.Path)
 	last := d.Path[len(d.Path)-1]
 	if d.Alias != nil {

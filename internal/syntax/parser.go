@@ -497,20 +497,34 @@ func (p *parser) file(f *File) {
 			if f.Module == nil {
 				f.Module = d
 			}
-		case *ImportDecl:
-			f.Imports = append(f.Imports, d)
-		case *ComptimeIfDecl:
-			for _, b := range d.If.Branches {
-				for _, s := range b.Body.Stmts {
-					if imp, ok := s.(*ImportDecl); ok {
-						f.Imports = append(f.Imports, imp)
-					}
-				}
-			}
+		default:
+			f.imports(d)
 		}
 		if p.i == before {
 			t := p.next()
 			p.errorAt(t.Pos, t.End, "unexpected `"+p.describe(t)+"`")
+		}
+	}
+}
+
+// imports adds what a declaration imports, which may be in the branches of a $if or $match.
+func (f *File) imports(d Stmt) {
+	switch d := d.(type) {
+	case *ImportDecl:
+		f.Imports = append(f.Imports, d)
+	case *ComptimeIfDecl:
+		for _, b := range d.If.Branches {
+			for _, s := range b.Body.Stmts {
+				f.imports(s)
+			}
+		}
+	case *ExprStmt:
+		if m, ok := d.X.(*Match); ok && m.Comptime {
+			for _, b := range m.Branches {
+				for _, s := range b.Body.Stmts {
+					f.imports(s)
+				}
+			}
 		}
 	}
 }
