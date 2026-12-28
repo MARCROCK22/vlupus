@@ -47,10 +47,8 @@ type part struct {
 	once  sync.Once
 	done  atomic.Bool
 	only  int32 // the place that matters, if it is not zero
-	at    int32 // a place to know what is expected at
 	span  syntax.Span
 	stmts []syntax.Stmt
-	want  Type // what is expected at that place
 
 	uses   []Use // by position
 	shared []shared
@@ -59,6 +57,7 @@ type part struct {
 	diags  []Diag // by position
 	gaps   []Gap
 	types  []typed
+	wants  []typed // the names in a place where some type is expected, with that type
 	calls  []CallInfo
 	tpars  []tparamRange
 	// imports are the ones used, and pending those that the file only checks when it
@@ -143,7 +142,7 @@ func (p *part) get() *part {
 	p.once.Do(func() {
 		in := p.in
 		in.Unit.File.FillIn(p.span)
-		c := &checker{info: p, scope: in.scope, mute: in.mute, only: p.only, spot: p.at}
+		c := &checker{info: p, scope: in.scope, mute: in.mute, only: p.only}
 		c.env = &env{w: in.World, pkg: in.Pkg, unit: in.Unit, c: c}
 		c.fn = &fnInfo{name: "main", ret: Void, main: true, body: p.stmts}
 		c.topLevel(p.stmts)
@@ -162,14 +161,16 @@ func (p *part) get() *part {
 // the names that can be used and the calls that it is in. In a function that has not
 // been checked, only what they depend on will be.
 func (in *Info) Near(off int) *Info {
-	out := in.empty()
+	out := &Info{World: in.World, Pkg: in.Pkg, Unit: in.Unit, scope: &Scope{Span: in.scope.Span}, mute: in.mute, was: in.was, base: in.base}
 	some := false
 	i := sort.Search(len(in.parts), func(i int) bool { return in.parts[i].span.End() >= off })
 	for ; i < len(in.parts) && in.parts[i].span.Pos() <= off; i++ {
 		p := in.parts[i]
-		if !p.done.Load() {
-			if near := p.near(out, off); near.only > 0 {
-				p, some = near, true
+		if len(p.stmts) == 1 && !p.done.Load() {
+			in.Unit.File.FillIn(p.span)
+			if d, ok := p.stmts[0].(*syntax.FnDecl); ok && d.Body != nil && !d.Body.Types {
+				p = &part{in: out, only: int32(off), span: p.span, stmts: p.stmts}
+				some = true
 			}
 		}
 		out.parts = append(out.parts, p)
@@ -178,37 +179,6 @@ func (in *Info) Near(off int) *Info {
 		return in
 	}
 	return out
-}
-
-// empty returns an Info for the same file without its declarations.
-func (in *Info) empty() *Info {
-	return &Info{World: in.World, Pkg: in.Pkg, Unit: in.Unit, scope: &Scope{Span: in.scope.Span}, mute: in.mute, was: in.was, base: in.base}
-}
-
-// near returns a part of in to ask about the code at off, and about nothing else if it is a
-// function.
-func (p *part) near(in *Info, off int) *part {
-	out := &part{in: in, at: int32(off), span: p.span, stmts: p.stmts}
-	if len(p.stmts) == 1 {
-		in.Unit.File.FillIn(p.span)
-		if d, ok := p.stmts[0].(*syntax.FnDecl); ok && d.Body != nil && !d.Body.Types {
-			out.only = out.at
-		}
-	}
-	return out
-}
-
-// Expected returns the type that what is around the name at off asks for, nil if anything can be
-// there. The name can be the one after a dot.
-func (in *Info) Expected(off int) (t Type) {
-	in.around(off, func(p *part) bool {
-		if p.at != int32(off) {
-			p = p.near(in.empty(), off).get()
-		}
-		t = p.want
-		return t == nil
-	})
-	return t
 }
 
 // all returns the parts, all of them checked.
@@ -400,6 +370,25 @@ func (in *Info) TypeOf(x syntax.Expr) (t Type) {
 	in.around(x.Pos(), func(p *part) bool {
 		t = p.typeOf(x)
 		return t == nil
+	})
+	return t
+}
+
+// Expected returns the type that what is around the name at off asks for, nil if anything can be
+// there. The name can be the one after a dot.
+func (in *Info) Expected(off int) (t Type) {
+	in.around(off, func(p *part) bool {
+		for _, e := range slices.Backward(p.wants) {
+			at := e.x
+			if s, ok := at.(*syntax.Selector); ok {
+				at = s.Sel
+			}
+			if at.Pos() <= off && off <= at.End() {
+				t = e.t
+				return false
+			}
+		}
+		return true
 	})
 	return t
 }
