@@ -211,7 +211,8 @@ func ownerName(o *sema.Object) string {
 }
 
 // Implementations returns the types that implement the interface at off, or the
-// interfaces that the type there implements. For a method it returns methods.
+// interfaces that the type there implements, with the variants that it has. For a method
+// it returns methods.
 func Implementations(ctx context.Context, s *cache.Snapshot, roots []string, path string, off int) []Location {
 	s = s.Exact()
 	v := open(s, path)
@@ -250,6 +251,9 @@ func Implementations(ctx context.Context, s *cache.Snapshot, roots []string, pat
 		files := related(s, roots, o)
 		w, pkg, _ := s.PackageOf(o.Unit.Path)
 		t := typeIn{w, pkg, o}
+		if o.Kind == sema.SumObj {
+			found = w.VariantsOf(pkg, o)
+		}
 		for _, i := range append(foreignInterfaces(s, roots, files), typesOf(ctx, s, containing(ctx, s, roots, files, "interface"), "")...) {
 			if i.isInterface() && t.implements(i) {
 				found = append(found, i.obj)

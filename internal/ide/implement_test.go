@@ -144,6 +144,8 @@ fn (c Circle) points() []u8 {
 	return []
 }
 
+type Figure = &Mixed | Circle | Square | []Runes | int
+
 fn main() {}
 `
 	dir := vtest.Write(t, src)
@@ -165,6 +167,7 @@ fn main() {}
 		"main.v: struct Opa|que":     "",
 		"main.v: struct Mix|ed":      "",
 		"main.v: struct Cir|cle":     "",
+		"main.v: type Fig|ure":       "Circle Mixed Square",
 		"main.v: \twr|ite(s string)": "write",
 		"more.v: File) re|ad":        "read read",
 	} {
