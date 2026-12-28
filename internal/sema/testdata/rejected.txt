@@ -900,3 +900,17 @@ fn main() {
 		else {}
 	}
 }
+-- asm_output.v --
+fn main() {
+	a := 1
+	x := 0
+	mut y := 0
+	asm amd64 {
+		mov x, a // to one; and to the other
+		mov y, a
+		; =r (x) // ERROR `x` is immutable: declare it with `mut` to assign to it
+		  =r (y)
+		; r (a)
+	}
+	println(x + y)
+}

@@ -75,6 +75,7 @@ func (c *checker) stmt(s syntax.Stmt) {
 		c.narrow(late(c.casting(s.X, true)), s.End())
 	case *syntax.Asm:
 		c.textUses(s.Span)
+		c.asmOutputs(s.Span)
 	case *syntax.ConstDecl:
 		for _, spec := range s.Specs {
 			if spec.Value != nil {
@@ -686,6 +687,32 @@ func (c *checker) textUses(s syntax.Span) {
 			}
 		}
 		i = j
+	}
+}
+
+// asmOutputs looks at the variables that assembly writes to. They are between its first two
+// semicolons, as in `=r (x)`.
+func (c *checker) asmOutputs(s syntax.Span) {
+	text := s.Text(c.unit.File.Src)
+	section := 0
+	for i := 0; i < len(text) && section < 2; i++ {
+		switch rest := text[i:]; {
+		case strings.HasPrefix(rest, "//"):
+			i += len(rest)
+			if n := strings.IndexByte(rest, '\n'); n >= 0 {
+				i += n - len(rest)
+			}
+		case rest[0] == ';':
+			section++
+		case rest[0] == '(' && section == 1:
+			n := i + 1
+			for n < len(text) && isWord(text[n]) {
+				n++
+			}
+			if n < len(text) && text[n] == ')' {
+				c.mutable(&syntax.Ident{Span: syntax.Span{P: s.P + int32(i) + 1, E: s.P + int32(n)}, Name: text[i+1 : n]}, "assign to it")
+			}
+		}
 	}
 }
 
