@@ -215,6 +215,13 @@ fn main() {
 	x := 2 // ERROR `x` is already defined, use `=` to assign to it
 	println(x)
 }
+-- shadow_mut.v --
+fn main() {
+	mut x := 1
+	x := 2 // ERROR `x` is already defined, use `=` to assign to it
+	x = 3
+	println(x)
+}
 -- sort_immut.v --
 fn main() {
 	x := [2,1]
@@ -766,6 +773,32 @@ fn main() {
 	for mut v in l[..1] { // ERROR `l` is immutable: declare it with `mut` to change its elements
 		v = 2
 	}
+}
+-- propagate_test.v --
+fn f() ! {}
+
+fn helper() {
+	f()! // ERROR `helper` must return `!` to propagate an error
+}
+
+fn before_all() {
+	f()!
+}
+
+fn test_helper() {
+	f()!
+	helper()
+}
+-- propagate_no_tests.v --
+fn f() ! {}
+
+fn test_f() {
+	f()! // ERROR `test_f` must return `!` to propagate an error
+}
+
+fn main() {
+	f()!
+	test_f()
 }
 -- propagate_kind.v --
 fn r() !int {

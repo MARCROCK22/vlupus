@@ -262,10 +262,12 @@ func (c *checker) define(s *syntax.DefineStmt) {
 		if name == "_" {
 			continue
 		}
+		mut := v.Mut || s.Vars[0].Mut || v.Kind == syntax.KwStatic || v.Kind == syntax.KwShared || v.Kind == syntax.KwAtomic
 		if c.redefines(name) && !c.receiving {
 			c.errorf(v.Name, "redefined", "`"+name+"` is already defined, use `=` to assign to it")
+			mut = mut || c.hidden(name).Mut // it is one mistake, not two
 		}
-		o := c.bind(v.Name, VarObj, settle(types[i]), v.Mut || s.Vars[0].Mut || v.Kind == syntax.KwStatic || v.Kind == syntax.KwShared || v.Kind == syntax.KwAtomic)
+		o := c.bind(v.Name, VarObj, settle(types[i]), mut)
 		o.Node = v
 	}
 }
