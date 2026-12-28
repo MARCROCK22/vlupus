@@ -26,8 +26,7 @@ func (p *parser) exprRest(x Expr, prec int, appends bool) Expr {
 			return x
 		}
 		k := p.k()
-		switch k {
-		case RParen, RBrack, RBrace, Comma, Colon, Assign, Define, EOF: // most of them end here
+		if !goesOn[k] {
 			return x
 		}
 		if p.nl() && !p.continues(x, prec) {
@@ -125,7 +124,7 @@ func (p *parser) exprRest(x Expr, prec int, appends bool) Expr {
 			continue
 		}
 		q := k.precedence()
-		if k == Semi && p.goesOn(x) {
+		if k == Semi && p.goesOver(x) {
 			p.skip()
 			continue
 		}
@@ -196,11 +195,22 @@ func isLit(x Expr) bool {
 
 func isCall(x Expr) bool { _, ok := x.(*Call); return ok }
 
+// goesOn has the tokens that can go on with an expression, which ends before any other.
+var goesOn = func() (t [256]bool) {
+	for k := range t {
+		t[k] = Kind(k).precedence() != precLowest
+	}
+	for _, k := range []Kind{Dot, LParen, LBrack, HashLBrack, LBrace, Inc, Dec, Not, Question, DotDot, Ellipsis, Arrow, Semi, KwOr, KwAs} {
+		t[k] = true
+	}
+	return t
+}()
+
 // isType parses the right side of `is`, which may list types: `x is A | B`.
 func (p *parser) isType() Expr { return p.typ() }
 
-// goesOn reports whether V does not see the `;` that comes next, because of what is after it.
-func (p *parser) goesOn(x Expr) bool {
+// goesOver reports whether V does not see the `;` that comes next, because of what is after it.
+func (p *parser) goesOver(x Expr) bool {
 	switch k := p.peek(1).Kind; k {
 	case Dot:
 		return !p.inMap
@@ -346,8 +356,7 @@ func (p *parser) structLit(typ Expr) Expr {
 			if p.k() == Ellipsis && len(s.Fields) > 0 {
 				p.errorAt(p.pos(), p.tok().End, "`...` goes before the fields")
 			}
-			if n := p.peek(1); len(s.Fields) > 0 && s.Fields[0].Spread && (p.k() == Name || p.k().IsKeyword()) &&
-				(startsWith(n) || n.Kind == LBrace && !n.NL) { // V does not ask for the `:` here
+			if len(s.Fields) > 0 && s.Fields[0].Spread && p.lacksColon() {
 				a := &Arg{Name: p.ident()}
 				p.forgive()
 				a.X = p.expr(precLowest)
@@ -365,6 +374,13 @@ func (p *parser) structLit(typ Expr) Expr {
 	s.Span = p.span(int32(typ.Pos()))
 	p.checkLit(s)
 	return s
+}
+
+// lacksColon reports whether a field comes next without the `:` before its value, which V does
+// not ask for after `...`.
+func (p *parser) lacksColon() bool {
+	n := p.peek(1)
+	return (p.k() == Name || p.k().IsKeyword()) && (startsWith(n) || n.Kind == LBrace && !n.NL)
 }
 
 // checkLit looks at what arrays and channels do not have.

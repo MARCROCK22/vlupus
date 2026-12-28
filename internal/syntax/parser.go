@@ -170,12 +170,13 @@ func (p *parser) comma() {
 
 // apart notes that something should separate the token at the cursor from the last one.
 func (p *parser) apart() {
+	if p.nl() {
+		return
+	}
 	switch p.k() {
 	case Semi, RBrace, RBrack, RParen, EOF:
 	default:
-		if !p.nl() {
-			p.forgive()
-		}
+		p.forgive()
 	}
 }
 
@@ -1135,15 +1136,22 @@ func (p *parser) comptimeFields(field func()) {
 // for JS.Foo.bar. The name becomes the last one.
 func (p *parser) lang(name **Ident) string {
 	lang := ""
+	after := func() *Ident { // V does not ask for it
+		for p.next(); p.k() == Dot; {
+			p.skip()
+		}
+		if k := p.k(); k == Name || k == EOF || k.IsKeyword() || p.nl() {
+			return p.name("name")
+		}
+		return &Ident{exprNode{p.missing(p.prevEnd())}, ""}
+	}
 	if (*name).Name == "C" || (*name).Name == "JS" || (*name).Name == "WASM" {
 		if p.k() == Dot {
 			lang = (*name).Name
-			p.next()
-			*name = p.name("name")
+			*name = after()
 			for p.k() == Dot && p.attached() { // JS.Foo.bar
 				lang += "." + (*name).Name
-				p.next()
-				*name = p.name("name")
+				*name = after()
 			}
 		}
 	}
@@ -1729,7 +1737,7 @@ func (p *parser) fnDecl(start int32, attrs []*Attr, pub bool) *FnDecl {
 		s := p.span(from)
 		d.Name = &Ident{exprNode{s}, s.Text(p.src)}
 	} else {
-		d.Name = p.name("function name")
+		d.Name = p.fnName()
 		d.Lang = p.lang(&d.Name)
 		if d.Lang == "" && p.k() == Dot { // fn Type.name()
 			p.next()
@@ -1793,6 +1801,14 @@ func (p *parser) fnDecl(start int32, attrs []*Attr, pub bool) *FnDecl {
 }
 
 const notMut = "a parameter for any number of values cannot be `mut`, `shared` or `atomic`"
+
+// fnName parses the name of a function, which V does not ask for.
+func (p *parser) fnName() *Ident {
+	if k := p.k(); k == Name || k == LBrace || k == EOF || k.IsKeyword() && !p.nl() || p.startsDecl() {
+		return p.name("function name")
+	}
+	return &Ident{exprNode{p.missing(p.prevEnd())}, ""}
+}
 
 // checkParams looks at the parameters of a function that is not only a type.
 func (p *parser) checkParams(list []*Param, lang string) {
@@ -1858,8 +1874,13 @@ func (p *parser) signature(d *FnDecl, method bool) {
 		d.TypeParams, d.Constraints = p.typeParams()
 	}
 	if p.k() != LParen && !p.closesParams() {
-		p.unexpected("`(`")
-		return
+		n := p.beforeParams()
+		if n == 0 || method {
+			p.unexpected("`(`")
+			return
+		}
+		p.forgive()
+		p.i += n
 	}
 	d.Params = p.params(d.Lang == "", method, true)
 	if p.k() == LBrack && !p.nl() && p.peek(1).NL && !p.typeAfterBrackets(0) {
@@ -1886,6 +1907,21 @@ func (p *parser) closesParams() bool {
 		}
 	}
 	return false
+}
+
+// beforeParams returns how many tokens are before the parameters of a function without a body
+// that comes next, or 0. V takes them for parameters too, and does not look for their types.
+func (p *parser) beforeParams() (n int) {
+	for j := 0; ; j++ {
+		switch t := p.peek(j); {
+		case t.NL || t.Kind == EOF || t.Kind == Semi:
+			return n
+		case t.Kind == LBrace:
+			return 0
+		case t.Kind == LParen && n == 0:
+			n = j
+		}
+	}
 }
 
 // result parses an optional return type on the current line.
@@ -1989,17 +2025,14 @@ func (p *parser) beforeType() bool {
 	return false
 }
 
-var basicTypes = map[string]bool{
-	"int": true, "i8": true, "i16": true, "i32": true, "i64": true, "isize": true, "u8": true, "u16": true,
-	"u32": true, "u64": true, "usize": true, "f32": true, "f64": true, "bool": true, "string": true, "rune": true,
-	"voidptr": true, "byteptr": true, "charptr": true, "char": true, "byte": true, "any": true, "map": true,
-	"chan": true, "thread": true, "uint": true, "i128": true, "u128": true,
-}
-
-var basicLengths = lengths(basicTypes)
-
 func isBasic(name string) bool {
-	return name != "" && basicLengths[name[0]]>>len(name)&1 != 0 && basicTypes[name]
+	switch name {
+	case "int", "i8", "i16", "i32", "i64", "isize", "u8", "u16", "u32", "u64", "usize", "f32",
+		"f64", "bool", "string", "rune", "voidptr", "byteptr", "charptr", "char", "byte", "any",
+		"map", "chan", "thread", "uint", "i128", "u128":
+		return true
+	}
+	return false
 }
 
 func (p *parser) param(isType, decl bool) *Param {

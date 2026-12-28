@@ -251,6 +251,9 @@ func TestTaken(t *testing.T) {
 		in("a := &u8(unsafe { nil }volatile\n) b := 0\nmut c := Dd(map[string]fn (&Ee, Dd[ )]&Ee{})"),
 		"$if a {\n\tfn b(c int) int {\n\t\treturn match c {\n\t\t\t.d { 1 }\n\t\t\t.e { 71 \n\t\t\telse { 5 }\n\t\t}\n\t}\n\n\tpub fn f() string {\n\t\treturn ''\n\t}\n}\n",
 		"const a = 4096 *\n",
+		"fn (a Aa) (b Aa) bool {\n\treturn true\n}\n\nfn [T](a T) T {\n\treturn a\n}\n\nfn .a.b(c int) int\n",
+		"fn C.(int, &char) int\nfn C..a(b &char) int\nfn C.( c &char) int\nstruct C..Dd {\n\te int\n}\n",
+		"fn C a (b &char) int\nfn C C.d(...) bool\nfn fn C.e(voidptr) bool\nfn pub C.f(voidptr) int\nfn JS g .h(any)\n",
 		"a := b +\n",
 		in("a := (b(c - ) / d * 100)\nassert dump(e(f < )) == 2\ng := h! !\ni..j = k"),
 	} {
