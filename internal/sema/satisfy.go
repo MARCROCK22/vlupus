@@ -89,7 +89,16 @@ func (e *env) gives(t Type, name string, method bool, done map[*Object]bool) (Me
 			return Member{}, false
 		}
 		m, f := e.memberDepth(t, name, true, 0)
-		return m, f == present && m.Method && m.Obj != nil
+		if f != present || !m.Method || m.Obj == nil {
+			return Member{}, false
+		}
+		if m.Obj == e.w.Builtin.method("array", name) || m.Obj == e.w.Builtin.method("map", name) {
+			// It counts as it is written, whatever the list holds, and only for a list.
+			_, fixed := deref(t).(*Fixed)
+			m.Type = e.w.Signature(m.Obj)
+			return m, !fixed
+		}
+		return m, true
 	}
 	o := e.w.decl(e.pkg, n)
 	if o == nil || done[o] {
@@ -134,6 +143,18 @@ func (e *env) gives(t Type, name string, method bool, done map[*Object]bool) (Me
 	return Member{}, false
 }
 
+// collection reports whether t is a list or a map. For V they implement no interface that
+// asks for a method. An alias of one can.
+func (e *env) collection(t Type) bool {
+	switch t := t.(type) {
+	case *Array, *Map:
+		return true
+	case *Named:
+		return t.Pkg == e.w.Builtin.Key && (t.Name == "array" || t.Name == "map")
+	}
+	return false
+}
+
 // printable reports whether V gives t a method str by itself.
 func (e *env) printable(t Type) bool {
 	switch u := e.w.Under(e.pkg, t).(type) {
@@ -170,6 +191,9 @@ func (p *proof) implements(t Type, n *Named, o *Object) bool {
 	p.open = append(p.open, comparison{o, t})
 	defer func() { p.open = p.open[:len(p.open)-1] }()
 	for _, want := range p.demands(n, o) {
+		if want.Method && p.collection(t) {
+			return false
+		}
 		got, ok := p.gives(t, want.Name, want.Method, map[*Object]bool{})
 		if !ok {
 			if f, _ := want.Type.(*Fn); from == nil && want.Name == "str" && f != nil && len(f.Params) == 0 && f.Ret == String && p.printable(t) {
