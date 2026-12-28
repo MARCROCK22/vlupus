@@ -274,7 +274,7 @@ func identical(a, b Type) bool {
 		if ok && (a.Name == inlineStruct || b.Name == inlineStruct) {
 			return true
 		}
-		if !ok || a.Name != b.Name || a.local != b.local || !samePackage(a.Pkg, b.Pkg) {
+		if !ok || a.Name != b.Name || a.local != b.local || a.Mod != b.Mod && (a.Mod == "C" || b.Mod == "C") || a.Mod != "C" && !samePackage(a.Pkg, b.Pkg) {
 			return false
 		}
 		return len(a.Args) != len(b.Args) || identicalAll(a.Args, b.Args)

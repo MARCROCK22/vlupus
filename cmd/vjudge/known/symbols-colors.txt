@@ -1,0 +1,3 @@
+# See names.txt for what each line has.
+^colors: declares nothing for V\t.*: enumMember$	the variants with a name of a sum type: V makes a struct from each one and forgets where it was
+^colors: declares nothing for V\t.*imported_generated_named_variants_test\.v:.*: variable$	what the variant of a sum type of another module gives: V keeps it as an argument of a call

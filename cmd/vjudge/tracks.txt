@@ -1,4 +1,7 @@
 parse 1
+symbols 4
+symbols-colors 4
+symbols-uses 4
 names 4
 tokens 2
 types 4
