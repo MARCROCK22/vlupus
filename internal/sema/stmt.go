@@ -179,8 +179,8 @@ func (c *checker) since(x *syntax.If) {
 	if x.Comptime || first.Cond == nil {
 		return
 	}
-	truth := !c.terminates(first.Body.Stmts)
-	if truth && (len(rest) == 0 || rest[len(rest)-1].Cond != nil || slices.ContainsFunc(rest, func(b *syntax.IfBranch) bool { return !c.terminates(b.Body.Stmts) })) {
+	truth := !c.ends(first.Body.Stmts, false)
+	if truth && (len(rest) == 0 || rest[len(rest)-1].Cond != nil || slices.ContainsFunc(rest, func(b *syntax.IfBranch) bool { return !c.ends(b.Body.Stmts, false) })) {
 		return
 	}
 	for _, k := range late(c.casting(first.Cond, truth)) {

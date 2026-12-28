@@ -584,6 +584,25 @@ import shape
 import web
 fn main() { println(web.Encoder(shape.Shape{}).encode()) }
 `, "text", "json.v:2: pub fn (s Shape) text() string { return '' }\nmain.v:3: fn main() { println(web.Encoder(shape.Shape{}).text()) }\nweb.v:2: pub interface Encoder { text() string }"},
+		{"method of a sum type after a test that goes on with the loop", `
+-- main.v --
+type Kind = Enum | Struct
+struct Enum {}
+struct Struct {}
+fn (k Kind) name|() string { return 'kind' }
+fn (e Enum) name() string { return 'enum' }
+fn f(list []Kind) string {
+	for k in list {
+		if k !is Enum { continue }
+		println(k.name())
+	}
+	k := list[0]
+	if k !is Enum { for {} }
+	println(k.name())
+	if k !is Enum { return '' }
+	return k.name()
+}
+`, "text", "main.v:13: \tprintln(k.text())\nmain.v:4: fn (k Kind) text() string { return 'kind' }\nmain.v:9: \t\tprintln(k.text())"},
 		{"type with its name in C", `
 -- log/log.v --
 module log
@@ -593,6 +612,13 @@ import log
 pub struct C.log__Logger {}
 fn main() { println(log.Logger{}) }
 `, "Writer", "log.v:2: pub struct Writer {}\nmain.v:3: fn main() { println(log.Writer{}) }\n? main.v:2"},
+		{"private type with its name in C in code that does not import it", `
+-- log/log.v --
+module log
+struct Logger| {}
+-- main.v --
+struct C.log__Logger {}
+`, "Writer", "log.v:2: struct Writer {}\n? main.v:1"},
 		{"function only for another platform", `
 -- a_windows.c.v --
 fn trace|() {}

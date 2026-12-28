@@ -1024,7 +1024,7 @@ func (c *checker) blockValue(b *syntax.Block, want Type) (t Type, ends bool) {
 		case *syntax.ExprStmt:
 			c.diverged = false
 			t = c.exprValued(st.X, want)
-			if c.diverged || c.terminatesExpr(st.X) {
+			if c.diverged || c.endsExpr(st.X, true) {
 				return nil, true
 			}
 		case *syntax.Return:
@@ -1061,14 +1061,19 @@ func (c *checker) exprValued(x syntax.Expr, want Type) Type {
 }
 
 // terminates reports whether control cannot run past the end of the list.
-func (c *checker) terminates(list []syntax.Stmt) bool {
+func (c *checker) terminates(list []syntax.Stmt) bool { return c.ends(list, true) }
+
+// ends reports whether control cannot run past the end of the list. If jumps is false, V
+// has to see that it leaves the function, which is when it keeps what a test told: it does
+// not with break, with continue or with a loop that has no end.
+func (c *checker) ends(list []syntax.Stmt, jumps bool) bool {
 	last := true
 	for _, s := range slices.Backward(list) {
 		switch s.(type) {
 		case *syntax.EmptyStmt, *syntax.HashStmt, *syntax.FnDecl, *syntax.Defer:
 			continue
 		}
-		if c.leaves(s, last) {
+		if c.leaves(s, last, jumps) {
 			return true
 		}
 		last = false
@@ -1078,18 +1083,23 @@ func (c *checker) terminates(list []syntax.Stmt) bool {
 
 // leaves reports whether control cannot run past a statement. When in doubt it
 // says so of the last one of a block only.
-func (c *checker) leaves(s syntax.Stmt, last bool) bool {
+func (c *checker) leaves(s syntax.Stmt, last, jumps bool) bool {
 	switch s := s.(type) {
-	case *syntax.Return, *syntax.Branch:
+	case *syntax.Return:
 		return true
+	case *syntax.Branch:
+		return jumps
 	case *syntax.Assert:
 		l, ok := s.X.(*syntax.Lit)
 		return ok && l.Kind == syntax.KwFalse
 	case *syntax.ForIn:
 		return s.Comptime && last // its body may return for some element
 	case *syntax.Block:
-		return c.terminates(s.Stmts)
+		return c.ends(s.Stmts, jumps)
 	case *syntax.For:
+		if !jumps {
+			return false
+		}
 		if s.Cond != nil {
 			l, ok := s.Cond.(*syntax.Lit)
 			return ok && l.Kind == syntax.KwTrue
@@ -1099,14 +1109,14 @@ func (c *checker) leaves(s syntax.Stmt, last bool) bool {
 		if x, ok := s.X.(*syntax.If); ok && x.Comptime && x.Branches[len(x.Branches)-1].Cond != nil && !last {
 			return false
 		}
-		return c.terminatesExpr(s.X)
+		return c.endsExpr(s.X, jumps)
 	case *syntax.Asm, *syntax.BadStmt, *syntax.LabelStmt:
 		return last // not understood
 	}
 	return false
 }
 
-func (c *checker) terminatesExpr(x syntax.Expr) bool {
+func (c *checker) endsExpr(x syntax.Expr, jumps bool) bool {
 	switch x := x.(type) {
 	case *syntax.If:
 		if x.Comptime {
@@ -1116,7 +1126,7 @@ func (c *checker) terminatesExpr(x syntax.Expr) bool {
 				if branchTruth(x, i, c.w.Target) == project.No {
 					continue
 				}
-				if !c.terminates(b.Body.Stmts) {
+				if !c.ends(b.Body.Stmts, jumps) {
 					return false
 				}
 				if branchTruth(x, i, c.w.Target) == project.Yes {
@@ -1126,31 +1136,31 @@ func (c *checker) terminatesExpr(x syntax.Expr) bool {
 			return true
 		}
 		for _, b := range x.Branches {
-			if !c.terminates(b.Body.Stmts) {
+			if !c.ends(b.Body.Stmts, jumps) {
 				return false
 			}
 		}
 		return x.Branches[len(x.Branches)-1].Cond == nil
 	case *syntax.Match:
 		for _, b := range x.Branches {
-			if !c.terminates(b.Body.Stmts) {
+			if !c.ends(b.Body.Stmts, jumps) {
 				return false
 			}
 		}
 		return len(x.Branches) > 0
 	case *syntax.Select:
 		for _, b := range x.Branches {
-			if !c.terminates(b.Body.Stmts) {
+			if !c.ends(b.Body.Stmts, jumps) {
 				return false
 			}
 		}
 		return len(x.Branches) > 0
 	case *syntax.Unsafe:
-		return c.terminates(x.Body.Stmts)
+		return c.ends(x.Body.Stmts, jumps)
 	case *syntax.Lock:
-		return c.terminates(x.Body.Stmts)
+		return c.ends(x.Body.Stmts, jumps)
 	case *syntax.OrExpr:
-		return c.terminatesExpr(x.X)
+		return c.endsExpr(x.X, jumps)
 	case *syntax.Call:
 		return c.neverReturns(x.Fn)
 	case *syntax.ComptimeCall:
