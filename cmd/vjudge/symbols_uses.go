@@ -99,8 +99,14 @@ func (j *uses) file(f *listed, list []answer) {
 		d := declares{a.def, a.at, a.name}
 		want, mods := "", 0
 		from := j.files[filepath.Join(j.c.root, a.def)]
-		switch kind := j.kinds[a.def][a.at]; {
-		case kind != "" && from.text(from.one(a.at)) == a.name:
+		kind := j.kinds[a.def][a.at]
+		named := kind != "" && from.text(from.one(a.at)) == a.name
+		if !named && strings.HasPrefix(f.src[a.off+len(a.name):], ".") { // a module: V tells of its member
+			want, d.name = "namespace", ""
+		} else if l := ide.Definition(j.snap, f.path, a.off); len(l) == 0 || j.c.rel(l[0].File.Path) != a.def || l[0].Span.Pos() != a.at {
+			j.r.unjudged("declared in another place for V: names tells who is right", 1)
+			continue
+		} else if named {
 			want, mods = colorOf[kind], modifiers(kind)&^declaration
 			if d.path == path && d.at == a.off {
 				mods |= declaration
@@ -108,12 +114,10 @@ func (j *uses) file(f *listed, list []answer) {
 			if strings.HasPrefix(a.def, "vlib/builtin/") && !local(kind) {
 				mods |= library
 			}
-		case strings.HasPrefix(f.src[a.off+len(a.name):], "."): // of a module: V tells of its member
-			want, d.name = "namespace", ""
-		case slices.Contains([]string{"it", "a", "b", "err", "index"}, a.name):
+		} else if slices.Contains([]string{"it", "a", "b", "err", "index"}, a.name) {
 			want = "variable"
-		default:
-			j.r.bad("uses: V leads to what has another name in "+within(tree, a.off), j.at(f, at), "%s: %s:%d", a.name, a.def, a.at)
+		} else {
+			j.r.bad("uses: leads to what has another name in "+within(tree, a.off), j.at(f, at), "%s: %s:%d", a.name, a.def, a.at)
 			continue
 		}
 		if d.name != "" {
@@ -175,7 +179,7 @@ func (j *uses) highlights(f *listed, tree *syntax.File, same map[declares][]int,
 		}
 	}
 	j.r.ok("documentHighlight: names", right)
-	j.r.unjudged("highlighted, and V does not know what declares it", more)
+	j.r.unjudged("highlighted, and V does not lead there", more)
 }
 
 // hints compares the types next to the variables, which V shows as in a hover.
