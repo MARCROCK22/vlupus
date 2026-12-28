@@ -107,7 +107,7 @@ func (j *renames) needed() error {
 func (j *renames) here(x *symbol) bool {
 	dir, file := filepath.Split(j.path(x.at))
 	mod := x.obj.Unit.Module
-	if filepath.Base(dir) != mod[strings.LastIndex(mod, ".")+1:] || j.use(x.at) == nil {
+	if mod != "main" && filepath.Base(dir) != mod[strings.LastIndex(mod, ".")+1:] || j.use(x.at) == nil {
 		return false
 	}
 	var names []string
