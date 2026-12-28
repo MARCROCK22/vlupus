@@ -969,6 +969,26 @@ fn main() {
 	others()!
 	_ = f()
 }
+-- return_count.v --
+fn two() (int, int) {
+	return 1,
+		2,
+		3 // ERROR expected 2 values, got 3
+}
+
+fn one() int {
+	return 1,
+		2 // ERROR expected 1 value, got 2
+}
+
+fn some(a bool) ?(int, string, bool) {
+	return if a { none } else { none }, 1 // ERROR expected 3 values, got 2
+}
+
+fn main() {
+	a, b := two()
+	println(a + b + one())
+}
 -- args_apart.v --
 fn f(list []u8, n int) {}
 

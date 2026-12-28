@@ -509,11 +509,12 @@ func (c *checker) returnStmt(s *syntax.Return) {
 			if i < len(tup.Elems) {
 				want = tup.Elems[i]
 			}
-			t := c.value(r, want)
-			c.assignReturn(r, want, t)
+			if t := c.value(r, want); len(s.Results) == len(tup.Elems) {
+				c.assignReturn(r, want, t)
+			}
 		}
 		if len(s.Results) != len(tup.Elems) {
-			c.errorf(s, "count", "expected "+count(len(tup.Elems), "value")+", got "+strconv.Itoa(len(s.Results)))
+			c.errorf(s.Results[min(len(tup.Elems), len(s.Results)-1)], "count", "expected "+count(len(tup.Elems), "value")+", got "+strconv.Itoa(len(s.Results)))
 		}
 		return
 	}
@@ -534,7 +535,7 @@ func (c *checker) returnStmt(s *syntax.Return) {
 		if ret == Void {
 			c.errorf(s, "return", "`"+c.fn.name+"` does not return a value")
 		} else {
-			c.errorf(s, "count", "expected 1 value, got "+strconv.Itoa(len(s.Results)))
+			c.errorf(s.Results[1], "count", "expected 1 value, got "+strconv.Itoa(len(s.Results)))
 		}
 	}
 }
