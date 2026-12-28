@@ -508,9 +508,6 @@ func (in *Info) Problems(again []*Info, f func(*Unit, Diag)) {
 		return
 	}
 	for i, im := range in.Unit.Imports {
-		if slices.ContainsFunc(in.Unit.Imports[:i], func(o Import) bool { return o.Path == im.Path && o.Name == im.Name }) {
-			continue // the first has the uses of the one of each branch of a $if
-		}
 		users := sum.users[im.Decl]
 		for _, a := range again {
 			if slices.Contains(a.parts[0].imports, im.Decl) {
@@ -520,10 +517,13 @@ func (in *Info) Problems(again []*Info, f func(*Unit, Diag)) {
 				users--
 			}
 		}
-		unsure := slices.ContainsFunc(im.guards, func(g guard) bool {
+		if users != 0 || im.Name == "_" || slices.ContainsFunc(im.guards, func(g guard) bool {
 			return g.x == nil || branchTruth(g.x, g.branch, in.World.Target) != project.Yes
-		})
-		if users == 0 && im.Name != "_" && !unsure {
+		}) {
+			continue
+		}
+		// The first has the uses of the one of each branch of a $if.
+		if !slices.ContainsFunc(in.Unit.Imports[:i], func(o Import) bool { return o.Path == im.Path && o.Name == im.Name }) {
 			f(in.Unit, Diag{Span: im.span(), Severity: Warning, Code: "unused-import", Msg: "module `" + im.Path + "` is imported but never used"})
 		}
 	}
