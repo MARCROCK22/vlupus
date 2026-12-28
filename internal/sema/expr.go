@@ -1334,6 +1334,10 @@ func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
 			}
 			c.errorf(syntax.Span{P: int32(x.X.End()), E: x.Body.P}, "or", "this `or` is never used: the call returns "+what+", not an option or a result")
 		}
+		if c.told() > told && c.fn != nil { // V does not look at the block
+			defer func(lost bool) { c.fn.lost = lost }(c.fn.lost)
+			c.fn.lost = true
+		}
 	}
 	s := c.open(x.Body)
 	defer c.close(s)

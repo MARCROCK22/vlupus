@@ -1678,3 +1678,12 @@ fn main() {
 		args: [nothing] // ERROR undefined name `nothing`
 	)
 }
+-- or_of_unknown.v --
+fn main() {
+	name := 'a'
+	name.nope() or { // ERROR `string` has no field or method `nope`
+		println(name.neither)
+		return
+	}
+	name.neither() // ERROR `string` has no field or method `neither`
+}

@@ -154,8 +154,8 @@ type fnInfo struct {
 	own  []*syntax.Ident // its type parameters, without those of the receiver
 	// unsafe is of a function that is `@[unsafe]`, where anything can be changed too.
 	unsafe bool
-	// lost tells that a condition such as `x != none` has a name that does not exist, so that
-	// what it was going to tell of a variable is not known.
+	// lost tells that what follows depends on a mistake before, such as a name that does not
+	// exist in `x != none`. Only names that do not exist are reported there.
 	lost bool
 }
 
