@@ -155,7 +155,7 @@ func (t *typesOf) judge(list []answer) {
 			t.r.ok("_, which names nothing", 1)
 			continue
 		}
-		if a.name == "C" || a.name == "JS" { // V tells there about the name after it
+		if src := t.f.Unit().File.Src[a.off:]; strings.HasPrefix(src, "C.") || strings.HasPrefix(src, "JS.") { // V tells there about the name after it
 			a.off += len(a.name) + 1
 		}
 		u, h := t.in.UseAt(a.off), ide.Hover(t.s, t.path, a.off)
@@ -345,7 +345,10 @@ func (t *typesOf) compare(a answer, u *sema.Use, h *ide.Info, kind, ours, v stri
 	if kind == "variable" && t.lent(u.Obj) || t.held(u, ours) { // V tells it with & or without
 		o, w = value(o), value(w)
 	}
-	if o == w {
+	switch {
+	case o == w,
+		kind == "function" && w == t.sameWords(t.signature(u.Obj, u.Type), from...), // with what the type parameters are there
+		u != nil && strings.HasPrefix(w, a.name+" fn (") && w == t.sameWords(a.name+" "+sema.Format(t.in.World.Under(t.in.Pkg, u.Type), nil), from...):
 		return verdict{state: right, what: kind}
 	}
 	if kind == "function as a value" && strings.Contains(w, "voidptr") {
@@ -653,7 +656,7 @@ func (t *typesOf) words(off int, u *sema.Use, h *ide.Info) (kind, text string) {
 				return "method of arrays and maps", t.full(code)
 			}
 		}
-		return "function", t.signature(o)
+		return "function", t.signature(o, t.in.World.TypeOf(o))
 	case sema.StructObj, sema.EnumObj, sema.InterfaceObj, sema.SumObj, sema.AliasObj:
 		return "type", t.declaration(o, code)
 	case sema.VariantObj:
@@ -690,9 +693,9 @@ func (t *typesOf) captured(off int, o *sema.Object) bool {
 	return false
 }
 
-// signature writes a function as it is declared, without its receiver.
-func (t *typesOf) signature(o *sema.Object) string {
-	f, ok := t.in.World.TypeOf(o).(*sema.Fn)
+// signature writes a function of type typ as it is declared, without its receiver.
+func (t *typesOf) signature(o *sema.Object, typ sema.Type) string {
+	f, ok := typ.(*sema.Fn)
 	if !ok {
 		return ""
 	}
@@ -707,7 +710,9 @@ func (t *typesOf) signature(o *sema.Object) string {
 		}
 		bare.Params[i] = sema.Param{Type: p.Type}
 		typ := bare.ParamString(i, nil)
-		if shared := d != nil && i < len(d.Params) && d.Params[i].Kind == syntax.KwShared; p.Mut && !shared {
+		if d != nil && i < len(d.Params) && d.Params[i].Kind == syntax.KwShared {
+			b.WriteString("shared ")
+		} else if p.Mut {
 			if typ = reference(typ); strings.HasPrefix(typ, "?") {
 				typ = "&" + typ
 			}
@@ -803,7 +808,7 @@ func (t *typesOf) sameWords(text string, modules ...string) string {
 	text = strings.NewReplacer("( ", "(", ",  ", ", ").Replace(text) // a parameter without a name
 	text = longModule.ReplaceAllString(text, "$1")
 	for _, m := range append(modules, "main", t.in.Pkg.Name) {
-		text = regexp.MustCompile(`(^|[^\w.])`+regexp.QuoteMeta(m)+`\.`).ReplaceAllString(text, "$1")
+		text = regexp.MustCompile(`(^|\.\.\.|[^\w.])`+regexp.QuoteMeta(m)+`\.`).ReplaceAllString(text, "$1")
 	}
 	text = strings.NewReplacer("!void", "!", "?void", "?", "...void", "...", "&?&", "&?").Replace(text)
 	text = sharedParam.ReplaceAllString(text, "shared $1 ")

@@ -33,8 +33,8 @@ fn (b Box[T]) get() T {
 	return b.a
 }
 
-fn say(what string, is string) {
-	println('${what}: ${is}')
+fn say(what string, name string) {
+	println('${what}: ${name}')
 }
 
 fn maybe(n int) ?int {

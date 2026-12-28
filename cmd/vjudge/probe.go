@@ -175,10 +175,6 @@ func ask(c *corpus, root string, p program, left []question) error {
 				says[n], some = found[1], true
 			}
 		}
-		if !some && !strings.Contains(p.flags, "-shared") && strings.Contains(out, "`v -shared`") {
-			p.flags += " -shared"
-			continue
-		}
 		left = m.later
 		s := m.now[0].of.s.WithEdits(m.changed)
 		stops := m.stops(c, out)
@@ -186,7 +182,27 @@ func ask(c *corpus, root string, p program, left []question) error {
 		if again {
 			tries++
 		} else if !some {
-			fmt.Printf("%s %s tells nothing about %d names: %.600s\n", p.path, p.flags, len(m.now), strings.Join(failure.FindAllString(out, 3), "\n"))
+			why := strings.Join(failure.FindAllString(out, 3), "\n")
+			if m.now[0].put >= 0 && len(m.now) > 5 { // TODO
+				q := m.now[len(m.now)/2]
+				text := m.changed[filepath.Join(c.root, q.path())]
+				n := m.places[len(m.now)/2]
+				from, to := strings.LastIndexByte(text[:n], '\n')+1, n+strings.IndexByte(text[n:]+"\n", '\n')
+				why += fmt.Sprintf("\n## %s:%d put %d: %.160s", q.path(), 1+strings.Count(text[:n], "\n"), q.put, text[from:to])
+				one, err := mistakes(c, []question{q})
+				if err != nil {
+					return err
+				}
+				for _, extra := range []string{"", " -no-skip-unused"} {
+					o, err := one.check(c, root, program{p.path, p.flags + extra})
+					if err != nil {
+						return err
+					}
+					why += fmt.Sprintf("\n## alone%s: %d bytes, %.300s", extra, len(o), strings.Join(failure.FindAllString(o, 3), "\n"))
+				}
+				why += fmt.Sprintf("\n## all: %d bytes, %.200s", len(out), out)
+			}
+			fmt.Printf("%s %s tells nothing about %d names: %.1500s\n", p.path, p.flags, len(m.now), why)
 		}
 		for i, q := range m.now {
 			if again && !stops[i] {
@@ -271,7 +287,11 @@ func (m *mistake) check(c *corpus, root string, p program) (string, error) {
 	cmd := exec.CommandContext(ctx, filepath.Join(root, "v"), args...)
 	cmd.Dir = root
 	cmd.Env = append(os.Environ(), "VFLAGS=")
-	out, _ := cmd.CombinedOutput() // it fails: that is what it is for
+	start := time.Now()
+	out, err := cmd.CombinedOutput() // it fails: that is what it is for
+	if took := time.Since(start); took > 8*time.Second {
+		fmt.Printf("## %s %s took %s, %v\n", p.path, p.flags, took.Round(time.Second), err)
+	}
 	for path := range m.changed {
 		text, err := os.ReadFile(path)
 		if err != nil {
