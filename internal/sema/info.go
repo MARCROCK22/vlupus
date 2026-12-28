@@ -27,6 +27,16 @@ type Info struct {
 	// file is not here.
 	was  *syntax.FnDecl
 	base *Unit
+
+	whole atomic.Bool // all the parts have been checked
+	once  sync.Once
+	sum   sum
+}
+
+// sum is what all the parts of a file have to say together.
+type sum struct {
+	wrong []*part                    // those with something wrong
+	users map[*syntax.ImportDecl]int // how many parts use each import
 }
 
 // part is what is known about one declaration, or about all of them in a file with
@@ -168,6 +178,9 @@ func (in *Info) Near(off int) *Info {
 
 // all returns the parts, all of them checked.
 func (in *Info) all() []*part {
+	if in.whole.Load() {
+		return in.parts
+	}
 	var next atomic.Int64
 	var wg sync.WaitGroup
 	work := func() {
@@ -186,7 +199,25 @@ func (in *Info) all() []*part {
 	}
 	work()
 	wg.Wait()
+	in.whole.Store(true)
 	return in.parts
+}
+
+// summed returns the sum of the parts.
+func (in *Info) summed() *sum {
+	parts := in.all()
+	in.once.Do(func() {
+		in.sum.users = map[*syntax.ImportDecl]int{}
+		for _, p := range parts {
+			if len(p.diags) > 0 {
+				in.sum.wrong = append(in.sum.wrong, p)
+			}
+			for _, im := range p.imports {
+				in.sum.users[im]++
+			}
+		}
+	})
+	return &in.sum
 }
 
 // around calls f with the declarations that off lies in or at the edge of.
@@ -240,6 +271,15 @@ func (in *Info) replaced(p *part, again []*Info) *Info {
 		if p.stmts[0] == syntax.Stmt(a.was) {
 			return a
 		}
+	}
+	return nil
+}
+
+// part returns what is known about a function of the file.
+func (in *Info) part(d *syntax.FnDecl) *part {
+	i := sort.Search(len(in.parts), func(i int) bool { return in.parts[i].span.End() >= d.End() })
+	if i < len(in.parts) && in.parts[i].stmts[0] == syntax.Stmt(d) {
+		return in.parts[i]
 	}
 	return nil
 }
@@ -362,19 +402,21 @@ func (in *Info) Problems(again []*Info, f func(*Unit, Diag)) {
 	for _, a := range again {
 		errs += len(a.Unit.File.Errors())
 	}
-	used := map[*syntax.ImportDecl]bool{}
-	for _, p := range in.all() {
-		if a := in.replaced(p, again); a != nil {
-			p = a.parts[0].get()
-		}
+	tell := func(p *part) {
 		for _, d := range p.diags {
 			if errs == 0 || !d.soft {
 				f(p.in.Unit, d)
 			}
 		}
-		for _, im := range p.imports {
-			used[im] = true
+	}
+	sum := in.summed()
+	for _, p := range sum.wrong {
+		if in.replaced(p, again) == nil {
+			tell(p)
 		}
+	}
+	for _, a := range again {
+		tell(a.parts[0].get())
 	}
 	if in.mute > 0 {
 		return
@@ -401,7 +443,16 @@ func (in *Info) Problems(again []*Info, f func(*Unit, Diag)) {
 		return
 	}
 	for _, im := range in.Unit.Imports {
-		if !used[im.Decl] && im.Name != "_" {
+		users := sum.users[im.Decl]
+		for _, a := range again {
+			if slices.Contains(a.parts[0].imports, im.Decl) {
+				users++
+			}
+			if p := in.part(a.was); p != nil && slices.Contains(p.imports, im.Decl) {
+				users--
+			}
+		}
+		if users == 0 && im.Name != "_" {
 			f(in.Unit, Diag{Span: im.span(), Severity: Warning, Code: "unused-import", Msg: "module `" + im.Path + "` is imported but never used"})
 		}
 	}
