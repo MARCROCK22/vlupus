@@ -65,7 +65,7 @@ func init() {
 		close(next)
 		wg.Wait()
 		fmt.Printf("  %d programs, V took %v and the server %v\n", len(list), o.asked.Round(time.Second), o.offered.Round(time.Second))
-		fmt.Println("  what V says of things that exist:")
+		fmt.Println("  what V says of things that exist, and of what it does not reach:")
 		most(o.said)
 		fmt.Println("  why V does not check a program:")
 		most(o.stops)
@@ -87,7 +87,10 @@ const (
 	placesOf    = 5  // in each file
 	receiversOf = 25 // in each file
 
-	afterDot = "after a dot"
+	afterDot  = "after a dot"
+	aVariable = "a variable"
+	aSymbol   = "a symbol of an import"
+
 	anyValue = "_ = %s"
 	inBlock  = "if true { %s } // vjudge %d"
 	imported = "%s // vjudge %d"
@@ -205,10 +208,9 @@ func (f *asker) all(code string) (out []ide.Choice) {
 
 // use adds a line for something that is offered.
 func (f *asker) use(what, form, name, wrap string) {
-	where := place(f.w.o.c, f.path, f.s.File(f.path).Lines(), f.at)
 	seen := form + "\n" + name
-	if what == afterDot { // of a variable, which is another one elsewhere
-		seen += where
+	if what == afterDot || what == aVariable || what == aSymbol { // it is another one elsewhere
+		seen += strconv.Itoa(f.at)
 	}
 	if f.first(seen) {
 		p := f.probe(what, form, name, wrap)
@@ -306,7 +308,11 @@ func (f *asker) places() {
 			if len(it.Edits) > 0 {
 				continue
 			}
-			f.member("a name", "", it)
+			what := "a name"
+			if it.Kind == ide.KindVariable {
+				what = aVariable
+			}
+			f.member(what, "", it)
 			switch it.Kind {
 			case ide.KindVariable, ide.KindConstant:
 				values = append(values, value{inserted(it), it.Detail})
@@ -379,6 +385,10 @@ func (f *asker) module(name string) {
 // literal uses the fields of a struct.
 func (f *asker) literal(name string) {
 	if !f.first("literal " + name) {
+		return
+	}
+	if name == "map" { // map{} is an old way of writing a map
+		f.w.o.r.skip("the fields of map", 1)
 		return
 	}
 	for _, it := range f.all("_ = " + name + "{¦}") {
@@ -463,6 +473,16 @@ func (f *asker) paths() {
 	if n == 0 {
 		return
 	}
+	// Those imports need braces for more symbols.
+	src := f.w.files[f.path]
+	for _, d := range slices.Backward(f.file.Imports[:min(n, 4)]) {
+		if len(d.Syms) == 0 {
+			src = src[:d.End()] + " {}" + src[d.End():]
+		}
+	}
+	f.w.files[f.path] = src
+	f.s = f.s.WithOpen(f.path, src, 2)
+	f.file = f.s.Check(f.path).Unit.File
 	f.at = f.file.Imports[n-1].End()
 	for _, it := range f.all("import ¦") {
 		if f.w.o.c.hash(f.path+it.Label)%modulesOf != 0 {
@@ -480,11 +500,15 @@ func (f *asker) paths() {
 			names = append(names, id.Name)
 		}
 		path := strings.Join(names, ".")
-		for _, it := range f.all("import " + path + " { ¦ }") {
+		items := f.all("import " + path + " { ¦ }")
+		was := f.at
+		f.at = d.Pos() + strings.IndexByte(src[d.Pos():], '{') + 1
+		for _, it := range items {
 			if f.w.o.c.hash(f.path+it.Label)%4 == 0 {
-				f.use("a symbol of an import", "import "+path+" { %s }", inserted(it), imported)
+				f.use(aSymbol, "%s", inserted(it), "%s, // vjudge %d")
 			}
 		}
+		f.at = was
 	}
 }
 
@@ -517,21 +541,34 @@ func (w *written) judge(p bundle, root string) {
 }
 
 func (o *offers) verdict(x *probe) {
-	code := fmt.Sprintf(x.form, x.name)
-	for _, m := range x.says {
-		if x.alone || unknown.MatchString(m) || slices.ContainsFunc(x.none.says, func(n string) bool {
-			return m == strings.ReplaceAll(n, x.none.name, x.name)
-		}) {
-			o.r.bad("V does not know "+x.what, x.where, "%s: %s", code, m)
-			return
-		}
+	if m := x.refusal(); m != "" {
+		o.r.bad("V does not know "+x.what, x.where, "%s: %s", fmt.Sprintf(x.form, x.name), m)
+		return
 	}
-	o.r.ok("V knows "+x.what, 1)
+	says := x.says
+	if x.alone || x.none.refusal() != "" {
+		o.r.ok("V knows "+x.what, 1)
+	} else {
+		o.r.skip("V does not get as far as the name: "+x.what, 1)
+		says = x.none.says
+	}
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	for _, m := range x.says {
+	for _, m := range says {
 		o.said[quoted.ReplaceAllString(m, "`…`")]++
 	}
+}
+
+// refusal is what V says against the name in the line, "" if it says nothing.
+func (x *probe) refusal() string {
+	name := regexp.MustCompile(`(^|\W)` + regexp.QuoteMeta(x.name) + `(\W|$)`)
+	for _, m := range x.says {
+		if x.alone || strings.Contains(m, "was declared as private to module") ||
+			unknown.MatchString(quoted.ReplaceAllString(m, "")) && name.MatchString(m) {
+			return m
+		}
+	}
+	return ""
 }
 
 // ask writes the lines in a copy of V, checks the program there and keeps what V says. It
@@ -643,6 +680,6 @@ func (w *written) ask(p bundle, root string, probes []*probe) bool {
 }
 
 var (
-	unknown = regexp.MustCompile(`\b(private|not public|unknown|undefined|not found|does not exist|not declared|no such|has no|cannot find)\b`)
+	unknown = regexp.MustCompile(`\b(private|not public|unknown|undefined|not found|does not exist|not declared|no such|has no|does not have|is not a value of|cannot find|cannot selectively import|already imported)\b`)
 	quoted  = regexp.MustCompile("`[^`]*`|'[^']*'|\"[^\"]*\"")
 )
