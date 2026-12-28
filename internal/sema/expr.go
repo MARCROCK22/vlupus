@@ -1282,7 +1282,7 @@ func (c *checker) inlineOf(x *syntax.StructLit) Type {
 	}
 	o, ok := c.w.inlines.Load(x)
 	if !ok {
-		n := &Object{Kind: StructObj, Name: inlineStruct, Pkg: c.pkg, Unit: c.unit, Span: syntax.Span{P: x.P, E: x.P + int32(len(inlineStruct))}, Node: x}
+		n := &Object{Kind: StructObj, Name: inlineStruct, Pkg: c.pkg, Unit: c.unit, Span: x.Type.(*syntax.StructType).Span, Node: x}
 		n.near = append(slices.Clip(c.near), n)
 		in := &typeInfo{}
 		for i, f := range x.Fields {
@@ -2092,6 +2092,10 @@ func isAddress(t Type) bool {
 // if lit is not a constant that does so.
 func (c *checker) adopt(lit syntax.Expr, t, other, under Type) Type {
 	if t != IntLit && t != Int || other == IntLit || under == Int {
+		return nil
+	}
+	switch bare(lit).(type) {
+	case *syntax.If, *syntax.Match: // their value is an int
 		return nil
 	}
 	n, known := c.constInt(lit)

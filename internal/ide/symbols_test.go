@@ -473,7 +473,11 @@ fn branches(on bool, b u8, head Head, p Point) {
 	m := if on { &p } else { unsafe { voidptr(0) } } // &Point
 }
 
-fn numbers(b u8) {
+fn numbers(b u8, on bool) {
+	g := b + if on { 1 } else { 2 } // int
+	h := union { b: b } // union
+	j := union {} // union
+	i := [struct { b: b }] // []struct
 	a := b - \x600\x60 // rune
 	c := u64(1) + i64(2) // i64
 	d := text() + '!' // string
@@ -567,6 +571,17 @@ fn (b Box[[]T]) first(x T) T {
 
 fn receiver(b Box[[]f64]) {
 	a := b.first(1) // f64
+}
+
+type Maybe = ?int
+
+fn opened[T](t T, mut options map[string]Maybe) {
+	if a := t {
+	}
+	b := C.lower_case
+	for _, mut c in &options { // Maybe
+		d := c // Maybe
+	}
 }
 
 fn (mut node Node) lend(points map[string]Point) {

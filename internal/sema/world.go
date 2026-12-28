@@ -382,8 +382,14 @@ func (o *Object) union() bool {
 	if o == nil || !o.inline() {
 		return false
 	}
-	d, ok := o.Node.(*syntax.StructDecl)
-	return ok && d.Union
+	switch n := o.Node.(type) {
+	case *syntax.StructDecl:
+		return n.Union
+	case *syntax.StructLit:
+		t, ok := n.Type.(*syntax.StructType)
+		return ok && t.Union
+	}
+	return false
 }
 
 func (e *env) inline(d *syntax.StructDecl) *Object {
@@ -708,8 +714,8 @@ func (e *env) macros(x syntax.Expr) bool {
 			_, field := x.X.(*syntax.Selector)
 			return field && e.macros(x.X)
 		}
-		name := x.Sel.Name
-		return id.Name == "C" && name != "" && e.lookupC(name) == nil && e.w.reach(e.pkg).whole && !e.w.elsewhere(e.pkg, name)
+		name := x.Sel.Name // in lower case it is a variable, which can be of any type
+		return id.Name == "C" && name != strings.ToLower(name) && e.lookupC(name) == nil && e.w.reach(e.pkg).whole && !e.w.elsewhere(e.pkg, name)
 	}
 	return false
 }

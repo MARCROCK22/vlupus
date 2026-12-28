@@ -722,7 +722,7 @@ func (c *checker) forIn(s *syntax.ForIn) {
 		bind(0, key)
 	}
 	value(val, byRef)
-	if _, isMap := deref(c.under(t)).(*Map); isMap && byRef && len(s.Vars) > 0 {
+	if _, isMap := deref(c.under(t)).(*Map); isMap && byRef && len(s.Vars) > 0 && !isOption(c.under(val)) {
 		v := s.Vars[len(s.Vars)-1]
 		if o, _ := c.local(Plain(v.Name.Name)); o != nil && v.Mut && !o.inner {
 			o.lent = true
@@ -1164,6 +1164,9 @@ func (c *checker) guard(g *syntax.Guard) Type {
 		}
 		if n := Plain(v.Name.Name); n != "_" && c.hidden(n) != nil {
 			c.errorf(v.Name, "redefined", "`"+n+"` is already defined")
+		}
+		if isParam(vt) && !wrapped { // it must be an option, and nothing tells of what
+			vt = nil
 		}
 		o := c.bind(v.Name, VarObj, settle(vt), v.Mut)
 		o.Node = v
