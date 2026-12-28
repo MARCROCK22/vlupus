@@ -2022,3 +2022,42 @@ fn main() {
 	}
 	stop_at(1)
 }
+-- copied.v --
+struct Kept {
+mut:
+	m    map[string]int
+	o    ?map[string]int
+	list []int
+}
+
+const only_one = {
+	'a': 1
+}
+
+fn new_map() ?map[string]int {
+	return {
+		'a': 1
+	}
+}
+
+fn keep(k Kept, p map[string]int, o ?map[string]int, all []Kept) ? {
+	a := p // ERROR a map is not copied by assigning it: use `clone()`, or a reference to it
+	b := only_one // ERROR a map is not copied by assigning it: use `clone()`, or a reference to it
+	c := o? // ERROR a map is not copied by assigning it: use `clone()`, or a reference to it
+	d := k.o or { return none } // ERROR a map is not copied by assigning it: use `clone()`, or a reference to it
+	e := (new_map())? // ERROR a map is not copied by assigning it: use `clone()`, or a reference to it
+	f := ?map[string]int(p)? // ERROR a map is not copied by assigning it: use `clone()`, or a reference to it
+	mut g := p.clone()
+	g = p // ERROR a map is not copied by assigning it: use `clone()`, or a reference to it
+	mut h := k.list // ERROR this list would share its elements with the field: use `clone()`
+	mut l := all[0].list // ERROR this list would share its elements with the field: use `clone()`
+	l << 1
+	mut i := [1]
+	i = h // ERROR `i` would share its elements with `h`: use `h.clone()`
+	h << i
+	println([a, b, c, d, e, f, g])
+}
+
+fn main() {
+	keep(Kept{}, only_one, none, [])
+}

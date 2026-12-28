@@ -1783,3 +1783,58 @@ fn main() {
 	b.talk('one')
 	println(b.steps)
 }
+-- shared_on_purpose.v --
+type Words = map[string]int
+
+fn (mut w Words) twice() int {
+	x := w
+	return x.len * 2
+}
+
+struct Holder {
+mut:
+	m    map[string]int
+	list []int
+}
+
+fn new_words() ?map[string]int {
+	return {
+		'a': 1
+	}
+}
+
+fn share(h Holder, m map[string]int, by map[string]Holder) ? {
+	a := (m)
+	b := h.m
+	c := new_words()?
+	d := unsafe { m }
+	e := d
+	n := e
+	f := if m.len > 1 { m } else { a }
+	_ := m
+	g := &m
+	i := h.list
+	mut j := [1]
+	mut k := (h.list)
+	j = (k)
+	k << 1
+	mut o := by['a'].list
+	o << 1
+	unsafe {
+		j = i
+		l := m
+		println(l)
+	}
+	println([a, b, c, d, e, f, n])
+	println(g)
+	println(j)
+}
+
+fn main() {
+	mut w := Words(map[string]int{})
+	println(w.twice())
+	share(Holder{}, w, map[string]Holder{}) or { println('none') }
+	o := ?string('a')
+	x := if o == none { [o] } else { [?string('b')] }
+	println(x)
+}

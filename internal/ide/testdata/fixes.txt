@@ -2210,6 +2210,30 @@ main.v
 -	println(read() + 1)
 +	println(read() or { return } + 1)
 
+=== option of a map
+-- main.v --
+module main
+
+fn main() {
+	m := ?map[string]int({
+		'a': 1
+	})
+	println(m.len)
+}
+-- fixes --
+** Propagate it with `?`
+main.v
+-	println(m.len)
++	println(m?.len)
+* Handle it with `or { panic('no value') }`
+main.v
+-	println(m.len)
++	println(m or { panic('no value') }.len)
+* Handle it with `or { return }`
+main.v
+-	println(m.len)
++	println(m or { return }.len)
+
 === error beside a result
 -- main.v --
 module main

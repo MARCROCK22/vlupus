@@ -353,6 +353,87 @@ func nested(x *syntax.ArrayLit) int {
 	return 1
 }
 
+// copies reports x, the value of a new variable, if V does not let it have the same data as
+// something else without a word: it is a map, or a list that the variable can change.
+func (c *checker) copies(x syntax.Expr, t Type, mut bool) {
+	if c.unchecked() {
+		return
+	}
+	if _, ok := t.(*Array); ok && mut {
+		if s, ok := x.(*syntax.Selector); ok && c.ofLocal(s) {
+			c.errorf(x, "copy", "this list would share its elements with the field: use `clone()`")
+		}
+		return
+	}
+	if _, ok := c.under(t).(*Map); !ok {
+		return
+	}
+	of := bare(x)
+	switch y := of.(type) {
+	case *syntax.Ident:
+		o, _ := c.local(Plain(y.Name))
+		if _, alias := c.shared[o]; alias || of != x || o != nil && o.Mut && o.Node == c.self {
+			return
+		}
+	case *syntax.Postfix:
+		of = y.X
+	case *syntax.OrExpr:
+		of = y.X
+	default:
+		return
+	}
+	switch y := of.(type) {
+	case *syntax.Call:
+		if !c.isTypeExpr(y.Fn) {
+			return
+		}
+	case *syntax.MapLit:
+		return
+	}
+	c.errorf(x, "copy", "a map is not copied by assigning it: use `clone()`, or a reference to it")
+}
+
+// ofLocal reports whether x is a variable of the function or a part of one.
+func (c *checker) ofLocal(x syntax.Expr) bool {
+	switch x := x.(type) {
+	case *syntax.Ident:
+		o, _ := c.local(Plain(x.Name))
+		return o != nil
+	case *syntax.Selector:
+		return c.ofLocal(x.X)
+	case *syntax.Index: // not what a map or a slice gives
+		_, slice := x.Args[0].(*syntax.Range)
+		return !slice && elemOf(c.under(c.info.typeOf(x.X))) != nil && c.ofLocal(x.X)
+	case *syntax.Paren:
+		return c.ofLocal(x.X)
+	}
+	return false
+}
+
+// aliased keeps that o has the map of something else on purpose, if its value x is unsafe or
+// the same as that of such a variable.
+func (c *checker) aliased(o *Object, x syntax.Expr) {
+	if o == nil || c.silent() {
+		return
+	} else if _, ok := c.under(o.Type).(*Map); !ok {
+		return
+	}
+	switch x := bare(x).(type) {
+	case *syntax.Ident:
+		from, _ := c.local(Plain(x.Name))
+		if _, alias := c.shared[from]; !alias {
+			return
+		}
+	case *syntax.Unsafe:
+	default:
+		return
+	}
+	if c.shared == nil {
+		c.shared = map[*Object]string{}
+	}
+	c.shared[o] = ""
+}
+
 // levels returns how many lists a type has inside of each other.
 func (c *checker) levels(t Type) (n int) {
 	for t = elemOf(c.under(t)); t != nil; t = elemOf(c.under(t)) {
@@ -379,6 +460,9 @@ func (c *checker) define(s *syntax.DefineStmt) {
 				continue
 			}
 			types[i] = c.initial(r, c.copied(r, t))
+			if s.Vars[i].Name.Name != "_" {
+				c.copies(r, types[i], s.Vars[i].Mut || s.Vars[0].Mut)
+			}
 			if types[i] == nil {
 				types[i] = c.macro(r)
 			} else if o := c.variable(r); o != nil && o.lent || c.takesHeld(r, types[i]) {
@@ -408,8 +492,11 @@ func (c *checker) define(s *syntax.DefineStmt) {
 		}
 		o := c.bind(v.Name, VarObj, settle(types[i]), mut)
 		o.Node = v
-		if v.Mut && len(s.Rhs) == len(s.Vars) {
-			c.share(o, s.Rhs[i])
+		if len(s.Rhs) == len(s.Vars) {
+			if v.Mut {
+				c.share(o, s.Rhs[i])
+			}
+			c.aliased(o, s.Rhs[i])
 		}
 		o.used = failed || c.receiving // V does not look at what a select receives
 		if !o.Mut && len(s.Rhs) == len(s.Vars) && c.narrows(s.Rhs[i]) && c.lasting(s.Rhs[i]) {
@@ -746,6 +833,13 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 			if id, ok := s.Lhs[i].(*syntax.Ident); ok {
 				o, _ := c.local(Plain(id.Name))
 				c.lends(r, o != nil && o.Mut)
+				if from, ok := r.(*syntax.Ident); ok {
+					if _, list := lt.(*Array); list && identical(lt, rt) && !c.unchecked() {
+						c.errorf(r, "copy", "`"+id.Name+"` would share its elements with `"+from.Name+"`: use `"+from.Name+".clone()`")
+					}
+					c.copies(r, rt, false)
+				}
+				c.aliased(o, r)
 			}
 			defer c.rewritten(s.Lhs[i], r, rt, s.End())
 		case syntax.PlusAssign, syntax.MinusAssign, syntax.StarAssign, syntax.SlashAssign, syntax.PercentAssign:
