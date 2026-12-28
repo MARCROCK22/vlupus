@@ -82,7 +82,13 @@ func read(path string) *source {
 	if t.Arch != host.Arch {
 		s.flags = append(s.flags, "-arch", t.Arch)
 	}
-	if t.Define != "" {
+	switch {
+	case t.Define == "vgc":
+		s.flags = append(s.flags, "-gc", "vgc")
+	case t.Define == "race":
+		s.flags = append(s.flags, "-race")
+	case strings.HasPrefix(t.Define, "gcboehm"): // what V builds with if nothing is said
+	case t.Define != "":
 		s.flags = append(s.flags, "-d", t.Define)
 	}
 	switch {
@@ -134,32 +140,12 @@ func plan(dir string, files []string) []*program {
 		byFlags[k].files = append(byFlags[k].files, s.path)
 		byFlags[k].size += len(s.text)
 	}
-	// So that no check has too many answers in memory.
-	const most = 1 << 20
-	for n := 0; n < len(out); n++ {
-		p := out[n]
-		if p.size <= most {
-			continue
-		}
-		rest, size := *p, 0
-		for i, f := range p.files {
-			st, _ := os.Stat(f)
-			if size > 0 && size+int(st.Size()) > most {
-				rest.files, rest.size = p.files[i:], p.size-size
-				p.files, p.size = p.files[:i], size
-				out = append(out, &rest)
-				break
-			}
-			size += int(st.Size())
-		}
-	}
 	return out
 }
 
 func main() {
 	shard := flag.String("shard", "1/1", "which part of the programs to check, and of how many")
 	out := flag.String("out", ".", "folder for the answers")
-	only := flag.Duration("for", time.Hour, "do not begin to check any program after this time")
 	flag.Parse()
 	root := project.OnDisk(flag.Arg(0))
 	var part, parts int
@@ -183,7 +169,7 @@ func main() {
 	var mine []*program
 	for _, p := range all {
 		i := slices.Index(load, slices.Min(load))
-		load[i] += 200_000 + p.size
+		load[i] += 100_000 + p.size
 		if i == part-1 {
 			mine = append(mine, p)
 		}
@@ -193,8 +179,7 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	a := &asker{root: root, out: gzip.NewWriter(f), room: room}
-	a.free = sync.NewCond(&a.mu)
+	a := &asker{root: root, out: gzip.NewWriter(f)}
 	work := make(chan *program)
 	var wg sync.WaitGroup
 	start := time.Now()
@@ -206,10 +191,6 @@ func main() {
 		})
 	}
 	for _, p := range mine {
-		if time.Since(start) > *only {
-			fmt.Println("no time for", a.rel(p.path))
-			continue
-		}
 		work <- p
 	}
 	close(work)
@@ -221,19 +202,14 @@ func main() {
 	fmt.Printf("%d of %d programs in %v; files: %d answered, %d not; names: %d, %d with definition, %d with hover\n",
 		len(mine), len(all), time.Since(start).Round(time.Second), a.done, a.failed, a.names, a.defs, a.hovers)
 	slices.SortFunc(a.slow, func(x, y string) int { return cmp.Compare(y, x) })
-	fmt.Println(strings.Join(a.slow[:min(len(a.slow), 40)], "\n"))
+	fmt.Println(strings.Join(a.slow[:min(len(a.slow), 25)], "\n"))
 }
-
-// room is how much code may be asked about at once: V keeps in memory all that it makes.
-const room = 1_500_000
 
 type asker struct {
 	root string
 	out  *gzip.Writer
 
 	mu                                sync.Mutex
-	free                              *sync.Cond
-	room                              int
 	status                            []string // of each file: path, program, flags, names, definitions, hovers, why not
 	slow                              []string
 	done, failed, names, defs, hovers int
@@ -256,9 +232,7 @@ func (a *asker) ask(p *program) {
 		}
 		way.files, way.size = left, p.size
 		answered, err := a.run(way)
-		if why == "" || err != "" && len(answered) == 0 {
-			why = cmp.Or(why, err)
-		}
+		why = cmp.Or(why, err)
 		left = slices.DeleteFunc(slices.Clone(left), func(f string) bool { return answered[f] })
 	}
 	a.mu.Lock()
@@ -271,12 +245,19 @@ func (a *asker) ask(p *program) {
 
 func ways(p *program) []*program {
 	out := []*program{p}
+	if slices.Contains(p.flags, "-b") {
+		return out
+	}
 	add := func(path string, flags ...string) {
 		out = append(out, &program{path: path, flags: append(slices.Clone(p.flags), flags...)})
 	}
 	if !slices.Contains(p.flags, "-os") {
 		add(p.path, "-os", "macos")
 		add(p.path, "-os", "windows")
+		add(p.path, "-os", "haiku") // the only one that takes every x_default.c.v
+	}
+	if !slices.Contains(p.flags, "-gc") {
+		add(p.path, "-gc", "none")
 	}
 	if len(p.files) == 1 && p.path != p.files[0] {
 		add(p.files[0])
@@ -284,27 +265,11 @@ func ways(p *program) []*program {
 	if !slices.Contains(p.flags, "-enable-globals") {
 		add(p.path, "-enable-globals")
 	}
-	if !slices.Contains(p.flags, "-b") {
-		add(p.path, "-b", "js")
-	}
 	return out
 }
 
 // run asks V about the files of p and returns those that it answered about.
 func (a *asker) run(p *program) (map[string]bool, string) {
-	need := min(p.size+100_000, room)
-	a.mu.Lock()
-	for a.room < need {
-		a.free.Wait()
-	}
-	a.room -= need
-	a.mu.Unlock()
-	defer func() {
-		a.mu.Lock()
-		a.room += need
-		a.mu.Unlock()
-		a.free.Broadcast()
-	}()
 	start := time.Now()
 	dir, err := os.MkdirTemp("", "ask")
 	if err != nil {
@@ -324,17 +289,16 @@ func (a *asker) run(p *program) (map[string]bool, string) {
 	if err != nil {
 		why = "exit " + err.Error() + ": " + firstError(string(output))
 	}
+	used, _ := cmd.ProcessState.SysUsage().(*syscall.Rusage)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.slow = append(a.slow, fmt.Sprintf("%7.1fs %5d MB %s %v (%d files, %d kB)", time.Since(start).Seconds(), used.Maxrss>>10, a.rel(p.path), p.flags, len(p.files), p.size>>10))
 	got := map[string]bool{}
 	f, err := os.Open(answers)
 	if err != nil {
 		return got, cmp.Or(why, "no answers: "+firstError(string(output)))
 	}
 	defer f.Close()
-
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	used, _ := cmd.ProcessState.SysUsage().(*syscall.Rusage)
-	a.slow = append(a.slow, fmt.Sprintf("%7.1fs %5d MB %s %v (%d files, %d kB)", time.Since(start).Seconds(), used.Maxrss>>10, a.rel(p.path), p.flags, len(p.files), p.size>>10))
 	var block []string
 	path, names, defs, hovers := "", 0, 0, 0
 	r := bufio.NewReaderSize(f, 1<<20)

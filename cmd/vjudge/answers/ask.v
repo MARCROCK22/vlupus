@@ -67,7 +67,7 @@ pub fn (mut tc TypeChecker) vls_answer_all() {
 		paths[id] = os.real_path(file.name)
 	}
 	tc.vls_asked = x
-	mut out := os.create(os.getenv('V_ANSWERS')) or { panic(err) }
+	answers := os.getenv('V_ANSWERS')
 	for path in os.read_lines(os.getenv('V_ASK')) or { panic(err) } {
 		mut file_id := -1
 		for id, name in paths {
@@ -79,25 +79,49 @@ pub fn (mut tc TypeChecker) vls_answer_all() {
 		if file_id < 0 {
 			continue
 		}
-		mut b := strings.new_builder(1 << 20)
-		b.writeln('F\t${path}')
-		source := tc.vls_source(file_id)
-		for word in vls_words(source) {
-			answer := tc.vls_answer_name(file_id, word.at, source)
-			if word.keyword && !answer.found && answer.hover == '' {
-				continue
+		vls_append(answers, 'F\t${path}\n')
+		words := vls_words(x.sources[file_id])
+		tc.vls_asked_file(file_id)
+		mut done := true
+		for from := 0; from < words.len && done; from += 10_000 {
+			// The memory that answers take is never freed: a process for some of them.
+			pid := os.fork()
+			if pid == 0 {
+				vls_append(answers, tc.vls_answer_words(file_id, words[from..int_min(from + 10_000, words.len)], paths))
+				unsafe { C._exit(0) }
 			}
-			b.write_string('${word.at}\t${word.text}\t')
-			if answer.found {
-				b.write_string('${paths[answer.at.file_id] or { '?' }}:${answer.at.offset}')
-			}
-			b.write_string('\t')
-			b.writeln(answer.hover.replace_each(['\\', '\\\\', '\n', '\\n', '\t', '\\t', '\r', '\\r']))
+			mut status := 1
+			os.wait4(pid, &status, 0, unsafe { nil })
+			done = pid > 0 && status == 0
 		}
-		b.writeln('E')
-		out.write_string(b.str()) or { panic(err) }
+		if done {
+			vls_append(answers, 'E\n')
+		}
 	}
-	out.close()
+}
+
+fn vls_append(path string, text string) {
+	mut f := os.open_append(path) or { panic(err) }
+	f.write_string(text) or { panic(err) }
+	f.close()
+}
+
+fn (mut tc TypeChecker) vls_answer_words(file_id int, words []VlsWord, paths map[int]string) string {
+	source := tc.vls_source(file_id)
+	mut b := strings.new_builder(1 << 20)
+	for word in words {
+		answer := tc.vls_answer_name(file_id, word.at, source)
+		if word.keyword && !answer.found && answer.hover == '' {
+			continue
+		}
+		b.write_string('${word.at}\t${word.text}\t')
+		if answer.found {
+			b.write_string('${paths[answer.at.file_id] or { '?' }}:${answer.at.offset}')
+		}
+		b.write_string('\t')
+		b.writeln(answer.hover.replace_each(['\\', '\\\\', '\n', '\\n', '\t', '\\t', '\r', '\\r']))
+	}
+	return b.str()
 }
 
 fn vls_words(source string) []VlsWord {
