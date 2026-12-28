@@ -100,6 +100,40 @@ fn main() {
 	}
 }
 `,
+	"what V does with literals, aliases and variadics": `
+type Meters = f64
+
+type Val = int | string
+
+fn show(format &char, ...) int {
+	return 0
+}
+
+fn (/*: n int */n int_literal) twice() int {
+	return n * 2
+}
+
+fn fold[T, R](list []T, init R, f fn (acc R, elem T) R) R {
+	return init
+}
+
+fn main() {
+	list := [Meters(1)]
+	p := &list[0]
+	/*: first f64 */first := unsafe { p[0] }
+	/*: same Meters */same := *p
+	mut v := Val(1)
+	if mut v is int {
+		/*: mut v int */v += 2
+		/*: mut v Val */v = 'a'
+	}
+	on := first > 1
+	$if /*: on bool */on {
+		/*: fn show(format &char, ...) int */show(c'a')
+	}
+	/*: total int */total := fold(['a'], 0, |/*: acc int */acc, /*: s string */s| acc + s.len)
+}
+`,
 	"operations with numbers": `
 type Meters = f64
 
@@ -152,6 +186,178 @@ fn main() {
 		/*: mut p Pet */p = Cat{}
 	}
 }
+`,
+	"smart casts of what is assigned": `
+struct Dog {
+mut:
+	toy Toy
+}
+
+struct Ball {}
+
+struct Stick {}
+
+type Toy = Ball | Stick
+
+type Pet = Dog | int
+
+fn main() {
+	mut p := Pet(Dog{Ball{}})
+	if mut p is Dog && p.toy is Ball {
+		println(p./*: mut toy Ball // field of Dog */toy)
+		p.toy = Ball{}
+		println(p./*: mut toy Ball // field of Dog */toy)
+		p = Dog{Stick{}}
+		println(/*: mut p Dog */p)
+		println(p./*: mut toy Toy // field of Dog */toy)
+		p = 1
+		println(/*: mut p Pet */p)
+	}
+}
+`,
+	"smart casts by what a variable tells": `
+struct Cat {
+	age int
+}
+
+type Pet = Cat | int
+
+fn same(a Pet, b Pet, mut m Pet) bool {
+	both := a is Cat && b is Cat
+	other := m is Cat
+	if both {
+		println(/*: a Cat */a)
+	} else if other {
+		println(/*: mut m Pet */m)
+	}
+	old := both && a.age > 9
+	if old {
+		println(/*: b Cat */b)
+	}
+	return both && /*: b Cat */b.age == 1
+}
+
+struct Owner {
+	pet Pet
+}
+
+fn owned(o Owner, p &Owner) {
+	cat := o.pet is Cat
+	if cat {
+		println(o./*: pet Cat // field of Owner */pet)
+	}
+	other := p.pet is Cat
+	if other {
+		println(p./*: pet Pet // field of Owner */pet)
+	}
+}
+`,
+	"copies, options and branches": `
+interface Shape {
+	area() int
+	add(/*: sides []int */sides ...int)
+}
+
+struct Square {
+	side int
+}
+
+fn (s Square) area() int {
+	return s.side
+}
+
+fn (s Square) add(sides ...int) {}
+
+struct App {
+	/*: jobs [4]int // field of App */jobs [$d('jobs', 4)]int
+}
+
+fn f(s Shape, o ?int, b bool, n i32) ?int {
+	if s is Square {
+		c := s
+		println(/*: c &Square */c)
+	}
+	if o != none {
+		println(/*: o ?int */o?)
+		println(/*: o ?int */o or { 0 })
+		println(/*: o int */o)
+	}
+	x := if b { 0 } else { n }
+	println(/*: x int */x)
+	y := match b {
+		true { 0 }
+		false { n }
+	}
+	println(/*: y i32 */y)
+	assert o != none
+	return /*: o ?int */o
+}
+`,
+	"an option among the types of a sum": `
+struct Bar {}
+
+type Foo = ?Bar | ?string | Bar
+
+fn main() {
+	f := Foo(?Bar{})
+	match f {
+		?Bar {
+			if i := /*: f ?Bar */f {
+				println(/*: i Bar */i)
+			}
+		}
+		else {}
+	}
+}
+`,
+	"an option that is filled": `
+struct Foo {
+	n int
+}
+
+fn f(foo ?Foo) {
+	mut x := foo
+	if x == none {
+		println(/*: mut x ?Foo */x)
+		x = Foo{}
+		println(/*: mut x Foo */x)
+	}
+	println(/*: mut x ?Foo */x)
+}
+`,
+	"a lambda in generic code": `
+fn f[T](xs []T) []string {
+	return xs.map(|x| /*: x T */x.name)
+}
+`,
+	"values of an enum that differ in @": `
+enum Word {
+	type  = 1
+	@type = 5
+	next  = int(Word.@type) + 1
+}
+
+fn main() {
+	println(Word./*: Word.next = int(Word.@type) + 1 (6) */next)
+}
+`,
+	"fields that a struct has with a flag": `
+$if big ? {
+	struct Window {
+		width int
+	}
+} $else {
+	struct Window {}
+}
+
+$if big ? {
+	fn show(w Window) {
+		x := w.width
+		println(/*: x int */x)
+	}
+}
+
+fn main() {}
 `,
 	"types that something else tells": `
 type Vec = Point[f64]
@@ -320,6 +526,107 @@ module orm
 
 pub struct QueryData {}
 `,
+	"fields of generic structs": `
+struct Box[T] {
+	item T
+}
+
+fn open[U](b Box[U]) U {
+	return b./*: item U // field of Box */item
+}
+
+fn main() {
+	b := Box{
+		/*: item string // field of Box */item: 'a'
+	}
+	println(b./*: item string // field of Box */item)
+	println(open(/*: item f64 // field of Box */item: 1.5))
+	println(open[u8](/*: item u8 // field of Box */item: 1))
+}
+`,
+	"loops over references to aliases": `
+type Rows = [][2]int
+type RowsRef = &Rows
+type Table = map[string]Rows
+
+fn sum(mut rows RowsRef, table &Table) {
+	for row in rows {
+		println(/*: row [2]int */row)
+	}
+	for mut row in rows {
+		/*: mut row [2]int */row[0]++
+	}
+	for _, of in table {
+		println(/*: of &Rows */of)
+	}
+}
+`,
+	"code for a flag in another file": `
+fn main() {
+	$if fast ? {
+		mut p := Program.new()
+		p.run()
+		println(/*: mut p &Program */p./*: size int // field of Program */size)
+	}
+}
+-- main_d_fast.v --
+struct Program {
+	size int
+}
+
+fn Program.new() &Program {
+	return &Program{}
+}
+
+fn (mut p Program) run() {}
+`,
+	"calls with written type arguments": `
+type Parse[T] = fn (s string) !T
+
+struct Box[T] {
+	item T
+	rest ?T
+}
+
+fn (b Box[T]) get() T {
+	return b.item
+}
+
+fn (b Box[T]) twice() T {
+	x := b.get[T]()
+	return /*: x T */x
+}
+
+fn run[T](s string, parse Parse[T]) !T {
+	x := parse[T](s)!
+	return /*: x T */x
+}
+
+fn main() {
+	b := Box[?int]{}
+	println(b./*: rest ?int // field of Box */rest)
+}
+`,
+	"references to references, and the parts of a text": `
+fn main() {
+	n := 1
+	p := &n
+	pp := &p
+	m := **pp
+	println(/*: m int */m)
+	$for part in 'a,b'.split(',') {
+		println(/*: part string */part)
+	}
+}
+`,
+	"unions without a name": `
+fn main() {
+	u := union {
+		a: 1
+	}
+	println(/*: u union */u)
+}
+`,
 	"code for other platforms": `
 $if macos && arm64 {
 	struct Rect {
@@ -372,6 +679,36 @@ func TestHover(t *testing.T) {
 				} else if got := strings.TrimPrefix(h.Code, "module builtin\n\n"); got != want {
 					t.Errorf("got %q, want %q", got, want)
 				}
+			}
+		})
+	}
+}
+
+func TestHoverDocs(t *testing.T) {
+	for name, tt := range map[string]struct{ above, after, want string }{
+		"lines":                  {"// it is x\n// and more", "", "it is x\nand more"},
+		"after an empty line":    {"// about another\n\n// it is x", "", "it is x"},
+		"above attributes":       {"// it is x\n@[deprecated]\n@[export: 'x']", "", "it is x"},
+		"beside":                 {"", " // it is x", "it is x"},
+		"a block":                {"/* it is x */", "", "it is x"},
+		"a block with stars":     {"/**\n * it is x:\n *   - one\n *\n * two\n */", "", "it is x:\n  - one\n\ntwo"},
+		"a block without stars":  {"/*\n\tit is x:\n\t* one\n\t\ttwo\n*/", "", "it is x:\none\n\ttwo"},
+		"a heading above":        {"/*\nTools\n*/\n// it is x", "", "it is x"},
+		"lines above a block":    {"// it is x\n/*\nand more\n*/", "", "it is x\nand more"},
+		"only a heading":         {"/*********\n* Tools\n*********/", "", ""},
+		"code that has no end":   {"// it is x\n// ```v\n// x()", "", "it is x\n```v\nx()\n```"},
+		"code that has its end":  {"// ```v\n// x()\n// ```\n// it is x", "", "```v\nx()\n```\nit is x"},
+		"the comment of another": {"const y = 1 // it is y", "", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			src := "module main\n\n" + tt.above + "\nfn x() {}" + tt.after + "\n"
+			path := filepath.Join(vtest.Write(t, "-- main.v --\n"+src), "main.v")
+			h := ide.Hover(cache.New(vtest.Config()), path, strings.Index(src, "fn x")+3)
+			if h == nil {
+				t.Fatal("no hover")
+			}
+			if h.Doc != tt.want {
+				t.Errorf("got %q, want %q", h.Doc, tt.want)
 			}
 		})
 	}

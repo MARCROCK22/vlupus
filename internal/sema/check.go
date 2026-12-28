@@ -75,6 +75,8 @@ type cast struct {
 	late   bool
 	copied bool  // a copy has the type of the cast too, although it is late
 	opened bool  // an option that is not none
+	anew   bool  // it was assigned: what was known of its fields does not count, nor of it if t is nil
+	empty  bool  // an option that is none, until something is assigned to it
 	from   int32 // where it begins to hold
 }
 
@@ -131,7 +133,7 @@ func (s *Scope) Visible(off int, f func(*Object, Type)) {
 			if o.Span.P < int32(off) && !seen[o.Name] && o.Name != "_" && !crossed {
 				seen[o.Name] = true
 				t := o.Type
-				if c, ok := casts[o.Name]; ok {
+				if c := casts[o.Name]; c != nil {
 					t = c
 				}
 				f(o, t)
@@ -180,10 +182,17 @@ type checker struct {
 	comparing []comparison // what has been asked to answer one question
 	// typeParams are those of tparams that are written here.
 	typeParams []*Object
+	conditions []condition
 	unbuilt    map[syntax.Span]*Object // what this file declares for any platform
 	// only, if it is not zero, is the place that matters. What cannot change the
 	// meaning of what is written there is left out.
 	only int32
+}
+
+// condition is a variable that holds what x tells.
+type condition struct {
+	of *Object
+	x  syntax.Expr
 }
 
 // apart reports whether n does not hold the place that matters.
@@ -259,6 +268,7 @@ func (c *checker) role(id *syntax.Ident, r Role, t Type) {
 
 // retype gives another type to the use of the last name of x, which is recorded already.
 func (c *checker) retype(x syntax.Expr, t Type) {
+	x = bare(x)
 	id, _ := x.(*syntax.Ident)
 	if s, ok := x.(*syntax.Selector); ok {
 		id = s.Sel
@@ -652,6 +662,10 @@ func (c *checker) enumBody(d *syntax.EnumDecl, o *Object) {
 	if d.Base != nil {
 		c.typ(d.Base)
 	}
+	var own Type
+	if o != nil {
+		own = named(o, nil)
+	}
 	for i, f := range d.Fields {
 		c.attributes(f.Attrs)
 		if o != nil && i < len(c.w.info(o).fields) {
@@ -659,7 +673,7 @@ func (c *checker) enumBody(d *syntax.EnumDecl, o *Object) {
 		}
 		if f.Value != nil {
 			c.mute++ // values may refer to earlier ones by their bare name
-			c.value(f.Value, nil)
+			c.value(f.Value, own)
 			c.mute--
 		}
 	}
@@ -782,7 +796,10 @@ func (c *checker) findCast(path string) (cast, bool) {
 	for s := c.scope; s != nil; s = s.Parent {
 		for _, k := range slices.Backward(s.casts) {
 			if k.path == path {
-				return k, true
+				return k, !k.anew || k.t != nil
+			}
+			if k.anew && within(path, k.path) {
+				return cast{}, false
 			}
 		}
 		for _, o := range s.Vars {
@@ -792,6 +809,51 @@ func (c *checker) findCast(path string) (cast, bool) {
 		}
 	}
 	return cast{}, false
+}
+
+// rewritten ends the smart casts of the fields of x, and that of x unless t, the type of its
+// new value, is one that it can hold.
+func (c *checker) rewritten(x syntax.Expr, t Type, end int) {
+	p := path(x)
+	if c.casts == 0 || p == "" {
+		return
+	}
+	k, ok := c.findCast(p)
+	if k.empty && t != nil && t != None && !isOption(c.option(t)) {
+		if o, _ := c.option(c.whole(x)).(*Option); o != nil {
+			c.narrow([]cast{{path: p, t: o.Elem, opened: true}}, end)
+		}
+		return
+	}
+	ends := ok && t != nil && !(k.t != nil && c.assignable(k.t, t))
+	if !ends && !c.fieldCast(p) {
+		return
+	}
+	if ends || !ok {
+		k = cast{path: p}
+	}
+	k.anew = true
+	c.narrow([]cast{k}, end)
+}
+
+// fieldCast reports whether a smart cast is in force for something inside of path.
+func (c *checker) fieldCast(path string) bool {
+	for s := c.scope; s != nil; s = s.Parent {
+		for _, k := range s.casts {
+			if within(k.path, path) {
+				if _, ok := c.findCast(k.path); ok {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// within reports whether path is a field or an element of what outer spells.
+func within(path, outer string) bool {
+	rest, ok := strings.CutPrefix(path, outer)
+	return ok && rest != "" && (rest[0] == '.' || rest[0] == '[')
 }
 
 // late marks casts that a statement leaves behind.
@@ -836,6 +898,7 @@ func path(x syntax.Expr) string {
 
 func (c *checker) fnDecl(d *syntax.FnDecl) {
 	c.attributes(d.Attrs)
+	c.conditions = nil
 	recvObj := c.fnObject(d)
 	e := c.fnEnv(d)
 	names := e.tparams[len(c.tparams):]

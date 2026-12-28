@@ -33,11 +33,17 @@ func init() {
 			return err
 		}
 		known := declarations(c)
+		folders := map[string][]string{}
+		for _, p := range c.all {
+			dir := filepath.Dir(c.rel(p))
+			folders[dir] = append(folders[dir], filepath.Base(p))
+		}
 		ex := &examples{of: map[string][]string{}}
 		s := cache.New(project.Detect("", c.root))
 		c.each(func(path string) {
-			n := &namesOf{c: c, r: r, s: s, path: path, rel: c.rel(path), f: s.File(path), basic: sema.BasicNames(), known: known, examples: ex}
-			n.apart = others(flags[n.rel], s.Config.Target.For(filepath.Base(path)))
+			n := &namesOf{c: c, r: r, s: s, path: path, rel: c.rel(path), f: s.File(path), basic: sema.BasicNames(), known: known, folders: folders, sources: map[string][]string{}, examples: ex}
+			n.target = s.Config.Target.For(filepath.Base(path))
+			n.apart = others(flags[n.rel], n.target)
 			n.list = all[n.rel]
 			n.judge()
 		})
@@ -46,20 +52,24 @@ func init() {
 }
 
 type namesOf struct {
-	c     *corpus
-	r     *report
-	s     *cache.Snapshot
-	path  string
-	rel   string // the path from the root of V
-	f     *cache.File
-	list  []answer
-	asked map[int]int // which of them is of each place
-	basic []string
-	quiet string                // why V says nothing, when it does not
-	apart string                // the flags that V had and vlupus does not know of
-	known map[string][]declared // what all the files declare for others
-	own   map[string][]declared // and this one, with its locals
-	deep  int                   // how many types depend on the one that is looked for
+	c         *corpus
+	r         *report
+	s         *cache.Snapshot
+	path      string
+	rel       string // the path from the root of V
+	f         *cache.File
+	list      []answer
+	asked     map[int]int // which of them is of each place
+	basic     []string
+	target    project.Target
+	quiet     string                // why V says nothing, when it does not
+	apart     string                // the flags that V had and vlupus does not know of
+	known     map[string][]declared // what all the files declare for others
+	own       map[string][]declared // and this one, with its locals
+	deep      int                   // how many types depend on the one that is looked for
+	folders   map[string][]string   // the files of each folder
+	sources   map[string][]string   // and those that V compiles with this one
+	elsewhere bool                  // something that was looked for is not in those
 	*examples
 }
 
@@ -222,7 +232,7 @@ func (n *namesOf) isModule(name, file string) bool {
 			return true
 		}
 	}
-	return strings.HasSuffix(dir, "/"+name)
+	return strings.HasSuffix(dir, "/"+name) || name == moduleOf(n.f.Unit().File) && filepath.Dir(file) == filepath.Dir(n.rel)
 }
 
 // missing reports whether the module that this file names so has no folder.
@@ -281,8 +291,10 @@ var word = regexp.MustCompile(`^@?(\w+)`)
 
 // names reports whether a place has that name.
 func (n *namesOf) names(at spot, name string) bool {
-	m := word.FindStringSubmatch(n.text(at))
-	return m != nil && m[1] == strings.TrimPrefix(name, "@")
+	if m := word.FindStringSubmatch(n.text(at)); m != nil {
+		return m[1] == strings.TrimPrefix(name, "@")
+	}
+	return strings.HasPrefix(n.text(at), name) // an operator
 }
 
 // around names the kinds of syntax that a place is in, from the inside.

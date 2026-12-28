@@ -624,6 +624,117 @@ fn main() {
 	println(f(Box{})./*>n*/n + x)
 }
 `,
+	"a variant of a type": `
+fn name[T](x T) string {
+	$for /*v*/variant in T.variants {
+		if x is /*>v*/variant {
+			return 'one'
+		}
+	}
+	return ''
+}
+`,
+	"a constant with the name of the module": `
+struct Record {
+	/*f*/answer string
+	/*o*/other  string
+}
+
+const /*m*/main = Record{}
+const /*c*/answer = 42
+
+fn f() string {
+	println(main./*>c*/answer)
+	return main./*>o*/other
+}
+`,
+	"a method of an alias": `
+struct App {}
+
+type Alias = App
+
+fn (a App) /*m*/one(x int) int {
+	return x
+}
+
+fn main() {
+	f := Alias./*>m*/one
+	println(f(App{}, 1))
+}
+`,
+	"a type argument that looks like a value": `
+struct /*u*/User {}
+
+fn decode[T](s string) T {
+	return T{}
+}
+
+fn main() {
+	println(decode[map[string]/*>u*/User{}]('').len)
+}
+`,
+	"a type parameter that is an option": `
+struct Time {
+	/*n*/n int
+}
+
+fn f[T](x T) {
+	$if T is ?Time {
+		if y := x {
+			println(y./*>n*/n)
+		}
+	}
+}
+`,
+	"an enum inside of itself": `
+enum Offset {
+	/*b*/base = 100
+	same = ./*>b*/base
+	plus = ./*>b*/base + 2
+}
+
+fn main() {
+	$for item in Offset.values {
+		println(item.value == ./*>b*/base)
+	}
+}
+`,
+	"a value after what a struct embeds": `
+struct Button {
+	width int
+}
+
+enum Color {
+	/*r*/red
+}
+
+struct Colored {
+	Button
+	color Color
+}
+
+fn main() {
+	println(Colored{Button{1}, ./*>r*/red})
+}
+`,
+	"options that are an alias": `
+struct Desc {
+	/*w*/width int
+}
+
+type Options = Desc
+
+fn run(desc &Options) {}
+
+fn main() {
+	run(/*>w*/width: 1)
+}
+`,
+	"a name of another language": `
+struct C.Window {}
+
+fn f(w JS./*>none*/Window) {}
+`,
 	"the error of the last guard": `
 fn may(n int) !int {
 	return n
@@ -741,6 +852,7 @@ func TestDefinitionElsewhere(t *testing.T) {
 		{"a function of C that an imported module imports", "-- a/a.v --\nmodule a\n\nimport b\n\npub fn f() { b.f() }\n-- b/b.v --\nmodule b\n\nfn C.thing() int\n\npub fn f() {}\n-- main.v --\nimport a\n\nfn f() int {\n\ta.f()\n\treturn C./*>*/thing()\n}\n", "b.v", "fn C.thing() int"},
 		{"replaced for C in its own file", "-- b.c.v --\nfn size() int { return 2 }\n-- b.v --\nfn size() int { return 1 }\n\nfn main() {\n\tprintln(/*>*/size())\n}\n", "b.c.v", "fn size() int { return 2 }"},
 		{"replaced for C", "-- a.v --\nfn size() int { return 1 }\n-- b.c.v --\nfn size() int { return 2 }\n-- main.v --\nfn main() {\n\tprintln(/*>*/size())\n}\n", "b.c.v", "fn size() int { return 2 }"},
+		{"a part of a text", "-- main.v --\nfn main() {\n\t$for part in 'a/b'.split('/') {\n\t\tprintln(part./*>*/len)\n\t}\n}\n", "string.v", "len int"},
 		{"the length of a list", "-- main.v --\nfn f() []int {\n\treturn []int{/*>*/len: 3}\n}\n", "array.v", "len  int // length of the array in elements."},
 		{"the text of what is not known", "-- main.v --\nfn f[T](x T) int {\n\treturn x.str()./*>*/len\n}\n", "string.v", "len int"},
 		{"a text and something not known", "-- main.v --\nfn f[T](x T) int {\n\treturn ('a' + x.name)./*>*/len\n}\n", "string.v", "len int"},
@@ -802,6 +914,7 @@ func TestDefinitions(t *testing.T) {
 }
 
 // TestDefinition asks where the name after each /*>x*/ is declared, which is after /*x*/.
+// Nothing declares the one after /*>none*/.
 func TestDefinition(t *testing.T) {
 	mark := regexp.MustCompile(`/\*(>?)(\w+)\*/`)
 	marks := regexp.MustCompile(`^(/\*>?\w+\*/)*`)
@@ -826,7 +939,11 @@ func TestDefinition(t *testing.T) {
 				if l := ide.Definition(s, path, m[1]); len(l) > 0 && l[0].File.Path == path {
 					got = l[0].Span.Pos()
 				}
-				if want := places[src[m[4]:m[5]]]; got != want {
+				want, ok := places[src[m[4]:m[5]]]
+				if !ok && src[m[4]:m[5]] == "none" {
+					want = -1
+				}
+				if got != want {
 					t.Errorf("%q leads to %d, not to %d", src[m[0]:min(m[1]+10, len(src))], got, want)
 				}
 			}

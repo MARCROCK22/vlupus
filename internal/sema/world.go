@@ -353,6 +353,10 @@ func (e *env) typ(x syntax.Expr) Type {
 		if x.Kind == syntax.KwNone {
 			return None
 		}
+	case *syntax.StructLit: // decode[map[string]User{}](text)
+		if len(x.Fields) == 0 {
+			return e.typ(x.Type)
+		}
 	case *syntax.Call: // a named variant of a sum type
 		for _, a := range x.Args {
 			e.typ(a.X)
@@ -447,7 +451,11 @@ func (e *env) fnType(params []*syntax.Param, ret syntax.Expr) *Fn {
 			q.Type = e.typ(p.Type)
 		}
 		if e.c != nil && p.Name != nil {
-			e.c.def(p.Name, &Object{Kind: ParamObj, Name: q.Name, Unit: e.unit, Span: p.Name.Span, Node: p, Mut: p.Mut}, q.Type)
+			t := q.Type
+			if f.Variadic && t != nil {
+				t = &Array{t}
+			}
+			e.c.def(p.Name, &Object{Kind: ParamObj, Name: q.Name, Unit: e.unit, Span: p.Name.Span, Node: p, Mut: p.Mut}, t)
 		}
 		f.Params = append(f.Params, q)
 	}
@@ -469,8 +477,12 @@ func (e *env) typeName(id *syntax.Ident, args []Type) Type {
 		return b
 	}
 	switch name {
-	case "", "any", "it", "type", "int_literal", "float_literal":
+	case "", "any", "it", "type":
 		return nil
+	case "int_literal": // of methods that numbers have as they are written
+		return IntLit
+	case "float_literal":
+		return FloatLit
 	case "void":
 		return Void
 	case "chan":
@@ -527,7 +539,7 @@ func (e *env) typeSelector(x *syntax.Selector, args []Type) Type {
 	}
 	e.useModule(id, m, im)
 	if m.Lang != "" {
-		if o := e.typeC(x.Sel.Name); o != nil {
+		if o := e.typeC(x.Sel.Name); o != nil && o.speaks(m.Lang) {
 			e.use(x.Sel, o)
 			return named(o, args)
 		}
@@ -824,6 +836,10 @@ func (e *env) evalInt(x syntax.Expr, depth int) (int64, bool) {
 		case syntax.Tilde:
 			return ^v, ok
 		}
+	case *syntax.ComptimeCall: // $d('jobs', 4) is 4 unless a flag says something else
+		if x.Name.Name == "d" && len(x.Args) == 2 {
+			return e.evalInt(x.Args[1], depth+1)
+		}
 	case *syntax.Call: // u8(3)
 		to, _ := x.Fn.(*syntax.Ident)
 		if to == nil || len(x.Args) != 1 {
@@ -864,10 +880,15 @@ func (e *env) evalInt(x syntax.Expr, depth int) (int64, bool) {
 			}
 		}
 		if o := e.enumAt(x.X); o != nil { // Color.red
+			var found *Object
 			for _, f := range e.w.info(o).fields {
-				if f.Name == Plain(x.Sel.Name) {
-					return e.w.number(f, depth+7) // two enums may ask for each other
+				same := f.Node.(*syntax.EnumField).Name.Name == x.Sel.Name // it can have both type and @type
+				if same || found == nil && f.Name == Plain(x.Sel.Name) {
+					found = f
 				}
+			}
+			if found != nil {
+				return e.w.number(found, depth+7) // two enums may ask for each other
 			}
 		}
 	case *syntax.Binary:
@@ -1243,6 +1264,19 @@ func (w *World) Under(from *Package, t Type) Type {
 		t = subst(v[0], typeArgs(o.TypeParams(), n.Args))
 	}
 	return nil
+}
+
+// unaliased takes one alias away from t, as V does with what a pointer has at an index.
+func (w *World) unaliased(from *Package, t Type) Type {
+	n, ok := t.(*Named)
+	if !ok {
+		return t
+	}
+	o := w.decl(from, n)
+	if o == nil || o.Kind != AliasObj || o.Unsure || len(w.info(o).variants) != 1 {
+		return t
+	}
+	return subst(w.info(o).variants[0], typeArgs(o.TypeParams(), n.Args))
 }
 
 // hasAttr looks for the plain attribute called name, as in @[name] or

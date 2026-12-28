@@ -27,6 +27,17 @@ func (c *checker) value(x syntax.Expr, want Type) Type {
 
 func (c *checker) under(t Type) Type { return c.w.Under(c.pkg, t) }
 
+// base is what t holds without aliases nor references, which can be of an alias too.
+func (c *checker) base(t Type) Type {
+	for t = c.under(t); ; t = c.under(t) {
+		p, ok := t.(*Pointer)
+		if !ok {
+			return t
+		}
+		t = deref(p)
+	}
+}
+
 // expr types an expression. want is the type its context expects, which gives a
 // meaning to `.name`, `[]`, `none` and lambdas; nil when there is none.
 func (c *checker) expr(x syntax.Expr, want Type) Type {
@@ -93,7 +104,7 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		t := c.value(x.X, nil)
 		c.unlessSum(x.X, t)
 		to := c.typ(x.Type)
-		if n, ok := deref(c.under(t)).(*Named); ok && to != nil {
+		if n, ok := c.base(t).(*Named); ok && to != nil {
 			c.checkVariant(x.Type, n, to)
 		}
 		return to
@@ -468,7 +479,7 @@ func (c *checker) enumVal(x *syntax.EnumVal, want Type) Type {
 	} else if r, ok := want.(*Result); ok {
 		want = r.Elem
 	}
-	n, ok := c.under(deref(c.under(want))).(*Named)
+	n, ok := c.base(want).(*Named)
 	if !ok {
 		return nil
 	}
@@ -510,9 +521,14 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 		}
 		return nil, nil
 	}
+	name := Plain(x.Sel.Name)
+	if id, ok := x.X.(*syntax.Ident); ok && id.Name == c.pkg.Name && c.hidesModule(id.Name, name) {
+		m := &moduleRef{Key: c.pkg.Key}
+		c.useModule(id, m, nil)
+		return c.moduleMember(x, m, name), nil
+	}
 	xt = c.expr(x.X, nil)
 	c.recv = xt
-	name := Plain(x.Sel.Name)
 	if name == "" {
 		return nil, nil
 	}
@@ -583,7 +599,7 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 		}
 	}
 	if call && f == present && m.Obj != nil && m.Obj.Kind == FieldObj {
-		if _, fn := deref(c.under(m.Type)).(*Fn); !fn && known(m.Type) {
+		if _, fn := c.base(m.Type).(*Fn); !fn && known(m.Type) {
 			if whole, f := c.beforeCasts(x.X, name, true); f == present { // not the field of the variant
 				m = whole
 			}
@@ -622,8 +638,7 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 				}
 			}
 		}
-		if o := c.otherMethod(xt, name); o != nil {
-			m := c.methodMember(o, nil)
+		if m, ok := c.otherMember(xt, name); ok {
 			c.useMember(x.Sel, &m)
 			return m.Type, &m
 		}
@@ -706,7 +721,7 @@ func (c *checker) choices(x syntax.Expr) (list []Type) {
 	switch x := x.(type) {
 	case *syntax.Index:
 		for _, of := range c.choices(x.X) {
-			of = elemOf(deref(c.under(of)))
+			of = elemOf(c.base(of))
 			if _, isRange := x.Args[0].(*syntax.Range); isRange || of == nil {
 				return nil
 			}
@@ -795,6 +810,10 @@ func (c *checker) whole(x syntax.Expr) Type {
 // wider returns the type of x, which has type t, where one of type want is expected: a
 // smart cast does not count if x is declared as one of those.
 func (c *checker) wider(x syntax.Expr, t, want Type) Type {
+	if isOption(want) {
+		c.unopened(x)
+		return t
+	}
 	if c.casts == 0 || t == nil || identical(t, want) || !c.holdsOthers(want) || !c.isCast(x) {
 		return t
 	}
@@ -803,6 +822,18 @@ func (c *checker) wider(x syntax.Expr, t, want Type) Type {
 		return whole
 	}
 	return t
+}
+
+// unopened tells that x, which may have been tested against none, is the option that it was
+// declared as: that is what `x?` and `x or {}` are for.
+func (c *checker) unopened(x syntax.Expr) {
+	p := path(x)
+	if c.info == nil || c.casts == 0 || p == "" {
+		return
+	}
+	if k, ok := c.findCast(p); ok && k.opened {
+		c.retype(x, c.whole(x))
+	}
 }
 
 // unlessSum forgets the smart cast of x, which has type t, if nothing else can be asked
@@ -815,7 +846,7 @@ func (c *checker) unlessSum(x syntax.Expr, t Type) {
 
 // holdsOthers reports whether t is a sum type or an interface.
 func (c *checker) holdsOthers(t Type) bool {
-	n, ok := deref(c.under(t)).(*Named)
+	n, ok := c.base(t).(*Named)
 	if !ok {
 		return false
 	}
@@ -839,21 +870,36 @@ func (c *checker) memberElsewhere(t Type, name string) bool {
 	return c.silent() || c.anywhere(t, func(h *Package, recv string) bool { return h.declares(recv, name) })
 }
 
-// otherMethod is other for a method of t.
-func (c *checker) otherMethod(t Type, name string) (o *Object) {
-	if c.dormant {
-		c.anywhere(t, func(h *Package, recv string) bool {
-			o = h.method(recv, name)
-			return o != nil
-		})
+// otherMember is other for a method of t, or a field that t has with some flag.
+func (c *checker) otherMember(t Type, name string) (m Member, ok bool) {
+	if !c.dormant {
+		return Member{}, false
 	}
-	return o
+	c.anywhere(t, func(h *Package, recv string) bool {
+		if o := h.method(recv, name); o != nil {
+			m, ok = c.methodMember(o, nil), true
+			return true
+		}
+		for _, o := range append([]*Object{h.Lookup(recv)}, h.again...) {
+			if o == nil || o.Name != recv || o.Kind != StructObj {
+				continue
+			}
+			for _, f := range c.w.info(o).fields {
+				if f.Name == name {
+					m, ok = Member{Obj: f, Name: name, Type: f.Type}, true
+					return true
+				}
+			}
+		}
+		return false
+	})
+	return m, ok
 }
 
 // anywhere reports whether f is true for any package that can declare methods of t, with
 // what it has for every platform, and the name that t has as their receiver.
 func (c *checker) anywhere(t Type, f func(h *Package, recv string) bool) bool {
-	for _, u := range []Type{deref(t), deref(c.under(t))} {
+	for _, u := range []Type{deref(t), c.base(t)} {
 		pkg, recv := c.w.Builtin, ""
 		switch u := u.(type) {
 		case *Named:
@@ -888,6 +934,16 @@ func (c *checker) called(x syntax.Expr, o *Object) *Object {
 	return o
 }
 
+// hidesModule reports whether the module has a constant called like itself, which is not
+// what `a.name` means in the module a when it also has a constant called name.
+func (c *checker) hidesModule(module, name string) bool {
+	if o, _ := c.local(module); o != nil {
+		return false
+	}
+	isConst := func(o *Object) bool { return o != nil && o.Kind == ConstObj && o.Pkg == c.pkg }
+	return isConst(c.lookupQuiet(module)) && isConst(c.lookupQuiet(name))
+}
+
 func (c *checker) moduleMember(x *syntax.Selector, m *moduleRef, name string) Type {
 	if m.Lang != "" {
 		o := c.lookupC(name)
@@ -896,7 +952,7 @@ func (c *checker) moduleMember(x *syntax.Selector, m *moduleRef, name string) Ty
 				o = t
 			}
 		}
-		if o == nil {
+		if o == nil || !o.speaks(m.Lang) {
 			return nil
 		}
 		c.useAs(x.Sel, o, nil)
@@ -1018,7 +1074,7 @@ func (c *checker) index(x *syntax.Index) Type {
 	case *Map:
 		key, elem = t.Key, t.Val
 	case *Pointer:
-		elem = t.Elem
+		elem = c.w.unaliased(c.pkg, t.Elem)
 		if isRange {
 			elem = nil
 		}
@@ -1136,6 +1192,7 @@ func (c *checker) postfix(x *syntax.Postfix) Type {
 		}
 		return Void
 	}
+	c.unopened(x.X)
 	t = c.option(t)
 	inner, wrapped := unwrap(t)
 	if !wrapped {
@@ -1172,6 +1229,7 @@ func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
 		want = nil
 	}
 	t := c.option(c.value(x.X, want))
+	c.unopened(x.X)
 	inner, wrapped := unwrap(t)
 	if !wrapped {
 		inner = t
@@ -1200,7 +1258,7 @@ func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
 		c.errorf(x.Body, "or-value", "this `or` block must end with a value of type `"+c.fmt(settle(inner))+"`, or leave with `return`, `continue`, `break` or `panic()`")
 	}
 	if ix, ok := x.X.(*syntax.Index); ok && bt == None && isOption(t) {
-		if _, isMap := deref(c.under(c.typeQuietly(ix.X))).(*Map); isMap {
+		if _, isMap := c.base(c.typeQuietly(ix.X)).(*Map); isMap {
 			return t // what the map holds is an option already
 		}
 	}
@@ -1301,7 +1359,7 @@ func (c *checker) inlineOf(x *syntax.StructLit) Type {
 // fieldValues checks what a literal of type t gives. It returns that type, with the
 // arguments that a generic struct written without them gets from its fields.
 func (c *checker) fieldValues(x *syntax.StructLit, t Type) Type {
-	u := deref(c.under(t))
+	u := c.base(t)
 	switch u := u.(type) {
 	case *Basic:
 		for _, f := range x.Fields {
@@ -1361,7 +1419,7 @@ func (c *checker) fieldValues(x *syntax.StructLit, t Type) Type {
 				c.structFields(x, u, o, nil)
 				return t
 			}
-			infer := map[string]Type{}
+			infer, from := map[string]Type{}, c.recorded()
 			c.structFields(x, u, o, infer)
 			args := make([]Type, len(params))
 			for i, name := range params {
@@ -1369,6 +1427,7 @@ func (c *checker) fieldValues(x *syntax.StructLit, t Type) Type {
 					return t
 				}
 			}
+			c.settleFields(o, x.Fields, from, func(f *Object) Type { return subst(f.Type, typeArgs(params, args)) })
 			return u.with(args)
 		}
 	}
@@ -1376,6 +1435,34 @@ func (c *checker) fieldValues(x *syntax.StructLit, t Type) Type {
 		c.value(f.X, nil)
 	}
 	return t
+}
+
+// recorded returns how many uses there are so far.
+func (c *checker) recorded() int {
+	if c.info == nil {
+		return 0
+	}
+	return len(c.info.uses)
+}
+
+// settleFields puts the type that is known after all the values in the uses of the fields of a
+// generic struct, which are among those recorded from i on.
+func (c *checker) settleFields(o *Object, fields []*syntax.Arg, i int, typ func(*Object) Type) {
+	if c.info == nil {
+		return
+	}
+	for _, f := range fields {
+		for f.Name != nil && i < len(c.info.uses) {
+			u := &c.info.uses[i]
+			i++
+			if u.Span == f.Name.Span {
+				if u.Obj != nil && u.Obj.Owner == o {
+					u.Type = typ(u.Obj)
+				}
+				break
+			}
+		}
+	}
 }
 
 // counted gives [..]T the length of the list that x is.
@@ -1423,8 +1510,10 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer m
 		}
 		if f.Name == nil {
 			var ft Type
-			if i < len(in.fields) && len(in.embeds) == 0 {
-				ft = subst(in.fields[i].Type, args)
+			if i < len(in.embeds) { // they come first
+				ft = subst(in.embeds[i], args)
+			} else if at := i - len(in.embeds); at < len(in.fields) {
+				ft = subst(in.fields[at].Type, args)
 			}
 			got := c.value(f.X, ft)
 			if !named && len(in.embeds) == 0 && o.Lang == "" {
@@ -1472,7 +1561,7 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 	} else if r, ok := want.(*Result); ok {
 		want = r.Elem
 	}
-	u := deref(c.under(want))
+	u := c.base(want)
 	elem := elemOf(u)
 	if n, ok := u.(*Named); ok { // a sum type may hold an array
 		if o := c.w.decl(c.pkg, n); o != nil && o.Kind == SumObj {
@@ -1491,7 +1580,7 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 	for i, e := range x.Elems {
 		t := c.value(e, elem)
 		if s, ok := e.(*syntax.Unary); ok && s.Op == syntax.Ellipsis { // ...other
-			if e := elemOf(deref(c.under(t))); wanted == nil && i == 0 {
+			if e := elemOf(c.base(t)); wanted == nil && i == 0 {
 				elem = e
 			}
 			continue
@@ -1542,12 +1631,12 @@ func (c *checker) mapLit(x *syntax.MapLit, want Type) Type {
 		return nil
 	}
 	var key, val Type
-	m, _ := deref(c.under(want)).(*Map)
+	m, _ := c.base(want).(*Map)
 	if m != nil {
 		key, val = m.Key, m.Val
 	}
 	if x.Spread != nil {
-		if s, ok := deref(c.under(c.value(x.Spread, want))).(*Map); ok && m == nil {
+		if s, ok := c.base(c.value(x.Spread, want)).(*Map); ok && m == nil {
 			key, val = s.Key, s.Val
 			m = s
 		}
@@ -1596,6 +1685,7 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 		inner := *o
 		inner.Type, inner.used, inner.captured = t, true, true
 		inner.Mut = v.Mut || v.Kind == syntax.KwShared || v.Kind == syntax.KwAtomic
+		inner.ref = c.isReference(v.Name)
 		inner.lent = o.lent || v.Mut && o.Kind == ParamObj && o.Node == c.self && c.onHeap(t)
 		captures[i] = &inner
 	}
@@ -1672,7 +1762,7 @@ func (c *checker) variable(x syntax.Expr) *Object {
 }
 
 func (c *checker) lambda(x *syntax.Lambda, want Type) Type {
-	w, _ := deref(c.under(want)).(*Fn)
+	w, _ := c.base(want).(*Fn)
 	s := c.open(x)
 	defer c.close(s)
 	f := &Fn{}
@@ -1680,7 +1770,7 @@ func (c *checker) lambda(x *syntax.Lambda, want Type) Type {
 		var t Type
 		if w != nil && i < len(w.Params) {
 			t = w.Params[i].Type
-			if _, generic := t.(*TypeParam); generic {
+			if p, ok := t.(*TypeParam); ok && !slices.Contains(c.tparams, p.Name) {
 				t = nil
 			}
 		}
@@ -1793,7 +1883,7 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 		return Bool
 	case syntax.Arrow:
 		t := c.value(x.X, nil)
-		if ch, ok := deref(c.under(t)).(*Chan); ok {
+		if ch, ok := c.base(t).(*Chan); ok {
 			return ch.Elem
 		}
 		return nil
@@ -1840,8 +1930,14 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 			t = nil
 		}
 		c.unlessSum(x.X, t)
+		if id, ok := x.Y.(*syntax.Ident); ok && c.mute > 0 { // $for variant in T.variants
+			if o, _ := c.local(Plain(id.Name)); o != nil {
+				c.expr(id, nil)
+				return Bool
+			}
+		}
 		v := c.typ(x.Y)
-		if n, ok := deref(c.under(t)).(*Named); ok && v != nil {
+		if n, ok := c.base(t).(*Named); ok && v != nil {
 			c.checkVariant(x.Y, n, v)
 		}
 		return Bool
@@ -1849,7 +1945,7 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 		// An enum value on the left takes its type from the right.
 		if isShort(x.X) {
 			t := c.value(x.Y, nil)
-			c.value(x.X, elemOf(deref(c.under(t))))
+			c.value(x.X, elemOf(c.base(t)))
 			return Bool
 		}
 		lt := c.value(x.X, nil)
@@ -1867,7 +1963,7 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 		}
 		rt := c.value(x.Y, nil)
 		var elem Type
-		switch u := deref(c.under(rt)).(type) {
+		switch u := c.base(rt).(type) {
 		case *Array, *Fixed:
 			elem = elemOf(u)
 		case *Map:
@@ -1880,7 +1976,7 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 	case syntax.Arrow:
 		t := c.value(x.X, nil)
 		var elem Type
-		if ch, ok := deref(c.under(t)).(*Chan); ok {
+		if ch, ok := c.base(t).(*Chan); ok {
 			elem = ch.Elem
 		}
 		y := x.Y
@@ -1905,7 +2001,7 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 	}
 	lt := c.value(x.X, want)
 	if x.Op == syntax.Shl {
-		if arr, ok := deref(c.under(lt)).(*Array); ok {
+		if arr, ok := c.base(lt).(*Array); ok {
 			c.push(x, lt, arr)
 			return Void
 		}

@@ -584,8 +584,11 @@ func format(b *strings.Builder, t Type, from *Package) {
 		b.WriteByte(']')
 		format(b, t.Val, from)
 	case *Chan:
-		b.WriteString("chan ")
-		format(b, t.Elem, from)
+		b.WriteString("chan")
+		if t.Elem != nil {
+			b.WriteByte(' ')
+			format(b, t.Elem, from)
+		}
 	case *Thread:
 		b.WriteString("thread")
 		if t.Elem != Void {
@@ -646,6 +649,9 @@ func (f *Fn) ParamString(i int, from *Package) string {
 	}
 	if f.Variadic && i == len(f.Params)-1 {
 		b.WriteString("...")
+		if p.Type == nil && p.Name == "" { // as in C
+			return b.String()
+		}
 	}
 	format(&b, p.Type, from)
 	return b.String()
