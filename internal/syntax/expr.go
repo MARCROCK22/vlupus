@@ -66,7 +66,10 @@ func (p *parser) exprRest(x Expr, prec int, appends bool) Expr {
 			body = p.block()
 			x = &OrExpr{exprNode{p.span(start)}, x, body}
 			continue
-		case k == Inc || k == Dec || k == Not && !p.nl() || k == Question && !p.nl():
+		case k == Inc || k == Dec || k == Not || k == Question:
+			if q, ok := x.(*Postfix); ok && (q.Op == Not || q.Op == Question) {
+				p.forgive()
+			}
 			sign := p.next()
 			if (k == Inc || k == Dec) && p.k() == Dollar && p.attached() { // `x++$` in translated C
 				p.next()
@@ -92,6 +95,9 @@ func (p *parser) exprRest(x Expr, prec int, appends bool) Expr {
 		case k == DotDot || k == Ellipsis && prec <= precLowest && p.hdr >= strictHeader:
 			if prec > precLowest {
 				return x
+			}
+			if p.hdr == noHeader && !p.inIndex && !p.inList {
+				p.forgive()
 			}
 			p.next()
 			var hi Expr
@@ -209,11 +215,16 @@ func (p *parser) continues(x Expr, prec int) bool {
 	if k.IsKeyword() && (p.inEnum || p.inInit || p.peek(1).Kind == Colon) {
 		return false
 	}
+	goesOn := !p.lineEnds()
 	switch k {
+	case Not, Question:
+		return goesOn
 	case Dot:
+		if goesOn {
+			return true
+		}
 		// `.name:` starts the next entry of a map keyed by enum values.
-		n := p.peek(2).Kind
-		if p.inMap && n == Colon {
+		if p.peek(2).Kind == Colon {
 			return false
 		}
 		// `.name {` and `.name,` start the next branch of a match.
@@ -545,7 +556,8 @@ func (p *parser) index(x Expr) Expr {
 			} else if p.k() == Lifetime {
 				p.next()
 				lifetimes = true
-			} else if p.k() == KwFn || (p.k() == KwShared || p.k() == KwAtomic) && p.peek(1).Kind == KwFn {
+			} else if k := p.k(); k == KwFn || (k == KwShared || k == KwAtomic) && p.peek(1).Kind == KwFn ||
+				(k == Amp || k == AndAnd || k == Not) && p.namesTypeAt(1) || k == Question && p.startsTypeAt(1) { // for V it is only a type
 				ix.Args = append(ix.Args, p.typ())
 			} else {
 				ix.Args = append(ix.Args, p.expr(precLowest))
@@ -665,7 +677,7 @@ func (p *parser) anyUnary() Expr {
 		if p.k() == Lifetime {
 			return p.typeExpr(p.typ())
 		}
-		if n := p.k(); k == Amp && (n == RParen || n == RBrack || n == Comma || n == Semi) {
+		if n := p.k(); k == Amp && (n == RParen || n == RBrack || n == Comma || n == Semi) && !p.isEmpty() {
 			return &Unary{exprNode{p.span(start)}, k, p.bad("an expression")}
 		}
 		if k == Amp || k == AndAnd {
@@ -696,7 +708,7 @@ func (p *parser) anyUnary() Expr {
 		q := &Paren{}
 		p.within(func() {
 			p.skipSemis()
-			q.X = p.expr(precLowest)
+			q.X = p.unclosed()
 			p.skipSemis()
 		})
 		p.mark(RParen)
@@ -729,7 +741,11 @@ func (p *parser) anyUnary() Expr {
 			x := p.expr(precLowest)
 			return &Unary{exprNode{p.span(start)}, k, x}
 		}
-		if n := p.peek(1); n.NL || !p.startsTypeAt(1) {
+		if n := p.peek(1); n.Kind == RBrack && !n.NL && !p.inList {
+			p.next()
+			p.skip()
+			return &BadExpr{exprNode{p.span(start)}}
+		} else if n.NL || !p.startsTypeAt(1) {
 			p.unexpected("an expression")
 		}
 		return p.typeExpr(p.typ())
@@ -836,6 +852,15 @@ func (p *parser) anyUnary() Expr {
 		return p.missingExpr()
 	}
 	return p.bad("an expression")
+}
+
+// unclosed parses what is between parentheses that V does not ask to be closed.
+func (p *parser) unclosed() Expr {
+	casts := p.casts
+	p.casts++
+	x := p.expr(precLowest)
+	p.casts = min(p.casts, casts)
+	return x
 }
 
 // isEmpty reports whether V takes the mark at the cursor for a value that is empty, and says
@@ -991,7 +1016,7 @@ func (p *parser) sqlFollows() bool {
 // typeExpr parses what may follow a type written in expression position: a
 // literal body, a cast, or nothing for a generic argument.
 func (p *parser) typeExpr(t Expr) Expr {
-	if a, ok := t.(*ArrayType); ok && (p.k() == LBrack && p.attached() || isCounted(a) && p.startsExpr()) { // [3]int[1, 2, 3]
+	if a, ok := t.(*ArrayType); ok && (p.k() == LBrack && p.attached() || isCounted(a) && (p.nl() || p.startsExpr())) { // [3]int[1, 2, 3]
 		v := p.arrayExpr()
 		s := p.span(int32(t.Pos()))
 		return &StructLit{exprNode: exprNode{s}, Type: t, LBrace: int32(v.Pos()), Fields: []*Arg{{Span: Span{int32(v.Pos()), int32(v.End())}, X: v}}}
@@ -1294,9 +1319,6 @@ func (p *parser) builtinExpr() *Builtin {
 		open := p.i
 		if !p.got(LParen) {
 			p.forgive()
-			if p.k() == b.Kind && p.peek(1).Kind == LParen {
-				p.i += 2
-			}
 		}
 		p.within(func() {
 			switch {
@@ -1307,7 +1329,7 @@ func (p *parser) builtinExpr() *Builtin {
 			case (b.Kind == KwSizeOf || b.Kind == KwIsRefType) && (p.measuresType() || p.k() == Name && !p.closed(open)):
 				b.Args = append(b.Args, p.typ())
 			case p.k() != RParen && p.k() != EOF && p.k() != RBrace:
-				b.Args = append(b.Args, p.expr(precLowest))
+				b.Args = append(b.Args, p.unclosed())
 			}
 			p.skipSemis()
 		})
@@ -1364,7 +1386,7 @@ func (p *parser) comptimeExpr() Expr {
 	case id.Name == "vml":
 		p.errorAt(start, id.E, "V has no `$vml` any more: `ui2 gen` writes code of V from it")
 	}
-	if k := p.k(); (k == Name || k == KwIf) && !p.nl() && !strings.HasPrefix(c.Name.Name, "compile_") { // V leaves out the line
+	if k := p.k(); (k == Name || k == KwIf) && !p.nl() && !strings.HasPrefix(c.Name.Name, "compile_") || c.Name.Name == "else" { // V leaves out the line
 		p.skipLine()
 		p.forgive()
 		c.Span = p.span(start)
@@ -1464,6 +1486,7 @@ func (p *parser) ifExpr(comptime bool, body func() *Block) *If {
 		}
 		p.withHeader(hdr, func() { b.Cond = p.condition(comptime) })
 		p.defers = defers
+		p.flagged = comptime
 		b.Body = body()
 		b.Span = p.span(from)
 		x.Branches = append(x.Branches, b)
@@ -1483,8 +1506,9 @@ func (p *parser) ifExpr(comptime bool, body func() *Block) *If {
 		p.next() // else
 		if comptime && p.k() == Dollar && p.peek(1).Kind == KwIf {
 			p.next()
+			continue
 		}
-		if p.k() == KwIf {
+		if p.k() == KwIf && !(comptime && p.spare()) {
 			continue
 		}
 		b = &IfBranch{Body: body()}
@@ -1535,7 +1559,17 @@ func (p *parser) condition(comptime bool) Expr {
 		}
 		return g
 	}
-	return p.expr(precLowest)
+	x := p.expr(precLowest)
+	if p.k() != Comma && p.k() != Define {
+		return x
+	}
+	all := &ArrayLit{Elems: []Expr{x}} // V takes any list, and what gives it a value
+	for p.k() == Comma || p.k() == Define {
+		p.skip()
+		all.Elems = append(all.Elems, p.expr(precLowest))
+	}
+	all.Span = p.span(start)
+	return all
 }
 
 // flags parses the condition of a `$if`. For V it is only the words before the brace.
@@ -1609,7 +1643,7 @@ func (p *parser) matchExpr(comptime bool, body func() *Block) *Match {
 						}
 					})
 				}
-				if p.k() != LBrace && !p.spare() && !p.lent() {
+				if p.k() != LBrace && !p.spare() && !p.lends && !p.lent() && !p.elseAhead(0) {
 					p.unexpected("`{`")
 					b.Body = &Block{RBrace: -1}
 					end := p.span(from).E // not where the branch before ends, if nothing is here
@@ -1667,10 +1701,18 @@ func (p *parser) branchesFollow() bool {
 			return false
 		}
 	}
-	end := p.closing(i)
+	return p.closing(i) > 0 && p.elseAhead(i+1)
+}
+
+// elseAhead reports whether there is an `else` that is not of an `if` after the token that is
+// i ahead, before the block that it is in ends. It is that of a `match`, and V does not ask for
+// the brace that closes the branch before it.
+func (p *parser) elseAhead(i int) bool {
 	inIf := false
-	for i++; i < end; i++ {
+	for ; !p.border(i); i++ {
 		switch p.peek(i).Kind {
+		case EOF, RBrace:
+			return false
 		case KwIf:
 			inIf = true
 		case KwElse:
@@ -1693,6 +1735,14 @@ func (p *parser) matchCond() Expr {
 	switch p.k() {
 	case Amp, KwFn, Question, KwShared:
 		return p.typ()
+	case AndAnd:
+		if p.namesTypeAt(1) {
+			return p.typ()
+		}
+	case LBrack:
+		if p.peek(1).Kind == RBrack && p.peek(2).Kind == LBrace {
+			return p.typ()
+		}
 	case Dollar: // $int is a type, $embed_file('a').len a value
 		if n := p.peek(1); n.Kind != KwIf && (p.peek(2).Kind != LParen || p.text(n) == "comptime") {
 			return p.typ()
@@ -1729,7 +1779,7 @@ func (p *parser) typeBeforeBody() bool {
 		}
 	}
 	k := p.peek(i).Kind
-	return k == LBrace || k != LParen && k != Comma && p.spare()
+	return k == LBrace || k != LParen && k != Comma && (p.spare() || p.elseAhead(i))
 }
 
 func (p *parser) selectExpr() Expr {
@@ -1825,7 +1875,7 @@ func (p *parser) interpolation(from, to int) Expr {
 	l := newLexer(p.src[:to], from, (to-from)/4)
 	l.run(from, func() bool { return false })
 	defer l.free()
-	q := &parser{src: p.src, toks: l.toks, partial: true, depth: p.depth, translated: p.translated, defers: p.defers, unsafes: p.unsafes}
+	q := &parser{src: p.src, toks: l.toks, partial: true, lends: true, depth: p.depth, translated: p.translated, defers: p.defers, unsafes: p.unsafes}
 	if q.k() == EOF {
 		p.errorAt(int32(from)-2, int32(to)+1, "empty interpolation")
 		return &BadExpr{exprNode{Span{int32(from), int32(from)}}}

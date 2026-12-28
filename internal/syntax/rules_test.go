@@ -80,6 +80,8 @@ var (
 		"struct Foo {\n\tBar @[skip]\n\t«Baz»\n}\n",
 		"struct Foo {\n\tmod.Bar «@[skip]»\n\tBaz\n}\n",
 		"struct C.Foo {\n\t«Bar»\n}\n",
+		"struct Foo {\n\ta int @[b; «b»]\n}\n", "struct Foo {\n\ta int ['b'; c; «c»]\n}\n",
+		"fn f(«a» ...int, b int) {}\n", "fn f(«a» ...int, ) {}\n",
 	}
 	refusedCode = []string{
 		"0b11«2»", "0o11«8»", "0x1«g»2", "«0x»", "1«_»_000", "1_000«_»", "0x«_»1", "«3a»", "«1e»", "1e2«.»5", "1.2«.»3",
@@ -202,7 +204,7 @@ func TestTaken(t *testing.T) {
 		"@[a: 'b'\n@[c: 'd' Ee(1,, 2) f]\nfn f() {}\n@[if g ?h ;]\nfn i(a Bb[int,, int]) {}\n",
 		in("for a, b c {\n}\nmatch .d {\n.e {}\nelse {}\n}\nf := [[1]! !, [2]!]"),
 		in("a := !\nb := c(|d\n)\ne :=\n#f\ng(h] i = j : k)\nl(m(n + )))\no := [p + ]]"),
-		in("a := . 'b'\nc := . .d\ne.f(typeof typeof(g))\nh := sizeof\ni := shared shared Jj{}"),
+		in("a := . 'b'\nc := . .d\ne.f((typeof typeof(g)))\nh := sizeof\ni := shared shared Jj{}"),
 		in("a := {b == c d}\ne := map[string]int{, }\nf := $embed_file('g' 'h')\n'${i j} k'"),
 		in("a := b.\nc: d"),
 		in("a := Foo{\nb: c.\nd: 1\n}"),
@@ -210,7 +212,23 @@ func TestTaken(t *testing.T) {
 		in("$match a {\nb c d {\n}\n{\n}\n$ {\n}\n]?int, int {\n}\n}"),
 		in("a, 1 := b()"),
 		"struct Aa {\npub pub:\n\ta int\n\tfor\n\tb u8\n\tu8 int\n}\ntype Bb = fn fn (int) int\n",
+		"struct Aa {\n\ta []int [b(c - d), e, f + e]\n}\nfn f(a ...Bb &) {}\n",
 		"fn f(a shared Bb) {}\n__global (\n\t( a int\n\t= b = 1\n)\nconst c = 'd'\n[, 'e']\n",
+		"enum Aa {\n\ta\n\t@[b]\n}\ntype Bb = = c d (\npub e = 1\n",
+		"struct Aa {\n\ta struct\n\tb int\n\tmatch\n\tc int\n}\nfn C.f(a int, ..., )\nfn C.g(, voidptr &u8)\n",
+		in("match a {\n1 {\nif b c()\n}\nelse {\nd()\n}\n}\nmatch e {\nFf g() }\nelse {}\n}"),
+		in("a := int(b(c >> ) 3)\nd := $env('e' f g)\n$h i j\nk()"),
+		in("$for a 'b'.c {\n}\nd := e !"),
+		"type Aa = fn (values [ &]i32)\ntype Bb = fn (mut a [ ?]int)\nfn f(shared Cc &) {}\nfn f[1 b, T]() {}\n__global (\n\ta = 1\n}\n\tb = 2\n)\n",
+		"interface Aa {\n\tget... (int) []int\n}\n",
+		in("match a {\n.b { c }\n++\n.d { e }\nelse {}\n}"),
+		in("match a {\nstring string { b }\nint int { c }\nd.Ee unsafe\n{ { f } }\n1, 2 3 , { g }\n'(' for\n { h > 1 { i } }\n0 C.J { k }\n) l()\n}\nelse {}\n}"),
+		in("match a {\n1 { b(c(2) }\n)\n3 { d[4 }\n]\n5 { e() or } {\n}\nelse {}\n}"),
+		in("$if a {\nb()\n$else {\nc()\n}"),
+		in("$if a {\nif b.$c.d) == 2 {\ne()\n}\n} $else {\nf()\n}\nif g$ .(h) == 'i' {\nj()\n}"),
+		in("if a, b, ].c(d)\n{\n} else if ! _ := e {\n}"),
+		in("for a && (b || c\n(d)) {\n}\n{ for\na--\nif b {\n}\n}\n$for in Aa.fields {\n}"),
+		in("a := (b(c - ) / d * 100)\nassert dump(e(f < )) == 2\ng := h! !\ni..j = k"),
 	} {
 		parseOK(t, src)
 	}
@@ -235,20 +253,6 @@ func TestForgiven(t *testing.T) {
 // TestWithoutMarks checks that each of the marks between « and » can be missing, because V
 // says nothing then, and that the tree is the same without it.
 func TestWithoutMarks(t *testing.T) {
-	parts := func(src string) (out []string) {
-		for _, d := range parseOK(t, src).Decls {
-			Walk(d, func(n Node) bool {
-				s := fmt.Sprintf("%T", n)
-				switch n.(type) {
-				case *Ident, *Lit:
-					s += " " + src[n.Pos():n.End()]
-				}
-				out = append(out, s)
-				return true
-			})
-		}
-		return out
-	}
 	for _, marked := range []string{
 		in("a := {'b'«:» 1«,» c.d«:» 2«,»}\nb(c«,» {'d': 1}«,» {})"),
 		in("a(b«,» c«,» d: 1«,» e: 2«,»)\na(b.c(1)«,»\n\t2)"),
@@ -273,11 +277,16 @@ func TestWithoutMarks(t *testing.T) {
 		in("a() or «{» b }\nc := unsafe «{» nil }\ndefer «{»\nd()\n}\nif e() or «{» true } {\n}"),
 		in("lock a «{»\nb()\n}\nselect «{»\nc := <-d {\ne()\n}\n}"),
 		in("a := struct «{»\nb: 1\n}\nc()"),
+		in("match a {\n1 «{» b() }\n2 «{» c() «}»\nelse «{» d() }\n}"),
+		in("match a {\n1 { b() or «{» 2 } }\n2 { if c «{» d() } }\nelse {}\n}"),
+		in("a := 'b ${if c { 'd' } else «{» 'e' }}'\nf := 'g ${match h { 1 { i } else «{» j }}}'\nk := '${l() or «{» 2 }}'"),
+		in("$if a {\nb()\n} $else «{»\nc()\n}\n$if d {\ne()\n} $else «{»\nif f {\ng()\n}\n}"),
+		"struct Aa {\n\ta &int = unsafe «{» nil }\npub:\n\tb int\n}\n",
 		"enum Aa «{»\n\tb\n\tc = 1\n}\n\nfn f() {}\n",
 		"interface Aa «{»\n\tb int\n\tc()\n}\n\nfn f() {}\n",
 		"import a { b«,» c }\n",
 	} {
-		full := parts(strings.NewReplacer("«", "", "»", "").Replace(marked))
+		full := parts(t, strings.NewReplacer("«", "", "»", "").Replace(marked))
 		for i := range strings.Count(marked, "«") {
 			var src strings.Builder
 			for j, s := range strings.Split(marked, "«") {
@@ -289,9 +298,66 @@ func TestWithoutMarks(t *testing.T) {
 				}
 				src.WriteString(rest)
 			}
-			if got := parts(src.String()); !slices.Equal(got, full) {
+			if got := parts(t, src.String()); !slices.Equal(got, full) {
 				t.Errorf("%q gives\n%q, not\n%q", src.String(), got, full)
 			}
+		}
+	}
+}
+
+// parts lists the nodes of a source without errors, with the text of its names.
+func parts(t *testing.T, src string) (out []string) {
+	for _, d := range parseOK(t, src).Decls {
+		Walk(d, func(n Node) bool {
+			s := fmt.Sprintf("%T", n)
+			switch n.(type) {
+			case *Ident, *Lit:
+				s += " " + src[n.Pos():n.End()]
+			}
+			out = append(out, s)
+			return true
+		})
+	}
+	return out
+}
+
+// V makes the same of both.
+func TestReadsAs(t *testing.T) {
+	for _, tt := range [][2]string{
+		{in("a := Bb{...c, , d: 1}"), in("a := Bb{...c, d: 1}")},
+		{in("a := &C.b(c\nd()"), in("a := &C.b(c)\nd()")},
+		{in("a := b.Cc(d\ne()"), in("a := b.Cc(d)\ne()")},
+		{in("a := Bb[T T]{}"), in("a := Bb[T]{}")},
+		{in("a := & &b.Cc{}"), in("a := &b.Cc{}")},
+		{in("a := sizeof((int)"), in("a := sizeof(int)")},
+		{in("a := sizeof((typeof(b))"), in("a := sizeof(typeof(b))")},
+		{in("a := $d(('b', 1)"), in("a := $d('b', 1)")},
+		{in("a := $embed_file('b' .zlib)"), in("a := $embed_file('b', .zlib)")},
+		{in("a := $embed_file('b', , .zlib)"), in("a := $embed_file('b', .zlib)")},
+		{in("a := b($zero(T, 1)"), in("a := b($zero(T), 1)")},
+		{in("shared shared = a"), in("shared = a")},
+		{in("$for for a in b.fields {\n}"), in("$for a in b.fields {\n}")},
+		{in("for ) {\n}"), in("for {\n}")},
+		{"fn (a Bb)) c() {}\n", "fn (a Bb) c() {}\n"},
+		{"fn f(a fn ((b int) int) {}\n", "fn f(a fn (b int) int) {}\n"},
+		{"fn f(module , []u8) {}\n", "fn f(module []u8) {}\n"},
+		{"fn f(a b. .Cc) {}\n", "fn f(a b.Cc) {}\n"},
+		{in("a++\n! if b {\n}"), in("a++!\nif b {\n}")},
+		{in("a++\n?\nb()"), in("a++?\nb()")},
+		{in("a++\n! for (b) {\n}"), in("a++!\nfor (b) {\n}")},
+		{in("a := b[&Cc[int]()"), in("a := b[&Cc[int]]()")},
+		{in("a := typeof typeof(b).name).name"), in("a := typeof(typeof(b).name).name")},
+		{in("a := [..]int\n1, 2]"), in("a := [..]int[1, 2]")},
+		{"fn f(module , a []u8) {}\n", "fn f(module, a []u8) {}\n"},
+		{"fn f() mut\n{\n}\n", "fn f() {\n}\n"},
+		{"type Aa = fn ({ )\n", "type Aa = fn ()\n"},
+		{"type Aa = fn (& b Cc, d int)\n", "type Aa = fn (b Cc, d int)\n"},
+		{"@[if a ?] ]\nfn f() {}\n", "@[if a ?]\nfn f() {}\n"},
+		{"fn (a &'b Cc) f['b 'b]() {}\n", "fn (a &'b Cc) f() {}\n"},
+		{"interface Aa {\n\ta[]int\n\tb[T](c T)\n}\n", "interface Aa {\n\ta []int\n\tb[T](c T)\n}\n"},
+	} {
+		if got, want := parts(t, tt[0]), parts(t, tt[1]); !slices.Equal(got, want) {
+			t.Errorf("%q gives\n%q, and %q\n%q", tt[0], got, tt[1], want)
 		}
 	}
 }
