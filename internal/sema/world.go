@@ -396,7 +396,11 @@ func (e *env) inline(d *syntax.StructDecl) *Object {
 	if o, ok := e.w.inlines.Load(d); ok {
 		return o.(*Object)
 	}
-	o := &Object{Kind: StructObj, Name: inlineStruct, Pkg: e.pkg, Unit: e.unit, Span: syntax.Span{P: d.P, E: d.P + int32(len(inlineStruct))}, Node: d}
+	word := inlineStruct
+	if d.Union {
+		word = "union"
+	}
+	o := &Object{Kind: StructObj, Name: inlineStruct, Pkg: e.pkg, Unit: e.unit, Span: syntax.Span{P: d.P, E: d.P + int32(len(word))}, Node: d}
 	o.near = append(slices.Clip(e.near), o)
 	first, _ := e.w.inlines.LoadOrStore(d, o)
 	return first.(*Object)

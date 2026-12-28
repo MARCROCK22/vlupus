@@ -771,6 +771,18 @@ func TestDefinitionElsewhere(t *testing.T) {
 	}
 }
 
+// TestTypeDefinition asks where the types without a name are declared.
+func TestTypeDefinition(t *testing.T) {
+	src := "struct A {\n\tsize struct { x int }\n\tdata union { b int }\n}\n"
+	path := filepath.Join(vtest.Write(t, "-- main.v --\n"+src), "main.v")
+	s := cache.New(vtest.Config())
+	for name, want := range map[string]string{"size": "struct", "data": "union"} {
+		if l := ide.TypeDefinition(s, path, strings.Index(src, name)); len(l) != 1 || l[0].Span.Text(src) != want {
+			t.Errorf("the type of %s is at %v, not at `%s`", name, l, want)
+		}
+	}
+}
+
 // TestDefinitions asks about a name that several types have in a branch for all of them.
 func TestDefinitions(t *testing.T) {
 	src := "struct A { name string }\nstruct B { name string }\nstruct C { n int }\ntype Any = A | B | C\n\nfn f(x Any) {\n\tmatch x {\n\t\tA, B { println(x.name) }\n\t\tC {}\n\t}\n}\n"
