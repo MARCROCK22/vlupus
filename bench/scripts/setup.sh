@@ -25,7 +25,7 @@ clone() { # repository commit folder
 ask() { # project folder file extra...
 	p=$1 root=$B/work/$2 file=$3; shift 3
 	"$B/run/bench" -mode targets -root "$root" -file "$file" "$@" -targets "$B/run/$p.json"
-	printf 'PROJECT=%s\nFILE=%s\n' "$root" "$file" >"$B/project.env"
+	printf 'PROJECT=%s\nFILE=%s\nQUESTIONS=%s\n' "$root" "$file" "$B/run/$p.json" >"$B/project.env"
 }
 case $project in
 veyfert) # its folder must have this name, or V does not resolve veyfert.discord

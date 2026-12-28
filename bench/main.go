@@ -30,12 +30,14 @@ var Bad = []struct{ Name, Code string }{
 
 type Stat struct {
 	Ms     []float64
+	Bytes  []int // of the answers
 	Right  int
 	Wrong  int
 	Failed []string `json:",omitempty"`
 }
 
-func (s *Stat) add(d time.Duration, ok bool, what string) {
+func (s *Stat) add(raw json.RawMessage, d time.Duration, ok bool, what string) {
+	s.Bytes = append(s.Bytes, len(raw))
 	if ok {
 		s.Right++
 		s.Ms = append(s.Ms, float64(d.Microseconds())/1000)
@@ -246,7 +248,7 @@ func session(part string, command []string, t *Targets, env []string, log *os.Fi
 			break
 		}
 		raw, d, err := c.ask(time.Time{}, limit, "textDocument/definition", at(path, x.Pos))
-		stat("definition").add(d, err == nil && isDef(raw, x), x.Name)
+		stat("definition").add(raw, d, err == nil && isDef(raw, x), x.Name)
 	}
 	for i := range t.Targets {
 		x := &t.Targets[i]
@@ -254,21 +256,21 @@ func session(part string, command []string, t *Targets, env []string, log *os.Fi
 			break
 		}
 		raw, d, err := c.ask(time.Time{}, limit, "textDocument/hover", at(path, x.Pos))
-		stat("hover").add(d, err == nil && hasSignature(raw, x.Name), x.Name)
+		stat("hover").add(raw, d, err == nil && hasSignature(raw, x.Name), x.Name)
 	}
-	complete := func(x *Target, p Pos, from time.Time) (time.Duration, bool) {
+	complete := func(x *Target, p Pos, from time.Time) (json.RawMessage, time.Duration, bool) {
 		q := at(path, p)
 		q["context"] = obj{"triggerKind": 1}
 		raw, d, err := c.ask(from, limit, "textDocument/completion", q)
-		return d, err == nil && offers(raw, x.Name)
+		return raw, d, err == nil && offers(raw, x.Name)
 	}
 	for i := range t.Targets {
 		x := &t.Targets[i]
 		if over() {
 			break
 		}
-		d, ok := complete(x, Pos{x.Pos.Line, x.Pos.Char + 3}, time.Time{}) // three letters are written
-		stat("completion").add(d, ok, x.Name)
+		raw, d, ok := complete(x, Pos{x.Pos.Line, x.Pos.Char + 3}, time.Time{}) // three letters are written
+		stat("completion").add(raw, d, ok, x.Name)
 	}
 	for i := range t.Refs {
 		x := &t.Refs[i]
@@ -289,19 +291,19 @@ func session(part string, command []string, t *Targets, env []string, log *os.Fi
 				which += " " + u
 			}
 		}
-		stat("references").add(d, err == nil && miss == 0, fmt.Sprintf("%s faltan %d de %d:%s", x.Name, miss, len(x.Uses), which))
+		stat("references").add(raw, d, err == nil && miss == 0, fmt.Sprintf("%s faltan %d de %d:%s", x.Name, miss, len(x.Uses), which))
 	}
 	for i := 0; i < 8 && !over(); i++ {
 		raw, d, err := c.ask(time.Time{}, limit, "textDocument/documentSymbol", obj{"textDocument": obj{"uri": uriOf(path)}})
-		stat("documentSymbol").add(d, err == nil && strings.Contains(string(raw), t.Symbol), "")
+		stat("documentSymbol").add(raw, d, err == nil && strings.Contains(string(raw), t.Symbol), "")
 	}
 	for i := 0; i < min(8, len(t.Refs)) && !over(); i++ {
 		raw, d, err := c.ask(time.Time{}, limit, "workspace/symbol", obj{"query": t.Refs[i].Name})
-		stat("workspaceSymbol").add(d, err == nil && strings.Contains(string(raw), t.Refs[i].Name), t.Refs[i].Name)
+		stat("workspaceSymbol").add(raw, d, err == nil && strings.Contains(string(raw), t.Refs[i].Name), t.Refs[i].Name)
 	}
 	for i := 0; i < 5 && !over(); i++ {
 		raw, d, err := c.ask(time.Time{}, limit, "textDocument/semanticTokens/full", obj{"textDocument": obj{"uri": uriOf(path)}})
-		stat("semanticTokens").add(d, err == nil && len(raw) > 200, "")
+		stat("semanticTokens").add(raw, d, err == nil && len(raw) > 200, "")
 	}
 	// Typing in the body of a function, and asking at once.
 	for i := 0; i < min(12, len(t.Targets)) && !over(); i++ {
@@ -313,7 +315,7 @@ func session(part string, command []string, t *Targets, env []string, log *os.Fi
 			q.Line++
 		}
 		raw, d, err := c.ask(at0, limit, "textDocument/hover", at(path, q))
-		stat("edit+hover").add(d, err == nil && hasSignature(raw, x.Name), x.Name)
+		stat("edit+hover").add(raw, d, err == nil && hasSignature(raw, x.Name), x.Name)
 		c.change(path, p, Pos{t.Insert + 1, 0}, "")
 		time.Sleep(60 * time.Millisecond)
 	}
@@ -322,8 +324,8 @@ func session(part string, command []string, t *Targets, env []string, log *os.Fi
 		three := Pos{x.Pos.Line, x.Pos.Char + 3}
 		end := Pos{x.Pos.Line, x.Pos.Char + len(x.Name)}
 		at0 := c.change(path, x.Pos, end, x.Name[:3])
-		d, ok := complete(x, three, at0)
-		stat("edit+completion").add(d, ok, x.Name)
+		raw, d, ok := complete(x, three, at0)
+		stat("edit+completion").add(raw, d, ok, x.Name)
 		c.change(path, x.Pos, three, x.Name)
 		time.Sleep(60 * time.Millisecond)
 	}

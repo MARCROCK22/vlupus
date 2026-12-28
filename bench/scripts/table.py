@@ -16,6 +16,7 @@ def collect(p, s):
             o[k] = [med(x['Stats'][k]['Ms'] or []) for x in R if k in x['Stats']]
             if k in ('completion', 'references'):
                 o[k + ' p95'] = [sorted(x['Stats'][k]['Ms'])[int(.95 * (len(x['Stats'][k]['Ms']) - 1))] for x in R if x['Stats'].get(k, {}).get('Ms')]
+        o['size'] = {k: med(sum((x['Stats'][k]['Bytes'] for x in R if k in x['Stats']), [])) for k in OPS}
         o['wrong'] = sorted({f'{k}: {f}'[:100] for x in R for k, v in x['Stats'].items() for f in v.get('Failed') or []})
     D = rounds('diag', p, s)
     if D:
@@ -31,12 +32,14 @@ for p in sorted({re.match(r'results/\w+-(\w+)-', f)[1] for f in glob.glob('resul
     A, N, V = (collect(p, s) for s in (before, now, rival))
     print(f'\n### {p}\n\n| | before | now | rival | now/before | now/rival | |\n|---|---:|---:|---:|---:|---:|---|')
     for k in dict.fromkeys([*N, *V]):
-        if k in ('wrong', 'died'): continue
+        if k in ('wrong', 'died', 'size'): continue
         a, n, v = (med(o.get(k, [])) for o in (A, N, V))
         r = lambda x: f'{n / x:.2f}' if n is not None and x else '-'
         span = N.get(k) or []
         mark = '' if k in ('errors seen', 'false errors') or n is None or not v or n <= v else '**behind**' if min(span) > min(V[k]) * 1.05 else 'noise'
         print(f'| {k} | {show(a)} | {show(n)} | {show(v)} | {r(a)} | {r(v)} | {mark} |')
+    if 'size' in N:
+        print('\nBytes of an answer: ' + ', '.join(f"{k} {N['size'][k]:.0f} (rival {V.get('size', {}).get(k) or 0:.0f})" for k in OPS if N['size'][k]))
     for name, o in (('before', A), ('now', N), ('rival', V)):
         for k in ('wrong', 'died'):
             for f in o.get(k, []): print(f'\n{name} {k}: {f}')

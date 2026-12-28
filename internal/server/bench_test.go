@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"log"
@@ -94,6 +95,29 @@ func BenchmarkSession(b *testing.B) {
 		}
 	}
 	word := map[string]any{"textDocument": doc, "position": lsp.Position{Line: at.Line, Character: 4}}
+	if raw, err := os.ReadFile(os.Getenv("QUESTIONS")); err == nil { // those of bench/
+		type question struct{ Pos lsp.Position }
+		var all struct{ Targets, Refs []question }
+		if err := json.Unmarshal(raw, &all); err != nil {
+			b.Fatal(err)
+		}
+		each := func(method string, list []question) func(*testing.B) {
+			return func(b *testing.B) {
+				for b.Loop() {
+					for _, q := range list {
+						c.call(method, map[string]any{
+							"textDocument": doc, "position": q.Pos,
+							"context": map[string]any{"includeDeclaration": true},
+						}, nil)
+					}
+				}
+				b.ReportMetric(float64(b.Elapsed().Microseconds())/float64(b.N*len(list)), "us/answer")
+			}
+		}
+		b.Run("Hover", each("textDocument/hover", all.Targets))
+		b.Run("Definition", each("textDocument/definition", all.Targets))
+		b.Run("References", each("textDocument/references", all.Refs))
+	}
 	b.Run("EditHover", typed("\tzz_N := N\n", func(int) { c.call("textDocument/hover", word, nil) }))
 	b.Run("EditComplete", typed("\tpri\n", func(int) { c.call("textDocument/completion", word, nil) }))
 	b.Run("EditError", typed("\tzz_undefined_N\n", func(i int) {

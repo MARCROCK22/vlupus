@@ -9,7 +9,7 @@ import (
 )
 
 // The longest that a problem is waited for, after typing it and after saving it.
-const typed, saved = 8 * time.Second, 15 * time.Second
+const typed, saved = 4 * time.Second, 6 * time.Second
 
 func (res *Result) problems(c *client, t *Targets, path string, lines []string, b []byte, over func() bool) {
 	defer os.WriteFile(path, b, 0o644)
