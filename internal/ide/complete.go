@@ -79,9 +79,9 @@ type completer struct {
 	sources    []source
 	loose      []loose
 	bare       bool
-	// dormant tells what there is for code of another platform or flag than the ones here. It is
-	// nil in any other code.
-	dormant func(*sema.Object) bool
+	// dormant returns, for code of another platform or flag than the ones here, the declaration
+	// that it has of what one declares, nil if none. It is nil in any other code.
+	dormant func(*sema.Object) *sema.Object
 }
 
 var (
@@ -221,7 +221,13 @@ func gather(v *view, off int) *completer {
 		}
 	}
 	if c.dormant != nil {
-		c.restrict(func(o *sema.Object) bool { return o == nil || c.dormant(o) })
+		c.restrict(func(o *sema.Object) bool { return o == nil || c.dormant(o) != nil })
+		for i := range c.sources {
+			c.sources[i].swap = c.there
+		}
+		for i := range c.loose {
+			c.loose[i].Item = c.there(c.loose[i].Item)
+		}
 	}
 	if escaped {
 		c.unescape()
@@ -405,7 +411,7 @@ func (c *completer) inComment() bool {
 
 // offer adds what a shelf has, or what keep chooses of it.
 func (c *completer) offer(s *shelf, rank int, keep func(*sema.Object) bool, edits ...Edit) {
-	c.sources = append(c.sources, source{s, rank, keep, edits})
+	c.sources = append(c.sources, source{shelf: s, rank: rank, keep: keep, edits: edits})
 }
 
 // add offers one item, which belongs to this place.
@@ -708,8 +714,9 @@ func (c *completer) membersOf(x syntax.Expr) {
 			t = c.declared(x) // what is known here says nothing
 		}
 	}
-	if of, ok := c.declared(x).(*sema.TypeParam); ok { // $if T is Shape: it is still another type, which may be no interface
-		if o := c.in.World.DeclOf(c.in.Pkg, t); o != nil && o.Kind == sema.InterfaceObj {
+	if of, ok := c.declared(x).(*sema.TypeParam); ok && slices.Contains(c.in.TypeParamsAt(c.off), of.Name) {
+		// $if T is Shape: it is still another type, which may be no interface
+		if n, ok := sema.Strip(t).(*sema.Named); ok && c.isInterface(n) {
 			c.offer(c.members(c.in.Pkg, c.in.Unit, t, false).declared, 0, nil)
 			t = of
 		}
@@ -742,6 +749,11 @@ func (c *completer) membersOf(x syntax.Expr) {
 	if was := c.wider(x); was != nil {
 		c.offer(c.members(c.in.Pkg, c.in.Unit, was, false).declared, 1, func(o *sema.Object) bool { return o.Kind == sema.MethodObj })
 	}
+}
+
+func (c *completer) isInterface(n *sema.Named) bool {
+	o := c.in.World.DeclOf(c.in.Pkg, n)
+	return o != nil && o.Kind == sema.InterfaceObj
 }
 
 // valued reports whether id names the constant whose value is being written.
@@ -864,6 +876,9 @@ func (c *completer) declared(x syntax.Expr) sema.Type {
 func (c *completer) foreignNames(lang string) {
 	keep := func(o *sema.Object) bool { return o.Lang == lang }
 	c.offer(c.cNames(c.in.Pkg), 0, keep)
+	for _, p := range c.others(c.in.Pkg) {
+		c.offer(c.cNames(p), 1, keep)
+	}
 	for _, im := range c.in.Unit.Imports {
 		if p := c.in.World.Package(c.in.World.Resolve(c.in.Unit, im.Path)); p != nil {
 			c.offer(c.cNames(p), 1, keep)
@@ -871,9 +886,6 @@ func (c *completer) foreignNames(lang string) {
 	}
 	c.offer(c.cNames(c.in.World.Builtin), 2, keep)
 	c.offer(c.reached(), 3, keep)
-	for _, p := range c.others(c.in.Pkg) {
-		c.offer(c.cNames(p), 3, keep)
-	}
 }
 
 // others returns p for every platform and flag, if the code is for another one than those here.
@@ -887,7 +899,23 @@ func (c *completer) others(p *sema.Package) []*sema.Package {
 // lacks reports whether p does not have what is called like o for the code here.
 func (c *completer) lacks(p *sema.Package, o *sema.Object) bool {
 	own := p.Lookup(o.Name)
-	return own == nil || !c.dormant(own)
+	return own == nil || c.dormant(own) == nil
+}
+
+// there returns the item of the declaration that the code has of what it stands for.
+func (c *completer) there(it *Item) *Item {
+	if it.obj == nil {
+		return it
+	}
+	o := c.dormant(it.obj)
+	if o == nil || o == it.obj {
+		return it
+	}
+	x := c.object(o, nil)
+	if it.Snippet == "" { // it is not called here
+		x.Insert, x.Snippet = it.Insert, ""
+	}
+	return x
 }
 
 func public(o *sema.Object) bool { return o.Pub }

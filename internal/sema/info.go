@@ -575,8 +575,9 @@ func (im *Import) span() syntax.Span {
 }
 
 // Dormant tells which declarations there are for the code at off, which has path around it, if it
-// is for another platform or flag than the ones here. For any other code it returns nil.
-func (in *Info) Dormant(path []syntax.Node, off int) func(*Object) bool {
+// is for another platform or flag than the ones here: it returns what gives, for each one, the
+// declaration of the same thing that the code has, nil if none. For any other code it is nil.
+func (in *Info) Dormant(path []syntax.Node, off int) func(*Object) *Object {
 	if !slices.ContainsFunc(path, func(n syntax.Node) bool {
 		switch n := n.(type) {
 		case *syntax.Match:
@@ -639,9 +640,18 @@ func (in *Info) Dormant(path []syntax.Node, off int) func(*Object) bool {
 		guards := u.guards(o.Span.P)
 		return len(targets) == 0 || slices.ContainsFunc(of, func(t project.Target) bool { return mayBuild(guards, t) })
 	}
-	return func(o *Object) bool {
-		return o.Unit == nil || o.Pkg == nil || there(o) ||
-			o.twin && slices.ContainsFunc(o.Pkg.again, func(x *Object) bool { return x.Name == o.Name && there(x) })
+	return func(o *Object) *Object {
+		if o.Unit == nil || o.Pkg == nil || there(o) {
+			return o
+		}
+		if o.twin {
+			for _, x := range o.Pkg.further(o) {
+				if there(x) {
+					return x
+				}
+			}
+		}
+		return nil
 	}
 }
 

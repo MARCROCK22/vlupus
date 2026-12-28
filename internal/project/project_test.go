@@ -91,11 +91,14 @@ func TestFlags(t *testing.T) {
 	linux := project.Target{OS: "linux", Arch: "amd64", Define: "trace"}
 	for name, want := range map[string]project.Truth{
 		"linux": project.Yes, "windows": project.No, "macos": project.No, "x64": project.Yes, "amd64": project.Yes, "arm64": project.No,
-		"js": project.No, "tinyc": project.Maybe, "debug": project.Maybe, "bsd": project.No,
+		"js": project.No, "tinyc": project.Maybe, "debug": project.Maybe, "bsd": project.No, "msvc": project.No, "mingw": project.No,
 	} {
 		if got := linux.Flag(name); got != want {
 			t.Errorf("%s: got %v, want %v", name, got, want)
 		}
+	}
+	if windows := (project.Target{OS: "windows", Arch: "amd64"}); windows.Flag("msvc") != project.Maybe {
+		t.Error("on Windows there are several compilers of C")
 	}
 	if linux.Defined("trace") != project.Yes || linux.Defined("other") != project.Maybe {
 		t.Error("a flag given by a file name is known, any other is not")

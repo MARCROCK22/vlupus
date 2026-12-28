@@ -322,6 +322,7 @@ type source struct {
 	rank  int                     // those with a lower one are listed first
 	keep  func(*sema.Object) bool // which of them; nil for all
 	edits []Edit                  // what comes with each of its items
+	swap  func(*Item) *Item       // gives the one to show in place of each; nil for itself
 }
 
 // loose is an item that belongs to a place, such as a local. It fits what is typed.
@@ -379,6 +380,9 @@ next:
 			it = t.loose[h.i].Choice
 		} else {
 			it = Choice{h.from.item(h.i), h.from.edits}
+			if h.from.swap != nil {
+				it.Item = h.from.swap(it.Item)
+			}
 		}
 		at := uint8(maphash.String(seed, h.name))
 		for ; t.slots[at] != 0; at++ {
