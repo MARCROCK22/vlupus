@@ -2176,6 +2176,84 @@ main.v
 -	println(read() - 1)
 +	println(read() or { panic(err) } - 1)
 
+=== error that a function may get where nobody looks
+-- main.v --
+module main
+
+fn read() !int {
+	return 1
+}
+
+fn show() {
+	println(read() + 1)
+}
+
+fn main() {
+	show()
+	$if windows {
+		show()
+	}
+}
+-- fixes --
+* Handle it with `or { panic(err) }`
+main.v
+-	println(read() + 1)
++	println(read() or { panic(err) } + 1)
+* Handle it with `or { return }`
+main.v
+-	println(read() + 1)
++	println(read() or { return } + 1)
+
+=== error beside a result
+-- main.v --
+module main
+
+fn read() !int {
+	return 1
+}
+
+fn work(n int) int {
+	return if n > 0 { read() } else { error('few') }
+}
+
+fn main() {
+	println(work(1))
+}
+-- fixes --
+* Make `work` return `!int` (and 1 more change)
+main.v
+-fn work(n int) int {
++fn work(n int) !int {
+-	println(work(1))
++	println(work(1)!)
+
+=== import of a module next to a test
+-- v.mod --
+Module { name: 'app' }
+-- tools/shapes/shapes.v --
+module shapes
+
+pub struct Line {}
+-- tests/shapes/shapes.v --
+module shapes
+
+pub struct Round {}
+-- tests/round_test.v --
+module main
+
+fn test_round() {
+	println(shapes.Round{})
+}
+-- fixes --
+** Import `shapes`
+tests/round_test.v
++import shapes
++
+* Organize imports
+tests/round_test.v
++import shapes
++
+
 === error in a branch
 -- main.v --
 module main

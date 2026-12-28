@@ -363,6 +363,13 @@ func (v *view) sign(x syntax.Expr) string {
 	return ""
 }
 
+// isError reports whether x is the lack of a value itself: an error or none.
+func (v *view) isError(x syntax.Expr) bool {
+	t := v.in.TypeOf(x)
+	o := v.in.World.DeclOf(v.in.Pkg, t)
+	return t == sema.None || o != nil && o.Name == "IError" && o.Pkg == v.in.World.Builtin
+}
+
 // Imports.
 
 func (x *fixer) undefined() {
@@ -425,6 +432,12 @@ func (x *fixer) modules(name, member string) (paths []string, clear bool) {
 			continue
 		}
 		named[m.Dir] = m.Path
+	}
+	if dir := x.in.World.Resolve(x.in.Unit, name); dir != "" && named[dir] == "" { // next to a test, and only for it
+		if p := x.in.World.Package(dir); p != nil && p.Name == name {
+			dirs = append(dirs, dir)
+			named[dir] = name
+		}
 	}
 	for _, dir := range dirs {
 		c := candidate{named[dir], false}
@@ -743,9 +756,12 @@ func (x *fixer) expectsOption(n, variable syntax.Node) bool {
 // something.
 func (x *fixer) handle(e syntax.Expr, in surroundings, sign string) (found bool) {
 	var ends []int // V wants it in each branch
-	for _, e := range values(e) {
-		if x.sign(e) == sign {
-			ends = append(ends, e.End())
+	for _, v := range values(e) {
+		if x.sign(v) == sign {
+			ends = append(ends, v.End())
+		} else if x.isError(v) { // which cannot be next to a value
+			ends = nil
+			break
 		}
 	}
 	one := func(text string) changes {
@@ -988,7 +1004,7 @@ func (x *fixer) callers(v *view, d *syntax.FnDecl, mut *syntax.Param) (map[strin
 			continue
 		}
 		// Where nothing is reported, what follows from the change would not be seen either.
-		if r.File.Path != v.file.Path && (!inside(x.roots, r.File.Path) || v.s.Check(r.File.Path).Silent()) {
+		if r.File.Path != v.file.Path && !inside(x.roots, r.File.Path) || v.s.Check(r.File.Path).SilentAt(r.Span.Pos()) {
 			return nil, false
 		}
 		called := false

@@ -537,6 +537,34 @@ func (im *Import) span() syntax.Span {
 	return syntax.Span{P: im.Decl.Path[0].P, E: im.Decl.Path[len(im.Decl.Path)-1].E}
 }
 
+// SilentAt reports whether nothing is said about the code at off, whatever it has. It is so too
+// in a branch of a $if that may be left out here.
+func (in *Info) SilentAt(off int) bool {
+	return in.Silent() || slices.ContainsFunc(in.branches(off), func(b branch) bool { return b.truth(in.World.Target) != project.Yes })
+}
+
+// branch is one of a $if.
+type branch struct {
+	x *syntax.If
+	i int
+}
+
+func (b branch) truth(t project.Target) project.Truth { return branchTruth(b.x, b.i, t) }
+
+// branches lists those that the code at off is in.
+func (in *Info) branches(off int) (all []branch) {
+	for _, n := range in.Unit.File.PathTo(off) {
+		if x, ok := n.(*syntax.If); ok && x.Comptime {
+			for i, b := range x.Branches {
+				if b.Body != nil && b.Body.Contains(off) {
+					all = append(all, branch{x, i})
+				}
+			}
+		}
+	}
+	return all
+}
+
 // Foreign returns a platform that compiles the code at off, if that of in leaves it out.
 func (in *Info) Foreign(off int) (t project.Target, ok bool) {
 	// This is asked everywhere, and there is hardly ever such a $if before.
@@ -553,22 +581,9 @@ func (in *Info) Foreign(off int) (t project.Target, ok bool) {
 			break
 		}
 	}
-	type branch struct {
-		x *syntax.If
-		i int
-	}
-	var all []branch
-	for _, n := range f.PathTo(off) {
-		if x, isIf := n.(*syntax.If); isIf && x.Comptime {
-			for i, b := range x.Branches {
-				if b.Body != nil && b.Body.Contains(off) {
-					all = append(all, branch{x, i})
-				}
-			}
-		}
-	}
+	all := in.branches(off)
 	compiled := func(t project.Target) bool {
-		return !slices.ContainsFunc(all, func(b branch) bool { return branchTruth(b.x, b.i, t) == project.No })
+		return !slices.ContainsFunc(all, func(b branch) bool { return b.truth(t) == project.No })
 	}
 	if compiled(in.World.Target) {
 		return t, false
