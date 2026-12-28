@@ -200,8 +200,11 @@ func (r *renamer) rename(objs []*sema.Object, sums bool) (*Renaming, error) {
 		}
 	}
 	for _, ref := range refs {
-		for _, o := range ref.with { // which has to go on being what each of the types has
-			add(o)
+		if ref.shared { // it has to go on being what each of the types has
+			in, off := r.s.Look(ref.File.Path, ref.Span.Pos())
+			for _, o := range in.SharedAt(off) {
+				add(o)
+			}
 		}
 	}
 	if all[0].Kind == sema.FieldObj {

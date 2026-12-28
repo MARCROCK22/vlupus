@@ -82,9 +82,8 @@ func uses(ctx context.Context, s *cache.Snapshot, files []string, objs []*sema.O
 			for j := range n.Uses {
 				u := &n.Uses[j]
 				at := syntax.Span{P: u.Span.P + n.By, E: u.Span.E + n.By}
-				var with []*sema.Object
 				if u.Obj == nil {
-					if with = several(s, f, u, at, o.Name); !slices.ContainsFunc(with, func(x *sema.Object) bool { return slices.ContainsFunc(objs, x.Same) }) {
+					if !slices.ContainsFunc(several(s, f, u, at, o.Name), func(x *sema.Object) bool { return slices.ContainsFunc(objs, x.Same) }) {
 						continue
 					}
 				} else if u.Obj.Name != o.Name || !slices.ContainsFunc(objs, u.Obj.Same) {
@@ -92,7 +91,7 @@ func uses(ctx context.Context, s *cache.Snapshot, files []string, objs []*sema.O
 				}
 				if at != last {
 					last = at
-					found[i] = append(found[i], Reference{Location{f, at}, u.Def, with})
+					found[i] = append(found[i], Reference{Location{f, at}, u.Def, u.Obj == nil})
 				}
 			}
 		})
@@ -127,7 +126,7 @@ func uses(ctx context.Context, s *cache.Snapshot, files []string, objs []*sema.O
 	for _, o := range objs {
 		// The branch of a $if that is not for this platform is not analyzed.
 		if l, ok := locate(s, o); ok && slices.Contains(files, l.File.Path) && !slices.ContainsFunc(refs, func(r Reference) bool { return r.Location == l }) {
-			refs = append(refs, Reference{l, true, nil})
+			refs = append(refs, Reference{l, true, false})
 			unsure = slices.DeleteFunc(unsure, func(x Location) bool { return x == l })
 		}
 	}
@@ -181,8 +180,8 @@ func unknown(in *sema.Info, f *cache.File, d syntax.Stmt, o *sema.Object, asC []
 // Reference is a place that names something.
 type Reference struct {
 	Location
-	Def  bool
-	with []*sema.Object // all that the name means there, if that is several members
+	Def    bool
+	shared bool // the name means several members there, as SharedAt tells
 }
 
 // named returns what the name at off means: several members where a branch for several types
@@ -254,13 +253,13 @@ func Highlight(s *cache.Snapshot, path string, off int) []Reference {
 				continue
 			}
 			last = at
-			refs = append(refs, Reference{Location{v.file, at}, x.Def && !x.Obj.Magic, nil})
+			refs = append(refs, Reference{Location{v.file, at}, x.Def && !x.Obj.Magic, false})
 		}
 	})
 	for _, o := range objs {
 		// The branch of a $if that is not for this platform is not analyzed.
 		if l, ok := locate(s, o); ok && l.File == v.file && !slices.ContainsFunc(refs, func(r Reference) bool { return r.Location == l }) {
-			refs = append(refs, Reference{l, true, nil})
+			refs = append(refs, Reference{l, true, false})
 		}
 	}
 	return refs
