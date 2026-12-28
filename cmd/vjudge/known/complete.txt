@@ -1,0 +1,10 @@
+# See names.txt for what each line has.
+\tvlib/datatypes/lockfree/bench/bench_(channel|ringbuffer)\.v:\d+:\d+\t.*«((nano)?seconds|throughput|latency)»	V does not compile the file: a time.Duration divided by a number is an i64, and `i64.seconds` is unknown to it
+\tvlib/net/jsonrpc/interceptors\.v:67:\d+\t.*«get_interceptor»	a method of Interceptors asked of a Server, in a generic function that nobody calls: V does not check it
+\tvlib/x/encoding/asn1/parser\.v:(126|127):\d+\t.*«(read_element|out)»	the method is in a comment, and only a generic function that nobody calls uses it: V does not check it
+\tvlib/v/gen/js/tests/life\.v:9[34]:\d+\t.*«game»	a program for -b js: there a function without a name sees the variables around it without capturing them
+\tvlib/v/gen/js/tests/simple_sourcemap\.v:2[0-2]:\d+\t.*«(slice|a|split|b|int)»	a program for -b js: the string is one of JavaScript, with its methods
+\tvlib/net/ssl/ssl_bsd_tinyc_backend_test\.v:6:\d+\t.*«sslctx»	a test for tinyc in a BSD, as its first line says: only there the type has the field
+\tvlib/v/tests/c_structs/cstruct_escaped_keyword_init_test\.c\.v:(56|59|67|69):\d+\t.*«@type»	a struct of C and one of V, embedded together, have a field with that name: V tells them apart by the @ of each one, and vlupus is not certain and says nothing
+\tvlib/v/tests/testdata/enum_in_builtin/(c|main)\.v:	a folder with files of three modules, one of them builtin: vlupus takes one module from a folder
+^missing, typed: nothing yet: Selector method\tvlib/v/tests/comptime/comptime_kinds_test\.v:197:\d+\t.*\(5\.«str»	`5.` is a number that may go on with its decimals: the names come with their first letter

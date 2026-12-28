@@ -141,7 +141,7 @@ func (t *typist) names(n, parent syntax.Node, out *[]usedName) {
 		case n.Name == "" || !aWord.MatchString(n.Name):
 		case n.Name == "_":
 			t.skip["the name of nothing: _"]++
-		case isNew(n, parent):
+		case isNew(n, parent) || t.declares(n, parent):
 			t.skip["the name of something new"]++
 			t.news[sema.Plain(n.Name)] = true
 		default:
@@ -245,6 +245,17 @@ func isNew(id *syntax.Ident, in syntax.Node) bool {
 	return false
 }
 
+// declares reports whether id, which could be the name of something that is there, declares it:
+// a named variant and what a pattern takes from it, or a field of a struct without a name.
+func (t *typist) declares(id *syntax.Ident, in syntax.Node) bool {
+	switch in.(type) {
+	case *syntax.TypeDecl, *syntax.Call, *syntax.Arg:
+		u := t.in.UseAt(id.Pos())
+		return u != nil && u.Obj != nil && u.Obj.Unit == t.in.Unit && u.Obj.Span == id.Span
+	}
+	return false
+}
+
 // judge types n again.
 func (t *typist) judge(n usedName, right, skip map[string]int) {
 	src := t.in.Unit.File.Src
@@ -311,7 +322,7 @@ func (t *typist) judge(n usedName, right, skip map[string]int) {
 				right["there are more, typed: "+stage]++
 				continue
 			}
-			if why := t.undeclared(n, u); why != "" {
+			if why := cmp.Or(t.undeclared(n, u), t.refused(where)); why != "" {
 				skip[why]++
 			} else {
 				t.r.bad("missing, typed: "+stage+": "+what, where, "%s", around(src, n.Span))
@@ -390,7 +401,17 @@ func (t *typist) given(n usedName) (kind ide.ItemKind, detail string) {
 // undeclared tells why nobody can know the name n, if it is so: V does not know it either,
 // or that is what happens to the value that has it.
 func (t *typist) undeclared(n usedName, u *sema.Use) string {
+	if p, ok := n.in.(*syntax.ImportDecl); ok {
+		for _, im := range t.in.Unit.Imports {
+			if im.Decl == p && t.in.World.Package(t.in.World.Resolve(t.in.Unit, im.Path)) == nil && !t.beside(im.Path) {
+				return notThere
+			}
+		}
+	}
 	if u != nil && u.Obj != nil {
+		if u.Obj.Unsure {
+			return t.unbuilt(n.Pos())
+		}
 		return ""
 	}
 	var of syntax.Expr // what should have it
@@ -405,14 +426,12 @@ func (t *typist) undeclared(n usedName, u *sema.Use) string {
 		}
 	case *syntax.EnumVal:
 		return cmp.Or(t.lostValue(n), t.unbuilt(n.Pos()))
-	case *syntax.ImportDecl:
-		for _, im := range t.in.Unit.Imports {
-			if im.Decl == p && t.in.World.Package(t.in.World.Resolve(t.in.Unit, im.Path)) == nil {
-				return notThere
-			}
-		}
 	case *syntax.Attr:
 		return ""
+	case *syntax.Binary:
+		if p.X == n.Ident && slices.ContainsFunc(t.in.Unit.File.PathTo(n.Pos()), func(x syntax.Node) bool { m, ok := x.(*syntax.MapLit); return ok && m.Orm }) {
+			return "the column of a table that is not said there: { name == x }"
+		}
 	case *syntax.Arg:
 		if p.Name != n.Ident {
 			break
@@ -424,6 +443,12 @@ func (t *typist) undeclared(n usedName, u *sema.Use) string {
 				of = x.Type
 			case *syntax.Call:
 				of = x.Fn
+				if u := t.in.UseAt(x.Fn.End() - 1); u != nil && u.Obj != nil && u.Obj.Kind == sema.FnObj && slices.ContainsFunc(t.in.World.Signature(u.Obj).Params, func(p sema.Param) bool {
+					_, ok := sema.Strip(p.Type).(*sema.TypeParam)
+					return ok
+				}) {
+					return ofParam
+				}
 			default:
 				continue
 			}
@@ -431,6 +456,28 @@ func (t *typist) undeclared(n usedName, u *sema.Use) string {
 		}
 	}
 	return cmp.Or(t.lost(n.Ident, 0), t.unbuilt(n.Pos()))
+}
+
+// beside reports whether a file next to this one says that it is of the module.
+func (t *typist) beside(module string) bool {
+	files, _ := filepath.Glob(filepath.Join(filepath.Dir(t.path), "*.v"))
+	return slices.ContainsFunc(files, func(p string) bool {
+		src, _ := os.ReadFile(p)
+		return regexp.MustCompile(`(?m)^module ` + regexp.QuoteMeta(module) + `$`).Match(src)
+	})
+}
+
+// refused tells if V refuses the line of a place, in the answers that its own tests have.
+func (t *typist) refused(where string) string {
+	line := "\n" + where[:strings.LastIndexByte(where, ':')+1]
+	for p := t.path; strings.Contains(p, "/checker/tests/"); p = filepath.Dir(p) {
+		if out, err := os.ReadFile(strings.TrimSuffix(p, ".v") + ".out"); err == nil {
+			if _, after, ok := strings.Cut("\n"+string(out), line); ok && regexp.MustCompile(`^\d+: error: `).MatchString(after) {
+				return "V says that something is wrong in the line, in a test of its errors"
+			}
+		}
+	}
+	return ""
 }
 
 // lostValue is lost for what says which enum the value n is of: what it is compared with, or
@@ -538,6 +585,11 @@ func (t *typist) elsewhere(x syntax.Expr, name string) string {
 	return ""
 }
 
+const (
+	ofParam = "what a value has whose type is a parameter: T"
+	byFlags = "what each flag declares in another way"
+	several = "the type of a value that is one of several, which V does not write"
+)
 const chosen = "a value that $for or $if choose: x.$(name)"
 const notThere = "a module that is not there"
 
@@ -552,8 +604,12 @@ func (t *typist) lost(x syntax.Expr, steps int) string {
 	if is, ok := sema.AsType(typ); ok {
 		typ = is
 	}
-	if _, ok := sema.Strip(typ).(*sema.TypeParam); ok {
-		return "what a value has whose type is a parameter: T"
+	typ = sema.Strip(typ)
+	if list, ok := typ.(*sema.Array); ok { // []string has join
+		typ = list.Elem
+	}
+	if _, ok := typ.(*sema.TypeParam); ok {
+		return ofParam
 	}
 	steps++
 	switch x := x.(type) {
@@ -562,7 +618,21 @@ func (t *typist) lost(x syntax.Expr, steps int) string {
 		if u == nil || u.Obj == nil {
 			return t.absent(sema.Plain(x.Name))
 		}
-		if in := u.Obj.Unit; in != nil && in != t.in.Unit && u.Obj.Kind == sema.ConstObj {
+		if u.Obj.Unsure {
+			return byFlags
+		}
+		if u.Obj.Magic { // it, in the arguments of a method
+			for _, n := range slices.Backward(t.in.Unit.File.PathTo(x.Pos())) {
+				if call, ok := n.(*syntax.Call); ok && call.Fn.End() < x.Pos() {
+					if sel, ok := call.Fn.(*syntax.Selector); ok {
+						if why := t.lost(sel.X, steps); why != "" {
+							return why
+						}
+					}
+				}
+			}
+		}
+		if in := u.Obj.Unit; in != nil && in != t.in.Unit && (u.Obj.Kind == sema.ConstObj || u.Obj.Kind == sema.FnObj) {
 			if other := t.s.Check(in.Path); other != nil {
 				return (&typist{c: t.c, r: t.r, path: in.Path, s: t.s, in: other}).made(u.Obj, steps)
 			}
@@ -580,7 +650,7 @@ func (t *typist) lost(x syntax.Expr, steps int) string {
 				if t.in.World.Package(u.Obj.Import) == nil {
 					return notThere
 				}
-				return t.absent(x.Sel.Name)
+				return t.missing(sema.Plain(x.Sel.Name), nil, u.Obj.Import)
 			}
 		}
 		return cmp.Or(t.lost(x.X, steps), t.elsewhere(x.X, x.Sel.Name))
@@ -591,6 +661,9 @@ func (t *typist) lost(x syntax.Expr, steps int) string {
 			return t.lost(x.Args[0], steps)
 		}
 	case *syntax.Builtin:
+		if x.Kind == syntax.KwDump && len(x.Args) == 1 {
+			return t.lost(x.Args[0], steps)
+		}
 		if x.Kind == syntax.KwTypeOf {
 			return "typeof(x) alone, whose type V does not say"
 		}
@@ -668,6 +741,10 @@ func (t *typist) made(o *sema.Object, steps int) string {
 			return t.lost(d.Type, steps)
 		case *syntax.ConstSpec:
 			return t.lost(d.Value, steps)
+		case *syntax.FnDecl:
+			if o.Kind == sema.FnObj {
+				return t.lost(d.Ret, steps)
+			}
 		}
 	}
 	return ""
@@ -691,19 +768,28 @@ func (t *typist) ending(b *syntax.Block, steps int) string {
 	return ""
 }
 
-// absent tells why the modules that the file sees do not have a name for V here: only
-// files that it does not build declare it, or none.
+// absent tells why nothing that the file sees has a name for V here.
 func (t *typist) absent(name string) string {
-	w := t.in.World
-	seen := []*sema.Package{t.in.Pkg, w.Builtin, w.Package(t.in.Pkg.Dir)}
-	hidden := []*sema.Package{w.Hidden(t.in.Pkg.Dir), w.Hidden(w.Builtin.Dir)}
+	if t.news[name] || given[name] {
+		return ""
+	}
+	dirs := []string{t.in.Pkg.Dir, t.in.World.Builtin.Dir}
 	for _, im := range t.in.Unit.Imports {
-		dir := w.Resolve(t.in.Unit, im.Path)
-		seen, hidden = append(seen, w.Package(dir)), append(hidden, w.Hidden(dir))
+		dirs = append(dirs, t.in.World.Resolve(t.in.Unit, im.Path))
+	}
+	return t.missing(name, t.in.Pkg, dirs...)
+}
+
+// missing tells why own and the modules in dirs do not have a name for V here: only files that
+// it does not build declare it, or none.
+func (t *typist) missing(name string, own *sema.Package, dirs ...string) string {
+	seen, hidden := []*sema.Package{own}, []*sema.Package{}
+	for _, dir := range dirs {
+		seen, hidden = append(seen, t.in.World.Package(dir)), append(hidden, t.in.World.Hidden(dir))
 	}
 	has := func(p *sema.Package) bool { return p != nil && t.namesOf(p)[name] }
 	switch {
-	case t.news[name] || given[name] || slices.ContainsFunc(seen, has):
+	case slices.ContainsFunc(seen, has):
 		return ""
 	case slices.ContainsFunc(hidden, has):
 		return onlyOthers
@@ -821,7 +907,11 @@ func (t *typist) compare(n usedName, u *sema.Use, found []*ide.Item, stage, what
 		return it.Kind == k.item && slices.ContainsFunc(details, func(d string) bool { return says(it.Detail, d) })
 	}) {
 		if !slices.ContainsFunc(details, func(d string) bool { return d != format(nil) }) {
-			if why := cmp.Or(t.lost(n.Ident, 0), t.unbuilt(n.Pos())); why != "" {
+			why := cmp.Or(t.lost(n.Ident, 0), t.unbuilt(n.Pos()))
+			if why == "" && len(t.in.Variants(n.Ident)) > 1 {
+				why = several
+			}
+			if why != "" {
 				skip[why]++
 				return
 			}
