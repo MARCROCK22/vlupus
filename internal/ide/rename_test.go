@@ -774,6 +774,16 @@ fn main() {
 	show(a)
 }
 `, "years", "main.v:1: fn show(a struct { name string years int }) { println(a.years) }\nmain.v:3: \ta := struct { name: 'x', years: 1 }"},
+		{"method that is called without its receiver in generic code", `
+-- main.v --
+struct Decoder {}
+fn (mut d Decoder) decode|[T](mut val T) {
+	$if T.indirections != 0 {
+	} $else $if T is $struct {
+		decode(mut val.val)
+	}
+}
+`, "read", "main.v:2: fn (mut d Decoder) read[T](mut val T) {\n? main.v:5"},
 		{"struct that a generic function finds embedded", `
 -- main.v --
 struct Base| { id int }

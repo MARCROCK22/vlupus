@@ -148,6 +148,10 @@ func several(s *cache.Snapshot, f *cache.File, u *sema.Use, at syntax.Span, name
 // nothing tells what they mean. It is the end of its name in C, one of asC.
 func unknown(in *sema.Info, f *cache.File, d syntax.Stmt, o *sema.Object, asC []string) (out []Location) {
 	members := map[*syntax.Ident]bool{} // the names that follow a dot or precede a colon
+	// In generic code V takes f() for a method of the receiver when there is no function f.
+	var called *syntax.Ident
+	fn, own := d.(*syntax.FnDecl)
+	own = own && fn.Receiver != nil && o.Kind == sema.MethodObj
 	syntax.Walk(d, func(n syntax.Node) bool {
 		switch n := n.(type) {
 		case *syntax.ModuleDecl, *syntax.ImportDecl:
@@ -158,8 +162,10 @@ func unknown(in *sema.Info, f *cache.File, d syntax.Stmt, o *sema.Object, asC []
 			members[n.Name] = true
 		case *syntax.EnumVal:
 			members[n.Name] = true
+		case *syntax.Call:
+			called, _ = n.Fn.(*syntax.Ident)
 		case *syntax.Ident:
-			if sema.Plain(n.Name) == o.Name && (members[n] == isMember(o) || o.Kind == sema.StructObj) {
+			if sema.Plain(n.Name) == o.Name && (members[n] == isMember(o) || o.Kind == sema.StructObj || own && n == called) {
 				if u := in.UseAt(n.Pos()); u == nil || u.Obj == nil && (u.Role == sema.Field || u.Role == sema.Method) && in.SharedAt(n.Pos()) == nil {
 					out = append(out, Location{f, n.Span})
 				}
