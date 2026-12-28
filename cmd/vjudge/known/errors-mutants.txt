@@ -10,12 +10,11 @@
 ^V accepts: name: variable declared: .*\tmodule `x` has no `str`\. V accepts it$	V does not look for the function of a module in a lambda
 ^false: name: in ArrayType: .*\tunknown type `\w+zz`\. V says at \S+: invalid number of operand	the type does not exist: V says that what is compared later has none
 ^(false|V accepts): .*\tvlib/v/tests/fns/optional_fn_selector_call_test\.v:(19|28):.*\t(undefined name `err`: |`panic` expects 1 argument)	V does not look at the block of `f or {x}(y)`, where there is no `err` for an option
-^(V accepts|false): more arguments: count: .*\ta conversion to `.*` takes 1 value, got 2\. V (accepts it$|says at \S+: (cannot cast|infix expr: cannot use) `\[\d\]u8`)	V 0.5.3 reads [u8(1, 2), 3] as [1, 2, 0, 3]: its parser goes on after the value that is too much
+^(V accepts|false): more arguments: count: .*\ta conversion to `.*` takes 1 value, got 2\.	V 0.5.3 reads [u8(1, 2), 3] as [1, 2, 0, 3]: its parser goes on after the value that is too much, and what it says is of the rest
 ^V accepts: type of an argument: cast: .* cannot be cast to `(uint|char|C\.\w+)`\. V accepts it$	v -check leaves a struct that is converted to uint, char or a type of C to the compiler of C, which refuses it
 ^(V accepts|false): less results: return: expected a value of type	V says it at the line before that begins with `return` (previous_source_line_matching), which may be of another function
 ^V does not accept the program: (expected `_` argument|`_` used as value)\t	V says it of a `return` in a later function, whose line does not begin with it
 ^V does not accept the program: cannot cast `_` to `_`\t.*zz`$	V says it where a generic function uses the type that does not exist
-^V does not accept the program: .*\tvlib/builtin/builtin_backtraces_d_musl\.c\.v:.*(Zz|zz)[0-9]+	V reads this file twice for its flag, with what the judge adds
 ^V says more\t.*cannot build the V3 ownership compiler	V needs another compiler for this option, which it does not build in a copy of its code: these mutants are not judged
 ^(V accepts|false): (no branch of match|no else of match|name): .*\tthis match does not cover `\.	the documentation of V asks for all the values of an enum, but V compiles a match that lacks some: a warning
 ^(V accepts|false): .*\t`[\w.]+` expects `[^`]*\b[A-Z]\b[^`]*` for `\w+`, not	V does not compare what is given for a parameter with a type parameter inside, as `[]T`, and does not build it
@@ -38,9 +37,32 @@
 ^V accepts: no mut: parameter: immutable: .*\tvlib/v/tests/fns/mut_pointer_alias_param_receiver_test\.v:	V asks for `mut` to change what is given, but not for an alias of voidptr: the program fails when it runs
 ^V accepts: no !: mismatch: .*expected `&TypeNode`, not `&!TypeNode`	v -check takes the address of a result for that of its value, and C refuses it
 ^V does not accept the program: cannot use `_` as `_` operator method is not defined\t	V says it where a generic function compares what the mutant gives it
-^V does not accept the program: (cannot register struct `_`, another type with this name exists|duplicate const `_`)\tvlib/builtin/int_d_cross\.v:	V reads this file twice for its flag, with what the judge adds
-^V says more\tvlib/v/tests/comptime_pseudo_fn_with_dollar_test\.v\t.*unknown type `intzz`	V says it without a place
 ^V accepts: more arguments: count: .*\tvlib/v/tests/generics/generics_method_on_receiver_aliases_types_test\.v:13:	V does not count the arguments of `println` when the first is a method of an alias of a generic type
 ^V accepts: no !: unhandled: .*\tvlib/x/graphql/parser\.v:970:	V does not say it there, although it refuses the same in a small program
 ^V accepts: more arguments: count: .*\tvlib/v/tests/builtin_arrays/string_bytes_any_all_test\.v:.*`[sc]\.is_\w+` expects 0 arguments	V does not look at the arguments in the lambda of any and all of `s.bytes()`: it refuses the same for a variable
-^V accepts: type of an argument: mismatch: .*\tvlib/v/tests/generics/generic_alias_map_type_test\.v:.* expects `TreeBelt` for `belt`	v -check takes a struct for a map of functions that have that map for a parameter, and C refuses it
+^V accepts: .*\tvlib/(sync/stdatomic/atomic_load_read_only_nix_test\.v:|time/format\.v:|rand/rand\.c\.v:|v/tests/options/option_(ptr|reference_of_option)_test\.v:|v/tests/assign/assign_bitops_with_type_aliases_test\.v:|v/slow_tests/race/testdata/chan\.v:646:)	V does not look at the left side of *x = y, and C refuses it
+^V accepts: name: parameter declared: capture: .*\tvlib/compress/(zlib/zlib|gzip/gzip)_test\.v:	V does not look at the left side of *x += y, and C refuses it
+^V accepts: name: (after a dot|in Binary): .*\tvlib/(x/async/(examples/net_websocket/message_pipeline|examples/net_http/request_batch|benchmarks/async_benchmark)|v/types/(checker_parallel|type_interner_parallel_test)|v/compiler_errors_test|v/modulecache/cache_directory_concurrency_test|v/slow_tests/race/testdata/chan|v/workers/worker_pool\.c)\.v:.*\t(`[^`]*` has no field or method|undefined name) `\w+zz`	V does not look at the x of chan T{cap: x}, and C refuses it
+^V accepts: .*\tvlib/builtin/fixed_array_test\.v:	V does not look at the arguments of the methods of a fixed array nor at the literals in one that has its method called: it ignores them, or C refuses them
+^V accepts: .*\tvlib/v/tests/builtin_arrays/array_nested_method_it_test\.v:372:	V does not look at the lambda of any, inside of that of filter
+^V accepts: name: variable declared: no-member: .*\t`array` has no static function	v -check takes array.x() for a function of the `array` of builtin, and C refuses it
+^V accepts: no mut: .*\tvlib/builtin/array_(notd_gcboehm_opt|alignment_test)\.v:	V does not ask for `mut` to call the methods of `array` itself, which only builtin has
+^V accepts: type of an argument: mismatch: .*\t(`this call` expects `(Issue22494)?MapFn\[|assignment: expected `\?(f64|string)`, not `\?Zz|`(pushed|fill)` expects)	v -check does not compare what is given for a type parameter with what the others say of it, and C refuses it
+^V accepts: type of a field: mismatch: .*\tfield `value`: expected `T`, not	v -check does not compare what a generic function gives to a field that is a type parameter, and C refuses it
+^(V accepts|false): type of a field: unknown-type: .*\tunknown type `\w+zz\d+`\. V (accepts it$|says at \S+: cannot (use|assign to) .*zz\d+)	v -check does not look for the types of map[K]V{} when it is given to a generic function or a reference to it is taken: it says what follows, or C refuses it
+^V accepts: more results: mismatch: .*\tvlib/v/tests/mut_address_of_local_arg_test\.v:127:	V takes return if x { a, b } else { c, d }, e and gives wrong values
+^V accepts: more arguments: mismatch: .*\t`pg\.connect` expects `pg\.PoolConfig` for `pcfg`, not `int`	v -check does not compare what is given for a parameter with @[params], and C refuses it
+^(V accepts|false): (name: in AssignStmt|no mut: variable): .*\tvlib/v/tests/tmpl_issue_27685_test\.v:63:	v -check does not look at the left side of x = $tmpl(), and V refuses to build it
+^false: .*\tvlib/builtin/string\.v:.*V says at \S+: redefinition of `j`	V lets the functions of builtin have two variables with the same name, but not their copies
+^false: name: .*\tundefined name `g`\. V says at \S+: `g` is immutable	v -check lets a function of a script name the variables of the script, and C refuses it
+^false: name: variable declared: undefined: .*V says at \S+: mismatched types `.*` and `fn \(	V takes the name that does not exist for a function of another module, and says what follows from that
+^false: name: variable declared: undefined: .*V says at \S+: invalid number of operand	the name does not exist: V says that what is compared later has none
+^false: name: after a dot: .*zz`\. V says at \S+: undefined ident: `it`	the name does not exist, and V says that what comes from it has no `it`
+^false: no (or|\?|!): .*V says at \S+: (\w+ is an Optional, it needs to be unwrapped first|`\?[^`]*` cannot be used as |sum type reference requires `|cannot cast non-sum type `[!?]|cannot access fields of an Option)	V says once, for the first use or for one like it, that a variable is an option or a result that nobody has looked at
+^false: private name: or: .*V says at \S+: unknown function: trim_space	what gives nothing has no methods: V says it at the name of the method, and vlupus at the `or`
+^false: .*\tvlib/v/tests/structs/anon_struct_assign_expr_test\.v:20:	V takes the type of the fields of a `struct {}` without a name from another one that has the same names
+^false: name: variable declared: undefined: .*\tvlib/v/tests/pointers/mut_pointer_block_args_test\.v:41:	V says that a block has no value when its last name does not exist
+^false: no mut: variable: cast: .*\tvlib/v/tests/fns/closure_mut_receiver_reference_assignment_test\.v:139:	V stops at the closure that captures as `mut` what is not
+^V says more\t.*unknown type `\w*zz`	V says it without a place
+^V accepts: more arguments: count: .*\t`device\.initialise` expects 0 arguments	V does not count the arguments when a module and its global have the same name
+^V accepts: type of (an argument|a result|what is assigned): mismatch: .*\tvlib/v/tests/(generics/generic_alias_map_type|indexexpr_with_anon_fn)_test\.v:.*\t(`.*` expects `TreeBelt` for `belt`|.* expected `(TreeBelt|fn \(input &Tree, belt TreeBelt\) \[\]&Tree)`), not `Zz	v -check takes a struct for a map of functions that have that map for a parameter, and C refuses it
