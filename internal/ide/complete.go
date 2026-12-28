@@ -760,8 +760,9 @@ func (c *completer) imports(typed string) {
 		}
 		c.add(&Item{Label: name, Kind: KindModule, Detail: "module"}, 0)
 	}
-	for _, m := range (&project.Resolver{Config: c.s.Config, FS: c.s}).Folders(dir, parent) {
-		if !c.own(m) {
+	r := &project.Resolver{Config: c.s.Config, FS: c.s}
+	for _, m := range r.Folders(dir, parent) {
+		if !c.own(m) || len(r.Folders(dir, m.Path+".")) > 0 { // a module can import what is below it
 			c.add(&Item{Label: m.Name(), Kind: KindModule, Detail: "module"}, 1)
 		}
 	}

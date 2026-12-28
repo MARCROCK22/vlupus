@@ -331,8 +331,11 @@ func (c *checker) ident(x *syntax.Ident) Type {
 		c.useAs(x, o, nil)
 		return &typeValue{named(o, nil)}
 	}
-	// `byte` is the old name of `u8`, the only one that a function can also have.
-	own := name == "byte" && x == c.callee && c.pkg.Function(name) != nil
+	own := false
+	if name == "byte" { // the old name of `u8`, the only one that something else can also have
+		o := c.lookupQuiet(name)
+		own = o != nil && o.Kind.isValue() || x == c.callee && c.pkg.Function(name) != nil
+	}
 	b := basicType(name)
 	if b != nil && basics[name] == nil { // such as u1
 		own = c.lookupQuiet(name) != nil

@@ -360,6 +360,9 @@ func (t *typist) given(n usedName) (kind ide.ItemKind, detail string) {
 		return ide.KindKeyword, "type"
 	case *syntax.ComptimeCall:
 		if p.Name == n.Ident {
+			if len(p.Args) == 0 && n.Name != "dbg" && !strings.HasPrefix(t.in.Unit.File.Src[n.End():], "(") { // $int
+				return ide.KindKeyword, "type"
+			}
 			return ide.KindKeyword, ""
 		}
 	case *syntax.Selector:
@@ -402,6 +405,12 @@ func (t *typist) undeclared(n usedName, u *sema.Use) string {
 		}
 	case *syntax.EnumVal:
 		return cmp.Or(t.lostValue(n), t.unbuilt(n.Pos()))
+	case *syntax.ImportDecl:
+		for _, im := range t.in.Unit.Imports {
+			if im.Decl == p && t.in.World.Package(t.in.World.Resolve(t.in.Unit, im.Path)) == nil {
+				return notThere
+			}
+		}
 	case *syntax.Attr:
 		return ""
 	case *syntax.Arg:
@@ -530,6 +539,7 @@ func (t *typist) elsewhere(x syntax.Expr, name string) string {
 }
 
 const chosen = "a value that $for or $if choose: x.$(name)"
+const notThere = "a module that is not there"
 
 const onlyOthers = "a name that only other platforms or flags have"
 
@@ -567,6 +577,9 @@ func (t *typist) lost(x syntax.Expr, steps int) string {
 		}
 		if of, ok := x.X.(*syntax.Ident); ok {
 			if u := t.in.UseAt(of.Pos()); u != nil && u.Obj != nil && u.Obj.Kind == sema.ModuleObj {
+				if t.in.World.Package(u.Obj.Import) == nil {
+					return notThere
+				}
 				return t.absent(x.Sel.Name)
 			}
 		}
