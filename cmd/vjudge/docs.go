@@ -4,10 +4,12 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/MARCROCK22/vlupus/internal/ide"
+	"github.com/MARCROCK22/vlupus/internal/sema"
 	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
@@ -66,6 +68,42 @@ func (t *typesOf) docs() {
 			}
 			t.r.bad(group, place(t.c, t.path, t.f.Lines(), name.Pos()), "%.200q, V says %.200q", ours, v)
 		}
+	}
+}
+
+// member compares the documentation of a field or a value of an enum, about which v doc says
+// nothing, with the comments in the text: those in the lines above, or else the one beside.
+func (t *typesOf) member(o *sema.Object, doc string) {
+	src := t.f.Unit().File.Src
+	from := strings.LastIndexByte(src[:o.Span.P], '\n') + 1
+	if before := strings.TrimSpace(note.ReplaceAllString(src[from:o.Span.P], "")); before != "" && !strings.HasPrefix(before, "@[") && before != "mut" && before != "pub" && before != "pub mut" {
+		t.r.skip("documentation: a member with others in its line", 1)
+		return
+	}
+	var above []string
+	for lines := strings.Split(src[:from], "\n"); len(lines) > 1; {
+		line := strings.TrimSpace(lines[len(lines)-2])
+		if lines = lines[:len(lines)-1]; strings.HasSuffix(line, "*/") {
+			t.r.skip("documentation: a member with a comment with /* */", 1)
+			return
+		} else if text, ok := strings.CutPrefix(line, "//"); ok {
+			above = append(above, strings.TrimPrefix(text, " "))
+		} else if len(above) > 0 || !strings.HasPrefix(line, "@[") {
+			break
+		}
+	}
+	slices.Reverse(above)
+	want := trimmed(strings.Join(above, "\n"))
+	if want == "" { // it can be after a literal of several lines
+		line, _, _ := strings.Cut(src[max(int(o.Span.E), o.Node.End()):], "\n")
+		if _, text, ok := strings.Cut(line, "//"); ok {
+			want = trimmed(text)
+		}
+	}
+	if ours := trimmed(doc); example.ReplaceAllString(ours, "Example: $1") == want {
+		t.r.ok("documentation of a member", 1)
+	} else {
+		t.r.bad("documentation: another for a member", place(t.c, t.path, t.f.Lines(), int(o.Span.P)), "%.200q, and the text has %.200q", ours, want)
 	}
 }
 

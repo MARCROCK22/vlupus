@@ -167,6 +167,9 @@ func (t *typesOf) judge(list []answer) {
 				t.r.ok("documentation that is well formed", 1)
 			}
 		}
+		if o := t.objectAt(u); o != nil && h != nil && o.Node != nil && (o.Kind == sema.FieldObj || o.Kind == sema.EnumValueObj) {
+			t.member(o, h.Doc)
+		}
 		if o := t.objectAt(u); o != nil && h != nil && o.Kind == sema.FieldObj && o.Owner != nil {
 			if want := access(o); strings.HasPrefix(h.Code, want+a.name+" ") {
 				t.r.ok("access of a field, by its section", 1)
@@ -201,13 +204,25 @@ func (t *typesOf) judge(list []answer) {
 			}})
 			continue
 		}
+		// The type is told by an error, in the place of the name or else in one with the same.
+		path, put := t.f.Unit().File.PathTo(a.off), 0
+		at, ok := wrapped(path)
+		if h == nil && best.state == none && ok {
+			t.ask(question{t, a.off, at, put, using{}, func(says string, _ *typesOf, _ int) {
+				got := best
+				if generic := len(t.in.TypeParamsAt(a.off)) > 0; says != "" && generic {
+					got = verdict{state: unsure, what: "no type, in generic code: V tells that of one of its uses"}
+				} else if says != "" {
+					got = verdict{wrong, "nothing: value in " + t.around(a.off), a.name + ": V says " + says}
+				}
+				t.tell(a, kind, ours, ", by an error made there", got)
+			}})
+			continue
+		}
 		if ours == "" || best.state != none && best.state != wrong || kind != "variable" && kind != "field" {
 			t.tell(a, kind, ours, how, best)
 			continue
 		}
-		// The type is told by an error, in the place of the name or else in one with the same.
-		path, put := t.f.Unit().File.PathTo(a.off), 0
-		at, ok := wrapped(path)
 		if !ok {
 			at, put, ok = beside(path)
 			ok = ok && (kind == "variable" || at.End()-at.Pos() > len(a.name)) // not `f: 1`
