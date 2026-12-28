@@ -395,6 +395,9 @@ func (in surroundings) within(n syntax.Node) surroundings {
 // sign returns the one that propagates what x returns, "" if it returns neither an
 // option nor a result.
 func (v *view) sign(x syntax.Expr) string {
+	if _, query := x.(*syntax.Sql); query { // which has the type of its value by itself
+		return "!"
+	}
 	switch v.in.World.Under(v.in.Pkg, v.in.TypeOf(x)).(type) {
 	case *sema.Option:
 		return "?"

@@ -1931,6 +1931,37 @@ main.v
 -	return c + 1
 +	return c or { panic('no value') } + 1
 
+=== query
+-- main.v --
+struct DB {}
+
+struct User {
+	id int
+}
+
+fn ask(db DB) ! {
+	total := sql db {
+		select sum(id) from User
+	}
+	println(total)
+	sql db {
+		create table User
+	}
+}
+
+fn main() {
+	ask(DB{}) or {}
+}
+-- fixes --
+** Propagate it with `!`
+main.v
+-	}
++	}!
+* Handle it with `or { panic(err) }`
+main.v
+-	}
++	} or { panic(err) }
+
 === cast to an option
 -- main.v --
 fn main() {
