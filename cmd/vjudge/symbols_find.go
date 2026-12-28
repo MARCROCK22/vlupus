@@ -42,7 +42,7 @@ func (j *judge) globals() *globals {
 			x := &global{short: f.text(d.name), spot: spot{path, f.position(d.name.from)}}
 			if hidden {
 				if j.c.ours(x.short) {
-					j.r.bad("not judged: workspace/symbol leaves the folder out", j.at(f, x.at), "%s", x.short)
+					j.r.unjudged("workspace/symbol: in testdata and folders with a dot, which have no code of the project", 1)
 				}
 				continue
 			}
@@ -127,14 +127,16 @@ func (j *judge) find(s *session, g *globals, query string) (got map[spot]bool, w
 // names checks what is found with a name, with other capitals and with a part of it.
 func (j *judge) names(s *session, g *globals, name string) {
 	right := 0
-	missing := func(what, query string, x *global) {
-		j.r.bad("workspace/symbol: not found by "+what, j.c.rel(x.path), "%s with %q", x.Name, query)
+	check := func(found bool, by, query string, x *global) {
+		if found {
+			right++
+		} else {
+			j.r.bad("workspace/symbol: not found by "+by, j.c.rel(x.path), "%s with %q", x.Name, query)
+		}
 	}
 	got, _ := j.find(s, g, name)
 	for _, x := range g.named[name] {
-		if right++; !got[x.spot] {
-			missing("its name", name, x)
-		}
+		check(got[x.spot], "its name", name, x)
 	}
 	other := strings.ToUpper(name)
 	if other == name {
@@ -143,27 +145,27 @@ func (j *judge) names(s *session, g *globals, name string) {
 	if other != name {
 		got, _ = j.find(s, g, other)
 		for _, x := range g.folded[strings.ToLower(name)] {
-			if right++; !got[x.spot] {
-				missing("its name with other capitals", other, x)
-			}
+			check(got[x.spot], "its name with other capitals", other, x)
 		}
 	}
 	if len(name) > 3 {
 		for _, part := range []string{name[:len(name)-1], name[1:]} {
 			got, worst := j.find(s, g, part)
+			crowded := 0 // out of the results, which have no worse ones
 			for _, x := range g.named[name] {
-				if right++; !got[x.spot] && (len(got) < mostFound || worst > fit(name, part)) {
-					missing("a part of its name", part, x)
+				if !got[x.spot] && len(got) >= mostFound && worst <= fit(name, part) {
+					crowded++
+					continue
 				}
+				check(got[x.spot], "a part of its name", part, x)
 			}
+			j.r.unjudged("workspace/symbol: a part of a name with more results as good as fit", crowded)
 		}
 	}
 	for _, x := range g.named[name] {
 		if x.Name != name { // with the type of a method
 			got, _ := j.find(s, g, x.Name)
-			if right++; !got[x.spot] {
-				missing("its name with the type", x.Name, x)
-			}
+			check(got[x.spot], "its name with the type", x.Name, x)
 		}
 	}
 	j.r.ok("workspace/symbol: declarations found by queries", right)
