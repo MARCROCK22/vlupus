@@ -1874,6 +1874,65 @@ main.v
 main.v
 -import os
 
+=== import of the one that the files around use
+-- v.mod --
+Module { name: 'app' }
+-- a/token/token.v --
+module token
+
+pub struct Token {}
+-- b/token/token.v --
+module token
+
+pub struct Token {}
+-- other.v --
+module main
+
+import a.token
+
+fn use(t token.Token) {}
+-- main.v --
+module main
+
+fn make() token.Token {
+	return token.Token{}
+}
+
+fn main() {
+	println(make())
+}
+-- fixes --
+** Import `a.token`
+main.v
++import a.token
++
+* Organize imports
+main.v
++import a.token
++
+
+=== shared variable of a function inside another
+-- main.v --
+struct Aa {
+mut:
+	n int
+}
+
+fn main() {
+	shared a := Aa{}
+	f := fn () {
+		lock a {
+			a.n++
+		}
+	}
+	f()
+}
+-- fixes --
+** Capture `a`
+main.v
+-	f := fn () {
++	f := fn [shared a] () {
+
 === option that callers use as a value
 -- main.v --
 module main

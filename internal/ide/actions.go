@@ -382,6 +382,9 @@ func (x *fixer) undefined() {
 			offer := func(m string, preferred bool, how trial) bool {
 				return x.offer("Import `"+m+"`", preferred, how, changes{x.file.Path: {importEdit(x.in.Unit.File, m)}})
 			}
+			if len(found) > 1 && clear && offer(found[0], true, strict) { // the others could be wrong for the files around
+				return
+			}
 			if len(found) > 1 { // the one that goes with the rest of the code
 				n := len(x.out)
 				good := slices.DeleteFunc(slices.Clone(found), func(m string) bool { return !offer(m, clear && m == found[0], strict) })
@@ -1355,13 +1358,27 @@ func (x *fixer) redefined() {
 	}
 }
 
+func isShared(o *sema.Object) bool {
+	switch n := o.Node.(type) {
+	case *syntax.Binding:
+		return n.Kind == syntax.KwShared
+	case *syntax.Param:
+		return n.Kind == syntax.KwShared
+	}
+	return false
+}
+
 func (x *fixer) capture() {
 	u := x.in.UseAt(x.target.Span.Pos())
 	if u == nil || u.Obj == nil {
 		return
 	}
 	name := u.Obj.Name
-	for _, mut := range []string{"", "mut "} {
+	words := []string{"", "mut "}
+	if isShared(u.Obj) {
+		words = []string{"shared "}
+	}
+	for _, mut := range words {
 		var edits []Edit
 		for _, n := range x.in.Unit.File.PathTo(x.target.Span.Pos()) {
 			lit, ok := n.(*syntax.FnLit)
