@@ -28,6 +28,8 @@ type mover struct {
 	open    map[string]string // the text of the files that the editor has open
 	version map[string]int32
 	near    map[string]bool // the functions of the file that changes
+	own     string          // the open file of the folder
+	used    string          // a function of it, which another file begins to use
 	step    int
 	dir     string
 }
@@ -125,13 +127,8 @@ func (m *mover) folder(files, users []string) error {
 	at := func(rel string) string { return filepath.Join(m.e.c.root, filepath.FromSlash(rel)) }
 	n := hash(files[0])
 	own := at(files[n%len(files)])
+	m.own = own
 	open := []string{own}
-	var other string // which changes: rather one that others see, as they do not see tests
-	for i := range files {
-		if path := at(files[(n+1+i)%len(files)]); path != own && (other == "" || project.IsTest(other) && !project.IsTest(path)) {
-			other = path
-		}
-	}
 	if users = slices.DeleteFunc(slices.Clone(users), func(u string) bool { return slices.Contains(files, u) }); len(users) > 0 {
 		open = append(open, at(users[n%len(users)]))
 	}
@@ -143,19 +140,39 @@ func (m *mover) folder(files, users []string) error {
 		m.open[path], m.version[path] = string(b), 1
 		m.e.open(uriOf(path), string(b), 1)
 	}
-	var src string
+	used := map[string]bool{} // the names in the open files
+	for _, src := range m.open {
+		for _, x := range names(syntax.Parse(src)) {
+			used[x.Text(src)] = true
+		}
+	}
+	// The one that changes is, if there is one, a file that others see and use, as they
+	// do not do with tests.
+	var other, src string
 	var list []*syntax.FnDecl
-	if other != "" {
-		b, err := os.ReadFile(other)
+	for i, best := 0, 0; i < len(files) && best < 3; i++ {
+		path := at(files[(n+1+i)%len(files)])
+		if path == own || best > 0 && project.IsTest(path) {
+			continue
+		}
+		b, err := os.ReadFile(path)
 		if err != nil {
 			return err
 		}
-		src = string(b)
-		list = functions(src)
-		m.near = map[string]bool{}
-		for _, d := range list {
-			m.near[d.Name.Name] = true
+		fns, worth := functions(string(b)), 1
+		if !project.IsTest(path) {
+			worth = 2
+			if slices.ContainsFunc(fns, func(d *syntax.FnDecl) bool { return used[d.Name.Name] }) {
+				worth = 3
+			}
 		}
+		if worth > best {
+			best, other, src, list = worth, path, string(b), fns
+		}
+	}
+	m.near = map[string]bool{}
+	for _, d := range list {
+		m.near[d.Name.Name] = true
 	}
 	err := m.check("the files are opened")
 	// Each change is made, looked at and unmade.
@@ -184,15 +201,22 @@ func (m *mover) folder(files, users []string) error {
 		without := src
 		if len(list) > 0 {
 			d := list[n%len(list)]
-			for _, x := range list { // rather one that the open files use
-				if cache.Mentions(m.open[own], x.Name.Name) || cache.Mentions(m.open[open[len(open)-1]], x.Name.Name) {
-					d = x
-				}
+			if i := slices.IndexFunc(list, func(d *syntax.FnDecl) bool { return used[d.Name.Name] }); i >= 0 {
+				d = list[i]
 			}
 			without = src[:d.Pos()] + src[d.End():]
 		}
 		change("a function is gone from a file", write(without), write(src), files1(other, changed), files1(other, changed))
 		change("a file is of another module", write("module other9\n"), write(src), files1(other, changed), files1(other, changed))
+		for _, d := range functions(m.open[own]) {
+			if d.Receiver == nil && used[d.Name.Name] {
+				m.used = d.Name.Name
+			}
+		}
+		if m.used != "" {
+			change("a file uses a function of the open one", write(src+"\nfn uses9() {\n\t"+m.used+"()\n}\n"), write(src), files1(other, changed), files1(other, changed))
+			m.used = ""
+		}
 	}
 	added := filepath.Join(m.dir, "added9.v")
 	module := "main"
@@ -325,12 +349,18 @@ func (m *mover) check(what string) error {
 				question{m.e.ask("textDocument/definition", encode(p)), func(*asked) any { return a.locations(ide.Definition(snap, path, off)) }},
 				question{m.e.ask("textDocument/completion", encode(p)), func(q *asked) any { return a.completion(path, off, listNumber(q.result)) }},
 			)
-			if i == 0 && k == 0 && m.step%8 == hash(path)%8 { // it takes long: all of the project has to be read
+			begins := path == m.own && m.used != ""
+			if k == 0 && (begins || i == 0 && m.step%8 == hash(path)%8) { // it takes long: all of the project has to be read
+				at := off
+				if begins {
+					at = list[slices.IndexFunc(list, func(x syntax.Span) bool { return x.Text(f.Unit().File.Src) == m.used })].End()
+				}
 				p := lsp.ReferenceParams{TextDocumentPositionParams: p}
+				p.Position = a.page(f).position(at)
 				p.Context.IncludeDeclaration = true
 				all = append(all, question{m.e.ask("textDocument/references", encode(p)), func(*asked) any {
 					var list []ide.Location
-					for _, x := range ide.References(context.Background(), snap, a.roots, path, off) {
+					for _, x := range ide.References(context.Background(), snap, a.roots, path, at) {
 						list = append(list, x.Location)
 					}
 					return a.locations(list)
