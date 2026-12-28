@@ -128,7 +128,7 @@ func TestFits(t *testing.T) {
 		for _, b := range parts {
 			for _, name := range []string{a + "_" + b + ".c.v", a + "." + b + ".v", a + "_" + b + "_x.v", "x_" + a + "." + b + "_x.v", "y_" + a + "_" + b + ".v"} {
 				for _, target := range targets {
-					if got, want := target.fits(name), plainFits(target, name); got != want {
+					if got, want := target.Fits(name), plainFits(target, name); got != want {
 						t.Fatalf("%s for %v: got %v, want %v", name, target, got, want)
 					}
 				}

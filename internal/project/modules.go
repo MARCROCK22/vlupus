@@ -118,7 +118,7 @@ func (r *Resolver) Folders(importerDir, parent string) (out []Module) {
 		for _, name := range r.FS.Dirs(base) {
 			dir := filepath.Join(base, name)
 			if moduleName(name) && name != "node_modules" && (sources(dir) ||
-				slices.ContainsFunc(r.FS.Dirs(dir), func(sub string) bool { return sources(filepath.Join(dir, sub)) })) {
+				slices.ContainsFunc(r.FS.Dirs(dir), func(sub string) bool { return moduleName(sub) && sources(filepath.Join(dir, sub)) })) {
 				out = append(out, Module{parent + name, dir})
 			}
 		}
@@ -145,15 +145,15 @@ func (r *Resolver) importable(dir, path string, spread bool) bool {
 	return r.moduleIn(dir) == Module{Path: path}.Name()
 }
 
-// Hidden reports whether V finds only programs where m would be next to a file in
-// importerDir, and does not look further.
+// Hidden reports whether V finds only programs, or a part of another module, where m would be
+// next to a file in importerDir, and does not look further.
 func (r *Resolver) Hidden(importerDir string, m Module) bool {
 	first, _, _ := strings.Cut(m.Path, ".")
 	if !slices.Contains(r.FS.Dirs(importerDir), first) {
 		return false
 	}
 	near := filepath.Join(importerDir, strings.ReplaceAll(m.Path, ".", string(filepath.Separator)))
-	return near != m.Dir && len(r.Target.Sources(r.FS.List(near))) > 0 && r.moduleIn(near) == ""
+	return near != m.Dir && len(r.Target.Sources(r.FS.List(near))) > 0 && r.moduleIn(near) != m.Name()
 }
 
 // links returns the names of the links to directories in a directory. `v link` makes

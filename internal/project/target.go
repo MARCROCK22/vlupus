@@ -44,9 +44,9 @@ func Host() Target {
 	return Target{OS: os, Arch: arch}
 }
 
-// define returns the flag a file name asks for, and whether it asks for its
+// Define returns the flag a file name asks for, and whether it asks for its
 // absence.
-func define(name string) (flag string, absent bool) {
+func Define(name string) (flag string, absent bool) {
 	name, _, _ = strings.Cut(name, ".")
 	name = strings.TrimSuffix(name, "_test")
 	if _, flag, ok := strings.Cut(name, "_notd_"); ok {
@@ -95,8 +95,8 @@ var osSuffixes = map[string]func(os string) bool{
 
 func is(want string) func(string) bool { return func(os string) bool { return os == want } }
 
-// fits reports whether the platform parts of a file name accept t.
-func (t Target) fits(name string) bool {
+// Fits reports whether the platform parts of a file name accept t.
+func (t Target) Fits(name string) bool {
 	if strings.Contains(name, "_d_") || strings.Contains(name, "_notd_") {
 		return true // what follows names a compile-time define
 	}
@@ -142,13 +142,13 @@ func (t Target) Sources(names []string) []string {
 	var specific map[string]bool // bases that have a file for this very platform
 	general := false             // there are files for the other platforms
 	for _, n := range names {
-		if !strings.HasSuffix(n, ".v") || strings.HasSuffix(n, ".js.v") || strings.HasSuffix(n, ".wasm.v") || IsTest(n) || !t.fits(n) {
+		if !strings.HasSuffix(n, ".v") || strings.HasSuffix(n, ".js.v") || strings.HasSuffix(n, ".wasm.v") || IsTest(n) || !t.Fits(n) {
 			continue
 		}
 		if own && n == "map.v" {
 			continue
 		}
-		if d, absent := define(n); d != "" && (d == t.Define || collector[d] || own && d == backend) == absent {
+		if d, absent := Define(n); d != "" && (d == t.Define || collector[d] || own && d == backend) == absent {
 			continue
 		}
 		switch base, suffix := platformBase(n); suffix {
@@ -191,17 +191,25 @@ func platformBase(name string) (base, suffix string) {
 }
 
 // For returns a platform that compiles the named file, t itself when it does.
-// It is what lets `net_linux.c.v` be analyzed while working on Windows.
-func (t Target) For(name string) Target {
+// It is what lets `net_linux.c.v` be analyzed while working on Windows. beside are the files
+// of its folder: net_default.c.v is for the platforms that have none of their own.
+func (t Target) For(name string, beside ...string) Target {
 	name = strings.Replace(name, "_test.", ".", 1) // the test of net_linux.c.v is for Linux too
-	if d, absent := define(name); d != "" && !absent && d != backend {
+	if d, absent := Define(name); d != "" && !absent && d != backend {
 		t.Define = d
 	}
-	if t.fits(name) {
+	base, suffix := platformBase(name)
+	compiles := func(t Target) bool {
+		return t.Fits(name) && !(suffix == "default" && slices.ContainsFunc(beside, func(n string) bool {
+			b, s := platformBase(n)
+			return b == base && s != "" && s != "default" && t.Fits(n)
+		}))
+	}
+	if compiles(t) {
 		return t
 	}
 	for c := range t.Others() {
-		if c.fits(name) {
+		if compiles(c) {
 			return c
 		}
 	}

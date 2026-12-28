@@ -69,6 +69,12 @@ func TestFor(t *testing.T) {
 			t.Errorf("%s: got %v, want %v", name, got, want)
 		}
 	}
+	beside := []string{"a_default.c.v", "a_windows.c.v", "a_linux.c.v", "b_linux.c.v"}
+	for name, want := range map[string]string{"a_default.c.v": "macos", "b_default.c.v": "windows"} {
+		if got := win.For(name, beside...).OS; got != want {
+			t.Errorf("%s next to %q is for %s, want %s", name, beside, got, want)
+		}
+	}
 }
 
 // TestBackend checks the flag that V sets for its builtin, and only for it.

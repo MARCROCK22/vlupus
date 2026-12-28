@@ -698,9 +698,14 @@ func (s *state) Import(file, path string) string {
 	return ""
 }
 
+// target returns the platform and the flag that a file is read for.
+func (s *state) target(path string) project.Target {
+	return s.Config.Target.For(filepath.Base(path), s.List(filepath.Dir(path))...)
+}
+
 // targets lists the platforms that a file may be read for, its own first.
 func (s *state) targets(file string) []project.Target {
-	own := s.Config.Target.For(filepath.Base(file))
+	own := s.target(file)
 	return []project.Target{own, {OS: "linux", Arch: own.Arch}, {OS: "macos", Arch: own.Arch}, {OS: "windows", Arch: own.Arch}}
 }
 
@@ -945,7 +950,7 @@ func (s *state) World(t project.Target) *sema.World {
 
 // packageOf returns the package a file is compiled in.
 func (s *state) packageOf(path string) (*sema.World, *sema.Package, *sema.Unit) {
-	return s.packageFor(path, s.Config.Target.For(filepath.Base(path)))
+	return s.packageFor(path, s.target(path))
 }
 
 func (s *state) packageFor(path string, t project.Target) (*sema.World, *sema.Package, *sema.Unit) {
