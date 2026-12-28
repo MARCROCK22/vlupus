@@ -618,7 +618,9 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 		return nil, nil
 	}
 	if inner, wrapped := unwrap(xt); wrapped {
-		c.mustUnwrap(x.X, xt)
+		if name != "ok" && name != "value" { // V reads these of the option itself
+			c.mustUnwrap(x.X, xt)
+		}
 		// Keep resolving, so completion and definition work before the `or`.
 		c.mute++
 		defer func() { c.mute-- }()
@@ -1182,7 +1184,9 @@ func (c *checker) index(x *syntax.Index) Type {
 		if _, isMap := u.(*Map); isMap && !isRange {
 			c.assign(a, key, at, "key")
 		} else if _, isBasic := key.(*Basic); isBasic && !isRange {
-			if b, ok := c.under(at).(*Basic); ok && (b == String || b == Bool || isFloat(b)) {
+			if _, wrapped := unwrap(at); wrapped {
+				c.unhandled(a, at)
+			} else if b, ok := c.under(at).(*Basic); ok && (b == String || b == Bool || isFloat(b)) {
 				c.errorf(a, "index", "an index must be an integer, not `"+c.fmt(settle(at))+"`")
 			}
 		}

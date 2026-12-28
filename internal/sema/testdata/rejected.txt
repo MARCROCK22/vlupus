@@ -1291,3 +1291,42 @@ fn main() {
 	b := [2, f(1)] // ERROR this array holds `int`, not `?int`
 	println(b)
 }
+-- option_field.v --
+struct P {
+	a int
+}
+
+fn (p P) get() int {
+	return p.a
+}
+
+struct H {
+	p ?P
+	l []?P
+}
+
+fn f() ?P {
+	return P{}
+}
+
+fn main() {
+	x := f()
+	println(x.a) // ERROR `x` is `?P`: handle the error with an `or {}` block, or propagate it with `?`
+	println(x.get()) // ERROR `x` is `?P`: handle the error with an `or {}` block, or propagate it with `?`
+	h := H{}
+	println(h.p.a) // ERROR `h.p` is `?P`: handle the error with an `or {}` block, or propagate it with `?`
+	println(h.l[0].a) // ERROR `h.l[0]` is `?P`: handle the error with an `or {}` block, or propagate it with `?`
+}
+-- index_option.v --
+fn f() ?int {
+	return 1
+}
+
+fn main() {
+	a := [1, 2, 3]
+	o := f()
+	println(a[f()]) // ERROR `f()` returns `?int`: handle the error with an `or {}` block, or propagate it with `?`
+	println(a[o]) // ERROR `o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`
+	l := ?[]int([1])
+	println(l[0]) // ERROR `l` is `?[]int`: handle the error with an `or {}` block, or propagate it with `?`
+}

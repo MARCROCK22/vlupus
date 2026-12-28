@@ -251,9 +251,11 @@ func (c *checker) unhandled(x syntax.Expr, t Type) {
 }
 
 func (c *checker) unhandledAs(sev Severity, x syntax.Expr, t Type) {
-	what := "`" + path(x) + "` is"
+	what := "this is"
 	if call, ok := x.(*syntax.Call); ok {
 		what = "`" + calleeName(call) + "()` returns"
+	} else if p := path(x); p != "" {
+		what = "`" + p + "` is"
 	}
 	c.report(x, sev, "unhandled", what+" `"+c.fmt(t)+"`: handle the error with an `or {}` block, or propagate it with `"+
 		map[bool]string{true: "?", false: "!"}[isOption(t)]+"`")
@@ -554,10 +556,8 @@ func (c *checker) mustUnwrap(x syntax.Expr, t Type) {
 		if !isCast(x) {
 			c.unhandled(x, t)
 		}
-	case *syntax.Ident:
-		if _, ok := t.(*Result); ok { // see handledLater
-			c.unhandled(x, t)
-		}
+	case *syntax.Ident, *syntax.Selector, *syntax.Index:
+		c.unhandled(x, t)
 	}
 }
 
@@ -963,7 +963,7 @@ func (c *checker) casting(cond syntax.Expr, truth bool) []cast {
 			e.c = nil
 			return []cast{{path: p, t: e.typ(x.Y)}}
 		case syntax.Ne, syntax.Eq:
-			if l, ok := x.Y.(*syntax.Lit); ok && l.Kind == syntax.KwNone && (x.Op == syntax.Ne) == truth {
+			if isNothing(x.Y) && (x.Op == syntax.Ne) == truth {
 				if p := path(x.X); p != "" {
 					c.mute++
 					quiet := c.info
@@ -979,6 +979,12 @@ func (c *checker) casting(cond syntax.Expr, truth bool) []cast {
 		}
 	}
 	return nil
+}
+
+// isNothing reports whether x is `none`, or `nil`, that an option can be compared to as well.
+func isNothing(x syntax.Expr) bool {
+	l, ok := x.(*syntax.Lit)
+	return ok && (l.Kind == syntax.KwNone || l.Kind == syntax.KwNil)
 }
 
 // emptied is the smart cast of x in the branch for `x == none`: it has no type yet.
@@ -1011,8 +1017,7 @@ func (c *checker) narrows(x syntax.Expr) bool {
 		case syntax.AndAnd, syntax.OrOr:
 			return c.narrows(x.X) || c.narrows(x.Y)
 		case syntax.Eq, syntax.Ne:
-			l, ok := x.Y.(*syntax.Lit)
-			return ok && l.Kind == syntax.KwNone
+			return isNothing(x.Y)
 		}
 	}
 	return false

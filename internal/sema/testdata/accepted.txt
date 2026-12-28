@@ -1520,3 +1520,54 @@ fn main() {
 	println([f(), 2])
 	println([f(), none])
 }
+-- option_field_known.v --
+struct P {
+mut:
+	a int
+}
+
+fn (p P) get() int {
+	return p.a
+}
+
+fn f() ?P {
+	return P{
+		a: 1
+	}
+}
+
+fn after_none(x ?P) {
+	if x == none {
+		return
+	}
+	println(x.a)
+	println(x.get())
+}
+
+fn if_else(x ?P) {
+	if x == none {
+		println('none')
+	} else {
+		println(x.a)
+	}
+}
+
+fn main() {
+	after_none(f())
+	if_else(f())
+	x := f()
+	if x != none && x.a == 1 {
+		println(x.get())
+	}
+	println(of_nil(none))
+}
+
+fn of_nil(x ?&P) int {
+	return unsafe {
+		if x == nil {
+			0
+		} else {
+			x.a
+		}
+	}
+}
