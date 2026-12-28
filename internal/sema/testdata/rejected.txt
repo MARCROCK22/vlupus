@@ -763,7 +763,7 @@ fn main() {
 		v = 2
 	}
 	l := [1, 2]
-	for mut v in l[..1] { // ERROR `l` is immutable: declare it with `mut` to change its elements
+	for mut v in l[..1] {
 		v = 2
 	}
 }
@@ -899,4 +899,38 @@ fn main() {
 		Expr.Count(n), Expr.Size(m) { println(1) } // ERROR a branch for several variants cannot name what they hold // ERROR a branch for several variants cannot name what they hold
 		else {}
 	}
+}
+-- mut_cast.v --
+struct Aa {
+mut:
+	x int
+}
+
+struct Bb {
+mut:
+	x int
+}
+
+type Any = Aa | Bb
+
+fn f(a Any, b ?Aa, c Any) {
+	match mut a { // ERROR `a` is immutable: declare it with `mut` to cast it as `mut`
+		Aa { a.x = 1 }
+		Bb { a.x = 2 }
+	}
+	if mut b != none { // ERROR `b` is immutable: declare it with `mut` to cast it as `mut`
+		b.x = 1
+	}
+	if mut c is Aa { // ERROR `c` is immutable: declare it with `mut` to cast it as `mut`
+		c.x = 1
+		c.x = 2
+	}
+	match c {
+		Aa { c.x = 1 } // ERROR `c` is immutable: declare it with `mut` to assign to it
+		else {}
+	}
+}
+
+fn main() {
+	f(Aa{}, none, Aa{})
 }

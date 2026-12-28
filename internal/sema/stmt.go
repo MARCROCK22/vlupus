@@ -396,7 +396,7 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 			c.assigned = id
 		}
 		lts[i] = c.lhs(l)
-		if s.Op != syntax.Define {
+		if s.Op != syntax.Define && !c.receiving { // nor does V look at what a select changes
 			c.mutable(l, "assign to it")
 			c.immutableField(l)
 		}
@@ -971,6 +971,11 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 		defer func() { c.mute-- }()
 	}
 	st := c.expr(x.Subject, nil)
+	if x.Mut && !c.silent() {
+		c.mutable(x.Subject, "cast it as `mut`")
+		defer c.close(c.open(x))
+		c.letChange(x.Subject)
+	}
 	_, onType := st.(*typeValue)
 	if onType {
 		st = nil

@@ -567,10 +567,15 @@ func (c *checker) promoted(s *syntax.Selector, owner *Object) bool {
 	return !ok || c.w.decl(c.pkg, n) != owner
 }
 
+// unchecked reports whether V does not look at what is changed here, as in generic code.
+func (c *checker) unchecked() bool {
+	return c.unsafe > 0 || c.silent() || len(c.tparams) > 0 || c.fn != nil && c.fn.unsafe
+}
+
 // immutableField reports a change to a field that was not declared `mut`.
 func (c *checker) immutableField(x syntax.Expr) {
 	s, ok := x.(*syntax.Selector)
-	if !ok || c.unsafe > 0 || c.silent() || len(c.locked) > 0 || len(c.tparams) > 0 { // V does not look at generic code
+	if !ok || c.unchecked() || len(c.locked) > 0 {
 		return
 	}
 	u := c.lastUse(s)
@@ -583,7 +588,7 @@ func (c *checker) immutableField(x syntax.Expr) {
 }
 
 // mutableList reports a loop that changes the elements of x, which was not declared
-// `mut`. V does not mind when x is an element itself or the result of a call.
+// `mut`. V does not mind when x is an element itself, a slice or the result of a call.
 func (c *checker) mutableList(x syntax.Expr) {
 	for {
 		p, ok := x.(*syntax.Paren)
@@ -592,11 +597,6 @@ func (c *checker) mutableList(x syntax.Expr) {
 		}
 		x = p.X
 	}
-	if ix, ok := x.(*syntax.Index); ok && len(ix.Args) == 1 {
-		if _, slice := ix.Args[0].(*syntax.Range); slice {
-			x = ix.X
-		}
-	}
 	for {
 		s, ok := x.(*syntax.Selector)
 		if !ok {
@@ -604,17 +604,37 @@ func (c *checker) mutableList(x syntax.Expr) {
 		}
 		x = s.X
 	}
-	if id, ok := x.(*syntax.Ident); ok {
+	if id, ok := x.(*syntax.Ident); ok && len(c.tparams) == 0 {
 		if o, _ := c.local(Plain(id.Name)); o != nil && !o.Mut && !o.Magic && !slices.Contains(c.locked, path(x)) {
 			c.errorf(id, "immutable", "`"+o.Name+"` is immutable: declare it with `mut` to change its elements")
 		}
 	}
 }
 
+// letChange has the variable that x belongs to for a `mut` one until the scope ends.
+func (c *checker) letChange(x syntax.Expr) {
+	for {
+		switch y := x.(type) {
+		case *syntax.Selector:
+			x = y.X
+			continue
+		case *syntax.Index:
+			x = y.X
+			continue
+		case *syntax.Ident:
+			if o, _ := c.local(Plain(y.Name)); o != nil && !o.Mut {
+				o.Mut = true
+				c.scope.muted = append(c.scope.muted, o)
+			}
+		}
+		return
+	}
+}
+
 // mutable reports a change to something that was not declared `mut`. action tells
 // what is done to "it".
 func (c *checker) mutable(x syntax.Expr, action string) {
-	if c.unsafe > 0 || c.silent() {
+	if c.unchecked() {
 		return
 	}
 	direct := true // the variable itself changes, not what it holds

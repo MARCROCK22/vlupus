@@ -1172,3 +1172,53 @@ fn f[T](a T) {
 fn main() {
 	f(1)
 }
+-- mut_select.v --
+fn main() {
+	ch := chan int{cap: 1}
+	ch <- 1
+	v := 0
+	select {
+		v = <-ch {
+			println(v)
+		}
+	}
+}
+-- mut_unsafe_fn.v --
+struct Tt {
+mut:
+	x int
+}
+
+@[unsafe]
+fn (t &Tt) release(l []int) {
+	t.x = 5
+	l << 1
+	n := 1
+	n = 2
+}
+
+fn main() {
+	t := &Tt{}
+	unsafe { t.release([]) }
+	println(t.x)
+}
+-- generic_changes.v --
+fn f[T](a T) int {
+	n := 1
+	n = 2
+	n++
+	l := [1]
+	l << 2
+	for mut x in l {
+		x = 3
+	}
+	g := fn [mut n] () int {
+		n = 5
+		return n
+	}
+	return n + l.len + g()
+}
+
+fn main() {
+	println(f(1))
+}

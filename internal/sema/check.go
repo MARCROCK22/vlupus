@@ -40,8 +40,9 @@ type Scope struct {
 	Span   syntax.Span
 	Vars   []*Object
 	casts  []cast
-	fn     bool // a function literal, which only sees what it captures
-	loop   bool // holds the variables of a `for ... in`
+	muted  []*Object // what `if mut x is T` lets change here although it was not declared `mut`
+	fn     bool      // a function literal, which only sees what it captures
+	loop   bool      // holds the variables of a `for ... in`
 }
 
 type cast struct {
@@ -123,6 +124,8 @@ type fnInfo struct {
 	recv Type // the receiver of a generic method
 	body []syntax.Stmt
 	own  []*syntax.Ident // its type parameters, without those of the receiver
+	// unsafe is of a function that is `@[unsafe]`, where anything can be changed too.
+	unsafe bool
 }
 
 type checker struct {
@@ -551,6 +554,9 @@ func (c *checker) open(n syntax.Node) *Scope {
 
 func (c *checker) close(s *Scope) {
 	c.unused(s)
+	for _, o := range s.muted {
+		o.Mut = false
+	}
 	c.casts -= len(s.casts)
 	c.scope = s.Parent
 }
@@ -769,7 +775,7 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 			d.Name.Name == "before_each" || d.Name.Name == "after_each"
 		inTest := ret == Void && project.IsTest(filepath.Base(c.unit.Path)) // helpers of tests may use `!` too
 		c.fn = &fnInfo{name: d.Name.Name, ret: ret, main: d.Receiver == nil && (d.Name.Name == "main" || isTest) || inTest, body: d.Body.Stmts,
-			own: d.TypeParams}
+			own: d.TypeParams, unsafe: hasAttr(d.Attrs, c.unit.File.Src, "unsafe")}
 		generic := len(c.tparams) > 0
 		if generic && d.Receiver != nil && d.Receiver.Name != nil {
 			c.fn.recv = c.typ(d.Receiver.Type)

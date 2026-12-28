@@ -185,7 +185,12 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		}
 		return lo
 	case *syntax.MutExpr:
-		return c.expr(x.X, want)
+		t := c.expr(x.X, want)
+		if !c.silent() {
+			c.mutable(x.X, "cast it as `mut`")
+			c.letChange(x.X)
+		}
+		return t
 	case *syntax.Guard:
 		c.guard(x)
 		return Bool
@@ -1083,7 +1088,7 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 		c.useAs(v.Name, o, t)
 		if !near && !o.Magic {
 			c.errorf(v.Name, "capture", "`"+o.Name+"` is not visible in this function: capture it with `fn ["+o.Name+"] (...)`")
-		} else if v.Mut && !o.Mut && !o.Magic {
+		} else if v.Mut && !o.Mut && !o.Magic && len(c.tparams) == 0 {
 			c.errorf(v.Name, "immutable", "`"+o.Name+"` is immutable: declare it with `mut` to capture it as `mut`")
 		}
 		inner := *o
@@ -1110,7 +1115,10 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 		f = e.fnType(x.Params, x.Ret)
 		ret := c.params(x.Params, x.Ret)
 		old, loops := c.fn, c.loops
-		c.fn, c.loops = &fnInfo{name: "fn", ret: ret, main: old == nil || old.main}, 0
+		c.fn, c.loops = &fnInfo{name: "fn", ret: ret, main: old == nil || old.main, unsafe: old != nil && old.unsafe}, 0
+		if x.Body != nil {
+			c.fn.body = x.Body.Stmts
+		}
 		if x.Body != nil && !c.apart(x.Body) {
 			c.stmts(x.Body.Stmts)
 			c.missingReturn(syntax.Span{P: int32(x.Pos()), E: int32(x.Pos()) + 2}, x.Body, ret, false)
