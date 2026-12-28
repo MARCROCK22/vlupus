@@ -128,9 +128,36 @@ type importKey struct {
 type listing struct {
 	mu      sync.Mutex
 	modules map[string]*modules // by project root
+	read    map[string]string   // the module that each file said to be of
 }
 
-func newListing() *listing { return &listing{modules: map[string]*modules{}} }
+func newListing() *listing {
+	return &listing{modules: map[string]*modules{}, read: map[string]string{}}
+}
+
+// outdated reports whether what a listing has may be wrong, now that a file has changed on
+// the disk and is as in s.
+func (l *listing) outdated(path string, s *state) bool {
+	if !l.mu.TryLock() { // it is being made, maybe with the file as it was
+		return true
+	}
+	defer l.mu.Unlock()
+	was, read := l.read[path]
+	return len(l.modules) > 0 && (!read || was != s.Module(path))
+}
+
+// reader is a state that notes what it reads for a listing.
+type reader struct {
+	*state
+	to *listing
+}
+
+// Module implements project.FS.
+func (r reader) Module(path string) string {
+	name := r.state.Module(path)
+	r.to.read[path] = name
+	return name
+}
 
 // spread is a module whose files are in several directories.
 type spread struct {
@@ -341,7 +368,7 @@ func (s *state) withDiskChanges(paths []string) *state {
 		if f := n.files[p]; f == nil || !f.Open {
 			delete(n.files, p)
 			_, listed := n.tree.row(p)
-			if f == nil && !listed || !exists(p) {
+			if f == nil && !listed || !exists(p) || n.disk.outdated(p, n) {
 				n.disk = newListing()
 			}
 			touched = append(touched, p)
