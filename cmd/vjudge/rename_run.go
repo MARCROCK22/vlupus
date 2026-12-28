@@ -175,7 +175,9 @@ func (t *tree) examine(rel string) (err error) {
 		case left[x] == nothing && len(x.doubts) > 0:
 			left[x] = doubts
 		default:
-			left[x] = all
+			if left[x] = all; inCode {
+				said = "with the name in the texts too, " + whyFailed(out)
+			}
 			t.r.bad("test that a new name for a "+kinds[x.obj.Kind]+" breaks", rel+":1:1", "`%s` of %s, now %s: %s", x.obj.Name, t.place(x.at), t.new(x), said)
 		}
 		if !try(on) {
