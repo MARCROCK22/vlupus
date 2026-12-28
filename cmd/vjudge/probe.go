@@ -127,7 +127,9 @@ func flagsAt(path []syntax.Node) (flags []string) {
 				flags = append(flags, "-os macos")
 			case "arm64", "arm32", "i386", "rv64":
 				flags = append(flags, "-arch "+x.Name)
-			case "prealloc", "prod", "autofree":
+			case "autofree":
+				flags = append(flags, "-d autofree")
+			case "prealloc", "prod":
 				flags = append(flags, "-"+x.Name)
 			case "debug":
 				flags = append(flags, "-cg")
@@ -264,7 +266,9 @@ func (m *mistake) check(c *corpus, root string, p program) (string, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 	defer cancel()
-	args := append(strings.Fields(p.flags), "-check", "-nocache", "-no-parallel", "-nocolor", "-message-limit", "1000000", p.path)
+	// -autofree builds another V first, which takes minutes
+	flags := strings.Fields(strings.ReplaceAll(p.flags, "-autofree", "-d autofree"))
+	args := append(flags, "-check", "-nocache", "-no-parallel", "-nocolor", "-message-limit", "1000000", p.path)
 	cmd := exec.CommandContext(ctx, filepath.Join(root, "v"), args...)
 	cmd.Dir = root
 	cmd.Env = append(os.Environ(), "VFLAGS=")
