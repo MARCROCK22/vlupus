@@ -1210,3 +1210,24 @@ fn f[T](a T) {
 fn main() {
 	f(1)
 }
+-- method_behind_field.v --
+interface Coded {
+	code() int
+}
+
+struct Base {}
+
+fn (b Base) code() int {
+	return 1
+}
+
+struct S {
+	Base
+	code string
+}
+
+fn main() {
+	c := Coded(S{})
+	println(c.code())
+	println(S{}.code() + 1)
+}

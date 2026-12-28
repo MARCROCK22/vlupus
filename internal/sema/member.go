@@ -144,8 +144,15 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 	case StructObj, InterfaceObj:
 		for _, f := range in.fields {
 			if f.Name == name {
-				if m, ok := universal(name); call && ok == present && !callable(f.Type) {
-					return m, present // x.str() next to a field `str`
+				if call && !callable(f.Type) { // x.str() next to a field `str`
+					if m, ok := universal(name); ok == present {
+						return m, present
+					}
+					for _, em := range in.embeds {
+						if m, f := e.memberDepth(subst(em, args), name, true, depth+1); f == unsure || f == present && m.Method {
+							return m, f
+						}
+					}
 				}
 				return Member{Obj: f, Name: name, Type: subst(f.Type, args)}, present
 			}

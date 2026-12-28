@@ -489,6 +489,15 @@ module lib
 pub fn double[H](h H) int { return h.size * 2 }
 pub fn other(s string) int { return s.size }
 `, "bytes", "main.v:2: struct Digest { bytes int }\nmain.v:3: fn main() { println(lib.double(Digest{ bytes: 1 })) }\n? lib.v:2"},
+		{"field next to a method of the embedded struct", `
+-- main.v --
+interface Coded { code| () int }
+struct Base {}
+fn (b Base) code() int { return 1 }
+struct Failure { Base
+	code string }
+fn main() { println(Coded(Failure{ code: 'x' }).code()) }
+`, "number", "main.v:1: interface Coded { number () int }\nmain.v:3: fn (b Base) number() int { return 1 }\nmain.v:6: fn main() { println(Coded(Failure{ code: 'x' }).number()) }"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
