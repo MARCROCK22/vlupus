@@ -297,23 +297,24 @@ func (c *checker) ident(x *syntax.Ident) Type {
 		c.useAs(x, o, nil)
 		return c.w.typeOf(o, c.busy)
 	}
-	if !c.elsewhere(c.pkg, name) && !c.elsewhere(c.w.Builtin, name) {
-		if c.assigned == x {
-			c.errorf(x, "undefined", "undefined name `"+name+"`: use `:=` to declare it")
-			c.bind(x, VarObj, nil, true).used = true // one report is enough
-			return nil
-		}
-		if c.fn != nil && c.fn.recv != nil {
-			if _, found := c.member(c.fn.recv, name); found == present {
-				return nil // V lets a generic method leave out the receiver
-			}
-		}
-		if name == "err" {
-			c.errorf(x, "undefined", "undefined name `err`: an option says nothing about why it is empty, only a result `!T` does")
-			return nil
-		}
-		c.errorf(x, "undefined", "undefined name `"+name+"`")
+	if c.mute > 0 || c.silent() && c.assigned != x || c.w.elsewhere(c.pkg, name) || c.w.elsewhere(c.w.Builtin, name) {
+		return nil
 	}
+	if c.assigned == x {
+		c.errorf(x, "undefined", "undefined name `"+name+"`: use `:=` to declare it")
+		c.bind(x, VarObj, nil, true).used = true // one report is enough
+		return nil
+	}
+	if c.fn != nil && c.fn.recv != nil {
+		if _, found := c.member(c.fn.recv, name); found == present {
+			return nil // V lets a generic method leave out the receiver
+		}
+	}
+	if name == "err" {
+		c.errorf(x, "undefined", "undefined name `err`: an option says nothing about why it is empty, only a result `!T` does")
+		return nil
+	}
+	c.errorf(x, "undefined", "undefined name `"+name+"`")
 	return nil
 }
 
@@ -509,7 +510,7 @@ func (c *checker) beforeCasts(x syntax.Expr, name string, call bool) (Member, fo
 // memberElsewhere reports whether a file that is not compiled here gives t the
 // method name.
 func (c *checker) memberElsewhere(t Type, name string) bool {
-	if c.mute > 0 {
+	if c.silent() {
 		return true
 	}
 	for _, u := range []Type{deref(t), deref(c.under(t))} {

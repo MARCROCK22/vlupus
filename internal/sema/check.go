@@ -163,8 +163,12 @@ func (e *env) quiet() *checker {
 	return &checker{env: &silent, mute: 1, scope: &Scope{}, fn: &fnInfo{main: true}}
 }
 
+// silent reports whether problems are not reported: they have been silenced, or only
+// what can be written at a place is wanted.
+func (c *checker) silent() bool { return c.mute > 0 || c.only > 0 || c.info == nil }
+
 func (c *checker) report(n syntax.Node, sev Severity, code, msg string) {
-	if c.mute > 0 || c.info == nil {
+	if c.silent() {
 		return
 	}
 	c.info.diags = append(c.info.diags, Diag{Span: syntax.Span{P: int32(n.Pos()), E: int32(n.End())}, Severity: sev, Code: code, Msg: msg})
@@ -173,7 +177,7 @@ func (c *checker) report(n syntax.Node, sev Severity, code, msg string) {
 // soft marks what f reports as something that may just follow from a syntax error
 // anywhere in the file.
 func (c *checker) soft(f func()) {
-	if c.mute > 0 || c.info == nil {
+	if c.silent() {
 		return
 	}
 	from := len(c.info.diags)

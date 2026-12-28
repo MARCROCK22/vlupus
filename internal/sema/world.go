@@ -154,13 +154,16 @@ func (e *env) module(name string) (*moduleRef, *Import) {
 	return nil, nil
 }
 
-// elsewhere reports whether name, which p lacks, is declared by a file of the
-// same directory that is not compiled here.
+// elsewhere reports whether to say nothing about name, which p lacks: either nobody
+// would hear it, or a file of the same directory that is not compiled here declares it.
 func (e *env) elsewhere(p *Package, name string) bool {
-	if e.c == nil || e.c.mute > 0 || p == nil { // nothing would be reported anyway
-		return true
-	}
-	for _, h := range e.w.hidden(p) {
+	return e.c == nil || e.c.silent() || p == nil || e.w.elsewhere(p, name)
+}
+
+// elsewhere reports whether name, which p lacks, is declared by a file of the
+// same directory that is not compiled here. It may have to read all of them.
+func (w *World) elsewhere(p *Package, name string) bool {
+	for _, h := range w.hidden(p) {
 		if h.names[name] != nil || h.c[name] != nil {
 			return true
 		}
