@@ -351,13 +351,6 @@ fn main() {
 	x := 1
 	println(*x) // ERROR `*` needs a pointer, not `int`
 }
--- dup_field.v --
-struct Aa {
-	a int
-}
-fn main() {
-	println(Aa{a: 1, a: 2}) // ERROR field `a` is given twice
-}
 -- dup_fn.v --
 fn f() {}
 fn f() {} // ERROR `f` is already declared

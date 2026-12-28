@@ -314,6 +314,15 @@ fn main() {
 	}
 }
 
+// TestTwice checks that a field given twice, of which V takes the last, is only warned about.
+func TestTwice(t *testing.T) {
+	dir := vtest.Write(t, "-- a.v --\nstruct Aa {\n\ta int\n}\n\nfn main() {\n\tprintln(Aa{a: 1, a: 2})\n}\n")
+	diags := cache.New(vtest.Config()).Check(filepath.Join(dir, "a.v")).Diags()
+	if len(diags) != 1 || diags[0].Severity != sema.Warning || diags[0].Msg != "field `a` is given twice" {
+		t.Errorf("got %v", diags)
+	}
+}
+
 // TestBuild checks where a test says that it is only for some platforms: V goes by the last
 // line that begins with the words. Nothing is reported about code that is not built here.
 func TestBuild(t *testing.T) {
