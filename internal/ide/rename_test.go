@@ -652,6 +652,27 @@ pub struct EmbedFileData { len| int }
 module parser
 fn embed() []string { return ['embed_file.EmbedFileData', 'len'] }
 `, "size", "looks for `len` by its name, in parser.v:2"},
+		{"field that the compiler has in C", `
+-- vlib/builtin/builtin.v --
+module builtin
+-- vlib/v/reflection/reflection.v --
+module reflection
+pub struct Function { args| []int }
+-- vlib/v/gen/c/reflection.v --
+module c
+fn made(args string) string { return '(reflection__Function){.mod = 1, .args = ${args}}' }
+`, "params", "looks for `args` by its name, in reflection.v:2"},
+		{"field of builtin that the compiler has in C", `
+-- vlib/builtin/builtin.v --
+module builtin
+pub struct SliceIndex { is_range| bool }
+-- vlib/v/gen/c/array.v --
+module c
+fn (mut g Gen) slice() {
+	ct := g.typ('SliceIndex')
+	g.write('(${ct}){.is_range = true}')
+}
+`, "ranged", "looks for `is_range` by its name, in array.v:4"},
 		{"field in $__offsetof", `
 -- main.v --
 struct Point { x int y| int }

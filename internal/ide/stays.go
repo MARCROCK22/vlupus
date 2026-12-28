@@ -134,7 +134,7 @@ func inCompiler(s *cache.Snapshot, roots []string, o *sema.Object) (Location, bo
 		f := s.File(path)
 		src := f.Text()
 		if member && o.Kind != sema.EnumValueObj {
-			if at, ok := withType(f, o.Unit.Module+"."+t.Name, o.Name); ok {
+			if at, ok := withType(f, o.Unit.Module, t.Name, o.Name); ok {
 				return at, true
 			}
 		}
@@ -166,17 +166,30 @@ func inCompiler(s *cache.Snapshot, roots []string, o *sema.Object) (Location, bo
 }
 
 // withType finds the name of a member in a text, in a function that has that of its type in
-// another: V makes a value of the type there.
-func withType(f *cache.File, of, name string) (Location, bool) {
+// another: V makes a value of the type there, or writes it in C as (mod__Type){.name = 1}.
+func withType(f *cache.File, mod, of, name string) (Location, bool) {
 	quoted := func(text, name string) int {
 		return max(strings.Index(text, "'"+name+"'"), strings.Index(text, `"`+name+`"`))
 	}
-	if quoted(f.Text(), of) < 0 {
+	typed := func(text string) bool {
+		return quoted(text, mod+"."+of) >= 0 || mod == "builtin" && quoted(text, of) >= 0 ||
+			strings.Contains(text, "("+mod[strings.LastIndexByte(mod, '.')+1:]+"__"+of+"){")
+	}
+	if !typed(f.Text()) {
 		return Location{}, false
 	}
 	for _, d := range f.Unit().File.Decls {
 		text := f.Text()[d.Pos():d.End()]
-		if at := quoted(text, name) + d.Pos() + 1; at > d.Pos() && quoted(text, of) >= 0 {
+		at := quoted(text, name)
+		for _, before := range []string{"{.", " ."} {
+			if at < 0 {
+				if at = strings.Index(text, before+name+" = "); at >= 0 {
+					at++
+				}
+			}
+		}
+		if at >= 0 && typed(text) {
+			at += d.Pos() + 1
 			return Location{f, syntax.Span{P: int32(at), E: int32(at + len(name))}}, true
 		}
 	}
