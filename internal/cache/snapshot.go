@@ -838,7 +838,9 @@ func (v view) shared(dir string) *sema.Package {
 	}
 	name := sema.ModuleOf(dir, units)
 	units = slices.DeleteFunc(units, func(u *sema.Unit) bool { return u.Module != name })
-	return sema.NewPackage(dir, dir, name, sema.Shared(units), nil, v.target)
+	target := v.target
+	target.Builtin = name == "builtin" && project.HasBackend(v.s.List(dir))
+	return sema.NewPackage(dir, dir, name, sema.Shared(units), nil, target)
 }
 
 // program builds the package of a file that stands on its own: a test, a script,

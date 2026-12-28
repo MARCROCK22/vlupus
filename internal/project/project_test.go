@@ -71,6 +71,16 @@ func TestFor(t *testing.T) {
 	}
 }
 
+// TestBackend checks the flag that V sets for its builtin, and only for it.
+func TestBackend(t *testing.T) {
+	linux := project.Target{OS: "linux", Arch: "amd64"}
+	builtin := linux
+	builtin.Builtin = true
+	if a, b := linux.Defined("v3_backend"), builtin.Defined("v3_backend"); a != project.Maybe || b != project.Yes {
+		t.Errorf("the flag of the backend is %v, and %v for builtin", a, b)
+	}
+}
+
 func TestFlags(t *testing.T) {
 	linux := project.Target{OS: "linux", Arch: "amd64", Define: "trace"}
 	for name, want := range map[string]project.Truth{

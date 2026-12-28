@@ -15,6 +15,8 @@ type Target struct {
 	OS, Arch string
 	// Define is the flag given with -d, for files such as `log_d_trace.v`.
 	Define string
+	// Builtin tells that it is for the files of builtin, for which V sets a flag by itself.
+	Builtin bool
 }
 
 // Host is the platform the server runs on, in V's spelling.
@@ -113,6 +115,10 @@ func (t Target) fits(name string) bool {
 // backend is the flag that V sets by itself for builtin, and only there.
 const backend = "v3_backend"
 
+// HasBackend reports whether the files of a folder are those of builtin, with some for that
+// flag.
+func HasBackend(names []string) bool { return slices.Contains(names, "map_d_"+backend+".v") }
+
 // IsTest reports whether the file name is that of a test.
 func IsTest(name string) bool { return strings.Contains(name, "_test.") }
 
@@ -122,7 +128,7 @@ func (t Target) Sources(names []string) []string {
 	var out []string
 	// The files of builtin that say so are for the backend that V has, and one of them is
 	// there instead of map.v.
-	own := slices.Contains(names, "map_d_"+backend+".v")
+	own := HasBackend(names)
 	var specific map[string]bool // bases that have a file for this very platform
 	general := false             // there are files for the other platforms
 	for _, n := range names {
@@ -182,12 +188,12 @@ func (t Target) For(name string) Target {
 	}
 	for _, os := range append([]string{t.OS, "linux", "macos", "windows", "android", "termux", "ios", "solaris",
 		"qnx", "haiku", "serenity", "vinix", "wasm32_emscripten"}, bsds...) {
-		if c := (Target{os, t.Arch, t.Define}); c.fits(name) {
+		if c := (Target{OS: os, Arch: t.Arch, Define: t.Define}); c.fits(name) {
 			return c
 		}
 		for _, arch := range []string{"amd64", "arm64", "i386", "arm32", "rv64", "rv32", "ppc64le", "ppc64", "ppc",
 			"s390x", "loongarch64", "mips64le", "mips64", "sparc64", "wasm32"} {
-			if c := (Target{os, arch, t.Define}); c.fits(name) {
+			if c := (Target{OS: os, Arch: arch, Define: t.Define}); c.fits(name) {
 				return c
 			}
 		}
@@ -237,7 +243,7 @@ func (t Target) Flag(name string) Truth {
 
 // Defined evaluates `$if name ?`.
 func (t Target) Defined(name string) Truth {
-	if name == t.Define {
+	if name == t.Define || t.Builtin && name == backend {
 		return Yes
 	}
 	return Maybe
