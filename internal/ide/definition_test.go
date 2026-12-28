@@ -367,6 +367,30 @@ fn show[T](x T) {
 	list./*ab*/sort(/*>ab*/a.n < /*>ab*/b.n)
 }
 `,
+	"the error of the last guard": `
+fn may(n int) !int {
+	return n
+}
+
+fn main() {
+	may(1) or /*or*/{
+		if x := may(2) {
+			println(x)
+		} else if /*>or*/err.msg() == '' {
+			println(/*>or*/err)
+		} else {
+			println(/*>or*/err)
+		}
+		if y := may(3) {
+			println(y)
+		} else if z := may(4) {
+			println(z)
+		} else /*else*/{
+			println(/*>else*/err)
+		}
+	}
+}
+`,
 	"for a platform that is not this one": `
 $if haiku {
 	const /*c*//*>c*/size = 1
