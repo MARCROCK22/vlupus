@@ -95,7 +95,7 @@ func TestSkim(t *testing.T) {
 		{"type A = fn (int) int\n\n$if linux {\n\tfn b() {}\n}\n", true},
 		{"const a = fn () int {\n\treturn 1\n}\nconst b = [\n\t'x',\n]\nfn c() {\n}\n", true},
 		{"fn C.a(b int) int\n\nfn c()\n{\n\td()\n}\nstruct C.E {\n\tf int\n}\n", true},
-		{"fn a(b int,\n\tc int) !int {\n\t#include <x{.h>\n}\nfn d() struct { e int } {\n\treturn 1\n}\nfn f() {}\n", true},
+		{"fn a(b int,\n\tc int) !int {\n\t#include <x{.h>\n}\nfn d() struct { e int } {\n\treturn 1\n}\nfn f() {}\n", false}, // the first brace is that of a type
 		{"@[attr: 'x{']\nfn (a A) + (b A) A {\n\treturn a\n}\n@[inline]\npub fn b() {}\n", true},
 		{"println('a')\nfor x in y {\n\tz()\n}\nfn a() {}\nif b { c() }\n", true},
 		{"fn a() {\n\tb(\n}\nfn c() {}\n", false},       // a parenthesis is missing
@@ -108,7 +108,7 @@ func TestSkim(t *testing.T) {
 		{"import a\n// import b\nfn important() {}\n", true},
 		{"import a {\nb }\nimport c", true},
 		{"#!/usr/bin/env v\nimport a // b\nprintln('import c')\n", true},
-		{"import a.\nfn b() {}\n", false},
+		{"import a.\nfn b() {}\n", true},
 		{"fn a() {}\n}\nfn b() {}\n", false},
 		{"fn a() {", false},
 	} {

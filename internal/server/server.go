@@ -52,6 +52,7 @@ type Server struct {
 	changed string            // the file edited last
 	running map[string]context.CancelFunc
 	busy    int       // how many requests and diagnostics are being worked on
+	asked   time.Time // when the last request was over
 	over    bool      // Run has ended
 	calm    sync.Cond // for when one of the three before or snap changes
 	lists   uint64
@@ -259,6 +260,7 @@ func (c *call) run() {
 	c.s.mu.Lock()
 	delete(c.s.running, string(c.m.ID))
 	c.s.busy--
+	c.s.asked = time.Now()
 	c.s.calm.Broadcast()
 	c.s.mu.Unlock()
 	c.s.reply(c.m.ID, result, err) // which can block, if the editor does not read
@@ -553,16 +555,33 @@ func (s *Server) prepare(done <-chan struct{}) {
 		snap, roots := s.snap, s.roots
 		s.mu.Unlock()
 		s.guard("reading the project", func() {
-			snap.Index(roots, func() bool {
-				s.mu.Lock()
-				defer s.mu.Unlock()
-				for s.busy > 0 && snap.Shares(s.snap) && !s.over {
-					s.calm.Wait()
-				}
-				return snap.Shares(s.snap) && !s.over
-			})
+			snap.Index(roots, func() bool { return s.quiet(snap) })
 		})
 	}
+}
+
+// pause is how long prepare waits after a request, which another often follows.
+const pause = 20 * time.Millisecond
+
+// quiet waits until there is nothing else to do. It is false when what is prepared for snap
+// is of no use any more.
+func (s *Server) quiet(snap *cache.Snapshot) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for snap.Shares(s.snap) && !s.over {
+		if s.busy > 0 {
+			s.calm.Wait()
+			continue
+		}
+		left := pause - time.Since(s.asked)
+		if left <= 0 {
+			return true
+		}
+		s.mu.Unlock()
+		time.Sleep(left)
+		s.mu.Lock()
+	}
+	return false
 }
 
 func (s *Server) diagnoseOnce() {

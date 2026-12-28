@@ -69,9 +69,11 @@ func (o *Outline) has(h uint32) bool {
 type outliner struct {
 	src   string
 	words words
-	names strings.Builder
+	names []byte
 	decls []declared
+	paths []string
 	buf   []byte
+	kept  kept
 
 	at, start int // the last place that was looked for, and the start of its line
 	line      uint32
@@ -79,24 +81,64 @@ type outliner struct {
 
 var outliners = sync.Pool{New: func() any { return &outliner{} }}
 
-// outline returns the outline of a parsed file, without its words.
-func (b *outliner) outline(src string, u *sema.Unit) *Outline {
-	b.src, b.at, b.start, b.line, b.decls = src, 0, 0, 0, b.decls[:0]
-	b.names.Reset()
-	b.collect(u.File.Decls)
-	b.decls = append(b.decls, declared{name: uint32(b.names.Len())})
-	b.src = ""
-	o := &Outline{Module: same(u.Module), names: b.names.String(), decls: slices.Clone(b.decls)}
-	o.Imports = written(u.Imports)
-	return o
+// kept has the outlines of a whole project, a lot of them in each piece of memory. They
+// are small, and there are many.
+type kept struct {
+	outlines pieces[Outline]
+	names    pieces[byte]
+	decls    pieces[declared]
+	paths    pieces[string]
+	words    pieces[uint32]
 }
 
-// written returns the paths of some imports.
-func written(list []sema.Import) (paths []string) {
-	for _, im := range list {
-		paths = append(paths, same(im.Path))
+type pieces[T any] struct{ last []T }
+
+// keep returns a copy of a list. It takes no more memory than the list, but that is only
+// free when all the others of the same piece are.
+func (p *pieces[T]) keep(list []T) []T {
+	if len(list) == 0 {
+		return nil
 	}
-	return paths
+	if len(list) > cap(p.last)-len(p.last) {
+		room := 16 << 10 / int(unsafe.Sizeof(list[0]))
+		if len(list) > room/4 {
+			return slices.Clip(slices.Clone(list))
+		}
+		p.last = make([]T, 0, room)
+	}
+	from := len(p.last)
+	p.last = append(p.last, list...)
+	return slices.Clip(p.last[from:])
+}
+
+// keep returns a copy of an outline and its words that may stay for the whole session.
+func (b *outliner) keep(o *Outline, words []uint32) *Outline {
+	k := &b.kept
+	names := k.names.keep(b.names)
+	return &k.outlines.keep([]Outline{{
+		stamp: o.stamp, Module: o.Module, Imports: k.paths.keep(o.Imports),
+		names: unsafe.String(unsafe.SliceData(names), len(names)), decls: k.decls.keep(o.decls), words: k.words.keep(words),
+	}})[0]
+}
+
+// outline returns the outline of a parsed file, without its words. It is made of parts of
+// the outliner.
+func (b *outliner) outline(src string, u *sema.Unit) *Outline {
+	b.src, b.at, b.start, b.line, b.decls = src, 0, 0, 0, b.decls[:0]
+	b.names = b.names[:0]
+	b.collect(u.File.Decls)
+	b.decls = append(b.decls, declared{name: uint32(len(b.names))})
+	b.src = ""
+	return &Outline{Module: same(u.Module), decls: b.decls, Imports: b.imports(u)}
+}
+
+// imports returns the paths that a file imports.
+func (b *outliner) imports(u *sema.Unit) []string {
+	b.paths = b.paths[:0]
+	for _, im := range u.Imports {
+		b.paths = append(b.paths, same(im.Path))
+	}
+	return b.paths
 }
 
 // same returns one string for all that are equal. The names of modules are repeated all
@@ -107,11 +149,11 @@ func (b *outliner) add(kind sema.Kind, id *syntax.Ident, before ...string) {
 	if id == nil || id.Name == "" {
 		return
 	}
-	d := declared{name: uint32(b.names.Len()), kind: kind}
+	d := declared{name: uint32(len(b.names)), kind: kind}
 	for _, s := range before {
-		b.names.WriteString(s)
+		b.names = append(b.names, s...)
 	}
-	b.names.WriteString(id.Name)
+	b.names = append(b.names, id.Name...)
 	d.line, d.col = b.position(id.Pos())
 	last, end := b.position(id.End())
 	d.lines, d.end = uint8(last-d.line), end
@@ -204,8 +246,8 @@ func readOutline(path string) *Outline {
 	// The outline has nothing of the text, whose place the next file will take.
 	src := unsafe.String(unsafe.SliceData(text), len(text))
 	o := b.outline(src, sema.NewUnit(path, syntax.Skim(src)))
-	o.stamp, o.words = st, b.words.of(src)
-	return o
+	o.stamp = st
+	return b.keep(o, b.words.of(src))
 }
 
 // readImports is readOutline for a file of which only the imports matter.
@@ -218,7 +260,8 @@ func readImports(path string) *Outline {
 		return &Outline{stamp: st}
 	}
 	src := unsafe.String(unsafe.SliceData(text), len(text))
-	return &Outline{stamp: st, Imports: written(sema.NewUnit(path, &syntax.File{Src: src, Imports: syntax.Imports(src)}).Imports)}
+	u := sema.NewUnit(path, &syntax.File{Src: src, Imports: syntax.Imports(src)})
+	return &Outline{stamp: st, Imports: slices.Clone(b.imports(u))}
 }
 
 // stamp tells whether a file is still as it was when it was read.
@@ -324,7 +367,8 @@ func mixed(h uint32) uint32 {
 	return max(h^h>>13, 1)
 }
 
-// of returns the hashes of the words in a text, but for those that start with a digit.
+// of returns the hashes of the words in a text, but for those that start with a digit,
+// until it is asked for those of another.
 func (w *words) of(src string) []uint32 {
 	w.list = w.list[:0]
 	if w.slots == nil {
@@ -350,7 +394,7 @@ func (w *words) of(src string) []uint32 {
 	}
 	clear(w.slots) // for the next text
 	slices.Sort(w.list)
-	return slices.Clone(w.list)
+	return w.list
 }
 
 func (w *words) add(h uint32) {
