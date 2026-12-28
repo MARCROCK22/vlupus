@@ -251,6 +251,7 @@ func (f *listed) plain(n span, around string) string {
 
 // inLibrary reports whether a file of V is one of those that every module sees.
 func inLibrary(path string) bool {
+	path = strings.Replace(path, "/builtin/js/", "/builtin/", 1) // that of JavaScript
 	return strings.HasPrefix(path, "vlib/builtin/") && strings.Count(path, "/") == 2 && !strings.Contains(path, "_test.")
 }
 
