@@ -31,6 +31,17 @@ fn first[/*f*/T /*>n*/Named, /*u*/U](list []/*>f*/T, other /*>u*/U) !/*>f*/T {
 	return x
 }
 `,
+	"named arguments for an element": `
+struct Item {
+	/*n*/name string
+}
+
+fn main() {
+	mut a := []Item{}
+	a.prepend(/*>n*/name: 'a')
+	a.insert(0, /*>n*/name: 'b')
+}
+`,
 	"variables that nobody writes": `
 fn main() {
 	list := [1, 2].filter(it > 1)
