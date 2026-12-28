@@ -1,3 +1,5 @@
+//go:build unix
+
 // Command answers asks V for the hover and the definition of every name of its own code.
 // It checks each file as part of the program or module it belongs to, for a platform that
 // builds it, with the compiler that patch.sh makes.
