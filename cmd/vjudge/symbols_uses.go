@@ -1,0 +1,220 @@
+package main
+
+import (
+	"maps"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/MARCROCK22/vlupus/internal/cache"
+	"github.com/MARCROCK22/vlupus/internal/ide"
+	"github.com/MARCROCK22/vlupus/internal/lsp"
+	"github.com/MARCROCK22/vlupus/internal/project"
+	"github.com/MARCROCK22/vlupus/internal/syntax"
+)
+
+// symbols-uses checks the color of each name, the others that are highlighted with it and
+// the type shown next to each variable against the declaration and the type that V gives.
+func init() {
+	tracks["symbols-uses"] = func(c *corpus, r *report) error {
+		mine, known := map[string]bool{}, map[string]bool{}
+		for _, p := range c.files {
+			mine[c.rel(p)] = true
+		}
+		for _, p := range c.all {
+			known[c.rel(p)] = true
+		}
+		all, err := answers(func(path string) bool { return mine[path] })
+		if err != nil {
+			return err
+		}
+		paths := maps.Clone(mine) // and those of what they use
+		for _, list := range all {
+			for _, a := range list {
+				if known[a.def] {
+					paths[a.def] = true
+				}
+			}
+		}
+		var list []string
+		for p := range paths {
+			list = append(list, filepath.Join(c.root, p))
+		}
+		files, err := listing(list)
+		if err != nil {
+			return err
+		}
+		names, err := listing(list, "names")
+		if err != nil {
+			return err
+		}
+		j := &uses{judge: judge{c: c, r: r, files: files}, kinds: map[string]map[int]string{}, snap: cache.New(project.Detect("", c.root))}
+		for p, f := range files {
+			f.names = names[p].names
+			j.kinds[c.rel(p)] = f.declared()
+		}
+		if j.s, err = newSession(c.root, map[string]any{"inlayHints": true}); err != nil {
+			return err
+		}
+		c.each(func(path string) {
+			if list, ok := all[c.rel(path)]; ok {
+				j.file(files[path], list)
+			} else {
+				r.unjudged("in a file that V does not check", len(files[path].names))
+			}
+		})
+		return nil
+	}
+}
+
+type uses struct {
+	judge
+	s     *session
+	snap  *cache.Snapshot
+	kinds map[string]map[int]string // what each file declares, by where it is
+}
+
+// declares is what names of the same thing have in common.
+type declares struct {
+	path string
+	at   int
+	name string // as `a` and `b` in list.sort(a < b) come from the same place
+}
+
+func (j *uses) file(f *listed, list []answer) {
+	path := j.c.rel(f.path)
+	painted := j.painted(j.s, f)
+	tree := syntax.Parse(f.src)
+	same := map[declares][]int{}
+	of := map[int]declares{} // of each name
+	hovers := map[int]string{}
+	right := 0
+	for _, a := range list {
+		hovers[a.off] = a.hover
+		at := f.position(a.off)
+		if a.def == "" {
+			j.r.unjudged("V does not know what declares it: "+within(tree, a.off), 1)
+			continue
+		}
+		d := declares{a.def, a.at, a.name}
+		want, mods := "", 0
+		from := j.files[filepath.Join(j.c.root, a.def)]
+		switch kind := j.kinds[a.def][a.at]; {
+		case kind != "" && from.text(from.one(a.at)) == a.name:
+			want, mods = colorOf[kind], modifiers(kind)&^declaration
+			if d.path == path && d.at == a.off {
+				mods |= declaration
+			}
+			if strings.HasPrefix(a.def, "vlib/builtin/") && !local(kind) {
+				mods |= library
+			}
+		case strings.HasPrefix(f.src[a.off+len(a.name):], "."): // of a module: V tells of its member
+			want, d.name = "namespace", ""
+		case slices.Contains([]string{"it", "a", "b", "err", "index"}, a.name):
+			want = "variable"
+		default:
+			j.r.bad("uses: V leads to what has another name in "+within(tree, a.off), j.at(f, at), "%s: %s:%d", a.name, a.def, a.at)
+			continue
+		}
+		if d.name != "" {
+			same[d] = append(same[d], a.off)
+			of[a.off] = d
+		}
+		switch x, ok := painted[at]; {
+		case !ok:
+			j.r.bad("colors: none for a "+want+" in "+within(tree, a.off), j.at(f, at), "%s", a.name)
+		case ide.TokenTypes[x.kind] != want:
+			j.r.bad("colors: "+ide.TokenTypes[x.kind]+" for a "+want+" in "+within(tree, a.off), j.at(f, at), "%s: %s:%d", a.name, a.def, a.at)
+		case x.mods != mods:
+			j.r.bad("colors: other modifiers for a "+want, j.at(f, at), "%s: %b, not %b", a.name, x.mods, mods)
+		default:
+			right++
+		}
+	}
+	j.r.ok("semanticTokens: names as what V says that they are", right)
+	j.highlights(f, tree, same, of)
+	j.hints(f, hovers)
+}
+
+// highlights asks for the others at each name.
+func (j *uses) highlights(f *listed, tree *syntax.File, same map[declares][]int, of map[int]declares) {
+	path := j.c.rel(f.path)
+	right, more := 0, 0
+	for d, want := range same {
+		if j.kinds[path][d.at] != "" && d.path == path && !slices.Contains(want, d.at) {
+			want = append(want, d.at)
+			slices.Sort(want)
+		}
+		for _, off := range want {
+			got := map[int]bool{}
+			for _, r := range ide.Highlight(j.snap, f.path, off) {
+				got[r.Span.Pos()] = r.Def
+			}
+			where := j.at(f, f.position(off))
+			ok := true
+			for _, w := range want {
+				def, found := got[w]
+				delete(got, w)
+				if ok = ok && found; !found {
+					j.r.bad("highlights: none for one in "+within(tree, w), where, "%s: %d", d.name, w)
+				} else if def != (d.path == path && d.at == w) {
+					j.r.bad("highlights: declares it or not", where, "%s: %d", d.name, w)
+				}
+			}
+			for g := range got {
+				if x, known := of[g]; known {
+					ok = false
+					j.r.bad("highlights: one of something else in "+within(tree, g), where, "%s: %d is of %s:%d", d.name, g, x.path, x.at)
+				} else {
+					more++
+				}
+			}
+			if ok {
+				right++
+			}
+		}
+	}
+	j.r.ok("documentHighlight: names", right)
+	j.r.unjudged("highlighted, and V does not know what declares it", more)
+}
+
+// hints compares the types next to the variables, which V shows as in a hover.
+func (j *uses) hints(f *listed, hovers map[int]string) {
+	path := j.c.rel(f.path)
+	var hints []lsp.InlayHint
+	end := f.position(len(f.src))
+	if err := j.s.ask("textDocument/inlayHint", lsp.InlayHintParams{TextDocument: lsp.TextDocumentIdentifier{URI: uriOf(f.path)}, Range: lsp.Range{End: end}}, &hints); err != nil {
+		j.r.bad("hints: fails", path, "%v", err)
+		return
+	}
+	got := map[lsp.Position]string{}
+	for _, h := range hints {
+		got[h.Position] = h.Label
+	}
+	right := 0
+	for _, n := range f.names {
+		if n.kind != "variable" {
+			continue
+		}
+		where, at := j.at(f, f.position(n.from)), f.position(n.to)
+		ours := got[at]
+		delete(got, at)
+		text, _, _ := strings.Cut(hovers[n.from], "\n")
+		want, ok := strings.CutPrefix(text, f.text(n.span)+" ")
+		want = strings.ReplaceAll(want, "main.", "")
+		switch {
+		case !ok:
+			j.r.unjudged("V does not know the type of the variable", 1)
+		case ours == want:
+			right++
+		case ours == "":
+			j.r.bad("hints: none", where, "%s %s", f.text(n.span), want)
+		default:
+			j.r.bad("hints: another type", where, "%s %s, not %s", f.text(n.span), ours, want)
+		}
+	}
+	for at, text := range got {
+		j.r.bad("hints: not next to a variable", j.at(f, at), "%s", text)
+	}
+	j.r.ok("inlayHint: variables", right)
+}

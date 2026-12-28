@@ -90,15 +90,18 @@ func (f *listed) declared() map[int]string {
 	return out
 }
 
-func (j *judge) colors(s *session, f *listed) {
+// color is what a name is painted with, as the server tells it.
+type color struct {
+	length     uint32
+	kind, mods int
+}
+
+// painted returns the colors of a file, by where they are.
+func (j *judge) painted(s *session, f *listed) map[lsp.Position]color {
 	var tokens lsp.SemanticTokens
 	if err := s.about("textDocument/semanticTokens/full", f.path, &tokens); err != nil || len(tokens.Data)%5 != 0 {
 		j.r.bad("colors: fails", j.c.rel(f.path), "%v, %d numbers", err, len(tokens.Data))
-		return
-	}
-	type color struct {
-		length     uint32
-		kind, mods int
+		return nil
 	}
 	got := map[lsp.Position]color{}
 	var at, end lsp.Position
@@ -113,6 +116,11 @@ func (j *judge) colors(s *session, f *listed) {
 		end = lsp.Position{Line: at.Line, Character: at.Character + d[2]}
 		got[at] = color{d[2], int(d[3]), int(d[4])}
 	}
+	return got
+}
+
+func (j *judge) colors(s *session, f *listed) {
+	got := j.painted(s, f)
 	declared := f.declared()
 	tree := syntax.Parse(f.src)
 	builtin := strings.HasPrefix(j.c.rel(f.path), "vlib/builtin/")
