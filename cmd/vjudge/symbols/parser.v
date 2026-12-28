@@ -90,8 +90,8 @@ fn (p &Parser) judge_decl(mut out strings.Builder, id flat.NodeId) {
 					kind = 'foreign'
 				}
 			} else if value.contains(':') {
-				kind = 'foreign'
-				typ = value.all_before(':')
+				kind = 'foreign' // JS:console.log
+				typ = value.replace_once(':', '.').all_before_last('.')
 			} else if node.children_count > 0 && p.a.child_node(node, 0).kind == .param
 				&& p.a.child_node(node, 0).op == .dot {
 				kind = 'method'
