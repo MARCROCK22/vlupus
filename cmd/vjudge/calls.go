@@ -257,6 +257,14 @@ func (t *caller) call(x *syntax.Call, calls map[int]said) {
 		}
 	}()
 	v, ok := calls[x.End()]
+	for i := range v.args { // for V, those that change begin after their mut
+		before := strings.TrimRight(t.src[:v.args[i][0]], " \t")
+		for _, word := range []string{"mut", "shared", "atomic"} {
+			if rest, ok := strings.CutSuffix(before, word); ok && strings.ContainsAny(lastOf(strings.TrimSpace(rest)), "(,") {
+				v.args[i][0] = len(rest)
+			}
+		}
+	}
 	places := []int{int(x.LParen) + 1}
 	for _, a := range x.Args {
 		places = append(places, a.Pos(), a.End())
@@ -288,6 +296,8 @@ func (t *caller) call(x *syntax.Call, calls map[int]said) {
 		t.r.ok("places in calls", 1)
 	}
 }
+
+func lastOf(s string) string { return s[max(0, len(s)-1):] }
 
 // compareCall tells what is wrong in a signature.
 func compareCall(got *ide.Signature, v said, off int) (why, detail string) {
@@ -341,24 +351,26 @@ func sameParam(have, want string, lists bool) bool {
 		a, at = "", have
 	}
 	// V writes what is mut as the pointer that it is.
-	return a == b && (sameType(at, bt, lists) || mut && sameType(at, strings.TrimPrefix(bt, "&"), lists))
+	return a == b && (sameType(at, bt, lists) || mut && sameType(at, strings.Replace(strings.TrimPrefix(bt, "&"), "?&", "?", 1), lists))
 }
 
 var (
 	qualifier = regexp.MustCompile(`\b(?:\w+\.)+`)
 	parameter = regexp.MustCompile(`\b[A-Z]\b`)
-	sized     = regexp.MustCompile(`\\\[[a-z_]\w*\\\]`) // quoted
+	sized     = regexp.MustCompile(`(^|[^p])\\\[[a-z_]\w*\\\]`) // quoted, and not that of map[string]
+	unnamed   = regexp.MustCompile(`\bAnonStruct\w*`)
 	anything  = regexp.MustCompile(`\bvoidptr\b|\barray\b|\bmap\b`)
 	namedOnes = regexp.MustCompile(`([(,]|\bmut) ?[a-z_]\w* ([^,)])`) // the parameters of a function type
 	nothing   = regexp.MustCompile(`([!?])void\b`)
 )
 
 // sameType compares types, whatever the names of the modules and those of the parameters
-// of a function type. Where V has a type parameter, a constant as the size of an array, or
-// in the methods of lists a pointer to anything, there may be what it stands for.
+// of a function type. Where V has a type parameter or does not know, a constant as the size of
+// an array, or in the methods of lists a pointer to anything, there may be what it stands for.
 func sameType(have, want string, lists bool) bool {
 	plain := func(s string) string {
 		s = nothing.ReplaceAllString(qualifier.ReplaceAllString(s, ""), "$1")
+		s = strings.NewReplacer("fn (", "fn(", "byteptr", "&u8", "...void", "...").Replace(s)
 		for range 2 { // each one ends where the next one begins
 			s = namedOnes.ReplaceAllString(s, "$1 $2")
 		}
@@ -368,7 +380,8 @@ func sameType(have, want string, lists bool) bool {
 	if have == want {
 		return true
 	}
-	re := sized.ReplaceAllString(parameter.ReplaceAllString(regexp.QuoteMeta(want), "(.+)"), `\[\d+\]`)
+	re := sized.ReplaceAllString(parameter.ReplaceAllString(regexp.QuoteMeta(want), "(.+)"), `$1\[(\d+|\.\.)\]`)
+	re = strings.ReplaceAll(unnamed.ReplaceAllString(re, `struct\{.*\}`), "unknown", "(.+)")
 	if lists {
 		re = anything.ReplaceAllString(re, "(.*)")
 	}
