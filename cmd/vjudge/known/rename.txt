@@ -1,1 +1,2 @@
 # what V does not take although vlupus is right, and why
+^V does not take a new name for a (field|method)\tvlib/net/(mbedtls|openssl)/ssl_connection\.c\.v:.* in -d use_openssl 	the type of net.ssl embeds that of net.openssl with -d use_openssl and that of net.mbedtls without it, and the server answers for the build without it
