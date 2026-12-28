@@ -175,8 +175,9 @@ func (w *World) MemberOf(pkg *Package, t *Object, name string) *Object {
 func (w *World) VariantsOf(pkg *Package, sum *Object) []*Object {
 	var out []*Object
 	for _, t := range w.info(sum).variants {
-		if n, ok := deref(t).(*Named); ok {
-			if o := w.decl(pkg, n); o != nil {
+		switch t := deref(t).(type) {
+		case *Named, *Basic: // string is a struct of builtin
+			if o := w.DeclOf(pkg, t); o != nil {
 				out = append(out, o)
 			}
 		}
