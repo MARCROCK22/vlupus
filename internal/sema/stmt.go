@@ -109,11 +109,33 @@ func (c *checker) stmt(s syntax.Stmt) {
 	}
 }
 
-// since narrows what `if x !is T { return }` leaves behind for the rest of the block.
+// since narrows what `if x !is T { return }` and `if x is T {} else { return }` leave
+// behind for the rest of the block.
 func (c *checker) since(x *syntax.If) {
-	if !x.Comptime && len(x.Branches) == 1 && x.Branches[0].Cond != nil && c.terminates(x.Branches[0].Body.Stmts) {
-		c.narrow(late(c.casting(x.Branches[0].Cond, false)), x.End())
+	first, rest := x.Branches[0], x.Branches[1:]
+	if x.Comptime || first.Cond == nil {
+		return
 	}
+	truth := !c.terminates(first.Body.Stmts)
+	if truth && (len(rest) == 0 || rest[len(rest)-1].Cond != nil || slices.ContainsFunc(rest, func(b *syntax.IfBranch) bool { return !c.terminates(b.Body.Stmts) })) {
+		return
+	}
+	for _, k := range late(c.casting(first.Cond, truth)) {
+		if len(rest) == 0 || !sets(x, k.path) {
+			c.narrow([]cast{k}, x.End())
+		}
+	}
+}
+
+// sets reports whether there is an assignment to path in x.
+func sets(x syntax.Node, name string) (found bool) {
+	syntax.Walk(x, func(n syntax.Node) bool {
+		if s, ok := n.(*syntax.AssignStmt); ok {
+			found = found || slices.ContainsFunc(s.Lhs, func(l syntax.Expr) bool { return strings.HasPrefix(name, path(l)) })
+		}
+		return !found
+	})
+	return found
 }
 
 func (c *checker) exprStmt(x syntax.Expr) {

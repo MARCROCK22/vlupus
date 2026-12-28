@@ -413,6 +413,75 @@ fn show[T](x T) {
 	list./*ab*/sort(/*>ab*/a.n < /*>ab*/b.n)
 }
 `,
+	"a branch for several lists": `
+struct Base {
+	/*n*/name string
+}
+
+struct Dog {
+	Base
+}
+
+struct Cat {
+	Base
+}
+
+type Pets = []Cat | []Dog
+
+fn show(p Pets) {
+	match p {
+		[]Dog, []Cat { println(p[0]./*>n*/name) }
+	}
+}
+`,
+	"a branch where one type has the method": `
+struct Dog {}
+
+struct Cat {}
+
+type Pet = Cat | Dog
+
+fn (c Cat) say() string { return 'cat' }
+
+fn (p Pet) /*s*/say() string { return 'pet' }
+
+fn show(p Pet) {
+	match p {
+		Dog, Cat { println(p./*>s*/say()) }
+	}
+}
+`,
+	"what an if leaves behind": `
+struct Dog {
+	/*a*/age int
+}
+
+struct Cat {
+	/*b*/age string
+	/*n*/name string
+}
+
+struct Fish {}
+
+type Pet = Cat | Dog | Fish
+
+fn show(pet Pet, mut other Pet) {
+	if pet is Dog {
+		println('dog')
+	} else if pet is Cat {
+		return
+	} else {
+		assert false
+	}
+	println(pet./*>a*/age)
+	if other is Dog {
+		other = Cat{}
+	} else {
+		return
+	}
+	println(other./*>n*/name)
+}
+`,
 	"a constant for a flag": `
 $if some_flag ? {
 	struct Box {

@@ -548,17 +548,20 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 // uncast finds the member of x.X where a smart cast leaves it without a type: a branch for
 // several types has it in each of them, and otherwise it is that of the type before.
 func (c *checker) uncast(x *syntax.Selector, name string, call bool) (Type, *Member) {
-	k := cast{}
+	list := c.choices(x.X)
+	whole, has := Member{}, unsure
 	if p := path(x.X); c.casts > 0 && p != "" {
-		k, _ = c.findCast(p)
-	}
-	if k.path == "" {
-		return nil, nil
+		if _, ok := c.findCast(p); ok || list != nil {
+			whole, has = c.beforeCasts(x.X, name, call)
+		}
 	}
 	var all []*Object
 	var t Type
-	for i, of := range k.any {
+	for i, of := range list {
 		m, f := c.find(of, name, call)
+		if f != present {
+			m, f = whole, has
+		}
 		if f != present || m.Obj == nil {
 			all = nil
 			break
@@ -568,21 +571,83 @@ func (c *checker) uncast(x *syntax.Selector, name string, call bool) (Type, *Mem
 		} else if t != nil && (m.Type == nil || !identical(t, m.Type)) {
 			t = nil
 		}
-		all = append(all, m.Obj)
+		if !slices.Contains(all, m.Obj) {
+			all = append(all, m.Obj)
+		}
 	}
-	if len(all) > 0 {
+	if len(all) == 1 {
+		c.useAs(x.Sel, all[0], t)
+		return t, nil
+	}
+	if len(all) > 1 {
 		if c.info != nil {
 			c.info.shared = append(c.info.shared, shared{x.Sel.Span, all})
 		}
 		return t, nil
 	}
-	if m, f := c.beforeCasts(x.X, name, call); f == present {
-		if m.Obj != nil {
-			c.useAs(x.Sel, m.Obj, m.Type)
-		}
-		return m.Type, &m
+	if has != present {
+		whole, has = c.pointed(x.X, name, call)
 	}
-	return nil, nil
+	if has != present {
+		return nil, nil
+	}
+	if whole.Obj != nil {
+		c.useAs(x.Sel, whole.Obj, whole.Type)
+	}
+	return whole.Type, &whole
+}
+
+// choices are the types that x can have in a branch for several of them, nil if x does not
+// depend on that.
+func (c *checker) choices(x syntax.Expr) (list []Type) {
+	if c.casts == 0 {
+		return nil
+	}
+	if p := path(x); p != "" {
+		if k, ok := c.findCast(p); ok {
+			return k.any
+		}
+	}
+	switch x := x.(type) {
+	case *syntax.Index:
+		for _, of := range c.choices(x.X) {
+			of = elemOf(deref(c.under(of)))
+			if _, isRange := x.Args[0].(*syntax.Range); isRange || of == nil {
+				return nil
+			}
+			list = append(list, of)
+		}
+	case *syntax.Selector:
+		for _, of := range c.choices(x.X) {
+			m, _ := c.find(of, Plain(x.Sel.Name), false)
+			if m.Type == nil {
+				return nil
+			}
+			list = append(list, m.Type)
+		}
+	}
+	return list
+}
+
+// pointed finds the member of p[i] where p points to a named fixed array. V indexes the
+// pointer or the array, depending on how p was made, and the name tells which.
+func (c *checker) pointed(x syntax.Expr, name string, call bool) (Member, found) {
+	i, ok := x.(*syntax.Index)
+	if !ok || c.info == nil {
+		return Member{}, unsure
+	}
+	p, ok := c.info.typeOf(i.X).(*Pointer)
+	if !ok {
+		return Member{}, unsure
+	}
+	array, ok := c.under(p.Elem).(*Fixed)
+	if !ok {
+		return Member{}, unsure
+	}
+	if _, f := c.find(array, name, call); f != absent {
+		return Member{}, unsure
+	}
+	return c.find(array.Elem, name, call)
 }
 
 // memberOfParam finds the member that a value of the type p has inside of `$if T is Foo`, or
