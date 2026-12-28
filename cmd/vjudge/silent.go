@@ -419,7 +419,7 @@ func (n *namesOf) near(t typed, list []declared) []declared {
 		})
 	case module == "C" || module == "JS":
 		return only(list, func(d declared) bool { return d.lang == module })
-	case module == "" && file == "":
+	case (module == "" || module == "main") && file == "":
 		file = n.rel
 	case module != "":
 		in := module
@@ -560,7 +560,7 @@ func (n *namesOf) typeAt(id *syntax.Ident) typed {
 			return typed{"fn " + rest, ""}
 		case "struct", "union", "enum", "interface", "type":
 			first, _, _ = strings.Cut(rest, " ")
-			return typed{first, ""}
+			return typed{first, n.list[i].def}
 		case "const", "__global", "mut":
 			_, rest, _ = strings.Cut(rest, " ")
 		default:
