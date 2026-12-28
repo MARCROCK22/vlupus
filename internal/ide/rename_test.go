@@ -410,6 +410,15 @@ fn (c C.Counter) read|() int { return c.value }
 fn (c Counter) read() int { return c.value + 100 }
 fn f(a C.Counter, b Counter) int { return a.read() + b.read() }
 `, "get", "main.v:3: fn (c C.Counter) get() int { return c.value }\nmain.v:5: fn f(a C.Counter, b Counter) int { return a.get() + b.read() }"},
+		{"module in the folder of the program", `
+-- foo.v --
+module foo
+pub struct Foo| {}
+-- main.v --
+module main
+import foo { Foo }
+fn main() { println(Foo{}) }
+`, "Bar", "foo.v:2: pub struct Bar {}\nmain.v:2: import foo { Bar }\nmain.v:3: fn main() { println(Bar{}) }"},
 		{"constant named like its module", `
 -- main.v --
 struct Record { answer string }

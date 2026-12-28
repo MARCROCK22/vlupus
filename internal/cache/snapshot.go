@@ -628,7 +628,25 @@ type view struct {
 }
 
 // Resolve implements sema.Loader.
-func (v view) Resolve(u *sema.Unit, path string) string { return v.resolve(filepath.Dir(u.Path), path) }
+func (v view) Resolve(u *sema.Unit, path string) string {
+	if dir := v.resolve(filepath.Dir(u.Path), path); dir != "" {
+		return dir
+	}
+	return v.beside(u, path)
+}
+
+// beside returns the directory of a file if it holds the module path too. `v folder`
+// compiles all that is there, and its program can import the rest.
+func (v view) beside(u *sema.Unit, path string) string {
+	dir := filepath.Dir(u.Path)
+	if path == "main" || path == u.Module {
+		return ""
+	}
+	if p := v.Package(dir); p == nil || p.Name != path {
+		return ""
+	}
+	return dir
+}
 
 // Import returns the directory of the module that a file gets from `import path`, on
 // any platform. It is "" when there is none.
