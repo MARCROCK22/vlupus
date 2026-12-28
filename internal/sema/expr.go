@@ -25,7 +25,7 @@ func (c *checker) value(x syntax.Expr, want Type) Type {
 	return t
 }
 
-func (c *checker) under(t Type) Type { return c.w.Under(c.pkg, t) }
+func (e *env) under(t Type) Type { return e.w.Under(e.pkg, t) }
 
 // expr types an expression. want is the type its context expects, which gives a
 // meaning to `.name`, `[]`, `none` and lambdas; nil when there is none.
@@ -863,12 +863,12 @@ func (c *checker) otherMethod(t Type, name string) (o *Object) {
 
 // anywhere reports whether f is true for any package that can declare methods of t, with
 // what it has for every platform, and the name that t has as their receiver.
-func (c *checker) anywhere(t Type, f func(h *Package, recv string) bool) bool {
-	for _, u := range []Type{deref(t), deref(c.under(t))} {
-		pkg, recv := c.w.Builtin, ""
+func (e *env) anywhere(t Type, f func(h *Package, recv string) bool) bool {
+	for _, u := range []Type{deref(t), deref(e.under(t))} {
+		pkg, recv := e.w.Builtin, ""
 		switch u := u.(type) {
 		case *Named:
-			pkg, recv = c.at(u.Pkg), u.receiver()
+			pkg, recv = e.at(u.Pkg), u.receiver()
 		case *Basic:
 			recv = settle(u).(*Basic).Name
 		case *Array, *Fixed:
@@ -879,7 +879,7 @@ func (c *checker) anywhere(t Type, f func(h *Package, recv string) bool) bool {
 		if recv == "" || pkg == nil {
 			continue
 		}
-		for _, h := range append(c.w.hidden(pkg), c.w.hidden(c.pkg)...) {
+		for _, h := range append(e.w.hidden(pkg), e.w.hidden(e.pkg)...) {
 			if f(h, recv) {
 				return true
 			}

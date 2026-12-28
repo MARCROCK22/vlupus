@@ -13,7 +13,9 @@ import (
 
 // SameModule reports whether code in p sees the private names of q. A test can lie
 // next to a module without being part of it.
-func (p *Package) SameModule(q *Package) bool { return p.Dir == q.Dir && p.Name == q.Name }
+func (p *Package) SameModule(q *Package) bool {
+	return p.Dir == q.Dir && (p.Name == q.Name || p.every || q.every)
+}
 
 // Sees reports whether the code of a file can use o, a member of the values of type t.
 func (u *Unit) Sees(w *World, pkg *Package, t Type, o *Object) bool {
@@ -156,6 +158,42 @@ func (w *World) options(pkg *Package, f *Fn, pos int) *Named {
 		}
 	}
 	return nil
+}
+
+// Reach lists p and every module that it has because of what it imports: what each one
+// declares of C can be used without an import.
+func (w *World) Reach(p *Package) []*Package { return w.reach(p).pkgs }
+
+// ForAll returns p, and what it is layered on, with what its files declare for every platform
+// and flag.
+func (w *World) ForAll(p *Package) []*Package { return w.hidden(p) }
+
+// OtherMethods lists the methods that a value of type t only has for other platforms or flags.
+func (w *World) OtherMethods(pkg *Package, unit *Unit, t Type) (out []Member) {
+	e := &env{w: w, pkg: pkg, unit: unit}
+	e.anywhere(t, func(h *Package, recv string) bool {
+		h.methodsOf(recv, func(o *Object) {
+			if _, f := e.find(t, o.Name, true); f != present && unit.Sees(w, pkg, t, o) {
+				out = append(out, e.methodMember(o, nil))
+			}
+		})
+		return false
+	})
+	return out
+}
+
+// Twice lists what the file declares that another one of its package declares too: in the file,
+// that is what the name stands for.
+func (in *Info) Twice() (out []*Object) {
+	e := &env{w: in.World, pkg: in.Pkg, unit: in.Unit}
+	for p := in.Pkg; p != nil; p = p.Base {
+		for _, o := range p.again {
+			if o.Unit == in.Unit.Whole() && e.lookup(o.Name) == o {
+				out = append(out, o)
+			}
+		}
+	}
+	return out
 }
 
 // CNames calls f for every C declaration of the package.

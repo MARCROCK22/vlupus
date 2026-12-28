@@ -76,6 +76,7 @@ type completer struct {
 	sources    []source
 	loose      []loose
 	bare       bool
+	dormant    bool // the code is for another platform or flag than the ones here
 }
 
 var (
@@ -134,6 +135,7 @@ func gather(v *view, off int) *completer {
 		return nil
 	}
 	c.path = v.in.Unit.File.PathTo(off)
+	c.dormant = v.in.Dormant(c.path, off)
 	if n := len(c.path); n > 0 {
 		if _, inText := c.path[n-1].(*syntax.StringLit); inText {
 			return nil
@@ -538,6 +540,11 @@ func (c *completer) after(t sema.Type, static bool) {
 	ms := c.members(c.in.Pkg, c.in.Unit, t, static)
 	c.offer(ms.declared, 0, nil)
 	c.offer(ms.provided, 1, nil)
+	if c.dormant && !static {
+		for _, m := range c.in.World.OtherMethods(c.in.Pkg, c.in.Unit, t) {
+			c.add(c.maker.member(&m), 1)
+		}
+	}
 	for i, o := range ms.methods.objs {
 		it := ms.methods.item(i)
 		c.add(&Item{Label: it.Label, Kind: it.Kind, Detail: it.Detail, Insert: o.Spelled(), obj: o}, 2)
@@ -664,9 +671,16 @@ func (c *completer) membersOf(x syntax.Expr) {
 		return
 	}
 	if t == nil {
-		c.common(c.in.Variants(x))
+		if list := c.in.Variants(x); len(list) > 0 {
+			c.common(list)
+		} else {
+			t = c.declared(x) // what is known here says nothing
+		}
 	}
 	c.after(t, false)
+	if p, ok := sema.Strip(t).(*sema.TypeParam); ok {
+		c.after(c.limit(p), false)
+	}
 	if c.bare { // anybody can call a function that is private in a field
 		for _, m := range c.in.World.Fields(c.in.Pkg, t) {
 			if f, ok := m.Type.(*sema.Fn); ok && f != nil && m.Obj != nil && !c.in.Unit.Sees(c.in.World, c.in.Pkg, t, m.Obj) {
@@ -752,9 +766,33 @@ func (c *completer) facts() {
 	c.offer(typeLists, 0, nil)
 }
 
+// limit returns what the type parameter p has to be, nil if it can be anything.
+func (c *completer) limit(p *sema.TypeParam) sema.Type {
+	if len(c.path) == 0 {
+		return nil
+	}
+	if d, ok := c.path[0].(*syntax.FnDecl); ok {
+		for _, id := range d.TypeParams {
+			if u := c.in.UseAt(id.Pos()); id.Name == p.Name && u != nil && u.Obj != nil {
+				return u.Obj.Type
+			}
+		}
+	}
+	return nil
+}
+
 // wider returns the sum type of a value that is known to have one of its variants here:
 // the methods of both can be called.
 func (c *completer) wider(x syntax.Expr) sema.Type {
+	was := c.declared(x)
+	if o := c.in.World.DeclOf(c.in.Pkg, was); o == nil || o.Kind != sema.SumObj {
+		return nil
+	}
+	return was
+}
+
+// declared returns the type that x, a name, has without what is known of it at the place.
+func (c *completer) declared(x syntax.Expr) sema.Type {
 	at := x.Pos()
 	switch x := x.(type) {
 	case *syntax.Ident:
@@ -767,11 +805,7 @@ func (c *completer) wider(x syntax.Expr) sema.Type {
 	if u == nil || u.Obj == nil {
 		return nil
 	}
-	was := c.in.World.TypeOf(u.Obj)
-	if o := c.in.World.DeclOf(c.in.Pkg, was); o == nil || o.Kind != sema.SumObj {
-		return nil
-	}
-	return was
+	return c.in.World.TypeOf(u.Obj)
 }
 
 // foreignNames offers what is declared of C or of JavaScript here, in the modules that are
@@ -785,6 +819,18 @@ func (c *completer) foreignNames(lang string) {
 		}
 	}
 	c.offer(c.cNames(c.in.World.Builtin), 2, keep)
+	c.offer(c.reached(), 3, keep)
+	for _, p := range c.others(c.in.Pkg) {
+		c.offer(c.cNames(p), 3, keep)
+	}
+}
+
+// others returns p for every platform and flag, if the code is for another one than those here.
+func (c *completer) others(p *sema.Package) []*sema.Package {
+	if !c.dormant {
+		return nil
+	}
+	return c.in.World.ForAll(p)
 }
 
 func public(o *sema.Object) bool { return o.Pub }
@@ -803,6 +849,11 @@ func (c *completer) module(key string, edits ...Edit) {
 	c.offer(c.names(p), 0, keep, edits...)
 	if only || c.matching() {
 		c.offer(c.names(p), 1, func(o *sema.Object) bool { return o.Kind.IsType() && !keep(o) }, edits...)
+	}
+	for _, q := range c.others(p) {
+		c.offer(c.names(q), 1, func(o *sema.Object) bool {
+			return p.Lookup(o.Name) == nil && (o.Pub || own || test) && (!only || o.Kind.IsType())
+		}, edits...)
 	}
 }
 
@@ -1252,6 +1303,14 @@ func (c *completer) general() {
 		}
 	}
 	c.offer(c.names(in.Pkg), 1, pick(true))
+	for _, o := range in.Twice() {
+		if pick(true)(o) {
+			c.local(o, nil, 0)
+		}
+	}
+	for _, p := range c.others(in.Pkg) {
+		c.offer(c.names(p), 2, func(o *sema.Object) bool { return in.Pkg.Lookup(o.Name) == nil && pick(true)(o) })
+	}
 	if body && !types {
 		c.ownMethods()
 	}

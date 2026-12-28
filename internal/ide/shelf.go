@@ -95,6 +95,7 @@ type maker struct {
 type (
 	namesKey   struct{}
 	cKey       struct{}
+	reachedKey struct{ from *sema.Package }
 	globalsKey struct {
 		p    *sema.Package
 		from string
@@ -130,6 +131,32 @@ func (m maker) cNames(p *sema.Package) *shelf {
 			p.CNames(func(o *sema.Object) { objs = append(objs, o) })
 			return listObjects(objs)
 		}).(*list))
+	}).(*shelf)
+}
+
+// reached returns the shelf of what other modules declare of C, among all those that the package
+// has because of what it imports.
+func (m maker) reached() *shelf {
+	return m.world.Keep(reachedKey{m.from}, func() any {
+		var objs []*sema.Object
+		type name struct {
+			text string
+			typ  bool
+		}
+		seen := map[name]bool{}
+		take := func(o *sema.Object) {
+			if n := (name{o.Name, o.Kind.IsType()}); !seen[n] {
+				seen[n] = true
+				objs = append(objs, o)
+			}
+		}
+		m.from.CNames(take)
+		m.world.Builtin.CNames(take)
+		have := len(objs)
+		for _, p := range m.world.Reach(m.from) {
+			p.CNames(take)
+		}
+		return m.objects(listObjects(objs[have:]))
 	}).(*shelf)
 }
 

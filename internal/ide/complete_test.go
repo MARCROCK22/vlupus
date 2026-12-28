@@ -170,6 +170,8 @@ interface Named {
 		{"fn f(a Animal) {\n\tif a is Cat {\n\t\ta.¦\n\t}\n}", "name, id, legs", ""},
 		{"fn f(a Animal) {\n\tmatch a {\n\t\tCat, Dog { println(a¦) }\n\t}\n}", "a: variable Animal", ""},
 		{"fn f(n Named) {\n\tn.¦\n}", "name: field string, type_name", ""},
+		{"fn f(n Named) {\n\tif n is Cat || n is Dog {\n\t\tn.¦\n\t}\n}", "name: field string", "legs"},
+		{"fn f[T Named](n T) {\n\tn.¦\n}", "name: field string, str", "legs"},
 		{"fn f[T](x T) {\n\tx.¦\n}", "str", "name"},
 		{"fn f[T]() {\n\tprintln(T.¦)\n}", "name: field string, idx: field int, unaliased_typ", "fields"},
 		{"fn f[T]() {\n\t$for field in T.¦ {}\n}", "fields, methods, attributes, variants, values", ""},
@@ -503,6 +505,7 @@ struct Point {
 		{"fn f[T](val T) {\n\t$match T {\n\t\tPoint { val.¦ }\n\t\t$else {}\n\t}\n}", "x: field int", ""},
 		{"fn f[T](val T) {\n\t$if T is Point {\n\t}\n\tval.¦\n}", "str", "x"},
 		{"fn f[T](val T) {\n\t$for f in T.fields {\n\t\t$if f.typ is Point {\n\t\t\tp := val.$(f.name)\n\t\t\tp.¦\n\t\t}\n\t}\n}", "x: field int", ""},
+		{"fn f[T](val T) {\n\t$for f in T.fields {\n\t\t$if f is $map {\n\t\t\tf.¦\n\t\t}\n\t}\n}", "name: field string, attributes", ""},
 		{"fn f() {\n\tname := $d('name', 'a')\n\tname.¦\n}", "len: field int", ""},
 		{"const most = $if other ? {\n\tnot_here()\n} $else {\n\t'a'\n}\n\nfn f() {\n\tmost.¦\n}", "len: field int", ""},
 		{"fn f(list []Point) {\n\tlist.sort_with_compare(|a, b| a.¦)\n}", "x: field int", ""},
@@ -586,6 +589,92 @@ module checks
 	test.check(t, "main_test.v", "")
 	test = offers{"import lib { ¦ }" + lib, "Box, inside", "hidden size"}
 	test.check(t, "main_test.v", "")
+}
+
+// TestOffersForOthers completes in code for another platform or flag, which can use what is
+// declared for them.
+func TestOffersForOthers(t *testing.T) {
+	const rest = `
+
+fn open() {}
+
+$if windows {
+	struct Handle {
+		id int
+	}
+
+	fn (f File) attributes() int {
+		return 0
+	}
+
+	fn open_windows() Handle {
+		return Handle{}
+	}
+}
+
+struct File {}
+-- lib/lib.v --
+module lib
+
+$if fast ? {
+	pub fn quick() {}
+}
+`
+	for _, c := range []offers{
+		{"import lib\n\nfn f(x File) {\n\t$if windows {\n\t\t¦\n\t}\n}" + rest, "open_windows: function fn () Handle, open, Handle: struct, x", ""},
+		{"import lib\n\nfn f(x File) {\n\t$if windows {\n\t}\n\t¦\n}" + rest, "open", "open_windows Handle"},
+		{"import lib\n\nfn f(x File) {\n\t$if windows {\n\t\tx.¦\n\t}\n}" + rest, "attributes: method fn () int", ""},
+		{"import lib\n\nfn f(x File) {\n\tx.¦\n}" + rest, "str", "attributes"},
+		{"import lib\n\nfn f(x File) {\n\t$if windows {\n\t\topen_windows().¦\n\t}\n}" + rest, "id: field int", ""},
+		{"import lib\n\nfn f(x File) {\n\t$if fast ? {\n\t\tlib.¦\n\t}\n}" + rest, "quick: function fn ()", ""},
+		{"import lib\n\nfn f(x File) {\n\tlib.¦\n}" + rest, "", "quick"},
+	} {
+		c.check(t, "main.v", "module main\n\n")
+	}
+}
+
+// TestOffersOfTheFile completes a name that two files declare with the one of the file.
+func TestOffersOfTheFile(t *testing.T) {
+	c := offers{`module lib
+
+fn half(a int) int {
+	return a / 2
+}
+
+fn f() {
+	hal¦
+}
+-- lib/half.amd64.v --
+module lib
+
+fn half(n int) int {
+	return n / 2
+}
+`, "half: function fn (a int) int", ""}
+	c.check(t, "lib/half.v", "")
+}
+
+// TestOffersOfC completes names of C, which any module of the program can declare.
+func TestOffersOfC(t *testing.T) {
+	c := offers{`import lib
+
+fn f() {
+	C.¦
+}
+-- lib/lib.v --
+module lib
+
+import lib.low
+-- lib/low/low.v --
+module low
+
+fn C.load(voidptr) u32
+-- other/other.v --
+module other
+
+fn C.store(voidptr)
+`, "load: function fn (voidptr) u32", "store"}
+	c.check(t, "main.v", "module main\n\n")
 }
 
 // TestOffersInSQL completes the words of a block of SQL.

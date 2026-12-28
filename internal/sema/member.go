@@ -904,7 +904,11 @@ func (w *World) members(pkg *Package, unit *Unit, t Type, done map[*Object]bool)
 				}
 			}
 		case *Basic:
-			declared(pkg, t.Name, nil)
+			pkg.methodsOf(t.Name, func(o *Object) {
+				if m, f := e.member(t, o.Name); f == present { // builtin has some for byteptr too
+					add(m)
+				}
+			})
 			builtin(settle(t).(*Basic).Name)
 		case *Array, *Fixed:
 			recv := "[]" + Format(elemOf(t), pkg)

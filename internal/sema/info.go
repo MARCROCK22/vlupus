@@ -546,6 +546,26 @@ func (im *Import) span() syntax.Span {
 	return syntax.Span{P: im.Decl.Path[0].P, E: im.Decl.Path[len(im.Decl.Path)-1].E}
 }
 
+// Dormant reports whether the code at off, which has path around it, is for another platform or
+// flag than the ones here: it can use what is declared for any of them.
+func (in *Info) Dormant(path []syntax.Node, off int) bool {
+	for _, n := range path {
+		switch x := n.(type) {
+		case *syntax.Match:
+			if x.Comptime {
+				return true
+			}
+		case *syntax.If:
+			for i, b := range x.Branches {
+				if x.Comptime && b.Body != nil && b.Body.Contains(off) && branchTruth(x, i, in.World.Target) != project.Yes {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 // Foreign returns a platform that compiles the code at off, if that of in leaves it out.
 func (in *Info) Foreign(off int) (t project.Target, ok bool) {
 	type branch struct {

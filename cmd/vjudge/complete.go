@@ -371,7 +371,7 @@ func (t *typist) given(n usedName) (kind ide.ItemKind, detail string) {
 		return ide.KindKeyword, "type"
 	case *syntax.ComptimeCall:
 		if p.Name == n.Ident {
-			if len(p.Args) == 0 && n.Name != "dbg" && !strings.HasPrefix(t.in.Unit.File.Src[n.End():], "(") { // $int
+			if len(p.Args) == 0 && n.Name != "dbg" && strings.IndexAny(t.in.Unit.File.Src[n.End():], "(.") != 0 { // $int
 				return ide.KindKeyword, "type"
 			}
 			return ide.KindKeyword, ""
@@ -869,6 +869,19 @@ var kinds = map[sema.Kind]struct {
 	sema.ConstObj: {"constant", ide.KindConstant, ""}, sema.GlobalObj: {"global", ide.KindVariable, ""}, sema.VarObj: {"variable", ide.KindVariable, ""},
 	sema.ParamObj: {"parameter", ide.KindVariable, ""}, sema.FieldObj: {"field", ide.KindField, ""}, sema.EnumValueObj: {"enum value", ide.KindEnumMember, "-"},
 	sema.VariantObj: {"variant", ide.KindEnumMember, "-"}, sema.ModuleObj: {"module", ide.KindModule, "module"}, sema.TypeParamObj: {"type parameter", ide.KindType, "type parameter"},
+	sema.LabelObj: {"label", ide.KindKeyword, "label"},
+}
+
+// canBe reports whether a value of a sum type or an interface can have the type typ.
+func (t *typist) canBe(of *sema.Object, typ sema.Type, depth int) bool {
+	if is := t.in.World.DeclOf(t.in.Pkg, typ); of.Kind == sema.InterfaceObj {
+		return is != nil && t.in.World.Implements(t.in.Pkg, is, of)
+	}
+	name := func(typ sema.Type) string { return strings.TrimLeft(sema.Format(typ, t.in.Pkg), "&") }
+	return depth < 5 && of.Kind == sema.SumObj && slices.ContainsFunc(t.in.World.Variants(of), func(v sema.Type) bool {
+		in := t.in.World.DeclOf(t.in.Pkg, v)
+		return says(name(typ), name(v)) || in != nil && t.canBe(in, typ, depth+1)
+	})
 }
 
 // compare checks that one of the items says what the name is, with its documentation.
@@ -881,6 +894,16 @@ func (t *typist) compare(n usedName, u *sema.Use, found []*ide.Item, stage, what
 		details = []string{format(t.in.World.TypeOf(u.Obj))}
 		if u.Type != nil {
 			details = append(details, format(u.Type))
+		}
+		if of := t.in.World.DeclOf(t.in.Pkg, t.in.World.TypeOf(u.Obj)); of != nil { // a smart cast holds even where V looks at all of the value
+			if sc := t.in.ScopeAt(n.Pos()); sc != nil {
+				sc.Visible(n.Pos(), func(o *sema.Object, typ sema.Type) bool {
+					if o == u.Obj && t.canBe(of, typ, 0) {
+						details = append(details, format(typ))
+					}
+					return true
+				})
+			}
 		}
 	case "-":
 		details = []string{""}
@@ -904,7 +927,7 @@ func (t *typist) compare(n usedName, u *sema.Use, found []*ide.Item, stage, what
 		return
 	}
 	if !slices.ContainsFunc(found, func(it *ide.Item) bool {
-		return it.Kind == k.item && slices.ContainsFunc(details, func(d string) bool { return says(it.Detail, d) })
+		return it.Kind == k.item && slices.ContainsFunc(details, func(d string) bool { return says(it.Detail, d) || says(d, it.Detail) })
 	}) {
 		if !slices.ContainsFunc(details, func(d string) bool { return d != format(nil) }) {
 			why := cmp.Or(t.lost(n.Ident, 0), t.unbuilt(n.Pos()))
