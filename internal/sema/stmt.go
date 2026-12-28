@@ -378,6 +378,9 @@ func (c *checker) define(s *syntax.DefineStmt) {
 // takesHeld reports whether x, of type t, is a struct that an interface holds because of a
 // smart cast: a copy of it is a reference.
 func (c *checker) takesHeld(x syntax.Expr, t Type) bool {
+	if c.casts == 0 {
+		return false
+	}
 	switch bare(x).(type) {
 	case *syntax.Ident, *syntax.Selector:
 		n, ok := c.under(t).(*Named)
@@ -482,9 +485,20 @@ func (c *checker) initial(x syntax.Expr, t Type) Type {
 		if t == None {
 			return nil
 		}
+	case *Named:
+		if sel, ok := x.(*syntax.Selector); ok && c.info != nil {
+			// V takes Color.red for the method called red, if there is one too.
+			if _, ofType := c.info.typeOf(sel.X).(*typeValue); ofType && isEnum(c.w.decl(c.pkg, t)) {
+				if m, ok := c.ownMethod(t, Plain(sel.Sel.Name)); ok {
+					return unbound(m, t)
+				}
+			}
+		}
 	}
 	return t
 }
+
+func isEnum(o *Object) bool { return o != nil && o.Kind == EnumObj }
 
 func (c *checker) mustHandle(x syntax.Expr, t Type) {
 	if r, ok := t.(*Result); ok {

@@ -1,6 +1,17 @@
 package sema
 
-import "testing"
+import (
+	"testing"
+	"unsafe"
+)
+
+// TestObjectSize fails when a field makes all the objects take the next size that Go has for
+// memory, 176. There is one for each name that a project declares.
+func TestObjectSize(t *testing.T) {
+	if n := unsafe.Sizeof(Object{}); n > 160 {
+		t.Errorf("an object takes %d bytes", n)
+	}
+}
 
 func TestOfTypes(t *testing.T) {
 	for cond, want := range map[string]bool{
