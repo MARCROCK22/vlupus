@@ -649,16 +649,16 @@ func (j *implementing) ask(pr *program) {
 		}
 		return ""
 	}
-	body.WriteString("\nstruct VjNone {}\n\ninterface VjSome {\n\tvj_some()\n}\n\nfn vj_control(x &VjNone) { _ = VjSome(x) }\n")
 	var asked []*pair // more than once if there are type parameters
+	var lines [][2]string
 	question := func(p *pair, t, i string) {
 		n := len(asked)
 		asked = append(asked, p)
 		if p.i.isSum() {
-			fmt.Fprintf(&body, "fn vj_a%d(x &%s) { _ = %s(*x) }\nfn vj_b%d(x &%s) %s { return x }\n", n, t, i, n, t, i)
+			lines = append(lines, [2]string{fmt.Sprintf("fn vj_a%d(x &%s) { _ = %s(*x) }", n, t, i), fmt.Sprintf("fn vj_b%d(x &%s) %s { return x }", n, t, i)})
 			return
 		}
-		fmt.Fprintf(&body, "fn vj_a%d(x &%s) { _ = %s(x) }\nfn vj_b%d(mut x %s) { vj_c%d(mut x) } fn vj_c%d(mut x %s) {}\n", n, t, i, n, t, n, n, i)
+		lines = append(lines, [2]string{fmt.Sprintf("fn vj_a%d(x &%s) { _ = %s(x) }", n, t, i), fmt.Sprintf("fn vj_b%d(mut x %s) { vj_c%d(mut x) } fn vj_c%d(mut x %s) {}", n, t, n, n, i)})
 	}
 	for _, p := range pr.pairs {
 		t, ok1 := name(p.t)
@@ -671,7 +671,18 @@ func (j *implementing) ask(pr *program) {
 			j.r.miss(p.why, j.place(p.t.at()), "%s as %s, in %s", p.t.o.Name, p.i.o.Name, j.c.rel(pr.file))
 			continue
 		}
+		if t == i {
+			p.why = "both have the same name in the program"
+			continue
+		}
 		own, all := len(p.t.o.TypeParams()), len(p.t.o.TypeParams())+len(p.i.o.TypeParams())
+		if own == all && own > 0 && p.i.isSum() { // as its declaration says
+			text := p.i.o.Unit.File.Src[p.i.o.Node.Pos():p.i.o.Node.End()]
+			for _, m := range regexp.MustCompile(`\b`+p.t.o.Name+`\[`).FindAllStringIndex(text, -1) {
+				question(p, t+text[m[1]-1:closing(text, m[1]-1)+1], i)
+			}
+			continue
+		}
 		if all == 0 {
 			question(p, t, i)
 			continue
@@ -726,42 +737,59 @@ func (j *implementing) ask(pr *program) {
 		end := f.Unit().File.Module.End()
 		head, src = src[:end]+"\n", src[end:]
 	}
-	src = head + imports.String() + src + "\n"
-	first := strings.Count(src+body.String()[:strings.Index(body.String(), "fn vj_control")], "\n") + 1
-	src += body.String()
+	src = head + imports.String() + src + "\n\nstruct VjNone {}\n\ninterface VjSome {\n\tvj_some()\n}\n\n"
+	first := strings.Count(src, "\n") + 1
 	file := j.v.in(j.c, pr.file)
 	if pr.src == "" {
 		defer os.Remove(file)
 	} else {
 		defer os.WriteFile(file, []byte(pr.src), 0o644)
 	}
-	if err := os.WriteFile(file, []byte(src), 0o644); err != nil {
-		panic(err)
-	}
-	says := j.v.check(pr.target, j.v.in(j.c, pr.what), pr.flags...)
-	pr.asked, pr.took = len(asked), says.took
-	control := false
 	bad := make([][2]string, len(asked))
-	other := ""
-	for _, x := range says.list {
-		if x.Severity != "error" {
-			continue
+	// V may stop at the errors of some declarations, before it gets to what functions do.
+	// Then it is asked again without them.
+	control, why := false, ""
+	for again := true; again && !control; {
+		body.Reset()
+		body.WriteString("fn vj_control(x &VjNone) { _ = VjSome(x) }\n")
+		for n, l := range lines {
+			for k, text := range l {
+				if bad[n][k] == "" {
+					body.WriteString(text)
+				}
+				body.WriteString("\n")
+			}
 		}
-		n := x.Line - first
-		if filepath.Base(x.File) != filepath.Base(file) || n < 0 || n > 2*len(asked) {
-			other = cmp.Or(other, x.Message)
-			continue
+		if err := os.WriteFile(file, []byte(src+body.String()), 0o644); err != nil {
+			panic(err)
 		}
-		if n == 0 {
-			control = true
-			continue
+		says := j.v.check(pr.target, j.v.in(j.c, pr.what), pr.flags...)
+		pr.asked, pr.took = len(asked), pr.took+says.took
+		again = false
+		other := ""
+		for _, x := range says.list {
+			if x.Severity != "error" {
+				continue
+			}
+			n := x.Line - first
+			if filepath.Base(x.File) != filepath.Base(file) || n < 0 || n > 2*len(asked) {
+				other = cmp.Or(other, x.Message)
+				continue
+			}
+			if n == 0 {
+				control = true
+				continue
+			}
+			b := &bad[(n-1)/2][(n-1)%2]
+			again = again || *b == ""
+			if *b == "" || strings.Contains(x.Message, "implement") {
+				*b = x.Message
+			}
 		}
-		if b := &bad[(n-1)/2][(n-1)%2]; *b == "" || strings.Contains(x.Message, "implement") {
-			*b = x.Message
-		}
+		why, _, _ = strings.Cut(cmp.Or(other, strings.TrimSpace(says.loose), "nothing said"), "\n")
 	}
 	if !control {
-		why := "V does not check the program: " + generalize(cmp.Or(other, says.loose, "nothing said"))
+		why = "V does not check the program: " + generalize(why)
 		for _, p := range asked {
 			p.why = why
 		}

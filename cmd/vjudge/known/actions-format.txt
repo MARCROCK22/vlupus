@@ -1,3 +1,6 @@
 # A regular expression of "group<tab>place<tab>detail", a tab, and why it is not a fault of vlupus.
 \tvlib/v/gen/js/tests/js\.v\t	the formatter of V has the path of this test of its own as an exception
-V formats what the server says it cannot\t.*generated.*(only format a file of a generated module once it is saved|invalid expression)	V reads the types of a generated module from the files next to it, and does not know where they are for a text that is not saved
+V formats what the server says it cannot\t(.*V can only format a file of a generated module once it is saved|.*generated.*invalid expression)	V reads the types of a generated module from the files next to it, and does not know where they are for a text that is not saved
+^format, cut: no edits\t.*\tat the end of the text, 	V completes or drops without a word what is not finished, and the server leaves alone a text with mistakes
+^format, flat with .*: no edits\t.*\t(expected `}`|this `{` is never closed)	a word like `struct` or `module` at the very beginning of a line begins a declaration for the server, so that a brace which is still missing spoils only its function
+^format, (flat with|untidy).*: no edits\t.*\texpected a name after `\.`	the name after a dot is on the next line for the server only when it is further indented: otherwise it is the next statement, and the name is still to be written

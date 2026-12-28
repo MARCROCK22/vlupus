@@ -161,7 +161,7 @@ func formats(c *corpus, r *report) error {
 		for at > 0 && !utf8.RuneStart(src[at]) {
 			at--
 		}
-		for what, text := range map[string]string{"as it is": src, "untidy": untidy(src, "\n"), "untidy with \\r\\n": untidy(src, "\r\n"), "cut": src[:at]} {
+		for what, text := range map[string]string{"as it is": src, "untidy": untidy(src, " ", "\n"), "flat with \\r\\n": untidy(src, "", "\r\n"), "cut": src[:at]} {
 			formatOne(c, r, v, tool, cl, path, src, what, text)
 		}
 	})
@@ -226,6 +226,9 @@ func formatOne(c *corpus, r *report, v, tool compiler, cl *client, path, src, wh
 			line := text[strings.LastIndexByte(text[:errs[0].Pos], '\n')+1:]
 			line, _, _ = strings.Cut(line, "\n")
 			why = fmt.Sprintf("%s in %.200q", errs[0].Msg, line)
+			if len(strings.Fields(text[errs[0].End:])) < 2 {
+				why = "at the end of the text, " + why
+			}
 		}
 		r.bad("format, "+what+": no edits", where, "%s", why)
 	default:
@@ -260,13 +263,17 @@ func (v compiler) format(path string) (out, complaint string) {
 	return string(text), ""
 }
 
-// untidy returns a text without its tabs at the beginning of the lines, with spaces at the
-// end of some and letters that take two units in others.
-func untidy(text, end string) string {
+// untidy returns a text with something else for the tabs at the beginning of the lines, with
+// spaces at the end of some and letters that take two units in others.
+func untidy(text, tabs, end string) string {
 	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
 	for i, l := range lines {
-		if l = strings.TrimLeft(l, "\t"); l == "" {
+		switch rest := strings.TrimLeft(l, "\t"); rest {
+		case "":
 			continue
+		case l:
+		default:
+			l = tabs + rest
 		}
 		switch i % 7 {
 		case 2:

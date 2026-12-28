@@ -169,7 +169,7 @@ fn (c Circle) points() []u8 {
 	return []
 }
 
-type Figure = &Mixed | Circle | Square | []Runes | int
+type Figure = &Mixed | Circle | Square | []Runes | int | string
 
 fn main() {}
 `
@@ -193,7 +193,7 @@ fn main() {}
 		"main.v: struct Opa|que":     "",
 		"main.v: struct Mix|ed":      "",
 		"main.v: struct Cir|cle":     "",
-		"main.v: type Fig|ure":       "Circle Mixed Square",
+		"main.v: type Fig|ure":       "Circle Mixed Square string",
 		"main.v: \twr|ite(s string)": "write",
 		"more.v: File) re|ad":        "read read",
 	} {
