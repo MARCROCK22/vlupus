@@ -380,7 +380,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 				continue
 			}
 		}
-		if pt == Voidptr && !variadic && isWritten(a.X) && obj != nil && obj.Pkg != c.w.Builtin { // those of builtin are for maps and lists
+		if pt == Voidptr && !variadic && isWritten(a.X) && obj != nil && obj.Pkg != c.w.Builtin && obj.Pkg.Name != "sync" { // those are for maps, lists and channels
 			c.errorf(a.X, "mismatch", "`"+name+"` expects a pointer, which a value written in the call does not have")
 			continue
 		}

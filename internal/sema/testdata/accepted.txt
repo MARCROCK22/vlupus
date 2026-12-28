@@ -1520,6 +1520,18 @@ fn main() {
 	println([f(), 2])
 	println([f(), none])
 }
+-- error_for_pointer.v --
+struct Failed {
+	Error
+}
+
+fn f() !voidptr {
+	return Failed{}
+}
+
+fn main() {
+	f() or { println(err) }
+}
 -- option_field_known.v --
 struct P {
 mut:
