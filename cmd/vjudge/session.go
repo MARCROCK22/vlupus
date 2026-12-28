@@ -474,6 +474,10 @@ func (s *asker) point(q *asked, word string, list []ide.Location, o *sema.Object
 		if o != nil && o.Kind == sema.ModuleObj {
 			continue
 		}
+		if o != nil && o.Magic { // it, err and the like lead to what brings them
+			s.r.skip("the text where it, err and the like lead, which the judge of names looks at", 1)
+			continue
+		}
 		text := strings.TrimPrefix(src[p:e], "@")
 		if word != "" && text != word {
 			s.r.bad("another name", q.place(s.c), "%s of %s gives %s, which is %q", q.method, word, place(s.c, l.File.Path, l.File.Lines(), p), text)
