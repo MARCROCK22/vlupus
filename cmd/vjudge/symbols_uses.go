@@ -244,12 +244,15 @@ var (
 	inner   = regexp.MustCompile(`@local@\w+`)
 	named   = regexp.MustCompile(`([(,] ?(?:mut )?)(\w+) ([\w\[&?!(.])`)
 	module  = regexp.MustCompile(`\b[a-z_]\w*\.`)
+	unnamed = regexp.MustCompile(`Anon(Struct|Union)_\w+`)
 	simpler = strings.NewReplacer("fn(", "fn (", "!void", "!", "?void", "?", "mut ?&", "mut ?", "byteptr", "&u8", "charptr", "&char")
 )
 
 // plainType writes a type without what V and vlupus only write in another way: the names of
-// the parameters of a function, what returns nothing, and where a local type is.
+// the parameters of a function, what returns nothing, where a local type is, and one that has
+// no name.
 func plainType(t string) string {
+	t = unnamed.ReplaceAllStringFunc(t, func(s string) string { return strings.ToLower(s[len("Anon"):len("AnonUnion")]) })
 	t = named.ReplaceAllStringFunc(simpler.Replace(inner.ReplaceAllString(t, "")), func(s string) string {
 		m := named.FindStringSubmatch(s)
 		if m[2] == "mut" || m[2] == "chan" || m[2] == "thread" || m[2] == "fn" {
@@ -274,6 +277,17 @@ func (j *uses) stands(alias, other string) bool {
 		}
 	}
 	return false
+}
+
+// long reports whether vlupus knows that a variable has the type that V says, and does not
+// show it for its length.
+func (j *uses) long(f *listed, n name, own *regexp.Regexp, want string) bool {
+	h := ide.Hover(j.snap, f.path, n.from)
+	if h == nil {
+		return false
+	}
+	_, t, _ := strings.Cut(h.Code, f.text(n.span)+" ")
+	return len(t) > 60 && plainType(own.ReplaceAllString(t, "")) == want
 }
 
 // hints compares the types next to the variables, which V shows as in a hover.
@@ -310,7 +324,7 @@ func (j *uses) hints(f *listed, hovers map[int]string) {
 		case plain == want:
 			right++
 			continue
-		case ours == "" && len(want) > 60:
+		case ours == "" && j.long(f, n, own, want):
 			j.r.skip("a type of more than 60 letters, which is not shown", 1)
 			continue
 		case ours == "":
