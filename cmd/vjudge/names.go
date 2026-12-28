@@ -28,33 +28,53 @@ func init() {
 		if err != nil {
 			return err
 		}
-		flags, err := flagsOf()
+		lists, err := listsOf(c, r, cache.New(project.Detect("", c.root)))
 		if err != nil {
 			return err
 		}
-		known := declarations(c)
-		folders := map[string][]string{}
-		for _, p := range c.all {
-			dir := filepath.Dir(c.rel(p))
-			folders[dir] = append(folders[dir], filepath.Base(p))
-		}
-		ex := &examples{of: map[string][]string{}}
-		s := cache.New(project.Detect("", c.root))
-		c.each(func(path string) {
-			n := &namesOf{c: c, r: r, s: s, path: path, rel: c.rel(path), f: s.File(path), basic: sema.BasicNames(), known: known, folders: folders, sources: map[string][]string{}, examples: ex}
-			n.target = s.Config.Target.For(filepath.Base(path))
-			n.apart = others(flags[n.rel], n.target)
-			n.list = all[n.rel]
-			n.judge()
-		})
-		return ex.write(os.Getenv("EXAMPLES"))
+		c.each(func(path string) { lists.names(path, all[c.rel(path)]).judge() })
+		return lists.write(os.Getenv("EXAMPLES"))
 	}
 }
 
+// lists has what all the files declare.
+type lists struct {
+	c       *corpus
+	r       *report
+	s       *cache.Snapshot
+	flags   map[string]string     // those that V had for each file
+	known   map[string][]declared // what all the files declare for others
+	folders map[string][]string   // the files of each folder
+	*examples
+}
+
+func listsOf(c *corpus, r *report, s *cache.Snapshot) (*lists, error) {
+	flags, err := flagsOf()
+	l := &lists{c: c, r: r, s: s, flags: flags, known: declarations(c), folders: map[string][]string{}, examples: &examples{of: map[string][]string{}}}
+	for _, p := range c.all {
+		dir := filepath.Dir(c.rel(p))
+		l.folders[dir] = append(l.folders[dir], filepath.Base(p))
+	}
+	return l, err
+}
+
+// names returns what is needed to judge the names of a file, about which V gave those answers.
+func (l *lists) names(path string, list []answer) *namesOf {
+	n := &namesOf{lists: l, path: path, rel: l.c.rel(path), f: l.s.File(path), list: list, asked: map[int]int{}, basic: sema.BasicNames(), sources: map[string][]string{}, quiet: "V is silent"}
+	n.target = l.s.Config.Target.For(filepath.Base(path))
+	n.apart = others(l.flags[n.rel], n.target)
+	n.own = declaredIn(n.f.Unit().File, n.rel)
+	for i, a := range list {
+		n.asked[a.off] = i
+	}
+	if list == nil {
+		n.quiet = "V does not check the file"
+	}
+	return n
+}
+
 type namesOf struct {
-	c         *corpus
-	r         *report
-	s         *cache.Snapshot
+	*lists
 	path      string
 	rel       string // the path from the root of V
 	f         *cache.File
@@ -64,13 +84,10 @@ type namesOf struct {
 	target    project.Target
 	quiet     string                // why V says nothing, when it does not
 	apart     string                // the flags that V had and vlupus does not know of
-	known     map[string][]declared // what all the files declare for others
-	own       map[string][]declared // and this one, with its locals
+	own       map[string][]declared // what the file declares, with its locals
 	deep      int                   // how many types depend on the one that is looked for
-	folders   map[string][]string   // the files of each folder
-	sources   map[string][]string   // and those that V compiles with this one
+	sources   map[string][]string   // the files of each folder that V compiles with this one
 	elsewhere bool                  // something that was looked for is not in those
-	*examples
 }
 
 // examples has some of the places that are not judged, by reason.
@@ -106,14 +123,6 @@ type spot struct {
 }
 
 func (n *namesOf) judge() {
-	n.own = declaredIn(n.f.Unit().File, n.rel)
-	n.asked = map[int]int{}
-	for i, a := range n.list {
-		n.asked[a.off] = i
-	}
-	if n.quiet = "V is silent"; n.list == nil {
-		n.quiet = "V does not check the file"
-	}
 	add := func(sp syntax.Span) { // a name that V was not asked about
 		if _, ok := n.asked[sp.Pos()]; !ok {
 			n.asked[sp.Pos()] = len(n.list)

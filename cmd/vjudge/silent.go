@@ -60,6 +60,8 @@ func (n *namesOf) silent(a answer, ours spot, bad func(string)) {
 		bad("not a declaration of that name, and " + n.quiet)
 	case words != "":
 		n.skip("neither knows the names in "+words, a)
+	case n.magical(path, a.name) != "":
+		n.r.ok("neither says anything: "+n.magical(path, a.name), 1)
 	case foreign(path, a.name) != "":
 		n.r.ok("neither says anything: "+foreign(path, a.name), 1)
 	case len(could) == 0:
@@ -151,6 +153,28 @@ func (n *namesOf) unread(path []syntax.Node, a answer) string {
 var given = map[string]bool{"str": true, "wait": true, "has": true, "all": true, "set": true, "set_all": true, "clear": true,
 	"clear_all": true, "toggle": true, "is_empty": true, "zero": true, "from": true, "from_string": true, "free": true, "clone": true,
 	"type_name": true, "type_idx": true}
+
+// magical tells what gives a member to a value that has no declaration of it.
+func (n *namesOf) magical(path []syntax.Node, name string) string {
+	if len(path) < 2 {
+		return ""
+	}
+	sel, ok := path[len(path)-2].(*syntax.Selector)
+	if !ok || path[len(path)-1] != syntax.Node(sel.Sel) {
+		return ""
+	}
+	if id, ok := sel.X.(*syntax.Ident); ok && len(id.Name) == 1 && unicode.IsUpper(rune(id.Name[0])) && ofTypes[name] {
+		return "what a type parameter has, such as T.name"
+	}
+	if t := n.typeOf(sel.X).text; name == "len" && (strings.HasPrefix(t, "map[") || strings.HasPrefix(t, "chan ")) {
+		return "the length of maps and channels"
+	}
+	return ""
+}
+
+// ofTypes has what the language tells of a type.
+var ofTypes = map[string]bool{"name": true, "idx": true, "typ": true, "unaliased_typ": true, "indirections": true, "key_type": true,
+	"value_type": true, "element_type": true, "pointee_type": true, "payload_type": true}
 
 var provided = regexp.MustCompile(`^@[A-Z_]+$`)
 
