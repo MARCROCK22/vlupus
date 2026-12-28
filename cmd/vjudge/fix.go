@@ -245,9 +245,9 @@ func renewed(f *syntax.File, edits []ide.Edit) (names []string) {
 	return names
 }
 
-// alike reports whether V says the same about a copy of a function with another name. It
+// copyable reports whether V says the same about a copy of a function with another name. It
 // does not look at a generic one that nobody calls.
-func alike(fn *syntax.FnDecl) bool {
+func copyable(fn *syntax.FnDecl) bool {
 	generic := len(fn.TypeParams) > 0
 	if fn.Receiver != nil {
 		syntax.Walk(fn.Receiver.Type, func(n syntax.Node) bool {
@@ -574,7 +574,7 @@ func (j *fixing) repair(x *round) {
 			if len(here) > 0 {
 				t.edits[x.path] = here
 			}
-			if d.fn != nil && len(here) > 0 && len(t.edits) == 1 && inBody(d.fn, here) && alike(d.fn) {
+			if d.fn != nil && len(here) > 0 && len(t.edits) == 1 && inBody(d.fn, here) && copyable(d.fn) {
 				t.fn = d.fn
 			}
 			// Who calls them may have to change too, and could have been taken out of the file.

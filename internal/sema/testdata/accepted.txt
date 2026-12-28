@@ -1136,3 +1136,39 @@ fn main() {
 	grow(mut all[0])
 	println(n.kids.len)
 }
+-- several_fields.v --
+struct Size {
+	width, height int
+}
+
+struct Foo {
+pub mut:
+	a, b Size @[required]
+	pub c int
+}
+
+fn main() {
+	mut f := Foo{
+		a: Size{1, 2}
+		b: Size{
+			width:  1
+			height: 2
+		}
+	}
+	f.b = f.a
+	println(f.b.height + f.c)
+}
+-- if_type.v --
+fn f[T](a T) {
+	$if T is int {
+		println(a)
+	}
+	b := ?int(1)
+	if b != none {
+		println(b)
+	}
+}
+
+fn main() {
+	f(1)
+}

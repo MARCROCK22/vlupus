@@ -19,16 +19,18 @@ type corpus struct {
 	all   []string // every V file under root
 	files []string // those of this part; the files of a folder are in the same one
 
+	shard       string
 	part, parts int // from 1
 }
 
-func open(root, shard string) (*corpus, error) {
-	c := &corpus{root: project.OnDisk(root)}
+// open finds the files with some extensions in the part of root that shard says.
+func open(root, shard string, exts ...string) (*corpus, error) {
+	c := &corpus{root: project.OnDisk(root), shard: shard}
 	if _, err := fmt.Sscanf(shard, "%d/%d", &c.part, &c.parts); err != nil || c.part < 1 || c.part > c.parts {
 		return nil, fmt.Errorf("bad -shard %q", shard)
 	}
 	err := filepath.WalkDir(c.root, func(p string, d fs.DirEntry, err error) error {
-		if ext := filepath.Ext(p); err == nil && !d.IsDir() && (ext == ".v" || ext == ".vsh") {
+		if err == nil && !d.IsDir() && slices.Contains(exts, filepath.Ext(p)) {
 			c.all = append(c.all, p)
 		}
 		return err
