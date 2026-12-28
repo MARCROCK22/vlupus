@@ -2434,6 +2434,7 @@ func (p *parser) anyStmt() Stmt {
 		return d
 	case KwAssert:
 		p.next()
+		let := len(p.loose)
 		a := &Assert{X: p.expr(precLowest)}
 		if p.got(Comma) {
 			a.Msg = p.expr(precLowest)
@@ -2441,9 +2442,7 @@ func (p *parser) anyStmt() Stmt {
 			switch p.k() {
 			case Semi, RBrace, EOF, KwReturn, KwBreak, KwContinue:
 			default:
-				if !p.lineEnds() {
-					p.unexpected("`,`")
-				}
+				p.ended(let, "`,`")
 			}
 		}
 		a.Span = p.span(start)
@@ -2525,7 +2524,7 @@ func (p *parser) exprList() (out []Expr) {
 
 // simpleStmt parses an expression, assignment or definition.
 func (p *parser) simpleStmt(appends bool) Stmt {
-	start, first := p.pos(), p.k()
+	start, first, let := p.pos(), p.k(), len(p.loose)
 	var lhs []Expr
 	for {
 		lhs = append(lhs, p.lhsExpr(appends && len(lhs) == 0))
@@ -2546,8 +2545,8 @@ func (p *parser) simpleStmt(appends bool) Stmt {
 	op := p.k()
 	if !op.IsAssign() || p.nl() {
 		if len(lhs) == 1 {
-			if op == RParen && appends && !p.lineEnds() && !ownStatement(first) {
-				p.unexpected("the end of the statement")
+			if op == RParen && appends && !ownStatement(first) {
+				p.ended(let, "the end of the statement")
 			}
 			return &ExprStmt{stmtNode{p.span(start)}, lhs[0]}
 		}
@@ -2559,8 +2558,8 @@ func (p *parser) simpleStmt(appends bool) Stmt {
 	}
 	p.next()
 	rhs := p.exprList()
-	if p.k().IsAssign() && !p.lineEnds() {
-		p.unexpected("the end of the statement")
+	if p.k().IsAssign() {
+		p.ended(let, "the end of the statement")
 	}
 	if op == Define {
 		if vars, ok := p.bindings(lhs, len(rhs)); ok {
@@ -2568,6 +2567,14 @@ func (p *parser) simpleStmt(appends bool) Stmt {
 		}
 	}
 	return &AssignStmt{stmtNode{p.span(start)}, op, lhs, rhs}
+}
+
+// ended refuses the token at the cursor if it is in the line of a statement that has ended. It is
+// not sure if something else was let go in it, that is how many there were when it began.
+func (p *parser) ended(let int, want string) {
+	if len(p.loose) == let && !p.nl() && endsLine(p.toks[p.i-1].Kind) {
+		p.unexpected(want)
+	}
 }
 
 // ownStatement reports whether what begins with k is a statement of its own for V, which then
