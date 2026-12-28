@@ -65,6 +65,20 @@ fn f() !int { return 1 }
 fn main() {
 	f()
 }
+-- unsafe_fn.v --
+struct P {
+mut:
+	a int
+}
+@[unsafe]
+fn change(p &P) {
+	p.a = 2
+}
+fn main() {
+	p := P{}
+	unsafe { change(&p) }
+	println(p.a)
+}
 -- val_to_ptr_arg.v --
 struct A {}
 fn f(a &A) {}

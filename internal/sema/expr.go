@@ -736,7 +736,7 @@ func (c *checker) postfix(x *syntax.Postfix) Type {
 	t := c.value(x.X, nil)
 	switch x.Op {
 	case syntax.Inc, syntax.Dec:
-		c.mutable(x.X, "change it")
+		c.mutable(x.X, "change it", false)
 		if b, ok := c.under(t).(*Basic); ok && (b == String || b == Bool) {
 			c.errorf(x, "operand", "`"+x.Op.String()+"` needs a number, not `"+c.fmt(t)+"`")
 		}
@@ -1110,7 +1110,7 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 		f = e.fnType(x.Params, x.Ret)
 		ret := c.params(x.Params, x.Ret)
 		old, loops := c.fn, c.loops
-		c.fn, c.loops = &fnInfo{name: "fn", ret: ret, main: old == nil || old.main}, 0
+		c.fn, c.loops = &fnInfo{name: "fn", ret: ret, main: old == nil || old.main, unsafe: old != nil && old.unsafe}, 0
 		if x.Body != nil && !c.apart(x.Body) {
 			c.stmts(x.Body.Stmts)
 			c.missingReturn(syntax.Span{P: int32(x.Pos()), E: int32(x.Pos()) + 2}, x.Body, ret, false)

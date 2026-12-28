@@ -203,7 +203,7 @@ func (c *checker) push(x *syntax.Binary, lt Type, arr *Array) {
 		}
 	}
 	rt := c.value(x.Y, want)
-	c.mutable(x.X, "append to it")
+	c.mutable(x.X, "append to it", false)
 	if inner, isRes := rt.(*Result); isRes && !c.assignable(arr.Elem, rt) {
 		c.mustUnwrap(x.Y, inner)
 		return
@@ -397,7 +397,7 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 		}
 		lts[i] = c.lhs(l)
 		if s.Op != syntax.Define {
-			c.mutable(l, "assign to it")
+			c.mutable(l, "assign to it", false)
 			c.immutableField(l)
 		}
 	}
@@ -712,7 +712,7 @@ func (c *checker) asmOutputs(s syntax.Span) {
 				n++
 			}
 			if n < len(text) && text[n] == ')' {
-				c.mutable(&syntax.Ident{Span: syntax.Span{P: s.P + int32(i) + 1, E: s.P + int32(n)}, Name: text[i+1 : n]}, "assign to it")
+				c.mutable(&syntax.Ident{Span: syntax.Span{P: s.P + int32(i) + 1, E: s.P + int32(n)}, Name: text[i+1 : n]}, "assign to it", false)
 			}
 		}
 	}

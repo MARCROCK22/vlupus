@@ -123,6 +123,8 @@ type fnInfo struct {
 	recv Type // the receiver of a generic method
 	body []syntax.Stmt
 	own  []*syntax.Ident // its type parameters, without those of the receiver
+	// unsafe tells that it is marked so: it can assign to anything.
+	unsafe bool
 }
 
 type checker struct {
@@ -758,7 +760,7 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 		}
 		old := c.fn
 		c.fn = &fnInfo{name: d.Name.Name, ret: ret, main: c.propagates(d.Name.Name), body: d.Body.Stmts,
-			own: d.TypeParams}
+			own: d.TypeParams, unsafe: hasAttr(d.Attrs, c.unit.File.Src, "unsafe")}
 		generic := len(c.tparams) > 0
 		if generic && d.Receiver != nil && d.Receiver.Name != nil {
 			c.fn.recv = c.typ(d.Receiver.Type)

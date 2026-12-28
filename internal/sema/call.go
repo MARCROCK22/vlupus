@@ -21,7 +21,7 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		if elem, ok := overElements(sel, x, deref(c.under(recv))); ok {
 			return c.arrayCall(x, sel, ft, m, elem, want)
 		}
-		if m != nil && m.Mut && m.Obj != nil {
+		if m != nil && m.Mut {
 			c.mutableReceiver(sel.X, m)
 		}
 		if m != nil && m.Obj != nil && m.Obj.Kind == FieldObj && sel.Sel.Name == "str" && len(x.Args) == 0 {
@@ -107,7 +107,9 @@ func (c *checker) mutableReceiver(x syntax.Expr, m *Member) {
 	}
 	switch c.under(c.info.typeOf(x)).(type) {
 	case *Pointer:
-		return
+		if m.Obj != nil { // and not a method of the flags
+			return
+		}
 	case *Array:
 		if !changesArray[m.Name] {
 			if n, ok := c.w.OwnerOf(m.Obj).(*Named); !ok || n.Name == "array" { // and not one such as strings.Builder
@@ -115,7 +117,7 @@ func (c *checker) mutableReceiver(x syntax.Expr, m *Member) {
 			}
 		}
 	}
-	c.mutable(x, "call `"+m.Name+"` on it")
+	c.mutable(x, "call `"+m.Name+"` on it", m.Obj != nil)
 }
 
 // changesArray has the methods of arrays that V refuses to call on an array
@@ -304,7 +306,7 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 			c.errorf(a.X, "mut-argument", "`"+name+"` changes this argument, so it needs a variable passed as `mut`")
 		}
 	} else if id, ok := a.X.(*syntax.Ident); a.Mut && ok { // V does not mind what a field or an element is of
-		c.mutable(id, "pass it as `mut`")
+		c.mutable(id, "pass it as `mut`", true)
 	}
 }
 

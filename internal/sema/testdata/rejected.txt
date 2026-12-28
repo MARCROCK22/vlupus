@@ -53,6 +53,24 @@ fn main() {
 	x = 2.5 // ERROR assignment: expected `int`, not `f64`
 	println(x)
 }
+-- field_immut_ref.v --
+struct P {
+mut:
+	a int
+	l []int
+}
+fn (mut p P) inc() { p.a++ }
+fn main() {
+	p := &P{}
+	p.inc()
+	p.a = 2 // ERROR `p` is immutable: declare it with `mut` to assign to it
+	p.a++ // ERROR `p` is immutable: declare it with `mut` to change it
+	p.l << 1 // ERROR `p` is immutable: declare it with `mut` to append to it
+	unsafe {
+		p.a = 3
+	}
+	println(p.a)
+}
 -- field_immut_var.v --
 struct P {
 mut:
@@ -62,6 +80,19 @@ fn main() {
 	p := P{}
 	p.a = 2 // ERROR `p` is immutable: declare it with `mut` to assign to it
 	println(p.a)
+}
+-- flag_immut.v --
+@[flag]
+enum E {
+	a
+	b
+}
+fn main() {
+	mut e := E.a
+	e.set(.b)
+	f := E.a
+	f.set(.b) // ERROR `f` is immutable: declare it with `mut` to call `set` on it
+	println(e.has(f))
 }
 -- field_not_mut.v --
 struct P {
