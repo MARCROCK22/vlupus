@@ -226,6 +226,9 @@ func formatOne(c *corpus, r *report, v, tool compiler, cl *client, path, src, wh
 			line := text[strings.LastIndexByte(text[:errs[0].Pos], '\n')+1:]
 			line, _, _ = strings.Cut(line, "\n")
 			why = fmt.Sprintf("%s in %.200q", errs[0].Msg, line)
+			if len(strings.Fields(text[errs[0].End:])) < 2 {
+				why = "at the end of the text, " + why
+			}
 		}
 		r.bad("format, "+what+": no edits", where, "%s", why)
 	default:
