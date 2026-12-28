@@ -98,7 +98,8 @@ func (j *typing) judge(in *typesOf, a answer) (what, detail string) {
 		return what + ": it has none", fmt.Sprint(*ours)
 	}
 	followed := strings.HasPrefix(f.Text()[a.off+len(a.name):], ".")
-	module := followed && !strings.HasPrefix(a.hover, a.name+" ") &&
+	about := variable.FindStringSubmatch(a.hover)[1] == a.name // and not what follows
+	module := followed && !about && (a.hover != "" || ours == nil) &&
 		(a.name == f.Unit().Module || slices.ContainsFunc(f.Unit().Imports, func(im sema.Import) bool { return im.Name == a.name }))
 	switch {
 	case a.name == "_":
@@ -107,10 +108,17 @@ func (j *typing) judge(in *typesOf, a answer) (what, detail string) {
 		return none("a module, where V answers about the member that follows")
 	}
 	kind, name := typeShown(a)
+	if as, rest, ok := strings.Cut(name, "."); ok { // V writes the name that the file gives to a module
+		for _, im := range f.Unit().Imports {
+			if im.Name == as {
+				name = im.Path[strings.LastIndexByte(im.Path, '.')+1:] + "." + rest
+			}
+		}
+	}
 	switch {
 	case a.hover == "":
 		return j.byHover(in, a, ours, "", "V shows nothing")
-	case kind == "value" && variable.FindStringSubmatch(a.hover)[1] != a.name:
+	case kind == "value" && !about:
 		return j.byHover(in, a, ours, "", "V answers about another name")
 	case name == "unknown" || name == "void":
 		return j.byHover(in, a, ours, "", "V does not know the type")
@@ -128,6 +136,8 @@ func (j *typing) judge(in *typesOf, a answer) (what, detail string) {
 				want = append(want, j.at(t))
 			}
 		}
+	case parameter.MatchString(name):
+		return "V only says that it is a type parameter", untold
 	case kind == "enum value": // it does not show the module
 		want = j.enumWith(a)
 	case name == "array" || name == "map" || name == "voidptr" && ours != nil && strings.HasPrefix(a.def, "vlib/builtin/"):
@@ -149,6 +159,8 @@ func (j *typing) judge(in *typesOf, a answer) (what, detail string) {
 		return kind + ": as in V", ""
 	case len(want) == 0 && near && strings.HasPrefix(j.text(*ours), last) && last != "":
 		return kind + ": as in V, in a function or without its module", ""
+	case kind == "enum value" && ours != nil && identifier.FindString(j.text(*ours)) == last:
+		return kind + ": as in V, that does not tell the module", ""
 	case variantShown.MatchString(a.hover) && (ours == nil || slices.Contains([]string{variantShown.FindStringSubmatch(a.hover)[1], held.FindStringSubmatch(f.Text()[a.off:])[1]}, identifier.FindString(j.text(*ours)))):
 		return kind + ": the type of a variant with a name, as in V", ""
 	case len(want) == 0 && near && (strings.Contains(name, "AnonStruct") && strings.HasPrefix(j.text(*ours), "struct") || strings.Contains(name, "AnonUnion") && strings.HasPrefix(j.text(*ours), "union")):
@@ -170,7 +182,9 @@ func (j *typing) judge(in *typesOf, a answer) (what, detail string) {
 func (j *typing) byHover(in *typesOf, a answer, ours *spot, v, why string) (what, detail string) {
 	kind, text := in.words(a.off, in.in.UseAt(a.off), ide.Hover(in.s, in.path, a.off))
 	name := ""
-	if text != "" && kind != "module" {
+	if u := in.in.UseAt(a.off); kind == "variant" && u.Obj.Owner != nil {
+		name = u.Obj.Owner.Name // V shows the sum type too, in `Shape@variant@Circle`
+	} else if text != "" && kind != "module" {
 		a := a
 		a.hover = text
 		_, name = typeShown(a)
@@ -180,6 +194,8 @@ func (j *typing) byHover(in *typesOf, a answer, ours *spot, v, why string) (what
 		declared = j.find(name, a.def, j.c.rel(in.path))
 	}
 	switch {
+	case parameter.MatchString(last) && (ours == nil || v == ""):
+		return "the hover shows a type parameter", untold
 	case v != "" && last == lastWord(v) && ours == nil:
 		return "nothing", why
 	case v != "" && last == lastWord(v):
@@ -210,13 +226,6 @@ func (j *typing) text(at spot) string {
 // of the file that declares or names something. There are many modules called main.
 func (j *typing) find(name, def, path string) (out []spot) {
 	all := j.declared[name]
-	if parameter.MatchString(name) { // not one that a test of the same folder declares
-		all = slices.DeleteFunc(slices.Clone(j.declared[name+" of "+filepath.Dir(path)]), func(t typeOf) bool { return j.at(t).path != path })
-		for _, t := range all {
-			out = append(out, j.at(t))
-		}
-		return out
-	}
 	for _, dir := range []string{filepath.Dir(def), filepath.Dir(path)} {
 		if len(all) > 0 && !strings.HasPrefix(name, "main.") {
 			break
