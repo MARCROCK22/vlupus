@@ -1419,6 +1419,10 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 	seen := map[string]bool{}
 	var tested []Type
 	complete := true // every branch was understood
+	if len(x.Branches) == 1 && x.Branches[0].Else && !x.Comptime {
+		at := x.Branches[0].P
+		c.errorf(syntax.Span{P: at, E: at + int32(len("else"))}, "exhaustive", "this match has nothing but an `else`")
+	}
 	for _, b := range x.Branches {
 		if !valued && c.apart(b) {
 			complete = false

@@ -1347,3 +1347,9 @@ fn main() {
 	}
 	_ = users
 }
+-- match_only_else.v --
+fn main() {
+	match 3 {
+		else { println('a') } // ERROR this match has nothing but an `else`
+	}
+}
