@@ -1062,3 +1062,39 @@ fn main() {
 	println(b.len)
 	println(l)
 }
+-- mut_reference.v --
+@[heap]
+struct Aa {
+mut:
+	x int
+}
+
+fn (mut a Aa) set() {
+	a.x = 1
+}
+
+fn new() &Aa {
+	return &Aa{}
+}
+
+fn change(mut a Aa) {
+	a.x = 2
+}
+
+fn change_any[T](mut a T) {
+	println(a)
+}
+
+fn main() {
+	a := new()
+	a.set()
+	a.x = 3 // ERROR `a` is immutable: declare it with `mut` to assign to it
+	a.x++ // ERROR `a` is immutable: declare it with `mut` to change it
+	change(mut a) // ERROR `a` is immutable: declare it with `mut` to pass it as `mut`
+	mut b := new()
+	b.x = 4
+	change(b) // ERROR `change` changes this argument, so pass it as `mut b`
+	change_any(b) // ERROR `change_any` changes this argument, so pass it as `mut b`
+	mut to := []u8{len: 2}
+	copy(to, [u8(1)]) // ERROR `copy` changes this argument, so pass it as `mut to`
+}

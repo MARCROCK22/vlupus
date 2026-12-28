@@ -637,14 +637,7 @@ func (c *checker) mutable(x syntax.Expr, action string) {
 	if c.unchecked() {
 		return
 	}
-	direct := true // the variable itself changes, not what it holds
 	for {
-		if !direct {
-			// What a pointer refers to can change without changing the pointer.
-			if _, ok := c.under(c.info.typeOf(x)).(*Pointer); ok {
-				return
-			}
-		}
 		if len(c.locked) > 0 && slices.Contains(c.locked, path(x)) {
 			return
 		}
@@ -656,10 +649,10 @@ func (c *checker) mutable(x syntax.Expr, action string) {
 			x = t.X
 			continue
 		case *syntax.Index:
-			x, direct = t.X, false
+			x = t.X
 			continue
 		case *syntax.Selector:
-			x, direct = t.X, false
+			x = t.X
 			continue
 		case *syntax.Ident:
 			name := Plain(t.Name)

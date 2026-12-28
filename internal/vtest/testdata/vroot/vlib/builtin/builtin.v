@@ -35,6 +35,10 @@ pub fn print(s string) {
 pub fn eprintln(s string) {
 }
 
+pub fn copy(mut dst []u8, src []u8) int {
+	return 0
+}
+
 @[noreturn]
 pub fn panic(s string) {
 	for {}

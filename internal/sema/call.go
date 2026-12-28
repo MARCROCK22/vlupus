@@ -118,12 +118,22 @@ func (c *checker) mutableReceiver(x syntax.Expr, method string) {
 	if c.info == nil {
 		return
 	}
-	switch c.under(c.info.typeOf(x)).(type) {
-	case *Pointer:
+	if _, ok := c.under(c.info.typeOf(x)).(*Array); ok && !changesArray[method] {
 		return
-	case *Array:
-		if !changesArray[method] {
-			return
+	}
+	for held := x; held != nil; {
+		if _, ok := c.under(c.info.typeOf(held)).(*Pointer); ok {
+			return // a method can change what it refers to, but an assignment cannot
+		}
+		switch t := held.(type) {
+		case *syntax.Paren:
+			held = t.X
+		case *syntax.Index:
+			held = t.X
+		case *syntax.Selector:
+			held = t.X
+		default:
+			held = nil
 		}
 	}
 	c.mutable(x, "call `"+method+"` on it")
@@ -165,9 +175,14 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 			}
 		}
 		if anyArgument[obj.Name] && obj.Pkg.Name == "builtin" {
-			for _, a := range x.Args {
-				if r, ok := c.value(a.X, nil).(*Result); ok {
+			c.argCount(x, f, name, len(x.Args), false)
+			for i, a := range x.Args {
+				t := c.value(a.X, nil)
+				if r, ok := t.(*Result); ok {
 					c.dropped(a.X, r)
+				}
+				if i < len(f.Params) && f.Params[i].Mut && !a.Mut {
+					c.needsMut(a.X, t, name)
 				}
 			}
 			return f.Ret
@@ -322,18 +337,25 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 		c.errorf(a.X, "mismatch", "`"+name+"` expects `"+c.fmt(pt)+"` for "+what+", not `"+c.fmt(settle(at))+"`")
 		return
 	}
-	if p.Mut && !a.Mut && known(p.Type) && known(at) {
-		if _, isPtr := at.(*Pointer); isPtr {
-			return
-		}
-		switch a.X.(type) {
-		case *syntax.Ident, *syntax.Selector, *syntax.Index:
-			c.errorf(a.X, "mut-argument", "`"+name+"` changes this argument, so pass it as `mut "+c.unit.File.Src[a.X.Pos():a.X.End()]+"`")
-		case *syntax.StructLit, *syntax.ArrayLit, *syntax.MapLit, *syntax.Call:
-			c.errorf(a.X, "mut-argument", "`"+name+"` changes this argument, so it needs a variable passed as `mut`")
-		}
+	if p.Mut && !a.Mut {
+		c.needsMut(a.X, at, name)
 	} else if id, ok := a.X.(*syntax.Ident); a.Mut && ok { // V does not mind what a field or an element is of
 		c.mutable(id, "pass it as `mut`")
+	}
+}
+
+// needsMut reports x, that is given without `mut` to a function that changes it.
+func (c *checker) needsMut(x syntax.Expr, t Type, name string) {
+	if !known(t) {
+		return
+	}
+	switch x.(type) {
+	case *syntax.Ident, *syntax.Selector, *syntax.Index:
+		c.errorf(x, "mut-argument", "`"+name+"` changes this argument, so pass it as `mut "+c.unit.File.Src[x.Pos():x.End()]+"`")
+	case *syntax.StructLit, *syntax.ArrayLit, *syntax.MapLit, *syntax.Call:
+		if _, isPtr := t.(*Pointer); !isPtr {
+			c.errorf(x, "mut-argument", "`"+name+"` changes this argument, so it needs a variable passed as `mut`")
+		}
 	}
 }
 
