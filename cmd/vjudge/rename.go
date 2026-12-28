@@ -1,7 +1,6 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"hash/fnv"
@@ -12,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"unicode"
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
 	"github.com/MARCROCK22/vlupus/internal/ide"
@@ -26,60 +26,115 @@ import (
 func init() {
 	tracks["rename"] = func(c *corpus, r *report) error {
 		debug.SetGCPercent(300) // most of what there is stays
-		j := &renames{c: c, r: r, s: cache.New(project.Detect(c.root)), roots: []string{c.root}, all: map[spot]*symbol{}}
+		debug.SetMemoryLimit(10 << 30)
+		j := &renames{c: c, r: r, s: cache.New(project.Detect(c.root)), roots: []string{c.root},
+			all: map[spot]*symbol{}, files: c.all, numbers: map[string]spot{}, own: map[string]bool{}}
+		for i, f := range c.all {
+			j.numbers[f] = spot(i)
+		}
+		for _, f := range c.files {
+			j.own[f] = true
+		}
 		j.s.Index(j.roots, func() bool { return true })
 		c.each(j.file)
 		return j.compile()
 	}
 }
 
-// spot is where a name begins.
-type spot struct {
-	path string
-	at   int32
-}
+// spot is where a name begins: the number of a file and the place in it. There are millions.
+type spot int64
 
-func (a spot) compare(b spot) int { return cmp.Or(strings.Compare(a.path, b.path), int(a.at-b.at)) }
+func (p spot) at() int { return int(int32(p)) }
+
+// spots are in order.
+type spots []spot
+
+func (l spots) has(p spot) bool {
+	_, ok := slices.BinarySearch(l, p)
+	return ok
+}
 
 // symbol is a declaration and what the server says about it.
 type symbol struct {
 	once   sync.Once
 	at     spot
 	obj    *sema.Object
-	name   string         // the new one
-	refs   map[spot]bool  // true for the declarations
-	edits  map[spot]int32 // to where each goes
-	doubts map[spot]int32
+	own    bool   // it is declared in a file of this part
+	name   string // the new one
+	refs   spots
+	defs   spots // those of refs that declare it, which other platforms do elsewhere
+	edits  spots
+	doubts spots // where the server tells to look
 	why    error // it cannot be renamed
 	asked  atomic.Int32
 }
 
 type renames struct {
-	c     *corpus
-	r     *report
-	s     *cache.Snapshot
-	roots []string
-	mu    sync.Mutex
-	all   map[spot]*symbol
+	c       *corpus
+	r       *report
+	s       *cache.Snapshot
+	roots   []string
+	own     map[string]bool // the files of this part
+	mu      sync.Mutex
+	all     map[spot]*symbol
+	files   []string // by number: those of the corpus and then the templates
+	numbers map[string]spot
+}
+
+func (j *renames) spot(path string, off int) spot {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	n, ok := j.numbers[path]
+	if !ok {
+		n = spot(len(j.files))
+		j.numbers[path] = n
+		j.files = append(slices.Clip(j.files), path)
+	}
+	return n<<32 | spot(off)
+}
+
+func (j *renames) spots(list []ide.Location) (out spots) {
+	for _, l := range list {
+		out = append(out, j.spot(l.File.Path, l.Span.Pos()))
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+func (j *renames) path(p spot) string {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.files[p>>32]
 }
 
 func (j *renames) place(p spot) string {
-	return place(j.c, p.path, j.s.File(p.path).Lines(), int(p.at))
+	path := j.path(p)
+	return place(j.c, path, j.s.File(path).Lines(), p.at())
 }
 
-// use returns what is named at a place.
-func (j *renames) use(p spot) *sema.Use { return j.s.Check(p.path).UseAt(int(p.at)) }
+// use returns what is named at a place, nil in code that is not for this platform.
+func (j *renames) use(p spot) *sema.Use { return j.s.Check(j.path(p)).UseAt(p.at()) }
+
+// written returns the name at a place as it is written.
+func (j *renames) written(p spot) string {
+	text := j.s.File(j.path(p)).Text()[p.at():]
+	end := strings.IndexFunc(text[1:], func(c rune) bool { return c != '_' && !unicode.IsLetter(c) && !unicode.IsDigit(c) })
+	if end < 0 {
+		return text
+	}
+	return text[:end+1]
+}
 
 // declared returns what an object stands for, nil if the files do not declare it.
 func (j *renames) declared(o *sema.Object) *symbol {
 	if o == nil || o.Magic || o.Unit == nil || !project.Within(o.Unit.Path, j.c.root) {
 		return nil
 	}
-	at := spot{o.Unit.Path, o.Span.P}
+	at := j.spot(o.Unit.Path, o.Span.Pos())
 	j.mu.Lock()
 	x := j.all[at]
 	if x == nil {
-		x = &symbol{at: at, obj: o}
+		x = &symbol{at: at, obj: o, own: j.own[o.Unit.Path]}
 		j.all[at] = x
 	}
 	j.mu.Unlock()
@@ -89,37 +144,46 @@ func (j *renames) declared(o *sema.Object) *symbol {
 
 // ask renames a declaration and looks for its references.
 func (j *renames) ask(x *symbol) {
-	ctx := context.Background()
-	x.name = j.newName(x.obj, x.at)
-	x.refs, x.edits, x.doubts = map[spot]bool{}, map[spot]int32{}, map[spot]int32{}
-	for _, l := range ide.References(ctx, j.s, j.roots, x.at.path, int(x.at.at)) {
-		x.refs[spot{l.File.Path, l.Span.P}] = l.Def
+	ctx, path, off := context.Background(), x.obj.Unit.Path, x.at.at()
+	x.name = j.newName(x.obj, path, off)
+	var all, defs, edits []ide.Location
+	for _, l := range ide.References(ctx, j.s, j.roots, path, off) {
+		all = append(all, l.Location)
+		if l.Def {
+			defs = append(defs, l.Location)
+		}
 	}
-	done, err := ide.Rename(ctx, j.s, j.roots, x.at.path, int(x.at.at), x.name)
+	x.refs, x.defs = j.spots(all), j.spots(defs)
+	if !x.own && x.obj.Kind != sema.MethodObj && x.obj.Kind != sema.FieldObj {
+		// Only its references change, which the part that declares it makes sure of.
+		if _, _, x.why = ide.Renameable(j.s, j.roots, path, off); x.why == nil {
+			x.edits = x.refs
+		}
+		return
+	}
+	done, err := ide.Rename(ctx, j.s, j.roots, path, off, x.name)
 	if x.why = err; err != nil {
 		return
 	}
 	for f, list := range done.Edits {
 		for _, e := range list {
-			x.edits[spot{f.Path, e.Span.P}] = e.Span.E
+			edits = append(edits, ide.Location{File: f, Span: e.Span})
 		}
 	}
-	for _, l := range done.Doubts {
-		x.doubts[spot{l.File.Path, l.Span.P}] = l.Span.E
-	}
+	x.edits, x.doubts = j.spots(edits), j.spots(done.Doubts)
 }
 
 // newName makes a name that nothing else has, of the kind that V asks for.
-func (j *renames) newName(o *sema.Object, at spot) string {
+func (j *renames) newName(o *sema.Object, path string, off int) string {
 	h := fnv.New64a()
-	fmt.Fprint(h, j.c.rel(at.path), at.at)
+	fmt.Fprint(h, j.c.rel(path), off)
 	id := strconv.FormatUint(h.Sum64()>>12, 36)
 	switch {
 	case o.Kind == sema.TypeParamObj:
-		return j.letter(at)
+		return j.letter(path, off)
 	case o.Kind.IsType() || o.Kind == sema.VariantObj:
 		return "Zq" + id
-	case o.Kind == sema.FnObj && project.IsTest(filepath.Base(at.path)) && strings.HasPrefix(o.Name, "test_"):
+	case o.Kind == sema.FnObj && project.IsTest(filepath.Base(path)) && strings.HasPrefix(o.Name, "test_"):
 		return "test_zq" + id
 	}
 	return "zq" + id
@@ -127,8 +191,8 @@ func (j *renames) newName(o *sema.Object, at spot) string {
 
 // letter returns a capital letter that the file does not use, not the same one for the
 // type parameters that are near each other.
-func (j *renames) letter(at spot) string {
-	src := j.s.File(at.path).Text()
+func (j *renames) letter(path string, off int) string {
+	src := j.s.File(path).Text()
 	var free []string
 	for c := 'A'; c <= 'Z'; c++ {
 		if !cache.Mentions(src, string(c)) {
@@ -139,8 +203,8 @@ func (j *renames) letter(at spot) string {
 		return "Z"
 	}
 	n := 0
-	for u := range j.s.Check(at.path).All() {
-		if u.Def && u.Obj != nil && u.Obj.Kind == sema.TypeParamObj && u.Span.P < at.at {
+	for u := range j.s.Check(path).All() {
+		if u.Def && u.Obj != nil && u.Obj.Kind == sema.TypeParamObj && u.Span.Pos() < off {
 			n++
 		}
 	}
@@ -157,21 +221,21 @@ func (j *renames) file(path string) {
 	}
 	asked := map[*symbol]bool{}
 	for u := range in.All() {
-		at := spot{path, u.Span.P}
 		x := j.declared(u.Obj)
 		if x == nil {
 			continue
 		}
+		at := j.spot(path, u.Span.Pos())
 		// A name may stand for two things, such as the field and the type that it embeds.
 		// The questions are about the first one.
-		if first := in.UseAt(int(at.at)); !u.Obj.Same(first.Obj) {
+		if first := in.UseAt(u.Span.Pos()); !u.Obj.Same(first.Obj) {
 			j.r.skip("second meanings of a name", 1)
 			continue
 		}
 		if u.Def && at == x.at {
 			j.declaration(x)
 		}
-		if _, ok := x.refs[at]; ok {
+		if x.refs.has(at) {
 			j.r.ok("uses that are references of their declaration", 1)
 		} else {
 			j.r.bad("use that is not a reference", j.place(at), "`%s`, declared in %s", x.obj.Name, j.place(x.at))
@@ -186,7 +250,7 @@ func (j *renames) file(path string) {
 	for _, d := range in.Unit.File.Decls {
 		syntax.Walk(d, func(n syntax.Node) bool {
 			if id, ok := n.(*syntax.Ident); ok && id.Name != "" {
-				j.renameable(in, spot{path, id.Span.P})
+				j.renameable(in, path, id.Pos())
 			}
 			return true
 		})
@@ -195,15 +259,12 @@ func (j *renames) file(path string) {
 
 // sameFrom asks for the references from a use.
 func (j *renames) sameFrom(x *symbol, at spot) {
-	list := ide.References(context.Background(), j.s, j.roots, at.path, int(at.at))
-	for _, l := range list {
-		if _, ok := x.refs[spot{l.File.Path, l.Span.P}]; !ok {
-			j.r.bad("reference that only a use has", j.place(at), "`%s`, the one in %s", x.obj.Name, j.place(spot{l.File.Path, l.Span.P}))
-			return
-		}
+	var list []ide.Location
+	for _, l := range ide.References(context.Background(), j.s, j.roots, j.path(at), at.at()) {
+		list = append(list, l.Location)
 	}
-	if len(list) != len(x.refs) {
-		j.r.bad("references that a use does not have", j.place(at), "`%s`: %d of %d", x.obj.Name, len(list), len(x.refs))
+	if got := j.spots(list); !slices.Equal(got, x.refs) {
+		j.r.bad("references that depend on where they are asked", j.place(at), "`%s`: %d, and %d from %s", x.obj.Name, len(got), len(x.refs), j.place(x.at))
 		return
 	}
 	j.r.ok("files that give the references of a declaration", 1)
@@ -211,52 +272,57 @@ func (j *renames) sameFrom(x *symbol, at spot) {
 
 // declaration checks what a rename changes against the references.
 func (j *renames) declaration(x *symbol) {
+	kind := kinds[x.obj.Kind]
 	if x.why != nil {
 		// Nothing has the new name, so what is there cannot be a reason.
 		if i := slices.IndexFunc(reasons, func(why string) bool { return strings.Contains(x.why.Error(), why) }); i >= 0 {
-			j.r.ok("refused "+kinds[x.obj.Kind]+": "+reasons[i], 1)
+			j.r.ok("refused "+kind+": "+reasons[i], 1)
 		} else {
-			j.r.bad("a new name is refused for a "+kinds[x.obj.Kind], j.place(x.at), "`%s`: %v", x.obj.Name, x.why)
+			j.r.bad("a new name is refused for a "+kind, j.place(x.at), "`%s`: %v", x.obj.Name, x.why)
 		}
 		return
 	}
-	for p := range x.refs {
-		if text := j.use(p); x.edits[p] == 0 && text != nil && sema.Plain(text.Span.Text(j.s.File(p.path).Text())) == x.obj.Name {
+	for _, p := range x.refs {
+		if !x.edits.has(p) && sema.Plain(j.written(p)) == x.obj.Name {
 			j.r.bad("reference that a rename forgets", j.place(p), "`%s`, declared in %s", x.obj.Name, j.place(x.at))
 		}
 	}
-	for _, p := range j.also(x) {
-		other := j.declared(j.use(p).Obj)
-		if other == nil {
+	for _, p := range x.edits {
+		if x.refs.has(p) {
+			continue
+		}
+		if u := j.use(p); u == nil || j.declared(u.Obj) == nil {
 			j.r.bad("edit of something else", j.place(p), "`%s`, declared in %s", x.obj.Name, j.place(x.at))
-		} else if other.why != nil || len(other.edits) != len(x.edits) || other.edits[x.at] == 0 {
+		}
+	}
+	for _, p := range j.also(x) {
+		// One that another part declares may not have asked for a rename.
+		if other := j.declared(j.use(p).Obj); other.why != nil || other.own && !slices.Equal(other.edits, x.edits) {
 			j.r.bad("rename that depends on where it is asked", j.place(x.at), "`%s` with %s: %d and %d edits, %v", x.obj.Name, j.place(other.at), len(x.edits), len(other.edits), other.why)
 			return
 		}
 	}
-	j.r.ok("renamed "+kinds[x.obj.Kind], 1)
+	j.r.ok("renamed "+kind, 1)
 }
 
-// also returns the other declarations that change with one, in order.
-func (j *renames) also(x *symbol) (out []spot) {
-	for p := range x.edits {
-		def, known := x.refs[p]
-		if !known {
-			u := j.use(p)
-			def = u != nil && u.Def
+// also returns the other declarations that change with one, but for those that are not for
+// this platform.
+func (j *renames) also(x *symbol) (out spots) {
+	for _, p := range x.edits {
+		if p == x.at || x.refs.has(p) && !x.defs.has(p) {
+			continue
 		}
-		if def && p != x.at {
+		if u := j.use(p); u != nil && u.Def && j.declared(u.Obj) != nil {
 			out = append(out, p)
 		}
 	}
-	slices.SortFunc(out, spot.compare)
 	return out
 }
 
 // renameable checks that what is said before a rename is what the rename does.
-func (j *renames) renameable(in *sema.Info, at spot) {
-	sp, name, err := ide.Renameable(j.s, j.roots, at.path, int(at.at))
-	u := in.UseAt(int(at.at))
+func (j *renames) renameable(in *sema.Info, path string, off int) {
+	sp, name, err := ide.Renameable(j.s, j.roots, path, off)
+	u, at := in.UseAt(off), j.spot(path, off)
 	if u == nil || u.Obj == nil {
 		if err == nil {
 			j.r.bad("unknown name that can be renamed", j.place(at), "%s", name)
@@ -288,5 +354,6 @@ var kinds = map[sema.Kind]string{
 	sema.FnObj: "function", sema.MethodObj: "method", sema.StructObj: "struct", sema.InterfaceObj: "interface",
 	sema.EnumObj: "enum", sema.SumObj: "sum type", sema.AliasObj: "alias", sema.ConstObj: "constant",
 	sema.GlobalObj: "global", sema.VarObj: "variable", sema.ParamObj: "parameter", sema.FieldObj: "field",
-	sema.EnumValueObj: "enum value", sema.VariantObj: "variant", sema.ModuleObj: "import", sema.TypeParamObj: "type parameter",
+	sema.EnumValueObj: "enum value", sema.VariantObj: "variant", sema.ModuleObj: "import",
+	sema.TypeParamObj: "type parameter", sema.LabelObj: "label",
 }

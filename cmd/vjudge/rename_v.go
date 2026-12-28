@@ -62,10 +62,10 @@ func (j *renames) compile() error {
 		if x.name != "" && len(x.name) > 1 {
 			t.named[x.name] = x
 		}
-		for _, list := range []map[spot]int32{x.edits, x.doubts} {
-			for p, to := range list {
-				rel := j.c.rel(p.path)
-				t.changes[rel] = append(t.changes[rel], change{p.at, to, x, x.edits[p] == 0})
+		for i, list := range []spots{x.edits, x.doubts} {
+			for _, p := range list {
+				rel := j.c.rel(j.path(p))
+				t.changes[rel] = append(t.changes[rel], change{int32(p.at()), int32(p.at() + len(j.written(p))), x, i == 1})
 			}
 		}
 	}
@@ -75,7 +75,7 @@ func (j *renames) compile() error {
 		t.changes[rel] = slices.DeleteFunc(list, func(ch change) bool {
 			twice := ch.at < last.to && !ch.doubt && !last.doubt
 			if twice {
-				j.r.bad("name that two renames change", j.place(spot{filepath.Join(j.c.root, rel), ch.at}), "`%s` and `%s`", last.x.obj.Name, ch.x.obj.Name)
+				j.r.bad("name that two renames change", j.place(j.spot(filepath.Join(j.c.root, rel), int(ch.at))), "`%s` and `%s`", last.x.obj.Name, ch.x.obj.Name)
 			}
 			last = ch
 			return twice
@@ -132,14 +132,14 @@ func (j *renames) leaders() []*symbol {
 			return
 		}
 		lead[i] = x
-		if also := j.also(x); len(also) > 0 && also[0].compare(x.at) < 0 {
+		if also := j.also(x); len(also) > 0 && also[0] < x.at {
 			if first := j.declared(j.use(also[0]).Obj); first != nil && first.why == nil {
 				lead[i] = first
 			}
 		}
 	})
 	lead = slices.DeleteFunc(lead, func(x *symbol) bool { return x == nil })
-	slices.SortFunc(lead, func(a, b *symbol) int { return a.at.compare(b.at) })
+	slices.SortFunc(lead, func(a, b *symbol) int { return int(a.at - b.at) })
 	return slices.Compact(lead)
 }
 
@@ -175,8 +175,8 @@ func (t *tree) learn() error {
 	files := map[string]bool{}
 	for _, x := range news {
 		t.left[x] = true
-		for p := range x.edits {
-			files[t.c.rel(p.path)] = true
+		for _, p := range x.edits {
+			files[t.c.rel(t.path(p))] = true
 		}
 	}
 	return t.set(slices.Collect(maps.Keys(files)), t.sound)
