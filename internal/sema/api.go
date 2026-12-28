@@ -336,6 +336,43 @@ func (w *World) Twins(o *Object) []*Object {
 	return out
 }
 
+// SameParams returns the type parameters that go with o: that of a sum type and those of its
+// methods. V does not find a method that has another name for it.
+func (p *Package) SameParams(o *Object) (out []*Object) {
+	name, at := "", -1
+	index := func(ids []*syntax.Ident) int {
+		return slices.IndexFunc(ids, func(id *syntax.Ident) bool { return id != nil && id.Span == o.Span })
+	}
+	for _, d := range o.Unit.decls {
+		switch d := d.stmt.(type) {
+		case *syntax.TypeDecl:
+			if i := index(d.TypeParams); i >= 0 {
+				name, at = d.Name.Name, i
+			}
+		case *syntax.FnDecl:
+			if i := index(receiverIdents(d)); i >= 0 {
+				name, at = receiverName(d.Receiver.Type, o.Unit.File.Src), i
+			}
+		}
+	}
+	sum := p.Lookup(name)
+	if sum == nil || sum.Kind != SumObj {
+		return nil
+	}
+	add := func(u *Unit, ids []*syntax.Ident) {
+		if at < len(ids) && ids[at] != nil && ids[at].Name == o.Name {
+			out = append(out, &Object{Kind: TypeParamObj, Name: o.Name, Unit: u, Span: ids[at].Span, Node: ids[at]})
+		}
+	}
+	add(sum.Unit, sum.Node.(*syntax.TypeDecl).TypeParams)
+	for ; p != nil; p = p.Base {
+		for _, m := range p.byRecv[name] {
+			add(m.Unit, receiverIdents(m.Node.(*syntax.FnDecl)))
+		}
+	}
+	return out
+}
+
 // alike returns the types that an alias stands for in some files where it is the one called
 // name in others, those for another platform. The rest of the module uses the members that
 // they all have.

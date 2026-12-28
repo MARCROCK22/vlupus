@@ -685,6 +685,18 @@ fn f(k Kind) int {
 	}
 }
 `, "item", "main.v:2: struct List { item int }\nmain.v:3: struct Maybe { item int }\nmain.v:7: \t\tList, Maybe { k.item }"},
+		{"type parameter of a sum type and of its methods", `
+-- tree/tree.v --
+module tree
+struct Empty {}
+struct Node[T] { value T }
+pub type Tree[T] = Empty | Node[T]
+fn one[T](t Tree[T]) bool { return t is Empty }
+-- tree/size.v --
+module tree
+pub fn (t Tree[T|]) size[T]() int { return if t is Node[T] { 1 } else { 0 } }
+fn (n Node[T]) get() T { return n.value }
+`, "V", "size.v:2: pub fn (t Tree[V]) size[V]() int { return if t is Node[V] { 1 } else { 0 } }\ntree.v:4: pub type Tree[V] = Empty | Node[V]"},
 		{"type parameter with the name of C", `
 -- main.v --
 struct Box[T] { value T }

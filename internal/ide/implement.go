@@ -168,8 +168,9 @@ func shared(ctx context.Context, s *cache.Snapshot, roots, files []string, name 
 }
 
 // family returns objs with what must keep the same name: what other platforms have in
-// their place, and the members that let types implement the interfaces they do. With
-// sums, also the fields that are read through a sum type.
+// their place, the members that let types implement the interfaces they do, and the type
+// parameters of a sum type in its methods. With sums, also the fields that are read through
+// a sum type.
 func family(ctx context.Context, s *cache.Snapshot, roots []string, objs []*sema.Object, sums bool) []*sema.Object {
 	known := map[string][]link{} // by module: each takes part in other programs
 	out := slices.Clone(objs)
@@ -182,6 +183,13 @@ func family(ctx context.Context, s *cache.Snapshot, roots []string, objs []*sema
 		x := out[i]
 		for _, twin := range withTwins(s, x) {
 			add(twin)
+		}
+		if x.Kind == sema.TypeParamObj {
+			if _, p, _ := s.PackageOf(x.Unit.Path); p != nil {
+				for _, o := range p.SameParams(x) {
+					add(o)
+				}
+			}
 		}
 		if x.Kind != sema.MethodObj && x.Kind != sema.FieldObj || i > 0 && !inside(roots, x.Unit.Path) {
 			continue
@@ -209,6 +217,9 @@ func family(ctx context.Context, s *cache.Snapshot, roots []string, objs []*sema
 func ownerName(o *sema.Object) string {
 	if o.Owner != nil {
 		return o.Pkg.Name + "." + o.Owner.Name
+	}
+	if o.Pkg == nil {
+		return o.Unit.Module
 	}
 	return o.Pkg.Name
 }

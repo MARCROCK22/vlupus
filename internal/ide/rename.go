@@ -168,7 +168,11 @@ func (r *renamer) rename(objs []*sema.Object, sums bool) (*Renaming, error) {
 		return nil, err
 	}
 	for _, o := range all {
-		if err := v.conflict(o, r.name); err != nil {
+		in := v
+		if isLocal(o) && o.Unit.Path != r.path {
+			in = open(r.s, o.Unit.Path)
+		}
+		if err := in.conflict(o, r.name); err != nil {
 			return nil, err
 		}
 		asC = append(asC, inC(r.s, o)...)
@@ -208,7 +212,7 @@ func (r *renamer) rename(objs []*sema.Object, sums bool) (*Renaming, error) {
 	}
 	after, shifts := apply(r.s, out.Edits)
 	var within syntax.Span // of a local, whose name nobody has out of its function
-	if isLocal(all[0]) && all[0].Kind != sema.ModuleObj {
+	if len(all) == 1 && isLocal(all[0]) && all[0].Kind != sema.ModuleObj {
 		within = v.function(all[0].Span.Pos())
 	}
 	if err := r.verify(old, slices.Compact(affected), after, shifts, within, doubts); err != nil {

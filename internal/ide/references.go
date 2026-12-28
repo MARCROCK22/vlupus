@@ -28,6 +28,9 @@ var Many = 200
 // candidates lists the files that may name o, among those with one of some words.
 func candidates(ctx context.Context, s *cache.Snapshot, roots []string, path string, o *sema.Object, words ...string) []string {
 	if isLocal(o) {
+		if o.Unit != nil {
+			path = o.Unit.Path
+		}
 		return []string{path}
 	}
 	own := []string{path} // and those of its module
