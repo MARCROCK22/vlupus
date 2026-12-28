@@ -677,7 +677,7 @@ func (w *World) decl(from *Package, n *Named) *Object {
 	if p == nil {
 		return nil
 	}
-	if n.Mod == "C" || n.Mod == "JS" {
+	if n.foreign() {
 		if o := p.lookupC(n.Name); o != nil && o.Kind != FnObj {
 			return o
 		}
@@ -789,7 +789,7 @@ func (w *World) Under(from *Package, t Type) Type {
 		}
 		o := w.decl(from, n)
 		if o == nil {
-			if n.Mod == "C" || n.Mod == "JS" {
+			if n.foreign() {
 				return t
 			}
 			return nil

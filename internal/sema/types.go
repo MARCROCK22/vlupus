@@ -270,7 +270,7 @@ func identical(a, b Type) bool {
 		return true
 	case *Named:
 		b, ok := b.(*Named)
-		if !ok || a.Name != b.Name || a.local != b.local || !samePackage(a.Pkg, b.Pkg) {
+		if !ok || a.Name != b.Name || a.local != b.local || a.foreign() != b.foreign() || !a.foreign() && !samePackage(a.Pkg, b.Pkg) {
 			return false
 		}
 		return len(a.Args) != len(b.Args) || identicalAll(a.Args, b.Args)
@@ -316,6 +316,9 @@ func identical(a, b Type) bool {
 	_, generic := b.(*TypeParam)
 	return generic
 }
+
+// foreign reports whether the type is of C or JS, where modules do not count.
+func (n *Named) foreign() bool { return n.Mod == "C" || n.Mod == "JS" }
 
 // samePackage reports whether two keys stand for the same module: a program or
 // test, whose key is a file, is one with the module it is in.

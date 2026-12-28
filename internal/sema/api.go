@@ -121,13 +121,6 @@ func Strip(t Type) Type {
 // Settled gives a literal the type it has without a context: int for 1.
 func Settled(t Type) Type { return settle(t) }
 
-// Implements reports whether type t, seen from pkg, can be used as the interface
-// iface.
-func (w *World) Implements(pkg *Package, t, iface *Object) bool {
-	c := (&env{w: w, pkg: pkg, unit: t.Unit}).quiet()
-	return c.implements(named(iface, nil), iface, named(t, nil))
-}
-
 // Clashes reports whether the local o, if it were called name, would redefine a
 // variable or be redefined by one.
 func (in *Info) Clashes(o *Object, name string) bool {
@@ -252,6 +245,18 @@ func (p *Package) Types(f func(*Object)) {
 			f(o)
 		}
 	}
+}
+
+// Receivers returns the types that have a method called name written in u.
+func (p *Package) Receivers(u *Unit, name string) (types []*Object) {
+	for _, d := range u.decls {
+		if f, ok := d.stmt.(*syntax.FnDecl); ok && f.Receiver != nil && f.Name != nil && Plain(f.Name.Name) == name {
+			if o := p.Lookup(receiverName(f.Receiver.Type, u.File.Src)); o != nil && o.Kind.IsType() {
+				types = append(types, o)
+			}
+		}
+	}
+	return types
 }
 
 // OwnerOf returns the type that a field, enum value or method belongs to.

@@ -19,8 +19,16 @@ type typeIn struct {
 
 func (t typeIn) isInterface() bool { return t.obj.Kind == sema.InterfaceObj }
 
-// typesOf lists the types declared in some files.
-func typesOf(ctx context.Context, s *cache.Snapshot, files []string) []typeIn {
+// implements reports whether t implements the interface i. It has to have some of what i
+// asks for: V gives every type an `str`.
+func (t typeIn) implements(i typeIn) bool {
+	return slices.ContainsFunc(i.w.Demands(i.pkg, i.obj), func(m sema.Member) bool { return t.w.Gives(t.pkg, t.obj, m.Obj) != nil }) &&
+		t.w.Implements(t.pkg, t.obj, i.obj)
+}
+
+// typesOf lists the types declared in some files, and those that have a method called
+// name there.
+func typesOf(ctx context.Context, s *cache.Snapshot, files []string, name string) []typeIn {
 	found := make([][]typeIn, len(files))
 	cache.Parallel(len(files), func(i int) {
 		if ctx.Err() != nil {
@@ -35,6 +43,11 @@ func typesOf(ctx context.Context, s *cache.Snapshot, files []string) []typeIn {
 				found[i] = append(found[i], typeIn{w, p, o})
 			}
 		})
+		for _, o := range p.Receivers(u, name) {
+			if o.Unit != u {
+				found[i] = append(found[i], typeIn{w, p, o})
+			}
+		}
 	})
 	return slices.Concat(found...)
 }
@@ -46,7 +59,12 @@ func foreignInterfaces(s *cache.Snapshot, roots, files []string) []typeIn {
 	w := s.World(s.Config.Target)
 	type key struct{ dir, path string }
 	seen := map[key]bool{}
-	pkgs := map[*sema.Package]bool{w.Builtin: true}
+	pkgs := map[*sema.Package]bool{}
+	for _, p := range always(s) {
+		if !inside(roots, p.Dir) {
+			pkgs[p] = true
+		}
+	}
 	for _, path := range files {
 		for _, im := range s.Imports(path) {
 			if k := (key{filepath.Dir(path), im}); !seen[k] {
@@ -85,7 +103,7 @@ func having(ctx context.Context, s *cache.Snapshot, roots, files []string, name 
 	for words := []string{name}; len(words) > 0; {
 		next := containing(ctx, s, roots, slices.DeleteFunc(slices.Clone(files), func(f string) bool { return done[f] }), words...)
 		words = nil
-		for _, t := range typesOf(ctx, s, next) {
+		for _, t := range typesOf(ctx, s, next, name) {
 			if t.w.MemberOf(t.pkg, t.obj, name) != nil {
 				out = append(out, t)
 				words = append(words, t.obj.Name) // something may embed it
@@ -123,8 +141,11 @@ func links(ctx context.Context, s *cache.Snapshot, roots, files []string, name s
 			continue
 		}
 		for _, t := range types {
-			if ctx.Err() == nil && !t.obj.Same(i.obj) && t.w.Implements(t.pkg, t.obj, i.obj) {
-				out = append(out, link{m, t.w.MemberOf(t.pkg, t.obj, name)})
+			if ctx.Err() != nil || t.obj.Same(i.obj) {
+				continue
+			}
+			if x := t.w.Gives(t.pkg, t.obj, m); x != nil && t.w.Implements(t.pkg, t.obj, i.obj) {
+				out = append(out, link{m, x})
 			}
 		}
 	}
@@ -213,20 +234,24 @@ func Implementations(ctx context.Context, s *cache.Snapshot, roots []string, pat
 			}
 		}
 	case o.Kind == sema.InterfaceObj:
-		members := v.in.World.MembersOf(o)
+		i := typeIn{v.in.World, o.Pkg, o}
+		members := i.w.Demands(i.pkg, i.obj)
 		if len(members) == 0 {
 			return nil
 		}
-		for _, t := range having(ctx, s, roots, related(s, roots, o), members[0].Name) {
-			if !t.isInterface() && t.w.Implements(t.pkg, t.obj, o) {
+		// One that is not `str`, which V gives to types that do not write it.
+		name := members[max(0, slices.IndexFunc(members, func(m sema.Member) bool { return m.Name != "str" }))].Name
+		for _, t := range having(ctx, s, roots, related(s, roots, o), name) {
+			if !t.isInterface() && t.implements(i) {
 				found = append(found, t.obj)
 			}
 		}
 	case o.Kind.IsType():
 		files := related(s, roots, o)
 		w, pkg, _ := s.PackageOf(o.Unit.Path)
-		for _, i := range append(foreignInterfaces(s, roots, files), typesOf(ctx, s, containing(ctx, s, roots, files, "interface"))...) {
-			if i.isInterface() && len(i.w.MembersOf(i.obj)) > 0 && w.Implements(pkg, o, i.obj) {
+		t := typeIn{w, pkg, o}
+		for _, i := range append(foreignInterfaces(s, roots, files), typesOf(ctx, s, containing(ctx, s, roots, files, "interface"), "")...) {
+			if i.isInterface() && t.implements(i) {
 				found = append(found, i.obj)
 			}
 		}

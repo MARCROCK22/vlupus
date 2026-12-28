@@ -460,6 +460,7 @@ type (
 		Pub        bool
 		Lang       string
 		Comptime   bool // runs while compiling
+		Mut        bool // of an interface, after `mut:`
 		Receiver   *Param
 		Static     *Ident // T of `fn T.name()`
 		Name       *Ident // the operator itself for an overload

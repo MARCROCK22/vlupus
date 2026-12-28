@@ -14,6 +14,25 @@ func everywhere(s *cache.Snapshot, o *sema.Object) bool {
 	return o.Pkg == nil || b != nil && o.Pkg.Dir == b.Dir
 }
 
+// always lists the modules that every program has: builtin and all that it uses.
+func always(s *cache.Snapshot) (pkgs []*sema.Package) {
+	w := s.World(s.Config.Target)
+	for todo := []*sema.Package{w.Builtin}; len(todo) > 0; {
+		p := todo[0]
+		todo = todo[1:]
+		if p == nil || slices.Contains(pkgs, p) {
+			continue
+		}
+		pkgs = append(pkgs, p)
+		for _, u := range p.Units {
+			for _, im := range u.Imports {
+				todo = append(todo, w.Package(w.Resolve(u, im.Path)))
+			}
+		}
+	}
+	return pkgs
+}
+
 // seeing keeps the files that can come across what o declares. The others are of
 // programs without its module.
 func seeing(s *cache.Snapshot, files []string, o *sema.Object) []string {
@@ -33,11 +52,25 @@ func related(s *cache.Snapshot, roots []string, o *sema.Object) []string {
 	if everywhere(s, o) {
 		return files
 	}
-	if cache.IsSource(o.Pkg.Key) {
-		files = s.Parts(files, o.Pkg.Key)
-	} else {
-		files = s.Programs(files, o.Pkg.Dir)
+	keep := map[string]bool{}
+	for _, p := range always(s) {
+		if p.Dir == o.Pkg.Dir {
+			return files
+		}
+		for _, u := range p.Units {
+			keep[u.Path] = true
+		}
 	}
+	var own []string
+	if cache.IsSource(o.Pkg.Key) {
+		own = s.Parts(files, o.Pkg.Key)
+	} else {
+		own = s.Programs(files, o.Pkg.Dir)
+	}
+	for _, f := range own {
+		keep[f] = true
+	}
+	files = slices.DeleteFunc(files, func(f string) bool { return !keep[f] })
 	if o.Unit != nil && !slices.Contains(files, o.Unit.Path) {
 		files = append(files, o.Unit.Path)
 	}

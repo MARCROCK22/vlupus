@@ -242,7 +242,7 @@ func (c *checker) assignableDepth(to, from Type, depth int) bool {
 		return true
 	}
 	if n, ok := tu.(*Named); ok {
-		if n.Mod == "C" || n.Mod == "JS" {
+		if n.foreign() {
 			return true
 		}
 		o := c.w.decl(c.pkg, n)
@@ -267,7 +267,7 @@ func (c *checker) assignableDepth(to, from Type, depth int) bool {
 			return o.HasAttr("flag") && isNumber(fu)
 		}
 	}
-	if n, ok := fu.(*Named); ok && (n.Mod == "C" || n.Mod == "JS") {
+	if n, ok := fu.(*Named); ok && n.foreign() {
 		return true
 	}
 	if f, ok := fu.(*Pointer); ok { // V reads through a pointer by itself
