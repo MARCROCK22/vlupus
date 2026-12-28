@@ -498,7 +498,7 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 		if from, ok := x.X.(*syntax.Call); ok && !isCast(from) {
 			c.unhandled(from, xt)
 		} else if isOption(xt) && (call || name != "ok" && name != "value") {
-			c.unopened(x, xt)
+			c.closed(x, xt)
 		}
 		// Keep resolving, so completion and definition work before the `or`.
 		c.mute++
@@ -573,9 +573,9 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 	return nil, nil
 }
 
-// unopened reports that x reads a member of a variable that is an option, or of a field of
+// closed reports that x reads a member of a variable that is an option, or of a field of
 // it, if nothing before could have told V that it has a value: a comparison with none or nil.
-func (c *checker) unopened(x *syntax.Selector, t Type) {
+func (c *checker) closed(x *syntax.Selector, t Type) {
 	base := x.X
 	for {
 		s, ok := base.(*syntax.Selector)
