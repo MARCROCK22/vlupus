@@ -817,7 +817,7 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 			if b.Cond != nil {
 				c.narrow(c.casting(b.Cond, true), b.Cond.End())
 			}
-			if live == project.No {
+			if live == project.No || valued && live == project.Maybe && branchTruth(x, i, c.w.Target.Usual()) == project.No {
 				join2 := typed
 				old := result
 				join(b.Body)
@@ -858,6 +858,9 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 	}
 	if !valued {
 		return Void
+	}
+	if typed {
+		c.diverged = false
 	}
 	return result
 }
@@ -907,8 +910,23 @@ func (c *checker) merge(a, b Type) Type {
 		return a
 	case a == IntLit && isNumber(b), a == None, a == Nil:
 		return b
-	case b == IntLit && isNumber(a), b == None, b == Nil:
+	case b == IntLit && isNumber(a), b == None, b == Nil, identical(c.under(a), c.under(b)):
 		return a
+	}
+	if t, ok := a.(*Tuple); ok {
+		if u, ok := b.(*Tuple); ok && len(t.Elems) == len(u.Elems) {
+			out := &Tuple{make([]Type, len(t.Elems))}
+			for i := range t.Elems {
+				out.Elems[i] = c.merge(t.Elems[i], u.Elems[i])
+			}
+			return out
+		}
+	}
+	if _, fails := a.(*Result); fails && c.isError(b) {
+		return a
+	}
+	if _, fails := b.(*Result); fails && c.isError(a) {
+		return b
 	}
 	return nil
 }
@@ -1106,6 +1124,9 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 	}
 	if !valued {
 		return Void
+	}
+	if typed {
+		c.diverged = false
 	}
 	return result
 }

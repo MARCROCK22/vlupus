@@ -504,7 +504,7 @@ func (e *env) arrayMember(t Type, name string) (Member, found) {
 		if r.Name == "array" {
 			f.Ret = &Array{elem}
 			if _, isFixed := t.(*Fixed); isFixed && (name == "reverse" || name == "sorted" || name == "sorted_with_compare" || name == "clone") {
-				f.Ret = nil
+				f.Ret = &Fixed{elem, -1} // or an array
 			}
 		}
 	}

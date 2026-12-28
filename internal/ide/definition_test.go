@@ -482,6 +482,53 @@ fn show(pet Pet, mut other Pet) {
 	println(other./*>n*/name)
 }
 `,
+	"values of several branches": `
+struct Dog {
+	/*n*/name string
+}
+
+type Pet = Dog
+
+struct Failure {
+	/*r*/reason string
+}
+
+fn (f Failure) msg() string { return f.reason }
+
+fn (f Failure) code() int { return 1 }
+
+fn both() (int, !Dog) { return 1, Dog{} }
+
+fn find() ?Dog { return Dog{} }
+
+fn show(n int, dog Dog, pet Pet) {
+	_, a := match n {
+		1 { both() }
+		else { 2, error('') }
+	}
+	if x := a {
+		println(x./*>n*/name)
+	}
+	b := if n == 1 { dog } else { pet }
+	println(b./*>n*/name)
+	c := if n == 1 { find() or { panic('') } } else { find() or { panic('') } }
+	println(c./*>n*/name)
+}
+`,
+	"elements of a fixed array": `
+struct Cell {
+	/*v*/value int
+}
+
+type Cells = [2]Cell
+
+fn main() {
+	cells := &Cells{}
+	println(cells[0]./*>v*/value)
+	list := [Cell{1}, Cell{2}]!
+	println(list.map(it).reverse()[0]./*>v*/value)
+}
+`,
 	"a constant for a flag": `
 $if some_flag ? {
 	struct Box {
@@ -491,6 +538,66 @@ $if some_flag ? {
 	const box = Box{}
 
 	fn size() int { return box./*>n*/n }
+}
+`,
+	"values that depend on a flag": `
+struct Box {
+	/*n*/n int
+}
+
+const box = $if some_flag ? { 1 } $else { Box{} }
+
+fn main() {
+	println(box./*>n*/n)
+}
+`,
+	"fields of a known type": `
+struct Box {
+	/*n*/n int
+}
+
+struct Pair {
+	box Box
+}
+
+fn main() {
+	pair := Pair{}
+	$for field in Pair.fields {
+		$if field.typ is Box {
+			println(pair.$(field.name)./*>n*/n)
+		}
+	}
+}
+`,
+	"zero values": `
+struct Box {
+	/*n*/n int
+}
+
+fn main() {
+	println($zero(Box)./*>n*/n)
+	println($new(Box)./*>n*/n)
+}
+`,
+	"what a parameter refers to": `
+struct Box {
+	/*n*/n int
+}
+
+fn set(mut list []Box) {
+	mut copy := unsafe { *list }
+	println(copy[0]./*>n*/n)
+}
+`,
+	"a type that names a parameter": `
+struct Box {
+	/*n*/n int
+}
+
+fn main() {
+	x := 1
+	f := fn (x Box) typeof(x) { return x }
+	println(f(Box{})./*>n*/n + x)
 }
 `,
 	"the error of the last guard": `
@@ -609,6 +716,9 @@ func TestDefinitionElsewhere(t *testing.T) {
 		{"a type of C that an imported module imports", "-- a/a.v --\nmodule a\n\nimport b\n\npub fn f() { b.f() }\n-- b/b.v --\nmodule b\n\npub struct C.thing {}\n\npub fn f() {}\n-- main.v --\nimport a\n\nfn f(x &C./*>*/thing) { a.f() }\n", "b.v", "pub struct C.thing {}"},
 		{"a function of C that an imported module imports", "-- a/a.v --\nmodule a\n\nimport b\n\npub fn f() { b.f() }\n-- b/b.v --\nmodule b\n\nfn C.thing() int\n\npub fn f() {}\n-- main.v --\nimport a\n\nfn f() int {\n\ta.f()\n\treturn C./*>*/thing()\n}\n", "b.v", "fn C.thing() int"},
 		{"replaced for C", "-- a.v --\nfn size() int { return 1 }\n-- b.c.v --\nfn size() int { return 2 }\n-- main.v --\nfn main() {\n\tprintln(/*>*/size())\n}\n", "b.c.v", "fn size() int { return 2 }"},
+		{"the length of a list", "-- main.v --\nfn f() []int {\n\treturn []int{/*>*/len: 3}\n}\n", "array.v", "len  int // length of the array in elements."},
+		{"the text of what is not known", "-- main.v --\nfn f[T](x T) int {\n\treturn x.str()./*>*/len\n}\n", "string.v", "len int"},
+		{"a text and something not known", "-- main.v --\nfn f[T](x T) int {\n\treturn ('a' + x.name)./*>*/len\n}\n", "string.v", "len int"},
 		{"a method of byteptr", "-- main.v --\nfn f(p &u8) string {\n\treturn unsafe { p./*>*/vstring() }\n}\n", "string.v", "pub fn (p byteptr) vstring() string {"},
 		{"a method of &u8", "-- main.v --\nfn f(p byteptr) string {\n\treturn unsafe { p./*>*/vstring_literal() }\n}\n", "string.v", "pub fn (p &u8) vstring_literal() string {"},
 		{"declared in two files", "-- a.v --\nfn size() int { return 1 }\n-- b.v --\nfn size() int { return 2 }\n\nfn f() int { return /*>*/size() }\n", "b.v", "fn size() int { return 2 }"},

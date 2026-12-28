@@ -145,6 +145,14 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		switch x.Name.Name {
 		case "d": // $d('name', value) has the type of the value
 			return settle(last)
+		case "zero", "new":
+			if t, ok := last.(*typeValue); ok {
+				last = t.T
+			}
+			if last != nil && x.Name.Name == "new" {
+				return &Pointer{last}
+			}
+			return last
 		case "tmpl", "html", "veb", "vweb": // the template sees everything in scope
 			for s := c.scope; s != nil; s = s.Parent {
 				for _, o := range s.Vars {
@@ -171,6 +179,10 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		c.value(x.X, nil)
 		if _, bare := x.Name.(*syntax.Ident); !bare {
 			c.value(x.Name, nil)
+			if field, ok := strings.CutSuffix(path(x.Name), ".name"); ok && c.casts > 0 { // $if field.typ is Foo
+				t, _ := c.castOf(field + ".typ")
+				return t
+			}
 		} else {
 			c.mute++
 			c.value(x.Name, nil)
@@ -984,6 +996,8 @@ func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
 		want = nil
 	}
 	t := c.option(c.value(x.X, want))
+	diverged := c.diverged
+	defer func() { c.diverged = diverged }() // whatever the block does
 	inner, wrapped := unwrap(t)
 	if !wrapped {
 		inner = t
@@ -1100,6 +1114,9 @@ func (c *checker) fieldValues(x *syntax.StructLit, t Type) {
 				switch f.Name.Name {
 				case "len", "cap":
 					ft = Int
+					if m, ok := c.builtinField("array", f.Name.Name); ok {
+						c.useAs(f.Name, m.Obj, ft)
+					}
 				case "init":
 					s := c.open(f)
 					c.magic("index", Int, f.Name)
@@ -1349,13 +1366,16 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 		e.c = nil
 		f = e.fnType(x.Params, x.Ret)
 		ret := c.params(x.Params, x.Ret)
-		old, loops := c.fn, c.loops
+		if f.Ret == nil {
+			f.Ret = ret // it can name a parameter: fn (x int) typeof(x)
+		}
+		old, loops, diverged := c.fn, c.loops, c.diverged
 		c.fn, c.loops = &fnInfo{name: "fn", ret: ret, main: old == nil || old.main}, 0
 		if x.Body != nil && !c.apart(x.Body) {
 			c.stmts(x.Body.Stmts)
 			c.missingReturn(syntax.Span{P: int32(x.Pos()), E: int32(x.Pos()) + 2}, x.Body, ret, false)
 		}
-		c.fn, c.loops = old, loops
+		c.fn, c.loops, c.diverged = old, loops, diverged
 		c.close(s)
 	})
 	return f
@@ -1378,14 +1398,14 @@ func (c *checker) lambda(x *syntax.Lambda, want Type) Type {
 		o.Node = p
 		f.Params = append(f.Params, Param{Type: t})
 	}
-	old := c.fn
+	old, diverged := c.fn, c.diverged
 	c.fn = &fnInfo{name: "lambda", main: true}
 	var ret Type
 	if w != nil && known(w.Ret) && w.Ret != Void {
 		ret = w.Ret
 	}
 	f.Ret = c.exprValued(x.Body, ret)
-	c.fn = old
+	c.fn, c.diverged = old, diverged
 	if w != nil && w.Ret == Void {
 		f.Ret = Void
 	}
@@ -1454,8 +1474,11 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 		if b, ok := c.under(t).(*Basic); ok && (isNumber(b) || b == String || b == Bool) && !c.isReference(x.X) {
 			c.errorf(x, "operand", "`*` needs a pointer, not `"+c.fmt(settle(t))+"`")
 		}
+		if c.isReference(x.X) {
+			return t
+		}
 		if n, ok := t.(*Named); ok { // an interface holds a reference to what it is cast to
-			if _, cast := c.castOf(path(x.X)); cast || c.isReference(x.X) {
+			if _, cast := c.castOf(path(x.X)); cast {
 				return n
 			}
 		}
@@ -1685,6 +1708,9 @@ func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type) Type {
 		}
 	}
 	c.operands(x, x.Op, lt, rt)
+	if lt == String && rt == nil {
+		return String // it must be another one
+	}
 	return c.promote(lt, rt)
 }
 
