@@ -716,8 +716,8 @@ func (w *World) Statics(pkg *Package, unit *Unit, t Type) []Member {
 			out = append(out, m)
 		}
 	}
-	if o.Kind == AliasObj && len(w.info(o).variants) == 1 {
-		for _, m := range w.Statics(pkg, unit, w.info(o).variants[0]) {
+	if u, ok := w.Under(pkg, n).(*Named); ok && o.Kind == AliasObj {
+		for _, m := range w.Statics(pkg, unit, u) {
 			if m, f := e.static(n, m.Name); f == present {
 				out = append(out, m)
 			}
