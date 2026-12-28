@@ -580,8 +580,9 @@ func (c *checker) bind(id *syntax.Ident, k Kind, t Type, mut bool) *Object {
 	return o
 }
 
-func (c *checker) magic(name string, t Type) {
-	c.declare(&Object{Kind: VarObj, Name: name, Type: t, Magic: true, Mut: true, used: true,
+// magic declares a variable that nobody writes. at is what brings it, nil for nothing.
+func (c *checker) magic(name string, t Type, at syntax.Node) {
+	c.declare(&Object{Kind: VarObj, Name: name, Type: t, Magic: true, Mut: true, used: true, Node: at,
 		Span: syntax.Span{P: c.scope.Span.P, E: c.scope.Span.P}})
 }
 
@@ -750,13 +751,13 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 				if ctx := c.pkg.Lookup("Context"); ctx != nil && ctx.Kind == StructObj {
 					t = named(ctx, nil)
 				}
-				c.magic("ctx", t)
+				c.magic("ctx", t, nil)
 			}
 		}
 		if len(d.Contracts) > 0 {
 			s := c.open(syntax.Span{P: d.Sig.E, E: int32(d.Contracts[len(d.Contracts)-1].End())})
-			c.magic("result", ret)
-			c.magic("old", nil)
+			c.magic("result", ret, nil)
+			c.magic("old", nil, nil)
 			for _, x := range d.Contracts {
 				c.value(x, nil)
 			}

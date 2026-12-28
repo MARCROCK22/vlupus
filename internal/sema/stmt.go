@@ -810,7 +810,7 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 		switch cond := b.Cond.(type) {
 		case nil:
 			if fails {
-				c.magic("err", c.ierror())
+				c.magic("err", c.ierror(), b.Body)
 			}
 			join(b.Body)
 		case *syntax.Guard:

@@ -30,6 +30,27 @@ fn first[/*f*/T /*>n*/Named, /*u*/U](list []/*>f*/T, other /*>u*/U) !/*>f*/T {
 	return x
 }
 `,
+	"variables that nobody writes": `
+fn main() {
+	list := [1, 2].filter(it > 1)
+	println(list./*it*/map(/*>it*/it * 2))
+	println(list./*a*/sorted(/*>a*/a > /*>a*/b))
+	n := may(1) or /*or*/{
+		println(/*>or*/err)
+		0
+	}
+	if x := may(n) {
+		println(x)
+	} else /*else*/{
+		println(/*>else*/err)
+	}
+	println([]int{len: 3, /*init*/init: /*>init*/index * 2})
+}
+
+fn may(n i64) !i64 {
+	return n
+}
+`,
 }
 
 // TestDefinition asks where the name after each /*>x*/ is declared, which is after /*x*/.
