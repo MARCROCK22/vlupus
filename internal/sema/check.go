@@ -1358,10 +1358,10 @@ func (c *checker) terminatesExpr(x syntax.Expr) bool {
 	switch x := x.(type) {
 	case *syntax.If:
 		if x.Comptime {
-			// Judge only the branches that can be compiled. Without an $else, an
-			// earlier $if may cover the other cases.
+			// Judge only the branches that are compiled if nobody asks for more. Without
+			// an $else, an earlier $if may cover the other cases.
 			for i, b := range x.Branches {
-				if branchTruth(x, i, c.w.Target) == project.No {
+				if truth := branchTruth(x, i, c.w.Target); truth == project.No || truth == project.Maybe && b.Cond != nil {
 					continue
 				}
 				if !c.terminates(b.Body.Stmts) {

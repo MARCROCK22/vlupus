@@ -1661,3 +1661,23 @@ fn main() {
 	list << Lent{ n: 1 }
 	append_lent(list)
 }
+-- return_of_a_flag.v --
+enum Step {
+	first
+	second
+}
+
+fn f(step Step) int {
+	$if nobody_sets_it ? {
+		match step {
+			.first { return 1 }
+			.second { println('b') }
+		}
+	} $else {
+		return 2
+	}
+}
+
+fn main() {
+	println(f(.first))
+}
