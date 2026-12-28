@@ -297,23 +297,23 @@ func trim(n syntax.Node, from, to int, cut func(from, to int)) {
 	if len(list) > 0 && (from < list[0].Pos()-1 || from > list[len(list)-1].End()+2) { // it is not in the list
 		kept = func(i int) bool { return i == 0 || i == len(list)-1 }
 	}
-	gone := map[syntax.Node]bool{}
+	var gone []syntax.Span
 	for i := 0; i < len(list); i++ {
 		if kept(i) {
 			continue
 		}
 		k := i
 		for !kept(k) {
-			gone[list[k]] = true
 			k++
 		}
 		if a, b := list[i].Pos(), list[k].Pos(); b <= from || a >= to {
 			cut(a, b)
+			gone = append(gone, syntax.Span{P: int32(a), E: int32(b)})
 		}
 		i = k
 	}
 	syntax.Children(n, func(c syntax.Node) {
-		if !gone[c] && c.End()-c.Pos() > 80 {
+		if c.End()-c.Pos() > 80 && !slices.ContainsFunc(gone, func(s syntax.Span) bool { return s.Pos() <= c.Pos() && c.Pos() < s.End() }) {
 			trim(c, from, to, cut)
 		}
 	})
