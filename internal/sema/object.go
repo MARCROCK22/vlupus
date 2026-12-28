@@ -471,9 +471,9 @@ func (p *Package) method(recv, name string) *Object {
 	return nil
 }
 
-// declares reports whether any declaration of type recv has the method or field.
+// declares reports whether any declaration of type recv has the method, function or field.
 func (p *Package) declares(recv, name string) bool {
-	if p.methods[methodKey{recv, name}] != nil {
+	if k := (methodKey{recv, name}); p.methods[k] != nil || p.statics[k] != nil {
 		return true
 	}
 	for _, o := range append([]*Object{p.names[recv]}, p.again...) {

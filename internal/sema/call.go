@@ -357,7 +357,10 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 			c.errorf(a.X, "mut-argument", "`"+name+"` changes this argument, so it needs a variable passed as `"+strings.TrimSpace(p.Prefix())+"`")
 		}
 	} else if id, ok := a.X.(*syntax.Ident); a.Mut && ok { // V does not mind what a field or an element is of
+		unsafe := c.unsafe
+		c.unsafe = 0 // which does not help with these
 		c.mutable(id, "pass it as `mut`", true)
+		c.unsafe = unsafe
 	}
 }
 

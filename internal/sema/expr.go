@@ -561,6 +561,11 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 		}
 		if n, ok := t.T.(*Named); ok && f == absent && !c.memberElsewhere(n, name) {
 			c.errorf(x.Sel, "enum-value", "enum `"+c.fmt(t.T)+"` has no value `"+name+"`")
+		} else if ok && call && f == unsure && n.local == nil {
+			o := c.w.decl(c.pkg, n)
+			if _, method := c.find(n, name, true); o != nil && o.Kind == StructObj && o.Lang == "" && method == absent && !c.memberElsewhere(n, name) {
+				c.errorf(x.Sel, "no-member", "`"+c.fmt(t.T)+"` has no function `"+name+"`")
+			}
 		}
 		if _, generic := t.T.(*TypeParam); generic && !call {
 			c.useMember(x.Sel, &Member{})

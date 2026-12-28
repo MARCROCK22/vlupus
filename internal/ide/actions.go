@@ -1102,11 +1102,64 @@ func (x *fixer) declare(s *syntax.AssignStmt) {
 // changesLater reports whether one of the variables that s would declare could not
 // be immutable.
 func (x *fixer) changesLater(s *syntax.AssignStmt, names []string) bool {
+	if writes(x.in.Unit.File.PathTo(s.Pos()), s.End(), names) {
+		return true
+	}
 	from, to := s.Lhs[len(s.Lhs)-1].End(), s.Rhs[0].Pos()
 	after, moved := retouch(x.s, map[*cache.File][]Edit{x.file: {replace(from, to, " := ")}})
 	return slices.ContainsFunc(x.fresh(x.file.Path, Diagnostics(after, x.file.Path), moved[x.file.Path]), func(d sema.Diag) bool {
 		return d.Code == "immutable" && slices.ContainsFunc(names, func(n string) bool { return strings.HasPrefix(d.Msg, "`"+n+"` ") })
 	})
+}
+
+// writes reports whether the function around, after a place, assigns to one of the variables
+// or passes it as `mut`. The server says nothing of that where the code depends on types that
+// it does not know, as in a `$for`.
+func writes(path []syntax.Node, after int, names []string) (found bool) {
+	of := func(x syntax.Expr) {
+		for {
+			switch t := x.(type) {
+			case *syntax.Index:
+				x = t.X
+				continue
+			case *syntax.Selector:
+				x = t.X
+				continue
+			case *syntax.Ident:
+				found = found || t.Pos() >= after && slices.Contains(names, t.Name)
+			}
+			return
+		}
+	}
+	i := slices.IndexFunc(path, func(n syntax.Node) bool { _, ok := n.(*syntax.FnDecl); return ok })
+	if i < 0 {
+		return false
+	}
+	syntax.Walk(path[i], func(n syntax.Node) bool {
+		switch n := n.(type) {
+		case *syntax.AssignStmt:
+			for _, l := range n.Lhs {
+				of(l)
+			}
+		case *syntax.ExprStmt:
+			switch e := n.X.(type) {
+			case *syntax.Binary:
+				if e.Op == syntax.Shl {
+					of(e.X)
+				}
+			case *syntax.Postfix:
+				if e.Op == syntax.Inc || e.Op == syntax.Dec {
+					of(e.X)
+				}
+			}
+		case *syntax.Arg:
+			if n.Mut {
+				of(n.X)
+			}
+		}
+		return !found
+	})
+	return found
 }
 
 func (x *fixer) redefined() {

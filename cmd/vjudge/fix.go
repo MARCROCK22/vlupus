@@ -256,6 +256,14 @@ func firstDecl(f *syntax.File) int {
 	return f.Decls[0].Pos()
 }
 
+// near reports whether two edits are in the same line.
+func near(src string, a, b ide.Edit) bool {
+	if a.Span.P > b.Span.P {
+		a, b = b, a
+	}
+	return a.Span.E >= b.Span.P || !strings.Contains(src[a.Span.E:b.Span.P], "\n")
+}
+
 // renewed returns the names of the functions whose declaration some edits change, and not only
 // the body.
 func renewed(f *syntax.File, edits []ide.Edit) (names []string) {
@@ -642,9 +650,9 @@ func (j *fixing) repair(x *round) {
 				}
 			}
 			here = compose(src, edits, here)
-			if slices.ContainsFunc(here, func(e ide.Edit) bool { // it changes some other damage
+			if slices.ContainsFunc(here, func(e ide.Edit) bool { // it changes a line with some other damage
 				_, whole := own[e]
-				return !whole && slices.ContainsFunc(edits, func(o ide.Edit) bool { return own[o] != i && o.Span.P <= e.Span.E && e.Span.P <= o.Span.E })
+				return !whole && slices.ContainsFunc(edits, func(o ide.Edit) bool { return own[o] != i && near(src, o, e) })
 			}) {
 				again[i] = true
 				break

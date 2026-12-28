@@ -83,14 +83,14 @@ fn main() {
 }
 -- flag_immut.v --
 @[flag]
-enum E {
+enum Access {
 	a
 	b
 }
 fn main() {
-	mut e := E.a
+	mut e := Access.a
 	e.set(.b)
-	f := E.a
+	f := Access.a
 	f.set(.b) // ERROR `f` is immutable: declare it with `mut` to call `set` on it
 	println(e.has(f))
 }
@@ -914,12 +914,12 @@ fn main() {
 	println(a + b + c + d)
 }
 -- match_result.v --
-enum E {
+enum Kind {
 	a
 	b
 }
 
-fn e() !E {
+fn e() !Kind {
 	return .a
 }
 
@@ -928,7 +928,7 @@ fn n() !int {
 }
 
 fn main() {
-	match e() { // ERROR `e()` returns `!E`: handle the error with an `or {}` block, or propagate it with `!`
+	match e() { // ERROR `e()` returns `!Kind`: handle the error with an `or {}` block, or propagate it with `!`
 		.a { println('a') }
 		.b { println('b') }
 	}
@@ -1108,4 +1108,74 @@ fn main() {
 	println(a.m()) // ERROR `a` is `?Aa`: unwrap it to use `m`, for example with `or {}`
 	c := Aa{}
 	println(c.b.n) // ERROR `c.b` is `?Bb`: unwrap it to use `n`, for example with `or {}`
+}
+-- mut_of_interface.v --
+interface Source {
+mut:
+	next() int
+}
+
+struct Count {
+mut:
+	n int
+}
+
+fn (mut c Count) next() int {
+	c.n++
+	return c.n
+}
+
+fn f(s Source) int {
+	return s.next() // ERROR `s` is immutable: declare it with `mut` to call `next` on it
+}
+
+fn g(mut s Source) int {
+	return s.next()
+}
+
+fn main() {
+	mut s := Source(Count{})
+	println(f(s) + g(mut s))
+}
+-- mut_argument_unsafe.v --
+struct Aa {
+mut:
+	n int
+}
+
+fn change(mut a Aa) {
+	a.n = 1
+}
+
+fn main() {
+	a := &Aa{}
+	b := Aa{}
+	unsafe {
+		change(mut a) // ERROR `a` is immutable: declare it with `mut` to pass it as `mut`
+		change(mut b) // ERROR `b` is immutable: declare it with `mut` to pass it as `mut`
+	}
+}
+-- if_option.v --
+fn f() ?bool {
+	return true
+}
+
+fn main() {
+	if f() { // ERROR `f()` returns `?bool`: handle the error with an `or {}` block, or propagate it with `?`
+		println('a')
+	}
+	if f()? {
+		println('b')
+	}
+}
+-- unknown_function_of_type.v --
+struct Aa {}
+
+fn Aa.make() Aa {
+	return Aa{}
+}
+
+fn main() {
+	_ := Aa.make()
+	_ := Aa.new() // ERROR `Aa` has no function `new`
 }
