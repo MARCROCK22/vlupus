@@ -303,8 +303,10 @@ func (j *uses) alone(f *listed, tree *syntax.File, a answer, painted map[lsp.Pos
 	why := f.plain(span{a.off, a.off + len(a.name)}, around)
 	switch {
 	case len(several) > 0 && d != nil && d.said != "":
-		where, kind := j.at(f, at), several[0].Kind
-		if !slices.ContainsFunc(several, func(o *sema.Object) bool { return owner(o) == owning(d.of()) }) {
+		where, kind, of := j.at(f, at), several[0].Kind, owning(d.of())
+		if !oneWord.MatchString(of) {
+			j.r.skip("a member of several types, and V does not say of which", 1)
+		} else if !slices.ContainsFunc(several, func(o *sema.Object) bool { return owner(o) == of }) && !branched(f, path, of) { // or what one embeds has it
 			j.bad("uses: a member of several types, and not of the one that V says", where, "%s: %s", a.name, d.said)
 		} else if want := map[sema.Kind]string{sema.FieldObj: "property", sema.MethodObj: "method"}[kind]; !ok || ide.TokenTypes[x.kind] != want {
 			j.bad("colors: none for a "+want+" of several types", where, "%s", a.name)
@@ -325,7 +327,7 @@ func (j *uses) alone(f *listed, tree *syntax.File, a answer, painted map[lsp.Pos
 		} else {
 			j.r.ok("semanticTokens: members that the language gives, which V takes and does not declare", 1)
 		}
-	case unknown && d != nil && d.lost:
+	case unknown && d != nil && (d.lost || !ok && d.said != "" && strings.HasSuffix(d.none, "nothing that it could be is declared")):
 		j.r.ok("semanticTokens: names that nothing declares, as V says", 1)
 	case unknown && !ok && d != nil && d.none != "" && d.said == "":
 		j.r.nothing("without a color, and V does not look at it: "+strings.TrimPrefix(d.none, "neither says anything: "), 1)
@@ -346,6 +348,16 @@ func (j *uses) alone(f *listed, tree *syntax.File, a answer, painted map[lsp.Pos
 		}
 		j.r.skip("V does not look at it: "+unseen(path), 1)
 	}
+}
+
+var oneWord = regexp.MustCompile(`^\w+$`)
+
+// branched reports whether a path is in a branch of a match for a type, among others.
+func branched(f *listed, path []syntax.Node, of string) bool {
+	return slices.ContainsFunc(path, func(n syntax.Node) bool {
+		b, ok := n.(*syntax.MatchBranch)
+		return ok && regexp.MustCompile(`\b`+of+`\b`).MatchString(f.src[b.Pos():b.Body.Pos()])
+	})
 }
 
 // before tells what vlupus knows of the value that the name at off is a member of.
@@ -465,7 +477,13 @@ func (j *uses) highlights(f *listed, tree *syntax.File, same map[declares][]int,
 	j.r.ok("documentHighlight: names", right)
 	j.r.ok("documentHighlight: with the declaration that another platform or flag has in the place of one", others)
 	j.highlighted(f, same)
-	j.r.skip("highlighted with names that V knows, and it does not show what declares it", len(more))
+	for g := range more {
+		if u := j.snap.Check(f.path).UseAt(g); u != nil && u.Obj != nil && u.Obj.Kind == sema.ModuleObj {
+			j.r.skip("highlighted with the import of a module, and V does not find what follows it", 1)
+		} else {
+			j.r.skip("highlighted with names that V knows, and it does not show what declares it: "+unseen(tree.PathTo(g)), 1)
+		}
+	}
 }
 
 // replaces reports whether two declarations of a module are of the same thing, as those of

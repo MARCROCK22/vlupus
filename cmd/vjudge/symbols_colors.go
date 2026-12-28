@@ -202,8 +202,8 @@ func (j *judge) colors(s *session, f *listed, said []answer) {
 			}
 			if x.mods == declaration && ide.TokenTypes[x.kind] == want {
 				right++
-			} else if want == "namespace" && x.mods&declaration == 0 {
-				j.r.skip("what an import lists: symbols-uses judges it", 1)
+			} else if x.mods&declaration == 0 && ide.TokenTypes[x.kind] != "parameter" {
+				j.r.skip("what an import lists, and the types of what a type of function takes: symbols-uses judges them", 1)
 			} else {
 				j.bad("colors: another for a "+want, j.at(f, at), "%s: %s %b", f.text(n.span), ide.TokenTypes[x.kind], x.mods)
 			}

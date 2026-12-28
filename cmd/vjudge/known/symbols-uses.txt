@@ -38,6 +38,16 @@
 ^colors: none for a namespace .*\tvlib/v/checker/tests/modules/indirect_import_unknown_module/main\.v:.*\tm2$	a test of an error: nothing imports m2
 ^hints: another type than in the hover\texamples/viewer/main\.v:87[6-9]:	C.GetSystemMetrics is declared in two places, each with another type: the hint in code for Windows shows that of gg, and the hover that of the file
 ^colors: other modifiers for .*\tvlib/builtin/js/builtin\.v:	the only file of the builtin for JavaScript that does not say it in its name: vlupus does not give its names the modifier of the library
-^hints: what an alias stands for\texamples/snek/snek\.js\.v:	two programs in a folder that declare the same: V shows the types of the other one
+^hints: (another type|what an alias stands for)\texamples/snek/snek\.js\.v:	two programs in a folder that declare the same: V shows the types of the other one
 ^hints: (none in Ident in Binding in DefineStmt|another type)\tvlib/(builtin/js/(array|array_test|promise)|js/js|strconv/format_mem)\.js\.v:	code for JavaScript, for which V has no backend: types.txt says why for each one
-^colors: none for what V finds: a member of a value (without a type|whose type depends on a parameter) in generic code\t	a member of what is of the type of a parameter, or comes from it: V knows it for each type that the program uses, and vlupus says nothing since it cannot be certain
+^colors: none for what V finds: a member of a value (without a type in generic code|whose type depends on a parameter in (generic code|a branch of \$if))\t	a member of what is of the type of a parameter, or comes from it: V knows it for each type that the program uses, and vlupus says nothing since it cannot be certain
+^colors: none for what V finds: .*\tvlib/(net/(errors|tcp|socket)\.c|net/net_errors_test|net/http/(util|transport_h2|transport_idle\.c|backend\.c)|picoev/picoev)\.v:	code for Windows or the BSDs, in a file for all: what it uses is declared only for them, and vlupus gives it no color on another system
+^colors: none for what V finds: .*\t(vlib/os/os(\.c)?|vlib/builtin/freestanding_bsd_exports_d_freestanding)\.v:	code for -freestanding or -d vlibc, which uses what only the files for them declare
+^colors: none for what V finds: .*\tvlib/x/multiwindow/multiwindow_test\.v:143[4-9]:	code for Windows with sokol_d3d11: the function that takes the value is declared in that branch only
+^colors: none for what V finds: .*\t(vlib/net/address_test\.c\.v:.*\tsin6?_len:|vlib/os/clearenv\.c\.v:.*\t_wenviron:|vlib/compress/brotli/brotli\.c\.v:.*\tV_BROTLI_MSAN_DATA:|vlib/v/tests/c_(inferred_global_assignment|undeclared_identifier)_test\.c\.v:)	a name of C that only its headers declare, or the code for another system
+^colors: none for what V finds: .*\tvlib/builtin/linux_bare/old/\.checks/	an old builtin that nothing builds
+^colors: none for what V finds: .*\tvlib/v/tests/pointers/addr_test\.v:.*\t__addr:	a function of the compiler, which nothing declares
+^colors: none for what V finds: .*\tcmd/tools/vgret\.v:71:.*\tzlib:	`$embed_file(path, .zlib)`: the compiler reads it, and it is a value of no enum
+^colors: none for what V finds: .*\t(vlib/orm/orm_dynamic|vlib/v/tests/orm_update)_test\.v:	the name of a column in a dynamic query, which V looks for in the struct of the table
+^colors: none for what V finds: .*\tvlib/v/tests/aliases/fixed_array_alias_generic_map_issue_27897_test\.v:[12]:	`type A = map[T]string`: the T of an alias that does not say that it has one
+^colors: none for what V finds: .*\tvlib/v/tests/comptime/comptime_field_attribute_schema_composition_test\.v:.*\tmissing:	the test asserts that no attribute gets to this code, and no struct has that field
