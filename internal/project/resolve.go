@@ -405,7 +405,7 @@ func Clause(src string) string {
 			return ""
 		}
 		at += i
-		if before := strings.TrimRight(src[:at], " \t\r\f"); before != "" && before[len(before)-1] != '\n' {
+		if before := strings.TrimRight(src[:at], " \t\r\f"); before != "" && before[len(before)-1] != '\n' || inComment(before) {
 			continue
 		}
 		rest := src[at+len(word):]
@@ -421,6 +421,13 @@ func Clause(src string) string {
 			return name[:end]
 		}
 	}
+}
+
+// inComment reports whether a source that begins like that is inside of a block comment.
+func inComment(before string) bool {
+	open := strings.LastIndex(before, "/*")
+	return open >= 0 && !strings.Contains(before[open:], "*/") &&
+		!strings.Contains(before[strings.LastIndexByte(before[:open], '\n')+1:open], "//")
 }
 
 func isWord(c byte) bool {
@@ -453,11 +460,16 @@ func (r *Resolver) onlyTests(dir string) bool {
 }
 
 // library reports whether a file of a directory belongs to a module that is not main.
-func (r *Resolver) library(dir string) bool {
-	return slices.ContainsFunc(r.Target.Sources(r.FS.List(dir)), func(n string) bool {
-		name := r.FS.Module(filepath.Join(dir, n))
-		return name != "" && name != "main"
-	})
+func (r *Resolver) library(dir string) bool { return r.moduleIn(dir) != "" }
+
+// moduleIn returns the name of the module that is not main in a directory, "" if there is none.
+func (r *Resolver) moduleIn(dir string) string {
+	for _, n := range r.Target.Sources(r.FS.List(dir)) {
+		if name := r.FS.Module(filepath.Join(dir, n)); name != "" && name != "main" {
+			return name
+		}
+	}
+	return ""
 }
 
 // hasSources reports whether a directory holds a module, in its own files or in

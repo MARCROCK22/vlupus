@@ -74,7 +74,8 @@ func plainModules(r *Resolver, importerDir string) (out []Module) {
 				m, _ := readManifest(r.FS, dir)
 				dir = m.sourceRoot(r.FS, dir)
 			}
-			if !seen[path] && r.hasSources(dir) && !r.onlyPrograms(dir) {
+			says, name := r.moduleIn(dir), Module{Path: path}.Name() // "" for the files of subdirs
+			if !seen[path] && r.hasSources(dir) && !r.onlyPrograms(dir) && (says == name || says == "") {
 				seen[path] = true
 				out = append(out, Module{path, dir})
 			}
@@ -95,10 +96,20 @@ func TestClause(t *testing.T) {
 	for src, want := range map[string]string{
 		"module a": "a", "module a\n": "a", "// module b\nmodule a_1 // c": "a_1", " \t module\n\n b": "b", "\r\nmodule main\r\n": "main",
 		"": "", "module": "", "module ": "", "modules a\n": "", "x module a\n": "", "module 1a\nmodule b": "b", "submodule a": "", "module module": "module",
-		"modulemodule x\nmodule y": "y", "/*\n\n  module of ours\n*/\nmodule real\n": "of", "module ñ\nmodule n": "n", "fn main() {}\n": "",
+		"modulemodule x\nmodule y": "y", "module ñ\nmodule n": "n", "fn main() {}\n": "",
 	} {
 		if got, plain := Clause(src), moduleClause.FindStringSubmatch(src); got != want || (plain == nil) != (want == "") || plain != nil && plain[1] != want {
 			t.Errorf("%q: got %q, want %q; the pattern gives %q", src, got, want, plain)
+		}
+	}
+}
+
+func TestClauseInComment(t *testing.T) {
+	for src, want := range map[string]string{
+		"/*\n\n  module of ours\n*/\nmodule real\n": "real", "/*\nmodule a\n*/\n": "", "/* a */\nmodule b\n": "b", "// lib/*\nmodule c\n": "c",
+	} {
+		if got := Clause(src); got != want {
+			t.Errorf("%q: got %q, want %q", src, got, want)
 		}
 	}
 }

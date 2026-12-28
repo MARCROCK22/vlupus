@@ -46,7 +46,7 @@ func (r *Resolver) Modules(importerDir string) []Module {
 			if !seen[path] {
 				ok, known := importable[dir]
 				if !known {
-					ok = r.importable(dir, spread)
+					ok = r.importable(dir, path, spread)
 					importable[dir] = ok
 				}
 				if ok {
@@ -136,12 +136,24 @@ func (r *Resolver) spreads(dir string) bool {
 	return len(m.Subdirs) > 0
 }
 
-// importable reports whether a directory holds a module, and not only programs.
-func (r *Resolver) importable(dir string, spread bool) bool {
+// importable reports whether a directory holds the module of that path, and not only programs
+// or a part of another module, like those that builtin has for each platform.
+func (r *Resolver) importable(dir, path string, spread bool) bool {
 	if spread || filepath.Base(dir) == "main" {
 		return r.hasSources(dir) && !r.onlyPrograms(dir)
 	}
-	return r.library(dir)
+	return r.moduleIn(dir) == Module{Path: path}.Name()
+}
+
+// Hidden reports whether V finds only programs where m would be next to a file in
+// importerDir, and does not look further.
+func (r *Resolver) Hidden(importerDir string, m Module) bool {
+	first, _, _ := strings.Cut(m.Path, ".")
+	if !slices.Contains(r.FS.Dirs(importerDir), first) {
+		return false
+	}
+	near := filepath.Join(importerDir, strings.ReplaceAll(m.Path, ".", string(filepath.Separator)))
+	return near != m.Dir && len(r.Target.Sources(r.FS.List(near))) > 0 && r.moduleIn(near) == ""
 }
 
 // links returns the names of the links to directories in a directory. `v link` makes

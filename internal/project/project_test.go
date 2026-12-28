@@ -232,12 +232,37 @@ module crypto
 module config
 -- vlib/crypto/keys/keys.v --
 module keys
+-- vlib/crypto/linux_bare/linux.v --
+module crypto
+-- vlib/crypto/old/old.v --
+/*
+module old
+*/
+-- vlib/play/one.v --
+module main
+-- vlib/play/keys/one.v --
+module main
+-- vlib/play/crypto/keys/one.v --
+module main
 `)
 	of := &project.Resolver{Config: project.Config{VRoot: tests, Target: cfg.Target}, FS: disk{}}
 	for from, want := range map[string]string{"v/tests/one/helper": "v/tests/one/config", "crypto/keys": "config"} {
 		if got, want := of.Resolve(filepath.Join(tests, "vlib", from), "config"), filepath.Join(tests, "vlib", want); got != want {
 			t.Errorf("config from %s: got %q, want %q", from, got, want)
 		}
+	}
+	play, hidden := filepath.Join(tests, "vlib", "play"), []string{}
+	var all []string
+	for _, m := range of.Modules(play) {
+		if all = append(all, m.Path); of.Hidden(play, m) {
+			hidden = append(hidden, m.Path)
+		}
+	}
+	if want := []string{"config", "crypto", "crypto.config", "crypto.keys"}; !slices.Equal(all, want) {
+		t.Errorf("modules %q, want %q", all, want)
+	}
+	if want := []string{"crypto.keys"}; !slices.Equal(hidden, want) {
+		t.Errorf("hidden by programs: %q, want %q", hidden, want)
 	}
 	if !r.Exists(filepath.Join(dir, "app"), "only_windows") || r.Exists(filepath.Join(dir, "app"), "nowhere") {
 		t.Error("Exists must tell a module for another platform from a missing one")
