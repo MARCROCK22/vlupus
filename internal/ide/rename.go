@@ -29,7 +29,11 @@ type Renaming struct {
 
 // Renameable returns the name at off if it can be changed, or why it cannot.
 func Renameable(s *cache.Snapshot, roots []string, path string, off int) (syntax.Span, string, error) {
-	u, err := renameable(s.Exact(), roots, path, off)
+	s = s.Exact()
+	u, err := renameable(s, roots, path, off)
+	if err == nil {
+		err = together(s, roots, path, family(context.Background(), s, roots, u.Obj, false))
+	}
 	if err != nil {
 		return syntax.Span{}, "", err
 	}
@@ -45,23 +49,7 @@ func renameable(s *cache.Snapshot, roots []string, path string, off int) (*sema.
 	if u == nil || u.Obj == nil {
 		return nil, errors.New("there is no known name here")
 	}
-	o := u.Obj
-	switch {
-	case o.Magic:
-		return nil, fmt.Errorf("`%s` is provided by the language", o.Name)
-	case o.Kind == sema.ModuleObj && alias(o) == nil:
-		return nil, errors.New("modules are named after their directory, which this cannot change")
-	case o.Lang != "":
-		return nil, fmt.Errorf("`%s` is a name of %s", o.Name, o.Lang)
-	case o.Unit == nil:
-		return nil, fmt.Errorf("`%s` has no declaration", o.Name)
-	case special(v.in.World, o, o.Name):
-		return nil, fmt.Errorf("`%s` has a meaning of its own", o.Name)
-	}
-	if o.Unit.Path != path && !inside(roots, o.Unit.Path) {
-		return nil, fmt.Errorf("`%s` is declared outside of this project, in %s", o.Name, o.Unit.Path)
-	}
-	return u, nil
+	return u, stays(s, roots, path, u.Obj)
 }
 
 // alias returns the import that gives a module another name, which is o, nil if none does.
@@ -70,36 +58,6 @@ func alias(o *sema.Object) *syntax.ImportDecl {
 		return d
 	}
 	return nil
-}
-
-// special reports whether V itself looks for a function such as o by that name. The
-// program would go on compiling with another one, and do something else.
-func special(w *sema.World, o *sema.Object, name string) bool {
-	switch o.Kind {
-	case sema.FnObj:
-		switch name {
-		case "main", "init", "cleanup":
-			return true
-		case "testsuite_begin", "testsuite_end", "before_each", "after_each":
-			return project.IsTest(filepath.Base(o.Unit.Path))
-		}
-	case sema.MethodObj:
-		if !isWord(name[0]) { // an operator
-			return true
-		}
-		sig := w.Signature(o)
-		if len(sig.Params) > 0 {
-			return false
-		}
-		switch name {
-		case "str", "free": // how a value is printed, and what frees it
-			return true
-		case "next": // for x in iterator {}
-			_, iterates := sig.Ret.(*sema.Option)
-			return iterates
-		}
-	}
-	return false
 }
 
 func inside(roots []string, path string) bool {
@@ -190,10 +148,10 @@ func (r *renamer) rename(all []*sema.Object) (*Renaming, error) {
 	old := all[0].Name
 	v := open(r.s, r.path)
 	var files, affected []string
+	if err := together(r.s, r.roots, r.path, all); err != nil {
+		return nil, err
+	}
 	for _, o := range all {
-		if o.Unit.Path != r.path && !inside(r.roots, o.Unit.Path) {
-			return nil, fmt.Errorf("`%s` is part of the interface `%s`, declared outside of this project", o.Name, ownerName(o))
-		}
 		if err := v.conflict(o, r.name); err != nil {
 			return nil, err
 		}

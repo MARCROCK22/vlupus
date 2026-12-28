@@ -464,3 +464,83 @@ fn main() { println(main.answer + answer) }
 		})
 	}
 }
+
+// TestStays asks for a new name for what the cursor marks, which has to go on with its own.
+// The reason is known before there is a new one.
+func TestStays(t *testing.T) {
+	for _, tt := range []struct{ name, src, why string }{
+		{"field of a C struct", "\n-- main.v --\nstruct C.tm { tm_sec| int }\nfn main() { println(C.tm{}.tm_sec) }\n", "is a name of C"},
+		{"error outside of the project", `
+-- main.v --
+struct NotFound {}
+fn (e NotFound) msg|() string { return 'not found' }
+fn (e NotFound) code() int { return 404 }
+`, "goes with the one of `builtin.IError`, and `msg` is declared outside of this project"},
+		{"method that the compiler looks for", `
+-- vlib/builtin/array.v --
+module builtin
+pub struct array {}
+pub fn (a array) filter|() array { return a }
+-- vlib/v/checker/checker.v --
+module checker
+fn special(name string) bool { return name in ['map', 'filter'] }
+`, "the compiler of V looks for `filter` by its name, in checker.v:2"},
+		{"type that the compiler writes in C", `
+-- vlib/builtin/builtin.v --
+module builtin
+-- vlib/time/time.v --
+module time
+pub struct Time| {}
+-- vlib/v/gen/gen.v --
+module gen
+const now = 'time__Time now;'
+`, "the compiler of V looks for `Time` by its name, in gen.v:2"},
+		{"error that the compiler looks for", `
+-- main.v --
+struct NotFound {}
+fn (e NotFound) msg|() string { return 'not found' }
+-- vlib/builtin/builtin.v --
+module builtin
+pub interface IError { msg() string }
+-- vlib/v/gen/gen.v --
+module gen
+const method = 'IError.msg'
+`, "goes with the one of `builtin.IError`, and the compiler of V looks for `msg`"},
+		{"method with a template", `
+-- main.v --
+import veb
+struct App {}
+fn (mut a App) about|() veb.Result { return $veb.html() }
+-- templates/about.html --
+<p>About</p>
+-- veb/veb.v --
+module veb
+pub struct Result {}
+`, "`about` is also the name of its template, about.html"},
+		{"context of a web application", `
+-- main.v --
+import veb
+struct App {}
+struct Context| { veb.Context }
+fn (mut a App) index() veb.Result { return ctx.text('hi') }
+-- veb/veb.v --
+module veb
+pub struct Result {}
+pub struct Context {}
+pub fn (c Context) text(s string) Result { return Result{} }
+`, "`Context` has a meaning of its own"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			s, root, path, off := marked(t, tt.src)
+			_, _, before := ide.Renameable(s, []string{root}, path, off)
+			_, err := ide.Rename(context.Background(), s, []string{root}, path, off, "other")
+			if before == nil || !strings.Contains(before.Error(), tt.why) {
+				t.Errorf("got the error %v\nwant %s", before, tt.why)
+			}
+			if err == nil || before != nil && err.Error() != before.Error() {
+				t.Errorf("the rename says %v", err)
+			}
+		})
+	}
+}

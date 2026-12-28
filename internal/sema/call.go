@@ -1,6 +1,7 @@
 package sema
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -98,6 +99,17 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 func givesPage(t Type) bool {
 	n, ok := t.(*Named)
 	return ok && n.Name == "Result" && n.Mod == "veb"
+}
+
+// GivesContext reports whether o, the struct Context of a module, is what V looks for to
+// give `ctx` to the methods that handle requests and do not declare it.
+func (w *World) GivesContext(o *Object) bool {
+	for _, m := range o.Pkg.methods {
+		if sig := w.Signature(m); sig != nil && givesPage(sig.Ret) && !slices.ContainsFunc(sig.Params, func(p Param) bool { return p.Name == "ctx" }) {
+			return true
+		}
+	}
+	return false
 }
 
 // mutableReceiver reports a call that changes a variable declared without `mut`.

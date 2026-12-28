@@ -28,6 +28,24 @@ func foreign(s *cache.Snapshot, f *cache.File, d syntax.Stmt, name string) (out 
 			out = append(out, mention{from, l})
 		}
 	}
+	syntax.Walk(d, func(n syntax.Node) bool {
+		switch n := n.(type) {
+		case *syntax.Sql:
+			add(n.Span, words(f, n.Body, name))
+		case *syntax.Asm:
+			add(n.Span, words(f, n.Span, name))
+		}
+		return true
+	})
+	templates(s, f, d, func(from syntax.Span, path string, _ bool) {
+		add(from, inTemplate(s, path, name, map[string]bool{}))
+	})
+	return out
+}
+
+// templates calls each with the templates that a declaration uses, and whether V finds
+// them by the name of the function.
+func templates(s *cache.Snapshot, f *cache.File, d syntax.Stmt, each func(from syntax.Span, path string, own bool)) {
 	template := func(from syntax.Span, args []syntax.Expr) {
 		file := ""
 		if len(args) > 0 {
@@ -44,14 +62,12 @@ func foreign(s *cache.Snapshot, f *cache.File, d syntax.Stmt, name string) (out 
 		if path == "" && len(args) == 0 {
 			path = templatePath(s, dir, strings.ReplaceAll(file, "_", "/"))
 		}
-		add(from, inTemplate(s, path, name, map[string]bool{}))
+		if path != "" {
+			each(from, path, len(args) == 0)
+		}
 	}
 	syntax.Walk(d, func(n syntax.Node) bool {
 		switch n := n.(type) {
-		case *syntax.Sql:
-			add(n.Span, words(f, n.Body, name))
-		case *syntax.Asm:
-			add(n.Span, words(f, n.Span, name))
 		case *syntax.ComptimeCall: // $tmpl('a.txt')
 			if n.Name.Name == "tmpl" || n.Name.Name == "html" {
 				template(n.Span, n.Args)
@@ -69,7 +85,6 @@ func foreign(s *cache.Snapshot, f *cache.File, d syntax.Stmt, name string) (out 
 		}
 		return true
 	})
-	return out
 }
 
 var templateCall = regexp.MustCompile(`\$(tmpl|html|v?w?eb\.html)\(`)
