@@ -476,7 +476,7 @@ func compareUses(t *testing.T, cfg project.Config, files []string, words func(*c
 				if o := u.Obj; o != nil && o.Name == name {
 					fmt.Fprintf(&b, "%d..%d %v %d %v", u.Span.P+n.By, u.Span.E+n.By, u.Def, o.Kind, o.Span)
 					if o.Unit != nil {
-						b.WriteString(" of " + o.Unit.Path)
+						fmt.Fprintf(&b, " of %s", o.Unit.Path)
 					}
 					b.WriteString("\n")
 				}
