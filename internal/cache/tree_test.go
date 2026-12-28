@@ -22,7 +22,8 @@ func TestOldTree(t *testing.T) {
 		fmt.Fprintf(&archive, "-- modules/m%d/m.v --\nmodule m%d\n\npub fn f() {}\n", i, i)
 		fmt.Fprintf(&imports, "import m%d\n", i)
 	}
-	archive.WriteString("-- app/v.mod --\nModule {}\n-- app/one.v --\nmodule main\n\nimport m0\n-- app/all.v --\nmodule main\n\n" + imports.String())
+	// The files are of two modules, for the first question to be about only one of them.
+	fmt.Fprintf(&archive, "-- app/v.mod --\nModule {}\n-- app/one/one.v --\nmodule one\n\nimport m0\n-- app/all/all.v --\nmodule all\n\n%s", imports.String())
 	dir := vtest.Write(t, archive.String())
 	at := func(name string) string { return filepath.Join(dir, filepath.FromSlash(name)) }
 	cfg := vtest.Config()
@@ -31,7 +32,7 @@ func TestOldTree(t *testing.T) {
 
 	s := cache.New(cfg)
 	s.Sources(roots)
-	s.Users([]string{at("app/one.v")}, at("modules/m0"))
+	s.Users([]string{at("app/one/one.v")}, at("modules/m0"))
 	if err := os.WriteFile(at("app/new.v"), []byte("module main\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +42,7 @@ func TestOldTree(t *testing.T) {
 	var wg sync.WaitGroup
 	for _, x := range []*cache.Snapshot{s, n} {
 		wg.Go(func() {
-			if got := x.Users([]string{at("app/all.v")}, at("modules/m7")); len(got) != 1 {
+			if got := x.Users([]string{at("app/all/all.v")}, at("modules/m7")); len(got) != 1 {
 				t.Errorf("m7 is used by %q", got)
 			}
 		})
