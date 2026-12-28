@@ -522,9 +522,13 @@ func (c *completer) imports(typed string) {
 	if i := strings.LastIndexByte(typed, '.'); i >= 0 {
 		parent = typed[:i+1]
 	}
-	for _, m := range c.s.Modules(filepath.Dir(c.file.Path)) {
+	dir, p := filepath.Dir(c.file.Path), c.in.Pkg
+	own := func(m project.Module) bool { // a program or a test next to a module can import it
+		return m.Dir == p.Dir && (p.Key == p.Dir || p.Base != nil)
+	}
+	for _, m := range c.s.Modules(dir) {
 		rest, ok := strings.CutPrefix(m.Path, parent)
-		if !ok || m.Dir == c.in.Pkg.Dir {
+		if !ok || own(m) {
 			continue
 		}
 		name, _, deeper := strings.Cut(rest, ".")
@@ -532,6 +536,11 @@ func (c *completer) imports(typed string) {
 			c.add(&Item{Label: rest, Kind: KindModule, Detail: "module"}, 1)
 		}
 		c.add(&Item{Label: name, Kind: KindModule, Detail: "module"}, 0)
+	}
+	for _, m := range (&project.Resolver{Config: c.s.Config, FS: c.s}).Folders(dir, parent) {
+		if !own(m) {
+			c.add(&Item{Label: m.Name(), Kind: KindModule, Detail: "module"}, 1)
+		}
 	}
 }
 

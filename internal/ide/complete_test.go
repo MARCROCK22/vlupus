@@ -213,3 +213,29 @@ const typical = 1
 	c = offers{"fn f() {\n\tz¦\n}", "zoo: module", ""}
 	c.check(t, "zoo.v", "module zoo\n\n")
 }
+
+// TestOffersImports completes the path of an import.
+func TestOffersImports(t *testing.T) {
+	const files = `
+-- v.mod --
+Module {}
+-- parts/kinds.v --
+module parts
+-- parts/tests/wheel/wheel.v --
+module wheel
+-- parts/docs/index.txt --
+nothing to import
+`
+	for _, c := range []offers{
+		{"import ¦" + files, "parts: module, os: module", "docs tests"},
+		{"import parts.¦" + files, "tests: module", "docs wheel"},
+		{"import parts.tests.¦" + files, "wheel: module", "docs"},
+	} {
+		c.check(t, "main.v", "")
+	}
+	own := offers{"import ¦" + files, "parts: module", ""}
+	own.check(t, "parts/parts_test.v", "")
+	own = offers{"import ¦" + files, "os: module", "parts"}
+	own.check(t, "parts/parts.v", "module parts\n\n")
+	own.check(t, "parts/parts_test.v", "module parts\n\n")
+}

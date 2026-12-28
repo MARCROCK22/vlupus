@@ -84,6 +84,48 @@ func (r *Resolver) Modules(importerDir string) []Module {
 	return out
 }
 
+// Folders lists the folders with V files that can come after parent in an import of a file
+// in importerDir: "" or a path up to a dot. They are where Resolve looks. Modules leaves
+// some out, like those of tests, and those that only the files next to them can name.
+func (r *Resolver) Folders(importerDir, parent string) (out []Module) {
+	root := Root(r.FS, importerDir)
+	var bases []string
+	for dir := importerDir; ; dir = filepath.Dir(dir) {
+		bases = append(bases, dir)
+		if parent == "" && (root == "" || dir == root) || filepath.Dir(dir) == dir || slices.Contains(r.FS.List(dir), ".v.mod.stop") {
+			break
+		}
+	}
+	if root != "" {
+		for _, sub := range []string{"modules", "src", "src/modules"} {
+			bases = append(bases, filepath.Join(root, filepath.FromSlash(sub)))
+		}
+		if name := filepath.Base(root); parent == "" && moduleName(name) {
+			out = append(out, Module{name, root})
+		}
+	}
+	if parent != "" {
+		if r.VRoot != "" {
+			bases = append(bases, filepath.Join(r.VRoot, "vlib"))
+		}
+		bases = append(bases, r.VModules...)
+	}
+	sources := func(dir string) bool {
+		return slices.ContainsFunc(r.FS.List(dir), func(name string) bool { return strings.HasSuffix(name, ".v") })
+	}
+	for _, base := range bases {
+		base = filepath.Join(base, strings.ReplaceAll(parent, ".", string(filepath.Separator)))
+		for _, name := range r.FS.Dirs(base) {
+			dir := filepath.Join(base, name)
+			if moduleName(name) && name != "node_modules" && (sources(dir) ||
+				slices.ContainsFunc(r.FS.Dirs(dir), func(sub string) bool { return sources(filepath.Join(dir, sub)) })) {
+				out = append(out, Module{parent + name, dir})
+			}
+		}
+	}
+	return out
+}
+
 // spreads reports whether the v.mod that rules a directory has subdirs.
 func (r *Resolver) spreads(dir string) bool {
 	root := Root(r.FS, dir)
