@@ -2102,3 +2102,20 @@ fn main() {
 	}
 	println(numbers)
 }
+-- only_none.v --
+fn choose(n int) {
+	a := none // ERROR a variable cannot be just `none`: give it a type, as in `?int(none)`
+	b, c := match n { // ERROR a variable cannot be just `none`: give it a type, as in `?int(none)`
+		1 { 1, none }
+		else { return }
+	}
+	d, e := if n > 1 { none, 1 } else { none, 2 } // ERROR a variable cannot be just `none`: give it a type, as in `?int(none)`
+	println(b + e)
+	println(a)
+	println(c)
+	println(d)
+}
+
+fn main() {
+	choose(1)
+}

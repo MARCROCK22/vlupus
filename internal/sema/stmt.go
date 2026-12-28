@@ -473,6 +473,9 @@ func (c *checker) define(s *syntax.DefineStmt) {
 		t := c.exprValued(s.Rhs[0], nil)
 		c.mustHandleAll(s.Rhs[0], t)
 		copy(types, c.spread(s, len(s.Vars), t))
+		if slices.Contains(types, Type(None)) { // each branch gives it
+			c.onlyNone(s.Rhs[0])
+		}
 	default:
 		for _, r := range s.Rhs {
 			c.value(r, nil)
@@ -574,6 +577,13 @@ func (c *checker) spread(s syntax.Stmt, n int, t Type) []Type {
 		}
 	}
 	return nil
+}
+
+// onlyNone reports a variable that nobody could tell the type of.
+func (c *checker) onlyNone(x syntax.Expr) {
+	if len(c.tparams) == 0 { // where V does not look at it
+		c.errorf(x, "none", "a variable cannot be just `none`: give it a type, as in `?int(none)`")
+	}
 }
 
 // handledLater reports whether V leaves the error of `name := f()` for where the variable is
@@ -710,6 +720,9 @@ func (c *checker) initial(x syntax.Expr, t Type) Type {
 			return Voidptr
 		}
 		if t == None {
+			if _, ok := x.(*syntax.Lit); ok { // V takes that of an `if`
+				c.onlyNone(x)
+			}
 			return nil
 		}
 	case *Named:

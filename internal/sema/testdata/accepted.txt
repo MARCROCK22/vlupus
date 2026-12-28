@@ -1885,3 +1885,26 @@ fn main() {
 	}
 	println(cells)
 }
+-- some_none.v --
+fn choose(n int) {
+	a, b := match n {
+		1 { 1, none }
+		else { 2, 3 }
+	}
+	c := if n > 1 { none } else { 2 }
+	d := ?int(none)
+	println(a)
+	println(b)
+	println(c)
+	println(d)
+}
+
+fn generic[T](x T) {
+	a := none
+	println(a)
+}
+
+fn main() {
+	choose(1)
+	generic(1)
+}
