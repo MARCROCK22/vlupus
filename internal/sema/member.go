@@ -490,10 +490,15 @@ func (e *env) mapMember(t *Map, name string) (Member, found) {
 	return Member{Obj: o, Name: name, Method: true, Type: f, Mut: o.Mut}, present
 }
 
-// static finds what `Type.name` refers to.
-func (e *env) static(t Type, name string) (Member, found) {
-	if _, ok := t.(*TypeParam); ok || t == nil {
+// static finds what `Type.name` refers to. An enum may have a value with the name of a
+// function that all of them have, and x.name() is the function.
+func (e *env) static(t Type, name string, call bool) (Member, found) {
+	switch t := t.(type) {
+	case nil, *TypeParam:
 		return Member{}, unsure
+	case *Basic:
+		m, _ := e.basicMember(t, name)
+		return unbound(m, t)
 	}
 	n, ok := t.(*Named)
 	if !ok {
@@ -514,10 +519,10 @@ func (e *env) static(t Type, name string) (Member, found) {
 	}
 	switch o.Kind {
 	case EnumObj:
-		for _, f := range e.w.info(o).fields {
-			if f.Name == name {
-				return Member{Obj: f, Name: name, Type: n}, present
-			}
+		fields := e.w.info(o).fields
+		i := slices.IndexFunc(fields, func(f *Object) bool { return f.Name == name })
+		if i >= 0 && !call {
+			return Member{Obj: fields[i], Name: name, Type: n}, present
 		}
 		switch name {
 		case "from":
@@ -528,6 +533,9 @@ func (e *env) static(t Type, name string) (Member, found) {
 			return method(name, &Array{n}), present
 		case "zero":
 			return method(name, n), present
+		}
+		if i >= 0 {
+			return Member{Obj: fields[i], Name: name, Type: n}, present
 		}
 		return Member{}, absent
 	case SumObj:
@@ -542,12 +550,32 @@ func (e *env) static(t Type, name string) (Member, found) {
 			return Member{Obj: v, Name: name, Type: &Fn{Params: []Param{{Type: payload}}, Ret: n}}, present
 		}
 	case AliasObj:
-		u := e.w.Under(e.pkg, n)
-		if _, same := u.(*Named); same {
-			return e.static(u, name)
+		if m, ok := e.ownMethod(n, name); ok {
+			return unbound(m, n)
 		}
+		return e.static(e.w.Under(e.pkg, n), name, call)
 	}
-	return Member{}, unsure
+	m, _ := e.ownMethod(n, name)
+	return unbound(m, n)
+}
+
+// unbound is the method m of t as Type.method gives it: a function that takes the
+// receiver first.
+func unbound(m Member, t Type) (Member, found) {
+	f, ok := m.Type.(*Fn)
+	if m.Obj == nil || !ok || f == nil {
+		return Member{}, unsure
+	}
+	d, ok := m.Obj.Node.(*syntax.FnDecl)
+	if !ok || d.Receiver == nil {
+		return Member{}, unsure
+	}
+	recv := d.Receiver
+	if p, ok := recv.Type.(*syntax.PrefixType); ok && p.Op == syntax.Amp {
+		t = &Pointer{t}
+	}
+	m.Type = &Fn{Params: append([]Param{{Type: t, Mut: recv.Mut}}, f.Params...), Variadic: f.Variadic, Ret: f.Ret}
+	return m, present
 }
 
 // Members lists the fields and methods of a value of type t for code in pkg.
@@ -683,7 +711,7 @@ func (w *World) Statics(pkg *Package, unit *Unit, t Type) []Member {
 	}
 	var out []Member
 	for _, v := range w.info(o).names {
-		m, _ := e.static(n, v.Name)
+		m, _ := e.static(n, v.Name, false)
 		out = append(out, m)
 	}
 	if o.Kind == EnumObj {
@@ -691,13 +719,13 @@ func (w *World) Statics(pkg *Package, unit *Unit, t Type) []Member {
 			out = append(out, Member{Obj: f, Name: f.Name, Type: n})
 		}
 		for _, name := range []string{"from", "from_string", "values", "zero"} {
-			m, _ := e.static(n, name)
+			m, _ := e.static(n, name, true)
 			out = append(out, m)
 		}
 	}
 	if p := e.at(n.Pkg); p != nil {
 		p.Statics(n.Name, func(o *Object) {
-			m, _ := e.static(n, o.Name)
+			m, _ := e.static(n, o.Name, true)
 			out = append(out, m)
 		})
 	}
