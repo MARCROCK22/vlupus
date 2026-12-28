@@ -1423,22 +1423,46 @@ func (p *parser) stringLit() Expr {
 		s.Prefix = lit[0]
 	}
 	Interpolations(lit, func(from, to int) {
-		s.Parts = append(s.Parts, p.interpolation(int(t.Pos)+from, int(t.Pos)+to))
+		x, format := p.interpolation(int(t.Pos)+from, int(t.Pos)+to)
+		s.Parts = append(s.Parts, x)
+		s.Formats = append(s.Formats, p.computed(format, int(t.Pos)+to)...)
 	})
 	return s
 }
 
-func (p *parser) interpolation(from, to int) Expr {
+// computed parses what is in parentheses in the format of an interpolation.
+func (p *parser) computed(from, to int) (list []Expr) {
+	for {
+		i := strings.IndexByte(p.src[from:to], '(')
+		if i < 0 {
+			return list
+		}
+		l := newLexer(p.src[:to], from+i, (to-from)/4)
+		l.run(from+i, func() bool { return false })
+		q := &parser{src: p.src, toks: l.toks, depth: p.depth, translated: p.translated, defers: p.defers, unsafes: p.unsafes}
+		q.next()
+		x := q.expr(precLowest)
+		p.types = p.types || q.types
+		if q.k() == RParen && len(q.errs) == 0 {
+			list = append(list, x)
+		}
+		from = max(from+i+1, int(q.pos()))
+		l.free()
+	}
+}
+
+// interpolation parses what is inside of ${ } and tells where its format begins.
+func (p *parser) interpolation(from, to int) (x Expr, format int) {
 	l := newLexer(p.src[:to], from, (to-from)/4)
 	l.run(from, func() bool { return false })
 	defer l.free()
 	q := &parser{src: p.src, toks: l.toks, depth: p.depth, translated: p.translated, defers: p.defers, unsafes: p.unsafes}
 	if q.k() == EOF {
 		p.errorAt(int32(from)-2, int32(to)+1, "empty interpolation")
-		return &BadExpr{exprNode{Span{int32(from), int32(from)}}}
+		return &BadExpr{exprNode{Span{int32(from), int32(from)}}}, to
 	}
 	q.toks[0].NL = false
-	x := q.expr(precLowest)
+	x = q.expr(precLowest)
 	p.types = p.types || q.types
 	// What follows a colon is a format such as `08.2f`, not V.
 	if q.k() != Colon && q.k() != EOF {
@@ -1450,5 +1474,8 @@ func (p *parser) interpolation(from, to int) Expr {
 		}
 		p.errorAt(e.Pos, e.End, e.Msg)
 	}
-	return x
+	if format = to; q.k() == Colon {
+		format = int(q.pos())
+	}
+	return x, format
 }

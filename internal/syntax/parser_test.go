@@ -58,6 +58,7 @@ func TestExpressions(t *testing.T) {
 		{"xs.map(|x| x + 1)", func(x Expr) bool { _, ok := x.(*Call).Args[0].X.(*Lambda); return ok }},
 		{"$embed_file('a')", func(x Expr) bool { return x.(*ComptimeCall).Name.Name == "embed_file" }},
 		{"'${a.b:08.2f} ${m['k']}'", func(x Expr) bool { return len(x.(*StringLit).Parts) == 2 }},
+		{"'${a:(w + 1).(p)f} ${b:08.2f}'", func(x Expr) bool { s := x.(*StringLit); return len(s.Parts) == 2 && len(s.Formats) == 2 }},
 		{"a == []&& b", func(x Expr) bool { return x.(*Binary).Op == AndAnd }},
 		{"i in [1, 2]&&!b", func(x Expr) bool { return x.(*Binary).Op == AndAnd }},
 		{"[]&&Foo{}", func(x Expr) bool { _, ok := x.(*StructLit).Type.(*ArrayType); return ok }},

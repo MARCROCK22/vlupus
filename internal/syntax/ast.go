@@ -54,8 +54,9 @@ type (
 	}
 	StringLit struct {
 		exprNode
-		Prefix byte // 'r', 'c', 'j' or 0
-		Parts  []Expr
+		Prefix  byte // 'r', 'c', 'j' or 0
+		Parts   []Expr
+		Formats []Expr // the widths and precisions that are computed: ${x:(width).(precision)}
 	}
 	// Selector is X.Sel. Sel.Name is empty while the name is not typed yet.
 	Selector struct {

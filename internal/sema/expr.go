@@ -56,11 +56,9 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 			if r, ok := t.(*Result); ok {
 				c.dropped(p, r)
 			}
-			// The width and precision may be computed: '${x:(width).(precision)}'.
-			rest := c.unit.File.Src[p.End():x.End()]
-			if end := strings.IndexByte(rest, '}'); end > 0 && rest[0] == ':' {
-				c.textUses(syntax.Span{P: int32(p.End()), E: int32(p.End() + end)})
-			}
+		}
+		for _, w := range x.Formats {
+			c.value(w, Int)
 		}
 		if x.Prefix == 'c' {
 			return &Pointer{U8}

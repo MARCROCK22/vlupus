@@ -706,6 +706,13 @@ fn f(k Kind) int {
 	}
 }
 `, "item", "main.v:2: struct List { item int }\nmain.v:3: struct Maybe { item int }\nmain.v:7: \t\tList, Maybe { k.item }"},
+		{"variable in the width of a text", `
+-- main.v --
+fn show(x f64) {
+	wide| := 8
+	println('${x:(wide).(wide - 5)f} ${x:0(wide)d}')
+}
+`, "width", "main.v:2: \twidth := 8\nmain.v:3: \tprintln('${x:(width).(width - 5)f} ${x:0(width)d}')"},
 		{"type parameter of a sum type and of its methods", `
 -- tree/tree.v --
 module tree

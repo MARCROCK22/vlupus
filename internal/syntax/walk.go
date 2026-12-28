@@ -9,6 +9,7 @@ func Children(n Node, f func(Node)) {
 	// Expressions.
 	case *StringLit:
 		each(n.Parts, f)
+		each(n.Formats, f)
 	case *Selector:
 		node(n.X, f)
 		one(n.Sel, f)
