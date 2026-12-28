@@ -47,7 +47,7 @@ type C.handle = voidptr
 
 fn shape(s Shape) {
 	match s {
-		/*Shape*/Round(r) { println(r) }
+		Shape./*Shape*/Round(r) { println(r) }
 		Shape./*Shape*/Flat {}
 	}
 }
