@@ -180,13 +180,19 @@ func (j *typing) judge(in *typesOf, a answer) (what, detail string) {
 // byHover judges the place of a type by the type that vlupus shows. If that is the type that
 // V names, v, then V knows better where it is.
 func (j *typing) byHover(in *typesOf, a answer, ours *spot, v, why string) (what, detail string) {
-	kind, text := in.words(a.off, in.in.UseAt(a.off), ide.Hover(in.s, in.path, a.off))
-	name := ""
-	if u := in.in.UseAt(a.off); kind == "variant" && u.Obj.Owner != nil {
+	built := *in // the hover reads code for another platform as such
+	if t, ok := in.in.Foreign(a.off); ok {
+		if x := in.s.CheckFor(in.path, t); x != nil {
+			built.in = x
+		}
+	}
+	u, name := built.in.UseAt(a.off), ""
+	kind, text := built.words(a.off, u, ide.Hover(in.s, in.path, a.off))
+	if kind == "variant" && u.Obj.Owner != nil {
 		name = u.Obj.Owner.Name // V shows the sum type too, in `Shape@variant@Circle`
 	} else if text != "" && kind != "module" {
 		a := a
-		a.hover = strings.TrimPrefix(text, "pub ") // as it is written, if V does not see the code
+		a.hover = text
 		_, name = typeShown(a)
 	}
 	last, declared := lastWord(name), []spot(nil)

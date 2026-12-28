@@ -1,3 +1,3 @@
 # A regular expression of "group<tab>place<tab>detail", a tab, and why it is not a fault of vlupus.
 ^types, nothing[^\t]*\tvlib/(builtin/cfns\.c|v/tests/options/option_test\.c|v/trace_calls/tracing_calls\.c|x/x11/x11)\.v:.*\bC\.(stat|statvfs|timeval|DWORD|BOOL|XEvent)\b	a type of C that only modules which this one does not import declare, each with its own fields
-^types, another[^\t]*\tvlib/v/tests/same_name_interface_and_struct/generic_interface_alias_cross_file_project/local_alias\.v:.*\tr: 	a parameter written as genstream.Reader: V names another module that has a Reader
+^types, another[^\t]*\tvlib/(sync/freebsd_mutex_layout_test\.c|term/termios/flag_test)\.v:.*\t(Mutex|Termios): 	code for another system: vlupus leads to the type of that one, and V to the one of the system where it runs
