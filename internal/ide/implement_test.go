@@ -224,7 +224,7 @@ interface Cloner {
 }
 
 interface Lasting {
-	last() string
+	last() bool
 }
 
 interface Inserter {
