@@ -44,6 +44,7 @@ const cases = [
 	["a.type.match(b)", { type: '!keyword', match: 'function' }],
 	["for i in 0..n { x := 1.5e3 + .5 }", { for: 'keyword', in: 'keyword', '0': 'numeric', n: '!numeric', '1.5e3': 'numeric', '.5': 'numeric' }],
 	["'a ${b + {'k': 'v'}['k']} c' + d", { 'a ': 'string', b: 'interpolation', "k": 'string', ' c': '!interpolation', d: '!string' }],
+	["a := uint(b)", { uint: 'support.type' }],
 	["r'\\' + x", { x: '!string' }],
 	["'it\\'s' + x", { "\\'": 'escape', x: '!string' }],
 	["`\\`` + x", { '\\`': 'escape', x: '!string' }],

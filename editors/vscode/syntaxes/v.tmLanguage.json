@@ -239,7 +239,7 @@
       "patterns": [
         {
           "name": "support.type.builtin.v",
-          "match": "(?<![\\w@]|[^.]\\.|^\\.)(?:bool|string|rune|char|[iu](?:8|16|32|64|128)|int|byte|isize|usize|f32|f64|voidptr|byteptr|charptr|any|(?:map|chan|thread)(?=\\[|\\s+[\\w&\\[?!]))\\b"
+          "match": "(?<![\\w@]|[^.]\\.|^\\.)(?:bool|string|rune|char|[iu](?:8|16|32|64|128)|u?int|byte|isize|usize|f32|f64|voidptr|byteptr|charptr|any|(?:map|chan|thread)(?=\\[|\\s+[\\w&\\[?!]))\\b"
         },
         {
           "match": "\\b(C|JS|WASM)\\.([A-Za-z_]\\w*)(?=\\s*(\\()?)",
