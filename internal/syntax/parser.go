@@ -1011,7 +1011,7 @@ func (p *parser) globalDecl(start int32, attrs []*Attr) Stmt {
 			p.next()
 		}
 		s := &GlobalSpec{Name: p.name("variable name")}
-		if n := s.Name; n.Name == "array" || basicTypes[n.Name] && n.Name != "byte" && n.Name != "chan" && n.Name != "thread" {
+		if n := s.Name; n.Name == "array" || isBasic(n.Name) && n.Name != "byte" && n.Name != "chan" && n.Name != "thread" {
 			p.errorAt(n.P, n.E, "`"+n.Name+"` is a type, and a variable cannot be called like it")
 		}
 		s.Lang = p.lang(&s.Name)
@@ -1961,7 +1961,7 @@ func (p *parser) params(named, isType, decl bool) (out []*Param) {
 	for i := len(out) - 2; i >= 0; i-- {
 		q := out[i]
 		x, ok := q.Type.(*Ident)
-		if q.Name == nil && ok && !isTypeName(x.Name) && out[i+1].Name != nil && (named || !basicTypes[x.Name]) {
+		if q.Name == nil && ok && !isTypeName(x.Name) && out[i+1].Name != nil && (named || !isBasic(x.Name)) {
 			q.Name, q.Type = x, out[i+1].Type
 		}
 	}
@@ -1996,6 +1996,12 @@ var basicTypes = map[string]bool{
 	"chan": true, "thread": true, "uint": true, "i128": true, "u128": true,
 }
 
+var basicLengths = lengths(basicTypes)
+
+func isBasic(name string) bool {
+	return name != "" && basicLengths[name[0]]>>len(name)&1 != 0 && basicTypes[name]
+}
+
 func (p *parser) param(isType, decl bool) *Param {
 	from := p.pos()
 	q := &Param{}
@@ -2021,7 +2027,7 @@ func (p *parser) param(isType, decl bool) *Param {
 		}
 		break
 	}
-	if n := p.peek(1); p.k() == Ellipsis && n.Kind == Name && !basicTypes[p.text(n)] && p.startsTypeAt(2) { // fn C.f(...values voidptr)
+	if n := p.peek(1); p.k() == Ellipsis && n.Kind == Name && !isBasic(p.text(n)) && p.startsTypeAt(2) { // fn C.f(...values voidptr)
 		start := p.pos()
 		p.next()
 		q.Name = p.ident()
@@ -2237,7 +2243,7 @@ func (p *parser) anyType() Expr {
 	if p.k() == LBrace && p.attached() && p.peek(1).Kind == Name && p.text(p.peek(1)) == "packed" {
 		p.skipBraces(nil) // u7{packed: true}
 	}
-	if basicTypes[id.Name] && p.k() == LBrack { // [2]int[1, 2]
+	if isBasic(id.Name) && p.k() == LBrack { // [2]int[1, 2]
 		return id
 	}
 	return p.typePath(id)

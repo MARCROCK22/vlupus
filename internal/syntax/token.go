@@ -172,18 +172,20 @@ var keywords = func() map[string]Kind {
 	return m
 }()
 
-// lengths has those of the keywords that begin with each byte, as bits. Most names are
+var keywordLengths = lengths(keywords)
+
+// lengths returns those of the words that begin with each byte, as bits. Most names are
 // told from them without looking in the map.
-var lengths = func() (t [256]uint32) {
-	for word := range keywords {
+func lengths[V any](words map[string]V) (t [256]uint32) {
+	for word := range words {
 		t[word[0]] |= 1 << len(word)
 	}
 	return t
-}()
+}
 
 // keyword returns the reserved word that a word is, 0 if it is none.
 func keyword(word string) Kind {
-	if lengths[word[0]]>>len(word)&1 == 0 {
+	if keywordLengths[word[0]]>>len(word)&1 == 0 {
 		return 0
 	}
 	return keywords[word]

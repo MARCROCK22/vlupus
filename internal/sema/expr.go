@@ -453,9 +453,11 @@ func (c *checker) ident(x *syntax.Ident) Type {
 			return nil // V lets a generic method leave out the receiver
 		}
 	}
-	if o := c.lookupC(name); o != nil && o.Kind == FnObj && x == c.callee {
-		c.useAs(x, o, nil) // V does not need the `C.`
-		return nil
+	if x == c.callee {
+		if o := c.lookupC(name); o != nil && o.Kind == FnObj {
+			c.useAs(x, o, nil) // V does not need the `C.`
+			return nil
+		}
 	}
 	if slices.ContainsFunc(c.defining, func(v *syntax.Binding) bool { return Plain(v.Name.Name) == name }) {
 		return nil // V takes `a, b := 0, a`

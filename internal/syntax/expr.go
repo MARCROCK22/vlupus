@@ -26,6 +26,10 @@ func (p *parser) exprRest(x Expr, prec int, appends bool) Expr {
 			return x
 		}
 		k := p.k()
+		switch k {
+		case RParen, RBrack, RBrace, Comma, Colon, Assign, Define, EOF: // most of them end here
+			return x
+		}
 		if p.nl() && !p.continues(x, prec) {
 			return x
 		}
@@ -215,12 +219,11 @@ func (p *parser) continues(x Expr, prec int) bool {
 	if k.IsKeyword() && (p.inEnum || p.inInit || p.peek(1).Kind == Colon) {
 		return false
 	}
-	goesOn := !p.lineEnds()
 	switch k {
 	case Not, Question:
-		return goesOn
+		return !p.lineEnds()
 	case Dot:
-		if goesOn {
+		if !p.lineEnds() {
 			return true
 		}
 		// `.name:` starts the next entry of a map keyed by enum values.
@@ -287,7 +290,7 @@ func (p *parser) startsStructLit(x Expr) bool {
 	if !typeLike(x) {
 		// Lowercase struct names appear in translated C, and &int{5} allocates.
 		id, ok := x.(*Ident)
-		if ok && basicTypes[id.Name] {
+		if ok && isBasic(id.Name) {
 			return p.hdr == noHeader && p.attached() && !p.inIndex
 		}
 		if s, isSel := x.(*Selector); isSel {
@@ -458,13 +461,13 @@ func casts(fn Expr) bool {
 	capital := func(s string) bool { return s != "" && s[0] >= 'A' && s[0] <= 'Z' }
 	if ix, ok := fn.(*Index); ok { // Tree[int](x)
 		fn = ix.X
-		if id, ok := fn.(*Ident); ok && basicTypes[id.Name] {
+		if id, ok := fn.(*Ident); ok && isBasic(id.Name) {
 			return false
 		}
 	}
 	switch fn := fn.(type) {
 	case *Ident:
-		return basicTypes[fn.Name] || capital(fn.Name)
+		return isBasic(fn.Name) || capital(fn.Name)
 	case *Selector:
 		x, ok := fn.X.(*Ident)
 		return ok && x.Name != "C" && capital(fn.Sel.Name)
@@ -574,7 +577,7 @@ func (p *parser) index(x Expr) Expr {
 			} else {
 				ix.Args = append(ix.Args, p.expr(precLowest))
 				if t, ok := x.(*Ident); ok && p.k() == Comma && len(ix.Args) == 1 && isTypeName(t.Name) {
-					if a, ok := ix.Args[0].(*Ident); ok && !isTypeName(a.Name) && !basicTypes[a.Name] {
+					if a, ok := ix.Args[0].(*Ident); ok && !isTypeName(a.Name) && !isBasic(a.Name) {
 						p.unexpected("`]`")
 					}
 				}
@@ -938,7 +941,7 @@ func (p *parser) pointerCast() Expr {
 		ofC = p.text(name) == "C"
 		name = q
 	}
-	if s := p.text(name); name.Kind != Name || !basicTypes[s] && !isTypeName(s) && !ofC {
+	if s := p.text(name); name.Kind != Name || !isBasic(s) && !isTypeName(s) && !ofC {
 		return nil
 	}
 	i, errs := p.i, len(p.errs)
@@ -987,7 +990,9 @@ func (p *parser) beforeString() {
 func (p *parser) nameExpr() Expr {
 	t, n := p.tok(), p.peek(1)
 	attached := n.Pos == t.End
-	p.beforeString()
+	if n.Kind == String {
+		p.beforeString()
+	}
 	switch p.text(t) {
 	case "map":
 		if n.Kind == LBrack && attached {
@@ -1250,7 +1255,7 @@ func (p *parser) closing(from int) int {
 // typeAfterBrackets tells the type `[2][3]int` from the index `[a, b][0]`.
 func (p *parser) typeAfterBrackets(j int) bool {
 	for p.peek(j).Kind == LBrack {
-		if p.peek(j+1).Kind == DotDot && basicTypes[p.text(p.peek(j+2))] { // [..int is a type without its bracket
+		if p.peek(j+1).Kind == DotDot && isBasic(p.text(p.peek(j+2))) { // [..int is a type without its bracket
 			return true
 		}
 		end := p.closing(j)
@@ -1453,7 +1458,7 @@ func (p *parser) namesType() bool { return p.namesTypeAt(0) }
 func (p *parser) namesTypeAt(i int) bool {
 	t, n := p.peek(i), p.peek(i+2)
 	s := p.text(t)
-	return t.Kind == Name && (basicTypes[s] || isTypeName(s) || p.peek(i+1).Kind == Dot && n.Kind == Name && isTypeName(p.text(n)))
+	return t.Kind == Name && (isBasic(s) || isTypeName(s) || p.peek(i+1).Kind == Dot && n.Kind == Name && isTypeName(p.text(n)))
 }
 
 func (p *parser) comptimeExpr() Expr {
