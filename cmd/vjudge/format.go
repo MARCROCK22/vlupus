@@ -200,7 +200,7 @@ func (v compiler) format(path string) (out, complaint string) {
 	cmd.Dir = filepath.Dir(path)
 	cmd.Env = append(os.Environ(), "VEXE="+filepath.Join(v.root, "v"))
 	said, err := cmd.CombinedOutput()
-	_, file, ok := strings.Cut(string(said), "@@@FORMATTED_FILE: ")
+	_, file, ok := strings.Cut(string(said), "FORMATTED_FILE: ")
 	if err != nil || !ok {
 		return "", strings.TrimSpace(string(said) + fmt.Sprint(err))
 	}
