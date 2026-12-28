@@ -436,6 +436,8 @@ func (t *typist) elsewhere(x syntax.Expr, name string) string {
 	return ""
 }
 
+const chosen = "a value that $for or $if choose: x.$(name)"
+
 const onlyOthers = "a name that only other platforms or flags have"
 
 // lost follows x to the name that nobody knows and tells what is the matter with it.
@@ -457,29 +459,12 @@ func (t *typist) lost(x syntax.Expr, steps int) string {
 		if u == nil || u.Obj == nil {
 			return t.absent(sema.Plain(x.Name))
 		}
-		if u.Obj.Unit != t.in.Unit {
-			return ""
-		}
-		path := t.in.Unit.File.PathTo(u.Obj.Span.Pos())
-		for i := len(path) - 1; i >= 0; i-- { // what it was made with
-			switch d := path[i].(type) {
-			case *syntax.DefineStmt:
-				for k, v := range d.Vars {
-					if v.Name != nil && v.Name.Span == u.Obj.Span {
-						return t.lost(d.Rhs[min(k, len(d.Rhs)-1)], steps)
-					}
-				}
-				return ""
-			case *syntax.Guard:
-				return t.lost(d.X, steps)
-			case *syntax.ForIn:
-				return t.lost(d.X, steps)
-			case *syntax.Param:
-				return t.lost(d.Type, steps)
-			case *syntax.ConstSpec:
-				return t.lost(d.Value, steps)
+		if in := u.Obj.Unit; in != nil && in != t.in.Unit && u.Obj.Kind == sema.ConstObj {
+			if other := t.s.Check(in.Path); other != nil {
+				return (&typist{c: t.c, r: t.r, path: in.Path, s: t.s, in: other}).made(u.Obj, steps)
 			}
 		}
+		return t.made(u.Obj, steps)
 	case *syntax.Selector:
 		if of, ok := x.X.(*syntax.Ident); ok && (of.Name == "C" || of.Name == "JS") {
 			if u := t.in.UseAt(x.Sel.Pos()); u == nil || u.Obj == nil {
@@ -494,9 +479,38 @@ func (t *typist) lost(x syntax.Expr, steps int) string {
 		}
 		return cmp.Or(t.lost(x.X, steps), t.elsewhere(x.X, x.Sel.Name))
 	case *syntax.ComptimeSelector:
-		return "a value that $for or $if choose: x.$(name)"
+		return chosen
+	case *syntax.ComptimeCall:
+		if (x.Name.Name == "zero" || x.Name.Name == "new") && len(x.Args) > 0 {
+			return t.lost(x.Args[0], steps)
+		}
+	case *syntax.Builtin:
+		if x.Kind == syntax.KwTypeOf {
+			return "typeof(x) alone, whose type V does not say"
+		}
+	case *syntax.If:
+		for _, b := range x.Branches {
+			if why := t.ending(b.Body, steps); why != "" {
+				return why
+			}
+		}
+	case *syntax.Match:
+		for _, b := range x.Branches {
+			if why := t.ending(b.Body, steps); why != "" {
+				return why
+			}
+		}
 	case *syntax.Call:
-		return t.lost(x.Fn, steps)
+		if why := t.lost(x.Fn, steps); why != "" {
+			return why
+		}
+		if u := t.in.UseAt(x.Fn.End() - 1); u != nil && u.Obj != nil && len(u.Obj.TypeParams()) > 0 {
+			for _, a := range x.Args { // they tell what a generic function returns
+				if why := t.lost(a.X, steps); why != "" {
+					return why
+				}
+			}
+		}
 	case *syntax.FnType:
 		return t.lost(x.Ret, steps)
 	case *syntax.Binary:
@@ -504,11 +518,7 @@ func (t *typist) lost(x syntax.Expr, steps int) string {
 	case *syntax.MutExpr:
 		return t.lost(x.X, steps)
 	case *syntax.Unsafe:
-		if n := len(x.Body.Stmts); n > 0 {
-			if s, ok := x.Body.Stmts[n-1].(*syntax.ExprStmt); ok {
-				return t.lost(s.X, steps)
-			}
-		}
+		return t.ending(x.Body, steps)
 	case *syntax.Index:
 		return t.lost(x.X, steps)
 	case *syntax.Paren:
@@ -525,6 +535,52 @@ func (t *typist) lost(x syntax.Expr, steps int) string {
 		return t.lost(x.Elem, steps)
 	case *syntax.StructLit:
 		return t.lost(x.Type, steps)
+	}
+	return ""
+}
+
+// made is lost for what the variable or the constant o of the file was made with.
+func (t *typist) made(o *sema.Object, steps int) string {
+	path := t.in.Unit.File.PathTo(o.Span.Pos())
+	for i := len(path) - 1; i >= 0; i-- {
+		switch d := path[i].(type) {
+		case *syntax.DefineStmt:
+			for k, v := range d.Vars {
+				if v.Name != nil && v.Name.Span == o.Span {
+					return t.lost(d.Rhs[min(k, len(d.Rhs)-1)], steps)
+				}
+			}
+			return ""
+		case *syntax.Guard:
+			return t.lost(d.X, steps)
+		case *syntax.ForIn:
+			if d.Comptime {
+				return chosen
+			}
+			return t.lost(d.X, steps)
+		case *syntax.Param:
+			return t.lost(d.Type, steps)
+		case *syntax.ConstSpec:
+			return t.lost(d.Value, steps)
+		}
+	}
+	return ""
+}
+
+// ending is lost for the value that a block gives.
+func (t *typist) ending(b *syntax.Block, steps int) string {
+	if b == nil || len(b.Stmts) == 0 {
+		return ""
+	}
+	switch s := b.Stmts[len(b.Stmts)-1].(type) {
+	case *syntax.ExprStmt:
+		return t.lost(s.X, steps)
+	case *syntax.Return:
+		for _, x := range s.Results {
+			if why := t.lost(x, steps); s.Bare() && why != "" {
+				return why
+			}
+		}
 	}
 	return ""
 }
