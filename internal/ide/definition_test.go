@@ -181,6 +181,22 @@ fn C.kill(/*c*//*>c*/thread u32, sig int) int
 
 fn wait(/*t*//*>t*/thread int) {}
 `,
+	"declared with a flag that nobody gives": `
+$if trace ? {
+	fn size() int { return 1 }
+	struct Box { x int }
+	fn (b Box) get() int { return b.x }
+} $else {
+	fn /*f*/size() int { return 2 }
+	struct /*s*/Box { /*x*/x int }
+	fn (b Box) /*g*/get() int { return b.x }
+}
+
+fn main() {
+	b := /*>s*/Box{ /*>x*/x: /*>f*/size() }
+	println(b./*>g*/get())
+}
+`,
 	"for a platform that is not this one": `
 $if haiku {
 	const /*c*//*>c*/size = 1
