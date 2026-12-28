@@ -398,7 +398,7 @@ func (e *editor) history(uri string) []lsp.PublishDiagnosticsParams {
 func (e *editor) compare(what, place string, raw json.RawMessage, want any) bool {
 	d := same(raw, want)
 	if d == "" {
-		e.r.ok(what, 1)
+		e.right(what, raw)
 		return true
 	}
 	e.r.bad(what, place, "%s %s", d, e.after)
@@ -415,8 +415,9 @@ func (e *editor) settled(path string, version int32, want any) error {
 	last := ""
 	for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(time.Millisecond) {
 		list := e.history(uri)
-		if last = same(encode(list[len(list)-1].Diagnostics), want); last == "" {
-			e.r.ok("diagnostics", 1)
+		now := encode(list[len(list)-1].Diagnostics)
+		if last = same(now, want); last == "" {
+			e.right("diagnostics", now)
 			return nil
 		}
 	}
@@ -454,11 +455,16 @@ func (e *editor) judge(q *asked, f func() any) bool {
 		e.r.bad(what, q.place(e.c), "%s %s", d, e.after)
 		return false
 	}
-	if text := string(q.result); text == "null" || text == "[]" {
+	e.right(what, q.result)
+	return true
+}
+
+// right counts a right answer, by itself if there was nothing to say.
+func (e *editor) right(what string, raw json.RawMessage) {
+	if text := string(raw); text == "null" || text == "[]" {
 		what += ", nothing to say"
 	}
 	e.r.ok(what, 1)
-	return true
 }
 
 // memory returns what the program takes now and the most that it took, in MB.
