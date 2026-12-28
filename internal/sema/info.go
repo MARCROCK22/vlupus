@@ -560,24 +560,96 @@ func (im *Import) span() syntax.Span {
 	return syntax.Span{P: im.Decl.Path[0].P, E: im.Decl.Path[len(im.Decl.Path)-1].E}
 }
 
-// Dormant reports whether the code at off, which has path around it, is for another platform or
-// flag than the ones here: it can use what is declared for any of them.
-func (in *Info) Dormant(path []syntax.Node, off int) bool {
+// Dormant tells which declarations there are for the code at off, which has path around it, if it
+// is for another platform or flag than the ones here. For any other code it returns nil.
+func (in *Info) Dormant(path []syntax.Node, off int) func(*Object) bool {
+	if !slices.ContainsFunc(path, func(n syntax.Node) bool {
+		if m, ok := n.(*syntax.Match); ok {
+			return m.Comptime && asksPlatform(m.Subject)
+		}
+		return slices.ContainsFunc(branchesAt(n, off), func(g guard) bool {
+			return branchTruth(g.x, g.branch, in.World.Target) != project.Yes &&
+				slices.ContainsFunc(g.x.Branches[:g.branch+1], func(b *syntax.IfBranch) bool { return asksPlatform(b.Cond) })
+		})
+	}) {
+		return nil
+	}
+	var around []guard
+	asked := map[string]bool{} // the flags that the code is for
 	for _, n := range path {
-		switch x := n.(type) {
-		case *syntax.Match:
-			if x.Comptime && asksPlatform(x.Subject) {
-				return true
-			}
-		case *syntax.If:
-			for i, b := range x.Branches {
-				if x.Comptime && b.Body != nil && b.Body.Contains(off) && branchTruth(x, i, in.World.Target) != project.Yes {
-					return slices.ContainsFunc(x.Branches[:i+1], func(b *syntax.IfBranch) bool { return asksPlatform(b.Cond) })
+		for _, g := range branchesAt(n, off) {
+			around = append(around, g)
+			for _, b := range g.x.Branches[:g.branch+1] {
+				if b.Cond != nil {
+					syntax.Walk(b.Cond, func(n syntax.Node) bool {
+						if id, ok := n.(*syntax.Ident); ok {
+							asked[id.Name] = true
+						}
+						return true
+					})
 				}
 			}
 		}
 	}
-	return false
+	targets := []project.Target{in.World.Target} // with a flag
+	if !mayBuild(around, in.World.Target) {
+		targets = nil
+		for t := range in.World.Target.Others() {
+			if t.Fits(filepath.Base(in.Unit.Path)) && mayBuild(around, t) {
+				targets = append(targets, t)
+			}
+		}
+	}
+	given := in.World.Target.Usual()
+	given.Builtin = true
+	files := map[*Unit][]project.Target{} // those of targets that compile each file
+	there := func(o *Object) bool {
+		u := o.Unit
+		of, ok := files[u]
+		if !ok {
+			name := filepath.Base(u.Path)
+			flag, absent := project.Define(name)
+			lacks := flag != "" && !absent && !asked[flag] && given.Defined(flag) != project.Yes
+			of = slices.DeleteFunc(slices.Clone(targets), func(t project.Target) bool { return lacks || !t.Fits(name) })
+			files[u] = of
+		}
+		if u.Program && u.Path != in.Unit.Path && programs(o.Pkg.Units) > 1 {
+			return false
+		}
+		guards := u.guards(o.Span.P)
+		return len(targets) == 0 || slices.ContainsFunc(of, func(t project.Target) bool { return mayBuild(guards, t) })
+	}
+	return func(o *Object) bool {
+		return o.Unit == nil || o.Pkg == nil || there(o) ||
+			o.twin && slices.ContainsFunc(o.Pkg.again, func(x *Object) bool { return x.Name == o.Name && there(x) })
+	}
+}
+
+// guards returns the branches of $if that the declaration at p is in.
+func (u *Unit) guards(p int32) []guard {
+	i := sort.Search(len(u.decls), func(i int) bool { return int32(u.decls[i].stmt.End()) >= p })
+	if i == len(u.decls) {
+		return nil
+	}
+	return u.decls[i].guards
+}
+
+// branchesAt returns the branch that n, a $if, has at off.
+func branchesAt(n syntax.Node, off int) []guard {
+	if x, ok := n.(*syntax.If); ok && x.Comptime {
+		for i, b := range x.Branches {
+			if b.Body != nil && b.Body.Contains(off) {
+				return []guard{{x, i}}
+			}
+		}
+	}
+	return nil
+}
+
+// mayBuild reports whether t can be a platform for which V compiles what is in all of these
+// branches.
+func mayBuild(all []guard, t project.Target) bool {
+	return !slices.ContainsFunc(all, func(g guard) bool { return g.x != nil && branchTruth(g.x, g.branch, t) == project.No })
 }
 
 // asksPlatform reports whether what $if or $match ask is about the platform or a flag, and
@@ -617,28 +689,15 @@ func (in *Info) Foreign(off int) (t project.Target, ok bool) {
 			break
 		}
 	}
-	type branch struct {
-		x *syntax.If
-		i int
-	}
-	var all []branch
+	var all []guard
 	for _, n := range f.PathTo(off) {
-		if x, isIf := n.(*syntax.If); isIf && x.Comptime {
-			for i, b := range x.Branches {
-				if b.Body != nil && b.Body.Contains(off) {
-					all = append(all, branch{x, i})
-				}
-			}
-		}
+		all = append(all, branchesAt(n, off)...)
 	}
-	compiled := func(t project.Target) bool {
-		return !slices.ContainsFunc(all, func(b branch) bool { return branchTruth(b.x, b.i, t) == project.No })
-	}
-	if compiled(in.World.Target) {
+	if mayBuild(all, in.World.Target) {
 		return t, false
 	}
 	for t := range in.World.Target.Others() {
-		if compiled(t) {
+		if mayBuild(all, t) {
 			return t, true
 		}
 	}

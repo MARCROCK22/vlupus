@@ -867,15 +867,17 @@ func (c *checker) wider(x syntax.Expr, t, want Type) Type {
 }
 
 // unopened tells that x, which may have been tested against none, is the option that it was
-// declared as: that is what `x?` and `x or {}` are for.
-func (c *checker) unopened(x syntax.Expr) {
+// declared as: that is what `x?` and `x or {}` are for. It returns whether it was tested.
+func (c *checker) unopened(x syntax.Expr) bool {
 	p := path(x)
 	if c.info == nil || c.casts == 0 || p == "" {
-		return
+		return false
 	}
-	if k, ok := c.findCast(p); ok && k.opened {
+	k, ok := c.findCast(p)
+	if ok = ok && k.opened; ok {
 		c.retype(x, c.whole(x))
 	}
+	return ok
 }
 
 // unlessSum forgets the smart cast of x, which has type t, if nothing else can be asked
@@ -1289,7 +1291,7 @@ func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
 		want = nil
 	}
 	t := c.option(c.value(x.X, want))
-	c.unopened(x.X)
+	opened := c.unopened(x.X)
 	inner, wrapped := unwrap(t)
 	if !wrapped {
 		inner = t
@@ -1303,7 +1305,7 @@ func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
 	}
 	s := c.open(x.Body)
 	defer c.close(s)
-	if hasError(x.X, t) {
+	if !opened && hasError(x.X, t) {
 		c.magic("err", c.ierror(), x.Body)
 	}
 	if !used {

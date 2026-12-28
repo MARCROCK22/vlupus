@@ -549,7 +549,7 @@ func format(b *strings.Builder, t Type, from *Package) {
 			b.WriteString(t.Mod)
 			b.WriteByte('.')
 		}
-		if t.local.union() {
+		if t.Name == inlineStruct && t.local.union() {
 			b.WriteString("union")
 			break
 		}

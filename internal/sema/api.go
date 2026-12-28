@@ -168,19 +168,48 @@ func (w *World) Reach(p *Package) []*Package { return w.reach(p).pkgs }
 // and flag.
 func (w *World) ForAll(p *Package) []*Package { return w.hidden(p) }
 
-// OtherMethods lists the methods that a value of type t only has for other platforms or flags.
-func (w *World) OtherMethods(pkg *Package, unit *Unit, t Type) (out []Member) {
+// OtherMembers lists what a value of type t, or the type itself, only has for other platforms or
+// flags.
+func (w *World) OtherMembers(pkg *Package, unit *Unit, t Type, static bool) (out []Member) {
 	e := &env{w: w, pkg: pkg, unit: unit}
+	have := w.Members
+	if static {
+		have = w.Statics
+	}
+	seen := map[string]bool{}
+	for _, m := range have(pkg, unit, t) {
+		seen[m.Name] = true
+	}
+	add := func(m Member) {
+		if !seen[m.Name] && (m.Obj == nil || unit.Sees(w, pkg, t, m.Obj)) {
+			seen[m.Name] = true
+			out = append(out, m)
+		}
+	}
 	e.anywhere(t, func(h *Package, recv string) bool {
+		if static {
+			h.Statics(recv, func(o *Object) { add(Member{Obj: o, Name: o.Name, Type: w.Signature(o)}) })
+			return false
+		}
 		here := e.at(h.Key)
 		h.methodsOf(recv, func(o *Object) {
-			if here != nil && here.method(recv, o.Name) != nil {
-				return // V does not have it for this type
-			}
-			if _, f := e.find(t, o.Name, true); f != present && unit.Sees(w, pkg, t, o) {
-				out = append(out, e.methodMember(o, nil))
+			if here == nil || here.method(recv, o.Name) == nil { // or V does not have it for this type
+				add(e.methodMember(o, nil))
 			}
 		})
+		for _, o := range append([]*Object{h.Lookup(recv)}, h.again...) {
+			if o == nil || o.Name != recv || o.Kind != StructObj && o.Kind != AliasObj {
+				continue
+			}
+			for _, f := range w.info(o).fields {
+				add(Member{Obj: f, Name: f.Name, Type: f.Type})
+			}
+			for _, of := range w.info(o).variants {
+				for _, m := range w.Members(pkg, unit, of) {
+					add(m)
+				}
+			}
+		}
 		return false
 	})
 	return out

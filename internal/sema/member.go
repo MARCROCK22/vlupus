@@ -1,9 +1,11 @@
 package sema
 
 import (
+	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/MARCROCK22/vlupus/internal/project"
 	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
@@ -48,6 +50,9 @@ func (e *env) memberDepth(t Type, name string, call bool, depth int) (Member, fo
 	switch t := t.(type) {
 	case *Named:
 		m, f := e.namedMember(t, name, call, depth)
+		if ptr && m.Obj != nil && m.Obj.Pkg == e.w.Builtin && strings.HasPrefix(name, "hex") {
+			return Member{}, unsure
+		}
 		if ptr && t.Mod == "C" && m.Method && m.Obj != nil && !m.Obj.byPointer() {
 			// Another module can declare the same struct, with the same method for pointers.
 			if o := e.direct(func(p *Package) *Object {
@@ -236,7 +241,9 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 			}
 		}
 		if _, ptr := in.variants[0].(*Pointer); ptr && m.Method && m.Obj != nil && name != "str" && name != "free" {
-			return Member{}, unsure
+			if n, ok := e.w.Under(e.pkg, of).(*Named); !ok || n.Mod != "C" {
+				return Member{}, unsure
+			}
 		}
 		if fn, ok := m.Type.(*Fn); ok && name == "clone" && m.Obj != nil && m.Obj.Pkg == e.w.Builtin {
 			if _, isMap := fn.Ret.(*Map); isMap { // the clone of an array is not of the alias
@@ -911,7 +918,7 @@ func (w *World) members(pkg *Package, unit *Unit, t Type, done map[*Object]bool)
 			}
 		}
 		w.Builtin.methodsOf(typ, func(o *Object) {
-			if o.Pub || pkg.Dir == w.Builtin.Dir {
+			if o.Pub || pkg.Dir == w.Builtin.Dir || project.IsTest(filepath.Base(unit.Path)) {
 				if m, f := e.member(t, o.Name); f == present {
 					add(m)
 				}
@@ -1033,9 +1040,10 @@ func (w *World) members(pkg *Package, unit *Unit, t Type, done map[*Object]bool)
 	case o == nil:
 		provided = append(provided, "str")
 	case o.Pkg == w.Builtin && slices.Contains([]string{"EnumData", "FieldData", "VariantData"}, o.Name): // of $for
-		if provided = nil; o.Name != "EnumData" {
+		if provided = nil; o.Name == "FieldData" {
 			provided = []string{"str"}
 		}
+	case o.Lang != "" && o.union():
 	case o.Kind == InterfaceObj && !ptr: // only what it declares
 	case o.Kind != StructObj || e.pkg.SameModule(o.Pkg) || o.Pub: // V does not print what is private
 		provided = append(provided, "str")

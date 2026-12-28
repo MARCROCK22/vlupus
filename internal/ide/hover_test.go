@@ -325,7 +325,7 @@ fn f(s Shape, v Any, o ?int, b bool, n i32) ?int {
 		true { 0 }
 		false { n }
 	}
-	println(/*: y i32 */y)
+	println(/*: y int */y)
 	assert o != none
 	return /*: o ?int */o
 }

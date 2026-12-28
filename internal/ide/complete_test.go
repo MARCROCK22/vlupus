@@ -72,6 +72,7 @@ func TestOffersOnce(t *testing.T) {
 	}{
 		{"fn f(texts ...str¦) {}\n", "string", ide.KindType}, // builtin also has a struct
 		{"import lib\n\nconst hidden = 'a'\n\nfn f() {\n\t_ = hid¦\n}\n-- lib/lib.v --\nmodule lib\n\n__global hidden int\n", "hidden", ide.KindConstant},
+		{"module lib\n\nfn f() {\n\tlib¦\n}\n-- other/lib/lib.v --\nmodule lib\n", "lib", ide.KindModule}, // V does not import another one
 	} {
 		before, after, _ := strings.Cut(c.code, "¦")
 		path := filepath.Join(vtest.Write(t, "-- main.v --\n"+before+after), "main.v")
@@ -511,6 +512,7 @@ struct Point {
 `
 	for _, c := range []offers{
 		{"fn f[T](val T) {\n\t$if T is Point {\n\t\tval.¦\n\t}\n}", "x: field int", ""},
+		{"interface Shape {\n\tsides int\n}\n\nfn f[T](val T) {\n\t$if T is Shape {\n\t\tval.¦\n\t}\n}", "sides: field int, str", "type_name"},
 		{"fn f[T](val T) {\n\t$if T is Point {\n\t\tother := val\n\t\tother.¦\n\t} $else {\n\t}\n}", "x: field int", ""},
 		{"fn f[T](list []T) {\n\t$if T is Point && linux {\n\t\tlist[0].¦\n\t}\n}", "x: field int", ""},
 		{"fn f[T](val T) {\n\t$match T {\n\t\tPoint { val.¦ }\n\t\t$else {}\n\t}\n}", "x: field int", ""},
@@ -589,6 +591,12 @@ module checks
 		{"struct Dot {\n\tx int\n}\n\nfn (d Dot) far() {}\n\ntype Ref = &Dot\n\nfn f(d Ref) {\n\td.¦\n}", "x, str", "far"},
 		{"fn f(n int) {\n\tn.¦\n}", "hex, str, free", ""},
 		{"fn f(n &int) {\n\tn.¦\n}", "str, free", "hex"},
+		{"type Count = int\n\nfn f(n Count) {\n\tn.¦\n}", "hex, str", ""},
+		{"type Count = int\n\nfn f(n &Count) {\n\tn.¦\n}", "str, free", "hex"},
+		{"fn f(list []int) {\n\tlist.¦\n}", "len", "get"},
+		{"struct C.dot {\n\tx int\n}\n\nfn (d C.dot) far() {}\n\ntype Dot = C.dot\n\ntype Ref = &Dot\n\nfn f(d Ref) {\n\td.¦\n}", "x, far", ""},
+		{"fn f(x ?int) {\n\ty := x or { ¦ }\n}", "x", "err"},
+		{"fn f(x ?int) {\n\tif x == none {\n\t\treturn\n\t}\n\ty := x or { ¦ }\n}", "x", "err"},
 		{"fn f(p voidptr) {\n\tp.¦\n}", "str", "free"},
 		{"fn f() {\n\tnames := [1, 2]!.map('a')\n\tnames[0].¦\n}", "trim_space", ""},
 		{"@[flag]\nenum Bits {\n\ta\n}\n\nfn f() {\n\tBits.¦\n}", "a, from, zero", "values"},
@@ -603,6 +611,8 @@ module checks
 		{"type Num = int | u8\n\nfn f[T Num](x T) {\n\tx.¦\n}", "str", "type_name type_idx"},
 		{"fn f[T]() {\n\t$for v in T.values {\n\t\tv.¦\n\t}\n}", "name", "str free"},
 		{"fn f[T]() {\n\t$for v in T.fields {\n\t\tv.¦\n\t}\n}", "name, str", "free"},
+		{"fn f[T]() {\n\t$for v in T.variants {\n\t\tv.¦\n\t}\n}", "typ", "str free"},
+		{"union C.either {\n\ta int\n}\n\nfn f(x C.either) {\n\tx.¦\n}", "a, free", "str"},
 		{"import lib\n\nfn f() {\n\tlib.Flags.¦\n}" + lib, "a, from_string", "zero"},
 		{"import lib\n\nfn f(h lib.Holder) {\n\th.handle.¦\n}" + lib, "free", "str"},
 		{"const size = 'a'\n\nfn f() {\n\tsize.¦\n}", "len, trim_space", ""},
@@ -636,7 +646,7 @@ module checks
 		// what follows the module's own name
 		{"const one = 1\n\nstruct Two {}\n\nfn three() {}\n\nfn f() {\n\t_ = main.¦\n}", "one", "Two three"},
 		{"fn f(main string) {\n\t_ = main.¦\n}", "len", "f"},
-		{"const main = 'a'\n\nconst one = 1\n\nfn f() {\n\t_ = main.¦\n}", "len", "one"},
+		{"struct Two {\n\tone string\n\ttwo string\n}\n\nconst main = Two{}\n\nconst one = 1\n\nfn f() {\n\t_ = main.¦\n}", "one: constant int, two: field string", "f"},
 		{"fn f(x F¦) {}", "FnExitCb, FnSortCB", ""},
 	} {
 		c.check(t, "main.v", "")
@@ -647,12 +657,20 @@ module checks
 	} {
 		c.check(t, "main.v", "module main\n\n")
 	}
-	other := offers{"fn f(x ¦) {}", "FnSortCB, string", "FnExitCb"}
+	other := offers{"import lib\nimport other as _\n\nfn f(x ¦) {}", "string, lib", "FnSortCB FnExitCb _"}
 	other.check(t, "lib.v", "module lib\n\n")
+	part := offers{"fn f(x ¦) {}", "FnSortCB", ""}
+	part.check(t, "part.v", "module builtin\n\n")
+	list := offers{"fn test_f() {\n\t[1].¦\n}", "get, len", ""} // a test sees what is private
+	list.check(t, "main_test.v", "")
 	alone := offers{"fn test_f() {\n\t¦\n}\n-- more.v --\nmodule main\n\nfn helper() {}", "test_f", "helper"}
 	alone.check(t, "main_test.v", "")
 	alone.yes, alone.no = "test_f, helper", ""
 	alone.check(t, "main_test.v", "module main\n\n")
+	own := offers{"const one = 1\n\nfn test_f() {\n\t_ = main.¦\n}\n-- more.v --\nmodule main\n\nfn helper() {}", "one, helper", ""}
+	own.check(t, "main_test.v", "module main\n\n")
+	own = offers{"const one = 1\n\nfn test_f() {\n\t_ = main.¦\n}\n-- more.v --\nmodule main\n\nfn helper() {}\n\nfn main() {}", "one", "helper main"}
+	own.check(t, "main_test.v", "module main\n\n")
 	test := offers{"import lib\n\nfn test_f() {\n\tlib.¦\n}" + lib, "Box, hidden, inside", "maybe"}
 	test.check(t, "main_test.v", "")
 	test = offers{"import lib { ¦ }" + lib, "Box, inside", "hidden size"}
@@ -681,6 +699,22 @@ $if windows {
 }
 
 struct File {}
+
+$if fast ? {
+	struct State {
+		speed int
+	}
+
+	struct Engine {}
+
+	fn Engine.new() Engine {
+		return Engine{}
+	}
+
+	fn (e Engine) start() {}
+} $else {
+	struct State {}
+}
 -- lib/lib.v --
 module lib
 
@@ -697,9 +731,63 @@ $if fast ? {
 		{"import lib\n\nfn f[T](x T) {\n\t$if T is File && windows {\n\t\t¦\n\t}\n}" + rest, "open, open_windows", ""},
 		{"import lib\n\nfn f(x File) {\n\t$if windows {\n\t\topen_windows().¦\n\t}\n}" + rest, "id: field int", ""},
 		{"import lib\n\nfn f(x File) {\n\t$if fast ? {\n\t\tlib.¦\n\t}\n}" + rest, "quick: function fn ()", ""},
+		{"fn f(s State) {\n\t$if fast ? {\n\t\ts.¦\n\t}\n}" + rest, "speed: field int", ""},
+		{"fn f(s State) {\n\ts.¦\n}" + rest, "str", "speed"},
+		{"fn f() {\n\t$if fast ? {\n\t\tEngine.¦\n\t}\n}" + rest, "new: function fn () Engine", ""},
+		{"fn f() {\n\t$if fast ? {\n\t\tEngine.new().¦\n\t}\n}" + rest, "start: method fn ()", ""},
 	} {
 		c.check(t, "main.v", "module main\n\n")
 	}
+	const systems = `
+-- on_windows.c.v --
+module main
+
+fn draw(window int) {}
+
+fn windows_only() {}
+-- on_solaris.c.v --
+module main
+
+fn draw() {}
+
+fn solaris_only() {}
+-- on_haiku.c.v --
+module main
+
+fn draw(window int, color int) {}
+
+fn haiku_only() {}
+
+$if arm64 {
+	fn haiku_arm64() {}
+}
+-- on_d_fast.v --
+module main
+
+fn fast_only() {}
+-- on_d_slow.v --
+module main
+
+fn slow_only() {}
+-- other.v --
+module main
+
+fn theirs() {}
+
+fn main() {}
+`
+	for _, c := range []offers{
+		{"fn main() {\n\t$if windows {\n\t\t¦\n\t}\n}" + systems, "draw, windows_only", "solaris_only haiku_only haiku_arm64 theirs"},
+		{"fn main() {\n\t$if solaris {\n\t\t¦\n\t}\n}" + systems, "draw, solaris_only", "windows_only haiku_only haiku_arm64 theirs"},
+		{"fn main() {\n\t$if haiku && amd64 {\n\t\t¦\n\t}\n}" + systems, "draw, haiku_only", "windows_only haiku_arm64"},
+		{"fn main() {\n\t$if haiku && fast ? {\n\t\t¦\n\t}\n}" + systems, "draw, haiku_only, haiku_arm64", "windows_only"},
+		{"fn main() {\n\t$if fast ? {\n\t\t¦\n\t}\n}" + systems, "main, fast_only", "windows_only solaris_only haiku_only theirs slow_only"},
+	} {
+		c.check(t, "main.v", "module main\n\n")
+	}
+	left := offers{"fn f() {\n\t¦\n}\n-- sys_linux.c.v --\nmodule sys\n\nfn linux_only() {}\n-- sys_windows.c.v --\nmodule sys\n\nfn windows_only() {}\n" +
+		"-- sys.c.v --\nmodule sys\n\nfn everywhere() {}\n-- sys_macos.c.v --\nmodule sys\n\nfn macos_only() {}", "f, everywhere", "linux_only windows_only macos_only"}
+	left.check(t, "sys_default.c.v", "module sys\n\n") // the one that the others leave
 }
 
 // TestOffersOfTheFile completes a name that two files declare with the one of the file.
@@ -838,9 +926,14 @@ module parts
 module wheel
 -- parts/docs/index.txt --
 nothing to import
+-- samples/Not_a_module/main.v --
+module main
+-- samples/x/x.v --
+module x
 `
 	for _, c := range []offers{
-		{"import ¦" + files, "parts: module, os: module", "docs tests"},
+		{"import ¦" + files, "parts: module, os: module, samples: module", "docs tests"},
+		{"import samples.¦" + files, "x: module", "Not_a_module"},
 		{"fn f() {\n\tprintln('\nimport par¦\n')\n}" + files, "", "parts"},
 		{"import parts.¦" + files, "tests: module", "docs wheel"},
 		{"import parts.tests.¦" + files, "wheel: module", "docs"},

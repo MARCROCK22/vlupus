@@ -400,9 +400,9 @@ const inlineStruct = "struct"
 
 func (o *Object) inline() bool { return o.Name == inlineStruct }
 
-// union reports whether o is an inline `union { ... }`.
+// union reports whether o is a union, with a name or without it.
 func (o *Object) union() bool {
-	if o == nil || !o.inline() {
+	if o == nil {
 		return false
 	}
 	switch n := o.Node.(type) {

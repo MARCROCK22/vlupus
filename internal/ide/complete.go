@@ -79,7 +79,9 @@ type completer struct {
 	sources    []source
 	loose      []loose
 	bare       bool
-	dormant    bool // the code is for another platform or flag than the ones here
+	// dormant tells what there is for code of another platform or flag than the ones here. It is
+	// nil in any other code.
+	dormant func(*sema.Object) bool
 }
 
 var (
@@ -217,6 +219,9 @@ func gather(v *view, off int) *completer {
 				c.sqlNames(s)
 			}
 		}
+	}
+	if c.dormant != nil {
+		c.restrict(func(o *sema.Object) bool { return o == nil || c.dormant(o) })
 	}
 	if escaped {
 		c.unescape()
@@ -543,8 +548,8 @@ func (c *completer) after(t sema.Type, static bool) {
 	ms := c.members(c.in.Pkg, c.in.Unit, t, static)
 	c.offer(ms.declared, 0, nil)
 	c.offer(ms.provided, 1, nil)
-	if c.dormant && !static {
-		for _, m := range c.in.World.OtherMethods(c.in.Pkg, c.in.Unit, t) {
+	if c.dormant != nil {
+		for _, m := range c.in.World.OtherMembers(c.in.Pkg, c.in.Unit, t, static) {
 			c.add(c.maker.member(&m), 1)
 		}
 	}
@@ -647,6 +652,11 @@ func (c *completer) membersOf(x syntax.Expr) {
 				return
 			}
 			value = u.Obj.Pkg == nil || u.Obj.Kind == sema.ConstObj || u.Obj.Kind == sema.GlobalObj
+			if u.Obj.Kind == sema.ConstObj && id.Name == c.in.Unit.Module { // the other constants come before its fields
+				isConst := func(o *sema.Object) bool { return o != nil && o.Kind == sema.ConstObj }
+				c.offer(c.names(c.in.Pkg), 0, isConst)
+				defer c.restrict(func(o *sema.Object) bool { return o == nil || isConst(o) || !isConst(c.in.Pkg.Lookup(o.Name)) })
+			}
 		}
 		if id.Name == c.in.Unit.Module && !value {
 			c.itself()
@@ -696,6 +706,12 @@ func (c *completer) membersOf(x syntax.Expr) {
 			c.common(list)
 		} else {
 			t = c.declared(x) // what is known here says nothing
+		}
+	}
+	if of, ok := c.declared(x).(*sema.TypeParam); ok { // $if T is Shape: it is still another type, which may be no interface
+		if o := c.in.World.DeclOf(c.in.Pkg, t); o != nil && o.Kind == sema.InterfaceObj {
+			c.offer(c.members(c.in.Pkg, c.in.Unit, t, false).declared, 0, nil)
+			t = of
 		}
 	}
 	c.after(t, false)
@@ -862,10 +878,16 @@ func (c *completer) foreignNames(lang string) {
 
 // others returns p for every platform and flag, if the code is for another one than those here.
 func (c *completer) others(p *sema.Package) []*sema.Package {
-	if !c.dormant {
+	if c.dormant == nil {
 		return nil
 	}
 	return c.in.World.ForAll(p)
+}
+
+// lacks reports whether p does not have what is called like o for the code here.
+func (c *completer) lacks(p *sema.Package, o *sema.Object) bool {
+	own := p.Lookup(o.Name)
+	return own == nil || !c.dormant(own)
 }
 
 func public(o *sema.Object) bool { return o.Pub }
@@ -887,13 +909,14 @@ func (c *completer) module(key string, edits ...Edit) {
 	}
 	for _, q := range c.others(p) {
 		c.offer(c.names(q), 1, func(o *sema.Object) bool {
-			return p.Lookup(o.Name) == nil && (o.Pub || own || test) && (!only || o.Kind.IsType())
+			return c.lacks(p, o) && (o.Pub || own || test) && (!only || o.Kind.IsType())
 		}, edits...)
 	}
 }
 
 // itself lists what a file can say after the name of its own module. Of main V only knows the
 // constants there, and the types and the functions as values if the file says that it is main.
+// In a test the function main is the one with that name.
 func (c *completer) itself() {
 	if c.in.Unit.Module != "main" {
 		c.module(c.in.Pkg.Key)
@@ -901,7 +924,7 @@ func (c *completer) itself() {
 	}
 	names, said, types := c.names(c.in.Pkg), c.in.Unit.Whole().File.Module != nil, c.typePosition()
 	c.offer(names, 0, func(o *sema.Object) bool { return o.Kind == sema.ConstObj && !types || said && o.Kind.IsType() })
-	if said && !types {
+	if said && !types && !(project.IsTest(filepath.Base(c.in.Unit.Path)) && c.in.Pkg.Function("main") != nil) {
 		c.uncalled(names, 1, func(o *sema.Object) bool { return o.Kind == sema.FnObj && !c.reserved(o) })
 	}
 }
@@ -1358,13 +1381,15 @@ func (c *completer) general() {
 	c.offer(c.names(in.Pkg), 1, pick(true))
 	c.offer(c.twice(in.Unit), 0, pick(true))
 	for _, p := range c.others(in.Pkg) {
-		c.offer(c.names(p), 2, func(o *sema.Object) bool { return in.Pkg.Lookup(o.Name) == nil && pick(true)(o) })
+		c.offer(c.names(p), 2, func(o *sema.Object) bool { return c.lacks(in.Pkg, o) && pick(true)(o) })
 	}
 	if body && !types {
 		c.ownMethods()
 	}
 	for _, im := range in.Unit.Imports {
-		c.add(&Item{Label: im.Name, Kind: KindModule, Detail: "module " + im.Path}, 2)
+		if im.Name != "_" {
+			c.add(&Item{Label: im.Name, Kind: KindModule, Detail: "module " + im.Path}, 2)
+		}
 		if len(im.Decl.Syms) == 0 {
 			continue
 		}
@@ -1401,14 +1426,12 @@ func (c *completer) general() {
 	}
 	beside := in.Pkg.Dir == in.World.Builtin.Dir // its tests see what is private in it
 	fromBuiltin := pick(beside)
-	c.offer(c.names(in.World.Builtin), 3, func(o *sema.Object) bool {
-		return fromBuiltin(o) && !(o.Kind == sema.StructObj && slices.Contains(basicTypes.names, o.Name)) && !(beside && o.Unsure)
-	})
+	unknown := func(o *sema.Object) bool { // V has the types of functions only in the module main
+		return o.Kind == sema.AliasObj && in.Unit.Module != "main" && in.Unit.Module != "builtin" || o.Kind == sema.StructObj && slices.Contains(basicTypes.names, o.Name)
+	}
+	c.offer(c.names(in.World.Builtin), 3, func(o *sema.Object) bool { return fromBuiltin(o) && !unknown(o) && !(beside && o.Unsure) })
 	if types || c.matching() {
-		c.offer(c.names(in.World.Builtin), 5, func(o *sema.Object) bool {
-			return o.Kind.IsType() && !o.Pub && !beside && !slices.Contains(basicTypes.names, o.Name) &&
-				(o.Kind != sema.AliasObj || in.Unit.Module == "main") // V has those of functions only there
-		})
+		c.offer(c.names(in.World.Builtin), 5, func(o *sema.Object) bool { return o.Kind.IsType() && !o.Pub && !beside && !unknown(o) })
 	}
 	c.offer(basicTypes, 4, nil)
 	if body && !types {
@@ -1417,7 +1440,7 @@ func (c *completer) general() {
 	if len(c.prefix) >= 2 {
 		for _, m := range c.s.ModulesNamed(filepath.Dir(c.file.Path), c.prefix) {
 			name := m.Name()
-			if c.out(m) || slices.ContainsFunc(in.Unit.Imports, func(im sema.Import) bool { return im.Name == name }) {
+			if c.out(m) || name == in.Unit.Module || slices.ContainsFunc(in.Unit.Imports, func(im sema.Import) bool { return im.Name == name }) {
 				continue
 			}
 			depth := strings.Count(m.Path, ".")
