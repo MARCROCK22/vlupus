@@ -449,3 +449,59 @@ fn main() {
 		}
 	}
 }
+
+// TestTypes checks the types that values with several ones have, with what V said of each.
+func TestTypes(t *testing.T) {
+	const program = `
+type Pet = Item | int
+type Same = Item
+type Num = int
+type Big = i64
+
+struct Item {}
+
+fn f(c bool, a32 i32, a64 i64, n int, f f32, d f64, b u8, r rune, num Num, big Big, item Item, same Same, pet Pet, text string) {
+	x := `
+	for code, want := range map[string]string{
+		"if c { a32 } else { n }":                       "i32",
+		"if c { n } else { a32 }":                       "int",
+		"if c { 0 } else { a64 }":                       "int",
+		"if c { a64 } else { 0 }":                       "i64",
+		"if c { f } else { 1.0 }":                       "f32",
+		"if c { 1.0 } else { f }":                       "f64",
+		"if c { 0 } else { d }":                         "int",
+		"if c { a64 } else { d }":                       "i64",
+		"if c { b } else { r }":                         "rune",
+		"if c { text[0] } else { ` ` }":                 "u8",
+		"if c { 0 } else { num }":                       "Num",
+		"if c { num } else { n }":                       "Num",
+		"if c { item } else { same }":                   "Item",
+		"if c { same } else { item }":                   "Same",
+		"if c { item } else { pet }":                    "Pet",
+		"if c { pet } else { item }":                    "Pet",
+		"if c { none } else { 5 }":                      "?int",
+		"if c { &item } else { voidptr(0) }":            "&Item",
+		"if c { if c { a32 } else { n } } else { a64 }": "i32",
+		"match n { 1 { a32 } 2 { a64 } else { n } }":    "i32",
+		"if c { 'a' } else { exit(1) }":                 "string",
+		"if c { n } else { text }":                      "unknown",
+		"b - r":                                         "rune",
+		"r - b":                                         "rune",
+		"b + 1":                                         "u8",
+		"b * n":                                         "int",
+		"a64 * f":                                       "f32",
+		"num * n":                                       "int",
+		"num * 2":                                       "int",
+		"5 * big":                                       "i64",
+		"big / 5":                                       "i64",
+		"big / big":                                     "Big",
+		"-num":                                          "Num",
+	} {
+		path := filepath.Join(vtest.Write(t, "-- main.v --\n"+program[1:]+code+"\n\tprintln(x)\n}\n"), "main.v")
+		in := cache.New(vtest.Config()).Check(path)
+		at := strings.LastIndex(in.Unit.File.Src, "x)")
+		if u := in.UseAt(at); u == nil || sema.Format(sema.Settled(in.World.TypeOf(u.Obj)), in.Pkg.Key) != want {
+			t.Errorf("%s: it is %v, not %s", code, u, want)
+		}
+	}
+}

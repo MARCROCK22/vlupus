@@ -827,7 +827,7 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 		if !typed {
 			result, typed = t, true
 		} else {
-			result = c.merge(result, t)
+			result = c.join(result, b, t)
 		}
 	}
 	fails := false    // the condition of an earlier branch leaves an error
@@ -911,19 +911,81 @@ func (c *checker) ierror() Type {
 	return nil
 }
 
-// merge is the type of a value that has type a on one path and b on another.
+// merge is the type that V gives to a value that has type a on one path and b on the next
+// one: the first, unless only the other has a name or can hold both.
 func (c *checker) merge(a, b Type) Type {
+	ua, ub := c.under(a), c.under(b)
 	switch {
 	case a == nil || b == nil:
 		return nil
+	case a == None:
+		return optional(b)
+	case b == None:
+		return optional(a)
 	case identical(a, b):
 		return a
-	case a == IntLit && isNumber(b), a == None, a == Nil:
-		return b
-	case b == IntLit && isNumber(a), b == None, b == Nil:
+	case ua == nil || ub == nil:
+		return nil
+	case isNumber(ua) && isNumber(ub):
+		if plainNumber(a) && !plainNumber(b) {
+			return b
+		}
+		return a
+	case identical(ua, ub), isPointer(ua) && isPointer(ub):
 		return a
 	}
+	if s, ok := a.(*Named); ok && c.holds(s, b) {
+		return a
+	}
+	if s, ok := b.(*Named); ok && c.holds(s, a) {
+		return b
+	}
+	if x, ok := a.(*Tuple); ok {
+		if y, ok := b.(*Tuple); ok && len(x.Elems) == len(y.Elems) {
+			t := &Tuple{make([]Type, len(x.Elems))}
+			for i := range t.Elems {
+				t.Elems[i] = c.merge(x.Elems[i], y.Elems[i])
+			}
+			return t
+		}
+	}
 	return nil
+}
+
+func optional(t Type) Type {
+	switch t.(type) {
+	case *Option:
+		return t
+	case *Result:
+		return nil
+	}
+	return &Option{settle(t)}
+}
+
+// plainNumber tells the numbers whose type V does not count as one with a name.
+func plainNumber(t Type) bool { return isNumber(t) && t != Rune && t != Usize && t != Isize }
+
+func isPointer(t Type) bool {
+	_, ok := t.(*Pointer)
+	return ok || t == Voidptr || t == Nil
+}
+
+// holds reports whether s is a sum type that has t as one of its own.
+func (c *checker) holds(s *Named, t Type) bool {
+	o := c.w.decl(c.pkg, s)
+	return o != nil && o.Kind == SumObj && c.hasVariant(s, t, map[*Object]bool{})
+}
+
+// join adds the type t that the block b gives to that of the branches before it.
+func (c *checker) join(before Type, b *syntax.Block, t Type) Type {
+	if before == U8 && t == Rune { // one that is written there is a byte
+		if s, ok := b.Stmts[len(b.Stmts)-1].(*syntax.ExprStmt); ok {
+			if x, ok := s.X.(*syntax.Lit); ok && x.Kind == syntax.Rune {
+				return U8
+			}
+		}
+	}
+	return c.merge(before, t)
 }
 
 func (c *checker) comptimeCond(x syntax.Expr) {
@@ -1115,7 +1177,7 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 				if !typed {
 					result, typed = t, true
 				} else {
-					result = c.merge(result, t)
+					result = c.join(result, b.Body, t)
 				}
 			}
 		} else {

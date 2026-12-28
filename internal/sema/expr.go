@@ -1544,7 +1544,8 @@ func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type) Type {
 	return c.promote(lt, rt)
 }
 
-// promote is the type of an arithmetic operation.
+// promote is the type of an arithmetic operation. That of a named integer with another
+// type is the one behind its name.
 func (c *checker) promote(a, b Type) Type {
 	if a == nil || b == nil {
 		return nil
@@ -1555,8 +1556,15 @@ func (c *checker) promote(a, b Type) Type {
 	if _, ok := c.under(a).(*Pointer); ok {
 		return a
 	}
-	ka, wa := numeric(c.under(a))
-	kb, wb := numeric(c.under(b))
+	ua, ub := c.under(a), c.under(b)
+	ka, wa := numeric(ua)
+	kb, wb := numeric(ub)
+	if ka != float && ka != notNumber {
+		a = ua
+	}
+	if kb != float && kb != notNumber {
+		b = ub
+	}
 	switch {
 	case ka == notNumber || kb == notNumber:
 		if identical(a, b) {
@@ -1575,6 +1583,8 @@ func (c *checker) promote(a, b Type) Type {
 		return a
 	case kb == float && ka != float:
 		return b
+	case a == Rune && b == U8 || a == U8 && b == Rune:
+		return Rune
 	case a == Rune || b == Rune:
 		return nil
 	case wa > wb:
@@ -1582,9 +1592,6 @@ func (c *checker) promote(a, b Type) Type {
 	case wb > wa:
 		return b
 	case ka == kb:
-		if _, isAlias := a.(*Named); isAlias {
-			return a
-		}
 		return a
 	}
 	return nil
