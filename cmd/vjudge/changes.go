@@ -25,7 +25,7 @@ func init() {
 	tracks["tokens-changes"] = func(c *corpus, r *report) error {
 		j := &changer{report: r, c: c, places: map[string]int{}, done: map[uint64]bool{}}
 		c.each(j.file)
-		return nil
+		return j.ask()
 	}
 }
 
@@ -35,6 +35,7 @@ type changer struct {
 	mu     sync.Mutex
 	places map[string]int  // how many changes there are in each kind of place
 	done   map[uint64]bool // the changes of the same text that there are already
+	doubts []*doubtful
 }
 
 // change is some text instead of another.
@@ -62,7 +63,7 @@ func (j *changer) file(path string) {
 		j.skip("files with errors", 1)
 		return
 	}
-	b := &batch{changer: j, path: path, src: f.Src, at: text.NewLines(f.Src), asked: map[string]int{}}
+	b := &batch{changer: j, path: path, src: f.Src, at: text.NewLines(f.Src), asked: map[string]int{}, doubts: doubtful{path: path, src: f.Src}}
 	if f.Module != nil {
 		b.head = f.Module.Text(f.Src) + "\n\n"
 	}
@@ -74,6 +75,11 @@ func (j *changer) file(path string) {
 		b.decl(d)
 	}
 	b.judge()
+	if len(b.doubts.list) > 0 {
+		j.mu.Lock()
+		j.doubts = append(j.doubts, &b.doubts)
+		j.mu.Unlock()
+	}
 }
 
 // decl chooses the changes in a declaration.
@@ -186,6 +192,7 @@ type batch struct {
 	asked     map[string]int
 	texts     []string
 	pairs     []pair
+	doubts    doubtful
 }
 
 // pair is a piece of code and the same with a change.
@@ -382,12 +389,18 @@ func (b *batch) compare(p pair, was, is *ours, before, now parsed) {
 		b.bad("another tree "+p.what, place, "%s", shown(p, b.src))
 	case alike:
 		b.ok("both read the same "+p.what, 1)
-	case msg != "":
-		b.bad("the parser of V reads something else "+p.what+": "+msg, place, "%s", shown(p, b.src))
-	case same:
-		b.skip("only V reads something else "+p.what, 1)
 	default:
-		b.ok("both read something else", 1)
+		x := &doubt{change: p.change, d: p.d, place: place, shown: shown(p, b.src)}
+		if msg != "" {
+			x.group = p.what + ": " + msg
+		}
+		if _, ok := copyOf(b.src, p.d, p.change, 0); ok {
+			b.doubts.list = append(b.doubts.list, x)
+		} else if msg != "" {
+			b.skip("the parser of V reads something else, and its checker is not asked: "+p.what+": "+msg, 1)
+		} else {
+			b.ok("the parsers of both read something else", 1)
+		}
 	}
 }
 
