@@ -123,11 +123,11 @@ func symbols(src string, decls []syntax.Stmt) []Symbol {
 			add(SymType, d.Name, d, qualified(d.Lang, d.Name), "type")
 		case *syntax.ConstDecl:
 			for _, sp := range d.Specs {
-				add(SymConstant, sp.Name, sp, name(sp.Name), "const")
+				add(SymConstant, sp.Name, sp, qualified(sp.Lang, sp.Name), "const")
 			}
 		case *syntax.GlobalDecl:
 			for _, sp := range d.Specs {
-				add(SymVariable, sp.Name, sp, name(sp.Name), "__global")
+				add(SymVariable, sp.Name, sp, qualified(sp.Lang, sp.Name), "__global")
 			}
 		case *syntax.ComptimeIfDecl:
 			for _, b := range d.If.Branches {

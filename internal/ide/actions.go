@@ -891,7 +891,8 @@ func (x *fixer) mutableField(v *view, o *sema.Object) *step {
 	src := o.Unit.File.Src
 	brace := d.End() - 1
 	line := strings.LastIndexByte(src[:brace], '\n') + 1
-	if nth < 0 || src[brace] != '}' || strings.TrimSpace(src[line:brace]) != "" {
+	if nth < 0 || src[brace] != '}' || strings.TrimSpace(src[line:brace]) != "" ||
+		strings.HasPrefix(src[d.Fields[nth].Pos():], "pub ") { // the section does not count for it
 		return nil
 	}
 	margin := src[line:brace]

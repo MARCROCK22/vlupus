@@ -853,6 +853,20 @@ fn main() {
 main.v
 +mut:
 
+=== field with its own access
+-- main.v --
+struct A {
+	pub n int
+}
+
+fn main() {
+	mut a := A{}
+	a.n = 1
+	println(a)
+}
+-- fixes --
+
+
 === fields in sections
 -- main.v --
 struct A {
