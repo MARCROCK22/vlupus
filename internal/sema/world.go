@@ -107,7 +107,7 @@ func (e *env) lookup(name string) *Object {
 	if o := e.pkg.Lookup(name); o != nil {
 		if o.twin && o.Unit != e.unit.Whole() { // the one of this file comes first
 			for _, x := range o.Pkg.again {
-				if x.Name == name && x.Unit == e.unit.Whole() && x.Kind == o.Kind {
+				if x.Name == name && x.Unit == e.unit.Whole() && x.Kind == o.Kind && (x.forC() || !o.forC()) {
 					return x
 				}
 			}
