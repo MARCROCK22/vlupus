@@ -637,7 +637,7 @@ module checks
 		{"const one = 1\n\nstruct Two {}\n\nfn three() {}\n\nfn f() {\n\t_ = main.¦\n}", "one", "Two three"},
 		{"fn f(main string) {\n\t_ = main.¦\n}", "len", "f"},
 		{"const main = 'a'\n\nconst one = 1\n\nfn f() {\n\t_ = main.¦\n}", "len", "one"},
-		{"fn f() {\n\tif true {\n\t\tmatch 1 {\n\t\t\t¦ {}\n\t\t}\n\t}\n}", "FnExitCb", ""},
+		{"fn f(x F¦) {}", "FnExitCb, FnSortCB", ""},
 	} {
 		c.check(t, "main.v", "")
 	}

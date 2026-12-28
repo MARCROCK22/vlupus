@@ -550,7 +550,7 @@ func (e *env) arrayMember(t Type, name string) (Member, found) {
 	}
 	if u := e.w.Under(e.pkg, elem); u != elem && u != nil {
 		if o := e.w.Builtin.method("[]"+Format(u, e.pkg), name); o != nil {
-			if fixed || u == String && name != "join" { // V does not look that far
+			if fixed || u == String && name != "join" && name != "free" { // V does not look that far
 				return Member{}, unsure
 			}
 			return e.methodMember(o, nil), present

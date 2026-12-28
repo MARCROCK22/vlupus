@@ -639,7 +639,11 @@ func (c *completer) membersOf(x syntax.Expr) {
 		value := false
 		if u := c.in.UseAt(id.Pos()); u != nil && u.Obj != nil && u.Span == id.Span {
 			if u.Obj.Kind == sema.ModuleObj {
-				c.module(u.Obj.Import)
+				if u.Obj.Import == c.in.Pkg.Key {
+					c.itself()
+				} else {
+					c.module(u.Obj.Import)
+				}
 				return
 			}
 			value = u.Obj.Pkg == nil || u.Obj.Kind == sema.ConstObj || u.Obj.Kind == sema.GlobalObj
