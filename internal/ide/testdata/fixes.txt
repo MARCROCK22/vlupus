@@ -1933,6 +1933,63 @@ main.v
 -	f := fn () {
 +	f := fn [shared a] () {
 
+=== declaration of what changes in many ways
+-- main.v --
+struct Aa {
+mut:
+	n int
+}
+
+type Num = int | string
+
+fn find() ?Aa {
+	return Aa{1}
+}
+
+fn main() {
+	a = [1]
+	for mut x in a {
+		x = 2
+	}
+	b = Num(1)
+	if mut b is int {
+		b = 2
+	}
+	c = [1]
+	d := [2]
+	(if a.len > 0 { c } else { d })[0] = 3
+	e = &Aa{}
+	mut f := e
+	f.n = 2
+	if a.len > 1 {
+		g = 1
+		println(g)
+	}
+	mut g := 2
+	g++
+}
+-- fixes --
+** Declare `a` with `mut` and `:=`
+main.v
+-	a = [1]
++	mut a := [1]
+** Declare `b` with `mut` and `:=`
+main.v
+-	b = Num(1)
++	mut b := Num(1)
+** Declare `c` with `mut` and `:=`
+main.v
+-	c = [1]
++	mut c := [1]
+** Declare `e` with `mut` and `:=`
+main.v
+-	e = &Aa{}
++	mut e := &Aa{}
+** Declare `g` with `:=`
+main.v
+-		g = 1
++		g := 1
+
 === option that callers use as a value
 -- main.v --
 module main

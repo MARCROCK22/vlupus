@@ -1282,7 +1282,9 @@ func (x *fixer) changesLater(s *syntax.AssignStmt, names []string) bool {
 	from, to := s.Lhs[len(s.Lhs)-1].End(), s.Rhs[0].Pos()
 	after, moved := retouch(x.s, map[*cache.File][]Edit{x.file: {replace(from, to, " := ")}})
 	return slices.ContainsFunc(x.fresh(x.file.Path, Diagnostics(after, x.file.Path), moved[x.file.Path]), func(d sema.Diag) bool {
-		return d.Code == "immutable" && slices.ContainsFunc(names, func(n string) bool { return strings.HasPrefix(d.Msg, "`"+n+"` ") })
+		return slices.ContainsFunc(names, func(n string) bool {
+			return d.Code == "immutable" && strings.HasPrefix(d.Msg, "`"+n+"` ") || d.Code == "alias" && strings.Contains(d.Msg, " immutable `"+n+"`")
+		})
 	})
 }
 
@@ -1290,26 +1292,37 @@ func (x *fixer) changesLater(s *syntax.AssignStmt, names []string) bool {
 // or passes it as `mut`. The server says nothing of that where the code depends on types that
 // it does not know, as in a `$for`.
 func writes(path []syntax.Node, after int, names []string) (found bool) {
-	of := func(x syntax.Expr) {
-		for {
-			switch t := x.(type) {
-			case *syntax.Index:
-				x = t.X
-				continue
-			case *syntax.Selector:
-				x = t.X
-				continue
-			case *syntax.Ident:
-				found = found || t.Pos() >= after && slices.Contains(names, t.Name)
+	var of func(x syntax.Expr)
+	of = func(x syntax.Expr) {
+		switch x := x.(type) {
+		case *syntax.Index:
+			of(x.X)
+		case *syntax.Selector:
+			of(x.X)
+		case *syntax.Paren:
+			of(x.X)
+		case *syntax.Postfix:
+			of(x.X)
+		case *syntax.OrExpr:
+			of(x.X)
+		case *syntax.If, *syntax.Match:
+			for _, v := range values(x) {
+				of(v)
 			}
-			return
+		case *syntax.Ident:
+			found = found || x.Pos() >= after && slices.Contains(names, x.Name)
 		}
 	}
-	i := slices.IndexFunc(path, func(n syntax.Node) bool { _, ok := n.(*syntax.FnDecl); return ok })
-	if i < 0 {
+	var block syntax.Node // where the variables are seen
+	for _, n := range path {
+		if b, ok := n.(*syntax.Block); ok {
+			block = b
+		}
+	}
+	if block == nil {
 		return false
 	}
-	syntax.Walk(path[i], func(n syntax.Node) bool {
+	syntax.Walk(block, func(n syntax.Node) bool {
 		switch n := n.(type) {
 		case *syntax.AssignStmt:
 			for _, l := range n.Lhs {
@@ -1325,6 +1338,20 @@ func writes(path []syntax.Node, after int, names []string) (found bool) {
 				if e.Op == syntax.Inc || e.Op == syntax.Dec {
 					of(e.X)
 				}
+			}
+		case *syntax.ForIn:
+			if slices.ContainsFunc(n.Vars, func(b *syntax.Binding) bool { return b.Mut }) {
+				of(n.X)
+			}
+		case *syntax.Match:
+			if n.Mut {
+				of(n.Subject)
+			}
+		case *syntax.MutExpr:
+			of(n.X)
+		case *syntax.Asm:
+			for _, x := range n.Args[:n.Out] {
+				of(x)
 			}
 		case *syntax.Arg:
 			if n.Mut {
