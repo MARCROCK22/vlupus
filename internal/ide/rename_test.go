@@ -402,6 +402,16 @@ fn main() {
 	println(Circle{1}.r + Square{2}.r)
 }
 `, "radius", "main.v:1: struct Circle { radius int }\nmain.v:5: \tprintln(Circle{1}.radius + Square{2}.r)"},
+		{"private type in another module", `
+-- main.v --
+import csv
+fn read(r csv.Reader) {}
+fn main() { read(csv.open()) }
+-- csv/csv.v --
+module csv
+struct Reader| {}
+pub fn open() Reader { return Reader{} }
+`, "Source", "csv.v:2: struct Source {}\ncsv.v:3: pub fn open() Source { return Source{} }\nmain.v:2: fn read(r csv.Source) {}"},
 		{"method of a C type with an alias", `
 -- main.v --
 struct C.Counter { value int }
@@ -566,6 +576,44 @@ pub fn (c Context) text(s string) Result { return Result{} }
 			}
 			if err == nil || before != nil && err.Error() != before.Error() {
 				t.Errorf("the rename says %v", err)
+			}
+		})
+	}
+}
+
+// TestReferencesFromDeclaration asks from the declaration for what other files can use
+// although it does not say that it is public.
+func TestReferencesFromDeclaration(t *testing.T) {
+	for _, tt := range []struct {
+		name, src string
+		n         int
+	}{
+		{"C function", `
+-- main.v --
+import lib
+fn main() { C.getpid() }
+-- lib/lib.v --
+module lib
+fn C.getpid|() int
+pub fn id() int { return C.getpid() }
+`, 3},
+		{"function of builtin for another system", `
+-- vlib/builtin/env.v --
+module builtin
+fn find|(key string) string { return key }
+-- vlib/builtin/bare/env.v --
+module builtin
+fn get(key string) string { return find(key) }
+-- vlib/os/env.v --
+module os
+fn find(key string) string { return key }
+`, 2},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			s, root, path, off := marked(t, tt.src)
+			if got := ide.References(context.Background(), s, []string{root}, path, off); len(got) != tt.n {
+				t.Errorf("got %d references, want %d", len(got), tt.n)
 			}
 		})
 	}

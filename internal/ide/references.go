@@ -41,9 +41,13 @@ func candidates(ctx context.Context, s *cache.Snapshot, roots []string, path str
 		}
 	}
 	files := s.Naming(ctx, roots, own, words...)
-	if !(o.Pub || o.Kind == sema.FieldObj || o.Kind == sema.EnumValueObj || o.Kind == sema.VariantObj || o.Owner != nil) {
-		// V lets the tests of any module use private functions and constants.
-		files = slices.DeleteFunc(files, func(f string) bool { return !project.IsTest(filepath.Base(f)) && !slices.Contains(own, f) })
+	if !o.Pub && o.Lang == "" && (o.Kind == sema.FnObj || o.Kind == sema.ConstObj || o.Kind == sema.GlobalObj) {
+		// V lets the tests of any module use these, and so do the folders of builtin. Types
+		// and methods that are private can be used from other modules too.
+		b := s.World(s.Config.Target).Builtin
+		files = slices.DeleteFunc(files, func(f string) bool {
+			return !project.IsTest(filepath.Base(f)) && !slices.Contains(own, f) && !(everywhere(s, o) && project.Within(f, b.Dir))
+		})
 	}
 	return seeing(s, files, o)
 }
