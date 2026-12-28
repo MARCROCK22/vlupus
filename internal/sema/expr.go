@@ -1366,7 +1366,7 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 		case elem == IntLit && isNumber(t):
 			elem = t
 		case elem != nil && t != nil && !c.assignable(elem, t):
-			if c.assignable(t, elem) {
+			if c.assignable(t, elem) && c.under(t) != Voidptr {
 				elem = t
 			} else {
 				c.errorf(e, "mismatch", "this array holds `"+c.fmt(settle(elem))+"`, not `"+c.fmt(settle(t))+"`")

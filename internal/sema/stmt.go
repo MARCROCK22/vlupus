@@ -232,7 +232,7 @@ func (c *checker) push(x *syntax.Binary, lt Type, arr *Array) {
 		if t := c.typeQuietly(list); known(t) && known(arr.Elem) {
 			one = c.assignable(arr.Elem, t)
 		} else {
-			one = elemOf(c.under(arr.Elem)) != nil
+			one = elemOf(c.under(arr.Elem)) != nil && nested(list) < c.levels(arr)
 		}
 		if one && elemOf(c.under(arr.Elem)) != nil {
 			for _, e := range list.Elems {
@@ -266,6 +266,24 @@ func (c *checker) push(x *syntax.Binary, lt Type, arr *Array) {
 		}
 		c.errorf(x.Y, "mismatch", "cannot append `"+c.fmt(rt)+"` to `"+c.fmt(lt)+"`")
 	}
+}
+
+// nested returns how many lists there are inside of each other: 3 in [[[]]].
+func nested(x *syntax.ArrayLit) int {
+	if len(x.Elems) > 0 {
+		if e, ok := x.Elems[0].(*syntax.ArrayLit); ok {
+			return 1 + nested(e)
+		}
+	}
+	return 1
+}
+
+// levels returns how many lists a type has inside of each other.
+func (c *checker) levels(t Type) (n int) {
+	for t = elemOf(c.under(t)); t != nil; t = elemOf(c.under(t)) {
+		n++
+	}
+	return n
 }
 
 func (c *checker) define(s *syntax.DefineStmt) {

@@ -1224,6 +1224,16 @@ fn main() {
 	mut to := []u8{len: 2}
 	copy(to, [u8(1)]) // ERROR `copy` changes this argument, so pass it as `mut to`
 }
+-- list_with_voidptr.v --
+fn p() voidptr {
+	return unsafe { nil }
+}
+
+fn main() {
+	for n in [u32(0), p()] { // ERROR this array holds `u32`, not `voidptr`
+		println(n + 1)
+	}
+}
 -- map_arguments.v --
 fn main() {
 	a := [1, 2].map(it, 3) // ERROR `map` expects 1 argument, got 2

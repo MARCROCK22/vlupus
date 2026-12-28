@@ -1377,6 +1377,16 @@ fn main() {
 	println(option[int](3))
 	println(value[int](3))
 }
+-- nested_lists.v --
+fn main() {
+	mut a := [][][]int{}
+	a << [[1]]
+	a << [[[]]]
+	mut b := [][]int{}
+	b << [[]]
+	b << []
+	println(a.len + b.len)
+}
 -- option_of_option.v --
 struct Box[T] {
 	v ?T
