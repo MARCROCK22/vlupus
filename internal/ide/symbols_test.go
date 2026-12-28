@@ -35,6 +35,9 @@ union Five {
 	six &int @[skip]
 	@[a]
 	seven int = 2 @[b]
+	eight struct { // of one
+		a int /* of a */
+	}
 }
 
 interface Eight {
@@ -42,7 +45,8 @@ interface Eight {
 	ten() !int
 mut:
 	eleven int
-	twelve(a int, ...string)
+	twelve(a int, // first
+		...string)
 	Thirteen
 }
 
@@ -86,11 +90,12 @@ $match @OS {
 		"  Seven|m.Seven[int]|m.Seven[int]",
 		"  six|&int|six &int @[skip]",
 		"  seven|int|@[a] seven int = 2 @[b]",
+		"  eight|struct { a int }|eight struct { // of one a int /* of a */ }",
 		"Eight|interface",
 		"  Nine|Nine|Nine",
 		"  ten|fn () !int|ten() !int",
 		"  eleven|int|eleven int",
-		"  twelve|fn (a int, ...string)|twelve(a int, ...string)",
+		"  twelve|fn (a int, ...string)|twelve(a int, // first ...string)",
 		"  Thirteen|Thirteen|Thirteen",
 		"Fourteen|enum",
 		"  fifteen||@[a] fifteen = 1",
