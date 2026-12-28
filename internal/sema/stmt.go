@@ -1026,6 +1026,9 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 		live := project.Yes
 		if x.Comptime {
 			live = branchTruth(x, i, c.w.Target)
+			if live == project.No && c.info == nil && c.mute > 0 { // it gives no type, and nobody asks for the rest
+				continue
+			}
 			if b.Cond != nil {
 				c.comptimeCond(b.Cond)
 				forTypes = forTypes && ofTypes(c.unit.File.Src[b.Cond.Pos():b.Cond.End()])
