@@ -1609,3 +1609,15 @@ fn main() {
 	b.talk('one')
 	println(b.steps)
 }
+-- list_of_results.v --
+fn may_fail() !int {
+	return 1
+}
+
+fn main() {
+	x := [may_fail(), 1]
+	println(x[0]!)
+	for y in [may_fail(), may_fail()] {
+		println(y!)
+	}
+}

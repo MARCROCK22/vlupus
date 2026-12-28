@@ -1611,3 +1611,11 @@ fn f(v Value) {
 fn main() {
 	f('a')
 }
+-- result_in_a_list.v --
+fn may_not() !int {
+	return 1
+}
+
+fn main() {
+	println([1, may_not()]) // ERROR `may_not()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`
+}

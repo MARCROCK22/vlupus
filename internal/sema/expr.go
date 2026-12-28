@@ -1697,8 +1697,12 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 			continue
 		}
 		if r, ok := t.(*Result); ok && wanted == nil {
-			c.mustUnwrap(e, r)
-			t = r.Elem
+			if _, held := elem.(*Result); held || i == 0 { // V only warns of a list of results
+				c.dropped(bare(e), r)
+			} else {
+				c.mustUnwrap(e, r)
+				t = r.Elem
+			}
 		}
 		if call, ok := e.(*syntax.Call); ok && t == Void && wanted == nil {
 			c.errorf(e, "no-value", "`"+calleeName(call)+"()` does not return a value")
