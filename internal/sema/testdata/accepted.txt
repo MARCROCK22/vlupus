@@ -1908,3 +1908,33 @@ fn main() {
 	choose(1)
 	generic(1)
 }
+-- all_of_several.v --
+fn find(n int) ?int {
+	return if n > 1 { n } else { none }
+}
+
+fn both(n int) (?int, int) {
+	return if n > 1 { find(n), 1 } else { 2, 0 }
+}
+
+fn generic[T](x T, y ?T) {
+	a, _ := if true { y, 1 } else { x, 0 }
+	println(a)
+}
+
+fn choose(n int) {
+	mut a, mut b := if n > 1 { find(n), 1 } else { none, 0 }
+	a, b = if n > 1 { find(n), 1 } else { 2, 0 }
+	c, d := if n > 1 { find(n), 1 } else { panic('no') }
+	e := if n > 1 { find(n) } else { 2 }
+	println(a)
+	println(b + d)
+	println(c)
+	println(e)
+}
+
+fn main() {
+	choose(1)
+	generic(1, 2)
+	println(both(1))
+}

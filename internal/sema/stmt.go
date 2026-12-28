@@ -1371,14 +1371,14 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 			return
 		}
 		letters = letters && (t != Rune || endsInRune(b))
-		list := c.plainList(first, b, t)
+		both, plain := c.unlike(first, b, t)
 		switch {
 		case !typed:
-			if result, typed = t, true; want == nil {
+			if result, typed = t, true; want == nil && !x.Comptime {
 				first = b
 			}
-		case list != nil:
-			result = list
+		case both != nil:
+			result, first = both, plain
 		case letters && (result == U8 && t == Rune || result == Rune && t == U8):
 			result = U8
 		case result == IntLit && ranks[t] != 0: // the first number counts, although it is only written
@@ -1460,28 +1460,64 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 	return result
 }
 
-// plainList reports the options in the list that a branch ends with if that of another, of type
-// t, has plain values: V does not make options of them. It returns the type of both then.
-func (c *checker) plainList(a, b *syntax.Block, t Type) Type {
+// unlike reports what is an option in a branch and not in b, another one, where V does not make
+// an option of the rest: an element of a list, or one of several values. t is the type of b.
+// It returns that of both then, and the branch with plain values.
+func (c *checker) unlike(a, b *syntax.Block, t Type) (both Type, plain *syntax.Block) {
 	if a == nil || c.info == nil {
-		return nil
+		return nil, nil
+	}
+	if all, others := severalOf(a), severalOf(b); len(all) > 0 && len(all) == len(others) {
+		tup := &Tuple{}
+		for i, x := range all {
+			y := others[i]
+			tx, ty := c.option(c.info.typeOf(x)), c.option(c.info.typeOf(y))
+			_, may := unwrap(tx)
+			_, mayToo := unwrap(ty)
+			isPlain := func(t Type) bool { return known(t) && t != None && t != Nil && t != Void && !c.isError(t) }
+			switch {
+			case may && !mayToo && isPlain(ty):
+				c.unhandled(x, tx)
+				tx, plain = ty, b
+			case mayToo && !may && isPlain(tx):
+				c.unhandled(y, ty)
+				plain = a
+			default:
+				tx = c.merge(tx, ty)
+			}
+			tup.Elems = append(tup.Elems, tx)
+		}
+		if plain == nil {
+			return nil, nil
+		}
+		return tup, plain
 	}
 	list := literalOf(a)
 	if list == nil {
-		return nil
+		return nil, nil
 	}
 	o, ok := c.info.typeOf(list.Elems[0]).(*Option)
-	plain := elemOf(c.under(t))
+	elem := elemOf(c.under(t))
 	if l := literalOf(b); l != nil {
-		plain = settle(c.info.typeOf(l.Elems[0]))
+		elem = settle(c.info.typeOf(l.Elems[0]))
 	}
-	if !ok || !known(plain) || isOption(plain) || plain == None || !c.assignable(o.Elem, plain) {
-		return nil
+	if !ok || !known(elem) || isOption(elem) || elem == None || !c.assignable(o.Elem, elem) {
+		return nil, nil
 	}
 	for _, e := range list.Elems {
 		c.assign(e, o.Elem, c.info.typeOf(e), "element")
 	}
-	return &Array{o.Elem}
+	return &Array{o.Elem}, b
+}
+
+// severalOf returns the values that a block ends with, if there are more than one.
+func severalOf(b *syntax.Block) []syntax.Expr {
+	if n := len(b.Stmts); n > 0 {
+		if r, ok := b.Stmts[n-1].(*syntax.Return); ok && r.Bare() {
+			return r.Results
+		}
+	}
+	return nil
 }
 
 // literalOf returns the list that a block ends with, if it is written there and has something.
@@ -1841,11 +1877,11 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 			t, ends := c.blockValue(b.Body, c.wanted(b.Body, want, result))
 			if !ends && !(len(b.Body.Stmts) == 0) {
 				if !typed {
-					if result, typed = t, true; want == nil {
+					if result, typed = t, true; want == nil && !x.Comptime {
 						first = b.Body
 					}
-				} else if list := c.plainList(first, b.Body, t); list != nil {
-					result = list
+				} else if both, plain := c.unlike(first, b.Body, t); both != nil {
+					result, first = both, plain
 				} else {
 					result = c.merge(result, t)
 				}
