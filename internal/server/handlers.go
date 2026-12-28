@@ -7,8 +7,10 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
 	"github.com/MARCROCK22/vlupus/internal/ide"
@@ -269,12 +271,46 @@ func documentSymbols(c *call, p *lsp.DocumentParams) (any, error) {
 }
 
 func workspaceSymbols(c *call, p *lsp.WorkspaceSymbolParams) (any, error) {
-	out := []lsp.SymbolInformation{}
-	for _, f := range ide.WorkspaceSymbols(c.ctx, c.snap, c.roots, p.Query) {
-		at := lsp.Range{Start: lsp.Position{Line: f.Line, Character: f.Col}, End: lsp.Position{Line: f.EndLine, Character: f.EndCol}}
-		out = append(out, lsp.SymbolInformation{Name: f.Name, Kind: int(ide.KindOf(f)), Location: lsp.Location{URI: c.s.uri(f.Path), Range: at}, ContainerName: f.Module})
+	return symbolList(ide.WorkspaceSymbols(c.ctx, c.snap, c.roots, p.Query), c.s.uri), nil
+}
+
+// symbolList writes a list of lsp.SymbolInformation. encoding/json would take longer than
+// finding them.
+func symbolList(list []cache.Found, uri func(path string) string) json.RawMessage {
+	b := make([]byte, 0, 2+len(list)*256)
+	number := func(name string, n uint32) {
+		b = strconv.AppendUint(append(b, name...), uint64(n), 10)
 	}
-	return out, nil
+	b = append(b, '[')
+	for i, f := range list {
+		if i > 0 {
+			b = append(b, ',')
+		}
+		b = quoted(append(b, `{"name":`...), f.Name)
+		number(`,"kind":`, uint32(ide.KindOf(f)))
+		b = quoted(append(b, `,"location":{"uri":`...), uri(f.Path))
+		number(`,"range":{"start":{"line":`, f.Line)
+		number(`,"character":`, f.Col)
+		number(`},"end":{"line":`, f.EndLine)
+		number(`,"character":`, f.EndCol)
+		b = append(b, `}}}`...)
+		if f.Module != "" {
+			b = quoted(append(b, `,"containerName":`...), f.Module)
+		}
+		b = append(b, '}')
+	}
+	return append(b, ']')
+}
+
+// quoted appends a string as JSON.
+func quoted(b []byte, s string) []byte {
+	for i := range len(s) {
+		if c := s[i]; c < ' ' || c >= utf8.RuneSelf || c == '"' || c == '\\' {
+			text, _ := json.Marshal(s)
+			return append(b, text...)
+		}
+	}
+	return append(append(append(b, '"'), s...), '"')
 }
 
 func prepareRename(c *call, p *lsp.TextDocumentPositionParams) (any, error) {

@@ -1,14 +1,22 @@
 package syntax
 
-import "strings"
+import (
+	"strings"
+	"sync"
+)
 
 // Skim parses the declarations of a file without its comments and what is inside of the
 // functions and types: their braces are there, with nothing between them. It takes a
 // fraction of the time of Parse. Where it cannot be sure of the end of a body, because
-// the code is broken or unusual, it leaves the file to Parse.
+// the code is broken or unusual, it leaves the file to Parse. In broken code a declaration
+// may end at another place.
 func Skim(src string) *File {
-	l := &lexer{src: src}
-	if l.skim() {
+	toks := tokens.Get().(*[]Token)
+	defer tokens.Put(toks)
+	l := &lexer{src: src, toks: (*toks)[:0]}
+	ok := l.skim()
+	*toks = l.toks
+	if ok {
 		f := &File{Src: src}
 		p := &parser{src: src, toks: l.toks}
 		p.file(f)
@@ -19,15 +27,100 @@ func Skim(src string) *File {
 	return Parse(src)
 }
 
-// skim is lex, without the tokens in the bodies of functions and types. It is false
-// when it is not sure to have skipped what the parser would take for the body.
-func (l *lexer) skim() bool {
+// tokens has the space of lists that are not needed any more.
+var tokens = sync.Pool{New: func() any { return new([]Token) }}
+
+// Imports parses only what a file imports, which is almost always at its beginning.
+func Imports(src string) []*ImportDecl {
+	l := &lexer{src: src}
+	if end, ok := l.header(); ok && !hasWord(src[end:], "import") {
+		f := &File{Src: src}
+		p := &parser{src: src, toks: l.toks}
+		p.file(f)
+		if len(p.errs) == 0 {
+			return f.Imports
+		}
+	}
+	return Skim(src).Imports
+}
+
+// header is lex until the first declaration that is not a module or an import. It returns
+// where that is, and false if it is not sure.
+func (l *lexer) header() (end int, ok bool) {
+	l.begin()
+	depth, attrs := 0, -1 // attrs is the first token of the attributes before a declaration
+	for {
+		nl := l.skipSpace()
+		pos := l.off
+		k := EOF
+		if pos < len(l.src) {
+			k = l.scan()
+		}
+		if len(l.errs) > 0 {
+			return 0, false
+		}
+		n := len(l.toks)
+		if depth == 0 && (nl || n == 0 || k == EOF) {
+			switch k {
+			case AttrOpen:
+				if attrs < 0 {
+					attrs = n
+				}
+			case KwModule, KwImport:
+				attrs = -1
+			case KwFn, KwPub, KwStruct, KwUnion, KwEnum, KwInterface, KwConst, KwType, KwGlobal, Dollar, Hash, Name, EOF:
+				if n > 0 && l.toks[n-1].Kind != Name && l.toks[n-1].Kind != RBrace && l.toks[n-1].Kind != RBrack {
+					return 0, false
+				}
+				if attrs >= 0 {
+					pos = int(l.toks[attrs].Pos)
+					l.toks = l.toks[:attrs]
+				}
+				l.toks = append(l.toks, Token{int32(pos), int32(pos), EOF, true})
+				return pos, true
+			default:
+				return 0, false
+			}
+		}
+		switch k {
+		case EOF:
+			return 0, false
+		case LBrace, LBrack, LParen, AttrOpen:
+			depth++
+		case RBrace, RBrack, RParen:
+			depth--
+		}
+		l.toks = append(l.toks, Token{int32(pos), int32(l.off), k, nl || n == 0})
+	}
+}
+
+func hasWord(s, word string) bool {
+	for {
+		i := strings.Index(s, word)
+		if i < 0 {
+			return false
+		}
+		if end := i + len(word); (i == 0 || !isIdent(s[i-1])) && (end == len(s) || !isIdent(s[end])) {
+			return true
+		}
+		s = s[i+len(word):]
+	}
+}
+
+// begin skips what may come before the code.
+func (l *lexer) begin() {
 	if strings.HasPrefix(l.src, "\ufeff") {
 		l.off = 3
 	}
 	if strings.HasPrefix(l.src[l.off:], "#!") {
 		l.off = lineEnd(l.src, l.off)
 	}
+}
+
+// skim is lex, without the tokens in the bodies of functions and types. It is false
+// when it is not sure to have skipped what the parser would take for the body.
+func (l *lexer) skim() bool {
+	l.begin()
 	var (
 		depth  int  // of the parentheses and brackets that are open
 		begins bool // a declaration begins with the next token
@@ -35,6 +128,7 @@ func (l *lexer) skim() bool {
 	)
 	for {
 		nl := l.skipSpace()
+		l.comments = l.comments[:0]
 		pos := l.off
 		if pos >= len(l.src) {
 			l.toks = append(l.toks, Token{int32(pos), int32(pos), EOF, true})
@@ -75,10 +169,11 @@ var dull = func() (t [256]bool) {
 // maxNested is how many brackets may be open in a body to skip.
 const maxNested = 100
 
-// skipBody goes to the brace that closes the one before the current place.
+// skipBody goes to the brace that closes the one before the current place, or to what
+// makes it unsure.
 func (l *lexer) skipBody() bool {
 	s := l.src
-	var open [maxNested]byte // what closes each bracket
+	var open [maxNested]int // where the brackets are
 	n := 0
 	for i := l.off; i < len(s); {
 		c := s[i]
@@ -90,24 +185,23 @@ func (l *lexer) skipBody() bool {
 		case '\n':
 			i++
 			if declares(s[i:]) { // a brace is missing
+				l.off = i
 				return false
 			}
 		case '(', '[', '{':
 			if n == len(open) {
+				l.off = i
 				return false
 			}
-			open[n] = c + 2 // in ASCII, [ and { are two before ] and }
-			if c == '(' {
-				open[n] = ')'
-			}
+			open[n] = i
 			n++
 			i++
 		case ')', ']', '}':
-			if n == 0 && c == '}' {
-				l.off = i
-				return true
+			l.off = i
+			if n == 0 {
+				return c == '}'
 			}
-			if n == 0 || open[n-1] != c {
+			if o := s[open[n-1]]; o != '(' && c != o+2 || o == '(' && c != ')' { // in ASCII, [ and { are two before ] and }
 				return false
 			}
 			n--
@@ -119,6 +213,7 @@ func (l *lexer) skipBody() bool {
 			case i+1 < len(s) && s[i+1] == '*':
 				end, ok := blockCommentEnd(s, i)
 				if !ok {
+					l.off = i
 					return false
 				}
 				i = end
@@ -140,16 +235,16 @@ func (l *lexer) skipBody() bool {
 			i = l.off
 		default: // a quote
 			raw := s[i-1] == 'r' && !isIdent(s[i-2]) && s[i-2] != '@'
-			if s[i-1] == 'r' && isDigit(s[i-2]) || c == '\'' && mayBeLifetime(s, i) {
-				return false
-			}
+			generic := n > 0 && s[open[n-1]] == '[' && isIdent(s[open[n-1]-1])
 			end, ok := stringEnd(s, i, c, raw, 0)
-			if !ok {
+			if !ok || s[i-1] == 'r' && isDigit(s[i-2]) || c == '\'' && mayBeLifetime(s, i, generic) {
+				l.off = i
 				return false
 			}
 			i = end
 		}
 	}
+	l.off = len(s)
 	return false
 }
 
@@ -173,9 +268,9 @@ func declares(line string) bool {
 	return false
 }
 
-// mayBeLifetime is scanLifetime for when the tokens before the quote are not known. It
-// is also true for a few strings.
-func mayBeLifetime(s string, i int) bool {
+// mayBeLifetime is scanLifetime for when the tokens before the quote are not known, only
+// whether it is in brackets that follow a name. It is also true for a few strings.
+func mayBeLifetime(s string, i int, generic bool) bool {
 	end := i + 1
 	if end == len(s) || !isLetter(s[end]) {
 		return false
@@ -194,7 +289,7 @@ func mayBeLifetime(s string, i int) bool {
 	case strings.HasSuffix(before, "&") || strings.HasSuffix(before, "mut"):
 		c := after[0]
 		return len(after) < len(s)-end && (isLetter(c) || c == '[' || c == '&' || c == '?')
-	case strings.HasSuffix(before, "[") || strings.HasSuffix(before, ","):
+	case generic && (strings.HasSuffix(before, "[") || strings.HasSuffix(before, ",")):
 		return after[0] == ']' || after[0] == ','
 	}
 	return false

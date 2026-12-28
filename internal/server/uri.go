@@ -56,6 +56,9 @@ func (s *Server) path(uri string) (string, bool) {
 
 func uriOf(path string) string {
 	p := filepath.ToSlash(path)
+	if plain(p) {
+		return "file://" + p
+	}
 	if host, ok := strings.CutPrefix(p, "//"); ok {
 		name, rest, _ := strings.Cut(host, "/")
 		return (&url.URL{Scheme: "file", Host: name, Path: "/" + rest}).String()
@@ -64,4 +67,19 @@ func uriOf(path string) string {
 		p = "/" + p
 	}
 	return (&url.URL{Scheme: "file", Path: p}).String()
+}
+
+// plain reports whether the URI of an absolute path is the path itself, which is what
+// almost all have.
+func plain(p string) bool {
+	if len(p) < 2 || p[0] != '/' || p[1] == '/' {
+		return false
+	}
+	for i := range len(p) {
+		c := p[i]
+		if !(c|0x20 >= 'a' && c|0x20 <= 'z' || c >= '0' && c <= '9' || c == '/' || c == '_' || c == '.' || c == '-') {
+			return false
+		}
+	}
+	return true
 }
