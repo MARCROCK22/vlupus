@@ -391,6 +391,19 @@ func TestGraphOfV(t *testing.T) {
 	}
 }
 
+// TestBuiltinGone looks for problems when V has lost its builtin module, or most of it.
+func TestBuiltinGone(t *testing.T) {
+	const main = "\n-- main.v --\nfn main() {\n\tprintln([]string{}.len)\n}\n"
+	for _, archive := range []string{main, main + "-- vlib/builtin/bare.v --\nmodule builtin\n\nfn start() {}\n"} {
+		root := vtest.Write(t, archive)
+		cfg := vtest.Config()
+		cfg.VRoot = root
+		if list := ide.Diagnostics(cache.New(cfg), filepath.Join(root, "main.v")); len(list) > 0 {
+			t.Errorf("%v, want nothing", list)
+		}
+	}
+}
+
 // TestUsesOfWhatIsNotPub asks from each place for the uses of what other modules see
 // although it is not pub: the names of C, and those of builtin.
 func TestUsesOfWhatIsNotPub(t *testing.T) {
