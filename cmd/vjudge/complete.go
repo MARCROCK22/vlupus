@@ -69,6 +69,7 @@ type typist struct {
 	mu    sync.Mutex
 	right map[string]int
 	skip  map[string]int
+	news  map[string]bool // what the file declares, in any place
 }
 
 // name is one that is used in a file, and what it is part of.
@@ -79,7 +80,7 @@ type name struct {
 
 // file writes the names of some pieces of the file.
 func (t *typist) file(pieces []bool) {
-	t.right, t.skip = map[string]int{}, map[string]int{}
+	t.right, t.skip, t.news = map[string]int{}, map[string]int{}, map[string]bool{}
 	t.in = t.s.Check(t.path)
 	if t.in == nil {
 		t.r.bad("no analysis", t.c.rel(t.path), "")
@@ -137,6 +138,7 @@ func (t *typist) names(n, parent syntax.Node, out *[]name) {
 			t.skip["the name of nothing: _"]++
 		case isNew(n, parent):
 			t.skip["the name of something new"]++
+			t.news[sema.Plain(n.Name)] = true
 		default:
 			*out = append(*out, name{n, parent})
 		}
@@ -280,7 +282,8 @@ func (t *typist) judge(n name, right, skip map[string]int) {
 	}
 }
 
-// undeclared tells why nobody can know the name n, if it is so.
+// undeclared tells why nobody can know the name n, if it is so: V does not know it either,
+// or that is what happens to the value that has it.
 func (t *typist) undeclared(n name, u *sema.Use) string {
 	if u != nil && u.Obj != nil {
 		return ""
@@ -291,49 +294,104 @@ func (t *typist) undeclared(n name, u *sema.Use) string {
 			return "a flag that who builds makes up: $if x ?"
 		}
 	case *syntax.Selector:
-		if x, ok := p.X.(*syntax.Ident); ok && p.Sel == n.Ident && (x.Name == "C" || x.Name == "JS") {
-			return "a name of C or JavaScript that no file declares"
+		if p.Sel == n.Ident {
+			return t.lost(p, 0)
 		}
-		if p.Sel == n.Ident && t.generic(p.X) {
-			return "a member of a value whose type is a parameter: T"
+	case *syntax.EnumVal:
+		return ""
+	case *syntax.Arg:
+		if p.Name != n.Ident {
+			break
+		}
+		path := t.in.Unit.File.PathTo(n.Pos())
+		for i := len(path) - 1; i >= 0; i-- {
+			switch x := path[i].(type) {
+			case *syntax.StructLit:
+				return t.lost(x.Type, 0)
+			case *syntax.Call:
+				return t.lost(x.Fn, 0)
+			}
 		}
 	}
-	if t.elsewhere(sema.Plain(n.Name)) {
-		return "a name that only other platforms or flags have"
+	return t.lost(n.Ident, 0)
+}
+
+// lost follows x to the name that nobody knows and tells what is the matter with it.
+func (t *typist) lost(x syntax.Expr, steps int) string {
+	if x == nil || steps > 50 {
+		return ""
+	}
+	if _, ok := sema.Strip(t.in.TypeOf(x)).(*sema.TypeParam); ok {
+		return "a member of a value whose type is a parameter: T"
+	}
+	steps++
+	switch x := x.(type) {
+	case *syntax.Ident:
+		u := t.in.UseAt(x.Pos())
+		if u == nil || u.Obj == nil {
+			return t.absent(sema.Plain(x.Name))
+		}
+		if u.Obj.Unit != t.in.Unit {
+			return ""
+		}
+		path := t.in.Unit.File.PathTo(u.Obj.Span.Pos())
+		for i := len(path) - 1; i >= 0; i-- { // what it was made with
+			switch d := path[i].(type) {
+			case *syntax.DefineStmt:
+				for k, v := range d.Vars {
+					if v.Name != nil && v.Name.Span == u.Obj.Span {
+						return t.lost(d.Rhs[min(k, len(d.Rhs)-1)], steps)
+					}
+				}
+				return ""
+			case *syntax.Guard:
+				return t.lost(d.X, steps)
+			case *syntax.ForIn:
+				return t.lost(d.X, steps)
+			case *syntax.Param:
+				return t.lost(d.Type, steps)
+			case *syntax.ConstSpec:
+				return t.lost(d.Value, steps)
+			}
+		}
+	case *syntax.Selector:
+		if of, ok := x.X.(*syntax.Ident); ok && (of.Name == "C" || of.Name == "JS") {
+			if u := t.in.UseAt(x.Sel.Pos()); u == nil || u.Obj == nil {
+				return "a name of C or JavaScript that no file declares"
+			}
+			return ""
+		}
+		if of, ok := x.X.(*syntax.Ident); ok {
+			if u := t.in.UseAt(of.Pos()); u != nil && u.Obj != nil && u.Obj.Kind == sema.ModuleObj {
+				return t.absent(x.Sel.Name)
+			}
+		}
+		return t.lost(x.X, steps)
+	case *syntax.Call:
+		return t.lost(x.Fn, steps)
+	case *syntax.Index:
+		return t.lost(x.X, steps)
+	case *syntax.Paren:
+		return t.lost(x.X, steps)
+	case *syntax.OrExpr:
+		return t.lost(x.X, steps)
+	case *syntax.Postfix:
+		return t.lost(x.X, steps)
+	case *syntax.Unary:
+		return t.lost(x.X, steps)
+	case *syntax.PrefixType:
+		return t.lost(x.X, steps)
+	case *syntax.ArrayType:
+		return t.lost(x.Elem, steps)
+	case *syntax.StructLit:
+		return t.lost(x.Type, steps)
 	}
 	return ""
 }
 
-// generic reports whether x is, or comes from, a value of a type that only each use of the
-// function tells.
-func (t *typist) generic(x syntax.Expr) bool {
-	for x != nil {
-		if _, ok := sema.Strip(t.in.TypeOf(x)).(*sema.TypeParam); ok {
-			return true
-		}
-		switch y := x.(type) {
-		case *syntax.Selector:
-			x = y.X
-		case *syntax.Call:
-			x = y.Fn
-		case *syntax.Index:
-			x = y.X
-		case *syntax.Paren:
-			x = y.X
-		case *syntax.OrExpr:
-			x = y.X
-		case *syntax.Postfix:
-			x = y.X
-		default:
-			return false
-		}
-	}
-	return false
-}
-
-// elsewhere reports whether the modules that the file sees declare a name, but only in
-// files that V does not build here.
-func (t *typist) elsewhere(name string) bool {
+// absent tells why the modules that the file sees do not have a name for V here: only
+// files that it does not build declare it, or none.
+func (t *typist) absent(name string) string {
 	w := t.in.World
 	seen := []*sema.Package{t.in.Pkg, w.Builtin, w.Package(t.in.Pkg.Dir)}
 	hidden := []*sema.Package{w.Hidden(t.in.Pkg.Dir), w.Hidden(w.Builtin.Dir)}
@@ -342,8 +400,17 @@ func (t *typist) elsewhere(name string) bool {
 		seen, hidden = append(seen, w.Package(dir)), append(hidden, w.Hidden(dir))
 	}
 	has := func(p *sema.Package) bool { return p != nil && t.namesOf(p)[name] }
-	return !slices.ContainsFunc(seen, has) && slices.ContainsFunc(hidden, has)
+	switch {
+	case t.news[name] || magic[name] || slices.ContainsFunc(seen, has):
+		return ""
+	case slices.ContainsFunc(hidden, has):
+		return "a name that only other platforms or flags have"
+	}
+	return "a name that nothing declares, in code that V does not build"
 }
+
+// magic are the names that V gives without a declaration.
+var magic = map[string]bool{"it": true, "a": true, "b": true, "err": true, "index": true, "init": true, "len": true, "cap": true}
 
 func (t *typist) namesOf(p *sema.Package) map[string]bool {
 	if names, ok := t.c.names.Load(p); ok {
