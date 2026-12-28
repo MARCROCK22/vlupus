@@ -91,7 +91,7 @@ func (v *view) basic(off int) (name string, at syntax.Span) {
 func (v *view) info(u *sema.Use) *Info {
 	o := u.Obj
 	t := u.Type
-	if o.Kind == sema.VarObj {
+	if o.Kind == sema.VarObj && u.Def {
 		t = v.in.World.Shown(v.in.Pkg, u)
 	}
 	out := &Info{Span: u.Span, Code: v.describe(o, t), Doc: docOf(o)}

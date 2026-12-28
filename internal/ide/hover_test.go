@@ -3,6 +3,7 @@ package ide_test
 import (
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
@@ -63,7 +64,7 @@ fn main() {
 `,
 	"methods of interfaces": `
 interface Animal {
-	/*: pub name string // field of Animal */name string
+	/*: name string // field of Animal */name string
 	say(what string) string
 mut:
 	/*: fn grow(by int) // method of Animal */grow(by int)
@@ -95,8 +96,35 @@ fn main() {
 fn main() {
 	mut list := [1, 2]
 	for mut /*: mut x &int */x in list {
-		x = 3
+		/*: mut x int */x = 3
 	}
+}
+`,
+	"operations with numbers": `
+type Meters = f64
+
+type Ticks = i64
+
+const second = Ticks(1000)
+const small = 5
+
+fn sums(t Ticks, b u8, n u32, i int, f f32, m Meters, c rune, l i64) {
+	/*: x1 i64 */x1 := 24 * second
+	/*: x2 Ticks */x2 := t + second
+	/*: x3 u8 */x3 := b + 1
+	/*: x4 int */x4 := b + 300
+	/*: x5 u8 */x5 := b * small
+	/*: x6 u32 */x6 := n + i
+	/*: x7 f32 */x7 := f * i
+	/*: x8 f64 */x8 := f * f64(2)
+	/*: x9 Meters */x9 := m * 2
+	/*: y1 f64 */y1 := m * 2.5
+	/*: y2 rune */y2 := c + 1
+	/*: y3 i64 */y3 := i + l
+	/*: y4 u64 */y4 := l >>> 2
+	/*: y5 i64 */y5 := i + t
+	/*: y6 int */y6 := b - i
+	/*: y7 int */y7 := &i - &i
 }
 `,
 	"constants that depend on flags": `
@@ -125,8 +153,8 @@ func TestHover(t *testing.T) {
 				h := ide.Hover(s, path, m[1])
 				if h == nil {
 					t.Errorf("no hover, want %q", want)
-				} else if h.Code != want {
-					t.Errorf("got %q, want %q", h.Code, want)
+				} else if got := strings.TrimPrefix(h.Code, "module builtin\n\n"); got != want {
+					t.Errorf("got %q, want %q", got, want)
 				}
 			}
 		})

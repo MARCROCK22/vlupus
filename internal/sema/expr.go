@@ -1468,7 +1468,10 @@ func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type) Type {
 		}
 		return Bool
 	}
-	if x.Op == syntax.Shl || x.Op == syntax.Shr || x.Op == syntax.UShr {
+	if x.Op == syntax.UShr {
+		return unsignedOf(c.under(lt))
+	}
+	if x.Op == syntax.Shl || x.Op == syntax.Shr {
 		if lt == IntLit && rt != IntLit {
 			return Int
 		}
@@ -1503,50 +1506,132 @@ func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type) Type {
 		}
 	}
 	c.operands(x, x.Op, lt, rt)
-	return c.promote(lt, rt)
+	return c.promote(x, lt, rt)
 }
 
-// promote is the type of an arithmetic operation.
-func (c *checker) promote(a, b Type) Type {
+// promote is the type of an arithmetic operation, by the rules of V.
+func (c *checker) promote(x *syntax.Binary, a, b Type) Type {
 	if a == nil || b == nil {
 		return nil
 	}
-	if a == b {
+	ua, ub := c.under(a), c.under(b)
+	switch pa, pb := isAddress(ua), isAddress(ub); {
+	case pa && pb && x.Op == syntax.Minus:
+		return Int
+	case pb && !pa && x.Op == syntax.Plus && isNumber(ua):
+		return b
+	case pa || identical(a, b) || a == String:
 		return a
+	case b == String:
+		return b
+	case !isNumber(ua) || !isNumber(ub):
+		return nil
 	}
-	if _, ok := c.under(a).(*Pointer); ok {
-		return a
+	if t := c.adopt(x.X, a, b, ub); t != nil {
+		return t
 	}
-	ka, wa := numeric(c.under(a))
-	kb, wb := numeric(c.under(b))
+	if t := c.adopt(x.Y, b, a, ua); t != nil {
+		return t
+	}
+	if isFloat(a) || isFloat(b) { // an alias of a float does not count
+		single := func(t Type) bool { return t == F32 || t == FloatLit || !isFloat(c.under(t)) }
+		if (a == F32 || b == F32) && single(a) && single(b) {
+			return F32
+		}
+		return F64
+	}
+	if t := widened(settle(ua), settle(ub)); t != nil {
+		return t
+	}
+	return settle(a)
+}
+
+// unsignedOf is the type of `x >>> n` for an x of type t.
+func unsignedOf(t Type) Type {
+	switch t {
+	case I8:
+		return U8
+	case I16:
+		return U16
+	case I32, Rune, IntLit:
+		return U32
+	case Int, I64:
+		return U64
+	case I128:
+		return U128
+	case Isize:
+		return Usize
+	}
+	return t
+}
+
+func isAddress(t Type) bool {
+	_, ok := t.(*Pointer)
+	return ok || t == Voidptr || t == Byteptr || t == Charptr
+}
+
+// adopt is the type of an operation of the constant lit, of type t, with something of the
+// type other, which stands for under: it counts as one of those if it fits. It returns nil
+// if lit is not a constant that does so.
+func (c *checker) adopt(lit syntax.Expr, t, other, under Type) Type {
+	if t != IntLit && t != Int || other == IntLit || under == Int {
+		return nil
+	}
+	n, known := c.constInt(lit)
+	kind, bits := numeric(under)
 	switch {
-	case ka == notNumber || kb == notNumber:
-		if identical(a, b) {
-			return a
-		}
+	case !known && t == Int:
 		return nil
-	case b == IntLit:
-		return a
-	case a == IntLit:
-		return b
-	case b == FloatLit && ka == float:
-		return a
-	case a == FloatLit && kb == float:
-		return b
-	case ka == float && kb != float:
-		return a
-	case kb == float && ka != float:
-		return b
-	case a == Rune || b == Rune:
-		return nil
-	case wa > wb:
-		return a
-	case wb > wa:
-		return b
-	case ka == kb:
-		if _, isAlias := a.(*Named); isAlias {
-			return a
+	case kind == float:
+		return other
+	case known && kind == signed && bits <= 16 && n != n<<(64-bits)>>(64-bits),
+		known && kind == unsigned && bits <= 16 && n>>bits != 0:
+		return Int
+	}
+	return under
+}
+
+// constInt returns the value of a number that is written, or that of a constant.
+func (c *checker) constInt(x syntax.Expr) (int64, bool) {
+	local := false
+	syntax.Walk(x, func(n syntax.Node) bool {
+		if id, ok := n.(*syntax.Ident); ok && !local {
+			o, _ := c.local(Plain(id.Name))
+			local = o != nil
 		}
+		return !local
+	})
+	if local {
+		return 0, false
+	}
+	outer := c.env.c
+	c.env.c = nil
+	n, ok := c.evalInt(x, 0)
+	c.env.c = outer
+	return n, ok
+}
+
+// ranks is the order in which V takes one integer for another.
+var ranks = map[Type]int{I8: 5, I16: 6, I32: 7, Int: 8, I64: 9, Isize: 10, U8: 11, U16: 12, U32: 13, U64: 14, Uint: 15, U128: 17, Rune: 22}
+
+// widened returns the one of two types of integers that can take the values of the other,
+// nil if there is none.
+func widened(a, b Type) Type {
+	low, high := ranks[a], ranks[b]
+	if low > high {
+		a, b, low, high = b, a, high, low
+	}
+	switch {
+	case low == 0:
+		return nil
+	case low >= ranks[U8], low != ranks[I64] && (high <= ranks[Isize] || high == ranks[Rune]):
+		return b
+	case low == ranks[I64] && (high <= ranks[Isize] || high == ranks[Rune]),
+		high == ranks[U8] && low > ranks[I8],
+		high == ranks[U16] && low > ranks[I16],
+		high == ranks[U32] && low > ranks[Int],
+		high == ranks[U64] && low >= ranks[I64],
+		high == ranks[Uint] && low >= ranks[Isize]:
 		return a
 	}
 	return nil
