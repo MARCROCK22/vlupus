@@ -170,6 +170,7 @@ type Package struct {
 	Name  string
 	Units []*Unit
 	Base  *Package
+	memo
 
 	names   map[string]*Object
 	fns     map[string]*Object // functions named like a constant or a global, which names has

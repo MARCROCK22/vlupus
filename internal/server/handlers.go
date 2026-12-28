@@ -167,54 +167,6 @@ func highlight(c *call, p *lsp.TextDocumentPositionParams) (any, error) {
 	return out, nil
 }
 
-func complete(c *call, p *lsp.TextDocumentPositionParams) (any, error) {
-	path, off, ok := c.at(p)
-	if !ok {
-		return nil, nil
-	}
-	list := ide.Complete(c.snap, path, off)
-	if list == nil {
-		return nil, nil
-	}
-	c.s.mu.Lock()
-	c.s.lists++
-	id := c.s.lists
-	c.s.last = list
-	c.s.mu.Unlock()
-	f := c.snap.File(path)
-	out := &lsp.CompletionList{IsIncomplete: list.Partial, Items: make([]lsp.CompletionItem, len(list.Items))}
-	replace := rangeOf(f, list.Replace)
-	for i := range list.Items {
-		it := &list.Items[i]
-		item := lsp.CompletionItem{
-			Label: it.Label, Kind: int(it.Kind), Detail: it.Detail, SortText: list.SortText(i), Data: &lsp.ItemData{List: id, Item: i},
-			TextEdit: &lsp.TextEdit{Range: replace, NewText: it.Label},
-		}
-		if c.s.snippet && it.Snippet != "" {
-			item.TextEdit.NewText, item.InsertTextFormat = it.Snippet, 2
-		} else if it.Insert != "" {
-			item.TextEdit.NewText = it.Insert
-		}
-		for _, e := range it.Edits {
-			item.AdditionalTextEdits = append(item.AdditionalTextEdits, lsp.TextEdit{Range: rangeOf(f, e.Span), NewText: e.New})
-		}
-		out.Items[i] = item
-	}
-	return out, nil
-}
-
-func resolve(c *call, p *lsp.CompletionItem) (any, error) {
-	c.s.mu.Lock()
-	id, list := c.s.lists, c.s.last
-	c.s.mu.Unlock()
-	if p.Data != nil && list != nil && p.Data.List == id && p.Data.Item >= 0 && p.Data.Item < len(list.Items) {
-		if doc := list.Items[p.Data.Item].Doc(); doc != "" {
-			p.Documentation = &lsp.MarkupContent{Kind: "markdown", Value: doc}
-		}
-	}
-	return p, nil
-}
-
 func signature(c *call, p *lsp.TextDocumentPositionParams) (any, error) {
 	path, off, ok := c.at(p)
 	if !ok {

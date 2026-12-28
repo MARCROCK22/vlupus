@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -585,10 +586,28 @@ func TestNavigation(t *testing.T) {
 
 func (c *client) complete(name, mark string) (labels []string, items map[string]lsp.CompletionItem) {
 	c.t.Helper()
+	var raw json.RawMessage
+	c.call("textDocument/completion", c.at(name, mark), &raw)
 	var list *lsp.CompletionList
-	c.call("textDocument/completion", c.at(name, mark), &list)
+	if err := json.Unmarshal(raw, &list); err != nil {
+		c.t.Fatal(err)
+	}
 	items = map[string]lsp.CompletionItem{}
 	if list != nil {
+		// The server writes this answer by hand. It must be what encoding it gives.
+		var b bytes.Buffer
+		enc := json.NewEncoder(&b)
+		enc.SetEscapeHTML(false)
+		if err := enc.Encode(list); err != nil {
+			c.t.Fatal(err)
+		}
+		if err := json.Compact(&b, raw); err != nil {
+			c.t.Fatal(err)
+		}
+		again, written, _ := strings.Cut(b.String(), "\n")
+		if plain := strings.NewReplacer(`\u0026`, "&", `\u003c`, "<", `\u003e`, ">").Replace(written); plain != again {
+			c.t.Errorf("%s: wrote\n%s\nwant\n%s", mark, plain, again)
+		}
 		for _, it := range list.Items {
 			labels = append(labels, it.Label)
 			items[it.Label] = it
