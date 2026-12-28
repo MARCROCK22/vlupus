@@ -14,8 +14,8 @@ import (
 
 func TestSymbolList(t *testing.T) {
 	list := []cache.Found{
-		{Path: "/a/b.v", Module: "main", Decl: cache.Decl{Name: "Foo.bar", Kind: sema.MethodObj, Line: 1, Col: 2, EndLine: 3, EndCol: 4}},
-		{Path: "/a b/\u00f1.v", Decl: cache.Decl{Name: "[]map[string]\"<\\\t\u00f1\xff", Kind: sema.ConstObj}},
+		{Path: "/a/b.v", Module: "main", Name: "Foo.bar", Kind: sema.MethodObj, Line: 1, Col: 2, EndLine: 3, EndCol: 4},
+		{Path: "/a b/\u00f1.v", Name: "[]map[string]\"<\\\t\u00f1\xff", Kind: sema.ConstObj},
 	}
 	for n := range len(list) + 1 {
 		want := []lsp.SymbolInformation{}

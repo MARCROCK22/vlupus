@@ -702,10 +702,6 @@ func rangeOf(f *cache.File, sp syntax.Span) lsp.Range {
 	return r
 }
 
-func (s *Server) location(l ide.Location) lsp.Location {
-	return lsp.Location{URI: s.uri(l.File.Path), Range: rangeOf(l.File, l.Span)}
-}
-
 func plural(n int, one string) string {
 	if n == 1 {
 		return "1 " + one

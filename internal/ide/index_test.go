@@ -33,7 +33,7 @@ func plainMentions(s *cache.Snapshot, files []string, names ...string) (out []st
 // declarations lists what WorkspaceSymbols searches in a file.
 func declarations(f *cache.File) (out []cache.Found) {
 	for _, sym := range ide.Symbols(f) {
-		d := cache.Found{Path: f.Path, Module: f.Unit().Module, Decl: cache.Decl{Name: sym.Name}}
+		d := cache.Found{Path: f.Path, Module: f.Unit().Module, Name: sym.Name}
 		d.Line, d.Col = f.Lines().Position(sym.NameSpan.Pos())
 		d.EndLine, d.EndCol = f.Lines().Position(sym.NameSpan.End())
 		for d.Kind = 0; ide.KindOf(d) != sym.Kind; d.Kind++ {
@@ -292,7 +292,7 @@ fn word1() {}
 			{"pub", "lib/lib.v"}, {"module", "lib/lib.v main.v"}, {"ünï", "main.v"}, {"", ""},
 		} {
 			var want []string
-			for _, name := range strings.Fields(tt.want) {
+			for name := range strings.FieldsSeq(tt.want) {
 				want = append(want, at(name))
 			}
 			if got := s.Naming(ctx, []string{dir}, nil, tt.name); !slices.Equal(got, want) {
