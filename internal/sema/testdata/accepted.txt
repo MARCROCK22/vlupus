@@ -1172,6 +1172,31 @@ fn f[T](a T) {
 fn main() {
 	f(1)
 }
+-- match_some.v --
+enum Color {
+	red
+	green
+	blue
+}
+
+fn stmt(c Color) {
+	match c {
+		.red { println('r') }
+	}
+}
+
+fn value(c Color) int {
+	x := match c {
+		.red { 1 }
+		.green { 2 }
+	}
+	return x
+}
+
+fn main() {
+	stmt(.blue)
+	println(value(.blue))
+}
 -- mut_select.v --
 fn main() {
 	ch := chan int{cap: 1}

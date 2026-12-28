@@ -1066,7 +1066,7 @@ func (c *checker) terminatesExpr(x syntax.Expr) bool {
 				return false
 			}
 		}
-		return len(x.Branches) > 0
+		return len(x.Branches) > 0 && c.covers(x)
 	case *syntax.Select:
 		for _, b := range x.Branches {
 			if !c.terminates(b.Body.Stmts) {
@@ -1088,6 +1088,40 @@ func (c *checker) terminatesExpr(x syntax.Expr) bool {
 		return true
 	}
 	return false
+}
+
+// covers reports whether one of the branches of a match is always taken, or whether it is
+// not certain.
+func (c *checker) covers(x *syntax.Match) bool {
+	if x.Comptime || c.info == nil {
+		return true
+	}
+	for _, b := range x.Branches {
+		if b.Else {
+			return true
+		}
+	}
+	n, ok := deref(c.under(c.info.typeOf(x.Subject))).(*Named)
+	if !ok {
+		b, ok := c.under(c.info.typeOf(x.Subject)).(*Basic)
+		return !ok || b == Bool || b == Void || b == Nil // needsElse has reported the bools
+	}
+	o := c.w.decl(c.pkg, n)
+	if o == nil || o.Kind != EnumObj || o.HasAttr("flag") { // as exhaustive and needsElse have the rest
+		return true
+	}
+	seen := map[string]bool{}
+	for _, b := range x.Branches {
+		for _, cond := range b.Conds {
+			switch cond := cond.(type) {
+			case *syntax.EnumVal:
+				seen[Plain(cond.Name.Name)] = true
+			case *syntax.Selector:
+				seen[Plain(cond.Sel.Name)] = true
+			}
+		}
+	}
+	return !slices.ContainsFunc(c.w.info(o).fields, func(f *Object) bool { return !seen[f.Name] })
 }
 
 func (c *checker) neverReturns(fn syntax.Expr) bool {

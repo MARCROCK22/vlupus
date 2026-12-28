@@ -89,6 +89,62 @@ func TestUnused(t *testing.T) {
 	}
 }
 
+// TestLacks checks which matches are said to forget values of an enum. V compiles them all,
+// although its documentation does not allow it.
+func TestLacks(t *testing.T) {
+	src := `enum Color {
+	red
+	green
+	blue
+}
+
+fn main() {
+	c := Color.red
+	match c {
+		.red {}
+		.green, .blue {
+			match c { // lacks .blue
+				.green {}
+			}
+			match c {
+				.green {}
+				.blue {}
+			}
+		}
+	}
+	match c { // lacks .green and .blue
+		.red {}
+	}
+	match c {
+		.red {}
+		else {
+			match c { // lacks .red
+				.green {}
+				.blue {}
+			}
+		}
+	}
+	match c {
+		.red {}
+		.nothing {} // which may be one of the others
+	}
+}
+`
+	dir := vtest.Write(t, "-- a.v --\n"+src)
+	in := cache.New(vtest.Config()).Check(filepath.Join(dir, "a.v"))
+	diags := slices.DeleteFunc(in.Diags(), func(d sema.Diag) bool { return d.Code == "enum-value" })
+	for _, d := range diags {
+		line, _, _ := strings.Cut(src[d.Span.Pos():], "\n")
+		_, lacks, _ := strings.Cut(line, " // lacks ")
+		if want := "this match does not cover `" + strings.ReplaceAll(lacks, " and ", "`, `") + "`. "; d.Severity != sema.Warning || !strings.HasPrefix(d.Msg, want) {
+			t.Errorf("%q: %q, want %q", line, d.Msg, want)
+		}
+	}
+	if got, want := len(diags), strings.Count(src, " // lacks "); got != want {
+		t.Errorf("%d warnings, want %d", got, want)
+	}
+}
+
 // TestBuild checks where a test says that it is only for some platforms: V goes by the last
 // line that begins with the words. Nothing is reported about code that is not built here.
 func TestBuild(t *testing.T) {

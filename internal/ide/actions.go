@@ -1095,13 +1095,20 @@ func (x *fixer) exhaustive() {
 	}
 	g := gaps[i]
 	title := "Add a branch for `" + g.Missing[0] + "`"
+	if g.Missing[0] == "else" {
+		title = "Add an `else` branch"
+	}
 	if n := len(g.Missing); n > 1 {
 		title = "Add the " + strconv.Itoa(n) + " missing branches"
 	}
+	_, in := x.exprAt(g.Match.Span)
+	valued := g.Valued || in.fn != nil && slices.ContainsFunc(x.problems(x.file.Path), func(d sema.Diag) bool {
+		return d.Code == "missing-return" && in.fn.Pos() <= d.Span.Pos() && d.Span.End() <= in.fn.End()
+	})
 	add := func(title string, preferred bool, patterns []string) {
 		// An empty branch may be one without the value or the return that is needed.
 		for _, body := range []string{" {}", " { panic('not implemented') }"} {
-			if g.Valued && body == " {}" {
+			if valued && body == " {}" {
 				continue
 			}
 			var branches []string
@@ -1114,7 +1121,7 @@ func (x *fixer) exhaustive() {
 		}
 	}
 	add(title, true, g.Missing)
-	if len(g.Match.Branches) > 0 { // V wants another one before it
+	if len(g.Match.Branches) > 0 && g.Missing[0] != "else" { // V wants another one before it
 		add("Add an `else` branch", false, []string{"else"})
 	}
 }

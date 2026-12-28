@@ -1062,7 +1062,12 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 					complete = false
 				}
 				if ct == nil {
-					complete = complete && isEnumVal(cond)
+					if !isEnumVal(cond) { // it may be a type
+						complete = false
+						if p != "" {
+							casts = append(casts, cast{path: p})
+						}
+					}
 				} else if _, isRange := cond.(*syntax.Range); !isRange && st != nil && !c.comparable(st, ct) {
 					c.errorf(cond, "mismatch", "cannot match `"+c.fmt(settle(ct))+"` against `"+c.fmt(settle(st))+"`")
 				}
@@ -1096,8 +1101,11 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 		c.matched = outer
 		c.close(s)
 	}
-	if !hasElse && complete && !onType && !x.Comptime {
-		c.exhaustive(x, subject, seen, tested, valued)
+	if !hasElse && !onType && !x.Comptime {
+		c.needsElse(x, c.under(st), seen, valued)
+		if complete {
+			c.exhaustive(x, subject, seen, tested, valued)
+		}
 	}
 	if !valued {
 		return Void
@@ -1165,7 +1173,31 @@ func enumValues(conds []syntax.Expr) (names []string) {
 	return names
 }
 
-// exhaustive reports the enum values or variants a match forgets.
+// needsElse reports a match without an else over a type of which it cannot name every
+// value: V wants one for the enums whose values can be combined, and takes no condition but
+// `true` and `false` for the values of a bool.
+func (c *checker) needsElse(x *syntax.Match, subject Type, seen map[string]bool, valued bool) {
+	switch t := subject.(type) {
+	case *Basic:
+		if t != Bool {
+			return
+		}
+		var missing []string
+		for _, v := range []string{"true", "false"} {
+			if !seen[v] {
+				missing = append(missing, v)
+			}
+		}
+		c.gap(Error, x, missing, valued)
+	case *Named:
+		if o := c.w.decl(c.pkg, t); o != nil && o.Kind == EnumObj && o.HasAttr("flag") {
+			c.gap(Error, x, []string{"else"}, valued)
+		}
+	}
+}
+
+// exhaustive reports the enum values or variants a match forgets. The documentation of V asks
+// for all the values of an enum, but V compiles a match that lacks some.
 func (c *checker) exhaustive(x *syntax.Match, subject Type, seen map[string]bool, tested []Type, valued bool) {
 	n, ok := subject.(*Named)
 	if !ok {
@@ -1176,10 +1208,14 @@ func (c *checker) exhaustive(x *syntax.Match, subject Type, seen map[string]bool
 		return
 	}
 	var missing []string
+	severity := Error
 	switch o.Kind {
 	case EnumObj:
 		if o.HasAttr("flag") || o.HasAttr("_allow_multiple_values") {
 			return
+		}
+		if len(x.Branches) > 0 {
+			severity = Warning
 		}
 		possible := func(string) bool { return true }
 		for m := c.matched; m != nil; m = m.outer {
@@ -1188,10 +1224,21 @@ func (c *checker) exhaustive(x *syntax.Match, subject Type, seen map[string]bool
 				break
 			}
 		}
+		named := 0
+		for name := range seen {
+			if !strings.HasPrefix(name, ".") {
+				named++
+			}
+		}
 		for _, f := range c.w.info(o).fields {
-			if !seen[f.Name] && possible(f.Name) {
+			if seen[f.Name] {
+				named--
+			} else if possible(f.Name) {
 				missing = append(missing, "."+f.Name)
 			}
+		}
+		if named > 0 { // a misspelled one may be what is missing
+			return
 		}
 	case SumObj:
 		if names := c.w.info(o).names; len(names) > 0 {
@@ -1232,6 +1279,11 @@ func (c *checker) exhaustive(x *syntax.Match, subject Type, seen map[string]bool
 	default:
 		return
 	}
+	c.gap(severity, x, missing, valued)
+}
+
+// gap reports what a match lacks.
+func (c *checker) gap(severity Severity, x *syntax.Match, missing []string, valued bool) {
 	if len(missing) == 0 {
 		return
 	}
@@ -1243,11 +1295,15 @@ func (c *checker) exhaustive(x *syntax.Match, subject Type, seen map[string]bool
 		c.info.gaps = append(c.info.gaps, Gap{x, missing, valued})
 	}
 	at := syntax.Span{P: int32(x.Pos()), E: int32(x.Pos()) + int32(len("match"))}
+	if missing[0] == "else" {
+		c.report(at, severity, "exhaustive", "this match needs an `else {}` branch: the values of the enum can be combined")
+		return
+	}
 	them := "them"
 	if len(missing) == 1 {
 		them = "it"
 	}
-	c.errorf(at, "exhaustive", "this match does not cover "+list+". Add "+them+" or an `else {}` branch")
+	c.report(at, severity, "exhaustive", "this match does not cover "+list+". Add "+them+" or an `else {}` branch")
 }
 
 // sameType is identical for the branches of a match, which may spell a type

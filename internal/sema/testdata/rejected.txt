@@ -85,11 +85,53 @@ fn main() {
 	println(x)
 }
 -- match_enum.v --
-enum E { a b }
+enum Ee {
+	a
+	b
+}
+
+fn some(e Ee) int { // ERROR missing return at the end of `some`
+	match e {
+		.a { return 1 }
+	}
+}
+
+fn all(e Ee) int {
+	match e {
+		.a { return 1 }
+		.b { return 2 }
+	}
+}
+
+fn numbers(n int) int { // ERROR missing return at the end of `numbers`
+	match n {
+		1 { return 1 }
+	}
+}
+
 fn main() {
-	e := E.a
-	match e { // ERROR this match does not cover `.b`. Add it or an `else {}` branch
-		.a {}
+	println(some(.a) + all(.a) + numbers(1))
+}
+-- match_else.v --
+@[flag]
+enum Mode {
+	read
+	write
+}
+
+fn main() {
+	m := Mode.read
+	match m { // ERROR this match needs an `else {}` branch: the values of the enum can be combined
+		.read {}
+		.write {}
+	}
+	b := m.has(.read)
+	match b { // ERROR this match does not cover `false`. Add it or an `else {}` branch
+		true {}
+	}
+	match b {
+		true {}
+		false {}
 	}
 }
 -- method_mut_immut.v --
@@ -659,31 +701,8 @@ fn main() {
 	a.next = Node{} // ERROR assignment: expected `&Node`, not `Node`
 	println(a)
 }
--- nested_match_lacks.v --
-enum Color {
-	red
-	green
-	blue
-}
+-- nested_map_immut.v --
 fn main() {
-	c := Color.red
-	match c {
-		.red {}
-		.green, .blue {
-			match c { // ERROR this match does not cover `.blue`. Add it or an `else {}` branch
-				.green {}
-			}
-		}
-	}
-	match c {
-		.red {}
-		else {
-			match c { // ERROR this match does not cover `.red`. Add it or an `else {}` branch
-				.green {}
-				.blue {}
-			}
-		}
-	}
 	rows := {
 		'x': {
 			'n': 3
@@ -1029,4 +1048,16 @@ fn f(a Any, b ?Aa, c Any) {
 
 fn main() {
 	f(Aa{}, none, Aa{})
+}
+-- match_unknown.v --
+type Any = int | string
+
+fn text(s string) {}
+
+fn main() {
+	a := Any(1)
+	match a {
+		nothing.String { text(a) } // ERROR undefined name `nothing`
+		else {}
+	}
 }
