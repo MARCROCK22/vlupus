@@ -14,7 +14,7 @@ import (
 // isLocal reports whether o can only be named in the file that declares it.
 func isLocal(o *sema.Object) bool {
 	switch o.Kind {
-	case sema.VarObj, sema.ParamObj, sema.TypeParamObj, sema.ModuleObj:
+	case sema.VarObj, sema.ParamObj, sema.TypeParamObj, sema.LabelObj, sema.ModuleObj:
 		return true
 	}
 	return false

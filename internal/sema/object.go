@@ -29,6 +29,7 @@ const (
 	VariantObj // a named variant of a sum type
 	ModuleObj
 	TypeParamObj
+	LabelObj
 )
 
 // IsType reports whether k is the kind of a declared type.

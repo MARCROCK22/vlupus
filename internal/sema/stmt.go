@@ -39,6 +39,7 @@ func (c *checker) stmt(s syntax.Stmt) {
 	case *syntax.Block:
 		c.block(s)
 	case *syntax.For:
+		c.label(s.Label)
 		sc := c.open(s)
 		c.loops++ // `break` is also for the `or` of its header
 		if s.Init != nil {
@@ -58,10 +59,14 @@ func (c *checker) stmt(s syntax.Stmt) {
 		c.loops--
 		c.close(sc)
 	case *syntax.ForIn:
+		c.label(s.Label)
 		c.loops++
 		c.forIn(s)
 		c.loops--
+	case *syntax.LabelStmt:
+		c.label(s.Name)
 	case *syntax.Branch:
+		c.label(s.Label)
 		if c.loops == 0 && s.Kind != syntax.KwGoto {
 			c.errorf(s, "loop", "`"+s.Kind.String()+"` outside of a loop")
 		}
@@ -266,6 +271,38 @@ func (c *checker) define(s *syntax.DefineStmt) {
 		}
 		o := c.bind(v.Name, VarObj, settle(types[i]), v.Mut || s.Vars[0].Mut || v.Kind == syntax.KwStatic || v.Kind == syntax.KwShared || v.Kind == syntax.KwAtomic)
 		o.Node = v
+	}
+}
+
+// label records the name of a place in the function, or a jump to it.
+func (c *checker) label(id *syntax.Ident) {
+	if id == nil || c.info == nil {
+		return
+	}
+	var at *syntax.Ident
+	for _, s := range c.fn.body {
+		syntax.Walk(s, func(n syntax.Node) bool {
+			var l *syntax.Ident
+			switch n := n.(type) {
+			case *syntax.FnLit, *syntax.FnDecl:
+				return false
+			case *syntax.LabelStmt:
+				l = n.Name
+			case *syntax.For:
+				l = n.Label
+			case *syntax.ForIn:
+				l = n.Label
+			}
+			// Loops that come one after another can share a name.
+			if l != nil && l.Name == id.Name && (at == nil || l.P <= id.P) {
+				at = l
+			}
+			return true
+		})
+	}
+	if at != nil {
+		o := &Object{Kind: LabelObj, Name: id.Name, Unit: c.unit, Span: at.Span, Node: at}
+		c.info.uses = append(c.info.uses, Use{Span: id.Span, Obj: o, Def: at == id})
 	}
 }
 
