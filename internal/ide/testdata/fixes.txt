@@ -1928,7 +1928,7 @@ fn main() {
 	f()
 }
 -- fixes --
-** Capture `a`
+** Capture `shared a`
 main.v
 -	f := fn () {
 +	f := fn [shared a] () {
