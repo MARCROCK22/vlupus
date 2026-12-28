@@ -161,6 +161,10 @@ func gather(v *view, off int) *completer {
 			c.general()
 			break
 		}
+		if c.sql() != nil {
+			c.columns(from - 1)
+			break
+		}
 		c.member(from)
 		if len(c.path) > 1 && c.inAttribute(from) {
 			c.restrict(func(o *sema.Object) bool { return o != nil && o.HasAttr("attribute") })
@@ -179,6 +183,9 @@ func gather(v *view, off int) *completer {
 	default:
 		if !c.attribute(from) && !c.naming(from) && !c.literalField(from) {
 			c.general()
+			if s := c.sql(); s != nil {
+				c.sqlNames(s)
+			}
 		}
 	}
 	if escaped {
@@ -210,6 +217,92 @@ var (
 	typeFacts = fixed(KindField, "int", "element_type", "idx", "indirections", "key_type", "payload_type", "pointee_type", "typ", "unaliased_typ", "value_type")
 	typeLists = fixed(KindField, "[]int", "variant_types")
 )
+
+// What is in braces after sql is not a tree of nodes: these find the names there.
+var (
+	sqlWords = fixed(KindKeyword, "", "asc", "avg", "by", "count", "create", "delete", "desc", "distinct", "drop", "dynamic", "from", "ilike",
+		"inner", "insert", "into", "is", "join", "left", "like", "limit", "max", "min", "offset", "on", "order", "right", "select", "set", "sum",
+		"table", "update", "upsert", "where")
+	sqlTable = regexp.MustCompile(`\b(?:(\w+)\.)?([A-Z]\w*)`)
+	sqlPath  = regexp.MustCompile(`[A-Za-z_]\w*(?:\.\w+)*$`)
+)
+
+// sql returns the block of SQL where the place is, or nil.
+func (c *completer) sql() *syntax.Sql {
+	if n := len(c.path); n > 0 {
+		if s, ok := c.path[n-1].(*syntax.Sql); ok && int(s.Body.P) < c.off {
+			return s
+		}
+	}
+	return nil
+}
+
+// sqlNames offers the words of SQL and the fields of the tables that a block of it names.
+func (c *completer) sqlNames(s *syntax.Sql) {
+	c.offer(sqlWords, 1, nil)
+	for _, m := range sqlTable.FindAllStringSubmatch(s.Body.Text(c.in.Unit.File.Src), -1) {
+		if t := c.table(m[1], m[2]); t != nil {
+			c.offer(c.members(c.in.Pkg, c.in.Unit, t, false).declared, 0, func(o *sema.Object) bool { return o.Kind == sema.FieldObj })
+		}
+	}
+}
+
+// table returns the type called name, of a module or of what can be named alone.
+func (c *completer) table(module, name string) sema.Type {
+	w, u := c.in.World, c.in.Unit
+	o := c.in.Pkg.Lookup(name)
+	if module != "" {
+		o = nil
+	}
+	for _, im := range u.Imports {
+		if o == nil && (im.Name == module || module == "" && slices.ContainsFunc(im.Decl.Syms, func(s *syntax.Ident) bool { return s.Name == name })) {
+			if p := w.Package(w.Resolve(u, im.Path)); p != nil {
+				o = p.Lookup(name)
+			}
+		}
+	}
+	if o == nil || !o.Kind.IsType() {
+		return nil
+	}
+	return w.TypeOf(o)
+}
+
+// columns completes what follows a dot in a block of SQL.
+func (c *completer) columns(dot int) {
+	names := strings.Split(sqlPath.FindString(c.src[:dot]), ".")
+	var t sema.Type
+	if sc := c.in.ScopeAt(c.off); sc != nil {
+		sc.Visible(c.off, func(o *sema.Object, now sema.Type) {
+			if t == nil && o.Name == names[0] {
+				t = now
+			}
+		})
+	}
+	if t == nil {
+		t = c.table("", names[0])
+	}
+	if t == nil && len(names) == 1 {
+		for _, im := range c.in.Unit.Imports {
+			if im.Name == names[0] {
+				c.module(c.in.World.Resolve(c.in.Unit, im.Path))
+			}
+		}
+	}
+	if t == nil {
+		return
+	}
+	for _, name := range names[1:] {
+		list := c.in.World.Members(c.in.Pkg, c.in.Unit, t)
+		i := slices.IndexFunc(list, func(m sema.Member) bool { return m.Name == name && !m.Method })
+		if i < 0 {
+			return
+		}
+		if t = list[i].Type; t == nil {
+			return
+		}
+	}
+	c.after(t, false)
+}
 
 func (c *completer) inComment() bool {
 	list := c.in.Unit.File.Comments()

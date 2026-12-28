@@ -245,6 +245,31 @@ const typical = 1
 	c.check(t, "zoo.v", "module zoo\n\n")
 }
 
+// TestOffersInSQL completes the words of a block of SQL.
+func TestOffersInSQL(t *testing.T) {
+	const rest = `module main
+
+struct User {
+	id   int
+	name string
+}
+
+struct Filter {
+	user User
+}
+
+`
+	for _, c := range []offers{
+		{"fn f(db int) {\n\tsql db {\n\t\ts¦\n\t}!\n}", "select: keyword, set", ""},
+		{"fn f(db int) {\n\tx := sql db {\n\t\tselect from U¦\n\t}!\n}", "User: struct", ""},
+		{"fn f(db int, name string) {\n\tx := sql db {\n\t\tselect from User where n¦ == 1\n\t}!\n}", "name: field string, name: variable string", ""},
+		{"fn f(db int, a Filter) {\n\tx := sql db {\n\t\tselect from User where id == a.¦\n\t}!\n}", "user: field User", "id select"},
+		{"fn f(db int, a Filter) {\n\tx := sql db {\n\t\tselect from User where id == a.user.i¦\n\t}!\n}", "id: field int", "user"},
+	} {
+		c.check(t, "main.v", rest)
+	}
+}
+
 // TestOffersImports completes the path of an import.
 func TestOffersImports(t *testing.T) {
 	const files = `

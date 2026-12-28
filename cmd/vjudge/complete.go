@@ -121,7 +121,10 @@ func (t *typist) file(pieces []bool) {
 	}
 }
 
-var word = regexp.MustCompile(`[A-Za-z_]\w*`)
+var (
+	word  = regexp.MustCompile(`[A-Za-z_]\w*`)
+	words = regexp.MustCompile("'[^']*'|\"[^\"]*\"|\\w+") // or texts, or numbers
+)
 
 // names lists the names under n that somebody has to choose, and counts the others.
 func (t *typist) names(n, parent syntax.Node, out *[]name) {
@@ -149,7 +152,12 @@ func (t *typist) names(n, parent syntax.Node, out *[]name) {
 		})
 		return
 	case *syntax.Sql:
-		t.skip["words of SQL"] += len(word.FindAllString(n.Body.Text(src), -1))
+		for _, at := range words.FindAllStringIndex(n.Body.Text(src), -1) {
+			sp := syntax.Span{P: n.Body.P + int32(at[0]), E: n.Body.P + int32(at[1])}
+			if text := sp.Text(src); word.FindString(text) == text {
+				*out = append(*out, name{&syntax.Ident{Span: sp, Name: text}, n})
+			}
+		}
 	case *syntax.Asm:
 		t.skip["words of assembly"] += len(word.FindAllString(n.Text(src), -1))
 	case *syntax.Attr:
