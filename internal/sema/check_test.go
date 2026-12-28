@@ -72,7 +72,8 @@ func TestPrograms(t *testing.T) {
 
 // TestUnused checks which variables are said to be unused. V does not tell it in its tests,
 // outside of functions nor when what is wrong is the value. It goes by the name: one that is
-// read counts for all the variables of the function that have it, or of the loop.
+// read counts for all the variables of the function that have it, or of the loop. It does not
+// look into the methods of a list, at what a select receives nor at the third of some names.
 func TestUnused(t *testing.T) {
 	dir := vtest.Write(t, `-- a.v --
 fn f() {
@@ -111,13 +112,26 @@ fn f() {
 	for j in 0 .. 3 {
 	}
 }
+-- skipped.v --
+fn (l []Ss) count() int {
+	x := 1
+	return 1
+}
+
+fn f(c chan int) (int, int, int) {
+	select {
+		x := <-c {}
+	}
+	a, b, d := f(c)
+	return 1, 2, 3
+}
 -- a_test.v --
 fn test_f() {
 	x := 1
 }
 `)
 	s := cache.New(vtest.Config())
-	for name, want := range map[string]string{"a.v": "`x` `i` `w`", "names.v": "`b` `d` `e` `j`", "a_test.v": ""} {
+	for name, want := range map[string]string{"a.v": "`x` `i` `w`", "names.v": "`b` `d` `e` `j`", "skipped.v": "`a` `b`", "a_test.v": ""} {
 		var got []string
 		for _, d := range s.Check(filepath.Join(dir, name)).Diags() {
 			if v, ok := strings.CutPrefix(d.Msg, "unused variable "); ok {

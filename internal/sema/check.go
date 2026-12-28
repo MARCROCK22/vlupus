@@ -657,6 +657,9 @@ func (c *checker) readByName(o *Object, s *Scope) bool {
 		switch d := d.(type) {
 		case *syntax.FnDecl:
 			if within {
+				if d.Receiver != nil && nameless(d.Receiver.Type) {
+					return true // V takes it for a method of a generic type
+				}
 				where = d.Body.Stmts
 			}
 		case *syntax.ConstDecl, *syntax.GlobalDecl, *syntax.StructDecl, *syntax.EnumDecl:
@@ -686,6 +689,10 @@ func (c *checker) readByName(o *Object, s *Scope) bool {
 			return false
 		case *syntax.Binding, *syntax.Param, *syntax.EnumVal:
 			return false
+		case *syntax.DefineStmt: // in a, b, c := f() V takes the third name for a value
+			for i := 2; i < len(n.Vars) && len(n.Rhs) == 1; i += 2 {
+				found = found || Plain(n.Vars[i].Name.Name) == o.Name
+			}
 		case *syntax.AssignStmt:
 			for _, l := range n.Lhs {
 				if _, ok := l.(*syntax.Ident); !ok || n.Op != syntax.Assign {
@@ -703,6 +710,17 @@ func (c *checker) readByName(o *Object, s *Scope) bool {
 		syntax.Walk(d, look)
 	}
 	return found
+}
+
+// nameless tells []T and map[K]V from the types with a name.
+func nameless(t syntax.Expr) bool {
+	switch t := t.(type) {
+	case *syntax.PrefixType:
+		return nameless(t.X)
+	case *syntax.ArrayType, *syntax.MapType:
+		return true
+	}
+	return false
 }
 
 func (c *checker) declare(o *Object) *Object {
