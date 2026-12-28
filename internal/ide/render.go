@@ -201,24 +201,31 @@ func docOf(o *sema.Object) string {
 		return ""
 	}
 	if d := docAbove(o.Unit.File, o.Node.Pos()); d != "" {
-		return closed(d)
+		return markdown(d)
 	}
-	return closed(docAfter(o.Unit.File, o.Node.End()))
+	return markdown(docAfter(o.Unit.File, o.Node.End()))
 }
 
-// closed ends the block of code that a comment leaves open, which would take in all that
-// is shown after it.
-func closed(doc string) string {
+// markdown returns a comment as it is shown: with the code of `Example: code` as code, and
+// with an end for the block that the comment leaves open, which would take in what follows.
+func markdown(doc string) string {
+	if !strings.Contains(doc, "```") && !strings.Contains(doc, "Example: ") {
+		return doc
+	}
+	var b strings.Builder
 	open := false
 	for line := range strings.Lines(doc) {
-		if strings.HasPrefix(strings.TrimSpace(line), "```") {
+		if rest, ok := strings.CutPrefix(strings.TrimSpace(line), "```"); ok && !strings.Contains(rest, "`") {
 			open = !open
+		} else if code, ok := strings.CutPrefix(line, "Example: "); ok && !open && !strings.HasPrefix(code, "`") {
+			line = "Example:\n```v\n" + strings.TrimSpace(code) + "\n```\n"
 		}
+		b.WriteString(line)
 	}
 	if open {
-		doc += "\n```"
+		b.WriteString("\n```")
 	}
-	return doc
+	return strings.TrimSpace(b.String())
 }
 
 func docAbove(f *syntax.File, pos int) string {

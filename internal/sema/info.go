@@ -373,6 +373,17 @@ func (in *Info) TypeOf(x syntax.Expr) (t Type) {
 	return t
 }
 
+// Macro returns the type of C.NAME, a value that nothing declares.
+func (in *Info) Macro(x *syntax.Selector) (t Type) {
+	in.around(x.Pos(), func(p *part) bool {
+		if slices.ContainsFunc(p.types, func(v typed) bool { return v.x == x }) { // and not a type
+			t = (&env{w: in.World, pkg: in.Pkg, unit: in.Unit}).macro(x)
+		}
+		return t == nil
+	})
+	return t
+}
+
 func (p *part) typeOf(x syntax.Expr) Type {
 	for _, e := range slices.Backward(p.types) {
 		if e.x == x {

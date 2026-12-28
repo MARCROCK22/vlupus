@@ -543,7 +543,7 @@ func format(b *strings.Builder, t Type, from *Package) {
 			b.WriteString(t.Name)
 		}
 	case *Named:
-		if t.Mod != "" && t.Mod != "builtin" && (t.Mod == "C" || t.Mod == "JS" || !from.has(t.Pkg)) {
+		if t.Name != inlineStruct && t.Mod != "" && t.Mod != "builtin" && (t.Mod == "C" || t.Mod == "JS" || !from.has(t.Pkg)) {
 			b.WriteString(t.Mod)
 			b.WriteByte('.')
 		}

@@ -49,12 +49,22 @@ func (v *view) hover(off int) *Info {
 		if !ok {
 			continue
 		}
+		if strings.HasPrefix(id.Name, "@") && sema.Plain(id.Name) == id.Name { // such as @FILE
+			if t := v.in.TypeOf(id); t != nil {
+				return &Info{Span: id.Span, Code: id.Name + " " + v.fmt(t)}
+			}
+			return nil
+		}
 		switch p := nodes[i-1].(type) {
 		case *syntax.Selector:
 			if p.Sel != id {
 				return nil
 			}
-			if t := v.in.TypeOf(p); t != nil {
+			t := v.in.TypeOf(p)
+			if call, ok := nodes[max(i-2, 0)].(*syntax.Call); t == nil && (!ok || call.Fn != p) {
+				t = v.in.Macro(p)
+			}
+			if t != nil {
 				if f, isFn := t.(*sema.Fn); isFn && f != nil {
 					return &Info{Span: id.Span, Code: "fn " + id.Name + strings.TrimPrefix(v.fmt(f), "fn ")}
 				}

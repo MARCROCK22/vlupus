@@ -8,8 +8,8 @@
 \trepeat: vlib/builtin/array\.v:\d+, V says vlib/builtin/array\.v:	an array repeated: V calls repeat_to_depth in place of repeat, as the comment of repeat says
 \trand: vlib/crypto/rand/rand\.v:\d+, V says vlib/rand/rand\.v:	the file imports crypto.rand, and V takes the name for the module rand
 \t(mul|div|mul_add)_64: vlib/math/bits/bits\.amd64\.v:\d+, V says vlib/math/bits/bits\.v:	declared for amd64 and for all: V builds the first one and vls takes the last one
-\tvlib/(datatypes/(set|crdt/\w+)|math/(vec/vec\d|fractions/fraction|saturating|wrapping)|v/tests/(generics|structs|operators)/\w*(operator|generic_map_value)\w*)\.v:.*\tT: 	the T of an operator is that of its receiver, as in any other method, and V leads to the one of the operand
-\tvlib/v/tests/interface_generic_implements_test\.v:.*\tT: 	`struct Foo[T] implements Bar[T]`: the T is the one of the struct, and V leads to the second one
+\tvlib/(datatypes/(set|crdt/\w+)|math/(vec/vec\d|fractions/fraction|saturating|wrapping)|v/tests/(generics|structs|operators|options)/\w*(operator|generic_map_value|generic_selector_indexexpr)\w*)\.v:.*\tT: 	the T of an operator is that of its receiver, as in any other method, and V leads to the one of the operand
+\tvlib/v/tests/(interface_generic_implements|interfaces/interface_generic)_test\.v:.*\tT: 	`struct Foo[T] implements Bar[T]`: the T is the one of the struct, and V leads to the second one
 \tvlib/(builtin/js|v/preludes_js)/.*, V says vlib/builtin/\w+(\.c)?\.v:	code for JavaScript, which has a builtin of its own: V reads the one for C
 \tvlib/builtin/linux_bare/old/.*, V says vlib/builtin/	an old builtin that nothing builds: V reads the new one
 \tvlib/builtin/(freestanding_\w+|allocation)(\.c)?\.v:.*, V says vlib/builtin/linux_bare/	code for -freestanding, for which V adds the folder linux_bare to builtin
@@ -18,12 +18,12 @@
 : vlib/builtin/builtin_d_gcboehm\.c\.v:\d+, V says vlib/builtin/builtin_notd_gcboehm\.c\.v:	V has no collector when it builds for another system
 ^nothing: .*\tvlib/arena/arena\.c\.v:.*\tv_arena_\w+: 	declared with builtin_arena, which V defines only for the programs that import this module
 \tvlib/v/tests/sumtypes/named_variants/named_variants_test\.v:.*\tVoid: 	`Expr.Void` is a variant of Expr, which the test proves, and V leads to the type Void
-\tvlib/v/tests/comptime/config_module_fields/config_module_alias_test\.v:.*\t(canonical|Cfg): 	the module imported as canonical, which the test proves, and V leads to another one
+\tvlib/v/tests/comptime/config_module_fields/config_module_(alias|value)_test\.v:.*\t(canonical|config|Cfg): 	the module that the file imports with that name, which the test proves, and V leads to another one
 \tvlib/v/tests/c_enums/enum_imported_comptime_context_test\.c\.v:.*\t(own|Word): 	the module imported as own, and V leads to another one that has a type Word
 \tvlib/v/tests/c_structs/imported_c_receiver_methods/main_test\.v:.*\t(read|@union): 	methods of two types with the same name, and what the test asserts is what the one of vlupus gives
 \t(vlib/v/types/checker_tail_stmt|vlib/v/gen/c/interface|vlib/v/markused/markused)\.v:.*\tsource_type_id: vlib/v/types/type\.v:\d+, V says vlib/v/types/type\.v:	the value has been tested with `is`, so the method is the one of that type and not of the whole sum type
 \tvlib/db/redis/tls_test\.v:.*\tmsg: vlib/db/redis/errors\.v:	`assert err is RedisError` narrows err, which V does after it answers
-\tvlib/v/tests/same_name_interface_and_struct/local_modules_test\.v:.*\tread: 	`assert` with `is` narrows the value, which V does after it answers
+\tvlib/v/tests/same_name_interface_and_struct/(local_modules|main_struct_interface_homonym)_test\.v:.*\tread: 	`assert` with `is` narrows the value, which V does after it answers
 \tvlib/x/multiwindow/win32_service_backend\.c\.v:.*\terr: (\S+):\d+, V says 	an `or` inside of another one: err is the error of the inner one
 \tvlib/v/tests/builtin_arrays/array_nested_method_it_test\.v:.*\tit: 	`it` in `init:` is the index, which the test proves
 \tvlib/os/font/font\.v:.*\tfree: vlib/builtin/array\.v:\d+, V says vlib/builtin/array\.v:	a list of strings has a method free of its own, but V does not look at the code for another system
@@ -42,7 +42,7 @@
 \tvlib/builtin/linux_bare/old/\.checks/	a check of the old builtin that nothing builds
 \tvlib/v/tests/c_undeclared_identifier_test\.c\.v:.*\tx: 	a value of C that the test leaves without a declaration: its type is not known
 ^nothing: .*\tvlib/builtin/allocation\.c\.v:.*\trealloc: 	code for -freestanding, where realloc is a function of linux_bare: V leads to the one of C
-\tvlib/v/tests/unions/anonymous_union_literal_test\.v:.*\tnumber: 	a literal without a type: V leads to one of the same shape, or to no file
+\tvlib/v/tests/(unions/anonymous_union_literal|structs/anon_struct_(array|assign_expr))_test\.v:.*\t(number|name|age): 	a literal without a type: V leads to one of the same shape, or to no file
 ^another, and V does not check the file.*\tvlib/builtin/(js|wasm)/	the builtin of another backend: vlupus knows the one of C
 \tvlib/v/checker/tests/modules/unknown_type_named_like_main_type/main\.v:.*\tFoo: 	a test of an error: baz has no Foo
 \tvlib/v/tests/testdata/enum_in_builtin/	files that a test puts in several folders before it builds them
@@ -50,3 +50,7 @@
 \tvlib/v/tests/comptime/config_module_fields/generichelper/generichelper\.v:.*\tCfg: 	the module is next to the program that uses this one: from here V does not find it either
 \tvlib/v/tests/conditions/matches/match_expr_with_branch_returning_1_test\.v:9:.*\tstr: 	in that branch the value is a []int, for which V writes the method
 \tvlib/v/checker/tests/modules/private_struct_field_read_err/main\.v:.*\textra: 	a test of an error: only one of the types of the sum has that field
+\tvlib/v/tests/static_method_fn_value_\w+_root_test\.v:.*\t(MyStruct|new): 	a const, a global or a parameter called like a module that the file imports with another name: V leads to the module, and the test proves that it is not
+\tvlib/v/checker/tests/modules/indirect_import_unknown_module/main\.v:.*\t(m2|Struct): 	a test of an error: the file does not import m2
+\tvlib/net/ssl/ssl_bsd_tinyc_backend_test\.v:.*\tsslctx: 	a test for tinyc on BSD, where a connection is the one of openssl
+\tvlib/v/tests/c_structs/imported_c_index_hex_methods/main_test\.v:12:.*\thex: 	`callback := ptr.hex` is the method for pointers, which the test proves, and V leads to the other one

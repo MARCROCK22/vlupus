@@ -812,8 +812,8 @@ func (c *checker) findCast(path string) (cast, bool) {
 }
 
 // rewritten ends the smart casts of the fields of x, and that of x unless t, the type of its
-// new value, is one that it can hold.
-func (c *checker) rewritten(x syntax.Expr, t Type, end int) {
+// new value, is one that it can hold, or the value is that of a call that changes x itself.
+func (c *checker) rewritten(x, value syntax.Expr, t Type, end int) {
 	p := path(x)
 	if c.casts == 0 || p == "" {
 		return
@@ -825,7 +825,7 @@ func (c *checker) rewritten(x syntax.Expr, t Type, end int) {
 		}
 		return
 	}
-	ends := ok && t != nil && !(k.t != nil && c.assignable(k.t, t))
+	ends := ok && t != nil && !(k.t != nil && (c.assignable(k.t, t) || changes(value, p) && c.assignable(t, k.t)))
 	if !ends && !c.fieldCast(p) {
 		return
 	}
@@ -834,6 +834,12 @@ func (c *checker) rewritten(x syntax.Expr, t Type, end int) {
 	}
 	k.anew = true
 	c.narrow([]cast{k}, end)
+}
+
+// changes reports whether x is a call that takes `mut` what path spells.
+func changes(x syntax.Expr, name string) bool {
+	call, ok := bare(x).(*syntax.Call)
+	return ok && slices.ContainsFunc(call.Args, func(a *syntax.Arg) bool { return a.Mut && path(a.X) == name })
 }
 
 // fieldCast reports whether a smart cast is in force for something inside of path.
