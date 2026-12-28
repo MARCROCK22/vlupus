@@ -652,6 +652,16 @@ pub struct EmbedFileData { len| int }
 module parser
 fn embed() []string { return ['embed_file.EmbedFileData', 'len'] }
 `, "size", "looks for `len` by its name, in parser.v:2"},
+		{"method of an interface that builtin has only for a flag", `
+-- vlib/builtin/builtin.v --
+module builtin
+-- vlib/builtin/ownership_d_ownership.v --
+module builtin
+interface OwnershipDrop { drop() }
+-- main.v --
+struct File {}
+fn (f File) drop|() {}
+`, "close", "main.v:2: fn (f File) close() {}\nownership_d_ownership.v:2: interface OwnershipDrop { close() }"},
 		{"field that the compiler has in C", `
 -- vlib/builtin/builtin.v --
 module builtin
