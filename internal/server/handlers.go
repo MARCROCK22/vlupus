@@ -20,24 +20,29 @@ import (
 
 // call is one request with the state it is answered from.
 type call struct {
-	s     *Server
-	ctx   context.Context
-	snap  *cache.Snapshot
-	roots []string
-	turn  uint64
-	sent  func() // what to do when the answer has been sent, if anything
+	s      *Server
+	m      *lsp.Message
+	answer handler
+	ctx    context.Context
+	cancel context.CancelFunc
+	snap   *cache.Snapshot
+	roots  []string
+	hurry  bool   // the goroutine that reads is waiting for the answer
+	late   bool   // and it should not
+	sent   func() // what to do when the answer has been sent, if anything
 }
 
-// slow lets another goroutine read the next messages. Whoever answers a request calls it
-// before anything that can take long.
-func (c *call) slow() { c.s.pass(c.turn) }
-
-// whole is for the requests about the whole project, which take long until it is indexed.
-func (c *call) whole() {
-	if !c.snap.Indexed(c.roots) {
-		c.slow()
-	}
+// slow is for the handlers of quick requests to call before anything that can take long.
+// If it returns true they have to return, whatever it is, and they will run again where
+// nobody waits for them.
+func (c *call) slow() bool {
+	c.late = c.hurry
+	return c.late
 }
+
+// long is slow for the requests about the whole project, which take long until it is
+// indexed.
+func (c *call) long() bool { return !c.snap.Indexed(c.roots) && c.slow() }
 
 type handler func(*call, json.RawMessage) (any, error)
 
@@ -62,8 +67,8 @@ var handlers = map[string]handler{
 	"textDocument/inlayHint":           handle(inlayHints),
 }
 
-// quick has the requests that call slow by themselves, when what they need is not known
-// yet. The others are taken for slow.
+// quick has the requests that most times take less than to start a goroutine. Their
+// handlers must call slow when it is not so.
 var quick = map[string]bool{
 	"textDocument/hover":               true,
 	"textDocument/definition":          true,
@@ -117,8 +122,8 @@ func (c *call) at(p *lsp.TextDocumentPositionParams) (path string, off int, ok b
 	if f == nil {
 		return "", 0, false
 	}
-	if !c.snap.Checked(f.Path) {
-		c.slow()
+	if !c.snap.Checked(f.Path) && c.slow() {
+		return "", 0, false
 	}
 	return f.Path, f.Lines().Offset(p.Position.Line, p.Position.Character), true
 }
@@ -178,7 +183,9 @@ func implementation(c *call, p *lsp.TextDocumentPositionParams) (any, error) {
 }
 
 func references(c *call, p *lsp.ReferenceParams) (any, error) {
-	c.whole()
+	if c.long() {
+		return nil, nil
+	}
 	path, off, ok := c.at(&p.TextDocumentPositionParams)
 	if !ok {
 		return nil, nil
@@ -230,7 +237,9 @@ func signature(c *call, p *lsp.TextDocumentPositionParams) (any, error) {
 }
 
 func workspaceSymbols(c *call, p *lsp.WorkspaceSymbolParams) (any, error) {
-	c.whole()
+	if c.long() {
+		return nil, nil
+	}
 	return symbolList(ide.WorkspaceSymbols(c.ctx, c.snap, c.roots, p.Query), c.s.uri), nil
 }
 

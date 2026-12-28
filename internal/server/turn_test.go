@@ -17,15 +17,18 @@ import (
 // if the server took it for a quick one.
 func TestSlowAnswer(t *testing.T) {
 	const method = "test/slow"
-	handlers[method] = func(c *call, _ json.RawMessage) (any, error) {
-		<-c.ctx.Done()
-		return "late", nil
-	}
 	defer delete(handlers, method)
 	defer delete(quick, method)
-	for _, q := range []bool{true, false} {
-		quick[method] = q
-		t.Run(fmt.Sprintf("quick=%v", q), func(t *testing.T) {
+	for _, how := range []string{"known to be slow", "found to be slow", "taken for quick"} {
+		quick[method] = how != "known to be slow"
+		handlers[method] = func(c *call, _ json.RawMessage) (any, error) {
+			if how == "found to be slow" && c.slow() {
+				return "unfinished", nil
+			}
+			<-c.ctx.Done()
+			return "late", nil
+		}
+		t.Run(how, func(t *testing.T) {
 			c := start(t, demo, nil)
 			c.open("main.v")
 			for i := range 5 {
@@ -88,13 +91,12 @@ func TestDeafEditor(t *testing.T) {
 // TestTurn checks that the clock takes the turn from a slow answer, and that it stops
 // when there is nothing to watch.
 func TestTurn(t *testing.T) {
-	s := New(nil, log.New(io.Discard, "", 0), "test", Options{})
-	taken := make(chan struct{}, 1)
-	s.turn.next = func() { taken <- struct{}{} }
+	// Who reads finds that the editor has left.
+	s := New(lsp.NewConn(strings.NewReader(""), io.Discard), log.New(io.Discard, "", 0), "test", Options{})
 	for range 3 {
 		n := s.begin()
 		select {
-		case <-taken:
+		case <-s.ended:
 		case <-time.After(patience):
 			t.Fatal("nobody took the turn")
 		}
