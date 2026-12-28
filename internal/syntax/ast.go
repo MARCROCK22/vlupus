@@ -272,7 +272,8 @@ type (
 	}
 	StructType struct { // inline struct { ... }
 		exprNode
-		Decl *StructDecl
+		Decl  *StructDecl // nil where the fields have values: struct { a: 1 }
+		Union bool        // of those
 	}
 	ComptimeType struct { // $int, $struct, $name(args)
 		exprNode

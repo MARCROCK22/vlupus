@@ -1752,7 +1752,7 @@ func (p *parser) anyType() Expr {
 		return t
 	case KwStruct, KwUnion:
 		d := p.structDecl(start, nil, false, true)
-		return &StructType{exprNode{d.Span}, d}
+		return &StructType{exprNode{d.Span}, d, d.Union}
 	case Dollar:
 		p.next()
 		t := &ComptimeType{Name: p.name("a compile-time type")}

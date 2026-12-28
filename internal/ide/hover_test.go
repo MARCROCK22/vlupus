@@ -153,6 +153,34 @@ fn main() {
 	}
 }
 `,
+	"smart casts of what is assigned": `
+struct Dog {
+mut:
+	toy Toy
+}
+
+struct Ball {}
+
+struct Stick {}
+
+type Toy = Ball | Stick
+
+type Pet = Dog | int
+
+fn main() {
+	mut p := Pet(Dog{Ball{}})
+	if mut p is Dog && p.toy is Ball {
+		println(p./*: toy Ball // field of Dog */toy)
+		p.toy = Ball{}
+		println(p./*: toy Ball // field of Dog */toy)
+		p = Dog{Stick{}}
+		println(/*: mut p Dog */p)
+		println(p./*: toy Toy // field of Dog */toy)
+		p = 1
+		println(/*: mut p Pet */p)
+	}
+}
+`,
 	"types that something else tells": `
 type Vec = Point[f64]
 
@@ -319,6 +347,107 @@ fn ask(db voidptr, c chan int) ! {
 module orm
 
 pub struct QueryData {}
+`,
+	"fields of generic structs": `
+struct Box[T] {
+	item T
+}
+
+fn open[U](b Box[U]) U {
+	return b./*: item U // field of Box */item
+}
+
+fn main() {
+	b := Box{
+		/*: item string // field of Box */item: 'a'
+	}
+	println(b./*: item string // field of Box */item)
+	println(open(/*: item f64 // field of Box */item: 1.5))
+	println(open[u8](/*: item u8 // field of Box */item: 1))
+}
+`,
+	"loops over references to aliases": `
+type Rows = [][2]int
+type RowsRef = &Rows
+type Table = map[string]Rows
+
+fn sum(mut rows RowsRef, table &Table) {
+	for row in rows {
+		println(/*: row [2]int */row)
+	}
+	for mut row in rows {
+		/*: mut row [2]int */row[0]++
+	}
+	for _, of in table {
+		println(/*: of &Rows */of)
+	}
+}
+`,
+	"code for a flag in another file": `
+fn main() {
+	$if fast ? {
+		mut p := Program.new()
+		p.run()
+		println(/*: p &Program */p./*: size int // field of Program */size)
+	}
+}
+-- main_d_fast.v --
+struct Program {
+	size int
+}
+
+fn Program.new() &Program {
+	return &Program{}
+}
+
+fn (mut p Program) run() {}
+`,
+	"calls with written type arguments": `
+type Parse[T] = fn (s string) !T
+
+struct Box[T] {
+	item T
+	rest ?T
+}
+
+fn (b Box[T]) get() T {
+	return b.item
+}
+
+fn (b Box[T]) twice() T {
+	x := b.get[T]()
+	return /*: x T */x
+}
+
+fn run[T](s string, parse Parse[T]) !T {
+	x := parse[T](s)!
+	return /*: x T */x
+}
+
+fn main() {
+	b := Box[?int]{}
+	println(b./*: rest ?int // field of Box */rest)
+}
+`,
+	"references to references, and the parts of a text": `
+fn main() {
+	n := 1
+	p := &n
+	pp := &p
+	m := **pp
+	println(/*: m int */m)
+	$for part in 'a,b'.split(',') {
+		println(/*: part string */part)
+	}
+}
+`,
+	"unions without a name": `
+fn main() {
+	u := union {
+		a: 1
+	}
+	println(/*: u union */u)
+}
 `,
 	"code for other platforms": `
 $if macos && arm64 {

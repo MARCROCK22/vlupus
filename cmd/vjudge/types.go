@@ -155,7 +155,7 @@ func (t *typesOf) judge(list []answer) {
 			t.r.ok("_, which names nothing", 1)
 			continue
 		}
-		if a.name == "C" || a.name == "JS" { // V tells there about the name after it
+		if src := t.f.Unit().File.Src[a.off:]; strings.HasPrefix(src, "C.") || strings.HasPrefix(src, "JS.") { // V tells there about the name after it
 			a.off += len(a.name) + 1
 		}
 		u, h := t.in.UseAt(a.off), ide.Hover(t.s, t.path, a.off)
@@ -250,6 +250,8 @@ func (t *typesOf) tell(a answer, kind, ours, how string, v verdict) {
 		t.r.bad(v.what+how, place(t.c, t.path, t.f.Lines(), a.off), "%s", v.detail)
 	case v.state == unsure:
 		t.r.skip(v.what, 1)
+	case kind == "type of the language": // `type int`, about which V has nothing to say
+		t.r.ok(kind+", by its name", 1)
 	case ours == "":
 		t.r.skip("neither says anything: "+t.around(a.off), 1)
 	default:
@@ -345,7 +347,10 @@ func (t *typesOf) compare(a answer, u *sema.Use, h *ide.Info, kind, ours, v stri
 	if kind == "variable" && t.lent(u.Obj) || t.held(u, ours) { // V tells it with & or without
 		o, w = value(o), value(w)
 	}
-	if o == w {
+	switch {
+	case o == w,
+		kind == "function" && w == t.sameWords(t.signature(u.Obj, u.Type), from...), // with what the type parameters are there
+		u != nil && strings.HasPrefix(w, a.name+" fn (") && w == t.sameWords(a.name+" "+sema.Format(t.in.World.Under(t.in.Pkg, u.Type), nil), from...):
 		return verdict{state: right, what: kind}
 	}
 	if kind == "function as a value" && strings.Contains(w, "voidptr") {
@@ -360,6 +365,8 @@ func (t *typesOf) compare(a answer, u *sema.Use, h *ide.Info, kind, ours, v stri
 		return verdict{state: unsure, what: why}
 	case t.generic(a.off, o):
 		return verdict{state: unsure, what: "in generic code V tells the type of one of its uses"}
+	case kind == "variable" && o == a.name && t.depends(u.Obj, 0):
+		return verdict{state: unsure, what: "no type, since it depends on a type parameter or on the turn of a $for: V tells that of one of them"}
 	}
 	return verdict{wrong, kind + ": " + shape(a.name, o) + " for " + shape(a.name, w), fmt.Sprintf("%.300s, V says %.300s", o, w)}
 }
@@ -412,6 +419,53 @@ var (
 func (t *typesOf) generic(off int, ours string) bool {
 	in := t.in.TypeParamsAt(off)
 	return slices.ContainsFunc(letter.FindAllString(ours, -1), func(s string) bool { return slices.Contains(in, s) })
+}
+
+// depends tells if what gives a variable its value has a type that only the uses of the
+// function around it tell, or each turn of a $for.
+func (t *typesOf) depends(o *sema.Object, depth int) (found bool) {
+	if o == nil || o.Unit != t.f.Unit() || depth > 8 {
+		return false
+	}
+	var from syntax.Node
+	path := o.Unit.File.PathTo(int(o.Span.P))
+	for i := len(path) - 1; i >= 0 && from == nil; i-- {
+		switch n := path[i].(type) {
+		case *syntax.ForIn:
+			if n.Comptime {
+				return true
+			}
+			from = n.X
+		case *syntax.Guard, *syntax.DefineStmt, *syntax.Param:
+			from = n
+		case *syntax.Block:
+			return false
+		}
+	}
+	if from == nil {
+		return false
+	}
+	params := t.in.TypeParamsAt(int(o.Span.P))
+	syntax.Walk(from, func(n syntax.Node) bool {
+		switch n := n.(type) {
+		case *syntax.ComptimeCall, *syntax.ComptimeSelector:
+			found = true
+		case *syntax.Ident:
+			u := t.in.UseAt(n.Pos())
+			if u == nil || u.Def || found {
+				break
+			}
+			switch typ := sema.Format(u.Type, nil); {
+			case u.Obj != nil && u.Obj.Kind == sema.TypeParamObj,
+				slices.ContainsFunc(letter.FindAllString(typ, -1), func(s string) bool { return slices.Contains(params, s) }):
+				found = true
+			case u.Obj != nil && u.Obj.Kind == sema.VarObj && u.Type == nil:
+				found = t.depends(u.Obj, depth+1)
+			}
+		}
+		return !found
+	})
+	return found
 }
 
 // matches compares with what V says where that is not whole: it writes the length of an
@@ -554,7 +608,7 @@ func (t *typesOf) words(off int, u *sema.Use, h *ide.Info) (kind, text string) {
 		switch name, isType := strings.CutPrefix(code, "type "); {
 		case isType && (name == "string" || name == "array" || name == "map"):
 			return "type of the language", "struct " + name
-		case isType:
+		case isType && name == t.f.Unit().File.Src[off:min(off+len(name), len(t.f.Unit().File.Src))]:
 			return "type of the language", ""
 		case strings.HasPrefix(code, "fn "):
 			return "method of the language", t.full(code)
@@ -604,7 +658,7 @@ func (t *typesOf) words(off int, u *sema.Use, h *ide.Info) (kind, text string) {
 				return "method of arrays and maps", t.full(code)
 			}
 		}
-		return "function", t.signature(o)
+		return "function", t.signature(o, t.in.World.TypeOf(o))
 	case sema.StructObj, sema.EnumObj, sema.InterfaceObj, sema.SumObj, sema.AliasObj:
 		return "type", t.declaration(o, code)
 	case sema.VariantObj:
@@ -641,9 +695,9 @@ func (t *typesOf) captured(off int, o *sema.Object) bool {
 	return false
 }
 
-// signature writes a function as it is declared, without its receiver.
-func (t *typesOf) signature(o *sema.Object) string {
-	f, ok := t.in.World.TypeOf(o).(*sema.Fn)
+// signature writes a function of type typ as it is declared, without its receiver.
+func (t *typesOf) signature(o *sema.Object, typ sema.Type) string {
+	f, ok := typ.(*sema.Fn)
 	if !ok {
 		return ""
 	}
@@ -658,7 +712,9 @@ func (t *typesOf) signature(o *sema.Object) string {
 		}
 		bare.Params[i] = sema.Param{Type: p.Type}
 		typ := bare.ParamString(i, nil)
-		if shared := d != nil && i < len(d.Params) && d.Params[i].Kind == syntax.KwShared; p.Mut && !shared {
+		if d != nil && i < len(d.Params) && d.Params[i].Kind == syntax.KwShared {
+			b.WriteString("shared ")
+		} else if p.Mut {
 			if typ = reference(typ); strings.HasPrefix(typ, "?") {
 				typ = "&" + typ
 			}
@@ -754,7 +810,7 @@ func (t *typesOf) sameWords(text string, modules ...string) string {
 	text = strings.NewReplacer("( ", "(", ",  ", ", ").Replace(text) // a parameter without a name
 	text = longModule.ReplaceAllString(text, "$1")
 	for _, m := range append(modules, "main", t.in.Pkg.Name) {
-		text = regexp.MustCompile(`(^|[^\w.])`+regexp.QuoteMeta(m)+`\.`).ReplaceAllString(text, "$1")
+		text = regexp.MustCompile(`(^|\.\.\.|[^\w.])`+regexp.QuoteMeta(m)+`\.`).ReplaceAllString(text, "$1")
 	}
 	text = strings.NewReplacer("!void", "!", "?void", "?", "...void", "...", "&?&", "&?").Replace(text)
 	text = sharedParam.ReplaceAllString(text, "shared $1 ")

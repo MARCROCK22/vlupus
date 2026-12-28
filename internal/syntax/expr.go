@@ -645,7 +645,7 @@ func (p *parser) anyUnary() Expr {
 		if p.peek(1).Kind == LBrace {
 			if p.anonStructValue() {
 				t := p.next()
-				return p.structLit(&StructType{exprNode: exprNode{Span{t.Pos, t.End}}})
+				return p.structLit(&StructType{exprNode: exprNode{Span{t.Pos, t.End}}, Union: t.Kind == KwUnion})
 			}
 			return p.typeExpr(p.typ())
 		}
@@ -703,15 +703,14 @@ func (p *parser) pointerCast() Expr {
 	return p.call(t)
 }
 
-// anonStructValue tells the literal `struct { a: 1 }` from the type `struct { a int }`.
+// anonStructValue tells the literals `struct { a: 1 }` and `struct {}` from the type
+// `struct { a int }`.
 func (p *parser) anonStructValue() bool {
 	a, b := p.peek(2), p.peek(3)
 	switch a.Kind {
-	case RBrace:
-		return false
 	case Name:
 		return b.Kind == Colon || b.Kind == Comma || b.Kind == LParen || b.Kind == RBrace && !isTypeName(p.text(a)) || b.Kind == LBrace
-	case Number, String, Rune, KwTrue, KwFalse, Minus, Ellipsis, LBrack:
+	case Number, String, Rune, KwTrue, KwFalse, Minus, Ellipsis, LBrack, RBrace:
 		return true
 	}
 	return a.Kind.IsKeyword() && b.Kind == Colon && a.Kind != KwMut && a.Kind != KwPub && a.Kind != KwGlobal

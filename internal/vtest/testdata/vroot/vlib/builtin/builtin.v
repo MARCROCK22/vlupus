@@ -44,3 +44,8 @@ pub fn panic(s string) {
 pub fn exit(code int) {
 	for {}
 }
+
+pub struct VAttribute {
+pub:
+	name string
+}

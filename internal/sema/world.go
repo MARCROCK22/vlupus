@@ -345,6 +345,10 @@ func (e *env) typ(x syntax.Expr) Type {
 		if x.Kind == syntax.KwNone {
 			return None
 		}
+	case *syntax.StructLit: // decode[map[string]User{}](text)
+		if len(x.Fields) == 0 {
+			return e.typ(x.Type)
+		}
 	case *syntax.Call: // a named variant of a sum type
 		for _, a := range x.Args {
 			e.typ(a.X)
@@ -382,8 +386,14 @@ func (o *Object) union() bool {
 	if o == nil || !o.inline() {
 		return false
 	}
-	d, ok := o.Node.(*syntax.StructDecl)
-	return ok && d.Union
+	switch n := o.Node.(type) {
+	case *syntax.StructDecl:
+		return n.Union
+	case *syntax.StructLit:
+		t, ok := n.Type.(*syntax.StructType)
+		return ok && t.Union
+	}
+	return false
 }
 
 func (e *env) inline(d *syntax.StructDecl) *Object {
@@ -487,6 +497,15 @@ func (e *env) typeName(id *syntax.Ident, args []Type) Type {
 func (e *env) typeSelector(x *syntax.Selector, args []Type) Type {
 	id, ok := x.X.(*syntax.Ident)
 	if !ok || x.Sel.Name == "" {
+		if e.c != nil && ofTypeOf(x) {
+			e.c.mute++
+			t := e.c.expr(x, nil)
+			e.c.mute--
+			if v, ok := t.(*typeValue); ok {
+				return v.T
+			}
+			return nil
+		}
 		e.variant(x)
 		return nil
 	}
@@ -500,7 +519,7 @@ func (e *env) typeSelector(x *syntax.Selector, args []Type) Type {
 	}
 	e.useModule(id, m, im)
 	if m.Lang != "" {
-		if o := e.typeC(x.Sel.Name); o != nil {
+		if o := e.typeC(x.Sel.Name); o != nil && o.speaks(m.Lang) {
 			e.use(x.Sel, o)
 			return named(o, args)
 		}
@@ -699,8 +718,8 @@ func (e *env) macros(x syntax.Expr) bool {
 			_, field := x.X.(*syntax.Selector)
 			return field && e.macros(x.X)
 		}
-		name := x.Sel.Name
-		return id.Name == "C" && name != "" && e.lookupC(name) == nil && e.w.reach(e.pkg).whole && !e.w.elsewhere(e.pkg, name)
+		name := x.Sel.Name // in lower case it is a variable, which can be of any type
+		return id.Name == "C" && name != strings.ToLower(name) && e.lookupC(name) == nil && e.w.reach(e.pkg).whole && !e.w.elsewhere(e.pkg, name)
 	}
 	return false
 }

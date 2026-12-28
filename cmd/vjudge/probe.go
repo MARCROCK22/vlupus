@@ -127,7 +127,9 @@ func flagsAt(path []syntax.Node) (flags []string) {
 				flags = append(flags, "-os macos")
 			case "arm64", "arm32", "i386", "rv64":
 				flags = append(flags, "-arch "+x.Name)
-			case "prealloc", "prod", "autofree":
+			case "autofree":
+				flags = append(flags, "-d autofree")
+			case "prealloc", "prod":
 				flags = append(flags, "-"+x.Name)
 			case "debug":
 				flags = append(flags, "-cg")
@@ -175,10 +177,6 @@ func ask(c *corpus, root string, p program, left []question) error {
 				says[n], some = found[1], true
 			}
 		}
-		if !some && !strings.Contains(p.flags, "-shared") && strings.Contains(out, "`v -shared`") {
-			p.flags += " -shared"
-			continue
-		}
 		left = m.later
 		s := m.now[0].of.s.WithEdits(m.changed)
 		stops := m.stops(c, out)
@@ -186,7 +184,8 @@ func ask(c *corpus, root string, p program, left []question) error {
 		if again {
 			tries++
 		} else if !some {
-			fmt.Printf("%s %s tells nothing about %d names: %.600s\n", p.path, p.flags, len(m.now), strings.Join(failure.FindAllString(out, 3), "\n"))
+			why := strings.Join(failure.FindAllString(out, 3), "\n")
+			fmt.Printf("%s %s tells nothing about %d names: %.1500s\n", p.path, p.flags, len(m.now), why)
 		}
 		for i, q := range m.now {
 			if again && !stops[i] {
@@ -267,11 +266,17 @@ func (m *mistake) check(c *corpus, root string, p program) (string, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 	defer cancel()
-	args := append(strings.Fields(p.flags), "-check", "-nocache", "-no-parallel", "-nocolor", "-message-limit", "1000000", p.path)
+	// -autofree builds another V first, which takes minutes
+	flags := strings.Fields(strings.ReplaceAll(p.flags, "-autofree", "-d autofree"))
+	args := append(flags, "-check", "-nocache", "-no-parallel", "-nocolor", "-message-limit", "1000000", p.path)
 	cmd := exec.CommandContext(ctx, filepath.Join(root, "v"), args...)
 	cmd.Dir = root
 	cmd.Env = append(os.Environ(), "VFLAGS=")
-	out, _ := cmd.CombinedOutput() // it fails: that is what it is for
+	start := time.Now()
+	out, err := cmd.CombinedOutput() // it fails: that is what it is for
+	if took := time.Since(start); took > 8*time.Second {
+		fmt.Printf("## %s %s took %s, %v\n", p.path, p.flags, took.Round(time.Second), err)
+	}
 	for path := range m.changed {
 		text, err := os.ReadFile(path)
 		if err != nil {

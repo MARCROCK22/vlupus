@@ -85,7 +85,7 @@ func (c *checker) fromInterface(x syntax.Expr) bool {
 	c.casts = 0
 	t := c.typeQuietly(x)
 	c.casts = casts
-	n, ok := deref(c.under(t)).(*Named)
+	n, ok := c.base(t).(*Named)
 	if !ok {
 		return false
 	}
@@ -149,7 +149,7 @@ func (c *checker) assignableArg(to, from Type) bool {
 // call. done holds the structs looked into already, here and in the functions
 // below: half-written code can make types contain each other.
 func (c *checker) embeds(t, in Type, done map[*Object]bool) bool {
-	n, ok := deref(c.under(t)).(*Named)
+	n, ok := c.base(t).(*Named)
 	if !ok {
 		return false
 	}
@@ -160,7 +160,7 @@ func (c *checker) embeds(t, in Type, done map[*Object]bool) bool {
 	done[o] = true
 	for _, em := range c.w.info(o).embeds {
 		em = subst(em, typeArgs(o.TypeParams(), n.Args))
-		if identical(deref(c.under(em)), deref(c.under(in))) || c.embeds(em, in, done) {
+		if identical(c.base(em), c.base(in)) || c.embeds(em, in, done) {
 			return true
 		}
 	}
@@ -563,7 +563,7 @@ func (c *checker) promoted(s *syntax.Selector, owner *Object) bool {
 	t := c.expr(s.X, nil)
 	c.mute--
 	c.info, c.env.c = info, outer
-	n, ok := deref(c.under(t)).(*Named)
+	n, ok := c.base(t).(*Named)
 	return !ok || c.w.decl(c.pkg, n) != owner
 }
 
