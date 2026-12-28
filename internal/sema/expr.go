@@ -907,6 +907,10 @@ func (c *checker) fieldValues(x *syntax.StructLit, t Type) {
 					c.close(s)
 					c.assign(f.X, elemOf(u), got, "initial value")
 					continue
+				default:
+					if x.Type != nil {
+						c.errorf(f.Name, "no-member", "an array has no `"+f.Name.Name+"` to give, only `len`, `cap` and `init`")
+					}
 				}
 				c.value(f.X, ft)
 				continue

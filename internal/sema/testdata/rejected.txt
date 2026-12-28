@@ -1098,6 +1098,11 @@ fn main() {
 	println(Tree.Leaf(1))
 	println(Tree.Nothing(1)) // ERROR `Tree` has no variant `Nothing`
 }
+-- array_fields.v --
+fn main() {
+	a := []int{len: 2, size: 3} // ERROR an array has no `size` to give, only `len`, `cap` and `init`
+	println(a)
+}
 -- conversion_count.v --
 type Any = int | string
 
