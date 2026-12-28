@@ -196,8 +196,15 @@ func (s *asker) batch(units []unit) error {
 		a.open[u.path] = 1
 		paths = append(paths, u.path)
 	}
+	listed := a.snap.Sources(s.roots)
 	for _, path := range paths {
-		s.e.open(uriOf(path), a.snap.File(path).Text(), 1)
+		text := a.snap.File(path).Text()
+		s.e.open(uriOf(path), text, 1)
+		// What is in a folder testdata only counts while it is open. The others stay closed
+		// here: what is known of a file cannot depend on that.
+		if _, ok := slices.BinarySearch(listed, path); !ok {
+			a.snap = a.snap.WithOpen(path, text, 1)
+		}
 	}
 	for _, path := range paths {
 		got, err := s.e.problems(uriOf(path), 1)
