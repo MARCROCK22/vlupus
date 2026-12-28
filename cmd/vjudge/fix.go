@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"maps"
+	"os"
 	"regexp"
 	"runtime/debug"
 	"slices"
@@ -322,7 +323,12 @@ func copyable(src string, fn *syntax.FnDecl) bool {
 }
 
 func fixes(c *corpus, r *report) error {
-	c.apart()               // a few folders have most of the code
+	c.files = share(c, c.all, func(p string) int { // a few folders have most of the code
+		if i, err := os.Stat(p); err == nil {
+			return int(i.Size())
+		}
+		return 0
+	})
 	debug.SetGCPercent(400) // there is memory to spare, and what a round takes is garbage soon
 	s := cache.New(project.Detect(c.root, c.root))
 	s.Index([]string{c.root}, func() bool { return true })
@@ -348,7 +354,7 @@ func fixes(c *corpus, r *report) error {
 // apart tells whether a problem comes from other damage than d, that was done to the file at the
 // same time. If so, d is to be judged alone.
 func (j *fixing) apart(path string, d damage, p sema.Diag) bool {
-	broken, _ := changed(j.s.File(path).Text(), d.edits)
+	broken, _ := revised(j.s.File(path).Text(), d.edits)
 	if slices.ContainsFunc(ide.Diagnostics(j.s.WithEdits(map[string]string{path: broken}), path), func(o sema.Diag) bool {
 		return o.Code == p.Code && o.Msg == p.Msg
 	}) {
@@ -366,8 +372,8 @@ type fixing struct {
 	undamaged sync.Map // what the server says of each text, by its hash
 
 	mu     sync.Mutex
-	rounds []*round   // to do
-	trials []*attempt // for V to judge
+	rounds []*round    // to do
+	trials []*proposal // for V to judge
 }
 
 // round is some damage that is done to a file at the same time.
@@ -496,7 +502,7 @@ func (j *fixing) organize(path string, f *syntax.File) {
 		}
 		what = "organize imports, " + what
 		where := j.c.rel(path) + ":1:1"
-		text, _ := changed(f.Src, damage)
+		text, _ := revised(f.Src, damage)
 		s := j.s.WithEdits(map[string]string{path: text})
 		order := func(s *cache.Snapshot) []ide.Edit {
 			if a := ide.OrganizeImports(context.Background(), s, []string{j.c.root}, path); a != nil {
@@ -511,7 +517,7 @@ func (j *fixing) organize(path string, f *syntax.File) {
 			return nil
 		}
 		list := order(s)
-		after, _ := changed(text, list)
+		after, _ := revised(text, list)
 		if len(list) > 0 {
 			if again := order(j.s.WithEdits(map[string]string{path: after})); len(again) > 0 {
 				j.r.bad(what+": it changes them twice", where, "%q", again)
@@ -562,7 +568,7 @@ func (j *fixing) organize(path string, f *syntax.File) {
 			continue
 		}
 		j.mu.Lock()
-		j.trials = append(j.trials, &attempt{what: what, where: where, path: path, edits: map[string][]ide.Edit{path: left}})
+		j.trials = append(j.trials, &proposal{what: what, where: where, path: path, edits: map[string][]ide.Edit{path: left}})
 		j.mu.Unlock()
 	}
 }
@@ -626,7 +632,7 @@ func (j *fixing) repair(x *round) {
 	if !x.full {
 		text = x.text(f.Unit().File)
 	}
-	broken, moved := changed(text, edits)
+	broken, moved := revised(text, edits)
 	s := j.s.WithEdits(map[string]string{x.path: broken})
 	known := maps.Clone(j.before(x.path, text))
 	// Which damage causes a problem? One in the same lines, or in the same function.
@@ -655,7 +661,7 @@ func (j *fixing) repair(x *round) {
 	found, again := make([]int, len(x.all)), make([]bool, len(x.all))
 	full := make([]bool, len(x.all)) // it takes the whole file to tell
 	errors := make([]int, len(x.all))
-	trials := make([][]*attempt, len(x.all))
+	trials := make([][]*proposal, len(x.all))
 	seen := map[string]bool{}
 	for _, p := range ide.Diagnostics(s, x.path) {
 		if known[p.Code+p.Msg]--; known[p.Code+p.Msg] >= 0 {
@@ -699,7 +705,7 @@ func (j *fixing) repair(x *round) {
 			continue
 		}
 		for n, a := range actions {
-			t := &attempt{what: "fixes, " + d.kind + ": " + generalize(a.Title), where: where, note: p.Msg + ": " + a.Title, path: x.path, damage: d.edits, at: sort.Search(len(src), func(off int) bool { return moved(off) >= p.Span.Pos() }), edits: map[string][]ide.Edit{}, first: n == 0, partial: p.Severity != sema.Error, unused: unused}
+			t := &proposal{what: "fixes, " + d.kind + ": " + generalize(a.Title), where: where, note: p.Msg + ": " + a.Title, path: x.path, damage: d.edits, at: sort.Search(len(src), func(off int) bool { return moved(off) >= p.Span.Pos() }), edits: map[string][]ide.Edit{}, first: n == 0, partial: p.Severity != sema.Error, unused: unused}
 			if len(x.all) > 1 {
 				t.misplaced = func() bool { return j.apart(x.path, x.all[i], p) }
 			}
@@ -739,7 +745,7 @@ func (j *fixing) repair(x *round) {
 					d.names = append(slices.Clone(d.names), name)
 				}
 			}
-			if slices.ContainsFunc(trials[i], func(o *attempt) bool { return maps.EqualFunc(o.edits, t.edits, slices.Equal) }) {
+			if slices.ContainsFunc(trials[i], func(o *proposal) bool { return maps.EqualFunc(o.edits, t.edits, slices.Equal) }) {
 				j.r.skip("fixes, "+d.kind+": the same change again", 1)
 				continue
 			}
@@ -761,7 +767,7 @@ func (j *fixing) repair(x *round) {
 				continue
 			}
 			if here := t.edits[x.path]; len(here) > 0 && len(t.edits) == 1 && here[len(here)-1].Span.End() <= firstDecl(f.Unit().File) {
-				if after, _ := changed(src, here); sameCode(syntax.Parse(after), f.Unit().File) {
+				if after, _ := revised(src, here); sameCode(syntax.Parse(after), f.Unit().File) {
 					j.r.ok("fixes, "+d.kind+": "+nth+" restores the code with the imports in another order", 1)
 					continue
 				}

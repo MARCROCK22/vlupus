@@ -35,7 +35,7 @@ func typeDefinitions(c *corpus, r *report) error {
 	}
 	config := project.Detect(c.root, c.root)
 	s := cache.New(config)
-	j := &typing{c: c, r: r, s: s}
+	j := &defining{c: c, r: r, s: s}
 	j.index()
 	var mu sync.Mutex
 	with := map[project.Target]*cache.Snapshot{config.Target: s} // one for each way in which V was asked
@@ -73,7 +73,7 @@ func typeDefinitions(c *corpus, r *report) error {
 	return nil
 }
 
-type typing struct {
+type defining struct {
 	c        *corpus
 	r        *report
 	s        *cache.Snapshot
@@ -85,7 +85,7 @@ const untold = "?"
 
 // judge compares the type of a name with the one in what V shows. There is no detail if they
 // are the same.
-func (j *typing) judge(in *typesOf, a answer) (what, detail string) {
+func (j *defining) judge(in *typesOf, a answer) (what, detail string) {
 	f, path := in.f, j.c.rel(in.path)
 	var ours *spot
 	for _, l := range ide.TypeDefinition(in.s, in.path, a.off) {
@@ -179,7 +179,7 @@ func (j *typing) judge(in *typesOf, a answer) (what, detail string) {
 
 // byHover judges the place of a type by the type that vlupus shows. If that is the type that
 // V names, v, then V knows better where it is.
-func (j *typing) byHover(in *typesOf, a answer, ours *spot, v, why string) (what, detail string) {
+func (j *defining) byHover(in *typesOf, a answer, ours *spot, v, why string) (what, detail string) {
 	built := *in // the hover reads code for another platform as such
 	if t, ok := in.in.Foreign(a.off); ok {
 		if x := in.s.CheckFor(in.path, t); x != nil {
@@ -221,7 +221,7 @@ func (j *typing) byHover(in *typesOf, a answer, ours *spot, v, why string) (what
 func lastWord(name string) string { return name[strings.LastIndexByte(name, '.')+1:] }
 
 // text returns what a file has from a place on.
-func (j *typing) text(at spot) string {
+func (j *defining) text(at spot) string {
 	if f := j.s.File(filepath.Join(j.c.root, at.path)); f != nil && at.off <= len(f.Text()) {
 		return f.Text()[at.off:]
 	}
@@ -230,7 +230,7 @@ func (j *typing) text(at spot) string {
 
 // find returns where the types that V calls so are. Those without a module are of builtin, or
 // of the file that declares or names something. There are many modules called main.
-func (j *typing) find(name, def, path string) (out []spot) {
+func (j *defining) find(name, def, path string) (out []spot) {
 	all := j.declared[name]
 	for _, dir := range []string{filepath.Dir(def), filepath.Dir(path)} {
 		if len(all) > 0 && !strings.HasPrefix(name, "main.") {
@@ -249,10 +249,10 @@ func (j *typing) find(name, def, path string) (out []spot) {
 	return out
 }
 
-func (j *typing) at(t typeOf) spot { return spot{j.c.rel(t.o.Unit.Path), int(t.o.Span.P)} }
+func (j *defining) at(t typeOf) spot { return spot{j.c.rel(t.o.Unit.Path), int(t.o.Span.P)} }
 
 // enumWith finds the enum that declares the value of an answer.
-func (j *typing) enumWith(a answer) []spot {
+func (j *defining) enumWith(a answer) []spot {
 	if f := j.s.File(filepath.Join(j.c.root, a.def)); a.def != "" && f != nil {
 		for _, n := range f.Unit().File.PathTo(a.at) {
 			if d, ok := n.(*syntax.EnumDecl); ok {
@@ -264,7 +264,7 @@ func (j *typing) enumWith(a answer) []spot {
 }
 
 // index finds the types by module and name, and by name and folder.
-func (j *typing) index() {
+func (j *defining) index() {
 	found := make([][]typeOf, len(j.c.all))
 	cache.Parallel(len(j.c.all), func(i int) {
 		if w, p, u := j.s.PackageOf(j.c.all[i]); p != nil {

@@ -32,11 +32,11 @@ func TestCompose(t *testing.T) {
 	for range 20000 {
 		src := word(12)
 		a := some(src)
-		between, _ := changed(src, a)
+		between, _ := revised(src, a)
 		b := some(between)
-		want, _ := changed(between, b)
+		want, _ := revised(between, b)
 		all := compose(src, a, b)
-		if got, _ := changed(src, all); got != want {
+		if got, _ := revised(src, all); got != want {
 			t.Fatalf("%q with %v and %v gives %q with %v, want %q", src, a, b, got, all, want)
 		}
 		for i, e := range all {

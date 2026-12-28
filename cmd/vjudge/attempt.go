@@ -23,8 +23,8 @@ import (
 	"github.com/MARCROCK22/vlupus/internal/text"
 )
 
-// attempt is a change to the code that V has to accept.
-type attempt struct {
+// proposal is a change to the code that V has to accept.
+type proposal struct {
 	what, where, note string
 	first             bool                  // of the actions for a problem
 	edits             map[string][]ide.Edit // to the code as it is, by file
@@ -38,7 +38,7 @@ type attempt struct {
 	says              string      // what V has against it
 	skip              string      // why V cannot tell
 	misplaced         func() bool // whether the problem is from something else, nil if it cannot be
-	parts             []*attempt  // the same in each program that it changes
+	parts             []*proposal // the same in each program that it changes
 }
 
 // compose returns the edits that do what a does and then what b does.
@@ -169,7 +169,7 @@ func unityOf(s *cache.Snapshot, path string) (p unity, ok bool) {
 }
 
 // home is where the function that an attempt changes is, 0 if it changes something else.
-func (x *attempt) home() int {
+func (x *proposal) home() int {
 	if x.fn == nil {
 		return 0
 	}
@@ -209,8 +209,8 @@ func (t *tester) known(e said) bool { return t.before()[t.words(e)] > 0 }
 func (t *tester) words(e said) string { return strings.ReplaceAll(e.File+e.Message, t.v.root, "") }
 
 // try asks V about all the trials and reports what it says.
-func try(c *corpus, r *report, s *cache.Snapshot, list []*attempt) error {
-	programs := map[unity][]*attempt{}
+func try(c *corpus, r *report, s *cache.Snapshot, list []*proposal) error {
+	programs := map[unity][]*proposal{}
 	for _, x := range list {
 		seen := map[unity]bool{}
 		for path := range x.edits {
@@ -225,11 +225,11 @@ func try(c *corpus, r *report, s *cache.Snapshot, list []*attempt) error {
 	// Those about a large program are shared out, each function to one of the parts.
 	type part struct {
 		unity
-		list []*attempt
+		list []*proposal
 	}
 	var parts []part
 	for p, all := range programs {
-		slices.SortStableFunc(all, func(a, b *attempt) int { return cmp.Or(strings.Compare(a.path, b.path), a.home()-b.home()) })
+		slices.SortStableFunc(all, func(a, b *proposal) int { return cmp.Or(strings.Compare(a.path, b.path), a.home()-b.home()) })
 		for from := 0; from < len(all); {
 			to := min(from+100, len(all))
 			for to < len(all) && all[to].path == all[to-1].path && all[to].home() == all[to-1].home() {
@@ -315,12 +315,12 @@ func try(c *corpus, r *report, s *cache.Snapshot, list []*attempt) error {
 // alone has the trials for some damage that have to be compared with it.
 type alone struct {
 	subject
-	list []*attempt
+	list []*proposal
 }
 
 // all checks the trials of a program. Most of them only change the body of a function, so that
 // V can check a copy of it next to the others. It returns those that are left.
-func (t *tester) all(list []*attempt) (left []alone) {
+func (t *tester) all(list []*proposal) (left []alone) {
 	t.asked = 0
 	t.before = sync.OnceValue(func() map[string]int {
 		files := map[string]string{}
@@ -340,7 +340,7 @@ func (t *tester) all(list []*attempt) (left []alone) {
 		}
 		return n
 	})
-	var apart, inside []*attempt
+	var apart, inside []*proposal
 	for _, x := range list {
 		if x.fn != nil {
 			inside = append(inside, x)
@@ -349,8 +349,8 @@ func (t *tester) all(list []*attempt) (left []alone) {
 		}
 	}
 	apart = append(apart, t.copies(inside)...)
-	var pairs []*attempt
-	apart = slices.DeleteFunc(apart, func(x *attempt) bool {
+	var pairs []*proposal
+	apart = slices.DeleteFunc(apart, func(x *proposal) bool {
 		if x.partial {
 			pairs = append(pairs, x)
 		}
@@ -377,16 +377,16 @@ func (t *tester) all(list []*attempt) (left []alone) {
 
 // compare tells whether V has less against an attempt than against its damage. What the server
 // still says too is not the fault of the change.
-func (t *tester) compare(x *attempt) {
+func (t *tester) compare(x *proposal) {
 	var says [2][]string
 	var unsure []string // what V says where a name is still not defined
 	seen := false       // V says something in the line of the problem
 	for i, edits := range []map[string][]ide.Edit{{x.path: x.damage}, x.edits} {
 		files := map[string]string{}
 		for path := range x.edits { // even if there is no damage, so that the control is in the same file
-			files[path], _ = changed(t.s.File(path).Text(), edits[path])
+			files[path], _ = revised(t.s.File(path).Text(), edits[path])
 		}
-		files[x.path], _ = changed(t.s.File(x.path).Text(), edits[x.path])
+		files[x.path], _ = revised(t.s.File(x.path).Text(), edits[x.path])
 		key := fmt.Sprint(slices.Sorted(maps.Keys(files)), x.damage)
 		now := t.damaged[key]
 		if i > 0 || now == nil {
@@ -408,7 +408,7 @@ func (t *tester) compare(x *attempt) {
 		left, missing := map[string]bool{}, []string{}
 		doubtful := map[string][]rows{} // the lines of the declarations with such a name, by file
 		if i == 0 {
-			broken, moved := changed(t.s.File(x.path).Text(), x.damage)
+			broken, moved := revised(t.s.File(x.path).Text(), x.damage)
 			line := strings.Count(broken[:min(moved(x.at), len(broken))], "\n") + 1
 			seen = slices.ContainsFunc(found, func(e said) bool { return e.File == t.v.in(t.c, x.path) && e.Line == line })
 		} else {
@@ -446,9 +446,9 @@ func (t *tester) compare(x *attempt) {
 			}
 		}
 	}
-	if x.says = worse(says[0], says[1]); strings.HasPrefix(x.says, same) && !seen {
+	if x.says = worse(says[0], says[1]); strings.HasPrefix(x.says, unchanged) && !seen {
 		x.says, x.skip = "", "V says nothing of this problem, but of others that the damage causes"
-	} else if more := worse(says[0], unsure); x.says == "" && more != "" && !strings.HasPrefix(more, same) {
+	} else if more := worse(says[0], unsure); x.says == "" && more != "" && !strings.HasPrefix(more, unchanged) {
 		x.skip = "V says something else in a function where a name is still not defined"
 	}
 }
@@ -525,7 +525,7 @@ func (t *tester) ask(files map[string]string) (found []said, checked bool, loose
 // copied is a copy of a function with the changes of some trials, which are in different lines:
 // what V says of a line is about the attempt that changes it.
 type copied struct {
-	list   []*attempt
+	list   []*proposal
 	damage bool // it has the damage of a partial attempt instead of its changes
 	done   bool
 	says   []string
@@ -538,13 +538,13 @@ const perProgram = 1 << 20 // bytes of functions that V checks at the same time
 
 // copies adds to the files copies of the functions that the trials change. It returns the
 // trials that have to be seen where they are.
-func (t *tester) copies(list []*attempt) (rest []*attempt) {
+func (t *tester) copies(list []*proposal) (rest []*proposal) {
 	var all []*copied
-	pairs := map[*attempt][2]*copied{} // with the damage alone and with the changes
+	pairs := map[*proposal][2]*copied{} // with the damage alone and with the changes
 	fits, shared := map[*syntax.FnDecl]*layers{}, map[*syntax.FnDecl][]*copied{}
 	for _, x := range list {
 		if x.partial {
-			pairs[x] = [2]*copied{{list: []*attempt{x}, damage: true}, {list: []*attempt{x}}}
+			pairs[x] = [2]*copied{{list: []*proposal{x}, damage: true}, {list: []*proposal{x}}}
 			all = append(all, pairs[x][0], pairs[x][1])
 			continue
 		}
@@ -610,7 +610,7 @@ func (c *copied) divide() (out []*copied) {
 	good := &copied{}
 	for i, x := range c.list {
 		if c.blamed[i] {
-			out = append(out, &copied{list: []*attempt{x}})
+			out = append(out, &copied{list: []*proposal{x}})
 		} else {
 			good.list = append(good.list, x)
 		}
@@ -633,12 +633,12 @@ func worse(before, after []string) string {
 		left = slices.Delete(left, i, i+1)
 	}
 	if len(before) > 0 && len(left) == 0 {
-		return same + before[0]
+		return unchanged + before[0]
 	}
 	return ""
 }
 
-const same = "the same as before: "
+const unchanged = "the same as before: "
 
 var undeclared = regexp.MustCompile("^undefined (?:ident|variable): ")
 
@@ -685,7 +685,7 @@ func (t *tester) look(list []*copied) (checked, elsewhere bool) {
 		case fn.Name.Name == "main" && fn.Receiver == nil:
 			prefix, after = fmt.Sprintf("(vj%d_ Vj%[1]d_) ", i), fmt.Sprintf("\nstruct Vj%d_ {}", i)
 		}
-		text, moved := changed(src[:fn.End()], append([]ide.Edit{put(name, name, prefix)}, edits...))
+		text, moved := revised(src[:fn.End()], append([]ide.Edit{put(name, name, prefix)}, edits...))
 		c.from = add(path, text[fn.Pos():]+after)
 		c.says, c.places, c.blamed = nil, nil, make([]bool, len(c.list))
 		line := func(off int) int {
@@ -728,8 +728,8 @@ func (t *tester) look(list []*copied) (checked, elsewhere bool) {
 	return checked, elsewhere
 }
 
-// changed applies some edits. It also returns where an offset goes to.
-func changed(src string, edits []ide.Edit) (string, func(off int) int) {
+// revised does some edits. It also returns where an offset goes to.
+func revised(src string, edits []ide.Edit) (string, func(off int) int) {
 	var b strings.Builder
 	at := 0
 	after := make([]int, len(edits)+1) // where what follows so many edits begins
@@ -765,10 +765,10 @@ func (t *tester) lines(path string, edits []ide.Edit) (own, around []rows) {
 
 // inPlace checks the trials that change different lines at the same time. What V says
 // something about is checked alone.
-func (t *tester) inPlace(list []*attempt) {
+func (t *tester) inPlace(list []*proposal) {
 	for len(list) > 0 {
 		taken := map[string][]rows{}
-		var part, rest []*attempt
+		var part, rest []*proposal
 		for _, x := range list {
 			free, own := true, map[string][]rows{}
 			for path, edits := range x.edits {
@@ -789,12 +789,12 @@ func (t *tester) inPlace(list []*attempt) {
 	}
 }
 
-func (t *tester) halve(list []*attempt) {
+func (t *tester) halve(list []*proposal) {
 	t.together(list[:len(list)/2])
 	t.together(list[len(list)/2:])
 }
 
-func (t *tester) together(list []*attempt) {
+func (t *tester) together(list []*proposal) {
 	edits := map[string][]ide.Edit{}
 	for _, x := range list {
 		for path, all := range x.edits {
@@ -805,7 +805,7 @@ func (t *tester) together(list []*attempt) {
 	moved := map[string]func(int) int{}
 	for path, all := range edits {
 		slices.SortStableFunc(all, func(a, b ide.Edit) int { return cmp.Or(a.Span.Pos()-b.Span.Pos(), a.Span.End()-b.Span.End()) })
-		texts[path], moved[path] = changed(t.s.File(path).Text(), all)
+		texts[path], moved[path] = revised(t.s.File(path).Text(), all)
 	}
 	found, checked, loose := t.ask(texts)
 	switch {
@@ -834,7 +834,7 @@ func (t *tester) together(list []*attempt) {
 			}
 		}
 	}
-	var bad, good []*attempt
+	var bad, good []*proposal
 	for _, wide := range []bool{false, true} {
 		bad, good = nil, nil
 		for _, x := range list {

@@ -22,10 +22,10 @@ type bundle struct {
 }
 
 const (
-	small  = 1 << 16 // bytes of a program that is not worth sharing out
-	batch  = 100000  // lines of copies that V gets at once
-	atOnce = 50      // copies with a syntax error that V gets at once
-	tries  = 40      // times that V reads those of a batch
+	small        = 1 << 16 // bytes of a program that is not worth sharing out
+	batch        = 100000  // lines of copies that V gets at once
+	copiesAtOnce = 50      // copies with a syntax error that V gets at once
+	tries        = 40      // times that V reads those of a batch
 )
 
 // apart has the lines that there are between two mutants of the same copy, the first
@@ -57,7 +57,7 @@ func mutations(c *corpus, r *report) error {
 			names = append(names, k)
 		}
 	}
-	slices.SortFunc(names, func(a, b string) int { return cmp.Or(cmp.Compare(hash(a), hash(b)), cmp.Compare(a, b)) })
+	slices.SortFunc(names, func(a, b string) int { return cmp.Or(cmp.Compare(hashOf(a), hashOf(b)), cmp.Compare(a, b)) })
 	shops, err := workshops(c.root)
 	if err != nil {
 		return err
