@@ -632,13 +632,13 @@ func (c *checker) uncast(x *syntax.Selector, name string, call bool) (Type, *Mem
 	}
 	var all []*Object
 	var t Type
+	var m Member
+	f := unsure
 	for i, of := range list {
-		m, f := c.find(of, name, call)
-		if f != present {
+		if m, f = c.find(of, name, call); f != present {
 			m, f = whole, has
 		}
-		if f != present || m.Obj == nil {
-			all = nil
+		if f != present {
 			break
 		}
 		if i == 0 {
@@ -646,15 +646,18 @@ func (c *checker) uncast(x *syntax.Selector, name string, call bool) (Type, *Mem
 		} else if t != nil && (m.Type == nil || !identical(t, m.Type)) {
 			t = nil
 		}
-		if !slices.Contains(all, m.Obj) {
+		if m.Obj != nil && !slices.Contains(all, m.Obj) { // or else of the compiler
 			all = append(all, m.Obj)
 		}
 	}
-	if len(all) == 1 {
-		c.useMember(x.Sel, &Member{Obj: all[0], Type: t})
+	if f == present && len(all) < 2 {
+		if m.Type = t; len(all) == 1 {
+			m.Obj = all[0]
+		}
+		c.useMember(x.Sel, &m)
 		return t, nil
 	}
-	if len(all) > 1 {
+	if f == present {
 		if c.info != nil {
 			c.info.shared = append(c.info.shared, shared{x.Sel.Span, all})
 		}

@@ -30,6 +30,9 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		if sel.Sel.Name == "str" && len(x.Args) == 0 && (m == nil || m.Obj != nil && m.Obj.Kind == FieldObj) {
 			_, module := recv.(*moduleRef)
 			if _, ok := deref(c.under(ft)).(*Fn); !ok && !module {
+				if c.lastUse(sel) == nil {
+					c.role(sel.Sel, OwnMethod, nil)
+				}
 				return String // everything has a method str, whatever its fields
 			}
 		}
