@@ -261,6 +261,12 @@ var more = []string{
 	"type T = int\n", "𝄞", "\tx := y.map(it.", "r'", "&'a ", "#", "{", "(", "[", "\t$if windows {\n\t\tprintln(1)\n\t}\n", "\tshared z := Cart{}\n",
 }
 
+// calm is typed by who hardly makes mistakes.
+var calm = []string{
+	"", " ", "\n", "x", "y", ".", "()", "\tzz := 1\n", "\tprintln('a')\n", "\tif 1 == 2 {\n\t\treturn\n\t}\n", "\tfor i in 0 .. 3 {\n\t\tprintln(i)\n\t}\n", "\tdescribe(Cart{})\n", "\titem := lib.new_item('é', 2)\n",
+	"\tafter(1, 'b')\n", "\ttwice(1)\n", "\t// limit\n", "limit", "\tlib.hidden()\n", "\tos.exists('a')\n", "\tl.new_item('b', 1)\n", "\r\n", "\n\n", "\tnothing.at_all()\n", "\tmut c2 := Cart{}\n\tc2.add(lib.Item{})\n",
+}
+
 // TestApart edits several files at once, inside of functions and out of them, with
 // several changes in one notification, undoes some and opens, closes and saves files in
 // between. The answers must be those of a server that has just started.
@@ -280,7 +286,7 @@ func apart(t *testing.T, long bool) {
 	first, seeds, count := uint64(0), 12, 25
 	if long {
 		round, _ := strconv.Atoi(os.Getenv("STRESS"))
-		first, seeds, count = uint64(round)*1000+100, 250, 40
+		first, seeds, count = uint64(round)*10000+100, 900, 40
 	}
 	for seed := first; seed < first+uint64(seeds); seed++ {
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {
@@ -323,6 +329,7 @@ func editSeveral(t *testing.T, seed uint64, count int, asked, short *atomic.Int6
 		write(name, src)
 	}
 	opened, undo := map[string]string{}, map[string][]change{}
+	careful := r.IntN(2) == 0
 	s := cache.New(vtest.Config())
 	var done []string
 	step := func(name string) (what string) {
@@ -359,7 +366,10 @@ func editSeveral(t *testing.T, seed uint64, count int, asked, short *atomic.Int6
 			} else {
 				from, to := somewhere(r, text)
 				pieces := typing
-				if r.IntN(3) == 0 {
+				if careful && r.IntN(20) > 0 {
+					from, to = inside(r, text)
+					pieces = calm
+				} else if r.IntN(3) == 0 {
 					pieces = more
 				}
 				c = change{from, text[from:to], pieces[r.IntN(len(pieces))]}
@@ -408,6 +418,23 @@ func editSeveral(t *testing.T, seed uint64, count int, asked, short *atomic.Int6
 			if got, want := everything(s, at(name)), everything(fresh, at(name)); got != want {
 				fail("all of "+name, got, want)
 			}
+			for range 2 {
+				off := r.IntN(len(text) + 1)
+				for off < len(text) && (text[off]|0x20 < 'a' || text[off]|0x20 > 'z') {
+					off++
+				}
+				list := func(s *cache.Snapshot) string {
+					var b strings.Builder
+					for _, x := range ide.References(context.Background(), s, []string{dir}, at(name), off) {
+						line, col := x.File.Lines().Position(x.Span.Pos())
+						fmt.Fprintf(&b, "%s %v %d:%d %v\n", x.File.Path, x.Span, line, col, x.Def)
+					}
+					return b.String()
+				}
+				if got, want := list(s), list(fresh); got != want {
+					fail(fmt.Sprintf("the uses of what is at %d of %s, %q", off, name, text[off:min(len(text), off+20)]), got, want)
+				}
+			}
 			compareLines(t, s.File(at(name)), text)
 		}
 		for _, query := range []string{"", "limit", "it", "TW"} {
@@ -453,6 +480,30 @@ func somewhere(r *rand.Rand, text string) (from, to int) {
 	return from, from
 }
 
+// inside returns a stretch of a line of the body of a function, or the beginning of one.
+func inside(r *rand.Rand, text string) (from, to int) {
+	var bodies []syntax.Span
+	for _, d := range syntax.Parse(text).Decls {
+		if d, ok := d.(*syntax.FnDecl); ok && d.Body != nil && d.Body.RBrace > 0 {
+			bodies = append(bodies, syntax.Span{P: d.Body.P + 1, E: d.Body.RBrace})
+		}
+	}
+	if len(bodies) == 0 {
+		return len(text), len(text)
+	}
+	b := bodies[r.IntN(len(bodies))]
+	from = b.Pos() + r.IntN(b.End()-b.Pos()+1)
+	if i := strings.LastIndexByte(text[b.Pos():from], '\n'); i >= 0 && r.IntN(4) > 0 {
+		from = b.Pos() + i + 1
+	}
+	if to = from; r.IntN(6) == 0 {
+		for to < b.End() && (text[to]|0x20 >= 'a' && text[to]|0x20 <= 'z' || text[to] == '\t') {
+			to++
+		}
+	}
+	return from, to
+}
+
 // compareLines makes sure that the places of a file are those that its text says.
 func compareLines(t *testing.T, f *cache.File, text string) {
 	t.Helper()
@@ -482,7 +533,7 @@ func TestNearKinds(t *testing.T) {
 	round, err := strconv.Atoi(os.Getenv("STRESS"))
 	texts := 60
 	if err == nil {
-		texts = 1500
+		texts = 6000
 	}
 	base := cache.New(vtest.Config())
 	names := []string{"kinds.v", "main.v"}
@@ -523,4 +574,24 @@ func TestNearKinds(t *testing.T) {
 			}
 		}
 	})
+}
+
+// TestNearBrokenMatch completes after a branch of a match that something else follows.
+func TestNearBrokenMatch(t *testing.T) {
+	src := "module main\n\ntype Any = int | string\n\nfn f(any Any) {\n\tmatch any {\n\t\tint {\n\t\t}\n\tfor {\n\t}\n}\n"
+	path := filepath.Join(vtest.Write(t, "-- main.v --\n"+src), "main.v")
+	off := strings.Index(src, "\n\tfor {")
+	part, all := cache.New(vtest.Config()), cache.New(vtest.Config())
+	ide.Diagnostics(all, path)
+	detail := func(s *cache.Snapshot) string {
+		for _, it := range ide.Complete(s, path, off).Items {
+			if it.Label == "any" {
+				return it.Detail
+			}
+		}
+		return ""
+	}
+	if got, want := detail(part), detail(all); got != want {
+		t.Errorf("`any` is a %q, and a %q once all of the function is checked", got, want)
+	}
 }
