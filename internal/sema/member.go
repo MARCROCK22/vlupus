@@ -13,7 +13,8 @@ type Member struct {
 	Type   Type // of the field, or the *Fn of the method; nil if unknown
 	Method bool
 	// Mut tells that a method needs a mutable receiver.
-	Mut bool
+	Mut  bool
+	part bool // only one variant of the sum type has this field
 }
 
 type found uint8
@@ -237,6 +238,7 @@ func (e *env) fieldBelow(o *Object, args map[string]Type, name string, depth int
 	case 0:
 		return Member{}, absent
 	case 1, len(variants): // V also gives the field that only one variant has
+		field.part = field.part || has < len(variants)
 		return field, present
 	}
 	return Member{}, unsure

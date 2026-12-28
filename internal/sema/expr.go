@@ -507,6 +507,9 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 	case present:
 		if m.Obj != nil {
 			c.useAs(x.Sel, m.Obj, m.Type)
+			if c.info != nil {
+				c.info.uses[len(c.info.uses)-1].Part = m.part
+			}
 			if m.Obj.Kind == FieldObj {
 				c.checkField(x.Sel, xt, m.Obj)
 			} else if m.Obj.Owner == nil && m.Obj.Kind == MethodObj {

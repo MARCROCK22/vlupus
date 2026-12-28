@@ -34,6 +34,8 @@ type Use struct {
 	Obj  *Object
 	Type Type // the type here, after smart casts and generic arguments
 	Def  bool // the declaration itself
+	// Part tells that x.name is a field that only one of the variants of x has.
+	Part bool
 }
 
 // shared is an occurrence of the name of a member that a value of several types has in each.
