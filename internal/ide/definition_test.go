@@ -906,6 +906,8 @@ func TestDefinitionElsewhere(t *testing.T) {
 		{"a method of &u8", "-- main.v --\nfn f(p byteptr) string {\n\treturn unsafe { p./*>*/vstring_literal() }\n}\n", "string.v", "pub fn (p &u8) vstring_literal() string {"},
 		{"declared in two files", "-- a.v --\nfn size() int { return 1 }\n-- b.v --\nfn size() int { return 2 }\n\nfn f() int { return /*>*/size() }\n", "b.v", "fn size() int { return 2 }"},
 		{"a function for JavaScript", "-- a.c.v --\nfn size() int { return 1 }\n-- a.js.v --\nfn size() int { return 2 }\n-- main.js.v --\nfn main() {\n\tprintln(/*>*/size())\n}\n", "a.js.v", "fn size() int { return 2 }"},
+		{"a type for another system", "-- lib/lib.v --\nmodule lib\n-- lib/lib_qnx.c.v --\nmodule lib\n\npub enum Code { a }\n-- main.v --\nimport lib\n\nfn f() {\n\t$if qnx {\n\t\tprintln(lib.Code./*>*/a)\n\t}\n}\n", "lib_qnx.c.v", "pub enum Code { a }"},
+		{"a function for programs without a system", "-- a_d_freestanding.v --\nfn size() int { return 1 }\n-- main.v --\nfn f() int {\n\t$if freestanding {\n\t\treturn /*>*/size()\n\t}\n\treturn 2\n}\n", "a_d_freestanding.v", "fn size() int { return 1 }"},
 		{"a module called like a function of os", "-- exists/exists.v --\nmodule exists\n\npub fn here() {}\n-- main.vsh --\nimport exists\n\nexists./*>*/here()\n", "exists.v", "pub fn here() {}"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

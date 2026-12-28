@@ -221,7 +221,8 @@ func (t Target) For(name string) Target {
 	return t
 }
 
-// Others goes over the platforms there are, the nearest to t first.
+// Others goes over the platforms there are, the nearest to t first, and then that of the
+// programs without a system.
 func (t Target) Others() iter.Seq[Target] {
 	return func(yield func(Target) bool) {
 		for _, os := range append([]string{t.OS, "linux", "macos", "windows", "android", "termux", "ios", "solaris",
@@ -233,6 +234,7 @@ func (t Target) Others() iter.Seq[Target] {
 				}
 			}
 		}
+		yield(Target{OS: t.OS, Arch: t.Arch, Define: "freestanding", Backend: t.Backend})
 	}
 }
 
