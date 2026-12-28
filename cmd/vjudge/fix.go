@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"sort"
@@ -30,13 +31,14 @@ type damage struct {
 	in    syntax.Span    // the declaration that it is in
 	fn    *syntax.FnDecl // the function whose body it is in, if it is
 	names []string       // what may have to change with it, wherever it is named
+	far   bool           // it can cause problems in other lines of the function
 }
 
 var nearKinds = regexp.MustCompile(`^(remove a [!?]|another sign|remove an or|add an? |remove the mut of an argument|declare)`)
 
 // near reports whether the problems that it causes are in the same lines, so that there can
 // be others in the same function at the same time.
-func (d *damage) near() bool { return d.fn != nil && nearKinds.MatchString(d.kind) }
+func (d *damage) near() bool { return d.fn != nil && !d.far && nearKinds.MatchString(d.kind) }
 
 func cut(from, to int) ide.Edit { return put(from, to, "") }
 
@@ -83,6 +85,12 @@ func damages(in *sema.Info, unusedImport string) (out []damage) {
 		_, to := lineOf(src, f.Imports[n-1].Pos(), f.Imports[n-1].End())
 		add("import what is not used", put(to, to, "import "+unusedImport+"\n"))
 	}
+	// What gives an option can be kept in a variable without a word.
+	addTo := func(x syntax.Expr, kind string, edits ...ide.Edit) {
+		add(kind, edits...)
+		_, result := in.World.Under(in.Pkg, in.TypeOf(x)).(*sema.Result)
+		out[len(out)-1].far = !result
+	}
 	handled := map[syntax.Node]bool{} // calls whose failure is dealt with, or that cannot fail there
 	misspelled := map[string]bool{}
 	visit := func(n syntax.Node) bool {
@@ -112,12 +120,12 @@ func damages(in *sema.Info, unusedImport string) (out []damage) {
 			if n.Op == syntax.Not || n.Op == syntax.Question {
 				handled[n.X] = true
 				end := n.End()
-				add("remove a "+src[end-1:end], cut(n.X.End(), end))
+				addTo(n.X, "remove a "+src[end-1:end], cut(n.X.End(), end))
 				add("another sign for "+src[end-1:end], put(end-1, end, map[string]string{"!": "?", "?": "!"}[src[end-1:end]]))
 			}
 		case *syntax.OrExpr:
 			handled[n.X] = true
-			add("remove an or", cut(n.X.End(), n.End()))
+			addTo(n.X, "remove an or", cut(n.X.End(), n.End()))
 		case *syntax.Guard:
 			handled[n.X] = true
 		case *syntax.Spawn:
@@ -267,7 +275,7 @@ var (
 
 // copyable reports whether V says the same about a copy of a function with another name. It
 // does not look at a generic one that nobody calls, and knows some of the tests by theirs.
-func copyable(fn *syntax.FnDecl) bool {
+func copyable(src string, fn *syntax.FnDecl) bool {
 	generic := len(fn.TypeParams) > 0
 	if fn.Receiver != nil {
 		syntax.Walk(fn.Receiver.Type, func(n syntax.Node) bool {
@@ -276,7 +284,8 @@ func copyable(fn *syntax.FnDecl) bool {
 			return true
 		})
 	}
-	return !generic && !fn.Comptime && fn.Lang == "" && nameToCopy.MatchString(fn.Name.Name) && !ofTests.MatchString(fn.Name.Name)
+	exported := slices.ContainsFunc(fn.Attrs, func(a *syntax.Attr) bool { return strings.Contains(a.Text(src), "export") })
+	return !generic && !exported && !fn.Comptime && fn.Lang == "" && nameToCopy.MatchString(fn.Name.Name) && !ofTests.MatchString(fn.Name.Name)
 }
 
 func fixes(c *corpus, r *report) error {
@@ -455,17 +464,18 @@ func (j *fixing) organize(path string, f *syntax.File) {
 			continue
 		}
 		now := syntax.Parse(after)
-		lacks, extra := importsOf(f), 0
+		lacks := importsOf(f)
+		var extra []string
 		for _, text := range importsOf(now) {
 			if i := slices.Index(lacks, text); i >= 0 {
 				lacks = slices.Delete(lacks, i, i+1)
 			} else {
-				extra++
+				extra = append(extra, text)
 			}
 		}
 		switch {
-		case extra > 0 && what != "organize imports, without them":
-			j.r.bad(what+": it leaves what is not used", where, "%d", extra)
+		case len(extra) > 0 && what != "organize imports, without them":
+			j.r.bad(what+": it leaves what is not used", where, "%s", strings.Join(extra, ", "))
 			continue
 		case len(lacks) > 0 && what != "organize imports, as they are":
 			j.r.miss(what+": some are not there", where, "%s", strings.Join(lacks, ", "))
@@ -554,7 +564,8 @@ func (j *fixing) repair(x *round) {
 		}
 		return i, false
 	}
-	found, errors, again := make([]int, len(x.all)), make([]int, len(x.all)), make([]bool, len(x.all))
+	found, again := make([]int, len(x.all)), make([]bool, len(x.all))
+	errors := make([]map[string]bool, len(x.all)) // by what they say
 	trials := make([][]*trial, len(x.all))
 	seen := map[string]bool{}
 	for _, p := range ide.Diagnostics(s, x.path) {
@@ -572,7 +583,10 @@ func (j *fixing) repair(x *round) {
 		}
 		found[i]++
 		if p.Severity == sema.Error {
-			errors[i]++
+			if errors[i] == nil {
+				errors[i] = map[string]bool{}
+			}
+			errors[i][p.Code+p.Msg] = true
 		}
 		d := &x.all[i]
 		if key := fmt.Sprint(i, p.Code, p.Msg, member.FindString(broken[p.Span.Pos():])); seen[key] {
@@ -607,7 +621,7 @@ func (j *fixing) repair(x *round) {
 			if len(here) > 0 {
 				t.edits[x.path] = here
 			}
-			if d.fn != nil && len(here) > 0 && len(t.edits) == 1 && inBody(d.fn, here) && copyable(d.fn) {
+			if d.fn != nil && len(here) > 0 && len(t.edits) == 1 && inBody(d.fn, here) && copyable(src, d.fn) {
 				t.fn = d.fn
 			}
 			// Who calls them may have to change too, and could have been taken out of the file or
@@ -617,6 +631,10 @@ func (j *fixing) repair(x *round) {
 					again[i] = true
 					d.names = append(slices.Clone(d.names), name)
 				}
+			}
+			if slices.ContainsFunc(trials[i], func(o *trial) bool { return maps.EqualFunc(o.edits, t.edits, slices.Equal) }) {
+				j.r.skip("fixes, "+d.kind+": the same change again", 1)
+				continue
 			}
 			trials[i] = append(trials[i], t)
 		}
@@ -641,7 +659,7 @@ func (j *fixing) repair(x *round) {
 					continue
 				}
 			}
-			t.partial = errors[i] > 1 || t.partial && errors[i] > 0
+			t.partial = len(errors[i]) > 1 || t.partial && len(errors[i]) > 0
 			j.r.miss(d.kind+": "+nth+" is "+t.what, t.where, "%s", t.note)
 			j.mu.Lock()
 			j.trials = append(j.trials, t)

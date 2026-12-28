@@ -31,8 +31,9 @@ type trial struct {
 	path              string                // where fn is
 	partial           bool                  // V has something against it, but less than against damage
 	damage            []ide.Edit
-	says              string // what V has against it
-	skip              string // why V cannot tell
+	says              string   // what V has against it
+	skip              string   // why V cannot tell
+	parts             []*trial // the same in each program that it changes
 }
 
 // compose returns the edits that do what a does and then what b does.
@@ -175,7 +176,9 @@ func try(c *corpus, r *report, s *cache.Snapshot, list []*trial) error {
 		for path := range x.edits {
 			if p, ok := programOf(s, path); ok && !seen[p] {
 				seen[p] = true
-				programs[p] = append(programs[p], x)
+				part := *x
+				x.parts = append(x.parts, &part)
+				programs[p] = append(programs[p], &part)
 			}
 		}
 	}
@@ -211,11 +214,16 @@ func try(c *corpus, r *report, s *cache.Snapshot, list []*trial) error {
 	slices.Sort(costs)
 	fmt.Printf("V took %v. The slowest programs:\n%s\n", time.Since(began).Round(time.Second), strings.Join(costs[max(0, len(costs)-10):], "\n"))
 	for _, x := range list {
+		for _, part := range x.parts {
+			x.says, x.skip, x.partial = cmp.Or(x.says, part.says), cmp.Or(x.skip, part.skip), x.partial || part.partial
+		}
 		switch {
 		case x.says != "":
 			r.bad(x.what+": V says "+generalize(x.says), x.where, "%s: %s", x.note, x.says)
 		case x.skip != "":
 			r.skip(x.what+": "+x.skip, 1)
+		case x.partial:
+			r.ok(x.what+": V has less against it", 1)
 		default:
 			r.ok(x.what+": V accepts it", 1)
 		}
@@ -254,13 +262,44 @@ func (t *tester) all(list []*trial) {
 		}
 	}
 	apart = append(apart, t.copies(inside)...)
+	var pairs []*trial
 	apart = slices.DeleteFunc(apart, func(x *trial) bool {
 		if x.partial {
-			x.skip = "other problems stay, and it changes more than a function"
+			pairs = append(pairs, x)
 		}
 		return x.partial
 	})
 	t.inPlace(apart)
+	for _, x := range list { // the server may not know of all the problems
+		if x.says != "" && !x.partial {
+			x.partial = true
+			pairs = append(pairs, x)
+		}
+	}
+	for _, x := range pairs {
+		t.compare(x)
+	}
+}
+
+// compare tells whether V has less against a trial than against its damage.
+func (t *tester) compare(x *trial) {
+	var says [2][]string
+	for i, edits := range []map[string][]ide.Edit{{x.path: x.damage}, x.edits} {
+		files := map[string]string{}
+		for path := range x.edits { // even if there is no damage, so that the control is in the same file
+			files[path], _ = changed(t.s.File(path).Text(), edits[path])
+		}
+		files[x.path], _ = changed(t.s.File(x.path).Text(), edits[x.path])
+		found, checked, loose := t.ask(files)
+		if len(found) == 0 && !checked {
+			x.skip = cmp.Or(t.never, "V does not check the program: "+generalize(loose))
+			return
+		}
+		for _, e := range found {
+			says[i] = append(says[i], e.Message)
+		}
+	}
+	x.says = worse(says[0], says[1])
 }
 
 // control is wrong, so that V says so if it gets to check a file that has it.
@@ -373,7 +412,7 @@ func (t *tester) copies(list []*trial) (rest []*trial) {
 		if elsewhere || !checked && !slices.ContainsFunc(now, func(c *copied) bool { return len(c.says) > 0 }) {
 			if len(now) > 1 {
 				todo = append(todo, now[:len(now)/2], now[len(now)/2:])
-			} else if !now[0].list[0].partial {
+			} else if !now[0].list[0].partial { // the others are in pairs
 				rest = append(rest, now[0].list...)
 			}
 			continue
@@ -398,7 +437,7 @@ func (t *tester) copies(list []*trial) (rest []*trial) {
 	}
 	for x, c := range pairs {
 		if !c[0].done || !c[1].done {
-			x.skip = "it does not check a copy of the function"
+			rest = append(rest, x)
 			continue
 		}
 		x.says = worse(c[0].says, c[1].says)

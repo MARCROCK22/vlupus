@@ -52,7 +52,8 @@ func (v compiler) check(t project.Target, what string, flags ...string) checking
 	defer cancel()
 	cmd := exec.CommandContext(ctx, filepath.Join(v.root, "v"), append(append(args, flags...), what)...)
 	cmd.Dir = v.root
-	cmd.Env = append(os.Environ(), "VCOLORS=never", "VJOBS=1", "VMODULES="+filepath.Join(v.root, "none"))
+	// The bodies of the modules that it imports could only have something wrong themselves.
+	cmd.Env = append(os.Environ(), "V_CHECK_SELECTED_FILES_ONLY=1", "VCOLORS=never", "VJOBS=1", "VMODULES="+filepath.Join(v.root, "none"))
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
 	start := time.Now()
