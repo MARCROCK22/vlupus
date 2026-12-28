@@ -148,6 +148,12 @@ func (s *state) library(dir string) (files []string) {
 func (s *state) walk(files []string) *walk {
 	w := &walk{links: s.links, s: s, fresh: map[string][]int32{}, other: map[int32][]int32{}}
 	w.mu.Lock()
+	made := false
+	defer func() {
+		if !made { // it failed, and nobody else would open it
+			w.mu.Unlock()
+		}
+	}()
 	w.add(files)
 	own := s.own()
 	for known := -1; known != len(w.modules); { // what they import may have more of them
@@ -175,6 +181,7 @@ func (s *state) walk(files []string) *walk {
 			w.other[id] = next
 		}
 	}
+	made = true
 	return w
 }
 
