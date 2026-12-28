@@ -152,10 +152,17 @@ func (t *tree) examine(rel string) (err error) {
 			}
 		}
 	}
+	// It may also be the name of a file or a word of SQL there, and not that of the code.
+	inTexts := t.same
+	t.same, t.texts = nil, nil
 	left := map[*symbol]part{}
 	on := func(ch change) bool {
-		l := left[t.first(ch.x)]
-		return t.sound(ch) && (l == none || l == doubts && !ch.doubt)
+		l := left[ch.x]
+		return t.sound(ch) && inTexts[ch.x.obj.Name] == nil && (l == none || l == doubts && !ch.doubt)
+	}
+	if len(inTexts) > 0 && try(on) {
+		t.r.skip("tests that only pass if the names in their texts stay", 1, rel)
+		return err
 	}
 	for err == nil && time.Now().Before(t.until) {
 		said := failure(out)
@@ -231,7 +238,7 @@ func (t *tree) rewrite(rel string, files, in []string, sure bool) {
 	}
 }
 
-// said calls f with the words in the texts of a file.
+// said calls f with the words in the texts of a file, apart from the code in them.
 func (t *trial) said(rel string, sure bool, f func(at int, word string)) {
 	path := filepath.Join(t.c.root, rel)
 	in, src := t.s.Check(path), t.s.File(path).Text()
@@ -247,7 +254,8 @@ func (t *trial) said(rel string, sure bool, f func(at int, word string)) {
 			for _, m := range spoken.FindAllStringIndex(src[text.Pos():text.End()], -1) {
 				at, end := text.Pos()+m[0], text.Pos()+m[1]
 				before, after := strings.TrimRight(src[:at], ` \`), strings.TrimLeft(src[end:], ` \`)
-				if src[at] != '\\' && in.UseAt(at) == nil && (!sure || strings.ContainsRune(`:.'"`, rune(before[len(before)-1])) || strings.ContainsRune(`:'"{`, rune(after[0]))) {
+				code := slices.ContainsFunc(text.Parts, func(x syntax.Expr) bool { return x.Pos() <= at && at < x.End() })
+				if src[at] != '\\' && !code && (!sure || strings.ContainsRune(`:.'"`, rune(before[len(before)-1])) || strings.ContainsRune(`:'"{`, rune(after[0]))) {
 					f(at, src[at:end])
 				}
 			}
@@ -258,9 +266,9 @@ func (t *trial) said(rel string, sure bool, f func(at int, word string)) {
 
 // failure returns what a test says when it fails.
 func failure(out string) string {
-	for _, mark := range []string{"error: ", "assert ", "panic", "FAIL"} {
+	for _, mark := range []string{"error: ", "assert ", "panic", "compilation failed:", "FAIL"} {
 		if i := strings.Index(out, mark); i >= 0 {
-			return strings.TrimSpace(out[i:min(len(out), i+300)])
+			return strings.TrimSpace(out[i:min(len(out), i+400)])
 		}
 	}
 	return strings.TrimSpace(out[max(0, len(out)-300):])

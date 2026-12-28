@@ -32,12 +32,13 @@ func init() {
 		debug.SetMemoryLimit(10 << 30)
 		ide.Many = len(c.all) // everything is asked about many times
 		j := &renames{c: c, r: r, s: cache.New(project.Detect(c.root)), roots: []string{c.root},
-			all: map[spot]*symbol{}, files: c.all, numbers: map[string]spot{}, own: map[string]bool{}, with: map[string]*symbol{}, began: time.Now()}
+			all: map[spot]*symbol{}, files: c.all, numbers: map[string]spot{}, own: map[string]bool{}, foreign: map[string]bool{}, with: map[string]*symbol{}, began: time.Now()}
 		for i, f := range c.all {
 			j.numbers[f] = spot(i)
 		}
 		for _, f := range c.files {
 			j.own[f] = true
+			j.foreign[f] = notV.MatchString(j.s.File(f).Text())
 		}
 		j.s.Index(j.roots, func() bool { return true })
 		c.each(j.file)
@@ -93,6 +94,7 @@ type renames struct {
 	s       *cache.Snapshot
 	roots   []string
 	own     map[string]bool // the files of this part
+	foreign map[string]bool // those with code that is not V, where the server only tells to look
 	mu      sync.Mutex
 	all     map[spot]*symbol
 	files   []string // by number: those of the corpus and then the templates
@@ -181,7 +183,7 @@ func (j *renames) ask(x *symbol) {
 		}
 	}
 	x.refs, x.defs = j.spots(all), j.spots(defs)
-	x.whole = x.own || x.member() || slices.ContainsFunc(x.refs, func(p spot) bool { return j.foreign(j.path(p)) })
+	x.whole = x.own || x.member() || j.platform(filepath.Base(path)) != "" || slices.ContainsFunc(x.refs, func(p spot) bool { return j.foreign[j.path(p)] })
 	if !x.whole {
 		// Only its references change, which the part that declares it makes sure of.
 		if _, _, x.why = ide.Renameable(j.s, j.roots, path, off); x.why == nil {
@@ -199,12 +201,6 @@ func (j *renames) ask(x *symbol) {
 		}
 	}
 	x.edits, x.doubts = j.spots(edits), j.spots(done.Doubts)
-}
-
-// foreign reports whether a file of this part has code that is not V, where the server only
-// tells to look.
-func (j *renames) foreign(path string) bool {
-	return j.own[path] && notV.MatchString(j.s.File(path).Text())
 }
 
 var notV = regexp.MustCompile(`\$(tmpl|html|v?w?eb\.html)\(|\bsql\b|\basm\b`)

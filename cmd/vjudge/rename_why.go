@@ -55,7 +55,8 @@ func (j *renames) refused(o *sema.Object, at spot, err error) bool {
 	case strings.HasPrefix(reasons[i], "is also the name of its template"):
 		name = "template"
 	case o.Lang != "":
-		name = o.Lang + "."
+		name, _, _ = strings.Cut(o.Lang, ".")
+		name += "."
 	case strings.HasPrefix(reasons[i], "is a name of "):
 		name = o.Owner.Lang + " " + kinds[o.Kind]
 	}

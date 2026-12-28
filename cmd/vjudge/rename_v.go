@@ -569,6 +569,8 @@ func (t *tree) blame(p program, files []string, out string) (ok bool, err error)
 			t.mu.Unlock()
 			switch {
 			case known:
+			case b.left == all && t.told(x, said[x]):
+				t.r.ok("renames with an error where the server tells to look", 1)
 			case b.left == doubts:
 				t.r.ok("renames that V accepts without a change where the server tells to look", 1)
 			default:
@@ -584,6 +586,15 @@ func (t *tree) blame(p program, files []string, out string) (ok bool, err error)
 		}
 	}
 	return false, err
+}
+
+// told reports whether an error is in a line where the server tells to look, for something
+// else may have to change there too.
+func (t *tree) told(x *symbol, out string) bool {
+	line := func(place string) string { return place[:max(0, strings.LastIndexByte(place, ':'))] }
+	place, _, _ := strings.Cut(firstLine(out), ": error: ")
+	at := line(strings.TrimPrefix(place, t.dir+"/"))
+	return slices.ContainsFunc(x.doubts, func(p spot) bool { return line(t.place(p)) == at })
 }
 
 // firstLine returns the error with its place, or the beginning of what there is.
