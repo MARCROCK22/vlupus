@@ -190,6 +190,10 @@ func (t *typesOf) judge(list []answer) {
 				best = got
 			}
 		}
+		if o := t.objectAt(u); o != nil && best.state == none && ours != "" && t.sameWords(asWritten(o)) == t.sameWords(ours) {
+			t.r.ok(kind+", as it is written", 1)
+			continue
+		}
 		if how, ok := useOf(t.objectAt(u)); ok && best.state == none && ours != "" {
 			src := t.f.Unit().File.Src
 			t.ask(question{t, a.off, syntax.Span{}, len(src), how, func(says string, in *typesOf, off int) {

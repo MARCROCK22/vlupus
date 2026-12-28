@@ -9,7 +9,8 @@ import (
 	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
-// V says nothing about most of what no code uses. There an error made on purpose uses it, in
+// V says nothing about most of what no code uses. What is written there is compared with its
+// text, and for the rest, such as the type of a constant, an error made on purpose uses it, in
 // a function at the end of the file: `fn judge__use_1(mut x Foo) { judge__1(x.field, ..) }`.
 
 // using is the code of such a function: what it takes, what it uses, and where the name is
@@ -17,6 +18,61 @@ import (
 type using struct {
 	takes, code string
 	name        int
+}
+
+// asWritten returns a function, a field or a type as the text of its declaration has it, in
+// the way in which words shows them, and "" for the rest.
+func asWritten(o *sema.Object) string {
+	if o.Unit == nil {
+		return ""
+	}
+	text := func(n syntax.Node) string {
+		return note.ReplaceAllString(o.Unit.File.Src[n.Pos():n.End()], "")
+	}
+	switch d := o.Node.(type) {
+	case *syntax.Field:
+		if d.Name != nil && d.Type != nil {
+			return o.Name + " " + text(d.Type)
+		}
+	case *syntax.StructDecl:
+		return "struct " + o.Name
+	case *syntax.EnumDecl:
+		return "enum " + o.Name
+	case *syntax.InterfaceDecl:
+		return "interface " + o.Name
+	case *syntax.TypeDecl:
+		var list []string
+		for _, v := range d.Variants {
+			list = append(list, text(v))
+		}
+		return "type " + o.Name + " = " + strings.Join(list, " | ")
+	case *syntax.FnDecl:
+		var list []string
+		for _, p := range d.Params {
+			typ := text(p.Type)
+			switch {
+			case p.Kind == syntax.KwShared:
+				typ = "shared " + typ
+			case p.Mut:
+				typ = reference(typ)
+				if strings.HasPrefix(typ, "?") {
+					typ = "&" + typ
+				}
+			}
+			if p.Name != nil && p.Kind == syntax.KwShared {
+				typ = "shared " + strings.TrimPrefix(p.Name.Name, "@") + strings.TrimPrefix(typ, "shared")
+			} else if p.Name != nil {
+				typ = strings.TrimPrefix(p.Name.Name, "@") + " " + typ
+			}
+			list = append(list, typ)
+		}
+		out := "fn " + o.Name + params(o) + "(" + strings.Join(list, ", ") + ")"
+		if d.Ret != nil {
+			out += " " + text(d.Ret)
+		}
+		return out
+	}
+	return ""
 }
 
 // useOf returns how to use what o declares, and false for what depends on type parameters
