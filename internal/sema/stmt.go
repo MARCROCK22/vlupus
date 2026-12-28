@@ -183,7 +183,9 @@ func (c *checker) since(x *syntax.If) {
 	if truth && (len(rest) == 0 || rest[len(rest)-1].Cond != nil || slices.ContainsFunc(rest, func(b *syntax.IfBranch) bool { return !c.terminates(b.Body.Stmts) })) {
 		return
 	}
+	cond, _ := bare(first.Cond).(*syntax.Binary)
 	for _, k := range late(c.casting(first.Cond, truth)) {
+		k.copied = k.opened && cond != nil && cond.Op == syntax.Eq // if x == none { return }
 		if len(rest) == 0 || !sets(x, k.path) {
 			c.narrow([]cast{k}, x.End())
 		}
@@ -408,29 +410,34 @@ func count(n int, what string) string {
 	return s
 }
 
-// copied is the type of a copy of x. After `if v !is T { return }` v can be used
-// as a T, but a copy of it is still the whole sum type.
+// copied is the type of a copy of x, which has type t. After `if v !is T { return }` v can
+// be used as a T, but a copy of it has the type that v was declared with. So does one of what
+// `$for` goes through.
 func (c *checker) copied(x syntax.Expr, t Type) Type {
-	if c.casts == 0 {
+	id, ok := x.(*syntax.Ident)
+	if !ok || c.casts == 0 {
 		return t
 	}
-	p := path(x)
-	if p == "" {
+	k, ok := c.findCast(Plain(id.Name))
+	if !ok || k.copied {
 		return t
 	}
-	if k, ok := c.findCast(p); !ok || !k.late {
-		return t
-	}
-	n := c.casts
-	c.casts = 0
-	whole := c.typeQuietly(x)
-	c.casts = n
-	if o, ok := c.under(whole).(*Named); ok {
-		if d := c.w.decl(c.pkg, o); d != nil && d.Kind == SumObj {
-			return whole
-		}
+	whole := c.whole(x)
+	if n, ok := whole.(*Named); k.late || ok && n.Pkg == c.w.Builtin.Key && comptimeKind(n.Name) {
+		return whole
 	}
 	return t
+}
+
+// bare is x without the parentheses around it.
+func bare(x syntax.Expr) syntax.Expr {
+	for {
+		p, ok := x.(*syntax.Paren)
+		if !ok {
+			return x
+		}
+		x = p.X
+	}
 }
 
 // initial is the type a variable gets from its initial value.
@@ -719,7 +726,7 @@ func (c *checker) forIn(s *syntax.ForIn) {
 		bind(0, key)
 	}
 	value(val, byRef)
-	if _, isMap := c.base(t).(*Map); isMap && byRef && len(s.Vars) > 0 {
+	if _, isMap := c.base(t).(*Map); isMap && byRef && len(s.Vars) > 0 && !isOption(c.under(val)) {
 		v := s.Vars[len(s.Vars)-1]
 		if o, _ := c.local(Plain(v.Name.Name)); o != nil && v.Mut && !o.inner {
 			o.lent = true
@@ -731,9 +738,11 @@ func (c *checker) forIn(s *syntax.ForIn) {
 // pointsTo reports whether x, of type t, is a pointer that was written as one,
 // not a `mut` variable that V passes by reference.
 func (c *checker) pointsTo(x syntax.Expr, t Type) bool {
-	if id, ok := x.(*syntax.Ident); ok {
-		if o, _ := c.local(Plain(id.Name)); o != nil && !o.inner && c.isReference(id) {
-			return false
+	if id, ok := bare(x).(*syntax.Ident); ok {
+		if o, _ := c.local(Plain(id.Name)); o != nil {
+			if v, ok := o.Node.(*syntax.Binding); ok && v.Kind == syntax.KwShared || !o.inner && c.isReference(id) {
+				return false
+			}
 		}
 	}
 	_, ok := c.under(t).(*Pointer)
@@ -743,6 +752,15 @@ func (c *checker) pointsTo(x syntax.Expr, t Type) bool {
 var comptimeKinds = map[string]string{
 	"fields": "FieldData", "methods": "FunctionData", "values": "EnumData", "attributes": "VAttribute",
 	"variants": "VariantData", "params": "FunctionParam",
+}
+
+func comptimeKind(name string) bool {
+	for _, k := range comptimeKinds {
+		if k == name {
+			return true
+		}
+	}
+	return false
 }
 
 func (c *checker) comptimeFor(s *syntax.ForIn, bind func(int, Type)) {
@@ -1148,6 +1166,9 @@ func (c *checker) guard(g *syntax.Guard) Type {
 		}
 		if n := Plain(v.Name.Name); n != "_" && c.hidden(n) != nil {
 			c.errorf(v.Name, "redefined", "`"+n+"` is already defined")
+		}
+		if isParam(vt) && !wrapped { // it must be an option, and nothing tells of what
+			vt = nil
 		}
 		o := c.bind(v.Name, VarObj, settle(vt), v.Mut)
 		o.Node = v

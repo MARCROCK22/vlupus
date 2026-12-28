@@ -160,14 +160,16 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		case "d": // $d('name', value) has the type of the value
 			return settle(last)
 		case "zero", "new": // $zero(Type)
-			v, ok := last.(*typeValue)
-			if !ok || v.T == nil {
-				return nil
+			var t Type
+			if v, ok := last.(*typeValue); ok {
+				t = v.T
+			} else if len(x.Args) == 1 && isEmpty(x.Args[0]) {
+				t = last
 			}
-			if x.Name.Name == "new" {
-				return &Pointer{v.T}
+			if x.Name.Name == "new" && t != nil {
+				return &Pointer{t}
 			}
-			return v.T
+			return t
 		case "res": // what the function returns, in a defer
 			if c.fn != nil {
 				return result(c.fn.ret, x.Args)
@@ -512,6 +514,11 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 		case "idx", "typ", "unaliased_typ", "indirections":
 			return Int, nil
 		}
+		if len(b.Args) == 1 {
+			if t, ok := c.accessed(c.typeQuietly(b.Args[0]), x.Sel.Name); ok {
+				return &typeValue{t}, nil
+			}
+		}
 		return nil, nil
 	}
 	xt = c.expr(x.X, nil)
@@ -526,6 +533,13 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 	case *moduleRef:
 		return c.moduleMember(x, t, name), nil
 	case *typeValue:
+		if ofTypeOf(x) {
+			c.useMember(x.Sel, &Member{})
+			if inner, ok := c.accessed(t.T, name); ok {
+				return &typeValue{inner}, nil
+			}
+			return nil, nil
+		}
 		m, f := c.static(t.T, x.Sel.Name, call)
 		if f == present {
 			c.useMember(x.Sel, &m)
@@ -959,7 +973,10 @@ func (c *checker) index(x *syntax.Index) Type {
 				c.expr(a, nil)
 				c.mute--
 			}
-			return t // x.f[T]() of a generic type has nothing to choose
+			if o == nil || o.Kind == FnObj {
+				return nil
+			}
+			return t // of a variable, or the parameters are those of the receiver
 		}
 		m := map[string]Type{}
 		for i, name := range o.TypeParams() {
@@ -1011,8 +1028,6 @@ func (c *checker) index(x *syntax.Index) Type {
 		}
 	case *Map:
 		key, elem = t.Key, t.Val
-	case *Fn: // cb[T](x), where cb is a GenericFn[T]
-		key, elem = nil, t
 	case *Pointer:
 		elem = t.Elem
 		if isRange {
@@ -1032,6 +1047,13 @@ func (c *checker) index(x *syntax.Index) Type {
 		case isNumber(t) || t == Bool:
 			c.errorf(x, "index", "`"+c.fmt(settle(xt))+"` cannot be indexed")
 		}
+	case *Fn: // of a variable: f[int]
+		for _, a := range x.Args {
+			c.mute++
+			c.expr(a, nil)
+			c.mute--
+		}
+		return t
 	case *Named:
 		key = nil
 		if m, ok := c.ownMethod(t, "[]"); ok {
@@ -1071,9 +1093,48 @@ func (c *checker) lastUse(x syntax.Expr) *Use {
 	return nil
 }
 
-// typeArg reads a type written between the brackets of an index.
+// typeArg reads a type written between the brackets of an index, where V also takes T{} for T.
 func (c *checker) typeArg(x syntax.Expr) Type {
+	if isEmpty(x) {
+		x = x.(*syntax.StructLit).Type
+	}
 	return c.typ(x)
+}
+
+// isEmpty reports whether x is T{}.
+func isEmpty(x syntax.Expr) bool {
+	l, ok := x.(*syntax.StructLit)
+	return ok && l.Type != nil && len(l.Fields) == 0
+}
+
+// ofTypeOf reports whether x is typeof(v).name, or a name after that.
+func ofTypeOf(x *syntax.Selector) bool {
+	for {
+		switch of := x.X.(type) {
+		case *syntax.Builtin:
+			return of.Kind == syntax.KwTypeOf
+		case *syntax.Selector:
+			x = of
+		default:
+			return false
+		}
+	}
+}
+
+// accessed is the type that .payload_type or .pointee_type of the type t stands for.
+func (c *checker) accessed(t Type, name string) (Type, bool) {
+	inner, wrapped := unwrap(t)
+	switch name {
+	case "payload_type":
+		if wrapped {
+			return inner, true
+		}
+	case "pointee_type":
+		if p, ok := c.under(inner).(*Pointer); ok {
+			return p.Elem, true
+		}
+	}
+	return nil, false
 }
 
 func (c *checker) postfix(x *syntax.Postfix) Type {
@@ -1148,6 +1209,11 @@ func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
 	}
 	if !ends && known(inner) && !isVoid(inner) && !c.isVoidish(x.X) && bt == Void {
 		c.errorf(x.Body, "or-value", "this `or` block must end with a value of type `"+c.fmt(settle(inner))+"`, or leave with `return`, `continue`, `break` or `panic()`")
+	}
+	if ix, ok := x.X.(*syntax.Index); ok && bt == None && isOption(t) {
+		if _, isMap := c.base(c.typeQuietly(ix.X)).(*Map); isMap {
+			return t // what the map holds is an option already
+		}
 	}
 	if !ends && inner != nil && inner != Void && bt != nil && len(x.Body.Stmts) > 0 {
 		last := x.Body.Stmts[len(x.Body.Stmts)-1]
@@ -1227,7 +1293,7 @@ func (c *checker) inlineOf(x *syntax.StructLit) Type {
 	}
 	o, ok := c.w.inlines.Load(x)
 	if !ok {
-		n := &Object{Kind: StructObj, Name: inlineStruct, Pkg: c.pkg, Unit: c.unit, Span: syntax.Span{P: x.P, E: x.P + int32(len(inlineStruct))}, Node: x}
+		n := &Object{Kind: StructObj, Name: inlineStruct, Pkg: c.pkg, Unit: c.unit, Span: x.Type.(*syntax.StructType).Span, Node: x}
 		n.near = append(slices.Clip(c.near), n)
 		in := &typeInfo{}
 		for i, f := range x.Fields {
@@ -1746,19 +1812,17 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 				return n
 			}
 		}
-		if c.isReference(x.X) {
-			return t
-		}
 		return nil
-	case syntax.Power: // **x
-		p, _ := c.under(c.value(x.X, nil)).(*Pointer)
-		if p != nil {
-			p, _ = c.under(p.Elem).(*Pointer)
+	case syntax.Power: // **p
+		t := c.value(x.X, nil)
+		for range 2 {
+			p, ok := c.under(t).(*Pointer)
+			if !ok {
+				return nil
+			}
+			t = p.Elem
 		}
-		if p == nil {
-			return nil
-		}
-		return p.Elem
+		return t
 	case syntax.Not:
 		t := c.value(x.X, Bool)
 		if b, ok := c.under(t).(*Basic); ok && b != Bool && b != Nil {
@@ -2009,6 +2073,8 @@ func (c *checker) promote(x *syntax.Binary, a, b Type) Type {
 		return Int
 	case pb && !pa && x.Op == syntax.Plus && isNumber(ua):
 		return b
+	case a == IntLit && isParam(b): // 1 / x
+		return b
 	case pa || identical(a, b) || a == String:
 		return a
 	case b == String:
@@ -2054,6 +2120,8 @@ func unsignedOf(t Type) Type {
 	return t
 }
 
+func isParam(t Type) bool { _, ok := t.(*TypeParam); return ok }
+
 func isAddress(t Type) bool {
 	_, ok := t.(*Pointer)
 	return ok || t == Voidptr || t == Byteptr || t == Charptr
@@ -2064,6 +2132,10 @@ func isAddress(t Type) bool {
 // if lit is not a constant that does so.
 func (c *checker) adopt(lit syntax.Expr, t, other, under Type) Type {
 	if t != IntLit && t != Int || other == IntLit || under == Int {
+		return nil
+	}
+	switch bare(lit).(type) {
+	case *syntax.If, *syntax.Match: // their value is an int
 		return nil
 	}
 	n, known := c.constInt(lit)

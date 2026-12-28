@@ -382,11 +382,12 @@ func (o *Object) union() bool {
 	if o == nil || !o.inline() {
 		return false
 	}
-	switch d := o.Node.(type) {
+	switch n := o.Node.(type) {
 	case *syntax.StructDecl:
-		return d.Union
-	case *syntax.StructLit: // union { a: 1 }
-		return strings.HasPrefix(o.Unit.File.Src[d.Pos():], "union")
+		return n.Union
+	case *syntax.StructLit:
+		t, ok := n.Type.(*syntax.StructType)
+		return ok && t.Union
 	}
 	return false
 }
@@ -492,6 +493,15 @@ func (e *env) typeName(id *syntax.Ident, args []Type) Type {
 func (e *env) typeSelector(x *syntax.Selector, args []Type) Type {
 	id, ok := x.X.(*syntax.Ident)
 	if !ok || x.Sel.Name == "" {
+		if e.c != nil && ofTypeOf(x) {
+			e.c.mute++
+			t := e.c.expr(x, nil)
+			e.c.mute--
+			if v, ok := t.(*typeValue); ok {
+				return v.T
+			}
+			return nil
+		}
 		e.variant(x)
 		return nil
 	}
@@ -704,8 +714,8 @@ func (e *env) macros(x syntax.Expr) bool {
 			_, field := x.X.(*syntax.Selector)
 			return field && e.macros(x.X)
 		}
-		name := x.Sel.Name
-		return id.Name == "C" && name != "" && e.lookupC(name) == nil && e.w.reach(e.pkg).whole && !e.w.elsewhere(e.pkg, name)
+		name := x.Sel.Name // in lower case it is a variable, which can be of any type
+		return id.Name == "C" && name != strings.ToLower(name) && e.lookupC(name) == nil && e.w.reach(e.pkg).whole && !e.w.elsewhere(e.pkg, name)
 	}
 	return false
 }

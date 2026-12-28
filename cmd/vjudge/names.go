@@ -28,21 +28,18 @@ func init() {
 		if err != nil {
 			return err
 		}
-		known, err := declarations()
-		if err != nil {
-			return err
-		}
 		flags, err := flagsOf()
 		if err != nil {
 			return err
 		}
-		var kinds sync.Map
+		known := declarations(c)
 		ex := &examples{of: map[string][]string{}}
 		s := cache.New(project.Detect("", c.root))
 		c.each(func(path string) {
-			n := &namesOf{c: c, r: r, s: s, path: path, f: s.File(path), basic: sema.BasicNames(), known: known, kinds: &kinds, examples: ex}
-			n.apart = others(flags[c.rel(path)], s.Config.Target.For(filepath.Base(path)))
-			n.judge(all[c.rel(path)])
+			n := &namesOf{c: c, r: r, s: s, path: path, rel: c.rel(path), f: s.File(path), basic: sema.BasicNames(), known: known, examples: ex}
+			n.apart = others(flags[n.rel], s.Config.Target.For(filepath.Base(path)))
+			n.list = all[n.rel]
+			n.judge()
 		})
 		return ex.write(os.Getenv("EXAMPLES"))
 	}
@@ -53,11 +50,16 @@ type namesOf struct {
 	r     *report
 	s     *cache.Snapshot
 	path  string
+	rel   string // the path from the root of V
 	f     *cache.File
+	list  []answer
+	asked map[int]int // which of them is of each place
 	basic []string
-	apart string            // the flags that V had and vlupus does not know of
-	known map[string][]spot // where V says that each name is declared
-	kinds *sync.Map         // what those places declare
+	quiet string                // why V says nothing, when it does not
+	apart string                // the flags that V had and vlupus does not know of
+	known map[string][]declared // what all the files declare for others
+	own   map[string][]declared // and this one, with its locals
+	deep  int                   // how many types depend on the one that is looked for
 	*examples
 }
 
@@ -93,31 +95,39 @@ type spot struct {
 	off  int
 }
 
-func (n *namesOf) judge(list []answer) {
-	n.f.Unit().File.Fill()
-	tokens := ide.Tokens(n.s, n.path)
-	if list == nil {
-		n.r.skip("in a file that V does not check", len(tokens))
-		return
+func (n *namesOf) judge() {
+	n.own = declaredIn(n.f.Unit().File, n.rel)
+	n.asked = map[int]int{}
+	for i, a := range n.list {
+		n.asked[a.off] = i
 	}
-	asked := map[int]int{}
-	for i, a := range list {
-		asked[a.off] = i
+	if n.quiet = "V is silent"; n.list == nil {
+		n.quiet = "V does not check the file"
 	}
-	module := map[int]bool{}
-	for _, t := range tokens {
-		module[t.Span.Pos()] = t.Type == 0
-		if _, ok := asked[t.Span.Pos()]; !ok {
-			n.r.skip("not a name for V: "+n.around(t.Span.Pos()), 1)
+	add := func(sp syntax.Span) { // a name that V was not asked about
+		if _, ok := n.asked[sp.Pos()]; !ok {
+			n.asked[sp.Pos()] = len(n.list)
+			n.list = append(n.list, answer{off: sp.Pos(), name: sp.Text(n.f.Text())})
 		}
 	}
-	for i, a := range list {
+	tokens, _, _ := syntax.Tokens(n.f.Text(), 0, len(n.f.Text()))
+	for _, t := range tokens {
+		if t.Kind == syntax.Name {
+			add(syntax.Span{P: t.Pos, E: t.End})
+		}
+	}
+	module := map[int]bool{}
+	for _, t := range ide.Tokens(n.s, n.path) {
+		module[t.Span.Pos()] = t.Type == 0
+		add(t.Span)
+	}
+	for _, a := range n.list {
 		all, v := n.ours(a.off), spot{a.def, a.at}
 		ours := all[0]
 		if slices.Contains(all, v) { // a branch for several types has several
 			ours = v
 		}
-		if ours != v && v.path == n.c.rel(n.path) && strings.HasSuffix(n.f.Text()[:a.off], ".") && n.declared(v).kind == "local" {
+		if ours != v && v.path == n.rel && strings.HasSuffix(n.f.Text()[:a.off], ".") && n.declared(v, a.name).kind == "local" {
 			v = spot{} // no name after a dot is a local: V says nothing about it
 		}
 		why := n.better(a.off, a.name, ours, v)
@@ -138,28 +148,22 @@ func (n *namesOf) judge(list []answer) {
 			n.r.ok("definitions as in V", 1)
 		case ours == v && slices.Contains(n.basic, a.name):
 			n.r.ok("types of the language, which have no declaration", 1)
-		case v == spot{n.c.rel(n.path), a.off} && ours.path == "" && slices.Contains(n.basic, a.name):
+		case v == spot{n.rel, a.off} && ours.path == "" && slices.Contains(n.basic, a.name):
 			n.r.ok("types of the language, which have no declaration", 1)
 		case why != "":
 			n.r.ok(why, 1)
-		case ours == v:
-			n.skip("neither knows: "+n.around(a.off), a)
-		case v.path == "" && module[a.off]:
+		case v.path == "" && ours.path != "" && module[a.off]:
 			if n.isModule(a.name, ours.path) {
-				n.r.ok("V is silent: modules that lead to their folder", 1)
+				n.r.ok(n.quiet+": modules that lead to their folder", 1)
 			} else if n.missing(a.name) {
 				n.skip("modules that are not in V", a)
 			} else {
 				bad("not that module")
 			}
-		case v.path == "" && !n.names(ours, a.name) && !magic[a.name]:
+		case v.path == "" && ours.path != "" && !n.names(ours, a.name) && !magic[a.name]:
 			bad("leads to another name")
 		case v.path == "":
-			if ok, why := n.alone(list, i, ours); ok {
-				n.r.ok("V is silent: "+why, 1)
-			} else {
-				n.skip("V is silent and "+why, a)
-			}
+			n.silent(a, ours, bad)
 		case module[a.off] && filepath.Dir(ours.path) == filepath.Dir(v.path):
 			n.r.ok("modules: V leads to the member that follows, which is there", 1)
 		case ours.path == v.path && strings.HasSuffix(n.text(v)[:max(0, ours.off-v.off)], "."):
@@ -170,7 +174,7 @@ func (n *namesOf) judge(list []answer) {
 			n.r.ok("definitions: V leads into the value of what has that name", 1)
 		case n.names(ours, a.name) && !n.names(v, a.name):
 			bad("V leads to another name")
-		case v == spot{n.c.rel(n.path), a.off}:
+		case v == spot{n.rel, a.off}:
 			bad("V leads to the name itself")
 		default:
 			bad("another")

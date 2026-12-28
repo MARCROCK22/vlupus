@@ -358,8 +358,8 @@ func subst(t Type, m map[string]Type) Type {
 		return &Pointer{subst(t.Elem, m)}
 	case *Option:
 		elem := subst(t.Elem, m)
-		if o, ok := elem.(*Option); ok { // there is no ??T
-			return o
+		if isOption(elem) { // ?T for the T ?int
+			return elem
 		}
 		return &Option{elem}
 	case *Result:
