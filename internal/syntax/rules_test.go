@@ -247,7 +247,7 @@ func TestTaken(t *testing.T) {
 		in("a := unsafe { Bb{&c, sizeof( (d)} }\nsql e {\nselect select count from Aa\n}"),
 		in("if $d('a', true{ ) {\nb()\n}\nc := sizeof(d || e == sizeof(string))"),
 		in("a := {\nif b == 1 {\nc = b\n}if\n, d := e {\ne = d\n}\n}\nsql f {\ndynamic update g set a where h == 1\n}!"),
-		in("if a { b() } )\nunsafe { c() } )\nd(e dump\n)(e.f)"),
+		in("assert a..] == b.c()\nif a { b() } )\nunsafe { c() } )\nd(e dump\n)(e.f)"),
 		in("a := &u8(unsafe { nil }volatile\n) b := 0\nmut c := Dd(map[string]fn (&Ee, Dd[ )]&Ee{})"),
 		"$if a {\n\tfn b(c int) int {\n\t\treturn match c {\n\t\t\t.d { 1 }\n\t\t\t.e { 71 \n\t\t\telse { 5 }\n\t\t}\n\t}\n\n\tpub fn f() string {\n\t\treturn ''\n\t}\n}\n",
 		"const a = 4096 *\n",

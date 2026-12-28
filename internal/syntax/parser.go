@@ -2440,7 +2440,7 @@ func (p *parser) anyStmt() Stmt {
 			a.Msg = p.expr(precLowest)
 		} else {
 			switch p.k() {
-			case Semi, RBrace, EOF, KwReturn, KwBreak, KwContinue:
+			case Semi, RBrace, EOF, KwReturn, KwBreak, KwContinue, DotDot:
 			default:
 				p.ended(let, "`,`")
 			}
