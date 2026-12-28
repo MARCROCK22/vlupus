@@ -218,6 +218,10 @@ func (t *typesOf) verdict(a answer, u *sema.Use, h *ide.Info, kind, ours, v stri
 	switch {
 	case kind == "module":
 		return verdict{state: unsure, what: "a module, for which V answers about the member that follows"}
+	case kind == "type" && t.beforeVariant(a):
+		return verdict{state: unsure, what: "a type, for which V answers about the variant that follows"}
+	case kind == "method of the language" && strings.HasSuffix(v, "."+a.name):
+		return verdict{state: unsure, what: "a function of an enum, which V names without its type"}
 	case ours == "" && t.apart != "":
 		return verdict{state: unsure, what: "a name of the files for `" + t.apart + "`"}
 	case ours == "":
@@ -228,6 +232,11 @@ func (t *typesOf) verdict(a answer, u *sema.Use, h *ide.Info, kind, ours, v stri
 		return verdict{wrong, what + kindOf(a.name, v) + " in " + t.around(a.off), a.name + ": V says " + v}
 	}
 	return t.compare(a, u, h, kind, ours, v)
+}
+
+func (t *typesOf) beforeVariant(a answer) bool {
+	u := t.in.UseAt(a.off + len(a.name) + 1)
+	return u != nil && u.Obj != nil && u.Obj.Kind == sema.VariantObj
 }
 
 func (t *typesOf) compare(a answer, u *sema.Use, h *ide.Info, kind, ours, v string) verdict {
@@ -319,7 +328,7 @@ func value(text string) string {
 var (
 	variant   = regexp.MustCompile(`(?:\w+\.)*\w+@variant@(\w+)`)
 	payload   = regexp.MustCompile(`\([^)]*\)|\[[^\]]*\]`)
-	loose     = regexp.MustCompile(`(^|[^\w])\[([^\[\]]*[^\d\[\]][^\[\]]*)\]|\bunknown\b|\b[A-Z]\b`)
+	loose     = regexp.MustCompile(`\B\[([^\[\]]*[^\d\[\]][^\[\]]*)\]|\bunknown\b|\b[A-Z]\b`)
 	constName = regexp.MustCompile(`\b(?:\w+\.)*([a-zA-Z_]\w*)`)
 	letter    = regexp.MustCompile(`\b[A-Z]\b`)
 )
@@ -343,8 +352,8 @@ func (t *typesOf) matches(ours, v string) (why string, ok bool) {
 	at := 0
 	for _, m := range places {
 		from, to := m[0], m[1]
-		if m[4] >= 0 { // a length
-			from, to = m[4], m[5]
+		if m[2] >= 0 { // a length
+			from, to = m[2], m[3]
 		}
 		b.WriteString(regexp.QuoteMeta(v[at:from]))
 		b.WriteString("(.+)")
@@ -359,8 +368,8 @@ func (t *typesOf) matches(ours, v string) (why string, ok bool) {
 	for i, m := range places {
 		is := got[i+1]
 		switch what := v[m[0]:m[1]]; {
-		case m[4] >= 0:
-			length := v[m[4]:m[5]]
+		case m[2] >= 0:
+			length := v[m[2]:m[3]]
 			n, err := strconv.ParseInt(is, 10, 64)
 			if err != nil && is != length {
 				return "", false
@@ -528,7 +537,7 @@ func (t *typesOf) words(off int, u *sema.Use, h *ide.Info) (kind, text string) {
 }
 
 var (
-	numbered   = regexp.MustCompile(`\((-?\d+)\)$`)
+	numbered   = regexp.MustCompile(` \((-?\d+)\)$`)
 	overMemory = regexp.MustCompile(`(?:^| |&)(?:array|map)$`)
 )
 
@@ -653,7 +662,9 @@ var (
 	longModule = regexp.MustCompile(`(?:\w+\.)+(\w+\.@?\w)`)
 	oldPointer = regexp.MustCompile(`\b(byteptr|charptr)\b`)
 	mutable    = regexp.MustCompile(`([(,] ?)mut (\??)&?`)
-	anonymous  = regexp.MustCompile(`(?:\w+\.)?AnonStruct__\w+`)
+	anonStruct = regexp.MustCompile(`(?:\w+\.)?AnonStruct__\w+`)
+	anonUnion  = regexp.MustCompile(`(?:\w+\.)?AnonUnion__\w+`)
+	ofFunction = regexp.MustCompile(`@local@\w+`) // the function that declares a type
 	// V writes `m shared T` in one place and `shared m T` in others.
 	sharedParam = regexp.MustCompile(`\b(\w+) shared `)
 	variadic    = regexp.MustCompile(`^(\w+ )\.\.\.`)
@@ -673,7 +684,9 @@ func (t *typesOf) sameWords(text string, modules ...string) string {
 	text = oldPointer.ReplaceAllStringFunc(text, func(s string) string {
 		return map[string]string{"byteptr": "&u8", "charptr": "&char"}[s]
 	})
-	text = anonymous.ReplaceAllString(text, "struct")
+	text = anonStruct.ReplaceAllString(text, "struct")
+	text = anonUnion.ReplaceAllString(text, "union")
+	text = ofFunction.ReplaceAllString(text, "")
 	text = variadic.ReplaceAllString(text, "$1[]") // what the function has is a list
 	text = mutable.ReplaceAllString(text, "${1}mut $2")
 	depth := 1

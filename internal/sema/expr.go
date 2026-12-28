@@ -1160,6 +1160,7 @@ func (c *checker) fieldValues(x *syntax.StructLit, t Type) Type {
 				continue
 			}
 			c.value(f.X, u)
+			t = counted(t, f.X)
 		}
 		return t
 	case *Map:
@@ -1198,6 +1199,20 @@ func (c *checker) fieldValues(x *syntax.StructLit, t Type) Type {
 		c.value(f.X, nil)
 	}
 	return t
+}
+
+// counted gives [..]T the length of the list that x is.
+func counted(t Type, x syntax.Expr) Type {
+	f, isFixed := t.(*Fixed)
+	l, isList := x.(*syntax.ArrayLit)
+	if !isFixed || !isList || len(l.Elems) == 0 {
+		return t
+	}
+	n := f.Len
+	if n < 0 {
+		n = int64(len(l.Elems))
+	}
+	return &Fixed{counted(f.Elem, l.Elems[0]), n}
 }
 
 // structFields learns the arguments of a generic struct in infer, unless it is nil.
