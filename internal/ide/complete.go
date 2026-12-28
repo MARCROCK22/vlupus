@@ -81,6 +81,8 @@ type completer struct {
 	loose      []loose
 	bare       bool
 	hope       hope
+	late       []syntax.Span // where the variables are that get their value from the place
+	infers     bool          // V finds out types from the options that are being written
 	// dormant tells what there is for code of another platform or flag than the ones here. It is
 	// nil in any other code.
 	dormant func(*sema.Object) bool
@@ -1169,6 +1171,7 @@ func (c *completer) literalField(start int) bool {
 			if ci == nil || ci.Call != n {
 				return false
 			}
+			c.infers = generic(c.in.World, ci.Obj)
 			pos := c.before(n.Args, start)
 			t := c.in.World.OptionsOf(c.in.Pkg, ci.Fn, pos)
 			o := c.in.World.DeclOf(c.in.Pkg, t)
@@ -1277,13 +1280,17 @@ func (c *completer) give(it *Item, name string, t sema.Type, colon bool) []Edit 
 	if it.Insert = name; colon {
 		return nil
 	}
-	d, p := &draft{}, c.pen(c.off)
-	if d.add(name + ": "); p.value(d, t) {
-		d.into(it)
-		return p.edits()
-	}
 	it.Insert += ": "
-	return nil
+	d, p := &draft{}, c.pen(c.off)
+	d.add(it.Insert)
+	if !p.value(d, t) {
+		return nil
+	}
+	if value := d.plain.String()[len(it.Insert):]; c.infers && (value == "[]" || value == "{}") {
+		return nil
+	}
+	d.into(it)
+	return p.edits()
 }
 
 var (
@@ -1308,14 +1315,17 @@ func (c *completer) reserved(o *sema.Object) bool {
 
 // locals offers the names that are declared around the place.
 func (c *completer) locals(types bool) {
-	late := c.defining()
+	late := append(c.late, defining(c.path, c.off, 0)...)
 	around := func(at int) {
 		if sc := c.in.ScopeAt(at); sc != nil {
 			sc.Visible(at, func(o *sema.Object, t sema.Type) bool {
 				if slices.ContainsFunc(late, func(s syntax.Span) bool { return s.P <= o.Span.P && o.Span.P < s.E }) {
 					return false
 				}
-				if !types && c.hope.fits(c, o, t) {
+				if c.hope.typ != nil {
+					c.hope.hidden = append(c.hope.hidden, o.Name)
+				}
+				if !types && c.localFits(o, t) {
 					c.local(o, t, ofLocal)
 				} else if !types || o.Kind.IsType() || c.looping(o) {
 					c.local(o, t, 0)
@@ -1343,9 +1353,10 @@ func (c *completer) looping(o *sema.Object) bool {
 	})
 }
 
-// defining returns where the variables are that are going to have the value that the place is in.
-func (c *completer) defining() (names []syntax.Span) {
-	for _, n := range c.path {
+// defining returns where the variables are that are going to have the value that off is in, which
+// path leads to. All is moved by some bytes.
+func defining(path []syntax.Node, off, by int) (names []syntax.Span) {
+	for _, n := range path {
 		var value syntax.Expr
 		switch n := n.(type) {
 		case *syntax.DefineStmt:
@@ -1355,12 +1366,12 @@ func (c *completer) defining() (names []syntax.Span) {
 		case *syntax.Guard:
 			value = n.X
 		case *syntax.ForIn:
-			if n.X != nil && c.off <= n.X.End() {
+			if n.X != nil && off <= n.X.End() {
 				value = n.X
 			}
 		}
 		if value != nil {
-			names = append(names, syntax.Span{P: int32(n.Pos()), E: int32(value.Pos())})
+			names = append(names, syntax.Span{P: int32(n.Pos() + by), E: int32(value.Pos() + by)})
 		}
 	}
 	return names

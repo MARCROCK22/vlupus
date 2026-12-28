@@ -95,7 +95,7 @@ func (p *pen) Module(t *sema.Named) string {
 			return name
 		}
 		if name == u.Module || slices.ContainsFunc(u.Imports, func(im sema.Import) bool { return im.Name == name }) ||
-			slices.ContainsFunc(p.imports, func(path string) bool { return path == name || strings.HasSuffix(path, "."+name) }) {
+			slices.ContainsFunc(p.imports, func(path string) bool { return path == name || strings.HasSuffix(path, "."+name) }) || variable(u.Whole().File.Src, name) {
 			break
 		}
 		p.imports = append(p.imports, m.Path)
@@ -103,6 +103,32 @@ func (p *pen) Module(t *sema.Named) string {
 	}
 	p.stuck = true
 	return name
+}
+
+// variable reports whether a function of src seems to have a variable or a parameter called name.
+// V does not take it next to a module with that name.
+func variable(src, name string) bool {
+	for at := 0; ; at += len(name) {
+		i := strings.Index(src[at:], name)
+		if i < 0 {
+			return false
+		}
+		at += i
+		before, after := src[strings.LastIndexByte(src[:at], '\n')+1:at], src[at+len(name):]
+		if before != "" && (isWord(before[len(before)-1]) || before[len(before)-1] == '.') || after != "" && isWord(after[0]) {
+			continue
+		}
+		before, after = strings.TrimSpace(before), strings.TrimLeft(after, " ")
+		if strings.HasPrefix(after, ":=") || before == "" && strings.HasPrefix(after, ",") {
+			return true
+		}
+		if after == "" || strings.HasPrefix(after, ".") || strings.HasPrefix(after, ":") {
+			continue
+		}
+		if before != "" && strings.ContainsRune("(,|[", rune(before[len(before)-1])) || strings.HasSuffix(before, "mut") || strings.HasSuffix(before, "for") {
+			return true
+		}
+	}
 }
 
 // own reports whether the file is part of m. A program or a test next to it may not be.

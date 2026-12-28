@@ -25,9 +25,15 @@ const (
 // hope is what is known of the value that is expected at a place.
 type hope struct {
 	typ       sema.Type // nil if it can be anything
+	exact     bool      // V converts nothing there: only what has that very type can come
+	short     bool      // V knows there which type [], {}, none and nil have
+	read      bool      // V reads through a reference there
+	copied    bool      // a list or a map that is somewhere else needs a clone
+	compared  bool      // with ==
 	asked     bool      // it is a condition
 	changed   bool      // the function changes it, so it needs a variable
 	others    []string  // what makes no sense there: x = x
+	hidden    []string  // the names of the locals, which hide those of the module
 	qualifier string    // what is written before the name: `mod.`
 }
 
@@ -51,13 +57,27 @@ func (c *completer) expecting() {
 			return
 		}
 		in, off, path = v.in, there, v.in.Unit.File.PathTo(there)
+		c.late = defining(path, off, c.off+1-off)
 	}
-	if c.hope.typ = in.Expected(off); c.hope.typ == nil {
-		return
+	if c.hope.typ = in.Expected(off); c.hope.typ != nil {
+		c.hope.around(in, path, off)
 	}
+}
+
+// around finds out what the code does with the value at off, which path leads to.
+func (h *hope) around(in *sema.Info, path []syntax.Node, off int) {
+	for _, n := range slices.Backward(path) {
+		if _, ok := n.(*syntax.Block); ok {
+			break
+		} else if _, ok := n.(*syntax.SelectBranch); ok { // what a channel gives
+			h.typ = nil
+			return
+		}
+	}
+	src := in.Unit.File.Src
 	other := func(x syntax.Expr) {
-		if x.End() < off {
-			c.hope.others = append(c.hope.others, in.Unit.File.Src[x.Pos():x.End()])
+		if x.End() < off || off < x.Pos() {
+			h.others = append(h.others, src[x.Pos():x.End()])
 		}
 	}
 	for i, n := range slices.Backward(path) {
@@ -65,23 +85,88 @@ func (c *completer) expecting() {
 		case *syntax.Ident, *syntax.Selector, *syntax.Paren:
 			continue
 		case *syntax.Arg:
-			c.hope.changed = n.Mut
+			h.changed = n.Mut
+			if call, ok := path[max(0, i-1)].(*syntax.Call); ok {
+				h.argument(in, call, n, off)
+			} else {
+				h.short = true
+			}
 		case *syntax.MutExpr:
-			c.hope.changed = true
+			h.changed, h.exact = true, true
 		case *syntax.Binary:
-			c.hope.asked = n.Op == syntax.AndAnd || n.Op == syntax.OrOr
 			other(n.X)
-		case *syntax.Unary:
-			c.hope.asked = n.Op == syntax.Not
-		case *syntax.If, *syntax.IfBranch, *syntax.For, *syntax.Assert:
-			c.hope.asked = i > 0
+			h.asked = n.Op == syntax.AndAnd || n.Op == syntax.OrOr
+			h.compared = n.Op == syntax.Eq || n.Op == syntax.Ne
+			h.exact = n.Op != syntax.Shl && n.Op != syntax.Arrow
 		case *syntax.AssignStmt:
 			for _, x := range n.Lhs {
 				other(x)
 			}
+			h.short, h.exact = n.Op == syntax.Assign, n.Op != syntax.Assign
+			switch in.World.Under(in.Pkg, h.typ).(type) {
+			case *sema.Array, *sema.Map:
+				h.copied = true
+			}
+		case *syntax.Return:
+			h.short = len(n.Results) == 1
+		case *syntax.Field, *syntax.ConstSpec, *syntax.GlobalSpec:
+			h.short = true
+		case *syntax.MatchBranch: // which value a constant has is not known here, and V wants each one once
+			if o := in.World.DeclOf(in.Pkg, h.typ); o == nil || o.Kind != sema.EnumObj {
+				h.typ = nil
+			} else if m, ok := path[max(0, i-1)].(*syntax.Match); ok {
+				for _, b := range m.Branches {
+					for _, x := range b.Conds {
+						other(x)
+					}
+				}
+			}
+			h.exact = true
+		case *syntax.Unary:
+			h.asked, h.exact = n.Op == syntax.Not, true
+		case *syntax.If, *syntax.IfBranch, *syntax.For, *syntax.Assert:
+			h.asked, h.exact = i > 0, true
+		default:
+			h.exact = true
 		}
 		return
 	}
+}
+
+// argument is around for an argument of a call.
+func (h *hope) argument(in *sema.Info, call *syntax.Call, arg *syntax.Arg, off int) {
+	w := in.World
+	ci := in.CallAt(off)
+	if ci == nil || ci.Call != call { // a cast, which is for what has another type
+		if o := w.DeclOf(in.Pkg, h.typ); o == nil || o.Kind != sema.SumObj && o.Kind != sema.InterfaceObj {
+			h.typ = nil
+		}
+		return
+	}
+	if m, ok := call.Fn.(*syntax.Selector); ok && h.typ == sema.Bool && (ci.Obj == nil || ci.Obj.Pkg == w.Builtin) {
+		switch m.Sel.Name {
+		case "sort", "sorted": // it has to compare a and b
+			h.typ = nil
+			return
+		case "filter", "any", "all", "count":
+			h.asked = true
+		}
+	}
+	if _, ok := w.Under(in.Pkg, h.typ).(*sema.Fn); ok && ci.Obj != nil && ci.Obj.Lang != "" {
+		h.typ = nil // C has other sizes for the numbers
+		return
+	}
+	open := generic(w, ci.Obj)
+	h.exact, h.short, h.read = open, !open, arg.Name == nil && !open
+}
+
+// generic reports whether V finds out from the arguments of the function o what it works with.
+func generic(w *sema.World, o *sema.Object) bool {
+	if o == nil {
+		return false
+	}
+	f := w.Signature(o)
+	return len(o.TypeParams()) > 0 || f != nil && slices.ContainsFunc(f.Params, func(p sema.Param) bool { return !sema.Known(p.Type) })
 }
 
 var (
@@ -99,7 +184,7 @@ func (c *completer) fitting() {
 	if next := c.src[c.off:]; !h.changed && (next == "" || !isWord(next[0]) && !strings.ContainsRune("({[.", rune(next[0]))) {
 		c.write(h.typ)
 	}
-	if h.qualifier != "" {
+	if h.qualifier != "" || h.changed {
 		return
 	}
 	want := h.typ
@@ -107,16 +192,33 @@ func (c *completer) fitting() {
 		want = r.Elem
 	}
 	key, ok := sema.KeyOf(want)
-	if name := sema.NameOf(want); ok && name != "" && !h.changed {
-		c.offer(c.having(c.in.Pkg, want, key, ""), ofName, func(o *sema.Object) bool { return !c.reserved(o) && (len(c.path) == 0 || o.Node != c.path[0]) })
-		if p := c.home(want); p != nil && !p.SameModule(c.in.Pkg) {
-			for _, im := range c.in.Unit.Imports {
-				if im.Name != "_" && c.in.World.Package(c.in.World.Resolve(c.in.Unit, im.Path)) == p {
-					c.offer(c.having(p, want, key, im.Name+"."), ofModule, public)
-				}
+	if !ok || sema.NameOf(want) == "" {
+		return
+	}
+	keep := func(o *sema.Object) bool { return !(h.copied && o.Kind == sema.ConstObj) }
+	c.offer(c.having(c.in.Pkg, want, key, ""), ofName, func(o *sema.Object) bool {
+		return keep(o) && !c.reserved(o) && !c.inside(o) && !slices.Contains(h.hidden, o.Name)
+	})
+	if p := c.home(want); p != nil && !p.SameModule(c.in.Pkg) {
+		for _, im := range c.in.Unit.Imports {
+			if im.Name != "_" && c.in.World.Package(c.in.World.Resolve(c.in.Unit, im.Path)) == p {
+				c.offer(c.having(p, want, key, im.Name+"."), ofModule, func(o *sema.Object) bool { return o.Pub && keep(o) })
 			}
 		}
 	}
+}
+
+// inside reports whether the place is in the declaration of o, a function or a constant.
+func (c *completer) inside(o *sema.Object) bool {
+	return slices.ContainsFunc(c.path, func(n syntax.Node) bool {
+		switch d := n.(type) {
+		case *syntax.FnDecl:
+			return d.Receiver == nil && d.Static == nil && d.Name != nil && d.Name.Name == o.Name
+		case *syntax.ConstSpec:
+			return d.Name.Name == o.Name
+		}
+		return false
+	})
 }
 
 // home returns the package that declares a type, nil if none does.
@@ -127,14 +229,37 @@ func (c *completer) home(t sema.Type) *sema.Package {
 	return nil
 }
 
-// fits reports whether the variable o, of type t, can be given at the place.
-func (h *hope) fits(c *completer, o *sema.Object, t sema.Type) bool {
-	return h.typ != nil && !o.Kind.IsType() && !slices.Contains(h.others, o.Name) && c.in.World.Fits(c.in.Pkg, h.typ, t)
+// takes reports whether what has type t can be given at the place.
+func (c *completer) takes(t sema.Type) bool {
+	w, h := c.in.World, &c.hope
+	if h.typ == nil || h.copied {
+		return false
+	}
+	if h.exact || h.changed {
+		return sema.Same(h.typ, t)
+	}
+	if p, ok := w.Under(c.in.Pkg, t).(*sema.Pointer); ok && h.read {
+		if _, number := w.Under(c.in.Pkg, p.Elem).(*sema.Basic); !number && w.Fits(c.in.Pkg, h.typ, p.Elem) {
+			return true
+		}
+	}
+	return w.Fits(c.in.Pkg, h.typ, t)
+}
+
+// localFits reports whether the variable o, of type t, can be given at the place.
+func (c *completer) localFits(o *sema.Object, t sema.Type) bool {
+	return c.hope.typ != nil && !o.Kind.IsType() && (o.Mut || !c.hope.changed) && !slices.Contains(c.hope.others, o.Name) && c.takes(t)
 }
 
 // fields offers those of the parameter o, of type t, that have the expected type.
 func (c *completer) fields(o *sema.Object, t sema.Type) {
-	if _, ok := c.in.World.Under(c.in.Pkg, sema.Strip(t)).(*sema.Named); !ok {
+	switch u := c.in.World.Under(c.in.Pkg, t).(type) {
+	case *sema.Named:
+	case *sema.Pointer:
+		if _, ok := c.in.World.Under(c.in.Pkg, u.Elem).(*sema.Named); !ok {
+			return
+		}
+	default:
 		return
 	}
 	for _, m := range c.in.World.Fields(c.in.Pkg, t) {
@@ -142,7 +267,7 @@ func (c *completer) fields(o *sema.Object, t sema.Type) {
 		if m.Obj == nil || m.Obj.Kind != sema.FieldObj || slices.Contains(c.hope.others, label) || !c.in.Unit.Sees(c.in.World, c.in.Pkg, t, m.Obj) {
 			continue
 		}
-		if score, ok := c.either(m.Name, label); ok && c.in.World.Fits(c.in.Pkg, c.hope.typ, m.Type) {
+		if score, ok := c.either(m.Name, label); ok && c.takes(m.Type) {
 			it := &Item{Label: label, Insert: o.Spelled() + "." + m.Obj.Spelled(), Kind: KindField, obj: m.Obj}
 			c.typed(it, m.Type)
 			if it.Snippet == "" {
@@ -185,20 +310,22 @@ func (c *completer) front() {
 	name := sema.NameOf(c.hope.typ)
 	for _, s := range slices.Clone(c.sources) {
 		c.offer(s.shelf, ofLocal, func(o *sema.Object) bool {
-			return o != nil && (s.keep == nil || s.keep(o)) && (o.Kind == sema.FieldObj || about(o, name)) && c.gives(o, c.hope.typ)
+			return o != nil && (s.keep == nil || s.keep(o)) && (o.Kind == sema.FieldObj || about(o, name)) && c.gives(o, c.takes)
 		}, s.edits...)
 	}
 }
 
-// gives reports whether o, which is not a type, has type t, or returns it.
-func (m maker) gives(o *sema.Object, t sema.Type) bool {
-	of := m.world.TypeOf(o)
+// gives reports whether o, which is not a type, has a type that fits, or returns it.
+func (m maker) gives(o *sema.Object, fits func(sema.Type) bool) bool {
 	switch o.Kind {
 	case sema.FnObj, sema.MethodObj:
-		f, ok := of.(*sema.Fn)
-		return ok && f != nil && m.world.Fits(m.from, t, f.Ret)
+		if len(o.TypeParams()) > 0 { // V may not find them out
+			return false
+		}
+		f, ok := m.world.TypeOf(o).(*sema.Fn)
+		return ok && f != nil && fits(f.Ret)
 	case sema.ConstObj, sema.GlobalObj, sema.FieldObj:
-		return m.world.Fits(m.from, t, of)
+		return fits(m.world.TypeOf(o))
 	}
 	return false
 }
@@ -220,10 +347,12 @@ func about(o *sema.Object, name string) bool {
 			return name != "string"
 		case *syntax.StructLit:
 			return in(x.Type)
+		case *syntax.If: // V does not know the type of a $if
+			return !x.Comptime
 		}
 		return x != nil
 	}
-	if o.Unit == nil {
+	if o.Unit == nil || o.Unsure {
 		return false
 	}
 	switch d := o.Node.(type) {
@@ -239,16 +368,19 @@ func about(o *sema.Object, name string) bool {
 
 // having returns the shelf of the constants of p that have type t, and of the functions that
 // return it, also those of the type itself. word is what a file writes before their names.
-func (m maker) having(p *sema.Package, t sema.Type, key, word string) *shelf {
+func (c *completer) having(p *sema.Package, t sema.Type, key, word string) *shelf {
 	type havingKey struct {
 		p               *sema.Package
 		from, typ, word string
+		exact           bool
 	}
-	return m.world.Keep(havingKey{p, m.from.Key, key, word}, func() any {
+	m, exact := c.maker, c.hope.exact
+	return m.world.Keep(havingKey{p, m.from.Key, key, word, exact}, func() any {
+		fits := func(x sema.Type) bool { return exact && sema.Same(t, x) || !exact && m.world.Fits(m.from, t, x) }
 		name := sema.NameOf(t)
 		var objs []*sema.Object
 		add := func(o *sema.Object) {
-			if about(o, name) && m.gives(o, t) {
+			if about(o, name) && m.gives(o, fits) {
 				objs = append(objs, o)
 			}
 		}
@@ -318,12 +450,20 @@ func text(s string) func(*pen, *draft) bool {
 
 // write offers what a value of type t looks like.
 func (c *completer) write(t sema.Type) {
-	w, pkg := c.in.World, c.in.Pkg
+	w, pkg, h := c.in.World, c.in.Pkg, &c.hope
+	empty := func(short string, u sema.Type) {
+		if h.short && short != "" {
+			c.form(KindVariable, short, short, c.fmt(u), toWrite, text(short[:1]+"¦"+short[1:]))
+		}
+		if !h.compared {
+			c.empty(u, toWrite)
+		}
+	}
 	switch u := w.Under(pkg, t).(type) {
 	case *sema.Result:
 		c.write(u.Elem)
 	case *sema.Option:
-		if c.hope.qualifier == "" {
+		if t == sema.Type(u) && (h.short || h.compared) && h.qualifier == "" {
 			c.offer(absent, toLack, nil)
 		}
 		if _, alias := u.Elem.(*sema.Named); alias { // as in pen.value
@@ -331,27 +471,32 @@ func (c *completer) write(t sema.Type) {
 				return
 			}
 		}
-		c.write(u.Elem)
+		if !h.exact {
+			c.write(u.Elem)
+		}
 	case *sema.Basic:
-		if u == sema.Bool && !c.hope.asked && c.hope.qualifier == "" {
+		if u == sema.Bool && !h.asked && !h.compared && h.qualifier == "" {
 			c.offer(truth, toWrite, nil)
 		}
 	case *sema.Pointer:
-		if c.literal(u.Elem, "&", toWrite); !c.hope.asked {
+		if _, ok := w.Under(pkg, u.Elem).(*sema.Named); ok {
+			c.literal(u.Elem, "&", toWrite)
+		}
+		if h.short || h.compared {
 			c.form(KindKeyword, null, "nil", c.fmt(t), toWrite, func(_ *pen, d *draft) bool { d.add(null); return true })
 		}
 	case *sema.Array:
-		c.form(KindVariable, "[]", "[]", c.fmt(u), toWrite, text("[¦]"))
-		c.empty(u, toWrite)
+		empty("[]", u)
 	case *sema.Map:
-		c.form(KindVariable, "{}", "{}", c.fmt(u), toWrite, text("{¦}"))
-		c.empty(u, toWrite)
+		empty("{}", u)
 	case *sema.Fixed:
-		c.empty(t, toWrite)
+		empty("", t)
 	case *sema.Chan, *sema.TypeParam:
-		c.empty(u, toWrite)
+		empty("", u)
 	case *sema.Fn:
-		c.form(KindFunction, "fn {}", "fn", c.fmt(u), toWrite, func(p *pen, d *draft) bool { return p.function(d, u) })
+		if !h.exact {
+			c.form(KindFunction, "fn {}", "fn", c.fmt(u), toWrite, func(p *pen, d *draft) bool { return p.function(d, u) })
+		}
 	case *sema.Named:
 		o := w.DeclOf(pkg, u)
 		if o == nil {
@@ -361,15 +506,19 @@ func (c *completer) write(t sema.Type) {
 		case sema.StructObj:
 			c.literal(t, "", toWrite)
 		case sema.EnumObj:
-			if c.hope.qualifier == "" {
-				c.offer(c.short(o), toWrite, nil)
+			if h.qualifier == "" {
+				c.offer(c.short(o), toWrite, func(v *sema.Object) bool {
+					return !slices.ContainsFunc(h.others, func(x string) bool { return x == "."+v.Spelled() || x == o.Name+"."+v.Spelled() })
+				})
 			}
-		case sema.SumObj:
-			c.holding(w.Variants(o))
-		case sema.InterfaceObj:
-			if o.Name == "IError" && o.Pkg == w.Builtin {
+		case sema.SumObj, sema.InterfaceObj:
+			switch {
+			case h.exact:
+			case o.Kind == sema.SumObj:
+				c.holding(w.Variants(o))
+			case o.Name == "IError" && o.Pkg == w.Builtin:
 				c.form(KindFunction, "error('')", "error", "IError", toWrite, text("error('¦')"))
-			} else {
+			default:
 				c.holding(c.implementers(o))
 			}
 		}
@@ -400,7 +549,7 @@ func (c *completer) holding(types []sema.Type) {
 // literal offers one of the struct t, with something before it.
 func (c *completer) literal(t sema.Type, before string, rank int) {
 	name := sema.NameOf(t)
-	if _, ok := c.either(name, name); !ok && c.hope.qualifier != "" { // it takes longer to know more
+	if _, ok := c.either(name, name); !ok && c.hope.qualifier != "" || c.hope.compared { // it takes longer to know more
 		return
 	}
 	if o := c.in.World.DeclOf(c.in.Pkg, c.in.World.Under(c.in.Pkg, t)); o == nil || o.Kind != sema.StructObj {
@@ -495,6 +644,7 @@ func (p *pen) function(d *draft, f *sema.Fn) bool {
 	if ret == nil {
 		return false
 	}
+	fails := false
 	if ret != sema.Void {
 		typ := p.typ(ret)
 		if typ == "" {
@@ -502,7 +652,7 @@ func (p *pen) function(d *draft, f *sema.Fn) bool {
 		}
 		d.add(typ + " ")
 		if r, ok := ret.(*sema.Result); ok {
-			ret = r.Elem
+			ret, fails = r.Elem, true
 		}
 	}
 	if o, ok := ret.(*sema.Option); ok && o.Elem == sema.Void {
@@ -517,6 +667,14 @@ func (p *pen) function(d *draft, f *sema.Fn) bool {
 	values := []sema.Type{ret}
 	if t, ok := ret.(*sema.Tuple); ok {
 		values = t.Elems
+	}
+	if slices.ContainsFunc(values, func(t sema.Type) bool { return p.zero(t, 0) == null }) { // V does not return it as an interface
+		if fails {
+			d.add("{ return error('")
+			d.stop("")
+			d.add("') }")
+		}
+		return fails
 	}
 	d.add("{ return ")
 	for i, t := range values {

@@ -84,6 +84,14 @@ fn build(n int) things.Opts {
 
 fn paint(c things.Color, o things.Opts) {}
 
+fn point(o things.Opts, n int) {}
+
+fn generic[T](one T, list []T, other []string, maybe ?int) {}
+
+fn of_any[T]() things.Opts {
+	return things.Opts{}
+}
+
 `
 	for _, c := range []struct{ code, want string }{
 		{"fn f(o things.Opts, n int) {\n\t_ := Many{opts: ¦}\n}", "things.Opts{}, o, build, usual, things.default_opts, things.Opts.new"},
@@ -110,7 +118,7 @@ fn paint(c things.Color, o things.Opts) {}
 		{"fn f(o things.Opts) {\n\tpaint(.red, ¦)\n}", "things.Opts{}, o, build, usual, things.default_opts, things.Opts.new"},
 		{"fn f(o things.Opts) {\n\tpaint(.red, mut ¦)\n}", "o"},
 		{"fn f(o things.Opts, mut m Many) {\n\tm.color = ¦\n}", ".green, .red"},
-		{"fn f(o things.Opts, mut m Many) {\n\tmut p := o\n\tp = ¦\n}", "things.Opts{}, o, m.opts, m.ref, build, usual, things.default_opts, things.Opts.new"},
+		{"fn f(o things.Opts, mut m Many) {\n\tmut p := o\n\tp = ¦\n}", "things.Opts{}, o, m.opts, build, usual, things.default_opts, things.Opts.new"},
 		{"fn f(o things.Opts, mut l []things.Opts) {\n\tl << ¦\n}", "things.Opts{}, o, build, usual, things.default_opts, things.Opts.new"},
 		{"fn f(o things.Color, c chan things.Color) {\n\tc <- ¦\n}", ".green, .red, o"},
 		{"fn f(a things.Color, b things.Color) {\n\tif a == ¦ {}\n}", ".green, .red, b"},
@@ -122,6 +130,28 @@ fn paint(c things.Color, o things.Opts) {}
 		{"fn f() {\n\tn := 1\n\t¦\n}", ""},
 		{"fn f() {\n\tn := ¦\n}", ""},
 		{"fn f(o things.Opts) {\n\t_ := Many{opts: ¦{}}\n}", ""},
+
+		// Where V is strict.
+		{"fn f(o &things.Opts) {\n\tpoint(¦, 1)\n}", "things.Opts{}, o, build, usual, things.default_opts, things.Opts.new"},
+		{"fn f(o &things.Opts, a things.Opts) {\n\tmut p := a\n\tp = ¦\n}", "things.Opts{}, a, build, usual, things.default_opts, things.Opts.new"},
+		{"fn f(o &int, n int, k int) {\n\tif n == ¦ {}\n}", "k"},
+		{"fn f(o things.Opts, mut p things.Opts) {\n\tpaint(.red, mut ¦)\n}", "p"},
+		{"fn f(o ?things.Color, c things.Color) {\n\tif o == ¦ {}\n}", "none"},
+		{"fn f(o &things.Opts) {\n\tif o == ¦ {}\n}", "unsafe { nil }"},
+		{"fn f(s Square, e Either) {\n\t_ := [e, ¦]\n}", "e"},
+		{"fn f(s Square, e Either) {\n\tif e == ¦ {}\n}", ""},
+		{"fn f(mut m Many, l []things.Opts) {\n\tm.list = ¦\n}", "[], []things.Opts{}"},
+		{"fn f() (int, []string) {\n\treturn 0, ¦\n}", "[]string{}"},
+		{"fn f(l []things.Opts) {\n\tl.sorted(¦)\n}", ""},
+		{"fn f(l []things.Opts, on bool) {\n\tl.filter(¦)\n}", "on"},
+		{"fn f(l []things.Opts, s []string) {\n\tgeneric(o, l, ¦)\n}", "[]string{}, s"},
+		{"fn f(l []things.Opts, s []string) {\n\tgeneric(o, l, s, ¦)\n}", ""},
+		{"fn f(n int, k int) {\n\t_ := int(¦)\n}", ""},
+		{"fn f(s Square, k int) {\n\t_ := Either(¦)\n}", "Square{}, []int{}, s"},
+		{"fn f(n int, k int) {\n\tm := n + ¦\n}", "k"},
+		{"fn f(c things.Color) {\n\tmatch c {\n\t\t.red {}\n\t\t¦ {}\n\t}\n}", ".green"},
+		{"fn f(c chan int, n int) {\n\tmut a := 1\n\tselect {\n\t\ta = ¦ {}\n\t}\n}", ""},
+		{"fn f(usual int) {\n\tpaint(.red, ¦)\n}", "things.Opts{}, build, things.default_opts, things.Opts.new"},
 	} {
 		if got := expected(t, head, c.code, things); got != c.want {
 			t.Errorf("%s\noffers %s\nwant   %s", c.code, got, c.want)
@@ -137,9 +167,11 @@ func TestExpectedText(t *testing.T) {
 		"fn (Context, int, int, string) ?":     "fn (ctx Context, n int, n2 int, s string) ? { $1 }$0",
 		"fn (HTTPRequest, things.Opts) string": "fn (http_request HTTPRequest, opts things.Opts) string { return ${1:''} }$0",
 		"fn () (int, ?bool)":                   "fn () (int, ?bool) { return ${1:0}, ${2:none} }$0",
+		"fn () !Shape":                         "fn () !Shape { return error('$1') }$0",
+		"fn () Shape":                          "nothing",
 		"fn () !things.Opts":                   "fn () !things.Opts { return ${1:things.Opts{\\}} }$0",
 	} {
-		archive := "-- v.mod --\nModule {}\n-- main.v --\nmodule main\n\nimport things\n\nstruct Context {}\n\nstruct HTTPRequest {}\n\nstruct S {\n\tx " + typ + " = unsafe { nil }\n}\n\nfn f() {\n\t_ := S{x: ¦}\n}\n" + things
+		archive := "-- v.mod --\nModule {}\n-- main.v --\nmodule main\n\nimport things\n\nstruct Context {}\n\nstruct HTTPRequest {}\n\ninterface Shape {\n\tarea() int\n}\n\nstruct S {\n\tx " + typ + " = unsafe { nil }\n}\n\nfn f() {\n\t_ := S{x: ¦}\n}\n" + things
 		if got, _, _ := accept(t, archive, "fn {}"); got != want {
 			t.Errorf("for %s it writes %q, want %q", typ, got, want)
 		}

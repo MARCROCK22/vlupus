@@ -75,48 +75,42 @@ func isShared(f *syntax.Field) bool {
 	return ok && t.Op == syntax.KwShared
 }
 
-// Fits reports whether a value of type from can surely be given where one of type to is expected,
-// as it is. Of a number it asks for the same type, although V converts some.
+// Fits reports whether V surely takes a value of type from where one of type to is given. Of a
+// number it asks for the same type, although V converts some.
 func (w *World) Fits(pkg *Package, to, from Type) bool {
 	if r, ok := to.(*Result); ok {
 		to = r.Elem
 	}
-	from = settle(from)
-	if to == nil || from == nil || from == Void {
-		return false
+	tu, fu := w.Under(pkg, to), w.Under(pkg, settle(from))
+	if Same(tu, fu) {
+		return true
 	}
-	tu, fu := w.Under(pkg, to), w.Under(pkg, from)
 	if opt, ok := tu.(*Option); ok {
-		return same(tu, fu) || w.Fits(pkg, opt.Elem, from)
-	}
-	if same(tu, fu) {
-		return true
-	}
-	if p, ok := fu.(*Pointer); ok && tu != Voidptr && same(tu, w.Under(pkg, p.Elem)) { // V reads it by itself
-		return true
+		return w.Fits(pkg, opt.Elem, from)
 	}
 	n, ok := tu.(*Named)
-	if !ok || !known(n) || !known(from) {
+	if !ok || !known(n) || !known(from) || fu == Void {
 		return false
 	}
 	o := w.decl(pkg, n)
 	if o == nil {
 		return false
 	}
-	c := (&env{w: w, pkg: pkg, unit: o.Unit}).quiet()
 	switch o.Kind {
 	case InterfaceObj:
-		_, isType := deref(fu).(*Named)
-		return isType && !c.isIError(to) && c.implements(n, o, from)
+		s := w.DeclOf(pkg, deref(fu))
+		c := (&env{w: w, pkg: pkg, unit: o.Unit}).quiet()
+		return s != nil && s.Kind == StructObj && s.Lang == "" && !c.isIError(to) && c.implements(n, o, from)
 	case SumObj:
-		return c.sumHolds(n, from)
+		return len(n.Args) == 0 && slices.ContainsFunc(w.info(o).variants, func(v Type) bool { return Same(v, from) })
 	}
 	return false
 }
 
-// same is identical for types of which nothing is left open.
-func same(a, b Type) bool {
-	if a == nil || b == nil || !identical(a, b) {
+// Same reports whether a and b are the same type, with nothing left open.
+func Same(a, b Type) bool {
+	a, b = settle(a), settle(b)
+	if a == nil || b == nil || a == Void || !identical(a, b) {
 		return false
 	}
 	if x, ok := a.(*Named); ok {

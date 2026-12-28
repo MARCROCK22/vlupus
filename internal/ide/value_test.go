@@ -189,13 +189,16 @@ pub:
 pub fn write(o Options) ! {}
 `
 	for _, c := range []struct{ imports, rest, want, added string }{
-		{"import app\nimport things\n", "", "things.Opts{$1}$0", ""},
-		{"import app\nimport things as t\n", "", "t.Opts{$1}$0", ""},
-		{"import app\nimport things { Opts }\n", "", "Opts{$1}$0", ""},
-		{"import app\n", "", "things.Opts{$1}$0", "import things\n"},
-		{"import app\nimport other.things\n", "\n-- other/things/things.v --\nmodule things\n", "", ""}, // the name is taken
+		{"import app\nimport things\n", things, "things.Opts{$1}$0", ""},
+		{"import app\nimport things as t\n", things, "t.Opts{$1}$0", ""},
+		{"import app\nimport things { Opts }\n", things, "Opts{$1}$0", ""},
+		{"import app\n", things, "things.Opts{$1}$0", "import things\n"},
+		{"import app\n", "\nfn f(things int) {}\n" + things, "", ""},
+		{"import app\n", "\nfn f() {\n\tthings, _ := 1, 2\n}\n" + things, "", ""},
+		{"import app\n", "\nstruct S {\n\tthings int\n}\n" + things, "things.Opts{$1}$0", "import things\n"},
+		{"import app\nimport other.things\n", things + "\n-- other/things/things.v --\nmodule things\n", "", ""}, // the name is taken
 	} {
-		archive := "-- v.mod --\nModule {}\n-- main.v --\nmodule main\n\n" + c.imports + "\nfn main() {\n\tapp.write(\n\t\tcontent: 'a',\n\t\tquiet: true,\n\t\tment¦\n\t)!\n}\n" + app + things + c.rest
+		archive := "-- v.mod --\nModule {}\n-- main.v --\nmodule main\n\n" + c.imports + "\nfn main() {\n\tapp.write(\n\t\tcontent: 'a',\n\t\tquiet: true,\n\t\tment¦\n\t)!\n}\n" + c.rest + app
 		if got, _, added := accept(t, archive, "mentions"); got != "mentions: "+c.want || added != c.added {
 			t.Errorf("with %q it writes %q and %q", c.imports, got, added)
 		}
@@ -210,8 +213,13 @@ func TestFieldValuesWritten(t *testing.T) {
 			t.Errorf("%s writes %q, want %q", code, got, want)
 		}
 	}
+	// V does not find out what a generic function is for from an empty list.
+	archive := "-- main.v --\n@[params]\nstruct Two[T] {\n\tlist []int\n\tone T\n}\n\nfn g[T](o Two[T]) {}\n\nfn f() {\n\tg(one: 1, ¦)\n}\n"
+	if got, _, _ := accept(t, archive, "list"); got != "list: " {
+		t.Errorf("in the options of a generic function it writes %q", got)
+	}
 	// A type of a generic function can be named inside of it.
-	archive := "-- main.v --\nstruct Box[T] {\n\tv T\n}\n\nstruct Two[T] {\n\tone Box[T]\n}\n\nfn f[T]() {\n\t_ := Two[T]{¦}\n}\n"
+	archive = "-- main.v --\nstruct Box[T] {\n\tv T\n}\n\nstruct Two[T] {\n\tone Box[T]\n}\n\nfn f[T]() {\n\t_ := Two[T]{¦}\n}\n"
 	if got, _, _ := accept(t, archive, "one"); got != "one: Box[T]{$1}$0" {
 		t.Errorf("in a generic function it writes %q", got)
 	}

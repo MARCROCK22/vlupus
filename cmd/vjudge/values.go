@@ -219,6 +219,8 @@ func (w *attempt) judge(list []*change) {
 		var again []*change
 		for _, x := range left {
 			switch {
+			case x.says != "" && w.refused(x.path):
+				w.r.skip("V refuses the file as it is: "+x.what, 1)
 			case x.says != "":
 				w.r.bad("V refuses "+x.what+": "+quoted.ReplaceAllString(x.says, "`…`"), w.place(x), "%s: %s", x.text, x.says)
 			case doubt[x]:
@@ -232,6 +234,17 @@ func (w *attempt) judge(list []*change) {
 		}
 		left = again
 	}
+}
+
+// refused reports whether V finds something wrong in a file without any change, as when it is for
+// another platform.
+func (w *attempt) refused(path string) bool {
+	for key := range w.before {
+		if strings.HasPrefix(key, w.c.rel(path)+":") {
+			return true
+		}
+	}
+	return false
 }
 
 func (w *attempt) place(x *change) string {
@@ -434,15 +447,15 @@ func (v *rewriter) fields(path, src string) (out []*change) {
 func (v *rewriter) field(s *cache.Snapshot, path, src string, a *syntax.Arg) *change {
 	name := src[a.Name.Pos():a.Name.End()]
 	list := ide.Complete(s.WithEdited(s.File(path).Edited(a.Pos(), a.End(), name[:1]), 2), path, a.Pos()+1)
-	if list == nil {
-		v.r.skip("the name is not offered", 1)
-		return nil
+	i := -1
+	if list != nil {
+		i = slices.IndexFunc(list.Items, func(it ide.Choice) bool {
+			return it.Kind == ide.KindField && it.Label == strings.TrimPrefix(name, "@")
+		})
 	}
-	i := slices.IndexFunc(list.Items, func(it ide.Choice) bool {
-		return it.Kind == ide.KindField && it.Label == strings.TrimPrefix(name, "@")
-	})
 	if i < 0 {
 		v.r.skip("the name is not offered", 1)
+		v.note(place(v.c, path, s.File(path).Lines(), a.Pos()), name+" is not offered")
 		return nil
 	}
 	it := list.Items[i]
