@@ -959,7 +959,7 @@ func (c *checker) index(x *syntax.Index) Type {
 				c.expr(a, nil)
 				c.mute--
 			}
-			return nil
+			return t // x.f[T]() of a generic type has nothing to choose
 		}
 		m := map[string]Type{}
 		for i, name := range o.TypeParams() {
@@ -1011,6 +1011,8 @@ func (c *checker) index(x *syntax.Index) Type {
 		}
 	case *Map:
 		key, elem = t.Key, t.Val
+	case *Fn: // cb[T](x), where cb is a GenericFn[T]
+		key, elem = nil, t
 	case *Pointer:
 		elem = t.Elem
 		if isRange {
@@ -1312,7 +1314,7 @@ func (c *checker) fieldValues(x *syntax.StructLit, t Type) Type {
 					return t
 				}
 			}
-			c.settleFields(x.Fields, from, typeArgs(params, args))
+			c.settleFields(o, x.Fields, from, func(f *Object) Type { return subst(f.Type, typeArgs(params, args)) })
 			return u.with(args)
 		}
 	}
@@ -1330,9 +1332,9 @@ func (c *checker) recorded() int {
 	return len(c.info.uses)
 }
 
-// settleFields puts what the values tell about a generic struct in the uses of its fields,
-// which were recorded before, from the one at i on.
-func (c *checker) settleFields(fields []*syntax.Arg, i int, args map[string]Type) {
+// settleFields puts the type that is known after all the values in the uses of the fields of a
+// generic struct, which are among those recorded from i on.
+func (c *checker) settleFields(o *Object, fields []*syntax.Arg, i int, typ func(*Object) Type) {
 	if c.info == nil {
 		return
 	}
@@ -1341,7 +1343,9 @@ func (c *checker) settleFields(fields []*syntax.Arg, i int, args map[string]Type
 			u := &c.info.uses[i]
 			i++
 			if u.Span == f.Name.Span {
-				u.Type = subst(u.Type, args)
+				if u.Obj != nil && u.Obj.Owner == o {
+					u.Type = typ(u.Obj)
+				}
 				break
 			}
 		}
@@ -1746,6 +1750,15 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 			return t
 		}
 		return nil
+	case syntax.Power: // **x
+		p, _ := c.under(c.value(x.X, nil)).(*Pointer)
+		if p != nil {
+			p, _ = c.under(p.Elem).(*Pointer)
+		}
+		if p == nil {
+			return nil
+		}
+		return p.Elem
 	case syntax.Not:
 		t := c.value(x.X, Bool)
 		if b, ok := c.under(t).(*Basic); ok && b != Bool && b != Nil {

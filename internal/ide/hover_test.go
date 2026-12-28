@@ -345,7 +345,7 @@ type Table = map[string]Rows
 
 fn sum(mut rows RowsRef, table &Table) {
 	for row in rows {
-		println(/*: row &[2]int */row)
+		println(/*: row [2]int */row)
 	}
 	for mut row in rows {
 		/*: mut row [2]int */row[0]++
@@ -353,6 +353,72 @@ fn sum(mut rows RowsRef, table &Table) {
 	for _, of in table {
 		println(/*: of &Rows */of)
 	}
+}
+`,
+	"code for a flag in another file": `
+fn main() {
+	$if fast ? {
+		mut p := Program.new()
+		p.run()
+		println(/*: p &Program */p./*: size int // field of Program */size)
+	}
+}
+-- main_d_fast.v --
+struct Program {
+	size int
+}
+
+fn Program.new() &Program {
+	return &Program{}
+}
+
+fn (mut p Program) run() {}
+`,
+	"calls with written type arguments": `
+type Parse[T] = fn (s string) !T
+
+struct Box[T] {
+	item T
+	rest ?T
+}
+
+fn (b Box[T]) get() T {
+	return b.item
+}
+
+fn (b Box[T]) twice() T {
+	x := b.get[T]()
+	return /*: x T */x
+}
+
+fn run[T](s string, parse Parse[T]) !T {
+	x := parse[T](s)!
+	return /*: x T */x
+}
+
+fn main() {
+	b := Box[?int]{}
+	println(b./*: rest ?int // field of Box */rest)
+}
+`,
+	"references to references, and the parts of a text": `
+fn main() {
+	n := 1
+	p := &n
+	pp := &p
+	m := **pp
+	println(/*: m int */m)
+	$for part in 'a,b'.split(',') {
+		println(/*: part string */part)
+	}
+}
+`,
+	"unions without a name": `
+fn main() {
+	u := union {
+		a: 1
+	}
+	println(/*: u union */u)
 }
 `,
 	"code for other platforms": `

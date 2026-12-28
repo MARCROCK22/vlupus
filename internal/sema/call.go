@@ -1,7 +1,6 @@
 package sema
 
 import (
-	"maps"
 	"strconv"
 	"strings"
 
@@ -208,6 +207,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 	spread := false
 	filled := false // the options are complete: what follows is the next argument
 	var options *syntax.StructLit
+	var fills *Named // the struct of the named arguments
 	from := c.recorded()
 	for _, a := range x.Args {
 		if a.Name != nil || a.Spread && c.optionsStruct(f, pos) != nil && pos >= len(f.Params)-1 && !f.Variadic {
@@ -216,6 +216,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 				options = &syntax.StructLit{}
 			}
 			if n := c.optionsStruct(f, pos); n != nil && a.Name != nil {
+				fills = n
 				got, field := c.fieldValue(a, hint(n).(*Named))
 				if o := c.w.decl(c.pkg, n); field != nil && field.Owner == o && len(generic) > 0 {
 					unify(subst(field.Type, typeArgs(o.TypeParams(), n.Args)), got, infer)
@@ -280,9 +281,11 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 			m[g] = settle(infer[g])
 		}
 		ret = subst(ret, m)
-		if options != nil {
-			maps.DeleteFunc(m, func(_ string, t Type) bool { return t == nil })
-			c.settleFields(x.Args, from, m)
+		if fills != nil {
+			o := c.w.decl(c.pkg, fills)
+			c.settleFields(o, x.Args, from, func(f *Object) Type {
+				return subst(subst(f.Type, typeArgs(o.TypeParams(), fills.Args)), m)
+			})
 		}
 	}
 	return ret

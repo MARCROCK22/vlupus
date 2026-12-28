@@ -753,9 +753,9 @@ func (c *checker) comptimeFor(s *syntax.ForIn, bind func(int, Type)) {
 				t = named(o, nil)
 			}
 		}
-	} else {
+	} else { // 'a b'.fields(), or split
 		c.mute++
-		c.expr(s.X, nil)
+		t = elemOf(c.base(c.value(s.X, nil)))
 		c.mute--
 	}
 	bind(len(s.Vars)-1, t)

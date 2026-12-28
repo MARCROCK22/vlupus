@@ -357,7 +357,11 @@ func subst(t Type, m map[string]Type) Type {
 	case *Pointer:
 		return &Pointer{subst(t.Elem, m)}
 	case *Option:
-		return &Option{subst(t.Elem, m)}
+		elem := subst(t.Elem, m)
+		if o, ok := elem.(*Option); ok { // there is no ??T
+			return o
+		}
+		return &Option{elem}
 	case *Result:
 		return &Result{subst(t.Elem, m)}
 	case *Array:
@@ -580,8 +584,11 @@ func format(b *strings.Builder, t Type, from *Package) {
 		b.WriteByte(']')
 		format(b, t.Val, from)
 	case *Chan:
-		b.WriteString("chan ")
-		format(b, t.Elem, from)
+		b.WriteString("chan")
+		if t.Elem != nil {
+			b.WriteByte(' ')
+			format(b, t.Elem, from)
+		}
 	case *Thread:
 		b.WriteString("thread")
 		if t.Elem != Void {
