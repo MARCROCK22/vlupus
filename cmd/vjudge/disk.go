@@ -24,10 +24,17 @@ import (
 func init() { tracks["session-disk"] = disk }
 
 type mover struct {
-	e    *editor
-	open map[string]string // the text of the files that the editor has open
-	step int
-	dir  string
+	e       *editor
+	open    map[string]string // the text of the files that the editor has open
+	version map[string]int32
+	step    int
+	dir     string
+}
+
+// notice is what the editor tells about a change.
+type notice struct {
+	method string
+	params any
 }
 
 func disk(c *corpus, r *report) error {
@@ -66,7 +73,7 @@ func disk(c *corpus, r *report) error {
 		}
 		c.files = append(c.files, folders[dir]...)
 		rel := folders[dir]
-		m := &mover{e: e, open: map[string]string{}, dir: filepath.Join(c.root, filepath.Dir(filepath.FromSlash(rel[0])))}
+		m := &mover{e: e, open: map[string]string{}, version: map[string]int32{}, dir: filepath.Join(c.root, filepath.Dir(filepath.FromSlash(rel[0])))}
 		name := strings.ReplaceAll(strings.TrimPrefix(filepath.ToSlash(filepath.Dir(rel[0])), "vlib/"), "/", ".")
 		if err := m.folder(rel, users[name]); err != nil {
 			r.skip("folders after the server stopped", len(folders)/c.parts-r.right["folders"])
@@ -126,12 +133,12 @@ func (m *mover) folder(files, users []string) error {
 		if err != nil {
 			return err
 		}
-		m.open[path] = string(b)
+		m.open[path], m.version[path] = string(b), 1
 		m.e.open(uriOf(path), string(b), 1)
 	}
 	err := m.check("the files are opened")
 	// Each change is made, looked at and unmade.
-	change := func(what string, do, undo func() error, told ...any) {
+	change := func(what string, do, undo func() error, told ...notice) {
 		for i, f := range []func() error{do, undo} {
 			if err != nil {
 				return
@@ -141,11 +148,7 @@ func (m *mover) folder(files, users []string) error {
 				err = nil
 				return
 			}
-			method := "workspace/didChangeWatchedFiles"
-			if _, ok := told[i].(lsp.FilesParams); ok { // editors only tell this about folders
-				method = "workspace/didRenameFiles"
-			}
-			m.e.tell(method, told[i])
+			m.e.tell(told[i].method, told[i].params)
 			err = m.check([]string{"", "unmade: "}[i] + what)
 		}
 	}
@@ -199,13 +202,45 @@ func (m *mover) folder(files, users []string) error {
 	gone := m.dir + "_gone9"
 	change("the folder has another name", func() error { return os.Rename(m.dir, gone) }, func() error { return os.Rename(gone, m.dir) },
 		renamed(m.dir, gone), renamed(gone, m.dir))
+	change("the folder is deleted", func() error { return os.Rename(m.dir, gone) }, func() error { return os.Rename(gone, m.dir) },
+		notice{"workspace/didDeleteFiles", folders(m.dir, "", "")}, renamed(gone, m.dir))
+	save := notice{"textDocument/didSave", lsp.DocumentParams{TextDocument: lsp.TextDocumentIdentifier{URI: uriOf(own)}}}
+	change("the folder is gone, which only shows in a save", func() error { return os.Rename(m.dir, gone) }, func() error { return os.Rename(gone, m.dir) },
+		save, renamed(gone, m.dir))
+	text := m.open[own]
+	saved := func(text string) func() error {
+		return func() error {
+			m.open[own] = text
+			m.version[own]++
+			m.e.tell("textDocument/didChange", map[string]any{
+				"textDocument": map[string]any{"uri": uriOf(own), "version": m.version[own]}, "contentChanges": []any{map[string]any{"text": text}},
+			})
+			if err := os.WriteFile(own, []byte(text), 0o644); err != nil {
+				return err
+			}
+			m.e.tell("workspace/didChangeWatchedFiles", files1(own, changed).params)
+			return nil
+		}
+	}
+	change("an open file is saved with another function", saved(text+"\npub fn saved9() int {\n\treturn 1\n}\n"), saved(text), save, save)
 	for path := range m.open {
 		m.e.close(uriOf(path))
 	}
 	return err
 }
 
-func files1(path string, kind int) (p lsp.WatchedFilesParams) {
+// files1 tells about a file, as an editor that watches the disk does.
+func files1(path string, kind int) notice {
+	return notice{"workspace/didChangeWatchedFiles", watched(path, kind)}
+}
+
+func files2(path string, kind int, other string, otherKind int) notice {
+	p := watched(path, kind)
+	p.Changes = append(p.Changes, watched(other, otherKind).Changes...)
+	return notice{"workspace/didChangeWatchedFiles", p}
+}
+
+func watched(path string, kind int) (p lsp.WatchedFilesParams) {
 	p.Changes = append(p.Changes, struct {
 		URI  string `json:"uri"`
 		Type int    `json:"type"`
@@ -213,18 +248,23 @@ func files1(path string, kind int) (p lsp.WatchedFilesParams) {
 	return p
 }
 
-func files2(path string, kind int, other string, otherKind int) lsp.WatchedFilesParams {
-	p := files1(path, kind)
-	p.Changes = append(p.Changes, files1(other, otherKind).Changes...)
-	return p
+func renamed(from, to string) notice {
+	return notice{"workspace/didRenameFiles", folders("", from, to)}
 }
 
-func renamed(from, to string) (p lsp.FilesParams) {
+// folders is what editors tell when a folder is deleted, or gets another name.
+func folders(gone, from, to string) (p lsp.FilesParams) {
+	uri := func(path string) string {
+		if path == "" {
+			return ""
+		}
+		return uriOf(path)
+	}
 	p.Files = append(p.Files, struct {
 		URI    string `json:"uri"`
 		OldURI string `json:"oldUri"`
 		NewURI string `json:"newUri"`
-	}{OldURI: uriOf(from), NewURI: uriOf(to)})
+	}{uri(gone), uri(from), uri(to)})
 	return p
 }
 
@@ -237,8 +277,8 @@ func (m *mover) check(what string) error {
 	a := &answers{roots: []string{m.e.c.root}, open: map[string]int32{}}
 	paths := slices.Sorted(maps.Keys(m.open))
 	for _, path := range paths {
-		snap = snap.WithOpen(path, m.open[path], 1)
-		a.open[path] = 1
+		snap = snap.WithOpen(path, m.open[path], m.version[path])
+		a.open[path] = m.version[path]
 	}
 	a.snap = snap
 	type question struct {
@@ -279,7 +319,7 @@ func (m *mover) check(what string) error {
 		m.e.judge(q.asked, func() any { return q.want(q.asked) })
 	}
 	for _, path := range paths {
-		if err := m.e.settled(path, 1, attempt(func() any { return a.problems(path) })); err != nil {
+		if err := m.e.settled(path, m.version[path], attempt(func() any { return a.problems(path) })); err != nil {
 			return err
 		}
 	}
