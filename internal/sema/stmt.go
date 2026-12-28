@@ -562,6 +562,10 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 		if id, ok := s.Lhs[i].(*syntax.Ident); ok && id.Name == "_" {
 			c.mustHandle(r, rt)
 			continue
+		} else if p, isPtr := lt.(*Pointer); ok && isPtr && (s.Op != syntax.Assign || c.assignable(p.Elem, rt)) {
+			if o, _ := c.local(Plain(id.Name)); o != nil && o.ref { // it changes the element of the list
+				lt = p.Elem
+			}
 		}
 		switch s.Op {
 		case syntax.Assign:

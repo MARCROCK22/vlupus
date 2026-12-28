@@ -1305,3 +1305,32 @@ fn f[T](a T) {
 fn main() {
 	f(1)
 }
+-- loop_reference.v --
+type Rows = [][2]int
+type RowsRef = &Rows
+type Counts = &map[string]int
+
+fn change(mut rows RowsRef, mut counts Counts) {
+	mut other := [3, 4]!
+	for mut row in rows {
+		row = [5, 6]!
+		unsafe {
+			row = &other
+		}
+	}
+	for _, mut n in counts {
+		n = 2
+		n += 3
+	}
+}
+
+fn main() {
+	mut rows := Rows([[1, 2]!])
+	mut counts := {
+		'a': 1
+	}
+	mut to := Counts(&counts)
+	mut ref := RowsRef(&rows)
+	change(mut ref, mut to)
+	println(rows.len + counts['a'])
+}
