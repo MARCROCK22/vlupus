@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
 	"github.com/MARCROCK22/vlupus/internal/ide"
@@ -137,6 +138,8 @@ type tester struct {
 	c *corpus
 	s *cache.Snapshot
 	v compiler // in a copy that nobody else uses
+
+	asked int // times that V was asked about a program
 }
 
 // try asks V about all the trials and reports what it says.
@@ -161,7 +164,9 @@ func try(c *corpus, r *report, s *cache.Snapshot, list []*trial) error {
 		return cmp.Or(len(programs[b])-len(programs[a]), strings.Compare(a.key, b.key))
 	})
 	fmt.Printf("%d changes for V to check in %d programs\n", len(list), len(keys))
-	work := make(chan program)
+	began := time.Now()
+	costs := make([]string, len(keys))
+	work := make(chan int)
 	errs := make([]error, runtime.GOMAXPROCS(0))
 	var wg sync.WaitGroup
 	for i := range errs {
@@ -170,18 +175,22 @@ func try(c *corpus, r *report, s *cache.Snapshot, list []*trial) error {
 			if errs[i] = os.RemoveAll(t.v.root); errs[i] == nil {
 				errs[i] = exec.Command("cp", "-al", c.root, t.v.root).Run()
 			}
-			for p := range work {
-				if errs[i] == nil {
+			for n := range work {
+				if p, start := keys[n], time.Now(); errs[i] == nil {
+					t.asked = 0
 					t.program(p.key, p.target, programs[p])
+					costs[n] = fmt.Sprintf("%7.1fs: V asked %d times about %d changes in %s %v", time.Since(start).Seconds(), t.asked, len(programs[p]), c.rel(p.key), p.target)
 				}
 			}
 		})
 	}
-	for _, k := range keys {
-		work <- k
+	for n := range keys {
+		work <- n
 	}
 	close(work)
 	wg.Wait()
+	slices.Sort(costs)
+	fmt.Printf("V took %v. The slowest programs:\n%s\n", time.Since(began).Round(time.Second), strings.Join(costs[max(0, len(costs)-10):], "\n"))
 	for _, x := range list {
 		switch {
 		case x.says != "":
@@ -222,6 +231,7 @@ func (t *tester) program(key string, target project.Target, list []*trial) {
 			}()
 		}
 		says := t.v.check(target, t.v.in(t.c, key))
+		t.asked++
 		for _, x := range says.list {
 			if x.Severity == "error" {
 				found = append(found, x)
