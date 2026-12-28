@@ -211,3 +211,99 @@ fn (p &Parser) judge_brackets(mut out strings.Builder) {
 		}
 	}
 }
+
+// judge_names prints every name of a file as N, where it begins and ends, and what it
+// declares there, which is nothing for most of them.
+pub fn judge_names(path string, prefs &pref.Preferences) {
+	mut p := Parser.new(prefs)
+	p.parse_into(path)
+	file := p.a.source_files[p.cur_file_id] or { return }
+	mut methods := map[int]bool{}
+	mut declared := p.judge_locals(mut methods)
+	mut names := [][]int{}
+	mut s := scanner.new_scanner(p.prefs, .normal)
+	s.init(file, p.s.src)
+	mut before := token.Token.eof
+	mut receiver := -1
+	for {
+		tok := s.scan()
+		if tok == .eof {
+			break
+		}
+		if s.pos in methods { // V does not keep where the name of its receiver is
+			declared[receiver] = 'parameter'
+		}
+		if tok == .lpar && before == .key_fn {
+			receiver = 0
+		} else if tok == .name && receiver == 0 {
+			receiver = s.pos
+		}
+		before = tok
+		if tok == .name || s.pos in declared {
+			names << [s.pos, s.offset]
+		}
+	}
+	mut out := strings.new_builder(names.len * 16)
+	out.writeln('F\t${path}\t')
+	for name in names {
+		out.writeln('N\t${name[0]}\t${name[1]}\t${declared[name[0]] or { '' }}')
+	}
+	print(out.str())
+}
+
+// judge_locals returns where the names of variables, parameters and labels are, and tells
+// which functions have a receiver.
+fn (p &Parser) judge_locals(mut methods map[int]bool) map[int]string {
+	mut declared := map[int]string{}
+	for i in 0 .. p.a.nodes.len {
+		node := p.a.node(flat.NodeId(i))
+		mut kind := 'variable'
+		mut ids := []flat.NodeId{}
+		match node.kind {
+			.param {
+				if node.value_text() !in ['', '_'] && node.pos.end > node.pos.offset {
+					declared[int(node.pos.offset)] = 'parameter'
+				}
+			}
+			.fn_decl, .c_fn_decl {
+				if node.children_count > 0 && p.a.child_node(node, 0).kind == .param
+					&& p.a.child_node(node, 0).op == .dot
+					&& p.a.child_node(node, 0).value_text() !in ['', '_'] {
+					methods[int(node.pos.offset)] = true
+				}
+			}
+			.label_stmt {
+				declared[int(node.pos.offset)] = 'label'
+			}
+			.lambda_expr {
+				kind = 'parameter'
+				for n in 0 .. int(node.children_count) - 1 {
+					ids << p.a.child(node, n)
+				}
+			}
+			.for_in_stmt {
+				ids << p.a.child(node, 0)
+				ids << p.a.child(node, 1)
+			}
+			.decl_assign { // `a, b := c, d` is a, c, b, d; and `a, b := c()` is a, c, b
+				all := int(node.children_count)
+				mut left := if all <= 2 { 1 } else { all - 1 }
+				count := node.value_text().int()
+				if node.value_text().is_int() && count > 0 && count <= all {
+					left = count
+				}
+				right := all - left
+				for n in 0 .. left {
+					ids << p.a.child(node, if n < right { 2 * n } else { right + n })
+				}
+			}
+			else {}
+		}
+		for id in ids {
+			if int(id) >= 0 && p.a.node(id).kind == .ident && p.a.node(id).value_text() != '_' {
+				declared[int(p.a.node(id).pos.offset)] = kind
+			}
+		}
+	}
+	return declared
+}

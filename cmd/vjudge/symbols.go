@@ -3,7 +3,6 @@ package main
 import (
 	"cmp"
 	"fmt"
-	"os"
 	"runtime"
 	"slices"
 	"strings"
@@ -14,12 +13,9 @@ import (
 // symbols checks what lists or paints what a file has, against the parser of V.
 func init() {
 	tracks["symbols"] = func(c *corpus, r *report) error {
-		files, err := readListing(os.Getenv("LISTING"))
+		files, err := listing(c.all)
 		if err != nil {
 			return err
-		}
-		if len(files) != len(c.all) {
-			return fmt.Errorf("the listing has %d files, not %d", len(files), len(c.all))
 		}
 		j := &judge{c: c, r: r, files: files}
 		g := j.globals()

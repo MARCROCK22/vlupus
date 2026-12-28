@@ -2,11 +2,17 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"fmt"
+	"maps"
 	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/MARCROCK22/vlupus/internal/lsp"
@@ -23,6 +29,13 @@ type listed struct {
 	strings      []span // that take several lines
 	comments     []span
 	imports      []span
+	names        []name
+}
+
+// name is one of those in the code.
+type name struct {
+	span
+	kind string // of what it declares there, "" if nothing
 }
 
 type span struct{ from, to int }
@@ -37,16 +50,50 @@ type decl struct {
 	children []*decl
 }
 
-// readListing reads what symbols/parser.v prints.
-func readListing(path string) (map[string]*listed, error) {
-	in, err := os.Open(path)
-	if err != nil {
-		return nil, err
+// listing returns what $LISTER, which symbols.sh builds, says about some files.
+func listing(paths []string, what ...string) (map[string]*listed, error) {
+	parts := make([]map[string]*listed, runtime.GOMAXPROCS(0))
+	errs := make([]error, len(parts))
+	var wg sync.WaitGroup
+	for i := range parts {
+		wg.Go(func() {
+			var mine []string
+			for n := i; n < len(paths); n += len(parts) {
+				mine = append(mine, paths[n])
+			}
+			names := filepath.Join(os.TempDir(), fmt.Sprintf("files%d%s.txt", i, strings.Join(what, "")))
+			if errs[i] = os.WriteFile(names, []byte(strings.Join(mine, "\n")), 0o644); errs[i] != nil {
+				return
+			}
+			cmd := exec.Command(os.Getenv("LISTER"), append([]string{names}, what...)...)
+			cmd.Stderr = os.Stderr
+			out, err := cmd.Output()
+			if err != nil {
+				errs[i] = err
+				return
+			}
+			parts[i], errs[i] = readListing(out)
+		})
 	}
-	defer in.Close()
+	wg.Wait()
+	files := map[string]*listed{}
+	for i := range parts {
+		if errs[i] != nil {
+			return nil, errs[i]
+		}
+		maps.Copy(files, parts[i])
+	}
+	if len(files) != len(paths) {
+		return nil, fmt.Errorf("the listing has %d files, not %d", len(files), len(paths))
+	}
+	return files, nil
+}
+
+// readListing reads what symbols/parser.v prints.
+func readListing(out []byte) (map[string]*listed, error) {
 	files := map[string]*listed{}
 	var f *listed
-	lines := bufio.NewScanner(in)
+	lines := bufio.NewScanner(bytes.NewReader(out))
 	lines.Buffer(nil, 1<<24)
 	for lines.Scan() {
 		row := strings.Split(lines.Text(), "\t")
@@ -75,6 +122,8 @@ func readListing(path string) (map[string]*listed, error) {
 			f.strings = append(f.strings, span{n[1], n[2]})
 		case "C":
 			f.comments = append(f.comments, span{n[1], n[2]})
+		case "N":
+			f.names = append(f.names, name{span{n[1], n[2]}, row[3]})
 		case "I":
 			f.imports = append(f.imports, span{n[1], f.tight(n[1], n[2])})
 		case "D":
@@ -95,7 +144,7 @@ func readListing(path string) (map[string]*listed, error) {
 				up.children = append(up.children, d)
 			}
 		default:
-			return nil, fmt.Errorf("%s: strange line %q", path, lines.Text())
+			return nil, fmt.Errorf("strange line %q in the listing", lines.Text())
 		}
 	}
 	for _, f := range files {

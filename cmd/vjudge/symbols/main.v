@@ -1,4 +1,5 @@
-// Lists what the files named in another file have, as the parser of V understands them.
+// Lists what the files named in another file have, as the parser of V understands them:
+// what they declare or, after `names`, all their names.
 module main
 
 import os
@@ -11,6 +12,10 @@ fn main() {
 	prefs.preserve_comptime_conditionals = true
 	prefs.supports_inline_asm = true
 	for path in os.read_lines(os.args[1])! {
-		parser.judge(path, prefs)
+		if os.args.len > 2 {
+			parser.judge_names(path, prefs)
+		} else {
+			parser.judge(path, prefs)
+		}
 	}
 }

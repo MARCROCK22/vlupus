@@ -1,2 +1,3 @@
 parse 1
 symbols 4
+symbols-colors 4

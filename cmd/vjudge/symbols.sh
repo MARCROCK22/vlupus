@@ -1,6 +1,6 @@
 #!/bin/sh
-# symbols.sh shard folder: lists what every file declares with the parser of V, to which it
-# adds the places of the declarations, and compares it with what the server says.
+# symbols.sh shard folder [track]: builds a program that lists what files have with the parser
+# of V, to which it adds the places of the declarations, and compares it with the server.
 set -eu
 v=$RUNNER_TEMP/vlisting
 cp -r "$VROOT" "$v"
@@ -18,6 +18,4 @@ hook '^			pos:            field_pos$' 's/field_pos/p.span_to(int(field_pos.offse
 sed -i '/^fn (mut p Parser) parse_top_level_comptime_if()/,/^}/s/p.parse_formatter_comptime_match(/p.judged_match(/' "$parser"
 cp cmd/vjudge/symbols/parser.v "$v/vlib/v/parser/judge.v"
 "$v/v" -o "$RUNNER_TEMP/listing" cmd/vjudge/symbols/main.v
-find "$VROOT" \( -name '*.v' -o -name '*.vsh' \) | sort >"$RUNNER_TEMP/files.txt"
-"$RUNNER_TEMP/listing" "$RUNNER_TEMP/files.txt" >"$RUNNER_TEMP/listing.tsv"
-LISTING=$RUNNER_TEMP/listing.tsv go run ./cmd/vjudge -shard "$1" -out "$2" symbols "$VROOT"
+LISTER=$RUNNER_TEMP/listing go run ./cmd/vjudge -shard "$1" -out "$2" "${3-symbols}" "$VROOT"
