@@ -63,13 +63,19 @@ const (
 
 // Fixes lists the changes that solve the problems of a file that touch span.
 func Fixes(ctx context.Context, s *cache.Snapshot, roots []string, path string, span syntax.Span) []Action {
+	far := func(d sema.Diag) bool { return d.Span.P > span.E || d.Span.E < span.P }
+	list := slices.DeleteFunc(Diagnostics(s, path), far)
+	if len(list) == 0 {
+		return nil
+	}
+	s = s.Exact()
 	x := newFixer(ctx, s, roots, path)
 	if x == nil {
 		return nil
 	}
-	for _, d := range Diagnostics(s, path) {
-		if d.Span.P > span.E || d.Span.E < span.P || ctx.Err() != nil {
-			continue
+	for _, d := range list {
+		if ctx.Err() != nil {
+			break
 		}
 		x.target = d
 		if fix := fixes[d.Code]; fix != nil {
@@ -272,7 +278,7 @@ func (x *fixer) consequence(s *cache.Snapshot, path string, d sema.Diag) *step {
 		}
 	case "propagate":
 		if e, in := v.exprAt(syntax.Span{P: -1, E: d.Span.E}); e != nil {
-			return x.fallible(v, in, v.file.Src[d.Span.P:d.Span.E])
+			return x.fallible(v, in, v.file.Text()[d.Span.P:d.Span.E])
 		}
 	}
 	return nil
@@ -415,7 +421,7 @@ func (x *fixer) importsNearby(name string) map[string]string {
 			continue
 		}
 		f := x.s.File(path)
-		if f == nil || !mentions(f.Src, name) {
+		if f == nil || !mentions(f.Text(), name) {
 			continue
 		}
 		u := f.Unit()
@@ -476,7 +482,7 @@ func heading(f *syntax.File) int {
 		at = lineAfter(f.Src, 0)
 	}
 	line := at
-	for _, c := range f.Comments {
+	for _, c := range f.Comments() {
 		if int(c.Pos) < line {
 			continue
 		}
@@ -509,7 +515,7 @@ func (x *fixer) unusedImport() {
 // without removes imports with their lines. If an empty line stays at each side,
 // tidy removes one of them too.
 func (x *fixer) without(list []*syntax.ImportDecl, tidy bool) (out []Edit) {
-	src := x.file.Src
+	src := x.file.Text()
 	for _, im := range list {
 		from, to := im.Pos(), im.End()
 		start, end := strings.LastIndexByte(src[:from], '\n')+1, lineAfter(src, to)
@@ -538,8 +544,9 @@ func (x *fixer) without(list []*syntax.ImportDecl, tidy bool) (out []Edit) {
 // and adds those it lacks, as long as there is only one module it can mean. It is
 // nil if there is nothing to change.
 func OrganizeImports(ctx context.Context, s *cache.Snapshot, roots []string, path string) *Action {
+	s = s.Exact()
 	x := newFixer(ctx, s, roots, path)
-	if x == nil || len(x.in.Unit.File.Errors) > 0 {
+	if x == nil || len(x.in.Unit.File.Errors()) > 0 {
 		return nil
 	}
 	var solved []sema.Diag
@@ -642,7 +649,7 @@ func blocks(in surroundings, sign string) []string {
 }
 
 func (x *fixer) propagate() {
-	src := x.file.Src
+	src := x.file.Text()
 	at := x.target.Span.End() - 1
 	e, in := x.exprAt(syntax.Span{P: -1, E: x.target.Span.E})
 	p, ok := e.(*syntax.Postfix)
@@ -684,7 +691,7 @@ func (x *fixer) offerFallible(in surroundings, sign string, with changes) {
 	}
 	ret := ""
 	if d.Ret != nil {
-		ret = x.file.Src[d.Ret.Pos():d.Ret.End()]
+		ret = x.file.Text()[d.Ret.Pos():d.Ret.End()]
 	}
 	x.offer("Make `"+d.Name.Name+"` return `"+sign+ret+"`", false, follows, do.edits, do.touches...)
 }
@@ -808,7 +815,7 @@ func (x *fixer) immutable() {
 	}
 	title := "Declare `" + name + "` with `mut`"
 	if d.Code == "mut-argument" {
-		title = "Pass it as `mut " + d.Span.Text(x.file.Src) + "`"
+		title = "Pass it as `mut " + d.Span.Text(x.file.Text()) + "`"
 	} else if u := x.in.UseAt(d.Span.Pos()); u != nil && u.Obj.Kind == sema.FieldObj {
 		title = "Make the field `" + name + "`" + do.also + " mutable"
 	}
@@ -993,7 +1000,7 @@ func (v *view) byReference(p *syntax.Param, t sema.Type) bool {
 }
 
 func (x *fixer) declare(s *syntax.AssignStmt) {
-	src := x.file.Src
+	src := x.file.Text()
 	from, to := s.Lhs[len(s.Lhs)-1].End(), s.Rhs[0].Pos()
 	op := strings.IndexByte(src[from:to], '=')
 	if s.Op != syntax.Assign || op < 0 || strings.TrimSpace(src[from:to]) != "=" {
@@ -1035,7 +1042,7 @@ func (x *fixer) redefined() {
 			continue
 		}
 		from, to := s.Vars[0].Pos(), s.Rhs[0].Pos()
-		op := strings.Index(x.file.Src[from:to], ":=")
+		op := strings.Index(x.file.Text()[from:to], ":=")
 		if len(s.Vars) != 1 || s.Vars[0].Name.Span != x.target.Span || op < 0 {
 			return
 		}
@@ -1078,11 +1085,12 @@ func (x *fixer) capture() {
 // Literals and matches.
 
 func (x *fixer) exhaustive() {
-	i := slices.IndexFunc(x.in.Gaps, func(g sema.Gap) bool { return g.Match.Pos() == x.target.Span.Pos() })
+	gaps := x.in.Gaps()
+	i := slices.IndexFunc(gaps, func(g sema.Gap) bool { return g.Match.Pos() == x.target.Span.Pos() })
 	if i < 0 {
 		return
 	}
-	g := x.in.Gaps[i]
+	g := gaps[i]
 	title := "Add a branch for `" + g.Missing[0] + "`"
 	if n := len(g.Missing); n > 1 {
 		title = "Add the " + strconv.Itoa(n) + " missing branches"
@@ -1111,7 +1119,7 @@ func (x *fixer) exhaustive() {
 // within adds items at the end of what is between the braces of n, each in its line
 // unless n has only one. between separates them there.
 func (x *fixer) within(n syntax.Node, items []string, between string) Edit {
-	src := x.file.Src
+	src := x.file.Text()
 	brace := n.End() - 1
 	line := strings.LastIndexByte(src[:brace], '\n') + 1
 	margin := src[line:brace]
@@ -1139,7 +1147,7 @@ func (x *fixer) required() {
 			lit = s
 		}
 	}
-	src := x.file.Src
+	src := x.file.Text()
 	if lit == nil || lit.LBrace < 0 || src[lit.End()-1] != '}' {
 		return
 	}

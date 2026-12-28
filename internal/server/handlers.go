@@ -26,8 +26,9 @@ type call struct {
 	cancel context.CancelFunc
 	snap   *cache.Snapshot
 	roots  []string
-	hurry  bool // the goroutine that reads is waiting for the answer
-	late   bool // and it should not
+	hurry  bool   // the goroutine that reads is waiting for the answer
+	late   bool   // and it should not
+	sent   func() // what to do when the answer has been sent, if anything
 }
 
 // slow is for the handlers of quick requests to call before anything that can take long.
@@ -64,12 +65,15 @@ var handlers = map[string]handler{
 // quick has the requests that most times take less than to start a goroutine. Their
 // handlers must call slow when it is not so.
 var quick = map[string]bool{
-	"textDocument/hover":             true,
-	"textDocument/definition":        true,
-	"textDocument/typeDefinition":    true,
-	"textDocument/documentHighlight": true,
-	"textDocument/signatureHelp":     true,
-	"textDocument/documentSymbol":    true,
+	"textDocument/hover":               true,
+	"textDocument/definition":          true,
+	"textDocument/typeDefinition":      true,
+	"textDocument/documentHighlight":   true,
+	"textDocument/signatureHelp":       true,
+	"textDocument/documentSymbol":      true,
+	"textDocument/semanticTokens/full": true,
+	"textDocument/completion":          true,
+	"completionItem/resolve":           true,
 }
 
 func handle[P any](f func(*call, *P) (any, error)) handler {
@@ -200,54 +204,6 @@ func highlight(c *call, p *lsp.TextDocumentPositionParams) (any, error) {
 		out = append(out, lsp.DocumentHighlight{Range: rangeAt(&lines, r.Span), Kind: kind})
 	}
 	return out, nil
-}
-
-func complete(c *call, p *lsp.TextDocumentPositionParams) (any, error) {
-	path, off, ok := c.at(p)
-	if !ok {
-		return nil, nil
-	}
-	list := ide.Complete(c.snap, path, off)
-	if list == nil {
-		return nil, nil
-	}
-	c.s.mu.Lock()
-	c.s.lists++
-	id := c.s.lists
-	c.s.last = list
-	c.s.mu.Unlock()
-	f := c.snap.File(path)
-	out := &lsp.CompletionList{IsIncomplete: list.Partial, Items: make([]lsp.CompletionItem, len(list.Items))}
-	replace := rangeOf(f, list.Replace)
-	for i := range list.Items {
-		it := &list.Items[i]
-		item := lsp.CompletionItem{
-			Label: it.Label, Kind: int(it.Kind), Detail: it.Detail, SortText: list.SortText(i), Data: &lsp.ItemData{List: id, Item: i},
-			TextEdit: &lsp.TextEdit{Range: replace, NewText: it.Label},
-		}
-		if c.s.snippet && it.Snippet != "" {
-			item.TextEdit.NewText, item.InsertTextFormat = it.Snippet, 2
-		} else if it.Insert != "" {
-			item.TextEdit.NewText = it.Insert
-		}
-		for _, e := range it.Edits {
-			item.AdditionalTextEdits = append(item.AdditionalTextEdits, lsp.TextEdit{Range: rangeOf(f, e.Span), NewText: e.New})
-		}
-		out.Items[i] = item
-	}
-	return out, nil
-}
-
-func resolve(c *call, p *lsp.CompletionItem) (any, error) {
-	c.s.mu.Lock()
-	id, list := c.s.lists, c.s.last
-	c.s.mu.Unlock()
-	if p.Data != nil && list != nil && p.Data.List == id && p.Data.Item >= 0 && p.Data.Item < len(list.Items) {
-		if doc := list.Items[p.Data.Item].Doc(); doc != "" {
-			p.Documentation = &lsp.MarkupContent{Kind: "markdown", Value: doc}
-		}
-	}
-	return p, nil
 }
 
 func signature(c *call, p *lsp.TextDocumentPositionParams) (any, error) {
@@ -425,28 +381,6 @@ func folding(c *call, p *lsp.DocumentParams) (any, error) {
 		}
 	}
 	return out, nil
-}
-
-func semanticTokens(c *call, p *lsp.DocumentParams) (any, error) {
-	f := c.file(p.TextDocument.URI)
-	if f == nil {
-		return nil, nil
-	}
-	tokens := ide.Tokens(c.snap, f.Path)
-	data := make([]uint32, 0, 5*len(tokens))
-	var line, col uint32
-	for _, t := range tokens {
-		r := rangeOf(f, t.Span)
-		if r.End.Line != r.Start.Line {
-			continue
-		}
-		if r.Start.Line != line {
-			col = 0
-		}
-		data = append(data, r.Start.Line-line, r.Start.Character-col, r.End.Character-r.Start.Character, uint32(t.Type), uint32(t.Mods))
-		line, col = r.Start.Line, r.Start.Character
-	}
-	return &lsp.SemanticTokens{Data: data}, nil
 }
 
 func inlayHints(c *call, p *lsp.InlayHintParams) (any, error) {

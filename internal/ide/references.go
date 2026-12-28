@@ -54,7 +54,7 @@ func candidates(s *cache.Snapshot, roots []string, path string, o *sema.Object, 
 	keep := make([]bool, len(files))
 	cache.Parallel(len(files), func(i int) {
 		f := s.File(files[i])
-		keep[i] = f != nil && passes(f.Src)
+		keep[i] = f != nil && passes(f.Text())
 	})
 	var out []string
 	for i, f := range files {
@@ -94,7 +94,7 @@ func uses(ctx context.Context, s *cache.Snapshot, files []string, objs []*sema.O
 		}
 		f := s.File(files[i])
 		last := syntax.Span{P: -1, E: -1}
-		for _, u := range in.Uses {
+		for u := range in.All() {
 			if u.Span != last && u.Obj != nil && u.Obj.Name == o.Name && slices.ContainsFunc(objs, u.Obj.Same) {
 				last = u.Span
 				found[i] = append(found[i], Reference{Location{f, u.Span}, u.Def})
@@ -151,6 +151,7 @@ type Reference struct {
 
 // References lists the places in the files under roots that name what is at off.
 func References(ctx context.Context, s *cache.Snapshot, roots []string, path string, off int) []Reference {
+	s = s.Exact()
 	v := open(s, path)
 	if v == nil {
 		return nil
@@ -169,7 +170,7 @@ func References(ctx context.Context, s *cache.Snapshot, roots []string, path str
 
 // Highlight lists the places in the same file that name what is at off.
 func Highlight(s *cache.Snapshot, path string, off int) []Reference {
-	v := open(s, path)
+	v, off := look(s, path, off)
 	if v == nil {
 		return nil
 	}
@@ -177,15 +178,23 @@ func Highlight(s *cache.Snapshot, path string, off int) []Reference {
 	if u == nil || u.Obj == nil {
 		return nil
 	}
-	if u.Obj.Magic { // `it` and `err` have no declaration to compare
-		var refs []Reference
-		for _, x := range v.in.Uses {
-			if x.Obj == u.Obj {
-				refs = append(refs, Reference{Location{v.file, x.Span}, false})
+	o := u.Obj
+	var refs []Reference
+	last := syntax.Span{P: -1, E: -1}
+	s.Uses(path, o.Name, func(n *cache.Names) {
+		for i := range n.Uses {
+			// `it` and `err` have no declaration to compare.
+			if x := &n.Uses[i]; x.Obj != nil && x.Obj.Name == o.Name && (o.Magic && x.Obj == o || !o.Magic && o.Same(x.Obj)) {
+				if at := (syntax.Span{P: x.Span.P + n.By, E: x.Span.E + n.By}); at != last {
+					last = at
+					refs = append(refs, Reference{Location{v.file, at}, x.Def && !o.Magic})
+				}
 			}
 		}
-		return refs
+	})
+	// The branch of a $if that is not for this platform is not analyzed.
+	if l, ok := locate(s, o); ok && l.File == v.file && !slices.ContainsFunc(refs, func(r Reference) bool { return r.Location == l }) {
+		refs = append(refs, Reference{l, true})
 	}
-	refs, _ := uses(context.Background(), s, []string{path}, []*sema.Object{u.Obj}, false)
 	return refs
 }

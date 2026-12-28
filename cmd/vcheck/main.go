@@ -64,8 +64,8 @@ func main() {
 				if in == nil {
 					continue
 				}
-				diags := in.Diags
-				if errs := f.Unit().File.Errors; len(errs) > 0 { // the rest may follow from these
+				diags := in.Diags()
+				if errs := f.Unit().File.Errors(); len(errs) > 0 { // the rest may follow from these
 					diags = nil
 					for _, e := range errs {
 						diags = append(diags, sema.Diag{Span: syntax.Span{P: e.Pos, E: e.End}, Severity: sema.Error, Code: "syntax", Msg: e.Msg})

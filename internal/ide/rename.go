@@ -29,7 +29,7 @@ type Renaming struct {
 
 // Renameable returns the name at off if it can be changed, or why it cannot.
 func Renameable(s *cache.Snapshot, roots []string, path string, off int) (syntax.Span, string, error) {
-	u, err := renameable(s, roots, path, off)
+	u, err := renameable(s.Exact(), roots, path, off)
 	if err != nil {
 		return syntax.Span{}, "", err
 	}
@@ -139,6 +139,7 @@ func checkName(o *sema.Object, name string) error {
 // type implement an interface changes there too, and in the other types that do.
 // It fails if the program would not mean the same afterwards.
 func Rename(ctx context.Context, s *cache.Snapshot, roots []string, path string, off int, name string) (*Renaming, error) {
+	s = s.Exact()
 	u, err := renameable(s, roots, path, off)
 	if err != nil {
 		return nil, err
@@ -203,7 +204,7 @@ func (r *renamer) rename(all []*sema.Object) (*Renaming, error) {
 	refs, doubts := uses(r.ctx, r.s, slices.Compact(files), all, true)
 	out := &Renaming{Edits: map[*cache.File][]Edit{}, Doubts: doubts}
 	for _, ref := range refs {
-		if text := ref.Span.Text(ref.File.Src); sema.Plain(text) == old {
+		if text := ref.Span.Text(ref.File.Text()); sema.Plain(text) == old {
 			out.Edits[ref.File] = append(out.Edits[ref.File], Edit{ref.Span, r.name})
 		}
 	}
@@ -304,13 +305,13 @@ func apply(s *cache.Snapshot, edits map[*cache.File][]Edit) (*cache.Snapshot, sh
 		var sh shift
 		at, by := int32(0), int32(0)
 		for _, e := range list {
-			b.WriteString(f.Src[at:e.Span.P])
+			b.WriteString(f.Text()[at:e.Span.P])
 			b.WriteString(e.New)
 			at = e.Span.E
 			by += int32(len(e.New)) - (e.Span.E - e.Span.P)
 			sh = append(sh, struct{ end, by int32 }{at, by})
 		}
-		b.WriteString(f.Src[at:])
+		b.WriteString(f.Text()[at:])
 		contents[f.Path], all[f.Path] = b.String(), sh
 	}
 	return s.WithEdits(contents), all
@@ -367,14 +368,14 @@ func (r *renamer) verify(files []string, after *cache.Snapshot, moved shifts) er
 		}
 		f, sh := r.s.File(path), moved[path]
 		names := map[int32][]*sema.Object{}
-		for _, u := range is.Uses {
+		for u := range is.All() {
 			if u.Obj != nil {
 				names[u.Span.P] = append(names[u.Span.P], u.Obj)
 			}
 		}
-		for _, u := range was.Uses {
+		for u := range was.All() {
 			if u.Obj != nil && !slices.ContainsFunc(names[sh.of(u.Span.P)], func(o *sema.Object) bool { return same(u.Obj, o) }) {
-				found[i] = fmt.Errorf("with the name `%s`, `%s` would no longer mean the same in %s", r.name, u.Span.Text(f.Src), where(f, u.Span))
+				found[i] = fmt.Errorf("with the name `%s`, `%s` would no longer mean the same in %s", r.name, u.Span.Text(f.Text()), where(f, u.Span))
 				return
 			}
 		}
@@ -383,10 +384,10 @@ func (r *renamer) verify(files []string, after *cache.Snapshot, moved shifts) er
 			code string
 		}
 		known := map[problem]bool{}
-		for _, d := range was.Diags {
+		for _, d := range was.Diags() {
 			known[problem{sh.of(d.Span.P), d.Code}] = true
 		}
-		for _, d := range is.Diags {
+		for _, d := range is.Diags() {
 			if d.Severity == sema.Error && !known[problem{d.Span.P, d.Code}] {
 				line, _ := after.File(path).Lines().Position(d.Span.Pos())
 				found[i] = fmt.Errorf("with the name `%s` there would be an error in %s:%d: %s", r.name, filepath.Base(path), line+1, d.Msg)

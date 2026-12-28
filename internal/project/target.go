@@ -88,17 +88,23 @@ func (t Target) fits(name string) bool {
 	if strings.Contains(name, "_d_") || strings.Contains(name, "_notd_") {
 		return true // what follows names a compile-time define
 	}
-	for suffix, ok := range osSuffixes {
-		if strings.Contains(name, "_"+suffix+".") && !ok(t.OS) {
-			if suffix == "termux" && strings.Contains(name, "_android_outside_termux.") {
+	// Each part ends at a dot, and names such as x86_64 have an underscore inside.
+	for dot := range len(name) {
+		if name[dot] != '.' {
+			continue
+		}
+		for i := range dot {
+			if name[i] != '_' && name[i] != '.' {
 				continue
 			}
-			return false
-		}
-	}
-	for alias, arch := range archAliases {
-		if arch != t.Arch && (strings.Contains(name, "_"+alias+".") || strings.Contains(name, "."+alias+".")) {
-			return false
+			part := name[i+1 : dot]
+			if ok := osSuffixes[part]; ok != nil && name[i] == '_' && !ok(t.OS) &&
+				!(part == "termux" && strings.Contains(name, "_android_outside_termux.")) {
+				return false
+			}
+			if arch := archAliases[part]; arch != "" && arch != t.Arch {
+				return false
+			}
 		}
 	}
 	return true
@@ -111,7 +117,8 @@ func IsTest(name string) bool { return strings.Contains(name, "_test.") }
 // holds them, tests excluded.
 func (t Target) Sources(names []string) []string {
 	var out []string
-	specific := map[string]bool{} // bases that have a file for this very platform
+	var specific map[string]bool // bases that have a file for this very platform
+	general := false             // there are files for the other platforms
 	for _, n := range names {
 		if !strings.HasSuffix(n, ".v") || strings.HasSuffix(n, ".js.v") || strings.HasSuffix(n, ".wasm.v") || IsTest(n) || !t.fits(n) {
 			continue
@@ -119,10 +126,20 @@ func (t Target) Sources(names []string) []string {
 		if d, absent := define(n); d != "" && (d == t.Define || d == "gcboehm") == absent { // the usual garbage collector
 			continue
 		}
-		if base, suffix := platformBase(n); suffix != "" && suffix != "default" {
+		switch base, suffix := platformBase(n); suffix {
+		case "":
+		case "default":
+			general = true
+		default:
+			if specific == nil {
+				specific = map[string]bool{}
+			}
 			specific[base] = true
 		}
 		out = append(out, n)
+	}
+	if !general || specific == nil {
+		return out
 	}
 	return slices.DeleteFunc(out, func(n string) bool {
 		base, suffix := platformBase(n)
@@ -136,9 +153,9 @@ func platformBase(name string) (base, suffix string) {
 	if b, ok := strings.CutSuffix(s, "_default"); ok {
 		return b, "default"
 	}
-	for suffix := range osSuffixes {
-		if b, ok := strings.CutSuffix(s, "_"+suffix); ok {
-			return b, suffix
+	for i := range len(s) { // android_outside_termux comes before termux
+		if s[i] == '_' && osSuffixes[s[i+1:]] != nil {
+			return s[:i], s[i+1:]
 		}
 	}
 	return s, ""

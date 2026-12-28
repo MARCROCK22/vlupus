@@ -13,6 +13,11 @@ type Lines struct {
 	src    string
 	starts []int32
 	ascii  bool
+
+	// With a base, these are its lines with others in some places, and nothing of the
+	// above is set.
+	base    *Lines
+	patches []patch
 }
 
 // NewLines indexes src.
@@ -49,31 +54,6 @@ func word(s string) uint64 {
 		uint64(b[4])<<32 | uint64(b[5])<<40 | uint64(b[6])<<48 | uint64(b[7])<<56
 }
 
-// Source returns the text that l indexes.
-func (l *Lines) Source() string { return l.src }
-
-// Edit returns the index of the text with another stretch in the place of the one between
-// two offsets. The lines around it are not searched again.
-func (l *Lines) Edit(from, to int, with string) *Lines {
-	before := l.starts[:l.search(0, len(l.starts), from)+1]
-	after := l.starts[l.search(0, len(l.starts), to)+1:]
-	n := &Lines{
-		src:    l.src[:from] + with + l.src[to:],
-		starts: make([]int32, 0, len(before)+strings.Count(with, "\n")+len(after)),
-		ascii:  l.ascii && asciiLen(with) == len(with),
-	}
-	n.starts = append(n.starts, before...)
-	for i := range len(with) {
-		if with[i] == '\n' {
-			n.starts = append(n.starts, int32(from+i+1))
-		}
-	}
-	for _, s := range after {
-		n.starts = append(n.starts, s+int32(len(with)-(to-from)))
-	}
-	return n
-}
-
 // asciiLen returns the length of an ASCII prefix of s, which is all of it when s is
 // ASCII and may be shorter than the longest one otherwise.
 func asciiLen(s string) int {
@@ -90,6 +70,9 @@ func asciiLen(s string) int {
 
 // Position returns the zero-based line and UTF-16 column of a byte offset.
 func (l *Lines) Position(off int) (line, col uint32) {
+	if l.base != nil {
+		return l.patchedPosition(off)
+	}
 	off = max(0, min(off, len(l.src)))
 	i := l.search(0, len(l.starts), off)
 	start := int(l.starts[i])
@@ -131,6 +114,9 @@ func utf16Len(r rune) int {
 // Offset returns the byte offset of a position. Positions past the end of a line
 // or of the file are moved back to it, as the protocol asks.
 func (l *Lines) Offset(line, col uint32) int {
+	if l.base != nil {
+		return l.patchedOffset(line, col)
+	}
 	if int(line) >= len(l.starts) {
 		return len(l.src)
 	}
@@ -174,6 +160,9 @@ func (l *Lines) Cursor() Cursor { return Cursor{l: l} }
 // Position returns the same as that of Lines.
 func (c *Cursor) Position(off int) (line, col uint32) {
 	l := c.l
+	if l.base != nil {
+		return l.patchedPosition(off)
+	}
 	off = max(0, min(off, len(l.src)))
 	if i := c.near(off); i != c.line || off < c.off {
 		c.line, c.off, c.col = i, int(l.starts[i]), 0

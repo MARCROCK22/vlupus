@@ -1,15 +1,25 @@
 package syntax
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // Parse parses V source. It always returns a tree.
 func Parse(src string) *File {
-	l := lex(src, 0, len(src))
-	f := &File{Src: src, Comments: l.comments}
-	p := &parser{src: src, toks: l.toks, errs: l.errs}
-	p.file(f)
-	f.Errors = p.errs
+	f := Heads(src)
+	f.Fill()
 	return f
+}
+
+// errors returns all the errors by position, those of the lexer included.
+func (p *parser) errors() []Error {
+	all := p.errs
+	if len(p.lexed) > 0 {
+		all = slices.Concat(p.lexed, p.errs)
+	}
+	slices.SortStableFunc(all, func(a, b Error) int { return int(a.Pos - b.Pos) })
+	return all
 }
 
 // header tells how a `{` after a type name is read. In `for x in T {` it opens
@@ -27,6 +37,7 @@ type parser struct {
 	toks    []Token
 	i       int
 	errs    []Error
+	lexed   []Error // what the lexer reported, by position
 	hdr     header
 	inEnum  bool // parsing an enum field value
 	inMap   bool // parsing a map literal value
@@ -40,6 +51,13 @@ type parser struct {
 	generated bool
 	depth     int
 	closes    []int32 // the closing token of each opening one, made on demand
+	// partial is set when the tokens end before the text does. beyond is set in turn
+	// when something depended on what follows.
+	partial, beyond bool
+	// skipped is where the bodies begin that the lexer went over, and hollow what they
+	// are in the tree.
+	skipped []int32
+	hollow  []*Block
 }
 
 const (
@@ -59,9 +77,10 @@ func (p *parser) prevEnd() int32 {
 }
 
 func (p *parser) peek(n int) Token {
-	if p.i+n < len(p.toks) {
+	if p.i+n < len(p.toks)-1 {
 		return p.toks[p.i+n]
 	}
+	p.beyond = p.partial
 	return p.toks[len(p.toks)-1]
 }
 
@@ -89,8 +108,12 @@ func (p *parser) span(from int32) Span { return Span{from, max(from, p.prevEnd()
 func (p *parser) attached() bool { return p.i > 0 && p.pos() == p.prevEnd() }
 
 func (p *parser) errorAt(pos, end int32, msg string) {
+	// One error per place: later ones are consequences.
 	if n := len(p.errs); n > 0 && p.errs[n-1].Pos == pos {
-		return // one error per place: later ones are consequences
+		return
+	}
+	if _, found := slices.BinarySearchFunc(p.lexed, pos, func(e Error, pos int32) int { return int(e.Pos - pos) }); found {
+		return
 	}
 	p.errs = append(p.errs, Error{pos, end, msg})
 }
@@ -182,6 +205,22 @@ func (p *parser) atColumn0() bool {
 	return t.NL && (t.Pos == 0 || p.src[t.Pos-1] == '\n')
 }
 
+// border reports whether the token that is n ahead begins a declaration, to judge by
+// the word that its line starts with. What brackets are closed, or what a function
+// looks like, is never looked for on the other side: one mistake would otherwise change
+// how all of the file is read.
+func (p *parser) border(n int) bool {
+	i := p.i + n
+	if i >= len(p.toks) || !p.toks[i].NL || p.toks[i].Pos > 0 && p.src[p.toks[i].Pos-1] != '\n' {
+		return false
+	}
+	switch p.toks[i].Kind {
+	case KwFn, KwPub, KwStruct, KwEnum, KwUnion, KwType, KwConst, KwInterface, KwImport, KwModule, KwGlobal, AttrOpen:
+		return true
+	}
+	return false
+}
+
 // startsDecl reports whether the current token can only start a declaration, so
 // that a block missing its brace ends before it instead of swallowing the file.
 func (p *parser) startsDecl() bool {
@@ -198,7 +237,7 @@ func (p *parser) startsDecl() bool {
 			return false
 		}
 		depth := 0
-		for j := 1; j < 60; j++ {
+		for j := 1; j < 60 && !p.border(j); j++ {
 			switch p.peek(j).Kind {
 			case LParen:
 				depth++
@@ -440,7 +479,7 @@ func (p *parser) isFnDecl() bool {
 		return n == Name || n.IsKeyword() || n == EOF || p.peek(1).NL
 	}
 	depth := 0
-	for j := 1; ; j++ {
+	for j := 1; !p.border(j); j++ {
 		switch t := p.peek(j); t.Kind {
 		case LParen, LBrack, LBrace:
 			depth++
@@ -461,6 +500,7 @@ func (p *parser) isFnDecl() bool {
 			return false
 		}
 	}
+	return false
 }
 
 func (p *parser) declBlock() *Block {
@@ -933,7 +973,9 @@ func (p *parser) fnDecl(start int32, attrs []*Attr, pub bool) *FnDecl {
 	d.Sig = p.span(sig)
 	d.Contracts = p.contracts()
 	if p.k() == LBrace && (!p.nl() || d.Lang == "") {
-		p.within(func() { d.Body = p.block() })
+		if d.Body = p.hollowed(); d.Body == nil {
+			p.within(func() { d.Body = p.block() })
+		}
 	}
 	d.Span = p.span(start)
 	return d

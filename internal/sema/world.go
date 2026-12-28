@@ -33,6 +33,7 @@ type World struct {
 	Loader
 	Target  project.Target
 	Builtin *Package
+	memo
 
 	sigs   sync.Map // *Object -> *Fn
 	infos  sync.Map // *Object -> *typeInfo
@@ -126,8 +127,8 @@ func (e *env) lookup(name string) *Object {
 }
 
 func (e *env) usedImport(im Import) {
-	if e.c != nil {
-		e.c.usedImports[im.Decl] = true
+	if e.c != nil && !slices.Contains(e.c.imports, im.Decl) {
+		e.c.imports = append(e.c.imports, im.Decl)
 	}
 }
 
@@ -419,7 +420,7 @@ func (e *env) useModule(id *syntax.Ident, m *moduleRef, im *Import) {
 	}
 	o := &Object{Kind: ModuleObj, Name: Plain(id.Name), Import: m.Key, Magic: im == nil}
 	if im != nil {
-		o.Unit, o.Node = e.unit, im.Decl
+		o.Unit, o.Node = e.unit.Whole(), im.Decl
 		o.Span = im.Decl.Path[len(im.Decl.Path)-1].Span
 		if im.Decl.Alias != nil {
 			o.Span = im.Decl.Alias.Span

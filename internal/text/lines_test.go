@@ -2,7 +2,6 @@ package text
 
 import (
 	"math/rand/v2"
-	"slices"
 	"strings"
 	"testing"
 )
@@ -83,24 +82,6 @@ func TestAnyText(t *testing.T) {
 					t.Fatalf("Offset(%d, %d) in %q is %d, at %d:%d", line, col, src, off, gotLine, gotCol)
 				}
 			}
-		}
-	}
-}
-
-// TestEdit makes changes at random and compares the index with a new one.
-func TestEdit(t *testing.T) {
-	r := rand.New(rand.NewPCG(5, 6))
-	parts := []string{"", "a", "\n", "\r\n", "one\ntwo\n", "\n\n", "\u00f1", "\U0001F600\n", "plain text"}
-	l := NewLines("")
-	for range 5000 {
-		src := l.Source()
-		from := r.IntN(len(src) + 1)
-		to := from + r.IntN(min(len(src)-from, 9)+1)
-		with := parts[r.IntN(len(parts))]
-		l = l.Edit(from, to, with)
-		want := NewLines(src[:from] + with + src[to:])
-		if l.src != want.src || !slices.Equal(l.starts, want.starts) || l.ascii && !want.ascii {
-			t.Fatalf("%q with %q from %d to %d gives %q, %v, want %v", src, with, from, to, l.src, l.starts, want.starts)
 		}
 	}
 }

@@ -144,7 +144,7 @@ func (in *Info) Clashes(o *Object, name string) bool {
 		return false
 	}
 	var own, others []*Scope
-	for _, s := range in.Scopes {
+	for _, s := range in.Scopes() {
 		for _, x := range s.Vars {
 			if x.captured || x.Magic {
 				continue

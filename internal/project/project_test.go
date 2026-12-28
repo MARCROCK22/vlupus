@@ -96,6 +96,11 @@ func (disk) Dirs(dir string) (names []string) {
 	return names
 }
 
+func (d disk) Module(path string) string {
+	src, _ := d.ReadFile(path)
+	return project.Clause(src)
+}
+
 func TestResolve(t *testing.T) {
 	dir := vtest.Write(t, `
 -- app/v.mod --

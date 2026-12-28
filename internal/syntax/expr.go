@@ -581,6 +581,7 @@ func (p *parser) pointerCast() Expr {
 	p.i = i - 1
 	t := p.typ()
 	if p.k() != LParen || !p.attached() || len(p.errs) != errs {
+		p.beyond = p.beyond || p.partial && p.k() == EOF
 		p.i, p.errs = i, p.errs[:errs]
 		return nil
 	}
@@ -746,12 +747,15 @@ func (p *parser) oneAtMost(end int) bool {
 func (p *parser) matchingBracket() int { return p.closing(0) }
 
 // closing returns how many tokens ahead the bracket that is from tokens ahead
-// closes, -1 if it never does.
+// closes, -1 if it does not before the next declaration.
 func (p *parser) closing(from int) int {
 	if p.closes == nil {
 		p.closes = make([]int32, len(p.toks))
 		var open []int32
 		for i, t := range p.toks {
+			if t.NL && p.border(i-p.i) {
+				open = open[:0]
+			}
 			switch t.Kind {
 			case LBrack, LParen, LBrace, HashLBrack, AttrOpen:
 				open = append(open, int32(i))
@@ -763,8 +767,14 @@ func (p *parser) closing(from int) int {
 			}
 		}
 	}
-	if i := p.i + from; i < len(p.toks) && p.closes[i] > 0 {
+	i := p.i + from
+	if i < len(p.toks) && p.closes[i] > 0 {
 		return int(p.closes[i]) - p.i
+	}
+	if p.partial { // it may be closed later, unless a declaration begins before
+		for i++; i < len(p.toks) && !p.border(i-p.i); i++ {
+		}
+		p.beyond = p.beyond || i >= len(p.toks)
 	}
 	return -1
 }
@@ -1134,7 +1144,9 @@ func (p *parser) stringLit() Expr {
 }
 
 func (p *parser) interpolation(from, to int) Expr {
-	l := lex(p.src, from, to)
+	l := newLexer(p.src[:to], from, (to-from)/4)
+	l.run(from, func() bool { return false })
+	defer l.free()
 	q := &parser{src: p.src, toks: l.toks, depth: p.depth}
 	if q.k() == EOF {
 		p.errorAt(int32(from)-2, int32(to)+1, "empty interpolation")

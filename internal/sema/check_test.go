@@ -30,17 +30,17 @@ func verify(t *testing.T, s *cache.Snapshot, path string) {
 	if in == nil {
 		t.Fatalf("%s was not checked", path)
 	}
-	for _, e := range f.Unit().File.Errors {
+	for _, e := range f.Unit().File.Errors() {
 		t.Errorf("%s: syntax error: %s", filepath.Base(path), e.Msg)
 	}
 	got := map[int][]string{}
-	for _, d := range in.Diags {
+	for _, d := range in.Diags() {
 		if d.Severity == sema.Error {
 			line, _ := f.Lines().Position(d.Span.Pos())
 			got[int(line)+1] = append(got[int(line)+1], d.Msg)
 		}
 	}
-	all := want(f.Src)
+	all := want(f.Text())
 	for line, msgs := range got {
 		slices.Sort(msgs)
 		slices.Sort(all[line])

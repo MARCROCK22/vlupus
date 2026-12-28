@@ -89,7 +89,7 @@ func main() {
 		return
 	}
 	var t Targets
-	if *mode != "types" { // that one brings its own questions
+	if *mode != "types" && *mode != "offers" { // those bring their own questions
 		b, _ := os.ReadFile(*file)
 		if err := json.Unmarshal(b, &t); err != nil {
 			panic(err)
@@ -108,6 +108,10 @@ func main() {
 	log, _ := os.Create(filepath.Join(*home, "stderr-"+*run+".log"))
 	if *mode == "types" {
 		types(*server, strings.Fields(*command), *root, environ, log)
+		return
+	}
+	if *mode == "offers" {
+		dump(*server, strings.Fields(*command), *root, environ, log)
 		return
 	}
 	if *mode == "probe" {

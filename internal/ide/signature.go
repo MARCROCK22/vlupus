@@ -17,7 +17,7 @@ type Signature struct {
 
 // SignatureHelp describes the innermost call whose arguments contain off.
 func SignatureHelp(s *cache.Snapshot, path string, off int) *Signature {
-	v := open(s, path)
+	v, off := look(s, path, off)
 	if v == nil {
 		return nil
 	}
@@ -78,7 +78,7 @@ func SignatureHelp(s *cache.Snapshot, path string, off int) *Signature {
 		if i+1 < len(call.Call.Args) {
 			next = min(off, call.Call.Args[i+1].Pos())
 		}
-		if a.End() < next && strings.Contains(v.file.Src[a.End():next], ",") {
+		if a.End() < next && strings.Contains(v.in.Unit.File.Src[a.End():next], ",") {
 			out.Active = i + 1
 		}
 	}

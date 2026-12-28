@@ -86,11 +86,11 @@ func edited(edits map[*cache.File][]ide.Edit) map[string]string {
 		var b strings.Builder
 		at := int32(0)
 		for _, e := range list {
-			b.WriteString(f.Src[at:e.Span.P])
+			b.WriteString(f.Text()[at:e.Span.P])
 			b.WriteString(e.New)
 			at = e.Span.E
 		}
-		out[f.Path] = b.String() + f.Src[at:]
+		out[f.Path] = b.String() + f.Text()[at:]
 	}
 	return out
 }
@@ -105,7 +105,7 @@ func describe(dir string, s *cache.Snapshot, a ide.Action, after map[string]stri
 	for _, path := range slices.Sorted(maps.Keys(after)) {
 		name, _ := filepath.Rel(dir, path)
 		out += "\n" + filepath.ToSlash(name)
-		old, now := strings.Split(s.File(path).Src, "\n"), strings.Split(after[path], "\n")
+		old, now := strings.Split(s.File(path).Text(), "\n"), strings.Split(after[path], "\n")
 		for len(old) > 0 || len(now) > 0 {
 			if len(old) > 0 && len(now) > 0 && old[0] == now[0] {
 				old, now = old[1:], now[1:]
