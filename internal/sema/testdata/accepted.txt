@@ -1231,3 +1231,22 @@ fn main() {
 	println(c.code())
 	println(S{}.code() + 1)
 }
+-- not_is.v --
+type Kind = Enum | Struct
+
+struct Enum {}
+
+struct Struct {}
+
+fn f(a Kind) {
+	if !(a is Enum) {
+		return
+	}
+	mut b := a
+	b = Struct{}
+	println(b)
+}
+
+fn main() {
+	f(Enum{})
+}

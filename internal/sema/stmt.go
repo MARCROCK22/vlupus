@@ -759,7 +759,7 @@ func (c *checker) textUses(s syntax.Span) {
 }
 
 // casting returns the smart casts that hold when cond is true, or when it is
-// false.
+// false. V does not look behind a `!`.
 func (c *checker) casting(cond syntax.Expr, truth bool) []cast {
 	switch x := cond.(type) {
 	case *syntax.Paren:
@@ -767,13 +767,6 @@ func (c *checker) casting(cond syntax.Expr, truth bool) []cast {
 	case *syntax.Ident: // is_num := x is Num
 		if o, _ := c.local(Plain(x.Name)); o != nil && c.tests[o] != nil && !c.changes(c.tests[o]) {
 			return c.casting(c.tests[o], truth)
-		}
-	case *syntax.Unary:
-		if x.Op == syntax.Not {
-			if _, ok := unparen(x.X).(*syntax.Ident); ok { // V does not follow `!is_num`
-				return nil
-			}
-			return c.casting(x.X, !truth)
 		}
 	case *syntax.Builtin:
 		if (x.Kind == syntax.KwLikely || x.Kind == syntax.KwUnlikely) && len(x.Args) == 1 {
