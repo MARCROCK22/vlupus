@@ -211,25 +211,27 @@ func (c *checker) def(id *syntax.Ident, o *Object, t Type) {
 	}
 }
 
-// builtHere evaluates the `// vtest build: linux && !arm64` that a test starts with.
+// builtHere evaluates the `// vtest build: linux && !arm64` of a test. As in V it can be
+// anywhere, as long as it begins a line, and the last one counts.
 func builtHere(f *syntax.File, t project.Target) bool {
-	if !strings.Contains(f.Src, "vtest build:") { // which saves to look into the functions
+	const words = "// vtest build:"
+	if !strings.Contains(f.Src, words) { // which saves to look into the functions
 		return true
 	}
 	f.Fill()
-	for _, cm := range f.Comments() {
-		if _, cond, ok := strings.Cut(f.Src[cm.Pos:cm.End], "vtest build:"); ok {
-			cond, _, _ = strings.Cut(cond, "//")
-			g := syntax.Parse("$if " + strings.TrimSpace(cond) + " {\n}\n")
-			if len(g.Decls) == 1 {
-				if d, ok := g.Decls[0].(*syntax.ComptimeIfDecl); ok && len(g.Errors()) == 0 {
-					return branchTruth(d.If, 0, t) != project.No
-				}
+	for _, cm := range slices.Backward(f.Comments()) {
+		cond, ok := strings.CutPrefix(f.Src[cm.Pos:cm.End], words)
+		if !ok || cm.Pos > 0 && f.Src[cm.Pos-1] != '\n' {
+			continue
+		}
+		cond, _, _ = strings.Cut(cond, "//")
+		g := syntax.Parse("$if " + strings.TrimSpace(cond) + " {\n}\n")
+		if len(g.Decls) == 1 {
+			if d, ok := g.Decls[0].(*syntax.ComptimeIfDecl); ok && len(g.Errors()) == 0 {
+				return branchTruth(d.If, 0, t) != project.No
 			}
 		}
-		if cm.Pos > 2000 {
-			break
-		}
+		break
 	}
 	return true
 }
