@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"os/exec"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -41,9 +42,10 @@ func (t *typesOf) docs() {
 		}
 		ours := ""
 		if h := ide.Hover(t.s, t.path, name.Pos()); h != nil {
-			ours = trimmed(h.Doc)
+			ours = example.ReplaceAllString(trimmed(h.Doc), "Example: $1")
 		}
 		v := trimmed(strings.NewReplacer(`\\`, `\`, `\n`, "\n").Replace(text))
+		v = example.ReplaceAllString(v, "Example: $1")
 		switch src := t.f.Unit().File.Src; {
 		case ours == v && v == "":
 			t.r.ok("no documentation", 1)
@@ -67,6 +69,9 @@ func (t *typesOf) docs() {
 	}
 }
 
+// example is one of a line, that a hover shows as code.
+var example = regexp.MustCompile("(?m)^Example:\n```v\n(.*)\n```$")
+
 // noted tells if text is the comment that ends the line of a declaration.
 func noted(src string, end int, text string) bool {
 	line, _, _ := strings.Cut(src[end:], "\n")
@@ -89,7 +94,7 @@ func block(src string) bool {
 func markdown(doc string) string {
 	open := false
 	for line := range strings.Lines(doc) {
-		if strings.HasPrefix(strings.TrimSpace(line), "```") {
+		if rest, ok := strings.CutPrefix(strings.TrimSpace(line), "```"); ok && !strings.Contains(rest, "`") {
 			open = !open
 		}
 	}
