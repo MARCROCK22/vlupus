@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
@@ -96,48 +97,50 @@ func special(w *sema.World, o *sema.Object, name string) bool {
 // need, and what has a meaning that its code does not tell.
 func inCompiler(s *cache.Snapshot, roots []string, o *sema.Object) (Location, bool) {
 	dir := filepath.Join(s.Config.VRoot, "vlib", "v")
-	if s.Config.VRoot == "" || isLocal(o) || !project.Within(o.Unit.Path, filepath.Dir(dir)) {
+	if s.Config.VRoot == "" || isLocal(o) || !project.Within(o.Unit.Path, filepath.Dir(dir)) ||
+		o.Unit.Module == "main" || project.IsTest(filepath.Base(o.Unit.Path)) {
 		return Location{}, false
-	}
-	full := o.Name
-	if t, ok := s.World(s.Config.Target).OwnerOf(o).(*sema.Named); ok {
-		full = t.Name + "." + full
-	}
-	texts := []string{o.Unit.Module + "." + full}
-	if o.Unit.Module == "builtin" { // nobody has to name it
-		texts = append(texts, full)
-		if o.Kind != sema.EnumValueObj {
-			texts = append(texts, o.Name)
-		}
-	}
-	inC := []string{o.Name}
-	for _, text := range texts {
-		if strings.Contains(text, ".") {
-			inC = append(inC, strings.ReplaceAll(text, ".", "__"))
-		}
 	}
 	if !inside(roots, dir) {
 		roots = []string{dir}
 	}
-	for _, path := range s.Naming(context.Background(), roots, nil, inC...) {
-		rel, err := filepath.Rel(dir, path)
-		if err != nil || strings.HasPrefix(rel, "..") || strings.Contains(rel, "test") {
-			continue
+	naming := func(names ...string) []string {
+		return slices.DeleteFunc(s.Naming(context.Background(), roots, nil, names...), func(path string) bool {
+			rel, err := filepath.Rel(dir, path)
+			return err != nil || strings.HasPrefix(rel, "..") || strings.Contains(rel, "test")
+		})
+	}
+	full := o.Name
+	t, member := s.World(s.Config.Target).OwnerOf(o).(*sema.Named)
+	if member {
+		full = t.Name + "." + full
+	}
+	texts := []string{o.Unit.Module + "." + full}
+	inC := []string{strings.ReplaceAll(texts[0], ".", "__")}
+	if o.Unit.Module == "builtin" { // nobody has to name it
+		texts = append(texts, full)
+		if member {
+			inC = append(inC, t.Name+"__"+o.Name)
+			if o.Kind != sema.EnumValueObj && len(naming(t.Name)) > 0 {
+				texts = append(texts, o.Name)
+			}
 		}
+	}
+	for _, path := range naming(append(inC, o.Name)...) {
 		f := s.File(path)
 		src := f.Text()
-		all := syntax.Span{E: int32(len(src))}
-		for _, name := range inC[1:] {
-			if found := words(f, all, name); len(found) > 0 {
+		for _, name := range inC {
+			if found := words(f, syntax.Span{E: int32(len(src))}, name); len(found) > 0 {
 				return found[0], true
 			}
 		}
 		for _, name := range texts {
-			for _, l := range words(f, all, name) {
-				before, after := src[:l.Span.P], src[l.Span.E:]
-				if (strings.HasSuffix(before, "'") || strings.HasSuffix(before, `"`) || name != o.Name && strings.HasSuffix(before, ".")) &&
-					(strings.HasPrefix(after, "'") || strings.HasPrefix(after, `"`)) {
-					return l, true
+			for _, quote := range []string{"'", `"`} {
+				for _, before := range []string{"'", `"`, "."} {
+					if i := strings.Index(src, before+name+quote); i >= 0 && (before != "." || name != o.Name) {
+						p := int32(i + 1)
+						return Location{f, syntax.Span{P: p, E: p + int32(len(name))}}, true
+					}
 				}
 			}
 		}
