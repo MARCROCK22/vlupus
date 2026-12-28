@@ -50,26 +50,84 @@ type program struct {
 	files []string // those of the part
 }
 
-// programs groups the files of the part. The tests of a folder go together.
+// programs groups the files of the part. The tests of a folder go together if they do not
+// declare the same names.
 func programs(c *corpus, s *cache.Snapshot) (out []program) {
 	at := map[string]int{}
+	type batch struct {
+		i     int
+		names map[string]bool
+	}
+	tests := map[string][]batch{}
+next:
 	for _, path := range c.files {
-		key, input := path, path
-		if _, p, _ := s.PackageOf(path); p != nil && p.Key != path {
-			key, input = p.Key, p.Key
-		} else if strings.HasSuffix(path, "_test.v") || strings.HasSuffix(path, "_test.c.v") {
-			key = filepath.Dir(path) + " tests"
+		_, p, u := s.PackageOf(path)
+		if p != nil && p.Key != path {
+			i, ok := at[p.Key]
+			if !ok {
+				i = len(out)
+				at[p.Key] = i
+				out = append(out, program{input: []string{p.Key}})
+			}
+			out[i].files = append(out[i].files, path)
+			continue
 		}
-		i, ok := at[key]
-		if !ok {
-			i = len(out)
-			at[key] = i
-			out = append(out, program{})
+		if u != nil && (strings.HasSuffix(path, "_test.v") || strings.HasSuffix(path, "_test.c.v")) {
+			key, names := filepath.Dir(path)+" "+u.Module, declared(u.File)
+			for _, b := range tests[key] {
+				if len(out[b.i].files) < 40 && !slices.ContainsFunc(names, func(n string) bool { return b.names[n] }) {
+					for _, n := range names {
+						b.names[n] = true
+					}
+					out[b.i].input = append(out[b.i].input, path)
+					out[b.i].files = append(out[b.i].files, path)
+					continue next
+				}
+			}
+			b := batch{len(out), map[string]bool{}}
+			for _, n := range names {
+				b.names[n] = true
+			}
+			tests[key] = append(tests[key], b)
 		}
-		if len(out[i].input) == 0 || out[i].input[0] != input {
-			out[i].input = append(out[i].input, input)
+		out = append(out, program{[]string{path}, []string{path}})
+	}
+	return out
+}
+
+// declared lists the names that a file declares for all of its module.
+func declared(f *syntax.File) (out []string) {
+	add := func(id *syntax.Ident) {
+		if id != nil {
+			out = append(out, id.Name)
 		}
-		out[i].files = append(out[i].files, path)
+	}
+	for _, d := range f.Decls {
+		syntax.Walk(d, func(n syntax.Node) bool {
+			switch n := n.(type) {
+			case *syntax.FnDecl:
+				if n.Receiver != nil {
+					out = append(out, f.Src[n.Receiver.Type.Pos():n.Receiver.Type.End()]+"."+n.Name.Name)
+				} else {
+					add(n.Name)
+				}
+			case *syntax.StructDecl:
+				add(n.Name)
+			case *syntax.InterfaceDecl:
+				add(n.Name)
+			case *syntax.EnumDecl:
+				add(n.Name)
+			case *syntax.TypeDecl:
+				add(n.Name)
+			case *syntax.ConstSpec:
+				add(n.Name)
+			case *syntax.GlobalSpec:
+				add(n.Name)
+			case *syntax.ConstDecl, *syntax.GlobalDecl, *syntax.ComptimeIfDecl, *syntax.If, *syntax.IfBranch, *syntax.Block:
+				return true
+			}
+			return false
+		})
 	}
 	return out
 }
@@ -174,8 +232,10 @@ func (t *caller) file(calls map[int]said) {
 		})
 	}
 	for end, x := range calls {
-		if !seen[end] {
-			t.r.bad("V sees a call", t.where(x.from), "%s: %s", x.name, around(t.src, syntax.Span{P: int32(x.from), E: int32(max(x.from, end))}))
+		if end > len(t.src) || x.from > end {
+			t.r.bad("V sees a call outside of the file", t.c.rel(t.path), "%s at %d", x.name, x.from)
+		} else if !seen[end] {
+			t.r.bad("V sees a call", t.where(x.from), "%s: %s", x.name, around(t.src, syntax.Span{P: int32(x.from), E: int32(end)}))
 		}
 	}
 }
