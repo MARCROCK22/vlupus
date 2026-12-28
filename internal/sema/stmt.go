@@ -1056,7 +1056,10 @@ func (c *checker) comptimeCond(x syntax.Expr) {
 		c.mute++
 		c.expr(x, nil)
 		c.mute--
-	case *syntax.Ident, *syntax.Postfix: // a flag
+	case *syntax.Ident:
+		c.role(x, Flag, nil)
+	case *syntax.Postfix: // flag ?
+		c.comptimeCond(x.X)
 	default:
 		c.mute++
 		c.expr(x, nil)

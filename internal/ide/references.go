@@ -173,8 +173,8 @@ func Highlight(s *cache.Snapshot, path string, off int) []Reference {
 	last := syntax.Span{P: -1, E: -1}
 	s.Uses(path, o.Name, func(n *cache.Names) {
 		for i := range n.Uses {
-			// `it` and `err` have no declaration to compare.
-			if x := &n.Uses[i]; x.Obj != nil && x.Obj.Name == o.Name && (o.Magic && x.Obj == o || !o.Magic && o.Same(x.Obj)) {
+			// `it` and `err` have no declaration to compare, and a closure has a copy of them.
+			if x := &n.Uses[i]; x.Obj != nil && x.Obj.Name == o.Name && (x.Obj == o || o.Magic && o.Node != nil && x.Obj.Node == o.Node || !o.Magic && o.Same(x.Obj)) {
 				if at := (syntax.Span{P: x.Span.P + n.By, E: x.Span.E + n.By}); at != last {
 					last = at
 					refs = append(refs, Reference{Location{v.file, at}, x.Def && !o.Magic})

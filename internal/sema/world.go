@@ -867,32 +867,60 @@ func receiverParams(d *syntax.FnDecl) []string {
 // receiverIdents is receiverParams with the names as they are written, nil for what is
 // another type.
 func receiverIdents(d *syntax.FnDecl) []*syntax.Ident {
+	args := receiverArgs(d)
+	if args == nil {
+		return nil
+	}
+	out := make([]*syntax.Ident, len(args))
+	for i, a := range args {
+		if id, ok := a.(*syntax.Ident); ok && basicType(id.Name) == nil {
+			out[i] = id
+		}
+	}
+	return out
+}
+
+func receiverArgs(d *syntax.FnDecl) []syntax.Expr {
 	if d.Receiver == nil {
 		return nil
 	}
 	t := d.Receiver.Type
 	for {
-		switch x := t.(type) {
-		case *syntax.PrefixType:
-			t = x.X
-			continue
-		case *syntax.Index:
-			out := make([]*syntax.Ident, len(x.Args))
-			for i, a := range x.Args {
-				if id, ok := a.(*syntax.Ident); ok && basicType(id.Name) == nil {
-					out[i] = id
-				}
-			}
-			return out
+		p, ok := t.(*syntax.PrefixType)
+		if !ok {
+			break
 		}
-		return nil
+		t = p.X
 	}
+	if x, ok := t.(*syntax.Index); ok {
+		return x.Args
+	}
+	return nil
+}
+
+// innerParams returns K and V for `fn (x Foo[map[K]V]) name()`. There a parameter is known
+// by its name, of one letter.
+func innerParams(d *syntax.FnDecl) (out []*syntax.Ident) {
+	for _, a := range receiverArgs(d) {
+		if _, whole := a.(*syntax.Ident); whole {
+			continue
+		}
+		syntax.Walk(a, func(n syntax.Node) bool {
+			if id, ok := n.(*syntax.Ident); ok && len(id.Name) == 1 && 'A' <= id.Name[0] && id.Name[0] <= 'Z' &&
+				!slices.ContainsFunc(out, func(o *syntax.Ident) bool { return o.Name == id.Name }) {
+				out = append(out, id)
+			}
+			_, member := n.(*syntax.Selector) // of C or of a module
+			return !member
+		})
+	}
+	return out
 }
 
 // fnEnv is the environment of a function: its type parameters are in scope.
 func (e *env) fnEnv(d *syntax.FnDecl) *env {
 	f := *e
-	f.tparams = slices.Concat(e.tparams, identNames(d.TypeParams), receiverParams(d))
+	f.tparams = slices.Concat(e.tparams, identNames(d.TypeParams), receiverParams(d), identNames(innerParams(d)))
 	if d.Static != nil {
 		if o := e.pkg.Lookup(d.Static.Name); o != nil {
 			f.tparams = append(f.tparams, o.TypeParams()...)

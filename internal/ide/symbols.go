@@ -374,20 +374,16 @@ func TokensOf(s *cache.Snapshot, path string, f func(n *cache.Names, tokens func
 				if u.Span.P < last || u.Span.E <= u.Span.P {
 					continue
 				}
-				t := Token{Span: u.Span}
-				switch {
-				case u.Obj != nil:
+				t := roles[u.Role]
+				t.Span = u.Span
+				if u.Role == sema.Declared {
 					t.Type, t.Mods = looks(u.Obj)
-				case u.Method:
-					t.Type = 7
-				default:
-					t.Type = 8
-				}
-				if u.Def {
-					t.Mods |= 1
-				}
-				if u.Obj == nil || u.Obj.Pkg != nil && ofBuiltin(u.Obj.Pkg, in.World.Builtin) {
-					t.Mods |= 4
+					if u.Def {
+						t.Mods |= 1
+					}
+					if u.Obj.Pkg != nil && ofBuiltin(u.Obj.Pkg, in.World.Builtin) {
+						t.Mods |= 4
+					}
 				}
 				last = t.Span.E
 				out = append(out, t)
@@ -396,6 +392,10 @@ func TokensOf(s *cache.Snapshot, path string, f func(n *cache.Names, tokens func
 		})
 	})
 }
+
+// roles has the colors of the names whose declaration does not tell.
+var roles = [...]Token{sema.Declared: {}, sema.Field: {Type: 8}, sema.Method: {Type: 7}, sema.OwnField: {Type: 8, Mods: 4},
+	sema.OwnMethod: {Type: 7, Mods: 4}, sema.Flag: {Type: 9, Mods: 2 | 4}}
 
 // ofBuiltin reports whether p is the module builtin, or a file of it that is for another
 // platform or flag.

@@ -336,6 +336,60 @@ pub fn make[T](item T) &List[T] {
 	}
 }
 
+// TestRoles checks the colors of the names whose declaration does not tell.
+func TestRoles(t *testing.T) {
+	src := `struct Base {
+	n int
+}
+
+struct One {
+	Base
+	name string
+}
+
+struct Two {
+	name string
+}
+
+type Any = One | Two
+
+fn show(any Any) {
+	$if linux && never ? {
+	}
+	one := One{
+		Base: Base{1}
+	}
+	println(one.Base.n)
+	match any {
+		One, Two { println(any.name) }
+	}
+	list := chan int{cap: 2}
+}
+`
+	path := filepath.Join(vtest.Write(t, "-- main.v --\n"+src), "main.v")
+	var got []string
+	for _, tok := range Tokens(cache.New(vtest.Config()), path) {
+		switch word := tok.Span.Text(src); word {
+		case "Base", "linux", "never", "name", "cap":
+			got = append(got, fmt.Sprintf("%s %s %b", word, TokenTypes[tok.Type], tok.Mods))
+		}
+	}
+	want := []string{"Base struct 1", "Base struct 0", "name property 1", "name property 1", "linux variable 110", "never variable 110",
+		"Base property 0", "Base struct 0", "Base property 0", "name property 0", "cap property 100"}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q\nwant %q", got, want)
+	}
+}
+
+// TestCapturedError checks that the copy of err that a closure has is highlighted with it.
+func TestCapturedError(t *testing.T) {
+	src := "fn f() ! {\n}\n\nfn main() {\n\tf() or {\n\t\tshow := fn [err] () string {\n\t\t\treturn err.msg()\n\t\t}\n\t\tprintln(err)\n\t}\n}\n"
+	path := filepath.Join(vtest.Write(t, "-- main.v --\n"+src), "main.v")
+	if n := len(Highlight(cache.New(vtest.Config()), path, strings.Index(src, "err.msg"))); n != 3 {
+		t.Errorf("%d places for err, not 3", n)
+	}
+}
+
 // TestInferred checks the types of the variables of a program, which it has in comments.
 func TestInferred(t *testing.T) {
 	src := `type Text = string
@@ -464,6 +518,19 @@ fn generic[T](s string, t T) {
 	$if T is string {
 		b := t.to_upper() // string
 	}
+}
+
+struct Box[T] {
+	value T
+}
+
+fn (b Box[[]T]) first(x T) T {
+	a := b.value[0] // T
+	return a
+}
+
+fn receiver(b Box[[]f64]) {
+	a := b.first(1) // f64
 }
 
 fn (mut node Node) lend(points map[string]Point) {

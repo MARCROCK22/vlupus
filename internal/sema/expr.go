@@ -609,6 +609,11 @@ func (c *checker) uncast(x *syntax.Selector, name string, call bool) (Type, *Mem
 		if c.info != nil {
 			c.info.shared = append(c.info.shared, shared{x.Sel.Span, all})
 		}
+		if all[0].Kind == MethodObj {
+			c.role(x.Sel, Method, t)
+		} else {
+			c.role(x.Sel, Field, t)
+		}
 		return t, nil
 	}
 	if m, f := c.beforeCasts(x.X, name, call); f == present {
@@ -1135,6 +1140,14 @@ func (c *checker) fieldValues(x *syntax.StructLit, t Type) Type {
 			c.value(f.X, u)
 		}
 		return t
+	case *Chan:
+		for _, f := range x.Fields { // cap
+			if f.Name != nil {
+				c.useMember(f.Name, &Member{})
+			}
+			c.value(f.X, Int)
+		}
+		return t
 	case *Named:
 		o := c.w.decl(c.pkg, u)
 		if o != nil && (o.Kind == StructObj) {
@@ -1219,8 +1232,8 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer m
 func (c *checker) fieldValue(f *syntax.Arg, n *Named) (Type, *Object) {
 	m, found := c.find(n, Plain(f.Name.Name), false)
 	if found == present && !m.Method {
+		c.useMember(f.Name, &m)
 		if m.Obj != nil {
-			c.useAs(f.Name, m.Obj, m.Type)
 			c.checkField(f.Name, n, m.Obj)
 		}
 		got := c.value(f.X, m.Type)

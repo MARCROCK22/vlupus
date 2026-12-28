@@ -30,12 +30,24 @@ type Diag struct {
 
 // Use is an occurrence of a name that was resolved.
 type Use struct {
-	Span   syntax.Span
-	Obj    *Object // nil for a member that the compiler provides
-	Type   Type    // the type here, after smart casts and generic arguments
-	Def    bool    // the declaration itself
-	Method bool    // one without Obj is a method, and not a field
+	Span syntax.Span
+	Obj  *Object // nil where Role tells, but for an embedded struct
+	Type Type    // the type here, after smart casts and generic arguments
+	Def  bool    // the declaration itself
+	Role Role
 }
+
+// Role is what a name is where that is not what declares it.
+type Role uint8
+
+const (
+	Declared  Role = iota
+	Field          // an embedded struct, or a field that several types have
+	Method         // one that several types have
+	OwnField       // of the compiler
+	OwnMethod      // of the compiler
+	Flag           // such as linux in `$if linux`
+)
 
 // shared is an occurrence of the name of a member that a value of several types has in each.
 type shared struct {
@@ -223,10 +235,23 @@ func (c *checker) useAs(id *syntax.Ident, o *Object, t Type) {
 
 // useMember records the use of a member, which has no declaration if the compiler provides it.
 func (c *checker) useMember(id *syntax.Ident, m *Member) {
-	if m.Obj != nil {
+	switch {
+	case m.Obj != nil:
 		c.useAs(id, m.Obj, m.Type)
-	} else if c.info != nil {
-		c.info.uses = append(c.info.uses, Use{Span: id.Span, Type: m.Type, Method: m.Method})
+		if c.info != nil && m.Obj.Kind.IsType() {
+			c.info.uses[len(c.info.uses)-1].Role = Field
+		}
+	case m.Method:
+		c.role(id, OwnMethod, m.Type)
+	default:
+		c.role(id, OwnField, m.Type)
+	}
+}
+
+// role records the use of a name that has no declaration, or several.
+func (c *checker) role(id *syntax.Ident, r Role, t Type) {
+	if c.info != nil {
+		c.info.uses = append(c.info.uses, Use{Span: id.Span, Type: t, Role: r})
 	}
 }
 
@@ -823,7 +848,7 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 	defer func() { c.near = near }()
 	c.language(d)
 	objs := c.typeParams
-	for _, id := range receiverIdents(d) {
+	for _, id := range append(receiverIdents(d), innerParams(d)...) {
 		if id != nil {
 			c.typeParam(id)
 		}

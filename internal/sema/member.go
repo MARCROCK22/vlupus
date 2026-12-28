@@ -363,7 +363,20 @@ func likeness(p, t Type) int {
 func (e *env) methodMember(o *Object, args []Type) Member {
 	var t Type
 	if f := e.w.Signature(o); f != nil {
-		t = subst(f, typeArgs(receiverParams(o.Node.(*syntax.FnDecl)), args))
+		d := o.Node.(*syntax.FnDecl)
+		m := typeArgs(receiverParams(d), args)
+		if inner := innerParams(d); len(inner) > 0 {
+			for _, id := range inner {
+				m[id.Name] = nil
+			}
+			of := e.w.envOf(o).fnEnv(d)
+			for i, x := range receiverArgs(d) {
+				if i < len(args) {
+					unify(of.typ(x), args[i], m)
+				}
+			}
+		}
+		t = subst(f, m)
 	}
 	return Member{Obj: o, Name: o.Name, Method: true, Type: t, Mut: o.Mut}
 }
