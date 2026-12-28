@@ -1290,6 +1290,10 @@ func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
 	if _, isMatch := x.X.(*syntax.Match); !isMatch {
 		want = nil
 	}
+	callee := c.callee
+	if p, ok := callee.(*syntax.Paren); ok {
+		callee = p.X
+	}
 	t := c.option(c.value(x.X, want))
 	opened := c.unopened(x.X)
 	inner, wrapped := unwrap(t)
@@ -1305,7 +1309,7 @@ func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
 	}
 	s := c.open(x.Body)
 	defer c.close(s)
-	if !opened && hasError(x.X, t) {
+	if callee == x || !opened && hasError(x.X, t) { // V does not look into what is called
 		c.magic("err", c.ierror(), x.Body)
 	}
 	if !used {

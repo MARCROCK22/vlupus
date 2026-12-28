@@ -1357,3 +1357,20 @@ fn main() {
 	n = 3
 	println(*p)
 }
+-- called_option.v --
+type Guarded = fn (n int) bool
+
+struct Foo {
+	f ?Guarded
+}
+
+fn (foo Foo) call(n int) bool {
+	if foo.f != none {
+		return foo.f or { panic(err) }(n)
+	}
+	return (foo.f or { panic(err) })(n)
+}
+
+fn main() {
+	println(Foo{}.call(1))
+}
