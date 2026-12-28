@@ -164,7 +164,8 @@ type state struct {
 	links   *links
 	changed map[string]bool // the files that may not be as the tree and the links have them
 	mu      sync.Mutex
-	files   map[string]*File    // nil for a file that does not exist
+	files   map[string]*File // nil for a file that does not exist
+	opened  lazy[[]*File]
 	dirs    map[string][]string // the files in a directory
 	folders map[string][]string // the directories in it
 	spreads map[string]spread   // by directory
@@ -523,17 +524,20 @@ func (s *state) Stale(within []string) []string {
 	return out
 }
 
+// openFiles lists the files the editor has open. They are looked for once: a state that
+// is finished does not get others.
 func (s *state) openFiles() []*File {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	var out []*File
-	for _, f := range s.files {
-		if f != nil && f.Open {
-			out = append(out, f)
+	return s.opened.get(func() (out []*File) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		for _, f := range s.files {
+			if f != nil && f.Open {
+				out = append(out, f)
+			}
 		}
-	}
-	slices.SortFunc(out, func(a, b *File) int { return strings.Compare(a.Path, b.Path) })
-	return out
+		slices.SortFunc(out, func(a, b *File) int { return strings.Compare(a.Path, b.Path) })
+		return out
+	})
 }
 
 // File returns a file, nil if it does not exist.

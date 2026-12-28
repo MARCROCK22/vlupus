@@ -127,7 +127,7 @@ func (s *Snapshot) File(path string) *File {
 
 // OpenFiles lists the files the editor has open.
 func (s *Snapshot) OpenFiles() []*File {
-	list := s.openFiles()
+	list := slices.Clone(s.openFiles())
 	for i, f := range list {
 		if now := s.edited[f.Path]; now != nil {
 			list[i] = now
