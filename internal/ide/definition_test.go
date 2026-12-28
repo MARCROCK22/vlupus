@@ -283,6 +283,33 @@ fn main() {
 	println(st./*>s*/st_size + st./*>m*/size())
 }
 `,
+	"names such as u1": `
+const /*u*/u1 = 'a'
+
+fn main() {
+	println(/*>u*/u1)
+}
+`,
+	"a closure with the type parameters around it": `
+struct Point {}
+
+fn each[/*t*/T](x T) {
+	f := fn [x] [/*>t*/T](y /*>t*/T) /*>t*/T { return x }
+	g := fn [/*u*/U](y /*>u*/U) {}
+	println(f(x))
+	g(x)
+}
+`,
+	"a value given when it is built": `
+struct Box {
+	/*n*/n int
+}
+
+fn main() {
+	box := $d('box', Box{})
+	println(box./*>n*/n)
+}
+`,
 	"what a cast interface refers to": `
 interface Item {}
 
@@ -438,6 +465,18 @@ fn main() {
 	println(list)
 }
 `,
+	"va_arg": `
+struct Box {
+	/*n*/n int
+}
+
+fn C.va_arg(voidptr, voidptr) voidptr
+
+fn show(list voidptr) {
+	b := C.va_arg(&Box, list)
+	println(b./*>n*/n)
+}
+`,
 	"for a platform that is not this one": `
 $if haiku {
 	const /*c*//*>c*/size = 1
@@ -488,6 +527,7 @@ func TestDefinitionElsewhere(t *testing.T) {
 		{"a field of string", "-- main.v --\nfn f(p &u8) string {\n\treturn unsafe { string{str: p, /*>*/len: 1} }\n}\n", "string.v", "len int"},
 		{"a file inside the program", "-- main.v --\nfn main() {\n\tf := $embed_file('main.v')\n\tprintln(f./*>*/len)\n}\n", "embed_file.v", "len  int"},
 		{"a type of C that an imported module imports", "-- a/a.v --\nmodule a\n\nimport b\n\npub fn f() { b.f() }\n-- b/b.v --\nmodule b\n\npub struct C.thing {}\n\npub fn f() {}\n-- main.v --\nimport a\n\nfn f(x &C./*>*/thing) { a.f() }\n", "b.v", "pub struct C.thing {}"},
+		{"declared in two files", "-- a.v --\nfn size() int { return 1 }\n-- b.v --\nfn size() int { return 2 }\n\nfn f() int { return /*>*/size() }\n", "b.v", "fn size() int { return 2 }"},
 		{"a module called like a function of os", "-- exists/exists.v --\nmodule exists\n\npub fn here() {}\n-- main.vsh --\nimport exists\n\nexists./*>*/here()\n", "exists.v", "pub fn here() {}"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

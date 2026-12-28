@@ -136,12 +136,15 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 	case *syntax.Builtin:
 		return c.builtin(x, want)
 	case *syntax.ComptimeCall:
+		var last Type
 		for _, a := range x.Args {
 			c.mute++
-			c.expr(a, nil)
+			last = c.expr(a, nil)
 			c.mute--
 		}
 		switch x.Name.Name {
+		case "d": // $d('name', value) has the type of the value
+			return settle(last)
 		case "tmpl", "html", "veb", "vweb": // the template sees everything in scope
 			for s := c.scope; s != nil; s = s.Parent {
 				for _, o := range s.Vars {
@@ -289,7 +292,11 @@ func (c *checker) ident(x *syntax.Ident) Type {
 	}
 	// `byte` is the old name of `u8`, the only one that a function can also have.
 	own := name == "byte" && x == c.callee && c.pkg.Function(name) != nil
-	if b := basicType(name); b != nil && !own { // builtin also declares a struct `string`
+	b := basicType(name)
+	if b != nil && basics[name] == nil { // such as u1
+		own = c.lookupQuiet(name) != nil
+	}
+	if b != nil && !own { // builtin also declares a struct `string`
 		return &typeValue{b}
 	}
 	o := c.lookup(name)
@@ -823,16 +830,36 @@ func (c *checker) index(x *syntax.Index) Type {
 
 func (c *checker) lastUse(x syntax.Expr) *Use {
 	if c.info == nil {
-		// Without records the object is found again.
-		if id, ok := x.(*syntax.Ident); ok {
-			if o := c.lookup(Plain(id.Name)); o != nil {
-				return &Use{Obj: o}
-			}
+		if o := c.function(x); o != nil {
+			return &Use{Obj: o}
 		}
 		return nil
 	}
 	if n := len(c.info.uses); n > 0 && c.info.uses[n-1].Span.End() == x.End() {
 		return &c.info.uses[n-1]
+	}
+	return nil
+}
+
+// function finds what x, which is called, names. It is for when nothing is recorded.
+func (c *checker) function(x syntax.Expr) *Object {
+	switch x := x.(type) {
+	case *syntax.Ident:
+		if l, _ := c.local(Plain(x.Name)); l == nil {
+			return c.lookup(Plain(x.Name))
+		}
+	case *syntax.Selector:
+		id, ok := x.X.(*syntax.Ident)
+		if !ok {
+			break
+		}
+		if l, _ := c.local(Plain(id.Name)); l == nil {
+			if m, im := c.module(Plain(id.Name)); im != nil {
+				if p := c.at(m.Key); p != nil {
+					return p.Function(Plain(x.Sel.Name))
+				}
+			}
+		}
 	}
 	return nil
 }
@@ -1223,8 +1250,20 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 		inner.Mut = v.Mut || v.Kind == syntax.KwShared || v.Kind == syntax.KwAtomic
 		captures[i] = &inner
 	}
+	var own []*syntax.Ident
+	for _, id := range x.TypeParams { // it can name what there is around it
+		if o := c.lookupQuiet(id.Name); slices.Contains(c.tparams, id.Name) {
+			if c.info != nil {
+				c.useParam(id)
+			}
+		} else if o != nil && o.Kind.IsType() {
+			c.use(id, o)
+		} else {
+			own = append(own, id)
+		}
+	}
 	var f *Fn
-	c.withParams(x.Span, identNames(x.TypeParams), x.TypeParams, func() {
+	c.withParams(x.Span, identNames(own), own, func() {
 		s := c.open(x)
 		s.fn = true
 		for _, o := range captures {

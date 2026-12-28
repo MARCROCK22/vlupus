@@ -52,10 +52,8 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		}
 	} else if m != nil {
 		obj = m.Obj
-	} else if id, ok := x.Fn.(*syntax.Ident); ok {
-		if l, _ := c.local(Plain(id.Name)); l == nil {
-			obj = c.lookup(Plain(id.Name))
-		}
+	} else {
+		obj = c.function(x.Fn)
 	}
 	if inner, wrapped := unwrap(ft); wrapped {
 		ft = inner
@@ -169,6 +167,11 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 				c.value(a.X, String)
 			}
 			return &Result{t}
+		}
+		if obj.Lang == "C" && obj.Name == "va_arg" && len(x.Args) == 2 { // so does C.va_arg(T, list)
+			t := c.typ(x.Args[0].X)
+			c.value(x.Args[1].X, nil)
+			return t
 		}
 	}
 	foreign := obj != nil && obj.Lang != ""
