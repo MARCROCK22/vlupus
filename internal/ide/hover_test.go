@@ -153,6 +153,34 @@ fn main() {
 	}
 }
 `,
+	"smart casts of what is assigned": `
+struct Dog {
+mut:
+	toy Toy
+}
+
+struct Ball {}
+
+struct Stick {}
+
+type Toy = Ball | Stick
+
+type Pet = Dog | int
+
+fn main() {
+	mut p := Pet(Dog{Ball{}})
+	if mut p is Dog && p.toy is Ball {
+		println(p./*: toy Ball // field of Dog */toy)
+		p.toy = Ball{}
+		println(p./*: toy Ball // field of Dog */toy)
+		p = Dog{Stick{}}
+		println(/*: mut p Dog */p)
+		println(p./*: toy Toy // field of Dog */toy)
+		p = 1
+		println(/*: mut p Pet */p)
+	}
+}
+`,
 	"types that something else tells": `
 type Vec = Point[f64]
 

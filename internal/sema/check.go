@@ -74,6 +74,7 @@ type cast struct {
 	// `if v !is T { return }`, not from the branch that the code is in.
 	late   bool
 	opened bool  // an option that is not none
+	anew   bool  // it was assigned: what was known of its fields does not count, nor of it if t is nil
 	from   int32 // where it begins to hold
 }
 
@@ -130,7 +131,7 @@ func (s *Scope) Visible(off int, f func(*Object, Type)) {
 			if o.Span.P < int32(off) && !seen[o.Name] && o.Name != "_" && !crossed {
 				seen[o.Name] = true
 				t := o.Type
-				if c, ok := casts[o.Name]; ok {
+				if c := casts[o.Name]; c != nil {
 					t = c
 				}
 				f(o, t)
@@ -784,7 +785,10 @@ func (c *checker) findCast(path string) (cast, bool) {
 	for s := c.scope; s != nil; s = s.Parent {
 		for _, k := range slices.Backward(s.casts) {
 			if k.path == path {
-				return k, true
+				return k, !k.anew || k.t != nil
+			}
+			if k.anew && within(path, k.path) {
+				return cast{}, false
 			}
 		}
 		for _, o := range s.Vars {
@@ -794,6 +798,45 @@ func (c *checker) findCast(path string) (cast, bool) {
 		}
 	}
 	return cast{}, false
+}
+
+// rewritten ends the smart casts of the fields of x, and that of x unless t, the type of its
+// new value, is one that it can hold.
+func (c *checker) rewritten(x syntax.Expr, t Type, end int) {
+	p := path(x)
+	if c.casts == 0 || p == "" {
+		return
+	}
+	k, ok := c.findCast(p)
+	ends := ok && t != nil && !(k.t != nil && c.assignable(k.t, t))
+	if !ends && !c.fieldCast(p) {
+		return
+	}
+	if ends || !ok {
+		k = cast{path: p}
+	}
+	k.anew = true
+	c.narrow([]cast{k}, end)
+}
+
+// fieldCast reports whether a smart cast is in force for something inside of path.
+func (c *checker) fieldCast(path string) bool {
+	for s := c.scope; s != nil; s = s.Parent {
+		for _, k := range s.casts {
+			if within(k.path, path) {
+				if _, ok := c.findCast(k.path); ok {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// within reports whether path is a field or an element of what outer spells.
+func within(path, outer string) bool {
+	rest, ok := strings.CutPrefix(path, outer)
+	return ok && rest != "" && (rest[0] == '.' || rest[0] == '[')
 }
 
 // late marks casts that a statement leaves behind.

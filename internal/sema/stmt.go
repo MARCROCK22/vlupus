@@ -506,6 +506,9 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 			}
 			for i, et := range tup.Elems {
 				c.assign(s.Lhs[i], lts[i], et, "assignment")
+				if s.Op == syntax.Assign {
+					c.rewritten(s.Lhs[i], et, s.End())
+				}
 			}
 		}
 		return
@@ -530,6 +533,7 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 		switch s.Op {
 		case syntax.Assign:
 			c.assign(r, lt, rt, "assignment")
+			defer c.rewritten(s.Lhs[i], rt, s.End())
 		case syntax.PlusAssign, syntax.MinusAssign, syntax.StarAssign, syntax.SlashAssign, syntax.PercentAssign:
 			c.mustHandle(r, rt)
 			c.operands(r, s.Op, lt, rt)
