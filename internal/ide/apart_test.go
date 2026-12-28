@@ -595,3 +595,20 @@ func TestNearBrokenMatch(t *testing.T) {
 		t.Errorf("`any` is a %q, and a %q once all of the function is checked", got, want)
 	}
 }
+
+// TestApartAttribute completes at the very beginning of a function that was edited.
+func TestApartAttribute(t *testing.T) {
+	src := "module main\n\n@[inline]\nfn f() int {\n\treturn 1\n}\n"
+	path := filepath.Join(vtest.Write(t, "-- main.v --\n"+src), "main.v")
+	s := cache.New(vtest.Config()).WithOpen(path, src, 1)
+	ide.Diagnostics(s, path)
+	at := strings.Index(src, "return")
+	s = s.WithEdited(s.File(path).Edited(at, at, "x := 1\n\t"), 2)
+	if s.Exact() == s {
+		t.Fatal("the whole file was parsed again")
+	}
+	off := strings.Index(src, "@") + 1
+	if got, want := place(s, path, off), place(s.Exact(), path, off); got != want {
+		t.Error(firstDifference(got, want))
+	}
+}
