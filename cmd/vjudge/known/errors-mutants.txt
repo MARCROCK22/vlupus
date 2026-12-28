@@ -87,5 +87,7 @@
 ^V accepts: type of an argument: mismatch: .*\t`put` expects `string` for `value`, not `Zz	v -check does not compare what is given for a type parameter with what the others say of it, and C refuses it
 ^V accepts: type of a field: mismatch: .*\tfield `ch`: expected `chan string`, not `Zz	v -check does not compare what is given for a channel of a type parameter, and C refuses it
 ^false: .*\tvlib/net/mbedtls/mbedtls_sslconn_shutdown_does_not_panic_test\.v:.*V says at \S+: undefined variable: `net`	the function and what it imports are only there with a flag, which its copy does not have
-^false: private name: .*V says at \S+: (expected \d+ arguments?, but got \d+|cannot use `\S+` as `\S+` in argument \d+ to )	V does not know what a call with wrong arguments gives, and vlupus does
+^false: private name: .*V says at \S+: (expected \d+ arguments?, but got \d+|cannot use `\S+` as `\S+` in argument \d+ to |unexpected `!`, the function )	V does not know what a call with wrong arguments gives, and vlupus does
 ^false: name: variable declared: mismatch: .*\t`api_at` expects `json2\.Any` for `value`, not `fn \(s string\) RawHtml`	V takes a function that returns veb.RawHtml for a json2.Any, and says it only where it is compared
+^false: name: variable declared: unknown-type: .*\tvlib/v/tests/builtin_arrays/fixed_array_chan_test\.v:17:.*\tunknown type `a`	`array` is a type of builtin where there is no variable with that name, and array[a] a type too
+^false: name: in ArrayType: syntax: .*\tvlib/v/tests/builtin_arrays/fixed_array_new_syntax_test\.v:.*V says at \S+: (unknown type `intzz`|unexpected `,` in expression)	[2]intzz[...] is not taken for a list, as intzz is not a type nor begins like one
