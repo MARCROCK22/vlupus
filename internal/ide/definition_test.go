@@ -297,6 +297,16 @@ fn show(item Item) {
 	}
 }
 `,
+	"parameters of lambdas that compare": `
+struct Point {
+	/*x*/x int
+}
+
+fn main() {
+	mut points := []Point{}
+	points.sort_with_compare(|a, b| a./*>x*/x - b./*>x*/x)
+}
+`,
 	"a branch for several types": `
 struct Dog {
 	/*n*/name string
@@ -347,6 +357,14 @@ fn show[K, T Named](k K, x T, list []T) {
 		println(x./*>a*/age)
 		println(list[0]./*>d*/name)
 	}
+}
+`,
+	"elements of what is not known": `
+fn show[T](x T) {
+	println(x.items./*it*/filter(/*>it*/it != 0))
+	println(x.items./*n*/map(/*>n*/it.name).len)
+	mut list := x.items.clone()
+	list./*ab*/sort(/*>ab*/a.n < /*>ab*/b.n)
 }
 `,
 	"for a platform that is not this one": `
