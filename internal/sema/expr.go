@@ -442,9 +442,14 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 		}
 		return nil, nil
 	}
+	name := Plain(x.Sel.Name)
+	if id, ok := x.X.(*syntax.Ident); ok && id.Name == c.pkg.Name && c.hidesModule(id.Name, name) {
+		m := &moduleRef{Key: c.pkg.Key}
+		c.useModule(id, m, nil)
+		return c.moduleMember(x, m, name), nil
+	}
 	xt = c.expr(x.X, nil)
 	c.recv = xt
-	name := Plain(x.Sel.Name)
 	if name == "" {
 		return nil, nil
 	}
@@ -740,6 +745,16 @@ func (c *checker) called(x syntax.Expr, o *Object) *Object {
 	return o
 }
 
+// hidesModule reports whether the module has a constant called like itself, which is not
+// what `a.name` means in the module a when it also has a constant called name.
+func (c *checker) hidesModule(module, name string) bool {
+	if o, _ := c.local(module); o != nil {
+		return false
+	}
+	isConst := func(o *Object) bool { return o != nil && o.Kind == ConstObj && o.Pkg == c.pkg }
+	return isConst(c.lookupQuiet(module)) && isConst(c.lookupQuiet(name))
+}
+
 func (c *checker) moduleMember(x *syntax.Selector, m *moduleRef, name string) Type {
 	if m.Lang != "" {
 		called := x == c.callee
@@ -749,7 +764,7 @@ func (c *checker) moduleMember(x *syntax.Selector, m *moduleRef, name string) Ty
 				o = t
 			}
 		}
-		if o == nil {
+		if o == nil || !o.speaks(m.Lang) {
 			return nil
 		}
 		c.useAs(x.Sel, o, nil)

@@ -592,7 +592,14 @@ func (e *env) static(t Type, name string) (Member, found) {
 	var ok bool
 	switch t := t.(type) { // a method without its receiver is a function that takes it
 	case *Named:
-		m, ok = e.ownMethod(t, Plain(name))
+		if m, ok = e.ownMethod(t, Plain(name)); ok {
+			break
+		}
+		if o := e.w.decl(e.pkg, t); o != nil && o.Kind == AliasObj {
+			if u, same := e.w.Under(e.pkg, t).(*Named); same {
+				return e.static(u, name)
+			}
+		}
 	case *Basic:
 		m, _ = e.basicMember(t, Plain(name))
 		ok = m.Method && m.Obj != nil

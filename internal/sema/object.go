@@ -424,6 +424,12 @@ func (p *Package) Lookup(name string) *Object {
 	return nil
 }
 
+// speaks reports whether o is of a language: what C.name declares is not JS.name.
+func (o *Object) speaks(lang string) bool {
+	of, _, _ := strings.Cut(o.Lang, ".")
+	return of == lang
+}
+
 func (p *Package) lookupC(name string) *Object {
 	for ; p != nil; p = p.Base {
 		if o := p.c[name]; o != nil {

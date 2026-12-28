@@ -313,6 +313,10 @@ func (e *env) typ(x syntax.Expr) Type {
 		if x.Kind == syntax.KwNone {
 			return None
 		}
+	case *syntax.StructLit: // decode[map[string]User{}](text)
+		if len(x.Fields) == 0 {
+			return e.typ(x.Type)
+		}
 	case *syntax.Call: // a named variant of a sum type
 		for _, a := range x.Args {
 			e.typ(a.X)
@@ -454,7 +458,7 @@ func (e *env) typeSelector(x *syntax.Selector, args []Type) Type {
 	}
 	e.useModule(id, m, im)
 	if m.Lang != "" {
-		if o := e.typeC(x.Sel.Name); o != nil {
+		if o := e.typeC(x.Sel.Name); o != nil && o.speaks(m.Lang) {
 			e.use(x.Sel, o)
 			return named(o, args)
 		}

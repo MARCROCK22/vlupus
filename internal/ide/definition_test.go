@@ -634,6 +634,63 @@ fn name[T](x T) string {
 	return ''
 }
 `,
+	"a constant with the name of the module": `
+struct Record {
+	/*f*/answer string
+	/*o*/other  string
+}
+
+const /*m*/main = Record{}
+const /*c*/answer = 42
+
+fn f() string {
+	println(main./*>c*/answer)
+	return main./*>o*/other
+}
+`,
+	"a method of an alias": `
+struct App {}
+
+type Alias = App
+
+fn (a App) /*m*/one(x int) int {
+	return x
+}
+
+fn main() {
+	f := Alias./*>m*/one
+	println(f(App{}, 1))
+}
+`,
+	"a type argument that looks like a value": `
+struct /*u*/User {}
+
+fn decode[T](s string) T {
+	return T{}
+}
+
+fn main() {
+	println(decode[map[string]/*>u*/User{}]('').len)
+}
+`,
+	"a type parameter that is an option": `
+struct Time {
+	/*n*/n int
+}
+
+fn f[T](x T) {
+	$if T is ?Time {
+		if y := x {
+			println(y./*>n*/n)
+		}
+	}
+}
+`,
+	"a name of another language": `
+struct C.Window {}
+
+fn f(w JS./*>none*/Window) {}
+`,
 	"the error of the last guard": `
 fn may(n int) !int {
 	return n
@@ -800,6 +857,7 @@ func TestDefinitions(t *testing.T) {
 }
 
 // TestDefinition asks where the name after each /*>x*/ is declared, which is after /*x*/.
+// Nothing declares the one after /*>none*/.
 func TestDefinition(t *testing.T) {
 	mark := regexp.MustCompile(`/\*(>?)(\w+)\*/`)
 	marks := regexp.MustCompile(`^(/\*>?\w+\*/)*`)
@@ -824,7 +882,11 @@ func TestDefinition(t *testing.T) {
 				if l := ide.Definition(s, path, m[1]); len(l) > 0 && l[0].File.Path == path {
 					got = l[0].Span.Pos()
 				}
-				if want := places[src[m[4]:m[5]]]; got != want {
+				want, ok := places[src[m[4]:m[5]]]
+				if !ok && src[m[4]:m[5]] == "none" {
+					want = -1
+				}
+				if got != want {
 					t.Errorf("%q leads to %d, not to %d", src[m[0]:min(m[1]+10, len(src))], got, want)
 				}
 			}
