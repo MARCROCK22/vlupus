@@ -13,6 +13,15 @@ fn f(a int) {}
 fn main() {
 	f(1, 2) // ERROR `f` expects 1 argument, got 2
 }
+-- builder_immut.v --
+import strings
+
+fn main() {
+	mut a := strings.new_builder(8)
+	a.write_string('a')
+	b := strings.new_builder(8)
+	b.write_string('b') // ERROR `b` is immutable: declare it with `mut` to call `write_string` on it
+}
 -- capture.v --
 fn main() {
 	x := 1
@@ -44,6 +53,24 @@ fn main() {
 	x = 2.5 // ERROR assignment: expected `int`, not `f64`
 	println(x)
 }
+-- field_immut_ref.v --
+struct P {
+mut:
+	a int
+	l []int
+}
+fn (mut p P) inc() { p.a++ }
+fn main() {
+	p := &P{}
+	p.inc()
+	p.a = 2 // ERROR `p` is immutable: declare it with `mut` to assign to it
+	p.a++ // ERROR `p` is immutable: declare it with `mut` to change it
+	p.l << 1 // ERROR `p` is immutable: declare it with `mut` to append to it
+	unsafe {
+		p.a = 3
+	}
+	println(p.a)
+}
 -- field_immut_var.v --
 struct P {
 mut:
@@ -53,6 +80,19 @@ fn main() {
 	p := P{}
 	p.a = 2 // ERROR `p` is immutable: declare it with `mut` to assign to it
 	println(p.a)
+}
+-- flag_immut.v --
+@[flag]
+enum E {
+	a
+	b
+}
+fn main() {
+	mut e := E.a
+	e.set(.b)
+	f := E.a
+	f.set(.b) // ERROR `f` is immutable: declare it with `mut` to call `set` on it
+	println(e.has(f))
 }
 -- field_not_mut.v --
 struct P {
@@ -213,6 +253,13 @@ fn main() { f(1) }
 fn main() {
 	x := 1
 	x := 2 // ERROR `x` is already defined, use `=` to assign to it
+	println(x)
+}
+-- shadow_mut.v --
+fn main() {
+	mut x := 1
+	x := 2 // ERROR `x` is already defined, use `=` to assign to it
+	x = 3
 	println(x)
 }
 -- sort_immut.v --
@@ -767,6 +814,32 @@ fn main() {
 		v = 2
 	}
 }
+-- propagate_test.v --
+fn f() ! {}
+
+fn helper() {
+	f()! // ERROR `helper` must return `!` to propagate an error
+}
+
+fn before_all() {
+	f()!
+}
+
+fn test_helper() {
+	f()!
+	helper()
+}
+-- propagate_no_tests.v --
+fn f() ! {}
+
+fn test_f() {
+	f()! // ERROR `test_f` must return `!` to propagate an error
+}
+
+fn main() {
+	f()!
+	test_f()
+}
 -- propagate_kind.v --
 fn r() !int {
 	return 1
@@ -792,6 +865,101 @@ fn c() ?int {
 
 fn main() {
 	println(a()? + b()! + c()?)
+}
+-- propagate_field.v --
+struct A {
+	n ?int
+}
+
+fn a(x A) !int {
+	return x.n? // ERROR `a` must return `?` to propagate an option
+}
+
+fn b(x A) int {
+	y := x.n? + 1 // ERROR `b` must return `?` to propagate an option
+	return y
+}
+
+fn c(x ?int) int {
+	y := x? // V looks at a variable only in a `return`
+	return y
+}
+
+fn d(x ?int) int {
+	return x? // ERROR `d` must return `?` to propagate an option
+}
+
+fn e(x ?int, y A) ?int {
+	return x? + y.n?
+}
+
+fn main() {
+	x := A{1}
+	println(x.n? + a(x)! + b(x) + c(1) + d(1) + e(1, x)?)
+}
+-- several_values.v --
+fn f() ?(int, int) {
+	return 1, 2
+}
+
+fn g() ?(int, int) {
+	return f()? // ERROR `return f()` passes the option on without `?`
+}
+
+fn main() {
+	a, b := f() // ERROR `f()` returns `?(int, int)`: handle the error with an `or {}` block, or propagate it with `?`
+	mut c, mut d := f()?
+	c, d = f() // ERROR `f()` returns `?(int, int)`: handle the error with an `or {}` block, or propagate it with `?`
+	g()?
+	println(a + b + c + d)
+}
+-- match_result.v --
+enum E {
+	a
+	b
+}
+
+fn e() !E {
+	return .a
+}
+
+fn n() !int {
+	return 1
+}
+
+fn main() {
+	match e() { // ERROR `e()` returns `!E`: handle the error with an `or {}` block, or propagate it with `!`
+		.a { println('a') }
+		.b { println('b') }
+	}
+	match n() {
+		1 { println('1') }
+		else {}
+	}
+}
+-- if_result.v --
+fn f() !int {
+	return 1
+}
+
+fn main() {
+	a := if true { 0 } else { f() } // ERROR `f()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`
+	b := if true { f()! } else { 1 }
+	c := if true { f() or { 2 } } else { panic('none') }
+	println(a + b + c)
+}
+-- shared_argument.v --
+struct A {
+mut:
+	n int
+}
+
+fn f(shared a A) {}
+
+fn main() {
+	shared a := A{}
+	f(shared a)
+	f(a) // ERROR `f` changes this argument, so pass it as `shared a`
 }
 -- mut_pass.v --
 fn f(mut a []int) {
@@ -899,4 +1067,45 @@ fn main() {
 		Expr.Count(n), Expr.Size(m) { println(1) } // ERROR a branch for several variants cannot name what they hold // ERROR a branch for several variants cannot name what they hold
 		else {}
 	}
+}
+-- asm_output.v --
+fn main() {
+	a := 1
+	x := 0
+	mut y := 0
+	asm amd64 {
+		mov x, a // to one; and to the other
+		mov y, a
+		; =r (x) // ERROR `x` is immutable: declare it with `mut` to assign to it
+		  =r (y)
+		; r (a)
+	}
+	println(x + y)
+}
+-- option_member.v --
+struct Aa {
+	n int
+	b ?Bb
+}
+
+struct Bb {
+	n int
+}
+
+fn (a Aa) m() int {
+	return a.n
+}
+
+fn f() ?Aa {
+	return Aa{
+		n: 1
+	}
+}
+
+fn main() {
+	a := f()
+	println(a.n) // ERROR `a` is `?Aa`: unwrap it to use `n`, for example with `or {}`
+	println(a.m()) // ERROR `a` is `?Aa`: unwrap it to use `m`, for example with `or {}`
+	c := Aa{}
+	println(c.b.n) // ERROR `c.b` is `?Bb`: unwrap it to use `n`, for example with `or {}`
 }

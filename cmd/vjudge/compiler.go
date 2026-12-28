@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/MARCROCK22/vlupus/internal/project"
@@ -16,7 +17,8 @@ import (
 
 // compiler is V itself.
 type compiler struct {
-	root string // a copy of its code
+	root  string     // a copy of its code
+	owner *sync.Once // builds the compiler that V has apart for ownership
 }
 
 // said is something that V says about a place.
@@ -48,11 +50,17 @@ func (v compiler) check(t project.Target, what string, flags ...string) checking
 	if t.Define != "" {
 		args = append(args, "-d", t.Define)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	if t.Define == "ownership" {
+		v.owner.Do(func() { // which takes longer than any check
+			exec.Command(filepath.Join(v.root, "v"), "-d", t.Define, "-check", filepath.Join(v.root, "examples", "hello_world.v")).Run()
+		})
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, filepath.Join(v.root, "v"), append(append(args, flags...), what)...)
 	cmd.Dir = v.root
-	cmd.Env = append(os.Environ(), "VCOLORS=never", "VJOBS=1", "VMODULES="+filepath.Join(v.root, "none"))
+	// The bodies of the modules that it imports could only have something wrong themselves.
+	cmd.Env = append(os.Environ(), "V_CHECK_SELECTED_FILES_ONLY=1", "VCOLORS=never", "VJOBS=1", "VMODULES="+filepath.Join(v.root, "none"))
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
 	start := time.Now()

@@ -571,8 +571,10 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 		return nil, nil
 	}
 	if inner, wrapped := unwrap(xt); wrapped {
-		if call, ok := x.X.(*syntax.Call); ok && !isCast(call) {
-			c.unhandled(call, xt)
+		if from, ok := x.X.(*syntax.Call); ok && !isCast(from) {
+			c.unhandled(from, xt)
+		} else if isOption(xt) && (call || name != "ok" && name != "value") {
+			c.closed(x, xt)
 		}
 		// Keep resolving, so completion and definition work before the `or`.
 		c.mute++
@@ -782,6 +784,28 @@ func (c *checker) memberOfParam(p *TypeParam, name string, call bool) (Member, f
 	}
 	m.Mut = false // T can be a reference
 	return m, f
+}
+
+// closed reports that x reads a member of a variable that is an option, or of a field of
+// it, if nothing before could have told V that it is not `none`.
+func (c *checker) closed(x *syntax.Selector, t Type) {
+	base := x.X
+	for {
+		s, ok := base.(*syntax.Selector)
+		if !ok {
+			break
+		}
+		base = s.X
+	}
+	id, ok := base.(*syntax.Ident)
+	if !ok || len(c.tparams) > 0 || c.silent() {
+		return
+	}
+	o, _ := c.local(Plain(id.Name))
+	if o == nil || o.Mut || o.Magic || int(o.Span.P) > x.Pos() || strings.Contains(c.unit.File.Src[o.Span.P:x.Pos()], "none") {
+		return
+	}
+	c.errorf(x.X, "option", "`"+path(x.X)+"` is `"+c.fmt(t)+"`: unwrap it to use `"+Plain(x.Sel.Name)+"`, for example with `or {}`")
 }
 
 // beforeCasts looks for a member that x has without the smart casts in force, which
@@ -1186,7 +1210,7 @@ func (c *checker) postfix(x *syntax.Postfix) Type {
 	t := c.value(x.X, nil)
 	switch x.Op {
 	case syntax.Inc, syntax.Dec:
-		c.mutable(x.X, "change it")
+		c.mutable(x.X, "change it", false)
 		if b, ok := c.under(t).(*Basic); ok && (b == String || b == Bool) {
 			c.errorf(x, "operand", "`"+x.Op.String()+"` needs a number, not `"+c.fmt(t)+"`")
 		}
@@ -1209,17 +1233,35 @@ func (c *checker) postfix(x *syntax.Postfix) Type {
 		c.errorf(syntax.Span{P: int32(x.End() - 1), E: int32(x.End())}, "propagate", "`"+calleeName(call)+"()` returns "+what+": propagate it with `"+op+"`")
 		return inner
 	}
-	if _, isCall := x.X.(*syntax.Call); isCall && c.fn != nil && !c.fn.main && known(c.fn.ret) {
+	if c.fn != nil && known(c.fn.ret) {
 		ret := c.option(c.fn.ret)
-		if _, ok := unwrap(ret); !ok || isOption(ret) != isOption(t) && len(c.tparams) == 0 {
-			what := "`!` to propagate an error"
-			if isOption(t) {
-				what = "`?` to propagate an option"
+		_, fallible := unwrap(ret)
+		other := isOption(ret) != isOption(t)
+		switch x.X.(type) {
+		case *syntax.Call:
+			if !fallible || other {
+				c.cannotPropagate(x, t)
 			}
-			c.errorf(syntax.Span{P: int32(x.End() - 1), E: int32(x.End())}, "propagate", "`"+c.fn.name+"` must return "+what)
+		case *syntax.Selector:
+			if x.Op == syntax.Question && isOption(t) && other {
+				c.cannotPropagate(x, t)
+			}
 		}
 	}
 	return inner
+}
+
+// cannotPropagate reports that the function around returns no option, or no error, that x
+// could be. Tests and main can propagate all, and V does not look at generic code.
+func (c *checker) cannotPropagate(x *syntax.Postfix, t Type) {
+	if c.fn.main || len(c.tparams) > 0 {
+		return
+	}
+	what := "`!` to propagate an error"
+	if isOption(t) {
+		what = "`?` to propagate an option"
+	}
+	c.errorf(syntax.Span{P: int32(x.End() - 1), E: int32(x.End())}, "propagate", "`"+c.fn.name+"` must return "+what)
 }
 
 // orExpr types `x or { ... }`. used is false when the value is dropped, and then
@@ -1719,7 +1761,7 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 		ret := c.params(x.Params, x.Ret)
 		f.Ret = ret // it can name a parameter: fn (x int) typeof(x)
 		old, loops, labels := c.fn, c.loops, c.labels
-		c.fn, c.loops, c.labels = &fnInfo{name: "fn", ret: ret, main: old == nil || old.main}, 0, nil
+		c.fn, c.loops, c.labels = &fnInfo{name: "fn", ret: ret, main: old == nil || old.main, unsafe: old != nil && old.unsafe}, 0, nil
 		if x.Body != nil && !c.apart(x.Body) {
 			c.fn.lit = x.Body.Stmts
 			c.stmts(x.Body.Stmts)

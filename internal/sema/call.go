@@ -24,8 +24,8 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		if c.overUnknown(sel, x, recv) {
 			return nil
 		}
-		if m != nil && m.Mut && m.Obj != nil {
-			c.mutableReceiver(sel.X, m.Name)
+		if m != nil && m.Mut {
+			c.mutableReceiver(sel.X, m)
 		}
 		if sel.Sel.Name == "str" && len(x.Args) == 0 && (m == nil || m.Obj != nil && m.Obj.Kind == FieldObj) {
 			_, module := recv.(*moduleRef)
@@ -104,23 +104,28 @@ func givesPage(t Type) bool {
 }
 
 // mutableReceiver reports a call that changes a variable declared without `mut`.
-func (c *checker) mutableReceiver(x syntax.Expr, method string) {
+func (c *checker) mutableReceiver(x syntax.Expr, m *Member) {
 	if c.info == nil {
 		return
 	}
 	switch c.under(c.info.typeOf(x)).(type) {
 	case *Pointer:
-		return
-	case *Array:
-		if !changesArray[method] {
+		if m.Obj != nil { // and not a method of the flags
 			return
 		}
+	case *Array:
+		if !changesArray[m.Name] {
+			if n, ok := c.w.OwnerOf(m.Obj).(*Named); !ok || n.Name == "array" { // and not one such as strings.Builder
+				return
+			}
+		}
 	}
-	c.mutable(x, "call `"+method+"` on it")
+	c.mutable(x, "call `"+m.Name+"` on it", m.Obj != nil)
 }
 
 // changesArray has the methods of arrays that V refuses to call on an array
-// declared without `mut`. It allows the rest, such as trim, although they change it.
+// declared without `mut`. It allows the rest that all arrays have, such as trim, although
+// they change it.
 var changesArray = map[string]bool{
 	"clear": true, "delete": true, "delete_last": true, "insert": true, "move": true, "pop": true, "pop_left": true, "prepend": true,
 	"reverse_in_place": true, "sort": true, "sort_with_compare": true, "try_push": true, "try_insert": true,
@@ -340,12 +345,12 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 		}
 		switch a.X.(type) {
 		case *syntax.Ident, *syntax.Selector, *syntax.Index:
-			c.errorf(a.X, "mut-argument", "`"+name+"` changes this argument, so pass it as `mut "+c.unit.File.Src[a.X.Pos():a.X.End()]+"`")
+			c.errorf(a.X, "mut-argument", "`"+name+"` changes this argument, so pass it as `"+p.Prefix()+c.unit.File.Src[a.X.Pos():a.X.End()]+"`")
 		case *syntax.StructLit, *syntax.ArrayLit, *syntax.MapLit, *syntax.Call:
-			c.errorf(a.X, "mut-argument", "`"+name+"` changes this argument, so it needs a variable passed as `mut`")
+			c.errorf(a.X, "mut-argument", "`"+name+"` changes this argument, so it needs a variable passed as `"+strings.TrimSpace(p.Prefix())+"`")
 		}
 	} else if id, ok := a.X.(*syntax.Ident); a.Mut && ok { // V does not mind what a field or an element is of
-		c.mutable(id, "pass it as `mut`")
+		c.mutable(id, "pass it as `mut`", true)
 	}
 }
 
@@ -464,7 +469,7 @@ func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Me
 		c.info.calls = append(c.info.calls, CallInfo{x, o, calleeName(x), f})
 	}
 	if m != nil && m.Mut {
-		c.mutableReceiver(sel.X, m.Name)
+		c.mutableReceiver(sel.X, m)
 	}
 	name, arg := sel.Sel.Name, x.Args[0].X
 	s := c.open(syntax.Span{P: x.LParen, E: int32(x.End())})

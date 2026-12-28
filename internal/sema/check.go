@@ -151,6 +151,8 @@ type fnInfo struct {
 	body []syntax.Stmt
 	lit  []syntax.Stmt   // the body of a function literal
 	own  []*syntax.Ident // its type parameters, without those of the receiver
+	// unsafe tells that it is marked so: it can assign to anything.
+	unsafe bool
 }
 
 type checker struct {
@@ -962,11 +964,8 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 			return
 		}
 		old := c.fn
-		isTest := strings.HasPrefix(d.Name.Name, "test_") || strings.HasPrefix(d.Name.Name, "testsuite_") ||
-			d.Name.Name == "before_each" || d.Name.Name == "after_each"
-		inTest := ret == Void && project.IsTest(filepath.Base(c.unit.Path)) // helpers of tests may use `!` too
-		c.fn = &fnInfo{name: d.Name.Name, ret: ret, main: d.Receiver == nil && (d.Name.Name == "main" || isTest) || inTest, body: d.Body.Stmts,
-			own: d.TypeParams}
+		c.fn = &fnInfo{name: d.Name.Name, ret: ret, main: c.propagates(d.Name.Name), body: d.Body.Stmts,
+			own: d.TypeParams, unsafe: hasAttr(d.Attrs, c.unit.File.Src, "unsafe")}
 		generic := len(c.tparams) > 0
 		if generic && d.Receiver != nil && d.Receiver.Name != nil {
 			c.fn.recv = c.typ(d.Receiver.Type)
@@ -975,6 +974,20 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 		c.missingReturn(d.Name, d.Body, ret, c.isNoreturn(d) || generic && c.returnsLater(d.Body, ret))
 		c.fn = old
 	})
+}
+
+// propagates reports whether a function can use `!` without returning an error.
+func (c *checker) propagates(name string) bool {
+	switch name {
+	case "main":
+		return true
+	case "before_each", "after_each", "before_all", "after_all":
+	default:
+		if !strings.HasPrefix(name, "test_") && !strings.HasPrefix(name, "testsuite_") {
+			return false
+		}
+	}
+	return project.IsTest(filepath.Base(c.unit.Path))
 }
 
 // language reports a function of JS in a file for C, or the other way round.

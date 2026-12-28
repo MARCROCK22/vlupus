@@ -90,6 +90,7 @@ func (c *checker) stmt(s syntax.Stmt) {
 			c.value(x, nil)
 		}
 		c.mute--
+		c.asmOutputs(s.Span)
 	case *syntax.ConstDecl:
 		for _, spec := range s.Specs {
 			if spec.Value != nil {
@@ -297,7 +298,7 @@ func (c *checker) push(x *syntax.Binary, lt Type, arr *Array) {
 		}
 	}
 	rt := c.value(x.Y, want)
-	c.mutable(x.X, "append to it")
+	c.mutable(x.X, "append to it", false)
 	if inner, isRes := rt.(*Result); isRes && !c.assignable(arr.Elem, rt) {
 		c.mustUnwrap(x.Y, inner)
 		return
@@ -325,6 +326,7 @@ func (c *checker) define(s *syntax.DefineStmt) {
 		for i, r := range s.Rhs {
 			t := c.exprValued(r, nil)
 			c.elseless(r)
+			c.mixed(r)
 			if _, ok := t.(*Result); ok && c.handledLater(s.Vars[i].Name) {
 				types[i] = t
 				continue
@@ -338,7 +340,7 @@ func (c *checker) define(s *syntax.DefineStmt) {
 		}
 	case len(s.Rhs) == 1:
 		t := c.exprValued(s.Rhs[0], nil)
-		c.mustHandle(s.Rhs[0], t)
+		c.mustHandleAll(s.Rhs[0], t)
 		if tup, ok := t.(*Tuple); ok {
 			if len(tup.Elems) == len(s.Vars) {
 				copy(types, tup.Elems)
@@ -361,10 +363,12 @@ func (c *checker) define(s *syntax.DefineStmt) {
 		if name == "_" {
 			continue
 		}
+		mut := v.Mut || s.Vars[0].Mut || v.Kind == syntax.KwStatic || v.Kind == syntax.KwShared || v.Kind == syntax.KwAtomic
 		if c.redefines(name) && !c.receiving {
 			c.errorf(v.Name, "redefined", "`"+name+"` is already defined, use `=` to assign to it")
+			mut = mut || c.hidden(name).Mut // it is one mistake, not two
 		}
-		o := c.bind(v.Name, VarObj, settle(types[i]), v.Mut || s.Vars[0].Mut || v.Kind == syntax.KwStatic || v.Kind == syntax.KwShared || v.Kind == syntax.KwAtomic)
+		o := c.bind(v.Name, VarObj, settle(types[i]), mut)
 		o.Node = v
 		o.ref = len(s.Rhs) == len(s.Vars) && c.fromInterface(s.Rhs[i]) && !c.holdsOthers(o.Type)
 		if !o.Mut && len(s.Rhs) == len(s.Vars) && narrows(s.Rhs[i]) {
@@ -403,6 +407,39 @@ func (c *checker) handledLater(name *syntax.Ident) bool {
 func (c *checker) elseless(x syntax.Expr) {
 	if f, ok := x.(*syntax.If); ok && !f.Comptime && f.Branches[len(f.Branches)-1].Cond != nil {
 		c.errorf(syntax.Span{P: int32(f.Pos()), E: int32(f.Pos()) + 2}, "else", "an `if` used as a value needs an `else`")
+	}
+}
+
+// mixed reports the results that some branches of an `if` give where others give a value.
+func (c *checker) mixed(x syntax.Expr) {
+	f, ok := x.(*syntax.If)
+	if !ok || f.Comptime || c.info == nil {
+		return
+	}
+	var results []*syntax.Call
+	plain := false
+	for _, b := range f.Branches {
+		if len(b.Body.Stmts) == 0 {
+			continue
+		}
+		last, ok := b.Body.Stmts[len(b.Body.Stmts)-1].(*syntax.ExprStmt)
+		if !ok {
+			continue
+		}
+		switch t := c.info.typeOf(last.X).(type) {
+		case *Result:
+			if call, ok := last.X.(*syntax.Call); ok {
+				results = append(results, call)
+			}
+		case *Option:
+		default:
+			plain = plain || known(t) && t != None && t != Nil && t != Void && !c.isError(t)
+		}
+	}
+	for _, call := range results {
+		if plain {
+			c.unhandled(call, c.info.typeOf(call))
+		}
 	}
 }
 
@@ -477,6 +514,15 @@ func (c *checker) mustHandle(x syntax.Expr, t Type) {
 	}
 }
 
+// mustHandleAll is mustHandle for several values, which an option can lack too.
+func (c *checker) mustHandleAll(x syntax.Expr, t Type) {
+	if inner, wrapped := unwrap(t); wrapped {
+		if _, several := inner.(*Tuple); several || !isOption(t) {
+			c.mustUnwrap(x, t)
+		}
+	}
+}
+
 func (c *checker) mustUnwrap(x syntax.Expr, t Type) {
 	if call, ok := x.(*syntax.Call); ok && !isCast(call) {
 		c.unhandled(call, t)
@@ -503,13 +549,13 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 		}
 		lts[i] = c.lhs(l)
 		if s.Op != syntax.Define {
-			c.mutable(l, "assign to it")
+			c.mutable(l, "assign to it", false)
 			c.immutableField(l)
 		}
 	}
 	if len(s.Rhs) == 1 && len(s.Lhs) > 1 {
 		t := c.exprValued(s.Rhs[0], &Tuple{lts})
-		c.mustHandle(s.Rhs[0], t)
+		c.mustHandleAll(s.Rhs[0], t)
 		if tup, ok := t.(*Tuple); ok {
 			if len(tup.Elems) != len(s.Lhs) {
 				c.errorf(s, "count", "assignment mismatch: "+count(len(s.Lhs), "variable")+" but `"+c.fmt(t)+"` has "+count(len(tup.Elems), "value"))
@@ -588,6 +634,7 @@ func (c *checker) returnStmt(s *syntax.Return) {
 	if tup, ok := inner.(*Tuple); ok {
 		if len(s.Results) == 1 {
 			t := c.exprValued(s.Results[0], ret)
+			c.returned(s.Results[0], ret)
 			c.assignReturn(s.Results[0], ret, t)
 			return
 		}
@@ -606,13 +653,7 @@ func (c *checker) returnStmt(s *syntax.Return) {
 	}
 	for _, r := range s.Results {
 		t := c.exprValued(r, ret)
-		if p, ok := r.(*syntax.Postfix); ok && p.Op == syntax.Question && c.info != nil && len(c.tparams) == 0 {
-			if call, ok := p.X.(*syntax.Call); ok && isOption(c.option(ret)) {
-				if from := c.info.typeOf(call); from != nil && isOption(c.option(from)) && c.assignable(ret, from) {
-					c.errorf(syntax.Span{P: int32(p.End() - 1), E: int32(p.End())}, "propagate", "`return "+calleeName(call)+"()` passes the option on without `?`")
-				}
-			}
-		}
+		c.returned(r, ret)
 		if len(s.Results) == 1 {
 			c.assignReturn(r, ret, t)
 		}
@@ -622,6 +663,28 @@ func (c *checker) returnStmt(s *syntax.Return) {
 			c.errorf(s, "return", "`"+c.fn.name+"` does not return a value")
 		} else {
 			c.errorf(s, "count", "expected 1 value, got "+strconv.Itoa(len(s.Results)))
+		}
+	}
+}
+
+// returned reports a `?` that V refuses right after a `return`.
+func (c *checker) returned(x syntax.Expr, ret Type) {
+	p, ok := x.(*syntax.Postfix)
+	if !ok || p.Op != syntax.Question || c.info == nil || len(c.tparams) > 0 {
+		return
+	}
+	from := c.option(c.info.typeOf(p.X))
+	if !isOption(from) {
+		return
+	}
+	switch x := p.X.(type) {
+	case *syntax.Call:
+		if isOption(c.option(ret)) && c.assignable(ret, from) {
+			c.errorf(syntax.Span{P: int32(p.End() - 1), E: int32(p.End())}, "propagate", "`return "+calleeName(x)+"()` passes the option on without `?`")
+		}
+	case *syntax.Ident: // V only looks at these here
+		if !isOption(c.option(ret)) {
+			c.cannotPropagate(p, from)
 		}
 	}
 }
@@ -820,6 +883,32 @@ func (c *checker) textUses(s syntax.Span) {
 			}
 		}
 		i = j
+	}
+}
+
+// asmOutputs looks at the variables that assembly writes to. They are between its first two
+// semicolons, as in `=r (x)`.
+func (c *checker) asmOutputs(s syntax.Span) {
+	text := s.Text(c.unit.File.Src)
+	section := 0
+	for i := 0; i < len(text) && section < 2; i++ {
+		switch rest := text[i:]; {
+		case strings.HasPrefix(rest, "//"):
+			i += len(rest)
+			if n := strings.IndexByte(rest, '\n'); n >= 0 {
+				i += n - len(rest)
+			}
+		case rest[0] == ';':
+			section++
+		case rest[0] == '(' && section == 1:
+			n := i + 1
+			for n < len(text) && isWord(text[n]) {
+				n++
+			}
+			if n < len(text) && text[n] == ')' {
+				c.mutable(&syntax.Ident{Span: syntax.Span{P: s.P + int32(i) + 1, E: s.P + int32(n)}, Name: text[i+1 : n]}, "assign to it", false)
+			}
+		}
 	}
 }
 
@@ -1263,6 +1352,9 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 	_, onType := st.(*typeValue)
 	if onType {
 		st = nil
+	}
+	if r, ok := st.(*Result); ok && slices.ContainsFunc(x.Branches, func(b *syntax.MatchBranch) bool { return slices.ContainsFunc(b.Conds, isEnumVal) }) {
+		c.mustUnwrap(x.Subject, r) // V does not know the type of `.x` then
 	}
 	p := path(x.Subject)
 	subject := c.base(st)

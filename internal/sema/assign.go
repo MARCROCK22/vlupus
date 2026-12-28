@@ -570,7 +570,7 @@ func (c *checker) promoted(s *syntax.Selector, owner *Object) bool {
 // immutableField reports a change to a field that was not declared `mut`.
 func (c *checker) immutableField(x syntax.Expr) {
 	s, ok := x.(*syntax.Selector)
-	if !ok || c.unsafe > 0 || c.silent() || len(c.locked) > 0 || len(c.tparams) > 0 { // V does not look at generic code
+	if !ok || c.unsafe > 0 || c.fn != nil && c.fn.unsafe || c.silent() || len(c.locked) > 0 || len(c.tparams) > 0 { // V does not look at generic code
 		return
 	}
 	u := c.lastUse(s)
@@ -612,15 +612,15 @@ func (c *checker) mutableList(x syntax.Expr) {
 }
 
 // mutable reports a change to something that was not declared `mut`. action tells
-// what is done to "it".
-func (c *checker) mutable(x syntax.Expr, action string) {
-	if c.unsafe > 0 || c.silent() {
+// what is done to "it". Only a method can change what a reference refers to when the
+// variable that has it is not `mut`.
+func (c *checker) mutable(x syntax.Expr, action string, method bool) {
+	if c.unsafe > 0 || !method && c.fn != nil && c.fn.unsafe || c.silent() {
 		return
 	}
 	direct := true // the variable itself changes, not what it holds
 	for {
-		if !direct {
-			// What a pointer refers to can change without changing the pointer.
+		if !direct && method {
 			if _, ok := c.under(c.info.typeOf(x)).(*Pointer); ok {
 				return
 			}

@@ -65,6 +65,20 @@ fn f() !int { return 1 }
 fn main() {
 	f()
 }
+-- unsafe_fn.v --
+struct P {
+mut:
+	a int
+}
+@[unsafe]
+fn change(p &P) {
+	p.a = 2
+}
+fn main() {
+	p := P{}
+	unsafe { change(&p) }
+	println(p.a)
+}
 -- val_to_ptr_arg.v --
 struct A {}
 fn f(a &A) {}
@@ -1171,4 +1185,81 @@ fn f[T](a T) {
 
 fn main() {
 	f(1)
+}
+-- option_member_tested.v --
+struct Aa {
+	n int
+	b ?Bb
+}
+
+struct Bb {
+	n int
+}
+
+fn f() ?Aa {
+	return Aa{
+		n: 1
+	}
+}
+
+fn g(a ?Aa) int {
+	if a == none {
+		return 0
+	}
+	return a.n
+}
+
+fn h(a ?Aa) int {
+	b := a or { return 1 }
+	if a != none && a.n > 1 {
+		return a.n
+	}
+	return b.n + a?.n
+}
+
+fn main() {
+	a := f()
+	if a != none {
+		println(a.n)
+	}
+	c := Aa{}
+	if c.b != none {
+		println(c.b.n)
+	}
+	println(g(a) + h(a))
+}
+-- propagate_generic.v --
+struct Ee {}
+
+struct Aa[T] {
+	n ?T
+}
+
+fn plain() !int {
+	return 1
+}
+
+fn g[T](x T) !T {
+	return x
+}
+
+// V does not ask a generic function for a `!` of its own.
+fn f[T](x T) {
+	assert g(x)! == x
+	println(g[T](x)!)
+	println(plain()!)
+}
+
+fn first[T](a Aa[T]) T {
+	return a.n?
+}
+
+fn (e &Ee) one[T](x T) {
+	g[T](x)!
+}
+
+fn main() {
+	f(1)
+	println(first(Aa[int]{1}))
+	Ee{}.one(1)
 }

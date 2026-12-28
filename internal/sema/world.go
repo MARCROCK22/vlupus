@@ -424,7 +424,7 @@ func wrapper(x syntax.Expr) (syntax.Kind, bool) {
 func (e *env) fnType(params []*syntax.Param, ret syntax.Expr) *Fn {
 	f := &Fn{Ret: Void}
 	for i, p := range params {
-		q := Param{Mut: p.Mut}
+		q := Param{Mut: p.Mut, Shared: p.Kind == syntax.KwShared}
 		if p.Name != nil {
 			q.Name = Plain(p.Name.Name)
 		}

@@ -132,6 +132,187 @@ app/two.v
 +import app.tools
 +
 
+=== import of the module around
+-- v.mod --
+Module { name: 'app' }
+-- tools/tools.v --
+module tools
+
+pub fn twice(n int) int {
+	return 2 * n
+}
+-- tools/tools_test.v --
+fn test_twice() {
+	assert tools.twice(1) == 2
+}
+-- other/tools/tools.v --
+module tools
+
+pub fn thrice(n int) int {
+	return 3 * n
+}
+-- fixes --
+** Import `tools`
+tools/tools_test.v
++import tools
++
+* Organize imports
+tools/tools_test.v
++import tools
++
+
+=== import of the one that fits
+-- v.mod --
+Module { name: 'app' }
+-- main.v --
+module main
+
+fn main() {
+	println(tools.twice(2))
+}
+-- a/tools/tools.v --
+module tools
+
+pub fn twice(s string) string {
+	return s + s
+}
+-- b/tools/tools.v --
+module tools
+
+pub fn twice(n int) int {
+	return 2 * n
+}
+-- fixes --
+** Import `b.tools`
+main.v
++import b.tools
++
+
+=== import of what another one uncovers
+-- main.v --
+module main
+
+fn main() {
+	println(rand.intn(os.args.len)!)
+}
+-- fixes --
+** Import `rand`
+main.v
++import rand
++
+* Organize imports
+main.v
++import os
++import rand
++
+
+=== import apart from those of a platform
+-- main.v --
+module main
+
+$if windows {
+	import strings
+}
+
+fn main() {
+	println(os.args)
+	$if windows {
+		println(strings.new_builder(1))
+	}
+}
+-- fixes --
+** Import `os`
+main.v
++import os
++
+* Organize imports
+main.v
++import os
++
+
+=== shared argument
+-- main.v --
+module main
+
+struct A {
+mut:
+	n int
+}
+
+fn f(shared a A) {
+	lock a {
+		a.n++
+	}
+}
+
+fn main() {
+	shared a := A{}
+	f(a)
+}
+-- fixes --
+** Pass it as `shared a`
+main.v
+-	f(a)
++	f(shared a)
+
+=== result in a match
+-- main.v --
+module main
+
+enum E {
+	a
+	b
+}
+
+fn e() !E {
+	return .a
+}
+
+fn main() {
+	match e() {
+		.a { println('a') }
+		.b { println('b') }
+	}
+}
+-- fixes --
+** Propagate it with `!`
+main.v
+-	match e() {
++	match e()! {
+* Handle it with `or { panic(err) }`
+main.v
+-	match e() {
++	match e() or { panic(err) } {
+* Handle it with `or { return }`
+main.v
+-	match e() {
++	match e() or { return } {
+
+=== option that is returned
+-- main.v --
+module main
+
+fn f() ?int {
+	return none
+}
+
+fn g() int {
+	return f()
+}
+
+fn main() {
+	println(g())
+}
+-- fixes --
+* Make `g` return `?int`
+main.v
+-fn g() int {
++fn g() ?int {
+* Handle it with `or { panic('no value') }`
+main.v
+-	return f()
++	return f() or { panic('no value') }
+
 === import cycle
 -- v.mod --
 Module { name: 'app' }
@@ -369,6 +550,33 @@ main.v
 * Handle it with `or { return }`
 main.v
 -	save()
++	save() or { return }
+
+=== error propagated from where none is expected
+-- main.v --
+fn save() ! {}
+
+fn work() {
+	save()!
+}
+
+fn main() {
+	work()
+}
+-- fixes --
+* Make `work` return `!` (and 1 more change)
+main.v
+-fn work() {
++fn work() ! {
+-	work()
++	work()!
+* Handle it with `or { panic(err) }`
+main.v
+-	save()!
++	save() or { panic(err) }
+* Handle it with `or { return }`
+main.v
+-	save()!
 +	save() or { return }
 
 === option
@@ -1424,6 +1632,34 @@ main.v
 main.v
 -	return find() + 1
 +	return find() or { panic('no value') } + 1
+
+=== member of an option
+-- main.v --
+struct Aa {
+	n int
+}
+
+fn find() ?Aa {
+	return Aa{1}
+}
+
+fn work() int {
+	a := find()
+	return a.n
+}
+
+fn main() {
+	println(work())
+}
+-- fixes --
+** Propagate it with `?`
+main.v
+-	return a.n
++	return a?.n
+* Handle it with `or { panic('no value') }`
+main.v
+-	return a.n
++	return a or { panic('no value') }.n
 
 === match that returns
 -- main.v --
