@@ -619,6 +619,9 @@ func (c *checker) memberElsewhere(t Type, name string) bool {
 		case *Basic:
 			recv = settle(u).(*Basic).Name
 		case *Array, *Fixed:
+			if _, fixed := u.(*Fixed); fixed && c.onlyDynamic(name) {
+				return false
+			}
 			recv = "array"
 		case *Map:
 			recv = "map"

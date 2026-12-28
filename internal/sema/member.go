@@ -352,6 +352,12 @@ var (
 	flagMethods     = []string{"has", "all", "is_empty", "set", "set_all", "clear", "clear_all", "toggle"}
 )
 
+// onlyDynamic reports whether V refuses for an array of a fixed length what the others have.
+func (e *env) onlyDynamic(name string) bool {
+	_, field := e.builtinField("array", name)
+	return field && name != "len" || name == "free"
+}
+
 func (e *env) arrayMember(t Type, name string) (Member, found) {
 	elem := elemOf(t)
 	recv := "[]" + Format(elem, e.pkg.Key)
@@ -378,14 +384,11 @@ func (e *env) arrayMember(t Type, name string) (Member, found) {
 		}
 	}
 	_, fixed := t.(*Fixed)
-	if f, ok := e.builtinField("array", name); ok {
-		if fixed && name != "len" {
-			return Member{}, absent
-		}
-		return f, present
-	}
-	if fixed && name == "free" {
+	if fixed && e.onlyDynamic(name) {
 		return Member{}, absent
+	}
+	if f, ok := e.builtinField("array", name); ok {
+		return f, present
 	}
 	if fixed && !slices.Contains(fixedMethods, name) && e.w.Builtin.method("array", name) != nil {
 		return Member{}, unsure // it does not work, but V does not say so
@@ -616,6 +619,7 @@ func (w *World) members(pkg *Package, unit *Unit, t Type, done map[*Object]bool)
 		out = append(out, m)
 	}
 	var walk func(t Type)
+	of, several := t, false // whether a struct embeds several types, whose members can clash
 	declared := func(p *Package, recv string, args []Type) {
 		if p != nil {
 			p.methodsOf(recv, func(o *Object) { add(e.methodMember(o, args)) })
@@ -624,6 +628,9 @@ func (w *World) members(pkg *Package, unit *Unit, t Type, done map[*Object]bool)
 	builtin := func(typ string) {
 		if o := w.Builtin.names[typ]; o != nil && o.Kind == StructObj {
 			for _, f := range w.info(o).fields {
+				if _, fixed := deref(w.Under(pkg, deref(t))).(*Fixed); fixed && e.onlyDynamic(f.Name) {
+					continue
+				}
 				if f.Pub || f.Name == "len" || f.Name == "cap" || pkg == w.Builtin {
 					add(Member{Obj: f, Name: f.Name, Type: f.Type})
 				}
@@ -656,6 +663,7 @@ func (w *World) members(pkg *Package, unit *Unit, t Type, done map[*Object]bool)
 				for _, m := range in.methods {
 					add(Member{Obj: m, Name: m.Name, Method: true, Type: subst(w.Signature(m), args)})
 				}
+				several = several || len(in.embeds) > 1
 				for _, em := range in.embeds {
 					em = subst(em, args)
 					if n, ok := deref(em).(*Named); ok && o.Kind == StructObj {
@@ -679,7 +687,7 @@ func (w *World) members(pkg *Package, unit *Unit, t Type, done map[*Object]bool)
 				}
 			case EnumObj:
 				for _, name := range flagMethods {
-					if m, f := e.member(t, name); f == present {
+					if m, f := e.member(of, name); f == present {
 						add(m)
 					}
 				}
@@ -735,6 +743,9 @@ func (w *World) members(pkg *Package, unit *Unit, t Type, done map[*Object]bool)
 		if m, f := e.find(t, name, true); f == present {
 			add(m)
 		}
+	}
+	if several {
+		out = slices.DeleteFunc(out, func(m Member) bool { _, f := e.find(t, m.Name, m.Method); return f != present })
 	}
 	return out
 }
