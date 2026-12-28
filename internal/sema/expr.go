@@ -189,6 +189,11 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		case "env":
 			return String
 		case "embed_file":
+			for _, im := range c.unit.Imports {
+				if im.Path == "v.embed_file" { // what it gives is of that module
+					c.usedImport(im)
+				}
+			}
 			if p := c.w.Package(c.w.Resolve(c.unit, "v.embed_file")); p != nil {
 				if o := p.Lookup("EmbedFileData"); o != nil && o.Kind == StructObj {
 					return named(o, nil)

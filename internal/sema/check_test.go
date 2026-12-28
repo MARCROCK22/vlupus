@@ -161,8 +161,11 @@ pub fn C.strlen(s &char) int
 module x
 
 pub fn f() {}
+-- v/embed_file/embed_file.v --
+module embed_file
 -- used.v --
 import lib
+import v.embed_file
 import x
 
 struct Pp {
@@ -175,6 +178,7 @@ fn main() {
 		return x.n
 	}
 	println(f(Pp{}))
+	println($embed_file('used.v').len)
 }
 -- unused.v --
 import lib // here
@@ -189,9 +193,51 @@ $if big ? {
 }
 
 fn main() {}
+-- a/a.v --
+module a
+-- b/b.v --
+module b
+-- c/c.v --
+module c
+-- d/d.v --
+module d
+-- e/e.v --
+module e
+-- g/g.v --
+module g
+-- h/h.v --
+module h
+-- skipped.v --
+import a
+import b
+import c
+import d
+import e
+import g
+import h // here
+
+$if windows {
+	const w = a.c
+
+	fn call() {
+		b.f()
+	}
+}
+
+fn main() {
+	$if windows {
+		nope(c.f())
+		mut q := d.Nope{}
+		run(fn () {
+			q.nope(e.f())
+		})
+	} $else $if macos {
+		n := g.c
+	}
+}
 `)
 	s := cache.New(vtest.Config())
-	for _, name := range []string{"used.v", "unused.v", "perhaps.v"} {
+	for _, name := range []string{"used.v", "unused.v", "perhaps.v", "skipped.v"} {
 		path := filepath.Join(dir, name)
 		diags := s.Check(path).Diags()
 		for _, d := range diags {
