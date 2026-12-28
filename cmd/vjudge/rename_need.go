@@ -1,0 +1,133 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/MARCROCK22/vlupus/internal/ide"
+	"github.com/MARCROCK22/vlupus/internal/project"
+	"github.com/MARCROCK22/vlupus/internal/sema"
+)
+
+// looked is what the server says of the names that the compiler of V has in its code.
+const looked = "the compiler of V looks for"
+
+// probes are the programs that show whether V needs a name. They use what the compiler
+// knows of its library: strings, arrays, maps, channels, errors, times, databases, JSON.
+var probes = []string{
+	"vlib/builtin/array_test.v", "vlib/builtin/map_test.v", "vlib/builtin/string_test.v", "vlib/time/time_test.v",
+	"vlib/sync/channel_select_test.v", "vlib/v/tests/shared_str_inp_test.v", "vlib/v/tests/options/concat_option_test.v",
+	"vlib/json2/tests/json2_tests/encoder_test.v", "vlib/orm/orm_func_test.v", "vlib/veb/tests/bind_json_renamed_test.v",
+}
+
+// needed changes the names that the server does not, because the compiler has them, one at
+// a time. The compiler has to have them, and V should fail without them.
+func (j *renames) needed() error {
+	var list []*symbol
+	var mu sync.Mutex
+	lib := filepath.Join(j.c.root, "vlib")
+	all := *j.c
+	all.files = nil
+	for _, f := range j.c.all {
+		if project.Within(f, lib) {
+			all.files = append(all.files, f)
+		}
+	}
+	all.each(func(path string) {
+		in := j.s.Check(path)
+		if in == nil {
+			return
+		}
+		for u := range in.All() {
+			if !u.Def || u.Obj == nil || u.Obj.Kind == sema.VarObj || u.Obj.Kind == sema.ParamObj || !j.c.mine(j.c.rel(path)+fmt.Sprint(u.Span.P)) {
+				continue
+			}
+			if _, _, err := ide.Renameable(j.s, j.roots, path, u.Span.Pos()); err == nil || !strings.HasPrefix(err.Error(), looked) {
+				continue
+			}
+			if x := j.declared(u.Obj); x != nil {
+				mu.Lock()
+				list = append(list, x)
+				mu.Unlock()
+			}
+		}
+	})
+	t := &trial{renames: j, changes: map[string][]change{}, named: map[string]*symbol{}}
+	for _, x := range list {
+		for _, p := range x.refs {
+			rel := j.c.rel(j.path(p))
+			t.changes[rel] = append(t.changes[rel], change{int32(p.at()), int32(p.at() + len(j.written(p))), x, false})
+		}
+	}
+	w := &tree{trial: t, dir: j.c.root + "-need"}
+	if rel, out := w.without(j.c.root); rel != "" {
+		return errors.New("V does not pass its own test " + rel + ": " + failure(out))
+	}
+	work := make(chan *symbol, len(list))
+	for _, x := range list {
+		work <- x
+	}
+	close(work)
+	fail := make([]error, runtime.NumCPU())
+	var wg sync.WaitGroup
+	for i := range fail {
+		wg.Go(func() { fail[i] = t.need(fmt.Sprint(j.c.root, "-need-", i), work) })
+	}
+	wg.Wait()
+	return errors.Join(fail...)
+}
+
+// need tells which of some names V needs, each one in turn.
+func (t *trial) need(dir string, work <-chan *symbol) error {
+	w := &tree{trial: t, dir: dir, have: map[string]uint64{}, left: map[*symbol]part{}}
+	if err := w.copy(); err != nil {
+		return err
+	}
+	for x := range work {
+		var files []string
+		for _, p := range x.refs {
+			files = append(files, t.c.rel(t.path(p)))
+		}
+		if err := w.set(files, func(ch change) bool { return ch.x == x }); err != nil {
+			return err
+		}
+		kind := kinds[x.obj.Kind]
+		if rel, _ := w.without(dir); !t.has(x) {
+			t.r.bad("name that the compiler does not have", t.place(x.at), "`%s`: %v", x.obj.Name, x.why)
+		} else if rel == "" {
+			t.r.skip("names that the compiler has, without which some tests pass: "+kind, 1, t.place(x.at)+" "+x.obj.Name)
+		} else {
+			t.r.ok("names that the compiler has, without which a test fails: "+kind, 1)
+		}
+		if err := w.set(files, func(change) bool { return false }); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// without returns the first of the probes that does not pass, and what it says.
+func (t *tree) without(dir string) (rel, out string) {
+	for _, rel := range probes {
+		if ended, out := t.tested(dir, []string{rel}); ended[rel] != "OK" {
+			return rel, out
+		}
+	}
+	return "", ""
+}
+
+// has looks for a name in the file of the compiler that the server says.
+func (t *trial) has(x *symbol) bool {
+	_, where, _ := strings.Cut(x.why.Error(), ", in ")
+	name, _, _ := strings.Cut(where, ":")
+	word := regexp.MustCompile(`['"._]` + regexp.QuoteMeta(x.obj.Name) + `\b`)
+	return slices.ContainsFunc(t.c.all, func(f string) bool {
+		return filepath.Base(f) == name && strings.HasPrefix(t.c.rel(f), "vlib/v/") && word.MatchString(t.s.File(f).Text())
+	})
+}

@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
 var (
@@ -20,12 +22,6 @@ var (
 	// compared finds what the sides of an assert were.
 	compared = regexp.MustCompile("(?s)(?:Left|Right) value \\(len: \\d+\\):\\s*`(.*?)`\\s*(?:\n|$)")
 )
-
-// kept chooses the new names of the tests that run. What builtin declares goes without them,
-// since the C code that V writes also has those names.
-func (t *tree) kept(ch change) bool {
-	return t.sound(ch) && !strings.HasPrefix(t.c.rel(t.path(ch.x.at)), "vlib/builtin/")
-}
 
 // run has V run the tests that it accepts with the new names. They have to pass if they do
 // as they were.
@@ -58,7 +54,7 @@ func (t *trial) run(trees []*tree) error {
 		if err := w.learn(); err != nil {
 			return err
 		}
-		return w.set(w.changed(), w.kept)
+		return w.set(w.changed(), w.sound)
 	}); err != nil {
 		return err
 	}
@@ -123,17 +119,20 @@ func (t *tree) tested(root string, tests []string) (ended map[string]string, out
 }
 
 // examine finds out why a test fails with the new names. It may compare a text that has one
-// of them, as when a struct is printed, and passes once that name is the old one.
+// of them, as when a struct is printed, and passes once that name is the old one. Or it may
+// have the old name in a text, as when it reads JSON, and passes with the new one there too.
 func (t *tree) examine(rel string) (err error) {
 	p := program{t.flags(rel), []string{rel}}
 	_, _, files := t.check(t.dir, p)
 	defer func() {
-		if e := t.set(files, t.kept); err == nil {
+		t.texts = nil
+		if e := t.set(files, t.sound); err == nil {
 			err = e
 		}
 	}()
-	told := map[*symbol]bool{}
-	on := func(ch change) bool { return t.kept(ch) && !told[ch.x] }
+	t.texts = map[string][]change{}
+	told, written := map[*symbol]bool{}, map[*symbol]bool{}
+	on := func(ch change) bool { return t.sound(ch) && !told[ch.x] }
 	out := ""
 	try := func(on func(change) bool) bool {
 		if err == nil {
@@ -145,7 +144,7 @@ func (t *tree) examine(rel string) (err error) {
 	}
 	for err == nil && time.Now().Before(t.until) {
 		if try(on) {
-			t.r.ok("tests that pass but for the texts with names that they compare", 1)
+			t.r.ok("tests that pass but for the texts with names that they have", 1)
 			return err
 		}
 		more := false
@@ -161,6 +160,14 @@ func (t *tree) examine(rel string) (err error) {
 		}
 		said := failure(out)
 		if x := t.search(files, on, try); x != nil {
+			if texts := t.inTexts(rel, x); len(texts) > 0 && !written[x] {
+				written[x] = true
+				t.texts[rel] = append(t.texts[rel], texts...)
+				if try(func(ch change) bool { return ch.x == x && t.sound(ch) }) {
+					continue
+				}
+				t.texts[rel] = t.texts[rel][:len(t.texts[rel])-len(texts)]
+			}
 			t.r.bad("test that a new name for a "+kinds[x.obj.Kind]+" breaks", rel+":1:1", "`%s` of %s, now %s: %s", x.obj.Name, t.place(x.at), x.name, said)
 			told[x] = true
 			continue
@@ -172,6 +179,28 @@ func (t *tree) examine(rel string) (err error) {
 		t.r.bad("test that nobody looked into", rel+":1:1", "%s", failure(out))
 	}
 	return err
+}
+
+// inTexts returns the places where the texts of a file have the old name of a symbol.
+func (t *trial) inTexts(rel string, x *symbol) (out []change) {
+	path := filepath.Join(t.c.root, rel)
+	in, src := t.s.Check(path), t.s.File(path).Text()
+	word := regexp.MustCompile(`\b` + regexp.QuoteMeta(x.obj.Name) + `\b`)
+	for _, d := range in.Unit.File.Decls {
+		syntax.Walk(d, func(n syntax.Node) bool {
+			text, ok := n.(*syntax.StringLit)
+			if !ok {
+				return true
+			}
+			for _, at := range word.FindAllStringIndex(src[text.Pos():text.End()], -1) {
+				if p := text.Pos() + at[0]; in.UseAt(p) == nil {
+					out = append(out, change{int32(p), int32(p + len(x.obj.Name)), x, false})
+				}
+			}
+			return false
+		})
+	}
+	return out
 }
 
 // failure returns what a test says when it fails.

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"path/filepath"
+	"regexp"
 	"runtime/debug"
 	"slices"
 	"strconv"
@@ -28,6 +29,7 @@ func init() {
 	tracks["rename"] = func(c *corpus, r *report) error {
 		debug.SetGCPercent(300) // most of what there is stays
 		debug.SetMemoryLimit(10 << 30)
+		ide.Many = len(c.all) // everything is asked about many times
 		j := &renames{c: c, r: r, s: cache.New(project.Detect(c.root)), roots: []string{c.root},
 			all: map[spot]*symbol{}, files: c.all, numbers: map[string]spot{}, own: map[string]bool{}, began: time.Now()}
 		for i, f := range c.all {
@@ -43,6 +45,10 @@ func init() {
 			return err
 		}
 		j.lap("the refusals")
+		if err := j.needed(); err != nil {
+			return err
+		}
+		j.lap("the names that the compiler has")
 		return j.compile()
 	}
 }
@@ -72,8 +78,13 @@ type symbol struct {
 	edits  spots
 	doubts spots // where the server tells to look
 	why    error // it cannot be renamed
+	whole  bool  // a rename was asked for, and not only the references
 	asked  atomic.Int32
+	ready  atomic.Int32 // how many times it was asked whether it can be renamed
 }
+
+// member reports whether other declarations may have to change with it.
+func (x *symbol) member() bool { return x.obj.Kind == sema.MethodObj || x.obj.Kind == sema.FieldObj }
 
 type renames struct {
 	c       *corpus
@@ -86,8 +97,7 @@ type renames struct {
 	files   []string // by number: those of the corpus and then the templates
 	numbers map[string]spot
 
-	refusals map[string]*refusal
-	began    time.Time
+	began time.Time
 }
 
 // lap tells how long a part of the work took.
@@ -169,7 +179,8 @@ func (j *renames) ask(x *symbol) {
 		}
 	}
 	x.refs, x.defs = j.spots(all), j.spots(defs)
-	if !x.own && x.obj.Kind != sema.MethodObj && x.obj.Kind != sema.FieldObj {
+	x.whole = x.own || x.member() || slices.ContainsFunc(x.refs, func(p spot) bool { return j.foreign(j.path(p)) })
+	if !x.whole {
 		// Only its references change, which the part that declares it makes sure of.
 		if _, _, x.why = ide.Renameable(j.s, j.roots, path, off); x.why == nil {
 			x.edits = x.refs
@@ -187,6 +198,14 @@ func (j *renames) ask(x *symbol) {
 	}
 	x.edits, x.doubts = j.spots(edits), j.spots(done.Doubts)
 }
+
+// foreign reports whether a file of this part has code that is not V, where the server only
+// tells to look.
+func (j *renames) foreign(path string) bool {
+	return j.own[path] && notV.MatchString(j.s.File(path).Text())
+}
+
+var notV = regexp.MustCompile(`\$(tmpl|html|v?w?eb\.html)\(|\bsql\b|\basm\b`)
 
 // newName makes a name that nothing else has, of the kind that V asks for.
 func (j *renames) newName(o *sema.Object, path string, off int) string {
@@ -262,10 +281,11 @@ func (j *renames) file(path string) {
 		}
 		asked[x] = true
 	}
+	ready := map[*symbol]bool{}
 	for _, d := range in.Unit.File.Decls {
 		syntax.Walk(d, func(n syntax.Node) bool {
 			if id, ok := n.(*syntax.Ident); ok && id.Name != "" {
-				j.renameable(in, path, id.Pos())
+				j.renameable(in, path, id.Pos(), ready)
 			}
 			return true
 		})
@@ -310,7 +330,7 @@ func (j *renames) declaration(x *symbol) {
 	}
 	for _, p := range j.also(x) {
 		// One that another part declares may not have asked for a rename.
-		if other := j.declared(j.use(p).Obj); other.why != nil || other.own && !slices.Equal(other.edits, x.edits) {
+		if other := j.declared(j.use(p).Obj); other.why != nil || other.whole && !slices.Equal(other.edits, x.edits) {
 			j.r.bad("rename that depends on where it is asked", j.place(x.at), "`%s` with %s: %d and %d edits, %v", x.obj.Name, j.place(other.at), len(x.edits), len(other.edits), other.why)
 			return
 		}
@@ -332,10 +352,21 @@ func (j *renames) also(x *symbol) (out spots) {
 	return out
 }
 
-// renameable checks that what is said before a rename is what the rename does.
-func (j *renames) renameable(in *sema.Info, path string, off int) {
-	sp, name, err := ide.Renameable(j.s, j.roots, path, off)
+// renameable checks that what is said before a rename is what the rename does. The answer
+// depends on what is named and on the file, so it is asked once in each for a declaration,
+// and for a member, which takes longer, in some files.
+func (j *renames) renameable(in *sema.Info, path string, off int, ready map[*symbol]bool) {
 	u, at := in.UseAt(off), j.spot(path, off)
+	if u != nil && u.Obj != nil {
+		if x := j.declared(u.Obj); x != nil {
+			if ready[x] || x.member() && x.ready.Add(1) > 4 {
+				j.r.ok("prepareRename of a declaration that was asked about before", 1)
+				return
+			}
+			ready[x] = true
+		}
+	}
+	sp, name, err := ide.Renameable(j.s, j.roots, path, off)
 	if u == nil || u.Obj == nil {
 		if err == nil {
 			j.r.bad("unknown name that can be renamed", j.place(at), "%s", name)

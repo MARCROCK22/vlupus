@@ -42,24 +42,43 @@ func (p program) String() string {
 type trial struct {
 	*renames
 	changes map[string][]change // by file, relative to the root
+	pages   []string            // those of the files that are not V code, as the templates
 	named   map[string]*symbol
 	mu      sync.Mutex
-	broken  []*symbol // those that V does not take
+	broken  []broken  // what V does not take
 	tests   []string  // those that V accepts with the new names
 	until   time.Time // when to stop looking for what breaks a program
 }
+
+// broken is a symbol whose changes are not all right.
+type broken struct {
+	x    *symbol
+	left part
+}
+
+// part is what is left out of the changes of a symbol.
+type part int8
+
+const (
+	none   part = iota
+	doubts      // those where the server only tells to look
+	all
+)
 
 // tree is a copy of the code of V, where a worker writes the new names.
 type tree struct {
 	*trial
 	dir  string
 	have map[string]uint64 // which changes each file has
-	left map[*symbol]bool  // the symbols that keep their names here, as far as this one knows
+	news int               // how many of the broken ones it knows
+	left map[*symbol]part
+	// texts has the names in the texts of a test, by file.
+	texts map[string][]change
 }
 
 func (j *renames) compile() error {
 	t := &trial{renames: j, changes: map[string][]change{}, named: map[string]*symbol{}, until: time.Now().Add(4 * time.Minute)}
-	for _, x := range j.leaders() {
+	for _, x := range merge(j.leaders()) {
 		if x.name != "" && len(x.name) > 1 {
 			t.named[x.name] = x
 		}
@@ -74,13 +93,18 @@ func (j *renames) compile() error {
 		slices.SortFunc(list, func(a, b change) int { return int(a.at - b.at) })
 		last := change{to: -1}
 		t.changes[rel] = slices.DeleteFunc(list, func(ch change) bool {
-			twice := ch.at < last.to && !ch.doubt && !last.doubt
-			if twice {
-				j.r.bad("name that two renames change", j.place(j.spot(filepath.Join(j.c.root, rel), int(ch.at))), "`%s` and `%s`", last.x.obj.Name, ch.x.obj.Name)
+			twice := ch.at < last.to
+			if twice && ch.x != last.x {
+				j.r.bad("name that two renames change", j.place(j.spot(filepath.Join(j.c.root, rel), int(ch.at))), "that of `%s` in %s and that of `%s` in %s", last.x.obj.Name, j.place(last.x.at), ch.x.obj.Name, j.place(ch.x.at))
 			}
 			last = ch
 			return twice
 		})
+	}
+	for rel := range t.changes {
+		if !cache.IsSource(rel) {
+			t.pages = append(t.pages, rel)
+		}
 	}
 	folders := map[string][]string{}
 	for _, f := range j.c.files {
@@ -92,7 +116,7 @@ func (j *renames) compile() error {
 	var wg sync.WaitGroup
 	var trees []*tree
 	for i := range runtime.NumCPU() {
-		w := &tree{trial: t, dir: fmt.Sprint(j.c.root, "-", i), have: map[string]uint64{}, left: map[*symbol]bool{}}
+		w := &tree{trial: t, dir: fmt.Sprint(j.c.root, "-", i), have: map[string]uint64{}, left: map[*symbol]part{}}
 		if err := w.plant(); err != nil {
 			return err
 		}
@@ -128,31 +152,76 @@ func (j *renames) compile() error {
 }
 
 // leaders returns, of the declarations that change together, the first one of each group.
-func (j *renames) leaders() []*symbol {
-	all := slices.Collect(maps.Values(j.all))
-	lead := make([]*symbol, len(all))
-	cache.Parallel(len(all), func(i int) {
-		x := all[i]
-		if x.why != nil {
-			return
+func (j *renames) leaders() (list []*symbol) {
+	seen := map[uint64]bool{}
+	for _, x := range slices.SortedFunc(maps.Values(j.all), func(a, b *symbol) int { return int(a.at - b.at) }) {
+		h := fnv.New64a()
+		for _, p := range x.edits {
+			h.Write(binary.LittleEndian.AppendUint64(nil, uint64(p)))
 		}
-		lead[i] = x
-		if also := j.also(x); len(also) > 0 && also[0] < x.at {
-			if first := j.declared(j.use(also[0]).Obj); first != nil && first.why == nil {
-				lead[i] = first
-			}
+		if x.why == nil && len(x.edits) > 0 && !seen[h.Sum64()] {
+			seen[h.Sum64()] = true
+			list = append(list, x)
 		}
-	})
-	lead = slices.DeleteFunc(lead, func(x *symbol) bool { return x == nil })
-	slices.SortFunc(lead, func(a, b *symbol) int { return int(a.at - b.at) })
-	return slices.Compact(lead)
+	}
+	return list
 }
 
-// plant makes the copy, whose files are those of the original until they change, and makes
-// sure that V reads them: it has to notice something wrong in them.
-func (t *tree) plant() error {
+// merge joins the declarations with a place in common where the server tells to look, as
+// the variables of two functions that use one template. They have the same name there, and
+// go on having it.
+func merge(list []*symbol) []*symbol {
+	into := map[*symbol]*symbol{}
+	first := func(x *symbol) *symbol {
+		for into[x] != nil {
+			x = into[x]
+		}
+		return x
+	}
+	at := map[spot]*symbol{}
+	for _, x := range list {
+		for _, p := range x.doubts {
+			if at[p] == nil {
+				at[p] = x
+			}
+		}
+	}
+	for _, x := range list {
+		for _, p := range slices.Concat(x.doubts, x.edits) {
+			if y := at[p]; y != nil && first(y) != first(x) {
+				into[first(x)] = first(y)
+			}
+		}
+	}
+	for _, x := range list {
+		if y := first(x); y != x {
+			y.edits = append(slices.Clip(y.edits), x.edits...)
+			y.doubts = append(slices.Clip(y.doubts), x.doubts...)
+		}
+	}
+	list = slices.DeleteFunc(list, func(x *symbol) bool { return into[x] != nil })
+	for _, x := range list {
+		slices.Sort(x.edits)
+		slices.Sort(x.doubts)
+		x.edits, x.doubts = slices.Compact(x.edits), slices.Compact(x.doubts)
+		x.doubts = slices.DeleteFunc(x.doubts, x.edits.has)
+	}
+	return list
+}
+
+// copy makes the tree, whose files are those of the original until they change.
+func (t *tree) copy() error {
 	if out, err := exec.Command("cp", "-al", t.c.root, t.dir).CombinedOutput(); err != nil {
 		return fmt.Errorf("cp: %v: %s", err, out)
+	}
+	return nil
+}
+
+// plant makes a tree with the new names, and makes sure that V reads it: it has to notice
+// something wrong there.
+func (t *tree) plant() error {
+	if err := t.copy(); err != nil {
+		return err
 	}
 	const file = "vlib/strings/builder.c.v"
 	p := program{"-shared", []string{"vlib/strings"}}
@@ -173,17 +242,21 @@ func (t *tree) plant() error {
 func (t *trial) changed() []string { return slices.Collect(maps.Keys(t.changes)) }
 
 // sound chooses all the changes but those that V does not take.
-func (t *tree) sound(ch change) bool { return !ch.doubt && !t.left[ch.x] }
+func (t *tree) sound(ch change) bool {
+	left := t.left[ch.x]
+	return left == none || left == doubts && !ch.doubt
+}
 
 // learn gives their old names back to the symbols that others have found out about.
 func (t *tree) learn() error {
 	t.mu.Lock()
-	news := t.broken[len(t.left):]
+	news := t.broken[t.news:]
 	t.mu.Unlock()
+	t.news += len(news)
 	files := map[string]bool{}
-	for _, x := range news {
-		t.left[x] = true
-		for _, p := range x.edits {
+	for _, b := range news {
+		t.left[b.x] = b.left
+		for _, p := range slices.Concat(b.x.edits, b.x.doubts) {
 			files[t.c.rel(t.path(p))] = true
 		}
 	}
@@ -204,7 +277,11 @@ func (t *tree) set(files []string, on func(change) bool) error {
 		var b strings.Builder
 		h := fnv.New64a()
 		src, at, some := "", int32(0), false
-		for _, ch := range t.changes[rel] {
+		list := t.changes[rel]
+		if texts := t.texts[rel]; len(texts) > 0 {
+			list = slices.SortedFunc(slices.Values(slices.Concat(list, texts)), func(a, b change) int { return int(a.at - b.at) })
+		}
+		for _, ch := range list {
 			if !on(ch) || ch.at < at {
 				continue
 			}
@@ -245,7 +322,7 @@ func (t *tree) check(root string, p program) (ok bool, out string, files []strin
 	defer cancel()
 	list := t.dir + ".files"
 	os.Remove(list)
-	args := append(strings.Fields(p.flags), "-check", "-dump-files", list)
+	args := append(strings.Fields(p.flags), "-enable-globals", "-check", "-dump-files", list)
 	cmd := exec.CommandContext(ctx, filepath.Join(root, "v"), append(args, p.of...)...)
 	cmd.Dir = root
 	cmd.Env = append(os.Environ(), "VMODULES="+t.dir+".modules", "VTMP="+t.dir+".tmp")
@@ -385,7 +462,7 @@ func (t *tree) folder(dir string, files []string) error {
 			if reason == "" {
 				reason = "no program has the file"
 			}
-			t.r.skip("new names in files that V does not take as they are: "+reason, n)
+			t.r.skip("new names in files that V does not take as they are: "+reason, n, rel)
 		}
 	}
 	return nil
@@ -421,6 +498,7 @@ func firstError(out string) string {
 
 // blame looks for the new names that make V refuse a program, until it takes the others.
 func (t *tree) blame(p program, files []string, out string) (ok bool, err error) {
+	files = append(files, t.pages...)
 	try := func(on func(change) bool) bool {
 		if err == nil {
 			err = t.set(files, on)
@@ -428,8 +506,8 @@ func (t *tree) blame(p program, files []string, out string) (ok bool, err error)
 		ok, out, _ = t.check(t.dir, p)
 		return ok
 	}
-	only := func(set map[*symbol]bool, doubts bool) func(change) bool {
-		return func(ch change) bool { return set[ch.x] && (doubts || !ch.doubt) }
+	alone := func(x *symbol, left part) bool {
+		return try(func(ch change) bool { return ch.x == x && (left == none || !ch.doubt) })
 	}
 	for err == nil {
 		if time.Now().After(t.until) {
@@ -445,7 +523,7 @@ func (t *tree) blame(p program, files []string, out string) (ok bool, err error)
 		}
 		said := map[*symbol]string{}
 		for x := range seen {
-			if !try(only(map[*symbol]bool{x: true}, false)) {
+			if !alone(x, t.left[x]) {
 				found, said[x] = append(found, x), out
 			}
 		}
@@ -455,21 +533,24 @@ func (t *tree) blame(p program, files []string, out string) (ok bool, err error)
 				t.r.bad("program that fails with no name to blame", p.of[0]+":1:1", "%s: %s", p, firstError(out))
 				return false, err
 			}
-			try(only(map[*symbol]bool{x: true}, false))
+			alone(x, t.left[x])
 			found, said[x] = append(found, x), out
 		}
 		for _, x := range found {
-			told := len(x.doubts) > 0 && try(only(map[*symbol]bool{x: true}, true))
+			b := broken{x, all}
+			if t.left[x] == none && len(x.doubts) > 0 && alone(x, doubts) {
+				b.left = doubts
+			}
 			t.mu.Lock()
-			known := slices.Contains(t.broken, x)
+			known := slices.ContainsFunc(t.broken, func(o broken) bool { return o.x == x && o.left >= b.left })
 			if !known {
-				t.broken = append(t.broken, x)
+				t.broken = append(t.broken, b)
 			}
 			t.mu.Unlock()
 			switch {
 			case known:
-			case told:
-				t.r.ok("renames that V accepts with a change where the server tells to look", 1)
+			case b.left == doubts:
+				t.r.ok("renames that V accepts without a change where the server tells to look", 1)
 			default:
 				t.r.bad("V does not take a new name for a "+kinds[x.obj.Kind], t.place(x.at), "`%s`, now %s, in %s: %s", x.obj.Name, x.name, p, firstLine(said[x]))
 			}
@@ -512,7 +593,7 @@ func (t *tree) search(files []string, among func(change) bool, try func(func(cha
 		for _, x := range all[:n] {
 			set[x] = true
 		}
-		return func(ch change) bool { return set[ch.x] && !ch.doubt }
+		return func(ch change) bool { return set[ch.x] && among(ch) }
 	}
 	if try(first(len(all))) {
 		return nil

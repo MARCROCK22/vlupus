@@ -19,6 +19,7 @@ type report struct {
 	wrong   map[string][]string
 	excused map[string]int // by reason
 	skipped map[string]int // what nobody judges, by reason
+	where   map[string][]string
 	known   []excuse
 }
 
@@ -29,7 +30,7 @@ type excuse struct {
 
 // newReport reads known/<track>.txt: a regular expression, a tab and the reason in each line.
 func newReport(track string) *report {
-	r := &report{right: map[string]int{}, wrong: map[string][]string{}, excused: map[string]int{}, skipped: map[string]int{}}
+	r := &report{right: map[string]int{}, wrong: map[string][]string{}, excused: map[string]int{}, skipped: map[string]int{}, where: map[string][]string{}}
 	text, _ := known.ReadFile("known/" + track + ".txt")
 	for line := range strings.Lines(string(text)) {
 		if what, reason, ok := strings.Cut(strings.TrimSpace(line), "\t"); ok && !strings.HasPrefix(line, "#") {
@@ -46,11 +47,12 @@ func (r *report) ok(what string, n int) {
 	r.right[what] += n
 }
 
-// skip counts n places that cannot be judged.
-func (r *report) skip(why string, n int) {
+// skip counts n places that cannot be judged, and keeps some of them as examples.
+func (r *report) skip(why string, n int, places ...string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.skipped[why] += n
+	r.where[why] = append(r.where[why], places[:min(len(places), max(0, 5-len(r.where[why])))]...)
 }
 
 // bad keeps a wrong answer. Those of a group should have the same cause; place is
@@ -79,6 +81,9 @@ func (r *report) print(path string) bool {
 	}
 	for _, k := range slices.Sorted(maps.Keys(r.skipped)) {
 		fmt.Printf("  %9d not judged: %s\n", r.skipped[k], k)
+		for _, place := range r.where[k] {
+			fmt.Printf("  %9s     in %s\n", "", place)
+		}
 	}
 	f, err := os.Create(path)
 	if err != nil {

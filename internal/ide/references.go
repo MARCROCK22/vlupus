@@ -21,8 +21,9 @@ func isLocal(o *sema.Object) bool {
 	return false
 }
 
-// Many is how many files have to be looked at for the result not to be kept.
-const Many = 200
+// Many is how many files have to be looked at for the result not to be kept. It only
+// changes in programs that are going to ask about everything.
+var Many = 200
 
 // candidates lists the files that may name o, among those with one of some words.
 func candidates(ctx context.Context, s *cache.Snapshot, roots []string, path string, o *sema.Object, words ...string) []string {
