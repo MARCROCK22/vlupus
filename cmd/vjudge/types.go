@@ -422,7 +422,11 @@ func (t *typesOf) compare(a answer, u *sema.Use, h *ide.Info, kind, ours, v stri
 		}
 	}
 	o, w := t.sameWords(ours, from...), t.sameWords(v, from...)
-	if kind == "variable" && t.lent(u.Obj) || t.held(u, ours) { // V tells it with & or without
+	var obj *sema.Object // nil for @VEXE and C.EOF
+	if u != nil {
+		obj = u.Obj
+	}
+	if kind == "variable" && obj != nil && t.lent(obj) || t.held(u, ours) { // V tells it with & or without
 		o, w = value(o), value(w)
 	}
 	if kind == "function" && !strings.Contains(w, "shared ") { // V forgets it at times
@@ -446,7 +450,7 @@ func (t *typesOf) compare(a answer, u *sema.Use, h *ide.Info, kind, ours, v stri
 		return verdict{state: unsure, what: why}
 	case t.generic(a.off, o):
 		return verdict{state: unsure, what: "in generic code V tells the type of one of its uses"}
-	case kind == "variable" && o == a.name && t.depends(u.Obj, 0):
+	case kind == "variable" && o == a.name && t.depends(obj, 0):
 		return verdict{state: unsure, what: "no type, since it depends on a type parameter or on the turn of a $for: V tells that of one of them"}
 	case noType.MatchString(w):
 		return verdict{}
