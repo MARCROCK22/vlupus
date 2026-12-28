@@ -117,7 +117,7 @@ func (n *namesOf) judge(list []answer) {
 		if slices.Contains(all, v) { // a branch for several types has several
 			ours = v
 		}
-		if v.path == n.c.rel(n.path) && strings.HasSuffix(n.f.Text()[:a.off], ".") && n.declared(v).kind == "local" {
+		if ours != v && v.path == n.c.rel(n.path) && strings.HasSuffix(n.f.Text()[:a.off], ".") && n.declared(v).kind == "local" {
 			v = spot{} // no name after a dot is a local: V says nothing about it
 		}
 		why := n.better(a.off, a.name, ours, v)

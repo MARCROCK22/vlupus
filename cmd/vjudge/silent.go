@@ -51,7 +51,7 @@ type declared struct {
 	lang  string         // C or JS
 	owner string         // the type that has it, if any does
 	fn    *syntax.FnDecl // the function it is local to
-	in    syntax.Node    // what a local can be used in
+	in    syntax.Node    // what a local can be used in, nil for the whole of a script
 }
 
 func (n *namesOf) declared(at spot) declared {
@@ -110,7 +110,13 @@ func (n *namesOf) declaredAt(at spot) (d declared) {
 		case *syntax.StructDecl:
 			d.kind, d.lang = "type", p.Lang
 			return d
-		case *syntax.InterfaceDecl, *syntax.EnumDecl, *syntax.TypeDecl:
+		case *syntax.InterfaceDecl:
+			d.kind, d.lang = "type", p.Lang
+			return d
+		case *syntax.TypeDecl:
+			d.kind, d.lang = "type", p.Lang
+			return d
+		case *syntax.EnumDecl:
 			d.kind = "type"
 			return d
 		}
@@ -135,10 +141,10 @@ func (n *namesOf) better(off int, name string, at, v spot) string {
 	ours, theirs, here := n.declared(at), n.declared(v), spot{n.c.rel(n.path), off}
 	src := n.f.Text()
 	switch {
-	case at == here && ours.kind != "local":
+	case at == here && (ours.kind != "local" || theirs.kind != "local"):
 		return "declarations, for which V leads to another one of that name"
 	case ours.kind == "local" && theirs.kind != "local" && at.path == here.path && at.off < off &&
-		ours.in != nil && off < ours.in.End() && !strings.HasSuffix(src[:off], "."):
+		(ours.in == nil || off < ours.in.End()) && !strings.HasSuffix(src[:off], "."):
 		return "local variables, for which V leads to what the module declares with that name"
 	case ours.kind == "field" && theirs.kind == "method" && !strings.HasPrefix(src[off+len(name):], "("):
 		return "fields that are not called, for which V leads to the method of that name"
