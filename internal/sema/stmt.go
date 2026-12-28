@@ -428,10 +428,17 @@ func (c *checker) define(s *syntax.DefineStmt) {
 		o.Node = v
 		o.used = failed || c.receiving // V does not look at what a select receives
 		o.locks = len(s.Rhs) == len(s.Vars) && holdsShared(s.Rhs[i])
+		o.used = o.used || len(s.Rhs) == len(s.Vars) && isTemplate(s.Rhs[i]) // nor at what a template gives
 		if !o.Mut && len(s.Rhs) == len(s.Vars) && c.narrows(s.Rhs[i]) && c.lasting(s.Rhs[i]) {
 			c.conditions = append(c.conditions, condition{o, s.Rhs[i]})
 		}
 	}
+}
+
+// isTemplate reports whether x is the text of a template, as $tmpl('a.txt') and $veb.html() are.
+func isTemplate(x syntax.Expr) bool {
+	m, ok := x.(*syntax.ComptimeCall)
+	return ok && slices.Contains([]string{"tmpl", "html", "veb", "vweb"}, m.Name.Name)
 }
 
 // lends reports `&x`, that is kept in a variable, if x is a constant. If the variable can change

@@ -758,6 +758,11 @@ func (c *checker) readByName(o *Object, s *Scope) bool {
 		}
 	}
 	found := false
+	third := func(vars []*syntax.Binding) { // in a, b, c := f() V takes the third name for a value
+		for i := 2; i < len(vars); i += 2 {
+			found = found || Plain(vars[i].Name.Name) == o.Name
+		}
+	}
 	var look func(n syntax.Node) bool
 	look = func(n syntax.Node) bool {
 		switch n := n.(type) {
@@ -771,10 +776,12 @@ func (c *checker) readByName(o *Object, s *Scope) bool {
 			return false
 		case *syntax.Binding, *syntax.Param, *syntax.EnumVal:
 			return false
-		case *syntax.DefineStmt: // in a, b, c := f() V takes the third name for a value
-			for i := 2; i < len(n.Vars) && len(n.Rhs) == 1; i += 2 {
-				found = found || Plain(n.Vars[i].Name.Name) == o.Name
+		case *syntax.DefineStmt:
+			if len(n.Rhs) == 1 {
+				third(n.Vars)
 			}
+		case *syntax.Guard:
+			third(n.Vars)
 		case *syntax.AssignStmt:
 			for _, l := range n.Lhs {
 				if _, ok := l.(*syntax.Ident); !ok || n.Op != syntax.Assign {

@@ -74,7 +74,8 @@ func TestPrograms(t *testing.T) {
 // TestUnused checks which variables are said to be unused. V does not tell it in its tests,
 // outside of functions nor when what is wrong is the value. It goes by the name: one that is
 // read counts for all the variables of the function that have it, or of the loop. It does not
-// look into the methods of a list, at what a select receives nor at the third of some names.
+// look into the methods of a list, at what a select receives, at what a template gives nor at the
+// third of some names.
 func TestUnused(t *testing.T) {
 	dir := vtest.Write(t, `-- a.v --
 fn f() {
@@ -126,13 +127,24 @@ fn f(c chan int) (int, int, int) {
 	a, b, d := f(c)
 	return 1, 2, 3
 }
+
+fn g() !(int, int, int) {
+	if x, y, z := g() {
+	}
+	return 1, 2, 3
+}
+-- template.v --
+fn f(name string) {
+	page := $tmpl('page.txt')
+	x := 1
+}
 -- a_test.v --
 fn test_f() {
 	x := 1
 }
 `)
 	s := cache.New(vtest.Config())
-	for name, want := range map[string]string{"a.v": "`x` `i` `w`", "names.v": "`b` `d` `e` `j`", "skipped.v": "`a` `b`", "a_test.v": ""} {
+	for name, want := range map[string]string{"a.v": "`x` `i` `w`", "names.v": "`b` `d` `e` `j`", "skipped.v": "`a` `b` `x` `y`", "template.v": "`x`", "a_test.v": ""} {
 		var got []string
 		for _, d := range s.Check(filepath.Join(dir, name)).Diags() {
 			if v, ok := strings.CutPrefix(d.Msg, "unused variable "); ok {
