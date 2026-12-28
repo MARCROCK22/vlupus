@@ -821,7 +821,8 @@ func (c *checker) fnObject(d *syntax.FnDecl) *Object {
 		o = c.pkg.Function(name)
 	}
 	unit, at := c.unit, d.Name.Span
-	if in := c.info.in; in.was != nil { // the package knows it as it was
+	if c.info != nil && c.info.in.was != nil { // the package knows it as it was
+		in := c.info.in
 		if d != in.Unit.File.Decls[0] {
 			return nil
 		}

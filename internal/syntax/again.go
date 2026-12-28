@@ -18,7 +18,7 @@ func (f *File) Enclosing(from, to int) *FnDecl {
 		return nil
 	}
 	// It has to begin a line with a word that the parser never looks beyond, and end one.
-	if d.P > 0 && f.Src[d.P-1] != '\n' || int(d.E) < len(f.Src) && f.Src[d.E] != '\n' && f.Src[d.E] != '\r' {
+	if rest := f.Src[d.E:]; d.P > 0 && f.Src[d.P-1] != '\n' || rest != "" && rest[0] != '\n' && !strings.HasPrefix(rest, "\r\n") {
 		return nil
 	}
 	if s := d.Text(f.Src); !strings.HasPrefix(s, "fn") && !strings.HasPrefix(s, "pub") && !strings.HasPrefix(s, "@[") {
