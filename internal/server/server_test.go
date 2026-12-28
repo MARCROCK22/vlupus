@@ -51,10 +51,16 @@ func start(t testing.TB, archive string, options map[string]any) *client {
 // startWith is start for an editor that can do more in its workspace.
 func startWith(t testing.TB, archive string, options, workspace map[string]any) *client {
 	t.Helper()
+	return connect(t, vtest.Write(t, archive), options, workspace)
+}
+
+// connect opens a session on a directory.
+func connect(t testing.TB, dir string, options, workspace map[string]any) *client {
+	t.Helper()
 	fromServer, toClient := io.Pipe()
 	fromClient, toServer := io.Pipe()
 	c := &client{
-		t: t, dir: vtest.Write(t, archive), conn: lsp.NewConn(fromServer, toServer), out: toServer, done: make(chan error, 1),
+		t: t, dir: dir, conn: lsp.NewConn(fromServer, toServer), out: toServer, done: make(chan error, 1),
 		answers: map[string]*lsp.Message{}, diags: map[string]lsp.PublishDiagnosticsParams{}, texts: map[string]string{},
 	}
 	c.cond = sync.NewCond(&c.mu)
