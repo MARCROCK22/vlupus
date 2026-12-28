@@ -87,7 +87,7 @@ func targetOf(flags string, t project.Target) project.Target {
 	return t
 }
 
-var numberConst = regexp.MustCompile(`(?m)^\s*(?:pub )?(?:const )?(\w+) *= *(\w+)\s*(?://.*)?$`)
+var numberConst = regexp.MustCompile(`(?m)^\s*(?:pub )?(?:const )?(\w+) *= *(?:\w+\()?(\w+)\)?\s*(?://.*)?$`)
 
 // numbers reads the constants that are plain numbers in all the code of V, by name.
 func numbers(c *corpus) (map[string][]int64, error) {
@@ -510,6 +510,10 @@ func (t *typesOf) matches(ours, v string) (why string, ok bool) {
 		case m[2] >= 0:
 			length := v[m[2]:m[3]]
 			n, err := strconv.ParseInt(is, 10, 64)
+			if is == ".." {
+				why = "a length that vlupus does not compute"
+				continue
+			}
 			if err != nil && is != length {
 				return "", false
 			}
@@ -813,6 +817,7 @@ var (
 	ofFunction = regexp.MustCompile(`@local@\w+`) // the function that declares a type
 	// V writes `m shared T` in one place and `shared m T` in others.
 	sharedParam = regexp.MustCompile(`\b(\w+) shared `)
+	voidChan    = regexp.MustCompile(`\bchan void\b`)
 	variadic    = regexp.MustCompile(`^(\w+ )\.\.\.`)
 )
 
@@ -827,6 +832,7 @@ func (t *typesOf) sameWords(text string, modules ...string) string {
 	}
 	text = strings.NewReplacer("!void", "!", "?void", "?", "...void", "...", "&?&", "&?").Replace(text)
 	text = sharedParam.ReplaceAllString(text, "shared $1 ")
+	text = voidChan.ReplaceAllString(text, "chan")
 	text = oldPointer.ReplaceAllStringFunc(text, func(s string) string {
 		return map[string]string{"byteptr": "&u8", "charptr": "&char"}[s]
 	})
