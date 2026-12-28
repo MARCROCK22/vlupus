@@ -5,6 +5,8 @@
 ^colors: declares nothing for V\tvlib/v/tests/generics/generic_lambda_expr_test\.v:.*\tT: typeParameter$	the parameter of a function without a name, which V keeps with it
 ^colors: none for a name in .*\tvlib/arena/arena\.c\.v:.*\tv_arena_	declared with builtin_arena, which V defines only for the programs that import this module
 ^colors: none for a name in .*\tvlib/builtin/(freestanding_bsd_exports_d_freestanding\.v|linux_bare/old/|ownership_notd_ownership\.v)	files that go with others for the same flags, or an old builtin that nothing builds: what they name is not in the program
-^colors: none for a name in .*\tvlib/veb/veb\.v:.*\t(none|not_found)$	a member of a value whose type is a parameter
+^colors: none for a name in .*\tvlib/(veb/veb\.v:.*\t(none|not_found)|v/tests/(generics/generic_fn_multi_mutable_struct_test\.v:19:.*\tdump|static_method_fn_value_local_root_test\.v:14:.*\tMyStruct))$	a member of a value whose type is a parameter
 ^colors: none for a name in .*\tvlib/v/tests/comptime/comptime_smartcast_test\.v:229:	a method of each variant that `$for` goes through
 ^colors: none for a name in .*\tvlib/v/tests/c_undeclared_identifier_test\.c\.v:89:	a variable of C that no code declares
+^colors: none for a name in .*\tvlib/v/tests/testdata/enum_in_builtin/c\.v:	the folder has a file more for builtin, which vlupus reads from V only
+^colors: none for a name in .*\tvlib/v/checker/tests/modules/(indirect_import_unknown_module/main\.v:.*\t(m2|Struct)|unknown_type_named_like_main_type/main\.v:.*\tFoo)$	tests of errors: nothing imports m2, and baz and q have no Foo
