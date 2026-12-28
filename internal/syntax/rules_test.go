@@ -225,6 +225,7 @@ func TestTaken(t *testing.T) {
 		in("a := . 'b'\nc := . .d\ne.f((typeof typeof(g))))\nh := sizeof\ni := shared shared Jj{}"),
 		in("a := {b == c d}\ne := map[string]int{, }\nf := $embed_file('g' 'h')"),
 		in("if a == '${b c}' {\nd()\n}\nfor e[f['${g h}']] {\n}"),
+		in("match a {\nint {\nassert b == 1, '1. ${c c.name} is ${d}'\n}\nelse {}\n}"),
 		in("a := b.\nc: d"),
 		in("a := Foo{\nb: c.\nd: 1\n}"),
 		in("a := Foo{\nb: dump\n12: 12\ndump dump: 12\n}"),

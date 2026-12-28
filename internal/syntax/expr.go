@@ -1797,7 +1797,9 @@ func (p *parser) matchExpr(comptime bool, body func() *Block) *Match {
 					b.Body.Span = Span{end, end}
 				} else {
 					p.branch = true
+					p.heads++
 					b.Body = body()
+					p.heads--
 				}
 				b.Span = p.span(from)
 				m.Branches = append(m.Branches, b)
@@ -2034,7 +2036,7 @@ func (p *parser) interpolation(from, to int) Expr {
 	if q.k() == Colon || q.k() == EOF {
 	} else if p.heads == 0 || p.inCall || p.inList {
 		q.unexpected("`}`")
-	} else { // for V the block begins there, and that `}` ends it
+	} else { // for V a block begins there or after it, and that `}` ends one
 		q.forgive()
 	}
 	for _, e := range append(l.errs, q.errs...) {
