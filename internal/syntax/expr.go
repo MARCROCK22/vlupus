@@ -694,13 +694,12 @@ func (p *parser) pointerCast() Expr {
 		n++
 	}
 	name := p.peek(n)
+	ofC := false
 	if q := p.peek(n + 2); name.Kind == Name && p.peek(n+1).Kind == Dot && q.Kind == Name {
-		if s := p.text(name); s == "C" || s == "JS" { // may be a function as well
-			return nil
-		}
+		ofC = p.text(name) == "C"
 		name = q
 	}
-	if s := p.text(name); name.Kind != Name || !basicTypes[s] && !isTypeName(s) {
+	if s := p.text(name); name.Kind != Name || !basicTypes[s] && !isTypeName(s) && !ofC {
 		return nil
 	}
 	i, errs := p.i, len(p.errs)
@@ -759,7 +758,7 @@ func (p *parser) nameExpr() Expr {
 			s := &Sql{}
 			p.withHeader(strictHeader, func() { s.DB = p.expr(precLowest) })
 			from := p.i
-			s.Body = p.skipBraces(func() bool { return p.sqlWord(s) })
+			s.Body, s.Blocks = p.skipBraces(func() bool { return p.sqlWord(s) })
 			for _, t := range p.toks[from:p.i] {
 				if t.Kind == Amp {
 					p.errorAt(t.Pos, t.End, "in `sql` the conditions are joined with `&&`")

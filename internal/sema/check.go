@@ -31,10 +31,23 @@ type Diag struct {
 // Use is an occurrence of a name that was resolved.
 type Use struct {
 	Span syntax.Span
-	Obj  *Object
-	Type Type // the type here, after smart casts and generic arguments
-	Def  bool // the declaration itself
+	Obj  *Object // nil where Role tells, but for an embedded struct
+	Type Type    // the type here, after smart casts and generic arguments
+	Def  bool    // the declaration itself
+	Role Role
 }
+
+// Role is what a name is where that is not what declares it.
+type Role uint8
+
+const (
+	Declared  Role = iota
+	Field          // an embedded struct, or a field that several types have
+	Method         // one that several types have
+	OwnField       // of the compiler
+	OwnMethod      // of the compiler
+	Flag           // such as linux in `$if linux`
+)
 
 // shared is an occurrence of the name of a member that a value of several types has in each.
 type shared struct {
@@ -59,8 +72,9 @@ type cast struct {
 	any  []Type // the types it can be, when they are several
 	// late tells that the cast comes from a statement before, as in
 	// `if v !is T { return }`, not from the branch that the code is in.
-	late bool
-	from int32 // where it begins to hold
+	late   bool
+	opened bool  // an option that is not none
+	from   int32 // where it begins to hold
 }
 
 type typed struct {
@@ -139,6 +153,7 @@ type fnInfo struct {
 	main bool // main and tests may propagate errors, and so may the functions in them
 	recv Type // the receiver of a generic method
 	body []syntax.Stmt
+	lit  []syntax.Stmt   // the body of a function literal
 	own  []*syntax.Ident // its type parameters, without those of the receiver
 }
 
@@ -158,11 +173,13 @@ type checker struct {
 	callee   syntax.Expr          // what the call being typed calls
 	typed    syntax.Expr          // what is a type, although it is written like a value
 	imports  []*syntax.ImportDecl // the ones that have been used
-	// diverged is set by a call to a function that never returns.
-	diverged  bool
+	// ends is the last call to a function that never returns.
+	ends      *syntax.Call
+	self      *syntax.Param // the receiver of the method being read
 	recv      Type          // what the last selector was applied to
 	locked    []string      // the paths that `lock` statements around have made mutable
 	loops     int           // nesting of loops inside the function
+	labels    []*Object     // those of the loops around, the innermost last
 	unsafe    int           // nesting of unsafe blocks, where anything can be changed
 	assigned  *syntax.Ident // the name that `=` is about to change
 	receiving bool          // checking what a branch of a select waits for
@@ -224,6 +241,28 @@ func (c *checker) useAs(id *syntax.Ident, o *Object, t Type) {
 		c.info.uses = append(c.info.uses, Use{Span: id.Span, Obj: o, Type: t})
 	} else {
 		c.last, c.lastEnd = o, id.Span.E
+	}
+}
+
+// useMember records the use of a member, which has no declaration if the compiler provides it.
+func (c *checker) useMember(id *syntax.Ident, m *Member) {
+	switch {
+	case m.Obj != nil:
+		c.useAs(id, m.Obj, m.Type)
+		if c.info != nil && m.Obj.Kind.IsType() {
+			c.info.uses[len(c.info.uses)-1].Role = Field
+		}
+	case m.Method:
+		c.role(id, OwnMethod, m.Type)
+	default:
+		c.role(id, OwnField, m.Type)
+	}
+}
+
+// role records the use of a name that has no declaration, or several.
+func (c *checker) role(id *syntax.Ident, r Role, t Type) {
+	if c.info != nil {
+		c.info.uses = append(c.info.uses, Use{Span: id.Span, Type: t, Role: r})
 	}
 }
 
@@ -328,13 +367,10 @@ func (c *checker) topLevel(stmts []syntax.Stmt) {
 			c.importDecl(d)
 		case *syntax.ComptimeIfDecl:
 			for i, b := range d.If.Branches {
-				live := branchTruth(d.If, i, c.w.Target) == project.Yes
-				if !live {
-					c.mute++
-				}
-				c.topLevel(b.Body.Stmts)
-				if !live {
-					c.mute--
+				if branchTruth(d.If, i, c.w.Target) == project.Yes {
+					c.topLevel(b.Body.Stmts)
+				} else {
+					c.asleep(func() { c.topLevel(b.Body.Stmts) })
 				}
 			}
 		case *syntax.FnDecl:
@@ -380,11 +416,11 @@ func (c *checker) topLevel(stmts []syntax.Stmt) {
 			}
 		case *syntax.ExprStmt:
 			if m, ok := d.X.(*syntax.Match); ok && m.Comptime {
-				c.mute++
-				for _, b := range m.Branches {
-					c.topLevel(b.Body.Stmts)
-				}
-				c.mute--
+				c.asleep(func() {
+					for _, b := range m.Branches {
+						c.topLevel(b.Body.Stmts)
+					}
+				})
 				continue
 			}
 			c.guarded(s, func() { c.stmt(s) })
@@ -428,6 +464,16 @@ func (c *checker) localType(k Kind, id *syntax.Ident, n syntax.Stmt) *Object {
 	}
 	c.def(id, o, nil)
 	return o
+}
+
+// asleep runs f for code that is for another platform or flag.
+func (c *checker) asleep(f func()) {
+	old := c.dormant
+	c.dormant = true
+	c.mute++
+	f()
+	c.mute--
+	c.dormant = old
 }
 
 // guarded runs f without reporting when n contains a syntax error.
@@ -820,7 +866,7 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 	defer func() { c.near = near }()
 	c.language(d)
 	objs := c.typeParams
-	for _, id := range receiverIdents(d) {
+	for _, id := range append(receiverIdents(d), innerParams(d)...) {
 		if id != nil {
 			c.typeParam(id)
 		}
@@ -843,6 +889,8 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 			if d.Receiver.Name != nil {
 				o := c.bind(d.Receiver.Name, ParamObj, t, d.Receiver.Mut)
 				o.Node = d.Receiver
+				defer func(old *syntax.Param) { c.self = old }(c.self)
+				c.self = d.Receiver
 			}
 		}
 		if recvObj != nil && c.info != nil {
@@ -1059,9 +1107,8 @@ func (c *checker) blockValue(b *syntax.Block, want Type) (t Type, ends bool) {
 		}
 		switch st := st.(type) {
 		case *syntax.ExprStmt:
-			c.diverged = false
 			t = c.exprValued(st.X, want)
-			if c.diverged || c.terminatesExpr(st.X) {
+			if call, ok := st.X.(*syntax.Call); ok && c.ends == call || c.terminatesExpr(st.X) {
 				return nil, true
 			}
 		case *syntax.Return:

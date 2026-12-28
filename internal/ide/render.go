@@ -28,10 +28,7 @@ func (v *view) describe(o *sema.Object, t sema.Type) string {
 	}
 	switch o.Kind {
 	case sema.VarObj, sema.ParamObj:
-		s := o.Name + " " + typ
-		if typ == "" {
-			s = o.Name
-		}
+		s := strings.TrimSpace(written(o) + " " + typ)
 		if o.Mut && !o.Magic {
 			s = access(o) + " " + s
 		}
@@ -40,6 +37,8 @@ func (v *view) describe(o *sema.Object, t sema.Type) string {
 		return "module " + v.moduleName(o)
 	case sema.TypeParamObj:
 		return o.Name
+	case sema.LabelObj:
+		return "label " + o.Name
 	}
 	if o.Unit == nil || o.Node == nil {
 		return strings.TrimSpace(o.Name + " " + typ)
@@ -78,10 +77,7 @@ func (v *view) describe(o *sema.Object, t sema.Type) string {
 	case *syntax.GlobalSpec:
 		return "__global " + qualified(d.Lang, d.Name) + " " + typ
 	case *syntax.Field:
-		s := o.Name + " " + typ
-		if d.Name != nil && strings.HasPrefix(d.Name.Name, "@") {
-			s = "@" + s
-		}
+		s := written(o) + " " + typ
 		if d.Default != nil {
 			if text := src[d.Default.Pos():d.Default.End()]; !strings.Contains(text, "\n") {
 				s += " = " + text
@@ -104,26 +100,36 @@ func (v *view) describe(o *sema.Object, t sema.Type) string {
 	return dedent(src, start, o.Node.End())
 }
 
+// written returns the name of o as its declaration writes it: `@type`.
+func written(o *sema.Object) string {
+	if o.Unit != nil && !o.Magic {
+		if at := o.Unit.File.Src[o.Span.P:o.Span.E]; at == "@"+o.Name {
+			return at
+		}
+	}
+	return o.Name
+}
+
 // enumValue shows a value of an enum with its number, and how it is written if that is
 // another thing: `Color.red = 0`, `Perm.write = 0b010 (2)`.
 func (v *view) enumValue(o *sema.Object, d *syntax.EnumField) string {
-	s, written := o.Owner.Name+"."+o.Name, ""
+	s, value := o.Owner.Name+"."+written(o), ""
 	if d.Value != nil {
-		written = o.Unit.File.Src[d.Value.Pos():d.Value.End()]
+		value = o.Unit.File.Src[d.Value.Pos():d.Value.End()]
 	}
 	n, known := v.in.World.Number(o)
 	number := strconv.FormatInt(n, 10)
 	if e, ok := o.Owner.Node.(*syntax.EnumDecl); ok && o.Owner.HasAttr("flag") {
 		number = strconv.FormatUint(uint64(n), 10)
-		written = fmt.Sprintf("0b%0*b", len(e.Fields), uint64(n))
+		value = fmt.Sprintf("0b%0*b", len(e.Fields), uint64(n))
 	}
 	switch {
-	case known && (written == "" || written == number):
+	case known && (value == "" || value == number):
 		return s + " = " + number
 	case known:
-		return s + " = " + written + " (" + number + ")"
-	case written != "":
-		return s + " = " + written
+		return s + " = " + value + " (" + number + ")"
+	case value != "":
+		return s + " = " + value
 	}
 	return s
 }
@@ -186,7 +192,7 @@ func docOf(o *sema.Object) string {
 		return ""
 	}
 	switch o.Kind {
-	case sema.VarObj, sema.ParamObj, sema.TypeParamObj:
+	case sema.VarObj, sema.ParamObj, sema.TypeParamObj, sema.LabelObj:
 		return ""
 	}
 	if o.Node == nil {

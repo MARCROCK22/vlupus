@@ -115,6 +115,11 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 	e.inside = append(e.inside, o)
 	defer func() { e.inside = e.inside[:len(e.inside)-1] }()
 	own, hasOwn := e.ownMethod(n, name)
+	if !hasOwn && o.Pkg.every { // a type for another platform
+		if m := o.Pkg.method(n.Name, name); m != nil {
+			own, hasOwn = e.methodMember(m, n.Args), true
+		}
+	}
 	if hasOwn && call {
 		return own, present
 	}
@@ -205,6 +210,12 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 		case *Named:
 			if m.Method && m.Obj == nil && slices.Contains(flagMethods, name) {
 				return Member{}, unsure
+			}
+		}
+		if fn, ok := m.Type.(*Fn); ok && name == "clone" && m.Obj != nil && m.Obj.Pkg == e.w.Builtin {
+			switch fn.Ret.(type) {
+			case *Array, *Map:
+				m.Type = &Fn{Ret: n}
 			}
 		}
 		return m, f
@@ -373,7 +384,20 @@ func likeness(p, t Type) int {
 func (e *env) methodMember(o *Object, args []Type) Member {
 	var t Type
 	if f := e.w.Signature(o); f != nil {
-		t = subst(f, typeArgs(receiverParams(o.Node.(*syntax.FnDecl)), args))
+		d := o.Node.(*syntax.FnDecl)
+		m := typeArgs(receiverParams(d), args)
+		if inner := innerParams(d); len(inner) > 0 {
+			for _, id := range inner {
+				m[id.Name] = nil
+			}
+			of := e.w.envOf(o).fnEnv(d)
+			for i, x := range receiverArgs(d) {
+				if i < len(args) {
+					unify(of.typ(x), args[i], m)
+				}
+			}
+		}
+		t = subst(f, m)
 	}
 	return Member{Obj: o, Name: o.Name, Method: true, Type: t, Mut: o.Mut}
 }
@@ -651,29 +675,49 @@ func (e *env) mapMember(t *Map, name string) (Member, found) {
 	return Member{Obj: o, Name: name, Method: true, Type: f, Mut: o.Mut}, present
 }
 
-// static finds what `Type.name` refers to.
-func (e *env) static(t Type, name string) (Member, found) {
-	m, f := e.staticOnly(t, name)
+// static finds what `Type.name` refers to, where call tells if that is called. A method
+// without its receiver is a function that takes it.
+func (e *env) static(t Type, name string, call bool) (Member, found) {
+	m, f := e.staticOnly(t, name, call)
 	if f == present {
 		return m, f
 	}
-	var ok bool
-	switch t := t.(type) { // a method without its receiver is a function that takes it
+	switch t := t.(type) {
 	case *Named:
-		m, ok = e.ownMethod(t, Plain(name))
+		if m, _ = e.ownMethod(t, Plain(name)); m.Obj == nil && e.isAlias(t) {
+			return e.static(e.w.Under(e.pkg, t), name, call)
+		}
 	case *Basic:
 		m, _ = e.basicMember(t, Plain(name))
-		ok = m.Method && m.Obj != nil
 	}
-	if ok {
-		return Member{Obj: m.Obj, Name: m.Name, Method: true}, present
+	if m.Obj == nil || !m.Method {
+		return Member{}, f
 	}
-	return Member{}, f
+	return Member{Obj: m.Obj, Name: m.Name, Method: true, Type: unbound(m, t)}, present
+}
+
+func (e *env) isAlias(n *Named) bool {
+	o := e.w.decl(e.pkg, n)
+	return o != nil && o.Kind == AliasObj
+}
+
+// unbound is the type of the method m of t as Type.method gives it.
+func unbound(m Member, t Type) Type {
+	f, _ := m.Type.(*Fn)
+	d, _ := m.Obj.Node.(*syntax.FnDecl)
+	if f == nil || d == nil || d.Receiver == nil {
+		return nil
+	}
+	if p, ok := d.Receiver.Type.(*syntax.PrefixType); ok && p.Op == syntax.Amp {
+		t = &Pointer{t}
+	}
+	return &Fn{Params: append([]Param{{Type: t, Mut: d.Receiver.Mut}}, f.Params...), Variadic: f.Variadic, Ret: f.Ret}
 }
 
 // staticOnly is static without the methods. The name is as it is written, since an enum can
-// have both `type` and `@type`.
-func (e *env) staticOnly(t Type, written string) (Member, found) {
+// have both `type` and `@type`, and a value with the name of a function that all of them
+// have, which is what x.name() calls.
+func (e *env) staticOnly(t Type, written string, call bool) (Member, found) {
 	name := Plain(written)
 	n, ok := t.(*Named)
 	if !ok {
@@ -703,7 +747,7 @@ func (e *env) staticOnly(t Type, written string) (Member, found) {
 				value = f
 			}
 		}
-		if value != nil {
+		if value != nil && !call {
 			return Member{Obj: value, Name: name, Type: n}, present
 		}
 		switch name {
@@ -715,6 +759,9 @@ func (e *env) staticOnly(t Type, written string) (Member, found) {
 			if o.HasAttr("flag") {
 				return method(name, n), present
 			}
+		}
+		if value != nil {
+			return Member{Obj: value, Name: name, Type: n}, present
 		}
 		return Member{}, absent
 	case SumObj:
@@ -731,7 +778,7 @@ func (e *env) staticOnly(t Type, written string) (Member, found) {
 	case AliasObj:
 		u := e.w.Under(e.pkg, n)
 		if _, same := u.(*Named); same {
-			return e.staticOnly(u, written)
+			return e.staticOnly(u, written, call)
 		}
 	}
 	return Member{}, unsure
@@ -932,7 +979,7 @@ func (w *World) Statics(pkg *Package, unit *Unit, t Type) []Member {
 	e := &env{w: w, pkg: pkg, unit: unit}
 	var out []Member
 	method := func(o *Object) { // without its receiver it is a function that takes it
-		if m, f := e.static(t, o.Name); f == present && m.Obj == o {
+		if m, f := e.static(t, o.Name, true); f == present && m.Obj == o {
 			out = append(out, m)
 		}
 	}
@@ -948,7 +995,7 @@ func (w *World) Statics(pkg *Package, unit *Unit, t Type) []Member {
 		return nil
 	}
 	for _, v := range w.info(o).names {
-		m, _ := e.static(n, v.Name)
+		m, _ := e.static(n, v.Name, false)
 		out = append(out, m)
 	}
 	if o.Kind == EnumObj {
@@ -956,21 +1003,21 @@ func (w *World) Statics(pkg *Package, unit *Unit, t Type) []Member {
 			out = append(out, Member{Obj: f, Name: f.Name, Type: n})
 		}
 		for _, name := range []string{"from", "from_string", "zero"} {
-			if m, f := e.static(n, name); f == present {
+			if m, f := e.static(n, name, true); f == present {
 				out = append(out, m)
 			}
 		}
 	}
 	if u, ok := w.Under(pkg, n).(*Named); ok && o.Kind == AliasObj {
 		for _, m := range w.Statics(pkg, unit, u) {
-			if m, f := e.static(n, m.Name); f == present {
+			if m, f := e.static(n, m.Name, m.Method); f == present {
 				out = append(out, m)
 			}
 		}
 	}
 	if p := e.at(n.Pkg); p != nil {
 		p.Statics(n.Name, func(o *Object) {
-			m, _ := e.static(n, o.Name)
+			m, _ := e.static(n, o.Name, true)
 			out = append(out, m)
 		})
 		p.methodsOf(n.receiver(), method)

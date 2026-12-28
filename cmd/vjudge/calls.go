@@ -73,7 +73,7 @@ next:
 			continue
 		}
 		if u != nil && (strings.HasSuffix(path, "_test.v") || strings.HasSuffix(path, "_test.c.v")) {
-			key, names := filepath.Dir(path)+" "+u.Module, listed(u.File)
+			key, names := filepath.Dir(path)+" "+u.Module, topNames(u.File)
 			for _, b := range tests[key] {
 				if len(out[b.i].files) < 40 && !slices.ContainsFunc(names, func(n string) bool { return b.names[n] }) {
 					for _, n := range names {
@@ -95,8 +95,8 @@ next:
 	return out
 }
 
-// listed lists the names that a file declares for all of its module.
-func listed(f *syntax.File) (out []string) {
+// topNames lists the names that a file declares for all of its module.
+func topNames(f *syntax.File) (out []string) {
 	add := func(id *syntax.Ident) {
 		if id != nil {
 			out = append(out, id.Name)
@@ -349,7 +349,7 @@ var (
 	parameter = regexp.MustCompile(`\b[A-Z]\b`)
 	sized     = regexp.MustCompile(`\\\[[a-z_]\w*\\\]`) // quoted
 	anything  = regexp.MustCompile(`\bvoidptr\b|\barray\b|\bmap\b`)
-	named     = regexp.MustCompile(`([(,]|\bmut) ?[a-z_]\w* ([^,)])`) // the parameters of a function type
+	namedOnes = regexp.MustCompile(`([(,]|\bmut) ?[a-z_]\w* ([^,)])`) // the parameters of a function type
 	nothing   = regexp.MustCompile(`([!?])void\b`)
 )
 
@@ -360,7 +360,7 @@ func sameType(have, want string, lists bool) bool {
 	plain := func(s string) string {
 		s = nothing.ReplaceAllString(qualifier.ReplaceAllString(s, ""), "$1")
 		for range 2 { // each one ends where the next one begins
-			s = named.ReplaceAllString(s, "$1 $2")
+			s = namedOnes.ReplaceAllString(s, "$1 $2")
 		}
 		return strings.ReplaceAll(s, " ", "")
 	}

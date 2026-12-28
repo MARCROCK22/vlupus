@@ -1,0 +1,5 @@
+# See names.txt for what each line has.
+^highlights: a struct and what embeds it\t	a field that embeds a struct has its name: V tells them apart, and vlupus highlights both, since one cannot change without the other
+^hints: the option that a guard opens\t	`if mut v := x` with an option that is a parameter: V shows what x is and not what v has, which is the value without the option
+^hints: a length\t	V writes the length of an array as the code does, and vlupus the number that it is
+^uses: leads to what has another name in .*imported_generated_named_variants_test\.v:	V has the variant of a sum type of another module, and keeps what it gives as an argument of a call

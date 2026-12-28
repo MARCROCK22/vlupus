@@ -225,6 +225,7 @@ type (
 		exprNode
 		DB     Expr
 		Body   Span
+		Blocks []Span      // the pairs of braces in the body
 		Tables []Expr      // the types that its statements name
 		Names  []*Selector // those of its conditions that begin with a type
 		Verb   string      // of the last one, or what it selects if it is not rows: count, sum...
@@ -346,6 +347,7 @@ type (
 	// the code gives to those that are just a name.
 	Asm struct {
 		stmtNode
+		Body  Span
 		Args  []Expr
 		Names []*Ident
 	}
@@ -385,16 +387,17 @@ type (
 	ConstSpec struct {
 		Span
 		Attrs []*Attr
-		Lang  string
+		Lang  string // "C" in `const C.X int`
 		Name  *Ident
 		Type  Expr // of a constant of C, which has no value
 		Value Expr
 	}
 	ConstDecl struct {
 		stmtNode
-		Attrs []*Attr
-		Pub   bool
-		Specs []*ConstSpec
+		Attrs  []*Attr
+		Pub    bool
+		LParen int32 // -1 for a single one without parentheses
+		Specs  []*ConstSpec
 	}
 	GlobalSpec struct {
 		Span
@@ -405,9 +408,10 @@ type (
 	}
 	GlobalDecl struct {
 		stmtNode
-		Pub   bool
-		Attrs []*Attr
-		Specs []*GlobalSpec
+		Pub    bool
+		Attrs  []*Attr
+		LParen int32 // -1 for a single one without parentheses
+		Specs  []*GlobalSpec
 	}
 	EnumField struct {
 		Span
@@ -421,6 +425,7 @@ type (
 		Pub    bool
 		Name   *Ident
 		Base   Expr
+		LBrace int32
 		Fields []*EnumField
 	}
 	Field struct {
@@ -441,6 +446,7 @@ type (
 		TypeParams  []*Ident
 		Constraints []Expr // of the type parameters
 		Implements  []Expr
+		LBrace      int32
 		Fields      []*Field
 	}
 	InterfaceDecl struct {
@@ -451,6 +457,7 @@ type (
 		Name        *Ident
 		TypeParams  []*Ident
 		Constraints []Expr
+		LBrace      int32
 		Embeds      []Expr
 		Fields      []*Field
 		Methods     []*FnDecl

@@ -1,6 +1,7 @@
 package syntax
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 	"strings"
@@ -747,7 +748,7 @@ func (p *parser) importDecl() Stmt {
 
 func (p *parser) constDecl(start int32, attrs []*Attr, pub bool) Stmt {
 	p.next()
-	d := &ConstDecl{Attrs: attrs, Pub: pub}
+	d := &ConstDecl{Attrs: attrs, Pub: pub, LParen: -1}
 	spec := func() {
 		from := p.pos()
 		s := &ConstSpec{Attrs: p.attrs()}
@@ -763,7 +764,7 @@ func (p *parser) constDecl(start int32, attrs []*Attr, pub bool) Stmt {
 		d.Specs = append(d.Specs, s)
 	}
 	if p.k() == LParen {
-		p.next()
+		d.LParen = p.next().Pos
 		p.list(RParen, spec)
 	} else {
 		spec()
@@ -803,7 +804,7 @@ func (p *parser) list(end Kind, entry func()) {
 
 func (p *parser) globalDecl(start int32, attrs []*Attr, pub bool) Stmt {
 	p.next()
-	d := &GlobalDecl{Attrs: attrs, Pub: pub}
+	d := &GlobalDecl{Attrs: attrs, Pub: pub, LParen: -1}
 	spec := func() {
 		p.attrs()
 		from := p.pos()
@@ -817,6 +818,7 @@ func (p *parser) globalDecl(start int32, attrs []*Attr, pub bool) Stmt {
 		s.Lang = p.lang(&s.Name)
 		for p.k() == Dot && p.attached() {
 			p.next()
+			s.Lang = cmp.Or(s.Lang, s.Name.Name)
 			s.Name = p.name("variable name")
 		}
 		if !p.nl() && p.startsType() {
@@ -832,7 +834,7 @@ func (p *parser) globalDecl(start int32, attrs []*Attr, pub bool) Stmt {
 		d.Specs = append(d.Specs, s)
 	}
 	if p.k() == LParen {
-		p.next()
+		d.LParen = p.next().Pos
 		p.list(RParen, spec)
 	} else {
 		spec()
@@ -843,8 +845,8 @@ func (p *parser) globalDecl(start int32, attrs []*Attr, pub bool) Stmt {
 
 // attrsInline parses the attributes that follow a field on its line.
 func (p *parser) attrsInline() []*Attr {
-	if p.k() == AttrOpen && !p.nl() {
-		return p.attrs()
+	if p.k() == AttrOpen {
+		return p.fieldAttrs()
 	}
 	return nil
 }
@@ -859,6 +861,7 @@ func (p *parser) enumDecl(start int32, attrs []*Attr, pub bool) Stmt {
 	if p.got(KwAs) {
 		d.Base = p.typ()
 	}
+	d.LBrace = p.pos()
 	if p.want(LBrace) {
 		var field func()
 		field = func() {
@@ -1003,6 +1006,7 @@ func (p *parser) structDecl(start int32, attrs []*Attr, pub, isType bool) *Struc
 			}
 		}
 	}
+	d.LBrace = p.pos()
 	if p.k() == LBrace {
 		p.next()
 		d.Fields, _ = p.fields(false, isType)
@@ -1236,6 +1240,7 @@ func (p *parser) interfaceDecl(start int32, attrs []*Attr, pub bool) Stmt {
 	d.Lang = p.lang(&d.Name)
 	p.longName(d.Name)
 	d.TypeParams, d.Constraints = p.typeParams()
+	d.LBrace = p.pos()
 	if p.want(LBrace) {
 		fields, methods := p.fields(true, true)
 		d.Methods = methods
@@ -2290,7 +2295,7 @@ func (p *parser) asmStmt() Stmt {
 	part := 0 // the code, what it writes, what it reads, and what it spoils
 	var code []*Ident
 	named := map[string]bool{}
-	p.skipBraces(func() bool {
+	s.Body, _ = p.skipBraces(func() bool {
 		switch {
 		case p.k() == Semi:
 			part++
@@ -2316,24 +2321,30 @@ func (p *parser) asmStmt() Stmt {
 }
 
 // skipBraces skips a balanced { ... } whose contents are not V. take is called before
-// each token that is not in other braces, and tells if it has gone past it.
-func (p *parser) skipBraces(take func() bool) Span {
+// each token that is not in other braces, and tells if it has gone past it. It returns
+// where they are, and where those inside of them are.
+func (p *parser) skipBraces(take func() bool) (all Span, inside []Span) {
 	start := p.pos()
 	if !p.want(LBrace) {
-		return Span{start, start}
+		return Span{start, start}, nil
 	}
-	for depth := 1; depth > 0 && p.k() != EOF && !p.startsDecl(); {
-		if depth == 1 && take != nil && take() {
+	open := []int32{start}
+	for len(open) > 0 && p.k() != EOF && !p.startsDecl() {
+		if len(open) == 1 && take != nil && take() {
 			continue
 		}
-		switch p.next().Kind {
+		switch t := p.next(); t.Kind {
 		case LBrace:
-			depth++
+			open = append(open, t.Pos)
 		case RBrace:
-			depth--
+			last := len(open) - 1
+			if last > 0 {
+				inside = append(inside, Span{open[last], t.End})
+			}
+			open = open[:last]
 		}
 	}
-	return p.span(start)
+	return p.span(start), inside
 }
 
 // checkDirective looks at a line such as `#flag -lm`.

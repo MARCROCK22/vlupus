@@ -43,11 +43,11 @@ func knownAttributes(root string) map[string]bool {
 
 // open finds the files with some extensions in the part of root that shard says.
 func open(root, shard string, exts ...string) (*corpus, error) {
-	var part, parts uint32
-	if _, err := fmt.Sscanf(shard, "%d/%d", &part, &parts); err != nil || part < 1 || part > parts {
+	c := &corpus{root: project.OnDisk(root), shard: shard}
+	if _, err := fmt.Sscanf(shard, "%d/%d", &c.part, &c.parts); err != nil || c.part < 1 || c.part > c.parts {
 		return nil, fmt.Errorf("bad -shard %q", shard)
 	}
-	c := &corpus{root: project.OnDisk(root), shard: shard, part: part - 1, parts: parts}
+	c.part--
 	err := filepath.WalkDir(c.root, func(p string, d fs.DirEntry, err error) error {
 		if err == nil && !d.IsDir() && slices.Contains(exts, filepath.Ext(p)) {
 			c.all = append(c.all, p)
@@ -57,7 +57,7 @@ func open(root, shard string, exts ...string) (*corpus, error) {
 	c.attributes = sync.OnceValue(func() map[string]bool { return knownAttributes(c.root) })
 	slices.Sort(c.all)
 	for _, p := range c.all {
-		if c.hash(filepath.Dir(p))%parts == c.part {
+		if c.hash(filepath.Dir(p))%c.parts == c.part {
 			c.files = append(c.files, p)
 		}
 	}

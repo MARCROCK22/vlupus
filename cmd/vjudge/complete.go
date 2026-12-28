@@ -74,8 +74,8 @@ type typist struct {
 	news  map[string]bool // what the file declares, in any place
 }
 
-// name is one that is used in a file, and what it is part of.
-type name struct {
+// usedName is one that is used in a file, and what it is part of.
+type usedName struct {
 	*syntax.Ident
 	in syntax.Node
 }
@@ -88,7 +88,7 @@ func (t *typist) file(pieces []bool) {
 		t.r.bad("no analysis", t.c.rel(t.path), "")
 		return
 	}
-	var all, names []name
+	var all, names []usedName
 	for _, d := range t.in.Unit.File.Decls {
 		t.names(d, nil, &all)
 	}
@@ -133,7 +133,7 @@ var (
 )
 
 // names lists the names under n that somebody has to choose, and counts the others.
-func (t *typist) names(n, parent syntax.Node, out *[]name) {
+func (t *typist) names(n, parent syntax.Node, out *[]usedName) {
 	src := t.in.Unit.File.Src
 	switch n := n.(type) {
 	case *syntax.Ident:
@@ -145,12 +145,12 @@ func (t *typist) names(n, parent syntax.Node, out *[]name) {
 			t.skip["the name of something new"]++
 			t.news[sema.Plain(n.Name)] = true
 		default:
-			*out = append(*out, name{n, parent})
+			*out = append(*out, usedName{n, parent})
 		}
 		return
 	case *syntax.FnLit:
 		for _, b := range n.Captures {
-			*out = append(*out, name{b.Name, b})
+			*out = append(*out, usedName{b.Name, b})
 		}
 		syntax.Children(n, func(x syntax.Node) {
 			if b, ok := x.(*syntax.Binding); !ok || !slices.Contains(n.Captures, b) {
@@ -162,7 +162,7 @@ func (t *typist) names(n, parent syntax.Node, out *[]name) {
 		for _, at := range words.FindAllStringIndex(n.Body.Text(src), -1) {
 			sp := syntax.Span{P: n.Body.P + int32(at[0]), E: n.Body.P + int32(at[1])}
 			if text := sp.Text(src); aWord.FindString(text) == text {
-				*out = append(*out, name{&syntax.Ident{Span: sp, Name: text}, n})
+				*out = append(*out, usedName{&syntax.Ident{Span: sp, Name: text}, n})
 			}
 		}
 	case *syntax.Asm:
@@ -172,7 +172,7 @@ func (t *typist) names(n, parent syntax.Node, out *[]name) {
 			if at[0] > strings.IndexByte(text, ';') { // after the instructions
 				t.skip["a word of assembly"]--
 				sp := syntax.Span{P: n.P + int32(at[2]), E: n.P + int32(at[3])}
-				*out = append(*out, name{&syntax.Ident{Span: sp, Name: sp.Text(src)}, n})
+				*out = append(*out, usedName{&syntax.Ident{Span: sp, Name: sp.Text(src)}, n})
 			}
 		}
 	case *syntax.Attr:
@@ -183,7 +183,7 @@ func (t *typist) names(n, parent syntax.Node, out *[]name) {
 
 // attribute lists the names in @[...] that V knows: those of the attributes and, after an
 // if, those of the flags. The structs that declare others are nodes.
-func (t *typist) attribute(n *syntax.Attr, out *[]name) {
+func (t *typist) attribute(n *syntax.Attr, out *[]usedName) {
 	src := t.in.Unit.File.Src
 	first, cond := true, false // at the beginning of one, in the condition of one
 	for _, at := range attributeWords.FindAllStringIndex(n.Text(src), -1) {
@@ -198,7 +198,7 @@ func (t *typist) attribute(n *syntax.Attr, out *[]name) {
 			continue
 		case aWord.FindString(text) != text || text == "true" || text == "false":
 		case first && t.c.attributes()[text], cond && !strings.HasPrefix(strings.TrimSpace(src[sp.E:]), "?"):
-			*out = append(*out, name{&syntax.Ident{Span: sp, Name: text}, n})
+			*out = append(*out, usedName{&syntax.Ident{Span: sp, Name: text}, n})
 		case first:
 			t.skip["an attribute that V does not know"]++
 		case cond:
@@ -246,7 +246,7 @@ func isNew(id *syntax.Ident, in syntax.Node) bool {
 }
 
 // judge types n again.
-func (t *typist) judge(n name, right, skip map[string]int) {
+func (t *typist) judge(n usedName, right, skip map[string]int) {
 	src := t.in.Unit.File.Src
 	what := strings.TrimPrefix(fmt.Sprintf("%T", n.in), "*syntax.")
 	where := place(t.c, t.path, t.s.File(t.path).Lines(), n.Pos())
@@ -288,7 +288,7 @@ func (t *typist) judge(n name, right, skip map[string]int) {
 		}
 		list := t.ask(n, at)
 		if stage != all && t.c.hash(where)%againOf == 0 {
-			if a, b := shown(list), shown(t.askAgain(n, at)); a == b {
+			if a, b := asText(list), asText(t.askAgain(n, at)); a == b {
 				right["the same as with the file read again"]++
 			} else {
 				i := 0
@@ -345,7 +345,7 @@ const againOf = 1000
 var basicNames = sema.BasicNames()
 
 // given tells how a name that V has without a declaration is offered, 0 if it is another.
-func (t *typist) given(n name) (kind ide.ItemKind, detail string) {
+func (t *typist) given(n usedName) (kind ide.ItemKind, detail string) {
 	switch p := n.in.(type) {
 	case *syntax.Attr:
 		if t.c.attributes()[n.Name] {
@@ -386,7 +386,7 @@ func (t *typist) given(n name) (kind ide.ItemKind, detail string) {
 
 // undeclared tells why nobody can know the name n, if it is so: V does not know it either,
 // or that is what happens to the value that has it.
-func (t *typist) undeclared(n name, u *sema.Use) string {
+func (t *typist) undeclared(n usedName, u *sema.Use) string {
 	if u != nil && u.Obj != nil {
 		return ""
 	}
@@ -426,7 +426,7 @@ func (t *typist) undeclared(n name, u *sema.Use) string {
 
 // lostValue is lost for what says which enum the value n is of: what it is compared with, or
 // what takes it.
-func (t *typist) lostValue(n name) (why string) {
+func (t *typist) lostValue(n usedName) (why string) {
 	for _, x := range slices.Backward(t.in.Unit.File.PathTo(n.Pos())) {
 		switch x := x.(type) {
 		case *syntax.Binary:
@@ -707,7 +707,7 @@ func (t *typist) namesOf(p *sema.Package) map[string]bool {
 	}
 	names := map[string]bool{} // name, Type.name
 	for _, u := range p.Units {
-		for _, name := range listed(u.File) {
+		for _, name := range topNames(u.File) {
 			of, name := name[:strings.LastIndexByte(name, '.')+1], name[strings.LastIndexByte(name, '.')+1:]
 			of, _, _ = strings.Cut(strings.TrimLeft(of, "&"), "[")
 			names[name], names[strings.TrimSuffix(of, ".")+"."+name] = true, true
@@ -731,7 +731,7 @@ func (t *typist) namesOf(p *sema.Package) map[string]bool {
 }
 
 // ask completes n when the first letters of it are typed.
-func (t *typist) ask(n name, letters int) *ide.Completion {
+func (t *typist) ask(n usedName, letters int) *ide.Completion {
 	off := n.Pos() + letters
 	if off == n.End() {
 		return ide.Complete(t.s, t.path, off)
@@ -740,13 +740,13 @@ func (t *typist) ask(n name, letters int) *ide.Completion {
 }
 
 // askAgain is ask without what is known of the file before the edit.
-func (t *typist) askAgain(n name, letters int) *ide.Completion {
+func (t *typist) askAgain(n usedName, letters int) *ide.Completion {
 	src, off := t.in.Unit.File.Src, n.Pos()+letters
 	return ide.Complete(t.base.WithOpen(t.path, src[:off]+src[n.End():], 2), t.path, off)
 }
 
-// shown writes a list, to compare it.
-func shown(list *ide.Completion) string {
+// asText writes a list, to compare it.
+func asText(list *ide.Completion) string {
 	if list == nil {
 		return ""
 	}
@@ -773,7 +773,7 @@ var kinds = map[sema.Kind]struct {
 }
 
 // compare checks that one of the items says what the name is, with its documentation.
-func (t *typist) compare(n name, u *sema.Use, found []*ide.Item, stage, what, where string, right, skip map[string]int) {
+func (t *typist) compare(n usedName, u *sema.Use, found []*ide.Item, stage, what, where string, right, skip map[string]int) {
 	k := kinds[u.Obj.Kind]
 	details := []string{k.detail}
 	format := func(typ sema.Type) string { return sema.Format(sema.Settled(typ), t.in.Pkg) }
