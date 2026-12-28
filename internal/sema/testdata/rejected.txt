@@ -362,6 +362,13 @@ fn main() {
 fn main() {
 	println('a' in [1, 2]) // ERROR cannot compare `string` with `int`
 }
+-- as_nothing.v --
+type Ss = int | string
+interface Ii {}
+fn f(s Ss, i Ii) {
+	i as
+	s as // ERROR expected a variant of `Ss` after `as`
+}
 -- is_wrong.v --
 struct Aa {}
 struct Bb {}

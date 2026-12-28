@@ -92,6 +92,10 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		to := c.typ(x.Type)
 		if n, ok := deref(c.under(t)).(*Named); ok && to != nil {
 			c.checkVariant(x.Type, n, to)
+		} else if _, missing := x.Type.(*syntax.BadExpr); ok && missing { // V says nothing for an interface
+			if o := c.w.decl(c.pkg, n); o != nil && o.Kind == SumObj {
+				c.errorf(x, "variant", "expected a variant of `"+c.fmt(n)+"` after `as`")
+			}
 		}
 		return to
 	case *syntax.If:

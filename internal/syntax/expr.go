@@ -382,7 +382,7 @@ func (p *parser) arg() *Arg {
 		p.next()
 		a.Spread = true
 	}
-	if k := p.k(); k == KwMut || k == KwShared && p.peek(1).Kind == Name && !p.peek(1).NL {
+	for k := p.k(); k == KwMut || k == KwShared && (p.peek(1).Kind == Name || p.peek(1).Kind == KwShared) && !p.peek(1).NL; k = p.k() {
 		p.next()
 		a.Mut = true
 	}
@@ -837,7 +837,7 @@ func (p *parser) operand() Expr {
 func (p *parser) nameExpr() Expr {
 	t, n := p.tok(), p.peek(1)
 	attached := n.Pos == t.End
-	if n.Kind == String && !n.NL {
+	if n.Kind == String && !n.NL && (p.src[n.Pos] == '\'' || p.src[n.Pos] == '"') {
 		if s := p.text(t); s != "c" && s != "r" && s != "js" {
 			p.errorAt(t.Pos, t.End, "only `c`, `r` and `js` go before a string")
 		}
@@ -1048,7 +1048,6 @@ func (p *parser) mapLit() Expr {
 	start := p.pos()
 	p.next()
 	m := &MapLit{}
-	list := false // it is a list of values
 	p.within(func() {
 		p.list(RBrace, func() {
 			if p.got(Comma) {
@@ -1067,11 +1066,7 @@ func (p *parser) mapLit() Expr {
 			if (isCond || isIf) && p.k() != Colon && (p.k() != Comma || strings.Contains(p.src, "sql")) {
 				val = p.missingExpr() // the conditions of a dynamic `where`
 				m.Orm = true
-			} else if p.k() != Colon && p.nl() && (list || len(m.Keys) == 0) {
-				p.errorAt(start, start+1, "the values of an array go between `[` and `]`; those of a map are `key: value`")
-				val = p.missingExpr()
-				list = true
-			} else if p.got(Colon) || p.k() == LBrace && !p.nl() || p.startsExpr() || p.want(Colon) {
+			} else if p.got(Colon) || !p.nl() && p.k() != RBrace && p.k() != Comma && p.k() != EOF || !p.nl() && p.want(Colon) {
 				p.inMap = true
 				val = p.expr(precLowest)
 				p.inMap = false
@@ -1202,9 +1197,13 @@ func (p *parser) builtinExpr() *Builtin {
 
 // namesType reports whether the name of a type comes next, perhaps after that of its module.
 func (p *parser) namesType() bool {
-	t, n := p.tok(), p.peek(2)
+	i := 0
+	for p.peek(i).Kind == LParen {
+		i++
+	}
+	t, n := p.peek(i), p.peek(i+2)
 	s := p.text(t)
-	return t.Kind == Name && (basicTypes[s] || isTypeName(s) || p.peek(1).Kind == Dot && n.Kind == Name && isTypeName(p.text(n)))
+	return t.Kind == Name && (basicTypes[s] || isTypeName(s) || p.peek(i+1).Kind == Dot && n.Kind == Name && isTypeName(p.text(n)))
 }
 
 func (p *parser) comptimeExpr() Expr {

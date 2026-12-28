@@ -357,7 +357,6 @@ func TestRecovery(t *testing.T) {
 		"half match":    "\tmatch ",
 		"half struct":   "\ta := Cat{name: ",
 		"half guard":    "\tif x := ",
-		"half as":       "\ty := x as ",
 		"half interp":   "\ty := '${",
 		"stray comma":   "\t,",
 		"garbage":       "\t§ ¿ @ $",

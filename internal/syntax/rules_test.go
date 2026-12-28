@@ -90,7 +90,7 @@ var (
 		"[]int{«1», 2}", "[3]int{init: 1, «a.b»}", "[]Foo{«...a»}",
 		"«enum»", "(«for» a)", "[a, «assert»]", "f(«goto», b)",
 		"[3][]string{«len»: 3}", "[][]f64{«init»: [0.0]}",
-		"«{»\n\tb()\n\tc()\n}", "{\n\tb == 1«,»\n}", "{\n\tif b { c == 1 }«,»\n}",
+		"{\n\tb == 1«,»\n}", "{\n\tif b { c == 1 }«,»\n}",
 		"«$res»()", "«$vml»('a')",
 		"unsafe {\n\t«unsafe» {\n\t\tb()\n\t}\n}",
 		"a\nif «mut» true {\n}",
@@ -186,6 +186,12 @@ func TestTaken(t *testing.T) {
 		"import a import b.c { d } import e as f\nfn C.f(A int)\ntype B = fn (A int)\n",
 		in("a b\nc?.d()\ne?\n(f)"),
 		in(")\n(a + )\n]"),
+		"pub pub fn f() {}\nstruct A {{\n\ta int = = 1\n\tb\n}\n",
+		"struct A {\n\tb\n\t; ]\n\tc, d\n\te []\n\tf &\n\tg mod.\n\th fn\n}\n",
+		"enum A as u8 {\n\t= b\n\t'c' d\n}\ninterface B {\n\t= c()\n}\n",
+		"fn f(a mut B, b [], , 1 c int) {}\ntype D = fn (int,, a b)\nfn C.g(int int)\n",
+		"fn f[T U, 1 V]() {}\n",
+		in("a := {'b'\n'c'\n}\nd(mut mut e)\nf := g `h`"),
 	} {
 		parseOK(t, src)
 	}
