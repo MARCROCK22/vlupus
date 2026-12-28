@@ -2385,6 +2385,36 @@ main.v
 -	println(read() + 1)
 +	println(read() or { return } + 1)
 
+=== error that a function may get where a mark is missing
+-- main.v --
+module main
+
+struct Size {
+	width  int
+	height int
+}
+
+fn read() !int {
+	return 1
+}
+
+fn height() int {
+	return read() + 1
+}
+
+fn size() Size {
+	return Size{1 height: height()}
+}
+
+fn main() {
+	println(size())
+}
+-- fixes --
+* Handle it with `or { panic(err) }`
+main.v
+-	return read() + 1
++	return read() or { panic(err) } + 1
+
 === option of a map
 -- main.v --
 module main

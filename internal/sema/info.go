@@ -548,9 +548,30 @@ func (im *Import) span() syntax.Span {
 }
 
 // SilentAt reports whether nothing is said about the code at off, whatever it has. It is so too
-// in a branch of a $if that may be left out here.
+// in a branch of a $if that may be left out here, and in a statement that lacks a mark or has
+// a variable of one that does.
 func (in *Info) SilentAt(off int) bool {
-	return in.Silent() || slices.ContainsFunc(in.branches(off), func(b branch) bool { return b.truth(in.World.Target) != project.Yes })
+	var last syntax.Stmt
+	doubt := in.Silent() || slices.ContainsFunc(in.branches(off), func(b branch) bool { return b.truth(in.World.Target) != project.Yes })
+	for _, n := range in.Unit.File.PathTo(off) {
+		if s, ok := n.(syntax.Stmt); ok {
+			last = s
+			bad, _ := in.Unit.File.Damaged(s)
+			doubt = doubt || bad
+		}
+	}
+	if last == nil || doubt {
+		return doubt
+	}
+	_, loose := in.Unit.File.Damaged(last)
+	syntax.Walk(last, func(n syntax.Node) bool {
+		if id, ok := n.(*syntax.Ident); ok {
+			u := in.UseAt(id.Pos())
+			doubt = doubt || u != nil && u.Obj != nil && u.Obj.Pkg == nil && u.Obj.Unsure
+		}
+		return !doubt
+	})
+	return doubt || len(loose) > 0
 }
 
 // branch is one of a $if.
