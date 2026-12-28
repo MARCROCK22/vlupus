@@ -21,5 +21,6 @@ grep -q 'vls_asked &VlsAsked' vlib/v/types/checker.v
 sed -i "s/^\ttc.vls_prefs = prefs\$/&\n\tif os.getenv('V_ASK') != '' {\n\t\ttc.vls_answer_all()\n\t\treturn\n\t}/" vlib/v/driver/driver.v
 grep -q 'vls_answer_all' vlib/v/driver/driver.v
 ./v -o v_try cmd/v # tells what is wrong in a few seconds
-VFLAGS= ./v_try -cc gcc -prod -parallel-cc -o v_ask cmd/v || VFLAGS= ./v -cc gcc -prod -o v_ask cmd/v
+# With what -autofree needs, or V builds another compiler for each program that has it.
+VFLAGS= ./v_try -cc gcc -prod -parallel-cc -d ownership -gc none -prealloc -o v_ask cmd/v
 rm v_try
