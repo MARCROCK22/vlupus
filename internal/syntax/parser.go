@@ -931,6 +931,7 @@ func (p *parser) typeParams() (out []*Ident, constraints []Expr) {
 		switch p.k() {
 		case Name:
 			id := p.ident()
+			errs := len(p.errs)
 			switch {
 			case len(id.Name) != 1:
 				p.errorAt(id.P, id.E, "the name of a type parameter is only one letter")
@@ -942,15 +943,15 @@ func (p *parser) typeParams() (out []*Ident, constraints []Expr) {
 				p.errorAt(id.P, id.E, "there can only be 9 type parameters")
 			}
 			out = append(out, id)
-			if p.k() == Colon || p.k() == KwIs {
-				p.next()
-			}
-			for p.k() != Comma && p.k() != RBrack && p.k() != EOF && !p.nl() {
-				before := p.i
+			if p.k() == Name && !p.nl() {
 				constraints = append(constraints, p.typ())
-				p.got(Pipe)
-				if p.i == before {
-					break
+			}
+			if p.k() != Comma && p.k() != RBrack {
+				if len(p.errs) == errs { // `fn f[Box[T]]` is one error
+					p.unexpected("`,` or `]`")
+				}
+				for p.k() != RBrack && p.k() != EOF && !p.nl() {
+					p.next()
 				}
 			}
 		case Lifetime:
