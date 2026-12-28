@@ -30,6 +30,6 @@ var quoted = regexp.MustCompile("`[^`]*`|\\d+")
 // generalize leaves the names out of a message, to group it with others.
 func generalize(s string) string { return quoted.ReplaceAllString(s, "_") }
 
-func named(o *sema.Object) *sema.Named {
+func typeNamed(o *sema.Object) *sema.Named {
 	return &sema.Named{Pkg: o.Pkg.Key, Mod: o.Pkg.Name, Name: o.Name}
 }

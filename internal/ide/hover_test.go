@@ -213,6 +213,67 @@ fn change(mut list []int, shelf Shelf[int], a Vec, b Vec, small u64) {
 	println(Color./*: fn from(input T) !Color */from(0)!)
 }
 `,
+	"names and types as they are written": `
+enum Status {
+	fine  = 200
+	moved = 303
+}
+
+enum Exit {
+	@none = int(Status.moved)
+	@type
+}
+
+struct Answer[T] {
+	data T
+	note string
+}
+
+struct Buffer {
+	at &u8
+}
+
+union Bits {
+	whole u32
+}
+
+interface Reader {
+	read(mut /*: mut buf []u8 */buf []u8) int
+}
+
+const nothing = unsafe { nil }
+
+fn answer[T](a Answer[T]) Answer[T] {
+	return a
+}
+
+fn literals(shared_ voidptr, count int) {
+	println(Exit./*: Exit.@none = int(Status.moved) (303) */@none)
+	println(Exit./*: Exit.@type = 304 */@type)
+	println(/*: const nothing voidptr = unsafe { nil } */nothing)
+	made := answer(note: 'a', data: [count])
+	println(/*: made Answer[[]int] */made)
+	mixed := {
+		'a': made
+		'b': unknown_thing
+	}
+	println(/*: mixed map[string]Answer[[]int] */mixed)
+	same := []typeof(count){}
+	println(/*: same []int */same)
+	field := &C.buffer(shared_).at
+	println(/*: field &u8 */field)
+	rows := [struct {
+		item: count
+		name: 'b'
+	}]
+	println(/*: rows []struct */rows)
+	println(rows[0]./*: item int */item)
+}
+
+struct C.buffer {
+	at &u8
+}
+`,
 	"code for other platforms": `
 $if macos && arm64 {
 	struct Rect {

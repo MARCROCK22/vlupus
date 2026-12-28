@@ -14,7 +14,7 @@ import (
 // isLocal reports whether o can only be named in the file that declares it.
 func isLocal(o *sema.Object) bool {
 	switch o.Kind {
-	case sema.VarObj, sema.ParamObj, sema.TypeParamObj, sema.ModuleObj:
+	case sema.VarObj, sema.ParamObj, sema.TypeParamObj, sema.ModuleObj, sema.LabelObj:
 		return true
 	}
 	return false
@@ -93,7 +93,7 @@ func uses(ctx context.Context, s *cache.Snapshot, files []string, objs []*sema.O
 				if m.File == f && in.UseAt(m.Span.Pos()) != nil {
 					continue // it is V after all
 				}
-				if !isLocal(o) || slices.ContainsFunc(reach(in, o), func(sp syntax.Span) bool { return sp.Contains(m.from.Pos()) }) {
+				if !isLocal(o) || o.Kind == sema.ModuleObj || o.Kind == sema.LabelObj || slices.ContainsFunc(reach(in, o), func(sp syntax.Span) bool { return sp.Contains(m.from.Pos()) }) {
 					maybe[i] = append(maybe[i], m.Location)
 				}
 			}
@@ -173,8 +173,8 @@ func Highlight(s *cache.Snapshot, path string, off int) []Reference {
 	last := syntax.Span{P: -1, E: -1}
 	s.Uses(path, o.Name, func(n *cache.Names) {
 		for i := range n.Uses {
-			// `it` and `err` have no declaration to compare.
-			if x := &n.Uses[i]; x.Obj != nil && x.Obj.Name == o.Name && (o.Magic && x.Obj == o || !o.Magic && o.Same(x.Obj)) {
+			// `it` and `err` have no declaration to compare, and a closure has a copy of them.
+			if x := &n.Uses[i]; x.Obj != nil && x.Obj.Name == o.Name && (x.Obj == o || o.Magic && o.Node != nil && x.Obj.Node == o.Node || !o.Magic && o.Same(x.Obj)) {
 				if at := (syntax.Span{P: x.Span.P + n.By, E: x.Span.E + n.By}); at != last {
 					last = at
 					refs = append(refs, Reference{Location{v.file, at}, x.Def && !o.Magic})

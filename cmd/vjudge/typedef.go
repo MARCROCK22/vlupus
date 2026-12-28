@@ -135,6 +135,8 @@ func (j *typing) judge(path string, f *cache.File, a answer) (what, detail strin
 		return kind + ": as in V", ""
 	case len(want) == 0 && near && strings.HasPrefix(j.text(*ours), last) && last != "":
 		return kind + ": as in V, in a function or without its module", ""
+	case ours != nil && variantShown.MatchString(a.hover) && strings.HasPrefix(j.text(*ours), variantShown.FindStringSubmatch(a.hover)[1]):
+		return kind + ": the type of a variant with a name, as in V", ""
 	case len(want) == 0 && near && (strings.Contains(name, "AnonStruct") && strings.HasPrefix(j.text(*ours), "struct") || strings.Contains(name, "AnonUnion") && strings.HasPrefix(j.text(*ours), "union")):
 		return kind + ": a struct without a name, as in V", ""
 	case ours != nil && len(want) > 0 && filepath.Dir(ours.path) == here && identifier.FindString(j.text(*ours)) == identifier.FindString(j.text(want[0])) && (ours.path == j.c.rel(path) || filepath.Dir(want[0].path) != here):
@@ -145,6 +147,8 @@ func (j *typing) judge(path string, f *cache.File, a answer) (what, detail strin
 		return "V says what is wanted where a function is given", untold
 	case kind == "value" && ours != nil && lastOf(f, a.off) == last && j.isSum(*ours):
 		return "V says only the last of the types of a branch", untold
+	case kind == "value" && ours != nil && j.isSum(*ours) && j.hasVariant(*ours, last):
+		return "V says the type of a smart cast, which the code does not need there", untold
 	case kind == "value" && j.narrowed(path, a, name):
 		return "V says the type from before an `is`, a match or an `as`", untold
 	case ours == nil:
@@ -197,6 +201,17 @@ func (j *typing) at(t typeOf) spot { return spot{j.c.rel(t.o.Unit.Path), int(t.o
 func (j *typing) isSum(at spot) bool {
 	dir := " of " + filepath.Dir(at.path)
 	return slices.ContainsFunc(j.declared[identifier.FindString(j.text(at))+dir], func(t typeOf) bool { return j.at(t) == at && t.isSum() })
+}
+
+// hasVariant reports whether the declaration of a sum type names another type.
+func (j *typing) hasVariant(sum spot, name string) bool {
+	f := j.s.File(filepath.Join(j.c.root, sum.path))
+	for _, n := range f.Unit().File.PathTo(sum.off) {
+		if d, ok := n.(*syntax.TypeDecl); ok {
+			return regexp.MustCompile(`\b` + regexp.QuoteMeta(name) + `\b`).MatchString(f.Text()[sum.off+1 : d.End()])
+		}
+	}
+	return false
 }
 
 // lastOf returns the last type of the branch of a match that off is in, if it has several.
@@ -299,13 +314,14 @@ func (j *typing) index() {
 }
 
 var (
-	aroundType = regexp.MustCompile(`^(&|\?|!|\.\.\.|\[[^\]]*\]|mut |shared |atomic |chan |thread )`)
-	nameOfType = regexp.MustCompile(`^[\w.]+`)
-	typeShows  = regexp.MustCompile(`^(struct|union|enum|interface|type) `)
-	enumValue  = regexp.MustCompile(`^([\w.]+)\.@?\w+( = .*)?$`)
-	variable   = regexp.MustCompile(`^(?:const |__global )?@?([\w.]*)`)
-	parameter  = regexp.MustCompile(`^[A-Z]$`)
-	identifier = regexp.MustCompile(`^\w*`)
+	aroundType   = regexp.MustCompile(`^(&|\?|!|\.\.\.|\[[^\]]*\]|mut |shared |atomic |chan |thread )`)
+	nameOfType   = regexp.MustCompile(`^[\w.]+`)
+	typeShows    = regexp.MustCompile(`^(struct|union|enum|interface|type) `)
+	enumValue    = regexp.MustCompile(`^([\w.]+)\.@?\w+( = .*)?$`)
+	variable     = regexp.MustCompile(`^(?:const |__global )?@?([\w.]*)`)
+	parameter    = regexp.MustCompile(`^[A-Z]$`)
+	variantShown = regexp.MustCompile(`^struct (?:\w+\.)?(\w+)@variant@`)
+	identifier   = regexp.MustCompile(`^\w*`)
 )
 
 // typeShown takes out of the code that V shows for a name what kind of name it is and its

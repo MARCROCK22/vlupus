@@ -816,7 +816,7 @@ func (x *fixer) immutable() {
 	title := "Declare `" + name + "` with `mut`"
 	if d.Code == "mut-argument" {
 		title = "Pass it as `mut " + d.Span.Text(x.file.Text()) + "`"
-	} else if u := x.in.UseAt(d.Span.Pos()); u != nil && u.Obj.Kind == sema.FieldObj {
+	} else if u := x.in.UseAt(d.Span.Pos()); u != nil && u.Obj != nil && u.Obj.Kind == sema.FieldObj {
 		title = "Make the field `" + name + "`" + do.also + " mutable"
 	}
 	x.offer(title, true, follows, do.edits, do.touches...)

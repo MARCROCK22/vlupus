@@ -3,6 +3,7 @@ package syntax
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -281,6 +282,35 @@ func TestOldFieldAttributes(t *testing.T) {
 	f := parseOK(t, "module foo\n\nstruct A {\n\ta Foo [required]\n\tb []int = [1] @[json: c]\n\tc string [json: d; raw] // d\n\td int\n}\n")
 	if a := f.Decls[1].(*StructDecl); len(a.Fields) != 4 || len(a.Fields[0].Attrs) != 1 || len(a.Fields[2].Attrs) != 1 {
 		t.Errorf("fields %+v", a.Fields)
+	}
+}
+
+// TestFieldsCalledPub has fields whose name is a modifier, and others with it before them.
+func TestFieldsCalledPub(t *testing.T) {
+	for code, want := range map[string]string{
+		"pub []int": "pub", "pub map[string]int": "pub", "pub &int = nil": "pub", "pub Box[int]": "pub", "pub m.Box": "pub", "pub chan int": "pub", "mut fn (int)": "mut",
+		"pub struct {}": "pub", "pub shared Foo": "pub", "pub int @[a]": "pub", "pub items []int": "items", "pub items [3]int = init()": "items", "pub mut b int": "b",
+		"mut b fn (int)": "b", "pub type string": "type", "pub chan": "pub", "pub @[a] b int": "b", "pub map int": "map",
+	} {
+		f := parseOK(t, "module foo\n\nstruct A {\n\t"+code+"\n}\n")
+		if a := f.Decls[1].(*StructDecl); len(a.Fields) != 1 || a.Fields[0].Name == nil || a.Fields[0].Name.Name != want {
+			t.Errorf("%s has %d fields, the first %+v", code, len(a.Fields), a.Fields[0].Name)
+		}
+	}
+}
+
+// TestFieldAttributes has some after a field, and others in the line of the next one.
+func TestFieldAttributes(t *testing.T) {
+	f := parseOK(t, "module foo\n\nstruct A {\n\ta int @[one; two]\n\t@[three]\n\t@[four]\n\tb int\n}\n\nenum B {\n\ta @[one]\n\t@[two]\n\tb\n}\n")
+	count := func(attrs ...[]*Attr) (out []int) {
+		for _, list := range attrs {
+			out = append(out, len(list))
+		}
+		return out
+	}
+	a, b := f.Decls[1].(*StructDecl).Fields, f.Decls[2].(*EnumDecl).Fields
+	if got := count(a[0].Attrs, a[1].Attrs, b[0].Attrs, b[1].Attrs); !slices.Equal(got, []int{1, 2, 1, 1}) {
+		t.Errorf("the fields have %v attributes", got)
 	}
 }
 

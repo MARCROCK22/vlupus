@@ -141,7 +141,7 @@ var (
 	Byteptr  = basic("byteptr", notNumber, 0)
 	Charptr  = basic("charptr", notNumber, 0)
 	Void     = &Basic{Name: "void"}
-	Nil      = &Basic{Name: "nil"}
+	Nil      = &Basic{Name: "voidptr"} // what `nil` gives to a variable
 	None     = &Basic{Name: "none"}
 	IntLit   = &Basic{"int literal", signed, 0}
 	FloatLit = &Basic{"float literal", float, 0}
@@ -545,6 +545,10 @@ func format(b *strings.Builder, t Type, from *Package) {
 		if t.Mod != "" && t.Mod != "builtin" && (t.Mod == "C" || t.Mod == "JS" || !from.has(t.Pkg)) {
 			b.WriteString(t.Mod)
 			b.WriteByte('.')
+		}
+		if t.local.union() {
+			b.WriteString("union")
+			break
 		}
 		b.WriteString(t.Name)
 		if len(t.Args) > 0 {
