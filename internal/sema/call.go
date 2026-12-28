@@ -72,6 +72,10 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 	}
 	switch t := ft.(type) {
 	case *typeValue: // a cast
+		// V gives a zero for one without a value, except in the arguments of a call.
+		if known(t.T) && len(x.Args) > 1 {
+			c.errorf(x.Args[1].X, "count", "a conversion to `"+c.fmt(t.T)+"` takes 1 value, got "+strconv.Itoa(len(x.Args)))
+		}
 		for _, a := range x.Args {
 			if _, isIdent := a.X.(*syntax.Ident); isIdent && t.T == nil {
 				c.expr(a.X, nil)
@@ -84,6 +88,8 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 			at := c.value(a.X, w)
 			if b, ok := c.under(at).(*Basic); ok && b == String && known(t.T) && isNumber(c.under(t.T)) {
 				c.errorf(a.X, "cast", "a string cannot be cast to `"+c.fmt(t.T)+"`: use `."+c.fmt(c.under(t.T))+"()`")
+			} else if len(x.Args) == 1 {
+				c.convert(a.X, t.T, at)
 			}
 		}
 		return t.T
@@ -104,6 +110,26 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		c.mute--
 	}
 	return nil
+}
+
+// convert reports a struct that is converted to something that it cannot be.
+func (c *checker) convert(x syntax.Expr, to, from Type) {
+	if len(c.tparams) > 0 || !c.isStruct(from) {
+		return
+	}
+	if id, ok := x.(*syntax.Ident); ok {
+		if o, _ := c.local(Plain(id.Name)); o != nil && o.Mut && o.Kind == ParamObj {
+			return // it is a reference, which has a number
+		}
+	}
+	switch u := c.under(to).(type) {
+	case *Basic:
+		if isNumber(u) || u == String {
+			c.errorf(x, "cast", "a struct such as `"+c.fmt(from)+"` cannot be cast to `"+c.fmt(to)+"`")
+		}
+	case *Named:
+		c.checkVariant(x, u, from)
+	}
 }
 
 // givesPage reports whether a method that returns t handles requests of veb, which

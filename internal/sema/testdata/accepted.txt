@@ -1327,3 +1327,20 @@ const answer = 42
 fn test_answer() {
 	assert main.answer == 42
 }
+-- conversions_zero.v --
+struct Aa {
+	x int
+	y u8
+}
+
+fn address(mut a Aa) bool {
+	return u64(a) != 0
+}
+
+fn main() {
+	mut a := Aa{
+		x: int()
+		y: 3
+	}
+	println(address(mut a))
+}

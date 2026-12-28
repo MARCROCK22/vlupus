@@ -1062,6 +1062,33 @@ fn main() {
 	println(b.len)
 	println(l)
 }
+-- conversions.v --
+struct Aa {
+	x int
+}
+
+type Any = int | string
+
+type Name = string
+
+fn main() {
+	a := Aa{}
+	println(u8(a)) // ERROR a struct such as `Aa` cannot be cast to `u8`
+	println(string(a)) // ERROR a struct such as `Aa` cannot be cast to `string`
+	println(Name(a)) // ERROR a struct such as `Aa` cannot be cast to `Name`
+	println(Any(a)) // ERROR `Aa` is not a variant of `Any`
+	println('a', 1) // ERROR `println` expects 1 argument, got 2
+	mut b := Aa{}
+	println(u8(b)) // ERROR a struct such as `Aa` cannot be cast to `u8`
+}
+-- conversion_count.v --
+type Any = int | string
+
+fn main() {
+	a := u8(1, 2) // ERROR a conversion to `u8` takes 1 value, got 2
+	b := Any(1, 2) // ERROR a conversion to `Any` takes 1 value, got 2
+	println('${a} ${b}')
+}
 -- struct_operand.v --
 struct Aa {}
 
