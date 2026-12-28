@@ -31,6 +31,9 @@ func (s *Server) format(ctx context.Context, vroot string, f *cache.File) ([]lsp
 	if len(f.Unit().File.Errors()) > 0 {
 		return nil, nil // v fmt would refuse it
 	}
+	if strings.Contains(filepath.Base(f.Path), "_vfmt_off") {
+		return nil, nil // v fmt leaves those files alone, but it does not see the name
+	}
 	exe := vexe(vroot)
 	if exe == "" {
 		return nil, &lsp.Error{Code: lsp.RequestFailed, Message: "the V compiler was not found, so the file cannot be formatted"}

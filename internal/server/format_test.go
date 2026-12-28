@@ -74,6 +74,10 @@ fn refuse() {
 }
 -- broken.v --
 fn (
+-- by_hand_vfmt_off.v --
+fn a() {
+  b()
+}
 `
 	c := start(t, files, map[string]any{"vroot": fakeV(t)})
 	format := func(name string) ([]lsp.TextEdit, error) {
@@ -88,7 +92,7 @@ fn (
 	if edits, err := format("main.v"); err != nil || !slices.Equal(edits, want) {
 		t.Errorf("main.v: %v %v", edits, err)
 	}
-	for _, name := range []string{"done.v", "broken.v"} {
+	for _, name := range []string{"done.v", "broken.v", "by_hand_vfmt_off.v"} {
 		if edits, err := format(name); err != nil || len(edits) > 0 {
 			t.Errorf("%s: %v %v", name, edits, err)
 		}
