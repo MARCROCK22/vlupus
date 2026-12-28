@@ -384,6 +384,10 @@ func (l *lexer) scanRune() {
 		l.errorf(start, end, "unterminated rune literal")
 		return
 	}
+	if strings.IndexByte(l.src[start:end], '\n') >= 0 {
+		l.errorf(start, end, "a rune literal goes in one line; the end of a line is `\\n`")
+		return
+	}
 	n := 0
 	for i := start + 1; i < end-1; n++ {
 		if l.src[i] == '\\' {

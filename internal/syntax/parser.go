@@ -31,6 +31,7 @@ const (
 	noHeader     header = iota
 	ifHeader            // only when attached, or when it looks like a literal
 	strictHeader        // only when attached
+	branchHeader        // of a branch of a match, which has no maps either
 )
 
 type parser struct {
@@ -303,7 +304,7 @@ func (p *parser) startsDecl() bool {
 // it was in older versions of V, [inline]. It must have the line for itself, and a
 // declaration after it.
 func (p *parser) oldAttr() bool {
-	if p.k() != LBrack || !p.atColumn0() {
+	if p.k() != LBrack || !p.atColumn0() && (p.i == 0 || p.toks[p.i-1].Kind != Semi) {
 		return false
 	}
 	depth := 0
@@ -316,7 +317,9 @@ func (p *parser) oldAttr() bool {
 				continue
 			}
 			n := p.peek(j + 1)
-			if !n.NL {
+			if n.Kind == Semi {
+				n = p.peek(j + 2)
+			} else if !n.NL {
 				return false
 			}
 			switch n.Kind {
@@ -573,9 +576,19 @@ func (p *parser) whole(f *File) {
 		case name == nil && main:
 			p.errorAt(int32(d.Pos()), min(int32(d.End()), int32(lineEnd(p.src, d.Pos()))), "this file has a function `main`, which its statements belong in")
 		case name == nil:
-			script = true
+			script = script || !p.wrongLine(d.Pos())
 		}
 	}
+}
+
+// wrongLine reports whether there is an error in the line of off, which may be that of a
+// declaration then: `cosnt a = 1`.
+func (p *parser) wrongLine(off int) bool {
+	if len(p.errs) == 0 {
+		return false
+	}
+	from, to := strings.LastIndexByte(p.src[:off], '\n'), lineEnd(p.src, off)
+	return slices.ContainsFunc(p.errs, func(e Error) bool { return from < int(e.Pos) && int(e.Pos) < to })
 }
 
 func (p *parser) topLevel() Stmt {
@@ -747,7 +760,7 @@ func (p *parser) constDecl(start int32, attrs []*Attr, pub bool) Stmt {
 		} else if p.want(Assign) {
 			s.Value = p.initExpr()
 		}
-		s.Span = p.span(from)
+		s.Span = p.span(min(from, s.Name.P))
 		d.Specs = append(d.Specs, s)
 	}
 	if p.k() == LParen {
@@ -816,7 +829,7 @@ func (p *parser) globalDecl(start int32, attrs []*Attr) Stmt {
 			s.Value = p.initExpr()
 		}
 		p.attrsInline()
-		s.Span = p.span(from)
+		s.Span = p.span(min(from, s.Name.P))
 		d.Specs = append(d.Specs, s)
 	}
 	if p.k() == LParen {
@@ -1369,7 +1382,7 @@ func (p *parser) fnDecl(start int32, attrs []*Attr, pub bool) *FnDecl {
 	p.next()
 	d := &FnDecl{Attrs: attrs, Pub: pub}
 	if p.k() == LParen {
-		params := p.params()
+		params := p.params(true)
 		if len(params) > 0 {
 			d.Receiver = params[0]
 		}
@@ -1428,7 +1441,9 @@ func (p *parser) fnDecl(start int32, attrs []*Attr, pub bool) *FnDecl {
 			p.errorAt(p.pos(), p.tok().End, "a function of "+lang+" is declared without its body")
 		}
 		for _, q := range d.Params {
-			if _, isBad := q.Type.(*BadExpr); q.Name == nil && !isBad && d.Lang == "" {
+			_, isBad := q.Type.(*BadExpr)
+			t, _ := q.Type.(*PrefixType)
+			if q.Name == nil && !isBad && d.Lang == "" && (t == nil || t.X != nil) { // but `...` has none
 				p.errorAt(q.P, q.E, "a function with a body needs the names of its parameters")
 			}
 		}
@@ -1444,6 +1459,8 @@ func (p *parser) fnDecl(start int32, attrs []*Attr, pub bool) *FnDecl {
 	return d
 }
 
+const notMut = "a parameter for any number of values cannot be `mut`, `shared` or `atomic`"
+
 // checkParams looks at the parameters of a function that is not only a type.
 func (p *parser) checkParams(list []*Param) {
 	for i, q := range list {
@@ -1456,7 +1473,7 @@ func (p *parser) checkParams(list []*Param) {
 		}
 		last := i == len(list)-1 && (p.i < 2 || p.toks[p.i-1].Kind != RParen || p.toks[p.i-2].Kind != Comma)
 		if q.Mut {
-			p.errorAt(q.P, q.E, "a parameter for any number of values cannot be `mut`, `shared` or `atomic`")
+			p.errorAt(q.P, q.E, notMut)
 		} else if q.Name != nil && !last {
 			p.errorAt(q.Name.P, q.Name.E, "only the last parameter can take any number of values")
 		}
@@ -1505,7 +1522,7 @@ func (p *parser) signature(d *FnDecl) {
 		p.unexpected("`(`")
 		return
 	}
-	d.Params = p.params()
+	d.Params = p.params(d.Lang == "")
 	if p.k() == LBrack && !p.nl() && p.peek(1).NL && !p.typeAfterBrackets(0) {
 		p.unexpected("`{`")
 	}
@@ -1520,7 +1537,9 @@ func (p *parser) result() Expr {
 	return nil
 }
 
-func (p *parser) params() (out []*Param) {
+// params parses `(a, b int, c string)`. The parameters have names for sure if it is
+// named: otherwise `(int, b string)` begins with a type.
+func (p *parser) params(named bool) (out []*Param) {
 	p.next() // (
 	p.within(func() {
 		for {
@@ -1546,7 +1565,7 @@ func (p *parser) params() (out []*Param) {
 	for i := len(out) - 2; i >= 0; i-- {
 		q := out[i]
 		x, ok := q.Type.(*Ident)
-		if q.Name == nil && ok && !isTypeName(x.Name) && out[i+1].Name != nil && !basicTypes[x.Name] {
+		if q.Name == nil && ok && !isTypeName(x.Name) && out[i+1].Name != nil && (named || !basicTypes[x.Name]) {
 			q.Name, q.Type = x, out[i+1].Type
 		}
 	}
@@ -1698,7 +1717,12 @@ func (p *parser) typ() Expr {
 		}
 		t := &FnType{}
 		if p.k() == LParen {
-			t.Params = p.params()
+			t.Params = p.params(false)
+			for _, q := range t.Params {
+				if x, ok := q.Type.(*PrefixType); ok && x.Op == Ellipsis && strings.HasPrefix(p.src[q.P:], "mut") {
+					p.errorAt(q.P, q.E, notMut)
+				}
+			}
 			t.Ret = p.result()
 		} else {
 			p.unexpected("`(`")
@@ -1829,7 +1853,11 @@ func (p *parser) blockOf(stmt func() Stmt) *Block {
 	decls := p.inDecls // only for this block, not for those inside it
 	p.inDecls = false
 	if !p.want(LBrace) {
-		b.P, b.E = p.prevEnd(), p.prevEnd()
+		at := p.prevEnd()
+		if int(p.gapAt) == p.i+1 { // something else is missing before it
+			at = max(at, p.gap)
+		}
+		b.P, b.E = at, at
 		return b
 	}
 	p.within(func() {
@@ -2148,6 +2176,11 @@ func (p *parser) checkForIn(f *ForIn) {
 		return
 	}
 	r, isRange := f.X.(*Range)
+	if i := slices.IndexFunc(f.Vars, func(v *Binding) bool { return v.Mut }); isRange && i >= 0 {
+		p.errorAt(f.Vars[i].P, f.Vars[i].E, "the variable of a range cannot be `mut`")
+	} else if isRange && len(f.Vars) == 2 {
+		p.errorAt(f.Vars[0].P, f.Vars[0].E, "a range has no index: write `for i in a..b`")
+	}
 	if isRange && r.Lo != nil && r.Hi != nil {
 		if i := strings.Index(p.src[r.Lo.End():r.Hi.Pos()], "..."); i >= 0 {
 			at := int32(r.Lo.End() + i)
@@ -2212,6 +2245,14 @@ func (p *parser) forStmt(label *Ident) Stmt {
 				p.unexpected("`;`")
 			}
 		})
+	}
+	if m, ok := f.Cond.(*Match); ok {
+		p.errorAt(m.P, m.P+int32(len("match")), "a loop cannot go over a `match`")
+		if p.k() != LBrace {
+			f.Body = &Block{Span: Span{m.E, m.E}, RBrace: -1}
+			f.Span = p.span(start)
+			return f
+		}
 	}
 	f.Body = p.block()
 	f.Span = p.span(start)

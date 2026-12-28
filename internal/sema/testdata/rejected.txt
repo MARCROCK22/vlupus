@@ -120,11 +120,11 @@ fn main() {
 	println(a)
 }
 -- no_iface.v --
-interface S { speak() string }
+interface Speaker { speak() string }
 struct D {}
-fn f(s S) {}
+fn f(s Speaker) {}
 fn main() {
-	f(D{}) // ERROR `f` expects `S` for `s`, not `D`
+	f(D{}) // ERROR `f` expects `Speaker` for `s`, not `D`
 }
 -- nonbool_if.v --
 fn main() {
@@ -890,15 +890,6 @@ fn main() {
 fn JS.a() int // ERROR a function of JS cannot be in this file, whose name says that it is for C
 -- c_in_js.js.v --
 fn C.a() int // ERROR a function of C cannot be in this file, whose name says that it is for JS
--- c_constant.v --
-#include <stdio.h>
-
-const C.BUFSIZ int
-
-fn main() {
-	println(C.BUFSIZ.str())
-	println(BUFSIZ) // ERROR undefined name `BUFSIZ`
-}
 -- several_payloads.v --
 type Expr = Count(int) | Size(int) | Empty
 

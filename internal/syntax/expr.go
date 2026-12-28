@@ -87,7 +87,7 @@ func (p *parser) exprRest(x Expr, prec int, appends bool) Expr {
 			t := p.typ()
 			x = &AsExpr{exprNode{p.span(start)}, x, t}
 			continue
-		case k == DotDot || k == Ellipsis && prec <= precLowest && p.hdr == strictHeader:
+		case k == DotDot || k == Ellipsis && prec <= precLowest && p.hdr >= strictHeader:
 			if prec > precLowest {
 				return x
 			}
@@ -197,7 +197,7 @@ func (p *parser) continues(x Expr, prec int) bool {
 			return false
 		}
 		// `.name {` and `.name,` start the next branch of a match.
-		return !(p.hdr == strictHeader)
+		return !(p.hdr >= strictHeader)
 	case KwOr:
 		return p.peek(1).Kind == LBrace
 	case KwAs:
@@ -270,7 +270,7 @@ func (p *parser) startsStructLit(x Expr) bool {
 		}
 	}
 	switch p.hdr {
-	case strictHeader:
+	case strictHeader, branchHeader:
 		return p.attached()
 	case ifHeader:
 		return p.attached() || p.peek(1).Kind != RBrace && p.looksStructLit()
@@ -441,6 +441,11 @@ func (p *parser) index(x Expr) Expr {
 				ix.Args = append(ix.Args, p.typ())
 			} else {
 				ix.Args = append(ix.Args, p.expr(precLowest))
+				if t, ok := x.(*Ident); ok && p.k() == Comma && len(ix.Args) == 1 && isTypeName(t.Name) {
+					if a, ok := ix.Args[0].(*Ident); ok && !isTypeName(a.Name) && !basicTypes[a.Name] {
+						p.unexpected("`]`")
+					}
+				}
 			}
 			if !p.got(Comma) || p.i == before {
 				break
@@ -540,6 +545,9 @@ func (p *parser) unary() Expr {
 	case LBrack:
 		return p.arrayExpr()
 	case LBrace:
+		if p.hdr == branchHeader {
+			return p.bad("a value")
+		}
 		return p.mapLit()
 	case Dot:
 		p.next()
@@ -590,6 +598,9 @@ func (p *parser) unary() Expr {
 	case KwLock, KwRLock:
 		if n := p.peek(1); n.Kind == Dot || n.Kind.IsAssign() || n.Kind == RParen || n.Kind == Comma || n.Kind == LBrack ||
 			n.Kind == LParen && n.Pos == p.tok().End { // a function called `lock`
+			if n.Kind.IsAssign() {
+				p.errorAt(n.Pos, n.End, "expected the names of what is locked")
+			}
 			return p.ident()
 		}
 		p.next()
@@ -732,7 +743,13 @@ func (p *parser) nameExpr() Expr {
 			start := p.next().Pos
 			s := &Sql{}
 			p.withHeader(strictHeader, func() { s.DB = p.expr(precLowest) })
+			from := p.i
 			s.Body = p.skipBraces()
+			for _, t := range p.toks[from:p.i] {
+				if t.Kind == Amp {
+					p.errorAt(t.Pos, t.End, "in `sql` the conditions are joined with `&&`")
+				}
+			}
 			s.Span = p.span(start)
 			return s
 		}
@@ -761,7 +778,7 @@ func (p *parser) typeExpr(t Expr) Expr {
 		s := p.span(int32(t.Pos()))
 		return &StructLit{exprNode: exprNode{s}, Type: t, LBrace: int32(v.Pos()), Fields: []*Arg{{Span: Span{int32(v.Pos()), int32(v.End())}, X: v}}}
 	}
-	if p.k() != LBrace || p.nl() || p.hdr == strictHeader && !p.attached() {
+	if p.k() != LBrace || p.nl() || p.hdr >= strictHeader && !p.attached() {
 		return t
 	}
 	if _, isFn := t.(*FnType); isFn {
@@ -904,6 +921,7 @@ func (p *parser) mapLit() Expr {
 	start := p.pos()
 	p.next()
 	m := &MapLit{}
+	list := false // it is a list of values
 	p.within(func() {
 		p.list(RBrace, func() {
 			if p.k() == Ellipsis {
@@ -916,9 +934,13 @@ func (p *parser) mapLit() Expr {
 			var val Expr
 			_, isCond := key.(*Binary)
 			_, isIf := key.(*If)
-			if (isCond || isIf) && p.k() != Colon && strings.Contains(p.src, "sql") {
+			if (isCond || isIf) && p.k() != Colon && (p.k() != Comma || strings.Contains(p.src, "sql")) {
 				val = p.missingExpr() // the conditions of a dynamic `where`
 				m.Orm = true
+			} else if p.k() != Colon && p.nl() && (list || len(m.Keys) == 0) {
+				p.errorAt(start, start+1, "the values of an array go between `[` and `]`; those of a map are `key: value`")
+				val = p.missingExpr()
+				list = true
 			} else if p.want(Colon) {
 				p.inMap = true
 				val = p.expr(precLowest)
@@ -997,7 +1019,7 @@ func (p *parser) fnLit() Expr {
 		f.Span = p.span(start)
 		return f
 	}
-	f.Params = p.params()
+	f.Params = p.params(false)
 	f.Ret = p.result()
 	if p.k() == LBrace && !p.nl() {
 		p.checkParams(f.Params)
@@ -1090,7 +1112,12 @@ func (p *parser) ifExpr(comptime bool, body func() *Block) *If {
 		if comptime {
 			hdr = strictHeader
 		}
+		defers := p.defers
+		if comptime { // `foo ?` is a flag
+			p.defers = 0
+		}
 		p.withHeader(hdr, func() { b.Cond = p.condition(comptime) })
+		p.defers = defers
 		b.Body = body()
 		b.Span = p.span(from)
 		x.Branches = append(x.Branches, b)
@@ -1190,7 +1217,7 @@ func (p *parser) matchExpr(comptime bool, body func() *Block) *Match {
 					p.next()
 					b.Else = true
 				} else {
-					p.withHeader(strictHeader, func() {
+					p.withHeader(branchHeader, func() {
 						for {
 							b.Conds = append(b.Conds, p.matchCond())
 							if !p.got(Comma) {
