@@ -482,9 +482,20 @@ func (c *checker) initial(x syntax.Expr, t Type) Type {
 		if t == None {
 			return nil
 		}
+	case *Named:
+		if sel, ok := x.(*syntax.Selector); ok && c.info != nil && isEnum(c.w.decl(c.pkg, t)) {
+			// V takes Color.red for the method called red, if there is one too.
+			if _, ofType := c.info.typeOf(sel.X).(*typeValue); ofType {
+				if m, ok := c.ownMethod(t, Plain(sel.Sel.Name)); ok {
+					return unbound(m, t)
+				}
+			}
+		}
 	}
 	return t
 }
+
+func isEnum(o *Object) bool { return o != nil && o.Kind == EnumObj }
 
 func (c *checker) mustHandle(x syntax.Expr, t Type) {
 	if r, ok := t.(*Result); ok {

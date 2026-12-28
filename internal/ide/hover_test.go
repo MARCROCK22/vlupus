@@ -598,6 +598,29 @@ fn sum(mut rows RowsRef, table &Table) {
 	}
 }
 `,
+	"a value of an enum with the name of a method": `
+enum Color {
+	red
+	blue
+}
+
+fn (c Color) red() bool {
+	return c == .red
+}
+
+struct Pen {
+	red Color
+}
+
+fn main() {
+	x := Color.red
+	println(/*: x fn (Color) bool */x)
+	y := Color.blue
+	println(/*: y Color */y)
+	z := Pen{}.red
+	println(/*: z Color */z)
+}
+`,
 	"names that nothing declares": `
 fn main() {
 	println(/*: @FILE string */@FILE)
