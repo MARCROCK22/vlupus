@@ -55,7 +55,7 @@ var colorOf = map[string]string{
 }
 
 // The parameters of a generic type in the receiver of a method, which are of one letter.
-var letter = regexp.MustCompile(`\b[A-Z]\b[^.]`)
+var typeParam = regexp.MustCompile(`\b[A-Z]\b[^.]`)
 
 // declared returns what each name of a file declares, by where it is.
 func (f *listed) declared() map[int]string {
@@ -71,7 +71,7 @@ func (f *listed) declared() map[int]string {
 			out[d.name.from] = d.kind
 			if at := strings.LastIndexByte(f.src[:d.name.from], '('); d.kind == "method" && strings.Contains(f.src[at:d.name.from], "[") {
 				at += strings.IndexByte(f.src[at:], '[')
-				for _, m := range letter.FindAllStringIndex(f.src[at:d.name.from], -1) {
+				for _, m := range typeParam.FindAllStringIndex(f.src[at:d.name.from], -1) {
 					out[at+m[0]] = "param"
 				}
 			}

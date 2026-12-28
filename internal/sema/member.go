@@ -248,7 +248,7 @@ func (e *env) fieldBelow(o *Object, args map[string]Type, name string, depth int
 	switch has {
 	case 0:
 		return Member{}, absent
-	case len(variants):
+	case 1, len(variants): // V also gives the field that only one variant has
 		return field, present
 	}
 	return Member{}, unsure
@@ -268,11 +268,96 @@ func (e *env) ownMethod(n *Named, name string) (Member, bool) {
 	if p == nil || n.local != nil {
 		return Member{}, false
 	}
-	o := p.method(n.Name, name)
+	o := p.method(n.receiver(), name)
 	if o == nil {
 		return Member{}, false
 	}
+	if o.twin && len(n.Args) > 0 {
+		o = e.closest(o, n)
+	}
 	return e.methodMember(o, n.Args), true
+}
+
+// receiver is the name that the methods of n are declared for.
+func (n *Named) receiver() string {
+	if n.Mod == "C" || n.Mod == "JS" {
+		return n.Mod + "." + n.Name
+	}
+	return n.Name
+}
+
+// closest returns the method called like o whose receiver is the most like n: List[int] has
+// the one of List[int] before the one of List[T].
+func (e *env) closest(o *Object, n *Named) *Object {
+	best, most := o, -1
+	for _, m := range append([]*Object{o}, o.Pkg.others...) {
+		if m.Name != o.Name || m.Kind != MethodObj || receiverOf(m) != receiverOf(o) {
+			continue
+		}
+		d := m.Node.(*syntax.FnDecl)
+		r, ok := deref(e.w.envOf(m).fnEnv(d).typ(d.Receiver.Type)).(*Named)
+		if !ok || len(r.Args) != len(n.Args) {
+			continue
+		}
+		like := 0
+		for i, a := range r.Args {
+			k := likeness(a, n.Args[i])
+			if k < 0 {
+				like = k
+				break
+			}
+			like += k
+		}
+		if like > most {
+			best, most = m, like
+		}
+	}
+	return best
+}
+
+// likeness counts the parts of t that p has written, where p can have type parameters. It
+// is negative if t is not a p.
+func likeness(p, t Type) int {
+	parts := func(ps, ts []Type) int {
+		n := 1
+		for i := range ps {
+			k := likeness(ps[i], ts[i])
+			if k < 0 {
+				return k
+			}
+			n += k
+		}
+		return n
+	}
+	switch p := p.(type) {
+	case *TypeParam:
+		return 0
+	case *Array:
+		if t, ok := t.(*Array); ok {
+			return parts([]Type{p.Elem}, []Type{t.Elem})
+		}
+	case *Pointer:
+		if t, ok := t.(*Pointer); ok {
+			return parts([]Type{p.Elem}, []Type{t.Elem})
+		}
+	case *Option:
+		if t, ok := t.(*Option); ok {
+			return parts([]Type{p.Elem}, []Type{t.Elem})
+		}
+	case *Map:
+		if t, ok := t.(*Map); ok {
+			return parts([]Type{p.Key, p.Val}, []Type{t.Key, t.Val})
+		}
+	case *Named:
+		if t, ok := t.(*Named); ok && t.Name == p.Name && t.Pkg == p.Pkg && len(t.Args) == len(p.Args) {
+			return parts(p.Args, t.Args)
+		}
+	default:
+		if p != nil && t != nil && identical(p, t) {
+			return 1
+		}
+	}
+	return -1
 }
 
 func (e *env) methodMember(o *Object, args []Type) Member {
@@ -287,9 +372,9 @@ func (e *env) basicMember(b *Basic, name string) (Member, found) {
 	recv := []string{b.Name}
 	switch b {
 	case IntLit:
-		recv = []string{"int", "u8", "i64", "u64", "f64"}
+		recv = []string{"int_literal", "int", "u8", "i64", "u64", "f64"}
 	case FloatLit:
-		recv = []string{"f64"}
+		recv = []string{"float_literal", "f64"}
 	case Nil, None, Void:
 		return Member{}, unsure
 	}
@@ -426,8 +511,7 @@ func (e *env) arrayMember(t Type, name string) (Member, found) {
 		f.Ret = &Array{nil}
 	}
 	if name == "get" {
-		f.Ret = elem
-		if _, already := elem.(*Option); !already {
+		if f.Ret = elem; !isOption(elem) {
 			f.Ret = &Option{elem}
 		}
 	}
@@ -436,7 +520,38 @@ func (e *env) arrayMember(t Type, name string) (Member, found) {
 		f.Variadic = true
 		f.Params = []Param{{Name: "callback"}}
 	}
+	f.shown = func() *Fn {
+		if f.Ret == nil {
+			return overElements(sig, t, elem) // of the same length
+		}
+		return overElements(sig, f.Ret, elem)
+	}
 	return Member{Obj: o, Name: name, Method: true, Type: f, Mut: o.Mut}, present
+}
+
+// overElements writes the signature of a method of arrays, which is declared over untyped
+// memory, for those with elements of type elem.
+func overElements(sig *Fn, ret, elem Type) *Fn {
+	out := &Fn{Params: slices.Clone(sig.Params), Ret: ret, Variadic: sig.Variadic}
+	for i, p := range out.Params {
+		switch t := p.Type.(type) {
+		case *Basic:
+			if t == Voidptr && (i+1 == len(out.Params) || out.Params[i+1].Name != "size") {
+				out.Params[i].Type = elem
+			}
+		case *Fn:
+			over := &Fn{Params: slices.Clone(t.Params), Ret: t.Ret}
+			for j := range over.Params {
+				over.Params[j].Type = elem
+			}
+			if t.Ret == Voidptr { // what `map` makes of each element
+				over.Ret = &TypeParam{"U"}
+				out.Ret = &Array{over.Ret}
+			}
+			out.Params[i].Type = over
+		}
+	}
+	return out
 }
 
 func listOf(t Type) Type {
@@ -500,16 +615,50 @@ func (e *env) mapMember(t *Map, name string) (Member, found) {
 	return Member{Obj: o, Name: name, Method: true, Type: f, Mut: o.Mut}, present
 }
 
-// static finds what `Type.name` refers to. An enum may have a value with the name of a
-// function that all of them have, and x.name() is the function.
+// static finds what `Type.name` refers to, where call tells if that is called. A method
+// without its receiver is a function that takes it.
 func (e *env) static(t Type, name string, call bool) (Member, found) {
-	switch t := t.(type) {
-	case nil, *TypeParam:
-		return Member{}, unsure
-	case *Basic:
-		m, _ := e.basicMember(t, name)
-		return unbound(m, t)
+	m, f := e.staticOnly(t, name, call)
+	if f == present {
+		return m, f
 	}
+	switch t := t.(type) {
+	case *Named:
+		if m, _ = e.ownMethod(t, Plain(name)); m.Obj == nil && e.isAlias(t) {
+			return e.static(e.w.Under(e.pkg, t), name, call)
+		}
+	case *Basic:
+		m, _ = e.basicMember(t, Plain(name))
+	}
+	if m.Obj == nil || !m.Method {
+		return Member{}, f
+	}
+	return Member{Obj: m.Obj, Name: m.Name, Method: true, Type: unbound(m, t)}, present
+}
+
+func (e *env) isAlias(n *Named) bool {
+	o := e.w.decl(e.pkg, n)
+	return o != nil && o.Kind == AliasObj
+}
+
+// unbound is the type of the method m of t as Type.method gives it.
+func unbound(m Member, t Type) Type {
+	f, _ := m.Type.(*Fn)
+	d, _ := m.Obj.Node.(*syntax.FnDecl)
+	if f == nil || d == nil || d.Receiver == nil {
+		return nil
+	}
+	if p, ok := d.Receiver.Type.(*syntax.PrefixType); ok && p.Op == syntax.Amp {
+		t = &Pointer{t}
+	}
+	return &Fn{Params: append([]Param{{Type: t, Mut: d.Receiver.Mut}}, f.Params...), Variadic: f.Variadic, Ret: f.Ret}
+}
+
+// staticOnly is static without the methods. The name is as it is written, since an enum can
+// have both `type` and `@type`, and a value with the name of a function that all of them
+// have, which is what x.name() calls.
+func (e *env) staticOnly(t Type, written string, call bool) (Member, found) {
+	name := Plain(written)
 	n, ok := t.(*Named)
 	if !ok {
 		return Member{}, unsure
@@ -522,21 +671,28 @@ func (e *env) static(t Type, name string, call bool) (Member, found) {
 		if s := p.static(n.Name, name); s != nil {
 			var sig Type
 			if f := e.w.Signature(s); f != nil {
-				sig = subst(f, typeArgs(o.TypeParams(), n.Args))
+				sig = f
+				if len(n.Args) > 0 { // otherwise the call tells them
+					sig = subst(f, typeArgs(o.TypeParams(), n.Args))
+				}
 			}
 			return Member{Obj: s, Name: name, Method: true, Type: sig}, present
 		}
 	}
 	switch o.Kind {
 	case EnumObj:
-		fields := e.w.info(o).fields
-		i := slices.IndexFunc(fields, func(f *Object) bool { return f.Name == name })
-		if i >= 0 && !call {
-			return Member{Obj: fields[i], Name: name, Type: n}, present
+		var value *Object
+		for _, f := range e.w.info(o).fields {
+			if f.Name == name && (value == nil || f.Node.(*syntax.EnumField).Name.Name == written) {
+				value = f
+			}
+		}
+		if value != nil && !call {
+			return Member{Obj: value, Name: name, Type: n}, present
 		}
 		switch name {
 		case "from":
-			return method(name, &Result{n}, Param{Name: "input"}), present
+			return method(name, &Result{n}, Param{Name: "input", Type: &TypeParam{Name: "T"}}), present
 		case "from_string":
 			return method(name, &Option{n}, Param{Name: "input", Type: String}), present
 		case "values":
@@ -544,8 +700,8 @@ func (e *env) static(t Type, name string, call bool) (Member, found) {
 		case "zero":
 			return method(name, n), present
 		}
-		if i >= 0 {
-			return Member{Obj: fields[i], Name: name, Type: n}, present
+		if value != nil {
+			return Member{Obj: value, Name: name, Type: n}, present
 		}
 		return Member{}, absent
 	case SumObj:
@@ -560,32 +716,12 @@ func (e *env) static(t Type, name string, call bool) (Member, found) {
 			return Member{Obj: v, Name: name, Type: &Fn{Params: []Param{{Type: payload}}, Ret: n}}, present
 		}
 	case AliasObj:
-		if m, ok := e.ownMethod(n, name); ok {
-			return unbound(m, n)
+		u := e.w.Under(e.pkg, n)
+		if _, same := u.(*Named); same {
+			return e.staticOnly(u, written, call)
 		}
-		return e.static(e.w.Under(e.pkg, n), name, call)
 	}
-	m, _ := e.ownMethod(n, name)
-	return unbound(m, n)
-}
-
-// unbound is the method m of t as Type.method gives it: a function that takes the
-// receiver first.
-func unbound(m Member, t Type) (Member, found) {
-	f, ok := m.Type.(*Fn)
-	if m.Obj == nil || !ok || f == nil {
-		return Member{}, unsure
-	}
-	d, ok := m.Obj.Node.(*syntax.FnDecl)
-	if !ok || d.Receiver == nil {
-		return Member{}, unsure
-	}
-	recv := d.Receiver
-	if p, ok := recv.Type.(*syntax.PrefixType); ok && p.Op == syntax.Amp {
-		t = &Pointer{t}
-	}
-	m.Type = &Fn{Params: append([]Param{{Type: t, Mut: recv.Mut}}, f.Params...), Variadic: f.Variadic, Ret: f.Ret}
-	return m, present
+	return Member{}, unsure
 }
 
 // Members lists the fields and methods of a value of type t for code in pkg.
@@ -635,7 +771,7 @@ func (w *World) members(pkg *Package, unit *Unit, t Type, done map[*Object]bool)
 				return
 			}
 			done[o] = true
-			declared(e.at(t.Pkg), t.Name, t.Args)
+			declared(e.at(t.Pkg), t.receiver(), t.Args)
 			in := w.info(o)
 			args := typeArgs(o.TypeParams(), t.Args)
 			switch o.Kind {

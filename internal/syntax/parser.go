@@ -1394,7 +1394,7 @@ func (p *parser) fnDecl(start int32, attrs []*Attr, pub bool) *FnDecl {
 	p.next()
 	d := &FnDecl{Attrs: attrs, Pub: pub}
 	if p.k() == LParen {
-		params := p.params(true)
+		params := p.params(true, true)
 		if len(params) > 0 {
 			d.Receiver = params[0]
 		}
@@ -1534,7 +1534,7 @@ func (p *parser) signature(d *FnDecl) {
 		p.unexpected("`(`")
 		return
 	}
-	d.Params = p.params(d.Lang == "")
+	d.Params = p.params(d.Lang == "", true)
 	if p.k() == LBrack && !p.nl() && p.peek(1).NL && !p.typeAfterBrackets(0) {
 		p.unexpected("`{`")
 	}
@@ -1550,8 +1550,9 @@ func (p *parser) result() Expr {
 }
 
 // params parses `(a, b int, c string)`. The parameters have names for sure if it is
-// named: otherwise `(int, b string)` begins with a type.
-func (p *parser) params(named bool) (out []*Param) {
+// named: otherwise `(int, b string)` begins with a type. In a declaration `thread int`
+// is a parameter called `thread`.
+func (p *parser) params(named, decl bool) (out []*Param) {
 	p.next() // (
 	p.within(func() {
 		for {
@@ -1560,7 +1561,7 @@ func (p *parser) params(named bool) (out []*Param) {
 				break
 			}
 			before := p.i
-			out = append(out, p.param())
+			out = append(out, p.param(decl))
 			if !p.got(Comma) && p.k() != RParen && p.k() != Semi && !p.nl() {
 				p.unexpected("`,` or `)`")
 				if p.i == before {
@@ -1591,7 +1592,7 @@ var basicTypes = map[string]bool{
 	"chan": true, "thread": true,
 }
 
-func (p *parser) param() *Param {
+func (p *parser) param(decl bool) *Param {
 	from := p.pos()
 	p.attrs()
 	q := &Param{}
@@ -1608,6 +1609,9 @@ func (p *parser) param() *Param {
 				break
 			}
 			q.Mut = q.Mut || k != KwVolatile
+			if k == KwShared || k == KwAtomic {
+				q.Kind = k
+			}
 			p.next()
 			continue
 		}
@@ -1632,7 +1636,7 @@ func (p *parser) param() *Param {
 		case n.Kind == LBrack && n.Pos == t.End:
 			named = false
 		case s == "chan" && n.Kind != KwFn, s == "thread" && !q.Mut:
-			named = false
+			named = decl
 		}
 	}
 	if named {
@@ -1734,7 +1738,7 @@ func (p *parser) anyType() Expr {
 		}
 		t := &FnType{}
 		if p.k() == LParen {
-			t.Params = p.params(false)
+			t.Params = p.params(false, false)
 			for _, q := range t.Params {
 				if x, ok := q.Type.(*PrefixType); ok && x.Op == Ellipsis && strings.HasPrefix(p.src[q.P:], "mut") {
 					p.errorAt(q.P, q.E, notMut)

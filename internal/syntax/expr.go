@@ -774,6 +774,14 @@ func (p *parser) sqlWord(s *Sql) bool {
 	case "from", "into", "table", "join":
 		first = false
 	default:
+		// Height.small, or User.id where there are several tables
+		if p.k() == Name && word[0] >= 'A' && word[0] <= 'Z' && p.peek(1).Kind == Dot && p.peek(2).Kind == Name {
+			id := p.ident()
+			p.next()
+			sel := p.ident()
+			s.Names = append(s.Names, &Selector{exprNode{p.span(id.P)}, id, sel})
+			return true
+		}
 		return false
 	}
 	p.next()
@@ -782,7 +790,8 @@ func (p *parser) sqlWord(s *Sql) bool {
 		if p.text(p.tok()) == "distinct" {
 			p.next()
 		}
-		if next := p.text(p.tok()); p.k() == Name && next != "from" {
+		switch next := p.text(p.tok()); next {
+		case "count", "sum", "avg", "min", "max":
 			s.Verb = next
 		}
 	case !first || word == "update":
@@ -1060,7 +1069,7 @@ func (p *parser) fnLit() Expr {
 		f.Span = p.span(start)
 		return f
 	}
-	f.Params = p.params(false)
+	f.Params = p.params(false, false)
 	f.Ret = p.result()
 	if p.k() == LBrace && !p.nl() {
 		p.checkParams(f.Params)

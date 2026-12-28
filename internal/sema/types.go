@@ -49,6 +49,7 @@ type (
 		Params   []Param
 		Ret      Type
 		Variadic bool // the last parameter takes any number of values
+		shown    func() *Fn
 	}
 	Param struct {
 		Name string
@@ -513,6 +514,15 @@ func unify(param, arg Type, m map[string]Type) {
 	}
 }
 
+// Shown is the signature to write for f. The methods that arrays have are declared over
+// untyped memory, and take more than what theirs can say.
+func (f *Fn) Shown() *Fn {
+	if f.shown != nil {
+		return f.shown()
+	}
+	return f
+}
+
 // Format spells t as code of the package from writes it.
 func Format(t Type, from *Package) string {
 	var b strings.Builder
@@ -600,6 +610,7 @@ func formatList(b *strings.Builder, ts []Type, from *Package) {
 }
 
 func formatSignature(b *strings.Builder, f *Fn, from *Package) {
+	f = f.Shown()
 	b.WriteByte('(')
 	for i := range f.Params {
 		if i > 0 {

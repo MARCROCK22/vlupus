@@ -10,6 +10,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/MARCROCK22/vlupus/internal/project"
 	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
@@ -50,6 +51,7 @@ type part struct {
 	stmts []syntax.Stmt
 
 	uses   []Use // by position
+	shared []shared
 	kept   atomic.Value
 	scopes []*Scope
 	diags  []Diag // by position
@@ -254,6 +256,20 @@ func (in *Info) UseAt(off int) (found *Use) {
 		return true
 	})
 	return found
+}
+
+// SharedAt returns what the name at off can be, where a branch of a match for several types
+// uses what all of them have.
+func (in *Info) SharedAt(off int) (objs []*Object) {
+	in.around(off, func(p *part) bool {
+		for _, s := range p.shared {
+			if s.span.Contains(off) {
+				objs = s.objs
+			}
+		}
+		return objs == nil
+	})
+	return objs
 }
 
 // Uses calls f with the occurrences of names in each declaration of the file, by
@@ -495,4 +511,34 @@ func (in *Info) Problems(again []*Info, f func(*Unit, Diag)) {
 // span is where the path of the module is written.
 func (im *Import) span() syntax.Span {
 	return syntax.Span{P: im.Decl.Path[0].P, E: im.Decl.Path[len(im.Decl.Path)-1].E}
+}
+
+// Foreign returns a platform that compiles the code at off, if that of in leaves it out.
+func (in *Info) Foreign(off int) (t project.Target, ok bool) {
+	type branch struct {
+		x *syntax.If
+		i int
+	}
+	var all []branch
+	for _, n := range in.Unit.File.PathTo(off) {
+		if x, isIf := n.(*syntax.If); isIf && x.Comptime {
+			for i, b := range x.Branches {
+				if b.Body != nil && b.Body.Contains(off) {
+					all = append(all, branch{x, i})
+				}
+			}
+		}
+	}
+	compiled := func(t project.Target) bool {
+		return !slices.ContainsFunc(all, func(b branch) bool { return branchTruth(b.x, b.i, t) == project.No })
+	}
+	if compiled(in.World.Target) {
+		return t, false
+	}
+	for t := range in.World.Target.Others() {
+		if compiled(t) {
+			return t, true
+		}
+	}
+	return t, false
 }

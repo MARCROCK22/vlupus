@@ -225,10 +225,11 @@ type (
 		exprNode
 		DB     Expr
 		Body   Span
-		Blocks []Span // the pairs of braces in the body
-		Tables []Expr // the types that its statements name
-		Verb   string // of the last one, or what it selects if it is not rows: count, sum...
-		Rows   Expr   // of which table it selects
+		Blocks []Span      // the pairs of braces in the body
+		Tables []Expr      // the types that its statements name
+		Names  []*Selector // those of its conditions that begin with a type
+		Verb   string      // of the last one, or what it selects if it is not rows: count, sum...
+		Rows   Expr        // of which table it selects
 	}
 	// MutExpr is `mut x` or `shared x` where V allows it before a value.
 	MutExpr struct {
@@ -474,6 +475,7 @@ type (
 		Span
 		Name *Ident // nil when only the type is given
 		Mut  bool
+		Kind Kind // KwShared, KwAtomic or 0
 		Type Expr
 	}
 	FnDecl struct {

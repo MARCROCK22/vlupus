@@ -37,6 +37,12 @@ type Use struct {
 	Method bool    // one without Obj is a method, and not a field
 }
 
+// shared is an occurrence of the name of a member that a value of several types has in each.
+type shared struct {
+	span syntax.Span
+	objs []*Object
+}
+
 // Scope is a region of a function and the names declared in it.
 type Scope struct {
 	Parent *Scope
@@ -50,6 +56,7 @@ type Scope struct {
 type cast struct {
 	path string
 	t    Type
+	any  []Type // the types it can be, when they are several
 	// late tells that the cast comes from a statement before, as in
 	// `if v !is T { return }`, not from the branch that the code is in.
 	late   bool
@@ -223,6 +230,23 @@ func (c *checker) useMember(id *syntax.Ident, m *Member) {
 	}
 }
 
+// retype gives another type to the use of the last name of x, which is recorded already.
+func (c *checker) retype(x syntax.Expr, t Type) {
+	id, _ := x.(*syntax.Ident)
+	if s, ok := x.(*syntax.Selector); ok {
+		id = s.Sel
+	}
+	if c.info == nil || id == nil {
+		return
+	}
+	for i := len(c.info.uses) - 1; i >= 0; i-- {
+		if u := &c.info.uses[i]; u.Span == id.Span {
+			u.Type = t
+			return
+		}
+	}
+}
+
 // markUsed only touches locals, which belong to a single checker.
 func (o *Object) markUsed() {
 	if o.Kind == VarObj {
@@ -372,7 +396,7 @@ func (c *checker) topLevel(stmts []syntax.Stmt) {
 
 func (c *checker) typeDecl(d *syntax.TypeDecl, o *Object) {
 	c.withParams(d.Span, identNames(d.TypeParams), d.TypeParams, func() {
-		c.constraints(d.Constraints)
+		c.constraints(d.TypeParams, d.Constraints)
 		if !d.Named() {
 			for _, v := range d.Variants {
 				c.typ(v)
@@ -460,10 +484,17 @@ func (c *checker) useParam(id *syntax.Ident) {
 
 // constraints finds what the types that type parameters can be are. V does not look at
 // them until something is made with the type parameters, so nothing is reported.
-func (c *checker) constraints(list []syntax.Expr) {
+func (c *checker) constraints(params []*syntax.Ident, list []syntax.Expr) {
 	c.mute++
 	for _, x := range list {
-		c.typ(x)
+		t := c.typ(x)
+		i := slices.IndexFunc(params, func(id *syntax.Ident) bool { return id.Pos() > x.Pos() })
+		if i < 0 {
+			i = len(params)
+		}
+		if o := c.typeParams[len(c.typeParams)-len(params)+i-1]; o != nil {
+			o.Type = t
+		}
 	}
 	c.mute--
 }
@@ -499,7 +530,7 @@ func (c *checker) structBody(d *syntax.StructDecl, o *Object) {
 		fields = c.w.info(o).fields
 	}
 	c.withParams(d.Span, identNames(d.TypeParams), d.TypeParams, func() {
-		c.constraints(d.Constraints)
+		c.constraints(d.TypeParams, d.Constraints)
 		for _, x := range d.Implements {
 			c.typ(x)
 		}
@@ -509,7 +540,7 @@ func (c *checker) structBody(d *syntax.StructDecl, o *Object) {
 
 func (c *checker) declared(id *syntax.Ident) *Object {
 	name := Plain(id.Name)
-	for _, o := range []*Object{c.pkg.Lookup(name), c.pkg.Function(name), c.pkg.lookupC(name)} {
+	for _, o := range []*Object{c.pkg.Lookup(name), c.pkg.Function(name), c.pkg.lookupC(name), c.pkg.typeC(name)} {
 		if o != nil && o.Span == id.Span && o.Unit == c.unit {
 			return o
 		}
@@ -530,7 +561,7 @@ func (c *checker) twin(u *Unit, at syntax.Span) *Object {
 	if c.unbuilt == nil {
 		c.unbuilt = map[syntax.Span]*Object{}
 		p := NewPackage(c.pkg.Key, c.pkg.Dir, c.pkg.Name, []*Unit{u}, c.pkg, project.Target{})
-		for _, list := range []iter.Seq[*Object]{maps.Values(p.names), maps.Values(p.fns), maps.Values(p.c), maps.Values(p.methods), maps.Values(p.statics)} {
+		for _, list := range []iter.Seq[*Object]{maps.Values(p.names), maps.Values(p.fns), maps.Values(p.c), maps.Values(p.ctypes), maps.Values(p.methods), maps.Values(p.statics)} {
 			for o := range list {
 				c.unbuilt[o.Span] = o
 			}
@@ -572,7 +603,7 @@ func (c *checker) interfaceDecl(d *syntax.InterfaceDecl) {
 		in = *c.w.info(o)
 	}
 	c.withParams(d.Span, identNames(d.TypeParams), d.TypeParams, func() {
-		c.constraints(d.Constraints)
+		c.constraints(d.TypeParams, d.Constraints)
 		for _, x := range d.Embeds {
 			c.typ(x)
 		}
@@ -799,7 +830,7 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 	}
 	defer func() { c.typeParams = objs }()
 	c.withParams(d.Span, names, d.TypeParams, func() {
-		c.constraints(d.Constraints)
+		c.constraints(d.TypeParams, d.Constraints)
 		s := c.open(d)
 		defer c.close(s)
 		if d.Static != nil {
