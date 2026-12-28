@@ -1,7 +1,7 @@
 name: Judge
 
 # Checks a feature of the server on every file of the V repository: that of the branch,
-# judge/<track>, or all of them on judge/all.
+# judge/<track>, with those called <track>-something, or all of them on judge/all.
 on:
   push:
     branches: ["judge/**"]
@@ -25,7 +25,7 @@ jobs:
       - id: parts
         run: |
           track=${GITHUB_REF_NAME#judge/}
-          awk -v t="$track" 't == "all" || t == $1 { for (i = 1; i <= $2; i++) printf "%s{\"track\":\"%s\",\"shard\":\"%d/%d\"}", n++ ? "," : "parts=[", $1, i, $2 } END { if (!n) exit 1; print "]" }' cmd/vjudge/tracks.txt >>"$GITHUB_OUTPUT"
+          awk -v t="$track" 't == "all" || t == $1 || index($1, t "-") == 1 { for (i = 1; i <= $2; i++) printf "%s{\"track\":\"%s\",\"shard\":\"%d/%d\"}", n++ ? "," : "parts=[", $1, i, $2 } END { if (!n) exit 1; print "]" }' cmd/vjudge/tracks.txt >>"$GITHUB_OUTPUT"
 
   judge:
     needs: plan
