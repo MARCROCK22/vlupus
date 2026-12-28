@@ -231,6 +231,13 @@ func (p *parser) begins() bool {
 	return p.got(LBrace) || p.k() != EOF && !p.startsDecl() || p.want(LBrace)
 }
 
+// skipLine goes to the end of the line.
+func (p *parser) skipLine() {
+	for p.k() != Semi && p.k() != EOF && !p.nl() {
+		p.next()
+	}
+}
+
 func (p *parser) skipSemis() {
 	for p.k() == Semi {
 		p.next()
@@ -341,11 +348,15 @@ func (p *parser) startsDecl() bool {
 			}
 		}
 		return false
-	case KwPub:
-		n := p.peek(1).Kind
-		return n != Colon && n != KwMut && p.peek(2).Kind != Colon // pub module_mut:
+	case KwPub: // in a struct it may be without its colon
+		switch n := p.peek(1); n.Kind {
+		case KwFn, KwStruct, KwEnum, KwUnion, KwType, KwConst, KwInterface, KwGlobal, KwPub:
+			return !n.NL
+		}
+		return false
 	case KwConst, KwInterface, KwImport, KwModule, KwGlobal:
-		return p.peek(1).Kind != Colon && p.peek(1).Kind != KwMut
+		n := p.peek(1).Kind
+		return n != Colon && n != KwMut && n != p.k()
 	case KwStruct, KwEnum, KwUnion, KwType:
 		return p.peek(1).Kind == Name
 	case AttrOpen:
@@ -420,46 +431,54 @@ func (p *parser) attr(names int) (a *Attr, closed bool) {
 	if p.k() == RBrack {
 		p.errorAt(start, p.tok().End, "there is no attribute between the brackets")
 	}
-	depth := 1
-	first := true // at the beginning of an attribute
-	for depth > 0 && p.k() != EOF {
-		if before := p.toks[p.i-1].Kind; depth == 1 && first && before != Comma {
-			if name := p.attrName(); name != "" {
-				if slices.Contains(p.names[names:], name) {
-					p.errorAt(p.pos(), p.pos()+int32(len(name)), "the attribute `"+name+"` is already there")
-				}
-				p.names = append(p.names, name)
-			} else if before == Semi && p.k() == RBrack {
-				p.unexpected("an attribute after `;`")
+	conditional := p.k() == KwIf // and all of it is the condition
+	for p.k() != RBrack && p.k() != EOF {
+		if p.nl() {
+			if p.k() == AttrOpen { // V does not ask for the bracket before others
+				a.Span = p.span(start)
+				return a, true
+			}
+			if p.k() == RBrace || p.startsDecl() { // it is not closed yet
+				p.unexpected("`]`")
+				a.Span = p.span(start)
+				return a, false
 			}
 		}
-		if depth == 1 && first && p.customAttr() {
-			a.Uses = append(a.Uses, p.attrUse())
-			first = false
+		if conditional {
+			p.next()
 			continue
 		}
-		if p.nl() && p.k() != AttrOpen && p.startsDecl() { // the bracket is not closed yet
-			p.unexpected("`]`")
-			a.Span = p.span(start)
-			return a, false
+		name := p.attrName()
+		if slices.Contains(p.names[names:], name) {
+			p.errorAt(p.pos(), p.pos()+int32(len(name)), "the attribute `"+name+"` is already there")
+		} else if name != "" {
+			p.names = append(p.names, name)
 		}
-		first = p.k() == Semi || p.k() == Comma
-		switch p.k() {
-		case LBrack, HashLBrack:
-			depth++
-		case RBrack:
-			depth--
-		case LBrace, RBrace:
-			p.unexpected("`]`")
-			a.Span = p.span(start)
-			return a, false
-		case Colon:
-			if n := p.peek(1); depth == 1 && (n.Kind == RBrack || n.Kind == Colon) {
-				p.errorAt(n.Pos, n.End, "expected a value after `:`")
+		if p.customAttr() {
+			a.Uses = append(a.Uses, p.attrUse())
+			continue
+		}
+		if p.next().Kind == Semi && p.k() == RBrack {
+			p.unexpected("an attribute after `;`")
+		}
+		if name != "" && p.k() == Dot && p.peek(1).Kind == Name {
+			p.i += 2
+		}
+		if p.k() == LParen {
+			for p.k() != RParen && p.k() != EOF && !p.startsDecl() {
+				p.next()
+			}
+			p.got(RParen)
+		} else if p.got(Colon) {
+			switch p.k() {
+			case RBrack, Colon, LBrack, RBrace:
+				p.errorAt(p.pos(), p.tok().End, "expected a value after `:`")
+			default:
+				p.next()
 			}
 		}
-		p.next()
 	}
+	p.mark(RBrack)
 	a.Span = p.span(start)
 	return a, true
 }
@@ -518,8 +537,20 @@ func (p *parser) attrUse() *StructLit {
 	use := &StructLit{Type: name, LBrace: p.prevEnd()}
 	switch p.k() {
 	case LParen:
-		call := p.callOf(name, false)
-		use.LBrace, use.Fields = call.LParen, call.Args
+		use.LBrace = p.next().Pos
+		p.within(func() {
+			for p.k() != RParen && p.k() != RBrack && p.k() != EOF && !p.startsDecl() {
+				if p.got(Comma) || p.got(Semi) { // V does not ask for them
+					continue
+				}
+				before := p.i
+				use.Fields = append(use.Fields, p.arg())
+				if p.i == before {
+					p.next()
+				}
+			}
+		})
+		p.mark(RParen)
 	case Colon:
 		p.next()
 		use.LBrace = p.prevEnd()
@@ -787,7 +818,7 @@ func (p *parser) constDecl(start int32, attrs []*Attr, pub bool) Stmt {
 			if !p.nl() && p.startsType() {
 				s.Type = p.typ()
 			}
-		} else if p.startsExpr() || p.want(Assign) { // V does not ask for the `=`
+		} else if p.startsExpr() || p.k() == LBrace && !p.nl() || p.want(Assign) { // V does not ask for the `=`
 			s.Value = p.initExpr()
 		}
 		s.Span = p.span(min(from, s.Name.P))
@@ -1025,7 +1056,8 @@ func (p *parser) typeParams() (out []*Ident, constraints []Expr) {
 // name, and then d.Name is nil.
 func (p *parser) structDecl(start int32, attrs []*Attr, pub, isType bool) *StructDecl {
 	d := &StructDecl{Attrs: attrs, Pub: pub, Union: p.next().Kind == KwUnion}
-	if !isType || p.k() != LBrace {
+	bare := isType && (p.k() == LBrace || p.k() == RBrace && p.spare())
+	if !bare {
 		d.Name = p.newName("struct name")
 		d.Lang = p.lang(&d.Name)
 		d.TypeParams, d.Constraints = p.typeParams()
@@ -1039,8 +1071,8 @@ func (p *parser) structDecl(start int32, attrs []*Attr, pub, isType bool) *Struc
 			}
 		}
 	}
-	if p.k() == LBrace {
-		p.next()
+	if p.k() == LBrace || bare {
+		p.opens()
 		d.Fields, _ = p.fields(false, isType)
 		for _, f := range d.Fields {
 			if f.Name == nil && d.Lang == "C" {
@@ -1069,9 +1101,8 @@ func (p *parser) fields(isInterface, loose bool) (fields []*Field, methods []*Fn
 			mut, pub, late = true, false, true
 			return
 		}
-		moduleMut := k == KwPub && k1 == Name && p.text(p.peek(1)) == "module_mut"
 		switch {
-		case (k == KwPub && k1 == KwMut || moduleMut) && k2 == Colon:
+		case k == KwPub && (k1 == KwMut || k1 == Name && p.text(p.peek(1)) == "module_mut") && k2 == Colon:
 			p.i += 3
 			mut, pub, late = true, true, true
 			return
@@ -1089,23 +1120,26 @@ func (p *parser) fields(isInterface, loose bool) (fields []*Field, methods []*Fn
 			p.comptimeFields(entry)
 			loose = old
 			return
+		case k == Dollar:
+			p.skipLine()
+			return
 		}
 		attrs := p.attrs()
 		// Modifiers of a single field, instead of those above it: `pub mut b int`.
 		if p.modifiesField() {
 			oldMut, oldPub := mut, pub
 			defer func() { mut, pub = oldMut, oldPub }()
-			pub = p.k() == KwPub
-			if p.next(); pub && p.modifiesField() {
+			pub = p.next().Kind == KwPub
+			mut = !pub
+			if pub && (p.k() == KwMut && p.modifiesField() || p.k() == Name && p.text(p.tok()) == "module_mut") {
 				p.next()
-			} else if pub && p.k() == Name && p.text(p.tok()) == "module_mut" && p.peek(1).Kind == Name {
-				p.next()
-			} else {
-				mut = !pub
+				mut = true
 			}
-			mut = mut || p.toks[p.i-1].Kind != KwPub
 			late = true
 			attrs = append(attrs, p.attrs()...)
+		}
+		if p.k() == RBrace || p.k() == EOF { // there is no field after them
+			return
 		}
 		from := p.pos()
 		if len(attrs) > 0 {
@@ -1160,7 +1194,11 @@ func (p *parser) fields(isInterface, loose bool) (fields []*Field, methods []*Fn
 			f.Type = p.typ()
 			p.inField = false
 			late = true
-		case named || t.Kind == Amp:
+		case named && (n.Kind == Assign || n.Kind == AttrOpen) && !n.NL: // `Bar @[skip]` too
+			f.Name = p.ident()
+			f.Type = p.missingExpr()
+			late = true
+		case named:
 			f.Type = p.typ()
 			if x, ok := f.Type.(*Ident); ok && !isTypeName(x.Name) && !p.generated {
 				// `count` alone: the type has not been typed yet. V takes it for an embedded
@@ -1172,8 +1210,6 @@ func (p *parser) fields(isInterface, loose bool) (fields []*Field, methods []*Fn
 					p.errorAt(x.P, x.E, "expected a type for field `"+x.Name+"`")
 				}
 				late = late || !alone
-			} else if p.k() == AttrOpen && !p.nl() && n.Kind != Dot {
-				late = true // for V `Bar @[skip]` is a field like any other
 			} else if !loose {
 				p.checkEmbed(f, fields, late)
 			}
@@ -1206,25 +1242,44 @@ func (p *parser) modifiesField() bool {
 	if k != KwPub && k != KwMut {
 		return false
 	}
-	if a.Kind == KwMut || a.Kind == AttrOpen {
-		return true
-	}
 	switch a.Kind {
+	case Colon, KwMut, AttrOpen:
+		return true
 	case Name:
-		switch s := p.text(a); {
-		case s == "map" && b.Kind == LBrack, (s == "chan" || s == "thread") && !b.NL && p.startsTypeAt(2):
-			return false
-		case b.Kind == LBrack && isTypeName(s): // pub Box[int]
-			return p.typeAfterBrackets(2)
+		switch s := p.text(a); s {
+		case "map":
+			if b.Kind == LBrack {
+				return false
+			}
+		case "chan", "thread":
+			if !b.NL && p.startsTypeAt(2) {
+				return false
+			}
 		}
-	case KwFn, KwStruct, KwUnion, KwShared, KwAtomic:
-		return false
+	case KwFn, KwTypeOf:
+		if b.Kind == LParen {
+			return false
+		}
+	case KwStruct, KwUnion:
+		if b.Kind == LBrace {
+			return false
+		}
+	case KwShared, KwAtomic:
+		if p.startsTypeAt(2) {
+			return false
+		}
 	default:
 		if !a.Kind.IsKeyword() {
 			return false
 		}
 	}
-	return !b.NL && (b.Kind == Comma || p.startsTypeAt(2))
+	switch b.Kind {
+	case Semi, RBrace, Assign, AttrOpen, Dot, EOF:
+		return false
+	case LBrack: // pub Box[int]
+		return p.typeAfterBrackets(2)
+	}
+	return !b.NL
 }
 
 // namesField reports whether the word that comes next is the name of a field, with its
@@ -1446,7 +1501,7 @@ func (p *parser) fnDecl(start int32, attrs []*Attr, pub bool) *FnDecl {
 			if p.k() == RParen || p.k() == EOF || p.k() == LBrace || p.k() == RBrace || p.startsDecl() {
 				p.unexpected("a receiver")
 			} else {
-				d.Receiver = p.param()
+				d.Receiver = p.param(false)
 			}
 		})
 		p.mark(RParen)
@@ -1492,7 +1547,9 @@ func (p *parser) fnDecl(start int32, attrs []*Attr, pub bool) *FnDecl {
 			continue
 		}
 		if ok && x.Op == KwMut {
-			p.errorAt(x.P, x.P+3, "what a function returns is never `mut`")
+			if _, isBad := x.X.(*BadExpr); !isBad {
+				p.errorAt(x.P, x.P+3, "what a function returns is never `mut`")
+			}
 		}
 		if !ok || x.X == nil || x.Op != Question && x.Op != Not {
 			break
@@ -1507,7 +1564,7 @@ func (p *parser) fnDecl(start int32, attrs []*Attr, pub bool) *FnDecl {
 		for _, q := range d.Params {
 			switch q.Type.(type) { // V takes the first mark of any other for a name
 			case *Ident, *Selector:
-				if q.Name == nil && d.Lang == "" {
+				if q.Name == nil && d.Lang == "" && isIdent(p.src[q.P]) {
 					p.errorAt(q.P, q.E, "a function with a body needs the names of its parameters")
 				}
 			}
@@ -1629,18 +1686,21 @@ func (p *parser) result() Expr {
 // named: otherwise `(int, b string)` begins with a type. V only asks for the commas before
 // the names of those of functions, not in types nor in the methods of interfaces.
 func (p *parser) params(named, isType bool) (out []*Param) {
+	if p.k() == LParen && p.peek(1).Kind == LParen && p.closing(0) < 0 { // V takes one more
+		p.next()
+	}
 	p.got(LParen)
 	p.within(func() {
 		for {
 			p.skipSemis()
-			if p.k() == RParen || p.k() == EOF || p.k() == LBrace || p.k() == RBrace || p.startsDecl() {
+			if p.k() == RParen || p.k() == EOF || p.k() == LBrace || p.k() == RBrace && p.peek(1).Kind != RParen || p.startsDecl() {
 				break
 			}
 			if (!named || isType) && p.got(Comma) { // V skips them
 				continue
 			}
 			before := p.i
-			q := p.param()
+			q := p.param(isType)
 			out = append(out, q)
 			if !p.got(Comma) && p.k() == Name && !p.nl() && !isType && (named || q.Name != nil) {
 				p.unexpected("`,` or `)`")
@@ -1666,12 +1726,11 @@ var basicTypes = map[string]bool{
 	"int": true, "i8": true, "i16": true, "i32": true, "i64": true, "isize": true, "u8": true, "u16": true,
 	"u32": true, "u64": true, "usize": true, "f32": true, "f64": true, "bool": true, "string": true, "rune": true,
 	"voidptr": true, "byteptr": true, "charptr": true, "char": true, "byte": true, "any": true, "map": true,
-	"chan": true, "thread": true,
+	"chan": true, "thread": true, "uint": true, "i128": true, "u128": true,
 }
 
-func (p *parser) param() *Param {
+func (p *parser) param(isType bool) *Param {
 	from := p.pos()
-	p.attrs()
 	q := &Param{}
 	for {
 		if k := p.k(); (k == KwMut || k == KwShared || k == KwAtomic || k == KwStatic || k == KwVolatile) &&
@@ -1701,6 +1760,9 @@ func (p *parser) param() *Param {
 		return q
 	}
 	t, n := p.tok(), p.peek(1)
+	if !isType && t.Kind != Name && !t.Kind.IsKeyword() && !p.startsType() { // V takes any mark for the name
+		p.next()
+	}
 	named := t.Kind == Name || t.Kind.IsKeyword() && t.Kind != KwFn && t.Kind != KwStruct && t.Kind != KwNone
 	if named {
 		s := p.text(t)
@@ -1771,7 +1833,7 @@ func (p *parser) anyType() Expr {
 		return &PrefixType{exprNode{s}, Amp, &PrefixType{exprNode{Span{start + 1, s.E}}, Amp, x}}
 	case Question, Not:
 		p.next()
-		if p.nl() || !p.startsType() || (p.k() == Not || p.k() == Question) && !p.attached() {
+		if p.nl() || !p.startsType() {
 			return &PrefixType{exprNode{p.span(start)}, k, nil}
 		}
 		x := p.typ()
@@ -1794,11 +1856,11 @@ func (p *parser) anyType() Expr {
 	case LParen:
 		p.next()
 		t := &TupleType{}
-		for p.k() != RParen && p.k() != EOF && p.startsType() {
+		if p.startsType() {
 			t.Elems = append(t.Elems, p.typ())
-			if !p.got(Comma) {
-				break
-			}
+		}
+		for p.got(Comma) {
+			t.Elems = append(t.Elems, p.typ())
 		}
 		p.mark(RParen)
 		t.Span = p.span(start)
@@ -1824,6 +1886,9 @@ func (p *parser) anyType() Expr {
 		d := p.structDecl(start, nil, false, true)
 		return &StructType{exprNode{d.Span}, d}
 	case Dollar:
+		if p.inField { // V does not know them here
+			return p.missingExpr()
+		}
 		p.next()
 		t := &ComptimeType{Name: p.name("a compile-time type")}
 		if p.k() == LParen && p.attached() { // $comptime(f(x))
@@ -1849,7 +1914,7 @@ func (p *parser) anyType() Expr {
 	case String: // C types spelled as text
 		return p.stringLit()
 	}
-	if p.k() != Name && !p.k().IsKeyword() { // for V it is a type without a name
+	if p.k() != Name { // for V it is a type without a name
 		return p.missingExpr()
 	}
 	id := p.ident()
@@ -1890,9 +1955,12 @@ func (p *parser) typePath(x Expr) Expr {
 	start := int32(x.Pos())
 	for {
 		switch {
-		case p.k() == Dot && p.attached():
+		case p.k() == Dot && !p.nl():
 			p.next()
 			if p.k() != Name && !p.k().IsKeyword() || p.nl() && !isTypeName(p.text(p.tok())) {
+				if p.k() == Name { // of what is in the next line, but V takes it for the type
+					p.unexpected("a type name")
+				}
 				id := &Ident{exprNode{p.missing(p.prevEnd())}, ""}
 				return &Selector{exprNode{p.span(start)}, x, id}
 			}
@@ -1914,6 +1982,8 @@ func (p *parser) typePath(x Expr) Expr {
 				}
 				if !p.got(Comma) {
 					break
+				}
+				for p.got(Comma) { // V skips them
 				}
 			}
 			p.mark(RBrack)
@@ -2343,6 +2413,10 @@ func (p *parser) forStmt(label *Ident) Stmt {
 				first = p.simpleStmt(false)
 			}
 			_, isExpr := first.(*ExprStmt)
+			if _, isList := first.(*Return); isList {
+				f.Init = first
+				return
+			}
 			if p.got(Semi) || !isExpr && p.startsExpr() { // V does not ask for it
 				f.Init = first
 				if p.k() != Semi && p.k() != LBrace {
@@ -2373,7 +2447,12 @@ func (p *parser) forStmt(label *Ident) Stmt {
 			return f
 		}
 	}
-	f.Body = p.block()
+	_, isList := f.Init.(*Return)
+	if (isList || f.Cond != nil && f.Init == nil && f.Post == nil) && p.k() != LBrace && !p.spare() {
+		f.Body = &Block{Span: Span{p.prevEnd(), p.prevEnd()}, RBrace: -1} // V forgets the loop
+	} else {
+		f.Body = p.block()
+	}
 	f.Span = p.span(start)
 	return f
 }

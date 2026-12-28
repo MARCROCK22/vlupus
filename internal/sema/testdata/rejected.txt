@@ -364,11 +364,9 @@ fn main() {
 }
 -- as_nothing.v --
 type Ss = int | string
-interface Ii {}
-fn f(i Ii) {
-	i as
-}
-fn g(s Ss) {
+fn main() {
+	s := Ss(1)
+	println(s)
 	s as // ERROR expected a variant of `Ss` after `as`
 }
 -- is_wrong.v --

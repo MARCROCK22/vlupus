@@ -67,10 +67,6 @@ func (p *parser) exprRest(x Expr, prec int, appends bool) Expr {
 			x = &OrExpr{exprNode{p.span(start)}, x, body}
 			continue
 		case k == Inc || k == Dec || k == Not && !p.nl() || k == Question && !p.nl():
-			// A detached `!` or `?` belongs to what follows.
-			if (k == Not || k == Question) && p.inList && !p.attached() {
-				return x
-			}
 			sign := p.next()
 			if (k == Inc || k == Dec) && p.k() == Dollar && p.attached() { // `x++$` in translated C
 				p.next()
@@ -115,6 +111,10 @@ func (p *parser) exprRest(x Expr, prec int, appends bool) Expr {
 			continue
 		}
 		q := k.precedence()
+		if k == Semi && p.goesOn(x) {
+			p.next()
+			continue
+		}
 		if q == precLowest || q < prec {
 			return x
 		}
@@ -184,6 +184,20 @@ func isCall(x Expr) bool { _, ok := x.(*Call); return ok }
 
 // isType parses the right side of `is`, which may list types: `x is A | B`.
 func (p *parser) isType() Expr { return p.typ() }
+
+// goesOn reports whether V does not see the `;` that comes next, because of what is after it.
+func (p *parser) goesOn(x Expr) bool {
+	switch k := p.peek(1).Kind; k {
+	case Dot:
+		return !p.inMap
+	case Star, Amp, Arrow:
+		return false
+	case Plus, Minus:
+		return p.indent(p.peek(1).Pos) > p.indent(int32(x.Pos()))
+	default:
+		return (k == KwAs || k.precedence() != precLowest) && (!k.IsKeyword() || !p.inInit && !p.inEnum)
+	}
+}
 
 // continues reports whether the token on a new line belongs to expression x.
 func (p *parser) continues(x Expr, prec int) bool {
@@ -397,6 +411,12 @@ func (p *parser) call(fn Expr) Expr { return p.callOf(fn, casts(fn)) }
 // not ask for the parenthesis that closes it.
 func casts(fn Expr) bool {
 	capital := func(s string) bool { return s != "" && s[0] >= 'A' && s[0] <= 'Z' }
+	if ix, ok := fn.(*Index); ok { // Tree[int](x)
+		fn = ix.X
+		if id, ok := fn.(*Ident); ok && basicTypes[id.Name] {
+			return false
+		}
+	}
 	switch fn := fn.(type) {
 	case *Ident:
 		return basicTypes[fn.Name] || capital(fn.Name)
@@ -499,7 +519,7 @@ func (p *parser) index(x Expr) Expr {
 			} else if p.k() == Lifetime {
 				p.next()
 				lifetimes = true
-			} else if (p.k() == KwShared || p.k() == KwAtomic) && p.peek(1).Kind == KwFn {
+			} else if p.k() == KwFn || (p.k() == KwShared || p.k() == KwAtomic) && p.peek(1).Kind == KwFn {
 				ix.Args = append(ix.Args, p.typ())
 			} else {
 				ix.Args = append(ix.Args, p.expr(precLowest))
@@ -511,6 +531,8 @@ func (p *parser) index(x Expr) Expr {
 			}
 			if !p.got(Comma) || p.i == before {
 				break
+			}
+			for typeLike(x) && p.got(Comma) { // V skips them
 			}
 		}
 	})
@@ -618,6 +640,11 @@ func (p *parser) anyUnary() Expr {
 				return c
 			}
 		}
+		if k == Amp && p.k() == Amp { // V forgets the second one of `& &x`
+			if p.next(); p.namesType() {
+				p.i--
+			}
+		}
 		if k == Minus && p.k() == Number { // -1.str() is (-1).str()
 			x := p.unary()
 			return &Unary{exprNode{p.span(start)}, k, x}
@@ -675,7 +702,7 @@ func (p *parser) anyUnary() Expr {
 	case KwIf:
 		return p.ifExpr(false, p.block)
 	case KwMatch:
-		if n := p.peek(1); n.Kind == Dot && !n.NL || n.Kind == LParen && n.Pos == p.tok().End && p.peek(p.closing(1)+1).Kind != LBrace {
+		if n := p.peek(1); n.Pos == p.tok().End && (n.Kind == LBrack || n.Kind == LParen && p.peek(p.closing(1)+1).Kind != LBrace) {
 			return p.ident()
 		}
 		return p.matchExpr(false, p.block)
@@ -1087,7 +1114,13 @@ func (p *parser) lambda() Expr {
 	l := &Lambda{}
 	if p.next().Kind == Pipe {
 		for p.k() != Pipe && p.k() != EOF && !p.nl() {
-			l.Params = append(l.Params, p.binding())
+			if k := p.k(); k == Number || k == String || k == Rune { // for V it is a name
+				t := p.next()
+				at := Span{t.Pos, t.End}
+				l.Params = append(l.Params, &Binding{Span: at, Name: &Ident{exprNode{at}, "_"}})
+			} else {
+				l.Params = append(l.Params, p.binding())
+			}
 			if !p.got(Comma) {
 				break
 			}
@@ -1159,7 +1192,7 @@ func (p *parser) fnLit() Expr {
 func (p *parser) builtinExpr() *Builtin {
 	start := p.pos()
 	b := &Builtin{Kind: p.next().Kind}
-	if p.k() == LBrack {
+	if p.k() == LBrack && (b.Kind == KwSizeOf || b.Kind == KwTypeOf || b.Kind == KwIsRefType) {
 		p.next()
 		b.Args = append(b.Args, p.typ())
 		p.mark(RBrack)
@@ -1176,7 +1209,7 @@ func (p *parser) builtinExpr() *Builtin {
 				p.got(Comma)
 				b.Args = append(b.Args, p.name("the name of a field"))
 				return
-			case (b.Kind == KwSizeOf || b.Kind == KwIsRefType) && p.namesType():
+			case (b.Kind == KwSizeOf || b.Kind == KwIsRefType) && (p.namesType() || p.k() == LBrack):
 				b.Args = append(b.Args, p.typ())
 				return
 			}
@@ -1220,7 +1253,14 @@ func (p *parser) comptimeExpr() Expr {
 		return b
 	}
 	p.next()
-	c := &ComptimeCall{Name: p.name("a compile-time function")}
+	c := &ComptimeCall{}
+	if p.k() != Name && !p.k().IsKeyword() { // V goes on in the next line, and says nothing
+		c.Name = &Ident{exprNode{p.missing(p.prevEnd())}, ""}
+		p.skipLine()
+		c.Span = p.span(start)
+		return c
+	}
+	c.Name = p.ident()
 	switch id := c.Name; {
 	case id.Name == "res" && p.defers == 0:
 		p.errorAt(start, id.E, "`$res` is what the function returns, for a `defer` block")
@@ -1231,8 +1271,9 @@ func (p *parser) comptimeExpr() Expr {
 		b := p.block()
 		return &Unsafe{exprNode{p.span(start)}, b}
 	}
-	if p.k() == LParen && p.attached() {
-		p.next()
+	says := strings.HasPrefix(c.Name.Name, "compile_") // and it does not need the parentheses
+	if p.k() == LParen && p.attached() || says && !p.nl() && p.startsExpr() {
+		p.got(LParen)
 		p.within(func() {
 			for p.k() != RParen && p.k() != EOF && p.k() != RBrace {
 				before := p.i
@@ -1313,6 +1354,9 @@ func (p *parser) condition(comptime bool) Expr {
 	case t.Kind == KwIf && !p.translated:
 		p.errorAt(t.Pos, t.End, "the condition of an `if` cannot begin with another `if`")
 	}
+	if comptime {
+		return p.flags()
+	}
 	if p.k() == LBrace && !p.looksMapLit() {
 		return p.bad("a condition")
 	}
@@ -1337,6 +1381,27 @@ func (p *parser) condition(comptime bool) Expr {
 		return g
 	}
 	return p.expr(precLowest)
+}
+
+// flags parses the condition of a `$if`. For V it is only the words before the brace.
+func (p *parser) flags() Expr {
+	from, errs := p.i, len(p.errs)
+	var x Expr
+	if p.k() == LBrace {
+		return p.missingExpr()
+	} else if x = p.expr(precLowest); p.k() == LBrace && len(p.errs) == errs {
+		return x
+	}
+	for i := from; ; i++ {
+		switch t := p.toks[i]; {
+		case t.Kind == LBrace:
+			p.i, p.errs = i, p.errs[:errs]
+			return &BadExpr{exprNode{Span{p.toks[from].Pos, p.prevEnd()}}}
+		case t.Kind == EOF || t.NL && i > from:
+			p.beyond = p.beyond || p.partial && t.Kind == EOF
+			return x
+		}
+	}
 }
 
 func (p *parser) matchExpr(comptime bool, body func() *Block) *Match {
