@@ -1103,6 +1103,27 @@ fn main() {
 	a := []int{len: 2, size: 3} // ERROR an array has no `size` to give, only `len`, `cap` and `init`
 	println(a)
 }
+-- option_compared.v --
+struct Aa {
+	b ?int
+}
+
+fn f() ?int {
+	return 1
+}
+
+fn main() {
+	println(f() == 1) // ERROR `?int` cannot be compared: unwrap it first, for example with `or {}`
+	println(1 < f()) // ERROR `?int` cannot be compared: unwrap it first, for example with `or {}`
+	println(f() == none)
+	println(f() == f())
+	println(f() < f()) // ERROR `?int` cannot be compared: unwrap it first, for example with `or {}`
+	a := Aa{}
+	println(a.b == 2) // ERROR `?int` cannot be compared: unwrap it first, for example with `or {}`
+	if a.b != none {
+		println(a.b == 2)
+	}
+}
 -- conversion_count.v --
 type Any = int | string
 

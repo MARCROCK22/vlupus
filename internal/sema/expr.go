@@ -1414,6 +1414,20 @@ func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type) Type {
 		rt = r.Elem
 	}
 	if x.Op >= syntax.Eq && x.Op <= syntax.Ge {
+		_, l := lt.(*Option)
+		_, r := rt.(*Option)
+		same := l && r && (x.Op == syntax.Eq || x.Op == syntax.Ne)
+		if !same && lt != Nil && rt != Nil && len(c.tparams) == 0 {
+			for _, o := range []struct {
+				x syntax.Expr
+				t Type
+			}{{x.X, lt}, {x.Y, rt}} {
+				if opt, ok := o.t.(*Option); ok && known(opt) {
+					c.errorf(o.x, "mismatch", "`"+c.fmt(opt)+"` cannot be compared: unwrap it first, for example with `or {}`")
+					return Bool
+				}
+			}
+		}
 		if !c.comparable(lt, rt) {
 			c.errorf(x, "mismatch", "cannot compare `"+c.fmt(settle(lt))+"` with `"+c.fmt(settle(rt))+"`")
 		}
