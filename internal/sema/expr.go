@@ -370,6 +370,9 @@ func (c *checker) enumVal(x *syntax.EnumVal, want Type) Type {
 }
 
 // selector types x.name. The member is returned as well, for calls.
+// ofTypes is what V tells of a type parameter: T.name.
+var ofTypes = []string{"name", "idx", "typ", "unaliased_typ", "indirections", "payload_type", "pointee_type", "element_type", "key_type", "value_type", "return_type"}
+
 func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 	var xt Type
 	indexed := c.typeArgs != nil && c.typeArgs.X == x
@@ -377,6 +380,7 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 	c.recv = nil
 	if b, ok := x.X.(*syntax.Builtin); ok && b.Kind == syntax.KwTypeOf {
 		c.expr(b, nil)
+		c.given(x.Sel)
 		switch x.Sel.Name {
 		case "name":
 			return String, nil
@@ -431,8 +435,9 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 		if n, ok := t.T.(*Named); ok && f == absent && !c.memberElsewhere(n, name) {
 			c.errorf(x.Sel, "enum-value", "enum `"+c.fmt(t.T)+"` has no value `"+name+"`")
 		}
-		if name == "name" {
-			if _, generic := t.T.(*TypeParam); generic {
+		if _, generic := t.T.(*TypeParam); generic && slices.Contains(ofTypes, name) {
+			c.given(x.Sel)
+			if name == "name" {
 				return String, nil
 			}
 		}

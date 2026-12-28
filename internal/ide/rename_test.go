@@ -489,6 +489,12 @@ module lib
 pub fn double[H](h H) int { return h.size * 2 }
 pub fn other(s string) int { return s.size }
 `, "bytes", "main.v:2: struct Digest { bytes int }\nmain.v:3: fn main() { println(lib.double(Digest{ bytes: 1 })) }\n? lib.v:2"},
+		{"name of a type in a generic function", `
+-- main.v --
+struct User { name| string }
+fn show[T](x T) string { return T.name + typeof(x).name }
+fn main() { println(show(User{})) }
+`, "title", "main.v:1: struct User { title string }"},
 		{"field next to a method of the embedded struct", `
 -- main.v --
 interface Coded { code| () int }
