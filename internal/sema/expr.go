@@ -638,8 +638,7 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 				}
 			}
 		}
-		if o := c.otherMethod(xt, name); o != nil {
-			m := c.methodMember(o, nil)
+		if m, ok := c.otherMember(xt, name); ok {
 			c.useMember(x.Sel, &m)
 			return m.Type, &m
 		}
@@ -871,15 +870,30 @@ func (c *checker) memberElsewhere(t Type, name string) bool {
 	return c.silent() || c.anywhere(t, func(h *Package, recv string) bool { return h.declares(recv, name) })
 }
 
-// otherMethod is other for a method of t.
-func (c *checker) otherMethod(t Type, name string) (o *Object) {
-	if c.dormant {
-		c.anywhere(t, func(h *Package, recv string) bool {
-			o = h.method(recv, name)
-			return o != nil
-		})
+// otherMember is other for a method of t, or a field that t has with some flag.
+func (c *checker) otherMember(t Type, name string) (m Member, ok bool) {
+	if !c.dormant {
+		return Member{}, false
 	}
-	return o
+	c.anywhere(t, func(h *Package, recv string) bool {
+		if o := h.method(recv, name); o != nil {
+			m, ok = c.methodMember(o, nil), true
+			return true
+		}
+		for _, o := range append([]*Object{h.Lookup(recv)}, h.again...) {
+			if o == nil || o.Name != recv || o.Kind != StructObj {
+				continue
+			}
+			for _, f := range c.w.info(o).fields {
+				if f.Name == name {
+					m, ok = Member{Obj: f, Name: name, Type: f.Type}, true
+					return true
+				}
+			}
+		}
+		return false
+	})
+	return m, ok
 }
 
 // anywhere reports whether f is true for any package that can declare methods of t, with
@@ -1754,7 +1768,7 @@ func (c *checker) lambda(x *syntax.Lambda, want Type) Type {
 		var t Type
 		if w != nil && i < len(w.Params) {
 			t = w.Params[i].Type
-			if _, generic := t.(*TypeParam); generic {
+			if p, ok := t.(*TypeParam); ok && !slices.Contains(c.tparams, p.Name) {
 				t = nil
 			}
 		}

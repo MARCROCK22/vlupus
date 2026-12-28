@@ -76,6 +76,7 @@ type cast struct {
 	copied bool  // a copy has the type of the cast too, although it is late
 	opened bool  // an option that is not none
 	anew   bool  // it was assigned: what was known of its fields does not count, nor of it if t is nil
+	empty  bool  // an option that is none, until something is assigned to it
 	from   int32 // where it begins to hold
 }
 
@@ -817,6 +818,12 @@ func (c *checker) rewritten(x syntax.Expr, t Type, end int) {
 		return
 	}
 	k, ok := c.findCast(p)
+	if k.empty && t != nil && t != None && !isOption(c.option(t)) {
+		if o, _ := c.option(c.whole(x)).(*Option); o != nil {
+			c.narrow([]cast{{path: p, t: o.Elem, opened: true}}, end)
+		}
+		return
+	}
 	ends := ok && t != nil && !(k.t != nil && c.assignable(k.t, t))
 	if !ends && !c.fieldCast(p) {
 		return

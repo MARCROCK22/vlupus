@@ -240,6 +240,55 @@ fn f(s Shape, o ?int, b bool, n i32) ?int {
 	return /*: o ?int */o
 }
 `,
+	"an option that is filled": `
+struct Foo {
+	n int
+}
+
+fn f(foo ?Foo) {
+	mut x := foo
+	if x == none {
+		println(/*: mut x ?Foo */x)
+		x = Foo{}
+		println(/*: mut x Foo */x)
+	}
+	println(/*: mut x ?Foo */x)
+}
+`,
+	"a lambda in generic code": `
+fn f[T](xs []T) []string {
+	return xs.map(|x| /*: x T */x.name)
+}
+`,
+	"values of an enum that differ in @": `
+enum Word {
+	type  = 1
+	@type = 5
+	next  = int(Word.@type) + 1
+}
+
+fn main() {
+	println(Word./*: Word.next = int(Word.@type) + 1 (6) */next)
+}
+`,
+	"fields that a struct has with a flag": `
+$if big ? {
+	struct Window {
+		width int
+	}
+} $else {
+	struct Window {}
+}
+
+$if big ? {
+	fn show(w Window) {
+		x := w.width
+		println(/*: x int */x)
+	}
+}
+
+fn main() {}
+`,
 	"types that something else tells": `
 type Vec = Point[f64]
 

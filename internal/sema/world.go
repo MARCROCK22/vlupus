@@ -864,10 +864,15 @@ func (e *env) evalInt(x syntax.Expr, depth int) (int64, bool) {
 			}
 		}
 		if o := e.enumAt(x.X); o != nil { // Color.red
+			var found *Object
 			for _, f := range e.w.info(o).fields {
-				if f.Name == Plain(x.Sel.Name) {
-					return e.w.number(f, depth+7) // two enums may ask for each other
+				same := f.Node.(*syntax.EnumField).Name.Name == x.Sel.Name // it can have both type and @type
+				if same || found == nil && f.Name == Plain(x.Sel.Name) {
+					found = f
 				}
+			}
+			if found != nil {
+				return e.w.number(found, depth+7) // two enums may ask for each other
 			}
 		}
 	case *syntax.Binary:

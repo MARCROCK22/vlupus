@@ -892,6 +892,16 @@ func (c *checker) casting(cond syntax.Expr, truth bool) []cast {
 	return nil
 }
 
+// emptied is the smart cast of x in the branch for `x == none`: it has no type yet.
+func (c *checker) emptied(cond syntax.Expr) []cast {
+	if x, ok := bare(cond).(*syntax.Binary); ok && x.Op == syntax.Eq {
+		if l, ok := x.Y.(*syntax.Lit); ok && l.Kind == syntax.KwNone && path(x.X) != "" {
+			return []cast{{path: path(x.X), anew: true, empty: true}}
+		}
+	}
+	return nil
+}
+
 // narrows reports whether x is a condition that a smart cast can come from.
 func narrows(x syntax.Expr) bool {
 	switch x := x.(type) {
@@ -1002,6 +1012,7 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 			fails = false
 			c.condition(cond, "if")
 			c.narrow(c.casting(cond, true), cond.End())
+			c.narrow(c.emptied(cond), cond.End())
 			join(b.Body)
 		}
 		c.close(s)
