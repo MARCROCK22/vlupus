@@ -56,6 +56,7 @@ func (it *Item) Object() *sema.Object { return it.obj }
 type Choice struct {
 	*Item
 	Edits []Edit // changes elsewhere in the file, such as an import
+	Fits  bool   // it gives what is expected at the place
 }
 
 // Completion is the answer to what can be written at a place.
@@ -79,6 +80,7 @@ type completer struct {
 	sources    []source
 	loose      []loose
 	bare       bool
+	hope       hope
 	// dormant tells what there is for code of another platform or flag than the ones here. It is
 	// nil in any other code.
 	dormant func(*sema.Object) bool
@@ -191,6 +193,7 @@ func gather(v *view, off int) *completer {
 			break
 		}
 		c.member(from)
+		c.memberFits()
 		if len(c.path) > 1 && c.inAttribute(from) {
 			c.restrict(func(o *sema.Object) bool { return o != nil && o.HasAttr("attribute") })
 		}
@@ -411,7 +414,7 @@ func (c *completer) offer(s *shelf, rank int, keep func(*sema.Object) bool, edit
 // add offers one item, which belongs to this place.
 func (c *completer) add(it *Item, rank int, edits ...Edit) {
 	if score, ok := c.fits(it.Label, strings.ToLower(it.Label)); ok {
-		c.loose = append(c.loose, loose{Choice{it, edits}, rank, score})
+		c.loose = append(c.loose, loose{Choice{Item: it, Edits: edits}, rank, score})
 	}
 }
 
@@ -432,7 +435,7 @@ func (c *completer) unescape() {
 		x := &Item{Label: it.Label, Kind: it.Kind, Detail: it.Detail, obj: it.obj}
 		x.Insert, x.Snippet = strings.TrimPrefix(it.Insert, "@"), strings.TrimPrefix(it.Snippet, "@")
 		if score, ok := c.fits(x.Label, x.Label); ok {
-			out = append(out, loose{Choice{x, edits}, rank, score})
+			out = append(out, loose{Choice{Item: x, Edits: edits}, rank, score})
 		}
 	}
 	for _, s := range c.sources {
@@ -1166,10 +1169,11 @@ func (c *completer) literalField(start int) bool {
 			if ci == nil || ci.Call != n {
 				return false
 			}
-			t := c.in.World.OptionsOf(c.in.Pkg, ci.Fn, c.before(n.Args, start))
+			pos := c.before(n.Args, start)
+			t := c.in.World.OptionsOf(c.in.Pkg, ci.Fn, pos)
 			o := c.in.World.DeclOf(c.in.Pkg, t)
-			c.fieldNames(t, c.in.World.Fields(c.in.Pkg, t), n.Args, start, o != nil && o.Name == "struct")
-			return false
+			named := c.fieldNames(t, c.in.World.Fields(c.in.Pkg, t), n.Args, start, o != nil && o.Name == "struct")
+			return named && t != nil && !ci.Fn.Variadic && pos == len(ci.Fn.Params)-1 // there is no other argument
 		default:
 			return false
 		}
@@ -1258,7 +1262,7 @@ func (c *completer) settable(t sema.Type, fields []sema.Member, have map[string]
 			if _, ok := c.fits(m.Name, strings.ToLower(m.Name)); ok { // values take long to write
 				it := &Item{Label: m.Name, Kind: KindField, obj: m.Obj}
 				c.typed(it, m.Type)
-				c.add(it, -1, c.give(it, spelled(m), m.Type, colon)...)
+				c.add(it, toSet, c.give(it, spelled(m), m.Type, colon)...)
 			}
 		}
 		if m.Obj != nil && m.Obj.Kind.IsType() && depth < 8 { // embedded, maybe with another name
@@ -1311,8 +1315,13 @@ func (c *completer) locals(types bool) {
 				if slices.ContainsFunc(late, func(s syntax.Span) bool { return s.P <= o.Span.P && o.Span.P < s.E }) {
 					return false
 				}
-				if !types || o.Kind.IsType() || c.looping(o) {
+				if !types && c.hope.fits(c, o, t) {
+					c.local(o, t, ofLocal)
+				} else if !types || o.Kind.IsType() || c.looping(o) {
 					c.local(o, t, 0)
+				}
+				if o.Kind == sema.ParamObj && c.hope.typ != nil && !c.hope.changed {
+					c.fields(o, t)
 				}
 				return true
 			})
@@ -1387,7 +1396,11 @@ func (c *completer) general() {
 	case "in", "is", "as", "or": // it may be the beginning of a name, and then no operator
 		types = false
 	}
+	if !types {
+		c.expecting()
+	}
 	c.locals(types)
+	c.fitting()
 	for _, name := range in.TypeParamsAt(c.off) {
 		c.add(&Item{Label: name, Kind: KindType, Detail: "type parameter"}, 0)
 	}

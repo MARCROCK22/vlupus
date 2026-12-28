@@ -54,6 +54,18 @@ pub mut:
 	a int
 }
 
+pub fn Opts.new() Opts {
+	return Opts{}
+}
+
+pub fn default_opts() Opts {
+	return Opts{}
+}
+
+fn hidden_opts() Opts {
+	return Opts{}
+}
+
 pub struct Box[T] {
 	v T
 }

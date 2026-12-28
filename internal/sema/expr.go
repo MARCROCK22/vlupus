@@ -41,11 +41,25 @@ func (e *env) base(t Type) Type {
 // expr types an expression. want is the type its context expects, which gives a
 // meaning to `.name`, `[]`, `none` and lambdas; nil when there is none.
 func (c *checker) expr(x syntax.Expr, want Type) Type {
+	if c.spot > 0 && c.info != nil && nameAt(x, int(c.spot)) {
+		c.info.want = want
+	}
 	t := c.typeExpr(x, want)
 	if c.instance != nil {
 		t = subst(t, c.instance)
 	}
 	return c.record(x, t)
+}
+
+// nameAt reports whether x is a name at off, or one after a dot.
+func nameAt(x syntax.Expr, off int) bool {
+	switch x := x.(type) {
+	case *syntax.Ident:
+		return x.Pos() <= off && off <= x.End()
+	case *syntax.Selector:
+		return x.Sel.Pos() <= off && off <= x.Sel.End()
+	}
+	return false
 }
 
 func (c *checker) typeExpr(x syntax.Expr, want Type) Type {

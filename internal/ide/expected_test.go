@@ -1,0 +1,161 @@
+package ide_test
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/MARCROCK22/vlupus/internal/cache"
+	"github.com/MARCROCK22/vlupus/internal/ide"
+	"github.com/MARCROCK22/vlupus/internal/vtest"
+)
+
+// expected completes at the ¦ of main.v, which begins with head, and returns what fits there, in
+// order.
+func expected(t *testing.T, head, code, rest string) string {
+	t.Helper()
+	before, after, _ := strings.Cut(head+code, "¦")
+	dir := vtest.Write(t, "-- v.mod --\nModule {}\n-- main.v --\n"+before+after+"\n"+rest)
+	list := ide.Complete(cache.New(vtest.Config()), filepath.Join(dir, "main.v"), len(before))
+	if list == nil {
+		return "nothing"
+	}
+	var got []string
+	for i, it := range list.Items {
+		if it.Fits {
+			if got = append(got, it.Label); len(got) <= i && it.Kind != ide.KindField && list.Items[0].Kind != ide.KindField {
+				t.Errorf("%s: %s comes after what does not fit", code, it.Label)
+			}
+		}
+	}
+	return strings.Join(got, ", ")
+}
+
+// TestExpected offers what has the type that is expected at a place before anything else.
+func TestExpected(t *testing.T) {
+	const head = `module main
+
+import things
+
+type Handler = fn (mut ctx Context) !
+
+struct Context {
+	name string
+	opts things.Opts
+}
+
+struct Many {
+	opts  things.Opts
+	list  []things.Opts
+	table map[string]int
+	color things.Color
+	maybe ?things.Color
+	flag  bool
+	fixed [2]int
+	pipe  chan int
+	ref   &things.Opts = unsafe { nil }
+	hook  Handler = unsafe { nil }
+	plain fn (things.Opts, int, int) ?string = unsafe { nil }
+	shape Shape
+	either Either
+	err   IError
+	text  string
+}
+
+interface Shape {
+	area() int
+}
+
+struct Square {
+	side int
+}
+
+fn (s Square) area() int {
+	return s.side
+}
+
+type Either = Square | []int | string
+
+const usual = things.Opts{}
+
+fn build(n int) things.Opts {
+	return things.Opts{}
+}
+
+fn paint(c things.Color, o things.Opts) {}
+
+`
+	for _, c := range []struct{ code, want string }{
+		{"fn f(o things.Opts, n int) {\n\t_ := Many{opts: ¦}\n}", "things.Opts{}, o, build, usual, things.default_opts, things.Opts.new"},
+		{"fn f(c Context, n int) {\n\t_ := Many{opts: ¦}\n}", "things.Opts{}, c.opts, build, usual, things.default_opts, things.Opts.new"},
+		{"fn f(o things.Opts, n int) {\n\t_ := Many{opts: opt¦}\n}", "things.Opts{}, things.default_opts, things.Opts.new"},
+		{"fn f(o things.Opts, n int) {\n\t_ := Many{opts: things.¦}\n}", "Opts{}, default_opts"},
+		{"fn f(l []things.Opts) {\n\t_ := Many{list: ¦}\n}", "[], []things.Opts{}, l"},
+		{"fn f() {\n\t_ := Many{list: [¦]}\n}", "things.Opts{}, build, usual, things.default_opts, things.Opts.new"},
+		{"fn f() {\n\t_ := Many{table: ¦}\n}", "map[string]int{}, {}"},
+		{"fn f() {\n\t_ := Many{color: ¦}\n}", ".green, .red"},
+		{"fn f() {\n\t_ := Many{color: re¦}\n}", ".red, .green"},
+		{"fn f() {\n\t_ := Many{maybe: ¦}\n}", ".green, .red, none"},
+		{"fn f(on bool) {\n\t_ := Many{flag: ¦}\n}", "false, true, on"},
+		{"fn f() {\n\t_ := Many{fixed: ¦}\n}", "[2]int{}"},
+		{"fn f() {\n\t_ := Many{pipe: ¦}\n}", "chan int{}"},
+		{"fn f() {\n\t_ := Many{ref: ¦}\n}", "&things.Opts{}, unsafe { nil }"},
+		{"fn f(h Handler) {\n\t_ := Many{hook: ¦}\n}", "fn {}, h"},
+		{"fn f(s Square) {\n\t_ := Many{shape: ¦}\n}", "Square{}, s"},
+		{"fn f(s Square) {\n\t_ := Many{either: ¦}\n}", "Square{}, []int{}, s"},
+		{"fn f() {\n\t_ := Many{err: ¦}\n}", "error('')"},
+		{"fn f(c Context, s string, n int) {\n\t_ := Many{text: ¦}\n}", "s, c.name"},
+
+		{"fn f(o things.Opts) {\n\tpaint(¦)\n}", ".green, .red"},
+		{"fn f(o things.Opts) {\n\tpaint(.red, ¦)\n}", "things.Opts{}, o, build, usual, things.default_opts, things.Opts.new"},
+		{"fn f(o things.Opts) {\n\tpaint(.red, mut ¦)\n}", "o"},
+		{"fn f(o things.Opts, mut m Many) {\n\tm.color = ¦\n}", ".green, .red"},
+		{"fn f(o things.Opts, mut m Many) {\n\tmut p := o\n\tp = ¦\n}", "things.Opts{}, o, m.opts, build, usual, things.default_opts, things.Opts.new"},
+		{"fn f(o things.Opts, mut l []things.Opts) {\n\tl << ¦\n}", "things.Opts{}, o, build, usual, things.default_opts, things.Opts.new"},
+		{"fn f(o things.Color, c chan things.Color) {\n\tc <- ¦\n}", ".green, .red, o"},
+		{"fn f(a things.Color, b things.Color) {\n\tif a == ¦ {}\n}", ".green, .red, b"},
+		{"fn f(a things.Color) things.Color {\n\treturn ¦\n}", ".green, .red, a"},
+		{"fn f(a things.Color) !things.Color {\n\treturn ¦\n}", ".green, .red, a"},
+		{"fn f(on bool, n int) {\n\tif ¦ {}\n}", "on"},
+		{"fn f(on bool, n int) {\n\tif n == 1 && !¦ {}\n}", "on"},
+		{"fn f(a map[string]things.Color) {\n\t_ := a['a'] or { ¦ }\n}", ".green, .red"},
+		{"fn f() {\n\tn := 1\n\t¦\n}", ""},
+		{"fn f() {\n\tn := ¦\n}", ""},
+		{"fn f(o things.Opts) {\n\t_ := Many{opts: ¦{}}\n}", "o, build, usual, things.default_opts, things.Opts.new"},
+	} {
+		if got := expected(t, head, c.code, things); got != c.want {
+			t.Errorf("%s\noffers %s\nwant   %s", c.code, got, c.want)
+		}
+	}
+}
+
+// TestExpectedText writes a function that is expected with names for what it takes.
+func TestExpectedText(t *testing.T) {
+	for typ, want := range map[string]string{
+		"fn ()":                                "fn () { $1 }$0",
+		"fn (mut ctx Context) !":               "fn (mut ctx Context) ! { $1 }$0",
+		"fn (Context, int, int, string) ?":     "fn (ctx Context, n int, n2 int, s string) ? { $1 }$0",
+		"fn (HTTPRequest, things.Opts) string": "fn (http_request HTTPRequest, opts things.Opts) string { return ${1:''} }$0",
+		"fn () (int, ?bool)":                   "fn () (int, ?bool) { return ${1:0}, ${2:none} }$0",
+		"fn () !things.Opts":                   "fn () !things.Opts { return ${1:things.Opts{\\}} }$0",
+	} {
+		archive := "-- v.mod --\nModule {}\n-- main.v --\nmodule main\n\nimport things\n\nstruct Context {}\n\nstruct HTTPRequest {}\n\nstruct S {\n\tx " + typ + " = unsafe { nil }\n}\n\nfn f() {\n\t_ := S{x: ¦}\n}\n" + things
+		if got, _, _ := accept(t, archive, "fn {}"); got != want {
+			t.Errorf("for %s it writes %q, want %q", typ, got, want)
+		}
+	}
+}
+
+// TestOnlyFields offers nothing else where only another field can come.
+func TestOnlyFields(t *testing.T) {
+	const head = "struct Opts {\n\tone int\n\ttwo int\n}\n\nfn f(n int, o Opts) {}\n\nfn g(o Opts, n int) {}\n\nfn main() {\n\tn := 1\n\t"
+	for _, c := range []offers{
+		{"f(1, one: 1, ¦)", "two", "n one println"},
+		{"f(1, ¦)", "one, two, n", ""},
+		{"g(one: 1, ¦)", "two, n", "one"},
+		{"f(1,\n\t\tone: 1\n\t\t¦\n\t)", "two", "n one println"},
+	} {
+		c.code += "\n}"
+		c.check(t, "main.v", head)
+	}
+}

@@ -197,6 +197,7 @@ type checker struct {
 	// only, if it is not zero, is the place that matters. What cannot change the
 	// meaning of what is written there is left out.
 	only int32
+	spot int32 // the place of a name to know what is expected of, or zero
 }
 
 // condition is a variable that holds what x tells.

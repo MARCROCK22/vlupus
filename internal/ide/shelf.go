@@ -370,6 +370,9 @@ type tray struct {
 
 var seed = maphash.MakeSeed()
 
+// fits reports whether what has a rank gives what is expected at the place.
+func fits(rank int) bool { return toWrite <= rank && rank <= oneOfMany }
+
 // take adds items to the answer, each of them once. It is false when they do not fit.
 func (t *tray) take(hits []hit) bool {
 next:
@@ -377,8 +380,9 @@ next:
 		var it Choice
 		if h.from == nil {
 			it = t.loose[h.i].Choice
+			it.Fits = fits(t.loose[h.i].rank)
 		} else {
-			it = Choice{h.from.item(h.i), h.from.edits}
+			it = Choice{h.from.item(h.i), h.from.edits, fits(h.from.rank)}
 		}
 		at := uint8(maphash.String(seed, h.name))
 		for ; t.slots[at] != 0; at++ {

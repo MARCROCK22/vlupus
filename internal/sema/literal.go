@@ -74,3 +74,89 @@ func isShared(f *syntax.Field) bool {
 	t, ok := f.Type.(*syntax.PrefixType)
 	return ok && t.Op == syntax.KwShared
 }
+
+// Fits reports whether a value of type from can surely be given where one of type to is expected,
+// as it is. Of a number it asks for the same type, although V converts some.
+func (w *World) Fits(pkg *Package, to, from Type) bool {
+	if r, ok := to.(*Result); ok {
+		to = r.Elem
+	}
+	from = settle(from)
+	if to == nil || from == nil || from == Void {
+		return false
+	}
+	tu, fu := w.Under(pkg, to), w.Under(pkg, from)
+	if opt, ok := tu.(*Option); ok {
+		return same(tu, fu) || w.Fits(pkg, opt.Elem, from)
+	}
+	if same(tu, fu) {
+		return true
+	}
+	if p, ok := fu.(*Pointer); ok && tu != Voidptr && same(tu, w.Under(pkg, p.Elem)) { // V reads it by itself
+		return true
+	}
+	n, ok := tu.(*Named)
+	if !ok || !known(n) || !known(from) {
+		return false
+	}
+	o := w.decl(pkg, n)
+	if o == nil {
+		return false
+	}
+	c := (&env{w: w, pkg: pkg, unit: o.Unit}).quiet()
+	switch o.Kind {
+	case InterfaceObj:
+		_, isType := deref(fu).(*Named)
+		return isType && !c.isIError(to) && c.implements(n, o, from)
+	case SumObj:
+		return c.sumHolds(n, from)
+	}
+	return false
+}
+
+// same is identical for types of which nothing is left open.
+func same(a, b Type) bool {
+	if a == nil || b == nil || !identical(a, b) {
+		return false
+	}
+	if x, ok := a.(*Named); ok {
+		if y, ok := b.(*Named); !ok || x.Name != y.Name { // identical takes a struct without a name for any other
+			return false
+		}
+	}
+	if known(a) && known(b) {
+		return true
+	}
+	ka, okA := KeyOf(a)
+	kb, okB := KeyOf(b)
+	return okA && okB && ka == kb
+}
+
+// NameOf returns the name at the end of a type, which is how whoever declares something with it
+// writes it: Foo for []&mod.Foo. It is "" when the type has no name.
+func NameOf(t Type) string {
+	for {
+		switch x := t.(type) {
+		case *Named:
+			return x.Name
+		case *Basic:
+			return x.Name
+		case *Pointer:
+			t = x.Elem
+		case *Option:
+			t = x.Elem
+		case *Result:
+			t = x.Elem
+		case *Array:
+			t = x.Elem
+		case *Fixed:
+			t = x.Elem
+		case *Map:
+			t = x.Val
+		case *Chan:
+			t = x.Elem
+		default:
+			return ""
+		}
+	}
+}
