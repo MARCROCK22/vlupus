@@ -27,11 +27,12 @@ import (
 // checks the programs with all the new names at once, in rename_v.go.
 func init() {
 	tracks["rename"] = func(c *corpus, r *report) error {
+		c.share()
 		debug.SetGCPercent(300) // most of what there is stays
 		debug.SetMemoryLimit(10 << 30)
 		ide.Many = len(c.all) // everything is asked about many times
 		j := &renames{c: c, r: r, s: cache.New(project.Detect(c.root)), roots: []string{c.root},
-			all: map[spot]*symbol{}, files: c.all, numbers: map[string]spot{}, own: map[string]bool{}, began: time.Now()}
+			all: map[spot]*symbol{}, files: c.all, numbers: map[string]spot{}, own: map[string]bool{}, with: map[string]*symbol{}, began: time.Now()}
 		for i, f := range c.all {
 			j.numbers[f] = spot(i)
 		}
@@ -96,6 +97,7 @@ type renames struct {
 	all     map[spot]*symbol
 	files   []string // by number: those of the corpus and then the templates
 	numbers map[string]spot
+	with    map[string]*symbol // one for each name that others have to go with
 
 	began time.Time
 }
@@ -253,6 +255,10 @@ func (j *renames) file(path string) {
 		j.r.skip("files that are in no module", 1)
 		return
 	}
+	if strings.Contains(j.c.rel(path), "/.") {
+		j.r.skip("files in hidden folders, where the server does not look for references", 1, j.c.rel(path))
+		return
+	}
 	asked := map[*symbol]bool{}
 	for u := range in.All() {
 		x := j.declared(u.Obj)
@@ -260,6 +266,10 @@ func (j *renames) file(path string) {
 			continue
 		}
 		at := j.spot(path, u.Span.Pos())
+		if j.use(x.at) == nil {
+			j.r.skip("uses of what is declared in code for another platform", 1, j.place(at)+" "+x.obj.Name)
+			continue
+		}
 		if x.refs.has(at) {
 			j.r.ok("uses that are references of their declaration", 1)
 		} else {

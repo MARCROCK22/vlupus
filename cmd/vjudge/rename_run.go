@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/MARCROCK22/vlupus/internal/sema"
 	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
@@ -19,8 +20,8 @@ var (
 	// the new names, and take long.
 	starts = regexp.MustCompile(`@VEXE|\bos\.(execute|exec|system|new_process|execvp|execute_opt|execute_or_\w+)\(|\bcmdexec\.`)
 	result = regexp.MustCompile(`(?m)^\s*(OK|SKIP|FAIL)\b.*?(\S+\.v)\s*$`)
-	// compared finds what the sides of an assert were.
-	compared = regexp.MustCompile("(?s)(?:Left|Right) value \\(len: \\d+\\):\\s*`(.*?)`\\s*(?:\n|$)")
+	// spoken finds the words of a text, apart from the letters of an escape as in \n.
+	spoken = regexp.MustCompile(`\\.|\w+`)
 )
 
 // run has V run the tests that it accepts with the new names. They have to pass if they do
@@ -83,7 +84,7 @@ func (t *trial) run(trees []*tree) error {
 		}
 	}
 	close(work)
-	t.until = time.Now().Add(4 * time.Minute)
+	t.until = time.Now().Add(patience)
 	return each(func(w *tree) error {
 		for rel := range work {
 			if err := w.examine(rel); err != nil {
@@ -118,21 +119,18 @@ func (t *tree) tested(root string, tests []string) (ended map[string]string, out
 	return ended, out
 }
 
-// examine finds out why a test fails with the new names. It may compare a text that has one
-// of them, as when a struct is printed, and passes once that name is the old one. Or it may
-// have the old name in a text, as when it reads JSON, and passes with the new one there too.
+// examine finds out why a test fails with the new names. It may have an old name in a text,
+// as the JSON that it reads or how it expects a struct to be printed. It passes when all
+// that has that name gets the same new one, and the texts too.
 func (t *tree) examine(rel string) (err error) {
 	p := program{t.flags(rel), []string{rel}}
 	_, _, files := t.check(t.dir, p)
 	defer func() {
-		t.texts = nil
+		t.same, t.texts = nil, nil
 		if e := t.set(files, t.sound); err == nil {
 			err = e
 		}
 	}()
-	t.texts = map[string][]change{}
-	told, written := map[*symbol]bool{}, map[*symbol]bool{}
-	on := func(ch change) bool { return t.sound(ch) && !told[ch.x] }
 	out := ""
 	try := func(on func(change) bool) bool {
 		if err == nil {
@@ -142,37 +140,47 @@ func (t *tree) examine(rel string) (err error) {
 		ended, out = t.tested(t.dir, p.of)
 		return ended[rel] == "OK"
 	}
+	if try(t.sound) {
+		t.r.ok("tests that pass with the new names, at the second time", 1)
+		return err
+	}
+	for _, in := range [][]string{p.of, files} {
+		for _, sure := range []bool{true, false} {
+			if t.rewrite(rel, files, in, sure); try(t.sound) {
+				t.r.ok("tests that pass with the new names in the texts too", 1)
+				return err
+			}
+		}
+	}
+	left := map[*symbol]part{}
+	on := func(ch change) bool {
+		l := left[t.first(ch.x)]
+		return t.sound(ch) && (l == none || l == doubts && !ch.doubt)
+	}
 	for err == nil && time.Now().Before(t.until) {
-		if try(on) {
-			t.r.ok("tests that pass but for the texts with names that they have", 1)
-			return err
-		}
-		more := false
-		for _, m := range compared.FindAllStringSubmatch(out, -1) {
-			for _, name := range newOnes.FindAllString(m[1], -1) {
-				if x := t.named[name]; x != nil && !told[x] {
-					told[x], more = true, true
-				}
-			}
-		}
-		if more {
-			continue
-		}
 		said := failure(out)
-		if x := t.search(files, on, try); x != nil {
-			if texts := t.inTexts(rel, x); len(texts) > 0 && !written[x] {
-				written[x] = true
-				t.texts[rel] = append(t.texts[rel], texts...)
-				if try(func(ch change) bool { return ch.x == x && t.sound(ch) }) {
-					continue
-				}
-				t.texts[rel] = t.texts[rel][:len(t.texts[rel])-len(texts)]
-			}
-			t.r.bad("test that a new name for a "+kinds[x.obj.Kind]+" breaks", rel+":1:1", "`%s` of %s, now %s: %s", x.obj.Name, t.place(x.at), x.name, said)
-			told[x] = true
+		x := t.search(files, on, try)
+		switch {
+		case x == nil:
+			t.r.bad("test that fails with no name to blame", rel+":1:1", "%s", said)
+			return err
+		case left[x] == none && len(x.doubts) > 0:
+			left[x] = doubts
+		default:
+			left[x] = all
+			t.r.bad("test that a new name for a "+kinds[x.obj.Kind]+" breaks", rel+":1:1", "`%s` of %s, now %s: %s", x.obj.Name, t.place(x.at), t.new(x), said)
+		}
+		if !try(on) {
 			continue
 		}
-		t.r.bad("test that fails with no name to blame", rel+":1:1", "%s", said)
+		t.r.ok("tests that pass without some of the new names", 1)
+		t.mu.Lock()
+		for x, l := range left {
+			if l == doubts {
+				t.broken = append(t.broken, broken{x, doubts})
+			}
+		}
+		t.mu.Unlock()
 		return err
 	}
 	if err == nil {
@@ -181,26 +189,71 @@ func (t *tree) examine(rel string) (err error) {
 	return err
 }
 
-// inTexts returns the places where the texts of a file have the old name of a symbol.
-func (t *trial) inTexts(rel string, x *symbol) (out []change) {
+// first returns the symbol that others change with, for they share a name with a text.
+func (t *tree) first(x *symbol) *symbol {
+	if y := t.same[x.obj.Name]; y != nil && len(x.name) > 1 {
+		return y
+	}
+	return x
+}
+
+// new returns the name that a symbol gets.
+func (t *tree) new(x *symbol) string { return t.first(x).name }
+
+// rewrite looks for the names that a test has in its texts, for all that has one of them to
+// get the same new one, also in the texts of some files. A name is surely one where the
+// text looks like JSON or like a value that V prints.
+func (t *tree) rewrite(rel string, files, in []string, sure bool) {
+	old := map[string]*symbol{}
+	for _, f := range files {
+		for _, ch := range t.changes[f] {
+			switch ch.x.obj.Kind {
+			case sema.VarObj, sema.ParamObj, sema.LabelObj, sema.ModuleObj, sema.TypeParamObj:
+			default:
+				if old[ch.x.obj.Name] == nil && t.sound(ch) {
+					old[ch.x.obj.Name] = ch.x
+				}
+			}
+		}
+	}
+	t.same, t.texts = map[string]*symbol{}, map[string][]change{}
+	t.said(rel, sure, func(at int, word string) {
+		if old[word] != nil {
+			t.same[word] = old[word]
+		}
+	})
+	for _, f := range in {
+		t.said(f, sure, func(at int, word string) {
+			if x := t.same[word]; x != nil {
+				t.texts[f] = append(t.texts[f], change{int32(at), int32(at + len(word)), x, false})
+			}
+		})
+	}
+}
+
+// said calls f with the words in the texts of a file.
+func (t *trial) said(rel string, sure bool, f func(at int, word string)) {
 	path := filepath.Join(t.c.root, rel)
 	in, src := t.s.Check(path), t.s.File(path).Text()
-	word := regexp.MustCompile(`\b` + regexp.QuoteMeta(x.obj.Name) + `\b`)
+	if in == nil {
+		return
+	}
 	for _, d := range in.Unit.File.Decls {
 		syntax.Walk(d, func(n syntax.Node) bool {
 			text, ok := n.(*syntax.StringLit)
 			if !ok {
 				return true
 			}
-			for _, at := range word.FindAllStringIndex(src[text.Pos():text.End()], -1) {
-				if p := text.Pos() + at[0]; in.UseAt(p) == nil {
-					out = append(out, change{int32(p), int32(p + len(x.obj.Name)), x, false})
+			for _, m := range spoken.FindAllStringIndex(src[text.Pos():text.End()], -1) {
+				at, end := text.Pos()+m[0], text.Pos()+m[1]
+				before, after := strings.TrimRight(src[:at], ` \`), strings.TrimLeft(src[end:], ` \`)
+				if src[at] != '\\' && in.UseAt(at) == nil && (!sure || strings.ContainsRune(`:.'"`, rune(before[len(before)-1])) || strings.ContainsRune(`:'"{`, rune(after[0]))) {
+					f(at, src[at:end])
 				}
 			}
 			return false
 		})
 	}
-	return out
 }
 
 // failure returns what a test says when it fails.

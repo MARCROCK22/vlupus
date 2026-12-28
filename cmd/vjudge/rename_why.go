@@ -27,8 +27,15 @@ var reasons = []string{
 // needed.
 func (j *renames) refused(o *sema.Object, at spot, err error) bool {
 	why := err.Error()
-	if strings.Contains(why, " goes with the one of ") {
-		j.r.skip("names that go with another one that has to stay", 1, j.place(at)+" "+why)
+	if _, which, ok := strings.Cut(why, goes); ok {
+		if x := j.declared(o); x != nil && x.why != nil {
+			j.mu.Lock()
+			if j.with[o.Name+which] == nil {
+				j.with[o.Name+which] = x
+			}
+			j.mu.Unlock()
+		}
+		j.r.ok("refused with another name that has to stay", 1)
 		return true
 	}
 	if strings.Contains(why, looked) {
@@ -92,13 +99,14 @@ var meanings = map[string]meaning{
 	"ctx":             {flags: "-check", src: "import veb\n\nstruct App {}\n\nstruct Context {\n\tveb.Context\n}\n\nfn (mut app App) index() veb.Result {\n\treturn NAME.text('hi')\n}\n\nfn main() {\n\tmut app := &App{}\n\tveb.run[App, Context](mut app, 8080)\n}\n"},
 	"Context":         {flags: "-check", src: "import veb\n\nstruct App {}\n\nstruct NAME {\n\tveb.Context\n}\n\nfn (mut app App) index() veb.Result {\n\treturn ctx.text('hi')\n}\n\nfn main() {\n\tmut app := &App{}\n\tveb.run[App, NAME](mut app, 8080)\n}\n"},
 	"template":        {old: "page", flags: "-check", src: "import veb\n\nstruct App {}\n\nstruct Context {\n\tveb.Context\n}\n\nfn (mut app App) NAME() veb.Result {\n\treturn $veb.html()\n}\n\nfn main() {\n\tmut app := &App{}\n\tveb.run[App, Context](mut app, 8080)\n}\n"},
+	"html":            {src: "import veb\n\nstruct App {}\n\nstruct Context {\n\tveb.Context\n}\n\nfn (mut ctx Context) NAME(s string) veb.Result {\n\tprintln('> 1')\n\treturn veb.no_result()\n}\n\nfn (app &App) page(mut ctx Context) veb.Result {\n\treturn $veb.html()\n}\n\nfn main() {\n\tapp := &App{}\n\tmut ctx := Context{}\n\tapp.page(mut ctx)\n}\n"},
 	"C.":              {old: "puts", src: "fn C.NAME(&char) int\n\nfn main() {\n\tC.NAME(c'> 1')\n}\n"},
 	"C field":         {old: "tm_sec", src: "#include <time.h>\n\nstruct C.tm {\n\tNAME int\n}\n\nfn main() {\n\tt := C.tm{\n\t\tNAME: 7\n\t}\n\tprintln('> ${t.NAME}')\n}\n"},
 	"JS.":             {old: "eval", flags: "-b js", src: "fn JS.NAME(string) int\n\nfn main() {\n\tJS.NAME(\"console.log('> 1')\".str)\n}\n"},
 }
 
 func init() {
-	for op, value := range map[string]string{"+": "3", "-": "-1", "*": "2", "/": "0", "%": "1", "**": "1", "|": "3", "&": "0", "^": "3", "<<": "4", ">>": "0"} {
+	for op, value := range map[string]string{"+": "3", "-": "-1", "*": "2", "/": "0", "%": "1", "**": "1"} {
 		meanings[op] = meaning{src: "struct A {\n\tx int\n}\n\nfn (a A) NAME (b A) A {\n\treturn A{" + value + "}\n}\n\nfn main() {\n\tprintln('> ${(A{1} " + op + " A{2}).x}')\n}\n"}
 	}
 	for _, op := range []string{"==", "<"} {

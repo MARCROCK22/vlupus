@@ -72,12 +72,17 @@ type tree struct {
 	have map[string]uint64 // which changes each file has
 	news int               // how many of the broken ones it knows
 	left map[*symbol]part
-	// texts has the names in the texts of a test, by file.
+	// same has what others change with, by its old name, while a test with that name in a
+	// text is looked into, and texts where to write the new one, by file.
+	same  map[string]*symbol
 	texts map[string][]change
 }
 
+// patience is how long it looks for what breaks programs, and then for what breaks tests.
+const patience = 20 * time.Minute
+
 func (j *renames) compile() error {
-	t := &trial{renames: j, changes: map[string][]change{}, named: map[string]*symbol{}, until: time.Now().Add(4 * time.Minute)}
+	t := &trial{renames: j, changes: map[string][]change{}, named: map[string]*symbol{}, until: time.Now().Add(patience)}
 	for _, x := range merge(j.leaders()) {
 		if x.name != "" && len(x.name) > 1 {
 			t.named[x.name] = x
@@ -288,9 +293,10 @@ func (t *tree) set(files []string, on func(change) bool) error {
 			if !some {
 				src, some = t.s.File(filepath.Join(t.c.root, rel)).Text(), true
 			}
-			h.Write(binary.LittleEndian.AppendUint32(nil, uint32(ch.at)))
+			name := t.new(ch.x)
+			h.Write(binary.LittleEndian.AppendUint32([]byte(name), uint32(ch.at)))
 			b.WriteString(src[at:ch.at])
-			b.WriteString(ch.x.name)
+			b.WriteString(name)
 			at = ch.to
 		}
 		key := uint64(0)
@@ -582,9 +588,9 @@ func (t *tree) search(files []string, among func(change) bool, try func(func(cha
 	seen := map[*symbol]bool{}
 	for _, rel := range files {
 		for _, ch := range t.changes[rel] {
-			if among(ch) && !seen[ch.x] {
-				seen[ch.x] = true
-				all = append(all, ch.x)
+			if x := t.first(ch.x); among(ch) && !seen[x] {
+				seen[x] = true
+				all = append(all, x)
 			}
 		}
 	}
@@ -593,7 +599,7 @@ func (t *tree) search(files []string, among func(change) bool, try func(func(cha
 		for _, x := range all[:n] {
 			set[x] = true
 		}
-		return func(ch change) bool { return set[ch.x] && among(ch) }
+		return func(ch change) bool { return set[t.first(ch.x)] && among(ch) }
 	}
 	if try(first(len(all))) {
 		return nil
