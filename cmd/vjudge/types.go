@@ -171,7 +171,7 @@ func (t *typesOf) compare(a answer, u *sema.Use, h *ide.Info, kind, ours, v stri
 			t.r.skip("a function that V calls by the name of the type that is expected", 1)
 			return
 		}
-		kind, ours = "function as a value", a.name+" "+ownNames.ReplaceAllString(ours, "fn (")
+		kind, ours = "function as a value", a.name+" "+sema.Format(t.in.World.TypeOf(u.Obj), nil)
 	}
 	if kind == "type" && !strings.HasPrefix(v, "type ") && strings.HasPrefix(v, a.name+" ") {
 		// V tells about the field that embeds the type, or of what a cast gives.
@@ -185,6 +185,9 @@ func (t *typesOf) compare(a answer, u *sema.Use, h *ide.Info, kind, ours, v stri
 		}
 	}
 	o, w := t.sameWords(ours, from...), t.sameWords(v, from...)
+	if kind == "variable" && t.lent(u.Obj) { // V tells it with & or without
+		o, w = value(o), value(w)
+	}
 	if o == w {
 		t.r.ok(kind, 1)
 		return
@@ -203,12 +206,37 @@ func (t *typesOf) compare(a answer, u *sema.Use, h *ide.Info, kind, ours, v stri
 	case t.generic(a.off, o):
 		t.r.skip("in generic code V tells the type of one of its uses", 1)
 	default:
-		t.bad(a, kind+": "+shape(a.name, o)+" for "+shape(a.name, w), h, v)
+		t.r.bad(kind+": "+shape(a.name, o)+" for "+shape(a.name, w), place(t.c, t.path, t.f.Lines(), a.off), "%.300s, V says %.300s", o, w)
 	}
 }
 
+// lent tells if o is what a parameter or a loop with `mut` gives: a reference to something
+// that is in another place.
+func (t *typesOf) lent(o *sema.Object) bool {
+	if o.Kind == sema.ParamObj || o.Unit == nil {
+		return o.Mut && o.Kind == sema.ParamObj
+	}
+	path := o.Unit.File.PathTo(int(o.Span.P))
+	for i, n := range path {
+		if b, ok := n.(*syntax.Binding); ok && b.Mut && i > 0 {
+			_, loop := path[i-1].(*syntax.ForIn)
+			return loop
+		}
+	}
+	return false
+}
+
+// value removes the reference from a variable and its type.
+func value(text string) string {
+	name, typ, _ := strings.Cut(text, " ")
+	typ = strings.TrimPrefix(typ, "&")
+	if elem, ok := strings.CutPrefix(typ, "?&"); ok {
+		typ = "?" + elem
+	}
+	return name + " " + typ
+}
+
 var (
-	ownNames  = regexp.MustCompile(`^fn \w+(?:\[[^\]]*\])? ?\(`)
 	variant   = regexp.MustCompile(`(?:\w+\.)*\w+@variant@(\w+)`)
 	payload   = regexp.MustCompile(`\([^)]*\)|\[[^\]]*\]`)
 	loose     = regexp.MustCompile(`(^|[^\w])\[([^\[\]]*[^\d\[\]][^\[\]]*)\]|\bunknown\b|\b[A-Z]\b`)
@@ -554,7 +582,9 @@ var (
 	oldPointer = regexp.MustCompile(`\b(byteptr|charptr)\b`)
 	mutable    = regexp.MustCompile(`([(,] ?)mut (\??)&?`)
 	anonymous  = regexp.MustCompile(`(?:\w+\.)?AnonStruct__\w+`)
-	variadic   = regexp.MustCompile(`^(\w+ )\.\.\.`)
+	// V writes `m shared T` in one place and `shared m T` in others.
+	sharedParam = regexp.MustCompile(`\b(\w+) shared `)
+	variadic    = regexp.MustCompile(`^(\w+ )\.\.\.`)
 )
 
 // sameWords removes what V writes in one way and vlupus in another. V only writes the
@@ -566,7 +596,8 @@ func (t *typesOf) sameWords(text string, modules ...string) string {
 	for _, m := range append(modules, "main", t.in.Pkg.Name) {
 		text = regexp.MustCompile(`(^|[^\w.])`+regexp.QuoteMeta(m)+`\.`).ReplaceAllString(text, "$1")
 	}
-	text = strings.NewReplacer("!void", "!", "?void", "?").Replace(text)
+	text = strings.NewReplacer("!void", "!", "?void", "?", "...void", "...", "&?&", "&?").Replace(text)
+	text = sharedParam.ReplaceAllString(text, "shared $1 ")
 	text = oldPointer.ReplaceAllStringFunc(text, func(s string) string {
 		return map[string]string{"byteptr": "&u8", "charptr": "&char"}[s]
 	})
