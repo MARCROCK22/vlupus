@@ -96,7 +96,7 @@ func (f *File) Outline() *Outline {
 		b := outliners.Get().(*outliner)
 		defer outliners.Put(b)
 		o := b.outline(f.src, u)
-		f.decls = &Outline{Module: o.Module, Imports: slices.Clone(o.Imports), names: string(b.names), decls: slices.Clone(o.decls)}
+		f.decls = &Outline{Module: o.Module, Imports: used(f.src, o.Imports), names: string(b.names), decls: slices.Clone(o.decls)}
 	})
 	return f.decls
 }
