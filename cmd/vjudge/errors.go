@@ -179,7 +179,10 @@ func agree(c *corpus, r *report, s *cache.Snapshot, path string, d sema.Diag, v 
 		r.ok("reports that V agrees with, "+how, 1)
 		return true
 	}
-	if d.Code == "syntax" && first != nil && first.Line < line {
+	if elsewhere.MatchString(f.Text()) {
+		r.skip("reports about files with a `#line`, for which V says other places", 1)
+		return false
+	} else if d.Code == "syntax" && first != nil && first.Line < line {
 		r.skip("errors of syntax after the one where V stops", 1)
 		return false
 	} else if from := start(f, d.Span.Pos()); slices.ContainsFunc(v.list, func(x said) bool {

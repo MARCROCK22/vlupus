@@ -4,7 +4,7 @@ symbols-colors 4
 symbols-uses 4
 names 4
 tokens 2
-errors 2
+errors 4
 errors-edited 16
-errors-mutants 4
+errors-mutants 48
 types 6

@@ -337,11 +337,15 @@ func (m *clone) compare(t *trial, turn int) []mutant {
 
 func (m *clone) miss(t *trial, x *mutant, v *said) {
 	where := ""
+	if src := t.s.File(m.path).Text(); strings.Contains(v.Message+src[x.stmt.P:x.stmt.E], "C.") {
+		where = " next to a name of C, which vlupus takes as it comes"
+	}
 	syntax.Walk(m.fn, func(n syntax.Node) bool {
 		if n, ok := n.(*syntax.If); ok && n.Comptime && n.P <= x.where.P && x.where.E <= n.E {
 			where = " inside of an `$if`, which vlupus may not know if it is built"
+			return false
 		}
-		return where == ""
+		return true
 	})
 	t.miss(x.kind+where+": "+general(v.Message), place(t.corpus, m.path, t.s.File(m.path).Lines(), x.where.Pos()), "%s", v.Message)
 }
