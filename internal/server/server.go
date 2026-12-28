@@ -509,6 +509,9 @@ func (s *Server) diagnoseOnce() {
 		if !current {
 			return
 		}
+		if _, known := s.published[f.Path]; !known {
+			s.wg.Go(func() { s.guard("loading what "+f.Path+" needs", func() { snap.Warm(f.Path) }) })
+		}
 		var diags []sema.Diag
 		if s.guard("diagnostics of "+f.Path, func() { diags = ide.Diagnostics(snap, f.Path) }) && library(snap.Config, roots, f.Path) {
 			diags = slices.DeleteFunc(diags, func(d sema.Diag) bool { return d.Code != "syntax" })

@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"unsafe"
 
 	"github.com/MARCROCK22/vlupus/internal/project"
 	"github.com/MARCROCK22/vlupus/internal/sema"
@@ -507,7 +508,7 @@ func (s *Snapshot) File(path string) *File {
 		return f
 	}
 	if b, err := os.ReadFile(path); err == nil {
-		f = &File{Path: path, Src: string(b)}
+		f = &File{Path: path, Src: unsafe.String(unsafe.SliceData(b), len(b))} // nobody else has b
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

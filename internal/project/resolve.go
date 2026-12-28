@@ -19,6 +19,8 @@ type FS interface {
 	List(dir string) []string
 	// Dirs returns the names of the directories in a directory, without links.
 	Dirs(dir string) []string
+	// Module returns what Clause says of a file, "" when it is missing.
+	Module(path string) string
 }
 
 // Config is what an installation of V contributes to module lookup.
@@ -367,12 +369,42 @@ func (r *Resolver) probe(base, mod string) string {
 	return ""
 }
 
-var moduleClause = regexp.MustCompile(`(?m)^\s*module\s+([A-Za-z_]\w*)`)
+// Clause returns the name in the module clause of a source, "" if it has none. It is on
+// the first line that begins like one.
+func Clause(src string) string {
+	const word = "module"
+	for at := 0; ; at += len(word) {
+		i := strings.Index(src[at:], word)
+		if i < 0 {
+			return ""
+		}
+		at += i
+		if before := strings.TrimRight(src[:at], " \t\r\f"); before != "" && before[len(before)-1] != '\n' {
+			continue
+		}
+		rest := src[at+len(word):]
+		name := strings.TrimLeft(rest, " \t\r\f\n")
+		if len(name) == len(rest) || name == "" || name[0] >= '0' && name[0] <= '9' {
+			continue
+		}
+		end := 0
+		for end < len(name) && isWord(name[end]) {
+			end++
+		}
+		if end > 0 {
+			return name[:end]
+		}
+	}
+}
+
+func isWord(c byte) bool {
+	return c == '_' || c >= '0' && c <= '9' || c|0x20 >= 'a' && c|0x20 <= 'z'
+}
 
 // SameModule reports whether a change to the text of a file leaves the imports that
 // find its directory as they were.
 func SameModule(path, old, src string) bool {
-	return moduleClause.FindString(old) == moduleClause.FindString(src) && filepath.Base(path) != "alias.v"
+	return Clause(old) == Clause(src) && filepath.Base(path) != "alias.v"
 }
 
 // onlyPrograms reports whether a directory holds no library.
@@ -384,16 +416,15 @@ func (r *Resolver) onlyPrograms(dir string) bool {
 	if home != dir {
 		dirs = []string{dir}
 	}
-	for _, dir := range dirs {
-		for _, n := range r.Target.Sources(r.FS.List(dir)) {
-			if src, ok := r.FS.ReadFile(filepath.Join(dir, n)); ok {
-				if m := moduleClause.FindStringSubmatch(src); m != nil && m[1] != "main" {
-					return false
-				}
-			}
-		}
-	}
-	return true
+	return !slices.ContainsFunc(dirs, r.library)
+}
+
+// library reports whether a file of a directory belongs to a module that is not main.
+func (r *Resolver) library(dir string) bool {
+	return slices.ContainsFunc(r.Target.Sources(r.FS.List(dir)), func(n string) bool {
+		name := r.FS.Module(filepath.Join(dir, n))
+		return name != "" && name != "main"
+	})
 }
 
 // hasSources reports whether a directory holds a module, in its own files or in
