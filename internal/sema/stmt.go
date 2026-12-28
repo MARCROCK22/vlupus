@@ -241,7 +241,7 @@ func (c *checker) exprStmt(x syntax.Expr) {
 
 // dropped warns of an error that is ignored where no value is needed.
 func (c *checker) dropped(x syntax.Expr, r *Result) {
-	if _, ok := x.(*syntax.Call); ok {
+	if call, ok := x.(*syntax.Call); ok && !c.waits(call) {
 		c.unhandledAs(Warning, x, r)
 	}
 }
