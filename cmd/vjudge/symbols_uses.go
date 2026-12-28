@@ -80,15 +80,6 @@ type uses struct {
 	s     *session
 	snap  *cache.Snapshot
 	kinds map[string]map[int]string // what each file declares, by where it is
-	apart string                    // the flags that V had for the file and vlupus does not know of
-}
-
-func (j *uses) bad(group, where, format string, args ...any) {
-	if j.apart != "" {
-		j.r.skip("not the same, but V was asked with other flags: "+j.apart, 1)
-	} else {
-		j.r.bad(group, where, format, args...)
-	}
 }
 
 // declares is what names of the same thing have in common.

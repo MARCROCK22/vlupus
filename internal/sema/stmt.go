@@ -906,7 +906,7 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 			}
 			was, old := typed, result
 			c.asleep(body)
-			if usual := branchTruth(x, i, c.w.Target.Usual()); live == project.No || usual == project.No || result == nil { // the others tell
+			if live == project.No || result == nil || branchTruth(x, i, c.w.Target.Usual()) == project.No { // the others tell
 				typed, result = was, old
 			}
 			continue

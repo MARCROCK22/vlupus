@@ -793,7 +793,7 @@ func (p *parser) sqlWord(s *Sql) bool {
 		switch next := p.text(p.tok()); next {
 		case "count", "sum", "avg", "min", "max":
 			s.Verb = next
-			if p.peek(1).Kind == LParen && p.peek(3).Kind == RParen {
+			if p.peek(1).Kind == LParen && p.peek(2).Kind == Name {
 				s.Column = p.text(p.peek(2))
 			}
 		}

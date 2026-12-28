@@ -148,18 +148,19 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		switch x.Name.Name {
 		case "d": // $d('name', value) has the type of the value
 			return settle(last)
+		case "zero", "new": // $zero(Type)
+			v, ok := last.(*typeValue)
+			if !ok || v.T == nil {
+				return nil
+			}
+			if x.Name.Name == "new" {
+				return &Pointer{v.T}
+			}
+			return v.T
 		case "res": // what the function returns, in a defer
 			if c.fn != nil {
 				return result(c.fn.ret, x.Args)
 			}
-		case "zero", "new":
-			if t, ok := last.(*typeValue); ok {
-				last = t.T
-			}
-			if last != nil && x.Name.Name == "new" {
-				return &Pointer{last}
-			}
-			return last
 		case "tmpl", "html", "veb", "vweb": // the template sees everything in scope
 			for s := c.scope; s != nil; s = s.Parent {
 				for _, o := range s.Vars {
@@ -226,11 +227,12 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 			}
 			return &Result{&Array{rows}}
 		case "sum", "avg", "min", "max":
-			m, f := c.member(rows, x.Column)
-			if f != present || m.Type == nil {
-				return nil
+			if m, f := c.member(rows, Plain(x.Column)); f == present {
+				if t := c.aggregate(x.Verb, m.Type); t != nil {
+					return &Result{&Option{t}}
+				}
 			}
-			return &Result{&Option{c.aggregate(x.Verb, m.Type)}}
+			return nil
 		}
 		return &Result{Int}
 	case *syntax.Range:
@@ -257,17 +259,20 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 	return nil
 }
 
-// aggregate is the type of what SQL computes over a column of type t.
+// aggregate is the type that SQL gives for the sum, min or max of a column of type t: V only
+// has these.
 func (c *checker) aggregate(verb string, t Type) Type {
-	t = c.under(t)
 	if o, ok := t.(*Option); ok {
-		t = c.under(o.Elem)
+		t = o.Elem
 	}
+	t = c.under(t)
 	n, _ := t.(*Named)
 	switch {
+	case t == nil:
+		return nil
 	case verb == "avg" || isFloat(t):
 		return F64
-	case t == String, n != nil && n.Mod == "time" && n.Name == "Time":
+	case t == String || n != nil && n.Name == "Time" && n.Mod == "time":
 		return t
 	}
 	return Int
@@ -627,13 +632,13 @@ func (c *checker) uncast(x *syntax.Selector, name string, call bool) (Type, *Mem
 	}
 	var all []*Object
 	var t Type
+	var m Member
+	f := unsure
 	for i, of := range list {
-		m, f := c.find(of, name, call)
-		if f != present {
+		if m, f = c.find(of, name, call); f != present {
 			m, f = whole, has
 		}
-		if f != present || m.Obj == nil {
-			all = nil
+		if f != present {
 			break
 		}
 		if i == 0 {
@@ -641,15 +646,18 @@ func (c *checker) uncast(x *syntax.Selector, name string, call bool) (Type, *Mem
 		} else if t != nil && (m.Type == nil || !identical(t, m.Type)) {
 			t = nil
 		}
-		if !slices.Contains(all, m.Obj) {
+		if m.Obj != nil && !slices.Contains(all, m.Obj) { // or else of the compiler
 			all = append(all, m.Obj)
 		}
 	}
-	if len(all) == 1 {
-		c.useAs(x.Sel, all[0], t)
+	if f == present && len(all) < 2 {
+		if m.Type = t; len(all) == 1 {
+			m.Obj = all[0]
+		}
+		c.useMember(x.Sel, &m)
 		return t, nil
 	}
-	if len(all) > 1 {
+	if f == present {
 		if c.info != nil {
 			c.info.shared = append(c.info.shared, shared{x.Sel.Span, all})
 		}
@@ -1168,7 +1176,7 @@ func (c *checker) structLit(x *syntax.StructLit, want Type) Type {
 		if n, ok := c.under(inner).(*Named); ok && n.Name == inlineStruct {
 			t = n
 		} else if n == nil {
-			return c.unnamed(x)
+			return c.inlineOf(x)
 		}
 	} else if x.Type != nil {
 		if typ := path(x.Type); strings.HasPrefix(typ, "C.") {
@@ -1194,8 +1202,8 @@ func (c *checker) structLit(x *syntax.StructLit, want Type) Type {
 	return c.fieldValues(x, t)
 }
 
-// unnamed declares the type of struct { a: 1 } where no other is expected.
-func (c *checker) unnamed(x *syntax.StructLit) Type {
+// inlineOf returns the type that `struct { a: 1 }` has by itself.
+func (c *checker) inlineOf(x *syntax.StructLit) Type {
 	types, all := make([]Type, len(x.Fields)), true
 	for i, f := range x.Fields {
 		types[i] = settle(c.value(f.X, nil))
@@ -1204,23 +1212,22 @@ func (c *checker) unnamed(x *syntax.StructLit) Type {
 	if !all { // some come from another value
 		return nil
 	}
-	found, ok := c.w.inlines.Load(x)
+	o, ok := c.w.inlines.Load(x)
 	if !ok {
-		o := &Object{Kind: StructObj, Name: inlineStruct, Pkg: c.pkg, Unit: c.unit, Span: syntax.Span{P: x.P, E: x.P}, Node: x}
-		o.near = append(slices.Clip(c.near), o)
+		n := &Object{Kind: StructObj, Name: inlineStruct, Pkg: c.pkg, Unit: c.unit, Span: syntax.Span{P: x.P, E: x.P + int32(len(inlineStruct))}, Node: x}
+		n.near = append(slices.Clip(c.near), n)
 		in := &typeInfo{}
 		for i, f := range x.Fields {
 			in.fields = append(in.fields, &Object{Kind: FieldObj, Name: Plain(f.Name.Name), Pkg: c.pkg, Unit: c.unit,
-				Span: f.Name.Span, Node: f, Owner: o, Pub: true, Mut: true, Type: types[i]})
+				Span: f.Name.Span, Node: f, Owner: n, Pub: true, Mut: true, Type: types[i]})
 		}
-		c.w.infos.Store(o, in)
-		found, _ = c.w.inlines.LoadOrStore(x, o)
+		c.w.infos.Store(n, in)
+		o, _ = c.w.inlines.LoadOrStore(x, n)
 	}
-	o := found.(*Object)
-	for i, f := range c.w.info(o).fields {
-		c.def(x.Fields[i].Name, f, types[i])
+	for i, f := range c.w.info(o.(*Object)).fields {
+		c.def(x.Fields[i].Name, f, f.Type)
 	}
-	return named(o, nil)
+	return named(o.(*Object), nil)
 }
 
 // fieldValues checks what a literal of type t gives. It returns that type, with the
@@ -1244,13 +1251,12 @@ func (c *checker) fieldValues(x *syntax.StructLit, t Type) Type {
 		for _, f := range x.Fields {
 			var ft Type
 			if f.Name != nil {
-				var m Member
-				if f.Name.Name == "len" || f.Name.Name == "cap" {
-					ft = Int
-					m, _ = c.builtinField("array", f.Name.Name)
-				}
+				m, _ := c.builtinField("array", f.Name.Name)
 				c.useMember(f.Name, &m)
-				if f.Name.Name == "init" {
+				switch f.Name.Name {
+				case "len", "cap":
+					ft = Int
+				case "init":
 					s := c.open(f)
 					c.magic("index", Int, f.Name)
 					c.magic("it", Int, f.Name)
@@ -1481,7 +1487,7 @@ func (c *checker) mapLit(x *syntax.MapLit, want Type) Type {
 	for i := range x.Keys {
 		kt := c.value(x.Keys[i], key)
 		vt := c.value(x.Vals[i], val)
-		if m != nil {
+		if m != nil && known(m) { // or else what is wanted depends on it
 			c.assign(x.Keys[i], key, kt, "key")
 			c.assign(x.Vals[i], val, vt, "value")
 			continue
@@ -1490,7 +1496,7 @@ func (c *checker) mapLit(x *syntax.MapLit, want Type) Type {
 			key, val = settle(kt), settle(vt)
 		}
 	}
-	if m != nil {
+	if m != nil && (known(m) || len(x.Keys) == 0) {
 		return m
 	}
 	if len(x.Keys) == 0 {

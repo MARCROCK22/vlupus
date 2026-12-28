@@ -381,12 +381,20 @@ fn show(any Any) {
 	}
 }
 
-// TestCapturedError checks that the copy of err that a closure has is highlighted with it.
-func TestCapturedError(t *testing.T) {
-	src := "fn f() ! {\n}\n\nfn main() {\n\tf() or {\n\t\tshow := fn [err] () string {\n\t\t\treturn err.msg()\n\t\t}\n\t\tprintln(err)\n\t}\n}\n"
-	path := filepath.Join(vtest.Write(t, "-- main.v --\n"+src), "main.v")
-	if n := len(Highlight(cache.New(vtest.Config()), path, strings.Index(src, "err.msg"))); n != 3 {
-		t.Errorf("%d places for err, not 3", n)
+// TestHighlights counts the places that are highlighted with the one at the mark: a closure
+// has a copy of err, and a branch for several types uses what each of them has.
+func TestHighlights(t *testing.T) {
+	const types = "struct A {\n\tname string\n}\n\nstruct B {\n\tname string\n}\n\ntype Any = A | B | int\n\n"
+	for _, src := range []string{
+		"fn f() ! {\n}\n\nfn main() {\n\tf() or {\n\t\tshow := fn [err] () string {\n\t\t\treturn ^err.msg()\n\t\t}\n\t\tprintln(err)\n\t}\n}\n",
+		types + "fn f(x Any) {\n\tmatch x {\n\t\tA, B { println(x.^name) }\n\t\telse {}\n\t}\n}\n",
+		types + "fn f(x Any, a A) {\n\tprintln(a.^name)\n\tmatch x {\n\t\tA, B { println(x.name) }\n\t\telse {}\n\t}\n}\n",
+	} {
+		before, after, _ := strings.Cut(src, "^")
+		path := filepath.Join(vtest.Write(t, "-- main.v --\n"+before+after), "main.v")
+		if n := len(Highlight(cache.New(vtest.Config()), path, len(before))); n != 3 {
+			t.Errorf("%d places, not 3, in\n%s", n, src)
+		}
 	}
 }
 
@@ -511,6 +519,34 @@ fn result() int {
 		a := $res() // int
 	}
 	return 1
+}
+
+fn shared_value(any Any, ready chan int) {
+	match any {
+		int, string {
+			a := any // Any
+		}
+	}
+	b := $zero(Point) // Point
+	c := $new(Point) // &Point
+	d := []typeof(b){} // []Point
+	e := first_of({'a': 'b'}) // string
+	f := select { // bool
+		_ := <-ready {
+		}
+	}
+	db := 1 // int
+	g := sql db { // ?f64
+		select max(price) from Row
+	}!
+}
+
+struct Row {
+	price f32
+}
+
+fn first_of[T](m map[string]T) T {
+	return m['a']
 }
 
 fn generic[T](s string, t T) {

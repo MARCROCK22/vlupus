@@ -50,6 +50,15 @@ type judge struct {
 	c     *corpus
 	r     *report
 	files map[string]*listed
+	apart string // the flags that V had for the file and vlupus does not know of
+}
+
+func (j *judge) bad(group, where, format string, args ...any) {
+	if j.apart != "" {
+		j.r.skip("not the same, but V was asked with other flags: "+j.apart, 1)
+	} else {
+		j.r.bad(group, where, format, args...)
+	}
 }
 
 func (j *judge) at(f *listed, p lsp.Position) string {
