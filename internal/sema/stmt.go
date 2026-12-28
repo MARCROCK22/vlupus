@@ -770,7 +770,7 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 			return
 		}
 		t, ends := c.blockValue(b, c.wanted(b, want, result))
-		if ends {
+		if ends || x.Comptime && t == nil { // the files for a flag may be the ones that tell
 			return
 		}
 		if !typed {
