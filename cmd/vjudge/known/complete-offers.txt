@@ -1,0 +1,10 @@
+^V does not know [^\t]*\t[^\t]*\timport [\w.]+( as _)?: module `\w+` has been deprecated since 	V knows the module, and refuses it from the day of its deprecated_after on: vlupus does not tell what is deprecated
+^V does not know [^\t]*\tvlib/builtin/[^\t]*\t.*\b(key|value)_alignment\b.* `DenseArray`	builtin has map_d_v3_backend.v for V, and with it these fields: asked for the folder as if it was a program, V reads map.v
+^V does not know [^\t]*\tvlib/v/tests/comptime/config_module_fields/generichelper/generichelper\.v:	it calls `real` the module config of its folder, and V looks for the names in vlib/config
+^V does not know after a dot\t[^\t]*\t\w+\.type_(idx|name)\(\): unknown method or field: `\w+@variant@	V does not give a named variant what any value of a sum type has
+^V does not know [^\t]*\tvlib/simd/simd_test\.native\.v:[^\t]*\t.* is private$	it is a test for the native backend: V, which was asked for the one of C, does not let it see what tests do
+^V does not know after a dot\tvlib/json2/encode_key_tracking_test\.v:[^\t]*\t_ = value\.name: type `json2\.KeyOuter` has no field	the field is of KeyOuter itself, and V says that it is of the two structs that KeyOuter embeds
+^V does not know a name\tvlib/strconv/format_thousands\.v:[^\t]*\t_ = sizeof\(T\): unknown type `T`	T has a constraint, [T Numeric], and there V does not take it as a type after sizeof
+^V does not know after a dot\tvlib/net/http/transport_h3_d_http3\.v:[^\t]*\t[^\t]*ctr_drbg\.str\(\): cannot stringify private type `C\.mbedtls_ctr_drbg_context` outside module `ecdsa`	net.mbedtls declares the struct too, as public, and that is the one that the field has
+^V does not know after a dot\t[^\t]*\t_ = default_logger\.(n|output_file_name): type `[\w.]+` has no field	it is a constant of the module, and V looks for its fields in the global of an imported module that has the same name
+^V does not know after a dot\t[^\t]*\tdefault_logger\.type_(idx|name)\(\): unknown method or field: `Log\.	the global of the module log is an interface, which has them, and V takes it for the struct that is in it

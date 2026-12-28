@@ -159,7 +159,7 @@ func (o *offers) program(p bundle, root string) {
 		}
 		write := func(w *written, f func(*asker)) {
 			w.files[path] = string(src)
-			f(&asker{w: w, path: path, s: s, file: in.Unit.File})
+			f(&asker{w: w, path: path, s: s, file: in.Unit.File, flags: strings.Fields(p.flags)})
 		}
 		write(uses, (*asker).places)
 		if i == 0 && o.c.hash(path)/o.c.parts/programsOf%importsOf == 0 {
@@ -179,11 +179,13 @@ func (o *offers) program(p bundle, root string) {
 
 // asker chooses the lines of a file.
 type asker struct {
-	w    *written
-	path string
-	s    *cache.Snapshot
-	file *syntax.File
-	at   int
+	w     *written
+	path  string
+	s     *cache.Snapshot
+	file  *syntax.File
+	flags []string
+	at    int
+	maybe bool // what is asked about is of something that V may not have
 }
 
 // ask completes at the ¦ of code that is written at the place.
@@ -219,14 +221,51 @@ func (f *asker) all(code string) (out []ide.Choice) {
 // use adds a line for something that is offered.
 func (f *asker) use(what, form, name, wrap string, it ide.Choice) {
 	seen := form + "\n" + name
-	if what == afterDot || what == aVariable || what == aSymbol { // it is another one elsewhere
+	if what == afterDot || what == aVariable { // it is another one elsewhere
 		seen += strconv.Itoa(f.at)
 	}
 	if f.first(seen) {
 		p := f.probe(what, form, name, wrap)
-		p.none, p.maybe = f.nothing(form, name, wrap), it.Object() != nil && it.Object().Unsure
+		p.none, p.maybe = f.nothing(form, name, wrap), f.maybe || f.doubtful(it.Object())
 		f.w.probes = append(f.w.probes, p)
 	}
+}
+
+// doubtful reports whether V may be right in not having o, for it builds the program with other
+// flags than the server, which does not know them.
+func (f *asker) doubtful(o *sema.Object) bool {
+	if o == nil || o.Unsure || o.Unit == nil || o.Pkg == nil {
+		return o != nil && o.Unsure
+	}
+	in := f.s.Check(f.path)
+	if o.Kind == sema.GlobalObj && slices.ContainsFunc(in.Unit.Imports, func(im sema.Import) bool {
+		return in.World.Resolve(in.Unit, im.Path) == o.Pkg.Key && f.conditional(im.Decl)
+	}) {
+		return true
+	}
+	v, given, has := project.Target{OS: "linux", Arch: "amd64"}, map[string]bool{"v3_backend": true}, "boehm"
+	for i, flag := range f.flags[:max(len(f.flags)-1, 0)] {
+		switch next := f.flags[i+1]; flag {
+		case "-os":
+			v.OS, has = next, "none"
+		case "-arch":
+			v.Arch, has = next, "none"
+		case "-d":
+			given[next] = true
+		}
+	}
+	if i := slices.Index(f.flags, "-gc"); i >= 0 && has != "none" {
+		has = f.flags[i+1]
+	} else if strings.HasPrefix(f.w.o.c.rel(f.path), "cmd/v/") { // V itself has no collector
+		has = "none"
+	}
+	given[has] = true
+	if strings.HasPrefix(has, "boehm") {
+		given["gcboehm"], given["gcboehm_full"], given["gcboehm_opt"] = true, true, true
+	}
+	name := filepath.Base(o.Unit.Path)
+	flag, absent := project.Define(name)
+	return flag != "" && given[flag] == absent || !v.Fits(name) && in.World.Target.Fits(name)
 }
 
 func (f *asker) probe(what, form, name, wrap string) *probe {
@@ -316,7 +355,10 @@ func (f *asker) places() {
 		} else if list := f.ask("¦"); list != nil {
 			items = list.Items
 		}
-		type value struct{ name, typ string }
+		type value struct {
+			name, typ string
+			maybe     bool
+		}
 		var values []value
 		for _, it := range items {
 			if len(it.Edits) > 0 {
@@ -329,7 +371,7 @@ func (f *asker) places() {
 			f.member(what, "", it)
 			switch it.Kind {
 			case ide.KindVariable, ide.KindConstant:
-				values = append(values, value{inserted(it), it.Detail})
+				values = append(values, value{inserted(it), it.Detail, f.doubtful(it.Object())})
 			case ide.KindModule:
 				if name := inserted(it); i == 0 && name != "C" && name != "JS" && f.first("in module "+name) {
 					if slices.ContainsFunc(f.s.Check(f.path).Unit.Imports, func(im sema.Import) bool { return im.Name == name && f.conditional(im.Decl) }) {
@@ -339,9 +381,9 @@ func (f *asker) places() {
 					}
 				}
 			case ide.KindStruct:
-				f.literal(inserted(it))
+				f.literal(inserted(it), it.Object())
 			case ide.KindEnum:
-				f.enum(inserted(it))
+				f.enum(inserted(it), it.Object())
 			}
 		}
 		// The members of the values, and then those of their fields.
@@ -352,12 +394,14 @@ func (f *asker) places() {
 				continue
 			}
 			receivers++
+			f.maybe = x.maybe
 			for _, it := range f.all("_ = " + x.name + ".¦") {
 				f.member(afterDot, x.name+".", it)
 				if it.Kind == ide.KindField && strings.Count(x.name, ".") < 3 {
-					values = append(values, value{x.name + "." + inserted(it), it.Detail})
+					values = append(values, value{x.name + "." + inserted(it), it.Detail, x.maybe || f.doubtful(it.Object())})
 				}
 			}
+			f.maybe = false
 		}
 		if i == 0 {
 			for _, it := range f.all("mut vjudge := []¦{}") {
@@ -401,18 +445,20 @@ func (f *asker) module(name string) {
 		f.member("of a module", name+".", it)
 		switch it.Kind {
 		case ide.KindStruct:
-			f.literal(name + "." + inserted(it))
+			f.literal(name+"."+inserted(it), it.Object())
 		case ide.KindEnum:
-			f.enum(name + "." + inserted(it))
+			f.enum(name+"."+inserted(it), it.Object())
 		}
 	}
 }
 
-// literal uses the fields of a struct.
-func (f *asker) literal(name string) {
+// literal uses the fields of the struct o.
+func (f *asker) literal(name string, o *sema.Object) {
 	if !f.first("literal " + name) {
 		return
 	}
+	defer func(was bool) { f.maybe = was }(f.maybe)
+	f.maybe = f.maybe || f.doubtful(o)
 	if name == "map" { // map{} is an old way of writing a map
 		f.w.o.r.skip("the fields of map", 1)
 		return
@@ -424,11 +470,13 @@ func (f *asker) literal(name string) {
 	}
 }
 
-// enum uses the values of an enum, with its name and without.
-func (f *asker) enum(name string) {
+// enum uses the values of the enum o, with its name and without.
+func (f *asker) enum(name string, o *sema.Object) {
 	if !f.first("enum " + name) {
 		return
 	}
+	defer func(was bool) { f.maybe = was }(f.maybe)
+	f.maybe = f.maybe || f.doubtful(o)
 	value := ""
 	for _, it := range f.all("_ = " + name + ".¦") {
 		f.member("of an enum", name+".", it)
@@ -667,7 +715,8 @@ func (w *written) ask(p bundle, root string, probes []*probe) bool {
 			}
 		}()
 	}
-	args := append([]string{"-check", "-json-errors"}, strings.Fields(p.flags)...)
+	flags := slices.DeleteFunc(strings.Fields(p.flags), func(s string) bool { return s == "-W" }) // an import without a use is no error
+	args := append([]string{"-check", "-json-errors"}, flags...)
 	for _, in := range p.input {
 		args = append(args, copied(in))
 	}

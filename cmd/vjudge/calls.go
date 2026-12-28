@@ -71,6 +71,9 @@ next:
 		if ok {
 			input = filepath.Join(c.root, filepath.FromSlash(built.path))
 		}
+		if input == path && p != nil && u.Module == "main" && !cache.IsSource(p.Key) {
+			input = p.Key // a file next to it only writes `fn main` in a text
+		}
 		if input != path {
 			i, ok := at[input+" "+built.flags]
 			if !ok {

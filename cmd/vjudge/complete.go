@@ -962,8 +962,9 @@ func (t *typist) compare(n usedName, u *sema.Use, found []*ide.Item, stage, what
 	if stage != "all of the name" || u.Obj.Unit == nil || k.item == ide.KindVariable || k.item == ide.KindModule || k.detail == "type parameter" {
 		return
 	}
-	doc := docAbove(u.Obj)
-	if !slices.ContainsFunc(found, func(it *ide.Item) bool { return doc == "" || strings.Join(strings.Fields(it.Doc()), " ") == doc }) {
+	plain := func(doc string) string { return strings.Join(strings.Fields(fence.ReplaceAllString(doc, " ")), " ") }
+	doc := plain(docAbove(u.Obj))
+	if !slices.ContainsFunc(found, func(it *ide.Item) bool { return doc == "" || plain(it.Doc()) == doc }) {
 		t.r.bad("documentation: "+what, where, "it is %q, not %q", found[i].Doc(), doc)
 		return
 	}
@@ -982,6 +983,9 @@ func says(detail, want string) bool {
 	}
 	return regexp.MustCompile("^" + parameter.ReplaceAllString(regexp.QuoteMeta(want), ".+") + "$").MatchString(detail)
 }
+
+// fence is what vlupus writes around an example, and some comments too.
+var fence = regexp.MustCompile("```(v\\b)?")
 
 // docAbove reads the lines of comments above a declaration, without the breaks.
 func docAbove(o *sema.Object) string {
