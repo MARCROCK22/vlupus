@@ -438,10 +438,10 @@ func (c *checker) copied(x syntax.Expr, t Type) Type {
 	if c.casts == 0 {
 		return t
 	}
-	k, ok := c.findCast(path(x))
-	if ok && t == nil && k.t == nil { // one of several types: it is what it was
-		return c.whole(x)
+	if t == nil {
+		t = c.several(x)
 	}
+	k, ok := c.findCast(path(x))
 	if _, isName := x.(*syntax.Ident); !ok || !isName || k.copied {
 		return t
 	}
@@ -450,6 +450,18 @@ func (c *checker) copied(x syntax.Expr, t Type) Type {
 		return whole
 	}
 	return t
+}
+
+// several returns the type that x was declared with if what is known of it is that it is one
+// of several types, and nil if it is something else.
+func (c *checker) several(x syntax.Expr) Type {
+	if c.casts == 0 {
+		return nil
+	}
+	if k, ok := c.findCast(path(x)); !ok || k.t != nil {
+		return nil
+	}
+	return c.whole(x)
 }
 
 // bare is x without the parentheses around it.

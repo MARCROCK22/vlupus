@@ -21,6 +21,11 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		if elem, ok := takesElements(sel, x, c.base(recv)); ok {
 			return c.arrayCall(x, sel, ft, m, elem, want)
 		}
+		if list, ok := sel.X.(*syntax.ArrayLit); ok && sel.Sel.Name == "to_fixed_size" {
+			if elem := elemOf(c.under(recv)); elem != nil {
+				return &Fixed{elem, int64(len(list.Elems))}
+			}
+		}
 		if c.overUnknown(sel, x, recv) {
 			return nil
 		}
@@ -88,10 +93,14 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 			c.errorf(x.Fn, "not-callable", "`"+c.fmt(settle(ft))+"` is not a function")
 		}
 	}
+	var last Type
 	for _, a := range x.Args {
 		c.mute++
-		c.expr(a.X, nil)
+		last = c.expr(a.X, nil)
 		c.mute--
+	}
+	if id, ok := x.Fn.(*syntax.Ident); ok && id.Name == "__addr" && known(last) {
+		return &Pointer{settle(last)}
 	}
 	return nil
 }

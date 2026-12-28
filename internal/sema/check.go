@@ -1144,6 +1144,9 @@ func (c *checker) blockValue(b *syntax.Block, want Type) (t Type, ends bool) {
 		switch st := st.(type) {
 		case *syntax.ExprStmt:
 			t = c.exprValued(st.X, want)
+			if t == nil && want == nil {
+				t = c.several(st.X)
+			}
 			if call, ok := st.X.(*syntax.Call); ok && c.ends == call || c.terminatesExpr(st.X) {
 				return nil, true
 			}

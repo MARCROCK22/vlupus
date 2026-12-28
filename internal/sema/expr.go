@@ -1862,6 +1862,12 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 		if _, ok := t.(*moduleRef); ok || t == nil {
 			return nil
 		}
+		switch t := t.(type) { // it can be missing, and not the reference to it
+		case *Option:
+			return &Option{&Pointer{t.Elem}}
+		case *Result:
+			return &Result{&Pointer{t.Elem}}
+		}
 		return &Pointer{settle(t)}
 	case syntax.Star:
 		t := c.value(x.X, nil)

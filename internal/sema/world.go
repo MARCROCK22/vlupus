@@ -298,6 +298,9 @@ func (e *env) typ(x syntax.Expr) Type {
 		case syntax.Amp, syntax.Star, syntax.KwMut:
 			return &Pointer{t}
 		case syntax.Question:
+			if e.optional(t) {
+				return t
+			}
 			return &Option{t}
 		case syntax.Not:
 			return &Result{t}
@@ -745,6 +748,37 @@ func (e *env) numberType(x syntax.Expr) Type {
 	return nil
 }
 
+// optional reports whether t is an alias of an option, which `?` does not change. It does not
+// ask for what the alias is, since that may be what is being read.
+func (e *env) optional(t Type) bool {
+	by := *e
+	by.c = nil
+	for range 20 {
+		n, ok := t.(*Named)
+		if !ok {
+			return false
+		}
+		o := e.w.decl(by.pkg, n)
+		if o == nil || o.Kind != AliasObj {
+			return false
+		}
+		d, ok := o.Node.(*syntax.TypeDecl)
+		if !ok || len(d.Variants) != 1 {
+			return false
+		}
+		switch x := d.Variants[0].(type) {
+		case *syntax.PrefixType:
+			return x.Op == syntax.Question
+		case *syntax.Ident, *syntax.Selector:
+			by = *e.w.envOf(o)
+			t = by.typ(x)
+		default:
+			return false
+		}
+	}
+	return false
+}
+
 // macro returns the type that V gives to names of C that nothing declares: that of an
 // integer, but for some that it knows.
 func (e *env) macro(x syntax.Expr) Type {
@@ -899,6 +933,18 @@ func (e *env) evalInt(x syntax.Expr, depth int) (int64, bool) {
 			return -v, ok
 		case syntax.Tilde:
 			return ^v, ok
+		}
+	case *syntax.If:
+		for i, b := range x.Branches {
+			truth := branchTruth(x, i, e.w.Target)
+			if !x.Comptime || truth == project.Maybe {
+				break
+			}
+			if truth == project.Yes && b.Body != nil && len(b.Body.Stmts) == 1 {
+				if s, ok := b.Body.Stmts[0].(*syntax.ExprStmt); ok {
+					return e.evalInt(s.X, depth+1)
+				}
+			}
 		}
 	case *syntax.ComptimeCall: // $d('jobs', 4) is 4 unless a flag says something else
 		if x.Name.Name == "d" && len(x.Args) == 2 {

@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
 	"github.com/MARCROCK22/vlupus/internal/ide"
@@ -23,6 +24,7 @@ import (
 // types compares what a hover says about each name with what V says.
 func init() {
 	tracks["types"] = func(c *corpus, r *report) error {
+		start := time.Now()
 		mine := map[string]bool{}
 		for _, p := range c.files {
 			mine[c.rel(p)] = true
@@ -34,6 +36,12 @@ func init() {
 		flags, err := flagsOf()
 		if err != nil {
 			return err
+		}
+		for path := range mine {
+			if strings.Contains(flags[path], "-ownership") {
+				go withOwnership(c.root) // it takes a while
+				break
+			}
 		}
 		uses, err := usesOf(mine)
 		if err != nil {
@@ -67,6 +75,8 @@ func init() {
 			o.docs()
 			o.judge(all[c.rel(path)])
 		})
+		fmt.Printf("## %d names to ask V about after %s\n", len(asked), time.Since(start).Round(time.Second))
+		defer func() { fmt.Printf("## all in %s\n", time.Since(start).Round(time.Second)) }()
 		return askAll(c, asked)
 	}
 }
@@ -422,6 +432,13 @@ func (t *typesOf) compare(a answer, u *sema.Use, h *ide.Info, kind, ours, v stri
 		}
 	}
 	o, w := t.sameWords(ours, from...), t.sameWords(v, from...)
+	alias := func(named bool) bool { // of a type of function, which V writes as what it is
+		f := t.in.World.Under(t.in.Pkg, u.Type)
+		if !named {
+			f = withoutNames(f)
+		}
+		return w == t.sameWords(a.name+" "+sema.Format(f, nil), from...)
+	}
 	var obj *sema.Object // nil for @VEXE and C.EOF
 	if u != nil {
 		obj = u.Obj
@@ -435,7 +452,7 @@ func (t *typesOf) compare(a answer, u *sema.Use, h *ide.Info, kind, ours, v stri
 	switch {
 	case o == w,
 		kind == "function" && w == t.sameWords(t.signature(u.Obj, u.Type), from...), // with what the type parameters are there
-		u != nil && strings.HasPrefix(w, a.name+" fn (") && w == t.sameWords(a.name+" "+sema.Format(t.in.World.Under(t.in.Pkg, u.Type), nil), from...):
+		u != nil && strings.HasPrefix(w, a.name+" fn (") && (alias(true) || alias(false)):
 		return verdict{state: right, what: kind}
 	}
 	if kind == "function as a value" && strings.Contains(w, "voidptr") {
