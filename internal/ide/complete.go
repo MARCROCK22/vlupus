@@ -945,18 +945,6 @@ func (c *completer) moduleNamed(name string) {
 	}
 }
 
-// own reports whether the file is part of m. A program or a test next to it may not be.
-func (c *completer) own(m project.Module) bool {
-	p := c.in.Pkg
-	return m.Dir == p.Dir && (p.Key == p.Dir || p.Base != nil)
-}
-
-// out reports whether the file cannot import m.
-func (c *completer) out(m project.Module) bool {
-	r := &project.Resolver{Config: c.s.Config, FS: c.s}
-	return c.own(m) || r.Hidden(filepath.Dir(c.file.Path), m)
-}
-
 // imports completes the path of an import.
 func (c *completer) imports(typed string) {
 	parent := ""
@@ -1232,6 +1220,15 @@ func (c *completer) atEntry(start int) bool {
 	return nl || i > 0 && (c.src[i-1] == '{' || c.src[i-1] == ',' || c.src[i-1] == '(')
 }
 
+// colon reports whether the name at the place has a colon after it already.
+func (c *completer) colon() bool {
+	i := c.off
+	for i < len(c.src) && isWord(c.src[i]) {
+		i++
+	}
+	return i < len(c.src) && c.src[i] == ':'
+}
+
 // fieldNames offers the fields of t that are not given yet, and also the private ones where
 // V does not mind: if all is true, or in an unsafe block. It reports whether some are given.
 func (c *completer) fieldNames(t sema.Type, fields []sema.Member, given []*syntax.Arg, start int, all bool) (named bool) {
@@ -1251,26 +1248,38 @@ func (c *completer) fieldNames(t sema.Type, fields []sema.Member, given []*synta
 // settable offers the fields of t that a literal can set, but for those in have. Those of an
 // embedded struct are among them.
 func (c *completer) settable(t sema.Type, fields []sema.Member, have map[string]bool, all bool, depth int) {
+	colon := c.colon()
 	for _, m := range fields {
 		if have[m.Name] {
 			continue
 		}
 		if m.Obj == nil || all || c.in.Unit.Sees(c.in.World, c.in.Pkg, t, m.Obj) {
 			have[m.Name] = true
-			it := &Item{Label: m.Name, Kind: KindField, obj: m.Obj}
-			c.typed(it, m.Type)
-			if m.Obj != nil && m.Obj.Name == m.Name && m.Obj.Spelled() != m.Name {
-				it.Insert = m.Obj.Spelled()
+			if _, ok := c.fits(m.Name, strings.ToLower(m.Name)); ok { // values take long to write
+				it := &Item{Label: m.Name, Kind: KindField, obj: m.Obj}
+				c.typed(it, m.Type)
+				c.add(it, -1, c.give(it, spelled(m), m.Type, colon)...)
 			}
-			if c.off == len(c.src) || c.src[c.off] != ':' {
-				it.Insert = cmp.Or(it.Insert, m.Name) + ": "
-			}
-			c.add(it, -1)
 		}
 		if m.Obj != nil && m.Obj.Kind.IsType() && depth < 8 { // embedded, maybe with another name
 			c.settable(m.Type, c.in.World.Fields(c.in.Pkg, m.Type), have, all, depth+1)
 		}
 	}
+}
+
+// give makes the item of a field write its name, and what a value of its type looks like. It
+// returns the changes that go with it.
+func (c *completer) give(it *Item, name string, t sema.Type, colon bool) []Edit {
+	if it.Insert = name; colon {
+		return nil
+	}
+	d, p := &draft{}, c.pen(c.off)
+	if d.add(name + ": "); p.value(d, t) {
+		d.into(it)
+		return p.edits()
+	}
+	it.Insert += ": "
+	return nil
 }
 
 var (

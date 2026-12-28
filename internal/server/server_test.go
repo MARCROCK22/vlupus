@@ -91,7 +91,7 @@ func connect(t testing.TB, dir string, options, workspace map[string]any) *clien
 		"capabilities": map[string]any{
 			"workspace": workspace,
 			"textDocument": map[string]any{
-				"completion":     map[string]any{"completionItem": map[string]any{"snippetSupport": true}},
+				"completion":     map[string]any{"completionItem": map[string]any{"snippetSupport": options["snippets"] != false}}, // only the tests have it
 				"documentSymbol": map[string]any{"hierarchicalDocumentSymbolSupport": true},
 				"codeAction":     map[string]any{"codeActionLiteralSupport": map[string]any{"codeActionKind": map[string]any{"valueSet": []string{"quickfix"}}}},
 			},
@@ -727,6 +727,65 @@ func TestCompletionItems(t *testing.T) {
 	c.edit("main.v", "import sh\n", "import net.http { Me }\n")
 	labels, _ = c.complete("main.v", "import net.http { Me| }")
 	c.equal("import symbols", labels, []string{"Method"})
+}
+
+// TestCompletionOfOptions accepts the name of an option of a call, as people do, in an editor
+// with snippets and in another without them.
+func TestCompletionOfOptions(t *testing.T) {
+	const project = `
+-- v.mod --
+Module {}
+-- discord/discord.v --
+module discord
+
+pub struct AllowedMentions {
+pub:
+	users []string
+}
+-- app/app.v --
+module app
+
+import discord
+
+pub struct Context {}
+
+@[params]
+pub struct Reply {
+pub:
+	content          string
+	ephemeral        bool
+	allowed_mentions ?discord.AllowedMentions
+}
+
+pub fn (c Context) write(r Reply) ! {}
+-- main.v --
+module main
+
+import app
+
+fn run(ctx app.Context) ! {
+	ctx.write(
+		content: 'hi',
+		ephemeral: true,
+		allow
+	)!
+}
+`
+	for _, snippets := range []bool{true, false} {
+		c := start(t, project, map[string]any{"snippets": snippets})
+		c.open("main.v")
+		_, items := c.complete("main.v", "\tallow|\n")
+		it, want := items["allowed_mentions"], "allowed_mentions: discord.AllowedMentions{$1}$0"
+		if !snippets {
+			want = "allowed_mentions: discord.AllowedMentions{}"
+		}
+		if it.TextEdit == nil {
+			t.Fatalf("no allowed_mentions in %v", items)
+		}
+		c.equal("inserted text", it.TextEdit.NewText, want)
+		c.equal("is a snippet", it.InsertTextFormat == 2, snippets)
+		c.equal("import", it.AdditionalTextEdits, []lsp.TextEdit{{Range: lsp.Range{Start: lsp.Position{Line: 3}, End: lsp.Position{Line: 3}}, NewText: "import discord\n"}})
+	}
 }
 
 func TestSignature(t *testing.T) {

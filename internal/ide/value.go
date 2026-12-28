@@ -1,0 +1,275 @@
+package ide
+
+import (
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/MARCROCK22/vlupus/internal/project"
+	"github.com/MARCROCK22/vlupus/internal/sema"
+)
+
+// draft is a text to insert, with places to go to for the editors that have them.
+type draft struct {
+	plain, snippet strings.Builder
+	stops          int
+}
+
+var escapes, escapesInside = strings.NewReplacer(`\`, `\\`, `$`, `\$`), strings.NewReplacer(`\`, `\\`, `$`, `\$`, `}`, `\}`)
+
+func (d *draft) add(text string) {
+	d.plain.WriteString(text)
+	d.snippet.WriteString(escapes.Replace(text))
+}
+
+// stop adds a place to go to, with a text that what is typed there replaces.
+func (d *draft) stop(text string) {
+	d.stops++
+	d.plain.WriteString(text)
+	n := strconv.Itoa(d.stops)
+	if text == "" {
+		d.snippet.WriteString("$" + n)
+	} else {
+		d.snippet.WriteString("${" + n + ":" + escapesInside.Replace(text) + "}")
+	}
+}
+
+// into makes it insert the draft.
+func (d *draft) into(it *Item) {
+	it.Insert = d.plain.String()
+	if d.stops > 0 {
+		it.Snippet = d.snippet.String() + "$0"
+	}
+}
+
+// pen writes types and values as a file has to at a place. Nothing that V would refuse there
+// comes out of it.
+type pen struct {
+	*view
+	params  []string // the type parameters that there are
+	imports []string // the modules that the file has to import for what is written
+	stuck   bool     // it needs a module that the file cannot import
+}
+
+func (v *view) pen(at int) *pen { return &pen{view: v, params: v.in.TypeParamsAt(at)} }
+
+// edits returns the change that adds the imports.
+func (p *pen) edits() []Edit {
+	if len(p.imports) == 0 {
+		return nil
+	}
+	return []Edit{importEdit(p.in.Unit.Whole().File, p.imports...)}
+}
+
+// Module returns what the file calls the module of t. If it does not import it, it will.
+func (p *pen) Module(t *sema.Named) string {
+	name := p.in.Pkg.Module(t)
+	if name == "" || name == "C" || name == "JS" {
+		return name
+	}
+	w, u := p.in.World, p.in.Unit
+	for _, im := range u.Imports {
+		if w.Resolve(u, im.Path) != t.Pkg {
+			continue
+		}
+		for _, s := range im.Decl.Syms {
+			if sema.Plain(s.Name) == t.Name {
+				return ""
+			}
+		}
+		if im.Name != "_" {
+			return im.Name
+		}
+	}
+	if name == "os" && strings.HasSuffix(u.Path, ".vsh") {
+		return name
+	}
+	dir := filepath.Dir(p.file.Path)
+	for _, m := range p.s.Modules(dir) {
+		if m.Dir != t.Pkg || p.out(m) {
+			continue
+		}
+		name := m.Name()
+		if slices.Contains(p.imports, m.Path) {
+			return name
+		}
+		if name == u.Module || slices.ContainsFunc(u.Imports, func(im sema.Import) bool { return im.Name == name }) ||
+			slices.ContainsFunc(p.imports, func(path string) bool { return path == name || strings.HasSuffix(path, "."+name) }) {
+			break
+		}
+		p.imports = append(p.imports, m.Path)
+		return name
+	}
+	p.stuck = true
+	return name
+}
+
+// own reports whether the file is part of m. A program or a test next to it may not be.
+func (v *view) own(m project.Module) bool {
+	p := v.in.Pkg
+	return m.Dir == p.Dir && (p.Key == p.Dir || p.Base != nil)
+}
+
+// out reports whether the file cannot import m.
+func (v *view) out(m project.Module) bool {
+	r := &project.Resolver{Config: v.s.Config, FS: v.s}
+	return v.own(m) || r.Hidden(filepath.Dir(v.file.Path), m)
+}
+
+// typ writes a type, "" if the file cannot.
+func (p *pen) typ(t sema.Type) string {
+	if !sema.Known(t, p.params...) {
+		return ""
+	}
+	text := sema.Spell(t, p)
+	if p.stuck {
+		return ""
+	}
+	return text
+}
+
+// value writes the beginning of a value of type t in d, with the cursor where the rest of it
+// goes. It is false for what can be anything, such as a number or a text.
+func (p *pen) value(d *draft, t sema.Type) bool {
+	w, pkg := p.in.World, p.in.Pkg
+	switch u := w.Under(pkg, t).(type) {
+	case *sema.Option:
+		if _, alias := u.Elem.(*sema.Named); alias { // V does not take a reference for one with a name
+			if _, ref := w.Under(pkg, u.Elem).(*sema.Pointer); ref {
+				return false
+			}
+		}
+		return p.value(d, u.Elem)
+	case *sema.Pointer:
+		if _, ok := w.Under(pkg, u.Elem).(*sema.Named); ok {
+			d.add("&")
+			return p.literal(d, u.Elem, 0)
+		}
+	case *sema.Array:
+		d.add("[")
+		d.stop("")
+		d.add("]")
+		return true
+	case *sema.Map:
+		d.add("{")
+		d.stop("")
+		d.add("}")
+		return true
+	case *sema.Fixed:
+		name := p.typ(t)
+		d.add(name + "{")
+		d.stop("")
+		d.add("}")
+		return name != ""
+	case *sema.Named:
+		return p.literal(d, t, 0)
+	}
+	return false
+}
+
+// literal writes one of the struct t, with the fields that V asks for. It is false if t is
+// another thing, or if the file cannot make one.
+func (p *pen) literal(d *draft, t sema.Type, depth int) bool {
+	w, pkg := p.in.World, p.in.Pkg
+	alias, o := w.DeclOf(pkg, t), w.DeclOf(pkg, w.Under(pkg, t))
+	if o == nil || o.Kind != sema.StructObj || o.HasAttr("attribute") || o.HasAttr("noinit") && !pkg.SameModule(o.Pkg) ||
+		!p.in.Unit.Sees(w, pkg, t, o) || !p.in.Unit.Sees(w, pkg, t, alias) {
+		return false
+	}
+	name := p.typ(t)
+	if name == "" {
+		return false
+	}
+	d.add(name + "{")
+	needs := w.Needs(pkg, t, nil)
+	for i, m := range needs {
+		value := p.zero(m.Type, depth+1)
+		if value == "" || m.Obj != nil && !p.in.Unit.Sees(w, pkg, t, m.Obj) {
+			return false
+		}
+		if i > 0 {
+			d.add(", ")
+		}
+		d.add(spelled(m) + ": ")
+		d.stop(value)
+	}
+	if len(needs) == 0 {
+		d.stop("")
+	}
+	d.add("}")
+	return true
+}
+
+// spelled returns the name of a field as a literal has it.
+func spelled(m sema.Member) string {
+	if m.Obj != nil && m.Obj.Name == m.Name {
+		return m.Obj.Spelled()
+	}
+	return m.Name
+}
+
+const null = "unsafe { nil }"
+
+// zero writes an empty value of a type, "" if there is none that is known.
+func (p *pen) zero(t sema.Type, depth int) string {
+	w, pkg := p.in.World, p.in.Pkg
+	switch u := w.Under(pkg, t).(type) {
+	case *sema.Basic:
+		switch u {
+		case sema.Bool:
+			return "false"
+		case sema.String:
+			return "''"
+		case sema.Voidptr, sema.Byteptr, sema.Charptr:
+			return null
+		case sema.Void, sema.Nil, sema.None:
+			return ""
+		}
+		return "0"
+	case *sema.Pointer:
+		if len(w.Needs(pkg, u.Elem, nil)) == 0 {
+			if d := (&draft{}); p.literal(d, u.Elem, depth) {
+				return "&" + d.plain.String()
+			}
+		}
+		return null
+	case *sema.Fn:
+		return null
+	case *sema.Option:
+		return "none"
+	case *sema.Array:
+		return "[]"
+	case *sema.Map:
+		return "{}"
+	case *sema.Fixed, *sema.Chan:
+		if name := p.typ(t); name != "" {
+			return name + "{}"
+		}
+	case *sema.Named:
+		o := w.DeclOf(pkg, u)
+		if o == nil || o.Lang != "" {
+			return ""
+		}
+		switch o.Kind {
+		case sema.EnumObj:
+			if all := w.MembersOf(o); len(all) > 0 {
+				return "." + all[0].Spelled()
+			}
+		case sema.InterfaceObj:
+			if o.Name == "IError" && o.Pkg == w.Builtin {
+				return "error('')"
+			}
+			return null
+		case sema.SumObj:
+			if name := p.typ(t); name != "" && p.in.Unit.Sees(w, pkg, t, o) {
+				return name + "{}"
+			}
+		case sema.StructObj:
+			if d := (&draft{}); depth < 4 && p.literal(d, t, depth) {
+				return d.plain.String()
+			}
+		}
+	}
+	return ""
+}

@@ -219,48 +219,48 @@ func unwrap(t Type) (Type, bool) {
 }
 
 // known reports whether no part of t is unknown or generic.
-func known(t Type) bool {
+func known(t Type) bool { return Known(t) }
+
+// Known reports whether no part of t is unknown, nor a type parameter that is not one of params.
+func Known(t Type, params ...string) bool {
 	switch t := t.(type) {
-	case nil, *TypeParam, *typeValue, *moduleRef:
+	case nil, *typeValue, *moduleRef:
 		return false
+	case *TypeParam:
+		return slices.Contains(params, t.Name)
 	case *Named:
-		return allKnown(t.Args)
+		return allKnown(t.Args, params)
 	case *Pointer:
-		return known(t.Elem)
+		return Known(t.Elem, params...)
 	case *Option:
-		return known(t.Elem)
+		return Known(t.Elem, params...)
 	case *Result:
-		return known(t.Elem)
+		return Known(t.Elem, params...)
 	case *Array:
-		return known(t.Elem)
+		return Known(t.Elem, params...)
 	case *Fixed:
-		return known(t.Elem) && t.Len >= 0
+		return Known(t.Elem, params...) && t.Len >= 0
 	case *Map:
-		return known(t.Key) && known(t.Val)
+		return Known(t.Key, params...) && Known(t.Val, params...)
 	case *Chan:
-		return known(t.Elem)
+		return Known(t.Elem, params...)
 	case *Thread:
-		return known(t.Elem)
+		return Known(t.Elem, params...)
 	case *Tuple:
-		return allKnown(t.Elems)
+		return allKnown(t.Elems, params)
 	case *Fn:
 		for _, p := range t.Params {
-			if !known(p.Type) {
+			if !Known(p.Type, params...) {
 				return false
 			}
 		}
-		return known(t.Ret)
+		return Known(t.Ret, params...)
 	}
 	return true
 }
 
-func allKnown(ts []Type) bool {
-	for _, t := range ts {
-		if !known(t) {
-			return false
-		}
-	}
-	return true
+func allKnown(ts []Type, params []string) bool {
+	return !slices.ContainsFunc(ts, func(t Type) bool { return !Known(t, params...) })
 }
 
 // identical reports whether two types are the same. Unknown parts match anything.
@@ -529,14 +529,31 @@ func (f *Fn) Shown() *Fn {
 	return f
 }
 
+// Speller is code that writes types.
+type Speller interface {
+	// Module returns the name by which the code calls the module of t, "" if it needs none.
+	Module(t *Named) string
+}
+
 // Format spells t as code of the package from writes it.
-func Format(t Type, from *Package) string {
+func Format(t Type, from *Package) string { return Spell(t, from) }
+
+// Spell is Format for code that may have its own names for the modules.
+func Spell(t Type, by Speller) string {
 	var b strings.Builder
-	format(&b, t, from)
+	format(&b, t, by)
 	return b.String()
 }
 
-func format(b *strings.Builder, t Type, from *Package) {
+// Module returns what the module of t is called in the package, if each keeps its own name.
+func (p *Package) Module(t *Named) string {
+	if t.Mod != "builtin" && (t.Mod == "C" || t.Mod == "JS" || !p.has(t.Pkg)) {
+		return t.Mod
+	}
+	return ""
+}
+
+func format(b *strings.Builder, t Type, from Speller) {
 	switch t := t.(type) {
 	case nil:
 		b.WriteString("unknown")
@@ -545,9 +562,11 @@ func format(b *strings.Builder, t Type, from *Package) {
 			b.WriteString(t.Name)
 		}
 	case *Named:
-		if t.Name != inlineStruct && t.Mod != "" && t.Mod != "builtin" && (t.Mod == "C" || t.Mod == "JS" || !from.has(t.Pkg)) {
-			b.WriteString(t.Mod)
-			b.WriteByte('.')
+		if t.Name != inlineStruct {
+			if m := from.Module(t); m != "" {
+				b.WriteString(m)
+				b.WriteByte('.')
+			}
 		}
 		if t.Name == inlineStruct && t.local.union() {
 			b.WriteString("union")
@@ -613,7 +632,7 @@ func format(b *strings.Builder, t Type, from *Package) {
 	}
 }
 
-func formatList(b *strings.Builder, ts []Type, from *Package) {
+func formatList(b *strings.Builder, ts []Type, from Speller) {
 	for i, t := range ts {
 		if i > 0 {
 			b.WriteString(", ")
@@ -622,14 +641,14 @@ func formatList(b *strings.Builder, ts []Type, from *Package) {
 	}
 }
 
-func formatSignature(b *strings.Builder, f *Fn, from *Package) {
+func formatSignature(b *strings.Builder, f *Fn, from Speller) {
 	f = f.Shown()
 	b.WriteByte('(')
 	for i := range f.Params {
 		if i > 0 {
 			b.WriteString(", ")
 		}
-		b.WriteString(f.ParamString(i, from))
+		f.param(b, i, from)
 	}
 	b.WriteByte(')')
 	if f.Ret != Void {
@@ -651,8 +670,13 @@ func (p *Param) Changes() string {
 
 // ParamString spells the i-th parameter.
 func (f *Fn) ParamString(i int, from *Package) string {
-	p := f.Params[i]
 	var b strings.Builder
+	f.param(&b, i, from)
+	return b.String()
+}
+
+func (f *Fn) param(b *strings.Builder, i int, from Speller) {
+	p := f.Params[i]
 	b.WriteString(p.Changes())
 	if p.Name != "" {
 		b.WriteString(p.Name)
@@ -661,9 +685,8 @@ func (f *Fn) ParamString(i int, from *Package) string {
 	if f.Variadic && i == len(f.Params)-1 {
 		b.WriteString("...")
 		if p.Type == nil && p.Name == "" { // as in C
-			return b.String()
+			return
 		}
 	}
-	format(&b, p.Type, from)
-	return b.String()
+	format(b, p.Type, from)
 }
