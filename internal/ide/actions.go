@@ -1348,6 +1348,10 @@ func writes(path []syntax.Node, after int, names []string) (found bool) {
 			of(x.X)
 		case *syntax.OrExpr:
 			of(x.X)
+		case *syntax.Call: // a.last()[0] = 1
+			if sel, ok := x.Fn.(*syntax.Selector); ok {
+				of(sel.X)
+			}
 		case *syntax.If, *syntax.Match:
 			for _, v := range values(x) {
 				of(v)

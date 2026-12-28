@@ -1977,6 +1977,8 @@ fn main() {
 	j = Aa{}
 	k := j.same()
 	println(k.n)
+	l = [[1]]
+	l.last()[0] = 2
 }
 -- fixes --
 ** Declare `a` with `mut` and `:=`
@@ -2007,6 +2009,10 @@ main.v
 main.v
 -	j = Aa{}
 +	j := Aa{}
+** Declare `l` with `mut` and `:=`
+main.v
+-	l = [[1]]
++	mut l := [[1]]
 
 === option that callers use as a value
 -- main.v --
