@@ -31,7 +31,7 @@ fn show(s Shape) string {
 		Circle, Square {
 			n := s.area(2) + s.sizes.len
 			names := [s.name].filter(it.len > n)
-			return s.name + s.sizes.str() + names.len.str() + s.draw()
+			return s.name + s.sizes.len.str() + names.len.str() + s.draw()
 		}
 		Nothing { return '' }
 	}
