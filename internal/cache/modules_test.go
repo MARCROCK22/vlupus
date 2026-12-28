@@ -64,3 +64,21 @@ func TestModulesOfChanged(t *testing.T) {
 		}
 	}
 }
+
+// TestModulesOfOlder asks for the modules of an older Snapshot when there is a newer one.
+func TestModulesOfOlder(t *testing.T) {
+	dir := vtest.Write(t, "-- v.mod --\nModule {}\n-- main.v --\nmodule main\n-- shapes/shapes.v --\nmodule main\n")
+	path := filepath.Join(dir, "shapes", "shapes.v")
+	old := New(vtest.Config())
+	old.File(path)
+	old.Index([]string{dir}, func() bool { return true })
+	if err := os.WriteFile(path, []byte("module shapes\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := old.WithDiskChanges([]string{path})
+	for _, of := range []*Snapshot{old, s} {
+		if there := slices.ContainsFunc(of.Modules(dir), func(m project.Module) bool { return m.Path == "shapes" }); there != (of == s) {
+			t.Errorf("the module is there: %v", there)
+		}
+	}
+}

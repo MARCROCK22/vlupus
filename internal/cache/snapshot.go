@@ -131,14 +131,15 @@ func newListing() *listing {
 }
 
 // outdated reports whether what a listing has may be wrong, now that a file has changed on
-// the disk and is as in s.
+// the disk and is as in s. One that has nothing is no use, and an older Snapshot could still
+// fill it with the file as it was.
 func (l *listing) outdated(path string, s *state) bool {
 	if !l.mu.TryLock() { // it is being made, maybe with the file as it was
 		return true
 	}
 	defer l.mu.Unlock()
 	was, read := l.read[path]
-	return len(l.modules) > 0 && (!read || was != s.Module(path))
+	return len(l.modules) == 0 || !read || was != s.Module(path)
 }
 
 // reader is a state that notes what it reads for a listing.
