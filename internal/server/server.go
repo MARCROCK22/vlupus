@@ -221,9 +221,10 @@ func (s *Server) request(m *lsp.Message) bool {
 		return true
 	}
 	h := handlers[m.Method]
-	if h == nil {
-		s.reply(m.ID, nil, &lsp.Error{Code: lsp.MethodNotFound, Message: "unknown method " + m.Method})
-		return true
+	if h == nil { // which is not quick: an editor that does not read would hold who reads here
+		h = func(*call, json.RawMessage) (any, error) {
+			return nil, &lsp.Error{Code: lsp.MethodNotFound, Message: "unknown method " + m.Method}
+		}
 	}
 	c := &call{s: s, m: m, answer: h}
 	c.ctx, c.cancel = context.WithCancel(context.Background())
