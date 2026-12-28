@@ -35,9 +35,10 @@ type World struct {
 	Builtin *Package
 	memo
 
-	sigs   sync.Map // *Object -> *Fn
-	infos  sync.Map // *Object -> *typeInfo
-	values sync.Map // *Object -> Type of a const or global
+	sigs    sync.Map // *Object -> *Fn
+	infos   sync.Map // *Object -> *typeInfo
+	values  sync.Map // *Object -> Type of a const or global
+	inlines sync.Map // *syntax.StructDecl -> *Object of a struct without a name
 }
 
 // NewWorld returns a World over l. builtin is the key of the builtin module.
@@ -304,15 +305,32 @@ func (e *env) typ(x syntax.Expr) Type {
 			e.typ(a.X)
 		}
 	case *syntax.StructType:
-		if x.Decl != nil {
-			for _, f := range x.Decl.Fields {
-				if f.Type != nil {
-					e.typ(f.Type)
-				}
-			}
+		if x.Decl == nil {
+			return nil
 		}
+		o := e.inline(x.Decl)
+		if e.c != nil {
+			e.c.structBody(x.Decl, o)
+		}
+		return named(o, nil)
 	}
 	return nil
+}
+
+// inlineStruct is the name of the types that `struct { ... }` declares where a type is
+// expected. V has rules of its own to compare them, so nothing is reported about that.
+const inlineStruct = "struct"
+
+func (o *Object) inline() bool { return o.Name == inlineStruct }
+
+func (e *env) inline(d *syntax.StructDecl) *Object {
+	if o, ok := e.w.inlines.Load(d); ok {
+		return o.(*Object)
+	}
+	o := &Object{Kind: StructObj, Name: inlineStruct, Pkg: e.pkg, Unit: e.unit, Span: syntax.Span{P: d.P, E: d.P + int32(len(inlineStruct))}, Node: d}
+	o.near = append(slices.Clip(e.near), o)
+	first, _ := e.w.inlines.LoadOrStore(d, o)
+	return first.(*Object)
 }
 
 // ofRuntime has the modules that can name the types behind arrays and maps.
@@ -347,6 +365,9 @@ func (e *env) fnType(params []*syntax.Param, ret syntax.Expr) *Fn {
 		} else {
 			q.Type = e.typ(p.Type)
 		}
+		if e.c != nil && p.Name != nil {
+			e.c.def(p.Name, &Object{Kind: ParamObj, Name: q.Name, Unit: e.unit, Span: p.Name.Span, Node: p}, q.Type)
+		}
 		f.Params = append(f.Params, q)
 	}
 	if ret != nil {
@@ -358,6 +379,9 @@ func (e *env) fnType(params []*syntax.Param, ret syntax.Expr) *Fn {
 func (e *env) typeName(id *syntax.Ident, args []Type) Type {
 	name := id.Name
 	if slices.Contains(e.tparams, name) {
+		if e.c != nil && e.c.info != nil {
+			e.c.useParam(id)
+		}
 		return &TypeParam{name}
 	}
 	if b := basicType(name); b != nil {
@@ -464,7 +488,7 @@ func (e *env) useModule(id *syntax.Ident, m *moduleRef, im *Import) {
 // structs, are open.
 func (e *env) checkField(n syntax.Node, t Type, o *Object) {
 	named, ok := deref(t).(*Named)
-	if ok && o.Owner != nil && o.Owner.Kind == StructObj && o.Owner.Lang == "" && o.Pkg != e.w.Builtin && e.w.decl(e.pkg, named) == o.Owner {
+	if ok && o.Owner != nil && o.Owner.Kind == StructObj && o.Owner.Lang == "" && !o.Owner.inline() && o.Pkg != e.w.Builtin && e.w.decl(e.pkg, named) == o.Owner {
 		e.checkPub(n, o)
 	}
 }
@@ -592,6 +616,22 @@ func (o *Object) TypeParams() []string {
 
 // receiverParams returns T for `fn (x Foo[T]) name()`.
 func receiverParams(d *syntax.FnDecl) []string {
+	ids := receiverIdents(d)
+	if ids == nil {
+		return nil
+	}
+	out := make([]string, len(ids))
+	for i, id := range ids {
+		if id != nil {
+			out[i] = id.Name
+		}
+	}
+	return out
+}
+
+// receiverIdents is receiverParams with the names as they are written, nil for what is
+// another type.
+func receiverIdents(d *syntax.FnDecl) []*syntax.Ident {
 	if d.Receiver == nil {
 		return nil
 	}
@@ -602,12 +642,10 @@ func receiverParams(d *syntax.FnDecl) []string {
 			t = x.X
 			continue
 		case *syntax.Index:
-			var out []string
-			for _, a := range x.Args {
+			out := make([]*syntax.Ident, len(x.Args))
+			for i, a := range x.Args {
 				if id, ok := a.(*syntax.Ident); ok && basicType(id.Name) == nil {
-					out = append(out, id.Name)
-				} else {
-					out = append(out, "")
+					out[i] = id
 				}
 			}
 			return out
