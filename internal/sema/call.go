@@ -1,6 +1,7 @@
 package sema
 
 import (
+	"maps"
 	"strconv"
 	"strings"
 
@@ -18,7 +19,7 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		ft, m = c.selector(sel, true)
 		recv := c.recv
 		c.record(sel, ft)
-		if elem, ok := takesElements(sel, x, deref(c.under(recv))); ok {
+		if elem, ok := takesElements(sel, x, c.base(recv)); ok {
 			return c.arrayCall(x, sel, ft, m, elem, want)
 		}
 		if c.overUnknown(sel, x, recv) {
@@ -29,7 +30,7 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		}
 		if sel.Sel.Name == "str" && len(x.Args) == 0 && (m == nil || m.Obj != nil && m.Obj.Kind == FieldObj) {
 			_, module := recv.(*moduleRef)
-			if _, ok := deref(c.under(ft)).(*Fn); !ok && !module {
+			if _, ok := c.base(ft).(*Fn); !ok && !module {
 				if c.lastUse(sel) == nil {
 					c.role(sel.Sel, OwnMethod, nil)
 				}
@@ -80,11 +81,11 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 	case *Fn:
 		return c.callFn(x, t, obj)
 	}
-	if u, ok := deref(c.under(ft)).(*Fn); ok && u != nil {
+	if u, ok := c.base(ft).(*Fn); ok && u != nil {
 		return c.callFn(x, u, obj)
 	}
 	if known(ft) && ft != Void {
-		if b, ok := deref(c.under(ft)).(*Basic); ok && b != Voidptr && b != Nil && b != None {
+		if b, ok := c.base(ft).(*Basic); ok && b != Voidptr && b != Nil && b != None {
 			c.errorf(x.Fn, "not-callable", "`"+c.fmt(settle(ft))+"` is not a function")
 		}
 	}
@@ -207,6 +208,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 	spread := false
 	filled := false // the options are complete: what follows is the next argument
 	var options *syntax.StructLit
+	from := c.recorded()
 	for _, a := range x.Args {
 		if a.Name != nil || a.Spread && c.optionsStruct(f, pos) != nil && pos >= len(f.Params)-1 && !f.Variadic {
 			// Trailing `name: value` arguments build the last parameter.
@@ -278,6 +280,10 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 			m[g] = settle(infer[g])
 		}
 		ret = subst(ret, m)
+		if options != nil {
+			maps.DeleteFunc(m, func(_ string, t Type) bool { return t == nil })
+			c.settleFields(x.Args, from, m)
+		}
 	}
 	return ret
 }
@@ -324,7 +330,7 @@ func (c *checker) optionsStruct(f *Fn, pos int) *Named {
 		if i < 0 || i >= len(f.Params) {
 			continue
 		}
-		n, ok := deref(c.under(f.Params[i].Type)).(*Named)
+		n, ok := c.base(f.Params[i].Type).(*Named)
 		if !ok {
 			continue
 		}
@@ -341,7 +347,7 @@ func (c *checker) optional(t Type) bool {
 	if isOption(c.under(t)) {
 		return true
 	}
-	n, ok := deref(c.under(t)).(*Named)
+	n, ok := c.base(t).(*Named)
 	if !ok {
 		return false
 	}
@@ -423,7 +429,7 @@ func (c *checker) overUnknown(sel *syntax.Selector, x *syntax.Call, recv Type) b
 }
 
 func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Member, elem, want Type) Type {
-	fixed, _ := deref(c.under(c.recv)).(*Fixed)
+	fixed, _ := c.base(c.recv).(*Fixed)
 	if f, ok := ft.(*Fn); ok && c.info != nil {
 		var o *Object
 		if m != nil {
@@ -462,14 +468,14 @@ func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Me
 		w = Bool
 		if name == "map" {
 			w = nil
-			if a, ok := deref(c.under(want)).(*Array); ok {
+			if a, ok := c.base(want).(*Array); ok {
 				w = a.Elem
 			}
 		}
 	}
 	at := c.value(arg, w)
 	c.close(s)
-	if f, ok := deref(c.under(at)).(*Fn); ok && f != nil && isFunction(arg) {
+	if f, ok := c.base(at).(*Fn); ok && f != nil && isFunction(arg) {
 		at = f.Ret
 	}
 	switch name {
@@ -477,7 +483,7 @@ func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Me
 		if at == Void {
 			at = nil
 		}
-		if _, list := deref(c.under(want)).(*Array); fixed != nil && !list {
+		if _, list := c.base(want).(*Array); fixed != nil && !list {
 			return &Fixed{settle(at), fixed.Len}
 		}
 		out := &Array{settle(at)}

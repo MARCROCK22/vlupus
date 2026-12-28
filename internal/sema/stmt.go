@@ -676,7 +676,7 @@ func (c *checker) forIn(s *syntax.ForIn) {
 		if _, wrapped := unwrap(t); wrapped {
 			c.mustHandle(s.X, t)
 		}
-		u := deref(c.under(t))
+		u := c.base(t)
 		switch u.(type) {
 		case *Array, *Fixed, *Map:
 			if len(s.Vars) > 0 && s.Vars[len(s.Vars)-1].Mut {
@@ -715,7 +715,7 @@ func (c *checker) forIn(s *syntax.ForIn) {
 		bind(0, key)
 	}
 	value(val, byRef)
-	if _, isMap := deref(c.under(t)).(*Map); isMap && byRef && len(s.Vars) > 0 {
+	if _, isMap := c.base(t).(*Map); isMap && byRef && len(s.Vars) > 0 {
 		v := s.Vars[len(s.Vars)-1]
 		if o, _ := c.local(Plain(v.Name.Name)); o != nil && v.Mut && !o.inner {
 			o.lent = true
@@ -1173,7 +1173,7 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 		st = nil
 	}
 	p := path(x.Subject)
-	subject := deref(c.under(st))
+	subject := c.base(st)
 	var result Type
 	typed, hasElse := false, false
 	seen := map[string]bool{}

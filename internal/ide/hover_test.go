@@ -320,6 +320,41 @@ module orm
 
 pub struct QueryData {}
 `,
+	"fields of generic structs": `
+struct Box[T] {
+	item T
+}
+
+fn open[U](b Box[U]) U {
+	return b./*: item U // field of Box */item
+}
+
+fn main() {
+	b := Box{
+		/*: item string // field of Box */item: 'a'
+	}
+	println(b./*: item string // field of Box */item)
+	println(open(/*: item f64 // field of Box */item: 1.5))
+	println(open[u8](/*: item u8 // field of Box */item: 1))
+}
+`,
+	"loops over references to aliases": `
+type Rows = [][2]int
+type RowsRef = &Rows
+type Table = map[string]Rows
+
+fn sum(mut rows RowsRef, table &Table) {
+	for row in rows {
+		println(/*: row &[2]int */row)
+	}
+	for mut row in rows {
+		/*: mut row [2]int */row[0]++
+	}
+	for _, of in table {
+		println(/*: of &Rows */of)
+	}
+}
+`,
 	"code for other platforms": `
 $if macos && arm64 {
 	struct Rect {

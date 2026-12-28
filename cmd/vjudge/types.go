@@ -360,6 +360,8 @@ func (t *typesOf) compare(a answer, u *sema.Use, h *ide.Info, kind, ours, v stri
 		return verdict{state: unsure, what: why}
 	case t.generic(a.off, o):
 		return verdict{state: unsure, what: "in generic code V tells the type of one of its uses"}
+	case kind == "variable" && o == a.name && t.depends(u.Obj, 0):
+		return verdict{state: unsure, what: "no type, since it depends on a type parameter or on the turn of a $for: V tells that of one of them"}
 	}
 	return verdict{wrong, kind + ": " + shape(a.name, o) + " for " + shape(a.name, w), fmt.Sprintf("%.300s, V says %.300s", o, w)}
 }
@@ -412,6 +414,53 @@ var (
 func (t *typesOf) generic(off int, ours string) bool {
 	in := t.in.TypeParamsAt(off)
 	return slices.ContainsFunc(letter.FindAllString(ours, -1), func(s string) bool { return slices.Contains(in, s) })
+}
+
+// depends tells if what gives a variable its value has a type that only the uses of the
+// function around it tell, or each turn of a $for.
+func (t *typesOf) depends(o *sema.Object, depth int) (found bool) {
+	if o == nil || o.Unit != t.f.Unit() || depth > 8 {
+		return false
+	}
+	var from syntax.Node
+	path := o.Unit.File.PathTo(int(o.Span.P))
+	for i := len(path) - 1; i >= 0 && from == nil; i-- {
+		switch n := path[i].(type) {
+		case *syntax.ForIn:
+			if n.Comptime {
+				return true
+			}
+			from = n.X
+		case *syntax.Guard, *syntax.DefineStmt, *syntax.Param:
+			from = n
+		case *syntax.Block:
+			return false
+		}
+	}
+	if from == nil {
+		return false
+	}
+	params := t.in.TypeParamsAt(int(o.Span.P))
+	syntax.Walk(from, func(n syntax.Node) bool {
+		switch n := n.(type) {
+		case *syntax.ComptimeCall, *syntax.ComptimeSelector:
+			found = true
+		case *syntax.Ident:
+			u := t.in.UseAt(n.Pos())
+			if u == nil || u.Def || found {
+				break
+			}
+			switch typ := sema.Format(u.Type, nil); {
+			case u.Obj != nil && u.Obj.Kind == sema.TypeParamObj,
+				slices.ContainsFunc(letter.FindAllString(typ, -1), func(s string) bool { return slices.Contains(params, s) }):
+				found = true
+			case u.Obj != nil && u.Obj.Kind == sema.VarObj && u.Type == nil:
+				found = t.depends(u.Obj, depth+1)
+			}
+		}
+		return !found
+	})
+	return found
 }
 
 // matches compares with what V says where that is not whole: it writes the length of an
