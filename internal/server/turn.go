@@ -20,6 +20,8 @@ type turn struct {
 	ticking atomic.Bool
 }
 
+var variant string
+
 // tick is how often the clock looks. An answer keeps the turn for two ticks at most.
 const tick = time.Millisecond
 
@@ -27,7 +29,7 @@ const tick = time.Millisecond
 // the clock takes it.
 func (s *Server) begin() uint64 {
 	n := s.turn.n.Add(1)
-	if !s.turn.ticking.Load() && !s.turn.ticking.Swap(true) {
+	if variant != "noclock" && !s.turn.ticking.Load() && !s.turn.ticking.Swap(true) {
 		time.AfterFunc(tick, s.tick)
 	}
 	return n

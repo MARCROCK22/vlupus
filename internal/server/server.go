@@ -220,10 +220,19 @@ func (s *Server) request(m *lsp.Message) bool {
 	s.running[id] = cancel
 	c := &call{s: s, ctx: ctx, snap: s.snap, roots: s.roots}
 	s.mu.Unlock()
+	if variant == "spawn" && !quick[m.Method] {
+		s.wg.Go(func() { s.answer(c, h, m, id, cancel) })
+		return true
+	}
 	c.turn = s.begin()
 	if !quick[m.Method] {
 		c.slow()
 	}
+	return s.answer(c, h, m, id, cancel)
+}
+
+func (s *Server) answer(c *call, h handler, m *lsp.Message, id string, cancel func()) bool {
+	ctx := c.ctx
 	var result any
 	var err error
 	if !s.guard(m.Method, func() { result, err = h(c, m.Params) }) {
