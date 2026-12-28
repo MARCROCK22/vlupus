@@ -1112,13 +1112,14 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 		e.c = nil
 		f = e.fnType(x.Params, x.Ret)
 		ret := c.params(x.Params, x.Ret)
-		old, loops := c.fn, c.loops
-		c.fn, c.loops = &fnInfo{name: "fn", ret: ret, main: old == nil || old.main}, 0
+		old, loops, labels := c.fn, c.loops, c.labels
+		c.fn, c.loops, c.labels = &fnInfo{name: "fn", ret: ret, main: old == nil || old.main}, 0, nil
 		if x.Body != nil && !c.apart(x.Body) {
+			c.fn.lit = x.Body.Stmts
 			c.stmts(x.Body.Stmts)
 			c.missingReturn(syntax.Span{P: int32(x.Pos()), E: int32(x.Pos()) + 2}, x.Body, ret, false)
 		}
-		c.fn, c.loops = old, loops
+		c.fn, c.loops, c.labels = old, loops, labels
 		c.close(s)
 	})
 	return f

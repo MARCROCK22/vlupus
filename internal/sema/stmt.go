@@ -39,6 +39,7 @@ func (c *checker) stmt(s syntax.Stmt) {
 	case *syntax.Block:
 		c.block(s)
 	case *syntax.For:
+		defer c.labelled(s.Label, s)()
 		sc := c.open(s)
 		c.loops++ // `break` is also for the `or` of its header
 		if s.Init != nil {
@@ -58,6 +59,7 @@ func (c *checker) stmt(s syntax.Stmt) {
 		c.loops--
 		c.close(sc)
 	case *syntax.ForIn:
+		defer c.labelled(s.Label, s)()
 		c.loops++
 		c.forIn(s)
 		c.loops--
@@ -65,6 +67,11 @@ func (c *checker) stmt(s syntax.Stmt) {
 		if c.loops == 0 && s.Kind != syntax.KwGoto {
 			c.errorf(s, "loop", "`"+s.Kind.String()+"` outside of a loop")
 		}
+		if s.Label != nil {
+			c.jump(s)
+		}
+	case *syntax.LabelStmt:
+		c.def(s.Name, c.label(s.Name, s), nil)
 	case *syntax.Defer:
 		c.block(s.Body)
 	case *syntax.Assert:
@@ -98,6 +105,62 @@ func (c *checker) stmt(s syntax.Stmt) {
 			k = AliasObj
 		}
 		c.typeDecl(s, c.localType(k, s.Name, s))
+	}
+}
+
+func (c *checker) label(id *syntax.Ident, n syntax.Node) *Object {
+	return &Object{Kind: LabelObj, Name: Plain(id.Name), Unit: c.unit, Span: id.Span, Node: n}
+}
+
+// labelled declares the label of a loop, if it has one, for what is inside. The function
+// that it returns ends the loop.
+func (c *checker) labelled(id *syntax.Ident, loop syntax.Stmt) (end func()) {
+	if id == nil {
+		return func() {}
+	}
+	o := c.label(id, loop)
+	c.def(id, o, nil)
+	around := c.labels
+	c.labels = append(slices.Clip(around), o)
+	return func() { c.labels = around }
+}
+
+// jump finds the label that a statement goes to: that of a loop around it or, for `goto`,
+// any one of the function.
+func (c *checker) jump(s *syntax.Branch) {
+	name := Plain(s.Label.Name)
+	if s.Kind != syntax.KwGoto {
+		for _, o := range slices.Backward(c.labels) {
+			if o.Name == name {
+				c.use(s.Label, o)
+				return
+			}
+		}
+		return
+	}
+	var found *Object
+	look := func(id *syntax.Ident, n syntax.Node) {
+		if found == nil && id != nil && Plain(id.Name) == name {
+			found = c.label(id, n)
+		}
+	}
+	for _, x := range slices.Concat(c.fn.body, c.fn.lit) {
+		syntax.Walk(x, func(n syntax.Node) bool {
+			switch n := n.(type) {
+			case *syntax.FnLit, *syntax.FnDecl, *syntax.Lambda:
+				return false
+			case *syntax.LabelStmt:
+				look(n.Name, n)
+			case *syntax.For:
+				look(n.Label, n)
+			case *syntax.ForIn:
+				look(n.Label, n)
+			}
+			return true
+		})
+	}
+	if found != nil {
+		c.use(s.Label, found)
 	}
 }
 
