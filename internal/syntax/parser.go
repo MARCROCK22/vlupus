@@ -805,8 +805,19 @@ func (p *parser) whole(f *File) {
 			p.errorAt(int32(d.Pos()), min(int32(d.End()), int32(lineEnd(p.src, d.Pos()))), "this file has a function `main`, which its statements belong in")
 		case name == nil:
 			script = script || alone(p.src, f.Decls, i)
+			if x, ok := d.(*ExprStmt); ok && !script && i+1 < len(f.Decls) && isDecl(f.Decls[i+1]) && !strings.ContainsAny(p.src[x.End():f.Decls[i+1].Pos()], "\n;") {
+				p.errorAt(int32(x.Pos()), int32(x.End()), "unexpected `"+x.Text(p.src)+"` before a declaration")
+			}
 		}
 	}
+}
+
+func isDecl(s Stmt) bool {
+	switch s.(type) {
+	case *ConstDecl, *GlobalDecl, *FnDecl, *StructDecl, *InterfaceDecl, *EnumDecl, *TypeDecl:
+		return true
+	}
+	return false
 }
 
 // alone reports whether a statement does not share its line with the one before or after
@@ -1862,6 +1873,10 @@ func (p *parser) fnDecl(start int32, attrs []*Attr, pub bool) *FnDecl {
 				if q.Name == nil && d.Lang == "" && isLetter(p.src[q.P]) {
 					p.errorAt(q.P, q.E, "a function with a body needs the names of its parameters")
 				}
+			case *BadExpr:
+				if q.Name != nil && q.Name.Name != "" && !q.Mut && q.Kind == 0 && d.Lang == "" {
+					p.errorAt(q.Name.P, q.Name.E, "expected the type of `"+q.Name.Name+"`")
+				}
 			}
 		}
 		if d.Body = p.hollowed(); d.Body == nil {
@@ -2608,7 +2623,6 @@ func (p *parser) anyStmt() Stmt {
 		return d
 	case KwAssert:
 		p.next()
-		let := len(p.loose)
 		a := &Assert{X: p.expr(precLowest)}
 		if p.got(Comma) {
 			a.Msg = p.expr(precLowest)
@@ -2616,7 +2630,9 @@ func (p *parser) anyStmt() Stmt {
 			switch p.k() {
 			case Semi, RBrace, EOF, KwReturn, KwBreak, KwContinue, DotDot:
 			default:
-				p.ended(let, "`,`")
+				if !p.nl() {
+					p.unexpected("`,`")
+				}
 			}
 		}
 		a.Span = p.span(start)

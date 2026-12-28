@@ -66,6 +66,7 @@ var (
 		"fn f(«a» ...int,) {}\n",
 		"type Foo = fn («mut ...string»)\n",
 		"fn f()«[»\n",
+		"module main\n\n«a» const b = 1\n", "«a» fn f() {}\nfn g() {}\n", "fn f(«a» ]string) {}\n",
 		"fn f(a int «=» 2, b int) int {\n\treturn a\n}\n", "interface Foo {\n\tf(a int «=» 2) int\n}\n", "type Foo = fn (a int «=» 2, b int) int\n",
 		"fn f() ?string «|» int {\n}\n", "fn f() (string, int) «|» string {\n}\n", "fn f(a string «|» int) {}\n", "interface Foo {\n\ta string«|»int\n}\n",
 		"module main «os»\nfn main() {}\n", "fn (a Foo) «Foo».new() Foo {\n\treturn a\n}\n", "fn f[T](a T) «[T]» {\n\treturn a\n}\n",
@@ -143,7 +144,7 @@ var (
 		"a\nb(«d» 'e')", "[«a» 'b']", "a\nassert «b» 'c'", "«a» r'b'", "«module» 'a'",
 		"a\nassert b «c»", "a\nassert (b)«)»", "a\nassert b «{» c() }",
 		"Foo{\n\t.a«:» 'b'\n}", "map{'a'«:» 1}", "map[u8][«u8»]{}", "fn (a int) «'b'» + c", "{if a != '' {b == c}«,» if d {e >= f}}\ndynamic_where := 1",
-		"a\n«go» := 1",
+		"a\n«go» := 1", "'${b «c»}'", "'${b«)»} ${c}'", "a\nassert b == == «0»", "a(fn (b int) «)» {\n\tc()\n})",
 		"a\nb = c «=» d", "a «:=» b", "a\nb()«)»",
 	}
 )
@@ -222,7 +223,7 @@ func TestTaken(t *testing.T) {
 		in("for a, b c {\n}\nmatch .d {\n.e {}\nelse {}\n}\nf := [[1]! !, [2]!]"),
 		in("a := !\nb := c(|d\n)\ne :=\n#f\ng(h] i = j : k)\nl(m(n + )))\no := [p + ]]"),
 		in("a := . 'b'\nc := . .d\ne.f((typeof typeof(g))))\nh := sizeof\ni := shared shared Jj{}"),
-		in("a := {b == c d}\ne := map[string]int{, }\nf := $embed_file('g' 'h')\n'${i j} k'"),
+		in("a := {b == c d}\ne := map[string]int{, }\nf := $embed_file('g' 'h')"),
 		in("a := b.\nc: d"),
 		in("a := Foo{\nb: c.\nd: 1\n}"),
 		in("match a b {\nif c {\n} else {\n}\nelse {\n}\n}\nselect {\nd := <-e\nelse\n}"),

@@ -1421,8 +1421,16 @@ func (p *parser) fnLit() Expr {
 	f.Params = p.params(false, false, false)
 	f.Ret = p.result()
 	p.inlineSum(f.Ret)
-	if k := p.k(); f.Ret == nil && !p.nl() && (k == String || k == Number || k == Rune) {
-		p.unexpected("the type that the function returns, or its body")
+	if f.Ret == nil && !p.nl() {
+		switch p.k() {
+		case Name, LBrace, Semi, EOF:
+		case String, Number, Rune:
+			p.unexpected("the type that the function returns, or its body")
+		default: // elsewhere it may be a type
+			if p.inCall {
+				p.unexpected("the type that the function returns, or its body")
+			}
+		}
 	}
 	if p.k() == LBrace && !p.nl() {
 		p.checkParams(f.Params, "")
@@ -2023,11 +2031,8 @@ func (p *parser) interpolation(from, to int) Expr {
 	x := q.expr(precLowest)
 	p.types = p.types || q.types
 	// What follows a colon is a format such as `08.2f`, not V.
-	if q.k() == Colon || q.k() == EOF {
-	} else if p.inCall || p.inList {
+	if q.k() != Colon && q.k() != EOF {
 		q.unexpected("`}`")
-	} else { // V reads the rest as if it was after the string
-		q.forgive()
 	}
 	for _, e := range append(l.errs, q.errs...) {
 		if q.k() == Colon && e.Pos > q.pos() {
