@@ -42,10 +42,26 @@ func (e *env) memberDepth(t Type, name string, call bool, depth int) (Member, fo
 	if depth > 12 {
 		return Member{}, unsure
 	}
+	_, ptr := t.(*Pointer)
 	t = deref(t)
 	switch t := t.(type) {
 	case *Named:
-		return e.namedMember(t, name, call, depth)
+		m, f := e.namedMember(t, name, call, depth)
+		if ptr && t.Mod == "C" && m.Method && m.Obj != nil && !m.Obj.byPointer() {
+			// Another module can declare the same struct, with the same method for pointers.
+			if o := e.direct(func(p *Package) *Object {
+				if p == nil {
+					return nil
+				}
+				if o := p.method(t.receiver(), name); o != nil && o.byPointer() {
+					return o
+				}
+				return nil
+			}); o != nil {
+				return e.methodMember(o, t.Args), present
+			}
+		}
+		return m, f
 	case *Basic:
 		if t == String && !call {
 			if f, ok := e.builtinField("string", name); ok {
@@ -292,6 +308,16 @@ func (e *env) ownMethod(n *Named, name string) (Member, bool) {
 		o = e.closest(o, n)
 	}
 	return e.methodMember(o, n.Args), true
+}
+
+// byPointer reports whether o is a method for pointers.
+func (o *Object) byPointer() bool {
+	d, ok := o.Node.(*syntax.FnDecl)
+	if !ok || d.Receiver == nil {
+		return false
+	}
+	_, ok = d.Receiver.Type.(*syntax.PrefixType)
+	return ok
 }
 
 // receiver is the name that the methods of n are declared for.

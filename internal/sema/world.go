@@ -625,6 +625,19 @@ type farKey struct {
 	typ  bool
 }
 
+// direct looks for something in this module, in those that the file imports and in builtin.
+func (e *env) direct(find func(*Package) *Object) *Object {
+	if o := find(e.pkg); o != nil {
+		return o
+	}
+	for _, im := range e.unit.Imports {
+		if o := find(e.w.Package(e.w.Resolve(e.unit, im.Path))); o != nil {
+			return o
+		}
+	}
+	return find(e.w.Builtin)
+}
+
 func (e *env) findC(name string, typ bool) *Object {
 	in := func(p *Package) map[string]*Object {
 		if typ {
@@ -640,15 +653,7 @@ func (e *env) findC(name string, typ bool) *Object {
 		}
 		return nil
 	}
-	if o := find(e.pkg); o != nil {
-		return o
-	}
-	for _, im := range e.unit.Imports {
-		if o := find(e.w.Package(e.w.Resolve(e.unit, im.Path))); o != nil {
-			return o
-		}
-	}
-	if o := find(e.w.Builtin); o != nil {
+	if o := e.direct(find); o != nil {
 		return o
 	}
 	far := e.w.Keep(farKey{e.pkg, name, typ}, func() any {

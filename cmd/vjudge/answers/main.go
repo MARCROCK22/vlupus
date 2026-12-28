@@ -345,10 +345,10 @@ func (a *asker) run(p *program) (got map[string]bool, broken, why string) {
 	defer os.RemoveAll(dir)
 	list, answers := filepath.Join(dir, "files"), filepath.Join(dir, "answers")
 	os.WriteFile(list, []byte(strings.Join(p.files, "\n")), 0o644)
-	args := append(slices.Clone(p.flags), "-check", "-nocache", "-no-parallel", "-nocolor", "-line-info", "x.v:1:ih^0", p.path)
+	args := append(slices.Clone(p.flags), "-check", "-nocache", "-no-parallel", "-no-memory-limit", "-nocolor", "-line-info", "x.v:1:ih^0", p.path)
 	most := int64(0)
 	for from := 0; why == "" && !ended(answers); from += atOnce {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 		cmd := exec.CommandContext(ctx, filepath.Join(a.root, "v_ask"), args...)
 		cmd.Dir = a.root
 		cmd.Env = append(os.Environ(), "VFLAGS=", "V_ASK="+list, "V_ANSWERS="+answers, fmt.Sprint("V_FROM=", from), "VTMP="+dir)
