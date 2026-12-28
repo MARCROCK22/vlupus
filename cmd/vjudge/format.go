@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"sync"
@@ -226,7 +227,7 @@ func formatOne(c *corpus, r *report, v, tool compiler, cl *client, path, src, wh
 			line := text[strings.LastIndexByte(text[:errs[0].Pos], '\n')+1:]
 			line, _, _ = strings.Cut(line, "\n")
 			why = fmt.Sprintf("%s in %.200q", errs[0].Msg, line)
-			if len(strings.Fields(text[errs[0].End:])) < 2 {
+			if len(strings.Fields(lineComment.ReplaceAllString(text[errs[0].End:], ""))) < 2 {
 				why = "at the end of the text, " + why
 			}
 		}
@@ -235,6 +236,8 @@ func formatOne(c *corpus, r *report, v, tool compiler, cl *client, path, src, wh
 		r.bad("format, "+what, where, "%s", difference(got, want))
 	}
 }
+
+var lineComment = regexp.MustCompile(`//.*`)
 
 // parses reports whether V understands a file.
 func (v compiler) parses(path string) bool {
