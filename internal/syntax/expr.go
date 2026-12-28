@@ -430,14 +430,26 @@ func (p *parser) arg() *Arg {
 func (p *parser) call(fn Expr) Expr { return p.callOf(fn, casts(fn) || p.castsToC(fn)) }
 
 // castsToC reports whether what comes next is the rest of `&C.name(x)`. It is also a cast for V,
-// but may be the address of what a function returns: it matters if its parentheses are not right.
+// but may be the address of what a function returns, which takes any number of values.
 func (p *parser) castsToC(fn Expr) bool {
 	s, ok := fn.(*Selector)
 	if !ok {
 		return false
 	}
 	x, ok := s.X.(*Ident)
-	return ok && x.Name == "C" && x.P > 0 && p.src[x.P-1] == '&' && !p.closed(p.i)
+	if !ok || x.Name != "C" || x.P == 0 || p.src[x.P-1] != '&' {
+		return false
+	}
+	end := p.closing(0)
+	for i := 1; i < end; i++ {
+		switch p.peek(i).Kind {
+		case Comma:
+			return false
+		case LParen, LBrack, LBrace:
+			i = max(i, p.closing(i))
+		}
+	}
+	return end != 1
 }
 
 // casts reports whether fn(x) is x as another type. V takes only one value there, and does
@@ -816,7 +828,8 @@ func (p *parser) anyUnary() Expr {
 		}
 		return p.ident()
 	case KwSizeOf, KwTypeOf, KwIsRefType, KwOffsetOf, KwDump, KwLikely, KwUnlikely:
-		if n := p.peek(1); n.Kind != LParen && n.Kind != LBrack && (n.Kind == Dot || n.Kind.IsAssign() || !startsWith(n)) {
+		if n := p.peek(1); n.Kind != LParen && n.Kind != LBrack && !(n.NL && (n.Kind == LBrace || n.Kind == Question)) &&
+			(n.Kind == Dot || n.Kind.IsAssign() || !startsWith(n)) {
 			return p.ident()
 		}
 		return p.builtinExpr()
@@ -871,7 +884,10 @@ func (p *parser) isEmpty() bool {
 		return !p.inCall || p.casts > 0 || p.leftOver(LParen, RParen)
 	case RBrack:
 		return !p.inList || p.leftOver(LBrack, RBrack)
-	case Unknown, EOF, Comma, LBrace, RBrace, Dec:
+	case EOF: // in a binary operation at the end of the file
+		p.beyond = p.beyond || p.partial
+		return !p.inCall && !p.inList && p.i > 0 && p.toks[p.i-1].Kind.precedence() > precLowest
+	case Unknown, Comma, LBrace, RBrace, Dec:
 		return false
 	default:
 		return !k.IsKeyword()
@@ -1240,7 +1256,7 @@ func (p *parser) typeAfterBrackets(j int) bool {
 }
 
 func (p *parser) mapLit() Expr {
-	start := p.pos()
+	start, errs := p.pos(), len(p.errs)
 	p.next()
 	m := &MapLit{}
 	p.within(func() {
@@ -1277,6 +1293,10 @@ func (p *parser) mapLit() Expr {
 			p.comma()
 		})
 	})
+	if m.Orm && len(p.errs) > errs && strings.Contains(p.src, "dynamic") { // V only keeps the words in it
+		p.errs = p.errs[:errs]
+		p.loose = append(p.loose, Error{Pos: start, End: p.prevEnd()})
+	}
 	m.Span = p.span(start)
 	return m
 }
@@ -1381,7 +1401,8 @@ func (p *parser) builtinExpr() *Builtin {
 		p.forgive()
 	} else if p.startsExpr() || p.nl() && (k == LBrace || k == Question) || p.want(LParen) {
 		open := p.i
-		if !p.got(LParen) {
+		opened := p.got(LParen)
+		if !opened {
 			p.forgive()
 		}
 		p.within(func() {
@@ -1397,7 +1418,9 @@ func (p *parser) builtinExpr() *Builtin {
 			}
 			p.skipSemis()
 		})
-		p.mark(RParen)
+		if opened || !p.lineEnds() { // the one of the next line is of something else
+			p.mark(RParen)
+		}
 	}
 	b.Span = p.span(start)
 	return b
@@ -1409,8 +1432,8 @@ func (p *parser) measuresType() bool {
 	for k := p.k(); k == LParen || k == Amp; k = p.peek(i).Kind {
 		i++
 	}
-	k := p.peek(i).Kind
-	return k == LBrack || k == KwTypeOf || p.namesTypeAt(i)
+	k, n := p.peek(i).Kind, p.peek(i+1).Kind
+	return k == LBrack || k == KwTypeOf || p.namesTypeAt(i) || k == Name && (n == AndAnd || n == OrOr)
 }
 
 // namesType reports whether the name of a type comes next, perhaps after that of its module.
@@ -1490,7 +1513,9 @@ func (p *parser) comptimeExpr() Expr {
 			}
 			if p.k() != RParen && p.closed(open) { // V looks for the end
 				p.forgive()
-				p.i += p.closing(open - p.i)
+				for end := p.i + p.closing(open-p.i); p.i < end; {
+					p.pass()
+				}
 			} else if p.k() != RParen && !p.nl() && (c.Name.Name == "d" || c.Name.Name == "env") {
 				p.toParen()
 			}

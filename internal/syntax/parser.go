@@ -1095,7 +1095,7 @@ func (p *parser) enumDecl(start int32, attrs []*Attr, pub bool) Stmt {
 			return
 		}
 		f := &EnumField{Attrs: attrs, Name: p.ident()}
-		if p.got(Assign) {
+		if !p.lineEnds() && p.got(Assign) {
 			old := p.inEnum
 			p.inEnum = true
 			f.Value = p.initExpr()
@@ -2052,6 +2052,10 @@ func (p *parser) param(isType, decl bool) *Param {
 		}
 	}
 	q.Type = p.typ()
+	if isType && !decl && !named && !p.nl() && p.startsType() { // V takes the type before for the name
+		p.forgive()
+		q.Type = p.typ()
+	}
 	q.Span = p.span(from)
 	return q
 }
