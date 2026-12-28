@@ -42,6 +42,7 @@ func BenchmarkFirstReferences(b *testing.B) {
 		s := base.WithOpen(path, src, 1)
 		ide.Diagnostics(s, path)
 		ide.Prepare(s, path, func(*ide.Item) {})
+		s.WarmUsers(path, roots, ide.Many, func() bool { return true })
 		for i, q := range questions.Refs {
 			off := s.File(path).Lines().Offset(q.Pos.Line, q.Pos.Character)
 			pprof.Do(context.Background(), pprof.Labels("asked", "references"), func(ctx context.Context) {

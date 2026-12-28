@@ -174,6 +174,7 @@ type state struct {
 	spellings *sync.Map
 	worlds    map[project.Target]*lazy[*sema.World]
 	infos     map[string]*lazy[*sema.Info]
+	warm      map[string]bool // the files that WarmUsers is done with
 }
 
 func newState(cfg project.Config) *state {

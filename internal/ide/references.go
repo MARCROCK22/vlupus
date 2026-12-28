@@ -20,8 +20,8 @@ func isLocal(o *sema.Object) bool {
 	return false
 }
 
-// many is how many files have to be looked at for the result not to be kept.
-const many = 200
+// Many is how many files have to be looked at for the result not to be kept.
+const Many = 200
 
 // candidates lists the files that may name o, among those with one of some words.
 func candidates(ctx context.Context, s *cache.Snapshot, roots []string, path string, o *sema.Object, words ...string) []string {
@@ -145,7 +145,7 @@ func References(ctx context.Context, s *cache.Snapshot, roots []string, path str
 		return nil
 	}
 	files := candidates(ctx, s, roots, path, u.Obj, u.Obj.Name)
-	if len(files) > many {
+	if len(files) > Many {
 		s = s.Aside()
 		if u = open(s, path).in.UseAt(off); u == nil || u.Obj == nil {
 			return nil

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"unsafe"
 
 	"github.com/MARCROCK22/vlupus/internal/project"
@@ -29,6 +30,49 @@ func (s *state) Warm(path string) {
 		load = append(load, func() { v.Package(v.resolve(dir, name)) })
 	}
 	Parallel(len(load), func(i int) { load[i]() })
+}
+
+// WarmUsers gets ready to look for what a file declares or names in those below roots. When
+// they are more than most, it is only for those that can use what the file declares, and for
+// none if these are still too many. It asks now and then whether to go on.
+func (s *Snapshot) WarmUsers(path string, roots []string, most int, goOn func() bool) {
+	if !IsSource(path) || !goOn() {
+		return
+	}
+	s.mu.Lock()
+	done := s.warm[path]
+	s.mu.Unlock()
+	if done {
+		return
+	}
+	w, p, _ := s.packageOf(path)
+	if p == nil {
+		return
+	}
+	w.Hidden(p.Dir)
+	files := s.Sources(roots)
+	if len(files) > most && !IsSource(p.Key) {
+		files = s.Users(files, p.Dir)
+	}
+	if len(files) <= most {
+		var stop atomic.Bool
+		Parallel(len(files), func(i int) {
+			if stop.Load() || !goOn() {
+				stop.Store(true)
+				return
+			}
+			s.info(files[i])
+		})
+		if stop.Load() {
+			return
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.warm == nil {
+		s.warm = map[string]bool{}
+	}
+	s.warm[path] = true
 }
 
 // imports returns what the lines of a text seem to import. It does not wait for the

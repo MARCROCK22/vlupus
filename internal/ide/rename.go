@@ -198,7 +198,7 @@ func (r *renamer) rename(all []*sema.Object) (*Renaming, error) {
 	}
 	slices.Sort(files)
 	slices.Sort(affected)
-	if len(affected) > many {
+	if len(affected) > Many {
 		r = &renamer{r.ctx, r.s.Aside(), r.roots, r.path, r.name}
 	}
 	refs, doubts := uses(r.ctx, r.s, slices.Compact(files), all, true)

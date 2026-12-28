@@ -101,13 +101,17 @@ func history(t *testing.T, seed uint64) {
 		if r.IntN(3) == 0 { // an answer that is still being worked on when the change comes
 			go ide.Diagnostics(s, at(names[r.IntN(len(names))]))
 		}
-		switch old := s; r.IntN(4) {
+		switch old := s; r.IntN(6) {
 		case 0:
 			go old.Index([]string{dir}, func() bool { return true })
 		case 1:
 			var asked atomic.Int64
 			enough := int64(r.IntN(20)) // it is interrupted
 			old.Index([]string{dir}, func() bool { return asked.Add(1) < enough })
+		case 2:
+			go old.WarmUsers(at(names[r.IntN(len(names))]), []string{dir}, r.IntN(2*len(names)), func() bool { return true })
+		case 3:
+			old.WarmUsers(at(names[r.IntN(len(names))]), []string{dir}, r.IntN(2*len(names)), func() bool { return true })
 		}
 		what := ""
 		switch k := r.IntN(10); {

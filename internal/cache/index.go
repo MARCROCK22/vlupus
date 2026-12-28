@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"maps"
+	"math/bits"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -40,10 +41,24 @@ type rows struct {
 	outlines []atomic.Pointer[Outline]
 }
 
-// merged is for going over the names of all the files of a table.
+// merged is for going over all the files of a table.
 type merged struct {
 	starts  []int32  // which is the first declaration of each file, and how many there are
 	letters []uint32 // those of the name of each declaration
+	// words has a row for each group of hashes, with a bit for each file that has a word of
+	// the group.
+	words []uint64
+}
+
+// groups is how many the hashes of words are divided into.
+const groups = 1 << 11
+
+func groupOf(h uint32) int { return int(h % groups) }
+
+// row returns the bits of the group of a hash.
+func (m *merged) row(h uint32) []uint64 {
+	n := len(m.words) / groups
+	return m.words[groupOf(h)*n:][:n]
 }
 
 // next returns the tree for when files appear or disappear.
@@ -202,9 +217,9 @@ func (t *tree) whole(x *table, goOn func() bool) *merged {
 	return m
 }
 
-// merge lists the names of all the files.
+// merge joins the names and the words of all the files.
 func (r *rows) merge() *merged {
-	m := &merged{starts: make([]int32, len(r.outlines)+1)}
+	m := &merged{starts: make([]int32, len(r.outlines)+1), words: make([]uint64, (len(r.outlines)+63)/64*groups)}
 	n := 0
 	for i := range r.outlines {
 		m.starts[i] = int32(n)
@@ -216,6 +231,9 @@ func (r *rows) merge() *merged {
 		o := r.outlines[i].Load()
 		for j := range len(o.decls) - 1 {
 			m.letters = append(m.letters, Letters(o.name(j)))
+		}
+		for _, h := range o.words {
+			m.row(h)[i/64] |= 1 << (i % 64)
 		}
 	}
 	return m
@@ -364,26 +382,33 @@ func (s *Snapshot) Naming(ctx context.Context, roots, more []string, names ...st
 		return slices.ContainsFunc(names, func(name string) bool { return Mentions(src, name) })
 	}
 	r := x.files.v
-	const part = 512 // files at a time
-	found := make([][]string, (len(r.paths)+part-1)/part)
-	Parallel(len(found), func(k int) {
-		var text []byte
-		for i := k * part; i < min((k+1)*part, len(r.paths)) && ctx.Err() == nil; i++ {
-			ok := false
-			if o := r.outlines[i].Load(); o != nil && hashed {
-				for _, h := range hashes {
-					ok = ok || o.has(h)
-				}
-			} else if !skip[i] {
-				text, _, _ = load(r.paths[i], text)
-				ok = mentions(unsafe.String(unsafe.SliceData(text), len(text)))
-			}
-			if ok && !skip[i] {
-				found[k] = append(found[k], r.paths[i])
+	var out []string
+	if hashed && x.all.done.Load() {
+		for _, i := range r.having(x.all.v, hashes) {
+			if !skip[i] {
+				out = append(out, r.paths[i])
 			}
 		}
-	})
-	out := slices.Concat(found...)
+	} else {
+		const part = 512 // files at a time
+		found := make([][]string, (len(r.paths)+part-1)/part)
+		Parallel(len(found), func(k int) {
+			var text []byte
+			for i := k * part; i < min((k+1)*part, len(r.paths)) && ctx.Err() == nil; i++ {
+				ok := false
+				if o := r.outlines[i].Load(); o != nil && hashed {
+					ok = slices.ContainsFunc(hashes, o.has)
+				} else if !skip[i] {
+					text, _, _ = load(r.paths[i], text)
+					ok = mentions(unsafe.String(unsafe.SliceData(text), len(text)))
+				}
+				if ok && !skip[i] {
+					found[k] = append(found[k], r.paths[i])
+				}
+			}
+		})
+		out = slices.Concat(found...)
+	}
 	for _, f := range apart {
 		if mentions(f.Text()) {
 			out = append(out, f.Path)
@@ -399,6 +424,22 @@ func (s *Snapshot) Naming(ctx context.Context, roots, more []string, names ...st
 	}
 	slices.Sort(out)
 	return slices.Compact(out)
+}
+
+// having returns the files that have some of the words.
+func (r *rows) having(m *merged, hashes []uint32) (files []int) {
+	for i := range (len(r.paths) + 63) / 64 {
+		var set uint64
+		for _, h := range hashes {
+			set |= m.row(h)[i]
+		}
+		for ; set != 0; set &= set - 1 {
+			if n := i*64 + bits.TrailingZeros64(set); slices.ContainsFunc(hashes, r.outlines[n].Load().has) {
+				files = append(files, n)
+			}
+		}
+	}
+	return files
 }
 
 // Letters returns a set of the characters of a name, whatever their case. What contains a

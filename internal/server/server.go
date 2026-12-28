@@ -555,7 +555,12 @@ func (s *Server) prepare(done <-chan struct{}) {
 		snap, roots := s.snap, s.roots
 		s.mu.Unlock()
 		s.guard("reading the project", func() {
-			snap.Index(roots, func() bool { return s.quiet(snap) })
+			snap.Index(roots, func() bool { return s.quiet(snap.Shares) })
+			for _, f := range snap.OpenFiles() {
+				snap.WarmUsers(f.Path, roots, ide.Many, func() bool {
+					return s.quiet(func(now *cache.Snapshot) bool { return now == snap })
+				})
+			}
 		})
 	}
 }
@@ -563,12 +568,12 @@ func (s *Server) prepare(done <-chan struct{}) {
 // pause is how long prepare waits after a request, which another often follows.
 const pause = 20 * time.Millisecond
 
-// quiet waits until there is nothing else to do. It is false when what is prepared for snap
-// is of no use any more.
-func (s *Server) quiet(snap *cache.Snapshot) bool {
+// quiet waits until there is nothing else to do. It is false when what is being prepared is
+// not useful for the present snapshot.
+func (s *Server) quiet(useful func(now *cache.Snapshot) bool) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for snap.Shares(s.snap) && !s.over {
+	for useful(s.snap) && !s.over {
 		if s.busy > 0 {
 			s.calm.Wait()
 			continue
