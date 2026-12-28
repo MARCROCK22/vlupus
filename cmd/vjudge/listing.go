@@ -83,7 +83,7 @@ func readListing(path string) (map[string]*listed, error) {
 			switch at := n[5]; d.kind {
 			case "struct", "union", "interface": // the place is that of the keyword
 				d.name = f.word(at + len(d.kind))
-			case "foreign", "type", "global":
+			case "foreign", "type", "const", "global", "embed":
 				d.name = f.word(at)
 			default:
 				d.name = f.one(at)

@@ -78,7 +78,7 @@ func (f *listed) name(d *decl) string {
 		return strings.TrimPrefix(strings.TrimPrefix(d.typ, "shared "), "&") + "." + name
 	case "foreign":
 		return d.typ + "." + name
-	case "struct", "union", "interface", "type":
+	case "struct", "union", "interface", "type", "const", "global":
 		for _, lang := range []string{"C.", "JS.", "WASM."} {
 			if strings.HasSuffix(f.src[:d.name.from], lang) {
 				return lang + name
@@ -92,7 +92,17 @@ func (f *listed) detail(d *decl) string {
 	switch d.kind {
 	case "fn", "foreign", "method", "static", "required":
 		return "fn " + spaced(f.src[d.name.to:f.tight(d.name.to, d.end)])
-	case "field", "embed":
+	case "embed":
+		to := d.name.to
+		if f.src[to] == '[' {
+			to = f.balanced(to)
+		}
+		return f.src[d.at.from:to]
+	case "field":
+		if i := strings.Index(d.typ, "AnonStruct_"); i >= 0 { // V gives it a name
+			from := d.name.to + strings.Index(f.src[d.name.to:], "struct")
+			return d.typ[:i] + f.src[from:f.balanced(from)]
+		}
 		return d.typ
 	case "value":
 		return ""
@@ -102,10 +112,26 @@ func (f *listed) detail(d *decl) string {
 	return d.kind
 }
 
-// begin returns where a field begins with the attributes before it.
+// balanced returns where the pair of brackets that opens at a place ends.
+func (f *listed) balanced(at int) int {
+	depth := 0
+	for i := at; i < len(f.src); i++ {
+		switch f.src[i] {
+		case '{', '[':
+			depth++
+		case '}', ']':
+			if depth--; depth == 0 {
+				return i + 1
+			}
+		}
+	}
+	return at
+}
+
+// begin returns where a field begins with the attributes in the lines before it.
 func (f *listed) begin(at int) int {
 	for i := len(f.brackets) - 1; i >= 0; i-- {
-		if b := f.brackets[i]; b.from < at && f.src[b.from] == '@' && b.to <= at && f.blank(b.to, at) {
+		if b := f.brackets[i]; b.from < at && f.src[b.from] == '@' && b.to <= at && f.leads(b) && f.blank(b.to, at) {
 			at = b.from
 		}
 	}
@@ -148,14 +174,6 @@ func (j *judge) documentSymbols(s *session, f *listed) {
 	check = func(list []*decl, in string) {
 		for _, d := range list {
 			kind, name, whole := d.kind, f.name(d), d.at
-			if d.kind == "field" && packed(f.text(d.at)) == packed(d.typ) { // no name
-				kind = "embed"
-				d.name = f.word(d.at.from)
-				name = f.text(d.name)
-			}
-			if d.kind == "embedded" { // the methods of another interface
-				continue
-			}
 			if in != "" {
 				whole.from = f.begin(whole.from)
 			}
@@ -227,9 +245,11 @@ func (j *judge) folds(s *session, f *listed) {
 		case '{':
 			add(b, 1, "", "block")
 		case '[':
-			add(b, 1, "", "list")
+			if b.from == 0 || !isNamePart(f.src[b.from-1]) && !strings.ContainsRune(")]}'\"`", rune(f.src[b.from-1])) { // not an index
+				add(b, 1, "", "list")
+			}
 		case '(':
-			if strings.HasSuffix(before, "const") || strings.HasSuffix(before, "__global") {
+			if word := f.src[f.wordBefore(len(before)):len(before)]; word == "const" || word == "__global" {
 				add(b, 1, "", "group")
 			}
 		}
@@ -296,9 +316,15 @@ func (j *judge) folds(s *session, f *listed) {
 	j.r.ok("foldingRange: ranges", right)
 }
 
-// leads reports whether a comment is the first thing in its line.
-func (f *listed) leads(c span) bool {
-	return strings.TrimSpace(f.src[f.starts[f.line(c.from)]:c.from]) == ""
+// leads reports whether there is no code before something in its line.
+func (f *listed) leads(s span) bool { return f.blank(f.starts[f.line(s.from)], s.from) }
+
+// wordBefore returns where the word that ends at a place begins.
+func (f *listed) wordBefore(at int) int {
+	for at > 0 && isNamePart(f.src[at-1]) {
+		at--
+	}
+	return at
 }
 
 // tight0 returns where a comment or an import ends without the line break.

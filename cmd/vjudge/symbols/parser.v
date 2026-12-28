@@ -86,6 +86,9 @@ fn (p &Parser) judge_decl(mut out strings.Builder, id flat.NodeId) {
 			if value.contains(flat.static_type_method_name_marker) {
 				kind = 'static'
 				typ = value.all_before(flat.static_type_method_name_marker)
+				if typ == 'WASM' { // which are imported, as those of C
+					kind = 'foreign'
+				}
 			} else if value.contains(':') {
 				kind = 'foreign'
 				typ = value.all_before(':')
@@ -100,7 +103,14 @@ fn (p &Parser) judge_decl(mut out strings.Builder, id flat.NodeId) {
 			kind := if 'union' in node.typ_text().split(',') { 'union' } else { 'struct' }
 			out.writeln('D\t0\t${kind}\t${start}\t${end}\t${at}\t0\t')
 			for child in p.a.children_of(node) {
-				p.judge_field(mut out, 'field', child)
+				field := p.a.node(child)
+				flags := field.generic_params()
+				kind := if (flags.len > 0 && flags[0].contains('e')) || field.typ_text() == '' {
+					'embed'
+				} else {
+					'field'
+				}
+				p.judge_field(mut out, kind, child)
 			}
 		}
 		.interface_decl {
@@ -110,7 +120,7 @@ fn (p &Parser) judge_decl(mut out strings.Builder, id flat.NodeId) {
 				kind := if field.op == .dot {
 					'required'
 				} else if field.typ_text() == '' {
-					'embedded'
+					'embed'
 				} else {
 					'field'
 				}
@@ -185,6 +195,9 @@ fn (p &Parser) judge_brackets(mut out strings.Builder) {
 		tok := s.scan()
 		if tok == .eof {
 			break
+		}
+		if tok == .hash && src[..s.pos].all_after_last('\n').trim_space() != '' {
+			s.offset = s.pos + 1 // a number in assembly
 		}
 		if tok in [.lcbr, .lsbr, .lpar, .attribute] {
 			open << s.pos
