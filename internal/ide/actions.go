@@ -771,6 +771,11 @@ func (x *fixer) given(e syntax.Expr) (from syntax.Expr, in surroundings) {
 	if from == nil || x.sign(from) == "" {
 		return nil, in
 	}
+	if call, ok := from.(*syntax.Call); ok {
+		if _, cast := call.Fn.(*syntax.PrefixType); cast { // ?int(1) has to be an option
+			return nil, in
+		}
+	}
 	for _, r := range References(x.ctx, x.s, x.roots, x.file.Path, id.Pos()) {
 		path := x.in.Unit.File.PathTo(r.Span.Pos())
 		if n := len(path); !r.Def && n > 1 && x.expectsOption(path[n-2], path[n-1]) {
@@ -788,6 +793,8 @@ func (x *fixer) expectsOption(n, variable syntax.Node) bool {
 	switch n := n.(type) {
 	case *syntax.Postfix, *syntax.OrExpr, *syntax.Guard:
 		return true
+	case *syntax.Unary:
+		return n.Op == syntax.Amp
 	case *syntax.AssignStmt:
 		i := slices.IndexFunc(n.Lhs, func(l syntax.Expr) bool { return syntax.Node(l) == variable })
 		if i < 0 || len(n.Lhs) != len(n.Rhs) {
