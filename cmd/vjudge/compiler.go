@@ -2,14 +2,19 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
+	"github.com/MARCROCK22/vlupus/internal/cache"
 	"github.com/MARCROCK22/vlupus/internal/project"
 )
 
@@ -82,4 +87,66 @@ func (v compiler) check(t project.Target, what string, flags ...string) verdict 
 		r.loose = err.Error()
 	}
 	return r
+}
+
+// workshop is a copy of the code of V where files are changed. It is not a project, so
+// that V checks only the functions of the program, as it does for its own editor.
+type workshop struct {
+	compiler
+	from string
+}
+
+// workshops makes one for each thing that can be done at once.
+func workshops(root string) ([]*workshop, error) {
+	all := make([]*workshop, runtime.GOMAXPROCS(0))
+	failed := make([]error, len(all))
+	cache.Parallel(len(all), func(i int) { all[i], failed[i] = newWorkshop(root, i) })
+	return all, errors.Join(failed...)
+}
+
+func newWorkshop(root string, n int) (*workshop, error) {
+	to := filepath.Join(filepath.Dir(root), fmt.Sprintf("workshop%d", n))
+	err := filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(root, p)
+		if d.IsDir() {
+			return os.MkdirAll(filepath.Join(to, rel), 0o755)
+		} else if rel == "v.mod" {
+			return nil
+		}
+		return os.Link(p, filepath.Join(to, rel))
+	})
+	return &workshop{compiler{root: to, few: true}, root}, err
+}
+
+// check lets V check a program with some other texts.
+func (w *workshop) check(t project.Target, what string, texts map[string]string, flags ...string) (verdict, error) {
+	move := func(path, from, to string) string {
+		if rel, err := filepath.Rel(from, path); err == nil && !strings.HasPrefix(rel, "..") {
+			return filepath.Join(to, rel)
+		}
+		return path
+	}
+	for path, text := range texts {
+		there := move(path, w.from, w.root)
+		if err := os.Remove(there); err != nil {
+			return verdict{}, err
+		}
+		if err := os.WriteFile(there, []byte(text), 0o644); err != nil {
+			return verdict{}, err
+		}
+	}
+	v := w.compiler.check(t, move(what, w.from, w.root), flags...)
+	for i := range v.list {
+		v.list[i].File = move(v.list[i].File, w.root, w.from)
+	}
+	for path := range texts {
+		there := move(path, w.from, w.root)
+		if err := cmp.Or(os.Remove(there), os.Link(path, there)); err != nil {
+			return v, err
+		}
+	}
+	return v, nil
 }

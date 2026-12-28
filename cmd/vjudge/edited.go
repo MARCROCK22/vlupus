@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
 	"github.com/MARCROCK22/vlupus/internal/ide"
@@ -14,20 +15,21 @@ import (
 
 const (
 	together = 64      // functions that an edited file can have apart from the rest
-	reread   = 4 << 20 // bytes to analyze again for the whole of an edited file
+	reread   = 1 << 19 // bytes to analyze again for the whole of an edited file
 )
 
 // typed writes the mutants of the copies of a file in the functions themselves, as an
 // editor does. What is said then about each function has to be what fresh, that has the
 // copies in a file that was just read, says about its copy.
-func typed(c *corpus, r *report, s, fresh *cache.Snapshot, path string, own []*clone) {
-	opened := s.WithOpen(path, based(s, path), 1)
+func typed(t *trial, fresh *cache.Snapshot, path string, own []*clone) {
+	head, tail := based(t.s, path)
+	opened := t.s.WithOpen(path, head+tail, 1)
 	ide.Diagnostics(opened, path)
 	turns := map[*syntax.FnDecl]int{}
 	var rounds [][]*clone
 	for _, m := range own {
 		if m.fn.Name.Name == "main" && m.fn.Receiver == nil || slices.ContainsFunc(m.list, func(x mutant) bool { return x.where.P <= m.fn.Body.P }) {
-			r.ok("copies that are not only another body", 1)
+			t.ok("copies that are not only another body", 1)
 			continue
 		}
 		k := turns[m.fn]
@@ -49,7 +51,7 @@ func typed(c *corpus, r *report, s, fresh *cache.Snapshot, path string, own []*c
 				}
 			}
 			if e.Exact() == e {
-				r.ok("edits that need the whole file", len(some))
+				t.ok("edits that need the whole file", len(some))
 			}
 			by := 0
 			for _, m := range some {
@@ -62,7 +64,7 @@ func typed(c *corpus, r *report, s, fresh *cache.Snapshot, path string, own []*c
 					at := m.from + k.at
 					got, want := ide.SignatureHelp(e, path, k.at-name.end+name.was.End()+by), ide.SignatureHelp(fresh, path, at)
 					if a, b := show(got), strings.ReplaceAll(show(want), m.name(), m.fn.Name.Name); a != b {
-						r.bad("after an edit: the call", m.place(c, s, strings.Count(m.text[:k.at], "\n"), 0), "got %s, want %s", a, b)
+						t.bad("after an edit: the call", m.place(t, strings.Count(m.text[:k.at], "\n")), "got %s, want %s", a, b)
 					}
 				}
 				start := m.from + name.at - (name.was.Pos() - m.fn.Sig.Pos())
@@ -79,14 +81,14 @@ func typed(c *corpus, r *report, s, fresh *cache.Snapshot, path string, own []*c
 				got := within(ide.Diagnostics(e, path), from, from+length, func(off int) int { return off - from })
 				by += length - (m.fn.End() - m.fn.Sig.Pos())
 				if slices.Equal(got, want) {
-					r.ok("mutants written in the editor", len(m.list))
+					t.ok("mutants written in the editor", len(m.list))
 					continue
 				}
 				k := 0
 				for k < min(len(got), len(want)) && got[k] == want[k] {
 					k++
 				}
-				r.bad("after an edit", m.place(c, s, 0, 0), "got %s, want %s", item(got, k), item(want, k))
+				t.bad("after an edit", m.place(t, 0), "got %s, want %s", item(got, k), item(want, k))
 			}
 		}
 	}
@@ -117,7 +119,12 @@ func afterEdits(c *corpus, r *report) {
 	base := cache.New(project.Detect(c.root))
 	cache.Parallel(len(c.files), func(i int) {
 		path := c.files[i]
-		src := based(base, path)
+		if time.Now().After(c.until) {
+			r.skip("files that there was no time to edit", 1)
+			return
+		}
+		head, tail := based(base, path)
+		src := head + tail
 		opened := base.WithOpen(path, src, 1)
 		in := opened.Check(path)
 		if in == nil || in.Silent() {

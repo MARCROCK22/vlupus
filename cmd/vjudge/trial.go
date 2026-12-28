@@ -1,0 +1,260 @@
+package main
+
+import (
+	"fmt"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/MARCROCK22/vlupus/internal/cache"
+	"github.com/MARCROCK22/vlupus/internal/syntax"
+)
+
+// trial judges some copies of the functions of a program.
+type trial struct {
+	*corpus
+	*report
+	s    *cache.Snapshot
+	v    *workshop
+	p    *program
+	runs int // for the copies with a syntax error
+}
+
+func count(all []*clone) (n int) {
+	for _, m := range all {
+		n += len(m.list)
+	}
+	return n
+}
+
+// chunks divides some copies so that V does not get too much at once.
+func chunks(all []*clone) func(yield func([]*clone) bool) {
+	return func(yield func([]*clone) bool) {
+		from, lines := 0, 0
+		for i, m := range all {
+			long := strings.Count(m.text, "\n") + 2
+			if lines += long; lines > batch && i > from {
+				if !yield(all[from:i]) {
+					return
+				}
+				from, lines = i, long
+			}
+		}
+		if from < len(all) {
+			yield(all[from:])
+		}
+	}
+}
+
+// judge lets V and vlupus read some copies at once, and again those in doubt.
+func (t *trial) judge(all []*clone) {
+	for turn := range apart {
+		var doubts, refused, alone []*clone
+		later := func(m *clone, list []mutant) {
+			doubts = append(doubts, copies(t.s, m.path, m.fn, list, apart[turn+1])...)
+		}
+		for some := range chunks(all) {
+			good := make([]*clone, 0, len(some))
+			for _, m := range some {
+				if m.broken {
+					refused = append(refused, m)
+				} else {
+					good = append(good, m)
+				}
+			}
+			t.ask(good, turn == 0, &refused, func(m *clone) {
+				if left := m.compare(t, turn); len(left) > 0 {
+					later(m, left)
+				}
+			})
+		}
+		for _, m := range refused {
+			list := copies(t.s, m.path, m.fn, m.list, apart[len(apart)-1])
+			blamed := slices.DeleteFunc(slices.Clone(list), func(one *clone) bool {
+				v, _ := m.about(&one.list[0])
+				return !one.broken && (m.broken || v == nil)
+			})
+			if len(blamed) == 0 && (!m.broken || len(list) == 1) {
+				blamed = list
+			}
+			alone = append(alone, blamed...)
+			var rest []mutant
+			for _, one := range list {
+				if !slices.Contains(blamed, one) {
+					rest = append(rest, one.list...)
+				}
+			}
+			if len(rest) > 0 {
+				later(m, rest)
+			}
+		}
+		for some := range slices.Chunk(alone, atOnce) {
+			t.careful(some)
+		}
+		all = doubts
+	}
+}
+
+// ask calls f with the copies after V has checked them, and gives back those that it does
+// not parse, which hide the rest.
+func (t *trial) ask(all []*clone, first bool, refused *[]*clone, f func(*clone)) {
+	for len(all) > 0 {
+		how := t.read(all, first)
+		if how == stopped && len(all) > 1 {
+			t.ask(all[:len(all)/2], first, refused, f)
+			all = all[len(all)/2:]
+			continue
+		} else if how == checked {
+			for _, m := range all {
+				f(m)
+			}
+			return
+		}
+		var good []*clone
+		hidden := false // in one that has no end for V
+		for _, m := range all {
+			if how == unparsed && !hidden && (m.swallows || m.first() != nil) {
+				*refused = append(*refused, m)
+				hidden = m.swallows
+			} else {
+				good = append(good, m)
+			}
+		}
+		if len(good) == len(all) {
+			t.skip(how.String(), count(all))
+			return
+		}
+		all = good
+	}
+}
+
+// careful judges copies with one mutant each that V may not parse.
+func (t *trial) careful(all []*clone) {
+	for len(all) > 0 {
+		if t.runs++; t.runs > tries {
+			t.skip("mutants that V does not parse, where there are too many of them", len(all))
+			return
+		}
+		how := t.read(all, false)
+		if how == checked {
+			for _, m := range all {
+				m.compare(t, len(apart)-1)
+			}
+			return
+		}
+		if len(all) > 1 && (how == stopped || slices.ContainsFunc(all, func(m *clone) bool { return m.swallows })) {
+			t.careful(all[:len(all)/2])
+			all = all[len(all)/2:]
+			continue
+		}
+		var rest []*clone
+		for _, m := range all {
+			if first := m.first(); first == nil {
+				rest = append(rest, m)
+			} else if m.ours() {
+				t.ok("found, where V does not parse: "+m.list[0].kind, 1)
+			} else {
+				m.miss(t, &m.list[0], first)
+			}
+		}
+		if len(rest) == len(all) {
+			t.skip(how.String(), len(rest))
+			return
+		}
+		all = rest
+	}
+}
+
+type outcome int
+
+const (
+	checked  outcome = iota
+	unparsed         // the syntax is wrong, or something else before what functions have inside
+	stopped          // it takes too long
+	late             // there is no time left
+)
+
+func (o outcome) String() string {
+	return "mutants that " + [...]string{"V checks", "V does not get to", "V takes too long with", "there was no time for"}[o]
+}
+
+// read lets V and vlupus read a program with some copies.
+func (t *trial) read(all []*clone, first bool) outcome {
+	if time.Now().After(t.until) {
+		return late
+	}
+	bodies, own := map[string]*strings.Builder{}, map[string][]*clone{}
+	for i, m := range all {
+		m.id, m.lines, m.swallows = i, map[int]*line{}, false
+		m.write(t.s.File(m.path).Text())
+		b := bodies[m.path]
+		if b == nil {
+			b = &strings.Builder{}
+			head, _ := based(t.s, m.path)
+			b.WriteString(head)
+			bodies[m.path] = b
+		}
+		m.from = b.Len()
+		b.WriteString(m.text + "\n\n")
+		own[m.path] = append(own[m.path], m)
+	}
+	texts := map[string]string{}
+	for path, b := range bodies {
+		_, tail := based(t.s, path)
+		texts[path] = b.String() + tail
+	}
+	says, err := t.v.check(t.p.target, t.p.key, texts, vflags(t.s.File(t.p.paths[0]).Text())...)
+	t.ok("tenths of a second of V", int(says.took.Seconds()*10+0.5))
+	t.ok("times that V reads a program", 1)
+	if err != nil || says.late {
+		return stopped
+	}
+	now := t.s.WithEdits(texts)
+	for path, own := range own {
+		collect(t, now, path, own, says)
+		if first {
+			typed(t, now, path, own)
+		}
+	}
+	if says.loose != "" {
+		t.bad("V says more", t.rel(t.p.key), "%.500s", says.loose)
+	}
+	how := unparsed
+	for _, x := range says.list {
+		if strings.Contains(x.Message, sentinel) {
+			how = checked
+		} else if m := swallowed.FindStringSubmatch(x.Message); m != nil {
+			id, _ := strconv.Atoi(m[1])
+			all[min(id, len(all)-1)].swallows = true
+		}
+	}
+	return how
+}
+
+// swallowed is what V says when it does not find the end of a copy, so that the next ones
+// are inside of it.
+var swallowed = regexp.MustCompile("to close function `.*_zz([0-9]+)`")
+
+// sentinel is a name that no program has. V complains about it when it checks functions.
+const sentinel = "zz_nobody"
+
+// based returns the text of a file before and after the copies that are added to it. They
+// go after its last function, because in a script the declarations go first.
+func based(s *cache.Snapshot, path string) (head, tail string) {
+	f := s.File(path)
+	src := f.Text()
+	at := len(src)
+	for _, d := range f.Unit().File.Decls {
+		if d, ok := d.(*syntax.FnDecl); ok && d.Body != nil {
+			at = d.End()
+		}
+	}
+	name := stranger(path)
+	return src[:at] + "\n\nstruct Z" + name[1:] + " {}\n\nconst " + name + " = Z" + name[1:] + "{}\n\nfn zz_sentinel() {\n\tprintln(" + sentinel + ")\n}\n\n", src[at:]
+}
+
+// stranger names a constant of the file with a type that nothing expects.
+func stranger(path string) string { return fmt.Sprintf("zz%d", hash(filepath.Base(path))) }

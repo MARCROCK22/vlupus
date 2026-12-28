@@ -13,9 +13,10 @@ import (
 // the ways that people break them.
 func mutants(in *sema.Info, d *syntax.FnDecl) (out []mutant) {
 	src := in.Unit.File.Src
-	other := stranger(in.Unit.Path) + "{}"
+	other := stranger(in.Unit.Path)
+	stmt := d.Sig
 	add := func(kind string, from, to int, text string) {
-		out = append(out, mutant{kind: kind, where: syntax.Span{P: int32(from), E: int32(to)}, text: text})
+		out = append(out, mutant{kind: kind, where: syntax.Span{P: int32(from), E: int32(to)}, text: text, stmt: stmt})
 	}
 	unmut := func(what string, n syntax.Node, name *syntax.Ident) {
 		if at := strings.Index(src[n.Pos():n.End()], "mut "); at >= 0 {
@@ -27,14 +28,22 @@ func mutants(in *sema.Info, d *syntax.FnDecl) (out []mutant) {
 	}
 	var visit func(n, parent syntax.Node)
 	visit = func(n, parent syntax.Node) {
+		if s, ok := n.(syntax.Stmt); ok {
+			if _, ok := n.(*syntax.Block); !ok {
+				defer func(was syntax.Span) { stmt = was }(stmt)
+				stmt = syntax.Span{P: int32(s.Pos()), E: int32(s.End())}
+			}
+		}
 		switch n := n.(type) {
 		case *syntax.Attr:
 			return
 		case *syntax.Ident:
 			if n != d.Name && named(n, parent) {
 				add("name: "+role(n, parent), n.End(), n.End(), "zz")
-				if strings.HasSuffix(role(n, parent), "declared") {
-					out[len(out)-1].about = n.Name
+				m := &out[len(out)-1]
+				m.name = n.Name
+				if strings.HasSuffix(m.kind, "declared") {
+					m.about = n.Name
 				}
 			}
 		case *syntax.Call:
