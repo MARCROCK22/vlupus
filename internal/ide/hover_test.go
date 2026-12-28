@@ -170,15 +170,33 @@ type Pet = Dog | int
 fn main() {
 	mut p := Pet(Dog{Ball{}})
 	if mut p is Dog && p.toy is Ball {
-		println(p./*: toy Ball // field of Dog */toy)
+		println(p./*: mut toy Ball // field of Dog */toy)
 		p.toy = Ball{}
-		println(p./*: toy Ball // field of Dog */toy)
+		println(p./*: mut toy Ball // field of Dog */toy)
 		p = Dog{Stick{}}
 		println(/*: mut p Dog */p)
-		println(p./*: toy Toy // field of Dog */toy)
+		println(p./*: mut toy Toy // field of Dog */toy)
 		p = 1
 		println(/*: mut p Pet */p)
 	}
+}
+`,
+	"smart casts by what a variable tells": `
+struct Cat {
+	age int
+}
+
+type Pet = Cat | int
+
+fn same(a Pet, b Pet, mut m Pet) bool {
+	both := a is Cat && b is Cat
+	other := m is Cat
+	if both {
+		println(/*: a Cat */a)
+	} else if other {
+		println(/*: mut m Pet */m)
+	}
+	return both && /*: b Cat */b.age == 1
 }
 `,
 	"types that something else tells": `
@@ -388,7 +406,7 @@ fn main() {
 	$if fast ? {
 		mut p := Program.new()
 		p.run()
-		println(/*: p &Program */p./*: size int // field of Program */size)
+		println(/*: mut p &Program */p./*: size int // field of Program */size)
 	}
 }
 -- main_d_fast.v --

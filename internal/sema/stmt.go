@@ -366,6 +366,9 @@ func (c *checker) define(s *syntax.DefineStmt) {
 		}
 		o := c.bind(v.Name, VarObj, settle(types[i]), v.Mut || s.Vars[0].Mut || v.Kind == syntax.KwStatic || v.Kind == syntax.KwShared || v.Kind == syntax.KwAtomic)
 		o.Node = v
+		if !o.Mut && len(s.Rhs) == len(s.Vars) && narrows(s.Rhs[i]) {
+			c.conditions = append(c.conditions, condition{o, s.Rhs[i]})
+		}
 	}
 }
 
@@ -823,6 +826,16 @@ func (c *checker) textUses(s syntax.Span) {
 // false.
 func (c *checker) casting(cond syntax.Expr, truth bool) []cast {
 	switch x := cond.(type) {
+	case *syntax.Ident: // both := a is T && b is T
+		if len(c.conditions) == 0 {
+			return nil
+		}
+		o, _ := c.local(Plain(x.Name))
+		for _, k := range c.conditions {
+			if k.of == o {
+				return slices.DeleteFunc(c.casting(k.x, truth), func(k cast) bool { return !c.steady(k.path) })
+			}
+		}
 	case *syntax.Paren:
 		return c.casting(x.X, truth)
 	case *syntax.Unary:
@@ -876,6 +889,41 @@ func (c *checker) casting(cond syntax.Expr, truth bool) []cast {
 		}
 	}
 	return nil
+}
+
+// narrows reports whether x is a condition that a smart cast can come from.
+func narrows(x syntax.Expr) bool {
+	switch x := x.(type) {
+	case *syntax.Paren:
+		return narrows(x.X)
+	case *syntax.Unary:
+		return x.Op == syntax.Not && narrows(x.X)
+	case *syntax.Binary:
+		switch x.Op {
+		case syntax.KwIs, syntax.NotIs:
+			return true
+		case syntax.AndAnd, syntax.OrOr:
+			return narrows(x.X) || narrows(x.Y)
+		case syntax.Eq, syntax.Ne:
+			l, ok := x.Y.(*syntax.Lit)
+			return ok && l.Kind == syntax.KwNone
+		}
+	}
+	return false
+}
+
+// steady reports whether nothing can change what path spells.
+func (c *checker) steady(path string) bool {
+	root := path
+	if i := strings.IndexAny(path, ".["); i >= 0 {
+		root = path[:i]
+	}
+	o, _ := c.local(root)
+	if o == nil || o.Mut || o.ref {
+		return false
+	}
+	_, ptr := c.under(o.Type).(*Pointer)
+	return !ptr || root == path
 }
 
 func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
@@ -1167,8 +1215,12 @@ func (c *checker) guard(g *syntax.Guard) Type {
 		if n := Plain(v.Name.Name); n != "_" && c.hidden(n) != nil {
 			c.errorf(v.Name, "redefined", "`"+n+"` is already defined")
 		}
-		if isParam(vt) && !wrapped { // it must be an option, and nothing tells of what
+		if p, ok := vt.(*TypeParam); ok && !wrapped { // it must be an option: `$if T is` may tell of what
+			is, _ := c.castOf(p.Name)
 			vt = nil
+			if o, ok := is.(*Option); ok {
+				vt = o.Elem
+			}
 		}
 		o := c.bind(v.Name, VarObj, settle(vt), v.Mut)
 		o.Node = v

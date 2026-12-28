@@ -181,10 +181,17 @@ type checker struct {
 	comparing []comparison // what has been asked to answer one question
 	// typeParams are those of tparams that are written here.
 	typeParams []*Object
+	conditions []condition
 	unbuilt    map[syntax.Span]*Object // what this file declares for any platform
 	// only, if it is not zero, is the place that matters. What cannot change the
 	// meaning of what is written there is left out.
 	only int32
+}
+
+// condition is a variable that holds what x tells.
+type condition struct {
+	of *Object
+	x  syntax.Expr
 }
 
 // apart reports whether n does not hold the place that matters.
@@ -882,6 +889,7 @@ func path(x syntax.Expr) string {
 
 func (c *checker) fnDecl(d *syntax.FnDecl) {
 	c.attributes(d.Attrs)
+	c.conditions = nil
 	recvObj := c.fnObject(d)
 	e := c.fnEnv(d)
 	names := e.tparams[len(c.tparams):]
