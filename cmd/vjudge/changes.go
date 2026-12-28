@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/MARCROCK22/vlupus/internal/syntax"
 	"github.com/MARCROCK22/vlupus/internal/text"
@@ -24,12 +25,14 @@ import (
 func init() {
 	tracks["tokens-changes"] = func(c *corpus, r *report) error {
 		j := &changer{report: r, c: c, places: map[string]int{}, done: map[uint64]bool{}}
+		start := time.Now()
 		c.each(j.file)
 		fixtures, err := open(c.root, c.shard, ".vv")
 		if err != nil {
 			return err
 		}
 		fixtures.each(j.mend)
+		fmt.Printf("the parsers take %v\n", time.Since(start).Round(time.Second))
 		return j.ask()
 	}
 }
