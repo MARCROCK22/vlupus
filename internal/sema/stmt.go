@@ -198,8 +198,13 @@ func (c *checker) push(x *syntax.Binary, lt Type, arr *Array) {
 		} else {
 			one = elemOf(c.under(arr.Elem)) != nil
 		}
-		if one && len(list.Elems) > 0 && elemOf(c.under(arr.Elem)) != nil && c.assignable(arr.Elem, c.typeQuietly(list.Elems[0])) {
-			one = false
+		if one && elemOf(c.under(arr.Elem)) != nil {
+			for _, e := range list.Elems {
+				if t := c.typeQuietly(e); known(t) {
+					one = !c.assignable(arr.Elem, t)
+					break
+				}
+			}
 		}
 		if !one {
 			want = arr

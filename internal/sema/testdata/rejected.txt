@@ -1061,3 +1061,11 @@ fn main() {
 		else {}
 	}
 }
+-- unknown_elements.v --
+fn main() {
+	mut l := [][]int{}
+	l << [nothing, 2] // ERROR undefined name `nothing`
+	b := []nothing{len: 2} // ERROR unknown type `nothing`
+	println(b.len)
+	println(l)
+}
