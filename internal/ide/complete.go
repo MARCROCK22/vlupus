@@ -920,7 +920,7 @@ func (c *completer) importSymbols(path string) {
 	c.module(c.in.World.Resolve(c.in.Unit, path))
 	c.restrict(func(o *sema.Object) bool {
 		return o != nil && (o.Kind == sema.FnObj || o.Kind.IsType()) && !slices.ContainsFunc(have, func(id *syntax.Ident) bool {
-			return id.Pos() != c.start && sema.Plain(id.Name) == o.Name
+			return (c.start < id.Pos() || id.End() < c.start) && sema.Plain(id.Name) == o.Name
 		})
 	})
 	c.bare = true

@@ -548,6 +548,8 @@ $if some_flag ? {
 
 fn inside() {}
 
+pub fn @lock() {}
+
 pub fn open(size struct { wide int }) {}
 -- lib/checks/lib_test.v --
 module checks
@@ -582,6 +584,7 @@ module checks
 		{"import lib { ¦ }" + lib, "Box", "size hidden"},
 		{"import lib { Box, ¦ }" + lib, "Shape, open", "Box"},
 		{"import lib { Box¦ }" + lib, "Box", ""},
+		{"import lib { @lock¦ }" + lib, "lock", ""},
 		{"import lib.¦" + lib, "", "checks"},
 	} {
 		c.check(t, "main.v", "")
