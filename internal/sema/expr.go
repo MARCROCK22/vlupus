@@ -216,43 +216,15 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		}
 		return nil
 	case *syntax.Sql:
-		c.value(x.DB, nil)
-		c.textUses(x.Body)
-		var rows Type
-		for _, table := range x.Tables {
-			if t := c.typ(table); table == x.Rows {
-				rows = t
+		handled := c.asked == x
+		t := c.query(x)
+		if !handled {
+			if len(c.tparams) == 0 {
+				c.errorf(x, "unhandled", "the query may fail: handle the error with an `or {}` block, or propagate it with `!`")
 			}
+			t, _ = unwrap(t)
 		}
-		c.mute++
-		for _, name := range x.Names {
-			t := c.typ(name.X)
-			m, _ := c.member(t, Plain(name.Sel.Name))
-			if m.Obj == nil || m.Obj.Kind != FieldObj {
-				m, _ = c.static(t, name.Sel.Name, false)
-			}
-			if m.Obj != nil {
-				c.use(name.Sel, m.Obj)
-			}
-		}
-		c.mute--
-		switch x.Verb {
-		case "":
-			return &Result{Void}
-		case "select":
-			if rows == nil {
-				return nil
-			}
-			return &Result{&Array{rows}}
-		case "sum", "avg", "min", "max":
-			if m, f := c.member(rows, Plain(x.Column)); f == present {
-				if t := c.aggregate(x.Verb, m.Type); t != nil {
-					return &Result{&Option{t}}
-				}
-			}
-			return nil
-		}
-		return &Result{Int}
+		return t
 	case *syntax.Range:
 		var lo, hi Type
 		if x.Lo != nil {
@@ -280,6 +252,47 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		return &typeValue{c.typ(x)}
 	}
 	return nil
+}
+
+// query types what a sql block gives.
+func (c *checker) query(x *syntax.Sql) Type {
+	c.value(x.DB, nil)
+	c.textUses(x.Body)
+	var rows Type
+	for _, table := range x.Tables {
+		if t := c.typ(table); table == x.Rows {
+			rows = t
+		}
+	}
+	c.mute++
+	for _, name := range x.Names {
+		t := c.typ(name.X)
+		m, _ := c.member(t, Plain(name.Sel.Name))
+		if m.Obj == nil || m.Obj.Kind != FieldObj {
+			m, _ = c.static(t, name.Sel.Name, false)
+		}
+		if m.Obj != nil {
+			c.use(name.Sel, m.Obj)
+		}
+	}
+	c.mute--
+	switch x.Verb {
+	case "":
+		return &Result{Void}
+	case "select":
+		if rows == nil {
+			return nil
+		}
+		return &Result{&Array{rows}}
+	case "sum", "avg", "min", "max":
+		if m, f := c.member(rows, Plain(x.Column)); f == present {
+			if t := c.aggregate(x.Verb, m.Type); t != nil {
+				return &Result{&Option{t}}
+			}
+		}
+		return nil
+	}
+	return &Result{Int}
 }
 
 // bound types one end of a range, which cannot be an option.
@@ -1253,6 +1266,7 @@ func (c *checker) accessed(t Type, name string) (Type, bool) {
 
 func (c *checker) postfix(x *syntax.Postfix) Type {
 	told := c.told()
+	c.asked = bare(x.X)
 	t := c.value(x.X, nil)
 	switch x.Op {
 	case syntax.Inc, syntax.Dec:
@@ -1302,6 +1316,7 @@ func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
 		want = nil
 	}
 	told := c.told()
+	c.asked = bare(x.X)
 	t := c.option(c.value(x.X, want))
 	c.unopened(x.X)
 	inner, wrapped := unwrap(t)

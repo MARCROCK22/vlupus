@@ -1330,3 +1330,20 @@ fn main() {
 	l := ?[]int([1])
 	println(l[0]) // ERROR `l` is `?[]int`: handle the error with an `or {}` block, or propagate it with `?`
 }
+-- query_unhandled.v --
+struct DB {}
+
+struct User {
+	id int
+}
+
+fn main() {
+	db := DB{}
+	sql db { // ERROR the query may fail: handle the error with an `or {}` block, or propagate it with `!`
+		create table User
+	}
+	users := sql db { // ERROR the query may fail: handle the error with an `or {}` block, or propagate it with `!`
+		select from User
+	}
+	_ = users
+}

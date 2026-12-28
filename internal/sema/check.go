@@ -170,6 +170,7 @@ type checker struct {
 	// generic method.
 	typeArgs *syntax.Index
 	callee   syntax.Expr          // what the call being typed calls
+	asked    syntax.Expr          // what an `or`, a `!` or a `?` is for
 	imports  []*syntax.ImportDecl // the ones that have been used
 	// ends is the last call to a function that never returns.
 	ends      *syntax.Call
