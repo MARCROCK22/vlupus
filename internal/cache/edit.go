@@ -121,6 +121,12 @@ func (s *Snapshot) OpenFiles() []*File {
 	return list
 }
 
+// Alike reports whether all that is known about a file is the same as in another
+// snapshot.
+func (s *Snapshot) Alike(o *Snapshot, path string) bool {
+	return o != nil && s.state == o.state && s.edited[path] == o.edited[path]
+}
+
 // Holds reports whether a file is as this snapshot has it in f.
 func (s *Snapshot) Holds(f *File) bool {
 	now := s.edited[f.Path]
@@ -348,11 +354,11 @@ func (f *File) rewrite(src string, from, to, added int) (*File, []again) {
 	base := f.base
 	if base == nil {
 		base = f
-		if u := f.unit.Load(); u == nil || !u.Split() {
-			return nil, nil
-		}
 	}
-	unit := base.Unit()
+	unit := base.unit.Load()
+	if unit == nil || !unit.Split() {
+		return nil, nil
+	}
 	by := int32(added - (to - from))
 	// Which of the functions that are apart is it, or before which?
 	i := 0

@@ -76,6 +76,7 @@ type Server struct {
 type report struct {
 	src   string
 	diags []sema.Diag
+	snap  *cache.Snapshot // that it was made from
 }
 
 // New returns a server that talks over conn.
@@ -507,15 +508,20 @@ func (s *Server) diagnoseOnce() {
 		if !current {
 			return
 		}
+		old, known := s.published[f.Path]
+		if known && f.Path != first && snap.Alike(old.snap, f.Path) {
+			old.snap = snap // the other one can go
+			s.published[f.Path] = old
+			continue
+		}
 		var diags []sema.Diag
 		if s.guard("diagnostics of "+f.Path, func() { diags = ide.Diagnostics(snap, f.Path) }) && library(snap.Config, roots, f.Path) {
 			diags = slices.DeleteFunc(diags, func(d sema.Diag) bool { return d.Code != "syntax" })
 		}
-		old, known := s.published[f.Path]
+		s.published[f.Path] = report{f.Src, diags, snap}
 		if known && f.Path != first && old.src == f.Src && slices.Equal(old.diags, diags) {
 			continue
 		}
-		s.published[f.Path] = report{f.Src, diags}
 		s.publish(f.Path, f, diags)
 	}
 }
