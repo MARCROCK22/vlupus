@@ -171,6 +171,22 @@ fn (c Circle) points() []u8 {
 
 type Figure = &Mixed | Circle | Square | []Runes | int | string
 
+type Chain = &Chain | Square
+
+type Tree = Branch([]Tree) | Leaf(Square) | Nothing
+
+interface Printed {
+	str() string
+}
+
+type Number = int
+
+struct Label {}
+
+fn (l Label) str() string {
+	return ''
+}
+
 fn main() {}
 `
 	dir := vtest.Write(t, src)
@@ -194,6 +210,10 @@ fn main() {}
 		"main.v: struct Mix|ed":      "",
 		"main.v: struct Cir|cle":     "",
 		"main.v: type Fig|ure":       "Circle Mixed Square string",
+		"main.v: type Cha|in":        "Square",
+		"main.v: type Tr|ee":         "",
+		"main.v: interface Print|ed": "Label",
+		"main.v: type Num|ber":       "",
 		"main.v: \twr|ite(s string)": "write",
 		"more.v: File) re|ad":        "read read",
 	} {

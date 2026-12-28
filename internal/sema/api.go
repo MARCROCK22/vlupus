@@ -171,10 +171,15 @@ func (w *World) MemberOf(pkg *Package, t *Object, name string) *Object {
 	return nil
 }
 
-// VariantsOf returns the declared types among the variants of a sum type.
+// VariantsOf returns the declared types among the variants of a sum type. A named variant
+// only holds a value of another type.
 func (w *World) VariantsOf(pkg *Package, sum *Object) []*Object {
+	in := w.info(sum)
+	if len(in.names) > 0 {
+		return nil
+	}
 	var out []*Object
-	for _, t := range w.info(sum).variants {
+	for _, t := range in.variants {
 		switch t := deref(t).(type) {
 		case *Named, *Basic: // string is a struct of builtin
 			if o := w.DeclOf(pkg, t); o != nil {

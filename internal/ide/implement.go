@@ -19,10 +19,20 @@ type typeIn struct {
 
 func (t typeIn) isInterface() bool { return t.obj.Kind == sema.InterfaceObj }
 
+// gives returns what t has for the member m of an interface. Nobody wrote the `str` that V
+// gives every type, nor that of an alias of a type like int.
+func (t typeIn) gives(m *sema.Object) *sema.Object {
+	x := t.w.Gives(t.pkg, t.obj, m)
+	if x != nil && x.Name == "str" && x.Pkg == t.w.Builtin && t.obj.Kind == sema.AliasObj {
+		return nil
+	}
+	return x
+}
+
 // implements reports whether t implements the interface i. It has to have some of what i
-// asks for: V gives every type an `str`.
+// asks for.
 func (t typeIn) implements(i typeIn) bool {
-	return slices.ContainsFunc(i.w.Demands(i.pkg, i.obj), func(m sema.Member) bool { return t.w.Gives(t.pkg, t.obj, m.Obj) != nil }) &&
+	return slices.ContainsFunc(i.w.Demands(i.pkg, i.obj), func(m sema.Member) bool { return t.gives(m.Obj) != nil }) &&
 		t.w.Implements(t.pkg, t.obj, i.obj)
 }
 
@@ -144,7 +154,7 @@ func links(ctx context.Context, s *cache.Snapshot, roots, files []string, name s
 			if ctx.Err() != nil || t.obj.Same(i.obj) {
 				continue
 			}
-			if x := t.w.Gives(t.pkg, t.obj, m); x != nil && !x.Same(m) && t.w.Implements(t.pkg, t.obj, i.obj) {
+			if x := t.gives(m); x != nil && !x.Same(m) && t.w.Implements(t.pkg, t.obj, i.obj) {
 				out = append(out, link{m, x})
 			}
 		}
@@ -262,6 +272,9 @@ func Implementations(ctx context.Context, s *cache.Snapshot, roots []string, pat
 	}
 	var out []Location
 	for _, x := range found {
+		if x.Same(o) { // a sum type can hold a reference to one of its own
+			continue
+		}
 		if l, ok := locate(s, x); ok && !slices.Contains(out, l) {
 			out = append(out, l)
 		}
