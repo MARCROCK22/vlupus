@@ -70,6 +70,37 @@ func TestPrograms(t *testing.T) {
 	}
 }
 
+// TestBuild checks where a test says that it is only for some platforms: V goes by the last
+// line that begins with the words. Nothing is reported about code that is not built here.
+func TestBuild(t *testing.T) {
+	const never, always, code = "// vtest build: windows && linux\n", "// vtest build: windows || !windows\n", "fn f() {\n\tnothing()\n}\n"
+	for name, tt := range map[string]struct {
+		src    string
+		silent bool
+	}{
+		"none":        {code, false},
+		"first":       {never + code, true},
+		"far":         {strings.Repeat("// more\n", 400) + never + code, true},
+		"last":        {code + never, true},
+		"two":         {always + never + code, true},
+		"overruled":   {never + always + code, false},
+		"in a body":   {"fn g() {\n" + never + "}\n" + code, true},
+		"\\r\\n":      {strings.ReplaceAll(code+never, "\n", "\r\n"), true},
+		"with reason": {"// vtest build: windows && linux // not yet\n" + code, true},
+		"indented":    {"fn g() {\n\t" + never + "}\n" + code, false},
+		"behind code": {"const a = 1 " + never + code, false},
+		"quoted":      {"// Like `// vtest build: windows && linux`.\n// See " + never + code, false},
+		"broken":      {"// vtest build: windows &&\n" + code, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(vtest.Write(t, "-- a_test.v --\n"+tt.src), "a_test.v")
+			if got := cache.New(vtest.Config()).Check(path).Diags(); (len(got) == 0) != tt.silent {
+				t.Errorf("got %v", got)
+			}
+		})
+	}
+}
+
 // TestModules checks what one module may use of another.
 func TestModules(t *testing.T) {
 	dir := vtest.Write(t, `

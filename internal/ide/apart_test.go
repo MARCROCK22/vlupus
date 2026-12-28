@@ -721,3 +721,16 @@ func TestApartMany(t *testing.T) {
 		compareLines(t, s.File(path), text)
 	}
 }
+
+// TestApartBuild edits a function above a comment that tells where the file is built.
+func TestApartBuild(t *testing.T) {
+	src := "module main\n\nfn f() {\n\treturn\n}\n\n" + strings.Repeat("\n", 1940) + "// one\n\n// vtest build: windows && linux\n\nfn g() {\n\tnothing()\n}\n"
+	path := filepath.Join(vtest.Write(t, "-- main_test.v --\n"+src), "main_test.v")
+	s := cache.New(vtest.Config()).WithOpen(path, src, 1)
+	ide.Diagnostics(s, path)
+	at := strings.Index(src, "return")
+	s = s.WithEdited(s.File(path).Edited(at, at, strings.Repeat("g()\n\t", 20)), 2)
+	if got, want := everything(s, path), everything(s.Exact(), path); got != want {
+		t.Error(firstDifference(got, want))
+	}
+}
