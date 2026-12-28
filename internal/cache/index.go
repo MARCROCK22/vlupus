@@ -353,8 +353,11 @@ func (s *state) Imports(path string) []string {
 
 // Mentions reports whether a name appears in a text as a whole word.
 func Mentions(src, name string) bool {
-	if name == "" {
+	switch name {
+	case "":
 		return false
+	case Spread:
+		return spreads(src)
 	}
 	for at := 0; ; {
 		i := strings.Index(src[at:], name)
