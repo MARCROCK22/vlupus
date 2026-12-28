@@ -54,7 +54,7 @@ func SignatureHelp(s *cache.Snapshot, path string, off int) *Signature {
 		return strings.Join(strings.Fields(call.Obj.Unit.File.Src[x.Pos():x.End()]), " ")
 	}
 	var b strings.Builder
-	name := call.Name
+	name := call.Name[strings.LastIndexByte(call.Name, '.')+1:]
 	if call.Obj != nil {
 		name = call.Obj.Name
 	}
@@ -73,14 +73,20 @@ func SignatureHelp(s *cache.Snapshot, path string, off int) *Signature {
 			b.WriteString(p.Name)
 			b.WriteByte(' ')
 		}
-		if p.Type == nil && len(decl.Params) == len(call.Fn.Params) {
-			b.WriteString(written(decl.Params[i].Type))
-		} else if call.Fn.Variadic && i == len(call.Fn.Params)-1 {
-			b.WriteString("...")
-		}
+		text := ""
 		if p.Type != nil {
-			b.WriteString(v.fmt(p.Type))
-		} else if p.Name == "" && b.Len() == from {
+			text = v.fmt(p.Type)
+		}
+		switch {
+		case len(decl.Params) == len(call.Fn.Params) && (text == "" || strings.HasSuffix(text, "struct")): // with its fields
+			b.WriteString(written(decl.Params[i].Type))
+		case call.Fn.Variadic && i == len(call.Fn.Params)-1:
+			b.WriteString("...")
+			fallthrough
+		default:
+			b.WriteString(text)
+		}
+		if p.Name == "" && b.Len() == from {
 			b.WriteString("any")
 		}
 		label := strings.TrimSuffix(b.String(), " ")
