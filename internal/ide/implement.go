@@ -115,6 +115,7 @@ type link struct{ iface, impl *sema.Object }
 // that implement them, in some files under roots.
 func links(ctx context.Context, s *cache.Snapshot, roots, files []string, name string) []link {
 	types := having(ctx, s, roots, files, name)
+	builtin := s.World(s.Config.Target).Builtin.Dir
 	var out []link
 	for _, i := range append(foreignInterfaces(s, roots, files), types...) {
 		if !i.isInterface() {
@@ -125,8 +126,15 @@ func links(ctx context.Context, s *cache.Snapshot, roots, files []string, name s
 			continue
 		}
 		for _, t := range types {
+			// An array has a method `clone`, but not because of the interfaces of others.
+			if t.pkg.Dir == builtin && i.pkg.Dir != builtin {
+				continue
+			}
 			if ctx.Err() == nil && !t.obj.Same(i.obj) && t.w.Implements(t.pkg, t.obj, i.obj) {
-				out = append(out, link{m, t.w.MemberOf(t.pkg, t.obj, name)})
+				// What a type has from C or JS goes on having its name.
+				if impl := t.w.MemberOf(t.pkg, t.obj, name); language(impl) == "" {
+					out = append(out, link{m, impl})
+				}
 			}
 		}
 	}

@@ -410,6 +410,32 @@ fn (c C.Counter) read|() int { return c.value }
 fn (c Counter) read() int { return c.value + 100 }
 fn f(a C.Counter, b Counter) int { return a.read() + b.read() }
 `, "get", "main.v:3: fn (c C.Counter) get() int { return c.value }\nmain.v:5: fn f(a C.Counter, b Counter) int { return a.get() + b.read() }"},
+		{"method for another backend", `
+-- main.v --
+import lib
+fn main() { lib.Pipe{}.close(1) }
+-- lib/pipe.v --
+module lib
+pub struct Pipe {}
+pub fn (p Pipe) close(code int) {}
+pub interface Closer { close() }
+pub struct Other {}
+pub fn (o Other) close() {}
+-- lib/pipe.js.v --
+module lib
+pub struct Pipe {}
+pub fn (p Pipe) close|() {}
+`, "end", "main.v:2: fn main() { lib.Pipe{}.end(1) }\npipe.js.v:3: pub fn (p Pipe) end() {}\npipe.v:3: pub fn (p Pipe) end(code int) {}\npipe.v:4: pub interface Closer { end() }\npipe.v:6: pub fn (o Other) end() {}"},
+		{"method of builtin like that of an interface", `
+-- main.v --
+interface Cloner { copy() Cloner }
+fn main() { println([1].copy()) }
+-- vlib/builtin/builtin.v --
+module builtin
+pub struct array {}
+pub fn (a array) copy|() array { return a }
+pub fn println(s string) {}
+`, "twin", "builtin.v:3: pub fn (a array) twin() array { return a }\nmain.v:2: fn main() { println([1].twin()) }"},
 		{"module in the folder of the program", `
 -- foo.v --
 module foo
