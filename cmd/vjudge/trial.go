@@ -563,10 +563,13 @@ func worse(before, after []string) string {
 
 const same = "the same as before: "
 
-// sentence leaves out the names that V proposes, which depend on the imports.
+var undefined = regexp.MustCompile("^undefined (?:ident|variable): ")
+
+// sentence leaves out what depends on the imports: the names that V proposes, and how it
+// calls a name that nothing declares.
 func sentence(says string) string {
 	says, _, _ = strings.Cut(says, "\nDid you mean")
-	return says
+	return undefined.ReplaceAllString(says, "undefined: ")
 }
 
 var nameOfCopy = regexp.MustCompile(`[Vv]j\d+_`)
