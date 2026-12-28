@@ -1120,6 +1120,11 @@ func (p *parser) comptimeExpr() Expr {
 		return p.ifExpr(true, p.block)
 	case KwMatch:
 		return p.matchExpr(true, p.block)
+	case KwSizeOf, KwTypeOf, KwIsRefType, KwOffsetOf: // the same as without the $
+		if n := p.peek(2).Kind; n == LParen || n == LBrack {
+			p.next()
+			return p.builtinExpr()
+		}
 	}
 	p.next()
 	c := &ComptimeCall{Name: p.name("a compile-time function")}

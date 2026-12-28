@@ -431,7 +431,7 @@ func (c *checker) ident(x *syntax.Ident) Type {
 		}
 		return t
 	}
-	if c.mute > 0 || c.silent() && c.assigned != x || c.w.elsewhere(c.pkg, name) || c.w.elsewhere(c.w.Builtin, name) {
+	if c.mute > 0 || c.silent() && c.assigned != x || c.imported(name) || c.w.elsewhere(c.pkg, name) || c.w.elsewhere(c.w.Builtin, name) {
 		return nil
 	}
 	if c.assigned == x {
@@ -910,7 +910,7 @@ func (c *checker) memberElsewhere(t Type, name string) bool {
 	return c.silent() || c.anywhere(t, func(h *Package, recv string) bool { return h.declares(recv, name) })
 }
 
-// otherMember is other for a method of t, or a field that t has with some flag.
+// otherMember is other for a method of t, or a member that t has with some flag.
 func (c *checker) otherMember(t Type, name string) (m Member, ok bool) {
 	if !c.dormant {
 		return Member{}, false
@@ -921,8 +921,14 @@ func (c *checker) otherMember(t Type, name string) (m Member, ok bool) {
 			return true
 		}
 		for _, o := range append([]*Object{h.Lookup(recv)}, h.again...) {
-			if o == nil || o.Name != recv || o.Kind != StructObj {
+			if o == nil || o.Name != recv || o.Kind != StructObj && o.Kind != AliasObj {
 				continue
+			}
+			if of := c.w.info(o).variants; len(of) == 1 {
+				if got, f := c.find(of[0], name, false); f == present {
+					m, ok = got, true
+					return true
+				}
 			}
 			for _, f := range c.w.info(o).fields {
 				if f.Name == name {
@@ -1363,7 +1369,7 @@ func (c *checker) structLit(x *syntax.StructLit, want Type) Type {
 			return c.inlineOf(x)
 		}
 	} else if x.Type != nil {
-		if typ := path(x.Type); strings.HasPrefix(typ, "C.") {
+		if typ := path(x.Type); strings.HasPrefix(typ, "C.") || strings.HasPrefix(typ, "JS.") {
 			t = c.typ(x.Type)
 			c.record(x.Type, &typeValue{t})
 		} else if v, ok := c.expr(x.Type, nil).(*typeValue); ok {
@@ -1902,6 +1908,12 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 		}
 		if _, ok := t.(*moduleRef); ok || t == nil {
 			return nil
+		}
+		switch t := t.(type) { // it can be missing, and not the reference to it
+		case *Option:
+			return &Option{&Pointer{t.Elem}}
+		case *Result:
+			return &Result{&Pointer{t.Elem}}
 		}
 		return &Pointer{settle(t)}
 	case syntax.Star:

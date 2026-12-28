@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/MARCROCK22/vlupus/internal/cache"
 	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
@@ -73,6 +74,7 @@ func askAll(c *corpus, list []question) error {
 	by := map[program][]question{}
 	for _, q := range list {
 		p := of[q.path()]
+		p.flags = strings.ReplaceAll(p.flags, "-ownership", "-d ownership")
 		for _, flag := range flagsAt(q.of.f.Unit().File.PathTo(q.off)) {
 			if name, _, _ := strings.Cut(flag, " "); !strings.Contains(p.flags, flag) && (name == "-d" || !strings.Contains(p.flags, name+" ")) {
 				p.flags = strings.TrimSpace(p.flags + " " + flag)
@@ -100,7 +102,13 @@ func askAll(c *corpus, list []question) error {
 			}
 		})
 	}
-	order := slices.SortedFunc(maps.Keys(by), func(a, b program) int { return cmp.Compare(len(by[b]), len(by[a])) })
+	long := func(p program) int { // V is slow with ownership
+		if strings.Contains(p.flags, "-d ownership") {
+			return len(by[p]) + len(list)
+		}
+		return len(by[p])
+	}
+	order := slices.SortedFunc(maps.Keys(by), func(a, b program) int { return cmp.Compare(long(b), long(a)) })
 	for _, p := range order { // the longest first
 		work <- p
 	}
@@ -158,6 +166,7 @@ var (
 	// told is an error made on purpose. The function has another name in generic code.
 	told = regexp.MustCompile("cannot use `(.*?)` as (?:`[^`]*` in )?argument 2 to `(?:\\w+\\.)*judge__(\\d+)(?:_\\w+)?`")
 	// other is one that V finds in what was changed.
+	sized   = regexp.MustCompile(`(?m)^(\S+?:\d+):\d+: error: fixed size cannot be zero or negative \(fixed_size: (-?\d+)\)`)
 	other   = regexp.MustCompile(`(?m)^(\S+?:\d+):\d+: error: `)
 	failure = regexp.MustCompile(`(?m)^(?:\S+:\d+:\d+: )?(?:\w+ )?(?:error|panic|fatal)\b.*$`)
 )
@@ -181,15 +190,25 @@ func ask(c *corpus, root string, p program, left []question) error {
 			p.flags = strings.TrimSpace(p.flags + " -shared")
 			continue
 		}
+		lines, stops := m.lines(c), map[int]bool{} // those in a line where V finds another error
+		for _, found := range other.FindAllStringSubmatch(out, -1) {
+			if i, ok := lines[found[1]]; ok {
+				stops[i] = true
+			}
+		}
 		says, some := make([]string, len(m.now)), false
 		for _, found := range told.FindAllStringSubmatch(out, -1) {
 			if n, err := strconv.Atoi(found[2]); err == nil && n < len(says) {
 				says[n], some = found[1], true
 			}
 		}
+		for _, found := range sized.FindAllStringSubmatch(out, -1) {
+			if i, ok := lines[found[1]]; ok {
+				says[i], some = found[2], true
+			}
+		}
 		left = m.later
-		s := m.now[0].of.s.WithEdits(m.changed)
-		stops := m.stops(c, out)
+		with := map[*cache.Snapshot]*cache.Snapshot{}  // one for each way in which V was asked
 		again := !some && len(stops) > 0 && tries < 12 // V did not go on
 		if again {
 			tries++
@@ -213,7 +232,11 @@ func ask(c *corpus, root string, p program, left []question) error {
 				left = append(left, q)
 				continue
 			}
-			in := *q.of
+			in, s := *q.of, with[q.of.s]
+			if s == nil {
+				s = q.of.s.WithEdits(m.changed)
+				with[q.of.s] = s
+			}
 			in.s, in.f, in.in = s, s.File(in.path), s.Check(in.path)
 			in.f.Unit().File.Fill()
 			q.hear(says[i], &in, m.places[i])
@@ -246,18 +269,28 @@ func mistakes(c *corpus, list []question) (*mistake, error) {
 		if start.Module != nil {
 			head = start.Module.End()
 		}
-		for _, im := range start.Imports {
-			head = im.End()
+		for _, d := range start.Decls { // the imports can be in a $if
+			if slices.ContainsFunc(start.Imports, func(im *syntax.ImportDecl) bool { return d.Pos() <= im.Pos() && im.End() <= d.End() }) {
+				head = d.End()
+			}
 		}
 		var fns, b strings.Builder
-		at, from := head, len(m.now)
+		at, from := 0, len(m.now)
 		fmt.Fprintf(&fns, "struct Judge__%d {}\n", from)
+		before, after := "", -1 // the first question after head, where the functions go
+		pass := func() {
+			before, after, at = b.String()+src[at:head]+"\n", len(m.now), head
+			b.Reset()
+		}
 		for ; i < len(list) && list[i].path() == path; i++ {
 			q := list[i]
 			span := q.span()
 			if span.Pos() < at {
 				m.later = append(m.later, q)
 				continue
+			}
+			if after < 0 && span.Pos() >= head {
+				pass()
 			}
 			x, line, end, name := q.at.Text(src), "", "", q.off-q.at.Pos()
 			if q.put > 0 {
@@ -274,9 +307,12 @@ func mistakes(c *corpus, list []question) (*mistake, error) {
 			at = span.End()
 			m.now = append(m.now, q)
 		}
-		before := src[:head] + "\n" + fns.String()
-		for i := range m.places[from:] {
-			m.places[from+i] += len(before)
+		if after < 0 {
+			pass()
+		}
+		before += fns.String()
+		for i := range m.places[after:] {
+			m.places[after+i] += len(before)
 		}
 		m.changed[filepath.Join(c.root, path)] = before + b.String() + src[at:]
 	}
@@ -329,12 +365,12 @@ var (
 	buildErr  error
 )
 
-// withOwnership builds a V that knows of ownership, as V itself does with all the optimizations and in
-// minutes for -autofree and -d ownership.
+// withOwnership builds a V that knows of ownership. V does it by itself, with all the
+// optimizations, and that takes minutes.
 func withOwnership(root string) (string, error) {
 	path := filepath.Join(root, "v_owner")
 	buildOnce.Do(func() {
-		cmd := exec.Command(filepath.Join(root, "v"), "-d", "ownership", "-gc", "none", "-o", path, "cmd/v")
+		cmd := exec.Command(filepath.Join(root, "v"), "-d", "ownership", "-gc", "none", "-cc", "gcc", "-cflags", "-O1", "-o", path, "cmd/v")
 		cmd.Dir = root
 		if out, err := cmd.CombinedOutput(); err != nil {
 			buildErr = fmt.Errorf("the V for ownership: %w: %s", err, out)
@@ -343,20 +379,20 @@ func withOwnership(root string) (string, error) {
 	return path, buildErr
 }
 
-// stops returns the names in the lines where V finds another error.
-func (m *mistake) stops(c *corpus, out string) map[int]bool {
-	lines := map[string]bool{}
-	for _, e := range other.FindAllStringSubmatch(out, -1) {
-		lines[e[1]] = true
-	}
-	stops := map[int]bool{}
+// lines tells which name is in each `path:line`. They are in the order of the files.
+func (m *mistake) lines(c *corpus) map[string]int {
+	out := map[string]int{}
+	path, at, line := "", 0, 1
 	for i, q := range m.now {
-		text := m.changed[filepath.Join(c.root, q.path())]
-		if lines[fmt.Sprintf("%s:%d", q.path(), 1+strings.Count(text[:m.places[i]], "\n"))] {
-			stops[i] = true
+		if q.path() != path {
+			path, at, line = q.path(), 0, 1
 		}
+		text := m.changed[filepath.Join(c.root, path)]
+		line += strings.Count(text[at:m.places[i]], "\n")
+		at = m.places[i]
+		out[fmt.Sprintf("%s:%d", path, line)] = i
 	}
-	return stops
+	return out
 }
 
 // replace writes a file that may be a link to that of another folder.
@@ -369,12 +405,16 @@ func replace(path, text string) error {
 
 // whole returns the place in path of the name at its end with what it is a field of.
 func whole(path []syntax.Node) (i int, id *syntax.Ident) {
-	i = len(path) - 1
-	if id, _ = path[max(i, 0)].(*syntax.Ident); id == nil || i == 0 {
+	if i = len(path) - 1; i < 1 {
+		return 0, nil
+	}
+	if id, _ = path[i].(*syntax.Ident); id == nil {
 		return 0, nil
 	}
 	if s, ok := path[i-1].(*syntax.Selector); ok && s.Sel == id {
 		i--
+	} else if ok && (id.Name == "C" || id.Name == "JS") {
+		return 0, nil
 	}
 	return i, id
 }

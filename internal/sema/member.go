@@ -39,7 +39,7 @@ func (e *env) find(t Type, name string, call bool) (Member, found) {
 }
 
 func (e *env) memberDepth(t Type, name string, call bool, depth int) (Member, found) {
-	if depth > 12 {
+	if depth > 200 {
 		return Member{}, unsure
 	}
 	_, ptr := t.(*Pointer)

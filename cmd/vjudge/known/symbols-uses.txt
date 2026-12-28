@@ -11,7 +11,7 @@
 ^hints: (another type|what an alias stands for)\t(vlib/clipboard/x11/clipboard\.c\.v:474|examples/path_tracing\.v:506):	the element of a pointer to an alias: V shows what the alias stands for
 ^hints: another type\tvlib/os/os\.c\.v:566:	a list that begins with c'..' and also has a &u8: V's hover, in code for iOS, takes them for runes
 ^hints: another type\t(vlib/veb/bind\.v|vlib/json2/encode\.v):.* not \?	a guard in a `$for`: V shows the option, and what the variable has is its value
-^hints: none in Ident in Binding in Guard\tvlib/orm/orm_func\.v:.* not \?	a guard over a value whose type is a parameter: V shows the option of one instance, and what the variable has is its value
+^hints: none in Ident in Binding in Guard\t(vlib/orm/orm_func\.v:.* not \?|vlib/builtin/ownership_notd_ownership\.v:.* not T$)	a guard over a value whose type is a parameter: V shows that type, or the option of one instance, and what the variable has is its value
 ^hints: none .*\tvlib/v/tests/comptime/comptime_(call|for_method_call|method)_test\.v:	what `x.$method()` gives is another type for each method: V shows that of one
 ^hints: none .*\t(vlib/v/tests/comptime/(comptime_field_indirections_test\.v:165|comptime_type_accessors_zero_new_test\.v:73)|vlib/json2/decode\.v:532|vlib/crypto/hkdf/hkdf\.v:\d+|vlib/v/tests/comptime/comptime_unwrap_test\.v:\d+):	it depends on a type parameter or on the field that `$for` goes through: V shows the type of one instance
 ^hints: another type\t(vlib/math/stats/stats\.v|vlib/sync/concurrent_map\.v:47):.*\t\w+ [TK], not 	a value whose type is a parameter: V shows the type of one instance

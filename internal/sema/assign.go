@@ -229,8 +229,13 @@ func (c *checker) assignableDepth(to, from Type, depth int) bool {
 	if t, ok := tu.(*Option); ok && to != tu { // an alias of ?T
 		return next(t, from)
 	}
-	switch fu.(type) {
+	switch fu := fu.(type) {
 	case *Option, *Result:
+		if p, ok := tu.(*Pointer); ok { // ?&T where &?T is expected
+			if t, isOption := c.under(p.Elem).(*Option); isOption && identical(fu, &Option{&Pointer{t.Elem}}) {
+				return true
+			}
+		}
 		if n, ok := tu.(*Named); ok {
 			if o := c.w.decl(c.pkg, n); o != nil && o.Kind == SumObj {
 				return c.hasVariant(n, fu, map[*Object]bool{})

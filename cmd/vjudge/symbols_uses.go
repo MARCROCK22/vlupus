@@ -159,7 +159,7 @@ func (j *uses) file(f *listed, list []answer) {
 // highlights asks for the others at each name.
 func (j *uses) highlights(f *listed, tree *syntax.File, same map[declares][]int, of map[int]declares) {
 	path := j.c.rel(f.path)
-	right, more := 0, 0
+	right, more := 0, map[int]bool{}
 	for d, want := range same {
 		if j.kinds[path][d.at] != "" && d.path == path && !slices.Contains(want, d.at) {
 			want = append(want, d.at)
@@ -194,7 +194,7 @@ func (j *uses) highlights(f *listed, tree *syntax.File, same map[declares][]int,
 					}
 					j.bad(group, where, "%s: %d is of %s:%d", d.name, g, x.path, x.at)
 				} else {
-					more++
+					more[g] = true
 				}
 			}
 			if ok {
@@ -204,7 +204,7 @@ func (j *uses) highlights(f *listed, tree *syntax.File, same map[declares][]int,
 	}
 	j.r.ok("documentHighlight: names", right)
 	j.highlighted(f, same)
-	j.r.skip("highlighted, and V does not lead there", more)
+	j.r.skip("highlighted, and V does not know what declares it", len(more))
 }
 
 func (j *uses) embeds(d declares) bool { return j.kinds[d.path][d.at] == "embed" }
@@ -244,7 +244,7 @@ var (
 	inner   = regexp.MustCompile(`@local@\w+`)
 	named   = regexp.MustCompile(`([(,] ?(?:mut )?)(\w+) ([\w\[&?!(.])`)
 	module  = regexp.MustCompile(`\b[a-z_]\w*\.`)
-	unnamed = regexp.MustCompile(`Anon(Struct|Union)_\w+`)
+	unnamed = regexp.MustCompile(`\bAnon(Struct|Union)_\w+`)
 	simpler = strings.NewReplacer("fn(", "fn (", "!void", "!", "?void", "?", "mut ?&", "mut ?", "byteptr", "&u8", "charptr", "&char")
 )
 
@@ -252,7 +252,12 @@ var (
 // the parameters of a function, what returns nothing, where a local type is, and one that has
 // no name.
 func plainType(t string) string {
-	t = unnamed.ReplaceAllStringFunc(t, func(s string) string { return strings.ToLower(s[len("Anon"):len("AnonUnion")]) })
+	t = unnamed.ReplaceAllStringFunc(t, func(s string) string {
+		if strings.HasPrefix(s, "AnonUnion") {
+			return "union"
+		}
+		return "struct"
+	})
 	t = named.ReplaceAllStringFunc(simpler.Replace(inner.ReplaceAllString(t, "")), func(s string) string {
 		m := named.FindStringSubmatch(s)
 		if m[2] == "mut" || m[2] == "chan" || m[2] == "thread" || m[2] == "fn" {

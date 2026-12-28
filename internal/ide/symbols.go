@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strings"
 	"unicode/utf8"
 
@@ -42,7 +43,7 @@ type Symbol struct {
 // Symbols lists the declarations of a file.
 func Symbols(f *cache.File) []Symbol {
 	u, now := f.Base()
-	list := symbols(u.File.Src, u.File.Decls)
+	list := symbols(u.File.Src, u.File.Comments(), u.File.Decls)
 	if now != nil {
 		move(list, now)
 	}
@@ -57,13 +58,25 @@ func move(list []Symbol, now func(syntax.Span) syntax.Span) {
 	}
 }
 
-func symbols(src string, decls []syntax.Stmt) []Symbol {
+func symbols(src string, comments []syntax.Comment, decls []syntax.Stmt) []Symbol {
 	out := make([]Symbol, 0, len(decls))
+	code := func(p, e int) string {
+		if strings.IndexByte(src[p:e], '/') < 0 {
+			return oneLine(src[p:e])
+		}
+		var b strings.Builder
+		i := sort.Search(len(comments), func(i int) bool { return int(comments[i].Pos) >= p })
+		for ; i < len(comments) && int(comments[i].Pos) < e; i++ {
+			b.WriteString(src[p:comments[i].Pos] + " ")
+			p = int(comments[i].End)
+		}
+		return oneLine(b.String() + src[p:e])
+	}
 	text := func(n syntax.Node) string {
 		if n == nil {
 			return ""
 		}
-		return oneLine(src[n.Pos():n.End()])
+		return code(n.Pos(), n.End())
 	}
 	add := func(kind SymbolKind, id *syntax.Ident, n syntax.Node, name, detail string) *Symbol {
 		if id == nil || id.Name == "" {
@@ -82,7 +95,7 @@ func symbols(src string, decls []syntax.Stmt) []Symbol {
 	}
 	signature := func(d *syntax.FnDecl) string {
 		if from := d.Name.End(); from <= d.Sig.End() {
-			return "fn " + oneLine(src[from:d.Sig.End()])
+			return "fn " + code(from, d.Sig.End())
 		}
 		return ""
 	}
@@ -145,12 +158,12 @@ func symbols(src string, decls []syntax.Stmt) []Symbol {
 			}
 		case *syntax.ComptimeIfDecl:
 			for _, b := range d.If.Branches {
-				out = append(out, symbols(src, b.Body.Stmts)...)
+				out = append(out, symbols(src, comments, b.Body.Stmts)...)
 			}
 		case *syntax.ExprStmt:
 			if m, ok := d.X.(*syntax.Match); ok && m.Comptime {
 				for _, b := range m.Branches {
-					out = append(out, symbols(src, b.Body.Stmts)...)
+					out = append(out, symbols(src, comments, b.Body.Stmts)...)
 				}
 			}
 		}

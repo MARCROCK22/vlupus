@@ -330,9 +330,6 @@ func (c *checker) importDecl(d *syntax.ImportDecl) {
 		return
 	}
 	im := &c.unit.Imports[i]
-	mute := c.mute
-	c.mute = c.info.in.mute // it counts in every branch of an $if
-	defer func() { c.mute = mute }()
 	key := c.w.Resolve(c.unit, im.Path)
 	last := d.Path[len(d.Path)-1]
 	if d.Alias != nil {
@@ -817,8 +814,8 @@ func (c *checker) findCast(path string) (cast, bool) {
 }
 
 // rewritten ends the smart casts of the fields of x, and that of x unless t, the type of its
-// new value, is one that it can hold.
-func (c *checker) rewritten(x syntax.Expr, t Type, end int) {
+// new value, is one that it can hold, or the value is that of a call that changes x itself.
+func (c *checker) rewritten(x, value syntax.Expr, t Type, end int) {
 	p := path(x)
 	if c.casts == 0 || p == "" {
 		return
@@ -830,7 +827,7 @@ func (c *checker) rewritten(x syntax.Expr, t Type, end int) {
 		}
 		return
 	}
-	ends := ok && t != nil && !(k.t != nil && c.assignable(k.t, t))
+	ends := ok && t != nil && !(k.t != nil && (c.assignable(k.t, t) || changes(value, p) && c.assignable(t, k.t)))
 	if !ends && !c.fieldCast(p) {
 		return
 	}
@@ -839,6 +836,12 @@ func (c *checker) rewritten(x syntax.Expr, t Type, end int) {
 	}
 	k.anew = true
 	c.narrow([]cast{k}, end)
+}
+
+// changes reports whether x is a call that takes `mut` what path spells.
+func changes(x syntax.Expr, name string) bool {
+	call, ok := bare(x).(*syntax.Call)
+	return ok && slices.ContainsFunc(call.Args, func(a *syntax.Arg) bool { return a.Mut && path(a.X) == name })
 }
 
 // fieldCast reports whether a smart cast is in force for something inside of path.
@@ -1154,6 +1157,9 @@ func (c *checker) blockValue(b *syntax.Block, want Type) (t Type, ends bool) {
 		switch st := st.(type) {
 		case *syntax.ExprStmt:
 			t = c.exprValued(st.X, want)
+			if t == nil && want == nil {
+				t = c.several(st.X)
+			}
 			if call, ok := st.X.(*syntax.Call); ok && c.ends == call || c.terminatesExpr(st.X) {
 				return nil, true
 			}
@@ -1195,13 +1201,7 @@ func (c *checker) exprValued(x syntax.Expr, want Type) Type {
 		}
 		return c.record(x, c.info.typeOf(x.X)) // r := p++
 	}
-	t := c.expr(x, want)
-	if t == nil && c.casts > 0 { // one of several types: it is what it was
-		if k, ok := c.findCast(path(x)); ok && k.t == nil {
-			return c.whole(x)
-		}
-	}
-	return t
+	return c.expr(x, want)
 }
 
 // terminates reports whether control cannot run past the end of the list.

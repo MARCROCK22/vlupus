@@ -325,6 +325,9 @@ func (c *checker) define(s *syntax.DefineStmt) {
 	case len(s.Rhs) == len(s.Vars):
 		for i, r := range s.Rhs {
 			t := c.exprValued(r, nil)
+			if p, ok := r.(*syntax.Postfix); ok && (p.Op == syntax.Inc || p.Op == syntax.Dec) && c.info != nil {
+				t = c.record(p, c.info.typeOf(p.X)) // x := i++
+			}
 			c.elseless(r)
 			c.mixed(r)
 			if _, ok := t.(*Result); ok && c.handledLater(s.Vars[i].Name) {
@@ -332,9 +335,9 @@ func (c *checker) define(s *syntax.DefineStmt) {
 				continue
 			}
 			types[i] = c.initial(r, c.copied(r, t))
-			if types[i] == nil && c.macros(r) {
-				types[i] = Int
-			} else if o := c.variable(r); types[i] != nil && (o != nil && o.lent || c.takesHeld(r, types[i])) {
+			if types[i] == nil {
+				types[i] = c.macro(r)
+			} else if o := c.variable(r); o != nil && o.lent || c.takesHeld(r, types[i]) {
 				types[i] = &Pointer{types[i]}
 			}
 		}
@@ -376,13 +379,17 @@ func (c *checker) define(s *syntax.DefineStmt) {
 	}
 }
 
-// takesHeld reports whether x, of type t, is what an interface holds because of a smart
-// cast: a copy of it is a reference.
+// takesHeld reports whether x, of type t, is a struct that an interface holds because of a
+// smart cast: a copy of it is a reference.
 func (c *checker) takesHeld(x syntax.Expr, t Type) bool {
 	switch bare(x).(type) {
 	case *syntax.Ident, *syntax.Selector:
-		_, ptr := t.(*Pointer)
-		return !ptr && c.fromInterface(x) && !c.holdsOthers(t)
+		n, ok := c.under(t).(*Named)
+		if !ok || !c.fromInterface(x) {
+			return false
+		}
+		o := c.w.decl(c.pkg, n)
+		return o != nil && o.Kind == StructObj
 	}
 	return false
 }
@@ -465,12 +472,14 @@ func count(n int, what string) string {
 // be used as a T, but a copy of it has the type that v was declared with. So does one of what
 // `$for` goes through.
 func (c *checker) copied(x syntax.Expr, t Type) Type {
-	id, ok := x.(*syntax.Ident)
-	if !ok || c.casts == 0 {
+	if c.casts == 0 {
 		return t
 	}
-	k, ok := c.findCast(Plain(id.Name))
-	if !ok || k.copied {
+	if t == nil {
+		t = c.several(x)
+	}
+	k, ok := c.findCast(path(x))
+	if _, isName := x.(*syntax.Ident); !ok || !isName || k.copied {
 		return t
 	}
 	whole := c.whole(x)
@@ -478,6 +487,18 @@ func (c *checker) copied(x syntax.Expr, t Type) Type {
 		return whole
 	}
 	return t
+}
+
+// several returns the type that x was declared with if what is known of it is that it is one
+// of several types, and nil if it is something else.
+func (c *checker) several(x syntax.Expr) Type {
+	if c.casts == 0 {
+		return nil
+	}
+	if k, ok := c.findCast(path(x)); !ok || k.t != nil {
+		return nil
+	}
+	return c.whole(x)
 }
 
 // bare is x without the parentheses around it.
@@ -574,7 +595,7 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 			for i, et := range tup.Elems {
 				c.assign(s.Lhs[i], lts[i], et, "assignment")
 				if s.Op == syntax.Assign {
-					c.rewritten(s.Lhs[i], et, s.End())
+					c.rewritten(s.Lhs[i], nil, et, s.End())
 				}
 			}
 		}
@@ -600,7 +621,7 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 		switch s.Op {
 		case syntax.Assign:
 			c.assign(r, lt, rt, "assignment")
-			defer c.rewritten(s.Lhs[i], rt, s.End())
+			defer c.rewritten(s.Lhs[i], r, rt, s.End())
 		case syntax.PlusAssign, syntax.MinusAssign, syntax.StarAssign, syntax.SlashAssign, syntax.PercentAssign:
 			c.mustHandle(r, rt)
 			c.operands(r, s.Op, lt, rt)
@@ -762,10 +783,11 @@ func (c *checker) forIn(s *syntax.ForIn) {
 			val = settle(a.Elem)
 		}
 	} else {
-		if _, wrapped := unwrap(t); wrapped {
+		list, wrapped := unwrap(t)
+		if wrapped {
 			c.mustHandle(s.X, t)
 		}
-		u := c.base(t)
+		u := c.base(list)
 		switch u.(type) {
 		case *Array, *Fixed, *Map:
 			if len(s.Vars) > 0 && s.Vars[len(s.Vars)-1].Mut {
@@ -803,7 +825,7 @@ func (c *checker) forIn(s *syntax.ForIn) {
 	if len(s.Vars) > 1 {
 		bind(0, key)
 	}
-	if t == nil && len(s.Vars) > 0 {
+	if val == nil && len(s.Vars) > 0 {
 		if any := c.elemChoices(s.X); any != nil {
 			c.narrow([]cast{{path: Plain(s.Vars[len(s.Vars)-1].Name.Name), any: any}}, s.Body.Pos())
 		}
@@ -1371,7 +1393,8 @@ func (c *checker) guard(g *syntax.Guard) Type {
 		if n := Plain(v.Name.Name); n != "_" && c.hidden(n) != nil {
 			c.errorf(v.Name, "redefined", "`"+n+"` is already defined")
 		}
-		if p, ok := vt.(*TypeParam); ok && !wrapped { // it must be an option: `$if T is` may tell of what
+		_, key := g.X.(*syntax.Index)
+		if p, ok := vt.(*TypeParam); ok && !wrapped && !key { // it must be an option: `$if T is` may tell of what
 			is, _ := c.castOf(p.Name)
 			vt = nil
 			if o, ok := is.(*Option); ok {

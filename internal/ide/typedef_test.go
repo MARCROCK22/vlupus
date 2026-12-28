@@ -10,8 +10,8 @@ import (
 	"github.com/MARCROCK22/vlupus/internal/vtest"
 )
 
-// TestTypeDefinition asks where the type of each name after a mark is declared.
-func TestTypeDefinition(t *testing.T) {
+// TestTypeDefinitions asks where the type of each name after a mark is declared.
+func TestTypeDefinitions(t *testing.T) {
 	src := `struct Foo {
 	next ?fn () &Foo
 }

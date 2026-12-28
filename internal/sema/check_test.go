@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
+	"github.com/MARCROCK22/vlupus/internal/project"
 	"github.com/MARCROCK22/vlupus/internal/sema"
 	"github.com/MARCROCK22/vlupus/internal/vtest"
 )
@@ -260,6 +261,107 @@ fn main() {
 	verify(t, cache.New(vtest.Config()), filepath.Join(dir, "main.v"))
 }
 
+// TestBranchImports has modules that only a branch imports. V reads those that it takes like
+// the rest of the file, and nothing of the others.
+func TestBranchImports(t *testing.T) {
+	dir := vtest.Write(t, `
+-- main.v --
+module main
+
+$match @OS {
+	'linux' {
+		import os
+	}
+	$else {
+		import missing
+	}
+}
+
+$if linux {
+	$if !windows {
+		import rand
+		import gone // ERROR cannot find module `+"`gone`"+`
+	} $else {
+		import rand
+	}
+} $else {
+	import other
+}
+
+fn main() {
+	println(os.args.len + rand.intn(1)!)
+	println(os.nothing) // ERROR module `+"`os`"+` has no `+"`nothing`"+`
+	gone.run()
+	missing.run()
+	other.run()
+}
+`)
+	cfg := vtest.Config()
+	cfg.Target = project.Target{OS: "linux", Arch: "amd64"}
+	s, path := cache.New(cfg), filepath.Join(dir, "main.v")
+	verify(t, s, path)
+	for _, d := range s.Check(path).Diags() {
+		if d.Severity != sema.Error {
+			t.Errorf("%s", d.Msg)
+		}
+	}
+}
+
+// TestSeveralTypes gives a value that is one of several structs to who takes any of them.
+func TestSeveralTypes(t *testing.T) {
+	dir := vtest.Write(t, `
+-- main.v --
+interface Value {
+	kind() int
+}
+
+interface Node {
+	values []Value
+}
+
+struct Number {
+	n int
+}
+
+fn (x Number) kind() int {
+	return 1
+}
+
+struct List {
+	values []Value
+}
+
+fn (x List) kind() int {
+	return 2
+}
+
+struct Block {
+	values []Value
+}
+
+fn (x Block) kind() int {
+	return 3
+}
+
+fn same(a Node, b Node) bool {
+	return a.values.len == b.values.len
+}
+
+fn equal(a Value, b Value) bool {
+	return match a {
+		Number { a.n == (b as Number).n }
+		List, Block { same(a, b as Node) }
+		else { false }
+	}
+}
+
+fn main() {
+	println(equal(Number{1}, List{}))
+}
+`)
+	verify(t, cache.New(vtest.Config()), filepath.Join(dir, "main.v"))
+}
+
 // TestMissingModule uses a module that is not there, which is the only thing to say.
 func TestMissingModule(t *testing.T) {
 	dir := vtest.Write(t, `
@@ -267,6 +369,11 @@ func TestMissingModule(t *testing.T) {
 module main
 
 import errno // ERROR cannot find module `+"`errno`"+`
+import more { Thing, make } // ERROR cannot find module `+"`more`"+`
+
+fn thing() Thing {
+	return make()
+}
 
 fn f() ! {
 	for key, value in errno.items() {

@@ -34,21 +34,31 @@ func (v *view) hover(off int) *Info {
 		return v.info(u)
 	}
 	// Members that the compiler provides have no declaration.
-	if name, at := v.basic(off); name != "" {
+	nodes := v.in.Unit.File.PathTo(off)
+	if name, at := basic(nodes, off); name != "" {
 		return &Info{Span: at, Code: "type " + name}
 	}
-	nodes := v.in.Unit.File.PathTo(off)
 	for i := len(nodes) - 1; i > 0; i-- {
 		id, ok := nodes[i].(*syntax.Ident)
 		if !ok {
 			continue
+		}
+		if strings.HasPrefix(id.Name, "@") && sema.Plain(id.Name) == id.Name { // such as @FILE
+			if t := v.in.TypeOf(id); t != nil {
+				return &Info{Span: id.Span, Code: id.Name + " " + v.fmt(t)}
+			}
+			return nil
 		}
 		switch p := nodes[i-1].(type) {
 		case *syntax.Selector:
 			if p.Sel != id {
 				return nil
 			}
-			if t := v.in.TypeOf(p); t != nil {
+			t := v.in.TypeOf(p)
+			if call, ok := nodes[max(i-2, 0)].(*syntax.Call); t == nil && (!ok || call.Fn != p) {
+				t = v.in.Macro(p)
+			}
+			if t != nil {
 				if f, isFn := t.(*sema.Fn); isFn && f != nil {
 					return &Info{Span: id.Span, Code: "fn " + id.Name + strings.TrimPrefix(v.fmt(f), "fn ")}
 				}
@@ -62,9 +72,9 @@ func (v *view) hover(off int) *Info {
 	return nil
 }
 
-// basic returns the type of the language that is written at off, and where.
-func (v *view) basic(off int) (name string, at syntax.Span) {
-	nodes := v.in.Unit.File.PathTo(off)
+// basic returns the type of the language that is written at off, and where. nodes are those
+// that contain it.
+func basic(nodes []syntax.Node, off int) (name string, at syntax.Span) {
 	for i := len(nodes) - 1; i > 0; i-- {
 		switch n := nodes[i].(type) {
 		case *syntax.Ident:
@@ -111,7 +121,7 @@ func Definition(s *cache.Snapshot, path string, off int) (all []Location) {
 	}
 	u := v.in.UseAt(off)
 	if u == nil || u.Obj == nil {
-		if name, _ := v.basic(off); name != "" { // string and map are structs of V
+		if name, _ := basic(v.in.Unit.File.PathTo(off), off); name != "" { // string and map are structs of V
 			if l, ok := locate(s, v.in.World.Builtin.Lookup(name)); ok {
 				return []Location{l}
 			}
@@ -223,7 +233,7 @@ func TypeDefinition(s *cache.Snapshot, path string, off int) (all []Location) {
 		}
 		return all
 	}
-	if name, _ := v.basic(off); name != "" { // string and map
+	if name, _ := basic(v.in.Unit.File.PathTo(off), off); name != "" { // string and map
 		lead(v.in.World.Builtin.Lookup(name))
 		return all
 	}
