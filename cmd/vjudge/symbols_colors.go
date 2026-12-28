@@ -213,7 +213,7 @@ func (f *listed) plain(n span, around string) string {
 
 // inLibrary reports whether a file of V is one of those that every module sees.
 func inLibrary(path string) bool {
-	return strings.HasPrefix(path, "vlib/builtin/") && strings.Count(path, "/") == 2 && !strings.HasSuffix(path, "_test.v")
+	return strings.HasPrefix(path, "vlib/builtin/") && strings.Count(path, "/") == 2 && !strings.Contains(path, "_test.")
 }
 
 func modifiers(kind string) int {

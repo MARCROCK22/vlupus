@@ -329,7 +329,8 @@ fn (p &Parser) judge_locals(mut methods map[int]bool, mut types map[int]string) 
 			.match_branch { // `Sum.Variant(x)`
 				for n in 0 .. node.value_text().int() {
 					cond := p.a.child_node(node, n)
-					if cond.kind == .call {
+					if cond.kind == .call && p.a.child_node(cond, 0).kind == .selector
+						&& p.a.child_node(cond, 0).value_text().starts_with_capital() {
 						for arg in 1 .. int(cond.children_count) {
 							ids << p.a.child(cond, arg)
 						}

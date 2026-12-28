@@ -11,6 +11,7 @@ import (
 	"github.com/MARCROCK22/vlupus/internal/ide"
 	"github.com/MARCROCK22/vlupus/internal/lsp"
 	"github.com/MARCROCK22/vlupus/internal/project"
+	"github.com/MARCROCK22/vlupus/internal/sema"
 	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
@@ -54,11 +55,17 @@ func init() {
 			f.names = names[p].names
 			j.kinds[c.rel(p)] = f.declared()
 		}
+		flags, err := flagsOf()
+		if err != nil {
+			return err
+		}
 		if j.s, err = newSession(c.root, map[string]any{"inlayHints": true}); err != nil {
 			return err
 		}
 		c.each(func(path string) {
 			if list, ok := all[c.rel(path)]; ok {
+				j := *j
+				j.apart = others(flags[c.rel(path)], j.snap.Config.Target.For(filepath.Base(path)))
 				j.file(files[path], list)
 			} else {
 				r.skip("in a file that V does not check", len(files[path].names))
@@ -73,6 +80,15 @@ type uses struct {
 	s     *session
 	snap  *cache.Snapshot
 	kinds map[string]map[int]string // what each file declares, by where it is
+	apart string                    // the flags that V had for the file and vlupus does not know of
+}
+
+func (j *uses) bad(group, where, format string, args ...any) {
+	if j.apart != "" {
+		j.r.skip("not the same, but V was asked with other flags: "+j.apart, 1)
+	} else {
+		j.r.bad(group, where, format, args...)
+	}
 }
 
 // declares is what names of the same thing have in common.
@@ -95,6 +111,10 @@ func (j *uses) file(f *listed, list []answer) {
 		at := f.position(a.off)
 		if a.def == "" {
 			j.r.skip("V does not know what declares it: "+within(tree, a.off), 1)
+			continue
+		}
+		if _, ok := painted[at]; !ok && (a.name == "map" || slices.Contains(sema.BasicNames(), a.name)) {
+			j.r.skip("without a color: types of the language, C and JS", 1)
 			continue
 		}
 		d := declares{a.def, a.at, a.name}
@@ -122,7 +142,7 @@ func (j *uses) file(f *listed, list []answer) {
 		} else if slices.Contains([]string{"it", "a", "b", "err", "index"}, a.name) {
 			want = "variable"
 		} else {
-			j.r.bad("uses: leads to what has another name in "+within(tree, a.off), j.at(f, at), "%s: %s:%d", a.name, a.def, a.at)
+			j.bad("uses: leads to what has another name in "+within(tree, a.off), j.at(f, at), "%s: %s:%d", a.name, a.def, a.at)
 			continue
 		}
 		if d.name != "" {
@@ -131,11 +151,11 @@ func (j *uses) file(f *listed, list []answer) {
 		}
 		switch x, ok := painted[at]; {
 		case !ok:
-			j.r.bad("colors: none for a "+want+" in "+within(tree, a.off), j.at(f, at), "%s", a.name)
+			j.bad("colors: none for a "+want+" in "+within(tree, a.off), j.at(f, at), "%s", a.name)
 		case ide.TokenTypes[x.kind] != want:
-			j.r.bad("colors: "+ide.TokenTypes[x.kind]+" for a "+want+" in "+within(tree, a.off), j.at(f, at), "%s: %s:%d", a.name, a.def, a.at)
+			j.bad("colors: "+ide.TokenTypes[x.kind]+" for a "+want+" in "+within(tree, a.off), j.at(f, at), "%s: %s:%d", a.name, a.def, a.at)
 		case x.mods != mods:
-			j.r.bad("colors: other modifiers for a "+want, j.at(f, at), "%s: %b, not %b", a.name, x.mods, mods)
+			j.bad("colors: other modifiers for a "+want, j.at(f, at), "%s: %b, not %b", a.name, x.mods, mods)
 		default:
 			right++
 		}
@@ -165,15 +185,15 @@ func (j *uses) highlights(f *listed, tree *syntax.File, same map[declares][]int,
 				def, found := got[w]
 				delete(got, w)
 				if ok = ok && found; !found {
-					j.r.bad("highlights: none for one in "+within(tree, w), where, "%s: %d", d.name, w)
+					j.bad("highlights: none for one in "+within(tree, w), where, "%s: %d", d.name, w)
 				} else if def != (d.path == path && d.at == w) {
-					j.r.bad("highlights: declares it or not", where, "%s: %d", d.name, w)
+					j.bad("highlights: declares it or not", where, "%s: %d", d.name, w)
 				}
 			}
 			for g := range got {
 				if x, known := of[g]; known {
 					ok = false
-					j.r.bad("highlights: one of something else in "+within(tree, g), where, "%s: %d is of %s:%d", d.name, g, x.path, x.at)
+					j.bad("highlights: one of something else in "+within(tree, g), where, "%s: %d is of %s:%d", d.name, g, x.path, x.at)
 				} else {
 					more++
 				}
@@ -211,7 +231,7 @@ func (j *uses) highlighted(f *listed, same map[declares][]int) {
 		got = append(got, h.Range)
 	}
 	if err != nil || !slices.Equal(got, want) {
-		j.r.bad("highlights: the server tells other places", j.at(f, at), "%v: %v, not %v", err, got, want)
+		j.bad("highlights: the server tells other places", j.at(f, at), "%v: %v, not %v", err, got, want)
 	} else {
 		j.r.ok("documentHighlight: files asked to the server", 1)
 	}
@@ -221,7 +241,7 @@ var (
 	lengths = regexp.MustCompile(`\[[^\[\]]+\]`)
 	ranged  = regexp.MustCompile(`^ in [^\n{]*[^.]\.\.[^.]`)
 	inner   = regexp.MustCompile(`@local@\w+`)
-	named   = regexp.MustCompile(`([(,] ?(?:mut )?)(\w+) ([\w\[&?!(])`)
+	named   = regexp.MustCompile(`([(,] ?(?:mut )?)(\w+) ([\w\[&?!(.])`)
 	module  = regexp.MustCompile(`\b[a-z_]\w*\.`)
 	simpler = strings.NewReplacer("fn(", "fn (", "!void", "!", "?void", "?", "mut ?&", "mut ?", "byteptr", "&u8", "charptr", "&char")
 )
@@ -229,13 +249,14 @@ var (
 // plainType writes a type without what V and vlupus only write in another way: the names of
 // the parameters of a function, what returns nothing, and where a local type is.
 func plainType(t string) string {
-	return named.ReplaceAllStringFunc(simpler.Replace(inner.ReplaceAllString(t, "")), func(s string) string {
+	t = named.ReplaceAllStringFunc(simpler.Replace(inner.ReplaceAllString(t, "")), func(s string) string {
 		m := named.FindStringSubmatch(s)
 		if m[2] == "mut" || m[2] == "chan" || m[2] == "thread" || m[2] == "fn" {
 			return s
 		}
 		return m[1] + m[3]
 	})
+	return strings.ReplaceAll(t, "mut &", "mut ") // V says it either way
 }
 
 // stands reports whether a type is an alias of the other one.
@@ -260,7 +281,7 @@ func (j *uses) hints(f *listed, hovers map[int]string) {
 	var hints []lsp.InlayHint
 	end := f.position(len(f.src))
 	if err := j.s.ask("textDocument/inlayHint", lsp.InlayHintParams{TextDocument: lsp.TextDocumentIdentifier{URI: uriOf(f.path)}, Range: lsp.Range{End: end}}, &hints); err != nil {
-		j.r.bad("hints: fails", path, "%v", err)
+		j.bad("hints: fails", path, "%v", err)
 		return
 	}
 	got := map[lsp.Position]string{}
@@ -280,9 +301,9 @@ func (j *uses) hints(f *listed, hovers map[int]string) {
 		text, _, _ := strings.Cut(hovers[n.from], "\n")
 		want, ok := strings.CutPrefix(text, f.text(n.span)+" ")
 		want = plainType(own.ReplaceAllString(want, "")) // as code of the module writes it
-		group, plain := "hints: another type", plainType(ours)
+		group, plain := "hints: another type", plainType(own.ReplaceAllString(ours, ""))
 		switch {
-		case !ok, strings.Contains(want, "unknown"):
+		case !ok, want == "void", strings.Contains(want, "unknown"):
 			j.r.skip("V does not know the type of the variable", 1)
 			continue
 		case plain == want:
@@ -302,10 +323,10 @@ func (j *uses) hints(f *listed, hovers map[int]string) {
 		case want == "int" && ranged.MatchString(f.src[n.to:]):
 			group = "hints: a range"
 		}
-		j.r.bad(group, where, "%s %s, not %s", f.text(n.span), ours, want)
+		j.bad(group, where, "%s %s, not %s", f.text(n.span), ours, want)
 	}
 	for at, text := range got {
-		j.r.bad("hints: not next to a variable", j.at(f, at), "%s", text)
+		j.bad("hints: not next to a variable", j.at(f, at), "%s", text)
 	}
 	j.r.ok("inlayHint: variables", right)
 }
