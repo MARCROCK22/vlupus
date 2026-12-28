@@ -35,7 +35,7 @@ func (c *checker) expr(x syntax.Expr, want Type) Type {
 func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 	switch x := x.(type) {
 	case *syntax.Ident:
-		return c.ident(x)
+		return c.uncast(x, c.ident(x), want)
 	case *syntax.Lit:
 		return c.literal(x)
 	case *syntax.StringLit:
@@ -58,6 +58,7 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		return c.exprValued(x.X, want)
 	case *syntax.Selector:
 		t, _ := c.selector(x, false)
+		t = c.uncast(x, t, want)
 		return t
 	case *syntax.Call:
 		return c.call(x, want)
@@ -89,6 +90,7 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		return c.orExpr(x, want, true)
 	case *syntax.AsExpr:
 		t := c.value(x.X, nil)
+		c.unlessSum(x.X, t)
 		to := c.typ(x.Type)
 		if n, ok := deref(c.under(t)).(*Named); ok && to != nil {
 			c.checkVariant(x.Type, n, to)
@@ -526,11 +528,62 @@ func (c *checker) beforeCasts(x syntax.Expr, name string, call bool) (Member, fo
 	if c.casts == 0 || path(x) == "" {
 		return Member{}, absent
 	}
+	t := c.whole(x)
+	m, f := c.find(t, name, call)
+	if f == present && m.Method {
+		c.retype(x, t)
+	}
+	return m, f
+}
+
+// whole returns the type that x has without the smart casts in force.
+func (c *checker) whole(x syntax.Expr) Type {
 	casts := c.casts
 	c.casts = 0
 	t := c.typeQuietly(x)
 	c.casts = casts
-	return c.find(t, name, call)
+	return t
+}
+
+// uncast returns the type of x, which has type t, where one of type want is expected: a
+// smart cast does not count if x is declared as one of those.
+func (c *checker) uncast(x syntax.Expr, t, want Type) Type {
+	if c.casts == 0 || t == nil || identical(t, want) || !c.holdsOthers(want) || !c.isCast(x) {
+		return t
+	}
+	if whole := c.whole(x); identical(deref(whole), deref(want)) {
+		c.retype(x, whole)
+		return whole
+	}
+	return t
+}
+
+// unlessSum forgets the smart cast of x, which has type t, if nothing else can be asked
+// about its type.
+func (c *checker) unlessSum(x syntax.Expr, t Type) {
+	if c.info != nil && c.casts > 0 && t != nil && !c.holdsOthers(t) && c.isCast(x) {
+		c.retype(x, c.whole(x))
+	}
+}
+
+// holdsOthers reports whether t is a sum type or an interface.
+func (c *checker) holdsOthers(t Type) bool {
+	n, ok := deref(c.under(t)).(*Named)
+	if !ok {
+		return false
+	}
+	o := c.w.decl(c.pkg, n)
+	return o != nil && (o.Kind == SumObj || o.Kind == InterfaceObj)
+}
+
+// isCast reports whether a smart cast is in force for x.
+func (c *checker) isCast(x syntax.Expr) bool {
+	p := path(x)
+	if p == "" {
+		return false
+	}
+	_, ok := c.castOf(p)
+	return ok
 }
 
 // memberElsewhere reports whether a file that is not compiled here gives t the
@@ -1334,6 +1387,7 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 		if _, onType := t.(*typeValue); onType {
 			t = nil
 		}
+		c.unlessSum(x.X, t)
 		v := c.typ(x.Y)
 		if n, ok := deref(c.under(t)).(*Named); ok && v != nil {
 			c.checkVariant(x.Y, n, v)

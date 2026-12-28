@@ -209,9 +209,13 @@ func (c *checker) useAs(id *syntax.Ident, o *Object, t Type) {
 	}
 }
 
-// retype gives another type to the use of a name that is recorded already.
-func (c *checker) retype(id *syntax.Ident, t Type) {
-	if c.info == nil {
+// retype gives another type to the use of the last name of x, which is recorded already.
+func (c *checker) retype(x syntax.Expr, t Type) {
+	id, _ := x.(*syntax.Ident)
+	if s, ok := x.(*syntax.Selector); ok {
+		id = s.Sel
+	}
+	if c.info == nil || id == nil {
 		return
 	}
 	for i := len(c.info.uses) - 1; i >= 0; i-- {

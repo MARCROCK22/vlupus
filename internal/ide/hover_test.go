@@ -127,6 +127,32 @@ fn sums(t Ticks, b u8, n u32, i int, f f32, m Meters, c rune, l i64) {
 	/*: y7 int */y7 := &i - &i
 }
 `,
+	"smart casts": `
+struct Dog {
+	age int
+}
+
+struct Cat {}
+
+type Pet = Cat | Dog
+
+fn (p Pet) name() string {
+	return 'pet'
+}
+
+fn show(p Pet) {}
+
+fn main() {
+	mut p := Pet(Dog{})
+	if mut p is Dog {
+		println(/*: mut p Dog */p.age)
+		println(/*: mut p Pet */p.name())
+		show(/*: mut p Pet */p)
+		println(/*: mut p Pet */p as Dog)
+		/*: mut p Pet */p = Cat{}
+	}
+}
+`,
 	"constants that depend on flags": `
 const biggest = $if other ? {
 	biggest_there()

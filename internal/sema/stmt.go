@@ -463,6 +463,9 @@ func (c *checker) lhs(x syntax.Expr) Type {
 	}
 	if _, ok := c.castOf(p); ok {
 		c.value(x, nil)
+		if c.info != nil {
+			c.retype(x, c.whole(x))
+		}
 		return nil
 	}
 	return c.value(x, nil)
