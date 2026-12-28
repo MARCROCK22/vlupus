@@ -263,6 +263,9 @@ struct Filter {
 		{"fn f(db int) {\n\tsql db {\n\t\ts¦\n\t}!\n}", "select: keyword, set", ""},
 		{"fn f(db int) {\n\tx := sql db {\n\t\tselect from U¦\n\t}!\n}", "User: struct", ""},
 		{"fn f(db int, name string) {\n\tx := sql db {\n\t\tselect from User where n¦ == 1\n\t}!\n}", "name: field string, name: variable string", ""},
+		{"fn f(db int) {\n\tx := sql db {\n\t\tselect from User where id > 1\n\t}!\n\tprintln(x[0].¦)\n}", "name: field string", "len"},
+		{"fn f(db int) {\n\tx := sql db {\n\t\tselect distinct name from User\n\t} or { return }\n\tprintln(x.¦)\n}", "len", "name"},
+		{"fn f(db int) {\n\tx := sql db {\n\t\tselect count from User\n\t}!\n\tprintln(x¦)\n}", "x: variable int", ""},
 		{"fn f(db int, a Filter) {\n\tx := sql db {\n\t\tselect from User where id == a.¦\n\t}!\n}", "user: field User", "id select"},
 		{"fn f(db int, a Filter) {\n\tx := sql db {\n\t\tselect from User where id == a.user.i¦\n\t}!\n}", "id: field int", "user"},
 	} {

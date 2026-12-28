@@ -1,6 +1,7 @@
 package sema
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 
@@ -171,7 +172,7 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 	case *syntax.Sql:
 		c.value(x.DB, nil)
 		c.textUses(x.Body)
-		return nil
+		return c.sqlResult(x.Body.Text(c.unit.File.Src))
 	case *syntax.Range:
 		var lo, hi Type
 		if x.Lo != nil {
@@ -192,6 +193,38 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 	case *syntax.PrefixType, *syntax.ArrayType, *syntax.MapType, *syntax.ChanType, *syntax.FnType, *syntax.TupleType,
 		*syntax.StructType, *syntax.ComptimeType:
 		return &typeValue{c.typ(x)}
+	}
+	return nil
+}
+
+// sqlStatement matches the beginning of each statement of SQL, with what a select counts
+// and the table that it reads.
+var sqlStatement = regexp.MustCompile(`(?:^\{|[\n;])\s*(?:dynamic\s+)?(?:(?:insert|upsert|update|delete|create|drop)\b|` +
+	`select\s+(?:distinct\s+)?(?:(count|sum|avg|min|max)\b)?(?:[\w\s,]*\bfrom\s+(?:(\w+)\.)?([A-Z]\w*)(\[)?)?)`)
+
+// sqlResult returns the type of a block of SQL, which is that of its last statement, if
+// it reads a table or counts.
+func (c *checker) sqlResult(body string) Type {
+	all := sqlStatement.FindAllStringSubmatch(body, -1)
+	if len(all) == 0 {
+		return nil
+	}
+	last := all[len(all)-1]
+	switch {
+	case last[1] == "count":
+		return &Result{Int}
+	case last[1] != "" || last[3] == "" || last[4] != "":
+		return nil
+	}
+	var table syntax.Expr = &syntax.Ident{Name: last[3]}
+	if last[2] != "" {
+		table = &syntax.Selector{X: &syntax.Ident{Name: last[2]}, Sel: &syntax.Ident{Name: last[3]}}
+	}
+	outer := c.env.c
+	c.env.c = nil // it is not written there
+	defer func() { c.env.c = outer }()
+	if t := c.typ(table); t != nil {
+		return &Result{&Array{t}}
 	}
 	return nil
 }
