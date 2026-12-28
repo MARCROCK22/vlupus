@@ -72,6 +72,10 @@ type parser struct {
 	left            int32    // where the last operand on the left of a statement begins
 	inField         bool     // the type of a field
 	names           []string // of the attributes that are being parsed
+	// decl is the first token of the declaration, and spares how many braces close nothing
+	// in the one that begins before the token sparesOf.
+	decl, spares, sparesOf int
+	stray                  bool // there is a brace that closes nothing outside of the declarations
 }
 
 const (
@@ -174,6 +178,45 @@ func (p *parser) want(k Kind) bool {
 	}
 	p.unexpected("`" + k.String() + "`")
 	return false
+}
+
+// mark takes a mark that V does not ask for: it only tells that one is missing at the end of
+// the file.
+func (p *parser) mark(k Kind) {
+	if p.k() != EOF || p.partial {
+		p.got(k)
+	} else {
+		p.want(k)
+	}
+}
+
+// opens takes the brace that opens a body. V does not ask for it either, but then another is
+// left over at the end.
+func (p *parser) opens() bool {
+	if p.k() != LBrace && p.spare() {
+		p.spares--
+		return true
+	}
+	return p.want(LBrace)
+}
+
+// spare reports whether there are more braces that close than those that open in the
+// declaration, without those that have been given to a body already.
+func (p *parser) spare() bool {
+	if p.sparesOf != p.decl+1 {
+		p.sparesOf, p.spares = p.decl+1, 0
+		i := p.decl
+		for ; i < len(p.toks) && (i < p.i || !p.border(i-p.i)); i++ {
+			switch p.toks[i].Kind {
+			case LBrace:
+				p.spares--
+			case RBrace:
+				p.spares++
+			}
+		}
+		p.beyond = p.beyond || p.partial && i == len(p.toks)
+	}
+	return p.spares > 0
 }
 
 func (p *parser) skipSemis() {
@@ -490,6 +533,7 @@ func (p *parser) file(f *File) {
 			return
 		}
 		before := p.i
+		p.decl = p.i
 		d := p.topLevel()
 		f.Decls = append(f.Decls, d)
 		switch d := d.(type) {
@@ -510,6 +554,7 @@ func (p *parser) file(f *File) {
 		}
 		if p.i == before {
 			t := p.next()
+			p.stray = p.stray || t.Kind == RBrace
 			p.errorAt(t.Pos, t.End, "unexpected `"+p.describe(t)+"`")
 		}
 	}
@@ -740,7 +785,7 @@ func (p *parser) importDecl() Stmt {
 				p.next()
 			}
 		}
-		p.want(RBrace)
+		p.mark(RBrace)
 	}
 	d.Span = p.span(start)
 	return d
@@ -860,7 +905,7 @@ func (p *parser) enumDecl(start int32, attrs []*Attr, pub bool) Stmt {
 	if p.got(KwAs) {
 		d.Base = p.typ()
 	}
-	if p.want(LBrace) {
+	if p.opens() {
 		var field func()
 		field = func() {
 			if p.k() == Dollar && p.peek(1).Kind == KwIf {
@@ -908,7 +953,7 @@ func (p *parser) comptimeFields(field func()) {
 		if p.k() != LBrace {
 			p.withHeader(strictHeader, func() { p.expr(precLowest) })
 		}
-		if p.want(LBrace) {
+		if p.opens() {
 			p.list(RBrace, field)
 		}
 		if p.k() != Dollar || p.peek(1).Kind != KwElse {
@@ -1237,7 +1282,7 @@ func (p *parser) interfaceDecl(start int32, attrs []*Attr, pub bool) Stmt {
 	d.Lang = p.lang(&d.Name)
 	p.longName(d.Name)
 	d.TypeParams, d.Constraints = p.typeParams()
-	if p.want(LBrace) {
+	if p.opens() {
 		fields, methods := p.fields(true, true)
 		d.Methods = methods
 		for i, m := range methods {
@@ -1704,7 +1749,7 @@ func (p *parser) anyType() Expr {
 		} else if p.k() != RBrack {
 			p.within(func() { n = p.expr(precLowest) })
 		}
-		p.want(RBrack)
+		p.mark(RBrack)
 		if p.nl() || !p.startsType() {
 			p.unexpected("an element type")
 			return &ArrayType{exprNode{p.span(start)}, n, p.missingExpr()}
@@ -1720,7 +1765,7 @@ func (p *parser) anyType() Expr {
 				break
 			}
 		}
-		p.want(RParen)
+		p.mark(RParen)
 		t.Span = p.span(start)
 		return t
 	case KwFn:
@@ -1758,7 +1803,7 @@ func (p *parser) anyType() Expr {
 					}
 				}
 			})
-			p.want(RParen)
+			p.mark(RParen)
 		}
 		t.Span = p.span(start)
 		return t
@@ -1781,7 +1826,7 @@ func (p *parser) anyType() Expr {
 			p.next()
 			m := &MapType{}
 			m.Key = p.typ()
-			p.want(RBrack)
+			p.mark(RBrack)
 			if !p.nl() && p.startsType() {
 				m.Val = p.typ()
 			} else {
@@ -1838,7 +1883,7 @@ func (p *parser) typePath(x Expr) Expr {
 					break
 				}
 			}
-			p.want(RBrack)
+			p.mark(RBrack)
 			ix.Span = p.span(start)
 			x = ix
 		default:
@@ -1865,12 +1910,14 @@ func (p *parser) blockOf(stmt func() Stmt) *Block {
 	b.P = p.pos()
 	decls := p.inDecls // only for this block, not for those inside it
 	p.inDecls = false
-	if !p.want(LBrace) {
-		at := p.prevEnd()
+	if p.k() != LBrace {
+		b.P = p.prevEnd()
 		if int(p.gapAt) == p.i+1 { // something else is missing before it
-			at = max(at, p.gap)
+			b.P = max(b.P, p.gap)
 		}
-		b.P, b.E = at, at
+		b.E = b.P
+	}
+	if !p.opens() {
 		return b
 	}
 	p.within(func() {
@@ -1958,7 +2005,7 @@ func (p *parser) anyStmt() Stmt {
 			for p.k() != RParen && p.k() != EOF && p.k() != LBrace {
 				p.next()
 			}
-			p.want(RParen)
+			p.mark(RParen)
 		}
 		unsafes := p.unsafes
 		p.defers, p.unsafes = p.defers+1, 0

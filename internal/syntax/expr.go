@@ -455,7 +455,7 @@ func (p *parser) index(x Expr) Expr {
 	if len(ix.Args) == 0 && !lifetimes {
 		p.unexpected("an index")
 	}
-	p.want(RBrack)
+	p.mark(RBrack)
 	ix.Span = p.span(int32(x.Pos()))
 	return ix
 }
@@ -469,7 +469,7 @@ func (p *parser) selector(x Expr) Expr {
 		if p.k() == LParen {
 			p.next()
 			p.within(func() { s.Name = p.expr(precLowest) })
-			p.want(RParen)
+			p.mark(RParen)
 		} else {
 			s.Name = p.name("a compile-time name")
 		}
@@ -574,7 +574,7 @@ func (p *parser) anyUnary() Expr {
 			q.X = p.expr(precLowest)
 			p.skipSemis()
 		})
-		p.want(RParen)
+		p.mark(RParen)
 		q.Span = p.span(start)
 		return q
 	case LBrack:
@@ -976,7 +976,7 @@ func (p *parser) mapLit() Expr {
 				p.errorAt(start, start+1, "the values of an array go between `[` and `]`; those of a map are `key: value`")
 				val = p.missingExpr()
 				list = true
-			} else if p.want(Colon) {
+			} else if p.got(Colon) || p.k() == LBrace && !p.nl() || p.startsExpr() || p.want(Colon) {
 				p.inMap = true
 				val = p.expr(precLowest)
 				p.inMap = false
@@ -997,14 +997,12 @@ func (p *parser) lambda() Expr {
 	l := &Lambda{}
 	if p.next().Kind == Pipe {
 		for p.k() != Pipe && p.k() != EOF && !p.nl() {
-			before := p.i
 			l.Params = append(l.Params, p.binding())
-			p.got(Comma)
-			if p.i == before {
+			if !p.got(Comma) {
 				break
 			}
 		}
-		p.want(Pipe)
+		p.mark(Pipe)
 	}
 	defers := p.defers
 	p.defers = 0
@@ -1047,7 +1045,7 @@ func (p *parser) fnLit() Expr {
 				}
 			}
 		})
-		p.want(RBrack)
+		p.mark(RBrack)
 	}
 	if p.k() != LParen {
 		p.unexpected("`(`")
@@ -1074,12 +1072,13 @@ func (p *parser) builtinExpr() Expr {
 	if p.k() == LBrack {
 		p.next()
 		b.Args = append(b.Args, p.typ())
-		p.want(RBrack)
+		p.mark(RBrack)
 		if p.k() == LParen && p.attached() {
 			p.next()
-			p.want(RParen)
+			p.mark(RParen)
 		}
-	} else if p.want(LParen) {
+	} else if p.startsExpr() || p.want(LParen) {
+		p.got(LParen)
 		p.within(func() {
 			for p.k() != RParen && p.k() != EOF && p.k() != RBrace {
 				before := p.i
@@ -1090,7 +1089,7 @@ func (p *parser) builtinExpr() Expr {
 			}
 			p.skipSemis()
 		})
-		p.want(RParen)
+		p.mark(RParen)
 	}
 	b.Span = p.span(start)
 	return b
@@ -1127,7 +1126,7 @@ func (p *parser) comptimeExpr() Expr {
 				}
 			}
 		})
-		p.want(RParen)
+		p.mark(RParen)
 	}
 	c.Span = p.span(start)
 	return c
@@ -1242,7 +1241,7 @@ func (p *parser) matchExpr(comptime bool, body func() *Block) *Match {
 			m.Subject = p.expr(precLowest)
 		}
 	})
-	if p.want(LBrace) {
+	if p.opens() {
 		p.within(func() {
 			p.list(RBrace, func() {
 				b := &MatchBranch{}
@@ -1265,7 +1264,7 @@ func (p *parser) matchExpr(comptime bool, body func() *Block) *Match {
 						}
 					})
 				}
-				if p.k() != LBrace {
+				if p.k() != LBrace && !p.spare() {
 					p.unexpected("`{`")
 					b.Body = &Block{RBrace: -1}
 					end := p.span(from).E // not where the branch before ends, if nothing is here
@@ -1329,7 +1328,7 @@ func (p *parser) selectExpr() Expr {
 	start := p.pos()
 	p.next()
 	s := &Select{}
-	if p.want(LBrace) {
+	if p.opens() {
 		p.within(func() {
 			p.list(RBrace, func() {
 				b := &SelectBranch{}
@@ -1410,7 +1409,7 @@ func (p *parser) interpolation(from, to int) Expr {
 	l := newLexer(p.src[:to], from, (to-from)/4)
 	l.run(from, func() bool { return false })
 	defer l.free()
-	q := &parser{src: p.src, toks: l.toks, depth: p.depth, translated: p.translated, defers: p.defers, unsafes: p.unsafes}
+	q := &parser{src: p.src, toks: l.toks, partial: true, depth: p.depth, translated: p.translated, defers: p.defers, unsafes: p.unsafes}
 	if q.k() == EOF {
 		p.errorAt(int32(from)-2, int32(to)+1, "empty interpolation")
 		return &BadExpr{exprNode{Span{int32(from), int32(from)}}}

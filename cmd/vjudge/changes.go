@@ -381,7 +381,7 @@ func (b *batch) compare(p pair, was, is *ours, before, now parsed) {
 	case alike && !same:
 		b.bad("another tree "+p.what, place, "%s", shown(p, b.src))
 	case alike:
-		b.ok("both read the same", 1)
+		b.ok("both read the same "+p.what, 1)
 	case msg != "":
 		b.bad("the parser of V reads something else "+p.what+": "+msg, place, "%s", shown(p, b.src))
 	case same:

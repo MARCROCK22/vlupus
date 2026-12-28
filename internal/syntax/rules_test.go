@@ -1,6 +1,7 @@
 package syntax
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -175,6 +176,61 @@ func TestTaken(t *testing.T) {
 		in("_ = 1\nmut a, _ := b()\nassert a, 'b'"),
 	} {
 		parseOK(t, src)
+	}
+}
+
+// TestWithoutMarks checks that each of the marks between « and » can be missing, because V
+// says nothing then, and that the tree is the same without it.
+func TestWithoutMarks(t *testing.T) {
+	parts := func(src string) (out []string) {
+		for _, d := range parseOK(t, src).Decls {
+			Walk(d, func(n Node) bool {
+				s := fmt.Sprintf("%T", n)
+				switch n.(type) {
+				case *Ident, *Lit:
+					s += " " + n.(interface{ Text(string) string }).Text(src)
+				}
+				out = append(out, s)
+				return true
+			})
+		}
+		return out
+	}
+	for _, marked := range []string{
+		in("a := {'b'«:» 1«,» c.d«:» 2«,»}"),
+		in("a(b«,» c«,» d: 1«,» e: 2«,»)\na(b.c(1)«,»\n\t2)"),
+		in("a := B{c: 1«,» d: 2«,»}\ne := []B{len: 1«,» cap: 2}"),
+		in("a := [1«,» 2«,» b«,»]"),
+		in("a := (b + c«)»\nd := (b)"),
+		in("a := b[c«]»\nd := b[c..e«]»\nf := '${b[1«]»}'"),
+		in("a := sizeof«(»B«)»\nc := typeof«(»d).name"),
+		"fn f(a [3«]» int, b map[string«]» int, c D[int«]» ) {}\n",
+		in("a(|b, c«|» b + c)"),
+		in("if a «{»\nb()\n} else if c «{»\nd()\n} else «{»\ne()\n}"),
+		in("for a in b «{»\nc()\n}\nfor a := 0; a < 1; a++ «{»\nd()\n}\ne()"),
+		in("match a «{»\n1, 2 «{» b() }\nelse «{»\nc()\n}\n}\nd()"),
+		in("a() or «{» b }\nc := unsafe «{» nil }\ndefer «{»\nd()\n}"),
+		in("lock a «{»\nb()\n}\nselect {\nc := <-d «{»\ne()\n}\n}"),
+		"enum A «{»\n\tb\n\tc = 1\n}\n\nfn f() {}\n",
+		"interface A «{»\n\tb int\n\tc()\n}\n\nfn f() {}\n",
+		"import a { b«,» c }\n",
+	} {
+		full := parts(strings.NewReplacer("«", "", "»", "").Replace(marked))
+		for i := range strings.Count(marked, "«") {
+			var src strings.Builder
+			for j, s := range strings.Split(marked, "«") {
+				mark, rest, ok := strings.Cut(s, "»")
+				if ok && j != i+1 {
+					src.WriteString(mark)
+				} else if !ok {
+					rest = s
+				}
+				src.WriteString(rest)
+			}
+			if got := parts(src.String()); !slices.Equal(got, full) {
+				t.Errorf("%q gives\n%q, not\n%q", src.String(), got, full)
+			}
+		}
 	}
 }
 

@@ -49,7 +49,7 @@ func Heads(src string) *File {
 }
 
 // file parses the tokens, which others can use from then on. It is false if the lexer took
-// something for the body of a function that is not one.
+// something for the body of a function that is not one, or perhaps only a part of it.
 func (l *lexer) file() (f *File, sure bool) {
 	f = &File{Src: l.src, comments: l.comments, Open: l.open}
 	p := &parser{src: l.src, toks: l.toks, lexed: l.errs, skipped: l.skipped}
@@ -62,7 +62,7 @@ func (l *lexer) file() (f *File, sure bool) {
 			f.inside.bodies[i].block = b
 		}
 	}
-	return f, len(p.hollow) == len(l.skipped)
+	return f, len(p.hollow) == len(l.skipped) && (!p.stray || len(p.hollow) == 0)
 }
 
 // whole parses a file in one step.
