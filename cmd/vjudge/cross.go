@@ -71,7 +71,7 @@ type crosser struct {
 
 // moment is a text that a file has had, with the others as they were.
 type moment struct {
-	a    *answers
+	a    *expected
 	path string
 	text string
 }
@@ -128,7 +128,7 @@ func (x *crosser) session(paths []string) error {
 					open(other)
 				}
 			default:
-				m := &moment{&answers{snap: snap, roots: []string{x.e.c.root}, open: maps.Clone(versions)}, path, text}
+				m := &moment{&expected{snap: snap, roots: []string{x.e.c.root}, open: maps.Clone(versions)}, path, text}
 				for range 1 + x.r.IntN(5) {
 					q := x.ask(m)
 					sent = append(sent, q)
@@ -150,7 +150,7 @@ func (x *crosser) session(paths []string) error {
 			}
 		}
 		sent = nil
-		a := &answers{snap: snap}
+		a := &expected{snap: snap}
 		for _, other := range slices.Sorted(maps.Keys(texts)) { // what changed in one can matter to all
 			if err := x.e.settled(other, versions[other], attempt(func() any { return a.problems(other) })); err != nil {
 				return err

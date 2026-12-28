@@ -250,7 +250,7 @@ func (e *editor) read(out *bufio.Reader) {
 		}
 		now := time.Now()
 		var m lsp.Message
-		if id, result, ok := answer(body); ok {
+		if id, result, ok := reply(body); ok {
 			e.answered(id, now, result, nil)
 		} else if err := json.Unmarshal(body, &m); err != nil {
 			e.r.bad("not JSON", "", "%v in %.300s", err, body)
@@ -279,9 +279,9 @@ func message(r *bufio.Reader) ([]byte, error) {
 	return body, err
 }
 
-// answer takes apart a message such as {"jsonrpc":"2.0","id":1,"result":...}, which is
+// reply takes apart a message such as {"jsonrpc":"2.0","id":1,"result":...}, which is
 // how almost all come. What the result is has to be looked at by who asked.
-func answer(body []byte) (id int, result json.RawMessage, ok bool) {
+func reply(body []byte) (id int, result json.RawMessage, ok bool) {
 	rest, ok := bytes.CutPrefix(body, []byte(`{"jsonrpc":"2.0","id":`))
 	if !ok {
 		return 0, nil, false

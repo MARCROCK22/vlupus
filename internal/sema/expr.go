@@ -86,7 +86,7 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 	case *syntax.MapLit:
 		return c.mapLit(x, want)
 	case *syntax.OrExpr:
-		return c.orExpr(x, true)
+		return c.orExpr(x, want, true)
 	case *syntax.AsExpr:
 		t := c.value(x.X, nil)
 		to := c.typ(x.Type)
@@ -109,7 +109,7 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 			c.block(b.Body)
 			c.close(s)
 		}
-		return Void
+		return Bool // whether some channel was open
 	case *syntax.FnLit:
 		return c.fnLit(x)
 	case *syntax.Lambda:
@@ -136,12 +136,23 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 	case *syntax.Builtin:
 		return c.builtin(x, want)
 	case *syntax.ComptimeCall:
+		var last Type
 		for _, a := range x.Args {
 			c.mute++
-			c.expr(a, nil)
+			last = c.expr(a, nil)
 			c.mute--
 		}
 		switch x.Name.Name {
+		case "d": // $d('name', value) has the type of the value
+			return settle(last)
+		case "zero", "new":
+			if t, ok := last.(*typeValue); ok {
+				last = t.T
+			}
+			if last != nil && x.Name.Name == "new" {
+				return &Pointer{last}
+			}
+			return last
 		case "tmpl", "html", "veb", "vweb": // the template sees everything in scope
 			for s := c.scope; s != nil; s = s.Parent {
 				for _, o := range s.Vars {
@@ -156,12 +167,22 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 			}
 		case "env":
 			return String
+		case "embed_file":
+			if p := c.w.Package(c.w.Resolve(c.unit, "v.embed_file")); p != nil {
+				if o := p.Lookup("EmbedFileData"); o != nil && o.Kind == StructObj {
+					return named(o, nil)
+				}
+			}
 		}
 		return nil
 	case *syntax.ComptimeSelector:
 		c.value(x.X, nil)
 		if _, bare := x.Name.(*syntax.Ident); !bare {
 			c.value(x.Name, nil)
+			if field, ok := strings.CutSuffix(path(x.Name), ".name"); ok && c.casts > 0 { // $if field.typ is Foo
+				t, _ := c.castOf(field + ".typ")
+				return t
+			}
 		} else {
 			c.mute++
 			c.value(x.Name, nil)
@@ -171,7 +192,36 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 	case *syntax.Sql:
 		c.value(x.DB, nil)
 		c.textUses(x.Body)
-		return nil
+		var rows Type
+		for _, table := range x.Tables {
+			if t := c.typ(table); table == x.Rows {
+				rows = t
+			}
+		}
+		c.mute++
+		for _, name := range x.Names {
+			t := c.typ(name.X)
+			m, _ := c.member(t, Plain(name.Sel.Name))
+			if m.Obj == nil || m.Obj.Kind != FieldObj {
+				m, _ = c.static(t, name.Sel.Name)
+			}
+			if m.Obj != nil {
+				c.use(name.Sel, m.Obj)
+			}
+		}
+		c.mute--
+		switch x.Verb {
+		case "":
+			return &Result{Void}
+		case "select":
+			if rows == nil {
+				return nil
+			}
+			return &Result{&Array{rows}}
+		case "sum", "avg", "min", "max":
+			return nil
+		}
+		return &Result{Int}
 	case *syntax.Range:
 		var lo, hi Type
 		if x.Lo != nil {
@@ -243,20 +293,31 @@ func (c *checker) ident(x *syntax.Ident) Type {
 		return t
 	}
 	if slices.Contains(c.tparams, name) {
+		if c.info != nil {
+			c.useParam(x)
+		}
 		return &typeValue{&TypeParam{name}}
 	}
 	if o := c.nearby(name); o != nil {
 		c.useAs(x, o, nil)
 		return &typeValue{named(o, nil)}
 	}
-	// `byte` is the old name of `u8`, the only one that a function can also have.
-	own := name == "byte" && x == c.callee && c.pkg.Function(name) != nil
-	if b := basicType(name); b != nil && !own { // builtin also declares a struct `string`
+	// `byte` is the old name of `u8`, the only one that other things can also have.
+	own := false
+	if name == "byte" {
+		o := c.lookupQuiet(name)
+		own = o != nil && o.Kind.isValue() || x == c.callee && c.pkg.Function(name) != nil
+	}
+	b := basicType(name)
+	if b != nil && basics[name] == nil { // such as u1
+		own = c.lookupQuiet(name) != nil
+	}
+	if b != nil && !own { // builtin also declares a struct `string`
 		return &typeValue{b}
 	}
 	o := c.lookup(name)
-	if o != nil && o.Pkg == c.w.Builtin && c.pkg != o.Pkg {
-		if m, im := c.module(name); im != nil { // an import comes before what builtin has
+	if o != nil && c.pkg != o.Pkg && (o.Pkg == c.w.Builtin || strings.HasSuffix(c.unit.Path, ".vsh")) {
+		if m, im := c.module(name); im != nil { // an import comes before what everybody sees
 			c.useModule(x, m, im)
 			return m
 		}
@@ -349,7 +410,7 @@ func (c *checker) enumVal(x *syntax.EnumVal, want Type) Type {
 	} else if r, ok := want.(*Result); ok {
 		want = r.Elem
 	}
-	n, ok := deref(c.under(want)).(*Named)
+	n, ok := c.under(deref(c.under(want))).(*Named)
 	if !ok {
 		return nil
 	}
@@ -360,7 +421,7 @@ func (c *checker) enumVal(x *syntax.EnumVal, want Type) Type {
 	if x.Name.Name == "" {
 		return n
 	}
-	m, f := c.static(n, Plain(x.Name.Name))
+	m, f := c.static(n, x.Name.Name)
 	if f == present && m.Obj != nil {
 		c.useAs(x.Name, m.Obj, n)
 	} else if f == absent && !c.memberElsewhere(n, Plain(x.Name.Name)) {
@@ -385,19 +446,24 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 		}
 		return nil, nil
 	}
+	name := Plain(x.Sel.Name)
+	if id, ok := x.X.(*syntax.Ident); ok && id.Name == c.pkg.Name && c.hidesModule(id.Name, name) {
+		m := &moduleRef{Key: c.pkg.Key}
+		c.useModule(id, m, nil)
+		return c.moduleMember(x, m, name), nil
+	}
 	xt = c.expr(x.X, nil)
 	c.recv = xt
-	name := Plain(x.Sel.Name)
 	if name == "" {
 		return nil, nil
 	}
 	switch t := xt.(type) {
 	case nil:
-		return nil, nil
+		return c.uncast(x, name, call)
 	case *moduleRef:
 		return c.moduleMember(x, t, name), nil
 	case *typeValue:
-		m, f := c.static(t.T, name)
+		m, f := c.static(t.T, x.Sel.Name)
 		if f == present {
 			if m.Obj != nil {
 				c.useAs(x.Sel, m.Obj, m.Type)
@@ -443,9 +509,12 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 		}
 	}
 	m, f := c.find(xt, name, call)
-	if indexed && f == present && !m.Method { // x.name[T]() is a method, whatever the field
-		if g, f := c.find(xt, name, true); f == present && g.Method && g.Obj != nil && len(g.Obj.TypeParams()) > 0 {
-			m = g
+	if p, ok := deref(xt).(*TypeParam); ok {
+		m, f = c.memberOfParam(p, name, call)
+	}
+	if indexed && (f != present || !m.Method) { // x.name[T]() is a method, whatever the field
+		if g, found := c.find(xt, name, true); found == present && g.Method && g.Obj != nil && len(g.Obj.TypeParams()) > 0 {
+			m, f = g, present
 		}
 	}
 	if call && f == present && m.Obj != nil && m.Obj.Kind == FieldObj {
@@ -459,6 +528,9 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 	case present:
 		if m.Obj != nil {
 			c.useAs(x.Sel, m.Obj, m.Type)
+			if c.info != nil {
+				c.info.uses[len(c.info.uses)-1].Part = m.part
+			}
 			if m.Obj.Kind == FieldObj {
 				c.checkField(x.Sel, xt, m.Obj)
 			} else if m.Obj.Owner == nil && m.Obj.Kind == MethodObj {
@@ -494,6 +566,142 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 	return nil, nil
 }
 
+// uncast finds the member of x.X where a smart cast leaves it without a type: a branch for
+// several types has it in each of them, and otherwise it is that of the type before.
+func (c *checker) uncast(x *syntax.Selector, name string, call bool) (Type, *Member) {
+	list := c.choices(x.X)
+	whole, has := Member{}, unsure
+	if p := path(x.X); c.casts > 0 && p != "" {
+		if _, ok := c.findCast(p); ok || list != nil {
+			whole, has = c.beforeCasts(x.X, name, call)
+		}
+	}
+	var all []*Object
+	var t Type
+	for i, of := range list {
+		m, f := c.find(of, name, call)
+		if f != present {
+			m, f = whole, has
+		}
+		if f != present || m.Obj == nil {
+			all = nil
+			break
+		}
+		if i == 0 {
+			t = m.Type
+		} else if t != nil && (m.Type == nil || !identical(t, m.Type)) {
+			t = nil
+		}
+		if !slices.Contains(all, m.Obj) {
+			all = append(all, m.Obj)
+		}
+	}
+	if len(all) == 1 {
+		c.useAs(x.Sel, all[0], t)
+		return t, nil
+	}
+	if len(all) > 1 {
+		if c.info != nil {
+			c.info.shared = append(c.info.shared, shared{x.Sel.Span, all})
+		}
+		return t, nil
+	}
+	if has != present {
+		whole, has = c.pointed(x.X, name, call)
+	}
+	if has != present {
+		return nil, nil
+	}
+	if whole.Obj != nil {
+		c.useAs(x.Sel, whole.Obj, whole.Type)
+	}
+	return whole.Type, &whole
+}
+
+// choices are the types that x can have in a branch for several of them, nil if x does not
+// depend on that.
+func (c *checker) choices(x syntax.Expr) (list []Type) {
+	if c.casts == 0 {
+		return nil
+	}
+	if p := path(x); p != "" {
+		if k, ok := c.findCast(p); ok {
+			return k.any
+		}
+	}
+	switch x := x.(type) {
+	case *syntax.Index:
+		if _, isRange := x.Args[0].(*syntax.Range); !isRange {
+			return c.elemChoices(x.X)
+		}
+	case *syntax.Selector:
+		for _, of := range c.choices(x.X) {
+			m, _ := c.find(of, Plain(x.Sel.Name), false)
+			if m.Type == nil {
+				return nil
+			}
+			list = append(list, m.Type)
+		}
+	}
+	return list
+}
+
+// elemChoices are the types that the elements of x can have, as in choices.
+func (c *checker) elemChoices(x syntax.Expr) (list []Type) {
+	for _, of := range c.choices(x) {
+		if of = elemOf(deref(c.under(of))); of == nil {
+			return nil
+		}
+		list = append(list, of)
+	}
+	return list
+}
+
+// pointed finds the member of p[i] where p points to a named fixed array. V indexes the
+// pointer or the array, depending on how p was made, and the name tells which.
+func (c *checker) pointed(x syntax.Expr, name string, call bool) (Member, found) {
+	i, ok := x.(*syntax.Index)
+	if !ok || c.info == nil {
+		return Member{}, unsure
+	}
+	p, ok := c.info.typeOf(i.X).(*Pointer)
+	if !ok {
+		return Member{}, unsure
+	}
+	array, ok := c.under(p.Elem).(*Fixed)
+	if !ok {
+		return Member{}, unsure
+	}
+	if _, f := c.find(array, name, call); f != absent {
+		return Member{}, unsure
+	}
+	return c.find(array.Elem, name, call)
+}
+
+// memberOfParam finds the member that a value of the type p has inside of `$if T is Foo`, or
+// because of `[T Foo]`. What T can have besides is not known.
+func (c *checker) memberOfParam(p *TypeParam, name string, call bool) (Member, found) {
+	var is Type
+	if c.casts > 0 {
+		is, _ = c.castOf(p.Name)
+	}
+	for i := len(c.typeParams) - 1; is == nil && i >= 0; i-- {
+		if o := c.typeParams[i]; o.Name == p.Name {
+			is = o.Type
+			break
+		}
+	}
+	if is == nil {
+		return Member{}, unsure
+	}
+	m, f := c.find(is, name, call)
+	if f != present {
+		return Member{}, unsure
+	}
+	m.Mut = false // T can be a reference
+	return m, f
+}
+
 // beforeCasts looks for a member that x has without the smart casts in force, which
 // keep the methods of the sum type.
 func (c *checker) beforeCasts(x syntax.Expr, name string, call bool) (Member, found) {
@@ -517,7 +725,7 @@ func (c *checker) memberElsewhere(t Type, name string) bool {
 		pkg, recv := c.w.Builtin, ""
 		switch u := u.(type) {
 		case *Named:
-			pkg, recv = c.at(u.Pkg), u.Name
+			pkg, recv = c.at(u.Pkg), u.receiver()
 		case *Basic:
 			recv = settle(u).(*Basic).Name
 		case *Array, *Fixed:
@@ -548,10 +756,26 @@ func (c *checker) called(x syntax.Expr, o *Object) *Object {
 	return o
 }
 
+// hidesModule reports whether the module has a constant called like itself, which is not
+// what `a.name` means in the module a when it also has a constant called name.
+func (c *checker) hidesModule(module, name string) bool {
+	if o, _ := c.local(module); o != nil {
+		return false
+	}
+	isConst := func(o *Object) bool { return o != nil && o.Kind == ConstObj && o.Pkg == c.pkg }
+	return isConst(c.lookupQuiet(module)) && isConst(c.lookupQuiet(name))
+}
+
 func (c *checker) moduleMember(x *syntax.Selector, m *moduleRef, name string) Type {
 	if m.Lang != "" {
-		o := c.lookupC(name)
-		if o == nil {
+		called := x == c.callee
+		o := c.lookupC(name, called) // most constants of C are declared nowhere
+		if !called || o == nil {
+			if t := c.findC(func(p *Package) *Object { return p.typeC(name) }, false); t != nil {
+				o = t
+			}
+		}
+		if o == nil || !o.speaks(m.Lang) {
 			return nil
 		}
 		c.useAs(x.Sel, o, nil)
@@ -713,16 +937,36 @@ func (c *checker) index(x *syntax.Index) Type {
 
 func (c *checker) lastUse(x syntax.Expr) *Use {
 	if c.info == nil {
-		// Without records the object is found again.
-		if id, ok := x.(*syntax.Ident); ok {
-			if o := c.lookup(Plain(id.Name)); o != nil {
-				return &Use{Obj: o}
-			}
+		if o := c.function(x); o != nil {
+			return &Use{Obj: o}
 		}
 		return nil
 	}
 	if n := len(c.info.uses); n > 0 && c.info.uses[n-1].Span.End() == x.End() {
 		return &c.info.uses[n-1]
+	}
+	return nil
+}
+
+// function finds what x, which is called, names. It is for when nothing is recorded.
+func (c *checker) function(x syntax.Expr) *Object {
+	switch x := x.(type) {
+	case *syntax.Ident:
+		if l, _ := c.local(Plain(x.Name)); l == nil {
+			return c.lookup(Plain(x.Name))
+		}
+	case *syntax.Selector:
+		id, ok := x.X.(*syntax.Ident)
+		if !ok {
+			break
+		}
+		if l, _ := c.local(Plain(id.Name)); l == nil {
+			if m, im := c.module(Plain(id.Name)); im != nil {
+				if p := c.at(m.Key); p != nil {
+					return p.Function(Plain(x.Sel.Name))
+				}
+			}
+		}
 	}
 	return nil
 }
@@ -773,8 +1017,13 @@ func (c *checker) postfix(x *syntax.Postfix) Type {
 
 // orExpr types `x or { ... }`. used is false when the value is dropped, and then
 // the block need not have one.
-func (c *checker) orExpr(x *syntax.OrExpr, used bool) Type {
-	t := c.option(c.value(x.X, nil))
+func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
+	if _, isMatch := x.X.(*syntax.Match); !isMatch {
+		want = nil
+	}
+	t := c.option(c.value(x.X, want))
+	diverged := c.diverged
+	defer func() { c.diverged = diverged }() // whatever the block does
 	inner, wrapped := unwrap(t)
 	if !wrapped {
 		inner = t
@@ -789,7 +1038,7 @@ func (c *checker) orExpr(x *syntax.OrExpr, used bool) Type {
 	s := c.open(x.Body)
 	defer c.close(s)
 	if hasError(x.X, t) {
-		c.magic("err", c.ierror())
+		c.magic("err", c.ierror(), x.Body)
 	}
 	if !used {
 		c.block(x.Body)
@@ -838,10 +1087,19 @@ func (c *checker) isTypeExpr(x syntax.Expr) bool {
 func (c *checker) structLit(x *syntax.StructLit, want Type) Type {
 	var t Type
 	if st, ok := x.Type.(*syntax.StructType); ok && st.Decl == nil { // struct { a: 1 }
-		t = nil
+		inner, _ := unwrap(want)
+		if n, ok := c.under(inner).(*Named); ok && n.Name == inlineStruct {
+			t = n
+		} else if want == nil {
+			return c.unnamed(x)
+		}
 	} else if x.Type != nil {
-		tv := c.expr(x.Type, nil)
-		if v, ok := tv.(*typeValue); ok {
+		if typ := path(x.Type); strings.HasPrefix(typ, "C.") {
+			if t = c.typ(x.Type); c.w.DeclOf(c.pkg, t) == nil {
+				t = nil
+			}
+			c.record(x.Type, &typeValue{t})
+		} else if v, ok := c.expr(x.Type, nil).(*typeValue); ok {
 			t = v.T
 		}
 		if sel, ok := x.Type.(*syntax.Selector); ok {
@@ -862,9 +1120,39 @@ func (c *checker) structLit(x *syntax.StructLit, want Type) Type {
 	return t
 }
 
+// unnamed declares the type of struct { a: 1 } where no other is expected.
+func (c *checker) unnamed(x *syntax.StructLit) Type {
+	o := &Object{Kind: StructObj, Name: inlineStruct, Pkg: c.pkg, Unit: c.unit, Span: syntax.Span{P: x.P, E: x.P}, Node: x}
+	o.near = append(slices.Clip(c.near), o)
+	in := &typeInfo{}
+	for _, f := range x.Fields {
+		t := settle(c.value(f.X, nil))
+		if f.Name == nil {
+			continue
+		}
+		field := &Object{Kind: FieldObj, Name: Plain(f.Name.Name), Pkg: c.pkg, Unit: c.unit, Span: f.Name.Span, Node: f, Owner: o, Type: t}
+		c.def(f.Name, field, t)
+		in.fields = append(in.fields, field)
+	}
+	c.w.infos.Store(o, in)
+	return named(o, nil)
+}
+
 func (c *checker) fieldValues(x *syntax.StructLit, t Type) {
 	u := deref(c.under(t))
 	switch u := u.(type) {
+	case *Basic:
+		for _, f := range x.Fields {
+			var ft Type
+			if f.Name != nil && u == String { // string{str: p, len: n}
+				if m, ok := c.builtinField("string", f.Name.Name); ok {
+					c.useAs(f.Name, m.Obj, m.Type)
+					ft = m.Type
+				}
+			}
+			c.value(f.X, ft)
+		}
+		return
 	case *Array, *Fixed:
 		for _, f := range x.Fields {
 			var ft Type
@@ -872,10 +1160,13 @@ func (c *checker) fieldValues(x *syntax.StructLit, t Type) {
 				switch f.Name.Name {
 				case "len", "cap":
 					ft = Int
+					if m, ok := c.builtinField("array", f.Name.Name); ok {
+						c.useAs(f.Name, m.Obj, ft)
+					}
 				case "init":
 					s := c.open(f)
-					c.magic("index", Int)
-					c.magic("it", Int)
+					c.magic("index", Int, f.Name)
+					c.magic("it", Int, f.Name)
 					got := c.value(f.X, elemOf(u))
 					c.close(s)
 					c.assign(f.X, elemOf(u), got, "initial value")
@@ -934,8 +1225,10 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object) {
 		}
 		if f.Name == nil {
 			var ft Type
-			if i < len(in.fields) && len(in.embeds) == 0 {
-				ft = subst(in.fields[i].Type, args)
+			if i < len(in.embeds) { // they come first
+				ft = subst(in.embeds[i], args)
+			} else if at := i - len(in.embeds); at < len(in.fields) {
+				ft = subst(in.fields[at].Type, args)
 			}
 			got := c.value(f.X, ft)
 			if !named && len(in.embeds) == 0 && o.Lang == "" {
@@ -1091,8 +1384,20 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 		inner.Mut = v.Mut || v.Kind == syntax.KwShared || v.Kind == syntax.KwAtomic
 		captures[i] = &inner
 	}
+	var own []*syntax.Ident
+	for _, id := range x.TypeParams { // it can name what there is around it
+		if o := c.lookupQuiet(id.Name); slices.Contains(c.tparams, id.Name) {
+			if c.info != nil {
+				c.useParam(id)
+			}
+		} else if o != nil && o.Kind.IsType() {
+			c.use(id, o)
+		} else {
+			own = append(own, id)
+		}
+	}
 	var f *Fn
-	c.withParams(x.Span, identNames(x.TypeParams), func() {
+	c.withParams(x.Span, identNames(own), own, func() {
 		s := c.open(x)
 		s.fn = true
 		for _, o := range captures {
@@ -1109,13 +1414,14 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 		e.c = nil
 		f = e.fnType(x.Params, x.Ret)
 		ret := c.params(x.Params, x.Ret)
-		old, loops := c.fn, c.loops
+		f.Ret = ret // it can name a parameter: fn (x int) typeof(x)
+		old, loops, diverged := c.fn, c.loops, c.diverged
 		c.fn, c.loops = &fnInfo{name: "fn", ret: ret, main: old == nil || old.main}, 0
 		if x.Body != nil && !c.apart(x.Body) {
 			c.stmts(x.Body.Stmts)
 			c.missingReturn(syntax.Span{P: int32(x.Pos()), E: int32(x.Pos()) + 2}, x.Body, ret, false)
 		}
-		c.fn, c.loops = old, loops
+		c.fn, c.loops, c.diverged = old, loops, diverged
 		c.close(s)
 	})
 	return f
@@ -1134,18 +1440,18 @@ func (c *checker) lambda(x *syntax.Lambda, want Type) Type {
 				t = nil
 			}
 		}
-		o := c.bind(p.Name, ParamObj, t, p.Mut)
+		o := c.bind(p.Name, ParamObj, settle(t), p.Mut)
 		o.Node = p
 		f.Params = append(f.Params, Param{Type: t})
 	}
-	old := c.fn
+	old, diverged := c.fn, c.diverged
 	c.fn = &fnInfo{name: "lambda", main: true}
 	var ret Type
 	if w != nil && known(w.Ret) && w.Ret != Void {
 		ret = w.Ret
 	}
 	f.Ret = c.exprValued(x.Body, ret)
-	c.fn = old
+	c.fn, c.diverged = old, diverged
 	if w != nil && w.Ret == Void {
 		f.Ret = Void
 	}
@@ -1195,7 +1501,7 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 		}
 		var t Type
 		if or, ok := x.X.(*syntax.OrExpr); ok { // &m[key] or { nil }
-			t = c.record(or, c.orExpr(or, true))
+			t = c.record(or, c.orExpr(or, want, true))
 		} else {
 			t = c.expr(x.X, want)
 		}
@@ -1213,6 +1519,14 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 		}
 		if b, ok := c.under(t).(*Basic); ok && (isNumber(b) || b == String || b == Bool) && !c.isReference(x.X) {
 			c.errorf(x, "operand", "`*` needs a pointer, not `"+c.fmt(settle(t))+"`")
+		}
+		if c.isReference(x.X) {
+			return t
+		}
+		if n, ok := t.(*Named); ok { // an interface holds a reference to what it is cast to
+			if _, cast := c.castOf(path(x.X)); cast {
+				return n
+			}
 		}
 		return nil
 	case syntax.Not:
@@ -1271,6 +1585,12 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 		if _, onType := t.(*typeValue); onType {
 			t = nil
 		}
+		if id, ok := x.Y.(*syntax.Ident); ok && c.mute > 0 { // $for variant in T.variants
+			if o, _ := c.local(Plain(id.Name)); o != nil {
+				c.expr(id, nil)
+				return Bool
+			}
+		}
 		v := c.typ(x.Y)
 		if n, ok := deref(c.under(t)).(*Named); ok && v != nil {
 			c.checkVariant(x.Y, n, v)
@@ -1278,7 +1598,7 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 		return Bool
 	case syntax.KwIn, syntax.NotIn:
 		// An enum value on the left takes its type from the right.
-		if _, short := x.X.(*syntax.EnumVal); short {
+		if isShort(x.X) {
 			t := c.value(x.Y, nil)
 			c.value(x.X, elemOf(deref(c.under(t))))
 			return Bool
@@ -1329,7 +1649,7 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 	if compare {
 		want = nil
 	}
-	if _, short := x.X.(*syntax.EnumVal); short && want == nil {
+	if want == nil && isShort(x.X) {
 		rt := c.value(x.Y, nil)
 		lt := c.value(x.X, rt)
 		return c.binaryResult(x, lt, rt)
@@ -1342,6 +1662,32 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 		}
 	}
 	return c.binaryWith(x, lt, want)
+}
+
+// isShort reports whether x is written as `.value`, for which what is around it has to
+// tell the enum.
+func isShort(x syntax.Expr) bool {
+	switch x := x.(type) {
+	case *syntax.EnumVal:
+		return true
+	case *syntax.Paren:
+		return isShort(x.X)
+	case *syntax.Binary:
+		return x.Op == syntax.Pipe && isShort(x.X)
+	case *syntax.If:
+		return slices.ContainsFunc(x.Branches, func(b *syntax.IfBranch) bool { return isShortBlock(b.Body) })
+	case *syntax.Match:
+		return slices.ContainsFunc(x.Branches, func(b *syntax.MatchBranch) bool { return isShortBlock(b.Body) })
+	}
+	return false
+}
+
+func isShortBlock(b *syntax.Block) bool {
+	if len(b.Stmts) == 0 {
+		return false
+	}
+	s, ok := b.Stmts[len(b.Stmts)-1].(*syntax.ExprStmt)
+	return ok && isShort(s.X)
 }
 
 func (c *checker) operandBool(x syntax.Expr, op syntax.Kind) {
@@ -1414,6 +1760,9 @@ func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type) Type {
 		}
 	}
 	c.operands(x, x.Op, lt, rt)
+	if lt == String && rt == nil {
+		return String // it must be another one
+	}
 	return c.promote(lt, rt)
 }
 

@@ -39,8 +39,8 @@ type typist struct {
 	uri     string
 	text    string
 	version int32
-	first   *answers // about the text that the file was opened with
-	was     string   // which is this
+	first   *expected // about the text that the file was opened with
+	was     string    // which is this
 }
 
 // change is a stretch of a text that becomes something else.
@@ -158,11 +158,11 @@ func (t *typist) begin() error {
 }
 
 // now returns what a server says that begins with the present text.
-func (t *typist) now() *answers {
+func (t *typist) now() *expected {
 	if t.first != nil && t.text == t.was {
 		return t.first
 	}
-	return &answers{
+	return &expected{
 		snap: t.base.WithOpen(t.path, t.text, t.version), roots: []string{t.e.c.root}, open: map[string]int32{t.path: t.version},
 	}
 }

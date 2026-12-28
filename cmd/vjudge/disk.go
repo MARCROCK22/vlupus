@@ -321,7 +321,7 @@ func (m *mover) check(what string) error {
 	m.step++
 	m.e.after = "after " + what
 	snap := cache.New(m.v)
-	a := &answers{roots: []string{m.e.c.root}, open: map[string]int32{}}
+	a := &expected{roots: []string{m.e.c.root}, open: map[string]int32{}}
 	paths := slices.Sorted(maps.Keys(m.open))
 	for _, path := range paths {
 		snap = snap.WithOpen(path, m.open[path], m.version[path])

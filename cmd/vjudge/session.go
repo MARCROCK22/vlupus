@@ -199,7 +199,7 @@ func (s *asker) growth(paths []string) error {
 
 // batch opens some files, asks all about them and closes them.
 func (s *asker) batch(units []unit) error {
-	a := &answers{snap: s.base.Aside(), roots: s.roots, open: map[string]int32{}}
+	a := &expected{snap: s.base.Aside(), roots: s.roots, open: map[string]int32{}}
 	var paths []string
 	for _, u := range units {
 		a.open[u.path] = 1
@@ -305,7 +305,7 @@ func (s *asker) again() error {
 }
 
 // whole asks what is about all of a file, one thing after the other.
-func (s *asker) whole(a *answers, path string) error {
+func (s *asker) whole(a *expected, path string) error {
 	f := a.snap.File(path)
 	page := a.page(f)
 	uri := encode(uriOf(path))
@@ -336,7 +336,7 @@ func (s *asker) whole(a *answers, path string) error {
 }
 
 // names asks all about some names of a file.
-func (s *asker) names(a *answers, path string, list []syntax.Span) error {
+func (s *asker) names(a *expected, path string, list []syntax.Span) error {
 	f := a.snap.File(path)
 	page := a.page(f)
 	uri := encode(uriOf(path))
