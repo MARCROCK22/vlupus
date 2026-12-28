@@ -1,9 +1,11 @@
 package ide
 
 import (
+	"fmt"
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/MARCROCK22/vlupus/internal/sema"
@@ -84,20 +86,37 @@ func (v *view) describe(o *sema.Object, t sema.Type) string {
 		}
 		return access + s + owner(o)
 	case *syntax.EnumField:
-		s := o.Name
-		if o.Owner != nil {
-			s = o.Owner.Name + "." + s
-		}
-		if d.Value != nil {
-			s += " = " + src[d.Value.Pos():d.Value.End()]
-		}
-		return s
+		return v.enumValue(o, d)
 	}
 	start := o.Node.Pos()
 	for _, a := range o.Attrs() {
 		start = max(start, a.End())
 	}
 	return dedent(src, start, o.Node.End())
+}
+
+// enumValue shows a value of an enum with its number, and how it is written if that is
+// another thing: `Color.red = 0`, `Perm.write = 0b010 (2)`.
+func (v *view) enumValue(o *sema.Object, d *syntax.EnumField) string {
+	s, written := o.Owner.Name+"."+o.Name, ""
+	if d.Value != nil {
+		written = o.Unit.File.Src[d.Value.Pos():d.Value.End()]
+	}
+	n, known := v.in.World.Number(o)
+	number := strconv.FormatInt(n, 10)
+	if e, ok := o.Owner.Node.(*syntax.EnumDecl); ok && o.Owner.HasAttr("flag") {
+		number = strconv.FormatUint(uint64(n), 10)
+		written = fmt.Sprintf("0b%0*b", len(e.Fields), uint64(n))
+	}
+	switch {
+	case known && (written == "" || written == number):
+		return s + " = " + number
+	case known:
+		return s + " = " + written + " (" + number + ")"
+	case written != "":
+		return s + " = " + written
+	}
+	return s
 }
 
 func owner(o *sema.Object) string {

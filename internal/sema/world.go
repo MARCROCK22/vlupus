@@ -59,9 +59,10 @@ type env struct {
 	pkg     *Package
 	unit    *Unit
 	tparams []string
-	busy    []*Object // constants whose value is being typed, to stop cycles
-	near    []*Object // types declared inside the function being read
-	c       *checker  // nil unless a file is being checked
+	busy    []*Object        // constants whose value is being typed, to stop cycles
+	near    []*Object        // types declared inside the function being read
+	numbers map[string]int64 // of the enum whose values are being read
+	c       *checker         // nil unless a file is being checked
 
 	// The types a search for a member is inside of, and how many more it may look
 	// into: half-written code can make types contain each other.
@@ -527,7 +528,46 @@ func (e *env) lookupC(name string) *Object {
 	return e.w.Builtin.lookupC(name)
 }
 
-// evalInt computes a constant integer, for array sizes.
+// typeOrNil keeps a missing type from being a Type that is not nil.
+func typeOrNil(b *Basic) Type {
+	if b == nil {
+		return nil
+	}
+	return b
+}
+
+// Number returns the number that an enum value stands for. In a flag enum it is a bit.
+func (w *World) Number(o *Object) (n int64, ok bool) {
+	if o.Owner == nil {
+		return 0, false
+	}
+	d, isEnum := o.Owner.Node.(*syntax.EnumDecl)
+	if !isEnum {
+		return 0, false
+	}
+	flag := o.Owner.HasAttr("flag")
+	e := w.envOf(o)
+	e.numbers = make(map[string]int64, len(d.Fields))
+	next, ok := int64(0), true
+	for i, f := range d.Fields {
+		switch {
+		case flag:
+			next = 1 << i
+		case f.Value != nil:
+			next, ok = e.evalInt(f.Value, 0)
+		}
+		if f == o.Node {
+			return next, ok
+		}
+		if ok {
+			e.numbers[Plain(f.Name.Name)] = next
+		}
+		next++
+	}
+	return 0, false
+}
+
+// evalInt computes a constant integer, for the sizes of arrays and the values of enums.
 func (e *env) evalInt(x syntax.Expr, depth int) (int64, bool) {
 	if depth > 20 {
 		return 0, false
@@ -546,12 +586,43 @@ func (e *env) evalInt(x syntax.Expr, depth int) (int64, bool) {
 		}
 	case *syntax.Paren:
 		return e.evalInt(x.X, depth+1)
+	case *syntax.EnumVal:
+		v, ok := e.numbers[Plain(x.Name.Name)]
+		return v, ok
+	case *syntax.Unary:
+		v, ok := e.evalInt(x.X, depth+1)
+		switch x.Op {
+		case syntax.Minus:
+			return -v, ok
+		case syntax.Tilde:
+			return ^v, ok
+		}
+	case *syntax.Call: // u8(3)
+		to, _ := x.Fn.(*syntax.Ident)
+		if to == nil || len(x.Args) != 1 {
+			return 0, false
+		}
+		num, bits := numeric(typeOrNil(basicType(to.Name)))
+		v, ok := e.evalInt(x.Args[0].X, depth+1)
+		if num != signed && num != unsigned || bits > 64 {
+			return 0, false
+		}
+		if by := 64 - bits; num == signed {
+			v = v << by >> by
+		} else {
+			v = int64(uint64(v) << by >> by)
+		}
+		return v, ok
 	case *syntax.Ident:
 		o := e.lookup(Plain(x.Name))
 		if o != nil {
 			e.use(x, o)
 		}
-		return constant(o)
+		if v, ok := constant(o); ok {
+			return v, true
+		}
+		v, ok := e.numbers[Plain(x.Name)]
+		return v, ok
 	case *syntax.Selector:
 		if id, ok := x.X.(*syntax.Ident); ok {
 			if m, im := e.module(Plain(id.Name)); m != nil {
@@ -582,9 +653,23 @@ func (e *env) evalInt(x syntax.Expr, depth int) (int64, bool) {
 			if b != 0 {
 				return a / b, true
 			}
+		case syntax.Percent:
+			if b != 0 {
+				return a % b, true
+			}
+		case syntax.Pipe:
+			return a | b, true
+		case syntax.Amp:
+			return a & b, true
+		case syntax.Caret:
+			return a ^ b, true
 		case syntax.Shl:
 			if b >= 0 && b < 63 {
 				return a << b, true
+			}
+		case syntax.Shr:
+			if b >= 0 && b < 63 {
+				return a >> b, true
 			}
 		}
 	}
