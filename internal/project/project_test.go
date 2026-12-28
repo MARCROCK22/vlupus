@@ -54,6 +54,20 @@ func TestFor(t *testing.T) {
 	}
 }
 
+func TestForTest(t *testing.T) {
+	for _, tt := range []struct{ name, src, want string }{
+		{"a_test.v", "// vtest vflags: -w -d trace -cg\nmodule a\n", "trace"},
+		{"a_test.v", "module a\n// vtest vflags: -d first\n// vtest vflags: -define last=1", "last"},
+		{"a_test.v", "// vtest vflags: -d first\nfn f() {} // vtest vflags: -d not_a_line\n", "first"},
+		{"a_test.v", "// vtest vflags: -w\n", ""},
+		{"a.v", "// vtest vflags: -d trace\n", ""},
+	} {
+		if got := (project.Target{}).ForTest(tt.name, tt.src).Define; got != tt.want {
+			t.Errorf("%s %q: got %q, want %q", tt.name, tt.src, got, tt.want)
+		}
+	}
+}
+
 func TestFlags(t *testing.T) {
 	linux := project.Target{OS: "linux", Arch: "amd64", Define: "trace"}
 	for name, want := range map[string]project.Truth{

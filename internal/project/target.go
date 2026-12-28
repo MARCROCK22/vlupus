@@ -186,6 +186,30 @@ func (t Target) For(name string) Target {
 	return t
 }
 
+// ForTest returns the platform that compiles the named file, whose text may be that of a
+// test that asks for a flag: `// vtest vflags: -d trace`. As in V, that can be anywhere as
+// long as it begins a line, and the last one counts.
+func (t Target) ForTest(name, src string) Target {
+	const words = "// vtest vflags:"
+	t = t.For(name)
+	if !IsTest(name) || !strings.Contains(src, words) {
+		return t
+	}
+	i := strings.LastIndex(src, words)
+	for i > 0 && src[i-1] != '\n' {
+		i = strings.LastIndex(src[:i], words)
+	}
+	if i < 0 {
+		return t
+	}
+	line, _, _ := strings.Cut(src[i+len(words):], "\n")
+	flags := strings.Fields(line)
+	if d := slices.IndexFunc(flags, func(f string) bool { return f == "-d" || f == "-define" }); d >= 0 && d+1 < len(flags) {
+		t.Define, _, _ = strings.Cut(flags[d+1], "=")
+	}
+	return t
+}
+
 // Truth is the value of a compile-time condition.
 type Truth int8
 

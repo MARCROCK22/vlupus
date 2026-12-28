@@ -884,7 +884,7 @@ func (s *state) packageOf(path string) (*sema.World, *sema.Package, *sema.Unit) 
 	if f == nil {
 		return nil, nil, nil
 	}
-	w := s.World(s.Config.Target.For(filepath.Base(path)))
+	w := s.World(s.Config.Target.ForTest(filepath.Base(path), f.Text()))
 	u := f.heads()
 	dir := filepath.Dir(path)
 	home, _ := s.Spread(dir)

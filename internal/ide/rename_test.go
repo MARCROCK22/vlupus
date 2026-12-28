@@ -127,6 +127,40 @@ interface Speaker { speak|() string }
 struct Dog {}
 fn (d Dog) speak() string { return 'woof' }
 `, "talk", "main.v:1: interface Speaker { talk() string }\nmain.v:3: fn (d Dog) talk() string { return 'woof' }"},
+		{"interface of several programs", `
+-- v.mod --
+Module {}
+-- out/out.v --
+module out
+pub interface Writer { write() int }
+-- disk/disk.v --
+module disk
+pub struct File {}
+pub fn (f File) write|() int { return 1 }
+-- net/net.v --
+module net
+import out
+struct Conn {}
+fn (c Conn) write() int { return 2 }
+pub fn open() out.Writer { return Conn{} }
+-- app/app.v --
+module main
+import disk
+import out
+fn main() { println(out.Writer(disk.File{}).write()) }
+`, "put", `app.v:4: fn main() { println(out.Writer(disk.File{}).put()) }
+disk.v:3: pub fn (f File) put() int { return 1 }
+net.v:4: fn (c Conn) put() int { return 2 }
+out.v:2: pub interface Writer { put() int }`},
+		{"flag of a test", `
+-- log_d_trace.v --
+module log
+fn trace|() int { return 1 }
+-- log_test.v --
+// vtest vflags: -d trace
+module log
+fn test_trace() { assert trace() == 1 }
+`, "track", "log_d_trace.v:2: fn track() int { return 1 }\nlog_test.v:3: fn test_trace() { assert track() == 1 }"},
 		{"one letter", "\n-- main.v --\nenum Color| { red }\n", "C", "single capital letters"},
 		{"underscore", "\n-- main.v --\nstruct A { vv| int }\n", "_v", "start with `_`"},
 		{"name of C", "\n-- main.v --\nimport os\nfn main() {\n\ta| := os.args\n\tprintln(a)\n}\n", "os__a", "start with `os__`"},
