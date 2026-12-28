@@ -165,7 +165,7 @@ fn test_aliases() {
 
 fn test_functions() {
 	pointers := [voidptr(half), voidptr(half)]
-	assert typeof(pointers).name == '[]voidptr'
+	assert typeof(pointers).name == '[]fn (int) int'
 	x := Mark.first
 	assert typeof(x).name == 'Mark'
 	fns := [fn () string {

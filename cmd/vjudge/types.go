@@ -167,6 +167,13 @@ func (t *typesOf) judge(list []answer) {
 				t.r.ok("documentation that is well formed", 1)
 			}
 		}
+		if o := t.objectAt(u); o != nil && h != nil && o.Kind == sema.FieldObj && o.Owner != nil {
+			if want := access(o); strings.HasPrefix(h.Code, want+a.name+" ") {
+				t.r.ok("access of a field, by its section", 1)
+			} else {
+				t.r.bad("field: another access", place(t.c, t.path, t.f.Lines(), a.off), "%.100s, and it is in %q", h.Code, want)
+			}
+		}
 		kind, ours := t.words(a.off, u, h)
 		says, how := []string{a.hover}, ""
 		if a.hover == "" { // as in most declarations
