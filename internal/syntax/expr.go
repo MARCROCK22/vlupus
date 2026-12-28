@@ -683,14 +683,12 @@ func (p *parser) pointerCast() Expr {
 	for n < 8 && (p.peek(n).Kind == Amp || p.peek(n).Kind == AndAnd) {
 		n++
 	}
-	name := p.peek(n)
+	name, ofC := p.peek(n), false
 	if q := p.peek(n + 2); name.Kind == Name && p.peek(n+1).Kind == Dot && q.Kind == Name {
-		if s := p.text(name); s == "C" || s == "JS" { // may be a function as well
-			return nil
-		}
+		ofC = p.text(name) == "C" // whose types are written in any way
 		name = q
 	}
-	if s := p.text(name); name.Kind != Name || !basicTypes[s] && !isTypeName(s) {
+	if s := p.text(name); name.Kind != Name || !ofC && !basicTypes[s] && !isTypeName(s) {
 		return nil
 	}
 	i, errs := p.i, len(p.errs)

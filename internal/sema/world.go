@@ -38,7 +38,7 @@ type World struct {
 	sigs    sync.Map // *Object -> *Fn
 	infos   sync.Map // *Object -> *typeInfo
 	values  sync.Map // *Object -> Type of a const or global
-	inlines sync.Map // *syntax.StructDecl -> *Object of a struct without a name
+	inlines sync.Map // *syntax.StructDecl or *syntax.StructLit -> *Object of a struct without a name
 }
 
 // NewWorld returns a World over l. builtin is the key of the builtin module.
@@ -316,12 +316,13 @@ func (e *env) typ(x syntax.Expr) Type {
 		for _, a := range x.Args {
 			e.typ(a.X)
 		}
-	case *syntax.Builtin: // typeof(x)
-		if e.c != nil {
-			e.c.mute++
-			e.c.expr(x, nil)
-			e.c.mute--
+	case *syntax.Builtin:
+		if e.c == nil || x.Kind != syntax.KwTypeOf || len(x.Args) != 1 {
+			return nil
 		}
+		e.c.mute++
+		defer func() { e.c.mute-- }()
+		return settle(e.c.value(x.Args[0], nil))
 	case *syntax.StructType:
 		if x.Decl == nil {
 			return nil
@@ -340,6 +341,15 @@ func (e *env) typ(x syntax.Expr) Type {
 const inlineStruct = "struct"
 
 func (o *Object) inline() bool { return o.Name == inlineStruct }
+
+// union reports whether o is an inline `union { ... }`.
+func (o *Object) union() bool {
+	if o == nil || !o.inline() {
+		return false
+	}
+	d, ok := o.Node.(*syntax.StructDecl)
+	return ok && d.Union
+}
 
 func (e *env) inline(d *syntax.StructDecl) *Object {
 	if o, ok := e.w.inlines.Load(d); ok {
@@ -384,7 +394,7 @@ func (e *env) fnType(params []*syntax.Param, ret syntax.Expr) *Fn {
 			q.Type = e.typ(p.Type)
 		}
 		if e.c != nil && p.Name != nil {
-			e.c.def(p.Name, &Object{Kind: ParamObj, Name: q.Name, Unit: e.unit, Span: p.Name.Span, Node: p}, q.Type)
+			e.c.def(p.Name, &Object{Kind: ParamObj, Name: q.Name, Unit: e.unit, Span: p.Name.Span, Node: p, Mut: p.Mut}, q.Type)
 		}
 		f.Params = append(f.Params, q)
 	}
@@ -594,7 +604,9 @@ func typeOrNil(b *Basic) Type {
 }
 
 // Number returns the number that an enum value stands for. In a flag enum it is a bit.
-func (w *World) Number(o *Object) (n int64, ok bool) {
+func (w *World) Number(o *Object) (n int64, ok bool) { return w.number(o, 0) }
+
+func (w *World) number(o *Object, depth int) (n int64, ok bool) {
 	if o.Owner == nil {
 		return 0, false
 	}
@@ -611,7 +623,7 @@ func (w *World) Number(o *Object) (n int64, ok bool) {
 		case flag:
 			next = 1 << i
 		case f.Value != nil:
-			next, ok = e.evalInt(f.Value, 0)
+			next, ok = e.evalInt(f.Value, depth+1)
 		}
 		if f == o.Node {
 			return next, ok
@@ -622,6 +634,27 @@ func (w *World) Number(o *Object) (n int64, ok bool) {
 		next++
 	}
 	return 0, false
+}
+
+// enumAt returns the enum that x names, nil if it is not one.
+func (e *env) enumAt(x syntax.Expr) *Object {
+	var o *Object
+	switch x := x.(type) {
+	case *syntax.Ident:
+		o = e.lookup(Plain(x.Name))
+	case *syntax.Selector:
+		if id, ok := x.X.(*syntax.Ident); ok {
+			if m, _ := e.module(Plain(id.Name)); m != nil {
+				if p := e.at(m.Key); p != nil {
+					o = p.Lookup(Plain(x.Sel.Name))
+				}
+			}
+		}
+	}
+	if o == nil || o.Kind != EnumObj {
+		return nil
+	}
+	return o
 }
 
 // evalInt computes a constant integer, for the sizes of arrays and the values of enums.
@@ -690,6 +723,13 @@ func (e *env) evalInt(x syntax.Expr, depth int) (int64, bool) {
 						e.use(x.Sel, o)
 					}
 					return constant(o)
+				}
+			}
+		}
+		if o := e.enumAt(x.X); o != nil { // Color.red
+			for _, f := range e.w.info(o).fields {
+				if f.Name == Plain(x.Sel.Name) {
+					return e.w.number(f, depth+7) // two enums may ask for each other
 				}
 			}
 		}

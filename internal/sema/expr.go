@@ -1011,6 +1011,8 @@ func (c *checker) structLit(x *syntax.StructLit, want Type) Type {
 		inner, _ := unwrap(want)
 		if n, ok := c.under(inner).(*Named); ok && n.Name == inlineStruct {
 			t = n
+		} else if n == nil {
+			return c.inlineOf(x)
 		}
 	} else if x.Type != nil {
 		if typ := path(x.Type); strings.HasPrefix(typ, "C.") {
@@ -1036,6 +1038,31 @@ func (c *checker) structLit(x *syntax.StructLit, want Type) Type {
 		return t
 	}
 	return c.fieldValues(x, t)
+}
+
+// inlineOf returns the type that `struct { a: 1 }` has by itself.
+func (c *checker) inlineOf(x *syntax.StructLit) Type {
+	types, all := make([]Type, len(x.Fields)), true
+	for i, f := range x.Fields {
+		types[i] = settle(c.value(f.X, nil))
+		all = all && f.Name != nil
+	}
+	if !all { // some come from another value
+		return nil
+	}
+	if o, ok := c.w.inlines.Load(x); ok {
+		return named(o.(*Object), nil)
+	}
+	o := &Object{Kind: StructObj, Name: inlineStruct, Pkg: c.pkg, Unit: c.unit, Span: x.Span, Node: x}
+	o.near = append(slices.Clip(c.near), o)
+	in := &typeInfo{}
+	for i, f := range x.Fields {
+		in.fields = append(in.fields, &Object{Kind: FieldObj, Name: Plain(f.Name.Name), Pkg: c.pkg, Unit: c.unit,
+			Span: f.Name.Span, Node: f, Owner: o, Pub: true, Mut: true, Type: types[i]})
+	}
+	c.w.infos.Store(o, in)
+	first, _ := c.w.inlines.LoadOrStore(x, o)
+	return named(first.(*Object), nil)
 }
 
 // fieldValues checks what a literal of type t gives. It returns that type, with the
@@ -1274,11 +1301,9 @@ func (c *checker) mapLit(x *syntax.MapLit, want Type) Type {
 			c.assign(x.Vals[i], val, vt, "value")
 			continue
 		}
-		if i == 0 {
-			key, val = settle(kt), vt
-			continue
+		if i == 0 { // the first entry tells the types of all
+			key, val = settle(kt), settle(vt)
 		}
-		val = c.merge(val, vt)
 	}
 	if m != nil {
 		return m
@@ -1286,7 +1311,7 @@ func (c *checker) mapLit(x *syntax.MapLit, want Type) Type {
 	if len(x.Keys) == 0 {
 		return nil
 	}
-	return &Map{key, settle(val)}
+	return &Map{key, val}
 }
 
 func (c *checker) fnLit(x *syntax.FnLit) Type {
