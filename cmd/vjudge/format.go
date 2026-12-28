@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -122,7 +121,13 @@ func formats(c *corpus, r *report) error {
 	if err != nil {
 		return err
 	}
-	v.format(filepath.Join(c.root, "vlib", "os", "os.c.v")) // which builds the formatter
+	build := exec.Command(filepath.Join(v.root, "v"), "fmt", "vlib/os/os.c.v")
+	build.Dir = v.root
+	if out, err := build.Output(); err != nil || len(out) == 0 {
+		return fmt.Errorf("the formatter of V cannot be built: %v", err)
+	} else if text, complaint := v.format(filepath.Join(v.root, "vlib", "os", "os.c.v")); text != string(out) {
+		return fmt.Errorf("the formatter of V does not say the same by itself: %s", complaint)
+	}
 	clients := make(chan *client, runtime.GOMAXPROCS(0))
 	for range cap(clients) {
 		clients <- newClient(v.root)
@@ -176,16 +181,24 @@ func formatOne(c *corpus, r *report, v compiler, cl *client, path, what, text st
 	}
 }
 
-// format returns what `v fmt` prints for a file, or what it complains about.
+// format returns what `v fmt` prints for a file, or what it complains about. It starts by
+// itself the program that V starts for each file, which leaves the text in another file.
 func (v compiler) format(path string) (out, complaint string) {
-	cmd := exec.Command(filepath.Join(v.root, "v"), "fmt", path)
+	cmd := exec.Command(filepath.Join(v.root, "cmd", "tools", "vfmt"), "fmt", "-worker", path)
 	cmd.Dir = filepath.Dir(path)
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	if err := cmd.Run(); err != nil {
-		return "", strings.TrimSpace(stderr.String() + err.Error())
+	cmd.Env = append(os.Environ(), "VEXE="+filepath.Join(v.root, "v"))
+	said, err := cmd.CombinedOutput()
+	_, file, ok := strings.Cut(string(said), "@@@FORMATTED_FILE: ")
+	if err != nil || !ok {
+		return "", strings.TrimSpace(string(said) + fmt.Sprint(err))
 	}
-	return stdout.String(), ""
+	file = strings.TrimRight(file, "\r\n")
+	defer os.Remove(file)
+	text, err := os.ReadFile(file)
+	if err != nil {
+		return "", err.Error()
+	}
+	return string(text), ""
 }
 
 // untidy returns a text without its tabs at the beginning of the lines, with spaces at the
