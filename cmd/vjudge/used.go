@@ -138,6 +138,7 @@ var (
 	section = regexp.MustCompile(`(?:^|[\s{;])(pub mut|pub module_mut|pub|mut|module mut|module|__global)\s*:`)
 	ofField = regexp.MustCompile(`(?:^|[\s{;])(pub mut|pub module_mut|pub|mut)\s+$`)
 	note    = regexp.MustCompile(`//.*|(?s:/\*.*?\*/)`)
+	inside  = regexp.MustCompile(`\{[^{}]*\}`)
 	number  = regexp.MustCompile(` = (?:.* \()?(-?\d+)\)?$`)
 )
 
@@ -167,6 +168,9 @@ func access(o *sema.Object) string {
 		brace = d.LBrace
 	}
 	src := note.ReplaceAllString(o.Unit.File.Src[brace:o.Span.P], "")
+	for old := ""; old != src; { // a struct inside has sections of its own
+		old, src = src, inside.ReplaceAllString(src, "")
+	}
 	list := section.FindAllStringSubmatch(src, -1)
 	if m := ofField.FindStringSubmatch(src); m != nil { // before its name, instead of those of the section
 		list = append(list, m)

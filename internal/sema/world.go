@@ -569,25 +569,6 @@ func (e *env) typeSelector(x *syntax.Selector, args []Type) Type {
 	return named(o, args)
 }
 
-// optional reports whether t is an alias of an option, which one more `?` does not change.
-// It reads the declaration, since the types that it has may be being resolved.
-func (e *env) optional(t Type) bool {
-	n, ok := t.(*Named)
-	if !ok {
-		return false
-	}
-	o := e.w.decl(e.pkg, n)
-	if o == nil || o.Kind != AliasObj {
-		return false
-	}
-	d, ok := o.Node.(*syntax.TypeDecl)
-	if !ok || len(d.Variants) != 1 {
-		return false
-	}
-	op, _ := wrapper(d.Variants[0])
-	return op == syntax.Question
-}
-
 // variant resolves the named variant Shape.Circle, which stands for a type only
 // after `is`.
 func (e *env) variant(x *syntax.Selector) bool {
@@ -767,6 +748,37 @@ func (e *env) numberType(x syntax.Expr) Type {
 	return nil
 }
 
+// optional reports whether t is an alias of an option, which `?` does not change. It does not
+// ask for what the alias is, since that may be what is being read.
+func (e *env) optional(t Type) bool {
+	by := *e
+	by.c = nil
+	for range 20 {
+		n, ok := t.(*Named)
+		if !ok {
+			return false
+		}
+		o := e.w.decl(by.pkg, n)
+		if o == nil || o.Kind != AliasObj {
+			return false
+		}
+		d, ok := o.Node.(*syntax.TypeDecl)
+		if !ok || len(d.Variants) != 1 {
+			return false
+		}
+		switch x := d.Variants[0].(type) {
+		case *syntax.PrefixType:
+			return x.Op == syntax.Question
+		case *syntax.Ident, *syntax.Selector:
+			by = *e.w.envOf(o)
+			t = by.typ(x)
+		default:
+			return false
+		}
+	}
+	return false
+}
+
 // macro returns the type that V gives to names of C that nothing declares: that of an
 // integer, but for some that it knows.
 func (e *env) macro(x syntax.Expr) Type {
@@ -814,8 +826,22 @@ func (e *env) macros(x syntax.Expr) bool {
 	return false
 }
 
-// Number returns the number that an enum value stands for. In a flag enum it is a bit.
-func (w *World) Number(o *Object) (n int64, ok bool) { return w.number(o, 0) }
+// Number returns the number that an enum value stands for, which in a flag enum is a bit. If
+// it has no sign, n has its bits.
+func (w *World) Number(o *Object) (n int64, unsign, ok bool) {
+	if n, ok = w.number(o, 0); !ok || o.Owner.HasAttr("flag") {
+		return n, true, ok
+	}
+	d := o.Owner.Node.(*syntax.EnumDecl)
+	if d.Base == nil {
+		return n, false, true
+	}
+	kind, bits := numeric(w.envOf(o).typ(d.Base))
+	if kind == unsigned && bits <= 64 {
+		n = int64(uint64(n) << (64 - bits) >> (64 - bits))
+	}
+	return n, kind == unsigned, true
+}
 
 func (w *World) number(o *Object, depth int) (n int64, ok bool) {
 	if o.Owner == nil {
@@ -829,15 +855,21 @@ func (w *World) number(o *Object, depth int) (n int64, ok bool) {
 	e := w.envOf(o)
 	e.numbers = make(map[string]int64, len(d.Fields))
 	next, ok := int64(0), true
+	big := false // more than what an int64 has, so only good to show
 	for i, f := range d.Fields {
 		switch {
 		case flag:
 			next = 1 << i
 		case f.Value != nil:
 			next, ok = e.evalInt(f.Value, depth+1)
+			big = false
+			if x, isLit := f.Value.(*syntax.Lit); !ok && isLit {
+				n, err := strconv.ParseUint(x.Text, 0, 64)
+				next, big = int64(n), err == nil
+			}
 		}
 		if f == o.Node {
-			return next, ok
+			return next, ok || big && depth == 0
 		}
 		if ok {
 			e.numbers[Plain(f.Name.Name)] = next
@@ -901,6 +933,18 @@ func (e *env) evalInt(x syntax.Expr, depth int) (int64, bool) {
 			return -v, ok
 		case syntax.Tilde:
 			return ^v, ok
+		}
+	case *syntax.If:
+		for i, b := range x.Branches {
+			truth := branchTruth(x, i, e.w.Target)
+			if !x.Comptime || truth == project.Maybe {
+				break
+			}
+			if truth == project.Yes && b.Body != nil && len(b.Body.Stmts) == 1 {
+				if s, ok := b.Body.Stmts[0].(*syntax.ExprStmt); ok {
+					return e.evalInt(s.X, depth+1)
+				}
+			}
 		}
 	case *syntax.ComptimeCall: // $d('jobs', 4) is 4 unless a flag says something else
 		if x.Name.Name == "d" && len(x.Args) == 2 {
@@ -969,6 +1013,14 @@ func (e *env) evalInt(x syntax.Expr, depth int) (int64, bool) {
 			return a - b, true
 		case syntax.Star:
 			return a * b, true
+		case syntax.Power:
+			if b >= 0 && b < 64 {
+				n := int64(1)
+				for range b {
+					n *= a
+				}
+				return n, true
+			}
 		case syntax.Slash:
 			if b != 0 {
 				return a / b, true

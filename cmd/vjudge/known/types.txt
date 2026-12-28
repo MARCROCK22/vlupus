@@ -5,7 +5,7 @@
 ^function: fn for fn\tvlib/builtin/allocation\.c\.v:.*\tfn realloc	code for -freestanding, where realloc is a function of linux_bare: V shows another one
 ^function: fn for fn\tvlib/v/tests/same_name_interface_and_struct/generic_interface_alias_cross_file_project/	a parameter written as genstream.Reader: V names another module that has a Reader
 ^function as a value: fn for fn(, by its uses)?\t.*\t(gg_event_fn|callback|find_impl|returns_fn) fn \(	a function given where a type of function is expected: V shows the expected one
-^enum value: Name\.(high|big|[abc]|negative) for Name\.\w+ = -?\d{10,}\t	a value of an enum beyond 32 bits that a power or a shift gives, which vlupus does not compute
+^enum value: Name\.\w+ = \d{19,} for Name\.\w+ = (9223372036854775807|-9223372036854775808)	a number that an i64 does not have, in an enum that is a u64: V shows the largest one, or the smallest after it
 ^enum value: Name\.\w+ for Name\.\w+ = -?\d+\tvlib/v/tests/(c_enums|enums)/(enum_with_comptime_fn_calls|enum_imported_comptime_context|enum_symbolic_comptime_call)_test(\.c)?\.v:	a value that V computes by calling functions while it compiles
 ^enum value: Name\.known for Name\.known = 12\tvlib/v/tests/c_enums/enumhelperconsumer/	a value that V computes by calling functions while it compiles
 ^enum value: Name\.(red|green|blue) = \d for Name\.\w+\tvlib/v/tests/sumtypes/sumtype_test\.v:	`.red` in a `match` over a value that has been tested to be a Color: V names the sum type, which has no such value
@@ -17,14 +17,16 @@
 ^nothing: (enum|struct) in Attr in FnDecl\tvlib/v/tests/fns/method_call_resolve_test\.v:	`@[sumtype_to: Animal]` is only text, that nothing reads
 ^nothing: struct in Ident in .*\t\w+: V says struct \S+@variant@|^(type|type of the language|variant): .* for struct Name\t(vlib/v/tests/(sumtypes/named_variants/|heap_local_block_scope_escape_test\.v:201)|vlib/v/tests/comptime/comptime_field_attributes_view_test\.v)	what a variant with a name holds: V shows the struct that it makes for the variant
 ^nothing: struct in Ident in Selector in PrefixType\tvlib/builtin/cfns\.c\.v:.*timeval	C.timeval is declared in modules that builtin does not import
-^nothing: fn in Ident in Selector in Call\tvlib/v/tests/comptime/comptime_call_test\.v:.*\tstr: 	the value of `x.$method()` depends on the method
+^nothing: (fn|value) in Ident in Selector in Call(, by an error made there)?\tvlib/v/tests/comptime/comptime_(call|for_method_call)_test\.v:.*\tstr: 	the value of `x.$method()` depends on the method
 ^nothing: fn in Ident in Selector in Call\tvlib/v/tests/comptime/comptime_smartcast_test\.v:.*\tdraw: |^variable: T for Name\tvlib/v/tests/comptime/comptime_smartcast_test\.v:	`if elt is T` in a `$for T in Element.variants`: V shows the whole sum type
+^variable: (bool|f64|int|string|\?string) for Name\tvlib/v/tests/(comptime/comptime_smartcast|options/option_unwrap_ifexpr)_test\.v:	`$if a is bool` in a `$for` over the variants, where a is a bool: V shows the whole sum type
 ^nothing.*: type parameter in Ident in Index in Param\t.*\tint: V says \[int\]	the receiver `Foo[int]`: V takes int for the name of a parameter
 ^nothing, in generic code: interface in Ident in Binary in IfBranch\tvlib/builtin/ownership_notd_ownership\.v:|^variable: Name for Name\tvlib/builtin/ownership_interface_notd_v3_backend\.v:	the file is not built with v3_backend, which every program has
-^nothing: value in Ident in Selector in .*\tvlib/v/tests/(c_undeclared_identifier_test\.c|c_inferred_global_assignment_test\.c|c_enums/\w+(/\w+)?\.c|include_c_gen_fn_headers/include_c)\.v:.*\t[a-z]\w*: V says |^nothing: value in .*\texamples/sokol/06_obj_viewer/obj/rend\.v:.*\tgouraud_shader_desc: |^variable: (count|value) for (int|f64).*\tvlib/v/tests/c_(undeclared_identifier|inferred_global_assignment)_test\.c\.v:	a value of C that no code declares: V takes its type from where the program uses it first
+^nothing: value in Ident in Selector in .*\tvlib/v/tests/(c_undeclared_identifier_test\.c|c_inferred_global_assignment_test\.c|c_enums/\w+(/\w+)?\.c|include_c_gen_fn_headers/include_c)\.v:.*\t([a-z]\w*|C): V says |^nothing: value in .*\texamples/sokol/06_obj_viewer/obj/rend\.v:.*\tgouraud_shader_desc: |^variable: (count|value) for (int|f64).*\tvlib/v/tests/c_(undeclared_identifier|inferred_global_assignment)_test\.c\.v:	a value of C that no code declares: V takes its type from where the program uses it first
 \tvlib/builtin/linux_bare/old/	an old builtin that nothing builds, or a check of it
 ^constant: .*\tvlib/builtin/freestanding_d_freestanding\.c\.v:.*\bbf_at_fdcwd u64, V says .*\bu32$	V shows a u32 for `const x = u64(..)`
 ^constant: const const1 for |^type: type (Name) = \S+ for type Name = \S+\tvlib/(v/tests/(comptime/comptime_if_top_\d_test|c_enums/enum_imported_comptime_context_test\.c)|x/multiwindow/x11_backend\.c)\.v:|^type: .*\tvlib/strconv/format_thousands\.v:	declared in several branches of a `$if`: vlupus shows the one that is under the cursor, or that no branch is sure, and V the one that it builds
+^constant: (const1 for \w+|another in a use), by an error in a use\tvlib/v/tests/comptime/comptime_if_top_\d_test\.v:	a flag decides which one it is, each with another type: vlupus says none where it is used
 ^field: int for &T\t.*\ttyp int, 	the field typ of a FieldData: V shows the parameter typ of the function
 ^field: int for voidptr\tvlib/v/tests/generics/generic_fn_short_syntax_struct_param_test\.v:	`data: x` gives a field of the struct of the last parameter, and V shows the one of the array
 ^field: .* for fn, by its uses\tvlib/v/tests/(structs/(embedded_field_named_like_method|struct_embed)|interfaces/interface_fields)_test\.v:	a field with the name of a method: V leads to it from the uses of the method
@@ -39,39 +41,42 @@
 ^variable: Name for Name, by an error made beside\t.*\tattr \w+, V says attr VAttribute	`$if attr is Schema` in a `$for`: the tests read the fields of the schema, and V shows VAttribute
 ^variable: .*\tvlib/toml/toml\.v:.* V says \w+ Any|^variable: .*\tvlib/v/tests/comptime/comptime_for_if_cond_check_test\.v:.* V says vals Any	a smart cast in generic code: V shows what is declared, since it only checks the code of each use
 ^variable: .*\tvlib/db/redis/(redis|commands)\.v:.* V says \w+ RedisValue|^variable: .*\tvlib/orm/orm_func\.v:.* V says \w+ Primitive	a smart cast in generic code: V shows what is declared, since it only checks the code of each use
+^field: \S+ for \?Name\tvlib/v/tests/options/option_generic_selector_unwrap_test\.v:	a smart cast in generic code: V shows what is declared, since it only checks the code of each use
 ^variable: .*\tvlib/v/tests/(generics/(generic_dump|generic_anon_fn_inside_generic_fn|generics_method_returning_option|generic_sumtype_str)|sumtypes/generic_sumtype_alias_match_regression|generic_channel_try_methods)_test\.v:	a smart cast in generic code: V shows what is declared, since it only checks the code of each use
 ^variable: map\[string\]Name for Name\tvlib/json2/doc\.v:	a smart cast in generic code: V shows what is declared, since it only checks the code of each use
 ^variable: (\S+) for \?\S+\t(vlib/veb/bind|vlib/json2/encode|vlib/orm/orm_func)\.v:	`if v := x` in generic code: V shows the option, and what the variable has is its value
 ^variable: .*\tvlib/v/types/checker(|_\w+)\.v:.* V says \w+ &?(types\.)?Type$|^field: Name for &Name.*\tvlib/v/types/checker_tail\.v:.*\tbase_type Alias, V says base_type &Type$	a smart cast in code for ownership: V shows what is declared
-^variable: i32 for int\tvlib/v/types/checker_(tail|comptime)\.v:|^variable: u32 for int\tvlib/datatypes/lockfree/ringbuffer\.v:	V's checker gives the variable of a range the type of the bound that is not a number in the code, as vlupus does, and its hover shows int
+^variable: i32 for int(, by an error made \w+)?\tvlib/v/(types/checker_(tail|comptime)|gen/c/cleanc)\.v:|^variable: u32 for int\tvlib/datatypes/lockfree/ringbuffer\.v:	V's checker gives the variable of a range the type of the bound that is not a number in the code, as vlupus does, and its hover shows int
 ^variable: (Name|int|string|\?Name|\?string) for Name\tvlib/v/tests/(options/option_sumtype_variant|sumtypes/sumtype_mutable_function_variant)_test\.v:|^variable: int for Name\tvlib/(db/pg/orm|v/slow_tests/race/testdata/mop1)\.v:	the value has been tested with `is`, and the next lines use it as what it is: V shows what is declared
-^variable: Name for Name.*\tvlib/v/(driver/driver|gen/c/interface|markused/markused)\.v:.*\w+ types\.\w+, V says \w+ types\.Type$	the value has been tested with `is`, so it is that and not the whole sum
-^variable: Name for Name.*\tvlib/v/tests/same_name_interface_and_struct/local_modules_test\.v:	`assert` with `is` narrows the value, which V does after it answers
+^variable: Name for &?Name.*\tvlib/v/(driver/driver|gen/c/(interface|cleanc)|markused/markused)\.v:.*\w+ types\.\w+, V says \w+ &?types\.Type$	the value has been tested with `is`, so it is that and not the whole sum
+^variable: &?Name for Name(, by its uses)?\tvlib/v/gen/c/cleanc\.v:.* &?types\.Type, V says \w+ types\.\w+$	V shows what the value has been tested to be where the whole sum is expected, and nothing where the variable is declared
+^variable: Name for Name.*\tvlib/v/tests/same_name_interface_and_struct/(local_modules|main_struct_interface_homonym)_test\.v:	`assert` with `is` narrows the value, which V does after it answers
 ^variable: Name for Name.*\tvlib/v/tests/aliases/alias_is_match_runtime_tag_test\.v:	`match` with an alias of an alias: V shows the alias below
 ^variable: Name for Name.*\tvlib/v/tests/sumtype_inline_storage_test\.v:	a function that gets the value with `mut` can put another variant in it: V reads the function, and vlupus not
 ^variable: Name for map\[string\]Name.*\tvlib/json2/doc\.v:	after a loop that gives the variable another value V keeps the smart cast of the loop
-^variable: (int|\[3\]int) for \?(int|\[3\]int)\tvlib/v/tests/options/option_(var|fixed_array)_test\.v:	an option after `assert x != none`: typeof says that it is the value, and V's hover the option
-^variable: \?\S+ for \?\S+\tvlib/v/tests/option_(payload_conversion|of_struct_ref_to_interface_field)_test\.v:	an option returned or put where another one is expected: V shows the expected one
+^variable: \S+ for \?\S+\tvlib/v/tests/options/(option_(var|fixed_array|cast)|var_option_(arr|sumtype))_test\.v:	an option after `assert x != none`: typeof says that it is the value, and V's hover the option
+^variable: \?\S+ for \?\S+\tvlib/v/tests/(option_(payload_conversion|of_struct_ref_to_interface_field)|options/option_generic_alias)_test\.v:	an option returned or put where another one is expected: V shows the expected one
 ^variable: (Name for &Name|\?\[\]int for &\?\[\]int).*\tvlib/v/tests/(interfaces/interface_closure|options/option_mut_param_by_reference)_test\.v:	a function that captures what `mut` lends has a reference to it, which vlupus shows where it is captured
 ^(variable|constant): \[\d*\]voidptr for \[\d*\]fn .*\tvlib/(v/tests/fns/static_method_fn_value_test|veb/middleware_handler_alias_test|sokol/sapp/sapp_wayland_linux)\.v:	V gives a list of `voidptr(f)` the type of the functions, and vlupus the voidptr that they are cast to
 ^variable: Name for fn.*\tvlib/v/tests/enums/enum_test\.v:	typeof says that a value of an enum with the name of one of its methods is the value, and V's hover shows the method
 ^variable: (i32|i64) for int.*\tvlib/v/tests/conditions/matches/match_(int_literal_then_int_cast_branch|expr_with_auto_promote_number)_test\.v:	the tests say that a branch that is a number written in the code takes the type of the others, and V's hover shows int
 ^variable: f32 for int\tvlib/v/gen/js/tests/js\.v:	typeof says that int(10) + f32(127) is a f32
 ^variable: u64 for int\tvlib/x/multiwindow/x11_backend\.c\.v:	a u64 less 1, in code for a flag: V shows an int
-^variable: (int for C\.ptrdiff_t|C\.ptrdiff_t for i32)\tvlib/(os/os\.c|x/multiwindow/service_native_wayland_test)\.v:	a function of C that is declared in several files, each with another type
+^variable: (int for C\.ptrdiff_t|C\.ptrdiff_t for i32)(, by an error made \w+)?\tvlib/(os/os\.c|x/multiwindow/service_native_wayland_test)\.v:	a function of C that is declared in several files, each with another type
 ^variable: \w+ for const \w+ int\t	a variable with the name of a constant of another file: V shows the constant
-^variable: .*\?(Name|MaybeNumber).*\tvlib/v/tests/builtin_maps/imported_map_iteration/main_test\.v:	MaybeNumber is an option already, so `?MaybeNumber` is the same type
 ^(variable: \w+|constant: const \w+( int)?) for .*\tvlib/v/tests/translated_(expressions|scalar_promotions|scalars)_test\.v:	code that was translated from C, where V computes with the rules of C; vlupus does not follow them
 ^variable: (ok|fail)_diff for int\tvlib/v/preludes_js/	functions that only the files for JavaScript declare
 ^variable: (e|data) for (Name|\[\]u8).*\tvlib/os/os(\.c)?\.v:	code for -d vlibc, for which V adds the folder linux_bare to builtin
 ^nothing: .*\tvlib/os/os(\.c)?\.v:.*\t(vlibc_\w+: V says fn |free: V says fn \(\)$)	the same: a function of that folder
+\tvlib/v/tests/testdata/enum_in_builtin/(c|main)\.v:.* V says 	a folder with files of three modules, one of them builtin: V reads them all as they are given to it
 \tvlib/v/tests/project_issue_21476/main\.v:	it imports a module that has no folder
 ^variable: &unknown for &Name\tvlib/net/openssl/openssl_openbsd\.c\.v:	it names a type SSL, which does not exist: V takes the one of C with that name
 ^nothing: .*\tvlib/v/checker/tests/modules/private_struct_field_read_err/main\.v:.*\textra: 	an error in the code: a field that only one of the types of a sum has
+\tvlib/v/checker/tests/modules/(unknown_type_named_like_main_type|private_symbol|indirect_import_unknown_module)/main\.v:.* V says |^field: value for any, .*\tvlib/v/checker/tests/modules/imported_struct_field_with_any_type_err/	an error in the code: a type that its module does not have, a module that is not imported, or a field that can be anything
 ^field: \?int for f64\tvlib/v/tests/var_type_is_checking_test\.v:	in `$if d.b is ?int` V shows the variable b for the field
 ^function: fn for fn\tvlib/v/tests/static_method_fn_value_local_root_test\.v:.* fn \(int\) staticref\.MyStruct$	V writes a type with the name that the file gives to its module
 ^nothing, in generic code: struct in .*\tvlib/v/tests/static_method_fn_value_local_root_test\.v:	a field of a parameter with the name of a module: V shows the type of the module
-^constant: \[\]unknown for \[\]Name.*\tvlib/crypto/blake2b/testdata/test_vectors\.v:	the type of the elements is declared nowhere
+^constant: \[\]unknown for \[\]Name.*\tvlib/crypto/blake2[bs]/testdata/test_vectors\.v:	the type of the elements is declared nowhere
 ^variable: p for voidptr.*\tvlib/builtin/freestanding_bsd_exports_d_freestanding\.v:|^nothing: .*\tvlib/builtin/freestanding_bsd_exports_d_freestanding\.v:	code for -freestanding, for which V adds a folder of the system to builtin
 ^variable: (latency|throughput) for f64.*\tvlib/datatypes/lockfree/bench/	a method of the i64 that a Duration divided by a constant gives, and no i64 has it: V says f64 since the other number is one
 ^variable: value for Name.*\tvlib/v/tests/comptime/config_module_fields/generichelper/	the module is next to the program that uses this one: from here V does not find it either
@@ -80,4 +85,4 @@
 ^function as a value: fn for fn, by an error in a use\tvlib/v/errors/util\.v:.*\terror fn 	a function called error: V takes the one of builtin for the value `error`, also in the module that declares its own
 ^function as a value: fn for fn, by an error in a use\tvlib/v/tests/fns/fn_test\.c\.v:.*\tmyfn4 fn 	`fn myfn4(string )` has a space after the type, and V takes it for the name of a parameter without a type
 ^constant: (u8|u16|i64) for int, by an error in a use\tvlib/(net/address_darwin|clipboard/x11/clipboard|v/tests/(c_const_u8_test|testdata/c_constants/constants))\.c\.v:	a constant of C with a type: typeof says that it has it, in c_const_u8_test.c.v, and an error of V an int
-^function: fn for fn, by its uses\tvlib/v/tests/comptime/config_module_fields/generichelper/	the module is next to the program that uses this one: from here V does not find it either
+^function: fn for fn(, by its uses)?\tvlib/v/tests/comptime/config_module_fields/	the module is next to the program that uses this one: from here V does not find it either

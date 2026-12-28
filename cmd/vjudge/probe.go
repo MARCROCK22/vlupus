@@ -102,7 +102,13 @@ func askAll(c *corpus, list []question) error {
 			}
 		})
 	}
-	order := slices.SortedFunc(maps.Keys(by), func(a, b program) int { return cmp.Compare(len(by[b]), len(by[a])) })
+	long := func(p program) int { // the V for ownership is still being built
+		if strings.Contains(p.flags, "-d ownership") {
+			return len(by[p]) - len(list)
+		}
+		return len(by[p])
+	}
+	order := slices.SortedFunc(maps.Keys(by), func(a, b program) int { return cmp.Compare(long(b), long(a)) })
 	for _, p := range order { // the longest first
 		work <- p
 	}
@@ -269,14 +275,22 @@ func mistakes(c *corpus, list []question) (*mistake, error) {
 			}
 		}
 		var fns, b strings.Builder
-		at, from := head, len(m.now)
+		at, from := 0, len(m.now)
 		fmt.Fprintf(&fns, "struct Judge__%d {}\n", from)
+		before, after := "", -1 // the first question after head, where the functions go
+		pass := func() {
+			before, after, at = b.String()+src[at:head]+"\n", len(m.now), head
+			b.Reset()
+		}
 		for ; i < len(list) && list[i].path() == path; i++ {
 			q := list[i]
 			span := q.span()
 			if span.Pos() < at {
 				m.later = append(m.later, q)
 				continue
+			}
+			if after < 0 && span.Pos() >= head {
+				pass()
 			}
 			x, line, end, name := q.at.Text(src), "", "", q.off-q.at.Pos()
 			if q.put > 0 {
@@ -293,9 +307,12 @@ func mistakes(c *corpus, list []question) (*mistake, error) {
 			at = span.End()
 			m.now = append(m.now, q)
 		}
-		before := src[:head] + "\n" + fns.String()
-		for i := range m.places[from:] {
-			m.places[from+i] += len(before)
+		if after < 0 {
+			pass()
+		}
+		before += fns.String()
+		for i := range m.places[after:] {
+			m.places[after+i] += len(before)
 		}
 		m.changed[filepath.Join(c.root, path)] = before + b.String() + src[at:]
 	}
@@ -348,12 +365,12 @@ var (
 	buildErr  error
 )
 
-// withOwnership builds a V that knows of ownership, as V itself does with all the optimizations and in
-// minutes for -autofree and -d ownership.
+// withOwnership builds a V that knows of ownership. V does it by itself, with all the
+// optimizations, and that takes minutes.
 func withOwnership(root string) (string, error) {
 	path := filepath.Join(root, "v_owner")
 	buildOnce.Do(func() {
-		cmd := exec.Command(filepath.Join(root, "v"), "-d", "ownership", "-gc", "none", "-o", path, "cmd/v")
+		cmd := exec.Command(filepath.Join(root, "v"), "-d", "ownership", "-gc", "none", "-cc", "gcc", "-cflags", "-O1", "-o", path, "cmd/v")
 		cmd.Dir = root
 		if out, err := cmd.CombinedOutput(); err != nil {
 			buildErr = fmt.Errorf("the V for ownership: %w: %s", err, out)

@@ -119,10 +119,12 @@ func (v *view) enumValue(o *sema.Object, d *syntax.EnumField) string {
 	if d.Value != nil {
 		value = o.Unit.File.Src[d.Value.Pos():d.Value.End()]
 	}
-	n, known := v.in.World.Number(o)
+	n, unsigned, known := v.in.World.Number(o)
 	number := strconv.FormatInt(n, 10)
-	if e, ok := o.Owner.Node.(*syntax.EnumDecl); ok && o.Owner.HasAttr("flag") {
+	if unsigned {
 		number = strconv.FormatUint(uint64(n), 10)
+	}
+	if e, ok := o.Owner.Node.(*syntax.EnumDecl); ok && o.Owner.HasAttr("flag") {
 		value = fmt.Sprintf("0b%0*b", len(e.Fields), uint64(n))
 	}
 	switch {

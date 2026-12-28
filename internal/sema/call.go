@@ -17,14 +17,14 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 	if sel, ok := x.Fn.(*syntax.Selector); ok {
 		ft, m = c.selector(sel, true)
 		recv := c.recv
-		if list, ok := sel.X.(*syntax.ArrayLit); ok && sel.Sel.Name == "to_fixed_size" {
-			if a, ok := recv.(*Array); ok {
-				ft = &Fn{Ret: &Fixed{settle(a.Elem), int64(len(list.Elems))}}
-			}
-		}
 		c.record(sel, ft)
 		if elem, ok := takesElements(sel, x, c.base(recv)); ok {
 			return c.arrayCall(x, sel, ft, m, elem, want)
+		}
+		if list, ok := sel.X.(*syntax.ArrayLit); ok && sel.Sel.Name == "to_fixed_size" {
+			if elem := elemOf(c.under(recv)); elem != nil {
+				return &Fixed{elem, int64(len(list.Elems))}
+			}
 		}
 		if c.overUnknown(sel, x, recv) {
 			return nil

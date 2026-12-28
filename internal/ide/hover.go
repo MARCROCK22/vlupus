@@ -40,10 +40,10 @@ func (v *view) hover(off int) *Info {
 		return v.info(u)
 	}
 	// Members that the compiler provides have no declaration.
-	if name, at := v.basic(off); name != "" {
+	nodes := v.in.Unit.File.PathTo(off)
+	if name, at := basic(nodes, off); name != "" {
 		return &Info{Span: at, Code: "type " + name}
 	}
-	nodes := v.in.Unit.File.PathTo(off)
 	for i := len(nodes) - 1; i > 0; i-- {
 		id, ok := nodes[i].(*syntax.Ident)
 		if !ok {
@@ -78,9 +78,9 @@ func (v *view) hover(off int) *Info {
 	return nil
 }
 
-// basic returns the type of the language that is written at off, and where.
-func (v *view) basic(off int) (name string, at syntax.Span) {
-	nodes := v.in.Unit.File.PathTo(off)
+// basic returns the type of the language that is written at off, and where. nodes are those
+// that contain it.
+func basic(nodes []syntax.Node, off int) (name string, at syntax.Span) {
 	for i := len(nodes) - 1; i > 0; i-- {
 		switch n := nodes[i].(type) {
 		case *syntax.Ident:
@@ -127,7 +127,7 @@ func Definition(s *cache.Snapshot, path string, off int) (all []Location) {
 	}
 	u := v.in.UseAt(off)
 	if u == nil || u.Obj == nil {
-		if name, _ := v.basic(off); name != "" { // string and map are structs of V
+		if name, _ := basic(v.in.Unit.File.PathTo(off), off); name != "" { // string and map are structs of V
 			if l, ok := locate(s, v.in.World.Builtin.Lookup(name)); ok {
 				return []Location{l}
 			}

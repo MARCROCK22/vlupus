@@ -32,6 +32,16 @@ enum Color {
 	byte_ = u8(260)
 	tens  = 010
 	big   = Big(3)
+	power = u64(2) ** 40
+	here  = $if solaris { 1 } $else { 0 }
+	next
+}
+
+enum Wide as u64 {
+	high = 0xFFFF_FFFF_FFFF_FFF0
+	next
+	all  = ~u64(0)
+	odd  = .high >> 1
 }
 
 @[flag]
@@ -54,6 +64,12 @@ fn main() {
 	println(Color./*: Color.byte_ = u8(260) (4) */byte_)
 	println(Color./*: Color.tens = 010 (10) */tens)
 	println(Color./*: Color.big = Big(3) (3) */big)
+	println(Color./*: Color.power = u64(2) ** 40 (1099511627776) */power)
+	println(Color./*: Color.next = 1 */next)
+	println(Wide./*: Wide.high = 0xFFFF_FFFF_FFFF_FFF0 (18446744073709551600) */high)
+	println(Wide./*: Wide.next = 18446744073709551601 */next)
+	println(Wide./*: Wide.all = ~u64(0) (18446744073709551615) */all)
+	println(Wide./*: Wide.odd = .high >> 1 */odd)
 	println(Perm./*: Perm.write = 0b010 (2) */write)
 }
 `,
@@ -647,6 +663,37 @@ module two
 pub struct Conn {
 pub:
 	id int
+}
+`,
+	"references to options, and what is taken for a fixed array": `
+struct Item {
+	id int
+}
+
+type Maybe = ?Item
+
+type Tree = map[string]?Tree
+
+type Any = int | string | []int
+
+fn first(x Any) {
+	kept := if x is int || x is string { x } else { Any(1) }
+	println(/*: kept Any */kept)
+}
+
+fn main() {
+	n := ?int(1)
+	r := &n
+	println(/*: r ?&int */r)
+	m := ?Maybe(Item{1})
+	println(/*: m Maybe */m)
+	t := Tree(map[string]?Tree{})
+	println(/*: t Tree */t)
+	list := [1, 2, 3].to_fixed_size()
+	println(/*: list [3]int */list)
+	mut c := Item{2}
+	p := unsafe { __addr(c.id) }
+	println(/*: p &int */p)
 }
 `,
 	"options in a loop, and a struct without a name": `
