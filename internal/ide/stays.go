@@ -109,8 +109,8 @@ func inCompiler(s *cache.Snapshot, roots []string, o *sema.Object) (Location, bo
 	}
 	naming := func(names ...string) []string {
 		return slices.DeleteFunc(s.Naming(context.Background(), roots, nil, names...), func(path string) bool {
-			rel, err := filepath.Rel(dir, path)
-			return err != nil || strings.HasPrefix(rel, "..") || strings.Contains(rel, "test")
+			rel, ok := strings.CutPrefix(path, dir+string(filepath.Separator))
+			return !ok || strings.Contains(rel, "test")
 		})
 	}
 	full := o.Name
@@ -130,17 +130,28 @@ func inCompiler(s *cache.Snapshot, roots []string, o *sema.Object) (Location, bo
 		}
 	}
 	all := append(inC, texts...)
-	words := append(slices.Clip(inC), o.Name)
+	short, whole := []string{o.Name}, slices.Clip(inC)
 	generic := len(o.TypeParams()) > 0
 	if generic { // an instance is called name_T_int
-		for _, word := range words {
-			words = append(words, word+"_T_")
+		short = append(short, o.Name+"_T_")
+		for _, name := range inC {
+			whole = append(whole, name+"_T_")
 		}
 	}
-	for _, path := range naming(words...) {
+	whole = slices.Clip(whole)
+	owner := o.Unit.Module[strings.LastIndexByte(o.Unit.Module, '.')+1:]
+	if member {
+		owner = t.Name
+	}
+	near := naming(append(whole, owner, prefixC(o.Unit.Module)+owner)...)
+	for _, path := range naming(append(whole, short...)...) {
+		_, named := slices.BinarySearch(near, path)
+		if !named && o.Unit.Module != "builtin" {
+			continue // it has the name, but not that of its type or its module
+		}
 		f := s.File(path)
 		src := f.Text()
-		if member && o.Kind != sema.EnumValueObj {
+		if named && member && o.Kind != sema.EnumValueObj {
 			if at, ok := withType(f, o.Unit.Module, t.Name, o.Name); ok {
 				return at, true
 			}
@@ -173,6 +184,9 @@ func inCompiler(s *cache.Snapshot, roots []string, o *sema.Object) (Location, bo
 	return Location{}, false
 }
 
+// prefixC returns what the names of a module start with in C.
+func prefixC(mod string) string { return mod[strings.LastIndexByte(mod, '.')+1:] + "__" }
+
 // withType finds the name of a member in a text, in a function that has that of its type in
 // another: V makes a value of the type there, or writes it in C as (mod__Type){.name = 1},
 // where mod__ may be a constant.
@@ -180,7 +194,7 @@ func withType(f *cache.File, mod, of, name string) (Location, bool) {
 	quoted := func(text, name string) int {
 		return max(strings.Index(text, "'"+name+"'"), strings.Index(text, `"`+name+`"`))
 	}
-	prefix := mod[strings.LastIndexByte(mod, '.')+1:] + "__"
+	prefix := prefixC(mod)
 	constant := quoted(f.Text(), prefix) >= 0
 	typed := func(text string) bool {
 		return quoted(text, mod+"."+of) >= 0 || mod == "builtin" && quoted(text, of) >= 0 ||
