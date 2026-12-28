@@ -36,3 +36,7 @@
 ^hints: none .*\tvlib/v/tests/testdata/enum_in_builtin/c\.v:	the folder has a file more for builtin, which vlupus reads from V only
 ^hints: none .*\tvlib/v/checker/tests/modules/private_symbol/main\.v:1[13]:	a test of an error: priv_sym has no Foo nor BarFn
 ^colors: none for a namespace .*\tvlib/v/checker/tests/modules/indirect_import_unknown_module/main\.v:.*\tm2$	a test of an error: nothing imports m2
+^hints: another type than in the hover\texamples/viewer/main\.v:87[6-9]:	C.GetSystemMetrics is declared in two places, each with another type: the hint in code for Windows shows that of gg, and the hover that of the file
+^colors: other modifiers for .*\tvlib/builtin/js/builtin\.v:	the only file of the builtin for JavaScript that does not say it in its name: vlupus does not give its names the modifier of the library
+^hints: what an alias stands for\texamples/snek/snek\.js\.v:	two programs in a folder that declare the same: V shows the types of the other one
+^hints: (none in Ident in Binding in DefineStmt|another type)\tvlib/(builtin/js/(array|array_test|promise)|js/js|strconv/format_mem)\.js\.v:	code for JavaScript, for which V has no backend: types.txt says why for each one
