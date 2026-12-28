@@ -1258,3 +1258,41 @@ fn f[T](a T) int {
 fn main() {
 	println(f(1))
 }
+-- error_code.v --
+struct ParseError {
+	Error
+	code int
+}
+
+fn (e ParseError) msg() string {
+	return 'error ${e.code}'
+}
+
+fn f() IError {
+	return ParseError{
+		code: 3
+	}
+}
+
+fn main() {
+	println(f().msg())
+}
+-- c_beside.c.v --
+struct C.Record {
+	type u32
+}
+
+struct Plain {
+	type string
+}
+
+struct Mixed {
+	Plain
+	C.Record
+}
+
+fn f(m Mixed) bool {
+	return m.@type == 67
+}
+
+fn main() {}

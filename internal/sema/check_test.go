@@ -238,6 +238,7 @@ pub:
 
 pub struct Pub {
 	x int
+	f fn () int = hidden
 pub:
 	y int
 pub mut:
@@ -286,6 +287,10 @@ struct Wrap {
 	lib.Pub
 }
 
+fn (w Wrap) all() int {
+	return w.quiet() // promoted, so that it is one of Wrap
+}
+
 fn main() {
 	println(lib.answer)
 	println(lib.secret) // ERROR constant `+"`lib.secret`"+` is private
@@ -297,6 +302,8 @@ fn main() {
 	mut p := lib.Pub{y: 1, z: 2}
 	println(p.x) // ERROR field `+"`x`"+` is private
 	println(p.quiet()) // ERROR method `+"`quiet`"+` is private
+	println(p.f())
+	println(p.f) // ERROR field `+"`f`"+` is private
 	p.z = 3
 	p.y = 3 // ERROR field `+"`y`"+` is immutable: declare it after `+"`mut:`"+` in `+"`Pub`"+`
 	println(Wrap{}.x)

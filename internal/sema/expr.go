@@ -463,8 +463,10 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 		if m.Obj != nil {
 			c.useAs(x.Sel, m.Obj, m.Type)
 			if m.Obj.Kind == FieldObj {
-				c.checkField(x.Sel, xt, m.Obj)
-			} else if m.Obj.Owner == nil && m.Obj.Kind == MethodObj {
+				if !call { // V lets a function be called wherever it is kept
+					c.checkField(x.Sel, xt, m.Obj)
+				}
+			} else if m.Obj.Owner == nil && m.Obj.Kind == MethodObj && !c.ownType(xt) {
 				c.checkPub(x.Sel, m.Obj)
 			}
 		}

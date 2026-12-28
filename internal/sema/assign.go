@@ -238,7 +238,7 @@ func (c *checker) assignableDepth(to, from Type, depth int) bool {
 		}
 		return false
 	}
-	if n, ok := fu.(*Named); ok && n.Name == "array" && n.Pkg == c.w.Builtin.Key && elemOf(tu) != nil {
+	if n, ok := fu.(*Named); ok && n.Name == "array" && n.Pkg == c.w.Builtin.Key && isList(tu) {
 		return true
 	}
 	if n, ok := tu.(*Named); ok {
@@ -251,7 +251,7 @@ func (c *checker) assignableDepth(to, from Type, depth int) bool {
 		}
 		if o.Pkg == c.w.Builtin { // the untyped array and map
 			_, isMap := fu.(*Map)
-			if n.Name == "array" && elemOf(fu) != nil || n.Name == "map" && isMap {
+			if n.Name == "array" && isList(fu) || n.Name == "map" && isMap {
 				return true
 			}
 		}

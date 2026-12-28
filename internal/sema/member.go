@@ -135,8 +135,15 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 	case StructObj, InterfaceObj:
 		for _, f := range in.fields {
 			if f.Name == name {
-				if m, ok := universal(name); call && ok == present && !callable(f.Type) {
-					return m, present // x.str() next to a field `str`
+				if call && !callable(f.Type) {
+					if m, ok := universal(name); ok == present {
+						return m, present // x.str() next to a field `str`
+					}
+					for _, em := range in.embeds {
+						if m, f := e.memberDepth(subst(em, args), name, true, depth+1); f == present && m.Method {
+							return m, f
+						}
+					}
 				}
 				return Member{Obj: f, Name: name, Type: subst(f.Type, args)}, present
 			}
@@ -168,6 +175,9 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 		for _, em := range in.embeds {
 			m, f := e.memberDepth(subst(em, args), name, call, depth+1)
 			if f == present && !(m.Obj == nil && name != "str") {
+				if len(in.embeds) > 1 && m.Obj != nil && m.Obj.Kind == FieldObj && e.inC(in.embeds, m.Obj, name) {
+					return Member{}, unsure
+				}
 				return m, f
 			}
 			if f == unsure {
@@ -215,6 +225,19 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 		return method(name, n), present // provided for IClone
 	}
 	return Member{}, result
+}
+
+// inC reports whether a struct of C has another field like o. V tells `x.type` from
+// `x.@type` then.
+func (e *env) inC(embeds []Type, o *Object, name string) bool {
+	return slices.ContainsFunc(embeds, func(t Type) bool {
+		n, ok := deref(t).(*Named)
+		if !ok || n.Mod != "C" {
+			return false
+		}
+		c := e.w.decl(e.pkg, n)
+		return c != nil && c != o.Owner && slices.ContainsFunc(e.w.info(c).fields, func(f *Object) bool { return f.Name == name })
+	})
 }
 
 // fieldBelow finds a field of what the alias o stands for, or one that all the
@@ -319,6 +342,14 @@ func elemOf(t Type) Type {
 		return t.Elem
 	}
 	return nil
+}
+
+func isList(t Type) bool {
+	switch t.(type) {
+	case *Array, *Fixed:
+		return true
+	}
+	return false
 }
 
 func (e *env) arrayMember(t Type, name string) (Member, found) {
