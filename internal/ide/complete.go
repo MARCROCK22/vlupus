@@ -521,19 +521,22 @@ func (c *completer) unimported(name string) {
 	}
 }
 
+// own reports whether the file is part of m. A program or a test next to it may not be.
+func (c *completer) own(m project.Module) bool {
+	p := c.in.Pkg
+	return m.Dir == p.Dir && (p.Key == p.Dir || p.Base != nil)
+}
+
 // imports completes the path of an import.
 func (c *completer) imports(typed string) {
 	parent := ""
 	if i := strings.LastIndexByte(typed, '.'); i >= 0 {
 		parent = typed[:i+1]
 	}
-	dir, p := filepath.Dir(c.file.Path), c.in.Pkg
-	own := func(m project.Module) bool { // a program or a test next to a module can import it
-		return m.Dir == p.Dir && (p.Key == p.Dir || p.Base != nil)
-	}
+	dir := filepath.Dir(c.file.Path)
 	for _, m := range c.s.Modules(dir) {
 		rest, ok := strings.CutPrefix(m.Path, parent)
-		if !ok || own(m) {
+		if !ok || c.own(m) {
 			continue
 		}
 		name, _, deeper := strings.Cut(rest, ".")
@@ -543,7 +546,7 @@ func (c *completer) imports(typed string) {
 		c.add(&Item{Label: name, Kind: KindModule, Detail: "module"}, 0)
 	}
 	for _, m := range (&project.Resolver{Config: c.s.Config, FS: c.s}).Folders(dir, parent) {
-		if !own(m) {
+		if !c.own(m) {
 			c.add(&Item{Label: m.Name(), Kind: KindModule, Detail: "module"}, 1)
 		}
 	}
@@ -844,6 +847,11 @@ func (c *completer) general() {
 	if c.compiled() {
 		c.offer(flags, 1, nil)
 	}
+	if strings.HasSuffix(in.Unit.Path, ".vsh") { // scripts have the names of os
+		if p := in.World.Package(in.World.Resolve(in.Unit, "os")); p != nil {
+			c.offer(c.names(p), 2, pick(false))
+		}
+	}
 	c.offer(c.names(in.World.Builtin), 3, pick(false))
 	c.offer(basicTypes, 4, nil)
 	if body && !types {
@@ -852,7 +860,7 @@ func (c *completer) general() {
 	if len(c.prefix) >= 2 {
 		for _, m := range c.s.ModulesNamed(filepath.Dir(c.file.Path), c.prefix) {
 			name := m.Name()
-			if m.Dir == in.Pkg.Dir || slices.ContainsFunc(in.Unit.Imports, func(im sema.Import) bool { return im.Name == name }) {
+			if c.own(m) || slices.ContainsFunc(in.Unit.Imports, func(im sema.Import) bool { return im.Name == name }) {
 				continue
 			}
 			depth := strings.Count(m.Path, ".")

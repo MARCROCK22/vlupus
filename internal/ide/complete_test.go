@@ -239,6 +239,8 @@ const typical = 1
 	c.check(t, "main.v", rest)
 	c.yes, c.no = "is_there", ""
 	c.check(t, "main_test.v", rest) // tests see the private names of other modules
+	c = offers{"fn f() {\n\tex¦\n}", "exists: function fn (path string) bool", "is_there"}
+	c.check(t, "script.vsh", "")
 	c = offers{"fn f() {\n\tz¦\n}", "zoo: module", ""}
 	c.check(t, "zoo.v", "module zoo\n\n")
 }
@@ -262,7 +264,9 @@ nothing to import
 	} {
 		c.check(t, "main.v", "")
 	}
-	own := offers{"import ¦" + files, "parts: module", ""}
+	own := offers{"fn test_one() {\n\tpar¦\n}" + files, "parts: module import parts", ""}
+	own.check(t, "parts/parts_test.v", "")
+	own = offers{"import ¦" + files, "parts: module", ""}
 	own.check(t, "parts/parts_test.v", "")
 	own = offers{"import ¦" + files, "os: module", "parts"}
 	own.check(t, "parts/parts.v", "module parts\n\n")
