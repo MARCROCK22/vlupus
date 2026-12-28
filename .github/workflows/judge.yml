@@ -74,5 +74,5 @@ jobs:
           go-version-file: go.mod
           cache: false
       - run: test -z "$(gofmt -l . | tee /dev/stderr)"
-      - run: go vet ./...
+      - run: for os in linux windows darwin; do GOOS=$os go vet ./... || exit; done
       - run: go test ./...
