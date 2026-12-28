@@ -178,7 +178,7 @@ func private(in *sema.Info, s *syntax.Selector) (name string) {
 		return ""
 	}
 	u, m := in.UseAt(s.Sel.Pos()), in.UseAt(id.Pos())
-	if u == nil || m == nil || u.Obj.Kind != sema.FnObj || m.Obj.Kind != sema.ModuleObj || u.Obj.Pkg == nil || u.Obj.Lang != "" || in.Pkg.SameModule(u.Obj.Pkg) {
+	if u == nil || m == nil || u.Obj == nil || m.Obj == nil || u.Obj.Kind != sema.FnObj || m.Obj.Kind != sema.ModuleObj || u.Obj.Pkg == nil || u.Obj.Lang != "" || in.Pkg.SameModule(u.Obj.Pkg) {
 		return ""
 	}
 	u.Obj.Pkg.Names(func(o *sema.Object) {

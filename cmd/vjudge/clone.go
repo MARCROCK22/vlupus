@@ -255,6 +255,13 @@ func (m *clone) agrees(n int, d sema.Diag) (how string, ok bool) {
 	return how, ok
 }
 
+// before reports whether vlupus says the same about the function as it is, which is judged
+// apart: V stops at a name that does not exist, so it may not get there in the copy.
+func (m *clone) before(t *trial, d sema.Diag) bool {
+	at, msg := m.original(d.Span.Pos()-m.from), strings.ReplaceAll(d.Msg, m.name(), m.fn.Name.Name)
+	return slices.ContainsFunc(ide.Diagnostics(t.s, m.path), func(x sema.Diag) bool { return x.Span.Pos() == at && x.Msg == msg })
+}
+
 // twins reports whether the variable that is not `mut` now has a name that others have.
 func (m *clone) twins() bool {
 	n := 0
@@ -283,6 +290,9 @@ func (m *clone) compare(t *trial, turn int) []mutant {
 		for _, d := range l.ours {
 			if how, ok := m.agrees(n, d); ok {
 				agreed[how]++
+				continue
+			} else if first != nil && m.before(t, d) {
+				agreed["which it says of the function as it is too"]++
 				continue
 			}
 			if len(m.list) > 1 {

@@ -13,6 +13,7 @@ import (
 	"github.com/MARCROCK22/vlupus/internal/ide"
 	"github.com/MARCROCK22/vlupus/internal/project"
 	"github.com/MARCROCK22/vlupus/internal/sema"
+	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
 // errors compares what vlupus says that is wrong with what V says: about the code as it
@@ -181,6 +182,11 @@ func agree(c *corpus, r *report, s *cache.Snapshot, path string, d sema.Diag, v 
 	if d.Code == "syntax" && first != nil && first.Line < line {
 		r.skip("errors of syntax after the one where V stops", 1)
 		return false
+	} else if from := start(f, d.Span.Pos()); slices.ContainsFunc(v.list, func(x said) bool {
+		return x.File == path && x.Line < line && halts.MatchString(x.Message) && l.Offset(uint32(x.Line-1), 0) >= from
+	}) {
+		r.skip("reports about the rest of a function, where V stops at a name that does not exist", 1)
+		return false
 	} else if d.Code != "syntax" && stops() {
 		r.skip("reports about files that V does not check, because of what is wrong before", 1)
 		return false
@@ -197,6 +203,19 @@ func agree(c *corpus, r *report, s *cache.Snapshot, path string, d sema.Diag, v 
 	return false
 }
 
+// halts tells the errors of V after which it does not look at the rest of the function.
+var halts = regexp.MustCompile("^undefined (variable|ident)")
+
+// start returns where the function that has a place of a file begins, or 0.
+func start(f *cache.File, off int) int {
+	for _, d := range f.Unit().File.Decls {
+		if d, ok := d.(*syntax.FnDecl); ok && d.Pos() <= off && off < d.End() {
+			return d.Pos()
+		}
+	}
+	return 0
+}
+
 // blank reports whether there are only comments in a text.
 func blank(text string) bool {
 	for line := range strings.Lines(text) {
@@ -207,13 +226,18 @@ func blank(text string) bool {
 	return true
 }
 
-// undefined finds the name that a message says that does not exist.
-var undefined = regexp.MustCompile("^(?:undefined|unknown) (?:name|ident:|identifier|variable:?|function:|type) `?([\\w.]+)`?")
+// undefined and noMember find the name that a message says that does not exist.
+var (
+	undefined = regexp.MustCompile("^(?:undefined|unknown) (?:name|ident:|identifier|variable:?|function:|type) `?([\\w.]+)`?")
+	noMember  = regexp.MustCompile("(?:unknown method or field: `(?:[^`]*\\.)?|has no (?:property|field or method|field named|field) `)(\\w+)`")
+)
 
 // sameName reports whether two messages say that the same name does not exist.
 func sameName(a, b string) bool {
-	x, y := undefined.FindStringSubmatch(a), undefined.FindStringSubmatch(b)
-	return x != nil && y != nil && x[1] == y[1]
+	return slices.ContainsFunc([]*regexp.Regexp{undefined, noMember}, func(r *regexp.Regexp) bool {
+		x, y := r.FindStringSubmatch(a), r.FindStringSubmatch(b)
+		return x != nil && y != nil && x[1] == y[1]
+	})
 }
 
 func abs(n int) int { return max(n, -n) }

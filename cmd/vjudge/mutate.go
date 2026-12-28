@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sync"
 
@@ -100,6 +101,11 @@ func (p *program) batches(r *report, s *cache.Snapshot, tell bool) [][]*clone {
 				r.skip("files that vlupus says nothing about", 1)
 			}
 			continue
+		} else if elsewhere.MatchString(in.Unit.File.Src) {
+			if tell {
+				r.skip("files with a `#line`, for which V says other places", 1)
+			}
+			continue
 		}
 		for _, d := range in.Unit.File.Decls {
 			d, ok := d.(*syntax.FnDecl)
@@ -123,6 +129,8 @@ func (p *program) batches(r *report, s *cache.Snapshot, tell bool) [][]*clone {
 	}
 	return slices.Collect(chunks(all))
 }
+
+var elsewhere = regexp.MustCompile(`(?m)^\s*#line `)
 
 func isGeneric(t syntax.Expr) bool {
 	switch t := t.(type) {
