@@ -70,7 +70,9 @@ func (c *checker) stmt(s syntax.Stmt) {
 	case *syntax.Assert:
 		c.condition(s.X, "assert")
 		if s.Msg != nil {
-			c.value(s.Msg, String)
+			if b, ok := c.under(c.value(s.Msg, String)).(*Basic); ok && b != String && b != Void {
+				c.errorf(s.Msg, "mismatch", "the message of `assert` must be a `string`, not `"+c.fmt(settle(b))+"`")
+			}
 		}
 		c.narrow(late(c.casting(s.X, true)), s.End())
 	case *syntax.Asm:

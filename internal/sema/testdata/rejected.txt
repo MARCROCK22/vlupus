@@ -1124,6 +1124,11 @@ fn main() {
 		println(a.b == 2)
 	}
 }
+-- assert_message.v --
+fn main() {
+	assert true, 'a'
+	assert true, 1 // ERROR the message of `assert` must be a `string`, not `int`
+}
 -- conversion_count.v --
 type Any = int | string
 
