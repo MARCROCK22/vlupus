@@ -376,6 +376,10 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 				continue
 			}
 		}
+		if pt == Voidptr && !variadic && isWritten(a.X) && obj != nil && obj.Pkg != c.w.Builtin { // those of builtin are for maps and lists
+			c.errorf(a.X, "mismatch", "`"+name+"` expects a pointer, which a value written in the call does not have")
+			continue
+		}
 		c.argument(a, pt, at, name, p, pos)
 	}
 	if !foreign && !spread {
@@ -458,6 +462,17 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 	} else if id, ok := a.X.(*syntax.Ident); a.Mut && ok { // V does not mind what a field or an element is of
 		c.mutable(id, "pass it as `mut`")
 	}
+}
+
+// isWritten reports whether x is a number, a text or the like, that V does not take for a pointer.
+func isWritten(x syntax.Expr) bool {
+	switch x := x.(type) {
+	case *syntax.Lit:
+		return x.Kind != syntax.KwNone && x.Kind != syntax.KwNil && strings.Trim(x.Text, "0xob._") != ""
+	case *syntax.StringLit:
+		return x.Prefix != 'c' && x.Prefix != 'r'
+	}
+	return false
 }
 
 // needsMut reports x, that is given without `mut` to a function that changes it.

@@ -1353,3 +1353,26 @@ fn main() {
 		else { println('a') } // ERROR this match has nothing but an `else`
 	}
 }
+-- voidptr_literal.v --
+fn f(p voidptr) {}
+
+fn main() {
+	f(0)
+	f(1) // ERROR `f` expects a pointer, which a value written in the call does not have
+	f('text') // ERROR `f` expects a pointer, which a value written in the call does not have
+	f(true) // ERROR `f` expects a pointer, which a value written in the call does not have
+}
+-- return_voidptr.v --
+struct S {
+	a int
+}
+
+fn f() voidptr {
+	return S{} // ERROR return value: expected a pointer, not `S`
+}
+
+fn g(s &S) voidptr {
+	return s
+}
+
+fn main() {}
