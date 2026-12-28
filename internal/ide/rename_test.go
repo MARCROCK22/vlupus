@@ -635,6 +635,16 @@ pub struct Result {}
 pub struct Context {}
 pub fn (c Context) text(s string) Result { return Result{} }
 `, "`Context` has a meaning of its own"},
+		{"page of veb", `
+-- main.v --
+import veb
+struct Context { veb.Context }
+fn (mut c Context) html|(s string) veb.Result { return veb.Result{} }
+-- veb/veb.v --
+module veb
+pub struct Result {}
+pub struct Context {}
+`, "`html` has a meaning of its own"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()

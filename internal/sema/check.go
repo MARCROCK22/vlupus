@@ -749,7 +749,7 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 			c.info.uses = append(c.info.uses, Use{Span: d.Name.Span, Obj: recvObj, Def: true})
 		}
 		ret := c.params(d.Params, d.Ret)
-		if d.Receiver != nil && givesPage(ret) {
+		if d.Receiver != nil && GivesPage(ret) {
 			if o, _ := c.local("ctx"); o == nil {
 				var t Type
 				if ctx := c.pkg.Lookup("Context"); ctx != nil && ctx.Kind == StructObj {

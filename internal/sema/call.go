@@ -94,9 +94,9 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 	return nil
 }
 
-// givesPage reports whether a method that returns t handles requests of veb, which
+// GivesPage reports whether a method that returns t handles requests of veb, which
 // passes them the context `ctx` even if they do not declare it.
-func givesPage(t Type) bool {
+func GivesPage(t Type) bool {
 	n, ok := t.(*Named)
 	return ok && n.Name == "Result" && n.Mod == "veb"
 }
@@ -105,7 +105,7 @@ func givesPage(t Type) bool {
 // give `ctx` to the methods that handle requests and do not declare it.
 func (w *World) GivesContext(o *Object) bool {
 	for _, m := range o.Pkg.methods {
-		if sig := w.Signature(m); sig != nil && givesPage(sig.Ret) && !slices.ContainsFunc(sig.Params, func(p Param) bool { return p.Name == "ctx" }) {
+		if sig := w.Signature(m); sig != nil && GivesPage(sig.Ret) && !slices.ContainsFunc(sig.Params, func(p Param) bool { return p.Name == "ctx" }) {
 			return true
 		}
 	}
@@ -148,7 +148,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 	} else if c.info != nil {
 		c.info.calls = append(c.info.calls, CallInfo{x, nil, name, f})
 	}
-	if obj != nil && obj.Kind == MethodObj && givesPage(f.Ret) && len(x.Args) > 0 && x.Args[0].Mut && (len(f.Params) == 0 || !f.Params[0].Mut) {
+	if obj != nil && obj.Kind == MethodObj && GivesPage(f.Ret) && len(x.Args) > 0 && x.Args[0].Mut && (len(f.Params) == 0 || !f.Params[0].Mut) {
 		// Handlers can be called with the context that they do not declare.
 		f = &Fn{Params: append([]Param{{Name: "ctx", Mut: true}}, f.Params...), Variadic: f.Variadic, Ret: f.Ret}
 	}

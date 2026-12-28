@@ -78,6 +78,9 @@ func special(w *sema.World, o *sema.Object, name string) bool {
 			return true
 		}
 		sig := w.Signature(o)
+		if name == "html" && len(sig.Params) == 1 && sema.GivesPage(sig.Ret) {
+			return true // $veb.html() calls it
+		}
 		if len(sig.Params) > 0 {
 			return false
 		}
