@@ -611,7 +611,10 @@ func branchTruth(x *syntax.If, i int, t project.Target) project.Truth {
 func ofTypes(cond string) bool {
 	for part := range strings.FieldsFuncSeq(cond, func(r rune) bool { return r == '&' || r == '|' }) {
 		asks := func(word string) bool { return strings.Contains(part, word) }
-		if strings.ContainsAny(part, "?@(") || !asks(".") && !asks(" is ") && !asks(" !is ") && !asks(" in ") && !asks(" !in ") {
+		if asks(" is ") || asks(" !is ") || asks(" in ") || asks(" !in ") { // `T is ?int` has no flag
+			continue
+		}
+		if strings.ContainsAny(part, "?@(") || !asks(".") {
 			return false
 		}
 	}
