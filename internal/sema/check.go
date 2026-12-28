@@ -3,7 +3,6 @@ package sema
 import (
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/MARCROCK22/vlupus/internal/project"
@@ -24,6 +23,7 @@ type Diag struct {
 	Severity Severity
 	Code     string
 	Msg      string
+	soft     bool // it only counts when the file has no syntax errors
 }
 
 // Use is an occurrence of a name that was resolved.
@@ -57,25 +57,6 @@ type typed struct {
 	t Type
 }
 
-// Info is everything known about a checked file.
-type Info struct {
-	World  *World
-	Pkg    *Package
-	Unit   *Unit
-	Uses   []Use // by position
-	Scopes []*Scope
-	Diags  []Diag
-	Gaps   []Gap
-	types  []typed
-	calls  []CallInfo
-	tpars  []tparamRange
-}
-
-type tparamRange struct {
-	span  syntax.Span
-	names []string
-}
-
 // Gap is what a match does not cover, as its branches would name it.
 type Gap struct {
 	Match   *syntax.Match
@@ -89,27 +70,6 @@ type CallInfo struct {
 	Obj  *Object
 	Name string
 	Fn   *Fn
-}
-
-// UseAt returns the use of the name at off.
-func (in *Info) UseAt(off int) *Use {
-	i := sort.Search(len(in.Uses), func(i int) bool { return in.Uses[i].Span.End() >= off })
-	for ; i < len(in.Uses) && in.Uses[i].Span.Pos() <= off; i++ {
-		if in.Uses[i].Span.Contains(off) {
-			return &in.Uses[i]
-		}
-	}
-	return nil
-}
-
-// TypeOf returns the type of an expression of the file.
-func (in *Info) TypeOf(x syntax.Expr) Type {
-	for _, e := range slices.Backward(in.types) {
-		if e.x == x {
-			return e.t
-		}
-	}
-	return nil
 }
 
 // AsType returns the type that t names when it stands for a type, not a value.
@@ -128,33 +88,6 @@ func AsModule(t Type) (string, bool) {
 		return "", false
 	}
 	return m.Key, true
-}
-
-// CallAt returns the innermost call whose arguments contain off.
-func (in *Info) CallAt(off int) *CallInfo {
-	var best *CallInfo
-	for i := range in.calls {
-		c := &in.calls[i]
-		end := c.Call.End()
-		if c.Call.RParen >= 0 {
-			end = int(c.Call.RParen)
-		}
-		if int(c.Call.LParen) < off && off <= end && (best == nil || c.Call.LParen > best.Call.LParen) {
-			best = c
-		}
-	}
-	return best
-}
-
-// ScopeAt returns the innermost scope at off.
-func (in *Info) ScopeAt(off int) *Scope {
-	var best *Scope
-	for _, s := range in.Scopes {
-		if s.Span.Contains(off) && (best == nil || s.Span.P >= best.Span.P && s.Span.E <= best.Span.E) {
-			best = s
-		}
-	}
-	return best
 }
 
 // Visible calls f for the locals that can be used at off, innermost first.
@@ -192,7 +125,7 @@ type fnInfo struct {
 
 type checker struct {
 	*env
-	info  *Info // nil when only the type of an expression is wanted
+	info  *part // nil when only the type of an expression is wanted
 	scope *Scope
 	fn    *fnInfo
 	mute  int // above zero, problems are not reported
@@ -200,11 +133,8 @@ type checker struct {
 	// typeArgs is the index whose left side is being typed: x.name[T] may be a
 	// generic method.
 	typeArgs *syntax.Index
-	callee   syntax.Expr // what the call being typed calls
-
-	usedImports map[*syntax.ImportDecl]bool
-	// bad holds the places with syntax errors. Code around them is not judged.
-	bad []syntax.Error
+	callee   syntax.Expr          // what the call being typed calls
+	imports  []*syntax.ImportDecl // the ones that have been used
 	// diverged is set by a call to a function that never returns.
 	diverged  bool
 	recv      Type          // what the last selector was applied to
@@ -228,7 +158,20 @@ func (c *checker) report(n syntax.Node, sev Severity, code, msg string) {
 	if c.mute > 0 || c.info == nil {
 		return
 	}
-	c.info.Diags = append(c.info.Diags, Diag{syntax.Span{P: int32(n.Pos()), E: int32(n.End())}, sev, code, msg})
+	c.info.diags = append(c.info.diags, Diag{Span: syntax.Span{P: int32(n.Pos()), E: int32(n.End())}, Severity: sev, Code: code, Msg: msg})
+}
+
+// soft marks what f reports as something that may just follow from a syntax error
+// anywhere in the file.
+func (c *checker) soft(f func()) {
+	if c.mute > 0 || c.info == nil {
+		return
+	}
+	from := len(c.info.diags)
+	f()
+	for i := range c.info.diags[from:] {
+		c.info.diags[from+i].soft = true
+	}
 }
 
 func (c *checker) errorf(n syntax.Node, code, msg string) { c.report(n, Error, code, msg) }
@@ -238,7 +181,7 @@ func (c *checker) use(id *syntax.Ident, o *Object) { c.useAs(id, o, nil) }
 func (c *checker) useAs(id *syntax.Ident, o *Object, t Type) {
 	o.markUsed()
 	if c.info != nil {
-		c.info.Uses = append(c.info.Uses, Use{Span: id.Span, Obj: o, Type: t})
+		c.info.uses = append(c.info.uses, Use{Span: id.Span, Obj: o, Type: t})
 	}
 }
 
@@ -251,45 +194,18 @@ func (o *Object) markUsed() {
 
 func (c *checker) def(id *syntax.Ident, o *Object, t Type) {
 	if c.info != nil && id != nil && id.Name != "" {
-		c.info.Uses = append(c.info.Uses, Use{Span: o.Span, Obj: o, Type: t, Def: true})
+		c.info.uses = append(c.info.uses, Use{Span: o.Span, Obj: o, Type: t, Def: true})
 	}
-}
-
-// Check analyzes one file of a package.
-func (w *World) Check(pkg *Package, u *Unit) *Info {
-	info := &Info{World: w, Pkg: pkg, Unit: u}
-	c := &checker{info: info, usedImports: map[*syntax.ImportDecl]bool{}, bad: u.File.Errors}
-	c.env = &env{w: w, pkg: pkg, unit: u, c: c}
-	c.scope = &Scope{Span: syntax.Span{P: 0, E: int32(len(u.File.Src))}}
-	info.Scopes = append(info.Scopes, c.scope)
-	if strings.HasSuffix(u.Path, ".js.v") || strings.HasSuffix(u.Path, ".wasm.v") {
-		c.mute++ // compiled with another set of modules
-	}
-	if m := u.File.Module; m != nil && hasAttr(m.Attrs, u.File.Src, "translated") {
-		c.mute++ // C code, which V checks by the rules of C
-	}
-	if !builtHere(u.File, w.Target) {
-		c.mute++
-	}
-	c.imports()
-	c.fn = &fnInfo{name: "main", ret: Void, main: true, body: u.File.Decls}
-	c.topLevel(u.File.Decls)
-	c.unused(c.scope)
-	c.twice()
-	c.unusedImports()
-	slices.SortStableFunc(info.Uses, func(a, b Use) int { return int(a.Span.P - b.Span.P) })
-	slices.SortStableFunc(info.Diags, func(a, b Diag) int { return int(a.Span.P - b.Span.P) })
-	return info
 }
 
 // builtHere evaluates the `// vtest build: linux && !arm64` that a test starts with.
 func builtHere(f *syntax.File, t project.Target) bool {
-	for _, cm := range f.Comments {
+	for _, cm := range f.Comments() {
 		if _, cond, ok := strings.Cut(f.Src[cm.Pos:cm.End], "vtest build:"); ok {
 			cond, _, _ = strings.Cut(cond, "//")
 			g := syntax.Parse("$if " + strings.TrimSpace(cond) + " {\n}\n")
 			if len(g.Decls) == 1 {
-				if d, ok := g.Decls[0].(*syntax.ComptimeIfDecl); ok && len(g.Errors) == 0 {
+				if d, ok := g.Decls[0].(*syntax.ComptimeIfDecl); ok && len(g.Errors()) == 0 {
 					return branchTruth(d.If, 0, t) != project.No
 				}
 			}
@@ -301,62 +217,40 @@ func builtHere(f *syntax.File, t project.Target) bool {
 	return true
 }
 
-func (c *checker) imports() {
-	for _, im := range c.unit.Imports {
-		key := c.w.Resolve(c.unit, im.Path)
-		path := syntax.Span{P: im.Decl.Path[0].P, E: im.Decl.Path[len(im.Decl.Path)-1].E}
-		last := im.Decl.Path[len(im.Decl.Path)-1]
-		if im.Decl.Alias != nil {
-			last = im.Decl.Alias
-		}
-		o := &Object{Kind: ModuleObj, Name: im.Name, Import: key, Unit: c.unit, Node: im.Decl, Span: last.Span}
-		c.def(last, o, nil)
-		if key == "" {
-			if len(c.bad) == 0 && c.w.Builtin.Key != "" && !c.w.Exists(c.unit, im.Path) {
-				c.report(path, Error, "import", "cannot find module `"+im.Path+"`")
-			}
-			continue
-		}
-		p := c.at(key)
-		if p == nil {
-			continue
-		}
-		for _, s := range im.Decl.Syms {
-			if o := p.Lookup(Plain(s.Name)); o != nil {
-				c.use(s, o)
-				c.checkPub(s, o)
-			} else if s.Name != "" && !c.elsewhere(p, Plain(s.Name)) {
-				c.errorf(s, "undefined", "module `"+im.Path+"` has no `"+s.Name+"`")
-			}
-		}
-	}
-}
-
-// twice reports what the file declares although it exists already.
-func (c *checker) twice() {
-	for _, d := range c.pkg.dups {
-		o, old := d[0], d[1]
-		if o.Unit != c.unit {
-			continue
-		}
-		c.guarded(o.Node, func() {
-			where := ""
-			if old.Unit != o.Unit {
-				where = " in " + filepath.Base(old.Unit.Path)
-			}
-			c.errorf(o.Span, "redefined", "`"+o.Name+"` is already declared"+where)
-		})
-	}
-}
-
-func (c *checker) unusedImports() {
-	if len(c.bad) > 0 {
+func (c *checker) importDecl(d *syntax.ImportDecl) {
+	i := slices.IndexFunc(c.unit.Imports, func(im Import) bool { return im.Decl == d })
+	if i < 0 {
 		return
 	}
-	for _, im := range c.unit.Imports {
-		if !c.usedImports[im.Decl] && im.Name != "_" {
-			path := syntax.Span{P: im.Decl.Path[0].P, E: im.Decl.Path[len(im.Decl.Path)-1].E}
-			c.report(path, Warning, "unused-import", "module `"+im.Path+"` is imported but never used")
+	im := &c.unit.Imports[i]
+	mute := c.mute
+	c.mute = c.info.in.mute // it counts in every branch of an $if
+	defer func() { c.mute = mute }()
+	key := c.w.Resolve(c.unit, im.Path)
+	last := d.Path[len(d.Path)-1]
+	if d.Alias != nil {
+		last = d.Alias
+	}
+	o := &Object{Kind: ModuleObj, Name: im.Name, Import: key, Unit: c.unit, Node: d, Span: last.Span}
+	c.def(last, o, nil)
+	if key == "" {
+		c.soft(func() {
+			if c.w.Builtin.Key != "" && !c.w.Exists(c.unit, im.Path) {
+				c.report(im.span(), Error, "import", "cannot find module `"+im.Path+"`")
+			}
+		})
+		return
+	}
+	p := c.at(key)
+	if p == nil {
+		return
+	}
+	for _, s := range d.Syms {
+		if o := p.Lookup(Plain(s.Name)); o != nil {
+			c.use(s, o)
+			c.checkPub(s, o)
+		} else if s.Name != "" && !c.elsewhere(p, Plain(s.Name)) {
+			c.errorf(s, "undefined", "module `"+im.Path+"` has no `"+s.Name+"`")
 		}
 	}
 }
@@ -364,7 +258,9 @@ func (c *checker) unusedImports() {
 func (c *checker) topLevel(stmts []syntax.Stmt) {
 	for _, s := range stmts {
 		switch d := s.(type) {
-		case *syntax.ModuleDecl, *syntax.ImportDecl, *syntax.HashStmt, *syntax.EmptyStmt, *syntax.BadStmt:
+		case *syntax.ModuleDecl, *syntax.HashStmt, *syntax.EmptyStmt, *syntax.BadStmt:
+		case *syntax.ImportDecl:
+			c.importDecl(d)
 		case *syntax.ComptimeIfDecl:
 			for i, b := range d.If.Branches {
 				live := branchTruth(d.If, i, c.w.Target) == project.Yes
@@ -464,13 +360,9 @@ func (c *checker) localType(k Kind, id *syntax.Ident, n syntax.Stmt) *Object {
 
 // guarded runs f without reporting when n contains a syntax error.
 func (c *checker) guarded(n syntax.Node, f func()) {
-	for _, e := range c.bad {
-		if int(e.Pos) <= n.End() && int(e.End) >= n.Pos() {
-			c.mute++
-			f()
-			c.mute--
-			return
-		}
+	if c.unit.File.Damaged(n) {
+		c.mute++
+		defer func() { c.mute-- }()
 	}
 	f()
 }
@@ -487,20 +379,6 @@ func (c *checker) withParams(span syntax.Span, names []string, f func()) {
 	}
 	f()
 	c.tparams = old
-}
-
-// TypeParamsAt lists the type parameters in scope at off.
-func (in *Info) TypeParamsAt(off int) (out []string) {
-	for _, r := range in.tpars {
-		if r.span.Contains(off) {
-			for _, n := range r.names {
-				if n != "" {
-					out = append(out, n)
-				}
-			}
-		}
-	}
-	return out
 }
 
 // defTop records the declaration of a top-level name.
@@ -619,7 +497,7 @@ func (c *checker) open(n syntax.Node) *Scope {
 	s := &Scope{Parent: c.scope, Span: syntax.Span{P: int32(n.Pos()), E: int32(n.End())}}
 	c.scope = s
 	if c.info != nil {
-		c.info.Scopes = append(c.info.Scopes, s)
+		c.info.scopes = append(c.info.scopes, s)
 	}
 	return s
 }
@@ -631,12 +509,9 @@ func (c *checker) close(s *Scope) {
 }
 
 func (c *checker) unused(s *Scope) {
-	if len(c.bad) > 0 {
-		return
-	}
 	for _, o := range s.Vars {
 		if o.Kind == VarObj && !o.used && !o.Magic && o.Name[0] != '_' {
-			c.report(o.Span, Warning, "unused-variable", "unused variable `"+o.Name+"`")
+			c.soft(func() { c.report(o.Span, Warning, "unused-variable", "unused variable `"+o.Name+"`") })
 		}
 	}
 }
@@ -808,8 +683,8 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 				o.Node = d.Receiver
 			}
 		}
-		if recvObj != nil {
-			c.def(d.Name, recvObj, nil)
+		if recvObj != nil && c.info != nil {
+			c.info.uses = append(c.info.uses, Use{Span: d.Name.Span, Obj: recvObj, Def: true})
 		}
 		ret := c.params(d.Params, d.Ret)
 		if d.Receiver != nil && givesPage(ret) {
@@ -871,7 +746,7 @@ func (c *checker) returnsLater(b *syntax.Block, ret Type) bool {
 		return false
 	}
 	if s, ok := b.Stmts[len(b.Stmts)-1].(*syntax.ExprStmt); ok {
-		if p, ok := s.X.(*syntax.Postfix); ok && p.Op != syntax.Inc && p.Op != syntax.Dec && c.info != nil && isVoid(c.info.TypeOf(p)) {
+		if p, ok := s.X.(*syntax.Postfix); ok && p.Op != syntax.Inc && p.Op != syntax.Dec && c.info != nil && isVoid(c.info.typeOf(p)) {
 			return true // only passes the error on
 		}
 	}
@@ -924,7 +799,14 @@ func (c *checker) fnObject(d *syntax.FnDecl) *Object {
 	default:
 		o = c.pkg.Function(name)
 	}
-	if o != nil && o.Unit == c.unit && o.Span == d.Name.Span {
+	unit, at := c.unit, d.Name.Span
+	if in := c.info.in; in.was != nil { // the package knows it as it was
+		if d != in.Unit.File.Decls[0] {
+			return nil
+		}
+		unit, at = in.base, in.was.Name.Span
+	}
+	if o != nil && o.Unit == unit && o.Span == at {
 		return o
 	}
 	return nil

@@ -35,7 +35,7 @@ pub fn one() string {
 `
 
 func messages(s *cache.Snapshot, path string) (out []string) {
-	for _, d := range s.Check(path).Diags {
+	for _, d := range s.Check(path).Diags() {
 		out = append(out, d.Msg)
 	}
 	return out
@@ -52,7 +52,7 @@ func TestSnapshotsShare(t *testing.T) {
 	lib, builtin, own := w.Package(at("lib")), w.Builtin, w.Package(dir)
 	parsed := s.File(at("other.v")).Unit()
 
-	n := s.WithOpen(at("main.v"), s.File(at("main.v")).Src+"\nfn more() {\n\tlib.two()\n}\n", 2)
+	n := s.WithOpen(at("main.v"), s.File(at("main.v")).Text()+"\nfn more() {\n\tlib.two()\n}\n", 2)
 	w2 := n.World(n.Config.Target)
 	if w2.Package(at("lib")) != lib || w2.Builtin != builtin {
 		t.Error("an edit rebuilt packages it does not touch")
@@ -75,7 +75,7 @@ func TestSnapshotsShare(t *testing.T) {
 	}
 
 	// The same text again costs nothing.
-	same := n.WithOpen(at("main.v"), n.File(at("main.v")).Src, 3)
+	same := n.WithOpen(at("main.v"), n.File(at("main.v")).Text(), 3)
 	if same.File(at("main.v")).Unit() != n.File(at("main.v")).Unit() || same.World(same.Config.Target).Package(dir) != w2.Package(dir) {
 		t.Error("an edit without changes lost the analysis")
 	}
@@ -216,7 +216,7 @@ func TestStale(t *testing.T) {
 	at := func(name string) string { return filepath.Join(dir, filepath.FromSlash(name)) }
 	roots := []string{dir}
 	s := cache.New(vtest.Config())
-	s.Warm(roots, func() bool { return true })
+	s.Index(roots, func() bool { return true })
 	if stale, moved := s.Stale(roots), s.Moved(roots); len(stale)+len(moved) > 0 {
 		t.Fatalf("nothing changed, yet %q and %q", stale, moved)
 	}
@@ -246,17 +246,51 @@ func TestStale(t *testing.T) {
 	}
 }
 
-// TestUnfinished opens a file while the package it belongs to is being built.
+// TestUnfinished opens a file while the package it belongs to is being built, with
+// another text or with the one on the disk.
 func TestUnfinished(t *testing.T) {
 	dir := vtest.Write(t, project)
-	path := filepath.Join(dir, "other.v")
-	for range 50 {
+	main, other := filepath.Join(dir, "main.v"), filepath.Join(dir, "other.v")
+	saved, err := os.ReadFile(main)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 100 {
 		s := cache.New(vtest.Config())
 		go s.World(s.Config.Target).Package(dir)
-		s = s.WithOpen(filepath.Join(dir, "main.v"), "module main\n", 1)
-		if _, p, _ := s.PackageOf(path); p.Key != dir {
-			t.Fatalf("%s became a program of its own", path)
+		s = s.WithOpen(main, []string{"module main\n", string(saved)}[i%2], 1)
+		go s.Warm(main)
+		for _, path := range []string{main, other} {
+			if _, p, _ := s.PackageOf(path); p.Key != dir {
+				t.Fatalf("%s became a program of its own", path)
+			}
 		}
+	}
+}
+
+// TestOpen opens a file as it is on the disk, before and after something read it.
+func TestOpen(t *testing.T) {
+	dir := vtest.Write(t, project)
+	path := filepath.Join(dir, "main.v")
+	s := cache.New(vtest.Config())
+	src := s.File(path).Text()
+	for version := range int32(3) {
+		n := s.WithOpen(path, src, version)
+		f := n.File(path)
+		if !f.Open || f.Version != version || f.Text() != src {
+			t.Errorf("version %d is %+v", version, f)
+		}
+		_, p, u := n.PackageOf(path)
+		if version > 0 && p != s.World(s.Config.Target).Package(dir) {
+			t.Error("the package was built again for the same text")
+		}
+		if u != f.Unit() || !slices.Contains(p.Units, u) {
+			t.Error("the file has another tree than its package")
+		}
+		if got := messages(n, path); len(got) > 0 {
+			t.Errorf("reports %q", got)
+		}
+		s = n
 	}
 }
 
@@ -296,7 +330,7 @@ fn show(s shape.Shape) {}
 fn main() { show(maker.make()) }
 `)
 	s := cache.New(vtest.Config())
-	if in := s.Check(filepath.Join(dir, "main.v")); len(in.Diags) > 0 {
-		t.Errorf("got %v", in.Diags)
+	if in := s.Check(filepath.Join(dir, "main.v")); len(in.Diags()) > 0 {
+		t.Errorf("got %v", in.Diags())
 	}
 }

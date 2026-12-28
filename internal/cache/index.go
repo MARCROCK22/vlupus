@@ -134,33 +134,41 @@ func (t *tree) read(path string) *Outline {
 
 // imports returns what a file on the disk imports.
 func (t *tree) imports(path string) []string {
-	if o := t.known(path); o != nil {
-		return o.Imports
-	}
+	o, listed := t.row(path)
 	t.mu.Lock()
+	if o == nil {
+		o = t.loose[path]
+	}
 	before := t.before
 	t.mu.Unlock()
-	var o *Outline
+	if o != nil {
+		return o.Imports
+	}
+	if listed {
+		o = t.read(path)
+		for _, x := range t.listed() {
+			if i, ok := slices.BinarySearch(x.files.v.paths, path); ok {
+				x.files.v.outlines[i].CompareAndSwap(nil, o)
+			}
+		}
+		return o.Imports
+	}
 	if before != nil && !t.distrust[path] {
 		if o = before.known(path); o != nil && !o.current(path) {
 			o = nil
 		}
 	}
 	if o == nil {
-		o = readOutline(path)
-	}
-	for _, x := range t.listed() {
-		if i, ok := slices.BinarySearch(x.files.v.paths, path); ok && len(o.decls) > 0 {
-			x.files.v.outlines[i].CompareAndSwap(nil, o)
-			return o.Imports
-		}
+		o = readImports(path)
+	} else { // without what else the other has
+		o = &Outline{stamp: o.stamp, Imports: slices.Clone(o.Imports)}
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.loose == nil {
 		t.loose = map[string]*Outline{}
 	}
-	t.loose[path] = &Outline{stamp: o.stamp, Module: o.Module, Imports: slices.Clone(o.Imports)}
+	t.loose[path] = o
 	return o.Imports
 }
 
@@ -271,7 +279,7 @@ func skipped(path, root string) bool {
 const tooMany = 100
 
 // touched notes that some files may not be as they were read from the disk.
-func (s *Snapshot) touched(paths ...string) {
+func (s *state) touched(paths ...string) {
 	s.changed = maps.Clone(s.changed)
 	if s.changed == nil {
 		s.changed = map[string]bool{}
@@ -284,14 +292,14 @@ func (s *Snapshot) touched(paths ...string) {
 }
 
 // relist forgets which files are on the disk.
-func (s *Snapshot) relist() {
+func (s *state) relist() {
 	s.tree, s.links, s.changed = s.tree.next(s.changed), newLinks(), nil
 }
 
 // own returns the files that are not as they were read for the tables: the editor has them
 // open, or they changed.
-func (s *Snapshot) own() (paths []string) {
-	for _, f := range s.OpenFiles() {
+func (s *state) own() (paths []string) {
+	for _, f := range s.openFiles() {
 		paths = append(paths, f.Path)
 	}
 	for path := range s.changed {
@@ -333,7 +341,7 @@ func (s *Snapshot) Sources(roots []string) []string {
 }
 
 // Imports lists what a file imports, as it is written.
-func (s *Snapshot) Imports(path string) []string {
+func (s *state) Imports(path string) []string {
 	s.mu.Lock()
 	f := s.files[path]
 	s.mu.Unlock()
@@ -400,7 +408,7 @@ func (s *Snapshot) Naming(ctx context.Context, roots, more []string, names ...st
 	})
 	out := slices.Concat(found...)
 	for _, f := range apart {
-		if mentions(f.Src) {
+		if mentions(f.Text()) {
 			out = append(out, f.Path)
 		}
 	}
@@ -408,7 +416,7 @@ func (s *Snapshot) Naming(ctx context.Context, roots, more []string, names ...st
 		if _, listed := slices.BinarySearch(r.paths, path); listed || slices.ContainsFunc(apart, func(f *File) bool { return f.Path == path }) {
 			continue
 		}
-		if f := s.File(path); f != nil && mentions(f.Src) {
+		if f := s.File(path); f != nil && mentions(f.Text()) {
 			out = append(out, path)
 		}
 	}
@@ -452,6 +460,7 @@ type hit struct {
 	path string
 	o    *Outline
 	decl int
+	f    *File // nil if the outline is as the file is now
 }
 
 func byRank(a, b hit) int {
@@ -507,7 +516,7 @@ func (s *Snapshot) Find(ctx context.Context, roots []string, letters uint32, mos
 				}
 				name := o.name(j)
 				if n, ok := rank(name); ok && !skip[i] {
-					list.add(hit{n, name, x.files.v.paths[i], o, j})
+					list.add(hit{n, name, x.files.v.paths[i], o, j, nil})
 				}
 			}
 		}
@@ -517,7 +526,7 @@ func (s *Snapshot) Find(ctx context.Context, roots []string, letters uint32, mos
 		o := f.Outline()
 		for j := range len(o.decls) - 1 {
 			if n, ok := rank(o.name(j)); ok {
-				all.add(hit{n, o.name(j), f.Path, o, j})
+				all.add(hit{n, o.name(j), f.Path, o, j, f})
 			}
 		}
 	}
@@ -530,6 +539,22 @@ func (s *Snapshot) Find(ctx context.Context, roots []string, letters uint32, mos
 	out := make([]Found, len(all.hits))
 	for i, h := range all.hits {
 		out[i] = Found{h.path, h.o.Module, h.o.decl(h.decl)}
+		if h.f != nil {
+			h.f.move(&out[i].Decl)
+		}
 	}
 	return out
+}
+
+// move puts a declaration of the outline where it is now.
+func (f *File) move(d *Decl) {
+	if f.base == nil {
+		return
+	}
+	was, is := f.base.Lines(), f.Lines()
+	at := func(line, col *uint32) {
+		*line, *col = is.Position(int(f.now(int32(was.Offset(*line, *col)))))
+	}
+	at(&d.Line, &d.Col)
+	at(&d.EndLine, &d.EndCol)
 }

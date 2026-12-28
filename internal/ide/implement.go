@@ -192,6 +192,7 @@ func ownerName(o *sema.Object) string {
 // Implementations returns the types that implement the interface at off, or the
 // interfaces that the type there implements. For a method it returns methods.
 func Implementations(ctx context.Context, s *cache.Snapshot, roots []string, path string, off int) []Location {
+	s = s.Exact()
 	v := open(s, path)
 	if v == nil {
 		return nil

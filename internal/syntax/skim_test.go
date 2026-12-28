@@ -12,22 +12,16 @@ import (
 	"testing"
 )
 
-// declared lists what a file declares, and where.
+// declared lists what a file declares, and where it begins.
 func declared(f *File) string {
 	var b strings.Builder
 	if f.Module != nil {
 		fmt.Fprintln(&b, "module", f.Module.Name.Name, f.Module.Span)
 	}
-	for _, im := range f.Imports {
-		fmt.Fprint(&b, "import ", im.Span)
-		for _, id := range im.Path {
-			fmt.Fprint(&b, " ", id.Name)
-		}
-		fmt.Fprintln(&b)
-	}
+	b.WriteString(imported(f.Imports))
 	name := func(what string, id *Ident, n Node) {
 		if id != nil && id.Name != "" {
-			fmt.Fprintln(&b, what, id.Name, id.Span, n.Pos(), n.End())
+			fmt.Fprintln(&b, what, id.Name, id.Span, n.Pos())
 		}
 	}
 	var list func(decls []Stmt)
@@ -67,21 +61,31 @@ func declared(f *File) string {
 	return b.String()
 }
 
-// skims reports whether Skim does without Parse.
-func skims(src string) bool {
-	l := &lexer{src: src}
-	if !l.skim() {
-		return false
+func imported(list []*ImportDecl) string {
+	var b strings.Builder
+	for _, im := range list {
+		fmt.Fprint(&b, "import ", im.Span)
+		for _, id := range im.Path {
+			fmt.Fprint(&b, " ", id.Name)
+		}
+		fmt.Fprintln(&b)
 	}
-	p := &parser{src: src, toks: l.toks}
-	p.file(&File{Src: src})
-	return len(p.errs) == 0
+	return b.String()
+}
+
+// skims reports whether Skim does without Heads.
+func skims(src string) bool {
+	l := newLexer(src, 0, 0)
+	l.skips = skipsAll
+	l.run(0, func() bool { return false })
+	f, sure := l.file()
+	return sure && len(f.errors) == 0
 }
 
 func TestSkim(t *testing.T) {
 	for _, tt := range []struct {
 		src  string
-		skip bool // the bodies can be skipped
+		skip bool // Heads is not needed
 	}{
 		{"#!/usr/bin/env v\nmodule main\nimport os\nfn main() {\n\tprintln('}')\n}\nfn b() {}\n", true},
 		{"pub fn (mut s []Foo) a[T](x fn (int) int) !(int, string) {\n\tif x { y() } // }\n\t/* } /* } */ */\n}\nconst a = 1\n", true},
@@ -94,18 +98,50 @@ func TestSkim(t *testing.T) {
 		{"fn a(b int,\n\tc int) !int {\n\t#include <x{.h>\n}\nfn d() struct { e int } {\n\treturn 1\n}\nfn f() {}\n", true},
 		{"@[attr: 'x{']\nfn (a A) + (b A) A {\n\treturn a\n}\n@[inline]\npub fn b() {}\n", true},
 		{"println('a')\nfor x in y {\n\tz()\n}\nfn a() {}\nif b { c() }\n", true},
-		{"fn a() {\n\tb(\n}\nfn c() {}\n", false},                 // a parenthesis is missing
-		{"fn a() {\n\tif b {\n}\n\nfn c() {}\n", false},           // a brace
-		{"fn a() {\n\tb('x)\n}\n\nfn c() {}\n", false},            // a quote
-		{"fn a() {\n\tb := foo['a, int]()\n}\nfn c() {\n", false}, // that is a lifetime
+		{"fn a() {\n\tb(\n}\nfn c() {}\n", false},       // a parenthesis is missing
+		{"fn a() {\n\tif b {\n}\n\nfn c() {}\n", false}, // a brace
+		{"fn a() {\n\tb('x)\n}\n\nfn c() {}\n", false},  // a quote
+		{"fn a() {\n\tb := foo['a, int]('}')\n}\nfn c() {\n}\n", true},
+		{"@[has_globals]\nmodule a\n\nimport b.c { D, e }\nimport f as g\nimport h {\n\ti\n}\n\n@[inline]\nfn j() {\n}\n", true},
+		{"import a\n[deprecated]\n@[b; c]\nfn d() {}\n", true},
+		{"import a\nfn b() {}\nimport c\n", true},
+		{"import a\n// import b\nfn important() {}\n", true},
+		{"import a {\nb }\nimport c", true},
+		{"#!/usr/bin/env v\nimport a // b\nprintln('import c')\n", true},
+		{"import a.\nfn b() {}\n", false},
 		{"fn a() {}\n}\nfn b() {}\n", false},
 		{"fn a() {", false},
 	} {
 		if got := skims(tt.src); got != tt.skip {
-			t.Errorf("skips the bodies: %v\n%s", got, tt.src)
+			t.Errorf("does without Heads: %v\n%s", got, tt.src)
 		}
 		if got, want := declared(Skim(tt.src)), declared(Parse(tt.src)); got != want {
 			t.Errorf("%s\n got %s\nwant %s", tt.src, got, want)
+		}
+		if got, want := imported(Imports(tt.src)), imported(Parse(tt.src).Imports); got != want {
+			t.Errorf("%s\n got %s\nwant %s", tt.src, got, want)
+		}
+	}
+}
+
+// Only what is surely the end of a body is taken for it, and most strings do not make it
+// unsure.
+func TestBodyEnd(t *testing.T) {
+	for _, tt := range []struct {
+		body string // the text after the brace
+		sure bool
+	}{
+		{"\tb(a, 'c, {d')\n}", true},
+		{"\tb := [c, 'd, {e', 'f, g]']\n}", true},
+		{"\tb['c, {d'] = &'e {'\n}", false}, // it only looks like a lifetime
+		{"\tb := c['d, int]('}')\n}", false},
+		{"\tb := fn ['d, int]('}')\n}", false},
+		{"\tb(&'d int, '}')\n}", false},
+		{"\tb(c]\n}", false},
+	} {
+		end, sure := bodyEnd("{"+tt.body, 1)
+		if sure != tt.sure || sure && end != len(tt.body) {
+			t.Errorf("%s: got %d, %v", tt.body, end, sure)
 		}
 	}
 }
@@ -129,7 +165,8 @@ func TestSkimSources(t *testing.T) {
 				}
 				src := string(b)
 				skipped := skims(src)
-				if got, want := declared(Skim(src)), declared(Parse(src)); got != want {
+				whole := Parse(src)
+				if got, want := declared(Skim(src))+imported(Imports(src)), declared(whole)+imported(whole.Imports); got != want {
 					t.Errorf("%s:\n got %.2000s\nwant %.2000s", path, got, want)
 				}
 				mu.Lock()
@@ -157,7 +194,8 @@ func TestSkimSources(t *testing.T) {
 						end := off + strings.IndexByte(src[off:]+"\n", '\n')
 						text = src[:off] + pieces[r.IntN(len(pieces))] + src[end:]
 					}
-					got, want := declared(Skim(text)), declared(Parse(text))
+					whole := Parse(text)
+					got, want := declared(Skim(text))+imported(Imports(text)), declared(whole)+imported(whole.Imports)
 					mu.Lock()
 					damaged++
 					if got != want {
@@ -178,5 +216,5 @@ func TestSkimSources(t *testing.T) {
 	})
 	close(work)
 	wg.Wait()
-	t.Logf("%d files, %d of them parsed whole; %d damaged, %d of them differ", files, parsed, damaged, differ)
+	t.Logf("%d files, %d of them in two ways; %d damaged, %d of them differ", files, parsed, damaged, differ)
 }

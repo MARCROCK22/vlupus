@@ -35,7 +35,7 @@ func foreign(s *cache.Snapshot, f *cache.File, d syntax.Stmt, name string) (out 
 			if !ok || len(lit.Parts) > 0 {
 				return
 			}
-			file = strings.Trim(lit.Span.Text(f.Src), `'"`)
+			file = strings.Trim(lit.Span.Text(f.Text()), `'"`)
 		} else if fn, ok := d.(*syntax.FnDecl); ok { // the one named after the function
 			file = fn.Name.Name + ".html"
 		}
@@ -120,13 +120,13 @@ func inTemplate(s *cache.Snapshot, path, name string, seen map[string]bool) []Lo
 	}
 	var out []Location
 	at := 0
-	for line := range strings.Lines(f.Src) {
+	for line := range strings.Lines(f.Text()) {
 		if i := strings.IndexAny(line, "@$"); i >= 0 {
 			out = append(out, words(f, syntax.Span{P: int32(at + i), E: int32(at + len(line))}, name)...)
 		}
 		at += len(line)
 	}
-	for _, m := range includes.FindAllStringSubmatch(f.Src, -1) {
+	for _, m := range includes.FindAllStringSubmatch(f.Text(), -1) {
 		file := m[1]
 		if filepath.Ext(file) == "" {
 			file += ".html"
@@ -139,7 +139,7 @@ func inTemplate(s *cache.Snapshot, path, name string, seen map[string]bool) []Lo
 // words finds a name in a stretch of a file.
 func words(f *cache.File, sp syntax.Span, name string) []Location {
 	var out []Location
-	text := sp.Text(f.Src)
+	text := sp.Text(f.Text())
 	for i := 0; i < len(text); {
 		j := strings.Index(text[i:], name)
 		if j < 0 {
@@ -158,7 +158,7 @@ func words(f *cache.File, sp syntax.Span, name string) []Location {
 // reach returns the stretches of a file where a local can be named.
 func reach(in *sema.Info, o *sema.Object) []syntax.Span {
 	var out []syntax.Span
-	for _, sc := range in.Scopes {
+	for _, sc := range in.Scopes() {
 		for _, x := range sc.Vars {
 			if x.Same(o) {
 				out = append(out, sc.Span)

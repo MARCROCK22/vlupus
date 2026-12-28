@@ -57,32 +57,35 @@ func withTwins(s *cache.Snapshot, o *sema.Object) []*sema.Object {
 }
 
 // uses finds every place that names one of objs, which share their name. With
-// doubts it also returns the places with that name whose meaning is not known.
+// doubts it also returns the places with that name whose meaning is not known, for which
+// nothing can be apart in s.
 func uses(ctx context.Context, s *cache.Snapshot, files []string, objs []*sema.Object, doubts bool) (refs []Reference, unsure []Location) {
 	o := objs[0]
-	check := s.Check
-	if len(files) > many && !doubts {
-		check = s.CheckOnce
-	}
 	found := make([][]Reference, len(files))
 	maybe := make([][]Location, len(files))
 	cache.Parallel(len(files), func(i int) {
 		if ctx.Err() != nil {
 			return
 		}
-		in := check(files[i])
-		if in == nil {
-			return
-		}
 		f := s.File(files[i])
 		last := syntax.Span{P: -1, E: -1}
-		for _, u := range in.Mentions(o.Name) {
-			if u.Span != last && slices.ContainsFunc(objs, u.Obj.Same) {
-				last = u.Span
-				found[i] = append(found[i], Reference{Location{f, u.Span}, u.Def})
+		s.Uses(files[i], o.Name, func(n *cache.Names) {
+			for j := range n.Uses {
+				u := &n.Uses[j]
+				if u.Obj == nil || u.Obj.Name != o.Name || !slices.ContainsFunc(objs, u.Obj.Same) {
+					continue
+				}
+				if at := (syntax.Span{P: u.Span.P + n.By, E: u.Span.E + n.By}); at != last {
+					last = at
+					found[i] = append(found[i], Reference{Location{f, at}, u.Def})
+				}
 			}
-		}
+		})
 		if !doubts {
+			return
+		}
+		in := s.Check(files[i])
+		if in == nil {
 			return
 		}
 		for _, d := range in.Unit.File.Decls {
@@ -133,17 +136,20 @@ type Reference struct {
 
 // References lists the places in the files under roots that name what is at off.
 func References(ctx context.Context, s *cache.Snapshot, roots []string, path string, off int) []Reference {
-	v := open(s, path)
+	v, at := look(s, path, off)
 	if v == nil {
 		return nil
 	}
-	u := v.in.UseAt(off)
+	u := v.in.UseAt(at)
 	if u == nil || u.Obj == nil || u.Obj.Magic {
 		return nil
 	}
 	files := candidates(ctx, s, roots, path, u.Obj, u.Obj.Name)
 	if len(files) > many {
 		s = s.Aside()
+		if u = open(s, path).in.UseAt(off); u == nil || u.Obj == nil {
+			return nil
+		}
 	}
 	refs, _ := uses(ctx, s, files, withTwins(s, u.Obj), false)
 	return refs
@@ -151,7 +157,7 @@ func References(ctx context.Context, s *cache.Snapshot, roots []string, path str
 
 // Highlight lists the places in the same file that name what is at off.
 func Highlight(s *cache.Snapshot, path string, off int) []Reference {
-	v := open(s, path)
+	v, off := look(s, path, off)
 	if v == nil {
 		return nil
 	}
@@ -159,15 +165,23 @@ func Highlight(s *cache.Snapshot, path string, off int) []Reference {
 	if u == nil || u.Obj == nil {
 		return nil
 	}
-	if u.Obj.Magic { // `it` and `err` have no declaration to compare
-		var refs []Reference
-		for _, x := range v.in.Uses {
-			if x.Obj == u.Obj {
-				refs = append(refs, Reference{Location{v.file, x.Span}, false})
+	o := u.Obj
+	var refs []Reference
+	last := syntax.Span{P: -1, E: -1}
+	s.Uses(path, o.Name, func(n *cache.Names) {
+		for i := range n.Uses {
+			// `it` and `err` have no declaration to compare.
+			if x := &n.Uses[i]; x.Obj != nil && x.Obj.Name == o.Name && (o.Magic && x.Obj == o || !o.Magic && o.Same(x.Obj)) {
+				if at := (syntax.Span{P: x.Span.P + n.By, E: x.Span.E + n.By}); at != last {
+					last = at
+					refs = append(refs, Reference{Location{v.file, at}, x.Def && !o.Magic})
+				}
 			}
 		}
-		return refs
+	})
+	// The branch of a $if that is not for this platform is not analyzed.
+	if l, ok := locate(s, o); ok && l.File == v.file && !slices.ContainsFunc(refs, func(r Reference) bool { return r.Location == l }) {
+		refs = append(refs, Reference{l, true})
 	}
-	refs, _ := uses(context.Background(), s, []string{path}, []*sema.Object{u.Obj}, false)
 	return refs
 }

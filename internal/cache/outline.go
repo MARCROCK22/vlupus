@@ -87,10 +87,16 @@ func (b *outliner) outline(src string, u *sema.Unit) *Outline {
 	b.decls = append(b.decls, declared{name: uint32(b.names.Len())})
 	b.src = ""
 	o := &Outline{Module: same(u.Module), names: b.names.String(), decls: slices.Clone(b.decls)}
-	for _, im := range u.Imports {
-		o.Imports = append(o.Imports, same(im.Path))
-	}
+	o.Imports = written(u.Imports)
 	return o
+}
+
+// written returns the paths of some imports.
+func written(list []sema.Import) (paths []string) {
+	for _, im := range list {
+		paths = append(paths, same(im.Path))
+	}
+	return paths
 }
 
 // same returns one string for all that are equal. The names of modules are repeated all
@@ -200,6 +206,19 @@ func readOutline(path string) *Outline {
 	o := b.outline(src, sema.NewUnit(path, syntax.Skim(src)))
 	o.stamp, o.words = st, b.words.of(src)
 	return o
+}
+
+// readImports is readOutline for a file of which only the imports matter.
+func readImports(path string) *Outline {
+	b := outliners.Get().(*outliner)
+	defer outliners.Put(b)
+	text, st, ok := load(path, b.buf)
+	b.buf = text
+	if !ok {
+		return &Outline{stamp: st}
+	}
+	src := unsafe.String(unsafe.SliceData(text), len(text))
+	return &Outline{stamp: st, Imports: written(sema.NewUnit(path, &syntax.File{Src: src, Imports: syntax.Imports(src)}).Imports)}
 }
 
 // stamp tells whether a file is still as it was when it was read.

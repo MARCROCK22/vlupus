@@ -1,10 +1,10 @@
 // Package server keeps the state of an editing session and answers the requests
 // of the editor.
 //
-// One goroutine reads messages. It applies notifications in order, which only
-// means making a new snapshot, and starts a goroutine per request with the
-// snapshot of that moment. Nothing it does depends on the size of the project, so
-// typing is never held up by an earlier request.
+// One goroutine at a time reads messages. It applies notifications in order, which
+// only means making a new snapshot, and answers requests from the snapshot of that
+// moment. Before doing anything slow it lets another goroutine read, so typing is never
+// held up by an earlier request.
 package server
 
 import (
@@ -29,7 +29,6 @@ import (
 	"github.com/MARCROCK22/vlupus/internal/project"
 	"github.com/MARCROCK22/vlupus/internal/sema"
 	"github.com/MARCROCK22/vlupus/internal/syntax"
-	"github.com/MARCROCK22/vlupus/internal/text"
 )
 
 // Options are the settings an editor can send as initializationOptions.
@@ -69,9 +68,12 @@ type Server struct {
 	versions bool
 
 	shutdown   bool
+	turn       turn
+	ended      chan error // gets why the session ended
 	kick       chan struct{}
 	idle       chan struct{} // holds a value when the diagnostics are done
 	formatting chan struct{} // holds a value while `v fmt` runs
+	prepared   sync.Once     // makes what completions offer
 	wg         sync.WaitGroup
 
 	published map[string]report // by path; owned by the diagnostics goroutine
@@ -79,17 +81,19 @@ type Server struct {
 
 // report is what the editor was told about a file.
 type report struct {
-	src   string
+	file  *cache.File
 	diags []sema.Diag
+	snap  *cache.Snapshot // that it was made from
 }
 
 // New returns a server that talks over conn.
 func New(conn *lsp.Conn, logger *log.Logger, version string, opts Options) *Server {
 	s := &Server{
 		conn: conn, log: logger, version: version, opts: opts, uris: map[string]string{}, paths: map[string]string{}, running: map[string]context.CancelFunc{},
-		kick: make(chan struct{}, 1), idle: make(chan struct{}, 1), formatting: make(chan struct{}, 1), published: map[string]report{},
+		ended: make(chan error, 1), kick: make(chan struct{}, 1), idle: make(chan struct{}, 1), formatting: make(chan struct{}, 1), published: map[string]report{},
 	}
 	s.calm.L = &s.mu
+	s.turn.next = s.serve
 	return s
 }
 
@@ -124,6 +128,13 @@ func (s *Server) Run() error {
 		case <-time.After(leaving):
 		}
 	}()
+	s.wg.Go(s.serve)
+	return <-s.ended
+}
+
+// serve reads messages and deals with them until the session ends or another goroutine
+// has the turn.
+func (s *Server) serve() {
 	for {
 		m, err := s.conn.Read()
 		if err != nil {
@@ -131,30 +142,36 @@ func (s *Server) Run() error {
 				s.reply(nil, nil, bad)
 				continue
 			}
-			if errors.Is(err, io.EOF) && s.shutdown {
-				return nil
-			}
 			if errors.Is(err, io.EOF) {
-				return ErrNoShutdown
+				err = s.leave()
 			}
-			return err
+			s.ended <- err
+			return
 		}
 		switch {
 		case m.Method == "exit":
-			if s.shutdown {
-				return nil
-			}
-			return ErrNoShutdown
+			s.ended <- s.leave()
+			return
 		case m.Method == "": // the answer to a request of ours
 			if m.Error != nil {
 				s.log.Printf("the editor refused %s: %s", m.ID, m.Error.Message)
 			}
 		case m.IsRequest():
-			s.request(m)
+			if !s.request(m) {
+				return
+			}
 		default:
 			s.guard(m.Method, func() { s.notification(m) })
 		}
 	}
+}
+
+// leave returns the result of Run when the editor goes away.
+func (s *Server) leave() error {
+	if s.shutdown {
+		return nil
+	}
+	return ErrNoShutdown
 }
 
 // guard keeps a bug in one request from ending the session.
@@ -175,35 +192,36 @@ func (s *Server) reply(id json.RawMessage, result any, err error) {
 	}
 }
 
-func (s *Server) request(m *lsp.Message) {
+// request answers a request, and reports whether the caller still has the turn to read.
+func (s *Server) request(m *lsp.Message) bool {
 	switch {
 	case m.Method == "initialize":
 		if s.ready {
 			s.reply(m.ID, nil, &lsp.Error{Code: lsp.InvalidRequest, Message: "initialize was sent twice"})
-			return
+			return true
 		}
 		var p lsp.InitializeParams
 		if err := json.Unmarshal(m.Params, &p); err != nil {
 			s.reply(m.ID, nil, &lsp.Error{Code: lsp.InvalidParams, Message: err.Error()})
-			return
+			return true
 		}
 		s.reply(m.ID, s.initialize(&p), nil)
-		return
+		return true
 	case !s.ready:
 		s.reply(m.ID, nil, &lsp.Error{Code: lsp.ServerNotInitialized, Message: "the server is not initialized"})
-		return
+		return true
 	case s.shutdown:
 		s.reply(m.ID, nil, &lsp.Error{Code: lsp.InvalidRequest, Message: "the server is shutting down"})
-		return
+		return true
 	case m.Method == "shutdown":
 		s.shutdown = true
 		s.reply(m.ID, nil, nil)
-		return
+		return true
 	}
 	h := handlers[m.Method]
 	if h == nil {
 		s.reply(m.ID, nil, &lsp.Error{Code: lsp.MethodNotFound, Message: "unknown method " + m.Method})
-		return
+		return true
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	id := string(m.ID)
@@ -212,23 +230,29 @@ func (s *Server) request(m *lsp.Message) {
 	s.busy++
 	c := &call{s: s, ctx: ctx, snap: s.snap, roots: s.roots}
 	s.mu.Unlock()
-	s.wg.Go(func() {
-		var result any
-		var err error
-		if !s.guard(m.Method, func() { result, err = h(c, m.Params) }) {
-			err = &lsp.Error{Code: lsp.InternalError, Message: "the server failed on " + m.Method}
-		}
-		if ctx.Err() != nil {
-			result, err = nil, &lsp.Error{Code: lsp.RequestCancelled, Message: "cancelled"}
-		}
-		cancel()
-		s.mu.Lock()
-		delete(s.running, id)
-		s.busy--
-		s.calm.Broadcast()
-		s.mu.Unlock()
-		s.reply(m.ID, result, err)
-	})
+	c.turn = s.begin()
+	if !quick[m.Method] {
+		c.slow()
+	}
+	var result any
+	var err error
+	if !s.guard(m.Method, func() { result, err = h(c, m.Params) }) {
+		err = &lsp.Error{Code: lsp.InternalError, Message: "the server failed on " + m.Method}
+	}
+	if ctx.Err() != nil {
+		result, err = nil, &lsp.Error{Code: lsp.RequestCancelled, Message: "cancelled"}
+	}
+	cancel()
+	s.mu.Lock()
+	delete(s.running, id)
+	s.busy--
+	s.calm.Broadcast()
+	s.mu.Unlock()
+	s.reply(m.ID, result, err) // it can block, if the editor does not read
+	if c.sent != nil {
+		c.sent()
+	}
+	return s.end(c.turn)
 }
 
 func (s *Server) initialize(p *lsp.InitializeParams) any {
@@ -309,16 +333,6 @@ func (s *Server) initialized() {
 			"registerOptions": m{"watchers": watchers},
 		}}})
 	}
-	// Finding what can be imported reads many directories. The first completion
-	// should not wait for it.
-	snap, roots := s.snap, s.roots
-	s.wg.Go(func() {
-		s.guard("listing modules", func() {
-			for _, dir := range roots {
-				snap.Modules(dir)
-			}
-		})
-	})
 	time.AfterFunc(time.Second, s.rest) // if no file is opened
 	cfg := s.snap.Config
 	s.log.Printf("vlupus %s, V in %q, modules in %q, folders %q", s.version, cfg.VRoot, cfg.VModules, s.roots)
@@ -467,20 +481,19 @@ func (s *Server) change(p *lsp.DidChangeParams) {
 		s.log.Printf("%s changed without being open", path)
 		return
 	}
-	src, lines := f.Src, f.Lines()
-	for i, c := range p.ContentChanges {
-		if c.Range == nil {
-			src = c.Text
-		} else {
-			if i > 0 {
-				lines = text.NewLines(src)
-			}
-			from := lines.Offset(c.Range.Start.Line, c.Range.Start.Character)
-			to := max(from, lines.Offset(c.Range.End.Line, c.Range.End.Character))
-			src = src[:from] + c.Text + src[to:]
+	for _, c := range p.ContentChanges {
+		from, to := 0, f.Len()
+		if c.Range != nil {
+			lines := f.Lines()
+			from = lines.Offset(c.Range.Start.Line, c.Range.Start.Character)
+			to = max(from, lines.Offset(c.Range.End.Line, c.Range.End.Character))
 		}
+		f = f.Edited(from, to, c.Text)
 	}
-	s.update(path, s.snap.WithOpen(path, src, p.TextDocument.Version))
+	if len(p.ContentChanges) == 0 { // only the version is new
+		f = f.Edited(0, 0, "")
+	}
+	s.update(path, s.snap.WithEdited(f, p.TextDocument.Version))
 }
 
 // diagnose publishes the problems of the open files whenever the state changes. It
@@ -528,13 +541,13 @@ func (s *Server) prepare(done <-chan struct{}) {
 		snap, roots := s.snap, s.roots
 		s.mu.Unlock()
 		s.guard("reading the project", func() {
-			snap.Warm(roots, func() bool {
+			snap.Index(roots, func() bool {
 				s.mu.Lock()
 				defer s.mu.Unlock()
-				for s.busy > 0 && s.snap == snap && !s.over {
+				for s.busy > 0 && snap.Shares(s.snap) && !s.over {
 					s.calm.Wait()
 				}
-				return s.snap == snap && !s.over
+				return snap.Shares(s.snap) && !s.over
 			})
 		})
 	}
@@ -566,17 +579,42 @@ func (s *Server) diagnoseOnce() {
 		if !current {
 			return
 		}
+		old, known := s.published[f.Path]
+		if known && f.Path != first && snap.Alike(old.snap, f.Path) {
+			old.snap = snap // the other one can go
+			s.published[f.Path] = old
+			continue
+		}
+		if !known {
+			s.wg.Go(func() { s.guard("loading what "+f.Path+" needs", func() { snap.Warm(f.Path) }) })
+		}
 		var diags []sema.Diag
 		if s.guard("diagnostics of "+f.Path, func() { diags = ide.Diagnostics(snap, f.Path) }) && library(snap.Config, roots, f.Path) {
 			diags = slices.DeleteFunc(diags, func(d sema.Diag) bool { return d.Code != "syntax" })
 		}
-		old, known := s.published[f.Path]
-		if known && f.Path != first && old.src == f.Src && slices.Equal(old.diags, diags) {
+		s.published[f.Path] = report{f, diags, snap}
+		if known && f.Path != first && (old.file == f || old.file.Text() == f.Text()) && slices.Equal(old.diags, diags) {
 			continue
 		}
-		s.published[f.Path] = report{f.Src, diags}
 		s.publish(f.Path, f, diags)
 	}
+	if len(open) == 0 {
+		return
+	}
+	// The first completions should not wait for this, and the first answers are more
+	// urgent.
+	s.prepared.Do(func() {
+		s.work(1)
+		s.wg.Go(func() {
+			defer s.work(-1)
+			s.guard("preparing completions", func() {
+				ide.Prepare(snap, open[0].Path, func(it *ide.Item) { piecesOf(it) })
+				for _, dir := range roots {
+					snap.Modules(dir)
+				}
+			})
+		})
+	})
 }
 
 // library reports whether a file belongs to V or an installed module that is only

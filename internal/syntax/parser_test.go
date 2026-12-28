@@ -11,7 +11,7 @@ import (
 func parseOK(t *testing.T, src string) *File {
 	t.Helper()
 	f := Parse(src)
-	for _, e := range f.Errors {
+	for _, e := range f.Errors() {
 		t.Errorf("unexpected error at %d (%q): %s", e.Pos, src[e.Pos:e.End], e.Msg)
 	}
 	return f
@@ -279,8 +279,8 @@ fn lock() {}
 
 func TestOldFieldAttributes(t *testing.T) {
 	f := Parse("module foo\n\nstruct A {\n\ta Foo [required]\n\tb []int = [1] @[json: c]\n\tc string [json: d; raw] // d\n\td int\n}\n")
-	if len(f.Errors) != 2 || f.Errors[0].Msg != "attributes are written `@[...]`" || f.Errors[1].Msg != f.Errors[0].Msg {
-		t.Errorf("errors %+v", f.Errors)
+	if len(f.Errors()) != 2 || f.Errors()[0].Msg != "attributes are written `@[...]`" || f.Errors()[1].Msg != f.Errors()[0].Msg {
+		t.Errorf("errors %+v", f.Errors())
 	}
 	if a := f.Decls[1].(*StructDecl); len(a.Fields) != 4 {
 		t.Errorf("%d fields", len(a.Fields))
@@ -371,11 +371,11 @@ func TestRecovery(t *testing.T) {
 			full = strings.Replace(full, "\t\tb()\n}", "\t\tb()\n}", 1)
 		}
 		f := Parse(full)
-		if len(f.Errors) == 0 {
+		if len(f.Errors()) == 0 {
 			t.Errorf("%s: no error reported", name)
 		}
-		if len(f.Errors) > 4 {
-			t.Errorf("%s: %d errors, want few: %v", name, len(f.Errors), f.Errors)
+		if len(f.Errors()) > 4 {
+			t.Errorf("%s: %d errors, want few: %v", name, len(f.Errors()), f.Errors())
 		}
 		after := body(f, "after")
 		if len(after) != 1 {
@@ -427,7 +427,7 @@ func TestDamagedCorpus(t *testing.T) {
 				if d := time.Since(start); d > 2*time.Second {
 					t.Fatalf("parsing %d bytes took %v", len(s), d)
 				}
-				for _, e := range f.Errors {
+				for _, e := range f.Errors() {
 					if e.Pos < 0 || e.End < e.Pos || int(e.End) > len(s) {
 						t.Fatalf("error span out of range: %+v of %d", e, len(s))
 					}

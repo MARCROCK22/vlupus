@@ -10,12 +10,12 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf16"
-	"unicode/utf8"
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
 	"github.com/MARCROCK22/vlupus/internal/ide"
 	"github.com/MARCROCK22/vlupus/internal/lsp"
 	"github.com/MARCROCK22/vlupus/internal/syntax"
+	"github.com/MARCROCK22/vlupus/internal/text"
 )
 
 // call is one request with the state it is answered from.
@@ -24,6 +24,19 @@ type call struct {
 	ctx   context.Context
 	snap  *cache.Snapshot
 	roots []string
+	turn  uint64
+	sent  func() // what to do when the answer has been sent, if anything
+}
+
+// slow lets another goroutine read the next messages. Whoever answers a request calls it
+// before anything that can take long.
+func (c *call) slow() { c.s.pass(c.turn) }
+
+// whole is for the requests about the whole project, which take long until it is indexed.
+func (c *call) whole() {
+	if !c.snap.Indexed(c.roots) {
+		c.slow()
+	}
 }
 
 type handler func(*call, json.RawMessage) (any, error)
@@ -49,10 +62,26 @@ var handlers = map[string]handler{
 	"textDocument/inlayHint":           handle(inlayHints),
 }
 
+// quick has the requests that call slow by themselves, when what they need is not known
+// yet. The others are taken for slow.
+var quick = map[string]bool{
+	"textDocument/hover":               true,
+	"textDocument/definition":          true,
+	"textDocument/typeDefinition":      true,
+	"textDocument/references":          true,
+	"textDocument/documentHighlight":   true,
+	"textDocument/signatureHelp":       true,
+	"textDocument/documentSymbol":      true,
+	"workspace/symbol":                 true,
+	"textDocument/semanticTokens/full": true,
+	"textDocument/completion":          true,
+	"completionItem/resolve":           true,
+}
+
 func handle[P any](f func(*call, *P) (any, error)) handler {
 	return func(c *call, raw json.RawMessage) (any, error) {
-		p := new(P)
-		if err := json.Unmarshal(raw, p); err != nil {
+		p, err := lsp.Decode[P](raw)
+		if err != nil {
 			return nil, &lsp.Error{Code: lsp.InvalidParams, Message: err.Error()}
 		}
 		return f(c, p)
@@ -88,6 +117,9 @@ func (c *call) at(p *lsp.TextDocumentPositionParams) (path string, off int, ok b
 	if f == nil {
 		return "", 0, false
 	}
+	if !c.snap.Checked(f.Path) {
+		c.slow()
+	}
 	return f.Path, f.Lines().Offset(p.Position.Line, p.Position.Character), true
 }
 
@@ -108,9 +140,15 @@ func hover(c *call, p *lsp.TextDocumentPositionParams) (any, error) {
 }
 
 func (c *call) locations(list []ide.Location) (any, error) {
-	out := []lsp.Location{}
-	for _, l := range list {
-		out = append(out, c.s.location(l))
+	out := make([]lsp.Location, len(list))
+	var file *cache.File
+	var uri string
+	var at text.Cursor
+	for i, l := range list { // those of a file come together, and in order
+		if l.File != file {
+			file, uri, at = l.File, c.s.uri(l.File.Path), l.File.Lines().Cursor()
+		}
+		out[i] = lsp.Location{URI: uri, Range: rangeAt(&at, l.Span)}
 	}
 	return out, nil
 }
@@ -140,6 +178,7 @@ func implementation(c *call, p *lsp.TextDocumentPositionParams) (any, error) {
 }
 
 func references(c *call, p *lsp.ReferenceParams) (any, error) {
+	c.whole()
 	path, off, ok := c.at(&p.TextDocumentPositionParams)
 	if !ok {
 		return nil, nil
@@ -159,62 +198,15 @@ func highlight(c *call, p *lsp.TextDocumentPositionParams) (any, error) {
 		return nil, nil
 	}
 	out := []lsp.DocumentHighlight{}
+	lines := c.snap.File(path).Lines().Cursor()
 	for _, r := range ide.Highlight(c.snap, path, off) {
 		kind := 2 // read
 		if r.Def {
 			kind = 3 // write
 		}
-		out = append(out, lsp.DocumentHighlight{Range: rangeOf(r.File, r.Span), Kind: kind})
+		out = append(out, lsp.DocumentHighlight{Range: rangeAt(&lines, r.Span), Kind: kind})
 	}
 	return out, nil
-}
-
-func complete(c *call, p *lsp.TextDocumentPositionParams) (any, error) {
-	path, off, ok := c.at(p)
-	if !ok {
-		return nil, nil
-	}
-	list := ide.Complete(c.snap, path, off)
-	if list == nil {
-		return nil, nil
-	}
-	c.s.mu.Lock()
-	c.s.lists++
-	id := c.s.lists
-	c.s.last = list
-	c.s.mu.Unlock()
-	f := c.snap.File(path)
-	out := &lsp.CompletionList{IsIncomplete: list.Partial, Items: make([]lsp.CompletionItem, len(list.Items))}
-	replace := rangeOf(f, list.Replace)
-	for i := range list.Items {
-		it := &list.Items[i]
-		item := lsp.CompletionItem{
-			Label: it.Label, Kind: int(it.Kind), Detail: it.Detail, SortText: list.SortText(i), Data: &lsp.ItemData{List: id, Item: i},
-			TextEdit: &lsp.TextEdit{Range: replace, NewText: it.Label},
-		}
-		if c.s.snippet && it.Snippet != "" {
-			item.TextEdit.NewText, item.InsertTextFormat = it.Snippet, 2
-		} else if it.Insert != "" {
-			item.TextEdit.NewText = it.Insert
-		}
-		for _, e := range it.Edits {
-			item.AdditionalTextEdits = append(item.AdditionalTextEdits, lsp.TextEdit{Range: rangeOf(f, e.Span), NewText: e.New})
-		}
-		out.Items[i] = item
-	}
-	return out, nil
-}
-
-func resolve(c *call, p *lsp.CompletionItem) (any, error) {
-	c.s.mu.Lock()
-	id, list := c.s.lists, c.s.last
-	c.s.mu.Unlock()
-	if p.Data != nil && list != nil && p.Data.List == id && p.Data.Item >= 0 && p.Data.Item < len(list.Items) {
-		if doc := list.Items[p.Data.Item].Doc(); doc != "" {
-			p.Documentation = &lsp.MarkupContent{Kind: "markdown", Value: doc}
-		}
-	}
-	return p, nil
 }
 
 func signature(c *call, p *lsp.TextDocumentPositionParams) (any, error) {
@@ -237,80 +229,30 @@ func signature(c *call, p *lsp.TextDocumentPositionParams) (any, error) {
 	return &lsp.SignatureHelp{Signatures: []lsp.SignatureInformation{info}, ActiveParameter: sig.Active}, nil
 }
 
-func documentSymbols(c *call, p *lsp.DocumentParams) (any, error) {
-	f := c.file(p.TextDocument.URI)
-	if f == nil {
-		return nil, nil
-	}
-	var convert func([]ide.Symbol) []lsp.DocumentSymbol
-	convert = func(list []ide.Symbol) []lsp.DocumentSymbol {
-		out := make([]lsp.DocumentSymbol, 0, len(list))
-		for _, s := range list {
-			out = append(out, lsp.DocumentSymbol{
-				Name: s.Name, Detail: s.Detail, Kind: int(s.Kind), Range: rangeOf(f, s.Span.Union(s.NameSpan)),
-				SelectionRange: rangeOf(f, s.NameSpan), Children: convert(s.Children),
-			})
-		}
-		return out
-	}
-	symbols := ide.Symbols(f)
-	if c.s.nested {
-		return convert(symbols), nil
-	}
-	flat := []lsp.SymbolInformation{}
-	var add func([]ide.Symbol, string)
-	add = func(list []ide.Symbol, in string) {
-		for _, s := range list {
-			at := lsp.Location{URI: p.TextDocument.URI, Range: rangeOf(f, s.Span.Union(s.NameSpan))}
-			flat = append(flat, lsp.SymbolInformation{Name: s.Name, Kind: int(s.Kind), Location: at, ContainerName: in})
-			add(s.Children, s.Name)
-		}
-	}
-	add(symbols, "")
-	return flat, nil
-}
-
 func workspaceSymbols(c *call, p *lsp.WorkspaceSymbolParams) (any, error) {
+	c.whole()
 	return symbolList(ide.WorkspaceSymbols(c.ctx, c.snap, c.roots, p.Query), c.s.uri), nil
 }
 
 // symbolList writes a list of lsp.SymbolInformation. encoding/json would take longer than
 // finding them.
 func symbolList(list []cache.Found, uri func(path string) string) json.RawMessage {
-	b := make([]byte, 0, 2+len(list)*256)
-	number := func(name string, n uint32) {
-		b = strconv.AppendUint(append(b, name...), uint64(n), 10)
-	}
-	b = append(b, '[')
+	b := append(make([]byte, 0, 2+len(list)*256), '[')
 	for i, f := range list {
 		if i > 0 {
 			b = append(b, ',')
 		}
-		b = quoted(append(b, `{"name":`...), f.Name)
-		number(`,"kind":`, uint32(ide.KindOf(f)))
-		b = quoted(append(b, `,"location":{"uri":`...), uri(f.Path))
-		number(`,"range":{"start":{"line":`, f.Line)
-		number(`,"character":`, f.Col)
-		number(`},"end":{"line":`, f.EndLine)
-		number(`,"character":`, f.EndCol)
-		b = append(b, `}}}`...)
+		b = lsp.AppendString(append(b, `{"name":`...), f.Name)
+		b = strconv.AppendInt(append(b, `,"kind":`...), int64(ide.KindOf(f)), 10)
+		b = lsp.AppendString(append(b, `,"location":{"uri":`...), uri(f.Path))
+		b = lsp.AppendRange(append(b, `,"range":`...), lsp.Range{Start: lsp.Position{Line: f.Line, Character: f.Col}, End: lsp.Position{Line: f.EndLine, Character: f.EndCol}})
+		b = append(b, '}')
 		if f.Module != "" {
-			b = quoted(append(b, `,"containerName":`...), f.Module)
+			b = lsp.AppendString(append(b, `,"containerName":`...), f.Module)
 		}
 		b = append(b, '}')
 	}
 	return append(b, ']')
-}
-
-// quoted appends a string as JSON.
-func quoted(b []byte, s string) []byte {
-	for i := range len(s) {
-		if c := s[i]; c < ' ' || c >= utf8.RuneSelf || c == '"' || c == '\\' {
-			text, _ := json.Marshal(s)
-			return append(b, text...)
-		}
-	}
-	return append(append(append(b, '"'), s...), '"')
 }
 
 func prepareRename(c *call, p *lsp.TextDocumentPositionParams) (any, error) {
@@ -460,28 +402,6 @@ func folding(c *call, p *lsp.DocumentParams) (any, error) {
 		}
 	}
 	return out, nil
-}
-
-func semanticTokens(c *call, p *lsp.DocumentParams) (any, error) {
-	f := c.file(p.TextDocument.URI)
-	if f == nil {
-		return nil, nil
-	}
-	tokens := ide.Tokens(c.snap, f.Path)
-	data := make([]uint32, 0, 5*len(tokens))
-	var line, col uint32
-	for _, t := range tokens {
-		r := rangeOf(f, t.Span)
-		if r.End.Line != r.Start.Line {
-			continue
-		}
-		if r.Start.Line != line {
-			col = 0
-		}
-		data = append(data, r.Start.Line-line, r.Start.Character-col, r.End.Character-r.Start.Character, uint32(t.Type), uint32(t.Mods))
-		line, col = r.Start.Line, r.Start.Character
-	}
-	return &lsp.SemanticTokens{Data: data}, nil
 }
 
 func inlayHints(c *call, p *lsp.InlayHintParams) (any, error) {

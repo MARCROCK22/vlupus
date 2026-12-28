@@ -30,17 +30,17 @@ type module struct {
 
 func newLinks() *links { return &links{ids: map[string]int32{}, leads: map[string][]int32{}} }
 
-// walk is a use of the links by a snapshot, which has their lock.
+// walk is a use of the links by a state, which has their lock.
 type walk struct {
 	*links
-	s     *Snapshot
-	aside *Snapshot
+	s     *state
+	aside *state
 	fresh map[string][]int32 // where the files lead that are not as on the disk
 	other map[int32][]int32  // and the modules that have some of them, if it is not the same
 }
 
 // uses lists the directories of the modules that a file leads to.
-func (l *links) uses(s *Snapshot, path string, imports []string) (dirs []string) {
+func (l *links) uses(s *state, path string, imports []string) (dirs []string) {
 	if filepath.Ext(path) == ".vsh" {
 		imports = append(slices.Clone(imports), "os") // scripts have it by themselves
 	} else {
@@ -103,10 +103,10 @@ func (w *walk) lead(files []string) {
 	}
 }
 
-// outside returns the snapshot for work whose details are not worth keeping in the other.
-func (w *walk) outside() *Snapshot {
+// outside returns the state for work whose details are not worth keeping in the other.
+func (w *walk) outside() *state {
 	if w.aside == nil {
-		w.aside = w.s.Aside()
+		w.aside = w.s.aside()
 	}
 	return w.aside
 }
@@ -136,7 +136,7 @@ func with(list []int32, more ...int32) []int32 {
 }
 
 // library lists the files of a module that those who import it get.
-func (s *Snapshot) library(dir string) (files []string) {
+func (s *state) library(dir string) (files []string) {
 	_, dirs := s.Spread(dir)
 	for _, d := range dirs {
 		for _, name := range s.List(d) {
@@ -149,7 +149,7 @@ func (s *Snapshot) library(dir string) (files []string) {
 }
 
 // walk starts one with some files. Its lock has to be opened when it is over.
-func (s *Snapshot) walk(files []string) *walk {
+func (s *state) walk(files []string) *walk {
 	w := &walk{links: s.links, s: s, fresh: map[string][]int32{}, other: map[int32][]int32{}}
 	w.mu.Lock()
 	w.add(files)
@@ -264,7 +264,7 @@ func (w *walk) among(files []string, modules []bool, and func(f string) bool) (o
 
 // Users keeps the files that lead to the module in a directory. The others are of programs
 // without it.
-func (s *Snapshot) Users(files []string, dir string) (out []string) {
+func (s *state) Users(files []string, dir string) (out []string) {
 	w := s.walk(files)
 	defer w.mu.Unlock()
 	id, ok := w.ids[dir]
@@ -282,7 +282,7 @@ func (s *Snapshot) Users(files []string, dir string) (out []string) {
 
 // Programs keeps the files of the programs that have the module in a directory: those that
 // lead to it, and all that these use.
-func (s *Snapshot) Programs(files []string, dir string) []string {
+func (s *state) Programs(files []string, dir string) []string {
 	w := s.walk(files)
 	defer w.mu.Unlock()
 	var all, start []int32
@@ -312,20 +312,29 @@ func (s *Snapshot) Programs(files []string, dir string) []string {
 }
 
 // Parts keeps the files that one of them leads to, itself included.
-func (s *Snapshot) Parts(files []string, path string) []string {
+func (s *state) Parts(files []string, path string) []string {
 	w := s.walk([]string{path})
 	defer w.mu.Unlock()
 	return w.among(files, w.used(w.from(path)), func(f string) bool { return f == path })
 }
 
-// Warm finds out beforehand what is needed to answer about the files below roots. It asks
+// Indexed reports whether Index has nothing to do for these roots.
+func (s *state) Indexed(roots []string) bool {
+	x := s.links.whole.Load()
+	return x != nil && slices.Equal(x.roots, roots) && slices.Contains(s.tree.listed(), x)
+}
+
+// Shares reports whether what Index does for one snapshot is of use to the other.
+func (s *state) Shares(o *Snapshot) bool { return s.tree == o.tree && s.links == o.links }
+
+// Index finds out beforehand what is needed to answer about the files below roots. It asks
 // now and then whether to go on, which may take a while to be answered.
-func (s *Snapshot) Warm(roots []string, goOn func() bool) {
+func (s *state) Index(roots []string, goOn func() bool) {
 	x := s.tree.table(roots)
 	if s.tree.whole(x, goOn) == nil || s.links.whole.Load() == x {
 		return
 	}
-	var aside *Snapshot
+	var aside *state
 	for files := range slices.Chunk(x.files.v.paths, 256) {
 		if !goOn() {
 			return

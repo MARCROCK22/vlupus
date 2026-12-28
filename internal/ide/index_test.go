@@ -23,7 +23,7 @@ import (
 func plainMentions(s *cache.Snapshot, files []string, names ...string) (out []string) {
 	for _, path := range files {
 		f := s.File(path)
-		if f != nil && slices.ContainsFunc(names, func(name string) bool { return cache.Mentions(f.Src, name) }) {
+		if f != nil && slices.ContainsFunc(names, func(name string) bool { return cache.Mentions(f.Text(), name) }) {
 			out = append(out, path)
 		}
 	}
@@ -207,7 +207,7 @@ func objectAt(s *cache.Snapshot, path, word string) *sema.Object {
 	if f == nil {
 		return nil
 	}
-	i, in := strings.Index(f.Src, word), s.Check(path)
+	i, in := strings.Index(f.Text(), word), s.Check(path)
 	if i < 0 || in == nil {
 		return nil
 	}
@@ -288,7 +288,7 @@ fn word1() {}
 	ctx := context.Background()
 	for range 2 {
 		for _, tt := range []struct{ name, want string }{
-			{"word1", "main.v"}, {"word", ""}, {"2word", ""}, {"type", "main.v"}, {"plus", "main.v"}, {"+", "main.v"}, {"one_two", "lib/lib.v"}, {"one", ""},
+			{"word1", "main.v"}, {"word", ""}, {"2word", "main.v"}, {"type", "main.v"}, {"plus", "main.v"}, {"+", "main.v"}, {"one_two", "lib/lib.v"}, {"one", ""},
 			{"pub", "lib/lib.v"}, {"module", "lib/lib.v main.v"}, {"ünï", "main.v"}, {"", ""},
 		} {
 			var want []string
@@ -302,7 +302,7 @@ fn word1() {}
 		if got, want := s.Naming(ctx, []string{at("lib")}, []string{at("main.v"), at("lib/lib.v"), at("none.v")}, "module"), []string{at("lib/lib.v"), at("main.v")}; !slices.Equal(got, want) {
 			t.Errorf("with other files: %q, want %q", got, want)
 		}
-		s.Warm([]string{dir}, func() bool { return true })
+		s.Index([]string{dir}, func() bool { return true })
 	}
 }
 
@@ -323,7 +323,7 @@ func TestSymbolsOfV(t *testing.T) {
 			t.Error(err)
 			return
 		}
-		found[i] = declarations(&cache.File{Path: files[i], Src: string(src)})
+		found[i] = declarations(cache.NewFile(files[i], string(src)))
 	})
 	all := slices.Concat(found...)
 	ctx := context.Background()
@@ -363,7 +363,7 @@ func TestGraphOfV(t *testing.T) {
 	roots := []string{root}
 	at := func(name string) string { return filepath.Join(root, filepath.FromSlash(name)) }
 	fresh, cold, warm := cache.New(project.Detect(root)), cache.New(project.Detect(root)), cache.New(project.Detect(root))
-	warm.Warm(roots, func() bool { return true })
+	warm.Index(roots, func() bool { return true })
 	ctx := context.Background()
 	for _, tt := range []struct{ path, word string }{
 		{"vlib/v/parser/parser.v", "parse_file("}, {"vlib/v/parser/parser.v", "Parser {"}, {"vlib/v/parser/parser.v", "tok "}, {"vlib/v/parser/expr.v", "check_expr("},

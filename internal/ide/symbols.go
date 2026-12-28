@@ -38,15 +38,30 @@ type Symbol struct {
 }
 
 // Symbols lists the declarations of a file.
-func Symbols(f *cache.File) []Symbol { return symbols(f.Src, f.Unit().File.Decls) }
+func Symbols(f *cache.File) []Symbol {
+	u, now := f.Base()
+	list := symbols(u.File.Src, u.File.Decls)
+	if now != nil {
+		move(list, now)
+	}
+	return list
+}
+
+func move(list []Symbol, now func(syntax.Span) syntax.Span) {
+	for i := range list {
+		s := &list[i]
+		s.Span, s.NameSpan = now(s.Span), now(s.NameSpan)
+		move(s.Children, now)
+	}
+}
 
 func symbols(src string, decls []syntax.Stmt) []Symbol {
-	var out []Symbol
+	out := make([]Symbol, 0, len(decls))
 	text := func(n syntax.Node) string {
 		if n == nil {
 			return ""
 		}
-		return strings.Join(strings.Fields(src[n.Pos():n.End()]), " ")
+		return oneLine(src[n.Pos():n.End()])
 	}
 	add := func(kind SymbolKind, id *syntax.Ident, n syntax.Node, name, detail string) *Symbol {
 		if id == nil || id.Name == "" {
@@ -56,6 +71,7 @@ func symbols(src string, decls []syntax.Stmt) []Symbol {
 		return &out[len(out)-1]
 	}
 	fields := func(s *Symbol, list []*syntax.Field) {
+		s.Children = make([]Symbol, 0, len(list))
 		for _, f := range list {
 			if f.Name != nil && f.Name.Name != "" && f.Type != nil {
 				s.Children = append(s.Children, Symbol{Name: f.Name.Name, Detail: text(f.Type), Kind: SymField, Span: f.Span, NameSpan: f.Name.Span})
@@ -78,7 +94,7 @@ func symbols(src string, decls []syntax.Stmt) []Symbol {
 			}
 			detail := ""
 			if from := d.Name.End(); from <= d.Sig.End() {
-				detail = "fn " + strings.Join(strings.Fields(src[from:d.Sig.End()]), " ")
+				detail = "fn " + oneLine(src[from:d.Sig.End()])
 			}
 			add(kind, d.Name, d, name, detail)
 		case *syntax.StructDecl:
@@ -122,6 +138,18 @@ func symbols(src string, decls []syntax.Stmt) []Symbol {
 	return out
 }
 
+// oneLine returns code with single spaces for all its white space, as most code has
+// already.
+func oneLine(code string) string {
+	for i := range len(code) {
+		c := code[i]
+		if c <= ' ' && (c != ' ' || i == 0 || i == len(code)-1 || code[i+1] == ' ') || c >= utf8.RuneSelf {
+			return strings.Join(strings.Fields(code), " ")
+		}
+	}
+	return code
+}
+
 func name(id *syntax.Ident) string {
 	if id == nil {
 		return ""
@@ -153,10 +181,9 @@ func WorkspaceSymbols(ctx context.Context, s *cache.Snapshot, roots []string, qu
 	if query == "" {
 		return s.Find(ctx, roots, 0, mostSymbols, func(string) (int, bool) { return 0, true })
 	}
-	q := asked{typed: query, lower: strings.ToLower(query)}
-	letters := cache.Letters(query)
-	if q.ascii = isASCII(query); !q.ascii {
-		letters = 0 // an upper-case letter may have a lower-case one of ASCII
+	q, letters := newQuery(query), cache.Letters(query)
+	if strings.IndexFunc(query, func(r rune) bool { return r >= utf8.RuneSelf }) >= 0 {
+		letters = 0 // its lower-case letters may be in ASCII
 	}
 	return s.Find(ctx, roots, letters, mostSymbols, func(name string) (int, bool) {
 		dot := strings.LastIndexByte(name, '.')
@@ -166,65 +193,6 @@ func WorkspaceSymbols(ctx context.Context, s *cache.Snapshot, roots []string, qu
 		}
 		return score, ok
 	})
-}
-
-// asked is what was typed to find some of many names.
-type asked struct {
-	typed, lower string
-	ascii        bool
-}
-
-// match is the function of the same name, without making a string for each name.
-func (q *asked) match(name string) (score int, ok bool) {
-	var space [64]byte
-	if !q.ascii || len(name) > len(space) || !isASCII(name) {
-		return match(q.typed, name)
-	}
-	if strings.HasPrefix(name, q.typed) {
-		return 0, true
-	}
-	n := space[:len(name)]
-	for i := range n {
-		n[i] = name[i]
-		if 'A' <= n[i] && n[i] <= 'Z' {
-			n[i] += 'a' - 'A'
-		}
-	}
-	t := q.lower
-	if strings.HasPrefix(string(n), t) {
-		return 1, true
-	}
-	in := false // a part of the name is the same
-	for at := 1; at+len(t) <= len(n); at++ {
-		if n[at] == t[0] && string(n[at:at+len(t)]) == t {
-			if n[at-1] == '_' {
-				return 2, true
-			}
-			in = true
-		}
-	}
-	if in && len(t) > 1 {
-		return 3, true
-	}
-	if t[0] != n[0] {
-		return 0, false
-	}
-	i := 0
-	for j := 0; j < len(n) && i < len(t); j++ {
-		if n[j] == t[i] {
-			i++
-		}
-	}
-	return 4, i == len(t)
-}
-
-func isASCII(s string) bool {
-	for i := range len(s) {
-		if s[i] >= utf8.RuneSelf {
-			return false
-		}
-	}
-	return true
 }
 
 // Fold is a stretch that can be hidden.
@@ -248,13 +216,13 @@ func Folds(f *cache.File) []Fold {
 	if n := len(file.Imports); n > 1 {
 		add(file.Imports[0].Pos(), file.Imports[n-1].End(), "imports")
 	}
-	for i := 0; i < len(file.Comments); {
+	for i := 0; i < len(file.Comments()); {
 		j := i
-		for j+1 < len(file.Comments) && strings.TrimSpace(f.Src[file.Comments[j].End:file.Comments[j+1].Pos]) == "" &&
-			strings.Count(f.Src[file.Comments[j].End:file.Comments[j+1].Pos], "\n") <= 1 {
+		for j+1 < len(file.Comments()) && strings.TrimSpace(f.Text()[file.Comments()[j].End:file.Comments()[j+1].Pos]) == "" &&
+			strings.Count(f.Text()[file.Comments()[j].End:file.Comments()[j+1].Pos], "\n") <= 1 {
 			j++
 		}
-		add(int(file.Comments[i].Pos), int(file.Comments[j].End), "comment")
+		add(int(file.Comments()[i].Pos), int(file.Comments()[j].End), "comment")
 		i = j + 1
 	}
 	for _, d := range file.Decls {
@@ -286,57 +254,78 @@ var (
 	TokenModifiers = []string{"declaration", "readonly", "defaultLibrary"}
 )
 
-// Tokens lists the names of a file that were resolved.
-func Tokens(s *cache.Snapshot, path string) []Token {
-	v := open(s, path)
-	if v == nil {
-		return nil
-	}
-	var out []Token
-	last := int32(-1)
-	for _, u := range v.in.Uses {
-		if u.Obj == nil || u.Span.P < last || u.Span.E <= u.Span.P {
-			continue
+// Tokens lists the names of a file by position, with what they stand for.
+func Tokens(s *cache.Snapshot, path string) (out []Token) {
+	TokensOf(s, path, func(n *cache.Names, tokens func() []Token) {
+		for _, t := range tokens() {
+			t.Span.P, t.Span.E = t.Span.P+n.By, t.Span.E+n.By
+			out = append(out, t)
 		}
-		t := Token{Span: u.Span}
-		switch u.Obj.Kind {
-		case sema.ModuleObj:
-			t.Type = 0
-		case sema.AliasObj, sema.SumObj:
-			t.Type = 1
-		case sema.StructObj:
-			t.Type = 2
-		case sema.EnumObj:
-			t.Type = 3
-		case sema.InterfaceObj:
-			t.Type = 4
-		case sema.EnumValueObj, sema.VariantObj:
-			t.Type = 5
-		case sema.FnObj:
-			t.Type = 6
-		case sema.MethodObj:
-			t.Type = 7
-		case sema.FieldObj:
-			t.Type = 8
-		case sema.ConstObj:
-			t.Type, t.Mods = 9, 2
-		case sema.ParamObj:
-			t.Type = 10
-		case sema.TypeParamObj:
-			t.Type = 11
-		default:
-			t.Type = 9
-		}
-		if u.Def {
-			t.Mods |= 1
-		}
-		if u.Obj.Pkg != nil && u.Obj.Pkg == v.in.World.Builtin {
-			t.Mods |= 4
-		}
-		last = u.Span.E
-		out = append(out, t)
-	}
+	})
 	return out
+}
+
+// TokensOf calls f with a function that lists the tokens of each declaration of a file.
+// They are where its names say.
+func TokensOf(s *cache.Snapshot, path string, f func(n *cache.Names, tokens func() []Token)) {
+	in, _ := s.Look(path, 0)
+	if in == nil {
+		return
+	}
+	s.Uses(path, "", func(n *cache.Names) {
+		f(n, func() []Token {
+			out := make([]Token, 0, len(n.Uses))
+			last := int32(-1)
+			for i := range n.Uses {
+				u := &n.Uses[i]
+				if u.Obj == nil || u.Span.P < last || u.Span.E <= u.Span.P {
+					continue
+				}
+				t := Token{Span: u.Span}
+				t.Type, t.Mods = looks(u.Obj)
+				if u.Def {
+					t.Mods |= 1
+				}
+				if u.Obj.Pkg != nil && u.Obj.Pkg == in.World.Builtin {
+					t.Mods |= 4
+				}
+				last = t.Span.E
+				out = append(out, t)
+			}
+			return out
+		})
+	})
+}
+
+// looks returns the color of what a name stands for.
+func looks(o *sema.Object) (kind, mods int) {
+	switch o.Kind {
+	case sema.ModuleObj:
+		return 0, 0
+	case sema.AliasObj, sema.SumObj:
+		return 1, 0
+	case sema.StructObj:
+		return 2, 0
+	case sema.EnumObj:
+		return 3, 0
+	case sema.InterfaceObj:
+		return 4, 0
+	case sema.EnumValueObj, sema.VariantObj:
+		return 5, 0
+	case sema.FnObj:
+		return 6, 0
+	case sema.MethodObj:
+		return 7, 0
+	case sema.FieldObj:
+		return 8, 0
+	case sema.ConstObj:
+		return 9, 2
+	case sema.ParamObj:
+		return 10, 0
+	case sema.TypeParamObj:
+		return 11, 0
+	}
+	return 9, 0
 }
 
 // Hint is a type shown next to a name that has none written.
@@ -352,7 +341,7 @@ func Hints(s *cache.Snapshot, path string, span syntax.Span) []Hint {
 		return nil
 	}
 	var out []Hint
-	for _, u := range v.in.Uses {
+	for u := range v.in.All() {
 		if !u.Def || u.Obj == nil || u.Obj.Kind != sema.VarObj || u.Type == nil || !span.Contains(u.Span.Pos()) {
 			continue
 		}
@@ -374,14 +363,11 @@ func Diagnostics(s *cache.Snapshot, path string) []sema.Diag {
 		return nil
 	}
 	var out []sema.Diag
-	for _, e := range f.Unit().File.Errors {
+	for _, e := range f.SyntaxErrors() {
 		out = append(out, sema.Diag{Span: syntax.Span{P: e.Pos, E: e.End}, Severity: sema.Error, Code: "syntax", Msg: e.Msg})
 	}
 	if s.Config.VRoot == "" || filepath.Ext(path) == ".vv" {
 		return out
 	}
-	if in := s.Check(path); in != nil {
-		out = append(out, in.Diags...)
-	}
-	return out
+	return append(out, s.Problems(path)...)
 }

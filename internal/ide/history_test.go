@@ -103,11 +103,11 @@ func history(t *testing.T, seed uint64) {
 		}
 		switch old := s; r.IntN(4) {
 		case 0:
-			go old.Warm([]string{dir}, func() bool { return true })
+			go old.Index([]string{dir}, func() bool { return true })
 		case 1:
 			var asked atomic.Int64
 			enough := int64(r.IntN(20)) // it is interrupted
-			old.Warm([]string{dir}, func() bool { return asked.Add(1) < enough })
+			old.Index([]string{dir}, func() bool { return asked.Add(1) < enough })
 		}
 		what := ""
 		switch k := r.IntN(10); {
@@ -181,7 +181,7 @@ func answers(s *cache.Snapshot, root, path string) string {
 		fmt.Fprintf(&b, "%v %s; ", d.Span, d.Msg)
 	}
 	for _, word := range []string{"part(", "helper(", "one(", "deep(", "Thing{"} {
-		if i := strings.Index(f.Src, word); i >= 0 {
+		if i := strings.Index(f.Text(), word); i >= 0 {
 			fmt.Fprintf(&b, "%s used at", word)
 			for _, ref := range ide.References(context.Background(), s, []string{root}, path, i) {
 				rel, _ := filepath.Rel(root, ref.File.Path)

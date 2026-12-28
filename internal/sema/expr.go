@@ -711,7 +711,7 @@ func (c *checker) index(x *syntax.Index) Type {
 }
 
 func (c *checker) lastUse(x syntax.Expr) *Use {
-	if c.info == nil || len(c.info.Uses) == 0 {
+	if c.info == nil {
 		// Without records the object is found again.
 		if id, ok := x.(*syntax.Ident); ok {
 			if o := c.lookup(Plain(id.Name)); o != nil {
@@ -720,9 +720,8 @@ func (c *checker) lastUse(x syntax.Expr) *Use {
 		}
 		return nil
 	}
-	u := &c.info.Uses[len(c.info.Uses)-1]
-	if u.Span.End() == x.End() {
-		return u
+	if n := len(c.info.uses); n > 0 && c.info.uses[n-1].Span.End() == x.End() {
+		return &c.info.uses[n-1]
 	}
 	return nil
 }
@@ -831,7 +830,7 @@ func (c *checker) isTypeExpr(x syntax.Expr) bool {
 	if c.info == nil {
 		return false
 	}
-	_, ok := c.info.TypeOf(x).(*typeValue)
+	_, ok := c.info.typeOf(x).(*typeValue)
 	return ok
 }
 

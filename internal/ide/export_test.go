@@ -4,5 +4,9 @@ package ide
 var (
 	Candidates = candidates
 	Related    = related
-	Match      = match
 )
+
+func Match(typed, name string) (score int, ok bool) {
+	q := newQuery(typed)
+	return q.match(name)
+}

@@ -14,52 +14,92 @@ type Module struct {
 	Dir  string
 }
 
+// Name returns what the module is called in the code that imports it.
+func (m Module) Name() string { return m.Path[strings.LastIndexByte(m.Path, '.')+1:] }
+
 // Modules lists the modules that a file in importerDir can import, those of its
 // own project first. It walks the disk, so its result is worth keeping.
 func (r *Resolver) Modules(importerDir string) []Module {
 	var out []Module
 	seen := map[string]bool{}
-	// installed is how many levels of a folder of installed modules may hold links.
-	var walk func(dir, path string, installed int)
-	walk = func(dir, path string, installed int) {
+	importable := map[string]bool{} // by directory: the code of V has two names for its modules
+	// spread tells that the v.mod that rules a directory has subdirs, which takes long to
+	// follow and is rare. installed is how many levels of a folder of installed modules
+	// may hold links.
+	var walk func(dir, path string, spread bool, installed int)
+	walk = func(dir, path string, spread bool, installed int) {
 		if path != "" {
-			if home, _ := Spread(r.FS, dir); home != dir { // a part of the module above
-				return
+			own := slices.Contains(r.FS.List(dir), "v.mod")
+			if own {
+				spread = r.spreads(dir)
 			}
-			if slices.Contains(r.FS.List(dir), "v.mod") {
+			if spread {
+				if home, _ := Spread(r.FS, dir); home != dir { // a part of the module above
+					return
+				}
+			}
+			if own {
 				m, _ := readManifest(r.FS, dir)
 				dir = m.sourceRoot(r.FS, dir)
+				spread = r.spreads(dir)
 			}
-			if !seen[path] && r.hasSources(dir) && !r.onlyPrograms(dir) {
-				seen[path] = true
-				out = append(out, Module{path, dir})
+			if !seen[path] {
+				ok, known := importable[dir]
+				if !known {
+					ok = r.importable(dir, spread)
+					importable[dir] = ok
+				}
+				if ok {
+					seen[path] = true
+					out = append(out, Module{path, dir})
+				}
 			}
 			path += "."
 		}
-		enter := func(name, dir string, installed int) {
+		enter := func(name, dir string, spread bool, installed int) {
 			if !SkipDir(name) && name != "tests" && name != "examples" && moduleName(name) {
-				walk(dir, path+name, installed)
+				walk(dir, path+name, spread, installed)
 			}
 		}
 		for _, name := range r.FS.Dirs(dir) {
-			enter(name, filepath.Join(dir, name), installed-1)
+			enter(name, filepath.Join(dir, name), spread, installed-1)
 		}
 		if installed > 0 {
 			for _, name := range links(dir) {
-				enter(name, Real(filepath.Join(dir, name)), 0)
+				to := Real(filepath.Join(dir, name))
+				enter(name, to, r.spreads(to), 0)
 			}
 		}
 	}
+	from := func(dir string, installed int) { walk(dir, "", r.spreads(dir), installed) }
 	if root := Root(r.FS, importerDir); root != "" {
-		walk(root, "", 0)
+		from(root, 0)
 	}
 	if r.VRoot != "" {
-		walk(filepath.Join(r.VRoot, "vlib"), "", 0)
+		from(filepath.Join(r.VRoot, "vlib"), 0)
 	}
 	for _, dir := range r.VModules {
-		walk(Real(dir), "", 2) // module and author.module
+		from(Real(dir), 2) // module and author.module
 	}
 	return out
+}
+
+// spreads reports whether the v.mod that rules a directory has subdirs.
+func (r *Resolver) spreads(dir string) bool {
+	root := Root(r.FS, dir)
+	if root == "" {
+		return false
+	}
+	m, _ := readManifest(r.FS, root)
+	return len(m.Subdirs) > 0
+}
+
+// importable reports whether a directory holds a module, and not only programs.
+func (r *Resolver) importable(dir string, spread bool) bool {
+	if spread || filepath.Base(dir) == "main" {
+		return r.hasSources(dir) && !r.onlyPrograms(dir)
+	}
+	return r.library(dir)
 }
 
 // links returns the names of the links to directories in a directory. `v link` makes

@@ -3,7 +3,7 @@
 package text
 
 import (
-	"sort"
+	"strings"
 	"unicode/utf8"
 )
 
@@ -12,34 +12,77 @@ type Lines struct {
 	src    string
 	starts []int32
 	ascii  bool
+
+	// With a base, these are its lines with others in some places, and nothing of the
+	// above is set.
+	base    *Lines
+	patches []patch
 }
 
 // NewLines indexes src.
 func NewLines(src string) *Lines {
-	l := &Lines{src: src, starts: make([]int32, 1, len(src)/32+1), ascii: true}
-	for i := 0; i < len(src); i++ {
-		if src[i] == '\n' {
-			l.starts = append(l.starts, int32(i+1))
-		} else if src[i] >= utf8.RuneSelf {
-			l.ascii = false
+	l := &Lines{src: src, starts: make([]int32, 1, strings.Count(src, "\n")+1), ascii: asciiLen(src) == len(src)}
+	for at := 0; ; {
+		i := strings.IndexByte(src[at:], '\n')
+		if i < 0 {
+			return l
+		}
+		at += i + 1
+		l.starts = append(l.starts, int32(at))
+	}
+}
+
+// asciiLen returns the length of an ASCII prefix of s, which is all of it when s is
+// ASCII and may be shorter than the longest one otherwise.
+func asciiLen(s string) int {
+	i := 0
+	for ; i+8 <= len(s); i += 8 {
+		b := s[i : i+8]
+		word := uint64(b[0]) | uint64(b[1])<<8 | uint64(b[2])<<16 | uint64(b[3])<<24 |
+			uint64(b[4])<<32 | uint64(b[5])<<40 | uint64(b[6])<<48 | uint64(b[7])<<56
+		if word&0x8080808080808080 != 0 {
+			return i
 		}
 	}
-	return l
+	for ; i < len(s) && s[i] < utf8.RuneSelf; i++ {
+	}
+	return i
 }
 
 // Position returns the zero-based line and UTF-16 column of a byte offset.
 func (l *Lines) Position(off int) (line, col uint32) {
+	if l.base != nil {
+		return l.patchedPosition(off)
+	}
 	off = max(0, min(off, len(l.src)))
-	i := sort.Search(len(l.starts), func(i int) bool { return int(l.starts[i]) > off }) - 1
+	i := l.search(0, len(l.starts), off)
 	start := int(l.starts[i])
 	if l.ascii {
 		return uint32(i), uint32(off - start)
 	}
-	n := 0
-	for _, r := range l.src[start:off] {
+	return uint32(i), uint32(units(l.src[start:off]))
+}
+
+// search returns the line of off, which is one of those from lo to hi-1.
+func (l *Lines) search(lo, hi, off int) int {
+	for hi-lo > 1 {
+		mid := int(uint(lo+hi) / 2)
+		if int(l.starts[mid]) <= off {
+			lo = mid
+		} else {
+			hi = mid
+		}
+	}
+	return lo
+}
+
+// units returns the length of s in UTF-16.
+func units(s string) int {
+	n := asciiLen(s)
+	for _, r := range s[n:] {
 		n += utf16Len(r)
 	}
-	return uint32(i), uint32(n)
+	return n
 }
 
 func utf16Len(r rune) int {
@@ -52,6 +95,9 @@ func utf16Len(r rune) int {
 // Offset returns the byte offset of a position. Positions past the end of a line
 // or of the file are moved back to it, as the protocol asks.
 func (l *Lines) Offset(line, col uint32) int {
+	if l.base != nil {
+		return l.patchedOffset(line, col)
+	}
 	if int(line) >= len(l.starts) {
 		return len(l.src)
 	}
@@ -65,12 +111,62 @@ func (l *Lines) Offset(line, col uint32) int {
 	if l.ascii {
 		return min(start+int(col), end)
 	}
-	n := 0
-	for i, r := range l.src[start:end] {
+	text := l.src[start:end]
+	n := asciiLen(text)
+	if int(col) <= n {
+		return start + int(col)
+	}
+	start += n
+	for i, r := range text[n:] {
 		if n >= int(col) {
 			return start + i
 		}
 		n += utf16Len(r)
 	}
 	return end
+}
+
+// Cursor is a faster Position for offsets that are near each other, such as those of
+// a list in order. It belongs to one goroutine.
+type Cursor struct {
+	l    *Lines
+	line int // of the last offset
+	// Where the last column was counted up to, and that column. Lines can be long.
+	off, col int
+}
+
+// Cursor returns a cursor at the beginning.
+func (l *Lines) Cursor() Cursor { return Cursor{l: l} }
+
+// Position returns the same as that of Lines.
+func (c *Cursor) Position(off int) (line, col uint32) {
+	l := c.l
+	if l.base != nil {
+		return l.patchedPosition(off)
+	}
+	off = max(0, min(off, len(l.src)))
+	if i := c.near(off); i != c.line || off < c.off {
+		c.line, c.off, c.col = i, int(l.starts[i]), 0
+	}
+	if l.ascii {
+		return uint32(c.line), uint32(off - int(l.starts[c.line]))
+	}
+	n := c.col + units(l.src[c.off:off])
+	if off == len(l.src) || utf8.RuneStart(l.src[off]) { // half a character counts by itself
+		c.off, c.col = off, n
+	}
+	return uint32(c.line), uint32(n)
+}
+
+// near finds the line of off in steps that double, from the last line.
+func (c *Cursor) near(off int) int {
+	starts := c.l.starts
+	lo, hi := c.line, c.line+1
+	for step := 1; hi < len(starts) && int(starts[hi]) <= off; step *= 2 {
+		lo, hi = hi, hi+step
+	}
+	for step := 1; int(starts[lo]) > off; step *= 2 { // the first line starts at 0
+		lo, hi = max(0, lo-step), lo
+	}
+	return c.l.search(lo, min(hi, len(starts)), off)
 }

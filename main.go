@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"os"
+	"runtime"
 	"runtime/debug"
 	"strings"
 
@@ -30,7 +31,22 @@ func version() string {
 	return "devel"
 }
 
+// firstCollection is the size in MB that the heap reaches before garbage is collected
+// for the first time.
+const firstCollection = 48
+
+// putOffCollection leaves the processors to the first answers. What a session reads when
+// it starts is there to stay, and Go would look for garbage in it at 4 MB, at 8, at 16...
+func putOffCollection() {
+	if os.Getenv("GOGC") != "" {
+		return
+	}
+	usual := debug.SetGCPercent(100 * firstCollection / 4)
+	runtime.SetFinalizer(new([64]byte), func(*[64]byte) { debug.SetGCPercent(usual) })
+}
+
 func main() {
+	putOffCollection()
 	vroot := flag.String("vroot", "", "the `folder` where V is installed; found by itself when omitted")
 	logFile := flag.String("log", "", "write a log to this `file`")
 	hints := flag.Bool("inlay-hints", false, "show the types of variables in the code, like the inlayHints option")
