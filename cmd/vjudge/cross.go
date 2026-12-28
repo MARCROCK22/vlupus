@@ -51,6 +51,7 @@ func cross(c *corpus, r *report) error {
 				x := &crosser{e: e, base: base, r: rand.New(rand.NewPCG(uint64(n+c.part*1000), 5))}
 				if err := x.session(parts[n]); err != nil {
 					e.cmd.Process.Kill()
+					r.skip("files of a session that broke", len(parts[n]))
 					continue
 				}
 				x.leave(n % 4)

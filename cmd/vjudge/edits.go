@@ -101,6 +101,7 @@ func typists(c *corpus, r *report, size func(src string) int, work func(*typist)
 				if err != nil { // another server goes on with the other files
 					e.cmd.Process.Kill()
 					e = nil
+					r.skip("files, or parts of long ones, after the server stopped", 1)
 					continue
 				}
 				e.close(t.uri)
