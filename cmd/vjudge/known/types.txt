@@ -68,3 +68,8 @@
 ^variable: (latency|throughput) for f64.*\tvlib/datatypes/lockfree/bench/	a method of the i64 that a Duration divided by a constant gives, and no i64 has it: V says f64 since the other number is one
 ^variable: value for Name.*\tvlib/v/tests/comptime/config_module_fields/generichelper/	the module is next to the program that uses this one: from here V does not find it either
 ^field: Name for i64, .*\tvlib/v/tests/(comptime/comptime_enum_values|enums/enum_wide_power_copy)_test\.v:	the value in a `$for x in Enum.values`: V says the i64 of its declaration, and its tests compare it with `.foo` and say that it is the value of the enum
+^function as a value: fn for fn, by an error in a use\t.*\.v:\d+:\d+\t(dup|setpgid|abs|clock_gettime|setvbuf|sysconf|__qsort|vsnprintf) fn 	a function of C that is declared in several files, each with another type
+^function as a value: fn for fn, by an error in a use\tvlib/v/errors/util\.v:.*\terror fn 	a function called error: V takes the one of builtin for the value `error`, also in the module that declares its own
+^function as a value: fn for fn, by an error in a use\tvlib/v/tests/fns/fn_test\.c\.v:.*\tmyfn4 fn 	`fn myfn4(string )` has a space after the type, and V takes it for the name of a parameter without a type
+^constant: u8 for int, by an error in a use\tvlib/(net/address_darwin|v/tests/testdata/c_constants/constants)\.c\.v:	a constant of C with a type: typeof says that it is a u8, in c_const_u8_test.c.v, and an error of V an int
+^function: fn for fn, by its uses\tvlib/v/tests/comptime/config_module_fields/generichelper/	the module is next to the program that uses this one: from here V does not find it either

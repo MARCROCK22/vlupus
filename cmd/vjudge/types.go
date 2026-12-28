@@ -74,7 +74,7 @@ func init() {
 // targetOf returns the platform that the flags of V ask for, with the first name that
 // they define, which is all that vlupus can be told.
 func targetOf(flags string, t project.Target) project.Target {
-	list := strings.Fields(flags)
+	list := strings.Fields(strings.NewReplacer("-ownership", "-d ownership", "-autofree", "-d autofree").Replace(flags))
 	for i := 1; i < len(list); i++ {
 		switch flag, v := list[i-1], list[i]; {
 		case flag == "-os":
@@ -190,18 +190,22 @@ func (t *typesOf) judge(list []answer) {
 				best = got
 			}
 		}
-		if o := t.objectAt(u); o != nil && best.state == none && ours != "" && t.sameWords(asWritten(o)) == t.sameWords(ours) {
+		o := t.objectAt(u)
+		if o != nil && best.state == none && ours != "" && t.sameWords(asWritten(o)) == t.sameWords(ours) {
 			t.r.ok(kind+", as it is written", 1)
 			continue
 		}
-		if how, ok := useOf(t.objectAt(u)); ok && best.state == none && ours != "" {
+		if how, ok := useOf(o); ok && best.state == none && ours != "" {
 			src := t.f.Unit().File.Src
 			t.ask(question{t, a.off, syntax.Span{}, len(src), how, func(says string, in *typesOf, off int) {
 				got, alone := numberOf(ours, says), ours
 				if says != "" && kind != "enum value" {
+					a.name = o.Name // and not C
 					got, alone = in.alone(a, off, says)
 				}
-				if alone != ours {
+				if alone == "" { // it is only declared in a $if
+					got = verdict{}
+				} else if alone != ours {
 					got = verdict{wrong, kind + ": another in a use", ours + ", and in a use " + alone}
 				}
 				t.tell(a, kind, ours, ", by an error in a use", got)
@@ -241,6 +245,8 @@ func (t *typesOf) judge(list []answer) {
 				return
 			}
 			got, alone := in.alone(a, off, says)
+			alone = t.sameWords(alone)
+			ours := t.sameWords(ours)
 			cast := value(ours) != value(t.declared(u))
 			switch {
 			case t.manyBelow(a.off, at) && (got.state != wrong || value(alone) == value(t.declared(u))):
@@ -382,14 +388,14 @@ func (t *typesOf) compare(a answer, u *sema.Use, h *ide.Info, kind, ours, v stri
 		if !strings.HasPrefix(v, a.name+" fn (") {
 			return verdict{state: unsure, what: "a function that V calls by the name of the type that is expected"}
 		}
-		kind, ours = "function as a value", a.name+" "+sema.Format(t.in.World.TypeOf(u.Obj), nil)
+		kind, ours = "function as a value", a.name+" "+sema.Format(withoutNames(t.in.World.TypeOf(u.Obj)), nil)
 	}
 	if kind == "type" && !strings.HasPrefix(v, "type ") && strings.HasPrefix(v, a.name+" ") {
 		// V tells about the field that embeds the type, or of what a cast gives.
 		kind, ours = "type as a value", a.name+" "+a.name
 	}
-	if kind == "constant" && strings.HasPrefix(v, a.name+" ") { // os.args is a variable for V
-		ours = strings.TrimPrefix(ours, "const ")
+	if kind == "constant" && strings.HasPrefix(v, a.name+" ") || kind == "global" && !strings.HasPrefix(v, "__global ") { // os.args is a variable for V
+		ours = strings.TrimPrefix(strings.TrimPrefix(ours, "const "), "__global ")
 	}
 	if name, _, _ := strings.Cut(ours, " = "); kind == "enum value" && strings.ReplaceAll(v, "@", "") == strings.ReplaceAll(name, "@", "") && name != ours {
 		return verdict{state: unsure, what: "a value of an enum that V shows without its number"}
@@ -726,7 +732,7 @@ func (t *typesOf) words(off int, u *sema.Use, h *ide.Info) (kind, text string) {
 		code, _, _ = strings.Cut(code, " = ")
 		return "constant", t.full(strings.Replace(code, "const C.", "const ", 1))
 	case sema.GlobalObj:
-		return "global", t.full(code)
+		return "global", t.full(strings.Replace(code, "__global C.", "__global ", 1))
 	case sema.EnumValueObj: // V does not write how it is declared
 		name, value, _ := strings.Cut(code, " = ")
 		m := numbered.FindStringSubmatch(value)
@@ -831,6 +837,21 @@ func params(o *sema.Object) string {
 	return strings.TrimSpace(src[from : last+strings.IndexByte(src[last:], '(')])
 }
 
+// withoutNames is the type of a function without the names of its parameters, that V does not
+// write.
+func withoutNames(t sema.Type) sema.Type {
+	f, ok := t.(*sema.Fn)
+	if !ok {
+		return t
+	}
+	out := *f
+	out.Params = slices.Clone(f.Params)
+	for i := range out.Params {
+		out.Params[i].Name = ""
+	}
+	return &out
+}
+
 var firstWord = regexp.MustCompile(`^@?\w+`)
 
 // declaration says what a type is: `struct Foo`, `type Foo = int`.
@@ -880,8 +901,8 @@ var (
 	longModule = regexp.MustCompile(`(?:[\w-]+\.)+(\w+\.@?\w)`)
 	oldPointer = regexp.MustCompile(`\b(byteptr|charptr)\b`)
 	mutable    = regexp.MustCompile(`([(,] ?)mut (\??)&?`)
-	anonStruct = regexp.MustCompile(`(?:\w+\.)?AnonStruct__\w+`)
-	anonUnion  = regexp.MustCompile(`(?:\w+\.)?AnonUnion__\w+`)
+	anonStruct = regexp.MustCompile(`(?:\w+\.)?AnonStruct_\w+`)
+	anonUnion  = regexp.MustCompile(`(?:\w+\.)?AnonUnion_\w+`)
 	ofFunction = regexp.MustCompile(`@local@\w+`) // the function that declares a type
 	// V writes `m shared T` in one place and `shared m T` in others.
 	sharedParam = regexp.MustCompile(`\b(\w+) shared `)

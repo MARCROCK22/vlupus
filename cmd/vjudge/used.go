@@ -108,7 +108,7 @@ func useOf(o *sema.Object) (u using, ok bool) {
 		return member(owner), ok && o.Kind == sema.FieldObj
 	case *syntax.EnumField:
 		owner, ok := of(o.Owner)
-		return using{"", "[int(" + owner + "." + name + ") + 1]u8{}", len("[int(" + owner + ".")}, ok
+		return using{"", "[int(" + owner + "." + name + ") - " + strconv.Itoa(below) + "]u8{}", len("[int(" + owner + ".")}, ok
 	case *syntax.FnDecl:
 		switch {
 		case len(d.TypeParams) > 0 || d.Name == nil || !plain.MatchString(name):
@@ -135,36 +135,38 @@ func useOf(o *sema.Object) (u using, ok bool) {
 
 var (
 	plain   = regexp.MustCompile(`^@?\w+$`)
-	ofBytes = regexp.MustCompile(`^\[(\d+)\]u8$`)
 	section = regexp.MustCompile(`(?:^|[\s{;])(pub mut|pub module_mut|pub|mut|module mut|module|__global)\s*:`)
 	ofField = regexp.MustCompile(`(?:^|[\s{;])(pub mut|pub module_mut|pub|mut)\s+$`)
 	note    = regexp.MustCompile(`//.*|(?s:/\*.*?\*/)`)
 	number  = regexp.MustCompile(` = (?:.* \()?(-?\d+)\)?$`)
 )
 
-// value of an enum by the length of an array, which is one more. says is what V tells of it.
+// below makes the length of an array negative, which is an error that tells the number.
+const below = 1_000_000_000
+
+// numberOf judges the number of a value of an enum. says is what V tells of it, less that.
 func numberOf(ours, says string) verdict {
-	n, v := number.FindStringSubmatch(ours), ofBytes.FindStringSubmatch(says)
-	if n == nil || v == nil {
+	m := number.FindStringSubmatch(ours)
+	n, err := strconv.Atoi(says)
+	if m == nil || err != nil {
 		return verdict{}
 	}
-	length, err := strconv.Atoi(v[1])
-	if err != nil {
-		return verdict{}
-	}
-	if strconv.Itoa(length-1) != n[1] {
-		return verdict{wrong, "enum value: another number", ours + ", V says " + strconv.Itoa(length-1)}
+	if v := strconv.Itoa(n + below); v != m[1] {
+		return verdict{wrong, "enum value: another number", ours + ", V says " + v}
 	}
 	return verdict{state: right, what: "enum value"}
 }
 
 // access returns the words that say who can use a field, by the text above it or before it.
 func access(o *sema.Object) string {
-	d, ok := o.Owner.Node.(*syntax.StructDecl)
-	if !ok {
-		return ""
+	brace := o.Span.P
+	switch d := o.Owner.Node.(type) {
+	case *syntax.StructDecl:
+		brace = d.LBrace
+	case *syntax.InterfaceDecl:
+		brace = d.LBrace
 	}
-	src := note.ReplaceAllString(o.Unit.File.Src[d.LBrace:o.Span.P], "")
+	src := note.ReplaceAllString(o.Unit.File.Src[brace:o.Span.P], "")
 	list := section.FindAllStringSubmatch(src, -1)
 	if m := ofField.FindStringSubmatch(src); m != nil { // before its name, instead of those of the section
 		list = append(list, m)
