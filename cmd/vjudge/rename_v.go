@@ -79,7 +79,7 @@ type tree struct {
 }
 
 // patience is how long it looks for what breaks programs, and then for what breaks tests.
-const patience = 20 * time.Minute
+const patience = time.Hour
 
 func (j *renames) compile() error {
 	t := &trial{renames: j, changes: map[string][]change{}, named: map[string]*symbol{}, until: time.Now().Add(patience)}
