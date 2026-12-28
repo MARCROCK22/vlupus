@@ -73,6 +73,20 @@ func (w *World) Fields(pkg *Package, t Type) []Member {
 	return out
 }
 
+// Shown returns the type of a variable where it is declared, as V tells it: what
+// `for mut x in list` declares is a reference to the element.
+func (w *World) Shown(pkg *Package, u *Use) Type {
+	t := settle(u.Type)
+	if u.Obj.ref {
+		switch w.Under(pkg, t).(type) {
+		case nil, *Pointer, *Option:
+		default:
+			return &Pointer{t}
+		}
+	}
+	return t
+}
+
 // OptionsOf returns the struct that a call to f takes as `name: value` arguments,
 // nil if there is none.
 func (w *World) OptionsOf(pkg *Package, f *Fn) Type {

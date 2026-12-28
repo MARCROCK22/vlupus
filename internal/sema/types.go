@@ -510,14 +510,14 @@ func unify(param, arg Type, m map[string]Type) {
 	}
 }
 
-// Format spells t as V source seen from the package with the given key.
-func Format(t Type, from string) string {
+// Format spells t as code of the package from writes it.
+func Format(t Type, from *Package) string {
 	var b strings.Builder
 	format(&b, t, from)
 	return b.String()
 }
 
-func format(b *strings.Builder, t Type, from string) {
+func format(b *strings.Builder, t Type, from *Package) {
 	switch t := t.(type) {
 	case nil:
 		b.WriteString("unknown")
@@ -526,7 +526,7 @@ func format(b *strings.Builder, t Type, from string) {
 			b.WriteString(t.Name)
 		}
 	case *Named:
-		if t.Pkg != from && t.Mod != "" && t.Mod != "builtin" {
+		if t.Mod != "" && t.Mod != "builtin" && (t.Mod == "C" || t.Mod == "JS" || !from.has(t.Pkg)) {
 			b.WriteString(t.Mod)
 			b.WriteByte('.')
 		}
@@ -587,7 +587,7 @@ func format(b *strings.Builder, t Type, from string) {
 	}
 }
 
-func formatList(b *strings.Builder, ts []Type, from string) {
+func formatList(b *strings.Builder, ts []Type, from *Package) {
 	for i, t := range ts {
 		if i > 0 {
 			b.WriteString(", ")
@@ -596,7 +596,7 @@ func formatList(b *strings.Builder, ts []Type, from string) {
 	}
 }
 
-func formatSignature(b *strings.Builder, f *Fn, from string) {
+func formatSignature(b *strings.Builder, f *Fn, from *Package) {
 	b.WriteByte('(')
 	for i := range f.Params {
 		if i > 0 {
@@ -612,7 +612,7 @@ func formatSignature(b *strings.Builder, f *Fn, from string) {
 }
 
 // ParamString spells the i-th parameter.
-func (f *Fn) ParamString(i int, from string) string {
+func (f *Fn) ParamString(i int, from *Package) string {
 	p := f.Params[i]
 	var b strings.Builder
 	if p.Mut {

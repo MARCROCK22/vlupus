@@ -85,10 +85,8 @@ func (e *env) nearby(name string) *Object {
 func (e *env) at(key string) *Package { return e.w.from(e.pkg, key) }
 
 func (w *World) from(pkg *Package, key string) *Package {
-	for p := pkg; p != nil; p = p.Base {
-		if p.Key == key {
-			return pkg
-		}
+	if pkg.has(key) {
+		return pkg
 	}
 	if key == w.Builtin.Key {
 		return w.Builtin

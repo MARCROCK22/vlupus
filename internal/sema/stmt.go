@@ -253,7 +253,7 @@ func calleeName(x *syntax.Call) string {
 	return "this call"
 }
 
-func (c *checker) fmt(t Type) string { return Format(t, c.pkg.Key) }
+func (c *checker) fmt(t Type) string { return Format(t, c.pkg) }
 
 // push checks `list << value`, where list has type lt.
 func (c *checker) push(x *syntax.Binary, lt Type, arr *Array) {

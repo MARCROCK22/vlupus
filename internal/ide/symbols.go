@@ -442,7 +442,7 @@ func Hints(s *cache.Snapshot, path string, span syntax.Span) []Hint {
 		if _, ok := u.Obj.Node.(*syntax.Binding); !ok {
 			continue
 		}
-		if t := v.fmt(sema.Settled(u.Type)); t != "" && !strings.Contains(t, "unknown") && len(t) <= 60 {
+		if t := v.fmt(v.in.World.Shown(v.in.Pkg, u)); t != "" && !strings.Contains(t, "unknown") && len(t) <= 60 {
 			out = append(out, Hint{u.Span.End(), t})
 		}
 	}

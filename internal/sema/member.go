@@ -323,7 +323,7 @@ func elemOf(t Type) Type {
 
 func (e *env) arrayMember(t Type, name string) (Member, found) {
 	elem := elemOf(t)
-	recv := "[]" + Format(elem, e.pkg.Key)
+	recv := "[]" + Format(elem, e.pkg)
 	for _, p := range []*Package{e.pkg, e.w.Builtin} {
 		if o := p.method(recv, name); o != nil {
 			return e.methodMember(o, nil), present
@@ -331,18 +331,18 @@ func (e *env) arrayMember(t Type, name string) (Member, found) {
 	}
 	if n, ok := elem.(*Named); ok { // declared next to the element type
 		if p := e.at(n.Pkg); p != nil {
-			if o := p.method("[]"+Format(n, n.Pkg), name); o != nil {
+			if o := p.method("[]"+Format(n, p), name); o != nil {
 				return e.methodMember(o, nil), present
 			}
 		}
 	}
 	if u := e.w.Under(e.pkg, elem); u != elem && u != nil {
-		if o := e.w.Builtin.method("[]"+Format(u, e.pkg.Key), name); o != nil {
+		if o := e.w.Builtin.method("[]"+Format(u, e.pkg), name); o != nil {
 			return e.methodMember(o, nil), present
 		}
 	}
 	if fixed, ok := t.(*Fixed); ok {
-		if o := e.pkg.method(Format(fixed, e.pkg.Key), name); o != nil {
+		if o := e.pkg.method(Format(fixed, e.pkg), name); o != nil {
 			return e.methodMember(o, nil), present
 		}
 	}
@@ -438,7 +438,7 @@ func (e *env) mapMember(t *Map, name string) (Member, found) {
 	if name == "len" {
 		return Member{Name: name, Type: Int}, present
 	}
-	recv := Format(t, e.pkg.Key)
+	recv := Format(t, e.pkg)
 	for _, p := range []*Package{e.pkg, e.w.Builtin} {
 		if o := p.method(recv, name); o != nil {
 			return e.methodMember(o, nil), present
@@ -447,7 +447,7 @@ func (e *env) mapMember(t *Map, name string) (Member, found) {
 	for _, part := range []Type{t.Val, t.Key} { // declared next to what it holds
 		if n, ok := part.(*Named); ok {
 			if p := e.at(n.Pkg); p != nil {
-				if o := p.method(Format(t, n.Pkg), name); o != nil {
+				if o := p.method(Format(t, p), name); o != nil {
 					return e.methodMember(o, nil), present
 				}
 			}
@@ -636,11 +636,11 @@ func (w *World) members(pkg *Package, unit *Unit, t Type, done map[*Object]bool)
 			declared(pkg, t.Name, nil)
 			builtin(settle(t).(*Basic).Name)
 		case *Array, *Fixed:
-			recv := "[]" + Format(elemOf(t), pkg.Key)
+			recv := "[]" + Format(elemOf(t), pkg)
 			declared(pkg, recv, nil)
 			w.Builtin.methodsOf(recv, func(o *Object) { add(e.methodMember(o, nil)) })
 			if n, ok := elemOf(t).(*Named); ok {
-				declared(e.at(n.Pkg), "[]"+Format(n, n.Pkg), nil)
+				declared(e.at(n.Pkg), "[]"+Format(n, e.at(n.Pkg)), nil)
 			}
 			builtin("array")
 			if m, f := e.member(t, "wait"); f == present {
