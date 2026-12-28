@@ -128,6 +128,7 @@ interface Named {
 		{"fn f(s string) {\n\ts.¦\n}", "len, str, trim_space", "secret is_lit"},
 		{"fn f(a Animal) {\n\ta.¦\n}", "legs, type_name, type_idx, str", "name"},
 		{"fn f(a Animal) {\n\tif a is Cat {\n\t\ta.¦\n\t}\n}", "name, id, legs", ""},
+		{"fn f(a Animal) {\n\tmatch a {\n\t\tCat, Dog { println(a¦) }\n\t}\n}", "a: variable Animal", ""},
 		{"fn f(n Named) {\n\tn.¦\n}", "name: field string, type_name", ""},
 		{"fn f[T](x T) {\n\tx.¦\n}", "str", "name"},
 		{"fn f[T]() {\n\tprintln(T.¦)\n}", "name: field string, idx: field int, unaliased_typ", "fields"},

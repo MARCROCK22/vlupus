@@ -108,7 +108,7 @@ func (s *Scope) Visible(off int, f func(*Object, Type)) {
 			if o.Span.P < int32(off) && !seen[o.Name] && o.Name != "_" && !crossed {
 				seen[o.Name] = true
 				t := o.Type
-				if c, ok := casts[o.Name]; ok {
+				if c := casts[o.Name]; c != nil { // or it is one of several things
 					t = c
 				}
 				f(o, t)
