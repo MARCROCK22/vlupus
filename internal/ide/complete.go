@@ -857,11 +857,21 @@ func (c *completer) imports(typed string) {
 	}
 }
 
-// importSymbols completes the names in braces after the path of an import. V does not take
-// constants there.
+// importSymbols completes the names in braces after the path of an import. V takes functions
+// and types there, once.
 func (c *completer) importSymbols(path string) {
+	var have []*syntax.Ident
+	if len(c.path) > 0 {
+		if d, ok := c.path[0].(*syntax.ImportDecl); ok {
+			have = d.Syms
+		}
+	}
 	c.module(c.in.World.Resolve(c.in.Unit, path))
-	c.restrict(func(o *sema.Object) bool { return o != nil && o.Kind != sema.ConstObj })
+	c.restrict(func(o *sema.Object) bool {
+		return o != nil && (o.Kind == sema.FnObj || o.Kind.IsType()) && !slices.ContainsFunc(have, func(id *syntax.Ident) bool {
+			return id.Pos() != c.start && sema.Plain(id.Name) == o.Name
+		})
+	})
 	c.bare = true
 }
 

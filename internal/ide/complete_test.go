@@ -576,11 +576,15 @@ module checks
 		{"import lib\n\nfn f() {\n\tlib.open(w¦: 1)\n}" + lib, "wide: field int", ""},
 		{"import lib\n\nfn f[T]() {\n\t$for a in T.attributes {\n\t\t$if a is lib.Box { a.¦ }\n\t}\n}" + lib, "key: field int", ""},
 		{"import lib { ¦ }" + lib, "Box", "size hidden"},
+		{"import lib { Box, ¦ }" + lib, "Shape, open", "Box"},
+		{"import lib { Box¦ }" + lib, "Box", ""},
 		{"import lib.¦" + lib, "", "checks"},
 	} {
 		c.check(t, "main.v", "")
 	}
 	test := offers{"import lib\n\nfn test_f() {\n\tlib.¦\n}" + lib, "Box, hidden, inside", "maybe"}
+	test.check(t, "main_test.v", "")
+	test = offers{"import lib { ¦ }" + lib, "Box, inside", "hidden size"}
 	test.check(t, "main_test.v", "")
 }
 
