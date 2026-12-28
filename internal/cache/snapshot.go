@@ -37,6 +37,7 @@ type File struct {
 	lines   *text.Lines
 	outline sync.Once
 	decls   any
+	kept    sync.Map // by the keys of Keep
 
 	// base is the file as it was the last time that all of it was parsed, nil if that
 	// is this one. Since then only some functions have changed, inside.

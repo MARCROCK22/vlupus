@@ -32,7 +32,12 @@ func TestRead(t *testing.T) {
 }
 
 func TestReadBad(t *testing.T) {
-	for _, in := range []string{"Content-Length: 10\r\n\r\n{}", "Content-Length: -1\r\n\r\n", "Content-Length: x\r\n\r\n", "nonsense\r\n\r\n", "Content-Len"} {
+	long := "X: " + strings.Repeat("x", 1<<17) // longer than the buffer
+	m, err := NewConn(strings.NewReader(long+"\r\nContent-Length: 11\r\n\r\n"+`{"id":"12"}`), io.Discard).Read()
+	if err != nil || string(m.ID) != `"12"` {
+		t.Errorf("after a long header: %+v, %v", m, err)
+	}
+	for _, in := range []string{"Content-Length: 10\r\n\r\n{}", "Content-Length: -1\r\n\r\n", "Content-Length: x\r\n\r\n", "nonsense\r\n\r\n", "Content-Len", long, long[3:] + "\n"} {
 		if _, err := NewConn(strings.NewReader(in), io.Discard).Read(); err == nil || errors.Is(err, io.EOF) && err == io.EOF {
 			t.Errorf("%q: got %v", in, err)
 		}

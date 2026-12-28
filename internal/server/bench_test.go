@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MARCROCK22/vlupus/internal/cache"
+	"github.com/MARCROCK22/vlupus/internal/ide"
 	"github.com/MARCROCK22/vlupus/internal/lsp"
 	"github.com/MARCROCK22/vlupus/internal/text"
 )
@@ -134,6 +136,20 @@ func BenchmarkSession(b *testing.B) {
 	b.Run("DocumentSymbol", ask("textDocument/documentSymbol", map[string]any{"textDocument": doc}))
 	b.Run("SemanticTokens", ask("textDocument/semanticTokens/full", map[string]any{"textDocument": doc}))
 	b.Run("WorkspaceSymbol", ask("workspace/symbol", map[string]any{"query": "parse_expr"}))
+}
+
+// BenchmarkSymbols measures the symbols of a version of a file that nobody asked for yet.
+func BenchmarkSymbols(b *testing.B) {
+	src, err := os.ReadFile(filepath.Join(os.Getenv("PROJECT"), os.Getenv("FILE")))
+	if err != nil {
+		b.Skip("PROJECT and FILE are not set")
+	}
+	f := &cache.File{Path: "a.v", Src: string(src)}
+	f.Unit()
+	for b.Loop() {
+		lines := text.NewLines(f.Src).Cursor()
+		b.SetBytes(int64(len(appendSymbols(nil, &lines, ide.Symbols(f)))))
+	}
 }
 
 // BenchmarkOpen measures how long the first diagnostics of a session take.

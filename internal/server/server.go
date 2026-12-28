@@ -1,10 +1,10 @@
 // Package server keeps the state of an editing session and answers the requests
 // of the editor.
 //
-// One goroutine reads messages. It applies notifications in order, which only
-// means making a new snapshot, and starts a goroutine per request with the
-// snapshot of that moment. Nothing it does depends on the size of the project, so
-// typing is never held up by an earlier request.
+// One goroutine at a time reads messages. It applies notifications in order, which
+// only means making a new snapshot, and answers requests from the snapshot of that
+// moment. Before doing anything slow it lets another goroutine read, so typing is never
+// held up by an earlier request.
 package server
 
 import (
@@ -65,6 +65,8 @@ type Server struct {
 	versions bool
 
 	shutdown   bool
+	turn       turn
+	ended      chan error // gets why the session ended
 	kick       chan struct{}
 	formatting chan struct{} // holds a value while `v fmt` runs
 	wg         sync.WaitGroup
@@ -81,10 +83,12 @@ type report struct {
 
 // New returns a server that talks over conn.
 func New(conn *lsp.Conn, logger *log.Logger, version string, opts Options) *Server {
-	return &Server{
+	s := &Server{
 		conn: conn, log: logger, version: version, opts: opts, uris: map[string]string{}, paths: map[string]string{}, running: map[string]context.CancelFunc{},
-		kick: make(chan struct{}, 1), formatting: make(chan struct{}, 1), published: map[string]report{},
+		ended: make(chan error, 1), kick: make(chan struct{}, 1), formatting: make(chan struct{}, 1), published: map[string]report{},
 	}
+	s.turn.next = s.serve
+	return s
 }
 
 // ErrNoShutdown is returned by Run when the editor leaves without saying goodbye.
@@ -115,6 +119,13 @@ func (s *Server) Run() error {
 		case <-time.After(leaving):
 		}
 	}()
+	s.wg.Go(s.serve)
+	return <-s.ended
+}
+
+// serve reads messages and deals with them until the session ends or another goroutine
+// has the turn.
+func (s *Server) serve() {
 	for {
 		m, err := s.conn.Read()
 		if err != nil {
@@ -122,30 +133,36 @@ func (s *Server) Run() error {
 				s.reply(nil, nil, bad)
 				continue
 			}
-			if errors.Is(err, io.EOF) && s.shutdown {
-				return nil
-			}
 			if errors.Is(err, io.EOF) {
-				return ErrNoShutdown
+				err = s.leave()
 			}
-			return err
+			s.ended <- err
+			return
 		}
 		switch {
 		case m.Method == "exit":
-			if s.shutdown {
-				return nil
-			}
-			return ErrNoShutdown
+			s.ended <- s.leave()
+			return
 		case m.Method == "": // the answer to a request of ours
 			if m.Error != nil {
 				s.log.Printf("the editor refused %s: %s", m.ID, m.Error.Message)
 			}
 		case m.IsRequest():
-			s.request(m)
+			if !s.request(m) {
+				return
+			}
 		default:
 			s.guard(m.Method, func() { s.notification(m) })
 		}
 	}
+}
+
+// leave returns the result of Run when the editor goes away.
+func (s *Server) leave() error {
+	if s.shutdown {
+		return nil
+	}
+	return ErrNoShutdown
 }
 
 // guard keeps a bug in one request from ending the session.
@@ -166,35 +183,36 @@ func (s *Server) reply(id json.RawMessage, result any, err error) {
 	}
 }
 
-func (s *Server) request(m *lsp.Message) {
+// request answers a request, and reports whether the caller still has the turn to read.
+func (s *Server) request(m *lsp.Message) bool {
 	switch {
 	case m.Method == "initialize":
 		if s.ready {
 			s.reply(m.ID, nil, &lsp.Error{Code: lsp.InvalidRequest, Message: "initialize was sent twice"})
-			return
+			return true
 		}
 		var p lsp.InitializeParams
 		if err := json.Unmarshal(m.Params, &p); err != nil {
 			s.reply(m.ID, nil, &lsp.Error{Code: lsp.InvalidParams, Message: err.Error()})
-			return
+			return true
 		}
 		s.reply(m.ID, s.initialize(&p), nil)
-		return
+		return true
 	case !s.ready:
 		s.reply(m.ID, nil, &lsp.Error{Code: lsp.ServerNotInitialized, Message: "the server is not initialized"})
-		return
+		return true
 	case s.shutdown:
 		s.reply(m.ID, nil, &lsp.Error{Code: lsp.InvalidRequest, Message: "the server is shutting down"})
-		return
+		return true
 	case m.Method == "shutdown":
 		s.shutdown = true
 		s.reply(m.ID, nil, nil)
-		return
+		return true
 	}
 	h := handlers[m.Method]
 	if h == nil {
 		s.reply(m.ID, nil, &lsp.Error{Code: lsp.MethodNotFound, Message: "unknown method " + m.Method})
-		return
+		return true
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	id := string(m.ID)
@@ -202,21 +220,24 @@ func (s *Server) request(m *lsp.Message) {
 	s.running[id] = cancel
 	c := &call{s: s, ctx: ctx, snap: s.snap, roots: s.roots}
 	s.mu.Unlock()
-	s.wg.Go(func() {
-		var result any
-		var err error
-		if !s.guard(m.Method, func() { result, err = h(c, m.Params) }) {
-			err = &lsp.Error{Code: lsp.InternalError, Message: "the server failed on " + m.Method}
-		}
-		if ctx.Err() != nil {
-			result, err = nil, &lsp.Error{Code: lsp.RequestCancelled, Message: "cancelled"}
-		}
-		cancel()
-		s.mu.Lock()
-		delete(s.running, id)
-		s.mu.Unlock()
-		s.reply(m.ID, result, err)
-	})
+	c.turn = s.begin()
+	if !quick[m.Method] {
+		c.slow()
+	}
+	var result any
+	var err error
+	if !s.guard(m.Method, func() { result, err = h(c, m.Params) }) {
+		err = &lsp.Error{Code: lsp.InternalError, Message: "the server failed on " + m.Method}
+	}
+	if ctx.Err() != nil {
+		result, err = nil, &lsp.Error{Code: lsp.RequestCancelled, Message: "cancelled"}
+	}
+	cancel()
+	s.mu.Lock()
+	delete(s.running, id)
+	s.mu.Unlock()
+	s.reply(m.ID, result, err) // it can block, if the editor does not read
+	return s.end(c.turn)
 }
 
 func (s *Server) initialize(p *lsp.InitializeParams) any {
