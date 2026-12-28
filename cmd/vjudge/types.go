@@ -349,8 +349,9 @@ func (t *typesOf) compare(a answer, u *sema.Use, h *ide.Info, kind, ours, v stri
 	if strings.Contains(v, "@variant@") {
 		v = variant.ReplaceAllString(v, "$1")
 		if h != nil && kind == "type" {
-			_, code, _ := strings.Cut(" "+h.Code, " type ")
-			ours, v = "type "+payload.ReplaceAllString(code, ""), payload.ReplaceAllString(v, "")
+			if _, code, ok := strings.Cut(" "+h.Code, " type "); ok {
+				ours, v = "type "+payload.ReplaceAllString(code, ""), payload.ReplaceAllString(v, "")
+			}
 		}
 	}
 	o, w := t.sameWords(ours, from...), t.sameWords(v, from...)
@@ -661,7 +662,10 @@ func (t *typesOf) words(off int, u *sema.Use, h *ide.Info) (kind, text string) {
 	case sema.FieldObj:
 		code, _, _ = strings.Cut(code, " // field of ")
 		code, _, _ = strings.Cut(code, " = ")
-		return "field", t.full(strings.TrimPrefix(strings.TrimPrefix(code, "pub "), "mut "))
+		if o.Name != "pub" && o.Name != "mut" {
+			code = strings.TrimPrefix(strings.TrimPrefix(code, "pub "), "mut ")
+		}
+		return "field", t.full(code)
 	case sema.ConstObj:
 		code, _, _ = strings.Cut(code, " = ")
 		return "constant", t.full(strings.Replace(code, "const C.", "const ", 1))
@@ -835,10 +839,12 @@ func (t *typesOf) sameWords(text string, modules ...string) string {
 	text = strings.ReplaceAll(spaces.ReplaceAllString(text, " "), "fn(", "fn (")
 	text = strings.NewReplacer("( ", "(", ",  ", ", ").Replace(text) // a parameter without a name
 	text = strings.TrimPrefix(longModule.ReplaceAllString(text, "$1"), "volatile ")
+	text = strings.TrimPrefix(text, "@") // a name that is a word of the language
 	for _, m := range append(modules, "main", t.in.Pkg.Name) {
 		text = regexp.MustCompile(`(^|\.\.\.|[^\w.])`+regexp.QuoteMeta(m)+`\.`).ReplaceAllString(text, "$1")
 	}
-	text = strings.NewReplacer("!void", "!", "?void", "?", "...void", "...", "&?&", "&?").Replace(text)
+	text = strings.NewReplacer("!void", "!", "?void", "?", "...void", "...", "&?&", "&?",
+		" int_literal", " int", " float_literal", " f64").Replace(text)
 	text = sharedParam.ReplaceAllString(text, "shared $1 ")
 	text = voidChan.ReplaceAllString(text, "chan")
 	text = oldPointer.ReplaceAllStringFunc(text, func(s string) string {

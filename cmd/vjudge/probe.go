@@ -2,7 +2,6 @@ package main
 
 import (
 	"cmp"
-	"context"
 	"fmt"
 	"maps"
 	"os"
@@ -177,6 +176,10 @@ func ask(c *corpus, root string, p program, left []question) error {
 		if err != nil {
 			return err
 		}
+		if strings.Contains(out, "compile with `v -shared`") && !strings.Contains(p.flags, "-shared") { // a module
+			p.flags = strings.TrimSpace(p.flags + " -shared")
+			continue
+		}
 		says, some := make([]string, len(m.now)), false
 		for _, found := range told.FindAllStringSubmatch(out, -1) {
 			if n, err := strconv.Atoi(found[2]); err == nil && n < len(says) {
@@ -191,6 +194,11 @@ func ask(c *corpus, root string, p program, left []question) error {
 			tries++
 		} else if !some {
 			why := strings.Join(failure.FindAllString(out, 3), "\n")
+			if m.late {
+				why = "V does not end"
+			} else if why == "" {
+				why = out[max(0, len(out)-400):]
+			}
 			fmt.Printf("%s %s tells nothing about %d names: %.1500s\n", p.path, p.flags, len(m.now), why)
 		}
 		for i, q := range m.now {
@@ -212,6 +220,7 @@ type mistake struct {
 	now, later []question // later are those inside of another one
 	places     []int      // of each name in the changed files
 	changed    map[string]string
+	late       bool // V did not end
 }
 
 func mistakes(c *corpus, list []question) (*mistake, error) {
@@ -263,6 +272,8 @@ func mistakes(c *corpus, list []question) (*mistake, error) {
 	return m, nil
 }
 
+const limit = 60 // seconds that V has for a program
+
 // check returns what V says of the program, and leaves the files in root as they were.
 func (m *mistake) check(c *corpus, root string, p program) (string, error) {
 	for path, text := range m.changed {
@@ -270,16 +281,26 @@ func (m *mistake) check(c *corpus, root string, p program) (string, error) {
 			return "", err
 		}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
-	defer cancel()
-	// -autofree builds another V first, which takes minutes
+	v := filepath.Join(root, "v")
+	if strings.Contains(p.flags, "-d ownership") {
+		own, err := withOwnership(c.root)
+		if err != nil {
+			return "", err
+		}
+		v += "_own"
+		if out, err := exec.Command("cp", "-l", own, v).CombinedOutput(); err != nil && !strings.Contains(string(out), "exists") {
+			return "", fmt.Errorf("%w: %s", err, out)
+		}
+	}
 	flags := strings.Fields(strings.ReplaceAll(p.flags, "-autofree", "-d autofree"))
-	args := append(flags, "-check", "-nocache", "-no-parallel", "-nocolor", "-message-limit", "1000000", p.path)
-	cmd := exec.CommandContext(ctx, filepath.Join(root, "v"), args...)
+	args := append([]string{"-s", "KILL", strconv.Itoa(limit), v}, flags...) // with all that it runs
+	cmd := exec.Command("timeout", append(args, "-check", "-nocache", "-no-parallel", "-nocolor", "-message-limit", "1000000", p.path)...)
 	cmd.Dir = root
 	cmd.Env = append(os.Environ(), "VFLAGS=")
-	cmd.WaitDelay = time.Second    // what it runs can go on
+	cmd.WaitDelay = time.Second
+	start := time.Now()
 	out, _ := cmd.CombinedOutput() // it fails: that is what it is for
+	m.late = time.Since(start) >= limit*time.Second
 	for path := range m.changed {
 		text, err := os.ReadFile(path)
 		if err != nil {
@@ -290,6 +311,25 @@ func (m *mistake) check(c *corpus, root string, p program) (string, error) {
 		}
 	}
 	return string(out), nil
+}
+
+var (
+	buildOnce sync.Once
+	buildErr  error
+)
+
+// withOwnership builds a V that knows of ownership, as V itself does with all the optimizations and in
+// minutes for -autofree and -d ownership.
+func withOwnership(root string) (string, error) {
+	path := filepath.Join(root, "v_owner")
+	buildOnce.Do(func() {
+		cmd := exec.Command(filepath.Join(root, "v"), "-d", "ownership", "-gc", "none", "-o", path, "cmd/v")
+		cmd.Dir = root
+		if out, err := cmd.CombinedOutput(); err != nil {
+			buildErr = fmt.Errorf("the V for ownership: %w: %s", err, out)
+		}
+	})
+	return path, buildErr
 }
 
 // stops returns the names in the lines where V finds another error.
