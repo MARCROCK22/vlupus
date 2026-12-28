@@ -1308,7 +1308,8 @@ func (c *checker) lasting(x syntax.Expr) bool {
 func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 	var result Type
 	typed := false
-	letters := true // the characters that the branches give are written there
+	var first *syntax.Block // the one that says the type, if nothing else does
+	letters := true         // the characters that the branches give are written there
 	join := func(b *syntax.Block) {
 		if !valued {
 			c.block(b)
@@ -1323,9 +1324,14 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 			return
 		}
 		letters = letters && (t != Rune || endsInRune(b))
+		list := c.plainList(first, b, t)
 		switch {
 		case !typed:
-			result, typed = t, true
+			if result, typed = t, true; want == nil {
+				first = b
+			}
+		case list != nil:
+			result = list
 		case letters && (result == U8 && t == Rune || result == Rune && t == U8):
 			result = U8
 		case result == IntLit && ranks[t] != 0: // the first number counts, although it is only written
@@ -1405,6 +1411,42 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 		return Void
 	}
 	return result
+}
+
+// plainList reports the options in the list that a branch ends with if that of another, of type
+// t, has plain values: V does not make options of them. It returns the type of both then.
+func (c *checker) plainList(a, b *syntax.Block, t Type) Type {
+	if a == nil || c.info == nil {
+		return nil
+	}
+	list := literalOf(a)
+	if list == nil {
+		return nil
+	}
+	o, ok := c.info.typeOf(list.Elems[0]).(*Option)
+	plain := elemOf(c.under(t))
+	if l := literalOf(b); l != nil {
+		plain = settle(c.info.typeOf(l.Elems[0]))
+	}
+	if !ok || !known(plain) || isOption(plain) || plain == None || !c.assignable(o.Elem, plain) {
+		return nil
+	}
+	for _, e := range list.Elems {
+		c.assign(e, o.Elem, c.info.typeOf(e), "element")
+	}
+	return &Array{o.Elem}
+}
+
+// literalOf returns the list that a block ends with, if it is written there and has something.
+func literalOf(b *syntax.Block) *syntax.ArrayLit {
+	if n := len(b.Stmts); n > 0 {
+		if s, ok := b.Stmts[n-1].(*syntax.ExprStmt); ok {
+			if l, ok := s.X.(*syntax.ArrayLit); ok && len(l.Elems) > 0 {
+				return l
+			}
+		}
+	}
+	return nil
 }
 
 // wanted is the type expected from a branch, given the one that is expected from all of
@@ -1668,6 +1710,7 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 	subject := c.base(st)
 	var result Type
 	typed, hasElse := false, false
+	var first *syntax.Block // the one that says the type, if nothing else does
 	seen := map[string]bool{}
 	var tested []Type
 	complete := true // every branch was understood
@@ -1751,7 +1794,11 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 			t, ends := c.blockValue(b.Body, c.wanted(b.Body, want, result))
 			if !ends && !(len(b.Body.Stmts) == 0) {
 				if !typed {
-					result, typed = t, true
+					if result, typed = t, true; want == nil {
+						first = b.Body
+					}
+				} else if list := c.plainList(first, b.Body, t); list != nil {
+					result = list
 				} else {
 					result = c.merge(result, t)
 				}

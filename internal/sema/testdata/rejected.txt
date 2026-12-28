@@ -2061,3 +2061,20 @@ fn keep(k Kept, p map[string]int, o ?map[string]int, all []Kept) ? {
 fn main() {
 	keep(Kept{}, only_one, none, [])
 }
+-- lists_of_options.v --
+fn first_word(all []string) string {
+	return all[0]
+}
+
+fn main() {
+	o := ?string('a')
+	x := if o == none { [o] } else { ['b'] } // ERROR element: `?string` must be unwrapped first, for example with `or {}`
+	println(first_word(x))
+	y := match x.len {
+		1 { [o, 'c'] } // ERROR element: `?string` must be unwrapped first, for example with `or {}`
+		else { x.clone() }
+	}
+	for z in y {
+		println(z.len)
+	}
+}
