@@ -57,7 +57,7 @@ func (r *report) skip(why string, n int) {
 // bad keeps a wrong answer. Those of a group should have the same cause; place is
 // file:line:column.
 func (r *report) bad(group, place, format string, args ...any) {
-	line := group + "\t" + place + "\t" + strings.NewReplacer("\n", `\n`, "\t", " ").Replace(fmt.Sprintf(format, args...))
+	line := oneLine(&group, place, fmt.Sprintf(format, args...))
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, k := range r.known {
@@ -69,9 +69,16 @@ func (r *report) bad(group, place, format string, args ...any) {
 	r.wrong[group] = append(r.wrong[group], line)
 }
 
+// oneLine joins what is kept about an answer, whose group has no line breaks after it.
+func oneLine(group *string, place, detail string) string {
+	r := strings.NewReplacer("\n", `\n`, "\t", " ")
+	*group = r.Replace(*group)
+	return *group + "\t" + place + "\t" + r.Replace(detail)
+}
+
 // miss keeps something that vlupus could say and does not, which is not wrong.
 func (r *report) miss(group, place, format string, args ...any) {
-	line := group + "\t" + place + "\t" + strings.NewReplacer("\n", `\n`, "\t", " ").Replace(fmt.Sprintf(format, args...))
+	line := oneLine(&group, place, fmt.Sprintf(format, args...))
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.missed[group] = append(r.missed[group], line)

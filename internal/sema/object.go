@@ -664,6 +664,17 @@ func condTruth(c syntax.Expr, t project.Target) project.Truth {
 			}
 		}
 	case *syntax.Binary:
+		if x, ok := c.X.(*syntax.Ident); ok && x.Name == "@BACKEND" {
+			native := t.Flag("native")
+			y, ok := c.Y.(*syntax.StringLit)
+			if !ok || y.E-y.P != int32(len("'c'")) || native != project.No { // no other has a name so short
+				return project.Maybe
+			} else if c.Op == syntax.Eq {
+				return project.Yes
+			} else if c.Op == syntax.Ne {
+				return project.No
+			}
+		}
 		a, b := condTruth(c.X, t), condTruth(c.Y, t)
 		switch c.Op {
 		case syntax.AndAnd:

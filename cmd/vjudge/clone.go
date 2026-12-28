@@ -262,6 +262,13 @@ func (m *clone) before(t *trial, d sema.Diag) bool {
 	return slices.ContainsFunc(ide.Diagnostics(t.s, m.path), func(x sema.Diag) bool { return x.Span.Pos() == at && x.Msg == msg })
 }
 
+// halted reports whether V does not get to a line because of an `it`: what it is of depends
+// on what the mutant has changed.
+func (m *clone) halted(n int) (is bool) {
+	m.errors(func(line int, x *said) { is = is || line < n && x.Message == "undefined variable: `it`" })
+	return is
+}
+
 // twins reports whether the variable that is not `mut` now has a name that others have.
 func (m *clone) twins() bool {
 	n := 0
@@ -293,6 +300,9 @@ func (m *clone) compare(t *trial, turn int) []mutant {
 				continue
 			} else if first != nil && m.before(t, d) {
 				agreed["which it says of the function as it is too"]++
+				continue
+			} else if m.halted(n) {
+				t.skip("reports about the rest of a function, where V stops at an `it` that has no list now", 1)
 				continue
 			}
 			if len(m.list) > 1 {

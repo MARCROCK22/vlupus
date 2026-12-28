@@ -1757,3 +1757,29 @@ fn of_nil(x ?&P) int {
 		}
 	}
 }
+-- embedded_interface_mut.v --
+interface Talker {
+mut:
+	talk(msg string)
+}
+
+interface Both {
+	Talker
+	steps int
+}
+
+struct Abc {
+	steps int
+mut:
+	said []string
+}
+
+fn (mut s Abc) talk(msg string) {
+	s.said << msg
+}
+
+fn main() {
+	b := Both(Abc{})
+	b.talk('one')
+	println(b.steps)
+}

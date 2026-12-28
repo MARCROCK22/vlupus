@@ -11,7 +11,7 @@
 ^false: name: in ArrayType: .*\tunknown type `\w+zz`\. V says at \S+: invalid number of operand	the type does not exist: V says that what is compared later has none
 ^(false|V accepts): .*\tvlib/v/tests/fns/optional_fn_selector_call_test\.v:(19|28):.*\t(undefined name `err`: |`panic` expects 1 argument)	V does not look at the block of `f or {x}(y)`, where there is no `err` for an option
 ^(V accepts|false): more arguments: count: .*\ta conversion to `.*` takes 1 value, got 2\. V (accepts it$|says at \S+: (cannot cast|infix expr: cannot use) `\[\d\]u8`)	V 0.5.3 reads [u8(1, 2), 3] as [1, 2, 0, 3]: its parser goes on after the value that is too much
-^V accepts: type of an argument: cast: .* cannot be cast to `uint`\. V accepts it$	v -check leaves a struct that is converted to uint to the compiler of C, which refuses it
+^V accepts: type of an argument: cast: .* cannot be cast to `(uint|char|C\.\w+)`\. V accepts it$	v -check leaves a struct that is converted to uint, char or a type of C to the compiler of C, which refuses it
 ^(V accepts|false): less results: return: expected a value of type	V says it at the line before that begins with `return` (previous_source_line_matching), which may be of another function
 ^V does not accept the program: (expected `_` argument|`_` used as value)\t	V says it of a `return` in a later function, whose line does not begin with it
 ^V does not accept the program: cannot cast `_` to `_`\t.*zz`$	V says it where a generic function uses the type that does not exist
@@ -35,7 +35,6 @@
 ^false: name: field given: undefined: .*\tundefined name `index`\. V says at \S+: wrong field `initzz`	`index` is there for `init` and not for the name that does not exist
 ^V accepts: name: field given: syntax: .*\t`init` needs `len`	v -check leaves the literal to the compiler of C, which has no field for the name that does not exist
 ^V accepts: no !: unhandled: .*\tvlib/arrays/arrays_test\.v:.*\t`(min|max)\(\)` returns `!	v -check does not see that r = min(a) lacks its `!` when min is generic, and C refuses it
-^V accepts: no mut: variable: immutable: .*\tvlib/v/tests/interfaces/interface_embedded_mut_receiver_issue_19550_test\.v:	V asks for `mut` to call a method of an interface that changes it, but not if it comes from an interface inside of it
 ^V accepts: no mut: parameter: immutable: .*\tvlib/v/tests/fns/mut_pointer_alias_param_receiver_test\.v:	V asks for `mut` to change what is given, but not for an alias of voidptr: the program fails when it runs
 ^V accepts: no !: mismatch: .*expected `&TypeNode`, not `&!TypeNode`	v -check takes the address of a result for that of its value, and C refuses it
 ^V does not accept the program: cannot use `_` as `_` operator method is not defined\t	V says it where a generic function compares what the mutant gives it
@@ -43,3 +42,5 @@
 ^V says more\tvlib/v/tests/comptime_pseudo_fn_with_dollar_test\.v\t.*unknown type `intzz`	V says it without a place
 ^V accepts: more arguments: count: .*\tvlib/v/tests/generics/generics_method_on_receiver_aliases_types_test\.v:13:	V does not count the arguments of `println` when the first is a method of an alias of a generic type
 ^V accepts: no !: unhandled: .*\tvlib/x/graphql/parser\.v:970:	V does not say it there, although it refuses the same in a small program
+^V accepts: more arguments: count: .*\tvlib/v/tests/builtin_arrays/string_bytes_any_all_test\.v:.*`[sc]\.is_\w+` expects 0 arguments	V does not look at the arguments in the lambda of any and all of `s.bytes()`: it refuses the same for a variable
+^V accepts: type of an argument: mismatch: .*\tvlib/v/tests/generics/generic_alias_map_type_test\.v:.* expects `TreeBelt` for `belt`	v -check takes a struct for a map of functions that have that map for a parameter, and C refuses it

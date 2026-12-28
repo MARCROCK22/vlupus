@@ -260,6 +260,9 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 func (c *checker) query(x *syntax.Sql) Type {
 	c.value(x.DB, nil)
 	c.textUses(x.Body)
+	for _, v := range x.Values {
+		c.value(v, nil)
+	}
 	var rows Type
 	for _, table := range x.Tables {
 		if t := c.typ(table); table == x.Rows {
