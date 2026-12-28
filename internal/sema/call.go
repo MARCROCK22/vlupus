@@ -196,14 +196,14 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 			}
 		}
 	}
-	hint := func(t Type) Type {
+	hint := func(t Type, literals bool) Type {
 		if len(generic) == 0 {
 			return t
 		}
 		m := map[string]Type{}
 		for _, g := range generic {
 			m[g] = infer[g]
-			if v := infer[g]; v == IntLit || v == FloatLit {
+			if v := infer[g]; !literals && (v == IntLit || v == FloatLit) {
 				m[g] = nil // the next argument may decide
 			}
 		}
@@ -238,7 +238,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 				options = &syntax.StructLit{}
 			}
 			if n := optionsAt(pos); n != nil && a.Name != nil {
-				got, _ := c.fieldValue(a, hint(n).(*Named))
+				got, _ := c.fieldValue(a, hint(n, false).(*Named))
 				if m, f := c.find(n, Plain(a.Name.Name), false); f == present && len(generic) > 0 {
 					unify(m.Type, got, infer)
 				}
@@ -264,7 +264,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 			if _, isLambda := a.X.(*syntax.Lambda); isLambda && len(generic) > 0 {
 				others(x.Args[i+1:], pos+1)
 			}
-			pt = hint(p.Type)
+			pt = hint(p.Type, false)
 		}
 		if a.Spread {
 			spread = true
@@ -272,7 +272,13 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 			pos++
 			continue
 		}
-		at := c.value(a.X, pt)
+		want := pt
+		if _, ok := a.X.(*syntax.Lambda); ok && len(generic) > 0 {
+			if w, ok := pt.(*Fn); ok { // what its parameters are cannot wait for the next argument
+				want = &Fn{Params: hint(p.Type, true).(*Fn).Params, Variadic: w.Variadic, Ret: w.Ret}
+			}
+		}
+		at := c.value(a.X, want)
 		if tup, ok := at.(*Tuple); ok { // f(g()) with several results
 			pos += len(tup.Elems)
 			continue
@@ -280,7 +286,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 		if len(generic) > 0 && p != nil {
 			unify(p.Type, at, infer)
 			c.unifyMethods(p.Type, at, infer)
-			pt = hint(p.Type)
+			pt = hint(p.Type, false)
 		}
 		pos++
 		if p == nil || foreign {

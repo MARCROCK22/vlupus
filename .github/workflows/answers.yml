@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: read
+  actions: read # what an earlier run answered
 
 concurrency:
   group: answers
@@ -65,10 +66,14 @@ jobs:
         with:
           name: v-ask
           path: ${{ runner.temp }}/ask
-      - run: |
+      # It keeps the answers of the run that the file `run` has. Without it, V is asked about all.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
           install -m 755 "$RUNNER_TEMP/ask/v_ask" "$RUNNER_TEMP/v/v_ask"
           mkdir "$RUNNER_TEMP/answers"
-          go run ./cmd/vjudge/answers -shard "${{ matrix.part }}/6" -out "$RUNNER_TEMP/answers" "$RUNNER_TEMP/v"
+          test ! -f cmd/vjudge/answers/run || sh cmd/vjudge/answers.sh "$RUNNER_TEMP/had"
+          go run ./cmd/vjudge/answers -shard "${{ matrix.part }}/6" -had "$RUNNER_TEMP/had" -out "$RUNNER_TEMP/answers" "$RUNNER_TEMP/v"
       - uses: actions/upload-artifact@v7
         if: "!cancelled()"
         with:

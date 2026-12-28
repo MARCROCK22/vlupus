@@ -366,8 +366,9 @@ func (c *checker) ident(x *syntax.Ident) Type {
 		c.useAs(x, o, nil)
 		return &typeValue{named(o, nil)}
 	}
+	// `byte` is the old name of `u8`, the only one that other things can also have.
 	own := false
-	if name == "byte" { // the old name of `u8`, the only one that something else can also have
+	if name == "byte" {
 		o := c.lookupQuiet(name)
 		own = o != nil && o.Kind.isValue() || x == c.callee && c.pkg.Function(name) != nil
 	}
@@ -523,9 +524,14 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 		}
 		return nil, nil
 	}
+	name := Plain(x.Sel.Name)
+	if id, ok := x.X.(*syntax.Ident); ok && id.Name == c.pkg.Name && c.hidesModule(id.Name, name) {
+		m := &moduleRef{Key: c.pkg.Key}
+		c.useModule(id, m, nil)
+		return c.moduleMember(x, m, name), nil
+	}
 	xt = c.expr(x.X, nil)
 	c.recv = xt
-	name := Plain(x.Sel.Name)
 	if name == "" {
 		return nil, nil
 	}
@@ -716,12 +722,8 @@ func (c *checker) choices(x syntax.Expr) (list []Type) {
 	}
 	switch x := x.(type) {
 	case *syntax.Index:
-		for _, of := range c.choices(x.X) {
-			of = elemOf(deref(c.under(of)))
-			if _, isRange := x.Args[0].(*syntax.Range); isRange || of == nil {
-				return nil
-			}
-			list = append(list, of)
+		if _, isRange := x.Args[0].(*syntax.Range); !isRange {
+			return c.elemChoices(x.X)
 		}
 	case *syntax.Selector:
 		for _, of := range c.choices(x.X) {
@@ -731,6 +733,17 @@ func (c *checker) choices(x syntax.Expr) (list []Type) {
 			}
 			list = append(list, m.Type)
 		}
+	}
+	return list
+}
+
+// elemChoices are the types that the elements of x can have, as in choices.
+func (c *checker) elemChoices(x syntax.Expr) (list []Type) {
+	for _, of := range c.choices(x) {
+		if of = elemOf(deref(c.under(of))); of == nil {
+			return nil
+		}
+		list = append(list, of)
 	}
 	return list
 }
@@ -902,6 +915,16 @@ func (c *checker) called(x syntax.Expr, o *Object) *Object {
 	return o
 }
 
+// hidesModule reports whether the module has a constant called like itself, which is not
+// what `a.name` means in the module a when it also has a constant called name.
+func (c *checker) hidesModule(module, name string) bool {
+	if o, _ := c.local(module); o != nil {
+		return false
+	}
+	isConst := func(o *Object) bool { return o != nil && o.Kind == ConstObj && o.Pkg == c.pkg }
+	return isConst(c.lookupQuiet(module)) && isConst(c.lookupQuiet(name))
+}
+
 func (c *checker) moduleMember(x *syntax.Selector, m *moduleRef, name string) Type {
 	if m.Lang != "" {
 		called := x == c.callee && x != c.typed
@@ -911,7 +934,7 @@ func (c *checker) moduleMember(x *syntax.Selector, m *moduleRef, name string) Ty
 				o = t
 			}
 		}
-		if o == nil {
+		if o == nil || !o.speaks(m.Lang) {
 			return nil
 		}
 		c.useAs(x.Sel, o, nil)
@@ -1710,7 +1733,7 @@ func (c *checker) lambda(x *syntax.Lambda, want Type) Type {
 				t = nil
 			}
 		}
-		o := c.bind(p.Name, ParamObj, t, p.Mut)
+		o := c.bind(p.Name, ParamObj, settle(t), p.Mut)
 		o.Node = p
 		f.Params = append(f.Params, Param{Type: t})
 	}
@@ -1863,6 +1886,12 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 		t := c.expr(x.X, nil)
 		if _, onType := t.(*typeValue); onType {
 			t = nil
+		}
+		if id, ok := x.Y.(*syntax.Ident); ok && c.mute > 0 { // $for variant in T.variants
+			if o, _ := c.local(Plain(id.Name)); o != nil {
+				c.expr(id, nil)
+				return Bool
+			}
 		}
 		c.unlessSum(x.X, t)
 		v := c.typ(x.Y)

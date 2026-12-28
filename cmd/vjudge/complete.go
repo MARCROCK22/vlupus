@@ -776,7 +776,7 @@ func (t *typist) ending(b *syntax.Block, steps int) string {
 
 // absent tells why nothing that the file sees has a name for V here.
 func (t *typist) absent(name string) string {
-	if t.news[name] || given[name] {
+	if t.news[name] || implied[name] {
 		return ""
 	}
 	dirs := []string{t.in.Pkg.Dir, t.in.World.Builtin.Dir}
@@ -803,8 +803,8 @@ func (t *typist) missing(name string, own *sema.Package, dirs ...string) string 
 	return "a name that nothing declares, in code that V does not build"
 }
 
-// given are the names that V gives without a declaration.
-var given = map[string]bool{"it": true, "a": true, "b": true, "err": true, "index": true, "init": true, "len": true, "cap": true}
+// implied are the names that V gives without a declaration.
+var implied = map[string]bool{"it": true, "a": true, "b": true, "err": true, "index": true, "init": true, "len": true, "cap": true}
 
 func (t *typist) namesOf(p *sema.Package) map[string]bool {
 	if names, ok := t.c.names.Load(p); ok {

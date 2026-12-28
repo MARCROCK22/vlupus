@@ -349,7 +349,7 @@ func (e *env) typ(x syntax.Expr) Type {
 		return t
 	case *syntax.Paren:
 		return e.typ(x.X)
-	case *syntax.StructLit: // f[[]string{}]()
+	case *syntax.StructLit: // decode[map[string]User{}](text)
 		if x.Type != nil && len(x.Fields) == 0 {
 			return e.typ(x.Type)
 		}
@@ -648,32 +648,42 @@ func (e *env) typeC(lang, name string) *Object {
 }
 
 func (e *env) findC(lang, name string, in func(*Package) map[string]*Object) *Object {
-	find := func(p *Package) *Object {
+	if o := e.nearest(func(p *Package) *Object {
 		for ; p != nil; p = p.Base {
-			if o := in(p)[name]; o != nil && o.Lang == lang {
+			if o := in(p)[name]; o != nil && o.speaks(lang) {
 				return o
 			}
 		}
 		return nil
+	}, true); o != nil {
+		return o
 	}
+	if o := e.other(e.pkg, name, in); o != nil && o.speaks(lang) {
+		return o
+	}
+	return nil
+}
+
+// nearest is what find gives for the first of the packages that can declare a name of C for
+// this file. Those that only others import are asked if far says so.
+func (e *env) nearest(find func(*Package) *Object, far bool) *Object {
 	if o := find(e.pkg); o != nil {
 		return o
 	}
 	for _, im := range e.unit.Imports {
-		if o := find(e.w.Package(e.w.Resolve(e.unit, im.Path))); o != nil {
-			return o
+		if p := e.w.Package(e.w.Resolve(e.unit, im.Path)); p != nil {
+			if o := find(p); o != nil {
+				return o
+			}
 		}
 	}
-	if o := find(e.w.Builtin); o != nil {
+	if o := find(e.w.Builtin); o != nil || !far {
 		return o
 	}
 	for _, p := range e.w.reach(e.pkg).pkgs {
 		if o := find(p); o != nil {
 			return o
 		}
-	}
-	if o := e.other(e.pkg, name, in); o != nil && o.Lang == lang {
-		return o
 	}
 	return nil
 }

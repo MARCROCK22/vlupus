@@ -783,6 +783,11 @@ func (c *checker) forIn(s *syntax.ForIn) {
 	if len(s.Vars) > 1 {
 		bind(0, key)
 	}
+	if t == nil && len(s.Vars) > 0 {
+		if any := c.elemChoices(s.X); any != nil {
+			c.narrow([]cast{{path: Plain(s.Vars[len(s.Vars)-1].Name.Name), any: any}}, s.Body.Pos())
+		}
+	}
 	value(val, byRef)
 	if some := c.choices(s.X); t == nil && len(some) > 0 && len(s.Vars) > 0 {
 		one := cast{path: Plain(s.Vars[len(s.Vars)-1].Name.Name)}
@@ -823,8 +828,11 @@ func (c *checker) comptimeFor(s *syntax.ForIn, bind func(int, Type)) {
 	var t Type
 	if sel, ok := s.X.(*syntax.Selector); ok {
 		c.mute++
-		c.expr(sel.X, nil)
+		of, _ := c.expr(sel.X, nil).(*typeValue)
 		c.mute--
+		if of != nil && sel.Sel.Name == "values" && len(s.Vars) == 1 { // each has the type of the enum
+			c.narrow([]cast{{path: Plain(s.Vars[0].Name.Name) + ".value", t: of.T}}, s.Body.Pos())
+		}
 		if name := comptimeKinds[sel.Sel.Name]; name != "" {
 			c.useMember(sel.Sel, &Member{})
 			if o := c.w.Builtin.Lookup(name); o != nil {
@@ -833,7 +841,9 @@ func (c *checker) comptimeFor(s *syntax.ForIn, bind func(int, Type)) {
 		}
 	} else {
 		c.mute++
-		c.expr(s.X, nil)
+		if a, ok := c.expr(s.X, nil).(*Array); ok { // the parts of a text
+			t = a.Elem
+		}
 		c.mute--
 	}
 	bind(len(s.Vars)-1, t)
@@ -1313,6 +1323,11 @@ func (c *checker) guard(g *syntax.Guard) Type {
 		c.casts = 0
 		t = c.typeQuietly(g.X)
 		c.casts = casts
+		if p, ok := t.(*TypeParam); ok { // $if T is ?Foo
+			if is, _ := c.castOf(p.Name); isOption(is) {
+				t = is
+			}
+		}
 	}
 	t = c.option(t)
 	inner, wrapped := unwrap(t)
