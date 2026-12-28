@@ -1,2 +1,4 @@
 parse 1
+tokens 2
 errors 2
+errors-mutants 4

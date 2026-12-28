@@ -3,7 +3,6 @@ package main
 import (
 	"cmp"
 	"fmt"
-	"hash/fnv"
 	"maps"
 	"os"
 	"path/filepath"
@@ -132,12 +131,6 @@ func mutations(c *corpus, r *report) error {
 	close(work)
 	wg.Wait()
 	return nil
-}
-
-func hash(s string) uint32 {
-	h := fnv.New32a()
-	h.Write([]byte(s))
-	return h.Sum32()
 }
 
 // batches makes the copies of the functions of a program, some for each time that V reads it.

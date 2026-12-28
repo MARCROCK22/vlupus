@@ -29,9 +29,9 @@ func init() {
 		}
 		asIs(c, r, v)
 		took("files as they are")
-		fixtures(c, r, v)
+		err := fixtures(c, r, v)
 		took("fixtures")
-		return nil
+		return err
 	}
 }
 
@@ -165,10 +165,15 @@ var located = regexp.MustCompile(`(?m)^(\S+\.vv?):([0-9]+):([0-9]+): (error|warn
 
 // fixtures compares the errors in the code that V is tested with. Each has the output of V
 // next to it, but only for some options, so V is asked too.
-func fixtures(c *corpus, r *report, v *asked) {
+func fixtures(c *corpus, r *report, v *asked) error {
+	all, err := open(c.root, "1/1", ".vv")
+	if err != nil {
+		return err
+	}
+	tests := slices.DeleteFunc(all.files, func(path string) bool { return !c.mine(c.rel(path)) }) // most are in the same folder
 	s := cache.New(project.Detect(c.root))
-	cache.Parallel(len(c.tests), func(i int) {
-		path := c.tests[i]
+	cache.Parallel(len(tests), func(i int) {
+		path := tests[i]
 		in := s.Check(path)
 		if in == nil {
 			r.bad("no package", c.rel(path), "")
@@ -216,6 +221,7 @@ func fixtures(c *corpus, r *report, v *asked) {
 			}
 		}
 	})
+	return nil
 }
 
 func syntaxOf(f *cache.File) (out []sema.Diag) {

@@ -415,3 +415,37 @@ fn main() {
 		t.Error("the constant has no type")
 	}
 }
+
+// TestConstraints finds what a type parameter can be, as with any other type.
+func TestConstraints(t *testing.T) {
+	const src = `interface Named {
+	name string
+}
+
+struct Foo {
+	name string
+}
+
+struct Box[T Named] {
+	a T
+}
+
+fn greet[T Named](a T) {
+	println(a.name)
+}
+
+fn main() {
+	greet(Foo{'a'})
+	println(Box[Foo]{}.a)
+}
+`
+	dir := vtest.Write(t, "-- a.v --\n"+src)
+	s := cache.New(vtest.Config())
+	path := filepath.Join(dir, "a.v")
+	verify(t, s, path)
+	for _, at := range []string{"Named] {", "Named](a"} {
+		if use := s.Check(path).UseAt(strings.Index(src, at)); use == nil || use.Obj.Name != "Named" {
+			t.Errorf("%q is not found", at)
+		}
+	}
+}

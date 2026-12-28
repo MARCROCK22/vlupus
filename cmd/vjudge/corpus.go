@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sync"
 	"time"
 
@@ -18,42 +19,40 @@ type corpus struct {
 	root  string
 	all   []string // every V file under root
 	files []string // those of this part; the files of a folder are in the same one
-	tests []string // the .vv files of this part, which V is tested with and may be wrong
-	part  uint32   // from 0
+	shard string
+	part  uint32 // from 0
 	parts uint32
 	until time.Time // when to begin nothing else
 }
 
 // mine reports whether this part has to do something that all of them know about.
-func (c *corpus) mine(what string) bool {
+func (c *corpus) mine(what string) bool { return hash(what)%c.parts == c.part }
+
+func hash(s string) uint32 {
 	h := fnv.New32a()
-	h.Write([]byte(what))
-	return h.Sum32()%c.parts == c.part
+	h.Write([]byte(s))
+	return h.Sum32()
 }
 
-func open(root, shard string) (*corpus, error) {
+// open finds the files with some extensions in the part of root that shard says.
+func open(root, shard string, exts ...string) (*corpus, error) {
 	var part, parts uint32
 	if _, err := fmt.Sscanf(shard, "%d/%d", &part, &parts); err != nil || part < 1 || part > parts {
 		return nil, fmt.Errorf("bad -shard %q", shard)
 	}
-	c := &corpus{root: project.OnDisk(root), part: part - 1, parts: parts}
+	c := &corpus{root: project.OnDisk(root), shard: shard, part: part - 1, parts: parts}
 	err := filepath.WalkDir(c.root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
-		}
-		switch filepath.Ext(p) {
-		case ".v", ".vsh":
+		if err == nil && !d.IsDir() && slices.Contains(exts, filepath.Ext(p)) {
 			c.all = append(c.all, p)
-			if c.mine(c.rel(filepath.Dir(p))) {
-				c.files = append(c.files, p)
-			}
-		case ".vv":
-			if c.mine(c.rel(p)) { // most are in the same folder
-				c.tests = append(c.tests, p)
-			}
 		}
-		return nil
+		return err
 	})
+	slices.Sort(c.all)
+	for _, p := range c.all {
+		if c.mine(c.rel(filepath.Dir(p))) {
+			c.files = append(c.files, p)
+		}
+	}
 	return c, err
 }
 
