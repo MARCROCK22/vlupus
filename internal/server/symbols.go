@@ -64,10 +64,16 @@ func appendSymbols(b []byte, lines *text.Cursor, list []ide.Symbol) []byte {
 		}
 		b = append(b, `,"kind":`...)
 		b = strconv.AppendInt(b, int64(s.Kind), 10)
+		// From top to bottom, which is how the cursor has less to search.
+		var whole lsp.Range
+		span := s.Span.Union(s.NameSpan)
+		whole.Start.Line, whole.Start.Character = lines.Position(span.Pos())
+		name := rangeAt(lines, s.NameSpan)
+		whole.End.Line, whole.End.Character = lines.Position(span.End())
 		b = append(b, `,"range":`...)
-		b = lsp.AppendRange(b, rangeAt(lines, s.Span.Union(s.NameSpan)))
+		b = lsp.AppendRange(b, whole)
 		b = append(b, `,"selectionRange":`...)
-		b = lsp.AppendRange(b, rangeAt(lines, s.NameSpan))
+		b = lsp.AppendRange(b, name)
 		if len(s.Children) > 0 {
 			b = append(b, `,"children":`...)
 			b = appendSymbols(b, lines, s.Children)
