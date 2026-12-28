@@ -777,6 +777,9 @@ func (x *fixer) given(e syntax.Expr) (from syntax.Expr, in surroundings) {
 			return nil, in
 		}
 	}
+	if before, around := x.given(from); before != nil { // it is another variable
+		return before, around
+	}
 	return from, in
 }
 
@@ -786,7 +789,12 @@ func (x *fixer) expectsOption(n, variable syntax.Node) bool {
 	case *syntax.Postfix, *syntax.OrExpr, *syntax.Guard:
 		return true
 	case *syntax.AssignStmt:
-		return slices.ContainsFunc(n.Lhs, func(l syntax.Expr) bool { return syntax.Node(l) == variable })
+		i := slices.IndexFunc(n.Lhs, func(l syntax.Expr) bool { return syntax.Node(l) == variable })
+		if i < 0 || len(n.Lhs) != len(n.Rhs) {
+			return i >= 0
+		}
+		t := x.in.TypeOf(n.Rhs[i])
+		return t == nil || t == sema.None || x.sign(n.Rhs[i]) != ""
 	case *syntax.Binary:
 		return x.in.TypeOf(n.X) == sema.None || x.in.TypeOf(n.Y) == sema.None
 	}

@@ -1820,9 +1820,17 @@ fn both(name string) ! {
 	compare(b.rgba, name)
 }
 
+fn through_another(name string) ! {
+	c := decode(name)
+	compare(c.rgba, name)!
+	d := c
+	compare(d.rgba, name)!
+}
+
 fn main() {
 	one_hides_another('a')!
 	both('b')!
+	through_another('c')!
 }
 -- fixes --
 ** Propagate it with `!`
@@ -1857,6 +1865,41 @@ main.v
 main.v
 -	compare(b.rgba, name)
 +	compare(b.rgba, name) or { panic(err) }
+** Propagate it with `!`
+main.v
+-	c := decode(name)
++	c := decode(name)!
+* Handle it with `or { panic(err) }`
+main.v
+-	c := decode(name)
++	c := decode(name) or { panic(err) }
+
+=== option that is changed later
+-- main.v --
+fn find(n int) ?int {
+	return if n > 1 { n } else { none }
+}
+
+fn changed(n int) ?int {
+	mut a := find(n)
+	if n > 3 {
+		a = 2
+	}
+	return a + 1
+}
+
+fn main() {
+	println(changed(1)?)
+}
+-- fixes --
+** Propagate it with `?`
+main.v
+-	mut a := find(n)
++	mut a := find(n)?
+* Handle it with `or { panic('no value') }`
+main.v
+-	mut a := find(n)
++	mut a := find(n) or { panic('no value') }
 
 === cast to an option
 -- main.v --
