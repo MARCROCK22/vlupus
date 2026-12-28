@@ -272,6 +272,35 @@ fn main() { println(Term{}.wi|dth) }
 a_nix.c.v:2: fn (t Term) size() int { return t.cols }
 a_windows.c.v:1: struct Term { cols int }
 main.v:1: fn main() { println(Term{}.cols) }`},
+		{"fields and methods of what an alias is in each platform", `
+-- a_windows.c.v --
+struct Select { id int }
+fn (s Select) wait() {}
+type Loop = Select
+-- a_nix.c.v --
+struct Poll { id| int }
+fn (p Poll) wait() { println(p.id) }
+type Loop = Poll
+-- main.v --
+fn f(l Loop) int { return l.id }
+`, "number", `a_nix.c.v:1: struct Poll { number int }
+a_nix.c.v:2: fn (p Poll) wait() { println(p.number) }
+a_windows.c.v:1: struct Select { number int }
+main.v:1: fn f(l Loop) int { return l.number }`},
+		{"method of what an alias is in each platform", `
+-- a_windows.c.v --
+struct Select {}
+fn (s Select) wait() {}
+type Loop = Select
+-- a_nix.c.v --
+struct Poll {}
+fn (p Poll) wait() {}
+type Loop = Poll
+-- main.v --
+fn f(l Loop) { l.wait|() }
+`, "poll", `a_nix.c.v:2: fn (p Poll) poll() {}
+a_windows.c.v:2: fn (s Select) poll() {}
+main.v:1: fn f(l Loop) { l.poll() }`},
 		{"platform branches", `
 -- main.v --
 $if windows {

@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/MARCROCK22/vlupus/internal/cache"
 	"github.com/MARCROCK22/vlupus/internal/sema"
 	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
@@ -125,6 +126,7 @@ func (t *tree) tested(root string, tests []string) (ended map[string]string, out
 func (t *tree) examine(rel string) (err error) {
 	p := build{t.flags(rel), []string{rel}}
 	_, _, files := t.check(t.dir, p)
+	files = append(files, t.pages...)
 	defer func() {
 		t.same, t.texts = nil, nil
 		if e := t.set(files, t.sound); err == nil {
@@ -262,6 +264,9 @@ func (t *tree) inTexts(x *symbol, files []string) (found bool) {
 
 // said calls f with the words in the texts of a file, apart from the code in them.
 func (t *trial) said(rel string, sure bool, f func(at int, word string)) {
+	if !cache.IsSource(rel) {
+		return
+	}
 	path := filepath.Join(t.c.root, rel)
 	in, src := t.s.Check(path), t.s.File(path).Text()
 	if in == nil {

@@ -297,7 +297,16 @@ func (w *World) Twins(o *Object) []*Object {
 		}
 	}
 	if o.Owner != nil {
-		for _, owner := range append(w.Twins(o.Owner), o.Owner) {
+		owners := append(w.Twins(o.Owner), o.Owner)
+		for _, name := range all.alike(o.Owner.Name) {
+			owners = append(owners, all.names[name])
+			for _, x := range all.again {
+				if x.Name == name {
+					owners = append(owners, x)
+				}
+			}
+		}
+		for _, owner := range owners {
 			in := w.info(owner)
 			for _, m := range slices.Concat(in.fields, in.methods, in.names) {
 				add(m)
@@ -308,12 +317,13 @@ func (w *World) Twins(o *Object) []*Object {
 	d, _ := o.Node.(*syntax.FnDecl)
 	switch {
 	case d != nil && (d.Receiver != nil || d.Static != nil):
-		recv := receiverOf(o)
-		add(all.methods[methodKey{recv, o.Name}])
-		add(all.statics[methodKey{recv, o.Name}])
-		for _, x := range all.others {
-			if receiverOf(x) == recv {
-				add(x)
+		for _, recv := range append(all.alike(receiverOf(o)), receiverOf(o)) {
+			add(all.methods[methodKey{recv, o.Name}])
+			add(all.statics[methodKey{recv, o.Name}])
+			for _, x := range all.others {
+				if receiverOf(x) == recv {
+					add(x)
+				}
 			}
 		}
 	default:
@@ -321,6 +331,42 @@ func (w *World) Twins(o *Object) []*Object {
 		add(all.fns[o.Name])
 		for _, x := range all.again {
 			add(x)
+		}
+	}
+	return out
+}
+
+// alike returns the types that an alias stands for in some files where it is the one called
+// name in others, those for another platform. The rest of the module uses the members that
+// they all have.
+func (p *Package) alike(name string) (out []string) {
+	target := func(o *Object) string {
+		if o == nil {
+			return ""
+		}
+		if d, ok := o.Node.(*syntax.TypeDecl); ok && len(d.Variants) == 1 {
+			if id, ok := d.Variants[0].(*syntax.Ident); ok && p.names[Plain(id.Name)] != nil {
+				return Plain(id.Name)
+			}
+		}
+		return ""
+	}
+	targets := map[string][]string{} // by alias
+	for _, o := range p.again {
+		if o.Kind == AliasObj {
+			if targets[o.Name] == nil {
+				targets[o.Name] = []string{target(p.names[o.Name])}
+			}
+			targets[o.Name] = append(targets[o.Name], target(o))
+		}
+	}
+	for _, list := range targets {
+		if slices.Contains(list, name) {
+			for _, x := range list {
+				if x != "" && x != name && !slices.Contains(out, x) {
+					out = append(out, x)
+				}
+			}
 		}
 	}
 	return out
