@@ -110,6 +110,9 @@ func (t Target) fits(name string) bool {
 	return true
 }
 
+// backend is the flag that V sets by itself for builtin, and only there.
+const backend = "v3_backend"
+
 // IsTest reports whether the file name is that of a test.
 func IsTest(name string) bool { return strings.Contains(name, "_test.") }
 
@@ -117,13 +120,19 @@ func IsTest(name string) bool { return strings.Contains(name, "_test.") }
 // holds them, tests excluded.
 func (t Target) Sources(names []string) []string {
 	var out []string
+	// The files of builtin that say so are for the backend that V has, and one of them is
+	// there instead of map.v.
+	own := slices.Contains(names, "map_d_"+backend+".v")
 	var specific map[string]bool // bases that have a file for this very platform
 	general := false             // there are files for the other platforms
 	for _, n := range names {
 		if !strings.HasSuffix(n, ".v") || strings.HasSuffix(n, ".js.v") || strings.HasSuffix(n, ".wasm.v") || IsTest(n) || !t.fits(n) {
 			continue
 		}
-		if d, absent := define(n); d != "" && (d == t.Define || d == "gcboehm") == absent { // the usual garbage collector
+		if own && n == "map.v" {
+			continue
+		}
+		if d, absent := define(n); d != "" && (d == t.Define || d == "gcboehm" || own && d == backend) == absent { // the usual garbage collector
 			continue
 		}
 		switch base, suffix := platformBase(n); suffix {
@@ -165,7 +174,7 @@ func platformBase(name string) (base, suffix string) {
 // It is what lets `net_linux.c.v` be analyzed while working on Windows.
 func (t Target) For(name string) Target {
 	name = strings.Replace(name, "_test.", ".", 1) // the test of net_linux.c.v is for Linux too
-	if d, absent := define(name); d != "" && !absent {
+	if d, absent := define(name); d != "" && !absent && d != backend {
 		t.Define = d
 	}
 	if t.fits(name) {
