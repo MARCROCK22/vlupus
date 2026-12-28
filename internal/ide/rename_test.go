@@ -410,6 +410,13 @@ fn (c C.Counter) read|() int { return c.value }
 fn (c Counter) read() int { return c.value + 100 }
 fn f(a C.Counter, b Counter) int { return a.read() + b.read() }
 `, "get", "main.v:3: fn (c C.Counter) get() int { return c.value }\nmain.v:5: fn f(a C.Counter, b Counter) int { return a.get() + b.read() }"},
+		{"constant named like its module", `
+-- main.v --
+struct Record { answer string }
+const main = Record{ answer: 'field' }
+const answer| = 42
+fn main() { println(main.answer + answer) }
+`, "result", "main.v:3: const result = 42\nmain.v:4: fn main() { println(main.result + result) }"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()

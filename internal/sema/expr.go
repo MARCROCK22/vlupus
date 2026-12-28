@@ -386,6 +386,15 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 		return nil, nil
 	}
 	name := Plain(x.Sel.Name)
+	if id, ok := x.X.(*syntax.Ident); ok && id.Name == c.pkg.Name && c.isConst(id.Name) && c.isConst(name) {
+		// A constant with the name of its module does not hide the others.
+		if o, _ := c.local(id.Name); o == nil {
+			m, im := c.module(id.Name)
+			c.useModule(id, m, im)
+			c.recv = m
+			return c.moduleMember(x, m, name), nil
+		}
+	}
 	xt = c.expr(x.X, nil)
 	c.recv = xt
 	if name == "" {
@@ -546,6 +555,11 @@ func (c *checker) called(x syntax.Expr, o *Object) *Object {
 		}
 	}
 	return o
+}
+
+func (c *checker) isConst(name string) bool {
+	o := c.pkg.Lookup(name)
+	return o != nil && o.Kind == ConstObj
 }
 
 func (c *checker) moduleMember(x *syntax.Selector, m *moduleRef, name string) Type {

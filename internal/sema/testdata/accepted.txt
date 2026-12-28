@@ -1136,3 +1136,19 @@ fn main() {
 	grow(mut all[0])
 	println(n.kids.len)
 }
+-- constant_like_its_module.v --
+struct Record {
+	answer string
+	name   string
+}
+
+const main = Record{
+	answer: 'field'
+	name:   'record'
+}
+const answer = 42
+
+fn main() {
+	println(main.answer + 1)
+	println(main.name + '!')
+}
