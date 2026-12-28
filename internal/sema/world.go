@@ -392,8 +392,13 @@ func (o *Object) union() bool {
 	if o == nil || !o.inline() {
 		return false
 	}
-	d, ok := o.Node.(*syntax.StructDecl)
-	return ok && d.Union
+	switch d := o.Node.(type) {
+	case *syntax.StructDecl:
+		return d.Union
+	case *syntax.StructLit:
+		return strings.HasPrefix(o.Unit.File.Src[d.P:], "union")
+	}
+	return false
 }
 
 func (e *env) inline(d *syntax.StructDecl) *Object {
@@ -559,6 +564,16 @@ func (e *env) variant(x *syntax.Selector) bool {
 	return true
 }
 
+// isVariant reports whether x is a named variant.
+func (e *env) isVariant(x syntax.Expr) bool {
+	sel, ok := x.(*syntax.Selector)
+	if !ok {
+		return false
+	}
+	m, f := e.static(e.typ(sel.X), sel.Sel.Name, false)
+	return f == present && m.Obj != nil && m.Obj.Kind == VariantObj
+}
+
 func (e *env) useModule(id *syntax.Ident, m *moduleRef, im *Import) {
 	if e.c == nil || m.Lang != "" {
 		return
@@ -602,6 +617,17 @@ func (e *env) checkPub(n syntax.Node, o *Object) {
 		}
 		e.errorf(n, "private", what+" `"+name+"` is private")
 	}
+}
+
+// promotes reports whether t is a struct of the module, which opens the methods of what it
+// embeds.
+func (w *World) promotes(pkg *Package, t Type) bool {
+	n, ok := deref(t).(*Named)
+	if !ok {
+		return false
+	}
+	d := w.decl(pkg, n)
+	return d != nil && d.Kind == StructObj && d.Pkg != nil && pkg.SameModule(d.Pkg)
 }
 
 // sees reports whether the code can use a name of a module, or a field that is closed.

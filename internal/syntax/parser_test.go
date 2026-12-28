@@ -56,6 +56,8 @@ func TestExpressions(t *testing.T) {
 		{"a[1..]", func(x Expr) bool { r := x.(*Index).Args[0].(*Range); return r.Lo != nil && r.Hi == nil }},
 		{"fn [a] (x int) int { return x }", func(x Expr) bool { return len(x.(*FnLit).Captures) == 1 }},
 		{"xs.map(|x| x + 1)", func(x Expr) bool { _, ok := x.(*Call).Args[0].X.(*Lambda); return ok }},
+		{"union {}", func(x Expr) bool { return x.(*StructLit).Type != nil }},
+		{"struct {}{}", func(x Expr) bool { return x.(*StructLit).Type.(*StructType).Decl != nil }},
 		{"$typeof(a).name", func(x Expr) bool { return x.(*Selector).X.(*Builtin).Kind == KwTypeOf }},
 		{"$__offsetof(A, b)", func(x Expr) bool { return len(x.(*Builtin).Args) == 2 }},
 		{"$embed_file('a')", func(x Expr) bool { return x.(*ComptimeCall).Name.Name == "embed_file" }},

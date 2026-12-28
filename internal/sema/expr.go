@@ -603,8 +603,10 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 				c.info.uses[len(c.info.uses)-1].Part = m.part
 			}
 			if m.Obj.Kind == FieldObj {
-				c.checkField(x.Sel, xt, m.Obj)
-			} else if m.Obj.Owner == nil && m.Obj.Kind == MethodObj {
+				if !call { // V lets anybody call a function that is private in a field
+					c.checkField(x.Sel, xt, m.Obj)
+				}
+			} else if m.Obj.Owner == nil && m.Obj.Kind == MethodObj && !c.w.promotes(c.pkg, xt) {
 				c.checkPub(x.Sel, m.Obj)
 			}
 		}
@@ -1633,7 +1635,6 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 	var f *Fn
 	c.withParams(x.Span, identNames(own), own, func() {
 		s := c.open(x)
-		s.fn = true
 		for _, o := range captures {
 			if o != nil {
 				c.declare(o)
@@ -1651,6 +1652,7 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 		if f.Ret == nil {
 			f.Ret = ret // it can name a parameter: fn (x int) typeof(x)
 		}
+		s.fn = true // while the types of its parameters can name what is around it
 		old, loops, labels := c.fn, c.loops, c.labels
 		c.fn, c.loops, c.labels = &fnInfo{name: "fn", ret: ret, main: old == nil || old.main}, 0, nil
 		if x.Body != nil && !c.apart(x.Body) {
@@ -2034,6 +2036,9 @@ func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type) Type {
 				}
 			}
 		}
+	}
+	if t := c.translated(lt, rt); t != nil {
+		return t
 	}
 	c.operands(x, x.Op, lt, rt)
 	if lt == String && rt == nil {

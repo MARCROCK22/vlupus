@@ -471,6 +471,10 @@ struct Sized {
 	for _, c := range []offers{
 		{"type Many = []Base | []Sized\n\nfn f(m Many) {\n\tmatch m {\n\t\t[]Base, []Sized { m[0].¦ }\n\t}\n}", "id: field int", "data"},
 		{"type Many = []Base | []Sized\n\nfn f(m Many) {\n\tmatch m {\n\t\t[]Base, []Sized {\n\t\t\tfor one in m { one.¦ }\n\t\t}\n\t}\n}", "id: field int", "data"},
+		{"type Row = [2]Base\n\nfn f(row &Row) {\n\trow[0].¦\n}", "id: field int", ""},
+		{"fn f(list []Base) {\n\tg := fn (x typeof(l¦)) {}\n}", "list: variable []Base", "g"},
+		{"fn f(list []Base) {\n\tg := fn (x typeof(list[0].¦)) {}\n}", "id: field int", ""},
+		{"fn f(list []Base) {\n\tg := fn (x int) {\n\t\tl¦\n\t}\n}", "", "list g"},
 		{"fn f(s Sized) {\n\ts.data.¦\n}", "small: field u8, deep: field union", "size println"},
 		{"fn f(s Sized) {\n\ts.data.deep.l¦\n}", "large: field u64", "small"},
 		{"fn f(s Sized) {\n\tx := Sized{\n\t\tdata: struct {\n\t\t\ts¦: 1\n\t\t}\n\t}\n}", "small: field u8", "size"},
@@ -524,10 +528,15 @@ struct Secret {
 pub struct Box {
 	Secret
 	key int
+	run fn () = inside
 pub:
 	name   string
 	secret Secret
 }
+
+fn (b Box) inner() {}
+
+pub type Shape = Round(int) | Nothing
 
 $if some_flag ? {
 	fn maybe() {}
@@ -554,9 +563,12 @@ module checks
 		{"fn f() {\n\t¦\n}\n\nfn testsuite_begin() {}", "f, u8", "testsuite_begin byte"},
 		{"__global C.errno int\n\nfn f() {\n\tC.¦\n}", "errno: variable int", ""},
 		{"__global C.errno int\n\nfn f() {\n\t¦\n}", "f", "errno"},
-		{"import lib\n\nfn f(b lib.Box) {\n\tb.¦\n}" + lib, "name, secret", "key id Secret"},
+		{"import lib\n\nfn f(b lib.Box) {\n\tb.¦\n}" + lib, "name, secret", "key id Secret run inner"},
+		{"import lib\n\nfn f(b lib.Box) {\n\tb.¦()\n}" + lib, "name, run: field fn ()", "key inner"},
+		{"import lib\n\nstruct Mine {\n\tlib.Box\n}\n\nfn f(m Mine) {\n\tm.¦\n}" + lib, "key, inner: method fn ()", ""},
+		{"import lib\n\nfn f(s lib.Shape) bool {\n\treturn s is lib.¦.Round\n}" + lib, "Shape: type", "hidden"},
 		{"import lib\n\nfn f(b lib.Box) {\n\tb.secret.¦\n}" + lib, "free", "id str"},
-		{"import lib\n\ntype Mine = lib.Box\n\nfn f(b Mine) {\n\tb.¦\n}" + lib, "name, key", ""},
+		{"import lib\n\ntype Mine = lib.Box\n\nfn f(b Mine) {\n\tb.¦\n}" + lib, "name, key", "inner"},
 		{"import lib\n\nfn f() {\n\tlib.¦\n}" + lib, "Box, size", "hidden inside maybe"},
 		{"import lib\n\nfn f() {\n\th¦\n}" + lib, "hidden: variable int", ""},
 		{"import lib\n\nfn f() {\n\tx := unsafe { lib.Box{k¦: 1} }\n}" + lib, "key: field int", ""},

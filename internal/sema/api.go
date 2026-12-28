@@ -21,7 +21,8 @@ func (u *Unit) Sees(w *World, pkg *Package, t Type, o *Object) bool {
 		return true
 	}
 	if o.Kind != FieldObj {
-		return !o.Unsure && project.IsTest(filepath.Base(u.Path)) // tests see everything but private fields
+		return !o.Unsure && project.IsTest(filepath.Base(u.Path)) || // tests see everything but private fields
+			o.Kind == MethodObj && w.promotes(pkg, t)
 	}
 	if o.Owner != nil && (o.Owner.Kind != StructObj || o.Owner.Lang != "") {
 		return true

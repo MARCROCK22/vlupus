@@ -250,6 +250,7 @@ var (
 	sqlWords = fixed(KindKeyword, "", "asc", "avg", "by", "count", "create", "delete", "desc", "distinct", "drop", "dynamic", "from", "ilike",
 		"inner", "insert", "into", "is", "join", "left", "like", "limit", "max", "min", "offset", "on", "order", "right", "select", "set", "sum",
 		"table", "update", "upsert", "where")
+	sqlVerb   = regexp.MustCompile(`\b(?:select|insert|update|delete|upsert)\b`)
 	sqlTable  = regexp.MustCompile(`\b(?:(\w+)\.)?([A-Z]\w*)`)
 	sqlColumn = regexp.MustCompile(`(\w+)\s*[!=<>]?=\s*$`)
 )
@@ -334,8 +335,9 @@ func (c *completer) inSQL(s *syntax.Sql, dot int) {
 	if v, off := near(edited, c.file.Path, at.Pos()+len(value)); v != nil {
 		if there := gather(v, off); there != nil && there.sql() == nil {
 			c.sources, c.loose = append(c.sources, there.sources...), append(c.loose, there.loose...)
-			for _, n := range there.path { // rows.id, of each one that there is to update
-				if sel, ok := n.(*syntax.Selector); ok && sel.Sel.Pos() == there.start {
+			verbs := sqlVerb.FindAllString(text, -1)
+			for _, n := range there.path { // update User set name = rows.name, for each one of them
+				if sel, ok := n.(*syntax.Selector); ok && sel.Sel.Pos() == there.start && len(verbs) > 0 && verbs[len(verbs)-1] == "update" {
 					if o := v.in.World.DeclOf(v.in.Pkg, v.in.TypeOf(sel.X)); o != nil && o.Kind == sema.StructObj {
 						ms := c.members(c.in.Pkg, c.in.Unit, c.in.World.TypeOf(o), false)
 						c.offer(ms.declared, 1, func(o *sema.Object) bool { return o.Kind == sema.FieldObj })
@@ -653,7 +655,7 @@ func (c *completer) membersOf(x syntax.Expr) {
 		return
 	}
 	if t == nil && isName && c.in.UseAt(id.Pos()) == nil {
-		c.unimported(id.Name)
+		c.moduleNamed(id.Name)
 		return
 	}
 	if sum := c.typeNamed(x); t == nil && sum != nil { // x is Shape.Circle
@@ -665,6 +667,13 @@ func (c *completer) membersOf(x syntax.Expr) {
 		c.common(c.in.Variants(x))
 	}
 	c.after(t, false)
+	if c.bare { // anybody can call a function that is private in a field
+		for _, m := range c.in.World.Fields(c.in.Pkg, t) {
+			if f, ok := m.Type.(*sema.Fn); ok && f != nil && m.Obj != nil && !c.in.Unit.Sees(c.in.World, c.in.Pkg, t, m.Obj) {
+				c.add(c.maker.member(&m), 1)
+			}
+		}
+	}
 	switch x.(type) {
 	case *syntax.Call, *syntax.Index: // no smart cast says which of its types it has
 		c.offer(c.rare(c.in.Pkg, c.in.Unit, t), 1, nil)
@@ -797,8 +806,15 @@ func (c *completer) module(key string, edits ...Edit) {
 	}
 }
 
-// unimported lists what the modules called name offer, importing them on the way.
-func (c *completer) unimported(name string) {
+// moduleNamed lists what the module called name offers. If the file does not import it, all
+// of those with that name do, importing them on the way.
+func (c *completer) moduleNamed(name string) {
+	for _, im := range c.in.Unit.Imports {
+		if im.Name == name {
+			c.module(c.in.World.Resolve(c.in.Unit, im.Path))
+			return
+		}
+	}
 	for _, m := range c.s.Modules(filepath.Dir(c.file.Path)) {
 		if m.Path == name || strings.HasSuffix(m.Path, "."+name) {
 			c.module(m.Dir, importEdit(c.in.Unit.Whole().File, m.Path))
@@ -1139,16 +1155,24 @@ func (c *completer) uncalled(o *sema.Object) bool {
 
 // locals offers the names that are declared around the place.
 func (c *completer) locals(types bool) {
-	if sc := c.in.ScopeAt(c.off); sc != nil {
-		sc.Visible(c.off, func(o *sema.Object, t sema.Type) bool {
-			if c.defining(o) {
-				return false
-			}
-			if !types || o.Kind.IsType() || c.looping(o) {
-				c.local(o, t, 0)
-			}
-			return true
-		})
+	around := func(at int) {
+		if sc := c.in.ScopeAt(at); sc != nil {
+			sc.Visible(at, func(o *sema.Object, t sema.Type) bool {
+				if c.defining(o) {
+					return false
+				}
+				if !types || o.Kind.IsType() || c.looping(o) {
+					c.local(o, t, 0)
+				}
+				return true
+			})
+		}
+	}
+	around(c.off)
+	for _, n := range c.path { // the types of a function without a name can say typeof(x)
+		if f, ok := n.(*syntax.FnLit); ok && !types && (f.Body == nil || c.off <= f.Body.Pos()) {
+			around(f.Pos() - 1)
+		}
 	}
 }
 

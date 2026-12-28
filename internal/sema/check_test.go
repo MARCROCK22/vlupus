@@ -121,7 +121,8 @@ pub:
 }
 
 pub struct Pub {
-	x int
+	x   int
+	run fn () int = hidden
 pub:
 	y int
 pub mut:
@@ -179,6 +180,8 @@ fn main() {
 	mut p := lib.Pub{y: 1, z: 2}
 	println(p.x) // ERROR field `+"`x`"+` is private
 	println(p.quiet()) // ERROR method `+"`quiet`"+` is private
+	println(p.run() + Wrap{}.quiet()) // V only minds that somebody reads the field
+	println(p.run == unsafe { nil }) // ERROR field `+"`run`"+` is private
 	p.z = 3
 	p.y = 3 // ERROR field `+"`y`"+` is immutable: declare it after `+"`mut:`"+` in `+"`Pub`"+`
 	println(Wrap{}.x)
@@ -503,6 +506,18 @@ fn f(c bool, a32 i32, a64 i64, n int, f f32, d f64, b u8, r rune, num Num, big B
 	}
 	for program, want := range map[string]string{
 		"fn most[T]() T {\n\treturn T{}\n}\n\nfn f[T](v T) {\n\tx := most[T]()\n\tprintln(x)\n}\n":                                                                                                   "T",
+		"fn f(byte string) {\n\tx := byte\n\tprintln(x)\n}\n":                                                                                                                                        "string",
+		"fn f() {\n\tx := union {}\n\tprintln(x)\n}\n":                                                                                                                                               "union",
+		"fn f() {\n\tbox := union { part: struct {} }\n\tx := box.part\n\tprintln(x)\n}\n":                                                                                                           "struct",
+		"fn f(list []int) {\n\tg := fn (x typeof(list[0])) {\n\t\tprintln(x)\n\t}\n}\n":                                                                                                              "int",
+		"type Opt[T] = Some(T) | Nothing\n\nfn f(o Opt[int]) {\n\tmatch o {\n\t\tOpt.Some(x) { println(x) }\n\t\telse {}\n\t}\n}\n":                                                                  "int",
+		"type Shape = Round(int) | Nothing\n\nfn f(x Shape) {\n\tif x is Shape.Round {\n\t\tprintln(x)\n\t}\n}\n":                                                                                    "Shape",
+		"@[translated]\nmodule main\n\nfn f(c bool) {\n\tx := if c { c } else { 42 }\n\tprintln(x)\n}\n":                                                                                             "int",
+		"@[translated]\nmodule main\n\nfn f(c bool) {\n\tx := if c { c } else { 2.5 }\n\tprintln(x)\n}\n":                                                                                            "f64",
+		"@[translated]\nmodule main\n\nfn f() {\n\tx := true + 2\n\tprintln(x)\n}\n":                                                                                                                 "int",
+		"@[translated]\nmodule main\n\nfn f(a u32, b i32) {\n\tx := b + a\n\tprintln(x)\n}\n":                                                                                                        "u32",
+		"@[translated]\nmodule main\n\nenum Kind {\n\ta\n}\n\nfn f(c bool, k Kind) {\n\tx := if c { k } else { c }\n\tprintln(x)\n}\n":                                                               "int",
+		"@[translated]\nmodule main\n\nenum Kind as u64 {\n\ta\n}\n\nfn f(c bool, k Kind) {\n\tx := if c { k } else { c }\n\tprintln(x)\n}\n":                                                        "unknown",
 		"fn f(mut list []int) {\n\tx := *list\n\tprintln(x)\n}\n":                                                                                                                                    "[]int",
 		"fn of[T](m map[string]T) T {\n\treturn m['a']\n}\n\nfn f() {\n\tx := of({\n\t\t'a': 'b'\n\t})\n\tprintln(x)\n}\n":                                                                           "string",
 		"struct List[T] {\n\titem T\n}\n\nfn one[T]() List[T] {\n\treturn List[T]{}\n}\n\nconst x = one[int]()\n\nfn f() {\n\tprintln(x)\n}\n":                                                       "List[int]",

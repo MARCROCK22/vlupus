@@ -417,7 +417,11 @@ func (in *Info) Variants(x syntax.Expr) []Type {
 	}
 	if i, ok := x.(*syntax.Index); ok { // those of its elements
 		var list []Type
-		for _, t := range in.Variants(i.X) {
+		lists := in.Variants(i.X)
+		if p, ok := in.TypeOf(i.X).(*Pointer); ok && isFixed(in.World.Under(in.Pkg, p.Elem)) { // or it is all of the array
+			lists = []Type{p.Elem}
+		}
+		for _, t := range lists {
 			elem := elemOf(deref(in.World.Under(in.Pkg, t)))
 			if elem == nil {
 				return nil

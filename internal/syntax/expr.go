@@ -718,7 +718,7 @@ func (p *parser) anonStructValue() bool {
 	a, b := p.peek(2), p.peek(3)
 	switch a.Kind {
 	case RBrace:
-		return false
+		return b.Kind != LBrace // struct {}{}
 	case Name:
 		return b.Kind == Colon || b.Kind == Comma || b.Kind == LParen || b.Kind == RBrace && !isTypeName(p.text(a)) || b.Kind == LBrace
 	case Number, String, Rune, KwTrue, KwFalse, Minus, Ellipsis, LBrack:

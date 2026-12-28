@@ -919,6 +919,9 @@ func (c *checker) casting(cond syntax.Expr, truth bool) []cast {
 			e := *c.env
 			e.c = nil
 			t := e.typ(x.Y)
+			if t == nil && e.isVariant(x.Y) { // the value is still one of the sum type
+				return nil
+			}
 			if id, ok := x.X.(*syntax.Ident); ok {
 				o, _ := c.local(p)
 				if o != nil && t == nil { // `x is $map` or, in a $for, `x is variant`
@@ -1160,6 +1163,9 @@ func (c *checker) merge(a, b Type) Type {
 		}
 		return t
 	}
+	if t := c.translated(a, b); t != nil {
+		return t
+	}
 	if isNumber(c.under(a)) && isNumber(c.under(b)) {
 		if a == IntLit || a == FloatLit && isFloat(c.under(b)) || b != IntLit && b != FloatLit && plain(a) && !plain(b) {
 			return b
@@ -1180,6 +1186,42 @@ func (c *checker) merge(a, b Type) Type {
 		return b
 	}
 	return nil
+}
+
+// translated is the type of two numbers in a module that was C, by the rules of C: they
+// count at least as an int, also a bool and an enum. It is nil for anything else.
+func (c *checker) translated(a, b Type) Type {
+	if !c.unit.File.Translated {
+		return nil
+	}
+	promoted := func(t Type) (Type, numClass, int) {
+		u := settle(c.under(t))
+		kind, bits := numeric(u)
+		if o := c.enumOf(u); o != nil {
+			if d, ok := c.w.decl(c.pkg, o).Node.(*syntax.EnumDecl); !ok || d.Base != nil {
+				return nil, notNumber, 0
+			}
+			kind = signed
+		}
+		if u == Bool || u == Char || kind != notNumber && bits < 32 {
+			return Int, signed, 32
+		}
+		return u, kind, bits
+	}
+	a, x, bitsA := promoted(a)
+	b, y, bitsB := promoted(b)
+	switch {
+	case x == notNumber || y == notNumber:
+		return nil
+	case x == float || y == float:
+		if (x != float || a == F32) && (y != float || b == F32) {
+			return F32
+		}
+		return F64
+	case bitsB > bitsA || bitsA == bitsB && x == signed && y == unsigned:
+		return b
+	}
+	return a
 }
 
 // first is the type that the first branches have where one of type t comes: a literal of
@@ -1339,7 +1381,7 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 		hasElse = hasElse || b.Else
 		var casts []cast
 		for _, cond := range b.Conds {
-			if v := c.pattern(cond); v != nil {
+			if v := c.pattern(cond, subject); v != nil {
 				if len(b.Conds) > 1 {
 					c.errorf(cond, "variant", "a branch for several variants cannot name what they hold")
 				}
@@ -1433,7 +1475,7 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 
 // pattern reads the branch `Shape.Circle(r)` of a match, which names what the
 // variant holds. It returns nil for anything else.
-func (c *checker) pattern(x syntax.Expr) *Object {
+func (c *checker) pattern(x syntax.Expr, subject Type) *Object {
 	call, ok := x.(*syntax.Call)
 	if !ok {
 		return nil
@@ -1453,6 +1495,11 @@ func (c *checker) pattern(x syntax.Expr) *Object {
 	}
 	c.expr(sel, nil)
 	f, _ := m.Type.(*Fn)
+	if n, ok := subject.(*Named); ok && len(n.Args) > 0 { // Option.Some(x) of an Option[int]
+		if own, found := c.static(n, sel.Sel.Name, false); found == present && own.Obj == m.Obj {
+			f, _ = own.Type.(*Fn)
+		}
+	}
 	for i, a := range call.Args {
 		if id, ok := a.X.(*syntax.Ident); ok {
 			var t Type

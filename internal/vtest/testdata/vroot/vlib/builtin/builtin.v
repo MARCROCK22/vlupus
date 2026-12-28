@@ -25,6 +25,18 @@ pub fn error_with_code(message string, code int) IError {
 	return Error{}
 }
 
+pub struct VAttribute {
+pub:
+	name string
+	arg  string
+}
+
+pub struct FieldData {
+pub:
+	name       string
+	attributes []VAttribute
+}
+
 // println prints a message with a line end, to stdout.
 pub fn println(s string) {
 }
