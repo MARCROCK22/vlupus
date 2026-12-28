@@ -278,7 +278,7 @@ func TokensOf(s *cache.Snapshot, path string, f func(n *cache.Names, tokens func
 			last := int32(-1)
 			for i := range n.Uses {
 				u := &n.Uses[i]
-				if u.Obj == nil || u.Span.P < last || u.Span.E <= u.Span.P {
+				if u.Obj == nil || u.Obj.Kind == sema.LabelObj || u.Span.P < last || u.Span.E <= u.Span.P {
 					continue
 				}
 				t := Token{Span: u.Span}

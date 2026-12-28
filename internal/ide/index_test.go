@@ -219,7 +219,7 @@ func objectAt(s *cache.Snapshot, path, word string) *sema.Object {
 }
 
 func isLocal(o *sema.Object) bool {
-	return o.Kind == sema.VarObj || o.Kind == sema.ParamObj || o.Kind == sema.TypeParamObj || o.Kind == sema.ModuleObj
+	return o.Kind == sema.VarObj || o.Kind == sema.ParamObj || o.Kind == sema.TypeParamObj || o.Kind == sema.ModuleObj || o.Kind == sema.LabelObj
 }
 
 // compareIndex asks a snapshot about a project, and gets the same from another that has

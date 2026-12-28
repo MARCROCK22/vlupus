@@ -122,6 +122,7 @@ type fnInfo struct {
 	main bool // main and tests may propagate errors, and so may the functions in them
 	recv Type // the receiver of a generic method
 	body []syntax.Stmt
+	lit  []syntax.Stmt // the body of a function literal
 }
 
 type checker struct {
@@ -141,6 +142,7 @@ type checker struct {
 	recv      Type          // what the last selector was applied to
 	locked    []string      // the paths that `lock` statements around have made mutable
 	loops     int           // nesting of loops inside the function
+	labels    []*Object     // those of the loops around, the innermost last
 	unsafe    int           // nesting of unsafe blocks, where anything can be changed
 	assigned  *syntax.Ident // the name that `=` is about to change
 	receiving bool          // checking what a branch of a select waits for

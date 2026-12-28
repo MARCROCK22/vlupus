@@ -15,7 +15,7 @@ import (
 // isLocal reports whether o can only be named in the file that declares it.
 func isLocal(o *sema.Object) bool {
 	switch o.Kind {
-	case sema.VarObj, sema.ParamObj, sema.TypeParamObj, sema.ModuleObj:
+	case sema.VarObj, sema.ParamObj, sema.TypeParamObj, sema.ModuleObj, sema.LabelObj:
 		return true
 	}
 	return false
@@ -97,7 +97,7 @@ func uses(ctx context.Context, s *cache.Snapshot, files []string, objs []*sema.O
 				continue
 			}
 			for _, m := range foreign(s, f, d, o.Name) {
-				if !isLocal(o) || slices.ContainsFunc(reach(in, o), func(sp syntax.Span) bool { return sp.Contains(m.from.Pos()) }) {
+				if !isLocal(o) || o.Kind == sema.ModuleObj || o.Kind == sema.LabelObj || slices.ContainsFunc(reach(in, o), func(sp syntax.Span) bool { return sp.Contains(m.from.Pos()) }) {
 					maybe[i] = append(maybe[i], m.Location)
 				}
 			}

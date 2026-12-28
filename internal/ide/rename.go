@@ -49,7 +49,7 @@ func renameable(s *cache.Snapshot, roots []string, path string, off int) (*sema.
 	switch {
 	case o.Magic:
 		return nil, fmt.Errorf("`%s` is provided by the language", o.Name)
-	case o.Kind == sema.ModuleObj:
+	case o.Kind == sema.ModuleObj && alias(o) == nil:
 		return nil, errors.New("modules are named after their directory, which this cannot change")
 	case o.Lang != "":
 		return nil, fmt.Errorf("`%s` is a name of %s", o.Name, o.Lang)
@@ -62,6 +62,14 @@ func renameable(s *cache.Snapshot, roots []string, path string, off int) (*sema.
 		return nil, fmt.Errorf("`%s` is declared outside of this project, in %s", o.Name, o.Unit.Path)
 	}
 	return u, nil
+}
+
+// alias returns the import that gives a module another name, which is o, nil if none does.
+func alias(o *sema.Object) *syntax.ImportDecl {
+	if d, ok := o.Node.(*syntax.ImportDecl); ok && d.Alias != nil && d.Alias.Name != "_" {
+		return d
+	}
+	return nil
 }
 
 // special reports whether V itself looks for a function such as o by that name. The
@@ -221,6 +229,30 @@ func (r *renamer) rename(all []*sema.Object) (*Renaming, error) {
 // conflict reports what already has the new name where o is declared.
 func (v *view) conflict(o *sema.Object, name string) error {
 	taken := fmt.Errorf("`%s` already exists", name)
+	switch o.Kind {
+	case sema.ModuleObj:
+		if path := alias(o).Path; sema.Plain(path[len(path)-1].Name) == name {
+			return fmt.Errorf("the module is already called `%s`: take away the `as` instead", name)
+		}
+		for u := range v.in.All() {
+			if u.Def && u.Obj != nil && u.Obj.Name == name && !isMember(u.Obj) && u.Obj.Kind != sema.LabelObj {
+				return taken
+			}
+		}
+	case sema.LabelObj:
+		var fn syntax.Span // that the label is in
+		for _, d := range v.in.Unit.File.Decls {
+			if d.Pos() <= o.Span.Pos() && o.Span.End() <= d.End() {
+				fn = syntax.Span{P: int32(d.Pos()), E: int32(d.End())}
+			}
+		}
+		for u := range v.in.All() {
+			if u.Def && u.Obj != nil && u.Obj.Kind == sema.LabelObj && u.Obj.Name == name && fn.Contains(u.Span.Pos()) {
+				return taken
+			}
+		}
+		return nil
+	}
 	if !isMember(o) && !o.Kind.IsType() && slices.ContainsFunc(o.Unit.Imports, func(im sema.Import) bool { return im.Name == name }) {
 		return fmt.Errorf("`%s` is a module that %s imports", name, filepath.Base(o.Unit.Path))
 	}
