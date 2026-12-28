@@ -133,6 +133,11 @@ func inCompiler(s *cache.Snapshot, roots []string, o *sema.Object) (Location, bo
 	for _, path := range naming(append(slices.Clip(inC), o.Name)...) {
 		f := s.File(path)
 		src := f.Text()
+		if member && o.Kind != sema.EnumValueObj {
+			if at, ok := withType(f, o.Unit.Module+"."+t.Name, o.Name); ok {
+				return at, true
+			}
+		}
 		// All of them end with the name, so one look at the file is enough.
 		for at := 0; ; {
 			i := strings.Index(src[at:], o.Name)
@@ -155,6 +160,24 @@ func inCompiler(s *cache.Snapshot, roots []string, o *sema.Object) (Location, bo
 					return Location{f, syntax.Span{P: int32(from), E: int32(at)}}, true
 				}
 			}
+		}
+	}
+	return Location{}, false
+}
+
+// withType finds the name of a member in a text, in a function that has that of its type in
+// another: V makes a value of the type there.
+func withType(f *cache.File, of, name string) (Location, bool) {
+	quoted := func(text, name string) int {
+		return max(strings.Index(text, "'"+name+"'"), strings.Index(text, `"`+name+`"`))
+	}
+	if quoted(f.Text(), of) < 0 {
+		return Location{}, false
+	}
+	for _, d := range f.Unit().File.Decls {
+		text := f.Text()[d.Pos():d.End()]
+		if at := quoted(text, name) + d.Pos() + 1; at > d.Pos() && quoted(text, of) >= 0 {
+			return Location{f, syntax.Span{P: int32(at), E: int32(at + len(name))}}, true
 		}
 	}
 	return Location{}, false

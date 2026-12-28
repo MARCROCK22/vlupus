@@ -134,7 +134,8 @@ func unknown(in *sema.Info, f *cache.File, d syntax.Stmt, o *sema.Object, asC []
 		case *syntax.ModuleDecl, *syntax.ImportDecl:
 			return false
 		case *syntax.Selector:
-			members[n.Sel] = true
+			id, ok := n.X.(*syntax.Ident) // it may be the module
+			members[n.Sel] = !ok || isMember(o) || sema.Plain(id.Name) != o.Unit.Module
 		case *syntax.Arg:
 			members[n.Name] = true
 		case *syntax.EnumVal:

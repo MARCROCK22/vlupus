@@ -603,6 +603,68 @@ fn f(list []Kind) string {
 	return k.name()
 }
 `, "text", "main.v:13: \tprintln(k.text())\nmain.v:4: fn (k Kind) text() string { return 'kind' }\nmain.v:9: \t\tprintln(k.text())"},
+		{"what $embed_file gives", `
+-- vlib/builtin/builtin.v --
+module builtin
+-- vlib/v/embed_file/embed_file.v --
+module embed_file
+pub struct EmbedFileData {}
+pub fn (d EmbedFileData) to_bytes|() int { return 1 }
+-- main.v --
+fn main() { println($embed_file('main.v').to_bytes()) }
+`, "bytes", "embed_file.v:3: pub fn (d EmbedFileData) bytes() int { return 1 }\nmain.v:1: fn main() { println($embed_file('main.v').bytes()) }"},
+		{"field that the compiler gives a value", `
+-- vlib/builtin/builtin.v --
+module builtin
+-- vlib/v/embed_file/embed_file.v --
+module embed_file
+pub struct EmbedFileData { len| int }
+-- vlib/v/parser/parser.v --
+module parser
+fn embed() []string { return ['embed_file.EmbedFileData', 'len'] }
+`, "size", "looks for `len` by its name, in parser.v:2"},
+		{"field in $__offsetof", `
+-- main.v --
+struct Point { x int y| int }
+fn main() { println($__offsetof(Point, y)) }
+`, "z", "main.v:1: struct Point { x int z int }\nmain.v:2: fn main() { println($__offsetof(Point, z)) }"},
+		{"fields that a branch for several variants reads", `
+-- main.v --
+type Kind = List | Maybe | Struct
+struct Item {}
+fn (i Item) id() int { return 1 }
+struct List { elem| Item }
+struct Maybe { elem Item }
+struct Struct {}
+fn f(k Kind) int {
+	return match k {
+		List, Maybe { k.elem.id() }
+		else { 0 }
+	}
+}
+`, "item", "main.v:4: struct List { item Item }\nmain.v:5: struct Maybe { item Item }\nmain.v:9: \t\tList, Maybe { k.item.id() }"},
+		{"type parameter that the receiver has too", `
+-- main.v --
+struct Box[T] { value T }
+fn (b Box[T|]) get[T]() T { return b.value }
+fn main() { println(Box[int]{1}.get()) }
+`, "V", "main.v:2: fn (b Box[V]) get[V]() V { return b.value }"},
+		{"field of an interface next to a method", `
+-- main.v --
+interface Block { size| int }
+struct Cipher { size int }
+fn (c Cipher) size() int { return 16 }
+fn f(b Block) int { return b.size }
+fn main() { println(f(Cipher{})) }
+`, "width", "main.v:1: interface Block { width int }\nmain.v:2: struct Cipher { width int }\nmain.v:4: fn f(b Block) int { return b.width }"},
+		{"function of a module that the import does not find", `
+-- c.v --
+module c
+pub fn greet|() {}
+-- main.v --
+import c
+fn main() { c.greet() }
+`, "hello", "c.v:2: pub fn hello() {}\n? main.v:2"},
 		{"type with its name in C", `
 -- log/log.v --
 module log
