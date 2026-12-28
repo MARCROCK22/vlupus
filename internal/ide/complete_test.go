@@ -64,18 +64,26 @@ func TestInserts(t *testing.T) {
 	}
 }
 
-// TestOffersOnce looks for a type of the language that builtin also declares as a struct.
+// TestOffersOnce looks for names that are declared twice, of which only one can be used.
 func TestOffersOnce(t *testing.T) {
-	const code = "fn f(texts ...str"
-	path := filepath.Join(vtest.Write(t, "-- main.v --\n"+code+") {}\n"), "main.v")
-	var got []ide.ItemKind
-	for _, it := range ide.Complete(cache.New(vtest.Config()), path, len(code)).Items {
-		if it.Label == "string" {
-			got = append(got, it.Kind)
+	for _, c := range []struct {
+		code, name string
+		kind       ide.ItemKind
+	}{
+		{"fn f(texts ...str¦) {}\n", "string", ide.KindType}, // builtin also has a struct
+		{"import lib\n\nconst hidden = 'a'\n\nfn f() {\n\t_ = hid¦\n}\n-- lib/lib.v --\nmodule lib\n\n__global hidden int\n", "hidden", ide.KindConstant},
+	} {
+		before, after, _ := strings.Cut(c.code, "¦")
+		path := filepath.Join(vtest.Write(t, "-- main.v --\n"+before+after), "main.v")
+		var got []ide.ItemKind
+		for _, it := range ide.Complete(cache.New(vtest.Config()), path, len(before)).Items {
+			if it.Label == c.name {
+				got = append(got, it.Kind)
+			}
 		}
-	}
-	if !slices.Equal(got, []ide.ItemKind{ide.KindType}) {
-		t.Errorf("string is offered as %v", got)
+		if !slices.Equal(got, []ide.ItemKind{c.kind}) {
+			t.Errorf("%s is offered as %v", c.name, got)
+		}
 	}
 }
 
@@ -161,7 +169,7 @@ interface Named {
 		{"fn f(c Cat) {\n\tc.¦\n}", "name: field string, name: method fn () string, id: field int, str: method fn () string, free, lock", "type_name legs"},
 		{"fn f(c Cat) {\n\tc.@t¦\n}", "type: field int", "FILE id"},
 		{"fn f(c Cat) {\n\tc.@¦\n}", "type, lock", "name"},
-		{"fn f(cats []Cat) {\n\tcats.¦\n}", "str, len, first", "type_name key_bytes"},
+		{"fn f(cats []Cat) {\n\tcats.¦\n}", "str, len, first", "type_name key_bytes get"},
 		{"fn f(ages map[string]int) {\n\tages.¦\n}", "str, len, keys", "key_bytes"},
 		{"fn f(s string) {\n\ts.¦\n}", "len, str, trim_space", "secret is_lit"},
 		{"fn (ages map[string]Cat) oldest() Cat {\n\treturn ages['a']\n}\n\nfn f(ages map[string]Cat) {\n\tages.¦\n}", "oldest: method fn () Cat, keys", ""},
@@ -399,6 +407,8 @@ const typical = 1
 	c.check(t, "main_test.v", rest) // tests see the private names of other modules
 	c = offers{"fn f() {\n\tex¦\n}", "exists: function fn (path string) bool", "is_there"}
 	c.check(t, "script.vsh", "")
+	c = offers{"fn f(x F¦) {}", "f64", "File"} // they need the name of the module
+	c.check(t, "script.vsh", "")
 	c = offers{"fn f() {\n\tz¦\n}", "zoo: module", ""}
 	c.check(t, "zoo.v", "module zoo\n\n")
 }
@@ -542,6 +552,18 @@ fn (b Box) inner() {}
 
 pub type Shape = Round(int) | Nothing
 
+@[flag]
+pub enum Flags {
+	a
+}
+
+struct C.handle {}
+
+pub struct Holder {
+pub:
+	handle C.handle
+}
+
 $if some_flag ? {
 	fn maybe() {}
 }
@@ -557,10 +579,34 @@ module checks
 	for _, c := range []offers{
 		{"fn f(list [3]int) {\n\tlist.¦\n}", "len, contains, sorted, clone", "cap data free first"},
 		{"type Row = [3]int\n\nfn f(row Row) {\n\trow.¦\n}", "len, contains, clone", "cap free first sorted"},
+		{"fn f(list [3]string) {\n\tlist.¦\n}", "join, join_lines, str", "free cap"},
+		{"type Word = string\n\nfn f(list [3]Word) {\n\tlist.¦\n}", "len, str", "free join join_lines"},
+		{"type Word = string\n\nfn f(list []Word) {\n\tlist.¦\n}", "join, free, equals", "join_lines"},
+		{"type Byte = u8\n\nfn f(list []Byte) {\n\tlist.¦\n}", "hex, len", ""},
+		{"type Words = []string\n\nfn f(list Words) {\n\tlist.¦\n}", "join, free, first", "equals"},
+		{"type Jobs = []thread int\n\nfn f(list Jobs) {\n\tlist.¦\n}", "len", "wait"},
+		{"type Name = &string\n\nfn f(name Name) {\n\tname.¦\n}", "len, str", "trim_space"},
+		{"struct Dot {\n\tx int\n}\n\nfn (d Dot) far() {}\n\ntype Ref = &Dot\n\nfn f(d Ref) {\n\td.¦\n}", "x, str", "far"},
+		{"fn f(n int) {\n\tn.¦\n}", "hex, str, free", ""},
+		{"fn f(n &int) {\n\tn.¦\n}", "str, free", "hex"},
+		{"fn f(p voidptr) {\n\tp.¦\n}", "str", "free"},
 		{"fn f() {\n\tnames := [1, 2]!.map('a')\n\tnames[0].¦\n}", "trim_space", ""},
 		{"@[flag]\nenum Bits {\n\ta\n}\n\nfn f() {\n\tBits.¦\n}", "a, from, zero", "values"},
 		{"enum Bits {\n\ta\n}\n\nfn f() {\n\tBits.¦\n}", "a, from", "values zero"},
 		{"@[flag]\nenum Bits {\n\ta\n}\n\ntype Same = Bits\n\nfn f(b Same) {\n\tb.¦\n}", "str", "has set clear_all"},
+		{"interface Any {}\n\nfn f(x Any) {\n\tx.¦\n}", "free, type_name", "str"},
+		{"interface Any {}\n\nfn f(x &Any) {\n\tx.¦\n}", "free, type_name, str", ""},
+		{"interface Any {\n\tstr() string\n}\n\nfn f(x Any) {\n\tx.¦\n}", "str, type_name", ""},
+		{"struct A {\n\tid int\n\ta int\n}\n\nstruct B {\n\tid int\n\ta string\n}\n\ntype Sum = A | B\n\nfn f(x Sum) {\n\tx.¦\n}", "id", "a"},
+		{"struct A {\n\tid int\n}\n\nstruct B {\n\tid int\n}\n\ntype Sum = &A | B\n\nfn f(x Sum) {\n\tx.¦\n}", "str", "id"},
+		{"type Lists = []int | []string\n\nfn f(x Lists) {\n\tx.¦\n}", "str", "len"},
+		{"type Num = int | u8\n\nfn f[T Num](x T) {\n\tx.¦\n}", "str", "type_name type_idx"},
+		{"fn f[T]() {\n\t$for v in T.values {\n\t\tv.¦\n\t}\n}", "name", "str free"},
+		{"fn f[T]() {\n\t$for v in T.fields {\n\t\tv.¦\n\t}\n}", "name, str", "free"},
+		{"import lib\n\nfn f() {\n\tlib.Flags.¦\n}" + lib, "a, from_string", "zero"},
+		{"import lib\n\nfn f(h lib.Holder) {\n\th.handle.¦\n}" + lib, "free", "str"},
+		{"const size = 'a'\n\nfn f() {\n\tsize.¦\n}", "len, trim_space", ""},
+		{"const size = g('a', size.¦)\n\nfn g(a string, b int) string {\n\treturn a\n}", "len", "trim_space"},
 		{"struct Copy implements IClone {}\n\nfn f(c Copy) {\n\tc.¦\n}", "clone", ""},
 		{"struct Copy implements Other {}\n\nfn f(c Copy) {\n\tc.¦\n}", "str", "clone"},
 		{"struct A {\n\tid int\n\ta int\n}\n\nstruct B {\n\tid int\n}\n\nstruct Both {\n\tA\n\tB\n}\n\nfn f(b Both) {\n\tb.¦\n}", "A, B, a", "id"},
@@ -584,11 +630,29 @@ module checks
 		{"import lib { ¦ }" + lib, "Box", "size hidden"},
 		{"import lib { Box, ¦ }" + lib, "Shape, open", "Box"},
 		{"import lib { Box¦ }" + lib, "Box", ""},
+		{"import lib { Box }\nimport lib as other { ¦ }" + lib, "Shape", "Box"},
 		{"import lib { @lock¦ }" + lib, "lock", ""},
 		{"import lib.¦" + lib, "", "checks"},
+		// what follows the module's own name
+		{"const one = 1\n\nstruct Two {}\n\nfn three() {}\n\nfn f() {\n\t_ = main.¦\n}", "one", "Two three"},
+		{"fn f(main string) {\n\t_ = main.¦\n}", "len", "f"},
+		{"const main = 'a'\n\nconst one = 1\n\nfn f() {\n\t_ = main.¦\n}", "len", "one"},
+		{"fn f() {\n\tif true {\n\t\tmatch 1 {\n\t\t\t¦ {}\n\t\t}\n\t}\n}", "FnExitCb", ""},
 	} {
 		c.check(t, "main.v", "")
 	}
+	for _, c := range []offers{
+		{"const one = 1\n\nstruct Two {}\n\nfn three() {}\n\nfn f() {\n\t_ = main.¦\n}", "one, Two, three", "println"},
+		{"struct Two {}\n\nfn f(x main.¦) {}", "Two", "f"},
+	} {
+		c.check(t, "main.v", "module main\n\n")
+	}
+	other := offers{"fn f(x ¦) {}", "FnSortCB, string", "FnExitCb"}
+	other.check(t, "lib.v", "module lib\n\n")
+	alone := offers{"fn test_f() {\n\t¦\n}\n-- more.v --\nmodule main\n\nfn helper() {}", "test_f", "helper"}
+	alone.check(t, "main_test.v", "")
+	alone.yes, alone.no = "test_f, helper", ""
+	alone.check(t, "main_test.v", "module main\n\n")
 	test := offers{"import lib\n\nfn test_f() {\n\tlib.¦\n}" + lib, "Box, hidden, inside", "maybe"}
 	test.check(t, "main_test.v", "")
 	test = offers{"import lib { ¦ }" + lib, "Box, inside", "hidden size"}
@@ -629,6 +693,8 @@ $if fast ? {
 		{"import lib\n\nfn f(x File) {\n\t$if windows {\n\t}\n\t¦\n}" + rest, "open", "open_windows Handle"},
 		{"import lib\n\nfn f(x File) {\n\t$if windows {\n\t\tx.¦\n\t}\n}" + rest, "attributes: method fn () int", ""},
 		{"import lib\n\nfn f(x File) {\n\tx.¦\n}" + rest, "str", "attributes"},
+		{"import lib\n\nfn f[T](x T) {\n\t$if T is File {\n\t\t¦\n\t}\n}" + rest, "open", "open_windows Handle"},
+		{"import lib\n\nfn f[T](x T) {\n\t$if T is File && windows {\n\t\t¦\n\t}\n}" + rest, "open, open_windows", ""},
 		{"import lib\n\nfn f(x File) {\n\t$if windows {\n\t\topen_windows().¦\n\t}\n}" + rest, "id: field int", ""},
 		{"import lib\n\nfn f(x File) {\n\t$if fast ? {\n\t\tlib.¦\n\t}\n}" + rest, "quick: function fn ()", ""},
 	} {

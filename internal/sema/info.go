@@ -554,16 +554,37 @@ func (in *Info) Dormant(path []syntax.Node, off int) bool {
 	for _, n := range path {
 		switch x := n.(type) {
 		case *syntax.Match:
-			if x.Comptime {
+			if x.Comptime && asksPlatform(x.Subject) {
 				return true
 			}
 		case *syntax.If:
 			for i, b := range x.Branches {
 				if x.Comptime && b.Body != nil && b.Body.Contains(off) && branchTruth(x, i, in.World.Target) != project.Yes {
-					return true
+					return slices.ContainsFunc(x.Branches[:i+1], func(b *syntax.IfBranch) bool { return asksPlatform(b.Cond) })
 				}
 			}
 		}
+	}
+	return false
+}
+
+// asksPlatform reports whether what $if or $match ask is about the platform or a flag, and
+// not only about types and what they have.
+func asksPlatform(x syntax.Expr) bool {
+	switch x := x.(type) {
+	case *syntax.Ident, *syntax.Postfix: // windows, @OS, debug ?
+		return true
+	case *syntax.Paren:
+		return asksPlatform(x.X)
+	case *syntax.Unary:
+		return asksPlatform(x.X)
+	case *syntax.Binary:
+		switch x.Op {
+		case syntax.AndAnd, syntax.OrOr:
+			return asksPlatform(x.X) || asksPlatform(x.Y)
+		}
+		id, ok := x.X.(*syntax.Ident)
+		return ok && strings.HasPrefix(id.Name, "@")
 	}
 	return false
 }

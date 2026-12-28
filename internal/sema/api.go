@@ -19,7 +19,7 @@ func (p *Package) SameModule(q *Package) bool {
 
 // Sees reports whether the code of a file can use o, a member of the values of type t.
 func (u *Unit) Sees(w *World, pkg *Package, t Type, o *Object) bool {
-	if o.Pub || o.Lang != "" || o.Pkg == nil || pkg.SameModule(o.Pkg) || o.Pkg == w.Builtin && o.Name == "get" { // V gives it to every array
+	if o.Pub || o.Lang != "" || o.Pkg == nil || pkg.SameModule(o.Pkg) {
 		return true
 	}
 	if o.Kind != FieldObj {
@@ -172,7 +172,11 @@ func (w *World) ForAll(p *Package) []*Package { return w.hidden(p) }
 func (w *World) OtherMethods(pkg *Package, unit *Unit, t Type) (out []Member) {
 	e := &env{w: w, pkg: pkg, unit: unit}
 	e.anywhere(t, func(h *Package, recv string) bool {
+		here := e.at(h.Key)
 		h.methodsOf(recv, func(o *Object) {
+			if here != nil && here.method(recv, o.Name) != nil {
+				return // V does not have it for this type
+			}
 			if _, f := e.find(t, o.Name, true); f != present && unit.Sees(w, pkg, t, o) {
 				out = append(out, e.methodMember(o, nil))
 			}

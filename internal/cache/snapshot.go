@@ -885,6 +885,9 @@ func (v view) program(path string) *sema.Package {
 	}
 	dir := filepath.Dir(path)
 	u := f.heads()
+	if u.File.Module == nil && project.IsTest(filepath.Base(path)) { // V does not add the files next to it
+		return sema.NewPackage(path, dir, u.Module, []*sema.Unit{u}, nil, v.target)
+	}
 	home, _ := v.s.Spread(dir)
 	for _, d := range []string{home, dir} {
 		base := v.Package(d)

@@ -197,7 +197,7 @@ type membership struct{ declared, provided, methods *shelf }
 func (m maker) members(p *sema.Package, u *sema.Unit, t sema.Type, static bool) *membership {
 	for !static { // the members of &T are those of T
 		ptr, ok := t.(*sema.Pointer)
-		if !ok {
+		if !ok || m.world.Apart(p, ptr.Elem) {
 			break
 		}
 		t = ptr.Elem
