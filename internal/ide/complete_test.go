@@ -2,6 +2,7 @@ package ide_test
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -60,6 +61,21 @@ func TestInserts(t *testing.T) {
 	}
 	if got["lock"] != "" || got["type"] != "@type" {
 		t.Errorf("it writes %q for lock and %q for type", got["lock"], got["type"])
+	}
+}
+
+// TestOffersOnce looks for a type of the language that builtin also declares as a struct.
+func TestOffersOnce(t *testing.T) {
+	const code = "fn f(texts ...str"
+	path := filepath.Join(vtest.Write(t, "-- main.v --\n"+code+") {}\n"), "main.v")
+	var got []ide.ItemKind
+	for _, it := range ide.Complete(cache.New(vtest.Config()), path, len(code)).Items {
+		if it.Label == "string" {
+			got = append(got, it.Kind)
+		}
+	}
+	if !slices.Equal(got, []ide.ItemKind{ide.KindType}) {
+		t.Errorf("string is offered as %v", got)
 	}
 }
 
@@ -156,6 +172,12 @@ interface Named {
 		{"fn f[T]() {\n\t$for field in T.¦ {}\n}", "fields, methods, attributes, variants, values", ""},
 		{"fn f(c Cat) {\n\tprintln(typeof(c).¦)\n}", "name: field string, idx", "trim_space"},
 		{"fn f[T]() {\n\tprintln(typeof[T]().key_type.¦)\n}", "name, pointee_type", ""},
+		{"fn f(c Cat) {\n\tprintln(typeof(c).name.¦)\n}", "trim_space", "idx"},
+		{"type Word = string\n\nfn f(words []Word) {\n\twords.¦\n}", "join, len, to_fixed_size", ""},
+		{"fn f(c Cat) {\n\tprintln(c.\n\t\tna¦)\n}", "name: field string", "none"},
+		{"fn f(c Cat) {\n\tprintln(__offsetof(Cat, n¦))\n}", "name: field string", "name() none"},
+		{"fn f() {\n\tunknown().filter(i¦)\n}", "it", ""},
+		{"fn f[T](a Animal) {\n\t$for part in T.variants {\n\t\tif a is p¦ {}\n\t}\n}", "part", "println"},
 		{"fn f[T](x T) {\n\t$for m in T.methods {\n\t\tx.$m¦\n\t}\n}", "m", "match embed_file"},
 	} {
 		c.check(t, "main.v", rest)
@@ -294,6 +316,9 @@ fn draw(count int, c Circle) {}
 		{"fn f() {\n\tx := []string{len: 2, i¦}\n}", "init: field string", "if"},
 		{"fn f() {\n\tx := [3]int{i¦}\n}", "init: field int", "len if"},
 		{"fn f() {\n\tx := chan int{c¦}\n}", "cap: field int", "Circle"},
+		{"fn f() {\n\tx := string{l¦: 1}\n}", "len: field int", ""},
+		{"struct Outer {\n\tRef\n}\n\ntype Ref = &Circle\n\nfn f() {\n\tx := Outer{ra¦}\n}", "radius: field int", ""},
+		{"struct Outer {\n\tRound\n}\n\ntype Round = Circle\n\nfn f() {\n\tx := Outer{ra¦}\n}", "radius: field int", ""},
 	} {
 		c.check(t, "main.v", rest)
 	}
@@ -326,6 +351,9 @@ const typical = 1
 		{"fn as_int() int {\n\treturn 1\n}\n\nfn f() {\n\tprintln(as¦())\n}", "as_int", ""},
 		{"fn f() {\n\touter: for i in 0 .. 3 {\n\t\tfor {\n\t\t\tcontinue o¦\n\t\t}\n\t}\n}", "outer: keyword label", "os"},
 		{"fn f() {\n\tagain:\n\tprintln('')\n\tgoto a¦\n}", "again: keyword label", "args"},
+		{"fn f() {\n\tgoto a¦\n\tagain: for {}\n}", "again: keyword label", "args"},
+		{"fn init(n int) {}\n\nfn f() {\n\ti¦\n}", "init: function fn (n int)", ""},
+		{"fn init() {}\n\nfn main() {\n\t¦\n}", "println", "init main"},
 		{"fn f() {\n\tcount := 1\n\tg := fn [c¦] () {}\n}", "count: variable int", "continue"},
 		{"fn f() {\n\tcount := 1\n\tg := fn [c¦\n}", "count: variable int", "continue"},
 		{"fn f() {\n\tstruct Local {\n\t\tx int\n\t}\n\ty := L¦{}\n}", "Local: struct", ""},
