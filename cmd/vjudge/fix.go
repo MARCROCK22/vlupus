@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"maps"
 	"regexp"
 	"slices"
 	"sort"
@@ -240,6 +239,14 @@ func inBody(fn *syntax.FnDecl, edits []ide.Edit) bool {
 	return fn.Body != nil && fn.Body.RBrace > 0 && !slices.ContainsFunc(edits, func(e ide.Edit) bool { return e.Span.P <= fn.Body.P || e.Span.E > fn.Body.RBrace })
 }
 
+// firstDecl returns where the first declaration of a file begins, after its imports.
+func firstDecl(f *syntax.File) int {
+	if len(f.Decls) == 0 {
+		return len(f.Src)
+	}
+	return f.Decls[0].Pos()
+}
+
 // renewed returns the names of the functions whose declaration some edits change, and not only
 // the body.
 func renewed(f *syntax.File, edits []ide.Edit) (names []string) {
@@ -392,13 +399,11 @@ func (j *fixing) file(path string) {
 // and with some more. What comes out has to be in order, with the same comments.
 func (j *fixing) organize(path string, f *syntax.File) {
 	var none, more []ide.Edit
-	names := map[string]bool{}
 	for _, im := range f.Imports {
 		from, to := lineOf(f.Src, im.Pos(), im.End())
 		if n := len(none); n == 0 || none[n-1].Span.End() <= from {
 			none = append(none, cut(from, to))
 		}
-		names[strings.Join(strings.Fields(im.Text(f.Src)), " ")] = true
 	}
 	if n, other := len(f.Imports), j.unused(path, f.Src); n > 0 && other != "" {
 		_, first := lineOf(f.Src, f.Imports[0].Pos(), f.Imports[0].End())
@@ -449,11 +454,11 @@ func (j *fixing) organize(path string, f *syntax.File) {
 			j.r.ok(what+": they are as they were", 1)
 			continue
 		}
-		lacks, extra := maps.Clone(names), 0
 		now := syntax.Parse(after)
-		for _, im := range now.Imports {
-			if text := strings.Join(strings.Fields(im.Text(after)), " "); lacks[text] {
-				delete(lacks, text)
+		lacks, extra := importsOf(f), 0
+		for _, text := range importsOf(now) {
+			if i := slices.Index(lacks, text); i >= 0 {
+				lacks = slices.Delete(lacks, i, i+1)
 			} else {
 				extra++
 			}
@@ -463,9 +468,9 @@ func (j *fixing) organize(path string, f *syntax.File) {
 			j.r.bad(what+": it leaves what is not used", where, "%d", extra)
 			continue
 		case len(lacks) > 0 && what != "organize imports, as they are":
-			j.r.miss(what+": some are not there", where, "%s", strings.Join(slices.Sorted(maps.Keys(lacks)), ", "))
+			j.r.miss(what+": some are not there", where, "%s", strings.Join(lacks, ", "))
 			continue
-		case extra+len(lacks) == 0 && withoutImports(now) == withoutImports(f):
+		case sameCode(now, f):
 			j.r.ok(what+": they are the same", 1)
 			continue
 		}
@@ -473,6 +478,20 @@ func (j *fixing) organize(path string, f *syntax.File) {
 		j.trials = append(j.trials, &trial{what: what, where: where, path: path, edits: map[string][]ide.Edit{path: left}})
 		j.mu.Unlock()
 	}
+}
+
+// importsOf returns the imports of a file in order.
+func importsOf(f *syntax.File) (all []string) {
+	for _, im := range f.Imports {
+		all = append(all, strings.Join(strings.Fields(im.Text(f.Src)), " "))
+	}
+	slices.Sort(all)
+	return all
+}
+
+// sameCode reports whether two files only differ in the order of their imports, and in blanks.
+func sameCode(a, b *syntax.File) bool {
+	return slices.Equal(importsOf(a), importsOf(b)) && withoutImports(a) == withoutImports(b)
 }
 
 // withoutImports returns the words of a file that are not in its imports.
@@ -615,6 +634,12 @@ func (j *fixing) repair(x *round) {
 			if len(t.edits) == 0 {
 				j.r.ok("fixes, "+d.kind+": "+nth+" restores the code", 1)
 				continue
+			}
+			if here := t.edits[x.path]; len(t.edits) == 1 && here[len(here)-1].Span.End() <= firstDecl(f.Unit().File) {
+				if after, _ := changed(src, here); sameCode(syntax.Parse(after), f.Unit().File) {
+					j.r.ok("fixes, "+d.kind+": "+nth+" restores the code with the imports in another order", 1)
+					continue
+				}
 			}
 			t.partial = errors[i] > 1 || t.partial && errors[i] > 0
 			j.r.miss(d.kind+": "+nth+" is "+t.what, t.where, "%s", t.note)
