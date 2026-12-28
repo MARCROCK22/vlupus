@@ -1280,11 +1280,38 @@ func (x *fixer) changesLater(s *syntax.AssignStmt, names []string) bool {
 	}
 	from, to := s.Lhs[len(s.Lhs)-1].End(), s.Rhs[0].Pos()
 	after, moved := retouch(x.s, map[*cache.File][]Edit{x.file: {replace(from, to, " := ")}})
+	if in := after.Check(x.file.Path); in != nil && writes(path, s.End(), lent(in, s.Pos(), names)) {
+		return true
+	}
 	return slices.ContainsFunc(x.fresh(x.file.Path, Diagnostics(after, x.file.Path), moved[x.file.Path]), func(d sema.Diag) bool {
 		return slices.ContainsFunc(names, func(n string) bool {
 			return d.Code == "immutable" && strings.HasPrefix(d.Msg, "`"+n+"` ") || d.Code == "alias" && strings.Contains(d.Msg, " immutable `"+n+"`")
 		})
 	})
+}
+
+// lent returns the variables that get a reference from a method of one of those with some
+// names, as in `mut b := a.first()`: what changes through them could be a part of a.
+func lent(in *sema.Info, at int, names []string) (out []string) {
+	path := in.Unit.File.PathTo(at)
+	i := slices.IndexFunc(path, func(n syntax.Node) bool { _, ok := n.(*syntax.Block); return ok })
+	if i < 0 {
+		return nil
+	}
+	syntax.Walk(path[i], func(n syntax.Node) bool {
+		if s, ok := n.(*syntax.DefineStmt); ok && len(s.Vars) == 1 && s.Vars[0].Mut {
+			if call, ok := s.Rhs[0].(*syntax.Call); ok {
+				if sel, ok := call.Fn.(*syntax.Selector); ok {
+					of, variable := sel.X.(*syntax.Ident)
+					if _, ref := in.TypeOf(call).(*sema.Pointer); ref && variable && slices.Contains(names, of.Name) {
+						out = append(out, s.Vars[0].Name.Name)
+					}
+				}
+			}
+		}
+		return true
+	})
+	return out
 }
 
 // writes reports whether the function around, after a place, assigns to one of the variables

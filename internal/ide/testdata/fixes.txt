@@ -1946,6 +1946,10 @@ fn find() ?Aa {
 	return Aa{1}
 }
 
+fn (a &Aa) same() &Aa {
+	return a
+}
+
 fn main() {
 	a = [1]
 	for mut x in a {
@@ -1967,6 +1971,12 @@ fn main() {
 	}
 	mut g := 2
 	g++
+	h = Aa{}
+	mut i := h.same()
+	i.n = 1
+	j = Aa{}
+	k := j.same()
+	println(k.n)
 }
 -- fixes --
 ** Declare `a` with `mut` and `:=`
@@ -1989,6 +1999,14 @@ main.v
 main.v
 -		g = 1
 +		g := 1
+** Declare `h` with `mut` and `:=`
+main.v
+-	h = Aa{}
++	mut h := Aa{}
+** Declare `j` with `:=`
+main.v
+-	j = Aa{}
++	j := Aa{}
 
 === option that callers use as a value
 -- main.v --
