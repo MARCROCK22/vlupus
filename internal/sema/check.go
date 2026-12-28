@@ -328,9 +328,6 @@ func (c *checker) importDecl(d *syntax.ImportDecl) {
 		return
 	}
 	im := &c.unit.Imports[i]
-	mute := c.mute
-	c.mute = c.info.in.mute // it counts in every branch of an $if
-	defer func() { c.mute = mute }()
 	key := c.w.Resolve(c.unit, im.Path)
 	last := d.Path[len(d.Path)-1]
 	if d.Alias != nil {
@@ -1188,13 +1185,7 @@ func (c *checker) exprValued(x syntax.Expr, want Type) Type {
 		}
 		return c.record(x, c.info.typeOf(x.X)) // r := p++
 	}
-	t := c.expr(x, want)
-	if t == nil && c.casts > 0 { // one of several types: it is what it was
-		if k, ok := c.findCast(path(x)); ok && k.t == nil {
-			return c.whole(x)
-		}
-	}
-	return t
+	return c.expr(x, want)
 }
 
 // terminates reports whether control cannot run past the end of the list.

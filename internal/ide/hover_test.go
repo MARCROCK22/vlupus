@@ -619,7 +619,7 @@ import tls
 fn main() {
 	c := tls.Conn{}
 	$if other ? {
-		println(c./*: size int // field of Conn */size)
+		println(c./*: pub size int // field of Conn */size)
 	}
 }
 -- tls/tls_d_other.v --

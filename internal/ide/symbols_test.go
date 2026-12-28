@@ -35,6 +35,9 @@ union Five {
 	six &int @[skip]
 	@[a]
 	seven int = 2 @[b]
+	eight struct { // of one
+		a int /* of a */
+	}
 }
 
 interface Eight {
@@ -42,7 +45,8 @@ interface Eight {
 	ten() !int
 mut:
 	eleven int
-	twelve(a int, ...string)
+	twelve(a int, // first
+		...string)
 	Thirteen
 }
 
@@ -86,11 +90,12 @@ $match @OS {
 		"  Seven|m.Seven[int]|m.Seven[int]",
 		"  six|&int|six &int @[skip]",
 		"  seven|int|@[a] seven int = 2 @[b]",
+		"  eight|struct { a int }|eight struct { // of one a int /* of a */ }",
 		"Eight|interface",
 		"  Nine|Nine|Nine",
 		"  ten|fn () !int|ten() !int",
 		"  eleven|int|eleven int",
-		"  twelve|fn (a int, ...string)|twelve(a int, ...string)",
+		"  twelve|fn (a int, ...string)|twelve(a int, // first ...string)",
 		"  Thirteen|Thirteen|Thirteen",
 		"Fourteen|enum",
 		"  fifteen||@[a] fifteen = 1",
@@ -575,8 +580,10 @@ fn receiver(b Box[[]f64]) {
 
 type Maybe = ?int
 
-fn opened[T](t T, mut options map[string]Maybe) {
+fn opened[T](t T, held map[string]T, mut options map[string]Maybe) {
 	if a := t {
+	}
+	if e := held['a'] { // T
 	}
 	b := C.lower_case
 	for _, mut c in &options { // Maybe

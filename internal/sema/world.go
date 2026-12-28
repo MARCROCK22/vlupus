@@ -170,6 +170,14 @@ func (e *env) elsewhere(p *Package, name string) bool {
 	return e.c == nil || e.c.silent() || p == nil || e.w.elsewhere(p, name)
 }
 
+// imported reports whether an import lists a name. If its module lacks it, or is missing,
+// that is said there.
+func (e *env) imported(name string) bool {
+	return slices.ContainsFunc(e.unit.Imports, func(im Import) bool {
+		return slices.ContainsFunc(im.Decl.Syms, func(s *syntax.Ident) bool { return Plain(s.Name) == name })
+	})
+}
+
 // elsewhere reports whether name, which p lacks, is declared by a file of the
 // same directory that is not compiled here. It may have to read all of them.
 func (w *World) elsewhere(p *Package, name string) bool {
@@ -400,7 +408,11 @@ func (e *env) inline(d *syntax.StructDecl) *Object {
 	if o, ok := e.w.inlines.Load(d); ok {
 		return o.(*Object)
 	}
-	o := &Object{Kind: StructObj, Name: inlineStruct, Pkg: e.pkg, Unit: e.unit, Span: syntax.Span{P: d.P, E: d.P + int32(len(inlineStruct))}, Node: d}
+	word := inlineStruct
+	if d.Union {
+		word = "union"
+	}
+	o := &Object{Kind: StructObj, Name: inlineStruct, Pkg: e.pkg, Unit: e.unit, Span: syntax.Span{P: d.P, E: d.P + int32(len(word))}, Node: d}
 	o.near = append(slices.Clip(e.near), o)
 	first, _ := e.w.inlines.LoadOrStore(d, o)
 	return first.(*Object)
@@ -496,7 +508,7 @@ func (e *env) typeName(id *syntax.Ident, args []Type) Type {
 		e.use(id, o)
 		return named(o, args)
 	}
-	if !e.elsewhere(e.pkg, Plain(name)) {
+	if !e.elsewhere(e.pkg, Plain(name)) && !e.imported(Plain(name)) {
 		e.errorf(id, "unknown-type", "unknown type `"+name+"`")
 	}
 	return nil
