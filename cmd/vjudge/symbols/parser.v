@@ -309,6 +309,9 @@ fn (p &Parser) judge_locals(mut methods map[int]bool, mut types map[int]string) 
 				for child in p.a.children_of(node) {
 					field := p.a.node(child)
 					flags := field.generic_params()
+					if field.pos.end <= field.pos.offset {
+						continue // of a variant
+					}
 					declared[int(field.pos.offset)] = if field.op == .dot {
 						'required'
 					} else if (flags.len > 0 && flags[0].contains('e')) || field.typ_text() == '' {
@@ -327,15 +330,18 @@ fn (p &Parser) judge_locals(mut methods map[int]bool, mut types map[int]string) 
 				for n in 0 .. node.value_text().int() {
 					cond := p.a.child_node(node, n)
 					if cond.kind == .call {
-						for i in 1 .. int(cond.children_count) {
-							ids << p.a.child(cond, i)
+						for arg in 1 .. int(cond.children_count) {
+							ids << p.a.child(cond, arg)
 						}
 					}
 				}
 			}
 			.comptime_for {
-				at := int(node.pos.offset) + '$for'.len
-				declared[at + p.s.src[at..].len - p.s.src[at..].trim_left(' ').len] = 'variable'
+				mut at := int(node.pos.offset) + 4 // after `$for`
+				for p.s.src[at] == ` ` {
+					at++
+				}
+				declared[at] = 'variable'
 			}
 			.fn_decl, .c_fn_decl {
 				if node.children_count > 0 && p.a.child_node(node, 0).kind == .param

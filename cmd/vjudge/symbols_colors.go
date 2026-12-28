@@ -206,7 +206,7 @@ func (f *listed) plain(n span, around string) string {
 	case strings.HasPrefix(around, "Ident in ModuleDecl"), strings.HasPrefix(around, "Ident in ImportDecl"):
 		return "paths of modules"
 	case strings.HasSuffix(before, "C."), strings.HasSuffix(before, "JS."):
-		return "names of C and JS that V does not declare"
+		return "names of C and JS that vlupus does not find: names tells who is right"
 	}
 	return ""
 }
