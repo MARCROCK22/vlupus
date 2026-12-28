@@ -1072,7 +1072,7 @@ func (p *parser) fnLit() Expr {
 	}
 	f.Params = p.params(false, false)
 	f.Ret = p.result()
-	if p.k() == LBrace && !p.nl() {
+	if p.k() == LBrace {
 		p.checkParams(f.Params)
 		defers := p.defers
 		p.defers = 0

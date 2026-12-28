@@ -1633,6 +1633,7 @@ func (p *parser) param(decl bool) *Param {
 	}
 	if named {
 		q.Name = p.ident()
+		q.Mut = p.got(KwMut) || q.Mut // the old place, that V only warns about
 	}
 	if p.startsType() {
 		q.Type = p.typ()

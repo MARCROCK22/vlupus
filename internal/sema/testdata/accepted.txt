@@ -1472,6 +1472,24 @@ fn main() {
 	mut h := Hh{}
 	println(address(mut h) > 0)
 }
+-- fn_next_line.v --
+fn main() {
+	f := fn (s string)
+	{
+		println(s)
+	}
+	f('a')
+}
+-- mut_after_name.v --
+fn f(x mut []int) {
+	x[0] = 1
+}
+
+fn main() {
+	mut a := [0]
+	f(mut a)
+	println(a)
+}
 -- text_and_rune.v --
 fn main() {
 	mut s := `a` + 'b'
