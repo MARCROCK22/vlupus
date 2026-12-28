@@ -83,6 +83,15 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 			c.errorf(x.Fn, "not-callable", "`"+c.fmt(settle(ft))+"` is not a function")
 		}
 	}
+	if sel, ok := x.Fn.(*syntax.Selector); ok && ofElements(sel.Sel.Name) && len(x.Args) == 1 { // maybe over those of a list
+		s := c.open(syntax.Span{P: x.LParen, E: int32(x.End())})
+		defer c.close(s)
+		for _, name := range []string{"it", "a", "b"} {
+			if o, _ := c.local(name); o == nil && (name == "it") == !strings.HasPrefix(sel.Sel.Name, "sort") {
+				c.magic(name, nil)
+			}
+		}
+	}
 	for _, a := range x.Args {
 		c.mute++
 		c.expr(a.X, nil)

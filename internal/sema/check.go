@@ -149,6 +149,7 @@ type checker struct {
 	// generic method.
 	typeArgs *syntax.Index
 	callee   syntax.Expr          // what the call being typed calls
+	typed    syntax.Expr          // what is a type, although it is written like a value
 	imports  []*syntax.ImportDecl // the ones that have been used
 	// diverged is set by a call to a function that never returns.
 	diverged  bool

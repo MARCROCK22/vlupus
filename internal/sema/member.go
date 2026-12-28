@@ -637,7 +637,7 @@ func (w *World) members(pkg *Package, unit *Unit, t Type, done map[*Object]bool)
 			}
 		}
 		w.Builtin.methodsOf(typ, func(o *Object) {
-			if o.Pub || pkg == w.Builtin {
+			if o.Pub || pkg.Dir == w.Builtin.Dir || typ == "array" && o.Name == "get" {
 				if m, f := e.member(t, o.Name); f == present {
 					add(m)
 				}
@@ -699,12 +699,17 @@ func (w *World) members(pkg *Package, unit *Unit, t Type, done map[*Object]bool)
 			recv := "[]" + Format(elemOf(t), pkg.Key)
 			declared(pkg, recv, nil)
 			w.Builtin.methodsOf(recv, func(o *Object) { add(e.methodMember(o, nil)) })
+			if u := w.Under(pkg, elemOf(t)); u != nil && u != elemOf(t) {
+				w.Builtin.methodsOf("[]"+Format(u, pkg.Key), func(o *Object) { add(e.methodMember(o, nil)) })
+			}
 			if n, ok := elemOf(t).(*Named); ok {
 				declared(e.at(n.Pkg), "[]"+Format(n, n.Pkg), nil)
 			}
 			builtin("array")
-			if m, f := e.member(t, "wait"); f == present {
-				add(m)
+			for _, name := range []string{"wait", "to_fixed_size"} {
+				if m, f := e.member(t, name); f == present {
+					add(m)
+				}
 			}
 		case *Map:
 			declared(pkg, Format(t, pkg.Key), nil)

@@ -16,7 +16,7 @@ func (p *Package) SameModule(q *Package) bool { return p.Dir == q.Dir && p.Name 
 
 // Sees reports whether the code of a file can use o, a member of the values of type t.
 func (u *Unit) Sees(w *World, pkg *Package, t Type, o *Object) bool {
-	if o.Pub || o.Lang != "" || o.Pkg == nil || pkg.SameModule(o.Pkg) {
+	if o.Pub || o.Lang != "" || o.Pkg == nil || pkg.SameModule(o.Pkg) || o.Pkg == w.Builtin && o.Name == "get" { // V gives it to every array
 		return true
 	}
 	if o.Kind != FieldObj {
@@ -72,6 +72,7 @@ func (w *World) DeclOf(pkg *Package, t Type) *Object {
 // field each.
 func (w *World) Fields(pkg *Package, t Type) []Member {
 	var n *Named
+	text := w.Builtin.names["string"]
 	switch t := deref(w.Under(pkg, t)).(type) {
 	case *Named:
 		n = t
@@ -81,6 +82,11 @@ func (w *World) Fields(pkg *Package, t Type) []Member {
 		return []Member{{Name: "init", Type: t.Elem}}
 	case *Chan:
 		return []Member{{Name: "cap", Type: Int}}
+	case *Basic:
+		if t != String || text == nil {
+			return nil
+		}
+		n = named(text, nil)
 	default:
 		return nil
 	}

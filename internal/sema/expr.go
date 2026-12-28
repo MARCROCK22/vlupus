@@ -315,8 +315,8 @@ func (c *checker) ident(x *syntax.Ident) Type {
 		return &typeValue{b}
 	}
 	o := c.lookup(name)
-	if o != nil && o.Pkg == c.w.Builtin && c.pkg != o.Pkg {
-		if m, im := c.module(name); im != nil { // an import comes before what builtin has
+	if script := strings.HasSuffix(c.unit.Path, ".vsh"); o != nil && c.pkg != o.Pkg && (o.Pkg == c.w.Builtin || script && x != c.callee) {
+		if m, im := c.module(name); im != nil { // an import comes before what builtin has, or os in a script
 			c.useModule(x, m, im)
 			return m
 		}
@@ -661,7 +661,7 @@ func (c *checker) called(x syntax.Expr, o *Object) *Object {
 
 func (c *checker) moduleMember(x *syntax.Selector, m *moduleRef, name string) Type {
 	if m.Lang != "" {
-		o := c.lookupC(name, false)
+		o := c.lookupC(name, x == c.typed)
 		if o == nil {
 			return nil
 		}
@@ -956,6 +956,7 @@ func (c *checker) structLit(x *syntax.StructLit, want Type) Type {
 			return c.namelessLit(x, st)
 		}
 	} else if x.Type != nil {
+		c.typed = x.Type
 		tv := c.expr(x.Type, nil)
 		if v, ok := tv.(*typeValue); ok {
 			t = v.T
@@ -1027,6 +1028,11 @@ func (c *checker) fieldValues(x *syntax.StructLit, t Type) Type {
 			c.value(f.X, u)
 		}
 		return t
+	case *Basic:
+		if o := c.w.Builtin.names["string"]; u == String && o != nil && o.Kind == StructObj { // string{ str: p, len: n }
+			c.structFields(x, named(o, nil), o, nil)
+			return t
+		}
 	case *Named:
 		o := c.w.decl(c.pkg, u)
 		if o != nil && (o.Kind == StructObj) {
@@ -1330,6 +1336,9 @@ func (c *checker) builtin(x *syntax.Builtin, want Type) Type {
 		if x.Kind != syntax.KwDump {
 			want = nil
 		}
+		if x.Kind == syntax.KwSizeOf {
+			c.typed = a
+		}
 		v := c.expr(a, want)
 		if i == 0 {
 			t = v
@@ -1358,6 +1367,9 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 		if or, ok := x.X.(*syntax.OrExpr); ok { // &m[key] or { nil }
 			t = c.record(or, c.orExpr(or, nil, true))
 		} else {
+			if call, ok := x.X.(*syntax.Call); ok { // &C.stat(p) is a cast
+				c.typed = call.Fn
+			}
 			t = c.expr(x.X, want)
 		}
 		if v, ok := t.(*typeValue); ok {

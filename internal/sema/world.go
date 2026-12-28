@@ -271,8 +271,15 @@ func (e *env) typ(x syntax.Expr) Type {
 			return &Array{t}
 		}
 		n := int64(-1)
-		if v, ok := e.evalInt(x.Len, 0); ok {
+		quiet := *e
+		quiet.c = nil
+		if v, ok := quiet.evalInt(x.Len, 0); ok {
 			n = v
+		}
+		if e.c != nil {
+			e.c.mute++
+			e.c.value(x.Len, Int)
+			e.c.mute--
 		}
 		return &Fixed{t, n}
 	case *syntax.MapType:
@@ -302,6 +309,10 @@ func (e *env) typ(x syntax.Expr) Type {
 	case *syntax.Lit:
 		if x.Kind == syntax.KwNone {
 			return None
+		}
+	case *syntax.Builtin:
+		if x.Kind == syntax.KwTypeOf && e.c != nil && len(x.Args) == 1 {
+			return settle(e.c.value(x.Args[0], nil))
 		}
 	case *syntax.Call: // a named variant of a sum type
 		for _, a := range x.Args {
@@ -424,19 +435,22 @@ func (e *env) typeName(id *syntax.Ident, args []Type) Type {
 
 func (e *env) typeSelector(x *syntax.Selector, args []Type) Type {
 	id, ok := x.X.(*syntax.Ident)
-	if !ok || x.Sel.Name == "" {
+	if !ok {
 		e.variant(x)
 		return nil
 	}
 	m, im := e.module(Plain(id.Name))
 	if m == nil {
-		if e.variant(x) {
+		if e.variant(x) || x.Sel.Name == "" {
 			return nil
 		}
 		e.errorf(id, "undefined", "undefined module `"+id.Name+"`")
 		return nil
 	}
 	e.useModule(id, m, im)
+	if x.Sel.Name == "" {
+		return nil
+	}
 	if m.Lang != "" {
 		if o := e.lookupC(x.Sel.Name, true); o != nil {
 			e.use(x.Sel, o)
