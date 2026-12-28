@@ -21,6 +21,9 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		if elem, ok := takesElements(sel, x, deref(c.under(recv))); ok {
 			return c.arrayCall(x, sel, ft, m, elem, want)
 		}
+		if c.overUnknown(sel, x, recv) {
+			return nil
+		}
 		if m != nil && m.Mut && m.Obj != nil {
 			c.mutableReceiver(sel.X, m.Name)
 		}
@@ -162,6 +165,11 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 				c.value(a.X, String)
 			}
 			return &Result{t}
+		}
+		if obj.Lang == "C" && obj.Name == "va_arg" && len(x.Args) == 2 { // so does C.va_arg(T, list)
+			t := c.typ(x.Args[0].X)
+			c.value(x.Args[1].X, nil)
+			return t
 		}
 	}
 	foreign := obj != nil && obj.Lang != ""
@@ -364,11 +372,46 @@ func takesElements(sel *syntax.Selector, x *syntax.Call, recv Type) (elem Type, 
 	default:
 		return nil, false
 	}
+	if len(x.Args) != 1 || x.Args[0].Name != nil {
+		return nil, false
+	}
 	switch sel.Sel.Name {
 	case "filter", "map", "any", "all", "count", "sort", "sorted":
-		return elemOf(recv), len(x.Args) == 1 && x.Args[0].Name == nil
+		return elemOf(recv), true
+	case "sort_with_compare", "sorted_with_compare":
+		_, isLambda := x.Args[0].X.(*syntax.Lambda) // whose parameters have no types
+		return elemOf(recv), isLambda
 	}
 	return nil, false
+}
+
+// overUnknown reads the argument of x.map(it.name) or x.sort(a < b) where nothing is known
+// about x. It reports whether the call can be one of those.
+func (c *checker) overUnknown(sel *syntax.Selector, x *syntax.Call, recv Type) bool {
+	if _, param := deref(recv).(*TypeParam); recv != nil && !param {
+		return false
+	}
+	if _, ok := takesElements(sel, x, &Array{}); !ok {
+		return false
+	}
+	s := c.open(syntax.Span{P: x.LParen, E: int32(x.End())})
+	switch x.Args[0].X.(type) {
+	case *syntax.Lambda, *syntax.FnLit:
+	case *syntax.Binary:
+		if strings.HasPrefix(sel.Sel.Name, "sort") {
+			c.magic("a", nil, sel.Sel)
+			c.magic("b", nil, sel.Sel)
+			break
+		}
+		c.magic("it", nil, sel.Sel)
+	default:
+		c.magic("it", nil, sel.Sel)
+	}
+	c.mute++
+	c.expr(x.Args[0].X, nil)
+	c.mute--
+	c.close(s)
+	return true
 }
 
 func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Member, elem, want Type) Type {
@@ -393,6 +436,9 @@ func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Me
 	}
 	fn := &Fn{Params: []Param{{Type: elem}}, Ret: Bool}
 	switch name {
+	case "sort_with_compare", "sorted_with_compare":
+		p := Param{Type: &Pointer{elem}}
+		fn = &Fn{Params: []Param{p, p}, Ret: Int}
 	case "sort", "sorted":
 		magic("a")
 		magic("b")

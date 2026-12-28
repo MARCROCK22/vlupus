@@ -104,7 +104,7 @@ func (v *view) info(u *sema.Use) *Info {
 }
 
 // Definition returns where the name at off is declared.
-func Definition(s *cache.Snapshot, path string, off int) []Location {
+func Definition(s *cache.Snapshot, path string, off int) (all []Location) {
 	v, off := look(s, path, off)
 	if v == nil {
 		return nil
@@ -116,7 +116,12 @@ func Definition(s *cache.Snapshot, path string, off int) []Location {
 				return []Location{l}
 			}
 		}
-		return nil
+		for _, o := range v.in.SharedAt(off) {
+			if l, ok := locate(s, o); ok && !slices.Contains(all, l) {
+				all = append(all, l)
+			}
+		}
+		return all
 	}
 	if u.Obj.Kind == sema.ModuleObj {
 		if l, ok := v.moduleFile(u.Obj.Import); ok {

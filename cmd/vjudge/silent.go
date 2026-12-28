@@ -47,9 +47,11 @@ func declarations() (map[string][]spot, error) {
 // declared is what a place declares.
 type declared struct {
 	spot
+	kind  string         // field, method, fn, value, type or local
+	lang  string         // C or JS
 	owner string         // the type that has it, if any does
 	fn    *syntax.FnDecl // the function it is local to
-	local bool
+	in    syntax.Node    // what a local can be used in
 }
 
 func (n *namesOf) declared(at spot) declared {
@@ -77,35 +79,73 @@ func (n *namesOf) declaredAt(at spot) (d declared) {
 		}
 		switch p := path[i-1].(type) {
 		case *syntax.Field, *syntax.EnumField:
+			d.kind = "field"
 			switch t := path[max(0, i-2)].(type) {
 			case *syntax.StructDecl:
-				d.owner = nameOf(t.Name)
+				d.owner, d.lang = nameOf(t.Name), t.Lang
 			case *syntax.InterfaceDecl:
-				d.owner = nameOf(t.Name)
+				d.owner, d.lang = nameOf(t.Name), t.Lang
 			case *syntax.EnumDecl:
 				d.owner = nameOf(t.Name)
 			}
 			return d
 		case *syntax.FnDecl:
 			if p.Name == id {
+				d.kind, d.lang = "fn", p.Lang
 				if p.Receiver != nil {
+					d.kind = "method"
 					d.owner = lastName(src[p.Receiver.Type.Pos():p.Receiver.Type.End()])
 				} else if p.Static != nil {
 					d.owner = p.Static.Name
 				} else if i > 1 {
 					if t, ok := path[i-2].(*syntax.InterfaceDecl); ok {
-						d.owner = nameOf(t.Name)
+						d.kind, d.owner = "method", nameOf(t.Name)
 					}
 				}
 				return d
 			}
-		case *syntax.ConstSpec, *syntax.GlobalSpec, *syntax.StructDecl, *syntax.InterfaceDecl, *syntax.EnumDecl, *syntax.TypeDecl:
+		case *syntax.ConstSpec, *syntax.GlobalSpec:
+			d.kind = "value"
+			return d
+		case *syntax.StructDecl:
+			d.kind, d.lang = "type", p.Lang
+			return d
+		case *syntax.InterfaceDecl, *syntax.EnumDecl, *syntax.TypeDecl:
+			d.kind = "type"
 			return d
 		}
 		break
 	}
-	d.local, d.fn = true, function(path)
+	d.kind, d.fn = "local", function(path)
+	for _, x := range path {
+		switch x.(type) {
+		case *syntax.Block, *syntax.FnDecl, *syntax.FnLit, *syntax.Lambda, *syntax.If, *syntax.ForIn:
+			d.in = x
+		}
+	}
 	return d
+}
+
+// better tells why the place at of vlupus is right although V leads the name at off to v,
+// which has the same name. V looks for the names after a dot, and others, by their text.
+func (n *namesOf) better(off int, name string, at, v spot) string {
+	if at.path == "" || !n.names(at, name) || !n.names(v, name) {
+		return ""
+	}
+	ours, theirs, here := n.declared(at), n.declared(v), spot{n.c.rel(n.path), off}
+	src := n.f.Text()
+	switch {
+	case at == here && ours.kind != "local":
+		return "declarations, for which V leads to another one of that name"
+	case ours.kind == "local" && theirs.kind != "local" && at.path == here.path && at.off < off &&
+		ours.in != nil && off < ours.in.End() && !strings.HasSuffix(src[:off], "."):
+		return "local variables, for which V leads to what the module declares with that name"
+	case ours.kind == "field" && theirs.kind == "method" && !strings.HasPrefix(src[off+len(name):], "("):
+		return "fields that are not called, for which V leads to the method of that name"
+	case ours.lang != "" && ours.lang == theirs.lang && ours.kind == theirs.kind && ours.owner == theirs.owner:
+		return "names of C, for which V leads to another declaration of the same"
+	}
+	return ""
 }
 
 func function(path []syntax.Node) *syntax.FnDecl {
@@ -181,14 +221,14 @@ func (n *namesOf) alone(list []answer, i int, at spot) (bool, string) {
 		folder := filepath.Dir(d.path)
 		switch {
 		case module != "":
-			if d.local || d.owner != "" || !strings.HasSuffix("/"+folder, "/"+module) {
+			if d.kind == "local" || d.owner != "" || !strings.HasSuffix("/"+folder, "/"+module) {
 				continue
 			}
 		case member:
 			if d.owner == "" || receiver != "" && d.owner != receiver {
 				continue
 			}
-		case d.local:
+		case d.kind == "local":
 			if d.path != n.c.rel(n.path) || d.fn != fn {
 				continue
 			}

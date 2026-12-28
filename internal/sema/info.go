@@ -50,6 +50,7 @@ type part struct {
 	stmts []syntax.Stmt
 
 	uses   []Use // by position
+	shared []shared
 	kept   atomic.Value
 	scopes []*Scope
 	diags  []Diag // by position
@@ -254,6 +255,20 @@ func (in *Info) UseAt(off int) (found *Use) {
 		return true
 	})
 	return found
+}
+
+// SharedAt returns what the name at off can be, where a branch of a match for several types
+// uses what all of them have.
+func (in *Info) SharedAt(off int) (objs []*Object) {
+	in.around(off, func(p *part) bool {
+		for _, s := range p.shared {
+			if s.span.Contains(off) {
+				objs = s.objs
+			}
+		}
+		return objs == nil
+	})
+	return objs
 }
 
 // Uses calls f with the occurrences of names in each declaration of the file, by
