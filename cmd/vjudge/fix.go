@@ -2,9 +2,11 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"maps"
 	"regexp"
+	"runtime/debug"
 	"slices"
 	"sort"
 	"strings"
@@ -298,7 +300,8 @@ func copyable(src string, fn *syntax.FnDecl) bool {
 }
 
 func fixes(c *corpus, r *report) error {
-	c.apart() // a few folders have most of the code
+	c.apart()               // a few folders have most of the code
+	debug.SetGCPercent(400) // there is memory to spare, and what a round takes is garbage soon
 	s := cache.New(project.Detect(c.root, c.root))
 	s.Index([]string{c.root}, func() bool { return true })
 	j := &fixing{c: c, r: r, s: s}
@@ -317,6 +320,8 @@ type fixing struct {
 	c *corpus
 	r *report
 	s *cache.Snapshot
+
+	undamaged sync.Map // what the server says of each text, by its hash
 
 	mu     sync.Mutex
 	rounds []*round // to do
@@ -541,6 +546,22 @@ func withoutImports(f *syntax.File) string {
 
 var member = regexp.MustCompile(`^[@\w]*(\.[@\w]+)?`)
 
+// before counts what the server says of a file with some text. Many rounds have the same one.
+func (j *fixing) before(path, text string) map[string]int {
+	said, _ := j.undamaged.LoadOrStore(sha256.Sum256([]byte(path+"\x00"+text)), sync.OnceValue(func() map[string]int {
+		s := j.s
+		if text != s.File(path).Text() {
+			s = s.WithEdits(map[string]string{path: text})
+		}
+		known := map[string]int{}
+		for _, d := range ide.Diagnostics(s, path) {
+			known[d.Code+d.Msg]++
+		}
+		return known
+	}))
+	return said.(func() map[string]int)()
+}
+
 // repair does some damage to a file and applies each action that the server offers for the
 // problems that come.
 func (j *fixing) repair(x *round) {
@@ -555,18 +576,13 @@ func (j *fixing) repair(x *round) {
 			own[e] = i
 		}
 	}
-	text, before := src, j.s
+	text := src
 	if !x.full {
-		if text = x.text(f.Unit().File); text != src {
-			before = j.s.WithEdits(map[string]string{x.path: text})
-		}
+		text = x.text(f.Unit().File)
 	}
 	broken, moved := changed(text, edits)
 	s := j.s.WithEdits(map[string]string{x.path: broken})
-	known := map[string]int{}
-	for _, d := range ide.Diagnostics(before, x.path) {
-		known[d.Code+d.Msg]++
-	}
+	known := maps.Clone(j.before(x.path, text))
 	// Which damage causes a problem? One in the same lines, or in the same function.
 	places := make([]stretch, len(x.all))
 	for i, d := range x.all {
