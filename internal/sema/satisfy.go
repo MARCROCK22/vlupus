@@ -1,7 +1,6 @@
 package sema
 
 import (
-	"maps"
 	"slices"
 
 	"github.com/MARCROCK22/vlupus/internal/syntax"
@@ -188,18 +187,23 @@ func (p *proof) implements(t Type, n *Named, o *Object) bool {
 	return true
 }
 
+// nothing is what no type is.
+var nothing = &Basic{Name: "nothing"}
+
 // settled replaces the type parameters of two types by what they stand for in each other.
-// They stand for one value, that no method had to unwrap.
+// They cannot stand for what is not a value by itself.
 func (p *proof) settled(a, b Type) (Type, Type) {
 	unify(a, b, p.bound)
 	unify(b, a, p.bound)
-	maps.DeleteFunc(p.bound, func(_ string, t Type) bool {
+	for name, t := range p.bound {
 		switch t.(type) {
 		case *Tuple, *Result:
-			return true
+			p.bound[name] = nothing
 		}
-		return isVoid(t)
-	})
+		if isVoid(t) {
+			p.bound[name] = nothing
+		}
+	}
 	return subst(a, p.bound), subst(b, p.bound)
 }
 
