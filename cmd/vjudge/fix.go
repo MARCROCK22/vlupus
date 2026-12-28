@@ -696,7 +696,7 @@ func (j *fixing) repair(x *round) {
 				j.r.ok("fixes, "+d.kind+": "+nth+" restores the code", 1)
 				continue
 			}
-			if here := t.edits[x.path]; len(t.edits) == 1 && here[len(here)-1].Span.End() <= firstDecl(f.Unit().File) {
+			if here := t.edits[x.path]; len(here) > 0 && len(t.edits) == 1 && here[len(here)-1].Span.End() <= firstDecl(f.Unit().File) {
 				if after, _ := changed(src, here); sameCode(syntax.Parse(after), f.Unit().File) {
 					j.r.ok("fixes, "+d.kind+": "+nth+" restores the code with the imports in another order", 1)
 					continue
