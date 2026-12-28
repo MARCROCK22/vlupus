@@ -342,7 +342,7 @@ type Token struct {
 
 // TokenTypes and TokenModifiers are the names Token refers to.
 var (
-	TokenTypes     = []string{"namespace", "type", "struct", "enum", "interface", "enumMember", "function", "method", "property", "variable", "parameter", "typeParameter"}
+	TokenTypes     = []string{"namespace", "type", "struct", "enum", "interface", "enumMember", "function", "method", "property", "variable", "parameter", "typeParameter", "label"}
 	TokenModifiers = []string{"declaration", "readonly", "defaultLibrary"}
 )
 
@@ -370,7 +370,7 @@ func TokensOf(s *cache.Snapshot, path string, f func(n *cache.Names, tokens func
 			last := int32(-1)
 			for i := range n.Uses {
 				u := &n.Uses[i]
-				if u.Obj == nil || u.Obj.Kind == sema.LabelObj || u.Span.P < last || u.Span.E <= u.Span.P {
+				if u.Obj == nil || u.Span.P < last || u.Span.E <= u.Span.P {
 					continue
 				}
 				t := Token{Span: u.Span}
@@ -416,6 +416,8 @@ func looks(o *sema.Object) (kind, mods int) {
 		return 10, 0
 	case sema.TypeParamObj:
 		return 11, 0
+	case sema.LabelObj:
+		return 12, 0
 	}
 	return 9, 0
 }

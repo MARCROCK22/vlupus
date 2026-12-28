@@ -2,11 +2,13 @@ package ide
 
 import (
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
+	"github.com/MARCROCK22/vlupus/internal/vtest"
 )
 
 // TestListed checks the details, the order and the limits of what a file declares.
@@ -178,5 +180,54 @@ func TestOneLine(t *testing.T) {
 		if got, want := oneLine(code), strings.Join(strings.Fields(code), " "); got != want {
 			t.Errorf("%q gives %q, want %q", code, got, want)
 		}
+	}
+}
+
+// TestLabels checks which labels each jump is for, by line.
+func TestLabels(t *testing.T) {
+	src := `fn main() {
+	one: for i in 0 .. 3 {
+		f := fn () {
+			one: for {
+				break one
+			}
+		}
+		f()
+		if i == 1 {
+			continue one
+		}
+	}
+	one: for {
+		break one
+	}
+	goto two
+	two:
+}
+`
+	path := filepath.Join(vtest.Write(t, "-- main.v --\n"+src), "main.v")
+	s := cache.New(vtest.Config())
+	src = s.File(path).Text()
+	lineOf := func(off int) int { return strings.Count(src[:off], "\n") + 1 }
+	want := map[int][]int{2: {2, 10}, 4: {4, 5}, 13: {13, 14}, 17: {16, 17}}
+	found := 0
+	for _, tok := range Tokens(s, path) {
+		if TokenTypes[tok.Type] != "label" {
+			continue
+		}
+		found++
+		var lines []int
+		def := 0
+		for _, r := range Highlight(s, path, tok.Span.Pos()) {
+			lines = append(lines, lineOf(r.Span.Pos()))
+			if r.Def {
+				def = lineOf(r.Span.Pos())
+			}
+		}
+		if line := lineOf(tok.Span.Pos()); !slices.Contains(lines, line) || !slices.Equal(lines, want[def]) || (tok.Mods&1 != 0) != (line == def) {
+			t.Errorf("in line %d: %v, declared in %d", line, lines, def)
+		}
+	}
+	if found != 8 {
+		t.Errorf("%d labels, not 8", found)
 	}
 }

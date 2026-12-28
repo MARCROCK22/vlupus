@@ -50,7 +50,7 @@ const (
 var colorOf = map[string]string{
 	"fn": "function", "foreign": "function", "method": "method", "static": "method", "required": "method", "struct": "struct",
 	"union": "struct", "interface": "interface", "enum": "enum", "type": "type", "const": "variable", "global": "variable",
-	"field": "property", "value": "enumMember", "param": "typeParameter", "parameter": "parameter", "variable": "variable",
+	"field": "property", "value": "enumMember", "param": "typeParameter", "parameter": "parameter", "variable": "variable", "label": "label",
 }
 
 // declared returns what each name of a file declares, by where it is.
