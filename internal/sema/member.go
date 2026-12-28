@@ -358,7 +358,18 @@ func (e *env) methodMember(o *Object, args []Type) Member {
 
 func (e *env) basicMember(b *Basic, name string) (Member, found) {
 	recv := []string{b.Name}
+	// byteptr is &u8 and charptr is &char, but builtin has some methods for the two names.
+	// These are the ones that V calls for byteptr and charptr, whatever the type is.
+	raw := name == "vbytes" || name == "vstring" || name == "vstring_with_len" || name == "str" && (b == Byteptr || b == Charptr)
 	switch b {
+	case U8, Byteptr:
+		if recv = []string{"u8", "byteptr"}; raw {
+			slices.Reverse(recv)
+		}
+	case Char, Charptr:
+		if recv = []string{"char", "charptr"}; raw {
+			slices.Reverse(recv)
+		}
 	case IntLit:
 		recv = []string{"int_literal", "int", "u8", "i64", "u64", "f64"}
 	case FloatLit:
