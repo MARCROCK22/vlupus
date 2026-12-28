@@ -1,0 +1,48 @@
+// Command vjudge checks what the server answers about every token and name of a V
+// project, one feature at a time. Each track has its own judge, V itself if possible.
+//
+//	vjudge [-shard 1/4] [-out folder] track folder
+//
+// The file known/<track>.txt explains each difference that is not a fault of vlupus.
+package main
+
+import (
+	"embed"
+	"flag"
+	"fmt"
+	"os"
+	"strings"
+	"time"
+)
+
+//go:embed all:known
+var known embed.FS
+
+// tracks has what each feature checks. The file of each one adds itself.
+var tracks = map[string]func(c *corpus, r *report) error{}
+
+func main() {
+	shard := flag.String("shard", "1/1", "which part of the files to check, and of how many")
+	out := flag.String("out", ".", "folder for the full list of differences")
+	flag.Parse()
+	run := tracks[flag.Arg(0)]
+	if run == nil || flag.NArg() != 2 {
+		flag.Usage()
+		os.Exit(2)
+	}
+	c, err := open(flag.Arg(1), *shard)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
+	}
+	r := newReport(flag.Arg(0))
+	start := time.Now()
+	if err := run(c, r); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
+	}
+	fmt.Printf("%s: %d of %d files in %v\n", flag.Arg(0), len(c.files), len(c.all), time.Since(start).Round(time.Second))
+	if !r.print(*out + "/" + flag.Arg(0) + "-" + strings.ReplaceAll(*shard, "/", "-") + ".tsv") {
+		os.Exit(1)
+	}
+}
