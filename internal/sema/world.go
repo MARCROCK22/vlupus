@@ -164,7 +164,7 @@ func (e *env) elsewhere(p *Package, name string) bool {
 // same directory that is not compiled here. It may have to read all of them.
 func (w *World) elsewhere(p *Package, name string) bool {
 	for _, h := range w.hidden(p) {
-		if h.names[name] != nil || h.c[name] != nil {
+		if h.names[name] != nil {
 			return true
 		}
 	}

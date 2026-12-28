@@ -890,6 +890,15 @@ fn main() {
 fn JS.a() int // ERROR a function of JS cannot be in this file, whose name says that it is for C
 -- c_in_js.js.v --
 fn C.a() int // ERROR a function of C cannot be in this file, whose name says that it is for JS
+-- c_constant.v --
+#include <stdio.h>
+
+const C.BUFSIZ int
+
+fn main() {
+	println(C.BUFSIZ.str())
+	println(BUFSIZ) // ERROR undefined name `BUFSIZ`
+}
 -- several_payloads.v --
 type Expr = Count(int) | Size(int) | Empty
 
