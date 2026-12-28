@@ -1,7 +1,9 @@
 package main
 
 import (
+	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -35,6 +37,8 @@ func (j *changer) mend(path string) {
 		}
 	}
 	b := &batch{changer: j, path: path}
+	// What the checker of V says is not in what its parser does.
+	expected, _ := os.ReadFile(strings.TrimSuffix(path, ".vv") + ".out")
 	last := 0
 	for round := 0; len(errs) > 0 && round < 100; round++ {
 		says, err := b.v([]string{now})
@@ -49,6 +53,8 @@ func (j *changer) mend(path string) {
 			j.ok("both have an error in the line, without those before", 1)
 		case ours == v:
 			j.ok("both have the first error in the line", 1)
+		case (v == 0 || v > ours) && strings.Contains(string(expected), fmt.Sprintf("%s:%d:", filepath.Base(path), ours)):
+			j.ok("what the test of V expects has an error in the line", 1)
 		case v == 0 || v > ours && round > 0:
 			j.bad("an error that V does not have without those before: "+different.ReplaceAllString(errs[0].Msg, "_"), where, "V says in %d: %s", v, says[0].msg)
 		}

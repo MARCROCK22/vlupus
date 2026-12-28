@@ -335,6 +335,8 @@ func halves(files []*doubtful, n int) (one, other []*doubtful) {
 func (j *changer) accepted(p *program, x *doubt) {
 	_, isStruct := x.d.(*syntax.StructDecl)
 	switch {
+	case (x.group != "" || x.ours != "") && unread(x.d, x.at, p.target):
+		j.skip("in a branch of `$if` that V does not read for the target", 1)
 	case x.group != "":
 		j.bad("V accepts "+x.group, x.place, "%s", x.shown)
 	case x.ours != "" && isStruct && !p.values[x.d]:
@@ -344,6 +346,21 @@ func (j *changer) accepted(p *program, x *doubt) {
 	default:
 		j.ok("V and vlupus accept another program", 1)
 	}
+}
+
+// unread reports whether an offset is in a branch of a `$if` that the target leaves out, of
+// which V only looks for the end.
+func unread(d syntax.Node, off int, t project.Target) (yes bool) {
+	syntax.Walk(d, func(n syntax.Node) bool {
+		if x, ok := n.(*syntax.If); ok && x.Comptime {
+			for i, b := range x.Branches {
+				in := b.Body.Pos() <= off && off < b.Body.End()
+				yes = yes || in && sema.BranchTruth(x, i, t) == project.No
+			}
+		}
+		return n.Pos() <= off && off < n.End()
+	})
+	return yes
 }
 
 // write returns the file with its copies. There is a function after each one, for V to

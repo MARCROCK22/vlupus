@@ -482,6 +482,14 @@ func shape(f *syntax.File, all bool) string {
 	write = func(n syntax.Node) {
 		v := reflect.ValueOf(n).Elem()
 		from := out.Len()
+		if u, ok := n.(*syntax.Unary); ok && u.Op == syntax.Power { // the same as `* *`
+			for range 2 {
+				fmt.Fprint(&out, "(Unary ", syntax.Star, " false")
+			}
+			write(u.X)
+			out.WriteString("))")
+			return
+		}
 		out.WriteString("(" + v.Type().Name())
 		switch n := n.(type) {
 		case *syntax.StringLit: // without what is interpolated
