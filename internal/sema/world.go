@@ -64,11 +64,11 @@ type env struct {
 	numbers map[string]int64 // of the enum whose values are being read
 	c       *checker         // nil unless a file is being checked
 	dormant bool             // the code is for another platform or flag than the one compiled here
+	steps   int32            // how many more types the search below may look into
 
-	// The types a search for a member is inside of, and how many more it may look
-	// into: half-written code can make types contain each other.
+	// The types a search for a member is inside of: half-written code can make types
+	// contain each other.
 	inside []*Object
-	steps  int
 }
 
 func (w *World) envOf(o *Object) *env {

@@ -215,7 +215,7 @@ func newState(cfg project.Config) *state {
 	return &state{
 		disk: newListing(), tree: &tree{}, links: newLinks(), Config: cfg, files: map[string]*File{}, dirs: map[string][]string{}, folders: map[string][]string{},
 		spreads: map[string]spread{}, pkgs: map[pkgKey]*lazy[*sema.Package]{},
-		imports: map[importKey]string{}, spellings: &sync.Map{}, worlds: map[project.Target]*lazy[*sema.World]{}, infos: map[string]*lazy[*sema.Info]{}, foreign: map[foreignKey]*lazy[*sema.Info]{},
+		imports: map[importKey]string{}, spellings: &sync.Map{}, worlds: map[project.Target]*lazy[*sema.World]{}, infos: map[string]*lazy[*sema.Info]{},
 	}
 }
 
@@ -233,7 +233,7 @@ func (s *state) clone() *state {
 	return &state{
 		disk: s.disk, tree: s.tree, links: s.links, changed: s.changed, Config: s.Config, files: maps.Clone(s.files), dirs: maps.Clone(s.dirs),
 		folders: maps.Clone(s.folders), spreads: maps.Clone(s.spreads), pkgs: pkgs,
-		imports: maps.Clone(s.imports), spellings: s.spellings, worlds: map[project.Target]*lazy[*sema.World]{}, infos: map[string]*lazy[*sema.Info]{}, foreign: map[foreignKey]*lazy[*sema.Info]{},
+		imports: maps.Clone(s.imports), spellings: s.spellings, worlds: map[project.Target]*lazy[*sema.World]{}, infos: map[string]*lazy[*sema.Info]{},
 	}
 }
 
@@ -978,6 +978,9 @@ func (s *state) checkFor(path string, t project.Target) *sema.Info {
 	s.mu.Lock()
 	e := s.foreign[k]
 	if e == nil {
+		if s.foreign == nil { // hardly ever asked for
+			s.foreign = map[foreignKey]*lazy[*sema.Info]{}
+		}
 		e = &lazy[*sema.Info]{}
 		s.foreign[k] = e
 	}
