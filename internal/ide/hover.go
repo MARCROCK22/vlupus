@@ -43,7 +43,7 @@ func (v *view) hover(off int) *Info {
 		if !ok {
 			continue
 		}
-		if strings.HasPrefix(id.Name, "@") && sema.Plain(id.Name) == id.Name { // such as @FILE
+		if atName(id) {
 			if t := v.in.TypeOf(id); t != nil {
 				return &Info{Span: id.Span, Code: id.Name + " " + v.fmt(t)}
 			}
@@ -70,6 +70,11 @@ func (v *view) hover(off int) *Info {
 		return nil
 	}
 	return nil
+}
+
+// atName reports whether id is one of the names that the compiler gives a value, such as @FILE.
+func atName(id *syntax.Ident) bool {
+	return strings.HasPrefix(id.Name, "@") && sema.Plain(id.Name) == id.Name
 }
 
 // basic returns the type of the language that is written at off, and where. nodes are those
@@ -246,12 +251,15 @@ func TypeDefinition(s *cache.Snapshot, path string, off int) (all []Location) {
 	return all
 }
 
-// provided returns the type of the member at off, if it is one of those that the compiler
-// provides: they have no declaration.
+// provided returns the type of the name at off, if it is one of those that the compiler
+// provides, such as @FILE and some members: they have no declaration.
 func (v *view) provided(off int) sema.Type {
 	nodes := v.in.Unit.File.PathTo(off)
 	for i := len(nodes) - 1; i > 0; i-- {
 		if id, ok := nodes[i].(*syntax.Ident); ok {
+			if atName(id) {
+				return v.in.TypeOf(id)
+			}
 			if x, ok := nodes[i-1].(*syntax.Selector); ok && x.Sel == id {
 				return v.in.TypeOf(x)
 			}

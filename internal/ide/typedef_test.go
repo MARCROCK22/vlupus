@@ -64,6 +64,7 @@ fn main() {
 	println(/*Foo*/foo)
 	/*string*/text := 'text'
 	println(/*string*/string(text))
+	println(/*string*/@FILE)
 	println(/*map*/map[string]int{})
 	/**/number := list.len
 	println(number)
