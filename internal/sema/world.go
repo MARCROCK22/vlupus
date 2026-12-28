@@ -465,8 +465,12 @@ func (e *env) typeName(id *syntax.Ident, args []Type) Type {
 		return b
 	}
 	switch name {
-	case "", "any", "it", "type", "int_literal", "float_literal":
+	case "", "any", "it", "type":
 		return nil
+	case "int_literal": // of methods that numbers have as they are written
+		return IntLit
+	case "float_literal":
+		return FloatLit
 	case "void":
 		return Void
 	case "chan":
@@ -1248,6 +1252,19 @@ func (w *World) Under(from *Package, t Type) Type {
 		t = subst(v[0], typeArgs(o.TypeParams(), n.Args))
 	}
 	return nil
+}
+
+// unaliased takes one alias away from t, as V does with what a pointer has at an index.
+func (w *World) unaliased(from *Package, t Type) Type {
+	n, ok := t.(*Named)
+	if !ok {
+		return t
+	}
+	o := w.decl(from, n)
+	if o == nil || o.Kind != AliasObj || o.Unsure || len(w.info(o).variants) != 1 {
+		return t
+	}
+	return subst(w.info(o).variants[0], typeArgs(o.TypeParams(), n.Args))
 }
 
 // hasAttr looks for the plain attribute called name, as in @[name] or

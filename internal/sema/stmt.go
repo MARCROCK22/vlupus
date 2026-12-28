@@ -334,7 +334,7 @@ func (c *checker) define(s *syntax.DefineStmt) {
 			types[i] = c.initial(r, c.copied(r, t))
 			if types[i] == nil && c.macros(r) {
 				types[i] = Int
-			} else if o := c.variable(r); o != nil && o.lent && types[i] != nil {
+			} else if o := c.variable(r); types[i] != nil && (o != nil && o.lent || c.takesHeld(r, types[i])) {
 				types[i] = &Pointer{types[i]}
 			}
 		}
@@ -370,11 +370,21 @@ func (c *checker) define(s *syntax.DefineStmt) {
 		}
 		o := c.bind(v.Name, VarObj, settle(types[i]), mut)
 		o.Node = v
-		o.ref = len(s.Rhs) == len(s.Vars) && c.fromInterface(s.Rhs[i]) && !c.holdsOthers(o.Type)
-		if !o.Mut && len(s.Rhs) == len(s.Vars) && narrows(s.Rhs[i]) {
+		if !o.Mut && len(s.Rhs) == len(s.Vars) && c.narrows(s.Rhs[i]) && c.lasting(s.Rhs[i]) {
 			c.conditions = append(c.conditions, condition{o, s.Rhs[i]})
 		}
 	}
+}
+
+// takesHeld reports whether x, of type t, is what an interface holds because of a smart
+// cast: a copy of it is a reference.
+func (c *checker) takesHeld(x syntax.Expr, t Type) bool {
+	switch bare(x).(type) {
+	case *syntax.Ident, *syntax.Selector:
+		_, ptr := t.(*Pointer)
+		return !ptr && c.fromInterface(x) && !c.holdsOthers(t)
+	}
+	return false
 }
 
 // handledLater reports whether the function goes on to handle the error that the
@@ -547,7 +557,7 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 		if id, ok := l.(*syntax.Ident); ok && s.Op == syntax.Assign {
 			c.assigned = id
 		}
-		lts[i] = c.lhs(l)
+		lts[i] = c.lhs(l, s.Op)
 		if s.Op != syntax.Define {
 			c.mutable(l, "assign to it", false)
 			c.immutableField(l)
@@ -603,8 +613,9 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 	}
 }
 
-// lhs types the target of an assignment. A smart cast does not apply to it.
-func (c *checker) lhs(x syntax.Expr) Type {
+// lhs types the target of an assignment. A smart cast does not apply to it, unless what it
+// holds is changed: x += 1.
+func (c *checker) lhs(x syntax.Expr, op syntax.Kind) Type {
 	if c.casts == 0 {
 		return c.value(x, nil)
 	}
@@ -614,7 +625,7 @@ func (c *checker) lhs(x syntax.Expr) Type {
 	}
 	if _, ok := c.castOf(p); ok {
 		c.value(x, nil)
-		if c.info != nil {
+		if c.info != nil && (op == syntax.Assign || op == syntax.Define) {
 			c.retype(x, c.whole(x))
 		}
 		return nil
@@ -834,8 +845,11 @@ func (c *checker) comptimeFor(s *syntax.ForIn, bind func(int, Type)) {
 	var t Type
 	if sel, ok := s.X.(*syntax.Selector); ok {
 		c.mute++
-		c.expr(sel.X, nil)
+		of, _ := c.expr(sel.X, nil).(*typeValue)
 		c.mute--
+		if of != nil && sel.Sel.Name == "values" && len(s.Vars) == 1 { // each has the type of the enum
+			c.narrow([]cast{{path: Plain(s.Vars[0].Name.Name) + ".value", t: of.T}}, s.Body.Pos())
+		}
 		if name := comptimeKinds[sel.Sel.Name]; name != "" {
 			c.useMember(sel.Sel, &Member{})
 			if o := c.w.Builtin.Lookup(name); o != nil {
@@ -923,7 +937,7 @@ func (c *checker) casting(cond syntax.Expr, truth bool) []cast {
 		o, _ := c.local(Plain(x.Name))
 		for _, k := range c.conditions {
 			if k.of == o {
-				return slices.DeleteFunc(c.casting(k.x, truth), func(k cast) bool { return !c.steady(k.path) })
+				return c.casting(k.x, truth)
 			}
 		}
 	case *syntax.Paren:
@@ -992,18 +1006,24 @@ func (c *checker) emptied(cond syntax.Expr) []cast {
 }
 
 // narrows reports whether x is a condition that a smart cast can come from.
-func narrows(x syntax.Expr) bool {
+func (c *checker) narrows(x syntax.Expr) bool {
 	switch x := x.(type) {
+	case *syntax.Ident: // another one
+		if len(c.conditions) == 0 {
+			return false
+		}
+		o, _ := c.local(Plain(x.Name))
+		return o != nil && slices.ContainsFunc(c.conditions, func(k condition) bool { return k.of == o })
 	case *syntax.Paren:
-		return narrows(x.X)
+		return c.narrows(x.X)
 	case *syntax.Unary:
-		return x.Op == syntax.Not && narrows(x.X)
+		return x.Op == syntax.Not && c.narrows(x.X)
 	case *syntax.Binary:
 		switch x.Op {
 		case syntax.KwIs, syntax.NotIs:
 			return true
 		case syntax.AndAnd, syntax.OrOr:
-			return narrows(x.X) || narrows(x.Y)
+			return c.narrows(x.X) || c.narrows(x.Y)
 		case syntax.Eq, syntax.Ne:
 			l, ok := x.Y.(*syntax.Lit)
 			return ok && l.Kind == syntax.KwNone
@@ -1012,18 +1032,37 @@ func narrows(x syntax.Expr) bool {
 	return false
 }
 
-// steady reports whether nothing can change what path spells.
-func (c *checker) steady(path string) bool {
-	root := path
-	if i := strings.IndexAny(path, ".["); i >= 0 {
-		root = path[:i]
+// lasting reports whether nothing can change what the condition x depends on: V does not
+// take smart casts from a variable that holds another one.
+func (c *checker) lasting(x syntax.Expr) bool {
+	lasts := true
+	var visit func(syntax.Node) bool
+	visit = func(n syntax.Node) bool {
+		var of syntax.Expr
+		switch n := n.(type) {
+		case *syntax.Ident:
+			if o, _ := c.local(Plain(n.Name)); o != nil && o.Mut {
+				lasts = false
+			}
+		case *syntax.Unary:
+			lasts = lasts && n.Op != syntax.Star
+		case *syntax.Selector:
+			of = n.X
+		case *syntax.Index:
+			of = n.X
+		}
+		if of != nil && lasts {
+			_, ptr := c.under(c.typeQuietly(of)).(*Pointer)
+			lasts = !ptr
+		}
+		if s, ok := n.(*syntax.Selector); ok { // the name of a field is not that of a variable
+			syntax.Walk(s.X, visit)
+			return false
+		}
+		return lasts
 	}
-	o, _ := c.local(root)
-	if o == nil || o.Mut || o.ref {
-		return false
-	}
-	_, ptr := c.under(o.Type).(*Pointer)
-	return !ptr || root == path
+	syntax.Walk(x, visit)
+	return lasts
 }
 
 func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
@@ -1258,8 +1297,16 @@ func (c *checker) comptimeCond(x syntax.Expr) {
 		c.expr(x, nil)
 		c.mute--
 	case *syntax.Ident:
+		if o, _ := c.local(Plain(x.Name)); o != nil && c.w.Target.Flag(x.Name) == project.Maybe { // a bool that V can compute
+			c.value(x, nil)
+			return
+		}
 		c.role(x, Flag, nil)
 	case *syntax.Postfix: // flag ?
+		if id, ok := x.X.(*syntax.Ident); ok {
+			c.role(id, Flag, nil)
+			return
+		}
 		c.comptimeCond(x.X)
 	default:
 		c.mute++
@@ -1286,7 +1333,7 @@ func hasError(x syntax.Expr, t Type) bool {
 // guard types `a := x` in the condition of an if. It returns the type of x.
 func (c *checker) guard(g *syntax.Guard) Type {
 	t := c.value(g.X, nil)
-	if _, wrapped := unwrap(c.option(t)); !wrapped && c.casts > 0 && path(g.X) != "" { // it may have been tested against none before
+	if _, wrapped := unwrap(c.option(t)); !wrapped && c.casts > 0 && path(g.X) != "" { // tested against none before
 		casts := c.casts
 		c.casts = 0
 		t = c.typeQuietly(g.X)

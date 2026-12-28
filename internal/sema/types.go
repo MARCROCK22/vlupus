@@ -662,6 +662,9 @@ func (f *Fn) ParamString(i int, from *Package) string {
 	}
 	if f.Variadic && i == len(f.Params)-1 {
 		b.WriteString("...")
+		if p.Type == nil && p.Name == "" { // as in C
+			return b.String()
+		}
 	}
 	format(&b, p.Type, from)
 	return b.String()

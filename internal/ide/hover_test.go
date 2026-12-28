@@ -100,6 +100,40 @@ fn main() {
 	}
 }
 `,
+	"what V does with literals, aliases and variadics": `
+type Meters = f64
+
+type Val = int | string
+
+fn show(format &char, ...) int {
+	return 0
+}
+
+fn (/*: n int */n int_literal) twice() int {
+	return n * 2
+}
+
+fn fold[T, R](list []T, init R, f fn (acc R, elem T) R) R {
+	return init
+}
+
+fn main() {
+	list := [Meters(1)]
+	p := &list[0]
+	/*: first f64 */first := unsafe { p[0] }
+	/*: same Meters */same := *p
+	mut v := Val(1)
+	if mut v is int {
+		/*: mut v int */v += 2
+		/*: mut v Val */v = 'a'
+	}
+	on := first > 1
+	$if /*: on bool */on {
+		/*: fn show(format &char, ...) int */show(c'a')
+	}
+	/*: total int */total := fold(['a'], 0, |/*: acc int */acc, /*: s string */s| acc + s.len)
+}
+`,
 	"operations with numbers": `
 type Meters = f64
 
@@ -196,7 +230,26 @@ fn same(a Pet, b Pet, mut m Pet) bool {
 	} else if other {
 		println(/*: mut m Pet */m)
 	}
+	old := both && a.age > 9
+	if old {
+		println(/*: b Cat */b)
+	}
 	return both && /*: b Cat */b.age == 1
+}
+
+struct Owner {
+	pet Pet
+}
+
+fn owned(o Owner, p &Owner) {
+	cat := o.pet is Cat
+	if cat {
+		println(o./*: pet Cat // field of Owner */pet)
+	}
+	other := p.pet is Cat
+	if other {
+		println(p./*: pet Pet // field of Owner */pet)
+	}
 }
 `,
 	"copies, options and branches": `
@@ -238,6 +291,23 @@ fn f(s Shape, o ?int, b bool, n i32) ?int {
 	println(/*: y i32 */y)
 	assert o != none
 	return /*: o ?int */o
+}
+`,
+	"an option among the types of a sum": `
+struct Bar {}
+
+type Foo = ?Bar | ?string | Bar
+
+fn main() {
+	f := Foo(?Bar{})
+	match f {
+		?Bar {
+			if i := /*: f ?Bar */f {
+				println(/*: i Bar */i)
+			}
+		}
+		else {}
+	}
 }
 `,
 	"an option that is filled": `
@@ -609,6 +679,36 @@ func TestHover(t *testing.T) {
 				} else if got := strings.TrimPrefix(h.Code, "module builtin\n\n"); got != want {
 					t.Errorf("got %q, want %q", got, want)
 				}
+			}
+		})
+	}
+}
+
+func TestHoverDocs(t *testing.T) {
+	for name, tt := range map[string]struct{ above, after, want string }{
+		"lines":                  {"// it is x\n// and more", "", "it is x\nand more"},
+		"after an empty line":    {"// about another\n\n// it is x", "", "it is x"},
+		"above attributes":       {"// it is x\n@[deprecated]\n@[export: 'x']", "", "it is x"},
+		"beside":                 {"", " // it is x", "it is x"},
+		"a block":                {"/* it is x */", "", "it is x"},
+		"a block with stars":     {"/**\n * it is x:\n *   - one\n *\n * two\n */", "", "it is x:\n  - one\n\ntwo"},
+		"a block without stars":  {"/*\n\tit is x:\n\t* one\n\t\ttwo\n*/", "", "it is x:\none\n\ttwo"},
+		"a heading above":        {"/*\n-- Tools --\n*/\n// it is x", "", "it is x"},
+		"lines above a block":    {"// it is x\n/*\nand more\n*/", "", "it is x\nand more"},
+		"only a heading":         {"/*********\n* Tools\n*********/", "", ""},
+		"code that has no end":   {"// it is x\n// ```v\n// x()", "", "it is x\n```v\nx()\n```"},
+		"code that has its end":  {"// ```v\n// x()\n// ```\n// it is x", "", "```v\nx()\n```\nit is x"},
+		"the comment of another": {"const y = 1 // it is y", "", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			src := "module main\n\n" + tt.above + "\nfn x() {}" + tt.after + "\n"
+			path := filepath.Join(vtest.Write(t, "-- main.v --\n"+src), "main.v")
+			h := ide.Hover(cache.New(vtest.Config()), path, strings.Index(src, "fn x")+3)
+			if h == nil {
+				t.Fatal("no hover")
+			}
+			if h.Doc != tt.want {
+				t.Errorf("got %q, want %q", h.Doc, tt.want)
 			}
 		})
 	}

@@ -1098,7 +1098,7 @@ func (c *checker) index(x *syntax.Index) Type {
 	case *Map:
 		key, elem = t.Key, t.Val
 	case *Pointer:
-		elem = t.Elem
+		elem = c.w.unaliased(c.pkg, t.Elem)
 		if isRange {
 			elem = nil
 		}
@@ -1552,8 +1552,10 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer m
 		}
 		if f.Name == nil {
 			var ft Type
-			if i < len(in.fields) && len(in.embeds) == 0 {
-				ft = subst(in.fields[i].Type, args)
+			if i < len(in.embeds) { // they come first
+				ft = subst(in.embeds[i], args)
+			} else if at := i - len(in.embeds); at < len(in.fields) {
+				ft = subst(in.fields[at].Type, args)
 			}
 			got := c.value(f.X, ft)
 			if !named && len(in.embeds) == 0 && o.Lang == "" {

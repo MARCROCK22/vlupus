@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
@@ -41,7 +42,10 @@ func (n *namesOf) silent(a answer, ours spot, bad func(string)) {
 	n.elsewhere = false
 	could, sure := n.meant(path, a.name)
 	is := slices.ContainsFunc(could, func(d declared) bool { return d.spot == ours })
+	brings := brings(path, a.name)
 	switch around, words := n.around(a.off), n.unread(path, a); {
+	case ours.path != "" && brings >= 0 && ours == spot{n.rel, brings}:
+		n.r.ok(n.quiet+": it, err and the like, which lead to what brings them", 1)
 	case ours.path != "" && is && (sure || len(could) == 1):
 		n.r.ok(n.quiet+": the only declaration that it could be", 1)
 	case ours.path != "" && !is && magic[a.name]:
@@ -77,6 +81,48 @@ func (n *namesOf) silent(a answer, ours spot, bad func(string)) {
 	}
 }
 
+// brings returns where the innermost thing is that gives a meaning to it, index, a, b or err
+// at the end of path: the method of a list, `init:` or the block for an error. It is -1 if
+// there is none.
+func brings(path []syntax.Node, name string) int {
+	for i := len(path) - 2; i > 0; i-- {
+		switch p := path[i].(type) {
+		case *syntax.OrExpr:
+			if name == "err" && path[i+1] == syntax.Node(p.Body) {
+				return p.Body.Pos()
+			}
+		case *syntax.IfBranch:
+			x, ok := path[i-1].(*syntax.If)
+			at := 0
+			if ok {
+				at = slices.Index(x.Branches, p)
+			}
+			if name != "err" || at == 0 || path[i+1] != syntax.Node(p.Body) {
+				continue
+			}
+			if _, ok := x.Branches[at-1].Cond.(*syntax.Guard); ok {
+				return p.Body.Pos()
+			}
+		case *syntax.Arg:
+			call, _ := path[i-1].(*syntax.Call)
+			if p.Name != nil && p.Name.Name == "init" && (name == "index" || name == "it") {
+				return p.Name.Pos()
+			} else if call == nil {
+				continue
+			}
+			sel, ok := call.Fn.(*syntax.Selector)
+			sorts := ok && strings.HasPrefix(sel.Sel.Name, "sort")
+			if sorts && (name == "a" || name == "b") || ok && !sorts && name == "it" && overAll[sel.Sel.Name] {
+				return sel.Sel.Pos()
+			}
+		}
+	}
+	return -1
+}
+
+// overAll has the methods of lists that take an expression about `it`.
+var overAll = map[string]bool{"filter": true, "map": true, "any": true, "all": true, "count": true}
+
 // unread tells the language of a word that could be a name of V, if it is not V.
 func (n *namesOf) unread(path []syntax.Node, a answer) string {
 	if len(path) == 0 {
@@ -103,7 +149,8 @@ func (n *namesOf) unread(path []syntax.Node, a answer) string {
 // given has the methods that V writes for the types that do not have them: str for all,
 // wait for threads and the rest for the enums that are flags.
 var given = map[string]bool{"str": true, "wait": true, "has": true, "all": true, "set": true, "set_all": true, "clear": true,
-	"clear_all": true, "toggle": true, "is_empty": true, "zero": true, "from": true, "from_string": true, "free": true, "clone": true}
+	"clear_all": true, "toggle": true, "is_empty": true, "zero": true, "from": true, "from_string": true, "free": true, "clone": true,
+	"type_name": true, "type_idx": true}
 
 var provided = regexp.MustCompile(`^@[A-Z_]+$`)
 
@@ -134,6 +181,13 @@ func foreign(path []syntax.Node, name string) string {
 	switch p := path[len(path)-2].(type) {
 	case *syntax.ComptimeType:
 		return "kinds of types, such as $array"
+	case *syntax.Arg:
+		if x, ok := path[len(path)-3].(*syntax.StructLit); ok && (name == "init" || name == "cap" || name == "len") {
+			switch x.Type.(type) {
+			case *syntax.ArrayType, *syntax.ChanType:
+				return "len, cap and init of lists and channels"
+			}
+		}
 	case *syntax.ModuleDecl:
 		return "the module that a file says to be of"
 	case *syntax.ImportDecl:
@@ -213,7 +267,7 @@ func (n *namesOf) all(path []syntax.Node, name string) (could []declared, sure b
 		return nil, false
 	}
 	if _, ok := path[len(path)-1].(*syntax.MapType); ok {
-		return n.free("map", 0), true
+		return n.free("map", -1), true
 	}
 	id, ok := path[len(path)-1].(*syntax.Ident)
 	if !ok {
@@ -266,7 +320,7 @@ func (n *namesOf) all(path []syntax.Node, name string) (could []declared, sure b
 		return n.free(name, id.Pos()), true
 	}
 	if owner.text != "" {
-		if could := n.members(owner, name, 4); len(could) > 0 {
+		if could := n.members(owner, name, 4); len(could) > 0 || n.undeclared(owner) {
 			return could, true
 		}
 	}
@@ -278,7 +332,9 @@ func (n *namesOf) free(name string, off int) []declared {
 	if d, ok := n.local(strings.TrimPrefix(name, "@"), off); ok {
 		return []declared{d}
 	}
-	return n.visible(n.filter(name, func(d declared) bool { return d.owner == "" && d.lang == "" }), name, n.rel)
+	// rand has a function string, which the type string does not lead to.
+	isType := off >= 0 && slices.Contains(n.basic, name) && !strings.HasPrefix(n.f.Text()[off+len(name):], "(")
+	return n.visible(n.filter(name, func(d declared) bool { return d.owner == "" && d.lang == "" && (!isType || d.kind == "type") }), name, n.rel)
 }
 
 // visible keeps the declarations that a file sees without the name of a module: its own,
@@ -330,10 +386,11 @@ func inModule(d declared, module string) bool {
 func (n *namesOf) module(name string) string {
 	for _, im := range n.f.Unit().Imports {
 		if im.Name == name {
-			if n.missing(name) { // x.json2 is now json2
-				return im.Path[strings.LastIndexByte(im.Path, '.')+1:]
+			dir := strings.ReplaceAll(im.Path, ".", "/")
+			if slices.Equal(n.folders["vlib/"+dir], []string{"alias.v"}) { // x.json2 is now json2
+				return filepath.Base(dir)
 			}
-			return strings.ReplaceAll(im.Path, ".", "/")
+			return dir
 		}
 	}
 	return ""
@@ -351,29 +408,47 @@ func (n *namesOf) isGlobal(name string) bool {
 // typed is a type as the code of a file writes it, or as V does if there is no file.
 type typed struct{ text, file string }
 
+// near keeps the declarations that are of the module of a type.
+func (n *namesOf) near(t typed, list []declared) []declared {
+	module, owner := split(t.text)
+	file := t.file
+	switch {
+	case strings.HasPrefix(owner, "["):
+		return only(list, func(d declared) bool {
+			return filepath.Dir(d.path) == filepath.Dir(cmp.Or(file, n.rel)) || inModule(d, "vlib/builtin")
+		})
+	case module == "C" || module == "JS":
+		return only(list, func(d declared) bool { return d.lang == module })
+	case (module == "" || module == "main") && file == "":
+		file = n.rel
+	case module != "":
+		in := module
+		for _, im := range n.imports(file) {
+			if path := importPath(im); path == module || strings.HasSuffix(path, "/"+module) || im.Alias != nil && im.Alias.Name == module {
+				in = path
+			}
+		}
+		return only(list, func(d declared) bool { return inModule(d, in) })
+	}
+	return n.visible(list, owner, file)
+}
+
+// undeclared reports whether nothing that this file can use declares a type of a module.
+func (n *namesOf) undeclared(t typed) bool {
+	_, name := split(t.text)
+	if name == "" || !unicode.IsUpper(rune(name[0])) || len(name) == 1 {
+		return false
+	}
+	if slices.ContainsFunc(n.own[name], func(d declared) bool { return d.kind == "local" }) { // a type parameter
+		return false
+	}
+	return len(n.near(t, n.filter(name, func(d declared) bool { return d.kind == "type" }))) == 0
+}
+
 // members lists what a type has with a name, or those that it embeds or is made of.
 func (n *namesOf) members(t typed, name string, depth int) (out []declared) {
-	module, owner := split(t.text)
-	of := func(list []declared) []declared { // those of the module of the type
-		file := t.file
-		switch {
-		case strings.HasPrefix(owner, "["):
-			return only(list, func(d declared) bool {
-				return filepath.Dir(d.path) == filepath.Dir(cmp.Or(file, n.rel)) || inModule(d, "vlib/builtin")
-			})
-		case module == "" && file == "":
-			file = n.rel
-		case module != "":
-			in := module
-			for _, im := range n.imports(file) {
-				if path := importPath(im); path == module || strings.HasSuffix(path, "/"+module) || im.Alias != nil && im.Alias.Name == module {
-					in = path
-				}
-			}
-			return only(list, func(d declared) bool { return inModule(d, in) })
-		}
-		return n.visible(list, owner, file)
-	}
+	_, owner := split(t.text)
+	of := func(list []declared) []declared { return n.near(t, list) }
 	out = of(n.filter(name, func(d declared) bool { return d.owner == owner }))
 	if len(out) > 0 || depth == 0 {
 		return out
@@ -383,7 +458,13 @@ func (n *namesOf) members(t typed, name string, depth int) (out []declared) {
 	}
 	for _, d := range of(n.filter(owner, func(d declared) bool { return d.kind == "type" })) {
 		for _, up := range d.ups {
-			out = append(out, n.members(typed{up, d.path}, name, depth-1)...)
+			more := n.members(typed{up, d.path}, name, depth-1)
+			if d.sum { // it has the fields that all of them have
+				if more = only(more, func(d declared) bool { return d.kind == "field" }); len(more) == 0 {
+					return nil
+				}
+			}
+			out = append(out, more...)
 		}
 	}
 	return out
@@ -411,25 +492,48 @@ func (n *namesOf) typeOf(x syntax.Expr) typed {
 		if strings.HasPrefix(t.text, "fn ") {
 			_, t = t.signature()
 		}
+		if sel, ok := x.Fn.(*syntax.Selector); ok && t.text == "array" { // list.reverse()
+			return n.typeOf(sel.X)
+		}
 		return t // of a cast if it is not a function
 	case *syntax.Index:
 		t := n.typeOf(x.X)
 		if len(x.Args) == 1 {
-			if _, part := x.Args[0].(*syntax.Range); part || strings.HasPrefix(t.text, "fn ") {
+			if _, part := x.Args[0].(*syntax.Range); part && strings.HasPrefix(t.text, "[") {
+				return typed{"[]" + t.item().text, t.file}
+			} else if part || strings.HasPrefix(t.text, "fn ") {
 				return t
 			}
 		}
 		return t.item()
+	case *syntax.PrefixType, *syntax.ArrayType, *syntax.MapType: // of a cast
+		return n.written(x)
 	case *syntax.StructLit:
 		return n.written(x.Type)
 	case *syntax.AsExpr:
 		return n.written(x.Type)
 	case *syntax.StringLit:
-		return typed{"string", ""}
+		if x.Prefix != 'c' {
+			return typed{"string", ""}
+		}
+	case *syntax.Unsafe:
+		return n.last(x.Body)
+	case *syntax.If:
+		return n.last(x.Branches[0].Body)
 	case *syntax.ArrayLit:
 		if len(x.Elems) > 0 {
 			t := n.typeOf(x.Elems[0])
 			return typed{"[]" + t.text, t.file}
+		}
+	}
+	return typed{}
+}
+
+// last returns the type of the value that a block gives.
+func (n *namesOf) last(b *syntax.Block) typed {
+	if len(b.Stmts) > 0 {
+		if s, ok := b.Stmts[len(b.Stmts)-1].(*syntax.ExprStmt); ok {
+			return n.typeOf(s.X)
 		}
 	}
 	return typed{}
@@ -456,7 +560,7 @@ func (n *namesOf) typeAt(id *syntax.Ident) typed {
 			return typed{"fn " + rest, ""}
 		case "struct", "union", "enum", "interface", "type":
 			first, _, _ = strings.Cut(rest, " ")
-			return typed{first, ""}
+			return typed{first, n.list[i].def}
 		case "const", "__global", "mut":
 			_, rest, _ = strings.Cut(rest, " ")
 		default:
@@ -467,10 +571,21 @@ func (n *namesOf) typeAt(id *syntax.Ident) typed {
 		return typed{rest, ""}
 	}
 	could, sure := n.meant(n.f.Unit().File.PathTo(id.Pos()), id.Name)
-	if len(could) == 0 || !sure {
+	switch {
+	case len(could) == 0 && id.Name == "err":
+		return typed{"IError", ""}
+	case len(could) == 0 && slices.Contains(n.basic, id.Name):
+		return typed{id.Name, ""}
+	case len(could) == 0 && provided.MatchString(id.Name):
+		return typed{"string", ""}
+	case len(could) == 0 || !sure:
 		return typed{}
 	}
-	switch d := could[0]; {
+	d := could[0]
+	if d.path == n.rel {
+		d = n.declared(d.spot, id.Name) // which has its value
+	}
+	switch {
 	case d.typ != "":
 		return typed{d.typ, d.path}
 	case d.kind == "type":

@@ -1,0 +1,100 @@
+package main
+
+import (
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/MARCROCK22/vlupus/internal/sema"
+	"github.com/MARCROCK22/vlupus/internal/syntax"
+)
+
+// V says nothing about most of what no code uses. There an error made on purpose uses it, in
+// a function at the end of the file: `fn judge__use_1(mut x Foo) { judge__1(x.field, ..) }`.
+
+// using is the code of such a function: what it takes, what it uses, and where the name is
+// in that.
+type using struct {
+	takes, code string
+	name        int
+}
+
+// useOf returns how to use what o declares, and false for what depends on type parameters
+// or has no value.
+func useOf(o *sema.Object) (u using, ok bool) {
+	if o == nil || o.Unit == nil {
+		return u, false
+	}
+	src := o.Unit.File.Src
+	name, lang := src[o.Span.P:o.Span.E], ""
+	of := func(owner *sema.Object) (string, bool) { // the name of a type, if it has one for all the file
+		if owner == nil || owner.Unit != o.Unit || len(owner.TypeParams()) > 0 || owner.Name == "" {
+			return "", false
+		}
+		for _, n := range o.Unit.File.PathTo(int(owner.Span.P)) {
+			if _, inside := n.(*syntax.Block); inside {
+				return "", false
+			}
+		}
+		if owner.Lang != "" {
+			return owner.Lang + "." + owner.Name, true
+		}
+		return src[owner.Span.P:owner.Span.E], true
+	}
+	member := func(owner string) using { return using{"mut x " + owner, "x." + name, len("x.")} }
+	switch d := o.Node.(type) {
+	case *syntax.ConstSpec:
+		lang = d.Lang
+	case *syntax.GlobalSpec:
+		lang = d.Lang
+	case *syntax.Field:
+		owner, ok := of(o.Owner)
+		return member(owner), ok && o.Kind == sema.FieldObj
+	case *syntax.EnumField:
+		owner, ok := of(o.Owner)
+		return using{"", "[int(" + owner + "." + name + ") + 1]u8{}", len("[int(" + owner + ".")}, ok
+	case *syntax.FnDecl:
+		switch {
+		case len(d.TypeParams) > 0 || d.Name == nil || !plain.MatchString(name):
+			return u, false
+		case d.Static != nil:
+			owner := src[d.Static.Pos():d.Static.End()]
+			return using{"", owner + "." + name, len(owner) + 1}, true
+		case o.Kind == sema.MethodObj:
+			owner, ok := of(o.Owner)
+			if d.Receiver != nil && len(o.Owner.TypeParams()) == 0 { // the type may be in another file
+				owner, ok = strings.TrimLeft(src[d.Receiver.Type.Pos():d.Receiver.Type.End()], "&?"), true
+			}
+			return member(owner), ok
+		}
+		lang = d.Lang
+	default:
+		return u, false
+	}
+	if lang != "" {
+		lang += "."
+	}
+	return using{"", lang + name, len(lang)}, true
+}
+
+var (
+	plain   = regexp.MustCompile(`^@?\w+$`)
+	ofBytes = regexp.MustCompile(`^\[(\d+)\]u8$`)
+	number  = regexp.MustCompile(` = (?:.* \()?(-?\d+)\)?$`)
+)
+
+// value of an enum by the length of an array, which is one more. says is what V tells of it.
+func numberOf(ours, says string) verdict {
+	n, v := number.FindStringSubmatch(ours), ofBytes.FindStringSubmatch(says)
+	if n == nil || v == nil {
+		return verdict{}
+	}
+	length, err := strconv.Atoi(v[1])
+	if err != nil {
+		return verdict{}
+	}
+	if strconv.Itoa(length-1) != n[1] {
+		return verdict{wrong, "enum value: another number", ours + ", V says " + strconv.Itoa(length-1)}
+	}
+	return verdict{state: right, what: "enum value"}
+}

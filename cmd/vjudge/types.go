@@ -64,6 +64,7 @@ func init() {
 			mu.Unlock()
 			o := &typesOf{c: c, r: r, s: s, path: path, f: s.File(path), in: s.Check(path), lengths: lengths, uses: uses, ask: ask}
 			o.apart = others(given, t.For(filepath.Base(path)))
+			o.docs()
 			o.judge(all[c.rel(path)])
 		})
 		return askAll(c, asked)
@@ -159,6 +160,13 @@ func (t *typesOf) judge(list []answer) {
 			a.off += len(a.name) + 1
 		}
 		u, h := t.in.UseAt(a.off), ide.Hover(t.s, t.path, a.off)
+		if h != nil && u != nil && u.Def && h.Doc != "" {
+			if why := markdown(h.Doc); why != "" {
+				t.r.bad("documentation: "+why, place(t.c, t.path, t.f.Lines(), a.off), "%s: %.200q", a.name, h.Doc)
+			} else {
+				t.r.ok("documentation that is well formed", 1)
+			}
+		}
 		kind, ours := t.words(a.off, u, h)
 		says, how := []string{a.hover}, ""
 		if a.hover == "" { // as in most declarations
@@ -171,6 +179,20 @@ func (t *typesOf) judge(list []answer) {
 			if got := t.verdict(a, u, h, kind, ours, v); best.state == none || got.state != none && got.state < best.state {
 				best = got
 			}
+		}
+		if how, ok := useOf(t.objectAt(u)); ok && best.state == none && ours != "" {
+			src := t.f.Unit().File.Src
+			t.ask(question{t, a.off, syntax.Span{}, len(src), how, func(says string, in *typesOf, off int) {
+				got, alone := numberOf(ours, says), ours
+				if says != "" && kind != "enum value" {
+					got, alone = in.alone(a, off, says)
+				}
+				if alone != ours {
+					got = verdict{wrong, kind + ": another in a use", ours + ", and in a use " + alone}
+				}
+				t.tell(a, kind, ours, ", by an error in a use", got)
+			}})
+			continue
 		}
 		if ours == "" || best.state != none && best.state != wrong || kind != "variable" && kind != "field" {
 			t.tell(a, kind, ours, how, best)
@@ -187,7 +209,7 @@ func (t *typesOf) judge(list []answer) {
 			t.tell(a, kind, ours, how, best)
 			continue
 		}
-		t.ask(question{t, a.off, at, put, func(says string, in *typesOf, off int) {
+		t.ask(question{t, a.off, at, put, using{}, func(says string, in *typesOf, off int) {
 			if says == "" {
 				t.tell(a, kind, ours, how, best)
 				return
@@ -210,6 +232,14 @@ func (t *typesOf) judge(list []answer) {
 			}
 		}})
 	}
+}
+
+// objectAt returns what u declares, nil if it only uses it.
+func (t *typesOf) objectAt(u *sema.Use) *sema.Object {
+	if u == nil || !u.Def {
+		return nil
+	}
+	return u.Obj
 }
 
 // alone judges the name at off as V has it in the file of t, which is one with errors made
@@ -341,8 +371,9 @@ func (t *typesOf) compare(a answer, u *sema.Use, h *ide.Info, kind, ours, v stri
 	if strings.Contains(v, "@variant@") {
 		v = variant.ReplaceAllString(v, "$1")
 		if h != nil && kind == "type" {
-			_, code, _ := strings.Cut(" "+h.Code, " type ")
-			ours, v = "type "+payload.ReplaceAllString(code, ""), payload.ReplaceAllString(v, "")
+			if _, code, ok := strings.Cut(" "+h.Code, " type "); ok {
+				ours, v = "type "+payload.ReplaceAllString(code, ""), payload.ReplaceAllString(v, "")
+			}
 		}
 	}
 	o, w := t.sameWords(ours, from...), t.sameWords(v, from...)
@@ -438,7 +469,11 @@ func (t *typesOf) depends(o *sema.Object, depth int) (found bool) {
 		return false
 	}
 	var from syntax.Node
-	path := o.Unit.File.PathTo(int(o.Span.P))
+	at := int(o.Span.P)
+	if o.Magic && o.Node != nil {
+		at = o.Node.Pos()
+	}
+	path := o.Unit.File.PathTo(at)
 	for i := len(path) - 1; i >= 0 && from == nil; i-- {
 		switch n := path[i].(type) {
 		case *syntax.ForIn:
@@ -448,6 +483,10 @@ func (t *typesOf) depends(o *sema.Object, depth int) (found bool) {
 			from = n.X
 		case *syntax.Guard, *syntax.DefineStmt, *syntax.Param:
 			from = n
+		case *syntax.Selector:
+			if o.Magic { // the list whose method gives `it`
+				from = n.X
+			}
 		case *syntax.Block:
 			return false
 		}
@@ -455,7 +494,7 @@ func (t *typesOf) depends(o *sema.Object, depth int) (found bool) {
 	if from == nil {
 		return false
 	}
-	params := t.in.TypeParamsAt(int(o.Span.P))
+	params := t.in.TypeParamsAt(at)
 	syntax.Walk(from, func(n syntax.Node) bool {
 		switch n := n.(type) {
 		case *syntax.ComptimeCall, *syntax.ComptimeSelector:
@@ -653,7 +692,10 @@ func (t *typesOf) words(off int, u *sema.Use, h *ide.Info) (kind, text string) {
 	case sema.FieldObj:
 		code, _, _ = strings.Cut(code, " // field of ")
 		code, _, _ = strings.Cut(code, " = ")
-		return "field", t.full(strings.TrimPrefix(strings.TrimPrefix(code, "pub "), "mut "))
+		if o.Name != "pub" && o.Name != "mut" {
+			code = strings.TrimPrefix(strings.TrimPrefix(code, "pub "), "mut ")
+		}
+		return "field", t.full(code)
 	case sema.ConstObj:
 		code, _, _ = strings.Cut(code, " = ")
 		return "constant", t.full(strings.Replace(code, "const C.", "const ", 1))
@@ -827,10 +869,12 @@ func (t *typesOf) sameWords(text string, modules ...string) string {
 	text = strings.ReplaceAll(spaces.ReplaceAllString(text, " "), "fn(", "fn (")
 	text = strings.NewReplacer("( ", "(", ",  ", ", ").Replace(text) // a parameter without a name
 	text = strings.TrimPrefix(longModule.ReplaceAllString(text, "$1"), "volatile ")
+	text = strings.TrimPrefix(text, "@") // a name that is a word of the language
 	for _, m := range append(modules, "main", t.in.Pkg.Name) {
 		text = regexp.MustCompile(`(^|\.\.\.|[^\w.])`+regexp.QuoteMeta(m)+`\.`).ReplaceAllString(text, "$1")
 	}
-	text = strings.NewReplacer("!void", "!", "?void", "?", "...void", "...", "&?&", "&?").Replace(text)
+	text = strings.NewReplacer("!void", "!", "?void", "?", "...void", "...", "&?&", "&?",
+		" int_literal", " int", " float_literal", " f64").Replace(text)
 	text = sharedParam.ReplaceAllString(text, "shared $1 ")
 	text = voidChan.ReplaceAllString(text, "chan")
 	text = oldPointer.ReplaceAllStringFunc(text, func(s string) string {

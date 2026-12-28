@@ -201,9 +201,24 @@ func docOf(o *sema.Object) string {
 		return ""
 	}
 	if d := docAbove(o.Unit.File, o.Node.Pos()); d != "" {
-		return d
+		return closed(d)
 	}
-	return docAfter(o.Unit.File, o.Node.End())
+	return closed(docAfter(o.Unit.File, o.Node.End()))
+}
+
+// closed ends the block of code that a comment leaves open, which would take in all that
+// is shown after it.
+func closed(doc string) string {
+	open := false
+	for line := range strings.Lines(doc) {
+		if strings.HasPrefix(strings.TrimSpace(line), "```") {
+			open = !open
+		}
+	}
+	if open {
+		doc += "\n```"
+	}
+	return doc
 }
 
 func docAbove(f *syntax.File, pos int) string {
@@ -220,7 +235,7 @@ func docAbove(f *syntax.File, pos int) string {
 	list := f.Comments() // once: there are more when somebody else fills the file
 	i := sort.Search(len(list), func(i int) bool { return int(list[i].Pos) >= line })
 	var parts []string
-	next := line
+	next, lines := line, false
 	for i--; i >= 0; i-- {
 		c := list[i]
 		gap := src[c.End:next]
@@ -228,7 +243,15 @@ func docAbove(f *syntax.File, pos int) string {
 		if strings.TrimSpace(gap) != "" || strings.Count(gap, "\n") > 1 || strings.TrimSpace(src[start:c.Pos]) != "" {
 			break
 		}
-		parts = append(parts, comment(src[c.Pos:c.End]))
+		text := src[c.Pos:c.End]
+		// A block above the comment of a declaration, or one that starts with a line of
+		// stars, is the heading of all that comes after it.
+		if block := strings.HasPrefix(text, "/*"); block && lines || strings.HasPrefix(text, "/***") {
+			break
+		} else if !block {
+			lines = true
+		}
+		parts = append(parts, comment(text))
 		next = start
 	}
 	slices.Reverse(parts)
@@ -249,10 +272,20 @@ func comment(s string) string {
 	if t, ok := strings.CutPrefix(s, "//"); ok {
 		return strings.TrimPrefix(t, " ")
 	}
-	s = strings.TrimSuffix(strings.TrimPrefix(s, "/*"), "*/")
-	lines := strings.Split(s, "\n")
-	for i := range lines {
-		lines[i] = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(lines[i]), "* "))
+	lines := strings.Split(strings.TrimSuffix(strings.TrimPrefix(s, "/*"), "*/"), "\n")
+	indent := "" // that of the first line that has one of its own
+	for _, line := range lines[1:] {
+		if text := strings.TrimLeft(line, " \t"); strings.TrimSpace(text) != "" {
+			indent = line[:len(line)-len(text)]
+			break
+		}
+	}
+	for i, line := range lines {
+		line = strings.TrimPrefix(strings.TrimRight(line, " \t\r"), indent)
+		if star, ok := strings.CutPrefix(strings.TrimSpace(line), "*"); ok && (star == "" || star[0] == ' ') {
+			line = strings.TrimPrefix(star, " ")
+		}
+		lines[i] = line
 	}
 	return strings.TrimSpace(strings.Join(lines, "\n"))
 }
