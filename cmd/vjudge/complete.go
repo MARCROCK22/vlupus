@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"path/filepath"
 	"regexp"
 	"runtime/debug"
 	"slices"
@@ -397,9 +398,11 @@ func (t *typist) undeclared(n name, u *sema.Use) string {
 		}
 	case *syntax.Selector:
 		if p.Sel == n.Ident {
-			return cmp.Or(t.lost(p, 0), t.elsewhere(p.X, n.Name))
+			return cmp.Or(t.lost(p, 0), t.elsewhere(p.X, n.Name), t.unbuilt(n.Pos()))
 		}
-	case *syntax.EnumVal, *syntax.Attr:
+	case *syntax.EnumVal:
+		return cmp.Or(t.lostValue(n), t.unbuilt(n.Pos()))
+	case *syntax.Attr:
 		return ""
 	case *syntax.Arg:
 		if p.Name != n.Ident {
@@ -415,10 +418,98 @@ func (t *typist) undeclared(n name, u *sema.Use) string {
 			default:
 				continue
 			}
-			return cmp.Or(t.lost(of, 0), t.elsewhere(of, n.Name))
+			return cmp.Or(t.lost(of, 0), t.elsewhere(of, n.Name), t.unbuilt(n.Pos()))
 		}
 	}
-	return t.lost(n.Ident, 0)
+	return cmp.Or(t.lost(n.Ident, 0), t.unbuilt(n.Pos()))
+}
+
+// lostValue is lost for what says which enum the value n is of: what it is compared with, or
+// what takes it.
+func (t *typist) lostValue(n name) (why string) {
+	for _, x := range slices.Backward(t.in.Unit.File.PathTo(n.Pos())) {
+		switch x := x.(type) {
+		case *syntax.Binary:
+			why = cmp.Or(t.lost(x.X, 0), t.lost(x.Y, 0))
+		case *syntax.Call:
+			why = t.lost(x.Fn, 0)
+		case *syntax.StructLit:
+			why = t.lost(x.Type, 0)
+		case *syntax.Match:
+			why = t.lost(x.Subject, 0)
+		case *syntax.AssignStmt:
+			why = t.lost(x.Lhs[0], 0)
+		case *syntax.FnDecl:
+			return ""
+		}
+		if why != "" {
+			return why
+		}
+	}
+	return ""
+}
+
+// otherBuiltins are folders with a builtin for programs of other kinds.
+var otherBuiltins = regexp.MustCompile(`^vlib/builtin/(js|wasm|\w+_bare)/`)
+
+// unbuilt tells if V leaves out the code at off when it builds for this platform without
+// flags. Then it says nothing about what is there.
+func (t *typist) unbuilt(off int) string {
+	const why = "a name that is not known in code that V leaves out here: for other platforms or flags"
+	target, file := t.s.Config.Target.Usual(), strings.Replace(filepath.Base(t.path), "_test.", ".", 1)
+	if otherBuiltins.MatchString(t.c.rel(t.path)) || filepath.Ext(file) == ".v" && len(target.Sources([]string{file})) == 0 {
+		return why
+	}
+	path := t.in.Unit.File.PathTo(off)
+	for i, n := range path {
+		b, ok := n.(*syntax.IfBranch)
+		if !ok || !path[i-1].(*syntax.If).Comptime || off < b.Body.Pos() {
+			continue
+		}
+		for _, x := range path[i-1].(*syntax.If).Branches {
+			is := project.Yes
+			if x.Cond != nil {
+				is = asked(x.Cond, target)
+			}
+			if is == project.Yes && x != b || is == project.No && x == b {
+				return why
+			}
+			if x == b {
+				break
+			}
+		}
+	}
+	return ""
+}
+
+// asked answers the condition of a $if.
+func asked(x syntax.Expr, t project.Target) project.Truth {
+	not := map[project.Truth]project.Truth{project.Yes: project.No, project.No: project.Yes}
+	switch x := x.(type) {
+	case *syntax.Ident:
+		return t.Flag(x.Name)
+	case *syntax.Postfix:
+		if id, ok := x.X.(*syntax.Ident); ok {
+			return t.Defined(id.Name)
+		}
+	case *syntax.Paren:
+		return asked(x.X, t)
+	case *syntax.Unary:
+		if is, ok := not[asked(x.X, t)]; ok && x.Op == syntax.Not {
+			return is
+		}
+	case *syntax.Binary:
+		a, b := asked(x.X, t), asked(x.Y, t)
+		switch {
+		case x.Op == syntax.AndAnd && (a == project.No || b == project.No):
+			return project.No
+		case x.Op == syntax.OrOr && (a == project.Yes || b == project.Yes):
+			return project.Yes
+		case a == b && (x.Op == syntax.AndAnd || x.Op == syntax.OrOr):
+			return a
+		}
+	}
+	return project.Maybe
 }
 
 // elsewhere tells if x has name only in files that V does not build.
@@ -695,9 +786,9 @@ func (t *typist) compare(n name, u *sema.Use, found []*ide.Item, stage, what, wh
 	case "-":
 		details = []string{""}
 	case "module": // with the path to import, if there is one
-		for _, it := range found {
-			if _, path, _ := strings.Cut(it.Detail, " "); strings.HasSuffix(u.Obj.Import, strings.ReplaceAll(path, ".", "/")) {
-				details = append(details, it.Detail)
+		for _, im := range t.in.Unit.Imports {
+			if im.Name == u.Obj.Name {
+				details = append(details, "module "+im.Path)
 			}
 		}
 	}
@@ -713,9 +804,11 @@ func (t *typist) compare(n name, u *sema.Use, found []*ide.Item, stage, what, wh
 		t.r.bad("kind: "+what, where, "typed: %s, it is %d %s, not %d: %s", stage, found[0].Kind, found[0].Detail, k.item, around(t.in.Unit.File.Src, n.Span))
 		return
 	}
-	if !slices.ContainsFunc(found, func(it *ide.Item) bool { return it.Kind == k.item && slices.Contains(details, it.Detail) }) {
+	if !slices.ContainsFunc(found, func(it *ide.Item) bool {
+		return it.Kind == k.item && slices.ContainsFunc(details, func(d string) bool { return says(it.Detail, d) })
+	}) {
 		if !slices.ContainsFunc(details, func(d string) bool { return d != format(nil) }) {
-			if why := t.lost(n.Ident, 0); why != "" {
+			if why := cmp.Or(t.lost(n.Ident, 0), t.unbuilt(n.Pos())); why != "" {
 				skip[why]++
 				return
 			}
@@ -737,6 +830,15 @@ func (t *typist) compare(n name, u *sema.Use, found []*ide.Item, stage, what, wh
 	} else {
 		right["documentation"]++
 	}
+}
+
+// says reports whether a detail is the wanted one, or that with types in the place of its
+// parameters: []int for []T.
+func says(detail, want string) bool {
+	if detail == want || detail == "" || !parameter.MatchString(want) {
+		return detail == want
+	}
+	return regexp.MustCompile("^" + parameter.ReplaceAllString(regexp.QuoteMeta(want), ".+") + "$").MatchString(detail)
 }
 
 // docAbove reads the lines of comments above a declaration, without the breaks.
