@@ -75,7 +75,7 @@ func TestPrograms(t *testing.T) {
 // outside of functions nor when what is wrong is the value. It goes by the name: one that is
 // read counts for all the variables of the function that have it, or of the loop. It does not
 // look into the methods of a list, at what a select receives, at what a template gives nor at the
-// third of some names.
+// third of some names, and takes for used the names in what a $if leaves out.
 func TestUnused(t *testing.T) {
 	dir := vtest.Write(t, `-- a.v --
 fn f() {
@@ -132,6 +132,16 @@ fn g() !(int, int, int) {
 	if x, y, z := g() {
 	}
 	return 1, 2, 3
+}
+
+fn h(n int) {
+	for i in 0 .. n {
+	}
+	$if nobody_sets_it ? {
+		for i in 0 .. n {
+			println(i)
+		}
+	}
 }
 -- template.v --
 fn f(name string) {

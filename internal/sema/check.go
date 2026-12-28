@@ -763,11 +763,20 @@ func (c *checker) readByName(o *Object, s *Scope) bool {
 			found = found || Plain(vars[i].Name.Name) == o.Name
 		}
 	}
+	skipped := false // V looks for the name in all that a $if leaves out, for that of a loop too
 	var look func(n syntax.Node) bool
 	look = func(n syntax.Node) bool {
 		switch n := n.(type) {
+		case *syntax.If:
+			for i, b := range n.Branches {
+				if n.Comptime && s.loop && !skipped && branchTruth(n, i, c.w.Target) != project.Yes {
+					skipped = true
+					syntax.Walk(b.Body, look)
+					skipped = false
+				}
+			}
 		case *syntax.Ident:
-			found = found || Plain(n.Name) == o.Name && (!s.loop || o.Span.End() < n.Pos() && n.End() <= s.Span.End())
+			found = found || Plain(n.Name) == o.Name && (!s.loop || skipped || o.Span.End() < n.Pos() && n.End() <= s.Span.End())
 		case *syntax.Selector:
 			syntax.Walk(n.X, look)
 			return false
