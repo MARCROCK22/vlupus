@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -23,6 +24,7 @@ var (
 	result = regexp.MustCompile(`(?m)^\s*(OK|SKIP|FAIL)\b.*?(\S+\.v)\s*$`)
 	// spoken finds the words of a text, apart from the letters of an escape as in \n.
 	spoken = regexp.MustCompile(`\\.|\w+`)
+	inJSON = regexp.MustCompile(`"(\w+)"`)
 )
 
 // run has V run the tests that it accepts with the new names. They have to pass if they do
@@ -120,7 +122,7 @@ func (t *tree) examine(rel string) (err error) {
 	}
 	limit := 30*time.Second + 4*time.Since(began) // with a new name it may never end
 	_, _, files := t.check(t.dir, p)
-	files = append(files, t.pages...)
+	files = slices.Concat(files, t.pages, t.data(rel))
 	defer func() {
 		t.same, t.texts = nil, nil
 		if e := t.set(files, t.sound); err == nil {
@@ -257,12 +259,36 @@ func (t *tree) inTexts(x *symbol, files []string) (found bool) {
 	return found
 }
 
+// data lists the JSON files of the project of a file, which its tests may read.
+func (t *trial) data(rel string) (list []string) {
+	for dir := filepath.Dir(rel); dir != "."; dir = filepath.Dir(dir) {
+		root := filepath.Join(t.c.root, dir)
+		if _, err := os.Stat(filepath.Join(root, "v.mod")); err != nil {
+			continue
+		}
+		filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+			if err == nil && filepath.Ext(path) == ".json" {
+				list = append(list, t.c.rel(path))
+			}
+			return nil
+		})
+		break
+	}
+	return list
+}
+
 // said calls f with the words in the texts of a file, apart from the code in them.
 func (t *trial) said(rel string, sure bool, f func(at int, word string)) {
+	path := filepath.Join(t.c.root, rel)
+	if filepath.Ext(rel) == ".json" {
+		src := t.s.File(path).Text()
+		for _, m := range inJSON.FindAllStringSubmatchIndex(src, -1) {
+			f(m[2], src[m[2]:m[3]])
+		}
+	}
 	if !cache.IsSource(rel) {
 		return
 	}
-	path := filepath.Join(t.c.root, rel)
 	in, src := t.s.Check(path), t.s.File(path).Text()
 	if in == nil {
 		return

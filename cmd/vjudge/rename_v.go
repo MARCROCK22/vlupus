@@ -113,8 +113,9 @@ func (j *renames) compile() error {
 	}
 	folders := map[string][]string{}
 	for _, f := range j.c.files {
-		dir := filepath.Dir(j.c.rel(f))
-		folders[dir] = append(folders[dir], j.c.rel(f))
+		if rel := j.c.rel(f); !hidden(rel) {
+			folders[filepath.Dir(rel)] = append(folders[filepath.Dir(rel)], rel)
+		}
 	}
 	work := make(chan string)
 	fail := make(chan error, runtime.NumCPU())
