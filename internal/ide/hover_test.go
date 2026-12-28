@@ -693,7 +693,7 @@ func TestHoverDocs(t *testing.T) {
 		"a block":                {"/* it is x */", "", "it is x"},
 		"a block with stars":     {"/**\n * it is x:\n *   - one\n *\n * two\n */", "", "it is x:\n  - one\n\ntwo"},
 		"a block without stars":  {"/*\n\tit is x:\n\t* one\n\t\ttwo\n*/", "", "it is x:\none\n\ttwo"},
-		"a heading above":        {"/*\n-- Tools --\n*/\n// it is x", "", "it is x"},
+		"a heading above":        {"/*\nTools\n*/\n// it is x", "", "it is x"},
 		"lines above a block":    {"// it is x\n/*\nand more\n*/", "", "it is x\nand more"},
 		"only a heading":         {"/*********\n* Tools\n*********/", "", ""},
 		"code that has no end":   {"// it is x\n// ```v\n// x()", "", "it is x\n```v\nx()\n```"},
