@@ -170,7 +170,7 @@ func (s *Snapshot) CheckOnce(path string) *sema.Info {
 	if e != nil {
 		return st.check(path)
 	}
-	return st.checkOnce(path)
+	return filled(st.checkOnce(path))
 }
 
 // Look returns what is known about the code at off, and which place that is in it.
@@ -254,7 +254,7 @@ type Names struct {
 // Uses calls yield with the names that a file has, by position. With a name, the
 // declarations that cannot have it are left out.
 func (s *Snapshot) Uses(path, name string, yield func(*Names)) {
-	in := s.check(path)
+	in := s.info(path)
 	if in == nil {
 		return
 	}

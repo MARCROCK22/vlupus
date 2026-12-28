@@ -57,10 +57,10 @@ type tparamRange struct {
 	names []string
 }
 
-// Check returns what is known about one file of a package.
+// Check returns what is known about one file of a package. The functions of the file may
+// have nothing inside until they are checked, or until its Fill is called.
 func (w *World) Check(pkg *Package, u *Unit) *Info {
 	f := u.File
-	f.Fill()
 	in := &Info{World: w, Pkg: pkg, Unit: u, scope: &Scope{Span: syntax.Span{P: 0, E: int32(len(f.Src))}}}
 	if strings.HasSuffix(u.Path, ".js.v") || strings.HasSuffix(u.Path, ".wasm.v") {
 		in.mute++ // compiled with another set of modules
@@ -128,6 +128,7 @@ func (in *Info) Again(was *syntax.FnDecl, u *Unit) *Info {
 func (p *part) get() *part {
 	p.once.Do(func() {
 		in := p.in
+		in.Unit.File.FillIn(p.span)
 		c := &checker{info: p, scope: in.scope, mute: in.mute, only: p.only}
 		c.env = &env{w: in.World, pkg: in.Pkg, unit: in.Unit, c: c}
 		c.fn = &fnInfo{name: "main", ret: Void, main: true, body: p.stmts}
@@ -153,6 +154,7 @@ func (in *Info) Near(off int) *Info {
 	for ; i < len(in.parts) && in.parts[i].span.Pos() <= off; i++ {
 		p := in.parts[i]
 		if len(p.stmts) == 1 && !p.done.Load() {
+			in.Unit.File.FillIn(p.span)
 			if d, ok := p.stmts[0].(*syntax.FnDecl); ok && d.Body != nil && !d.Body.Types {
 				p = &part{in: out, only: int32(off), span: p.span, stmts: p.stmts}
 				some = true
@@ -167,26 +169,33 @@ func (in *Info) Near(off int) *Info {
 }
 
 // all returns the parts, all of them checked.
-func (in *Info) all() []*part {
+func (in *Info) all() []*part { return checked(in.parts) }
+
+// checked checks what is left of some parts.
+func checked(parts []*part) []*part {
+	left := 0
+	for _, p := range parts {
+		if !p.done.Load() {
+			left++
+		}
+	}
 	var next atomic.Int64
 	var wg sync.WaitGroup
 	work := func() {
-		for i := next.Add(1) - 1; i < int64(len(in.parts)); i = next.Add(1) - 1 {
-			in.parts[i].get()
+		for i := next.Add(1) - 1; i < int64(len(parts)); i = next.Add(1) - 1 {
+			parts[i].get()
 		}
 	}
-	if len(in.parts) > 20 {
-		for range runtime.GOMAXPROCS(0) - 1 {
-			wg.Go(func() {
-				// What fails here fails again below, where the caller can recover.
-				defer func() { _ = recover() }()
-				work()
-			})
-		}
+	for range min(left/4, runtime.GOMAXPROCS(0)-1) {
+		wg.Go(func() {
+			// What fails here fails again below, where the caller can recover.
+			defer func() { _ = recover() }()
+			work()
+		})
 	}
 	work()
 	wg.Wait()
-	return in.parts
+	return parts
 }
 
 // around calls f with the declarations that off lies in or at the edge of.
@@ -220,18 +229,41 @@ func (in *Info) UseAt(off int) (found *Use) {
 // what is made out of the uses, for the next time.
 func (in *Info) Uses(again []*Info, name string, f func(again *Info, uses []Use, kept *atomic.Value)) {
 	parts := in.parts
-	if name == "" {
-		parts = in.all()
+	if len(again) > 0 || name != "" {
+		parts = in.naming(again, name)
 	}
-	for _, p := range parts {
-		a := in.replaced(p, again)
-		if a != nil {
-			p = a.parts[0]
+	for _, p := range checked(parts) {
+		var a *Info
+		if slices.Contains(again, p.in) {
+			a = p.in
 		}
-		if name == "" || strings.Contains(p.span.Text(p.in.Unit.File.Src), name) {
-			f(a, p.get().uses, &p.kept)
+		f(a, p.uses, &p.kept)
+	}
+}
+
+// naming returns the parts with a name in their text, those written again included.
+func (in *Info) naming(again []*Info, name string) (parts []*part) {
+	src := in.Unit.File.Src
+	next := -1 // where the name comes, as far as it was looked for
+	for _, p := range in.parts {
+		if a := in.replaced(p, again); a != nil {
+			if p = a.parts[0]; strings.Contains(p.span.Text(a.Unit.File.Src), name) {
+				parts = append(parts, p)
+			}
+			continue
+		}
+		if next < p.span.Pos() {
+			if next = strings.Index(src[p.span.P:], name); next < 0 {
+				next = len(src)
+			} else {
+				next += p.span.Pos()
+			}
+		}
+		if next+len(name) <= p.span.End() {
+			parts = append(parts, p)
 		}
 	}
+	return parts
 }
 
 // replaced returns the one of again that has what p was.

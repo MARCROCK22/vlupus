@@ -489,31 +489,34 @@ type File struct {
 	// Generated is set for an `@[generated]` module.
 	Generated bool
 
-	comments []Comment // those of the bodies are in inside
-	errors   []Error   // by position
-	inside   *inside   // nil if everything was parsed at once
+	// comments and errors are by position. Those of the bodies are in inside.
+	comments []Comment
+	errors   []Error
+	inside   *inside // nil if everything was parsed at once
 }
 
 // Comments returns the comments by position. Those in the bodies of functions are only
 // there after Fill.
-func (f *File) Comments() []Comment {
-	if f.inside != nil {
-		if all := f.inside.all.Load(); all != nil {
-			return *all
-		}
-	}
-	return f.comments
-}
+func (f *File) Comments() []Comment { return f.rest().comments }
 
 // Errors returns what is wrong with the syntax of the file, by position.
 func (f *File) Errors() []Error {
 	f.Fill()
-	return f.errors
+	return f.rest().errors
 }
 
 // Damaged reports whether n contains a syntax error, or touches one.
 func (f *File) Damaged(n Node) bool {
-	return slices.ContainsFunc(f.Errors(), func(e Error) bool { return int(e.Pos) <= n.End() && int(e.End) >= n.Pos() })
+	sp := Span{int32(n.Pos()), int32(n.End())}
+	touches := func(e Error) bool { return e.Pos <= sp.E && e.End >= sp.P }
+	f.FillIn(sp)
+	bodies := f.touching(sp)
+	for i := range bodies {
+		if x := bodies[i].found; x != nil && slices.ContainsFunc(x.errors, touches) {
+			return true
+		}
+	}
+	return slices.ContainsFunc(f.errors, touches)
 }
 
 // Named reports whether d is a sum type that names its variants:

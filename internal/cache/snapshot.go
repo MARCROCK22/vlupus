@@ -854,8 +854,18 @@ func (s *state) packageOf(path string) (*sema.World, *sema.Package, *sema.Unit) 
 	return w, w.Package(path), u
 }
 
-// check returns what is known about a file.
-func (s *state) check(path string) *sema.Info {
+// check returns what is known about a file, with all of its tree.
+func (s *state) check(path string) *sema.Info { return filled(s.info(path)) }
+
+func filled(in *sema.Info) *sema.Info {
+	if in != nil {
+		in.Unit.File.Fill()
+	}
+	return in
+}
+
+// info returns what is known about a file. Its functions may have nothing inside yet.
+func (s *state) info(path string) *sema.Info {
 	s.mu.Lock()
 	e := s.infos[path]
 	if e == nil {
@@ -866,7 +876,7 @@ func (s *state) check(path string) *sema.Info {
 	return e.get(func() *sema.Info { return s.checkOnce(path) })
 }
 
-// checkOnce is check for something that is not going to be asked again.
+// checkOnce is info for something that is not going to be asked again.
 func (s *state) checkOnce(path string) *sema.Info {
 	if w, p, u := s.packageOf(path); p != nil {
 		return w.Check(p, u)

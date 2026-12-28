@@ -213,6 +213,10 @@ func (c *checker) def(id *syntax.Ident, o *Object, t Type) {
 
 // builtHere evaluates the `// vtest build: linux && !arm64` that a test starts with.
 func builtHere(f *syntax.File, t project.Target) bool {
+	if !strings.Contains(f.Src, "vtest build:") { // which saves to look into the functions
+		return true
+	}
+	f.Fill()
 	for _, cm := range f.Comments() {
 		if _, cond, ok := strings.Cut(f.Src[cm.Pos:cm.End], "vtest build:"); ok {
 			cond, _, _ = strings.Cut(cond, "//")

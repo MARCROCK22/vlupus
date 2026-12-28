@@ -60,6 +60,45 @@ func TestHeads(t *testing.T) {
 	}
 }
 
+// TestFillIn parses only what some declarations need, which must be the same as when
+// all of the file is parsed, and as in the end.
+func TestFillIn(t *testing.T) {
+	files, rounds := []string{several, strings.ReplaceAll(several, "vtest", "test")}, 2000
+	if os.Getenv("VROOT") != "" {
+		files, rounds = append(files, corpus(t, 200)...), 30
+	}
+	damaged, hollow := 0, 0
+	for n, src := range files {
+		r := rand.New(rand.NewPCG(1, uint64(n)))
+		for range rounds {
+			at := r.IntN(len(src))
+			now := src[:at] + samples[r.IntN(len(samples))] + src[at:]
+			some, all := Heads(now), Parse(now)
+			for _, i := range r.Perm(len(all.Decls))[:min(3, len(all.Decls))] {
+				d := all.Decls[i]
+				some.FillIn(Span{int32(d.Pos()), int32(d.End())})
+				if why := unlike(reflect.ValueOf(some.Decls[i]), reflect.ValueOf(d), 0); why != "" {
+					t.Fatalf("file %d: %s in %q of\n%s", n, why, now[d.Pos():d.End()], now)
+				}
+				if got, want := some.Damaged(some.Decls[i]), all.Damaged(d); got != want {
+					t.Fatalf("file %d: damaged is %v, not %v, in %q of\n%s", n, got, want, now[d.Pos():d.End()], now)
+				} else if got {
+					damaged++
+				}
+			}
+			if some.inside != nil && some.inside.all.Load() == nil {
+				hollow++
+			}
+			if why := unequal(some, all); why != "" {
+				t.Fatalf("file %d: %s in\n%s", n, why, now)
+			}
+		}
+	}
+	if damaged == 0 || hollow == 0 {
+		t.Errorf("%d declarations were damaged, and %d files not parsed whole", damaged, hollow)
+	}
+}
+
 func unequal(a, b *File) string {
 	a.Fill()
 	switch {

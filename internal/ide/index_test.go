@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
@@ -387,5 +388,117 @@ func TestGraphOfV(t *testing.T) {
 			}
 		}
 		t.Logf("%s: %d candidates, %d related", tt.word, len(candidates), len(related))
+	}
+}
+
+// TestUses asks for the uses of one name in files that nobody has looked at. It must be the
+// same as when everything in them is known.
+func TestUses(t *testing.T) {
+	dir := vtest.Write(t, `
+-- main.v --
+module main
+
+const total = add(1, 2)
+
+fn add(a int, b int) int {
+	return a + b
+}
+
+fn broken() {
+	x := add(1,
+	total )) }
+	y := add(
+}
+
+fn (s Shop) add(n int) Shop {
+	add(n, total)
+	return s.add(n).add(add(1, n))
+}
+
+struct Shop {
+	add int = add(3, 4)
+	f   fn (int) int = fn (n int) int {
+		return add(n, total)
+	}
+}
+
+fn main() { println(add(total, 1)) } fn last() { add(1, 'a') }
+-- script.vsh --
+add := 1
+fn other() int { return 2 }
+total := add + other()
+println(add + total)
+-- lib/a_test.v --
+// vtest build: windows
+module lib
+
+fn add() {}
+
+fn test_add() {
+	add()
+}
+`)
+	files, words := []string{}, []string{"add", "total", "other", "Shop", "n", "x", "nothing"}
+	for _, name := range []string{"main.v", "script.vsh", "lib/a_test.v"} {
+		files = append(files, filepath.Join(dir, filepath.FromSlash(name)))
+	}
+	compareUses(t, vtest.Config(), files, func(*cache.File) []string { return words })
+}
+
+// TestUsesOfV is TestUses with code of V.
+func TestUsesOfV(t *testing.T) {
+	root := os.Getenv("VROOT")
+	if root == "" {
+		t.Skip("VROOT is not set")
+	}
+	root = project.Clean(root)
+	cfg := project.Detect(root)
+	var files []string
+	for i, path := range cache.New(cfg).Sources([]string{filepath.Join(root, "vlib"), filepath.Join(root, "cmd")}) {
+		if i%25 == 0 {
+			files = append(files, path)
+		}
+	}
+	compareUses(t, cfg, files, func(f *cache.File) (words []string) {
+		list := declarations(f)
+		for i := 0; i < len(list); i += len(list)/3 + 1 {
+			words = append(words, list[i].Name[strings.LastIndexByte(list[i].Name, '.')+1:])
+		}
+		return append(words, "s", "len")
+	})
+}
+
+func compareUses(t *testing.T, cfg project.Config, files []string, words func(*cache.File) []string) {
+	uses := func(s *cache.Snapshot, path, name string) string {
+		var b strings.Builder
+		s.Uses(path, name, func(n *cache.Names) {
+			for _, u := range n.Uses {
+				if o := u.Obj; o != nil && o.Name == name {
+					fmt.Fprintf(&b, "%d..%d %v %d %v", u.Span.P+n.By, u.Span.E+n.By, u.Def, o.Kind, o.Span)
+					if o.Unit != nil {
+						b.WriteString(" of " + o.Unit.Path)
+					}
+					b.WriteString("\n")
+				}
+			}
+		})
+		return b.String()
+	}
+	known, asked := cache.New(cfg), cache.New(cfg)
+	var some atomic.Int64
+	cache.Parallel(len(files), func(i int) {
+		if in := known.Check(files[i]); in != nil {
+			in.Diags()
+		}
+		for _, name := range words(known.File(files[i])) {
+			got, want := uses(asked, files[i], name), uses(known, files[i], name)
+			if got != want {
+				t.Errorf("uses of %s in %s:\n%s\nwant\n%s", name, files[i], got, want)
+			}
+			some.Add(int64(strings.Count(want, "\n")))
+		}
+	})
+	if t.Logf("%d uses", some.Load()); some.Load() == 0 {
+		t.Error("there are no uses")
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"runtime"
 	"runtime/debug"
 	"slices"
+	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -12,14 +13,28 @@ import (
 
 // Most of a file is what its functions do, and what other files need of it is only what
 // it declares. So a file is parsed in two steps: Heads goes over the bodies of its
-// functions without looking at them, and Fill parses them, each by itself.
+// functions without looking at them, and Fill parses them, each by itself. FillIn only
+// parses those of some declaration.
 
 // inside is what a file has in the bodies that Heads went over.
 type inside struct {
 	once   sync.Once
-	bodies []*Block // in order
-	// all has the comments of the whole file, once they are known.
-	all atomic.Pointer[[]Comment]
+	bodies []hollow // in order
+	// all is what there is in the whole file, once it is known.
+	all atomic.Pointer[found]
+}
+
+// hollow is the body of a function.
+type hollow struct {
+	block *Block
+	once  sync.Once
+	found *found // nil if there is nothing
+}
+
+// found is what there is in a file or in a body, besides its statements.
+type found struct {
+	comments []Comment // by position
+	errors   []Error   // by position
 }
 
 // Heads parses a file without what is inside of its functions, until Fill is called.
@@ -42,7 +57,10 @@ func (l *lexer) file() (f *File, sure bool) {
 	f.errors, f.Generated = p.errors(), p.generated
 	l.free()
 	if len(p.hollow) > 0 && l.skips == skipsFunctions {
-		f.inside = &inside{bodies: p.hollow}
+		f.inside = &inside{bodies: make([]hollow, len(p.hollow))}
+		for i, b := range p.hollow {
+			f.inside.bodies[i].block = b
+		}
 	}
 	return f, len(p.hollow) == len(l.skipped)
 }
@@ -62,15 +80,50 @@ func (f *File) Fill() {
 	}
 }
 
+// FillIn is Fill for who only needs what is between two places.
+func (f *File) FillIn(sp Span) {
+	if bodies := f.touching(sp); len(bodies) < 2 || len(bodies) < len(f.inside.bodies) {
+		for i := range bodies {
+			f.parse(&bodies[i])
+		}
+		return
+	}
+	f.Fill()
+}
+
+// touching returns the bodies with something in a stretch of the file, or at its edge.
+func (f *File) touching(sp Span) []hollow {
+	if f.inside == nil {
+		return nil
+	}
+	all := f.inside.bodies
+	from := sort.Search(len(all), func(i int) bool { return all[i].block.E >= sp.P })
+	to := from
+	for to < len(all) && all[to].block.P <= sp.E {
+		to++
+	}
+	return all[from:to]
+}
+
+// rest returns what there is in the file besides its statements, without what is in the
+// bodies until Fill.
+func (f *File) rest() found {
+	if f.inside != nil {
+		if all := f.inside.all.Load(); all != nil {
+			return *all
+		}
+	}
+	return found{f.comments, f.errors}
+}
+
 // batch is how much text is worth a goroutine.
 const batch = 16 << 10
 
 func (f *File) fill() {
 	bodies := f.inside.bodies
-	found := make([]found, len(bodies))
 	size := 0
-	for _, b := range bodies {
-		size += int(b.E - b.P)
+	for i := range bodies {
+		size += int(bodies[i].block.E - bodies[i].block.P)
 	}
 	var next atomic.Int64
 	var failure atomic.Value
@@ -81,7 +134,7 @@ func (f *File) fill() {
 			}
 		}()
 		for i := next.Add(1) - 1; i < int64(len(bodies)); i = next.Add(1) - 1 {
-			found[i] = f.body(bodies[i])
+			f.parse(&bodies[i])
 		}
 	}
 	var wg sync.WaitGroup
@@ -94,49 +147,56 @@ func (f *File) fill() {
 		panic(r) // where the caller can recover
 	}
 
+	all := found{f.comments, f.errors}
 	comments, errors := len(f.comments), len(f.errors)
-	for _, x := range found {
-		comments, errors = comments+len(x.comments), errors+len(x.errors)
+	for i := range bodies {
+		if x := bodies[i].found; x != nil {
+			comments, errors = comments+len(x.comments), errors+len(x.errors)
+		}
 	}
 	if comments > len(f.comments) {
-		all := make([]Comment, 0, comments)
+		all.comments = make([]Comment, 0, comments)
 		rest := f.comments
-		for i, x := range found {
+		for i := range bodies {
+			x := bodies[i].found
+			if x == nil {
+				continue
+			}
 			n := 0
-			for n < len(rest) && rest[n].Pos < bodies[i].P {
+			for n < len(rest) && rest[n].Pos < bodies[i].block.P {
 				n++
 			}
-			all = append(append(all, rest[:n]...), x.comments...)
+			all.comments = append(append(all.comments, rest[:n]...), x.comments...)
 			rest = rest[n:]
 		}
-		all = append(all, rest...)
-		f.inside.all.Store(&all)
+		all.comments = append(all.comments, rest...)
 	}
 	if errors > len(f.errors) {
-		all := slices.Grow(slices.Clip(f.errors), errors)
-		for _, x := range found {
-			all = append(all, x.errors...)
+		all.errors = append(make([]Error, 0, errors), f.errors...)
+		for i := range bodies {
+			if x := bodies[i].found; x != nil {
+				all.errors = append(all.errors, x.errors...)
+			}
 		}
-		slices.SortStableFunc(all, func(a, b Error) int { return int(a.Pos - b.Pos) })
-		f.errors = all
+		slices.SortStableFunc(all.errors, func(a, b Error) int { return int(a.Pos - b.Pos) })
 	}
+	f.inside.all.Store(&all)
 }
 
-// found is what there is in a body, besides its statements.
-type found struct {
-	comments []Comment
-	errors   []Error
-}
-
-// body parses what is between the braces of a function.
-func (f *File) body(b *Block) found {
-	l := newLexer(f.Src[:b.E], int(b.P), int(b.E-b.P)/4)
-	l.run(int(b.P), func() bool { return false })
-	p := &parser{src: f.Src, toks: l.toks, lexed: l.errs, generated: f.Generated}
-	b.Stmts = p.between(b.P)
-	b.Types = p.types
-	l.free()
-	return found{l.comments, p.errors()}
+// parse parses what is between the braces of a function, if nobody has.
+func (f *File) parse(b *hollow) {
+	b.once.Do(func() {
+		from, to := int(b.block.P), int(b.block.E)
+		l := newLexer(f.Src[:to], from, (to-from)/4)
+		l.run(from, func() bool { return false })
+		p := &parser{src: f.Src, toks: l.toks, lexed: l.errs, generated: f.Generated}
+		b.block.Stmts = p.between(b.block.P)
+		b.block.Types = p.types
+		l.free()
+		if errs := p.errors(); len(l.comments) > 0 || len(errs) > 0 {
+			b.found = &found{l.comments, errs}
+		}
+	})
 }
 
 // between parses the statements from the brace that is the first token to that which is
