@@ -119,11 +119,16 @@ func (t Target) Sources(names []string) []string {
 	var out []string
 	var specific map[string]bool // bases that have a file for this very platform
 	general := false             // there are files for the other platforms
+	// V builds its module builtin with a flag that nobody else sees, and without map.v.
+	builtin := slices.Contains(names, "map_d_v3_backend.v")
 	for _, n := range names {
 		if !strings.HasSuffix(n, ".v") || strings.HasSuffix(n, ".js.v") || strings.HasSuffix(n, ".wasm.v") || IsTest(n) || !t.fits(n) {
 			continue
 		}
-		if d, absent := define(n); d != "" && (d == t.Define || d == "gcboehm") == absent { // the usual garbage collector
+		if d, absent := define(n); d != "" && (d == t.Define || d == "gcboehm" || builtin && d == "v3_backend") == absent { // the usual garbage collector
+			continue
+		}
+		if builtin && n == "map.v" {
 			continue
 		}
 		switch base, suffix := platformBase(n); suffix {

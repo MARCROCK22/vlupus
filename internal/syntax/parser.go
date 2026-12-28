@@ -1279,7 +1279,7 @@ func (p *parser) typ() Expr {
 		return &ChanType{exprNode{p.span(start)}, nil, id.Name == "thread"}
 	}
 	if p.k() == LBrace && p.attached() && p.peek(1).Kind == Name && p.text(p.peek(1)) == "packed" {
-		p.skipBraces() // u7{packed: true}
+		p.skipBraces(nil) // u7{packed: true}
 	}
 	if basicTypes[id.Name] && p.k() == LBrack { // [2]int[1, 2]
 		return id
@@ -1690,18 +1690,47 @@ func (p *parser) asmStmt() Stmt {
 	for !p.nl() && p.k() != LBrace && p.k() != EOF {
 		p.next()
 	}
-	p.skipBraces()
-	return &Asm{stmtNode{p.span(start)}}
+	s := &Asm{}
+	part := 0 // the code, what it writes, what it reads, and what it spoils
+	var code []*Ident
+	named := map[string]bool{}
+	p.skipBraces(func() bool {
+		switch {
+		case p.k() == Semi:
+			part++
+		case p.k() == Name && part == 0:
+			code = append(code, p.ident())
+			return true
+		case p.k() == LParen && (part == 1 || part == 2):
+			p.next()
+			if p.k() == RParen {
+				return false
+			}
+			p.within(func() { s.Args = append(s.Args, p.expr(precLowest)) })
+			if id, ok := s.Args[len(s.Args)-1].(*Ident); ok && p.peek(1).Kind != KwAs {
+				named[id.Name] = true
+			}
+			return true
+		}
+		return false
+	})
+	s.Names = slices.DeleteFunc(code, func(id *Ident) bool { return !named[id.Name] })
+	s.Span = p.span(start)
+	return s
 }
 
-// skipBraces skips a balanced { ... } whose contents are not V.
-func (p *parser) skipBraces() Span {
+// skipBraces skips a balanced { ... } whose contents are not V. take is called before
+// each token that is not in other braces, and tells if it has gone past it.
+func (p *parser) skipBraces(take func() bool) Span {
 	start := p.pos()
 	if !p.want(LBrace) {
 		return Span{start, start}
 	}
-	for depth := 1; depth > 0 && p.k() != EOF && !p.startsDecl(); p.next() {
-		switch p.k() {
+	for depth := 1; depth > 0 && p.k() != EOF && !p.startsDecl(); {
+		if depth == 1 && take != nil && take() {
+			continue
+		}
+		switch p.next().Kind {
 		case LBrace:
 			depth++
 		case RBrace:

@@ -264,7 +264,7 @@ fn main() {
 	}
 	println(b)
 }
-`, "input", "main.v:2: \tinput := 1\n? main.v:5\n? main.v:7"},
+`, "input", "main.v:2: \tinput := 1\nmain.v:5: \t\tmov rax, input\nmain.v:7: \t\t; r (input)"},
 		{"template", `
 -- page.txt --
 <b title="greeting">Hello</b>

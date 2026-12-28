@@ -472,6 +472,18 @@ func (c *checker) declared(id *syntax.Ident) *Object {
 			return o
 		}
 	}
+	return c.pkg.twin(c.unit, id.Span)
+}
+
+// twin returns the one of the further declarations of some name that is at a place.
+func (p *Package) twin(u *Unit, at syntax.Span) *Object {
+	for _, list := range [][]*Object{p.again, p.others} {
+		for _, o := range list {
+			if o.Span == at && o.Unit == u {
+				return o
+			}
+		}
+	}
 	return nil
 }
 
@@ -868,7 +880,7 @@ func (c *checker) fnObject(d *syntax.FnDecl) *Object {
 	if o != nil && o.Unit == unit && o.Span == at {
 		return o
 	}
-	return nil
+	return c.pkg.twin(unit, at)
 }
 
 // params declares the parameters of a function and returns its result type.

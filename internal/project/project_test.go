@@ -35,6 +35,16 @@ func TestSources(t *testing.T) {
 	}
 }
 
+func TestSourcesOfBuiltin(t *testing.T) {
+	names := []string{"gc_notd_v3_backend.v", "map.v", "map_d_v3_backend.v", "string.v"}
+	if got := project.Host().Sources(names); !slices.Equal(got, names[2:]) {
+		t.Errorf("V builds %q", got)
+	}
+	if got := project.Host().Sources(names[:2]); !slices.Equal(got, names[:2]) { // an older V
+		t.Errorf("an older V builds %q", got)
+	}
+}
+
 func TestFor(t *testing.T) {
 	win := project.Target{OS: "windows", Arch: "amd64"}
 	for name, want := range map[string]project.Target{
