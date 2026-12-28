@@ -18,6 +18,7 @@ import (
 	"github.com/MARCROCK22/vlupus/internal/cache"
 	"github.com/MARCROCK22/vlupus/internal/ide"
 	"github.com/MARCROCK22/vlupus/internal/project"
+	"github.com/MARCROCK22/vlupus/internal/sema"
 	"github.com/MARCROCK22/vlupus/internal/syntax"
 	"github.com/MARCROCK22/vlupus/internal/text"
 )
@@ -277,7 +278,7 @@ func (t *tester) all(list []*trial) {
 	})
 	t.inPlace(apart)
 	for _, x := range list { // the server may not know of all the problems
-		if x.says != "" && !x.partial {
+		if x.says != "" {
 			x.partial = true
 			pairs = append(pairs, x)
 		}
@@ -287,7 +288,8 @@ func (t *tester) all(list []*trial) {
 	}
 }
 
-// compare tells whether V has less against a trial than against its damage.
+// compare tells whether V has less against a trial than against its damage. What the server
+// still says too is not the fault of the change.
 func (t *tester) compare(x *trial) {
 	var says [2][]string
 	for i, edits := range []map[string][]ide.Edit{{x.path: x.damage}, x.edits} {
@@ -305,11 +307,26 @@ func (t *tester) compare(x *trial) {
 			x.skip = cmp.Or(t.never, "V does not check the program: "+generalize(loose))
 			return
 		}
+		left := map[string]bool{}
+		if i > 0 {
+			s := t.s.WithEdits(files)
+			for path := range files {
+				for _, d := range ide.Diagnostics(s, path) {
+					if line, _ := s.File(path).Lines().Position(d.Span.Pos()); d.Severity == sema.Error {
+						left[fmt.Sprint(t.v.in(t.c, path), ":", line+1)] = true
+					}
+				}
+			}
+		}
 		for _, e := range found {
-			says[i] = append(says[i], e.Message)
+			if !left[fmt.Sprint(e.File, ":", e.Line)] {
+				says[i] = append(says[i], e.Message)
+			}
 		}
 	}
-	x.says = worse(says[0], says[1])
+	if x.says = worse(says[0], says[1]); x.unused > 0 && strings.HasPrefix(x.says, same) {
+		x.says, x.skip = "", "V has something else against the program, and does not say what it does not use"
+	}
 }
 
 // control is wrong, so that V says so if it gets to check a file that has it.
@@ -480,16 +497,24 @@ func (c *copied) divide() (out []*copied) {
 func worse(before, after []string) string {
 	left := slices.Clone(before)
 	for _, x := range after {
-		i := slices.Index(left, x)
+		i := slices.IndexFunc(left, func(o string) bool { return sentence(o) == sentence(x) })
 		if i < 0 {
 			return x
 		}
 		left = slices.Delete(left, i, i+1)
 	}
 	if len(before) > 0 && len(left) == 0 {
-		return "the same as before: " + before[0]
+		return same + before[0]
 	}
 	return ""
+}
+
+const same = "the same as before: "
+
+// sentence leaves out the names that V proposes, which depend on the imports.
+func sentence(says string) string {
+	says, _, _ = strings.Cut(says, "\nDid you mean")
+	return says
 }
 
 var nameOfCopy = regexp.MustCompile(`[Vv]j\d+_`)

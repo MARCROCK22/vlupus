@@ -429,7 +429,11 @@ func (j *fixing) organize(path string, f *syntax.File) {
 			more = append(more, put(last, last, "import "+other+" as vj_other\n"))
 		}
 	}
-	broken := slices.ContainsFunc(ide.Diagnostics(j.s, path), func(d sema.Diag) bool { return d.Severity == sema.Error })
+	wrong := func(s *cache.Snapshot) bool {
+		return slices.ContainsFunc(ide.Diagnostics(s, path), func(d sema.Diag) bool { return d.Severity == sema.Error })
+	}
+	broken := wrong(j.s)
+	quiet := !wrong(j.s.WithEdits(map[string]string{path: f.Src + control})) // because it is for another platform
 	for what, damage := range map[string][]ide.Edit{"as they are": nil, "without them": none, "with more": more} {
 		if damage == nil && what != "as they are" {
 			continue
@@ -484,6 +488,9 @@ func (j *fixing) organize(path string, f *syntax.File) {
 		switch {
 		case len(extra) > 0 && broken: // the server does not say then what is not used
 			j.r.skip(what+": the file has a problem as it is", 1)
+			continue
+		case len(extra) > 0 && quiet:
+			j.r.skip(what+": the server says nothing about the file", 1)
 			continue
 		case len(extra) > 0 && what != "organize imports, without them":
 			j.r.bad(what+": it leaves what is not used", where, "%s", strings.Join(extra, ", "))
@@ -635,6 +642,13 @@ func (j *fixing) repair(x *round) {
 				}
 			}
 			here = compose(src, edits, here)
+			if slices.ContainsFunc(here, func(e ide.Edit) bool { // it changes some other damage
+				_, whole := own[e]
+				return !whole && slices.ContainsFunc(edits, func(o ide.Edit) bool { return own[o] != i && o.Span.P <= e.Span.E && e.Span.P <= o.Span.E })
+			}) {
+				again[i] = true
+				break
+			}
 			here = slices.DeleteFunc(here, func(e ide.Edit) bool { // the rest of the damage stays as it was
 				k, ok := own[e]
 				return ok && k != i
