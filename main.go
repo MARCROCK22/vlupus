@@ -1,4 +1,4 @@
-// Command vpls is a language server for V. It speaks the Language Server Protocol
+// Command vlupus is a language server for V. It speaks the Language Server Protocol
 // over its standard input and output.
 package main
 
@@ -8,12 +8,20 @@ import (
 	"io"
 	"log"
 	"os"
+	"runtime/debug"
+	"strings"
 
-	"vpls/internal/lsp"
-	"vpls/internal/server"
+	"github.com/MARCROCK22/vlupus/internal/lsp"
+	"github.com/MARCROCK22/vlupus/internal/server"
 )
 
-const version = "0.1.0"
+// version is the one of the release, or names the commit when built from the code.
+func version() string {
+	if info, ok := debug.ReadBuildInfo(); ok && strings.HasPrefix(info.Main.Version, "v") {
+		return info.Main.Version[1:]
+	}
+	return "devel"
+}
 
 func main() {
 	vroot := flag.String("vroot", "", "the `folder` where V is installed; found by itself when omitted")
@@ -23,22 +31,22 @@ func main() {
 	flag.Bool("stdio", true, "use standard input and output, the only way there is")
 	flag.Parse()
 	if *showVersion {
-		fmt.Println("vpls version " + version) // the V extension for VS Code reads this
+		fmt.Println("vlupus version " + version())
 		return
 	}
 	var out io.Writer = os.Stderr
 	if *logFile != "" {
 		f, err := os.OpenFile(*logFile, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "vpls:", err)
+			fmt.Fprintln(os.Stderr, "vlupus:", err)
 			os.Exit(2)
 		}
 		defer f.Close()
 		out = f
 	}
-	s := server.New(lsp.NewConn(os.Stdin, os.Stdout), log.New(out, "", log.LstdFlags|log.Lmicroseconds), version, server.Options{VRoot: *vroot, InlayHints: *hints})
+	s := server.New(lsp.NewConn(os.Stdin, os.Stdout), log.New(out, "", log.LstdFlags|log.Lmicroseconds), version(), server.Options{VRoot: *vroot, InlayHints: *hints})
 	if err := s.Run(); err != nil {
-		fmt.Fprintln(os.Stderr, "vpls:", err)
+		fmt.Fprintln(os.Stderr, "vlupus:", err)
 		os.Exit(1)
 	}
 }

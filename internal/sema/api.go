@@ -3,7 +3,7 @@ package sema
 import (
 	"slices"
 
-	"vpls/internal/syntax"
+	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
 // This file holds what editor features ask about a checked program.

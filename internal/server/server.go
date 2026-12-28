@@ -23,13 +23,13 @@ import (
 	"sync"
 	"time"
 
-	"vpls/internal/cache"
-	"vpls/internal/ide"
-	"vpls/internal/lsp"
-	"vpls/internal/project"
-	"vpls/internal/sema"
-	"vpls/internal/syntax"
-	"vpls/internal/text"
+	"github.com/MARCROCK22/vlupus/internal/cache"
+	"github.com/MARCROCK22/vlupus/internal/ide"
+	"github.com/MARCROCK22/vlupus/internal/lsp"
+	"github.com/MARCROCK22/vlupus/internal/project"
+	"github.com/MARCROCK22/vlupus/internal/sema"
+	"github.com/MARCROCK22/vlupus/internal/syntax"
+	"github.com/MARCROCK22/vlupus/internal/text"
 )
 
 // Options are the settings an editor can send as initializationOptions.
@@ -280,7 +280,7 @@ func (s *Server) initialize(p *lsp.InitializeParams) any {
 	if s.opts.InlayHints {
 		caps["inlayHintProvider"] = true
 	}
-	return m{"capabilities": caps, "serverInfo": m{"name": "vpls", "version": s.version}}
+	return m{"capabilities": caps, "serverInfo": m{"name": "vlupus", "version": s.version}}
 }
 
 func (s *Server) initialized() {
@@ -308,9 +308,9 @@ func (s *Server) initialized() {
 		})
 	})
 	cfg := s.snap.Config
-	s.log.Printf("vpls %s, V in %q, modules in %q, folders %q", s.version, cfg.VRoot, cfg.VModules, s.roots)
+	s.log.Printf("vlupus %s, V in %q, modules in %q, folders %q", s.version, cfg.VRoot, cfg.VModules, s.roots)
 	if cfg.VRoot == "" {
-		s.message(2, "vpls did not find V, so it only checks the syntax. Set VROOT or the vroot option to the folder where V is installed.")
+		s.message(2, "vlupus did not find V, so it only checks the syntax. Set VROOT or the vroot option to the folder where V is installed.")
 	}
 }
 
@@ -552,7 +552,7 @@ func (s *Server) publish(path string, f *cache.File, diags []sema.Diag) {
 }
 
 func diagnostic(f *cache.File, d sema.Diag) lsp.Diagnostic {
-	out := lsp.Diagnostic{Range: rangeOf(f, d.Span), Severity: int(d.Severity), Code: d.Code, Source: "vpls", Message: d.Msg}
+	out := lsp.Diagnostic{Range: rangeOf(f, d.Span), Severity: int(d.Severity), Code: d.Code, Source: "vlupus", Message: d.Msg}
 	if strings.HasPrefix(d.Code, "unused") {
 		out.Tags = []int{1} // shown faded
 	}

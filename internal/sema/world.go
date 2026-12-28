@@ -7,8 +7,8 @@ import (
 	"strings"
 	"sync"
 
-	"vpls/internal/project"
-	"vpls/internal/syntax"
+	"github.com/MARCROCK22/vlupus/internal/project"
+	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
 // Loader supplies packages. A Loader stands for one immutable state of the disk,

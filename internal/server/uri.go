@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"vpls/internal/project"
+	"github.com/MARCROCK22/vlupus/internal/project"
 )
 
 // pathOf returns the path of a file URI, false for other kinds of document.

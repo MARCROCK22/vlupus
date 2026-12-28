@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"vpls/internal/syntax"
+	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
 func main() {

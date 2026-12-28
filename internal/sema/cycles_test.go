@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"vpls/internal/cache"
-	"vpls/internal/sema"
-	"vpls/internal/vtest"
+	"github.com/MARCROCK22/vlupus/internal/cache"
+	"github.com/MARCROCK22/vlupus/internal/sema"
+	"github.com/MARCROCK22/vlupus/internal/vtest"
 )
 
 // TestCycles checks types that contain each other, which code can do for a moment

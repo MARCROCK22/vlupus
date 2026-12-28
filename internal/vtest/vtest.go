@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"vpls/internal/project"
+	"github.com/MARCROCK22/vlupus/internal/project"
 )
 
 // Config returns the settings that use the installation in testdata.

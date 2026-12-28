@@ -6,8 +6,8 @@ import (
 	"sort"
 	"strings"
 
-	"vpls/internal/project"
-	"vpls/internal/syntax"
+	"github.com/MARCROCK22/vlupus/internal/project"
+	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
 // Severity ranks a Diag.

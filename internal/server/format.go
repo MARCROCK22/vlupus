@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"vpls/internal/cache"
-	"vpls/internal/lsp"
-	"vpls/internal/syntax"
+	"github.com/MARCROCK22/vlupus/internal/cache"
+	"github.com/MARCROCK22/vlupus/internal/lsp"
+	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
 const formatTimeout = 3 * time.Minute

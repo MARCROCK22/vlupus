@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	"vpls/internal/syntax"
+	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
 // assign reports a value of type from that cannot be stored in a place of type to.

@@ -7,8 +7,8 @@ import (
 	"slices"
 	"testing"
 
-	"vpls/internal/cache"
-	"vpls/internal/vtest"
+	"github.com/MARCROCK22/vlupus/internal/cache"
+	"github.com/MARCROCK22/vlupus/internal/vtest"
 )
 
 const project = `

@@ -16,10 +16,10 @@ import (
 	"sync"
 	"time"
 
-	"vpls/internal/cache"
-	"vpls/internal/project"
-	"vpls/internal/sema"
-	"vpls/internal/syntax"
+	"github.com/MARCROCK22/vlupus/internal/cache"
+	"github.com/MARCROCK22/vlupus/internal/project"
+	"github.com/MARCROCK22/vlupus/internal/sema"
+	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
 func main() {

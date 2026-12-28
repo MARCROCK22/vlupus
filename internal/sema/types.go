@@ -14,7 +14,7 @@ import (
 	"strings"
 	"sync"
 
-	"vpls/internal/project"
+	"github.com/MARCROCK22/vlupus/internal/project"
 )
 
 // Type is the type of an expression. A nil Type is unknown.

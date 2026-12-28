@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"vpls/internal/project"
-	"vpls/internal/vtest"
+	"github.com/MARCROCK22/vlupus/internal/project"
+	"github.com/MARCROCK22/vlupus/internal/vtest"
 )
 
 func TestSources(t *testing.T) {

@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"strings"
 
-	"vpls/internal/syntax"
+	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
 func (c *checker) call(x *syntax.Call, want Type) Type {

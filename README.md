@@ -1,11 +1,9 @@
 <img src="assets/icon.svg" width="64" height="64" alt="">
 
-# vpls
+# vlupus
 
 A language server for [V](https://vlang.io), written in Go and without dependencies. It
 analyzes the code by itself: the V compiler is only run to format, never while you type.
-
-`vpls` is a provisional name, since another project already uses it.
 
 ## What it does
 
@@ -39,11 +37,12 @@ Each one is tried before it is offered: the problem has to be gone, and no other
 come in its place. The only exception are the errors that a missing import or declaration
 was hiding.
 
-## Build
+## Install
 
-It needs Go 1.27 or newer.
+Download it from the [releases](https://github.com/MARCROCK22/vlupus/releases), or build it
+with Go 1.27 or newer:
 
-    go build -o vpls .
+    go install github.com/MARCROCK22/vlupus@latest
 
 V has to be installed. The server looks for it in the `vroot` option, then in the variables
 `VROOT`, `VEXE` and `VLS_V_COMMAND`, and then in the `PATH`. Inside a copy of the source code
@@ -55,7 +54,7 @@ of V it uses that copy.
 
 ```json
 {
-  "v.vls.command": "/path/to/vpls",
+  "v.vls.command": "/path/to/vlupus",
   "v.vls.args": ["-inlay-hints"]
 }
 ```
@@ -63,23 +62,23 @@ of V it uses that copy.
 **Neovim** 0.11 or newer:
 
 ```lua
-vim.lsp.config('vpls', {
-  cmd = { '/path/to/vpls' },
+vim.lsp.config('vlupus', {
+  cmd = { '/path/to/vlupus' },
   filetypes = { 'v', 'vsh' },
   root_markers = { 'v.mod', '.git' },
 })
-vim.lsp.enable('vpls')
+vim.lsp.enable('vlupus')
 ```
 
 **Helix**, in `languages.toml`:
 
 ```toml
-[language-server.vpls]
-command = "/path/to/vpls"
+[language-server.vlupus]
+command = "/path/to/vlupus"
 
 [[language]]
 name = "v"
-language-servers = ["vpls"]
+language-servers = ["vlupus"]
 ```
 
 ## Options
@@ -92,11 +91,10 @@ They go in the `initializationOptions` of the editor.
 | `inlayHints` | `false` | Show the types of variables in the code |
 | `semanticTokens` | `true` | Color names by what they mean |
 
-`vpls -help` lists the flags. `-log file` writes a log, useful to report a problem.
+`vlupus -help` lists the flags. `-log file` writes a log, useful to report a problem.
 
 ## Limits
 
-- There are no code actions yet.
 - A file that has never been saved gets no help.
 - V builds its formatter the first time and after each update, so that format can take a minute.
 - Renaming a field also changes its name in JSON and in the database, unless an attribute sets it.
@@ -123,3 +121,7 @@ nothing.
 
 [The diagnosis of vls and gopls](docs/research/2026-12-27-diagnostico-vls-y-gopls.md) (in
 Spanish) explains the reasons behind this design.
+
+## License
+
+[MIT](LICENSE)

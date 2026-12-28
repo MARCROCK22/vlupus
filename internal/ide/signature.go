@@ -3,8 +3,8 @@ package ide
 import (
 	"strings"
 
-	"vpls/internal/cache"
-	"vpls/internal/syntax"
+	"github.com/MARCROCK22/vlupus/internal/cache"
+	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
 // Signature describes the call around a place.

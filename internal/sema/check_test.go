@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"vpls/internal/cache"
-	"vpls/internal/sema"
-	"vpls/internal/vtest"
+	"github.com/MARCROCK22/vlupus/internal/cache"
+	"github.com/MARCROCK22/vlupus/internal/sema"
+	"github.com/MARCROCK22/vlupus/internal/vtest"
 )
 
 // want returns the errors a file announces in comments, by line.

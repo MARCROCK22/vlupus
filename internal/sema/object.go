@@ -4,8 +4,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"vpls/internal/project"
-	"vpls/internal/syntax"
+	"github.com/MARCROCK22/vlupus/internal/project"
+	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
 // Kind tells what an Object is.

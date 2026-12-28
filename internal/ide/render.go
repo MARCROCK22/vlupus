@@ -6,8 +6,8 @@ import (
 	"sort"
 	"strings"
 
-	"vpls/internal/sema"
-	"vpls/internal/syntax"
+	"github.com/MARCROCK22/vlupus/internal/sema"
+	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
 // maxLines limits how much of a declaration is shown.

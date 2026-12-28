@@ -16,9 +16,9 @@ import (
 	"testing"
 	"time"
 
-	"vpls/internal/lsp"
-	"vpls/internal/text"
-	"vpls/internal/vtest"
+	"github.com/MARCROCK22/vlupus/internal/lsp"
+	"github.com/MARCROCK22/vlupus/internal/text"
+	"github.com/MARCROCK22/vlupus/internal/vtest"
 )
 
 // client is an editor in a session with a server.

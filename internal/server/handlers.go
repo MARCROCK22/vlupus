@@ -10,10 +10,10 @@ import (
 	"strings"
 	"unicode/utf16"
 
-	"vpls/internal/cache"
-	"vpls/internal/ide"
-	"vpls/internal/lsp"
-	"vpls/internal/syntax"
+	"github.com/MARCROCK22/vlupus/internal/cache"
+	"github.com/MARCROCK22/vlupus/internal/ide"
+	"github.com/MARCROCK22/vlupus/internal/lsp"
+	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
 // call is one request with the state it is answered from.

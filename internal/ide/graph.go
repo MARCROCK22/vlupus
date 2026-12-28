@@ -5,9 +5,9 @@ import (
 	"slices"
 	"strings"
 
-	"vpls/internal/cache"
-	"vpls/internal/project"
-	"vpls/internal/sema"
+	"github.com/MARCROCK22/vlupus/internal/cache"
+	"github.com/MARCROCK22/vlupus/internal/project"
+	"github.com/MARCROCK22/vlupus/internal/sema"
 )
 
 // graph tells what the files and modules of a snapshot use. A file leads to the

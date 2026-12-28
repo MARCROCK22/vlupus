@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	"vpls/internal/cache"
-	"vpls/internal/sema"
+	"github.com/MARCROCK22/vlupus/internal/cache"
+	"github.com/MARCROCK22/vlupus/internal/sema"
 )
 
 // typeIn is a type declaration with the package it is seen from.

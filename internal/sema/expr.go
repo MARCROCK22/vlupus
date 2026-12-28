@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	"vpls/internal/syntax"
+	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
 func (c *checker) record(x syntax.Expr, t Type) Type {

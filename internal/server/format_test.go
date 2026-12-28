@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"vpls/internal/lsp"
-	"vpls/internal/vtest"
+	"github.com/MARCROCK22/vlupus/internal/lsp"
+	"github.com/MARCROCK22/vlupus/internal/vtest"
 )
 
 // TestMain lets the test program play the part of V when it is run as one.

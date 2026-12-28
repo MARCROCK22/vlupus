@@ -10,9 +10,9 @@ import (
 	"strconv"
 	"strings"
 
-	"vpls/internal/cache"
-	"vpls/internal/sema"
-	"vpls/internal/syntax"
+	"github.com/MARCROCK22/vlupus/internal/cache"
+	"github.com/MARCROCK22/vlupus/internal/sema"
+	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
 // Action is a change that solves problems of a file.

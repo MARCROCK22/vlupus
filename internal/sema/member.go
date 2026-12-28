@@ -3,7 +3,7 @@ package sema
 import (
 	"slices"
 
-	"vpls/internal/syntax"
+	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
 // Member is a field or method of a type.

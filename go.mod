@@ -1,3 +1,3 @@
-module vpls
+module github.com/MARCROCK22/vlupus
 
 go 1.27.5

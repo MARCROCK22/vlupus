@@ -12,10 +12,10 @@ import (
 	"sync"
 	"testing"
 
-	"vpls/internal/cache"
-	"vpls/internal/ide"
-	"vpls/internal/project"
-	"vpls/internal/syntax"
+	"github.com/MARCROCK22/vlupus/internal/cache"
+	"github.com/MARCROCK22/vlupus/internal/ide"
+	"github.com/MARCROCK22/vlupus/internal/project"
+	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
 // TestBrokenCode damages real files at random, as typing does, and asks every

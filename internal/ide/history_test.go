@@ -12,9 +12,9 @@ import (
 	"strings"
 	"testing"
 
-	"vpls/internal/cache"
-	"vpls/internal/ide"
-	"vpls/internal/vtest"
+	"github.com/MARCROCK22/vlupus/internal/cache"
+	"github.com/MARCROCK22/vlupus/internal/ide"
+	"github.com/MARCROCK22/vlupus/internal/vtest"
 )
 
 // versions has what each file of a project may contain.

@@ -17,10 +17,10 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"vpls/internal/project"
-	"vpls/internal/sema"
-	"vpls/internal/syntax"
-	"vpls/internal/text"
+	"github.com/MARCROCK22/vlupus/internal/project"
+	"github.com/MARCROCK22/vlupus/internal/sema"
+	"github.com/MARCROCK22/vlupus/internal/syntax"
+	"github.com/MARCROCK22/vlupus/internal/text"
 )
 
 // File is one version of the contents of a file.
