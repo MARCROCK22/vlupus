@@ -32,19 +32,7 @@ func (c *completer) postfix(start int) {
 		return
 	}
 	cut := Edit{Span: c.here(syntax.Span{P: int32(s.X.Pos()), E: int32(start)})}
-	offer := func(label string, write func(p *pen, d *draft) bool) {
-		score, ok := c.fits(label, label)
-		if !ok {
-			return
-		}
-		d, p := &draft{}, c.pen(c.off)
-		if !write(p, d) || p.stuck {
-			return
-		}
-		it := &Item{Label: label, Kind: KindSnippet, Detail: strings.Join(strings.Fields(d.plain.String()), " ")}
-		d.into(it)
-		c.loose = append(c.loose, loose{Choice{Item: it, Edits: append(p.edits(), cut)}, afterMembers, score})
-	}
+	offer := func(label string, write func(p *pen, d *draft) bool) { c.piece(label, afterMembers, write, cut) }
 	code := func(before, after string) func(*pen, *draft) bool {
 		return func(_ *pen, d *draft) bool { d.add(before + x + after); return true }
 	}
@@ -155,7 +143,7 @@ func (c *completer) postfix(start int) {
 		offer("ifnil!", block("if ", " == "+null+" "))
 		offer("ifnotnil!", block("if ", " != "+null+" "))
 	case *sema.Named:
-		if o := w.DeclOf(pkg, u); o != nil && (o.Kind == sema.EnumObj && !o.HasAttr("flag") || o.Kind == sema.SumObj && len(u.Args) == 0) {
+		if o := w.DeclOf(pkg, u); o != nil && matchable(u, o) {
 			offer("match!", func(p *pen, d *draft) bool { return p.match(d, x, o) })
 		}
 	}

@@ -12,14 +12,15 @@ import (
 
 // What comes before anything else, in this order.
 const (
-	toSet     = -9 + iota // the fields of a literal, or of the options of a call
-	toWrite               // what a value of the expected type looks like
-	toLack                // none
-	ofLocal               // a variable that has that type, or a member of what is before the dot
-	ofField               // a field of a parameter
-	ofName                // a constant, or a function that returns it
-	ofModule              // those of the module that declares the type
-	oneOfMany             // the types that a sum type or an interface can hold, when they are many
+	toHandle  = -10 + iota // what to do when a value is not there
+	toSet                  // the fields of a literal, or of the options of a call
+	toWrite                // what a value of the expected type looks like
+	toLack                 // none
+	ofLocal                // a variable that has that type, or a member of what is before the dot
+	ofField                // a field of a parameter
+	ofName                 // a constant, or a function that returns it
+	ofModule               // those of the module that declares the type
+	oneOfMany              // the types that a sum type or an interface can hold, when they are many
 )
 
 // hope is what is known of the value that is expected at a place.

@@ -15,6 +15,9 @@ func init() {
 	// After each `name := value`, what is offered in a new line with one of them and a dot. And
 	// what `.or!` writes in the place of each `or {}`.
 	tracks["values-postfix"] = rewriting((*rewriter).postfixes)
+	// What is offered in the place of each return and of each `or {}`, and in a new line with
+	// a list, or for a match.
+	tracks["values-statements"] = rewriting((*rewriter).statements)
 }
 
 // accepted returns what is between two places of a text once that an item is taken, and the
@@ -60,6 +63,31 @@ func (v *rewriter) typed(s *cache.Snapshot, path, src string, at syntax.Span, te
 
 func isPiece(it ide.Choice) bool { return it.Kind == ide.KindSnippet }
 
+// piece writes a text in the place of a piece of a file and takes one of the items that keep wants.
+// It returns nil if there is none.
+func (v *rewriter) piece(s *cache.Snapshot, path, src string, at syntax.Span, text string, keep func(ide.Choice) bool) *change {
+	h := int(v.c.hash(fmt.Sprint(path, ":", at.P)))
+	now, list, found := v.typed(s, path, src, at, text, keep)
+	if len(found) == 0 {
+		v.r.skip("no piece of code is offered", 1)
+		return nil
+	}
+	it := found[h%len(found)]
+	text, edits := v.accepted(now, list, it, at.Pos(), at.Pos()+len(text))
+	what := it.Label
+	if strings.HasSuffix(text, "<< ") { // the element is to be written
+		what = "x << value"
+		now, list, found = v.typed(s, path, src, at, text, func(it ide.Choice) bool { return it.Fits })
+		if len(found) == 0 {
+			v.r.skip("nothing is known to fit in the list", 1)
+			return nil
+		}
+		next, others := v.accepted(now, list, found[h%min(3, len(found))], at.Pos(), at.Pos()+len(text))
+		text, edits = next, append(edits, others...)
+	}
+	return &change{what: what, path: path, Span: at, text: text, edits: edits}
+}
+
 // postfixes takes one of the pieces of code that follow a value and a dot.
 func (v *rewriter) postfixes(path, src string) (out []*change) {
 	s := v.base.WithOpen(path, src, 1)
@@ -69,24 +97,10 @@ func (v *rewriter) postfixes(path, src string) (out []*change) {
 		return nil
 	}
 	take := func(decl int, at syntax.Span, before, value, none string) {
-		h := v.c.hash(fmt.Sprint(path, ":", at.P))
-		now, list, found := v.typed(s, path, src, at, before+value+".", isPiece)
-		if len(found) == 0 {
-			v.r.skip("no piece of code is offered", 1)
-			return
+		if x := v.piece(s, path, src, at, before+value+".", isPiece); x != nil {
+			x.none, x.decl = none, decl
+			out = append(out, x)
 		}
-		it := found[int(h)%len(found)]
-		text, edits := v.accepted(now, list, it, at.Pos(), at.Pos()+len(before+value)+1)
-		if it.Label == "append!" { // the element is to be written
-			_, more, fit := v.typed(s, path, src, at, text, func(it ide.Choice) bool { return it.Fits })
-			if len(fit) == 0 {
-				v.r.skip("nothing is known to fit in the list", 1)
-				return
-			}
-			next, others := v.accepted(src[:at.P]+text+src[at.E:], more, fit[int(h)%min(3, len(fit))], at.Pos(), at.Pos()+len(text))
-			text, edits = next, append(edits, others...)
-		}
-		out = append(out, &change{what: it.Label, path: path, Span: at, text: text, none: none, edits: edits, decl: decl})
 	}
 	for _, d := range in.Unit.File.Decls {
 		var in []syntax.Node
@@ -112,6 +126,55 @@ func (v *rewriter) postfixes(path, src string) (out []*change) {
 					value := src[n.X.Pos():n.X.End()]
 					take(d.Pos(), at, "", value, "vjudge_none")
 				}
+			}
+			return true
+		})
+	}
+	return out
+}
+
+// statements takes one of those that are offered in the place of others, and after them.
+func (v *rewriter) statements(path, src string) (out []*change) {
+	s := v.base.WithOpen(path, src, 1)
+	in := s.Check(path)
+	if in == nil {
+		v.r.bad("no analysis", v.c.rel(path), "")
+		return nil
+	}
+	take := func(what string, decl int, at syntax.Span, text, begins, none string) {
+		if x := v.piece(s, path, src, at, text, func(it ide.Choice) bool { return isPiece(it) && strings.HasPrefix(it.Label, begins) }); x != nil {
+			x.what, x.none, x.decl = what, none, decl
+			out = append(out, x)
+		}
+	}
+	for _, d := range in.Unit.File.Decls {
+		syntax.Walk(d, func(n syntax.Node) bool {
+			switch n := n.(type) {
+			case *syntax.Attr:
+				return false
+			case *syntax.Block:
+				for _, x := range n.Stmts {
+					x, ok := x.(*syntax.DefineStmt)
+					if !ok || len(x.Vars) != 1 || x.Vars[0].Name.Name == "_" {
+						continue
+					}
+					at := syntax.Span{P: int32(x.End()), E: int32(x.End())}
+					name := src[x.Vars[0].Name.Pos():x.Vars[0].Name.End()]
+					if v.c.hash(fmt.Sprint(path, at.P))%2 == 0 {
+						take("match", d.Pos(), at, "\nmat", "match "+name+" ", "\nvjudge_none")
+					} else {
+						take("x << value", d.Pos(), at, "\n"+name[:1], name+" <<", "\nvjudge_none")
+					}
+				}
+			case *syntax.Return:
+				if len(n.Results) > 0 {
+					take("return", d.Pos(), syntax.Span{P: int32(n.Pos()), E: int32(n.End())}, "ret", "return", "return vjudge_none")
+				}
+				return false
+			case *syntax.OrExpr:
+				from := n.X.End()
+				take("or", d.Pos(), syntax.Span{P: int32(from), E: int32(n.End())}, " o", "or {", " or { vjudge_none }")
+				return false
 			}
 			return true
 		})

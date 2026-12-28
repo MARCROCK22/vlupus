@@ -115,11 +115,7 @@ func Complete(s *cache.Snapshot, path string, off int) *Completion {
 	if v == nil {
 		return nil
 	}
-	at := off
-	if src := v.in.Unit.File.Src; 0 < at && at <= len(src) && src[at-1] == '@' { // what is before ends there
-		at--
-	}
-	v.in = v.in.Near(at)
+	v.in = v.in.Near(told(v.in.Unit.File.Src, off))
 	c := gather(v, off)
 	if c == nil {
 		return nil
@@ -127,6 +123,29 @@ func Complete(s *cache.Snapshot, path string, off int) *Completion {
 	out := collect(&c.query, c.sources, c.loose)
 	out.Replace, out.Bare = c.here(syntax.Span{P: int32(c.start), E: int32(c.off)}), c.bare
 	return out
+}
+
+// told returns where the code is that says what the name at off can be: before it, if it is an @
+// or a word of the language after a dot, which begin something else.
+func told(src string, off int) int {
+	if off == 0 || off > len(src) {
+		return off
+	}
+	if src[off-1] == '@' {
+		return off - 1
+	}
+	end := off
+	if src[end-1] == '!' {
+		end--
+	}
+	start := end
+	for start > 0 && isWord(src[start-1]) {
+		start--
+	}
+	if start > 0 && src[start-1] == '.' && syntax.Reserved(src[start:end]) {
+		return start
+	}
+	return off
 }
 
 // gather finds out what kind of name is being written at off, and where to take it from.
@@ -1424,6 +1443,9 @@ func (c *completer) general() {
 	}
 	c.locals(types)
 	c.fitting()
+	if body && !types {
+		c.statements()
+	}
 	for _, name := range in.TypeParamsAt(c.off) {
 		c.add(&Item{Label: name, Kind: KindType, Detail: "type parameter"}, 0)
 	}

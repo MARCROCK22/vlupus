@@ -47,6 +47,7 @@ func TestPostfix(t *testing.T) {
 	for _, c := range []struct{ code, label, want string }{
 		{"fn f(items []int) {\n\titems.¦\n}", "for!", "for ${1:item} in items {\n\t$0\n}"},
 		{"fn f(items []int) {\n\titems.fo¦\n}", "fori!", "for ${1:i}, ${2:item} in items {\n\t$0\n}"},
+		{"fn f(items []int) {\n\titems.for¦\n}", "for!", "for ${1:item} in items {\n\t$0\n}"},
 		{"fn f(items []int) {\n\titems.for!¦\n}", "for!", "for ${1:item} in items {\n\t$0\n}"},
 		{"fn f(items []int, item int) {\n\titems.¦\n}", "for!", "for ${1:item2} in items {\n\t$0\n}"},
 		{"fn f(list []things.Opts) {\n\tlist.¦\n}", "for!", "for ${1:opts} in list {\n\t$0\n}"},
