@@ -328,7 +328,7 @@ func (s *Server) initialize(p *lsp.InitializeParams) any {
 		},
 	}
 	if p.Capabilities.TextDocument.CodeAction.CodeActionLiteralSupport != nil {
-		caps["codeActionProvider"] = m{"codeActionKinds": []string{quickFix, organizeImports}}
+		caps["codeActionProvider"] = m{"codeActionKinds": []string{quickFix, rewrite, organizeImports}}
 	}
 	if s.opts.SemanticTokens == nil || *s.opts.SemanticTokens {
 		caps["semanticTokensProvider"] = m{

@@ -18,6 +18,9 @@ func init() {
 	// What is offered in the place of each return and of each `or {}`, and in a new line with
 	// a list, or for a match.
 	tracks["values-statements"] = rewriting((*rewriter).statements)
+	// The action that fills in a struct, in each literal and each call. Half of them lose first
+	// all that they give by name.
+	tracks["values-fill"] = rewriting((*rewriter).fills)
 }
 
 // accepted returns what is between two places of a text once that an item is taken, and the
@@ -27,8 +30,13 @@ func (v *rewriter) accepted(src string, list *ide.Completion, it ide.Choice, fro
 	if it.Snippet != "" && expand(it.Snippet) != text {
 		v.r.bad("the snippet and the text differ", it.Label, "%s and %s", expand(it.Snippet), text)
 	}
-	inside := []ide.Edit{{Span: list.Replace, New: text}}
-	for _, e := range it.Edits {
+	return apply(src, append([]ide.Edit{{Span: list.Replace, New: text}}, it.Edits...), from, to)
+}
+
+// apply returns what is between two places of a text after some changes, and the changes elsewhere.
+func apply(src string, all []ide.Edit, from, to int) (text string, edits []ide.Edit) {
+	var inside []ide.Edit
+	for _, e := range all {
 		if from <= e.Span.Pos() && e.Span.End() <= to {
 			inside = append(inside, e)
 		} else {
@@ -178,6 +186,62 @@ func (v *rewriter) statements(path, src string) (out []*rewrite) {
 			}
 			return true
 		})
+	}
+	return out
+}
+
+// fills takes the action that fills in the literals and the options of the calls of a file.
+func (v *rewriter) fills(path, src string) (out []*rewrite) {
+	s := v.base.WithOpen(path, src, 1)
+	in := s.Check(path)
+	if in == nil {
+		v.r.bad("no analysis", v.c.rel(path), "")
+		return nil
+	}
+	fill := func(n syntax.Node, args []*syntax.Arg, from, to int, what, none string) *rewrite {
+		now, snap := src, s
+		if named := slices.IndexFunc(args, func(a *syntax.Arg) bool { return a.Name != nil || a.Spread }); named >= 0 && v.c.hash(fmt.Sprint(path, n.Pos()))%2 == 0 {
+			if named > 0 {
+				from = args[named-1].End()
+			}
+			now, snap = src[:from]+src[to:], s.WithEdited(s.File(path).Edited(from, to, ""), 2)
+			what, to = what+", all of it", from
+		}
+		a := ide.Fill(snap, path, syntax.Span{P: int32(to), E: int32(to)})
+		if a == nil || len(a.Edits) != 1 {
+			v.r.skip("there is nothing to fill in", 1)
+			return nil
+		}
+		x := &rewrite{what: what, path: path, Span: syntax.Span{P: int32(n.Pos()), E: int32(n.End())}, none: none}
+		for _, edits := range a.Edits {
+			x.text, x.edits = apply(now, edits, n.Pos(), n.End()+len(now)-len(src))
+		}
+		return x
+	}
+	var walk func(n syntax.Node, decl, depth int)
+	walk = func(n syntax.Node, decl, depth int) {
+		var x *rewrite
+		switch n := n.(type) {
+		case *syntax.Attr:
+			return
+		case *syntax.StructLit:
+			if n.Type != nil && src[n.LBrace] == '{' && src[n.End()-1] == '}' {
+				x = fill(n, n.Fields, int(n.LBrace)+1, n.End()-1, "a literal", "vjudge_none")
+			}
+		case *syntax.Call:
+			if n.RParen >= 0 {
+				x = fill(n, n.Args, int(n.LParen)+1, int(n.RParen), "the options of a call", "vjudge_none()")
+			}
+		}
+		if x != nil {
+			x.decl, x.depth = decl, depth
+			out = append(out, x)
+			depth++
+		}
+		syntax.Children(n, func(m syntax.Node) { walk(m, decl, depth) })
+	}
+	for _, d := range in.Unit.File.Decls {
+		walk(d, d.Pos(), 0)
 	}
 	return out
 }

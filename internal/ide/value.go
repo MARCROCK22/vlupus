@@ -295,6 +295,9 @@ func (p *pen) zero(t sema.Type, depth int) string {
 		}
 		switch o.Kind {
 		case sema.EnumObj:
+			if name := p.typ(t); o.HasAttr("flag") && name != "" && !strings.Contains(name, ".") { // V does not know that of another module
+				return name + ".zero()"
+			}
 			if all := w.MembersOf(o); len(all) > 0 {
 				return "." + all[0].Spelled()
 			}

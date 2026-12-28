@@ -258,6 +258,9 @@ func (a *expected) fixes(path string, span syntax.Span, imports bool) any {
 		for _, x := range ide.Fixes(context.Background(), a.snap, a.roots, path, span) {
 			add("quickfix", x)
 		}
+		if x := ide.Fill(a.snap, path, span); x != nil {
+			add("refactor.rewrite", *x)
+		}
 	}
 	if x := ide.OrganizeImports(context.Background(), a.snap, a.roots, path); x != nil {
 		add("source.organizeImports", *x)

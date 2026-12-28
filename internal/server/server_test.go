@@ -958,6 +958,43 @@ pub fn add(list []int) {
 	}
 }
 
+// TestFill gives the options of a call that are missing.
+func TestFill(t *testing.T) {
+	const project = `
+-- main.v --
+@[params]
+struct Look {
+	thin bool
+	size int
+}
+
+fn draw(look Look) {}
+
+fn main() {
+	size := 2
+	draw(thin: true)
+}
+`
+	c := start(t, project, nil)
+	c.open("main.v")
+	for _, only := range [][]string{nil, {"refactor"}, {"refactor.rewrite"}, {"quickfix"}} {
+		p := c.at("main.v", "tr|ue")
+		p["range"] = lsp.Range{Start: p["position"].(lsp.Position), End: p["position"].(lsp.Position)}
+		delete(p, "position")
+		var list []lsp.CodeAction
+		c.call("textDocument/codeAction", with(p, "context", map[string]any{"only": only, "triggerKind": 2}), &list)
+		if len(only) > 0 && only[0] == "quickfix" {
+			c.equal("of another kind", len(list), 0)
+			continue
+		}
+		if len(list) != 1 {
+			t.Fatalf("got %v", list)
+		}
+		c.equal("title and kind", list[0].Title+", "+list[0].Kind, "Fill Look, refactor.rewrite")
+		c.equal("edit", c.after(list[0].Edit), map[string]string{"main.v": strings.Replace(c.texts["main.v"], "thin: true", "thin: true, size: size", 1)})
+	}
+}
+
 func TestRename(t *testing.T) {
 	c := start(t, demo, nil)
 	c.open("main.v")

@@ -1206,12 +1206,7 @@ func (c *completer) literalField(start int) bool {
 			if open, end := c.src[n.LBrace], c.src[n.End()-1]; open != '{' && open != '(' || (end == '}' || end == ')') && c.off >= n.End() {
 				return false
 			}
-			t := c.in.TypeOf(n)
-			if n.Type != nil { // the literal of Shape(Circle{}) has the type of Shape
-				if own, ok := sema.AsType(c.in.TypeOf(n.Type)); ok && c.in.World.DeclOf(c.in.Pkg, own) != c.in.World.DeclOf(c.in.Pkg, t) {
-					t = own
-				}
-			}
+			t := c.typeOf(n)
 			fields := c.in.World.Fields(c.in.Pkg, t)
 			// The values can also come without names, in the order of the fields. Those of an
 			// attribute are literals.

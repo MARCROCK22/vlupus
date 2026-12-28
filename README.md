@@ -11,7 +11,7 @@ running the compiler while you type.
 <img src="editors/vscode/screenshot.png" width="860" alt="Errors in V code, and two quick fixes for a match that lacks a branch">
 
 - **Errors as you type**, in the open files and in those that depend on them
-- **Quick fixes** for imports, unhandled errors, `mut`, `match`, struct fields and more
+- **Quick fixes** for imports, unhandled errors, `mut`, `match`, struct fields and more, and an action that fills in a struct
 - **Completion** that puts first what fits, writes values, loops and other code (`items.for!`) and adds the imports it needs, and signature help
 - **Navigation**: definitions, implementations, references and symbols
 - **Rename** across the project, refused if any name would change its meaning

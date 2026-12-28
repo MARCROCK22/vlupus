@@ -331,6 +331,7 @@ func (c *call) workspaceEdit(edits map[*cache.File][]ide.Edit) *lsp.WorkspaceEdi
 
 const (
 	quickFix        = "quickfix"
+	rewrite         = "refactor.rewrite"
 	organizeImports = "source.organizeImports"
 )
 
@@ -356,14 +357,19 @@ func codeActions(c *call, p *lsp.CodeActionParams) (any, error) {
 		}
 		out = append(out, action)
 	}
+	l := f.Lines()
+	span := syntax.Span{
+		P: int32(l.Offset(p.Range.Start.Line, p.Range.Start.Character)),
+		E: int32(l.Offset(p.Range.End.Line, p.Range.End.Character)),
+	}
 	if wanted(quickFix) {
-		l := f.Lines()
-		span := syntax.Span{
-			P: int32(l.Offset(p.Range.Start.Line, p.Range.Start.Character)),
-			E: int32(l.Offset(p.Range.End.Line, p.Range.End.Character)),
-		}
 		for _, a := range ide.Fixes(c.ctx, c.snap, c.roots, f.Path, span) {
 			add(quickFix, &a)
+		}
+	}
+	if wanted(rewrite) {
+		if a := ide.Fill(c.snap, f.Path, span); a != nil {
+			add(rewrite, a)
 		}
 	}
 	// Editors ask at every move of the cursor, which cannot be for this.
