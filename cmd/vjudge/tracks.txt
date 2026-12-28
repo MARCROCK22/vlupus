@@ -1,6 +1,6 @@
 parse 1
-session 48 1
-session-edits 24 2
-session-breaks 24 1
-session-disk 12 1
-session-cross 24 1
+session-cross 24
+session-disk 12
+session-breaks 16
+session 56
+session-edits 72

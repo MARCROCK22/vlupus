@@ -62,6 +62,9 @@ type asker struct {
 	base  *cache.Snapshot
 	roots []string
 	files sync.Map // in how many files a word is
+	// great is held by who asks for the references to a name of many files, or finds them:
+	// it takes a lot of memory, and nobody asks for several at once.
+	great sync.Mutex
 	slow  map[string][]slow
 }
 
@@ -342,6 +345,7 @@ func (s *asker) names(a *answers, path string, list []syntax.Span) error {
 		want func(q *asked) any
 	}
 	var all []question
+	var great []func() question
 	for i, name := range list {
 		// The cursor can be before a name, inside or after.
 		off := name.Pos() + (name.End()-name.Pos())*(i%3)/2
@@ -378,11 +382,8 @@ func (s *asker) names(a *answers, path string, list []syntax.Span) error {
 			s.r.skip("references to a name of many files, away from its declaration", 1)
 			continue
 		}
-		kind := "textDocument/references"
-		if files > ide.Many {
-			kind = manyReferences
-		}
-		all = append(all, question{s.e.askAs(kind, "textDocument/references", params(off, `,"context":{"includeDeclaration":true}`)), func(q *asked) any {
+		place := params(off, `,"context":{"includeDeclaration":true}`)
+		want := func(q *asked) any {
 			find := func() any {
 				var list []ide.Location
 				for _, x := range ide.References(context.Background(), a.snap, s.roots, path, off) {
@@ -397,13 +398,31 @@ func (s *asker) names(a *answers, path string, list []syntax.Span) error {
 			// They are the same from every place that names the same thing.
 			once, _ := a.uses.LoadOrStore(o, sync.OnceValue(find))
 			return once.(func() any)()
-		}})
+		}
+		if files > ide.Many {
+			great = append(great, func() question { return question{s.e.askAs(manyReferences, "textDocument/references", place), want} })
+		} else {
+			ask("textDocument/references", place, want)
+		}
 	}
-	for _, q := range all {
+	look := func(q question) error {
 		if err := s.e.wait(q.asked); err != nil {
 			return err
 		}
 		s.e.judge(q.asked, func() any { return q.want(q.asked) })
+		return nil
+	}
+	for _, q := range all {
+		if err := look(q); err != nil {
+			return err
+		}
+	}
+	s.great.Lock()
+	defer s.great.Unlock()
+	for _, ask := range great {
+		if err := look(ask()); err != nil {
+			return err
+		}
 	}
 	return nil
 }

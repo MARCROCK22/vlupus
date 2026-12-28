@@ -56,7 +56,7 @@ func typists(c *corpus, r *report, size func(src string) int, work func(*typist)
 	if err != nil {
 		return err
 	}
-	const most = 5000
+	const most = 1500
 	sizes := make([]int, len(c.all))
 	cache.Parallel(len(c.all), func(i int) {
 		src, _ := os.ReadFile(c.all[i])
