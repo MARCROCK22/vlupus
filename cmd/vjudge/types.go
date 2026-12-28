@@ -66,10 +66,17 @@ func (t *typesOf) judge(list []answer) {
 			t.r.skip("V says nothing: "+kind, 1)
 		case ours == "":
 			t.bad(a, "nothing: "+kindOf(a.name, v)+" in "+t.around(a.off), h, v)
-		case sameWords(ours) == sameWords(v):
-			t.r.ok(kind, 1)
 		default:
-			t.bad(a, kind+": "+shape(a.name, ours)+" for "+shape(a.name, v), h, v)
+			var from []string // the module that declares it
+			if u != nil && u.Obj != nil && u.Obj.Pkg != nil {
+				from = append(from, u.Obj.Pkg.Name)
+			}
+			o, w := t.sameWords(ours, from...), t.sameWords(v, from...)
+			if o == w {
+				t.r.ok(kind, 1)
+			} else {
+				t.bad(a, kind+": "+shape(a.name, o)+" for "+shape(a.name, w), h, v)
+			}
 		}
 	}
 }
@@ -112,14 +119,18 @@ func (t *typesOf) words(u *sema.Use, h *ide.Info) (kind, text string) {
 	case sema.TypeParamObj:
 		return "type parameter", "[" + code + "]"
 	case sema.VarObj, sema.ParamObj:
-		return "variable", t.full(strings.TrimPrefix(code, "mut "))
+		code, mut := strings.CutPrefix(code, "mut ")
+		if name, typ, ok := strings.Cut(code, " "); ok && mut && o.Kind == sema.ParamObj && !strings.HasPrefix(typ, "&") {
+			code = name + " &" + typ // V keeps what it is given, which is a reference
+		}
+		return "variable", t.full(code)
 	case sema.FieldObj:
 		code = strings.TrimSuffix(code, " // field of "+owner(o))
 		code, _, _ = strings.Cut(code, " = ")
 		return "field", t.full(strings.TrimPrefix(strings.TrimPrefix(code, "pub "), "mut "))
 	case sema.ConstObj:
 		code, _, _ = strings.Cut(code, " = ")
-		return "constant", t.full(code)
+		return "constant", t.full(strings.Replace(code, " C.", " ", 1))
 	case sema.GlobalObj:
 		return "global", t.full(code)
 	case sema.EnumValueObj:
@@ -198,11 +209,57 @@ func (t *typesOf) full(code string) string {
 	})
 }
 
-var spaces = regexp.MustCompile(`\s+`)
+var (
+	spaces     = regexp.MustCompile(`\s+`)
+	longModule = regexp.MustCompile(`(?:\w+\.)+(\w+\.@?\w)`)
+	reference  = regexp.MustCompile(`\b(byteptr|charptr)\b`)
+	mutable    = regexp.MustCompile(`([(,] ?)mut (@?\w+) &?`)
+)
 
-// sameWords removes what V writes in one way and vlupus in another.
-func sameWords(text string) string {
-	return strings.ReplaceAll(spaces.ReplaceAllString(text, " "), "fn(", "fn (")
+// sameWords removes what V writes in one way and vlupus in another. V only writes the
+// module of its own types sometimes; that of the others, without the path.
+func (t *typesOf) sameWords(text string, modules ...string) string {
+	text = strings.ReplaceAll(spaces.ReplaceAllString(text, " "), "fn(", "fn (")
+	text = longModule.ReplaceAllString(text, "$1")
+	for _, m := range append(modules, "main", t.in.Pkg.Name) {
+		text = regexp.MustCompile(`(^|[^\w.])`+regexp.QuoteMeta(m)+`\.`).ReplaceAllString(text, "$1")
+	}
+	text = strings.NewReplacer("!void", "!", "?void", "?").Replace(text)
+	text = reference.ReplaceAllStringFunc(text, func(s string) string {
+		return map[string]string{"byteptr": "&u8", "charptr": "&char"}[s]
+	})
+	depth := 1
+	if strings.HasPrefix(text, "fn ") { // its own parameters keep their names
+		depth = 2
+		text = mutable.ReplaceAllString(text, "$1$2 &")
+	}
+	return nameless(text, depth)
+}
+
+var paramName = regexp.MustCompile(`^( ?(?:mut )?)([a-z_]\w*) [^,)]`)
+
+// nameless removes the names of the parameters in function types, from a depth of
+// parentheses on.
+func nameless(text string, from int) string {
+	var b strings.Builder
+	depth := 0
+	for i := 0; i < len(text); i++ {
+		b.WriteByte(text[i])
+		switch text[i] {
+		case '(':
+			depth++
+		case ')':
+			depth--
+		}
+		if text[i] != '(' && text[i] != ',' || depth < from {
+			continue
+		}
+		if m := paramName.FindStringSubmatch(text[i+1:]); m != nil && !slices.Contains([]string{"fn", "mut", "chan", "thread", "shared", "atomic"}, m[2]) {
+			b.WriteString(m[1])
+			i += len(m[1]) + len(m[2]) + 1
+		}
+	}
+	return b.String()
 }
 
 var declaredName = regexp.MustCompile(`(\w+\.)*\b[A-Z]\w+`)
