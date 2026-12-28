@@ -195,10 +195,14 @@ func (w *trial) judge(list []*rewrite) {
 			}
 		}
 		doubt := map[*rewrite]bool{}
+		beside := map[string]int{} // how many there are in each declaration, which may define the same names
+		for _, x := range now {
+			beside[fmt.Sprint(x.path, x.decl)]++
+		}
 		for _, e := range errs {
 			switch {
 			case w.before[e.key()]:
-			case len(e.by) == 1 || len(e.by) > 1 && !slices.ContainsFunc(e.by, func(x *rewrite) bool { return !x.alone }):
+			case len(e.by) > 0 && !slices.ContainsFunc(e.by, func(x *rewrite) bool { return !x.alone && beside[fmt.Sprint(x.path, x.decl)] > 1 }):
 				for _, x := range e.by {
 					x.says = cmp.Or(x.says, e.message)
 				}
@@ -379,7 +383,7 @@ func (v *rewriter) declAt(path string, line int) int {
 	return -1
 }
 
-var stops = regexp.MustCompile(`\\([\\$}])|\$(\d)|\$\{\d+:((?:\\.|[^\\}])*)\}`)
+var stops = regexp.MustCompile(`\\([\\$}])|\$(\d+)|\$\{\d+:((?:\\.|[^\\}])*)\}`)
 
 // expand is what a snippet leaves in the editor when nothing is typed at its stops.
 func expand(snippet string) string {
@@ -553,8 +557,8 @@ func (v *rewriter) value(s *cache.Snapshot, path, src string, x syntax.Expr) *re
 	list := ide.Complete(s.WithEdited(s.File(path).Edited(x.Pos(), x.End(), ""), 2), path, x.Pos())
 	var fit []ide.Choice
 	if list != nil {
-		for _, it := range list.Items {
-			if it.Fits && !(it.Kind == ide.KindFunction && strings.HasSuffix(it.Snippet, "($1)$0")) {
+		for i, it := range list.Items {
+			if list.Fits(i) && !strings.HasSuffix(it.Snippet, "($1)$0") { // the arguments of a call are to be written
 				fit = append(fit, it)
 			}
 		}

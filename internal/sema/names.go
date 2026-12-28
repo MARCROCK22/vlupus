@@ -78,6 +78,9 @@ func keyOf(b *strings.Builder, t Type) bool {
 		return keyOf(b, t.Val)
 	case *Chan:
 		b.WriteString("chan ")
+		if t.Mut {
+			b.WriteString("mut ")
+		}
 		return keyOf(b, t.Elem)
 	case *Thread:
 		b.WriteString("thread ")

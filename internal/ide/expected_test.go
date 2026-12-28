@@ -22,7 +22,7 @@ func expected(t *testing.T, head, code, rest string) string {
 	}
 	var got []string
 	for i, it := range list.Items {
-		if it.Fits {
+		if list.Fits(i) {
 			if got = append(got, it.Label); len(got) <= i && strings.Contains(code, " ¦") {
 				t.Errorf("%s: %s comes after what does not fit", code, it.Label)
 			}
@@ -155,6 +155,10 @@ fn of_any[T]() things.Opts {
 		{"fn f(n int, k int) {\n\tm := n + ¦\n}", "k"},
 		{"fn f(c things.Color) {\n\tmatch c {\n\t\t.red {}\n\t\t¦ {}\n\t}\n}", ".green"},
 		{"fn f(c chan int, n int) {\n\tmut a := 1\n\tselect {\n\t\ta = ¦ {}\n\t}\n}", ""},
+		{"const all = [things.Opts{}]\n\nfn f(l []things.Opts) {\n\t_ := Many{list: ¦}\n}", "[], []things.Opts{}, l"},
+		{"const all = [things.Opts{}]\n\nfn g(l []things.Opts) {}\n\nfn f() {\n\tg(¦)\n}", "[], []things.Opts{}, all"},
+		{"fn may() !string {\n\treturn ''\n}\n\nfn f(s string) {\n\tif may() == ¦ {}\n}", ""},
+		{"fn f(a chan mut things.Opts, b chan &things.Opts) {\n\t_ := [a, ¦]\n}", "chan mut things.Opts{}, a"},
 		{"fn f(usual int) {\n\tpaint(.red, ¦)\n}", "things.Opts{}, build, things.default_opts, things.Opts.new"},
 	} {
 		if got := expected(t, head, c.code, things); got != c.want {

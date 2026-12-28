@@ -433,7 +433,7 @@ func (c *checker) ident(x *syntax.Ident) Type {
 	}
 	switch name {
 	case "chan":
-		return &typeValue{&Chan{nil}}
+		return &typeValue{&Chan{}}
 	case "thread":
 		return &typeValue{&Thread{Void}}
 	case "any", "implicit", "__addr", "bitsof":

@@ -29,8 +29,8 @@ func (c *completer) piece(label string, rank int, write func(p *pen, d *draft) b
 	c.loose = append(c.loose, loose{Choice{Item: it, Edits: append(p.edits(), edits...)}, rank, score})
 }
 
-// statements offers complete ones: a return with its values, a match with its branches, and what
-// adds to a list. After a call that may fail, it offers what to do then.
+// statements offers a return with its values. After a call that may fail, it offers what to do
+// then. It also finds out whether a statement begins at the place.
 func (c *completer) statements() {
 	line := c.src[strings.LastIndexByte(c.src[:c.start], '\n')+1 : c.start]
 	rest, _, _ := strings.Cut(c.src[c.off:], "\n")
@@ -41,26 +41,35 @@ func (c *completer) statements() {
 	if strings.HasPrefix("or", c.prefix) && len(before) < len(line) && before != "" {
 		c.unhandled(c.start - (len(line) - len(before)))
 	}
-	if c.prefix == "" || rest != "" && rest[0] != '}' || before != "" && !strings.ContainsRune("{};", rune(before[len(before)-1])) || !c.begins() {
+	if c.prefix == "" || rest != "" && rest[0] != '}' || before != "" && !strings.ContainsRune("{};", rune(before[len(before)-1])) || !c.statement() {
 		return
+	}
+	c.begins = true // see statementWith
+	if strings.HasPrefix("match", c.prefix) {
+		c.matches = many
 	}
 	if strings.HasPrefix("return", c.prefix) {
 		c.results()
 	}
-	match := strings.HasPrefix("match", c.prefix)
-	w, pkg, left := c.in.World, c.in.Pkg, many
-	if sc := c.in.ScopeAt(c.off); sc != nil {
-		sc.Visible(c.off, func(o *sema.Object, t sema.Type) bool {
-			if _, ok := w.Under(pkg, t).(*sema.Array); ok && o.Mut && !o.Kind.IsType() {
-				c.piece(o.Name+" << ", 0, func(_ *pen, d *draft) bool { d.add(o.Spelled() + " << "); return true })
-			} else if n, ok := w.Under(pkg, t).(*sema.Named); match && left > 0 && ok && !o.Kind.IsType() {
-				if of := w.DeclOf(pkg, n); of != nil && matchable(n, of) {
-					left--
-					c.piece("match "+o.Name+" {}", withWords, func(p *pen, d *draft) bool { return p.match(d, o.Spelled(), of) })
-				}
-			}
-			return true
-		})
+}
+
+// statementWith offers the ones that a variable makes, by its type: what adds to a list, and a match
+// with its branches.
+func (c *completer) statementWith(o *sema.Object, t sema.Type) {
+	w, pkg := c.in.World, c.in.Pkg
+	switch u := w.Under(pkg, t).(type) {
+	case *sema.Array:
+		if o.Mut {
+			c.piece(o.Name+" << ", 0, func(_ *pen, d *draft) bool { d.add(o.Spelled() + " << "); return true })
+		}
+	case *sema.Named:
+		if c.matches == 0 {
+			return
+		}
+		if of := w.DeclOf(pkg, u); of != nil && matchable(u, of) {
+			c.matches--
+			c.piece("match "+o.Name+" {}", withWords, func(p *pen, d *draft) bool { return p.match(d, o.Spelled(), of) })
+		}
 	}
 }
 
@@ -69,8 +78,8 @@ func matchable(t *sema.Named, o *sema.Object) bool {
 	return o.Kind == sema.EnumObj && !o.HasAttr("flag") || o.Kind == sema.SumObj && len(t.Args) == 0
 }
 
-// begins reports whether a statement begins with what is typed.
-func (c *completer) begins() bool {
+// statement reports whether one begins with what is typed.
+func (c *completer) statement() bool {
 	for _, n := range slices.Backward(c.path) {
 		if _, ok := n.(*syntax.Block); ok {
 			return true

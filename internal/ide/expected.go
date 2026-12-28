@@ -30,6 +30,7 @@ type hope struct {
 	short     bool      // V knows there which type [], {}, none and nil have
 	read      bool      // V reads through a reference there
 	fresh     bool      // it has to be made there: a variable needs a clone, or its value is not known
+	kept      bool      // it is a list that stays in a field, where a constant needs a clone
 	compared  bool      // with ==
 	asked     bool      // it is a condition
 	changed   bool      // the function changes it, so it needs a variable
@@ -83,7 +84,9 @@ func (h *hope) around(in *sema.Info, path []syntax.Node, off int) {
 			continue
 		case *syntax.Arg:
 			h.changed = n.Mut
-			if call, ok := path[max(0, i-1)].(*syntax.Call); ok {
+			call, ok := path[max(0, i-1)].(*syntax.Call)
+			_, list := in.World.Under(in.Pkg, h.typ).(*sema.Array)
+			if h.kept = list && (n.Name != nil || !ok); ok {
 				h.argument(in, call, n, off)
 			} else {
 				h.short = true
@@ -95,7 +98,12 @@ func (h *hope) around(in *sema.Info, path []syntax.Node, off int) {
 			h.asked = n.Op == syntax.AndAnd || n.Op == syntax.OrOr
 			h.compared = n.Op == syntax.Eq || n.Op == syntax.Ne
 			h.exact = n.Op != syntax.Shl && n.Op != syntax.Arrow
-			if _, ok := in.World.Under(in.Pkg, h.typ).(*sema.Pointer); ok && h.exact && !h.compared { // p + 1
+			switch in.World.Under(in.Pkg, h.typ).(type) {
+			case *sema.Pointer: // p + 1
+				if h.exact && !h.compared {
+					h.typ = nil
+				}
+			case *sema.Result: // V takes no operator after it
 				h.typ = nil
 			}
 		case *syntax.AssignStmt:
@@ -210,7 +218,7 @@ func (c *completer) fitting() {
 	if !ok || sema.NameOf(want) == "" {
 		return
 	}
-	keep := func(o *sema.Object) bool { return !(h.fresh && o.Kind == sema.ConstObj) }
+	keep := func(o *sema.Object) bool { return !((h.fresh || h.kept) && o.Kind == sema.ConstObj) }
 	c.offer(c.having(c.in.Pkg, want, key, ""), ofName, func(o *sema.Object) bool {
 		return keep(o) && !c.reserved(o) && !c.inside(o) && !slices.Contains(h.hidden, o.Name)
 	})

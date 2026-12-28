@@ -56,7 +56,7 @@ func plainCollect(typed string, sources []source, looses []loose) (out []Choice,
 	for _, s := range sources {
 		for i := range s.names {
 			if s.keep == nil || s.keep(s.objs[i]) {
-				add(Choice{Item: s.build(i), Edits: s.edits}, s.rank)
+				add(Choice{s.build(i), s.edits}, s.rank)
 			}
 		}
 	}

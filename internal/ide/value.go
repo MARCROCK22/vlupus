@@ -253,6 +253,22 @@ func spelled(m sema.Member) string {
 
 const null = "unsafe { nil }"
 
+// typed is zero for where V does not know which type is expected.
+func (p *pen) typed(t sema.Type) string {
+	value := p.zero(t, 0)
+	if value == "[]" {
+		value = "{}"
+	}
+	if value != "{}" && !strings.HasPrefix(value, ".") {
+		return value
+	}
+	name := p.typ(p.in.World.Under(p.in.Pkg, t))
+	if name == "" {
+		return ""
+	}
+	return name + value
+}
+
 // zero writes an empty value of a type, "" if there is none that is known.
 func (p *pen) zero(t sema.Type, depth int) string {
 	w, pkg := p.in.World, p.in.Pkg

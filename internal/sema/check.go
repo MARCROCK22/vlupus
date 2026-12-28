@@ -945,7 +945,7 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 			}
 		}
 		if d.Receiver != nil {
-			var t Type = &Chan{nil}
+			var t Type = &Chan{}
 			if x, ok := d.Receiver.Type.(*syntax.ChanType); !ok || x.Elem != nil || x.Thread { // not `ch chan`, for all of them
 				t = c.typ(d.Receiver.Type)
 			}

@@ -48,7 +48,7 @@ func taken(t *testing.T, archive, label string) string {
 // TestPostfix writes code around the value before a dot.
 func TestPostfix(t *testing.T) {
 	const head = "module main\n\nimport things\n\ntype Any = things.Opts | []int\n\nenum Side {\n\tleft\n\tright\n}\n\nstruct S {\nmut:\n\tnames []string\n}\n\n" +
-		"fn may() !int {\n\treturn 1\n}\n\nfn maybe() ?string {\n\treturn none\n}\n\nfn act() ! {}\n\n"
+		"fn may() !int {\n\treturn 1\n}\n\nfn maybe() ?string {\n\treturn none\n}\n\nfn side() ?Side {\n\treturn none\n}\n\nfn table() !map[string]int {\n\treturn error('')\n}\n\nfn act() ! {}\n\n"
 	for _, c := range []struct{ code, label, want string }{
 		{"fn f(items []int) {\n\titems.¦\n}", "for!", "for ${1:item} in items {\n\t$0\n}"},
 		{"fn f(items []int) {\n\titems.fo¦\n}", "fori!", "for ${1:i}, ${2:item} in items {\n\t$0\n}"},
@@ -75,6 +75,8 @@ func TestPostfix(t *testing.T) {
 		{"fn f() !int {\n\tn := maybe().¦\n}", "or!", "n := maybe() or { return error('$1') }$0"},
 		{"fn f() ?int {\n\tn := maybe().¦\n}", "or!", "n := maybe() or { return none }"},
 		{"fn f() int {\n\tn := maybe().¦\n}", "or!", "n := maybe() or { ${1:''} }$0"},
+		{"fn f() int {\n\tn := side().¦\n}", "or!", "n := side() or { ${1:Side.left} }$0"},
+		{"fn main() {\n\tn := table().¦\n}", "or!", "n := table() or { ${1:map[string]int{\\}} }$0"},
 		{"fn f() {\n\tdefer {\n\t\tact().¦\n\t}\n}", "or!", "act() or { panic(err) }"},
 		{"fn f() {\n\tn := maybe().¦\n}", "print!", ""},
 		{"fn f() {\n\tmaybe().¦\n}", "if!", "if ${1:s} := maybe() {\n\t$0\n}"},

@@ -347,9 +347,10 @@ func (e *env) typ(x syntax.Expr) Type {
 		}
 		if x.Elem == nil {
 			e.errorf(x, "type", "expected what goes through the channel: `chan int`")
-			return &Chan{nil}
+			return &Chan{}
 		}
-		return &Chan{e.typ(x.Elem)}
+		p, ok := x.Elem.(*syntax.PrefixType)
+		return &Chan{e.typ(x.Elem), ok && p.Op == syntax.KwMut}
 	case *syntax.FnType:
 		return e.fnType(x.Params, x.Ret)
 	case *syntax.TupleType:
@@ -502,7 +503,7 @@ func (e *env) typeName(id *syntax.Ident, args []Type) Type {
 	case "void":
 		return Void
 	case "chan":
-		return &Chan{nil}
+		return &Chan{}
 	case "thread":
 		return &Thread{Void}
 	}

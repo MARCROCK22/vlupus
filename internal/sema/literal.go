@@ -116,8 +116,13 @@ func Same(a, b Type) bool {
 	if a == nil || b == nil || a == Void || !identical(a, b) {
 		return false
 	}
-	if x, ok := a.(*Named); ok {
-		if y, ok := b.(*Named); !ok || x.Name != y.Name { // identical takes a struct without a name for any other
+	switch x := a.(type) { // where identical is not that strict
+	case *Named:
+		if y, ok := b.(*Named); !ok || x.Name != y.Name {
+			return false
+		}
+	case *Chan:
+		if y, ok := b.(*Chan); !ok || x.Mut != y.Mut {
 			return false
 		}
 	}

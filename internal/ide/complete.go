@@ -46,7 +46,7 @@ type Item struct {
 	Encoded atomic.Value
 	obj     *sema.Object
 	call    *sema.Fn // what the snippet calls, if it takes something
-	by      maker
+	by      *maker
 }
 
 // Call returns the snippet of a call with a place for each argument, which tells its name and
@@ -84,7 +84,6 @@ func (it *Item) Object() *sema.Object { return it.obj }
 type Choice struct {
 	*Item
 	Edits []Edit // changes elsewhere in the file, such as an import
-	Fits  bool   // it gives what is expected at the place
 }
 
 // Completion is the answer to what can be written at a place.
@@ -93,7 +92,11 @@ type Completion struct {
 	Replace syntax.Span // what is typed already
 	Partial bool        // there are more items than these
 	Bare    bool        // calls are only names here: their parentheses are written, or there is no call
+	fit     [2]uint64   // a bit for each item that gives what is expected at the place
 }
+
+// Fits reports whether an item gives what is expected at the place.
+func (c *Completion) Fits(i int) bool { return c.fit[i/64]>>(i%64)&1 != 0 }
 
 // maxItems limits an answer: nobody reads further, and typing asks again.
 const maxItems = 120
@@ -111,6 +114,8 @@ type completer struct {
 	hope       hope
 	late       []syntax.Span // where the variables are that get their value from the place
 	infers     bool          // V finds out types from the options that are being written
+	begins     bool          // a statement begins with what is typed
+	matches    int           // how many more variables a match can be offered for
 	// dormant tells what there is for code of another platform or flag than the ones here. It is
 	// nil in any other code.
 	dormant func(*sema.Object) bool
@@ -247,9 +252,10 @@ func gather(v *view, off int) *completer {
 			c.inSQL(s, from-1)
 			break
 		}
-		c.member(from)
+		path := c.in.Unit.File.PathTo(from - 1)
+		c.member(from, path)
 		c.memberFits()
-		c.postfix(from)
+		c.postfix(from, path)
 		if len(c.path) > 1 && c.inAttribute(from) {
 			c.restrict(func(o *sema.Object) bool { return o != nil && o.HasAttr("attribute") })
 		}
@@ -470,7 +476,7 @@ func (c *completer) offer(s *shelf, rank int, keep func(*sema.Object) bool, edit
 // add offers one item, which belongs to this place.
 func (c *completer) add(it *Item, rank int, edits ...Edit) {
 	if score, ok := c.fits(it.Label, strings.ToLower(it.Label)); ok {
-		c.loose = append(c.loose, loose{Choice{Item: it, Edits: edits}, rank, score})
+		c.loose = append(c.loose, loose{Choice{it, edits}, rank, score})
 	}
 }
 
@@ -491,7 +497,7 @@ func (c *completer) unescape() {
 		x := &Item{Label: it.Label, Kind: it.Kind, Detail: it.Detail, obj: it.obj, call: it.call, by: it.by}
 		x.Insert, x.Snippet = strings.TrimPrefix(it.Insert, "@"), strings.TrimPrefix(it.Snippet, "@")
 		if score, ok := c.fits(x.Label, x.Label); ok {
-			out = append(out, loose{Choice{Item: x, Edits: edits}, rank, score})
+			out = append(out, loose{Choice{x, edits}, rank, score})
 		}
 	}
 	for _, s := range c.sources {
@@ -599,7 +605,8 @@ func (m maker) typed(it *Item, t sema.Type) {
 	it.Insert, it.Snippet = name+"()", name+"()"
 	if len(f.Params) > 0 {
 		it.Insert, it.Snippet = name, name+"($1)$0"
-		it.call, it.by = f, m
+		by := m
+		it.call, it.by = f, &by
 	}
 }
 
@@ -626,9 +633,8 @@ func (c *completer) uncalled(s *shelf, rank int, keep func(*sema.Object) bool) {
 	}
 }
 
-// member completes what follows a dot at start-1.
-func (c *completer) member(start int) {
-	path := c.in.Unit.File.PathTo(start - 1)
+// member completes what follows a dot at start-1, to which path leads.
+func (c *completer) member(start int, path []syntax.Node) {
 	for i, n := range slices.Backward(path) {
 		switch n := n.(type) {
 		case *syntax.Selector:
@@ -1387,6 +1393,9 @@ func (c *completer) locals(types bool) {
 				if o.Kind == sema.ParamObj && c.hope.typ != nil && !c.hope.changed {
 					c.fields(o, t)
 				}
+				if c.begins && !o.Kind.IsType() {
+					c.statementWith(o, t)
+				}
 				return true
 			})
 		}
@@ -1464,11 +1473,11 @@ func (c *completer) general() {
 	if !types {
 		c.expecting()
 	}
-	c.locals(types)
-	c.fitting()
 	if body && !types {
 		c.statements()
 	}
+	c.locals(types)
+	c.fitting()
 	for _, name := range in.TypeParamsAt(c.off) {
 		c.add(&Item{Label: name, Kind: KindType, Detail: "type parameter"}, 0)
 	}

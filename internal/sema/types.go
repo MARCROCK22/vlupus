@@ -43,8 +43,11 @@ type (
 		Elem Type
 		Len  int64 // -1 when it could not be computed
 	}
-	Map    struct{ Key, Val Type }
-	Chan   struct{ Elem Type }
+	Map  struct{ Key, Val Type }
+	Chan struct {
+		Elem Type
+		Mut  bool // chan mut T, whose Elem is a &T that whoever takes it can change
+	}
 	Thread struct{ Elem Type }
 	Fn     struct {
 		Params   []Param
@@ -373,7 +376,7 @@ func subst(t Type, m map[string]Type) Type {
 	case *Map:
 		return &Map{subst(t.Key, m), subst(t.Val, m)}
 	case *Chan:
-		return &Chan{subst(t.Elem, m)}
+		return &Chan{subst(t.Elem, m), t.Mut}
 	case *Thread:
 		return &Thread{subst(t.Elem, m)}
 	case *Tuple:
@@ -606,7 +609,10 @@ func format(b *strings.Builder, t Type, from Speller) {
 		format(b, t.Val, from)
 	case *Chan:
 		b.WriteString("chan")
-		if t.Elem != nil {
+		if p, ok := t.Elem.(*Pointer); ok && t.Mut {
+			b.WriteString(" mut ")
+			format(b, p.Elem, from)
+		} else if t.Elem != nil {
 			b.WriteByte(' ')
 			format(b, t.Elem, from)
 		}

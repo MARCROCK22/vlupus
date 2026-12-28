@@ -373,16 +373,16 @@ var seed = maphash.MakeSeed()
 // fits reports whether what has a rank gives what is expected at the place.
 func fits(rank int) bool { return toWrite <= rank && rank <= oneOfMany }
 
-// take adds items to the answer, each of them once. It is false when they do not fit.
+// take adds items to the answer, each of them once. It is false when there is no room for them.
 func (t *tray) take(hits []hit) bool {
 next:
 	for _, h := range hits {
 		var it Choice
+		fit := false
 		if h.from == nil {
-			it = t.loose[h.i].Choice
-			it.Fits = fits(t.loose[h.i].rank)
+			it, fit = t.loose[h.i].Choice, fits(t.loose[h.i].rank)
 		} else {
-			it = Choice{h.from.item(h.i), h.from.edits, fits(h.from.rank)}
+			it, fit = Choice{h.from.item(h.i), h.from.edits}, fits(h.from.rank)
 		}
 		at := uint8(maphash.String(seed, h.name))
 		for ; t.slots[at] != 0; at++ {
@@ -393,6 +393,9 @@ next:
 		if len(t.Items) == maxItems {
 			t.Partial = true
 			return false
+		}
+		if fit {
+			t.fit[len(t.Items)/64] |= 1 << (len(t.Items) % 64)
 		}
 		t.Items = append(t.Items, it)
 		t.slots[at] = uint8(len(t.Items))

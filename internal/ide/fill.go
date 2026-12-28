@@ -24,8 +24,12 @@ func Fill(s *cache.Snapshot, path string, span syntax.Span) *Action {
 	nodes := v.in.Unit.File.PathTo(at)
 	for _, n := range nodes {
 		switch n.(type) {
-		case *syntax.StringLit, *syntax.Attr:
+		case *syntax.Attr:
 			return nil
+		case *syntax.StringLit:
+			if n.Pos() < at && at < n.End() {
+				return nil
+			}
 		}
 	}
 	for i, n := range slices.Backward(nodes) {
@@ -231,7 +235,11 @@ func entries(src string, from, to int, given []*syntax.Arg, items []string) Edit
 	}
 	end := given[len(given)-1].End()
 	if len(given)+len(items) <= perLine || strings.Contains(inside, "\n") {
-		return insert(end, ", "+strings.Join(items, ", "))
+		after := end
+		if strings.TrimSpace(src[end:to]) == "," {
+			after = to
+		}
+		return replace(end, after, ", "+strings.Join(items, ", "))
 	}
 	// The ones with a name go together.
 	first := slices.IndexFunc(given, func(a *syntax.Arg) bool { return a.Name != nil })

@@ -12,10 +12,9 @@ import (
 // afterMembers is the place of the pieces of code that are made of what is before a dot.
 const afterMembers = 5
 
-// postfix offers code made of the value before the dot at start-1, which goes in its place:
-// items.for! is a loop. Most of it is only for a value that is a whole statement.
-func (c *completer) postfix(start int) {
-	path := c.in.Unit.File.PathTo(start - 1)
+// postfix offers code made of the value before the dot at start-1, to which path leads. It goes in
+// its place: items.for! is a loop. Most of it is only for a value that is a whole statement.
+func (c *completer) postfix(start int, path []syntax.Node) {
 	i := len(path) - 1
 	for ; i > 0; i-- {
 		if s, ok := path[i].(*syntax.Selector); ok && s.Sel.Pos() == start {
@@ -218,7 +217,8 @@ func (c *completer) handlers(in surroundings, t sema.Type, statement bool) (all 
 		all = append(all, handler{before: "or { return none }"})
 	}
 	if !statement {
-		if value := c.pen(c.off).zero(elem, 0); value != "" && value != null {
+		p := c.pen(c.off)
+		if value := p.typed(elem); value != "" && value != null && len(p.imports) == 0 {
 			all = append(all, handler{"or { ", value, " }"})
 		}
 	}

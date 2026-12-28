@@ -57,6 +57,7 @@ func TestFill(t *testing.T) {
 		{"draw('', bold: true¦)", "Style", "draw('', bold: true, size: 0)"},
 		{"draw('',\n\t\tbold: true¦\n\t)", "Style", "draw('',\n\t\tbold: true\n\t\tsize: 0\n\t)"},
 		{"size := 2\n\tdraw('', ¦)", "Style", "size := 2\n\tdraw('', bold: false, size: size)"},
+		{"draw('', bold: true, ¦)", "Style", "draw('', bold: true, size: 0)"},
 		{"dr¦aw('')", "", ""},
 		{"draw(¦)", "", ""}, // it needs a text first
 		{"draw('', Style{}¦)", "Style", "draw('', Style{ bold: false, size: 0 })"},

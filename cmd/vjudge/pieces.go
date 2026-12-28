@@ -56,12 +56,12 @@ func apply(src string, all []ide.Edit, from, to int) (text string, edits []ide.E
 
 // typed writes a text in the place of a piece of a file, and completes at the end of it. keep says
 // which items are of interest.
-func (v *rewriter) typed(s *cache.Snapshot, path, src string, at syntax.Span, text string, keep func(ide.Choice) bool) (now string, list *ide.Completion, found []ide.Choice) {
+func (v *rewriter) typed(s *cache.Snapshot, path, src string, at syntax.Span, text string, keep func(*ide.Completion, int) bool) (now string, list *ide.Completion, found []ide.Choice) {
 	now = src[:at.P] + text + src[at.E:]
 	list = ide.Complete(s.WithEdited(s.File(path).Edited(at.Pos(), at.End(), text), 2), path, at.Pos()+len(text))
 	if list != nil {
-		for _, it := range list.Items {
-			if keep(it) {
+		for i, it := range list.Items {
+			if keep(list, i) {
 				found = append(found, it)
 			}
 		}
@@ -69,11 +69,11 @@ func (v *rewriter) typed(s *cache.Snapshot, path, src string, at syntax.Span, te
 	return now, list, found
 }
 
-func isPiece(it ide.Choice) bool { return it.Kind == ide.KindSnippet }
+func isPiece(list *ide.Completion, i int) bool { return list.Items[i].Kind == ide.KindSnippet }
 
 // piece writes a text in the place of a piece of a file and takes one of the items that keep wants.
 // It returns nil if there is none.
-func (v *rewriter) piece(s *cache.Snapshot, path, src string, at syntax.Span, text string, keep func(ide.Choice) bool) *rewrite {
+func (v *rewriter) piece(s *cache.Snapshot, path, src string, at syntax.Span, text string, keep func(*ide.Completion, int) bool) *rewrite {
 	h := int(v.c.hash(fmt.Sprint(path, ":", at.P)))
 	now, list, found := v.typed(s, path, src, at, text, keep)
 	if len(found) == 0 {
@@ -85,7 +85,9 @@ func (v *rewriter) piece(s *cache.Snapshot, path, src string, at syntax.Span, te
 	what := it.Label
 	if strings.HasSuffix(text, "<< ") { // the element is to be written
 		what = "x << value"
-		now, list, found = v.typed(s, path, src, at, text, func(it ide.Choice) bool { return it.Fits })
+		now, list, found = v.typed(s, path, src, at, text, func(list *ide.Completion, i int) bool {
+			return list.Fits(i) && !strings.HasSuffix(list.Items[i].Snippet, "($1)$0")
+		})
 		if len(found) == 0 {
 			v.r.skip("nothing is known to fit in the list", 1)
 			return nil
@@ -150,7 +152,9 @@ func (v *rewriter) statements(path, src string) (out []*rewrite) {
 		return nil
 	}
 	take := func(what string, decl int, at syntax.Span, text, begins, none string) {
-		if x := v.piece(s, path, src, at, text, func(it ide.Choice) bool { return isPiece(it) && strings.HasPrefix(it.Label, begins) }); x != nil {
+		if x := v.piece(s, path, src, at, text, func(list *ide.Completion, i int) bool {
+			return isPiece(list, i) && strings.HasPrefix(list.Items[i].Label, begins)
+		}); x != nil {
 			x.what, x.none, x.decl = what, none, decl
 			out = append(out, x)
 		}
