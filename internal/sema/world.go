@@ -705,6 +705,49 @@ func (w *World) reach(p *Package) *reached {
 	}).(*reached)
 }
 
+// numberType returns the type of the language that x names, which can be an alias of one. It
+// does not read the declaration of anything else, which may depend on the number.
+func (e *env) numberType(x syntax.Expr) Type {
+	by := *e
+	by.c = nil
+	for range 20 {
+		switch x.(type) {
+		case *syntax.Ident, *syntax.Selector:
+		default:
+			return nil
+		}
+		n, ok := by.typ(x).(*Named)
+		if !ok {
+			return by.typ(x)
+		}
+		o := e.w.decl(by.pkg, n)
+		if o == nil || o.Kind != AliasObj || o.Unsure {
+			return nil
+		}
+		d, ok := o.Node.(*syntax.TypeDecl)
+		if !ok || len(d.Variants) != 1 {
+			return nil
+		}
+		by, x = *e.w.envOf(o), d.Variants[0]
+	}
+	return nil
+}
+
+// macro returns the type that V gives to names of C that nothing declares: that of an
+// integer, but for some that it knows.
+func (e *env) macro(x syntax.Expr) Type {
+	if !e.macros(x) {
+		return nil
+	}
+	if s, ok := bare(x).(*syntax.Selector); ok {
+		switch s.Sel.Name {
+		case "NULL", "INVALID_HANDLE_VALUE", "SIG_DFL", "SIG_ERR", "SIG_IGN":
+			return Voidptr
+		}
+	}
+	return Int
+}
+
 // macros reports whether x is made of names of C that nothing declares, which are integers
 // for V.
 func (e *env) macros(x syntax.Expr) bool {
@@ -735,14 +778,6 @@ func (e *env) macros(x syntax.Expr) bool {
 		return id.Name == "C" && name != strings.ToLower(name) && e.lookupC(name) == nil && e.w.reach(e.pkg).whole && !e.w.elsewhere(e.pkg, name)
 	}
 	return false
-}
-
-// typeOrNil keeps a missing type from being a Type that is not nil.
-func typeOrNil(b *Basic) Type {
-	if b == nil {
-		return nil
-	}
-	return b
 }
 
 // Number returns the number that an enum value stands for. In a flag enum it is a bit.
@@ -813,7 +848,11 @@ func (e *env) evalInt(x syntax.Expr, depth int) (int64, bool) {
 	switch x := x.(type) {
 	case *syntax.Lit:
 		if x.Kind == syntax.Number {
-			v, err := strconv.ParseInt(x.Text, 0, 64)
+			text := x.Text
+			for len(text) > 1 && text[0] == '0' && (text[1] == '_' || '0' <= text[1] && text[1] <= '9') {
+				text = text[1:] // 010 is ten
+			}
+			v, err := strconv.ParseInt(strings.TrimLeft(text, "_"), 0, 64)
 			return v, err == nil
 		}
 	case *syntax.Paren:
@@ -834,19 +873,18 @@ func (e *env) evalInt(x syntax.Expr, depth int) (int64, bool) {
 			return e.evalInt(x.Args[1], depth+1)
 		}
 	case *syntax.Call: // u8(3)
-		to, _ := x.Fn.(*syntax.Ident)
-		if to == nil || len(x.Args) != 1 {
+		if len(x.Args) != 1 {
 			return 0, false
 		}
-		num, bits := numeric(typeOrNil(basicType(to.Name)))
+		num, bits := numeric(e.numberType(x.Fn))
 		v, ok := e.evalInt(x.Args[0].X, depth+1)
 		if num != signed && num != unsigned || bits > 64 {
 			return 0, false
 		}
-		if by := 64 - bits; num == signed {
-			v = v << by >> by
+		if cut := 64 - bits; num == signed {
+			v = v << cut >> cut
 		} else {
-			v = int64(uint64(v) << by >> by)
+			v = int64(uint64(v) << cut >> cut)
 		}
 		return v, ok
 	case *syntax.Ident:
@@ -1072,8 +1110,8 @@ func (w *World) typeOf(o *Object, busy []*Object) Type {
 				t = e.typ(d.Type)
 			} else if d.Value != nil {
 				t = e.quiet().expr(d.Value, nil)
-				if t == nil && e.macros(d.Value) {
-					t = Int
+				if t == nil {
+					t = e.macro(d.Value)
 				}
 			}
 		case *syntax.GlobalSpec:

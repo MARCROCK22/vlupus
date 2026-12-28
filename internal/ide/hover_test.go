@@ -1,6 +1,7 @@
 package ide_test
 
 import (
+	"fmt"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -16,6 +17,8 @@ var hovers = map[string]string{
 	"numbers of enums": `
 const base = 40
 
+type Big = int
+
 enum Color {
 	red
 	green = 5
@@ -27,6 +30,8 @@ enum Color {
 	known = base + 2
 	same  = .green
 	byte_ = u8(260)
+	tens  = 010
+	big   = Big(3)
 }
 
 @[flag]
@@ -47,6 +52,8 @@ fn main() {
 	println(Color./*: Color.known = base + 2 (42) */known)
 	println(Color./*: Color.same = .green (5) */same)
 	println(Color./*: Color.byte_ = u8(260) (4) */byte_)
+	println(Color./*: Color.tens = 010 (10) */tens)
+	println(Color./*: Color.big = Big(3) (3) */big)
 	println(Perm./*: Perm.write = 0b010 (2) */write)
 }
 `,
@@ -201,6 +208,10 @@ type Toy = Ball | Stick
 
 type Pet = Dog | int
 
+fn older(mut d Dog) Pet {
+	return d
+}
+
 fn main() {
 	mut p := Pet(Dog{Ball{}})
 	if mut p is Dog && p.toy is Ball {
@@ -210,6 +221,8 @@ fn main() {
 		p = Dog{Stick{}}
 		println(/*: mut p Dog */p)
 		println(p./*: mut toy Toy // field of Dog */toy)
+		p = older(mut p)
+		println(/*: mut p Dog */p)
 		p = 1
 		println(/*: mut p Pet */p)
 	}
@@ -272,11 +285,19 @@ struct App {
 	/*: jobs [4]int // field of App */jobs [$d('jobs', 4)]int
 }
 
-fn f(s Shape, o ?int, b bool, n i32) ?int {
+interface Any {}
+
+fn f(s Shape, v Any, o ?int, b bool, n i32) ?int {
 	if s is Square {
 		c := s
 		println(/*: c &Square */c)
 	}
+	if v is []u8 {
+		c := v
+		println(/*: c []u8 */c)
+	}
+	e := JS.Error{}
+	println(/*: e JS.Error */e)
 	if o != none {
 		println(/*: o ?int */o?)
 		println(/*: o ?int */o or { 0 })
@@ -561,6 +582,102 @@ fn sum(mut rows RowsRef, table &Table) {
 	}
 }
 `,
+	"names that nothing declares": `
+fn main() {
+	println(/*: @FILE string */@FILE)
+	println($typeof(1)./*: name string */name)
+	println('${/*: @FN string */@FN}')
+	println(C./*: EINTR int */EINTR)
+	println(C./*: SIG_IGN voidptr */SIG_IGN)
+	n := C.NULL
+	println(/*: n voidptr */n)
+}
+`,
+	"a module imported for two flags": `
+$if big ? {
+	$if fast ? {
+		import tools
+	}
+}
+
+fn main() {
+	$if big ? && fast ? {
+		n := tools.size()
+		println(/*: n int */n)
+	}
+}
+-- tools/tools.v --
+module tools
+
+pub fn size() int {
+	return 1
+}
+`,
+	"an alias of another type with a flag": `
+import tls
+
+fn main() {
+	c := tls.Conn{}
+	$if other ? {
+		println(c./*: size int // field of Conn */size)
+	}
+}
+-- tls/tls_d_other.v --
+module tls
+
+import one
+
+pub type Conn = one.Conn
+-- tls/tls_notd_other.v --
+module tls
+
+import two
+
+pub type Conn = two.Conn
+-- one/one.v --
+module one
+
+pub struct Conn {
+pub:
+	size int
+}
+-- two/two.v --
+module two
+
+pub struct Conn {
+pub:
+	id int
+}
+`,
+	"options in a loop, and a struct without a name": `
+import tools
+
+struct Test {
+	names ?[]string
+}
+
+fn main() {
+	t := Test{['a']}
+	for name in t.names {
+		println(/*: name string */name)
+	}
+	mut i := 10
+	j := i--
+	println(/*: j int */j)
+	of := tools.Outer{}
+	inner := of.inner
+	println(/*: inner struct */inner)
+}
+-- tools/tools.v --
+module tools
+
+pub struct Outer {
+pub:
+	inner struct {
+		size int
+	}
+}
+`,
 	"code for a flag in another file": `
 fn main() {
 	$if fast ? {
@@ -681,6 +798,20 @@ func TestHover(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestHoverDeep(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("interface I0 {\n\tsize() int\n}\n")
+	for i := range 60 {
+		fmt.Fprintf(&b, "interface I%d {\n\tI%d\n}\n", i+1, i)
+	}
+	b.WriteString("fn f(x I60) {\n\tx.size()\n}\n")
+	path := filepath.Join(vtest.Write(t, "-- main.v --\n"+b.String()), "main.v")
+	h := ide.Hover(cache.New(vtest.Config()), path, strings.LastIndex(b.String(), "size"))
+	if h == nil || !strings.Contains(h.Code, "size() int") {
+		t.Errorf("got %+v", h)
 	}
 }
 
