@@ -537,6 +537,24 @@ fn f(k Kind) string {
 	}
 }
 `, "text", "main.v:5: fn (k Kind) text() string { return 'kind' }\nmain.v:8: \t\tEnum, Struct { return k.text() }\nmain.v:9: \t\telse { return k.text() }"},
+		{"method of a sum type that a variant has too", `
+-- main.v --
+type Kind = Enum | Struct | Union
+struct Enum {}
+struct Struct {}
+struct Union {}
+fn (k Kind) name|() string { return 'kind' }
+fn (e Enum) name() string { return 'enum' }
+fn f(k Kind) string {
+	if k is Enum || k is Struct {
+		return k.name()
+	}
+	match k {
+		Enum, Struct { return k.name() }
+		else { return '' }
+	}
+}
+`, "text", "main.v:5: fn (k Kind) text() string { return 'kind' }\nmain.v:9: \t\treturn k.text()\n? main.v:12"},
 		{"method of an alias of a C struct", `
 -- main.v --
 struct C.Counter { value int }

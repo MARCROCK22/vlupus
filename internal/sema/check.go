@@ -51,8 +51,10 @@ type cast struct {
 	// `if v !is T { return }`, not from the branch that the code is in.
 	late bool
 	// either tells that it is one variant or another, so t is unknown. The methods are
-	// still those of the sum type.
+	// still those of the sum type, but for what the variants of the branch of a match
+	// have themselves.
 	either bool
+	among  []Type
 	from   int32 // where it begins to hold
 }
 

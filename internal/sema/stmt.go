@@ -1115,6 +1115,9 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 			c.narrow(casts, b.Body.Pos())
 		} else if len(casts) > 1 {
 			k := cast{path: p}
+			for _, v := range casts {
+				k.among = append(k.among, v.t)
+			}
 			if n, ok := subject.(*Named); ok {
 				o := c.w.decl(c.pkg, n)
 				k.either = o != nil && o.Kind == SumObj
