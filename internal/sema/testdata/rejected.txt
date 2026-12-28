@@ -1246,3 +1246,45 @@ fn main() {
 	println(f())
 	println(several())
 }
+-- nothing.v --
+fn nothing() {}
+
+fn maybe() ? {}
+
+fn main() {
+	println(nothing()) // ERROR `nothing()` does not return a value
+	println(maybe()?) // ERROR `maybe()` does not return a value
+	println(maybe() or { return }) // ERROR `maybe()` does not return a value
+	println('${nothing()}') // ERROR `nothing()` does not return a value
+}
+-- returned_value.v --
+struct Aa {
+	n int
+}
+
+fn make() Aa {
+	return Aa{1}
+}
+
+fn find() ?Aa {
+	return Aa{1}
+}
+
+fn one() &Aa {
+	return make() // ERROR return value: expected `&Aa`, not `Aa`
+}
+
+fn two() &Aa {
+	return find() or { panic('none') } // ERROR return value: expected `&Aa`, not `Aa`
+}
+
+fn three() &Aa {
+	a := make()
+	return a
+}
+
+fn main() {
+	println(one())
+	println(two())
+	println(three())
+}

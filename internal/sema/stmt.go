@@ -508,9 +508,7 @@ func (c *checker) initial(x syntax.Expr, t Type) Type {
 		return nil
 	case *Basic:
 		if t == Void {
-			if call, ok := x.(*syntax.Call); ok {
-				c.errorf(x, "no-value", "`"+calleeName(call)+"()` does not return a value")
-			}
+			c.noValue(x)
 			return nil
 		}
 		if t == Nil {
@@ -521,6 +519,19 @@ func (c *checker) initial(x syntax.Expr, t Type) Type {
 		}
 	}
 	return t
+}
+
+// noValue reports a call that returns nothing where a value is needed.
+func (c *checker) noValue(x syntax.Expr) {
+	switch y := x.(type) {
+	case *syntax.Postfix:
+		x = y.X
+	case *syntax.OrExpr:
+		x = y.X
+	}
+	if call, ok := x.(*syntax.Call); ok {
+		c.errorf(x, "no-value", "`"+calleeName(call)+"()` does not return a value")
+	}
 }
 
 func (c *checker) mustHandle(x syntax.Expr, t Type) {

@@ -10,9 +10,7 @@ import (
 // assign reports a value of type from that cannot be stored in a place of type to.
 func (c *checker) assign(x syntax.Expr, to, from Type, what string) {
 	if from == Void && to != nil && known(to) {
-		if call, ok := x.(*syntax.Call); ok {
-			c.errorf(x, "no-value", "`"+calleeName(call)+"()` does not return a value")
-		}
+		c.noValue(x)
 		return
 	}
 	if c.assignable(to, from) {
@@ -65,8 +63,11 @@ func (c *checker) byReference(x syntax.Expr, to, from Type, what string) bool {
 	case "argument", "element":
 		return true
 	case "return value":
-		_, isLit := x.(*syntax.StructLit)
-		return !isLit
+		switch bare(x).(type) {
+		case *syntax.StructLit, *syntax.Call, *syntax.OrExpr:
+			return false
+		}
+		return true
 	}
 	return c.isReference(x) || c.fromInterface(x)
 }

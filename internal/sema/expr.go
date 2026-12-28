@@ -55,6 +55,8 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 			t := c.value(p, nil)
 			if r, ok := t.(*Result); ok {
 				c.dropped(p, r)
+			} else if t == Void {
+				c.noValue(p)
 			}
 			// The width and precision may be computed: '${x:(width).(precision)}'.
 			rest := c.unit.File.Src[p.End():x.End()]

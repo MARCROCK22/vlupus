@@ -172,8 +172,13 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 		}
 		if obj.Pkg == c.w.Builtin && anyArgument[obj.Name] {
 			for _, a := range x.Args {
-				if r, ok := c.value(a.X, nil).(*Result); ok {
-					c.dropped(a.X, r)
+				switch t := c.value(a.X, nil).(type) {
+				case *Result:
+					c.dropped(a.X, t)
+				case *Basic:
+					if t == Void {
+						c.noValue(a.X)
+					}
 				}
 			}
 			return f.Ret
