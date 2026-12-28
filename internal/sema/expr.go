@@ -735,11 +735,22 @@ func (c *checker) beforeCasts(x syntax.Expr, name string, call bool) (Member, fo
 	if c.casts == 0 || path(x) == "" {
 		return Member{}, absent
 	}
+	return c.find(c.whole(x), name, call)
+}
+
+// whole types x without the smart casts in force.
+func (c *checker) whole(x syntax.Expr) Type {
 	casts := c.casts
 	c.casts = 0
 	t := c.typeQuietly(x)
 	c.casts = casts
-	return c.find(t, name, call)
+	return t
+}
+
+// wasOption reports whether x is an option that is known to have a value here.
+func (c *checker) wasOption(x syntax.Expr) bool {
+	_, ok := c.castOf(path(x))
+	return ok && isOption(c.whole(x))
 }
 
 // memberElsewhere reports whether a file that is not compiled here gives t the
@@ -1771,9 +1782,9 @@ func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type) Type {
 		rt = r.Elem
 	}
 	if x.Op >= syntax.Eq && x.Op <= syntax.Ge {
-		_, l := lt.(*Option)
-		_, r := rt.(*Option)
-		same := l && r && (x.Op == syntax.Eq || x.Op == syntax.Ne)
+		l := isOption(lt) || c.wasOption(x.X)
+		r := isOption(rt) || c.wasOption(x.Y)
+		same := (l && r || lt == nil || rt == nil) && (x.Op == syntax.Eq || x.Op == syntax.Ne)
 		if !same && lt != Nil && rt != Nil && len(c.tparams) == 0 {
 			for _, o := range []struct {
 				x syntax.Expr

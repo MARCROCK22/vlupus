@@ -566,7 +566,7 @@ func (e *env) arrayMember(t Type, name string) (Member, found) {
 		f.Ret = &Array{nil}
 	}
 	if name == "get" {
-		f.Ret = &Option{elem}
+		f.Ret = optional(elem)
 	}
 	if name == "sort" || name == "sorted" { // the comparison is optional
 		f.Params = nil

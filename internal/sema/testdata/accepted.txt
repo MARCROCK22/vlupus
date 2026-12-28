@@ -1377,3 +1377,39 @@ fn main() {
 	println(option[int](3))
 	println(value[int](3))
 }
+-- option_of_option.v --
+struct Box[T] {
+	v ?T
+}
+
+fn (b Box[T]) get() ?T {
+	return b.v
+}
+
+fn text() ?string {
+	return 'a'
+}
+
+fn main() {
+	b := Box[?int]{
+		v: 5
+	}
+	println((b.get() or { -1 }) == 5)
+	list := [text()]
+	first := list.get(0) or { 'b' }
+	println(first == 'a')
+}
+-- option_reference.v --
+fn main() {
+	a := ?int(-1)
+	r := &a
+	println(*r? == a?)
+}
+-- option_narrowed.v --
+fn same(a ?int, b ?int) bool {
+	return a != none && b == a
+}
+
+fn main() {
+	println(same(1, 1))
+}

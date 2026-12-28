@@ -1224,3 +1224,8 @@ fn main() {
 	mut to := []u8{len: 2}
 	copy(to, [u8(1)]) // ERROR `copy` changes this argument, so pass it as `mut to`
 }
+-- compared_unknown.v --
+fn main() {
+	x := nothing // ERROR undefined name `nothing`
+	println(x == ?int(7))
+}

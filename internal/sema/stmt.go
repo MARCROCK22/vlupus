@@ -196,8 +196,12 @@ func (c *checker) unhandledAs(sev Severity, x syntax.Expr, t Type) {
 
 func isOption(t Type) bool { _, ok := t.(*Option); return ok }
 
-// option resolves an alias such as `type OptStr = ?string`.
+// option resolves an alias such as `type OptStr = ?string`. What a reference to an option
+// has is another reference.
 func (c *checker) option(t Type) Type {
+	if p, ok := t.(*Pointer); ok && isOption(p.Elem) {
+		return &Option{&Pointer{p.Elem.(*Option).Elem}}
+	}
 	if _, ok := t.(*Named); ok {
 		if u := c.under(t); u != nil {
 			if _, wrapped := unwrap(u); wrapped {
@@ -385,10 +389,7 @@ func (c *checker) copied(x syntax.Expr, t Type) Type {
 	if k, ok := c.findCast(p); !ok || !k.late {
 		return t
 	}
-	n := c.casts
-	c.casts = 0
-	whole := c.typeQuietly(x)
-	c.casts = n
+	whole := c.whole(x)
 	if o, ok := c.under(whole).(*Named); ok {
 		if d := c.w.decl(c.pkg, o); d != nil && d.Kind == SumObj {
 			return whole

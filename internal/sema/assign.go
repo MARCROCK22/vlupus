@@ -81,11 +81,7 @@ func (c *checker) fromInterface(x syntax.Expr) bool {
 	if _, ok := c.castOf(p); !ok {
 		return false
 	}
-	casts := c.casts
-	c.casts = 0
-	t := c.typeQuietly(x)
-	c.casts = casts
-	n, ok := deref(c.under(t)).(*Named)
+	n, ok := deref(c.under(c.whole(x))).(*Named)
 	if !ok {
 		return false
 	}
