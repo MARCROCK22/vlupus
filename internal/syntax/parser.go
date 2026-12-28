@@ -278,7 +278,7 @@ func (p *parser) lent() bool {
 		return false
 	}
 	n := p.closing(p.inBranch - p.i)
-	return n > 0 && p.elseAhead(n+1)
+	return n >= 0 && p.elseAhead(n+1)
 }
 
 // spare reports whether there are more braces that close than those that open in the
@@ -1981,7 +1981,8 @@ func (p *parser) param(isType bool) *Param {
 			}
 			// In `shared []T` it is the name.
 			if n := p.peek(1); k == KwShared && (n.Kind == LBrack || n.Kind == Amp || n.Kind == Question ||
-				p.peek(2).Kind == LBrack && p.peek(2).Pos == n.End) { // shared map[K]V
+				p.peek(2).Kind == LBrack && p.peek(2).Pos == n.End || // shared map[K]V
+				p.peek(2).Kind == Amp && p.peek(3).Kind == RParen) { // shared T &, that V takes for a type
 				break
 			}
 			q.Mut = q.Mut || k != KwVolatile
@@ -2063,6 +2064,9 @@ func (p *parser) anyType() Expr {
 		return p.typ()
 	case Amp, Star, Ellipsis, KwShared, KwAtomic, KwVolatile, KwMut:
 		p.next()
+		for k == Ellipsis && p.k() == Ellipsis { // V takes only one of them
+			p.skip()
+		}
 		if k == Ellipsis && (p.k() == RParen || p.k() == Comma) { // fn C.printf(...)
 			return &PrefixType{exprNode{p.span(start)}, k, nil}
 		}
@@ -2727,10 +2731,12 @@ func (p *parser) forStmt(label *Ident) Stmt {
 				}
 				return
 			}
-			if n := p.closing(0); isExpr && p.nl() && p.k() == LParen && n > 0 && p.peek(n+1).Kind == RParen && p.peek(n+2).Kind == LBrace {
-				f.Init = first // `for (a\n(b)) {`: V goes on in the next line, and does nothing after each time
+			if isExpr && p.nl() && p.headerFollows() { // V does nothing with the first, nor after each time
+				f.Init = first
 				f.Cond = p.expr(precLowest)
-				p.skip()
+				if p.k() == RParen {
+					p.skip()
+				}
 			} else if isExpr {
 				f.Cond = first.(*ExprStmt).X
 			} else {
@@ -2756,6 +2762,23 @@ func (p *parser) forStmt(label *Ident) Stmt {
 	}
 	f.Span = p.span(start)
 	return f
+}
+
+// headerFollows reports whether what a loop has before its body goes on in this line, as in
+// `for a\n(b) {` and `for (a\nb) {`.
+func (p *parser) headerFollows() bool {
+	for n, depth := 0, 0; ; n++ {
+		switch t := p.peek(n); {
+		case t.Kind == LBrace && n > 0 && depth <= 0:
+			return true
+		case t.NL && n > 0, t.Kind == EOF, t.Kind == LBrace, t.Kind.IsKeyword(), t.Kind == Define, t.Kind == Assign:
+			return false
+		case t.Kind == LParen, t.Kind == LBrack:
+			depth++
+		case t.Kind == RParen, t.Kind == RBrack:
+			depth--
+		}
+	}
 }
 
 // callsFollow reports whether the next two lines are calls. V takes them for the rest of

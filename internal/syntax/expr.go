@@ -1017,7 +1017,14 @@ func (p *parser) sqlFollows() bool {
 // literal body, a cast, or nothing for a generic argument.
 func (p *parser) typeExpr(t Expr) Expr {
 	if a, ok := t.(*ArrayType); ok && (p.k() == LBrack && p.attached() || isCounted(a) && (p.nl() || p.startsExpr())) { // [3]int[1, 2, 3]
-		v := p.arrayExpr()
+		start := p.pos()
+		if p.nl() {
+			start = p.prevEnd()
+			p.forgive()
+		} else if !p.got(LBrack) {
+			p.forgive()
+		}
+		v := p.elements(start)
 		s := p.span(int32(t.Pos()))
 		return &StructLit{exprNode: exprNode{s}, Type: t, LBrace: int32(v.Pos()), Fields: []*Arg{{Span: Span{int32(v.Pos()), int32(v.End())}, X: v}}}
 	}
@@ -1080,9 +1087,12 @@ func (p *parser) arrayExpr() Expr {
 			}
 		}
 	}
-	if p.k() == LBrack || p.k() == HashLBrack {
-		p.next()
-	}
+	p.next()
+	return p.elements(start)
+}
+
+// elements parses a list after the bracket that opens it.
+func (p *parser) elements(start int32) Expr {
 	a := &ArrayLit{}
 	p.within(func() {
 		p.inList = true
@@ -1137,7 +1147,15 @@ func (p *parser) closing(from int) int {
 			case LBrack, LParen, LBrace, HashLBrack, AttrOpen:
 				open = append(open, int32(i))
 			case RBrack, RParen, RBrace:
-				if n := len(open) - 1; n >= 0 {
+				n := len(open) - 1
+				if t.Kind == RBrace { // what is still open inside of the braces is not closed
+					for n >= 0 && p.toks[open[n]].Kind != LBrace {
+						n--
+					}
+				} else if n > 0 && p.toks[i-1].Kind == LBrace { // `({ )`
+					n--
+				}
+				if n >= 0 && (t.Kind == RBrace || p.toks[open[n]].Kind != LBrace) {
 					p.closes[open[n]] = int32(i)
 					open = open[:n]
 				}
@@ -1313,9 +1331,9 @@ func (p *parser) builtinExpr() *Builtin {
 			p.next()
 			p.mark(RParen)
 		}
-	} else if p.nl() && p.k() != LParen && p.k() != RBrace && p.k() != EOF { // V goes on in the next line
+	} else if k := p.k(); p.nl() && k != LParen && k != LBrace && k != Question && k != RBrace && k != EOF { // V goes on in the next line
 		p.forgive()
-	} else if p.startsExpr() || p.want(LParen) {
+	} else if p.startsExpr() || p.nl() && (k == LBrace || k == Question) || p.want(LParen) {
 		open := p.i
 		if !p.got(LParen) {
 			p.forgive()
