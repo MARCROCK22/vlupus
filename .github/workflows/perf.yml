@@ -146,14 +146,6 @@ jobs:
           go-version-file: go.mod
           cache: false
       - run: sh bench/scripts/setup.sh "$RUNNER_TEMP" ${{ matrix.project }}
-      - name: Compare ways
-        run: |
-          export $(cat "$RUNNER_TEMP/project.env")
-          go test -c -o "$RUNNER_TEMP/text.test" ./internal/text
-          go test -c -o "$RUNNER_TEMP/server.test" ./internal/server
-          for i in 1 2 3 4 5 6; do
-            for t in text server; do "$RUNNER_TEMP/$t.test" -test.run '^$' -test.bench '^BenchmarkAB$' -test.benchtime 300ms | grep ns/op; done
-          done
       - name: Profile
         run: |
           export VROOT=$RUNNER_TEMP/v

@@ -3,7 +3,6 @@
 package text
 
 import (
-	"math/bits"
 	"strings"
 	"unicode/utf8"
 )
@@ -22,36 +21,15 @@ type Lines struct {
 
 // NewLines indexes src.
 func NewLines(src string) *Lines {
-	l := &Lines{src: src, starts: make([]int32, 1, strings.Count(src, "\n")+1)}
-	var all uint64 // the bytes of src, eight at a time and one over another
-	i := 0
-	for ; i+8 <= len(src); i += 8 {
-		w := word(src[i:])
-		all |= w
-		// Only the bytes that are a line feed get their top bit.
-		w ^= '\n' * (tops >> 7)
-		for ends := ^((w&^tops + ^uint64(tops)) | w) & tops; ends != 0; ends &= ends - 1 {
-			l.starts = append(l.starts, int32(i+bits.TrailingZeros64(ends)/8+1))
+	l := &Lines{src: src, starts: make([]int32, 1, strings.Count(src, "\n")+1), ascii: asciiLen(src) == len(src)}
+	for at := 0; ; {
+		i := strings.IndexByte(src[at:], '\n')
+		if i < 0 {
+			return l
 		}
+		at += i + 1
+		l.starts = append(l.starts, int32(at))
 	}
-	for ; i < len(src); i++ {
-		all |= uint64(src[i])
-		if src[i] == '\n' {
-			l.starts = append(l.starts, int32(i+1))
-		}
-	}
-	l.ascii = all&tops == 0
-	return l
-}
-
-// tops has the top bit of each byte, which no ASCII character has.
-const tops = 0x8080808080808080
-
-// word returns the first eight bytes of s, the first one in the lowest bits.
-func word(s string) uint64 {
-	b := s[:8]
-	return uint64(b[0]) | uint64(b[1])<<8 | uint64(b[2])<<16 | uint64(b[3])<<24 |
-		uint64(b[4])<<32 | uint64(b[5])<<40 | uint64(b[6])<<48 | uint64(b[7])<<56
 }
 
 // asciiLen returns the length of an ASCII prefix of s, which is all of it when s is
@@ -59,7 +37,10 @@ func word(s string) uint64 {
 func asciiLen(s string) int {
 	i := 0
 	for ; i+8 <= len(s); i += 8 {
-		if word(s[i:])&tops != 0 {
+		b := s[i : i+8]
+		word := uint64(b[0]) | uint64(b[1])<<8 | uint64(b[2])<<16 | uint64(b[3])<<24 |
+			uint64(b[4])<<32 | uint64(b[5])<<40 | uint64(b[6])<<48 | uint64(b[7])<<56
+		if word&0x8080808080808080 != 0 {
 			return i
 		}
 	}
