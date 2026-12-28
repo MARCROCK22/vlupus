@@ -406,7 +406,11 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 	}
 	switch t := xt.(type) {
 	case nil:
-		if k, _ := c.findCast(path(x.X)); call && k.either {
+		k, _ := c.findCast(path(x.X))
+		if !k.either {
+			return nil, nil
+		}
+		if call {
 			own := slices.ContainsFunc(k.among, func(t Type) bool {
 				m, f := c.find(t, name, true)
 				return f == unsure || m.Method
@@ -415,8 +419,9 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 				c.useAs(x.Sel, m.Obj, m.Type)
 				return m.Type, &m
 			}
+			return nil, nil
 		}
-		return nil, nil
+		return c.common(k.among, name), nil
 	case *moduleRef:
 		return c.moduleMember(x, t, name), nil
 	case *typeValue:
@@ -520,6 +525,19 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 		}
 	}
 	return nil, nil
+}
+
+// common returns the type of a field that all of some variants have, nil if there is none
+// or it is not the same.
+func (c *checker) common(among []Type, name string) (t Type) {
+	for i, v := range among {
+		m, f := c.find(v, name, false)
+		if f != present || m.Method || m.Type == nil || i > 0 && !identical(t, m.Type) {
+			return nil
+		}
+		t = m.Type
+	}
+	return t
 }
 
 // beforeCasts looks for a member that x has without the smart casts in force, which

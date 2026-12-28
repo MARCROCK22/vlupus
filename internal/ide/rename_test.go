@@ -555,6 +555,21 @@ fn f(k Kind) string {
 	}
 }
 `, "text", "main.v:5: fn (k Kind) text() string { return 'kind' }\nmain.v:9: \t\treturn k.text()\n? main.v:12"},
+		{"method after a field of several variants", `
+-- main.v --
+type Kind = List | Maybe | Struct
+struct Item {}
+fn (i Item) id|() int { return 1 }
+struct List { elem Item }
+struct Maybe { elem Item }
+struct Struct {}
+fn f(k Kind) int {
+	return match k {
+		List, Maybe { k.elem.id() }
+		else { 0 }
+	}
+}
+`, "number", "main.v:3: fn (i Item) number() int { return 1 }\nmain.v:9: \t\tList, Maybe { k.elem.number() }"},
 		{"method of an alias of a C struct", `
 -- main.v --
 struct C.Counter { value int }
