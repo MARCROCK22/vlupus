@@ -267,6 +267,7 @@ func (c *checker) role(id *syntax.Ident, r Role, t Type) {
 
 // retype gives another type to the use of the last name of x, which is recorded already.
 func (c *checker) retype(x syntax.Expr, t Type) {
+	x = bare(x)
 	id, _ := x.(*syntax.Ident)
 	if s, ok := x.(*syntax.Selector); ok {
 		id = s.Sel

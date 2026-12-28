@@ -366,6 +366,7 @@ func (c *checker) define(s *syntax.DefineStmt) {
 		}
 		o := c.bind(v.Name, VarObj, settle(types[i]), v.Mut || s.Vars[0].Mut || v.Kind == syntax.KwStatic || v.Kind == syntax.KwShared || v.Kind == syntax.KwAtomic)
 		o.Node = v
+		o.ref = len(s.Rhs) == len(s.Vars) && c.fromInterface(s.Rhs[i]) && !c.holdsOthers(o.Type)
 		if !o.Mut && len(s.Rhs) == len(s.Vars) && narrows(s.Rhs[i]) {
 			c.conditions = append(c.conditions, condition{o, s.Rhs[i]})
 		}
@@ -949,6 +950,8 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 			result, typed = t, true
 		case letters && (result == U8 && t == Rune || result == Rune && t == U8):
 			result = U8
+		case result == IntLit && ranks[t] != 0: // the first number counts, although it is only written
+			result = Int
 		default:
 			result = c.merge(result, t)
 		}
@@ -1188,6 +1191,7 @@ func (c *checker) guard(g *syntax.Guard) Type {
 		c.casts = 0
 		t = c.typeQuietly(g.X)
 		c.casts = casts
+		c.retype(g.X, t)
 	}
 	t = c.option(t)
 	inner, wrapped := unwrap(t)

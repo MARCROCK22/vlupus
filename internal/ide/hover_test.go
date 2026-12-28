@@ -199,6 +199,51 @@ fn same(a Pet, b Pet, mut m Pet) bool {
 	return both && /*: b Cat */b.age == 1
 }
 `,
+	"copies, options and branches": `
+interface Shape {
+	area() int
+	add(/*: sides []int */sides ...int)
+}
+
+struct Square {
+	side int
+}
+
+fn (s Square) area() int {
+	return s.side
+}
+
+fn (s Square) add(sides ...int) {}
+
+struct App {
+	/*: jobs [4]int // field of App */jobs [$d('jobs', 4)]int
+}
+
+fn change(mut s &Square) {}
+
+fn f(s Shape, o ?int, b bool, n i32) ?int {
+	if s is Square {
+		c := s
+		println(/*: c &Square */c)
+	}
+	if o != none {
+		println(/*: o ?int */o?)
+		println(/*: o ?int */o or { 0 })
+		println(/*: o int */o)
+	}
+	x := if b { 0 } else { n }
+	println(/*: x int */x)
+	y := match b {
+		true { 0 }
+		false { n }
+	}
+	println(/*: y i32 */y)
+	by := change
+	println(/*: by fn (mut Square) */by)
+	assert o != none
+	return /*: o ?int */o
+}
+`,
 	"types that something else tells": `
 type Vec = Point[f64]
 

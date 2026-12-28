@@ -811,6 +811,10 @@ func (c *checker) whole(x syntax.Expr) Type {
 // wider returns the type of x, which has type t, where one of type want is expected: a
 // smart cast does not count if x is declared as one of those.
 func (c *checker) wider(x syntax.Expr, t, want Type) Type {
+	if isOption(want) {
+		c.unopened(x)
+		return t
+	}
 	if c.casts == 0 || t == nil || identical(t, want) || !c.holdsOthers(want) || !c.isCast(x) {
 		return t
 	}
@@ -819,6 +823,18 @@ func (c *checker) wider(x syntax.Expr, t, want Type) Type {
 		return whole
 	}
 	return t
+}
+
+// unopened tells that x, which may have been tested against none, is the option that it was
+// declared as: that is what `x?` and `x or {}` are for.
+func (c *checker) unopened(x syntax.Expr) {
+	p := path(x)
+	if c.info == nil || c.casts == 0 || p == "" {
+		return
+	}
+	if k, ok := c.findCast(p); ok && k.opened {
+		c.retype(x, c.whole(x))
+	}
 }
 
 // unlessSum forgets the smart cast of x, which has type t, if nothing else can be asked
@@ -1162,6 +1178,7 @@ func (c *checker) postfix(x *syntax.Postfix) Type {
 		}
 		return Void
 	}
+	c.unopened(x.X)
 	t = c.option(t)
 	inner, wrapped := unwrap(t)
 	if !wrapped {
@@ -1198,6 +1215,7 @@ func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
 		want = nil
 	}
 	t := c.option(c.value(x.X, want))
+	c.unopened(x.X)
 	inner, wrapped := unwrap(t)
 	if !wrapped {
 		inner = t
@@ -1651,6 +1669,7 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 		inner := *o
 		inner.Type, inner.used, inner.captured = t, true, true
 		inner.Mut = v.Mut || v.Kind == syntax.KwShared || v.Kind == syntax.KwAtomic
+		inner.ref = c.isReference(v.Name)
 		inner.lent = o.lent || v.Mut && o.Kind == ParamObj && o.Node == c.self && c.onHeap(t)
 		captures[i] = &inner
 	}

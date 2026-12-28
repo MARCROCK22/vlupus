@@ -439,7 +439,11 @@ func (e *env) fnType(params []*syntax.Param, ret syntax.Expr) *Fn {
 			q.Type = e.typ(p.Type)
 		}
 		if e.c != nil && p.Name != nil {
-			e.c.def(p.Name, &Object{Kind: ParamObj, Name: q.Name, Unit: e.unit, Span: p.Name.Span, Node: p, Mut: p.Mut}, q.Type)
+			t := q.Type
+			if f.Variadic && t != nil {
+				t = &Array{t}
+			}
+			e.c.def(p.Name, &Object{Kind: ParamObj, Name: q.Name, Unit: e.unit, Span: p.Name.Span, Node: p, Mut: p.Mut}, t)
 		}
 		f.Params = append(f.Params, q)
 	}
@@ -815,6 +819,10 @@ func (e *env) evalInt(x syntax.Expr, depth int) (int64, bool) {
 			return -v, ok
 		case syntax.Tilde:
 			return ^v, ok
+		}
+	case *syntax.ComptimeCall: // $d('jobs', 4) is 4 unless a flag says something else
+		if x.Name.Name == "d" && len(x.Args) == 2 {
+			return e.evalInt(x.Args[1], depth+1)
 		}
 	case *syntax.Call: // u8(3)
 		to, _ := x.Fn.(*syntax.Ident)
