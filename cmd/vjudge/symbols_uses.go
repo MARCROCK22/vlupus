@@ -244,7 +244,7 @@ var (
 	inner   = regexp.MustCompile(`@local@\w+`)
 	named   = regexp.MustCompile(`([(,] ?(?:mut )?)(\w+) ([\w\[&?!(.])`)
 	module  = regexp.MustCompile(`\b[a-z_]\w*\.`)
-	unnamed = regexp.MustCompile(`Anon(Struct|Union)_\w+`)
+	unnamed = regexp.MustCompile(`\bAnon(Struct|Union)_\w+`)
 	simpler = strings.NewReplacer("fn(", "fn (", "!void", "!", "?void", "?", "mut ?&", "mut ?", "byteptr", "&u8", "charptr", "&char")
 )
 
@@ -252,7 +252,12 @@ var (
 // the parameters of a function, what returns nothing, where a local type is, and one that has
 // no name.
 func plainType(t string) string {
-	t = unnamed.ReplaceAllStringFunc(t, func(s string) string { return strings.ToLower(s[len("Anon"):len("AnonUnion")]) })
+	t = unnamed.ReplaceAllStringFunc(t, func(s string) string {
+		if strings.HasPrefix(s, "AnonUnion") {
+			return "union"
+		}
+		return "struct"
+	})
 	t = named.ReplaceAllStringFunc(simpler.Replace(inner.ReplaceAllString(t, "")), func(s string) string {
 		m := named.FindStringSubmatch(s)
 		if m[2] == "mut" || m[2] == "chan" || m[2] == "thread" || m[2] == "fn" {
