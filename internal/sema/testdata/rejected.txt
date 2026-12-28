@@ -1632,3 +1632,9 @@ fn main() {
 	other := []Node{}
 	other << Node{} // ERROR `other` is immutable: declare it with `mut` to append to it
 }
+-- list_of_unknown.v --
+fn main() {
+	mut x := [[nothing, 2]!] // ERROR undefined name `nothing`
+	x << [1, 2]!
+	println(x)
+}

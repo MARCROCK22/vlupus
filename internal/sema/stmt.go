@@ -312,7 +312,7 @@ func (c *checker) push(x *syntax.Binary, lt Type, arr *Array) {
 				}
 			}
 		}
-		if !one {
+		if !one && (arr.Elem == nil || known(arr.Elem)) {
 			want = arr
 		}
 	}
