@@ -210,6 +210,29 @@ module sibling
 	if got, want := r.Resolve(filepath.Join(dir, "app", "examples", "strings"), "strings"), filepath.Join(vlib, "strings"); got != want {
 		t.Errorf("strings from the examples: got %q, want %q", got, want)
 	}
+	// The tests of V are the project of the modules below them, and its library is not one.
+	tests := vtest.Write(t, `
+-- vlib/v/tests/one/one_test.v --
+import config
+-- vlib/v/tests/one/config/config.v --
+module config
+-- vlib/v/tests/one/helper/helper.v --
+module helper
+-- vlib/config/config.v --
+module config
+-- vlib/crypto/crypto.v --
+module crypto
+-- vlib/crypto/config/config.v --
+module config
+-- vlib/crypto/keys/keys.v --
+module keys
+`)
+	of := &project.Resolver{Config: project.Config{VRoot: tests, Target: cfg.Target}, FS: disk{}}
+	for from, want := range map[string]string{"v/tests/one/helper": "v/tests/one/config", "crypto/keys": "config"} {
+		if got, want := of.Resolve(filepath.Join(tests, "vlib", from), "config"), filepath.Join(tests, "vlib", want); got != want {
+			t.Errorf("config from %s: got %q, want %q", from, got, want)
+		}
+	}
 	if !r.Exists(filepath.Join(dir, "app"), "only_windows") || r.Exists(filepath.Join(dir, "app"), "nowhere") {
 		t.Error("Exists must tell a module for another platform from a missing one")
 	}

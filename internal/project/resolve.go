@@ -292,7 +292,7 @@ func (r *Resolver) Resolve(importerDir, mod string) string {
 	}
 	// A module may import a standard one that has its own short name, and a folder
 	// of examples named `gg` must not hide the module gg.
-	if root != "" && importerDir != root {
+	if root != "" && importerDir != root || inVlib && r.onlyTests(filepath.Dir(importerDir)) {
 		if dir := r.probe(filepath.Dir(importerDir), mod); dir != "" && dir != importerDir && !r.onlyPrograms(dir) {
 			return dir
 		}
@@ -417,6 +417,13 @@ func (r *Resolver) onlyPrograms(dir string) bool {
 		dirs = []string{dir}
 	}
 	return !slices.ContainsFunc(dirs, r.library)
+}
+
+// onlyTests reports whether a directory of V has tests and no module: they are the project
+// of the modules that lie below, which they import.
+func (r *Resolver) onlyTests(dir string) bool {
+	names := r.FS.List(dir)
+	return slices.ContainsFunc(names, IsTest) && len(r.Target.Sources(names)) == 0
 }
 
 // library reports whether a file of a directory belongs to a module that is not main.
