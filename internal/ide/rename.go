@@ -183,6 +183,7 @@ func (r *renamer) rename(all []*sema.Object) (*Renaming, error) {
 		return nil, err
 	}
 	if o := all[0]; o.Kind == sema.MethodObj || o.Kind == sema.FieldObj {
+		out.Doubts = append(out.Doubts, r.inGenerics(all, files)...)
 		out.Notes = r.implements(all, after, shifts)
 	}
 	return out, r.ctx.Err()
@@ -196,6 +197,66 @@ func (v *view) function(off int) syntax.Span {
 		}
 	}
 	return syntax.Span{}
+}
+
+// inGenerics lists the places x.name in the generic functions of the programs that have
+// some members, when it is not known what they mean. x can be of any type there, and the
+// module of the function knows nothing of it. The files that were looked at are left out.
+func (r *renamer) inGenerics(all []*sema.Object, seen []string) (out []Location) {
+	name := all[0].Name
+	generic := func(f *cache.File, d syntax.Stmt) bool {
+		fn, ok := d.(*syntax.FnDecl)
+		return ok && (len(fn.TypeParams) > 0 || genericReceiver(fn)) && strings.Contains(f.Text()[d.Pos():d.End()], "."+name)
+	}
+	var files []string
+	for _, path := range r.s.Naming(r.ctx, r.roots, nil, name) {
+		f := r.s.File(path)
+		if _, ok := slices.BinarySearch(seen, path); ok || f == nil || !strings.Contains(f.Text(), "."+name) {
+			continue
+		}
+		if slices.ContainsFunc(f.Unit().File.Decls, func(d syntax.Stmt) bool { return generic(f, d) }) {
+			files = append(files, path)
+		}
+	}
+	if len(files) == 0 {
+		return nil
+	}
+	var near []string
+	done := map[string]bool{}
+	for _, o := range all {
+		if !done[o.Pkg.Key] {
+			done[o.Pkg.Key] = true
+			near = append(near, related(r.s, r.roots, o)...)
+		}
+	}
+	for _, path := range files {
+		in := r.s.Check(path)
+		if in == nil || !slices.Contains(near, path) {
+			continue
+		}
+		for _, d := range in.Unit.File.Decls {
+			if generic(r.s.File(path), d) {
+				out = append(out, unknown(in, r.s.File(path), d, all[0])...)
+			}
+		}
+	}
+	return out
+}
+
+// genericReceiver reports whether fn is a method of a type such as List[T].
+func genericReceiver(fn *syntax.FnDecl) bool {
+	if fn.Receiver == nil {
+		return false
+	}
+	t := fn.Receiver.Type
+	for {
+		p, ok := t.(*syntax.PrefixType)
+		if !ok {
+			_, ok = t.(*syntax.Index)
+			return ok
+		}
+		t = p.X
+	}
 }
 
 // conflict reports what already has the new name where o is declared.

@@ -462,6 +462,16 @@ const main = Record{ answer: 'field' }
 const answer| = 42
 fn main() { println(main.answer + answer) }
 `, "result", "main.v:3: const result = 42\nmain.v:4: fn main() { println(main.result + result) }"},
+		{"field in a generic function", `
+-- main.v --
+import lib
+struct Digest { size| int }
+fn main() { println(lib.double(Digest{ size: 1 })) }
+-- lib/lib.v --
+module lib
+pub fn double[H](h H) int { return h.size * 2 }
+pub fn other(s string) int { return s.size }
+`, "bytes", "main.v:2: struct Digest { bytes int }\nmain.v:3: fn main() { println(lib.double(Digest{ bytes: 1 })) }\n? lib.v:2"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()

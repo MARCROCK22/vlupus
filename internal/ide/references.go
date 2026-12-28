@@ -106,27 +106,9 @@ func uses(ctx context.Context, s *cache.Snapshot, files []string, objs []*sema.O
 					maybe[i] = append(maybe[i], m.Location)
 				}
 			}
-			if isLocal(o) {
-				continue // its uses are all known
+			if !isLocal(o) { // the uses of a local are all known
+				maybe[i] = append(maybe[i], unknown(in, f, d, o)...)
 			}
-			members := map[*syntax.Ident]bool{} // the names that follow a dot or precede a colon
-			syntax.Walk(d, func(n syntax.Node) bool {
-				switch n := n.(type) {
-				case *syntax.ModuleDecl, *syntax.ImportDecl:
-					return false
-				case *syntax.Selector:
-					members[n.Sel] = true
-				case *syntax.Arg:
-					members[n.Name] = true
-				case *syntax.EnumVal:
-					members[n.Name] = true
-				case *syntax.Ident:
-					if sema.Plain(n.Name) == o.Name && members[n] == isMember(o) && in.UseAt(n.Pos()) == nil {
-						maybe[i] = append(maybe[i], Location{f, n.Span})
-					}
-				}
-				return true
-			})
 		}
 	})
 	refs, unsure = slices.Concat(found...), slices.Concat(maybe...)
@@ -138,6 +120,30 @@ func uses(ctx context.Context, s *cache.Snapshot, files []string, objs []*sema.O
 		}
 	}
 	return refs, unsure
+}
+
+// unknown lists the places of a declaration that have the name of o and could mean it, for
+// nothing tells what they mean.
+func unknown(in *sema.Info, f *cache.File, d syntax.Stmt, o *sema.Object) (out []Location) {
+	members := map[*syntax.Ident]bool{} // the names that follow a dot or precede a colon
+	syntax.Walk(d, func(n syntax.Node) bool {
+		switch n := n.(type) {
+		case *syntax.ModuleDecl, *syntax.ImportDecl:
+			return false
+		case *syntax.Selector:
+			members[n.Sel] = true
+		case *syntax.Arg:
+			members[n.Name] = true
+		case *syntax.EnumVal:
+			members[n.Name] = true
+		case *syntax.Ident:
+			if sema.Plain(n.Name) == o.Name && members[n] == isMember(o) && in.UseAt(n.Pos()) == nil {
+				out = append(out, Location{f, n.Span})
+			}
+		}
+		return true
+	})
+	return out
 }
 
 // Reference is a place that names something.
