@@ -529,11 +529,19 @@ func (im *Import) span() syntax.Span {
 
 // Foreign returns a platform that compiles the code at off, if that of in leaves it out.
 func (in *Info) Foreign(off int) (t project.Target, ok bool) {
-	// This is asked everywhere, and there is hardly ever a $if around.
+	// This is asked everywhere, and there is hardly ever such a $if before.
 	f := in.Unit.File
 	i := sort.Search(len(f.Decls), func(i int) bool { return f.Decls[i].End() >= off })
-	if i == len(f.Decls) || !strings.Contains(f.Src[f.Decls[i].Pos():f.Decls[i].End()], "$if") {
+	if i == len(f.Decls) || f.Decls[i].Pos() > off {
 		return t, false
+	}
+	for _, src, found := strings.Cut(f.Src[f.Decls[i].Pos():off], "$if"); ; _, src, found = strings.Cut(src, "$if") {
+		if !found {
+			return t, false
+		}
+		if cond, _, _ := strings.Cut(src, "{"); !ofTypes(cond) {
+			break
+		}
 	}
 	type branch struct {
 		x *syntax.If

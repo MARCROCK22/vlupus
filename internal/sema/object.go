@@ -606,6 +606,18 @@ func branchTruth(x *syntax.If, i int, t project.Target) project.Truth {
 	return result
 }
 
+// ofTypes reports whether the condition of a $if, as it is written, asks only about types and
+// their members: then no branch is for another platform or flag.
+func ofTypes(cond string) bool {
+	for part := range strings.FieldsFuncSeq(cond, func(r rune) bool { return r == '&' || r == '|' }) {
+		asks := func(word string) bool { return strings.Contains(part, word) }
+		if strings.ContainsAny(part, "?@(") || !asks(".") && !asks(" is ") && !asks(" !is ") && !asks(" in ") && !asks(" !in ") {
+			return false
+		}
+	}
+	return true
+}
+
 func condTruth(c syntax.Expr, t project.Target) project.Truth {
 	switch c := c.(type) {
 	case *syntax.Ident:

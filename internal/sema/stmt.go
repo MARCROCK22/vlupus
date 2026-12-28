@@ -1033,6 +1033,7 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 		}
 	}
 	fails := false    // the branch before leaves an error
+	forTypes := true  // no condition of a $if up to here asks about the platform or a flag
 	var before []cast // what follows from the earlier conditions being false
 	for i, b := range x.Branches {
 		live := project.Yes
@@ -1040,6 +1041,7 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 			live = branchTruth(x, i, c.w.Target)
 			if b.Cond != nil {
 				c.comptimeCond(b.Cond)
+				forTypes = forTypes && ofTypes(c.unit.File.Src[b.Cond.Pos():b.Cond.End()])
 			}
 			body := func() {
 				s := c.open(b)
@@ -1054,7 +1056,13 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 				continue
 			}
 			was, old := typed, result
-			c.asleep(body)
+			if forTypes {
+				c.mute++
+				body()
+				c.mute--
+			} else {
+				c.asleep(body)
+			}
 			if live == project.No || result == nil || branchTruth(x, i, c.w.Target.Usual()) == project.No { // the others tell
 				typed, result = was, old
 			}
@@ -1332,10 +1340,12 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 	if x.Comptime {
 		c.mute++
 		defer func(old bool) { c.dormant = old; c.mute-- }(c.dormant)
-		c.dormant = true
 	}
 	st := c.expr(x.Subject, nil)
 	_, onType := st.(*typeValue)
+	if x.Comptime && !onType && !ofTypes(c.unit.File.Src[x.Subject.Pos():x.Subject.End()]) {
+		c.dormant = true
+	}
 	if onType {
 		st = nil
 	}
