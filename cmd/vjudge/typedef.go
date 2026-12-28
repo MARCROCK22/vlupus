@@ -143,6 +143,10 @@ func (j *typing) judge(path string, f *cache.File, a answer) (what, detail strin
 		return kind + ": declared next to the name too, in what V does not take into the program", ""
 	case ours != nil && len(want) == 0 && aliasOfFunction.MatchString(j.text(*ours)) && strings.Contains(a.hover, a.name+" fn "):
 		return kind + ": the alias of the function that V shows", ""
+	case variantShown.MatchString(a.hover) && variantShown.FindStringSubmatch(a.hover)[2] != a.name:
+		return "V answers about the variant that holds the type", untold
+	case kind == "enum value" && len(want) > 0 && j.isSum(want[0]):
+		return "V says a sum type where the value is of one of its enums", untold
 	case ours == nil && j.isParameter(path, a.off):
 		return "V says what a type parameter is there", untold
 	case len(want) == 0 && parameter.MatchString(name):
@@ -345,7 +349,7 @@ var (
 	enumValue       = regexp.MustCompile(`^([\w.]+)\.@?\w+( = .*)?$`)
 	variable        = regexp.MustCompile(`^(?:const |__global )?@?([\w.]*)`)
 	parameter       = regexp.MustCompile(`^[A-Z]$`)
-	variantShown    = regexp.MustCompile(`^struct (?:\w+\.)?(\w+)@variant@`)
+	variantShown    = regexp.MustCompile(`^struct (?:\w+\.)?(\w+)@variant@(\w+)`)
 	held            = regexp.MustCompile(`^\w*(?:\((\w*))?`) // by a variant with a name
 	constraint      = regexp.MustCompile(`^\[\w* ?([\w.]*)`)
 	aliasOfFunction = regexp.MustCompile(`^\w+(?:\[[^\]]*\])? = fn\b`)
