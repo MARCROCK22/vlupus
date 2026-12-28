@@ -158,8 +158,8 @@ func (m *clone) place(t *trial, line int) string {
 	return place(t.corpus, m.path, t.s.File(m.path).Lines(), m.original(off))
 }
 
-// collect gives each copy what is said about it.
-func collect(t *trial, s *cache.Snapshot, path string, own []*clone, says ruling) {
+// collect gives each copy what is said about it. got tells that V checked what they have inside.
+func collect(t *trial, s *cache.Snapshot, path string, own []*clone, says ruling, got bool) {
 	l := s.File(path).Lines()
 	at := func(off int) (*line, int) {
 		i, there := slices.BinarySearchFunc(own, off, func(m *clone, off int) int { return cmp.Compare(m.from, off) })
@@ -176,6 +176,7 @@ func collect(t *trial, s *cache.Snapshot, path string, own []*clone, says ruling
 		}
 		return m.lines[n], off - m.from
 	}
+	var after []said // what V does not parse after the copies, because of the last one if no other
 	for _, x := range says.list {
 		if x.File != path || strings.Contains(x.Message, sentinel) {
 			continue
@@ -187,8 +188,12 @@ func collect(t *trial, s *cache.Snapshot, path string, own []*clone, says ruling
 				continue
 			} else if t.before(x) {
 				t.ok("errors of V in the rest of the file, which it has without the copies too", 1)
+			} else if twice.MatchString(x.Message) {
+				t.ok("errors of V about what the judge adds to a file that V reads twice", 1)
+			} else if got {
+				t.miss("in another place of the file: "+general(x.Message), fmt.Sprintf("%s:%d:%d", t.rel(path), x.Line, x.Col), "%s", x.Message)
 			} else {
-				t.bad("V does not accept the program: "+general(x.Message), fmt.Sprintf("%s:%d:%d", t.rel(path), x.Line, x.Col), "%s", x.Message)
+				after = append(after, x)
 			}
 		} else if x.Severity == "error" {
 			at.errors = append(at.errors, x)
@@ -196,12 +201,18 @@ func collect(t *trial, s *cache.Snapshot, path string, own []*clone, says ruling
 			at.others = append(at.others, x)
 		}
 	}
+	if last := own[len(own)-1]; len(after) > 0 && !slices.ContainsFunc(own, func(m *clone) bool { return m.first() != nil }) {
+		last.lines[last.line(len(last.text))] = &line{errors: after}
+	}
 	for _, d := range ide.Diagnostics(s, path) {
 		if at, _ := at(d.Span.Pos()); at != nil {
 			at.ours = append(at.ours, d)
 		}
 	}
 }
+
+// twice is what V says about the names that the judge gives when it reads a file two times.
+var twice = regexp.MustCompile("^(cannot register struct|duplicate const) `(?i:zz)[0-9]+`")
 
 // errors calls f with each error that V finds in the copy.
 func (m *clone) errors(f func(line int, x *said)) {
@@ -235,10 +246,11 @@ func (m *clone) agrees(n int, d sema.Diag) (how string, ok bool) {
 		return "in the same line", true
 	}
 	m.errors(func(line int, x *said) {
-		if sameName(d.Msg, x.Message) || d.Code == "unhandled" && m.names(x) != "" && strings.HasPrefix(d.Msg, "`"+m.names(x)+"` is ") {
+		name := m.names(x)
+		if sameName(d.Msg, x.Message) || name != "" && ((d.Code == "unhandled" || d.Code == "immutable") && strings.HasPrefix(d.Msg, "`"+name+"` is ") || strings.HasPrefix(d.Msg, "module `"+name+"` has no ")) {
 			how, ok = "about the same name, which V does not say every time", true
 		}
-		if name := m.names(x); name != "" && strings.HasPrefix(m.text[min(d.Span.End()-m.from, len(m.text)):], "."+name) {
+		if name != "" && strings.HasPrefix(m.text[min(d.Span.End()-m.from, len(m.text)):], "."+name) {
 			how, ok = "about the same field, which V points at in the closest text like it", true
 		}
 		for i := range m.list {
@@ -246,9 +258,12 @@ func (m *clone) agrees(n int, d sema.Diag) (how string, ok bool) {
 			if name := k.name + "zz"; k.name != "" && strings.Contains(d.Msg, name) && strings.Contains(x.Message, name) {
 				how, ok = "about the same name, which V says where it matters", true
 			}
-			from, to := m.copied(k.where.P), m.copied(k.where.E)
-			if d.Severity == sema.Error && from <= n && n <= to && m.copied(k.stmt.P) <= line && line <= m.copied(k.stmt.E) {
+			from, to, start, end := m.copied(k.where.P), m.copied(k.where.E), m.copied(k.stmt.P), m.copied(k.stmt.E)
+			if d.Severity == sema.Error && from <= n && n <= to && start <= line && line <= end {
 				how, ok = "in the line of the mutant, while V says it in another of the statement", true
+			}
+			if from <= line && line <= to && start <= n && n <= end && !strings.HasPrefix(k.kind, "name: ") {
+				how, ok = "in the statement of the mutant, while V says it in the line that is changed", true
 			}
 		}
 	})
@@ -266,6 +281,14 @@ func (m *clone) before(t *trial, d sema.Diag) bool {
 // on what the mutant has changed.
 func (m *clone) halted(n int) (is bool) {
 	m.errors(func(line int, x *said) { is = is || line < n && x.Message == "undefined variable: `it`" })
+	return is
+}
+
+// refused reports whether V finds an error in the copy that it finds in the function too.
+func (m *clone) refused(t *trial) (is bool) {
+	m.errors(func(_ int, x *said) {
+		is = is || t.before(said{File: m.path, Message: strings.ReplaceAll(x.Message, m.name(), m.fn.Name.Name)})
+	})
 	return is
 }
 
@@ -303,6 +326,9 @@ func (m *clone) compare(t *trial, turn int) []mutant {
 				continue
 			} else if m.halted(n) {
 				t.skip("reports about the rest of a function, where V stops at an `it` that has no list now", 1)
+				continue
+			} else if m.refused(t) {
+				t.skip("reports about functions that V refuses as they are, and may not look at the rest of", 1)
 				continue
 			}
 			if len(m.list) > 1 {

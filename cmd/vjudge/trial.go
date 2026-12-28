@@ -227,16 +227,6 @@ func (t *trial) read(all []*clone, first bool) outcome {
 	if err != nil || says.late || strings.Contains(says.loose, "memory usage reached") {
 		return stopped
 	}
-	now := t.s.WithEdits(texts)
-	for path, own := range own {
-		collect(t, now, path, own, says)
-		if first {
-			inEditor(t, now, path, own)
-		}
-	}
-	if says.loose != "" && !t.before(said{Message: says.loose}) {
-		t.bad("V says more", t.rel(t.p.key), "%.500s", says.loose)
-	}
 	how := unparsed
 	for _, x := range says.list {
 		if strings.Contains(x.Message, sentinel) {
@@ -245,6 +235,16 @@ func (t *trial) read(all []*clone, first bool) outcome {
 			id, _ := strconv.Atoi(m[1])
 			all[min(id, len(all)-1)].swallows = true
 		}
+	}
+	now := t.s.WithEdits(texts)
+	for path, own := range own {
+		collect(t, now, path, own, says, how == checked)
+		if first {
+			inEditor(t, now, path, own)
+		}
+	}
+	if says.loose != "" && !t.before(said{Message: says.loose}) {
+		t.bad("V says more", t.rel(t.p.key), "%.500s", says.loose)
 	}
 	return how
 }
