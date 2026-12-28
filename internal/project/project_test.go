@@ -139,9 +139,9 @@ func (disk) Dirs(dir string) (names []string) {
 	return names
 }
 
-func (d disk) Module(path string) string {
+func (d disk) Head(path string) project.Head {
 	src, _ := d.ReadFile(path)
-	return project.Clause(src)
+	return project.ReadHead(src)
 }
 
 func TestResolve(t *testing.T) {

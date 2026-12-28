@@ -127,12 +127,12 @@ type importKey struct {
 // disappear.
 type listing struct {
 	mu      sync.Mutex
-	modules map[string]*modules // by project root
-	read    map[string]string   // the module that each file said to be of
+	modules map[string]*modules     // by project root
+	read    map[string]project.Head // what each file said of its module
 }
 
 func newListing() *listing {
-	return &listing{modules: map[string]*modules{}, read: map[string]string{}}
+	return &listing{modules: map[string]*modules{}, read: map[string]project.Head{}}
 }
 
 // outdated reports whether what a listing has may be wrong, now that a file has changed on
@@ -143,7 +143,7 @@ func (l *listing) outdated(path string, s *state) bool {
 	}
 	defer l.mu.Unlock()
 	was, read := l.read[path]
-	return len(l.modules) > 0 && (!read || was != s.Module(path))
+	return len(l.modules) > 0 && (!read || was != s.Head(path))
 }
 
 // reader is a state that notes what it reads for a listing.
@@ -152,11 +152,11 @@ type reader struct {
 	to *listing
 }
 
-// Module implements project.FS.
-func (r reader) Module(path string) string {
-	name := r.state.Module(path)
-	r.to.read[path] = name
-	return name
+// Head implements project.FS.
+func (r reader) Head(path string) project.Head {
+	h := r.state.Head(path)
+	r.to.read[path] = h
+	return h
 }
 
 // spread is a module whose files are in several directories.
@@ -746,7 +746,7 @@ func (v view) beside(dir, name string) string {
 	}
 	var key string
 	for _, n := range v.target.Sources(v.s.List(dir)) {
-		if path := filepath.Join(dir, n); v.s.Module(path) != name {
+		if path := filepath.Join(dir, n); v.s.Head(path).Module != name {
 			continue
 		} else if p := v.Package(dir); p != nil && p.Name == name {
 			return dir
@@ -780,7 +780,7 @@ func (v view) Exists(u *sema.Unit, path string) bool {
 	cfg := v.s.Config
 	cfg.Target = v.target
 	dir := filepath.Dir(u.Path)
-	if slices.ContainsFunc(v.target.Sources(v.s.List(dir)), func(n string) bool { return v.s.Module(filepath.Join(dir, n)) == path }) {
+	if slices.ContainsFunc(v.target.Sources(v.s.List(dir)), func(n string) bool { return v.s.Head(filepath.Join(dir, n)).Module == path }) {
 		return true
 	}
 	return (&project.Resolver{Config: cfg, FS: v.s}).Exists(dir, path)

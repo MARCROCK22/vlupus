@@ -1,4 +1,3 @@
-^V does not know [^\t]*\t[^\t]*\timport [\w.]+( as _)?: module `\w+` has been deprecated since 	V knows the module, and refuses it from the day of its deprecated_after on: vlupus does not tell what is deprecated
 ^V does not know [^\t]*\tvlib/builtin/[^\t]*\t.*\b(key|value)_alignment\b.* `DenseArray`	builtin has map_d_v3_backend.v for V, and with it these fields: asked for the folder as if it was a program, V reads map.v
 ^V does not know [^\t]*\tvlib/v/tests/comptime/config_module_fields/generichelper/generichelper\.v:	it calls `real` the module config of its folder, and V looks for the names in vlib/config
 ^V does not know after a dot\t[^\t]*\t\w+\.type_(idx|name)\(\): unknown method or field: `\w+@variant@	V does not give a named variant what any value of a sum type has

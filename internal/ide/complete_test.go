@@ -930,10 +930,15 @@ nothing to import
 module main
 -- samples/x/x.v --
 module x
+-- samples/past/past.v --
+@[deprecated]
+@[deprecated_after: '2020-01-31']
+module past
 `
 	for _, c := range []offers{
 		{"import ¦" + files, "parts: module, os: module, samples: module", "docs tests"},
-		{"import samples.¦" + files, "x: module", "Not_a_module"},
+		{"import samples.¦" + files, "x: module", "Not_a_module past"},
+		{"fn f() {\n\tpas¦\n}" + files, "", "past"},
 		{"fn f() {\n\tprintln('\nimport par¦\n')\n}" + files, "", "parts"},
 		{"import parts.¦" + files, "tests: module", "docs wheel"},
 		{"import parts.tests.¦" + files, "wheel: module", "docs"},
