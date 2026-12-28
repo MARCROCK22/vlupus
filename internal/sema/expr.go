@@ -137,7 +137,11 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		return c.builtin(x, want)
 	case *syntax.ComptimeCall:
 		var last Type
-		for _, a := range x.Args {
+		for i, a := range x.Args {
+			if i > 0 && x.Name.Name == "__offsetof" {
+				c.offsetField(last, a)
+				break
+			}
 			c.mute++
 			last = c.expr(a, nil)
 			c.mute--
@@ -1480,13 +1484,7 @@ func (c *checker) builtin(x *syntax.Builtin, want Type) Type {
 	var t Type
 	for i, a := range x.Args {
 		if x.Kind == syntax.KwOffsetOf && i > 0 {
-			if id, ok := a.(*syntax.Ident); ok {
-				if s, ok := t.(*typeValue); ok {
-					if m, f := c.member(s.T, Plain(id.Name)); f == present && m.Obj != nil {
-						c.use(id, m.Obj)
-					}
-				}
-			}
+			c.offsetField(t, a)
 			break
 		}
 		if x.Kind != syntax.KwDump {
@@ -1508,6 +1506,16 @@ func (c *checker) builtin(x *syntax.Builtin, want Type) Type {
 		}
 	}
 	return nil
+}
+
+// offsetField checks the second argument of __offsetof, a field of the type before it.
+func (c *checker) offsetField(of Type, x syntax.Expr) {
+	id, ok := x.(*syntax.Ident)
+	if t, isType := of.(*typeValue); ok && isType {
+		if m, f := c.find(t.T, Plain(id.Name), false); f == present && m.Obj != nil {
+			c.use(id, m.Obj)
+		}
+	}
 }
 
 func (c *checker) unary(x *syntax.Unary, want Type) Type {
