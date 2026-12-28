@@ -575,8 +575,10 @@ fn receiver(b Box[[]f64]) {
 
 type Maybe = ?int
 
-fn opened[T](t T, mut options map[string]Maybe) {
+fn opened[T](t T, held map[string]T, mut options map[string]Maybe) {
 	if a := t {
+	}
+	if e := held['a'] { // T
 	}
 	b := C.lower_case
 	for _, mut c in &options { // Maybe

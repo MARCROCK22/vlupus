@@ -1165,8 +1165,8 @@ func (c *checker) guard(g *syntax.Guard) Type {
 		if n := Plain(v.Name.Name); n != "_" && c.hidden(n) != nil {
 			c.errorf(v.Name, "redefined", "`"+n+"` is already defined")
 		}
-		if isParam(vt) && !wrapped { // it must be an option, and nothing tells of what
-			vt = nil
+		if _, key := g.X.(*syntax.Index); isParam(vt) && !wrapped && !key {
+			vt = nil // it must be an option, and nothing tells of what
 		}
 		o := c.bind(v.Name, VarObj, settle(vt), v.Mut)
 		o.Node = v
