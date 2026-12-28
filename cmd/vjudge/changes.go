@@ -377,13 +377,14 @@ func (b *batch) judge() {
 
 // ours is what vlupus makes of a text.
 type ours struct {
+	text string
 	msg  string // of the first error
 	tree string
 }
 
 func read(text string) *ours {
 	f := syntax.Parse(text)
-	o := &ours{tree: shape(f)}
+	o := &ours{text: text, tree: shape(f, true)}
 	if errs := f.Errors(); len(errs) > 0 {
 		o.msg = errs[0].Msg
 	}
@@ -408,6 +409,8 @@ func (b *batch) compare(p pair, was, is *ours, before, now parsed) {
 		b.skip("only V refuses it: "+different.ReplaceAllString(now.msg, "_"), 1)
 	case alike && msg != "":
 		b.bad("V reads the same "+p.what+": "+msg, place, "%s", shown(p, b.src))
+	case alike && !same && shape(syntax.Parse(was.text), false) == shape(syntax.Parse(is.text), false):
+		b.skip("in a struct without a name, which the tree of V has only as a name", 1)
 	case alike && !same:
 		b.bad("another tree "+p.what, place, "%s", shown(p, b.src))
 	case alike:
@@ -471,8 +474,9 @@ func (b *batch) v(texts []string) (out []parsed, err error) {
 	return out, nil
 }
 
-// shape writes a tree without the places.
-func shape(f *syntax.File) string {
+// shape writes a tree without the places, and perhaps without the fields of structs that
+// have no name.
+func shape(f *syntax.File, all bool) string {
 	var out bytes.Buffer
 	var write func(n syntax.Node)
 	write = func(n syntax.Node) {
@@ -501,6 +505,10 @@ func shape(f *syntax.File) string {
 						out.WriteString(" " + f.Src[t.Pos:t.End])
 					}
 				}
+			}
+		case *syntax.StructType:
+			if !all {
+				return
 			}
 		case *syntax.HashStmt, *syntax.Asm, *syntax.Sql:
 			out.WriteString(n.(interface{ Text(string) string }).Text(f.Src))

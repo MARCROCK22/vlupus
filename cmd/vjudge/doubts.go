@@ -226,7 +226,9 @@ func (p *program) hear(files []*doubtful) {
 		}
 		for _, d := range ide.Diagnostics(now, f.path) {
 			line, _ := now.File(f.path).Lines().Position(d.Span.Pos())
-			if x := f.at(int(line) + 1); x != nil && x.ours == "" && d.Severity == sema.Error {
+			// The copies go after the statements of a script, where they all are wrong for both.
+			late := strings.HasSuffix(d.Msg, "the declarations go before them")
+			if x := f.at(int(line) + 1); x != nil && x.ours == "" && d.Severity == sema.Error && !late {
 				x.ours = d.Code + ": " + d.Msg
 			}
 		}
@@ -354,7 +356,7 @@ func (f *doubtful) write() string {
 	h.Write([]byte(f.path))
 	for i, x := range f.list {
 		text, _ := copyOf(f.src, x.d, x.change, i)
-		text += fmt.Sprintf("\n\nfn zz_end%d_%d() {\n}", h.Sum32(), i)
+		text += fmt.Sprintf("\n\npub fn zz_end%d_%d() {\n}", h.Sum32(), i)
 		x.from = line
 		line += strings.Count(text, "\n") + 2
 		x.to = line - 1
