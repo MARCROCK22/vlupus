@@ -1113,34 +1113,13 @@ func (p *parser) selectExpr() Expr {
 func (p *parser) stringLit() Expr {
 	t := p.next()
 	s := &StringLit{exprNode: exprNode{Span{t.Pos, t.End}}}
-	body := p.text(t)
-	i := 0
-	if body[0] != '\'' && body[0] != '"' {
-		s.Prefix = body[0]
-		i = strings.IndexAny(body, `'"`)
+	lit := p.text(t)
+	if lit[0] != '\'' && lit[0] != '"' {
+		s.Prefix = lit[0]
 	}
-	if s.Prefix == 'r' || !strings.Contains(body, "${") {
-		return s
-	}
-	quote := body[i]
-	for i++; i < len(body); {
-		switch {
-		case body[i] == '\\':
-			i += 2
-		case body[i] == quote:
-			return s
-		case body[i] == '$' && i+1 < len(body) && body[i+1] == '{':
-			end, ok := interpolationEnd(body, i+2, 0)
-			if !ok {
-				return s
-			}
-			from, to := int(t.Pos)+i+2, int(t.Pos)+end-1
-			s.Parts = append(s.Parts, p.interpolation(from, to))
-			i = end
-		default:
-			i++
-		}
-	}
+	Interpolations(lit, func(from, to int) {
+		s.Parts = append(s.Parts, p.interpolation(int(t.Pos)+from, int(t.Pos)+to))
+	})
 	return s
 }
 
