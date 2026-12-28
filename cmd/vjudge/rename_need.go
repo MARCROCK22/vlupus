@@ -67,7 +67,7 @@ func (j *renames) needed() error {
 			}
 		}
 	})
-	t := &trial{renames: j, changes: map[string][]swap{}, named: map[string]*symbol{}}
+	t := &newNames{renames: j, changes: map[string][]swap{}, named: map[string]*symbol{}}
 	work := make(chan *symbol, len(list))
 	for _, x := range list {
 		what := "names that the compiler has"
@@ -88,7 +88,7 @@ func (j *renames) needed() error {
 		work <- x
 	}
 	close(work)
-	w := &tree{trial: t, dir: j.c.root + "-need"}
+	w := &tree{newNames: t, dir: j.c.root + "-need"}
 	ended, out := w.tested(j.c.root, probes, 6*time.Minute)
 	for _, rel := range probes {
 		if ended[rel] != "OK" {
@@ -120,8 +120,8 @@ func (j *renames) here(x *symbol) bool {
 }
 
 // need tells which of some names V needs, each one in turn.
-func (t *trial) need(dir string, work <-chan *symbol) error {
-	w := &tree{trial: t, dir: dir, have: map[string]uint64{}, left: map[*symbol]part{}}
+func (t *newNames) need(dir string, work <-chan *symbol) error {
+	w := &tree{newNames: t, dir: dir, have: map[string]uint64{}, left: map[*symbol]part{}}
 	if err := w.copy(); err != nil {
 		return err
 	}
@@ -176,7 +176,7 @@ func (t *tree) fails(x *symbol) bool {
 }
 
 // has looks for a name in the file of the compiler that the server says.
-func (t *trial) has(x *symbol) bool {
+func (t *newNames) has(x *symbol) bool {
 	_, where, _ := strings.Cut(x.why.Error(), ", in ")
 	name, _, _ := strings.Cut(where, ":")
 	word := regexp.MustCompile(`['"._]` + regexp.QuoteMeta(x.obj.Name) + `\b`)

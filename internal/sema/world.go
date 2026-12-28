@@ -165,6 +165,18 @@ func (e *env) module(name string) (*moduleRef, *Import) {
 	return nil, nil
 }
 
+// importsType reports whether one of the modules that the file imports has the type name.
+func (e *env) importsType(name string) bool {
+	return name[0] >= 'A' && name[0] <= 'Z' && slices.ContainsFunc(e.unit.Imports, func(im Import) bool {
+		p := e.at(e.w.Resolve(e.unit, im.Path))
+		if p == nil {
+			return false
+		}
+		o := p.Lookup(name)
+		return o != nil && o.Kind.IsType()
+	})
+}
+
 // elsewhere reports whether to say nothing about name, which p lacks: either nobody
 // would hear it, or a file of the same directory that is not compiled here declares it.
 func (e *env) elsewhere(p *Package, name string) bool {
@@ -183,7 +195,17 @@ func (e *env) imported(name string) bool {
 // same directory that is not compiled here. It may have to read all of them.
 func (w *World) elsewhere(p *Package, name string) bool {
 	for _, h := range w.hidden(p) {
-		if h.names[name] != nil || h.c[name] != nil || h.ctypes[name] != nil {
+		if h.names[name] != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// elsewhereC is elsewhere for C.name.
+func (w *World) elsewhereC(p *Package, name string) bool {
+	for _, h := range w.hidden(p) {
+		if h.c[name] != nil || h.ctypes[name] != nil {
 			return true
 		}
 	}
@@ -335,6 +357,8 @@ func (e *env) typ(x syntax.Expr) Type {
 		}
 		if v, ok := by.evalInt(x.Len, 0); ok {
 			n = v
+		} else if id, ok := x.Len.(*syntax.Ident); ok && basicType(Plain(id.Name)) != nil {
+			return nil // a map without its name, which V does not say anything of
 		}
 		return &Fixed{t, n}
 	case *syntax.MapType:
@@ -830,7 +854,7 @@ func (e *env) macros(x syntax.Expr) bool {
 			return field && e.macros(x.X)
 		}
 		name := x.Sel.Name // in lower case it is a variable, which can be of any type
-		return id.Name == "C" && name != strings.ToLower(name) && e.lookupC(name) == nil && e.w.reach(e.pkg).whole && !e.w.elsewhere(e.pkg, name)
+		return id.Name == "C" && name != strings.ToLower(name) && e.lookupC(name) == nil && e.w.reach(e.pkg).whole && !e.w.elsewhereC(e.pkg, name)
 	}
 	return false
 }
@@ -945,7 +969,7 @@ func (e *env) evalInt(x syntax.Expr, depth int) (int64, bool) {
 		}
 	case *syntax.If:
 		for i, b := range x.Branches {
-			truth := branchTruth(x, i, e.w.Target)
+			truth := BranchTruth(x, i, e.w.Target)
 			if !x.Comptime || truth == project.Maybe {
 				break
 			}

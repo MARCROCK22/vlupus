@@ -29,7 +29,7 @@ var (
 
 // run has V run the tests that it accepts with the new names. They have to pass if they do
 // as they were.
-func (t *trial) run(trees []*tree) error {
+func (t *newNames) run(trees []*tree) error {
 	tests := slices.DeleteFunc(slices.Sorted(slices.Values(t.tests)), func(rel string) bool {
 		other := starts.MatchString(t.s.File(filepath.Join(t.c.root, rel)).Text())
 		if other {
@@ -262,7 +262,7 @@ func (t *tree) inTexts(x *symbol, files []string) (found bool) {
 }
 
 // data lists the JSON files of the project of a file, which its tests may read.
-func (t *trial) data(rel string) (list []string) {
+func (t *newNames) data(rel string) (list []string) {
 	for dir := filepath.Dir(rel); dir != "."; dir = filepath.Dir(dir) {
 		root := filepath.Join(t.c.root, dir)
 		if _, err := os.Stat(filepath.Join(root, "v.mod")); err != nil {
@@ -280,7 +280,7 @@ func (t *trial) data(rel string) (list []string) {
 }
 
 // said calls f with the words in the texts of a file, apart from the code in them.
-func (t *trial) said(rel string, sure bool, f func(at int, word string)) {
+func (t *newNames) said(rel string, sure bool, f func(at int, word string)) {
 	path := filepath.Join(t.c.root, rel)
 	if filepath.Ext(rel) == ".json" {
 		src := t.s.File(path).Text()

@@ -38,8 +38,8 @@ func (p built) String() string {
 	return strings.TrimSpace(p.flags + " " + strings.Join(p.of[:min(3, len(p.of))], " "))
 }
 
-// trial has V check the programs of the files with every new name in them.
-type trial struct {
+// newNames has V check the programs of the files with every new name in them.
+type newNames struct {
 	*renames
 	changes map[string][]swap // by file, relative to the root
 	pages   []string          // those of the files that are not V code, as the templates
@@ -67,7 +67,7 @@ const (
 
 // tree is a copy of the code of V, where a worker writes the new names.
 type tree struct {
-	*trial
+	*newNames
 	dir  string
 	have map[string]uint64 // which changes each file has
 	news int               // how many of the broken ones it knows
@@ -82,7 +82,7 @@ type tree struct {
 const searching = time.Hour
 
 func (j *renames) compile() error {
-	t := &trial{renames: j, changes: map[string][]swap{}, named: map[string]*symbol{}, until: time.Now().Add(searching)}
+	t := &newNames{renames: j, changes: map[string][]swap{}, named: map[string]*symbol{}, until: time.Now().Add(searching)}
 	for _, x := range merge(j.leaders()) {
 		if x.name != "" && len(x.name) > 1 {
 			t.named[x.name] = x
@@ -122,7 +122,7 @@ func (j *renames) compile() error {
 	var wg sync.WaitGroup
 	var trees []*tree
 	for i := range runtime.NumCPU() {
-		w := &tree{trial: t, dir: fmt.Sprint(j.c.root, "-", i), have: map[string]uint64{}, left: map[*symbol]part{}}
+		w := &tree{newNames: t, dir: fmt.Sprint(j.c.root, "-", i), have: map[string]uint64{}, left: map[*symbol]part{}}
 		if err := w.plant(); err != nil {
 			return err
 		}
@@ -245,7 +245,7 @@ func (t *tree) plant() error {
 }
 
 // changed lists the files with new names.
-func (t *trial) changed() []string { return slices.Collect(maps.Keys(t.changes)) }
+func (t *newNames) changed() []string { return slices.Collect(maps.Keys(t.changes)) }
 
 // sound chooses all the changes but those that V does not take.
 func (t *tree) sound(ch swap) bool {
