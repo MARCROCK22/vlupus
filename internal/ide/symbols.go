@@ -67,7 +67,8 @@ func symbols(src string, comments []syntax.Comment, decls []syntax.Stmt) []Symbo
 		var b strings.Builder
 		i := sort.Search(len(comments), func(i int) bool { return int(comments[i].Pos) >= p })
 		for ; i < len(comments) && int(comments[i].Pos) < e; i++ {
-			b.WriteString(src[p:comments[i].Pos] + " ")
+			b.WriteString(src[p:comments[i].Pos])
+			b.WriteByte(' ')
 			p = int(comments[i].End)
 		}
 		return oneLine(b.String() + src[p:e])

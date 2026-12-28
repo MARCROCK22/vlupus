@@ -387,13 +387,16 @@ fn show(any Any) {
 }
 
 // TestHighlights counts the places that are highlighted with the one at the mark: a closure
-// has a copy of err, and a branch for several types uses what each of them has.
+// has a copy of err, a branch for several types uses what each of them has, and a function
+// can be another one for some platform.
 func TestHighlights(t *testing.T) {
 	const types = "struct A {\n\tname string\n}\n\nstruct B {\n\tname string\n}\n\ntype Any = A | B | int\n\n"
 	for _, src := range []string{
 		"fn f() ! {\n}\n\nfn main() {\n\tf() or {\n\t\tshow := fn [err] () string {\n\t\t\treturn ^err.msg()\n\t\t}\n\t\tprintln(err)\n\t}\n}\n",
 		types + "fn f(x Any) {\n\tmatch x {\n\t\tA, B { println(x.^name) }\n\t\telse {}\n\t}\n}\n",
 		types + "fn f(x Any, a A) {\n\tprintln(a.^name)\n\tmatch x {\n\t\tA, B { println(x.name) }\n\t\telse {}\n\t}\n}\n",
+		"$if windows {\n\tfn size() int { return 1 }\n} $else {\n\tfn size() int { return 2 }\n}\n\nfn main() {\n\tprintln(^size())\n}\n",
+		"module lib\n\nfn size() int { return 1 }\n\nfn twice() int { return ^size() + size() }\n-- main.c.v --\nmodule lib\n\nfn size() int { return 2 }\n",
 	} {
 		before, after, _ := strings.Cut(src, "^")
 		path := filepath.Join(vtest.Write(t, "-- main.v --\n"+before+after), "main.v")
