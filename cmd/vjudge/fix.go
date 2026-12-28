@@ -424,6 +424,8 @@ func (j *fixing) file(path string) {
 	j.organize(path, in.Unit.File)
 }
 
+var template = regexp.MustCompile(`\$(tmpl|html|v?w?eb\.html)\(`)
+
 // organize lets the server put the imports of a file in order: as they are, without any
 // and with some more. What comes out has to be in order, with the same comments.
 func (j *fixing) organize(path string, f *syntax.File) {
@@ -504,6 +506,9 @@ func (j *fixing) organize(path string, f *syntax.File) {
 			continue
 		case len(extra) > 0 && quiet:
 			j.r.skip(what+": the server says nothing about the file", 1)
+			continue
+		case len(extra) > 0 && template.MatchString(f.Src):
+			j.r.skip(what+": a template of the file could use them", 1)
 			continue
 		case len(extra) > 0 && what != "organize imports, without them":
 			j.r.bad(what+": it leaves what is not used", where, "%s", strings.Join(extra, ", "))

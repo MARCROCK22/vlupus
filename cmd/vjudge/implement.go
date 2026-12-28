@@ -561,17 +561,11 @@ func (j *implementing) judge() {
 		return cmp.Or(len(b[0].pairs)-len(a[0].pairs), strings.Compare(a[0].file, b[0].file))
 	})
 	fmt.Printf("ready to ask V in %v\n", time.Since(start).Round(time.Second))
-	// V builds its compiler for ownership again if there is a new file in one of its modules.
-	first := func(h *inquiry) bool { return h.target.Define == "ownership" }
-	for _, now := range []bool{true, false} {
-		cache.Parallel(len(list), func(i int) {
-			for _, h := range list[i] {
-				if first(h) == now {
-					j.ask(h)
-				}
-			}
-		})
-	}
+	cache.Parallel(len(list), func(i int) {
+		for _, h := range list[i] {
+			j.ask(h)
+		}
+	})
 	fmt.Printf("%d pairs in %d programs. The slowest:\n", n, len(programs))
 	for _, h := range slices.SortedFunc(maps.Values(programs), func(a, b *inquiry) int { return cmp.Compare(b.took, a.took) })[:min(len(programs), 5)] {
 		fmt.Printf("  %v: %d questions, %s for %v %v: %s\n", h.took.Round(time.Millisecond), h.asked, j.c.rel(h.file), h.target, h.flags, h.says)

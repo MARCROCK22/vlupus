@@ -5,7 +5,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"sync"
 
 	"github.com/MARCROCK22/vlupus/internal/sema"
 )
@@ -18,7 +17,7 @@ func newCompiler(root string) (compiler, error) {
 	}
 	cmd := exec.Command("cp", "-a", root, dir)
 	cmd.Stderr = os.Stderr
-	return compiler{dir, new(sync.Once)}, cmd.Run()
+	return compiler{dir, root}, cmd.Run()
 }
 
 // in returns where a file of the project is in the copy.

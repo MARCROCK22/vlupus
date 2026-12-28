@@ -233,7 +233,7 @@ func try(c *corpus, r *report, s *cache.Snapshot, list []*trial) error {
 	var wg sync.WaitGroup
 	for i := range errs {
 		wg.Go(func() {
-			t := &tester{c: c, s: s, v: compiler{filepath.Join(os.TempDir(), fmt.Sprintf("vjudge%d", i)), new(sync.Once)}}
+			t := &tester{c: c, s: s, v: compiler{filepath.Join(os.TempDir(), fmt.Sprintf("vjudge%d", i)), c.root}}
 			if errs[i] = os.RemoveAll(t.v.root); errs[i] == nil {
 				errs[i] = exec.Command("cp", "-al", c.root, t.v.root).Run()
 			}
@@ -355,7 +355,7 @@ func (t *tester) compare(x *trial) {
 			x.skip = cmp.Or(t.never, "V does not check the program: "+generalize(now.loose))
 			return
 		}
-		left := map[string]bool{}
+		left, missing := map[string]bool{}, []string{}
 		if i == 0 {
 			broken, moved := changed(t.s.File(x.path).Text(), x.damage)
 			line := strings.Count(broken[:min(moved(x.at), len(broken))], "\n") + 1
@@ -367,11 +367,14 @@ func (t *tester) compare(x *trial) {
 					if line, _ := s.File(path).Lines().Position(d.Span.Pos()); d.Severity == sema.Error {
 						left[fmt.Sprint(t.v.in(t.c, path), ":", line+1)] = true
 					}
+					if d.Code == "undefined" { // V gives the type `()` to what comes from it
+						missing = append(missing, "`()`", d.Span.Text(files[path]))
+					}
 				}
 			}
 		}
 		for _, e := range found {
-			if !left[fmt.Sprint(e.File, ":", e.Line)] {
+			if !left[fmt.Sprint(e.File, ":", e.Line)] && !slices.ContainsFunc(missing, func(name string) bool { return cache.Mentions(e.Message, name) }) {
 				says[i] = append(says[i], e.Message)
 			}
 		}

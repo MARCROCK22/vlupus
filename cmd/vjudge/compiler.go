@@ -4,12 +4,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/MARCROCK22/vlupus/internal/project"
@@ -17,8 +18,8 @@ import (
 
 // compiler is V itself.
 type compiler struct {
-	root  string     // a copy of its code
-	owner *sync.Once // builds the compiler that V has apart for ownership
+	root string // a copy of its code
+	from string // the code itself
 }
 
 // said is something that V says about a place.
@@ -55,20 +56,22 @@ func (v compiler) check(t project.Target, what string, flags ...string) checking
 	case t.Define != "":
 		args = append(args, "-d", t.Define)
 	}
-	env := append(os.Environ(), "VCOLORS=never", "VJOBS=1", "VMODULES="+filepath.Join(v.root, "none"))
+	name := filepath.Join(v.root, "v")
 	if t.Define == "ownership" {
-		v.owner.Do(func() { // which takes longer than any check, and needs all of its modules checked
-			cmd := exec.Command(filepath.Join(v.root, "v"), "-d", t.Define, "-check", filepath.Join(v.root, "examples", "hello_world.v"))
-			cmd.Env = env
-			cmd.Run()
-		})
+		own, err := withOwnership(v.from)
+		if name += "_own"; err == nil {
+			err = os.Link(own, name)
+		}
+		if err != nil && !errors.Is(err, fs.ErrExist) {
+			return checking{loose: err.Error()}
+		}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, filepath.Join(v.root, "v"), append(append(args, flags...), what)...)
+	cmd := exec.CommandContext(ctx, name, append(append(args, flags...), what)...)
 	cmd.Dir = v.root
 	// The bodies of the modules that it imports could only have something wrong themselves.
-	cmd.Env = append(env, "V_CHECK_SELECTED_FILES_ONLY=1")
+	cmd.Env = append(os.Environ(), "VCOLORS=never", "VJOBS=1", "VMODULES="+filepath.Join(v.root, "none"), "V_CHECK_SELECTED_FILES_ONLY=1")
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
 	start := time.Now()
