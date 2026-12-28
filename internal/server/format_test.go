@@ -22,7 +22,7 @@ func TestMain(m *testing.M) {
 		os.Exit(m.Run())
 	}
 	src, _ := io.ReadAll(os.Stdin)
-	if strings.Contains(string(src), "refuse") {
+	if strings.Contains(string(src), "refuse") || strings.Contains(string(src), "JS.") != slices.Contains(os.Args, "js") {
 		fmt.Fprintln(os.Stderr, "it cannot be formatted")
 		os.Exit(1)
 	}
@@ -74,6 +74,10 @@ fn refuse() {
 }
 -- broken.v --
 fn (
+-- page.js.v --
+fn a() {
+	JS.alert()
+}
 -- by_hand_vfmt_off.v --
 fn a() {
   b()
@@ -92,7 +96,7 @@ fn a() {
 	if edits, err := format("main.v"); err != nil || !slices.Equal(edits, want) {
 		t.Errorf("main.v: %v %v", edits, err)
 	}
-	for _, name := range []string{"done.v", "broken.v", "by_hand_vfmt_off.v"} {
+	for _, name := range []string{"done.v", "broken.v", "page.js.v", "by_hand_vfmt_off.v"} {
 		if edits, err := format(name); err != nil || len(edits) > 0 {
 			t.Errorf("%s: %v %v", name, edits, err)
 		}

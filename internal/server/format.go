@@ -44,7 +44,11 @@ func (s *Server) format(ctx context.Context, vroot string, f *cache.File) ([]lsp
 		return nil, ctx.Err()
 	}
 	limit, cancel := context.WithTimeout(context.Background(), formatTimeout)
-	cmd := exec.CommandContext(limit, exe, "fmt", "-")
+	args := []string{"fmt", "-"}
+	if strings.HasSuffix(f.Path, ".js.v") {
+		args = []string{"-b", "js", "fmt", "-"} // or c'text' is written in another way
+	}
+	cmd := exec.CommandContext(limit, exe, args...)
 	cmd.Dir = filepath.Dir(f.Path)
 	cmd.Stdin = strings.NewReader(f.Text())
 	var stdout, stderr bytes.Buffer
