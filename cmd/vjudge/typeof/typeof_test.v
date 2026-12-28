@@ -167,7 +167,7 @@ fn test_functions() {
 	pointers := [voidptr(half), voidptr(half)]
 	assert typeof(pointers).name == '[]fn (int) int'
 	x := Mark.first
-	assert typeof(x).name == 'Mark'
+	assert typeof(x).name == 'fn (Mark)'
 	fns := [fn () string {
 		return ''
 	}]

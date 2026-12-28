@@ -58,7 +58,6 @@
 ^variable: \?\S+ for \?\S+\tvlib/v/tests/(option_(payload_conversion|of_struct_ref_to_interface_field)|options/option_generic_alias)_test\.v:	an option returned or put where another one is expected: V shows the expected one
 ^variable: (Name for &Name|\?\[\]int for &\?\[\]int).*\tvlib/v/tests/(interfaces/interface_closure|options/option_mut_param_by_reference)_test\.v:	a function that captures what `mut` lends has a reference to it, which vlupus shows where it is captured
 ^(variable|constant): \[\d*\]voidptr for \[\d*\]fn .*\tvlib/(v/tests/fns/static_method_fn_value_test|veb/middleware_handler_alias_test|sokol/sapp/sapp_wayland_linux)\.v:	V gives a list of `voidptr(f)` the type of the functions, and vlupus the voidptr that they are cast to
-^variable: Name for fn.*\tvlib/v/tests/enums/enum_test\.v:	typeof says that a value of an enum with the name of one of its methods is the value, and V's hover shows the method
 ^variable: (i32|i64) for int.*\tvlib/v/tests/conditions/matches/match_(int_literal_then_int_cast_branch|expr_with_auto_promote_number)_test\.v:	the tests say that a branch that is a number written in the code takes the type of the others, and V's hover shows int
 ^variable: f32 for int\tvlib/v/gen/js/tests/js\.v:	typeof says that int(10) + f32(127) is a f32
 ^variable: u64 for int\tvlib/x/multiwindow/x11_backend\.c\.v:	a u64 less 1, in code for a flag: V shows an int
@@ -86,3 +85,4 @@
 ^function as a value: fn for fn, by an error in a use\tvlib/v/tests/fns/fn_test\.c\.v:.*\tmyfn4 fn 	`fn myfn4(string )` has a space after the type, and V takes it for the name of a parameter without a type
 ^constant: (u8|u16|i64) for int, by an error in a use\tvlib/(net/address_darwin|clipboard/x11/clipboard|v/tests/(c_const_u8_test|testdata/c_constants/constants))\.c\.v:	a constant of C with a type: typeof says that it has it, in c_const_u8_test.c.v, and an error of V an int
 ^function: fn for fn(, by its uses)?\tvlib/v/tests/comptime/config_module_fields/	the module is next to the program that uses this one: from here V does not find it either
+^variable: \[2\]u8 for \[buf_size\]u8, .*\tvlib/v/tests/comptime/comptime_const_def_test\.v:	a length that a `$if true` gives: the test says that it is 2, and V writes its name
