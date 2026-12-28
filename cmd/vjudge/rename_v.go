@@ -121,8 +121,10 @@ func (j *renames) compile() error {
 	case err := <-fail:
 		return err
 	default:
-		return t.run(trees)
 	}
+	j.lap("the checks of V")
+	defer j.lap("the tests")
+	return t.run(trees)
 }
 
 // leaders returns, of the declarations that change together, the first one of each group.

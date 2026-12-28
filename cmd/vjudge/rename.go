@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 	"unicode"
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
@@ -28,7 +29,7 @@ func init() {
 		debug.SetGCPercent(300) // most of what there is stays
 		debug.SetMemoryLimit(10 << 30)
 		j := &renames{c: c, r: r, s: cache.New(project.Detect(c.root)), roots: []string{c.root},
-			all: map[spot]*symbol{}, files: c.all, numbers: map[string]spot{}, own: map[string]bool{}}
+			all: map[spot]*symbol{}, files: c.all, numbers: map[string]spot{}, own: map[string]bool{}, began: time.Now()}
 		for i, f := range c.all {
 			j.numbers[f] = spot(i)
 		}
@@ -37,9 +38,11 @@ func init() {
 		}
 		j.s.Index(j.roots, func() bool { return true })
 		c.each(j.file)
+		j.lap("asking the server")
 		if err := j.reason(); err != nil {
 			return err
 		}
+		j.lap("the refusals")
 		return j.compile()
 	}
 }
@@ -84,6 +87,13 @@ type renames struct {
 	numbers map[string]spot
 
 	refusals map[string]*refusal
+	began    time.Time
+}
+
+// lap tells how long a part of the work took.
+func (j *renames) lap(what string) {
+	fmt.Printf("  %8.1f s for %s\n", time.Since(j.began).Seconds(), what)
+	j.began = time.Now()
 }
 
 func (j *renames) spot(path string, off int) spot {
