@@ -443,7 +443,9 @@ func (t *tester) check(files map[string]string) (found []said, checked bool, loo
 			}
 		}()
 	}
-	says := t.v.check(t.target, t.v.in(t.c, t.key), strings.Fields(t.flags)...)
+	// From the folder of V, or V has builtin and what it is given for two modules.
+	what := strings.TrimPrefix(t.v.in(t.c, t.key), t.v.root+string(filepath.Separator))
+	says := t.v.check(t.target, what, strings.Fields(t.flags)...)
 	t.asked++
 	t.unused = map[string]bool{}
 	line := strings.Count(files[last], "\n") + 2
