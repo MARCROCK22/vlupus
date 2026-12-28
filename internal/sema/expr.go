@@ -1042,6 +1042,10 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 			c.mustUnwrap(e, r)
 			t = r.Elem
 		}
+		if call, ok := e.(*syntax.Call); ok && t == Void && wanted == nil {
+			c.errorf(e, "no-value", "`"+calleeName(call)+"()` does not return a value")
+			t = nil
+		}
 		switch {
 		case wanted != nil:
 			c.assign(e, wanted, t, "element")
