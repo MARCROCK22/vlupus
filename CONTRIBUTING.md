@@ -33,7 +33,8 @@ other platforms, such as `linux-x64`, to build theirs.
 ## Releases
 
 Pushing a tag such as `v0.2.0` tests everything, publishes the binaries on GitHub and the
-extension on the Marketplace.
+extension on the Marketplace. If the last part fails, run that job again: it only sends
+what is missing.
 
 Those who package vlupus without its Git history can set the version that it shows:
 

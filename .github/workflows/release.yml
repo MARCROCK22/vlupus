@@ -83,6 +83,6 @@ jobs:
       - name: Add to the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$GITHUB_REF_NAME" dist/*.vsix
+        run: gh release upload "$GITHUB_REF_NAME" --clobber dist/*.vsix
       - name: Publish on the Marketplace
-        run: bunx vsce publish --oidc --packagePath dist/*.vsix
+        run: VERSION=${GITHUB_REF_NAME#v} bun publish.js
