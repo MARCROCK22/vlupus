@@ -529,6 +529,20 @@ fn main() {
 	println(list.map(it).reverse()[0]./*>v*/value)
 }
 `,
+	"a method with type arguments of a type of C": `
+struct C.counter {
+	value int
+}
+
+type Counter = C.counter
+
+fn (c Counter) /*o*/only[T](x T) int { return c.value }
+
+fn main() {
+	c := Counter{}
+	println(c./*>o*/only[int](1))
+}
+`,
 	"a constant for a flag": `
 $if some_flag ? {
 	struct Box {
@@ -538,6 +552,16 @@ $if some_flag ? {
 	const box = Box{}
 
 	fn size() int { return box./*>n*/n }
+}
+`,
+	"literals of structs without a name": `
+fn main() {
+	a := struct {
+		/*n*//*>n*/n: 1
+	}
+	println(a./*>n*/n)
+	b := union {/*m*/n: 2}
+	println(unsafe { b./*>m*/n })
 }
 `,
 	"values that depend on a flag": `

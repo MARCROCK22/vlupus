@@ -503,9 +503,9 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 	if p, ok := deref(xt).(*TypeParam); ok {
 		m, f = c.memberOfParam(p, name, call)
 	}
-	if indexed && f == present && !m.Method { // x.name[T]() is a method, whatever the field
-		if g, f := c.find(xt, name, true); f == present && g.Method && g.Obj != nil && len(g.Obj.TypeParams()) > 0 {
-			m = g
+	if indexed && (f != present || !m.Method) { // x.name[T]() is a method, whatever the field
+		if g, found := c.find(xt, name, true); found == present && g.Method && g.Obj != nil && len(g.Obj.TypeParams()) > 0 {
+			m, f = g, present
 		}
 	}
 	if call && f == present && m.Obj != nil && m.Obj.Kind == FieldObj {
@@ -1064,6 +1064,8 @@ func (c *checker) structLit(x *syntax.StructLit, want Type) Type {
 		inner, _ := unwrap(want)
 		if n, ok := c.under(inner).(*Named); ok && n.Name == inlineStruct {
 			t = n
+		} else if want == nil {
+			return c.unnamed(x)
 		}
 	} else if x.Type != nil {
 		if typ := path(x.Type); strings.HasPrefix(typ, "C.") {
@@ -1090,6 +1092,24 @@ func (c *checker) structLit(x *syntax.StructLit, want Type) Type {
 	}
 	c.fieldValues(x, t)
 	return t
+}
+
+// unnamed declares the type of struct { a: 1 } where no other is expected.
+func (c *checker) unnamed(x *syntax.StructLit) Type {
+	o := &Object{Kind: StructObj, Name: inlineStruct, Pkg: c.pkg, Unit: c.unit, Span: syntax.Span{P: x.P, E: x.P}, Node: x}
+	o.near = append(slices.Clip(c.near), o)
+	in := &typeInfo{}
+	for _, f := range x.Fields {
+		t := settle(c.value(f.X, nil))
+		if f.Name == nil {
+			continue
+		}
+		field := &Object{Kind: FieldObj, Name: Plain(f.Name.Name), Pkg: c.pkg, Unit: c.unit, Span: f.Name.Span, Node: f, Owner: o, Type: t}
+		c.def(f.Name, field, t)
+		in.fields = append(in.fields, field)
+	}
+	c.w.infos.Store(o, in)
+	return named(o, nil)
 }
 
 func (c *checker) fieldValues(x *syntax.StructLit, t Type) {
