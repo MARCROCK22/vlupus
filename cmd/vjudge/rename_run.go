@@ -167,7 +167,10 @@ func (t *tree) examine(rel string) (err error) {
 	for err == nil && time.Now().Before(t.until) {
 		said := failure(out)
 		x := t.search(files, on, try)
+		inCode := x != nil && t.same[x.obj.Name] == nil && t.inTexts(x, files)
 		switch {
+		case inCode && try(func(ch change) bool { return ch.x == x && t.sound(ch) }):
+			t.r.ok("tests that pass when the new name is also in the texts of the program: "+kinds[x.obj.Kind], 1)
 		case x == nil:
 			t.r.bad("test that fails with no name to blame", rel+":1:1", "%s", said)
 			return err
@@ -180,7 +183,9 @@ func (t *tree) examine(rel string) (err error) {
 		if !try(on) {
 			continue
 		}
-		t.r.ok("tests that pass without some of the new names", 1)
+		if len(left) > 0 {
+			t.r.ok("tests that pass without some of the new names", 1)
+		}
 		t.mu.Lock()
 		for x, l := range left {
 			if l == doubts {
@@ -236,6 +241,23 @@ func (t *tree) rewrite(rel string, files, in []string, sure bool) {
 			}
 		})
 	}
+}
+
+// inTexts has the texts of some files changed with a symbol, where they are its name, as in
+// a comparison with what V prints of an enum. It reports whether there is any.
+func (t *tree) inTexts(x *symbol, files []string) (found bool) {
+	if t.same == nil {
+		t.same, t.texts = map[string]*symbol{}, map[string][]change{}
+	}
+	for _, f := range files {
+		t.said(f, true, func(at int, word string) {
+			if word == x.obj.Name {
+				t.same[word], found = x, true
+				t.texts[f] = append(t.texts[f], change{int32(at), int32(at + len(word)), x, false})
+			}
+		})
+	}
+	return found
 }
 
 // said calls f with the words in the texts of a file, apart from the code in them.
