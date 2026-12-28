@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
@@ -274,6 +275,8 @@ func TestEditsApart(t *testing.T) {
 }
 
 func apart(t *testing.T, long bool) {
+	var asked, short atomic.Int64
+	t.Cleanup(func() { t.Logf("%d of %d times something was apart", short.Load(), asked.Load()) })
 	first, seeds, count := uint64(0), 12, 25
 	if long {
 		round, _ := strconv.Atoi(os.Getenv("STRESS"))
@@ -282,7 +285,7 @@ func apart(t *testing.T, long bool) {
 	for seed := first; seed < first+uint64(seeds); seed++ {
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {
 			t.Parallel()
-			editSeveral(t, seed, count)
+			editSeveral(t, seed, count, &asked, &short)
 		})
 	}
 }
@@ -293,7 +296,7 @@ type change struct {
 	old, added string
 }
 
-func editSeveral(t *testing.T, seed uint64, count int) {
+func editSeveral(t *testing.T, seed uint64, count int, asked, short *atomic.Int64) {
 	r := rand.New(rand.NewPCG(seed, 7))
 	dir := vtest.Write(t, shop+strings.TrimPrefix(kinds, "\n"))
 	names := []string{"main.v", "more.v", "kinds.v", "lib/lib.v", "script.vsh", "main_test.v", "lib/lib_test.v"}
@@ -413,6 +416,9 @@ func editSeveral(t *testing.T, seed uint64, count int) {
 				fail(fmt.Sprintf("the symbols like %q", query), got, want)
 			}
 		}
+		if asked.Add(1); s.Exact() != s {
+			short.Add(1)
+		}
 	}
 }
 
@@ -512,7 +518,7 @@ func TestNearKinds(t *testing.T) {
 		}
 		for off := r.IntN(3); off <= len(text); off += 1 + r.IntN(4) {
 			if got, want := ask(part, off), ask(all, off); got != want {
-				t.Errorf("text %d, with %q: at %d, %q of %s\n%s", n+round*texts, typed, off, text[max(0, off-40):off], filepath.Base(path), firstDifference(got, want))
+				t.Errorf("text %d, with %q: at %d of %s, the end of\n%s\n%s", n+round*texts, typed, off, filepath.Base(path), text[max(0, off-400):off], firstDifference(got, want))
 				return
 			}
 		}
