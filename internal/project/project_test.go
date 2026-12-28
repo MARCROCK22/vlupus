@@ -174,6 +174,10 @@ module inner
 module nick
 -- sibling/sibling.v --
 module sibling
+-- app/mixed/kinds.v --
+module kinds
+-- app/mixed/main.v --
+module main
 `)
 	cfg := vtest.Config()
 	cfg.Target = project.Target{OS: "linux", Arch: "amd64"}
@@ -194,6 +198,8 @@ module sibling
 		{"app", "only_linux", "app/only_linux"},
 		{"app", "only_windows", ""},
 		{"app", "nowhere", ""},
+		{"app/mixed", "kinds", "app/mixed"},
+		{"app", "kinds", ""},
 	} {
 		want := ""
 		if tt.want != "" {

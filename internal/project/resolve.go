@@ -327,7 +327,33 @@ func (r *Resolver) Resolve(importerDir, mod string) string {
 			}
 		}
 	}
+	// A program may lie in the folder of a module that it uses.
+	var names []string
+	for _, n := range r.Target.Sources(r.FS.List(importerDir)) {
+		names = append(names, r.FS.Module(filepath.Join(importerDir, n)))
+	}
+	if mod != "" && ModuleOf(importerDir, names) == mod {
+		return importerDir
+	}
 	return ""
+}
+
+// ModuleOf picks the module that a directory holds, given those that its files say they
+// are of. Stray files of another one do not count.
+func ModuleOf(dir string, names []string) string {
+	base := filepath.Base(dir)
+	count := map[string]int{}
+	best := ""
+	for _, name := range names {
+		if name == base {
+			return base
+		}
+		count[name]++
+		if best == "" || count[name] > count[best] {
+			best = name
+		}
+	}
+	return best
 }
 
 var aliasAttr = regexp.MustCompile(`@\[\s*alias\s*:\s*['"]([^'"]+)['"]`)

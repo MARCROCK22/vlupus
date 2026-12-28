@@ -566,22 +566,13 @@ func Shared(units []*Unit) []*Unit {
 	return out
 }
 
-// ModuleOf picks the module a directory holds. Stray files with another module
-// clause do not count.
+// ModuleOf picks the module a directory holds.
 func ModuleOf(dir string, units []*Unit) string {
-	base := filepath.Base(dir)
-	count := map[string]int{}
-	best := ""
-	for _, u := range units {
-		if u.Module == base {
-			return base
-		}
-		count[u.Module]++
-		if best == "" || count[u.Module] > count[best] {
-			best = u.Module
-		}
+	names := make([]string, len(units))
+	for i, u := range units {
+		names[i] = u.Module
 	}
-	return best
+	return project.ModuleOf(dir, names)
 }
 
 // branchTruth tells whether a branch of a compile-time if is compiled.
