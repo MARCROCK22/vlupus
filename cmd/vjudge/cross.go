@@ -150,8 +150,10 @@ func (x *crosser) session(paths []string) error {
 		}
 		sent = nil
 		a := &answers{snap: snap}
-		if err := x.e.settled(path, versions[path], attempt(func() any { return a.problems(path) })); err != nil {
-			return err
+		for _, other := range slices.Sorted(maps.Keys(texts)) { // what changed in one can matter to all
+			if err := x.e.settled(other, versions[other], attempt(func() any { return a.problems(other) })); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
