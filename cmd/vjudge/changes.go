@@ -111,16 +111,13 @@ func (b *batch) decl(d syntax.Stmt) {
 		}
 		word := b.src[t.pos:t.end]
 		if i == twice || b.fresh("twice "+key) {
-			b.add(d, change{"twice " + around, t.pos, t.end, joined(word, len(word), word, len(b.src))})
+			b.add(d, change{"twice " + around, t.pos, t.end, joined(b.src, t.pos, word+" "+word, t.end)})
 		}
 		if i+1 == len(list) || list[i+1].pos < t.end {
 			continue
 		}
 		if n := list[i+1]; i == swapped || b.fresh("swapped "+key) {
-			mid := b.src[n.pos:n.end] + b.src[t.end:n.pos] + word
-			if t.end == n.pos {
-				mid = joined(b.src[n.pos:n.end], n.end-n.pos, word, len(b.src))
-			}
+			mid := b.src[n.pos:n.end] + cmp.Or(b.src[t.end:n.pos], " ") + word
 			b.add(d, change{n.kind.String() + " before " + around, t.pos, n.end, joined(b.src, t.pos, mid, n.end)})
 		}
 	}
@@ -141,7 +138,7 @@ func joined(src string, from int, mid string, to int) string {
 		b := s[0]
 		return b == '_' || b == '@' || b == '\'' || b == '"' || b == '`' || b >= 0x80 || b >= '0' && b <= '9' || b|0x20 >= 'a' && b|0x20 <= 'z'
 	}
-	if after := src[min(to, len(src)):]; mid != "" && after != "" && word(mid[len(mid)-1:]) && word(after) {
+	if after := src[to:]; mid != "" && after != "" && word(mid[len(mid)-1:]) && word(after) {
 		mid += " "
 	} else if mid == "" && from > 0 && after != "" && word(src[from-1:]) && word(after) {
 		return " "
@@ -218,6 +215,17 @@ func (b *batch) add(d syntax.Stmt, ch change) {
 
 func (b *batch) cut(d syntax.Stmt, ch change, whole bool) {
 	var cuts []change
+	syntax.Walk(d, func(n syntax.Node) bool {
+		f, ok := n.(*syntax.FnDecl)
+		if ok {
+			for _, a := range f.Attrs {
+				if conditional(b.src, a) && (ch.at >= a.End() || ch.end <= a.Pos()) {
+					cuts = append(cuts, change{at: a.Pos(), end: a.End()}) // V would not read the body
+				}
+			}
+		}
+		return !ok
+	})
 	if !whole {
 		trim(d, ch.at, ch.end, func(from, to int) { cuts = append(cuts, change{at: from, end: to}) })
 	}
@@ -237,6 +245,10 @@ func (b *batch) cut(d syntax.Stmt, ch change, whole bool) {
 	b.pairs = append(b.pairs, pair{ch, d, b.ask(before), b.ask(now), whole})
 }
 
+func conditional(src string, a *syntax.Attr) bool {
+	return strings.HasPrefix(src[a.Pos()+1:], "[if ")
+}
+
 func (b *batch) ask(text string) int {
 	i, there := b.asked[text]
 	if !there {
@@ -248,10 +260,13 @@ func (b *batch) ask(text string) int {
 }
 
 func apply(src string, d syntax.Node, list []change) string {
-	slices.SortFunc(list, func(a, b change) int { return a.at - b.at })
+	slices.SortFunc(list, func(a, b change) int { return cmp.Or(a.at-b.at, b.end-a.end) })
 	var out strings.Builder
 	at := d.Pos()
 	for _, c := range list {
+		if c.at < at { // in the last one
+			continue
+		}
 		out.WriteString(src[at:c.at])
 		out.WriteString(c.text)
 		at = c.end
@@ -469,7 +484,9 @@ func shape(f *syntax.File) string {
 			}
 			out.WriteString(f.Src[at:n.End()])
 		case *syntax.Attr:
-			out.WriteString(strings.NewReplacer(" ", "", ";", "").Replace(n.Text(f.Src)))
+			if !conditional(f.Src, n) { // V only keeps what the condition gives
+				out.WriteString(strings.NewReplacer(" ", "", ";", "").Replace(n.Text(f.Src)))
+			}
 		case *syntax.HashStmt, *syntax.Asm, *syntax.Sql:
 			out.WriteString(n.(interface{ Text(string) string }).Text(f.Src))
 		}
@@ -488,6 +505,9 @@ func shape(f *syntax.File) string {
 			}
 		}
 		syntax.Children(n, write)
+		if q, ok := n.(*syntax.Param); ok && q.Type != nil && q.Type.Pos() > q.End() { // `a` of `a, b int`
+			write(q.Type)
+		}
 		out.WriteByte(')')
 	}
 	for _, d := range f.Decls {

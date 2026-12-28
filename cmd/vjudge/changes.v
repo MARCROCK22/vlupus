@@ -30,6 +30,11 @@ fn main() {
 		}
 		mut out := strings.new_builder(1000)
 		write(a, flat.NodeId(a.nodes.len - 1), mut out)
+		for n in a.nodes {
+			if n.kind == .directive { // the attributes of a declaration are out of the tree
+				out.write_string('${flat.source_type_name(n.typ)} ${n.generic_params()}')
+			}
+		}
 		tree := out.str()
 		println('${tree.hash():x} ${line} ${said}')
 		if os.args.len > 2 {

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
 	"github.com/MARCROCK22/vlupus/internal/ide"
@@ -36,18 +37,25 @@ type doubt struct {
 type doubtful struct {
 	path, src string
 	list      []*doubt
-	refused   map[*doubt]string // what V said about them last
+}
+
+// program is what V checks at once.
+type program struct {
+	v      compiler
+	s      *cache.Snapshot
+	key    string
+	target project.Target
+	files  []*doubtful
+	// looks has the declarations that V looks at in a copy, and always what it says about
+	// other places anyway.
+	looks  map[syntax.Stmt]bool
+	always map[said]bool
 }
 
 // ask lets V check the doubts of each package, several packages at a time.
 func (j *changer) ask() error {
 	cfg := project.Detect(j.c.root)
 	s := cache.New(cfg)
-	type program struct {
-		key    string
-		target project.Target
-		files  []*doubtful
-	}
 	programs := map[string]*program{}
 	for _, f := range j.doubts {
 		_, pkg, _ := s.PackageOf(f.path)
@@ -58,10 +66,11 @@ func (j *changer) ask() error {
 		t := cfg.Target.For(filepath.Base(f.path))
 		key := fmt.Sprint(pkg.Key, t)
 		if programs[key] == nil {
-			programs[key] = &program{key: pkg.Key, target: t}
+			programs[key] = &program{s: s, key: pkg.Key, target: t, looks: map[syntax.Stmt]bool{}, always: map[said]bool{}}
 		}
 		programs[key].files = append(programs[key].files, f)
 	}
+	start := time.Now()
 	work := make(chan *program)
 	var wg sync.WaitGroup
 	for i := range runtime.GOMAXPROCS(0) {
@@ -70,9 +79,11 @@ func (j *changer) ask() error {
 			return fmt.Errorf("%w: %s", err, out)
 		}
 		wg.Go(func() {
-			v := compiler{at}
 			for p := range work {
-				j.decide(v, s, p.key, p.target, p.files)
+				p.v = compiler{at}
+				j.control(p)
+				p.hear(p.files)
+				j.decide(p, p.files)
 			}
 		})
 	}
@@ -81,105 +92,213 @@ func (j *changer) ask() error {
 	}
 	close(work)
 	wg.Wait()
+	fmt.Printf("%d programs for the checker of V in %v\n", len(programs), time.Since(start).Round(time.Second))
 	return nil
 }
 
 // planted is what V refuses in any function that it looks at.
 const planted = "zz_nothing()"
 
-// decide asks V about the doubts in some files, until it says nothing more about them.
-func (j *changer) decide(v compiler, s *cache.Snapshot, key string, t project.Target, files []*doubtful) {
-	inCopy := func(path string) string { return v.root + strings.TrimPrefix(path, j.c.root) }
-	for _, f := range files {
-		plant(f)
-	}
-	for round := 0; ; round++ {
-		texts := map[string]string{}
-		for _, f := range files {
-			texts[f.path] = f.write()
-			if err := cmp.Or(os.Remove(inCopy(f.path)), os.WriteFile(inCopy(f.path), []byte(texts[f.path]), 0o644)); err != nil {
-				j.bad("cannot ask V", j.c.rel(f.path), "%v", err)
-				return
+// control lets V check a copy of each declaration without the changes, to know which ones it
+// looks at, and does not refuse only because there are two.
+func (j *changer) control(p *program) {
+	var files []*doubtful
+	for _, f := range p.files {
+		c := &doubtful{path: f.path, src: f.src}
+		done := map[syntax.Stmt]bool{}
+		for _, x := range f.list {
+			if done[x.d] {
+				continue
 			}
+			done[x.d] = true
+			same := change{at: x.d.End(), end: x.d.End()}
+			if d, ok := x.d.(*syntax.FnDecl); ok {
+				at := int(d.Body.P) + 1
+				same = change{planted, at, at, " " + planted + "\n"}
+			}
+			c.list = append(c.list, &doubt{change: same, d: x.d})
 		}
-		says := v.check(t, inCopy(key))
-		now := s.WithEdits(texts)
-		again := false
+		files = append(files, c)
+	}
+	for again := true; again; {
+		again = false
+		says, elsewhere := j.look(p, files)
+		clear(p.looks)
 		for _, f := range files {
-			if err := cmp.Or(os.Remove(inCopy(f.path)), os.Link(f.path, inCopy(f.path))); err != nil {
-				j.bad("cannot ask V", j.c.rel(f.path), "%v", err)
-			}
-			for _, d := range ide.Diagnostics(now, f.path) {
-				if d.Severity != sema.Error {
-					continue
-				}
-				line, _ := now.File(f.path).Lines().Position(d.Span.Pos())
-				if x := f.at(int(line) + 1); x != nil && x.ours == "" {
-					x.ours = d.Code + ": " + d.Msg
-				}
-			}
-			f.refused = map[*doubt]string{}
-			for _, e := range says.list {
-				if x := f.at(e.Line); x != nil && e.Severity == "error" && e.File == inCopy(f.path) && f.refused[x] == "" {
-					f.refused[x] = e.Message
-				}
-			}
 			f.list = slices.DeleteFunc(f.list, func(x *doubt) bool {
-				msg, no := f.refused[x]
-				if !no || x.what == planted {
-					return false
-				}
-				again = true
-				if x.ours != "" {
-					j.ok("V and vlupus refuse it: the checker of V", 1)
-				} else {
-					j.skip("only the checker of V refuses it: "+different.ReplaceAllString(msg, "_"), 1)
-				}
-				return true
+				msg := says[x]
+				p.looks[x.d] = (msg != "") == (x.what == planted) && (msg == "" || strings.Contains(msg, "zz_nothing"))
+				gone := msg != "" && !p.looks[x.d]
+				again = again || gone
+				return gone
 			})
 		}
-		if !again || round == 9 {
-			for _, f := range files {
-				j.accepted(f, says.loose)
+		for _, e := range elsewhere {
+			p.always[e] = true
+		}
+	}
+	files = nil
+	for _, f := range p.files {
+		f.list = slices.DeleteFunc(f.list, func(x *doubt) bool {
+			if !p.looks[x.d] {
+				j.skip("in a declaration that V does not check alone", 1)
 			}
+			return !p.looks[x.d]
+		})
+		if len(f.list) > 0 {
+			files = append(files, f)
+		}
+	}
+	p.files = files
+}
+
+// hear lets vlupus check the files with their copies, and leaves in each what it says.
+func (p *program) hear(files []*doubtful) {
+	texts := map[string]string{}
+	for _, f := range files {
+		texts[f.path] = f.write()
+	}
+	now := p.s.WithEdits(texts)
+	for _, f := range files {
+		for _, x := range f.list {
+			x.ours = ""
+		}
+		for _, d := range ide.Diagnostics(now, f.path) {
+			line, _ := now.File(f.path).Lines().Position(d.Span.Pos())
+			if x := f.at(int(line) + 1); x != nil && x.ours == "" && d.Severity == sema.Error {
+				x.ours = d.Code + ": " + d.Msg
+			}
+		}
+	}
+}
+
+// look lets V check the files with their copies. It returns what V says first about each
+// one, and about other places.
+func (j *changer) look(p *program, files []*doubtful) (says map[*doubt]string, elsewhere []said) {
+	inCopy := func(path string) string { return p.v.root + strings.TrimPrefix(path, j.c.root) }
+	says = map[*doubt]string{}
+	at := map[string]*doubtful{}
+	for _, f := range files {
+		at[inCopy(f.path)] = f
+		if err := cmp.Or(os.Remove(inCopy(f.path)), os.WriteFile(inCopy(f.path), []byte(f.write()), 0o644)); err != nil {
+			j.bad("cannot ask V", j.c.rel(f.path), "%v", err)
+		}
+	}
+	v := p.v.check(p.target, inCopy(p.key))
+	for _, f := range files {
+		if err := cmp.Or(os.Remove(inCopy(f.path)), os.Link(f.path, inCopy(f.path))); err != nil {
+			j.bad("cannot ask V", j.c.rel(f.path), "%v", err)
+		}
+	}
+	for _, e := range v.list {
+		var x *doubt
+		if f := at[e.File]; f != nil {
+			x = f.at(e.Line)
+		}
+		switch {
+		case e.Message == "script mode started here" && x != nil: // and all that is after it is refused
+			says[x] = e.Message
+		case e.Severity != "error" || e.Message == "all definitions must occur before code in script mode":
+		case x == nil:
+			elsewhere = append(elsewhere, said{File: e.File, Message: e.Message})
+		case says[x] == "":
+			says[x] = e.Message
+		}
+	}
+	if v.loose != "" {
+		elsewhere = append(elsewhere, said{Message: v.loose})
+	}
+	return says, elsewhere
+}
+
+// decide asks V about the doubts in some files, without those that it refuses, until it says
+// nothing more. If it is about another place, it is because of one of those that are left.
+func (j *changer) decide(p *program, files []*doubtful) {
+	for round := 0; len(files) > 0; round++ {
+		says, elsewhere := j.look(p, files)
+		var left []*doubtful
+		n := 0
+		for _, f := range files {
+			f.list = slices.DeleteFunc(f.list, func(x *doubt) bool {
+				if says[x] != "" {
+					j.refused(x, says[x])
+				}
+				return says[x] != ""
+			})
+			if len(f.list) > 0 {
+				left = append(left, f)
+				n += len(f.list)
+			}
+		}
+		elsewhere = slices.DeleteFunc(elsewhere, func(e said) bool { return p.always[e] })
+		switch files = left; {
+		case n == 0 || len(says) > 0 && round < 30:
+		case len(says) > 0:
+			j.skip("V goes on saying something", n)
+			return
+		case len(elsewhere) == 0:
+			p.hear(files) // without those that V refuses
+			for _, f := range files {
+				for _, x := range f.list {
+					j.accepted(x)
+				}
+			}
+			return
+		case n == 1:
+			j.refused(files[0].list[0], elsewhere[0].Message)
+			return
+		default:
+			one, other := j.halves(files)
+			j.decide(p, one)
+			j.decide(p, other)
 			return
 		}
 	}
 }
 
-// accepted judges the doubts in a file that V says nothing about.
-func (j *changer) accepted(f *doubtful, loose string) {
-	looks := map[syntax.Stmt]bool{}
-	for x := range f.refused {
-		looks[x.d] = true
+// halves parts the doubts, without those that vlupus says nothing about.
+func (j *changer) halves(files []*doubtful) (one, other []*doubtful) {
+	n := 0
+	for _, f := range files {
+		f.list = slices.DeleteFunc(f.list, func(x *doubt) bool {
+			if x.group == "" && x.ours == "" {
+				j.skip("vlupus says nothing, and V something about another place", 1)
+				return true
+			}
+			return false
+		})
+		n += len(f.list)
 	}
-	for _, x := range f.list {
-		_, isFn := x.d.(*syntax.FnDecl)
-		switch {
-		case x.what == planted:
-		case isFn && !looks[x.d]:
-			j.skip("in a function that V does not check here", 1)
-		case loose != "":
-			j.skip("V says more: "+different.ReplaceAllString(strings.TrimSpace(loose), "_"), 1)
-		case x.group != "":
-			j.bad("V accepts "+x.group, x.place, "%s", x.shown)
-		case x.ours != "":
-			j.bad("V accepts "+x.what+": "+different.ReplaceAllString(x.ours, "_"), x.place, "%s", x.shown)
-		default:
-			j.ok("V and vlupus accept another program", 1)
+	taken := 0
+	for _, f := range files {
+		k := min(len(f.list), max(0, n/2-taken))
+		taken += k
+		if k > 0 {
+			one = append(one, &doubtful{path: f.path, src: f.src, list: f.list[:k:k]})
 		}
+		if k < len(f.list) {
+			other = append(other, &doubtful{path: f.path, src: f.src, list: f.list[k:]})
+		}
+	}
+	return one, other
+}
+
+func (j *changer) refused(x *doubt, msg string) {
+	if x.group != "" || x.ours != "" {
+		j.ok("V and vlupus refuse it: the checker of V", 1)
+	} else {
+		j.skip("only the checker of V refuses it: "+different.ReplaceAllString(strings.TrimSpace(msg), "_"), 1)
 	}
 }
 
-// plant adds a copy of each function where V has to say something if it looks at it.
-func plant(f *doubtful) {
-	done := map[syntax.Stmt]bool{}
-	for _, x := range f.list {
-		if d, ok := x.d.(*syntax.FnDecl); ok && !done[d] {
-			done[d] = true
-			at := int(d.Body.P) + 1
-			f.list = append(f.list, &doubt{change: change{planted, at, at, " " + planted + "\n"}, d: d})
-		}
+func (j *changer) accepted(x *doubt) {
+	switch {
+	case x.group != "":
+		j.bad("V accepts "+x.group, x.place, "%s", x.shown)
+	case x.ours != "":
+		j.bad("V accepts "+x.what+": "+different.ReplaceAllString(x.ours, "_"), x.place, "%s", x.shown)
+	default:
+		j.ok("V and vlupus accept another program", 1)
 	}
 }
 
@@ -190,7 +309,7 @@ func (f *doubtful) write() string {
 	line := strings.Count(f.src, "\n") + 3
 	for i, x := range f.list {
 		text, _ := copyOf(f.src, x.d, x.change, i)
-		x.from, x.ours = line, ""
+		x.from = line
 		line += strings.Count(text, "\n") + 2
 		x.to = line - 1
 		b.WriteString(text + "\n\n")
