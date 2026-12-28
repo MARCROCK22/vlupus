@@ -143,7 +143,7 @@ func implementations(c *corpus, r *report) error {
 	}
 	for _, t := range j.types {
 		ask(t.o)
-		for _, m := range t.w.Members(t.pkg, t.o.Unit, named(t.o)) {
+		for _, m := range t.w.Members(t.pkg, t.o.Unit, typeNamed(t.o)) {
 			if m.Obj != nil && m.Obj.Unit != nil && names[m.Name] {
 				ask(m.Obj)
 				at := spot{m.Obj.Unit.Path, int(m.Obj.Span.P)}
@@ -218,7 +218,7 @@ func implementations(c *corpus, r *report) error {
 			}
 		}
 		for _, other := range q.found {
-			if want[at][other] == nil && c.part == 1 {
+			if want[at][other] == nil && c.part == 0 {
 				r.bad(what+": it gives something else", j.place(at), "%s: %s", q.o.Name, j.place(other))
 			}
 		}
@@ -275,7 +275,7 @@ func (j *implementing) place(p spot) string {
 
 // members lists those that an interface asks for.
 func (t typeOf) members() []sema.Member {
-	return slices.DeleteFunc(t.w.Members(t.pkg, t.o.Unit, named(t.o)), func(m sema.Member) bool {
+	return slices.DeleteFunc(t.w.Members(t.pkg, t.o.Unit, typeNamed(t.o)), func(m sema.Member) bool {
 		return m.Obj == nil || m.Obj.Owner == nil // a method of its own
 	})
 }
@@ -380,7 +380,7 @@ func (j *implementing) candidates() {
 	having, called := map[string][]typeOf{}, map[string][]typeOf{}
 	for _, t := range j.types {
 		called[t.o.Name] = append(called[t.o.Name], t)
-		for _, m := range t.w.Members(t.pkg, t.o.Unit, named(t.o)) {
+		for _, m := range t.w.Members(t.pkg, t.o.Unit, typeNamed(t.o)) {
 			having[m.Name] = append(having[m.Name], t)
 		}
 	}
@@ -489,12 +489,12 @@ func (j *implementing) judge() {
 			costs[k.i][homes[p].file] = true
 		}
 	}
-	part, load := map[spot]int{}, make([]int, j.c.parts)
+	part, load := map[spot]uint32{}, make([]int, j.c.parts)
 	for _, i := range slices.SortedFunc(maps.Keys(costs), func(a, b spot) int {
 		return cmp.Or(len(costs[b])-len(costs[a]), strings.Compare(a.path, b.path), a.off-b.off)
 	}) {
 		least := slices.Index(load, slices.Min(load))
-		part[i] = least + 1
+		part[i] = uint32(least)
 		load[least] += len(costs[i])
 	}
 	programs := map[string]*inquiry{}
@@ -667,7 +667,7 @@ func (j *implementing) ask(pr *inquiry) {
 	}
 	for _, p := range pr.pairs {
 		t, ok1 := name(p.t)
-		if b, ok := p.t.w.Under(p.t.pkg, named(p.t.o)).(*sema.Basic); ok && !ok1 {
+		if b, ok := p.t.w.Under(p.t.pkg, typeNamed(p.t.o)).(*sema.Basic); ok && !ok1 {
 			t, ok1 = b.Name, true // the program has that, if not the type of another
 		}
 		i, ok2 := name(p.i)
