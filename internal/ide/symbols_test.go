@@ -99,6 +99,78 @@ $match @OS {
 	}
 }
 
+func TestFolds(t *testing.T) {
+	src := `module main
+
+import os
+import math { // 4
+	abs,
+}
+
+$if linux { // 8
+	import time
+
+	import rand
+} // 12
+
+@[params]
+struct Point // 15
+{
+	x int // of one
+	// of two
+	// and three
+	y int
+} // 21
+
+const one = $if linux { // 23
+	1
+} $else { // 25
+	2
+}
+
+__global ( // 29
+	three int
+)
+
+fn main() { // about it
+	// 34
+	// below
+	text := 'a // 36
+b ${if one == 1 {
+		'c'
+	} else {
+		'd'
+	}}
+'
+	sql db { // 43
+		dynamic select from Point where { // 44
+			if one == 1 { // 45
+				x == 1
+			}
+		}
+	}!
+	asm amd64 { // 50
+		nop
+	}
+}
+`
+	var got []string
+	f := cache.NewFile("a.v", src)
+	for _, fold := range Folds(f) {
+		from, _ := f.Lines().Position(fold.Span.Pos())
+		to, _ := f.Lines().Position(fold.Span.End())
+		got = append(got, fmt.Sprintf("%02d-%02d %s", from+1, to+1, fold.Kind))
+	}
+	slices.Sort(got)
+	want := []string{
+		"03-06 imports", "04-06 ", "08-12 ", "09-11 imports", "16-21 ", "18-19 comment", "23-25 ", "25-27 ", "29-31 ", "33-53 ",
+		"34-35 comment", "36-42 ", "37-39 ", "39-41 ", "43-49 ", "44-48 ", "45-47 ", "50-52 ",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
+}
+
 func TestOneLine(t *testing.T) {
 	for _, code := range []string{
 		"", " ", "a", " a", "a ", "a b", "a  b", "a\tb", "a\nb", "a \n b", "(a int, b string) !int", "a\x01b", "a \x01 b", "\u00f1 a", "a\u00a0b", "a\u0085b", "a \xff", "a b ", "\n",

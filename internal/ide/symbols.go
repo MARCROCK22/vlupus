@@ -253,40 +253,82 @@ type Fold struct {
 
 // Folds lists the stretches of a file that can be hidden.
 func Folds(f *cache.File) []Fold {
-	file := f.Unit().File
+	file, src := f.Unit().File, f.Text()
 	var out []Fold
-	lines := f.Lines()
 	add := func(p, e int, kind string) {
-		a, _ := lines.Position(p)
-		b, _ := lines.Position(e)
-		if b > a {
+		if p < e && strings.IndexByte(src[p:e], '\n') >= 0 {
 			out = append(out, Fold{syntax.Span{P: int32(p), E: int32(e)}, kind})
 		}
 	}
-	if n := len(file.Imports); n > 1 {
-		add(file.Imports[0].Pos(), file.Imports[n-1].End(), "imports")
-	}
-	for i := 0; i < len(file.Comments()); {
-		j := i
-		for j+1 < len(file.Comments()) && strings.TrimSpace(f.Text()[file.Comments()[j].End:file.Comments()[j+1].Pos]) == "" &&
-			strings.Count(f.Text()[file.Comments()[j].End:file.Comments()[j+1].Pos], "\n") <= 1 {
-			j++
+	imports := func(list []syntax.Stmt) {
+		first := -1
+		for i, s := range list {
+			if _, ok := s.(*syntax.ImportDecl); !ok {
+				first = -1
+				continue
+			}
+			if first < 0 {
+				first = i
+			}
+			if i+1 < len(list) {
+				if _, more := list[i+1].(*syntax.ImportDecl); more {
+					continue
+				}
+			}
+			add(list[first].Pos(), s.End(), "imports")
 		}
-		add(int(file.Comments()[i].Pos), int(file.Comments()[j].End), "comment")
-		i = j + 1
 	}
+	imports(file.Decls)
 	for _, d := range file.Decls {
 		syntax.Walk(d, func(n syntax.Node) bool {
 			switch n := n.(type) {
-			case *syntax.Block, *syntax.ArrayLit, *syntax.MapLit, *syntax.StructDecl, *syntax.InterfaceDecl, *syntax.EnumDecl, *syntax.Match, *syntax.Select:
+			case *syntax.Block:
+				imports(n.Stmts)
+				add(n.Pos(), n.End()-1, "")
+			case *syntax.ArrayLit, *syntax.MapLit, *syntax.StringLit, *syntax.ImportDecl, *syntax.Match, *syntax.Select:
 				add(n.Pos(), n.End()-1, "")
 			case *syntax.StructLit:
 				add(int(n.LBrace), n.End()-1, "")
+			case *syntax.StructDecl:
+				add(int(n.LBrace), n.End()-1, "")
+			case *syntax.InterfaceDecl:
+				add(int(n.LBrace), n.End()-1, "")
+			case *syntax.EnumDecl:
+				add(int(n.LBrace), n.End()-1, "")
 			case *syntax.ConstDecl:
-				add(n.Pos(), n.End()-1, "")
+				if n.LParen > 0 {
+					add(int(n.LParen), n.End()-1, "")
+				}
+			case *syntax.GlobalDecl:
+				if n.LParen > 0 {
+					add(int(n.LParen), n.End()-1, "")
+				}
+			case *syntax.Asm:
+				add(n.Body.Pos(), n.Body.End()-1, "")
+			case *syntax.Sql:
+				add(n.Body.Pos(), n.Body.End()-1, "")
+				for _, b := range n.Blocks {
+					add(b.Pos(), b.End()-1, "")
+				}
 			}
 			return true
 		})
+	}
+	comments := file.Comments()
+	for i := 0; i < len(comments); {
+		j := i
+		// One after some code is about it, and those below are not.
+		if line := strings.LastIndexByte(src[:comments[i].Pos], '\n') + 1; strings.TrimSpace(src[line:comments[i].Pos]) == "" {
+			for j+1 < len(comments) {
+				between := src[comments[j].End:comments[j+1].Pos]
+				if strings.TrimSpace(between) != "" || strings.Count(between, "\n") > 1 {
+					break
+				}
+				j++
+			}
+		}
+		add(int(comments[i].Pos), int(comments[j].End), "comment")
+		i = j + 1
 	}
 	return out
 }
