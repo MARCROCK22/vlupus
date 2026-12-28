@@ -32,6 +32,7 @@ type doubt struct {
 	from  int // the line where the copy begins
 	to    int
 	ours  string // the first error of vlupus in the copy
+	where string // the line of it
 }
 
 // doubtful is a file with doubts.
@@ -224,12 +225,13 @@ func (p *program) hear(files []*doubtful) {
 		for _, x := range f.list {
 			x.ours = ""
 		}
+		lines := strings.Split(now.File(f.path).Text(), "\n")
 		for _, d := range ide.Diagnostics(now, f.path) {
 			line, _ := now.File(f.path).Lines().Position(d.Span.Pos())
 			// The copies go after the statements of a script, where they all are wrong for both.
 			late := strings.HasSuffix(d.Msg, "the declarations go before them")
 			if x := f.at(int(line) + 1); x != nil && x.ours == "" && d.Severity == sema.Error && !late {
-				x.ours = d.Code + ": " + d.Msg
+				x.ours, x.where = d.Code+": "+d.Msg, strings.TrimSpace(lines[line])
 			}
 		}
 	}
@@ -342,7 +344,7 @@ func (j *changer) accepted(p *program, x *doubt) {
 	case x.ours != "" && isStruct && !p.values[x.d]:
 		j.skip("V does not look at the values in a struct that nothing uses", 1)
 	case x.ours != "":
-		j.bad("V accepts "+x.what+": "+different.ReplaceAllString(x.ours, "_"), x.place, "%s", x.shown)
+		j.bad("V accepts "+x.what+": "+different.ReplaceAllString(x.ours, "_"), x.place, "%s (%s, in %s)", x.shown, x.ours, x.where)
 	default:
 		j.ok("V and vlupus accept another program", 1)
 	}
