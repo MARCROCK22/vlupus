@@ -775,8 +775,15 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 // language reports a function of JS in a file for C, or the other way round.
 func (c *checker) language(d *syntax.FnDecl) {
 	lang, _, _ := strings.Cut(d.Lang, ".")
-	file, other := strings.TrimRight(c.unit.Path, "v"), map[string]string{"C": "JS", "JS": "C"}[lang]
-	if other == "" || c.info == nil || !strings.HasSuffix(file, "."+strings.ToLower(other)+".") {
+	other := "JS"
+	switch lang {
+	case "C":
+	case "JS":
+		other = "C"
+	default:
+		return
+	}
+	if file := strings.TrimRight(c.unit.Path, "v"); c.info == nil || !strings.HasSuffix(file, "."+strings.ToLower(other)+".") {
 		return
 	}
 	mute := c.mute
