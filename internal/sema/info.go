@@ -49,7 +49,8 @@ type part struct {
 	span  syntax.Span
 	stmts []syntax.Stmt
 
-	uses   []Use // by position
+	uses   []Use   // by position
+	given  []int32 // where a member is named that V has without a declaration
 	kept   atomic.Value
 	scopes []*Scope
 	diags  []Diag // by position
@@ -252,6 +253,16 @@ func (in *Info) UseAt(off int) (found *Use) {
 			}
 		}
 		return true
+	})
+	return found
+}
+
+// Given reports whether the name at off is that of a member that V itself provides, such as
+// the method `has` of a flag enum.
+func (in *Info) Given(off int) (found bool) {
+	in.around(off, func(p *part) bool {
+		found = slices.Contains(p.given, int32(off))
+		return !found
 	})
 	return found
 }

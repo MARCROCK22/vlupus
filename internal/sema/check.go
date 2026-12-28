@@ -201,6 +201,13 @@ func (c *checker) useAs(id *syntax.Ident, o *Object, t Type) {
 	}
 }
 
+// given notes a member that has no declaration, for V itself provides it.
+func (c *checker) given(id *syntax.Ident) {
+	if c.info != nil {
+		c.info.given = append(c.info.given, id.Span.P)
+	}
+}
+
 // markUsed only touches locals, which belong to a single checker.
 func (o *Object) markUsed() {
 	if o.Kind == VarObj {

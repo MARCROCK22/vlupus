@@ -473,6 +473,8 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 			} else if m.Obj.Owner == nil && m.Obj.Kind == MethodObj {
 				c.checkPub(x.Sel, m.Obj)
 			}
+		} else {
+			c.given(x.Sel)
 		}
 		if fn, ok := m.Type.(*Fn); ok && fn == nil {
 			return nil, &m
@@ -482,6 +484,8 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 		if m, f := c.beforeCasts(x.X, name, call); f == present {
 			if m.Obj != nil {
 				c.useAs(x.Sel, m.Obj, m.Type)
+			} else {
+				c.given(x.Sel)
 			}
 			return m.Type, &m
 		} else if f == unsure {
@@ -883,6 +887,7 @@ func (c *checker) fieldValues(x *syntax.StructLit, t Type) {
 		for _, f := range x.Fields {
 			var ft Type
 			if f.Name != nil {
+				c.given(f.Name)
 				switch f.Name.Name {
 				case "len", "cap":
 					ft = Int
@@ -906,6 +911,12 @@ func (c *checker) fieldValues(x *syntax.StructLit, t Type) {
 			c.value(f.X, u)
 		}
 		return
+	case *Chan:
+		for _, f := range x.Fields { // chan int{cap: 3}
+			if f.Name != nil {
+				c.given(f.Name)
+			}
+		}
 	case *Named:
 		o := c.w.decl(c.pkg, u)
 		if o != nil && (o.Kind == StructObj) {

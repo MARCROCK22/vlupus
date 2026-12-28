@@ -462,6 +462,23 @@ const main = Record{ answer: 'field' }
 const answer| = 42
 fn main() { println(main.answer + answer) }
 `, "result", "main.v:3: const result = 42\nmain.v:4: fn main() { println(main.result + result) }"},
+		{"members that V provides", `
+-- main.v --
+struct List { len| int }
+fn main() {
+	a := []int{len: 3}
+	c := chan int{cap: 1}
+	println(List{ len: a.len + c.len }.len)
+}
+`, "size", "main.v:1: struct List { size int }\nmain.v:5: \tprintln(List{ size: a.len + c.len }.size)"},
+		{"method that a flag enum has too", `
+-- main.v --
+@[flag]
+enum Mode { read write }
+struct List {}
+fn (l List) has|(x int) bool { return x > 0 }
+fn main() { println(List{}.has(1) && Mode.read.has(.read)) }
+`, "holds", "main.v:4: fn (l List) holds(x int) bool { return x > 0 }\nmain.v:5: fn main() { println(List{}.holds(1) && Mode.read.has(.read)) }"},
 		{"field in a generic function", `
 -- main.v --
 import lib
