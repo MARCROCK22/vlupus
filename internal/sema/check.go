@@ -940,13 +940,13 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 	recvObj := c.fnObject(d)
 	e := c.fnEnv(d)
 	names := e.tparams[len(c.tparams):]
+	c.language(d)
 	if d.Comptime || d.Lang != "" { // it computes types, which have no meaning here, or V does not look for them
 		c.mute++
 		defer func() { c.mute-- }()
 	}
 	near := c.near
 	defer func() { c.near = near }()
-	c.language(d)
 	objs := c.typeParams
 	for _, id := range append(receiverIdents(d), innerParams(d)...) {
 		if id != nil {
