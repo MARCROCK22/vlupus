@@ -352,8 +352,11 @@ func (e *env) typ(x syntax.Expr) Type {
 	case *syntax.Builtin: // typeof(x)
 		if e.c != nil {
 			e.c.mute++
+			defer func() { e.c.mute-- }()
+			if x.Kind == syntax.KwTypeOf && len(x.Args) == 1 {
+				return settle(e.c.value(x.Args[0], nil))
+			}
 			e.c.expr(x, nil)
-			e.c.mute--
 		}
 	case *syntax.StructType:
 		if x.Decl == nil {

@@ -513,6 +513,34 @@ fn result() int {
 	return 1
 }
 
+fn shared_value(any Any, ready chan int) {
+	match any {
+		int, string {
+			a := any // Any
+		}
+	}
+	b := $zero(Point) // Point
+	c := $new(Point) // &Point
+	d := []typeof(b){} // []Point
+	e := first_of({'a': 'b'}) // string
+	f := select { // bool
+		_ := <-ready {
+		}
+	}
+	db := 1 // int
+	g := sql db { // ?f64
+		select max(price) from Row
+	}!
+}
+
+struct Row {
+	price f32
+}
+
+fn first_of[T](m map[string]T) T {
+	return m['a']
+}
+
 fn generic[T](s string, t T) {
 	a := conv[T](s) // T
 	$if T is string {

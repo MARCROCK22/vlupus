@@ -230,6 +230,7 @@ type (
 		Names  []*Selector // those of its conditions that begin with a type
 		Verb   string      // of the last one, or what it selects if it is not rows: count, sum...
 		Rows   Expr        // of which table it selects
+		Column string      // what it computes a sum, avg, min or max of
 	}
 	// MutExpr is `mut x` or `shared x` where V allows it before a value.
 	MutExpr struct {
