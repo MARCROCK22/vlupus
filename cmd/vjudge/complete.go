@@ -306,7 +306,13 @@ func (t *typist) judge(n name, right, skip map[string]int) {
 		} else {
 			right["offered, typed: "+stage]++
 			if u == nil || u.Obj == nil {
-				skip["kind and detail of a name without a declaration"]++
+				if kind, detail := t.given(n); kind == 0 {
+					skip["kind and detail of a name without a declaration"]++
+				} else if slices.ContainsFunc(found, func(it *ide.Item) bool { return it.Kind == kind && it.Detail == detail }) {
+					right["kind and detail of what V gives"]++
+				} else {
+					t.r.bad("kind: "+what, where, "typed: %s, it is %d %q, not %d %q: %s", stage, found[0].Kind, found[0].Detail, kind, detail, around(src, n.Span))
+				}
 			} else {
 				t.compare(n, u, found, stage, what, where, right)
 			}
@@ -318,6 +324,46 @@ func (t *typist) judge(n name, right, skip map[string]int) {
 			at = len(n.Name) - 1 // all that is left is the whole name
 		}
 	}
+}
+
+var basicNames = sema.BasicNames()
+
+// given tells how a name that V has without a declaration is offered, 0 if it is another.
+func (t *typist) given(n name) (kind ide.ItemKind, detail string) {
+	switch p := n.in.(type) {
+	case *syntax.Attr:
+		if t.c.attributes()[n.Name] {
+			return ide.KindKeyword, "attribute"
+		}
+		return ide.KindKeyword, "flag"
+	case *syntax.Branch:
+		return ide.KindKeyword, "label"
+	case *syntax.ImportDecl:
+		return ide.KindModule, "module"
+	case *syntax.ComptimeType:
+		return ide.KindKeyword, "type"
+	case *syntax.ComptimeCall:
+		return ide.KindKeyword, ""
+	case *syntax.Selector:
+		if p.Sel == n.Ident {
+			return 0, ""
+		}
+	case *syntax.Arg:
+		if p.Name == n.Ident {
+			return 0, ""
+		}
+	case *syntax.EnumVal, *syntax.Sql, *syntax.Asm:
+		return 0, ""
+	}
+	switch {
+	case n.Name == "C" || n.Name == "JS":
+		return ide.KindModule, "module"
+	case slices.Contains(t.in.TypeParamsAt(n.Pos()), n.Name):
+		return ide.KindType, "type parameter"
+	case slices.Contains(basicNames, n.Name):
+		return ide.KindType, "type"
+	}
+	return 0, ""
 }
 
 // undeclared tells why nobody can know the name n, if it is so: V does not know it either,
