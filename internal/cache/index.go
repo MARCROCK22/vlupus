@@ -487,14 +487,19 @@ func byRank(a, b hit) int {
 	return cmp.Or(a.rank-b.rank, len(a.name)-len(b.name), strings.Compare(a.name, b.name), strings.Compare(a.path, b.path), a.decl-b.decl)
 }
 
-// first keeps the first hits of all those that are added.
+// first keeps the first hits of all those that are added, and all with a negative rank.
 type first struct {
 	most int
+	sure []hit // with a negative rank
 	hits []hit // no more than twice as many
 	last *hit  // those after it are too many
 }
 
 func (f *first) add(h hit) {
+	if h.rank < 0 {
+		f.sure = append(f.sure, h)
+		return
+	}
 	if f.last != nil && byRank(h, *f.last) > 0 {
 		return
 	}
@@ -513,8 +518,9 @@ func (f *first) cut() {
 }
 
 // Find returns the first declarations of the files below roots, by the rank that a
-// function gives to their names. Those of the same go by length, by name and by place. All
-// that the function accepts must have the letters of the set.
+// function gives to their names. Those of the same go by length, by name and by place, and
+// those of a negative one are never too many. All that the function accepts must have the
+// letters of the set.
 func (s *Snapshot) Find(ctx context.Context, roots []string, letters uint32, most int, rank func(name string) (int, bool)) []Found {
 	x := s.tree.table(roots)
 	apart, skip := s.apart(x)
@@ -551,13 +557,16 @@ func (s *Snapshot) Find(ctx context.Context, roots []string, letters uint32, mos
 		}
 	}
 	for _, list := range found {
+		all.sure = append(all.sure, list.sure...)
 		for _, h := range list.hits {
 			all.add(h)
 		}
 	}
 	all.cut()
-	out := make([]Found, len(all.hits))
-	for i, h := range all.hits {
+	slices.SortFunc(all.sure, byRank)
+	hits := append(all.sure, all.hits[:min(len(all.hits), max(0, most-len(all.sure)))]...)
+	out := make([]Found, len(hits))
+	for i, h := range hits {
 		out[i] = Found{h.path, h.o.Module, h.o.decl(h.decl)}
 		if h.f != nil {
 			h.f.move(&out[i].Decl)

@@ -173,7 +173,8 @@ var kinds = map[sema.Kind]SymbolKind{
 // KindOf returns the kind of a declaration found by WorkspaceSymbols.
 func KindOf(f cache.Found) SymbolKind { return kinds[f.Kind] }
 
-// mostSymbols is how many declarations WorkspaceSymbols returns.
+// mostSymbols is how many declarations WorkspaceSymbols returns, unless there are more with
+// the very name that is asked for.
 const mostSymbols = 200
 
 // WorkspaceSymbols finds declarations by name in all the files under roots.
@@ -187,6 +188,12 @@ func WorkspaceSymbols(ctx context.Context, s *cache.Snapshot, roots []string, qu
 	}
 	return s.Find(ctx, roots, letters, mostSymbols, func(name string) (int, bool) {
 		dot := strings.LastIndexByte(name, '.')
+		switch last := name[dot+1:]; { // with these, none is too many
+		case last == query || name == query:
+			return -2, true
+		case strings.EqualFold(last, query) || strings.EqualFold(name, query):
+			return -1, true
+		}
 		score, ok := q.match(name[dot+1:])
 		if !ok && dot >= 0 {
 			score, ok = q.match(name)
