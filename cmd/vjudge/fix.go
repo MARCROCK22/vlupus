@@ -616,8 +616,8 @@ func (j *fixing) repair(x *round) {
 		return i, false
 	}
 	found, again := make([]int, len(x.all)), make([]bool, len(x.all))
-	full := make([]bool, len(x.all))              // it takes the whole file to tell
-	errors := make([]map[string]bool, len(x.all)) // by what they say
+	full := make([]bool, len(x.all)) // it takes the whole file to tell
+	errors := make([]int, len(x.all))
 	trials := make([][]*attempt, len(x.all))
 	seen := map[string]bool{}
 	for _, p := range ide.Diagnostics(s, x.path) {
@@ -644,10 +644,7 @@ func (j *fixing) repair(x *round) {
 		}
 		found[i]++
 		if p.Severity == sema.Error {
-			if errors[i] == nil {
-				errors[i] = map[string]bool{}
-			}
-			errors[i][p.Code+p.Msg] = true
+			errors[i]++
 		}
 		d := &x.all[i]
 		if key := fmt.Sprint(i, p.Code, p.Msg, member.FindString(broken[p.Span.Pos():])); seen[key] {
@@ -657,7 +654,9 @@ func (j *fixing) repair(x *round) {
 			seen[key] = true
 		}
 		where := place(j.c, x.path, f.Lines(), d.edits[0].Span.Pos())
-		actions := ide.Fixes(context.Background(), s, []string{j.c.root}, x.path, p.Span)
+		actions := slices.DeleteFunc(ide.Fixes(context.Background(), s, []string{j.c.root}, x.path, p.Span), func(a ide.Action) bool {
+			return !slices.Contains(a.Solves, p) // but some other problem that is there too
+		})
 		if len(actions) == 0 {
 			j.r.miss(d.kind+": nothing for "+p.Code, where, "%s", p.Msg)
 			continue
@@ -727,7 +726,7 @@ func (j *fixing) repair(x *round) {
 					continue
 				}
 			}
-			t.partial = len(errors[i]) > 1 || t.partial && len(errors[i]) > 0
+			t.partial = errors[i] > 1 || t.partial && errors[i] > 0
 			j.r.miss(d.kind+": "+nth+" is "+t.what, t.where, "%s", t.note)
 			j.mu.Lock()
 			j.trials = append(j.trials, t)
