@@ -1,2 +1,14 @@
 ^another function\t.*\tV says array\.repeat_to_depth\(count int, depth int\) array, the server fn repeat\(count int\) 	repeat() is what is written: V calls repeat_to_depth() in its place, as the comment of vlib/builtin/array.v says
 ^the number of parameters\tvlib/v/tests/interfaces/interface_fields_test\.v:.*\tV says NofunInterface\.foo\(\) fn\(int\) int, the server fn foo\(int\) int\b	the call is that of the function in the field foo, which has a parameter: V describes the field
+^nothing is shown\t.*\tV says veb\.Context\.html\(s string\): .*\$veb\.html»	V describes the function that it calls with the text that it makes of the page
+^nothing is shown\tvlib/arena/arena\.c\.v:.*\tV says v_arena_\w+\(	declared with builtin_arena, which V defines only for the programs that import this module
+^nothing is shown\t.*\tV says string\.str\(\): .*«c'[^']*'»\(	c'text'() is no call of str() for who reads it: V makes a string of the text with it
+^nothing is shown\tvlib/v/tests/builtin_arrays/array_nested_method_it_test\.v:.*\tV says MatchReceiver\.any\(	c is a list or a MatchReceiver there, each with its own any(): V takes one
+^nothing is shown\tvlib/v/tests/comptime/comptime_smartcast_test\.v:.*\tV says Element\.draw\(	elt is each of the variants there, with its own draw(): V describes that of the sum type
+^nothing is shown\tvlib/v/tests/comptime/comptime_call_test\.v:.*«test\.\$s[isv]»	the name of the method is the text of a variable, which V follows
+^nothing is shown\tvlib/v/tests/comptime/comptime_call_test\.v:.*«v\.str»	v is what each method of a type gives: that it is a string is known from method.return_type, which V follows
+^a parameter\t.*_windows_test(\.c)?\.v:.*\tV says os\.symlink\(target string	a test for Windows, whose symlink() this is: V describes that of Linux
+^a parameter\tvlib/builtin/allocation\.c\.v:.*\tV says realloc\(a voidptr	the line is for programs without a system, which declare realloc(): V describes that of C
+^a parameter\tvlib/os/clearenv\.js\.v:.*\tV says unsetenv\(	a file for JavaScript, whose unsetenv() is in this module: V describes that of C
+^a parameter\tvlib/v/tests/generics/generic_function_callable_shadow_test\.v:.*\tV says callback\(x int\) \?bool	callback is what was given a line before, fn (value string) string: V describes a variable of another function
+^the number of parameters\tvlib/builtin/map_d_v3_backend\.v:.*\tV says new_dense_array\(key_bytes int, value_bytes int\)	the file is for another flag and declares its own, with the four that the line gives: V describes that of map.v

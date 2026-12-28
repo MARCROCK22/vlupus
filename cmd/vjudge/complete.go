@@ -317,6 +317,9 @@ func (t *typist) judge(n usedName, right, skip map[string]int) {
 				}
 			}
 		}
+		if u != nil && u.Obj != nil && u.Obj.Lang != "" && !slices.ContainsFunc(found, func(it *ide.Item) bool { return it.Kind == kinds[u.Obj.Kind].item }) {
+			found = nil // C has a struct stat and a function stat
+		}
 		if len(found) == 0 {
 			if list != nil && list.Partial && stage != all {
 				right["there are more, typed: "+stage]++
@@ -621,6 +624,9 @@ func (t *typist) lost(x syntax.Expr, steps int) string {
 		if u.Obj.Unsure {
 			return byFlags
 		}
+		if len(t.in.Variants(x)) > 1 {
+			return several
+		}
 		if u.Obj.Magic { // it, in the arguments of a method
 			for _, n := range slices.Backward(t.in.Unit.File.PathTo(x.Pos())) {
 				if call, ok := n.(*syntax.Call); ok && call.Fn.End() < x.Pos() {
@@ -872,15 +878,23 @@ var kinds = map[sema.Kind]struct {
 	sema.LabelObj: {"label", ide.KindKeyword, "label"},
 }
 
-// canBe reports whether a value of a sum type or an interface can have the type typ.
-func (t *typist) canBe(of *sema.Object, typ sema.Type, depth int) bool {
-	if is := t.in.World.DeclOf(t.in.Pkg, typ); of.Kind == sema.InterfaceObj {
-		return is != nil && t.in.World.Implements(t.in.Pkg, is, of)
-	}
+// canBe reports whether a value of type whole, which is an option, a sum type or an interface,
+// can be known to have the type typ.
+func (t *typist) canBe(whole, typ sema.Type, depth int) bool {
 	name := func(typ sema.Type) string { return strings.TrimLeft(sema.Format(typ, t.in.Pkg), "&") }
-	return depth < 5 && of.Kind == sema.SumObj && slices.ContainsFunc(t.in.World.Variants(of), func(v sema.Type) bool {
-		in := t.in.World.DeclOf(t.in.Pkg, v)
-		return says(name(typ), name(v)) || in != nil && t.canBe(in, typ, depth+1)
+	if o, ok := whole.(*sema.Option); ok && says(name(typ), name(o.Elem)) {
+		return true
+	}
+	under := func(typ sema.Type) sema.Type { return sema.Strip(t.in.World.Under(t.in.Pkg, sema.Strip(typ))) }
+	is, of := t.in.World.DeclOf(t.in.Pkg, typ), t.in.World.DeclOf(t.in.Pkg, under(whole))
+	switch {
+	case of == nil || depth == 5:
+		return false
+	case of.Kind == sema.InterfaceObj: // none is an error, and so is all that embeds Error
+		return is == nil || of.Name == "IError" || t.in.World.Implements(t.in.Pkg, is, of)
+	}
+	return of.Kind == sema.SumObj && slices.ContainsFunc(t.in.World.Variants(of), func(v sema.Type) bool {
+		return says(name(typ), name(v)) || says(name(under(typ)), name(under(v))) || t.canBe(v, typ, depth+1)
 	})
 }
 
@@ -895,15 +909,13 @@ func (t *typist) compare(n usedName, u *sema.Use, found []*ide.Item, stage, what
 		if u.Type != nil {
 			details = append(details, format(u.Type))
 		}
-		if of := t.in.World.DeclOf(t.in.Pkg, t.in.World.TypeOf(u.Obj)); of != nil { // a smart cast holds even where V looks at all of the value
-			if sc := t.in.ScopeAt(n.Pos()); sc != nil {
-				sc.Visible(n.Pos(), func(o *sema.Object, typ sema.Type) bool {
-					if o == u.Obj && t.canBe(of, typ, 0) {
-						details = append(details, format(typ))
-					}
-					return true
-				})
-			}
+		if sc := t.in.ScopeAt(n.Pos()); sc != nil { // a smart cast holds even where V looks at all of the value
+			sc.Visible(n.Pos(), func(o *sema.Object, typ sema.Type) bool {
+				if o == u.Obj && t.canBe(t.in.World.TypeOf(o), typ, 0) {
+					details = append(details, format(typ))
+				}
+				return true
+			})
 		}
 	case "-":
 		details = []string{""}
@@ -938,6 +950,10 @@ func (t *typist) compare(n usedName, u *sema.Use, found []*ide.Item, stage, what
 				skip[why]++
 				return
 			}
+		}
+		if d := u.Obj.Node; stage != "all of the name" && u.Obj.Unit == t.in.Unit && d != nil && d.Pos() <= n.Pos() && n.Pos() < d.End() {
+			skip["what has the name inside of its own declaration, which is half written"]++
+			return
 		}
 		t.r.bad("detail: "+what, where, "typed: %s, it is %q, not %q: %s", stage, found[i].Detail, details, around(t.in.Unit.File.Src, n.Span))
 		return

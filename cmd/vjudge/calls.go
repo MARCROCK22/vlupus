@@ -257,11 +257,10 @@ func (t *caller) call(x *syntax.Call, calls map[int]said) {
 		}
 	}()
 	v, ok := calls[x.End()]
-	for i := range v.args { // for V, those that change begin after their mut
-		before := strings.TrimRight(t.src[:v.args[i][0]], " \t")
-		for _, word := range []string{"mut", "shared", "atomic"} {
-			if rest, ok := strings.CutSuffix(before, word); ok && strings.ContainsAny(lastOf(strings.TrimSpace(rest)), "(,") {
-				v.args[i][0] = len(rest)
+	for i, a := range v.args { // for V, those that change begin after their mut, c'text' after the c, and @FILE after the @
+		for _, b := range x.Args {
+			if b.Pos() <= a[0] && a[0] < b.End() {
+				v.args[i][0] = b.Pos()
 			}
 		}
 	}
@@ -296,8 +295,6 @@ func (t *caller) call(x *syntax.Call, calls map[int]said) {
 		t.r.ok("places in calls", 1)
 	}
 }
-
-func lastOf(s string) string { return s[max(0, len(s)-1):] }
 
 // compareCall tells what is wrong in a signature.
 func compareCall(got *ide.Signature, v said, off int) (why, detail string) {
@@ -343,15 +340,19 @@ func compareCall(got *ide.Signature, v said, off int) (why, detail string) {
 
 // sameParam compares parameters.
 func sameParam(have, want string, lists bool) bool {
-	mut := strings.HasPrefix(have, "mut ")
-	have = strings.TrimPrefix(have, "mut ")
+	have, mut := strings.CutPrefix(have, "mut ")
+	have, shared := strings.CutPrefix(have, "shared ")
 	a, at, _ := strings.Cut(have, " ")
 	b, bt, _ := strings.Cut(want, " ")
 	if b == "" {
 		a, at = "", have
 	}
+	if of, ok := strings.CutPrefix(bt, "shared "); ok && shared {
+		bt = of
+	}
 	// V writes what is mut as the pointer that it is.
-	return a == b && (sameType(at, bt, lists) || mut && sameType(at, strings.Replace(strings.TrimPrefix(bt, "&"), "?&", "?", 1), lists))
+	to := strings.TrimPrefix(bt, "&")
+	return a == b && (sameType(at, bt, lists) || mut && (sameType(at, to, lists) || sameType(at, strings.Replace(to, "?&", "?", 1), lists)))
 }
 
 var (
@@ -360,6 +361,7 @@ var (
 	sized     = regexp.MustCompile(`(^|[^p])\\\[[a-z_]\w*\\\]`) // quoted, and not that of map[string]
 	unnamed   = regexp.MustCompile(`\bAnonStruct\w*`)
 	anything  = regexp.MustCompile(`\bvoidptr\b|\barray\b|\bmap\b`)
+	apart     = regexp.MustCompile(`(\W) | (\W)`)
 	namedOnes = regexp.MustCompile(`([(,]|\bmut) ?[a-z_]\w* ([^,)])`) // the parameters of a function type
 	nothing   = regexp.MustCompile(`([!?])void\b`)
 )
@@ -370,18 +372,24 @@ var (
 func sameType(have, want string, lists bool) bool {
 	plain := func(s string) string {
 		s = nothing.ReplaceAllString(qualifier.ReplaceAllString(s, ""), "$1")
-		s = strings.NewReplacer("fn (", "fn(", "byteptr", "&u8", "...void", "...").Replace(s)
+		s = strings.NewReplacer("fn (", "fn(", "byteptr", "&u8", "charptr", "&char", "...void", "...").Replace(s)
 		for range 2 { // each one ends where the next one begins
 			s = namedOnes.ReplaceAllString(s, "$1 $2")
 		}
-		return strings.ReplaceAll(s, " ", "")
+		return apart.ReplaceAllString(s, "$1$2")
+	}
+	if lists {
+		want = strings.ReplaceAll(want, "FnSortCB", "fn (voidptr, voidptr) int")
 	}
 	have, want = plain(have), plain(want)
 	if have == want {
 		return true
 	}
-	re := sized.ReplaceAllString(parameter.ReplaceAllString(regexp.QuoteMeta(want), "(.+)"), `$1\[(\d+|\.\.)\]`)
-	re = strings.ReplaceAll(unnamed.ReplaceAllString(re, `struct\{.*\}`), "unknown", "(.+)")
+	re := strings.ReplaceAll(parameter.ReplaceAllString(regexp.QuoteMeta(want), "(.+)"), "unknown", "(.+)")
+	for range 2 { // as in [rows][columns]int
+		re = sized.ReplaceAllString(re, `$1\[(\d+|\.\.)\]`)
+	}
+	re = unnamed.ReplaceAllString(re, `struct\{.*\}`)
 	if lists {
 		re = anything.ReplaceAllString(re, "(.*)")
 	}
