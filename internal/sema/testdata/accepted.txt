@@ -1580,6 +1580,7 @@ fn main() {
 	b << [[u64(3), 4]]
 	b = [[u64(3), 4]]
 	println(b)
+}
 -- reference_to_option.v --
 fn main() {
 	mut n := ?int(1)
@@ -1620,7 +1621,7 @@ fn main() {
 }
 -- returns_for_the_target.v --
 fn f() int {
-	$if solaris {
+	$if msvc {
 		return 1
 	} $else $if !android {
 		return 2
@@ -1644,4 +1645,15 @@ fn main() {
 		assert m['a'] == 0
 	}
 	println(items)
+}
+-- table_nobody_has.v --
+fn f(db voidptr) ! {
+	a := sql db {
+		select count from Nothing
+	}!
+	println(a)
+}
+
+fn main() {
+	f(unsafe { nil }) or {}
 }

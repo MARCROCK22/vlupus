@@ -816,9 +816,10 @@ func (c *checker) forIn(s *syntax.ForIn) {
 		}
 	}
 	value(val, byRef)
-	if _, isMap := c.base(t).(*Map); isMap && byRef && len(s.Vars) > 0 && !isOption(c.under(val)) {
+	_, ptr := c.under(val).(*Pointer)
+	if _, isMap := c.base(t).(*Map); isMap && byRef && !ptr && len(s.Vars) > 0 && !isOption(c.under(val)) {
 		v := s.Vars[len(s.Vars)-1]
-		if o, _ := c.local(Plain(v.Name.Name)); o != nil && v.Mut && !o.inner {
+		if o, _ := c.local(Plain(v.Name.Name)); o != nil && v.Mut {
 			o.lent = true
 		}
 	}

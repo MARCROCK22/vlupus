@@ -1229,13 +1229,7 @@ func (c *checker) exprValued(x syntax.Expr, want Type) Type {
 	case *syntax.Match:
 		return c.record(x, c.matchExpr(x, want, true))
 	case *syntax.PrefixType:
-		op := x.Op
-		for y := x; op == syntax.Amp; op = y.Op { // `&? x` too
-			if y, _ = y.X.(*syntax.PrefixType); y == nil {
-				break
-			}
-		}
-		switch op {
+		switch x.Op {
 		case syntax.Question: // V does not look at what follows, unless it is a cast or a literal
 			c.mute++
 			c.expr(x, nil)
@@ -1302,7 +1296,7 @@ func (c *checker) leaves(s syntax.Stmt, last bool) bool {
 		}
 		return !breaks(s.Body.Stmts)
 	case *syntax.ExprStmt:
-		if x, ok := s.X.(*syntax.If); ok && x.Comptime && x.Branches[len(x.Branches)-1].Cond != nil && !last && !c.compiles(x) {
+		if x, ok := s.X.(*syntax.If); ok && x.Comptime && !last && !c.compiles(x) {
 			return false
 		}
 		return c.terminatesExpr(s.X)
@@ -1312,14 +1306,12 @@ func (c *checker) leaves(s syntax.Stmt, last bool) bool {
 	return false
 }
 
-// compiles reports whether one of the branches of a `$if` is compiled for sure.
+// compiles reports whether one of the branches of a `$if` is compiled for sure, although it may
+// not be known which.
 func (c *checker) compiles(x *syntax.If) bool {
-	for i := range x.Branches {
-		if BranchTruth(x, i, c.w.Target) == project.Yes {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(x.Branches, func(b *syntax.IfBranch) bool {
+		return b.Cond == nil || condTruth(b.Cond, c.w.Target) == project.Yes
+	})
 }
 
 func (c *checker) terminatesExpr(x syntax.Expr) bool {

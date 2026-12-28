@@ -218,12 +218,12 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		c.value(x.DB, nil)
 		c.textUses(x.Body)
 		var rows Type
+		c.mute++ // V says nothing of a table that it does not know
 		for _, table := range x.Tables {
 			if t := c.typ(table); table == x.Rows {
 				rows = t
 			}
 		}
-		c.mute++
 		for _, name := range x.Names {
 			t := c.typ(name.X)
 			m, _ := c.member(t, Plain(name.Sel.Name))
@@ -1950,6 +1950,8 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 		var t Type
 		if or, ok := x.X.(*syntax.OrExpr); ok { // &m[key] or { nil }
 			t = c.record(or, c.orExpr(or, want, true))
+		} else if q, ok := x.X.(*syntax.PrefixType); ok && q.Op == syntax.Question { // `&? y`
+			t = c.exprValued(q, want)
 		} else {
 			t = c.expr(x.X, want)
 		}

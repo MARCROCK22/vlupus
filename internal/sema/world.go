@@ -194,7 +194,17 @@ func (e *env) imported(name string) bool {
 // same directory that is not compiled here. It may have to read all of them.
 func (w *World) elsewhere(p *Package, name string) bool {
 	for _, h := range w.hidden(p) {
-		if h.names[name] != nil || h.c[name] != nil || h.ctypes[name] != nil {
+		if h.names[name] != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// elsewhereC is elsewhere for C.name.
+func (w *World) elsewhereC(p *Package, name string) bool {
+	for _, h := range w.hidden(p) {
+		if h.c[name] != nil || h.ctypes[name] != nil {
 			return true
 		}
 	}
@@ -835,7 +845,7 @@ func (e *env) macros(x syntax.Expr) bool {
 			return field && e.macros(x.X)
 		}
 		name := x.Sel.Name // in lower case it is a variable, which can be of any type
-		return id.Name == "C" && name != strings.ToLower(name) && e.lookupC(name) == nil && e.w.reach(e.pkg).whole && !e.w.elsewhere(e.pkg, name)
+		return id.Name == "C" && name != strings.ToLower(name) && e.lookupC(name) == nil && e.w.reach(e.pkg).whole && !e.w.elsewhereC(e.pkg, name)
 	}
 	return false
 }
