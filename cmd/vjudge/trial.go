@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -22,11 +23,14 @@ import (
 // trial is a change to the code that V has to accept.
 type trial struct {
 	what, where, note string
+	first             bool                  // of the actions for a problem
 	edits             map[string][]ide.Edit // to the code as it is, by file
 	fn                *syntax.FnDecl        // the only function that changes, if a copy of it says the same
 	path              string                // where fn is
-	says              string                // what V has against it
-	skip              string                // why V cannot tell
+	partial           bool                  // V has something against it, but less than against damage
+	damage            []ide.Edit
+	says              string // what V has against it
+	skip              string // why V cannot tell
 }
 
 // compose returns the edits that do what a does and then what b does.
@@ -100,6 +104,31 @@ func compose(src string, a, b []ide.Edit) (out []ide.Edit) {
 	}
 	flush(len(src))
 	return out
+}
+
+type stretch struct{ from, to int }
+
+func (a stretch) touches(b stretch) bool { return a.from < b.to && b.from < a.to }
+
+// stretchOf returns the lines that some edits change.
+func stretchOf(src string, edits []ide.Edit) stretch {
+	from, _ := lineOf(src, edits[0].Span.Pos(), edits[0].Span.End())
+	_, to := lineOf(src, edits[len(edits)-1].Span.Pos(), edits[len(edits)-1].Span.End())
+	return stretch{from, to}
+}
+
+// layers has lists of stretches that do not touch each other.
+type layers struct{ lists [][]stretch }
+
+// add puts a stretch in the first list where it fits, and tells which.
+func (l *layers) add(s stretch) int {
+	i := slices.IndexFunc(l.lists, func(list []stretch) bool { return !slices.ContainsFunc(list, s.touches) })
+	if i < 0 {
+		i = len(l.lists)
+		l.lists = append(l.lists, nil)
+	}
+	l.lists[i] = append(l.lists[i], s)
+	return i
 }
 
 // tester lets V check trials, many at a time.
@@ -207,23 +236,24 @@ func (t *tester) program(key string, target project.Target, list []*trial) {
 		}
 		return found, says.loose
 	}
-	var apart, copied []*trial
+	var apart, inside []*trial
 	for _, x := range list {
 		if x.fn != nil {
-			copied = append(copied, x)
+			inside = append(inside, x)
 		} else {
 			apart = append(apart, x)
 		}
 	}
-	for len(copied) > 0 {
-		n, size := 0, 0
-		for n < len(copied) && size < 1<<20 {
-			size += copied[n].fn.End() - copied[n].fn.Pos()
-			n++
+	apart = append(apart, t.copies(inside, ask, func(e said) bool {
+		known, _ := before()
+		return known[e.File+e.Message] > 0
+	})...)
+	apart = slices.DeleteFunc(apart, func(x *trial) bool {
+		if x.partial {
+			x.skip = "other problems stay, and it changes more than a function"
 		}
-		apart = append(apart, t.copies(copied[:n], ask)...)
-		copied = copied[n:]
-	}
+		return x.partial
+	})
 	t.inPlace(apart, ask)
 }
 
@@ -231,72 +261,198 @@ func (t *tester) program(key string, target project.Target, list []*trial) {
 // not have, or what V says instead of checking it.
 type asker func(files map[string]string) (found []said, loose string)
 
-// copies adds a copy of the function that each trial changes. It returns the trials that V
-// says something about, which have to be seen where they are.
-func (t *tester) copies(list []*trial, ask asker) (rest []*trial) {
-	for len(list) > 0 {
-		files := map[string]*strings.Builder{}
-		lines := map[string]int{}
-		type stretch struct{ from, to int }
-		where := make([]stretch, len(list))
-		add := func(path, text string) stretch {
-			b := files[path]
-			if b == nil {
-				b = &strings.Builder{}
-				files[path] = b
-				b.WriteString(t.s.File(path).Text() + "\n")
-				lines[path] = strings.Count(b.String(), "\n") + 1
+// copied is a copy of a function with the changes of some trials, which are in different lines:
+// what V says of a line is about the trial that changes it.
+type copied struct {
+	list   []*trial
+	damage bool // it has the damage of a partial trial instead of its changes
+	done   bool
+	says   []string
+	from   int       // the first of its lines in the file
+	places []stretch // the lines of each trial
+	blamed []bool
+}
+
+const batch = 1 << 20 // bytes of functions that V checks at the same time
+
+// copies adds to the files copies of the functions that the trials change. It returns the
+// trials that have to be seen where they are.
+func (t *tester) copies(list []*trial, ask asker, known func(said) bool) (rest []*trial) {
+	var all []*copied
+	pairs := map[*trial][2]*copied{} // with the damage alone and with the changes
+	fits, shared := map[*syntax.FnDecl]*layers{}, map[*syntax.FnDecl][]*copied{}
+	for _, x := range list {
+		if x.partial {
+			pairs[x] = [2]*copied{{list: []*trial{x}, damage: true}, {list: []*trial{x}}}
+			all = append(all, pairs[x][0], pairs[x][1])
+			continue
+		}
+		if fits[x.fn] == nil {
+			fits[x.fn] = &layers{}
+		}
+		n := fits[x.fn].add(stretchOf(t.s.File(x.path).Text(), x.edits[x.path]))
+		if n == len(shared[x.fn]) {
+			shared[x.fn] = append(shared[x.fn], &copied{})
+			all = append(all, shared[x.fn][n])
+		}
+		shared[x.fn][n].list = append(shared[x.fn][n].list, x)
+	}
+	var todo [][]*copied
+	for size := batch; len(all) > 0; all = all[1:] {
+		if size >= batch {
+			todo, size = append(todo, nil), 0
+		}
+		size += all[0].list[0].fn.End() - all[0].list[0].fn.Pos()
+		todo[len(todo)-1] = append(todo[len(todo)-1], all[0])
+	}
+	for ; len(todo) > 0; todo = todo[1:] {
+		now := todo[0]
+		checked, elsewhere := t.look(now, ask, known)
+		if elsewhere || !checked && !slices.ContainsFunc(now, func(c *copied) bool { return len(c.says) > 0 }) {
+			if len(now) > 1 {
+				todo = append(todo, now[:len(now)/2], now[len(now)/2:])
+			} else if !now[0].list[0].partial {
+				rest = append(rest, now[0].list...)
 			}
-			b.WriteString(text + "\n")
-			from := lines[path]
-			lines[path] += strings.Count(text, "\n") + 1
-			return stretch{from, lines[path] - 1}
+			continue
 		}
-		for i, x := range list {
-			from, to, name := x.fn.Pos(), x.fn.End(), x.fn.Name.Pos()
-			edits := append([]ide.Edit{put(name, name, fmt.Sprintf("vj%d_", i))}, x.edits[x.path]...)
-			src := t.s.File(x.path).Text()
-			changed, _ := changed(src[:to], edits)
-			where[i] = add(x.path, changed[from:])
-		}
-		control := add(list[0].path, "fn vj_control() int { return 'text' }").from
-		texts := map[string]string{}
-		for path, b := range files {
-			texts[path] = b.String()
-		}
-		found, _ := ask(texts)
-		bad := make([]bool, len(list))
-		checked, elsewhere := false, false
-		for _, e := range found {
-			if e.File == t.v.in(t.c, list[0].path) && e.Line == control {
-				checked = true
-				continue
-			}
-			mine := false
-			for i, x := range list {
-				if e.File == t.v.in(t.c, x.path) && where[i].from <= e.Line && e.Line <= where[i].to {
-					mine, bad[i] = true, true
+		var again []*copied
+		for _, c := range now {
+			switch {
+			case len(c.says) == 0 && !checked: // V stops at the first errors of syntax
+				again = append(again, c)
+			case len(c.says) == 0 || len(c.list) == 1:
+				c.done = true
+				if x := c.list[0]; len(c.says) > 0 && !x.partial {
+					x.says = c.says[0]
 				}
-			}
-			elsewhere = elsewhere || !mine
-		}
-		var left []*trial
-		for i, x := range list {
-			if bad[i] {
-				rest = append(rest, x)
-			} else {
-				left = append(left, x)
+			default:
+				again = append(again, c.divide()...)
 			}
 		}
-		if checked && !elsewhere {
-			return rest
+		if len(again) > 0 {
+			todo = append(todo, again)
 		}
-		if len(left) == len(list) || elsewhere {
-			return append(rest, left...)
+	}
+	for x, c := range pairs {
+		if !c[0].done || !c[1].done {
+			x.skip = "it does not check a copy of the function"
+			continue
 		}
-		list = left // V stops at the first errors of syntax
+		x.says = worse(c[0].says, c[1].says)
 	}
 	return rest
+}
+
+// divide leaves alone each trial that V says something about.
+func (c *copied) divide() (out []*copied) {
+	good := &copied{}
+	for i, x := range c.list {
+		if c.blamed[i] {
+			out = append(out, &copied{list: []*trial{x}})
+		} else {
+			good.list = append(good.list, x)
+		}
+	}
+	if len(good.list) > 0 {
+		out = append(out, good)
+	}
+	return out
+}
+
+// worse returns what V says of some code and not of how it was before, or that it says the
+// same. It is empty if there are less problems.
+func worse(before, after []string) string {
+	left := slices.Clone(before)
+	for _, x := range after {
+		i := slices.Index(left, x)
+		if i < 0 {
+			return x
+		}
+		left = slices.Delete(left, i, i+1)
+	}
+	if len(before) > 0 && len(left) == 0 {
+		return "the same as before: " + before[0]
+	}
+	return ""
+}
+
+var nameOfCopy = regexp.MustCompile(`vj\d+_`)
+
+// look lets V check some copies at the same time. It tells whether V gets to the end, and
+// whether it says something about another place.
+func (t *tester) look(list []*copied, ask asker, known func(said) bool) (checked, elsewhere bool) {
+	files, lines := map[string]*strings.Builder{}, map[string]int{}
+	add := func(path, text string) int {
+		if files[path] == nil {
+			files[path] = &strings.Builder{}
+			files[path].WriteString(t.s.File(path).Text() + "\n")
+			lines[path] = strings.Count(files[path].String(), "\n") + 1
+		}
+		files[path].WriteString(text + "\n")
+		from := lines[path]
+		lines[path] += strings.Count(text, "\n") + 1
+		return from
+	}
+	for i, c := range list {
+		fn, path := c.list[0].fn, c.list[0].path
+		src := t.s.File(path).Text()
+		var edits []ide.Edit
+		for _, x := range c.list {
+			if c.damage {
+				edits = append(edits, x.damage...)
+			} else {
+				edits = append(edits, x.edits[path]...)
+			}
+		}
+		slices.SortStableFunc(edits, func(a, b ide.Edit) int { return a.Span.Pos() - b.Span.Pos() })
+		name := fn.Name.Pos()
+		text, moved := changed(src[:fn.End()], append([]ide.Edit{put(name, name, fmt.Sprintf("vj%d_", i))}, edits...))
+		c.from = add(path, text[fn.Pos():])
+		c.says, c.places, c.blamed = nil, nil, make([]bool, len(c.list))
+		line := func(off int) int {
+			return c.from + strings.Count(text[fn.Pos():max(min(moved(off), len(text)), fn.Pos())], "\n")
+		}
+		for _, x := range c.list {
+			at := stretchOf(src, x.edits[path])
+			c.places = append(c.places, stretch{line(at.from), line(at.to)})
+		}
+	}
+	control := add(list[0].list[0].path, "fn vj_control() int { return 'text' }")
+	texts := map[string]string{}
+	for path, b := range files {
+		texts[path] = b.String()
+	}
+	found, _ := ask(texts)
+	for _, e := range found {
+		if e.File == t.v.in(t.c, list[0].list[0].path) && e.Line == control {
+			checked = true
+			continue
+		}
+		// The last one that begins before.
+		var c *copied
+		for _, x := range list {
+			if e.File == t.v.in(t.c, x.list[0].path) && x.from <= e.Line && (c == nil || x.from > c.from) {
+				c = x
+			}
+		}
+		if c == nil {
+			elsewhere = elsewhere || !known(e)
+			continue
+		}
+		if known(e) {
+			continue
+		}
+		c.says = append(c.says, nameOfCopy.ReplaceAllString(e.Message, ""))
+		if i := slices.IndexFunc(c.places, func(at stretch) bool { return at.from <= e.Line && e.Line < max(at.to, at.from+1) }); i >= 0 {
+			c.blamed[i] = true
+		} else {
+			for i := range c.blamed {
+				c.blamed[i] = true
+			}
+		}
+	}
+	return checked, elsewhere
 }
 
 // changed applies some edits. It also returns where an offset goes to.
@@ -319,14 +475,14 @@ func changed(src string, edits []ide.Edit) (string, func(off int) int) {
 	}
 }
 
-// touched returns the declarations that some edits change, or the whole file if they
-// change something else.
+// touched returns the declarations that some edits change, and what they change between them.
 func (t *tester) touched(path string, edits []ide.Edit) (out []syntax.Span) {
 	f := t.s.File(path)
 	for _, e := range edits {
 		i := slices.IndexFunc(f.Unit().File.Decls, func(d syntax.Stmt) bool { return d.Pos() <= e.Span.Pos() && e.Span.End() <= d.End() })
 		if i < 0 {
-			return []syntax.Span{{P: 0, E: int32(f.Len())}}
+			out = append(out, e.Span)
+			continue
 		}
 		d := f.Unit().File.Decls[i]
 		if s := (syntax.Span{P: int32(d.Pos()), E: int32(d.End())}); !slices.Contains(out, s) {

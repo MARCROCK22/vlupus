@@ -1,7 +1,6 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"maps"
@@ -29,7 +28,14 @@ type damage struct {
 	edits []ide.Edit
 	in    syntax.Span    // the declaration that it is in
 	fn    *syntax.FnDecl // the function whose body it is in, if it is
+	names []string       // what may have to change with it, wherever it is named
 }
+
+var nearKinds = regexp.MustCompile(`^(remove a [!?]|another sign|remove an or|add an? |remove the mut of an argument|declare)`)
+
+// near reports whether the problems that it causes are in the same lines, so that there can
+// be others in the same function at the same time.
+func (d *damage) near() bool { return d.fn != nil && nearKinds.MatchString(d.kind) }
 
 func cut(from, to int) ide.Edit { return put(from, to, "") }
 
@@ -54,10 +60,11 @@ func damages(in *sema.Info, unusedImport string) (out []damage) {
 	src := f.Src
 	var decl syntax.Span
 	var fn *syntax.FnDecl
+	var names []string
 	add := func(kind string, edits ...ide.Edit) {
-		d := damage{kind: kind, edits: edits, in: decl}
+		d := damage{kind: kind, edits: edits, in: decl, names: names}
 		if fn != nil && inBody(fn, edits) {
-			d.fn = fn
+			d.fn, d.names = fn, nil // unless an action changes more
 		}
 		out = append(out, d)
 	}
@@ -195,6 +202,17 @@ func damages(in *sema.Info, unusedImport string) (out []damage) {
 	}
 	for _, d := range f.Decls {
 		decl = syntax.Span{P: int32(d.Pos()), E: int32(d.End())}
+		names = nil
+		switch d := d.(type) {
+		case *syntax.FnDecl:
+			names = []string{sema.Plain(d.Name.Name)}
+		case *syntax.StructDecl:
+			for _, f := range d.Fields {
+				if f.Name != nil {
+					names = append(names, sema.Plain(f.Name.Name))
+				}
+			}
+		}
 		if fn, _ = d.(*syntax.FnDecl); fn != nil {
 			if t, ok := fn.Ret.(*syntax.PrefixType); ok && (t.Op == syntax.Not || t.Op == syntax.Question) {
 				from, to := t.Pos(), t.Pos()+1
@@ -212,6 +230,19 @@ func damages(in *sema.Info, unusedImport string) (out []damage) {
 // inBody reports whether some edits only change the body of a function.
 func inBody(fn *syntax.FnDecl, edits []ide.Edit) bool {
 	return fn.Body != nil && fn.Body.RBrace > 0 && !slices.ContainsFunc(edits, func(e ide.Edit) bool { return e.Span.P <= fn.Body.P || e.Span.E > fn.Body.RBrace })
+}
+
+// renewed returns the names of the functions whose declaration some edits change, and not only
+// the body.
+func renewed(f *syntax.File, edits []ide.Edit) (names []string) {
+	for _, d := range f.Decls {
+		if fn, ok := d.(*syntax.FnDecl); ok && slices.ContainsFunc(edits, func(e ide.Edit) bool {
+			return fn.P <= e.Span.P && e.Span.E <= fn.E && !inBody(fn, []ide.Edit{e})
+		}) {
+			names = append(names, sema.Plain(fn.Name.Name))
+		}
+	}
+	return names
 }
 
 // alike reports whether V says the same about a copy of a function with another name. It
@@ -233,16 +264,13 @@ func fixes(c *corpus, r *report) error {
 	s.Index([]string{c.root}, func() bool { return true })
 	j := &fixing{c: c, r: r, s: s}
 	began := time.Now()
-	files := slices.Clone(c.files) // the longest take the most time
-	slices.SortFunc(files, func(a, b string) int { return cmp.Compare(s.File(b).Len(), s.File(a).Len()) })
-	cache.Parallel(len(files), func(i int) {
-		start := time.Now()
-		j.file(files[i])
-		if d := time.Since(start); d > 10*time.Second {
-			fmt.Println(c.rel(files[i]), d.Round(time.Second))
-		}
-	})
-	fmt.Println("the server took", time.Since(began).Round(time.Second))
+	c.each(j.file)
+	for rounds := j.rounds; len(rounds) > 0; rounds = j.rounds {
+		slices.SortFunc(rounds, func(a, b *round) int { return b.size - a.size }) // the longest first
+		j.rounds = nil
+		cache.Parallel(len(rounds), func(i int) { j.repair(rounds[i]) })
+		fmt.Printf("%d rounds in %v\n", len(rounds), time.Since(began).Round(time.Second))
+	}
 	return try(c, r, s, j.trials)
 }
 
@@ -252,7 +280,53 @@ type fixing struct {
 	s *cache.Snapshot
 
 	mu     sync.Mutex
+	rounds []*round // to do
 	trials []*trial // for V to judge
+}
+
+// round is some damage that is done to a file at the same time.
+type round struct {
+	path string
+	all  []damage
+	near bool // there can be several in a function, with their problems in the same lines
+	full bool // nothing is taken out of the file
+	size int
+}
+
+// later adds a round.
+func (j *fixing) later(x *round) {
+	f := j.s.File(x.path)
+	for _, d := range f.Unit().File.Decls {
+		if fn, ok := d.(*syntax.FnDecl); !ok || x.needs(fn, f.Text()) {
+			x.size += d.End() - d.Pos()
+		}
+	}
+	j.mu.Lock()
+	j.rounds = append(j.rounds, x)
+	j.mu.Unlock()
+}
+
+// needs reports whether the problems could be in a function.
+func (x *round) needs(fn *syntax.FnDecl, src string) bool {
+	return x.full || fn.Body == nil || slices.ContainsFunc(x.all, func(d damage) bool {
+		return d.in.P == fn.P || slices.ContainsFunc(d.names, func(name string) bool { return cache.Mentions(src[fn.Body.P:fn.Body.E], name) })
+	})
+}
+
+// text returns that of the file with only the functions that are needed. The others do
+// nothing, and all is where it was.
+func (x *round) text(f *syntax.File) string {
+	text := []byte(f.Src)
+	for _, d := range f.Decls {
+		if fn, ok := d.(*syntax.FnDecl); ok && !x.needs(fn, f.Src) && fn.Body.RBrace > 0 {
+			for i := fn.Body.P + 1; i < fn.Body.RBrace; i++ {
+				if text[i] != '\n' && text[i] != '\r' {
+					text[i] = ' '
+				}
+			}
+		}
+	}
+	return string(text)
 }
 
 // unused picks a module that a file does not name.
@@ -273,25 +347,30 @@ func (j *fixing) file(path string) {
 		return
 	}
 	src := in.Unit.File.Src
-	list := damages(in, j.unused(path, src))
-	// One in the body of each function at the same time, and the others one by one.
-	var rounds [][]damage
-	round := map[int32]int{}
-	for _, d := range list {
-		if d.fn == nil {
-			rounds = append(rounds, []damage{d})
-			continue
+	near, others := map[*syntax.FnDecl]*layers{}, map[*syntax.FnDecl]int{}
+	var together, apart []*round
+	put := func(list *[]*round, n int, d damage, near bool) {
+		for len(*list) <= n {
+			*list = append(*list, &round{path: path, near: near})
 		}
-		n := round[d.in.P]
-		round[d.in.P]++
-		for len(rounds) <= n {
-			rounds = append(rounds, nil)
-		}
-		rounds[n] = append(rounds[n], d)
+		(*list)[n].all = append((*list)[n].all, d)
 	}
-	before := ide.Diagnostics(j.s, path)
-	for _, all := range rounds {
-		j.repair(path, src, all, before)
+	for _, d := range damages(in, j.unused(path, src)) {
+		switch {
+		case d.near():
+			if near[d.fn] == nil {
+				near[d.fn] = &layers{}
+			}
+			put(&together, near[d.fn].add(stretchOf(src, d.edits)), d, true)
+		case d.fn != nil:
+			put(&apart, others[d.fn], d, false)
+			others[d.fn]++
+		default:
+			j.later(&round{path: path, all: []damage{d}, full: d.names == nil})
+		}
+	}
+	for _, x := range append(together, apart...) {
+		j.later(x)
 	}
 	j.organize(path, in.Unit.File)
 }
@@ -392,50 +471,98 @@ func withoutImports(f *syntax.File) string {
 	return strings.Join(strings.Fields(src), " ")
 }
 
+var member = regexp.MustCompile(`^[@\w]*(\.[@\w]+)?`)
+
 // repair does some damage to a file and applies each action that the server offers for the
 // problems that come.
-func (j *fixing) repair(path, src string, all []damage, before []sema.Diag) {
+func (j *fixing) repair(x *round) {
+	f := j.s.File(x.path)
+	src := f.Text()
+	slices.SortFunc(x.all, func(a, b damage) int { return a.edits[0].Span.Pos() - b.edits[0].Span.Pos() })
 	var edits []ide.Edit
-	own := make([][]ide.Edit, len(all)) // as compose writes them
-	for i, d := range all {
+	own := make([][]ide.Edit, len(x.all)) // as compose writes them
+	for i, d := range x.all {
 		edits = append(edits, d.edits...)
 		own[i] = compose(src, d.edits, nil)
 	}
-	broken, moved := changed(src, edits)
-	s := j.s.WithEdits(map[string]string{path: broken})
+	text, before := src, j.s
+	if !x.full {
+		if text = x.text(f.Unit().File); text != src {
+			before = j.s.WithEdits(map[string]string{x.path: text})
+		}
+	}
+	broken, moved := changed(text, edits)
+	s := j.s.WithEdits(map[string]string{x.path: broken})
 	known := map[string]int{}
-	for _, d := range before {
+	for _, d := range ide.Diagnostics(before, x.path) {
 		known[d.Code+d.Msg]++
 	}
-	found := make([]int, len(all))
-	for _, p := range ide.Diagnostics(s, path) {
+	// Which damage causes a problem? One in the same lines, or in the same function.
+	cause := func(p sema.Diag) (i int, sure bool) {
+		at := p.Span.Pos()
+		if !x.near {
+			if len(x.all) == 1 {
+				return 0, true
+			}
+			i = slices.IndexFunc(x.all, func(d damage) bool { return moved(d.in.Pos()) <= at && at <= moved(d.in.End()) })
+			return i, i >= 0
+		}
+		i = -1
+		for k, d := range x.all {
+			lines := stretchOf(src, d.edits)
+			from, to := moved(lines.from), moved(lines.to)
+			if from <= at && at < to {
+				return k, true
+			}
+			if from <= at && at <= moved(d.in.End()) {
+				i = k
+			}
+		}
+		return i, false
+	}
+	found, errors, again := make([]int, len(x.all)), make([]int, len(x.all)), make([]bool, len(x.all))
+	trials := make([][]*trial, len(x.all))
+	seen := map[string]bool{}
+	for _, p := range ide.Diagnostics(s, x.path) {
 		if known[p.Code+p.Msg]--; known[p.Code+p.Msg] >= 0 {
 			continue
 		}
-		i := 0 // the damage in the same function
-		if len(all) > 1 {
-			i = slices.IndexFunc(all, func(d damage) bool { return moved(d.in.Pos()) <= p.Span.Pos() && p.Span.Pos() <= moved(d.in.End()) })
-		}
+		i, sure := cause(p)
 		if i < 0 {
-			j.r.miss("a problem elsewhere", place(j.c, path, s.File(path).Lines(), p.Span.Pos()), "%s", p.Msg)
+			j.r.miss("a problem elsewhere", place(j.c, x.path, s.File(x.path).Lines(), p.Span.Pos()), "%s", p.Msg)
 			continue
 		}
-		d := &all[i]
+		if !sure {
+			again[i] = true // to see it without the others
+			continue
+		}
 		found[i]++
-		where := place(j.c, path, j.s.File(path).Lines(), d.edits[0].Span.Pos())
-		actions := ide.Fixes(context.Background(), s, []string{j.c.root}, path, p.Span)
+		if p.Severity == sema.Error {
+			errors[i]++
+		}
+		d := &x.all[i]
+		if key := fmt.Sprint(i, p.Code, p.Msg, member.FindString(broken[p.Span.Pos():])); seen[key] {
+			j.r.skip("fixes, "+d.kind+": the same problem again", 1)
+			continue
+		} else {
+			seen[key] = true
+		}
+		where := place(j.c, x.path, f.Lines(), d.edits[0].Span.Pos())
+		actions := ide.Fixes(context.Background(), s, []string{j.c.root}, x.path, p.Span)
 		if len(actions) == 0 {
 			j.r.miss(d.kind+": nothing for "+p.Code, where, "%s", p.Msg)
 			continue
 		}
 		for n, a := range actions {
-			x := &trial{what: "fixes, " + d.kind + ": " + generalize(a.Title), where: where, note: p.Msg + ": " + a.Title, path: path, edits: map[string][]ide.Edit{}}
+			t := &trial{what: "fixes, " + d.kind + ": " + generalize(a.Title), where: where, note: p.Msg + ": " + a.Title, path: x.path, damage: d.edits, edits: map[string][]ide.Edit{}, first: n == 0}
 			var here []ide.Edit
+			var others []string // the functions that are not called as before
 			for f, list := range a.Edits {
-				if f.Path == path {
+				if f.Path == x.path {
 					here = list
 				} else {
-					x.edits[f.Path] = compose(f.Text(), nil, list)
+					t.edits[f.Path] = compose(f.Text(), nil, list)
+					others = append(others, renewed(f.Unit().File, list)...)
 				}
 			}
 			here = compose(src, edits, here)
@@ -445,28 +572,40 @@ func (j *fixing) repair(path, src string, all []damage, before []sema.Diag) {
 				}
 			}
 			if len(here) > 0 {
-				x.edits[path] = here
+				t.edits[x.path] = here
 			}
-			nth := "another action"
-			if n == 0 {
-				nth = "the first action"
+			if d.fn != nil && len(here) > 0 && len(t.edits) == 1 && inBody(d.fn, here) && alike(d.fn) {
+				t.fn = d.fn
 			}
-			if len(x.edits) == 0 {
+			// Who calls them may have to change too, and could have been taken out of the file.
+			for _, name := range append(others, renewed(f.Unit().File, here)...) {
+				if text != src && !slices.Contains(d.names, name) {
+					again[i] = true
+					d.names = append(slices.Clone(d.names), name)
+				}
+			}
+			trials[i] = append(trials[i], t)
+		}
+	}
+	for i, d := range x.all {
+		if again[i] {
+			j.later(&round{path: x.path, all: []damage{d}})
+			continue
+		}
+		if found[i] == 0 {
+			j.r.skip("fixes, "+d.kind+": the server sees no problem", 1)
+		}
+		for _, t := range trials[i] {
+			nth := map[bool]string{true: "the first action", false: "another action"}[t.first]
+			if len(t.edits) == 0 {
 				j.r.ok("fixes, "+d.kind+": "+nth+" restores the code", 1)
 				continue
 			}
-			j.r.miss(d.kind+": "+nth+" is "+generalize(a.Title), where, "%s: %s", p.Msg, a.Title)
-			if len(x.edits) == 1 && len(here) > 0 && d.fn != nil && inBody(d.fn, here) && alike(d.fn) {
-				x.fn = d.fn
-			}
+			t.partial = errors[i] > 1
+			j.r.miss(d.kind+": "+nth+" is "+t.what, t.where, "%s", t.note)
 			j.mu.Lock()
-			j.trials = append(j.trials, x)
+			j.trials = append(j.trials, t)
 			j.mu.Unlock()
-		}
-	}
-	for i, n := range found {
-		if n == 0 {
-			j.r.skip("fixes, "+all[i].kind+": the server sees no problem", 1)
 		}
 	}
 }
