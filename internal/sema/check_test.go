@@ -497,11 +497,41 @@ fn f(c bool, a32 i32, a64 i64, n int, f f32, d f64, b u8, r rune, num Num, big B
 		"big / big":                                     "Big",
 		"-num":                                          "Num",
 	} {
-		path := filepath.Join(vtest.Write(t, "-- main.v --\n"+program[1:]+code+"\n\tprintln(x)\n}\n"), "main.v")
-		in := cache.New(vtest.Config()).Check(path)
-		at := strings.LastIndex(in.Unit.File.Src, "x)")
-		if u := in.UseAt(at); u == nil || sema.Format(sema.Settled(in.World.TypeOf(u.Obj)), in.Pkg.Key) != want {
-			t.Errorf("%s: it is %v, not %s", code, u, want)
+		if got := typeOfX(t, program[1:]+code+"\n\tprintln(x)\n}\n"); got != want {
+			t.Errorf("%s: it is %s, not %s", code, got, want)
 		}
 	}
+	for program, want := range map[string]string{
+		"fn most[T]() T {\n\treturn T{}\n}\n\nfn f[T](v T) {\n\tx := most[T]()\n\tprintln(x)\n}\n":                                                   "T",
+		"fn f(mut list []int) {\n\tx := *list\n\tprintln(x)\n}\n":                                                                                    "[]int",
+		"fn of[T](m map[string]T) T {\n\treturn m['a']\n}\n\nfn f() {\n\tx := of({\n\t\t'a': 'b'\n\t})\n\tprintln(x)\n}\n":                           "string",
+		"struct List[T] {\n\titem T\n}\n\nfn one[T]() List[T] {\n\treturn List[T]{}\n}\n\nconst x = one[int]()\n\nfn f() {\n\tprintln(x)\n}\n":       "List[int]",
+		"fn may[T]() !T {\n\treturn T{}\n}\n\nconst x = may[int]() or { panic(err) }\n\nfn f() {\n\tprintln(x)\n}\n":                                 "int",
+		"$if some_flag ? {\n\tconst x = 1\n} $else {\n\tconst x = 2\n}\n\nfn f() {\n\tprintln(x)\n}\n":                                               "int",
+		"$if some_flag ? {\n\tconst x = 1\n} $else {\n\tconst x = ''\n}\n\nfn f() {\n\tprintln(x)\n}\n":                                              "unknown",
+		"struct C.stat {\n\tst_size int\n}\n\nfn C.stat(path &char, st &C.stat) int\n\nfn f() {\n\tx := C.stat{}\n\tprintln(x)\n}\n":                 "C.stat",
+		"struct C.stat {\n\tst_size int\n}\n\nfn C.stat(path &char, st &C.stat) int\n\nfn f(s &C.stat) {\n\tx := C.stat(c'a', s)\n\tprintln(x)\n}\n": "int",
+		"fn f(ch chan int) {\n\tx := select {\n\t\t_ := <-ch { true }\n\t}\n\tprintln(x)\n}\n":                                                       "bool",
+		"struct A {}\n\nfn f() {\n\tx := $new(A)\n\tprintln(x)\n}\n":                                                                                 "&A",
+	} {
+		if got := typeOfX(t, program); got != want {
+			t.Errorf("%s: it is %s, not %s", program, got, want)
+		}
+	}
+}
+
+// typeOfX returns the type of the variable x that a program prints.
+func typeOfX(t *testing.T, program string) string {
+	t.Helper()
+	path := filepath.Join(vtest.Write(t, "-- main.v --\n"+program), "main.v")
+	in := cache.New(vtest.Config()).Check(path)
+	u := in.UseAt(strings.LastIndex(program, "x)"))
+	if u == nil || u.Obj == nil {
+		return "nothing"
+	}
+	typ := u.Type
+	if typ == nil {
+		typ = in.World.TypeOf(u.Obj)
+	}
+	return sema.Format(sema.Settled(typ), in.Pkg.Key)
 }

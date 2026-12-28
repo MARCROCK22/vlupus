@@ -694,9 +694,6 @@ func (w *World) typeOf(o *Object, busy []*Object) Type {
 		}
 		return nil
 	case ConstObj, GlobalObj:
-		if o.Unsure {
-			return nil
-		}
 		if t, ok := w.values.Load(o); ok {
 			t, _ := t.(*typeValue)
 			return t.T
@@ -704,27 +701,18 @@ func (w *World) typeOf(o *Object, busy []*Object) Type {
 		if slices.Contains(busy, o) || len(busy) > 50 {
 			return nil
 		}
-		e := w.envOf(o)
-		e.busy = append(slices.Clip(busy), o)
-		var t Type
-		switch d := o.Node.(type) {
-		case *syntax.ConstSpec:
-			if d.Type != nil {
-				t = e.typ(d.Type)
-			} else if d.Value != nil {
-				t = e.quiet().expr(d.Value, nil)
-			}
-		case *syntax.GlobalSpec:
-			if d.Type != nil {
-				t = e.typ(d.Type)
-			} else if d.Value != nil {
-				t = settle(e.quiet().expr(d.Value, nil))
+		busy := append(slices.Clip(busy), o)
+		t := w.valueType(o, busy)
+		if o.Unsure { // the branches of an $if may not agree
+			for _, other := range o.Pkg.again {
+				if other.Name == o.Name && other.Lang == o.Lang && other != o {
+					if u := w.valueType(other, busy); u == nil || !identical(t, u) {
+						t = nil
+					}
+				}
 			}
 		}
-		if _, isType := t.(*typeValue); isType {
-			t = nil
-		}
-		if len(busy) == 0 || t != nil {
+		if len(busy) == 1 || t != nil {
 			w.values.Store(o, &typeValue{t})
 		}
 		return t
@@ -732,6 +720,31 @@ func (w *World) typeOf(o *Object, busy []*Object) Type {
 		return named(o, nil)
 	}
 	return o.Type
+}
+
+// valueType is the type that the declaration o of a constant or a global gives.
+func (w *World) valueType(o *Object, busy []*Object) Type {
+	e := w.envOf(o)
+	e.busy = busy
+	var t Type
+	switch d := o.Node.(type) {
+	case *syntax.ConstSpec:
+		if d.Type != nil {
+			t = e.typ(d.Type)
+		} else if d.Value != nil {
+			t = e.quiet().expr(d.Value, nil)
+		}
+	case *syntax.GlobalSpec:
+		if d.Type != nil {
+			t = e.typ(d.Type)
+		} else if d.Value != nil {
+			t = settle(e.quiet().expr(d.Value, nil))
+		}
+	}
+	if _, isType := t.(*typeValue); isType {
+		return nil
+	}
+	return t
 }
 
 // decl returns the declaration of a named type, nil if it is not known.

@@ -114,7 +114,7 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 			c.block(b.Body)
 			c.close(s)
 		}
-		return Void
+		return Bool // whether one of them was taken
 	case *syntax.FnLit:
 		return c.fnLit(x)
 	case *syntax.Lambda:
@@ -150,6 +150,12 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		switch x.Name.Name {
 		case "d": // the default is a literal
 			return last
+		case "zero", "new":
+			if t, ok := AsType(last); ok && x.Name.Name == "zero" {
+				return t
+			} else if ok {
+				return &Pointer{t}
+			}
 		case "tmpl", "html", "veb", "vweb": // the template sees everything in scope
 			for s := c.scope; s != nil; s = s.Parent {
 				for _, o := range s.Vars {
@@ -217,7 +223,7 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 // sqlStatement matches the beginning of each statement of SQL, with what a select counts
 // and the table that it reads.
 var sqlStatement = regexp.MustCompile(`(?:^\{|[\n;])\s*(?:dynamic\s+)?(?:(?:insert|upsert|update|delete|create|drop)\b|` +
-	`select\s+(?:distinct\s+)?(?:(count|sum|avg|min|max)\b)?(?:[\w\s,]*\bfrom\s+(?:(\w+)\.)?([A-Z]\w*)(\[)?)?)`)
+	`select\s+(?:distinct\s+)?(?:(count|sum|avg|min|max)\b)?(?:[\w\s,]*\bfrom\s+(?:(\w+)\.)?([A-Z]\w*)(\[(?:(\w+)\])?)?)?)`)
 
 // sqlResult returns the type of a block of SQL, which is that of its last statement, if
 // it reads a table or counts.
@@ -230,7 +236,7 @@ func (c *checker) sqlResult(body string) Type {
 	switch {
 	case last[1] == "count":
 		return &Result{Int}
-	case last[1] != "" || last[3] == "" || last[4] != "":
+	case last[1] != "" || last[3] == "" || last[4] != "" && last[5] == "":
 		return nil
 	}
 	var table syntax.Expr = &syntax.Ident{Name: last[3]}
@@ -240,10 +246,14 @@ func (c *checker) sqlResult(body string) Type {
 	outer := c.env.c
 	c.env.c = nil // it is not written there
 	defer func() { c.env.c = outer }()
-	if t := c.typ(table); t != nil {
-		return &Result{&Array{t}}
+	t := c.typ(table)
+	if n, ok := t.(*Named); ok && last[5] != "" {
+		t = n.with([]Type{c.typ(&syntax.Ident{Name: last[5]})})
 	}
-	return nil
+	if t == nil {
+		return nil
+	}
+	return &Result{&Array{t}}
 }
 
 func (c *checker) literal(x *syntax.Lit) Type {
@@ -1155,7 +1165,9 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 		case i == 0:
 			elem = t
 		case elem == IntLit && isNumber(t):
-			elem = t
+			if isFloat(t) || !plainNumber(t) {
+				elem = t
+			}
 		case elem != nil && t != nil && !c.assignable(elem, t):
 			if c.assignable(t, elem) {
 				elem = t
@@ -1182,6 +1194,9 @@ func (c *checker) mapLit(x *syntax.MapLit, want Type) Type {
 	m, _ := deref(c.under(want)).(*Map)
 	if m != nil {
 		key, val = m.Key, m.Val
+		if val == nil || key == nil { // what a generic function takes: the literal tells
+			m = nil
+		}
 	}
 	if x.Spread != nil {
 		if s, ok := deref(c.under(c.value(x.Spread, want))).(*Map); ok && m == nil {
@@ -1359,6 +1374,9 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 		}
 		if b, ok := c.under(t).(*Basic); ok && (isNumber(b) || b == String || b == Bool) && !c.isReference(x.X) {
 			c.errorf(x, "operand", "`*` needs a pointer, not `"+c.fmt(settle(t))+"`")
+		}
+		if id, ok := x.X.(*syntax.Ident); ok && c.isReference(id) { // what a mut parameter holds
+			return t
 		}
 		return nil
 	case syntax.Not:

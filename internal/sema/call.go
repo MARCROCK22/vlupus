@@ -172,6 +172,9 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 	var generic []string
 	if obj != nil && (obj.Kind == FnObj || obj.Kind == MethodObj) {
 		generic = obj.TypeParams()
+		if ix, ok := x.Fn.(*syntax.Index); ok { // f[T](x) says them
+			generic = generic[min(len(ix.Args), len(generic)):]
+		}
 		if d, ok := obj.Node.(*syntax.FnDecl); ok && d.Static != nil {
 			if o := obj.Pkg.Lookup(d.Static.Name); o != nil {
 				generic = append(generic, o.TypeParams()...)
