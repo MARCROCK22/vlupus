@@ -257,6 +257,10 @@ func (p *parser) opens() bool {
 	case p.k() == Dollar && n != Name && !n.IsKeyword(): // V leaves out the line, and the brace in it
 		p.spare() // counts them
 		p.spares--
+	case p.k() == KwFn && n == LBrace: // it is one of the parameters of a function without a name
+		p.skip()
+		p.next()
+		return true
 	case p.spare():
 		p.spares--
 	case p.lends:
@@ -535,14 +539,7 @@ func (p *parser) attr(names int) (a *Attr, closed bool) {
 	if p.k() == RBrack {
 		p.errorAt(start, p.tok().End, "there is no attribute between the brackets")
 	}
-	conditional := p.k() == KwIf                 // and all of it is the condition
-	if conditional && p.peek(1).Kind == RBrack { // without one V leaves out what comes next
-		for p.i += 2; p.k() == Name && !p.nl(); {
-			p.skip()
-		}
-		a.Span = p.span(start)
-		return a, true
-	}
+	conditional := p.k() == KwIf // and all of it is the condition
 	for p.k() != RBrack && p.k() != EOF {
 		if p.nl() {
 			if p.k() == AttrOpen { // V does not ask for the bracket before others
@@ -885,6 +882,12 @@ func (p *parser) topLevel() Stmt {
 			x := p.matchExpr(true, p.declBlock)
 			return &ExprStmt{stmtNode{x.Span}, x}
 		}
+	}
+	if n := len(attrs); n > 0 && strings.HasPrefix(p.src[attrs[n-1].P:], "@[if ") && p.k() != EOF {
+		p.forgive() // V leaves out what comes next, unless the condition is true
+		p.pass()
+		p.skipLine()
+		return &EmptyStmt{stmtNode{p.span(start)}}
 	}
 	if pub {
 		if p.k() == EOF {
@@ -1231,6 +1234,10 @@ func (p *parser) typeParams() (out []*Ident, constraints []Expr) {
 		default:
 			if p.k() == Caret {
 				p.unexpected("a type parameter")
+			}
+			if p.k() == LParen && p.peek(1).Kind == RBrack {
+				p.skip()
+				break
 			}
 			if p.k() == LParen || p.k() == LBrace || p.nl() {
 				p.want(RBrack)
@@ -1915,6 +1922,9 @@ func (p *parser) signature(d *FnDecl, method bool) {
 	}
 	if p.k() != LParen && !p.closesParams() {
 		n := p.beforeParams()
+		if p.k() == RBrack && p.peek(1).Kind == LParen {
+			n = 1
+		}
 		if n == 0 || method {
 			p.unexpected("`(`")
 			return
@@ -2247,6 +2257,9 @@ func (p *parser) anyType() Expr {
 		}
 		if p.k() == LBrack {
 			p.typeParams()
+		}
+		if p.k() == Name && !p.nl() && p.peek(1).Kind == LParen { // V takes it for the type of a parameter `fn`
+			p.skip()
 		}
 		t := &FnType{}
 		if p.k() == LParen {
