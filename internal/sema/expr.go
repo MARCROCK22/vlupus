@@ -1435,12 +1435,12 @@ func (c *checker) lambda(x *syntax.Lambda, want Type) Type {
 	for i, p := range x.Params {
 		var t Type
 		if w != nil && i < len(w.Params) {
-			t = settle(w.Params[i].Type)
+			t = w.Params[i].Type
 			if _, generic := t.(*TypeParam); generic {
 				t = nil
 			}
 		}
-		o := c.bind(p.Name, ParamObj, t, p.Mut)
+		o := c.bind(p.Name, ParamObj, settle(t), p.Mut)
 		o.Node = p
 		f.Params = append(f.Params, Param{Type: t})
 	}
