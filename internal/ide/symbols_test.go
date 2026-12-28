@@ -335,3 +335,14 @@ pub fn make[T](item T) &List[T] {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+// TestLibraryColors checks that what builtin has for other flags is of the library too.
+func TestLibraryColors(t *testing.T) {
+	cfg := vtest.Config()
+	cfg.VRoot = vtest.Write(t, "-- vlib/builtin/builtin.v --\nmodule builtin\n-- vlib/builtin/more_d_never.v --\nmodule builtin\n\nfn more() {\n}\n")
+	for _, tok := range Tokens(cache.New(cfg), filepath.Join(cfg.VRoot, "vlib", "builtin", "more_d_never.v")) {
+		if TokenTypes[tok.Type] == "function" && tok.Mods != 5 {
+			t.Errorf("a function of builtin has the modifiers %b", tok.Mods)
+		}
+	}
+}

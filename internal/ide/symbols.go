@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
+	"github.com/MARCROCK22/vlupus/internal/project"
 	"github.com/MARCROCK22/vlupus/internal/sema"
 	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
@@ -385,7 +386,7 @@ func TokensOf(s *cache.Snapshot, path string, f func(n *cache.Names, tokens func
 				if u.Def {
 					t.Mods |= 1
 				}
-				if u.Obj == nil || u.Obj.Pkg != nil && u.Obj.Pkg == in.World.Builtin {
+				if u.Obj == nil || u.Obj.Pkg != nil && ofBuiltin(u.Obj.Pkg, in.World.Builtin) {
 					t.Mods |= 4
 				}
 				last = t.Span.E
@@ -394,6 +395,12 @@ func TokensOf(s *cache.Snapshot, path string, f func(n *cache.Names, tokens func
 			return out
 		})
 	})
+}
+
+// ofBuiltin reports whether p is the module builtin, or a file of it that is for another
+// platform or flag.
+func ofBuiltin(p, builtin *sema.Package) bool {
+	return p == builtin || p.Dir == builtin.Dir && !project.IsTest(filepath.Base(p.Key))
 }
 
 // looks returns the color of what a name stands for.
