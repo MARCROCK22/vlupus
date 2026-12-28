@@ -588,6 +588,102 @@ func (c *checker) immutableField(x syntax.Expr) {
 	}
 }
 
+// refers reports the immutable variables that x, the value of a `mut` one, would let
+// change: `mut p := &a`.
+func (c *checker) refers(x syntax.Expr) {
+	if c.silent() || len(c.tparams) > 0 {
+		return
+	}
+	to := func(x syntax.Expr, field bool) {
+		u, ok := x.(*syntax.Unary)
+		if !ok || u.Op != syntax.Amp {
+			return
+		}
+		id, ok := bare(u.X).(*syntax.Ident)
+		if !ok {
+			return
+		}
+		if o, _ := c.local(Plain(id.Name)); o != nil {
+			if _, pointer := c.under(o.Type).(*Pointer); !pointer || !field {
+				c.mutable(id, "have a `mut` reference to it", false)
+			}
+		}
+	}
+	to(x, false)
+	if lit, ok := x.(*syntax.StructLit); ok {
+		for _, f := range lit.Fields {
+			if _, ref := f.X.(*syntax.Unary); !ref || f.Name == nil {
+				continue
+			}
+			if m, found := c.member(c.info.typeOf(lit), Plain(f.Name.Name)); found == present && m.Obj != nil && m.Obj.Mut {
+				to(f.X, true)
+			}
+		}
+	}
+}
+
+// share keeps whose data a new `mut` variable has, if x, its value, is an immutable one.
+func (c *checker) share(o *Object, x syntax.Expr) {
+	id, ok := x.(*syntax.Ident)
+	if !ok || c.silent() || len(c.tparams) > 0 {
+		return
+	}
+	from, _ := c.local(Plain(id.Name))
+	if from == nil || from.Mut || from.Magic || slices.Contains(c.locked, path(x)) {
+		return
+	}
+	switch c.under(o.Type).(type) {
+	case *Pointer, *Array, *Map:
+		if c.shared == nil {
+			c.shared = map[*Object]string{}
+		}
+		c.shared[o] = from.Name
+	}
+}
+
+// changesShared reports an assignment of value to a part of what a variable shares with an
+// immutable one. V lets the methods of it, `<<` and `++` do so.
+func (c *checker) changesShared(x, value syntax.Expr) {
+	if id, ok := x.(*syntax.Ident); ok {
+		o, _ := c.local(Plain(id.Name))
+		delete(c.shared, o)
+		return
+	}
+	if _, ok := value.(*syntax.Unsafe); ok || len(c.shared) == 0 || c.unsafe > 0 || c.fn != nil && c.fn.unsafe || c.silent() {
+		return
+	}
+	// V follows the elements of a list to their variable, but not those of an element.
+	ix, element := x.(*syntax.Index)
+	if element {
+		x = ix.X
+		if _, isList := c.under(c.info.typeOf(x)).(*Array); !isList {
+			if _, direct := x.(*syntax.Ident); !direct {
+				return // a map in there can have been given anew
+			}
+		}
+	}
+	root := x
+	for {
+		if s, ok := root.(*syntax.Selector); ok {
+			root = s.X
+		} else if ix, ok := root.(*syntax.Index); ok && !element {
+			root = ix.X
+		} else {
+			break
+		}
+	}
+	id, ok := root.(*syntax.Ident)
+	if !ok {
+		return
+	}
+	o, _ := c.local(Plain(id.Name))
+	if from := c.shared[o]; from != "" {
+		if _, pointer := c.under(o.Type).(*Pointer); pointer || element {
+			c.errorf(x, "alias", "`"+o.Name+"` shares its data with the immutable `"+from+"`: declare that one with `mut`, or clone it")
+		}
+	}
+}
+
 // mutableList reports a loop that changes the elements of x, which was not declared
 // `mut`. V does not mind when x is an element itself or the result of a call.
 func (c *checker) mutableList(x syntax.Expr) {

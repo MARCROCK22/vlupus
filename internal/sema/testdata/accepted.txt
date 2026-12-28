@@ -1345,3 +1345,27 @@ fn main() {
 	}
 	println(f())
 }
+-- shared_data_known.v --
+struct Aa {
+mut:
+	n int
+}
+
+fn (mut a Aa) set() {
+	a.n = 1
+}
+
+fn main() {
+	a := &Aa{}
+	mut p := a
+	p.set()
+	b := Aa{}
+	mut c := b
+	c.n = 2
+	mut q := unsafe { &b }
+	q.n = 3
+	mut list := [&b]
+	list[0].n = 4
+	println(p)
+	println(c)
+}

@@ -351,6 +351,7 @@ type (
 		stmtNode
 		Body  Span
 		Args  []Expr
+		Out   int // how many of them, the first ones, it writes to
 		Names []*Ident
 	}
 	HashStmt  struct{ stmtNode }

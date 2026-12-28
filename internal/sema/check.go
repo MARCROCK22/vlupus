@@ -186,6 +186,7 @@ type checker struct {
 	typeParams []*Object
 	conditions []condition
 	unbuilt    map[syntax.Span]*Object // what this file declares for any platform
+	shared     map[*Object]string      // the immutable variable whose data a `mut` one has
 	// only, if it is not zero, is the place that matters. What cannot change the
 	// meaning of what is written there is left out.
 	only int32

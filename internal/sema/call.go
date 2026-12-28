@@ -68,6 +68,9 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 	} else if c.lastEnd == int32(fn.End()) {
 		obj = c.last
 	}
+	if sel, ok := fn.(*syntax.Selector); ok && fn != x.Fn && obj != nil && obj.Kind == MethodObj && obj.Mut { // x.f[int]()
+		c.mutableReceiver(sel.X, &Member{Obj: obj, Name: obj.Name})
+	}
 	if inner, wrapped := unwrap(ft); wrapped {
 		ft = inner
 	}

@@ -90,7 +90,11 @@ func (c *checker) stmt(s syntax.Stmt) {
 			c.value(x, nil)
 		}
 		c.mute--
-		c.asmOutputs(s.Span)
+		for _, x := range s.Args[:s.Out] {
+			if _, ok := x.(*syntax.Ident); ok {
+				c.mutable(x, "assign to it", false)
+			}
+		}
 	case *syntax.ConstDecl:
 		for _, spec := range s.Specs {
 			if spec.Value != nil {
@@ -371,8 +375,14 @@ func (c *checker) define(s *syntax.DefineStmt) {
 			c.errorf(v.Name, "redefined", "`"+name+"` is already defined, use `=` to assign to it")
 			mut = mut || c.hidden(name).Mut // it is one mistake, not two
 		}
+		if v.Mut && len(s.Rhs) == len(s.Vars) {
+			c.refers(s.Rhs[i])
+		}
 		o := c.bind(v.Name, VarObj, settle(types[i]), mut)
 		o.Node = v
+		if v.Mut && len(s.Rhs) == len(s.Vars) {
+			c.share(o, s.Rhs[i])
+		}
 		if !o.Mut && len(s.Rhs) == len(s.Vars) && c.narrows(s.Rhs[i]) && c.lasting(s.Rhs[i]) {
 			c.conditions = append(c.conditions, condition{o, s.Rhs[i]})
 		}
@@ -587,6 +597,9 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 		if s.Op != syntax.Define {
 			c.mutable(l, "assign to it", false)
 			c.immutableField(l)
+			if len(s.Lhs) == len(s.Rhs) {
+				c.changesShared(l, s.Rhs[i])
+			}
 		}
 	}
 	if len(s.Rhs) == 1 && len(s.Lhs) > 1 {
@@ -626,6 +639,11 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 		switch s.Op {
 		case syntax.Assign:
 			c.assign(r, lt, rt, "assignment")
+			if id, ok := s.Lhs[i].(*syntax.Ident); ok {
+				if o, _ := c.local(Plain(id.Name)); o != nil && o.Mut {
+					c.refers(r)
+				}
+			}
 			defer c.rewritten(s.Lhs[i], r, rt, s.End())
 		case syntax.PlusAssign, syntax.MinusAssign, syntax.StarAssign, syntax.SlashAssign, syntax.PercentAssign:
 			c.mustHandle(r, rt)
@@ -931,32 +949,6 @@ func (c *checker) textUses(s syntax.Span) {
 			}
 		}
 		i = j
-	}
-}
-
-// asmOutputs looks at the variables that assembly writes to. They are between its first two
-// semicolons, as in `=r (x)`.
-func (c *checker) asmOutputs(s syntax.Span) {
-	text := s.Text(c.unit.File.Src)
-	section := 0
-	for i := 0; i < len(text) && section < 2; i++ {
-		switch rest := text[i:]; {
-		case strings.HasPrefix(rest, "//"):
-			i += len(rest)
-			if n := strings.IndexByte(rest, '\n'); n >= 0 {
-				i += n - len(rest)
-			}
-		case rest[0] == ';':
-			section++
-		case rest[0] == '(' && section == 1:
-			n := i + 1
-			for n < len(text) && isWord(text[n]) {
-				n++
-			}
-			if n < len(text) && text[n] == ')' {
-				c.mutable(&syntax.Ident{Span: syntax.Span{P: s.P + int32(i) + 1, E: s.P + int32(n)}, Name: text[i+1 : n]}, "assign to it", false)
-			}
-		}
 	}
 }
 

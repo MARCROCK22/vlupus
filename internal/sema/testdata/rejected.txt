@@ -1298,3 +1298,73 @@ fn main() {
 	}
 	println(x)
 }
+-- generic_receiver.v --
+struct Aa {
+mut:
+	n int
+}
+
+fn (mut a Aa) put[T](x T) {
+	println(x)
+	a.n++
+}
+
+fn main() {
+	a := Aa{}
+	a.put[int](1) // ERROR `a` is immutable: declare it with `mut` to call `put` on it
+	b := &Aa{}
+	b.put[int](1)
+}
+-- reference_to_immutable.v --
+struct Aa {
+mut:
+	n int
+}
+
+struct Bb {
+	fixed &Aa
+mut:
+	a &Aa
+}
+
+fn main() {
+	a := Aa{}
+	mut p := &a // ERROR `a` is immutable: declare it with `mut` to have a `mut` reference to it
+	p.n = 1
+	q := &a
+	mut b := Bb{
+		fixed: &a
+		a: &a // ERROR `a` is immutable: declare it with `mut` to have a `mut` reference to it
+	}
+	b.a = q
+	mut c := Aa{}
+	p = &c
+	p = &a // ERROR `a` is immutable: declare it with `mut` to have a `mut` reference to it
+	b = Bb{&a, q}
+	b = Bb{
+		fixed: &a
+		a: &a // ERROR `a` is immutable: declare it with `mut` to have a `mut` reference to it
+	}
+}
+-- shared_data.v --
+struct Aa {
+mut:
+	n    int
+	list []int
+}
+
+fn main() {
+	a := &Aa{}
+	mut p := a
+	p.n++
+	p.list << 1
+	p.n = 1 // ERROR `p` shares its data with the immutable `a`: declare that one with `mut`, or clone it
+	p.list[0] = 1 // ERROR `p` shares its data with the immutable `a`: declare that one with `mut`, or clone it
+	p = &Aa{}
+	p.n = 2
+	l := [1, 2]
+	mut m := l
+	m[0] = 3 // ERROR `m` shares its data with the immutable `l`: declare that one with `mut`, or clone it
+	mut n := l.clone()
+	n[0] = 3
+}
