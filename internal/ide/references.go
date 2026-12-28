@@ -40,7 +40,8 @@ func candidates(ctx context.Context, s *cache.Snapshot, roots []string, path str
 		}
 	}
 	files := s.Naming(ctx, roots, own, words...)
-	if !(o.Pub || o.Kind == sema.FieldObj || o.Kind == sema.EnumValueObj || o.Kind == sema.VariantObj || o.Owner != nil) {
+	// Every file that has the module sees the names of C, and all files those of builtin.
+	if !(o.Pub || o.Lang != "" || everywhere(s, o) || o.Kind == sema.FieldObj || o.Kind == sema.EnumValueObj || o.Kind == sema.VariantObj || o.Owner != nil) {
 		// V lets the tests of any module use private functions and constants.
 		files = slices.DeleteFunc(files, func(f string) bool { return !project.IsTest(filepath.Base(f)) && !slices.Contains(own, f) })
 	}
