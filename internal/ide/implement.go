@@ -153,14 +153,7 @@ func shared(ctx context.Context, s *cache.Snapshot, roots, files []string, name 
 // its place, and the members that let types implement the interfaces they do. With
 // sums, also the fields that are read through a sum type.
 func family(ctx context.Context, s *cache.Snapshot, roots []string, o *sema.Object, sums bool) []*sema.Object {
-	var all []link
-	if o.Kind == sema.MethodObj || o.Kind == sema.FieldObj {
-		files := related(s, roots, o)
-		all = links(ctx, s, roots, files, o.Name)
-		if sums {
-			all = append(all, shared(ctx, s, roots, files, o.Name)...)
-		}
-	}
+	known := map[string][]link{} // by module: each takes part in other programs
 	out := []*sema.Object{o}
 	add := func(x *sema.Object) {
 		if !slices.ContainsFunc(out, x.Same) {
@@ -168,13 +161,26 @@ func family(ctx context.Context, s *cache.Snapshot, roots []string, o *sema.Obje
 		}
 	}
 	for i := 0; i < len(out); i++ {
-		for _, x := range withTwins(s, out[i]) {
-			add(x)
+		x := out[i]
+		for _, twin := range withTwins(s, x) {
+			add(twin)
+		}
+		if x.Kind != sema.MethodObj && x.Kind != sema.FieldObj || i > 0 && !inside(roots, x.Unit.Path) {
+			continue
+		}
+		all, ok := known[x.Pkg.Key]
+		if !ok {
+			files := related(s, roots, x)
+			all = links(ctx, s, roots, files, x.Name)
+			if sums {
+				all = append(all, shared(ctx, s, roots, files, x.Name)...)
+			}
+			known[x.Pkg.Key] = all
 		}
 		for _, l := range all {
-			if l.iface.Same(out[i]) {
+			if l.iface.Same(x) {
 				add(l.impl)
-			} else if l.impl.Same(out[i]) {
+			} else if l.impl.Same(x) {
 				add(l.iface)
 			}
 		}

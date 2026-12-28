@@ -739,7 +739,9 @@ func (x *fixer) callers(v *view, d *syntax.FnDecl, mut *syntax.Param) ([]string,
 			return nil, false
 		}
 	}
-	if u.Obj.Kind == sema.MethodObj && len(family(x.ctx, v.s, x.roots, u.Obj, false)) > len(twins) {
+	if o := u.Obj; o.Kind == sema.MethodObj && slices.ContainsFunc(links(x.ctx, v.s, x.roots, related(v.s, x.roots, o), o.Name), func(l link) bool {
+		return slices.ContainsFunc(twins, l.iface.Same) || slices.ContainsFunc(twins, l.impl.Same)
+	}) {
 		return nil, false
 	}
 	files := []string{v.file.Path}
