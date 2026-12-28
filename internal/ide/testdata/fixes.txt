@@ -400,6 +400,33 @@ main.v
 -	save()
 +	save() or { return }
 
+=== error propagated from where none is expected
+-- main.v --
+fn save() ! {}
+
+fn work() {
+	save()!
+}
+
+fn main() {
+	work()
+}
+-- fixes --
+* Make `work` return `!` (and 1 more change)
+main.v
+-fn work() {
++fn work() ! {
+-	work()
++	work()!
+* Handle it with `or { panic(err) }`
+main.v
+-	save()!
++	save() or { panic(err) }
+* Handle it with `or { return }`
+main.v
+-	save()!
++	save() or { return }
+
 === option
 -- main.v --
 fn find() ?int {

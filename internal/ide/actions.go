@@ -676,7 +676,8 @@ func (x *fixer) propagate() {
 			x.offerFallible(in, sign, one(sign))
 		}
 	default:
-		if x.offer("Remove the `"+old+"`", true, strict, one("")) {
+		// An option can be kept as it is, but an error would be lost.
+		if sign == "?" && x.offer("Remove the `?`", true, strict, one("")) {
 			return
 		}
 		x.offerFallible(in, sign, changes{})
