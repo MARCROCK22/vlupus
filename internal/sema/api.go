@@ -168,6 +168,12 @@ func (in *Info) Clashes(o *Object, name string) bool {
 	return false
 }
 
+// MethodIn reports whether a file of p has a method of t with a name.
+func (p *Package) MethodIn(u *Unit, t *Object, name string) bool {
+	m := p.method(t.Name, name)
+	return m != nil && m.Unit == u
+}
+
 // MemberOf returns the field or method that name stands for in a value of type t,
 // nil if there is none or it has no declaration.
 func (w *World) MemberOf(pkg *Package, t *Object, name string) *Object {

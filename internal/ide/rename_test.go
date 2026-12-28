@@ -555,6 +555,21 @@ fn f(k Kind) string {
 	}
 }
 `, "text", "main.v:5: fn (k Kind) text() string { return 'kind' }\nmain.v:9: \t\treturn k.text()\n? main.v:12"},
+		{"method in another file than its type", `
+-- shape/json.v --
+module shape
+pub fn (s Shape) encode|() string { return '' }
+-- shape/shape.v --
+module shape
+pub struct Shape {}
+-- web/web.v --
+module web
+pub interface Encoder { encode() string }
+-- main.v --
+import shape
+import web
+fn main() { println(web.Encoder(shape.Shape{}).encode()) }
+`, "text", "json.v:2: pub fn (s Shape) text() string { return '' }\nmain.v:3: fn main() { println(web.Encoder(shape.Shape{}).text()) }\nweb.v:2: pub interface Encoder { text() string }"},
 		{"method after a field of several variants", `
 -- main.v --
 type Kind = List | Maybe | Struct

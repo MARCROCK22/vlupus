@@ -29,8 +29,9 @@ func (t typeIn) member(name string) *sema.Object {
 	return nil
 }
 
-// typesOf lists the types declared in some files.
-func typesOf(ctx context.Context, s *cache.Snapshot, files []string) []typeIn {
+// typesOf lists the types declared in some files, and those that have a method called
+// method there, if it is not empty.
+func typesOf(ctx context.Context, s *cache.Snapshot, files []string, method string) []typeIn {
 	found := make([][]typeIn, len(files))
 	cache.Parallel(len(files), func(i int) {
 		if ctx.Err() != nil {
@@ -41,7 +42,7 @@ func typesOf(ctx context.Context, s *cache.Snapshot, files []string) []typeIn {
 			return
 		}
 		p.Types(func(o *sema.Object) {
-			if o.Unit == u && o.Lang == "" {
+			if o.Lang == "" && (o.Unit == u || method != "" && p.MethodIn(u, o, method)) {
 				found[i] = append(found[i], typeIn{w, p, o})
 			}
 		})
@@ -91,12 +92,15 @@ func containing(ctx context.Context, s *cache.Snapshot, roots, files []string, w
 // what they embed.
 func having(ctx context.Context, s *cache.Snapshot, roots, files []string, name string) []typeIn {
 	var out []typeIn
+	seen := map[declared]bool{}
 	done := map[string]bool{}
 	for words := []string{name}; len(words) > 0; {
 		next := containing(ctx, s, roots, slices.DeleteFunc(slices.Clone(files), func(f string) bool { return done[f] }), words...)
 		words = nil
-		for _, t := range typesOf(ctx, s, next) {
-			if t.w.MemberOf(t.pkg, t.obj, name) != nil {
+		for _, t := range typesOf(ctx, s, next, name) {
+			at := declared{t.obj.Unit.Path, t.obj.Span.P}
+			if !seen[at] && t.w.MemberOf(t.pkg, t.obj, name) != nil {
+				seen[at] = true
 				out = append(out, t)
 				words = append(words, t.obj.Name) // something may embed it
 			}
@@ -241,7 +245,7 @@ func Implementations(ctx context.Context, s *cache.Snapshot, roots []string, pat
 	case o.Kind.IsType():
 		files := related(s, roots, o)
 		w, pkg, _ := s.PackageOf(o.Unit.Path)
-		for _, i := range append(foreignInterfaces(s, roots, files), typesOf(ctx, s, containing(ctx, s, roots, files, "interface"))...) {
+		for _, i := range append(foreignInterfaces(s, roots, files), typesOf(ctx, s, containing(ctx, s, roots, files, "interface"), "")...) {
 			if i.isInterface() && len(i.w.MembersOf(i.obj)) > 0 && w.Implements(pkg, o, i.obj) {
 				found = append(found, i.obj)
 			}
