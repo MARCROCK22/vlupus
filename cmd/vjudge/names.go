@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
@@ -33,7 +34,9 @@ func init() {
 			for _, a := range list {
 				asked[a.off] = true
 			}
+			module := map[int]bool{}
 			for _, t := range tokens {
+				module[t.Span.Pos()] = t.Type == 0
 				if !asked[t.Span.Pos()] {
 					r.unjudged("not a name for V: "+around(f, t.Span.Pos()), 1)
 				}
@@ -51,6 +54,8 @@ func init() {
 					} else {
 						r.ok("definitions as in V", 1)
 					}
+				case module[a.off] && a.def != "" && filepath.Dir(ours) == filepath.Dir(a.def):
+					r.ok("modules: V leads to the member that follows, which is there", 1)
 				case a.def == "":
 					r.unjudged("V does not know: "+around(f, a.off), 1)
 				case ours == "":
