@@ -1288,3 +1288,13 @@ fn main() {
 	println(two())
 	println(three())
 }
+-- undeclared.v --
+fn main() {
+	x = if true { // ERROR undefined name `x`: use `:=` to declare it
+		x := 1
+		x
+	} else {
+		2
+	}
+	println(x)
+}

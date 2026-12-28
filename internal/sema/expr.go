@@ -438,7 +438,8 @@ func (c *checker) ident(x *syntax.Ident) Type {
 	}
 	if c.assigned == x {
 		c.errorf(x, "undefined", "undefined name `"+name+"`: use `:=` to declare it")
-		c.bind(x, VarObj, nil, true).used = true // one report is enough
+		o := c.bind(x, VarObj, nil, true)
+		o.used, o.loose = true, true // one report is enough
 		return nil
 	}
 	if c.fn != nil && c.fn.recv != nil {

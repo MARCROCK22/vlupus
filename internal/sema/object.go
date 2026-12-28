@@ -57,6 +57,7 @@ type Object struct {
 	rare   bool // it is there only with a flag that nobody gives by default
 	twin   bool // its package has more declarations of the same thing
 	used   bool
+	loose  bool // it is assigned to, and nobody declared it
 	// ref marks a variable that is a reference to what it stands for, as those of
 	// `for mut x in list` are.
 	ref      bool

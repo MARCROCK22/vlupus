@@ -748,7 +748,7 @@ func (c *checker) local(name string) (o *Object, captured bool) {
 // hidden finds the variable of the same function that a new one called name
 // would hide, which V does not allow.
 func (c *checker) hidden(name string) *Object {
-	if old, near := c.local(name); old != nil && near && !old.Magic {
+	if old, near := c.local(name); old != nil && near && !old.Magic && !old.loose {
 		return old
 	}
 	return nil
