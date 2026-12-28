@@ -156,7 +156,7 @@ func gather(v *view, off int) *completer {
 			c.restrict(func(o *sema.Object) bool { return o != nil && o.HasAttr("attribute") })
 		}
 	case before == '@':
-		if start > 1 && src[start-2] == '\n' {
+		if start == 1 || src[start-2] == '\n' { // a function that is apart begins a line
 			return nil
 		}
 		c.offer(pseudo, 0, nil)
