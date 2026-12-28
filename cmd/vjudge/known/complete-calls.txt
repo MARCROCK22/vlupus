@@ -1,0 +1,2 @@
+^another function\t.*\tV says array\.repeat_to_depth\(count int, depth int\) array, the server fn repeat\(count int\) 	repeat() is what is written: V calls repeat_to_depth() in its place, as the comment of vlib/builtin/array.v says
+^the number of parameters\tvlib/v/tests/interfaces/interface_fields_test\.v:.*\tV says NofunInterface\.foo\(\) fn\(int\) int, the server fn foo\(int\) int\b	the call is that of the function in the field foo, which has a parameter: V describes the field
