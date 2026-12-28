@@ -498,11 +498,11 @@ func (e *env) typeSelector(x *syntax.Selector, args []Type) Type {
 	}
 	e.useModule(id, m, im)
 	if m.Lang != "" {
-		if o := e.typeC(x.Sel.Name); o != nil {
+		if o := e.typeC(x.Sel.Name, true); o != nil {
 			e.use(x.Sel, o)
 			return named(o, args)
 		}
-		if o := e.lookupC(x.Sel.Name); o != nil { // V takes &C.name(x) for a cast in any case
+		if o := e.lookupC(x.Sel.Name, true); o != nil { // V takes &C.name(x) for a cast in any case
 			e.use(x.Sel, o)
 		}
 		return &Named{Mod: m.Lang, Name: x.Sel.Name, Args: args}
@@ -584,16 +584,17 @@ func (e *env) checkPub(n syntax.Node, o *Object) {
 
 // lookupC finds a function of C. It can be declared in any module that the program has,
 // but nothing says that it must be.
-func (e *env) lookupC(name string) *Object {
-	return e.findC(name, func(p *Package) map[string]*Object { return p.c })
+func (e *env) lookupC(name string, far bool) *Object {
+	return e.findC(name, func(p *Package) map[string]*Object { return p.c }, far)
 }
 
 // typeC is lookupC for types.
-func (e *env) typeC(name string) *Object {
-	return e.findC(name, func(p *Package) map[string]*Object { return p.ctypes })
+func (e *env) typeC(name string, far bool) *Object {
+	return e.findC(name, func(p *Package) map[string]*Object { return p.ctypes }, far)
 }
 
-func (e *env) findC(name string, in func(*Package) map[string]*Object) *Object {
+// findC looks far when it has to: in what the imported modules import.
+func (e *env) findC(name string, in func(*Package) map[string]*Object, far bool) *Object {
 	find := func(p *Package) *Object {
 		for ; p != nil; p = p.Base {
 			if o := in(p)[name]; o != nil {
@@ -612,6 +613,9 @@ func (e *env) findC(name string, in func(*Package) map[string]*Object) *Object {
 	}
 	if o := find(e.w.Builtin); o != nil {
 		return o
+	}
+	if !far {
+		return e.other(e.pkg, name, in)
 	}
 	for _, p := range e.w.reach(e.pkg).pkgs {
 		if o := find(p); o != nil {
@@ -683,7 +687,7 @@ func (e *env) macros(x syntax.Expr) bool {
 			return field && e.macros(x.X)
 		}
 		name := x.Sel.Name
-		return id.Name == "C" && name != "" && e.lookupC(name) == nil && e.w.reach(e.pkg).whole && !e.w.elsewhere(e.pkg, name)
+		return id.Name == "C" && name != "" && e.lookupC(name, true) == nil && e.w.reach(e.pkg).whole && !e.w.elsewhere(e.pkg, name)
 	}
 	return false
 }
