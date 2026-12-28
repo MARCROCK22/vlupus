@@ -631,6 +631,9 @@ func (t *tree) search(files []string, among func(change) bool, try func(func(cha
 	}
 	low, high := 0, len(all) // V takes the first low and not the first high
 	for high-low > 1 {
+		if time.Now().After(t.until) {
+			return nil
+		}
 		if mid := (low + high) / 2; try(first(mid)) {
 			low = mid
 		} else {

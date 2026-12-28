@@ -60,8 +60,8 @@ func (t *trial) run(trees []*tree) error {
 	}); err != nil {
 		return err
 	}
-	now, _ := trees[0].tested(trees[0].dir, tests)
-	var failed []string
+	now, _ := trees[0].tested(trees[0].dir, tests, 6*time.Minute)
+	failed := make(chan string, len(tests))
 	for _, rel := range tests {
 		switch now[rel] {
 		case "OK":
@@ -69,25 +69,13 @@ func (t *trial) run(trees []*tree) error {
 		case "SKIP":
 			t.r.skip("tests that V does not run on this machine", 1)
 		default:
-			failed = append(failed, rel)
+			failed <- rel
 		}
 	}
-	if len(failed) == 0 {
-		return nil
-	}
-	was, _ := trees[0].tested(t.c.root, failed)
-	work := make(chan string, len(failed))
-	for _, rel := range failed {
-		if was[rel] == "OK" {
-			work <- rel
-		} else {
-			t.r.skip("tests that fail as they are", 1)
-		}
-	}
-	close(work)
+	close(failed)
 	t.until = time.Now().Add(patience)
 	return each(func(w *tree) error {
-		for rel := range work {
+		for rel := range failed {
 			if err := w.examine(rel); err != nil {
 				return err
 			}
@@ -97,8 +85,8 @@ func (t *trial) run(trees []*tree) error {
 }
 
 // tested runs tests of a copy of the code and tells how each one ended, by its name there.
-func (t *tree) tested(root string, tests []string) (ended map[string]string, out string) {
-	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
+func (t *tree) tested(root string, tests []string, limit time.Duration) (ended map[string]string, out string) {
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
 	args := []string{"test"}
 	for _, rel := range tests {
@@ -125,6 +113,12 @@ func (t *tree) tested(root string, tests []string) (ended map[string]string, out
 // that has that name gets the same new one, and the texts too.
 func (t *tree) examine(rel string) (err error) {
 	p := build{t.flags(rel), []string{rel}}
+	began := time.Now()
+	if was, _ := t.tested(t.c.root, p.of, 3*time.Minute); was[rel] != "OK" {
+		t.r.skip("tests that fail as they are", 1, rel)
+		return nil
+	}
+	limit := 30*time.Second + 4*time.Since(began) // with a new name it may never end
 	_, _, files := t.check(t.dir, p)
 	files = append(files, t.pages...)
 	defer func() {
@@ -139,7 +133,7 @@ func (t *tree) examine(rel string) (err error) {
 			err = t.set(files, on)
 		}
 		var ended map[string]string
-		ended, out = t.tested(t.dir, p.of)
+		ended, out = t.tested(t.dir, p.of, limit)
 		return ended[rel] == "OK"
 	}
 	if try(t.sound) {

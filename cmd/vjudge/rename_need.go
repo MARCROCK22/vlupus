@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/MARCROCK22/vlupus/internal/ide"
 	"github.com/MARCROCK22/vlupus/internal/project"
@@ -88,7 +89,7 @@ func (j *renames) needed() error {
 	}
 	close(work)
 	w := &tree{trial: t, dir: j.c.root + "-need"}
-	ended, out := w.tested(j.c.root, probes)
+	ended, out := w.tested(j.c.root, probes, 6*time.Minute)
 	for _, rel := range probes {
 		if ended[rel] != "OK" {
 			return errors.New("V does not pass its own test " + rel + ": " + whyFailed(out))
@@ -165,8 +166,8 @@ func (t *tree) fails(x *symbol) bool {
 	slices.Sort(tests)
 	tests = slices.Compact(tests)
 	for _, rel := range append(tests[:min(4, len(tests))], probes...) {
-		if ended, _ := t.tested(t.dir, []string{rel}); ended[rel] == "FAIL" {
-			if was, _ := t.tested(t.c.root, []string{rel}); was[rel] == "OK" {
+		if ended, _ := t.tested(t.dir, []string{rel}, 2*time.Minute); ended[rel] == "FAIL" {
+			if was, _ := t.tested(t.c.root, []string{rel}, 2*time.Minute); was[rel] == "OK" {
 				return true
 			}
 		}
