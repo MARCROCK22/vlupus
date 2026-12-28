@@ -43,3 +43,8 @@
 \tvlib/v/tests/c_undeclared_identifier_test\.c\.v:.*\tx: 	a value of C that the test leaves without a declaration: its type is not known
 ^nothing: .*\tvlib/builtin/allocation\.c\.v:.*\trealloc: 	code for -freestanding, where realloc is a function of linux_bare: V leads to the one of C
 \tvlib/v/tests/unions/anonymous_union_literal_test\.v:.*\tnumber: 	a literal without a type: V leads to one of the same shape, or to no file
+^another, and V does not check the file.*\tvlib/builtin/(js|wasm)/	the builtin of another backend: vlupus knows the one of C
+\tvlib/v/checker/tests/modules/unknown_type_named_like_main_type/main\.v:.*\tFoo: 	a test of an error: baz has no Foo
+\tvlib/v/tests/testdata/enum_in_builtin/	files that a test puts in several folders before it builds them
+\tvlib/v/tests/project_issue_21476/main\.v:	it imports a module that has no folder
+\tvlib/v/tests/comptime/config_module_fields/generichelper/generichelper\.v:.*\tCfg: 	the module is next to the program that uses this one: from here V does not find it either

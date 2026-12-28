@@ -3,8 +3,10 @@ package main
 import (
 	"os"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
+	"unicode"
 
 	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
@@ -21,6 +23,8 @@ type declared struct {
 	item  bool        // it is one of those of value
 	in    syntax.Node // what a local can be used in, nil for the whole of a script
 	from  int         // and from where
+	apart bool        // it is in a $if
+	mod   string      // the module of the file
 }
 
 // declarations lists what the files declare for others, by name.
@@ -58,9 +62,10 @@ func declarations(c *corpus) map[string][]declared {
 func declaredIn(f *syntax.File, path string) map[string][]declared {
 	f.Fill()
 	out := map[string][]declared{}
+	apart := false
 	add := func(id *syntax.Ident, d declared) {
 		if id != nil {
-			d.spot = spot{path, id.Pos()}
+			d.spot, d.apart, d.mod = spot{path, id.Pos()}, apart, moduleOf(f)
 			name := strings.TrimPrefix(id.Name, "@")
 			out[name] = append(out[name], d)
 		}
@@ -93,10 +98,12 @@ func declaredIn(f *syntax.File, path string) map[string][]declared {
 		}
 		fields := func(list []*syntax.Field, lang, owner string) (ups []string) {
 			for _, x := range list {
-				add(x.Name, declared{kind: "field", lang: lang, owner: owner, typ: text(x.Type)})
-				if x.Name == nil {
+				id := x.Name
+				if id == nil { // it embeds a type, which gives it the name
 					ups = append(ups, text(x.Type))
+					id = last(x.Type)
 				}
+				add(id, declared{kind: "field", lang: lang, owner: owner, typ: text(x.Type)})
 			}
 			return ups
 		}
@@ -118,6 +125,17 @@ func declaredIn(f *syntax.File, path string) map[string][]declared {
 		case *syntax.TypeDecl:
 			add(n.Name, declared{kind: "type", lang: n.Lang, ups: texts(n.Variants)})
 			types(n.TypeParams)
+			isCall := func(x syntax.Expr) bool { _, ok := x.(*syntax.Call); return ok }
+			for _, v := range n.Variants { // type Opt[T] = Some(T) | None
+				if c, ok := v.(*syntax.Call); ok {
+					v = c.Fn
+				} else if !slices.ContainsFunc(n.Variants, isCall) {
+					continue
+				}
+				if id, ok := v.(*syntax.Ident); ok {
+					add(id, declared{kind: "field", owner: nameOf(n.Name), typ: nameOf(n.Name)})
+				}
+			}
 		case *syntax.EnumDecl:
 			add(n.Name, declared{kind: "type"})
 			for _, x := range n.Fields {
@@ -146,9 +164,19 @@ func declaredIn(f *syntax.File, path string) map[string][]declared {
 			add(n.Name, d)
 			types(n.TypeParams)
 			params(n.Params)
+		case *syntax.StructLit:
+			if _, ok := n.Type.(*syntax.StructType); ok { // struct { a: 1 }
+				for _, a := range n.Fields {
+					add(a.Name, declared{kind: "field", owner: "struct"})
+				}
+			}
 		case *syntax.FnLit:
+			for _, id := range n.TypeParams {
+				if !slices.ContainsFunc(out[id.Name], func(d declared) bool { return d.in != nil && id.Pos() < d.in.End() }) {
+					types([]*syntax.Ident{id}) // the function around does not have it
+				}
+			}
 			in = n
-			types(n.TypeParams)
 			params(n.Params)
 		case *syntax.FnType:
 			in = n
@@ -183,15 +211,36 @@ func declaredIn(f *syntax.File, path string) map[string][]declared {
 				}
 				add(b.Name, d)
 			}
-		case *syntax.Block, *syntax.For, *syntax.IfBranch, *syntax.MatchBranch, *syntax.SelectBranch:
+		case *syntax.MatchBranch:
+			in = n
+			for _, x := range n.Conds { // Shape.Circle(radius) {
+				c, ok := x.(*syntax.Call)
+				if !ok || last(c.Fn) == nil || !unicode.IsUpper(rune(last(c.Fn).Name[0])) {
+					continue
+				}
+				for _, a := range c.Args {
+					if id, ok := a.X.(*syntax.Ident); ok {
+						add(id, declared{kind: "local", in: in, from: id.Pos()})
+					}
+				}
+			}
+		case *syntax.Block, *syntax.For, *syntax.IfBranch, *syntax.SelectBranch:
 			in = n
 		}
 		syntax.Children(n, func(x syntax.Node) { visit(x, in) })
 	}
 	for _, d := range f.Decls {
+		_, apart = d.(*syntax.ComptimeIfDecl)
 		visit(d, nil)
 	}
 	return out
+}
+
+func moduleOf(f *syntax.File) string {
+	if f.Module == nil {
+		return "main"
+	}
+	return f.Module.Name.Name
 }
 
 func nameOf(id *syntax.Ident) string {
@@ -199,6 +248,19 @@ func nameOf(id *syntax.Ident) string {
 		return "struct"
 	}
 	return strings.TrimPrefix(id.Name, "@")
+}
+
+// last returns the name of a type without its module.
+func last(x syntax.Expr) *syntax.Ident {
+	switch x := bare(x).(type) {
+	case *syntax.Ident:
+		return x
+	case *syntax.Selector:
+		return x.Sel
+	case *syntax.Index:
+		return last(x.X)
+	}
+	return nil
 }
 
 // bare returns a type without its `&`, `?` and the like.
@@ -216,7 +278,7 @@ func bare(x syntax.Expr) syntax.Expr {
 // before it.
 func (n *namesOf) local(name string, off int) (out declared, ok bool) {
 	for _, d := range n.own[name] {
-		if d.kind == "local" && d.from <= off && (d.in == nil || d.in.Pos() <= off && off < d.in.End()) && (!ok || d.off > out.off) {
+		if d.kind == "local" && (d.from <= off || d.off == off) && (d.in == nil || d.in.Pos() <= off && off < d.in.End()) && (!ok || d.off > out.off) {
 			out, ok = d, true
 		}
 	}
