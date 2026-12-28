@@ -45,6 +45,7 @@ type trial struct {
 	named   map[string]*symbol
 	mu      sync.Mutex
 	broken  []*symbol // those that V does not take
+	tests   []string  // those that V accepts with the new names
 	until   time.Time // when to stop looking for what breaks a program
 }
 
@@ -89,11 +90,13 @@ func (j *renames) compile() error {
 	work := make(chan string)
 	fail := make(chan error, runtime.NumCPU())
 	var wg sync.WaitGroup
+	var trees []*tree
 	for i := range runtime.NumCPU() {
 		w := &tree{trial: t, dir: fmt.Sprint(j.c.root, "-", i), have: map[string]uint64{}, left: map[*symbol]bool{}}
 		if err := w.plant(); err != nil {
 			return err
 		}
+		trees = append(trees, w)
 		wg.Go(func() {
 			for dir := range work {
 				if err := w.folder(dir, folders[dir]); err != nil {
@@ -118,7 +121,7 @@ func (j *renames) compile() error {
 	case err := <-fail:
 		return err
 	default:
-		return nil
+		return t.run(trees)
 	}
 }
 
@@ -161,8 +164,11 @@ func (t *tree) plant() error {
 		return errors.New("V does not read the copy of its code")
 	}
 	t.have[file] = 1 // to be written again
-	return t.set(append(slices.Collect(maps.Keys(t.changes)), file), t.sound)
+	return t.set(append(t.changed(), file), t.sound)
 }
+
+// changed lists the files with new names.
+func (t *trial) changed() []string { return slices.Collect(maps.Keys(t.changes)) }
 
 // sound chooses all the changes but those that V does not take.
 func (t *tree) sound(ch change) bool { return !ch.doubt && !t.left[ch.x] }
@@ -281,17 +287,22 @@ func (j *renames) platform(name string) string {
 	return strings.Join(flags, " ")
 }
 
+// flags tells how V has to be called for a file, which may be a test that says it.
+func (j *renames) flags(rel string) string {
+	flags := j.platform(filepath.Base(rel))
+	if m := vflags.FindStringSubmatch(j.s.File(filepath.Join(j.c.root, rel)).Text()); m != nil {
+		flags += " " + m[1]
+	}
+	return strings.Join(strings.Fields(flags), " ")
+}
+
 // programs lists what V can check in a folder.
 func (j *renames) programs(dir string, files []string) (out []program) {
 	tests := map[string][]string{}
 	modules := map[string]bool{}
 	for _, rel := range files {
 		f := j.s.File(filepath.Join(j.c.root, rel))
-		name := filepath.Base(rel)
-		flags := j.platform(name)
-		if m := vflags.FindStringSubmatch(f.Text()); m != nil {
-			flags = strings.TrimSpace(flags + " " + strings.TrimSpace(m[1]))
-		}
+		name, flags := filepath.Base(rel), j.flags(rel)
 		switch u := f.Unit(); {
 		case project.IsTest(name):
 			tests[flags] = append(tests[flags], rel)
@@ -362,6 +373,11 @@ func (t *tree) folder(dir string, files []string) error {
 		if taken[rel] {
 			t.r.ok("new names in files that V accepts", n)
 			t.r.ok("files that V accepts with the new names", 1)
+			if project.IsTest(filepath.Base(rel)) {
+				t.mu.Lock()
+				t.tests = append(t.tests, rel)
+				t.mu.Unlock()
+			}
 		} else {
 			reason := why[rel]
 			if reason == "" {
@@ -432,7 +448,7 @@ func (t *tree) blame(p program, files []string, out string) (ok bool, err error)
 			}
 		}
 		if len(found) == 0 {
-			x := t.search(files, try, only)
+			x := t.search(files, t.sound, try)
 			if x == nil {
 				t.r.bad("program that fails with no name to blame", p.of[0]+":1:1", "%s: %s", p, firstError(out))
 				return false, err
@@ -477,13 +493,13 @@ func firstLine(out string) string {
 	return out[:min(200, len(out))]
 }
 
-// search finds by halves a name that makes a program fail.
-func (t *tree) search(files []string, try func(func(change) bool) bool, only func(map[*symbol]bool, bool) func(change) bool) *symbol {
+// search finds by halves, among some changes, a name that makes a program fail.
+func (t *tree) search(files []string, among func(change) bool, try func(func(change) bool) bool) *symbol {
 	var all []*symbol
 	seen := map[*symbol]bool{}
 	for _, rel := range files {
 		for _, ch := range t.changes[rel] {
-			if t.sound(ch) && !seen[ch.x] {
+			if among(ch) && !seen[ch.x] {
 				seen[ch.x] = true
 				all = append(all, ch.x)
 			}
@@ -494,7 +510,7 @@ func (t *tree) search(files []string, try func(func(change) bool) bool, only fun
 		for _, x := range all[:n] {
 			set[x] = true
 		}
-		return only(set, false)
+		return func(ch change) bool { return set[ch.x] && !ch.doubt }
 	}
 	if try(first(len(all))) {
 		return nil

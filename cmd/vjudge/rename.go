@@ -37,6 +37,9 @@ func init() {
 		}
 		j.s.Index(j.roots, func() bool { return true })
 		c.each(j.file)
+		if err := j.reason(); err != nil {
+			return err
+		}
 		return j.compile()
 	}
 }
@@ -79,6 +82,8 @@ type renames struct {
 	all     map[spot]*symbol
 	files   []string // by number: those of the corpus and then the templates
 	numbers map[string]spot
+
+	refusals map[string]*refusal
 }
 
 func (j *renames) spot(path string, off int) spot {
@@ -275,9 +280,7 @@ func (j *renames) declaration(x *symbol) {
 	kind := kinds[x.obj.Kind]
 	if x.why != nil {
 		// Nothing has the new name, so what is there cannot be a reason.
-		if i := slices.IndexFunc(reasons, func(why string) bool { return strings.Contains(x.why.Error(), why) }); i >= 0 {
-			j.r.ok("refused "+kind+": "+reasons[i], 1)
-		} else {
+		if !j.refused(x.obj, x.at, x.why) {
 			j.r.bad("a new name is refused for a "+kind, j.place(x.at), "`%s`: %v", x.obj.Name, x.why)
 		}
 		return
@@ -339,15 +342,11 @@ func (j *renames) renameable(in *sema.Info, path string, off int) {
 		j.r.bad("prepareRename that does not agree with rename", j.place(at), "`%s`: %v and %v", x.obj.Name, err, x.why)
 	case err == nil && (name != x.obj.Name || sp != u.Span):
 		j.r.bad("prepareRename of another name", j.place(at), "`%s` for `%s`", name, x.obj.Name)
+	case x == nil && !j.refused(u.Obj, at, err):
+		j.r.bad("name without a declaration that is not renamed", j.place(at), "`%s`: %v", u.Obj.Name, err)
 	default:
 		j.r.ok("prepareRename that agrees with rename", 1)
 	}
-}
-
-// reasons are those that can be true of any new name.
-var reasons = []string{
-	"has a meaning of its own", "is a name of C", "is a name of JS", "is provided by the language",
-	"modules are named after their directory", "declared outside of this project",
 }
 
 var kinds = map[sema.Kind]string{
