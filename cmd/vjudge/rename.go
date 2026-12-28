@@ -6,6 +6,7 @@ import (
 	"hash/fnv"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"runtime/debug"
 	"slices"
 	"strconv"
@@ -47,6 +48,8 @@ func init() {
 			return err
 		}
 		j.lap("the refusals")
+		debug.SetGCPercent(25) // V needs the room from here on, a compiler for each processor
+		debug.FreeOSMemory()
 		if err := j.needed(); err != nil {
 			return err
 		}
@@ -104,9 +107,11 @@ type renames struct {
 	began time.Time
 }
 
-// lap tells how long a part of the work took.
+// lap tells how long a part of the work took, and how much memory there is in use after it.
 func (j *renames) lap(what string) {
-	fmt.Printf("  %8.1f s for %s\n", time.Since(j.began).Seconds(), what)
+	var m runtime.MemStats
+	runtime.ReadMemStats(&m)
+	fmt.Printf("  %8.1f s for %s, %d MB\n", time.Since(j.began).Seconds(), what, (m.Sys-m.HeapReleased)>>20)
 	j.began = time.Now()
 }
 
