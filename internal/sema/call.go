@@ -1,6 +1,7 @@
 package sema
 
 import (
+	"math"
 	"strconv"
 	"strings"
 
@@ -14,6 +15,7 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 	if ix, ok := x.Fn.(*syntax.Index); ok { // name[T]()
 		c.callee = ix.X
 	}
+	told := c.told()
 	if sel, ok := x.Fn.(*syntax.Selector); ok {
 		ft, m = c.selector(sel, true)
 		recv := c.recv
@@ -56,6 +58,13 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 	}
 	if inner, wrapped := unwrap(ft); wrapped {
 		ft = inner
+	}
+	if c.reported(told, "private", x.Fn) {
+		f, _ := ft.(*Fn)
+		c.mute++ // V does not look at the rest of the call either, nor at what it gives
+		c.callFn(x, f, obj)
+		c.mute--
+		return nil
 	}
 	switch t := ft.(type) {
 	case *typeValue: // a cast
@@ -151,7 +160,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 				f = &Fn{Params: f.Params, Variadic: f.Variadic}
 			}
 		}
-		if obj.Pkg == c.w.Builtin && anyArgument[obj.Name] {
+		if anyArgument[obj.Name] && obj.Pkg.Name == "builtin" {
 			for _, a := range x.Args {
 				if r, ok := c.value(a.X, nil).(*Result); ok {
 					c.dropped(a.X, r)
@@ -168,7 +177,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 			return &Result{t}
 		}
 	}
-	foreign := obj != nil && obj.Lang != ""
+	foreign := obj != nil && obj.Lang != "" || obj == nil && c.waits(x)
 
 	infer := map[string]Type{}
 	var generic []string
@@ -197,8 +206,14 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 	pos := 0 // positional values so far
 	spread := false
 	filled := false // the options are complete: what follows is the next argument
+	miscounted := !foreign && c.miscounted(x, f)
 	var options *syntax.StructLit
 	for _, a := range x.Args {
+		if miscounted {
+			c.value(a.X, nil)
+			pos++
+			continue
+		}
 		if a.Name != nil || a.Spread && c.optionsStruct(f, pos) != nil && pos >= len(f.Params)-1 && !f.Variadic {
 			// Trailing `name: value` arguments build the last parameter.
 			if options == nil {
@@ -270,6 +285,16 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 	return ret
 }
 
+// waits reports a call to wait for a list of threads, which V lets have any arguments.
+func (c *checker) waits(x *syntax.Call) bool {
+	s, ok := x.Fn.(*syntax.Selector)
+	if !ok || s.Sel.Name != "wait" || c.info == nil {
+		return false
+	}
+	_, ok = c.under(c.info.typeOf(s.X)).(*Array)
+	return ok
+}
+
 // anyArgument lists the functions of builtin that take a value of any type.
 var anyArgument = map[string]bool{"print": true, "println": true, "eprint": true, "eprintln": true, "panic": true, "copy": true}
 
@@ -286,6 +311,9 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 		what := "argument " + strconv.Itoa(pos)
 		if p.Name != "" {
 			what = "`" + p.Name + "`"
+		}
+		if !known(pt) {
+			pt = p.Type // rather `[]T` than `[]unknown`
 		}
 		c.errorf(a.X, "mismatch", "`"+name+"` expects `"+c.fmt(pt)+"` for "+what+", not `"+c.fmt(settle(at))+"`")
 		return
@@ -337,19 +365,48 @@ func (c *checker) optional(t Type) bool {
 	return o == nil || o.HasAttr("params")
 }
 
-func (c *checker) argCount(x *syntax.Call, f *Fn, name string, got int, options bool) {
-	need := len(f.Params)
+// miscounted reports a call that has too many arguments or too few whatever they are. V does
+// not compare them with the parameters then.
+func (c *checker) miscounted(x *syntax.Call, f *Fn) bool {
+	if len(x.Args) == len(f.Params) {
+		return false
+	}
+	need, most := c.takes(f, len(x.Args))
+	if need <= len(x.Args) && len(x.Args) <= most {
+		return false
+	}
+	for _, a := range x.Args {
+		if a.Name != nil || a.Spread {
+			return false
+		}
+		if call, ok := a.X.(*syntax.Call); ok && len(x.Args) < need {
+			if _, several := c.typeQuietly(call).(*Tuple); several { // f(g())
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// takes returns how many arguments f needs when it is given got of them, and how many it can have.
+func (c *checker) takes(f *Fn, got int) (need, most int) {
+	need = len(f.Params)
 	if f.Variadic {
+		return need - 1, math.MaxInt
+	}
+	most = need
+	for got < need && c.optional(f.Params[need-1].Type) {
 		need--
 	}
-	most := need
+	return need, most
+}
+
+func (c *checker) argCount(x *syntax.Call, f *Fn, name string, got int, options bool) {
 	if options {
 		got++
 	}
-	for got < need && !f.Variadic && c.optional(f.Params[need-1].Type) {
-		need--
-	}
-	if got >= need && (got <= most || f.Variadic) {
+	need, most := c.takes(f, got)
+	if need <= got && got <= most {
 		return
 	}
 	at := syntax.Span{P: x.LParen, E: int32(x.End())}

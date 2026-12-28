@@ -192,6 +192,8 @@ struct Wrap {
 fn main() {
 	println(lib.answer)
 	println(lib.secret) // ERROR constant `+"`lib.secret`"+` is private
+	h := lib.hidden('a') // ERROR function `+"`lib.hidden`"+` is private
+	println(h.nothing)
 	println(lib.nothing) // ERROR module `+"`lib`"+` has no `+"`nothing`"+`
 	println(lib.Color.red) // ERROR enum `+"`lib.Color`"+` is private
 	println(lib.Priv{a: 1}) // ERROR struct `+"`lib.Priv`"+` is private

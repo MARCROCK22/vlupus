@@ -1202,6 +1202,17 @@ fn main() {
 	unsafe { t.release([]) }
 	println(t.x)
 }
+-- wait_args.v --
+fn f() int {
+	return 1
+}
+
+fn main() {
+	mut ts := []thread int{}
+	ts << spawn f()
+	r := ts.wait(0)
+	println(r)
+}
 -- generic_changes.v --
 fn f[T](a T) int {
 	n := 1

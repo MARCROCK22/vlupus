@@ -900,6 +900,13 @@ fn main() {
 		else {}
 	}
 }
+-- args_apart.v --
+fn f(list []u8, n int) {}
+
+fn main() {
+	f(['a']) // ERROR `f` expects 2 arguments, got 1
+	f(['a'], 1, nothing) // ERROR `f` expects 2 arguments, got 3 // ERROR undefined name `nothing`
+}
 -- mut_cast.v --
 struct Aa {
 mut:

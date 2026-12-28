@@ -186,6 +186,12 @@ func (c *checker) told() int {
 	return len(c.info.diags)
 }
 
+// reported tells whether the last report is about the end of x, and later than the first told.
+func (c *checker) reported(told int, code string, x syntax.Expr) bool {
+	n := c.told()
+	return n > told && c.info.diags[n-1].Code == code && c.info.diags[n-1].Span.End() == x.End()
+}
+
 // soft marks what f reports as something that may just follow from a syntax error
 // anywhere in the file.
 func (c *checker) soft(f func()) {
