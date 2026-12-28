@@ -13,6 +13,29 @@ import (
 	"github.com/MARCROCK22/vlupus/internal/vtest"
 )
 
+// marked writes the files of an archive, and returns where the mark `|` was. They are the
+// installation of V too if they have one.
+func marked(t *testing.T, archive string) (s *cache.Snapshot, root, path string, off int) {
+	t.Helper()
+	var name, src string
+	for _, f := range vtest.Split(archive) {
+		for i := range f.Text {
+			if f.Text[i] == '|' && f.Text[i-1] != ' ' {
+				name, off = f.Name, i
+				f.Text = f.Text[:i] + f.Text[i+1:]
+				break
+			}
+		}
+		src += "-- " + f.Name + " --\n" + f.Text
+	}
+	root = vtest.Write(t, src)
+	cfg := vtest.Config()
+	if strings.Contains(src, "-- vlib/builtin/") {
+		cfg.VRoot = root
+	}
+	return cache.New(cfg), root, filepath.Join(root, filepath.FromSlash(name)), off
+}
+
 // TestRename renames what the cursor `|` marks. The outcome is the lines that change,
 // or the reason not to. Lines after `?` are places that the user is told to look at,
 // and those after `!` what else they are told.
@@ -379,24 +402,19 @@ fn main() {
 	println(Circle{1}.r + Square{2}.r)
 }
 `, "radius", "main.v:1: struct Circle { radius int }\nmain.v:5: \tprintln(Circle{1}.radius + Square{2}.r)"},
+		{"method of a C type with an alias", `
+-- main.v --
+struct C.Counter { value int }
+type Counter = C.Counter
+fn (c C.Counter) read|() int { return c.value }
+fn (c Counter) read() int { return c.value + 100 }
+fn f(a C.Counter, b Counter) int { return a.read() + b.read() }
+`, "get", "main.v:3: fn (c C.Counter) get() int { return c.value }\nmain.v:5: fn f(a C.Counter, b Counter) int { return a.get() + b.read() }"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			var name, src string
-			off := -1
-			for _, f := range vtest.Split(tt.src) {
-				for i := range f.Text {
-					if f.Text[i] == '|' && f.Text[i-1] != ' ' {
-						name, off = f.Name, i
-						f.Text = f.Text[:i] + f.Text[i+1:]
-						break
-					}
-				}
-				src += "-- " + f.Name + " --\n" + f.Text
-			}
-			root := vtest.Write(t, src)
-			path := filepath.Join(root, filepath.FromSlash(name))
-			r, err := ide.Rename(context.Background(), cache.New(vtest.Config()), []string{root}, path, off, tt.to)
+			s, root, path, off := marked(t, tt.src)
+			r, err := ide.Rename(context.Background(), s, []string{root}, path, off, tt.to)
 			if err != nil {
 				if !strings.Contains(err.Error(), tt.want) {
 					t.Errorf("got the error %v\nwant %s", err, tt.want)

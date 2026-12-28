@@ -385,9 +385,9 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 		}
 		return nil, nil
 	}
+	name := Plain(x.Sel.Name)
 	xt = c.expr(x.X, nil)
 	c.recv = xt
-	name := Plain(x.Sel.Name)
 	if name == "" {
 		return nil, nil
 	}
@@ -517,7 +517,7 @@ func (c *checker) memberElsewhere(t Type, name string) bool {
 		pkg, recv := c.w.Builtin, ""
 		switch u := u.(type) {
 		case *Named:
-			pkg, recv = c.at(u.Pkg), u.Name
+			pkg, recv = c.at(u.Pkg), u.receiver()
 		case *Basic:
 			recv = settle(u).(*Basic).Name
 		case *Array, *Fixed:

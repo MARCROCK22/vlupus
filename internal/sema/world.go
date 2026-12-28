@@ -205,6 +205,14 @@ func named(o *Object, args []Type) *Named {
 	return n.weigh()
 }
 
+// receiver is the name of the methods of n in receiverName.
+func (n *Named) receiver() string {
+	if n.Mod == "C" || n.Mod == "JS" {
+		return n.Mod + "." + n.Name
+	}
+	return n.Name
+}
+
 // looksGeneric reports whether an unresolved name can only be a type parameter.
 func looksGeneric(name string) bool { return len(name) == 1 && name[0] >= 'A' && name[0] <= 'Z' }
 

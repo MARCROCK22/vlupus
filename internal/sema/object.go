@@ -336,7 +336,7 @@ func (p *Package) declare(u *Unit, s syntax.Stmt) {
 }
 
 // receiverName is the key methods are stored under: the bare type name, or the
-// text of the type for receivers such as []string.
+// text of the type for receivers such as []string. Point and C.Point are two types.
 func receiverName(t syntax.Expr, src string) string {
 	for {
 		switch x := t.(type) {
@@ -353,11 +353,30 @@ func receiverName(t syntax.Expr, src string) string {
 			}
 			return x.Name
 		case *syntax.Selector:
-			return x.Sel.Name // C.FILE
+			if lang, ok := x.X.(*syntax.Ident); ok {
+				return lang.Name + "." + x.Sel.Name // C.FILE
+			}
+			return x.Sel.Name
 		default:
 			return strings.ReplaceAll(syntax.Span{P: int32(t.Pos()), E: int32(t.End())}.Text(src), " ", "")
 		}
 	}
+}
+
+// receiver is the name of the methods of o, a type, in receiverName.
+func (o *Object) receiver() string {
+	if o.Lang != "" {
+		return o.Lang + "." + o.Name
+	}
+	return o.Name
+}
+
+// typeOfReceiver finds the type that receiverName gave a name to.
+func (p *Package) typeOfReceiver(recv string) *Object {
+	if lang, name, ok := strings.Cut(recv, "."); ok && (lang == "C" || lang == "JS") {
+		return p.lookupC(name)
+	}
+	return p.Lookup(recv)
 }
 
 func (k Kind) isValue() bool { return k == ConstObj || k == GlobalObj }
@@ -408,8 +427,8 @@ func (p *Package) declares(recv, name string) bool {
 	if p.methods[methodKey{recv, name}] != nil {
 		return true
 	}
-	for _, o := range append([]*Object{p.names[recv]}, p.again...) {
-		if o == nil || o.Name != recv {
+	for _, o := range append([]*Object{p.typeOfReceiver(recv)}, p.again...) {
+		if o == nil || o.receiver() != recv {
 			continue
 		}
 		switch d := o.Node.(type) {

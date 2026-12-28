@@ -256,7 +256,7 @@ func (e *env) ownMethod(n *Named, name string) (Member, bool) {
 	if p == nil || n.local != nil {
 		return Member{}, false
 	}
-	o := p.method(n.Name, name)
+	o := p.method(n.receiver(), name)
 	if o == nil {
 		return Member{}, false
 	}
@@ -592,7 +592,7 @@ func (w *World) members(pkg *Package, unit *Unit, t Type, done map[*Object]bool)
 				return
 			}
 			done[o] = true
-			declared(e.at(t.Pkg), t.Name, t.Args)
+			declared(e.at(t.Pkg), t.receiver(), t.Args)
 			in := w.info(o)
 			args := typeArgs(o.TypeParams(), t.Args)
 			switch o.Kind {
