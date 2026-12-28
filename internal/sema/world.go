@@ -331,6 +331,9 @@ func (e *env) fnType(params []*syntax.Param, ret syntax.Expr) *Fn {
 func (e *env) typeName(id *syntax.Ident, args []Type) Type {
 	name := id.Name
 	if slices.Contains(e.tparams, name) {
+		if e.c != nil && e.c.info != nil {
+			e.c.useParam(id)
+		}
 		return &TypeParam{name}
 	}
 	if b := basicType(name); b != nil {
@@ -565,6 +568,22 @@ func (o *Object) TypeParams() []string {
 
 // receiverParams returns T for `fn (x Foo[T]) name()`.
 func receiverParams(d *syntax.FnDecl) []string {
+	ids := receiverIdents(d)
+	if ids == nil {
+		return nil
+	}
+	out := make([]string, len(ids))
+	for i, id := range ids {
+		if id != nil {
+			out[i] = id.Name
+		}
+	}
+	return out
+}
+
+// receiverIdents is receiverParams with the names as they are written, nil for what is
+// another type.
+func receiverIdents(d *syntax.FnDecl) []*syntax.Ident {
 	if d.Receiver == nil {
 		return nil
 	}
@@ -575,12 +594,10 @@ func receiverParams(d *syntax.FnDecl) []string {
 			t = x.X
 			continue
 		case *syntax.Index:
-			var out []string
-			for _, a := range x.Args {
+			out := make([]*syntax.Ident, len(x.Args))
+			for i, a := range x.Args {
 				if id, ok := a.(*syntax.Ident); ok && basicType(id.Name) == nil {
-					out = append(out, id.Name)
-				} else {
-					out = append(out, "")
+					out[i] = id
 				}
 			}
 			return out

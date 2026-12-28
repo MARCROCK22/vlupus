@@ -18,6 +18,7 @@ type report struct {
 	right   map[string]int // by what was checked
 	wrong   map[string][]string
 	excused map[string]int // by reason
+	left    map[string]int // what nobody can judge, by cause
 	known   []excuse
 }
 
@@ -28,7 +29,7 @@ type excuse struct {
 
 // newReport reads known/<track>.txt: a regular expression, a tab and the reason in each line.
 func newReport(track string) *report {
-	r := &report{right: map[string]int{}, wrong: map[string][]string{}, excused: map[string]int{}}
+	r := &report{right: map[string]int{}, wrong: map[string][]string{}, excused: map[string]int{}, left: map[string]int{}}
 	text, _ := known.ReadFile("known/" + track + ".txt")
 	for line := range strings.Lines(string(text)) {
 		if what, reason, ok := strings.Cut(strings.TrimSpace(line), "\t"); ok && !strings.HasPrefix(line, "#") {
@@ -43,6 +44,13 @@ func (r *report) ok(what string, n int) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.right[what] += n
+}
+
+// unjudged counts n answers that there is nothing to compare with.
+func (r *report) unjudged(why string, n int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.left[why] += n
 }
 
 // bad keeps a wrong answer. Those of a group should have the same cause; place is
@@ -68,6 +76,9 @@ func (r *report) print(path string) bool {
 	}
 	for _, k := range slices.Sorted(maps.Keys(r.excused)) {
 		fmt.Printf("  %9d known: %s\n", r.excused[k], k)
+	}
+	for _, k := range slices.Sorted(maps.Keys(r.left)) {
+		fmt.Printf("  %9d not judged: %s\n", r.left[k], k)
 	}
 	f, err := os.Create(path)
 	if err != nil {

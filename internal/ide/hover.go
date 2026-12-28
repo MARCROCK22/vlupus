@@ -93,6 +93,10 @@ func Definition(s *cache.Snapshot, path string, off int) []Location {
 			return []Location{l}
 		}
 	}
+	if o := u.Obj; o.Magic && o.Node != nil { // `it` or `err`: what brings it
+		at := int32(o.Node.Pos())
+		return []Location{{v.file, v.here(syntax.Span{P: at, E: at + 1})}}
+	}
 	if l, ok := locate(s, u.Obj); ok {
 		return []Location{l}
 	}

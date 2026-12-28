@@ -146,6 +146,8 @@ type checker struct {
 	receiving bool          // checking what a branch of a select waits for
 	matched   *matched
 	comparing []comparison // what has been asked to answer one question
+	// typeParams are those of tparams that are written here.
+	typeParams []*Object
 	// only, if it is not zero, is the place that matters. What cannot change the
 	// meaning of what is written there is left out.
 	only int32
@@ -346,7 +348,7 @@ func (c *checker) topLevel(stmts []syntax.Stmt) {
 }
 
 func (c *checker) typeDecl(d *syntax.TypeDecl, o *Object) {
-	c.withParams(d.Span, identNames(d.TypeParams), func() {
+	c.withParams(d.Span, identNames(d.TypeParams), d.TypeParams, d.Bounds, func() {
 		if !d.Named() {
 			for _, v := range d.Variants {
 				c.typ(v)
@@ -386,18 +388,43 @@ func (c *checker) guarded(n syntax.Node, f func()) {
 	f()
 }
 
-func (c *checker) withParams(span syntax.Span, names []string, f func()) {
+// withParams calls f with some type parameters in scope. ids are those that the list of
+// the declaration has, each of which has to be one of bounds.
+func (c *checker) withParams(span syntax.Span, names []string, ids []*syntax.Ident, bounds []syntax.Expr, f func()) {
 	if len(names) == 0 {
 		f()
 		return
 	}
-	old := c.tparams
+	old, objs := c.tparams, c.typeParams
 	c.tparams = slices.Concat(old, names)
 	if c.info != nil {
 		c.info.tpars = append(c.info.tpars, tparamRange{span, names})
 	}
+	for _, id := range ids {
+		c.def(id, c.typeParam(id), nil)
+	}
+	for _, x := range bounds {
+		c.typ(x)
+	}
 	f()
-	c.tparams = old
+	c.tparams, c.typeParams = old, objs
+}
+
+// typeParam declares the type parameter that id names.
+func (c *checker) typeParam(id *syntax.Ident) *Object {
+	o := &Object{Kind: TypeParamObj, Name: id.Name, Unit: c.unit, Span: id.Span, Node: id}
+	c.typeParams = append(slices.Clip(c.typeParams), o)
+	return o
+}
+
+// useParam records that id names a type parameter.
+func (c *checker) useParam(id *syntax.Ident) {
+	for _, o := range slices.Backward(c.typeParams) {
+		if o.Name == id.Name {
+			c.info.uses = append(c.info.uses, Use{Span: id.Span, Obj: o, Def: id.Span == o.Span})
+			return
+		}
+	}
 }
 
 // defTop records the declaration of a top-level name.
@@ -430,7 +457,7 @@ func (c *checker) structBody(d *syntax.StructDecl, o *Object) {
 	if o != nil {
 		fields = c.w.info(o).fields
 	}
-	c.withParams(d.Span, identNames(d.TypeParams), func() {
+	c.withParams(d.Span, identNames(d.TypeParams), d.TypeParams, d.Bounds, func() {
 		for _, x := range d.Implements {
 			c.typ(x)
 		}
@@ -474,7 +501,7 @@ func (c *checker) interfaceDecl(d *syntax.InterfaceDecl) {
 	if o != nil {
 		in = *c.w.info(o)
 	}
-	c.withParams(d.Span, identNames(d.TypeParams), func() {
+	c.withParams(d.Span, identNames(d.TypeParams), d.TypeParams, d.Bounds, func() {
 		for _, x := range d.Embeds {
 			c.typ(x)
 		}
@@ -553,8 +580,9 @@ func (c *checker) bind(id *syntax.Ident, k Kind, t Type, mut bool) *Object {
 	return o
 }
 
-func (c *checker) magic(name string, t Type) {
-	c.declare(&Object{Kind: VarObj, Name: name, Type: t, Magic: true, Mut: true, used: true,
+// magic declares a variable that nobody writes. at is what brings it, nil for nothing.
+func (c *checker) magic(name string, t Type, at syntax.Node) {
+	c.declare(&Object{Kind: VarObj, Name: name, Type: t, Magic: true, Mut: true, used: true, Node: at,
 		Span: syntax.Span{P: c.scope.Span.P, E: c.scope.Span.P}})
 }
 
@@ -691,7 +719,14 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 	}
 	near := c.near
 	defer func() { c.near = near }()
-	c.withParams(d.Span, names, func() {
+	objs := c.typeParams
+	for _, id := range receiverIdents(d) {
+		if id != nil {
+			c.typeParam(id)
+		}
+	}
+	defer func() { c.typeParams = objs }()
+	c.withParams(d.Span, names, d.TypeParams, d.Bounds, func() {
 		s := c.open(d)
 		defer c.close(s)
 		if d.Static != nil {
@@ -716,13 +751,13 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 				if ctx := c.pkg.Lookup("Context"); ctx != nil && ctx.Kind == StructObj {
 					t = named(ctx, nil)
 				}
-				c.magic("ctx", t)
+				c.magic("ctx", t, nil)
 			}
 		}
 		if len(d.Contracts) > 0 {
 			s := c.open(syntax.Span{P: d.Sig.E, E: int32(d.Contracts[len(d.Contracts)-1].End())})
-			c.magic("result", ret)
-			c.magic("old", nil)
+			c.magic("result", ret, nil)
+			c.magic("old", nil, nil)
 			for _, x := range d.Contracts {
 				c.value(x, nil)
 			}

@@ -736,9 +736,9 @@ func (p *parser) lang(name **Ident) string {
 	return lang
 }
 
-func (p *parser) typeParams() (out []*Ident) {
+func (p *parser) typeParams() (out []*Ident, bounds []Expr) {
 	if p.k() != LBrack || p.nl() {
-		return nil
+		return nil, nil
 	}
 	p.next()
 	for p.k() != RBrack && p.k() != EOF {
@@ -750,7 +750,7 @@ func (p *parser) typeParams() (out []*Ident) {
 			}
 			for p.k() != Comma && p.k() != RBrack && p.k() != EOF && !p.nl() {
 				before := p.i
-				p.typ()
+				bounds = append(bounds, p.typ())
 				p.got(Pipe)
 				if p.i == before {
 					break
@@ -761,7 +761,7 @@ func (p *parser) typeParams() (out []*Ident) {
 		default:
 			p.unexpected("type parameter")
 			if p.k() == LParen || p.k() == LBrace || p.nl() {
-				return out
+				return out, bounds
 			}
 			p.next()
 		}
@@ -770,7 +770,7 @@ func (p *parser) typeParams() (out []*Ident) {
 		}
 	}
 	p.want(RBrack)
-	return out
+	return out, bounds
 }
 
 // structDecl parses a struct or union. Only one written as a type may lack a
@@ -780,7 +780,7 @@ func (p *parser) structDecl(start int32, attrs []*Attr, pub, isType bool) *Struc
 	if !isType || p.k() != LBrace {
 		d.Name = p.name("struct name")
 		d.Lang = p.lang(&d.Name)
-		d.TypeParams = p.typeParams()
+		d.TypeParams, d.Bounds = p.typeParams()
 		if p.k() == Name && p.text(p.tok()) == "implements" {
 			p.next()
 			for {
@@ -932,7 +932,7 @@ func (p *parser) interfaceDecl(start int32, attrs []*Attr, pub bool) Stmt {
 	p.next()
 	d := &InterfaceDecl{Attrs: attrs, Pub: pub, Name: p.name("interface name")}
 	d.Lang = p.lang(&d.Name)
-	d.TypeParams = p.typeParams()
+	d.TypeParams, d.Bounds = p.typeParams()
 	d.LBrace = p.pos()
 	if p.want(LBrace) {
 		fields, methods := p.fields(true)
@@ -953,7 +953,7 @@ func (p *parser) typeDecl(start int32, attrs []*Attr, pub bool) Stmt {
 	p.next()
 	d := &TypeDecl{Attrs: attrs, Pub: pub, Name: p.name("type name")}
 	d.Lang = p.lang(&d.Name)
-	d.TypeParams = p.typeParams()
+	d.TypeParams, d.Bounds = p.typeParams()
 	if p.want(Assign) {
 		p.got(Pipe)
 		for {
@@ -1012,7 +1012,7 @@ func (p *parser) fnDecl(start int32, attrs []*Attr, pub bool) *FnDecl {
 		}
 	}
 	if p.k() == LBrack && p.attached() {
-		d.TypeParams = p.typeParams()
+		d.TypeParams, d.Bounds = p.typeParams()
 	}
 	p.signature(d)
 	d.Sig = p.span(sig)
@@ -1066,7 +1066,7 @@ func (p *parser) contracts() (out []Expr) {
 
 func (p *parser) signature(d *FnDecl) {
 	if p.k() == LBrack {
-		d.TypeParams = p.typeParams()
+		d.TypeParams, d.Bounds = p.typeParams()
 	}
 	if p.k() != LParen {
 		p.unexpected("`(`")

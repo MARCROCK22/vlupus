@@ -243,6 +243,9 @@ func (c *checker) ident(x *syntax.Ident) Type {
 		return t
 	}
 	if slices.Contains(c.tparams, name) {
+		if c.info != nil {
+			c.useParam(x)
+		}
 		return &typeValue{&TypeParam{name}}
 	}
 	if o := c.nearby(name); o != nil {
@@ -789,7 +792,7 @@ func (c *checker) orExpr(x *syntax.OrExpr, used bool) Type {
 	s := c.open(x.Body)
 	defer c.close(s)
 	if hasError(x.X, t) {
-		c.magic("err", c.ierror())
+		c.magic("err", c.ierror(), x.Body)
 	}
 	if !used {
 		c.block(x.Body)
@@ -874,8 +877,8 @@ func (c *checker) fieldValues(x *syntax.StructLit, t Type) {
 					ft = Int
 				case "init":
 					s := c.open(f)
-					c.magic("index", Int)
-					c.magic("it", Int)
+					c.magic("index", Int, f.Name)
+					c.magic("it", Int, f.Name)
 					got := c.value(f.X, elemOf(u))
 					c.close(s)
 					c.assign(f.X, elemOf(u), got, "initial value")
@@ -1092,7 +1095,7 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 		captures[i] = &inner
 	}
 	var f *Fn
-	c.withParams(x.Span, identNames(x.TypeParams), func() {
+	c.withParams(x.Span, identNames(x.TypeParams), x.TypeParams, nil, func() {
 		s := c.open(x)
 		s.fn = true
 		for _, o := range captures {
