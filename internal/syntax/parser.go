@@ -995,6 +995,11 @@ func (p *parser) structDecl(start int32, attrs []*Attr, pub, isType bool) *Struc
 	if p.k() == LBrace {
 		p.next()
 		d.Fields, _ = p.fields(false, isType)
+		for _, f := range d.Fields {
+			if f.Name == nil && d.Lang == "C" {
+				p.errorAt(f.P, f.E, "a struct of C has no embedded types")
+			}
+		}
 	} else if d.Lang == "" {
 		p.unexpected("`{`")
 	}
@@ -1178,6 +1183,8 @@ func (p *parser) namesField() bool {
 	return !n.NL
 }
 
+const noAttributes = "an embedded type has no attributes before it"
+
 // checkEmbed looks at where the type f is embedded, after some fields.
 func (p *parser) checkEmbed(f *Field, before []*Field, late bool) {
 	at := Span{int32(f.Type.Pos()), int32(f.Type.End())}
@@ -1188,8 +1195,10 @@ func (p *parser) checkEmbed(f *Field, before []*Field, late bool) {
 		return s
 	}
 	switch {
-	case len(f.Attrs) > 0 || p.k() == LBrack && !p.nl():
-		p.errorAt(at.P, at.E, "an embedded type has no attributes")
+	case len(f.Attrs) > 0:
+		p.errorAt(f.Attrs[0].P, f.Attrs[0].E, noAttributes)
+	case p.k() == LBrack && !p.nl():
+		p.errorAt(p.pos(), p.tok().End, noAttributes)
 	case late:
 		p.errorAt(at.P, at.E, "embedded types go at the beginning of a struct")
 	default:

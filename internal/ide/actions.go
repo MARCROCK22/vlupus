@@ -891,9 +891,11 @@ func (x *fixer) mutableField(v *view, o *sema.Object) *step {
 	src := o.Unit.File.Src
 	brace := d.End() - 1
 	line := strings.LastIndexByte(src[:brace], '\n') + 1
-	if nth < 0 || src[brace] != '}' || strings.TrimSpace(src[line:brace]) != "" ||
-		strings.HasPrefix(src[d.Fields[nth].Pos():], "pub ") { // the section does not count for it
+	if nth < 0 || src[brace] != '}' || strings.TrimSpace(src[line:brace]) != "" {
 		return nil
+	}
+	if at := d.Fields[nth].Pos(); strings.TrimSpace(src[strings.LastIndexByte(src[:at], '\n')+1:at]) != "" {
+		return nil // it says itself who can change it, as in `pub n int`
 	}
 	margin := src[line:brace]
 

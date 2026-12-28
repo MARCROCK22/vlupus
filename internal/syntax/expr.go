@@ -306,7 +306,7 @@ func (p *parser) structLit(typ Expr) Expr {
 		p.list(RBrace, func() {
 			p.attrs()
 			if p.k() == Ellipsis && len(s.Fields) > 0 {
-				p.unexpected("the name of a field: `...` goes before them")
+				p.errorAt(p.pos(), p.tok().End, "`...` goes before the fields")
 			}
 			s.Fields = append(s.Fields, p.arg())
 			p.got(Comma)

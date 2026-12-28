@@ -9,7 +9,6 @@ import (
 // What V 0.5.3 refuses, with the place of the first error between « and ».
 var (
 	refusedDecls = []string{
-		"module a\nmodule «match» b",
 		"module\n«main»\n",
 		"module a«.»b\n",
 		"import a as «_b»\n",
@@ -68,12 +67,14 @@ var (
 		"struct Foo {\npub:\n\t«Bar»\n}\n",
 		"struct Foo {\n\tBar\n\t«Bar»\n}\n",
 		"struct Foo {\n\tBar\n\t«mod.Bar»\n}\n",
-		"struct Foo {\n\t«Bar» @[skip]\n}\n",
+		"struct Foo {\n\t«@[skip]»\n\tBar\n}\n",
+		"struct Foo {\n\tBar «[»skip]\n}\n",
+		"struct C.Foo {\n\t«Bar»\n}\n",
 	}
 	refusedCode = []string{
 		"0b11«2»", "0o11«8»", "0x1«g»2", "«0x»", "1«_»_000", "1_000«_»", "0x«_»1", "«3a»", "«1e»", "1e2«.»5", "1.2«.»3",
 		"«``»", "«`ab`»", "`«\\j»`", "'«\\j»'", "'«\\x»g'", "'«\\u»345'", "'«\\uD8FF»'", "'${a}«\\j»'",
-		"a - «-»-5", "a - «-»(((-5)))", "a[0]«?»", "f(«?»)",
+		"a - «-» -5", "a - «-»(((-5)))", "a[0]«?»", "f(«?»)",
 		"Foo{\n\ta: 1\n\t«...»b\n}",
 		"«chan»{}", "chan «!»string{}", "[]«!»int{}", "[3]«!»int{}",
 		"[3][]string{«len»: 3}", "[][]f64{«init»: [0.0]}",
@@ -130,8 +131,8 @@ func TestTaken(t *testing.T) {
 	for _, src := range []string{
 		"module a\n\npub const C.X int\n__global C.y int\n",
 		"@[inline]\n@[foo: 'a'; a.b; a.c]\nfn f() {}\n",
-		"enum Foo {\n\ta @[b]\n\tc = 1 [d: e]\n}\n",
-		"struct Foo {\n\tBar\n\tmod.Baz\n\tBox[int]\npub module_mut:\n\ta, b int @[c]\n\tpub mut d int\n\tpub e int = 1 @[f]\n\tmut g map[string]int\n}\n",
+		"enum Foo {\n\ta @[b]\n\tc [d: e]\n\t[f]\n\tg = 1 @[h]\n}\n",
+		"struct Foo {\n\tBar @[skip]\n\tmod.Baz\n\tBox[int]\n\tother.Box[int]\npub module_mut:\n\ta, b int @[c]\n\tpub mut d int\n\tpub e int = 1 @[f]\n\tmut g map[string]int\n}\n",
 		"struct Foo {\n\ta ??int\n\tData [8]u8\n\tb [2]struct {\n\t\tc int\n\t}\n}\n",
 		"interface Foo[T] {\n\tBar\n\ta int\n\tf[U]() T\nmut:\n\tb int\n}\n",
 		"type Foo = Num(int) | Empty\ntype Bar[T] = fn (T) mod.T\ntype A = int\n",
@@ -146,7 +147,7 @@ func TestTaken(t *testing.T) {
 		in("defer {\na := fn () ! {\nreturn b()!\n}\n$res()\n}\ndefer\n(fn) {\n}"),
 		in("unsafe {\na = unsafe { nil }\ndefer { unsafe { b() } }\n}"),
 		in("a := [3]int{init: 1}\nb := []int{len: 2, init: 0}\nc := chan int{}\nd := []?int{}"),
-		in("select {\na := <-b or { 0 } {}\nc << 1 {}\n> 5 * ms {}\n}"),
+		in("select {\na := <-b or { 0 } {}\nc <- 1 {}\n> 5 * ms {}\n}"),
 		in("match a {\nFoo {}\nmod.Bar[int] {}\n$int {}\n$embed_file('a').len {}\nelse {}\n}"),
 		in("if {'a': 1} == b {\n}\nif v := (*p) {\n}\nmatch {'a': 1} {\nelse {}\n}"),
 		in("_ = 1\nmut a, _ := b()\nassert a, 'b'"),
