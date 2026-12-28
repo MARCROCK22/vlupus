@@ -277,10 +277,12 @@ func (m *clone) before(t *trial, d sema.Diag) bool {
 	return slices.ContainsFunc(ide.Diagnostics(t.s, m.path), func(x sema.Diag) bool { return x.Span.Pos() == at && x.Msg == msg })
 }
 
-// halted reports whether V does not get to a line because of an `it`: what it is of depends
-// on what the mutant has changed.
+// halted reports whether V does not get to a line because of an `it` or an `err`: whether they
+// are there depends on what the mutant has changed.
 func (m *clone) halted(n int) (is bool) {
-	m.errors(func(line int, x *said) { is = is || line < n && x.Message == "undefined variable: `it`" })
+	m.errors(func(line int, x *said) {
+		is = is || line < n && (x.Message == "undefined variable: `it`" || x.Message == "undefined variable: `err`")
+	})
 	return is
 }
 
@@ -325,7 +327,7 @@ func (m *clone) compare(t *trial, turn int) []mutant {
 				agreed["which it says of the function as it is too"]++
 				continue
 			} else if m.halted(n) {
-				t.skip("reports about the rest of a function, where V stops at an `it` that has no list now", 1)
+				t.skip("reports about the rest of a function, where V stops at an `it` or an `err` that is not there now", 1)
 				continue
 			} else if m.refused(t) {
 				t.skip("reports about functions that V refuses as they are, and may not look at the rest of", 1)
