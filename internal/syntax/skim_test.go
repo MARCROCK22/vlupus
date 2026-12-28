@@ -138,6 +138,8 @@ func TestBodyEnd(t *testing.T) {
 		{"\tb := fn ['d, int]('}')\n}", false},
 		{"\tb(&'d int, '}')\n}", false},
 		{"\tb(c]\n}", false},
+		{"\t$if b {\n\t\tc.$(d)\n\t}\n}", true},
+		{"\t${\n\t}\n}", false},
 	} {
 		end, sure := bodyEnd("{"+tt.body, 1)
 		if sure != tt.sure || sure && end != len(tt.body) {

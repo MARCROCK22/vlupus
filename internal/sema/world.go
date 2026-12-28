@@ -269,6 +269,8 @@ func (e *env) typ(x syntax.Expr) Type {
 		n := int64(-1)
 		if v, ok := e.evalInt(x.Len, 0); ok {
 			n = v
+		} else if id, ok := x.Len.(*syntax.Ident); ok && basicType(Plain(id.Name)) != nil {
+			return nil // a map without its name, which V does not say anything of
 		}
 		return &Fixed{t, n}
 	case *syntax.MapType:

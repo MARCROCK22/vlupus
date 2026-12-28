@@ -464,7 +464,7 @@ func (in *Info) Problems(again []*Info, f func(*Unit, Diag)) {
 			if len(again[i].Unit.File.Errors()) > 0 {
 				continue
 			}
-		} else if in.Unit.File.Damaged(o.Node) {
+		} else if bad, _ := in.Unit.File.Damaged(o.Node); bad {
 			continue
 		}
 		where := ""

@@ -301,7 +301,7 @@ func (c *checker) ident(x *syntax.Ident) Type {
 		c.useAs(x, o, nil)
 		return c.w.typeOf(o, c.busy)
 	}
-	if c.mute > 0 || c.silent() && c.assigned != x || c.w.elsewhere(c.pkg, name) || c.w.elsewhere(c.w.Builtin, name) {
+	if c.mute > 0 || c.doubt || c.silent() && c.assigned != x || c.w.elsewhere(c.pkg, name) || c.w.elsewhere(c.w.Builtin, name) {
 		return nil
 	}
 	if c.assigned == x {
@@ -313,6 +313,10 @@ func (c *checker) ident(x *syntax.Ident) Type {
 		if _, found := c.member(c.fn.recv, name); found == present {
 			return nil // V lets a generic method leave out the receiver
 		}
+	}
+	if o := c.lookupC(name); o != nil && o.Kind == FnObj && x == c.callee {
+		c.useAs(x, o, nil) // V does not need the `C.`
+		return nil
 	}
 	if name == "err" {
 		c.errorf(x, "undefined", "undefined name `err`: an option says nothing about why it is empty, only a result `!T` does")
@@ -914,6 +918,9 @@ func (c *checker) fieldValues(x *syntax.StructLit, t Type) {
 			c.value(f.X, u)
 		}
 		return
+	case *Chan: // V does not look at what it is given
+		c.mute++
+		defer func() { c.mute-- }()
 	case *Named:
 		o := c.w.decl(c.pkg, u)
 		if o != nil && (o.Kind == StructObj) {
@@ -929,48 +936,44 @@ func (c *checker) fieldValues(x *syntax.StructLit, t Type) {
 func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object) {
 	args := typeArgs(o.TypeParams(), n.Args)
 	in := c.w.info(o)
-	named, spread := false, false
+	named, spread, placed := false, false, 0
 	given := map[string]bool{}
-	defer func() {
-		if spread || !named && len(x.Fields) > 0 {
-			return
-		}
-		for _, f := range in.fields {
-			if !given[f.Name] && f.HasAttr("required") {
-				c.errorf(x.Type, "required", "field `"+f.Name+"` of `"+c.fmt(n)+"` must be given")
-			}
-		}
-	}()
 	for i, f := range x.Fields {
-		if f.Spread {
+		switch {
+		case f.Spread:
 			c.value(f.X, n)
-			named, spread = true, true
-			continue
-		}
-		if f.Name != nil {
+			spread = true
+		case f.Name != nil:
 			if name := Plain(f.Name.Name); given[name] {
 				c.errorf(f.Name, "duplicate", "field `"+name+"` is given twice")
 			} else {
 				given[name] = true
 			}
-		}
-		if f.Name == nil {
-			var ft Type
-			if i < len(in.fields) && len(in.embeds) == 0 {
-				ft = subst(in.fields[i].Type, args)
-			}
+			named = true
+			c.fieldValue(f, n)
+		case i < len(in.fields) && len(in.embeds) == 0:
+			ft := subst(in.fields[i].Type, args)
 			got := c.value(f.X, ft)
-			if !named && len(in.embeds) == 0 && o.Lang == "" {
-				if i < len(in.fields) {
-					c.assign(f.X, ft, got, "field `"+in.fields[i].Name+"`")
-				} else {
-					c.errorf(f, "count", "`"+c.fmt(n)+"` has "+count(len(in.fields), "field")+", got "+count(len(x.Fields), "value"))
-				}
+			if !named && o.Lang == "" {
+				c.assign(f.X, ft, got, "field `"+in.fields[i].Name+"`")
 			}
-			continue
+			placed++
+		default:
+			c.value(f.X, nil)
+			placed++
 		}
-		named = true
-		c.fieldValue(f, n)
+	}
+	if spread || placed > 0 && len(in.embeds) > 0 {
+		return
+	}
+	if placed > 0 && !named && placed != len(in.fields) && o.Lang == "" {
+		c.errorf(x.Fields[min(placed-1, len(in.fields))], "count", "`"+c.fmt(n)+"` has "+count(len(in.fields), "field")+", got "+count(placed, "value"))
+	}
+	for i, f := range in.fields {
+		// The value in the place of a field also gives it, whatever the names of others.
+		if !given[f.Name] && f.HasAttr("required") && (i >= len(x.Fields) || x.Fields[i].Name != nil) {
+			c.errorf(x.Type, "required", "field `"+f.Name+"` of `"+c.fmt(n)+"` must be given")
+		}
 	}
 }
 
@@ -1012,9 +1015,13 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 			}
 		}
 	}
-	wanted := elem
+	wanted, slice := elem, false
 	for i, e := range x.Elems {
 		t := c.value(e, elem)
+		if _, ok := e.(*syntax.Range); ok { // V says nothing of `[a..b]`, nor what it is
+			slice = true
+			continue
+		}
 		if s, ok := e.(*syntax.Unary); ok && s.Op == syntax.Ellipsis { // ...other
 			if e := elemOf(deref(c.under(t))); wanted == nil && i == 0 {
 				elem = e
@@ -1045,6 +1052,9 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 	}
 	if wanted != nil {
 		return u
+	}
+	if slice {
+		return nil
 	}
 	return &Array{settle(elem)}
 }
@@ -1172,6 +1182,9 @@ func (c *checker) lambda(x *syntax.Lambda, want Type) Type {
 		f.Ret = Void
 	}
 	f.Ret = settle(f.Ret)
+	if w == nil { // `| a b` begins like one, and V does not say that it is not
+		return nil
+	}
 	return f
 }
 

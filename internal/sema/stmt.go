@@ -223,6 +223,30 @@ func (c *checker) push(x *syntax.Binary, lt Type, arr *Array) {
 	}
 }
 
+// single reports whether x, which is a t, can only be for one variable. If there are several,
+// V also takes the statements before the last one of a block for values.
+func single(x syntax.Expr, t Type) bool {
+	if _, wrapped := unwrap(t); wrapped || !known(t) || t == Void {
+		return false
+	}
+	var blocks []*syntax.Block
+	switch x := x.(type) {
+	case *syntax.If:
+		for _, b := range x.Branches {
+			blocks = append(blocks, b.Body)
+		}
+	case *syntax.Match:
+		for _, b := range x.Branches {
+			blocks = append(blocks, b.Body)
+		}
+	case *syntax.Lock:
+		blocks = append(blocks, x.Body)
+	case *syntax.Unsafe:
+		blocks = append(blocks, x.Body)
+	}
+	return !slices.ContainsFunc(blocks, func(b *syntax.Block) bool { return len(b.Stmts) > 1 })
+}
+
 func (c *checker) define(s *syntax.DefineStmt) {
 	types := make([]Type, len(s.Vars))
 	switch {
@@ -245,10 +269,8 @@ func (c *checker) define(s *syntax.DefineStmt) {
 			} else {
 				c.errorf(s, "count", "assignment mismatch: "+count(len(s.Vars), "variable")+" but `"+c.fmt(t)+"` has "+count(len(tup.Elems), "value"))
 			}
-		} else if t != nil && known(t) && t != Void {
-			if _, wrapped := unwrap(t); !wrapped {
-				c.errorf(s, "count", "assignment mismatch: "+count(len(s.Vars), "variable")+" but 1 value")
-			}
+		} else if single(s.Rhs[0], t) {
+			c.errorf(s, "count", "assignment mismatch: "+count(len(s.Vars), "variable")+" but 1 value")
 		}
 	default:
 		for _, r := range s.Rhs {
@@ -409,6 +431,8 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 			for i, et := range tup.Elems {
 				c.assign(s.Lhs[i], lts[i], et, "assignment")
 			}
+		} else if single(s.Rhs[0], t) {
+			c.errorf(s, "count", "assignment mismatch: "+count(len(s.Lhs), "variable")+" but 1 value")
 		}
 		return
 	}
@@ -439,13 +463,19 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 			c.mustHandle(r, rt)
 		}
 	}
-	if len(s.Rhs) != len(s.Lhs) {
+	if len(s.Rhs) > 1 && len(s.Lhs) == 1 { // V says nothing if there are several of both
 		c.errorf(s, "count", "assignment mismatch: "+count(len(s.Lhs), "variable")+" but "+count(len(s.Rhs), "value"))
 	}
 }
 
 // lhs types the target of an assignment. A smart cast does not apply to it.
 func (c *checker) lhs(x syntax.Expr) Type {
+	if p, ok := x.(*syntax.Unary); ok && p.Op == syntax.Star { // V does not ask for a pointer here
+		if t, ok := c.under(c.lhs(p.X)).(*Pointer); ok {
+			return c.record(x, t.Elem)
+		}
+		return nil
+	}
 	if c.casts == 0 {
 		return c.value(x, nil)
 	}
@@ -780,7 +810,7 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 	for i, b := range x.Branches {
 		live := project.Yes
 		if x.Comptime {
-			live = branchTruth(x, i, c.w.Target)
+			live = BranchTruth(x, i, c.w.Target)
 			if b.Cond != nil {
 				c.comptimeCond(b.Cond)
 			}
@@ -994,6 +1024,10 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 				seen[v.Name] = true
 				continue
 			}
+			if id, ok := cond.(*syntax.Ident); ok && c.bareValue(id, subject) {
+				seen[Plain(id.Name)] = true
+				continue
+			}
 			ct := c.expr(cond, st)
 			switch v := ct.(type) {
 			case *typeValue:
@@ -1101,6 +1135,28 @@ func (c *checker) pattern(x syntax.Expr) *Object {
 		}
 	}
 	return m.Obj
+}
+
+// bareValue reports whether a branch has the name of an enum value without its dot, which
+// V takes.
+func (c *checker) bareValue(id *syntax.Ident, subject Type) bool {
+	n, ok := subject.(*Named)
+	if !ok {
+		return false
+	}
+	name := Plain(id.Name)
+	if o := c.w.decl(c.pkg, n); o == nil || o.Kind != EnumObj || c.lookupQuiet(name) != nil {
+		return false
+	}
+	if o, _ := c.local(name); o != nil {
+		return false
+	}
+	m, f := c.static(n, name)
+	if f != present || m.Obj == nil {
+		return false
+	}
+	c.useAs(id, m.Obj, n)
+	return true
 }
 
 func isEnumVal(x syntax.Expr) bool { _, ok := x.(*syntax.EnumVal); return ok }

@@ -131,6 +131,10 @@ type checker struct {
 	scope *Scope
 	fn    *fnInfo
 	mute  int // above zero, problems are not reported
+	// loose is where V goes on although something is missing or left over, and doubt tells
+	// that one of them touches what is being checked, so that nothing about it is certain.
+	loose []syntax.Span
+	doubt bool
 	casts int // how many smart casts are in force
 	// typeArgs is the index whose left side is being typed: x.name[T] may be a
 	// generic method.
@@ -166,7 +170,7 @@ func (e *env) quiet() *checker {
 
 // silent reports whether problems are not reported: they have been silenced, or only
 // what can be written at a place is wanted.
-func (c *checker) silent() bool { return c.mute > 0 || c.only > 0 || c.info == nil }
+func (c *checker) silent() bool { return c.mute > 0 || c.doubt || c.only > 0 || c.info == nil }
 
 func (c *checker) report(n syntax.Node, sev Severity, code, msg string) {
 	if c.silent() {
@@ -229,7 +233,7 @@ func builtHere(f *syntax.File, t project.Target) bool {
 		g := syntax.Parse("$if " + strings.TrimSpace(cond) + " {\n}\n")
 		if len(g.Decls) == 1 {
 			if d, ok := g.Decls[0].(*syntax.ComptimeIfDecl); ok && len(g.Errors()) == 0 {
-				return branchTruth(d.If, 0, t) != project.No
+				return BranchTruth(d.If, 0, t) != project.No
 			}
 		}
 		break
@@ -283,7 +287,7 @@ func (c *checker) topLevel(stmts []syntax.Stmt) {
 			c.importDecl(d)
 		case *syntax.ComptimeIfDecl:
 			for i, b := range d.If.Branches {
-				live := branchTruth(d.If, i, c.w.Target) == project.Yes
+				live := BranchTruth(d.If, i, c.w.Target) == project.Yes
 				if !live {
 					c.mute++
 				}
@@ -384,11 +388,26 @@ func (c *checker) localType(k Kind, id *syntax.Ident, n syntax.Stmt) *Object {
 
 // guarded runs f without reporting when n contains a syntax error.
 func (c *checker) guarded(n syntax.Node, f func()) {
-	if c.unit.File.Damaged(n) {
+	bad, loose := c.unit.File.Damaged(n)
+	if bad {
 		c.mute++
 		defer func() { c.mute-- }()
 	}
+	if len(loose) > 0 {
+		c.loose = loose
+		c.doubt = true
+		if d, ok := n.(*syntax.FnDecl); ok && d.Body != nil {
+			c.doubt = c.doubtful(n.Pos(), d.Body.Pos())
+		}
+		defer func() { c.loose, c.doubt = nil, false }()
+	}
 	f()
+}
+
+// doubtful reports whether V goes on between two places although something is missing or left
+// over there.
+func (c *checker) doubtful(from, to int) bool {
+	return slices.ContainsFunc(c.loose, func(s syntax.Span) bool { return s.Pos() <= to && from <= s.End() })
 }
 
 func (c *checker) withParams(span syntax.Span, names []string, f func()) {
@@ -803,6 +822,15 @@ func (c *checker) missingReturn(at syntax.Node, b *syntax.Block, ret Type, exemp
 	if e, ok := unwrap(ret); ok && isVoid(e) {
 		return
 	}
+	if len(c.loose) > 0 {
+		last := b.Pos()
+		if n := len(b.Stmts); n > 0 {
+			last = b.Stmts[n-1].Pos()
+		}
+		if c.doubtful(at.Pos(), b.Pos()) || c.doubtful(last, b.End()) {
+			return
+		}
+	}
 	if !c.terminates(b.Stmts) && !slices.ContainsFunc(b.Stmts, c.returnsOnError) {
 		c.errorf(at, "missing-return", "missing return at the end of `"+c.fn.name+"`")
 	}
@@ -910,10 +938,12 @@ func (c *checker) block(b *syntax.Block) {
 }
 
 func (c *checker) stmts(list []syntax.Stmt) {
+	defer func(old bool) { c.doubt = old }(c.doubt)
 	for _, s := range list {
 		if c.only > 0 && int(c.only) < s.Pos() {
 			return
 		}
+		c.doubt = len(c.loose) > 0 && c.doubtful(s.Pos(), s.End())
 		c.stmt(s)
 	}
 }
@@ -923,8 +953,10 @@ func (c *checker) stmts(list []syntax.Stmt) {
 func (c *checker) blockValue(b *syntax.Block, want Type) (t Type, ends bool) {
 	s := c.open(b)
 	defer c.close(s)
+	defer func(old bool) { c.doubt = old }(c.doubt)
 	t = Void
 	for i, st := range b.Stmts {
+		c.doubt = len(c.loose) > 0 && c.doubtful(st.Pos(), st.End())
 		if i < len(b.Stmts)-1 {
 			c.stmt(st)
 			continue
@@ -1022,13 +1054,13 @@ func (c *checker) terminatesExpr(x syntax.Expr) bool {
 			// Judge only the branches that can be compiled. Without an $else, an
 			// earlier $if may cover the other cases.
 			for i, b := range x.Branches {
-				if branchTruth(x, i, c.w.Target) == project.No {
+				if BranchTruth(x, i, c.w.Target) == project.No {
 					continue
 				}
 				if !c.terminates(b.Body.Stmts) {
 					return false
 				}
-				if branchTruth(x, i, c.w.Target) == project.Yes {
+				if BranchTruth(x, i, c.w.Target) == project.Yes {
 					return true
 				}
 			}

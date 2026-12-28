@@ -938,3 +938,26 @@ fn main() {
 		else {}
 	}
 }
+-- few_values.v --
+struct Size {
+	width  int
+	height int @[required]
+}
+
+fn main() {
+	mut a, mut b := 1, 2
+	a, b = 3 // ERROR assignment mismatch: 2 variables but 1 value
+	println(Size{1}) // ERROR `Size` has 2 fields, got 1 value // ERROR field `height` of `Size` must be given
+	println(Size{1, width: 2}) // ERROR field `height` of `Size` must be given
+	println(Size{1, 2, 3}) // ERROR `Size` has 2 fields, got 3 values
+	println(a + b)
+}
+-- one_mark_less.v --
+fn sum(a int, b int) int {
+	return a + b
+}
+
+fn main() {
+	println(sum(1 2))
+	println(summ(1, 2)) // ERROR undefined name `summ`
+}

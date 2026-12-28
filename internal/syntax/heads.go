@@ -286,7 +286,7 @@ func (s *skipping) opens(k Kind, nl bool) bool {
 var dull = func() (t [256]bool) {
 	for c := range t {
 		switch c {
-		case '\n', '(', ')', '{', '}', '[', ']', '/', '#', '`', '\'', '"':
+		case '\n', '(', ')', '{', '}', '[', ']', '/', '#', '$', '`', '\'', '"':
 		default:
 			t[c] = true
 		}
@@ -350,6 +350,11 @@ func bodyEnd(s string, i int) (int, bool) {
 				i++
 			} else {
 				i = lineEnd(s, i)
+			}
+		case '$':
+			i++
+			if s[i-2] != '.' && (i == len(s) || !isLetter(s[i])) { // the parser skips the rest of the line
+				return 0, false
 			}
 		case '`':
 			end, ok := runeEnd(s, i)

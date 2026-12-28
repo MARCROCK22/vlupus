@@ -197,12 +197,37 @@ func TestTaken(t *testing.T) {
 		in("$if if a {\n}\n$if {\n}\nb := $ $if c { d } $else { e }\nf := $('g')\n$compile_error 'h'"),
 		in("for a b {\n}\nfor a.b\nc()"),
 		"struct Aa {\n\ta int\npub\n\tb int\nmut pub:\n\tc int\n__global __global:\n\td [2]Bb &\n\te ? ?int\n\t'f' @[required]\n}\n",
-		"fn f( (a int, b [] ]string) mut {}\ntype Dd = fn ( (a int)\nfn g(a struct { b int } }) (int,, int) {}\n",
+		"fn f( (a int) {}\nfn h(b [] ]string) mut {}\ntype Dd = fn ( (a int)\nfn g(a struct { b int } }) (int,, int) {}\n",
 		"enum Cc as as u8 {\n\ta\n}\nconst a {\n\t'b': 1\n}\n",
 		"@[a: 'b'\n@[c: 'd' Ee(1,, 2) f]\nfn f() {}\n@[if g ?h ;]\nfn i(a Bb[int,, int]) {}\n",
 		in("for a, b c {\n}\nmatch .d {\n.e {}\nelse {}\n}\nf := [[1]! !, [2]!]"),
+		in("a := !\nb := c(|d\n)\ne :=\n#f\ng(h] i = j : k)\nl(m(n + )))\no := [p + ]]"),
+		in("a := . 'b'\nc := . .d\ne.f(typeof typeof(g))\nh := sizeof\ni := shared shared Jj{}"),
+		in("a := {b == c d}\ne := map[string]int{, }\nf := $embed_file('g' 'h')\n'${i j} k'"),
+		in("a := b.\nc: d"),
+		in("match a b {\nif c {\n} else {\n}\nelse {\n}\n}\nselect {\nd := <-e\nelse\n}"),
+		in("$match a {\nb c d {\n}\n{\n}\n$ {\n}\n]?int, int {\n}\n}"),
+		in("a, 1 := b()"),
+		"struct Aa {\npub pub:\n\ta int\n\tfor\n\tb u8\n\tu8 lock\n}\ntype Bb = fn fn (int) int\n",
+		"fn f(a shared Bb) {}\n__global (\n\t( a int\n\t= b = 1\n)\nconst c = 'd'\n[, 'e']\n",
 	} {
 		parseOK(t, src)
+	}
+}
+
+func TestForgiven(t *testing.T) {
+	src := in("a(1 2)\nb()\nc := {'d' 3}")
+	f := parseOK(t, src)
+	body := f.Decls[len(f.Decls)-1].(*FnDecl).Body
+	for i, want := range []string{"1 2", "", "'d' 3"} {
+		bad, forgiven := f.Damaged(body.Stmts[i])
+		got := ""
+		for _, s := range forgiven {
+			got += s.Text(src)
+		}
+		if bad || got != want {
+			t.Errorf("in %q V goes on in %q, not in %q", body.Stmts[i].(interface{ Text(string) string }).Text(src), got, want)
+		}
 	}
 }
 

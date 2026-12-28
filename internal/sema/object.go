@@ -219,7 +219,7 @@ func NewPackage(key, dir, name string, units []*Unit, base *Package, target proj
 					p.unsure = true
 					continue
 				}
-				switch branchTruth(g.x, g.branch, target) {
+				switch BranchTruth(g.x, g.branch, target) {
 				case project.No:
 					live = live && target == (project.Target{})
 				case project.Maybe:
@@ -513,8 +513,8 @@ func ModuleOf(dir string, units []*Unit) string {
 	return best
 }
 
-// branchTruth tells whether a branch of a compile-time if is compiled.
-func branchTruth(x *syntax.If, i int, t project.Target) project.Truth {
+// BranchTruth tells whether a branch of a compile-time if is compiled.
+func BranchTruth(x *syntax.If, i int, t project.Target) project.Truth {
 	result := project.Yes
 	for j := 0; j <= i; j++ {
 		v := project.Yes

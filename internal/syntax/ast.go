@@ -509,21 +509,40 @@ func (f *File) Comments() []Comment { return f.rest().comments }
 // Errors returns what is wrong with the syntax of the file, by position.
 func (f *File) Errors() []Error {
 	f.Fill()
-	return f.rest().errors
+	all := f.rest().errors
+	forgiven := func(e Error) bool { return e.Msg == "" }
+	if !slices.ContainsFunc(all, forgiven) {
+		return all
+	}
+	return slices.DeleteFunc(slices.Clone(all), forgiven)
 }
 
-// Damaged reports whether n contains a syntax error, or touches one.
-func (f *File) Damaged(n Node) bool {
+// Damaged reports whether n contains a syntax error, or touches one. If there is none,
+// forgiven has where V goes on although something is missing or left over: it does not
+// say anything, but what it takes the code there for is not always what it looks like.
+func (f *File) Damaged(n Node) (yes bool, forgiven []Span) {
 	sp := Span{int32(n.Pos()), int32(n.End())}
-	touches := func(e Error) bool { return e.Pos <= sp.E && e.End >= sp.P }
+	look := func(errs []Error) {
+		for _, e := range errs {
+			if e.Pos > sp.E || e.End < sp.P {
+				continue
+			}
+			if e.Msg == "" {
+				forgiven = append(forgiven, Span{e.Pos, e.End})
+			} else {
+				yes = true
+			}
+		}
+	}
 	f.FillIn(sp)
 	bodies := f.touching(sp)
 	for i := range bodies {
-		if x := bodies[i].found; x != nil && slices.ContainsFunc(x.errors, touches) {
-			return true
+		if x := bodies[i].found; x != nil {
+			look(x.errors)
 		}
 	}
-	return slices.ContainsFunc(f.errors, touches)
+	look(f.errors)
+	return yes, forgiven
 }
 
 // Named reports whether d is a sum type that names its variants:
