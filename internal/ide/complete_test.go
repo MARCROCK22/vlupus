@@ -21,7 +21,11 @@ func (c offers) check(t *testing.T, file, rest string) {
 	got := map[string][]string{}
 	if list := ide.Complete(cache.New(vtest.Config()), filepath.Join(dir, file), len(rest)+len(code)); list != nil {
 		for _, it := range list.Items {
-			got[it.Label] = append(got[it.Label], strings.TrimSpace(kindNames[it.Kind]+" "+it.Detail))
+			what := kindNames[it.Kind]
+			if it.Detail != "" && it.Detail != what {
+				what += " " + it.Detail
+			}
+			got[it.Label] = append(got[it.Label], what)
 		}
 	}
 	for _, want := range strings.Split(c.yes, ", ") {
@@ -308,6 +312,7 @@ const typical = 1
 		{"fn f() {\n\touter: for i in 0 .. 3 {\n\t\tfor {\n\t\t\tcontinue o¦\n\t\t}\n\t}\n}", "outer: keyword label", "os"},
 		{"fn f() {\n\tagain:\n\tprintln('')\n\tgoto a¦\n}", "again: keyword label", "args"},
 		{"fn f() {\n\tcount := 1\n\tg := fn [c¦] () {}\n}", "count: variable int", "continue"},
+		{"fn f() {\n\tcount := 1\n\tg := fn [c¦\n}", "count: variable int", "continue"},
 		{"fn f() {\n\tstruct Local {\n\t\tx int\n\t}\n\ty := L¦{}\n}", "Local: struct", ""},
 		{"fn f() {\n\tstruct Local {\n\t\tx int\n\t}\n\ty := []L¦{}\n}", "Local: struct", ""},
 	} {

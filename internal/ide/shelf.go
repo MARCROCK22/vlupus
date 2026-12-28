@@ -310,7 +310,7 @@ next:
 		}
 		at := uint8(maphash.String(seed, h.name))
 		for ; t.slots[at] != 0; at++ {
-			if old := t.Items[t.slots[at]-1]; old.Label == it.Label && old.Detail == it.Detail {
+			if old := t.Items[t.slots[at]-1]; old.Label == it.Label && old.Kind == it.Kind && old.Detail == it.Detail {
 				continue next
 			}
 		}

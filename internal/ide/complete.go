@@ -100,10 +100,15 @@ func importing(line string) (path string, symbols, ok bool) {
 
 // Complete lists what can be written at off.
 func Complete(s *cache.Snapshot, path string, off int) *Completion {
-	v, off := near(s, path, off)
+	v, off := look(s, path, off)
 	if v == nil {
 		return nil
 	}
+	at := off
+	if src := v.in.Unit.File.Src; 0 < at && at <= len(src) && src[at-1] == '@' { // what is before ends there
+		at--
+	}
+	v.in = v.in.Near(at)
 	c := gather(v, off)
 	if c == nil {
 		return nil
@@ -753,7 +758,7 @@ func (c *completer) naming(start int) bool {
 	}
 	switch p := c.path[n-2].(type) {
 	case *syntax.Binding:
-		if f, ok := c.path[max(0, n-3)].(*syntax.FnLit); ok && start < f.Body.Pos() { // fn [captured] ()
+		if f, ok := c.path[max(0, n-3)].(*syntax.FnLit); ok && (f.Body == nil || start < f.Body.Pos()) { // fn [captured] ()
 			if sc := c.in.ScopeAt(f.Pos() - 1); sc != nil {
 				sc.Visible(f.Pos(), func(o *sema.Object, t sema.Type) { c.local(o, t, 0) })
 			}
@@ -833,9 +838,13 @@ func (c *completer) literalField(start int) bool {
 				t, _ = sema.AsType(c.in.TypeOf(n.Type))
 				fields = c.in.World.Fields(c.in.Pkg, t)
 			}
-			// The values can also come without names, in the order of the fields.
+			// The values can also come without names, in the order of the fields. Those of an
+			// attribute are literals.
 			named := c.fieldNames(t, fields, n.Fields, start)
-			return len(fields) > 0 && (named || fields[0].Obj == nil)
+			return len(fields) > 0 && (named || fields[0].Obj == nil || slices.ContainsFunc(c.path, func(n syntax.Node) bool {
+				_, ok := n.(*syntax.Attr)
+				return ok
+			}))
 		case *syntax.Call:
 			if !c.atEntry(start) {
 				return false

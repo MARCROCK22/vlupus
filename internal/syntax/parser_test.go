@@ -411,7 +411,7 @@ func TestMissingNameInExpression(t *testing.T) {
 		if len(f.Errors()) != 1 {
 			t.Errorf("%s: errors %v, want one", src, f.Errors())
 		}
-		x, ok := rest(body(f, "f")[0].(*AssignStmt).Rhs[0])
+		x, ok := rest(body(f, "f")[0].(*DefineStmt).Rhs[0])
 		if !ok {
 			t.Errorf("%s: unexpected tree %#v", src, x)
 		} else if sel, ok := x.(*Selector); !ok || sel.Sel.Name != "" || sel.X.(*Ident).Name != "c" {
@@ -419,7 +419,7 @@ func TestMissingNameInExpression(t *testing.T) {
 		}
 	}
 	f := parseOK(t, in("\tz := c.in + c.or"))
-	if b := body(f, "f")[0].(*AssignStmt).Rhs[0].(*Binary); b.X.(*Selector).Sel.Name != "in" || b.Y.(*Selector).Sel.Name != "or" {
+	if b := body(f, "f")[0].(*DefineStmt).Rhs[0].(*Binary); b.X.(*Selector).Sel.Name != "in" || b.Y.(*Selector).Sel.Name != "or" {
 		t.Errorf("unexpected tree %#v", b)
 	}
 }
