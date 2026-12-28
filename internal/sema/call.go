@@ -22,7 +22,7 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 			return c.arrayCall(x, sel, ft, m, elem, want)
 		}
 		if m != nil && m.Mut && m.Obj != nil {
-			c.mutableReceiver(sel.X, m.Name)
+			c.mutableReceiver(sel.X, m)
 		}
 		if m != nil && m.Obj != nil && m.Obj.Kind == FieldObj && sel.Sel.Name == "str" && len(x.Args) == 0 {
 			if _, ok := deref(c.under(ft)).(*Fn); !ok {
@@ -101,7 +101,7 @@ func givesPage(t Type) bool {
 }
 
 // mutableReceiver reports a call that changes a variable declared without `mut`.
-func (c *checker) mutableReceiver(x syntax.Expr, method string) {
+func (c *checker) mutableReceiver(x syntax.Expr, m *Member) {
 	if c.info == nil {
 		return
 	}
@@ -109,15 +109,18 @@ func (c *checker) mutableReceiver(x syntax.Expr, method string) {
 	case *Pointer:
 		return
 	case *Array:
-		if !changesArray[method] {
-			return
+		if !changesArray[m.Name] {
+			if n, ok := c.w.OwnerOf(m.Obj).(*Named); !ok || n.Name == "array" { // and not one such as strings.Builder
+				return
+			}
 		}
 	}
-	c.mutable(x, "call `"+method+"` on it")
+	c.mutable(x, "call `"+m.Name+"` on it")
 }
 
 // changesArray has the methods of arrays that V refuses to call on an array
-// declared without `mut`. It allows the rest, such as trim, although they change it.
+// declared without `mut`. It allows the rest that all arrays have, such as trim, although
+// they change it.
 var changesArray = map[string]bool{
 	"clear": true, "delete": true, "delete_last": true, "insert": true, "move": true, "pop": true, "pop_left": true, "prepend": true,
 	"reverse_in_place": true, "sort": true, "sort_with_compare": true, "try_push": true, "try_insert": true,
@@ -385,7 +388,7 @@ func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Me
 		c.info.calls = append(c.info.calls, CallInfo{x, o, calleeName(x), f})
 	}
 	if m != nil && m.Mut {
-		c.mutableReceiver(sel.X, m.Name)
+		c.mutableReceiver(sel.X, m)
 	}
 	name, arg := sel.Sel.Name, x.Args[0].X
 	s := c.open(syntax.Span{P: x.LParen, E: int32(x.End())})

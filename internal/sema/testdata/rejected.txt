@@ -13,6 +13,15 @@ fn f(a int) {}
 fn main() {
 	f(1, 2) // ERROR `f` expects 1 argument, got 2
 }
+-- builder_immut.v --
+import strings
+
+fn main() {
+	mut a := strings.new_builder(8)
+	a.write_string('a')
+	b := strings.new_builder(8)
+	b.write_string('b') // ERROR `b` is immutable: declare it with `mut` to call `write_string` on it
+}
 -- capture.v --
 fn main() {
 	x := 1
