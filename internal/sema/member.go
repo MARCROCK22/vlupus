@@ -13,7 +13,8 @@ type Member struct {
 	Type   Type // of the field, or the *Fn of the method; nil if unknown
 	Method bool
 	// Mut tells that a method needs a mutable receiver.
-	Mut bool
+	Mut  bool
+	part bool // only one variant of the sum type has this field
 }
 
 type found uint8
@@ -249,6 +250,7 @@ func (e *env) fieldBelow(o *Object, args map[string]Type, name string, depth int
 	case 0:
 		return Member{}, absent
 	case 1, len(variants): // V also gives the field that only one variant has
+		field.part = field.part || has < len(variants)
 		return field, present
 	}
 	return Member{}, unsure
@@ -383,7 +385,18 @@ func (e *env) methodMember(o *Object, args []Type) Member {
 
 func (e *env) basicMember(b *Basic, name string) (Member, found) {
 	recv := []string{b.Name}
+	// byteptr is &u8 and charptr is &char, but builtin has some methods for the two names.
+	// These are the ones that V calls for byteptr and charptr, whatever the type is.
+	raw := name == "vbytes" || name == "vstring" || name == "vstring_with_len" || name == "str" && (b == Byteptr || b == Charptr)
 	switch b {
+	case U8, Byteptr:
+		if recv = []string{"u8", "byteptr"}; raw {
+			slices.Reverse(recv)
+		}
+	case Char, Charptr:
+		if recv = []string{"char", "charptr"}; raw {
+			slices.Reverse(recv)
+		}
 	case IntLit:
 		recv = []string{"int_literal", "int", "u8", "i64", "u64", "f64"}
 	case FloatLit:
@@ -516,7 +529,7 @@ func (e *env) arrayMember(t Type, name string) (Member, found) {
 		if r.Name == "array" {
 			f.Ret = &Array{elem}
 			if _, isFixed := t.(*Fixed); isFixed && (name == "reverse" || name == "sorted" || name == "sorted_with_compare" || name == "clone") {
-				f.Ret = nil
+				f.Ret = &Fixed{elem, -1} // or an array
 			}
 		}
 	}

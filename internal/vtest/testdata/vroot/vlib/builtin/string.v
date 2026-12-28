@@ -50,3 +50,19 @@ pub fn (n int) str() string {
 pub fn (n int) hex() string {
 	return ''
 }
+
+pub fn (p &u8) vstring() string {
+	return ''
+}
+
+pub fn (p byteptr) vstring() string {
+	return ''
+}
+
+pub fn (p &u8) vstring_literal() string {
+	return ''
+}
+
+pub fn (p byteptr) vstring_literal() string {
+	return ''
+}

@@ -261,7 +261,7 @@ func (p *Package) add(o *Object) {
 	switch old := m[o.Name]; {
 	case old == nil:
 		m[o.Name] = o
-	case old.rare && !o.rare, old.Lang != "" && old.Kind == StructObj && len(old.Node.(*syntax.StructDecl).Fields) == 0:
+	case o.instead(old), old.Lang != "" && old.Kind == StructObj && len(old.Node.(*syntax.StructDecl).Fields) == 0:
 		o.twin = true
 		m[o.Name] = o
 		p.again = append(p.again, old)
@@ -270,6 +270,19 @@ func (p *Package) add(o *Object) {
 		p.again = append(p.again, o)
 		p.twice(old, o)
 	}
+}
+
+// instead reports whether o is used and not an earlier declaration of the same thing: that
+// one needs a flag, or o is what x.c.v has for C.
+func (o *Object) instead(old *Object) bool {
+	if o.rare != old.rare {
+		return old.rare
+	}
+	return o.forC() && !old.forC() && (old.Unsure || !o.Unsure)
+}
+
+func (o *Object) forC() bool {
+	return (o.Kind == FnObj || o.Kind == MethodObj) && o.Lang == "" && strings.HasSuffix(o.Unit.Path, ".c.v")
 }
 
 func (p *Package) twice(old, o *Object) {
@@ -309,7 +322,7 @@ func (p *Package) declare(u *Unit, s syntax.Stmt) {
 			case old == nil:
 				p.methods[k] = o
 				p.byRecv[recv] = append(p.byRecv[recv], o)
-			case old.rare && !o.rare:
+			case o.instead(old):
 				o.twin = true
 				p.methods[k] = o
 				p.byRecv[recv][slices.Index(p.byRecv[recv], old)] = o
@@ -321,11 +334,15 @@ func (p *Package) declare(u *Unit, s syntax.Stmt) {
 			}
 		case d.Static != nil:
 			k := methodKey{d.Static.Name, o.Name}
-			if p.statics[k] == nil {
+			switch old := p.statics[k]; {
+			case old == nil:
 				p.statics[k] = o
-			} else {
+			case o.instead(old):
+				p.statics[k] = o
+				p.others = append(p.others, old)
+			default:
 				p.others = append(p.others, o)
-				p.twice(p.statics[k], o)
+				p.twice(old, o)
 			}
 		default:
 			p.add(o)

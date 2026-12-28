@@ -436,14 +436,14 @@ func (r *renamer) verify(files []string, after *cache.Snapshot, moved shifts) er
 			return
 		}
 		f, sh := r.s.File(path), moved[path]
-		names := map[int32][]*sema.Object{}
+		names := map[int32][]*sema.Use{}
 		for u := range is.All() {
 			if u.Obj != nil {
-				names[u.Span.P] = append(names[u.Span.P], u.Obj)
+				names[u.Span.P] = append(names[u.Span.P], u)
 			}
 		}
 		for u := range was.All() {
-			if u.Obj != nil && !slices.ContainsFunc(names[sh.of(u.Span.P)], func(o *sema.Object) bool { return same(u.Obj, o) }) {
+			if u.Obj != nil && !slices.ContainsFunc(names[sh.of(u.Span.P)], func(n *sema.Use) bool { return u.Part == n.Part && same(u.Obj, n.Obj) }) {
 				found[i] = fmt.Errorf("with the name `%s`, `%s` would no longer mean the same in %s", r.name, u.Span.Text(f.Text()), where(f, u.Span))
 				return
 			}

@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"maps"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -35,13 +37,14 @@ func init() {
 			return err
 		}
 		var kinds sync.Map
+		ex := &examples{of: map[string][]string{}}
 		s := cache.New(project.Detect("", c.root))
 		c.each(func(path string) {
-			n := &namesOf{c: c, r: r, s: s, path: path, f: s.File(path), basic: sema.BasicNames(), known: known, kinds: &kinds}
+			n := &namesOf{c: c, r: r, s: s, path: path, f: s.File(path), basic: sema.BasicNames(), known: known, kinds: &kinds, examples: ex}
 			n.apart = others(flags[c.rel(path)], s.Config.Target.For(filepath.Base(path)))
 			n.judge(all[c.rel(path)])
 		})
-		return nil
+		return ex.write(os.Getenv("EXAMPLES"))
 	}
 }
 
@@ -55,6 +58,33 @@ type namesOf struct {
 	apart string            // the flags that V had and vlupus does not know of
 	known map[string][]spot // where V says that each name is declared
 	kinds *sync.Map         // what those places declare
+	*examples
+}
+
+// examples has some of the places that are not judged, by reason.
+type examples struct {
+	mu sync.Mutex
+	of map[string][]string
+}
+
+func (e *examples) write(path string) error {
+	var b strings.Builder
+	for _, why := range slices.Sorted(maps.Keys(e.of)) {
+		for _, x := range e.of[why] {
+			fmt.Fprintf(&b, "%s\t%s\n", why, x)
+		}
+	}
+	return os.WriteFile(path, []byte(b.String()), 0o644)
+}
+
+// skip counts a name that is not judged.
+func (n *namesOf) skip(why string, a answer) {
+	n.r.skip(why, 1)
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if list := n.of[why]; len(list) < 60 && !slices.ContainsFunc(list, func(x string) bool { return strings.HasSuffix(x, "\t"+a.name) }) {
+		n.of[why] = append(n.of[why], place(n.c, n.path, n.f.Lines(), a.off)+"\t"+a.name)
+	}
 }
 
 // spot is a place of a file of V.
@@ -87,14 +117,14 @@ func (n *namesOf) judge(list []answer) {
 		if slices.Contains(all, v) { // a branch for several types has several
 			ours = v
 		}
-		if v.path == n.c.rel(n.path) && strings.HasSuffix(n.f.Text()[:a.off], ".") && n.declared(v).kind == "local" {
+		if ours != v && v.path == n.c.rel(n.path) && strings.HasSuffix(n.f.Text()[:a.off], ".") && n.declared(v).kind == "local" {
 			v = spot{} // no name after a dot is a local: V says nothing about it
 		}
 		why := n.better(a.off, a.name, ours, v)
 		where := place(n.c, n.path, n.f.Lines(), a.off)
 		bad := func(what string) {
 			if n.apart != "" {
-				n.r.skip("not the same, but V was asked with other flags: "+n.apart, 1)
+				n.skip("not the same, but V was asked with other flags: "+n.apart, a)
 				return
 			}
 			n.r.bad(what+": "+n.around(a.off), where, "%s: %s:%d, V says %s:%d", a.name, ours.path, ours.off, v.path, v.off)
@@ -113,12 +143,12 @@ func (n *namesOf) judge(list []answer) {
 		case why != "":
 			n.r.ok(why, 1)
 		case ours == v:
-			n.r.skip("neither knows: "+n.around(a.off), 1)
+			n.skip("neither knows: "+n.around(a.off), a)
 		case v.path == "" && module[a.off]:
 			if n.isModule(a.name, ours.path) {
 				n.r.ok("V is silent: modules that lead to their folder", 1)
 			} else if n.missing(a.name) {
-				n.r.skip("modules that are not in V", 1)
+				n.skip("modules that are not in V", a)
 			} else {
 				bad("not that module")
 			}
@@ -126,9 +156,9 @@ func (n *namesOf) judge(list []answer) {
 			bad("leads to another name")
 		case v.path == "":
 			if ok, why := n.alone(list, i, ours); ok {
-				n.r.ok("V is silent: the only declaration that it could be", 1)
+				n.r.ok("V is silent: "+why, 1)
 			} else {
-				n.r.skip("V is silent and "+why, 1)
+				n.skip("V is silent and "+why, a)
 			}
 		case module[a.off] && filepath.Dir(ours.path) == filepath.Dir(v.path):
 			n.r.ok("modules: V leads to the member that follows, which is there", 1)
