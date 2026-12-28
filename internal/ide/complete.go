@@ -103,7 +103,7 @@ const maxItems = 120
 
 type completer struct {
 	*view
-	maker
+	*maker
 	query
 	src        string
 	start, off int // of what is typed
@@ -197,7 +197,7 @@ func gather(v *view, off int) *completer {
 		start = off
 	}
 	c := &completer{
-		view: v, maker: maker{v.in.World, v.in.Pkg}, query: newQuery(src[start:off]), src: src, start: start, off: off,
+		view: v, maker: &maker{v.in.World, v.in.Pkg}, query: newQuery(src[start:off]), src: src, start: start, off: off,
 		bare: off < len(src) && src[off] == '(',
 	}
 	if c.prefix != "" && c.prefix[0] >= '0' && c.prefix[0] <= '9' || c.inComment() {
@@ -537,7 +537,7 @@ func (c *completer) restrict(keep func(*sema.Object) bool) {
 }
 
 // object makes the item of o, which has type t.
-func (m maker) object(o *sema.Object, t sema.Type) *Item {
+func (m *maker) object(o *sema.Object, t sema.Type) *Item {
 	it := &Item{Label: o.Name, obj: o}
 	if name := o.Spelled(); name != o.Name {
 		it.Insert = name
@@ -587,7 +587,7 @@ func (m maker) object(o *sema.Object, t sema.Type) *Item {
 }
 
 // member makes the item of a field or method.
-func (m maker) member(x *sema.Member) *Item {
+func (m *maker) member(x *sema.Member) *Item {
 	if x.Obj != nil && x.Obj.Name == x.Name && !x.Obj.Kind.IsType() {
 		return m.object(x.Obj, x.Type)
 	}
@@ -600,7 +600,7 @@ func (m maker) member(x *sema.Member) *Item {
 }
 
 // typed fills in the type of an item, and the parentheses of a call.
-func (m maker) typed(it *Item, t sema.Type) {
+func (m *maker) typed(it *Item, t sema.Type) {
 	if t == nil {
 		return
 	}
@@ -613,8 +613,7 @@ func (m maker) typed(it *Item, t sema.Type) {
 	it.Insert, it.Snippet = name+"()", name+"()"
 	if len(f.Params) > 0 {
 		it.Insert, it.Snippet = name, name+"($1)$0"
-		by := m
-		it.call, it.by = f, &by
+		it.call, it.by = f, m
 	}
 }
 

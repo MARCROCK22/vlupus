@@ -339,7 +339,7 @@ func (c *completer) front() {
 }
 
 // gives reports whether o, which is not a type, has a type that fits, or returns it.
-func (m maker) gives(o *sema.Object, fits func(sema.Type) bool) bool {
+func (m *maker) gives(o *sema.Object, fits func(sema.Type) bool) bool {
 	switch o.Kind {
 	case sema.FnObj, sema.MethodObj:
 		if len(o.TypeParams()) > 0 { // V may not find them out
@@ -599,7 +599,7 @@ func (c *completer) empty(t sema.Type, rank int) {
 }
 
 // short returns the shelf of the values of an enum, as they are written where it is expected.
-func (m maker) short(enum *sema.Object) *shelf {
+func (m *maker) short(enum *sema.Object) *shelf {
 	type shortKey struct{ enum *sema.Object }
 	return m.world.Keep(shortKey{enum}, func() any {
 		var objs []*sema.Object
@@ -615,7 +615,7 @@ func (m maker) short(enum *sema.Object) *shelf {
 }
 
 // implementers lists the structs of the package that implement an interface.
-func (m maker) implementers(iface *sema.Object) []sema.Type {
+func (m *maker) implementers(iface *sema.Object) []sema.Type {
 	type implementersKey struct {
 		from  *sema.Package
 		iface *sema.Object

@@ -107,7 +107,7 @@ type rewrite struct {
 	edits []ide.Edit
 	depth int // how many others it is in
 	decl  int // where the declaration that has it begins
-	in    int // the end of the literal that it is part of, of which V looks at all or at none, 0 for none
+	in    int // the end of what it is part of, and V looks at all of or at none; 0 for none
 
 	reached bool // V looks at the place
 	alone   bool // it has to be judged without the others of its declaration
@@ -128,7 +128,7 @@ func (v *rewriter) program(p bundle, root string) {
 		f := v.base.File(path).Unit().File
 		f.Fill()
 		for _, x := range v.changes(v, path, string(src)) {
-			x.in = literalAround(f, x.Span)
+			x.in = wholeAround(f, x.Span)
 			for len(levels) <= x.depth {
 				levels = append(levels, nil)
 			}
@@ -142,21 +142,26 @@ func (v *rewriter) program(p bundle, root string) {
 	}
 }
 
-// literalAround returns the end of the outermost literal that has a piece of a file as one of its
-// values, or of those of the literals in it. It is 0 if there is none.
-func literalAround(f *syntax.File, at syntax.Span) (end int) {
+// wholeAround returns the end of what V looks at all of or at none, and has a piece of a file: the
+// innermost block or, out of them, the outermost of the literals that have it as a value.
+func wholeAround(f *syntax.File, at syntax.Span) (end int) {
+	block := false
 	for _, n := range f.PathTo(at.Pos()) {
 		if n.Pos() == at.Pos() && n.End() == at.End() {
 			break
 		}
 		switch n := n.(type) {
+		case *syntax.Block:
+			end, block = n.End(), true
 		case *syntax.ArrayLit, *syntax.MapLit, *syntax.StructLit:
 			if end == 0 {
 				end = n.End()
 			}
 		case *syntax.Arg:
 		default:
-			end = 0
+			if !block {
+				end = 0
+			}
 		}
 	}
 	return end
