@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -50,8 +51,11 @@ const (
 var colorOf = map[string]string{
 	"fn": "function", "foreign": "function", "method": "method", "static": "method", "required": "method", "struct": "struct",
 	"union": "struct", "interface": "interface", "enum": "enum", "type": "type", "const": "variable", "global": "variable",
-	"field": "property", "value": "enumMember", "param": "typeParameter", "parameter": "parameter", "variable": "variable", "label": "label",
+	"field": "property", "embed": "property", "value": "enumMember", "param": "typeParameter", "parameter": "parameter", "variable": "variable", "label": "label",
 }
+
+// The parameters of a generic type in the receiver of a method, which are of one letter.
+var letter = regexp.MustCompile(`\b[A-Z]\b[^.]`)
 
 // declared returns what each name of a file declares, by where it is.
 func (f *listed) declared() map[int]string {
@@ -64,10 +68,14 @@ func (f *listed) declared() map[int]string {
 	var add func(list []*decl)
 	add = func(list []*decl) {
 		for _, d := range list {
-			if d.kind != "embed" { // it names a type that another place declares
-				out[d.name.from] = d.kind
+			out[d.name.from] = d.kind
+			if at := strings.LastIndexByte(f.src[:d.name.from], '('); d.kind == "method" && strings.Contains(f.src[at:d.name.from], "[") {
+				at += strings.IndexByte(f.src[at:], '[')
+				for _, m := range letter.FindAllStringIndex(f.src[at:d.name.from], -1) {
+					out[at+m[0]] = "param"
+				}
 			}
-			if at := d.name.to; at < len(f.src) && f.src[at] == '[' && colorOf[d.kind] != "variable" && d.kind != "field" {
+			if at := d.name.to; at < len(f.src) && f.src[at] == '[' && colorOf[d.kind] != "variable" && colorOf[d.kind] != "property" {
 				for n := at + 1; n < f.balanced(at); n++ { // [T, U Foo]
 					name := f.one(n)
 					if name.to > n {
@@ -123,20 +131,37 @@ func (j *judge) colors(s *session, f *listed) {
 	got := j.painted(s, f)
 	declared := f.declared()
 	tree := syntax.Parse(f.src)
-	builtin := strings.HasPrefix(j.c.rel(f.path), "vlib/builtin/")
+	builtin := inLibrary(j.c.rel(f.path))
+	names, listed := f.names, map[int]bool{}
+	for _, n := range names {
+		listed[n.from] = true
+	}
+	for from := range declared {
+		if !listed[from] { // an operator
+			names = append(names, name{f.one(from), ""})
+		}
+	}
 	right := 0
-	for _, n := range f.names {
+	for _, n := range names {
 		at := f.position(n.from)
 		x, ok := got[at]
 		delete(got, at)
 		kind := declared[n.from]
+		if kind == "embed" { // it names a type that another place declares
+			kind = ""
+		}
+		around := within(tree, n.from)
 		switch {
 		case !ok && kind != "":
 			j.r.bad("colors: none for the declaration of "+kind, j.at(f, at), "%s", f.text(n.span))
+		case !ok && f.plain(n.span, around) != "":
+			j.r.unjudged("without a color: "+f.plain(n.span, around), 1)
 		case !ok:
-			j.r.bad("colors: none for a name in "+within(tree, n.from), j.at(f, at), "%s", f.text(n.span))
+			j.r.bad("colors: none for a name in "+around, j.at(f, at), "%s", f.text(n.span))
 		case x.length != f.position(n.to).Character-at.Character:
 			j.r.bad("colors: another length", j.at(f, at), "%s: %d", f.text(n.span), x.length)
+		case kind == "" && (strings.HasPrefix(around, "Ident in ImportDecl") || strings.HasPrefix(around, "Ident in Param in FnType")):
+			j.r.unjudged("declared for vlupus: "+around+", which V keeps as text", 1)
 		case kind == "" && x.mods&declaration != 0:
 			j.r.bad("colors: declares nothing for V", j.at(f, at), "%s: %s", f.text(n.span), ide.TokenTypes[x.kind])
 		case kind != "" && (ide.TokenTypes[x.kind] != colorOf[kind] || x.mods&^library != modifiers(kind)):
@@ -153,6 +178,42 @@ func (j *judge) colors(s *session, f *listed) {
 		j.r.bad("colors: not a name", j.at(f, at), "%s of %d in %s", ide.TokenTypes[x.kind], x.length, strings.TrimSpace(line))
 	}
 	j.r.ok("semanticTokens: names", right)
+}
+
+// Types of the language, and what is not of V.
+var basic = regexp.MustCompile(`^(bool|string|rune|char|[iu](8|16|32|64|128)|int|uint|byte|isize|usize|f32|f64|voidptr|byteptr|charptr|any|map|chan|thread|C|JS|WASM)$`)
+
+// plain tells what a name without a color is, if it is one of those that have none: the
+// grammar of the editor paints most of them.
+func (f *listed) plain(n span, around string) string {
+	name := f.text(n)
+	before := strings.TrimRight(f.src[:n.from], " ")
+	switch {
+	case basic.MatchString(name):
+		return "types of the language, C and JS"
+	case name == "_":
+		return "_, which names nothing"
+	case strings.HasPrefix(name, "@") && strings.ToUpper(name) == name:
+		return "values of the compiler, such as @FILE"
+	case strings.HasSuffix(before, "$"):
+		return "words of compile time, such as $if"
+	case strings.HasPrefix(around, "StringLit"):
+		return "letters of a format"
+	case strings.HasPrefix(around, "Attr"), strings.HasPrefix(around, "Ident in Attr"):
+		return "attributes"
+	case strings.HasPrefix(around, "Asm"), strings.HasPrefix(around, "Sql"):
+		return "words of assembly and SQL"
+	case strings.HasPrefix(around, "Ident in ModuleDecl"), strings.HasPrefix(around, "Ident in ImportDecl"):
+		return "paths of modules"
+	case strings.HasSuffix(before, "C."), strings.HasSuffix(before, "JS."):
+		return "names of C and JS that V does not declare"
+	}
+	return ""
+}
+
+// inLibrary reports whether a file of V is one of those that every module sees.
+func inLibrary(path string) bool {
+	return strings.HasPrefix(path, "vlib/builtin/") && strings.Count(path, "/") == 2 && !strings.HasSuffix(path, "_test.v")
 }
 
 func modifiers(kind string) int {

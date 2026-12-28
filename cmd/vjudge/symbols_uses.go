@@ -90,7 +90,7 @@ func (j *uses) file(f *listed, list []answer) {
 	of := map[int]declares{} // of each name
 	hovers := map[int]string{}
 	right := 0
-	for _, a := range list {
+	for i, a := range list {
 		hovers[a.off] = a.hover
 		at := f.position(a.off)
 		if a.def == "" {
@@ -102,7 +102,11 @@ func (j *uses) file(f *listed, list []answer) {
 		from := j.files[filepath.Join(j.c.root, a.def)]
 		kind := j.kinds[a.def][a.at]
 		named := kind != "" && from.text(from.one(a.at)) == a.name
-		if !named && strings.HasPrefix(f.src[a.off+len(a.name):], ".") { // a module: V tells of its member
+		if i+1 < len(list) && list[i+1].def == a.def && list[i+1].at == a.at && f.src[a.off+len(a.name):list[i+1].off] == "." { // V tells of the member that follows
+			if a.name == "C" || a.name == "JS" {
+				j.r.unjudged("without a color: types of the language, C and JS", 1)
+				continue
+			}
 			want, d.name = "namespace", ""
 		} else if l := ide.Definition(j.snap, f.path, a.off); len(l) == 0 || j.c.rel(l[0].File.Path) != a.def || l[0].Span.Pos() != a.at {
 			j.r.unjudged("declared in another place for V: names tells who is right", 1)
@@ -112,7 +116,7 @@ func (j *uses) file(f *listed, list []answer) {
 			if d.path == path && d.at == a.off {
 				mods |= declaration
 			}
-			if strings.HasPrefix(a.def, "vlib/builtin/") && !local(kind) {
+			if inLibrary(a.def) && !local(kind) {
 				mods |= library
 			}
 		} else if slices.Contains([]string{"it", "a", "b", "err", "index"}, a.name) {
@@ -213,6 +217,43 @@ func (j *uses) highlighted(f *listed, same map[declares][]int) {
 	}
 }
 
+var (
+	lengths = regexp.MustCompile(`\[[^\[\]]+\]`)
+	ranged  = regexp.MustCompile(`^ in [^\n{]*[^.]\.\.[^.]`)
+	inner   = regexp.MustCompile(`@local@\w+`)
+	named   = regexp.MustCompile(`([(,] ?(?:mut )?)(\w+) ([\w\[&?!(])`)
+	module  = regexp.MustCompile(`\b[a-z_]\w*\.`)
+	simpler = strings.NewReplacer("fn(", "fn (", "!void", "!", "?void", "?", "mut ?&", "mut ?", "byteptr", "&u8", "charptr", "&char")
+)
+
+// plainType writes a type without what V and vlupus only write in another way: the names of
+// the parameters of a function, what returns nothing, and where a local type is.
+func plainType(t string) string {
+	return named.ReplaceAllStringFunc(simpler.Replace(inner.ReplaceAllString(t, "")), func(s string) string {
+		m := named.FindStringSubmatch(s)
+		if m[2] == "mut" || m[2] == "chan" || m[2] == "thread" || m[2] == "fn" {
+			return s
+		}
+		return m[1] + m[3]
+	})
+}
+
+// stands reports whether a type is an alias of the other one.
+func (j *uses) stands(alias, other string) bool {
+	alias = module.ReplaceAllString(alias, "")
+	for _, f := range j.files {
+		for _, d := range f.decls {
+			if d.kind == "type" && f.text(d.name) == alias {
+				_, is, _ := strings.Cut(f.text(d.at), "=")
+				if module.ReplaceAllString(strings.TrimSpace(is), "") == module.ReplaceAllString(other, "") {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 // hints compares the types next to the variables, which V shows as in a hover.
 func (j *uses) hints(f *listed, hovers map[int]string) {
 	path := j.c.rel(f.path)
@@ -227,6 +268,7 @@ func (j *uses) hints(f *listed, hovers map[int]string) {
 		got[h.Position] = h.Label
 	}
 	own := regexp.MustCompile(`\b(main|` + regexp.QuoteMeta(f.module) + `)\.`)
+	tree := syntax.Parse(f.src)
 	right := 0
 	for _, n := range f.names {
 		if n.kind != "variable" {
@@ -237,17 +279,30 @@ func (j *uses) hints(f *listed, hovers map[int]string) {
 		delete(got, at)
 		text, _, _ := strings.Cut(hovers[n.from], "\n")
 		want, ok := strings.CutPrefix(text, f.text(n.span)+" ")
-		want = own.ReplaceAllString(want, "") // as code of the module writes it
+		want = plainType(own.ReplaceAllString(want, "")) // as code of the module writes it
+		group, plain := "hints: another type", plainType(ours)
 		switch {
-		case !ok:
+		case !ok, strings.Contains(want, "unknown"):
 			j.r.unjudged("V does not know the type of the variable", 1)
-		case ours == want:
+			continue
+		case plain == want:
 			right++
+			continue
+		case ours == "" && len(want) > 60:
+			j.r.unjudged("a type of more than 60 letters, which is not shown", 1)
+			continue
 		case ours == "":
-			j.r.bad("hints: none", where, "%s %s", f.text(n.span), want)
-		default:
-			j.r.bad("hints: another type", where, "%s %s, not %s", f.text(n.span), ours, want)
+			group = "hints: none in " + within(tree, n.from)
+		case lengths.ReplaceAllString(plain, "[N]") == lengths.ReplaceAllString(want, "[N]"):
+			group = "hints: a length"
+		case j.stands(ours, want):
+			group = "hints: what an alias stands for"
+		case want == "&?"+plain:
+			group = "hints: the option that a guard opens"
+		case want == "int" && ranged.MatchString(f.src[n.to:]):
+			group = "hints: a range"
 		}
+		j.r.bad(group, where, "%s %s, not %s", f.text(n.span), ours, want)
 	}
 	for at, text := range got {
 		j.r.bad("hints: not next to a variable", j.at(f, at), "%s", text)

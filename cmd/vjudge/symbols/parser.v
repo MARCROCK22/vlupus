@@ -231,12 +231,21 @@ pub fn judge_names(path string, prefs &pref.Preferences) {
 	p.parse_into(path)
 	file := p.a.source_files[p.cur_file_id] or { return }
 	mut methods := map[int]bool{}
-	mut declared := p.judge_locals(mut methods)
+	mut types := map[int]string{}
+	mut declared := p.judge_locals(mut methods, mut types)
+	mut idents := map[int]bool{} // a keyword can be one
+	for i in 0 .. p.a.nodes.len {
+		node := p.a.node(flat.NodeId(i))
+		if node.kind in [.ident, .field_init] {
+			idents[int(node.pos.offset)] = true
+		}
+	}
 	mut names := [][]int{}
 	mut s := scanner.new_scanner(p.prefs, .normal)
 	s.init(file, p.s.src)
 	mut before := token.Token.eof
 	mut receiver := -1
+	mut typ := '' // what kind of type the next name declares
 	for {
 		tok := s.scan()
 		if tok == .eof {
@@ -250,10 +259,19 @@ pub fn judge_names(path string, prefs &pref.Preferences) {
 		} else if tok == .name && receiver == 0 {
 			receiver = s.pos
 		}
-		before = tok
-		if tok == .name || s.pos in declared {
+		if s.pos in types {
+			typ = types[s.pos]
+		} else if typ != '' && tok == .name && !p.s.src[s.offset..].starts_with('.') {
+			declared[s.pos] = typ
+			typ = ''
+		} else if tok == .lcbr {
+			typ = ''
+		}
+		if tok == .name || s.pos in declared
+			|| (tok.is_keyword() && (before == .dot || s.pos in idents)) {
 			names << [s.pos, s.offset]
 		}
+		before = tok
 	}
 	mut out := strings.new_builder(names.len * 16)
 	out.writeln('F\t${path}\t')
@@ -263,9 +281,9 @@ pub fn judge_names(path string, prefs &pref.Preferences) {
 	print(out.str())
 }
 
-// judge_locals returns where the names of variables, parameters and labels are, and tells
-// which functions have a receiver.
-fn (p &Parser) judge_locals(mut methods map[int]bool) map[int]string {
+// judge_locals returns where the names of variables, parameters, labels and fields are, and
+// tells which functions have a receiver, and where the keywords that declare a type are.
+fn (p &Parser) judge_locals(mut methods map[int]bool, mut types map[int]string) map[int]string {
 	mut declared := map[int]string{}
 	for i in 0 .. p.a.nodes.len {
 		node := p.a.node(flat.NodeId(i))
@@ -273,9 +291,51 @@ fn (p &Parser) judge_locals(mut methods map[int]bool) map[int]string {
 		mut ids := []flat.NodeId{}
 		match node.kind {
 			.param {
-				if node.value_text() !in ['', '_'] && node.pos.end > node.pos.offset {
-					declared[int(node.pos.offset)] = 'parameter'
+				mut at := int(node.pos.offset)
+				if p.s.src[at..].starts_with('mut ') {
+					at += 4
 				}
+				if node.op != .dot && node.value_text() !in ['', '_']
+					&& p.s.src[at..].starts_with(node.value_text()) {
+					declared[at] = 'parameter'
+				}
+			}
+			.struct_decl, .interface_decl {
+				if node.kind == .interface_decl {
+					types[int(node.pos.offset)] = 'interface'
+				} else if p.s.src[int(node.pos.offset)..].starts_with('struct') {
+					types[int(node.pos.offset)] = 'struct'
+				}
+				for child in p.a.children_of(node) {
+					field := p.a.node(child)
+					flags := field.generic_params()
+					declared[int(field.pos.offset)] = if field.op == .dot {
+						'required'
+					} else if (flags.len > 0 && flags[0].contains('e')) || field.typ_text() == '' {
+						'embed'
+					} else {
+						'field'
+					}
+				}
+			}
+			.select_branch {
+				if node.value_text() == 'recv' {
+					ids << p.a.child(node, 0)
+				}
+			}
+			.match_branch { // `Sum.Variant(x)`
+				for n in 0 .. node.value_text().int() {
+					cond := p.a.child_node(node, n)
+					if cond.kind == .call {
+						for i in 1 .. int(cond.children_count) {
+							ids << p.a.child(cond, i)
+						}
+					}
+				}
+			}
+			.comptime_for {
+				at := int(node.pos.offset) + '$for'.len
+				declared[at + p.s.src[at..].len - p.s.src[at..].trim_left(' ').len] = 'variable'
 			}
 			.fn_decl, .c_fn_decl {
 				if node.children_count > 0 && p.a.child_node(node, 0).kind == .param
