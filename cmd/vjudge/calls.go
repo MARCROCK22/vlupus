@@ -257,9 +257,9 @@ func (t *caller) call(x *syntax.Call, calls map[int]said) {
 		}
 	}()
 	v, ok := calls[x.End()]
-	for i, a := range v.args { // for V, those that change begin after their mut, c'text' after the c, and @FILE after the @
+	for i, a := range v.args { // for V, those that change begin after their mut, c'text' after the c, and @FILE where it ends
 		for _, b := range x.Args {
-			if b.Pos() <= a[0] && a[0] < b.End() {
+			if b.Pos() <= a[0] && a[0] <= b.End() {
 				v.args[i][0] = b.Pos()
 			}
 		}
@@ -341,13 +341,13 @@ func compareCall(got *ide.Signature, v said, off int) (why, detail string) {
 // sameParam compares parameters.
 func sameParam(have, want string, lists bool) bool {
 	have, mut := strings.CutPrefix(have, "mut ")
-	have, shared := strings.CutPrefix(have, "shared ")
 	a, at, _ := strings.Cut(have, " ")
 	b, bt, _ := strings.Cut(want, " ")
 	if b == "" {
 		a, at = "", have
 	}
-	if of, ok := strings.CutPrefix(bt, "shared "); ok && shared {
+	if of, ok := strings.CutPrefix(bt, "shared "); ok && a == "shared" { // before the name
+		a, at, _ = strings.Cut(at, " ")
 		bt = of
 	}
 	// V writes what is mut as the pointer that it is.
