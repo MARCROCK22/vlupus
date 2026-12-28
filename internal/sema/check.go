@@ -483,7 +483,7 @@ func (c *checker) structBody(d *syntax.StructDecl, o *Object) {
 
 func (c *checker) declared(id *syntax.Ident) *Object {
 	name := Plain(id.Name)
-	for _, o := range []*Object{c.pkg.Lookup(name), c.pkg.Function(name), c.pkg.lookupC(name)} {
+	for _, o := range []*Object{c.pkg.Lookup(name), c.pkg.Function(name), c.pkg.lookupC(name), c.pkg.typeC(name)} {
 		if o != nil && o.Span == id.Span && o.Unit == c.unit {
 			return o
 		}
@@ -504,7 +504,7 @@ func (c *checker) twin(u *Unit, at syntax.Span) *Object {
 	if c.unbuilt == nil {
 		c.unbuilt = map[syntax.Span]*Object{}
 		p := NewPackage(c.pkg.Key, c.pkg.Dir, c.pkg.Name, []*Unit{u}, c.pkg, project.Target{})
-		for _, list := range []iter.Seq[*Object]{maps.Values(p.names), maps.Values(p.fns), maps.Values(p.c), maps.Values(p.methods), maps.Values(p.statics)} {
+		for _, list := range []iter.Seq[*Object]{maps.Values(p.names), maps.Values(p.fns), maps.Values(p.c), maps.Values(p.ctypes), maps.Values(p.methods), maps.Values(p.statics)} {
 			for o := range list {
 				c.unbuilt[o.Span] = o
 			}

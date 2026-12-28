@@ -2,6 +2,7 @@ package sema
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
@@ -94,6 +95,9 @@ func (w *World) OptionsOf(pkg *Package, f *Fn) Type {
 func (p *Package) CNames(f func(*Object)) {
 	for ; p != nil; p = p.Base {
 		for _, o := range p.c {
+			f(o)
+		}
+		for _, o := range p.ctypes {
 			f(o)
 		}
 	}
@@ -305,7 +309,12 @@ func (w *World) OwnerOf(o *Object) Type {
 	if o.Owner != nil {
 		return named(o.Owner, nil)
 	}
-	if owner := o.Pkg.Lookup(receiverOf(o)); owner != nil && owner.Kind.IsType() {
+	recv := receiverOf(o)
+	owner := o.Pkg.Lookup(recv)
+	if name, ok := strings.CutPrefix(recv, "C."); ok {
+		owner = o.Pkg.typeC(name)
+	}
+	if owner != nil && owner.Kind.IsType() {
 		return named(owner, nil)
 	}
 	return nil

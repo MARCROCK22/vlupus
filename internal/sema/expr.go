@@ -543,7 +543,7 @@ func (c *checker) memberElsewhere(t Type, name string) bool {
 		pkg, recv := c.w.Builtin, ""
 		switch u := u.(type) {
 		case *Named:
-			pkg, recv = c.at(u.Pkg), u.Name
+			pkg, recv = c.at(u.Pkg), u.receiver()
 		case *Basic:
 			recv = settle(u).(*Basic).Name
 		case *Array, *Fixed:
@@ -577,6 +577,11 @@ func (c *checker) called(x syntax.Expr, o *Object) *Object {
 func (c *checker) moduleMember(x *syntax.Selector, m *moduleRef, name string) Type {
 	if m.Lang != "" {
 		o := c.lookupC(name)
+		if x != c.callee || o == nil {
+			if t := c.findC(func(p *Package) *Object { return p.typeC(name) }); t != nil {
+				o = t
+			}
+		}
 		if o == nil {
 			return nil
 		}
@@ -872,8 +877,12 @@ func (c *checker) structLit(x *syntax.StructLit, want Type) Type {
 			t = n
 		}
 	} else if x.Type != nil {
-		tv := c.expr(x.Type, nil)
-		if v, ok := tv.(*typeValue); ok {
+		if typ := path(x.Type); strings.HasPrefix(typ, "C.") {
+			if t = c.typ(x.Type); c.w.DeclOf(c.pkg, t) == nil {
+				t = nil
+			}
+			c.record(x.Type, &typeValue{t})
+		} else if v, ok := c.expr(x.Type, nil).(*typeValue); ok {
 			t = v.T
 		}
 		if sel, ok := x.Type.(*syntax.Selector); ok {

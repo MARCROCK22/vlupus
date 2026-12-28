@@ -165,7 +165,7 @@ func (e *env) elsewhere(p *Package, name string) bool {
 // same directory that is not compiled here. It may have to read all of them.
 func (w *World) elsewhere(p *Package, name string) bool {
 	for _, h := range w.hidden(p) {
-		if h.names[name] != nil || h.c[name] != nil {
+		if h.names[name] != nil || h.c[name] != nil || h.ctypes[name] != nil {
 			return true
 		}
 	}
@@ -433,7 +433,7 @@ func (e *env) typeSelector(x *syntax.Selector, args []Type) Type {
 	}
 	e.useModule(id, m, im)
 	if m.Lang != "" {
-		if o := e.lookupC(x.Sel.Name); o != nil && o.Kind.IsType() {
+		if o := e.typeC(x.Sel.Name); o != nil {
 			e.use(x.Sel, o)
 			return named(o, args)
 		}
@@ -511,20 +511,60 @@ func (e *env) checkPub(n syntax.Node, o *Object) {
 	}
 }
 
-// lookupC finds a C declaration in this package, the modules it imports or
+// lookupC finds a function of C declared in this package, the modules it imports or
 // builtin. C names are global, so failing to find one proves nothing.
 func (e *env) lookupC(name string) *Object {
-	if o := e.pkg.lookupC(name); o != nil {
+	return e.findC(func(p *Package) *Object { return p.lookupC(name) })
+}
+
+// typeC is lookupC for types, which it also finds in what the imported modules import.
+func (e *env) typeC(name string) *Object {
+	find := func(p *Package) *Object { return p.typeC(name) }
+	if o := e.findC(find); o != nil {
+		return o
+	}
+	for _, p := range e.w.reach(e.pkg) {
+		if o := find(p); o != nil {
+			return o
+		}
+	}
+	return nil
+}
+
+func (e *env) findC(find func(*Package) *Object) *Object {
+	if o := find(e.pkg); o != nil {
 		return o
 	}
 	for _, im := range e.unit.Imports {
 		if p := e.w.Package(e.w.Resolve(e.unit, im.Path)); p != nil {
-			if o := p.lookupC(name); o != nil {
+			if o := find(p); o != nil {
 				return o
 			}
 		}
 	}
-	return e.w.Builtin.lookupC(name)
+	return find(e.w.Builtin)
+}
+
+// reach lists the packages that p imports, directly or not, the nearest first.
+func (w *World) reach(p *Package) []*Package {
+	type reached struct{ *Package }
+	return w.Keep(reached{p}, func() any {
+		seen := map[*Package]bool{p: true}
+		list := []*Package{p}
+		for i := 0; i < len(list); i++ {
+			for q := list[i]; q != nil; q = q.Base {
+				for _, u := range q.Units {
+					for _, im := range u.Imports {
+						if d := w.Package(w.Resolve(u, im.Path)); d != nil && !seen[d] {
+							seen[d] = true
+							list = append(list, d)
+						}
+					}
+				}
+			}
+		}
+		return list[1:]
+	}).([]*Package)
 }
 
 // evalInt computes a constant integer, for array sizes.
@@ -745,10 +785,7 @@ func (w *World) decl(from *Package, n *Named) *Object {
 		return nil
 	}
 	if n.Mod == "C" || n.Mod == "JS" {
-		if o := p.lookupC(n.Name); o != nil && o.Kind.IsType() {
-			return o
-		}
-		return nil
+		return p.typeC(n.Name)
 	}
 	if o := p.Lookup(n.Name); o != nil && o.Kind.IsType() {
 		return o

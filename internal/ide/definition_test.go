@@ -197,6 +197,23 @@ fn main() {
 	println(b./*>g*/get())
 }
 `,
+	"a type and a function of C with the same name": `
+struct C./*t*/stat {
+	/*s*/st_size u64
+}
+
+fn C./*f*/stat(path &char, buf &C./*>t*/stat) int
+
+fn (s &C.stat) /*m*/size() u64 {
+	return s./*>s*/st_size
+}
+
+fn main() {
+	mut st := C./*>t*/stat{}
+	C./*>f*/stat(c'a', &st)
+	println(st./*>s*/st_size + st./*>m*/size())
+}
+`,
 	"for a platform that is not this one": `
 $if haiku {
 	const /*c*//*>c*/size = 1
@@ -246,6 +263,7 @@ func TestDefinitionElsewhere(t *testing.T) {
 	for _, tt := range []struct{ name, archive, file, line string }{
 		{"a field of string", "-- main.v --\nfn f(p &u8) string {\n\treturn unsafe { string{str: p, /*>*/len: 1} }\n}\n", "string.v", "len int"},
 		{"a file inside the program", "-- main.v --\nfn main() {\n\tf := $embed_file('main.v')\n\tprintln(f./*>*/len)\n}\n", "embed_file.v", "len  int"},
+		{"a type of C that an imported module imports", "-- a/a.v --\nmodule a\n\nimport b\n\npub fn f() { b.f() }\n-- b/b.v --\nmodule b\n\npub struct C.thing {}\n\npub fn f() {}\n-- main.v --\nimport a\n\nfn f(x &C./*>*/thing) { a.f() }\n", "b.v", "pub struct C.thing {}"},
 		{"a module called like a function of os", "-- exists/exists.v --\nmodule exists\n\npub fn here() {}\n-- main.vsh --\nimport exists\n\nexists./*>*/here()\n", "exists.v", "pub fn here() {}"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

@@ -256,11 +256,93 @@ func (e *env) ownMethod(n *Named, name string) (Member, bool) {
 	if p == nil || n.local != nil {
 		return Member{}, false
 	}
-	o := p.method(n.Name, name)
+	o := p.method(n.receiver(), name)
 	if o == nil {
 		return Member{}, false
 	}
 	return e.methodMember(o, n.Args), true
+}
+
+// receiver is the name that the methods of n are declared for.
+func (n *Named) receiver() string {
+	if n.Mod == "C" || n.Mod == "JS" {
+		return n.Mod + "." + n.Name
+	}
+	return n.Name
+}
+
+// closest returns the method called like o whose receiver is the most like n: List[int] has
+// the one of List[int] before the one of List[T].
+func (e *env) closest(o *Object, n *Named) *Object {
+	best, most := o, -1
+	for _, m := range append([]*Object{o}, o.Pkg.others...) {
+		if m.Name != o.Name || m.Kind != MethodObj || receiverOf(m) != receiverOf(o) {
+			continue
+		}
+		d := m.Node.(*syntax.FnDecl)
+		r, ok := deref(e.w.envOf(m).fnEnv(d).typ(d.Receiver.Type)).(*Named)
+		if !ok || len(r.Args) != len(n.Args) {
+			continue
+		}
+		like := 0
+		for i, a := range r.Args {
+			k := likeness(a, n.Args[i])
+			if k < 0 {
+				like = k
+				break
+			}
+			like += k
+		}
+		if like > most {
+			best, most = m, like
+		}
+	}
+	return best
+}
+
+// likeness counts the parts of t that p has written, where p can have type parameters. It
+// is negative if t is not a p.
+func likeness(p, t Type) int {
+	parts := func(ps, ts []Type) int {
+		n := 1
+		for i := range ps {
+			k := likeness(ps[i], ts[i])
+			if k < 0 {
+				return k
+			}
+			n += k
+		}
+		return n
+	}
+	switch p := p.(type) {
+	case *TypeParam:
+		return 0
+	case *Array:
+		if t, ok := t.(*Array); ok {
+			return parts([]Type{p.Elem}, []Type{t.Elem})
+		}
+	case *Pointer:
+		if t, ok := t.(*Pointer); ok {
+			return parts([]Type{p.Elem}, []Type{t.Elem})
+		}
+	case *Option:
+		if t, ok := t.(*Option); ok {
+			return parts([]Type{p.Elem}, []Type{t.Elem})
+		}
+	case *Map:
+		if t, ok := t.(*Map); ok {
+			return parts([]Type{p.Key, p.Val}, []Type{t.Key, t.Val})
+		}
+	case *Named:
+		if t, ok := t.(*Named); ok && t.Name == p.Name && t.Pkg == p.Pkg && len(t.Args) == len(p.Args) {
+			return parts(p.Args, t.Args)
+		}
+	default:
+		if p != nil && t != nil && identical(p, t) {
+			return 1
+		}
+	}
+	return -1
 }
 
 func (e *env) methodMember(o *Object, args []Type) Member {
@@ -592,7 +674,7 @@ func (w *World) members(pkg *Package, unit *Unit, t Type, done map[*Object]bool)
 				return
 			}
 			done[o] = true
-			declared(e.at(t.Pkg), t.Name, t.Args)
+			declared(e.at(t.Pkg), t.receiver(), t.Args)
 			in := w.info(o)
 			args := typeArgs(o.TypeParams(), t.Args)
 			switch o.Kind {

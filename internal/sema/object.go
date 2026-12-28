@@ -195,6 +195,7 @@ type Package struct {
 	names   map[string]*Object
 	fns     map[string]*Object // functions named like a constant or a global, which names has
 	c       map[string]*Object
+	ctypes  map[string]*Object // C has a struct stat and a function stat
 	methods map[methodKey]*Object
 	byRecv  map[string][]*Object
 	statics map[methodKey]*Object
@@ -210,7 +211,7 @@ type Package struct {
 func NewPackage(key, dir, name string, units []*Unit, base *Package, target project.Target) *Package {
 	p := &Package{
 		Key: key, Dir: dir, Name: name, Units: units, Base: base,
-		names: map[string]*Object{}, fns: map[string]*Object{}, c: map[string]*Object{},
+		names: map[string]*Object{}, fns: map[string]*Object{}, c: map[string]*Object{}, ctypes: map[string]*Object{},
 		methods: map[methodKey]*Object{}, byRecv: map[string][]*Object{}, statics: map[methodKey]*Object{},
 	}
 	for _, u := range units {
@@ -243,7 +244,9 @@ func (p *Package) add(o *Object) {
 		return
 	}
 	m := p.names
-	if o.Lang != "" {
+	if o.Lang != "" && o.Kind.IsType() {
+		m = p.ctypes
+	} else if o.Lang != "" {
 		m = p.c
 	} else if old := m[o.Name]; old != nil && old.Kind.isValue() && o.Kind == FnObj {
 		m = p.fns
@@ -369,7 +372,10 @@ func receiverName(t syntax.Expr, src string) string {
 			}
 			return x.Name
 		case *syntax.Selector:
-			return x.Sel.Name // C.FILE
+			if id, ok := x.X.(*syntax.Ident); ok {
+				return id.Name + "." + x.Sel.Name // C.FILE
+			}
+			return x.Sel.Name
 		default:
 			return strings.ReplaceAll(syntax.Span{P: int32(t.Pos()), E: int32(t.End())}.Text(src), " ", "")
 		}
@@ -404,6 +410,15 @@ func (p *Package) Lookup(name string) *Object {
 func (p *Package) lookupC(name string) *Object {
 	for ; p != nil; p = p.Base {
 		if o := p.c[name]; o != nil {
+			return o
+		}
+	}
+	return nil
+}
+
+func (p *Package) typeC(name string) *Object {
+	for ; p != nil; p = p.Base {
+		if o := p.ctypes[name]; o != nil {
 			return o
 		}
 	}
