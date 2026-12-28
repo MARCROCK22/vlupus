@@ -402,7 +402,7 @@ func shown(p pair, src string) string {
 }
 
 // limited runs a program that may never end, or ask for all of the memory before it does.
-const limited = `ulimit -t 5 -v 3000000; exec "$VCHANGES" "$0"`
+const limited = `ulimit -t 5 && ulimit -v 2000000 && exec "$VCHANGES" "$0"`
 
 // v lets V read some texts.
 func (b *batch) v(texts []string) (out []parsed, err error) {
