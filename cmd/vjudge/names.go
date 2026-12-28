@@ -23,11 +23,21 @@ func init() {
 		s := cache.New(project.Detect("", c.root))
 		c.each(func(path string) {
 			list, ok := all[c.rel(path)]
+			tokens := ide.Tokens(s, path)
 			if !ok {
-				r.unjudged("files that V does not check", 1)
+				r.unjudged("in a file that V does not check", len(tokens))
 				return
 			}
 			f := s.File(path)
+			asked := map[int]bool{}
+			for _, a := range list {
+				asked[a.off] = true
+			}
+			for _, t := range tokens {
+				if !asked[t.Span.Pos()] {
+					r.unjudged("not a name for V: "+around(f, t.Span.Pos()), 1)
+				}
+			}
 			for _, a := range list {
 				ours, at := "", 0
 				if l := ide.Definition(s, path, a.off); len(l) > 0 {
