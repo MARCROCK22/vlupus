@@ -1,6 +1,8 @@
 package sema
 
 import (
+	"iter"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -148,6 +150,7 @@ type checker struct {
 	comparing []comparison // what has been asked to answer one question
 	// typeParams are those of tparams that are written here.
 	typeParams []*Object
+	unbuilt    map[syntax.Span]*Object // what this file declares for any platform
 	// only, if it is not zero, is the place that matters. What cannot change the
 	// meaning of what is written there is left out.
 	only int32
@@ -472,19 +475,32 @@ func (c *checker) declared(id *syntax.Ident) *Object {
 			return o
 		}
 	}
-	return c.pkg.twin(c.unit, id.Span)
+	return c.twin(c.unit, id.Span)
 }
 
-// twin returns the one of the further declarations of some name that is at a place.
-func (p *Package) twin(u *Unit, at syntax.Span) *Object {
-	for _, list := range [][]*Object{p.again, p.others} {
+// twin returns the declaration at a place of u that is not the one its package has for
+// that name: a further one, or one in a branch for another platform.
+func (c *checker) twin(u *Unit, at syntax.Span) *Object {
+	for _, list := range [][]*Object{c.pkg.again, c.pkg.others} {
 		for _, o := range list {
 			if o.Span == at && o.Unit == u {
 				return o
 			}
 		}
 	}
-	return nil
+	if c.unbuilt == nil {
+		c.unbuilt = map[syntax.Span]*Object{}
+		p := NewPackage(c.pkg.Key, c.pkg.Dir, c.pkg.Name, []*Unit{u}, c.pkg, project.Target{})
+		for _, list := range []iter.Seq[*Object]{maps.Values(p.names), maps.Values(p.fns), maps.Values(p.c), maps.Values(p.methods), maps.Values(p.statics)} {
+			for o := range list {
+				c.unbuilt[o.Span] = o
+			}
+		}
+		for _, o := range slices.Concat(p.again, p.others) {
+			c.unbuilt[o.Span] = o
+		}
+	}
+	return c.unbuilt[at]
 }
 
 func (c *checker) fields(fields []*syntax.Field, objs []*Object) {
@@ -880,7 +896,7 @@ func (c *checker) fnObject(d *syntax.FnDecl) *Object {
 	if o != nil && o.Unit == unit && o.Span == at {
 		return o
 	}
-	return c.pkg.twin(unit, at)
+	return c.twin(unit, at)
 }
 
 // params declares the parameters of a function and returns its result type.

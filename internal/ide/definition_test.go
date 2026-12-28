@@ -100,6 +100,95 @@ fn C.write(/*fd*//*>fd*/fd int) int
 
 type Handler = fn (/*k*//*>k*/kind int) int
 `,
+	"structs without a name": `
+struct App {
+	/*m*/mouse struct {
+		/*x*//*>x*/x int
+		/*in*/inner union {
+			/*y*/y int
+		}
+	}
+}
+
+fn at(p struct { /*l*/left int }) int {
+	return p./*>l*/left
+}
+
+fn main() {
+	app := App{
+		/*>m*/mouse: struct {
+			/*>x*/x: 1
+		}
+	}
+	println(app./*>m*/mouse./*>x*/x)
+	println(app.mouse./*>in*/inner./*>y*/y)
+}
+`,
+	"fields that embed": `
+struct Base {
+	/*n*/n int
+}
+
+struct Middle {
+	/*b*/Base
+}
+
+struct Top[T] {
+	/*m*/Middle
+	list []T
+}
+
+fn main() {
+	mut t := &Top[int]{
+		/*>m*/Middle: Middle{}
+	}
+	println(t./*>m*/Middle./*>b*/Base./*>n*/n)
+	t./*>b*/Base = Base{}
+}
+`,
+	"values of the enum that is around": `
+enum Color {
+	/*r*/red
+	/*b*/blue
+}
+
+type Name = Color
+type Paint = Color | int
+
+fn pick(n int, c Color, all map[string]Name) ?Color {
+	println((if n == 1 { ./*>r*/red } else { ./*>b*/blue }) == c)
+	println((match n { 1 { ./*>r*/red } else { ./*>b*/blue } }) != c)
+	mut paints := map[int]Paint{}
+	paints[n] = match n {
+		1 { Color./*>r*/red }
+		else { ./*>b*/blue }
+	}
+	for _, x in &all {
+		println(x == ./*>r*/red)
+	}
+	return match text(n) {
+		'a' { ./*>r*/red }
+		else { ./*>b*/blue }
+	} or { return none }
+}
+
+fn text(n int) ?string {
+	return none
+}
+`,
+	"for a platform that is not this one": `
+$if haiku {
+	const /*c*//*>c*/size = 1
+
+	struct /*s*//*>s*/Box {
+		/*f*//*>f*/x int
+	}
+
+	fn (b Box) /*g*//*>g*/get() int { return b.x }
+
+	fn /*o*//*>o*/open() {}
+}
+`,
 	"declared once for each platform": `
 $if some_flag ? {
 	fn /*one*//*>one*/size() int { return 1 }
@@ -127,6 +216,36 @@ func TestDefinitionInBuiltin(t *testing.T) {
 	}
 	if l := ide.Definition(s, path, strings.Index(src, "int")); l != nil {
 		t.Errorf("int leads to %v", l)
+	}
+}
+
+// TestDefinitionElsewhere asks about the name after /*>*/, which has to lead to a line of
+// another file.
+func TestDefinitionElsewhere(t *testing.T) {
+	for _, tt := range []struct{ name, archive, file, line string }{
+		{"a field of string", "-- main.v --\nfn f(p &u8) string {\n\treturn unsafe { string{str: p, /*>*/len: 1} }\n}\n", "string.v", "len int"},
+		{"a file inside the program", "-- main.v --\nfn main() {\n\tf := $embed_file('main.v')\n\tprintln(f./*>*/len)\n}\n", "embed_file.v", "len int"},
+		{"a module called like a function of os", "-- exists/exists.v --\nmodule exists\n\npub fn here() {}\n-- main.vsh --\nimport exists\n\nexists./*>*/here()\n", "exists.v", "pub fn here() {}"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := vtest.Write(t, tt.archive)
+			s := cache.New(vtest.Config())
+			for _, f := range vtest.Split(tt.archive) {
+				before, _, ok := strings.Cut(f.Text, "/*>*/")
+				if !ok {
+					continue
+				}
+				l := ide.Definition(s, filepath.Join(dir, f.Name), len(before)+len("/*>*/"))
+				if len(l) != 1 {
+					t.Fatalf("got %v", l)
+				}
+				src := l[0].File.Text()
+				line, _, _ := strings.Cut(src[strings.LastIndexByte(src[:l[0].Span.Pos()], '\n')+1:], "\n")
+				if got := strings.TrimSpace(line); filepath.Base(l[0].File.Path) != tt.file || got != tt.line {
+					t.Errorf("leads to %s: %s", l[0].File.Path, got)
+				}
+			}
+		})
 	}
 }
 

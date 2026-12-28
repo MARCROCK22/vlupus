@@ -12,6 +12,7 @@ import (
 	"github.com/MARCROCK22/vlupus/internal/ide"
 	"github.com/MARCROCK22/vlupus/internal/project"
 	"github.com/MARCROCK22/vlupus/internal/sema"
+	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
 // names compares where each name is declared with what V says.
@@ -29,10 +30,16 @@ func init() {
 		if err != nil {
 			return err
 		}
+		flags, err := flagsOf()
+		if err != nil {
+			return err
+		}
 		var kinds sync.Map
 		s := cache.New(project.Detect("", c.root))
 		c.each(func(path string) {
-			(&namesOf{c: c, r: r, s: s, path: path, f: s.File(path), basic: sema.BasicNames(), known: known, kinds: &kinds}).judge(all[c.rel(path)])
+			n := &namesOf{c: c, r: r, s: s, path: path, f: s.File(path), basic: sema.BasicNames(), known: known, kinds: &kinds}
+			n.apart = others(flags[c.rel(path)], s.Config.Target.For(filepath.Base(path)))
+			n.judge(all[c.rel(path)])
 		})
 		return nil
 	}
@@ -45,6 +52,7 @@ type namesOf struct {
 	path  string
 	f     *cache.File
 	basic []string
+	apart string            // the flags that V had and vlupus does not know of
 	known map[string][]spot // where V says that each name is declared
 	kinds *sync.Map         // what those places declare
 }
@@ -77,11 +85,17 @@ func (n *namesOf) judge(list []answer) {
 		ours, v := n.ours(a.off), spot{a.def, a.at}
 		where := place(n.c, n.path, n.f.Lines(), a.off)
 		bad := func(what string) {
+			if n.apart != "" {
+				n.r.unjudged("not the same, but V was asked with other flags: "+n.apart, 1)
+				return
+			}
 			n.r.bad(what+": "+n.around(a.off), where, "%s: %s:%d, V says %s:%d", a.name, ours.path, ours.off, v.path, v.off)
 		}
 		switch {
 		case a.name == "_":
 			n.r.ok("_, which names nothing", 1)
+		case (a.name == "C" || a.name == "JS") && strings.HasPrefix(n.f.Text()[a.off+len(a.name):], "."):
+			n.r.ok("C and JS, which name nothing: what follows is judged", 1)
 		case ours == v && ours.path != "":
 			n.r.ok("definitions as in V", 1)
 		case ours == v && slices.Contains(n.basic, a.name):
@@ -91,6 +105,8 @@ func (n *namesOf) judge(list []answer) {
 		case v.path == "" && module[a.off]:
 			if n.isModule(a.name, ours.path) {
 				n.r.ok("V is silent: modules that lead to their folder", 1)
+			} else if n.missing(a.name) {
+				n.r.unjudged("modules that are not in V", 1)
 			} else {
 				bad("not that module")
 			}
@@ -104,18 +120,49 @@ func (n *namesOf) judge(list []answer) {
 			}
 		case module[a.off] && filepath.Dir(ours.path) == filepath.Dir(v.path):
 			n.r.ok("modules: V leads to the member that follows, which is there", 1)
-		case (a.name == "C" || a.name == "JS") && i+1 < len(list) && list[i+1].def == a.def && list[i+1].at == a.at:
-			n.r.ok("C and JS: V leads to the member that follows", 1)
 		case ours.path == v.path && strings.HasSuffix(n.text(v)[:max(0, ours.off-v.off)], "."):
 			n.r.ok("definitions as in V, which includes the C. before the name", 1)
 		case ours.path == "":
 			bad("nothing")
+		case n.within(ours, v):
+			n.r.ok("definitions: V leads into the value of what has that name", 1)
 		case n.names(ours, a.name) && !n.names(v, a.name):
 			bad("V leads to another name")
+		case v == spot{n.c.rel(n.path), a.off}:
+			bad("V leads to the name itself")
 		default:
 			bad("another")
 		}
 	}
+}
+
+// others returns the flags that change which code there is and that t does not have. V
+// has them from comments such as `// vtest vflags: -d http3`.
+func others(flags string, t project.Target) string {
+	var out []string
+	f := strings.Fields(flags)
+	for i := 0; i < len(f); i++ {
+		has := ""
+		switch f[i] {
+		case "-os":
+			has = t.OS
+		case "-arch":
+			has = t.Arch
+		case "-d":
+			has = t.Define
+		case "-gc":
+			has = "boehm"
+		case "-autofree", "-ownership", "-prealloc":
+			out = append(out, f[i])
+			continue
+		default:
+			continue
+		}
+		if i++; i < len(f) && f[i] != has {
+			out = append(out, f[i-1]+" "+f[i])
+		}
+	}
+	return strings.Join(out, " ")
 }
 
 // What names something that has no declaration of its own.
@@ -130,6 +177,39 @@ func (n *namesOf) isModule(name, file string) bool {
 		}
 	}
 	return strings.HasSuffix(dir, "/"+name)
+}
+
+// missing reports whether the module that this file names so has no folder.
+func (n *namesOf) missing(name string) bool {
+	for _, im := range n.f.Unit().Imports {
+		if im.Name == name {
+			dir := "/" + strings.ReplaceAll(im.Path, ".", "/")
+			return !slices.ContainsFunc(n.c.all, func(p string) bool { return strings.HasSuffix(filepath.ToSlash(filepath.Dir(p)), dir) })
+		}
+	}
+	return false
+}
+
+// within reports whether v is in the value of the constant or variable declared at a place.
+func (n *namesOf) within(at, v spot) bool {
+	f := n.s.File(filepath.Join(n.c.root, at.path))
+	if at.path != v.path || f == nil {
+		return false
+	}
+	f.Unit().File.Fill()
+	for _, x := range f.Unit().File.PathTo(at.off) {
+		var value syntax.Expr
+		switch x := x.(type) {
+		case *syntax.ConstSpec:
+			value = x.Value
+		case *syntax.DefineStmt:
+			value = x.Rhs[len(x.Rhs)-1]
+		}
+		if value != nil && at.off < value.Pos() && value.Pos() <= v.off && v.off < value.End() {
+			return true
+		}
+	}
+	return false
 }
 
 func (n *namesOf) ours(off int) spot {

@@ -86,7 +86,7 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 	case *syntax.MapLit:
 		return c.mapLit(x, want)
 	case *syntax.OrExpr:
-		return c.orExpr(x, true)
+		return c.orExpr(x, want, true)
 	case *syntax.AsExpr:
 		t := c.value(x.X, nil)
 		to := c.typ(x.Type)
@@ -156,6 +156,12 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 			}
 		case "env":
 			return String
+		case "embed_file":
+			if p := c.w.Package(c.w.Resolve(c.unit, "v.embed_file")); p != nil {
+				if o := p.Lookup("EmbedFileData"); o != nil && o.Kind == StructObj {
+					return named(o, nil)
+				}
+			}
 		}
 		return nil
 	case *syntax.ComptimeSelector:
@@ -275,8 +281,8 @@ func (c *checker) ident(x *syntax.Ident) Type {
 		return &typeValue{b}
 	}
 	o := c.lookup(name)
-	if o != nil && o.Pkg == c.w.Builtin && c.pkg != o.Pkg {
-		if m, im := c.module(name); im != nil { // an import comes before what builtin has
+	if o != nil && c.pkg != o.Pkg && (o.Pkg == c.w.Builtin || strings.HasSuffix(c.unit.Path, ".vsh")) {
+		if m, im := c.module(name); im != nil { // an import comes before what everybody sees
 			c.useModule(x, m, im)
 			return m
 		}
@@ -369,7 +375,7 @@ func (c *checker) enumVal(x *syntax.EnumVal, want Type) Type {
 	} else if r, ok := want.(*Result); ok {
 		want = r.Elem
 	}
-	n, ok := deref(c.under(want)).(*Named)
+	n, ok := c.under(deref(c.under(want))).(*Named)
 	if !ok {
 		return nil
 	}
@@ -793,8 +799,11 @@ func (c *checker) postfix(x *syntax.Postfix) Type {
 
 // orExpr types `x or { ... }`. used is false when the value is dropped, and then
 // the block need not have one.
-func (c *checker) orExpr(x *syntax.OrExpr, used bool) Type {
-	t := c.option(c.value(x.X, nil))
+func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
+	if _, isMatch := x.X.(*syntax.Match); !isMatch {
+		want = nil
+	}
+	t := c.option(c.value(x.X, want))
 	inner, wrapped := unwrap(t)
 	if !wrapped {
 		inner = t
@@ -858,7 +867,10 @@ func (c *checker) isTypeExpr(x syntax.Expr) bool {
 func (c *checker) structLit(x *syntax.StructLit, want Type) Type {
 	var t Type
 	if st, ok := x.Type.(*syntax.StructType); ok && st.Decl == nil { // struct { a: 1 }
-		t = nil
+		inner, _ := unwrap(want)
+		if n, ok := c.under(inner).(*Named); ok && n.Name == inlineStruct {
+			t = n
+		}
 	} else if x.Type != nil {
 		tv := c.expr(x.Type, nil)
 		if v, ok := tv.(*typeValue); ok {
@@ -885,6 +897,18 @@ func (c *checker) structLit(x *syntax.StructLit, want Type) Type {
 func (c *checker) fieldValues(x *syntax.StructLit, t Type) {
 	u := deref(c.under(t))
 	switch u := u.(type) {
+	case *Basic:
+		for _, f := range x.Fields {
+			var ft Type
+			if f.Name != nil && u == String { // string{str: p, len: n}
+				if m, ok := c.builtinField("string", f.Name.Name); ok {
+					c.useAs(f.Name, m.Obj, m.Type)
+					ft = m.Type
+				}
+			}
+			c.value(f.X, ft)
+		}
+		return
 	case *Array, *Fixed:
 		for _, f := range x.Fields {
 			var ft Type
@@ -1215,7 +1239,7 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 		}
 		var t Type
 		if or, ok := x.X.(*syntax.OrExpr); ok { // &m[key] or { nil }
-			t = c.record(or, c.orExpr(or, true))
+			t = c.record(or, c.orExpr(or, want, true))
 		} else {
 			t = c.expr(x.X, want)
 		}
@@ -1298,7 +1322,7 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 		return Bool
 	case syntax.KwIn, syntax.NotIn:
 		// An enum value on the left takes its type from the right.
-		if _, short := x.X.(*syntax.EnumVal); short {
+		if isShort(x.X) {
 			t := c.value(x.Y, nil)
 			c.value(x.X, elemOf(deref(c.under(t))))
 			return Bool
@@ -1349,7 +1373,7 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 	if compare {
 		want = nil
 	}
-	if _, short := x.X.(*syntax.EnumVal); short && want == nil {
+	if want == nil && isShort(x.X) {
 		rt := c.value(x.Y, nil)
 		lt := c.value(x.X, rt)
 		return c.binaryResult(x, lt, rt)
@@ -1362,6 +1386,32 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 		}
 	}
 	return c.binaryWith(x, lt, want)
+}
+
+// isShort reports whether x is written as `.value`, for which what is around it has to
+// tell the enum.
+func isShort(x syntax.Expr) bool {
+	switch x := x.(type) {
+	case *syntax.EnumVal:
+		return true
+	case *syntax.Paren:
+		return isShort(x.X)
+	case *syntax.Binary:
+		return x.Op == syntax.Pipe && isShort(x.X)
+	case *syntax.If:
+		return slices.ContainsFunc(x.Branches, func(b *syntax.IfBranch) bool { return isShortBlock(b.Body) })
+	case *syntax.Match:
+		return slices.ContainsFunc(x.Branches, func(b *syntax.MatchBranch) bool { return isShortBlock(b.Body) })
+	}
+	return false
+}
+
+func isShortBlock(b *syntax.Block) bool {
+	if len(b.Stmts) == 0 {
+		return false
+	}
+	s, ok := b.Stmts[len(b.Stmts)-1].(*syntax.ExprStmt)
+	return ok && isShort(s.X)
 }
 
 func (c *checker) operandBool(x syntax.Expr, op syntax.Kind) {
