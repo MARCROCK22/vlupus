@@ -223,8 +223,9 @@ type (
 	}
 	Sql struct {
 		exprNode
-		DB   Expr
-		Body Span
+		DB     Expr
+		Body   Span
+		Blocks []Span // the pairs of braces in the body
 	}
 	// MutExpr is `mut x` or `shared x` where V allows it before a value.
 	MutExpr struct {
@@ -338,7 +339,10 @@ type (
 		stmtNode
 		Name *Ident
 	}
-	Asm       struct{ stmtNode }
+	Asm struct {
+		stmtNode
+		Body Span
+	}
 	HashStmt  struct{ stmtNode }
 	EmptyStmt struct{ stmtNode }
 )
@@ -375,25 +379,29 @@ type (
 	ConstSpec struct {
 		Span
 		Attrs []*Attr
+		Lang  string // "C" in `const C.X int`
 		Name  *Ident
 		Value Expr
 	}
 	ConstDecl struct {
 		stmtNode
-		Attrs []*Attr
-		Pub   bool
-		Specs []*ConstSpec
+		Attrs  []*Attr
+		Pub    bool
+		LParen int32 // 0 for a single one without parentheses
+		Specs  []*ConstSpec
 	}
 	GlobalSpec struct {
 		Span
+		Lang  string
 		Name  *Ident
 		Type  Expr
 		Value Expr
 	}
 	GlobalDecl struct {
 		stmtNode
-		Attrs []*Attr
-		Specs []*GlobalSpec
+		Attrs  []*Attr
+		LParen int32 // 0 for a single one without parentheses
+		Specs  []*GlobalSpec
 	}
 	EnumField struct {
 		Span
@@ -407,6 +415,7 @@ type (
 		Pub    bool
 		Name   *Ident
 		Base   Expr
+		LBrace int32
 		Fields []*EnumField
 	}
 	Field struct {
@@ -426,6 +435,7 @@ type (
 		Name       *Ident // nil for an inline struct
 		TypeParams []*Ident
 		Implements []Expr
+		LBrace     int32
 		Fields     []*Field
 	}
 	InterfaceDecl struct {
@@ -435,6 +445,7 @@ type (
 		Lang       string
 		Name       *Ident
 		TypeParams []*Ident
+		LBrace     int32
 		Embeds     []Expr
 		Fields     []*Field
 		Methods    []*FnDecl

@@ -1,6 +1,7 @@
 package syntax
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 )
@@ -556,13 +557,12 @@ func (p *parser) constDecl(start int32, attrs []*Attr, pub bool) Stmt {
 		s := &ConstSpec{Attrs: p.attrs()}
 		from := p.pos()
 		s.Name = p.name("constant name")
-		foreign := false
 		for p.k() == Dot && p.attached() { // const C.X int
 			p.next()
+			s.Lang = cmp.Or(s.Lang, s.Name.Name)
 			s.Name = p.name("constant name")
-			foreign = true
 		}
-		if foreign && p.k() != Assign {
+		if s.Lang != "" && p.k() != Assign {
 			if !p.nl() && p.startsType() {
 				p.typ()
 			}
@@ -573,7 +573,7 @@ func (p *parser) constDecl(start int32, attrs []*Attr, pub bool) Stmt {
 		d.Specs = append(d.Specs, s)
 	}
 	if p.k() == LParen {
-		p.next()
+		d.LParen = p.next().Pos
 		p.list(RParen, spec)
 	} else {
 		spec()
@@ -623,6 +623,7 @@ func (p *parser) globalDecl(start int32, attrs []*Attr) Stmt {
 		s := &GlobalSpec{Name: p.name("variable name")}
 		for p.k() == Dot && p.attached() {
 			p.next()
+			s.Lang = cmp.Or(s.Lang, s.Name.Name)
 			s.Name = p.name("variable name")
 		}
 		if p.k() != Assign && !p.nl() && p.startsType() {
@@ -636,7 +637,7 @@ func (p *parser) globalDecl(start int32, attrs []*Attr) Stmt {
 		d.Specs = append(d.Specs, s)
 	}
 	if p.k() == LParen {
-		p.next()
+		d.LParen = p.next().Pos
 		p.list(RParen, spec)
 	} else {
 		spec()
@@ -663,6 +664,7 @@ func (p *parser) enumDecl(start int32, attrs []*Attr, pub bool) Stmt {
 	if p.got(KwAs) {
 		d.Base = p.typ()
 	}
+	d.LBrace = p.pos()
 	if p.want(LBrace) {
 		var field func()
 		field = func() {
@@ -674,6 +676,10 @@ func (p *parser) enumDecl(start int32, attrs []*Attr, pub bool) Stmt {
 			if p.k() != Name && !p.k().IsKeyword() {
 				return
 			}
+			from := p.pos()
+			if len(attrs) > 0 {
+				from = attrs[0].P
+			}
 			f := &EnumField{Attrs: attrs, Name: p.ident()}
 			if p.got(Assign) {
 				old := p.inEnum
@@ -682,7 +688,7 @@ func (p *parser) enumDecl(start int32, attrs []*Attr, pub bool) Stmt {
 				p.inEnum = old
 			}
 			f.Attrs = append(f.Attrs, p.attrsInline()...)
-			f.Span = p.span(f.Name.P)
+			f.Span = p.span(from)
 			d.Fields = append(d.Fields, f)
 			p.got(Comma)
 		}
@@ -785,6 +791,7 @@ func (p *parser) structDecl(start int32, attrs []*Attr, pub, isType bool) *Struc
 			}
 		}
 	}
+	d.LBrace = p.pos()
 	if p.k() == LBrace {
 		p.next()
 		d.Fields, _ = p.fields(false)
@@ -817,9 +824,7 @@ func (p *parser) fields(isInterface bool) (fields []*Field, methods []*FnDecl) {
 			p.comptimeFields(entry)
 			return
 		}
-		// Modifiers of a single field: `pub mut b int`.
-		for k := p.k(); (k == KwPub || k == KwMut) && !p.peek(1).NL && (p.peek(1).Kind == KwMut ||
-			p.peek(1).Kind == Name && !p.peek(2).NL && p.peek(2).Kind != Assign && p.peek(2).Kind != AttrOpen); k = p.k() {
+		for k := p.k(); (k == KwPub || k == KwMut) && p.modifies(); k = p.k() {
 			oldMut, oldPub := mut, pub
 			defer func() { mut, pub = oldMut, oldPub }()
 			mut, pub = mut || k == KwMut, pub || k == KwPub
@@ -885,11 +890,50 @@ func (p *parser) fields(isInterface bool) (fields []*Field, methods []*FnDecl) {
 	return fields, methods
 }
 
+// modifies reports whether `pub` or `mut` is about the field that follows, as in
+// `pub mut b int`, and not the name of one, as in `pub map[string]int`.
+func (p *parser) modifies() bool {
+	name, after := p.peek(1), p.peek(2)
+	if name.NL {
+		return false
+	}
+	if name.Kind == KwMut || name.Kind == AttrOpen {
+		return true
+	}
+	if name.Kind != Name && !name.Kind.IsKeyword() || after.NL {
+		return false
+	}
+	switch after.Kind {
+	case Assign, AttrOpen, Dot, Semi, RBrace, EOF:
+		return false
+	}
+	switch name.Kind {
+	case KwFn, KwTypeOf:
+		return after.Kind != LParen
+	case KwStruct, KwUnion:
+		return after.Kind != LBrace
+	case KwShared, KwAtomic:
+		return !p.startsTypeAt(2)
+	}
+	switch p.text(name) {
+	case "map":
+		return after.Kind != LBrack
+	case "chan", "thread":
+		return !p.startsTypeAt(2)
+	}
+	if after.Kind == LBrack { // `pub items []int`, but not `pub Box[int]`
+		end := p.closing(2) + 1
+		return end > 0 && !p.peek(end).NL && p.startsTypeAt(end)
+	}
+	return true
+}
+
 func (p *parser) interfaceDecl(start int32, attrs []*Attr, pub bool) Stmt {
 	p.next()
 	d := &InterfaceDecl{Attrs: attrs, Pub: pub, Name: p.name("interface name")}
 	d.Lang = p.lang(&d.Name)
 	d.TypeParams = p.typeParams()
+	d.LBrace = p.pos()
 	if p.want(LBrace) {
 		fields, methods := p.fields(true)
 		d.Methods = methods
@@ -1690,23 +1734,29 @@ func (p *parser) asmStmt() Stmt {
 	for !p.nl() && p.k() != LBrace && p.k() != EOF {
 		p.next()
 	}
-	p.skipBraces()
-	return &Asm{stmtNode{p.span(start)}}
+	body, _ := p.skipBraces()
+	return &Asm{stmtNode{p.span(start)}, body}
 }
 
-// skipBraces skips a balanced { ... } whose contents are not V.
-func (p *parser) skipBraces() Span {
+// skipBraces skips a balanced { ... } whose contents are not V. It returns where it is, and
+// where those inside of it are.
+func (p *parser) skipBraces() (all Span, inside []Span) {
 	start := p.pos()
 	if !p.want(LBrace) {
-		return Span{start, start}
+		return Span{start, start}, nil
 	}
-	for depth := 1; depth > 0 && p.k() != EOF && !p.startsDecl(); p.next() {
+	open := []int32{start}
+	for ; len(open) > 0 && p.k() != EOF && !p.startsDecl(); p.next() {
 		switch p.k() {
 		case LBrace:
-			depth++
+			open = append(open, p.pos())
 		case RBrace:
-			depth--
+			last := len(open) - 1
+			if last > 0 {
+				inside = append(inside, Span{open[last], p.tok().End})
+			}
+			open = open[:last]
 		}
 	}
-	return p.span(start)
+	return p.span(start), inside
 }

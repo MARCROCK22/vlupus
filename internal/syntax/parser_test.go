@@ -287,6 +287,20 @@ func TestOldFieldAttributes(t *testing.T) {
 	}
 }
 
+// TestFieldsCalledPub has fields whose name is a modifier, and others with it before them.
+func TestFieldsCalledPub(t *testing.T) {
+	for code, want := range map[string]string{
+		"pub []int": "pub", "pub map[string]int": "pub", "pub &int = nil": "pub", "pub Box[int]": "pub", "pub m.Box": "pub", "pub chan int": "pub", "mut fn (int)": "mut",
+		"pub struct {}": "pub", "pub shared Foo": "pub", "pub int @[a]": "pub", "pub items []int": "items", "pub items [3]int = init()": "items", "pub mut b int": "b",
+		"mut b fn (int)": "b", "pub type string": "type", "pub chan": "pub", "pub @[a] b int": "b", "pub map int": "map",
+	} {
+		f := parseOK(t, "module foo\n\nstruct A {\n\t"+code+"\n}\n")
+		if a := f.Decls[1].(*StructDecl); len(a.Fields) != 1 || a.Fields[0].Name == nil || a.Fields[0].Name.Name != want {
+			t.Errorf("%s has %d fields, the first %+v", code, len(a.Fields), a.Fields[0].Name)
+		}
+	}
+}
+
 func TestCallOnNextLine(t *testing.T) {
 	f := parseOK(t, `module foo
 

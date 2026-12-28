@@ -628,7 +628,7 @@ func (p *parser) nameExpr() Expr {
 			start := p.next().Pos
 			s := &Sql{}
 			p.withHeader(strictHeader, func() { s.DB = p.expr(precLowest) })
-			s.Body = p.skipBraces()
+			s.Body, s.Blocks = p.skipBraces()
 			s.Span = p.span(start)
 			return s
 		}
