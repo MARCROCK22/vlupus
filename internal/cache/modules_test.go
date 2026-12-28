@@ -1,6 +1,7 @@
 package cache
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -42,6 +43,24 @@ module zebra
 		slices.SortStableFunc(want, func(a, b project.Module) int { return strings.Compare(a.Name(), b.Name()) })
 		if got := s.ModulesNamed(dir, prefix); !slices.Equal(got, want) {
 			t.Errorf("%q: got %v, want %v", prefix, got, want)
+		}
+	}
+}
+
+// TestModulesOfChanged writes a file as another program does, which makes it empty first.
+func TestModulesOfChanged(t *testing.T) {
+	dir := vtest.Write(t, "-- v.mod --\nModule {}\n-- main.v --\nmodule main\n-- shapes/shapes.v --\nmodule shapes\n")
+	path := filepath.Join(dir, "shapes", "shapes.v")
+	s := New(vtest.Config())
+	for _, src := range []string{"", "module shapes\n", "module main\n", "module shapes\n\nfn f() {}\n"} {
+		if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		s = s.WithDiskChanges([]string{path})
+		s.File(path)
+		there := slices.ContainsFunc(s.Modules(dir), func(m project.Module) bool { return m.Path == "shapes" })
+		if want := strings.Contains(src, "module shapes"); there != want {
+			t.Errorf("with %q the module is there: %v", src, there)
 		}
 	}
 }

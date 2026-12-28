@@ -113,6 +113,12 @@ func checkName(o *sema.Object, name string) error {
 		return fmt.Errorf("`%s` is a word of the language", name)
 	}
 	upper := strings.ContainsFunc(name, unicode.IsUpper)
+	if o.Kind == sema.TypeParamObj {
+		if len(name) != 1 || !upper {
+			return errors.New("the name of a type parameter is a capital letter")
+		}
+		return nil
+	}
 	if o.Kind.IsType() || o.Kind == sema.VariantObj {
 		if !unicode.IsUpper(rune(name[0])) {
 			return errors.New("the name of a type starts with a capital letter")
@@ -233,6 +239,11 @@ func (v *view) conflict(o *sema.Object, name string) error {
 		return fmt.Errorf("`%s` is the name of the module", name)
 	}
 	switch {
+	case o.Kind == sema.TypeParamObj:
+		if v.in.Pkg.Lookup(name) != nil || slices.Contains(v.in.TypeParamsAt(o.Span.Pos()), name) {
+			return taken
+		}
+		return nil
 	case isLocal(o):
 		if x := v.in.Pkg.Lookup(name); v.in.Clashes(o, name) || x != nil && x.Kind == sema.ConstObj {
 			return taken
@@ -393,14 +404,14 @@ func (r *renamer) verify(files []string, after *cache.Snapshot, moved shifts) er
 			return
 		}
 		f, sh := r.s.File(path), moved[path]
-		names := map[int32][]*sema.Object{}
+		names := map[int32][]*sema.Use{}
 		for u := range is.All() {
 			if u.Obj != nil {
-				names[u.Span.P] = append(names[u.Span.P], u.Obj)
+				names[u.Span.P] = append(names[u.Span.P], u)
 			}
 		}
 		for u := range was.All() {
-			if u.Obj != nil && !slices.ContainsFunc(names[sh.of(u.Span.P)], func(o *sema.Object) bool { return same(u.Obj, o) }) {
+			if u.Obj != nil && !slices.ContainsFunc(names[sh.of(u.Span.P)], func(n *sema.Use) bool { return u.Part == n.Part && same(u.Obj, n.Obj) }) {
 				found[i] = fmt.Errorf("with the name `%s`, `%s` would no longer mean the same in %s", r.name, u.Span.Text(f.Text()), where(f, u.Span))
 				return
 			}

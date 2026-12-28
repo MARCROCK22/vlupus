@@ -43,10 +43,30 @@ fn (s string) secret() int {
 	return 0
 }
 
+pub fn (b bool) str() string {
+	return ''
+}
+
 pub fn (n int) str() string {
 	return ''
 }
 
 pub fn (n int) hex() string {
+	return ''
+}
+
+pub fn (p &u8) vstring() string {
+	return ''
+}
+
+pub fn (p byteptr) vstring() string {
+	return ''
+}
+
+pub fn (p &u8) vstring_literal() string {
+	return ''
+}
+
+pub fn (p byteptr) vstring_literal() string {
 	return ''
 }

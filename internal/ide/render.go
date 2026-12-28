@@ -83,6 +83,8 @@ func (v *view) describe(o *sema.Object, t sema.Type) string {
 			access += "mut "
 		}
 		return access + s + owner(o)
+	case *syntax.Arg: // of a literal without a type
+		return o.Name + " " + typ
 	case *syntax.EnumField:
 		s := o.Name
 		if o.Owner != nil {

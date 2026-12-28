@@ -79,11 +79,6 @@ func (t typeOf) flags() (out []string) {
 	return out
 }
 
-type spot struct {
-	path string
-	off  int
-}
-
 // pair is the question whether a type implements an interface, or is a variant of a sum type.
 type pair struct {
 	t, i  typeOf
@@ -751,7 +746,7 @@ func (j *implementing) ask(pr *inquiry) {
 				j.r.miss(p.why, j.place(p.i.at()), "%s, %s", p.i.o.Name, p.t.o.Name)
 			}
 			for _, m := range uses {
-				question(p, t+text[m[1]-1:closing(text, m[1]-1)+1], i)
+				question(p, t+text[m[1]-1:closes(text, m[1]-1)+1], i)
 			}
 			continue
 		}

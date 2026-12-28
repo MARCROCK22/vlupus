@@ -156,7 +156,7 @@ func typeShown(a answer) (kind, name string) {
 	}
 	for {
 		if strings.HasPrefix(text, "map[") {
-			text = text[closing(text, 3)+1:]
+			text = text[closes(text, 3)+1:]
 		} else if m := aroundType.FindString(text); m != "" {
 			text = text[len(m):]
 		} else if strings.HasPrefix(text, "fn ") || strings.HasPrefix(text, "fn(") {
@@ -173,11 +173,11 @@ func result(text string) string {
 	if open < 0 {
 		return ""
 	}
-	return strings.TrimSpace(text[closing(text, open)+1:])
+	return strings.TrimSpace(text[closes(text, open)+1:])
 }
 
-// closing returns where the bracket at i closes.
-func closing(text string, i int) int {
+// closes returns where the bracket at i closes.
+func closes(text string, i int) int {
 	for depth := 0; i < len(text); i++ {
 		switch text[i] {
 		case '(', '[':

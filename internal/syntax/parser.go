@@ -1389,7 +1389,7 @@ func (p *parser) fnDecl(start int32, attrs []*Attr, pub bool) *FnDecl {
 	p.next()
 	d := &FnDecl{Attrs: attrs, Pub: pub}
 	if p.k() == LParen {
-		params := p.params(true)
+		params := p.params(true, true)
 		if len(params) > 0 {
 			d.Receiver = params[0]
 		}
@@ -1529,7 +1529,7 @@ func (p *parser) signature(d *FnDecl) {
 		p.unexpected("`(`")
 		return
 	}
-	d.Params = p.params(d.Lang == "")
+	d.Params = p.params(d.Lang == "", true)
 	if p.k() == LBrack && !p.nl() && p.peek(1).NL && !p.typeAfterBrackets(0) {
 		p.unexpected("`{`")
 	}
@@ -1545,8 +1545,9 @@ func (p *parser) result() Expr {
 }
 
 // params parses `(a, b int, c string)`. The parameters have names for sure if it is
-// named: otherwise `(int, b string)` begins with a type.
-func (p *parser) params(named bool) (out []*Param) {
+// named: otherwise `(int, b string)` begins with a type. In a declaration `thread int`
+// is a parameter called `thread`.
+func (p *parser) params(named, decl bool) (out []*Param) {
 	p.next() // (
 	p.within(func() {
 		for {
@@ -1555,7 +1556,7 @@ func (p *parser) params(named bool) (out []*Param) {
 				break
 			}
 			before := p.i
-			out = append(out, p.param())
+			out = append(out, p.param(decl))
 			if !p.got(Comma) && p.k() != RParen && p.k() != Semi && !p.nl() {
 				p.unexpected("`,` or `)`")
 				if p.i == before {
@@ -1586,7 +1587,7 @@ var basicTypes = map[string]bool{
 	"chan": true, "thread": true,
 }
 
-func (p *parser) param() *Param {
+func (p *parser) param(decl bool) *Param {
 	from := p.pos()
 	p.attrs()
 	q := &Param{}
@@ -1628,7 +1629,7 @@ func (p *parser) param() *Param {
 		case n.Kind == LBrack && n.Pos == t.End:
 			named = false
 		case s == "chan" && n.Kind != KwFn, s == "thread" && !q.Mut:
-			named = false
+			named = decl
 		}
 	}
 	if named {
@@ -1730,7 +1731,7 @@ func (p *parser) anyType() Expr {
 		}
 		t := &FnType{}
 		if p.k() == LParen {
-			t.Params = p.params(false)
+			t.Params = p.params(false, false)
 			for _, q := range t.Params {
 				if x, ok := q.Type.(*PrefixType); ok && x.Op == Ellipsis && strings.HasPrefix(p.src[q.P:], "mut") {
 					p.errorAt(q.P, q.E, notMut)
@@ -1799,7 +1800,7 @@ func (p *parser) anyType() Expr {
 		return &ChanType{exprNode{p.span(start)}, nil, id.Name == "thread"}
 	}
 	if p.k() == LBrace && p.attached() && p.peek(1).Kind == Name && p.text(p.peek(1)) == "packed" {
-		p.skipBraces() // u7{packed: true}
+		p.skipBraces(nil) // u7{packed: true}
 	}
 	if basicTypes[id.Name] && p.k() == LBrack { // [2]int[1, 2]
 		return id
@@ -2283,18 +2284,47 @@ func (p *parser) asmStmt() Stmt {
 	for !p.nl() && p.k() != LBrace && p.k() != EOF {
 		p.next()
 	}
-	p.skipBraces()
-	return &Asm{stmtNode{p.span(start)}}
+	s := &Asm{}
+	part := 0 // the code, what it writes, what it reads, and what it spoils
+	var code []*Ident
+	named := map[string]bool{}
+	p.skipBraces(func() bool {
+		switch {
+		case p.k() == Semi:
+			part++
+		case p.k() == Name && part == 0:
+			code = append(code, p.ident())
+			return true
+		case p.k() == LParen && (part == 1 || part == 2):
+			p.next()
+			if p.k() == RParen {
+				return false
+			}
+			p.within(func() { s.Args = append(s.Args, p.expr(precLowest)) })
+			if id, ok := s.Args[len(s.Args)-1].(*Ident); ok && p.peek(1).Kind != KwAs {
+				named[id.Name] = true
+			}
+			return true
+		}
+		return false
+	})
+	s.Names = slices.DeleteFunc(code, func(id *Ident) bool { return !named[id.Name] })
+	s.Span = p.span(start)
+	return s
 }
 
-// skipBraces skips a balanced { ... } whose contents are not V.
-func (p *parser) skipBraces() Span {
+// skipBraces skips a balanced { ... } whose contents are not V. take is called before
+// each token that is not in other braces, and tells if it has gone past it.
+func (p *parser) skipBraces(take func() bool) Span {
 	start := p.pos()
 	if !p.want(LBrace) {
 		return Span{start, start}
 	}
-	for depth := 1; depth > 0 && p.k() != EOF && !p.startsDecl(); p.next() {
-		switch p.k() {
+	for depth := 1; depth > 0 && p.k() != EOF && !p.startsDecl(); {
+		if depth == 1 && take != nil && take() {
+			continue
+		}
+		switch p.next().Kind {
 		case LBrace:
 			depth++
 		case RBrace:

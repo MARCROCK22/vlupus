@@ -2,7 +2,7 @@
 // It checks each file as part of the program or module it belongs to, for a platform that
 // builds it, with the compiler that patch.sh makes.
 //
-//	answers [-shard 1/4] [-out folder] vroot
+//	answers [-shard 1/4] [-had folder] [-out folder] vroot
 //
 // ../answers.go reads what it writes.
 package main
@@ -14,6 +14,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"io"
 	"io/fs"
 	"maps"
 	"os"
@@ -145,6 +146,7 @@ func plan(dir string, files []string) []*program {
 
 func main() {
 	shard := flag.String("shard", "1/1", "which part of the programs to check, and of how many")
+	had := flag.String("had", "", "folder with answers to keep: V is only asked about the other files")
 	out := flag.String("out", ".", "folder for the answers")
 	flag.Parse()
 	root := project.OnDisk(flag.Arg(0))
@@ -160,9 +162,21 @@ func main() {
 		}
 		return err
 	})
+	f, err := os.Create(filepath.Join(*out, fmt.Sprintf("answers-%d.tsv.gz", part)))
+	if err != nil {
+		panic(err)
+	}
+	a := &asker{root: root, start: time.Now()}
+	kept := a.keep(*had, part, parts, f)
+	a.out = gzip.NewWriter(f)
 	var all []*program
 	for _, dir := range slices.Sorted(maps.Keys(dirs)) {
-		all = append(all, plan(dir, dirs[dir])...)
+		for _, p := range plan(dir, dirs[dir]) {
+			p.files = slices.DeleteFunc(p.files, func(f string) bool { return kept[a.rel(f)] })
+			if len(p.files) > 0 {
+				all = append(all, p)
+			}
+		}
 	}
 	slices.SortStableFunc(all, func(a, b *program) int { return cmp.Compare(b.size, a.size) })
 	load := make([]int, parts) // the largest first, each to who has less to do
@@ -175,14 +189,8 @@ func main() {
 		}
 	}
 
-	f, err := os.Create(filepath.Join(*out, fmt.Sprintf("answers-%d.tsv.gz", part)))
-	if err != nil {
-		panic(err)
-	}
-	a := &asker{root: root, out: gzip.NewWriter(f)}
 	work := make(chan *program)
 	var wg sync.WaitGroup
-	start := time.Now()
 	for range runtime.GOMAXPROCS(0) {
 		wg.Go(func() {
 			for p := range work {
@@ -200,14 +208,15 @@ func main() {
 	slices.Sort(a.status)
 	os.WriteFile(filepath.Join(*out, fmt.Sprintf("status-%d.tsv", part)), []byte(strings.Join(a.status, "")), 0o644)
 	fmt.Printf("%d of %d programs in %v; files: %d answered, %d not; names: %d, %d with definition, %d with hover\n",
-		len(mine), len(all), time.Since(start).Round(time.Second), a.done, a.failed, a.names, a.defs, a.hovers)
+		len(mine), len(all), time.Since(a.start).Round(time.Second), a.done, a.failed, a.names, a.defs, a.hovers)
 	slices.SortFunc(a.slow, func(x, y string) int { return cmp.Compare(y, x) })
 	fmt.Println(strings.Join(a.slow[:min(len(a.slow), 25)], "\n"))
 }
 
 type asker struct {
-	root string
-	out  *gzip.Writer
+	root  string
+	out   *gzip.Writer
+	start time.Time
 
 	mu                                sync.Mutex
 	status                            []string // of each file: path, program, flags, names, definitions, hovers, why not
@@ -222,6 +231,52 @@ func (a *asker) rel(p string) string {
 	return p
 }
 
+// keep copies the answers of this part that a folder has. It returns the files that any
+// part answered about.
+func (a *asker) keep(folder string, part, parts int, out io.Writer) map[string]bool {
+	kept := map[string]bool{}
+	for i := 1; folder != ""; i++ {
+		name := filepath.Join(folder, fmt.Sprintf("answers-%d", i))
+		status, err := os.ReadFile(filepath.Join(name, fmt.Sprintf("status-%d.tsv", i)))
+		if err != nil {
+			break
+		}
+		mine := (i-1)%parts == part-1
+		for line := range strings.Lines(string(status)) {
+			f := strings.Split(strings.TrimSuffix(line, "\n"), "\t")
+			if f[6] != "" {
+				continue
+			}
+			kept[f[0]] = true
+			if mine {
+				var names, defs, hovers int
+				fmt.Sscan(strings.Join(f[3:6], " "), &names, &defs, &hovers)
+				a.count(line, names, defs, hovers)
+			}
+		}
+		if mine {
+			b, err := os.ReadFile(filepath.Join(name, fmt.Sprintf("answers-%d.tsv.gz", i)))
+			if err != nil {
+				panic(err)
+			}
+			out.Write(b)
+		}
+	}
+	return kept
+}
+
+// count adds a file that V answered about.
+func (a *asker) count(status string, names, defs, hovers int) {
+	a.status = append(a.status, status)
+	a.done++
+	a.names += names
+	a.defs += defs
+	a.hovers += hovers
+}
+
+// enough is when to leave the rest for another run, before Actions ends this one.
+const enough = 24 * time.Minute
+
 // ask checks a program, and what it does not build in other ways.
 func (a *asker) ask(p *program) {
 	left := p.files
@@ -229,11 +284,22 @@ func (a *asker) ask(p *program) {
 	for _, way := range ways(p) {
 		if len(left) == 0 {
 			return
+		} else if time.Since(a.start) > enough {
+			why = cmp.Or(why, "no time")
+			break
 		}
-		way.files, way.size = left, p.size
-		answered, err := a.run(way)
-		why = cmp.Or(why, err)
-		left = slices.DeleteFunc(slices.Clone(left), func(f string) bool { return answered[f] })
+		for range left {
+			way.files, way.size = left, p.size
+			answered, broken, err := a.run(way)
+			why = cmp.Or(why, err)
+			left = slices.DeleteFunc(slices.Clone(left), func(f string) bool { return answered[f] || f == broken })
+			if broken == "" {
+				break
+			}
+			if left = append(left, broken); len(left) == 1 { // the others do not need to wait for it
+				break
+			}
+		}
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -268,8 +334,9 @@ func ways(p *program) []*program {
 	return out
 }
 
-// run asks V about the files of p and returns those that it answered about.
-func (a *asker) run(p *program) (map[string]bool, string) {
+// run asks V about the files of p. It returns those that it answered about, the one that it
+// did not finish, and what went wrong.
+func (a *asker) run(p *program) (got map[string]bool, broken, why string) {
 	start := time.Now()
 	dir, err := os.MkdirTemp("", "ask")
 	if err != nil {
@@ -278,25 +345,34 @@ func (a *asker) run(p *program) (map[string]bool, string) {
 	defer os.RemoveAll(dir)
 	list, answers := filepath.Join(dir, "files"), filepath.Join(dir, "answers")
 	os.WriteFile(list, []byte(strings.Join(p.files, "\n")), 0o644)
-	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
-	defer cancel()
 	args := append(slices.Clone(p.flags), "-check", "-nocache", "-no-parallel", "-nocolor", "-line-info", "x.v:1:ih^0", p.path)
-	cmd := exec.CommandContext(ctx, filepath.Join(a.root, "v_ask"), args...)
-	cmd.Dir = a.root
-	cmd.Env = append(os.Environ(), "VFLAGS=", "V_ASK="+list, "V_ANSWERS="+answers, "VTMP="+dir)
-	output, err := cmd.CombinedOutput()
-	why := ""
-	if err != nil {
-		why = "exit " + err.Error() + ": " + firstError(string(output))
+	most := int64(0)
+	for from := 0; why == "" && !ended(answers); from += atOnce {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		cmd := exec.CommandContext(ctx, filepath.Join(a.root, "v_ask"), args...)
+		cmd.Dir = a.root
+		cmd.Env = append(os.Environ(), "VFLAGS=", "V_ASK="+list, "V_ANSWERS="+answers, fmt.Sprint("V_FROM=", from), "VTMP="+dir)
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} // to end what V runs too
+		cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+		cmd.WaitDelay = time.Second
+		output, err := cmd.CombinedOutput()
+		cancel()
+		if err != nil {
+			why = "exit " + err.Error() + ": " + firstError(string(output))
+		} else if _, err := os.Stat(answers); err != nil {
+			why = "no answers: " + firstError(string(output))
+		}
+		if used, ok := cmd.ProcessState.SysUsage().(*syscall.Rusage); ok {
+			most = max(most, used.Maxrss>>10)
+		}
 	}
-	used, _ := cmd.ProcessState.SysUsage().(*syscall.Rusage)
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.slow = append(a.slow, fmt.Sprintf("%7.1fs %5d MB %s %v (%d files, %d kB)", time.Since(start).Seconds(), used.Maxrss>>10, a.rel(p.path), p.flags, len(p.files), p.size>>10))
-	got := map[string]bool{}
+	a.slow = append(a.slow, fmt.Sprintf("%7.1fs %5d MB %s %v (%d files, %d kB)", time.Since(start).Seconds(), most, a.rel(p.path), p.flags, len(p.files), p.size>>10))
+	got = map[string]bool{}
 	f, err := os.Open(answers)
 	if err != nil {
-		return got, cmp.Or(why, "no answers: "+firstError(string(output)))
+		return got, "", why
 	}
 	defer f.Close()
 	var block []string
@@ -309,23 +385,23 @@ func (a *asker) run(p *program) (map[string]bool, string) {
 		}
 		if s, ok := strings.CutPrefix(line, "F\t"); ok {
 			path = strings.TrimSuffix(s, "\n")
+			broken = path
 			block, names, defs, hovers = nil, 0, 0, 0
 			continue
 		}
 		if line == "E\n" { // the whole file is there
-			got[path] = true
+			got[path], broken = true, ""
 			fmt.Fprintf(a.out, "F\t%s\t%s\t%s\n", a.rel(path), a.rel(p.path), strings.Join(p.flags, " "))
 			for _, l := range block {
 				a.out.Write([]byte(l))
 			}
-			a.done++
-			a.names += names
-			a.defs += defs
-			a.hovers += hovers
-			a.status = append(a.status, fmt.Sprintf("%s\t%s\t%s\t%d\t%d\t%d\t\n", a.rel(path), a.rel(p.path), strings.Join(p.flags, " "), names, defs, hovers))
+			a.count(fmt.Sprintf("%s\t%s\t%s\t%d\t%d\t%d\t\n", a.rel(path), a.rel(p.path), strings.Join(p.flags, " "), names, defs, hovers), names, defs, hovers)
 			continue
 		}
 		f := strings.SplitN(line, "\t", 4)
+		if len(f) < 4 { // the Z at the end, or V broke off
+			continue
+		}
 		names++
 		if f[2] != "" {
 			defs++
@@ -339,7 +415,30 @@ func (a *asker) run(p *program) (map[string]bool, string) {
 		}
 		block = append(block, strings.Join(f, "\t"))
 	}
-	return got, why
+	return got, broken, why
+}
+
+// atOnce is how many names a process of V answers about, as ask.v says.
+const atOnce = 20_000
+
+// ended reports whether V has answered about all the names.
+func ended(answers string) bool {
+	f, err := os.Open(answers)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	end := make([]byte, 3)
+	n, _ := f.ReadAt(end, max(0, size(f)-3))
+	return strings.HasSuffix("\n"+string(end[:n]), "\nZ\n")
+}
+
+func size(f *os.File) int64 {
+	st, err := f.Stat()
+	if err != nil {
+		return 0
+	}
+	return st.Size()
 }
 
 // firstError is the first line of the output of V that tells what is wrong.
