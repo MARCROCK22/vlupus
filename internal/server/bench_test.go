@@ -148,7 +148,8 @@ func BenchmarkSymbols(b *testing.B) {
 	f.Unit()
 	for b.Loop() {
 		lines := text.NewLines(f.Src).Cursor()
-		b.SetBytes(int64(len(appendSymbols(nil, &lines, ide.Symbols(f)))))
+		list := ide.Symbols(f)
+		appendSymbols(make([]byte, 0, sizeOf(list)), &lines, list)
 	}
 }
 

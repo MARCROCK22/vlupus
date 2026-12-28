@@ -28,9 +28,23 @@ func documentSymbols(c *call, p *lsp.DocumentParams) (any, error) {
 	}
 	c.slow()
 	lines := f.Lines().Cursor()
-	out := json.RawMessage(appendSymbols(nil, &lines, ide.Symbols(f)))
+	list := ide.Symbols(f)
+	out := json.RawMessage(appendSymbols(make([]byte, 0, sizeOf(list)), &lines, list))
 	f.Keep(outlineKey{}, out)
 	return out, nil
+}
+
+// sizeOf estimates how much appendSymbols adds, to have it in one piece from the start.
+func sizeOf(list []ide.Symbol) int {
+	n := 2
+	for i := range list {
+		s := &list[i]
+		n += len(s.Name) + len(s.Detail) + 210 // which is all but the names, with long numbers
+		if len(s.Children) > 0 {
+			n += sizeOf(s.Children)
+		}
+	}
+	return n
 }
 
 // appendSymbols adds a list of lsp.DocumentSymbol to b as JSON.

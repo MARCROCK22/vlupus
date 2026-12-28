@@ -87,6 +87,9 @@ func TestSymbolsJSON(t *testing.T) {
 		want := tree(f, list)
 		lines := f.Lines().Cursor()
 		raw := appendSymbols(nil, &lines, list)
+		if n := sizeOf(list); n < len(raw)*9/10 || n > len(raw)*13/10 && len(list) > 0 {
+			t.Fatalf("%d bytes were expected, not %d, for %s", n, len(raw), src)
+		}
 		var a, b any
 		if err := json.Unmarshal(raw, &a); err != nil {
 			t.Fatalf("%v in %s", err, raw)
