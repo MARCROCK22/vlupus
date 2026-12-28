@@ -1828,3 +1828,9 @@ fn count(c Cache, key string) {
 fn main() {
 	count(Cache{}, 'a')
 }
+-- own_module_as_value.v --
+module shapes
+
+pub fn same(name string) bool {
+	return shapes == name // ERROR undefined name `shapes`
+}

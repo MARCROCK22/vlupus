@@ -248,7 +248,8 @@ func (m *clone) agrees(n int, d sema.Diag) (how string, ok bool) {
 	}
 	m.errors(func(line int, x *said) {
 		name := m.names(x)
-		if sameName(d.Msg, x.Message) || name != "" && ((d.Code == "unhandled" || d.Code == "immutable") && strings.HasPrefix(d.Msg, "`"+name+"` is ") || strings.HasPrefix(d.Msg, "module `"+name+"` has no ")) {
+		module := "module " + strings.TrimPrefix(x.Message, "undefined ident: ")
+		if sameName(d.Msg, x.Message) || strings.HasPrefix(d.Msg, module+" has no ") || name != "" && ((d.Code == "unhandled" || d.Code == "immutable") && strings.HasPrefix(d.Msg, "`"+name+"` is ") || strings.HasPrefix(d.Msg, "module `"+name+"` has no ")) {
 			how, ok = "about the same name, which V does not say every time", true
 		}
 		if name != "" && strings.HasPrefix(strings.TrimLeft(m.text[min(d.Span.End()-m.from, len(m.text)):], ")"), "."+name) {

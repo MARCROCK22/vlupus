@@ -18,8 +18,13 @@ func (c *checker) record(x syntax.Expr, t Type) Type {
 // value types an expression that must not be a type or a module.
 func (c *checker) value(x syntax.Expr, want Type) Type {
 	t := c.exprValued(x, want)
-	switch t.(type) {
-	case *typeValue, *moduleRef:
+	switch t := t.(type) {
+	case *typeValue:
+		return nil
+	case *moduleRef:
+		if id, ok := x.(*syntax.Ident); ok && t.Key == c.pkg.Key { // V takes only the ones that are imported
+			c.errorf(id, "undefined", "undefined name `"+id.Name+"`")
+		}
 		return nil
 	}
 	return t
