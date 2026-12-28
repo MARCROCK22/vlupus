@@ -64,8 +64,9 @@ type Scope struct {
 	Vars   []*Object
 	types  []*Object // declared in it
 	casts  []cast
-	fn     bool // a function literal, which only sees what it captures
-	loop   bool // holds the variables of a `for ... in`
+	fn     bool     // a function literal, which only sees what it captures
+	loop   bool     // holds the variables of a `for ... in`
+	empty  []string // the options that are none here
 }
 
 type cast struct {
@@ -118,8 +119,8 @@ func AsModule(t Type) (string, bool) {
 }
 
 // Visible calls f for the variables and the types that are declared around off and can be
-// used there, innermost first.
-func (s *Scope) Visible(off int, f func(*Object, Type)) {
+// used there, innermost first. The next one with the same name is only hidden if f takes it.
+func (s *Scope) Visible(off int, f func(*Object, Type) bool) {
 	seen := map[string]bool{}
 	casts := map[string]Type{}
 	crossed := false
@@ -131,18 +132,16 @@ func (s *Scope) Visible(off int, f func(*Object, Type)) {
 		}
 		for _, o := range s.Vars {
 			if o.Span.P < int32(off) && !seen[o.Name] && o.Name != "_" && !crossed {
-				seen[o.Name] = true
 				t := o.Type
 				if c := casts[o.Name]; c != nil { // or it is one of several things
 					t = c
 				}
-				f(o, t)
+				seen[o.Name] = f(o, t)
 			}
 		}
 		for _, o := range s.types {
 			if o.Span.P < int32(off) && !seen[o.Name] {
-				seen[o.Name] = true
-				f(o, nil)
+				seen[o.Name] = f(o, nil)
 			}
 		}
 		crossed = crossed || s.fn
@@ -1146,7 +1145,7 @@ func (c *checker) exprValued(x syntax.Expr, want Type) Type {
 		c.expr(x, nil)
 		return c.record(x, Bool)
 	case *syntax.Postfix:
-		if t := c.expr(x, want); t != Void || c.unsafe == 0 || c.info == nil {
+		if t := c.expr(x, want); t != Void || c.info == nil {
 			return t
 		}
 		return c.record(x, c.info.typeOf(x.X)) // r := p++

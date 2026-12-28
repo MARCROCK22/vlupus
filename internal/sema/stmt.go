@@ -328,6 +328,9 @@ func (c *checker) define(s *syntax.DefineStmt) {
 				continue
 			}
 			types[i] = c.initial(r, c.copied(r, t))
+			if types[i] == nil && c.choices(r) != nil { // a new variable can have any of them
+				types[i] = c.whole(r)
+			}
 			if types[i] == nil && c.macros(r) {
 				types[i] = Int
 			} else if o := c.variable(r); o != nil && o.lent && types[i] != nil {
@@ -563,6 +566,9 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 		switch s.Op {
 		case syntax.Assign:
 			c.assign(r, lt, rt, "assignment")
+			if o, ok := lt.(*Option); ok && known(rt) && !isOption(rt) && rt != None && c.emptied(path(s.Lhs[i])) {
+				c.narrow([]cast{{path: path(s.Lhs[i]), t: o.Elem, opened: true}}, s.End())
+			}
 		case syntax.PlusAssign, syntax.MinusAssign, syntax.StarAssign, syntax.SlashAssign, syntax.PercentAssign:
 			c.mustHandle(r, rt)
 			c.operands(r, s.Op, lt, rt)
@@ -573,6 +579,33 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 	if len(s.Rhs) != len(s.Lhs) {
 		c.errorf(s, "count", "assignment mismatch: "+count(len(s.Lhs), "variable")+" but "+count(len(s.Rhs), "value"))
 	}
+}
+
+// emptied reports whether the option called path is none here, because of an `if`.
+func (c *checker) emptied(path string) bool {
+	for s := c.scope; s != nil && !s.fn; s = s.Parent {
+		if slices.Contains(s.empty, path) {
+			return true
+		}
+	}
+	return false
+}
+
+// empty returns the option that is none if cond is true, or if it is false.
+func empty(cond syntax.Expr, truth bool) string {
+	for {
+		p, ok := cond.(*syntax.Paren)
+		if !ok {
+			break
+		}
+		cond = p.X
+	}
+	if b, ok := cond.(*syntax.Binary); ok && (b.Op == syntax.Eq && truth || b.Op == syntax.Ne && !truth) {
+		if l, ok := b.Y.(*syntax.Lit); ok && l.Kind == syntax.KwNone {
+			return path(b.X)
+		}
+	}
+	return ""
 }
 
 // lhs types the target of an assignment. A smart cast does not apply to it.
@@ -677,13 +710,14 @@ func (c *checker) forIn(s *syntax.ForIn) {
 			o.used = true
 		}
 	}
+	named := false // the type of the list has a name
 	// value declares the variable for the elements, which are references when
 	// the list is one.
 	value := func(t Type, byRef bool) {
 		i := len(s.Vars) - 1
 		_, ptr := c.under(t).(*Pointer)
 		_, opt := c.under(t).(*Option)
-		if byRef && t != nil && !ptr && !opt && i >= 0 && !s.Vars[i].Mut {
+		if byRef && t != nil && !ptr && !opt && i >= 0 && (named || !s.Vars[i].Mut) {
 			t = &Pointer{settle(t)}
 		}
 		bind(i, t)
@@ -706,10 +740,12 @@ func (c *checker) forIn(s *syntax.ForIn) {
 			val = settle(a.Elem)
 		}
 	} else {
-		if _, wrapped := unwrap(t); wrapped {
+		if inner, wrapped := unwrap(t); wrapped {
 			c.mustHandle(s.X, t)
+			t = inner
 		}
-		u := deref(c.under(t))
+		_, named = t.(*Named)
+		u := c.under(deref(c.under(t)))
 		switch u.(type) {
 		case *Array, *Fixed, *Map:
 			if len(s.Vars) > 0 && s.Vars[len(s.Vars)-1].Mut {
@@ -748,6 +784,15 @@ func (c *checker) forIn(s *syntax.ForIn) {
 		bind(0, key)
 	}
 	value(val, byRef)
+	if some := c.choices(s.X); t == nil && len(some) > 0 && len(s.Vars) > 0 {
+		one := cast{path: Plain(s.Vars[len(s.Vars)-1].Name.Name)}
+		for _, of := range some {
+			one.any = append(one.any, elemOf(deref(c.under(of))))
+		}
+		if !slices.Contains(one.any, nil) {
+			c.narrow([]cast{one}, s.Body.Pos())
+		}
+	}
 	if _, isMap := deref(c.under(t)).(*Map); isMap && byRef && len(s.Vars) > 0 {
 		v := s.Vars[len(s.Vars)-1]
 		if o, _ := c.local(Plain(v.Name.Name)); o != nil && v.Mut && !o.inner {
@@ -873,9 +918,20 @@ func (c *checker) casting(cond syntax.Expr, truth bool) []cast {
 			}
 			e := *c.env
 			e.c = nil
-			return []cast{{path: p, t: e.typ(x.Y)}}
+			t := e.typ(x.Y)
+			if id, ok := x.X.(*syntax.Ident); ok {
+				o, _ := c.local(p)
+				if o != nil && t == nil { // `x is $map` or, in a $for, `x is variant`
+					if _, param := deref(o.Type).(*TypeParam); param {
+						return nil
+					}
+				} else if o != nil && c.describes(o.Type) {
+					p = Plain(id.Name) + ".typ"
+				}
+			}
+			return []cast{{path: p, t: t}}
 		case syntax.Ne, syntax.Eq:
-			if l, ok := x.Y.(*syntax.Lit); ok && l.Kind == syntax.KwNone && (x.Op == syntax.Ne) == truth {
+			if l, ok := x.Y.(*syntax.Lit); ok && (l.Kind == syntax.KwNone || l.Kind == syntax.KwNil) && (x.Op == syntax.Ne) == truth {
 				if p := path(x.X); p != "" {
 					c.mute++
 					quiet := c.info
@@ -884,13 +940,22 @@ func (c *checker) casting(cond syntax.Expr, truth bool) []cast {
 					c.info = quiet
 					c.mute--
 					if o, ok := t.(*Option); ok {
-						return []cast{{path: p, t: o.Elem, opened: true}}
+						if _, ptr := c.under(o.Elem).(*Pointer); ptr || l.Kind == syntax.KwNone {
+							return []cast{{path: p, t: o.Elem, opened: true}}
+						}
 					}
 				}
 			}
 		}
 	}
 	return nil
+}
+
+// describes reports whether t is what a `$for` gives to tell about a field, a variant or a
+// parameter: `field is string` asks for the type of the field.
+func (c *checker) describes(t Type) bool {
+	n, ok := t.(*Named)
+	return ok && n.Pkg == c.w.Builtin.Key && (n.Name == "FieldData" || n.Name == "VariantData" || n.Name == "FunctionParam")
 }
 
 // instantiate takes from the condition of a `$if` what the type parameters are if it is
@@ -947,11 +1012,12 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 		case letters && (result == U8 && t == Rune || result == Rune && t == U8):
 			result = U8
 		default:
-			result = c.merge(result, t)
+			result = c.merge(first(result, want, t), t)
 		}
 	}
 	fails := false    // the branch before leaves an error
 	var before []cast // what follows from the earlier conditions being false
+	var none []string // the same, for options that have nothing
 	for i, b := range x.Branches {
 		live := project.Yes
 		if x.Comptime {
@@ -982,6 +1048,7 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 		}
 		s := c.open(b)
 		c.narrow(before, b.Pos())
+		s.empty = none
 		switch cond := b.Cond.(type) {
 		case nil:
 			if fails {
@@ -998,10 +1065,16 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 			fails = false
 			c.condition(cond, "if")
 			c.narrow(c.casting(cond, true), cond.End())
+			if o := empty(cond, true); o != "" {
+				s.empty = append(slices.Clip(none), o)
+			}
 			join(b.Body)
 		}
 		c.close(s)
 		if b.Cond != nil && i+1 < len(x.Branches) {
+			if o := empty(b.Cond, false); o != "" {
+				none = append(none, o)
+			}
 			before = append(before, c.casting(b.Cond, false)...)
 		}
 	}
@@ -1107,6 +1180,15 @@ func (c *checker) merge(a, b Type) Type {
 		return b
 	}
 	return nil
+}
+
+// first is the type that the first branches have where one of type t comes: a literal of
+// theirs decides it, unless the type is expected from the outside.
+func first(result, want, t Type) Type {
+	if want == nil && t != result {
+		return settle(result)
+	}
+	return result
 }
 
 // optional is the type of a value that has type t or is none.
@@ -1331,7 +1413,7 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 				if !typed {
 					result, typed = t, true
 				} else {
-					result = c.merge(result, t)
+					result = c.merge(first(result, want, t), t)
 				}
 			}
 		} else {

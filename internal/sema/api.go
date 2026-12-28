@@ -146,9 +146,9 @@ func (w *World) options(pkg *Package, f *Fn, pos int) *Named {
 		}
 		t := w.Under(pkg, f.Params[i].Type)
 		if inner, ok := unwrap(t); ok {
-			t = w.Under(pkg, inner)
+			t = inner
 		}
-		if n, ok := deref(t).(*Named); ok {
+		if n, ok := w.Under(pkg, deref(t)).(*Named); ok {
 			if o := w.decl(pkg, n); o != nil && o.Kind == StructObj {
 				return n
 			}

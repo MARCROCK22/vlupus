@@ -412,8 +412,19 @@ func (in *Info) Variants(x syntax.Expr) []Type {
 			}
 		}
 		if slices.ContainsFunc(s.Vars, func(o *Object) bool { return o.Name == root && o.Span.P < off }) {
-			return nil
+			break
 		}
+	}
+	if i, ok := x.(*syntax.Index); ok { // those of its elements
+		var list []Type
+		for _, t := range in.Variants(i.X) {
+			elem := elemOf(deref(in.World.Under(in.Pkg, t)))
+			if elem == nil {
+				return nil
+			}
+			list = append(list, elem)
+		}
+		return list
 	}
 	return nil
 }

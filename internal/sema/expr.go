@@ -179,11 +179,7 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		case "env":
 			return String
 		case "embed_file":
-			if p := c.w.Package(c.w.Resolve(c.unit, "v.embed_file")); p != nil {
-				if o := p.Lookup("EmbedFileData"); o != nil && o.Kind == StructObj {
-					return named(o, nil)
-				}
-			}
+			return c.library("v.embed_file", "EmbedFileData")
 		}
 		return nil
 	case *syntax.ComptimeSelector:
@@ -261,6 +257,16 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 	case *syntax.PrefixType, *syntax.ArrayType, *syntax.MapType, *syntax.ChanType, *syntax.FnType, *syntax.TupleType,
 		*syntax.StructType, *syntax.ComptimeType:
 		return &typeValue{c.typ(x)}
+	}
+	return nil
+}
+
+// library returns the struct called name of a module of V, nil if it is not there.
+func (c *checker) library(module, name string) Type {
+	if p := c.w.Package(c.w.Resolve(c.unit, module)); p != nil {
+		if o := p.Lookup(name); o != nil && o.Kind == StructObj {
+			return named(o, nil)
+		}
 	}
 	return nil
 }
@@ -420,6 +426,12 @@ func (c *checker) ident(x *syntax.Ident) Type {
 		}
 		return t
 	}
+	if x == c.callee && c.fn != nil && c.fn.recv != nil { // V lets a generic method leave out the receiver
+		if m, f := c.find(c.fn.recv, name, true); f == present && m.Method {
+			c.useMember(x, &m)
+			return m.Type
+		}
+	}
 	if c.mute > 0 || c.silent() && c.assigned != x || c.w.elsewhere(c.pkg, name) || c.w.elsewhere(c.w.Builtin, name) {
 		return nil
 	}
@@ -427,11 +439,6 @@ func (c *checker) ident(x *syntax.Ident) Type {
 		c.errorf(x, "undefined", "undefined name `"+name+"`: use `:=` to declare it")
 		c.bind(x, VarObj, nil, true).used = true // one report is enough
 		return nil
-	}
-	if c.fn != nil && c.fn.recv != nil {
-		if _, found := c.member(c.fn.recv, name); found == present {
-			return nil // V lets a generic method leave out the receiver
-		}
 	}
 	if name == "err" {
 		c.errorf(x, "undefined", "undefined name `err`: an option says nothing about why it is empty, only a result `!T` does")
@@ -468,12 +475,10 @@ func (c *checker) global(name string) *Object {
 
 // enumOf returns the enum that t is, or an option or a result of it. It may be nil.
 func (c *checker) enumOf(t Type) *Named {
-	if o, ok := t.(*Option); ok {
-		t = o.Elem
-	} else if r, ok := t.(*Result); ok {
-		t = r.Elem
+	if inner, wrapped := unwrap(t); wrapped {
+		t = inner
 	}
-	if n, ok := deref(c.under(t)).(*Named); ok {
+	if n, ok := c.under(deref(c.under(t))).(*Named); ok {
 		if o := c.w.decl(c.pkg, n); o != nil && o.Kind == EnumObj {
 			return n
 		}
@@ -572,6 +577,9 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 		}
 	}
 	m, f := c.find(xt, name, call)
+	if list, ok := x.X.(*syntax.ArrayLit); ok && name == "to_fixed_size" {
+		m.Type = &Fn{Ret: &Fixed{settle(elemOf(xt)), int64(len(list.Elems))}}
+	}
 	if p, ok := deref(xt).(*TypeParam); ok {
 		m, f = c.memberOfParam(p, name, call)
 	}
@@ -958,13 +966,13 @@ func (c *checker) index(x *syntax.Index) Type {
 		if u := c.lastUse(x.X); u != nil {
 			o = u.Obj
 		}
-		if o == nil || o.Kind != FnObj && o.Kind != MethodObj || len(o.TypeParams()) == 0 {
+		if o == nil || o.Kind != FnObj && o.Kind != MethodObj || len(o.TypeParams()) == 0 { // it adds nothing
 			for _, a := range x.Args {
 				c.mute++
 				c.expr(a, nil)
 				c.mute--
 			}
-			return nil
+			return t
 		}
 		m := map[string]Type{}
 		for i, name := range o.TypeParams() {
@@ -990,6 +998,14 @@ func (c *checker) index(x *syntax.Index) Type {
 		xt = inner
 	}
 	u := c.under(xt)
+	if _, ok := u.(*Fn); ok { // cb[T], where the type of cb has a name
+		for _, a := range x.Args {
+			c.mute++
+			c.expr(a, nil)
+			c.mute--
+		}
+		return xt
+	}
 	if p, ok := u.(*Pointer); ok {
 		switch e := c.under(p.Elem).(type) {
 		case *Fixed:
@@ -1503,12 +1519,12 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 func (c *checker) mapLit(x *syntax.MapLit, want Type) Type {
 	if x.Orm { // it names the columns of a table
 		c.textUses(x.Span)
-		if p := c.w.Package(c.w.Resolve(c.unit, "orm")); p != nil {
-			if o := p.Lookup("QueryData"); o != nil {
-				return named(o, nil)
-			}
+		c.mute++
+		for _, k := range x.Keys {
+			c.dynamic(k)
 		}
-		return nil
+		c.mute--
+		return c.library("orm", "QueryData")
 	}
 	var key, val Type
 	m, _ := deref(c.under(want)).(*Map)
@@ -1543,6 +1559,37 @@ func (c *checker) mapLit(x *syntax.MapLit, want Type) Type {
 		return nil
 	}
 	return &Map{key, val}
+}
+
+// dynamic reads a condition for the ORM, which has the name of a column on the left of what
+// it compares.
+func (c *checker) dynamic(x syntax.Expr) {
+	switch x := x.(type) {
+	case *syntax.Paren:
+		c.dynamic(x.X)
+	case *syntax.Binary:
+		if x.Op == syntax.AndAnd || x.Op == syntax.OrOr {
+			c.dynamic(x.X)
+			c.dynamic(x.Y)
+		} else {
+			c.value(x.Y, nil)
+		}
+	case *syntax.If:
+		for _, b := range x.Branches {
+			s := c.open(b)
+			if g, ok := b.Cond.(*syntax.Guard); ok {
+				c.guard(g)
+			} else if b.Cond != nil {
+				c.value(b.Cond, Bool)
+			}
+			for _, s := range b.Body.Stmts {
+				if s, ok := s.(*syntax.ExprStmt); ok {
+					c.dynamic(s.X)
+				}
+			}
+			c.close(s)
+		}
+	}
 }
 
 func (c *checker) fnLit(x *syntax.FnLit) Type {
@@ -1654,7 +1701,7 @@ func (c *checker) lambda(x *syntax.Lambda, want Type) Type {
 		var t Type
 		if w != nil && i < len(w.Params) {
 			t = w.Params[i].Type
-			if _, generic := t.(*TypeParam); generic {
+			if p, generic := t.(*TypeParam); generic && !slices.Contains(c.tparams, p.Name) {
 				t = nil
 			}
 		}

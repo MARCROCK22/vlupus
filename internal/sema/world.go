@@ -349,6 +349,10 @@ func (e *env) typ(x syntax.Expr) Type {
 		return t
 	case *syntax.Paren:
 		return e.typ(x.X)
+	case *syntax.StructLit: // f[[]string{}]()
+		if x.Type != nil && len(x.Fields) == 0 {
+			return e.typ(x.Type)
+		}
 	case *syntax.Lit:
 		if x.Kind == syntax.KwNone {
 			return None

@@ -178,12 +178,15 @@ interface Named {
 		{"fn f(c Cat) {\n\tprintln(typeof(c).name.¦)\n}", "trim_space", "idx"},
 		{"fn f() {\n\tg := Cat.¦\n}", "name: method fn (Cat) string", "id"},
 		{"fn f() {\n\tg := string.¦\n}", "trim_space: method fn (string) string", "len"},
-		{"type Word = string\n\nfn f(words []Word) {\n\twords.¦\n}", "join, len, to_fixed_size", ""},
+		{"type Word = string\n\nfn f(words []Word) {\n\twords.¦\n}", "join, len, equals", "to_fixed_size"},
+		{"fn f() {\n\tx := [1, 2].¦\n}", "to_fixed_size: method fn () [2]int, len", ""},
+		{"fn f(row [2]int) {\n\trow.¦\n}", "len", "equals"},
 		{"fn f(c Cat) {\n\tprintln(c.\n\t\tna¦)\n}", "name: field string", "none"},
 		{"fn f(c Cat) {\n\tprintln(__offsetof(Cat, n¦))\n}", "name: field string", "name() none"},
 		{"fn f() {\n\tunknown().filter(i¦)\n}", "it", ""},
 		{"fn f[T](a Animal) {\n\t$for part in T.variants {\n\t\tif a is p¦ {}\n\t}\n}", "part", "println"},
-		{"fn f[T](x T) {\n\t$for m in T.methods {\n\t\tx.$m¦\n\t}\n}", "m", "match embed_file"},
+		{"fn f[T](x T) {\n\t$for m in T.methods {\n\t\tx.$m¦\n\t}\n}", "m, method", "match embed_file"},
+		{"fn f[T]() {\n\t$for part in T.fields {\n\t\t$for part in ¦part.attributes {}\n\t}\n}", "part: variable FieldData", ""},
 	} {
 		c.check(t, "main.v", rest)
 	}
@@ -336,6 +339,7 @@ fn draw(count int, c Circle) {}
 		{"fn f() {\n\tx := [3]int{i¦}\n}", "init: field int", "len if"},
 		{"fn f() {\n\tx := chan int{c¦}\n}", "cap: field int", "Circle"},
 		{"fn f() {\n\tx := string{l¦: 1}\n}", "len: field int", ""},
+		{"@[attribute]\nstruct Route {\n\tpath string\n}\n\n@[Route(p¦: '/')]\nfn f() {}", "path: field string", ""},
 		{"struct Outer {\n\tRef\n}\n\ntype Ref = &Circle\n\nfn f() {\n\tx := Outer{ra¦}\n}", "radius: field int", ""},
 		{"struct Outer {\n\tRound\n}\n\ntype Round = Circle\n\nfn f() {\n\tx := Outer{ra¦}\n}", "radius: field int", ""},
 	} {
@@ -372,6 +376,12 @@ const typical = 1
 		{"fn f() {\n\tagain:\n\tprintln('')\n\tgoto a¦\n}", "again: keyword label", "args"},
 		{"fn f() {\n\tgoto a¦\n\tagain: for {}\n}", "again: keyword label", "args"},
 		{"fn init(n int) {}\n\nfn f() {\n\ti¦\n}", "init: function fn (n int)", ""},
+		{"struct Box[T] {}\n\nfn (b Box[T]) size() int {\n\treturn 1\n}\n\nfn (b Box[T]) twice() int {\n\treturn 2 * s¦\n}", "size: method fn () int", ""},
+		{"struct Box {}\n\nfn (b Box) size() int {\n\treturn 1\n}\n\nfn (b Box) twice() int {\n\treturn 2 * s¦\n}", "", "size"},
+		{"fn f(groups map[string][]int, it string) {\n\tif it := groups[¦] {}\n}", "it: variable string", ""},
+		{"fn f(rows [2]int) {\n\tx := []typeof(r¦[0]){}\n}", "rows: variable [2]int", ""},
+		{"struct Has {\n\timport    u¦\n}", "u8: type", "ui"},
+		{"fn @implements() {}\n\nfn f() {\n\t@¦()\n}", "implements: function fn ()", "f"},
 		{"fn init() {}\n\nfn main() {\n\t¦\n}", "println, main: module", "init"},
 		{"fn f() {\n\tcount := 1\n\tg := fn [c¦] () {}\n}", "count: variable int", "continue"},
 		{"fn f() {\n\tcount := 1\n\tg := fn [c¦\n}", "count: variable int", "continue"},
@@ -412,6 +422,8 @@ pub struct Wheel {}
 
 pub interface Part {}
 
+pub type Some = Known(int) | Unknown
+
 pub fn make() Hidden {
 	return Hidden{}
 }
@@ -423,6 +435,7 @@ pub fn make() Hidden {
 		{"import parts\n\nstruct Car {\n\twheels parts.¦[int]\n\tdoors  int\n}", types, "size make"},
 		{"import parts\n\nfn f(x parts.Part) {\n\tif x is parts.¦ {}\n}", types, "size make"},
 		{"import parts\n\nfn f(x parts.Part) {\n\tmatch x {\n\t\tparts.¦ {}\n\t\telse {}\n\t}\n}", types, ""},
+		{"import parts\n\nfn f(x parts.Some) {\n\tif x is parts.Some.¦ {}\n}", "Known: value", "size None"},
 		{"import parts\n\nfn f() {\n\tx := parts.¦\n}", "Wheel: struct, size: constant int, make", "Hidden limit"},
 		{"import parts { ¦ }", "Wheel: struct, make", "Hidden size"},
 		{"import parts {\n\tWheel,\n\t¦\n}", "make: function fn () parts.Hidden", "Hidden size println"},
@@ -456,6 +469,8 @@ struct Sized {
 
 `
 	for _, c := range []offers{
+		{"type Many = []Base | []Sized\n\nfn f(m Many) {\n\tmatch m {\n\t\t[]Base, []Sized { m[0].¦ }\n\t}\n}", "id: field int", "data"},
+		{"type Many = []Base | []Sized\n\nfn f(m Many) {\n\tmatch m {\n\t\t[]Base, []Sized {\n\t\t\tfor one in m { one.¦ }\n\t\t}\n\t}\n}", "id: field int", "data"},
 		{"fn f(s Sized) {\n\ts.data.¦\n}", "small: field u8, deep: field union", "size println"},
 		{"fn f(s Sized) {\n\ts.data.deep.l¦\n}", "large: field u64", "small"},
 		{"fn f(s Sized) {\n\tx := Sized{\n\t\tdata: struct {\n\t\t\ts¦: 1\n\t\t}\n\t}\n}", "small: field u8", "size"},
@@ -519,6 +534,8 @@ $if some_flag ? {
 }
 
 fn inside() {}
+
+pub fn open(size struct { wide int }) {}
 -- lib/checks/lib_test.v --
 module checks
 `
@@ -541,6 +558,11 @@ module checks
 		{"import lib\n\nfn f(b lib.Box) {\n\tb.secret.¦\n}" + lib, "free", "id str"},
 		{"import lib\n\ntype Mine = lib.Box\n\nfn f(b Mine) {\n\tb.¦\n}" + lib, "name, key", ""},
 		{"import lib\n\nfn f() {\n\tlib.¦\n}" + lib, "Box, size", "hidden inside maybe"},
+		{"import lib\n\nfn f() {\n\th¦\n}" + lib, "hidden: variable int", ""},
+		{"import lib\n\nfn f() {\n\tx := unsafe { lib.Box{k¦: 1} }\n}" + lib, "key: field int", ""},
+		{"import lib\n\nfn f() {\n\tx := lib.Box{k¦: 1}\n}" + lib, "", "key"},
+		{"import lib\n\nfn f() {\n\tlib.open(w¦: 1)\n}" + lib, "wide: field int", ""},
+		{"import lib\n\nfn f[T]() {\n\t$for a in T.attributes {\n\t\t$if a is lib.Box { a.¦ }\n\t}\n}" + lib, "key: field int", ""},
 		{"import lib { ¦ }" + lib, "Box", "size hidden"},
 		{"import lib.¦" + lib, "", "checks"},
 	} {
@@ -597,6 +619,8 @@ fn (b Box) sized(s Size) string {
 		{"fn f(db int) {\n\tx := sql db {\n\t\tselect from Box where size == .¦\n\t}!\n}", "small: value, large", "size"},
 		{"fn f(db int, b Box) {\n\tx := sql db {\n\t\tselect from User where name == b.sized(.¦)\n\t}!\n}", "small: value, large", "size"},
 		{"fn f(db int) {\n\tx := sql db {\n\t\tselect from Box where size == Size.¦\n\t}!\n}", "small: value, large", "size"},
+		{"fn f(db int, rows []User) {\n\tsql db {\n\t\tupdate User set name = rows.n¦ where id == rows.id\n\t}!\n}", "name: field string", ""},
+		{"fn f(filter User) {\n\twhere := {\n\t\tif title := filter.name {\n\t\t\tname == t¦\n\t\t},\n\t}\n\tx := 'sql'\n}", "title: variable string", ""},
 		{"fn f(db int) {\n\tx := sql db {\n\t\tselect from User where User.¦ == 1\n\t}!\n}", "id: field int", "size"},
 	} {
 		c.check(t, "main.v", rest)
@@ -641,6 +665,7 @@ nothing to import
 `
 	for _, c := range []offers{
 		{"import ¦" + files, "parts: module, os: module", "docs tests"},
+		{"fn f() {\n\tprintln('\nimport par¦\n')\n}" + files, "", "parts"},
 		{"import parts.¦" + files, "tests: module", "docs wheel"},
 		{"import parts.tests.¦" + files, "wheel: module", "docs"},
 	} {
@@ -650,7 +675,7 @@ nothing to import
 	own.check(t, "parts/parts_test.v", "")
 	own = offers{"import ¦" + files, "parts: module", ""}
 	own.check(t, "parts/parts_test.v", "")
-	own = offers{"import ¦" + files, "os: module", "parts"}
+	own = offers{"import ¦" + files, "os: module, parts: module", ""} // it can import what is below it
 	own.check(t, "parts/parts.v", "module parts\n\n")
 	own.check(t, "parts/parts_test.v", "module parts\n\n")
 }

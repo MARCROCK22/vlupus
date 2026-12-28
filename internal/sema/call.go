@@ -92,6 +92,11 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		c.expr(a.X, nil)
 		c.mute--
 	}
+	if sel, ok := x.Fn.(*syntax.Selector); ok {
+		if page, ok := sel.X.(*syntax.ComptimeCall); ok && page.Name.Name == "veb" { // $veb.html()
+			return c.library("veb", "Result")
+		}
+	}
 	return nil
 }
 
@@ -205,12 +210,28 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 		return subst(t, m)
 	}
 
+	// others learns from the arguments that come after a lambda, which has no types.
+	others := func(args []*syntax.Arg, pos int) {
+		for i, a := range args {
+			_, isLambda := a.X.(*syntax.Lambda)
+			if a.Name != nil || a.Spread || pos+i >= len(f.Params) {
+				return
+			}
+			if !isLambda {
+				unify(f.Params[pos+i].Type, c.typeQuietly(a.X), infer)
+			}
+		}
+		for g, t := range infer {
+			infer[g] = settle(t)
+		}
+	}
+
 	pos := 0 // positional values so far
 	spread := false
 	filled := false // the options are complete: what follows is the next argument
 	var options *syntax.StructLit
 	optionsAt := func(pos int) *Named { return c.w.options(c.pkg, f.Shown(), pos) }
-	for _, a := range x.Args {
+	for i, a := range x.Args {
 		if a.Name != nil || a.Spread && optionsAt(pos) != nil && pos >= len(f.Params)-1 && !f.Variadic {
 			// Trailing `name: value` arguments build the last parameter.
 			if options == nil {
@@ -240,6 +261,9 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 		variadic := f.Variadic && pos >= len(f.Params)-1
 		var pt Type
 		if p != nil {
+			if _, isLambda := a.X.(*syntax.Lambda); isLambda && len(generic) > 0 {
+				others(x.Args[i+1:], pos+1)
+			}
 			pt = hint(p.Type)
 		}
 		if a.Spread {
@@ -255,6 +279,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 		}
 		if len(generic) > 0 && p != nil {
 			unify(p.Type, at, infer)
+			c.unifyMethods(p.Type, at, infer)
 			pt = hint(p.Type)
 		}
 		pos++
@@ -283,6 +308,25 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 		ret = subst(ret, m)
 	}
 	return ret
+}
+
+// unifyMethods is unify where the parameter is a generic interface and what is passed
+// another type: their methods tell.
+func (c *checker) unifyMethods(param, arg Type, infer map[string]Type) {
+	n, ok := deref(param).(*Named)
+	if !ok || len(n.Args) == 0 || arg == nil {
+		return
+	}
+	o := c.w.decl(c.pkg, n)
+	if o == nil || o.Kind != InterfaceObj {
+		return
+	}
+	for _, method := range c.w.info(o).methods {
+		if m, f := c.find(arg, method.Name, true); f == present {
+			of, _ := c.find(n, method.Name, true)
+			unify(of.Type, m.Type, infer)
+		}
+	}
 }
 
 // anyArgument lists the functions of builtin that take a value of any type.

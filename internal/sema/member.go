@@ -455,6 +455,8 @@ func (e *env) builtinField(typ, name string) (Member, bool) {
 	return Member{}, false
 }
 
+func isFixed(t Type) bool { _, ok := t.(*Fixed); return ok }
+
 func elemOf(t Type) Type {
 	switch t := t.(type) {
 	case *Array:
@@ -516,7 +518,7 @@ func (e *env) arrayMember(t Type, name string) (Member, found) {
 		return Member{}, unsure // it does not work, but V does not say so
 	}
 	switch name {
-	case "to_fixed_size":
+	case "to_fixed_size": // V only has it for literals, whose length it can see
 		return method(name, nil), present
 	case "equals":
 		return method(name, Bool, Param{Name: "other", Type: t}), present
@@ -915,8 +917,8 @@ func (w *World) members(pkg *Package, unit *Unit, t Type, done map[*Object]bool)
 				declared(e.at(n.Pkg), "[]"+Format(n, e.at(n.Pkg)), nil)
 			}
 			builtin("array")
-			for _, name := range []string{"wait", "to_fixed_size"} {
-				if m, f := e.member(t, name); f == present {
+			for _, name := range []string{"wait", "equals"} {
+				if m, f := e.member(t, name); f == present && (name != "equals" || !isFixed(t)) {
 					add(m)
 				}
 			}

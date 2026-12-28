@@ -95,6 +95,10 @@ type maker struct {
 type (
 	namesKey   struct{}
 	cKey       struct{}
+	globalsKey struct {
+		p    *sema.Package
+		from string
+	}
 	packageKey struct {
 		p    *sema.Package
 		from string
@@ -126,6 +130,20 @@ func (m maker) cNames(p *sema.Package) *shelf {
 			p.CNames(func(o *sema.Object) { objs = append(objs, o) })
 			return listObjects(objs)
 		}).(*list))
+	}).(*shelf)
+}
+
+// globals returns the shelf of the variables of a package that can be named alone where it
+// is imported.
+func (m maker) globals(p *sema.Package) *shelf {
+	return m.world.Keep(globalsKey{p, m.from.Key}, func() any {
+		var objs []*sema.Object
+		p.Names(func(o *sema.Object) {
+			if o.Kind == sema.GlobalObj {
+				objs = append(objs, o)
+			}
+		})
+		return m.objects(listObjects(objs))
 	}).(*shelf)
 }
 
