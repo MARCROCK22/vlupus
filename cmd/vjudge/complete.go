@@ -514,10 +514,18 @@ var otherBuiltins = regexp.MustCompile(`^vlib/builtin/(js|wasm|\w+_bare)/`)
 // unbuilt tells if V leaves out the code at off when it builds for this platform without
 // flags. Then it says nothing about what is there.
 func (t *retyper) unbuilt(off int) string {
-	const why = "a name that is not known in code that V leaves out here: for other platforms or flags"
-	target, file := t.s.Config.Target.Usual(), strings.Replace(filepath.Base(t.path), "_test.", ".", 1)
-	if otherBuiltins.MatchString(t.c.rel(t.path)) || filepath.Ext(file) == ".v" && len(target.Sources([]string{file})) == 0 {
-		return why
+	if otherBuiltins.MatchString(t.c.rel(t.path)) || t.leaves(off, t.s.Config.Target) {
+		return "a name that is not known in code that V leaves out here: for other platforms or flags"
+	}
+	return ""
+}
+
+// leaves is unbuilt for any platform.
+func (t *retyper) leaves(off int, target project.Target) bool {
+	target = target.Usual()
+	file := strings.Replace(filepath.Base(t.path), "_test.", ".", 1)
+	if filepath.Ext(file) == ".v" && len(target.Sources([]string{file})) == 0 {
+		return true
 	}
 	path := t.in.Unit.File.PathTo(off)
 	for i, n := range path {
@@ -531,14 +539,28 @@ func (t *retyper) unbuilt(off int) string {
 				is = condition(x.Cond, target)
 			}
 			if is == project.Yes && x != b || is == project.No && x == b {
-				return why
+				return true
 			}
 			if x == b {
 				break
 			}
 		}
 	}
-	return ""
+	return false
+}
+
+// instead reports whether x is what a platform that builds the code at off, unlike the one
+// here, has in the place of o.
+func (t *retyper) instead(x, o *sema.Object, off int) bool {
+	if x == nil || x.Unit == nil || x.Same(o) || x.Name != o.Name || x.Kind != o.Kind || !t.leaves(off, t.s.Config.Target) {
+		return false
+	}
+	for other := range t.s.Config.Target.Others() {
+		if other.Fits(filepath.Base(x.Unit.Path)) && !t.leaves(off, other) && (x.Unit.Path != t.path || !t.leaves(x.Span.Pos(), other)) {
+			return true
+		}
+	}
+	return false
 }
 
 // condition answers the condition of a $if.
@@ -900,12 +922,16 @@ func (t *retyper) canBe(whole, typ sema.Type, depth int) bool {
 
 // compare checks that one of the items says what the name is, with its documentation.
 func (t *retyper) compare(n usedName, u *sema.Use, found []*ide.Item, stage, what, where string, right, skip map[string]int) {
-	k := kinds[u.Obj.Kind]
+	k, obj := kinds[u.Obj.Kind], u.Obj
+	if i := slices.IndexFunc(found, func(it *ide.Item) bool { return t.instead(it.Object(), obj, n.Pos()) }); i >= 0 {
+		right["the declaration that the platform of the code has, and not the one here"]++
+		obj = found[i].Object()
+	}
 	details := []string{k.detail}
 	format := func(typ sema.Type) string { return sema.Format(sema.Settled(typ), t.in.Pkg) }
 	switch k.detail {
 	case "": // both what is declared and what it is known to be here are true
-		details = []string{format(t.in.World.TypeOf(u.Obj))}
+		details = []string{format(t.in.World.TypeOf(obj))}
 		if u.Type != nil {
 			details = append(details, format(u.Type))
 		}
@@ -963,13 +989,8 @@ func (t *retyper) compare(n usedName, u *sema.Use, found []*ide.Item, stage, wha
 		return
 	}
 	plain := func(doc string) string { return strings.Join(strings.Fields(fence.ReplaceAllString(doc, " ")), " ") }
-	doc := plain(docAbove(u.Obj))
-	if !slices.ContainsFunc(found, func(it *ide.Item) bool {
-		if o := it.Object(); o != nil && o.Unit != nil && !t.in.World.Target.Fits(filepath.Base(o.Unit.Path)) {
-			return plain(it.Doc()) == plain(docAbove(o)) // what the platform of the code has with that name
-		}
-		return doc == "" || plain(it.Doc()) == doc
-	}) {
+	doc := plain(docAbove(obj))
+	if !slices.ContainsFunc(found, func(it *ide.Item) bool { return doc == "" || plain(it.Doc()) == doc }) {
 		t.r.bad("documentation: "+what, where, "it is %q, not %q", found[i].Doc(), doc)
 		return
 	}
