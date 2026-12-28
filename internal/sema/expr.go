@@ -1675,9 +1675,7 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 		e.c = nil
 		f = e.fnType(x.Params, x.Ret)
 		ret := c.params(x.Params, x.Ret)
-		if f.Ret == nil {
-			f.Ret = ret // it can name a parameter: fn (x int) typeof(x)
-		}
+		f.Ret = ret // it can name a parameter: fn (x int) typeof(x)
 		s.fn = true // while the types of its parameters can name what is around it
 		old, loops, labels := c.fn, c.loops, c.labels
 		c.fn, c.loops, c.labels = &fnInfo{name: "fn", ret: ret, main: old == nil || old.main}, 0, nil
