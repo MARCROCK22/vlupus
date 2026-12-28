@@ -157,7 +157,7 @@ func TestSizes(t *testing.T) {
 	var out strings.Builder
 	c := NewConn(strings.NewReader(""), &out)
 	var sent []string
-	for _, n := range []int{0, 1, 9, 60, 500, 4000, 70000, 1<<20 + 5, 3, 200000} {
+	for _, n := range []int{0, 1, 9, 60, 500, 4000, atOnce - 2, atOnce - 1, first + piece - 3, first + piece - 2, first + piece - 1, 70000, 1<<20 + 5, 3, 200000} {
 		s := strings.Repeat("x", n)
 		sent = append(sent, s)
 		if err := c.Notify("m", s); err != nil {

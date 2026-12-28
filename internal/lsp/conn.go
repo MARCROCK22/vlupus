@@ -124,17 +124,18 @@ const headerRoom = len("Content-Length: \r\n\r\n") + 20
 
 var buffers = sync.Pool{New: func() any { return new([]byte) }}
 
-// send writes a message in one go: every write may wake up the other side. body appends
-// the message to a buffer, but for the rest of a long one, which is not worth copying.
-func (c *Conn) send(body func([]byte) ([]byte, error), rest ...[]byte) error {
+// send writes the message that body appends to a buffer. It goes at once, because every
+// write may wake up the other side. If there is a rest, it is the end of a long result:
+// it follows in pieces, straight from where it is, and then the brace that closes it.
+func (c *Conn) send(body func([]byte) ([]byte, error), rest []byte) error {
 	p := buffers.Get().(*[]byte)
 	b, err := body(append((*p)[:0], make([]byte, headerRoom)...))
 	if err != nil {
 		return err
 	}
 	size := len(b) - headerRoom
-	for _, r := range rest {
-		size += len(r)
+	if len(rest) > 0 {
+		size += len(rest) + len("}")
 	}
 	head := append(make([]byte, 0, headerRoom), "Content-Length: "...)
 	head = strconv.AppendInt(head, int64(size), 10)
@@ -143,8 +144,12 @@ func (c *Conn) send(body func([]byte) ([]byte, error), rest ...[]byte) error {
 	copy(b[start:], head)
 	c.mu.Lock()
 	_, err = c.w.Write(b[start:])
-	for i := 0; i < len(rest) && err == nil; i++ {
-		_, err = c.w.Write(rest[i])
+	for ; len(rest) > piece && err == nil; rest = rest[piece:] {
+		_, err = c.w.Write(rest[:piece])
+	}
+	if len(rest) > 0 && err == nil {
+		b = append(append(b[:0], rest...), '}') // which is not worth a write
+		_, err = c.w.Write(b)
 	}
 	c.mu.Unlock()
 	if cap(b) <= 1<<20 { // the rare huge one is not worth keeping
@@ -154,22 +159,26 @@ func (c *Conn) send(body func([]byte) ([]byte, error), rest ...[]byte) error {
 	return err
 }
 
-// first is how much of a long answer goes with its header. It fits in any pipe, so that
-// the other side begins to read while the rest is written.
-const first = 60 << 10
+// A result longer than atOnce is written in pieces, so that the other side reads the
+// beginning while the server writes the rest. The first one is short, to wake it up soon.
+const (
+	atOnce = 16 << 10
+	first  = 4 << 10
+	piece  = 32 << 10
+)
 
 // Reply answers a request. A json.RawMessage as result is sent as it is.
 func (c *Conn) Reply(id json.RawMessage, result any, err error) error {
 	if len(id) == 0 {
 		id = json.RawMessage("null")
 	}
-	if raw, ok := result.(json.RawMessage); ok && err == nil && len(raw) > first {
+	if raw, ok := result.(json.RawMessage); ok && err == nil && len(raw) > atOnce {
 		return c.send(func(b []byte) ([]byte, error) {
 			b = append(b, `{"jsonrpc":"2.0","id":`...)
 			b = append(b, id...)
 			b = append(b, `,"result":`...)
 			return append(b, raw[:first]...), nil
-		}, raw[first:], []byte("}"))
+		}, raw[first:])
 	}
 	return c.send(func(b []byte) ([]byte, error) {
 		b = append(b, `{"jsonrpc":"2.0","id":`...)
@@ -187,7 +196,7 @@ func (c *Conn) Reply(id json.RawMessage, result any, err error) error {
 		}
 		b, err := appendValue(append(b, `,"result":`...), result)
 		return append(b, '}'), err
-	})
+	}, nil)
 }
 
 // Notify sends a notification.
@@ -197,7 +206,7 @@ func (c *Conn) Notify(method string, params any) error {
 		b = AppendString(b, method)
 		b, err := appendValue(append(b, `,"params":`...), params)
 		return append(b, '}'), err
-	})
+	}, nil)
 }
 
 // Request sends a request. Its answer arrives through Read.
@@ -209,5 +218,5 @@ func (c *Conn) Request(id, method string, params any) error {
 		b = AppendString(b, method)
 		b, err := appendValue(append(b, `,"params":`...), params)
 		return append(b, '}'), err
-	})
+	}, nil)
 }
