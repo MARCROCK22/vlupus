@@ -53,9 +53,13 @@ fn main() {
 	println(/*map*/map[string]int{})
 	/**/number := list.len
 	println(number)
+	$if windows {
+		/*WinError*/code := /*WinError*/win_error()
+		println(code)
+	}
 }
 `
-	path := filepath.Join(vtest.Write(t, "-- main.v --\n"+src), "main.v")
+	path := filepath.Join(vtest.Write(t, "-- error_windows.v --\nenum WinError {\n\tclosed\n}\n\nfn win_error() WinError {\n\treturn .closed\n}\n-- main.v --\n"+src), "main.v")
 	s := cache.New(vtest.Config())
 	for rest := src; ; {
 		_, after, ok := strings.Cut(rest, "/*")

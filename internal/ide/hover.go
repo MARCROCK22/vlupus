@@ -18,15 +18,9 @@ type Info struct {
 
 // Hover describes the name at off, nil if there is nothing certain to say.
 func Hover(s *cache.Snapshot, path string, off int) *Info {
-	v, at := look(s, path, off)
+	v, at := lookAsBuilt(s, path, off)
 	if v == nil {
 		return nil
-	}
-	if t, ok := v.in.Foreign(at); ok { // code for another platform is read as such
-		if in := s.CheckFor(path, t); in != nil {
-			s = s.Exact()
-			v, at = &view{s, s.File(path), in}, off
-		}
 	}
 	out := v.hover(at)
 	if out != nil {
@@ -201,12 +195,12 @@ func (v *view) moduleFile(key string) (Location, bool) {
 // TypeDefinition returns where the type of the name at off is declared. It can be one of
 // several where a branch of a match has them.
 func TypeDefinition(s *cache.Snapshot, path string, off int) (all []Location) {
-	v, off := look(s, path, off)
+	v, off := lookAsBuilt(s, path, off)
 	if v == nil {
 		return nil
 	}
 	lead := func(o *sema.Object) {
-		if l, ok := locate(s, o); ok && !slices.Contains(all, l) {
+		if l, ok := locate(v.s, o); ok && !slices.Contains(all, l) {
 			all = append(all, l)
 		}
 	}
