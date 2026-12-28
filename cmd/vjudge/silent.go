@@ -37,52 +37,76 @@ func (n *namesOf) better(off int, name string, at, v spot) string {
 // silent judges the place that vlupus leads a name to, if any, when V does not say.
 func (n *namesOf) silent(a answer, ours spot, bad func(string)) {
 	path := n.f.Unit().File.PathTo(a.off)
+	n.elsewhere = false
 	could, sure := n.meant(path, a.name)
 	is := slices.ContainsFunc(could, func(d declared) bool { return d.spot == ours })
-	switch {
+	switch around, words := n.around(a.off), n.unread(path, a); {
 	case ours.path != "" && is && (sure || len(could) == 1):
 		n.r.ok(n.quiet+": the only declaration that it could be", 1)
 	case ours.path != "" && !is && magic[a.name]:
 		n.skip(n.quiet+" about it, err and the like", a)
 	case ours.path != "" && is:
-		n.skip(n.quiet+" and several types have that member: "+n.around(a.off), a)
+		n.skip(n.quiet+" and several types have that member: "+around, a)
+	case ours.path != "" && sure && len(could) > 0 && could[0].owner != "":
+		n.skip(n.quiet+" and the type that has it is not that of its declaration: "+around, a)
 	case ours.path != "" && sure:
 		bad("another, and " + n.quiet)
 	case ours.path != "":
 		bad("not a declaration of that name, and " + n.quiet)
-	case n.inside(path, a):
-		n.skip("neither knows the names in "+strings.TrimPrefix(foreign(path, a.name), "words of "), a)
+	case words != "":
+		n.skip("neither knows the names in "+words, a)
 	case foreign(path, a.name) != "":
 		n.r.ok("neither says anything: "+foreign(path, a.name), 1)
 	case len(could) == 0:
 		n.r.ok("neither says anything: nothing that it could be is declared", 1)
 	case strings.HasSuffix(n.rel, ".js.v"):
 		n.skip("neither says anything of the code for JavaScript", a)
-	case !slices.ContainsFunc(could, func(d declared) bool { return n.built(d) && !d.apart }):
+	case n.elsewhere:
 		n.skip("neither knows what is only declared for another system or with a flag", a)
 	case sure:
 		bad("nothing, and " + n.quiet)
+	case given[a.name]:
+		n.r.ok("neither says anything: methods that V writes, such as str", 1)
 	default:
-		n.skip("neither knows what the name before it is: "+n.around(a.off), a)
+		n.skip("neither knows what the name before it is: "+around, a)
 	}
 }
 
-// inside tells whether a word of SQL or assembly could be a name of V.
-func (n *namesOf) inside(path []syntax.Node, a answer) bool {
+// unread tells the language of a word that could be a name of V, if it is not V.
+func (n *namesOf) unread(path []syntax.Node, a answer) string {
+	if len(path) == 0 {
+		return ""
+	}
 	_, isLocal := n.local(a.name, a.off)
 	switch path[len(path)-1].(type) {
 	case *syntax.Asm:
-		return isLocal
+		if isLocal {
+			return "assembly"
+		}
 	case *syntax.Sql:
-		return isLocal || len(n.filter(a.name, func(d declared) bool { return d.kind == "field" })) > 0
+		if isLocal || len(n.filter(a.name, func(d declared) bool { return d.kind == "field" })) > 0 {
+			return "SQL"
+		}
+	case *syntax.Ident:
+		if slices.ContainsFunc(path, func(x syntax.Node) bool { m, ok := x.(*syntax.MapLit); return ok && m.Orm }) {
+			return "SQL"
+		}
 	}
-	return false
+	return ""
 }
+
+// given has the methods that V writes for the types that do not have them: str for all,
+// wait for threads and the rest for the enums that are flags.
+var given = map[string]bool{"str": true, "wait": true, "has": true, "all": true, "set": true, "set_all": true, "clear": true,
+	"clear_all": true, "toggle": true, "is_empty": true, "zero": true, "from": true, "from_string": true}
 
 var provided = regexp.MustCompile(`^@[A-Z_]+$`)
 
 // foreign tells what the names are that nothing declares, "" if this is not one.
 func foreign(path []syntax.Node, name string) string {
+	if len(path) == 0 {
+		return ""
+	}
 	id := path[len(path)-1]
 	switch id.(type) {
 	case *syntax.Attr:
@@ -143,7 +167,11 @@ func only(list []declared, f func(d declared) bool) (out []declared) {
 
 // built tells whether V compiles what declares something when it compiles this file.
 func (n *namesOf) built(d declared) bool {
-	return d.path == n.rel || len(n.target.Sources([]string{filepath.Base(d.path)})) > 0
+	dir := filepath.Dir(d.path)
+	if n.sources[dir] == nil {
+		n.sources[dir] = n.target.Sources(n.folders[dir])
+	}
+	return d.path == n.rel || slices.Contains(n.sources[dir], filepath.Base(d.path))
 }
 
 // meant lists the declarations that the name at the end of path could stand for. It is
@@ -153,20 +181,21 @@ func (n *namesOf) meant(path []syntax.Node, name string) (could []declared, sure
 	if built := only(could, n.built); len(built) > 0 {
 		could = built
 	}
+	if len(could) > 0 && len(only(could, func(d declared) bool { return n.built(d) && !d.apart })) == 0 {
+		n.elsewhere = true
+	}
 	return could, sure
 }
 
-// given has the methods that V writes for the types that do not have them: str for all,
-// wait for threads and the rest for the enums that are flags.
-var given = map[string]bool{"str": true, "wait": true, "has": true, "all": true, "set": true, "set_all": true, "clear": true,
-	"clear_all": true, "toggle": true, "is_empty": true, "zero": true, "from": true, "from_string": true}
-
 func (n *namesOf) all(path []syntax.Node, name string) (could []declared, sure bool) {
+	if len(path) < 2 {
+		return nil, false
+	}
 	if _, ok := path[len(path)-1].(*syntax.MapType); ok {
 		return n.free("map", 0), true
 	}
 	id, ok := path[len(path)-1].(*syntax.Ident)
-	if !ok || len(path) < 2 {
+	if !ok {
 		return nil, false
 	}
 	d := n.declared(spot{n.rel, id.Pos()}, name)
@@ -189,6 +218,9 @@ func (n *namesOf) all(path []syntax.Node, name string) (could []declared, sure b
 			if in := n.module(x.Name); in != "" && !isLocal {
 				return n.filter(name, func(d declared) bool { return d.owner == "" && d.lang == "" && inModule(d, in) }), true
 			}
+			if m := n.f.Unit().File.Module; !isLocal && (m == nil && x.Name == "main" || m != nil && x.Name == m.Name.Name) { // its own
+				return n.free(name, -1), true
+			}
 		}
 		owner = n.typeOf(p.X)
 	case *syntax.EnumVal:
@@ -201,14 +233,17 @@ func (n *namesOf) all(path []syntax.Node, name string) (could []declared, sure b
 			return n.free(name, id.Pos()), true
 		}
 		owner = n.literal(path[:len(path)-2])
+	case *syntax.Builtin:
+		if p.Kind != syntax.KwOffsetOf || p.Args[0] == syntax.Expr(id) {
+			return n.free(name, id.Pos()), true
+		}
+		owner = n.written(p.Args[0])
 	default:
 		return n.free(name, id.Pos()), true
 	}
 	if owner.text != "" {
 		if could := n.members(owner, name, 4); len(could) > 0 {
 			return could, true
-		} else if given[name] {
-			return nil, false
 		}
 	}
 	return n.filter(name, func(d declared) bool { return d.owner != "" }), false
@@ -223,17 +258,20 @@ func (n *namesOf) free(name string, off int) []declared {
 }
 
 // visible keeps the declarations that a file sees without the name of a module: its own,
-// those of its folder, of builtin and what it imports by name.
+// those of its folder, what it imports by name and those of builtin.
 func (n *namesOf) visible(list []declared, name, file string) []declared {
+	dir := filepath.Dir(file)
 	for _, in := range []func(d declared) bool{
 		func(d declared) bool { return d.path == file },
-		func(d declared) bool { return filepath.Dir(d.path) == filepath.Dir(file) },
-		func(d declared) bool { return filepath.Dir(d.path) == filepath.FromSlash("vlib/builtin") },
+		func(d declared) bool { return filepath.Dir(d.path) == dir && n.built(d) },
 		func(d declared) bool {
 			return slices.ContainsFunc(n.imports(file), func(im *syntax.ImportDecl) bool {
 				return slices.ContainsFunc(im.Syms, func(id *syntax.Ident) bool { return id.Name == name }) && inModule(d, importPath(im))
 			})
 		},
+		func(d declared) bool { return inModule(d, "vlib/builtin") },
+		func(d declared) bool { return strings.HasSuffix(file, ".vsh") && inModule(d, "vlib/os") },
+		func(d declared) bool { return filepath.Dir(d.path) == dir },
 	} {
 		if out := only(list, in); len(out) > 0 {
 			return out
