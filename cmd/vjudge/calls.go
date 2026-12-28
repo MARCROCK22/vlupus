@@ -327,6 +327,9 @@ func (t *caller) call(x *syntax.Call, calls map[int]said) {
 			return
 		}
 		t.r.ok("places in calls", 1)
+		if strings.Contains(got.Label, "shared ") && !strings.Contains(v.sign[1], "shared ") {
+			t.r.skip("that a parameter is `shared`: V leaves it out", 1)
+		}
 	}
 }
 
@@ -380,9 +383,9 @@ func sameParam(have, want string, lists bool) bool {
 	if b == "" {
 		a, at = "", have
 	}
-	if of, ok := strings.CutPrefix(bt, "shared "); ok && a == "shared" { // before the name
+	if a == "shared" && b != "shared" { // V writes it after the name, or not at all
 		a, at, _ = strings.Cut(at, " ")
-		bt = of
+		bt = strings.TrimPrefix(bt, "shared ")
 	}
 	// V writes what is mut as the pointer that it is.
 	to := strings.TrimPrefix(bt, "&")
