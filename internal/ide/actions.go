@@ -497,8 +497,14 @@ func (x *fixer) reaches(p *sema.Package, done map[*sema.Package]bool) bool {
 func importEdit(f *syntax.File, paths ...string) Edit {
 	text := "import " + strings.Join(paths, "\nimport ") + "\n"
 	at := 0
-	if n := len(f.Imports); n > 0 {
-		at = lineAfter(f.Src, f.Imports[n-1].End())
+	var last *syntax.ImportDecl // and not one inside of a $if
+	for _, d := range f.Decls {
+		if im, ok := d.(*syntax.ImportDecl); ok {
+			last = im
+		}
+	}
+	if last != nil {
+		at = lineAfter(f.Src, last.End())
 	} else if f.Module != nil {
 		at = lineAfter(f.Src, f.Module.End())
 		text = "\n" + text

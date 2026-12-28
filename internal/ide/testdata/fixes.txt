@@ -193,17 +193,38 @@ main.v
 module main
 
 fn main() {
-	println(strconv.format_int(os.args.len, 10))
+	println(rand.intn(os.args.len)!)
 }
 -- fixes --
-** Import `strconv`
+** Import `rand`
 main.v
-+import strconv
++import rand
 +
 * Organize imports
 main.v
 +import os
-+import strconv
++import rand
++
+
+=== import apart from those of a platform
+-- main.v --
+module main
+
+$if windows {
+	import strings
+}
+
+fn main() {
+	println(os.args)
+}
+-- fixes --
+** Import `os`
+main.v
++import os
++
+* Organize imports
+main.v
++import os
 +
 
 === shared argument
@@ -228,8 +249,8 @@ fn main() {
 -- fixes --
 ** Pass it as `shared a`
 main.v
-+	f(shared a)
 -	f(a)
++	f(shared a)
 
 === result in a match
 -- main.v --
@@ -253,16 +274,16 @@ fn main() {
 -- fixes --
 ** Propagate it with `!`
 main.v
-+	match e()! {
 -	match e() {
++	match e()! {
 * Handle it with `or { panic(err) }`
 main.v
-+	match e() or { panic(err) } {
 -	match e() {
++	match e() or { panic(err) } {
 * Handle it with `or { return }`
 main.v
-+	match e() or { return } {
 -	match e() {
++	match e() or { return } {
 
 === import cycle
 -- v.mod --
