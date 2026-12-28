@@ -79,6 +79,9 @@ func inEditor(t *trial, fresh *cache.Snapshot, path string, own []*clone) {
 				}
 				length := m.from + len(m.text) - start - longer
 				got := stretch(ide.Diagnostics(e, path), from, from+length, func(off int) int { return off - from })
+				got = slices.DeleteFunc(got, func(d sema.Diag) bool { // the name of the copy is another
+					return d.Code == "redefined" && d.Span.Pos() == m.fn.Name.Pos()-m.fn.Sig.Pos()
+				})
 				by += length - (m.fn.End() - m.fn.Sig.Pos())
 				if slices.Equal(got, want) {
 					t.ok("mutants written in the editor", len(m.list))

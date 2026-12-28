@@ -37,6 +37,7 @@ type clone struct {
 	lines    map[int]*line
 	broken   bool // vlupus finds that its syntax is wrong
 	swallows bool // V does not find its end
+	unseen   bool // V does not check the functions of its file
 }
 
 // mark is where a copy differs from the function.
@@ -250,7 +251,7 @@ func (m *clone) agrees(n int, d sema.Diag) (how string, ok bool) {
 		if sameName(d.Msg, x.Message) || name != "" && ((d.Code == "unhandled" || d.Code == "immutable") && strings.HasPrefix(d.Msg, "`"+name+"` is ") || strings.HasPrefix(d.Msg, "module `"+name+"` has no ")) {
 			how, ok = "about the same name, which V does not say every time", true
 		}
-		if name != "" && strings.HasPrefix(m.text[min(d.Span.End()-m.from, len(m.text)):], "."+name) {
+		if name != "" && strings.HasPrefix(strings.TrimLeft(m.text[min(d.Span.End()-m.from, len(m.text)):], ")"), "."+name) {
 			how, ok = "about the same field, which V points at in the closest text like it", true
 		}
 		for i := range m.list {
@@ -316,6 +317,10 @@ var variable = regexp.MustCompile(`^\w+`)
 // compare tells what is right and wrong about the mutants of a copy, and returns those in
 // doubt, because the others may hide what V or vlupus would say about them.
 func (m *clone) compare(t *trial, turn int) []mutant {
+	if m.unseen {
+		t.skip("mutants of files whose functions V does not check", len(m.list))
+		return nil
+	}
 	agreed := map[string]int{}
 	first, alone := m.first(), false
 	for n, l := range m.lines {

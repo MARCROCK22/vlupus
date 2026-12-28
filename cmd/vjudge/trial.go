@@ -228,9 +228,10 @@ func (t *trial) read(all []*clone, first bool) outcome {
 		return stopped
 	}
 	how := unparsed
+	seen := map[string]bool{}
 	for _, x := range says.list {
 		if strings.Contains(x.Message, sentinel) {
-			how = checked
+			how, seen[x.File] = checked, true
 		} else if m := swallowed.FindStringSubmatch(x.Message); m != nil {
 			id, _ := strconv.Atoi(m[1])
 			all[min(id, len(all)-1)].swallows = true
@@ -238,6 +239,9 @@ func (t *trial) read(all []*clone, first bool) outcome {
 	}
 	now := t.s.WithEdits(texts)
 	for path, own := range own {
+		for _, m := range own {
+			m.unseen = !seen[path]
+		}
 		collect(t, now, path, own, says, how == checked)
 		if first {
 			inEditor(t, now, path, own)
