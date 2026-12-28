@@ -315,7 +315,7 @@ func (c *checker) push(x *syntax.Binary, lt Type, arr *Array) {
 			return
 		}
 		switch x.Y.(type) {
-		case *syntax.Match, *syntax.Unsafe:
+		case *syntax.Match, *syntax.Unsafe, *syntax.Lock:
 			if rt == Void { // V does not see that there is no value
 				return
 			}
@@ -622,8 +622,11 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 // lhs types the target of an assignment. A smart cast does not apply to it, unless what it
 // holds is changed: x += 1.
 func (c *checker) lhs(x syntax.Expr, op syntax.Kind) Type {
-	if p, ok := x.(*syntax.Unary); ok && p.Op == syntax.Star { // V does not ask for a pointer here
-		if t, ok := c.under(c.lhs(p.X, op)).(*Pointer); ok {
+	if p, ok := x.(*syntax.Unary); ok && p.Op == syntax.Star { // V does not look at what it is of
+		c.mute++
+		t, ok := c.under(c.lhs(p.X, op)).(*Pointer)
+		c.mute--
+		if ok {
 			return c.record(x, t.Elem)
 		}
 		return nil
