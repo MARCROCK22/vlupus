@@ -214,7 +214,17 @@ fn needs() {
 // A module that is missing next to others of its author is not news each time a file is
 // saved: all that is known would be found out again.
 func TestMissing(t *testing.T) {
-	dir := vtest.Write(t, `-- project/v.mod --
+	elsewhere := "windows"
+	if runtime.GOOS == elsewhere {
+		elsewhere = "linux"
+	}
+	dir := vtest.Write(t, `-- modules_dir/someone/far/far_`+elsewhere+`.v --
+module far
+-- project/far.v --
+module main
+
+import someone.far
+-- project/v.mod --
 Module {
 	name: 'project'
 }

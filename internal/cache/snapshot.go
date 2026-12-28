@@ -453,13 +453,17 @@ func (s *state) Moved(within []string) []string {
 			dirs = append(dirs, d)
 		}
 	}
-	missing := map[importKey]bool{}
+	var missing []importKey
 	for k, dir := range s.imports {
 		if dir == "" {
-			missing[k] = true
+			missing = append(missing, k)
 		}
 	}
 	s.mu.Unlock()
+	s.links.missing.Range(func(k, _ any) bool {
+		missing = append(missing, k.(importKey))
+		return true
+	})
 	for _, x := range s.tree.listed() {
 		for i, f := range x.files.v.paths {
 			if d := filepath.Dir(f); (i == 0 || d != filepath.Dir(x.files.v.paths[i-1])) && slices.ContainsFunc(within, func(root string) bool { return project.Within(d, root) }) {
@@ -468,18 +472,46 @@ func (s *state) Moved(within []string) []string {
 		}
 	}
 	slices.Sort(dirs)
-	out := slices.DeleteFunc(slices.Compact(dirs), exists)
-	out = append(out, s.links.installed()...)
-	for k := range missing {
-		for _, base := range s.Config.VModules {
-			name, _, _ := strings.Cut(k.path, ".")
-			if dir := filepath.Join(base, name); exists(dir) {
-				out = append(out, dir)
-			}
+	dirs = slices.Compact(dirs)
+	there := make([]bool, len(dirs))
+	Parallel(len(dirs), func(i int) { there[i] = exists(dirs[i]) })
+	out := s.installed(missing)
+	for i, dir := range dirs {
+		if !there[i] {
+			out = append(out, dir)
 		}
 	}
 	slices.Sort(out)
 	return slices.Compact(out)
+}
+
+// installed returns the folders of the modules that some imports lead to on the disk of now,
+// although they led nowhere.
+func (s *state) installed(missing []importKey) (dirs []string) {
+	var now *state
+	there := map[string]bool{}
+	for _, k := range missing {
+		name, _, _ := strings.Cut(k.path, ".")
+		for _, base := range s.Config.VModules {
+			dir := filepath.Join(base, name)
+			ok, known := there[dir]
+			if !known {
+				ok = exists(dir)
+				there[dir] = ok
+			}
+			if !ok {
+				continue
+			}
+			// It may be that of an author, or have no files for this platform.
+			if now == nil {
+				now = newState(s.Config)
+			}
+			if (view{now, k.target}).resolve(k.dir, k.path) != "" {
+				dirs = append(dirs, dir)
+			}
+		}
+	}
+	return dirs
 }
 
 // Stale returns the files read from disk that changed since.
@@ -625,13 +657,18 @@ func (v view) Resolve(u *sema.Unit, path string) string { return v.resolve(filep
 // Import returns the directory of the module that a file gets from `import path`, on
 // any platform. It is "" when there is none.
 func (s *state) Import(file, path string) string {
-	own := s.Config.Target.For(filepath.Base(file))
-	for _, t := range []project.Target{own, {OS: "linux", Arch: own.Arch}, {OS: "macos", Arch: own.Arch}, {OS: "windows", Arch: own.Arch}} {
+	for _, t := range s.targets(file) {
 		if dir := (view{s, t}).resolve(filepath.Dir(file), path); dir != "" {
 			return dir
 		}
 	}
 	return ""
+}
+
+// targets lists the platforms that a file may be read for, its own first.
+func (s *state) targets(file string) []project.Target {
+	own := s.Config.Target.For(filepath.Base(file))
+	return []project.Target{own, {OS: "linux", Arch: own.Arch}, {OS: "macos", Arch: own.Arch}, {OS: "windows", Arch: own.Arch}}
 }
 
 func (v view) resolve(from, path string) string {

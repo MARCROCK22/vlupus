@@ -3,7 +3,6 @@ package cache
 import (
 	"path/filepath"
 	"slices"
-	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -19,7 +18,7 @@ type links struct {
 	modules []module
 	done    int // how many modules have what they lead to
 	leads   map[string][]int32
-	missing sync.Map              // the folders that would have the modules that are not installed
+	missing sync.Map              // the importKeys that lead nowhere
 	whole   atomic.Pointer[table] // all the files of this one are in
 }
 
@@ -51,11 +50,8 @@ func (l *links) uses(s *state, path string, imports []string) (dirs []string) {
 		if dir := s.Import(path, im); dir != "" {
 			dirs = append(dirs, dir)
 		} else {
-			name, _, _ := strings.Cut(im, ".")
-			for _, base := range s.Config.VModules {
-				if dir := filepath.Join(base, name); !exists(dir) {
-					l.missing.Store(dir, true)
-				}
+			for _, t := range s.targets(path) {
+				l.missing.Store(importKey{filepath.Dir(path), im, t}, true)
 			}
 		}
 	}
@@ -348,15 +344,4 @@ func (s *state) Index(roots []string, goOn func() bool) {
 		}()
 	}
 	s.links.whole.Store(x)
-}
-
-// installed lists the folders of the modules that were missing and are there now.
-func (l *links) installed() (dirs []string) {
-	l.missing.Range(func(dir, _ any) bool {
-		if exists(dir.(string)) {
-			dirs = append(dirs, dir.(string))
-		}
-		return true
-	})
-	return dirs
 }
