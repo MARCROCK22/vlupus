@@ -156,7 +156,6 @@ type fnInfo struct {
 	main bool // main and tests may propagate errors, and so may the functions in them
 	recv Type // the receiver of a generic method
 	body []syntax.Stmt
-	lit  []syntax.Stmt   // the body of a function literal
 	own  []*syntax.Ident // its type parameters, without those of the receiver
 }
 
@@ -166,6 +165,10 @@ type checker struct {
 	scope *Scope
 	fn    *fnInfo
 	mute  int // above zero, problems are not reported
+	// loose is where V goes on although something is missing or left over, and doubt tells
+	// that one of them touches what is being checked, so that nothing about it is certain.
+	loose []syntax.Span
+	doubt bool
 	casts int // how many smart casts are in force
 	// last is what the last name stood for and lastEnd where it ends, without info.
 	last    *Object
@@ -175,17 +178,19 @@ type checker struct {
 	typeArgs *syntax.Index
 	callee   syntax.Expr          // what the call being typed calls
 	typed    syntax.Expr          // what is a type, although it is written like a value
+	ending   *syntax.OrExpr       // that ends the block being typed, and need not have a value
 	imports  []*syntax.ImportDecl // the ones that have been used
 	// ends is the last call to a function that never returns.
 	ends      *syntax.Call
-	self      *syntax.Param // the receiver of the method being read
-	recv      Type          // what the last selector was applied to
-	locked    []string      // the paths that `lock` statements around have made mutable
-	loops     int           // nesting of loops inside the function
-	labels    []*Object     // those of the loops around, the innermost last
-	unsafe    int           // nesting of unsafe blocks, where anything can be changed
-	assigned  *syntax.Ident // the name that `=` is about to change
-	receiving bool          // checking what a branch of a select waits for
+	self      *syntax.Param     // the receiver of the method being read
+	recv      Type              // what the last selector was applied to
+	locked    []string          // the paths that `lock` statements around have made mutable
+	loops     int               // nesting of loops inside the function
+	labels    []*Object         // those of the loops around, the innermost last
+	unsafe    int               // nesting of unsafe blocks, where anything can be changed
+	assigned  *syntax.Ident     // the name that `=` is about to change
+	defining  []*syntax.Binding // the names that `a, b :=` is about to declare
+	receiving bool              // checking what a branch of a select waits for
 	matched   *matched
 	answers   map[*Object]syntax.Expr // what the variables that hold a condition ask
 	instance  map[string]Type         // what the type parameters are in a branch of $if T is string
@@ -219,7 +224,7 @@ func (e *env) quiet() *checker {
 
 // silent reports whether problems are not reported: they have been silenced, or only
 // what can be written at a place is wanted.
-func (c *checker) silent() bool { return c.mute > 0 || c.only > 0 || c.info == nil }
+func (c *checker) silent() bool { return c.mute > 0 || c.doubt || c.only > 0 || c.info == nil }
 
 func (c *checker) report(n syntax.Node, sev Severity, code, msg string) {
 	if c.silent() {
@@ -234,10 +239,19 @@ func (c *checker) soft(f func()) {
 	if c.silent() {
 		return
 	}
+	c.mark(f, func(d *Diag) { d.soft = true })
+}
+
+// mark changes what f reports.
+func (c *checker) mark(f func(), by func(*Diag)) {
+	if c.silent() {
+		f()
+		return
+	}
 	from := len(c.info.diags)
 	f()
 	for i := range c.info.diags[from:] {
-		c.info.diags[from+i].soft = true
+		by(&c.info.diags[from+i])
 	}
 }
 
@@ -324,7 +338,7 @@ func builtHere(f *syntax.File, t project.Target) bool {
 		g := syntax.Parse("$if " + strings.TrimSpace(cond) + " {\n}\n")
 		if len(g.Decls) == 1 {
 			if d, ok := g.Decls[0].(*syntax.ComptimeIfDecl); ok && len(g.Errors()) == 0 {
-				return branchTruth(d.If, 0, t) != project.No
+				return BranchTruth(d.If, 0, t) != project.No
 			}
 		}
 		break
@@ -375,7 +389,7 @@ func (c *checker) topLevel(stmts []syntax.Stmt) {
 			c.importDecl(d)
 		case *syntax.ComptimeIfDecl:
 			for i, b := range d.If.Branches {
-				if branchTruth(d.If, i, c.w.Target) == project.Yes {
+				if BranchTruth(d.If, i, c.w.Target) == project.Yes {
 					c.topLevel(b.Body.Stmts)
 				} else {
 					c.asleep(func() { c.topLevel(b.Body.Stmts) })
@@ -486,11 +500,26 @@ func (c *checker) asleep(f func()) {
 
 // guarded runs f without reporting when n contains a syntax error.
 func (c *checker) guarded(n syntax.Node, f func()) {
-	if c.unit.File.Damaged(n) {
+	bad, loose := c.unit.File.Damaged(n)
+	if bad {
 		c.mute++
 		defer func() { c.mute-- }()
 	}
+	if len(loose) > 0 {
+		c.loose = loose
+		c.doubt = true
+		if d, ok := n.(*syntax.FnDecl); ok && d.Body != nil {
+			c.doubt = c.doubtful(n.Pos(), d.Body.Pos())
+		}
+		defer func() { c.loose, c.doubt = nil, false }()
+	}
 	f()
+}
+
+// doubtful reports whether V goes on between two places although something is missing or left
+// over there.
+func (c *checker) doubtful(from, to int) bool {
+	return slices.ContainsFunc(c.loose, func(s syntax.Span) bool { return s.Pos() <= to && from <= s.End() })
 }
 
 // withParams calls f with some type parameters in scope. ids are those that the list of
@@ -635,8 +664,9 @@ func (c *checker) fields(fields []*syntax.Field, objs []*Object) {
 			}
 		}
 		if f.Default != nil {
-			got := c.value(f.Default, t)
-			c.assign(f.Default, t, got, "field default")
+			if got := c.value(f.Default, t); got != None { // V says nothing of `none`, whatever the type
+				c.assign(f.Default, t, got, "field default")
+			}
 		}
 	}
 }
@@ -651,9 +681,11 @@ func (c *checker) interfaceDecl(d *syntax.InterfaceDecl) {
 	}
 	c.withParams(d.Span, identNames(d.TypeParams), d.TypeParams, func() {
 		c.constraints(d.TypeParams, d.Constraints)
-		for _, x := range d.Embeds {
-			c.typ(x)
-		}
+		c.mark(func() { // V does not look for them
+			for _, x := range d.Embeds {
+				c.typ(x)
+			}
+		}, func(d *Diag) { d.Severity = Warning })
 		c.fields(d.Fields, in.fields)
 		for i, m := range d.Methods {
 			c.attributes(m.Attrs)
@@ -722,7 +754,7 @@ func (c *checker) declare(o *Object) *Object {
 
 // bind declares the local that id names.
 func (c *checker) bind(id *syntax.Ident, k Kind, t Type, mut bool) *Object {
-	o := &Object{Kind: k, Name: Plain(id.Name), Unit: c.unit, Span: id.Span, Node: id, Type: t, Mut: mut}
+	o := &Object{Kind: k, Name: Plain(id.Name), Unit: c.unit, Span: id.Span, Node: id, Type: t, Mut: mut, Unsure: c.doubt}
 	if o.Name == "" {
 		return o
 	}
@@ -921,13 +953,13 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 	recvObj := c.fnObject(d)
 	e := c.fnEnv(d)
 	names := e.tparams[len(c.tparams):]
-	if d.Comptime { // it computes types, which have no meaning here
+	c.language(d)
+	if d.Comptime || d.Lang != "" { // it computes types, which have no meaning here, or V does not look for them
 		c.mute++
 		defer func() { c.mute-- }()
 	}
 	near := c.near
 	defer func() { c.near = near }()
-	c.language(d)
 	objs := c.typeParams
 	for _, id := range append(receiverIdents(d), innerParams(d)...) {
 		if id != nil {
@@ -995,6 +1027,10 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 		if generic && d.Receiver != nil && d.Receiver.Name != nil {
 			c.fn.recv = c.typ(d.Receiver.Type)
 		}
+		if hasAttr(d.Attrs, c.unit.File.Src, "unsafe") {
+			c.unsafe++
+			defer func() { c.unsafe-- }()
+		}
 		c.stmts(d.Body.Stmts)
 		c.missingReturn(d.Name, d.Body, ret, c.isNoreturn(d) || generic && c.returnsLater(d.Body, ret))
 		c.fn = old
@@ -1031,6 +1067,15 @@ func (c *checker) missingReturn(at syntax.Node, b *syntax.Block, ret Type, exemp
 	}
 	if e, ok := unwrap(ret); ok && isVoid(e) {
 		return
+	}
+	if len(c.loose) > 0 {
+		last := b.Pos()
+		if n := len(b.Stmts); n > 0 {
+			last = b.Stmts[n-1].Pos()
+		}
+		if c.doubtful(at.Pos(), b.Pos()) || c.doubtful(last, b.End()) {
+			return
+		}
 	}
 	if !c.terminates(b.Stmts) && !slices.ContainsFunc(b.Stmts, c.returnsOnError) {
 		c.errorf(at, "missing-return", "missing return at the end of `"+c.fn.name+"`")
@@ -1139,10 +1184,12 @@ func (c *checker) block(b *syntax.Block) {
 }
 
 func (c *checker) stmts(list []syntax.Stmt) {
+	defer func(old bool) { c.doubt = old }(c.doubt)
 	for _, s := range list {
 		if c.only > 0 && int(c.only) < s.Pos() {
 			return
 		}
+		c.doubt = len(c.loose) > 0 && c.doubtful(s.Pos(), s.End())
 		c.stmt(s)
 	}
 }
@@ -1166,14 +1213,19 @@ func (c *checker) expected(b *syntax.Block, want, before Type) Type {
 func (c *checker) blockValue(b *syntax.Block, want Type) (t Type, ends bool) {
 	s := c.open(b)
 	defer c.close(s)
+	defer func(old bool) { c.doubt = old }(c.doubt)
 	t = Void
 	for i, st := range b.Stmts {
+		c.doubt = len(c.loose) > 0 && c.doubtful(st.Pos(), st.End())
 		if i < len(b.Stmts)-1 {
 			c.stmt(st)
 			continue
 		}
 		switch st := st.(type) {
 		case *syntax.ExprStmt:
+			if or, ok := st.X.(*syntax.OrExpr); ok {
+				c.ending = or
+			}
 			t = c.exprValued(st.X, want)
 			if call, ok := st.X.(*syntax.Call); ok && c.ends == call || c.terminatesExpr(st.X) {
 				return nil, true
@@ -1207,6 +1259,18 @@ func (c *checker) exprValued(x syntax.Expr, want Type) Type {
 		return c.record(x, c.ifExpr(x, want, true))
 	case *syntax.Match:
 		return c.record(x, c.matchExpr(x, want, true))
+	case *syntax.PrefixType:
+		switch x.Op {
+		case syntax.Question: // V does not look at what follows, unless it is a cast or a literal
+			c.mute++
+			c.expr(x, nil)
+			c.mute--
+			return nil
+		case syntax.KwShared:
+			if id, ok := x.X.(*syntax.Ident); ok {
+				return c.record(x, c.expr(id, want))
+			}
+		}
 	case *syntax.Select:
 		c.expr(x, want)
 		return c.record(x, Bool)
@@ -1263,7 +1327,7 @@ func (c *checker) leaves(s syntax.Stmt, last bool) bool {
 		}
 		return !breaks(s.Body.Stmts)
 	case *syntax.ExprStmt:
-		if x, ok := s.X.(*syntax.If); ok && x.Comptime && x.Branches[len(x.Branches)-1].Cond != nil && !last {
+		if x, ok := s.X.(*syntax.If); ok && x.Comptime && !last && !c.compiles(x) {
 			return false
 		}
 		return c.terminatesExpr(s.X)
@@ -1273,20 +1337,30 @@ func (c *checker) leaves(s syntax.Stmt, last bool) bool {
 	return false
 }
 
+// compiles reports whether one of the branches of a `$if` is compiled for sure, although it may
+// not be known which.
+func (c *checker) compiles(x *syntax.If) bool {
+	return slices.ContainsFunc(x.Branches, func(b *syntax.IfBranch) bool {
+		return b.Cond == nil || condTruth(b.Cond, c.w.Target) == project.Yes
+	})
+}
+
 func (c *checker) terminatesExpr(x syntax.Expr) bool {
 	switch x := x.(type) {
+	case *syntax.MutExpr:
+		return c.terminatesExpr(x.X)
 	case *syntax.If:
 		if x.Comptime {
 			// Judge only the branches that can be compiled. Without an $else, an
 			// earlier $if may cover the other cases.
 			for i, b := range x.Branches {
-				if branchTruth(x, i, c.w.Target) == project.No {
+				if BranchTruth(x, i, c.w.Target) == project.No {
 					continue
 				}
 				if !c.terminates(b.Body.Stmts) {
 					return false
 				}
-				if branchTruth(x, i, c.w.Target) == project.Yes {
+				if BranchTruth(x, i, c.w.Target) == project.Yes {
 					return true
 				}
 			}

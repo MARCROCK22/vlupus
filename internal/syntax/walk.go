@@ -161,8 +161,8 @@ func Children(n Node, f func(Node)) {
 	case *Defer:
 		one(n.Body, f)
 	case *Asm:
-		each(n.Args, f)
 		each(n.Names, f)
+		each(n.Args, f)
 	case *Assert:
 		node(n.X, f)
 		node(n.Msg, f)
@@ -327,6 +327,9 @@ func (f *File) PathTo(off int) []Node {
 	var next Node
 	word := off > 0 && off <= len(f.Src) && isIdent(f.Src[off-1]) && (off == len(f.Src) || !isIdent(f.Src[off]))
 	pick := func(n Node) {
+		if b, ok := n.(*Block); ok && next != nil && b.P == b.E {
+			return // it is missing
+		}
 		if n.Pos() <= off && off <= n.End() && (next == nil || !word || n.Pos() < off) {
 			next = n
 		}

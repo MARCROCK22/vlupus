@@ -55,6 +55,7 @@ var own = map[string]string{
 	"StructType":       "struct union",
 	"ComptimeType":     "$ ( ) ,",
 	"Block":            "{ } ;",
+	"BadExpr":          "*",
 	"AssignStmt":       "= += -= *= /= %= **= &= |= ^= <<= >>= >>>= := ,",
 	"DefineStmt":       ":= ,",
 	"Return":           "return ,",

@@ -20,7 +20,7 @@ type corpus struct {
 	root  string
 	shard string
 	all   []string // every V file under root
-	files []string // those of this part; the files of a folder are in the same one
+	files []string // those of this part; the files of a folder are in the same one, but for its tests
 
 	part, parts uint32
 	names       sync.Map // of a package, what it declares
@@ -57,7 +57,11 @@ func open(root, shard string, exts ...string) (*corpus, error) {
 	c.attributes = sync.OnceValue(func() map[string]bool { return knownAttributes(c.root) })
 	slices.Sort(c.all)
 	for _, p := range c.all {
-		if c.hash(filepath.Dir(p))%c.parts == c.part {
+		program := p
+		if !strings.HasSuffix(p, "_test.v") { // each test is a program of its own
+			program = filepath.Dir(p)
+		}
+		if c.hash(program)%c.parts == c.part {
 			c.files = append(c.files, p)
 		}
 	}

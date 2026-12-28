@@ -31,7 +31,8 @@ func (f *File) Enclosing(from, to int) *FnDecl {
 	if n := len(f.Imports); n > 0 && f.Imports[n-1].P > d.P {
 		return nil
 	}
-	for _, e := range f.Errors() {
+	f.Fill()
+	for _, e := range f.rest().errors {
 		if d.P <= e.Pos && e.Pos <= d.Body.P || e.Pos == d.Body.RBrace {
 			return nil // in the head, or perhaps of what follows
 		}
