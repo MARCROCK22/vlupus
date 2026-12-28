@@ -129,21 +129,30 @@ func inCompiler(s *cache.Snapshot, roots []string, o *sema.Object) (Location, bo
 			}
 		}
 	}
-	for _, path := range naming(append(inC, o.Name)...) {
+	all := append(inC, texts...)
+	for _, path := range naming(append(slices.Clip(inC), o.Name)...) {
 		f := s.File(path)
 		src := f.Text()
-		for _, name := range inC {
-			if found := words(f, syntax.Span{E: int32(len(src))}, name); len(found) > 0 {
-				return found[0], true
+		// All of them end with the name, so one look at the file is enough.
+		for at := 0; ; {
+			i := strings.Index(src[at:], o.Name)
+			if i < 0 {
+				break
 			}
-		}
-		for _, name := range texts {
-			for _, quote := range []string{"'", `"`} {
-				for _, before := range []string{"'", `"`, "."} {
-					if i := strings.Index(src, before+name+quote); i >= 0 && (before != "." || name != o.Name) {
-						p := int32(i + 1)
-						return Location{f, syntax.Span{P: p, E: p + int32(len(name))}}, true
-					}
+			if at += i + len(o.Name); at == len(src) {
+				break
+			}
+			if isWord(src[at]) {
+				continue
+			}
+			for i, name := range all {
+				from := at - len(name)
+				if from < 1 || src[from:at] != name {
+					continue
+				}
+				before, quoted := src[from-1], src[at] == '\'' || src[at] == '"'
+				if i < len(inC) && !isWord(before) || quoted && (before == '\'' || before == '"' || before == '.' && name != o.Name) {
+					return Location{f, syntax.Span{P: int32(from), E: int32(at)}}, true
 				}
 			}
 		}
