@@ -599,13 +599,24 @@ fn trace|() {}
 -- main.v --
 fn main() { trace() }
 `, "follow", "a_windows.c.v:1: fn follow() {}\n? main.v:1"},
-		{"field of one variant of what is in an array", `
+		{"type of a module with two paths, with its name in C", `
+-- v.mod --
+Module { name: 'v' }
+-- vlib/builtin/builtin.v --
+module builtin
+-- vlib/log/log.v --
+module log
+pub struct Logger| {}
+pub struct C.log__Logger {}
+`, "Writer", "log.v:2: pub struct Writer {}\n? log.v:3"},
+		{"field of two of the three variants of what is in an array", `
 -- main.v --
-type Shape = Circle | Square
+type Shape = Circle | Ring | Square
 struct Circle { radius| int }
+struct Ring { radius int }
 struct Square { side int }
 fn f(shapes []Shape) { println(shapes[0].radius) }
-`, "width", "main.v:2: struct Circle { width int }\n? main.v:4"},
+`, "width", "main.v:2: struct Circle { width int }\n? main.v:5"},
 		{"method after a field of several variants", `
 -- main.v --
 type Kind = List | Maybe | Struct

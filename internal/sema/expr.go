@@ -589,7 +589,7 @@ func (c *checker) uncast(x *syntax.Selector, name string, call bool) (Type, *Mem
 	var t Type
 	for i, of := range list {
 		m, f := c.find(of, name, call)
-		if f != present {
+		if f != present || call && !m.Method && !callable(m.Type) {
 			m, f = whole, has
 		}
 		if f != present || m.Obj == nil {
