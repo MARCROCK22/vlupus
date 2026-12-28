@@ -198,6 +198,7 @@ func outlineOf(f *cache.File) *outline {
 // WorkspaceSymbols finds declarations by name in all the files under roots.
 func WorkspaceSymbols(ctx context.Context, s *cache.Snapshot, roots []string, query string) []WorkspaceSymbol {
 	files := s.Sources(roots)
+	q := newQuery(query)
 	found := make([][]WorkspaceSymbol, len(files))
 	cache.Parallel(len(files), func(i int) {
 		if ctx.Err() != nil {
@@ -212,9 +213,9 @@ func WorkspaceSymbols(ctx context.Context, s *cache.Snapshot, roots []string, qu
 			last := sym.Name[strings.LastIndexByte(sym.Name, '.')+1:]
 			score, ok := 0, true
 			if query != "" {
-				score, ok = match(query, last)
+				score, ok = q.match(last)
 				if !ok {
-					score, ok = match(query, sym.Name)
+					score, ok = q.match(sym.Name)
 				}
 			}
 			if ok {

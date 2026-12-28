@@ -221,9 +221,11 @@ func (q *query) fits(name, lower string) (score int, ok bool) {
 	return 4, i == len(q.lower)
 }
 
-// match scores how well name fits what was typed, lower being better.
-func match(typed, name string) (score int, ok bool) {
-	q := newQuery(typed)
+// match is fits for a name of which nothing is kept.
+func (q *query) match(name string) (score int, ok bool) {
+	if strings.HasPrefix(name, q.prefix) {
+		return 0, name != ""
+	}
 	return q.fits(name, strings.ToLower(name))
 }
 
