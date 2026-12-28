@@ -58,20 +58,28 @@ jobs:
           ./bench -mode types -server now -cmd "$RUNNER_TEMP/srv/now/vlupus" -home "$RUNNER_TEMP/home/types" -root "$RUNNER_TEMP/work/types"
           python3 "$GITHUB_WORKSPACE/bench/scripts/cmp.py" now | tee types.txt
           grep -q '^now: 85 of 85$' types.txt
+      # v0.2.0 does not tell the type of the constants made with sizeof, so this compares
+      # with a commit that does.
       - name: Completions
+        env:
+          BASE: 3aba3f94c62d9fc724c867c2a2d7fcbc90bc7d6e
         run: |
+          git worktree add -q --detach "$RUNNER_TEMP/base" "$BASE"
+          mkdir "$RUNNER_TEMP/srv/base"
+          (cd "$RUNNER_TEMP/base" && CGO_ENABLED=0 go build -o "$RUNNER_TEMP/srv/base/" .)
           cd "$RUNNER_TEMP/run"
           export VROOT=$RUNNER_TEMP/v
-          for s in before now; do
+          for s in base now; do
             mkdir "$RUNNER_TEMP/home/offers-$s"
             ./bench -mode offers -server $s -cmd "$RUNNER_TEMP/srv/$s/vlupus" -home "$RUNNER_TEMP/home/offers-$s" -root "$RUNNER_TEMP/v" &
           done
           wait
-          diff results/offers-before.txt results/offers-now.txt >offers.diff || { head -c 20000 offers.diff; wc -l offers.diff; exit 1; }
+          diff results/offers-base.txt results/offers-now.txt >offers.diff || { head -c 20000 offers.diff; wc -l offers.diff; exit 1; }
       - name: Tests with the code of V
         if: "!cancelled()"
         run: VROOT=$RUNNER_TEMP/v go test -v -run 'TestShelves|TestBrokenCode|TestModulesOfV' ./internal/ide ./internal/project
       - name: Reports
+        if: "!cancelled()"
         run: |
           check() { go run ./cmd/vcheck -list -warnings "$RUNNER_TEMP/v/vlib" "$RUNNER_TEMP/v/cmd" "$RUNNER_TEMP/v/examples" | sort >"$1"; }
           check "$RUNNER_TEMP/now.txt" &
