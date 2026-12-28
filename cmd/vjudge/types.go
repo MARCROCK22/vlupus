@@ -2,6 +2,9 @@ package main
 
 import (
 	"fmt"
+	"go/constant"
+	"go/token"
+	"go/types"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -160,6 +163,9 @@ func (t *typesOf) compare(a answer, u *sema.Use, h *ide.Info, kind, ours, v stri
 			v = t.untyped(a.off, v)
 		}
 	}
+	if kind == "variant" && strings.HasPrefix(v, "type "+a.name+" = ") {
+		v = "struct " + a.name // V makes an alias for one that holds nothing
+	}
 	if kind == "function" && strings.HasPrefix(v, a.name+" ") {
 		if !strings.HasPrefix(v, a.name+" fn (") {
 			t.r.skip("a function that V calls by the name of the type that is expected", 1)
@@ -175,13 +181,19 @@ func (t *typesOf) compare(a answer, u *sema.Use, h *ide.Info, kind, ours, v stri
 		v = variant.ReplaceAllString(v, "$1")
 		if h != nil && kind == "type" {
 			_, code, _ := strings.Cut(" "+h.Code, " type ")
-			ours = "type " + payload.ReplaceAllString(code, "")
+			ours, v = "type "+payload.ReplaceAllString(code, ""), payload.ReplaceAllString(v, "")
 		}
 	}
 	o, w := t.sameWords(ours, from...), t.sameWords(v, from...)
 	if o == w {
 		t.r.ok(kind, 1)
 		return
+	}
+	if kind == "function as a value" && strings.Contains(w, "voidptr") {
+		if ok, _ := regexp.MatchString("^"+strings.ReplaceAll(regexp.QuoteMeta(w), "voidptr", "(?:mut |&|voidptr).*")+"$", o); ok {
+			t.r.skip("a function that V calls by the type that is expected, with voidptr", 1)
+			return
+		}
 	}
 	switch why, ok := t.matches(o, w); {
 	case ok && why == "":
@@ -196,11 +208,12 @@ func (t *typesOf) compare(a answer, u *sema.Use, h *ide.Info, kind, ours, v stri
 }
 
 var (
-	ownNames = regexp.MustCompile(`^fn \w+(?:\[[^\]]*\])? ?\(`)
-	variant  = regexp.MustCompile(`(?:\w+\.)*\w+@variant@(\w+)`)
-	payload  = regexp.MustCompile(`\([^)]*\)`)
-	loose    = regexp.MustCompile(`(^|[^\w])\[([a-zA-Z_]\w*)\]|\bunknown\b|\b[A-Z]\b`)
-	letter   = regexp.MustCompile(`\b[A-Z]\b`)
+	ownNames  = regexp.MustCompile(`^fn \w+(?:\[[^\]]*\])? ?\(`)
+	variant   = regexp.MustCompile(`(?:\w+\.)*\w+@variant@(\w+)`)
+	payload   = regexp.MustCompile(`\([^)]*\)|\[[^\]]*\]`)
+	loose     = regexp.MustCompile(`(^|[^\w])\[([^\[\]]*[^\d\[\]][^\[\]]*)\]|\bunknown\b|\b[A-Z]\b`)
+	constName = regexp.MustCompile(`\b(?:\w+\.)*([a-zA-Z_]\w*)`)
+	letter    = regexp.MustCompile(`\b[A-Z]\b`)
 )
 
 // generic tells if a type depends on the type parameters of the function around it.
@@ -239,14 +252,14 @@ func (t *typesOf) matches(ours, v string) (why string, ok bool) {
 		is := got[i+1]
 		switch what := v[m[0]:m[1]]; {
 		case m[4] >= 0:
-			name := v[m[4]:m[5]]
+			length := v[m[4]:m[5]]
 			n, err := strconv.ParseInt(is, 10, 64)
-			if err != nil && is != name {
+			if err != nil && is != length {
 				return "", false
 			}
-			if values := t.lengths[name]; err == nil && len(values) == 0 {
-				why = "a length that V writes by its name, and that is not a plain number"
-			} else if err == nil && !slices.Contains(values, n) {
+			if value, known := t.length(length); err == nil && !known {
+				why = "a length that V writes with names that are not plain numbers"
+			} else if err == nil && !slices.Contains(value, n) {
 				return "", false
 			}
 		case what == "unknown":
@@ -264,6 +277,28 @@ func (t *typesOf) matches(ours, v string) (why string, ok bool) {
 		}
 	}
 	return why, true
+}
+
+// length computes what V writes between the brackets of an array. A name can have one
+// value in each module.
+func (t *typesOf) length(text string) (values []int64, known bool) {
+	name := constName.FindStringSubmatch(text)
+	if name == nil {
+		v, err := types.Eval(token.NewFileSet(), nil, token.NoPos, text)
+		if err != nil || v.Value == nil {
+			return nil, false
+		}
+		n, ok := constant.Int64Val(v.Value)
+		return []int64{n}, ok
+	}
+	for _, n := range t.lengths[name[1]] {
+		more, ok := t.length(strings.ReplaceAll(text, name[0], strconv.FormatInt(n, 10)))
+		if !ok {
+			return nil, false
+		}
+		values = append(values, more...)
+	}
+	return values, values != nil
 }
 
 // untyped puts the elements of an array, or of a map, in what V says of its methods, which
@@ -349,7 +384,8 @@ func (t *typesOf) words(off int, u *sema.Use, h *ide.Info) (kind, text string) {
 	case sema.VarObj, sema.ParamObj:
 		word, rest, _ := strings.Cut(code, " ")
 		switch name, typ, _ := strings.Cut(rest, " "); {
-		case word == "shared", word == "atomic":
+		case word == o.Name:
+		case word == "shared", word == "atomic", word == "static":
 			code = rest
 		case word == "mut" && o.Kind == sema.ParamObj && typ != "" && !t.captured(off, o):
 			code = name + " " + reference(typ) // V keeps what it is given
@@ -368,9 +404,11 @@ func (t *typesOf) words(off int, u *sema.Use, h *ide.Info) (kind, text string) {
 		return "global", t.full(code)
 	case sema.EnumValueObj: // V does not write how it is declared
 		name, value, _ := strings.Cut(code, " = ")
-		if m := numbered.FindStringSubmatch(value); m != nil && !strings.HasPrefix(value, "0b") || value == "" {
+		m := numbered.FindStringSubmatch(value)
+		switch _, err := strconv.ParseInt(value, 0, 64); {
+		case m != nil && !strings.HasPrefix(value, "0b"):
 			return "enum value", name + " = " + m[1]
-		} else if _, err := strconv.ParseInt(value, 0, 64); err != nil && m == nil {
+		case m == nil && err != nil:
 			return "enum value", name // a constant of C
 		}
 		return "enum value", code
@@ -383,6 +421,8 @@ func (t *typesOf) words(off int, u *sema.Use, h *ide.Info) (kind, text string) {
 		return "function", t.signature(o)
 	case sema.StructObj, sema.EnumObj, sema.InterfaceObj, sema.SumObj, sema.AliasObj:
 		return "type", t.declaration(o, code)
+	case sema.VariantObj:
+		return "variant", "struct " + o.Name
 	}
 	return "other", code
 }
@@ -500,12 +540,12 @@ func (t *typesOf) full(code string) string {
 		head, rest, _ := strings.Cut(typ, " ")
 		name, typ = name+" "+head, rest
 	}
-	return name + " " + typeWord.ReplaceAllStringFunc(typ, func(s string) string {
+	return strings.TrimSpace(name + " " + typeWord.ReplaceAllStringFunc(typ, func(s string) string {
 		if o := t.in.Pkg.Lookup(s); o != nil && o.Kind.IsType() && o.Pkg != t.in.World.Builtin {
 			return o.Pkg.Name + "." + s
 		}
 		return s
-	})
+	}))
 }
 
 var (
