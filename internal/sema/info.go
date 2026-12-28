@@ -50,6 +50,7 @@ type part struct {
 	stmts []syntax.Stmt
 
 	uses   []Use // by position
+	shared []shared
 	kept   atomic.Value
 	scopes []*Scope
 	diags  []Diag // by position
@@ -256,6 +257,20 @@ func (in *Info) UseAt(off int) (found *Use) {
 	return found
 }
 
+// SharedAt returns what the name at off can be, where a branch of a match for several types
+// uses what all of them have.
+func (in *Info) SharedAt(off int) (objs []*Object) {
+	in.around(off, func(p *part) bool {
+		for _, s := range p.shared {
+			if s.span.Contains(off) {
+				objs = s.objs
+			}
+		}
+		return objs == nil
+	})
+	return objs
+}
+
 // Uses calls f with the occurrences of names in each declaration of the file, by
 // position. Those of a function that has been written again come with its Info. With a
 // name, the declarations that cannot have it are left out. kept is a place to store
@@ -392,7 +407,7 @@ func (in *Info) Variants(x syntax.Expr) []Type {
 	for s := in.ScopeAt(x.Pos()); s != nil && path != ""; s = s.Parent {
 		for _, k := range slices.Backward(s.casts) {
 			if k.path == path && k.from <= off {
-				return k.variants
+				return k.any
 			}
 		}
 		if slices.ContainsFunc(s.Vars, func(o *Object) bool { return o.Name == root && o.Span.P < off }) {

@@ -1,5 +1,7 @@
 parse 1
+names 4
 tokens 2
 complete 4
 complete-calls 4
 complete-offers 4
+types 4

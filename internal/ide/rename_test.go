@@ -30,6 +30,20 @@ fn main() {
 	println(b.x)
 }
 `, "y", "no longer mean the same in main.v:8"},
+		{"type parameter", `
+-- main.v --
+struct Box[T] { item T }
+fn (b Box[T|]) get(other []T) T { return T(b.item) }
+fn first[T](list []T) T { return list[0] }
+`, "U", "main.v:2: fn (b Box[U]) get(other []U) U { return U(b.item) }"},
+		{"type parameter called as a word", `
+-- main.v --
+fn first[T|](list []T) T { return list[0] }
+`, "Item", "a capital letter"},
+		{"type parameter called as another", `
+-- main.v --
+fn first[K, V|](list map[K]V, k K) V { return list[k] }
+`, "K", "`K` already exists"},
 		{"embedded method hidden", `
 -- main.v --
 struct A {}
@@ -263,7 +277,7 @@ fn main() {
 	}
 	println(b)
 }
-`, "input", "main.v:2: \tinput := 1\n? main.v:5\n? main.v:7"},
+`, "input", "main.v:2: \tinput := 1\nmain.v:5: \t\tmov rax, input\nmain.v:7: \t\t; r (input)"},
 		{"template", `
 -- page.txt --
 <b title="greeting">Hello</b>

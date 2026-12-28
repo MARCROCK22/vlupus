@@ -75,6 +75,14 @@ func (c *checker) stmt(s syntax.Stmt) {
 		c.narrow(late(c.casting(s.X, true)), s.End())
 	case *syntax.Asm:
 		c.textUses(s.Span)
+		c.mute++
+		for _, x := range s.Args {
+			c.value(x, nil)
+		}
+		for _, x := range s.Names {
+			c.value(x, nil)
+		}
+		c.mute--
 	case *syntax.ConstDecl:
 		for _, spec := range s.Specs {
 			if spec.Value != nil {
@@ -182,7 +190,7 @@ func calleeName(x *syntax.Call) string {
 	return "this call"
 }
 
-func (c *checker) fmt(t Type) string { return Format(t, c.pkg.Key) }
+func (c *checker) fmt(t Type) string { return Format(t, c.pkg) }
 
 // push checks `list << value`, where list has type lt.
 func (c *checker) push(x *syntax.Binary, lt Type, arr *Array) {
@@ -488,6 +496,9 @@ func (c *checker) lhs(x syntax.Expr) Type {
 	}
 	if _, ok := c.castOf(p); ok {
 		c.value(x, nil)
+		if c.info != nil {
+			c.retype(x, c.whole(x))
+		}
 		return nil
 	}
 	return c.value(x, nil)
@@ -821,7 +832,7 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 			return
 		}
 		t, ends := c.blockValue(b, c.expected(b, want, result))
-		if ends {
+		if ends || x.Comptime && t == nil { // the files for a flag may be the ones that tell
 			return
 		}
 		if !typed {
@@ -830,7 +841,7 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 			result = c.join(result, b, t)
 		}
 	}
-	fails := false    // the condition of an earlier branch leaves an error
+	fails := false    // the branch before leaves an error
 	var before []cast // what follows from the earlier conditions being false
 	for i, b := range x.Branches {
 		live := project.Yes
@@ -864,16 +875,17 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 		switch cond := b.Cond.(type) {
 		case nil:
 			if fails {
-				c.magic("err", c.ierror())
+				c.magic("err", c.ierror(), b.Body)
 			}
 			join(b.Body)
 		case *syntax.Guard:
-			fails = hasError(cond.X, c.guard(cond)) || fails
+			fails = hasError(cond.X, c.guard(cond))
 			join(b.Body)
 		default:
 			if c.fn != nil && len(c.fn.own) > 0 {
 				c.genericCond(cond)
 			}
+			fails = false
 			c.condition(cond, "if")
 			c.narrow(c.casting(cond, true), cond.End())
 			join(b.Body)
@@ -887,6 +899,20 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 		return Void
 	}
 	return result
+}
+
+// wanted is the type expected from a branch, given the one that is expected from all of
+// them and what the branches before it have.
+func (c *checker) wanted(b *syntax.Block, want, result Type) Type {
+	if n, ok := c.under(result).(*Named); want != nil && ok && isShortBlock(b) {
+		if o := c.w.decl(c.pkg, n); o != nil && o.Kind == EnumObj {
+			return result // the others say which enum of a sum type
+		}
+	}
+	if want == nil {
+		return result
+	}
+	return want
 }
 
 // genericCond reports `if T is int`, which only the compiler can answer.
@@ -1156,10 +1182,10 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 				o := c.w.decl(c.pkg, named)
 				if o != nil && o.Kind == SumObj {
 					for _, k := range casts {
-						one.variants = append(one.variants, k.t)
+						one.any = append(one.any, k.t)
 					}
 				} else if o != nil && o.Kind == InterfaceObj {
-					one.variants = []Type{st} // or an interface that all of them have
+					one.any = []Type{st} // or an interface that all of them have
 				}
 			}
 			c.narrow([]cast{one}, b.Body.Pos())

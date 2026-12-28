@@ -73,7 +73,7 @@ next:
 			continue
 		}
 		if u != nil && (strings.HasSuffix(path, "_test.v") || strings.HasSuffix(path, "_test.c.v")) {
-			key, names := filepath.Dir(path)+" "+u.Module, declared(u.File)
+			key, names := filepath.Dir(path)+" "+u.Module, listed(u.File)
 			for _, b := range tests[key] {
 				if len(out[b.i].files) < 40 && !slices.ContainsFunc(names, func(n string) bool { return b.names[n] }) {
 					for _, n := range names {
@@ -95,8 +95,8 @@ next:
 	return out
 }
 
-// declared lists the names that a file declares for all of its module.
-func declared(f *syntax.File) (out []string) {
+// listed lists the names that a file declares for all of its module.
+func listed(f *syntax.File) (out []string) {
 	add := func(id *syntax.Ident) {
 		if id != nil {
 			out = append(out, id.Name)

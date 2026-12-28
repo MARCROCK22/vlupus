@@ -124,7 +124,7 @@ func (t *typist) file(pieces []bool) {
 }
 
 var (
-	word  = regexp.MustCompile(`[A-Za-z_]\w*`)
+	aWord = regexp.MustCompile(`[A-Za-z_]\w*`)
 	words = regexp.MustCompile("'[^']*'|\"[^\"]*\"|\\w+") // or texts, or numbers
 
 	operand        = regexp.MustCompile(`\(([a-z_]\w*)\)`)
@@ -137,7 +137,7 @@ func (t *typist) names(n, parent syntax.Node, out *[]name) {
 	switch n := n.(type) {
 	case *syntax.Ident:
 		switch {
-		case n.Name == "" || !word.MatchString(n.Name):
+		case n.Name == "" || !aWord.MatchString(n.Name):
 		case n.Name == "_":
 			t.skip["the name of nothing: _"]++
 		case isNew(n, parent):
@@ -160,13 +160,13 @@ func (t *typist) names(n, parent syntax.Node, out *[]name) {
 	case *syntax.Sql:
 		for _, at := range words.FindAllStringIndex(n.Body.Text(src), -1) {
 			sp := syntax.Span{P: n.Body.P + int32(at[0]), E: n.Body.P + int32(at[1])}
-			if text := sp.Text(src); word.FindString(text) == text {
+			if text := sp.Text(src); aWord.FindString(text) == text {
 				*out = append(*out, name{&syntax.Ident{Span: sp, Name: text}, n})
 			}
 		}
 	case *syntax.Asm:
 		text := n.Text(src)
-		t.skip["a word of assembly"] += len(word.FindAllString(text, -1))
+		t.skip["a word of assembly"] += len(aWord.FindAllString(text, -1))
 		for _, at := range operand.FindAllStringSubmatchIndex(text, -1) {
 			if at[0] > strings.IndexByte(text, ';') { // after the instructions
 				t.skip["a word of assembly"]--
@@ -195,7 +195,7 @@ func (t *typist) attribute(n *syntax.Attr, out *[]name) {
 		case text == ";" || text == "[":
 			first, cond = true, false
 			continue
-		case word.FindString(text) != text || text == "true" || text == "false":
+		case aWord.FindString(text) != text || text == "true" || text == "false":
 		case first && t.c.attributes()[text], cond && !strings.HasPrefix(strings.TrimSpace(src[sp.E:]), "?"):
 			*out = append(*out, name{&syntax.Ident{Span: sp, Name: text}, n})
 		case first:
@@ -599,7 +599,7 @@ func (t *typist) absent(name string) string {
 	}
 	has := func(p *sema.Package) bool { return p != nil && t.namesOf(p)[name] }
 	switch {
-	case t.news[name] || magic[name] || slices.ContainsFunc(seen, has):
+	case t.news[name] || given[name] || slices.ContainsFunc(seen, has):
 		return ""
 	case slices.ContainsFunc(hidden, has):
 		return onlyOthers
@@ -607,8 +607,8 @@ func (t *typist) absent(name string) string {
 	return "a name that nothing declares, in code that V does not build"
 }
 
-// magic are the names that V gives without a declaration.
-var magic = map[string]bool{"it": true, "a": true, "b": true, "err": true, "index": true, "init": true, "len": true, "cap": true}
+// given are the names that V gives without a declaration.
+var given = map[string]bool{"it": true, "a": true, "b": true, "err": true, "index": true, "init": true, "len": true, "cap": true}
 
 func (t *typist) namesOf(p *sema.Package) map[string]bool {
 	if names, ok := t.c.names.Load(p); ok {
@@ -616,7 +616,7 @@ func (t *typist) namesOf(p *sema.Package) map[string]bool {
 	}
 	names := map[string]bool{} // name, Type.name
 	for _, u := range p.Units {
-		for _, name := range declared(u.File) {
+		for _, name := range listed(u.File) {
 			of, name := name[:strings.LastIndexByte(name, '.')+1], name[strings.LastIndexByte(name, '.')+1:]
 			of, _, _ = strings.Cut(strings.TrimLeft(of, "&"), "[")
 			names[name], names[strings.TrimSuffix(of, ".")+"."+name] = true, true
@@ -685,7 +685,7 @@ var kinds = map[sema.Kind]struct {
 func (t *typist) compare(n name, u *sema.Use, found []*ide.Item, stage, what, where string, right, skip map[string]int) {
 	k := kinds[u.Obj.Kind]
 	details := []string{k.detail}
-	format := func(typ sema.Type) string { return sema.Format(sema.Settled(typ), t.in.Pkg.Key) }
+	format := func(typ sema.Type) string { return sema.Format(sema.Settled(typ), t.in.Pkg) }
 	switch k.detail {
 	case "": // both what is declared and what it is known to be here are true
 		details = []string{format(t.in.World.TypeOf(u.Obj))}

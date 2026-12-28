@@ -35,10 +35,10 @@ type World struct {
 	Builtin *Package
 	memo
 
-	sigs   sync.Map // *Object -> *Fn
-	infos  sync.Map // *Object -> *typeInfo
-	values sync.Map // *Object -> Type of a const or global
-	inline sync.Map // *syntax.StructType -> *Object
+	sigs    sync.Map // *Object -> *Fn
+	infos   sync.Map // *Object -> *typeInfo
+	values  sync.Map // *Object -> Type of a const or global
+	inlines sync.Map // *syntax.StructDecl -> *Object of a struct without a name
 }
 
 // NewWorld returns a World over l. builtin is the key of the builtin module.
@@ -59,9 +59,10 @@ type env struct {
 	pkg     *Package
 	unit    *Unit
 	tparams []string
-	busy    []*Object // constants whose value is being typed, to stop cycles
-	near    []*Object // types declared inside the function being read
-	c       *checker  // nil unless a file is being checked
+	busy    []*Object        // constants whose value is being typed, to stop cycles
+	near    []*Object        // types declared inside the function being read
+	numbers map[string]int64 // of the enum whose values are being read
+	c       *checker         // nil unless a file is being checked
 
 	// The types a search for a member is inside of, and how many more it may look
 	// into: half-written code can make types contain each other.
@@ -86,10 +87,8 @@ func (e *env) nearby(name string) *Object {
 func (e *env) at(key string) *Package { return e.w.from(e.pkg, key) }
 
 func (w *World) from(pkg *Package, key string) *Package {
-	for p := pkg; p != nil; p = p.Base {
-		if p.Key == key {
-			return pkg
-		}
+	if pkg.has(key) {
+		return pkg
 	}
 	if key == w.Builtin.Key {
 		return w.Builtin
@@ -103,6 +102,13 @@ func (w *World) from(pkg *Package, key string) *Package {
 // lookup resolves a name that is not a local.
 func (e *env) lookup(name string) *Object {
 	if o := e.pkg.Lookup(name); o != nil {
+		if o.twin && o.Unit != e.unit.Whole() { // the one of this file comes first
+			for _, x := range o.Pkg.again {
+				if x.Name == name && x.Unit == e.unit.Whole() && x.Kind == o.Kind {
+					return x
+				}
+			}
+		}
 		return o
 	}
 	for _, im := range e.unit.Imports {
@@ -165,7 +171,7 @@ func (e *env) elsewhere(p *Package, name string) bool {
 // same directory that is not compiled here. It may have to read all of them.
 func (w *World) elsewhere(p *Package, name string) bool {
 	for _, h := range w.hidden(p) {
-		if h.names[name] != nil || h.lookupC(name, false) != nil {
+		if h.names[name] != nil || h.c[name] != nil || h.ctypes[name] != nil {
 			return true
 		}
 	}
@@ -202,7 +208,7 @@ func named(o *Object, args []Type) *Named {
 	n := &Named{Pkg: o.Pkg.Key, Mod: mod, Name: o.Name, Args: args}
 	if o.near != nil {
 		n.local = o
-		if isNameless(n) {
+		if o.inline() {
 			n.Mod = ""
 		}
 	}
@@ -271,9 +277,13 @@ func (e *env) typ(x syntax.Expr) Type {
 			return &Array{t}
 		}
 		n := int64(-1)
-		quiet := *e
-		quiet.c = nil
-		if v, ok := quiet.evalInt(x.Len, 0); ok {
+		by := *e
+		if by.c = nil; e.c != nil { // the names of the length are those of any value
+			e.c.mute++
+			e.c.value(x.Len, nil)
+			e.c.mute--
+		}
+		if v, ok := by.evalInt(x.Len, 0); ok {
 			n = v
 		}
 		if e.c != nil {
@@ -322,7 +332,7 @@ func (e *env) typ(x syntax.Expr) Type {
 		if x.Decl == nil {
 			return nil
 		}
-		o := e.nameless(x, x.Decl)
+		o := e.inline(x.Decl, x.Decl)
 		if e.c != nil {
 			e.c.structBody(x.Decl, o)
 		}
@@ -331,28 +341,27 @@ func (e *env) typ(x syntax.Expr) Type {
 	return nil
 }
 
-// nameless returns the object of a struct that is declared where it is used, with the
-// text that it has as its name.
-func (e *env) nameless(x *syntax.StructType, d *syntax.StructDecl) *Object {
-	if o, ok := e.w.inline.Load(x); ok {
-		return o.(*Object)
-	}
-	text := strings.Join(strings.Fields(x.Text(e.unit.File.Src)), " ")
-	o := &Object{Kind: StructObj, Name: text, Pkg: e.pkg, Unit: e.unit, Span: x.Span, Node: d}
-	o.near = append(slices.Clip(e.near), o)
-	old, _ := e.w.inline.LoadOrStore(x, o)
-	return old.(*Object)
+// inlineStruct is the name of the types that `struct { ... }` declares where a type is
+// expected. V has rules of its own to compare them, so nothing is reported about that.
+const inlineStruct = "struct"
+
+func (o *Object) inline() bool { return o.Name == inlineStruct }
+
+func isInline(t Type) bool {
+	n, ok := deref(t).(*Named)
+	return ok && n.Name == inlineStruct
 }
 
-// isNameless reports whether t is such a struct. V takes another with the same fields in
-// its place.
-func isNameless(t Type) bool {
-	n, ok := deref(t).(*Named)
-	if !ok || n.local == nil {
-		return false
+// inline returns the object of a struct that is declared at n.
+func (e *env) inline(n syntax.Node, d *syntax.StructDecl) *Object {
+	if o, ok := e.w.inlines.Load(n); ok {
+		return o.(*Object)
 	}
-	d, ok := n.local.Node.(*syntax.StructDecl)
-	return ok && d.Name == nil
+	at := int32(n.Pos())
+	o := &Object{Kind: StructObj, Name: inlineStruct, Pkg: e.pkg, Unit: e.unit, Span: syntax.Span{P: at, E: at + int32(len(inlineStruct))}, Node: d}
+	o.near = append(slices.Clip(e.near), o)
+	first, _ := e.w.inlines.LoadOrStore(n, o)
+	return first.(*Object)
 }
 
 // ofRuntime has the modules that can name the types behind arrays and maps.
@@ -387,6 +396,9 @@ func (e *env) fnType(params []*syntax.Param, ret syntax.Expr) *Fn {
 		} else {
 			q.Type = e.typ(p.Type)
 		}
+		if e.c != nil && p.Name != nil {
+			e.c.def(p.Name, &Object{Kind: ParamObj, Name: q.Name, Unit: e.unit, Span: p.Name.Span, Node: p}, q.Type)
+		}
 		f.Params = append(f.Params, q)
 	}
 	if ret != nil {
@@ -398,6 +410,9 @@ func (e *env) fnType(params []*syntax.Param, ret syntax.Expr) *Fn {
 func (e *env) typeName(id *syntax.Ident, args []Type) Type {
 	name := id.Name
 	if slices.Contains(e.tparams, name) {
+		if e.c != nil && e.c.info != nil {
+			e.c.useParam(id)
+		}
 		return &TypeParam{name}
 	}
 	if b := basicType(name); b != nil {
@@ -452,7 +467,7 @@ func (e *env) typeSelector(x *syntax.Selector, args []Type) Type {
 		return nil
 	}
 	if m.Lang != "" {
-		if o := e.lookupC(x.Sel.Name, true); o != nil {
+		if o := e.typeC(x.Sel.Name); o != nil {
 			e.use(x.Sel, o)
 			return named(o, args)
 		}
@@ -481,7 +496,7 @@ func (e *env) variant(x *syntax.Selector) bool {
 			return false
 		}
 	}
-	if m, f := e.static(e.typ(x.X), Plain(x.Sel.Name)); f == present && m.Obj != nil {
+	if m, f := e.static(e.typ(x.X), x.Sel.Name); f == present && m.Obj != nil {
 		e.use(x.Sel, m.Obj)
 	}
 	return true
@@ -538,23 +553,102 @@ func (e *env) sees(o *Object) bool {
 		o.Kind != FieldObj && project.IsTest(filepath.Base(e.unit.Path)) // tests see everything but private fields
 }
 
-// lookupC finds a C declaration in this package, the modules it imports or
+// lookupC finds a function of C declared in this package, the modules it imports or
 // builtin. C names are global, so failing to find one proves nothing.
-func (e *env) lookupC(name string, isType bool) *Object {
-	if o := e.pkg.lookupC(name, isType); o != nil {
+func (e *env) lookupC(name string) *Object {
+	return e.findC(func(p *Package) *Object { return p.lookupC(name) })
+}
+
+// typeC is lookupC for types, which it also finds in what the imported modules import.
+func (e *env) typeC(name string) *Object {
+	find := func(p *Package) *Object { return p.typeC(name) }
+	if o := e.findC(find); o != nil {
+		return o
+	}
+	for _, p := range e.w.reach(e.pkg) {
+		if o := find(p); o != nil {
+			return o
+		}
+	}
+	return nil
+}
+
+func (e *env) findC(find func(*Package) *Object) *Object {
+	if o := find(e.pkg); o != nil {
 		return o
 	}
 	for _, im := range e.unit.Imports {
 		if p := e.w.Package(e.w.Resolve(e.unit, im.Path)); p != nil {
-			if o := p.lookupC(name, isType); o != nil {
+			if o := find(p); o != nil {
 				return o
 			}
 		}
 	}
-	return e.w.Builtin.lookupC(name, isType)
+	return find(e.w.Builtin)
 }
 
-// evalInt computes a constant integer, for array sizes.
+// reach lists the packages that p imports, directly or not, the nearest first.
+func (w *World) reach(p *Package) []*Package {
+	type reached struct{ *Package }
+	return w.Keep(reached{p}, func() any {
+		seen := map[*Package]bool{p: true}
+		list := []*Package{p}
+		for i := 0; i < len(list); i++ {
+			for q := list[i]; q != nil; q = q.Base {
+				for _, u := range q.Units {
+					for _, im := range u.Imports {
+						if d := w.Package(w.Resolve(u, im.Path)); d != nil && !seen[d] {
+							seen[d] = true
+							list = append(list, d)
+						}
+					}
+				}
+			}
+		}
+		return list[1:]
+	}).([]*Package)
+}
+
+// typeOrNil keeps a missing type from being a Type that is not nil.
+func typeOrNil(b *Basic) Type {
+	if b == nil {
+		return nil
+	}
+	return b
+}
+
+// Number returns the number that an enum value stands for. In a flag enum it is a bit.
+func (w *World) Number(o *Object) (n int64, ok bool) {
+	if o.Owner == nil {
+		return 0, false
+	}
+	d, isEnum := o.Owner.Node.(*syntax.EnumDecl)
+	if !isEnum {
+		return 0, false
+	}
+	flag := o.Owner.HasAttr("flag")
+	e := w.envOf(o)
+	e.numbers = make(map[string]int64, len(d.Fields))
+	next, ok := int64(0), true
+	for i, f := range d.Fields {
+		switch {
+		case flag:
+			next = 1 << i
+		case f.Value != nil:
+			next, ok = e.evalInt(f.Value, 0)
+		}
+		if f == o.Node {
+			return next, ok
+		}
+		if ok {
+			e.numbers[Plain(f.Name.Name)] = next
+		}
+		next++
+	}
+	return 0, false
+}
+
+// evalInt computes a constant integer, for the sizes of arrays and the values of enums.
 func (e *env) evalInt(x syntax.Expr, depth int) (int64, bool) {
 	if depth > 20 {
 		return 0, false
@@ -573,12 +667,43 @@ func (e *env) evalInt(x syntax.Expr, depth int) (int64, bool) {
 		}
 	case *syntax.Paren:
 		return e.evalInt(x.X, depth+1)
+	case *syntax.EnumVal:
+		v, ok := e.numbers[Plain(x.Name.Name)]
+		return v, ok
+	case *syntax.Unary:
+		v, ok := e.evalInt(x.X, depth+1)
+		switch x.Op {
+		case syntax.Minus:
+			return -v, ok
+		case syntax.Tilde:
+			return ^v, ok
+		}
+	case *syntax.Call: // u8(3)
+		to, _ := x.Fn.(*syntax.Ident)
+		if to == nil || len(x.Args) != 1 {
+			return 0, false
+		}
+		num, bits := numeric(typeOrNil(basicType(to.Name)))
+		v, ok := e.evalInt(x.Args[0].X, depth+1)
+		if num != signed && num != unsigned || bits > 64 {
+			return 0, false
+		}
+		if by := 64 - bits; num == signed {
+			v = v << by >> by
+		} else {
+			v = int64(uint64(v) << by >> by)
+		}
+		return v, ok
 	case *syntax.Ident:
 		o := e.lookup(Plain(x.Name))
 		if o != nil {
 			e.use(x, o)
 		}
-		return constant(o)
+		if v, ok := constant(o); ok {
+			return v, true
+		}
+		v, ok := e.numbers[Plain(x.Name)]
+		return v, ok
 	case *syntax.Selector:
 		if id, ok := x.X.(*syntax.Ident); ok {
 			if m, im := e.module(Plain(id.Name)); m != nil {
@@ -609,9 +734,23 @@ func (e *env) evalInt(x syntax.Expr, depth int) (int64, bool) {
 			if b != 0 {
 				return a / b, true
 			}
+		case syntax.Percent:
+			if b != 0 {
+				return a % b, true
+			}
+		case syntax.Pipe:
+			return a | b, true
+		case syntax.Amp:
+			return a & b, true
+		case syntax.Caret:
+			return a ^ b, true
 		case syntax.Shl:
 			if b >= 0 && b < 63 {
 				return a << b, true
+			}
+		case syntax.Shr:
+			if b >= 0 && b < 63 {
+				return a >> b, true
 			}
 		}
 	}
@@ -643,6 +782,22 @@ func (o *Object) TypeParams() []string {
 
 // receiverParams returns T for `fn (x Foo[T]) name()`.
 func receiverParams(d *syntax.FnDecl) []string {
+	ids := receiverIdents(d)
+	if ids == nil {
+		return nil
+	}
+	out := make([]string, len(ids))
+	for i, id := range ids {
+		if id != nil {
+			out[i] = id.Name
+		}
+	}
+	return out
+}
+
+// receiverIdents is receiverParams with the names as they are written, nil for what is
+// another type.
+func receiverIdents(d *syntax.FnDecl) []*syntax.Ident {
 	if d.Receiver == nil {
 		return nil
 	}
@@ -653,12 +808,10 @@ func receiverParams(d *syntax.FnDecl) []string {
 			t = x.X
 			continue
 		case *syntax.Index:
-			var out []string
-			for _, a := range x.Args {
+			out := make([]*syntax.Ident, len(x.Args))
+			for i, a := range x.Args {
 				if id, ok := a.(*syntax.Ident); ok && basicType(id.Name) == nil {
-					out = append(out, id.Name)
-				} else {
-					out = append(out, "")
+					out[i] = id
 				}
 			}
 			return out
@@ -771,7 +924,7 @@ func (w *World) decl(from *Package, n *Named) *Object {
 		return nil
 	}
 	if n.Mod == "C" || n.Mod == "JS" {
-		return p.lookupC(n.Name, true)
+		return p.typeC(n.Name)
 	}
 	if o := p.Lookup(n.Name); o != nil && o.Kind.IsType() {
 		return o

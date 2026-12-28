@@ -324,7 +324,7 @@ func (f *asker) places() {
 		for n := 0; n < len(values) && receivers < receiversOf; n++ {
 			x := values[n]
 			typ := strings.TrimLeft(x.typ, "&")
-			if typ == "" || typ[0] == '?' || typ[0] == '!' || !f.first("of "+kindOf(typ)) {
+			if typ == "" || typ[0] == '?' || typ[0] == '!' || !f.first("of "+sortOf(typ)) {
 				continue
 			}
 			receivers++
@@ -345,8 +345,8 @@ func (f *asker) places() {
 	}
 }
 
-// kindOf is typ, but that of any list for a list: they have the same members.
-func kindOf(typ string) string {
+// sortOf is typ, but that of any list for a list: they have the same members.
+func sortOf(typ string) string {
 	if strings.HasPrefix(typ, "[]") {
 		return "[]"
 	}

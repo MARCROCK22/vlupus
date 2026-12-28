@@ -219,7 +219,7 @@ func (c *checker) assignableDepth(to, from Type, depth int) bool {
 		return next(t.Elem, from)
 	}
 	tu, fu := c.under(to), c.under(from)
-	if tu == nil || fu == nil || identical(tu, fu) || isNameless(tu) || isNameless(fu) {
+	if tu == nil || fu == nil || identical(tu, fu) || isInline(tu) || isInline(fu) {
 		return true
 	}
 	if from == None {
@@ -577,7 +577,7 @@ func (c *checker) immutableField(x syntax.Expr) {
 	if u == nil || u.Obj == nil || u.Obj.Kind != FieldObj || u.Obj.Mut || u.Obj.Lang != "" {
 		return
 	}
-	if o := u.Obj.Owner; o != nil && o.Kind == StructObj && o.Lang == "" && o.Pkg != c.w.Builtin && !c.promoted(s, o) {
+	if o := u.Obj.Owner; o != nil && o.Kind == StructObj && o.Lang == "" && !o.inline() && o.Pkg != c.w.Builtin && !c.promoted(s, o) {
 		c.errorf(s.Sel, "immutable", "field `"+u.Obj.Name+"` is immutable: declare it after `mut:` in `"+o.Name+"`")
 	}
 }

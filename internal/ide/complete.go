@@ -127,7 +127,7 @@ func gather(v *view, off int) *completer {
 		start--
 	}
 	c := &completer{
-		view: v, maker: maker{v.in.World, v.in.Pkg.Key}, query: newQuery(src[start:off]), src: src, start: start, off: off,
+		view: v, maker: maker{v.in.World, v.in.Pkg}, query: newQuery(src[start:off]), src: src, start: start, off: off,
 		bare: off < len(src) && src[off] == '(',
 	}
 	if c.prefix != "" && c.prefix[0] >= '0' && c.prefix[0] <= '9' || c.inComment() {

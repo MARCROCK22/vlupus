@@ -3,6 +3,7 @@ package sema
 import (
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/MARCROCK22/vlupus/internal/project"
 	"github.com/MARCROCK22/vlupus/internal/syntax"
@@ -102,11 +103,25 @@ func (w *World) Fields(pkg *Package, t Type) []Member {
 	}
 	for _, em := range in.embeds {
 		em = subst(em, args)
-		if en, ok := deref(em).(*Named); ok && !(en.Pkg == n.Pkg && en.Name == n.Name) {
+		if en, ok := deref(em).(*Named); ok && en.Name != inlineStruct && !(en.Pkg == n.Pkg && en.Name == n.Name) {
 			out = append(out, Member{Obj: w.decl(pkg, en), Name: en.Name, Type: em})
 		}
 	}
 	return out
+}
+
+// Shown returns the type of a variable where it is declared, as V tells it: what
+// `for mut x in list` declares is a reference to the element.
+func (w *World) Shown(pkg *Package, u *Use) Type {
+	t := settle(u.Type)
+	if u.Obj.ref {
+		switch w.Under(pkg, t).(type) {
+		case nil, *Pointer, *Option:
+		default:
+			return &Pointer{t}
+		}
+	}
+	return t
 }
 
 // OptionsOf returns the struct that a call to f takes as `name: value` arguments,
@@ -217,6 +232,52 @@ func (w *World) MemberOf(pkg *Package, t *Object, name string) *Object {
 	return nil
 }
 
+// Embed returns the line that embeds the struct o in what t is, or in one of the structs
+// that this one embeds. It is where the field called like o is declared.
+func (w *World) Embed(pkg *Package, t Type, o *Object) *Object {
+	return w.embed(pkg, t, o, map[*Object]bool{})
+}
+
+func (w *World) embed(pkg *Package, t Type, o *Object, done map[*Object]bool) *Object {
+	n, ok := deref(w.Under(pkg, Strip(t))).(*Named)
+	if !ok {
+		return nil
+	}
+	owner := w.decl(pkg, n)
+	if owner == nil || done[owner] {
+		return nil
+	}
+	done[owner] = true
+	d, ok := owner.Node.(*syntax.StructDecl)
+	if !ok {
+		return nil
+	}
+	embeds := w.info(owner).embeds
+	i := 0
+	for _, f := range d.Fields {
+		if f.Name != nil {
+			continue
+		}
+		if n, ok := deref(embeds[i]).(*Named); ok && o.Same(w.decl(pkg, n)) {
+			at := f.Type
+			if x, ok := at.(*syntax.Index); ok {
+				at = x.X
+			}
+			if x, ok := at.(*syntax.Selector); ok {
+				at = x.Sel
+			}
+			return &Object{Kind: FieldObj, Name: o.Name, Pkg: owner.Pkg, Unit: owner.Unit, Span: syntax.Span{P: int32(at.Pos()), E: int32(at.End())}, Node: f, Owner: owner}
+		}
+		i++
+	}
+	for _, em := range embeds {
+		if f := w.embed(pkg, em, o, done); f != nil {
+			return f
+		}
+	}
+	return nil
+}
+
 // VariantsOf returns the declared types among the variants of a sum type.
 func (w *World) VariantsOf(pkg *Package, sum *Object) []*Object {
 	var out []*Object
@@ -229,6 +290,9 @@ func (w *World) VariantsOf(pkg *Package, sum *Object) []*Object {
 	}
 	return out
 }
+
+// Variants returns the types of a sum type, or the one that an alias stands for.
+func (w *World) Variants(o *Object) []Type { return w.info(o).variants }
 
 // MembersOf lists the fields and methods written in the declaration of an
 // interface, or the values in that of an enum.
@@ -298,7 +362,12 @@ func (w *World) OwnerOf(o *Object) Type {
 	if o.Owner != nil {
 		return named(o.Owner, nil)
 	}
-	if owner := o.Pkg.Lookup(receiverOf(o)); owner != nil && owner.Kind.IsType() {
+	recv := receiverOf(o)
+	owner := o.Pkg.Lookup(recv)
+	if name, ok := strings.CutPrefix(recv, "C."); ok {
+		owner = o.Pkg.typeC(name)
+	}
+	if owner != nil && owner.Kind.IsType() {
 		return named(owner, nil)
 	}
 	return nil
