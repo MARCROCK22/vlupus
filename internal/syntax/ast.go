@@ -226,6 +226,9 @@ type (
 		DB     Expr
 		Body   Span
 		Blocks []Span // the pairs of braces in the body
+		Tables []Expr // the types that its statements name
+		Verb   string // of the last one, or what it selects if it is not rows: count, sum...
+		Rows   Expr   // of which table it selects
 	}
 	// MutExpr is `mut x` or `shared x` where V allows it before a value.
 	MutExpr struct {
@@ -339,9 +342,13 @@ type (
 		stmtNode
 		Name *Ident
 	}
+	// Asm keeps what is V in it: the values it has in parentheses, and the names that
+	// the code gives to those that are just a name.
 	Asm struct {
 		stmtNode
-		Body Span
+		Body  Span
+		Args  []Expr
+		Names []*Ident
 	}
 	HashStmt  struct{ stmtNode }
 	EmptyStmt struct{ stmtNode }

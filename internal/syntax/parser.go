@@ -1326,7 +1326,7 @@ func (p *parser) typ() Expr {
 		return &ChanType{exprNode{p.span(start)}, nil, id.Name == "thread"}
 	}
 	if p.k() == LBrace && p.attached() && p.peek(1).Kind == Name && p.text(p.peek(1)) == "packed" {
-		p.skipBraces() // u7{packed: true}
+		p.skipBraces(nil) // u7{packed: true}
 	}
 	if basicTypes[id.Name] && p.k() == LBrack { // [2]int[1, 2]
 		return id
@@ -1737,26 +1737,55 @@ func (p *parser) asmStmt() Stmt {
 	for !p.nl() && p.k() != LBrace && p.k() != EOF {
 		p.next()
 	}
-	body, _ := p.skipBraces()
-	return &Asm{stmtNode{p.span(start)}, body}
+	s := &Asm{}
+	part := 0 // the code, what it writes, what it reads, and what it spoils
+	var code []*Ident
+	named := map[string]bool{}
+	s.Body, _ = p.skipBraces(func() bool {
+		switch {
+		case p.k() == Semi:
+			part++
+		case p.k() == Name && part == 0:
+			code = append(code, p.ident())
+			return true
+		case p.k() == LParen && (part == 1 || part == 2):
+			p.next()
+			if p.k() == RParen {
+				return false
+			}
+			p.within(func() { s.Args = append(s.Args, p.expr(precLowest)) })
+			if id, ok := s.Args[len(s.Args)-1].(*Ident); ok && p.peek(1).Kind != KwAs {
+				named[id.Name] = true
+			}
+			return true
+		}
+		return false
+	})
+	s.Names = slices.DeleteFunc(code, func(id *Ident) bool { return !named[id.Name] })
+	s.Span = p.span(start)
+	return s
 }
 
-// skipBraces skips a balanced { ... } whose contents are not V. It returns where it is, and
-// where those inside of it are.
-func (p *parser) skipBraces() (all Span, inside []Span) {
+// skipBraces skips a balanced { ... } whose contents are not V. take is called before
+// each token that is not in other braces, and tells if it has gone past it. It returns
+// where they are, and where those inside of them are.
+func (p *parser) skipBraces(take func() bool) (all Span, inside []Span) {
 	start := p.pos()
 	if !p.want(LBrace) {
 		return Span{start, start}, nil
 	}
 	open := []int32{start}
-	for ; len(open) > 0 && p.k() != EOF && !p.startsDecl(); p.next() {
-		switch p.k() {
+	for len(open) > 0 && p.k() != EOF && !p.startsDecl() {
+		if len(open) == 1 && take != nil && take() {
+			continue
+		}
+		switch t := p.next(); t.Kind {
 		case LBrace:
-			open = append(open, p.pos())
+			open = append(open, t.Pos)
 		case RBrace:
 			last := len(open) - 1
 			if last > 0 {
-				inside = append(inside, Span{open[last], p.tok().End})
+				inside = append(inside, Span{open[last], t.End})
 			}
 			open = open[:last]
 		}

@@ -51,24 +51,103 @@ fn may(n i64) !i64 {
 	return n
 }
 `,
+	"sql": `
+struct /*u*/User {
+	/*n*/name string
+}
+
+struct Pet {
+	/*o*/owner string
+}
+
+fn find(db int) ! {
+	users := sql db {
+		create table /*>u*/User
+		select from /*>u*/User where name in (select owner from Pet)
+	}!
+	println(users[0]./*>n*/name)
+	first := sql db {
+		select from Pet
+	} or { [] }
+	println(first[0]./*>o*/owner)
+	/*c*/count := sql db {
+		select count from Pet where owner == 'a'
+	}!
+	println(/*>c*/count + 1)
+}
+`,
+	"assembly": `
+fn main() {
+	/*a*/a := 1
+	mut /*b*/b := 0
+	/*rax*/rax := 2
+	asm amd64 {
+		mov rax, /*>a*/a
+		mov other, rax
+		; =r (/*>b*/b)
+		; r (/*>a*/a)
+		  r (/*>rax*/rax) as other
+		; rax
+	}
+}
+`,
+	"parameters without a body": `
+interface Shape {
+	scale(/*f*//*>f*/factor int) int
+}
+
+fn C.write(/*fd*//*>fd*/fd int) int
+
+type Handler = fn (/*k*//*>k*/kind int) int
+`,
+	"declared once for each platform": `
+$if some_flag ? {
+	fn /*one*//*>one*/size() int { return 1 }
+	struct /*s*//*>s*/Box { /*x*//*>x*/x int }
+	fn (b Box) /*m*//*>m*/get() int { return b.x }
+} $else {
+	fn /*two*//*>two*/size() int { return 2 }
+	struct /*r*//*>r*/Box { /*y*//*>y*/y int }
+	fn (b Box) /*g*//*>g*/get() int { return b.y }
+}
+`,
+}
+
+func TestDefinitionInBuiltin(t *testing.T) {
+	src := "fn f(a string, b []string, c map[string]int) ?string {\n\tstring_ := map[string]bool{}\n}\n"
+	path := filepath.Join(vtest.Write(t, "-- main.v --\n"+src), "main.v")
+	s := cache.New(vtest.Config())
+	for _, name := range []string{"string", "map"} {
+		for _, m := range regexp.MustCompile(`\b`+name+`\b`).FindAllStringIndex(src, -1) {
+			l := ide.Definition(s, path, m[0])
+			if len(l) != 1 || filepath.Base(l[0].File.Path) != name+".v" || l[0].Span.Text(l[0].File.Text()) != name {
+				t.Errorf("the %s at %d leads to %v", name, m[0], l)
+			}
+		}
+	}
+	if l := ide.Definition(s, path, strings.Index(src, "int")); l != nil {
+		t.Errorf("int leads to %v", l)
+	}
 }
 
 // TestDefinition asks where the name after each /*>x*/ is declared, which is after /*x*/.
 func TestDefinition(t *testing.T) {
 	mark := regexp.MustCompile(`/\*(>?)(\w+)\*/`)
+	marks := regexp.MustCompile(`^(/\*>?\w+\*/)*`)
 	for name, src := range definitions {
 		t.Run(name, func(t *testing.T) {
 			path := filepath.Join(vtest.Write(t, "-- main.v --"+src), "main.v")
 			s := cache.New(vtest.Config())
 			src := strings.TrimPrefix(src, "\n")
 			places := map[string]int{}
-			marks := mark.FindAllStringSubmatchIndex(src, -1)
-			for _, m := range marks {
+			all := mark.FindAllStringSubmatchIndex(src, -1)
+			for _, m := range all {
+				m[1] += len(marks.FindString(src[m[1]:])) // where the name begins
 				if m[2] == m[3] {
 					places[src[m[4]:m[5]]] = m[1]
 				}
 			}
-			for _, m := range marks {
+			for _, m := range all {
 				if m[2] == m[3] {
 					continue
 				}

@@ -12,8 +12,8 @@ import (
 	"github.com/MARCROCK22/vlupus/internal/project"
 )
 
-// spot is where the name of a declaration is.
-type spot struct {
+// site is where the name of a declaration is.
+type site struct {
 	path string
 	at   lsp.Position
 }
@@ -22,24 +22,24 @@ type spot struct {
 type global struct {
 	lsp.SymbolInformation
 	short string // the name without what is before the last dot
-	spot
+	site
 }
 
 // globals has what all the files declare at their top level, by place and by short name.
 type globals struct {
-	at     map[spot]*global
+	at     map[site]*global
 	named  map[string][]*global
 	folded map[string][]*global // by the name in lower case
 	early  int
 }
 
 func (j *judge) globals() *globals {
-	g := &globals{at: map[spot]*global{}, named: map[string][]*global{}, folded: map[string][]*global{}}
+	g := &globals{at: map[site]*global{}, named: map[string][]*global{}, folded: map[string][]*global{}}
 	for _, path := range j.c.all {
 		f := j.files[path]
 		hidden := slices.ContainsFunc(strings.Split(j.c.rel(filepath.Dir(path)), "/"), func(dir string) bool { return dir != "." && project.SkipDir(dir) })
 		for _, d := range f.decls {
-			x := &global{short: f.text(d.name), spot: spot{path, f.position(d.name.from)}}
+			x := &global{short: f.text(d.name), site: site{path, f.position(d.name.from)}}
 			if hidden {
 				if j.c.ours(x.short) {
 					j.r.unjudged("workspace/symbol: in testdata and folders with a dot, which have no code of the project", 1)
@@ -48,7 +48,7 @@ func (j *judge) globals() *globals {
 			}
 			x.Name, x.Kind, x.ContainerName = f.name(d), kindNumbers[d.kind], f.module
 			x.Location = lsp.Location{URI: uriOf(path), Range: f.rangeOf(d.name)}
-			g.at[x.spot] = x
+			g.at[x.site] = x
 			g.named[x.short] = append(g.named[x.short], x)
 			g.folded[strings.ToLower(x.short)] = append(g.folded[strings.ToLower(x.short)], x)
 		}
@@ -87,19 +87,19 @@ func fit(name, query string) int {
 }
 
 // find asks for a name and checks all the results. It returns how good the worst is.
-func (j *judge) find(s *session, g *globals, query string) (got map[spot]bool, worst int) {
+func (j *judge) find(s *session, g *globals, query string) (got map[site]bool, worst int) {
 	var list []lsp.SymbolInformation
 	if err := s.ask("workspace/symbol", lsp.WorkspaceSymbolParams{Query: query}, &list); err != nil {
 		j.r.bad("workspace/symbol: fails", query, "%v", err)
 		return nil, 0
 	}
-	got = map[spot]bool{}
+	got = map[site]bool{}
 	near := func(name string) int {
 		return min(fit(name, query), fit(name[strings.LastIndexByte(name, '.')+1:], query))
 	}
 	for _, x := range list {
 		path, _ := url.PathUnescape(strings.TrimPrefix(x.Location.URI, "file://"))
-		at := spot{path, x.Location.Range.Start}
+		at := site{path, x.Location.Range.Start}
 		n := near(x.Name)
 		if n > 5 {
 			j.r.bad("workspace/symbol: does not have what was asked for", query, "%s", x.Name)
@@ -136,7 +136,7 @@ func (j *judge) names(s *session, g *globals, name string) {
 	}
 	got, _ := j.find(s, g, name)
 	for _, x := range g.named[name] {
-		check(got[x.spot], "its name", name, x)
+		check(got[x.site], "its name", name, x)
 	}
 	other := strings.ToUpper(name)
 	if other == name {
@@ -145,7 +145,7 @@ func (j *judge) names(s *session, g *globals, name string) {
 	if other != name {
 		got, _ = j.find(s, g, other)
 		for _, x := range g.folded[strings.ToLower(name)] {
-			check(got[x.spot], "its name with other capitals", other, x)
+			check(got[x.site], "its name with other capitals", other, x)
 		}
 	}
 	if len(name) > 3 {
@@ -153,11 +153,11 @@ func (j *judge) names(s *session, g *globals, name string) {
 			got, worst := j.find(s, g, part)
 			crowded := 0 // out of the results, which have no worse ones
 			for _, x := range g.named[name] {
-				if !got[x.spot] && len(got) >= mostFound && worst <= fit(name, part) {
+				if !got[x.site] && len(got) >= mostFound && worst <= fit(name, part) {
 					crowded++
 					continue
 				}
-				check(got[x.spot], "a part of its name", part, x)
+				check(got[x.site], "a part of its name", part, x)
 			}
 			j.r.unjudged("workspace/symbol: a part of a name with more results as good as fit", crowded)
 		}
@@ -165,7 +165,7 @@ func (j *judge) names(s *session, g *globals, name string) {
 	for _, x := range g.named[name] {
 		if x.Name != name { // with the type of a method
 			got, _ := j.find(s, g, x.Name)
-			check(got[x.spot], "its name with the type", x.Name, x)
+			check(got[x.site], "its name with the type", x.Name, x)
 		}
 	}
 	j.r.ok("workspace/symbol: declarations found by queries", right)

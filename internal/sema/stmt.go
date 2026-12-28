@@ -82,6 +82,14 @@ func (c *checker) stmt(s syntax.Stmt) {
 		c.narrow(late(c.casting(s.X, true)), s.End())
 	case *syntax.Asm:
 		c.textUses(s.Span)
+		c.mute++
+		for _, x := range s.Args {
+			c.value(x, nil)
+		}
+		for _, x := range s.Names {
+			c.value(x, nil)
+		}
+		c.mute--
 	case *syntax.ConstDecl:
 		for _, spec := range s.Specs {
 			if spec.Value != nil {

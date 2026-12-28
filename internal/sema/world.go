@@ -320,6 +320,9 @@ func (e *env) fnType(params []*syntax.Param, ret syntax.Expr) *Fn {
 		} else {
 			q.Type = e.typ(p.Type)
 		}
+		if e.c != nil && p.Name != nil {
+			e.c.def(p.Name, &Object{Kind: ParamObj, Name: q.Name, Unit: e.unit, Span: p.Name.Span, Node: p}, q.Type)
+		}
 		f.Params = append(f.Params, q)
 	}
 	if ret != nil {

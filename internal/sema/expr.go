@@ -171,7 +171,24 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 	case *syntax.Sql:
 		c.value(x.DB, nil)
 		c.textUses(x.Body)
-		return nil
+		var rows Type
+		for _, table := range x.Tables {
+			if t := c.typ(table); table == x.Rows {
+				rows = t
+			}
+		}
+		switch x.Verb {
+		case "":
+			return &Result{Void}
+		case "select":
+			if rows == nil {
+				return nil
+			}
+			return &Result{&Array{rows}}
+		case "sum", "avg", "min", "max":
+			return nil
+		}
+		return &Result{Int}
 	case *syntax.Range:
 		var lo, hi Type
 		if x.Lo != nil {
