@@ -144,6 +144,10 @@ fn (p Pub) quiet() int {
 pub fn (p Pub) loud() int {
 	return p.quiet()
 }
+
+pub fn wide(p struct { size int }) int {
+	return p.size
+}
 -- lib/lib_test.v --
 module lib
 
@@ -185,7 +189,7 @@ fn main() {
 	p.z = 3
 	p.y = 3 // ERROR field `+"`y`"+` is immutable: declare it after `+"`mut:`"+` in `+"`Pub`"+`
 	println(Wrap{}.x)
-	println(os.args.len + p.loud())
+	println(os.args.len + p.loud() + lib.wide(size: 1))
 	thing.run()
 	helper()
 }

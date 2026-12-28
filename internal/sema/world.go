@@ -597,11 +597,11 @@ func (e *env) checkField(n syntax.Node, t Type, o *Object) {
 }
 
 // closed reports whether o is a field that only its module can use if it is private.
-// Fields reached through an embedded struct, and those of interfaces and of C and builtin
-// structs, are open.
+// Fields reached through an embedded struct, and those of interfaces, of structs without a
+// name and of C and builtin structs, are open.
 func (e *env) closed(t Type, o *Object) bool {
 	named, ok := deref(t).(*Named)
-	return ok && o.Owner != nil && o.Owner.Kind == StructObj && o.Owner.Lang == "" && o.Pkg != e.w.Builtin && e.w.decl(e.pkg, named) == o.Owner
+	return ok && o.Owner != nil && o.Owner.Kind == StructObj && o.Owner.Lang == "" && !o.Owner.inline() && o.Pkg != e.w.Builtin && e.w.decl(e.pkg, named) == o.Owner
 }
 
 func (e *env) checkPub(n syntax.Node, o *Object) {
