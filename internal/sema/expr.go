@@ -363,7 +363,7 @@ func (c *checker) ident(x *syntax.Ident) Type {
 		c.useAs(x, o, nil)
 		return c.w.typeOf(o, c.busy)
 	}
-	if c.mute > 0 || c.silent() && c.assigned != x || c.w.elsewhere(c.pkg, name) || c.w.elsewhere(c.w.Builtin, name) {
+	if c.mute > 0 || c.info == nil && c.assigned != x || (c.only == 0 || c.assigned == x) && (c.w.elsewhere(c.pkg, name) || c.w.elsewhere(c.w.Builtin, name)) {
 		return nil
 	}
 	if c.assigned == x {
@@ -1015,6 +1015,7 @@ func (c *checker) typeArg(x syntax.Expr) Type {
 }
 
 func (c *checker) postfix(x *syntax.Postfix) Type {
+	told := c.told()
 	t := c.value(x.X, nil)
 	switch x.Op {
 	case syntax.Inc, syntax.Dec:
@@ -1027,10 +1028,13 @@ func (c *checker) postfix(x *syntax.Postfix) Type {
 	t = c.option(t)
 	inner, wrapped := unwrap(t)
 	if !wrapped {
+		if c.told() > told { // it may be another call that was meant
+			inner = nil
+		}
 		if call, isCall := x.X.(*syntax.Call); isCall && known(t) && !c.isTypeExpr(call.Fn) && len(c.tparams) == 0 {
 			c.errorf(x, "propagate", "`"+x.Op.String()+"` needs an option or a result, and this is `"+c.fmt(settle(t))+"`")
 		}
-		return t
+		return inner
 	}
 	if call, isCall := x.X.(*syntax.Call); isCall && len(c.tparams) == 0 && isOption(t) != (x.Op == syntax.Question) {
 		what, op := "a result", "!"

@@ -186,7 +186,7 @@ func (e *env) quiet() *checker {
 func (c *checker) silent() bool { return c.mute > 0 || c.only > 0 || c.info == nil }
 
 func (c *checker) report(n syntax.Node, sev Severity, code, msg string) {
-	if c.silent() {
+	if c.mute > 0 || c.info == nil { // when only a place matters, what follows depends on it too
 		return
 	}
 	c.info.diags = append(c.info.diags, Diag{Span: syntax.Span{P: int32(n.Pos()), E: int32(n.End())}, Severity: sev, Code: code, Msg: msg})

@@ -1234,3 +1234,16 @@ fn main() {
 	x := nothing // ERROR undefined name `nothing`
 	println(x == ?int(7))
 }
+-- propagate_wrong_call.v --
+fn f(n int) string {
+	return 'a'
+}
+
+fn g() ! {
+	x := f('a')! // ERROR `f` expects `int` for `n`, not `string` // ERROR `!` needs an option or a result, and this is `string`
+	x.nope()
+}
+
+fn main() {
+	g()!
+}
