@@ -112,7 +112,7 @@ func uses(ctx context.Context, s *cache.Snapshot, files []string, objs []*sema.O
 				case *syntax.EnumVal:
 					members[n.Name] = true
 				case *syntax.Ident:
-					if sema.Plain(n.Name) == o.Name && members[n] == isMember(o) && in.UseAt(n.Pos()) == nil {
+					if sema.Plain(n.Name) == o.Name && members[n] == isMember(o) && unknown(in.UseAt(n.Pos())) {
 						maybe[i] = append(maybe[i], Location{f, n.Span})
 					}
 				}
@@ -129,6 +129,12 @@ func uses(ctx context.Context, s *cache.Snapshot, files []string, objs []*sema.O
 		}
 	}
 	return refs, unsure
+}
+
+// unknown reports whether nothing tells which declaration a name stands for: several types
+// have it, or it could not be resolved.
+func unknown(u *sema.Use) bool {
+	return u == nil || u.Obj == nil && (u.Role == sema.Field || u.Role == sema.Method)
 }
 
 // Reference is a place that names something.

@@ -22,12 +22,17 @@ import (
 // in force, and nothing in others. There the judge is the check of V, with an error made on
 // purpose: judge__1(x, x), for which it tells what x is and not what is wanted.
 
-// question is a name to ask about in that way.
+// question is a name to ask about in that way, in the file that of judges.
 type question struct {
-	path string
-	at   syntax.Span       // the name, with what it is a field of
-	hear func(says string) // gets the type, "" if V tells nothing
+	of  *typesOf
+	off int         // the name
+	at  syntax.Span // the same, with what it is a field of
+	// hear gets the type, "" if V tells nothing, and the place of the name in the file with
+	// the error.
+	hear func(says string, in *typesOf, off int)
 }
+
+func (q question) path() string { return q.of.c.rel(q.of.path) }
 
 type program struct{ path, flags string }
 
@@ -57,7 +62,7 @@ func askAll(c *corpus, list []question) error {
 	}
 	by := map[program][]question{}
 	for _, q := range list {
-		by[of[q.path]] = append(by[of[q.path]], q)
+		by[of[q.path()]] = append(by[of[q.path()]], q)
 	}
 	work := make(chan program)
 	errs := make([]error, runtime.GOMAXPROCS(0))
@@ -85,15 +90,19 @@ func askAll(c *corpus, list []question) error {
 
 var told = regexp.MustCompile("cannot use `(.*?)` as `[^`]*` in argument 2 to `(?:\\w+\\.)*judge__(\\d+)`")
 
+var failure = regexp.MustCompile(`(?m)^.*(?:error|panic|fatal).*$`)
+
 // ask changes the files of p in root, which is a copy of the code of V, and checks it.
 func ask(c *corpus, root string, p program, left []question) error {
 	slices.SortFunc(left, func(a, b question) int {
-		return cmp.Or(strings.Compare(a.path, b.path), cmp.Compare(a.at.P, b.at.P), cmp.Compare(a.at.E, b.at.E))
+		return cmp.Or(strings.Compare(a.path(), b.path()), cmp.Compare(a.at.P, b.at.P), cmp.Compare(a.at.E, b.at.E))
 	})
 	for len(left) > 0 {
 		var now, later []question
+		var places []int // of each name in the changed files
+		changed := map[string]string{}
 		for i := 0; i < len(left); {
-			path := left[i].path
+			path := left[i].path()
 			text, err := os.ReadFile(filepath.Join(c.root, path))
 			if err != nil {
 				return err
@@ -114,7 +123,8 @@ func ask(c *corpus, root string, p program, left []question) error {
 				head = im.End()
 			}
 			at := head
-			for ; i < len(left) && left[i].path == path; i++ {
+			from := len(now)
+			for ; i < len(left) && left[i].path() == path; i++ {
 				q := left[i]
 				if q.at.Pos() < at { // inside of another one
 					later = append(later, q)
@@ -122,11 +132,18 @@ func ask(c *corpus, root string, p program, left []question) error {
 				}
 				x := q.at.Text(src)
 				fmt.Fprintf(&fns, "fn judge__%d[T](x T, y Judge__) T { return x }\n", len(now))
-				fmt.Fprintf(&b, "%sjudge__%d(%s, %s)", src[at:q.at.Pos()], len(now), x, x)
+				fmt.Fprintf(&b, "%sjudge__%d(", src[at:q.at.Pos()], len(now))
+				places = append(places, b.Len()+q.off-q.at.Pos())
+				fmt.Fprintf(&b, "%s, %s)", x, x)
 				at = q.at.End()
 				now = append(now, q)
 			}
-			if err := replace(filepath.Join(root, path), src[:head]+"\n"+fns.String()+b.String()+src[at:]); err != nil {
+			before := src[:head] + "\n" + fns.String()
+			for i := range places[from:] {
+				places[from+i] += len(before)
+			}
+			changed[filepath.Join(c.root, path)] = before + b.String() + src[at:]
+			if err := replace(filepath.Join(root, path), before+b.String()+src[at:]); err != nil {
 				return err
 			}
 		}
@@ -144,15 +161,24 @@ func ask(c *corpus, root string, p program, left []question) error {
 			}
 		}
 		if !slices.ContainsFunc(says, func(s string) bool { return s != "" }) {
-			fmt.Printf("%s %s tells nothing about %d names: %.600s\n", p.path, p.flags, len(now), out)
+			why := strings.Join(failure.FindAllString(string(out), 3), "\n")
+			fmt.Printf("%s %s tells nothing about %d names: %.600s\n", p.path, p.flags, len(now), cmp.Or(why, string(out)))
 		}
-		for i, q := range now {
-			q.hear(says[i])
-			if text, err := os.ReadFile(filepath.Join(c.root, q.path)); err != nil {
-				return err
-			} else if err := replace(filepath.Join(root, q.path), string(text)); err != nil {
+		for path := range changed {
+			text, err := os.ReadFile(path)
+			if err != nil {
 				return err
 			}
+			if err := replace(filepath.Join(root, c.rel(path)), string(text)); err != nil {
+				return err
+			}
+		}
+		s := now[0].of.s.WithEdits(changed)
+		for i, q := range now {
+			in := *q.of
+			in.s, in.f, in.in = s, s.File(in.path), s.Check(in.path)
+			in.f.Unit().File.Fill()
+			q.hear(says[i], &in, places[i])
 		}
 		left = later
 	}
@@ -182,15 +208,14 @@ func wrapped(path []syntax.Node) (at syntax.Span, ok bool) {
 	at = syntax.Span{P: int32(x.Pos()), E: int32(x.End())}
 	for _, n := range path {
 		switch n := n.(type) {
-		case *syntax.Sql, *syntax.Asm, *syntax.ComptimeCall, *syntax.ComptimeSelector, *syntax.Builtin:
+		case *syntax.Sql, *syntax.Asm, *syntax.ComptimeCall, *syntax.ComptimeSelector:
 			return at, false
-		case *syntax.FnDecl:
-			if len(n.TypeParams) > 0 {
+		case *syntax.Builtin:
+			if n.Kind != syntax.KwTypeOf && n.Kind != syntax.KwDump {
 				return at, false
 			}
 		}
 	}
-	whole := x
 	for i--; i >= 0; i-- {
 		switch p := path[i].(type) {
 		case *syntax.Selector, *syntax.Paren:
@@ -198,8 +223,6 @@ func wrapped(path []syntax.Node) (at syntax.Span, ok bool) {
 			if p.X != x {
 				return at, true
 			}
-		case *syntax.Call:
-			return at, p.Fn != x || x != whole
 		case *syntax.Arg:
 			return at, !p.Mut && p.X == x
 		case *syntax.Unary:
@@ -220,7 +243,7 @@ func wrapped(path []syntax.Node) (at syntax.Span, ok bool) {
 			return at, !p.Comptime
 		case *syntax.ForIn:
 			return at, p.X == x && !slices.ContainsFunc(p.Vars, func(v *syntax.Binding) bool { return v.Mut })
-		case *syntax.DefineStmt, *syntax.Return, *syntax.ArrayLit, *syntax.StringLit, *syntax.AsExpr, *syntax.OrExpr,
+		case *syntax.Call, *syntax.Builtin, *syntax.DefineStmt, *syntax.Return, *syntax.ArrayLit, *syntax.StringLit, *syntax.AsExpr, *syntax.OrExpr,
 			*syntax.ExprStmt, *syntax.Assert, *syntax.For, *syntax.Range, *syntax.Guard:
 			return at, true
 		case *syntax.IfBranch:

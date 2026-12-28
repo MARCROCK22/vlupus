@@ -142,7 +142,7 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		var last Type
 		for _, a := range x.Args {
 			c.mute++
-			last = c.value(a, nil)
+			last = c.expr(a, nil)
 			c.mute--
 		}
 		switch x.Name.Name {
@@ -848,10 +848,9 @@ func (c *checker) called(x syntax.Expr, o *Object) *Object {
 
 func (c *checker) moduleMember(x *syntax.Selector, m *moduleRef, name string) Type {
 	if m.Lang != "" {
-		called := x == c.callee
-		o := c.lookupC(name, called) // most constants of C are declared nowhere
-		if !called || o == nil {
-			if t := c.typeC(name, false); t != nil {
+		o := c.lookupC(name)
+		if x != c.callee || o == nil {
+			if t := c.typeC(name); t != nil {
 				o = t
 			}
 		}
