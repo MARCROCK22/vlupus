@@ -188,12 +188,12 @@ func (r *renamer) rename(all []*sema.Object) (*Renaming, error) {
 		if err := v.conflict(o, r.name); err != nil {
 			return nil, err
 		}
-		files = append(files, candidates(r.s, r.roots, r.path, o, func(src string) bool {
-			return mentions(src, old) || hasTemplate(src)
-		})...)
-		affected = append(affected, candidates(r.s, r.roots, r.path, o, func(src string) bool {
-			return mentions(src, old) || mentions(src, r.name)
-		})...)
+		for _, path := range candidates(r.ctx, r.s, r.roots, r.path, o, old, "tmpl", "html") {
+			if f := r.s.File(path); f != nil && (mentions(f.Src, old) || hasTemplate(f.Src)) {
+				files = append(files, path)
+			}
+		}
+		affected = append(affected, candidates(r.ctx, r.s, r.roots, r.path, o, old, r.name)...)
 	}
 	slices.Sort(files)
 	slices.Sort(affected)

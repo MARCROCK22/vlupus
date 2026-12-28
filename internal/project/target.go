@@ -4,6 +4,7 @@
 package project
 
 import (
+	"cmp"
 	"runtime"
 	"slices"
 	"strings"
@@ -83,22 +84,52 @@ var osSuffixes = map[string]func(os string) bool{
 
 func is(want string) func(string) bool { return func(os string) bool { return os == want } }
 
+// ending is a part of a file name that asks for a platform.
+type ending struct {
+	name, text string // text has the underscore before the name
+	fits       func(os string) bool
+	arch       string
+}
+
+// systems and arches are the endings that name a system and an architecture, the
+// longest first: one may end like another.
+var systems, arches = func() (systems, arches []ending) {
+	for name, fits := range osSuffixes {
+		systems = append(systems, ending{name: name, text: "_" + name, fits: fits})
+	}
+	for name, arch := range archAliases {
+		arches = append(arches, ending{name: name, text: "_" + name, arch: arch})
+	}
+	longest := func(a, b ending) int { return cmp.Or(len(b.name)-len(a.name), strings.Compare(a.name, b.name)) }
+	slices.SortFunc(systems, longest)
+	slices.SortFunc(arches, longest)
+	return systems, arches
+}()
+
 // fits reports whether the platform parts of a file name accept t.
 func (t Target) fits(name string) bool {
 	if strings.Contains(name, "_d_") || strings.Contains(name, "_notd_") {
 		return true // what follows names a compile-time define
 	}
-	for suffix, ok := range osSuffixes {
-		if strings.Contains(name, "_"+suffix+".") && !ok(t.OS) {
-			if suffix == "termux" && strings.Contains(name, "_android_outside_termux.") {
-				continue
-			}
-			return false
+	for i := range len(name) {
+		if name[i] != '.' {
+			continue
 		}
-	}
-	for alias, arch := range archAliases {
-		if arch != t.Arch && (strings.Contains(name, "_"+alias+".") || strings.Contains(name, "."+alias+".")) {
-			return false
+		part := name[:i] // up to one of the dots
+		for _, e := range systems {
+			if strings.HasSuffix(part, e.text) && !e.fits(t.OS) {
+				if e.name == "termux" && strings.Contains(name, "_android_outside_termux.") {
+					continue
+				}
+				return false
+			}
+		}
+		for _, e := range arches {
+			if e.arch != t.Arch && strings.HasSuffix(part, e.name) {
+				if at := i - len(e.name) - 1; at >= 0 && (part[at] == '_' || part[at] == '.') {
+					return false
+				}
+			}
 		}
 	}
 	return true
@@ -136,9 +167,9 @@ func platformBase(name string) (base, suffix string) {
 	if b, ok := strings.CutSuffix(s, "_default"); ok {
 		return b, "default"
 	}
-	for suffix := range osSuffixes {
-		if b, ok := strings.CutSuffix(s, "_"+suffix); ok {
-			return b, suffix
+	for _, e := range systems {
+		if b, ok := strings.CutSuffix(s, e.text); ok {
+			return b, e.name
 		}
 	}
 	return s, ""

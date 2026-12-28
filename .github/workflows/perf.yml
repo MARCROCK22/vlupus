@@ -58,6 +58,8 @@ jobs:
           ./bench -mode types -server now -cmd "$RUNNER_TEMP/srv/now/vlupus" -home "$RUNNER_TEMP/home/types" -root "$RUNNER_TEMP/work/types"
           python3 "$GITHUB_WORKSPACE/bench/scripts/cmp.py" now | tee types.txt
           grep -q '^now: 85 of 85$' types.txt
+      - name: Index
+        run: VROOT=$RUNNER_TEMP/v go test -v -run 'Skim|OfV' ./internal/syntax ./internal/ide
       - name: Reports
         run: |
           check() { go run ./cmd/vcheck -list -warnings "$RUNNER_TEMP/v/vlib" "$RUNNER_TEMP/v/cmd" "$RUNNER_TEMP/v/examples" | sort >"$1"; }

@@ -270,8 +270,9 @@ func documentSymbols(c *call, p *lsp.DocumentParams) (any, error) {
 
 func workspaceSymbols(c *call, p *lsp.WorkspaceSymbolParams) (any, error) {
 	out := []lsp.SymbolInformation{}
-	for _, s := range ide.WorkspaceSymbols(c.ctx, c.snap, c.roots, p.Query) {
-		out = append(out, lsp.SymbolInformation{Name: s.Name, Kind: int(s.Kind), Location: c.s.location(s.Location), ContainerName: s.Container})
+	for _, f := range ide.WorkspaceSymbols(c.ctx, c.snap, c.roots, p.Query) {
+		at := lsp.Range{Start: lsp.Position{Line: f.Line, Character: f.Col}, End: lsp.Position{Line: f.EndLine, Character: f.EndCol}}
+		out = append(out, lsp.SymbolInformation{Name: f.Name, Kind: int(ide.KindOf(f)), Location: lsp.Location{URI: c.s.uri(f.Path), Range: at}, ContainerName: f.Module})
 	}
 	return out, nil
 }

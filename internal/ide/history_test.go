@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
@@ -100,6 +101,14 @@ func history(t *testing.T, seed uint64) {
 		if r.IntN(3) == 0 { // an answer that is still being worked on when the change comes
 			go ide.Diagnostics(s, at(names[r.IntN(len(names))]))
 		}
+		switch old := s; r.IntN(4) {
+		case 0:
+			go old.Warm([]string{dir}, func() bool { return true })
+		case 1:
+			var asked atomic.Int64
+			enough := int64(r.IntN(20)) // it is interrupted
+			old.Warm([]string{dir}, func() bool { return asked.Add(1) < enough })
+		}
 		what := ""
 		switch k := r.IntN(10); {
 		case k < 5:
@@ -136,6 +145,19 @@ func history(t *testing.T, seed uint64) {
 		fresh := cache.New(vtest.Config())
 		for _, name := range slices.Sorted(maps.Keys(opened)) {
 			fresh = fresh.WithOpen(at(name), opened[name], 1)
+		}
+		if what = "after " + strings.Join(done, ", "); !t.Run(fmt.Sprint(len(done)), func(t *testing.T) {
+			var paths []string
+			for _, name := range names {
+				if filepath.Ext(name) == ".v" {
+					paths = append(paths, at(name))
+				}
+			}
+			for _, roots := range [][]string{{dir}, {at("lib"), at("tool")}} {
+				compareIndex(t, s, fresh, roots, paths, []string{"part(", "helper(", "one(", "deep(", "Thing{", "Thing {"})
+			}
+		}) {
+			t.Fatal(what)
 		}
 		for _, name := range names {
 			if filepath.Ext(name) != ".v" {

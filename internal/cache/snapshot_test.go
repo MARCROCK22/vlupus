@@ -70,6 +70,10 @@ func TestSnapshotsShare(t *testing.T) {
 		t.Errorf("the old snapshot changed: %q", got)
 	}
 
+	if n.WithDiskChanges([]string{at("main.v")}) != n {
+		t.Error("saving an open file changed something")
+	}
+
 	// The same text again costs nothing.
 	same := n.WithOpen(at("main.v"), n.File(at("main.v")).Src, 3)
 	if same.File(at("main.v")).Unit() != n.File(at("main.v")).Unit() || same.World(same.Config.Target).Package(dir) != w2.Package(dir) {
@@ -203,6 +207,42 @@ fn needs() {
 	}
 	if got := s.Sources([]string{dir}); !slices.Contains(got, at("lib2/lib.v")) || slices.Contains(got, at("lib/lib.v")) {
 		t.Errorf("sources: %q", got)
+	}
+}
+
+// TestStale changes files that were only read for the index, and does not tell.
+func TestStale(t *testing.T) {
+	dir := vtest.Write(t, project)
+	at := func(name string) string { return filepath.Join(dir, filepath.FromSlash(name)) }
+	roots := []string{dir}
+	s := cache.New(vtest.Config())
+	s.Warm(roots, func() bool { return true })
+	if stale, moved := s.Stale(roots), s.Moved(roots); len(stale)+len(moved) > 0 {
+		t.Fatalf("nothing changed, yet %q and %q", stale, moved)
+	}
+	naming := func(s *cache.Snapshot, name string) []string { return s.Naming(t.Context(), roots, nil, name) }
+	if err := os.WriteFile(at("other.v"), []byte("module main\n\nfn hopper() {}\n"), 0o644); err != nil { // as long as before
+		t.Fatal(err)
+	}
+	if got := s.Stale(roots); !slices.Equal(got, []string{at("other.v")}) {
+		t.Errorf("stale: %q", got)
+	}
+	n := s.WithDiskChanges(s.Stale(roots))
+	if len(naming(n, "helper")) > 0 || len(naming(n, "hopper")) != 1 || len(naming(s, "helper")) != 1 {
+		t.Error("the index does not have the new text, or the old snapshot lost its own")
+	}
+	if got := n.Stale(roots); len(got) > 0 {
+		t.Errorf("stale after reading it again: %q", got)
+	}
+	if err := os.RemoveAll(at("lib")); err != nil {
+		t.Fatal(err)
+	}
+	if stale, moved := n.Stale(roots), n.Moved(roots); !slices.Equal(stale, []string{at("lib/lib.v")}) || !slices.Equal(moved, []string{at("lib")}) {
+		t.Errorf("without a folder: %q and %q", stale, moved)
+	}
+	n = n.WithDiskChanges(n.Moved(roots))
+	if got := naming(n, "module"); !slices.Equal(got, []string{at("main.v"), at("other.v")}) {
+		t.Errorf("then these files are left: %q", got)
 	}
 }
 
