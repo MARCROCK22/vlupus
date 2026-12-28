@@ -662,9 +662,10 @@ func (c *checker) called(x syntax.Expr, o *Object) *Object {
 
 func (c *checker) moduleMember(x *syntax.Selector, m *moduleRef, name string) Type {
 	if m.Lang != "" {
-		o := c.lookupC(name)
-		if x != c.callee || o == nil {
-			if t := c.findC(func(p *Package) *Object { return p.typeC(name) }); t != nil {
+		called := x == c.callee
+		o := c.lookupC(name, called) // most constants of C are declared nowhere
+		if !called || o == nil {
+			if t := c.findC(func(p *Package) *Object { return p.typeC(name) }, false); t != nil {
 				o = t
 			}
 		}

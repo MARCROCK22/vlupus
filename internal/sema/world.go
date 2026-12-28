@@ -532,25 +532,16 @@ func (e *env) checkPub(n syntax.Node, o *Object) {
 
 // lookupC finds a function of C declared in this package, the modules it imports or
 // builtin. C names are global, so failing to find one proves nothing.
-func (e *env) lookupC(name string) *Object {
-	return e.findC(func(p *Package) *Object { return p.lookupC(name) })
+func (e *env) lookupC(name string, far bool) *Object {
+	return e.findC(func(p *Package) *Object { return p.lookupC(name) }, far)
 }
 
-// typeC is lookupC for types, which it also finds in what the imported modules import.
 func (e *env) typeC(name string) *Object {
-	find := func(p *Package) *Object { return p.typeC(name) }
-	if o := e.findC(find); o != nil {
-		return o
-	}
-	for _, p := range e.w.reach(e.pkg) {
-		if o := find(p); o != nil {
-			return o
-		}
-	}
-	return nil
+	return e.findC(func(p *Package) *Object { return p.typeC(name) }, true)
 }
 
-func (e *env) findC(find func(*Package) *Object) *Object {
+// findC looks far when it has to: in what the imported modules import.
+func (e *env) findC(find func(*Package) *Object, far bool) *Object {
 	if o := find(e.pkg); o != nil {
 		return o
 	}
@@ -561,7 +552,15 @@ func (e *env) findC(find func(*Package) *Object) *Object {
 			}
 		}
 	}
-	return find(e.w.Builtin)
+	if o := find(e.w.Builtin); o != nil || !far {
+		return o
+	}
+	for _, p := range e.w.reach(e.pkg) {
+		if o := find(p); o != nil {
+			return o
+		}
+	}
+	return nil
 }
 
 // reach lists the packages that p imports, directly or not, the nearest first.
@@ -754,7 +753,7 @@ func (w *World) typeOf(o *Object, busy []*Object) Type {
 		}
 		return nil
 	case ConstObj, GlobalObj:
-		if o.Unsure {
+		if o.Unsure && o.twin { // the other one can be of another type
 			return nil
 		}
 		if t, ok := w.values.Load(o); ok {
