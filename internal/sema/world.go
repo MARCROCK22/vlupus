@@ -33,6 +33,7 @@ type World struct {
 	Loader
 	Target  project.Target
 	Builtin *Package
+	memo
 
 	sigs   sync.Map // *Object -> *Fn
 	infos  sync.Map // *Object -> *typeInfo

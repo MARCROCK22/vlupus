@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"unsafe"
 
 	"github.com/MARCROCK22/vlupus/internal/project"
 	"github.com/MARCROCK22/vlupus/internal/sema"
@@ -224,16 +225,19 @@ func (s *state) Spread(dir string) (home string, dirs []string) {
 
 // withOpen returns the state after the editor opened or changed a file, which is f now.
 func (s *state) withOpen(f *File) *state {
-	path, src := f.Path, f.Src
+	path, src, version := f.Path, f.Src, f.Version
 	old := s.File(path)
 	n := s.clone()
-	f.Open, f.unsaved = true, old == nil || old.unsaved
-	if old != nil && old.Src == src { // same text, same tree
-		f.parse.Do(func() { f.unit.Store(old.Unit()) })
-		f.index.Do(func() { f.lines = old.Lines() })
+	f.unsaved = old == nil || old.unsaved
+	if old != nil && old.Src == src {
+		// The packages that n has are finished, so they have the tree of old if they
+		// have any. To make it now would keep the next message waiting.
+		f = old.copied()
+		f.Version = version
 	} else {
 		n.forget(path)
 	}
+	f.Open = true
 	n.files[path] = f
 	dir, name := filepath.Split(path)
 	dir = filepath.Clean(dir)
@@ -494,7 +498,7 @@ func (s *state) File(path string) *File {
 		return f
 	}
 	if b, err := os.ReadFile(path); err == nil {
-		f = &File{Path: path, Src: string(b)}
+		f = &File{Path: path, Src: unsafe.String(unsafe.SliceData(b), len(b))} // nobody else has b
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

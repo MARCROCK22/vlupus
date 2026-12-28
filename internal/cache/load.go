@@ -1,0 +1,84 @@
+package cache
+
+import (
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"unsafe"
+
+	"github.com/MARCROCK22/vlupus/internal/project"
+)
+
+// Warm loads at once the packages that the check of a file needs: that of the file,
+// builtin and what it imports. The check finds out one by one, and would wait for each.
+func (s *state) Warm(path string) {
+	f := s.File(path)
+	if f == nil || !IsSource(path) {
+		return
+	}
+	dir, target := filepath.Dir(path), s.Config.Target.For(filepath.Base(path))
+	v := view{s, target}
+	load := []func(){
+		func() { f.Unit() }, // nothing takes longer in a big file
+		func() { s.World(target) },
+		func() { home, _ := s.Spread(dir); v.Package(home) },
+	}
+	for _, name := range imports(f.Src) {
+		load = append(load, func() { v.Package(v.resolve(dir, name)) })
+	}
+	Parallel(len(load), func(i int) { load[i]() })
+}
+
+// imports returns what the lines of a text seem to import. It does not wait for the
+// tree, and to be wrong only means to load a package for nothing.
+func imports(src string) (paths []string) {
+	for line := range strings.Lines(src) {
+		if rest, ok := strings.CutPrefix(line, "import "); ok {
+			rest = strings.TrimLeft(rest, " \t")
+			end := strings.IndexAny(rest, " \t\r\n{/;")
+			if end < 0 {
+				end = len(rest)
+			}
+			if end > 0 {
+				paths = append(paths, rest[:end])
+			}
+		}
+	}
+	return paths
+}
+
+// heads has room for the beginning of a file, for Module.
+var heads = sync.Pool{New: func() any { return new([4096]byte) }}
+
+// Module implements project.FS. It is asked about every folder that can be imported, so
+// it reads the beginning of a file and does not keep it.
+func (s *state) Module(path string) string {
+	s.mu.Lock()
+	f, known := s.files[path]
+	s.mu.Unlock()
+	if known {
+		if f == nil {
+			return ""
+		}
+		return project.Clause(f.Src)
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer file.Close()
+	b := heads.Get().(*[4096]byte)
+	defer heads.Put(b)
+	n, err := io.ReadFull(file, b[:])
+	head := unsafe.String(&b[0], n) // not to be kept
+	if err == nil {                 // there is more, and the last line may go on
+		head = head[:strings.LastIndexByte(head, '\n')+1]
+	}
+	if name := project.Clause(head); name != "" || err != nil {
+		return strings.Clone(name)
+	}
+	rest, _ := io.ReadAll(file)
+	return project.Clause(string(b[:]) + string(rest))
+}
