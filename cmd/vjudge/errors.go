@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
 	"github.com/MARCROCK22/vlupus/internal/ide"
@@ -20,6 +19,7 @@ import (
 // is, about the tests that V has for its own errors, and about code broken on purpose.
 func init() {
 	tracks["errors-mutants"] = mutations
+	tracks["errors-edited"] = afterEdits
 	tracks["errors"] = func(c *corpus, r *report) error {
 		shops, err := workshops(c.root)
 		if err != nil {
@@ -29,18 +29,8 @@ func init() {
 		for _, w := range shops {
 			v.shops <- w
 		}
-		start := time.Now()
-		took := func(what string) {
-			fmt.Printf("%s: %v\n", what, time.Since(start).Round(time.Second))
-			start = time.Now()
-		}
 		asIs(c, r, v)
-		took("files as they are")
-		err = fixtures(c, r, v)
-		took("fixtures")
-		afterEdits(c, r)
-		took("after edits")
-		return err
+		return fixtures(c, r, v)
 	}
 }
 

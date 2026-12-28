@@ -2,4 +2,5 @@ parse 1
 names 4
 tokens 2
 errors 2
+errors-edited 16
 errors-mutants 4

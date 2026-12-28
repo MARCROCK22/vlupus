@@ -115,7 +115,7 @@ func within(all []sema.Diag, from, to int, move func(off int) int) (out []sema.D
 // afterEdits writes the mutants in the editor, one in each function, and compares all that
 // is said then about the file with what is said about one that was just opened. It takes
 // some of the mutants of the functions with too many of them.
-func afterEdits(c *corpus, r *report) {
+func afterEdits(c *corpus, r *report) error {
 	base := cache.New(project.Detect(c.root))
 	cache.Parallel(len(c.files), func(i int) {
 		path := c.files[i]
@@ -172,6 +172,7 @@ func afterEdits(c *corpus, r *report) {
 		}
 		r.skip("mutants whose effect after an edit is seen only in their function", count-done)
 	})
+	return nil
 }
 
 func item(list []sema.Diag, i int) string {
