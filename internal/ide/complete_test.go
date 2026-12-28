@@ -167,6 +167,57 @@ type Paint = Color | string
 	}
 }
 
+// TestOffersSeveral completes a value that is one of several variants: only what all of
+// them have is there, and what the sum type has.
+func TestOffersSeveral(t *testing.T) {
+	const rest = `module main
+
+struct Circle {
+	name   string
+	center []int
+	radius int
+}
+
+struct Square {
+	name   string
+	center int
+	side   int
+}
+
+struct Nothing {}
+
+type Shape = Circle | Nothing | Square
+
+fn (c Circle) area() int {
+	return c.radius
+}
+
+fn (s Square) area() int {
+	return s.side
+}
+
+fn (s Square) corners() int {
+	return 4
+}
+
+fn (s Shape) draw() {}
+
+struct Box {
+	inside Shape
+}
+
+`
+	const no = "radius side corners"
+	for _, c := range []offers{
+		{"fn f(s Shape) {\n\tmatch s {\n\t\tCircle, Square { println(s.¦) }\n\t\telse {}\n\t}\n}", "name: field string, center, area: method fn () int, draw: method fn ()", no},
+		{"fn f(s Shape) {\n\tmatch s {\n\t\tCircle, Square { println(s.name.¦) }\n\t\telse {}\n\t}\n}", "len: field int", "name"},
+		{"fn f(b Box) {\n\tmatch b.inside {\n\t\tSquare, Circle { println(b.inside.n¦) }\n\t\telse {}\n\t}\n}", "name: field string", no},
+		{"fn f(s Shape) {\n\tmatch s {\n\t\tNothing { println(s.¦) }\n\t\telse {}\n\t}\n}", "draw", no + " name area"},
+	} {
+		c.check(t, "main.v", rest)
+	}
+}
+
 // TestOffersInLiterals completes the fields of literals, with their names or without.
 func TestOffersInLiterals(t *testing.T) {
 	const rest = `module main

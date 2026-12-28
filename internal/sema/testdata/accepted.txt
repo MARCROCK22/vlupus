@@ -12,6 +12,31 @@ fn main() {
 		1 { println('x') }
 	}
 }
+-- match_several.v --
+struct Circle {
+	name  string
+	sizes []int
+}
+struct Square {
+	name  string
+	sizes []string
+}
+struct Nothing {}
+type Shape = Circle | Nothing | Square
+fn (c Circle) area(times int) int { return times }
+fn (s Square) area(times int) int { return 2 * times }
+fn (s Shape) draw() string { return 'x' }
+fn show(s Shape) string {
+	match s {
+		Circle, Square {
+			n := s.area(2) + s.sizes.len
+			names := [s.name].filter(it.len > n)
+			return s.name + s.sizes.str() + names.len.str() + s.draw()
+		}
+		Nothing { return '' }
+	}
+}
+fn main() { println(show(Circle{})) }
 -- method_mut_immut_ptr.v --
 struct P {
 mut:

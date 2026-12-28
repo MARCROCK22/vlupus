@@ -38,6 +38,19 @@ fn (a A) hi|() int { return 1 }
 fn (b B) yo() int { return 2 }
 fn main() { println(B{}.hi()) }
 `, "yo", "no longer mean the same in main.v:5"},
+		{"field of one of several variants", `
+-- main.v --
+struct A { x| int }
+struct B { x int }
+struct C {}
+type Sum = A | B | C
+fn f(s Sum) int {
+	return match s {
+		A, B { s.x }
+		C { 0 }
+	}
+}
+`, "y", "no longer mean the same in main.v:7"},
 		{"local hides constant", `
 -- main.v --
 const limit = 5

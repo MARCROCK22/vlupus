@@ -384,6 +384,24 @@ func (in *Info) CallAt(off int) (best *CallInfo) {
 	return best
 }
 
+// Variants returns what x, a name or a path of them, can be in a branch for several
+// variants of a sum type.
+func (in *Info) Variants(x syntax.Expr) []Type {
+	path, off := path(x), int32(x.Pos())
+	root := path[:max(0, strings.IndexAny(path+".", ".["))]
+	for s := in.ScopeAt(x.Pos()); s != nil && path != ""; s = s.Parent {
+		for _, k := range slices.Backward(s.casts) {
+			if k.path == path && k.from <= off {
+				return k.variants
+			}
+		}
+		if slices.ContainsFunc(s.Vars, func(o *Object) bool { return o.Name == root && o.Span.P < off }) {
+			return nil
+		}
+	}
+	return nil
+}
+
 // ScopeAt returns the innermost scope at off.
 func (in *Info) ScopeAt(off int) *Scope {
 	best := in.scope

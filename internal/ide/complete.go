@@ -531,10 +531,30 @@ func (c *completer) membersOf(x syntax.Expr) {
 		c.unimported(id.Name)
 		return
 	}
+	if t == nil {
+		c.common(c.in.Variants(x))
+	}
 	c.after(t, false)
 	if was := c.wider(x); was != nil {
 		c.offer(c.members(c.in.Pkg, c.in.Unit, was, false).declared, 1, func(o *sema.Object) bool { return o.Kind == sema.MethodObj })
 	}
+}
+
+// common offers what all of some types have.
+func (c *completer) common(types []sema.Type) {
+	if len(types) == 0 {
+		return
+	}
+	have := map[string]int{} // how many of the first ones have each name
+	for i, t := range types {
+		for _, m := range c.in.World.Members(c.in.Pkg, c.in.Unit, t) {
+			if have[m.Name] == i {
+				have[m.Name]++
+			}
+		}
+	}
+	c.after(types[len(types)-1], false)
+	c.restrict(func(o *sema.Object) bool { return o != nil && have[o.Name] == len(types) })
 }
 
 // reflected reports whether x tells about a type: typeof(y), or typeof(y).key_type.
@@ -569,7 +589,7 @@ func (c *completer) wider(x syntax.Expr) sema.Type {
 		return nil
 	}
 	u := c.in.UseAt(at)
-	if u == nil || u.Obj == nil || u.Type == nil {
+	if u == nil || u.Obj == nil {
 		return nil
 	}
 	was := c.in.World.TypeOf(u.Obj)

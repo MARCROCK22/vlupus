@@ -48,6 +48,8 @@ type Scope struct {
 type cast struct {
 	path string
 	t    Type
+	// variants are what the path can be, if it is one of several things.
+	variants []Type
 	// late tells that the cast comes from a statement before, as in
 	// `if v !is T { return }`, not from the branch that the code is in.
 	late bool

@@ -438,7 +438,7 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 	}
 	switch t := xt.(type) {
 	case nil:
-		return nil, nil
+		return c.common(x, name, call)
 	case *moduleRef:
 		return c.moduleMember(x, t, name), nil
 	case *typeValue:
@@ -537,6 +537,48 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 		}
 	}
 	return nil, nil
+}
+
+// common looks for the member of a value that is one of several variants in a branch: V
+// checks the branch with each of them.
+func (c *checker) common(x *syntax.Selector, name string, call bool) (Type, *Member) {
+	if c.casts == 0 {
+		return nil, nil
+	}
+	k, _ := c.findCast(path(x.X))
+	list := make([]Member, len(k.variants))
+	for i, t := range k.variants {
+		m, f := c.find(t, name, call)
+		if f == absent {
+			m, f = c.beforeCasts(x.X, name, call)
+		}
+		if f != present || m.Obj == nil || call && ofElements(name) && elemOf(deref(c.under(t))) != nil {
+			return nil, nil
+		}
+		list[i] = m
+	}
+	if len(list) == 0 {
+		return nil, nil
+	}
+	last := list[len(list)-1] // the one that V tells about
+	for _, m := range list {
+		if m.Type == nil || !identical(m.Type, last.Type) {
+			last.Type = nil
+			break
+		}
+	}
+	if t, ok := c.castOf(path(x)); ok {
+		last.Type = t
+	}
+	for i, m := range slices.Backward(list) {
+		if !slices.ContainsFunc(list[i+1:], func(l Member) bool { return l.Obj == m.Obj }) {
+			c.useAs(x.Sel, m.Obj, last.Type)
+		}
+	}
+	if last.Type == nil {
+		return nil, nil
+	}
+	return last.Type, &last
 }
 
 // beforeCasts looks for a member that x has without the smart casts in force, which

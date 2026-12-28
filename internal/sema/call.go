@@ -36,7 +36,9 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		}
 	}
 	var obj *Object
-	if c.info != nil {
+	if m != nil && m.Obj != nil {
+		obj = m.Obj
+	} else if c.info != nil {
 		fn := x.Fn
 		if ix, ok := fn.(*syntax.Index); ok {
 			fn = ix.X
@@ -47,8 +49,6 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 				break
 			}
 		}
-	} else if m != nil {
-		obj = m.Obj
 	} else if id, ok := x.Fn.(*syntax.Ident); ok {
 		if l, _ := c.local(Plain(id.Name)); l == nil {
 			obj = c.lookup(Plain(id.Name))
@@ -368,11 +368,15 @@ func overElements(sel *syntax.Selector, x *syntax.Call, recv Type) (elem Type, o
 	default:
 		return nil, false
 	}
-	switch sel.Sel.Name {
+	return elemOf(recv), ofElements(sel.Sel.Name) && len(x.Args) == 1 && x.Args[0].Name == nil
+}
+
+func ofElements(method string) bool {
+	switch method {
 	case "filter", "map", "any", "all", "count", "sort", "sorted":
-		return elemOf(recv), len(x.Args) == 1 && x.Args[0].Name == nil
+		return true
 	}
-	return nil, false
+	return false
 }
 
 func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Member, elem, want Type) Type {

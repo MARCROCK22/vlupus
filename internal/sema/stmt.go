@@ -1010,7 +1010,15 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 		if len(casts) == 1 {
 			c.narrow(casts, b.Body.Pos())
 		} else if len(casts) > 1 {
-			c.narrow([]cast{{path: p}}, b.Body.Pos())
+			one := cast{path: p}
+			if sum, ok := subject.(*Named); ok && len(casts) == len(b.Conds) {
+				if o := c.w.decl(c.pkg, sum); o != nil && o.Kind == SumObj {
+					for _, k := range casts {
+						one.variants = append(one.variants, k.t)
+					}
+				}
+			}
+			c.narrow([]cast{one}, b.Body.Pos())
 		}
 		outer := c.matched
 		if values := enumValues(b.Conds); p != "" && len(values) > 0 {
