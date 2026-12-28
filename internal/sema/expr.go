@@ -396,6 +396,20 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 	if name == "" {
 		return nil, nil
 	}
+	if id, ok := x.X.(*syntax.Ident); ok {
+		if _, isModule := xt.(*moduleRef); !isModule {
+			for _, im := range c.unit.Imports {
+				if im.Name == id.Name { // a variable named like the module: V does not tell them apart here
+					c.usedImport(im)
+				}
+			}
+			if id.Name == c.pkg.Name && c.pkg.Lookup(name) != nil {
+				if o, _ := c.local(id.Name); o == nil { // the module itself, not a constant named like it
+					return c.moduleMember(x, &moduleRef{Key: c.pkg.Key}, name), nil
+				}
+			}
+		}
+	}
 	switch t := xt.(type) {
 	case nil:
 		return nil, nil

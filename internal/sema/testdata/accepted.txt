@@ -1296,3 +1296,18 @@ fn f(m Mixed) bool {
 }
 
 fn main() {}
+-- main_const_test.v --
+module main
+
+struct Record {
+	answer string
+}
+
+const main = Record{
+	answer: 'field'
+}
+const answer = 42
+
+fn test_answer() {
+	assert main.answer == 42
+}

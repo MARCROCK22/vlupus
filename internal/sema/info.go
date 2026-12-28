@@ -10,6 +10,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/MARCROCK22/vlupus/internal/project"
 	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
@@ -490,7 +491,10 @@ func (in *Info) Problems(again []*Info, f func(*Unit, Diag)) {
 				users--
 			}
 		}
-		if users == 0 && im.Name != "_" {
+		unsure := slices.ContainsFunc(im.guards, func(g guard) bool {
+			return g.x == nil || branchTruth(g.x, g.branch, in.World.Target) != project.Yes
+		})
+		if users == 0 && im.Name != "_" && !unsure {
 			f(in.Unit, Diag{Span: im.span(), Severity: Warning, Code: "unused-import", Msg: "module `" + im.Path + "` is imported but never used"})
 		}
 	}

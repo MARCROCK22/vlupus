@@ -507,6 +507,7 @@ func (e *env) lookupC(name string) *Object {
 	for _, im := range e.unit.Imports {
 		if p := e.w.Package(e.w.Resolve(e.unit, im.Path)); p != nil {
 			if o := p.lookupC(name); o != nil {
+				e.usedImport(im)
 				return o
 			}
 		}

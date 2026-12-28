@@ -71,9 +71,10 @@ func (o *Object) Same(p *Object) bool {
 
 // Import is one import of a file.
 type Import struct {
-	Path string // a.b.c
-	Name string // the name it is used by
-	Decl *syntax.ImportDecl
+	Path   string // a.b.c
+	Name   string // the name it is used by
+	Decl   *syntax.ImportDecl
+	guards []guard
 }
 
 type guard struct {
@@ -151,6 +152,10 @@ func NewUnit(path string, f *syntax.File) *Unit {
 func (u *Unit) collect(stmts []syntax.Stmt, guards []guard) {
 	for _, s := range stmts {
 		switch s := s.(type) {
+		case *syntax.ImportDecl:
+			if i := slices.IndexFunc(u.Imports, func(im Import) bool { return im.Decl == s }); i >= 0 {
+				u.Imports[i].guards = guards
+			}
 		case *syntax.ComptimeIfDecl:
 			for i, b := range s.If.Branches {
 				u.collect(b.Body.Stmts, append(slices.Clip(guards), guard{s.If, i}))

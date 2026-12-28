@@ -130,6 +130,66 @@ fn test_f() {
 	}
 }
 
+// TestImports checks which imports are said to be unused. V takes `x.n` for a use of the
+// module x whatever x is there.
+func TestImports(t *testing.T) {
+	dir := vtest.Write(t, `
+-- v.mod --
+Module {
+	name: 'demo'
+}
+-- lib/lib.c.v --
+module lib
+
+pub fn C.strlen(s &char) int
+-- x/x.v --
+module x
+
+pub fn f() {}
+-- used.v --
+import lib
+import x
+
+struct Pp {
+	n int
+}
+
+fn main() {
+	println(C.strlen(c'a'))
+	f := fn (x Pp) int {
+		return x.n
+	}
+	println(f(Pp{}))
+}
+-- unused.v --
+import lib // here
+import x // here
+
+fn main() {}
+-- perhaps.v --
+$if big ? {
+	import x
+} $else $if linux {
+	import lib
+}
+
+fn main() {}
+`)
+	s := cache.New(vtest.Config())
+	for _, name := range []string{"used.v", "unused.v", "perhaps.v"} {
+		path := filepath.Join(dir, name)
+		diags := s.Check(path).Diags()
+		for _, d := range diags {
+			if d.Code != "unused-import" {
+				t.Errorf("%s: %s", name, d.Msg)
+			}
+		}
+		if got, want := len(diags), strings.Count(s.File(path).Text(), "// here"); got != want {
+			t.Errorf("%s: %d reports, want %d", name, got, want)
+		}
+	}
+}
+
 // TestLacks checks which matches are said to forget values of an enum. V compiles them all,
 // although its documentation does not allow it.
 func TestLacks(t *testing.T) {
