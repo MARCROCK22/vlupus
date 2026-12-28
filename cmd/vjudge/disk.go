@@ -27,6 +27,7 @@ type mover struct {
 	e       *editor
 	open    map[string]string // the text of the files that the editor has open
 	version map[string]int32
+	near    map[string]bool // the functions of the file that changes
 	step    int
 	dir     string
 }
@@ -125,6 +126,12 @@ func (m *mover) folder(files, users []string) error {
 	n := hash(files[0])
 	own := at(files[n%len(files)])
 	open := []string{own}
+	var other string // which changes: rather one that others see, as they do not see tests
+	for i := range files {
+		if path := at(files[(n+1+i)%len(files)]); path != own && (other == "" || project.IsTest(other) && !project.IsTest(path)) {
+			other = path
+		}
+	}
 	if users = slices.DeleteFunc(slices.Clone(users), func(u string) bool { return slices.Contains(files, u) }); len(users) > 0 {
 		open = append(open, at(users[n%len(users)]))
 	}
@@ -135,6 +142,20 @@ func (m *mover) folder(files, users []string) error {
 		}
 		m.open[path], m.version[path] = string(b), 1
 		m.e.open(uriOf(path), string(b), 1)
+	}
+	var src string
+	var list []*syntax.FnDecl
+	if other != "" {
+		b, err := os.ReadFile(other)
+		if err != nil {
+			return err
+		}
+		src = string(b)
+		list = functions(src)
+		m.near = map[string]bool{}
+		for _, d := range list {
+			m.near[d.Name.Name] = true
+		}
 	}
 	err := m.check("the files are opened")
 	// Each change is made, looked at and unmade.
@@ -152,12 +173,7 @@ func (m *mover) folder(files, users []string) error {
 			err = m.check([]string{"", "unmade: "}[i] + what)
 		}
 	}
-	if other := at(files[(n+1)%len(files)]); other != own {
-		b, e := os.ReadFile(other)
-		if e != nil {
-			return e
-		}
-		src := string(b)
+	if other != "" {
 		write := func(src string) func() error {
 			return func() error { return os.WriteFile(other, []byte(src), 0o644) }
 		}
@@ -166,8 +182,13 @@ func (m *mover) folder(files, users []string) error {
 		change("a file is renamed", func() error { return os.Rename(other, moved) }, func() error { return os.Rename(moved, other) },
 			files2(other, deleted, moved, created), files2(moved, deleted, other, created))
 		without := src
-		if list := functions(src); len(list) > 0 {
+		if len(list) > 0 {
 			d := list[n%len(list)]
+			for _, x := range list { // rather one that the open files use
+				if cache.Mentions(m.open[own], x.Name.Name) || cache.Mentions(m.open[open[len(open)-1]], x.Name.Name) {
+					d = x
+				}
+			}
 			without = src[:d.Pos()] + src[d.End():]
 		}
 		change("a function is gone from a file", write(without), write(src), files1(other, changed), files1(other, changed))
@@ -291,8 +312,13 @@ func (m *mover) check(what string) error {
 		all = append(all, question{m.e.ask("textDocument/semanticTokens/full", encode(lsp.DocumentParams{TextDocument: doc})), func(*asked) any { return a.tokens(path) }})
 		f := snap.File(path)
 		list := names(f.Unit().File)
+		near := slices.DeleteFunc(slices.Clone(list), func(x syntax.Span) bool { return !m.near[x.Text(f.Unit().File.Src)] })
 		for k := range min(len(list), 6) {
-			off := list[(k*len(list)/6+m.step)%len(list)].End()
+			from := list
+			if k%2 == 0 && len(near) > 0 { // half of them of what changes
+				from = near
+			}
+			off := from[(k*len(from)/6+m.step)%len(from)].End()
 			p := lsp.TextDocumentPositionParams{TextDocument: doc, Position: a.page(f).position(off)}
 			all = append(all,
 				question{m.e.ask("textDocument/hover", encode(p)), func(*asked) any { return a.hover(path, off) }},
