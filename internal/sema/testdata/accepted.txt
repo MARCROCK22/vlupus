@@ -1472,3 +1472,10 @@ fn main() {
 	mut h := Hh{}
 	println(address(mut h) > 0)
 }
+-- text_and_rune.v --
+fn main() {
+	mut s := `a` + 'b'
+	s += `c`
+	s += char(0x41)
+	println(char(0x41) + s)
+}

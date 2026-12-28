@@ -536,6 +536,8 @@ func (c *checker) operands(x syntax.Node, op syntax.Kind, a, b Type) {
 	}
 	bad := false
 	switch {
+	case bb == String && (ba == Rune || ba == Char) && op == syntax.Plus, ba == String && (bb == Rune || bb == Char) && op == syntax.PlusAssign:
+		// V joins `a` + 'b' and s += `b`, but not 'a' + `b`.
 	case ba == String || bb == String:
 		bad = ba != bb && (isNumber(ba) || isNumber(bb) || ba == Bool || bb == Bool) || op != syntax.Plus && op != syntax.PlusAssign
 	case ba == Bool || bb == Bool:

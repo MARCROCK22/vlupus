@@ -1268,3 +1268,7 @@ fn g() ! {
 fn main() {
 	g()!
 }
+-- text_plus_rune.v --
+fn main() {
+	println('a' + `b`) // ERROR `+` cannot be applied to `string` and `rune`
+}
