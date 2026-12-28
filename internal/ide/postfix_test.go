@@ -29,6 +29,11 @@ func taken(t *testing.T, archive, label string) string {
 	}
 	i := slices.IndexFunc(list.Items, func(it ide.Choice) bool { return it.Label == label })
 	if i < 0 {
+		var labels []string
+		for _, it := range list.Items {
+			labels = append(labels, it.Label)
+		}
+		t.Logf("there is no %s in %v", label, labels)
 		return ""
 	}
 	it := list.Items[i]

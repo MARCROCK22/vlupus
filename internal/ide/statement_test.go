@@ -21,7 +21,7 @@ func TestStatements(t *testing.T) {
 		{"fn f() !int {\n\tret¦\n}", "return ${1:0}$0 | return error('$1')$0"},
 		{"fn f() ! {\n\tret¦\n}", "return error('$1')$0"},
 		{"fn f() ! {\n\tact() or { ret¦ }\n}", "return err | return error('$1')$0"},
-		{"fn f() ?int {\n\tret¦\n}", "return none | return ${1:0}$0"},
+		{"fn f() ?int {\n\tret¦\n}", "return ${1:0}$0 | return none"},
 		{"fn f() ? {\n\tret¦\n}", "return none"},
 		{"fn f() {\n\tret¦\n}", ""},
 		{"fn f() things.Shape {\n\tret¦\n}", ""}, // it would be nil
