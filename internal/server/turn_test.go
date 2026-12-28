@@ -59,6 +59,12 @@ func (g gate) Write(b []byte) (int, error) {
 
 // TestDeafEditor checks that the server reads on while the editor does not.
 func TestDeafEditor(t *testing.T) {
+	for _, method := range []string{"textDocument/hover", "textDocument/unheard"} {
+		t.Run(method, func(t *testing.T) { deafEditor(t, method) })
+	}
+}
+
+func deafEditor(t *testing.T, method string) {
 	fromClient, toServer := io.Pipe()
 	editor := lsp.NewConn(strings.NewReader(""), toServer)
 	open := make(gate)
@@ -71,7 +77,7 @@ func TestDeafEditor(t *testing.T) {
 	go func() {
 		p := lsp.TextDocumentPositionParams{TextDocument: lsp.TextDocumentIdentifier{URI: "untitled:a"}}
 		for i := range 5 { // what is written to a pipe has been read
-			editor.Request(fmt.Sprint(i+2), "textDocument/hover", p)
+			editor.Request(fmt.Sprint(i+2), method, p)
 			editor.Notify("$/cancelRequest", map[string]any{"id": "0"})
 		}
 		close(sent)

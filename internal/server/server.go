@@ -85,6 +85,8 @@ type report struct {
 	file  *cache.File
 	diags []sema.Diag
 	snap  *cache.Snapshot // that it was made from
+	// library is what library said, which depends on the folders of the project.
+	library bool
 }
 
 // New returns a server that talks over conn.
@@ -219,9 +221,10 @@ func (s *Server) request(m *lsp.Message) bool {
 		return true
 	}
 	h := handlers[m.Method]
-	if h == nil {
-		s.reply(m.ID, nil, &lsp.Error{Code: lsp.MethodNotFound, Message: "unknown method " + m.Method})
-		return true
+	if h == nil { // which is not quick: an editor that does not read would hold who reads here
+		h = func(*call, json.RawMessage) (any, error) {
+			return nil, &lsp.Error{Code: lsp.MethodNotFound, Message: "unknown method " + m.Method}
+		}
 	}
 	c := &call{s: s, m: m, answer: h}
 	c.ctx, c.cancel = context.WithCancel(context.Background())
@@ -458,6 +461,7 @@ func (s *Server) notification(m *lsp.Message) {
 			s.mu.Lock()
 			s.roots = roots
 			s.mu.Unlock()
+			s.update("", s.snap) // what is a library and what has to be indexed may be other
 		}
 	}
 }
@@ -616,7 +620,8 @@ func (s *Server) diagnoseOnce() {
 			return
 		}
 		old, known := s.published[f.Path]
-		if known && f.Path != first && snap.Alike(old.snap, f.Path) {
+		foreign := library(snap.Config, roots, f.Path)
+		if known && f.Path != first && old.library == foreign && snap.Alike(old.snap, f.Path) {
 			old.snap = snap // the other one can go
 			s.published[f.Path] = old
 			continue
@@ -625,10 +630,10 @@ func (s *Server) diagnoseOnce() {
 			s.wg.Go(func() { s.guard("loading what "+f.Path+" needs", func() { snap.Warm(f.Path) }) })
 		}
 		var diags []sema.Diag
-		if s.guard("diagnostics of "+f.Path, func() { diags = ide.Diagnostics(snap, f.Path) }) && library(snap.Config, roots, f.Path) {
+		if s.guard("diagnostics of "+f.Path, func() { diags = ide.Diagnostics(snap, f.Path) }) && foreign {
 			diags = slices.DeleteFunc(diags, func(d sema.Diag) bool { return d.Code != "syntax" })
 		}
-		s.published[f.Path] = report{f, diags, snap}
+		s.published[f.Path] = report{f, diags, snap, foreign}
 		if known && f.Path != first && (old.file == f || old.file.Text() == f.Text()) && slices.Equal(old.diags, diags) {
 			continue
 		}
