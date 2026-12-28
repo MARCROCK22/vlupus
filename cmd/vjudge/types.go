@@ -38,7 +38,11 @@ func init() {
 			return err
 		}
 		for path := range mine {
-			if strings.Contains(flags[path], "-ownership") {
+			text, err := os.ReadFile(filepath.Join(c.root, path))
+			if err != nil {
+				return err
+			}
+			if strings.Contains(flags[path], "-ownership") || strings.Contains(string(text), "ownership ?") {
 				go withOwnership(c.root) // it takes a while
 				break
 			}
