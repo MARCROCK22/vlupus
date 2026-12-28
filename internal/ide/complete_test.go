@@ -221,12 +221,20 @@ struct Box {
 	inside Shape
 }
 
+interface Named {
+	name string
+	area() int
+}
+
 `
 	const no = "radius side corners"
 	for _, c := range []offers{
 		{"fn f(s Shape) {\n\tmatch s {\n\t\tCircle, Square { println(s.¦) }\n\t\telse {}\n\t}\n}", "name: field string, center, area: method fn () int, draw: method fn ()", no},
 		{"fn f(s Shape) {\n\tmatch s {\n\t\tCircle, Square { println(s.name.¦) }\n\t\telse {}\n\t}\n}", "len: field int", "name"},
 		{"fn f(b Box) {\n\tmatch b.inside {\n\t\tSquare, Circle { println(b.inside.n¦) }\n\t\telse {}\n\t}\n}", "name: field string", no},
+		{"fn f(n Named) {\n\tmatch n {\n\t\tSquare, Circle { println(n.¦) }\n\t\telse {}\n\t}\n}", "name: field string, area: method fn () int", no},
+		{"fn f(s Shape) {\n\tif s is Circle || s is Square {\n\t\ts.¦\n\t}\n}", "draw", no},
+		{"fn f(s Shape) {\n\tif s is Nothing || (s is Circle && s.¦) {}\n}", "draw, radius", "side"},
 		{"fn f(s Shape) {\n\tmatch s {\n\t\tNothing { println(s.¦) }\n\t\telse {}\n\t}\n}", "draw", no + " name area"},
 	} {
 		c.check(t, "main.v", rest)

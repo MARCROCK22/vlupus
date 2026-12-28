@@ -711,17 +711,9 @@ func (c *checker) casting(cond syntax.Expr, truth bool) []cast {
 				return append(a, b...)
 			}
 		case syntax.OrOr:
-			a, b := c.casting(x.X, truth), c.casting(x.Y, truth)
-			if !truth {
-				return append(a, b...)
+			if !truth { // and if it is true, V does not tell which one is
+				return append(c.casting(x.X, truth), c.casting(x.Y, truth)...)
 			}
-			for i := range a { // one or the other: nothing is known
-				a[i].t = nil
-			}
-			for i := range b {
-				b[i].t = nil
-			}
-			return append(a, b...)
 		case syntax.KwIs, syntax.NotIs:
 			p := path(x.X)
 			if p == "" || (x.Op == syntax.KwIs) != truth {
@@ -1011,11 +1003,14 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 			c.narrow(casts, b.Body.Pos())
 		} else if len(casts) > 1 {
 			one := cast{path: p}
-			if sum, ok := subject.(*Named); ok && len(casts) == len(b.Conds) {
-				if o := c.w.decl(c.pkg, sum); o != nil && o.Kind == SumObj {
+			if named, ok := subject.(*Named); ok && len(casts) == len(b.Conds) {
+				o := c.w.decl(c.pkg, named)
+				if o != nil && o.Kind == SumObj {
 					for _, k := range casts {
 						one.variants = append(one.variants, k.t)
 					}
+				} else if o != nil && o.Kind == InterfaceObj {
+					one.variants = []Type{st} // or an interface that all of them have
 				}
 			}
 			c.narrow([]cast{one}, b.Body.Pos())

@@ -36,7 +36,18 @@ fn show(s Shape) string {
 		Nothing { return '' }
 	}
 }
-fn main() { println(show(Circle{})) }
+interface Named { area(times int) int }
+fn (n Nothing) area(times int) int { return 0 }
+fn sum(n Named, s Shape) int {
+	mut all := 0
+	match n {
+		Circle, Square { all += n.area(1) }
+		else {}
+	}
+	if s is Circle || s is Square { all += s.draw().len }
+	return all
+}
+fn main() { println(show(Circle{}) + sum(Circle{}, Nothing{}).str()) }
 -- method_mut_immut_ptr.v --
 struct P {
 mut:
