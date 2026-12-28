@@ -71,8 +71,8 @@ func (v compiler) check(t project.Target, what string, flags ...string) checked 
 	}
 	if ctx.Err() != nil {
 		r.loose += "it takes too long\n"
-	} else if err != nil && r.loose == "" && !slices.ContainsFunc(r.list, func(s said) bool { return s.Severity == "error" }) {
-		r.loose = err.Error()
+	} else if err != nil && !slices.ContainsFunc(r.list, func(s said) bool { return s.Severity == "error" }) {
+		r.loose = "it fails: " + err.Error() + "\n" + r.loose
 	}
 	return r
 }
