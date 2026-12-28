@@ -489,6 +489,15 @@ module lib
 pub fn double[H](h H) int { return h.size * 2 }
 pub fn other(s string) int { return s.size }
 `, "bytes", "main.v:2: struct Digest { bytes int }\nmain.v:3: fn main() { println(lib.double(Digest{ bytes: 1 })) }\n? lib.v:2"},
+		{"method in a generic function next to it", `
+-- main.v --
+struct Clock {}
+fn (c Clock) stop|() {}
+struct Timer {}
+fn (t Timer) stop() {}
+fn (t Timer) again() { t.stop() }
+fn call[T](x T) { x.stop() }
+`, "halt", "main.v:2: fn (c Clock) halt() {}\n? main.v:6"},
 		{"name of a type in a generic function", `
 -- main.v --
 struct User { name| string }
@@ -595,7 +604,7 @@ pub struct array {}
 pub fn (a array) filter|() array { return a }
 -- vlib/v/checker/checker.v --
 module checker
-fn special(name string) bool { return name in ['map', 'filter'] }
+fn special(typ string, name string) bool { return typ == 'array' && name in ['map', 'filter'] }
 `, "the compiler of V looks for `filter` by its name, in checker.v:2"},
 		{"type that the compiler writes in C", `
 -- vlib/builtin/builtin.v --

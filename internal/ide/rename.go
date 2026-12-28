@@ -163,11 +163,12 @@ func (r *renamer) rename(all []*sema.Object) (*Renaming, error) {
 		affected = append(affected, candidates(r.ctx, r.s, r.roots, r.path, o, old, r.name)...)
 	}
 	slices.Sort(files)
+	files = slices.Compact(files)
 	slices.Sort(affected)
 	if len(affected) > Many {
 		r = &renamer{r.ctx, r.s.Aside(), r.roots, r.path, r.name}
 	}
-	refs, doubts := uses(r.ctx, r.s, slices.Compact(files), all, true)
+	refs, doubts := uses(r.ctx, r.s, files, all, true)
 	out := &Renaming{Edits: map[*cache.File][]Edit{}, Doubts: doubts}
 	for _, ref := range refs {
 		if text := ref.Span.Text(ref.File.Text()); sema.Plain(text) == old {
