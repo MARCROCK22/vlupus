@@ -1787,6 +1787,77 @@ main.v
 -	println(c.n)
 +	println(c or { panic('no value') }.n)
 
+=== result that is kept in a variable
+-- main.v --
+struct Image {
+	width int
+	rgba  []int
+}
+
+fn decode(data string) !Image {
+	if data == '' {
+		return error('empty')
+	}
+	return Image{}
+}
+
+fn compare(rgba []int, name string) ! {
+	if rgba.len == 0 {
+		return error(name)
+	}
+}
+
+// What is wrong with a.width can only be seen when a has a value.
+fn one_hides_another(name string) ! {
+	a := decode(name)
+	compare(a.rgba, name)!
+	println(a.width.str()!)
+}
+
+fn both(name string) ! {
+	b := decode(name)
+	println(b.width)
+	compare(b.rgba, name)
+}
+
+fn main() {
+	one_hides_another('a')!
+	both('b')!
+}
+-- fixes --
+** Propagate it with `!`
+main.v
+-	a := decode(name)
++	a := decode(name)!
+* Handle it with `or { panic(err) }`
+main.v
+-	a := decode(name)
++	a := decode(name) or { panic(err) }
+** Remove the `!`
+main.v
+-	println(a.width.str()!)
++	println(a.width.str())
+** Propagate it with `!`
+main.v
+-	b := decode(name)
++	b := decode(name)!
+* Handle it with `or { panic(err) }`
+main.v
+-	b := decode(name)
++	b := decode(name) or { panic(err) }
+** Propagate it with `!`
+main.v
+-	compare(b.rgba, name)
++	compare(b.rgba, name)!
+* Ignore it with `or {}`
+main.v
+-	compare(b.rgba, name)
++	compare(b.rgba, name) or {}
+* Handle it with `or { panic(err) }`
+main.v
+-	compare(b.rgba, name)
++	compare(b.rgba, name) or { panic(err) }
+
 === cast to an option
 -- main.v --
 fn main() {

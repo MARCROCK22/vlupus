@@ -122,6 +122,7 @@ const (
 	strict  trial = iota // nothing else may be wrong afterwards
 	reveals              // it may uncover problems that could not be seen before
 	follows              // what it breaks in the callers is changed as well
+	typed                // it may uncover the problems of what had no type before
 )
 
 // offer adds a change if it turns out well, and reports whether it does. What more has
@@ -191,6 +192,7 @@ func (x *fixer) try(how trial, edits changes, others []string) (changes, bool) {
 				switch {
 				case d.Severity != sema.Error:
 				case how == reveals && d.Code != "syntax":
+				case how == typed && path == x.file.Path && x.untyped(open(after, path), d, moved[path]):
 				case how == follows:
 					next := x.consequence(after, path, d)
 					if next == nil {
@@ -225,6 +227,45 @@ func (x *fixer) try(how trial, edits changes, others []string) (changes, bool) {
 		}
 	}
 	return nil, false
+}
+
+// untyped reports whether d, a problem that comes with a change, is in a statement with
+// something whose type could not be known before. now is the file after the change.
+func (x *fixer) untyped(now *view, d sema.Diag, moved shift) (found bool) {
+	from, old := moved.back(d.Span.P)
+	if to, _ := moved.back(d.Span.E); !old || from == to { // it is what the change writes that is wrong
+		return false
+	}
+	isName := func(e syntax.Expr) bool { _, ok := e.(*syntax.Ident); return ok }
+	for _, s := range slices.Backward(now.in.Unit.File.PathTo(d.Span.Pos())) {
+		if _, ok := s.(syntax.Stmt); !ok {
+			continue
+		}
+		syntax.Walk(s, func(n syntax.Node) bool {
+			switch n := n.(type) {
+			case *syntax.Block:
+				return false
+			case *syntax.Postfix:
+				if isName(n.X) { // which was meant to be an option or a result
+					return false
+				}
+			case *syntax.OrExpr:
+				return !isName(n.X)
+			}
+			if e, ok := n.(syntax.Expr); ok && now.in.TypeOf(e) != nil {
+				from, _ := moved.back(int32(e.Pos()))
+				to, _ := moved.back(int32(e.End()))
+				if old, _ := x.exprAt(syntax.Span{P: from, E: to}); old != nil {
+					t := x.in.TypeOf(old)
+					_, result := t.(*sema.Result) // V has no variables with one
+					found = found || t == nil || result && isName(old)
+				}
+			}
+			return !found
+		})
+		break
+	}
+	return found
 }
 
 // problems returns those of a file as it is.
@@ -704,7 +745,7 @@ func (x *fixer) unhandled() {
 	if sign == "" {
 		return
 	}
-	if from, around := x.given(e); from == nil || !x.handle(from, around, sign) {
+	if from, around := x.given(e); from == nil || !x.handle(from, around, sign) && sign == "?" {
 		x.handle(e, in, sign)
 	}
 }
@@ -772,7 +813,7 @@ func (x *fixer) handle(e syntax.Expr, in surroundings, sign string) (found bool)
 		return changes{x.file.Path: edits}
 	}
 	if !in.deferred {
-		if found = x.offer("Propagate it with `"+sign+"`", true, strict, one(sign)); !found {
+		if found = x.offer("Propagate it with `"+sign+"`", true, typed, one(sign)); !found {
 			with := one(sign)
 			if sign == "?" && x.returned(e) { // which passes the option on by itself
 				with = nil
@@ -780,11 +821,11 @@ func (x *fixer) handle(e syntax.Expr, in surroundings, sign string) (found bool)
 			found = x.offerFallible(in, sign, with)
 		}
 	}
-	if x.target.Severity == sema.Warning && !x.givesValue(e) && x.offer("Ignore it with `or {}`", false, strict, one(" or {}")) {
+	if x.target.Severity == sema.Warning && !x.givesValue(e) && x.offer("Ignore it with `or {}`", false, typed, one(" or {}")) {
 		found = true
 	}
 	for _, block := range blocks(in, sign) {
-		if x.offer("Handle it with `"+block+"`", false, strict, one(" "+block)) {
+		if x.offer("Handle it with `"+block+"`", false, typed, one(" "+block)) {
 			found = true
 		}
 	}
