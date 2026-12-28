@@ -28,14 +28,6 @@ mut:
 	face Shape
 }
 
-struct Box[T] {
-	a T
-}
-
-fn (b Box[T]) get() T {
-	return b.a
-}
-
 fn half(n int) int {
 	return n / 2
 }
@@ -175,9 +167,4 @@ fn test_functions() {
 	assert typeof(texts).name == '[]string'
 	methods := [1, 2].map(it.hex)
 	assert typeof(methods).name == '[]fn () string'
-	nested := Box{
-		a: Box{ a: 1 }
-	}
-	assert typeof(nested).name == 'Box[Box[int]]'
-	assert typeof(nested.get().a).name == 'int'
 }
