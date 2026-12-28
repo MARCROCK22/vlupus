@@ -153,7 +153,7 @@ type fnInfo struct {
 	lit  []syntax.Stmt   // the body of a function literal
 	own  []*syntax.Ident // its type parameters, without those of the receiver
 	// unsafe is of a function that is `@[unsafe]`, where anything can be changed too.
-	unsafe bool
+	unsafe, noreturn bool
 }
 
 type checker struct {
@@ -1068,7 +1068,7 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 		}
 		old := c.fn
 		c.fn = &fnInfo{name: d.Name.Name, ret: ret, main: c.propagates(d.Name.Name), body: d.Body.Stmts,
-			own: d.TypeParams, unsafe: hasAttr(d.Attrs, c.unit.File.Src, "unsafe")}
+			own: d.TypeParams, unsafe: hasAttr(d.Attrs, c.unit.File.Src, "unsafe"), noreturn: hasAttr(d.Attrs, c.unit.File.Src, "noreturn")}
 		generic := len(c.tparams) > 0
 		if generic && d.Receiver != nil && d.Receiver.Name != nil {
 			c.fn.recv = c.typ(d.Receiver.Type)

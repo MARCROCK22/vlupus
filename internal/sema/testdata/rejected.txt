@@ -2002,3 +2002,23 @@ fn main() {
 	println([1, (result())]) // ERROR `result()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`
 	println((option() or { P{} }).a)
 }
+-- never_returns.v --
+@[noreturn]
+fn stop_at(n int) {
+	if n == 0 {
+		return // ERROR `stop_at` is `@[noreturn]`: it cannot use `return`
+	}
+	exit(n)
+}
+
+@[noreturn]
+fn wait_forever() {
+	for {}
+}
+
+fn main() {
+	if 1 > 2 {
+		wait_forever()
+	}
+	stop_at(1)
+}

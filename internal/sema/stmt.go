@@ -769,6 +769,9 @@ func (c *checker) lhs(x syntax.Expr, op syntax.Kind) Type {
 }
 
 func (c *checker) returnStmt(s *syntax.Return) {
+	if c.fn.noreturn {
+		c.errorf(s, "return", "`"+c.fn.name+"` is `@[noreturn]`: it cannot use `return`")
+	}
 	ret := c.fn.ret
 	inner, wrapped := unwrap(ret)
 	if len(s.Results) == 0 {
