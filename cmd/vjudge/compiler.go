@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -70,7 +71,7 @@ func (v compiler) check(t project.Target, what string, flags ...string) verdict 
 	}
 	if ctx.Err() != nil {
 		r.loose += "it takes too long\n"
-	} else if err != nil && len(r.list) == 0 && r.loose == "" {
+	} else if err != nil && r.loose == "" && !slices.ContainsFunc(r.list, func(x said) bool { return x.Severity == "error" }) {
 		r.loose = err.Error()
 	}
 	return r

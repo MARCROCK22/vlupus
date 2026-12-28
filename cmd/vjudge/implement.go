@@ -18,6 +18,7 @@ import (
 	"github.com/MARCROCK22/vlupus/internal/ide"
 	"github.com/MARCROCK22/vlupus/internal/project"
 	"github.com/MARCROCK22/vlupus/internal/sema"
+	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
 // implement checks which types implement each interface. V has to accept a value of the
@@ -27,9 +28,10 @@ func init() { tracks["actions-implement"] = implementations }
 
 // typeOf is a type declaration with the package it is seen from.
 type typeOf struct {
-	w   *sema.World
-	pkg *sema.Package
-	o   *sema.Object
+	w    *sema.World
+	pkg  *sema.Package
+	o    *sema.Object
+	file string // which has it, or a method of it for another platform
 }
 
 func (t typeOf) at() spot { return spot{t.o.Unit.Path, int(t.o.Span.P)} }
@@ -40,6 +42,29 @@ func (t typeOf) isSum() bool { return t.o.Kind == sema.SumObj }
 
 // alone reports whether nothing can import the package of the type.
 func (t typeOf) alone() bool { return cache.IsSource(t.pkg.Key) || t.pkg.Name == "main" }
+
+// flags returns what V has to be told for the type to be there: the names that the
+// compile-time branches around it ask for.
+func (t typeOf) flags() (out []string) {
+	for _, d := range t.o.Unit.File.Decls {
+		if d, ok := d.(*syntax.ComptimeIfDecl); ok && d.Pos() <= t.o.Span.Pos() && t.o.Span.Pos() < d.End() {
+			for _, b := range d.If.Branches {
+				if b.Cond == nil || t.o.Span.Pos() < b.Body.Pos() || b.Body.End() <= t.o.Span.Pos() {
+					continue
+				}
+				syntax.Walk(b.Cond, func(n syntax.Node) bool {
+					if x, ok := n.(*syntax.Postfix); ok && x.Op == syntax.Question {
+						if id, ok := x.X.(*syntax.Ident); ok {
+							out = append(out, "-d", id.Name)
+						}
+					}
+					return true
+				})
+			}
+		}
+	}
+	return out
+}
 
 type spot struct {
 	path string
@@ -69,13 +94,20 @@ type implementing struct {
 	v     compiler
 	types []typeOf
 	at    map[spot]typeOf
+	has   map[spot][]typeOf   // the types with each member
 	ids   map[string]int      // of the packages, by key
 	used  map[string]*big.Int // the packages that one uses, by key
 	with  []*big.Int          // those that are in some program with each
 
 	mu    sync.Mutex
 	paths map[string]map[string]string // what each folder can import
-	pairs map[[2]spot]*pair
+	pairs map[question]*pair
+}
+
+// question is what V is asked: whether a type of a file is what another one wants.
+type question struct {
+	t, i spot
+	file string
 }
 
 func implementations(c *corpus, r *report) error {
@@ -83,7 +115,7 @@ func implementations(c *corpus, r *report) error {
 	if err != nil {
 		return err
 	}
-	j := &implementing{c: c, r: r, v: v, at: map[spot]typeOf{}, ids: map[string]int{}, used: map[string]*big.Int{}, paths: map[string]map[string]string{}, pairs: map[[2]spot]*pair{}}
+	j := &implementing{c: c, r: r, v: v, at: map[spot]typeOf{}, has: map[spot][]typeOf{}, ids: map[string]int{}, used: map[string]*big.Int{}, paths: map[string]map[string]string{}, pairs: map[question]*pair{}}
 	j.s = cache.New(project.Detect(c.root, c.root))
 	j.s.Index([]string{c.root}, func() bool { return true })
 	j.collect()
@@ -97,16 +129,16 @@ func implementations(c *corpus, r *report) error {
 			}
 		}
 	}
-	type question struct {
+	type answer struct {
 		o     *sema.Object
 		found []spot
 	}
-	var asked []*question
+	var asked []*answer
 	seen := map[spot]bool{}
 	ask := func(o *sema.Object) {
 		if at := (spot{o.Unit.Path, int(o.Span.P)}); !seen[at] {
 			seen[at] = true
-			asked = append(asked, &question{o: o})
+			asked = append(asked, &answer{o: o})
 		}
 	}
 	for _, t := range j.types {
@@ -114,6 +146,8 @@ func implementations(c *corpus, r *report) error {
 		for _, m := range t.w.Members(t.pkg, t.o.Unit, named(t.o)) {
 			if m.Obj != nil && m.Obj.Unit != nil && names[m.Name] {
 				ask(m.Obj)
+				at := spot{m.Obj.Unit.Path, int(m.Obj.Span.P)}
+				j.has[at] = append(j.has[at], t)
 			}
 		}
 	}
@@ -129,8 +163,15 @@ func implementations(c *corpus, r *report) error {
 	fmt.Printf("%d questions in %v\n", len(asked), time.Since(start).Round(time.Millisecond))
 
 	// What V says about the same, and about all that could be.
+	j.candidates()
+	linked := j.members()
 	for _, q := range asked {
 		if !q.o.Kind.IsType() {
+			for _, at := range q.found {
+				if own := (spot{q.o.Unit.Path, int(q.o.Span.P)}); linked[own][at] == nil {
+					j.witness(own, at)
+				}
+			}
 			continue
 		}
 		own := j.at[spot{q.o.Unit.Path, int(q.o.Span.P)}]
@@ -142,34 +183,16 @@ func implementations(c *corpus, r *report) error {
 			}
 		}
 	}
-	j.candidates()
 	j.judge()
 
 	// The two have to be the same.
-	want := map[spot]map[spot]*pair{}
-	link := func(a, b spot, p *pair) {
-		if want[a] == nil {
-			want[a] = map[spot]*pair{}
-		}
-		if old := want[a][b]; old == nil || p.says > old.says {
-			want[a][b] = p
-		}
-	}
+	want := j.members()
 	for _, p := range j.pairs {
 		if p.i.isSum() {
-			link(p.i.at(), p.t.at(), p)
-			continue
-		}
-		if !p.t.isInterface() {
-			link(p.t.at(), p.i.at(), p)
-			link(p.i.at(), p.t.at(), p)
-		}
-		for _, m := range p.i.w.MembersOf(p.i.o) {
-			if x := p.t.w.Gives(p.t.pkg, p.t.o, m); x != nil {
-				a, b := spot{m.Unit.Path, int(m.Span.P)}, spot{x.Unit.Path, int(x.Span.P)}
-				link(a, b, p)
-				link(b, a, p)
-			}
+			want.add(p.i.at(), p.t.at(), p)
+		} else if !p.t.isInterface() {
+			want.add(p.t.at(), p.i.at(), p)
+			want.add(p.i.at(), p.t.at(), p)
 		}
 	}
 	for _, q := range asked {
@@ -203,6 +226,49 @@ func implementations(c *corpus, r *report) error {
 	return nil
 }
 
+// links tells which pair relates two places: that with the best answer.
+type links map[spot]map[spot]*pair
+
+func (l links) add(a, b spot, p *pair) {
+	if l[a] == nil {
+		l[a] = map[spot]*pair{}
+	}
+	if old := l[a][b]; old == nil || p.says > old.says {
+		l[a][b] = p
+	}
+}
+
+// members relates those of the interfaces with those of the types.
+func (j *implementing) members() links {
+	out := links{}
+	for _, p := range j.pairs {
+		if p.i.isSum() {
+			continue
+		}
+		for _, m := range p.i.w.MembersOf(p.i.o) {
+			if x := p.t.w.Gives(p.t.pkg, p.t.o, m); x != nil && !x.Same(m) {
+				a, b := spot{m.Unit.Path, int(m.Span.P)}, spot{x.Unit.Path, int(x.Span.P)}
+				out.add(a, b, p)
+				out.add(b, a, p)
+			}
+		}
+	}
+	return out
+}
+
+// witness adds a type that has one of two members, and an interface that has the other. The
+// method str of int is one of some type of numbers.
+func (j *implementing) witness(a, b spot) {
+	for _, x := range [][2]spot{{a, b}, {b, a}} {
+		for _, i := range j.has[x[1]] {
+			if i.isInterface() && len(j.has[x[0]]) > 0 {
+				j.pair(j.has[x[0]][0], i)
+				return
+			}
+		}
+	}
+}
+
 func (j *implementing) place(p spot) string {
 	return place(j.c, p.path, j.s.File(p.path).Lines(), p.off)
 }
@@ -226,13 +292,27 @@ func (j *implementing) collect() {
 		pkgs[i] = typeOf{w: w, pkg: p}
 		p.Types(func(o *sema.Object) {
 			if o.Unit == u && o.Lang == "" {
-				found[i] = append(found[i], typeOf{w, p, o})
+				found[i] = append(found[i], typeOf{w, p, o, u.Path})
 			}
 		})
+		if j.s.Config.Target.For(filepath.Base(u.Path)) == j.s.Config.Target && !strings.HasSuffix(u.Path, ".js.v") {
+			return
+		}
+		for _, d := range u.File.Decls {
+			if f, ok := d.(*syntax.FnDecl); ok && f.Receiver != nil {
+				for _, o := range p.Receivers(u, sema.Plain(f.Name.Name)) {
+					if t := (typeOf{w, p, o, u.Path}); o.Unit != u && !slices.Contains(found[i], t) {
+						found[i] = append(found[i], t)
+					}
+				}
+			}
+		}
 	})
 	j.types = slices.Concat(found...)
 	for _, t := range j.types {
-		j.at[t.at()] = t
+		if t.file == t.o.Unit.Path {
+			j.at[t.at()] = t
+		}
 	}
 	for _, p := range pkgs {
 		if p.pkg == nil {
@@ -289,7 +369,7 @@ func (j *implementing) uses(w *sema.World, p *sema.Package) *big.Int {
 }
 
 func (j *implementing) pair(t, i typeOf) {
-	if k := [2]spot{t.at(), i.at()}; t.o != i.o && j.pairs[k] == nil {
+	if k := (question{t.at(), i.at(), t.file}); t.o != i.o && j.pairs[k] == nil {
 		j.pairs[k] = &pair{t: t, i: i}
 	}
 }
@@ -328,6 +408,7 @@ type program struct {
 	file   string // where the questions go
 	what   string // what to check
 	target project.Target
+	flags  []string
 	w      *sema.World
 	pkg    *sema.Package // that they are part of
 	src    string        // what the file has already
@@ -340,19 +421,23 @@ func (j *implementing) home(p *pair) (*program, string) {
 		if t.pkg.Name == "builtin" && t.pkg != t.w.Builtin {
 			return nil, "it is of the builtin of another backend"
 		}
+		if strings.HasSuffix(t.file, ".js.v") || strings.HasSuffix(t.file, ".wasm.v") {
+			return nil, "V only checks code for C"
+		}
 	}
 	own := j.s.Config.Target
-	target := own.For(filepath.Base(p.t.o.Unit.Path))
+	target := own.For(filepath.Base(p.t.file))
 	if target == own {
-		target = own.For(filepath.Base(p.i.o.Unit.Path))
-	} else if other := own.For(filepath.Base(p.i.o.Unit.Path)); other != own && other != target {
+		target = own.For(filepath.Base(p.i.file))
+	} else if other := own.For(filepath.Base(p.i.file)); other != own && other != target {
 		return nil, "they are of different platforms"
 	}
+	flags := append(p.t.flags(), p.i.flags()...)
 	for _, t := range []typeOf{p.t, p.i} {
 		if !t.alone() {
 			continue
 		}
-		pr := &program{file: filepath.Join(t.pkg.Dir, "vj_questions.v"), what: t.pkg.Dir, target: target, w: t.w, pkg: t.pkg}
+		pr := &program{file: filepath.Join(t.pkg.Dir, "vj_questions.v"), what: t.pkg.Dir, target: target, flags: flags, w: t.w, pkg: t.pkg}
 		if cache.IsSource(t.pkg.Key) {
 			pr.file, pr.what = t.pkg.Key, t.pkg.Key
 			pr.src = j.s.File(t.pkg.Key).Text()
@@ -363,7 +448,7 @@ func (j *implementing) home(p *pair) (*program, string) {
 		if paths := j.importable(dir); (p.t.pkg == p.t.w.Builtin || paths[p.t.pkg.Dir] != "") && (p.i.pkg == p.i.w.Builtin || paths[p.i.pkg.Dir] != "") {
 			name := strings.Join(strings.FieldsFunc(j.c.rel(p.t.pkg.Dir), func(r rune) bool { return r == '/' || r == '.' }), "_")
 			file := filepath.Join(dir, "vj_"+name+"_"+target.OS+target.Arch+target.Define+"_test.v")
-			return &program{file: file, what: file, target: target, w: p.t.w, pkg: &sema.Package{Key: file, Dir: dir, Name: "main"}}, ""
+			return &program{file: file, what: file, target: target, flags: flags, w: p.t.w, pkg: &sema.Package{Key: file, Dir: dir, Name: "main"}}, ""
 		}
 	}
 	return nil, "no program can import both"
@@ -387,19 +472,19 @@ func (j *implementing) importable(dir string) map[string]string {
 
 // judge asks V about the pairs of this part. All those of an interface are in the same one.
 func (j *implementing) judge() {
-	keys := slices.SortedFunc(maps.Keys(j.pairs), func(a, b [2]spot) int {
-		return cmp.Or(strings.Compare(a[0].path, b[0].path), a[0].off-b[0].off, strings.Compare(a[1].path, b[1].path), a[1].off-b[1].off)
+	keys := slices.SortedFunc(maps.Keys(j.pairs), func(a, b question) int {
+		return cmp.Or(strings.Compare(a.t.path, b.t.path), a.t.off-b.t.off, strings.Compare(a.i.path, b.i.path), a.i.off-b.i.off, strings.Compare(a.file, b.file))
 	})
 	homes := map[*pair]*program{}
 	costs := map[spot]map[string]bool{} // the programs of each interface
 	for _, k := range keys {
 		p := j.pairs[k]
 		p.says = notAsked
-		if costs[k[1]] == nil {
-			costs[k[1]] = map[string]bool{}
+		if costs[k.i] == nil {
+			costs[k.i] = map[string]bool{}
 		}
 		if homes[p], p.why = j.home(p); homes[p] != nil {
-			costs[k[1]][homes[p].file] = true
+			costs[k.i][homes[p].file] = true
 		}
 	}
 	part, load := map[spot]int{}, make([]int, j.c.parts)
@@ -414,12 +499,12 @@ func (j *implementing) judge() {
 	n := 0
 	for _, k := range keys {
 		p := j.pairs[k]
-		if p.other = part[k[1]] != j.c.part; p.other {
+		if p.other = part[k.i] != j.c.part; p.other {
 			continue
 		}
 		n++
 		if h := homes[p]; h != nil {
-			key := h.file + " " + fmt.Sprint(h.target)
+			key := h.file + " " + fmt.Sprint(h.target, h.flags)
 			if programs[key] == nil {
 				programs[key] = h
 			}
@@ -472,6 +557,10 @@ func arguments(p *pair) []sema.Type {
 				add(x)
 			}
 			return
+		case *sema.Named:
+			for _, x := range t.Args {
+				add(x)
+			}
 		case nil, *sema.TypeParam:
 			return
 		}
@@ -486,6 +575,14 @@ func arguments(p *pair) []sema.Type {
 		}
 	}
 	return out
+}
+
+// applied writes the arguments of a type.
+func applied(args []string) string {
+	if len(args) == 0 {
+		return ""
+	}
+	return "[" + strings.Join(args, ", ") + "]"
 }
 
 // ask writes a program with a function for each pair, which tries to use the type as the
@@ -516,7 +613,7 @@ func (j *implementing) ask(pr *program) {
 		}
 		return aliases[t.pkg.Dir] + "." + t.o.Name, true
 	}
-	// write returns the code of a type, "" if there is none.
+	// write returns the code of a type, with int for its parameters, "" if there is none.
 	var write func(p *pair, t sema.Type) string
 	write = func(p *pair, t sema.Type) string {
 		around := func(before string, t sema.Type) string {
@@ -538,11 +635,17 @@ func (j *implementing) ask(pr *program) {
 			if key := write(p, t.Key); key != "" {
 				return around("map["+key+"]", t.Val)
 			}
+		case *sema.TypeParam:
+			return "int"
 		case *sema.Named:
+			var args []string
+			for _, x := range t.Args {
+				args = append(args, write(p, x))
+			}
 			for _, side := range []typeOf{p.t, p.i} {
-				if o := side.w.DeclOf(side.pkg, t); o != nil && o.Unit != nil && len(t.Args) == 0 {
-					if text, ok := name(typeOf{side.w, o.Pkg, o}); ok {
-						return text
+				if o := side.w.DeclOf(side.pkg, t); o != nil && o.Unit != nil && !slices.Contains(args, "") {
+					if text, ok := name(typeOf{side.w, o.Pkg, o, o.Unit.Path}); ok {
+						return text + applied(args)
 					}
 				}
 			}
@@ -562,6 +665,9 @@ func (j *implementing) ask(pr *program) {
 	}
 	for _, p := range pr.pairs {
 		t, ok1 := name(p.t)
+		if b, ok := p.t.w.Under(p.t.pkg, named(p.t.o)).(*sema.Basic); ok && !ok1 {
+			t, ok1 = b.Name, true // the program has that, if not the type of another
+		}
 		i, ok2 := name(p.i)
 		if !ok1 || !ok2 {
 			p.why = "the program cannot import it"
@@ -587,13 +693,7 @@ func (j *implementing) ask(pr *program) {
 					choose(n + 1)
 					continue
 				}
-				list := func(args []string) string {
-					if len(args) == 0 {
-						return ""
-					}
-					return "[" + strings.Join(args, ", ") + "]"
-				}
-				question(p, t+list(pick[:own]), i+list(pick[own:]))
+				question(p, t+applied(pick[:own]), i+applied(pick[own:]))
 			}
 		}
 		choose(0)
@@ -616,7 +716,7 @@ func (j *implementing) ask(pr *program) {
 	if err := os.WriteFile(file, []byte(src), 0o644); err != nil {
 		panic(err)
 	}
-	says := j.v.check(pr.target, j.v.in(j.c, pr.what))
+	says := j.v.check(pr.target, j.v.in(j.c, pr.what), pr.flags...)
 	control := false
 	bad := make([][2]string, len(asked))
 	other := ""
@@ -642,7 +742,7 @@ func (j *implementing) ask(pr *program) {
 		for _, p := range asked {
 			p.why = why
 		}
-		j.r.miss(why, j.c.rel(pr.file), "%d pairs, for %v", len(pr.pairs), pr.target)
+		j.r.miss(why, j.c.rel(pr.file), "%d pairs, for %v %v", len(pr.pairs), pr.target, pr.flags)
 		return
 	}
 	for n, p := range asked {
