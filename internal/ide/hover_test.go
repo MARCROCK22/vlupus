@@ -293,6 +293,23 @@ fn f(s Shape, o ?int, b bool, n i32) ?int {
 	return /*: o ?int */o
 }
 `,
+	"an option among the types of a sum": `
+struct Bar {}
+
+type Foo = ?Bar | ?string | Bar
+
+fn main() {
+	f := Foo(?Bar{})
+	match f {
+		?Bar {
+			if i := /*: f ?Bar */f {
+				println(/*: i Bar */i)
+			}
+		}
+		else {}
+	}
+}
+`,
 	"an option that is filled": `
 struct Foo {
 	n int
