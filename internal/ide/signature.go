@@ -46,9 +46,7 @@ func SignatureHelp(s *cache.Snapshot, path string, off int) *Signature {
 			b.WriteString(", ")
 		}
 		from := b.Len()
-		if p.Mut {
-			b.WriteString("mut ")
-		}
+		b.WriteString(p.Prefix())
 		if p.Name != "" {
 			b.WriteString(p.Name)
 			b.WriteByte(' ')

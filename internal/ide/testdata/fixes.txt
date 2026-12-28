@@ -161,6 +161,64 @@ tools/tools_test.v
 +import tools
 +
 
+=== shared argument
+-- main.v --
+module main
+
+struct A {
+mut:
+	n int
+}
+
+fn f(shared a A) {
+	lock a {
+		a.n++
+	}
+}
+
+fn main() {
+	shared a := A{}
+	f(a)
+}
+-- fixes --
+** Pass it as `shared a`
+main.v
++	f(shared a)
+-	f(a)
+
+=== result in a match
+-- main.v --
+module main
+
+enum E {
+	a
+	b
+}
+
+fn e() !E {
+	return .a
+}
+
+fn main() {
+	match e() {
+		.a { println('a') }
+		.b { println('b') }
+	}
+}
+-- fixes --
+** Propagate it with `!`
+main.v
++	match e()! {
+-	match e() {
+* Handle it with `or { panic(err) }`
+main.v
++	match e() or { panic(err) } {
+-	match e() {
+* Handle it with `or { return }`
+main.v
++	match e() or { return } {
+-	match e() {
+
 === import cycle
 -- v.mod --
 Module { name: 'app' }

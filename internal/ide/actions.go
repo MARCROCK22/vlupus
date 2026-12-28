@@ -263,6 +263,14 @@ type step struct {
 	also    string   // what else it does, for its title
 }
 
+// asked returns the word that a "mut-argument" lacks.
+func asked(d sema.Diag) string {
+	if strings.Contains(d.Msg, "as `shared ") {
+		return "shared "
+	}
+	return "mut "
+}
+
 func at(path string, edits ...Edit) *step { return &step{edits: changes{path: edits}} }
 
 // consequence returns what solves a problem that another change caused.
@@ -276,7 +284,7 @@ func (x *fixer) consequence(s *cache.Snapshot, path string, d sema.Diag) *step {
 		return x.mutable(v, d)
 	case "mut-argument":
 		if e, _ := v.exprAt(d.Span); isPlace(e) {
-			return at(path, insert(d.Span.Pos(), "mut "))
+			return at(path, insert(d.Span.Pos(), asked(d)))
 		}
 	case "unhandled":
 		if e, in := v.exprAt(d.Span); e != nil && !in.deferred {
@@ -825,7 +833,7 @@ func (x *fixer) immutable() {
 	}
 	title := "Declare `" + name + "` with `mut`"
 	if d.Code == "mut-argument" {
-		title = "Pass it as `mut " + d.Span.Text(x.file.Text()) + "`"
+		title = "Pass it as `" + asked(d) + d.Span.Text(x.file.Text()) + "`"
 	} else if u := x.in.UseAt(d.Span.Pos()); u != nil && u.Obj.Kind == sema.FieldObj {
 		title = "Make the field `" + name + "`" + do.also + " mutable"
 	}

@@ -231,6 +231,7 @@ func (c *checker) define(s *syntax.DefineStmt) {
 		for i, r := range s.Rhs {
 			t := c.exprValued(r, nil)
 			c.elseless(r)
+			c.mixed(r)
 			if _, ok := t.(*Result); ok && c.handledLater(s.Vars[i].Name) {
 				types[i] = t
 				continue
@@ -239,7 +240,7 @@ func (c *checker) define(s *syntax.DefineStmt) {
 		}
 	case len(s.Rhs) == 1:
 		t := c.exprValued(s.Rhs[0], nil)
-		c.mustHandle(s.Rhs[0], t)
+		c.mustHandleAll(s.Rhs[0], t)
 		if tup, ok := t.(*Tuple); ok {
 			if len(tup.Elems) == len(s.Vars) {
 				copy(types, tup.Elems)
@@ -302,6 +303,39 @@ func (c *checker) handledLater(name *syntax.Ident) bool {
 func (c *checker) elseless(x syntax.Expr) {
 	if f, ok := x.(*syntax.If); ok && !f.Comptime && f.Branches[len(f.Branches)-1].Cond != nil {
 		c.errorf(syntax.Span{P: int32(f.Pos()), E: int32(f.Pos()) + 2}, "else", "an `if` used as a value needs an `else`")
+	}
+}
+
+// mixed reports the results that some branches of an `if` give where others give a value.
+func (c *checker) mixed(x syntax.Expr) {
+	f, ok := x.(*syntax.If)
+	if !ok || f.Comptime || c.info == nil {
+		return
+	}
+	var results []*syntax.Call
+	plain := false
+	for _, b := range f.Branches {
+		if len(b.Body.Stmts) == 0 {
+			continue
+		}
+		last, ok := b.Body.Stmts[len(b.Body.Stmts)-1].(*syntax.ExprStmt)
+		if !ok {
+			continue
+		}
+		switch t := c.info.typeOf(last.X).(type) {
+		case *Result:
+			if call, ok := last.X.(*syntax.Call); ok {
+				results = append(results, call)
+			}
+		case *Option:
+		default:
+			plain = plain || known(t) && t != None && t != Nil && t != Void && !c.isError(t)
+		}
+	}
+	for _, call := range results {
+		if plain {
+			c.unhandled(call, c.info.typeOf(call))
+		}
 	}
 }
 
@@ -371,6 +405,15 @@ func (c *checker) mustHandle(x syntax.Expr, t Type) {
 	}
 }
 
+// mustHandleAll is mustHandle for several values, which an option can lack too.
+func (c *checker) mustHandleAll(x syntax.Expr, t Type) {
+	if inner, wrapped := unwrap(t); wrapped {
+		if _, several := inner.(*Tuple); several || !isOption(t) {
+			c.mustUnwrap(x, t)
+		}
+	}
+}
+
 func (c *checker) mustUnwrap(x syntax.Expr, t Type) {
 	if call, ok := x.(*syntax.Call); ok && !isCast(call) {
 		c.unhandled(call, t)
@@ -403,7 +446,7 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 	}
 	if len(s.Rhs) == 1 && len(s.Lhs) > 1 {
 		t := c.exprValued(s.Rhs[0], &Tuple{lts})
-		c.mustHandle(s.Rhs[0], t)
+		c.mustHandleAll(s.Rhs[0], t)
 		if tup, ok := t.(*Tuple); ok {
 			if len(tup.Elems) != len(s.Lhs) {
 				c.errorf(s, "count", "assignment mismatch: "+count(len(s.Lhs), "variable")+" but `"+c.fmt(t)+"` has "+count(len(tup.Elems), "value"))
@@ -494,9 +537,15 @@ func (c *checker) returnStmt(s *syntax.Return) {
 	for _, r := range s.Results {
 		t := c.exprValued(r, ret)
 		if p, ok := r.(*syntax.Postfix); ok && p.Op == syntax.Question && c.info != nil && len(c.tparams) == 0 {
-			if call, ok := p.X.(*syntax.Call); ok && isOption(c.option(ret)) {
-				if from := c.info.typeOf(call); from != nil && isOption(c.option(from)) && c.assignable(ret, from) {
-					c.errorf(syntax.Span{P: int32(p.End() - 1), E: int32(p.End())}, "propagate", "`return "+calleeName(call)+"()` passes the option on without `?`")
+			from := c.option(c.info.typeOf(p.X))
+			switch x := p.X.(type) {
+			case *syntax.Call:
+				if isOption(from) && isOption(c.option(ret)) && c.assignable(ret, from) {
+					c.errorf(syntax.Span{P: int32(p.End() - 1), E: int32(p.End())}, "propagate", "`return "+calleeName(x)+"()` passes the option on without `?`")
+				}
+			case *syntax.Ident: // V only looks at these here
+				if isOption(from) && !isOption(c.option(ret)) {
+					c.cannotPropagate(p, from)
 				}
 			}
 		}
@@ -999,6 +1048,9 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 	_, onType := st.(*typeValue)
 	if onType {
 		st = nil
+	}
+	if r, ok := st.(*Result); ok && slices.ContainsFunc(x.Branches, func(b *syntax.MatchBranch) bool { return slices.ContainsFunc(b.Conds, isEnumVal) }) {
+		c.mustUnwrap(x.Subject, r) // V does not know the type of `.x` then
 	}
 	p := path(x.Subject)
 	subject := deref(c.under(st))

@@ -51,9 +51,10 @@ type (
 		Variadic bool // the last parameter takes any number of values
 	}
 	Param struct {
-		Name string
-		Type Type
-		Mut  bool
+		Name   string
+		Type   Type
+		Mut    bool
+		Shared bool // which is Mut too
 	}
 	Tuple     struct{ Elems []Type }
 	TypeParam struct{ Name string }
@@ -614,13 +615,22 @@ func formatSignature(b *strings.Builder, f *Fn, from string) {
 	}
 }
 
+// Prefix is the word that a parameter is written with, and what is given for it.
+func (p *Param) Prefix() string {
+	switch {
+	case p.Shared:
+		return "shared "
+	case p.Mut:
+		return "mut "
+	}
+	return ""
+}
+
 // ParamString spells the i-th parameter.
 func (f *Fn) ParamString(i int, from string) string {
 	p := f.Params[i]
 	var b strings.Builder
-	if p.Mut {
-		b.WriteString("mut ")
-	}
+	b.WriteString(p.Prefix())
 	if p.Name != "" {
 		b.WriteString(p.Name)
 		b.WriteByte(' ')

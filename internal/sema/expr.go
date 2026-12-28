@@ -758,17 +758,35 @@ func (c *checker) postfix(x *syntax.Postfix) Type {
 		c.errorf(syntax.Span{P: int32(x.End() - 1), E: int32(x.End())}, "propagate", "`"+calleeName(call)+"()` returns "+what+": propagate it with `"+op+"`")
 		return inner
 	}
-	if _, isCall := x.X.(*syntax.Call); isCall && c.fn != nil && !c.fn.main && known(c.fn.ret) {
+	if c.fn != nil && known(c.fn.ret) {
 		ret := c.option(c.fn.ret)
-		if _, ok := unwrap(ret); !ok || isOption(ret) != isOption(t) && len(c.tparams) == 0 {
-			what := "`!` to propagate an error"
-			if isOption(t) {
-				what = "`?` to propagate an option"
+		_, fallible := unwrap(ret)
+		other := isOption(ret) != isOption(t) && len(c.tparams) == 0
+		switch x.X.(type) {
+		case *syntax.Call:
+			if !fallible || other {
+				c.cannotPropagate(x, t)
 			}
-			c.errorf(syntax.Span{P: int32(x.End() - 1), E: int32(x.End())}, "propagate", "`"+c.fn.name+"` must return "+what)
+		case *syntax.Selector:
+			if x.Op == syntax.Question && isOption(t) && other {
+				c.cannotPropagate(x, t)
+			}
 		}
 	}
 	return inner
+}
+
+// cannotPropagate reports that the function around returns no option, or no error, that x
+// could be. Tests and main can propagate all.
+func (c *checker) cannotPropagate(x *syntax.Postfix, t Type) {
+	if c.fn.main {
+		return
+	}
+	what := "`!` to propagate an error"
+	if isOption(t) {
+		what = "`?` to propagate an option"
+	}
+	c.errorf(syntax.Span{P: int32(x.End() - 1), E: int32(x.End())}, "propagate", "`"+c.fn.name+"` must return "+what)
 }
 
 // orExpr types `x or { ... }`. used is false when the value is dropped, and then

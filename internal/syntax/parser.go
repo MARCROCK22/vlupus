@@ -1603,6 +1603,7 @@ func (p *parser) param() *Param {
 				break
 			}
 			q.Mut = q.Mut || k != KwVolatile
+			q.Shared = q.Shared || k == KwShared
 			p.next()
 			continue
 		}

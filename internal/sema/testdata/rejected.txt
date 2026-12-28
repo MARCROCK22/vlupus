@@ -866,6 +866,96 @@ fn c() ?int {
 fn main() {
 	println(a()? + b()! + c()?)
 }
+-- propagate_field.v --
+struct A {
+	n ?int
+}
+
+fn a(x A) !int {
+	return x.n? // ERROR `a` must return `?` to propagate an option
+}
+
+fn b(x A) int {
+	y := x.n? + 1 // ERROR `b` must return `?` to propagate an option
+	return y
+}
+
+fn c(x ?int) int {
+	y := x? // V looks at a variable only in a `return`
+	return y
+}
+
+fn d(x ?int) int {
+	return x? // ERROR `d` must return `?` to propagate an option
+}
+
+fn e(x ?int, y A) ?int {
+	return x? + y.n?
+}
+
+fn main() {
+	x := A{1}
+	println(x.n? + a(x)! + b(x) + c(1) + d(1) + e(1, x)?)
+}
+-- several_values.v --
+fn f() ?(int, int) {
+	return 1, 2
+}
+
+fn main() {
+	a, b := f() // ERROR `f()` returns `?(int, int)`: handle the error with an `or {}` block, or propagate it with `?`
+	mut c, mut d := f()?
+	c, d = f() // ERROR `f()` returns `?(int, int)`: handle the error with an `or {}` block, or propagate it with `?`
+	println(a + b + c + d)
+}
+-- match_result.v --
+enum E {
+	a
+	b
+}
+
+fn e() !E {
+	return .a
+}
+
+fn n() !int {
+	return 1
+}
+
+fn main() {
+	match e() { // ERROR `e()` returns `!E`: handle the error with an `or {}` block, or propagate it with `!`
+		.a { println('a') }
+		.b { println('b') }
+	}
+	match n() {
+		1 { println('1') }
+		else {}
+	}
+}
+-- if_result.v --
+fn f() !int {
+	return 1
+}
+
+fn main() {
+	a := if true { 0 } else { f() } // ERROR `f()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`
+	b := if true { f()! } else { 1 }
+	c := if true { f() or { 2 } } else { panic('none') }
+	println(a + b + c)
+}
+-- shared_argument.v --
+struct A {
+mut:
+	n int
+}
+
+fn f(shared a A) {}
+
+fn main() {
+	shared a := A{}
+	f(shared a)
+	f(a) // ERROR `f` changes this argument, so pass it as `shared a`
+}
 -- mut_pass.v --
 fn f(mut a []int) {
 	a << 1

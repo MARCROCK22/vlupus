@@ -456,9 +456,10 @@ type (
 	}
 	Param struct {
 		Span
-		Name *Ident // nil when only the type is given
-		Mut  bool
-		Type Expr
+		Name   *Ident // nil when only the type is given
+		Mut    bool
+		Shared bool // which is Mut too
+		Type   Expr
 	}
 	FnDecl struct {
 		stmtNode

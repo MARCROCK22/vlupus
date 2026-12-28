@@ -301,9 +301,9 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 		}
 		switch a.X.(type) {
 		case *syntax.Ident, *syntax.Selector, *syntax.Index:
-			c.errorf(a.X, "mut-argument", "`"+name+"` changes this argument, so pass it as `mut "+c.unit.File.Src[a.X.Pos():a.X.End()]+"`")
+			c.errorf(a.X, "mut-argument", "`"+name+"` changes this argument, so pass it as `"+p.Prefix()+c.unit.File.Src[a.X.Pos():a.X.End()]+"`")
 		case *syntax.StructLit, *syntax.ArrayLit, *syntax.MapLit, *syntax.Call:
-			c.errorf(a.X, "mut-argument", "`"+name+"` changes this argument, so it needs a variable passed as `mut`")
+			c.errorf(a.X, "mut-argument", "`"+name+"` changes this argument, so it needs a variable passed as `"+strings.TrimSpace(p.Prefix())+"`")
 		}
 	} else if id, ok := a.X.(*syntax.Ident); a.Mut && ok { // V does not mind what a field or an element is of
 		c.mutable(id, "pass it as `mut`", true)
