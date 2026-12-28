@@ -1294,7 +1294,7 @@ func (p *parser) typePath(x Expr) Expr {
 		switch {
 		case p.k() == Dot && p.attached():
 			p.next()
-			if p.nl() || p.k() != Name && !p.k().IsKeyword() {
+			if p.nl() || p.k() != Name {
 				p.unexpected("a type name")
 				e := p.prevEnd()
 				return &Selector{exprNode{p.span(start)}, x, &Ident{exprNode{Span{e, e}}, ""}}

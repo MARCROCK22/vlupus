@@ -396,6 +396,34 @@ func TestMissingSelectorKeepsReceiver(t *testing.T) {
 	}
 }
 
+// TestMissingNameInExpression leaves out the name after a dot in the middle of an
+// expression, whose rest is still there.
+func TestMissingNameInExpression(t *testing.T) {
+	for src, rest := range map[string]func(Expr) (Expr, bool){
+		"c. in list":  func(x Expr) (Expr, bool) { b, ok := x.(*Binary); return b.X, ok && b.Op == KwIn },
+		"c. is Cat":   func(x Expr) (Expr, bool) { b, ok := x.(*Binary); return b.X, ok && b.Op == KwIs },
+		"c. as Cat":   func(x Expr) (Expr, bool) { a, ok := x.(*AsExpr); return a.X, ok },
+		"c. or { 0 }": func(x Expr) (Expr, bool) { o, ok := x.(*OrExpr); return o.X, ok },
+		"list[c...2]": func(x Expr) (Expr, bool) { r, ok := x.(*Index).Args[0].(*Range); return r.Lo, ok && r.Hi != nil },
+		"list[c...]":  func(x Expr) (Expr, bool) { r, ok := x.(*Index).Args[0].(*Range); return r.Lo, ok && r.Hi == nil },
+	} {
+		f := Parse(in("\tz := " + src))
+		if len(f.Errors()) != 1 {
+			t.Errorf("%s: errors %v, want one", src, f.Errors())
+		}
+		x, ok := rest(body(f, "f")[0].(*AssignStmt).Rhs[0])
+		if !ok {
+			t.Errorf("%s: unexpected tree %#v", src, x)
+		} else if sel, ok := x.(*Selector); !ok || sel.Sel.Name != "" || sel.X.(*Ident).Name != "c" {
+			t.Errorf("%s: unexpected operand %#v", src, x)
+		}
+	}
+	f := parseOK(t, in("\tz := c.in + c.or"))
+	if b := body(f, "f")[0].(*AssignStmt).Rhs[0].(*Binary); b.X.(*Selector).Sel.Name != "in" || b.Y.(*Selector).Sel.Name != "or" {
+		t.Errorf("unexpected tree %#v", b)
+	}
+}
+
 // corpus returns V files from VROOT, or skips the test.
 func corpus(t testing.TB, max int) []string {
 	root := os.Getenv("VROOT")

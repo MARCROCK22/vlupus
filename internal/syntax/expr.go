@@ -79,6 +79,16 @@ func (p *parser) exprRest(x Expr, prec int, appends bool) Expr {
 			t := p.typ()
 			x = &AsExpr{exprNode{p.span(start)}, x, t}
 			continue
+		case k == Ellipsis && p.inIndex && p.attached(): // a[b...c], where the name after b. is not written yet
+			p.unexpected("a name after `.`")
+			dot := p.next().Pos + 1
+			x = &Selector{exprNode{Span{start, dot}}, x, &Ident{exprNode{Span{dot, dot}}, ""}}
+			var hi Expr
+			if p.startsExpr() {
+				hi = p.expr(precOr)
+			}
+			x = &Range{exprNode{p.span(start)}, x, hi}
+			continue
 		case k == DotDot || k == Ellipsis && prec <= precLowest && p.hdr == strictHeader:
 			if prec > precLowest {
 				return x
@@ -395,7 +405,7 @@ func (p *parser) selector(x Expr) Expr {
 		return s
 	}
 	// A dot may end a line when the name follows, further indented, on the next.
-	if p.k() == Name || p.k().IsKeyword() && !p.nl() {
+	if p.k() == Name {
 		if !p.nl() || p.indent(p.pos()) > p.indent(start) && p.peek(1).Kind == LParen {
 			sel := p.ident()
 			return &Selector{exprNode{p.span(start)}, x, sel}
@@ -466,7 +476,7 @@ func (p *parser) unary() Expr {
 		return p.mapLit()
 	case Dot:
 		p.next()
-		if (p.k() == Name || p.k().IsKeyword()) && !p.nl() {
+		if p.k() == Name && !p.nl() {
 			id := p.ident()
 			return &EnumVal{exprNode{p.span(start)}, id}
 		}

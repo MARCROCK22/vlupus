@@ -300,22 +300,25 @@ func (c *completer) foreign(o *sema.Object) bool {
 
 // member completes what follows a dot at start-1.
 func (c *completer) member(start int) {
-	for _, n := range slices.Backward(c.path) {
+	for _, n := range slices.Backward(c.in.Unit.File.PathTo(start - 1)) {
 		switch n := n.(type) {
 		case *syntax.Selector:
-			if n.Sel != nil && n.Sel.Pos() == start {
+			if n.Sel.Pos() == start {
 				c.membersOf(n.X)
 				return
 			}
 		case *syntax.EnumVal:
-			if n.Name != nil && n.Name.Pos() == start {
+			if n.Name.Pos() == start {
 				if t := c.in.TypeOf(n); t != nil {
 					c.enum(t)
 				}
 				return
 			}
-		case *syntax.Block:
-			return
+		case *syntax.Range: // a..b, where the name after a. is not written yet
+			if n.Lo != nil && n.Lo.End() == start-1 {
+				c.membersOf(n.Lo)
+				return
+			}
 		}
 	}
 }
