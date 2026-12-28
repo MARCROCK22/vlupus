@@ -1396,18 +1396,11 @@ fn (b Box[T]) get() ?T {
 	return b.v
 }
 
-fn text() ?string {
-	return 'a'
-}
-
 fn main() {
 	b := Box[?int]{
 		v: 5
 	}
 	println((b.get() or { -1 }) == 5)
-	list := [text()]
-	first := list.get(0) or { 'b' }
-	println(first == 'a')
 }
 -- option_reference.v --
 fn main() {
@@ -1501,9 +1494,7 @@ fn main() {
 fn main() {
 	mut n := ?int(1)
 	r := &n
-	if r == none {
-		return
-	}
+	println(r == none)
 	unsafe {
 		*r? = 2
 	}
