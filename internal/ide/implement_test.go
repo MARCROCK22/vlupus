@@ -89,6 +89,7 @@ interface Texted {
 }
 
 struct Wrong {
+mut:
 	size i64
 }
 
@@ -122,6 +123,30 @@ fn (m Mixed) next() ?int {
 
 fn (m Mixed) last() string {
 	return ''
+}
+
+struct Couple {}
+
+fn (c Couple) next() ?(int, int) {
+	return none
+}
+
+fn (c Couple) last() int {
+	return 0
+}
+
+type Make = fn (n int) string
+
+type Create = fn (n int) string
+
+interface Maker {
+	maker() ?Make
+}
+
+struct Factory {}
+
+fn (f Factory) maker() ?Create {
+	return none
 }
 
 struct Square {}
@@ -159,6 +184,7 @@ fn main() {}
 		"main.v: interface Nam|ed":   "",
 		"main.v: interface Cod|ed":   "Error Log",
 		"main.v: interface It|er":    "Runes",
+		"main.v: interface Mak|er":   "Factory",
 		"main.v: interface Sha|pe":   "Square",
 		"main.v: interface Tex|ted":  "File Handle Log",
 		"file.v: struct Fi|le":       "Both Reader Sized Texted Writer",
@@ -182,6 +208,53 @@ fn main() {}
 		slices.Sort(got)
 		if got := strings.Join(got, " "); got != want {
 			t.Errorf("%s gives %q, want %q", mark, got, want)
+		}
+	}
+}
+
+// TestImplementationsOfTest asks about an interface of a test that is next to builtin. It
+// is for that program only, which has all of builtin.
+func TestImplementationsOfTest(t *testing.T) {
+	dir := vtest.Write(t, `
+-- vlib/builtin/builtin.v --
+module builtin
+
+pub struct string {
+	str &u8
+	len int
+}
+-- vlib/builtin/data_d_other.v --
+module builtin
+
+struct Data {
+	len int
+}
+-- vlib/builtin/size_test.v --
+interface Sized {
+	len int
+}
+
+fn test_size() {}
+-- other/main.v --
+struct Thing {
+	len int
+}
+
+fn main() {}
+`)
+	c := vtest.Config()
+	c.VRoot = dir
+	s := cache.New(c)
+	for name, want := range map[string]string{"vlib/builtin/size_test.v": "Data string", "other/main.v": ""} {
+		path := filepath.Join(dir, filepath.FromSlash(name))
+		off := strings.Index(s.File(path).Text(), " {") - 1
+		var got []string
+		for _, l := range Implementations(context.Background(), s, []string{dir}, path, off) {
+			got = append(got, l.Span.Text(l.File.Text()))
+		}
+		slices.Sort(got)
+		if got := strings.Join(got, " "); got != want {
+			t.Errorf("%s gives %q, want %q", name, got, want)
 		}
 	}
 }

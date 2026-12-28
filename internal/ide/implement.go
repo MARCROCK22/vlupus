@@ -144,7 +144,7 @@ func links(ctx context.Context, s *cache.Snapshot, roots, files []string, name s
 			if ctx.Err() != nil || t.obj.Same(i.obj) {
 				continue
 			}
-			if x := t.w.Gives(t.pkg, t.obj, m); x != nil && t.w.Implements(t.pkg, t.obj, i.obj) {
+			if x := t.w.Gives(t.pkg, t.obj, m); x != nil && !x.Same(m) && t.w.Implements(t.pkg, t.obj, i.obj) {
 				out = append(out, link{m, x})
 			}
 		}

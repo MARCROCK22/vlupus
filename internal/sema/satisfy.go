@@ -1,6 +1,7 @@
 package sema
 
 import (
+	"maps"
 	"slices"
 
 	"github.com/MARCROCK22/vlupus/internal/syntax"
@@ -188,9 +189,17 @@ func (p *proof) implements(t Type, n *Named, o *Object) bool {
 }
 
 // settled replaces the type parameters of two types by what they stand for in each other.
+// They stand for one value, that no method had to unwrap.
 func (p *proof) settled(a, b Type) (Type, Type) {
 	unify(a, b, p.bound)
 	unify(b, a, p.bound)
+	maps.DeleteFunc(p.bound, func(_ string, t Type) bool {
+		switch t.(type) {
+		case *Tuple, *Result:
+			return true
+		}
+		return isVoid(t)
+	})
 	return subst(a, p.bound), subst(b, p.bound)
 }
 
@@ -281,8 +290,12 @@ func (p *proof) result(want, got Type) bool {
 
 // held is result for what an option or a result holds.
 func (p *proof) held(want, got Type) bool {
-	if _, ok := want.(*Tuple); ok {
+	want, got = p.w.Under(p.pkg, want), p.w.Under(p.pkg, got)
+	switch want.(type) {
+	case *Tuple:
 		return p.result(want, got)
+	case *Fn:
+		return identical(want, got)
 	}
 	n, o := p.iface(want)
 	return o != nil && p.implements(got, n, o)

@@ -1,9 +1,11 @@
 package ide
 
 import (
+	"path/filepath"
 	"slices"
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
+	"github.com/MARCROCK22/vlupus/internal/project"
 	"github.com/MARCROCK22/vlupus/internal/sema"
 )
 
@@ -11,7 +13,7 @@ import (
 // anything.
 func everywhere(s *cache.Snapshot, o *sema.Object) bool {
 	b := s.World(s.Config.Target).Builtin
-	return o.Pkg == nil || b != nil && o.Pkg.Dir == b.Dir
+	return o.Pkg == nil || b != nil && o.Pkg.Dir == b.Dir && !cache.IsSource(o.Pkg.Key) // not a test next to it
 }
 
 // always lists the modules that every program has: builtin and all that it uses.
@@ -52,13 +54,13 @@ func related(s *cache.Snapshot, roots []string, o *sema.Object) []string {
 	if everywhere(s, o) {
 		return files
 	}
-	keep := map[string]bool{}
+	keep, dirs := map[string]bool{}, map[string]bool{}
 	for _, p := range always(s) {
-		if p.Dir == o.Pkg.Dir {
+		if p.Dir == o.Pkg.Dir && !cache.IsSource(o.Pkg.Key) {
 			return files
 		}
 		for _, u := range p.Units {
-			keep[u.Path] = true
+			dirs[filepath.Dir(u.Path)] = true
 		}
 	}
 	var own []string
@@ -70,7 +72,9 @@ func related(s *cache.Snapshot, roots []string, o *sema.Object) []string {
 	for _, f := range own {
 		keep[f] = true
 	}
-	files = slices.DeleteFunc(files, func(f string) bool { return !keep[f] })
+	files = slices.DeleteFunc(files, func(f string) bool {
+		return !keep[f] && (!dirs[filepath.Dir(f)] || project.IsTest(filepath.Base(f)))
+	})
 	if o.Unit != nil && !slices.Contains(files, o.Unit.Path) {
 		files = append(files, o.Unit.Path)
 	}
