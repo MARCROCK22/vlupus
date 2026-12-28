@@ -53,6 +53,8 @@ type Object struct {
 	Magic bool
 	// Unsure marks a declaration that depends on flags the server does not know.
 	Unsure bool
+	rare   bool // it is there only with a flag that nobody gives by default
+	twin   bool // its package has more declarations of the same thing
 	used   bool
 	// ref marks a variable that is a reference to what it stands for, as those of
 	// `for mut x in list` are.
@@ -198,10 +200,12 @@ type Package struct {
 	names   map[string]*Object
 	fns     map[string]*Object // functions named like a constant or a global, which names has
 	c       map[string]*Object
+	ctypes  map[string]*Object // C has a struct stat and a function stat
 	methods map[methodKey]*Object
 	byRecv  map[string][]*Object
 	statics map[methodKey]*Object
 	unsure  bool         // declare marks what it adds as Unsure
+	rare    bool         // and as rare
 	again   []*Object    // further declarations of a name, for other flags or platforms
 	others  []*Object    // the same for methods
 	dups    [][2]*Object // a declaration, and an earlier one of the same thing
@@ -212,13 +216,13 @@ type Package struct {
 func NewPackage(key, dir, name string, units []*Unit, base *Package, target project.Target) *Package {
 	p := &Package{
 		Key: key, Dir: dir, Name: name, Units: units, Base: base,
-		names: map[string]*Object{}, fns: map[string]*Object{}, c: map[string]*Object{},
+		names: map[string]*Object{}, fns: map[string]*Object{}, c: map[string]*Object{}, ctypes: map[string]*Object{},
 		methods: map[methodKey]*Object{}, byRecv: map[string][]*Object{}, statics: map[methodKey]*Object{},
 	}
 	for _, u := range units {
 		for _, d := range u.decls {
 			live := true
-			p.unsure = false
+			p.unsure, p.rare = false, false
 			for _, g := range d.guards {
 				if g.x == nil { // one branch of a $match
 					p.unsure = true
@@ -229,6 +233,7 @@ func NewPackage(key, dir, name string, units []*Unit, base *Package, target proj
 					live = live && target == (project.Target{})
 				case project.Maybe:
 					p.unsure = true
+					p.rare = p.rare || branchTruth(g.x, g.branch, target.Usual()) == project.No
 				}
 			}
 			if live {
@@ -244,7 +249,9 @@ func (p *Package) add(o *Object) {
 		return
 	}
 	m := p.names
-	if o.Lang != "" {
+	if o.Lang != "" && o.Kind.IsType() {
+		m = p.ctypes
+	} else if o.Lang != "" {
 		m = p.c
 	} else if old := m[o.Name]; old != nil && old.Kind.isValue() && o.Kind == FnObj {
 		m = p.fns
@@ -253,20 +260,39 @@ func (p *Package) add(o *Object) {
 		m[o.Name] = o
 		return
 	}
-	if old := m[o.Name]; old == nil || old.Lang != "" && old.Kind == StructObj && len(old.Node.(*syntax.StructDecl).Fields) == 0 {
+	switch old := m[o.Name]; {
+	case old == nil:
 		m[o.Name] = o
-	} else {
-		p.twice(old, o)
-		if replaces(o, old) {
-			m[o.Name], o = o, old
-		}
+	case o.instead(old), old.Lang != "" && old.Kind == StructObj && len(old.Node.(*syntax.StructDecl).Fields) == 0:
+		o.twin = true
+		m[o.Name] = o
+		p.again = append(p.again, old)
+	default:
+		old.twin = true
 		p.again = append(p.again, o)
+		p.twice(old, o)
 	}
 }
 
-// replaces reports whether o is in a file for a flag, such as map_d_big.v, and old is not.
-func replaces(o, old *Object) bool {
-	return o.Unit != old.Unit && strings.Contains(filepath.Base(o.Unit.Path), "_d_") && !strings.Contains(filepath.Base(old.Unit.Path), "_d_")
+// instead reports whether o is used and not an earlier declaration of the same thing: that
+// one needs a flag, or o is in a file for the flag that is given, or it is what x.c.v has for C.
+func (o *Object) instead(old *Object) bool {
+	if o.rare != old.rare {
+		return old.rare
+	}
+	if o.flagged() != old.flagged() {
+		return o.flagged()
+	}
+	return o.forC() && !old.forC() && (old.Unsure || !o.Unsure)
+}
+
+// flagged reports whether o is in a file that is there only with a flag, such as map_d_big.v.
+func (o *Object) flagged() bool {
+	return strings.Contains(filepath.Base(o.Unit.Path), "_d_")
+}
+
+func (o *Object) forC() bool {
+	return (o.Kind == FnObj || o.Kind == MethodObj) && o.Lang == "" && strings.HasSuffix(o.Unit.Path, ".c.v")
 }
 
 func (p *Package) twice(old, o *Object) {
@@ -293,7 +319,7 @@ func special(u *Unit) bool {
 
 func (p *Package) declare(u *Unit, s syntax.Stmt) {
 	obj := func(k Kind, id *syntax.Ident, n syntax.Node, pub bool, lang string) *Object {
-		return &Object{Kind: k, Name: Plain(id.Name), Pkg: p, Unit: u, Span: id.Span, Node: n, Pub: pub, Lang: lang, Unsure: p.unsure}
+		return &Object{Kind: k, Name: Plain(id.Name), Pkg: p, Unit: u, Span: id.Span, Node: n, Pub: pub, Lang: lang, Unsure: p.unsure, rare: p.rare}
 	}
 	switch d := s.(type) {
 	case *syntax.FnDecl:
@@ -304,24 +330,31 @@ func (p *Package) declare(u *Unit, s syntax.Stmt) {
 			o.Mut = d.Receiver.Mut
 			recv := receiverName(d.Receiver.Type, u.File.Src)
 			k := methodKey{recv, o.Name}
-			if old := p.methods[k]; old == nil {
+			switch old := p.methods[k]; {
+			case old == nil:
 				p.methods[k] = o
 				p.byRecv[recv] = append(p.byRecv[recv], o)
-			} else {
-				p.twice(old, o)
-				if replaces(o, old) {
-					p.byRecv[recv][slices.Index(p.byRecv[recv], old)] = o
-					p.methods[k], o = o, old
-				}
+			case o.instead(old):
+				o.twin = true
+				p.methods[k] = o
+				p.byRecv[recv][slices.Index(p.byRecv[recv], old)] = o
+				p.others = append(p.others, old)
+			default:
+				old.twin = true
 				p.others = append(p.others, o)
+				p.twice(old, o)
 			}
 		case d.Static != nil:
 			k := methodKey{d.Static.Name, o.Name}
-			if p.statics[k] == nil {
+			switch old := p.statics[k]; {
+			case old == nil:
 				p.statics[k] = o
-			} else {
+			case o.instead(old):
+				p.statics[k] = o
+				p.others = append(p.others, old)
+			default:
 				p.others = append(p.others, o)
-				p.twice(p.statics[k], o)
+				p.twice(old, o)
 			}
 		default:
 			p.add(o)
@@ -371,7 +404,10 @@ func receiverName(t syntax.Expr, src string) string {
 			}
 			return x.Name
 		case *syntax.Selector:
-			return x.Sel.Name // C.FILE
+			if id, ok := x.X.(*syntax.Ident); ok {
+				return id.Name + "." + x.Sel.Name // C.FILE
+			}
+			return x.Sel.Name
 		default:
 			return strings.ReplaceAll(syntax.Span{P: int32(t.Pos()), E: int32(t.End())}.Text(src), " ", "")
 		}
@@ -403,9 +439,24 @@ func (p *Package) Lookup(name string) *Object {
 	return nil
 }
 
+// speaks reports whether o is of a language: what C.name declares is not JS.name.
+func (o *Object) speaks(lang string) bool {
+	of, _, _ := strings.Cut(o.Lang, ".")
+	return of == lang
+}
+
 func (p *Package) lookupC(name string) *Object {
 	for ; p != nil; p = p.Base {
 		if o := p.c[name]; o != nil {
+			return o
+		}
+	}
+	return nil
+}
+
+func (p *Package) typeC(name string) *Object {
+	for ; p != nil; p = p.Base {
+		if o := p.ctypes[name]; o != nil {
 			return o
 		}
 	}

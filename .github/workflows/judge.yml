@@ -4,10 +4,11 @@ name: Judge
 # judge/<track>, or all of them on judge/all.
 on:
   push:
-    branches: ["judge/**"]
+    branches: ["judge/**", "!judge/names-answers"] # answers.yml has that one
 
 permissions:
   contents: read
+  actions: read # the answers of V are artifacts of another run
 
 concurrency:
   group: judge-${{ github.ref }}
@@ -50,6 +51,8 @@ jobs:
           unzip -q "$RUNNER_TEMP/v.zip" -d "$RUNNER_TEMP"
           echo "VROOT=$RUNNER_TEMP/v" >> "$GITHUB_ENV"
       - run: sh cmd/vjudge/run.sh "${{ matrix.part.track }}" "${{ matrix.part.shard }}"
+        env:
+          GH_TOKEN: ${{ github.token }}
       - id: name
         if: "!cancelled()"
         run: echo "name=$(echo "${{ matrix.part.track }}-${{ matrix.part.shard }}" | tr / -)" >>"$GITHUB_OUTPUT"
@@ -71,5 +74,5 @@ jobs:
           go-version-file: go.mod
           cache: false
       - run: test -z "$(gofmt -l . | tee /dev/stderr)"
-      - run: go vet ./...
+      - run: for os in linux windows darwin; do GOOS=$os go vet ./... || exit; done
       - run: go test ./...

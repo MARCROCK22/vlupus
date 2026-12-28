@@ -231,7 +231,7 @@ func (t *trial) read(all []*clone, first bool) outcome {
 	for path, own := range own {
 		collect(t, now, path, own, says)
 		if first {
-			typed(t, now, path, own)
+			inEditor(t, now, path, own)
 		}
 	}
 	if says.loose != "" && !t.before(said{Message: says.loose}) {

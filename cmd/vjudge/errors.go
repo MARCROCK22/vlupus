@@ -25,7 +25,7 @@ func init() {
 		if err != nil {
 			return err
 		}
-		v := &asked{v: compiler{root: c.root}, known: map[question]*answer{}, shops: make(chan *workshop, len(shops))}
+		v := &asked{v: compiler{root: c.root}, known: map[question]*reply{}, shops: make(chan *workshop, len(shops))}
 		for _, w := range shops {
 			v.shops <- w
 		}
@@ -49,7 +49,7 @@ type asked struct {
 	v     compiler
 	shops chan *workshop
 	mu    sync.Mutex
-	known map[question]*answer
+	known map[question]*reply
 }
 
 type question struct {
@@ -58,7 +58,7 @@ type question struct {
 	flags  string
 }
 
-type answer struct {
+type reply struct {
 	once sync.Once
 	verdict
 }
@@ -87,7 +87,7 @@ func (a *asked) once(q question, f func() verdict) verdict {
 	a.mu.Lock()
 	n := a.known[q]
 	if n == nil {
-		n = &answer{}
+		n = &reply{}
 		a.known[q] = n
 	}
 	a.mu.Unlock()

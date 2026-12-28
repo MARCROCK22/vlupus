@@ -77,6 +77,14 @@ func (c *checker) stmt(s syntax.Stmt) {
 		c.narrow(late(c.casting(s.X, true)), s.End())
 	case *syntax.Asm:
 		c.textUses(s.Span)
+		c.mute++
+		for _, x := range s.Args {
+			c.value(x, nil)
+		}
+		for _, x := range s.Names {
+			c.value(x, nil)
+		}
+		c.mute--
 	case *syntax.ConstDecl:
 		for _, spec := range s.Specs {
 			if spec.Value != nil {
@@ -103,11 +111,33 @@ func (c *checker) stmt(s syntax.Stmt) {
 	}
 }
 
-// since narrows what `if x !is T { return }` leaves behind for the rest of the block.
+// since narrows what `if x !is T { return }` and `if x is T {} else { return }` leave
+// behind for the rest of the block.
 func (c *checker) since(x *syntax.If) {
-	if !x.Comptime && len(x.Branches) == 1 && x.Branches[0].Cond != nil && c.terminates(x.Branches[0].Body.Stmts) {
-		c.narrow(late(c.casting(x.Branches[0].Cond, false)), x.End())
+	first, rest := x.Branches[0], x.Branches[1:]
+	if x.Comptime || first.Cond == nil {
+		return
 	}
+	truth := !c.terminates(first.Body.Stmts)
+	if truth && (len(rest) == 0 || rest[len(rest)-1].Cond != nil || slices.ContainsFunc(rest, func(b *syntax.IfBranch) bool { return !c.terminates(b.Body.Stmts) })) {
+		return
+	}
+	for _, k := range late(c.casting(first.Cond, truth)) {
+		if len(rest) == 0 || !sets(x, k.path) {
+			c.narrow([]cast{k}, x.End())
+		}
+	}
+}
+
+// sets reports whether there is an assignment to path in x.
+func sets(x syntax.Node, name string) (found bool) {
+	syntax.Walk(x, func(n syntax.Node) bool {
+		if s, ok := n.(*syntax.AssignStmt); ok {
+			found = found || slices.ContainsFunc(s.Lhs, func(l syntax.Expr) bool { return strings.HasPrefix(name, path(l)) })
+		}
+		return !found
+	})
+	return found
 }
 
 func (c *checker) exprStmt(x syntax.Expr) {
@@ -120,7 +150,7 @@ func (c *checker) exprStmt(x syntax.Expr) {
 		c.record(x, c.matchExpr(x, nil, false))
 		return
 	case *syntax.OrExpr:
-		c.record(x, c.orExpr(x, false))
+		c.record(x, c.orExpr(x, nil, false))
 		return
 	case *syntax.Unsafe:
 		c.unsafe++
@@ -652,6 +682,11 @@ func (c *checker) forIn(s *syntax.ForIn) {
 	if len(s.Vars) > 1 {
 		bind(0, key)
 	}
+	if t == nil && len(s.Vars) > 0 {
+		if any := c.elemChoices(s.X); any != nil {
+			c.narrow([]cast{{path: Plain(s.Vars[len(s.Vars)-1].Name.Name), any: any}}, s.Body.Pos())
+		}
+	}
 	value(val, byRef)
 	c.block(s.Body)
 }
@@ -677,8 +712,11 @@ func (c *checker) comptimeFor(s *syntax.ForIn, bind func(int, Type)) {
 	var t Type
 	if sel, ok := s.X.(*syntax.Selector); ok {
 		c.mute++
-		c.expr(sel.X, nil)
+		of, _ := c.expr(sel.X, nil).(*typeValue)
 		c.mute--
+		if of != nil && sel.Sel.Name == "values" && len(s.Vars) == 1 { // each has the type of the enum
+			c.narrow([]cast{{path: Plain(s.Vars[0].Name.Name) + ".value", t: of.T}}, s.Body.Pos())
+		}
 		if name := comptimeKinds[sel.Sel.Name]; name != "" {
 			if o := c.w.Builtin.Lookup(name); o != nil {
 				t = named(o, nil)
@@ -686,7 +724,9 @@ func (c *checker) comptimeFor(s *syntax.ForIn, bind func(int, Type)) {
 		}
 	} else {
 		c.mute++
-		c.expr(s.X, nil)
+		if a, ok := c.expr(s.X, nil).(*Array); ok { // the parts of a text
+			t = a.Elem
+		}
 		c.mute--
 	}
 	bind(len(s.Vars)-1, t)
@@ -800,11 +840,7 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 			c.block(b)
 			return
 		}
-		w := want
-		if w == nil {
-			w = result
-		}
-		t, ends := c.blockValue(b, w)
+		t, ends := c.blockValue(b, c.wanted(b, want, result))
 		if ends {
 			return
 		}
@@ -814,7 +850,7 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 			result = c.merge(result, t)
 		}
 	}
-	fails := false    // the condition of an earlier branch leaves an error
+	fails := false    // the branch before leaves an error
 	var before []cast // what follows from the earlier conditions being false
 	for i, b := range x.Branches {
 		live := project.Yes
@@ -830,7 +866,7 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 			if b.Cond != nil {
 				c.narrow(c.casting(b.Cond, true), b.Cond.End())
 			}
-			if live == project.No {
+			if live == project.No || valued && live == project.Maybe && branchTruth(x, i, c.w.Target.Usual()) == project.No {
 				join2 := typed
 				old := result
 				join(b.Body)
@@ -849,16 +885,17 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 		switch cond := b.Cond.(type) {
 		case nil:
 			if fails {
-				c.magic("err", c.ierror())
+				c.magic("err", c.ierror(), b.Body)
 			}
 			join(b.Body)
 		case *syntax.Guard:
-			fails = hasError(cond.X, c.guard(cond)) || fails
+			fails = hasError(cond.X, c.guard(cond))
 			join(b.Body)
 		default:
 			if c.fn != nil && len(c.fn.own) > 0 {
 				c.genericCond(cond)
 			}
+			fails = false
 			c.condition(cond, "if")
 			c.narrow(c.casting(cond, true), cond.End())
 			join(b.Body)
@@ -871,7 +908,24 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 	if !valued {
 		return Void
 	}
+	if typed {
+		c.diverged = false
+	}
 	return result
+}
+
+// wanted is the type expected from a branch, given the one that is expected from all of
+// them and what the branches before it have.
+func (c *checker) wanted(b *syntax.Block, want, result Type) Type {
+	if n, ok := c.under(result).(*Named); want != nil && ok && isShortBlock(b) {
+		if o := c.w.decl(c.pkg, n); o != nil && o.Kind == EnumObj {
+			return result // the others say which enum of a sum type
+		}
+	}
+	if want == nil {
+		return result
+	}
+	return want
 }
 
 // genericCond reports `if T is int`, which only the compiler can answer.
@@ -905,8 +959,23 @@ func (c *checker) merge(a, b Type) Type {
 		return a
 	case a == IntLit && isNumber(b), a == None, a == Nil:
 		return b
-	case b == IntLit && isNumber(a), b == None, b == Nil:
+	case b == IntLit && isNumber(a), b == None, b == Nil, identical(c.under(a), c.under(b)):
 		return a
+	}
+	if t, ok := a.(*Tuple); ok {
+		if u, ok := b.(*Tuple); ok && len(t.Elems) == len(u.Elems) {
+			out := &Tuple{make([]Type, len(t.Elems))}
+			for i := range t.Elems {
+				out.Elems[i] = c.merge(t.Elems[i], u.Elems[i])
+			}
+			return out
+		}
+	}
+	if _, fails := a.(*Result); fails && c.isError(b) {
+		return a
+	}
+	if _, fails := b.(*Result); fails && c.isError(a) {
+		return b
 	}
 	return nil
 }
@@ -957,6 +1026,11 @@ func (c *checker) guard(g *syntax.Guard) Type {
 		c.casts = 0
 		t = c.typeQuietly(g.X)
 		c.casts = casts
+		if p, ok := t.(*TypeParam); ok { // $if T is ?Foo
+			if is, _ := c.castOf(p.Name); isOption(is) {
+				t = is
+			}
+		}
 	}
 	t = c.option(t)
 	inner, wrapped := unwrap(t)
@@ -1084,18 +1158,18 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 		if len(casts) == 1 {
 			c.narrow(casts, b.Body.Pos())
 		} else if len(casts) > 1 {
-			c.narrow([]cast{{path: p}}, b.Body.Pos())
+			any := make([]Type, len(casts))
+			for i, k := range casts {
+				any[i] = k.t
+			}
+			c.narrow([]cast{{path: p, any: any}}, b.Body.Pos())
 		}
 		outer := c.matched
 		if values := enumValues(b.Conds); p != "" && len(values) > 0 {
 			c.matched = &matched{p, values, outer}
 		}
 		if valued {
-			w := want
-			if w == nil {
-				w = result
-			}
-			t, ends := c.blockValue(b.Body, w)
+			t, ends := c.blockValue(b.Body, c.wanted(b.Body, want, result))
 			if !ends && !(len(b.Body.Stmts) == 0) {
 				if !typed {
 					result, typed = t, true
@@ -1117,6 +1191,9 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 	}
 	if !valued {
 		return Void
+	}
+	if typed {
+		c.diverged = false
 	}
 	return result
 }

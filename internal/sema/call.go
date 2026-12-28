@@ -27,11 +27,15 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		if elem, ok := overElements(sel, x, deref(c.under(recv))); ok {
 			return c.arrayCall(x, sel, ft, m, elem, want)
 		}
+		if c.overUnknown(sel, x, recv) {
+			return nil
+		}
 		if m != nil && m.Mut && m.Obj != nil {
 			c.mutableReceiver(sel.X, m.Name)
 		}
-		if m != nil && m.Obj != nil && m.Obj.Kind == FieldObj && sel.Sel.Name == "str" && len(x.Args) == 0 {
-			if _, ok := deref(c.under(ft)).(*Fn); !ok {
+		if sel.Sel.Name == "str" && len(x.Args) == 0 && (m == nil || m.Obj != nil && m.Obj.Kind == FieldObj) {
+			_, module := recv.(*moduleRef)
+			if _, ok := deref(c.under(ft)).(*Fn); !ok && !module {
 				return String // everything has a method str, whatever its fields
 			}
 		}
@@ -55,10 +59,8 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		}
 	} else if m != nil {
 		obj = m.Obj
-	} else if id, ok := x.Fn.(*syntax.Ident); ok {
-		if l, _ := c.local(Plain(id.Name)); l == nil {
-			obj = c.lookup(Plain(id.Name))
-		}
+	} else {
+		obj = c.function(x.Fn)
 	}
 	if inner, wrapped := unwrap(ft); wrapped {
 		ft = inner
@@ -221,6 +223,11 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 			}
 			return &Result{t}
 		}
+		if obj.Lang == "C" && obj.Name == "va_arg" && len(x.Args) == 2 { // so does C.va_arg(T, list)
+			t := c.typ(x.Args[0].X)
+			c.value(x.Args[1].X, nil)
+			return t
+		}
 	}
 	foreign := obj != nil && obj.Lang != "" || obj == nil && c.waits(x)
 
@@ -234,14 +241,14 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 			}
 		}
 	}
-	hint := func(t Type) Type {
+	hint := func(t Type, literals bool) Type {
 		if len(generic) == 0 {
 			return t
 		}
 		m := map[string]Type{}
 		for _, g := range generic {
 			m[g] = infer[g]
-			if v := infer[g]; v == IntLit || v == FloatLit {
+			if v := infer[g]; !literals && (v == IntLit || v == FloatLit) {
 				m[g] = nil // the next argument may decide
 			}
 		}
@@ -285,7 +292,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 		variadic := f.Variadic && pos >= len(f.Params)-1
 		var pt Type
 		if p != nil {
-			pt = hint(p.Type)
+			pt = hint(p.Type, false)
 		}
 		if a.Spread {
 			spread = true
@@ -293,14 +300,20 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 			pos++
 			continue
 		}
-		at := c.value(a.X, pt)
+		want := pt
+		if _, ok := a.X.(*syntax.Lambda); ok && len(generic) > 0 {
+			if w, ok := pt.(*Fn); ok { // what its parameters are cannot wait for the next argument
+				want = &Fn{Params: hint(p.Type, true).(*Fn).Params, Variadic: w.Variadic, Ret: w.Ret}
+			}
+		}
+		at := c.value(a.X, want)
 		if tup, ok := at.(*Tuple); ok { // f(g()) with several results
 			pos += len(tup.Elems)
 			continue
 		}
 		if len(generic) > 0 && p != nil {
 			unify(p.Type, at, infer)
-			pt = hint(p.Type)
+			pt = hint(p.Type, false)
 		}
 		pos++
 		if p == nil || foreign {
@@ -392,7 +405,7 @@ func (c *checker) optionsStruct(f *Fn, pos int) *Named {
 		if i < 0 || i >= len(f.Params) {
 			continue
 		}
-		n, ok := deref(c.under(f.Params[i].Type)).(*Named)
+		n, ok := c.under(deref(c.under(f.Params[i].Type))).(*Named) // of &Alias too
 		if !ok {
 			continue
 		}
@@ -477,15 +490,50 @@ func overElements(sel *syntax.Selector, x *syntax.Call, recv Type) (elem Type, o
 	default:
 		return nil, false
 	}
+	if len(x.Args) != 1 || x.Args[0].Name != nil {
+		return nil, false
+	}
 	switch sel.Sel.Name {
 	case "filter", "map", "any", "all", "count", "sort", "sorted":
-		return elemOf(recv), len(x.Args) == 1 && x.Args[0].Name == nil
+		return elemOf(recv), true
+	case "sort_with_compare", "sorted_with_compare":
+		_, isLambda := x.Args[0].X.(*syntax.Lambda) // whose parameters have no types
+		return elemOf(recv), isLambda
 	}
 	return nil, false
 }
 
+// overUnknown reads the argument of x.map(it.name) or x.sort(a < b) where nothing is known
+// about x. It reports whether the call can be one of those.
+func (c *checker) overUnknown(sel *syntax.Selector, x *syntax.Call, recv Type) bool {
+	if _, param := deref(recv).(*TypeParam); recv != nil && !param {
+		return false
+	}
+	if _, ok := overElements(sel, x, &Array{}); !ok {
+		return false
+	}
+	s := c.open(syntax.Span{P: x.LParen, E: int32(x.End())})
+	switch x.Args[0].X.(type) {
+	case *syntax.Lambda, *syntax.FnLit:
+	case *syntax.Binary:
+		if strings.HasPrefix(sel.Sel.Name, "sort") {
+			c.magic("a", nil, sel.Sel)
+			c.magic("b", nil, sel.Sel)
+			break
+		}
+		c.magic("it", nil, sel.Sel)
+	default:
+		c.magic("it", nil, sel.Sel)
+	}
+	c.mute++
+	c.expr(x.Args[0].X, nil)
+	c.mute--
+	c.close(s)
+	return true
+}
+
 func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Member, elem, want Type) Type {
-	_, fixed := deref(c.under(c.recv)).(*Fixed)
+	fixed, _ := deref(c.under(c.recv)).(*Fixed)
 	if f, ok := ft.(*Fn); ok && c.info != nil {
 		var o *Object
 		if m != nil {
@@ -501,11 +549,14 @@ func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Me
 	_, isLambda := arg.(*syntax.Lambda) // it names its own parameters
 	magic := func(name string) {
 		if !isLambda {
-			c.magic(name, elem)
+			c.magic(name, elem, sel.Sel)
 		}
 	}
 	fn := &Fn{Params: []Param{{Type: elem}}, Ret: Bool}
 	switch name {
+	case "sort_with_compare", "sorted_with_compare":
+		p := Param{Type: &Pointer{elem}}
+		fn = &Fn{Params: []Param{p, p}, Ret: Int}
 	case "sort", "sorted":
 		magic("a")
 		magic("b")
@@ -536,8 +587,8 @@ func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Me
 		if at == Void {
 			at = nil
 		}
-		if fixed {
-			return nil // of the same length, where that is expected
+		if fixed != nil {
+			return &Fixed{settle(at), fixed.Len}
 		}
 		return &Array{settle(at)}
 	case "filter", "any", "all":
