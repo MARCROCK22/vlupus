@@ -37,8 +37,8 @@ type said struct {
 	at       int // in the text of a copy
 }
 
-// verdict is what V says about a program.
-type verdict struct {
+// ruling is what V says about a program.
+type ruling struct {
 	list []said
 	// loose is what it says about no place, or without saying it well.
 	loose string
@@ -47,7 +47,7 @@ type verdict struct {
 }
 
 // check lets V check a file or a folder for a platform.
-func (v compiler) check(t project.Target, what string, flags ...string) verdict {
+func (v compiler) check(t project.Target, what string, flags ...string) ruling {
 	args := []string{"-check", "-json-errors", "-message-limit", "1000000"}
 	if t.OS != project.Host().OS {
 		args = append(args, "-os", t.OS)
@@ -70,7 +70,7 @@ func (v compiler) check(t project.Target, what string, flags ...string) verdict 
 	cmd.Stdout, cmd.Stderr = &out, &out
 	start := time.Now()
 	err := cmd.Run()
-	r := verdict{took: time.Since(start)}
+	r := ruling{took: time.Since(start)}
 	for line := range strings.Lines(out.String()) {
 		var s said
 		if json.Unmarshal([]byte(line), &s) != nil || s.File == "" {
@@ -123,7 +123,7 @@ func newWorkshop(root string, n int) (*workshop, error) {
 }
 
 // check lets V check a program with some other texts.
-func (w *workshop) check(t project.Target, what string, texts map[string]string, flags ...string) (verdict, error) {
+func (w *workshop) check(t project.Target, what string, texts map[string]string, flags ...string) (ruling, error) {
 	move := func(path, from, to string) string {
 		if rel, err := filepath.Rel(from, path); err == nil && !strings.HasPrefix(rel, "..") {
 			return filepath.Join(to, rel)
@@ -133,10 +133,10 @@ func (w *workshop) check(t project.Target, what string, texts map[string]string,
 	for path, text := range texts {
 		there := move(path, w.from, w.root)
 		if err := os.Remove(there); err != nil {
-			return verdict{}, err
+			return ruling{}, err
 		}
 		if err := os.WriteFile(there, []byte(text), 0o644); err != nil {
-			return verdict{}, err
+			return ruling{}, err
 		}
 	}
 	v := w.compiler.check(t, move(what, w.from, w.root), flags...)

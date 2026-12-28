@@ -645,7 +645,7 @@ func (p *parser) anyUnary() Expr {
 		if p.peek(1).Kind == LBrace {
 			if p.anonStructValue() {
 				t := p.next()
-				return p.structLit(&StructType{exprNode: exprNode{Span{t.Pos, t.End}}})
+				return p.structLit(&StructType{exprNode: exprNode{Span{t.Pos, t.End}}, Union: t.Kind == KwUnion})
 			}
 			return p.typeExpr(p.typ())
 		}
@@ -684,13 +684,12 @@ func (p *parser) pointerCast() Expr {
 		n++
 	}
 	name := p.peek(n)
+	ofC := false
 	if q := p.peek(n + 2); name.Kind == Name && p.peek(n+1).Kind == Dot && q.Kind == Name {
-		if s := p.text(name); s == "C" || s == "JS" { // may be a function as well
-			return nil
-		}
+		ofC = p.text(name) == "C"
 		name = q
 	}
-	if s := p.text(name); name.Kind != Name || !basicTypes[s] && !isTypeName(s) {
+	if s := p.text(name); name.Kind != Name || !basicTypes[s] && !isTypeName(s) && !ofC {
 		return nil
 	}
 	i, errs := p.i, len(p.errs)
@@ -704,15 +703,14 @@ func (p *parser) pointerCast() Expr {
 	return p.call(t)
 }
 
-// anonStructValue tells the literal `struct { a: 1 }` from the type `struct { a int }`.
+// anonStructValue tells the literals `struct { a: 1 }` and `struct {}` from the type
+// `struct { a int }`.
 func (p *parser) anonStructValue() bool {
 	a, b := p.peek(2), p.peek(3)
 	switch a.Kind {
-	case RBrace:
-		return false
 	case Name:
 		return b.Kind == Colon || b.Kind == Comma || b.Kind == LParen || b.Kind == RBrace && !isTypeName(p.text(a)) || b.Kind == LBrace
-	case Number, String, Rune, KwTrue, KwFalse, Minus, Ellipsis, LBrack:
+	case Number, String, Rune, KwTrue, KwFalse, Minus, Ellipsis, LBrack, RBrace:
 		return true
 	}
 	return a.Kind.IsKeyword() && b.Kind == Colon && a.Kind != KwMut && a.Kind != KwPub && a.Kind != KwGlobal
@@ -749,7 +747,7 @@ func (p *parser) nameExpr() Expr {
 			s := &Sql{}
 			p.withHeader(strictHeader, func() { s.DB = p.expr(precLowest) })
 			from := p.i
-			s.Body = p.skipBraces(func() bool { return p.sqlWord(s) })
+			s.Body, s.Blocks = p.skipBraces(func() bool { return p.sqlWord(s) })
 			for _, t := range p.toks[from:p.i] {
 				if t.Kind == Amp {
 					p.errorAt(t.Pos, t.End, "in `sql` the conditions are joined with `&&`")
@@ -771,7 +769,7 @@ func (p *parser) sqlWord(s *Sql) bool {
 		if !first {
 			return false
 		}
-		s.Verb, s.Rows = word, nil
+		s.Verb, s.Rows, s.Column = word, nil, ""
 	case "from", "into", "table", "join":
 		first = false
 	default:
@@ -794,6 +792,9 @@ func (p *parser) sqlWord(s *Sql) bool {
 		switch next := p.text(p.tok()); next {
 		case "count", "sum", "avg", "min", "max":
 			s.Verb = next
+			if p.peek(1).Kind == LParen && p.peek(2).Kind == Name {
+				s.Column = p.text(p.peek(2))
+			}
 		}
 	case !first || word == "update":
 		if p.k() != Name {
@@ -1119,6 +1120,11 @@ func (p *parser) comptimeExpr() Expr {
 		return p.ifExpr(true, p.block)
 	case KwMatch:
 		return p.matchExpr(true, p.block)
+	case KwSizeOf, KwTypeOf, KwIsRefType, KwOffsetOf: // the same as without the $
+		if n := p.peek(2).Kind; n == LParen || n == LBrack {
+			p.next()
+			return p.builtinExpr()
+		}
 	}
 	p.next()
 	c := &ComptimeCall{Name: p.name("a compile-time function")}

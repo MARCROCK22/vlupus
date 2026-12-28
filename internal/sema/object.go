@@ -29,6 +29,7 @@ const (
 	VariantObj // a named variant of a sum type
 	ModuleObj
 	TypeParamObj
+	LabelObj // of a loop, or a place to go to
 )
 
 // IsType reports whether k is the kind of a declared type.
@@ -60,6 +61,7 @@ type Object struct {
 	// `for mut x in list` are.
 	ref      bool
 	inner    bool      // that reference holds another one, as for a list of pointers
+	lent     bool      // a copy of it is a reference as well
 	captured bool      // the copy that a closure has of a variable
 	near     []*Object // the types declared inside the same function, for a local type
 }
@@ -204,6 +206,7 @@ type Package struct {
 	methods map[methodKey]*Object
 	byRecv  map[string][]*Object
 	statics map[methodKey]*Object
+	every   bool         // it has what is for any platform or flag
 	unsure  bool         // declare marks what it adds as Unsure
 	rare    bool         // and as rare
 	again   []*Object    // further declarations of a name, for other flags or platforms
@@ -215,7 +218,7 @@ type Package struct {
 // compile-time if count.
 func NewPackage(key, dir, name string, units []*Unit, base *Package, target project.Target) *Package {
 	p := &Package{
-		Key: key, Dir: dir, Name: name, Units: units, Base: base,
+		Key: key, Dir: dir, Name: name, Units: units, Base: base, every: target == (project.Target{}),
 		names: map[string]*Object{}, fns: map[string]*Object{}, c: map[string]*Object{}, ctypes: map[string]*Object{},
 		methods: map[methodKey]*Object{}, byRecv: map[string][]*Object{}, statics: map[methodKey]*Object{},
 	}
@@ -416,6 +419,17 @@ func receiverName(t syntax.Expr, src string) string {
 
 func (k Kind) isValue() bool { return k == ConstObj || k == GlobalObj }
 
+// has reports whether code of the package writes the names of the one with that key as
+// its own.
+func (p *Package) has(key string) bool {
+	for ; p != nil; p = p.Base {
+		if p.Key == key {
+			return true
+		}
+	}
+	return false
+}
+
 // Function finds the function that name() calls. A constant or a global may have the
 // same name.
 func (p *Package) Function(name string) *Object {
@@ -605,6 +619,21 @@ func branchTruth(x *syntax.If, i int, t project.Target) project.Truth {
 		}
 	}
 	return result
+}
+
+// ofTypes reports whether the condition of a $if, as it is written, asks only about types and
+// their members: then no branch is for another platform or flag.
+func ofTypes(cond string) bool {
+	for part := range strings.FieldsFuncSeq(cond, func(r rune) bool { return r == '&' || r == '|' }) {
+		asks := func(word string) bool { return strings.Contains(part, word) }
+		if asks(" is ") || asks(" !is ") || asks(" in ") || asks(" !in ") { // `T is ?int` has no flag
+			continue
+		}
+		if strings.ContainsAny(part, "?@(") || !asks(".") {
+			return false
+		}
+	}
+	return true
 }
 
 func condTruth(c syntax.Expr, t project.Target) project.Truth {

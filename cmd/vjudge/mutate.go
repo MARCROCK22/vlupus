@@ -13,8 +13,8 @@ import (
 	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
-// program is some files that V compiles together.
-type program struct {
+// bundle is some files that V compiles together.
+type bundle struct {
 	key    string // a file, or the folder of a module
 	target project.Target
 	paths  []string
@@ -37,7 +37,7 @@ var apart = []int{10, 40, 160, 1 << 30}
 func mutations(c *corpus, r *report) error {
 	cfg := project.Detect(c.root)
 	s := cache.New(cfg)
-	by := map[string]*program{}
+	by := map[string]*bundle{}
 	for _, path := range c.all {
 		_, pkg, _ := s.PackageOf(path)
 		if pkg == nil {
@@ -46,7 +46,7 @@ func mutations(c *corpus, r *report) error {
 		t := cfg.Target.For(filepath.Base(path))
 		k := fmt.Sprint(c.rel(pkg.Key), t)
 		if by[k] == nil {
-			by[k] = &program{key: pkg.Key, target: t}
+			by[k] = &bundle{key: pkg.Key, target: t}
 		}
 		by[k].paths = append(by[k].paths, path)
 		by[k].size += s.File(path).Len()
@@ -92,7 +92,7 @@ func mutations(c *corpus, r *report) error {
 
 // batches makes the copies of the functions of a program, some for each time that V reads
 // it. Only one part of the judge tells what is left out.
-func (p *program) batches(r *report, s *cache.Snapshot, tell bool) [][]*clone {
+func (p *bundle) batches(r *report, s *cache.Snapshot, tell bool) [][]*clone {
 	var all []*clone
 	for _, path := range p.paths {
 		in := s.Check(path)

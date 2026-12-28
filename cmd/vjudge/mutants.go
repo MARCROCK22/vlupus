@@ -38,7 +38,7 @@ func mutants(in *sema.Info, d *syntax.FnDecl) (out []mutant) {
 		case *syntax.Attr:
 			return
 		case *syntax.Ident:
-			if n != d.Name && named(n, parent) {
+			if n != d.Name && isGiven(n, parent) {
 				add("name: "+role(n, parent), n.End(), n.End(), "zz")
 				m := &out[len(out)-1]
 				m.name = n.Name
@@ -129,8 +129,8 @@ func mutants(in *sema.Info, d *syntax.FnDecl) (out []mutant) {
 	return out
 }
 
-// named reports whether an identifier is a name that somebody has given.
-func named(n *syntax.Ident, parent syntax.Node) bool {
+// isGiven reports whether an identifier is a name that somebody has given.
+func isGiven(n *syntax.Ident, parent syntax.Node) bool {
 	if n.Name == "" || n.Name == "_" || n.Name[0] == '@' {
 		return false
 	}

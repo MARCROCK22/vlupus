@@ -159,7 +159,7 @@ func (m *clone) place(t *trial, line int) string {
 }
 
 // collect gives each copy what is said about it.
-func collect(t *trial, s *cache.Snapshot, path string, own []*clone, says verdict) {
+func collect(t *trial, s *cache.Snapshot, path string, own []*clone, says ruling) {
 	l := s.File(path).Lines()
 	at := func(off int) (*line, int) {
 		i, there := slices.BinarySearchFunc(own, off, func(m *clone, off int) int { return cmp.Compare(m.from, off) })

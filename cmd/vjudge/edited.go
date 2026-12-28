@@ -68,7 +68,7 @@ func inEditor(t *trial, fresh *cache.Snapshot, path string, own []*clone) {
 					}
 				}
 				start := m.from + name.at - (name.was.Pos() - m.fn.Sig.Pos())
-				want := within(all, start, m.from+len(m.text), func(off int) int {
+				want := stretch(all, start, m.from+len(m.text), func(off int) int {
 					if off >= m.from+name.end {
 						off -= longer
 					}
@@ -78,7 +78,7 @@ func inEditor(t *trial, fresh *cache.Snapshot, path string, own []*clone) {
 					want[i].Msg = strings.ReplaceAll(want[i].Msg, m.name(), m.fn.Name.Name)
 				}
 				length := m.from + len(m.text) - start - longer
-				got := within(ide.Diagnostics(e, path), from, from+length, func(off int) int { return off - from })
+				got := stretch(ide.Diagnostics(e, path), from, from+length, func(off int) int { return off - from })
 				by += length - (m.fn.End() - m.fn.Sig.Pos())
 				if slices.Equal(got, want) {
 					t.ok("mutants written in the editor", len(m.list))
@@ -101,8 +101,8 @@ func show(s *ide.Signature) string {
 	return fmt.Sprintf("%+v", *s)
 }
 
-// within returns what is said about a stretch of a file, with other positions.
-func within(all []sema.Diag, from, to int, move func(off int) int) (out []sema.Diag) {
+// stretch returns what is said about a stretch of a file, with other positions.
+func stretch(all []sema.Diag, from, to int, move func(off int) int) (out []sema.Diag) {
 	for _, d := range all {
 		if d.Span.Pos() >= from && d.Span.Pos() < to {
 			d.Span = syntax.Span{P: int32(move(d.Span.Pos())), E: int32(move(d.Span.End()))}

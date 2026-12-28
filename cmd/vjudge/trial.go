@@ -19,7 +19,7 @@ type trial struct {
 	*report
 	s    *cache.Snapshot
 	v    *workshop
-	p    *program
+	p    *bundle
 	runs int             // for the copies with a syntax error
 	was  map[string]bool // what V says about the program as it is
 }

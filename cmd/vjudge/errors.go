@@ -26,7 +26,7 @@ func init() {
 		if err != nil {
 			return err
 		}
-		v := &asked{v: compiler{root: c.root}, known: map[question]*reply{}, shops: make(chan *workshop, len(shops))}
+		v := &asked{v: compiler{root: c.root}, known: map[inquiry]*reply{}, shops: make(chan *workshop, len(shops))}
 		for _, w := range shops {
 			v.shops <- w
 		}
@@ -40,10 +40,10 @@ type asked struct {
 	v     compiler
 	shops chan *workshop
 	mu    sync.Mutex
-	known map[question]*reply
+	known map[inquiry]*reply
 }
 
-type question struct {
+type inquiry struct {
 	target project.Target
 	what   string
 	flags  string
@@ -51,17 +51,17 @@ type question struct {
 
 type reply struct {
 	once sync.Once
-	verdict
+	ruling
 }
 
-func (a *asked) check(t project.Target, what string, flags ...string) verdict {
-	return a.once(question{t, what, strings.Join(flags, " ")}, func() verdict { return a.v.check(t, what, flags...) })
+func (a *asked) check(t project.Target, what string, flags ...string) ruling {
+	return a.once(inquiry{t, what, strings.Join(flags, " ")}, func() ruling { return a.v.check(t, what, flags...) })
 }
 
 // stops reports whether something in a program does not let V look into the functions of
 // a file.
 func (a *asked) stops(s *cache.Snapshot, path string, t project.Target, what string, flags ...string) bool {
-	v := a.once(question{t, what, path}, func() verdict {
+	v := a.once(inquiry{t, what, path}, func() ruling {
 		w := <-a.shops
 		defer func() { a.shops <- w }()
 		head, tail := based(s, path)
@@ -74,7 +74,7 @@ func (a *asked) stops(s *cache.Snapshot, path string, t project.Target, what str
 	return !slices.ContainsFunc(v.list, func(x said) bool { return strings.Contains(x.Message, sentinel) })
 }
 
-func (a *asked) once(q question, f func() verdict) verdict {
+func (a *asked) once(q inquiry, f func() ruling) ruling {
 	a.mu.Lock()
 	n := a.known[q]
 	if n == nil {
@@ -82,8 +82,8 @@ func (a *asked) once(q question, f func() verdict) verdict {
 		a.known[q] = n
 	}
 	a.mu.Unlock()
-	n.once.Do(func() { n.verdict = f() })
-	return n.verdict
+	n.once.Do(func() { n.ruling = f() })
+	return n.ruling
 }
 
 // skippedBefore are the folders that vcheck leaves out.
@@ -110,7 +110,7 @@ func asIs(c *corpus, r *report, v *asked) {
 			if s.Check(path).Silent() {
 				r.skip("files that vlupus says nothing about, for "+os, 1)
 			}
-			var says verdict
+			var says ruling
 			if folder := skippedBefore.FindString("/" + c.rel(path)); len(found) > 0 || os == "linux" && folder != "" {
 				says = v.check(t, pkg.Key, vflags(s.File(path).Text())...)
 				if folder != "" && os == "linux" {
@@ -145,7 +145,7 @@ func vflags(src string) (out []string) {
 
 // agree looks for something that V says about what d is about. stops tells whether V
 // looks at the functions of the file at all.
-func agree(c *corpus, r *report, s *cache.Snapshot, path string, d sema.Diag, v verdict, where string, stops func() bool) bool {
+func agree(c *corpus, r *report, s *cache.Snapshot, path string, d sema.Diag, v ruling, where string, stops func() bool) bool {
 	f := s.File(path)
 	l := f.Lines()
 	at, _ := l.Position(d.Span.Pos())

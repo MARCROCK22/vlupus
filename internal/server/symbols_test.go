@@ -29,6 +29,7 @@ pub struct Año { // ñ is not a letter in V
 	b ...string) ?(int,   string) { return none }
 
 $if linux { fn only() {} } $else { const other = '𝕍' }
+$match @OS { 'linux' { __global volatile C.x int } $else { union U { Año @[é] pub int } } }
 interface Both { a int
 	b() int }
 enum E { one two = 5 }

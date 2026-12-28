@@ -36,11 +36,11 @@ func hash(s string) uint32 {
 
 // open finds the files with some extensions in the part of root that shard says.
 func open(root, shard string, exts ...string) (*corpus, error) {
-	var part, parts uint32
-	if _, err := fmt.Sscanf(shard, "%d/%d", &part, &parts); err != nil || part < 1 || part > parts {
+	c := &corpus{root: project.OnDisk(root), shard: shard}
+	if _, err := fmt.Sscanf(shard, "%d/%d", &c.part, &c.parts); err != nil || c.part < 1 || c.part > c.parts {
 		return nil, fmt.Errorf("bad -shard %q", shard)
 	}
-	c := &corpus{root: project.OnDisk(root), shard: shard, part: part - 1, parts: parts}
+	c.part--
 	err := filepath.WalkDir(c.root, func(p string, d fs.DirEntry, err error) error {
 		if err == nil && !d.IsDir() && slices.Contains(exts, filepath.Ext(p)) {
 			c.all = append(c.all, p)
