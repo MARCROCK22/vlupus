@@ -14,6 +14,7 @@ import (
 	"github.com/MARCROCK22/vlupus/internal/ide"
 	"github.com/MARCROCK22/vlupus/internal/lsp"
 	"github.com/MARCROCK22/vlupus/internal/syntax"
+	"github.com/MARCROCK22/vlupus/internal/text"
 )
 
 // call is one request with the state it is answered from.
@@ -22,7 +23,12 @@ type call struct {
 	ctx   context.Context
 	snap  *cache.Snapshot
 	roots []string
+	turn  uint64
 }
+
+// slow lets another goroutine read the next messages. Whoever answers a request calls it
+// before anything that can take long.
+func (c *call) slow() { c.s.pass(c.turn) }
 
 type handler func(*call, json.RawMessage) (any, error)
 
@@ -47,10 +53,21 @@ var handlers = map[string]handler{
 	"textDocument/inlayHint":           handle(inlayHints),
 }
 
+// quick has the requests that call slow by themselves, when what they need is not known
+// yet. The others are taken for slow.
+var quick = map[string]bool{
+	"textDocument/hover":             true,
+	"textDocument/definition":        true,
+	"textDocument/typeDefinition":    true,
+	"textDocument/documentHighlight": true,
+	"textDocument/signatureHelp":     true,
+	"textDocument/documentSymbol":    true,
+}
+
 func handle[P any](f func(*call, *P) (any, error)) handler {
 	return func(c *call, raw json.RawMessage) (any, error) {
-		p := new(P)
-		if err := json.Unmarshal(raw, p); err != nil {
+		p, err := lsp.Decode[P](raw)
+		if err != nil {
 			return nil, &lsp.Error{Code: lsp.InvalidParams, Message: err.Error()}
 		}
 		return f(c, p)
@@ -86,6 +103,9 @@ func (c *call) at(p *lsp.TextDocumentPositionParams) (path string, off int, ok b
 	if f == nil {
 		return "", 0, false
 	}
+	if !c.snap.Checked(f.Path) {
+		c.slow()
+	}
 	return f.Path, f.Lines().Offset(p.Position.Line, p.Position.Character), true
 }
 
@@ -106,9 +126,15 @@ func hover(c *call, p *lsp.TextDocumentPositionParams) (any, error) {
 }
 
 func (c *call) locations(list []ide.Location) (any, error) {
-	out := []lsp.Location{}
-	for _, l := range list {
-		out = append(out, c.s.location(l))
+	out := make([]lsp.Location, len(list))
+	var file *cache.File
+	var uri string
+	var at text.Cursor
+	for i, l := range list { // those of a file come together, and in order
+		if l.File != file {
+			file, uri, at = l.File, c.s.uri(l.File.Path), l.File.Lines().Cursor()
+		}
+		out[i] = lsp.Location{URI: uri, Range: rangeAt(&at, l.Span)}
 	}
 	return out, nil
 }
@@ -157,12 +183,13 @@ func highlight(c *call, p *lsp.TextDocumentPositionParams) (any, error) {
 		return nil, nil
 	}
 	out := []lsp.DocumentHighlight{}
+	lines := c.snap.File(path).Lines().Cursor()
 	for _, r := range ide.Highlight(c.snap, path, off) {
 		kind := 2 // read
 		if r.Def {
 			kind = 3 // write
 		}
-		out = append(out, lsp.DocumentHighlight{Range: rangeOf(r.File, r.Span), Kind: kind})
+		out = append(out, lsp.DocumentHighlight{Range: rangeAt(&lines, r.Span), Kind: kind})
 	}
 	return out, nil
 }
@@ -233,39 +260,6 @@ func signature(c *call, p *lsp.TextDocumentPositionParams) (any, error) {
 		info.Parameters = append(info.Parameters, lsp.ParameterInformation{Label: [2]int{units(q[0]), units(q[1])}})
 	}
 	return &lsp.SignatureHelp{Signatures: []lsp.SignatureInformation{info}, ActiveParameter: sig.Active}, nil
-}
-
-func documentSymbols(c *call, p *lsp.DocumentParams) (any, error) {
-	f := c.file(p.TextDocument.URI)
-	if f == nil {
-		return nil, nil
-	}
-	var convert func([]ide.Symbol) []lsp.DocumentSymbol
-	convert = func(list []ide.Symbol) []lsp.DocumentSymbol {
-		out := make([]lsp.DocumentSymbol, 0, len(list))
-		for _, s := range list {
-			out = append(out, lsp.DocumentSymbol{
-				Name: s.Name, Detail: s.Detail, Kind: int(s.Kind), Range: rangeOf(f, s.Span.Union(s.NameSpan)),
-				SelectionRange: rangeOf(f, s.NameSpan), Children: convert(s.Children),
-			})
-		}
-		return out
-	}
-	symbols := ide.Symbols(f)
-	if c.s.nested {
-		return convert(symbols), nil
-	}
-	flat := []lsp.SymbolInformation{}
-	var add func([]ide.Symbol, string)
-	add = func(list []ide.Symbol, in string) {
-		for _, s := range list {
-			at := lsp.Location{URI: p.TextDocument.URI, Range: rangeOf(f, s.Span.Union(s.NameSpan))}
-			flat = append(flat, lsp.SymbolInformation{Name: s.Name, Kind: int(s.Kind), Location: at, ContainerName: in})
-			add(s.Children, s.Name)
-		}
-	}
-	add(symbols, "")
-	return flat, nil
 }
 
 func workspaceSymbols(c *call, p *lsp.WorkspaceSymbolParams) (any, error) {

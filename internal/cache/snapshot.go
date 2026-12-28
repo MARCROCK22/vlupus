@@ -37,6 +37,7 @@ type File struct {
 	lines   *text.Lines
 	outline sync.Once
 	decls   any
+	kept    sync.Map // by the keys of Keep
 }
 
 // again returns another File with the same text, and what is known of it.

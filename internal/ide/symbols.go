@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
 	"github.com/MARCROCK22/vlupus/internal/sema"
@@ -42,12 +43,12 @@ type Symbol struct {
 func Symbols(f *cache.File) []Symbol { return symbols(f.Src, f.Unit().File.Decls) }
 
 func symbols(src string, decls []syntax.Stmt) []Symbol {
-	var out []Symbol
+	out := make([]Symbol, 0, len(decls))
 	text := func(n syntax.Node) string {
 		if n == nil {
 			return ""
 		}
-		return strings.Join(strings.Fields(src[n.Pos():n.End()]), " ")
+		return oneLine(src[n.Pos():n.End()])
 	}
 	add := func(kind SymbolKind, id *syntax.Ident, n syntax.Node, name, detail string) *Symbol {
 		if id == nil || id.Name == "" {
@@ -57,6 +58,7 @@ func symbols(src string, decls []syntax.Stmt) []Symbol {
 		return &out[len(out)-1]
 	}
 	fields := func(s *Symbol, list []*syntax.Field) {
+		s.Children = make([]Symbol, 0, len(list))
 		for _, f := range list {
 			if f.Name != nil && f.Name.Name != "" && f.Type != nil {
 				s.Children = append(s.Children, Symbol{Name: f.Name.Name, Detail: text(f.Type), Kind: SymField, Span: f.Span, NameSpan: f.Name.Span})
@@ -79,7 +81,7 @@ func symbols(src string, decls []syntax.Stmt) []Symbol {
 			}
 			detail := ""
 			if from := d.Name.End(); from <= d.Sig.End() {
-				detail = "fn " + strings.Join(strings.Fields(src[from:d.Sig.End()]), " ")
+				detail = "fn " + oneLine(src[from:d.Sig.End()])
 			}
 			add(kind, d.Name, d, name, detail)
 		case *syntax.StructDecl:
@@ -121,6 +123,18 @@ func symbols(src string, decls []syntax.Stmt) []Symbol {
 		}
 	}
 	return out
+}
+
+// oneLine returns code with single spaces for all its white space, as most code has
+// already.
+func oneLine(code string) string {
+	for i := range len(code) {
+		c := code[i]
+		if c <= ' ' && (c != ' ' || i == 0 || i == len(code)-1 || code[i+1] == ' ') || c >= utf8.RuneSelf {
+			return strings.Join(strings.Fields(code), " ")
+		}
+	}
+	return code
 }
 
 func name(id *syntax.Ident) string {
