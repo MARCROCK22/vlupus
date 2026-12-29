@@ -351,7 +351,7 @@ func (r *renamer) inGenerics(all []*sema.Object, seen []string) (out []Location)
 		}
 		for _, d := range in.Unit.File.Decls {
 			if generic(r.s.File(path), d) {
-				out = append(out, unknown(in, r.s.File(path), d, all[0], nil)...)
+				out = append(out, unknown(in, r.s.File(path), d, all, nil)...)
 			}
 		}
 	}

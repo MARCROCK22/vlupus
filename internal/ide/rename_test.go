@@ -1134,6 +1134,28 @@ fn a[T](x T) bool { return typeof(x).name == 'page.Raw' }
 fn b[T]() bool { return T.name in ['page.Raw', 'Raw', 'draw.Raw'] }
 fn c() string { return 'page.Raw' }
 `, "Html", "page.v:2: pub struct Html {}\n? page.v:3\n? page.v:4"},
+		{"method that lists have too in generic code", `
+-- main.v --
+struct Cache {}
+fn (c Cache) clear|() {}
+fn reset[T](mut x T) {
+	$if T.unaliased_typ is $map || T is $array_dynamic {
+		x.clear()
+	} $else {
+		x.clear()
+	}
+}
+`, "empty", "main.v:2: fn (c Cache) empty() {}\n? main.v:7"},
+		{"method of an alias of a list in generic code", `
+-- main.v --
+type Names = []string
+fn (n Names) wipe|() {}
+fn reset[T](mut x T) {
+	$if T.unaliased_typ is $array_dynamic {
+		x.wipe()
+	}
+}
+`, "empty", "main.v:2: fn (n Names) empty() {}\n? main.v:5"},
 		{"method for some values of a type", `
 -- main_test.v --
 struct List[T] {}

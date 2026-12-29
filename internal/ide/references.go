@@ -118,7 +118,7 @@ func uses(ctx context.Context, s *cache.Snapshot, files []string, objs []*sema.O
 				}
 			}
 			if !isLocal(o) { // the uses of a local are all known
-				maybe[i] = append(maybe[i], unknown(in, f, d, o, asC)...)
+				maybe[i] = append(maybe[i], unknown(in, f, d, objs, asC)...)
 			}
 		}
 	})
@@ -149,9 +149,11 @@ func static(o *sema.Object) bool {
 	return ok && fn.Static != nil
 }
 
-// unknown lists the places of a declaration that have the name of o and could mean it, for
-// nothing tells what they mean. It is the end of its name in C, one of asC.
-func unknown(in *sema.Info, f *cache.File, d syntax.Stmt, o *sema.Object, asC []string) (out []Location) {
+// unknown lists the places of a declaration that have the name of some objects and could mean
+// them, for nothing tells what they mean. It is the end of their name in C, one of asC.
+func unknown(in *sema.Info, f *cache.File, d syntax.Stmt, objs []*sema.Object, asC []string) (out []Location) {
+	o := objs[0]
+	inLists := !isMember(o) || slices.ContainsFunc(objs, func(o *sema.Object) bool { return ofLists(in.World, o) })
 	members := map[*syntax.Ident]bool{} // the names that follow a dot or precede a colon
 	of := func(x syntax.Expr) bool {    // x.f is a function: x is its module, or it can be its type
 		if id, ok := x.(*syntax.Ident); ok {
@@ -170,7 +172,7 @@ func unknown(in *sema.Info, f *cache.File, d syntax.Stmt, o *sema.Object, asC []
 		case *syntax.ModuleDecl, *syntax.ImportDecl:
 			return false
 		case *syntax.Selector:
-			members[n.Sel] = !of(n.X)
+			members[n.Sel] = !of(n.X) && (inLists || sema.Plain(n.Sel.Name) != o.Name || !isList(in, d, n.X))
 		case *syntax.Arg:
 			members[n.Name] = true
 		case *syntax.EnumVal:
@@ -189,6 +191,73 @@ func unknown(in *sema.Info, f *cache.File, d syntax.Stmt, o *sema.Object, asC []
 		return true
 	})
 	return out
+}
+
+// ofLists reports whether a list or a map can have a member: one of builtin, or one of an alias.
+func ofLists(w *sema.World, o *sema.Object) bool {
+	n, ok := w.OwnerOf(o).(*sema.Named)
+	if !ok || o.Pkg == w.Builtin {
+		return true
+	}
+	of := o.Pkg.Lookup(n.Name)
+	return of == nil || of.Kind == sema.AliasObj
+}
+
+// isList reports whether x, of the type of a parameter, is in code only for lists and maps:
+// a branch such as `$if T.unaliased_typ is $map`.
+func isList(in *sema.Info, d syntax.Stmt, x syntax.Expr) (is bool) {
+	id, ok := x.(*syntax.Ident)
+	if !ok {
+		return false
+	}
+	u := in.UseAt(id.Pos())
+	if u == nil || u.Obj == nil {
+		return false
+	}
+	t := u.Obj.Type
+	for p, ok := t.(*sema.Pointer); ok; p, ok = t.(*sema.Pointer) {
+		t = p.Elem
+	}
+	p, ok := t.(*sema.TypeParam)
+	if !ok {
+		return false
+	}
+	syntax.Walk(d, func(n syntax.Node) bool {
+		if n.Pos() > x.Pos() || n.End() < x.End() {
+			return false
+		}
+		if n, ok := n.(*syntax.If); ok && n.Comptime {
+			is = is || slices.ContainsFunc(n.Branches, func(b *syntax.IfBranch) bool {
+				return b.Cond != nil && b.Body != nil && b.Body.Pos() <= x.Pos() && x.End() <= b.Body.End() && asksList(b.Cond, p.Name)
+			})
+		}
+		return !is
+	})
+	return is
+}
+
+// asksList reports whether a condition is only true if a type parameter is a list or a map.
+func asksList(cond syntax.Expr, param string) bool {
+	switch c := cond.(type) {
+	case *syntax.Paren:
+		return asksList(c.X, param)
+	case *syntax.Binary:
+		switch c.Op {
+		case syntax.OrOr:
+			return asksList(c.X, param) && asksList(c.Y, param)
+		case syntax.AndAnd:
+			return asksList(c.X, param) || asksList(c.Y, param)
+		case syntax.KwIs:
+			x := c.X
+			if s, ok := x.(*syntax.Selector); ok && s.Sel.Name == "unaliased_typ" {
+				x = s.X
+			}
+			id, named := x.(*syntax.Ident)
+			kind, ok := c.Y.(*syntax.ComptimeCall)
+			return ok && named && id.Name == param && slices.Contains([]string{"array", "array_dynamic", "array_fixed", "map"}, kind.Name.Name)
+		}
+	}
+	return false
 }
 
 // Reference is a place that names something.
