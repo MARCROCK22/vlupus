@@ -72,7 +72,7 @@ func mutants(in *sema.Info, d *syntax.FnDecl) (out []mutant) {
 			}
 		case *syntax.StructLit:
 			for _, f := range n.Fields {
-				if !f.Spread {
+				if !f.Spread && f.X.Pos() != int(n.LBrace) { // not the values of a list or of a map
 					add("type of a field", f.X.Pos(), f.X.End(), other)
 				}
 			}
