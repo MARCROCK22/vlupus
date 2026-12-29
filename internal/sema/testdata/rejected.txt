@@ -2126,7 +2126,7 @@ fn q15(db voidptr, arg int) ! {
 
 fn q16(db voidptr, arg int) ! {
 	a := sql db {
-		select from Person where age == age + 1 // ERROR V does not compare a column with another one, as `age`
+		select from Person where age == age + 1 // ERROR undefined name `age`
 	}!
 	println(a)
 }
@@ -2192,6 +2192,20 @@ fn q23(db voidptr, arg int) ! {
 			age == arg
 		} where nothing == 1 // ERROR the table `Person` has no column `nothing`
 	}!
+}
+
+fn q24(db voidptr, arg int) ! {
+	a := sql db {
+		select from Person where id == arg && age == age // ERROR undefined name `age`
+	}!
+	println(a)
+}
+
+fn q25(db voidptr, arg int) ! {
+	a := sql db {
+		select from Person join City on Person.age == City.id where Person.age == age // ERROR undefined name `age`
+	}!
+	println(a)
 }
 
 fn main() {}

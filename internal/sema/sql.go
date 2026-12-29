@@ -259,7 +259,8 @@ func (c *checker) compared(b *syntax.Binary, table, seen Type, dynamic bool) {
 	c.mute++
 	c.info.uses = c.info.uses[:uses] // it was read already
 	if c.told() > told {
-		if !c.lacks(table, Plain(id.Name)) {
+		left := src[b.X.Pos():b.X.End()] // in name == name V only looks for the variable
+		if !c.lacks(table, Plain(id.Name)) && left[strings.LastIndexByte(left, '.')+1:] != id.Name {
 			c.info.diags[told].Msg = "V does not compare a column with another one, as `" + id.Name + "`"
 		}
 	} else if v, _ := c.local(Plain(id.Name)); v == nil {
