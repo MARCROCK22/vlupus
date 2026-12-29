@@ -2552,10 +2552,14 @@ func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type) Type {
 		return Bool
 	}
 	if x.Op == syntax.UShr {
-		if c.enumOf(lt) != nil { // it is a number, of which the size depends on the module
-			return nil
+		switch t := c.translated(lt, lt); t {
+		case nil:
+			return unsignedOf(c.under(lt))
+		case Int: // that of C
+			return U32
+		default:
+			return unsignedOf(t)
 		}
-		return unsignedOf(c.under(lt))
 	}
 	if x.Op == syntax.Shl || x.Op == syntax.Shr {
 		if lt == IntLit && rt != IntLit {
