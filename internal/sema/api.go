@@ -452,8 +452,12 @@ func (w *World) OwnerOf(o *Object) Type {
 	if o.Owner != nil {
 		return named(o.Owner, nil)
 	}
-	if owner := o.Pkg.typeOfReceiver(receiverOf(o)); owner != nil && owner.Kind.IsType() {
+	of := receiverOf(o)
+	if owner := o.Pkg.typeOfReceiver(of); owner != nil && owner.Kind.IsType() {
 		return named(owner, nil)
+	}
+	if b := basicType(of); b != nil {
+		return b
 	}
 	return nil
 }

@@ -157,17 +157,24 @@ func inCompiler(s *cache.Snapshot, roots []string, o *sema.Object) (Location, bo
 	}
 	full := o.Name
 	w := s.World(s.Config.Target)
-	t, member := w.OwnerOf(o).(*sema.Named)
+	t := w.OwnerOf(o)
+	member, of := t != nil, ""
+	switch t := t.(type) {
+	case *sema.Named:
+		of = t.Name
+	case *sema.Basic:
+		of = t.Name
+	}
 	if member {
-		full = t.Name + "." + full
+		full = of + "." + full
 	}
 	texts := []string{o.Unit.Module + "." + full}
 	inC := []string{strings.ReplaceAll(texts[0], ".", "__")}
 	if o.Unit.Module == "builtin" { // nobody has to name it
 		texts = append(texts, full)
 		if member {
-			inC = append(inC, t.Name+"__"+o.Name)
-			if o.Kind != sema.EnumValueObj && len(naming(t.Name)) > 0 {
+			inC = append(inC, of+"__"+o.Name)
+			if _, basic := t.(*sema.Basic); !basic && o.Kind != sema.EnumValueObj && len(naming(of)) > 0 {
 				texts = append(texts, o.Name)
 			}
 		}
@@ -183,7 +190,7 @@ func inCompiler(s *cache.Snapshot, roots []string, o *sema.Object) (Location, bo
 	owner := o.Unit.Module[strings.LastIndexByte(o.Unit.Module, '.')+1:]
 	near := []string{owner}
 	if member {
-		near = []string{t.Name, prefixC(o.Unit.Module) + t.Name}
+		near = []string{of, prefixC(o.Unit.Module) + of}
 		self := w.DeclOf(o.Pkg, t)
 		o.Pkg.Names(func(g *sema.Object) { // mod__global.name
 			if g.Kind == sema.GlobalObj && self != nil && self.Same(w.DeclOf(o.Pkg, w.TypeOf(g))) {
@@ -202,16 +209,12 @@ func inCompiler(s *cache.Snapshot, roots []string, o *sema.Object) (Location, bo
 		f := s.File(path)
 		src := f.Text()
 		if named && o.Kind != sema.EnumValueObj {
-			of := ""
-			if member {
-				of = t.Name
-			}
 			if at, ok := withOwner(f, o.Unit.Module, of, o.Name); ok {
 				return at, true
 			}
 		}
 		if named && member {
-			if at, ok := composed(f, o.Unit.Module+"."+t.Name, o.Name); ok {
+			if at, ok := composed(f, o.Unit.Module+"."+of, o.Name); ok {
 				return at, true
 			}
 		}

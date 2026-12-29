@@ -1273,6 +1273,14 @@ pub struct Channel { cap| u32 }
 module gen
 fn gen(known []string) string { return if 'sync.Channel' in known { 'int__str(ch->cap)' } else { '' } }
 `, "the compiler of V looks for `cap` by its name, in gen.v:2"},
+		{"method of a number that the compiler calls", `
+-- vlib/builtin/int.v --
+module builtin
+pub fn (n u128) str_base|(base int) string { return '' }
+-- vlib/v/gen/gen.v --
+module gen
+const call = 'u128__str_base(n, 16)'
+`, "the compiler of V looks for `str_base` by its name, in gen.v:2"},
 		{"field that the compiler reads from a variable", `
 -- vlib/builtin/builtin.v --
 module builtin
