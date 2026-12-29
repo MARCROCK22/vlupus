@@ -1437,6 +1437,55 @@ fn find(db int, req Request) {
 	rows := sql db { dynamic select from User where where }!
 }
 `, "nick", "main.v:1: struct User { nick string }\nmain.v:5: \t\tif x := req.wanted { nick == x }"},
+		{"value of an enum that a text names", `
+-- main.v --
+enum Color { red| green }
+fn main() { println(Color.from('red') or { Color.green } == .red) }
+fn say() string { return 'red' }
+`, "pink", "main.v:1: enum Color { pink green }\nmain.v:2: fn main() { println(Color.from('red') or { Color.green } == .pink) }\n? main.v:2"},
+		{"field that a $for looks for", `
+-- main.v --
+struct Point { name| string }
+fn has[T]() bool {
+	$for f in T.fields {
+		if f.name == 'name' { return true }
+	}
+	return false
+}
+fn main() { println(has[Point]()) }
+`, "label", "main.v:1: struct Point { label string }\n? main.v:4"},
+		{"page of veb that has the address of its name", `
+-- v.mod --
+Module {}
+-- main.v --
+import veb
+struct App {}
+struct Context { veb.Context }
+fn (mut a App) index|() veb.Result { return ctx.text('hi') }
+@['/me']
+fn (mut a App) user() veb.Result { return ctx.text(veb.url_for[App]('index') or { '' }) }
+-- veb/veb.v --
+module veb
+pub struct Result {}
+pub struct Context {}
+pub fn (mut c Context) text(s string) Result { return Result{} }
+pub fn url_for[A](handler string) ?string { return none }
+`, "home", "main.v:4: fn (mut a App) home() veb.Result { return ctx.text('hi') }\n? main.v:6\n! veb takes the address of this page from its name: `/` is now `/home`."},
+		{"page of veb with an address", `
+-- v.mod --
+Module {}
+-- main.v --
+import veb
+struct App {}
+struct Context { veb.Context }
+@['/me'; get]
+fn (mut a App) user|() veb.Result { return ctx.text('hi') }
+-- veb/veb.v --
+module veb
+pub struct Result {}
+pub struct Context {}
+pub fn (mut c Context) text(s string) Result { return Result{} }
+`, "account", "main.v:5: fn (mut a App) account() veb.Result { return ctx.text('hi') }"},
 		{"method of an alias of a C struct", `
 -- main.v --
 struct C.Counter { value int }

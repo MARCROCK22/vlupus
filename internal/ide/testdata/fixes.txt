@@ -1634,8 +1634,8 @@ main.v
 +		d: false
 +		e: 0
 +		f: 0
-+		g: []string{}
-+		h: map[string]int{}
++		g: []
++		h: {}
 +		i: [3]int{}
 +		j: none
 +		k: unsafe { nil }
@@ -1646,10 +1646,10 @@ main.v
 +		p: ''
 +		q: Any{}
 +		r: unsafe { nil }
-+		s: Inner{ x: 0 }
++		s: Inner{x: 0}
 +		t: error('')
 +		u: chan int{}
-+		v: []Inner{}
++		v: []
 +		w: 0
 +	})
 ** Give the 2 required fields
@@ -1676,6 +1676,85 @@ main.v
 main.v
 -	println('${Few{}}')
 +	println('${Few{ a: 0, b: '' }}')
+
+=== required of a module that is not imported, and of types with other names
+-- v.mod --
+Module {}
+-- main.v --
+module main
+
+import shop
+
+@[flag]
+enum Flags {
+	one
+	two
+}
+
+type Marks = Flags
+
+type Maybe = ?int
+
+struct Needs {
+	ref &int @[required]
+}
+
+type Either = Needs | int
+
+struct Named {
+	@type int   @[required]
+	marks Marks @[required]
+}
+
+struct NoOption {
+	x Maybe @[required]
+}
+
+struct NoSum {
+	x Either @[required]
+}
+
+struct NoRef {
+	x Needs @[required]
+}
+
+fn main() {
+	println(Named{})
+	println(NoOption{})
+	println(NoSum{})
+	println(NoRef{})
+	println(shop.Order{})
+}
+-- shop/shop.v --
+module shop
+
+import shop.items
+
+pub struct Order {
+pub:
+	item items.Item @[required]
+}
+-- shop/items/items.v --
+module items
+
+pub struct Item {
+pub:
+	name string
+}
+-- fixes --
+** Give the 2 required fields
+main.v
+-	println(Named{})
++	println(Named{ @type: 0, marks: Flags.zero() })
+** Give the field `x`
+main.v
+-	println(NoRef{})
++	println(NoRef{ x: Needs{ref: unsafe { nil }} })
+** Give the field `item`
+main.v
++import shop.items
+-	println(shop.Order{})
++	println(shop.Order{ item: items.Item{} })
 
 === option in an expression
 -- main.v --

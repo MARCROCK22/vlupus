@@ -247,6 +247,19 @@ func TestManyValues(t *testing.T) {
 	}
 }
 
+// TestParameterFirst offers a parameter before its fields when its name is typed, and before it one
+// that has the type that is expected when it is the name of the field.
+func TestParameterFirst(t *testing.T) {
+	const head = "module main\n\nstruct Config {\n\tredirect bool\n}\n\nfn get(redirect bool) {}\n\nfn f(config Config) {\n\tget("
+	for typed, want := range map[string]string{"c": "config", "con": "config", "red": "config.redirect"} {
+		dir := vtest.Write(t, "-- main.v --\n"+head+typed+")\n}\n")
+		list := ide.Complete(cache.New(vtest.Config()), filepath.Join(dir, "main.v"), len(head)+len(typed))
+		if got := list.Items[0].Label; got != want {
+			t.Errorf("%s offers %s first, want %s", typed, got, want)
+		}
+	}
+}
+
 // TestExpectedText writes a function that is expected with names for what it takes.
 func TestExpectedText(t *testing.T) {
 	for typ, want := range map[string]string{
@@ -276,6 +289,8 @@ func TestOnlyFields(t *testing.T) {
 		{"f(1, ¦)", "one, two, n", ""},
 		{"g(one: 1, ¦)", "two, n", "one"},
 		{"f(1,\n\t\tone: 1\n\t\t¦\n\t)", "two", "n one println"},
+		{"f(¦)", "n", "one two"}, // the number has to come before the options
+		{"f(tw¦)", "", "two"},
 	} {
 		c.code += "\n}"
 		c.check(t, "main.v", head)
