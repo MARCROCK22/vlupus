@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -78,6 +79,36 @@ func open(root, shard string, exts ...string) (*corpus, error) {
 		}
 	}
 	return c, err
+}
+
+// level changes the files of this part for others, for all the parts to have as much to do.
+// Those of a big folder are not all in the same one.
+func (c *corpus) level() {
+	sizes := map[string]int{} // of the files and of the folders
+	total := 0
+	for _, f := range c.all {
+		if info, err := os.Stat(f); err == nil {
+			sizes[f] = int(info.Size())
+		}
+		if project.IsTest(f) {
+			sizes[f] += 16 << 10 // it has to run too
+		}
+		sizes[filepath.Dir(f)] += sizes[f]
+		total += sizes[f]
+	}
+	units := map[string][]string{}
+	for _, f := range c.all {
+		unit := filepath.Dir(f)
+		if sizes[unit] > total/int(4*c.parts) {
+			unit = f
+		}
+		units[unit] = append(units[unit], f)
+	}
+	c.files = nil
+	for _, unit := range share(c, slices.Sorted(maps.Keys(units)), func(unit string) int { return sizes[unit] }) {
+		c.files = append(c.files, units[unit]...)
+	}
+	slices.Sort(c.files)
 }
 
 func (c *corpus) hash(path string) uint32 {

@@ -62,4 +62,5 @@
 ^nothing: .*\tvlib/builtin/js/(array|promise)\.js\.v:.*\tpush: 	of what JS.Array.prototype.constructor() gives, whose type vlupus does not know
 ^nothing: .*\tvlib/builtin/js/array_test\.js\.v:.*\tlen: 	of what filter gives, which the builtin for JavaScript does not declare
 \tvlib/builtin/js/(array|string)_test\.js\.v:.*\tsort: vlib/builtin/js/string\.js\.v:\d+, V says vlib/builtin/js/array\.js\.v:	a list of texts has a method sort of its own
+^V leads to another name: .*\tvlib/v/tests/builtin_arrays/array_nested_method_it_global_test\.v:14:45\tit: 	the `it` of a function literal is the global, as that test proves when it runs, though V leads to that of the call around
 ^another, and V is silent: .*\tvlib/v/tests/generics/(generic_function_callable_shadow_test\.v:.*\tdescribe|generic_mut_pointer_param_test\.v:.*\tdecode_value): 	a generic method calls another of its receiver without naming it, which the tests prove, and V says nothing in generic code

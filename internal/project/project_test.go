@@ -94,19 +94,20 @@ func TestBackend(t *testing.T) {
 // TestWith checks which flag a test asks for.
 func TestWith(t *testing.T) {
 	for text, want := range map[string]string{
-		"module main\n":                                        "",
-		"// vtest vflags: -d big\nmodule main\n":               "big",
-		"// vtest vflags: -w -d big -prod":                     "big",
-		"// vtest build: linux\r\n// vtest vflags: -d big\r\n": "big",
-		"// vtest vflags: -d big\n// vtest vflags: -w\n":       "",
-		"// vtest vflags: -d\nmodule main\n":                   "",
-		"module main\n// vtest vflags: -d big\n":               "",
-		"// vtest vflags: -no-parallel -autofree\n":            "autofree",
-		"// vtest ownership\n// vtest vflags: -ownership\n":    "ownership",
-		"// vtest vflags: -d big -prealloc -gc none\n":         "big",
-		"// vtest vflags: -gc vgc\n":                           "vgc",
-		"// vtest vflags: -gc boehm\n":                         "",
-		"// vtest vflags: -gc\n":                               "",
+		"module main\n":                                                       "",
+		"// vtest vflags: -d big\nmodule main\n":                              "big",
+		"// vtest vflags: -w -d big -prod":                                    "big",
+		"// vtest build: linux\r\n// vtest vflags: -d big\r\n":                "big",
+		"// vtest vflags: -d big\n// vtest vflags: -w\n":                      "",
+		"// vtest vflags: -d\nmodule main\n":                                  "",
+		"module main\n// vtest vflags: -define big=1\n":                       "big",
+		"// vtest vflags: -d big\nfn f() {} // vtest vflags: -d not_a_line\n": "big",
+		"// vtest vflags: -no-parallel -autofree\n":                           "autofree",
+		"// vtest ownership\n// vtest vflags: -ownership\n":                   "ownership",
+		"// vtest vflags: -d big -prealloc -gc none\n":                        "big",
+		"// vtest vflags: -gc vgc\n":                                          "vgc",
+		"// vtest vflags: -gc boehm\n":                                        "",
+		"// vtest vflags: -gc\n":                                              "",
 	} {
 		if got := (project.Target{OS: "linux"}).With(text); got != (project.Target{OS: "linux", Define: want}) {
 			t.Errorf("%q: got %v, want %q", text, got, want)

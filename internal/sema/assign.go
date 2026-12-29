@@ -149,7 +149,48 @@ func (c *checker) isReference(x syntax.Expr) bool {
 
 // assignable reports whether V accepts a value of type from where to is expected.
 // It answers yes when it cannot tell.
-func (c *checker) assignable(to, from Type) bool { return c.assignableDepth(to, from, 0) }
+func (c *checker) assignable(to, from Type) bool {
+	if n, ok := to.(*Named); ok && n.Name == inlineStruct {
+		c.tie(n, from, nil)
+	}
+	return c.assignableDepth(to, from, 0)
+}
+
+// tie records the fields that a struct takes from another, which are those with the same
+// name, but for the ones given apart.
+func (c *checker) tie(to *Named, from Type, given map[string]bool) {
+	n, ok := c.base(from).(*Named)
+	if !ok || c.info == nil {
+		return
+	}
+	a, b := c.w.decl(c.pkg, to), c.w.decl(c.pkg, n)
+	if a == nil || b == nil || a.Kind != StructObj || b.Kind != StructObj || a.Same(b) {
+		return
+	}
+	for _, f := range c.w.info(a).fields {
+		for _, g := range c.w.info(b).fields {
+			if f.Name == g.Name && !given[f.Name] {
+				c.info.ties = append(c.info.ties, [2]*Object{f, g})
+			}
+		}
+	}
+}
+
+// tieVariants records the fields that let m be read through a sum type: all its variants have
+// one with that name.
+func (c *checker) tieVariants(m *Member) {
+	if m.sum == nil || c.info == nil {
+		return
+	}
+	for _, v := range c.w.info(m.sum).variants {
+		if x, f := c.find(v, m.Name, false); f == present && x.Obj != nil {
+			if !x.Obj.Same(m.Obj) {
+				c.info.ties = append(c.info.ties, [2]*Object{m.Obj, x.Obj})
+			}
+			c.tieVariants(&x)
+		}
+	}
+}
 
 // assignableArg is assignable for arguments, which V also passes by reference.
 func (c *checker) assignableArg(to, from Type) bool {
@@ -443,7 +484,33 @@ func (c *checker) implements(n *Named, o *Object, t Type) bool {
 		defer func() { c.comparing = nil }()
 	}
 	c.comparing = append(c.comparing, comparison{o, t})
-	return c.missingMember(n, o, t, map[*Object]bool{}) == ""
+	if c.info == nil {
+		return c.missingMember(n, o, t, map[*Object]bool{}) == ""
+	}
+	before := len(c.info.ties)
+	ok := c.missingMember(n, o, t, map[*Object]bool{}) == ""
+	if !ok {
+		c.info.ties = c.info.ties[:before]
+	}
+	return ok
+}
+
+// stands records that a member of a type t of another module, or of the language, is the one
+// that an interface asks for, since the value is used as one here.
+func (c *checker) stands(want *Object, t Type, got *Object) {
+	if c.info == nil {
+		return
+	}
+	if got == nil { // nobody declares the length of a map
+		of := "chan"
+		if _, ok := c.under(t).(*Map); ok {
+			of = "map"
+		}
+		got = &Object{Kind: want.Kind, Name: want.Name, Pkg: c.w.Builtin, Owner: &Object{Name: of}, Magic: true}
+	} else if got.Pkg == c.pkg || got.Unit == nil {
+		return
+	}
+	c.info.ties = append(c.info.ties, [2]*Object{want, got})
 }
 
 // comparison is the question whether a type implements an interface.
@@ -482,10 +549,16 @@ func (c *checker) missingMember(n *Named, o *Object, t Type, done map[*Object]bo
 				}
 			}
 		}
+		c.stands(m, t, got.Obj)
 	}
 	for _, f := range in.fields {
-		if got, found := c.find(t, f.Name, false); found == absent || found == present && got.Method {
+		got, found := c.find(t, f.Name, false)
+		if found == absent || found == present && got.Method {
 			return f.Name
+		}
+		if found == present {
+			c.tieVariants(&got)
+			c.stands(f, t, got.Obj)
 		}
 	}
 	for _, em := range in.embeds {

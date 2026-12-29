@@ -156,7 +156,19 @@ func (g graph) back() graph {
 
 func everywhere(s *cache.Snapshot, o *sema.Object) bool {
 	builtin := filepath.Join(s.Config.VRoot, "vlib", "builtin")
-	return o.Pkg == nil || (o.Pkg.Dir == builtin || o.Pkg.Dir == filepath.Join(builtin, "js")) && !cache.IsSource(o.Pkg.Key)
+	return o.Pkg == nil || (o.Pkg.Dir == builtin || o.Pkg.Dir == filepath.Join(builtin, "js")) && !project.IsTest(filepath.Base(o.Pkg.Key))
+}
+
+// plainHome returns the folder of the module that has o, "" if nothing can import it.
+func plainHome(s *cache.Snapshot, o *sema.Object) string {
+	if !cache.IsSource(o.Pkg.Key) {
+		return o.Pkg.Dir
+	}
+	if o.Unit.Module == "main" && (o.Unit.Program || filepath.Ext(o.Pkg.Key) != ".v") || project.IsTest(filepath.Base(o.Pkg.Key)) {
+		return ""
+	}
+	home, _ := s.Spread(filepath.Dir(o.Pkg.Key))
+	return home
 }
 
 func plainCandidates(s *cache.Snapshot, roots []string, path string, o *sema.Object, words ...string) []string {
@@ -172,7 +184,8 @@ func plainCandidates(s *cache.Snapshot, roots []string, path string, o *sema.Obj
 		}
 	}
 	for _, f := range s.Sources(roots) {
-		if o.Pub || o.Lang != "" || everywhere(s, o) || o.Kind == sema.FieldObj || o.Kind == sema.EnumValueObj || o.Kind == sema.VariantObj || o.Owner != nil || project.IsTest(filepath.Base(f)) {
+		private := !o.Pub && o.Lang == "" && !everywhere(s, o) && (o.Kind == sema.FnObj || o.Kind == sema.ConstObj || o.Kind == sema.GlobalObj)
+		if !private || project.IsTest(filepath.Base(f)) {
 			files = append(files, f)
 		}
 	}
@@ -182,10 +195,11 @@ func plainCandidates(s *cache.Snapshot, roots []string, path string, o *sema.Obj
 	if everywhere(s, o) {
 		return files
 	}
-	if cache.IsSource(o.Pkg.Key) {
-		return slices.DeleteFunc(files, func(f string) bool { return f != o.Pkg.Key && !slices.Contains(plainEdges(s, f), o.Pkg.Key) })
+	home := plainHome(s, o)
+	if home == "" {
+		return slices.DeleteFunc(files, func(f string) bool { return f != o.Pkg.Key })
 	}
-	users := plainGraph(s, files).back().from(o.Pkg.Dir)
+	users := plainGraph(s, files).back().from(home)
 	return slices.DeleteFunc(files, func(f string) bool { return !users[f] })
 }
 
@@ -197,13 +211,14 @@ func plainRelated(s *cache.Snapshot, roots []string, o *sema.Object) []string {
 	builtin := filepath.Join(s.Config.VRoot, "vlib", "builtin") // every program has it
 	g := plainGraph(s, slices.Concat(files, []string{builtin}))
 	users := []string{builtin}
-	if cache.IsSource(o.Pkg.Key) {
+	home := plainHome(s, o)
+	if home == "" {
 		users = append(users, o.Pkg.Key)
 		g = plainGraph(s, users)
-	} else if g.from(builtin)[o.Pkg.Dir] {
+	} else if g.from(builtin)[home] {
 		return files
 	} else {
-		for n := range g.back().from(o.Pkg.Dir) {
+		for n := range g.back().from(home) {
 			users = append(users, n)
 		}
 	}
@@ -310,10 +325,14 @@ fn (a Foo) + (b Foo) Foo { // only plus
 
 // ünï.word1 2word @type
 fn main() {}
+
+fn all(list ...int) {}
 -- lib/lib.v --
 module lib
 
-pub fn one_two() {}
+pub fn one_two(o Opts) Opts {
+	return Opts{ ...o }
+}
 -- node_modules/a.v --
 module a
 
@@ -325,7 +344,7 @@ fn word1() {}
 	for range 2 {
 		for _, tt := range []struct{ name, want string }{
 			{"word1", "main.v"}, {"word", ""}, {"2word", "main.v"}, {"type", "main.v"}, {"plus", "main.v"}, {"+", "main.v"}, {"one_two", "lib/lib.v"}, {"one", ""},
-			{"pub", "lib/lib.v"}, {"module", "lib/lib.v main.v"}, {"ünï", "main.v"}, {"", ""},
+			{"pub", "lib/lib.v"}, {"module", "lib/lib.v main.v"}, {cache.Spread, "lib/lib.v"}, {"ünï", "main.v"}, {"", ""},
 		} {
 			var want []string
 			for name := range strings.FieldsSeq(tt.want) {

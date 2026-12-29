@@ -136,7 +136,14 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 
 // convert reports a struct that is converted to something that it cannot be.
 func (c *checker) convert(x syntax.Expr, to, from Type) {
-	if len(c.tparams) > 0 || !c.isStruct(from) {
+	if len(c.tparams) > 0 {
+		return
+	}
+	fits := true
+	if n, o := c.iface(to); o != nil {
+		fits = c.assignable(n, from) // which also tells what goes together
+	}
+	if !c.isStruct(from) {
 		return
 	}
 	for p, ok := x.(*syntax.Paren); ok; p, ok = x.(*syntax.Paren) {
@@ -159,7 +166,7 @@ func (c *checker) convert(x syntax.Expr, to, from Type) {
 			return // V converts what it holds
 		}
 		c.checkVariant(x, u, from)
-		if o := c.w.decl(c.pkg, u); !cast && o != nil && o.Kind == InterfaceObj && !c.assignable(u, from) {
+		if o := c.w.decl(c.pkg, u); !cast && !fits {
 			c.errorf(x, "cast", "`"+c.fmt(from)+"` does not implement `"+c.fmt(to)+"`")
 		} else if !cast && variable && o != nil && o.Kind == InterfaceObj && !slices.Contains(c.locked, path(x)) &&
 			slices.ContainsFunc(c.w.Demands(c.pkg, o), func(m Member) bool { return !m.Method && m.Mut }) {
@@ -168,19 +175,30 @@ func (c *checker) convert(x syntax.Expr, to, from Type) {
 	}
 }
 
-// wraps reports whether t is a struct with a field of type of and nothing else.
+// wraps reports whether t is a struct with a field `value` of type of and nothing else.
 func (c *checker) wraps(t, of Type) bool {
 	n := c.under(t).(*Named)
 	o := c.w.decl(c.pkg, n)
 	in := c.w.info(o)
-	return len(in.fields) == 1 && len(in.embeds) == 0 && identical(c.under(subst(in.fields[0].Type, typeArgs(o.TypeParams(), n.Args))), of)
+	return len(in.fields) == 1 && in.fields[0].Name == "value" && len(in.embeds) == 0 && identical(c.under(subst(in.fields[0].Type, typeArgs(o.TypeParams(), n.Args))), of)
 }
 
-// givesPage reports whether a method that returns t handles requests of veb, which
+// GivesPage reports whether a method that returns t handles requests of veb, which
 // passes them the context `ctx` even if they do not declare it.
-func givesPage(t Type) bool {
+func GivesPage(t Type) bool {
 	n, ok := t.(*Named)
 	return ok && n.Name == "Result" && n.Mod == "veb"
+}
+
+// GivesContext reports whether o, the struct Context of a module, is what V looks for to
+// give `ctx` to the methods that handle requests and do not declare it.
+func (w *World) GivesContext(o *Object) bool {
+	for _, m := range o.Pkg.methods {
+		if sig := w.Signature(m); sig != nil && GivesPage(sig.Ret) && !slices.ContainsFunc(sig.Params, func(p Param) bool { return p.Name == "ctx" }) {
+			return true
+		}
+	}
+	return false
 }
 
 // isContext reports whether p is the context of a request. A function that returns page and has
@@ -266,7 +284,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 	} else if c.info != nil {
 		c.info.calls = append(c.info.calls, CallInfo{x, nil, name, f})
 	}
-	if obj != nil && obj.Kind == MethodObj && givesPage(f.Ret) && len(x.Args) > 0 && x.Args[0].Mut && (len(f.Params) == 0 || !f.Params[0].Mut) {
+	if obj != nil && obj.Kind == MethodObj && GivesPage(f.Ret) && len(x.Args) > 0 && x.Args[0].Mut && (len(f.Params) == 0 || !f.Params[0].Mut) {
 		// Handlers can be called with the context that they do not declare.
 		f = &Fn{Params: append([]Param{{Name: "ctx", Mut: true}}, f.Params...), Variadic: f.Variadic, Ret: f.Ret}
 	}
