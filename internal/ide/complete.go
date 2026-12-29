@@ -258,7 +258,12 @@ func gather(v *view, off int) *completer {
 			c.inSQL(s, from-1)
 			break
 		}
-		path := c.in.Unit.File.PathTo(from - 1)
+		var path []syntax.Node // to the dot
+		if s := c.selected(); s != nil && s.Sel.Pos() == from {
+			path = c.path[:len(c.path)-1]
+		} else {
+			path = c.in.Unit.File.PathTo(from - 1)
+		}
 		c.member(from, path)
 		c.memberFits()
 		c.postfix(from, path)
@@ -278,11 +283,9 @@ func gather(v *view, off int) *completer {
 	case before == '#':
 		return nil
 	default:
-		if n := len(c.path); n > 1 {
-			if s, ok := c.path[n-2].(*syntax.Selector); ok && c.path[n-1] == syntax.Node(s.Sel) { // the dot is in another line
-				c.membersOf(s.X)
-				break
-			}
+		if s := c.selected(); s != nil { // the dot is in another line
+			c.membersOf(s.X)
+			break
 		}
 		if !c.attribute(from) && !c.naming(from) && !c.offsetField(from) && !c.literalField(from) {
 			c.general()
@@ -660,6 +663,16 @@ func (c *completer) uncalled(s *shelf, rank int, keep func(*sema.Object) bool) {
 			c.add(&Item{Label: it.Label, Kind: it.Kind, Detail: it.Detail, Insert: o.Spelled(), obj: o}, rank)
 		}
 	}
+}
+
+// selected returns the selector whose name is at the place, nil if there is none.
+func (c *completer) selected() *syntax.Selector {
+	if n := len(c.path); n > 1 {
+		if s, ok := c.path[n-2].(*syntax.Selector); ok && c.path[n-1] == syntax.Node(s.Sel) {
+			return s
+		}
+	}
+	return nil
 }
 
 // member completes what follows a dot at start-1, to which path leads.
