@@ -194,8 +194,8 @@ func family(ctx context.Context, s *cache.Snapshot, roots []string, objs []*sema
 			add(twin)
 		}
 		if x.Kind == sema.TypeParamObj {
-			if _, p, _ := s.PackageOf(x.Unit.Path); p != nil {
-				for _, o := range p.SameParams(x) {
+			if w, p, _ := s.PackageOf(x.Unit.Path); p != nil {
+				for _, o := range w.SameParams(p, x) {
 					add(o)
 				}
 			}

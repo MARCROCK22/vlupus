@@ -43,9 +43,10 @@ type mention struct {
 	Location
 }
 
-// foreign finds name in the parts of a declaration that are not V, and in the
-// templates it uses.
-func foreign(s *cache.Snapshot, in *sema.Info, f *cache.File, d syntax.Stmt, name string) (out []mention) {
+// foreign finds the name of o in the parts of a declaration that are not V, in the
+// templates it uses, and in the texts for x.$name() if o is a member.
+func foreign(s *cache.Snapshot, in *sema.Info, f *cache.File, d syntax.Stmt, o *sema.Object) (out []mention) {
+	name := o.Name
 	add := func(from syntax.Span, list []Location) {
 		for _, l := range list {
 			out = append(out, mention{from, l})
@@ -57,6 +58,15 @@ func foreign(s *cache.Snapshot, in *sema.Info, f *cache.File, d syntax.Stmt, nam
 			add(n.Span, words(f, n.Body, name))
 		case *syntax.Asm:
 			add(n.Span, words(f, n.Span, name))
+		case *syntax.ComptimeSelector:
+			if isMember(o) && textOf(in, d, f.Text(), n.Name, 0) == name {
+				syntax.Walk(d, func(x syntax.Node) bool {
+					if lit, ok := x.(*syntax.StringLit); ok && textOf(in, d, f.Text(), lit, 0) == name {
+						add(n.Span, words(f, lit.Span, name))
+					}
+					return true
+				})
+			}
 		}
 		return true
 	})
@@ -72,7 +82,7 @@ func templates(s *cache.Snapshot, in *sema.Info, f *cache.File, d syntax.Stmt, e
 	template := func(from syntax.Span, args []syntax.Expr) {
 		file := ""
 		if len(args) > 0 {
-			if file = pathOf(in, d, f.Text(), args[0], 0); file == "" {
+			if file = textOf(in, d, f.Text(), args[0], 0); file == "" {
 				return
 			}
 		} else if fn, ok := d.(*syntax.FnDecl); ok { // the one named after the function
@@ -108,14 +118,14 @@ func templates(s *cache.Snapshot, in *sema.Info, f *cache.File, d syntax.Stmt, e
 	})
 }
 
-// pathOf returns the path that V works out when it compiles for x, "" if it does not know it:
-// a text, or what constants, variables and os.join_path make of some. x is in the declaration
-// d of the file of in, or in a constant of its module if d is nil.
-func pathOf(in *sema.Info, d syntax.Stmt, src string, x syntax.Expr, depth int) string {
+// textOf returns the text that V works out for x when it compiles, "" if it does not know it:
+// what x says, or what constants, variables and os.join_path make of others. x is in the
+// declaration d of the file of in, or in a constant of its module if d is nil.
+func textOf(in *sema.Info, d syntax.Stmt, src string, x syntax.Expr, depth int) string {
 	if depth > 9 {
 		return ""
 	}
-	again := func(x syntax.Expr) string { return pathOf(in, d, src, x, depth+1) }
+	again := func(x syntax.Expr) string { return textOf(in, d, src, x, depth+1) }
 	of := func(at int) *sema.Object {
 		if u := in.UseAt(at); d != nil && u != nil {
 			return u.Obj
@@ -154,11 +164,14 @@ func pathOf(in *sema.Info, d syntax.Stmt, src string, x syntax.Expr, depth int) 
 			o = in.Pkg.Lookup(sema.Plain(x.Name))
 		}
 	}
-	if o == nil {
+	if o == nil || o.Magic {
 		return ""
 	}
 	if c, ok := o.Node.(*syntax.ConstSpec); ok {
-		return pathOf(in, nil, o.Unit.File.Src, c.Value, depth+1)
+		return textOf(in, nil, o.Unit.File.Src, c.Value, depth+1)
+	}
+	if o.Kind != sema.VarObj {
+		return ""
 	}
 	value := ""
 	syntax.Walk(d, func(n syntax.Node) bool {

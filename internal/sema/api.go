@@ -285,7 +285,7 @@ func (w *World) Twins(o *Object) []*Object {
 	if o.Pkg == nil || o.Unit == nil || o.Lang != "" {
 		return nil
 	}
-	all := w.Hidden(o.Pkg.Dir)
+	all := w.Hidden(o.Pkg.Key)
 	if all == nil {
 		return nil
 	}
@@ -337,10 +337,11 @@ func (w *World) Twins(o *Object) []*Object {
 	return out
 }
 
-// SameParams returns the type parameters that go with o: that of a type and those of its
-// methods. V does not always find a method that has another name for it, as when it is an
-// operator, the value of a variable or what an interface asks for.
-func (p *Package) SameParams(o *Object) (out []*Object) {
+// SameParams returns the type parameters that go with o, seen from p: that of a type and those
+// of its methods, also the ones for other platforms. V does not always find a method that has
+// another name for it, as when it is an operator, the value of a variable or what an interface
+// asks for.
+func (w *World) SameParams(p *Package, o *Object) (out []*Object) {
 	name, at := "", -1
 	index := func(ids []*syntax.Ident) int {
 		return slices.IndexFunc(ids, func(id *syntax.Ident) bool { return id != nil && id.Span == o.Span })
@@ -356,8 +357,7 @@ func (p *Package) SameParams(o *Object) (out []*Object) {
 			}
 		}
 	}
-	of := p.Lookup(name)
-	if of == nil || !of.Kind.IsType() {
+	if at < 0 {
 		return nil
 	}
 	add := func(u *Unit, ids []*syntax.Ident) {
@@ -365,11 +365,17 @@ func (p *Package) SameParams(o *Object) (out []*Object) {
 			out = append(out, &Object{Kind: TypeParamObj, Name: o.Name, Unit: u, Span: ids[at].Span, Node: ids[at]})
 		}
 	}
-	_, ids := heading(of.Node)
-	add(of.Unit, ids)
-	for ; p != nil; p = p.Base {
-		for _, m := range p.byRecv[name] {
-			add(m.Unit, receiverIdents(m.Node.(*syntax.FnDecl)))
+	for _, all := range w.hidden(p) {
+		for _, t := range append([]*Object{all.names[name]}, all.again...) {
+			if t != nil && t.Name == name && t.Kind.IsType() {
+				_, ids := heading(t.Node)
+				add(t.Unit, ids)
+			}
+		}
+		for _, m := range slices.Concat(all.byRecv[name], all.others) {
+			if receiverOf(m) == name {
+				add(m.Unit, receiverIdents(m.Node.(*syntax.FnDecl)))
+			}
 		}
 	}
 	return out

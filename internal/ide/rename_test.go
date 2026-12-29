@@ -810,6 +810,26 @@ interface Iter[T|] { next() ?T }
 fn (mut i Iter[T]) count[T]() int { return if i.next() == none { 0 } else { 1 } }
 fn (i Iter[U]) first() U { return i.next() or { panic(err) } }
 `, "V", "main.v:1: interface Iter[V] { next() ?V }\nmain.v:2: fn (mut i Iter[V]) count[V]() int { return if i.next() == none { 0 } else { 1 } }"},
+		{"type parameter of a type with methods for two platforms", `
+-- box/box.v --
+module box
+pub struct Box[T|] { value T }
+-- box/box_windows.c.v --
+module box
+pub fn (b Box[T]) get() T { return b.value }
+-- box/box_default.c.v --
+module box
+pub fn (b Box[T]) get() ?T { return b.value }
+`, "V", "box.v:2: pub struct Box[V] { value V }\nbox_default.c.v:2: pub fn (b Box[V]) get() ?V { return b.value }\nbox_windows.c.v:2: pub fn (b Box[V]) get() V { return b.value }"},
+		{"type that a test declares in two branches", `
+-- main_test.v --
+$if fast ? {
+	enum Mode { slow quick }
+} $else {
+	enum Mode| { slow good }
+}
+fn test_mode() { assert Mode.slow == .slow }
+`, "Speed", "main_test.v:2: \tenum Speed { slow quick }\nmain_test.v:4: \tenum Speed { slow good }\nmain_test.v:6: fn test_mode() { assert Speed.slow == .slow }"},
 		{"type parameter with the name of C", `
 -- main.v --
 struct Box[T] { value T }
@@ -925,6 +945,16 @@ fn main() {
 	$if !quiet { println('hi') }
 }
 `, "silent", "main.v:1: const silent = true\nmain.v:3: \t$if !silent { println('hi') }"},
+		{"method called by a text", `
+-- main.v --
+struct Page {}
+fn (p Page) show|() string { return 'show' }
+fn main() {
+	name := 'show'
+	println(Page{}.$name())
+}
+fn other() { println('show') }
+`, "draw", "main.v:2: fn (p Page) draw() string { return 'show' }\n? main.v:4"},
 		{"method with the name of a type", `
 -- main.v --
 struct Any { value int }
