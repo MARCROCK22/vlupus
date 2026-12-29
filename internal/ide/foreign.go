@@ -41,6 +41,7 @@ func inC(s *cache.Snapshot, o *sema.Object) (names []string) {
 type mention struct {
 	from syntax.Span // the V code that leads to it
 	Location
+	column bool // it is the field of another struct with the same table
 }
 
 // foreign finds the name of o in the parts of a declaration that are not V, in the
@@ -49,7 +50,7 @@ func foreign(s *cache.Snapshot, in *sema.Info, f *cache.File, d syntax.Stmt, o *
 	name := o.Name
 	add := func(from syntax.Span, list []Location) {
 		for _, l := range list {
-			out = append(out, mention{from, l})
+			out = append(out, mention{from, l, false})
 		}
 	}
 	syntax.Walk(d, func(n syntax.Node) bool {
@@ -63,11 +64,20 @@ func foreign(s *cache.Snapshot, in *sema.Info, f *cache.File, d syntax.Stmt, o *
 				add(n.Span, words(f, n.Span, name))
 			}
 		case *syntax.StructDecl:
+			own := o.Kind == sema.FieldObj && o.Owner != nil && o.Owner.Node == n
+			for _, a := range n.Attrs {
+				if own && indexAttr.MatchString(a.Text(f.Text())) {
+					add(a.Span, words(f, a.Span, name))
+				}
+			}
 			for _, x := range n.Fields {
 				for _, a := range x.Attrs {
 					if relates(x, a, f.Text(), o) {
 						add(a.Span, words(f, a.Span, name))
 					}
+				}
+				if !own && x.Name != nil && sema.Plain(x.Name.Name) == name && shareTable(n, f.Text(), o) {
+					out = append(out, mention{n.Span, Location{f, x.Name.Span}, true})
 				}
 			}
 		case *syntax.ComptimeSelector:
@@ -86,6 +96,34 @@ func foreign(s *cache.Snapshot, in *sema.Info, f *cache.File, d syntax.Stmt, o *
 		add(from, inTemplate(s, path, name, map[string]bool{}))
 	})
 	return out
+}
+
+var (
+	tableAttr = regexp.MustCompile(`(?:^|[\[;])\s*table:\s*['"]([^'"]+)`)
+	indexAttr = regexp.MustCompile(`(?:^|[\[;])\s*index:`) // of several columns
+)
+
+// shareTable reports whether the ORM has a struct and the one with the field o in the same
+// table, since one of them says so. The columns have the names of the fields.
+func shareTable(d *syntax.StructDecl, src string, o *sema.Object) bool {
+	if o.Kind != sema.FieldObj || o.Owner == nil || d.Name == nil {
+		return false
+	}
+	of, ok := o.Owner.Node.(*syntax.StructDecl)
+	if !ok || of.Name == nil {
+		return false
+	}
+	table := func(d *syntax.StructDecl, src string) (string, bool) {
+		for _, a := range d.Attrs {
+			if m := tableAttr.FindStringSubmatch(a.Text(src)); m != nil {
+				return m[1], true
+			}
+		}
+		return strings.ToLower(d.Name.Name), false
+	}
+	a, named := table(d, src)
+	b, too := table(of, o.Unit.File.Src)
+	return a == b && (named || too)
 }
 
 // relates reports whether an attribute of the field x, `fkey: 'team_id'` or
@@ -296,13 +334,21 @@ func words(f *cache.File, sp syntax.Span, name string) []Location {
 	return out
 }
 
-// inQuery finds a name in the code of a query, but not in what its texts say.
+// statements are the words that a query begins with.
+var statements = []string{"select", "create", "drop", "insert", "upsert", "delete", "update"}
+
+// inQuery finds a name in the code of a query, but not in what its texts say nor where it is
+// a statement, as in `create table User`.
 func inQuery(f *cache.File, body syntax.Span, name string) []Location {
 	tokens, _, _ := syntax.Tokens(f.Text(), body.Pos(), body.End())
 	return slices.DeleteFunc(words(f, body, name), func(l Location) bool {
-		i := slices.IndexFunc(tokens, func(t syntax.Token) bool { return t.Kind == syntax.String && t.Pos <= l.Span.P && l.Span.E <= t.End })
+		i := slices.IndexFunc(tokens, func(t syntax.Token) bool { return t.Pos <= l.Span.P && l.Span.E <= t.End })
 		if i < 0 {
 			return false
+		}
+		if tokens[i].Kind != syntax.String {
+			begins := i == 0 || tokens[i].NL || tokens[i-1].Kind == syntax.LBrace
+			return begins && slices.Contains(statements, name) && i+1 < len(tokens) && isWord(f.Text()[tokens[i+1].Pos])
 		}
 		said := true
 		at := tokens[i].Pos

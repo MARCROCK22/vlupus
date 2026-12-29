@@ -110,7 +110,7 @@ func uses(ctx context.Context, s *cache.Snapshot, files []string, objs []*sema.O
 				continue
 			}
 			for _, m := range foreign(s, in, f, d, o) {
-				if m.File == f && in.UseAt(m.Span.Pos()) != nil {
+				if m.File == f && !m.column && in.UseAt(m.Span.Pos()) != nil {
 					continue // it is V after all
 				}
 				if !isLocal(o) || o.Kind == sema.ModuleObj || o.Kind == sema.LabelObj || slices.ContainsFunc(reach(in, o), func(sp syntax.Span) bool { return sp.Contains(m.from.Pos()) }) {

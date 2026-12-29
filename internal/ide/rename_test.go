@@ -397,6 +397,24 @@ fn find(db int) {
 }
 fn other() { min := 1 println(min) }
 `, "least", "main.v:3: \tleast := 3\n? main.v:4"},
+		{"column called as a statement of sql", `
+-- main.v --
+struct Event { create| int }
+fn find(db int) {
+	sql db { create table Event }!
+	rows := sql db { select from Event where create > 3 }!
+	println(rows)
+}
+`, "made", "main.v:1: struct Event { made int }\n? main.v:4"},
+		{"field of two structs with the same table", `
+-- main.v --
+@[table: 'users'; index: 'id, age']
+struct User { age| int }
+@[table: 'users']
+struct Part { age int }
+struct Users { age int }
+struct Other { age int }
+`, "years", "main.v:2: struct User { years int }\n? main.v:1\n? main.v:4\n? main.v:5"},
 		{"text in sql", `
 -- main.v --
 struct Person { name string }
