@@ -83,7 +83,7 @@ func (t *newNames) run(trees []*tree) error {
 				case "OK":
 					t.r.ok("tests that pass with the new names", 1)
 				case "SKIP":
-					t.r.skip("tests that V does not run on this machine", 1)
+					t.r.skip("tests that V does not run on this machine", 1, rel)
 				default:
 					failed <- rel
 				}
