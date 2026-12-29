@@ -114,6 +114,9 @@ func plainEdges(s *cache.Snapshot, n string) (out []string) {
 	for _, im := range f.Unit().Imports {
 		imports = append(imports, im.Path)
 	}
+	if strings.Contains(f.Text(), "$embed_file(") {
+		imports = append(imports, "v.embed_file")
+	}
 	if filepath.Ext(n) == ".vsh" {
 		imports = append(imports, "os")
 	} else {
