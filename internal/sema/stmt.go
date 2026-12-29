@@ -936,6 +936,36 @@ func (c *checker) textUses(s syntax.Span) {
 	}
 }
 
+// needsMut reports whether V only casts x by a test with `mut`: `if mut x is T`. It is so for
+// an interface that can change, and for what is inside of one.
+func (c *checker) needsMut(x syntax.Expr) bool {
+	for {
+		switch y := x.(type) {
+		case *syntax.Paren:
+			x = y.X
+		case *syntax.Selector:
+			x = y.X
+		case *syntax.Index:
+			x = y.X
+		case *syntax.Ident:
+			o, _ := c.local(Plain(y.Name))
+			return o != nil && o.Mut && c.isInterface(o.Type)
+		default:
+			return false
+		}
+	}
+}
+
+// isInterface reports whether t is an interface, or can be one as nothing is known of it.
+func (c *checker) isInterface(t Type) bool {
+	n, ok := c.base(t).(*Named)
+	if !ok {
+		return false
+	}
+	o := c.w.decl(c.pkg, n)
+	return o == nil || o.Kind == InterfaceObj
+}
+
 // casting returns the smart casts that hold when cond is true, or when it is
 // false.
 func (c *checker) casting(cond syntax.Expr, truth bool) []cast {
@@ -987,6 +1017,9 @@ func (c *checker) casting(cond syntax.Expr, truth bool) []cast {
 			e.c = nil
 			t := e.typ(x.Y)
 			if t == nil && e.isVariant(x.Y) { // the value is still one of the sum type
+				return nil
+			}
+			if t != nil && !c.isInterface(t) && c.needsMut(x.X) {
 				return nil
 			}
 			if id, ok := x.X.(*syntax.Ident); ok {
