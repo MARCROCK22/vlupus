@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
@@ -247,6 +248,79 @@ fn needs() {
 	}
 	if got := s.Sources([]string{dir}); !slices.Contains(got, at("lib2/lib.v")) || slices.Contains(got, at("lib/lib.v")) {
 		t.Errorf("sources: %q", got)
+	}
+}
+
+// TestAppears gives a folder the name that an import looks for. The editor only sees that the
+// old one is gone.
+func TestAppears(t *testing.T) {
+	dir := vtest.Write(t, `
+-- v.mod --
+Module {}
+-- main.v --
+module main
+
+import other
+
+fn main() {
+	println(other.two())
+}
+-- old/other.v --
+module other
+
+pub fn two() string {
+	return 'x'
+}
+`)
+	at := func(name string) string { return filepath.Join(dir, filepath.FromSlash(name)) }
+	s := cache.New(vtest.Config())
+	s.File(at("old/other.v"))
+	s.List(at("old"))
+	if got := messages(s, at("main.v")); len(got) == 0 {
+		t.Error("a missing module is not reported")
+	}
+	if err := os.Rename(at("old"), at("other")); err != nil {
+		t.Fatal(err)
+	}
+	moved := s.Moved([]string{dir})
+	if !slices.Equal(moved, []string{at("old")}) {
+		t.Errorf("moved: %q", moved)
+	}
+	s = s.WithDiskChanges(moved)
+	if got := messages(s, at("main.v")); len(got) > 0 {
+		t.Errorf("with the folder in its place it reports %q", got)
+	}
+}
+
+// TestComesAndGoes gives a folder another name twice, in a project with so many programs that the
+// states share their packages. The second time the editor only sees that the old one is gone.
+func TestComesAndGoes(t *testing.T) {
+	var src strings.Builder
+	src.WriteString("\n-- v.mod --\nModule {}\n-- here/here.v --\nmodule here\n")
+	const programs = 100
+	for i := range programs {
+		fmt.Fprintf(&src, "-- a%d_test.v --\nfn test_a() {}\n", i)
+	}
+	dir := vtest.Write(t, src.String())
+	at := func(name string) string { return filepath.Join(dir, filepath.FromSlash(name)) }
+	here, there := at("here"), at("there")
+	s := cache.New(vtest.Config())
+	for i, told := range [][]string{{here, there}, {there, here}, {here}} {
+		from, to := here, there
+		if i == 1 {
+			from, to = there, here
+		}
+		for i := range programs {
+			s.Check(at(fmt.Sprintf("a%d_test.v", i)))
+		}
+		s.Check(filepath.Join(from, "here.v"))
+		if err := os.Rename(from, to); err != nil {
+			t.Fatal(err)
+		}
+		s = s.WithDiskChanges(told)
+		if got := s.List(to); !slices.Equal(got, []string{"here.v"}) {
+			t.Errorf("%d: the folder has %q", i, got)
+		}
 	}
 }
 

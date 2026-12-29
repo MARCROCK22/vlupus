@@ -90,7 +90,9 @@ func (p *packages) forgetIf(drop func(folder string) bool) {
 	known := map[string]bool{}
 	for _, list := range []map[pkgKey]*lazy[*sema.Package]{p.base, p.own} {
 		for k := range list {
-			known[k.folder()] = true
+			if dir := k.folder(); !p.gone[dir] || p.own[k] != nil {
+				known[dir] = true
+			}
 		}
 	}
 	for dir := range known {

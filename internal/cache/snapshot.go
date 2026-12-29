@@ -257,6 +257,17 @@ func (s *state) forgetLayout() {
 	s.disk, s.links = newListing(), newLinks()
 }
 
+// forgetMissing drops that some files and directories were not on the disk. They may be there now:
+// of a folder that gets another name, all that is noticed can be that the old one is gone.
+func (s *state) forgetMissing() {
+	s.pkgs.forgetIf(func(folder string) bool {
+		names, known := s.dirs[folder]
+		return known && len(names) == 0
+	})
+	maps.DeleteFunc(s.dirs, func(_ string, names []string) bool { return len(names) == 0 })
+	maps.DeleteFunc(s.files, func(_ string, f *File) bool { return f == nil })
+}
+
 // Spread returns the directory that stands for the module of the files in dir, and
 // all the directories of that module.
 func (s *state) Spread(dir string) (home string, dirs []string) {
@@ -371,6 +382,7 @@ func (s *state) withDiskChanges(paths []string) *state {
 	}
 	disk := n.disk
 	n.forgetLayout()
+	n.forgetMissing()
 	n.disk, n.spellings = disk, &sync.Map{}
 	n.listOpen()
 	if n.touched(touched...); len(n.changed) > tooMany || slices.ContainsFunc(paths, n.tree.outdated) {
