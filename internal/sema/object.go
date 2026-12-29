@@ -75,6 +75,10 @@ func (o *Object) Spelled() string {
 	return o.Name
 }
 
+// Replaces reports whether the package of o has other declarations of the same thing, of
+// which this one counts.
+func (o *Object) Replaces() bool { return o.twin }
+
 // Same reports whether two objects are the same declaration, even when they come
 // from different snapshots.
 func (o *Object) Same(p *Object) bool {

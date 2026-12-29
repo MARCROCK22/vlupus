@@ -128,7 +128,8 @@ func (f *listed) code(from, to int) string {
 	var b strings.Builder
 	for _, c := range f.comments {
 		if c.from >= from && c.to <= to {
-			b.WriteString(f.src[from:c.from] + " ")
+			b.WriteString(f.src[from:c.from])
+			b.WriteByte(' ')
 			from = c.to
 		}
 	}
@@ -153,8 +154,8 @@ func (f *listed) balanced(at int) int {
 
 // begin returns where a field begins with the attributes in the lines before it.
 func (f *listed) begin(at int) int {
-	for i := len(f.brackets) - 1; i >= 0; i-- {
-		if b := f.brackets[i]; b.from < at && f.src[b.from] == '@' && b.to <= at && f.leads(b) && f.blank(b.to, at) {
+	for _, b := range slices.Backward(f.brackets) {
+		if b.from < at && f.src[b.from] == '@' && b.to <= at && f.leads(b) && f.blank(b.to, at) {
 			at = b.from
 		}
 	}

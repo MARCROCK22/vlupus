@@ -263,7 +263,7 @@ fn show[T](m Mode, t thread, x T) string {
 	if m.has(.read) {
 		return Box.of(count()).str()
 	}
-	return T.name + typeof(x).name
+	return T.name + typeof(x).name + typeof(m).str()
 }
 `
 	path := filepath.Join(vtest.Write(t, "-- main.v --\n"+src), "main.v")
@@ -275,7 +275,7 @@ fn show[T](m Mode, t thread, x T) string {
 		}
 	}
 	want := []string{"of method 1", "wait method 100", "list variable 1", "len property 100", "cap property 100", "list variable 0",
-		"list variable 0", "len property 100", "has method 100", "of method 0", "str method 100", "name property 100", "name property 100"}
+		"list variable 0", "len property 100", "has method 100", "of method 0", "str method 100", "name property 100", "name property 100", "str method 100"}
 	if !slices.Equal(got, want) {
 		t.Errorf("got %q\nwant %q", got, want)
 	}
@@ -387,18 +387,44 @@ fn show(any Any) {
 }
 
 // TestHighlights counts the places that are highlighted with the one at the mark: a closure
-// has a copy of err, and a branch for several types uses what each of them has.
+// has a copy of err, a branch for several types uses what each of them has, and a function
+// can be another one for some platform.
 func TestHighlights(t *testing.T) {
 	const types = "struct A {\n\tname string\n}\n\nstruct B {\n\tname string\n}\n\ntype Any = A | B | int\n\n"
 	for _, src := range []string{
 		"fn f() ! {\n}\n\nfn main() {\n\tf() or {\n\t\tshow := fn [err] () string {\n\t\t\treturn ^err.msg()\n\t\t}\n\t\tprintln(err)\n\t}\n}\n",
 		types + "fn f(x Any) {\n\tmatch x {\n\t\tA, B { println(x.^name) }\n\t\telse {}\n\t}\n}\n",
 		types + "fn f(x Any, a A) {\n\tprintln(a.^name)\n\tmatch x {\n\t\tA, B { println(x.name) }\n\t\telse {}\n\t}\n}\n",
+		"$if windows {\n\tfn size() int { return 1 }\n} $else {\n\tfn size() int { return 2 }\n}\n\nfn main() {\n\tprintln(^size())\n}\n",
+		"module lib\n\nfn size() int { return 1 }\n\nfn twice() int { return ^size() + size() }\n-- main.c.v --\nmodule lib\n\nfn size() int { return 2 }\n",
 	} {
 		before, after, _ := strings.Cut(src, "^")
 		path := filepath.Join(vtest.Write(t, "-- main.v --\n"+before+after), "main.v")
 		if n := len(Highlight(cache.New(vtest.Config()), path, len(before))); n != 3 {
 			t.Errorf("%d places, not 3, in\n%s", n, src)
+		}
+	}
+}
+
+// TestReferencesWithoutImport asks for the places of what a file uses from a module that it
+// does not import, or that is only in a file beside it.
+func TestReferencesWithoutImport(t *testing.T) {
+	for _, src := range []string{
+		"-- main.v --\nfn main() {\n\tf := $embed_file('main.v')\n\tprintln(f.^len + f.len)\n}\n",
+		"-- a.v --\nmodule a\n-- c.v --\nmodule c\n\npub fn one() int { return 1 }\n-- main.v --\nimport c\n\nfn main() {\n\tprintln(c.^one() + c.one())\n}\n",
+	} {
+		before, after, _ := strings.Cut(src, "^")
+		path := filepath.Join(vtest.Write(t, before+after), "main.v")
+		s := cache.New(vtest.Config())
+		_, main, _ := strings.Cut(before, "-- main.v --\n")
+		n := 0
+		for _, r := range References(t.Context(), s, []string{filepath.Dir(path)}, path, len(main)) {
+			if r.File.Path == path {
+				n++
+			}
+		}
+		if n != 2 {
+			t.Errorf("%d places, not 2, in\n%s", n, src)
 		}
 	}
 }

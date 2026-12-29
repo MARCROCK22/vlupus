@@ -424,8 +424,9 @@ func (w *World) Twins(o *Object) []*Object {
 	}
 	var out []*Object
 	add := func(x *Object) {
-		if x != nil && x.Kind == o.Kind && x.Name == o.Name && !x.Same(o) && x.Unit.Module == o.Unit.Module &&
-			(x.Unit.Path == o.Unit.Path || !x.Unit.Program && !o.Unit.Program) {
+		if x != nil && x.Kind == o.Kind && x.Lang == "" && x.Name == o.Name && !x.Same(o) && x.Unit.Module == o.Unit.Module &&
+			(x.Unit.Path == o.Unit.Path || !x.Unit.Program && !o.Unit.Program) &&
+			!(o.Kind == EnumValueObj && x.Owner.Same(o.Owner)) { // `none` and `@none` are two values
 			out = append(out, x)
 		}
 	}

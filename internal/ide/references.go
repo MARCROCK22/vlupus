@@ -162,6 +162,19 @@ func References(ctx context.Context, s *cache.Snapshot, roots []string, path str
 	return refs
 }
 
+// again reports whether what a file calls by a name may have other declarations: one in the
+// code for some platforms, or one that a file for C replaces. It costs less than to look
+// for them.
+func again(s *cache.Snapshot, u *sema.Unit, name string) (found bool) {
+	s.Uses(u.Path, name, func(n *cache.Names) {
+		found = found || slices.ContainsFunc(n.Uses, func(x sema.Use) bool { return x.Obj != nil && x.Obj.Name == name && x.Obj.Replaces() })
+	})
+	return found || slices.ContainsFunc(u.File.Decls, func(d syntax.Stmt) bool {
+		_, ok := d.(*syntax.ComptimeIfDecl)
+		return ok && mentions(u.File.Src[d.Pos():d.End()], name)
+	})
+}
+
 // Highlight lists the places in the same file that name what is at off.
 func Highlight(s *cache.Snapshot, path string, off int) []Reference {
 	v, off := look(s, path, off)
@@ -170,7 +183,9 @@ func Highlight(s *cache.Snapshot, path string, off int) []Reference {
 	}
 	objs := v.in.SharedAt(off)
 	if u := v.in.UseAt(off); u != nil && u.Obj != nil {
-		objs = []*sema.Object{u.Obj}
+		if objs = []*sema.Object{u.Obj}; again(s, v.in.Unit, u.Obj.Name) {
+			objs = withTwins(s, u.Obj)
+		}
 	}
 	if len(objs) == 0 {
 		return nil

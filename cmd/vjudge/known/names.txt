@@ -6,6 +6,7 @@
 \t(int|[iu]\d+|f\d+): \S*, V says vlib/(rand/rand|builtin/string)\.v:	a basic type: V takes it for a function with that name
  in Comptime(Type|Call) in .*\t(array|map): :0, V says vlib/builtin/	`$array` and `$map` are kinds of types: V takes them for the structs of builtin
 \trepeat: vlib/builtin/array\.v:\d+, V says vlib/builtin/array\.v:	an array repeated: V calls repeat_to_depth in place of repeat, as the comment of repeat says
+\trepeat: vlib/builtin/js/array\.js\.v:\d+, V says vlib/builtin/js/array\.js\.v:	the same in the builtin for JavaScript
 \trand: vlib/crypto/rand/rand\.v:\d+, V says vlib/rand/rand\.v:	the file imports crypto.rand, and V takes the name for the module rand
 \t(mul|div|mul_add)_64: vlib/math/bits/bits\.amd64\.v:\d+, V says vlib/math/bits/bits\.v:	declared for amd64 and for all: V builds the first one and vls takes the last one
 \tvlib/(datatypes/(set|crdt/\w+)|math/(vec/vec\d|fractions/fraction|saturating|wrapping)|v/tests/(generics|structs|operators|options)/\w*(operator|generic_map_value|generic_selector_indexexpr)\w*)\.v:.*\tT: 	the T of an operator is that of its receiver, as in any other method, and V leads to the one of the operand
@@ -40,9 +41,9 @@
 \tvlib/db/driver\.v:.*\t(Conn|DB): 	a type of the module that the $if imports, and V leads to one of this module
 \tvlib/builtin/cfns\.c\.v:.*\ttimeval: 	C.timeval is declared in modules that builtin does not import
 \tvlib/v/tests/c_undeclared_identifier_test\.c\.v:.*\tx: 	a value of C that the test leaves without a declaration: its type is not known
-^nothing: .*\tvlib/builtin/allocation\.c\.v:.*\trealloc: 	code for -freestanding, where realloc is a function of linux_bare: V leads to the one of C
+^(nothing|another): .*\tvlib/builtin/allocation\.c\.v:.*\trealloc: 	code for -freestanding, where realloc is a function of linux_bare: V leads to the one of C
 \tvlib/v/tests/(unions/anonymous_union_literal|structs/anon_struct_(array|assign_expr))_test\.v:.*\t(number|name|age): 	a literal without a type: V leads to one of the same shape, or to no file
-^another, and V does not check the file.*\tvlib/builtin/(js|wasm)/	the builtin of another backend: vlupus knows the one of C
+^another, and V does not check the file.*\tvlib/builtin/wasm/	the builtin of another backend: vlupus knows the one of C
 \tvlib/v/checker/tests/modules/unknown_type_named_like_main_type/main\.v:.*\tFoo: 	a test of an error: baz has no Foo
 \tvlib/v/tests/testdata/enum_in_builtin/	files that a test puts in several folders before it builds them
 \tvlib/v/tests/project_issue_21476/main\.v:	it imports a module that has no folder
@@ -53,3 +54,11 @@
 \tvlib/v/checker/tests/modules/indirect_import_unknown_module/main\.v:.*\t(m2|Struct): 	a test of an error: the file does not import m2
 \tvlib/net/ssl/ssl_bsd_tinyc_backend_test\.v:.*\tsslctx: 	a test for tinyc on BSD, where a connection is the one of openssl
 \tvlib/v/tests/c_structs/imported_c_index_hex_methods/main_test\.v:12:.*\thex: 	`callback := ptr.hex` is the method for pointers, which the test proves, and V leads to the other one
+\texamples/snek/snek\.js\.v:.*: examples/snek/snek\.js\.v:\d+, V says examples/snek/snek\.v:	two programs in a folder that declare the same: vlupus leads to the one of the file
+\tvlib/os/os\.js\.v:.*\tjoin_path: vlib/os/os\.js\.v:\d+, V says vlib/os/os\.v:	os.js.v and os.v declare it, and V has no backend for JavaScript that says which one is used
+^nothing: FnDecl\t(vlib/js/dom/dom|vlib/builtin/js/(jsfns|promise))\.js\.v:	the Promise of `fn JS.Promise.all()`: vlupus does not say where it is, only in code for JavaScript, for which V has no backend
+^nothing: .*\tvlib/builtin/js/array\.js\.v:.*\t(Big)?EveryFn: 	JS.EveryFn, which nothing declares: V leads to EveryFn
+^nothing: .*\tvlib/js/js\.js\.v:.*\tPromise: 	a type of the module js.promise, which is not there
+^nothing: .*\tvlib/builtin/js/(array|promise)\.js\.v:.*\tpush: 	of what JS.Array.prototype.constructor() gives, whose type vlupus does not know
+^nothing: .*\tvlib/builtin/js/array_test\.js\.v:.*\tlen: 	of what filter gives, which the builtin for JavaScript does not declare
+\tvlib/builtin/js/(array|string)_test\.js\.v:.*\tsort: vlib/builtin/js/string\.js\.v:\d+, V says vlib/builtin/js/array\.js\.v:	a list of texts has a method sort of its own

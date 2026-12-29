@@ -75,11 +75,7 @@ func askAll(c *corpus, list []question) error {
 	for _, q := range list {
 		p := of[q.path()]
 		p.flags = strings.ReplaceAll(p.flags, "-ownership", "-d ownership")
-		for _, flag := range flagsAt(q.of.f.Unit().File.PathTo(q.off)) {
-			if name, _, _ := strings.Cut(flag, " "); !strings.Contains(p.flags, flag) && (name == "-d" || !strings.Contains(p.flags, name+" ")) {
-				p.flags = strings.TrimSpace(p.flags + " " + flag)
-			}
-		}
+		p.flags = with(p.flags, flagsAt(q.of.f.Unit().File.PathTo(q.off)))
 		by[p] = append(by[p], q)
 	}
 	work := make(chan program)
@@ -115,6 +111,16 @@ func askAll(c *corpus, list []question) error {
 	close(work)
 	wg.Wait()
 	return cmp.Or(errs...)
+}
+
+// with adds the flags that a program does not have, and that do not say otherwise.
+func with(flags string, more []string) string {
+	for _, flag := range more {
+		if name, _, _ := strings.Cut(flag, " "); !strings.Contains(flags, flag) && (name == "-d" || !strings.Contains(flags, name+" ")) {
+			flags = strings.TrimSpace(flags + " " + flag)
+		}
+	}
+	return flags
 }
 
 // flagsAt returns what V has to be told to check the code at the end of path: what the
@@ -321,36 +327,44 @@ func mistakes(c *corpus, list []question) (*mistake, error) {
 
 const limit = 60 // seconds that V has for a program
 
-// check returns what V says of the program, and leaves the files in root as they were.
-func (m *mistake) check(c *corpus, root string, p program) (string, error) {
-	for path, text := range m.changed {
+// check returns what V says of the program.
+func (m *mistake) check(c *corpus, root string, p program) (out string, err error) {
+	out, m.late, err = runV(c, root, p, m.changed, nil, "-nocolor")
+	return out, err
+}
+
+// runV returns what V says of a program with other texts in some files, and whether it had no
+// time to end. It leaves the files in root as they were.
+func runV(c *corpus, root string, p program, changed map[string]string, env []string, more ...string) (string, bool, error) {
+	for path, text := range changed {
 		if err := replace(filepath.Join(root, c.rel(path)), text); err != nil {
-			return "", err
+			return "", false, err
 		}
 	}
 	v, err := builtFor(c, root, p.flags)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	flags := strings.Fields(strings.ReplaceAll(p.flags, "-autofree", "-d autofree"))
 	args := append([]string{"-s", "KILL", strconv.Itoa(limit), v}, flags...) // with all that it runs
-	cmd := exec.Command("timeout", append(args, "-check", "-nocache", "-no-parallel", "-nocolor", "-message-limit", "1000000", p.path)...)
+	args = append(append(args, "-check", "-nocache", "-no-parallel", "-message-limit", "1000000"), more...)
+	cmd := exec.Command("timeout", append(args, p.path)...)
 	cmd.Dir = root
-	cmd.Env = append(os.Environ(), "VFLAGS=")
+	cmd.Env = append(append(os.Environ(), "VFLAGS="), env...)
 	cmd.WaitDelay = time.Second
 	start := time.Now()
 	out, _ := cmd.CombinedOutput() // it fails: that is what it is for
-	m.late = time.Since(start) >= limit*time.Second
-	for path := range m.changed {
+	late := time.Since(start) >= limit*time.Second
+	for path := range changed {
 		text, err := os.ReadFile(path)
 		if err != nil {
-			return "", err
+			return "", false, err
 		}
 		if err := replace(filepath.Join(root, c.rel(path)), string(text)); err != nil {
-			return "", err
+			return "", false, err
 		}
 	}
-	return string(out), nil
+	return string(out), late, nil
 }
 
 // builtFor returns the V of root, a copy of its code, that some flags need.

@@ -24,6 +24,7 @@ func TestSources(t *testing.T) {
 		{project.Target{OS: "windows", Arch: "amd64"}, []string{"a.v", "b_windows.c.v", "c_default.c.v", "f_notd_trace.v", "h.amd64.v", "l_default.c.v"}},
 		{project.Target{OS: "linux", Arch: "arm64"}, []string{"a.v", "b_nix.c.v", "c_linux.c.v", "f_notd_trace.v", "g_arm64.v", "l_default.c.v"}},
 		{project.Target{OS: "macos", Arch: "arm64", Define: "trace"}, []string{"a.v", "b_nix.c.v", "c_default.c.v", "e_d_trace.v", "g_arm64.v", "i_darwin.c.v", "j_bsd.c.v", "l_default.c.v"}},
+		{project.Target{OS: "linux", Arch: "amd64", Backend: "js"}, []string{"a.v", "d.js.v", "f_notd_trace.v", "h.amd64.v"}},
 	}
 	for _, tt := range tests {
 		got := tt.target.Sources(names)
@@ -64,6 +65,9 @@ func TestFor(t *testing.T) {
 		"a_arm64.v":       {OS: "windows", Arch: "arm64"},
 		"log_d_trace.v":   {OS: "windows", Arch: "amd64", Define: "trace"},
 		"log_notd_fast.v": win,
+		"js.v":            win,
+		"a_test.wasm.v":   {OS: "windows", Arch: "amd64", Backend: "wasm"},
+		"a.js.v":          {OS: "windows", Arch: "amd64", Backend: "js"},
 	} {
 		if got := win.For(name); got != want {
 			t.Errorf("%s: got %v, want %v", name, got, want)

@@ -14,7 +14,7 @@ import (
 // declared is a name that something declares.
 type declared struct {
 	spot
-	kind  string      // field, method, fn, value, type or local
+	kind  string      // field, method, fn, value, type, local or label
 	lang  string      // C or JS
 	owner string      // the type that has it, if any does
 	typ   string      // its type as the code writes it, the whole signature for a function
@@ -42,7 +42,7 @@ func declarations(c *corpus) map[string][]declared {
 				mu.Lock()
 				for name, all := range list {
 					for _, d := range all {
-						if d.kind != "local" {
+						if d.kind != "local" && d.kind != "label" {
 							d.value = nil // it would keep the tree of the file
 							out[name] = append(out[name], d)
 						}
@@ -85,7 +85,9 @@ func declaredIn(f *syntax.File, path string) map[string][]declared {
 		return out
 	}
 	sig := func(fn *syntax.FnDecl) string { return "fn " + f.Src[fn.Name.Pos():max(fn.Name.End(), fn.Sig.End())] }
-	face := "" // the interface that the methods belong to
+	face := ""         // the interface that the methods belong to
+	var fn syntax.Node // the function that a label belongs to
+	label := func(id *syntax.Ident) { add(id, declared{kind: "label", in: fn}) }
 	var visit func(n, in syntax.Node)
 	visit = func(n, in syntax.Node) {
 		params := func(list []*syntax.Param) {
@@ -143,18 +145,25 @@ func declaredIn(f *syntax.File, path string) map[string][]declared {
 			for _, x := range n.Fields {
 				add(x.Name, declared{kind: "field", owner: nameOf(n.Name), typ: nameOf(n.Name)})
 			}
+		case *syntax.LabelStmt:
+			label(n.Name)
 		case *syntax.FnDecl:
 			d := declared{kind: "fn", lang: n.Lang, typ: sig(n)}
 			in = n
+			defer func(old syntax.Node) { fn = old }(fn)
+			fn = n
 			if n.Receiver != nil {
 				_, d.owner = split(text(n.Receiver.Type))
 				d.kind = "method"
 				params([]*syntax.Param{n.Receiver})
-				if x, ok := bare(n.Receiver.Type).(*syntax.Index); ok { // the T of `fn (x Foo[T]) name()`
+				if x, ok := bare(n.Receiver.Type).(*syntax.Index); ok { // the T of `fn (x Foo[[]T]) name()`
 					for _, a := range x.Args {
-						if id, ok := a.(*syntax.Ident); ok && len(id.Name) == 1 {
-							types([]*syntax.Ident{id})
-						}
+						syntax.Walk(a, func(a syntax.Node) bool {
+							if id, ok := a.(*syntax.Ident); ok && len(id.Name) == 1 {
+								types([]*syntax.Ident{id})
+							}
+							return true
+						})
 					}
 				}
 			} else if n.Static != nil {
@@ -180,6 +189,8 @@ func declaredIn(f *syntax.File, path string) map[string][]declared {
 			}
 			in = n
 			params(n.Params)
+			defer func(old syntax.Node) { fn = old }(fn)
+			fn = n
 		case *syntax.FnType:
 			in = n
 			params(n.Params)
@@ -206,6 +217,7 @@ func declaredIn(f *syntax.File, path string) map[string][]declared {
 			}
 		case *syntax.ForIn:
 			in = n
+			label(n.Label)
 			for i, b := range n.Vars {
 				d := declared{kind: "local", in: in, from: n.X.End()}
 				if sel, ok := n.X.(*syntax.Selector); ok && n.Comptime {
@@ -228,7 +240,10 @@ func declaredIn(f *syntax.File, path string) map[string][]declared {
 					}
 				}
 			}
-		case *syntax.Block, *syntax.For, *syntax.IfBranch, *syntax.SelectBranch:
+		case *syntax.For:
+			in = n
+			label(n.Label)
+		case *syntax.Block, *syntax.IfBranch, *syntax.SelectBranch:
 			in = n
 		}
 		syntax.Children(n, func(x syntax.Node) { visit(x, in) })
