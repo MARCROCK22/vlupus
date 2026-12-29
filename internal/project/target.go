@@ -151,7 +151,7 @@ func (t Target) Sources(names []string) []string {
 		if own && n == "map.v" {
 			continue
 		}
-		if d, absent := Define(n); d != "" && (d == t.Define || collector[d] || own && d == ofBuiltin) == absent {
+		if d, absent := Define(n); d != "" && (d == t.Define || t.collects(d) || own && d == ofBuiltin) == absent {
 			continue
 		}
 		switch base, suffix := platformBase(n); suffix {
@@ -198,6 +198,12 @@ var collector = map[string]bool{"gcboehm": true, "gcboehm_full": true, "gcboehm_
 
 // OtherCollector is the flag of the one that V has instead of that one with -gc vgc.
 const OtherCollector = "vgc"
+
+// collects reports whether flag is one of the collector that programs for t have. V takes it away
+// to look for races.
+func (t Target) collects(flag string) bool {
+	return collector[flag] && t.Define != OtherCollector && t.Define != "race"
+}
 
 // platformBase splits `term_nix.c.v` into `term` and `nix`.
 func platformBase(name string) (base, suffix string) {
@@ -322,7 +328,7 @@ func (t Target) Defined(name string) Truth {
 	case name == t.Define || t.Builtin && name == ofBuiltin:
 		return Yes
 	case t.usual:
-		return truth(collector[name] && t.Define != OtherCollector)
+		return truth(t.collects(name))
 	}
 	return Maybe
 }

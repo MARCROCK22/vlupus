@@ -48,8 +48,11 @@ func rewriting(changes func(v *rewriter, path, src string) []*rewrite) func(*cor
 		c.files = nil
 		var list []bundle
 		for _, p := range all {
+			if strings.Contains(p.flags, "ownership") && c.rel(p.input[0]) == "vlib/v/types" { // a part of the V that knows of it
+				p.input = []string{filepath.Join(c.root, "cmd", "v")}
+			}
 			key := p.input[0]
-			if strings.Contains(p.flags, "ownership") { // together, as they need another V
+			if p.owns(c) { // together, as they need another V
 				key = c.root
 			}
 			if c.hash(key)%c.parts != c.part {
@@ -92,6 +95,12 @@ func rewriting(changes func(v *rewriter, path, src string) []*rewrite) func(*cor
 		fmt.Printf("  %d programs, asked %d times; time by what: %v\n", len(list), v.spent.times, v.spent.by)
 		return nil
 	}
+}
+
+// owns reports whether V checks the ownership in a program, for which it needs another compiler. It
+// makes that one without looking at its own.
+func (p bundle) owns(c *corpus) bool {
+	return strings.Contains(p.flags, "ownership") && c.rel(p.input[0]) != "cmd/v"
 }
 
 type rewriter struct {
@@ -434,10 +443,13 @@ func (w *tryout) ask(why string, list []*rewrite, none bool) (out []*fault) {
 	}
 	given := strings.NewReplacer("-ownership", "-d ownership", "-autofree", "-d autofree").Replace(w.p.flags)
 	flags := slices.DeleteFunc(strings.Fields(given), func(s string) bool { return s == "-W" }) // an import without a use is no error
-	v, err := builtFor(w.c, w.root, given)
-	if err != nil {
-		w.r.bad("no compiler", w.c.rel(w.p.input[0]), "%v", err)
-		return nil
+	v := filepath.Join(w.root, "v")
+	if w.p.owns(w.c) {
+		var err error
+		if v, err = builtFor(w.c, w.root, given); err != nil {
+			w.r.bad("no compiler", w.c.rel(w.p.input[0]), "%v", err)
+			return nil
+		}
 	}
 	args := append([]string{"-check", "-json-errors", "-message-limit", "1000000"}, flags...)
 	for _, in := range w.p.input {

@@ -120,6 +120,10 @@ func TestSourcesOfTheCollector(t *testing.T) {
 	if got := project.Host().Sources(names); !slices.Equal(got, names[:2]) && !slices.Equal(got, []string{names[1], names[0]}) {
 		t.Errorf("V builds %q", got)
 	}
+	names = append(names, "a_d_vgc.c.v")
+	if got := (project.Target{Define: "vgc"}).Sources(names); !slices.Equal(got, names[2:]) {
+		t.Errorf("with the other collector, V builds %q", got)
+	}
 }
 
 type disk struct{}

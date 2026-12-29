@@ -234,7 +234,7 @@ func operates(w *sema.World, pkg *sema.Package, op string, t sema.Type) bool {
 
 // apart reports whether V takes there only something that no list of names can tell: what a
 // channel gives in a select, how to compare a and b in a sort, and what does not change for a
-// static variable.
+// static variable or the condition of a $if.
 func apart(path []syntax.Node, off int) bool {
 	for _, n := range slices.Backward(path) {
 		switch n := n.(type) {
@@ -242,6 +242,10 @@ func apart(path []syntax.Node, off int) bool {
 			return false
 		case *syntax.SelectBranch:
 			return true
+		case *syntax.If:
+			if n.Comptime {
+				return true
+			}
 		case *syntax.DefineStmt:
 			return slices.ContainsFunc(n.Vars, func(v *syntax.Binding) bool { return v.Kind == syntax.KwStatic })
 		case *syntax.Call:
@@ -407,7 +411,8 @@ func (c *completer) fields(o *sema.Object, t sema.Type) {
 	}
 	for _, m := range c.in.World.Fields(c.in.Pkg, t) {
 		label := o.Name + "." + m.Name
-		if m.Obj == nil || m.Obj.Kind != sema.FieldObj || slices.Contains(c.hope.others, label) || !c.in.Unit.Sees(c.in.World, c.in.Pkg, t, m.Obj) {
+		if m.Obj == nil || m.Obj.Kind != sema.FieldObj || slices.Contains(c.hope.others, label) ||
+			!c.in.Unit.Sees(c.in.World, c.in.Pkg, t, m.Obj) || m.Obj.Shared() && !c.locked(label, c.path) {
 			continue
 		}
 		if score, ok := c.either(m.Name, label); ok && c.takes(m.Type) && !c.in.ScopeAt(c.off).Narrowed(label, c.off) {
@@ -468,7 +473,7 @@ func (m *maker) gives(o *sema.Object, fits func(sema.Type) bool) bool {
 		f, ok := m.world.TypeOf(o).(*sema.Fn)
 		return ok && f != nil && fits(f.Ret)
 	case sema.ConstObj, sema.GlobalObj, sema.FieldObj:
-		return fits(m.world.TypeOf(o))
+		return !o.Shared() && fits(m.world.TypeOf(o))
 	}
 	return false
 }

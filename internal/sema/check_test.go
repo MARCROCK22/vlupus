@@ -729,6 +729,7 @@ fn f(c bool, a32 i32, a64 i64, n int, f f32, d f64, b u8, r rune, num Num, big B
 		"struct C.stat {\n\tst_size int\n}\n\nfn C.stat(path &char, st &C.stat) int\n\nfn f(s &C.stat) {\n\tx := C.stat(c'a', s)\n\tprintln(x)\n}\n":                                                 "int",
 		"fn f(ch chan int) {\n\tx := select {\n\t\t_ := <-ch { true }\n\t}\n\tprintln(x)\n}\n":                                                                                                       "bool",
 		"struct Box[T] {\n\titem T\n}\n\nfn (b Box[T]) at(i int) T {\n\treturn b.item\n}\n\nfn f(b Box[string]) {\n\tx := b.at[string](0)\n\tprintln(x)\n}\n":                                        "string",
+		"struct Box[T] {}\n\nfn (b Box[T]) same[S](v S) S {\n\treturn v\n}\n\nfn f(b Box[int]) {\n\tx := b.same[int, string]('')\n\tprintln(x)\n}\n":                                                     "string",
 		"type Make[T] = fn (s string) T\n\nfn f[T](make Make[T]) {\n\tx := make[T]('')\n\tprintln(x)\n}\n":                                                                                           "T",
 		"struct Box[T] {}\n\nfn (b Box[T]) size() int {\n\treturn 1\n}\n\nfn (b Box[T]) f() {\n\tx := size()\n\tprintln(x)\n}\n":                                                                     "int",
 		"interface Has[T] {\n\tget() T\n}\n\nstruct One {}\n\nfn (o One) get() int {\n\treturn 1\n}\n\nfn of[T](h Has[T]) T {\n\treturn h.get()\n}\n\nfn f() {\n\tx := of(One{})\n\tprintln(x)\n}\n": "int",

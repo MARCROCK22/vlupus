@@ -1156,11 +1156,16 @@ func (c *checker) index(x *syntax.Index) Type {
 			}
 			return t // of a variable, or the parameters are those of the receiver
 		}
-		m := map[string]Type{}
-		for i, name := range o.TypeParams() {
-			if i < len(x.Args) {
-				m[name] = c.typeArg(x.Args[i])
+		m, params := map[string]Type{}, o.TypeParams()
+		at := 0
+		if o.Kind == MethodObj { // those of the receiver may come before
+			at = min(len(params)-len(x.Args), 0)
+		}
+		for _, a := range x.Args {
+			if t := c.typeArg(a); at >= 0 && at < len(params) {
+				m[params[at]] = t
 			}
+			at++
 		}
 		return subst(t, m)
 	case nil:
