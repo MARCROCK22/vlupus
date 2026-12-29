@@ -189,7 +189,9 @@ func (j *renames) ask(x *symbol) {
 		}
 	}
 	x.refs, x.defs = j.points(all), j.points(defs)
-	x.whole = x.own || x.member() || j.platform(filepath.Base(path)) != "" || slices.ContainsFunc(x.refs, func(p point) bool { return j.foreign[j.path(p)] })
+	fn, _ := x.obj.Node.(*syntax.FnDecl)
+	generic := x.obj.Kind == sema.EnumValueObj || fn != nil && fn.Static != nil // .x and T.x() in generic code can be it
+	x.whole = x.own || x.member() || generic || j.platform(filepath.Base(path)) != "" || slices.ContainsFunc(x.refs, func(p point) bool { return j.foreign[j.path(p)] })
 	if !x.whole {
 		// Only its references change, which the part that declares it makes sure of.
 		if _, _, x.why = ide.Renameable(j.s, j.roots, path, off); x.why == nil {
