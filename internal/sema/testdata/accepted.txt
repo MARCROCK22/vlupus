@@ -2877,3 +2877,39 @@ fn main() {
 	println((a == b) or { false })
 	println((2 * a) or { 0 })
 }
+-- value_of_block_in_block.v --
+struct Nested {
+	n int
+}
+
+fn main() {
+	mut calls := []string{}
+	empty := ?&Nested(none)
+	assert empty == unsafe {
+		calls << 'outer'
+		{
+			calls << 'inner'
+			nil
+		}
+	}
+	p := &Nested{}
+	assert p != unsafe {
+		{
+			nil
+		}
+	}
+	q := unsafe {
+		{
+			&Nested(nil)
+		}
+	}
+	x := if calls.len > 0 {
+		{
+			5
+		}
+	} else {
+		3
+	}
+	println('${calls} ${x}')
+	println(q == unsafe { nil })
+}

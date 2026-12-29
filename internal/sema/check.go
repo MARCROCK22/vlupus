@@ -1377,6 +1377,8 @@ func (c *checker) blockValue(b *syntax.Block, want Type) (t Type, ends bool) {
 			}
 			c.stmt(st)
 			return nil, true
+		case *syntax.Block: // it gives the value of the one that it ends with
+			return c.blockValue(st, want)
 		default:
 			c.stmt(st)
 			return Void, c.terminates(b.Stmts[i:])
