@@ -46,11 +46,15 @@ func (l *links) uses(s *state, path string, imports []string) (dirs []string) {
 		home, _ := s.Spread(filepath.Dir(path))
 		dirs = append(dirs, home)
 	}
+	if len(imports) == 0 {
+		return dirs
+	}
+	targets := s.targets(path)
 	for _, im := range imports {
-		if dir := s.Import(path, im); dir != "" {
+		if dir := s.imported(path, im, targets); dir != "" {
 			dirs = append(dirs, dir)
 		} else {
-			for _, t := range s.targets(path) {
+			for _, t := range targets {
 				l.missing.Store(importKey{filepath.Dir(path), im, t}, true)
 			}
 		}

@@ -145,7 +145,7 @@ func (t Target) Sources(names []string) []string {
 	var specific map[string]bool // bases that have a file for this very platform
 	general := false             // there are files for the other platforms
 	for _, n := range names {
-		if !strings.HasSuffix(n, ".v") || !t.speaks(n) || IsTest(n) || !t.Fits(n) {
+		if !strings.HasSuffix(n, ".v") || IsTest(n) || !t.speaks(n) || !t.Fits(n) {
 			continue
 		}
 		if own && n == "map.v" {
@@ -173,6 +173,16 @@ func (t Target) Sources(names []string) []string {
 		base, suffix := platformBase(n)
 		return suffix == "default" && specific[base]
 	})
+}
+
+// Builds reports whether Sources returns something.
+func (t Target) Builds(names []string) bool {
+	for _, n := range names { // most have a file whose name does not say anything, and is for all
+		if base, ok := strings.CutSuffix(n, ".v"); ok && base != "map" && strings.IndexByte(base, '_') < 0 && strings.IndexByte(base, '.') < 0 {
+			return true
+		}
+	}
+	return len(t.Sources(names)) > 0
 }
 
 // backend returns what a file name says that its code is for: c, js, wasm or "" for any.

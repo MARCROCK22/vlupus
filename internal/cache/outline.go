@@ -4,6 +4,7 @@ import (
 	"hash/maphash"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -131,7 +132,7 @@ func (b *outliner) outline(src string, u *sema.Unit) *Outline {
 	b.collect(u.File.Decls)
 	b.decls = append(b.decls, declared{name: uint32(len(b.names))})
 	b.src = ""
-	return &Outline{Module: same(u.Module), decls: b.decls, Imports: b.imports(u), flags: project.AsksFlags(src)}
+	return &Outline{Module: same(u.Module), decls: b.decls, Imports: b.imports(u), flags: project.IsTest(filepath.Base(u.Path)) && project.AsksFlags(src)}
 }
 
 // imports returns the paths that a file imports.
@@ -272,7 +273,7 @@ func readImports(path string) *Outline {
 	}
 	src := unsafe.String(unsafe.SliceData(text), len(text))
 	u := sema.NewUnit(path, &syntax.File{Src: src, Imports: syntax.Imports(src)})
-	return &Outline{stamp: st, Imports: slices.Clone(b.imports(u)), flags: project.AsksFlags(src)}
+	return &Outline{stamp: st, Imports: slices.Clone(b.imports(u)), flags: project.IsTest(filepath.Base(u.Path)) && project.AsksFlags(src)}
 }
 
 // stamp tells whether a file is still as it was when it was read.
@@ -368,11 +369,15 @@ func spreads(src string) bool {
 		if i < 0 {
 			return false
 		}
-		at += i
-		if before := strings.TrimRight(src[:at], " \t"); before == "" || strings.IndexByte("{,\n", before[len(before)-1]) >= 0 {
+		if at += i; spreadAfter(src[:at]) {
 			return true
 		}
 	}
+}
+
+func spreadAfter(before string) bool {
+	before = strings.TrimRight(before, " \t")
+	return before == "" || strings.IndexByte("{,\n", before[len(before)-1]) >= 0
 }
 
 // hashOf returns the hash of a word, and false for what is not one that a name can be.
@@ -406,9 +411,14 @@ func (w *words) of(src string) []uint32 {
 	if w.slots == nil {
 		w.slots = make([]uint32, 1<<10)
 	}
+	spread := false
 	for i := 0; i < len(src); i++ {
 		c := src[i]
 		if !inWord[c] {
+			if c == '.' && strings.HasPrefix(src[i:], Spread) { // as spreads does, but it would take longer
+				spread = spread || spreadAfter(src[:i])
+				i += len(Spread) - 1
+			}
 			continue
 		}
 		number := c >= '0' && c <= '9'
@@ -424,7 +434,7 @@ func (w *words) of(src string) []uint32 {
 			w.add(mixed(h))
 		}
 	}
-	if spreads(src) {
+	if spread {
 		w.add(mixed(hashStart))
 	}
 	clear(w.slots) // for the next text

@@ -670,8 +670,11 @@ func (v view) Resolve(u *sema.Unit, path string) string {
 
 // Import returns the directory of the module that a file gets from `import path`, on
 // any platform. It is "" when there is none.
-func (s *state) Import(file, path string) string {
-	for _, t := range s.targets(file) {
+func (s *state) Import(file, path string) string { return s.imported(file, path, s.targets(file)) }
+
+// imported is Import for a file whose targets are known.
+func (s *state) imported(file, path string, targets [4]project.Target) string {
+	for _, t := range targets {
 		if dir := (view{s, t}).resolve(filepath.Dir(file), path); dir != "" {
 			return dir
 		}

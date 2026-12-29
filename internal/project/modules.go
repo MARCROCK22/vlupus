@@ -153,7 +153,7 @@ func (r *Resolver) Hidden(importerDir string, m Module) bool {
 		return false
 	}
 	near := filepath.Join(importerDir, strings.ReplaceAll(m.Path, ".", string(filepath.Separator)))
-	return near != m.Dir && len(r.Target.Sources(r.FS.List(near))) > 0 && r.moduleIn(near).Module != m.Name()
+	return near != m.Dir && r.Target.Builds(r.FS.List(near)) && r.moduleIn(near).Module != m.Name()
 }
 
 // links returns the names of the links to directories in a directory. `v link` makes
