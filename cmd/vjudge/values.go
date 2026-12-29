@@ -238,16 +238,19 @@ func (w *tryout) judge(list []*rewrite) {
 			}
 		}
 		doubt := map[*rewrite]bool{}
+		found := false // the change that breaks something elsewhere: the others are asked again without it
 		for _, e := range errs {
 			switch {
-			case w.before[e.key()]:
+			case w.before[e.key()] || found && len(e.by) == 0:
 			case len(e.by) > 0 && !slices.ContainsFunc(e.by, func(x *rewrite) bool { return !x.alone && beside[fmt.Sprint(x.path, x.decl)] > 1 }):
 				for _, x := range e.by {
 					x.says = cmp.Or(x.says, e.message)
 				}
 			case len(e.by) == 0:
-				for _, x := range now {
-					if x.says == "" && !x.alone {
+				causes := w.causes(e.key(), now)
+				found = len(causes) == 1
+				for _, x := range causes {
+					if x.says == "" && !x.alone && !found {
 						doubt[x] = true
 					} else if x.says == "" {
 						x.says = "elsewhere: " + e.key()
@@ -269,7 +272,7 @@ func (w *tryout) judge(list []*rewrite) {
 			case doubt[x]:
 				x.alone = true
 				again = append(again, x)
-			case !slices.Contains(now, x) || len(doubt) > 0 && !x.alone:
+			case !slices.Contains(now, x) || found || len(doubt) > 0 && !x.alone:
 				again = append(again, x)
 			default:
 				w.r.ok(x.what, 1)
@@ -277,6 +280,24 @@ func (w *tryout) judge(list []*rewrite) {
 		}
 		left = again
 	}
+}
+
+// causes returns the changes, of some, that are enough for V to say something: one, or all of a few
+// that it only says of together.
+func (w *tryout) causes(key string, list []*rewrite) []*rewrite {
+	says := func(list []*rewrite) bool {
+		return slices.ContainsFunc(w.ask("causes", list, false), func(f *fault) bool { return f.key() == key })
+	}
+	for len(list) > 1 {
+		if half := len(list) / 2; says(list[:half]) {
+			list = list[:half]
+		} else if says(list[half:]) {
+			list = list[half:]
+		} else {
+			break
+		}
+	}
+	return list
 }
 
 // refused reports whether V finds something wrong in a file without any change, as when it is for
