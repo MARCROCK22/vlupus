@@ -964,6 +964,18 @@ fn main() {
 	println(value.hex())
 }
 `, "base", "left.v:4: pub fn (c C.Counter) base() string { return 'value' }\nmain.v:6: \tprintln(value.base())"},
+		{"method that a generic alias of an array has too", `
+-- vlib/builtin/array.v --
+module builtin
+pub struct array { len int }
+pub fn (a array) reset() {}
+-- main.v --
+interface Hash { sum() int reset() }
+struct Digest {}
+fn (d Digest) sum() int { return 1 }
+fn (d Digest) reset|() {}
+type Values[T] = []T
+`, "clear", "main.v:1: interface Hash { sum() int clear() }\nmain.v:4: fn (d Digest) clear() {}"},
 		{"method called by a text", `
 -- main.v --
 struct Page {}

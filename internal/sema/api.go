@@ -142,7 +142,11 @@ func Settled(t Type) Type { return settle(t) }
 // iface.
 func (w *World) Implements(pkg *Package, t, iface *Object) bool {
 	c := (&env{w: w, pkg: pkg, unit: t.Unit}).quiet()
-	return c.implements(named(iface, nil), iface, named(t, nil))
+	var args []Type // of any type, which is not one that is not known: that could have any method
+	for _, p := range t.TypeParams() {
+		args = append(args, &TypeParam{p})
+	}
+	return c.implements(named(iface, nil), iface, named(t, args))
 }
 
 // Clashes reports whether the local o, if it were called name, would redefine a
