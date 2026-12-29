@@ -99,8 +99,18 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 				c.noValue(p)
 			}
 		}
-		for _, w := range x.Formats {
-			c.value(w, Int)
+		for _, w := range x.Formats { // V only looks at a name, and goes without the rest
+			name := w
+			if u, ok := w.(*syntax.Unary); ok && u.Op == syntax.Minus {
+				name = u.X
+			}
+			if _, ok := name.(*syntax.Ident); ok {
+				c.value(w, Int)
+			} else {
+				c.mute++
+				c.value(w, Int)
+				c.mute--
+			}
 		}
 		if x.Prefix == 'c' {
 			return &Pointer{U8}

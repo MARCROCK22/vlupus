@@ -3068,3 +3068,16 @@ fn main() {
 		println(g())
 	}
 }
+-- computed_widths.v --
+struct Width {
+	n int
+}
+
+fn main() {
+	name := 'abc'
+	w := Width{9}
+	n := 5
+	println('${name:(n)} ${name:(-n)} ${name:-(n)} ${n:0(n)d} ${2.5:(n).(n)f}')
+	println('${name:(w.n)} ${name:(w.zz)} ${name:(n + zz)}')
+	println(w)
+}
