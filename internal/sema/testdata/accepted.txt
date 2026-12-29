@@ -1263,7 +1263,7 @@ fn f(a Kind) {
 
 fn main() {
 	f(Enum{})
-
+}
 -- option_member_nil.v --
 struct Node {
 	id     int
