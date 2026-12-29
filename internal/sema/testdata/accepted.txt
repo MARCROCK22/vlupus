@@ -1586,6 +1586,41 @@ fn f(m Mixed) bool {
 }
 
 fn main() {}
+-- main_const_fn.v --
+module main
+
+struct Record {
+	answer fn () string = fn () string {
+		return 'field'
+	}
+}
+
+const main = Record{}
+
+fn answer() int {
+	return 42
+}
+
+fn main() {
+	println(main.answer().to_upper())
+}
+-- registry_global_test.v --
+@[has_globals]
+module registry
+
+struct Record {
+	value string
+}
+
+__global registry = Record{
+	value: 'field'
+}
+
+const value = 42
+
+fn test_value() {
+	assert registry.value.to_upper() == 'FIELD'
+}
 -- main_const_test.v --
 module main
 

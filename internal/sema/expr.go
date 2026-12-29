@@ -666,11 +666,6 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 					c.usedImport(im)
 				}
 			}
-			if id.Name == c.pkg.Name && c.pkg.Lookup(name) != nil {
-				if o, _ := c.local(id.Name); o == nil { // the module itself, not a constant named like it
-					return c.moduleMember(x, &moduleRef{Key: c.pkg.Key}, name), nil
-				}
-			}
 		}
 	}
 	switch t := xt.(type) {
