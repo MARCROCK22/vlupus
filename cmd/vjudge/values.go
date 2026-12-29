@@ -581,7 +581,7 @@ func (v *rewriter) field(s *cache.Snapshot, path, src string, a *syntax.Arg) *re
 		} else if u.Obj.Unit != nil && u.Obj.Unit.Path == path && u.Obj.Span.Pos() == a.Name.Pos() {
 			v.r.skip("a struct without a name has the fields that are written there", 1)
 		} else if afterLower.MatchString(src[:a.Pos()]) {
-			v.r.skip("after `struct`, a type in lower case, one of C in upper case or a brace in the next line, what has no colon yet is read as another thing", 1)
+			v.r.skip("after `struct`, a type whose name does not begin in upper case, one of C that is all in upper case or a brace in the next line, what has no colon yet is read as another thing", 1)
 		} else {
 			v.r.bad("a field that is known is not offered", place(v.c, path, s.File(path).Lines(), a.Pos()), "%s", name)
 		}
@@ -605,7 +605,7 @@ func (v *rewriter) field(s *cache.Snapshot, path, src string, a *syntax.Arg) *re
 	return &rewrite{what: "a field with its value", path: path, Span: a.Span, text: typed + it.Insert, none: name + ": vjudge_none", edits: it.Edits}
 }
 
-var afterLower = regexp.MustCompile(`(\b[a-z]\w*\s*|\bC\.[A-Z0-9_]+\s*|\n\s*)\{\s*$`)
+var afterLower = regexp.MustCompile(`(\b[a-z_]\w*(\[.*\])?\s*|\bC\.[A-Z0-9_]+\s*|\n\s*)\{\s*$`)
 
 // expected accepts one of the values that are offered first, wherever a value is in a place for
 // which something may tell its type.
