@@ -79,7 +79,7 @@ type tree struct {
 }
 
 // searching is how long it looks for what breaks programs, and then for what breaks tests.
-const searching = 15 * time.Minute
+const searching = 20 * time.Minute
 
 // prepare finds the changes that each file gets.
 func (j *renames) prepare() *newNames {
