@@ -13,3 +13,4 @@
 ^an error that V does not have without those before: expected a name after _\t[^\t]*/vls/sample_text\.vv:(23|28):	the checker of V refuses it: a line that ends in a dot is being typed
 ^an error that V does not have without those before: expected module name\t[^\t]*/import_not_same_line_err\.vv:1:	V refuses it too, in the line 2, where the name is
 ^an error that V does not have without those before: unterminated rune literal\t[^\t]*/newline_character_literal_err\.vv:3:	V reads to the end of the file and only says there that something is not closed
+^V accepts (if before \{ in MapLit|without if in IfBranch): no-member: the table _ has no column _\t	the condition takes the place of a column: v -check does not look for those of a dynamic query, and V refuses it when it writes C (unsupported dynamic SQL field)

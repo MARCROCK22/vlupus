@@ -136,6 +136,12 @@ fn dynamic(db int, /*t*/name ?string, some bool) ! {
 		dynamic select from Person where /*>f*/filter order by /*>i*/id
 	}!
 	println(rows)
+	old := sql db {
+		dynamic select from Person where if some {
+			/*>a*/age > 3
+		}, /*>n*/name == 'a' order by /*>i*/id
+	}!
+	println(old)
 	sql db {
 		dynamic update Person set /*>e*/changes where /*>i*/id == 1
 		dynamic update Person set {

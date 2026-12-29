@@ -28,10 +28,12 @@ func (p *parser) sql() Expr {
 	}
 	q := &parser{src: p.src, toks: append(slices.Clone(in), end), depth: p.depth, translated: p.translated}
 	for q.k() != EOF {
-		if st := q.sqlStmt(); st != nil {
+		if st := q.sqlStmt(s); st != nil {
 			s.Stmts = append(s.Stmts, st)
+			s.Lost = s.Lost || st.Table == nil
 		} else {
 			q.next()
+			s.Lost = true
 		}
 	}
 	p.types = p.types || q.types
@@ -76,8 +78,8 @@ func compares(k Kind) bool {
 	return false
 }
 
-// sqlStmt parses a statement of a `sql` block, nil if none begins here.
-func (p *parser) sqlStmt() *SqlStmt {
+// sqlStmt parses a statement of the block in, nil if none begins here.
+func (p *parser) sqlStmt(in *Sql) *SqlStmt {
 	if !p.sqlEnds() {
 		return nil
 	}
@@ -106,18 +108,19 @@ func (p *parser) sqlStmt() *SqlStmt {
 		s.Table = p.sqlTable()
 		if p.word() == "set" {
 			p.next()
-			s.Sets = p.sqlTests(s, precLowest, "where")
+			s.Sets = p.sqlTests(in, s, precLowest, "where")
 		}
-		p.sqlTail(s)
+		in.Lost = in.Lost || len(s.Sets)+len(s.Data) == 0
+		p.sqlTail(in, s)
 	case "select":
-		p.sqlColumns(s)
+		p.sqlColumns(in, s)
 		fallthrough
 	default:
 		if p.word() == "from" {
 			p.next()
 			s.Table = p.sqlTable()
 		}
-		p.sqlTail(s)
+		p.sqlTail(in, s)
 	}
 	s.Span = p.span(start)
 	return s
@@ -132,7 +135,7 @@ func (p *parser) sqlTable() Expr {
 }
 
 // sqlColumns parses what a select gives: some columns, what it computes, or nothing for all.
-func (p *parser) sqlColumns(s *SqlStmt) {
+func (p *parser) sqlColumns(in *Sql, s *SqlStmt) {
 	if p.word() == "distinct" {
 		p.next()
 	}
@@ -144,8 +147,8 @@ func (p *parser) sqlColumns(s *SqlStmt) {
 	for !p.sqlEnds("from", "where", "order", "limit", "offset") {
 		if p.isWord() {
 			s.Columns = append(s.Columns, p.sqlColumn())
-		} else {
-			p.next()
+		} else if k := p.next().Kind; k != Comma && (s.Gives == "" || k != LParen && k != RParen) {
+			in.Lost = true
 		}
 	}
 }
@@ -160,11 +163,16 @@ func (p *parser) sqlColumn() (x Expr) {
 }
 
 // sqlTail parses what follows the table.
-func (p *parser) sqlTail(s *SqlStmt) {
+func (p *parser) sqlTail(in *Sql, s *SqlStmt) {
+	where := false
 	for !p.sqlEnds() {
+		known := true
 		switch p.text(p.next()) {
+		case "inner", "left", "right", "full", "outer":
+			known = p.sqlEnds("join", "outer")
 		case "join":
-			if t := p.sqlTable(); t != nil {
+			t := p.sqlTable()
+			if known = t != nil; known {
 				s.Joined = append(s.Joined, t)
 			}
 		case "on": // Person.city == City.id
@@ -172,38 +180,83 @@ func (p *parser) sqlTail(s *SqlStmt) {
 				if p.isWord() {
 					s.Columns = append(s.Columns, p.sqlColumn())
 				} else {
-					p.next()
+					known = p.next().Kind == Eq && known
 				}
 			}
 		case "where":
-			s.Tests = append(s.Tests, p.sqlTests(s, precSum, "order", "limit", "offset")...)
+			n := len(s.Tests) + len(s.Data)
+			s.Tests = append(s.Tests, p.sqlTests(in, s, precSum, "order", "limit", "offset")...)
+			known = !where && len(s.Tests)+len(s.Data) > n // V only keeps the last one
+			where = true
+		case "order":
+			known = p.word() == "by"
 		case "by":
-			if p.isWord() && (!p.sqlEnds("where", "limit", "offset") || p.sqlLast("asc", "desc")) { // or a column called limit
+			if known = p.isWord() && (!p.sqlEnds("where", "limit", "offset") || p.sqlLast("asc", "desc")); known { // or a column called limit
 				s.By = append(s.By, p.sqlColumn())
 			}
+		case "asc", "desc":
+			known = len(s.By) > 0
 		case "limit", "offset":
 			if !p.sqlEnds("where", "order", "limit", "offset") {
-				s.Values = append(s.Values, p.sqlValue())
-			} else if p.isWord() && !p.sqlEnds() && p.sqlLast() { // a variable called limit
+				x := p.sqlValue()
+				s.Values = append(s.Values, x)
+				known = single(x)
+			} else if known = p.isWord() && !p.sqlEnds() && p.sqlLast(); known { // a variable called limit
 				s.Values = append(s.Values, p.ident())
 			}
+		default:
+			known = false
 		}
+		in.Lost = in.Lost || !known
 	}
+}
+
+// single reports whether x is one of the values that V takes for a limit.
+func single(x Expr) bool {
+	switch x := x.(type) {
+	case *Ident, *Lit, *StringLit:
+		return true
+	case *Selector:
+		return single(x.X)
+	case *Unary:
+		return (x.Op == Minus || x.Op == Plus) && single(x.X)
+	case *Call:
+		return len(x.Args) == 0 && single(x.Fn)
+	}
+	return false
 }
 
 // sqlTests parses what goes after `where` or `set`, until one of the words. The values have
 // the operators of prec and those that bind more.
-func (p *parser) sqlTests(s *SqlStmt, prec int, words ...string) (list []*Binary) {
+func (p *parser) sqlTests(in *Sql, s *SqlStmt, prec int, words ...string) (list []*Binary) {
 	for !p.sqlEnds(words...) || compares(p.peek(1).Kind) { // or a column called as one of them
+		if s.Dynamic && p.k() == KwIf && !compares(p.peek(1).Kind) { // V does not ask for the braces around
+			if p.peek(1).Kind == LBrace { // V takes it for one without a condition
+				p.next()
+				continue
+			}
+			x := p.expr(precLowest)
+			at := exprNode{Span{int32(x.Pos()), int32(x.End())}}
+			s.Data = append(s.Data, &MapLit{exprNode: at, Keys: []Expr{x}, Vals: []Expr{&BadExpr{exprNode: at}}, Orm: true})
+			in.Lost = in.Lost || !Terms(x, nil, func(*Binary) {})
+			continue
+		}
 		if p.k() == LBrace {
 			if m, ok := p.mapLit().(*MapLit); ok {
 				m.Orm = true
 				s.Data = append(s.Data, m)
+				for _, x := range m.Keys {
+					in.Lost = in.Lost || !Terms(x, nil, func(*Binary) {})
+				}
 			}
 			continue
 		}
 		if !p.isWord() || p.k() == KwOr || p.word() == "and" {
-			p.next()
+			switch p.next().Kind {
+			case AndAnd, OrOr, KwOr, Name, Comma, LParen, RParen:
+			default:
+				in.Lost = true
+			}
 			continue
 		}
 		start := p.pos()
@@ -214,6 +267,7 @@ func (p *parser) sqlTests(s *SqlStmt, prec int, words ...string) (list []*Binary
 				s.Data = append(s.Data, x)
 			} else {
 				s.Columns = append(s.Columns, x)
+				in.Lost = true
 			}
 			continue
 		}
@@ -247,19 +301,21 @@ func (p *parser) sqlExpr(prec int) (x Expr) {
 }
 
 // Terms calls test for each of the comparisons that a condition of a dynamic query is made of.
-// in, if any, enters a branch of an `if`, and gives what leaves it.
-func Terms(x Expr, in func(*IfBranch) func(), test func(*Binary)) {
+// in, if any, enters a branch of an `if`, and gives what leaves it. It reports whether V
+// understands the condition: it does not know about `else`.
+func Terms(x Expr, in func(*IfBranch) func(), test func(*Binary)) (ok bool) {
 	switch x := x.(type) {
 	case *Paren:
-		Terms(x.X, in, test)
+		return Terms(x.X, in, test)
 	case *Binary:
 		if x.Op == AndAnd || x.Op == OrOr {
-			Terms(x.X, in, test)
-			Terms(x.Y, in, test)
-		} else {
-			test(x)
+			ok = Terms(x.X, in, test)
+			return Terms(x.Y, in, test) && ok
 		}
+		test(x)
+		return true
 	case *If:
+		ok = len(x.Branches) == 1
 		for _, b := range x.Branches {
 			out := func() {}
 			if in != nil {
@@ -268,14 +324,17 @@ func Terms(x Expr, in func(*IfBranch) func(), test func(*Binary)) {
 			for _, s := range b.Body.Stmts {
 				switch s := s.(type) {
 				case *ExprStmt:
-					Terms(s.X, in, test)
+					ok = Terms(s.X, in, test) && ok
 				case *AssignStmt: // of set, where V takes both signs
 					if len(s.Lhs) == 1 && len(s.Rhs) == 1 {
 						test(&Binary{X: s.Lhs[0], Op: s.Op, Y: s.Rhs[0]})
 					}
+				default:
+					ok = false
 				}
 			}
 			out()
 		}
 	}
+	return ok
 }

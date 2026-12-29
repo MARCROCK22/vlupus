@@ -2920,6 +2920,73 @@ fn q12(db voidptr, arg int) ! {
 	}!
 }
 
+fn q13(db voidptr, arg int) ! {
+	a := sql db {
+		dynamic select from Person where if arg > 0 {
+			age >= arg
+		},
+		name == 'a' order by id
+	}!
+	println(a)
+}
+
+fn q14(db voidptr, arg int) ! {
+	sql db {
+		dynamic update Person set if arg > 0 {
+			age = arg
+		} where if arg > 0 {
+			id == arg
+		}
+	}!
+}
+
+fn q15(db voidptr, arg int) ! {
+	a := sql db {
+		dynamic select from Person { where if arg > 0 {
+			age >= arg
+		}
+		} order by id
+	}!
+	println(a)
+}
+
+fn q16(db voidptr, arg int) ! {
+	a := sql db {
+		dynamic select from Person where {
+			nothing == 1
+		} order id
+	}!
+	println(a)
+}
+
+fn q17(db voidptr, arg int) ! {
+	a := sql db {
+		dynamic select from Person where {
+			nothing == 1
+		} limit
+	}!
+	println(a)
+}
+
+fn q18(db voidptr, arg int) ! {
+	a := sql db {
+		dynamic select from Person word where {
+			nothing == 1
+		}
+	}!
+	println(a)
+}
+
+fn q19(db voidptr, arg int) ! {
+	a := sql db {
+		dynamic select from Person where {
+			nothing == 1
+		}
+		select from
+	}!
+	println(a)
+}
+
 fn main() {}
 -- types_in_c_functions.v --
 struct C.Only {}

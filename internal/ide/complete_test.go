@@ -1030,6 +1030,7 @@ fn (b Box) sized(s Size) string {
 		{"fn f(db int) {\n\tx := sql db {\n\t\tselect from User where id == 1 order by ¦\n\t}!\n}", "id: field int, desc: keyword", "size"},
 		{"fn f(db int) {\n\tx := sql db {\n\t\tselect from User where id is n¦\n\t}!\n}", "none: keyword", ""},
 		{"fn f(db int, some bool) {\n\tx := sql db {\n\t\tdynamic select from Box where {\n\t\t\tif some {\n\t\t\t\ts¦\n\t\t\t}\n\t\t}\n\t}!\n}", "size: field Size, some: variable bool", "id"},
+		{"fn f(db int, some bool) {\n\tx := sql db {\n\t\tdynamic select from Box where if some {\n\t\t\ts¦\n\t\t}\n\t}!\n}", "size: field Size, some: variable bool", "id"},
 		{"fn f(db int, some bool) {\n\tx := sql db {\n\t\tdynamic select from Box where {\n\t\t\tif some {\n\t\t\t\tsize == .¦\n\t\t\t}\n\t\t}\n\t}!\n}", "small: value, large", "size"},
 		{"struct Kept {\n\tid int\n\tkey string @[skip]\n\town string @[sql: '-']\n\tnick string @[sql: 'other']\n}\n\nfn f(db int) {\n\tx := sql db {\n\t\tselect from Kept where ¦\n\t}!\n}", "id: field int, nick: field string", "key own"},
 		{"fn f(db int, some bool) {\n\tfilter := {\n\t\tif some {\n\t\t\tid == 1\n\t\t},\n\t\tif !some {\n\t\t\tn¦\n\t\t}\n\t}\n\tx := sql db {\n\t\tdynamic select from User where filter\n\t}!\n}", "name: field string", "size"},

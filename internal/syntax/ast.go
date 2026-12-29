@@ -232,6 +232,9 @@ type (
 		Body   Span
 		Blocks []Span // the pairs of braces in the body
 		Stmts  []*SqlStmt
+		// Lost tells that V may not understand all of it. Then it leaves the whole block out
+		// without a word, and does not look for the columns that it needs to write C.
+		Lost bool
 	}
 	// SqlStmt is one of the statements in the braces of sql. A column is an Ident, or a Selector
 	// if it says of which table it is.
@@ -246,7 +249,7 @@ type (
 		Joined  []Expr    // the other tables
 		Sets    []*Binary // `column = value`, where the value can be missing
 		Tests   []*Binary // of where: `column == value`. Op is Name for like and ilike
-		Data    []Expr    // where they are from if it is dynamic: a MapLit, or a variable that has it
+		Data    []Expr    // where they are from if it is dynamic: a MapLit, which may have no braces, or a variable that has it
 		Values  []Expr    // what it inserts, the limit and the offset
 	}
 	// MutExpr is `mut x` or `shared x` where V allows it before a value.
