@@ -581,7 +581,7 @@ func (in *Info) Problems(again []*Info, f func(*Unit, Diag)) {
 			if len(again[i].Unit.File.Errors()) > 0 {
 				continue
 			}
-		} else if in.Unit.File.Damaged(o.Node) {
+		} else if bad, _ := in.Unit.File.Damaged(o.Node); bad {
 			continue
 		}
 		where := ""
@@ -628,7 +628,7 @@ func (in *Info) Dormant(path []syntax.Node, off int) func(*Object) *Object {
 			return n.Comptime && asksPlatform(n.Subject)
 		case *syntax.If:
 			return slices.ContainsFunc(branchesAt(n, off), func(g guard) bool {
-				return branchTruth(g.x, g.branch, in.World.Target) != project.Yes &&
+				return BranchTruth(g.x, g.branch, in.World.Target) != project.Yes &&
 					slices.ContainsFunc(g.x.Branches[:g.branch+1], func(b *syntax.IfBranch) bool { return asksPlatform(b.Cond) })
 			})
 		}
@@ -733,7 +733,7 @@ func branchesAt(n syntax.Node, off int) []guard {
 // mayBuild reports whether t can be a platform for which V compiles what is in all of these
 // branches.
 func mayBuild(all []guard, t project.Target) bool {
-	return !slices.ContainsFunc(all, func(g guard) bool { return g.x != nil && branchTruth(g.x, g.branch, t) == project.No })
+	return !slices.ContainsFunc(all, func(g guard) bool { return g.x != nil && BranchTruth(g.x, g.branch, t) == project.No })
 }
 
 // asksPlatform reports whether what $if or $match ask is about the platform or a flag, and

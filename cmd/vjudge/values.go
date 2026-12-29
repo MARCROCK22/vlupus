@@ -140,7 +140,7 @@ func (v *rewriter) program(p bundle, root string) {
 		}
 	}
 	v.spent("server", start)
-	w := &trial{rewriter: v, p: p, root: root, texts: texts}
+	w := &tryout{rewriter: v, p: p, root: root, texts: texts}
 	for _, list := range levels {
 		w.judge(list)
 	}
@@ -171,8 +171,8 @@ func wholeAround(f *syntax.File, at syntax.Span) (end int) {
 	return end
 }
 
-// trial is a program that is checked with some changes, again and again.
-type trial struct {
+// tryout is a program that is checked with some changes, again and again.
+type tryout struct {
 	*rewriter
 	p      bundle
 	root   string
@@ -180,7 +180,7 @@ type trial struct {
 	before map[string]bool // what V says without any change, nil if nobody asked
 }
 
-func (w *trial) judge(list []*rewrite) {
+func (w *tryout) judge(list []*rewrite) {
 	for left := list; len(left) > 0; { // V may leave a block at the first fault
 		n, whole := 0, map[string]bool{}
 		for _, e := range w.ask("places", left, true) {
@@ -281,7 +281,7 @@ func (w *trial) judge(list []*rewrite) {
 
 // refused reports whether V finds something wrong in a file without any change, as when it is for
 // another platform.
-func (w *trial) refused(path string) bool {
+func (w *tryout) refused(path string) bool {
 	for key := range w.before {
 		if strings.HasPrefix(key, w.c.rel(path)+":") {
 			return true
@@ -290,7 +290,7 @@ func (w *trial) refused(path string) bool {
 	return false
 }
 
-func (w *trial) place(x *rewrite) string {
+func (w *tryout) place(x *rewrite) string {
 	return place(w.c, x.path, w.base.File(x.path).Lines(), x.Pos())
 }
 
@@ -304,7 +304,7 @@ type fault struct {
 func (f *fault) key() string { return fmt.Sprintf("%s:%d: %s", f.path, f.line, f.message) }
 
 // ask checks the program with some changes in it, or with what V cannot accept in their places.
-func (w *trial) ask(why string, list []*rewrite, none bool) (out []*fault) {
+func (w *tryout) ask(why string, list []*rewrite, none bool) (out []*fault) {
 	defer w.spent(why, time.Now())
 	type piece struct {
 		syntax.Span
@@ -371,7 +371,7 @@ func (w *trial) ask(why string, list []*rewrite, none bool) (out []*fault) {
 	}
 	given := strings.NewReplacer("-ownership", "-d ownership", "-autofree", "-d autofree").Replace(w.p.flags)
 	flags := slices.DeleteFunc(strings.Fields(given), func(s string) bool { return s == "-W" }) // an import without a use is no error
-	v, err := compiler(w.c, w.root, given)
+	v, err := builtFor(w.c, w.root, given)
 	if err != nil {
 		w.r.bad("no compiler", w.c.rel(w.p.input[0]), "%v", err)
 		return nil

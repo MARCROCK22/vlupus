@@ -91,6 +91,12 @@ func TestPostfix(t *testing.T) {
 		{"fn f() {\n\tthings.¦\n}", "print!", ""},
 		{"fn f() {\n\tS.¦\n}", "print!", ""},
 		{"fn f(n int) {\n\tprintln(n.¦)\n}", "print!", ""},
+
+		// V takes the name after the dot from the next line.
+		{"fn f(items []int) {\n\titems.¦\n\tprintln('')\n}", "for!", "for ${1:item} in items {\n\t$0\n}"},
+		{"fn f(n int) {\n\tn.¦\n\ta := 1\n}", "print!", "println(n)\n\ta := 1"},
+		{"fn f(n int) {\n\tm := n.¦\n\tprintln('')\n}", "print!", ""},
+		{"fn f() int {\n\tn := maybe().¦\n\tprintln('')\n}", "or!", "n := maybe() or { ${1:''} }$0\n\tprintln('')"},
 	} {
 		got := taken(t, "-- v.mod --\nModule {}\n-- main.v --\n"+head+c.code+"\n"+things, c.label)
 		_, got, _ = strings.Cut(got, "fn act() ! {}\n\n")

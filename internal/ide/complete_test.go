@@ -175,6 +175,7 @@ interface Named {
 		{"fn f(s string) {\n\ts.¦\n}", "len, str, trim_space", "secret is_lit"},
 		{"fn (ages map[string]Cat) oldest() Cat {\n\treturn ages['a']\n}\n\nfn f(ages map[string]Cat) {\n\tages.¦\n}", "oldest: method fn () Cat, keys", ""},
 		{"enum Color {\n\tred\n}\n\ntype Paint = Color\n\nfn f() {\n\tc := Paint.¦\n}", "red: value, from", ""},
+		{"enum Color {\n\tred\n}\n\nstruct Pen {\n\tcolor Color = .¦\n\tname  ?string\n}", "red: value", ""},
 		{"fn f(a Animal) {\n\ta.¦\n}", "legs, type_name, type_idx, str", "name"},
 		{"fn f(a Animal) {\n\tif a is Cat {\n\t\ta.¦\n\t}\n}", "name, id, legs", ""},
 		{"fn f(a Animal) {\n\tmatch a {\n\t\tCat, Dog { println(a¦) }\n\t}\n}", "a: variable Animal", ""},

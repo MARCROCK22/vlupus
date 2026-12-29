@@ -891,6 +891,22 @@ func TestHoverDeep(t *testing.T) {
 	}
 }
 
+// TestHoverDocsInside looks at what begins in the line of what it is in, which the comment
+// above is about.
+func TestHoverDocsInside(t *testing.T) {
+	src := "module main\n\n// it is f\nfn f() { struct Inner {\n\t\ta int\n\t}\n}\n\n// it is P\npub struct P { size int }\n"
+	path := filepath.Join(vtest.Write(t, "-- main.v --\n"+src), "main.v")
+	s := cache.New(vtest.Config())
+	for name, want := range map[string]string{"f()": "it is f", "Inner": "", "P {": "it is P", "size": ""} {
+		h := ide.Hover(s, path, strings.Index(src, name))
+		if h == nil {
+			t.Errorf("no hover of %s", name)
+		} else if h.Doc != want {
+			t.Errorf("%s: got %q, want %q", name, h.Doc, want)
+		}
+	}
+}
+
 func TestHoverDocs(t *testing.T) {
 	for name, tt := range map[string]struct{ above, after, want string }{
 		"lines":                  {"// it is x\n// and more", "", "it is x\nand more"},

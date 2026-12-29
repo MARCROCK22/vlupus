@@ -18,7 +18,7 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		ft, m = c.selector(sel, true)
 		recv := c.recv
 		c.record(sel, ft)
-		if elem, ok := takesElements(sel, x, c.base(recv)); ok {
+		if elem, ok := c.takesElements(sel, x, c.base(recv)); ok {
 			return c.arrayCall(x, sel, ft, m, elem, want)
 		}
 		if list, ok := sel.X.(*syntax.ArrayLit); ok && sel.Sel.Name == "to_fixed_size" {
@@ -297,8 +297,14 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 		}
 		if a.Spread {
 			spread = true
-			c.value(a.X, &Array{pt})
 			pos++
+			if list, ok := a.X.(*syntax.ArrayLit); ok && !variadic { // V does not compare what is in it
+				for _, e := range list.Elems {
+					c.value(e, nil)
+				}
+				continue
+			}
+			c.value(a.X, &Array{pt})
 			continue
 		}
 		want := pt
@@ -331,6 +337,9 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 			if _, isList := c.under(at).(*Array); isList && c.assignable(&Array{pt}, at) {
 				continue
 			}
+		}
+		if _, isLit := x.Fn.(*syntax.FnLit); isLit && strings.HasPrefix(c.unit.File.Src[a.Pos():], "shared") {
+			continue // V does not look at what it is, as it does for a function with a name
 		}
 		c.argument(a, pt, at, name, p, pos)
 	}
@@ -381,7 +390,11 @@ var anyArgument = map[string]bool{"print": true, "println": true, "eprint": true
 
 func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, pos int) {
 	if r, ok := at.(*Result); ok && !c.assignable(pt, at) {
-		c.mustUnwrap(a.X, r)
+		if c.lets(pt, r, "argument") {
+			c.dropped(a.X, r)
+		} else {
+			c.mustUnwrap(a.X, r)
+		}
 		return
 	}
 	if at == Void {
@@ -450,13 +463,14 @@ func (c *checker) argCount(x *syntax.Call, f *Fn, name string, got int, options 
 
 // takesElements reports whether x calls an array method whose argument may be an
 // expression over `it`, or over `a` and `b`.
-func takesElements(sel *syntax.Selector, x *syntax.Call, recv Type) (elem Type, ok bool) {
+func (c *checker) takesElements(sel *syntax.Selector, x *syntax.Call, recv Type) (elem Type, ok bool) {
 	switch recv.(type) {
 	case *Array, *Fixed:
 	default:
 		return nil, false
 	}
-	if len(x.Args) != 1 || x.Args[0].Name != nil {
+	// While a name is missing, what follows can look like another argument: `it.a == . && it.b`.
+	if len(x.Args) == 0 || x.Args[0].Name != nil || len(x.Args) > 1 && !c.doubt && c.mute == 0 {
 		return nil, false
 	}
 	switch sel.Sel.Name {
@@ -481,7 +495,7 @@ func (c *checker) overUnknown(sel *syntax.Selector, x *syntax.Call, recv Type) b
 	if _, param := deref(recv).(*TypeParam); recv != nil && !param {
 		return false
 	}
-	if _, ok := takesElements(sel, x, &Array{}); !ok {
+	if _, ok := c.takesElements(sel, x, &Array{}); !ok {
 		return false
 	}
 	s := c.open(syntax.Span{P: x.LParen, E: int32(x.End())})
@@ -550,6 +564,9 @@ func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Me
 		}
 	}
 	at := c.value(arg, w)
+	for _, a := range x.Args[1:] {
+		c.value(a.X, nil)
+	}
 	c.close(s)
 	if f, ok := c.base(at).(*Fn); ok && f != nil && isFunction(arg) {
 		at = f.Ret

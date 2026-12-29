@@ -328,7 +328,7 @@ func (m *mistake) check(c *corpus, root string, p program) (string, error) {
 			return "", err
 		}
 	}
-	v, err := compiler(c, root, p.flags)
+	v, err := builtFor(c, root, p.flags)
 	if err != nil {
 		return "", err
 	}
@@ -353,8 +353,8 @@ func (m *mistake) check(c *corpus, root string, p program) (string, error) {
 	return string(out), nil
 }
 
-// compiler returns the V of root, a copy of its code, that some flags need.
-func compiler(c *corpus, root, flags string) (string, error) {
+// builtFor returns the V of root, a copy of its code, that some flags need.
+func builtFor(c *corpus, root, flags string) (string, error) {
 	v := filepath.Join(root, "v")
 	if !strings.Contains(flags, "-d ownership") {
 		return v, nil

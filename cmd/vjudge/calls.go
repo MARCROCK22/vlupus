@@ -168,8 +168,8 @@ func topNames(f *syntax.File) (out []string) {
 	return out
 }
 
-// said is a call as V sees it. sign is nil if it does not know what is called.
-type said struct {
+// saidCall is a call as V sees it. sign is nil if it does not know what is called.
+type saidCall struct {
 	from int
 	args [][3]int // where they begin and end, and 1 if they are `name: value`
 	name string   // with the module and the type
@@ -177,8 +177,8 @@ type said struct {
 }
 
 // askCalls returns the calls that V sees in each file that it reads, by where they end.
-func askCalls(c *corpus, p bundle) map[string]map[int]said {
-	out := map[string]map[int]said{}
+func askCalls(c *corpus, p bundle) map[string]map[int]saidCall {
+	out := map[string]map[int]saidCall{}
 	questions := make([]string, len(p.files))
 	for i, path := range p.files {
 		questions[i] = c.rel(path) + ":1:fn^0"
@@ -198,7 +198,7 @@ func askCalls(c *corpus, p bundle) map[string]map[int]said {
 		if calls == "" { // it is not part of the program, or calls nothing
 			continue
 		}
-		in := map[int]said{}
+		in := map[int]saidCall{}
 		for call := range strings.SplitSeq(calls, "\x01") {
 			parts := strings.Split(call, "\x02")
 			var skipped bool
@@ -210,7 +210,7 @@ func askCalls(c *corpus, p bundle) map[string]map[int]said {
 			if _, ok := in[end]; ok {
 				continue // it was seen before the branches that are not built
 			}
-			x := said{from: from, name: parts[1]}
+			x := saidCall{from: from, name: parts[1]}
 			for span := range strings.SplitSeq(spans, ",") {
 				var a [3]int
 				if k, _ := fmt.Sscanf(span, "%d-%d-%d", &a[0], &a[1], &a[2]); k == 3 {
@@ -244,7 +244,7 @@ type caller struct {
 	src  string
 }
 
-func (t *caller) file(calls map[int]said) {
+func (t *caller) file(calls map[int]saidCall) {
 	text, err := os.ReadFile(t.path)
 	if err != nil {
 		t.r.bad("unreadable", t.c.rel(t.path), "%v", err)
@@ -283,7 +283,7 @@ func (t *caller) where(off int) string {
 	return place(t.c, t.path, t.s.File(t.path).Lines(), off)
 }
 
-func (t *caller) call(x *syntax.Call, calls map[int]said) {
+func (t *caller) call(x *syntax.Call, calls map[int]saidCall) {
 	where, line := t.where(int(x.LParen)), around(t.src, syntax.Span{P: int32(x.Fn.Pos()), E: int32(x.Fn.End())})
 	defer func() {
 		if e := recover(); e != nil {
@@ -334,7 +334,7 @@ func (t *caller) call(x *syntax.Call, calls map[int]said) {
 }
 
 // compareCall tells what is wrong in a signature.
-func compareCall(got *ide.Signature, v said, off int) (why, detail string) {
+func compareCall(got *ide.Signature, v saidCall, off int) (why, detail string) {
 	name, _, _ := strings.Cut(strings.TrimPrefix(got.Label, "fn "), "(")
 	if name != v.sign[0] {
 		return "another function", ""

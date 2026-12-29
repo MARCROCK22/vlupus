@@ -514,15 +514,14 @@ var otherBuiltins = regexp.MustCompile(`^vlib/builtin/(js|wasm|\w+_bare)/`)
 // unbuilt tells if V leaves out the code at off when it builds for this platform without
 // flags. Then it says nothing about what is there.
 func (t *retyper) unbuilt(off int) string {
-	if otherBuiltins.MatchString(t.c.rel(t.path)) || t.leaves(off, t.s.Config.Target) {
+	if otherBuiltins.MatchString(t.c.rel(t.path)) || t.leaves(off, t.s.Config.Target.Usual()) {
 		return "a name that is not known in code that V leaves out here: for other platforms or flags"
 	}
 	return ""
 }
 
-// leaves is unbuilt for any platform.
+// leaves is unbuilt for any platform, with the flags that the code may need if it is not a usual one.
 func (t *retyper) leaves(off int, target project.Target) bool {
-	target = target.Usual()
 	file := strings.Replace(filepath.Base(t.path), "_test.", ".", 1)
 	if filepath.Ext(file) == ".v" && len(target.Sources([]string{file})) == 0 {
 		return true

@@ -17,7 +17,7 @@ const afterMembers = 5
 func (c *completer) postfix(start int, path []syntax.Node) {
 	i := len(path) - 1
 	for ; i > 0; i-- {
-		if s, ok := path[i].(*syntax.Selector); ok && s.Sel.Pos() == start {
+		if s, ok := path[i].(*syntax.Selector); ok && s.X.End() < start && start <= s.Sel.Pos() {
 			break
 		}
 	}
@@ -57,6 +57,9 @@ func (c *completer) postfix(start int, path []syntax.Node) {
 		around = path[i-2] // the ! of items.for! is part of what is typed
 	}
 	_, statement := around.(*syntax.ExprStmt)
+	if start < s.Sel.Pos() { // the name is taken from the next line, with what follows it there
+		statement = opens(path[:i+1])
+	}
 	if fails {
 		if all := c.handlers(in, u, statement); len(all) > 0 {
 			offer("or!", func(_ *pen, d *draft) bool { d.add(x + " "); all[0].in(d); return true })
@@ -179,6 +182,19 @@ func (p *pen) match(d *draft, x string, o *sema.Object) bool {
 		d.add("}\n")
 	}
 	d.add("}")
+	return true
+}
+
+// opens reports whether a statement begins with the value that path leads to.
+func opens(path []syntax.Node) bool {
+	x := path[len(path)-1]
+	for _, n := range slices.Backward(path) {
+		if _, ok := n.(*syntax.Block); ok {
+			break
+		} else if n.Pos() != x.Pos() {
+			return false
+		}
+	}
 	return true
 }
 

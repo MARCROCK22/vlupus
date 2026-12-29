@@ -645,7 +645,7 @@ func (c *completer) member(start int, path []syntax.Node) {
 	for i, n := range slices.Backward(path) {
 		switch n := n.(type) {
 		case *syntax.Selector:
-			if n.Sel.Pos() == start {
+			if n.X.End() < start && start <= n.Sel.Pos() { // the name may be that in the next line
 				switch in := path[max(0, i-1)].(type) {
 				case *syntax.ForIn:
 					if in.Comptime {
@@ -660,7 +660,7 @@ func (c *completer) member(start int, path []syntax.Node) {
 				return
 			}
 		case *syntax.EnumVal:
-			if n.Name.Pos() == start {
+			if n.Pos() < start && start <= n.Name.Pos() {
 				if call, ok := path[max(0, i-1)].(*syntax.ComptimeCall); ok && call.Name.Name == "embed_file" {
 					c.offer(compressions, 0, nil)
 				} else if t := c.in.TypeOf(n); t != nil {

@@ -244,5 +244,5 @@ type Comment struct{ Pos, End int32 }
 // Error is a syntax error.
 type Error struct {
 	Pos, End int32
-	Msg      string
+	Msg      string // empty where V goes on, although something is missing or left over
 }

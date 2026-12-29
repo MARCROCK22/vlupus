@@ -98,6 +98,7 @@ fn of_any[T]() things.Opts {
 		{"fn f(c Context, n int) {\n\t_ := Many{opts: ¦}\n}", "things.Opts{}, c.opts, build, usual, things.default_opts, things.Opts.new"},
 		{"fn f(o things.Opts, n int) {\n\t_ := Many{opts: opt¦}\n}", "things.Opts{}, things.default_opts, things.Opts.new"},
 		{"fn f(o things.Opts, n int) {\n\t_ := Many{opts: things.¦}\n}", "Opts{}, default_opts"},
+		{"fn f(mut o things.Opts) {\n\to = things.¦\n\tprintln('')\n}", "Opts{}, default_opts"},
 		{"fn f(l []things.Opts) {\n\t_ := Many{list: ¦}\n}", "[], []things.Opts{}, l"},
 		{"fn f() {\n\t_ := Many{list: [¦]}\n}", "things.Opts{}, build, usual, things.default_opts, things.Opts.new"},
 		{"fn f() {\n\t_ := Many{table: ¦}\n}", "map[string]int{}, {}"},

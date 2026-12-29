@@ -109,7 +109,7 @@ func TestSkim(t *testing.T) {
 		{"import a\n// import b\nfn important() {}\n", true},
 		{"import a {\nb }\nimport c", true},
 		{"#!/usr/bin/env v\nimport a // b\nprintln('import c')\n", true},
-		{"import a.\nfn b() {}\n", true},
+		{"import a.\nfn b() {}\n", false}, // a name
 		{"module a\n\n$match @OS {\n\t'linux' {\n\t\timport b\n\t}\n}\n$if c ? {\n\t$if d ? {\n\t\timport e\n\t}\n}\nfn f() {}\n", true},
 		{"fn a() {}\n}\nfn b() {}\n", false},
 		{"fn a() {", false},
@@ -140,6 +140,8 @@ func TestBodyEnd(t *testing.T) {
 		{"\tb := fn ['d, int]('}')\n}", false},
 		{"\tb(&'d int, '}')\n}", false},
 		{"\tb(c]\n}", false},
+		{"\t$if b {\n\t\tc.$(d)\n\t}\n}", true},
+		{"\t${\n\t}\n}", false},
 	} {
 		end, sure := bodyEnd("{"+tt.body, 1)
 		if sure != tt.sure || sure && end != len(tt.body) {

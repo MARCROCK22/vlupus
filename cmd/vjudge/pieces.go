@@ -30,11 +30,11 @@ func (v *rewriter) accepted(src string, list *ide.Completion, it ide.Choice, fro
 	if it.Snippet != "" && expand(it.Snippet) != text {
 		v.r.bad("the snippet and the text differ", it.Label, "%s and %s", expand(it.Snippet), text)
 	}
-	return apply(src, append([]ide.Edit{{Span: list.Replace, New: text}}, it.Edits...), from, to)
+	return taken(src, append([]ide.Edit{{Span: list.Replace, New: text}}, it.Edits...), from, to)
 }
 
-// apply returns what is between two places of a text after some changes, and the changes elsewhere.
-func apply(src string, all []ide.Edit, from, to int) (text string, edits []ide.Edit) {
+// taken returns what is between two places of a text after some changes, and the changes elsewhere.
+func taken(src string, all []ide.Edit, from, to int) (text string, edits []ide.Edit) {
 	var inside []ide.Edit
 	for _, e := range all {
 		if from <= e.Span.Pos() && e.Span.End() <= to {
@@ -218,7 +218,7 @@ func (v *rewriter) fills(path, src string) (out []*rewrite) {
 		}
 		x := &rewrite{what: what, path: path, Span: syntax.Span{P: int32(n.Pos()), E: int32(n.End())}, none: none}
 		for _, edits := range a.Edits {
-			x.text, x.edits = apply(now, edits, n.Pos(), n.End()+len(now)-len(src))
+			x.text, x.edits = taken(now, edits, n.Pos(), n.End()+len(now)-len(src))
 		}
 		if slices.ContainsFunc(x.edits, func(e ide.Edit) bool { return !strings.Contains(e.New, "import ") }) {
 			v.r.skip("there is nothing to fill in, but for what is around", 1)

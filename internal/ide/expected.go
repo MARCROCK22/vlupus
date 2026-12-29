@@ -42,7 +42,7 @@ type hope struct {
 // expecting finds out what is expected of the name at the place.
 func (c *completer) expecting() {
 	in, off, path := c.in, c.off, c.path
-	if c.prefix == "" && (c.start == 0 || c.src[c.start-1] != '.') {
+	if c.prefix == "" && (c.start == 0 || c.src[c.start-1] != '.' || c.ahead()) {
 		if n := len(path); n > 0 && strings.TrimSpace(c.src[strings.LastIndexByte(c.src[:off], '\n')+1:off]) == "" {
 			if _, ok := path[n-1].(*syntax.Block); ok { // a statement begins
 				return
@@ -64,6 +64,17 @@ func (c *completer) expecting() {
 	if c.hope.typ = in.Expected(off); c.hope.typ != nil {
 		c.hope.around(in, path, off)
 	}
+}
+
+// ahead reports whether the name after the dot at the place, of which nothing is written, is taken
+// from the next line. It does not matter where a statement begins, as nothing is expected there.
+func (c *completer) ahead() bool {
+	for i, n := range slices.Backward(c.path) {
+		if s, ok := n.(*syntax.Selector); ok && s.X.End() < c.start && c.start < s.Sel.Pos() {
+			return !opens(c.path[:i+1])
+		}
+	}
+	return false
 }
 
 // around finds out what the code does with the value at off, which path leads to.

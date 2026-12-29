@@ -64,3 +64,20 @@ func TestModulesOfChanged(t *testing.T) {
 		}
 	}
 }
+
+// TestModulesOfBefore lists the modules in a snapshot when a file has already changed, as what
+// goes on in the background does.
+func TestModulesOfBefore(t *testing.T) {
+	dir := vtest.Write(t, "-- v.mod --\nModule {}\n-- main.v --\nmodule main\n-- shapes/shapes.v --\nmodule main\n")
+	path := filepath.Join(dir, "shapes", "shapes.v")
+	before := New(vtest.Config())
+	before.File(path)
+	if err := os.WriteFile(path, []byte("module shapes\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := before.WithDiskChanges([]string{path})
+	before.Modules(dir)
+	if !slices.ContainsFunc(s.Modules(dir), func(m project.Module) bool { return m.Path == "shapes" }) {
+		t.Error("the module that the file has now is not there")
+	}
+}
