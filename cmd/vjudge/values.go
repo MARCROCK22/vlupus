@@ -243,8 +243,9 @@ func (w *tryout) judge(list []*rewrite) {
 	}
 	tried := 0
 	for round := 0; len(left) > 0; round++ {
-		if round == 30 {
+		if round == 100 {
 			w.r.skip("too many errors in a program", len(left))
+			fmt.Printf("  see too many errors for %d places of %s\n", len(left), w.c.rel(w.p.input[0]))
 			return
 		}
 		// All of them at once, and then one of each declaration.

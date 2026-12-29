@@ -1,2 +1,7 @@
 ^V refuses or!: missing return at end of function `…`\tvlib/v/tests/options/or_expr_with_nested_match_expr_test\.v:	it goes in place of a block that returns, and nothing comes after it
 ^V refuses (for|print)!: elsewhere: .*: (variable name `…` cannot start with `…`|function `…` is private)\tvlib/v/checker/tests/modules/generic_fn_own_module_private_access/main\.v:	V makes a copy of the function for the types of the call, with names of its own, and then refuses these
+^V refuses (print|var)!: use of moved value\b	the function uses it again later, and only the V that checks the ownership minds
+^V refuses for!: empty range: .*\tvlib/rand/.*\bsign_mask\b	V takes the variable for the constant sign_mask of math, and refuses the loop also when it is written by hand
+^V refuses (print|return)!: elsewhere: .*: (enum function calls must be known at compile time|enum value `…` overflows\b.*)\tvlib/v/tests/(enums/enum_with_comptime_fn_calls_test|c_enums/enum_symbolic_comptime_call_test\.c)\.v:	V calls the function to find out what an enum value is, and there it can print nothing nor return another number
+^V refuses return!: undefined ident: `…`\tvlib/v/tests/block_local_named_like_imported_const_test\.v:	the return takes the place of what the block gives to a variable
+^V refuses var!: `…` aliases mutable data.*\tvlib/v/tests/map_clone_struct_scope_test\.v:	if any method of a copy of a map is called, V forgets that it is a copy, and minds in other lines
