@@ -46,7 +46,11 @@ func rewriting(changes func(v *rewriter, path, src string) []*rewrite) func(*cor
 		c.files = nil
 		var list []bundle
 		for _, p := range all {
-			if c.hash(p.input[0])%c.parts != c.part {
+			key := p.input[0]
+			if strings.Contains(p.flags, "ownership") { // together, as they need another V
+				key = c.root
+			}
+			if c.hash(key)%c.parts != c.part {
 				continue
 			}
 			c.files = append(c.files, p.files...)
