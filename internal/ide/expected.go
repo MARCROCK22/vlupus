@@ -165,6 +165,7 @@ func (h *hope) around(in *sema.Info, path []syntax.Node, off int) {
 			h.asked, h.exact = i > 0, true
 		case *syntax.ArrayLit:
 			h.exact, h.listed = true, true
+			h.untold = off <= n.Elems[0].End() && defines(path[:i])
 			for _, x := range n.Elems { // another one can tell something else
 				if t := in.TypeOf(x); (x.End() < off || off < x.Pos()) && sema.Known(t) && !alike(in, h.typ, t) {
 					h.typ = nil
@@ -176,6 +177,21 @@ func (h *hope) around(in *sema.Info, path []syntax.Node, off int) {
 		}
 		return
 	}
+}
+
+// defines reports whether path leads to the value of a variable, or to that of a branch of it. In
+// a list that is one V does not look at what the other branches have.
+func defines(path []syntax.Node) bool {
+	for _, n := range slices.Backward(path) {
+		switch n.(type) {
+		case *syntax.DefineStmt:
+			return true
+		case *syntax.ExprStmt, *syntax.Block, *syntax.If, *syntax.IfBranch, *syntax.Match, *syntax.MatchBranch, *syntax.Paren:
+		default:
+			return false
+		}
+	}
+	return false
 }
 
 // alike reports whether a list for values of type t can have one of type other: two numbers may
