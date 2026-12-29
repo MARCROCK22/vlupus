@@ -851,6 +851,7 @@ func (c *checker) uncast(x *syntax.Selector, name string, call bool) (Type, *Mem
 		} else if t != nil && (m.Type == nil || !identical(t, m.Type)) {
 			t = nil
 		}
+		c.tieVariants(&m)
 		if m.Obj != nil && !slices.Contains(all, m.Obj) { // or else of the compiler
 			all = append(all, m.Obj)
 		}

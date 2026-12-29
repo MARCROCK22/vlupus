@@ -1204,6 +1204,18 @@ struct B { x int }
 struct C { x| int }
 fn f(a Any) int { return a.x }
 `, "y", "main.v:3: struct A { y int }\nmain.v:4: struct B { y int }\nmain.v:5: struct C { y int }\nmain.v:6: fn f(a Any) int { return a.y }"},
+		{"field of a variant next to the sum type that reads it", `
+-- main.v --
+type Any = C | Left
+type Left = A | B
+struct A { x| int }
+struct B { x int }
+struct C { x int }
+fn f(a Any) {
+	assert a is Left
+	assert a.x == 0
+}
+`, "y", "main.v:3: struct A { y int }\nmain.v:4: struct B { y int }\nmain.v:8: \tassert a.y == 0"},
 		{"field of two of the three variants of what is in an array", `
 -- main.v --
 type Shape = Circle | Ring | Square

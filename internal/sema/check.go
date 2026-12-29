@@ -307,6 +307,7 @@ func (c *checker) useAs(id *syntax.Ident, o *Object, t Type) {
 func (c *checker) useMember(id *syntax.Ident, m *Member) {
 	switch {
 	case m.Obj != nil:
+		c.tieVariants(m)
 		c.useAs(id, m.Obj, m.Type)
 		if c.info != nil && m.Obj.Kind.IsType() {
 			c.info.uses[len(c.info.uses)-1].Role = Field

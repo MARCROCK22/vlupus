@@ -223,32 +223,13 @@ func elsewhere(s *cache.Snapshot, types []typeIn, name string) (out []link) {
 	return out
 }
 
-// shared pairs the fields called name of the variants of each sum type that lets
-// them be read without knowing the variant.
-func shared(types []typeIn, name string) []link {
-	var out []link
-	for _, t := range types {
-		if t.obj.Kind != sema.SumObj {
-			continue
-		}
-		first := t.w.FieldOf(t.pkg, t.obj, name)
-		for _, v := range t.w.VariantsOf(t.pkg, t.obj) {
-			if m := t.w.FieldOf(t.pkg, v, name); m != nil && first != nil && !m.Same(first) {
-				out = append(out, link{iface: first, impl: m})
-			}
-		}
-	}
-	return out
-}
-
 // sizes are the fields of the maps and channels, which no code declares.
 var sizes = []string{"len", "cap", "closed"}
 
 // family returns objs with what must keep the same name: what other platforms have in
 // their place, the members that let types implement the interfaces they do, and the type
-// parameters of a type in its methods. With sums, also the fields that are read through
-// a sum type.
-func family(ctx context.Context, s *cache.Snapshot, roots []string, objs []*sema.Object, sums bool) []*sema.Object {
+// parameters of a type in its methods.
+func family(ctx context.Context, s *cache.Snapshot, roots []string, objs []*sema.Object) []*sema.Object {
 	known := map[string][]link{} // by module: each takes part in other programs
 	used := map[string][][2]*sema.Object{}
 	usedAs := func(m *sema.Object) [][2]*sema.Object {
@@ -290,9 +271,6 @@ func family(ctx context.Context, s *cache.Snapshot, roots []string, objs []*sema
 			files := related(s, roots, x)
 			types := having(ctx, s, roots, files, x.Name)
 			all = append(linked(ctx, s, roots, files, types, x.Name), elsewhere(s, types, x.Name)...)
-			if sums {
-				all = append(all, shared(types, x.Name)...)
-			}
 			known[x.Pkg.Key] = all
 		}
 		for _, l := range all {

@@ -15,6 +15,7 @@ type Member struct {
 	Name   string
 	Type   Type // of the field, or the *Fn of the method; nil if unknown
 	Method bool
+	sum    *Object // the sum type whose variants all have this field
 	// Mut tells that a method needs a mutable receiver.
 	Mut    bool
 	Quoted bool // V only finds the field with an @ before its name
@@ -383,6 +384,9 @@ func (e *env) fieldBelow(o *Object, args map[string]Type, name string, depth int
 	case has == 0:
 		return Member{}, absent
 	case has == len(variants) && (has == 1 || !part):
+		if has > 1 {
+			field.sum = o
+		}
 		return field, present
 	case has == 1 && !shared: // V also gives the field that only one variant has
 		field.part = true

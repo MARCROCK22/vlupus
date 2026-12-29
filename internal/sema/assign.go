@@ -173,6 +173,22 @@ func (c *checker) tie(to *Named, from Type, given map[string]bool) {
 	}
 }
 
+// tieVariants records the fields that let m be read through a sum type: all its variants have
+// one with that name.
+func (c *checker) tieVariants(m *Member) {
+	if m.sum == nil || c.info == nil {
+		return
+	}
+	for _, v := range c.w.info(m.sum).variants {
+		if x, f := c.find(v, m.Name, false); f == present && x.Obj != nil {
+			if !x.Obj.Same(m.Obj) {
+				c.info.ties = append(c.info.ties, [2]*Object{m.Obj, x.Obj})
+			}
+			c.tieVariants(&x)
+		}
+	}
+}
+
 // assignableArg is assignable for arguments, which V also passes by reference.
 func (c *checker) assignableArg(to, from Type) bool {
 	if c.assignable(to, from) {
@@ -538,6 +554,7 @@ func (c *checker) missingMember(n *Named, o *Object, t Type, done map[*Object]bo
 			return f.Name
 		}
 		if found == present {
+			c.tieVariants(&got)
 			c.stands(f, t, got.Obj)
 		}
 	}

@@ -44,7 +44,7 @@ func Renameable(s *cache.Snapshot, roots []string, path string, off int) (syntax
 // with it, nil if nothing does.
 func (r *renamer) allowed(objs []*sema.Object) error {
 	for {
-		all := family(r.ctx, r.s, r.roots, objs, false)
+		all := family(r.ctx, r.s, r.roots, objs)
 		if err := together(r.s, r.roots, r.path, all); err != nil || !isMember(all[0]) && all[0].Kind != sema.TypeParamObj {
 			return err
 		}
@@ -157,13 +157,7 @@ func Rename(ctx context.Context, s *cache.Snapshot, roots []string, path string,
 		return &Renaming{}, nil
 	}
 	r := renamer{ctx, s, roots, path, name}
-	out, err := r.rename(objs, false)
-	if err != nil && o.Kind == sema.FieldObj {
-		// The field may be read through a sum type, whose variants all have it.
-		if wider, e := r.rename(objs, true); e == nil {
-			out, err = wider, nil
-		}
-	}
+	out, err := r.rename(objs)
 	if err != nil {
 		return nil, err
 	}
@@ -183,9 +177,9 @@ type renamer struct {
 }
 
 // rename gives the objects and their family, which share their name, the new one.
-func (r *renamer) rename(objs []*sema.Object, sums bool) (*Renaming, error) {
+func (r *renamer) rename(objs []*sema.Object) (*Renaming, error) {
 	asked := r
-	all := family(r.ctx, r.s, r.roots, objs, sums)
+	all := family(r.ctx, r.s, r.roots, objs)
 	old := all[0].Name
 	v := open(r.s, r.path)
 	var files, affected, asC []string
@@ -219,7 +213,7 @@ func (r *renamer) rename(objs []*sema.Object, sums bool) (*Renaming, error) {
 	}
 	refs, doubts := uses(r.ctx, r.s, files, all, true, asC...)
 	if more := asked.joined(all, files, refs); len(more) > len(all) {
-		return asked.rename(more, sums)
+		return asked.rename(more)
 	}
 	out := &Renaming{Edits: map[*cache.File][]Edit{}, Doubts: doubts}
 	for _, ref := range refs {
