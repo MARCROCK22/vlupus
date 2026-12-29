@@ -45,7 +45,8 @@ type mention struct {
 }
 
 // foreign finds the name of o in the parts of a declaration that are not V, in the
-// templates it uses, and in the texts for x.$name() if o is a member.
+// templates it uses, and in the texts for x.$name() if o is a member, or for the name of a
+// type if it is one.
 func foreign(s *cache.Snapshot, in *sema.Info, f *cache.File, d syntax.Stmt, o *sema.Object) (out []mention) {
 	name := o.Name
 	add := func(from syntax.Span, list []Location) {
@@ -53,6 +54,7 @@ func foreign(s *cache.Snapshot, in *sema.Info, f *cache.File, d syntax.Stmt, o *
 			out = append(out, mention{from, l, false})
 		}
 	}
+	compares := o.Kind.IsType() && typeName.MatchString(f.Text()[d.Pos():d.End()])
 	syntax.Walk(d, func(n syntax.Node) bool {
 		switch n := n.(type) {
 		case *syntax.Sql:
@@ -80,6 +82,10 @@ func foreign(s *cache.Snapshot, in *sema.Info, f *cache.File, d syntax.Stmt, o *
 					out = append(out, mention{n.Span, Location{f, x.Name.Span}, true})
 				}
 			}
+		case *syntax.StringLit:
+			if compares && saysType(n.Span.Text(f.Text()), o) {
+				add(n.Span, words(f, n.Span, name))
+			}
 		case *syntax.ComptimeSelector:
 			if isMember(o) && textOf(in, d, f.Text(), n.Name, 0) == name {
 				syntax.Walk(d, func(x syntax.Node) bool {
@@ -96,6 +102,24 @@ func foreign(s *cache.Snapshot, in *sema.Info, f *cache.File, d syntax.Stmt, o *
 		add(from, inTemplate(s, path, name, map[string]bool{}))
 	})
 	return out
+}
+
+// typeName finds where code asks for the name of a type: typeof(x).name, T.name or x.type_name().
+var typeName = regexp.MustCompile(`\btypeof\b|\b[A-Z]\.name\b|\.type_name\(`)
+
+// saysType reports whether a text is the name that V gives to the type o: 'veb.RawHtml', or
+// 'App' for one of the program.
+func saysType(lit string, o *sema.Object) bool {
+	name := strings.TrimLeft(strings.Trim(lit, `'"`), "&[]?!")
+	mod, of := "", name
+	if i := strings.LastIndexByte(name, '.'); i >= 0 {
+		mod, of = name[:i], name[i+1:]
+	}
+	in := ""
+	if o.Unit != nil {
+		in = o.Unit.Module
+	}
+	return of == o.Name && (mod == in || mod == "" && in == "main" || strings.HasSuffix(mod, "."+in))
 }
 
 var (

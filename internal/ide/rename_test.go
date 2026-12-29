@@ -1125,6 +1125,14 @@ fn main() {
 	$if little_endian { println(little_endian) }
 }
 `, "little", "main.v:1: const little = 1\nmain.v:3: \t$if little_endian { println(little) }"},
+		{"type whose name is asked for", `
+-- page/page.v --
+module page
+pub struct Raw| {}
+fn a[T](x T) bool { return typeof(x).name == 'page.Raw' }
+fn b[T]() bool { return T.name in ['page.Raw', 'Raw', 'draw.Raw'] }
+fn c() string { return 'page.Raw' }
+`, "Html", "page/page.v:2: pub struct Html {}\n? page/page.v:3\n? page/page.v:4"},
 		{"field of a global called like its module", `
 -- a/a.v --
 module a
