@@ -1752,17 +1752,23 @@ func (p *parser) flags() Expr {
 		switch t := p.toks[i]; {
 		case t.Kind == LBrace:
 			p.i, p.errs = i, p.errs[:errs]
-			p.forgive()
-			bad := &BadExpr{exprNode: exprNode{Span{p.toks[from].Pos, p.prevEnd()}}}
-			if x.End() <= bad.End() {
-				bad.X = x
-			}
-			return bad
+			return p.words(from, x)
 		case t.Kind == EOF || t.NL && i > from:
 			p.beyond = p.beyond || p.partial && t.Kind == EOF
 			return x
 		}
 	}
+}
+
+// words stands for what goes from a token up to the cursor, that V only takes as words. It
+// looks like x.
+func (p *parser) words(from int, x Expr) *BadExpr {
+	p.forgive()
+	bad := &BadExpr{exprNode: exprNode{Span{p.toks[from].Pos, p.prevEnd()}}}
+	if x.End() <= bad.End() {
+		bad.X = x
+	}
+	return bad
 }
 
 func (p *parser) matchExpr(comptime bool, body func() *Block) *Match {
@@ -1853,8 +1859,7 @@ func (p *parser) patterns() (out []Expr) {
 			}
 			if p.i > end || len(p.errs) > errs && p.k() == LBrace {
 				p.errs = p.errs[:errs]
-				p.forgive()
-				x = &BadExpr{exprNode: exprNode{Span{p.toks[from].Pos, p.prevEnd()}}}
+				x = p.words(from, x)
 			}
 			out = append(out, x)
 		}

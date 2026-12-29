@@ -54,8 +54,11 @@ fn f(c Cart) {
 		"assert color == .| && !true":             "green",
 		"assert color == .| || (c.total == 1)":    "green",
 		"assert .| == color":                      "green",
-		"$for x in Cart.fields {\n\t\t$if x.| is string {\n\t\t}\n\t}":           "typ",
-		"$for x in Cart.fields {\n\t\t$if x.| == 'a' && !x.is_mut {\n\t\t}\n\t}": "name",
+		"$for x in Cart.fields {\n\t\t$if x.| is $int {\n\t\t}\n\t}":                           "name",
+		"$for x in Cart.fields {\n\t\t$match $int {\n\t\t\tx.| {}\n\t\t\t$else {}\n\t\t}\n\t}": "name",
+		"all := [color]\n\tprintln(all.any(it == .| && it.str() == 'a'))":                      "green",
+		"all := [color]\n\tprintln(all.filter(it == . && it.|))":                               "str",
+		"$for x in Cart.fields {\n\t\t$if x.| == 'a' && !x.is_mut {\n\t\t}\n\t}":               "name",
 	} {
 		s, path, off := at(code)
 		c := ide.Complete(s, path, off)

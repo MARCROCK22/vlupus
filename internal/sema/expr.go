@@ -75,6 +75,10 @@ func (c *checker) shorthand(x syntax.Expr, want Type) {
 
 func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 	switch x := x.(type) {
+	case *syntax.BadExpr:
+		if x.X != nil {
+			c.expr(x.X, want)
+		}
 	case *syntax.Ident:
 		return c.wider(x, c.ident(x), want)
 	case *syntax.Lit:

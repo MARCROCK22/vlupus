@@ -18,7 +18,7 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		ft, m = c.selector(sel, true)
 		recv := c.recv
 		c.record(sel, ft)
-		if elem, ok := takesElements(sel, x, c.base(recv)); ok {
+		if elem, ok := c.takesElements(sel, x, c.base(recv)); ok {
 			return c.arrayCall(x, sel, ft, m, elem, want)
 		}
 		if list, ok := sel.X.(*syntax.ArrayLit); ok && sel.Sel.Name == "to_fixed_size" {
@@ -463,13 +463,14 @@ func (c *checker) argCount(x *syntax.Call, f *Fn, name string, got int, options 
 
 // takesElements reports whether x calls an array method whose argument may be an
 // expression over `it`, or over `a` and `b`.
-func takesElements(sel *syntax.Selector, x *syntax.Call, recv Type) (elem Type, ok bool) {
+func (c *checker) takesElements(sel *syntax.Selector, x *syntax.Call, recv Type) (elem Type, ok bool) {
 	switch recv.(type) {
 	case *Array, *Fixed:
 	default:
 		return nil, false
 	}
-	if len(x.Args) != 1 || x.Args[0].Name != nil {
+	// While a name is missing, what follows can look like another argument: `it.a == . && it.b`.
+	if len(x.Args) == 0 || x.Args[0].Name != nil || len(x.Args) > 1 && !c.doubt && c.mute == 0 {
 		return nil, false
 	}
 	switch sel.Sel.Name {
@@ -494,7 +495,7 @@ func (c *checker) overUnknown(sel *syntax.Selector, x *syntax.Call, recv Type) b
 	if _, param := deref(recv).(*TypeParam); recv != nil && !param {
 		return false
 	}
-	if _, ok := takesElements(sel, x, &Array{}); !ok {
+	if _, ok := c.takesElements(sel, x, &Array{}); !ok {
 		return false
 	}
 	s := c.open(syntax.Span{P: x.LParen, E: int32(x.End())})
@@ -563,6 +564,9 @@ func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Me
 		}
 	}
 	at := c.value(arg, w)
+	for _, a := range x.Args[1:] {
+		c.value(a.X, nil)
+	}
 	c.close(s)
 	if f, ok := c.base(at).(*Fn); ok && f != nil && isFunction(arg) {
 		at = f.Ret
