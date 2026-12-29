@@ -1014,6 +1014,17 @@ pub fn log|() {}
 import hl
 fn main() { hl.log() }
 `, "show", "hl.js.v:2: pub fn show() {}\n? main.v:2"},
+		{"function only for the other platforms", `
+-- hl/hl_default.c.v --
+module hl
+pub fn log|() {}
+-- hl/hl_linux.c.v --
+module hl
+pub fn ready() {}
+-- main.v --
+import hl
+fn main() { hl.log() }
+`, "show", "hl_default.c.v:2: pub fn show() {}\n? main.v:2"},
 		{"function of a type that generic code calls", `
 -- main.v --
 struct Point {}

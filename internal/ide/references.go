@@ -156,7 +156,7 @@ func unknown(in *sema.Info, f *cache.File, d syntax.Stmt, o *sema.Object, asC []
 	of := func(x syntax.Expr) bool {    // x.f is a function: x is its module, or it can be its type
 		if id, ok := x.(*syntax.Ident); ok {
 			if u := in.UseAt(id.Pos()); u != nil && u.Obj != nil {
-				return u.Obj.Kind == sema.ModuleObj && u.Obj.Import == o.Pkg.Key || u.Obj.Kind == sema.TypeParamObj && static(o)
+				return u.Obj.Kind == sema.ModuleObj && u.Obj.Import == o.Pkg.Dir || u.Obj.Kind == sema.TypeParamObj && static(o)
 			}
 		}
 		return false
