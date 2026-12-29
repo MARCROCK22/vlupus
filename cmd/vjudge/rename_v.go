@@ -523,11 +523,14 @@ func firstError(out string) string {
 // blame looks for the new names that make V refuse a program, until it takes the others.
 func (t *tree) blame(p built, files []string, out string) (ok bool, err error) {
 	files = append(files, t.pages...)
+	why := out // what V said the last time that it did not take them
 	try := func(on func(swap) bool) bool {
 		if err == nil {
 			err = t.set(files, on)
 		}
-		ok, out, _ = t.check(t.dir, p)
+		if ok, out, _ = t.check(t.dir, p); !ok {
+			why = out
+		}
 		return ok
 	}
 	alone := func(x *symbol, left part) bool {
@@ -557,8 +560,8 @@ func (t *tree) blame(p built, files []string, out string) (ok bool, err error) {
 				t.r.bad("program that fails with no name to blame", p.of[0]+":1:1", "%s: %s", p, firstError(out))
 				return false, err
 			}
-			alone(x, t.left[x])
-			found, said[x] = append(found, x), out
+			alone(x, t.left[x]) // or it only breaks with others
+			found, said[x] = append(found, x), why
 		}
 		for _, x := range found {
 			b := broken{x, all}
