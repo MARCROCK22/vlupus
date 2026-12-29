@@ -282,6 +282,9 @@ func (p *parser) opens() bool {
 	return true
 }
 
+// borrows reports whether a body may lack the brace that opens it, as another one closes it.
+func (p *parser) borrows() bool { return p.spare() || p.lends || p.lent() }
+
 // lent reports whether a body can end with the brace of the branch that it is in, as `else`
 // comes later: for V that ends the branch too.
 func (p *parser) lent() bool {
