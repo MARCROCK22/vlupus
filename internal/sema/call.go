@@ -196,10 +196,10 @@ func (c *checker) mutableReceiver(x syntax.Expr, m *Member) {
 		return
 	}
 	unsafe := c.unsafe > 0
-	if _, ok := c.under(c.info.typeOf(x)).(*Array); ok {
+	if m.Obj != nil {
 		if n, ok := c.w.OwnerOf(m.Obj).(*Named); ok && n.Name == "array" { // and not one such as strings.Builder
-			if !changesArray[m.Name] {
-				return
+			if _, raw := c.under(c.info.typeOf(x)).(*Named); raw || !changesArray[m.Name] {
+				return // builtin has the struct itself
 			}
 			unsafe = unsafe && m.Name == "sort" // V only lets this one change it then
 		}
