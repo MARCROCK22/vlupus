@@ -257,7 +257,7 @@ func (t *tree) new(x *symbol) string { return t.first(x).name }
 
 // rewrite looks for the names that a test has in its texts, for all that has one of them to
 // get the same new one, also in the texts of some files. A name is surely one where the
-// text looks like JSON or like a value that V prints.
+// text looks like JSON, like an address or like a value that V prints.
 func (t *tree) rewrite(rel string, files, in []string, sure bool) {
 	old := map[string]*symbol{}
 	for _, f := range files {
@@ -381,7 +381,7 @@ func (t *newNames) said(rel string, sure bool, f func(at, end int, word string))
 				at, end := text.Pos()+m[0], text.Pos()+m[1]
 				before, after := strings.TrimRight(src[:at], ` \`), strings.TrimLeft(src[end:], ` \`)
 				code := slices.ContainsFunc(text.Parts, func(x syntax.Expr) bool { return x.Pos() <= at && at < x.End() })
-				if !(src[at] == '\\' && end == at+2) && !code && (!sure || strings.ContainsRune(":.'\"`", rune(before[len(before)-1])) || strings.ContainsRune(":'\"`{", rune(after[0]))) {
+				if !(src[at] == '\\' && end == at+2) && !code && (!sure || strings.ContainsRune(":.'\"`?&", rune(before[len(before)-1])) || strings.ContainsRune(":'\"`{", rune(after[0]))) {
 					f(at, end, escaped.ReplaceAllStringFunc(src[at:end], func(c string) string {
 						n, _ := strconv.ParseUint(c[len(c)-4:], 16, 32)
 						return string(rune(n))
