@@ -324,7 +324,7 @@ func (l *lab) settle(w way, list []*claim) error {
 			return false
 		}
 		for c := range base { // V says only once what is the same in several places
-			d.lost = d.lost || d.decl == nil && strings.ReplaceAll(c.text, d.a.name, "?") == d.said
+			d.lost = d.lost || d.decl == nil && strings.HasPrefix(strings.ReplaceAll(c.text, d.a.name, "?"), d.said)
 		}
 		l.j.prove(d)
 		return true

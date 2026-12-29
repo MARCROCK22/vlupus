@@ -51,3 +51,4 @@
 ^colors: none for what V finds: .*\t(vlib/orm/orm_dynamic|vlib/v/tests/orm_update)_test\.v:	the name of a column in a dynamic query, which V looks for in the struct of the table
 ^colors: none for what V finds: .*\tvlib/v/tests/aliases/fixed_array_alias_generic_map_issue_27897_test\.v:[12]:	`type A = map[T]string`: the T of an alias that does not say that it has one
 ^colors: none for what V finds: .*\tvlib/v/tests/comptime/comptime_field_attribute_schema_composition_test\.v:.*\tmissing:	the test asserts that no attribute gets to this code, and no struct has that field
+^colors: none for what V finds: .*\tvlib/v/tests/comptime/comptime_if_expr_test\.v:.*\tunknown_fn:	a function that nothing declares, as the test says, in branches that V does not take

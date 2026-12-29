@@ -327,7 +327,7 @@ func (j *uses) alone(f *listed, tree *syntax.File, a answer, painted map[lsp.Pos
 		} else {
 			j.r.ok("semanticTokens: members that the language gives, which V takes and does not declare", 1)
 		}
-	case unknown && d != nil && (d.lost || !ok && d.said != "" && strings.HasSuffix(d.none, "nothing that it could be is declared")):
+	case unknown && d != nil && d.lost:
 		j.r.ok("semanticTokens: names that nothing declares, as V says", 1)
 	case unknown && !ok && d != nil && d.none != "" && d.said == "":
 		j.r.nothing("without a color, and V says nothing of it: "+strings.TrimPrefix(d.none, "neither says anything: "), 1)
