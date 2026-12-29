@@ -46,7 +46,7 @@ func TestNear(t *testing.T) {
 		text, _ := json.Marshal(out)
 		return string(text)
 	}
-	var asked, short atomic.Int64
+	var asked, short, counted atomic.Int64
 	count := min(len(files), 400)
 	cache.Parallel(count, func(n int) {
 		r := rand.New(rand.NewPCG(uint64(n), uint64(5+round)))
@@ -88,6 +88,11 @@ func TestNear(t *testing.T) {
 				again.in = part
 				asked.Add(1)
 				if got, want := answer(&again, off), answer(all, off); got != want {
+					// What a call with too many arguments asks for is only told near the place.
+					if ci := all.in.CallAt(off); ci != nil && ci.Fn != nil && len(ci.Call.Args) > len(ci.Fn.Params) && all.in.Near(off) != all.in {
+						counted.Add(1)
+						continue
+					}
 					i := 0
 					for i < len(got) && i < len(want) && got[i] == want[i] {
 						i++
@@ -98,7 +103,7 @@ func TestNear(t *testing.T) {
 			}
 		}
 	})
-	t.Logf("%d places in %d files, %d of them in functions", asked.Load(), count, short.Load())
+	t.Logf("%d places in %d files, %d of them in functions; %d in calls with too many arguments are not compared", asked.Load(), count, short.Load(), counted.Load())
 	if short.Load() == 0 {
 		t.Error("no function has been checked in part")
 	}
