@@ -74,7 +74,7 @@ func typesOf(ctx context.Context, s *cache.Snapshot, files []string, name string
 
 // foreignTypes lists the types of the modules that the files import, and those of
 // builtin. The files are those under roots, whose own types are left out.
-func foreignTypes(s *cache.Snapshot, roots, files []string) []typeIn {
+func foreignTypes(ctx context.Context, s *cache.Snapshot, roots, files []string) []typeIn {
 	w := s.World(s.Config.Target)
 	type key struct{ dir, path string }
 	seen := map[key]bool{}
@@ -85,6 +85,9 @@ func foreignTypes(s *cache.Snapshot, roots, files []string) []typeIn {
 		}
 	}
 	for _, path := range files {
+		if ctx.Err() != nil {
+			return nil
+		}
 		for _, im := range s.Imports(path) {
 			if k := (key{filepath.Dir(path), im}); !seen[k] {
 				seen[k] = true
@@ -128,6 +131,9 @@ func having(ctx context.Context, s *cache.Snapshot, roots, files []string, name 
 		next := containing(ctx, s, roots, slices.DeleteFunc(slices.Clone(files), func(f string) bool { return done[f] }), words...)
 		words = nil
 		for _, t := range typesOf(ctx, s, next, name) {
+			if ctx.Err() != nil {
+				return out
+			}
 			at := view{t.pkg, declared{t.obj.Unit.Path, t.obj.Span.P}}
 			if !seen[at] && t.w.MemberOf(t.pkg, t.obj, name) != nil {
 				seen[at] = true
@@ -158,7 +164,7 @@ func links(ctx context.Context, s *cache.Snapshot, roots, files []string, name s
 
 // linked is links for the types of the files that have the member.
 func linked(ctx context.Context, s *cache.Snapshot, roots, files []string, own []typeIn, name string) []link {
-	types := foreignTypes(s, roots, files)
+	types := foreignTypes(ctx, s, roots, files)
 	foreign := len(types)
 	types = append(types, own...)
 	var out []link
@@ -245,7 +251,7 @@ func family(ctx context.Context, s *cache.Snapshot, roots []string, objs []*sema
 			out = append(out, x)
 		}
 	}
-	for i := 0; i < len(out); i++ {
+	for i := 0; i < len(out) && ctx.Err() == nil; i++ {
 		x := out[i]
 		if x.Magic {
 			continue
@@ -338,7 +344,7 @@ func Implementations(ctx context.Context, s *cache.Snapshot, roots []string, pat
 		// One that is not `str`, which V gives to types that do not write it.
 		name := members[max(0, slices.IndexFunc(members, func(m sema.Member) bool { return m.Name != "str" }))].Name
 		files := related(s, roots, o)
-		for _, t := range append(foreignTypes(s, roots, files), having(ctx, s, roots, files, name)...) {
+		for _, t := range append(foreignTypes(ctx, s, roots, files), having(ctx, s, roots, files, name)...) {
 			if !t.isInterface() && t.implements(i) {
 				found = append(found, t.obj)
 			}
@@ -350,7 +356,7 @@ func Implementations(ctx context.Context, s *cache.Snapshot, roots []string, pat
 		if o.Kind == sema.SumObj {
 			found = w.VariantsOf(pkg, o)
 		}
-		for _, i := range append(foreignTypes(s, roots, files), typesOf(ctx, s, containing(ctx, s, roots, files, "interface"), "")...) {
+		for _, i := range append(foreignTypes(ctx, s, roots, files), typesOf(ctx, s, containing(ctx, s, roots, files, "interface"), "")...) {
 			if i.isInterface() && t.implements(i) {
 				found = append(found, i.obj)
 			}

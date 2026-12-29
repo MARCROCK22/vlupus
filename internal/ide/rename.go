@@ -542,7 +542,7 @@ func (r *renamer) implements(renamed []*sema.Object, after *cache.Snapshot, move
 	}
 	slices.Sort(files)
 	files = slices.Compact(files)
-	if len(containing(r.ctx, r.s, r.roots, files, r.name)) == 0 && !slices.ContainsFunc(foreignTypes(r.s, r.roots, files), func(i typeIn) bool { return i.isInterface() && i.member(r.name) != nil }) {
+	if len(containing(r.ctx, r.s, r.roots, files, r.name)) == 0 && !slices.ContainsFunc(foreignTypes(r.ctx, r.s, r.roots, files), func(i typeIn) bool { return i.isInterface() && i.member(r.name) != nil }) {
 		return nil // nothing had that name: the renamed ones go on as they were among them
 	}
 	type pair struct{ iface, impl declared }
