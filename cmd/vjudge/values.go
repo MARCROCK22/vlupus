@@ -267,6 +267,7 @@ func (w *tryout) judge(list []*rewrite) {
 			switch {
 			case x.says != "" && w.refused(x.path):
 				w.r.skip("V refuses the file as it is: "+x.what, 1)
+				w.note(w.place(x), x.text+": "+x.says)
 			case x.says != "":
 				w.r.bad("V refuses "+x.what+": "+quoted.ReplaceAllString(x.says, "`…`"), w.place(x), "%s: %s", x.text, x.says)
 			case doubt[x]:
