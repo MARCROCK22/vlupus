@@ -65,6 +65,8 @@ func TestPostfix(t *testing.T) {
 		{"fn f(n int) !int {\n\tmay().¦\n}", "return!", ""},
 		{"fn f(n int) string {\n\tn.¦\n}", "return!", ""},
 		{"fn f(n int) {\n\tn.str().¦\n}", "var!", "${1:s} := n.str()$0"},
+		{"fn f(s &S) {\n\ts.¦\n}", "var!", ""}, // V does not let it keep the reference
+		{"fn (o &S) f() {\n\to.¦\n}", "var!", "${1:s} := o$0"},
 		{"fn f(l []int) {\n\tl.¦\n}", "var!", "${1:list} := l.clone()$0"},
 		{"fn f() ! {\n\tmay().¦\n}", "var!", "${1:n} := may() or { return err }$0"},
 		{"fn f() {\n\tmay().¦\n}", "var!", "${1:n} := may() or { ${2:0} }$0"},

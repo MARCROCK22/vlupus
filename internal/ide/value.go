@@ -122,7 +122,7 @@ func (p *pen) Module(t *sema.Named) string {
 			return name
 		}
 		if name == u.Module || slices.ContainsFunc(u.Imports, func(im sema.Import) bool { return im.Name == name }) ||
-			slices.ContainsFunc(p.imports, func(path string) bool { return path == name || strings.HasSuffix(path, "."+name) }) || variable(u.Whole().File.Src, name) {
+			slices.ContainsFunc(p.imports, func(path string) bool { return path == name || strings.HasSuffix(path, "."+name) }) || declares(u.Whole().File.Src, name) {
 			break
 		}
 		p.imports = append(p.imports, m.Path)
@@ -132,9 +132,9 @@ func (p *pen) Module(t *sema.Named) string {
 	return name
 }
 
-// variable reports whether a function of src seems to have a variable or a parameter called name.
+// declares reports whether a function of src seems to have a variable or a parameter called name.
 // V does not take it next to a module with that name.
-func variable(src, name string) bool {
+func declares(src, name string) bool {
 	for at := 0; ; at += len(name) {
 		i := strings.Index(src[at:], name)
 		if i < 0 {
@@ -238,7 +238,7 @@ func (p *pen) literal(d *draft, t sema.Type, depth int) bool {
 	needs := w.Needs(pkg, t, nil)
 	for i, m := range needs {
 		value := p.zero(m.Type, depth+1)
-		if value == "" || m.Obj != nil && !p.in.Unit.Sees(w, pkg, t, m.Obj) {
+		if value == "" || m.Obj != nil && !p.in.Unit.Sets(w, pkg, t, m.Obj) {
 			return false
 		}
 		if i > 0 {

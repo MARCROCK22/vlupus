@@ -37,6 +37,15 @@ func (u *Unit) Sees(w *World, pkg *Package, t Type, o *Object) bool {
 	return d == nil || pkg.SameModule(d.Pkg)
 }
 
+// Sets reports whether the code of a file can give o, a member of the struct t, in a literal. V does
+// not take there the private fields that it lets read in structs of C and through an alias.
+func (u *Unit) Sets(w *World, pkg *Package, t Type, o *Object) bool {
+	if o.Kind == FieldObj && !o.Pub && o.Pkg != nil && !pkg.SameModule(o.Pkg) && (o.Owner == nil || o.Owner.Kind == StructObj) {
+		return false
+	}
+	return u.Sees(w, pkg, t, o)
+}
+
 // DeclOf returns the declaration of the type that t is made of: of Foo for &Foo,
 // ?Foo, []Foo and map[string]Foo.
 func (w *World) DeclOf(pkg *Package, t Type) *Object {

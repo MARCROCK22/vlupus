@@ -1350,7 +1350,7 @@ func (c *completer) settable(t sema.Type, fields []sema.Member, have map[string]
 		if have[m.Name] {
 			continue
 		}
-		if m.Obj == nil || all || c.in.Unit.Sees(c.in.World, c.in.Pkg, t, m.Obj) {
+		if m.Obj == nil || all || c.in.Unit.Sets(c.in.World, c.in.Pkg, t, m.Obj) {
 			have[m.Name] = true
 			if _, ok := c.fits(m.Name, strings.ToLower(m.Name)); ok { // values take long to write
 				it := &Item{Label: m.Name, Kind: KindField, obj: m.Obj}

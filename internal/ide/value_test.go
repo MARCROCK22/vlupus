@@ -104,6 +104,18 @@ pub struct Hidden {
 	r &Opts
 }
 
+pub struct Half {
+	n int
+pub:
+	m int
+}
+
+pub struct C.half {
+	n int
+pub:
+	m int
+}
+
 pub fn hidden() Hidden {
 	return Hidden{&Opts{}}
 }

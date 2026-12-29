@@ -68,7 +68,12 @@ func (c *completer) postfix(start int, path []syntax.Node) {
 	if !statement {
 		return
 	}
-	if inside != sema.Void {
+	lent := false
+	if id, ok := s.X.(*syntax.Ident); ok {
+		use := c.in.UseAt(id.Pos())
+		lent = use != nil && use.Obj != nil && c.lent(path, use.Obj, t)
+	}
+	if inside != sema.Void && !lent {
 		offer("var!", func(_ *pen, d *draft) bool {
 			d.stop(c.fresh(path, called(inside)))
 			d.add(" := " + x)

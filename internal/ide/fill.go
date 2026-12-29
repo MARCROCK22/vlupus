@@ -107,25 +107,29 @@ func (v *view) fill(t sema.Type, given []*syntax.Arg, from, to int, path []synta
 		return nil
 	}
 	o := w.DeclOf(pkg, n)
-	if o == nil || o.Kind != sema.StructObj || isUnion(o) {
+	if o == nil || o.Kind != sema.StructObj || isUnion(o) || len(n.Args) < len(o.TypeParams()) || !sema.Known(n, v.in.TypeParamsAt(at)...) {
 		return nil
 	}
 	have := map[string]bool{}
 	for _, a := range given {
-		if a.Name != nil {
-			have[sema.Plain(a.Name.Name)] = true
+		if a.Name == nil {
+			continue
 		}
+		if u := v.in.UseAt(a.Name.Pos()); u == nil || u.Obj == nil { // it is another struct with that name, for some flag
+			return nil
+		}
+		have[sema.Plain(a.Name.Name)] = true
 	}
 	all := maps.Clone(have) // those that it will have
 	vars := v.variables(path, at)
 	p := v.pen(at)
 	var items []string
 	for _, m := range w.Fields(pkg, t) {
-		if m.Obj == nil || have[m.Name] || m.Obj.HasAttr("deprecated") || !v.in.Unit.Sees(w, pkg, t, m.Obj) || v.holds(m, have, 0) {
+		if m.Obj == nil || have[m.Name] || m.Obj.HasAttr("deprecated") || !v.in.Unit.Sets(w, pkg, t, m.Obj) || v.holds(m, have, 0) {
 			continue
 		}
 		before := *p
-		value := p.missing(m, vars[m.Name], infers)
+		value := p.missing(m, vars[m.Name], infers, o.HasAttr("heap"))
 		if value == "" {
 			*p = before
 			continue
@@ -142,18 +146,25 @@ func (v *view) fill(t sema.Type, given []*syntax.Arg, from, to int, path []synta
 }
 
 // missing writes what a literal gives to the field m, "" if it is better to leave it out. local
-// is the type of the variable with its name, nil if there is none.
-func (p *pen) missing(m sema.Member, local sema.Type, infers bool) string {
+// is the variable with its name, and heap tells that the struct is never in the stack.
+func (p *pen) missing(m sema.Member, local variable, infers, heap bool) string {
 	w, pkg := p.in.World, p.in.Pkg
 	if infers && !sema.Known(m.Type, p.params...) {
 		return ""
 	}
-	if local != nil && (sema.Same(m.Type, local) || !infers && w.Fits(pkg, m.Type, local)) {
+	_, reference := w.Under(pkg, m.Type).(*sema.Pointer)
+	if local.typ != nil && (sema.Same(m.Type, local.typ) || !infers && w.Fits(pkg, m.Type, local.typ)) {
+		if reference && local.lent && !heap {
+			return "unsafe { " + spelled(m) + " }"
+		}
 		return spelled(m)
 	}
 	if f, ok := m.Obj.Node.(*syntax.Field); ok && f.Default != nil {
 		if !constant(f.Default) {
 			return ""
+		}
+		if reference { // V takes a 0 for it only where it is declared
+			return null
 		}
 		return m.Obj.Unit.File.Src[f.Default.Pos():f.Default.End()]
 	}
@@ -195,20 +206,45 @@ func (v *view) holds(m sema.Member, have map[string]bool, depth int) bool {
 	})
 }
 
-// variables returns the types of those that can be used at a place, which path leads to.
-func (v *view) variables(path []syntax.Node, at int) map[string]sema.Type {
-	out := map[string]sema.Type{}
+// variable is one that can be used at a place. lent is for a reference of who calls the function.
+type variable struct {
+	typ  sema.Type
+	lent bool
+}
+
+// variables returns those that can be used at a place, which path leads to.
+func (v *view) variables(path []syntax.Node, at int) map[string]variable {
+	out := map[string]variable{}
 	late := defining(path, at, 0)
 	if sc := v.in.ScopeAt(at); sc != nil {
 		sc.Visible(at, func(o *sema.Object, t sema.Type) bool {
 			if o.Kind.IsType() || slices.ContainsFunc(late, func(s syntax.Span) bool { return s.P <= o.Span.P && o.Span.P < s.E }) {
 				return false
 			}
-			out[o.Name] = t
+			out[o.Name] = variable{t, v.lent(path, o, t)}
 			return true
 		})
 	}
 	return out
+}
+
+// lent reports whether o, of type t, is a parameter with a reference that V does not let the
+// function keep: it may be of something in the stack of who calls.
+func (v *view) lent(path []syntax.Node, o *sema.Object, t sema.Type) bool {
+	p, ok := t.(*sema.Pointer)
+	if !ok || o.Kind != sema.ParamObj || o.Mut || slices.ContainsFunc(path, func(n syntax.Node) bool {
+		d, ok := n.(*syntax.FnDecl)
+		_, unsafe := n.(*syntax.Unsafe)
+		return unsafe || ok && d.Receiver != nil && d.Receiver.Name.Pos() == o.Span.Pos()
+	}) {
+		return false
+	}
+	n, ok := v.in.World.Under(v.in.Pkg, p.Elem).(*sema.Named)
+	if !ok {
+		return false
+	}
+	d := v.in.World.DeclOf(v.in.Pkg, n)
+	return d != nil && d.Kind == sema.StructObj && !d.HasAttr("heap")
 }
 
 // entries returns the change that adds items to a list that takes up what is between two places

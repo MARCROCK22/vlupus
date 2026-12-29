@@ -30,7 +30,7 @@ type hope struct {
 	short     bool      // V knows there which type [], {}, none and nil have
 	read      bool      // V reads through a reference there
 	fresh     bool      // it has to be made there: a variable needs a clone, or its value is not known
-	kept      bool      // it is a list that stays in a field, where a constant needs a clone
+	kept      bool      // it stays in a field
 	compared  bool      // with ==
 	asked     bool      // it is a condition
 	changed   bool      // the function changes it, so it needs a variable
@@ -96,8 +96,7 @@ func (h *hope) around(in *sema.Info, path []syntax.Node, off int) {
 		case *syntax.Arg:
 			h.changed = n.Mut
 			call, ok := path[max(0, i-1)].(*syntax.Call)
-			_, list := in.World.Under(in.Pkg, h.typ).(*sema.Array)
-			if h.kept = list && (n.Name != nil || !ok); ok {
+			if h.kept = n.Name != nil || !ok; ok {
 				h.argument(in, call, n, off)
 			} else {
 				h.short = true
@@ -229,7 +228,8 @@ func (c *completer) fitting() {
 	if !ok || sema.NameOf(want) == "" {
 		return
 	}
-	keep := func(o *sema.Object) bool { return !((h.fresh || h.kept) && o.Kind == sema.ConstObj) }
+	_, list := c.in.World.Under(c.in.Pkg, want).(*sema.Array) // of a constant, which needs a clone in a field
+	keep := func(o *sema.Object) bool { return !((h.fresh || h.kept && list) && o.Kind == sema.ConstObj) }
 	c.offer(c.having(c.in.Pkg, want, key, ""), ofName, func(o *sema.Object) bool {
 		return keep(o) && !c.reserved(o) && !c.inside(o) && !slices.Contains(h.hidden, o.Name)
 	})
@@ -282,7 +282,8 @@ func (c *completer) takes(t sema.Type) bool {
 
 // localFits reports whether the variable o, of type t, can be given at the place.
 func (c *completer) localFits(o *sema.Object, t sema.Type) bool {
-	return c.hope.typ != nil && !o.Kind.IsType() && (o.Mut || !c.hope.changed) && !slices.Contains(c.hope.others, o.Name) && c.takes(t)
+	return c.hope.typ != nil && !o.Kind.IsType() && (o.Mut || !c.hope.changed) && !slices.Contains(c.hope.others, o.Name) && c.takes(t) &&
+		!(c.hope.kept && c.lent(c.path, o, t))
 }
 
 // fields offers those of the parameter o, of type t, that have the expected type.

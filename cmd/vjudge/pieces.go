@@ -12,8 +12,9 @@ import (
 )
 
 func init() {
-	// After each `name := value`, what is offered in a new line with one of them and a dot. And
-	// what `.or!` writes in the place of each `or {}`.
+	// After each `name := value`, what is offered in a new line with one of them and a dot, and where
+	// each function begins, with one of its parameters. And what `.or!` writes in the place of each
+	// `or {}`.
 	tracks["values-postfix"] = rewriting((*rewriter).postfixes)
 	// What is offered in the place of each return and of each `or {}`, and in a new line with
 	// a list, or for a match.
@@ -118,6 +119,17 @@ func (v *rewriter) postfixes(path, src string) (out []*rewrite) {
 			switch n := n.(type) {
 			case *syntax.Attr:
 				return false
+			case *syntax.FnDecl:
+				params := n.Params
+				if n.Receiver != nil {
+					params = append(slices.Clip(params), n.Receiver)
+				}
+				if len(params) > 0 && n.Body != nil && src[n.Body.Pos()+1] == '\n' {
+					if name := params[int(v.c.hash(fmt.Sprint(path, n.Pos())))%len(params)].Name; name != nil && name.Name != "_" {
+						at := int32(n.Body.Pos() + 1)
+						take(d.Pos(), syntax.Span{P: at, E: at}, "\n", src[name.Pos():name.End()], "\nvjudge_none")
+					}
+				}
 			case *syntax.Block:
 				for _, x := range n.Stmts {
 					if x, ok := x.(*syntax.DefineStmt); ok && len(x.Vars) == 1 && len(x.Rhs) == 1 {

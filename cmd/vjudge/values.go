@@ -241,12 +241,16 @@ func (w *tryout) judge(list []*rewrite) {
 		found := false // the change that breaks something elsewhere: the others are asked again without it
 		for _, e := range errs {
 			switch {
-			case w.before[e.key()] || found && len(e.by) == 0:
-			case len(e.by) > 0 && !slices.ContainsFunc(e.by, func(x *rewrite) bool { return !x.alone && beside[fmt.Sprint(x.path, x.decl)] > 1 }):
+			case w.before[e.key()] || found && e.guess:
+			case slices.ContainsFunc(e.by, func(x *rewrite) bool { return !x.alone && beside[fmt.Sprint(x.path, x.decl)] > 1 }):
+				for _, x := range e.by {
+					doubt[x] = true
+				}
+			case !e.guess || len(e.by) > 0 && w.says(e.key(), e.by):
 				for _, x := range e.by {
 					x.says = cmp.Or(x.says, e.message)
 				}
-			case len(e.by) == 0:
+			default:
 				causes := w.causes(e.key(), now)
 				found = len(causes) == 1
 				for _, x := range causes {
@@ -255,10 +259,6 @@ func (w *tryout) judge(list []*rewrite) {
 					} else if x.says == "" {
 						x.says = "elsewhere: " + e.key()
 					}
-				}
-			default:
-				for _, x := range e.by {
-					doubt[x] = true
 				}
 			}
 		}
@@ -283,16 +283,22 @@ func (w *tryout) judge(list []*rewrite) {
 	}
 }
 
+// says reports whether some changes are enough for V to say something.
+func (w *tryout) says(key string, list []*rewrite) bool {
+	return slices.ContainsFunc(w.ask("causes", list, false), func(f *fault) bool { return f.key() == key })
+}
+
 // causes returns the changes, of some, that are enough for V to say something: one, or all of a few
-// that it only says of together.
+// that it only says of together. It is nil if V does not say it again.
 func (w *tryout) causes(key string, list []*rewrite) []*rewrite {
-	says := func(list []*rewrite) bool {
-		return slices.ContainsFunc(w.ask("causes", list, false), func(f *fault) bool { return f.key() == key })
+	if !w.says(key, list) {
+		w.r.skip("an error that V does not give again", 1)
+		return nil
 	}
 	for len(list) > 1 {
-		if half := len(list) / 2; says(list[:half]) {
+		if half := len(list) / 2; w.says(key, list[:half]) {
 			list = list[:half]
-		} else if says(list[half:]) {
+		} else if w.says(key, list[half:]) {
 			list = list[half:]
 		} else {
 			break
@@ -321,6 +327,7 @@ type fault struct {
 	path, message string
 	line          int // in the file as it was
 	by            []*rewrite
+	guess         bool // they are only near, or there are none
 }
 
 func (f *fault) key() string { return fmt.Sprintf("%s:%d: %s", f.path, f.line, f.message) }
@@ -420,10 +427,10 @@ func (w *tryout) ask(why string, list []*rewrite, none bool) (out []*fault) {
 			e.File = filepath.Join(w.root, e.File)
 		}
 		message, _, _ := strings.Cut(e.Message, "\n")
-		f := &fault{path: strings.TrimPrefix(e.File, w.root+"/"), message: message, line: e.Line}
+		f := &fault{path: strings.TrimPrefix(e.File, w.root+"/"), message: message, line: e.Line, guess: true}
 		if at := lines[e.File]; e.Line > 0 && e.Line < len(at) {
 			f.line, f.by = at[e.Line].was, at[e.Line].by
-			if len(f.by) == 0 && !none { // or something else in the same function
+			if f.guess = len(f.by) == 0; f.guess && !none { // or something else in the same function
 				path := filepath.Join(w.c.root, filepath.FromSlash(f.path))
 				decl := w.declAt(path, f.line)
 				for _, x := range list {

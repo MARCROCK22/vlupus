@@ -19,6 +19,8 @@ func TestFill(t *testing.T) {
 		"fn count() int {\n\treturn 1\n}\n\nstruct Defaults {\n\ta int = -1\n\tb string = 'x'\n\tc int = count()\n\td Side = .right\n\te int @[deprecated]\n}\n\n" +
 		"type Maybe = ?int\n\nstruct Odd {\n\tn Maybe\n\ts string\n}\n\nstruct Holder {\n\th things.Hidden\n\tn int\n}\n\n" +
 		"union U {\n\ta int\n\tb f64\n}\n\nstruct Box[T] {\n\tv T\n\tn int\n}\n\n@[params]\nstruct Style {\n\tbold bool\n\tsize int\n}\n\n" +
+		"struct Pin {\n\tp &P = 0\n\tn int\n}\n\n@[heap]\nstruct Heap {\n\tp &P = 0\n}\n\ntype Mine = things.Half\n\n" +
+		"$if fast ? {\n\tstruct Twin {\n\t\ta int\n\t}\n} $else {\n\tstruct Twin {\n\t\tc int\n\t}\n}\n\n" +
 		"fn draw(s string, o Style) {}\n\nfn plain(p P) {}\n\nfn many(o Many) {}\n\nfn fit[T](v T, o Style) {}\n\n"
 	for _, c := range []struct{ code, title, want string }{
 		{"p := P{¦}", "P", "p := P{ x: 0, y: 0 }"},
@@ -55,6 +57,16 @@ func TestFill(t *testing.T) {
 		{"b := Box[int]{¦}", "Box[int]", "b := Box[int]{ v: 0, n: 0 }"},
 		{"o := things.Opts{¦}", "things.Opts", "o := things.Opts{ a: 0 }"},
 		{"b := things.Box[int]{¦}", "", ""}, // its field is private
+		{"b := Box{¦}", "", ""},             // of what, V cannot know
+		{"b := Box{ v: 'a'¦ }", "Box[string]", "b := Box{ v: 'a', n: 0 }"},
+		{"m := Mine{¦}", "Mine", "m := Mine{ m: 0 }"},
+		{"m := C.half{¦}", "C.half", "m := C.half{ m: 0 }"},
+		{"t := Twin{¦}", "Twin", "t := Twin{ c: 0 }"},
+		{"t := Twin{ a: 1¦ }", "", ""}, // it is the other one
+		{"x := Pin{¦}", "Pin", "x := Pin{ p: unsafe { nil }, n: 0 }"},
+		{"f := fn (p &P) Pin { return Pin{¦} }", "Pin", "f := fn (p &P) Pin { return Pin{ p: unsafe { p }, n: 0 } }"},
+		{"f := fn (p &P) Heap { return Heap{¦} }", "Heap", "f := fn (p &P) Heap { return Heap{ p: p } }"},
+		{"f := fn (p &P) Pin { return unsafe { Pin{¦} } }", "Pin", "f := fn (p &P) Pin { return unsafe { Pin{ p: p, n: 0 } } }"},
 
 		{"draw('', ¦)", "Style", "draw('', bold: false, size: 0)"},
 		{"draw(''¦)", "Style", "draw('', bold: false, size: 0)"},

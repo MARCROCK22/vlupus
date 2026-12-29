@@ -111,6 +111,7 @@ fn of_any[T]() things.Opts {
 		{"fn f() {\n\t_ := Many{fixed: ¦}\n}", "[2]int{}"},
 		{"fn f() {\n\t_ := Many{pipe: ¦}\n}", "chan int{}"},
 		{"fn f() {\n\t_ := Many{ref: ¦}\n}", "&things.Opts{}, unsafe { nil }"},
+		{"fn f(o &things.Opts) {\n\t_ := Many{ref: ¦}\n}", "&things.Opts{}, unsafe { nil }"},
 		{"fn f(h Handler) {\n\t_ := Many{hook: ¦}\n}", "fn {}, h"},
 		{"fn f(s Square) {\n\t_ := Many{shape: ¦}\n}", "Square{}, s"},
 		{"fn f(s Square) {\n\t_ := Many{either: ¦}\n}", "Square{}, []int{}, s"},
@@ -206,4 +207,5 @@ func TestOnlyFields(t *testing.T) {
 		c.code += "\n}"
 		c.check(t, "main.v", head)
 	}
+	offers{"fn main() {\n\t_ := Mine{¦}\n}\n" + things, "m", "n"}.check(t, "main.v", "import things\n\ntype Mine = things.Half\n\n")
 }
