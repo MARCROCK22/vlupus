@@ -298,9 +298,11 @@ func (c *completer) prints(path []syntax.Node, t sema.Type) bool {
 		if !ok || f.Body == nil {
 			continue
 		}
-		if f.Name.Name == d.Name.Name && methodOf(f, calls[i].Unit.File.Src) == methodOf(d, c.src) {
+		in := calls[i].Unit.File
+		if f.Name.Name == d.Name.Name && methodOf(f, in.Src) == methodOf(d, c.src) {
 			return true
 		}
+		in.FillIn(f.Body.Span)
 		syntax.Walk(f.Body, func(n syntax.Node) bool {
 			if call, ok := n.(*syntax.Call); ok {
 				switch f := call.Fn.(type) {

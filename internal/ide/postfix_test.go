@@ -127,6 +127,7 @@ func TestPostfix(t *testing.T) {
 		{"fn (s Side) word() string {\n\ts.¦\n}", "print!", ""},
 		{"fn short(s Side) string {\n\ts.¦\n}", "print!", ""},
 		{"fn (s Side) near() string {\n\ts.¦\n}", "print!", "println(s)"},
+		{"fn (f Far) far() string {\n\tf.¦\n}\n-- far.v --\nmodule main\n\nstruct Far {}\n\nfn (f Far) str() string {\n\treturn f.far()\n}", "print!", ""},
 		{"fn f(c char) {\n\tc.¦\n}", "print!", ""},
 		{"fn f(l [2]&S) {\n\tl.¦\n}", "var!", ""},
 		{"fn f(o Only) {\n\to.¦\n}", "var!", ""},
