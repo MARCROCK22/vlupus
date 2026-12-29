@@ -518,7 +518,7 @@ func (c *checker) ident(x *syntax.Ident) Type {
 		return nil // V takes `a, b := 0, a`
 	}
 	// V finds the type `Duration` of an imported `time`, but not to make one with `{`.
-	if c.importsType(name) && !strings.HasPrefix(c.unit.File.Src[x.End():], "{") {
+	if c.importsType(name) && c.made != x {
 		return nil
 	}
 	if name == "err" {
@@ -1528,8 +1528,14 @@ func (c *checker) structLit(x *syntax.StructLit, want Type) Type {
 		if typ := path(x.Type); strings.HasPrefix(typ, "C.") || strings.HasPrefix(typ, "JS.") {
 			t = c.typ(x.Type)
 			c.record(x.Type, &typeValue{t})
-		} else if v, ok := c.expr(x.Type, nil).(*typeValue); ok {
-			t = v.T
+		} else {
+			c.made = x.Type
+			if generic, ok := x.Type.(*syntax.Index); ok {
+				c.made = generic.X
+			}
+			if v, ok := c.expr(x.Type, nil).(*typeValue); ok {
+				t = v.T
+			}
 		}
 		if sel, ok := x.Type.(*syntax.Selector); ok {
 			if n, ok := t.(*Named); ok {

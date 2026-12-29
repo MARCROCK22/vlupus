@@ -177,6 +177,7 @@ type checker struct {
 	typeArgs *syntax.Index
 	callee   syntax.Expr          // what the call being typed calls
 	asked    syntax.Expr          // what an `or`, a `!` or a `?` is for
+	made     syntax.Expr          // the name of the type of a literal
 	ending   *syntax.OrExpr       // that ends the block being typed, and need not have a value
 	imports  []*syntax.ImportDecl // the ones that have been used
 	// ends is the last call to a function that never returns.

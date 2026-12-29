@@ -596,6 +596,10 @@ pub fn read(s string) !Any {
 pub fn size(a Any) !int {
 	return 1
 }
+
+pub struct Box[T] {
+	value T
+}
 -- main.v --
 module main
 
@@ -622,6 +626,9 @@ fn main() {
 	y := data.read('d')
 	println(data.size(y)!)
 	println([Any(1)])
+	println(Null {}) // ERROR undefined name `+"`Null`"+`
+	println(Box[int]{}) // ERROR undefined name `+"`Box`"+`
+	println(&Box[int] {}) // ERROR undefined name `+"`Box`"+`
 	println(Holder{})
 	z := data.read('e') // ERROR `+"`data.read()` returns `!data.Any`: handle the error with an `or {}` block, or propagate it with `!`"+`
 	show(z)
