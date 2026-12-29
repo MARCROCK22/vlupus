@@ -1782,7 +1782,7 @@ func (c *checker) comptimeCond(x syntax.Expr) {
 				o = nil
 			}
 		}
-		if o != nil && c.w.Target.Flag(x.Name) == project.Maybe { // a bool that V can compute
+		if o != nil && !project.IsFlag(name) && c.w.Target.Flag(name) == project.Maybe { // a bool that V can compute
 			c.value(x, nil)
 			return
 		}

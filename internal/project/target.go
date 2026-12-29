@@ -277,6 +277,16 @@ func truth(b bool) Truth {
 	return No
 }
 
+// flags are the names that a `$if` asks the compiler about even where a constant has one.
+var flags = strings.Fields(`macos darwin mac ios linux windows freebsd openbsd netbsd dragonfly android termux
+	solaris wasm32_emscripten posix unix bsd x64 x32 amd64 i386 x86 arm64 aarch64 arm32 rv32 riscv32 rv64 riscv64
+	s390x ppc ppc64 ppc64le loongarch64 sparc64 wasm32 little_endian big_endian debug test native tinyc gcc clang
+	mingw msvc cplusplus no_backtrace gcboehm gcboehm_opt prealloc autofree no_bounds_checking freestanding nofloat
+	threads builtin_write_buf_to_fd_should_use_c_write`)
+
+// IsFlag reports whether a bare name is a flag in every `$if`.
+func IsFlag(name string) bool { return slices.Contains(flags, name) }
+
 // Flag evaluates a bare name of a `$if` condition.
 func (t Target) Flag(name string) Truth {
 	switch name {

@@ -1118,6 +1118,13 @@ struct R {}
 fn (r R) any(f fn () bool) bool { return f() }
 fn main() { println([1].all(R{}.any(fn () bool { return it == 99 }) && it == 1)) }
 `, "top", "main.v:1: __global top = 99\nmain.v:4: fn main() { println([1].all(R{}.any(fn () bool { return top == 99 }) && it == 1)) }"},
+		{"constant called as a flag", `
+-- main.v --
+const little_endian| = 1
+fn main() {
+	$if little_endian { println(little_endian) }
+}
+`, "little", "main.v:1: const little = 1\nmain.v:3: \t$if little_endian { println(little) }"},
 		{"field of the variants of a sum type inside of another", `
 -- main.v --
 type Any = Left | Right
