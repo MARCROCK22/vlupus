@@ -2991,6 +2991,52 @@ fn main() {
 	println('${calls} ${x}')
 	println(q == unsafe { nil })
 }
+-- match_of_one_variant.v --
+type Sign = Count(int) | Text(string) | Blank
+
+type Perhaps[T] = Known(T) | Unknown
+
+fn look_at(s Sign) int {
+	if s !is Sign.Count {
+		return 0
+	}
+	match s {
+		Sign.Count(n) { return n }
+	}
+	return 1
+}
+
+fn main() {
+	s := Sign.Count(1)
+	assert s is Sign.Count
+	match s {
+		Sign.Count(n) { println(n) }
+	}
+	x := match s {
+		Sign.Count(n) { n }
+	}
+	f := fn [s] () {
+		match s {
+			Sign.Count(n) { println(n) }
+		}
+	}
+	f()
+	p := Perhaps[int].Known(2)
+	assert p is Perhaps[int].Known
+	match p {
+		Perhaps[int].Known(n) { println(n) }
+	}
+	t := Sign.Text('b')
+	match t {
+		Sign.Text {
+			match t {
+				Sign.Text(u) { println(u) }
+			}
+		}
+		else {}
+	}
+	println(x + look_at(s))
+}
 -- fields_in_closure.v --
 struct Purr {
 	lives int

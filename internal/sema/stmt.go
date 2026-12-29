@@ -1403,7 +1403,10 @@ func (c *checker) casting(cond syntax.Expr, truth bool) []cast {
 			e.c = nil
 			t := e.typ(x.Y)
 			if t == nil && e.isVariant(x.Y) { // the value is still one of the sum type
-				return nil
+				if _, ok := x.X.(*syntax.Ident); !ok {
+					return nil
+				}
+				return []cast{{path: p + oneVariant, t: e.typ(x.Y.(*syntax.Selector).X)}}
 			}
 			if t != nil && !c.isInterface(t) && c.castsByMut(x.X) {
 				return nil
@@ -1438,6 +1441,20 @@ func (c *checker) casting(cond syntax.Expr, truth bool) []cast {
 		}
 	}
 	return nil
+}
+
+// oneVariant goes after the name of a variable that is known to have one of the named variants
+// of its type: V does not ask a match for the others. It does for a field.
+const oneVariant = ".(variant)"
+
+// namesVariants reports whether t is a sum type with named variants.
+func (c *checker) namesVariants(t Type) bool {
+	n, ok := t.(*Named)
+	if !ok {
+		return false
+	}
+	o := c.w.decl(c.pkg, n)
+	return o != nil && o.Kind == SumObj && len(c.w.info(o).names) > 0
 }
 
 // describes reports whether t is what a `$for` gives to tell about a field, a variant or a
@@ -2098,6 +2115,8 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 	typed, hasElse := false, false
 	var first *syntax.Block // the one that says the type, if nothing else does
 	seen := map[string]bool{}
+	_, byName := x.Subject.(*syntax.Ident)
+	byName = byName && c.namesVariants(subject)
 	var tested []Type
 	complete := true // every branch was understood
 	if len(x.Branches) == 1 && x.Branches[0].Else && !x.Comptime {
@@ -2166,6 +2185,9 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 					c.errorf(cond, "mismatch", "cannot match `"+c.fmt(settle(ct))+"` against `"+c.fmt(settle(st))+"`")
 				}
 			}
+		}
+		if byName && !b.Else {
+			c.narrow([]cast{{path: p + oneVariant, t: subject}}, b.Body.Pos())
 		}
 		if len(casts) == 1 {
 			c.narrow(casts, b.Body.Pos())
@@ -2378,6 +2400,9 @@ func (c *checker) exhaustive(x *syntax.Match, subject Type, seen map[string]bool
 		}
 	case SumObj:
 		if names := c.w.info(o).names; len(names) > 0 {
+			if t, _ := c.castOf(path(x.Subject) + oneVariant); t != nil {
+				return
+			}
 			for _, v := range names {
 				if !seen[v.Name] {
 					missing = append(missing, c.fmt(named(o, nil))+"."+v.Name)

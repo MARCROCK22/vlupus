@@ -2605,3 +2605,41 @@ fn main() {
 	list << nums.clear() // ERROR cannot append `void` to `[]string`
 	println(list)
 }
+-- match_after_variant.v --
+type Sign = Count(int) | Text(string) | Blank
+
+struct Board {
+mut:
+	sign Sign
+}
+
+fn main() {
+	s := Sign.Count(1)
+	if s is Sign.Count || s is Sign.Blank {
+		match s { // ERROR this match does not cover `Sign.Text`, `Sign.Blank`. Add them or an `else {}` branch
+			Sign.Count(n) { println(n) }
+		}
+	}
+	if s !is Sign.Count {
+		match s { // ERROR this match does not cover `Sign.Text`, `Sign.Blank`. Add them or an `else {}` branch
+			Sign.Count(n) { println(n) }
+		}
+	}
+	mut t := Sign(Sign.Count(1))
+	assert t is Sign.Count
+	t = Sign.Count(2)
+	match t { // ERROR this match does not cover `Sign.Text`, `Sign.Blank`. Add them or an `else {}` branch
+		Sign.Count(n) { println(n) }
+	}
+	mut b := Board{Sign.Count(1)}
+	assert b.sign is Sign.Count
+	b = Board{Sign.Blank}
+	match b.sign { // ERROR this match does not cover `Sign.Text`, `Sign.Blank`. Add them or an `else {}` branch
+		Sign.Count(n) { println(n) }
+	}
+	x := s
+	assert s is Sign.Count
+	match x { // ERROR this match does not cover `Sign.Text`, `Sign.Blank`. Add them or an `else {}` branch
+		Sign.Count(n) { println(n) }
+	}
+}
