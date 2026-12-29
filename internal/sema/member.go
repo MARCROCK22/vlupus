@@ -41,6 +41,14 @@ func (e *env) find(t Type, name string, call bool) (Member, found) {
 	return e.memberDepth(t, name, call, 0)
 }
 
+// written is find for a name as the code has it, which may begin with an @.
+func (e *env) written(t Type, name string, call bool) (Member, found) {
+	plain := Plain(name)
+	defer func(old bool) { e.quoted = old }(e.quoted)
+	e.quoted = plain != name
+	return e.find(t, plain, call)
+}
+
 func (e *env) memberDepth(t Type, name string, call bool, depth int) (Member, found) {
 	if depth > 200 {
 		return Member{}, unsure
@@ -208,8 +216,10 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 			m, f := e.memberDepth(subst(em, args), name, call, depth+1)
 			m.Mut = m.Mut && o.Kind != InterfaceObj // V forgets it in an interface inside of another
 			if f == present && !(m.Obj == nil && name != "str") {
-				if promoted.Name != "" && promoted.Obj != m.Obj { // V calls it ambiguous
-					return Member{}, unsure
+				if promoted.Name != "" && promoted.Obj != m.Obj {
+					if m = e.nearer(promoted, m); m.Name == "" { // V calls it ambiguous
+						return Member{}, unsure
+					}
 				}
 				promoted, result = m, present
 			}
@@ -295,18 +305,42 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 	return Member{}, result
 }
 
-// inC reports whether a struct of C has another field like o. V tells `x.type` from
-// `x.@type` then.
-func (e *env) inC(embeds []Type, o *Object, name string) bool {
-	return slices.ContainsFunc(embeds, func(t Type) bool {
-		n, ok := deref(t).(*Named)
-		if !ok || n.Mod != "C" {
-			return false
+// nearer returns which of two fields with the same name is the one that is written, if it can
+// be known: that which is declared in the same way, `type` or `@type`, and then that of C,
+// where a word of V needs no @.
+func (e *env) nearer(a, b Member) Member {
+	x, y := declared(a.Obj), declared(b.Obj)
+	if x == "" || y == "" {
+		return Member{}
+	}
+	if at := x[0] == '@'; at != (y[0] == '@') {
+		if at == e.quoted {
+			return a
 		}
-		c := e.w.decl(e.pkg, n)
-		return c != nil && c != o.Owner && slices.ContainsFunc(e.w.info(c).fields, func(f *Object) bool { return f.Name == name })
-	})
+		return b
+	}
+	if c := foreignField(a.Obj); e.quoted && x[0] != '@' && c != foreignField(b.Obj) {
+		if c {
+			return a
+		}
+		return b
+	}
+	return Member{}
 }
+
+// declared returns the name of a field as its declaration has it, "" if o is something else.
+func declared(o *Object) string {
+	if o == nil {
+		return ""
+	}
+	f, ok := o.Node.(*syntax.Field)
+	if !ok || f.Name == nil {
+		return ""
+	}
+	return f.Name.Name
+}
+
+func foreignField(o *Object) bool { return o.Owner != nil && o.Owner.Lang == "C" }
 
 // fieldBelow finds a field of what the alias o stands for, or one that all the
 // variants of the sum type o share. V looks for these in structs and in other sum types.
@@ -916,12 +950,18 @@ func (e *env) staticOnly(t Type, written string, call bool) (Member, found) {
 
 // Members lists the fields and methods of a value of type t for code in pkg.
 func (w *World) Members(pkg *Package, unit *Unit, t Type) []Member {
-	return w.members(pkg, unit, t, map[*Object]bool{})
+	return w.members(pkg, unit, t, map[*Object]bool{}, false)
 }
 
-// members is Members without the types in done, which it adds to.
-func (w *World) members(pkg *Package, unit *Unit, t Type, done map[*Object]bool) []Member {
-	e := &env{w: w, pkg: pkg, unit: unit}
+// Quoted is Members where the names have an @, as in x.@type: if two of the structs that t
+// embeds have the field, V may take another one than without it.
+func (w *World) Quoted(pkg *Package, unit *Unit, t Type) []Member {
+	return w.members(pkg, unit, t, map[*Object]bool{}, true)
+}
+
+// members is Members or Quoted without the types in done, which it adds to.
+func (w *World) members(pkg *Package, unit *Unit, t Type, done map[*Object]bool, quoted bool) []Member {
+	e := &env{w: w, pkg: pkg, unit: unit, quoted: quoted}
 	seen := map[string]Member{}
 	var out []Member
 	add := func(m Member) {
@@ -996,7 +1036,7 @@ func (w *World) members(pkg *Package, unit *Unit, t Type, done map[*Object]bool)
 				if len(in.variants) == 0 {
 					return
 				}
-				for _, m := range w.members(pkg, unit, subst(in.variants[0], args), done) {
+				for _, m := range w.members(pkg, unit, subst(in.variants[0], args), done, quoted) {
 					if !m.Method && !slices.ContainsFunc(in.variants[1:], func(v Type) bool {
 						other, f := e.find(subst(v, args), m.Name, false)
 						return f != present || other.Method
@@ -1070,10 +1110,12 @@ func (w *World) members(pkg *Package, unit *Unit, t Type, done map[*Object]bool)
 	provided := []string{"free", "clone"}
 	var o *Object
 	alias := false
-	if n, ok := deref(w.Under(pkg, deref(t))).(*Named); ok {
+	under := w.Under(pkg, deref(t))
+	if n, ok := deref(under).(*Named); ok {
 		o, alias = w.decl(pkg, n), !identical(n, deref(t))
 	}
-	if o != nil && (o.Kind == SumObj || o.Kind == InterfaceObj && !alias) {
+	_, hidden := under.(*Pointer) // by the alias of a reference
+	if o != nil && !hidden && (o.Kind == SumObj || o.Kind == InterfaceObj && !alias) {
 		provided = append(provided, "type_name", "type_idx")
 	}
 	_, ptr := t.(*Pointer)
@@ -1094,10 +1136,19 @@ func (w *World) members(pkg *Package, unit *Unit, t Type, done map[*Object]bool)
 			add(m)
 		}
 	}
-	if doubt {
-		out = slices.DeleteFunc(out, func(m Member) bool { _, f := e.find(t, m.Name, m.Method); return f != present })
+	if !doubt {
+		return out
 	}
-	return out
+	there := out[:0]
+	for _, m := range out {
+		if found, f := e.find(t, m.Name, m.Method); f == present {
+			if quoted {
+				m = found
+			}
+			there = append(there, m)
+		}
+	}
+	return there
 }
 
 func isName(s string) bool { return isWord(s[0]) }

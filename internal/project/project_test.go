@@ -101,6 +101,12 @@ func TestWith(t *testing.T) {
 		"// vtest vflags: -d big\n// vtest vflags: -w\n":       "",
 		"// vtest vflags: -d\nmodule main\n":                   "",
 		"module main\n// vtest vflags: -d big\n":               "",
+		"// vtest vflags: -no-parallel -autofree\n":            "autofree",
+		"// vtest ownership\n// vtest vflags: -ownership\n":    "ownership",
+		"// vtest vflags: -d big -prealloc -gc none\n":         "big",
+		"// vtest vflags: -gc vgc\n":                           "vgc",
+		"// vtest vflags: -gc boehm\n":                         "",
+		"// vtest vflags: -gc\n":                               "",
 	} {
 		if got := (project.Target{OS: "linux"}).With(text); got != (project.Target{OS: "linux", Define: want}) {
 			t.Errorf("%q: got %v, want %q", text, got, want)
@@ -282,7 +288,7 @@ module main
 -- vlib/play/crypto/keys/one.v --
 module main
 `)
-	of := &project.Resolver{Config: project.Config{VRoot: tests, Target: cfg.Target}, FS: disk{}}
+	of := &project.Resolver{VRoot: tests, Target: cfg.Target, FS: disk{}}
 	for from, want := range map[string]string{"v/tests/one/helper": "v/tests/one/config", "crypto/keys": "config"} {
 		if got, want := of.Resolve(filepath.Join(tests, "vlib", from), "config"), filepath.Join(tests, "vlib", want); got != want {
 			t.Errorf("config from %s: got %q, want %q", from, got, want)

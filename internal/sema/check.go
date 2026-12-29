@@ -64,7 +64,6 @@ type Scope struct {
 	types  []*Object // declared in it
 	casts  []cast
 	muted  []*Object // what `if mut x is T` lets change here although it was not declared `mut`
-	empty  []string  // the options that are none here
 	fn     bool      // a function literal, which only sees what it captures
 	loop   bool      // holds the variables of a `for ... in`
 }
@@ -212,9 +211,8 @@ type checker struct {
 	defining  []*syntax.Binding // the names that `a, b :=` is about to declare
 	receiving bool              // checking what a branch of a select waits for
 	matched   *matched
-	answers   map[*Object]syntax.Expr // what the variables that hold a condition ask
-	instance  map[string]Type         // what the type parameters are in a branch of $if T is string
-	comparing []comparison            // what has been asked to answer one question
+	instance  map[string]Type // what the type parameters are in a branch of $if T is string
+	comparing []comparison    // what has been asked to answer one question
 	// typeParams are those of tparams that are written here.
 	typeParams []*Object
 	conditions []condition
@@ -1350,20 +1348,6 @@ func (c *checker) stmts(list []syntax.Stmt) {
 		c.doubt = len(c.loose) > 0 && c.doubtful(s.Pos(), s.End())
 		c.stmt(s)
 	}
-}
-
-// expected is what a branch should give: what is wanted, or what the branches before it
-// gave. A value without its enum may take it from them if a sum type is wanted.
-func (c *checker) expected(b *syntax.Block, want, before Type) Type {
-	if want == nil {
-		return before
-	}
-	if n := len(b.Stmts); n > 0 {
-		if last, ok := b.Stmts[n-1].(*syntax.ExprStmt); ok && isEnumVal(last.X) && c.enumOf(want) == nil && c.enumOf(before) != nil {
-			return before
-		}
-	}
-	return want
 }
 
 // blockValue types a block whose last expression is its value. ends is true when

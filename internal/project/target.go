@@ -248,8 +248,11 @@ func (t Target) For(name string, beside ...string) Target {
 	return t
 }
 
+// implied has the options of V that set a flag with their name.
+var implied = map[string]bool{"-autofree": true, "-ownership": true, "-prealloc": true}
+
 // With returns the target of a test that asks for a flag in the comments it begins with:
-// `// vtest vflags: -d name`. V goes by the last of them.
+// `// vtest vflags: -d name`, or for an option that sets one. V goes by the last of them.
 func (t Target) With(text string) Target {
 	for strings.HasPrefix(text, "//") {
 		var line string
@@ -259,11 +262,18 @@ func (t Target) With(text string) Target {
 			continue
 		}
 		t.Define = ""
-		for f := strings.Fields(flags); len(f) > 1; f = f[1:] {
-			if f[0] == "-d" {
+		other := ""
+		for f := strings.Fields(flags); len(f) > 0; f = f[1:] {
+			switch {
+			case f[0] == "-d" && len(f) > 1:
 				t.Define = f[1]
+			case implied[f[0]]:
+				other = f[0][1:]
+			case f[0] == "-gc" && len(f) > 1 && f[1] == "vgc": // the others are for the usual collector, or none
+				other = f[1]
 			}
 		}
+		t.Define = cmp.Or(t.Define, other)
 	}
 	return t
 }

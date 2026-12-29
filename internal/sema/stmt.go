@@ -1448,10 +1448,11 @@ func (c *checker) instantiate(cond syntax.Expr) {
 	case *syntax.Paren:
 		c.instantiate(x.X)
 	case *syntax.Binary:
-		if x.Op == syntax.AndAnd {
+		switch x.Op {
+		case syntax.AndAnd:
 			c.instantiate(x.X)
 			c.instantiate(x.Y)
-		} else if x.Op == syntax.KwIs {
+		case syntax.KwIs:
 			e := *c.env
 			e.c = nil
 			c.instanceOf(e.typ(x.X), e.typ(x.Y))

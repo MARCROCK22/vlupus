@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -72,6 +74,8 @@ next:
 			input = filepath.Join(c.root, filepath.FromSlash(built.path))
 		} else if of != nil {
 			built.flags = needs(filepath.Base(path))
+		} else if name := (project.Target{}).With(s.File(path).Text()).Define; name != "" { // as the server does
+			built.flags = option(name)
 		}
 		if input == path && p != nil && u.Module == "main" && !cache.IsSource(p.Key) {
 			input = p.Key // a file next to it only writes `fn main` in a text
@@ -113,12 +117,8 @@ next:
 func needs(name string) string {
 	switch flag, absent := project.Define(name); {
 	case absent || flag == "":
-	case flag == "race":
-		return "-race"
-	case flag == "vgc":
-		return "-gc vgc"
 	case !strings.HasPrefix(flag, "gcboehm"):
-		return "-d " + flag
+		return option(flag)
 	}
 	v := project.Target{OS: "linux", Arch: "amd64"}
 	for t := range v.Others() {
@@ -127,6 +127,17 @@ func needs(name string) string {
 		}
 	}
 	return ""
+}
+
+// option returns how V is told to set a flag.
+func option(flag string) string {
+	switch flag {
+	case "autofree", "ownership", "prealloc", "race":
+		return "-" + flag
+	case "vgc":
+		return "-gc vgc"
+	}
+	return "-d " + flag
 }
 
 // topNames lists the names that a file declares for all of its module.
@@ -183,10 +194,19 @@ func askCalls(c *corpus, p vbuild) map[string]map[int]saidCall {
 	for i, path := range p.files {
 		questions[i] = c.rel(path) + ":1:fn^0"
 	}
-	args := append([]string{"-check", "-line-info", strings.Join(questions, "\t") + "\t" + questions[0]}, p.input...)
-	cmd := exec.Command(filepath.Join(c.root, "vcalls"), args...)
+	flags, v := strings.Fields(p.flags), "vcalls"
+	if slices.Contains(flags, "-ownership") || slices.Contains(flags, "-autofree") {
+		v = "vcalls_own"
+	}
+	args := slices.Concat([]string{"-check", "-line-info", strings.Join(questions, "\t") + "\t" + questions[0]}, flags, p.input)
+	ctx, stop := context.WithTimeout(context.Background(), limit*time.Second)
+	defer stop()
+	cmd := exec.CommandContext(ctx, filepath.Join(c.root, v), args...)
 	cmd.Dir = c.root
 	text, _ := cmd.Output()
+	if ctx.Err() != nil {
+		panic(fmt.Sprintf("V does not end: %s %s", v, args))
+	}
 	answered := false
 	for line := range strings.Lines(string(text)) {
 		n, calls, _ := strings.Cut(strings.TrimSuffix(line, "\n"), "\t")
@@ -227,9 +247,7 @@ func askCalls(c *corpus, p vbuild) map[string]map[int]saidCall {
 	// One of them has the fault, or V changed the names that several have, and the places.
 	if len(p.input) > 1 && (!answered || strings.Contains(string(text), "vbatch")) {
 		for _, path := range p.files {
-			for k, v := range askCalls(c, vbuild{[]string{path}, []string{path}, p.flags}) {
-				out[k] = v
-			}
+			maps.Copy(out, askCalls(c, vbuild{[]string{path}, []string{path}, p.flags}))
 		}
 	}
 	return out

@@ -29,7 +29,7 @@ func (c offers) check(t *testing.T, file, rest string) {
 			got[it.Label] = append(got[it.Label], what)
 		}
 	}
-	for _, want := range strings.Split(c.yes, ", ") {
+	for want := range strings.SplitSeq(c.yes, ", ") {
 		name, what, said := strings.Cut(want, ": ")
 		found := got[name] != nil && !said
 		for _, g := range got[name] {
@@ -39,7 +39,7 @@ func (c offers) check(t *testing.T, file, rest string) {
 			t.Errorf("%s\n%s is offered as %q", c.code, want, got[name])
 		}
 	}
-	for _, name := range strings.Fields(c.no) {
+	for name := range strings.FieldsSeq(c.no) {
 		if got[name] != nil {
 			t.Errorf("%s\n%s must not be offered", c.code, name)
 		}
@@ -183,6 +183,8 @@ interface Named {
 		{"fn f(n Named) {\n\tn.¦\n}", "name: field string, type_name", ""},
 		{"type Other = Named\n\nfn f(n Other) {\n\tn.¦\n}", "name: field string", "type_name type_idx"},
 		{"type Other = Animal\n\nfn f(a Other) {\n\ta.¦\n}", "legs, type_name", ""},
+		{"type Other = &Animal\n\nfn f(a Other) {\n\ta.¦\n}", "str, free", "type_name type_idx"},
+		{"fn f(a &Animal) {\n\ta.¦\n}", "legs, type_name", ""},
 		{"fn f(mut n Named) {\n\tif n is Cat {\n\t\tn.¦\n\t}\n}", "name: field string, type_name", "id"},
 		{"fn f(mut n Named) {\n\tif mut n is Cat {\n\t\tn.¦\n\t}\n}", "id", ""},
 		{"fn f(mut n Named) {\n\tmatch n {\n\t\tCat { n.¦ }\n\t\telse {}\n\t}\n}", "id", ""},
@@ -931,6 +933,35 @@ module other
 fn C.store(voidptr)
 `, "load: function fn (voidptr) u32", "store save"}
 	c.check(t, "main.v", "module main\n\n")
+}
+
+// TestOffersOfTwins makes sure that of two fields with the same name the one that V takes with an
+// @ is offered after it.
+func TestOffersOfTwins(t *testing.T) {
+	const rest = `module main
+
+struct C.Rec {
+	type u32
+}
+
+struct Plain {
+	type string
+}
+
+struct Twins {
+	Plain
+	C.Rec
+}
+
+`
+	for _, c := range []offers{
+		{"fn f(t Twins) {\n\tt.@t¦\n}", "type: field u32", ""},
+		{"fn f(t Twins) {\n\tt.¦\n}", "Plain", "type"}, // V calls it ambiguous
+		{"fn f() {\n\tprintln(Twins{ @t¦ })\n}", "type: field u32", ""},
+		{"fn f() {\n\tprintln(Twins{ t¦ })\n}", "type: field string", ""},
+	} {
+		c.check(t, "main.v", rest)
+	}
 }
 
 // TestOffersInSQL completes the words of a block of SQL.

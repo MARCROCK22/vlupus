@@ -419,7 +419,7 @@ func gone(before string) bool {
 		if list == line {
 			continue
 		}
-		for _, attr := range strings.Split(strings.TrimRight(list, "] \t\r\n"), ";") {
+		for attr := range strings.SplitSeq(strings.TrimRight(list, "] \t\r\n"), ";") {
 			name, value, _ := strings.Cut(attr, ":")
 			switch strings.TrimSpace(name) {
 			case "deprecated":

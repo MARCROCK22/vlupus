@@ -439,9 +439,8 @@ func (t *retyper) undeclared(n usedName, u *sema.Use) string {
 		if p.Name != n.Ident {
 			break
 		}
-		path := t.in.Unit.File.PathTo(n.Pos())
-		for i := len(path) - 1; i >= 0; i-- {
-			switch x := path[i].(type) {
+		for _, above := range slices.Backward(t.in.Unit.File.PathTo(n.Pos())) {
+			switch x := above.(type) {
 			case *syntax.StructLit:
 				of = x.Type
 			case *syntax.Call:
@@ -747,9 +746,8 @@ func (t *retyper) lost(x syntax.Expr, steps int) string {
 
 // made is lost for what the variable or the constant o of the file was made with.
 func (t *retyper) made(o *sema.Object, steps int) string {
-	path := t.in.Unit.File.PathTo(o.Span.Pos())
-	for i := len(path) - 1; i >= 0; i-- {
-		switch d := path[i].(type) {
+	for _, n := range slices.Backward(t.in.Unit.File.PathTo(o.Span.Pos())) {
+		switch d := n.(type) {
 		case *syntax.DefineStmt:
 			for k, v := range d.Vars {
 				if v.Name != nil && v.Name.Span == o.Span {

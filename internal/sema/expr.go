@@ -734,14 +734,14 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 	if c.casts > 0 {
 		if p := path(x); p != "" {
 			if t, ok := c.castOf(p); ok {
-				if m, f := c.find(xt, name, call); f == present && m.Obj != nil {
+				if m, f := c.written(xt, x.Sel.Name, call); f == present && m.Obj != nil {
 					c.useAs(x.Sel, m.Obj, t)
 				}
 				return t, nil
 			}
 		}
 	}
-	m, f := c.find(xt, name, call)
+	m, f := c.written(xt, x.Sel.Name, call)
 	if list, ok := x.X.(*syntax.ArrayLit); ok && name == "to_fixed_size" {
 		m.Type = &Fn{Ret: &Fixed{settle(elemOf(xt)), int64(len(list.Elems))}}
 	}
@@ -842,14 +842,15 @@ func (c *checker) uncast(x *syntax.Selector, name string, call bool) (Type, *Mem
 	var t Type
 	var m Member
 	f := unsure
+	lists := false // the arguments mean one thing for a list and another for the rest
 	for i, of := range list {
 		if m, f = c.find(of, name, call); f != present {
 			m, f = whole, has
 		}
-		if f != present || call && ofElements(name) && elemOf(c.base(of)) != nil {
-			f = unsure
+		if f != present {
 			break
 		}
+		lists = lists || call && ofElements(name) && elemOf(c.base(of)) != nil
 		if i == 0 {
 			t = m.Type
 		} else if t != nil && (m.Type == nil || !identical(t, m.Type)) {
@@ -864,9 +865,7 @@ func (c *checker) uncast(x *syntax.Selector, name string, call bool) (Type, *Mem
 			m.Obj = all[0]
 		}
 		c.useMember(x.Sel, &m)
-		return t, nil
-	}
-	if f == present {
+	} else if f == present {
 		if c.info != nil {
 			c.info.shared = append(c.info.shared, shared{x.Sel.Span, all})
 		}
@@ -877,6 +876,11 @@ func (c *checker) uncast(x *syntax.Selector, name string, call bool) (Type, *Mem
 		}
 		if t, ok := c.castOf(path(x)); ok {
 			return t, nil
+		}
+	}
+	if f == present {
+		if lists {
+			t = nil
 		}
 		return t, nil
 	}
@@ -1426,9 +1430,7 @@ func (c *checker) postfix(x *syntax.Postfix) Type {
 	t = c.option(t)
 	inner, wrapped := unwrap(t)
 	if !wrapped {
-		if c.told() > told { // it may be another call that was meant
-			inner = nil
-		}
+		inner = c.despite(told, x.X, t)
 		if call, isCall := x.X.(*syntax.Call); isCall && known(t) && !c.isTypeExpr(call.Fn) && len(c.tparams) == 0 {
 			c.errorf(x, "propagate", "`"+x.Op.String()+"` needs an option or a result, and this is `"+c.fmt(settle(t))+"`")
 		}
@@ -1476,6 +1478,20 @@ func (c *checker) mustReturn(x *syntax.Postfix, t Type) {
 	c.errorf(syntax.Span{P: int32(x.End() - 1), E: int32(x.End())}, "propagate", "`"+c.fn.name+"` must return "+what)
 }
 
+// despite returns what is known of x, which has type t, after what was reported since told: nothing
+// of a call, as another one may be meant. An element of a list is still that for V, unless a
+// name is not known.
+func (c *checker) despite(told int, x syntax.Expr, t Type) Type {
+	if c.told() == told {
+		return t
+	}
+	_, isIndex := bare(x).(*syntax.Index)
+	if !isIndex || slices.ContainsFunc(c.info.diags[told:], func(d Diag) bool { return d.Code == "undefined" }) {
+		return nil
+	}
+	return t
+}
+
 // orExpr types `x or { ... }`. used is false when the value is dropped, and then
 // the block need not have one.
 func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
@@ -1493,9 +1509,7 @@ func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
 	opened := c.unopened(x.X)
 	inner, wrapped := unwrap(t)
 	if !wrapped {
-		if inner = t; c.told() > told { // it may be another call that was meant
-			inner = nil
-		}
+		inner = c.despite(told, x.X, t)
 		if call, isCall := x.X.(*syntax.Call); isCall && known(t) && !c.isTypeExpr(call.Fn) && !isInsert(call) && len(c.tparams) == 0 {
 			what := "nothing"
 			if t != Void {
@@ -1872,7 +1886,7 @@ func (c *checker) inOrder(in *typeInfo, d *syntax.StructDecl, i int) Type {
 // fieldValue checks `name: value` against a struct. It returns the type of the value, and
 // the field.
 func (c *checker) fieldValue(f *syntax.Arg, n *Named) (Type, *Object) {
-	m, found := c.find(n, Plain(f.Name.Name), false)
+	m, found := c.written(n, f.Name.Name, false)
 	if found == present && !m.Method {
 		c.useMember(f.Name, &m)
 		if m.Obj != nil {

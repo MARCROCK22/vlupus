@@ -41,7 +41,8 @@ func (v *view) foreign(off int) *view {
 }
 
 func (v *view) hover(off int) *Info {
-	if u := v.in.UseAt(off); u != nil && u.Obj != nil {
+	u := v.in.UseAt(off)
+	if u != nil && u.Obj != nil {
 		return v.info(u)
 	}
 	// Members that the compiler provides have no declaration.
@@ -68,6 +69,9 @@ func (v *view) hover(off int) *Info {
 			t := v.in.TypeOf(p)
 			if call, ok := nodes[max(i-2, 0)].(*syntax.Call); t == nil && (!ok || call.Fn != p) {
 				t = v.in.Macro(p)
+			}
+			if t == nil && u != nil { // of several types, where what they are given is not known
+				t = u.Type
 			}
 			if t != nil {
 				if f, isFn := t.(*sema.Fn); isFn && f != nil {
