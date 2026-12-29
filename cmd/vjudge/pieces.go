@@ -107,13 +107,21 @@ func (v *rewriter) postfixes(path, src string) (out []*rewrite) {
 		v.r.bad("no analysis", v.c.rel(path), "")
 		return nil
 	}
-	take := func(decl, depth int, at syntax.Span, before, value, none string) bool {
+	take := func(decl, depth int, at syntax.Span, before, value, none string) *rewrite {
 		x := v.piece(s, path, src, at, before+value+".", isPiece)
 		if x != nil {
 			x.none, x.decl, x.depth = none, decl, depth
 			out = append(out, x)
 		}
-		return x != nil
+		return x
+	}
+	// ends makes a return take the place of what is after it in its block, which nothing can reach.
+	ends := func(x *rewrite, list []syntax.Stmt) bool {
+		if x == nil || x.what != "return!" || len(list) == 0 || list[len(list)-1].End() <= x.End() {
+			return false
+		}
+		x.E = int32(list[len(list)-1].End())
+		return true
 	}
 	var walk func(n syntax.Node, decl, depth int)
 	walk = func(n syntax.Node, decl, depth int) {
@@ -128,23 +136,31 @@ func (v *rewriter) postfixes(path, src string) (out []*rewrite) {
 			if len(params) > 0 && n.Body != nil && src[n.Body.Pos()+1] == '\n' {
 				if name := params[int(v.c.hash(fmt.Sprint(path, n.Pos())))%len(params)].Name; name != nil && name.Name != "_" {
 					at := int32(n.Body.Pos() + 1)
-					take(decl, depth, syntax.Span{P: at, E: at}, "\n", src[name.Pos():name.End()], "\nvjudge_none")
+					if ends(take(decl, depth, syntax.Span{P: at, E: at}, "\n", src[name.Pos():name.End()], "\nvjudge_none"), n.Body.Stmts) {
+						depth++
+					}
 				}
 			}
 		case *syntax.Block:
-			for _, x := range n.Stmts {
-				if x, ok := x.(*syntax.DefineStmt); ok && len(x.Vars) == 1 && len(x.Rhs) == 1 {
-					end := int32(x.End())
-					value := src[x.Rhs[0].Pos():x.Rhs[0].End()]
-					if _, call := x.Rhs[0].(*syntax.Call); !call || v.c.hash(fmt.Sprint(path, end))%2 == 0 {
-						value = src[x.Vars[0].Name.Pos():x.Vars[0].Name.End()]
-					}
-					take(decl, depth, syntax.Span{P: end, E: end}, "\n", value, "\nvjudge_none")
+			for _, m := range n.Stmts {
+				walk(m, decl, depth)
+				x, ok := m.(*syntax.DefineStmt)
+				if !ok || len(x.Vars) != 1 || len(x.Rhs) != 1 {
+					continue
+				}
+				end := int32(x.End())
+				value := src[x.Rhs[0].Pos():x.Rhs[0].End()]
+				if _, call := x.Rhs[0].(*syntax.Call); !call || v.c.hash(fmt.Sprint(path, end))%2 == 0 {
+					value = src[x.Vars[0].Name.Pos():x.Vars[0].Name.End()]
+				}
+				if ends(take(decl, depth, syntax.Span{P: end, E: end}, "\n", value, "\nvjudge_none"), n.Stmts) {
+					depth++
 				}
 			}
+			return
 		case *syntax.OrExpr:
 			at := syntax.Span{P: int32(n.X.Pos()), E: int32(n.End())}
-			if take(decl, depth, at, "", src[n.X.Pos():n.X.End()], "vjudge_none") {
+			if take(decl, depth, at, "", src[n.X.Pos():n.X.End()], "vjudge_none") != nil {
 				depth++
 			}
 		}

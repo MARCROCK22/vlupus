@@ -227,11 +227,18 @@ func (w *tryout) judge(list []*rewrite) {
 		left = slices.DeleteFunc(slices.Clone(left), func(x *rewrite) bool { return x.reached })
 	}
 	var left []*rewrite
+	missed := map[string]int{}
 	for _, x := range list {
 		if x.reached {
 			left = append(left, x)
 		} else {
 			w.r.skip("V does not look at the place: "+x.what, 1)
+			missed[x.path]++
+		}
+	}
+	for path, n := range missed {
+		if n >= 20 {
+			fmt.Printf("  see V does not look at %d places of %s\n", n, w.c.rel(path))
 		}
 	}
 	tried := 0

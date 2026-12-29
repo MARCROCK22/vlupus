@@ -1,3 +1,2 @@
-^V refuses return!: unreachable code	what comes after a return in a block cannot be reached
 ^V refuses or!: missing return at end of function `…`\tvlib/v/tests/options/or_expr_with_nested_match_expr_test\.v:	it goes in place of a block that returns, and nothing comes after it
 ^V refuses (for|print)!: elsewhere: .*: (variable name `…` cannot start with `…`|function `…` is private)\tvlib/v/checker/tests/modules/generic_fn_own_module_private_access/main\.v:	V makes a copy of the function for the types of the call, with names of its own, and then refuses these
