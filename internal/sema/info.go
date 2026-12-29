@@ -436,6 +436,11 @@ func (in *Info) Expected(off int) (t Type) {
 	return t
 }
 
+// Number returns the value of a number that is written, or that of a constant.
+func (in *Info) Number(x syntax.Expr) (int64, bool) {
+	return (&env{w: in.World, pkg: in.Pkg, unit: in.Unit}).evalInt(x, 0)
+}
+
 // Macro returns the type of C.NAME, a value that nothing declares.
 func (in *Info) Macro(x *syntax.Selector) (t Type) {
 	in.around(x.Pos(), func(p *part) bool {

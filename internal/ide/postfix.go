@@ -78,7 +78,12 @@ func (c *completer) postfix(start int, path []syntax.Node) {
 		use, o := c.in.UseAt(id.Pos()), w.DeclOf(pkg, t)
 		fixed = use != nil && use.Obj != nil && c.lent(path, use.Obj, t) || o != nil && o.HasAttr("nocopy")
 		if list, ok := u.(*sema.Fixed); ok && !fixed {
-			_, fixed = w.Under(pkg, list.Elem).(*sema.Pointer)
+			switch t := w.Under(pkg, list.Elem).(type) {
+			case *sema.Pointer:
+				fixed = true
+			case *sema.Basic:
+				fixed = t == sema.Voidptr || t == sema.Byteptr || t == sema.Charptr
+			}
 		}
 	}
 	fn, _ := path[0].(*syntax.FnDecl)
@@ -97,7 +102,13 @@ func (c *completer) postfix(start int, path []syntax.Node) {
 		offer("var!", func(_ *pen, d *draft) bool {
 			names(d)
 			d.add(" := " + x)
-			switch s.X.(type) {
+			switch y := s.X.(type) {
+			case *syntax.Call: // V copies the map that a cast gives
+				if _, isMap := w.Under(pkg, inside).(*sema.Map); isMap && fails {
+					if ci := c.in.CallAt(int(y.LParen) + 1); ci == nil || ci.Call != y {
+						return false
+					}
+				}
 			case *syntax.Ident, *syntax.Selector, *syntax.Index:
 				switch w.Under(pkg, inside).(type) {
 				case *sema.Array, *sema.Map:
@@ -126,7 +137,7 @@ func (c *completer) postfix(start int, path []syntax.Node) {
 	if _, ok := u.(*sema.Result); ok {
 		return
 	}
-	if _, several := u.(*sema.Tuple); !several && u != sema.Char && allocates && !c.prints(path, t) {
+	if _, several := u.(*sema.Tuple); !several && inside != sema.Void && u != sema.Char && allocates && !c.prints(path, t) {
 		offer("print!", code("println(", ")"))
 	}
 	if ret := c.returns(in); ret != nil && !in.deferred && (sema.Same(ret, t) || w.Fits(pkg, ret, t)) {
@@ -155,8 +166,10 @@ func (c *completer) postfix(start int, path []syntax.Node) {
 			offer("append!", func(_ *pen, d *draft) bool { d.add(x + " << "); d.end(); return true })
 		}
 	case *sema.Fixed:
-		loop("for!", u.Elem, "")
-		loop("fori!", u.Elem, "i")
+		if u.Len >= 0 { // V does not know there what a.reverse() is
+			loop("for!", u.Elem, "")
+			loop("fori!", u.Elem, "i")
+		}
 	case *sema.Map:
 		loop("for!", u.Val, "key")
 	case *sema.Basic:
@@ -168,6 +181,9 @@ func (c *completer) postfix(start int, path []syntax.Node) {
 			loop("fori!", sema.U8, "i")
 		case sema.Int:
 			offer("for!", func(_ *pen, d *draft) bool {
+				if n, ok := c.in.Number(s.X); ok && n < 0 { // it would do nothing
+					return false
+				}
 				d.add("for ")
 				d.stop(c.fresh(path, "i"))
 				d.add(" in 0 .. " + x + " ")
@@ -285,6 +301,9 @@ func (c *completer) prints(path []syntax.Node, t sema.Type) bool {
 		break
 	}
 	o := w.DeclOf(pkg, t)
+	if o == nil && pkg.SameModule(w.Builtin) { // where the numbers have their methods
+		return true
+	}
 	if d == nil || o == nil || o.Pkg == nil || !o.Pkg.SameModule(pkg) {
 		return false
 	}
@@ -422,7 +441,8 @@ func (c *completer) handlers(in surroundings, t sema.Type, bare bool) (all []han
 	}
 	if !bare {
 		p := c.pen(c.off)
-		if value := p.typed(elem); value != "" && value != null && len(p.imports) == 0 {
+		value := p.typed(elem)
+		if value != "" && value != null && len(p.imports) == 0 && !strings.HasPrefix(value, "struct{") { // which begins a declaration
 			all = append(all, handler{"or { ", value, " }"})
 		}
 	}

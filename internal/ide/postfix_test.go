@@ -2,6 +2,7 @@ package ide_test
 
 import (
 	"cmp"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -126,6 +127,14 @@ func TestPostfix(t *testing.T) {
 		// What V does not print, copy or take in an if.
 		{"fn (s Side) word() string {\n\ts.¦\n}", "print!", ""},
 		{"fn short(s Side) string {\n\ts.¦\n}", "print!", ""},
+		{"fn f(l [2]voidptr) {\n\tl.¦\n}", "var!", ""},
+		{"fn f() {\n\tint(-1).¦\n}", "for!", ""},
+		{"fn f() {\n\tint(3).¦\n}", "for!", "for ${1:i} in 0 .. int(3) {\n\t$0\n}"},
+		{"fn f(l [2]int) {\n\tl.reverse().¦\n}", "for!", ""},
+		{"fn f(l [2]int) {\n\tl.¦\n}", "for!", "for ${1:n} in l {\n\t$0\n}"},
+		{"fn f() {\n\t?map[string]int(none).¦\n}", "var!", ""},
+		{"fn f() {\n\tnothing().¦\n}\n\nfn nothing() ? {}", "print!", ""},
+		{"fn f(o ?struct { a int }) {\n\to.¦\n}", "var!", "${1:value} := o or { return }$0"},
 		{"@[noalloc: strict]\nfn f(items []int) {\n\titems.¦\n}", "var!", ""},
 		{"@[noalloc: strict]\nfn f(items []int) {\n\titems.¦\n}", "print!", ""},
 		{"@[noalloc]\nfn f(n int) {\n\tn.¦\n}", "var!", "${1:n2} := n$0"},
@@ -154,5 +163,24 @@ func TestPostfix(t *testing.T) {
 		if strings.TrimSuffix(got, "\n}") != strings.TrimSuffix(c.want, "\n}") {
 			t.Errorf("%s\nwith %s it is %q\nwant %q", c.code, c.label, got, c.want)
 		}
+	}
+}
+
+// TestPostfixInBuiltin does not print a number in the method that println calls for it.
+func TestPostfixInBuiltin(t *testing.T) {
+	path := filepath.Join(vtest.Config().VRoot, "vlib", "builtin", "string.v")
+	text, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const head = "pub fn (n int) str() string {\n"
+	before, after, _ := strings.Cut(string(text), head)
+	before += head + "\tn."
+	list := ide.Complete(cache.New(vtest.Config()).WithOpen(path, before+"\n"+after, 1), path, len(before))
+	has := func(label string) bool {
+		return slices.ContainsFunc(list.Items, func(it ide.Choice) bool { return it.Label == label })
+	}
+	if !has("var!") || has("print!") {
+		t.Errorf("var! is offered: %v, print!: %v", has("var!"), has("print!"))
 	}
 }

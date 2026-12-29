@@ -886,6 +886,8 @@ func called(t sema.Type) string {
 			return "ctx"
 		case "IError":
 			return "err"
+		case "struct":
+			return "value"
 		}
 		return snake(name)
 	case *sema.Array, *sema.Fixed:
