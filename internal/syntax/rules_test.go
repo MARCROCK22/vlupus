@@ -204,7 +204,7 @@ func TestTaken(t *testing.T) {
 		in("a := {, 'b': 1,, 'c': 2}\nif d == @E {\n}\nf(\n\ta\n\tb\nc\n)"),
 		in("x := c 'a' + r 'b'"),
 		in("a := int(1, 2)\nb := c(int(d, 'e'), 1)\nf(g(Foo(1, 2)), 3)"),
-		in("f(int())"),
+		in("f(g(int()))"),
 		"type C Foo = int\n",
 		"import a import b.c { d } import e as f\nfn C.f(A int)\ntype B = fn (A int)\n",
 		in("a b\nc?.d()\ne?\n(f)"),
