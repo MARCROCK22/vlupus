@@ -150,6 +150,31 @@ fn main() {
 	}
 }
 
+// TestNamesItself has declarations that ask what they are to tell what they are: that is what
+// there is after typing a dot in one.
+func TestNamesItself(t *testing.T) {
+	for _, src := range []string{
+		"type Expr = []Expr. | int",
+		"type Expr = Expr.x | int",
+		"type Expr = ?Expr.x",
+		"type Expr = []Expr.x",
+		"type Expr = fn (Expr.a) Expr.b",
+		"type Aa = map[string]Bb.c\ntype Bb = []Aa.d | int",
+		"type Shape = Circle(Shape.Circle) | Square\n\nfn f(s Shape) {\n\tif s is Shape.Circle {\n\t\tprintln(s)\n\t}\n}",
+		"struct Node {\n\tnext []Node.x\n}",
+		"interface Reader {\n\tnext Reader.x\n\tread(r Reader.y) Reader.z\n}",
+		"enum Color {\n\tred = Color.green\n\tgreen = Color.red\n}",
+	} {
+		dir := vtest.Write(t, "-- main.v --\nmodule main\n\n"+src+"\n")
+		s := cache.New(vtest.Config())
+		if in := s.Check(filepath.Join(dir, "main.v")); in == nil {
+			t.Errorf("not checked:\n%s", src)
+		} else {
+			in.Diags()
+		}
+	}
+}
+
 // A stack that overflows cannot be recovered, so long and deep code must not make
 // the checker go too far down.
 func TestDeepCode(t *testing.T) {
