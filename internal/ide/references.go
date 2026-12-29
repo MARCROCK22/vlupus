@@ -253,7 +253,7 @@ func asksList(cond syntax.Expr, param string) bool {
 				x = s.X
 			}
 			id, named := x.(*syntax.Ident)
-			kind, ok := c.Y.(*syntax.ComptimeCall)
+			kind, ok := c.Y.(*syntax.ComptimeType)
 			return ok && named && id.Name == param && slices.Contains([]string{"array", "array_dynamic", "array_fixed", "map"}, kind.Name.Name)
 		}
 	}
