@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"path/filepath"
 	"regexp"
 	"runtime/debug"
 	"slices"
@@ -370,6 +371,7 @@ type fixing struct {
 	s *cache.Snapshot
 
 	undamaged sync.Map // what the server says of each text, by its hash
+	foreign   sync.Map // what each folder declares of C
 
 	mu     sync.Mutex
 	rounds []*round    // to do
@@ -421,15 +423,38 @@ func (x *round) text(f *syntax.File) string {
 	return string(text)
 }
 
-// unused picks a module that a file does not name.
+// unused picks a module that a file does not name, and that declares nothing of C that the
+// file uses: for the server it would be the one that has it.
 func (j *fixing) unused(path, src string) string {
 	all := j.s.Modules(strings.TrimSuffix(path[:strings.LastIndexByte(path, '/')], "/"))
 	for i := range all {
-		if m := all[(i+len(src))%len(all)]; !cache.Mentions(src, m.Name()) && !strings.HasPrefix(path, m.Dir+"/") {
+		m := all[(i+len(src))%len(all)]
+		if !cache.Mentions(src, m.Name()) && !strings.HasPrefix(path, m.Dir+"/") &&
+			!slices.ContainsFunc(j.ofC(m.Dir), func(name string) bool { return cache.Mentions(src, name) }) {
 			return m.Path
 		}
 	}
 	return ""
+}
+
+var declaresC = regexp.MustCompile(`(?m)^\s*(?:pub\s+)?(?:fn|struct|union|type|const|enum|__global)\s+C\.(\w+)`)
+
+// ofC lists what the files of a folder declare of C.
+func (j *fixing) ofC(dir string) (names []string) {
+	if known, ok := j.foreign.Load(dir); ok {
+		return known.([]string)
+	}
+	files, _ := filepath.Glob(filepath.Join(dir, "*.v"))
+	for _, f := range files {
+		text, _ := os.ReadFile(f)
+		for _, m := range declaresC.FindAllSubmatch(text, -1) {
+			names = append(names, string(m[1]))
+		}
+	}
+	slices.Sort(names)
+	names = slices.Compact(names)
+	j.foreign.Store(dir, names)
+	return names
 }
 
 func (j *fixing) file(path string) {
