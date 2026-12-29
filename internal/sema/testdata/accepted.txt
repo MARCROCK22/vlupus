@@ -2835,3 +2835,14 @@ fn inputs(scn u64) u64 {
 fn main() {
 	println(twice(39) + words(39) + open(39) + inputs(39))
 }
+-- pointer_to_loop.v --
+fn main() {
+	mut xs := [1, 2]
+	for mut x in xs {
+		(*x++)
+	}
+	for mut x in xs {
+		* (x)++
+	}
+	println(xs)
+}
