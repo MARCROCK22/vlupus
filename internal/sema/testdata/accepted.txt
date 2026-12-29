@@ -1244,7 +1244,8 @@ fn size[T](val T) int {
 }
 fn both[T](val T) T {
 	$if T is string {
-		return val + 'a'
+		half := both(val.len) / 2
+		return val + 'a'.repeat(half - 1)
 	}
 	return val
 }

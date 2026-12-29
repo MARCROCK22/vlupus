@@ -47,7 +47,7 @@ func (e *env) base(t Type) Type {
 // meaning to `.name`, `[]`, `none` and lambdas; nil when there is none.
 func (c *checker) expr(x syntax.Expr, want Type) Type {
 	t := c.typeExpr(x, want)
-	if c.instance != nil {
+	if c.instance != nil && !c.ownParams(x) {
 		t = subst(t, c.instance)
 	}
 	if want != nil {
@@ -1352,6 +1352,14 @@ func (c *checker) lastUse(x syntax.Expr) *Use {
 		return &c.info.uses[n-1]
 	}
 	return nil
+}
+
+// ownParams reports whether x, which was just read, names a function: the T of its signature is
+// not that of the code around.
+func (c *checker) ownParams(x syntax.Expr) bool {
+	_, name := x.(*syntax.Ident)
+	u := c.lastUse(x)
+	return name && u != nil && u.Obj != nil && u.Obj.Kind == FnObj
 }
 
 // typeArg reads a type written between the brackets of an index, where V also takes T{} for T.
