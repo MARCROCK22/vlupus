@@ -1350,9 +1350,9 @@ func (c *completer) fieldNames(t sema.Type, fields []sema.Member, given []*synta
 		for _, m := range c.in.World.Quoted(c.in.Pkg, c.in.Unit, t) {
 			for i, l := range c.loose {
 				if !m.Method && l.Kind == KindField && l.Label == m.Name && l.obj != m.Obj {
-					it := &Item{Label: l.Label, Kind: l.Kind, Insert: l.Insert, obj: m.Obj}
+					it := &Item{Label: l.Label, Kind: l.Kind, obj: m.Obj}
 					c.typed(it, m.Type)
-					c.loose[i].Item = it
+					c.loose[i].Choice = Choice{it, c.give(it, spelled(m), m.Type, c.colon())}
 				}
 			}
 		}

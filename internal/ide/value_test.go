@@ -243,4 +243,12 @@ func TestFieldValuesWritten(t *testing.T) {
 	if got, _, _ := accept(t, archive, "one"); got != "one: " {
 		t.Errorf("where nothing says what T is it writes %q", got)
 	}
+	// With an @ V takes the other one of two fields with that name.
+	archive = "-- main.v --\nstruct C.Rec {\n\ttype u32\n}\n\nstruct Plain {\n\ttype []int\n}\n\nstruct Twins {\n\tPlain\n\tC.Rec\n}\n\nfn f() {\n\t_ := Twins{ @t¦ }\n}\n"
+	if got, _, _ := accept(t, archive, "type"); got != "type: " {
+		t.Errorf("after an @ it writes %q", got)
+	}
+	if got, _, _ := accept(t, strings.Replace(archive, "@t", "t", 1), "type"); got != "type: [$1]$0" {
+		t.Errorf("without an @ it writes %q", got)
+	}
 }
