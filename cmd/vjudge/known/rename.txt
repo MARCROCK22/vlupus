@@ -13,3 +13,6 @@
 ^test that a new name for a field breaks\tvlib/encoding/cbor/tests/generic_test\.v:.*\t`user_(name|age)` of 	the test expects the names as V writes them with `kebab-case`: user-name
 ^V does not take a new name for a struct\tvlib/v/tests/comptime/config_module_fields/config/config\.v:.*\t`Cfg`, .*config_module_alias_test\.v	generichelper.v gets the module that is next to the program that uses it: from there V does not find it either
 ^test that fails with no name to blame\tthirdparty/tccbin_automation/tests/schema_contract_test\.v:.*assert \w+\.count\('fn C\.tccbin_sigchld_read\(	the test counts some lines of the source of live_state.v, which have the names
+^test that a new name for a field breaks	vlib/v/tests/heap_local_review_cases_test\.v:.*	`[ab]` of vlib/v/tests/heap_local_review_cases_test\.v:4[01]:	the test counts the letters of the names of the fields
+^test that a new name for a field breaks	vlib/flag/\w+_test\.v:.*	`(show_version|flag_value)` of vlib/flag/\w+_test\.v:	the test has the names of the fields as the flags that V makes of them: --show-version
+^test that a new name for a enum breaks	vlib/x/multiwindow/service_native_appkit_final_nonreadback_red_test\.v:.*	`ServiceStatus` of 	the test looks for some code of the module without its spaces

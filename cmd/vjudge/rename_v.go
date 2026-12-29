@@ -301,6 +301,9 @@ func (t *tree) set(files []string, on func(swap) bool) error {
 				src, some = t.s.File(filepath.Join(t.c.root, rel)).Text(), true
 			}
 			name := t.new(ch.x)
+			if was := src[ch.at:ch.to]; was != ch.x.obj.Name && was == table(ch.x) {
+				name = strings.ToLower(name)
+			}
 			h.Write(binary.LittleEndian.AppendUint32([]byte(name), uint32(ch.at)))
 			b.WriteString(src[at:ch.at])
 			b.WriteString(name)

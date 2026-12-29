@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -186,6 +187,9 @@ func (t *tree) examine(rel string) (err error) {
 			return err
 		case left[x] == nothing && len(x.doubts) > 0:
 			left[x], first[x] = doubts, said
+		case left[x] == doubts && t.some(x, try):
+			left[x] = all
+			t.r.ok("names that only have to change in some of the places where the server tells to look", 1)
 		default:
 			if left[x] = all; inCode {
 				said = "with the name in the texts too, " + whyFailed(out)
@@ -213,6 +217,20 @@ func (t *tree) examine(rel string) (err error) {
 		t.r.bad("test that nobody looked into", rel+":1:1", "%s", whyFailed(out))
 	}
 	return err
+}
+
+// some reports whether a test passes with the new name of a symbol when one of the places where
+// the server tells to look stays as it was, or when only that one changes.
+func (t *tree) some(x *symbol, try func(func(swap) bool) bool) bool {
+	if len(x.doubts) > 12 {
+		return false
+	}
+	return slices.ContainsFunc(x.doubts, func(p point) bool {
+		one := func(change bool) bool {
+			return try(func(ch swap) bool { return ch.x == x && (!ch.doubt || (int(ch.at) == p.at()) == change) })
+		}
+		return one(false) || one(true)
+	})
 }
 
 // breaks has the other workers do without some changes of a symbol. It is false if they know.
@@ -253,6 +271,11 @@ func (t *tree) rewrite(rel string, files, in []string, sure bool) {
 			}
 		}
 	}
+	for _, x := range slices.Collect(maps.Values(old)) {
+		if low := table(x); low != "" && old[low] == nil {
+			old[low] = x
+		}
+	}
 	t.same, t.texts = map[string]*symbol{}, map[string][]swap{}
 	t.said(rel, sure, func(_, _ int, word string) {
 		if old[word] != nil {
@@ -279,7 +302,7 @@ func (t *tree) inTexts(x *symbol, files []string) (found bool) {
 	}
 	for _, f := range files {
 		t.said(f, true, func(at, end int, word string) {
-			if word == x.obj.Name {
+			if word == x.obj.Name || word == table(x) {
 				t.same[word], found = x, true
 				t.texts[f] = append(t.texts[f], swap{int32(at), int32(end), x, false})
 			}
@@ -303,6 +326,14 @@ func (t *tree) inTexts(x *symbol, files []string) (found bool) {
 		})
 	}
 	return found
+}
+
+// table returns the name that the ORM gives to the table of a struct, "" if x is something else.
+func table(x *symbol) string {
+	if x.obj.Kind != sema.StructObj {
+		return ""
+	}
+	return strings.ToLower(x.obj.Name)
 }
 
 // data lists the JSON files that a test may read: those of its project, or else those of the
@@ -350,7 +381,7 @@ func (t *newNames) said(rel string, sure bool, f func(at, end int, word string))
 				at, end := text.Pos()+m[0], text.Pos()+m[1]
 				before, after := strings.TrimRight(src[:at], ` \`), strings.TrimLeft(src[end:], ` \`)
 				code := slices.ContainsFunc(text.Parts, func(x syntax.Expr) bool { return x.Pos() <= at && at < x.End() })
-				if !(src[at] == '\\' && end == at+2) && !code && (!sure || strings.ContainsRune(`:.'"`, rune(before[len(before)-1])) || strings.ContainsRune(`:'"{`, rune(after[0]))) {
+				if !(src[at] == '\\' && end == at+2) && !code && (!sure || strings.ContainsRune(":.'\"`", rune(before[len(before)-1])) || strings.ContainsRune(":'\"`{", rune(after[0]))) {
 					f(at, end, escaped.ReplaceAllStringFunc(src[at:end], func(c string) string {
 						n, _ := strconv.ParseUint(c[len(c)-4:], 16, 32)
 						return string(rune(n))
