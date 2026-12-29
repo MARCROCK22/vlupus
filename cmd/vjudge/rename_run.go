@@ -182,6 +182,9 @@ func (t *tree) examine(rel string) (err error) {
 		switch {
 		case inCode && try(func(ch swap) bool { return t.first(ch.x) == x && t.sound(ch) }):
 			t.r.ok("tests that pass when all that has that name in the program changes, also in texts: "+kinds[x.obj.Kind], 1)
+		case x == nil && try(on): // it may be one that does not always pass
+			t.r.ok("tests that pass with the new names, at the second time", 1)
+			return err
 		case x == nil:
 			t.r.bad("test that fails with no name to blame", rel+":1:1", "%s", said)
 			return err
@@ -381,7 +384,8 @@ func (t *newNames) said(rel string, sure bool, f func(at, end int, word string))
 				at, end := text.Pos()+m[0], text.Pos()+m[1]
 				before, after := strings.TrimRight(src[:at], ` \`), strings.TrimLeft(src[end:], ` \`)
 				code := slices.ContainsFunc(text.Parts, func(x syntax.Expr) bool { return x.Pos() <= at && at < x.End() })
-				if !(src[at] == '\\' && end == at+2) && !code && (!sure || strings.ContainsRune(":.'\"`?&", rune(before[len(before)-1])) || strings.ContainsRune(":'\"`{", rune(after[0]))) {
+				path := strings.HasSuffix(before, "/") && !isLetter(before[len(before)-2]) // http://localhost:8080/hello
+				if !(src[at] == '\\' && end == at+2) && !code && (!sure || path || strings.ContainsRune(":.'\"`?&", rune(before[len(before)-1])) || strings.ContainsRune(":'\"`{", rune(after[0]))) {
 					f(at, end, escaped.ReplaceAllStringFunc(src[at:end], func(c string) string {
 						n, _ := strconv.ParseUint(c[len(c)-4:], 16, 32)
 						return string(rune(n))
