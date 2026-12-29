@@ -1,1 +1,2 @@
 ^V refuses a literal.*\tvlib/net/ssl/ssl_openssl_listener_test\.v:.*mbedtls	the field has another type with a flag that the test asks for in a comment
+^V refuses the options of a call.*aliases mutable data from an immutable value.*\tvlib/veb/openapi_document\.v:.*json2\.encode	V refuses any option there whose value is written, also `json5: false` alone, and says it of another line
