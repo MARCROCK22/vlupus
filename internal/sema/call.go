@@ -183,8 +183,11 @@ func (c *checker) isContext(p *syntax.Param, page *Named) bool {
 		return false
 	}
 	o, _ := c.local(Plain(p.Name.Name))
+	if o == nil || c.base(o.Type) == nil {
+		return false
+	}
 	context := &Named{Pkg: page.Pkg, Mod: page.Mod, Name: "Context"}
-	return o != nil && o.Type != nil && (identical(c.base(o.Type), context) || c.embeds(o.Type, context, map[*Object]bool{}))
+	return identical(c.base(o.Type), context) || c.embeds(o.Type, context, false, map[*Object]bool{})
 }
 
 // mutableReceiver reports a call that changes a variable declared without `mut`.
