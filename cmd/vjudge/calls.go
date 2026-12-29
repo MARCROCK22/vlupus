@@ -72,6 +72,8 @@ next:
 			input = filepath.Join(c.root, filepath.FromSlash(built.path))
 		} else if of != nil {
 			built.flags = needs(filepath.Base(path))
+		} else if name := (project.Target{}).With(s.File(path).Text()).Define; name != "" { // as the server does
+			built.flags = "-d " + name
 		}
 		if input == path && p != nil && u.Module == "main" && !cache.IsSource(p.Key) {
 			input = p.Key // a file next to it only writes `fn main` in a text
@@ -183,7 +185,7 @@ func askCalls(c *corpus, p vbuild) map[string]map[int]saidCall {
 	for i, path := range p.files {
 		questions[i] = c.rel(path) + ":1:fn^0"
 	}
-	args := append([]string{"-check", "-line-info", strings.Join(questions, "\t") + "\t" + questions[0]}, p.input...)
+	args := slices.Concat([]string{"-check", "-line-info", strings.Join(questions, "\t") + "\t" + questions[0]}, strings.Fields(p.flags), p.input)
 	cmd := exec.Command(filepath.Join(c.root, "vcalls"), args...)
 	cmd.Dir = c.root
 	text, _ := cmd.Output()
