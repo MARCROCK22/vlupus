@@ -309,6 +309,7 @@ type sqlStatement struct {
 	*syntax.SqlStmt
 	apart   bool // it is in a $if
 	generic bool // it is in a function for several types
+	loop    bool // it is in a $for
 }
 
 func statementsIn(f *syntax.File) (out []sqlStatement) {
@@ -320,7 +321,8 @@ func statementsIn(f *syntax.File) (out []sqlStatement) {
 		visit = func(n syntax.Node) {
 			up = append(up, n)
 			if s, ok := n.(*syntax.SqlStmt); ok {
-				out = append(out, sqlStatement{s, inIf(up), generic})
+				loop := slices.ContainsFunc(up, func(n syntax.Node) bool { f, ok := n.(*syntax.ForIn); return ok && f.Comptime })
+				out = append(out, sqlStatement{s, inIf(up), generic, loop})
 			}
 			syntax.Children(n, visit)
 			up = up[:len(up)-1]
@@ -490,6 +492,9 @@ func (q *queries) file(key, path, why string) {
 		v := q.find(verb, table, columns)
 		if v == nil {
 			switch {
+			case s.loop:
+				q.r.skip("queries in a $for, which V leaves out", 1)
+				skip("a query in a $for, which V leaves out", columns)
 			case s.generic:
 				q.r.skip("queries of a generic function that the program does not call", 1)
 				skip("a generic function that the program does not call", columns)

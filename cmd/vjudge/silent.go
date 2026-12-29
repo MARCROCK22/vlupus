@@ -369,27 +369,23 @@ func (n *namesOf) all(path []syntax.Node, name string) (could []declared, sure b
 // tableOf returns the table of a query that the name at the end of path is a column of, nil if it
 // is another thing.
 func tableOf(path []syntax.Node) syntax.Expr {
-	id := path[len(path)-1]
-	i := len(path) - 2
-	for ; i > 0; i-- {
-		if s, ok := path[i].(*syntax.SqlStmt); ok {
-			if at := path[i+1]; at == id && (slices.Contains(s.Columns, id.(syntax.Expr)) || slices.Contains(s.By, id.(syntax.Expr))) {
-				return s.Table
-			}
-			break
+	id := path[len(path)-1].(syntax.Expr)
+	if at := slices.IndexFunc(path, func(n syntax.Node) bool { m, ok := n.(*syntax.MapLit); return ok && m.Orm }); at > 0 {
+		is := false
+		for _, k := range path[at].(*syntax.MapLit).Keys {
+			syntax.Terms(k, nil, func(b *syntax.Binary) { is = is || b.X == id })
 		}
+		if !is {
+			return nil
+		}
+		return tableFor(path[:at+1])
 	}
-	b, ok := path[len(path)-2].(*syntax.Binary)
-	if i == 0 || !ok || b.X != id {
+	i := slices.IndexFunc(path, func(n syntax.Node) bool { _, ok := n.(*syntax.SqlStmt); return ok })
+	if i < 0 {
 		return nil
 	}
 	s := path[i].(*syntax.SqlStmt)
-	if m, ok := path[i+1].(*syntax.MapLit); ok && m.Orm {
-		for _, n := range path[i+2 : len(path)-2] { // but not what an `if` in it asks
-			if b, ok := n.(*syntax.IfBranch); ok && b.Cond != nil && b.Cond.End() >= id.End() {
-				return nil
-			}
-		}
+	if slices.Contains(s.Columns, id) || slices.Contains(s.By, id) {
 		return s.Table
 	}
 	for _, x := range slices.Concat(s.Sets, s.Tests) {
@@ -397,13 +393,34 @@ func tableOf(path []syntax.Node) syntax.Expr {
 		for y, ok := first.(*syntax.Binary); ok; y, ok = first.(*syntax.Binary) {
 			first = y.X
 		}
-		if x.X == id || first == id {
+		if x.X == id || first == id && first != x.Y {
 			if of, ok := x.X.(*syntax.Ident); ok && of.Name == id.(*syntax.Ident).Name {
 				return s.Table
 			}
 		}
 	}
 	return nil
+}
+
+// tableFor returns the table that the conditions at the end of path are about: that of the query
+// they are in, or of the one that takes the variable which has them.
+func tableFor(path []syntax.Node) (table syntax.Expr) {
+	switch in := path[len(path)-2].(type) {
+	case *syntax.SqlStmt:
+		return in.Table
+	case *syntax.DefineStmt:
+		syntax.Walk(path[0], func(n syntax.Node) bool {
+			if s, ok := n.(*syntax.SqlStmt); ok && s.Pos() > in.Pos() && table == nil {
+				for _, x := range s.Data {
+					if id, ok := x.(*syntax.Ident); ok && id.Name == in.Vars[0].Name.Name {
+						table = s.Table
+					}
+				}
+			}
+			return true
+		})
+	}
+	return table
 }
 
 // free lists what a name can stand for that nothing comes before.

@@ -24,7 +24,7 @@ var own = map[string]string{
 	"ArrayLit":         "[ ] , ; !",
 	"MapLit":           "{ } , ; : ...",
 	"Unary":            "- ! ~ * & && <- + ** ...",
-	"Binary":           "+ - * / % ** & | ^ << >> >>> && || == != < <= > >= !in !is in is <-",
+	"Binary":           "+ - * / % ** & | ^ << >> >>> && || == != < <= > >= !in !is in is <- = like ilike",
 	"Postfix":          "++ -- ! ?",
 	"OrExpr":           "or",
 	"AsExpr":           "as",
