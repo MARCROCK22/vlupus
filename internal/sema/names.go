@@ -34,7 +34,9 @@ func keyOf(b *strings.Builder, t Type) bool {
 	case nil:
 		b.WriteByte('_')
 	case *Basic:
-		b.WriteString(t.Name)
+		if b.WriteString(t.Name); t == Nil { // it has the name of voidptr
+			b.WriteByte('0')
+		}
 	case *TypeParam:
 		b.WriteByte('$')
 		b.WriteString(t.Name)

@@ -38,3 +38,24 @@ func TestSame(t *testing.T) {
 		t.Error("a type is not the one of the same name in another module")
 	}
 }
+
+// TestKeyOf gives no two basic types the same text, though `nil` has the name of voidptr.
+func TestKeyOf(t *testing.T) {
+	seen := map[string]Type{}
+	for _, b := range append([]Type{Nil, None, Void, IntLit, FloatLit}, basicTypes()...) {
+		key, ok := KeyOf(b)
+		if old := seen[key]; !ok || old != nil {
+			t.Errorf("%s is the text of two types", key)
+		}
+		seen[key] = b
+	}
+}
+
+func basicTypes() (list []Type) {
+	for name, b := range basics {
+		if name == b.Name { // and not byte
+			list = append(list, b)
+		}
+	}
+	return list
+}

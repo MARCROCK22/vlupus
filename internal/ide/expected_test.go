@@ -3,6 +3,7 @@ package ide_test
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -301,4 +302,25 @@ func TestOnlyFields(t *testing.T) {
 		c.check(t, "main.v", head)
 	}
 	offers{"fn main() {\n\t_ := Mine{¦}\n}\n" + things, "m", "n"}.check(t, "main.v", "import things\n\ntype Mine = things.Half\n\n")
+}
+
+// TestExpectedNil offers the same where V expects what `nil` is, whether a voidptr was expected
+// before or not: what fits each of them is kept.
+func TestExpectedNil(t *testing.T) {
+	const code = "module main\n\nfn dao() voidptr {\n\treturn unsafe { nil }\n}\n\nfn may() ?voidptr {\n\treturn dao()\n}\n\nfn f() {\n\ty := may() or {  }\n\tz := unsafe { nil } or {  }\n}\n"
+	path := filepath.Join(vtest.Write(t, "-- main.v --\n"+code), "main.v")
+	at := strings.LastIndex(code, "or { ") + len("or { ")
+	first := func(before ...int) (labels []string) {
+		s := cache.New(vtest.Config())
+		for _, off := range before {
+			ide.Complete(s, path, off)
+		}
+		for _, it := range ide.Complete(s, path, at).Items[:5] {
+			labels = append(labels, it.Label)
+		}
+		return labels
+	}
+	if got, want := first(strings.Index(code, "or { ")+len("or { ")), first(); !slices.Equal(got, want) {
+		t.Errorf("%q after a voidptr, %q alone", got, want)
+	}
 }
