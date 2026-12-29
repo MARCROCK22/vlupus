@@ -2589,3 +2589,8 @@ fn main() {
 	}
 	println(x + y + z)
 }
+-- operands_of_operand.v --
+fn main() {
+	a := ?int(3)
+	println((a + 1 > 2) or { false }) // ERROR `+` cannot be applied to `?int`: unwrap it first, for example with `or {}`
+}

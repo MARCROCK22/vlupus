@@ -2334,6 +2334,7 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 }
 
 func (c *checker) binary(x *syntax.Binary, want Type) Type {
+	asked := c.asked == x // (a == 1)? is for its operands: it gives none if a is none
 	switch x.Op {
 	case syntax.AndAnd, syntax.OrOr:
 		// In a && b && c each operand sees what the ones before it establish.
@@ -2347,12 +2348,12 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 		}
 		slices.Reverse(chain)
 		last := chain[0].X
-		c.operandBool(last, x.Op)
+		c.operandBool(last, x.Op, asked && last == x.X)
 		s := c.open(syntax.Span{P: int32(chain[0].Y.Pos()), E: int32(x.End())})
 		for _, b := range chain {
 			c.narrow(c.casting(last, x.Op == syntax.AndAnd), last.End())
 			last = b.Y
-			c.operandBool(last, x.Op)
+			c.operandBool(last, x.Op, asked && b == x)
 		}
 		c.close(s)
 		return Bool
@@ -2437,7 +2438,7 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 	if want == nil && isShort(x.X) {
 		rt := c.value(x.Y, nil)
 		lt := c.value(x.X, rt)
-		return c.binaryResult(x, lt, rt)
+		return c.binaryResult(x, lt, rt, asked)
 	}
 	lt := c.value(x.X, want)
 	if x.Op == syntax.Shl {
@@ -2446,7 +2447,7 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 			return Void
 		}
 	}
-	return c.binaryWith(x, lt, want)
+	return c.binaryWith(x, lt, want, asked)
 }
 
 // isShort reports whether x is written as `.value`, for which what is around it has to
@@ -2475,8 +2476,11 @@ func isShortBlock(b *syntax.Block) bool {
 	return ok && isShort(s.X)
 }
 
-func (c *checker) operandBool(x syntax.Expr, op syntax.Kind) {
+func (c *checker) operandBool(x syntax.Expr, op syntax.Kind, asked bool) {
 	t := c.value(x, Bool)
+	if asked {
+		t, _ = unwrap(t)
+	}
 	if b, ok := c.under(t).(*Basic); ok && b != Bool && b != Nil && b != Void {
 		c.errorf(x, "operand", "`"+op.String()+"` needs a `bool`, not `"+c.fmt(settle(t))+"`")
 	} else if _, wrapped := unwrap(t); wrapped {
@@ -2484,15 +2488,21 @@ func (c *checker) operandBool(x syntax.Expr, op syntax.Kind) {
 	}
 }
 
-func (c *checker) binaryWith(x *syntax.Binary, lt, want Type) Type {
+func (c *checker) binaryWith(x *syntax.Binary, lt, want Type, asked bool) Type {
 	w := lt
 	if lt == nil || lt == IntLit || lt == FloatLit {
 		w = want
 	}
-	return c.binaryResult(x, lt, c.value(x.Y, w))
+	return c.binaryResult(x, lt, c.value(x.Y, w), asked)
 }
 
-func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type) Type {
+// binaryResult returns the type of an operation. asked tells that a `?`, a `!` or an `or` is
+// for its operands.
+func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type, asked bool) Type {
+	if asked {
+		lt, _ = unwrap(lt)
+		rt, _ = unwrap(rt)
+	}
 	if lt == None || rt == None {
 		return Bool
 	}

@@ -2846,3 +2846,34 @@ fn main() {
 	}
 	println(xs)
 }
+-- operands_of_option.v --
+struct Maybe {
+	n ?int
+	b ?bool
+	s ?string
+}
+
+fn one() ?int {
+	return 1
+}
+
+fn result() !int {
+	return 1
+}
+
+fn look(m Maybe) ?bool {
+	assert !(1 != m.n) ?
+	assert (m.b && true) ?
+	assert (m.s + 'x') ? == 'ax'
+	return (one() == 1) ?
+}
+
+fn main() {
+	println(look(Maybe{ n: 1, b: true, s: 'a' }))
+	println((one() + 1) or { 7 })
+	println((result() == 1)!)
+	a := ?int(3)
+	b := ?int(none)
+	println((a == b) or { false })
+	println((2 * a) or { 0 })
+}
