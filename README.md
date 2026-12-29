@@ -102,7 +102,8 @@ Editors send them as `initializationOptions`. In VS Code they are in the setting
 | `placeholders` | `false` | Complete a call with the name and the type of each argument in its place |
 | `semanticTokens` | `true` | Color names by what they mean |
 
-V is looked for in `VROOT`, `VEXE`, `VLS_V_COMMAND` and the `PATH`, in that order.
+If an open folder is in the source code of V, that is the V that counts. If not, it is looked for in
+`VROOT`, `VEXE`, `VLS_V_COMMAND` and the `PATH`, in that order.
 
 ## Limits
 

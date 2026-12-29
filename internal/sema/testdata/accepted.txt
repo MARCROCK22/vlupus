@@ -3254,3 +3254,16 @@ fn main() {
 	println('${name:(w.n)} ${name:(w.zz)} ${name:(n + zz)}')
 	println(w)
 }
+-- attributes_apart.v --
+@[inline]; @[markused]; fn first() int {
+	return 1
+}
+
+@[inline]; @[markused]
+fn second() int {
+	return 2
+}
+
+fn main() {
+	println(first() + second())
+}

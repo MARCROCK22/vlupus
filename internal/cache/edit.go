@@ -448,7 +448,12 @@ func (f *File) Edited(from, to int, added string) *File {
 		n.again = list
 		return n
 	}
-	n.base = nil
+	return f.Replaced(from, to, added)
+}
+
+// Replaced is Edited without anything that is known of the file: only its text matters.
+func (f *File) Replaced(from, to int, added string) *File {
+	n := &File{Path: f.Path, Version: f.Version, Open: f.Open, unsaved: f.unsaved}
 	was := f.Text()
 	n.src = was[:from] + added + was[to:]
 	if f.base == nil {

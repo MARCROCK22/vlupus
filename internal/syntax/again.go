@@ -37,16 +37,15 @@ func (f *File) Enclosing(from, to int) *FnDecl {
 			return nil // in the head, or perhaps of what follows
 		}
 	}
-	for _, c := range f.Comments() {
-		if d.P <= c.Pos && c.Pos < d.E && special(f.Src[c.Pos:c.End]) {
-			return nil
-		}
+	if instructs(d.Text(f.Src)) {
+		return nil
 	}
 	return d
 }
 
-// special reports whether a comment says something about all of the file.
-func special(comment string) bool { return strings.Contains(comment, "vtest build:") }
+// instructs reports whether a text can have a comment that says how to build all of the file,
+// such as `// vtest build: linux` or `// vtest vflags: -d name`.
+func instructs(text string) bool { return strings.Contains(text, "// vtest ") }
 
 // words change how the parser reads something in any other place of the file.
 var words = []string{"sql", "dynamic"}
@@ -62,6 +61,9 @@ func (p *parser) mentions(word string) bool {
 // how the rest of the file is read: then all of it has to be parsed.
 func (f *File) Again(d *FnDecl, text string) *File {
 	to := len(text)
+	if instructs(text) {
+		return nil
+	}
 	for _, word := range words {
 		if strings.Contains(text, word) != strings.Contains(d.Text(f.Src), word) {
 			return nil // the file may have it now, or not any more
@@ -90,11 +92,6 @@ func (f *File) Again(d *FnDecl, text string) *File {
 		return nil // Heads would read the other functions in the other way
 	}
 	comments := l.comments[:len(l.comments)-count(l.comments, func(c Comment) bool { return c.Pos >= n.E })]
-	for _, c := range comments {
-		if special(text[c.Pos:c.End]) {
-			return nil
-		}
-	}
 	return &File{Src: text, Module: f.Module, Imports: f.Imports, Decls: []Stmt{n}, Open: -1, Generated: f.Generated,
 		Translated: f.Translated, comments: comments, errors: errs}
 }

@@ -85,6 +85,12 @@ type parser struct {
 	left            int32    // where the last operand on the left of a statement begins
 	inField         bool     // the type of a field
 	names           []string // of the attributes that are being parsed
+	// noCasts has the tokens after an `&` where pointerCast found none. To look again, once
+	// for each level of `&A[[&A[[`, would take twice as long with each of them.
+	noCasts map[int]bool
+	// asWords has the conditions of `$if` that are only words for V, by their first token. What
+	// such a one reads after its `{` is read once more as the body.
+	asWords map[int]Expr
 	// decl is the first token of the declaration, and spares how many braces close nothing
 	// in the one that begins before the token sparesOf.
 	decl, spares, sparesOf int
@@ -531,8 +537,9 @@ func (p *parser) oldAttr() bool {
 
 func (p *parser) attrs() (out []*Attr) {
 	names := len(p.names)
+	apart := false // a `;` separates them
 	for p.k() == AttrOpen || p.k() == LBrack && p.oldAttr() {
-		if len(out) > 0 && !p.nl() {
+		if len(out) > 0 && !p.nl() && !apart {
 			p.errorAt(p.pos(), p.tok().End, sameBrackets)
 		}
 		a, closed := p.attr(names)
@@ -540,6 +547,7 @@ func (p *parser) attrs() (out []*Attr) {
 		if !closed {
 			break
 		}
+		apart = p.k() == Semi
 		p.skipSemis()
 	}
 	p.names = p.names[:names]
