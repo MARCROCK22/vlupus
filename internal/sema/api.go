@@ -370,16 +370,21 @@ func (w *World) SameParams(p *Package, o *Object) (out []*Object) {
 		}
 	}
 	for _, all := range w.hidden(p) {
+		found := false
 		for _, t := range append([]*Object{all.names[name]}, all.again...) {
 			if t != nil && t.Name == name && t.Kind.IsType() {
 				_, ids := heading(t.Node)
 				add(t.Unit, ids)
+				found = true
 			}
 		}
 		for _, m := range slices.Concat(all.byRecv[name], all.others) {
 			if receiverOf(m) == name {
 				add(m.Unit, receiverIdents(m.Node.(*syntax.FnDecl)))
 			}
+		}
+		if found {
+			break // the folder of a test may have another type with that name
 		}
 	}
 	return out

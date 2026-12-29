@@ -191,6 +191,16 @@ fn main() { println(out.Writer(disk.File{}).write()) }
 disk.v:3: pub fn (f File) put() int { return 1 }
 net.v:4: fn (c Conn) put() int { return 2 }
 out.v:2: pub interface Writer { put() int }`},
+		{"type parameter of a type with the name of one in another program", `
+-- bench.v --
+module main
+struct Kind[T] { val T }
+fn main() {}
+-- kind_test.v --
+module main
+struct Kind[T|] { val T }
+fn test_kind() { assert Kind[int]{}.val == 0 }
+`, "V", "kind_test.v:2: struct Kind[V] { val V }"},
 		{"flag of a test", `
 -- log_d_trace.v --
 module log
