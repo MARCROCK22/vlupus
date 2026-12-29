@@ -57,7 +57,8 @@ func (it *Item) Call() string {
 		return it.Snippet
 	}
 	f, d := it.call.Shown(), &draft{}
-	d.snippet.WriteString(before + "(")
+	d.snippet.WriteString(before)
+	d.snippet.WriteString("(")
 	n := len(f.Params)
 	if o := it.by.world.DeclOf(it.by.from, f.Params[n-1].Type); o != nil && o.HasAttr("params") { // it can be left out
 		n--

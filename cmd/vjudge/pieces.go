@@ -250,7 +250,7 @@ func (v *rewriter) fills(path, src string) (out []*rewrite) {
 			v.r.skip("there is nothing to fill in", 1)
 			return nil
 		}
-		x := &rewrite{what: what, path: path, Span: syntax.Span{P: int32(n.Pos()), E: int32(n.End())}, none: none}
+		x := &rewrite{what: what, path: path, P: int32(n.Pos()), E: int32(n.End()), none: none}
 		for _, edits := range a.Edits {
 			x.text, x.edits = taken(now, edits, n.Pos(), n.End()+len(now)-len(src))
 		}

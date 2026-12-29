@@ -31,9 +31,12 @@ func (d *draft) stop(text string) {
 	d.plain.WriteString(text)
 	n := strconv.Itoa(d.stops)
 	if text == "" {
-		d.snippet.WriteString("$" + n)
-	} else {
-		d.snippet.WriteString("${" + n + ":" + escapesInside.Replace(text) + "}")
+		d.snippet.WriteString("$")
+		d.snippet.WriteString(n)
+		return
+	}
+	for _, part := range []string{"${", n, ":", escapesInside.Replace(text), "}"} {
+		d.snippet.WriteString(part)
 	}
 }
 

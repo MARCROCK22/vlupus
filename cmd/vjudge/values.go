@@ -657,7 +657,7 @@ func (v *rewriter) expected(path, src string) (out []*rewrite) {
 	}
 	for _, d := range in.Unit.File.Decls {
 		for _, x := range walk(d) {
-			if y := v.value(s, path, src, x); y != nil {
+			if y := v.value(s, path, x); y != nil {
 				y.decl = d.Pos()
 				out = append(out, y)
 			}
@@ -717,7 +717,7 @@ func valuesOf(n syntax.Node) (out []syntax.Expr) {
 
 // value accepts one of the first things that are offered in the place of x. Which one depends on
 // the place: half of the times, one of the first three.
-func (v *rewriter) value(s *cache.Snapshot, path, src string, x syntax.Expr) *rewrite {
+func (v *rewriter) value(s *cache.Snapshot, path string, x syntax.Expr) *rewrite {
 	list := ide.Complete(s.WithEdited(s.File(path).Edited(x.Pos(), x.End(), ""), 2), path, x.Pos())
 	var fit []ide.Choice
 	if list != nil {
@@ -748,7 +748,7 @@ func (v *rewriter) value(s *cache.Snapshot, path, src string, x syntax.Expr) *re
 		what = map[sema.Kind]string{sema.VarObj: "a variable", sema.ParamObj: "a variable", sema.FieldObj: "a field", sema.ConstObj: "a constant",
 			sema.GlobalObj: "a variable", sema.FnObj: "a call", sema.MethodObj: "a call", sema.EnumValueObj: "a value of an enum"}[it.Object().Kind]
 	}
-	return &rewrite{what: what, path: path, Span: syntax.Span{P: int32(x.Pos()), E: int32(x.End())}, text: text, none: "vjudge_none", edits: it.Edits}
+	return &rewrite{what: what, path: path, P: int32(x.Pos()), E: int32(x.End()), text: text, none: "vjudge_none", edits: it.Edits}
 }
 
 // note prints one of many things that are worth a look.
