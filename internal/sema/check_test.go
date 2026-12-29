@@ -146,6 +146,7 @@ fn h(n int) {
 -- template.v --
 fn f(name string) {
 	page := $tmpl('page.txt')
+	answer := $veb.html('page.txt')
 	x := 1
 }
 -- a_test.v --

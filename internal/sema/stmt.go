@@ -478,8 +478,14 @@ func (c *checker) define(s *syntax.DefineStmt) {
 
 // isTemplate reports whether x is the text of a template, as $tmpl('a.txt') and $veb.html() are.
 func isTemplate(x syntax.Expr) bool {
+	names := []string{"tmpl", "html"}
+	if call, ok := x.(*syntax.Call); ok {
+		if s, ok := call.Fn.(*syntax.Selector); ok {
+			x, names = s.X, []string{"veb", "vweb"}
+		}
+	}
 	m, ok := x.(*syntax.ComptimeCall)
-	return ok && slices.Contains([]string{"tmpl", "html", "veb", "vweb"}, m.Name.Name)
+	return ok && slices.Contains(names, m.Name.Name)
 }
 
 // lends reports `&x`, that is kept in a variable, if x is a constant. If the variable can change
