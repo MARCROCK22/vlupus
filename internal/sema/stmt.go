@@ -1051,7 +1051,10 @@ func (c *checker) returnStmt(s *syntax.Return) {
 		if ret == Void {
 			c.errorf(s, "return", "`"+c.fn.name+"` does not return a value")
 		} else {
+			doubt := c.doubt
+			c.doubt = false // V stops at the comma, whatever the value before it lacks
 			c.errorf(s.Results[1], "count", "expected 1 value, got "+strconv.Itoa(len(s.Results)))
+			c.doubt = doubt
 		}
 	}
 }

@@ -425,6 +425,20 @@ fn main() {
 	a := [1]
 	println(a['x']) // ERROR an index must be an integer, not `string`
 }
+-- idx_several.v --
+struct Aa {
+	list [3]int
+}
+
+fn main() {
+	list, m, text, a := [1, 2], {
+		'a': 1
+	}, 'abc', Aa{}
+	println(list[0, 1]) // ERROR expected 1 index, got 2
+	println(m['a', 'a']) // ERROR expected 1 index, got 2
+	println(text[0, 1, 2]) // ERROR expected 1 index, got 3
+	println(a.list[0, 1]) // ERROR expected 1 index, got 2
+}
 -- if_noelse.v --
 fn main() {
 	x := if true { 1 } // ERROR an `if` used as a value needs an `else`
@@ -1638,6 +1652,10 @@ fn main() {
 	c := u8(1,
 		2) // ERROR assignment mismatch: 1 variable but 2 values
 	println('${a} ${b}')
+}
+
+fn conversion_of_two() u8 {
+	return u8(1, 2) // ERROR expected 1 value, got 2
 }
 -- struct_operand.v --
 struct Aa {}

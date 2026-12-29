@@ -1260,6 +1260,9 @@ func (c *checker) index(x *syntax.Index) Type {
 	default:
 		key = nil
 	}
+	if _, own := u.(*Named); !own && elem != nil && len(x.Args) > 1 {
+		c.errorf(x.Args[1], "count", "expected 1 index, got "+strconv.Itoa(len(x.Args)))
+	}
 	for _, a := range x.Args {
 		at := c.value(a, key)
 		if _, isMap := u.(*Map); isMap && !isRange {
