@@ -1620,17 +1620,21 @@ fn main() {
 	println([1, may_not()]) // ERROR `may_not()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`
 }
 -- append_shared_field.v --
+struct Shown {
+	n int
+}
+
 struct Shares {
-	list []shared Node
+	list []shared Shown
 }
 
 fn main() {
 	s := Shares{}
-	s.list << Node{} // ERROR `s` is immutable: declare it with `mut` to append to it
-	list := []shared Node{len: 1}
-	list[0] = Node{} // ERROR `list` is immutable: declare it with `mut` to assign to it
-	other := []Node{}
-	other << Node{} // ERROR `other` is immutable: declare it with `mut` to append to it
+	s.list << Shown{} // ERROR `s` is immutable: declare it with `mut` to append to it
+	list := []shared Shown{len: 1}
+	list[0] = Shown{} // ERROR `list` is immutable: declare it with `mut` to assign to it
+	other := []Shown{}
+	other << Shown{} // ERROR `other` is immutable: declare it with `mut` to append to it
 }
 -- list_of_unknown.v --
 fn main() {
