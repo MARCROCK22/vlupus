@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/MARCROCK22/vlupus/internal/lsp"
+	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
 // listed is what the parser of V says that a file has. Places are in bytes.
@@ -149,8 +150,35 @@ func readListing(out []byte) (map[string]*listed, error) {
 	}
 	for _, f := range files {
 		slices.SortFunc(f.brackets, func(a, b span) int { return a.from - b.from })
+		f.guards()
 	}
 	return files, lines.Err()
+}
+
+// guards adds what the conditions of a dynamic query declare, { if name := filter.name { ... } },
+// that the parser of V keeps in another way: its checker finds there what the uses name.
+func (f *listed) guards() {
+	if len(f.names) == 0 || !strings.Contains(f.src, "dynamic") {
+		return
+	}
+	in := 0 // where the last of these conditions ends
+	for _, d := range syntax.Parse(f.src).Decls {
+		syntax.Walk(d, func(n syntax.Node) bool {
+			switch n := n.(type) {
+			case *syntax.MapLit:
+				if n.Orm {
+					in = n.End()
+				}
+			case *syntax.Guard:
+				for _, v := range n.Vars {
+					if i := slices.IndexFunc(f.names, func(n name) bool { return n.from == v.Pos() }); i >= 0 && v.Pos() < in {
+						f.names[i].kind = "variable"
+					}
+				}
+			}
+			return true
+		})
+	}
 }
 
 func (f *listed) text(s span) string { return f.src[s.from:s.to] }
