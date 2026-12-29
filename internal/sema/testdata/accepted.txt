@@ -3591,6 +3591,43 @@ fn main() {
 	}
 	println(x)
 }
+-- functions_of_c_that_fit.v --
+struct Dot {
+	n int
+}
+
+struct C.canvas {
+	w int
+	h int
+}
+
+fn (c C.canvas) area() int {
+	return c.w * c.h
+}
+
+fn C.canvas_dot(d &Dot, n int) int
+fn C.canvas_say(format &char, ...voidptr) int
+fn C.canvas_free(p voidptr)
+fn C.canvas_named(name string) &C.canvas
+
+fn at() (Dot, int) {
+	return Dot{}, 1
+}
+
+fn main() {
+	d := Dot{}
+	C.canvas_dot(d, 1)
+	C.canvas_dot(&d, true)
+	C.canvas_dot(unsafe { nil }, `a`)
+	C.canvas_dot(at())
+	C.canvas_say(c'a')
+	C.canvas_say(c'a', 1, 2)
+	C.canvas_free(d)
+	C.canvas_free(&d)
+	c := C.canvas_named('a')
+	println(c.w + c.h + c.area())
+	println(C.canvas{ w: 1 }.w)
+}
 -- callbacks_that_v_lets_be_of_others.v --
 struct Page {
 mut:

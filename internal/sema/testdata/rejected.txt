@@ -3277,6 +3277,37 @@ fn main() {
 		println(gone) // ERROR undefined name `gone`
 	}
 }
+-- functions_of_c.v --
+struct Speck {
+	n int
+}
+
+struct C.sheet {
+	w int
+	h int
+}
+
+type Sheet = C.sheet
+
+fn C.sheet_speck(d &Speck, n int) int
+fn C.sheet_say(format &char, ...voidptr) int
+fn C.sheet_close()
+
+fn main() {
+	s := Speck{}
+	C.sheet_speck(s) // ERROR `C.sheet_speck` expects 2 arguments, got 1
+	C.sheet_speck(s, 1, 2) // ERROR `C.sheet_speck` expects 2 arguments, got 3
+	C.sheet_say() // ERROR `C.sheet_say` expects 1 argument, got 0
+	C.sheet_close(1) // ERROR `C.sheet_close` expects 0 arguments, got 1
+	C.sheet_speck(s, s) // ERROR `C.sheet_speck` expects `int` for `n`, not `Speck`
+	C.sheet_speck('a', 1) // ERROR `C.sheet_speck` expects `&Speck` for `d`, not `string`
+	C.sheet_say('a') // ERROR `C.sheet_say` expects `&char` for `format`, not `string`
+	c := C.sheet{}
+	println(c.depth) // ERROR `C.sheet` has no field or method `depth`
+	println((&c).depth()) // ERROR `C.sheet` has no field or method `depth`
+	println(C.sheet{ depth: 1 }) // ERROR `C.sheet` has no field `depth`
+	println(Sheet{ depth: 1 }) // ERROR `C.sheet` has no field `depth`
+}
 -- callbacks_of_the_sorts.v --
 fn main() {
 	mut sizes := [2, 1]

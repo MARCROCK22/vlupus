@@ -742,27 +742,36 @@ func (e *env) direct(find func(*Package) *Object) *Object {
 	return find(e.w.Builtin)
 }
 
+// in returns the names of p among which k is looked for.
+func (k farKey) in(p *Package) map[string]*Object {
+	if k.typ {
+		return p.ctypes
+	}
+	return p.c
+}
+
+func (k farKey) find(p *Package) *Object {
+	for ; p != nil; p = p.Base {
+		if o := k.in(p)[k.name]; o != nil && o.speaks(k.lang) {
+			return o
+		}
+	}
+	return nil
+}
+
+// decides reports whether o, a function of C, is surely the declaration that V goes by: a program
+// can have several of the same one.
+func (e *env) decides(o *Object) bool {
+	return !o.twin && !o.Unsure && e.direct(farKey{e.pkg, "C", o.Name, false}.find) == o
+}
+
 func (e *env) findC(k farKey) *Object {
-	in := func(p *Package) map[string]*Object {
-		if k.typ {
-			return p.ctypes
-		}
-		return p.c
-	}
-	find := func(p *Package) *Object {
-		for ; p != nil; p = p.Base {
-			if o := in(p)[k.name]; o != nil && o.speaks(k.lang) {
-				return o
-			}
-		}
-		return nil
-	}
-	if o := e.direct(find); o != nil {
+	if o := e.direct(k.find); o != nil {
 		return o
 	}
 	far := e.w.Keep(k, func() any {
 		for _, p := range e.w.reach(e.pkg).pkgs {
-			if o := find(p); o != nil {
+			if o := k.find(p); o != nil {
 				return o
 			}
 		}
@@ -771,7 +780,7 @@ func (e *env) findC(k farKey) *Object {
 	if far != nil {
 		return far
 	}
-	if o := e.other(e.pkg, k.name, in); o != nil && o.speaks(k.lang) {
+	if o := e.other(e.pkg, k.name, k.in); o != nil && o.speaks(k.lang) {
 		return o
 	}
 	return nil

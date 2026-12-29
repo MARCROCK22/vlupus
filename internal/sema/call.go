@@ -346,6 +346,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 		}
 	}
 	foreign := obj != nil && obj.Lang != "" || obj == nil && c.waits(x)
+	counts := !foreign || obj != nil && obj.Lang == "C" && given(x) != len(f.Params) && c.decides(obj)
 
 	infer := map[string]Type{}
 	var generic []string
@@ -407,7 +408,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 	spread := false
 	filled := false // the options are complete: what follows is the next argument
 	miscounted, doubt := false, false
-	if !foreign && !c.silent() && given(x) != len(f.Params) { // half of a call has a place for what comes next
+	if counts && !c.silent() && given(x) != len(f.Params) { // half of a call has a place for what comes next
 		miscounted, doubt = c.miscounted(x, f)
 		c.info.miscounted = c.info.miscounted || miscounted
 	}
@@ -501,6 +502,8 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 		if p == nil || foreign {
 			if r, ok := at.(*Result); ok && foreign {
 				c.mustUnwrap(a.X, r)
+			} else if foreign && !variadic && obj != nil && obj.Lang == "C" && c.misfits(pt, at) && c.decides(obj) {
+				c.misfit(a.X, pt, at, name, p, pos)
 			}
 			continue
 		}
@@ -518,7 +521,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 		}
 		c.argument(a, pt, at, name, p, pos)
 	}
-	if !foreign && !spread && !doubt {
+	if counts && !spread && !doubt {
 		c.argCount(x, f, name, pos, options != nil && !filled)
 	}
 	ret := f.Ret
@@ -536,6 +539,20 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 		}
 	}
 	return ret
+}
+
+// misfits reports whether t is surely not what a parameter of a function of C asks for. V lets
+// numbers and pointers be nearly any other, but not a string nor a struct.
+func (c *checker) misfits(param, t Type) bool {
+	if !known(param) || c.under(param) == Voidptr || c.assignable(param, t) || c.assignable(deref(param), t) {
+		return false
+	}
+	n, ok := c.under(t).(*Named)
+	if !ok || c.assignableArg(param, t) {
+		return c.under(t) == String
+	}
+	o := c.w.decl(c.pkg, n)
+	return o != nil && o.Kind == StructObj && o.Lang == ""
 }
 
 // waits reports a call to wait for a list of threads, which V lets have any arguments.
@@ -587,14 +604,7 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 		return
 	}
 	if !c.assignableArg(pt, at) && !c.byReference(a.X, pt, at, "argument") {
-		what := "argument " + strconv.Itoa(pos)
-		if p.Name != "" {
-			what = "`" + p.Name + "`"
-		}
-		if !known(pt) {
-			pt = p.Type // rather `[]T` than `[]unknown`
-		}
-		c.errorf(a.X, "mismatch", "`"+name+"` expects `"+c.fmt(pt)+"` for "+what+", not `"+c.fmt(settle(at))+"`")
+		c.misfit(a.X, pt, at, name, p, pos)
 		return
 	}
 	if p.Mut && !a.Mut {
@@ -604,6 +614,18 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 			c.immutable(id, "pass it as `mut`")
 		}
 	}
+}
+
+// misfit reports x, of type t, that is given for p, of type param.
+func (c *checker) misfit(x syntax.Expr, param, t Type, name string, p *Param, pos int) {
+	what := "argument " + strconv.Itoa(pos)
+	if p.Name != "" {
+		what = "`" + p.Name + "`"
+	}
+	if !known(param) {
+		param = p.Type // rather `[]T` than `[]unknown`
+	}
+	c.errorf(x, "mismatch", "`"+name+"` expects `"+c.fmt(param)+"` for "+what+", not `"+c.fmt(settle(t))+"`")
 }
 
 // isWritten reports whether x is a number, a text or the like, that V does not take for a pointer.
