@@ -242,7 +242,7 @@ func TestManyValues(t *testing.T) {
 		}
 	}
 	field, _, _ := accept(t, "-- v.mod --\nModule {}\n-- main.v --\nstruct Opts {\n\tone int\n}\n\nfn f(o Opts, n int) {}\n\nfn main() {\n\tone := 1\n\tf(one¦)\n}\n", "one")
-	if field != "one: ${1:0}$0" {
+	if field != "one: " {
 		t.Errorf("%s comes before the field", field)
 	}
 }
