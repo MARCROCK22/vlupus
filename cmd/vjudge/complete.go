@@ -158,10 +158,17 @@ func (t *retyper) names(n, parent syntax.Node, out *[]usedName) {
 			}
 		})
 		return
-	case *syntax.Sql:
+	case *syntax.Sql: // the words of SQL, which are not in the tree
+		known := map[int]bool{}
+		syntax.Walk(n, func(x syntax.Node) bool {
+			if id, ok := x.(*syntax.Ident); ok {
+				known[id.Pos()] = true
+			}
+			return true
+		})
 		for _, at := range words.FindAllStringIndex(n.Body.Text(src), -1) {
 			sp := syntax.Span{P: n.Body.P + int32(at[0]), E: n.Body.P + int32(at[1])}
-			if text := sp.Text(src); aWord.FindString(text) == text {
+			if text := sp.Text(src); aWord.FindString(text) == text && !known[sp.Pos()] {
 				*out = append(*out, usedName{&syntax.Ident{Span: sp, Name: text}, n})
 			}
 		}

@@ -17,6 +17,7 @@ complete 4
 complete-calls 4
 complete-offers 4
 types 6
+sql 2
 session-edits 72
 session-cross 24
 session-disk 24

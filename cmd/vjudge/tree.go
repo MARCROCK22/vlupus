@@ -45,6 +45,7 @@ var own = map[string]string{
 	"Builtin":          "$ sizeof typeof isreftype __offsetof dump _likely_ _unlikely_ ( ) [ ] ,",
 	"ComptimeCall":     "$ ( ) ,",
 	"Sql":              "*",
+	"SqlStmt":          "*",
 	"MutExpr":          "mut shared static volatile atomic",
 	"PrefixType":       "& && ? ! ... shared atomic volatile mut * lifetime",
 	"ArrayType":        "[ ]",

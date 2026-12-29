@@ -332,7 +332,7 @@ func (j *uses) alone(f *listed, tree *syntax.File, a answer, painted map[lsp.Pos
 	case unknown && !ok && d != nil && d.none != "" && d.said == "":
 		j.r.nothing("without a color, and V says nothing of it: "+strings.TrimPrefix(d.none, "neither says anything: "), 1)
 	case unknown && !ok && unread(around):
-		j.r.skip("names of V in assembly and SQL, which vlupus does not read", 1)
+		j.r.skip("names of V in assembly, which vlupus does not read", 1)
 	case unknown && d != nil && d.said != "":
 		j.bad("colors: none for what V finds: "+j.before(f, a.off)+" in "+unseen(path), j.at(f, at), "%s: %s", a.name, d.said)
 	case unknown:
