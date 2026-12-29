@@ -207,7 +207,7 @@ func (r *renamer) rename(objs []*sema.Object, sums bool) (*Renaming, error) {
 			}
 		}
 	}
-	if all[0].Kind == sema.FieldObj {
+	if k := all[0].Kind; k == sema.FieldObj || k == sema.TypeParamObj {
 		asked.ties(all, files, add)
 	}
 	if len(more) > len(all) {
@@ -236,12 +236,19 @@ func (r *renamer) rename(objs []*sema.Object, sums bool) (*Renaming, error) {
 	return out, r.ctx.Err()
 }
 
-// ties calls add with the fields that V takes for some others by their name, in the files that
-// have it and in those that may take it without saying so.
+// ties calls add with what V takes for some others by their name, which are fields or type
+// parameters, in the files that have it and in those that may take it without saying so.
 func (r *renamer) ties(all []*sema.Object, files []string, add func(*sema.Object)) {
 	files = slices.Clone(files)
 	for _, o := range all {
-		files = append(files, containing(r.ctx, r.s, r.roots, related(r.s, r.roots, o), cache.Spread)...)
+		word := cache.Spread
+		if o.Kind == sema.TypeParamObj {
+			if o = sumOf(r.s, o); o == nil {
+				continue
+			}
+			word = o.Name
+		}
+		files = append(files, containing(r.ctx, r.s, r.roots, related(r.s, r.roots, o), word)...)
 	}
 	slices.Sort(files)
 	for _, t := range tied(r.ctx, r.s, slices.Compact(files), all[0].Name) {
@@ -249,13 +256,21 @@ func (r *renamer) ties(all []*sema.Object, files []string, add func(*sema.Object
 			add(t[0])
 			add(t[1])
 		}
-		in.Ties(all[0].Name, func(a, b *sema.Object) {
-			if slices.ContainsFunc(all, a.Same) || slices.ContainsFunc(all, b.Same) {
-				add(a)
-				add(b)
-			}
-		})
 	}
+}
+
+// sumOf returns the sum type that declares a type parameter, nil if something else does.
+func sumOf(s *cache.Snapshot, o *sema.Object) (sum *sema.Object) {
+	_, p, _ := s.PackageOf(o.Unit.Path)
+	if p == nil {
+		return nil
+	}
+	p.Types(func(t *sema.Object) {
+		if t.Kind == sema.SumObj && t.Unit.Path == o.Unit.Path && t.Node.Pos() <= o.Span.Pos() && o.Span.Pos() < t.Node.End() {
+			sum = t
+		}
+	})
+	return sum
 }
 
 // function returns where the function that has a place is, nothing if there is none.

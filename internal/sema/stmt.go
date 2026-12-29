@@ -2255,15 +2255,36 @@ func (c *checker) sameType(a, b Type) bool {
 
 // checkVariant reports a match branch or `is` test that can never hold.
 func (c *checker) checkVariant(at syntax.Node, n *Named, v Type) {
-	if !known(v) {
-		return
-	}
 	o := c.w.decl(c.pkg, n)
 	if o == nil || o.Kind != SumObj {
 		return
 	}
+	if p, ok := v.(*TypeParam); ok {
+		c.sameLetter(n, o, p)
+	}
+	if !known(v) {
+		return
+	}
 	if !c.hasVariant(n, v, map[*Object]bool{}) {
 		c.errorf(at, "variant", "`"+c.fmt(v)+"` is not a variant of `"+c.fmt(n)+"`")
+	}
+}
+
+// sameLetter records that a type parameter of a function goes with the one of a sum type that
+// is a variant of it: V looks for that variant by its letter.
+func (c *checker) sameLetter(n *Named, o *Object, p *TypeParam) {
+	_, ids := heading(o.Node)
+	for i, id := range ids {
+		variant := func(x Type) bool { return identical(x, p) }
+		if id == nil || id.Name != p.Name || i >= len(n.Args) || !variant(n.Args[i]) || !slices.ContainsFunc(c.w.info(o).variants, variant) || c.info == nil {
+			continue
+		}
+		for _, x := range slices.Backward(c.typeParams) {
+			if x.Name == p.Name {
+				c.info.ties = append(c.info.ties, [2]*Object{x, {Kind: TypeParamObj, Name: id.Name, Unit: o.Unit, Span: id.Span, Node: id}})
+				return
+			}
+		}
 	}
 }
 

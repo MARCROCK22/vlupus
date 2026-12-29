@@ -204,6 +204,25 @@ fn main() {
 	b.write_string('')
 }
 `, "put", "main.v:4: \tput(s string)\nmain.v:6: fn end(mut s Sink) { s.put('') }"},
+		{"type parameter of a sum type that a function looks for", `
+-- main.v --
+struct None {}
+type Maybe[T] = None | T
+fn (m Maybe[T]) get[T]() T { return m as T }
+fn has[T|](m Maybe[T]) bool {
+	return match m {
+		T { true }
+		else { false }
+	}
+}
+fn some[T](v T) Maybe[T] { return Maybe[T](v) }
+-- more.v --
+fn lacks[T](m Maybe[T]) bool { return m !is T }
+`, "V", `main.v:2: type Maybe[V] = None | V
+main.v:3: fn (m Maybe[V]) get[V]() V { return m as V }
+main.v:4: fn has[V](m Maybe[V]) bool {
+main.v:6: 		V { true }
+more.v:1: fn lacks[V](m Maybe[V]) bool { return m !is V }`},
 		{"type parameter of a type with the name of one in another program", `
 -- bench.v --
 module main
