@@ -109,9 +109,11 @@ func Children(n Node, f func(Node)) {
 		each(n.Args, f)
 	case *Sql:
 		node(n.DB, f)
-		each(n.Tables, f)
-		each(n.Names, f)
-		each(n.Values, f)
+		sorted(f, func(f func(Node)) {
+			each(n.Tables, f)
+			each(n.Names, f)
+			each(n.Values, f)
+		})
 	case *MutExpr:
 		node(n.X, f)
 
@@ -292,6 +294,14 @@ func each[T Node](list []T, f func(Node)) {
 	for _, n := range list {
 		f(n)
 	}
+}
+
+// sorted calls f for the nodes that list gives, by their place.
+func sorted(f func(Node), list func(func(Node))) {
+	var all []Node
+	list(func(n Node) { all = append(all, n) })
+	slices.SortStableFunc(all, func(a, b Node) int { return a.Pos() - b.Pos() })
+	each(all, f)
 }
 
 // cut splits attributes in those before a node and those after it.
