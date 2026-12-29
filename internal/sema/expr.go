@@ -1417,9 +1417,7 @@ func (c *checker) postfix(x *syntax.Postfix) Type {
 	t = c.option(t)
 	inner, wrapped := unwrap(t)
 	if !wrapped {
-		if c.told() > told { // it may be another call that was meant
-			inner = nil
-		}
+		inner = c.despite(told, x.X, t)
 		if call, isCall := x.X.(*syntax.Call); isCall && known(t) && !c.isTypeExpr(call.Fn) && len(c.tparams) == 0 {
 			c.errorf(x, "propagate", "`"+x.Op.String()+"` needs an option or a result, and this is `"+c.fmt(settle(t))+"`")
 		}
@@ -1467,6 +1465,20 @@ func (c *checker) mustReturn(x *syntax.Postfix, t Type) {
 	c.errorf(syntax.Span{P: int32(x.End() - 1), E: int32(x.End())}, "propagate", "`"+c.fn.name+"` must return "+what)
 }
 
+// despite returns what is known of x, which has type t, after what was reported since told: nothing
+// of a call, as another one may be meant. An element of a list is still that for V, unless a
+// name is not known.
+func (c *checker) despite(told int, x syntax.Expr, t Type) Type {
+	if c.told() == told {
+		return t
+	}
+	_, isIndex := bare(x).(*syntax.Index)
+	if !isIndex || slices.ContainsFunc(c.info.diags[told:], func(d Diag) bool { return d.Code == "undefined" }) {
+		return nil
+	}
+	return t
+}
+
 // orExpr types `x or { ... }`. used is false when the value is dropped, and then
 // the block need not have one.
 func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
@@ -1484,9 +1496,7 @@ func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
 	opened := c.unopened(x.X)
 	inner, wrapped := unwrap(t)
 	if !wrapped {
-		if inner = t; c.told() > told { // it may be another call that was meant
-			inner = nil
-		}
+		inner = c.despite(told, x.X, t)
 		if call, isCall := x.X.(*syntax.Call); isCall && known(t) && !c.isTypeExpr(call.Fn) && !isInsert(call) && len(c.tparams) == 0 {
 			what := "nothing"
 			if t != Void {

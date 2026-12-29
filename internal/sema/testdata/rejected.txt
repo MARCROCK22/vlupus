@@ -1626,6 +1626,28 @@ fn main() {
 	b := g('x') or { return } // ERROR `g` expects `int` for `a`, not `string` // ERROR this `or` is never used: the call returns `string`, not an option or a result
 	b.nope()
 }
+-- or_wrong_index.v --
+fn g(a int) int {
+	return a
+}
+
+fn list(a int) []string {
+	return ['a']
+}
+
+fn f() !string {
+	a := ['a'][g('x')]! // ERROR `g` expects `int` for `a`, not `string`
+	a.nope() // ERROR `string` has no field or method `nope`
+	return a
+}
+
+fn main() {
+	b := list('x')[0] or { return } // ERROR `list` expects `int` for `a`, not `string`
+	b.nope() // ERROR `string` has no field or method `nope`
+	c := ['a'][missing] or { return } // ERROR undefined name `missing`
+	c.nope()
+	println(f() or { return })
+}
 -- list_of_nothing.v --
 fn f() {}
 
