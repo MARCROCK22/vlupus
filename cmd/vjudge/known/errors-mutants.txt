@@ -10,7 +10,7 @@
 ^V accepts: name: variable declared: .*\tmodule `x` has no `str`\. V accepts it$	V does not look for the function of a module in a lambda
 ^false: name: in ArrayType: .*\tunknown type `\w+zz`\. V says at \S+: invalid number of operand	the type does not exist: V says that what is compared later has none
 ^(false|V accepts): .*\tvlib/v/tests/fns/optional_fn_selector_call_test\.v:(19|28):.*\t(undefined name `err`: |`panic` expects 1 argument)	V does not look at the block of `f or {x}(y)`, where there is no `err` for an option
-^V accepts: type of an argument: cast: .* cannot be cast to `(uint|isize|char|C\.\w+|EncodedAddress)`\. V accepts it$	v -check leaves a struct that is converted to uint, isize, char, an alias of them or a type of C to the compiler of C, which refuses it
+^(V accepts|false): type of an argument: cast: .* cannot be cast to `(uint|isize|char|C\.\w+|EncodedAddress)`\. V (accepts it$|says at \S+: expected `![\w.]+` argument$)	v -check leaves a struct that is converted to uint, isize, char, an alias of them or a type of C to the compiler of C, which refuses it
 ^(V accepts|false): less results: return: expected a value of type	V says it at the line before that begins with `return` (previous_source_line_matching), which may be of another function
 ^V does not accept the program: (expected `_` argument|`_` used as value)\t	V says it of a `return` in a later function, whose line does not begin with it
 ^V does not accept the program: cannot cast `_` to `_`\t.*zz`$	V says it where a generic function uses the type that does not exist
@@ -90,5 +90,8 @@
 ^false: private name: .*V says at \S+: (expected \d+ arguments?, but got \d+|cannot use `\S+` as `\S+` in argument \d+ to |unexpected `!`, the function )	V does not know what a call with wrong arguments gives, and vlupus does
 ^false: name: variable declared: mismatch: .*\t`api_at` expects `json2\.Any` for `value`, not `fn \(s string\) RawHtml`	V takes a function that returns veb.RawHtml for a json2.Any, and says it only where it is compared
 ^false: name: variable declared: unknown-type: .*\tvlib/v/tests/builtin_arrays/fixed_array_chan_test\.v:17:.*\tunknown type `a`	`array` is a type of builtin where there is no variable with that name, and array[a] a type too
-^false: name: in ArrayType: syntax: .*\tvlib/v/tests/builtin_arrays/fixed_array_new_syntax_test\.v:.*V says at \S+: (unknown type `intzz`|unexpected `,` in expression|invalid array element: expected `intzz`, not `int`)	[2]intzz[...] is not taken for a list, as intzz is not a type nor begins like one
+^false: name: in ArrayType: (syntax|count): .*\tvlib/v/tests/builtin_arrays/fixed_array_new_syntax_test\.v:.*V says at \S+: (unknown type `intzz`|unexpected `,` in expression|invalid array element: expected `intzz`, not `int`)	[2]intzz[...] is not taken for a list, as intzz is not a type nor begins like one
 ^V accepts: no or: unhandled: .*\t`\w+\(\)` returns `!\(	return f() where f gives !(A, B) and the function (A, B): v -check takes it, and C refuses it
+^(V accepts|false): no or: mismatch: .*\tvlib/v/types/checker_numeric_const_validation_test\.v:183:.*\t`tc\.register_synth_type` expects `Type` for `typ`, not `\?Type`	v -check lets an option pass for a sum type that is not of main, and C refuses it
+^V accepts: no !: unhandled: .*\tvlib/toml/parser/parser\.v:1667:.*\t`p\.number_or_date\(\)` returns `!ast\.Value`	v -check lets a result pass for a sum type that is not of main, and C refuses it
+^false: name: in MutExpr: mismatch: .*\tvlib/toml/parser/parser\.v:\d+:.*\t`p\.\w+` expects `\S+` for `arr`, not `ast\.Value`	V takes a `mut` value of a sum type that is not of main for what it can hold, and the program fails when it runs
