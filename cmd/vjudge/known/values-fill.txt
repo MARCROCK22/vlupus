@@ -1,2 +1,3 @@
 ^V refuses a literal.*\tvlib/net/ssl/ssl_openssl_listener_test\.v:.*mbedtls	the field has another type with a flag that the test asks for in a comment
 ^V refuses the options of a call.*aliases mutable data from an immutable value.*\tvlib/veb/openapi_document\.v:.*json2\.encode	V refuses any option there whose value is written, also `json5: false` alone, and says it of another line
+^V fails without an error\tvlib/v/tests/fns/call_nested_test\.v\tplaces: .*memory usage reached	V reads every call in it several times when there is an error in what is called: this one has 27 in a row, and V stops at 10 GB
