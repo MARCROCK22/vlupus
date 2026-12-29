@@ -43,7 +43,7 @@ fn describe(thing Thing, maybe ?int) {
 			{"println(1", "Thing", "?int"},
 			{"println(2", "Thing", "?int"},
 			{"println(3", "Cart", "?int"},
-			{"println(4", "Cart", "int"},
+			{"println(4", "Cart", "?int"}, // V does not take it from an assert
 			{"println(5", "Cart", "int"},
 		} {
 			got := map[string]string{}
