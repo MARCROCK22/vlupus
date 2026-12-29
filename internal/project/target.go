@@ -176,6 +176,9 @@ func (t Target) Sources(names []string) []string {
 // another thing.
 var collector = map[string]bool{"gcboehm": true, "gcboehm_full": true, "gcboehm_opt": true}
 
+// OtherCollector is the flag of the one that V has instead of that one with -gc vgc.
+const OtherCollector = "vgc"
+
 // platformBase splits `term_nix.c.v` into `term` and `nix`.
 func platformBase(name string) (base, suffix string) {
 	s := strings.TrimSuffix(strings.TrimSuffix(name, ".v"), ".c")
@@ -289,7 +292,7 @@ func (t Target) Defined(name string) Truth {
 	case name == t.Define || t.Builtin && name == backend:
 		return Yes
 	case t.usual:
-		return truth(collector[name])
+		return truth(collector[name] && t.Define != OtherCollector)
 	}
 	return Maybe
 }

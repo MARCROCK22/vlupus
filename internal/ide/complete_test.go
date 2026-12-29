@@ -726,6 +726,7 @@ $if fast ? {
 	pub fn quick() {}
 }
 `
+	const usual = "-- gc_d_gcboehm.v --\nmodule main\n\nfn collect_all() {}\n"
 	for _, c := range []offers{
 		{"import lib\n\nfn f(x File) {\n\t$if windows {\n\t\t¦\n\t}\n}" + rest, "open_windows: function fn () Handle, open, Handle: struct, x", ""},
 		{"import lib\n\nfn f(x File) {\n\t$if windows {\n\t}\n\t¦\n}" + rest, "open", "open_windows Handle"},
@@ -741,6 +742,8 @@ $if fast ? {
 		{"type Words = []string\n\nfn f(list Words) {\n\t$if windows {\n\t\tlist.¦\n\t}\n}" + rest + "-- words.js.v --\nmodule main\n\ntype Words = []string\n", "len", "equals"},
 		{"fn f() {\n\t$if fast ? {\n\t\tEngine.¦\n\t}\n}" + rest, "new: function fn () Engine", ""},
 		{"fn f() {\n\t$if fast ? {\n\t\tEngine.new().¦\n\t}\n}" + rest, "start: method fn ()", ""},
+		{"fn f() {\n\t$if vgc ? {\n\t\t¦\n\t}\n}" + rest + usual, "open", "collect_all"},
+		{"fn f() {\n\t$if vgc ? {\n\t} $else {\n\t\t¦\n\t}\n}" + rest + usual, "collect_all, open", ""},
 	} {
 		c.check(t, "main.v", "module main\n\n")
 	}

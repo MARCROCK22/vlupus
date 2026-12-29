@@ -666,6 +666,11 @@ func (in *Info) Dormant(path []syntax.Node, off int) func(*Object) *Object {
 	}
 	given := in.World.Target.Usual()
 	given.Builtin = true
+	if other := given; !mayBuild(around, given) {
+		if other.Define = project.OtherCollector; mayBuild(around, other) {
+			given = other
+		}
+	}
 	files := map[*Unit][]project.Target{} // those of targets that compile each file
 	there := func(o *Object) bool {
 		u := o.Unit

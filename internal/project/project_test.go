@@ -106,6 +106,9 @@ func TestFlags(t *testing.T) {
 	if u := linux.Usual(); u.Defined("trace") != project.Yes || u.Defined("other") != project.No || u.Defined("gcboehm_opt") != project.Yes {
 		t.Error("usually there are only the flags that are given and those of the collector")
 	}
+	if u := (project.Target{Define: "vgc"}).Usual(); u.Defined("vgc") != project.Yes || u.Defined("gcboehm") != project.No {
+		t.Error("there is only one collector")
+	}
 }
 
 func TestSourcesOfTheCollector(t *testing.T) {
