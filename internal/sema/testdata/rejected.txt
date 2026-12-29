@@ -3327,3 +3327,8 @@ fn main() {
 	mut sizes := [2, 1]
 	sizes.sort_with_compare(fn (a int, b int) int { return a - b }) // ERROR `sizes.sort_with_compare` expects `fn (&int, &int) int` for `callback`, not `fn (a int, b int) int`
 }
+-- calls_of_no_function_in_a_list.v --
+fn main() {
+	n := 1
+	println([n (1)]) // ERROR `int` is not a function
+}

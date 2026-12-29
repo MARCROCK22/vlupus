@@ -3673,3 +3673,26 @@ fn main() {
 		}
 	}
 }
+-- calls_after_a_blank_in_a_list.v --
+type Metres = int
+
+enum Side {
+	left
+	right
+}
+
+fn double(n int) int {
+	return n * 2
+}
+
+fn main() {
+	n := 1
+	sizes := [1, 2]
+	println([double (1), double (2) double(3)])
+	println([u64 (2) << 3])
+	println([Metres (3)])
+	println([n sizes [0] sizes[1]])
+	println([Side.left .right])
+	println([1
+		(2)])
+}

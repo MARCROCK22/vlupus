@@ -44,15 +44,9 @@ func (p *parser) exprRest(x Expr, prec int, appends bool) Expr {
 			if q, ok := x.(*Postfix); ok && (q.Op == Inc || q.Op == Dec) {
 				return x
 			}
-			if p.inList && !p.attached() {
-				return x
-			}
 			x = p.call(x)
 			continue
 		case (k == LBrack || k == HashLBrack) && !p.nl():
-			if p.inList && !p.attached() {
-				return x
-			}
 			x = p.index(x)
 			continue
 		case k == LBrace && p.startsStructLit(x):
