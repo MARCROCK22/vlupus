@@ -56,13 +56,13 @@ func (e *env) memberDepth(t Type, name string, call bool, depth int) (Member, fo
 	switch t := t.(type) {
 	case *Named:
 		m, f := e.namedMember(t, name, call, depth)
-		if ptr && t.Mod == "C" && m.Method && m.Obj != nil && !m.Obj.byPointer() {
-			// Another module can declare the same struct, with the same method for pointers.
+		if t.Mod == "C" && (f != present || ptr && m.Method && m.Obj != nil && !m.Obj.byPointer()) {
+			// Another module can declare the same struct, with more methods or the same one for pointers.
 			if o := e.direct(func(p *Package) *Object {
 				if p == nil {
 					return nil
 				}
-				if o := p.method(t.receiver(), name); o != nil && o.byPointer() {
+				if o := p.method(t.receiver(), name); o != nil && (f != present || o.byPointer()) {
 					return o
 				}
 				return nil

@@ -945,6 +945,25 @@ fn main() {
 	$if !quiet { println('hi') }
 }
 `, "silent", "main.v:1: const silent = true\nmain.v:3: \t$if !silent { println('hi') }"},
+		{"method of a C struct that another module has for pointers", `
+-- left/left.v --
+module left
+pub struct C.Counter { value int }
+pub fn make() C.Counter { return C.Counter{} }
+pub fn (c C.Counter) hex|() string { return 'value' }
+-- right/right.v --
+module right
+pub struct C.Counter { value int }
+pub fn (c &C.Counter) hex() string { return 'pointer' }
+-- main.v --
+import left
+import right
+fn main() {
+	value := left.make()
+	println((&value).hex())
+	println(value.hex())
+}
+`, "base", "left.v:4: pub fn (c C.Counter) base() string { return 'value' }\nmain.v:6: \tprintln(value.base())"},
 		{"method called by a text", `
 -- main.v --
 struct Page {}
