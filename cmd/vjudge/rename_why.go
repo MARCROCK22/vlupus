@@ -108,6 +108,8 @@ var meanings = map[string]meaning{
 	"C.":              {old: "puts", src: "fn C.NAME(&char) int\n\nfn main() {\n\tC.NAME(c'> 1')\n}\n"},
 	"C field":         {old: "tm_sec", src: "#include <time.h>\n\nstruct C.tm {\n\tNAME int\n}\n\nfn main() {\n\tt := C.tm{\n\t\tNAME: 7\n\t}\n\tprintln('> ${t.NAME}')\n}\n"},
 	"JS.":             {old: "eval", flags: "-b js", src: "fn JS.NAME(string) int\n\nfn main() {\n\tJS.NAME(\"console.log('> 1')\".str)\n}\n"},
+	// What it asks of who runs it has the name.
+	"WASM.": {old: "sum_bytes", src: "import os\n\nfn main() {\n\tfile := os.join_path(os.dir(@FILE), 'host')\n\tos.write_file(file + '.wasm.v', '@[wasm_import_namespace: \"env\"]\\nfn WASM.NAME(x int) int\\n\\npub fn give(x int) int {\\n\\treturn WASM.NAME(x)\\n}\\n')!\n\tmade := os.exec([@VEXE, '-b', 'wasm', '-o', file + '.wasm', file + '.wasm.v'])\n\tif made.exit_code != 0 {\n\t\tpanic(made.output)\n\t}\n\tasks := os.read_file(file + '.wasm')!.contains('sum_bytes')\n\tprintln('> ${asks}')\n}\n"},
 }
 
 func init() {
