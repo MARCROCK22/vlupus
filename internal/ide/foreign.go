@@ -417,7 +417,7 @@ func reach(in *sema.Info, o *sema.Object) []syntax.Span {
 	for _, sc := range in.Scopes() {
 		for _, x := range sc.Vars {
 			if x.Same(o) {
-				out = append(out, sc.Span)
+				out = append(out, syntax.Span{P: max(sc.Span.P, o.Span.P), E: sc.Span.E}) // from its declaration on
 			}
 		}
 	}

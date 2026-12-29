@@ -397,6 +397,16 @@ fn find(db int) {
 }
 fn other() { min := 1 println(min) }
 `, "least", "main.v:3: \tleast := 3\n? main.v:4"},
+		{"variable called as one of a query before it", `
+-- main.v --
+struct Person { age int }
+fn find(db int) {
+	some := [1].map(sql db { select from Person where age == it }!)
+	it| := 2
+	rows := sql db { select from Person where age == it }!
+	println('${some} ${rows}')
+}
+`, "wanted", "main.v:4: \twanted := 2\n? main.v:5"},
 		{"column called as a statement of sql", `
 -- main.v --
 struct Event { create| int }
