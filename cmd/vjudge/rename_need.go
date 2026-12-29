@@ -179,7 +179,7 @@ func (t *tree) fails(x *symbol) bool {
 func (t *newNames) has(x *symbol) bool {
 	_, where, _ := strings.Cut(x.why.Error(), ", in ")
 	name, _, _ := strings.Cut(where, ":")
-	word := regexp.MustCompile(`['"._]` + regexp.QuoteMeta(x.obj.Name) + `\b`)
+	word := regexp.MustCompile(`['"._]` + regexp.QuoteMeta(x.obj.Name) + `(\b|_T_)`)
 	return slices.ContainsFunc(t.c.all, func(f string) bool {
 		return filepath.Base(f) == name && strings.HasPrefix(t.c.rel(f), "vlib/v/") && word.MatchString(t.s.File(f).Text())
 	})
