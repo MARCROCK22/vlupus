@@ -762,8 +762,9 @@ func (c *completer) membersOf(x syntax.Expr) {
 		return
 	}
 	t := c.in.TypeOf(x)
-	c.owner, c.owns = x, c.said(x)
+	c.owner, c.owns = x, t
 	if w := c.in.WrittenType(x); w != nil {
+		c.owns = said(w, t)
 		c.written = c.in.World.Members(c.in.Pkg, c.in.Unit, w)
 	}
 	if list, ok := x.(*syntax.ArrayLit); ok { // no other array has it
@@ -1466,19 +1467,21 @@ func (c *completer) locals(types bool) {
 				if c.hope.typ != nil {
 					c.hope.hidden = append(c.hope.hidden, o.Name)
 				}
-				typ, rank := cmp.Or(written[o.Span], t), 0
+				typ, rank := t, 0
+				if w := written[o.Span]; w != nil {
+					typ = w
+				}
 				if !types && c.localFits(o, typ, t) {
 					rank = ofLocal
 				}
 				if !types || o.Kind.IsType() || c.looping(o) {
 					c.local(o, typ, rank)
 				}
-				typ = said(typ, t)
 				if o.Kind == sema.ParamObj && c.hope.typ != nil && !c.hope.changed {
-					c.fields(o, typ)
+					c.fields(o, said(typ, t))
 				}
 				if c.begins && !o.Kind.IsType() {
-					c.statementWith(o, typ)
+					c.statementWith(o, said(typ, t))
 				}
 				return true
 			})

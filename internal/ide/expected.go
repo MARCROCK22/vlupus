@@ -473,8 +473,9 @@ func (c *completer) memberFits() {
 // front offers first the members among those that are offered which have the expected type.
 func (c *completer) front() {
 	name := sema.NameOf(c.hope.typ)
-	fields := map[*sema.Object]sema.Type{} // those of a Box[int] do not have the type of their declaration
+	var fields map[*sema.Object]sema.Type // those of a Box[int] do not have the type of their declaration
 	if n, ok := c.in.World.Under(c.in.Pkg, sema.Strip(c.owns)).(*sema.Named); ok && len(n.Args) > 0 {
+		fields = map[*sema.Object]sema.Type{}
 		for _, m := range c.in.World.Members(c.in.Pkg, c.in.Unit, c.owns) {
 			if !m.Method && m.Obj != nil && !m.Obj.Shared() {
 				fields[m.Obj] = m.Type
@@ -486,8 +487,8 @@ func (c *completer) front() {
 			if o == nil || s.keep != nil && !s.keep(o) {
 				return false
 			}
-			if t := fields[o]; t != nil || len(fields) > 0 && o.Kind == sema.FieldObj {
-				return c.takes(t)
+			if fields != nil && o.Kind == sema.FieldObj {
+				return c.takes(fields[o])
 			}
 			return (o.Kind == sema.FieldObj || about(o, name)) && c.gives(o, c.takes)
 		}, s.edits...)
