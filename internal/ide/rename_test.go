@@ -1513,6 +1513,17 @@ module transform
 fn call(helper string) string { return 'orm.${helper}_T_int' }
 fn all() string { return call('create') }
 `, "the compiler of V looks for `create` by its name, in orm.v:3"},
+		{"method that a list has in the same branch", `
+-- main.v --
+type Some = []int | Match
+struct Match {}
+fn (m Match) any|(x bool) bool { return x }
+fn f(s Some, x bool) bool {
+	return match s {
+		[]int, Match { s.any(x) }
+	}
+}
+`, "`any` goes with the one of `builtin.array`, and"},
 		{"method that destroys a value", `
 -- main.v --
 struct Signal { done chan int }

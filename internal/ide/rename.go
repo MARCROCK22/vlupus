@@ -32,12 +32,37 @@ func Renameable(s *cache.Snapshot, roots []string, path string, off int) (syntax
 	s = s.Exact()
 	at, objs, err := renameable(s, roots, path, off)
 	if err == nil {
-		err = together(s, roots, path, family(context.Background(), s, roots, objs, false))
+		err = (&renamer{ctx: context.Background(), s: s, roots: roots, path: path}).allowed(objs)
 	}
 	if err != nil {
 		return syntax.Span{}, "", err
 	}
 	return at, objs[0].Name, nil
+}
+
+// allowed tells why the name of some objects has to stay because of what else would change
+// with it, nil if nothing does.
+func (r *renamer) allowed(objs []*sema.Object) error {
+	for {
+		all := family(r.ctx, r.s, r.roots, objs, false)
+		if err := together(r.s, r.roots, r.path, all); err != nil || !isMember(all[0]) && all[0].Kind != sema.TypeParamObj {
+			return err
+		}
+		var files []string
+		for _, o := range all {
+			files = append(files, candidates(r.ctx, r.s, r.roots, r.path, o, o.Name)...)
+		}
+		slices.Sort(files)
+		files = slices.Compact(files)
+		s := r.s
+		if len(files) > Many {
+			s = s.Aside()
+		}
+		refs, _ := uses(r.ctx, s, files, all, false)
+		if objs = r.joined(all, files, refs); len(objs) == len(all) {
+			return nil
+		}
+	}
 }
 
 func renameable(s *cache.Snapshot, roots []string, path string, off int) (syntax.Span, []*sema.Object, error) {
@@ -193,24 +218,7 @@ func (r *renamer) rename(objs []*sema.Object, sums bool) (*Renaming, error) {
 		r = &renamer{r.ctx, r.s.Aside(), r.roots, r.path, r.name}
 	}
 	refs, doubts := uses(r.ctx, r.s, files, all, true, asC...)
-	more := slices.Clone(all)
-	add := func(o *sema.Object) {
-		if !slices.ContainsFunc(more, o.Same) {
-			more = append(more, o)
-		}
-	}
-	for _, ref := range refs {
-		if ref.shared { // it has to go on being what each of the types has
-			in, off := r.s.Look(ref.File.Path, ref.Span.Pos())
-			for _, o := range in.SharedAt(off) {
-				add(o)
-			}
-		}
-	}
-	if k := all[0].Kind; k == sema.FieldObj || k == sema.TypeParamObj {
-		asked.ties(all, files, add)
-	}
-	if len(more) > len(all) {
+	if more := asked.joined(all, files, refs); len(more) > len(all) {
 		return asked.rename(more, sums)
 	}
 	out := &Renaming{Edits: map[*cache.File][]Edit{}, Doubts: doubts}
@@ -234,6 +242,29 @@ func (r *renamer) rename(objs []*sema.Object, sums bool) (*Renaming, error) {
 		out.Notes = r.implements(all, after, shifts)
 	}
 	return out, r.ctx.Err()
+}
+
+// joined returns some objects with what else has to go on having their name because of how
+// some files use them.
+func (r *renamer) joined(all []*sema.Object, files []string, refs []Reference) []*sema.Object {
+	more := slices.Clone(all)
+	add := func(o *sema.Object) {
+		if !slices.ContainsFunc(more, o.Same) {
+			more = append(more, o)
+		}
+	}
+	for _, ref := range refs {
+		if ref.shared { // it has to go on being what each of the types has
+			in, off := r.s.Look(ref.File.Path, ref.Span.Pos())
+			for _, o := range in.SharedAt(off) {
+				add(o)
+			}
+		}
+	}
+	if k := all[0].Kind; k == sema.FieldObj || k == sema.TypeParamObj {
+		r.ties(all, files, add)
+	}
+	return more
 }
 
 // ties calls add with what V takes for some others by their name, which are fields or type
