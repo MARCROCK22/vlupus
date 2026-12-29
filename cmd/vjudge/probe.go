@@ -328,16 +328,9 @@ func (m *mistake) check(c *corpus, root string, p program) (string, error) {
 			return "", err
 		}
 	}
-	v := filepath.Join(root, "v")
-	if strings.Contains(p.flags, "-d ownership") {
-		own, err := withOwnership(c.root)
-		if err != nil {
-			return "", err
-		}
-		v += "_own"
-		if out, err := exec.Command("cp", "-l", own, v).CombinedOutput(); err != nil && !strings.Contains(string(out), "exists") {
-			return "", fmt.Errorf("%w: %s", err, out)
-		}
+	v, err := compiler(c, root, p.flags)
+	if err != nil {
+		return "", err
 	}
 	flags := strings.Fields(strings.ReplaceAll(p.flags, "-autofree", "-d autofree"))
 	args := append([]string{"-s", "KILL", strconv.Itoa(limit), v}, flags...) // with all that it runs
@@ -358,6 +351,23 @@ func (m *mistake) check(c *corpus, root string, p program) (string, error) {
 		}
 	}
 	return string(out), nil
+}
+
+// compiler returns the V of root, a copy of its code, that some flags need.
+func compiler(c *corpus, root, flags string) (string, error) {
+	v := filepath.Join(root, "v")
+	if !strings.Contains(flags, "-d ownership") {
+		return v, nil
+	}
+	own, err := withOwnership(c.root)
+	if err != nil {
+		return "", err
+	}
+	v += "_own"
+	if out, err := exec.Command("cp", "-l", own, v).CombinedOutput(); err != nil && !strings.Contains(string(out), "exists") {
+		return "", fmt.Errorf("%w: %s", err, out)
+	}
+	return v, nil
 }
 
 var (

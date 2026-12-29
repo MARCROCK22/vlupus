@@ -365,12 +365,18 @@ func (w *trial) ask(why string, list []*rewrite, none bool) (out []*fault) {
 			}
 		}()
 	}
-	flags := slices.DeleteFunc(strings.Fields(w.p.flags), func(s string) bool { return s == "-W" }) // an import without a use is no error
+	given := strings.NewReplacer("-ownership", "-d ownership", "-autofree", "-d autofree").Replace(w.p.flags)
+	flags := slices.DeleteFunc(strings.Fields(given), func(s string) bool { return s == "-W" }) // an import without a use is no error
+	v, err := compiler(w.c, w.root, given)
+	if err != nil {
+		w.r.bad("no compiler", w.c.rel(w.p.input[0]), "%v", err)
+		return nil
+	}
 	args := append([]string{"-check", "-json-errors", "-message-limit", "1000000"}, flags...)
 	for _, in := range w.p.input {
 		args = append(args, copied(in))
 	}
-	cmd := exec.Command(filepath.Join(w.root, "v"), args...)
+	cmd := exec.Command(v, args...)
 	cmd.Dir = w.root
 	text, _ := cmd.CombinedOutput()
 	w.mu.Lock()
@@ -493,8 +499,12 @@ func (v *rewriter) field(s *cache.Snapshot, path, src string, a *syntax.Arg) *re
 		})
 	}
 	if i < 0 {
-		v.r.skip("the name is not offered", 1)
-		v.note(place(v.c, path, s.File(path).Lines(), a.Pos()), name+" is not offered")
+		if u := s.Check(path).UseAt(a.Name.Pos()); u == nil || u.Obj == nil {
+			v.r.skip("vlupus does not know the field, which another program or another flag has", 1)
+			v.note(place(v.c, path, s.File(path).Lines(), a.Pos()), name+" is not known")
+		} else {
+			v.r.bad("a field that is known is not offered", place(v.c, path, s.File(path).Lines(), a.Pos()), "%s", name)
+		}
 		return nil
 	}
 	it := list.Items[i]
