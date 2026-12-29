@@ -16,8 +16,9 @@ type Member struct {
 	Type   Type // of the field, or the *Fn of the method; nil if unknown
 	Method bool
 	// Mut tells that a method needs a mutable receiver.
-	Mut  bool
-	part bool // only one variant of the sum type has this field
+	Mut    bool
+	Quoted bool // V only finds the field with an @ before its name
+	part   bool // only one variant of the sum type has this field
 }
 
 type found uint8
@@ -1161,8 +1162,14 @@ func (w *World) members(pkg *Package, unit *Unit, t Type, done map[*Object]bool,
 	}
 	there := out[:0]
 	for _, m := range out {
-		if found, f := e.find(t, m.Name, m.Method); f == present {
-			if quoted {
+		found, f := e.find(t, m.Name, m.Method)
+		if f != present && !quoted { // two have it, and the @ tells which
+			if found, f = e.written(t, "@"+m.Name, m.Method); f == present {
+				found.Quoted = true
+			}
+		}
+		if f == present {
+			if quoted || found.Quoted {
 				m = found
 			}
 			there = append(there, m)
