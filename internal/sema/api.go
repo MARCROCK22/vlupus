@@ -1,8 +1,10 @@
 package sema
 
 import (
+	"path/filepath"
 	"slices"
 
+	"github.com/MARCROCK22/vlupus/internal/project"
 	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
@@ -289,7 +291,11 @@ func (w *World) Twins(o *Object) []*Object {
 	if o.Pkg == nil || o.Unit == nil || o.Lang != "" {
 		return nil
 	}
-	all := w.Hidden(o.Pkg.Key)
+	key := o.Pkg.Dir // a file that this platform leaves out has a package of its own too
+	if name := filepath.Base(o.Unit.Path); project.IsTest(name) || filepath.Ext(name) != ".v" {
+		key = o.Pkg.Key
+	}
+	all := w.Hidden(key)
 	if all == nil {
 		return nil
 	}

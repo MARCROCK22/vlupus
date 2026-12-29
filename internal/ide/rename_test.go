@@ -262,6 +262,16 @@ a_nix.c.v:2: fn both() string { return system() }
 a_windows.c.v:1: fn system() string { return 'w' }
 a_windows.c.v:2: fn both() string { return system() }
 main.v:1: fn main() { println(system()) }`},
+		{"file for the other platforms", `
+-- a_default.c.v --
+fn os_|name() string { return 'd' }
+-- a_linux.c.v --
+fn os_name() string { return 'l' }
+-- main.v --
+fn main() { println(os_name()) }
+`, "system", `a_default.c.v:1: fn system() string { return 'd' }
+a_linux.c.v:1: fn system() string { return 'l' }
+main.v:1: fn main() { println(system()) }`},
 		{"platform fields", `
 -- a_windows.c.v --
 struct Term { width int }
