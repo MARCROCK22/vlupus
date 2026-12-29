@@ -213,6 +213,7 @@ type checker struct {
 	matched   *matched
 	instance  map[string]Type // what the type parameters are in a branch of $if T is string
 	comparing []comparison    // what has been asked to answer one question
+	names     *namesRead      // of the function where a variable was last found unused
 	// typeParams are those of tparams that are written here.
 	typeParams []*Object
 	conditions []condition
@@ -801,50 +802,65 @@ func (c *checker) unused(s *Scope) {
 // looks for the name in all of the function, or in the loop that it belongs to. It does not
 // look for variables outside of functions.
 func (c *checker) readByName(o *Object, s *Scope) bool {
-	where := make([]syntax.Stmt, 0, len(c.info.stmts))
+	var in *syntax.FnDecl // nil in a script
 	for _, d := range c.info.stmts {
-		within := d.Pos() <= o.Span.Pos() && o.Span.End() <= d.End()
+		if d.Pos() > o.Span.Pos() || o.Span.End() > d.End() {
+			continue
+		}
 		switch d := d.(type) {
 		case *syntax.FnDecl:
-			if within {
-				if d.Receiver != nil && nameless(d.Receiver.Type) {
-					return true // V takes it for a method of a generic type
-				}
-				where = d.Body.Stmts
+			if d.Receiver != nil && nameless(d.Receiver.Type) {
+				return true // V takes it for a method of a generic type
 			}
+			in = d
 		case *syntax.ConstDecl, *syntax.GlobalDecl, *syntax.StructDecl, *syntax.EnumDecl:
-			if within {
-				return true
-			}
-			continue
-		default: // of a script
-			where = append(where, d)
-			continue
-		}
-		if within {
-			break
+			return true
 		}
 	}
-	found := false
+	if c.names == nil || c.names.in != in {
+		c.names = c.namesOf(in)
+	}
+	return slices.ContainsFunc(c.names.read[o.Name], func(n nameRead) bool {
+		return !s.loop || n.always || o.Span.End() < n.at.Pos() && n.at.End() <= s.Span.End()
+	})
+}
+
+// namesRead are the names that V finds in a function, or in what a script has outside of them.
+type namesRead struct {
+	in   *syntax.FnDecl
+	read map[string][]nameRead
+}
+
+type nameRead struct {
+	at     syntax.Span
+	always bool // it counts for the variables of any loop too
+}
+
+func (c *checker) namesOf(d *syntax.FnDecl) *namesRead {
+	names := &namesRead{d, map[string][]nameRead{}}
+	skipped := false // V looks for the name in all that a $if leaves out, for that of a loop too
+	read := func(id *syntax.Ident, always bool) {
+		name := Plain(id.Name)
+		names.read[name] = append(names.read[name], nameRead{id.Span, always})
+	}
 	third := func(vars []*syntax.Binding) { // in a, b, c := f() V takes the third name for a value
 		for i := 2; i < len(vars); i += 2 {
-			found = found || Plain(vars[i].Name.Name) == o.Name
+			read(vars[i].Name, true)
 		}
 	}
-	skipped := false // V looks for the name in all that a $if leaves out, for that of a loop too
 	var look func(n syntax.Node) bool
 	look = func(n syntax.Node) bool {
 		switch n := n.(type) {
 		case *syntax.If:
 			for i, b := range n.Branches {
-				if n.Comptime && s.loop && !skipped && BranchTruth(n, i, c.w.Target) != project.Yes {
+				if n.Comptime && !skipped && BranchTruth(n, i, c.w.Target) != project.Yes {
 					skipped = true
 					syntax.Walk(b.Body, look)
 					skipped = false
 				}
 			}
 		case *syntax.Ident:
-			found = found || Plain(n.Name) == o.Name && (!s.loop || skipped || o.Span.End() < n.Pos() && n.End() <= s.Span.End())
+			read(n, skipped)
 		case *syntax.Selector:
 			syntax.Walk(n.X, look)
 			return false
@@ -870,12 +886,20 @@ func (c *checker) readByName(o *Object, s *Scope) bool {
 			}
 			return false
 		}
-		return !found
+		return true
 	}
-	for _, d := range where {
-		syntax.Walk(d, look)
+	if d != nil {
+		syntax.Walk(d.Body, look)
+		return names
 	}
-	return found
+	for _, s := range c.info.stmts {
+		switch s.(type) {
+		case *syntax.FnDecl, *syntax.ConstDecl, *syntax.GlobalDecl, *syntax.StructDecl, *syntax.EnumDecl:
+		default:
+			syntax.Walk(s, look)
+		}
+	}
+	return names
 }
 
 // nameless tells []T and map[K]V from the types with a name.

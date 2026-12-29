@@ -39,6 +39,7 @@ type World struct {
 	infos   sync.Map // *Object -> *typeInfo
 	values  sync.Map // *Object -> Type of a const or global
 	inlines sync.Map // *syntax.StructDecl or *syntax.StructLit -> *Object of a struct without a name
+	enums   sync.Map // *Object of an enum -> its enumNumbers
 }
 
 // NewWorld returns a World over l. builtin is the key of the builtin module.
@@ -62,6 +63,8 @@ type env struct {
 	busy    *asking          // constants whose value is being typed, to stop cycles
 	near    []*Object        // types declared inside the function being read
 	numbers map[string]int64 // of the enum whose values are being read
+	enums   *enumsAsked      // those whose values are being read, as one can ask for another
+	cut     bool             // evalInt gave up, although it could know more from another place
 	c       *checker         // nil unless a file is being checked
 	dormant bool             // the code is for another platform or flag than the one compiled here
 	steps   int32            // how many more types the search below may look into
@@ -921,7 +924,8 @@ func (e *env) macros(x syntax.Expr) bool {
 // Number returns the number that an enum value stands for, which in a flag enum is a bit. If
 // it has no sign, n has its bits.
 func (w *World) Number(o *Object) (n int64, unsign, ok bool) {
-	if n, ok = w.number(o, 0); !ok || o.Owner.HasAttr("flag") {
+	v := w.envOf(o).number(o)
+	if n, ok = v.n, v.ok || v.big; !ok || o.Owner.HasAttr("flag") {
 		return n, true, ok
 	}
 	d := o.Owner.Node.(*syntax.EnumDecl)
@@ -935,40 +939,75 @@ func (w *World) Number(o *Object) (n int64, unsign, ok bool) {
 	return n, kind == unsigned, true
 }
 
-func (w *World) number(o *Object, depth int) (n int64, ok bool) {
+// enumNumbers are the numbers of the values of an enum.
+type enumNumbers map[syntax.Node]enumNumber
+
+type enumNumber struct {
+	n   int64
+	ok  bool
+	big bool // more than what an int64 has, so only good to show
+}
+
+// enumsAsked is what is being read to tell the number of a value of an enum.
+type enumsAsked struct {
+	open int
+	read map[*Object]enumNumbers // what is known up to now of each one
+}
+
+// number returns the number of a value of an enum. All those of an enum are read at once.
+func (e *env) number(o *Object) enumNumber {
 	if o.Owner == nil {
-		return 0, false
+		return enumNumber{}
 	}
 	d, isEnum := o.Owner.Node.(*syntax.EnumDecl)
 	if !isEnum {
-		return 0, false
+		return enumNumber{}
 	}
+	if known, ok := e.w.enums.Load(o.Owner); ok {
+		return known.(enumNumbers)[o.Node]
+	}
+	asked := e.enums
+	if asked == nil {
+		asked = &enumsAsked{read: map[*Object]enumNumbers{}}
+	}
+	all, begun := asked.read[o.Owner]
+	if v, ok := all[o.Node]; ok || begun || asked.open > 50 {
+		e.cut = true // the enum asks for itself, so where it is asked from may matter
+		return v
+	}
+	all = make(enumNumbers, len(d.Fields))
+	asked.read[o.Owner] = all
 	flag := o.Owner.HasAttr("flag")
-	e := w.envOf(o)
-	e.numbers = make(map[string]int64, len(d.Fields))
-	next, ok := int64(0), true
-	big := false // more than what an int64 has, so only good to show
+	in := e.w.envOf(o)
+	in.numbers = make(map[string]int64, len(d.Fields))
+	in.enums = asked
+	asked.open++
+	next := enumNumber{ok: true}
 	for i, f := range d.Fields {
 		switch {
 		case flag:
-			next = 1 << i
+			next.n = 1 << i
 		case f.Value != nil:
-			next, ok = e.evalInt(f.Value, depth+1)
-			big = false
-			if x, isLit := f.Value.(*syntax.Lit); !ok && isLit {
+			next = enumNumber{}
+			next.n, next.ok = in.evalInt(f.Value, 0)
+			if x, isLit := f.Value.(*syntax.Lit); !next.ok && isLit {
 				n, err := strconv.ParseUint(x.Text, 0, 64)
-				next, big = int64(n), err == nil
+				next.n, next.big = int64(n), err == nil
 			}
 		}
-		if f == o.Node {
-			return next, ok || big && depth == 0
+		all[f] = next
+		if next.ok {
+			in.numbers[Plain(f.Name.Name)] = next.n
 		}
-		if ok {
-			e.numbers[Plain(f.Name.Name)] = next
-		}
-		next++
+		next.n++
 	}
-	return 0, false
+	asked.open--
+	if in.cut {
+		e.cut = true
+	} else {
+		e.w.enums.Store(o.Owner, all)
+	}
+	return all[o.Node]
 }
 
 // enumAt returns the enum that x names, nil if it is not one.
@@ -995,13 +1034,18 @@ func (e *env) enumAt(x syntax.Expr) *Object {
 // evalInt computes a constant integer, for the sizes of arrays and the values of enums.
 func (e *env) evalInt(x syntax.Expr, depth int) (int64, bool) {
 	if depth > 20 {
+		e.cut = true
 		return 0, false
 	}
 	constant := func(o *Object) (int64, bool) {
 		if o == nil || o.Kind != ConstObj {
 			return 0, false
 		}
-		return e.w.envOf(o).evalInt(o.Node.(*syntax.ConstSpec).Value, depth+1)
+		in := e.w.envOf(o)
+		in.enums = e.enums
+		v, ok := in.evalInt(o.Node.(*syntax.ConstSpec).Value, depth+1)
+		e.cut = e.cut || in.cut
+		return v, ok
 	}
 	switch x := x.(type) {
 	case *syntax.Lit:
@@ -1089,7 +1133,8 @@ func (e *env) evalInt(x syntax.Expr, depth int) (int64, bool) {
 				}
 			}
 			if found != nil {
-				return e.w.number(found, depth+7) // two enums may ask for each other
+				v := e.number(found)
+				return v.n, v.ok
 			}
 		}
 	case *syntax.Binary:
