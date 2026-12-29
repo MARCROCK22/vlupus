@@ -50,3 +50,25 @@ func TestPieces(t *testing.T) {
 		}
 	}
 }
+
+// TestSpread compares the two ways of looking for a struct that takes the values of another.
+func TestSpread(t *testing.T) {
+	r := rand.New(rand.NewPCG(1, 2))
+	var w words
+	found := 0
+	for range 20_000 {
+		text := make([]byte, 1+r.IntN(12))
+		for i := range text {
+			text[i] = ".....{, \n\tab1("[r.IntN(14)]
+		}
+		_, got := slices.BinarySearch(w.of(string(text)), mixed(hashStart))
+		if want := spreads(string(text)); got != want {
+			t.Fatalf("%q has one: %v, want %v", text, got, want)
+		} else if got {
+			found++
+		}
+	}
+	if found < 1000 || found > 19_000 {
+		t.Errorf("only %d of the texts have one", found)
+	}
+}

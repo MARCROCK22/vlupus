@@ -380,7 +380,7 @@ func (r *Resolver) probe(base, mod string) string {
 			return src
 		}
 	}
-	if len(r.Target.Sources(names)) > 0 {
+	if r.Target.Builds(names) {
 		return dir
 	}
 	// Submodules of a module whose sources live under its base_url.
@@ -493,7 +493,7 @@ func (r *Resolver) onlyPrograms(dir string) bool {
 // of the modules that lie below, which they import.
 func (r *Resolver) onlyTests(dir string) bool {
 	names := r.FS.List(dir)
-	return slices.ContainsFunc(names, IsTest) && len(r.Target.Sources(names)) == 0
+	return slices.ContainsFunc(names, IsTest) && !r.Target.Builds(names)
 }
 
 // library reports whether a file of a directory belongs to a module that is not main.
@@ -512,11 +512,11 @@ func (r *Resolver) moduleIn(dir string) Head {
 // hasSources reports whether a directory holds a module, in its own files or in
 // those of its subdirs.
 func (r *Resolver) hasSources(dir string) bool {
-	if len(r.Target.Sources(r.FS.List(dir))) > 0 {
+	if r.Target.Builds(r.FS.List(dir)) {
 		return true
 	}
 	home, dirs := Spread(r.FS, dir)
-	return home == dir && slices.ContainsFunc(dirs, func(d string) bool { return len(r.Target.Sources(r.FS.List(d))) > 0 })
+	return home == dir && slices.ContainsFunc(dirs, func(d string) bool { return r.Target.Builds(r.FS.List(d)) })
 }
 
 // Exists reports whether an import that Resolve does not find names a directory

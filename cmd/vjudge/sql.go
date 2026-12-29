@@ -122,12 +122,27 @@ func (v compiler) toC(what string, flags ...string) (text, why string) {
 	if len(b) > 0 {
 		return string(b), ""
 	}
-	for line := range strings.Lines(string(said)) {
-		if _, msg, ok := strings.Cut(line, "error: "); ok {
-			return "", general(strings.TrimSpace(msg))
-		}
+	if msg := refusal(string(said)); msg != "" {
+		return "", general(msg)
 	}
 	return "", silent + fmt.Sprint(err)
+}
+
+// refusal is the first error in what V says. Those it finds when it writes the C have no place,
+// and come after a line that counts them.
+func refusal(said string) string {
+	counted := false
+	for line := range strings.Lines(said) {
+		line = strings.TrimSpace(line)
+		if _, msg, ok := strings.Cut(line, "error: "); ok {
+			return msg
+		}
+		if counted && line != "" {
+			return line
+		}
+		counted = counted || strings.HasPrefix(line, "type checker found ") && strings.HasSuffix(line, " error(s):")
+	}
+	return ""
 }
 
 // silent is what toC says before how V ended, if it does not say why.

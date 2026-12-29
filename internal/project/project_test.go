@@ -36,6 +36,26 @@ func TestSources(t *testing.T) {
 	}
 }
 
+// TestBuilds has all the folders with up to three of some files.
+func TestBuilds(t *testing.T) {
+	names := []string{
+		"a.v", "map.v", "linux.v", "default.v", "a_test.v", "b_windows.c.v", "c_default.c.v", "c_linux.c.v", "d.js.v", "e.c.v", "f_d_trace.v",
+		"f_notd_trace.v", "map_d_v3_backend.v", "notes.md", "v.mod", ".v",
+	}
+	for _, target := range []project.Target{{OS: "windows", Arch: "amd64"}, {OS: "linux", Arch: "arm64", Define: "trace"}, {OS: "linux", Arch: "amd64", Backend: "js"}} {
+		for _, a := range names {
+			for _, b := range names {
+				for _, c := range names {
+					in := []string{a, b, c}
+					if got, want := target.Builds(in), len(target.Sources(in)) > 0; got != want {
+						t.Fatalf("%v builds something of %q: %v, want %v", target, in, got, want)
+					}
+				}
+			}
+		}
+	}
+}
+
 // TestSourcesOfBuiltin chooses the files that are for the backend of V, as V does for
 // builtin alone.
 func TestSourcesOfBuiltin(t *testing.T) {
