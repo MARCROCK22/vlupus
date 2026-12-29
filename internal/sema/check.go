@@ -775,7 +775,7 @@ func (c *checker) open(n syntax.Node) *Scope {
 	s := &Scope{Parent: c.scope, Span: syntax.Span{P: int32(n.Pos()), E: int32(n.End())}}
 	c.scope = s
 	if c.info != nil {
-		c.info.scopes = append(c.info.scopes, s)
+		c.info.scopes = append(c.info.scopes, region{s.Span, s})
 	}
 	return s
 }

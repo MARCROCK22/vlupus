@@ -57,7 +57,7 @@ type part struct {
 	shared []shared
 	ties   [][2]*Object
 	kept   atomic.Value
-	scopes []*Scope
+	scopes []region
 	diags  []Diag // by position
 	gaps   []Gap
 	types  []typed
@@ -71,6 +71,12 @@ type part struct {
 	told *told // nil if no $if tells what a type parameter is
 
 	miscounted bool // some call has more arguments than its function, or less: what these should be is not known
+}
+
+// region is a scope and its place, which is asked often for all those of a function.
+type region struct {
+	at    syntax.Span
+	scope *Scope
 }
 
 // wanted is the type that is expected where a name is.
@@ -444,7 +450,9 @@ func (in *Info) All() iter.Seq[*Use] {
 func (in *Info) Scopes() []*Scope {
 	out := []*Scope{in.scope}
 	for _, p := range in.all() {
-		out = append(out, p.scopes...)
+		for _, r := range p.scopes {
+			out = append(out, r.scope)
+		}
 	}
 	return out
 }
@@ -569,16 +577,16 @@ func (in *Info) Variants(x syntax.Expr) []Type {
 
 // ScopeAt returns the innermost scope at off.
 func (in *Info) ScopeAt(off int) *Scope {
-	best := in.scope
+	best := region{in.scope.Span, in.scope}
 	in.around(off, func(p *part) bool {
-		for _, s := range p.scopes {
-			if s.Span.Contains(off) && s.Span.P >= best.Span.P && s.Span.E <= best.Span.E {
-				best = s
+		for _, r := range p.scopes {
+			if r.at.Contains(off) && r.at.P >= best.at.P && r.at.E <= best.at.E {
+				best = r
 			}
 		}
 		return true
 	})
-	return best
+	return best.scope
 }
 
 // TypeParamsAt lists the type parameters in scope at off.
