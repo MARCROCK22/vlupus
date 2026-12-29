@@ -86,7 +86,7 @@ func (f *File) Again(d *FnDecl, text string) *File {
 			return nil
 		}
 	}
-	if plain(text, n.Body) != plain(d.Text(f.Src), &Block{Span: Span{P: d.Body.P - d.P}, RBrace: d.Body.RBrace - d.P}) {
+	if plain(text, n.Body.P) != plain(d.Text(f.Src), n.Body.P) {
 		return nil // Heads would read the other functions in the other way
 	}
 	comments := l.comments[:len(l.comments)-count(l.comments, func(c Comment) bool { return c.Pos >= n.E })]
@@ -100,10 +100,11 @@ func (f *File) Again(d *FnDecl, text string) *File {
 }
 
 // plain reports whether Heads finds the end of a function without a doubt, so that it does not
-// have to parse all of the file at once. body is where its braces are in the text.
-func plain(text string, body *Block) bool {
-	if end, ok := bodyEnd(text, int(body.P)+1); ok {
-		return end == int(body.RBrace)
+// have to parse all of the file at once. The text ends with its body, which opens at a place that
+// is the same before an edit and after it.
+func plain(text string, open int32) bool {
+	if end, ok := bodyEnd(text, int(open)+1); ok {
+		return end == len(text)-1
 	}
 	l := newLexer(text, 0, len(text)/4)
 	l.skips = skipsFunctions
