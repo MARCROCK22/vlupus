@@ -2902,3 +2902,11 @@ fn main() {
 		Sign.Count(n) { println(n) }
 	}
 }
+-- names_of_widths.v --
+fn main() {
+	name := 'abc'
+	n := 5
+	println('${name:(no_width)}') // ERROR undefined name `no_width`
+	println('${name:(-no_width)}') // ERROR undefined name `no_width`
+	println('${2.5:(n).(no_width)f}') // ERROR undefined name `no_width`
+}
