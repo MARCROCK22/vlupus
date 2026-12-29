@@ -1003,10 +1003,10 @@ func (t *retyper) compare(n usedName, u *sema.Use, found []*ide.Item, stage, wha
 // says reports whether a detail is the wanted one, or that with types in the place of its
 // parameters: []int for []T.
 func says(detail, want string) bool {
-	if detail == want || detail == "" || !parameter.MatchString(want) {
+	if detail == want || detail == "" || !typeLetter.MatchString(want) {
 		return detail == want
 	}
-	return regexp.MustCompile("^" + parameter.ReplaceAllString(regexp.QuoteMeta(want), ".+") + "$").MatchString(detail)
+	return regexp.MustCompile("^" + typeLetter.ReplaceAllString(regexp.QuoteMeta(want), ".+") + "$").MatchString(detail)
 }
 
 // fence is what vlupus writes around an example, and some comments too.
