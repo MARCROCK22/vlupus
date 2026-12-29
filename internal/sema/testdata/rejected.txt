@@ -2594,3 +2594,14 @@ fn main() {
 	a := ?int(3)
 	println((a + 1 > 2) or { false }) // ERROR `+` cannot be applied to `?int`: unwrap it first, for example with `or {}`
 }
+-- append_nothing.v --
+fn gives_nothing() {
+}
+
+fn main() {
+	mut list := []string{}
+	mut nums := [1]
+	list << gives_nothing() // ERROR cannot append `void` to `[]string`
+	list << nums.clear() // ERROR cannot append `void` to `[]string`
+	println(list)
+}
