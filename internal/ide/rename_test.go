@@ -1132,7 +1132,7 @@ pub struct Raw| {}
 fn a[T](x T) bool { return typeof(x).name == 'page.Raw' }
 fn b[T]() bool { return T.name in ['page.Raw', 'Raw', 'draw.Raw'] }
 fn c() string { return 'page.Raw' }
-`, "Html", "page/page.v:2: pub struct Html {}\n? page/page.v:3\n? page/page.v:4"},
+`, "Html", "page.v:2: pub struct Html {}\n? page.v:3\n? page.v:4"},
 		{"field of a global called like its module", `
 -- a/a.v --
 module a
@@ -1140,7 +1140,7 @@ struct R { value| int }
 __global a = R{ value: 7 }
 const value = 42
 fn f() int { return a.value + value }
-`, "n", "a/a.v:2: struct R { n int }\na/a.v:3: __global a = R{ n: 7 }\na/a.v:5: fn f() int { return a.n + value }"},
+`, "n", "a.v:2: struct R { n int }\na.v:3: __global a = R{ n: 7 }\na.v:5: fn f() int { return a.n + value }"},
 		{"field of the variants of a sum type inside of another", `
 -- main.v --
 type Any = Left | Right
