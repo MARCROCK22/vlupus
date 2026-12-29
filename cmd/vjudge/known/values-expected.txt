@@ -4,4 +4,4 @@
 ^V refuses another name: cannot access fields of an Option[^\t]*\tvlib/v/tests/options/option_if_unwrap_test\.v:	the value that was there told V that there is something in the variable
 ^V refuses a variable: undefined ident: `…`\tvlib/builtin/prealloc_pressure_test\.c\.v:.*gc_boehm_default_abort_func	only the flags of that test tell that there is no collector
 ^V refuses a variable: elsewhere: vlib/v/tests/enums/enum_with_comptime_fn_calls_test\.v:\S+: enum value `…` overflows\b.*	V calls the function to find out what an enum value is, and takes a big number for a negative one
-^V refuses a variable: use of moved value\b.*\tvlib/[^\t]*_ownership_test\.v:	the function gives the value away in another line, and only the V that checks the ownership minds
+^V refuses a variable: use of moved value\b.*\tvlib/([^\t]*_ownership_test|sync/arc/(atomic|weak)_test)\.v:	the function gives the value away or uses it in another line, and only the V that checks the ownership minds
