@@ -601,7 +601,7 @@ func (p *parser) checkLast(c *Call) {
 		return
 	}
 	for i := 1; p.peek(i).Kind == RParen; i++ {
-		if !slices.Contains(p.closes[p.decl:p.i], int32(p.i+i)) { // it closes nothing but this
+		if !slices.Contains(p.pairs()[p.decl:p.i], int32(p.i+i)) { // it closes nothing but this
 			p.forgive()
 			return
 		}
@@ -661,7 +661,7 @@ func (p *parser) closed(i int) bool {
 // allClosed reports whether something closes each of the parentheses that the token i can be in.
 func (p *parser) allClosed(i int) bool {
 	for i--; i >= p.decl; i-- {
-		switch at := p.closes[i]; p.toks[i].Kind {
+		switch at := p.pairs()[i]; p.toks[i].Kind {
 		case LParen:
 			if at == 0 {
 				return p.closed(i)
@@ -1288,9 +1288,8 @@ func (p *parser) oneAtMost(end int) bool {
 // matchingBracket returns how many tokens ahead the bracket at the cursor closes.
 func (p *parser) matchingBracket() int { return p.closing(0) }
 
-// closing returns how many tokens ahead the bracket that is from tokens ahead
-// closes, -1 if it does not before the next declaration.
-func (p *parser) closing(from int) int {
+// pairs returns the closing token of each opening one, or 0 if it has none.
+func (p *parser) pairs() []int32 {
 	if p.closes == nil {
 		p.closes = make([]int32, len(p.toks))
 		var open []int32
@@ -1317,9 +1316,17 @@ func (p *parser) closing(from int) int {
 			}
 		}
 	}
+	return p.closes
+}
+
+// closing returns how many tokens ahead the bracket that is from tokens ahead
+// closes, -1 if it does not before the next declaration.
+func (p *parser) closing(from int) int {
 	i := p.i + from
-	if i < len(p.toks) && p.closes[i] > 0 {
-		return int(p.closes[i]) - p.i
+	if i < len(p.toks) {
+		if at := p.pairs()[i]; at > 0 {
+			return int(at) - p.i
+		}
 	}
 	if p.partial { // it may be closed later, unless a declaration begins before
 		for i++; i < len(p.toks) && !p.border(i-p.i); i++ {
