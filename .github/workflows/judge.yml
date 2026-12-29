@@ -32,7 +32,8 @@ jobs:
     needs: plan
     strategy:
       fail-fast: false
-      max-parallel: ${{ github.ref_name == 'judge/all' && 20 || 4 }} # what is judged at the same time needs room too
+      # What is judged at the same time needs room too.
+      max-parallel: ${{ github.ref_name == 'judge/all' && 20 || startsWith(github.ref_name, 'judge/rename') && 8 || 4 }}
       matrix:
         part: ${{ fromJSON(needs.plan.outputs.parts) }}
     name: ${{ matrix.part.track }} ${{ matrix.part.shard }}

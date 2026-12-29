@@ -23,6 +23,7 @@ type report struct {
 	empty   map[string]int // where there is nothing to judge, by what is there
 	known   []excuse
 	unseen  []string // what only V refuses
+	live    bool     // to print what is wrong as soon as it is found
 }
 
 type excuse struct {
@@ -86,6 +87,9 @@ func (r *report) bad(group, place, format string, args ...any) {
 		}
 	}
 	r.wrong[group] = append(r.wrong[group], line)
+	if r.live {
+		fmt.Printf("  wrong: %.500s\n", line)
+	}
 }
 
 // print writes every wrong answer in a file and a summary, and tells if there are none.

@@ -62,16 +62,18 @@ func (t *newNames) run(trees []*tree) error {
 	}); err != nil {
 		return err
 	}
-	now, _ := trees[0].tested(trees[0].dir, tests, 6*time.Minute)
 	failed := make(chan string, len(tests))
-	for _, rel := range tests {
-		switch now[rel] {
-		case "OK":
-			t.r.ok("tests that pass with the new names", 1)
-		case "SKIP":
-			t.r.skip("tests that V does not run on this machine", 1)
-		default:
-			failed <- rel
+	for some := range slices.Chunk(tests, 48) {
+		now, _ := trees[0].tested(trees[0].dir, some, 6*time.Minute)
+		for _, rel := range some {
+			switch now[rel] {
+			case "OK":
+				t.r.ok("tests that pass with the new names", 1)
+			case "SKIP":
+				t.r.skip("tests that V does not run on this machine", 1)
+			default:
+				failed <- rel
+			}
 		}
 	}
 	close(failed)
@@ -115,6 +117,13 @@ func (t *tree) tested(root string, tests []string, limit time.Duration) (ended m
 // that has that name gets the same new one, and the texts too.
 func (t *tree) examine(rel string) (err error) {
 	p := built{t.flags(rel), []string{rel}}
+	if err := t.learn(); err != nil { // another test may have the same to blame
+		return err
+	}
+	if now, _ := t.tested(t.dir, p.of, 2*time.Minute); now[rel] == "OK" {
+		t.r.ok("tests that pass with the new names, at the second time", 1)
+		return nil
+	}
 	began := time.Now()
 	if was, _ := t.tested(t.c.root, p.of, 3*time.Minute); was[rel] != "OK" {
 		t.r.skip("tests that fail as they are", 1, rel)
@@ -138,7 +147,7 @@ func (t *tree) examine(rel string) (err error) {
 		ended, out = t.tested(t.dir, p.of, limit)
 		return ended[rel] == "OK"
 	}
-	if try(t.sound) {
+	if try(t.sound) { // it may only have needed more time
 		t.r.ok("tests that pass with the new names, at the second time", 1)
 		return err
 	}
@@ -178,6 +187,9 @@ func (t *tree) examine(rel string) (err error) {
 			if left[x] = all; inCode {
 				said = "with the name in the texts too, " + whyFailed(out)
 			}
+			if !t.breaks(x, all) {
+				break
+			}
 			t.r.bad("test that a new name for a "+kinds[x.obj.Kind]+" breaks", rel+":1:1", "`%s` of %s, now %s: %s", x.obj.Name, t.place(x.at), t.new(x), said)
 		}
 		if !try(on) {
@@ -186,19 +198,26 @@ func (t *tree) examine(rel string) (err error) {
 		if len(left) > 0 {
 			t.r.ok("tests that pass without some of the new names", 1)
 		}
-		t.mu.Lock()
 		for x, l := range left {
-			if l == doubts {
-				t.broken = append(t.broken, broken{x, doubts})
-			}
+			t.breaks(x, l)
 		}
-		t.mu.Unlock()
 		return err
 	}
 	if err == nil {
 		t.r.bad("test that nobody looked into", rel+":1:1", "%s", whyFailed(out))
 	}
 	return err
+}
+
+// breaks has the other workers do without some changes of a symbol. It is false if they know.
+func (t *newNames) breaks(x *symbol, left part) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if slices.ContainsFunc(t.broken, func(o broken) bool { return o.x == x && o.left >= left }) {
+		return false
+	}
+	t.broken = append(t.broken, broken{x, left})
+	return true
 }
 
 // first returns the symbol that others change with, for they share a name with a text.
@@ -316,7 +335,7 @@ func (t *newNames) said(rel string, sure bool, f func(at int, word string)) {
 
 // whyFailed returns what a test says when it fails.
 func whyFailed(out string) string {
-	for _, mark := range []string{"error: ", "assert ", "panic", "compilation failed:", "FAIL"} {
+	for _, mark := range []string{"error: ", "error(s):", "assert ", "panic", "compilation failed:", "FAIL"} {
 		if i := strings.Index(out, mark); i >= 0 {
 			return strings.TrimSpace(out[i:min(len(out), i+400)])
 		}

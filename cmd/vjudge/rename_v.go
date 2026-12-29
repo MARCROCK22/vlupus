@@ -79,7 +79,7 @@ type tree struct {
 }
 
 // searching is how long it looks for what breaks programs, and then for what breaks tests.
-const searching = time.Hour
+const searching = 15 * time.Minute
 
 func (j *renames) compile() error {
 	t := &newNames{renames: j, changes: map[string][]swap{}, named: map[string]*symbol{}, until: time.Now().Add(searching)}
@@ -559,14 +559,8 @@ func (t *tree) blame(p built, files []string, out string) (ok bool, err error) {
 			if t.left[x] == nothing && len(x.doubts) > 0 && alone(x, doubts) {
 				b.left = doubts
 			}
-			t.mu.Lock()
-			known := slices.ContainsFunc(t.broken, func(o broken) bool { return o.x == x && o.left >= b.left })
-			if !known {
-				t.broken = append(t.broken, b)
-			}
-			t.mu.Unlock()
 			switch {
-			case known:
+			case !t.breaks(b.x, b.left):
 			case b.left == all && t.told(x, said[x]):
 				t.r.ok("renames with an error where the server tells to look", 1)
 			case b.left == doubts:

@@ -69,7 +69,7 @@ func (c *corpus) level() {
 			sizes[f] = int(info.Size())
 		}
 		if project.IsTest(f) {
-			sizes[f] += 4 << 10 // it has to run too
+			sizes[f] += 16 << 10 // it has to run too
 		}
 		sizes[filepath.Dir(f)] += sizes[f]
 		total += sizes[f]

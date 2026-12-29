@@ -29,6 +29,7 @@ import (
 func init() {
 	tracks["rename"] = func(c *corpus, r *report) error {
 		c.level()
+		r.live = true
 		debug.SetGCPercent(300) // most of what there is stays
 		debug.SetMemoryLimit(10 << 30)
 		ide.Many = len(c.all) // everything is asked about many times
