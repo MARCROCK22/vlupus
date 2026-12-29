@@ -20,7 +20,8 @@ type pieces struct {
 	label, insert, snippet string
 }
 
-func piecesOf(it *ide.Item) *pieces {
+// piecesOf returns those of an item. With places, a call has one for each argument.
+func piecesOf(it *ide.Item, places bool) *pieces {
 	if p, ok := it.Encoded.Load().(*pieces); ok {
 		return p
 	}
@@ -34,6 +35,9 @@ func piecesOf(it *ide.Item) *pieces {
 		return string(q[1 : len(q)-1])
 	}
 	p := &pieces{head: string(append(b, `,"sortText":"`...)), label: inner(it.Label), snippet: inner(it.Snippet)}
+	if places {
+		p.snippet = inner(it.Call())
+	}
 	p.insert = p.label
 	if it.Insert != "" {
 		p.insert = inner(it.Insert)
@@ -71,7 +75,7 @@ func complete(c *call, p *lsp.TextDocumentPositionParams) (any, error) {
 		if i > 0 {
 			b = append(b, ',')
 		}
-		p := piecesOf(it.Item)
+		p := piecesOf(it.Item, c.s.opts.Placeholders)
 		b = append(b, p.head...)
 		n := strconv.Itoa(i)
 		b = append(append(b, "0000"[min(4, len(n)):]...), n...) // editors sort by this text

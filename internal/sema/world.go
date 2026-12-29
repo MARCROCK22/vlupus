@@ -380,9 +380,10 @@ func (e *env) typ(x syntax.Expr) Type {
 		}
 		if x.Elem == nil {
 			e.errorf(x, "type", "expected what goes through the channel: `chan int`")
-			return &Chan{nil}
+			return &Chan{}
 		}
-		return &Chan{e.typ(x.Elem)}
+		p, ok := x.Elem.(*syntax.PrefixType)
+		return &Chan{e.typ(x.Elem), ok && p.Op == syntax.KwMut}
 	case *syntax.FnType:
 		return e.fnType(x.Params, x.Ret)
 	case *syntax.TupleType:
@@ -535,7 +536,7 @@ func (e *env) typeName(id *syntax.Ident, args []Type) Type {
 	case "void":
 		return Void
 	case "chan":
-		return &Chan{nil}
+		return &Chan{}
 	case "thread":
 		return &Thread{Void}
 	}
@@ -1565,6 +1566,9 @@ func hasAttr(attrs []*syntax.Attr, src, name string) bool {
 func isWord(c byte) bool {
 	return c == '_' || c >= '0' && c <= '9' || c|0x20 >= 'a' && c|0x20 <= 'z'
 }
+
+// Allocates reports whether V lets the function d take memory: it does not with @[noalloc].
+func Allocates(d *syntax.FnDecl, src string) bool { return !hasAttr(d.Attrs, src, "noalloc") }
 
 // Attrs returns the attributes of a declaration.
 func (o *Object) Attrs() []*syntax.Attr {

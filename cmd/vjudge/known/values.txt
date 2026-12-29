@@ -1,0 +1,4 @@
+# what<tab>place<tab>detail	reason
+^V refuses a field with its value: cannot use empty array as generic argument	V wants an element in a list that a generic function takes, and the cursor is where it goes
+^V refuses .*\tvlib/veb/tests/ssl_openssl_test\.v:.*ssl_config	the field has another type with a flag that the test asks for in a comment
+^a field that is known is not offered\tvlib/v/checker/tests/modules/(anon_struct_private_field_err|generic_fn_private_access_err)/main\.v:	it is private, and the test is about that error

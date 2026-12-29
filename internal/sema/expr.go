@@ -46,6 +46,14 @@ func (e *env) base(t Type) Type {
 // expr types an expression. want is the type its context expects, which gives a
 // meaning to `.name`, `[]`, `none` and lambdas; nil when there is none.
 func (c *checker) expr(x syntax.Expr, want Type) Type {
+	if want != nil && c.info != nil {
+		switch x := x.(type) {
+		case *syntax.Ident:
+			c.info.wants = append(c.info.wants, wanted{x.Span, want})
+		case *syntax.Selector:
+			c.info.wants = append(c.info.wants, wanted{x.Sel.Span, want})
+		}
+	}
 	t := c.typeExpr(x, want)
 	if c.instance != nil {
 		t = subst(t, c.instance)
@@ -517,7 +525,7 @@ func (c *checker) ident(x *syntax.Ident) Type {
 	}
 	switch name {
 	case "chan":
-		return &typeValue{&Chan{nil}}
+		return &typeValue{&Chan{}}
 	case "thread":
 		return &typeValue{&Thread{Void}}
 	case "any", "implicit", "__addr", "bitsof":
@@ -903,7 +911,7 @@ func (c *checker) choices(x syntax.Expr) (list []Type) {
 	}
 	switch x := x.(type) {
 	case *syntax.Index:
-		if _, isRange := x.Args[0].(*syntax.Range); !isRange {
+		if !cuts(x) {
 			return c.elemChoices(x.X)
 		}
 	case *syntax.Selector:
@@ -916,6 +924,16 @@ func (c *checker) choices(x syntax.Expr) (list []Type) {
 		}
 	}
 	return list
+}
+
+// cuts reports whether x gives a part of a list, a[1..3]. While it is written there may be nothing
+// between the brackets.
+func cuts(x *syntax.Index) bool {
+	if len(x.Args) != 1 {
+		return false
+	}
+	_, ok := x.Args[0].(*syntax.Range)
+	return ok
 }
 
 // elemChoices are the types that the elements of x can have, as in choices.
@@ -1230,11 +1248,16 @@ func (c *checker) index(x *syntax.Index) Type {
 			}
 			return t // of a variable, or the parameters are those of the receiver
 		}
-		m := map[string]Type{}
-		for i, name := range o.TypeParams() {
-			if i < len(x.Args) {
-				m[name] = c.typeArg(x.Args[i])
+		m, params := map[string]Type{}, o.TypeParams()
+		at := 0
+		if o.Kind == MethodObj { // those of the receiver may come before
+			at = min(len(params)-len(x.Args), 0)
+		}
+		for _, a := range x.Args {
+			if t := c.typeArg(a); at >= 0 && at < len(params) {
+				m[params[at]] = t
 			}
+			at++
 		}
 		return subst(t, m)
 	case nil:
@@ -1245,10 +1268,7 @@ func (c *checker) index(x *syntax.Index) Type {
 		}
 		return nil
 	}
-	isRange := false
-	if len(x.Args) == 1 {
-		_, isRange = x.Args[0].(*syntax.Range)
-	}
+	isRange := cuts(x)
 	if inner, wrapped := unwrap(xt); wrapped {
 		c.mustUnwrap(x.X, xt)
 		xt = inner
@@ -2507,6 +2527,8 @@ func (c *checker) binaryWith(x *syntax.Binary, lt, want Type, asked bool) Type {
 	w := lt
 	if lt == nil || lt == IntLit || lt == FloatLit {
 		w = want
+	} else if isNumber(lt) && isNumber(want) && c.under(lt) != c.under(want) { // two of these do not give what is expected
+		w = nil
 	}
 	return c.binaryResult(x, lt, c.value(x.Y, w), asked)
 }
@@ -2555,7 +2577,14 @@ func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type, asked bool) Type {
 		return Bool
 	}
 	if x.Op == syntax.UShr {
-		return unsignedOf(c.under(lt))
+		switch t := c.translated(lt, lt); t {
+		case nil:
+			return unsignedOf(c.under(lt))
+		case Int: // that of C
+			return U32
+		default:
+			return unsignedOf(t)
+		}
 	}
 	if x.Op == syntax.Shl || x.Op == syntax.Shr {
 		if lt == IntLit && rt != IntLit {

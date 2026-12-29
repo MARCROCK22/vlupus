@@ -111,7 +111,7 @@ type (
 )
 
 // names returns the shelf of the top-level names of a package.
-func (m maker) names(p *sema.Package) *shelf {
+func (m *maker) names(p *sema.Package) *shelf {
 	return m.world.Keep(packageKey{p, m.from.Key, false}, func() any {
 		return m.objects(p.Keep(namesKey{}, func() any {
 			var objs []*sema.Object
@@ -122,7 +122,7 @@ func (m maker) names(p *sema.Package) *shelf {
 }
 
 // cNames returns the shelf of what a package declares of C.
-func (m maker) cNames(p *sema.Package) *shelf {
+func (m *maker) cNames(p *sema.Package) *shelf {
 	return m.world.Keep(packageKey{p, m.from.Key, true}, func() any {
 		return m.objects(p.Keep(cKey{}, func() any {
 			var objs []*sema.Object
@@ -134,7 +134,7 @@ func (m maker) cNames(p *sema.Package) *shelf {
 
 // reached returns the shelf of what other modules declare of C, among all those that the package
 // has because of what it imports.
-func (m maker) reached() *shelf {
+func (m *maker) reached() *shelf {
 	return m.world.Keep(reachedKey{m.from}, func() any {
 		var objs []*sema.Object
 		type name struct {
@@ -159,7 +159,7 @@ func (m maker) reached() *shelf {
 }
 
 // twice returns the shelf of what a file declares that another one of its package declares too.
-func (m maker) twice(u *sema.Unit) *shelf {
+func (m *maker) twice(u *sema.Unit) *shelf {
 	return m.world.Keep(twiceKey{u.Whole()}, func() any {
 		return m.objects(listObjects(m.world.Twice(m.from, u.Whole())))
 	}).(*shelf)
@@ -167,7 +167,7 @@ func (m maker) twice(u *sema.Unit) *shelf {
 
 // globals returns the shelf of the variables of the modules that a file imports, which can
 // be named alone there.
-func (m maker) globals(u *sema.Unit) *shelf {
+func (m *maker) globals(u *sema.Unit) *shelf {
 	return m.world.Keep(globalsKey{u.Whole()}, func() any {
 		var objs []*sema.Object
 		for _, im := range u.Imports {
@@ -183,7 +183,7 @@ func (m maker) globals(u *sema.Unit) *shelf {
 	}).(*shelf)
 }
 
-func (m maker) objects(l *list) *shelf {
+func (m *maker) objects(l *list) *shelf {
 	return newShelf(l, func(i int) *Item { return m.object(l.objs[i], nil) })
 }
 
@@ -194,7 +194,7 @@ type membership struct{ declared, provided, methods *shelf }
 
 // members returns what follows a dot after a value of type t in the code of p, or after
 // the type itself.
-func (m maker) members(p *sema.Package, u *sema.Unit, t sema.Type, static bool) *membership {
+func (m *maker) members(p *sema.Package, u *sema.Unit, t sema.Type, static bool) *membership {
 	for !static { // the members of &T are those of T
 		ptr, ok := t.(*sema.Pointer)
 		if !ok || m.world.Apart(p, ptr.Elem) {
@@ -231,7 +231,7 @@ func (m maker) members(p *sema.Package, u *sema.Unit, t sema.Type, static bool) 
 }
 
 // rare returns the fields that only one of the types of a sum type has.
-func (m maker) rare(p *sema.Package, u *sema.Unit, t sema.Type) *shelf {
+func (m *maker) rare(p *sema.Package, u *sema.Unit, t sema.Type) *shelf {
 	type rareKey struct {
 		p   *sema.Package
 		typ string
@@ -244,7 +244,7 @@ func (m maker) rare(p *sema.Package, u *sema.Unit, t sema.Type) *shelf {
 	return m.world.Keep(rareKey{p, key}, gather).(*shelf)
 }
 
-func (m maker) memberShelf(ms []sema.Member) *shelf {
+func (m *maker) memberShelf(ms []sema.Member) *shelf {
 	slices.SortStableFunc(ms, func(a, b sema.Member) int { return strings.Compare(a.Name, b.Name) })
 	names, objs := make([]string, len(ms)), make([]*sema.Object, len(ms))
 	for i, x := range ms {
@@ -371,15 +371,19 @@ type tray struct {
 
 var seed = maphash.MakeSeed()
 
-// take adds items to the answer, each of them once. It is false when they do not fit.
+// fits reports whether what has a rank gives what is expected at the place.
+func fits(rank int) bool { return toWrite <= rank && rank <= oneOfMany }
+
+// take adds items to the answer, each of them once. It is false when there is no room for them.
 func (t *tray) take(hits []hit) bool {
 next:
 	for _, h := range hits {
 		var it Choice
+		fit := false
 		if h.from == nil {
-			it = t.loose[h.i].Choice
+			it, fit = t.loose[h.i].Choice, fits(t.loose[h.i].rank)
 		} else {
-			it = Choice{h.from.item(h.i), h.from.edits}
+			it, fit = Choice{h.from.item(h.i), h.from.edits}, fits(h.from.rank)
 			if h.from.swap != nil {
 				it.Item = h.from.swap(it.Item)
 			}
@@ -393,6 +397,9 @@ next:
 		if len(t.Items) == maxItems {
 			t.Partial = true
 			return false
+		}
+		if fit {
+			t.fit[len(t.Items)/64] |= 1 << (len(t.Items) % 64)
 		}
 		t.Items = append(t.Items, it)
 		t.slots[at] = uint8(len(t.Items))

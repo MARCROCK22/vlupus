@@ -91,7 +91,7 @@ func connect(t testing.TB, dir string, options, workspace map[string]any) *clien
 		"capabilities": map[string]any{
 			"workspace": workspace,
 			"textDocument": map[string]any{
-				"completion":     map[string]any{"completionItem": map[string]any{"snippetSupport": true}},
+				"completion":     map[string]any{"completionItem": map[string]any{"snippetSupport": options["snippets"] != false}}, // only the tests have it
 				"documentSymbol": map[string]any{"hierarchicalDocumentSymbolSupport": true},
 				"codeAction":     map[string]any{"codeActionLiteralSupport": map[string]any{"codeActionKind": map[string]any{"valueSet": []string{"quickfix"}}}},
 			},
@@ -634,7 +634,7 @@ func TestCompletion(t *testing.T) {
 		hasNot list
 		only   list
 	}{
-		{typed: "cfg.|", only: list{"free", "name", "sizes", "str"}},
+		{typed: "cfg.|", only: list{"free", "name", "print!", "sizes", "str", "var!"}},
 		{typed: "cfg.si|", only: list{"sizes"}},
 		{typed: "cfg.name.|", has: list{"to_upper", "len", "split"}, hasNot: list{"secret", "is_lit"}},
 		{typed: "cfg.sizes.|", has: list{"filter", "len", "clone"}, hasNot: list{"join"}},
@@ -727,6 +727,101 @@ func TestCompletionItems(t *testing.T) {
 	c.edit("main.v", "import sh\n", "import net.http { Me }\n")
 	labels, _ = c.complete("main.v", "import net.http { Me| }")
 	c.equal("import symbols", labels, []string{"Method"})
+}
+
+// TestCompletionOfOptions accepts the name of an option of a call, as people do, in an editor
+// with snippets and in another without them.
+func TestCompletionOfOptions(t *testing.T) {
+	const project = `
+-- v.mod --
+Module {}
+-- discord/discord.v --
+module discord
+
+pub struct AllowedMentions {
+pub:
+	users []string
+}
+-- app/app.v --
+module app
+
+import discord
+
+pub struct Context {}
+
+@[params]
+pub struct Reply {
+pub:
+	content          string
+	ephemeral        bool
+	allowed_mentions ?discord.AllowedMentions
+}
+
+pub fn (c Context) write(r Reply) ! {}
+-- main.v --
+module main
+
+import app
+
+fn run(ctx app.Context) ! {
+	ctx.write(
+		content: 'hi',
+		ephemeral: true,
+		allow
+	)!
+}
+`
+	for _, snippets := range []bool{true, false} {
+		c := start(t, project, map[string]any{"snippets": snippets})
+		c.open("main.v")
+		_, items := c.complete("main.v", "\tallow|\n")
+		it, want := items["allowed_mentions"], "allowed_mentions: discord.AllowedMentions{$1}$0"
+		if !snippets {
+			want = "allowed_mentions: discord.AllowedMentions{}"
+		}
+		if it.TextEdit == nil {
+			t.Fatalf("no allowed_mentions in %v", items)
+		}
+		c.equal("inserted text", it.TextEdit.NewText, want)
+		c.equal("is a snippet", it.InsertTextFormat == 2, snippets)
+		c.equal("import", it.AdditionalTextEdits, []lsp.TextEdit{{Range: lsp.Range{Start: lsp.Position{Line: 3}, End: lsp.Position{Line: 3}}, NewText: "import discord\n"}})
+	}
+}
+
+// TestPlaceholders completes calls with a place for each argument, if the editor asks for them.
+func TestPlaceholders(t *testing.T) {
+	const project = `
+-- main.v --
+struct Point {}
+
+@[params]
+struct Look {
+	thin bool
+}
+
+fn draw(mut p Point, at map[string]int, look Look) {}
+
+fn draw_all(points ...Point) {}
+
+fn draw_nothing() {}
+
+fn main() {
+	dra
+}
+`
+	for option, want := range map[bool]map[string]string{
+		false: {"draw": "draw($1)$0", "draw_all": "draw_all($1)$0", "draw_nothing": "draw_nothing()"},
+		true:  {"draw": "draw(mut ${1:p Point}, ${2:at map[string]int})$0", "draw_all": "draw_all(${1:points ...Point})$0", "draw_nothing": "draw_nothing()"},
+	} {
+		c := start(t, project, map[string]any{"snippets": true, "placeholders": option})
+		c.open("main.v")
+		_, items := c.complete("main.v", "\tdra|\n")
+		for name, text := range want {
+			if it := items[name]; it.TextEdit == nil || it.TextEdit.NewText != text {
+				t.Errorf("with the option %v, %s writes %+v; want %s", option, name, it.TextEdit, text)
+			}
+		}
+	}
 }
 
 func TestSignature(t *testing.T) {
@@ -860,6 +955,43 @@ pub fn add(list []int) {
 			"main.v":        strings.NewReplacer("list :=", "mut list :=", "add(list)", "add(mut list)").Replace(src),
 			"tools/tools.v": strings.Replace(c.texts["tools/tools.v"], "add(list", "add(mut list", 1),
 		})
+	}
+}
+
+// TestFill gives the options of a call that are missing.
+func TestFill(t *testing.T) {
+	const project = `
+-- main.v --
+@[params]
+struct Look {
+	thin bool
+	size int
+}
+
+fn draw(look Look) {}
+
+fn main() {
+	size := 2
+	draw(thin: true)
+}
+`
+	c := start(t, project, nil)
+	c.open("main.v")
+	for _, only := range [][]string{nil, {"refactor"}, {"refactor.rewrite"}, {"quickfix"}} {
+		p := c.at("main.v", "tr|ue")
+		p["range"] = lsp.Range{Start: p["position"].(lsp.Position), End: p["position"].(lsp.Position)}
+		delete(p, "position")
+		var list []lsp.CodeAction
+		c.call("textDocument/codeAction", with(p, "context", map[string]any{"only": only, "triggerKind": 2}), &list)
+		if len(only) > 0 && only[0] == "quickfix" {
+			c.equal("of another kind", len(list), 0)
+			continue
+		}
+		if len(list) != 1 {
+			t.Fatalf("got %v", list)
+		}
+		c.equal("title and kind", list[0].Title+", "+list[0].Kind, "Fill Look, refactor.rewrite")
+		c.equal("edit", c.after(list[0].Edit), map[string]string{"main.v": strings.Replace(c.texts["main.v"], "thin: true", "thin: true, size: size", 1)})
 	}
 }
 

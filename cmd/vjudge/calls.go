@@ -422,12 +422,13 @@ var (
 )
 
 // sameType compares types, whatever the names of the modules and those of the parameters
-// of a function type. Where V has a type parameter or does not know, a constant as the size of
-// an array, or in the methods of lists a pointer to anything, there may be what it stands for.
+// of a function type. V writes chan mut T as chan &T. Where V has a type parameter or does not
+// know, a constant as the size of an array, or in the methods of lists a pointer to anything,
+// there may be what it stands for.
 func sameType(have, want string, lists bool) bool {
 	plain := func(s string) string {
 		s = nothing.ReplaceAllString(qualifier.ReplaceAllString(s, ""), "$1")
-		s = strings.NewReplacer("fn (", "fn(", "byteptr", "&u8", "charptr", "&char", "...void", "...").Replace(s)
+		s = strings.NewReplacer("fn (", "fn(", "byteptr", "&u8", "charptr", "&char", "...void", "...", "chan mut ", "chan &").Replace(s)
 		for range 2 { // each one ends where the next one begins
 			s = namedOnes.ReplaceAllString(s, "$1 $2")
 		}

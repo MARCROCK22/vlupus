@@ -17,7 +17,7 @@ func Prepare(s *cache.Snapshot, path string, f func(*Item)) {
 	if v == nil {
 		return
 	}
-	in, m := v.in, maker{v.in.World, v.in.Pkg}
+	in, m := v.in, &maker{v.in.World, v.in.Pkg}
 	fill := func(sh *shelf, keep func(*sema.Object) bool) {
 		for i, o := range sh.objs {
 			if keep == nil || keep(o) {

@@ -36,6 +36,17 @@ func (u *Unit) Sees(w *World, pkg *Package, t Type, o *Object) bool {
 	return d == nil || pkg.SameModule(d.Pkg)
 }
 
+// Sets reports whether the code of a file can give o, a member of the struct t, in a literal. V does
+// not take there the private fields that it lets read through an alias, nor those of the structs
+// of C that builtin declares.
+func (u *Unit) Sets(w *World, pkg *Package, t Type, o *Object) bool {
+	if o.Kind == FieldObj && !o.Pub && o.Pkg != nil && !pkg.SameModule(o.Pkg) &&
+		(o.Owner == nil || o.Owner.Kind == StructObj && (o.Owner.Lang == "" || o.Pkg == w.Builtin)) {
+		return false
+	}
+	return u.Sees(w, pkg, t, o)
+}
+
 // Core returns the type that t is made of: Foo for &Foo, ?Foo, []Foo and map[string]Foo.
 func Core(t Type) Type {
 	for range 20 {
@@ -403,10 +414,11 @@ func (w *World) VariantsOf(pkg *Package, sum *Object) []*Object {
 func (w *World) Variants(o *Object) []Type { return w.info(o).variants }
 
 // MembersOf lists the fields and methods written in the declaration of an
-// interface, or the values in that of an enum.
+// interface, the values in that of an enum, or the variants in that of a sum type
+// which gives them names.
 func (w *World) MembersOf(o *Object) []*Object {
 	in := w.info(o)
-	return append(append([]*Object(nil), in.methods...), in.fields...)
+	return slices.Concat(in.methods, in.fields, in.names)
 }
 
 // Twins returns the other declarations of what o declares: those that files or

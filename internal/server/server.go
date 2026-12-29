@@ -36,6 +36,7 @@ type Options struct {
 	VRoot          string `json:"vroot"`          // where V is installed, found by itself when empty
 	InlayHints     bool   `json:"inlayHints"`     // show the types of variables
 	SemanticTokens *bool  `json:"semanticTokens"` // color names by meaning, on by default
+	Placeholders   bool   `json:"placeholders"`   // complete calls with a place for each argument
 }
 
 // Server is one session.
@@ -327,7 +328,7 @@ func (s *Server) initialize(p *lsp.InitializeParams) any {
 		},
 	}
 	if p.Capabilities.TextDocument.CodeAction.CodeActionLiteralSupport != nil {
-		caps["codeActionProvider"] = m{"codeActionKinds": []string{quickFix, organizeImports}}
+		caps["codeActionProvider"] = m{"codeActionKinds": []string{quickFix, rewrite, organizeImports}}
 	}
 	if s.opts.SemanticTokens == nil || *s.opts.SemanticTokens {
 		caps["semanticTokensProvider"] = m{
@@ -662,7 +663,7 @@ func (s *Server) diagnoseOnce() {
 		s.wg.Go(func() {
 			defer s.work(-1)
 			s.guard("preparing completions", func() {
-				ide.Prepare(snap, open[0].Path, func(it *ide.Item) { piecesOf(it) })
+				ide.Prepare(snap, open[0].Path, func(it *ide.Item) { piecesOf(it, s.opts.Placeholders) })
 				for _, dir := range roots {
 					snap.Modules(dir)
 				}

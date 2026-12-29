@@ -962,7 +962,7 @@ func (t *typesOf) sameWords(text string, modules ...string) string {
 		text = regexp.MustCompile(`(^|\.\.\.|[^\w.])`+regexp.QuoteMeta(m)+`\.`).ReplaceAllString(text, "$1")
 	}
 	text = strings.NewReplacer("!void", "!", "?void", "?", "...void", "...", "&?&", "&?",
-		" int_literal", " int", " float_literal", " f64").Replace(text)
+		" int_literal", " int", " float_literal", " f64", "chan mut ", "chan &").Replace(text)
 	text = sharedParam.ReplaceAllString(text, "shared $1 ")
 	text = voidChan.ReplaceAllString(text, "chan")
 	text = oldPointer.ReplaceAllStringFunc(text, func(s string) string {

@@ -134,12 +134,19 @@ func TestFlags(t *testing.T) {
 	if u := linux.Usual(); u.Defined("trace") != project.Yes || u.Defined("other") != project.No || u.Defined("gcboehm_opt") != project.Yes {
 		t.Error("usually there are only the flags that are given and those of the collector")
 	}
+	if u := (project.Target{Define: "vgc"}).Usual(); u.Defined("vgc") != project.Yes || u.Defined("gcboehm") != project.No {
+		t.Error("there is only one collector")
+	}
 }
 
 func TestSourcesOfTheCollector(t *testing.T) {
 	names := []string{"a_d_gcboehm.c.v", "a_d_gcboehm_opt.v", "b_notd_gcboehm.c.v", "b_notd_gcboehm_opt.v"}
 	if got := project.Host().Sources(names); !slices.Equal(got, names[:2]) && !slices.Equal(got, []string{names[1], names[0]}) {
 		t.Errorf("V builds %q", got)
+	}
+	names = append(names, "a_d_vgc.c.v")
+	if got := (project.Target{Define: "vgc"}).Sources(names); !slices.Equal(got, names[2:]) {
+		t.Errorf("with the other collector, V builds %q", got)
 	}
 }
 

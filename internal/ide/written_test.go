@@ -127,3 +127,41 @@ func TestWrittenCalls(t *testing.T) {
 		}
 	}
 }
+
+// TestWrittenValues writes values of the types that TestWrittenTypes looks at.
+func TestWrittenValues(t *testing.T) {
+	const head = typeBranches + "struct Pair[T] {\n\tbox Box[T]\n\tall []Box[T]\n}\n\nfn may[T]() ?Box[T] {\n\treturn none\n}\n\n"
+	for _, branch := range []string{"$if T is Shape {\n\t\t%\n\t}", "$if T is int {\n\t\t%\n\t}", "$match T {\n\t\tShape {\n\t\t\t%\n\t\t}\n\t\t$else {}\n\t}"} {
+		before, after, _ := strings.Cut(head+"fn f[T](val T) T {\n\t"+branch+"\n\treturn val\n}\n", "%")
+		for _, c := range []struct{ code, label, want string }{
+			{"_ := Pair[T]{¦}", "box", "_ := Pair[T]{box: Box[T]{$1}$0}"},
+			{"mut b := put(val, 1); b = ¦", "Box[T]{}", "mut b := put(val, 1); b = Box[T]{$1}$0"},
+			{"mut v := val; v = ¦", "T{}", "mut v := val; v = T{$1}$0"},
+			{"_ := may[T]() ¦", "or { Box[T]{} }", "_ := may[T]() or { ${1:Box[T]{\\}} }$0"},
+			{"_ := may[T]().¦", "or!", "_ := may[T]() or { ${1:Box[T]{\\}} }$0"},
+			{"val.¦", "return!", "return val"},
+		} {
+			if got := taken(t, "-- main.v --\n"+before+c.code+after, c.label); got != before+c.want+after {
+				t.Errorf("%s, in %s\nis %s\nwant %s", c.code, branch, strings.TrimSuffix(strings.TrimPrefix(got, before), after), c.want)
+			}
+		}
+		for code, want := range map[string]string{
+			"_ := Pair[T]{¦}":                        "_ := Pair[T]{ box: Box[T]{}, all: [] }",
+			"box := put(val, 1); _ := Pair[T]{¦}":    "box := put(val, 1); _ := Pair[T]{ box: box, all: [] }",
+			"box := put(1, 1); _ := Pair[string]{¦}": "box := put(1, 1); _ := Pair[string]{ box: Box[string]{}, all: [] }",
+		} {
+			start, rest, _ := strings.Cut(code, "¦")
+			path := filepath.Join(vtest.Write(t, "-- main.v --\n"+before+start+rest+after), "main.v")
+			at := int32(len(before + start))
+			a, got := ide.Fill(cache.New(vtest.Config()), path, syntax.Span{P: at, E: at}), ""
+			if a != nil {
+				for _, text := range edited(a.Edits) {
+					got = strings.TrimSuffix(strings.TrimPrefix(text, before), after)
+				}
+			}
+			if got != want {
+				t.Errorf("filling %s, in %s\nis %s\nwant %s", code, branch, got, want)
+			}
+		}
+	}
+}

@@ -355,6 +355,14 @@ type surroundings struct {
 	deferred bool
 }
 
+// surroundingsOf returns those of what path leads to.
+func surroundingsOf(path []syntax.Node) (in surroundings) {
+	for _, n := range path {
+		in = in.within(n)
+	}
+	return in
+}
+
 // exprAt returns the expression that takes up span, the call if there are several. A
 // span that starts at -1 only has an end.
 func (v *view) exprAt(span syntax.Span) (syntax.Expr, surroundings) {
@@ -1615,7 +1623,7 @@ func (x *fixer) required() {
 			given[sema.Plain(f.Name.Name)] = true
 		}
 	}
-	items, ok := x.fields(x.in.TypeOf(lit), given, 0)
+	items, ok := x.fields(x.typeOf(lit), given, 0)
 	if !ok || len(items) == 0 {
 		return
 	}
@@ -1624,24 +1632,7 @@ func (x *fixer) required() {
 	if n := len(items); n > 1 {
 		title = "Give the " + strconv.Itoa(n) + " required fields"
 	}
-	open := int(lit.LBrace) + 1
-	end := lit.End() - 1
-	last := src[strings.LastIndexByte(src[:end], '\n')+1 : end]
-	var e Edit
-	switch {
-	case len(lit.Fields) == 0 && strings.TrimSpace(src[open:end]) == "":
-		if len(items) <= 3 {
-			e = replace(open, end, " "+strings.Join(items, ", ")+" ")
-			break
-		}
-		start := strings.LastIndexByte(src[:lit.Pos()], '\n') + 1
-		margin := src[start : start+len(src[start:])-len(strings.TrimLeft(src[start:], " \t"))]
-		e = replace(open, end, "\n"+margin+"\t"+strings.Join(items, "\n"+margin+"\t")+"\n"+margin)
-	case len(lit.Fields) > 0 && strings.TrimSpace(last) != "":
-		e = insert(lit.Fields[len(lit.Fields)-1].End(), ", "+strings.Join(items, ", "))
-	default:
-		e = x.within(lit, items, ", ")
-	}
+	e := entries(src, int(lit.LBrace)+1, lit.End()-1, lit.Fields, items)
 	x.offer(title, true, strict, changes{x.file.Path: {e}})
 }
 

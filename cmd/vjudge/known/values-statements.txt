@@ -1,0 +1,2 @@
+^V refuses return: elsewhere: .*: enum value `…` already exists\tvlib/v/tests/enums/enum_with_comptime_fn_calls_test\.v:	the function gives the values of an enum, and V wants each of them once
+^V refuses or: missing return at end of function `…`\tvlib/v/tests/options/or_expr_with_nested_match_expr_test\.v:	it goes in place of a block that returns, and nothing comes after it

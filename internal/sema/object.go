@@ -78,6 +78,28 @@ func (o *Object) Spelled() string {
 	return o.Name
 }
 
+// Shared reports whether o is a variable, a parameter or a field that can be read only in a lock.
+func (o *Object) Shared() bool {
+	switch n := o.Node.(type) {
+	case *syntax.Binding:
+		return n.Kind == syntax.KwShared
+	case *syntax.Param:
+		return n.Kind == syntax.KwShared
+	case *syntax.Field:
+		return isShared(n.Type)
+	case *syntax.GlobalSpec:
+		return isShared(n.Type)
+	}
+	return false
+}
+
+// Refers reports whether the variable o stands for something of others, as a `mut` parameter does.
+func (o *Object) Refers() bool { return o.ref || o.Mut && (o.Kind == ParamObj || o.captured) }
+
+// Rebinds reports whether o is the variable of a loop that changes what a reference holds. What
+// is assigned to one of some types is another reference.
+func (o *Object) Rebinds() bool { return o.inner }
+
 // Replaces reports whether the package of o has other declarations of the same thing, of
 // which this one counts.
 func (o *Object) Replaces() bool { return o.twin }

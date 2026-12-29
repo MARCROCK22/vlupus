@@ -150,6 +150,17 @@ func (s *Scope) Visible(off int, f func(*Object, Type) bool) {
 	}
 }
 
+// Narrowed reports whether the code at off knows more of what is written as path, such as a.b, than
+// what its declaration says.
+func (s *Scope) Narrowed(path string, off int) bool {
+	for ; s != nil; s = s.Parent {
+		if slices.ContainsFunc(s.casts, func(k cast) bool { return k.path == path && int(k.from) <= off }) {
+			return true
+		}
+	}
+	return false
+}
+
 type fnInfo struct {
 	name string
 	ret  Type
@@ -764,7 +775,7 @@ func (c *checker) open(n syntax.Node) *Scope {
 	s := &Scope{Parent: c.scope, Span: syntax.Span{P: int32(n.Pos()), E: int32(n.End())}}
 	c.scope = s
 	if c.info != nil {
-		c.info.scopes = append(c.info.scopes, s)
+		c.info.scopes = append(c.info.scopes, region{s.Span, s})
 	}
 	return s
 }
@@ -1113,7 +1124,7 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 			}
 		}
 		if d.Receiver != nil {
-			var t Type = &Chan{nil}
+			var t Type = &Chan{}
 			if x, ok := d.Receiver.Type.(*syntax.ChanType); !ok || x.Elem != nil || x.Thread { // not `ch chan`, for all of them
 				t = c.typ(d.Receiver.Type)
 			}
@@ -1230,7 +1241,7 @@ func (c *checker) returnsLater(b *syntax.Block, ret Type) bool {
 	case *TypeParam:
 		return true
 	case *Named:
-		if !allKnown(t.Args) {
+		if !allKnown(t.Args, nil) {
 			return true
 		}
 	}

@@ -65,8 +65,8 @@ func plainCollect(typed string, sources []source, looses []loose) (out []Choice,
 			add(Choice{it, s.edits}, s.rank)
 		}
 	}
-	for _, l := range looses {
-		add(l.Choice, l.rank)
+	for _, l := range looses { // that of a.name may be the one of its name alone
+		all = append(all, entry{l.Choice, l.rank, l.score})
 	}
 	slices.SortStableFunc(all, func(a, b entry) int {
 		if a.score != b.score {
@@ -161,7 +161,11 @@ func TestCollect(t *testing.T) {
 			c.query = newQuery("")
 		}
 		for range r.IntN(20) {
-			c.add(&Item{Label: word(6), Detail: "xyz"[r.IntN(3):][:1]}, r.IntN(4))
+			it, have := &Item{Label: word(6), Detail: "xyz"[r.IntN(3):][:1]}, len(c.loose)
+			c.add(it, r.IntN(4))
+			if score, ok := plainMatch(c.prefix, it.Label); ok != (len(c.loose) > have) || ok && c.loose[have].score != score {
+				t.Errorf("round %d: %q for %q is not %d, %v", round, it.Label, c.prefix, score, ok)
+			}
 		}
 		want, partial := plainCollect(c.prefix, slices.Clone(c.sources), slices.Clone(c.loose))
 		sameChoices(t, fmt.Sprintf("round %d, %q", round, c.prefix), collect(&c.query, c.sources, c.loose), want, partial)

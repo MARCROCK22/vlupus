@@ -892,6 +892,34 @@ fn main() {
 	verify(t, cache.New(vtest.Config()), filepath.Join(dir, "main.v"))
 }
 
+// TestNoIndex checks an index that is still to be written.
+func TestNoIndex(t *testing.T) {
+	dir := vtest.Write(t, `
+-- main.v --
+struct Number {
+	list []int
+}
+
+struct List {
+	list []int
+}
+
+type Any = List | Number
+
+fn f(any Any, all []List) {
+	match any {
+		Number, List {
+			x := any[]
+			println(x)
+		}
+	}
+	mut y := all[].list
+	y << 1
+}
+`)
+	cache.New(vtest.Config()).Check(filepath.Join(dir, "main.v")).Diags() // does not panic
+}
+
 // TestNeighbours has the files of several modules in a folder, which V builds together.
 func TestNeighbours(t *testing.T) {
 	dir := vtest.Write(t, `
@@ -1192,6 +1220,7 @@ fn f(c bool, a32 i32, a64 i64, n int, f f32, d f64, b u8, r rune, num Num, big B
 		"struct C.stat {\n\tst_size int\n}\n\nfn C.stat(path &char, st &C.stat) int\n\nfn f(s &C.stat) {\n\tx := C.stat(c'a', s)\n\tprintln(x)\n}\n":                                                 "int",
 		"fn f(ch chan int) {\n\tx := select {\n\t\t_ := <-ch { true }\n\t}\n\tprintln(x)\n}\n":                                                                                                       "bool",
 		"struct Box[T] {\n\titem T\n}\n\nfn (b Box[T]) at(i int) T {\n\treturn b.item\n}\n\nfn f(b Box[string]) {\n\tx := b.at[string](0)\n\tprintln(x)\n}\n":                                        "string",
+		"struct Box[T] {}\n\nfn (b Box[T]) same[S](v S) S {\n\treturn v\n}\n\nfn f(b Box[int]) {\n\tx := b.same[int, string]('')\n\tprintln(x)\n}\n":                                                 "string",
 		"type Make[T] = fn (s string) T\n\nfn f[T](make Make[T]) {\n\tx := make[T]('')\n\tprintln(x)\n}\n":                                                                                           "T",
 		"struct Box[T] {}\n\nfn (b Box[T]) size() int {\n\treturn 1\n}\n\nfn (b Box[T]) f() {\n\tx := size()\n\tprintln(x)\n}\n":                                                                     "int",
 		"interface Has[T] {\n\tget() T\n}\n\nstruct One {}\n\nfn (o One) get() int {\n\treturn 1\n}\n\nfn of[T](h Has[T]) T {\n\treturn h.get()\n}\n\nfn f() {\n\tx := of(One{})\n\tprintln(x)\n}\n": "int",
@@ -1207,6 +1236,10 @@ fn f(c bool, a32 i32, a64 i64, n int, f f32, d f64, b u8, r rune, num Num, big B
 		"struct Node {\n\tup ?&Node\n}\n\nfn f(n Node) {\n\tif n.up == nil {\n\t} else {\n\t\tx := n.up\n\t\tprintln(x)\n\t}\n}\n":                                                                   "&Node",
 		"struct A {}\n\nfn f() {\n\tmut x := ?A(none)\n\tif x == none {\n\t\tx = A{}\n\t\tprintln(x)\n\t}\n}\n":                                                                                      "A",
 		"struct A {}\n\nfn f() {\n\tmut x := ?A(none)\n\tx = A{}\n\tprintln(x)\n}\n":                                                                                                                 "?A",
+		"enum Kind {\n\ta\n}\n\nfn f(k Kind) {\n\tx := k >>> 1\n\tprintln(x)\n}\n":                                                                                                                   "Kind",
+		"@[translated]\nmodule main\n\nenum Kind {\n\ta\n}\n\nfn f(k Kind) {\n\tx := k >>> 1\n\tprintln(x)\n}\n":                                                                                     "u32",
+		"@[translated]\nmodule main\n\nfn f(k i8) {\n\tx := k >>> 1\n\tprintln(x)\n}\n":                                                                                                              "u32",
+		"@[translated]\nmodule main\n\nfn f(k i64) {\n\tx := k >>> 1\n\tprintln(x)\n}\n":                                                                                                             "u64",
 		"struct A {}\n\nfn f() {\n\tx := $new(A)\n\tprintln(x)\n}\n":                                                                                                                                 "&A",
 	} {
 		if got := typeOfX(t, program); got != want {

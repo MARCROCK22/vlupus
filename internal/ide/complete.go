@@ -27,6 +27,7 @@ const (
 	KindModule     ItemKind = 9
 	KindEnum       ItemKind = 13
 	KindKeyword    ItemKind = 14
+	KindSnippet    ItemKind = 15
 	KindEnumMember ItemKind = 20
 	KindConstant   ItemKind = 21
 	KindStruct     ItemKind = 22
@@ -44,6 +45,34 @@ type Item struct {
 	// Encoded is where who sends the item can keep the form in which it is sent.
 	Encoded atomic.Value
 	obj     *sema.Object
+	call    *sema.Fn // what the snippet calls, if it takes something
+	by      *maker
+}
+
+// Call returns the snippet of a call with a place for each argument, which tells its name and
+// its type. It is the usual one for what is no call, or takes nothing.
+func (it *Item) Call() string {
+	before, ok := strings.CutSuffix(it.Snippet, "($1)$0")
+	if it.call == nil || !ok {
+		return it.Snippet
+	}
+	f, d := it.call.Shown(), &draft{}
+	d.snippet.WriteString(before)
+	d.snippet.WriteString("(")
+	n := len(f.Params)
+	if o := it.by.world.DeclOf(it.by.from, f.Params[n-1].Type); o != nil && o.HasAttr("params") { // it can be left out
+		n--
+	}
+	for i := range n {
+		if i > 0 {
+			d.add(", ")
+		}
+		change := f.Params[i].Prefix()
+		d.add(change)
+		d.stop(strings.TrimPrefix(f.ParamString(i, it.by.from), change))
+	}
+	d.add(")")
+	return d.snippet.String() + "$0"
 }
 
 // Doc returns the documentation of what the item stands for.
@@ -64,14 +93,18 @@ type Completion struct {
 	Replace syntax.Span // what is typed already
 	Partial bool        // there are more items than these
 	Bare    bool        // calls are only names here: their parentheses are written, or there is no call
+	fit     [2]uint64   // a bit for each item that gives what is expected at the place
 }
+
+// Fits reports whether an item gives what is expected at the place.
+func (c *Completion) Fits(i int) bool { return c.fit[i/64]>>(i%64)&1 != 0 }
 
 // maxItems limits an answer: nobody reads further, and typing asks again.
 const maxItems = 120
 
 type completer struct {
 	*view
-	maker
+	*maker
 	query
 	src        string
 	start, off int // of what is typed
@@ -79,7 +112,14 @@ type completer struct {
 	sources    []source
 	loose      []loose
 	bare       bool
-	quoted     bool // after an @
+	owner      syntax.Expr // the value whose members are offered
+	owns       sema.Type   // its type
+	hope       hope
+	late       []syntax.Span // where the variables are that get their value from the place
+	infers     bool          // V finds out types from the options that are being written
+	begins     bool          // a statement begins with what is typed
+	matches    int           // how many more variables a match can be offered for
+	quoted     bool          // after an @
 	// written has the members with the types to show, if they are others than those that are known.
 	written []sema.Member
 	// dormant returns, for code of another platform or flag than the ones here, the declaration
@@ -113,11 +153,7 @@ func Complete(s *cache.Snapshot, path string, off int) *Completion {
 	if v == nil {
 		return nil
 	}
-	at := off
-	if src := v.in.Unit.File.Src; 0 < at && at <= len(src) && src[at-1] == '@' { // what is before ends there
-		at--
-	}
-	v.in = v.in.Near(at)
+	v.in = v.in.Near(told(v.in.Unit.File.Src, off))
 	c := gather(v, off)
 	if c == nil {
 		return nil
@@ -127,17 +163,46 @@ func Complete(s *cache.Snapshot, path string, off int) *Completion {
 	return out
 }
 
+// told returns where the code is that says what the name at off can be: before it, if it is an @
+// or a word of the language after a dot, which begin something else.
+func told(src string, off int) int {
+	if off == 0 || off > len(src) {
+		return off
+	}
+	if src[off-1] == '@' {
+		return off - 1
+	}
+	end := off
+	if src[end-1] == '!' {
+		end--
+	}
+	start := end
+	for start > 0 && isWord(src[start-1]) {
+		start--
+	}
+	if start > 0 && src[start-1] == '.' && syntax.Reserved(src[start:end]) {
+		return start
+	}
+	return off
+}
+
 // gather finds out what kind of name is being written at off, and where to take it from.
 func gather(v *view, off int) *completer {
 	src := v.in.Unit.File.Src
 	off = min(off, len(src))
 	start := off
+	if off > 0 && src[off-1] == '!' { // items.for!
+		start--
+	}
 	for start > 0 && isWord(src[start-1]) {
 		start--
 	}
+	if start < off && src[off-1] == '!' && (start == off-1 || start == 0 || src[start-1] != '.') {
+		start = off
+	}
 	c := &completer{
-		view: v, maker: maker{v.in.World, v.in.Pkg}, query: newQuery(src[start:off]), src: src, start: start, off: off,
-		bare: off < len(src) && src[off] == '(',
+		view: v, maker: &maker{v.in.World, v.in.Pkg}, query: newQuery(src[start:off]), src: src, start: start, off: off,
+		bare: off < len(src) && src[off] == '(', sources: make([]source, 0, 8), loose: make([]loose, 0, 8), // enough for most
 	}
 	if c.prefix != "" && c.prefix[0] >= '0' && c.prefix[0] <= '9' || c.inComment() {
 		return nil
@@ -193,7 +258,15 @@ func gather(v *view, off int) *completer {
 			c.inSQL(s, from-1)
 			break
 		}
-		c.member(from)
+		var path []syntax.Node // to the dot
+		if s := c.selected(); s != nil && s.Sel.Pos() == from {
+			path = c.path[:len(c.path)-1]
+		} else {
+			path = c.in.Unit.File.PathTo(from - 1)
+		}
+		c.member(from, path)
+		c.memberFits()
+		c.postfix(from, path)
 		if len(c.path) > 1 && c.inAttribute(from) {
 			c.restrict(func(o *sema.Object) bool { return o != nil && o.HasAttr("attribute") })
 		}
@@ -210,11 +283,9 @@ func gather(v *view, off int) *completer {
 	case before == '#':
 		return nil
 	default:
-		if n := len(c.path); n > 1 {
-			if s, ok := c.path[n-2].(*syntax.Selector); ok && c.path[n-1] == syntax.Node(s.Sel) { // the dot is in another line
-				c.membersOf(s.X)
-				break
-			}
+		if s := c.selected(); s != nil { // the dot is in another line
+			c.membersOf(s.X)
+			break
 		}
 		if !c.attribute(from) && !c.naming(from) && !c.offsetField(from) && !c.literalField(from) {
 			c.general()
@@ -446,7 +517,7 @@ func escaped(o *sema.Object) bool { return syntax.Reserved(o.Name) || o.Spelled(
 func (c *completer) unescape() {
 	var out []loose
 	take := func(it *Item, rank int, edits []Edit) {
-		x := &Item{Label: it.Label, Kind: it.Kind, Detail: it.Detail, obj: it.obj}
+		x := &Item{Label: it.Label, Kind: it.Kind, Detail: it.Detail, obj: it.obj, call: it.call, by: it.by}
 		x.Insert, x.Snippet = strings.TrimPrefix(it.Insert, "@"), strings.TrimPrefix(it.Snippet, "@")
 		if score, ok := c.fits(x.Label, x.Label); ok {
 			out = append(out, loose{Choice{x, edits}, rank, score})
@@ -481,7 +552,7 @@ func (c *completer) restrict(keep func(*sema.Object) bool) {
 }
 
 // object makes the item of o, which has type t.
-func (m maker) object(o *sema.Object, t sema.Type) *Item {
+func (m *maker) object(o *sema.Object, t sema.Type) *Item {
 	it := &Item{Label: o.Name, obj: o}
 	if name := o.Spelled(); name != o.Name {
 		it.Insert = name
@@ -531,7 +602,7 @@ func (m maker) object(o *sema.Object, t sema.Type) *Item {
 }
 
 // member makes the item of a field or method.
-func (m maker) member(x *sema.Member) *Item {
+func (m *maker) member(x *sema.Member) *Item {
 	if x.Obj != nil && x.Obj.Name == x.Name && !x.Obj.Kind.IsType() {
 		it := m.object(x.Obj, x.Type)
 		if x.Quoted {
@@ -548,7 +619,7 @@ func (m maker) member(x *sema.Member) *Item {
 }
 
 // typed fills in the type of an item, and the parentheses of a call.
-func (m maker) typed(it *Item, t sema.Type) {
+func (m *maker) typed(it *Item, t sema.Type) {
 	if t == nil {
 		return
 	}
@@ -561,6 +632,7 @@ func (m maker) typed(it *Item, t sema.Type) {
 	it.Insert, it.Snippet = name+"()", name+"()"
 	if len(f.Params) > 0 {
 		it.Insert, it.Snippet = name, name+"($1)$0"
+		it.call, it.by = f, m
 	}
 }
 
@@ -593,9 +665,18 @@ func (c *completer) uncalled(s *shelf, rank int, keep func(*sema.Object) bool) {
 	}
 }
 
-// member completes what follows a dot at start-1.
-func (c *completer) member(start int) {
-	path := c.in.Unit.File.PathTo(start - 1)
+// selected returns the selector whose name is at the place, nil if there is none.
+func (c *completer) selected() *syntax.Selector {
+	if n := len(c.path); n > 1 {
+		if s, ok := c.path[n-2].(*syntax.Selector); ok && c.path[n-1] == syntax.Node(s.Sel) {
+			return s
+		}
+	}
+	return nil
+}
+
+// member completes what follows a dot at start-1, to which path leads.
+func (c *completer) member(start int, path []syntax.Node) {
 	for i, n := range slices.Backward(path) {
 		switch n := n.(type) {
 		case *syntax.Selector:
@@ -694,7 +775,9 @@ func (c *completer) membersOf(x syntax.Expr) {
 		return
 	}
 	t := c.in.TypeOf(x)
+	c.owner, c.owns = x, t
 	if w := c.in.WrittenType(x); w != nil {
+		c.owns = said(w, t)
 		c.written = c.in.World.Members(c.in.Pkg, c.in.Unit, w)
 	}
 	if list, ok := x.(*syntax.ArrayLit); ok { // no other array has it
@@ -946,7 +1029,11 @@ func (c *completer) there(it *Item) *Item {
 func (c *completer) asWritten(it *Item) *Item {
 	for _, m := range c.written {
 		if m.Name == it.Label && m.Method == (it.Kind == KindMethod) && m.Type != nil {
-			return &Item{Label: it.Label, Kind: it.Kind, Detail: sema.Format(m.Type, c.in.Pkg), Insert: it.Insert, Snippet: it.Snippet, obj: it.obj}
+			x := &Item{Label: it.Label, Kind: it.Kind, Detail: sema.Format(m.Type, c.in.Pkg), Insert: it.Insert, Snippet: it.Snippet, obj: it.obj}
+			if f, ok := m.Type.(*sema.Fn); ok && it.call != nil {
+				x.call, x.by = f, it.by
+			}
+			return x
 		}
 	}
 	return it
@@ -1005,18 +1092,6 @@ func (c *completer) moduleNamed(name string) {
 			c.module(m.Dir, importEdit(c.in.Unit.Whole().File, m.Path))
 		}
 	}
-}
-
-// own reports whether the file is part of m. A program or a test next to it may not be.
-func (c *completer) own(m project.Module) bool {
-	p := c.in.Pkg
-	return m.Dir == p.Dir && (p.Key == p.Dir || p.Base != nil)
-}
-
-// out reports whether the file cannot import m.
-func (c *completer) out(m project.Module) bool {
-	r := &project.Resolver{Config: c.s.Config, FS: c.s}
-	return c.own(m) || r.Hidden(filepath.Dir(c.file.Path), m)
 }
 
 // imports completes the path of an import.
@@ -1220,30 +1295,27 @@ func (c *completer) literalField(start int) bool {
 			if open, end := c.src[n.LBrace], c.src[n.End()-1]; open != '{' && open != '(' || (end == '}' || end == ')') && c.off >= n.End() {
 				return false
 			}
-			t := c.in.TypeOf(n)
-			if n.Type != nil { // the literal of Shape(Circle{}) has the type of Shape
-				if own, ok := sema.AsType(c.in.TypeOf(n.Type)); ok && c.in.World.DeclOf(c.in.Pkg, own) != c.in.World.DeclOf(c.in.Pkg, t) {
-					t = own
-				}
-			}
+			t := c.typeOf(n)
 			fields := c.in.World.Fields(c.in.Pkg, t)
 			// The values can also come without names, in the order of the fields. Those of an
 			// attribute are literals.
 			isAttr := slices.ContainsFunc(c.path, func(n syntax.Node) bool { _, ok := n.(*syntax.Attr); return ok })
-			named := c.fieldNames(t, fields, n.Fields, start, isAttr)
+			named := c.fieldNames(t, fields, n.Fields, start, false, isAttr)
 			return len(fields) > 0 && (named || fields[0].Obj == nil || isAttr)
 		case *syntax.Call:
 			if !c.atEntry(start) {
 				return false
 			}
-			ci := c.in.CallAt(c.off)
+			ci := c.in.WrittenCall(c.off)
 			if ci == nil || ci.Call != n {
 				return false
 			}
-			t := c.in.World.OptionsOf(c.in.Pkg, ci.Fn, c.before(n.Args, start))
+			c.infers = generic(c.in.World, ci.Obj)
+			pos := c.before(n.Args, start)
+			t := c.in.World.OptionsOf(c.in.Pkg, ci.Fn, pos)
 			o := c.in.World.DeclOf(c.in.Pkg, t)
-			c.fieldNames(t, c.in.World.Fields(c.in.Pkg, t), n.Args, start, o != nil && o.Name == "struct")
-			return false
+			named := c.fieldNames(t, c.in.World.Fields(c.in.Pkg, t), n.Args, start, true, o != nil && o.Name == "struct")
+			return named && t != nil && !ci.Fn.Variadic && pos == len(ci.Fn.Params)-1 // there is no other argument
 		default:
 			return false
 		}
@@ -1294,9 +1366,18 @@ func (c *completer) atEntry(start int) bool {
 	return nl || i > 0 && (c.src[i-1] == '{' || c.src[i-1] == ',' || c.src[i-1] == '(')
 }
 
+// colon reports whether the name at the place has a colon after it already.
+func (c *completer) colon() bool {
+	i := c.off
+	for i < len(c.src) && isWord(c.src[i]) {
+		i++
+	}
+	return i < len(c.src) && c.src[i] == ':'
+}
+
 // fieldNames offers the fields of t that are not given yet, and also the private ones where
 // V does not mind: if all is true, or in an unsafe block. It reports whether some are given.
-func (c *completer) fieldNames(t sema.Type, fields []sema.Member, given []*syntax.Arg, start int, all bool) (named bool) {
+func (c *completer) fieldNames(t sema.Type, fields []sema.Member, given []*syntax.Arg, start int, call, all bool) (named bool) {
 	have := map[string]bool{}
 	for _, a := range given {
 		if a.Name != nil && a.Name.Pos() != start {
@@ -1306,14 +1387,18 @@ func (c *completer) fieldNames(t sema.Type, fields []sema.Member, given []*synta
 	}
 	named = named || len(have) > 0
 	all = all || slices.ContainsFunc(c.path, func(n syntax.Node) bool { _, ok := n.(*syntax.Unsafe); return ok })
-	c.settable(t, fields, have, all, 0)
+	rank := toSet
+	if o := c.in.World.DeclOf(c.in.Pkg, t); call && !named && o != nil && !o.HasAttr("params") { // it may come as a value too
+		rank = 0
+	}
+	c.settable(t, fields, have, all, rank, 0)
 	if c.quoted {
 		for _, m := range c.in.World.Quoted(c.in.Pkg, c.in.Unit, t) {
 			for i, l := range c.loose {
 				if !m.Method && l.Kind == KindField && l.Label == m.Name && l.obj != m.Obj {
-					it := &Item{Label: l.Label, Kind: l.Kind, Insert: l.Insert, obj: m.Obj}
+					it := &Item{Label: l.Label, Kind: l.Kind, obj: m.Obj}
 					c.typed(it, m.Type)
-					c.loose[i].Item = it
+					c.loose[i].Choice = Choice{it, c.give(it, spelled(m), m.Type, c.colon())}
 				}
 			}
 		}
@@ -1323,27 +1408,43 @@ func (c *completer) fieldNames(t sema.Type, fields []sema.Member, given []*synta
 
 // settable offers the fields of t that a literal can set, but for those in have. Those of an
 // embedded struct are among them.
-func (c *completer) settable(t sema.Type, fields []sema.Member, have map[string]bool, all bool, depth int) {
+func (c *completer) settable(t sema.Type, fields []sema.Member, have map[string]bool, all bool, rank, depth int) {
+	colon := c.colon()
 	for _, m := range fields {
 		if have[m.Name] {
 			continue
 		}
-		if m.Obj == nil || all || c.in.Unit.Sees(c.in.World, c.in.Pkg, t, m.Obj) {
+		if m.Obj == nil || all || c.in.Unit.Sets(c.in.World, c.in.Pkg, t, m.Obj) {
 			have[m.Name] = true
-			it := &Item{Label: m.Name, Kind: KindField, obj: m.Obj}
-			c.typed(it, m.Type)
-			if m.Obj != nil && m.Obj.Name == m.Name && m.Obj.Spelled() != m.Name {
-				it.Insert = m.Obj.Spelled()
+			if _, ok := c.fits(m.Name, strings.ToLower(m.Name)); ok { // values take long to write
+				it := &Item{Label: m.Name, Kind: KindField, obj: m.Obj}
+				c.typed(it, m.Type)
+				c.add(it, rank, c.give(it, spelled(m), m.Type, colon)...)
 			}
-			if c.off == len(c.src) || c.src[c.off] != ':' {
-				it.Insert = cmp.Or(it.Insert, m.Name) + ": "
-			}
-			c.add(it, -1)
 		}
 		if m.Obj != nil && m.Obj.Kind.IsType() && depth < 8 { // embedded, maybe with another name
-			c.settable(m.Type, c.in.World.Fields(c.in.Pkg, m.Type), have, all, depth+1)
+			c.settable(m.Type, c.in.World.Fields(c.in.Pkg, m.Type), have, all, rank, depth+1)
 		}
 	}
+}
+
+// give makes the item of a field write its name, and what a value of its type looks like. It
+// returns the changes that go with it.
+func (c *completer) give(it *Item, name string, t sema.Type, colon bool) []Edit {
+	if it.Insert = name; colon {
+		return nil
+	}
+	it.Insert += ": "
+	d, p := &draft{}, c.pen(c.off)
+	d.add(it.Insert)
+	if !p.value(d, t) {
+		return nil
+	}
+	if value := d.plain.String()[len(it.Insert):]; c.infers && (value == "[]" || value == "{}") {
+		return nil
+	}
+	d.into(it)
+	return p.edits()
 }
 
 var (
@@ -1368,7 +1469,7 @@ func (c *completer) reserved(o *sema.Object) bool {
 
 // locals offers the names that are declared around the place.
 func (c *completer) locals(types bool) {
-	late := c.defining()
+	late := append(c.late, defining(c.path, c.off, 0)...)
 	around := func(at int) {
 		if sc := c.in.ScopeAt(at); sc != nil {
 			written := c.in.WrittenLocals(at)
@@ -1376,8 +1477,24 @@ func (c *completer) locals(types bool) {
 				if slices.ContainsFunc(late, func(s syntax.Span) bool { return s.P <= o.Span.P && o.Span.P < s.E }) {
 					return false
 				}
+				if c.hope.typ != nil {
+					c.hope.hidden = append(c.hope.hidden, o.Name)
+				}
+				typ, rank := t, 0
+				if w := written[o.Span]; w != nil {
+					typ = w
+				}
+				if !types && c.localFits(o, typ, t) {
+					rank = ofLocal
+				}
 				if !types || o.Kind.IsType() || c.looping(o) {
-					c.local(o, cmp.Or(written[o.Span], t), 0)
+					c.local(o, typ, rank)
+				}
+				if o.Kind == sema.ParamObj && c.hope.typ != nil && !c.hope.changed {
+					c.fields(o, said(typ, t))
+				}
+				if c.begins && !o.Kind.IsType() {
+					c.statementWith(o, said(typ, t))
 				}
 				return true
 			})
@@ -1399,9 +1516,10 @@ func (c *completer) looping(o *sema.Object) bool {
 	})
 }
 
-// defining returns where the variables are that are going to have the value that the place is in.
-func (c *completer) defining() (names []syntax.Span) {
-	for _, n := range c.path {
+// defining returns where the variables are that are going to have the value that off is in, which
+// path leads to. All is moved by some bytes.
+func defining(path []syntax.Node, off, by int) (names []syntax.Span) {
+	for _, n := range path {
 		var value syntax.Expr
 		switch n := n.(type) {
 		case *syntax.DefineStmt:
@@ -1411,12 +1529,12 @@ func (c *completer) defining() (names []syntax.Span) {
 		case *syntax.Guard:
 			value = n.X
 		case *syntax.ForIn:
-			if n.X != nil && c.off <= n.X.End() {
+			if n.X != nil && off <= n.X.End() {
 				value = n.X
 			}
 		}
 		if value != nil {
-			names = append(names, syntax.Span{P: int32(n.Pos()), E: int32(value.Pos())})
+			names = append(names, syntax.Span{P: int32(n.Pos() + by), E: int32(value.Pos() + by)})
 		}
 	}
 	return names
@@ -1452,7 +1570,14 @@ func (c *completer) general() {
 	case "in", "is", "as", "or": // it may be the beginning of a name, and then no operator
 		types = false
 	}
+	if !types {
+		c.expecting()
+	}
+	if body && !types {
+		c.statements()
+	}
 	c.locals(types)
+	c.fitting()
 	for _, name := range in.TypeParamsAt(c.off) {
 		c.add(&Item{Label: name, Kind: KindType, Detail: "type parameter"}, 0)
 	}
@@ -1470,7 +1595,7 @@ func (c *completer) general() {
 		c.ownMethods()
 	}
 	for _, im := range in.Unit.Imports {
-		if im.Name != "_" {
+		if _, ok := c.match(im.Name); ok && im.Name != "_" {
 			c.add(&Item{Label: im.Name, Kind: KindModule, Detail: "module " + im.Path}, 2)
 		}
 		if len(im.Decl.Syms) == 0 {

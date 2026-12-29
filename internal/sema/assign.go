@@ -133,7 +133,7 @@ func (c *checker) isReference(x syntax.Expr) bool {
 	switch x := x.(type) {
 	case *syntax.Ident:
 		o, _ := c.local(Plain(x.Name))
-		return o != nil && (o.ref || o.Mut && (o.Kind == ParamObj || o.captured))
+		return o != nil && o.Refers()
 	case *syntax.Paren:
 		return c.isReference(x.X)
 	case *syntax.Postfix: // *x++, for the x of a loop
@@ -452,9 +452,9 @@ func (c *checker) basicAssignable(to *Basic, from Type) bool {
 	return kt == float || kf != float // numbers convert, except from float to integer
 }
 
-func (c *checker) isIError(t Type) bool {
+func (e *env) isIError(t Type) bool {
 	n, ok := t.(*Named)
-	return ok && n.Name == "IError" && n.Pkg == c.w.Builtin.Key
+	return ok && n.Name == "IError" && n.Pkg == e.w.Builtin.Key
 }
 
 // isError reports whether t can be returned as an error.

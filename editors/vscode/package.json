@@ -102,6 +102,7 @@
       "[v]": {
         "editor.insertSpaces": false,
         "editor.formatOnSave": true,
+        "editor.suggest.snippetsPreventQuickSuggestions": false,
         "editor.defaultFormatter": "MARCROCK22.vlupus"
       }
     },
@@ -112,6 +113,11 @@
           "type": "boolean",
           "default": false,
           "description": "Show the types of variables in the code."
+        },
+        "vlupus.placeholders": {
+          "type": "boolean",
+          "default": false,
+          "description": "Complete a call with the name and the type of each argument in its place."
         },
         "vlupus.vroot": {
           "type": "string",

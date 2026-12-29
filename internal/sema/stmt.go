@@ -81,7 +81,9 @@ func (c *checker) stmt(s syntax.Stmt) {
 				c.errorf(s.Msg, "mismatch", "the message of `assert` must be a `string`, not `"+c.fmt(settle(b))+"`")
 			}
 		}
-		c.narrow(late(c.casting(s.X, true)), s.End())
+		if b, ok := s.X.(*syntax.Binary); !ok || !isNothing(b.Y) { // V goes on with an option
+			c.narrow(late(c.casting(s.X, true)), s.End())
+		}
 	case *syntax.Asm:
 		c.textUses(s.Span)
 		for _, x := range s.Args {
@@ -440,8 +442,7 @@ func (c *checker) ofLocal(x syntax.Expr) bool {
 	case *syntax.Selector:
 		return c.ofLocal(x.X)
 	case *syntax.Index: // not what a map or a slice gives
-		_, slice := x.Args[0].(*syntax.Range)
-		return !slice && elemOf(c.under(c.info.typeOf(x.X))) != nil && c.ofLocal(x.X)
+		return !cuts(x) && elemOf(c.under(c.info.typeOf(x.X))) != nil && c.ofLocal(x.X)
 	case *syntax.Paren:
 		return c.ofLocal(x.X)
 	}

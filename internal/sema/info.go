@@ -57,10 +57,11 @@ type part struct {
 	shared []shared
 	ties   [][2]*Object
 	kept   atomic.Value
-	scopes []*Scope
+	scopes []region
 	diags  []Diag // by position
 	gaps   []Gap
 	types  []typed
+	wants  []wanted
 	calls  []CallInfo
 	tpars  []tparamRange
 	// imports are the ones used, and pending those that the file only checks when it
@@ -70,6 +71,34 @@ type part struct {
 	told *told // nil if no $if tells what a type parameter is
 
 	miscounted bool // some call has more arguments than its function, or less: what these should be is not known
+}
+
+// region is a scope and its place, which is asked often for all those of a function.
+type region struct {
+	at    syntax.Span
+	scope *Scope
+}
+
+// wanted is the type that is expected where a name is.
+type wanted struct {
+	at syntax.Span
+	t  Type
+}
+
+// buffer is where the longest lists of a part grow, for the next one to use it too.
+type buffer struct {
+	uses  []Use
+	types []typed
+	wants []wanted
+}
+
+var buffers = sync.Pool{New: func() any { return new(buffer) }}
+
+// keep returns a copy of a list, with no room left over, and the list empty.
+func keep[T any](list []T) (kept, empty []T) {
+	kept = append(kept, list...)
+	clear(list)
+	return kept, list[:0]
 }
 
 type tparamRange struct {
@@ -157,6 +186,8 @@ func (p *part) get() *part {
 		c := &checker{info: p, scope: in.scope, mute: in.mute, only: p.only}
 		c.env = &env{w: in.World, pkg: in.Pkg, unit: in.Unit, c: c}
 		c.fn = &fnInfo{name: "main", ret: Void, main: true, body: p.stmts}
+		b := buffers.Get().(*buffer)
+		p.uses, p.types, p.wants = b.uses, b.types, b.wants
 		c.topLevel(p.stmts)
 		if len(in.scope.Vars) > 0 { // only when this part is all of the file
 			c.unused(in.scope)
@@ -164,6 +195,10 @@ func (p *part) get() *part {
 		p.imports = c.imports
 		slices.SortStableFunc(p.uses, func(a, b Use) int { return int(a.Span.P - b.Span.P) })
 		slices.SortStableFunc(p.diags, func(a, b Diag) int { return int(a.Span.P - b.Span.P) })
+		p.uses, b.uses = keep(p.uses)
+		p.types, b.types = keep(p.types)
+		p.wants, b.wants = keep(p.wants)
+		buffers.Put(b)
 		p.done.Store(true)
 	})
 	if !p.done.Load() {
@@ -415,7 +450,9 @@ func (in *Info) All() iter.Seq[*Use] {
 func (in *Info) Scopes() []*Scope {
 	out := []*Scope{in.scope}
 	for _, p := range in.all() {
-		out = append(out, p.scopes...)
+		for _, r := range p.scopes {
+			out = append(out, r.scope)
+		}
 	}
 	return out
 }
@@ -435,6 +472,36 @@ func (in *Info) TypeOf(x syntax.Expr) (t Type) {
 		return t == nil
 	})
 	return t
+}
+
+// Expected returns the type that what is around the name at off asks for, as the code has to write
+// it, nil if anything can be there. The name can be the one after a dot.
+func (in *Info) Expected(off int) Type {
+	t := in.wantedAt(off)
+	if told := in.written(off); told != nil {
+		if w := told.plain.wantedAt(off); told.hides(t, w) {
+			return w
+		}
+	}
+	return t
+}
+
+func (in *Info) wantedAt(off int) (t Type) {
+	in.around(off, func(p *part) bool {
+		for i := len(p.wants) - 1; i >= 0; i-- {
+			if w := &p.wants[i]; int(w.at.P) <= off && off <= int(w.at.E) {
+				t = w.t
+				return false
+			}
+		}
+		return true
+	})
+	return t
+}
+
+// Number returns the value of a number that is written, or that of a constant.
+func (in *Info) Number(x syntax.Expr) (int64, bool) {
+	return (&env{w: in.World, pkg: in.Pkg, unit: in.Unit}).evalInt(x, 0)
 }
 
 // Macro returns the type of C.NAME, a value that nothing declares.
@@ -510,16 +577,16 @@ func (in *Info) Variants(x syntax.Expr) []Type {
 
 // ScopeAt returns the innermost scope at off.
 func (in *Info) ScopeAt(off int) *Scope {
-	best := in.scope
+	best := region{in.scope.Span, in.scope}
 	in.around(off, func(p *part) bool {
-		for _, s := range p.scopes {
-			if s.Span.Contains(off) && s.Span.P >= best.Span.P && s.Span.E <= best.Span.E {
-				best = s
+		for _, r := range p.scopes {
+			if r.at.Contains(off) && r.at.P >= best.at.P && r.at.E <= best.at.E {
+				best = r
 			}
 		}
 		return true
 	})
-	return best
+	return best.scope
 }
 
 // TypeParamsAt lists the type parameters in scope at off.
@@ -680,6 +747,11 @@ func (in *Info) Dormant(path []syntax.Node, off int) func(*Object) *Object {
 	}
 	given := in.World.Target.Usual()
 	given.Builtin = true
+	if other := given; !mayBuild(around, given) {
+		if other.Define = project.OtherCollector; mayBuild(around, other) {
+			given = other
+		}
+	}
 	files := map[*Unit][]project.Target{} // those of targets that compile each file
 	there := func(o *Object) bool {
 		u := o.Unit
