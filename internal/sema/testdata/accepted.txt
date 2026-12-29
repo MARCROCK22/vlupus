@@ -1581,8 +1581,21 @@ struct Mixed {
 	C.Record
 }
 
+struct Escaped {
+	@type int
+}
+
+struct Exact {
+	Escaped
+	C.Record
+}
+
 fn f(m Mixed) bool {
 	return m.@type == 67
+}
+
+fn g() bool {
+	return Exact{ @type: 5 }.@type == 5 && Mixed{ @type: u32(7) }.Plain.type == ''
 }
 
 fn main() {}

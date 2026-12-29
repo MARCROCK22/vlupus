@@ -41,6 +41,14 @@ func (e *env) find(t Type, name string, call bool) (Member, found) {
 	return e.memberDepth(t, name, call, 0)
 }
 
+// written is find for a name as the code has it, which may begin with an @.
+func (e *env) written(t Type, name string, call bool) (Member, found) {
+	plain := Plain(name)
+	defer func(old bool) { e.quoted = old }(e.quoted)
+	e.quoted = plain != name
+	return e.find(t, plain, call)
+}
+
 func (e *env) memberDepth(t Type, name string, call bool, depth int) (Member, found) {
 	if depth > 200 {
 		return Member{}, unsure
@@ -208,8 +216,10 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 			m, f := e.memberDepth(subst(em, args), name, call, depth+1)
 			m.Mut = m.Mut && o.Kind != InterfaceObj // V forgets it in an interface inside of another
 			if f == present && !(m.Obj == nil && name != "str") {
-				if promoted.Name != "" && promoted.Obj != m.Obj { // V calls it ambiguous
-					return Member{}, unsure
+				if promoted.Name != "" && promoted.Obj != m.Obj {
+					if m = e.nearer(promoted, m); m.Name == "" { // V calls it ambiguous
+						return Member{}, unsure
+					}
 				}
 				promoted, result = m, present
 			}
@@ -295,18 +305,42 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 	return Member{}, result
 }
 
-// inC reports whether a struct of C has another field like o. V tells `x.type` from
-// `x.@type` then.
-func (e *env) inC(embeds []Type, o *Object, name string) bool {
-	return slices.ContainsFunc(embeds, func(t Type) bool {
-		n, ok := deref(t).(*Named)
-		if !ok || n.Mod != "C" {
-			return false
+// nearer returns which of two fields with the same name is the one that is written, if it can
+// be known: that which is declared in the same way, `type` or `@type`, and then that of C,
+// where a word of V needs no @.
+func (e *env) nearer(a, b Member) Member {
+	x, y := declared(a.Obj), declared(b.Obj)
+	if x == "" || y == "" {
+		return Member{}
+	}
+	if at := x[0] == '@'; at != (y[0] == '@') {
+		if at == e.quoted {
+			return a
 		}
-		c := e.w.decl(e.pkg, n)
-		return c != nil && c != o.Owner && slices.ContainsFunc(e.w.info(c).fields, func(f *Object) bool { return f.Name == name })
-	})
+		return b
+	}
+	if c := foreignField(a.Obj); e.quoted && x[0] != '@' && c != foreignField(b.Obj) {
+		if c {
+			return a
+		}
+		return b
+	}
+	return Member{}
 }
+
+// declared returns the name of a field as its declaration has it, "" if o is something else.
+func declared(o *Object) string {
+	if o == nil {
+		return ""
+	}
+	f, ok := o.Node.(*syntax.Field)
+	if !ok || f.Name == nil {
+		return ""
+	}
+	return f.Name.Name
+}
+
+func foreignField(o *Object) bool { return o.Owner != nil && o.Owner.Lang == "C" }
 
 // fieldBelow finds a field of what the alias o stands for, or one that all the
 // variants of the sum type o share. V looks for these in structs and in other sum types.
