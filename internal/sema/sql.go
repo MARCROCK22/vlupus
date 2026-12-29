@@ -1,0 +1,429 @@
+package sema
+
+import (
+	"slices"
+	"strings"
+
+	"github.com/MARCROCK22/vlupus/internal/syntax"
+)
+
+// query types what a sql block gives: what its last statement does.
+func (c *checker) query(x *syntax.Sql) Type {
+	c.value(x.DB, nil)
+	c.textUses(x.Body)
+	c.mute++ // V says nothing of most of what is wrong in there
+	all := make([]Type, len(x.Stmts))
+	from := -1 // V looks for the columns of all the statements in the first table with a `from`
+	for i, s := range x.Stmts {
+		if s.Table != nil {
+			all[i] = c.typ(s.Table)
+			if from < 0 && (s.Verb == "select" || s.Verb == "delete") {
+				from = i
+			}
+		}
+	}
+	var t Type = Void
+	for i, s := range x.Stmts {
+		var seen Type
+		if from >= 0 {
+			seen = all[from]
+		}
+		t = c.sqlStmt(s, all[i], seen, i == 0)
+	}
+	c.mute--
+	if t == nil {
+		return nil
+	}
+	return &Result{t}
+}
+
+// sqlStmt finds the columns that a statement about table names, and types what it gives. seen is
+// the table where V looks for them, nil if it does not.
+func (c *checker) sqlStmt(s *syntax.SqlStmt, table, seen Type, first bool) Type {
+	tables := []Type{table} // a column that does not say its table is of the first
+	for _, x := range s.Joined {
+		tables = append(tables, c.typ(x))
+	}
+	var of Type // the first column
+	for i, x := range s.Columns {
+		if m := c.column(x, tables); i == 0 {
+			of = m.Type
+		}
+	}
+	for _, x := range s.By {
+		if c.column(x, tables); seen != nil {
+			c.order(x, tables, seen)
+		}
+	}
+	for _, b := range s.Sets {
+		c.test(b, tables)
+	}
+	named := func(b *syntax.Binary) { // V looks for these when it writes C
+		if x, ok := b.X.(*syntax.Ident); ok && s.Dynamic && c.misses(table, Plain(x.Name)) {
+			c.notColumn(x, table)
+		}
+	}
+	for _, b := range s.Tests {
+		c.test(b, tables)
+		named(b)
+		if seen != nil {
+			c.compared(b, table, seen, s.Dynamic)
+		}
+	}
+	for _, x := range s.Data {
+		switch x := x.(type) {
+		case *syntax.MapLit:
+			for _, k := range x.Keys {
+				c.dynamic(k, func(b *syntax.Binary) {
+					c.test(b, tables)
+					named(b)
+				})
+			}
+		case *syntax.Ident:
+			c.value(x, nil)
+			c.stored(x, tables, first && s.Verb == "select")
+		}
+	}
+	for _, x := range s.Values {
+		if _, ok := x.(*syntax.Ident); ok && (s.Verb == "insert" || s.Verb == "upsert") { // V looks for the variable
+			c.mute--
+			c.value(x, nil)
+			c.mute++
+			continue
+		}
+		c.value(x, nil)
+	}
+	switch {
+	case s.Verb != "select" || s.Gives == "count":
+		return Int
+	case s.Gives != "":
+		if t := c.aggregate(s.Gives, of); t != nil {
+			return &Option{t}
+		}
+		return nil
+	case tables[0] == nil:
+		return nil
+	}
+	return &Array{tables[0]}
+}
+
+// aggregate is the type that SQL gives for the sum, min or max of a column of type t: V only
+// has these.
+func (c *checker) aggregate(gives string, t Type) Type {
+	if o, ok := t.(*Option); ok {
+		t = o.Elem
+	}
+	t = c.under(t)
+	n, _ := t.(*Named)
+	switch {
+	case t == nil:
+		return nil
+	case gives == "avg" || isFloat(t):
+		return F64
+	case t == String || n != nil && n.Name == "Time" && n.Mod == "time":
+		return t
+	}
+	return Int
+}
+
+// column finds the field that x names: age, Person.age if there are several tables, or
+// Address.city for what the table embeds.
+func (c *checker) column(x syntax.Expr, tables []Type) (m Member) {
+	id, _ := x.(*syntax.Ident)
+	t := tables[0]
+	if sel, ok := x.(*syntax.Selector); ok {
+		id, t = sel.Sel, nil
+		if q, ok := sel.X.(*syntax.Ident); ok && c.among(tables, q) == nil {
+			if in, f := c.member(tables[0], Plain(q.Name)); f == present && in.Obj != nil && !in.Method {
+				c.useMember(q, &in)
+				t = in.Type
+			} else if v, _ := c.local(Plain(q.Name)); v != nil { // field.name, for the fields of a $for
+				c.value(x, nil)
+				return m
+			}
+		}
+		if t == nil {
+			t = c.typ(sel.X)
+		}
+	}
+	if id == nil || t == nil {
+		return m
+	}
+	if m = c.columnOf(t, Plain(id.Name)); m.Obj == nil {
+		if f, _ := c.member(t, Plain(id.Name)); f.Obj != nil && f.Obj.Kind == FieldObj {
+			m = f // it is not in the table, but this is what is meant
+		}
+	}
+	if m.Obj != nil {
+		c.useMember(id, &m)
+	}
+	return m
+}
+
+// lacks reports whether it is certain that t has no column called name.
+func (c *checker) lacks(t Type, name string) bool {
+	if c.columnOf(t, name).Obj != nil {
+		return false
+	}
+	m, f := c.member(t, name)
+	return f == absent || f == present && m.Obj != nil && m.Obj.Kind == FieldObj && m.Obj.Column() == ""
+}
+
+// misses is lacks for dynamic queries, where V also takes the fields that are not in the table.
+func (c *checker) misses(t Type, name string) bool {
+	_, f := c.member(t, name)
+	return f == absent && c.lacks(t, name)
+}
+
+// lists reports whether the struct t declares a field called name by itself, which can be the
+// name of what it embeds. In some places V only looks at these.
+func (c *checker) lists(t Type, name string) bool {
+	n, _ := deref(c.under(t)).(*Named)
+	if n == nil {
+		return true
+	}
+	o := c.w.decl(c.pkg, n)
+	if o == nil || o.Kind != StructObj {
+		return true
+	}
+	in := c.w.info(o)
+	return slices.ContainsFunc(in.fields, func(f *Object) bool { return f.Name == name }) ||
+		slices.ContainsFunc(in.embeds, func(t Type) bool { n, _ := t.(*Named); return n == nil || n.Name == name })
+}
+
+// notColumn reports that the table t does not have the column x, or that V does not see it.
+func (c *checker) notColumn(x *syntax.Ident, t Type) {
+	msg := "the table `" + c.fmt(t) + "` has no column `" + x.Name + "`"
+	if !c.lacks(t, Plain(x.Name)) {
+		msg = "V only takes here the fields that `" + c.fmt(t) + "` declares, by their names"
+	}
+	if c.info != nil && slices.ContainsFunc(c.info.diags, func(d Diag) bool { return d.Span == x.Span }) {
+		return // a condition can be of several queries
+	}
+	c.mute--
+	c.errorf(x, "no-member", msg)
+	c.mute++
+}
+
+// order reports a column that V does not order by.
+func (c *checker) order(x syntax.Expr, tables []Type, seen Type) {
+	strange := func(id *syntax.Ident, t Type) bool {
+		return !c.lists(t, Plain(id.Name)) || c.lacks(t, Plain(id.Name))
+	}
+	switch x := x.(type) {
+	case *syntax.Ident:
+		if strange(x, tables[0]) && strange(x, seen) {
+			c.notColumn(x, tables[0])
+		}
+	case *syntax.Selector: // Person.age, or what the table embeds before the dot
+		q, _ := x.X.(*syntax.Ident)
+		if t := c.among(tables, x.X); q != nil && t != nil && !c.lists(t, Plain(x.Sel.Name)) && !c.lists(seen, Plain(q.Name)) {
+			c.notColumn(x.Sel, t)
+		}
+	}
+}
+
+// among returns the one of the tables that x names, nil if it is none of them.
+func (c *checker) among(tables []Type, x syntax.Expr) Type {
+	q, _ := x.(*syntax.Ident)
+	i := slices.IndexFunc(tables, func(t Type) bool {
+		n, _ := deref(t).(*Named)
+		return q != nil && n != nil && n.Name == q.Name
+	})
+	if i < 0 {
+		return nil
+	}
+	return tables[i]
+}
+
+// compared reports what V does in one of the conditions of where: a column that the table does
+// not have, or something that is not there to compare it with.
+func (c *checker) compared(b *syntax.Binary, table, seen Type, dynamic bool) {
+	if b.Op == syntax.Assign {
+		return
+	}
+	src := c.unit.File.Src
+	if x, ok := b.X.(*syntax.Ident); ok && c.lacks(table, Plain(x.Name)) && c.lacks(seen, Plain(x.Name)) {
+		before := strings.TrimRight(src[:x.Pos()], " \t\r\n")
+		if slices.ContainsFunc([]string{"where", "&&", "||", "("}, func(s string) bool { return strings.HasSuffix(before, s) }) {
+			c.notColumn(x, table)
+		}
+	}
+	id := leading(b.Y)
+	if id == nil || b.Op == syntax.Name || dynamic || c.info == nil {
+		return
+	}
+	told, uses := c.told(), len(c.info.uses)
+	c.mute--
+	c.ident(id)
+	c.mute++
+	c.info.uses = c.info.uses[:uses] // it was read already
+	if c.told() > told {
+		left := src[b.X.Pos():b.X.End()] // in name == name V only looks for the variable
+		if !c.lacks(table, Plain(id.Name)) && left[strings.LastIndexByte(left, '.')+1:] != id.Name {
+			c.info.diags[told].Msg = "V does not compare a column with another one, as `" + id.Name + "`"
+		}
+	} else if v, _ := c.local(Plain(id.Name)); v == nil {
+		if o := c.lookupQuiet(Plain(id.Name)); o != nil && o.Kind == ConstObj {
+			c.mute--
+			c.errorf(id, "undefined", "V does not see the constant `"+id.Name+"` here: it only looks for variables")
+			c.mute++
+		}
+	}
+}
+
+// leading returns the name that a value begins with, nil if it does not or a dot or a call
+// follows it.
+func leading(x syntax.Expr) *syntax.Ident {
+	for {
+		switch y := x.(type) {
+		case *syntax.Ident:
+			return y
+		case *syntax.Binary:
+			x = y.X
+		case *syntax.Index:
+			x = y.X
+		case *syntax.OrExpr:
+			x = y.X
+		default:
+			return nil
+		}
+	}
+}
+
+// columnOf finds the field of t that is the column called name.
+func (c *checker) columnOf(t Type, name string) (m Member) {
+	n, ok := deref(c.under(t)).(*Named)
+	if !ok {
+		return m
+	}
+	o := c.w.decl(c.pkg, n)
+	if o == nil || o.Kind != StructObj {
+		return m
+	}
+	in := c.w.info(o)
+	args := typeArgs(o.TypeParams(), n.Args)
+	for _, f := range in.fields {
+		if column := f.Column(); column == name || column != "" && f.Name == name {
+			return Member{Obj: f, Name: f.Name, Type: subst(f.Type, args)}
+		}
+	}
+	for _, em := range in.embeds {
+		if m = c.columnOf(subst(em, args), name); m.Obj != nil {
+			break
+		}
+	}
+	return m
+}
+
+// Column returns the name that the column of the field o has in the table: that of the field,
+// the one in @[sql: 'name'], or "" if it is not there.
+func (o *Object) Column() string {
+	if o.Unit == nil {
+		return o.Name
+	}
+	if o.HasAttr("skip") {
+		return ""
+	}
+	rest, ok := attrAfter(o.Attrs(), o.Unit.File.Src, "sql")
+	if rest = strings.TrimLeft(rest, " \t"); !ok || !strings.HasPrefix(rest, ":") {
+		return o.Name
+	}
+	if rest = strings.TrimLeft(rest[1:], " \t"); rest == "" || rest[0] != '\'' && rest[0] != '"' {
+		return o.Name
+	}
+	if rest, _, _ = strings.Cut(rest[1:], rest[:1]); rest == "-" {
+		return ""
+	}
+	return rest
+}
+
+// test reads what a column is compared with, or set to.
+func (c *checker) test(b *syntax.Binary, tables []Type) {
+	m := c.column(b.X, tables)
+	want := m.Type
+	if o, ok := want.(*Option); ok {
+		want = o.Elem
+	}
+	if want != nil && (b.Op == syntax.KwIn || b.Op == syntax.NotIn) {
+		want = &Array{want}
+	}
+	if sel, ok := b.Y.(*syntax.Selector); ok { // set name = rows.name, for each of the rows
+		if o := c.variable(sel.X); o != nil {
+			if row := elemOf(c.under(o.Type)); row != nil {
+				if m := c.columnOf(row, Plain(sel.Sel.Name)); m.Obj != nil {
+					c.value(sel.X, nil)
+					c.useMember(sel.Sel, &m)
+					return
+				}
+			}
+		}
+	}
+	c.computed(b.Y, &m, want)
+}
+
+// computed reads a value for the column m. In `set age = age * 2`, what it begins with is the
+// column too, whatever else has that name.
+func (c *checker) computed(x syntax.Expr, m *Member, want Type) {
+	var by syntax.Kind // what follows the first name
+	first := x
+	for b, ok := first.(*syntax.Binary); ok; b, ok = first.(*syntax.Binary) {
+		first, by = b.X, b.Op
+	}
+	id, _ := first.(*syntax.Ident)
+	math := by == syntax.Plus || by == syntax.Minus || by == syntax.Star || by == syntax.Slash
+	if !math || id == nil || m.Obj == nil || Plain(id.Name) != m.Name {
+		c.value(x, want)
+		return
+	}
+	c.useMember(id, m)
+	for b, ok := x.(*syntax.Binary); ok; b, ok = b.X.(*syntax.Binary) {
+		c.value(b.Y, want)
+	}
+}
+
+// dynamic reads a condition of a dynamic query. test does it with each of its comparisons.
+func (c *checker) dynamic(x syntax.Expr, test func(*syntax.Binary)) {
+	syntax.Terms(x, func(b *syntax.IfBranch) func() {
+		s := c.open(b)
+		if g, ok := b.Cond.(*syntax.Guard); ok {
+			c.guard(g)
+		} else if b.Cond != nil {
+			c.value(b.Cond, Bool)
+		}
+		return func() { c.close(s) }
+	}, test)
+}
+
+// stored finds the columns in the conditions that the variable id has, which are written
+// where nothing says of which table they are. looks tells that V has a look at them before it
+// writes C, and then it only takes the names of the fields of the table itself.
+func (c *checker) stored(id *syntax.Ident, tables []Type, looks bool) {
+	o, _ := c.local(Plain(id.Name))
+	if o == nil || o.Node == nil {
+		return
+	}
+	test := func(b *syntax.Binary) {
+		m := c.column(b.X, tables)
+		if x, ok := b.X.(*syntax.Ident); ok && (looks && !c.lists(tables[0], Plain(x.Name)) || c.misses(tables[0], Plain(x.Name))) {
+			c.notColumn(x, tables[0])
+		}
+		if e, ok := b.Y.(*syntax.EnumVal); ok { // the rest was read there
+			c.value(e, m.Type)
+		}
+	}
+	for _, n := range slices.Backward(c.unit.File.PathTo(o.Node.Pos())) {
+		if d, ok := n.(*syntax.DefineStmt); ok {
+			i := slices.IndexFunc(d.Vars, func(v *syntax.Binding) bool { return syntax.Node(v) == o.Node })
+			if i < 0 || i >= len(d.Rhs) {
+				return
+			}
+			if m, ok := d.Rhs[i].(*syntax.MapLit); ok && m.Orm {
+				for _, k := range m.Keys {
+					syntax.Terms(k, nil, test)
+				}
+			}
+			return
+		}
+	}
+}

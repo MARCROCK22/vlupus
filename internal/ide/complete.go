@@ -254,10 +254,6 @@ func gather(v *view, off int) *completer {
 			c.general()
 			break
 		}
-		if s := c.sql(); s != nil {
-			c.inSQL(s, from-1)
-			break
-		}
 		var path []syntax.Node // to the dot
 		if s := c.selected(); s != nil && s.Sel.Pos() == from {
 			path = c.path[:len(c.path)-1]
@@ -266,7 +262,9 @@ func gather(v *view, off int) *completer {
 		}
 		c.member(from, path)
 		c.memberFits()
-		c.postfix(from, path)
+		if c.sql() == nil { // which has no statements of V
+			c.postfix(from, path)
+		}
 		if len(c.path) > 1 && c.inAttribute(from) {
 			c.restrict(func(o *sema.Object) bool { return o != nil && o.HasAttr("attribute") })
 		}
@@ -291,6 +289,8 @@ func gather(v *view, off int) *completer {
 			c.general()
 			if s := c.sql(); s != nil {
 				c.sqlNames(s)
+			} else {
+				c.stored()
 			}
 		}
 	}
@@ -343,143 +343,99 @@ var (
 	typeLists = fixed(KindField, "[]int", "variant_types")
 )
 
-// What is in braces after sql is not a tree of nodes: these find the names there.
-var (
-	sqlWords = fixed(KindKeyword, "", "asc", "avg", "by", "count", "create", "delete", "desc", "distinct", "drop", "dynamic", "from", "ilike",
-		"inner", "insert", "into", "is", "join", "left", "like", "limit", "max", "min", "offset", "on", "order", "right", "select", "set", "sum",
-		"table", "update", "upsert", "where")
-	sqlVerb   = regexp.MustCompile(`\b(?:select|insert|update|delete|upsert)\b`)
-	sqlTable  = regexp.MustCompile(`\b(?:(\w+)\.)?([A-Z]\w*)`)
-	sqlColumn = regexp.MustCompile(`(\w+)\s*[!=<>]?=\s*$`)
-)
+var sqlWords = fixed(KindKeyword, "", "asc", "avg", "by", "count", "create", "delete", "desc", "distinct", "drop", "dynamic", "from", "ilike",
+	"inner", "insert", "into", "is", "join", "left", "like", "limit", "max", "min", "offset", "on", "order", "right", "select", "set", "sum",
+	"table", "update", "upsert", "where")
 
 // sql returns the block of SQL where the place is, or nil.
 func (c *completer) sql() *syntax.Sql {
 	for _, n := range slices.Backward(c.path) {
-		switch n := n.(type) {
-		case *syntax.Ident, *syntax.Selector: // the names that it has
-		case *syntax.Sql:
-			if int(n.Body.P) < c.off {
-				return n
-			}
-			return nil
-		default:
-			return nil
+		if s, ok := n.(*syntax.Sql); ok && int(s.Body.P) < c.off {
+			return s
 		}
 	}
 	return nil
 }
 
-// sqlNames offers the words of SQL and the fields of the tables that a block of it names.
+// sqlNames offers the words of SQL and the columns that a statement of the block can name.
 func (c *completer) sqlNames(s *syntax.Sql) {
 	c.offer(sqlWords, 1, nil)
-	for _, t := range c.tables(s) {
-		c.offer(c.members(c.in.Pkg, c.in.Unit, t, false).declared, 0, func(o *sema.Object) bool { return o.Kind == sema.FieldObj })
-	}
-}
-
-func (c *completer) tables(s *syntax.Sql) (all []sema.Type) {
-	for _, m := range sqlTable.FindAllStringSubmatch(s.Body.Text(c.src), -1) {
-		if t := c.table(m[1], m[2]); t != nil {
-			all = append(all, t)
+	var at *syntax.SqlStmt // the last that begins before
+	for _, x := range s.Stmts {
+		if x.Pos() < c.start {
+			at = x
 		}
 	}
-	return all
-}
-
-// table returns the type called name, of a module or of what can be named alone.
-func (c *completer) table(module, name string) sema.Type {
-	w, u := c.in.World, c.in.Unit
-	o := c.in.Pkg.Lookup(name)
-	if module != "" {
-		o = nil
-	}
-	for _, im := range u.Imports {
-		if o == nil && (im.Name == module || module == "" && slices.ContainsFunc(im.Decl.Syms, func(s *syntax.Ident) bool { return s.Name == name })) {
-			if p := w.Package(w.Resolve(u, im.Path)); p != nil {
-				o = p.Lookup(name)
+	for _, x := range s.Stmts {
+		if x == at || at != nil && at.Table == nil { // it is not written yet
+			for _, t := range append([]syntax.Expr{x.Table}, x.Joined...) {
+				c.columns(c.in, t)
 			}
 		}
 	}
-	if o == nil || !o.Kind.IsType() {
-		return nil
-	}
-	return w.TypeOf(o)
 }
 
-// inSQL completes what follows a dot in a block of SQL. The values there are written as
-// everywhere, so the one that has the place is read again where the block is.
-func (c *completer) inSQL(s *syntax.Sql, dot int) {
-	text := c.src[s.Body.P+1 : dot]
-	from, open := lastValue(text)
-	if from == len(text) { // name == .value
-		if m := sqlColumn.FindStringSubmatch(text); m != nil {
-			for _, t := range c.tables(s) {
-				for _, f := range c.in.World.Fields(c.in.Pkg, t) {
-					if f.Name == m[1] {
-						c.enum(f.Type)
-					}
+// stored offers the columns for the conditions that a variable has, { name == x, ... }, which are
+// those of the queries that take it.
+func (c *completer) stored() {
+	i := slices.IndexFunc(c.path, func(n syntax.Node) bool { m, ok := n.(*syntax.MapLit); return ok && m.Orm })
+	if i < 1 {
+		return
+	}
+	d, ok := c.path[i-1].(*syntax.DefineStmt)
+	all, _ := look(c.s, c.file.Path, c.here(syntax.Span{P: int32(c.off), E: int32(c.off)}).Pos()) // the queries are not near
+	if !ok || all == nil {
+		return
+	}
+	k := slices.IndexFunc(d.Rhs, func(x syntax.Expr) bool { return x == c.path[i] })
+	syntax.Walk(c.path[0], func(n syntax.Node) bool {
+		if s, ok := n.(*syntax.SqlStmt); ok {
+			for _, x := range s.Data {
+				if u := all.in.UseAt(x.Pos()); u != nil && u.Obj != nil && k < len(d.Vars) && u.Obj.Span.Pos() == d.Vars[k].Name.Pos() {
+					c.columns(all.in, s.Table)
 				}
 			}
+		}
+		return true
+	})
+}
+
+// columns offers those of the table that x names.
+func (c *completer) columns(in *sema.Info, x syntax.Expr) {
+	if s, ok := x.(*syntax.Index); ok { // Row[int]
+		x = s.X
+	}
+	if s, ok := x.(*syntax.Selector); ok {
+		x = s.Sel
+	}
+	if id, ok := x.(*syntax.Ident); ok {
+		if u := in.UseAt(id.Pos()); u != nil && u.Obj != nil && u.Obj.Kind.IsType() {
+			c.fieldsOf(c.in.World.TypeOf(u.Obj), 0, func(o *sema.Object) bool { return o.Column() != "" })
+		}
+	}
+}
+
+func (c *completer) fieldsOf(t sema.Type, rank int, ok func(*sema.Object) bool) {
+	c.offer(c.members(c.in.Pkg, c.in.Unit, t, false).declared, rank, func(o *sema.Object) bool { return o.Kind == sema.FieldObj && ok(o) })
+}
+
+// inSQL offers what follows x and a dot in a block of SQL that x would not have elsewhere: the
+// columns of a table in User.id, and the fields of the elements in `set name = rows.name`. path
+// is that of the selector.
+func (c *completer) inSQL(path []syntax.Node, x syntax.Expr) {
+	for i, n := range slices.Backward(path) {
+		s, ok := n.(*syntax.SqlStmt)
+		if !ok {
+			continue
+		}
+		sel, in := path[len(path)-1], path[len(path)-2]
+		if b, ok := in.(*syntax.Binary); i == len(path)-2 || ok && b.X == sel {
+			c.columns(c.in, x)
+		} else if list, ok := c.in.World.Under(c.in.Pkg, c.in.TypeOf(x)).(*sema.Array); ok && s.Verb == "update" {
+			c.fieldsOf(list.Elem, 1, func(*sema.Object) bool { return true })
 		}
 		return
 	}
-	if t := c.table("", text[from:]); t != nil { // User.id
-		c.offer(c.members(c.in.Pkg, c.in.Unit, t, false).declared, 0, func(o *sema.Object) bool { return o.Kind == sema.FieldObj })
-	}
-	at := c.here(s.Span)
-	value := "(" + text[from:] + "." + c.prefix
-	edited := c.s.WithEdited(c.file.Edited(at.Pos(), at.End(), value+open+")"), c.file.Version)
-	if v, off := near(edited, c.file.Path, at.Pos()+len(value)); v != nil {
-		if there := gather(v, off); there != nil && there.sql() == nil {
-			c.sources, c.loose = append(c.sources, there.sources...), append(c.loose, there.loose...)
-			verbs := sqlVerb.FindAllString(text, -1)
-			for _, n := range there.path { // update User set name = rows.name, for each one of them
-				if sel, ok := n.(*syntax.Selector); ok && sel.Sel.Pos() == there.start && len(verbs) > 0 && verbs[len(verbs)-1] == "update" {
-					if o := v.in.World.DeclOf(v.in.Pkg, v.in.TypeOf(sel.X)); o != nil && o.Kind == sema.StructObj {
-						ms := c.members(c.in.Pkg, c.in.Unit, c.in.World.TypeOf(o), false)
-						c.offer(ms.declared, 1, func(o *sema.Object) bool { return o.Kind == sema.FieldObj })
-					}
-				}
-			}
-		}
-	}
-}
-
-// lastValue returns where the last value of a text begins, and what closes the parentheses
-// and brackets that are open in it.
-func lastValue(text string) (from int, open string) {
-	for i := 0; i < len(text); i++ {
-		switch b := text[i]; b {
-		case '\'', '"', '`':
-			for i++; i < len(text) && text[i] != b; i++ {
-				if text[i] == '\\' {
-					i++
-				}
-			}
-		case '(':
-			open = ")" + open
-		case '[':
-			open = "]" + open
-		case '{':
-			if open == "" {
-				from = i + 1
-			} else {
-				open = "}" + open
-			}
-		case ')', ']', '}':
-			if open == "" {
-				from = i + 1
-			} else {
-				open = open[1:]
-			}
-		default:
-			if open == "" && !isWord(b) && b != '.' {
-				from = i + 1
-			}
-		}
-	}
-	return from, open
 }
 
 func (c *completer) inComment() bool {
@@ -692,6 +648,7 @@ func (c *completer) member(start int, path []syntax.Node) {
 					}
 				}
 				c.membersOf(n.X)
+				c.inSQL(path[:i+1], n.X)
 				return
 			}
 		case *syntax.EnumVal:
@@ -1398,7 +1355,7 @@ func (c *completer) fieldNames(t sema.Type, fields []sema.Member, given []*synta
 				if !m.Method && l.Kind == KindField && l.Label == m.Name && l.obj != m.Obj {
 					it := &Item{Label: l.Label, Kind: l.Kind, obj: m.Obj}
 					c.typed(it, m.Type)
-					c.loose[i].Choice = Choice{it, c.give(it, spelled(m), m.Type, c.colon())}
+					c.loose[i].Choice = Choice{it, c.give(it, literalName(m), m.Type, c.colon())}
 				}
 			}
 		}
@@ -1419,7 +1376,7 @@ func (c *completer) settable(t sema.Type, fields []sema.Member, have map[string]
 			if _, ok := c.fits(m.Name, strings.ToLower(m.Name)); ok { // values take long to write
 				it := &Item{Label: m.Name, Kind: KindField, obj: m.Obj}
 				c.typed(it, m.Type)
-				c.add(it, rank, c.give(it, spelled(m), m.Type, colon)...)
+				c.add(it, rank, c.give(it, literalName(m), m.Type, colon)...)
 			}
 		}
 		if m.Obj != nil && m.Obj.Kind.IsType() && depth < 8 { // embedded, maybe with another name
@@ -1732,7 +1689,8 @@ func (c *completer) typePosition() bool {
 		case *syntax.MapType, *syntax.PrefixType, *syntax.ChanType:
 			return true
 		case *syntax.Binary:
-			return (p.Op == syntax.KwIs || p.Op == syntax.NotIs) && p.Y == child
+			_, query := c.path[max(i-2, 0)].(*syntax.SqlStmt) // nick is none
+			return (p.Op == syntax.KwIs || p.Op == syntax.NotIs) && p.Y == child && !query
 		case *syntax.Block:
 			return false
 		}

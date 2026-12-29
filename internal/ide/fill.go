@@ -135,7 +135,7 @@ func (v *view) fill(t sema.Type, given []*syntax.Arg, from, to int, path []synta
 			*p = before
 			continue
 		}
-		items = append(items, spelled(m)+": "+value)
+		items = append(items, literalName(m)+": "+value)
 		all[m.Name] = true
 	}
 	if len(items) == 0 || len(w.Needs(pkg, t, all)) > 0 { // V would still refuse it
@@ -156,9 +156,9 @@ func (p *pen) missing(m sema.Member, local variable, infers, heap bool) string {
 	_, reference := w.Under(pkg, m.Type).(*sema.Pointer)
 	if local.typ != nil && (sema.Same(m.Type, local.typ) || !infers && w.Fits(pkg, m.Type, local.typ)) {
 		if reference && local.lent && !heap {
-			return "unsafe { " + spelled(m) + " }"
+			return "unsafe { " + literalName(m) + " }"
 		}
-		return spelled(m)
+		return literalName(m)
 	}
 	if f, ok := m.Obj.Node.(*syntax.Field); ok && f.Default != nil {
 		if !constant(f.Default) {

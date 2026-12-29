@@ -325,6 +325,7 @@ func Folds(f *cache.File) []Fold {
 				for _, b := range n.Blocks {
 					add(b.Pos(), b.End()-1, "")
 				}
+				return false // these are all that it has
 			}
 			return true
 		})

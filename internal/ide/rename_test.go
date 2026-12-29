@@ -405,11 +405,28 @@ fn main() { helper() }
 struct Person { age int }
 fn find(db int) {
 	min| := 3
-	rows := sql db { select from Person where age > min }!
+	rows := sql db { select from Person where age > min limit min }!
 	println(rows)
 }
 fn other() { min := 1 println(min) }
-`, "least", "main.v:3: \tleast := 3\n? main.v:4"},
+`, "least", "main.v:3: \tleast := 3\nmain.v:4: \trows := sql db { select from Person where age > least limit least }!"},
+		{"like a word of sql", `
+-- main.v --
+struct Person { age int }
+fn find(db int) {
+	limit| := 3
+	rows := sql db { select from Person limit limit }!
+	println(rows)
+}
+`, "most", "main.v:3: \tmost := 3\nmain.v:4: \trows := sql db { select from Person limit most }!"},
+		{"field like a column of who knows what", `
+-- main.v --
+struct Person { age| int }
+fn find(db int) {
+	rows := sql db { select from Nobody where age > 3 }!
+	println(rows)
+}
+`, "years", "main.v:1: struct Person { years int }\n? main.v:3"},
 		{"variable called as one of a query before it", `
 -- main.v --
 struct Person { age int }
@@ -419,7 +436,7 @@ fn find(db int) {
 	rows := sql db { select from Person where age == it }!
 	println('${some} ${rows}')
 }
-`, "wanted", "main.v:4: \twanted := 2\n? main.v:5"},
+`, "wanted", "main.v:4: \twanted := 2\nmain.v:5: \trows := sql db { select from Person where age == wanted }!"},
 		{"column called as a statement of sql", `
 -- main.v --
 struct Event { create| int }
@@ -428,7 +445,7 @@ fn find(db int) {
 	rows := sql db { select from Event where create > 3 }!
 	println(rows)
 }
-`, "made", "main.v:1: struct Event { made int }\n? main.v:4"},
+`, "made", "main.v:1: struct Event { made int }\nmain.v:4: \trows := sql db { select from Event where made > 3 }!"},
 		{"names that are also words of sql", `
 -- main.v --
 struct Event { limit| int }
@@ -439,7 +456,7 @@ fn find(db int) {
 	}!
 	println('${rows} ${some}')
 }
-`, "most", "main.v:1: struct Event { most int }\n? main.v:3\n? main.v:5"},
+`, "most", "main.v:1: struct Event { most int }\nmain.v:3: \trows := sql db { select from Event where most > 3 limit 5 }!\nmain.v:5: \t\tselect from Event order by most limit 5"},
 		{"method called as an aggregate of sql", `
 -- main.v --
 struct Event { age int }
@@ -449,7 +466,7 @@ fn find(db int, e Event) {
 	rows := sql db { select from Event where age > e.sum() }!
 	println('${total} ${rows}')
 }
-`, "total", "main.v:2: fn (e Event) total() int { return e.age }\n? main.v:5"},
+`, "total", "main.v:2: fn (e Event) total() int { return e.age }\nmain.v:5: \trows := sql db { select from Event where age > e.total() }!"},
 		{"field of two structs with the same table", `
 -- main.v --
 @[table: 'users'; index: 'id, age']
@@ -468,7 +485,7 @@ fn find(db int) {
 	two := sql db { select from Person where name == '${first}' }!
 	println('${one} ${two}')
 }
-`, "last", "main.v:3: \tlast := 'a'\n? main.v:5"},
+`, "last", "main.v:3: \tlast := 'a'\nmain.v:5: \ttwo := sql db { select from Person where name == '${last}' }!"},
 		{"sql field", `
 -- main.v --
 struct Person { age| int }
@@ -476,7 +493,35 @@ fn find(db int) {
 	rows := sql db { select from Person where age > 3 }!
 	println(rows)
 }
-`, "years", "main.v:1: struct Person { years int }\n? main.v:3"},
+`, "years", "main.v:1: struct Person { years int }\nmain.v:3: \trows := sql db { select from Person where years > 3 }!"},
+		{"column of sql", `
+-- main.v --
+struct Person { age int }
+struct City { age int }
+fn find(db int, age int) {
+	rows := sql db { select from Person where age| > age order by age }!
+	sql db { update Person set age = age + 1 where age == 1 }!
+	println(rows)
+	other := sql db { select from City where age > 3 }!
+	println(other)
+}
+`, "years", "main.v:1: struct Person { years int }\nmain.v:4: \trows := sql db { select from Person where years > age order by years }!\nmain.v:5: \tsql db { update Person set years = years + 1 where years == 1 }!"},
+		{"field with another name in sql", `
+-- main.v --
+struct Person { age| int @[sql: 'column'] }
+fn find(db int) {
+	rows := sql db { select from Person where age > 3 order by column }!
+	println(rows)
+}
+`, "years", "main.v:1: struct Person { years int @[sql: 'column'] }\nmain.v:3: \trows := sql db { select from Person where years > 3 order by column }!"},
+		{"like the variable that a column is compared with", `
+-- main.v --
+struct Person { age| int }
+fn find(db int, years int) {
+	rows := sql db { select from Person where age > years }!
+	println(rows)
+}
+`, "years", "main.v:1: struct Person { years int }\nmain.v:3: \trows := sql db { select from Person where years > years }!"},
 		{"assembly", `
 -- main.v --
 fn main() {
@@ -1391,7 +1436,7 @@ fn find(db int, req Request) {
 	}
 	rows := sql db { dynamic select from User where where }!
 }
-`, "nick", "main.v:1: struct User { nick string }\n? main.v:5"},
+`, "nick", "main.v:1: struct User { nick string }\nmain.v:5: \t\tif x := req.wanted { nick == x }"},
 		{"method of an alias of a C struct", `
 -- main.v --
 struct C.Counter { value int }

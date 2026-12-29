@@ -65,11 +65,35 @@ func withTwins(s *cache.Snapshot, objs ...*sema.Object) (out []*sema.Object) {
 	return out
 }
 
+// spelled returns the names that some objects, which share theirs, are written with. In SQL a
+// field can be written as its column.
+func spelled(objs ...*sema.Object) []string {
+	names := []string{objs[0].Name}
+	for _, o := range objs {
+		if o.Kind != sema.FieldObj {
+			break
+		}
+		if column := o.Column(); column != "" && !slices.Contains(names, column) {
+			names = append(names, column)
+		}
+	}
+	return names
+}
+
+// tidy puts in order the places found with several names, which can have come with each.
+func tidy(refs []Reference, names []string) []Reference {
+	if len(names) == 1 {
+		return refs
+	}
+	slices.SortFunc(refs, func(a, b Reference) int { return int(a.Span.P - b.Span.P) })
+	return slices.Compact(refs)
+}
+
 // uses finds every place that names one of objs, which share their name. With
 // doubts it also returns the places with that name whose meaning is not known, for which
 // nothing can be apart in s, and those that have one of the names in C.
 func uses(ctx context.Context, s *cache.Snapshot, files []string, objs []*sema.Object, doubts bool, asC ...string) (refs []Reference, unsure []Location) {
-	o := objs[0]
+	o, names := objs[0], spelled(objs...)
 	found := make([][]Reference, len(files))
 	maybe := make([][]Location, len(files))
 	cache.Parallel(len(files), func(i int) {
@@ -78,7 +102,7 @@ func uses(ctx context.Context, s *cache.Snapshot, files []string, objs []*sema.O
 		}
 		f := s.File(files[i])
 		last := syntax.Span{P: -1, E: -1}
-		s.Uses(files[i], o.Name, func(n *cache.Names) {
+		find := func(n *cache.Names) {
 			for j := range n.Uses {
 				u := &n.Uses[j]
 				at := syntax.Span{P: u.Span.P + n.By, E: u.Span.E + n.By}
@@ -94,7 +118,11 @@ func uses(ctx context.Context, s *cache.Snapshot, files []string, objs []*sema.O
 					found[i] = append(found[i], Reference{Location{f, at}, u.Def, u.Obj == nil})
 				}
 			}
-		})
+		}
+		for _, name := range names {
+			s.Uses(files[i], name, find)
+		}
+		found[i] = tidy(found[i], names)
 		if !doubts {
 			return
 		}
@@ -154,8 +182,14 @@ func static(o *sema.Object) bool {
 func unknown(in *sema.Info, f *cache.File, d syntax.Stmt, objs []*sema.Object, asC []string) (out []Location) {
 	o := objs[0]
 	inLists := !isMember(o) || slices.ContainsFunc(objs, func(o *sema.Object) bool { return ofLists(in.World, o) })
-	members := map[*syntax.Ident]bool{} // the names that follow a dot or precede a colon
-	of := func(x syntax.Expr) bool {    // x.f is a function: x is its module, or it can be its type
+	members := map[*syntax.Ident]bool{} // the names that follow a dot or precede a colon, and the columns
+	column := func(x syntax.Expr) {
+		if id, ok := x.(*syntax.Ident); ok {
+			members[id] = true
+		}
+	}
+	compared := func(b *syntax.Binary) { column(b.X) }
+	of := func(x syntax.Expr) bool { // x.f is a function: x is its module, or it can be its type
 		if id, ok := x.(*syntax.Ident); ok {
 			if u := in.UseAt(id.Pos()); u != nil && u.Obj != nil {
 				return u.Obj.Kind == sema.ModuleObj && u.Obj.Import == o.Pkg.Dir || u.Obj.Kind == sema.TypeParamObj && static(o)
@@ -177,6 +211,17 @@ func unknown(in *sema.Info, f *cache.File, d syntax.Stmt, objs []*sema.Object, a
 			members[n.Name] = true
 		case *syntax.EnumVal:
 			members[n.Name] = true
+		case *syntax.SqlStmt:
+			for _, x := range slices.Concat(n.Columns, n.By) {
+				column(x)
+			}
+			for _, b := range slices.Concat(n.Sets, n.Tests) {
+				compared(b)
+			}
+		case *syntax.MapLit:
+			for i := 0; n.Orm && i < len(n.Keys); i++ {
+				syntax.Terms(n.Keys[i], nil, compared)
+			}
 		case *syntax.Call:
 			called, _ = n.Fn.(*syntax.Ident)
 		case *syntax.Ident:
@@ -288,7 +333,7 @@ func References(ctx context.Context, s *cache.Snapshot, roots []string, path str
 	}
 	var files []string
 	for _, o := range objs {
-		files = append(files, candidates(ctx, s, roots, path, o, o.Name)...)
+		files = append(files, candidates(ctx, s, roots, path, o, spelled(o)...)...)
 	}
 	slices.Sort(files)
 	files = slices.Compact(files)
@@ -337,7 +382,7 @@ func Highlight(s *cache.Snapshot, path string, off int) []Reference {
 	}
 	var refs []Reference
 	last := syntax.Span{P: -1, E: -1}
-	s.Uses(path, name, func(n *cache.Names) {
+	find := func(n *cache.Names) {
 		for i := range n.Uses {
 			x := &n.Uses[i]
 			at := syntax.Span{P: x.Span.P + n.By, E: x.Span.E + n.By}
@@ -350,7 +395,12 @@ func Highlight(s *cache.Snapshot, path string, off int) []Reference {
 			last = at
 			refs = append(refs, Reference{Location{v.file, at}, x.Def && !x.Obj.Magic, false})
 		}
-	})
+	}
+	names := spelled(objs...)
+	for _, name := range names {
+		s.Uses(path, name, find)
+	}
+	refs = tidy(refs, names)
 	for _, o := range objs {
 		// The branch of a $if that is not for this platform is not analyzed.
 		if l, ok := locate(s, o); ok && l.File == v.file && !slices.ContainsFunc(refs, func(r Reference) bool { return r.Location == l }) {

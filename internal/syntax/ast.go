@@ -230,13 +230,24 @@ type (
 		exprNode
 		DB     Expr
 		Body   Span
-		Blocks []Span      // the pairs of braces in the body
-		Tables []Expr      // the types that its statements name
-		Names  []*Selector // those of its conditions that begin with a type
-		Values []*Ident    // what it inserts
-		Verb   string      // of the last one, or what it selects if it is not rows: count, sum...
-		Rows   Expr        // of which table it selects
-		Column string      // what it computes a sum, avg, min or max of
+		Blocks []Span // the pairs of braces in the body
+		Stmts  []*SqlStmt
+	}
+	// SqlStmt is one of the statements in the braces of sql. A column is an Ident, or a Selector
+	// if it says of which table it is.
+	SqlStmt struct {
+		Span
+		Verb    string // the word that it begins with
+		Dynamic bool
+		Gives   string    // what it selects instead of rows: count, sum, avg, min or max
+		Columns []Expr    // those that it selects or joins with
+		By      []Expr    // those that it orders by
+		Table   Expr      // nil if it is not written
+		Joined  []Expr    // the other tables
+		Sets    []*Binary // `column = value`, where the value can be missing
+		Tests   []*Binary // of where: `column == value`. Op is Name for like and ilike
+		Data    []Expr    // where they are from if it is dynamic: a MapLit, or a variable that has it
+		Values  []Expr    // what it inserts, the limit and the offset
 	}
 	// MutExpr is `mut x` or `shared x` where V allows it before a value.
 	MutExpr struct {

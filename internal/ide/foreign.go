@@ -12,7 +12,7 @@ import (
 	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
-// V programs name things in places that are not V: SQL, assembly and templates.
+// V programs name things in places that are not V: assembly and templates.
 // The server does not analyze them, but it can say where a name appears.
 
 // inC returns the names that C can give to a declaration, none if it has none of its own:
@@ -57,14 +57,8 @@ func foreign(s *cache.Snapshot, in *sema.Info, f *cache.File, d syntax.Stmt, o *
 	compares := o.Kind.IsType() && askedName.MatchString(f.Text()[d.Pos():d.End()])
 	syntax.Walk(d, func(n syntax.Node) bool {
 		switch n := n.(type) {
-		case *syntax.Sql:
-			add(n.Span, inQuery(f, n.Body, o))
 		case *syntax.Asm:
 			add(n.Span, inAsm(f, n.Body, o))
-		case *syntax.MapLit:
-			if n.Orm { // the conditions of a dynamic `where`, for a sql later
-				add(n.Span, words(f, n.Span, name))
-			}
 		case *syntax.StructDecl:
 			own := o.Kind == sema.FieldObj && o.Owner != nil && o.Owner.Node == n
 			for _, a := range n.Attrs {
@@ -373,57 +367,6 @@ func words(f *cache.File, sp syntax.Span, name string) []Location {
 		i = to
 	}
 	return out
-}
-
-var (
-	// inSQL have a meaning in a query, where a column or a variable may have the same name.
-	inSQL = strings.Fields(`select create drop insert upsert delete update dynamic distinct table into from set
-		where order by asc desc limit offset join inner left right full outer on count sum avg min max`)
-	// takeName are the words of SQL that go before a name.
-	takeName = strings.Fields(`select distinct insert upsert into from table update set where by limit offset join on in like ilike is`)
-)
-
-// inQuery finds the name of something in the code of a query, but not in what its texts say
-// nor where it is a word of SQL, as in `create table User`.
-func inQuery(f *cache.File, body syntax.Span, o *sema.Object) []Location {
-	tokens, _, _ := syntax.Tokens(f.Text(), body.Pos(), body.End())
-	text := func(i int) string {
-		if i < 0 || i >= len(tokens) {
-			return ""
-		}
-		return f.Text()[tokens[i].Pos:tokens[i].End]
-	}
-	var isName func(i int) bool // and not a word of SQL: `order by limit limit 5`
-	isName = func(i int) bool {
-		switch before := text(i - 1); {
-		case before == "" || before == "{":
-			return false
-		case before == "select" || before == "distinct": // sum(age)
-			return text(i+1) != "(" && text(i) != "count"
-		case isWord(before[0]):
-			return slices.Contains(takeName, before) && !isName(i-1)
-		default:
-			return !strings.ContainsAny(before[len(before)-1:], "'\"`)]}")
-		}
-	}
-	return slices.DeleteFunc(words(f, body, o.Name), func(l Location) bool {
-		i := slices.IndexFunc(tokens, func(t syntax.Token) bool { return t.Pos <= l.Span.P && l.Span.E <= t.End })
-		if i < 0 {
-			return false
-		}
-		if tokens[i].Kind != syntax.String {
-			if isMember(o) && o.Kind != sema.FieldObj {
-				return text(i-1) != "."
-			}
-			return slices.Contains(inSQL, o.Name) && !isName(i)
-		}
-		said := true
-		at := tokens[i].Pos
-		syntax.Interpolations(f.Text()[at:tokens[i].End], func(from, to int) {
-			said = said && !(from <= int(l.Span.P-at) && int(l.Span.E-at) <= to)
-		})
-		return said
-	})
 }
 
 // inAsm finds the name of something in assembly, where the parser does not see it: a label, or

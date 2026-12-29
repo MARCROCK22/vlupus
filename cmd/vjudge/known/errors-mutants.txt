@@ -19,7 +19,7 @@
 ^(V accepts|false): .*\t`[\w.]+` expects `[^`]*\b[A-Z]\b[^`]*` for `\w+`, not	V does not compare what is given for a parameter with a type parameter inside, as `[]T`, and does not build it
 ^(V accepts|false): no (!|or|\?): unhandled: .*\tfield `\w+`: `[!?].*` must be unwrapped first	v -check lets a struct have a result for a field, and C refuses it
 ^V accepts: no mut: .* is immutable: .*\. V accepts it, and another variable of that name is `mut`$	V goes by the name when it looks for a `mut`, and finds that of another variable of the function
-^V accepts: name: in Sql: .*\tunknown type `\w+zz`\. V accepts it$	v -check does not look for the table of a query: C refuses a select, and to create or to drop one that does not exist does nothing
+^V accepts: name: in SqlStmt: .*\tunknown type `\w+zz`\. V accepts it$	v -check does not look for the table of a query: C refuses a select, and to create or to drop one that does not exist does nothing
 ^V accepts: name: value of an enum: .*\tenum `[\w.]+` has no value `\w+zz`\. V accepts it$	V gives the first value for ?Color(.x) if there is no x
 ^V accepts: type of an argument: mismatch: .*\tvlib/v/tests/generics/generic_complex_sumtype_test\.v:.*expects `f64` for `x`	V gives 0.0 for the struct in insert(Tree[f64]{}, Zz{}), where the T is of what comes before
 ^V accepts: (type of an argument: mismatch|(more|less) arguments: count): .*\t`[\w.]+\.equals` expects	v -check does not look at the arguments of equals of a list, and C refuses them
@@ -72,7 +72,8 @@
 ^V accepts: name: in Binary: .*\tvlib/v/tests/builtin_arrays/array_of_fns_index_call_with_embeded_array_call_test\.v:	V does not look at the index of a list of functions when what it gives is called, and C refuses it
 ^V accepts: no \?: unhandled: .*\tvlib/v/tests/range_expr_with_int_test\.v:(29|30|31):	V does not look at whether the ends of a range are options, and C refuses it
 ^V accepts: more arguments: count: .*\tvlib/v/tests/(builtin_strings_and_interpolation/str_reference_struct|interfaces/interface_embedding_with_interface_para)_test\.v:	V does not count the arguments of `println` when the first is a method that nobody has written, or of an interface inside of another
-^V accepts: name: in Sql: undefined: 	V does not look for the name that follows `upsert`, and the program says nothing when it runs
+^V accepts: name: in Binary: no-member: .*\tthe table `\w+` has no column `\w+zz`\. V accepts it$	v -check does not look for the columns of a dynamic query, and V refuses it when it writes C: sql judges that
+^V accepts: name: in SqlStmt: undefined: 	V does not look for the name that follows `upsert`, and the program says nothing when it runs
 ^V accepts: no (!|or): unhandled: .*\t`(arrays\.(max|min|reduce)|stats\.quantile)\(\)` returns `!	v -check does not see that x = f() lacks its `!` when f is generic, and the program has a wrong value
 ^V accepts: name: parameter declared: mismatch: .*\tvlib/crypto/hkdf/hkdf\.v:.* for `key`, not `fn \(h fn \(\) H, 	v -check takes a generic function for a value of any type, and C refuses it
 ^V accepts: more arguments: count: .*\tvlib/gg/multiwindow_resource_impl_d_gg_multiwindow\.v:.*\t`clone` expects 0 arguments	V does not count the arguments of a method of `unsafe { a.b.f() }`, and does nothing with them

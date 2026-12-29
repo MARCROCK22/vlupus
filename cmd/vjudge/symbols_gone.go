@@ -380,7 +380,7 @@ func (l *lab) settle(w way, list []*claim) error {
 	return nil
 }
 
-// word reports whether it is a word of assembly or SQL, or a name that vlupus does not read
+// word reports whether it is a word of assembly, or a name that vlupus does not read
 // there: only the list of V can tell.
 func (d *claim) word() bool { return d.asm > 0 && d.decl == nil }
 

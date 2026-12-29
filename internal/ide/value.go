@@ -262,7 +262,7 @@ func (p *pen) literal(d *draft, t sema.Type, depth int) bool {
 		if i > 0 {
 			d.add(", ")
 		}
-		d.add(spelled(m) + ": ")
+		d.add(literalName(m) + ": ")
 		d.stop(value)
 	}
 	if len(needs) == 0 {
@@ -296,8 +296,8 @@ func makes(pkg *sema.Package, o *sema.Object) bool {
 	return name && !o.HasAttr("attribute") && (!o.HasAttr("noinit") || pkg.SameModule(o.Pkg))
 }
 
-// spelled returns the name of a field as a literal has it.
-func spelled(m sema.Member) string {
+// literalName returns the name of a field as a literal has it.
+func literalName(m sema.Member) string {
 	if m.Obj != nil && m.Obj.Name == m.Name {
 		return m.Obj.Spelled()
 	}

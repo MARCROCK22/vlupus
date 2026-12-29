@@ -136,13 +136,9 @@ func (n *namesOf) unread(path []syntax.Node, a answer) string {
 		if isLocal {
 			return "assembly"
 		}
-	case *syntax.Sql:
-		if isLocal || len(n.filter(a.name, func(d declared) bool { return d.kind == "field" })) > 0 {
-			return "SQL"
-		}
 	case *syntax.Ident:
-		if slices.ContainsFunc(path, func(x syntax.Node) bool { m, ok := x.(*syntax.MapLit); return ok && m.Orm }) {
-			return "SQL"
+		if b, ok := path[len(path)-2].(*syntax.Binary); ok && b.X == path[len(path)-1] && slices.ContainsFunc(path, func(x syntax.Node) bool { m, ok := x.(*syntax.MapLit); return ok && m.Orm }) {
+			return "conditions of a query that is in another place"
 		}
 	}
 	return ""
@@ -189,7 +185,7 @@ func foreign(path []syntax.Node, name string) string {
 		return "words of attributes"
 	case *syntax.Asm:
 		return "words of assembly"
-	case *syntax.Sql:
+	case *syntax.Sql, *syntax.SqlStmt: // sql makes sure of it
 		return "words of SQL"
 	case *syntax.StringLit:
 		return "formats"
@@ -308,6 +304,12 @@ func (n *namesOf) all(path []syntax.Node, name string) (could []declared, sure b
 		return []declared{d}, true
 	}
 	var owner typed
+	if table := tableOf(path); table != nil {
+		of := n.written(table)
+		of.text, _, _ = strings.Cut(of.text, "[")
+		could = only(n.members(of, name, 4), func(d declared) bool { return d.kind == "field" })
+		return could, len(could) > 0 || n.undeclared(of)
+	}
 	switch p := path[len(path)-2].(type) {
 	case *syntax.Selector:
 		if p.Sel != id {
@@ -362,6 +364,63 @@ func (n *namesOf) all(path []syntax.Node, name string) (could []declared, sure b
 		}
 	}
 	return n.filter(name, func(d declared) bool { return d.owner != "" }), false
+}
+
+// tableOf returns the table of a query that the name at the end of path is a column of, nil if it
+// is another thing.
+func tableOf(path []syntax.Node) syntax.Expr {
+	id := path[len(path)-1].(syntax.Expr)
+	if at := slices.IndexFunc(path, func(n syntax.Node) bool { m, ok := n.(*syntax.MapLit); return ok && m.Orm }); at > 0 {
+		is := false
+		for _, k := range path[at].(*syntax.MapLit).Keys {
+			syntax.Terms(k, nil, func(b *syntax.Binary) { is = is || b.X == id })
+		}
+		if !is {
+			return nil
+		}
+		return tableFor(path[:at+1])
+	}
+	i := slices.IndexFunc(path, func(n syntax.Node) bool { _, ok := n.(*syntax.SqlStmt); return ok })
+	if i < 0 {
+		return nil
+	}
+	s := path[i].(*syntax.SqlStmt)
+	if slices.Contains(s.Columns, id) || slices.Contains(s.By, id) {
+		return s.Table
+	}
+	for _, x := range slices.Concat(s.Sets, s.Tests) {
+		first := x.Y // `age` in age = age + 1 is the column too
+		for y, ok := first.(*syntax.Binary); ok; y, ok = first.(*syntax.Binary) {
+			first = y.X
+		}
+		if x.X == id || first == id && first != x.Y {
+			if of, ok := x.X.(*syntax.Ident); ok && of.Name == id.(*syntax.Ident).Name {
+				return s.Table
+			}
+		}
+	}
+	return nil
+}
+
+// tableFor returns the table that the conditions at the end of path are about: that of the query
+// they are in, or of the one that takes the variable which has them.
+func tableFor(path []syntax.Node) (table syntax.Expr) {
+	switch in := path[len(path)-2].(type) {
+	case *syntax.SqlStmt:
+		return in.Table
+	case *syntax.DefineStmt:
+		syntax.Walk(path[0], func(n syntax.Node) bool {
+			if s, ok := n.(*syntax.SqlStmt); ok && s.Pos() > in.Pos() && table == nil {
+				for _, x := range s.Data {
+					if id, ok := x.(*syntax.Ident); ok && id.Name == in.Vars[0].Name.Name {
+						table = s.Table
+					}
+				}
+			}
+			return true
+		})
+	}
+	return table
 }
 
 // free lists what a name can stand for that nothing comes before.
