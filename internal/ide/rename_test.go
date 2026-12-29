@@ -87,7 +87,7 @@ fn f(s Sum) int {
 		C { 0 }
 	}
 }
-`, "y", "main.v:1: struct A { y int }\n? main.v:7"},
+`, "y", "main.v:1: struct A { y int }\nmain.v:2: struct B { y int }\nmain.v:7: \t\tA, B { s.y }"},
 		{"local hides constant", `
 -- main.v --
 const limit = 5
@@ -972,7 +972,7 @@ fn (mut d Decoder) decode|[T](mut val T) {
 		decode(mut val.val)
 	}
 }
-`, "read", "main.v:2: fn (mut d Decoder) read[T](mut val T) {\n? main.v:5"},
+`, "read", "main.v:2: fn (mut d Decoder) read[T](mut val T) {\nmain.v:5: \t\tread(mut val.val)"},
 		{"struct that a generic function finds embedded", `
 -- main.v --
 struct Base| { id int }
