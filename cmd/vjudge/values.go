@@ -39,7 +39,9 @@ func rewriting(changes func(v *rewriter, path, src string) []*rewrite) func(*cor
 		if err != nil {
 			return err
 		}
-		v := &rewriter{c: c, r: r, changes: changes, base: cache.New(project.Detect(c.root)), took: map[string]time.Duration{}}
+		config := project.Detect(c.root)
+		v := &rewriter{c: c, r: r, changes: changes, base: cache.New(config), spent: &spent{by: map[string]time.Duration{}}}
+		with := map[project.Target]*cache.Snapshot{config.Target: v.base} // one for each way to build
 		// The programs of a folder with many of them are shared out too.
 		c.files = c.all
 		all := bundles(c, v.base, of)
@@ -71,16 +73,23 @@ func rewriting(changes func(v *rewriter, path, src string) []*rewrite) func(*cor
 			}
 			wg.Go(func() {
 				for p := range next {
-					v.program(p, root)
+					one := *v
+					one.base = with[targetOf(p.flags, config.Target)]
+					one.program(p, root)
 				}
 			})
+		}
+		for _, p := range list {
+			if t := targetOf(p.flags, config.Target); with[t] == nil {
+				with[t] = cache.New(project.Config{VRoot: config.VRoot, VModules: config.VModules, Target: t})
+			}
 		}
 		for _, p := range list {
 			next <- p
 		}
 		close(next)
 		wg.Wait()
-		fmt.Printf("  %d programs, asked %d times; time by what: %v\n", len(list), v.times, v.took)
+		fmt.Printf("  %d programs, asked %d times; time by what: %v\n", len(list), v.spent.times, v.spent.by)
 		return nil
 	}
 }
@@ -90,16 +99,22 @@ type rewriter struct {
 	r       *report
 	base    *cache.Snapshot
 	changes func(v *rewriter, path, src string) []*rewrite
-
-	mu    sync.Mutex
-	times int
-	took  map[string]time.Duration
+	spent   *spent
 }
 
-func (v *rewriter) spent(what string, since time.Time) {
-	v.mu.Lock()
-	defer v.mu.Unlock()
-	v.took[what] += time.Since(since).Round(time.Millisecond)
+// spent is where the time goes.
+type spent struct {
+	mu    sync.Mutex
+	times int // that V was asked
+	by    map[string]time.Duration
+}
+
+func (s *spent) add(what string, since time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.by[what] += time.Since(since).Round(time.Millisecond); what != "server" {
+		s.times++
+	}
 }
 
 // rewrite is a piece of a file that is written again.
@@ -139,7 +154,7 @@ func (v *rewriter) program(p bundle, root string) {
 			levels[x.depth] = append(levels[x.depth], x)
 		}
 	}
-	v.spent("server", start)
+	v.spent.add("server", start)
 	w := &tryout{rewriter: v, p: p, root: root, texts: texts}
 	for _, list := range levels {
 		w.judge(list)
@@ -268,7 +283,7 @@ func (w *tryout) judge(list []*rewrite) {
 			case x.says != "" && w.refused(x.path):
 				w.r.skip("V refuses the file as it is: "+x.what, 1)
 				w.note(w.place(x), x.text+": "+x.says)
-			case x.says != "" && len(w.p.input) > 1 && !w.wrong(x):
+			case x.says != "" && !w.wrong(x):
 				w.r.ok(x.what, 1)
 			case x.says != "":
 				w.r.bad("V refuses "+x.what+": "+quoted.ReplaceAllString(x.says, "`…`"), w.place(x), "%s: %s", x.text, x.says)
@@ -285,12 +300,14 @@ func (w *tryout) judge(list []*rewrite) {
 	}
 }
 
-// wrong reports whether V also refuses a change if it checks its file, a program, without the
-// others, which can have a constant with the name of a variable.
+// wrong reports whether V also refuses a change that is alone: after what it cannot read it gives
+// errors for what follows, and another program can have a constant with the name of a variable.
 func (w *tryout) wrong(x *rewrite) bool {
 	one := *w
-	one.p.input = []string{x.path}
-	return len(one.ask("alone", []*rewrite{x}, false)) > 0
+	if len(w.p.input) > 1 {
+		one.p.input = []string{x.path}
+	}
+	return slices.ContainsFunc(one.ask("alone", []*rewrite{x}, false), func(f *fault) bool { return !w.before[f.key()] })
 }
 
 // says reports whether some changes are enough for V to say something.
@@ -344,7 +361,7 @@ func (f *fault) key() string { return fmt.Sprintf("%s:%d: %s", f.path, f.line, f
 
 // ask checks the program with some changes in it, or with what V cannot accept in their places.
 func (w *tryout) ask(why string, list []*rewrite, none bool) (out []*fault) {
-	defer w.spent(why, time.Now())
+	defer w.spent.add(why, time.Now())
 	type piece struct {
 		syntax.Span
 		text string
@@ -422,9 +439,6 @@ func (w *tryout) ask(why string, list []*rewrite, none bool) (out []*fault) {
 	cmd := exec.Command(v, args...)
 	cmd.Dir = w.root
 	text, _ := cmd.CombinedOutput()
-	w.mu.Lock()
-	w.times++
-	w.mu.Unlock()
 	for l := range bytes.Lines(text) {
 		var e struct {
 			File, Severity, Message string
@@ -582,6 +596,11 @@ func (v *rewriter) expected(path, src string) (out []*rewrite) {
 	walk = func(n syntax.Node) (places []syntax.Expr) {
 		for _, x := range valuesOf(n) {
 			inside := walk(x)
+			if narrows(n) {
+				v.r.skip("what follows needs it to tell a type, or that there is something", 1)
+				places = append(places, inside...)
+				continue
+			}
 			if len(inside) == 0 || v.c.hash(fmt.Sprint(path, x.Pos()))%2 == 0 {
 				v.r.skip("inside of another value that is judged", len(inside))
 				inside = []syntax.Expr{x}
@@ -595,7 +614,9 @@ func (v *rewriter) expected(path, src string) (out []*rewrite) {
 			if x, ok := m.(syntax.Expr); ok && slices.Contains(skip, x) {
 				return
 			}
-			if _, attr := m.(*syntax.Attr); !attr {
+			if list, ok := n.(*syntax.ArrayType); ok && m == list.Len {
+				v.r.skip("the length of an array, which is part of its type", len(walk(m)))
+			} else if _, attr := m.(*syntax.Attr); !attr {
 				places = append(places, walk(m)...)
 			}
 		})
@@ -610,6 +631,28 @@ func (v *rewriter) expected(path, src string) (out []*rewrite) {
 		}
 	}
 	return out
+}
+
+// narrows reports whether n is a condition where its last value says something of a type.
+func narrows(n syntax.Node) bool {
+	b, ok := n.(*syntax.Binary)
+	if !ok {
+		return false
+	}
+	switch b.Op {
+	case syntax.Eq, syntax.Ne:
+		x, ok := b.Y.(*syntax.Lit)
+		return ok && x.Kind == syntax.KwNone
+	case syntax.AndAnd, syntax.OrOr:
+		found := false
+		syntax.Walk(b.Y, func(n syntax.Node) bool {
+			x, ok := n.(*syntax.Binary)
+			found = found || ok && (x.Op == syntax.KwIs || x.Op == syntax.NotIs || narrows(x))
+			return !found
+		})
+		return found
+	}
+	return false
 }
 
 // valuesOf lists the values right inside of n for which the rest of n may tell a type.

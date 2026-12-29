@@ -182,6 +182,20 @@ func (p *pen) typ(t sema.Type) string {
 	return text
 }
 
+// opened writes the beginning of a value of type t, such as [2]int{, "" if the file cannot. In
+// [2]fn () int{ V reads a function.
+func (p *pen) opened(t sema.Type) string {
+	if list, ok := t.(*sema.Fixed); ok {
+		if _, ok := list.Elem.(*sema.Fn); ok {
+			return ""
+		}
+	}
+	if name := p.typ(t); name != "" {
+		return name + "{"
+	}
+	return ""
+}
+
 // value writes the beginning of a value of type t in d, with the cursor where the rest of it
 // goes. It is false for what can be anything, such as a number or a text.
 func (p *pen) value(d *draft, t sema.Type) bool {
@@ -210,8 +224,8 @@ func (p *pen) value(d *draft, t sema.Type) bool {
 		d.add("}")
 		return true
 	case *sema.Fixed:
-		name := p.typ(t)
-		d.add(name + "{")
+		name := p.opened(t)
+		d.add(name)
 		d.stop("")
 		d.add("}")
 		return name != ""
@@ -338,8 +352,8 @@ func (p *pen) zero(t sema.Type, depth int) string {
 	case *sema.Map:
 		return "{}"
 	case *sema.Fixed, *sema.Chan:
-		if name := p.typ(t); name != "" {
-			return name + "{}"
+		if name := p.opened(t); name != "" {
+			return name + "}"
 		}
 	case *sema.Named:
 		o := w.DeclOf(pkg, u)

@@ -30,3 +30,11 @@ func TestOfTypes(t *testing.T) {
 		}
 	}
 }
+
+// TestSame tells apart two types with a name if one is of a program inside the module of the other.
+func TestSame(t *testing.T) {
+	of := func(pkg string) Type { return &Named{Pkg: pkg, Name: "Context"} }
+	if !Same(of("/veb"), of("/veb")) || Same(of("/veb/sse/sse_test.v"), of("/veb")) {
+		t.Error("a type is not the one of the same name in another module")
+	}
+}

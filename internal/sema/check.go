@@ -150,6 +150,17 @@ func (s *Scope) Visible(off int, f func(*Object, Type) bool) {
 	}
 }
 
+// Narrowed reports whether the code at off knows more of what is written as path, such as a.b, than
+// what its declaration says.
+func (s *Scope) Narrowed(path string, off int) bool {
+	for ; s != nil; s = s.Parent {
+		if slices.ContainsFunc(s.casts, func(k cast) bool { return k.path == path && int(k.from) <= off }) {
+			return true
+		}
+	}
+	return false
+}
+
 type fnInfo struct {
 	name string
 	ret  Type

@@ -2323,6 +2323,8 @@ func (c *checker) binaryWith(x *syntax.Binary, lt, want Type) Type {
 	w := lt
 	if lt == nil || lt == IntLit || lt == FloatLit {
 		w = want
+	} else if isNumber(lt) && isNumber(want) && c.under(lt) != c.under(want) { // two of these do not give what is expected
+		w = nil
 	}
 	return c.binaryResult(x, lt, c.value(x.Y, w))
 }

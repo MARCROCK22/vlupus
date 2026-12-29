@@ -86,6 +86,10 @@ func (w *World) Fits(pkg *Package, to, from Type) bool {
 		return true
 	}
 	if opt, ok := tu.(*Option); ok {
+		if _, ref := fu.(*Pointer); ref { // V does not put one in an option of what can hold it
+			_, ref = w.Under(pkg, opt.Elem).(*Pointer)
+			return ref && w.Fits(pkg, opt.Elem, from)
+		}
 		return w.Fits(pkg, opt.Elem, from)
 	}
 	n, ok := tu.(*Named)
@@ -127,12 +131,12 @@ func Same(a, b Type) bool {
 			return false
 		}
 	}
-	if known(a) && known(b) {
-		return true
-	}
 	ka, okA := KeyOf(a)
 	kb, okB := KeyOf(b)
-	return okA && okB && ka == kb
+	if okA && okB {
+		return ka == kb
+	}
+	return known(a) && known(b)
 }
 
 // NameOf returns the name at the end of a type, which is how whoever declares something with it

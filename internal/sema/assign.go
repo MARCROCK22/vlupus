@@ -139,7 +139,7 @@ func (c *checker) isReference(x syntax.Expr) bool {
 	switch x := x.(type) {
 	case *syntax.Ident:
 		o, _ := c.local(Plain(x.Name))
-		return o != nil && (o.ref || o.Mut && (o.Kind == ParamObj || o.captured))
+		return o != nil && o.Refers()
 	case *syntax.Paren:
 		return c.isReference(x.X)
 	case *syntax.MutExpr:

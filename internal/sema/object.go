@@ -90,6 +90,9 @@ func (o *Object) Shared() bool {
 	return false
 }
 
+// Refers reports whether the variable o stands for something of others, as a `mut` parameter does.
+func (o *Object) Refers() bool { return o.ref || o.Mut && (o.Kind == ParamObj || o.captured) }
+
 // Replaces reports whether the package of o has other declarations of the same thing, of
 // which this one counts.
 func (o *Object) Replaces() bool { return o.twin }

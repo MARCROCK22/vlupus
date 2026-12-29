@@ -31,6 +31,7 @@ type hope struct {
 	read      bool      // V reads through a reference there
 	fresh     bool      // it has to be made there: a variable needs a clone, or its value is not known
 	kept      bool      // it stays in a field
+	listed    bool      // it is an element of a list
 	compared  bool      // with ==
 	asked     bool      // it is a condition
 	changed   bool      // the function changes it, so it needs a variable
@@ -51,9 +52,9 @@ func (c *completer) expecting() {
 		if !c.inBody() { // to read the rest again takes longer
 			return
 		}
-		// Nothing is written: a letter there tells it.
+		// Nothing is written: a name that nothing can have there tells it.
 		at := c.here(syntax.Span{P: int32(off), E: int32(off)})
-		edited := c.s.WithEdited(c.file.Edited(at.Pos(), at.End(), "a"), c.file.Version)
+		edited := c.s.WithEdited(c.file.Edited(at.Pos(), at.End(), "_a"), c.file.Version)
 		v, there := near(edited, c.file.Path, at.Pos()+1)
 		if v == nil {
 			return
@@ -95,6 +96,12 @@ func (h *hope) around(in *sema.Info, path []syntax.Node, off int) {
 			continue
 		case *syntax.Arg:
 			h.changed = n.Mut
+			if i > 1 && n.Mut {
+				if _, ok := path[i-2].(*syntax.Spawn); ok { // it only takes references
+					h.typ = nil
+					return
+				}
+			}
 			call, ok := path[max(0, i-1)].(*syntax.Call)
 			if h.kept = n.Name != nil || !ok; ok {
 				h.argument(in, call, n, off)
@@ -108,19 +115,19 @@ func (h *hope) around(in *sema.Info, path []syntax.Node, off int) {
 			h.asked = n.Op == syntax.AndAnd || n.Op == syntax.OrOr
 			h.compared = n.Op == syntax.Eq || n.Op == syntax.Ne
 			h.exact = n.Op != syntax.Shl && n.Op != syntax.Arrow
-			switch in.World.Under(in.Pkg, h.typ).(type) {
-			case *sema.Pointer: // p + 1
-				if h.exact && !h.compared {
-					h.typ = nil
-				}
-			case *sema.Result: // V takes no operator after it
+			if adds := !h.exact && in.TypeOf(n) == sema.Void; !adds && !operates(in.World, in.Pkg, n.Op.String(), h.typ) {
 				h.typ = nil
 			}
 		case *syntax.AssignStmt:
 			for _, x := range n.Lhs {
 				other(x)
 			}
-			h.short, h.exact = n.Op == syntax.Assign, n.Op != syntax.Assign
+			if h.short = n.Op == syntax.Assign; !h.short {
+				if h.exact = true; !operates(in.World, in.Pkg, strings.TrimSuffix(n.Op.String(), "="), h.typ) {
+					h.typ = nil
+					return
+				}
+			}
 			switch in.World.Under(in.Pkg, h.typ).(type) {
 			case *sema.Array, *sema.Map:
 				h.fresh = true
@@ -147,11 +154,48 @@ func (h *hope) around(in *sema.Info, path []syntax.Node, off int) {
 			}
 		case *syntax.If, *syntax.IfBranch, *syntax.For, *syntax.Assert:
 			h.asked, h.exact = i > 0, true
+		case *syntax.ArrayLit:
+			h.exact, h.listed = true, true
+			for _, x := range n.Elems { // another one can tell something else
+				if t := in.TypeOf(x); (x.End() < off || off < x.Pos()) && sema.Known(t) && !alike(in, h.typ, t) {
+					h.typ = nil
+					return
+				}
+			}
 		default:
 			h.exact = true
 		}
 		return
 	}
+}
+
+// alike reports whether a list for values of type t can have one of type other: two numbers may
+// need a conversion, which is not looked at here.
+func alike(in *sema.Info, t, other sema.Type) bool {
+	_, plain := in.World.Under(in.Pkg, t).(*sema.Basic)
+	_, also := in.World.Under(in.Pkg, sema.Settled(other)).(*sema.Basic)
+	return plain && also || other == sema.None || other == sema.Nil || in.World.Fits(in.Pkg, t, other)
+}
+
+// operates reports whether V takes op between two values of type t.
+func operates(w *sema.World, pkg *sema.Package, op string, t sema.Type) bool {
+	equals := op == "==" || op == "!="
+	switch t := w.Under(pkg, t).(type) {
+	case *sema.Result:
+		return false
+	case *sema.Pointer: // p + 1
+		return equals
+	case *sema.Basic:
+		switch t {
+		case sema.Voidptr, sema.Byteptr, sema.Charptr:
+			return equals
+		case sema.Bool:
+			return equals || op == "&&" || op == "||"
+		case sema.F32, sema.F64:
+			return op != "%"
+		}
+	}
+	return op != "<<" && op != ">>" && op != ">>>" // of another type, even if it is a number
 }
 
 // apart reports whether V takes there only something that no list of names can tell: what a
@@ -177,13 +221,26 @@ func (h *hope) argument(in *sema.Info, call *syntax.Call, arg *syntax.Arg, off i
 	w := in.World
 	ci := in.CallAt(off)
 	if ci == nil || ci.Call != call { // a cast, which is for what has another type
+		if o, ok := w.Under(in.Pkg, h.typ).(*sema.Option); ok { // V gives it no other option
+			h.typ = o.Elem
+		}
 		if o := w.DeclOf(in.Pkg, h.typ); o == nil || o.Kind != sema.SumObj && o.Kind != sema.InterfaceObj {
 			h.typ = nil
 		}
 		return
 	}
-	if m, ok := call.Fn.(*syntax.Selector); ok && h.typ == sema.Bool && (ci.Obj == nil || ci.Obj.Pkg == w.Builtin) {
-		h.asked = slices.Contains([]string{"filter", "any", "all", "count"}, m.Sel.Name)
+	if i := slices.Index(call.Args, arg); ci.Fn != nil && i < len(ci.Fn.Shown().Params) && ci.Fn.Shown().Params[i].Kind == syntax.KwShared {
+		h.typ = nil // it needs the word too
+		return
+	}
+	if m, ok := call.Fn.(*syntax.Selector); ok && (ci.Obj == nil || ci.Obj.Pkg == w.Builtin) {
+		if h.typ == sema.Bool {
+			h.asked = slices.Contains([]string{"filter", "any", "all", "count"}, m.Sel.Name)
+		}
+		if m.Sel.Name == "map" { // what it gives tells the type of the list
+			h.exact = true
+			return
+		}
 	}
 	if _, ok := w.Under(in.Pkg, h.typ).(*sema.Fn); ok && ci.Obj != nil && ci.Obj.Lang != "" {
 		h.typ = nil // C has other sizes for the numbers
@@ -228,10 +285,16 @@ func (c *completer) fitting() {
 	if !ok || sema.NameOf(want) == "" {
 		return
 	}
-	_, list := c.in.World.Under(c.in.Pkg, want).(*sema.Array) // of a constant, which needs a clone in a field
-	keep := func(o *sema.Object) bool { return !((h.fresh || h.kept && list) && o.Kind == sema.ConstObj) }
+	clones := h.fresh // a constant with a list needs it in a field too
+	switch c.in.World.Under(c.in.Pkg, want).(type) {
+	case *sema.Array, *sema.Map:
+		clones = clones || h.kept
+	}
+	keep := func(o *sema.Object) bool {
+		return !(clones && o.Kind == sema.ConstObj || h.fresh && o.Kind == sema.GlobalObj)
+	}
 	c.offer(c.having(c.in.Pkg, want, key, ""), ofName, func(o *sema.Object) bool {
-		return keep(o) && !c.reserved(o) && !c.inside(o) && !slices.Contains(h.hidden, o.Name)
+		return keep(o) && !c.reserved(o) && !c.inside(o) && !slices.Contains(h.hidden, o.Name) && !slices.Contains(h.others, o.Name)
 	})
 	if p := c.home(want); p != nil && !p.SameModule(c.in.Pkg) {
 		for _, im := range c.in.Unit.Imports {
@@ -282,7 +345,10 @@ func (c *completer) takes(t sema.Type) bool {
 
 // localFits reports whether the variable o, of type t, can be given at the place.
 func (c *completer) localFits(o *sema.Object, t sema.Type) bool {
-	return c.hope.typ != nil && !o.Kind.IsType() && (o.Mut || !c.hope.changed) && !slices.Contains(c.hope.others, o.Name) && c.takes(t) &&
+	if c.hope.changed && (!o.Mut || !sema.Same(o.Type, t)) || c.hope.listed && o.Refers() {
+		return false
+	}
+	return c.hope.typ != nil && !o.Kind.IsType() && !slices.Contains(c.hope.others, o.Name) && c.takes(t) &&
 		!(c.hope.kept && c.lent(c.path, o, t)) && (!o.Shared() || c.locked(o.Name, c.path))
 }
 
@@ -302,7 +368,7 @@ func (c *completer) fields(o *sema.Object, t sema.Type) {
 		if m.Obj == nil || m.Obj.Kind != sema.FieldObj || slices.Contains(c.hope.others, label) || !c.in.Unit.Sees(c.in.World, c.in.Pkg, t, m.Obj) {
 			continue
 		}
-		if score, ok := c.either(m.Name, label); ok && c.takes(m.Type) {
+		if score, ok := c.either(m.Name, label); ok && c.takes(m.Type) && !c.in.ScopeAt(c.off).Narrowed(label, c.off) {
 			it := &Item{Label: label, Insert: o.Spelled() + "." + m.Obj.Spelled(), Kind: KindField, obj: m.Obj}
 			c.typed(it, m.Type)
 			if it.Snippet == "" {
@@ -415,7 +481,7 @@ func (c *completer) having(p *sema.Package, t sema.Type, key, word string) *shel
 		name := sema.NameOf(t)
 		var objs []*sema.Object
 		add := func(o *sema.Object) {
-			if about(o, name) && m.gives(o, fits) {
+			if (word != "" || !sema.IsBasic(o.Name)) && about(o, name) && m.gives(o, fits) {
 				objs = append(objs, o)
 			}
 		}
@@ -501,13 +567,13 @@ func (c *completer) write(t sema.Type) {
 		if t == sema.Type(u) && (h.short || h.compared) && h.qualifier == "" {
 			c.offer(absent, toLack, nil)
 		}
-		if _, alias := u.Elem.(*sema.Named); alias { // as in pen.value
-			if _, ref := w.Under(pkg, u.Elem).(*sema.Pointer); ref {
-				return
-			}
+		if h.exact {
+			return
 		}
-		if !h.exact {
+		if ref, ok := w.Under(pkg, u.Elem).(*sema.Pointer); !ok {
 			c.write(u.Elem)
+		} else if _, alias := u.Elem.(*sema.Named); !alias { // as in pen.value, and V does not take nil
+			c.literal(ref.Elem, "&", toWrite)
 		}
 	case *sema.Basic:
 		if u == sema.Bool && !h.asked && !h.compared && h.qualifier == "" {
@@ -623,9 +689,9 @@ func (c *completer) literal(t sema.Type, before string, rank int) {
 
 // empty offers a value of type t without anything in it.
 func (c *completer) empty(t sema.Type, rank int) {
-	if typ := c.pen(c.off).typ(t); typ != "" {
-		c.form(KindVariable, typ+"{}", sema.NameOf(t), "", rank, func(p *pen, d *draft) bool {
-			d.add(p.typ(t) + "{")
+	if typ := c.pen(c.off).opened(t); typ != "" {
+		c.form(KindVariable, typ+"}", sema.NameOf(t), "", rank, func(p *pen, d *draft) bool {
+			d.add(p.opened(t))
 			d.stop("")
 			d.add("}")
 			return true

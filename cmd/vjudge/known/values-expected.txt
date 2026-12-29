@@ -1,1 +1,4 @@
 ^V refuses a literal: .*aliases mutable data.*\tvlib/v/tests/maps/map_field_clone_before_entry_write_test\.v:	V asks for the clone itself there
+^V refuses a value of an enum: match case `…` is handled more than once\tvlib/gg/canvas/gpu_context\.v:	the conditions of a match have to be different, and which ones there are in the others is not looked at
+^V refuses a call: undefined C identifier: `…`\tvlib/v/tests/c_inferred_global_assignment_test\.c\.v:	what was there is what declares the name for V
+^V refuses another name: cannot access fields of an Option[^\t]*\tvlib/v/tests/options/option_if_unwrap_test\.v:	the value that was there told V that there is something in the variable

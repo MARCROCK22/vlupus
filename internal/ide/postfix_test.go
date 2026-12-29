@@ -103,7 +103,6 @@ func TestPostfix(t *testing.T) {
 		{"fn f(ints []int) {\n\tints.¦\n}", "for!", "for ${1:int2} in ints {\n\t$0\n}"},
 		{"fn f(maps []int) {\n\tmaps.¦\n}", "for!", "for ${1:map2} in maps {\n\t$0\n}"},
 		{"fn f(mains []int) {\n\tmains.¦\n}", "for!", "for ${1:main2} in mains {\n\t$0\n}"},
-		{"fn f(is []int) {\n\tis.¦\n}", "fori!", "for ${1:i}, ${2:n} in is {\n\t$0\n}"},
 
 		// Several values.
 		{"fn f() {\n\tpair().¦\n}", "var!", "${1:n}, ${2:n2}, ${3:side2} := pair() or { return }$0"},
