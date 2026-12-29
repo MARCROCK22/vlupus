@@ -188,6 +188,8 @@ func (t *tree) examine(rel string) (err error) {
 		var x *symbol
 		if len(next) > 0 {
 			x, next = next[0], next[1:]
+		} else if x = t.shown(out, alone, func(x *symbol) bool { return try(func(ch swap) bool { return ch.x == x && on(ch) }) }); x != nil {
+			said = whyFailed(out)
 		} else {
 			x = t.search(files, on, func(on func(swap) bool) bool {
 				ok := try(on)
@@ -247,6 +249,23 @@ func (t *tree) examine(rel string) (err error) {
 		t.r.bad("test that nobody looked into", rel+":1:1", "%s", whyFailed(out))
 	}
 	return err
+}
+
+// shown returns a symbol that breaks a test by itself and whose new name is in what the test
+// says, for that is quicker than to search. The ones in passed do not.
+func (t *tree) shown(out string, passed map[*symbol]bool, passes func(*symbol) bool) *symbol {
+	tried := 0
+	for _, name := range newOnes.FindAllString(out, -1) {
+		x := t.named[name]
+		if x == nil || passed[x] || tried == 8 {
+			continue
+		}
+		if tried++; !passes(x) {
+			return x
+		}
+		passed[x] = true
+	}
+	return nil
 }
 
 // siblings returns the other fields or values of the type of x, if x is not the first one that
