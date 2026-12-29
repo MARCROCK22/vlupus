@@ -111,9 +111,9 @@ var askedName = regexp.MustCompile(`\btypeof\b|\b[A-Z]\.name\b|\.type_name\(`)
 // 'App' for one of the program.
 func saysType(lit string, o *sema.Object) bool {
 	name := strings.TrimLeft(strings.Trim(lit, `'"`), "&[]?!")
-	mod, of := "", name
-	if i := strings.LastIndexByte(name, '.'); i >= 0 {
-		mod, of = name[:i], name[i+1:]
+	mod, of, ok := strings.CutLast(name, ".")
+	if !ok {
+		mod, of = "", name
 	}
 	in := ""
 	if o.Unit != nil {
