@@ -3263,3 +3263,17 @@ fn main() {
 	list << int // ERROR `int` is a type, not a value
 	println(list)
 }
+-- flags_that_v_does_not_have.v --
+fn main() {
+	$if windwos { // ERROR undefined name `windwos`
+		println(1)
+	}
+	$if windows {
+		println(2)
+	} $else $if a_flag_of_mine { // ERROR undefined name `a_flag_of_mine`
+		println(3)
+	}
+	$if little_endian || big_endian {
+		println(gone) // ERROR undefined name `gone`
+	}
+}

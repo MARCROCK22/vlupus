@@ -326,8 +326,18 @@ var flags = strings.Fields(`macos darwin mac ios linux windows freebsd openbsd n
 	mingw msvc cplusplus no_backtrace gcboehm gcboehm_opt prealloc autofree no_bounds_checking freestanding nofloat
 	threads builtin_write_buf_to_fd_should_use_c_write`)
 
+// others are the rest of the names that a `$if` can ask about without a `?`.
+var others = strings.Fields(`mach hpux gnu qnx haiku serenity vinix plan9 wasm32_wasi apk js js_node js_browser js_freestanding
+	prod glibc syscalls interpreter es5 profile fast_math`)
+
 // IsFlag reports whether a bare name is a flag in every `$if`.
 func IsFlag(name string) bool { return slices.Contains(flags, name) }
+
+// HasFlag reports whether a bare name can be a flag in a `$if`. The ones that are given to V with
+// -d need a `?`.
+func (t Target) HasFlag(name string) bool {
+	return IsFlag(name) || slices.Contains(others, name) || t.Flag(name) != Maybe || t.Defined(name) == Yes
+}
 
 // Flag evaluates a bare name of a `$if` condition.
 func (t Target) Flag(name string) Truth {
@@ -344,6 +354,8 @@ func (t Target) Flag(name string) Truth {
 		return truth(!slices.Contains([]string{"i386", "arm32", "rv32", "ppc", "wasm32"}, t.Arch))
 	case "x32":
 		return truth(slices.Contains([]string{"i386", "arm32", "rv32", "ppc", "wasm32"}, t.Arch))
+	case "little_endian", "big_endian":
+		return truth(slices.Contains([]string{"ppc", "ppc64", "s390x", "sparc64"}, t.Arch) == (name == "big_endian"))
 	case "freestanding":
 		return truth(t.Define == name) // for a file that is only for that
 	case "native":

@@ -1779,6 +1779,7 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 	}
 	fails := false    // the branch before leaves an error
 	forTypes := true  // no condition of a $if up to here asks about the platform or a flag
+	reached := true   // V surely reads this condition of a $if
 	var before []cast // what follows from the earlier conditions being false
 	for i, b := range x.Branches {
 		live := project.Yes
@@ -1790,7 +1791,8 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 				continue
 			}
 			if b.Cond != nil {
-				c.comptimeCond(b.Cond)
+				c.comptimeCond(b.Cond, reached && !valued)
+				reached = reached && condTruth(b.Cond, c.w.Target) == project.No
 				forTypes = forTypes && ofTypes(c.unit.File.Src[b.Cond.Pos():b.Cond.End()])
 			}
 			body := func() {
@@ -2099,20 +2101,22 @@ func plain(t Type) bool {
 	return isNumber(t) && t != Rune && t != Char && t != Isize && t != Usize
 }
 
-func (c *checker) comptimeCond(x syntax.Expr) {
+// comptimeCond checks the condition of a $if. V looks for a name only if it is alone, in a $if that
+// is a statement.
+func (c *checker) comptimeCond(x syntax.Expr, alone bool) {
 	switch x := x.(type) {
 	case *syntax.BadExpr:
 		if x.X != nil {
-			c.comptimeCond(x.X)
+			c.comptimeCond(x.X, false)
 		}
 	case *syntax.Paren:
-		c.comptimeCond(x.X)
+		c.comptimeCond(x.X, false)
 	case *syntax.Unary:
-		c.comptimeCond(x.X)
+		c.comptimeCond(x.X, false)
 	case *syntax.Binary:
 		if x.Op == syntax.AndAnd || x.Op == syntax.OrOr {
-			c.comptimeCond(x.X)
-			c.comptimeCond(x.Y)
+			c.comptimeCond(x.X, false)
+			c.comptimeCond(x.Y, false)
 			return
 		}
 		c.mute++
@@ -2130,13 +2134,17 @@ func (c *checker) comptimeCond(x syntax.Expr) {
 			c.value(x, nil)
 			return
 		}
+		if alone && o == nil && !c.w.Target.HasFlag(name) {
+			c.expr(x, nil)
+			return
+		}
 		c.role(x, Flag, nil)
 	case *syntax.Postfix: // flag ?
 		if id, ok := x.X.(*syntax.Ident); ok {
 			c.role(id, Flag, nil)
 			return
 		}
-		c.comptimeCond(x.X)
+		c.comptimeCond(x.X, false)
 	default:
 		c.mute++
 		c.expr(x, nil)

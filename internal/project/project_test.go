@@ -120,6 +120,7 @@ func TestFlags(t *testing.T) {
 	for name, want := range map[string]project.Truth{
 		"linux": project.Yes, "windows": project.No, "macos": project.No, "x64": project.Yes, "amd64": project.Yes, "arm64": project.No,
 		"js": project.No, "tinyc": project.Maybe, "debug": project.Maybe, "bsd": project.No, "msvc": project.No, "mingw": project.No,
+		"little_endian": project.Yes, "big_endian": project.No,
 	} {
 		if got := linux.Flag(name); got != want {
 			t.Errorf("%s: got %v, want %v", name, got, want)
@@ -127,6 +128,12 @@ func TestFlags(t *testing.T) {
 	}
 	if windows := (project.Target{OS: "windows", Arch: "amd64"}); windows.Flag("msvc") != project.Maybe {
 		t.Error("on Windows there are several compilers of C")
+	}
+	if (project.Target{Arch: "s390x"}).Flag("big_endian") != project.Yes {
+		t.Error("the bytes of s390x go from the big end")
+	}
+	if !linux.HasFlag("trace") || !linux.HasFlag("prod") || !linux.HasFlag("tinyc") || linux.HasFlag("other") {
+		t.Error("V has some flags, and the ones that are given")
 	}
 	if linux.Defined("trace") != project.Yes || linux.Defined("other") != project.Maybe {
 		t.Error("a flag given by a file name is known, any other is not")

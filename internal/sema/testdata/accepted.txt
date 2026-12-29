@@ -3564,3 +3564,30 @@ fn main() {
 	x := ?int(1)
 	println(typeof(x).name == typeof[?int]().name)
 }
+-- flags_of_v.v --
+const is_on = true
+
+fn main() {
+	$if is_on {
+		println(1)
+	}
+	$if a_flag_of_mine ? {
+		println(2)
+	}
+	$if fast_math {
+		println(3)
+	} $else $if prod {
+		println(4)
+	}
+	$if linux || windows || macos {
+		println(5)
+	} $else $if another_flag {
+		println(6)
+	}
+	x := $if a_flag_of_mine {
+		7
+	} $else {
+		8
+	}
+	println(x)
+}
