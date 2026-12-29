@@ -183,6 +183,8 @@ interface Named {
 		{"fn f(n Named) {\n\tn.¦\n}", "name: field string, type_name", ""},
 		{"type Other = Named\n\nfn f(n Other) {\n\tn.¦\n}", "name: field string", "type_name type_idx"},
 		{"type Other = Animal\n\nfn f(a Other) {\n\ta.¦\n}", "legs, type_name", ""},
+		{"type Other = &Animal\n\nfn f(a Other) {\n\ta.¦\n}", "legs, str, free", "type_name type_idx"},
+		{"fn f(a &Animal) {\n\ta.¦\n}", "legs, type_name", ""},
 		{"fn f(mut n Named) {\n\tif n is Cat {\n\t\tn.¦\n\t}\n}", "name: field string, type_name", "id"},
 		{"fn f(mut n Named) {\n\tif mut n is Cat {\n\t\tn.¦\n\t}\n}", "id", ""},
 		{"fn f(mut n Named) {\n\tmatch n {\n\t\tCat { n.¦ }\n\t\telse {}\n\t}\n}", "id", ""},

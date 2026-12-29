@@ -1104,10 +1104,12 @@ func (w *World) members(pkg *Package, unit *Unit, t Type, done map[*Object]bool)
 	provided := []string{"free", "clone"}
 	var o *Object
 	alias := false
-	if n, ok := deref(w.Under(pkg, deref(t))).(*Named); ok {
+	under := w.Under(pkg, deref(t))
+	if n, ok := deref(under).(*Named); ok {
 		o, alias = w.decl(pkg, n), !identical(n, deref(t))
 	}
-	if o != nil && (o.Kind == SumObj || o.Kind == InterfaceObj && !alias) {
+	_, hidden := under.(*Pointer) // by the alias of a reference
+	if o != nil && !hidden && (o.Kind == SumObj || o.Kind == InterfaceObj && !alias) {
 		provided = append(provided, "type_name", "type_idx")
 	}
 	_, ptr := t.(*Pointer)
