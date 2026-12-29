@@ -114,12 +114,7 @@ func (c *checker) fromInterface(x syntax.Expr) bool {
 	c.casts = 0
 	t := c.typeQuietly(x)
 	c.casts = casts
-	n, ok := c.base(t).(*Named)
-	if !ok {
-		return false
-	}
-	o := c.w.decl(c.pkg, n)
-	return o == nil || o.Kind == InterfaceObj
+	return c.isInterface(t)
 }
 
 // isPlace reports whether x names something that has an address.
