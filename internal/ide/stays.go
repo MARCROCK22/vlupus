@@ -81,8 +81,10 @@ func together(s *cache.Snapshot, roots []string, path string, all []*sema.Object
 	for _, o := range all[1:] {
 		if err := stays(s, roots, path, o); err != nil {
 			of := ownerName(o)
-			if t, ok := s.World(s.Config.Target).OwnerOf(o).(*sema.Named); ok && o.Owner == nil {
-				of += "." + t.Name
+			if o.Owner == nil {
+				if t, ok := s.World(s.Config.Target).OwnerOf(o).(*sema.Named); ok {
+					of += "." + t.Name
+				}
 			}
 			return fmt.Errorf("`%s` goes with the one of `%s`, and %v", o.Name, of, err)
 		}
