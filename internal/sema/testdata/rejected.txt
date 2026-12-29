@@ -1675,15 +1675,15 @@ fn main() {
 type Any = int | string
 
 fn main() {
-	a := u8(1, 2) // ERROR assignment mismatch: 1 variable but 2 values
-	b := Any(1, 2) // ERROR assignment mismatch: 1 variable but 2 values
+	a := u8(1, 2) // ERROR a conversion to `u8` takes only one value, got 2
+	b := Any(1, 2) // ERROR a conversion to `Any` takes only one value, got 2
 	c := u8(1,
-		2) // ERROR assignment mismatch: 1 variable but 2 values
+		2) // ERROR a conversion to `u8` takes only one value, got 2
 	println('${a} ${b}')
 }
 
 fn conversion_of_two() u8 {
-	return u8(1, 2) // ERROR expected 1 value, got 2
+	return u8(1, 2) // ERROR a conversion to `u8` takes only one value, got 2
 }
 -- struct_operand.v --
 struct Aa {}
@@ -2909,4 +2909,83 @@ fn main() {
 	println('${name:(no_width)}') // ERROR undefined name `no_width`
 	println('${name:(-no_width)}') // ERROR undefined name `no_width`
 	println('${2.5:(n).(no_width)f}') // ERROR undefined name `no_width`
+}
+-- conversions_that_lack_a_value.v --
+type Metres = int
+
+fn plus(a int, b int) int {
+	return a + b
+}
+
+fn main() {
+	mut n := 3
+	if int() == 0 { // ERROR `int()` needs a value
+		println(n)
+	}
+	if n == 3 && u8() < 1 { // ERROR `u8()` needs a value
+		println(n)
+	}
+	if string() == '' { // ERROR `string()` needs a value
+		println(n)
+	}
+	if !(int() == 0) { // ERROR `!` needs a `bool`, not `int`
+		println(n)
+	}
+	for Metres() == 1 { // ERROR `Metres()` needs a value
+		println(n)
+	}
+	assert int() == 0 // ERROR `int()` needs a value
+	a := int() << 4 // ERROR `int()` needs a value
+	b := n | u32() >> 4 // ERROR `u32()` needs a value
+	println(a + b)
+	n = int() & n // ERROR `int()` needs a value
+	println(int()) // ERROR `int()` needs a value
+	println(1 + Metres()) // ERROR `Metres()` needs a value
+	println((int()) + 1) // ERROR `int()` needs a value
+	println(int(u8())) // ERROR `u8()` needs a value
+	println(-int()) // ERROR `int()` needs a value
+	println(int().str()) // ERROR `int()` needs a value
+	println(plus(1, int()) + 2) // ERROR `int()` needs a value
+	println([plus(1, int())]) // ERROR `int()` needs a value
+	println(int(plus(1, int()))) // ERROR `int()` needs a value
+	println('${plus(1, int())}') // ERROR `int()` needs a value
+	println([]int()) // ERROR `[]int()` needs a value
+	println(plus(1,
+		int())) // ERROR `int()` needs a value
+}
+-- conversions_of_several_values.v --
+type Seconds = int
+
+struct Holder[T] {
+	a T
+}
+
+fn takes(n int, m int) int {
+	return n + m
+}
+
+fn gives_int() int {
+	return int(1, 2) // ERROR a conversion to `int` takes only one value, got 2
+}
+
+fn main() {
+	list := [1, 2, 3]
+	x := int(1, 2) // ERROR a conversion to `int` takes only one value, got 2
+	mut y := Seconds(1, 2, 3) // ERROR a conversion to `Seconds` takes only one value, got 3
+	y = Seconds(1, 2) // ERROR a conversion to `Seconds` takes only one value, got 2
+	println(takes(int(x, 1), 2)) // ERROR a conversion to `int` takes only one value, got 2
+	println(list[int(x, 1)]) // ERROR a conversion to `int` takes only one value, got 2
+	println('${u8(x, 1)}') // ERROR a conversion to `u8` takes only one value, got 2
+	println(list.map(int(it, 2))) // ERROR a conversion to `int` takes only one value, got 2
+	println([]int{len: int(x, 1)}) // ERROR a conversion to `int` takes only one value, got 2
+	println([]int(list, 1)) // ERROR a conversion to `[]int` takes only one value, got 2
+	println(Holder[int](1, 2)) // ERROR a conversion to `Holder[int]` takes only one value, got 2
+	if x == int(1, 2) { // ERROR a conversion to `int` takes only one value, got 2
+		println(y)
+	}
+	f := [fn () int {
+		return int(1, 2) // ERROR a conversion to `int` takes only one value, got 2
+	}]
+	println(f.len)
+	assert x == int(1, 2) // ERROR a conversion to `int` takes only one value, got 2
 }

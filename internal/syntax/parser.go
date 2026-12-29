@@ -61,6 +61,8 @@ type parser struct {
 	flagged  bool // the next block is that of a `$if`
 	inBranch int  // the token that opens the branch of the `match`, or of the `$if`, that this is in, or 0
 	casts    int  // how many are around, which V does not ask to be closed
+	several  int  // the token where the last value begins of the last cast with more than one
+	empty    int  // the token that closes the last cast without a value
 	heads    int  // how many headers and branches this is in, for whose blocks V does not ask the `{`
 	// generated is set in an `@[generated]` module, where types may have any name.
 	generated bool
@@ -1499,8 +1501,10 @@ func (p *parser) fields(isInterface, loose bool) (fields []*Field, methods []*Fn
 			if len(f.Attrs) > old {
 				p.unexpected("the attributes after the default value")
 			}
+			at := p.i
 			p.next()
 			f.Default = p.initExpr()
+			p.severalSince(at)
 		}
 		f.Attrs = append(f.Attrs, p.fieldAttrs()...)
 		f.Span = p.span(from)
@@ -2513,7 +2517,7 @@ func (p *parser) blockOf(stmt func() Stmt) *Block {
 	} else if !p.opens() {
 		return b
 	}
-	inBranch, casts := p.inBranch, p.casts
+	inBranch, casts, several := p.inBranch, p.casts, p.several
 	if p.casts = 0; ends {
 		p.inBranch = 0
 	} else if (branch || flagged) && p.i > at {
@@ -2547,7 +2551,7 @@ func (p *parser) blockOf(stmt func() Stmt) *Block {
 			}
 		}
 	})
-	p.inBranch, p.casts = inBranch, casts
+	p.inBranch, p.casts, p.several = inBranch, casts, several
 	b.Span = p.span(b.P)
 	return b
 }
@@ -2632,7 +2636,11 @@ func (p *parser) anyStmt() Stmt {
 		return d
 	case KwAssert:
 		p.next()
+		at := p.i
 		a := &Assert{X: p.expr(precLowest)}
+		if p.toks[p.several].Kind != Number {
+			p.severalSince(at)
+		}
 		if p.got(Comma) {
 			a.Msg = p.expr(precLowest)
 		} else {
@@ -2723,7 +2731,7 @@ func (p *parser) exprList() (out []Expr) {
 
 // simpleStmt parses an expression, assignment or definition.
 func (p *parser) simpleStmt(appends bool) Stmt {
-	start, first, let := p.pos(), p.k(), len(p.loose)
+	start, first, let, at := p.pos(), p.k(), len(p.loose), p.i
 	var lhs []Expr
 	for {
 		lhs = append(lhs, p.lhsExpr(appends && len(lhs) == 0))
@@ -2757,6 +2765,9 @@ func (p *parser) simpleStmt(appends bool) Stmt {
 	}
 	p.next()
 	rhs := p.exprList()
+	if len(lhs) > 1 {
+		p.severalSince(at)
+	}
 	if p.k().IsAssign() {
 		p.ended(let, "the end of the statement")
 	}

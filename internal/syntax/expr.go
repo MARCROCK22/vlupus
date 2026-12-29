@@ -358,7 +358,7 @@ func (p *parser) looksStructLit() bool {
 }
 
 func (p *parser) structLit(typ Expr) Expr {
-	s := &StructLit{Type: typ, LBrace: p.pos()}
+	s, open := &StructLit{Type: typ, LBrace: p.pos()}, p.i
 	p.opens()
 	p.within(func() {
 		p.list(RBrace, func() {
@@ -389,6 +389,9 @@ func (p *parser) structLit(typ Expr) Expr {
 			}
 		})
 	})
+	if _, isArray := typ.(*ArrayType); !isArray {
+		p.severalSince(open)
+	}
 	s.Span = p.span(int32(typ.Pos()))
 	p.checkLit(s)
 	return s
@@ -464,7 +467,7 @@ func (p *parser) arg() *Arg {
 	return a
 }
 
-func (p *parser) call(fn Expr) Expr { return p.callOf(fn, casts(fn) || p.castsToC(fn)) }
+func (p *parser) call(fn Expr) Expr { return p.callOf(fn, Casts(fn) || p.castsToC(fn)) }
 
 // castsToC reports whether what comes next is the rest of `&C.name(x)`. It is also a cast for V,
 // but may be the address of what a function returns, which takes any number of values.
@@ -489,9 +492,9 @@ func (p *parser) castsToC(fn Expr) bool {
 	return end != 1
 }
 
-// casts reports whether fn(x) is x as another type. V takes only one value there, and does
+// Casts reports whether fn(x) is x as another type. V takes only one value there, and does
 // not ask for the parenthesis that closes it.
-func casts(fn Expr) bool {
+func Casts(fn Expr) bool {
 	capital := func(s string) bool { return s != "" && s[0] >= 'A' && s[0] <= 'Z' }
 	if ix, ok := fn.(*Index); ok { // Tree[int](x)
 		fn = ix.X
@@ -522,7 +525,11 @@ func (p *parser) callOf(fn Expr, cast bool) *Call {
 		for {
 			p.skipSemis()
 			if p.k() == RParen {
-				c.RParen = p.pos()
+				if c.RParen = p.pos(); cast {
+					p.empty = p.i
+				} else if p.empty > open && p.casts == 0 {
+					p.checkLast(c)
+				}
 				p.next()
 				return
 			}
@@ -534,6 +541,14 @@ func (p *parser) callOf(fn Expr, cast bool) *Call {
 			if cast {
 				x := p.expr(precLowest)
 				c.Args = append(c.Args, &Arg{Span: p.span(p.toks[before].Pos), X: x})
+				for p.k() == Comma && p.closed(open) && p.allClosed(open) {
+					if p.next(); p.k() == RParen {
+						p.forgive()
+						break
+					}
+					p.several = p.i
+					c.Args = append(c.Args, p.arg())
+				}
 				if p.k() == RParen {
 					c.RParen = p.pos()
 				}
@@ -574,6 +589,62 @@ func (p *parser) callOf(fn Expr, cast bool) *Call {
 	return c
 }
 
+// checkLast puts a BadExpr in a cast without a value that is at the end of what a call takes, where
+// it needs one: V takes the `)` of the cast for its value and the next one for its end, so that the
+// call has none.
+func (p *parser) checkLast(c *Call) {
+	if len(c.Args) == 0 {
+		return
+	}
+	x := emptyCast(c.Args[len(c.Args)-1].X)
+	if x == nil || strings.ContainsAny(p.src[x.RParen:c.RParen], "\n,") { // any of them ends the cast
+		return
+	}
+	for i := 1; p.peek(i).Kind == RParen; i++ {
+		if !slices.Contains(p.closes[p.decl:p.i], int32(p.i+i)) { // it closes nothing but this
+			p.forgive()
+			return
+		}
+	}
+	at := Span{x.RParen, x.RParen}
+	x.Args = []*Arg{{Span: at, X: &BadExpr{exprNode: exprNode{at}}}}
+}
+
+// emptyCast returns the cast without a value whose end for V is that of x.
+func emptyCast(x Expr) *Call {
+	switch x := x.(type) {
+	case *Call:
+		if n := len(x.Args); n > 0 {
+			if c := emptyCast(x.Args[n-1].X); c != nil {
+				return c
+			}
+		} else if Casts(x.Fn) {
+			return x
+		}
+		return emptyCast(x.Fn)
+	case *Paren:
+		return emptyCast(x.X)
+	case *Unary:
+		return emptyCast(x.X)
+	case *Selector:
+		return emptyCast(x.X)
+	case *Binary:
+		if c := emptyCast(x.X); c != nil {
+			return c
+		}
+		return emptyCast(x.Y)
+	}
+	return nil
+}
+
+// severalSince notes that V takes a cast with several values that is after the token i: for it the
+// second one is another element, or the message of an `assert`.
+func (p *parser) severalSince(i int) {
+	if p.several > i {
+		p.forgive()
+	}
+}
+
 // isArg reports whether the brace at the cursor opens a map that is an argument, not the
 // body of `if f(a {`.
 func (p *parser) isArg() bool {
@@ -585,6 +656,23 @@ func (p *parser) isArg() bool {
 func (p *parser) closed(i int) bool {
 	n := p.closing(i - p.i)
 	return n > 0 && p.peek(n).Kind == RParen
+}
+
+// allClosed reports whether something closes each of the parentheses that the token i can be in.
+func (p *parser) allClosed(i int) bool {
+	for i--; i >= p.decl; i-- {
+		switch at := p.closes[i]; p.toks[i].Kind {
+		case LParen:
+			if at == 0 {
+				return p.closed(i)
+			}
+		case LBrace, LBrack:
+			if at == 0 || int(at) > p.i {
+				return true
+			}
+		}
+	}
+	return true
 }
 
 func (p *parser) index(x Expr) Expr {
@@ -1159,7 +1247,7 @@ func (p *parser) arrayExpr() Expr {
 
 // elements parses a list after the bracket that opens it.
 func (p *parser) elements(start int32) Expr {
-	a := &ArrayLit{}
+	a, open := &ArrayLit{}, p.i
 	p.within(func() {
 		p.inList = true
 		for p.skipSemis(); p.k() != RBrack && p.k() != EOF && p.k() != RBrace && !p.startsDecl(); p.skipSemis() {
@@ -1172,6 +1260,7 @@ func (p *parser) elements(start int32) Expr {
 		}
 	})
 	p.want(RBrack)
+	p.severalSince(open)
 	if p.k() == Not && p.attached() {
 		p.next()
 		a.Fixed = true
@@ -1260,7 +1349,7 @@ func (p *parser) typeAfterBrackets(j int) bool {
 }
 
 func (p *parser) mapLit() Expr {
-	start, errs := p.pos(), len(p.errs)
+	start, errs, open := p.pos(), len(p.errs), p.i
 	p.next()
 	m := &MapLit{}
 	p.within(func() {
@@ -1297,6 +1386,7 @@ func (p *parser) mapLit() Expr {
 			p.comma()
 		})
 	})
+	p.severalSince(open)
 	if m.Orm && len(p.errs) > errs && p.mentions("dynamic") && p.mentions("sql") { // V only keeps the words in it
 		p.errs = p.errs[:errs]
 		p.loose = append(p.loose, Error{Pos: start, End: p.prevEnd()})
@@ -1751,6 +1841,7 @@ func (p *parser) matchExpr(comptime bool, body func() *Block) *Match {
 					b.Conds = p.patterns()
 				} else {
 					p.withHeader(branchHeader, func() {
+						defer p.severalSince(p.i)
 						for {
 							b.Conds = append(b.Conds, p.matchCond())
 							if !p.got(Comma) {

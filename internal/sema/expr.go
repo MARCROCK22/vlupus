@@ -2292,7 +2292,39 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 	return t
 }
 
+// binary types an operation. V takes for the value of a conversion that has none all that comes
+// after it: `int() == 1` is an int.
 func (c *checker) binary(x *syntax.Binary, want Type) Type {
+	t := c.operation(x, want)
+	if t == Void || !c.takesRest(x) {
+		return t
+	}
+	switch x.Op {
+	case syntax.Shl, syntax.Shr, syntax.Pipe, syntax.Amp, syntax.Caret:
+		if x.X == c.empty {
+			c.lacksValue(c.empty)
+		}
+	}
+	return c.zero
+}
+
+// takesRest reports whether x begins with the last conversion that has no value.
+func (c *checker) takesRest(x syntax.Expr) bool {
+	if c.empty == nil || c.empty.Pos() != x.Pos() {
+		return false
+	}
+	for b, ok := x.(*syntax.Binary); ok; b, ok = x.(*syntax.Binary) {
+		x = b.X
+	}
+	return x == c.empty
+}
+
+// lacksValue reports a conversion that has no value.
+func (c *checker) lacksValue(x *syntax.Call) {
+	c.errorf(x, "count", "`"+c.unit.File.Src[x.Fn.Pos():x.Fn.End()]+"()` needs a value")
+}
+
+func (c *checker) operation(x *syntax.Binary, want Type) Type {
 	asked := c.asked == x // (a == 1)? is for its operands: it gives none if a is none
 	switch x.Op {
 	case syntax.AndAnd, syntax.OrOr:
@@ -2307,12 +2339,12 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 		}
 		slices.Reverse(chain)
 		last := chain[0].X
-		c.operandBool(last, x.Op, asked && last == x.X)
+		c.operandBool(last, x.Op, asked && last == x.X, true)
 		s := c.open(syntax.Span{P: int32(chain[0].Y.Pos()), E: int32(x.End())})
 		for _, b := range chain {
 			c.narrow(c.casting(last, x.Op == syntax.AndAnd), last.End())
 			last = b.Y
-			c.operandBool(last, x.Op, asked && b == x)
+			c.operandBool(last, x.Op, asked && b == x, false)
 		}
 		c.close(s)
 		return Bool
@@ -2435,12 +2467,17 @@ func isShortBlock(b *syntax.Block) bool {
 	return ok && isShort(s.X)
 }
 
-func (c *checker) operandBool(x syntax.Expr, op syntax.Kind, asked bool) {
+func (c *checker) operandBool(x syntax.Expr, op syntax.Kind, asked, left bool) {
 	t := c.value(x, Bool)
+	if left && c.takesRest(x) {
+		return
+	}
 	if asked {
 		t, _ = unwrap(t)
 	}
-	if b, ok := c.under(t).(*Basic); ok && b != Bool && b != Nil && b != Void {
+	if u := c.under(t); u != Bool && known(u) && x != c.empty && c.takesRest(x) {
+		c.lacksValue(c.empty)
+	} else if b, ok := u.(*Basic); ok && b != Bool && b != Nil && b != Void {
 		c.errorf(x, "operand", "`"+op.String()+"` needs a `bool`, not `"+c.fmt(settle(t))+"`")
 	} else if _, wrapped := unwrap(t); wrapped {
 		c.mustUnwrap(x, t)

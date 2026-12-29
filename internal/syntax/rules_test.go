@@ -203,6 +203,7 @@ func TestTaken(t *testing.T) {
 		in("for a\n(b) {\n}\nfor (a\n(b)) {\n}\nfor (a\nb == c) {\n}"),
 		in("a := {, 'b': 1,, 'c': 2}\nif d == @E {\n}\nf(\n\ta\n\tb\nc\n)"),
 		in("x := c 'a' + r 'b'"),
+		in("a := int(1, 2)\nb := c(int(d, 'e'), 1)\nf(g(Foo(1, 2)), 3)"),
 		"type C Foo = int\n",
 		"import a import b.c { d } import e as f\nfn C.f(A int)\ntype B = fn (A int)\n",
 		in("a b\nc?.d()\ne?\n(f)"),

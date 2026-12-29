@@ -92,7 +92,17 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 	}
 	switch t := ft.(type) {
 	case *typeValue: // a cast
-		// V gives a zero for one without a value, except in the arguments of a call.
+		cast := syntax.Casts(x.Fn) && len(c.tparams) == 0
+		if n := len(x.Args); n == 0 && cast {
+			c.empty, c.zero = x, t.T
+		} else if n > 1 && cast { // V takes the others for what comes after it
+			c.errorf(syntax.Span{P: x.Args[1].P, E: x.Args[n-1].E}, "count", "a conversion to `"+c.fmt(t.T)+"` takes only one value, got "+strconv.Itoa(n))
+		} else if n == 1 {
+			if _, missing := x.Args[0].X.(*syntax.BadExpr); missing {
+				c.lacksValue(x)
+				return t.T
+			}
+		}
 		for _, a := range x.Args {
 			if _, isIdent := a.X.(*syntax.Ident); isIdent && t.T == nil {
 				c.expr(a.X, nil)

@@ -2082,7 +2082,9 @@ func (c *checker) condition(x syntax.Expr, where string) {
 		c.fn.lost = true
 	}
 	u := c.under(t)
-	if b, ok := u.(*Basic); ok && b != Bool && b != Void && b != Nil {
+	if x != c.empty && c.takesRest(x) && known(u) && u != Bool {
+		c.lacksValue(c.empty)
+	} else if b, ok := u.(*Basic); ok && b != Bool && b != Void && b != Nil {
 		c.errorf(x, "condition", "the condition of `"+where+"` must be a `bool`, not `"+c.fmt(settle(t))+"`")
 	} else if _, wrapped := unwrap(t); wrapped {
 		c.mustUnwrap(x, t)
