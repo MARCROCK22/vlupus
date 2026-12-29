@@ -469,7 +469,23 @@ func (c *checker) implements(n *Named, o *Object, t Type) bool {
 		defer func() { c.comparing = nil }()
 	}
 	c.comparing = append(c.comparing, comparison{o, t})
-	return c.missingMember(n, o, t, map[*Object]bool{}) == ""
+	if c.info == nil {
+		return c.missingMember(n, o, t, map[*Object]bool{}) == ""
+	}
+	before := len(c.info.ties)
+	ok := c.missingMember(n, o, t, map[*Object]bool{}) == ""
+	if !ok {
+		c.info.ties = c.info.ties[:before]
+	}
+	return ok
+}
+
+// stands records that a member of a type of another module is the one that an interface asks
+// for, since the value is used as one here.
+func (c *checker) stands(want, got *Object) {
+	if c.info != nil && got != nil && got.Pkg != c.pkg && got.Unit != nil {
+		c.info.ties = append(c.info.ties, [2]*Object{want, got})
+	}
 }
 
 // comparison is the question whether a type implements an interface.
@@ -508,10 +524,15 @@ func (c *checker) missingMember(n *Named, o *Object, t Type, done map[*Object]bo
 				}
 			}
 		}
+		c.stands(m, got.Obj)
 	}
 	for _, f := range in.fields {
-		if got, found := c.find(t, f.Name, false); found == absent || found == present && got.Method {
+		got, found := c.find(t, f.Name, false)
+		if found == absent || found == present && got.Method {
 			return f.Name
+		}
+		if found == present {
+			c.stands(f, got.Obj)
 		}
 	}
 	for _, em := range in.embeds {

@@ -290,8 +290,9 @@ func (in *Info) SharedAt(off int) (objs []*Object) {
 	return objs
 }
 
-// Ties calls f with the fields called name that two structs have to go on calling the same:
-// V makes one of the other, as in A{...b}, or takes it for the other when they have no name.
+// Ties calls f with the members called name that two types have to go on calling the same:
+// V makes one of the other, as in A{...b}, or takes it for the other, as one of another module
+// for an interface.
 func (in *Info) Ties(name string, f func(a, b *Object)) {
 	for _, p := range in.all() {
 		for _, t := range p.ties {

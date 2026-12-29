@@ -191,6 +191,19 @@ fn main() { println(out.Writer(disk.File{}).write()) }
 disk.v:3: pub fn (f File) put() int { return 1 }
 net.v:4: fn (c Conn) put() int { return 2 }
 out.v:2: pub interface Writer { put() int }`},
+		{"method of an interface like that of a type of a module", `
+-- main.v --
+import strings
+interface Sink {
+mut:
+	write_string|(s string)
+}
+fn end(mut s Sink) { s.write_string('') }
+fn main() {
+	mut b := strings.new_builder(1)
+	b.write_string('')
+}
+`, "put", "main.v:4: \tput(s string)\nmain.v:6: fn end(mut s Sink) { s.put('') }"},
 		{"type parameter of a type with the name of one in another program", `
 -- bench.v --
 module main
@@ -1134,6 +1147,26 @@ func TestStays(t *testing.T) {
 struct C.Deep { inner struct { size| int } }
 fn f(d C.Deep) int { return d.inner.size }
 `, "`size` is a name of C"},
+		{"field of an interface that a list is used as", `
+-- main.v --
+interface Sized { len| int }
+fn main() { println(Sized([1]).len) }
+`, "goes with the one of `builtin.array`, and `len` is declared outside of this project"},
+		{"method of an interface that a type of a module is used as elsewhere", `
+-- main.v --
+interface Sink {
+mut:
+	write_string|(s string)
+}
+fn end(mut s Sink) {}
+fn main() {}
+-- more.v --
+import strings
+fn done() {
+	mut b := strings.new_builder(1)
+	end(mut b)
+}
+`, "goes with the one of `strings.Builder`, and `write_string` is declared outside of this project"},
 		{"error outside of the project", `
 -- main.v --
 struct NotFound {}

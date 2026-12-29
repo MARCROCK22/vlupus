@@ -244,10 +244,10 @@ func (r *renamer) ties(all []*sema.Object, files []string, add func(*sema.Object
 		files = append(files, containing(r.ctx, r.s, r.roots, related(r.s, r.roots, o), cache.Spread)...)
 	}
 	slices.Sort(files)
-	for _, path := range slices.Compact(files) {
-		in := r.s.Check(path)
-		if in == nil || r.ctx.Err() != nil {
-			continue
+	for _, t := range tied(r.ctx, r.s, slices.Compact(files), all[0].Name) {
+		if slices.ContainsFunc(all, t[0].Same) || slices.ContainsFunc(all, t[1].Same) {
+			add(t[0])
+			add(t[1])
 		}
 		in.Ties(all[0].Name, func(a, b *sema.Object) {
 			if slices.ContainsFunc(all, a.Same) || slices.ContainsFunc(all, b.Same) {

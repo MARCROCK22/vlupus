@@ -129,7 +129,14 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 
 // convert reports a struct that is converted to something that it cannot be.
 func (c *checker) convert(x syntax.Expr, to, from Type) {
-	if len(c.tparams) > 0 || !c.isStruct(from) {
+	if len(c.tparams) > 0 {
+		return
+	}
+	fits := true
+	if n, o := c.iface(to); o != nil {
+		fits = c.assignable(n, from) // which also tells what goes together
+	}
+	if !c.isStruct(from) {
 		return
 	}
 	for p, ok := x.(*syntax.Paren); ok; p, ok = x.(*syntax.Paren) {
@@ -152,7 +159,7 @@ func (c *checker) convert(x syntax.Expr, to, from Type) {
 			return // V converts what it holds
 		}
 		c.checkVariant(x, u, from)
-		if o := c.w.decl(c.pkg, u); !cast && o != nil && o.Kind == InterfaceObj && !c.assignable(u, from) {
+		if o := c.w.decl(c.pkg, u); !cast && !fits {
 			c.errorf(x, "cast", "`"+c.fmt(from)+"` does not implement `"+c.fmt(to)+"`")
 		} else if !cast && variable && o != nil && o.Kind == InterfaceObj && !slices.Contains(c.locked, path(x)) &&
 			slices.ContainsFunc(c.w.Demands(c.pkg, o), func(m Member) bool { return !m.Method && m.Mut }) {

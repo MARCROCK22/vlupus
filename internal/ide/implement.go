@@ -141,15 +141,19 @@ func having(ctx context.Context, s *cache.Snapshot, roots, files []string, name 
 // link is a member of an interface with what stands for it in a type.
 type link struct {
 	iface, impl *sema.Object
-	builtin     bool // the type is of builtin and the interface is not
+	// apart says that the type is of builtin, or of a module that nothing can change, and
+	// the interface is not. It has a method `clone`, but not because of the interfaces of others.
+	apart bool
 }
 
 // links pairs the members called name of the interfaces with those of the types
 // that implement them, in some files under roots.
 func links(ctx context.Context, s *cache.Snapshot, roots, files []string, name string) []link {
-	types := having(ctx, s, roots, files, name)
+	types := foreignTypes(s, roots, files)
+	foreign := len(types)
+	types = append(types, having(ctx, s, roots, files, name)...)
 	var out []link
-	for _, i := range append(foreignTypes(s, roots, files), types...) {
+	for n, i := range types {
 		if !i.isInterface() {
 			continue
 		}
@@ -157,17 +161,35 @@ func links(ctx context.Context, s *cache.Snapshot, roots, files []string, name s
 		if m == nil {
 			continue
 		}
-		for _, t := range types {
-			if ctx.Err() != nil || t.obj.Same(i.obj) {
+		for k, t := range types {
+			if ctx.Err() != nil || t.obj.Same(i.obj) || n < foreign && k < foreign {
 				continue
 			}
 			// What a type has from C or JS goes on having its name.
 			if x := t.gives(m); x != nil && !x.Same(m) && language(x) == "" && t.w.Implements(t.pkg, t.obj, i.obj) {
-				out = append(out, link{m, x, everywhere(s, t.obj) && !everywhere(s, i.obj)})
+				out = append(out, link{m, x, k < foreign || everywhere(s, t.obj) && !everywhere(s, i.obj)})
 			}
 		}
 	}
 	return out
+}
+
+// tied lists the members called name that go with each other because of what some files do,
+// such as to use a value of a type as an interface.
+func tied(ctx context.Context, s *cache.Snapshot, files []string, name string) [][2]*sema.Object {
+	if len(files) > Many {
+		s = s.Aside()
+	}
+	found := make([][][2]*sema.Object, len(files))
+	cache.Parallel(len(files), func(i int) {
+		if ctx.Err() != nil {
+			return
+		}
+		if in := s.Check(files[i]); in != nil {
+			in.Ties(name, func(a, b *sema.Object) { found[i] = append(found[i], [2]*sema.Object{a, b}) })
+		}
+	})
+	return slices.Concat(found...)
 }
 
 // shared pairs the fields called name of the variants of each sum type that lets
@@ -181,7 +203,7 @@ func shared(ctx context.Context, s *cache.Snapshot, roots, files []string, name 
 		first := t.w.FieldOf(t.pkg, t.obj, name)
 		for _, v := range t.w.VariantsOf(t.pkg, t.obj) {
 			if m := t.w.FieldOf(t.pkg, v, name); m != nil && first != nil && !m.Same(first) {
-				out = append(out, link{first, m, false})
+				out = append(out, link{iface: first, impl: m})
 			}
 		}
 	}
@@ -194,6 +216,7 @@ func shared(ctx context.Context, s *cache.Snapshot, roots, files []string, name 
 // a sum type.
 func family(ctx context.Context, s *cache.Snapshot, roots []string, objs []*sema.Object, sums bool) []*sema.Object {
 	known := map[string][]link{} // by module: each takes part in other programs
+	used := map[string][][2]*sema.Object{}
 	out := slices.Clone(objs)
 	add := func(x *sema.Object) {
 		if !slices.ContainsFunc(out, x.Same) {
@@ -225,14 +248,20 @@ func family(ctx context.Context, s *cache.Snapshot, roots []string, objs []*sema
 			known[x.Pkg.Key] = all
 		}
 		for _, l := range all {
-			if l.builtin { // it has a method `clone`, but not because of the interfaces of others
+			if !l.iface.Same(x) && !l.impl.Same(x) {
 				continue
 			}
-			if l.iface.Same(x) {
-				add(l.impl)
-			} else if l.impl.Same(x) {
-				add(l.iface)
+			if l.apart {
+				at := l.iface.Pkg.Key
+				if _, ok := used[at]; !ok {
+					used[at] = tied(ctx, s, related(s, roots, l.iface), x.Name)
+				}
+				if !slices.ContainsFunc(used[at], func(t [2]*sema.Object) bool { return l.iface.Same(t[0]) && l.impl.Same(t[1]) }) {
+					continue
+				}
 			}
+			add(l.iface)
+			add(l.impl)
 		}
 	}
 	return out
@@ -271,14 +300,6 @@ func Implementations(ctx context.Context, s *cache.Snapshot, roots []string, pat
 				found = append(found, l.impl)
 			} else if l.impl.Same(o) {
 				found = append(found, l.iface)
-			}
-		}
-		if o.Owner != nil && o.Owner.Kind == sema.InterfaceObj {
-			i := typeIn{v.in.World, o.Pkg, o.Owner}
-			for _, t := range foreignTypes(s, roots, files) { // which nothing can rename, so they are no links
-				if x := t.gives(o); x != nil && !t.isInterface() && t.implements(i) {
-					found = append(found, x)
-				}
 			}
 		}
 	case o.Kind == sema.InterfaceObj:
