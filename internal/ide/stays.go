@@ -236,7 +236,8 @@ func prefixC(mod string) string { return mod[strings.LastIndexByte(mod, '.')+1:]
 
 // withOwner finds the name of something in a text, in a function that has that of its type in
 // another, or that of its module if of is empty: V makes a value of the type there, or writes
-// it in C as (mod__Type){.name = 1}, where mod__ may be a constant, and as x->name.
+// it in C as (mod__Type){.name = 1}, where mod__ may be a constant, as x->name, and as x.name if
+// x is a variable of the type.
 func withOwner(f *cache.File, mod, of, name string) (Location, bool) {
 	quoted := func(text, name string) int {
 		return max(strings.Index(text, "'"+name+"'"), strings.Index(text, `"`+name+`"`))
@@ -250,11 +251,20 @@ func withOwner(f *cache.File, mod, of, name string) (Location, bool) {
 		return quoted(text, full) >= 0 || of != "" && (mod == "builtin" && quoted(text, of) >= 0 ||
 			strings.Contains(text, "("+prefix+of+"){") || constant && strings.Contains(text, "}"+of+"){"))
 	}
-	if !owned(f.Text()) {
+	variable := prefix + of + " " // mod__Type x = f(); and then x.name
+	if !owned(f.Text()) && (of == "" || !strings.Contains(f.Text(), variable)) {
 		return Location{}, false
 	}
 	for _, d := range f.Unit().File.Decls {
 		text := f.Text()[d.Pos():d.End()]
+		if of != "" && strings.Contains(text, variable) {
+			for _, l := range words(f, syntax.Span{P: int32(d.Pos()), E: int32(d.End())}, name) {
+				x, ok := strings.CutSuffix(f.Text()[d.Pos():l.Span.Pos()], ".")
+				if x = x[strings.LastIndexAny(x, " (")+1:]; ok && x != "" && strings.Contains(text, variable+x+" ") {
+					return l, true
+				}
+			}
+		}
 		at := quoted(text, name) + 1
 		if of != "" {
 			for _, in := range []struct{ before, after string }{{"{.", " = "}, {" .", " = "}, {"->", ")"}, {"->", " "}, {"->", ";"}} {

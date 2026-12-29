@@ -1125,6 +1125,16 @@ pub struct Channel { cap| u32 }
 module gen
 fn gen(known []string) string { return if 'sync.Channel' in known { 'int__str(ch->cap)' } else { '' } }
 `, "the compiler of V looks for `cap` by its name, in gen.v:2"},
+		{"field that the compiler reads from a variable", `
+-- vlib/builtin/builtin.v --
+module builtin
+-- vlib/strconv/strconv.v --
+module strconv
+pub struct Dec64 { m| u64 }
+-- vlib/v/gen/gen.v --
+module gen
+fn gen() []string { return ['strconv__Dec64 d = decimal(mant);', 'u64 m = d.m;'] }
+`, "the compiler of V looks for `m` by its name, in gen.v:2"},
 		{"constant that the compiler works out", `
 -- vlib/builtin/builtin.v --
 module builtin
