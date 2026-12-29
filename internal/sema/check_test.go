@@ -1,10 +1,12 @@
 package sema_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
@@ -67,6 +69,31 @@ func TestPrograms(t *testing.T) {
 		dir := vtest.Write(t, strings.ReplaceAll(string(b), "\r\n", "\n"))
 		for _, f := range vtest.Split(string(b)) {
 			verify(t, s, filepath.Join(dir, f.Name))
+		}
+	}
+}
+
+// TestSameFields makes sure that the functions that are checked at once get the same fields of a
+// type: they are compared by their objects.
+func TestSameFields(t *testing.T) {
+	var src strings.Builder
+	src.WriteString("struct Big {\n")
+	for i := range 300 {
+		fmt.Fprintf(&src, "\tf%d map[string][]int\n", i)
+	}
+	src.WriteString("}\n")
+	path := filepath.Join(vtest.Write(t, "-- main.v --\n"+src.String()), "main.v")
+	for range 20 {
+		in := cache.New(vtest.Config()).Check(path)
+		big := in.World.TypeOf(in.Pkg.Lookup("Big"))
+		var first [4]*sema.Object
+		var wg sync.WaitGroup
+		for i := range first {
+			wg.Go(func() { first[i] = in.World.Fields(in.Pkg, big)[0].Obj })
+		}
+		wg.Wait()
+		if first != [4]*sema.Object{first[0], first[0], first[0], first[0]} {
+			t.Fatal("a field is several objects")
 		}
 	}
 }
