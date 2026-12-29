@@ -3,6 +3,7 @@ package ide
 import (
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
@@ -44,7 +45,7 @@ type mention struct {
 
 // foreign finds name in the parts of a declaration that are not V, and in the
 // templates it uses.
-func foreign(s *cache.Snapshot, f *cache.File, d syntax.Stmt, name string) (out []mention) {
+func foreign(s *cache.Snapshot, in *sema.Info, f *cache.File, d syntax.Stmt, name string) (out []mention) {
 	add := func(from syntax.Span, list []Location) {
 		for _, l := range list {
 			out = append(out, mention{from, l})
@@ -59,7 +60,7 @@ func foreign(s *cache.Snapshot, f *cache.File, d syntax.Stmt, name string) (out 
 		}
 		return true
 	})
-	templates(s, f, d, func(from syntax.Span, path string, _ bool) {
+	templates(s, in, f, d, func(from syntax.Span, path string, _ bool) {
 		add(from, inTemplate(s, path, name, map[string]bool{}))
 	})
 	return out
@@ -67,15 +68,13 @@ func foreign(s *cache.Snapshot, f *cache.File, d syntax.Stmt, name string) (out 
 
 // templates calls each with the templates that a declaration uses, and whether V finds
 // them by the name of the function.
-func templates(s *cache.Snapshot, f *cache.File, d syntax.Stmt, each func(from syntax.Span, path string, own bool)) {
+func templates(s *cache.Snapshot, in *sema.Info, f *cache.File, d syntax.Stmt, each func(from syntax.Span, path string, own bool)) {
 	template := func(from syntax.Span, args []syntax.Expr) {
 		file := ""
 		if len(args) > 0 {
-			lit, ok := args[0].(*syntax.StringLit)
-			if !ok || len(lit.Parts) > 0 {
+			if file = pathOf(in, d, f.Text(), args[0], 0); file == "" {
 				return
 			}
-			file = strings.Trim(lit.Span.Text(f.Text()), `'"`)
 		} else if fn, ok := d.(*syntax.FnDecl); ok { // the one named after the function
 			file = fn.Name.Name + ".html"
 		}
@@ -107,6 +106,72 @@ func templates(s *cache.Snapshot, f *cache.File, d syntax.Stmt, each func(from s
 		}
 		return true
 	})
+}
+
+// pathOf returns the path that V works out when it compiles for x, "" if it does not know it:
+// a text, or what constants, variables and os.join_path make of some. x is in the declaration
+// d of the file of in, or in a constant of its module if d is nil.
+func pathOf(in *sema.Info, d syntax.Stmt, src string, x syntax.Expr, depth int) string {
+	if depth > 9 {
+		return ""
+	}
+	again := func(x syntax.Expr) string { return pathOf(in, d, src, x, depth+1) }
+	of := func(at int) *sema.Object {
+		if u := in.UseAt(at); d != nil && u != nil {
+			return u.Obj
+		}
+		return nil
+	}
+	var o *sema.Object
+	switch x := x.(type) {
+	case *syntax.StringLit:
+		if len(x.Parts) == 0 {
+			return strings.Trim(x.Span.Text(src), `'"`)
+		}
+	case *syntax.Paren:
+		return again(x.X)
+	case *syntax.Binary:
+		if a, b := again(x.X), again(x.Y); x.Op == syntax.Plus && a != "" && b != "" {
+			return a + b
+		}
+	case *syntax.Call:
+		if sel, ok := x.Fn.(*syntax.Selector); ok && strings.HasPrefix(sel.Sel.Name, "join_path") {
+			var parts []string
+			for _, a := range x.Args {
+				parts = append(parts, again(a.X))
+			}
+			if !slices.Contains(parts, "") {
+				return filepath.Join(parts...)
+			}
+		}
+	case *syntax.Selector:
+		if x.Sel.Name == "path_separator" {
+			return string(filepath.Separator)
+		}
+		o = of(x.Sel.Pos())
+	case *syntax.Ident:
+		if o = of(x.Pos()); d == nil {
+			o = in.Pkg.Lookup(sema.Plain(x.Name))
+		}
+	}
+	if o == nil {
+		return ""
+	}
+	if c, ok := o.Node.(*syntax.ConstSpec); ok {
+		return pathOf(in, nil, o.Unit.File.Src, c.Value, depth+1)
+	}
+	value := ""
+	syntax.Walk(d, func(n syntax.Node) bool {
+		if s, ok := n.(*syntax.DefineStmt); ok {
+			for i, v := range s.Vars {
+				if v.Name.Span == o.Span && i < len(s.Rhs) {
+					value = again(s.Rhs[i])
+				}
+			}
+		}
+		return true
+	})
+	return value
 }
 
 var templateCall = regexp.MustCompile(`\$(tmpl|html|v?w?eb\.html)\(`)

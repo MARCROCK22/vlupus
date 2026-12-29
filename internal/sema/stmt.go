@@ -1307,7 +1307,14 @@ func (c *checker) comptimeCond(x syntax.Expr) {
 		c.expr(x, nil)
 		c.mute--
 	case *syntax.Ident:
-		if o, _ := c.local(Plain(x.Name)); o != nil && c.w.Target.Flag(x.Name) == project.Maybe { // a bool that V can compute
+		name := Plain(x.Name)
+		o, _ := c.local(name)
+		if o == nil {
+			if o = c.pkg.Lookup(name); o != nil && o.Kind != ConstObj {
+				o = nil
+			}
+		}
+		if o != nil && c.w.Target.Flag(x.Name) == project.Maybe { // a bool that V can compute
 			c.value(x, nil)
 			return
 		}

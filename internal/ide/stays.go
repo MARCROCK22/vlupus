@@ -114,7 +114,8 @@ func inCompiler(s *cache.Snapshot, roots []string, o *sema.Object) (Location, bo
 		})
 	}
 	full := o.Name
-	t, member := s.World(s.Config.Target).OwnerOf(o).(*sema.Named)
+	w := s.World(s.Config.Target)
+	t, member := w.OwnerOf(o).(*sema.Named)
 	if member {
 		full = t.Name + "." + full
 	}
@@ -129,8 +130,7 @@ func inCompiler(s *cache.Snapshot, roots []string, o *sema.Object) (Location, bo
 			}
 		}
 	}
-	all := append(inC, texts...)
-	short, whole := []string{o.Name}, slices.Clip(inC)
+	short, whole := []string{o.Name}, slices.Clone(inC)
 	generic := len(o.TypeParams()) > 0
 	if generic { // an instance is called name_T_int
 		short = append(short, o.Name+"_T_")
@@ -138,21 +138,33 @@ func inCompiler(s *cache.Snapshot, roots []string, o *sema.Object) (Location, bo
 			whole = append(whole, name+"_T_")
 		}
 	}
-	whole = slices.Clip(whole)
 	owner := o.Unit.Module[strings.LastIndexByte(o.Unit.Module, '.')+1:]
+	near := []string{owner}
 	if member {
-		owner = t.Name
+		near = []string{t.Name, prefixC(o.Unit.Module) + t.Name}
+		self := w.DeclOf(o.Pkg, t)
+		o.Pkg.Names(func(g *sema.Object) { // mod__global.name
+			if g.Kind == sema.GlobalObj && self != nil && self.Same(w.DeclOf(o.Pkg, w.TypeOf(g))) {
+				global := prefixC(o.Unit.Module) + g.Name
+				inC, near = append(inC, global+"."+o.Name, global+"->"+o.Name), append(near, global)
+			}
+		})
 	}
-	near := naming(append(whole, owner, prefixC(o.Unit.Module)+owner)...)
-	for _, path := range naming(append(whole, short...)...) {
+	near = naming(append(near, whole...)...)
+	all := append(slices.Clip(inC), texts...)
+	for _, path := range naming(append(short, whole...)...) {
 		_, named := slices.BinarySearch(near, path)
 		if !named && o.Unit.Module != "builtin" {
 			continue // it has the name, but not that of its type or its module
 		}
 		f := s.File(path)
 		src := f.Text()
-		if named && member && o.Kind != sema.EnumValueObj {
-			if at, ok := withType(f, o.Unit.Module, t.Name, o.Name); ok {
+		if named && o.Kind != sema.EnumValueObj {
+			of := ""
+			if member {
+				of = t.Name
+			}
+			if at, ok := withOwner(f, o.Unit.Module, of, o.Name); ok {
 				return at, true
 			}
 		}
@@ -175,7 +187,9 @@ func inCompiler(s *cache.Snapshot, roots []string, o *sema.Object) (Location, bo
 					continue
 				}
 				before, quoted := src[from-1], src[at] == '\'' || src[at] == '"' || instance
-				if i < len(inC) && !isWord(before) || quoted && (before == '\'' || before == '"' || before == '.' && name != o.Name) {
+				// It writes @{mod.name(x)} in place of what a template has.
+				written := src[at] == '(' && name != o.Name && (strings.HasSuffix(src[:from], `\${`) || strings.HasSuffix(src[:from], `@{`))
+				if i < len(inC) && !isWord(before) || quoted && (before == '\'' || before == '"' || before == '.' && name != o.Name) || written {
 					return Location{f, syntax.Span{P: int32(from), E: int32(at)}}, true
 				}
 			}
@@ -187,34 +201,37 @@ func inCompiler(s *cache.Snapshot, roots []string, o *sema.Object) (Location, bo
 // prefixC returns what the names of a module start with in C.
 func prefixC(mod string) string { return mod[strings.LastIndexByte(mod, '.')+1:] + "__" }
 
-// withType finds the name of a member in a text, in a function that has that of its type in
-// another: V makes a value of the type there, or writes it in C as (mod__Type){.name = 1},
-// where mod__ may be a constant.
-func withType(f *cache.File, mod, of, name string) (Location, bool) {
+// withOwner finds the name of something in a text, in a function that has that of its type in
+// another, or that of its module if of is empty: V makes a value of the type there, or writes
+// it in C as (mod__Type){.name = 1}, where mod__ may be a constant, and as x->name.
+func withOwner(f *cache.File, mod, of, name string) (Location, bool) {
 	quoted := func(text, name string) int {
 		return max(strings.Index(text, "'"+name+"'"), strings.Index(text, `"`+name+`"`))
 	}
-	prefix := prefixC(mod)
-	constant := quoted(f.Text(), prefix) >= 0
-	typed := func(text string) bool {
-		return quoted(text, mod+"."+of) >= 0 || mod == "builtin" && quoted(text, of) >= 0 ||
-			strings.Contains(text, "("+prefix+of+"){") || constant && strings.Contains(text, "}"+of+"){")
+	prefix, full := prefixC(mod), mod
+	if of != "" {
+		full += "." + of
 	}
-	if !typed(f.Text()) {
+	constant := quoted(f.Text(), prefix) >= 0
+	owned := func(text string) bool {
+		return quoted(text, full) >= 0 || of != "" && (mod == "builtin" && quoted(text, of) >= 0 ||
+			strings.Contains(text, "("+prefix+of+"){") || constant && strings.Contains(text, "}"+of+"){"))
+	}
+	if !owned(f.Text()) {
 		return Location{}, false
 	}
 	for _, d := range f.Unit().File.Decls {
 		text := f.Text()[d.Pos():d.End()]
-		at := quoted(text, name)
-		for _, before := range []string{"{.", " ."} {
-			if at < 0 {
-				if at = strings.Index(text, before+name+" = "); at >= 0 {
-					at++
+		at := quoted(text, name) + 1
+		if of != "" {
+			for _, in := range []struct{ before, after string }{{"{.", " = "}, {" .", " = "}, {"->", ")"}, {"->", " "}, {"->", ";"}} {
+				if i := strings.Index(text, in.before+name+in.after); at == 0 && i >= 0 {
+					at = i + len(in.before)
 				}
 			}
 		}
-		if at >= 0 && typed(text) {
-			at += d.Pos() + 1
+		if at > 0 && owned(text) {
+			at += d.Pos()
 			return Location{f, syntax.Span{P: int32(at), E: int32(at + len(name))}}, true
 		}
 	}
@@ -234,7 +251,7 @@ func ownTemplate(s *cache.Snapshot, o *sema.Object) (file string) {
 	}
 	for _, d := range in.Unit.File.Decls {
 		if fn, ok := d.(*syntax.FnDecl); ok && fn.Name.Span == o.Span {
-			templates(s, s.File(o.Unit.Path), d, func(_ syntax.Span, path string, own bool) {
+			templates(s, in, s.File(o.Unit.Path), d, func(_ syntax.Span, path string, own bool) {
 				if own {
 					file = path
 				}

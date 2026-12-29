@@ -892,6 +892,46 @@ fn f(k Kind) int {
 	}
 }
 `, "number", "main.v:3: fn (i Item) number() int { return 1 }\nmain.v:9: \t\tList, Maybe { k.elem.number() }"},
+		{"variable of a template whose path is made of others", `
+-- main.v --
+import os
+const dir = 'pages'
+const file = dir + os.path_separator + 'hi.txt'
+fn hi() string {
+	value| := 'hi'
+	path := os.join_path(dir, ('ho.txt'))
+	return $tmpl(file) + $tmpl(path)
+}
+-- pages/hi.txt --
+@value
+-- pages/ho.txt --
+@value
+`, "text", "main.v:5: \ttext := 'hi'\n? hi.txt:1\n? ho.txt:1"},
+		{"function called as one that the compiler of V calls itself", `
+-- vlib/builtin/builtin.v --
+module builtin
+-- vlib/os/os.v --
+module os
+pub fn quoted|(s string) string { return s }
+-- vlib/v/builder/cc.v --
+module builder
+import os
+fn cc(file string) string { return 'cc ${os.quoted(file)}' }
+`, "escaped", "cc.v:3: fn cc(file string) string { return 'cc ${os.escaped(file)}' }\nos.v:2: pub fn escaped(s string) string { return s }"},
+		{"constant in a condition for the compiler", `
+-- main.v --
+const quiet| = true
+fn main() {
+	$if !quiet { println('hi') }
+}
+`, "silent", "main.v:1: const silent = true\nmain.v:3: \t$if !silent { println('hi') }"},
+		{"method with the name of a type", `
+-- main.v --
+struct Any { value int }
+fn (a Any) bool|() bool { return a.value == 1 }
+struct Decoder {}
+fn (d Decoder) decode[T](value T) bool { return bool(value) }
+`, "truth", "main.v:2: fn (a Any) truth() bool { return a.value == 1 }"},
 		{"method of an alias of a C struct", `
 -- main.v --
 struct C.Counter { value int }
@@ -971,6 +1011,47 @@ pub struct Time| {}
 module gen
 const now = 'time__Time now;'
 `, "the compiler of V looks for `Time` by its name, in gen.v:2"},
+		{"field that the compiler reads from a global", `
+-- vlib/builtin/builtin.v --
+module builtin
+-- vlib/builtin/closure/closure.v --
+module closure
+struct Closure { get_data| fn () voidptr }
+__global g_closure = Closure{}
+-- vlib/v/gen/gen.v --
+module gen
+const call = 'ctx = closure__g_closure.get_data();'
+`, "the compiler of V looks for `get_data` by its name, in gen.v:2"},
+		{"field that the compiler reads through a pointer", `
+-- vlib/builtin/builtin.v --
+module builtin
+-- vlib/sync/channels.v --
+module sync
+pub struct Channel { cap| u32 }
+-- vlib/v/gen/gen.v --
+module gen
+fn gen(known []string) string { return if 'sync.Channel' in known { 'int__str(ch->cap)' } else { '' } }
+`, "the compiler of V looks for `cap` by its name, in gen.v:2"},
+		{"constant that the compiler works out", `
+-- vlib/builtin/builtin.v --
+module builtin
+-- vlib/os/os.v --
+module os
+pub const path_separator| = '/'
+-- vlib/v/parser/parser.v --
+module parser
+fn value(base string, name string) string { return if base == 'os' && name == 'path_separator' { '/' } else { '' } }
+`, "the compiler of V looks for `path_separator` by its name, in parser.v:2"},
+		{"function that the compiler calls in templates", `
+-- vlib/builtin/builtin.v --
+module builtin
+-- vlib/veb/escape.v --
+module veb
+pub fn filter|(s string) string { return s }
+-- vlib/v/parser/tmpl.v --
+module parser
+const before = '\${veb.filter('
+`, "the compiler of V looks for `filter` by its name, in tmpl.v:2"},
 		{"error that the compiler looks for", `
 -- main.v --
 struct NotFound {}

@@ -109,7 +109,7 @@ func uses(ctx context.Context, s *cache.Snapshot, files []string, objs []*sema.O
 			if text := f.Text()[d.Pos():d.End()]; !strings.Contains(text, o.Name) && !hasTemplate(text) {
 				continue
 			}
-			for _, m := range foreign(s, f, d, o.Name) {
+			for _, m := range foreign(s, in, f, d, o.Name) {
 				if m.File == f && in.UseAt(m.Span.Pos()) != nil {
 					continue // it is V after all
 				}
@@ -150,7 +150,7 @@ func unknown(in *sema.Info, f *cache.File, d syntax.Stmt, o *sema.Object, asC []
 	// In generic code V takes f() for a method of the receiver when there is no function f.
 	var called *syntax.Ident
 	fn, own := d.(*syntax.FnDecl)
-	own = own && fn.Receiver != nil && o.Kind == sema.MethodObj
+	own = own && fn.Receiver != nil && o.Kind == sema.MethodObj && !slices.Contains(sema.BasicNames(), o.Name) // or it is bool(x)
 	syntax.Walk(d, func(n syntax.Node) bool {
 		switch n := n.(type) {
 		case *syntax.ModuleDecl, *syntax.ImportDecl:
