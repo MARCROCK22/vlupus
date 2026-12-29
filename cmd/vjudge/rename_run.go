@@ -305,21 +305,22 @@ func (t *tree) inTexts(x *symbol, files []string) (found bool) {
 	return found
 }
 
-// data lists the JSON files of the project of a file, which its tests may read.
+// data lists the JSON files that a test may read: those of its project, or else those of the
+// testdata beside it.
 func (t *newNames) data(rel string) (list []string) {
+	root := filepath.Join(filepath.Dir(rel), "testdata")
 	for dir := filepath.Dir(rel); dir != "."; dir = filepath.Dir(dir) {
-		root := filepath.Join(t.c.root, dir)
-		if _, err := os.Stat(filepath.Join(root, "v.mod")); err != nil {
-			continue
+		if _, err := os.Stat(filepath.Join(t.c.root, dir, "v.mod")); err == nil {
+			root = dir
+			break
 		}
-		filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-			if err == nil && filepath.Ext(path) == ".json" {
-				list = append(list, t.c.rel(path))
-			}
-			return nil
-		})
-		break
 	}
+	filepath.WalkDir(filepath.Join(t.c.root, root), func(path string, d fs.DirEntry, err error) error {
+		if err == nil && filepath.Ext(path) == ".json" {
+			list = append(list, t.c.rel(path))
+		}
+		return nil
+	})
 	return list
 }
 
