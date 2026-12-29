@@ -1119,6 +1119,11 @@ fn main() {
 func TestStays(t *testing.T) {
 	for _, tt := range []struct{ name, src, why string }{
 		{"field of a C struct", "\n-- main.v --\nstruct C.tm { tm_sec| int }\nfn main() { println(C.tm{}.tm_sec) }\n", "is a name of C"},
+		{"field of a struct without a name in one of C", `
+-- main.v --
+struct C.Deep { inner struct { size| int } }
+fn f(d C.Deep) int { return d.inner.size }
+`, "`size` is a name of C"},
 		{"error outside of the project", `
 -- main.v --
 struct NotFound {}

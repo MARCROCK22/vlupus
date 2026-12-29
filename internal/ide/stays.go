@@ -87,10 +87,17 @@ func together(s *cache.Snapshot, roots []string, path string, all []*sema.Object
 
 // language returns the one that the name of o belongs to, "" if it is V.
 func language(o *sema.Object) string {
-	if o.Lang == "" && o.Owner != nil {
-		return o.Owner.Lang // the C code has the fields too
+	if o.Lang != "" || o.Owner == nil {
+		return o.Lang
 	}
-	return o.Lang
+	if o.Kind == sema.FieldObj { // its struct may have no name, inside of one of C
+		for _, d := range o.Unit.File.Decls {
+			if d, ok := d.(*syntax.StructDecl); ok && d.Pos() <= o.Span.Pos() && o.Span.Pos() < d.End() {
+				return d.Lang // the C code has the fields too
+			}
+		}
+	}
+	return o.Owner.Lang
 }
 
 // special reports whether V itself looks for something such as o by that name. The
