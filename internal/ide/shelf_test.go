@@ -55,9 +55,14 @@ func plainCollect(typed string, sources []source, looses []loose) (out []Choice,
 	}
 	for _, s := range sources {
 		for i := range s.names {
-			if s.keep == nil || s.keep(s.objs[i]) {
-				add(Choice{s.build(i), s.edits}, s.rank)
+			if s.keep != nil && !s.keep(s.objs[i]) {
+				continue
 			}
+			it := s.build(i)
+			if s.swap != nil {
+				it = s.swap(it)
+			}
+			add(Choice{it, s.edits}, s.rank)
 		}
 	}
 	for _, l := range looses {
@@ -71,9 +76,13 @@ func plainCollect(typed string, sources []source, looses []loose) (out []Choice,
 		}
 		return strings.Compare(a.Label, b.Label)
 	})
-	seen := map[[2]string]bool{}
+	type look struct {
+		label, detail string
+		kind          ItemKind // a field and a variable with its name are two things to write
+	}
+	seen := map[look]bool{}
 	for _, e := range all {
-		if k := [2]string{e.Label, e.Detail}; !seen[k] {
+		if k := (look{e.Label, e.Detail, e.Kind}); !seen[k] {
 			seen[k] = true
 			out = append(out, e.Choice)
 		}
@@ -137,10 +146,13 @@ func TestCollect(t *testing.T) {
 				details[i] = "xyz"[r.IntN(3):][:1]
 			}
 			s := source{shelf: newShelf(newList(names, objs), func(i int) *Item {
-				return &Item{Label: names[i], Detail: details[i], obj: objs[i]}
+				return &Item{Label: names[i], Kind: ItemKind(i % 2), Detail: details[i], obj: objs[i]}
 			}), rank: r.IntN(3)}
 			if r.IntN(2) == 0 {
 				s.keep = public
+			}
+			if r.IntN(3) == 0 { // as in code for another platform
+				s.swap = func(it *Item) *Item { return &Item{Label: it.Label, Kind: it.Kind, Detail: "x", obj: it.obj} }
 			}
 			sources = append(sources, s)
 		}
