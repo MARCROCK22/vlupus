@@ -486,7 +486,7 @@ fn main() {
 		; [c] "+r" (n)
 	}
 }
-`, "count", "main.v:2: \tmut count := 0\nmain.v:5: \t\tmov count, 5\nmain.v:6: \t\t; +r (count)\nmain.v:11: \t\t; \"+r\" (count)\n? main.v:10"},
+`, "count", "main.v:11: \t\t; \"+r\" (count)\nmain.v:2: \tmut count := 0\nmain.v:5: \t\tmov count, 5\nmain.v:6: \t\t; +r (count)\n? main.v:10"},
 		{"template with a condition", `
 -- page.txt --
 @if hidden { <p>hidden</p> }
