@@ -123,7 +123,7 @@ func saysType(lit string, o *sema.Object) bool {
 
 var (
 	tableAttr = regexp.MustCompile(`(?:^|[\[;])\s*table:\s*['"]([^'"]+)`)
-	indexAttr = regexp.MustCompile(`(?:^|[\[;])\s*index:`) // of several columns
+	indexAttr = regexp.MustCompile(`(?:^|[\[;])\s*(?:index|unique_key):`) // of several columns
 )
 
 // shareTable reports whether the ORM has a struct and the one with the field o in the same

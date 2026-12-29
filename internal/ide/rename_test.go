@@ -476,6 +476,11 @@ struct Part { age int }
 struct Users { age int }
 struct Other { age int }
 `, "years", "main.v:2: struct User { years int }\n? main.v:1\n? main.v:4\n? main.v:5"},
+		{"field of a key of several columns", `
+-- main.v --
+@[unique_key: 'scope, key']
+struct Config { scope string key| string }
+`, "word", "main.v:2: struct Config { scope string word string }\n? main.v:1"},
 		{"text in sql", `
 -- main.v --
 struct Person { name string }
