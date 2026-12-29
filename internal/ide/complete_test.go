@@ -1014,6 +1014,7 @@ fn (b Box) sized(s Size) string {
 		{"fn f(db int, a Filter) {\n\tx := sql db {\n\t\tselect from User where id == a.¦\n\t}!\n}", "user: field User", "id select"},
 		{"fn f(db int, a Filter) {\n\tx := sql db {\n\t\tselect from User where id == a.user.i¦\n\t}!\n}", "id: field int", "user"},
 		{"fn f(db int) {\n\tx := sql db {\n\t\tselect from User where name == people().¦\n\t}!\n}", "last, len", "id select"},
+		{"fn f(db int) {\n\tx := sql db {\n\t\tselect from User where name == people()[0].¦.to_upper()\n\t}!\n}", "name: field string", "to_upper select"},
 		{"fn f(db int) {\n\tx := sql db {\n\t\tselect from User where name == '(' + (people())[0].n¦ && id == 1\n\t}!\n}", "name: field string", ""},
 		{"fn f(db int) {\n\tsql db {\n\t\tupdate User set id = 1, name = people()[0].name.¦ where id == 1\n\t}!\n}", "to_upper, len", "id"},
 		{"fn f(db int) {\n\tx := sql db {\n\t\tselect from Box where size == .¦\n\t}!\n}", "small: value, large", "size"},

@@ -91,6 +91,7 @@ func TestSql(t *testing.T) {
 		{"select from User where name ==", "select; table User; test name == "},
 		{"select from User where name == && age == 1", "select; table User; test name == ; test age == 1"},
 		{"select from User where name == (a\nselect from City", "select; table User; test name == (a; select; table City"},
+		{"select from User where name == a()[0]..b() && age == 1", "select; table User; test name == a()[0]..b(); test age == 1"},
 		{"update User set\nselect from User", "update; table User; select; table User"},
 		{"update User set age =", "update; table User; set age = "},
 		{"insert\nselect from User", "insert; select; table User"},

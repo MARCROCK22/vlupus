@@ -223,6 +223,15 @@ func (p *parser) sqlTests(s *SqlStmt, prec int, words ...string) (list []*Binary
 			y = p.missingExpr()
 		} else {
 			y = p.sqlExpr(prec)
+			if p.k() == DotDot { // a..c(), where the name after a. is not written yet
+				p.next()
+				r := &Range{Lo: y}
+				if p.startsExpr() {
+					r.Hi = p.sqlExpr(prec)
+				}
+				r.Span = p.span(int32(y.Pos()))
+				y = r
+			}
 		}
 		list = append(list, &Binary{exprNode{p.span(start)}, op, at, x, y})
 	}
