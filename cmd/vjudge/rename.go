@@ -381,7 +381,7 @@ func (j *renames) sameFrom(x *symbol, at point) {
 
 // declaration checks what a rename changes against the references.
 func (j *renames) declaration(x *symbol) {
-	kind := kinds[x.obj.Kind]
+	kind := kindNames[x.obj.Kind]
 	if x.why != nil {
 		// Nothing has the new name, so what is there cannot be a reason.
 		if !j.refused(x.obj, x.at, x.why) {
@@ -473,7 +473,7 @@ func (j *renames) renameable(in *sema.Info, path string, off int, ready map[*sym
 	}
 }
 
-var kinds = map[sema.Kind]string{
+var kindNames = map[sema.Kind]string{
 	sema.FnObj: "function", sema.MethodObj: "method", sema.StructObj: "struct", sema.InterfaceObj: "interface",
 	sema.EnumObj: "enum", sema.SumObj: "sum type", sema.AliasObj: "alias", sema.ConstObj: "constant",
 	sema.GlobalObj: "global", sema.VarObj: "variable", sema.ParamObj: "parameter", sema.FieldObj: "field",

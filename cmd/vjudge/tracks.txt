@@ -14,6 +14,9 @@ errors 4
 errors-edited 16
 errors-mutants 48
 tokens-changes 12
+complete 4
+complete-calls 4
+complete-offers 4
 types 6
 session-edits 72
 session-cross 24

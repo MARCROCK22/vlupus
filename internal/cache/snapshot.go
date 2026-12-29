@@ -122,24 +122,24 @@ type importKey struct {
 // disappear.
 type listing struct {
 	mu      sync.Mutex
-	modules map[string]*modules // by project root
-	read    map[string]string   // the module that each file said to be of
+	modules map[string]*modules     // by project root
+	read    map[string]project.Head // what each file said of its module
 }
 
 func newListing() *listing {
-	return &listing{modules: map[string]*modules{}, read: map[string]string{}}
+	return &listing{modules: map[string]*modules{}, read: map[string]project.Head{}}
 }
 
 // outdated reports whether what a listing has may be wrong, now that a file has changed on
-// the disk and is as in s. One that has nothing is no use, and an older Snapshot could still
-// fill it with the file as it was.
+// the disk and is as in s. One that has nothing yet may be made by those that have the file as
+// it was.
 func (l *listing) outdated(path string, s *state) bool {
 	if !l.mu.TryLock() { // it is being made, maybe with the file as it was
 		return true
 	}
 	defer l.mu.Unlock()
 	was, read := l.read[path]
-	return len(l.modules) == 0 || !read || was != s.Module(path)
+	return len(l.modules) == 0 || !read || was != s.Head(path)
 }
 
 // reader is a state that notes what it reads for a listing.
@@ -148,11 +148,11 @@ type reader struct {
 	to *listing
 }
 
-// Module implements project.FS.
-func (r reader) Module(path string) string {
-	name := r.state.Module(path)
-	r.to.read[path] = name
-	return name
+// Head implements project.FS.
+func (r reader) Head(path string) project.Head {
+	h := r.state.Head(path)
+	r.to.read[path] = h
+	return h
 }
 
 // spread is a module whose files are in several directories.
@@ -680,7 +680,7 @@ func (s *state) Import(file, path string) string {
 // target returns the platform and the flag that a file is read for.
 func (s *state) target(path string) project.Target {
 	name := filepath.Base(path)
-	t := s.Config.Target.For(name)
+	t := s.Config.Target.For(name, s.List(filepath.Dir(path))...)
 	if project.IsTest(name) {
 		if f := s.File(path); f != nil {
 			t = t.With(f.Text())
@@ -736,7 +736,7 @@ func (v view) beside(dir, name string) string {
 	}
 	var key string
 	for _, n := range v.target.Sources(v.s.List(dir)) {
-		if path := filepath.Join(dir, n); v.s.Module(path) != name {
+		if path := filepath.Join(dir, n); v.s.Head(path).Module != name {
 			continue
 		} else if p := v.Package(dir); p != nil && p.Name == name {
 			return dir
@@ -770,7 +770,7 @@ func (v view) Exists(u *sema.Unit, path string) bool {
 	cfg := v.s.Config
 	cfg.Target = v.target
 	dir := filepath.Dir(u.Path)
-	if slices.ContainsFunc(v.target.Sources(v.s.List(dir)), func(n string) bool { return v.s.Module(filepath.Join(dir, n)) == path }) {
+	if slices.ContainsFunc(v.target.Sources(v.s.List(dir)), func(n string) bool { return v.s.Head(filepath.Join(dir, n)).Module == path }) {
 		return true
 	}
 	return (&project.Resolver{Config: cfg, FS: v.s}).Exists(dir, path)
@@ -889,7 +889,9 @@ func (v view) shared(dir string) *sema.Package {
 	}
 	name := sema.ModuleOf(dir, units)
 	units = slices.DeleteFunc(units, func(u *sema.Unit) bool { return u.Module != name })
-	return sema.NewPackage(dir, dir, name, sema.Shared(units), nil, v.target)
+	target := v.target
+	target.Builtin = name == "builtin" && project.HasBackend(v.s.List(dir))
+	return sema.NewPackage(dir, dir, name, sema.Shared(units), nil, target)
 }
 
 // program builds the package of a file that stands on its own: a test, a script,
@@ -901,6 +903,9 @@ func (v view) program(path string) *sema.Package {
 	}
 	dir := filepath.Dir(path)
 	u := f.heads()
+	if u.File.Module == nil && project.IsTest(filepath.Base(path)) { // V does not add the files next to it
+		return sema.NewPackage(path, dir, u.Module, []*sema.Unit{u}, nil, v.target)
+	}
 	home, _ := v.s.Spread(dir)
 	for _, d := range []string{home, dir} {
 		base := v.Package(d)

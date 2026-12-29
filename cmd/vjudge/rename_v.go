@@ -60,8 +60,8 @@ type broken struct {
 type omitted int8
 
 const (
-	nothing omitted = iota
-	doubts          // those where the server only tells to look
+	untouched omitted = iota
+	doubts            // those where the server only tells to look
 	all
 )
 
@@ -256,7 +256,7 @@ func (t *newNames) changed() []string { return slices.Collect(maps.Keys(t.change
 // sound chooses all the changes but those that V does not take.
 func (t *tree) sound(ch swap) bool {
 	left := t.left[ch.x]
-	return left == nothing || left == doubts && !ch.doubt
+	return left == untouched || left == doubts && !ch.doubt
 }
 
 // learn gives their old names back to the symbols that others have found out about.
@@ -532,7 +532,7 @@ func (t *tree) blame(p built, files []string, out string) (ok bool, err error) {
 		return ok
 	}
 	alone := func(x *symbol, left omitted) bool {
-		return try(func(ch swap) bool { return ch.x == x && (left == nothing || !ch.doubt) })
+		return try(func(ch swap) bool { return ch.x == x && (left == untouched || !ch.doubt) })
 	}
 	for err == nil {
 		if time.Now().After(t.until) {
@@ -563,7 +563,7 @@ func (t *tree) blame(p built, files []string, out string) (ok bool, err error) {
 		}
 		for _, x := range found {
 			b := broken{x, all}
-			if t.left[x] == nothing && len(x.doubts) > 0 && alone(x, doubts) {
+			if t.left[x] == untouched && len(x.doubts) > 0 && alone(x, doubts) {
 				b.left = doubts
 			}
 			switch {
@@ -573,7 +573,7 @@ func (t *tree) blame(p built, files []string, out string) (ok bool, err error) {
 			case b.left == doubts:
 				t.r.ok("renames that V accepts without a change where the server tells to look", 1)
 			default:
-				t.r.bad("V does not take a new name for a "+kinds[x.obj.Kind], t.place(x.at), "`%s`, now %s, in %s: %s", x.obj.Name, x.name, p, firstLine(said[x]))
+				t.r.bad("V does not take a new name for a "+kindNames[x.obj.Kind], t.place(x.at), "`%s`, now %s, in %s: %s", x.obj.Name, x.name, p, firstLine(said[x]))
 			}
 		}
 		if err == nil {

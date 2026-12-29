@@ -113,12 +113,7 @@ func (c *checker) fromInterface(x syntax.Expr) bool {
 	if _, ok := c.castOf(p); !ok {
 		return false
 	}
-	n, ok := c.base(c.whole(x)).(*Named)
-	if !ok {
-		return false
-	}
-	o := c.w.decl(c.pkg, n)
-	return o == nil || o.Kind == InterfaceObj
+	return c.isInterface(c.whole(x))
 }
 
 // isPlace reports whether x names something that has an address.
@@ -273,7 +268,7 @@ func (c *checker) assignableDepth(to, from Type, depth int) bool {
 		return next(t.Elem, from)
 	}
 	tu, fu := c.under(to), c.under(from)
-	if tu == nil || fu == nil || identical(tu, fu) {
+	if tu == nil || fu == nil || identical(tu, fu) || isInline(tu) || isInline(fu) {
 		return true
 	}
 	if from == None {

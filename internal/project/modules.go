@@ -46,7 +46,7 @@ func (r *Resolver) Modules(importerDir string) []Module {
 			if !seen[path] {
 				ok, known := importable[dir]
 				if !known {
-					ok = r.importable(dir, spread)
+					ok = r.importable(dir, path, spread)
 					importable[dir] = ok
 				}
 				if ok {
@@ -84,6 +84,48 @@ func (r *Resolver) Modules(importerDir string) []Module {
 	return out
 }
 
+// Folders lists the folders with V files that can come after parent in an import of a file
+// in importerDir: "" or a path up to a dot. They are where Resolve looks. Modules leaves
+// some out, like those of tests, and those that only the files next to them can name.
+func (r *Resolver) Folders(importerDir, parent string) (out []Module) {
+	root := Root(r.FS, importerDir)
+	var bases []string
+	for dir := importerDir; ; dir = filepath.Dir(dir) {
+		bases = append(bases, dir)
+		if parent == "" && (root == "" || dir == root) || filepath.Dir(dir) == dir || slices.Contains(r.FS.List(dir), ".v.mod.stop") {
+			break
+		}
+	}
+	if root != "" {
+		for _, sub := range []string{"modules", "src", "src/modules"} {
+			bases = append(bases, filepath.Join(root, filepath.FromSlash(sub)))
+		}
+		if name := filepath.Base(root); parent == "" && moduleName(name) {
+			out = append(out, Module{name, root})
+		}
+	}
+	if parent != "" {
+		if r.VRoot != "" {
+			bases = append(bases, filepath.Join(r.VRoot, "vlib"))
+		}
+		bases = append(bases, r.VModules...)
+	}
+	sources := func(dir string) bool {
+		return slices.ContainsFunc(r.FS.List(dir), func(name string) bool { return strings.HasSuffix(name, ".v") && !IsTest(name) })
+	}
+	for _, base := range bases {
+		base = filepath.Join(base, strings.ReplaceAll(parent, ".", string(filepath.Separator)))
+		for _, name := range r.FS.Dirs(base) {
+			dir := filepath.Join(base, name)
+			if moduleName(name) && name != "node_modules" && !r.moduleIn(dir).Gone && (sources(dir) ||
+				slices.ContainsFunc(r.FS.Dirs(dir), func(sub string) bool { return moduleName(sub) && sources(filepath.Join(dir, sub)) })) {
+				out = append(out, Module{parent + name, dir})
+			}
+		}
+	}
+	return out
+}
+
 // spreads reports whether the v.mod that rules a directory has subdirs.
 func (r *Resolver) spreads(dir string) bool {
 	root := Root(r.FS, dir)
@@ -94,12 +136,24 @@ func (r *Resolver) spreads(dir string) bool {
 	return len(m.Subdirs) > 0
 }
 
-// importable reports whether a directory holds a module, and not only programs.
-func (r *Resolver) importable(dir string, spread bool) bool {
+// importable reports whether a directory holds the module of that path, and not only programs
+// or a part of another module, like those that builtin has for each platform.
+func (r *Resolver) importable(dir, path string, spread bool) bool {
 	if spread || filepath.Base(dir) == "main" {
 		return r.hasSources(dir) && !r.onlyPrograms(dir)
 	}
-	return r.library(dir)
+	return r.moduleIn(dir) == Head{Module: Module{Path: path}.Name()}
+}
+
+// Hidden reports whether V finds only programs, or a part of another module, where m would be
+// next to a file in importerDir, and does not look further.
+func (r *Resolver) Hidden(importerDir string, m Module) bool {
+	first, _, _ := strings.Cut(m.Path, ".")
+	if !slices.Contains(r.FS.Dirs(importerDir), first) {
+		return false
+	}
+	near := filepath.Join(importerDir, strings.ReplaceAll(m.Path, ".", string(filepath.Separator)))
+	return near != m.Dir && len(r.Target.Sources(r.FS.List(near))) > 0 && r.moduleIn(near).Module != m.Name()
 }
 
 // links returns the names of the links to directories in a directory. `v link` makes

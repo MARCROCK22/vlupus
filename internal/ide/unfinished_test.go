@@ -27,6 +27,14 @@ enum Color {
 
 fn send(cart Cart, color Color, count int) {}
 
+@[params]
+struct Look {
+	color Color
+	count int
+}
+
+fn paint(look Look) {}
+
 fn f(c Cart) {
 	mut color := Color.red
 	`
@@ -39,6 +47,8 @@ fn f(c Cart) {
 	for code, want := range map[string]string{
 		"send(c Color.|)":                         "red",
 		"send(c, .red c.|)":                       "total",
+		"send(c, .r|)":                            "red",
+		"paint(color: .|\n\t\tcount: 1)":          "green",
 		"send(c, .red, c.|\n\tprintln(c)":         "total",
 		"a := [c.total c.|]":                      "total",
 		"a := {'b' c.|}":                          "total",
@@ -50,11 +60,25 @@ fn f(c Cart) {
 		"color = .|\n\tprintln(c)":                "green",
 		"color = Color.|\n\treturn":               "green",
 		"match color {\n\t\t.|\n\t\telse {}\n\t}": "green",
+		"color = .|\n\tn++":                       "green",
+		"assert color == .| && !true":             "green",
+		"assert color == .| || (c.total == 1)":    "green",
+		"other := (.| | color)":                   "green",
+		"color = .|\n\tn[0]":                      "green",
+		"assert .| == color":                      "green",
+		"$for x in Cart.fields {\n\t\t$if x.| is $int {\n\t\t}\n\t}":                           "name",
+		"$for x in Cart.fields {\n\t\t$match $int {\n\t\t\tx.| {}\n\t\t\t$else {}\n\t\t}\n\t}": "name",
+		"all := [color]\n\tprintln(all.any(it == .| && it.str() == 'a'))":                      "green",
+		"all := [color]\n\tprintln(all.filter(it == . && it.|))":                               "str",
+		"$for x in Cart.fields {\n\t\t$if x.| == 'a' && !x.is_mut {\n\t\t}\n\t}":               "name",
 	} {
 		s, path, off := at(code)
-		c := ide.Complete(s, path, off)
-		if c == nil || !slices.ContainsFunc(c.Items, func(it ide.Choice) bool { return it.Label == want }) {
-			t.Errorf("%q does not offer %s", code, want)
+		for _, when := range []string{"", " once it has been checked"} {
+			c := ide.Complete(s, path, off)
+			if c == nil || !slices.ContainsFunc(c.Items, func(it ide.Choice) bool { return it.Label == want }) {
+				t.Errorf("%q does not offer %s%s", code, want, when)
+			}
+			s.Check(path).Diags()
 		}
 	}
 	for code, want := range map[string]int{

@@ -546,7 +546,7 @@ fn members(p Props, placed Placed, any Any, on bool) {
 	d := three.map(it * 2) // [3]int
 	e := Head.from(1) or { return } // Head
 	f := p.clone() // Props
-	g := [maybe()].get(0) or { 'a' } // string
+	g := [maybe()].first() or { 'a' } // string
 	h := &C.thing(unsafe { nil }).name // voidptr
 	if placed is Point {
 		i := *placed // Point

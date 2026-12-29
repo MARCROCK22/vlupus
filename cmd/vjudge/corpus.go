@@ -20,12 +20,15 @@ import (
 // corpus is the V code to check.
 type corpus struct {
 	root  string
+	shard string
 	all   []string // every V file under root
 	files []string // those of this part; the files of a folder are in the same one, but for its tests
-	shard string
-	part  uint32 // from 0
+	part  uint32   // from 0
 	parts uint32
 	until time.Time // when to begin nothing else
+
+	names      sync.Map // of a package, what it declares
+	attributes func() map[string]bool
 }
 
 // mine reports whether this part has to do something that all of them know about.
@@ -35,6 +38,20 @@ func hash(s string) int {
 	h := fnv.New32a()
 	h.Write([]byte(s))
 	return int(h.Sum32() >> 1)
+}
+
+// knownAttributes reads in the code of V which attributes it knows.
+func knownAttributes(root string) map[string]bool {
+	src, _ := os.ReadFile(filepath.Join(root, "vlib", "v", "types", "checker.v"))
+	_, list, _ := strings.Cut(string(src), "\nconst builtin_attribute_names = [")
+	list, _, _ = strings.Cut(list, "]")
+	out := map[string]bool{"if": true}
+	for name := range strings.SplitSeq(list, ",") {
+		if name = strings.Trim(name, " \t\r\n'"); name != "" {
+			out[name] = true
+		}
+	}
+	return out
 }
 
 // open finds the files with some extensions in the part of root that shard says.
@@ -50,6 +67,7 @@ func open(root, shard string, exts ...string) (*corpus, error) {
 		}
 		return err
 	})
+	c.attributes = sync.OnceValue(func() map[string]bool { return knownAttributes(c.root) })
 	slices.Sort(c.all)
 	for _, p := range c.all {
 		program := p
@@ -93,6 +111,12 @@ func (c *corpus) level() {
 	slices.Sort(c.files)
 }
 
+func (c *corpus) hash(path string) uint32 {
+	h := fnv.New32a()
+	h.Write([]byte(c.rel(path)))
+	return h.Sum32()
+}
+
 // share returns the jobs of this part when they are divided by how much work each one is.
 func share[T any](c *corpus, jobs []T, work func(T) int) (own []T) {
 	type job struct{ n, work int }
@@ -125,7 +149,9 @@ func (c *corpus) rel(path string) string {
 }
 
 // each calls f for every file of the part, several at a time.
-func (c *corpus) each(f func(path string)) {
+func (c *corpus) each(f func(path string)) { c.over(c.files, f) }
+
+func (c *corpus) over(files []string, f func(path string)) {
 	work := make(chan string)
 	var wg sync.WaitGroup
 	for range runtime.GOMAXPROCS(0) {
@@ -135,7 +161,7 @@ func (c *corpus) each(f func(path string)) {
 			}
 		})
 	}
-	for _, p := range c.files {
+	for _, p := range files {
 		work <- p
 	}
 	close(work)

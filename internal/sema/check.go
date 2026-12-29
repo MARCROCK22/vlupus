@@ -61,6 +61,7 @@ type Scope struct {
 	Parent *Scope
 	Span   syntax.Span
 	Vars   []*Object
+	types  []*Object // declared in it
 	casts  []cast
 	muted  []*Object // what `if mut x is T` lets change here although it was not declared `mut`
 	fn     bool      // a function literal, which only sees what it captures
@@ -119,8 +120,9 @@ func AsModule(t Type) (string, bool) {
 	return m.Key, true
 }
 
-// Visible calls f for the locals that can be used at off, innermost first.
-func (s *Scope) Visible(off int, f func(*Object, Type)) {
+// Visible calls f for the variables and the types that are declared around off and can be
+// used there, innermost first. The next one with the same name is only hidden if f takes it.
+func (s *Scope) Visible(off int, f func(*Object, Type) bool) {
 	seen := map[string]bool{}
 	casts := map[string]Type{}
 	crossed := false
@@ -132,12 +134,16 @@ func (s *Scope) Visible(off int, f func(*Object, Type)) {
 		}
 		for _, o := range s.Vars {
 			if o.Span.P < int32(off) && !seen[o.Name] && o.Name != "_" && !crossed {
-				seen[o.Name] = true
 				t := o.Type
-				if c := casts[o.Name]; c != nil {
+				if c := casts[o.Name]; c != nil { // or it is one of several things
 					t = c
 				}
-				f(o, t)
+				seen[o.Name] = f(o, t)
+			}
+		}
+		for _, o := range s.types {
+			if o.Span.P < int32(off) && !seen[o.Name] {
+				seen[o.Name] = f(o, nil)
 			}
 		}
 		crossed = crossed || s.fn
@@ -176,6 +182,7 @@ type checker struct {
 	// generic method.
 	typeArgs *syntax.Index
 	callee   syntax.Expr          // what the call being typed calls
+	typed    syntax.Expr          // what is a type, although it is written like a value
 	asked    syntax.Expr          // what an `or`, a `!` or a `?` is for
 	made     syntax.Expr          // the type of a literal, or its name
 	nameOnly bool                 // V finds the types of the modules that are imported without their module
@@ -193,7 +200,8 @@ type checker struct {
 	defining  []*syntax.Binding // the names that `a, b :=` is about to declare
 	receiving bool              // checking what a branch of a select waits for
 	matched   *matched
-	comparing []comparison // what has been asked to answer one question
+	instance  map[string]Type // what the type parameters are in a branch of $if T is string
+	comparing []comparison    // what has been asked to answer one question
 	// typeParams are those of tparams that are written here.
 	typeParams []*Object
 	conditions []condition
@@ -508,6 +516,9 @@ func (c *checker) localType(k Kind, id *syntax.Ident, n syntax.Stmt) *Object {
 	o := &Object{Kind: k, Name: Plain(id.Name), Pkg: c.pkg, Unit: c.unit, Span: id.Span, Node: n}
 	c.near = append(slices.Clip(c.near), o)
 	o.near = c.near
+	if c.scope != nil {
+		c.scope.types = append(c.scope.types, o)
+	}
 	c.def(id, o, nil)
 	return o
 }
@@ -1396,7 +1407,7 @@ func (c *checker) exprValued(x syntax.Expr, want Type) Type {
 		c.expr(x, want)
 		return c.record(x, Bool)
 	case *syntax.Postfix:
-		if t := c.expr(x, want); t != Void || c.unsafe == 0 || c.info == nil {
+		if t := c.expr(x, want); t != Void || c.info == nil || x.Op != syntax.Inc && x.Op != syntax.Dec {
 			return t
 		}
 		return c.record(x, c.info.typeOf(x.X)) // r := p++

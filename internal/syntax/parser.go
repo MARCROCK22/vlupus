@@ -192,7 +192,7 @@ func (p *parser) missing(at int32) Span {
 	return Span{at, at}
 }
 
-func (p *parser) missingExpr() *BadExpr { return &BadExpr{exprNode{p.missing(p.prevEnd())}} }
+func (p *parser) missingExpr() *BadExpr { return &BadExpr{exprNode: exprNode{p.missing(p.prevEnd())}} }
 
 // attached reports whether no blank separates the current token from the last.
 func (p *parser) attached() bool { return p.i > 0 && p.pos() == p.prevEnd() }
@@ -879,7 +879,7 @@ func (p *parser) topLevel() Stmt {
 	case KwConst:
 		return p.constDecl(start, attrs, pub)
 	case KwGlobal:
-		return p.globalDecl(start, attrs)
+		return p.globalDecl(start, attrs, pub)
 	case KwEnum:
 		return p.enumDecl(start, attrs, pub)
 	case KwStruct, KwUnion:
@@ -1060,9 +1060,9 @@ func (p *parser) list(end Kind, entry func()) {
 	}
 }
 
-func (p *parser) globalDecl(start int32, attrs []*Attr) Stmt {
+func (p *parser) globalDecl(start int32, attrs []*Attr, pub bool) Stmt {
 	p.next()
-	d := &GlobalDecl{Attrs: attrs, LParen: -1}
+	d := &GlobalDecl{Attrs: attrs, Pub: pub, LParen: -1}
 	spec := func() {
 		p.attrs()
 		from := p.pos()
@@ -1471,7 +1471,7 @@ func (p *parser) fields(isInterface, loose bool) (fields []*Field, methods []*Fn
 				// `count` alone: the type has not been typed yet. V takes it for an embedded
 				// type, and does not look for it.
 				f.Name = x
-				f.Type = &BadExpr{exprNode{Span{x.E, x.E}}}
+				f.Type = &BadExpr{exprNode: exprNode{Span{x.E, x.E}}}
 				alone := p.nl() || p.k() == Semi || p.k() == RBrace || p.k() == EOF
 				if alone && !loose && (late || len(attrs) > 0) {
 					p.errorAt(x.P, x.E, "expected a type for field `"+x.Name+"`")
@@ -2434,12 +2434,16 @@ func (p *parser) typePath(x Expr) Expr {
 			for p.k() == Dot {
 				p.skip()
 			}
-			if p.k() != Name && !p.k().IsKeyword() || p.nl() && !isTypeName(p.text(p.tok())) {
+			if p.k() != Name || p.nl() && !isTypeName(p.text(p.tok())) {
 				if id, ok := x.(*Ident); p.k() == Name && !(ok && isForeign(id.Name)) { // of what is in the next line, but V takes it for the type
 					p.unexpected("a type name")
 				}
 				id := &Ident{exprNode{p.missing(p.prevEnd())}, ""}
-				return &Selector{exprNode{p.span(start)}, x, id}
+				x = &Selector{exprNode{p.span(start)}, x, id}
+				if p.k() == LBrack && p.attached() { // mod.[int], where the name comes later
+					continue
+				}
+				return x
 			}
 			sel := p.ident()
 			x = &Selector{exprNode{p.span(start)}, x, sel}
@@ -2479,7 +2483,7 @@ func (p *parser) bad(want string) *BadExpr {
 	if t := p.tok(); !t.NL && t.Kind != EOF {
 		e = t.Pos
 	}
-	return &BadExpr{exprNode{p.missing(e)}}
+	return &BadExpr{exprNode: exprNode{p.missing(e)}}
 }
 
 // Statements.

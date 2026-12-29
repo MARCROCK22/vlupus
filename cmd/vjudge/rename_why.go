@@ -60,7 +60,7 @@ func (j *renames) refused(o *sema.Object, at point, err error) bool {
 		name, _, _ = strings.Cut(o.Lang, ".")
 		name += "."
 	case strings.HasPrefix(reasons[i], "is a name of "):
-		name = o.Owner.Lang + " " + kinds[o.Kind]
+		name = o.Owner.Lang + " " + kindNames[o.Kind]
 	}
 	if strings.HasPrefix(name, "JS ") {
 		// Of the code for JavaScript, V 0.5.3 only runs JS.eval and what prints a text.

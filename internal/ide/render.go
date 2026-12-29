@@ -250,6 +250,9 @@ func docAbove(f *syntax.File, pos int) string {
 	next, lines := line, false
 	for i--; i >= 0; i-- {
 		c := list[i]
+		if len(parts) > 0 && strings.HasPrefix(src[c.Pos:], "/*") { // it is the title of a part of the file
+			break
+		}
 		gap := src[c.End:next]
 		start := strings.LastIndexByte(src[:c.Pos], '\n') + 1
 		if strings.TrimSpace(gap) != "" || strings.Count(gap, "\n") > 1 || strings.TrimSpace(src[start:c.Pos]) != "" {

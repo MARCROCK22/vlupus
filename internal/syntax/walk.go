@@ -1,12 +1,17 @@
 package syntax
 
-import "slices"
+import (
+	"slices"
+	"sort"
+)
 
 // Children calls f for every node directly under n, in source order as far as the
 // kind of node allows. Missing parts are left out.
 func Children(n Node, f func(Node)) {
 	switch n := n.(type) {
 	// Expressions.
+	case *BadExpr:
+		node(n.X, f)
 	case *StringLit:
 		if len(n.Formats) == 0 {
 			each(n.Parts, f)
@@ -338,7 +343,7 @@ func Walk(n Node, f func(Node) bool) {
 // ends of a node belong to it. Of two neighbors that touch at off, the later wins, unless
 // a word ends there.
 func (f *File) PathTo(off int) []Node {
-	var path []Node
+	path := make([]Node, 0, 16)
 	var next Node
 	word := off > 0 && off <= len(f.Src) && isIdent(f.Src[off-1]) && (off == len(f.Src) || !isIdent(f.Src[off]))
 	pick := func(n Node) {
@@ -349,7 +354,11 @@ func (f *File) PathTo(off int) []Node {
 			next = n
 		}
 	}
-	for _, d := range f.Decls {
+	first := sort.Search(len(f.Decls), func(i int) bool { return f.Decls[i].End() >= off })
+	for _, d := range f.Decls[first:] {
+		if d.Pos() > off {
+			break
+		}
 		pick(d)
 	}
 	for next != nil {

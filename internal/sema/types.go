@@ -15,6 +15,7 @@ import (
 	"sync"
 
 	"github.com/MARCROCK22/vlupus/internal/project"
+	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
 // Type is the type of an expression. A nil Type is unknown.
@@ -52,10 +53,10 @@ type (
 		shown    func() *Fn
 	}
 	Param struct {
-		Name   string
-		Type   Type
-		Mut    bool
-		Shared bool // which is Mut too
+		Name string
+		Type Type
+		Mut  bool
+		Kind syntax.Kind // KwShared, KwAtomic or 0
 	}
 	Tuple     struct{ Elems []Type }
 	TypeParam struct{ Name string }
@@ -555,7 +556,7 @@ func format(b *strings.Builder, t Type, from *Package) {
 			b.WriteString(t.Mod)
 			b.WriteByte('.')
 		}
-		if t.local.union() {
+		if t.Name == inlineStruct && t.local.union() {
 			b.WriteString("union")
 			break
 		}
@@ -647,8 +648,8 @@ func formatSignature(b *strings.Builder, f *Fn, from *Package) {
 // Prefix is the word that a parameter is written with, and what is given for it.
 func (p *Param) Prefix() string {
 	switch {
-	case p.Shared:
-		return "shared "
+	case p.Kind != 0:
+		return p.Kind.String() + " "
 	case p.Mut:
 		return "mut "
 	}

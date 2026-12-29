@@ -56,6 +56,10 @@ func TestExpressions(t *testing.T) {
 		{"a[1..]", func(x Expr) bool { r := x.(*Index).Args[0].(*Range); return r.Lo != nil && r.Hi == nil }},
 		{"fn [a] (x int) int { return x }", func(x Expr) bool { return len(x.(*FnLit).Captures) == 1 }},
 		{"xs.map(|x| x + 1)", func(x Expr) bool { _, ok := x.(*Call).Args[0].X.(*Lambda); return ok }},
+		{"union {}", func(x Expr) bool { return x.(*StructLit).Type != nil }},
+		{"struct {}{}", func(x Expr) bool { return x.(*StructLit).Type.(*StructType).Decl != nil }},
+		{"$typeof(a).name", func(x Expr) bool { return x.(*Selector).X.(*Builtin).Kind == KwTypeOf }},
+		{"$__offsetof(A, b)", func(x Expr) bool { return len(x.(*Builtin).Args) == 2 }},
 		{"$embed_file('a')", func(x Expr) bool { return x.(*ComptimeCall).Name.Name == "embed_file" }},
 		{"'${a.b:08.2f} ${m['k']}'", func(x Expr) bool { return len(x.(*StringLit).Parts) == 2 }},
 		{"'${a:(w + 1).(p)f} ${b:08.2f}'", func(x Expr) bool { s := x.(*StringLit); return len(s.Parts) == 2 && len(s.Formats) == 2 }},
@@ -420,6 +424,34 @@ func TestMissingSelectorKeepsReceiver(t *testing.T) {
 	sel, ok := st[0].(*ExprStmt).X.(*Selector)
 	if !ok || sel.Sel.Name != "" || sel.X.(*Ident).Name != "c" {
 		t.Errorf("unexpected tree %#v", st[0])
+	}
+}
+
+// TestMissingNameInExpression leaves out the name after a dot in the middle of an
+// expression, whose rest is still there.
+func TestMissingNameInExpression(t *testing.T) {
+	for src, rest := range map[string]func(Expr) (Expr, bool){
+		"c. in list":  func(x Expr) (Expr, bool) { b, ok := x.(*Binary); return b.X, ok && b.Op == KwIn },
+		"c. is Cat":   func(x Expr) (Expr, bool) { b, ok := x.(*Binary); return b.X, ok && b.Op == KwIs },
+		"c. as Cat":   func(x Expr) (Expr, bool) { a, ok := x.(*AsExpr); return a.X, ok },
+		"c. or { 0 }": func(x Expr) (Expr, bool) { o, ok := x.(*OrExpr); return o.X, ok },
+		"list[c...2]": func(x Expr) (Expr, bool) { r, ok := x.(*Index).Args[0].(*Range); return r.Lo, ok && r.Hi != nil },
+		"list[c...]":  func(x Expr) (Expr, bool) { r, ok := x.(*Index).Args[0].(*Range); return r.Lo, ok && r.Hi == nil },
+	} {
+		f := Parse(in("\tz := " + src))
+		if len(f.Errors()) != 1 {
+			t.Errorf("%s: errors %v, want one", src, f.Errors())
+		}
+		x, ok := rest(body(f, "f")[0].(*DefineStmt).Rhs[0])
+		if !ok {
+			t.Errorf("%s: unexpected tree %#v", src, x)
+		} else if sel, ok := x.(*Selector); !ok || sel.Sel.Name != "" || sel.X.(*Ident).Name != "c" {
+			t.Errorf("%s: unexpected operand %#v", src, x)
+		}
+	}
+	f := parseOK(t, in("\tz := c.in + c.or"))
+	if b := body(f, "f")[0].(*DefineStmt).Rhs[0].(*Binary); b.X.(*Selector).Sel.Name != "in" || b.Y.(*Selector).Sel.Name != "or" {
+		t.Errorf("unexpected tree %#v", b)
 	}
 }
 

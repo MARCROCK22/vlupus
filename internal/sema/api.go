@@ -12,7 +12,29 @@ import (
 
 // SameModule reports whether code in p sees the private names of q. A test can lie
 // next to a module without being part of it.
-func (p *Package) SameModule(q *Package) bool { return p.Dir == q.Dir && p.Name == q.Name }
+func (p *Package) SameModule(q *Package) bool {
+	return p.Dir == q.Dir && (p.Name == q.Name || p.every || q.every)
+}
+
+// Sees reports whether the code of a file can use o, a member of the values of type t.
+func (u *Unit) Sees(w *World, pkg *Package, t Type, o *Object) bool {
+	if o.Pub || o.Lang != "" || o.Pkg == nil || pkg.SameModule(o.Pkg) {
+		return true
+	}
+	if o.Kind != FieldObj {
+		return !o.Unsure && project.IsTest(filepath.Base(u.Path)) || // tests see everything but private fields
+			o.Kind == MethodObj && w.promotes(pkg, t)
+	}
+	if o.Owner != nil && (o.Owner.Kind != StructObj || o.Owner.Lang != "") {
+		return true
+	}
+	n, ok := deref(t).(*Named) // a type of this module opens what it is made of
+	if !ok {
+		return false
+	}
+	d := w.decl(pkg, n)
+	return d == nil || pkg.SameModule(d.Pkg)
+}
 
 // Core returns the type that t is made of: Foo for &Foo, ?Foo, []Foo and map[string]Foo.
 func Core(t Type) Type {
@@ -54,11 +76,29 @@ func (w *World) DeclOf(pkg *Package, t Type) *Object {
 	return nil
 }
 
-// Fields lists the fields that a literal of type t can set, those of embedded
-// structs included.
+// Fields lists the fields that a literal of type t can set, with embedded structs as one
+// field each.
 func (w *World) Fields(pkg *Package, t Type) []Member {
-	n, ok := deref(w.Under(pkg, t)).(*Named)
-	if !ok {
+	var n *Named
+	text := w.Builtin.names["string"]
+	if inner, ok := unwrap(t); ok { // ?Foo{ a: 1 }
+		t = inner
+	}
+	switch t := deref(w.Under(pkg, t)).(type) {
+	case *Named:
+		n = t
+	case *Array:
+		return []Member{{Name: "len", Type: Int}, {Name: "cap", Type: Int}, {Name: "init", Type: t.Elem}}
+	case *Fixed:
+		return []Member{{Name: "init", Type: t.Elem}}
+	case *Chan:
+		return []Member{{Name: "cap", Type: Int}}
+	case *Basic:
+		if t != String || text == nil {
+			return nil
+		}
+		n = named(text, nil)
+	default:
 		return nil
 	}
 	o := w.decl(pkg, n)
@@ -67,7 +107,7 @@ func (w *World) Fields(pkg *Package, t Type) []Member {
 	}
 	var out []Member
 	in := w.info(o)
-	args := typeArgs(o.TypeParams(), n.Args)
+	args := typeArgs(o.TypeParams(), shownArgs(o.TypeParams(), n.Args))
 	for _, f := range in.fields {
 		out = append(out, Member{Obj: f, Name: f.Name, Type: subst(f.Type, args)})
 	}
@@ -94,21 +134,116 @@ func (w *World) Shown(pkg *Package, u *Use) Type {
 	return t
 }
 
-// OptionsOf returns the struct that a call to f takes as `name: value` arguments,
-// nil if there is none.
-func (w *World) OptionsOf(pkg *Package, f *Fn) Type {
-	if f == nil || len(f.Params) == 0 {
+// OptionsOf returns the struct that a call to f takes as `name: value` arguments when they
+// follow pos others, nil if there is none: the next parameter, or the last one.
+func (w *World) OptionsOf(pkg *Package, f *Fn, pos int) Type {
+	if f == nil {
 		return nil
 	}
-	last := f.Params[len(f.Params)-1].Type
-	n, ok := deref(w.Under(pkg, last)).(*Named)
-	if !ok {
-		return nil
-	}
-	if o := w.decl(pkg, n); o != nil && o.HasAttr("params") {
+	if n := w.options(pkg, f.Shown(), pos); n != nil {
 		return n
 	}
 	return nil
+}
+
+func (w *World) options(pkg *Package, f *Fn, pos int) *Named {
+	for _, i := range []int{pos, len(f.Params) - 1} {
+		if i < 0 || i >= len(f.Params) {
+			continue
+		}
+		t := w.Under(pkg, f.Params[i].Type)
+		if inner, ok := unwrap(t); ok {
+			t = inner
+		}
+		if n, ok := w.Under(pkg, deref(t)).(*Named); ok {
+			if o := w.decl(pkg, n); o != nil && o.Kind == StructObj {
+				return n
+			}
+		}
+	}
+	return nil
+}
+
+// Reach lists p and every module that it has because of what it imports: what each one
+// declares of C can be used without an import.
+func (w *World) Reach(p *Package) []*Package { return w.reach(p).pkgs }
+
+// ForAll returns p, and what it is layered on, with what its files declare for every platform
+// and flag.
+func (w *World) ForAll(p *Package) []*Package { return w.hidden(p) }
+
+// OtherMembers lists what a value of type t, or the type itself, only has for other platforms or
+// flags. there returns the declaration of what one declares that is for the code, nil if none is.
+func (w *World) OtherMembers(pkg *Package, unit *Unit, t Type, static bool, there func(*Object) *Object) (out []Member) {
+	e := &env{w: w, pkg: pkg, unit: unit}
+	have := w.Members
+	if static {
+		have = w.Statics
+	}
+	seen := map[string]bool{}
+	for _, m := range have(pkg, unit, t) {
+		seen[m.Name] = m.Obj == nil || there(m.Obj) != nil
+	}
+	add := func(m Member) {
+		if !seen[m.Name] && (m.Obj == nil || there(m.Obj) != nil && unit.Sees(w, pkg, t, m.Obj)) {
+			seen[m.Name] = true
+			out = append(out, m)
+		}
+	}
+	e.anywhere(t, func(h *Package, recv string) bool {
+		if static {
+			h.Statics(recv, func(o *Object) {
+				if o = there(o); o != nil {
+					add(Member{Obj: o, Name: o.Name, Type: w.Signature(o)})
+				}
+			})
+			return false
+		}
+		here := e.at(h.Key)
+		h.methodsOf(recv, func(o *Object) {
+			if here != nil {
+				if own := here.method(recv, o.Name); own != nil && there(own) != nil {
+					return // V does not have it for this type
+				}
+			}
+			if o = there(o); o != nil {
+				add(e.methodMember(o, nil))
+			}
+		})
+		var own *Object // what t is here, whose members are known
+		if here != nil {
+			own = here.Lookup(recv)
+		}
+		for _, o := range append([]*Object{h.Lookup(recv)}, h.again...) {
+			if o == nil || o.Name != recv || o.Kind != StructObj && o.Kind != AliasObj || there(o) != o || own != nil && own.Unit.Path == o.Unit.Path && own.Span == o.Span {
+				continue
+			}
+			for _, f := range w.info(o).fields {
+				add(Member{Obj: f, Name: f.Name, Type: f.Type})
+			}
+			for _, of := range w.info(o).variants {
+				for _, m := range w.Members(pkg, unit, of) {
+					add(m)
+				}
+			}
+		}
+		return false
+	})
+	return out
+}
+
+// Twice lists what the file declares that another one of its package declares too: in the file,
+// that is what the name stands for.
+func (w *World) Twice(p *Package, u *Unit) (out []*Object) {
+	e := &env{w: w, pkg: p, unit: u}
+	for ; p != nil; p = p.Base {
+		for _, o := range p.again {
+			if o.Unit == u && e.lookup(o.Name) == o {
+				out = append(out, o)
+			}
+		}
+	}
+	return out
 }
 
 // CNames calls f for every C declaration of the package.
@@ -345,8 +480,22 @@ func (w *World) redeclared(o *Object, same bool) []*Object {
 	default:
 		add(all.names[o.Name])
 		add(all.fns[o.Name])
-		for _, x := range all.again {
+		for _, x := range all.further(o) {
 			add(x)
+		}
+	}
+	return out
+}
+
+// further lists the declarations of what o declares that p has besides the one that counts.
+func (p *Package) further(o *Object) (out []*Object) {
+	list, recv := p.again, ""
+	if d, ok := o.Node.(*syntax.FnDecl); ok && (d.Receiver != nil || d.Static != nil) {
+		list, recv = p.others, receiverOf(o)
+	}
+	for _, x := range list {
+		if x.Name == o.Name && x.Lang == o.Lang && x.Kind.IsType() == o.Kind.IsType() && (recv == "" || x.Kind == o.Kind && receiverOf(x) == recv) {
+			out = append(out, x)
 		}
 	}
 	return out

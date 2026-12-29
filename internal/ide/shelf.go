@@ -95,6 +95,9 @@ type maker struct {
 type (
 	namesKey   struct{}
 	cKey       struct{}
+	reachedKey struct{ from *sema.Package }
+	globalsKey struct{ u *sema.Unit }
+	twiceKey   struct{ u *sema.Unit }
 	packageKey struct {
 		p    *sema.Package
 		from string
@@ -129,20 +132,72 @@ func (m maker) cNames(p *sema.Package) *shelf {
 	}).(*shelf)
 }
 
+// reached returns the shelf of what other modules declare of C, among all those that the package
+// has because of what it imports.
+func (m maker) reached() *shelf {
+	return m.world.Keep(reachedKey{m.from}, func() any {
+		var objs []*sema.Object
+		type name struct {
+			text string
+			typ  bool
+		}
+		seen := map[name]bool{}
+		take := func(o *sema.Object) {
+			if n := (name{o.Name, o.Kind.IsType()}); !seen[n] {
+				seen[n] = true
+				objs = append(objs, o)
+			}
+		}
+		m.from.CNames(take)
+		m.world.Builtin.CNames(take)
+		have := len(objs)
+		for _, p := range m.world.Reach(m.from) {
+			p.CNames(take)
+		}
+		return m.objects(listObjects(objs[have:]))
+	}).(*shelf)
+}
+
+// twice returns the shelf of what a file declares that another one of its package declares too.
+func (m maker) twice(u *sema.Unit) *shelf {
+	return m.world.Keep(twiceKey{u.Whole()}, func() any {
+		return m.objects(listObjects(m.world.Twice(m.from, u.Whole())))
+	}).(*shelf)
+}
+
+// globals returns the shelf of the variables of the modules that a file imports, which can
+// be named alone there.
+func (m maker) globals(u *sema.Unit) *shelf {
+	return m.world.Keep(globalsKey{u.Whole()}, func() any {
+		var objs []*sema.Object
+		for _, im := range u.Imports {
+			if p := m.world.Package(m.world.Resolve(u, im.Path)); p != nil {
+				p.Names(func(o *sema.Object) {
+					if o.Kind == sema.GlobalObj {
+						objs = append(objs, o)
+					}
+				})
+			}
+		}
+		return m.objects(listObjects(objs))
+	}).(*shelf)
+}
+
 func (m maker) objects(l *list) *shelf {
 	return newShelf(l, func(i int) *Item { return m.object(l.objs[i], nil) })
 }
 
 // membership has the members of a type: those with a declaration, and those that the
-// compiler provides, which are offered after them.
-type membership struct{ declared, provided *shelf }
+// compiler provides, which are offered after them. After a type its methods come apart:
+// they are not called there.
+type membership struct{ declared, provided, methods *shelf }
 
 // members returns what follows a dot after a value of type t in the code of p, or after
 // the type itself.
 func (m maker) members(p *sema.Package, u *sema.Unit, t sema.Type, static bool) *membership {
 	for !static { // the members of &T are those of T
 		ptr, ok := t.(*sema.Pointer)
-		if !ok {
+		if !ok || m.world.Apart(p, ptr.Elem) {
 			break
 		}
 		t = ptr.Elem
@@ -152,24 +207,41 @@ func (m maker) members(p *sema.Package, u *sema.Unit, t sema.Type, static bool) 
 		if static {
 			all = m.world.Statics
 		}
-		var declared, provided []sema.Member
+		var declared, provided, methods []sema.Member
 		for _, x := range all(p, u, t) {
 			o := x.Obj
 			switch {
 			case x.Name == "":
 			case o == nil:
 				provided = append(provided, x)
-			case o.Pub || o.Pkg == nil || p.SameModule(o.Pkg) || o.Owner != nil && o.Owner.Kind == sema.InterfaceObj:
+			case !u.Sees(m.world, p, t, o):
+			case static && o.Kind == sema.MethodObj:
+				methods = append(methods, x)
+			default:
 				declared = append(declared, x)
 			}
 		}
-		return &membership{m.memberShelf(declared), m.memberShelf(provided)}
+		return &membership{m.memberShelf(declared), m.memberShelf(provided), m.memberShelf(methods)}
 	}
 	key, ok := sema.KeyOf(t)
 	if !ok {
 		return gather().(*membership)
 	}
 	return m.world.Keep(membersKey{p, key, static}, gather).(*membership)
+}
+
+// rare returns the fields that only one of the types of a sum type has.
+func (m maker) rare(p *sema.Package, u *sema.Unit, t sema.Type) *shelf {
+	type rareKey struct {
+		p   *sema.Package
+		typ string
+	}
+	gather := func() any { return m.memberShelf(m.world.Rare(p, u, t)) }
+	key, ok := sema.KeyOf(t)
+	if !ok {
+		return gather().(*shelf)
+	}
+	return m.world.Keep(rareKey{p, key}, gather).(*shelf)
 }
 
 func (m maker) memberShelf(ms []sema.Member) *shelf {
@@ -250,6 +322,7 @@ type source struct {
 	rank  int                     // those with a lower one are listed first
 	keep  func(*sema.Object) bool // which of them; nil for all
 	edits []Edit                  // what comes with each of its items
+	swap  func(*Item) *Item       // gives the one to show in place of each; nil for itself
 }
 
 // loose is an item that belongs to a place, such as a local. It fits what is typed.
@@ -307,10 +380,13 @@ next:
 			it = t.loose[h.i].Choice
 		} else {
 			it = Choice{h.from.item(h.i), h.from.edits}
+			if h.from.swap != nil {
+				it.Item = h.from.swap(it.Item)
+			}
 		}
 		at := uint8(maphash.String(seed, h.name))
 		for ; t.slots[at] != 0; at++ {
-			if old := t.Items[t.slots[at]-1]; old.Label == it.Label && old.Detail == it.Detail {
+			if old := t.Items[t.slots[at]-1]; old.Label == it.Label && old.Kind == it.Kind && old.Detail == it.Detail {
 				continue next
 			}
 		}

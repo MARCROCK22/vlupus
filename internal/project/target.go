@@ -17,6 +17,8 @@ type Target struct {
 	OS, Arch string
 	// Define is the flag given with -d, for files such as `log_d_trace.v`.
 	Define string
+	// Builtin tells that it is for the files of builtin, for which V sets a flag by itself.
+	Builtin bool
 	// Backend is js or wasm, whose files are read in the place of those for C, or "" for C.
 	Backend string
 	// usual tells that there is no other flag.
@@ -45,9 +47,9 @@ func Host() Target {
 	return Target{OS: os, Arch: arch}
 }
 
-// define returns the flag a file name asks for, and whether it asks for its
+// Define returns the flag a file name asks for, and whether it asks for its
 // absence.
-func define(name string) (flag string, absent bool) {
+func Define(name string) (flag string, absent bool) {
 	name, _, _ = strings.Cut(name, ".")
 	name = strings.TrimSuffix(name, "_test")
 	if _, flag, ok := strings.Cut(name, "_notd_"); ok {
@@ -96,8 +98,8 @@ var osSuffixes = map[string]func(os string) bool{
 
 func is(want string) func(string) bool { return func(os string) bool { return os == want } }
 
-// fits reports whether the platform parts of a file name accept t.
-func (t Target) fits(name string) bool {
+// Fits reports whether the platform parts of a file name accept t.
+func (t Target) Fits(name string) bool {
 	if strings.Contains(name, "_d_") || strings.Contains(name, "_notd_") {
 		return true // what follows names a compile-time define
 	}
@@ -123,8 +125,12 @@ func (t Target) fits(name string) bool {
 	return true
 }
 
-// building is the flag that V sets by itself for builtin, and only there.
-const building = "v3_backend"
+// ofBuiltin is the flag that V sets by itself for builtin, and only there.
+const ofBuiltin = "v3_backend"
+
+// HasBackend reports whether the files of a folder are those of builtin, with some for that
+// flag.
+func HasBackend(names []string) bool { return slices.Contains(names, "map_d_"+ofBuiltin+".v") }
 
 // IsTest reports whether the file name is that of a test.
 func IsTest(name string) bool { return strings.Contains(name, "_test.") }
@@ -133,18 +139,19 @@ func IsTest(name string) bool { return strings.Contains(name, "_test.") }
 // holds them, tests excluded.
 func (t Target) Sources(names []string) []string {
 	var out []string
+	// The files of builtin that say so are for the backend that V has, and one of them is
+	// there instead of map.v.
+	own := HasBackend(names)
 	var specific map[string]bool // bases that have a file for this very platform
 	general := false             // there are files for the other platforms
-	// V builds its module builtin with a flag that nobody else sees, and without map.v.
-	builtin := slices.Contains(names, "map_d_"+building+".v")
 	for _, n := range names {
-		if !strings.HasSuffix(n, ".v") || !t.speaks(n) || IsTest(n) || !t.fits(n) {
+		if !strings.HasSuffix(n, ".v") || !t.speaks(n) || IsTest(n) || !t.Fits(n) {
 			continue
 		}
-		if d, absent := define(n); d != "" && (d == t.Define || collector[d] || builtin && d == building) == absent {
+		if own && n == "map.v" {
 			continue
 		}
-		if builtin && n == "map.v" {
+		if d, absent := Define(n); d != "" && (d == t.Define || collector[d] || own && d == ofBuiltin) == absent {
 			continue
 		}
 		switch base, suffix := platformBase(n); suffix {
@@ -204,28 +211,40 @@ func platformBase(name string) (base, suffix string) {
 }
 
 // For returns a platform that compiles the named file, t itself when it does.
-// It is what lets `net_linux.c.v` be analyzed while working on Windows.
-func (t Target) For(name string) Target {
+// It is what lets `net_linux.c.v` be analyzed while working on Windows. beside are the files
+// of its folder: net_default.c.v is for the platforms that have none of their own.
+func (t Target) For(name string, beside ...string) Target {
 	name = strings.Replace(name, "_test.", ".", 1) // the test of net_linux.c.v is for Linux too
-	if d, absent := define(name); d != "" && !absent && d != building {
+	if d, absent := Define(name); d != "" && !absent && d != ofBuiltin {
 		t.Define = d
 	}
 	if !t.speaks(name) {
 		t.Backend = backend(name)
 	}
-	if t.fits(name) {
+	base, suffix := platformBase(name)
+	compiles := func(t Target) bool {
+		return t.Fits(name) && !(suffix == "default" && slices.ContainsFunc(beside, func(n string) bool {
+			b, s := platformBase(n)
+			return b == base && s != "" && s != "default" && t.Fits(n)
+		}))
+	}
+	if compiles(t) {
 		return t
 	}
 	for c := range t.Others() {
-		if c.fits(name) {
+		if compiles(c) {
 			return c
 		}
 	}
 	return t
 }
 
-// With returns the target of a test that asks for a flag: `// vtest vflags: -d name`. As in V,
-// that can be anywhere as long as it begins a line, and the last one counts.
+// implied has the options of V that set a flag with their name.
+var implied = map[string]bool{"-autofree": true, "-ownership": true, "-prealloc": true}
+
+// With returns the target of a test that asks for a flag: `// vtest vflags: -d name`, or an
+// option that sets one. As in V, that can be anywhere as long as it begins a line, and the
+// last one counts.
 func (t Target) With(text string) Target {
 	const words = "// vtest vflags:"
 	i := strings.LastIndex(text, words)
@@ -236,11 +255,19 @@ func (t Target) With(text string) Target {
 		return t
 	}
 	line, _, _ := strings.Cut(text[i+len(words):], "\n")
-	flags := strings.Fields(line)
 	t.Define = ""
-	if d := slices.IndexFunc(flags, func(f string) bool { return f == "-d" || f == "-define" }); d >= 0 && d+1 < len(flags) {
-		t.Define, _, _ = strings.Cut(flags[d+1], "=")
+	other := ""
+	for f := strings.Fields(line); len(f) > 0; f = f[1:] {
+		switch {
+		case (f[0] == "-d" || f[0] == "-define") && len(f) > 1:
+			t.Define, _, _ = strings.Cut(f[1], "=")
+		case implied[f[0]]:
+			other = f[0][1:]
+		case f[0] == "-gc" && len(f) > 1 && f[1] == "vgc": // the others are for the usual collector, or none
+			other = f[1]
+		}
 	}
+	t.Define = cmp.Or(t.Define, other)
 	return t
 }
 
@@ -316,6 +343,11 @@ func (t Target) Flag(name string) Truth {
 			return Maybe
 		}
 		return No
+	case "msvc", "mingw":
+		if t.OS != "windows" {
+			return No
+		}
+		return Maybe
 	}
 	if arch, ok := archAliases[name]; ok {
 		return truth(arch == t.Arch)
@@ -326,7 +358,7 @@ func (t Target) Flag(name string) Truth {
 // Defined evaluates `$if name ?`.
 func (t Target) Defined(name string) Truth {
 	switch {
-	case name == t.Define:
+	case name == t.Define || t.Builtin && name == ofBuiltin:
 		return Yes
 	case t.usual:
 		return truth(collector[name])

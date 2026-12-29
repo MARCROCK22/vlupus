@@ -25,6 +25,18 @@ pub fn error_with_code(message string, code int) IError {
 	return Error{}
 }
 
+pub struct VAttribute {
+pub:
+	name string
+	arg  string
+}
+
+pub struct FieldData {
+pub:
+	name       string
+	attributes []VAttribute
+}
+
 // println prints a message with a line end, to stdout.
 pub fn println(s string) {
 }
@@ -52,6 +64,11 @@ pub fn exit(code int) {
 pub struct VAttribute {
 pub:
 	name string
+}
+
+pub struct VariantData {
+pub:
+	typ int
 }
 
 // EnumData is what `$for` goes over in the values of an enum.

@@ -7,6 +7,8 @@ pub fn read_file(path string) !string {
 	return error(path)
 }
 
+pub struct File {}
+
 pub fn exists(path string) bool {
 	return is_there(path)
 }

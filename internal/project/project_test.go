@@ -39,14 +39,15 @@ func TestSources(t *testing.T) {
 // TestSourcesOfBuiltin chooses the files that are for the backend of V, as V does for
 // builtin alone.
 func TestSourcesOfBuiltin(t *testing.T) {
-	names := []string{"gc_notd_v3_backend.v", "map.v", "map_d_v3_backend.v", "string.v"}
-	if got := project.Host().Sources(names); !slices.Equal(got, names[2:]) {
-		t.Errorf("V builds %q", got)
-	}
-	if got := project.Host().Sources(names[:2]); !slices.Equal(got, names[:2]) { // an older V
-		t.Errorf("an older V builds %q", got)
-	}
 	linux := project.Target{OS: "linux", Arch: "amd64"}
+	for _, tt := range []struct{ names, want []string }{
+		{[]string{"int.v", "int_d_v3_backend.v", "gc_notd_v3_backend.v", "map.v", "map_d_v3_backend.v"}, []string{"int.v", "int_d_v3_backend.v", "map_d_v3_backend.v"}},
+		{[]string{"int_d_v3_backend.v", "gc_notd_v3_backend.v", "map.v"}, []string{"gc_notd_v3_backend.v", "map.v"}},
+	} {
+		if got := linux.Sources(tt.names); !slices.Equal(got, tt.want) {
+			t.Errorf("%q:\n got %q\nwant %q", tt.names, got, tt.want)
+		}
+	}
 	if got := linux.For("int_d_v3_backend.v"); got != linux {
 		t.Errorf("the platform of a file of builtin is %v", got)
 	}
@@ -72,6 +73,22 @@ func TestFor(t *testing.T) {
 			t.Errorf("%s: got %v, want %v", name, got, want)
 		}
 	}
+	beside := []string{"a_default.c.v", "a_windows.c.v", "a_linux.c.v", "b_linux.c.v"}
+	for name, want := range map[string]string{"a_default.c.v": "macos", "b_default.c.v": "windows"} {
+		if got := win.For(name, beside...).OS; got != want {
+			t.Errorf("%s next to %q is for %s, want %s", name, beside, got, want)
+		}
+	}
+}
+
+// TestBackend checks the flag that V sets for its builtin, and only for it.
+func TestBackend(t *testing.T) {
+	linux := project.Target{OS: "linux", Arch: "amd64"}
+	builtin := linux
+	builtin.Builtin = true
+	if a, b := linux.Defined("v3_backend"), builtin.Defined("v3_backend"); a != project.Maybe || b != project.Yes {
+		t.Errorf("the flag of the backend is %v, and %v for builtin", a, b)
+	}
 }
 
 // TestWith checks which flag a test asks for.
@@ -85,6 +102,12 @@ func TestWith(t *testing.T) {
 		"// vtest vflags: -d\nmodule main\n":                                  "",
 		"module main\n// vtest vflags: -define big=1\n":                       "big",
 		"// vtest vflags: -d big\nfn f() {} // vtest vflags: -d not_a_line\n": "big",
+		"// vtest vflags: -no-parallel -autofree\n":                           "autofree",
+		"// vtest ownership\n// vtest vflags: -ownership\n":                   "ownership",
+		"// vtest vflags: -d big -prealloc -gc none\n":                        "big",
+		"// vtest vflags: -gc vgc\n":                                          "vgc",
+		"// vtest vflags: -gc boehm\n":                                        "",
+		"// vtest vflags: -gc\n":                                              "",
 	} {
 		if got := (project.Target{OS: "linux"}).With(text); got != (project.Target{OS: "linux", Define: want}) {
 			t.Errorf("%q: got %v, want %q", text, got, want)
@@ -96,11 +119,14 @@ func TestFlags(t *testing.T) {
 	linux := project.Target{OS: "linux", Arch: "amd64", Define: "trace"}
 	for name, want := range map[string]project.Truth{
 		"linux": project.Yes, "windows": project.No, "macos": project.No, "x64": project.Yes, "amd64": project.Yes, "arm64": project.No,
-		"js": project.No, "tinyc": project.Maybe, "debug": project.Maybe, "bsd": project.No,
+		"js": project.No, "tinyc": project.Maybe, "debug": project.Maybe, "bsd": project.No, "msvc": project.No, "mingw": project.No,
 	} {
 		if got := linux.Flag(name); got != want {
 			t.Errorf("%s: got %v, want %v", name, got, want)
 		}
+	}
+	if windows := (project.Target{OS: "windows", Arch: "amd64"}); windows.Flag("msvc") != project.Maybe {
+		t.Error("on Windows there are several compilers of C")
 	}
 	if linux.Defined("trace") != project.Yes || linux.Defined("other") != project.Maybe {
 		t.Error("a flag given by a file name is known, any other is not")
@@ -144,9 +170,9 @@ func (disk) Dirs(dir string) (names []string) {
 	return names
 }
 
-func (d disk) Module(path string) string {
+func (d disk) Head(path string) project.Head {
 	src, _ := d.ReadFile(path)
-	return project.Clause(src)
+	return project.ReadHead(src)
 }
 
 func TestResolve(t *testing.T) {
@@ -185,6 +211,10 @@ module inner
 module nick
 -- sibling/sibling.v --
 module sibling
+-- app/mixed/kinds.v --
+module kinds
+-- app/mixed/main.v --
+module main
 `)
 	cfg := vtest.Config()
 	cfg.Target = project.Target{OS: "linux", Arch: "amd64"}
@@ -205,6 +235,8 @@ module sibling
 		{"app", "only_linux", "app/only_linux"},
 		{"app", "only_windows", ""},
 		{"app", "nowhere", ""},
+		{"app/mixed", "kinds", "app/mixed"},
+		{"app", "kinds", ""},
 	} {
 		want := ""
 		if tt.want != "" {
@@ -220,6 +252,54 @@ module sibling
 	// A folder of programs called strings does not hide the module from its siblings.
 	if got, want := r.Resolve(filepath.Join(dir, "app", "examples", "strings"), "strings"), filepath.Join(vlib, "strings"); got != want {
 		t.Errorf("strings from the examples: got %q, want %q", got, want)
+	}
+	// The tests of V are the project of the modules below them, and its library is not one.
+	tests := vtest.Write(t, `
+-- vlib/v/tests/one/one_test.v --
+import config
+-- vlib/v/tests/one/config/config.v --
+module config
+-- vlib/v/tests/one/helper/helper.v --
+module helper
+-- vlib/config/config.v --
+module config
+-- vlib/crypto/crypto.v --
+module crypto
+-- vlib/crypto/config/config.v --
+module config
+-- vlib/crypto/keys/keys.v --
+module keys
+-- vlib/crypto/linux_bare/linux.v --
+module crypto
+-- vlib/crypto/old/old.v --
+/*
+module old
+*/
+-- vlib/play/one.v --
+module main
+-- vlib/play/keys/one.v --
+module main
+-- vlib/play/crypto/keys/one.v --
+module main
+`)
+	of := &project.Resolver{VRoot: tests, Target: cfg.Target, FS: disk{}}
+	for from, want := range map[string]string{"v/tests/one/helper": "v/tests/one/config", "crypto/keys": "config"} {
+		if got, want := of.Resolve(filepath.Join(tests, "vlib", from), "config"), filepath.Join(tests, "vlib", want); got != want {
+			t.Errorf("config from %s: got %q, want %q", from, got, want)
+		}
+	}
+	play, hidden := filepath.Join(tests, "vlib", "play"), []string{}
+	var all []string
+	for _, m := range of.Modules(play) {
+		if all = append(all, m.Path); of.Hidden(play, m) {
+			hidden = append(hidden, m.Path)
+		}
+	}
+	if want := []string{"config", "crypto", "crypto.config", "crypto.keys"}; !slices.Equal(all, want) {
+		t.Errorf("modules %q, want %q", all, want)
+	}
+	if want := []string{"crypto.keys"}; !slices.Equal(hidden, want) {
+		t.Errorf("hidden by programs: %q, want %q", hidden, want)
 	}
 	if !r.Exists(filepath.Join(dir, "app"), "only_windows") || r.Exists(filepath.Join(dir, "app"), "nowhere") {
 		t.Error("Exists must tell a module for another platform from a missing one")

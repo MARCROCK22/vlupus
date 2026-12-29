@@ -9,6 +9,8 @@ pub:
 	element_size int
 }
 
+type FnExitCb = fn ()
+
 pub type FnSortCB = fn (const_a voidptr, const_b voidptr) int
 
 pub fn (a array) repeat(count int) array {
@@ -35,7 +37,7 @@ pub fn (a array) first() voidptr {
 	return a.data
 }
 
-pub fn (a array) get(i int) ?voidptr {
+fn (a array) get(i int) ?voidptr {
 	return a.data
 }
 
@@ -74,6 +76,16 @@ pub fn (mut a array) sort_with_compare(callback FnSortCB) {
 pub fn (a array) contains(value voidptr) bool
 
 pub fn (a array) index(value voidptr) int
+
+pub fn (a []string) free() {}
+
+pub fn (a []string) join_lines() string {
+	return ''
+}
+
+pub fn (b []u8) hex() string {
+	return ''
+}
 
 pub fn (a []string) join(sep string) string {
 	return ''

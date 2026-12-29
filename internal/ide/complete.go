@@ -1,6 +1,7 @@
 package ide
 
 import (
+	"cmp"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -9,6 +10,7 @@ import (
 	"sync/atomic"
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
+	"github.com/MARCROCK22/vlupus/internal/project"
 	"github.com/MARCROCK22/vlupus/internal/sema"
 	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
@@ -47,6 +49,9 @@ type Item struct {
 // Doc returns the documentation of what the item stands for.
 func (it *Item) Doc() string { return docOf(it.obj) }
 
+// Object returns what the item stands for, nil if nothing declares it.
+func (it *Item) Object() *sema.Object { return it.obj }
+
 // Choice is an item of an answer.
 type Choice struct {
 	*Item
@@ -74,6 +79,10 @@ type completer struct {
 	sources    []source
 	loose      []loose
 	bare       bool
+	quoted     bool // after an @
+	// dormant returns, for code of another platform or flag than the ones here, the declaration
+	// that it has of what one declares, nil if none. It is nil in any other code.
+	dormant func(*sema.Object) *sema.Object
 }
 
 var (
@@ -98,10 +107,15 @@ func importing(line string) (path string, symbols, ok bool) {
 
 // Complete lists what can be written at off.
 func Complete(s *cache.Snapshot, path string, off int) *Completion {
-	v, off := near(s, path, off)
+	v, off := look(s, path, off)
 	if v == nil {
 		return nil
 	}
+	at := off
+	if src := v.in.Unit.File.Src; 0 < at && at <= len(src) && src[at-1] == '@' { // what is before ends there
+		at--
+	}
+	v.in = v.in.Near(at)
 	c := gather(v, off)
 	if c == nil {
 		return nil
@@ -127,6 +141,7 @@ func gather(v *view, off int) *completer {
 		return nil
 	}
 	c.path = v.in.Unit.File.PathTo(off)
+	c.dormant = v.in.Dormant(c.path, off)
 	if n := len(c.path); n > 0 {
 		if _, inText := c.path[n-1].(*syntax.StringLit); inText {
 			return nil
@@ -136,41 +151,255 @@ func gather(v *view, off int) *completer {
 		}
 	}
 	line := src[strings.LastIndexByte(src[:off], '\n')+1 : off]
+	// A word of the language is a name when it has an @ before it.
+	from := start
+	c.quoted = start > 0 && src[start-1] == '@'
+	if c.quoted {
+		if from--; from == 0 || src[from-1] == '\n' { // a function that is apart begins a line
+			return nil
+		}
+	}
 	before := byte(0)
-	if start > 0 {
-		before = src[start-1]
+	if from > 0 {
+		before = src[from-1]
 	}
 	module, symbols, isImport := importing(line)
+	if len(c.path) > 0 {
+		switch d := c.path[0].(type) {
+		case *syntax.FnDecl, *syntax.StructDecl: // a field can have that name
+			isImport = isImport && d.Pos() >= start-len(line)
+		}
+	}
+	if len(c.path) > 0 && !isImport {
+		if d, ok := c.path[0].(*syntax.ImportDecl); ok { // one that takes several lines
+			before := src[d.Pos():start]
+			symbols = strings.LastIndexByte(before, '{') > strings.LastIndexByte(before, '}')
+			module, isImport = importPath(d), symbols
+		}
+	}
 	switch {
 	case isImport && symbols:
 		c.importSymbols(module)
 	case isImport:
 		c.imports(module)
 	case before == '.':
-		if start > 1 && src[start-2] == '.' { // a range or ...spread
+		if from > 1 && src[from-2] == '.' { // a range or ...spread
 			c.general()
 			break
 		}
-		c.member(start)
-		if len(c.path) > 1 && c.inAttribute(start) {
+		if s := c.sql(); s != nil {
+			c.inSQL(s, from-1)
+			break
+		}
+		c.member(from)
+		if len(c.path) > 1 && c.inAttribute(from) {
 			c.restrict(func(o *sema.Object) bool { return o != nil && o.HasAttr("attribute") })
 		}
-	case before == '@':
-		if start == 1 || src[start-2] == '\n' { // a function that is apart begins a line
-			return nil
+	case before == '$':
+		if from > 1 && src[from-2] == '.' { // x.$name
+			c.locals(false)
+			c.offer(comptimeCalled, 1, nil)
+			break
 		}
-		c.offer(pseudo, 0, nil)
-	case before == '$' || before == '#':
+		c.offer(comptimeWords, 0, nil)
+		if c.typePosition() || c.compiled() {
+			c.offer(comptimeTypes, 0, nil)
+		}
+	case before == '#':
 		return nil
 	default:
-		if !c.attribute(start) && !c.naming(start) && !c.literalField(start) {
-			c.general()
+		if n := len(c.path); n > 1 {
+			if s, ok := c.path[n-2].(*syntax.Selector); ok && c.path[n-1] == syntax.Node(s.Sel) { // the dot is in another line
+				c.membersOf(s.X)
+				break
+			}
 		}
+		if !c.attribute(from) && !c.naming(from) && !c.offsetField(from) && !c.literalField(from) {
+			c.general()
+			if s := c.sql(); s != nil {
+				c.sqlNames(s)
+			}
+		}
+	}
+	if c.dormant != nil {
+		c.restrict(func(o *sema.Object) bool { return o == nil || c.dormant(o) != nil })
+		for i := range c.sources {
+			c.sources[i].swap = c.there
+		}
+		for i := range c.loose {
+			c.loose[i].Item = c.there(c.loose[i].Item)
+		}
+	}
+	if c.quoted {
+		c.unescape()
+		c.offer(pseudo, 0, nil)
 	}
 	return c
 }
 
-var pseudo = fixed(KindConstant, "string", "FILE", "LINE", "FILE_LINE", "COLUMN", "FN", "METHOD", "MOD", "STRUCT", "LOCATION", "VEXE", "VEXEROOT", "VHASH", "VMODROOT", "VMOD_FILE", "DIR")
+var (
+	pseudo = fixed(KindConstant, "string", "BACKEND", "BUILD_DATE", "BUILD_TIME", "BUILD_TIMESTAMP", "CCOMPILER", "COLUMN", "DIR", "FILE",
+		"FILE_LINE", "FN", "LINE", "LOCATION", "METHOD", "MOD", "OS", "PLATFORM", "STRUCT", "VCURRENTHASH", "VEXE", "VEXEROOT", "VHASH",
+		"VMODHASH", "VMODROOT", "VMOD_FILE", "VROOT")
+	comptimeWords = fixed(KindKeyword, "", "__offsetof", "compile_error", "compile_notice", "compile_warn", "d", "dbg", "dump", "else", "embed_file",
+		"env", "for", "if", "isreftype", "match", "new", "pkgconfig", "res", "sizeof", "tmpl", "typeof", "veb", "zero")
+	comptimeCalled = fixed(KindKeyword, "", "method")  // x.$method(), in a $for over methods
+	templates      = fixed(KindFunction, "", "html")   // of $veb
+	compressions   = fixed(KindEnumMember, "", "zlib") // of $embed_file
+	comptimeTypes  = fixed(KindKeyword, "type", "alias", "array", "array_dynamic", "array_fixed", "enum", "float", "function", "int", "interface",
+		"map", "option", "pointer", "shared", "string", "struct", "sumtype", "voidptr")
+	// flags are what `$if` can ask without a `?`.
+	flags = fixed(KindKeyword, "flag", "aarch64", "amd64", "android", "apk", "arm32", "arm64", "autofree", "big_endian", "bsd", "clang", "cplusplus",
+		"darwin", "debug", "dragonfly", "es5", "fast_math", "freebsd", "freestanding", "gcc", "glibc", "gnu", "haiku", "hpux", "i386", "interpreter",
+		"ios", "js", "js_browser", "js_freestanding", "js_node", "linux", "little_endian", "loongarch64", "mac", "mach", "macos", "mingw", "msvc",
+		"native", "netbsd", "no_backtrace", "no_bounds_checking", "no_main", "no_segfault_handler", "openbsd", "plan9", "posix", "ppc", "ppc64",
+		"ppc64le", "prealloc", "prod", "profile", "qnx", "rv32", "rv64", "s390x", "serenity", "solaris", "sparc64", "syscalls", "termux", "test",
+		"threads", "tinyc", "unix", "vinix", "wasm32", "wasm32_emscripten", "wasm32_wasi", "windows", "x32", "x64")
+	// Of a type, `$for` goes over what the first ones say, and the others tell something.
+	parts     = fixed(KindField, "", "attributes", "fields", "methods", "params", "values", "variants")
+	typeName  = fixed(KindField, "string", "name")
+	typeFacts = fixed(KindField, "int", "element_type", "idx", "indirections", "key_type", "payload_type", "pointee_type", "typ", "unaliased_typ", "value_type")
+	typeLists = fixed(KindField, "[]int", "variant_types")
+)
+
+// What is in braces after sql is not a tree of nodes: these find the names there.
+var (
+	sqlWords = fixed(KindKeyword, "", "asc", "avg", "by", "count", "create", "delete", "desc", "distinct", "drop", "dynamic", "from", "ilike",
+		"inner", "insert", "into", "is", "join", "left", "like", "limit", "max", "min", "offset", "on", "order", "right", "select", "set", "sum",
+		"table", "update", "upsert", "where")
+	sqlVerb   = regexp.MustCompile(`\b(?:select|insert|update|delete|upsert)\b`)
+	sqlTable  = regexp.MustCompile(`\b(?:(\w+)\.)?([A-Z]\w*)`)
+	sqlColumn = regexp.MustCompile(`(\w+)\s*[!=<>]?=\s*$`)
+)
+
+// sql returns the block of SQL where the place is, or nil.
+func (c *completer) sql() *syntax.Sql {
+	for _, n := range slices.Backward(c.path) {
+		switch n := n.(type) {
+		case *syntax.Ident, *syntax.Selector: // the names that it has
+		case *syntax.Sql:
+			if int(n.Body.P) < c.off {
+				return n
+			}
+			return nil
+		default:
+			return nil
+		}
+	}
+	return nil
+}
+
+// sqlNames offers the words of SQL and the fields of the tables that a block of it names.
+func (c *completer) sqlNames(s *syntax.Sql) {
+	c.offer(sqlWords, 1, nil)
+	for _, t := range c.tables(s) {
+		c.offer(c.members(c.in.Pkg, c.in.Unit, t, false).declared, 0, func(o *sema.Object) bool { return o.Kind == sema.FieldObj })
+	}
+}
+
+func (c *completer) tables(s *syntax.Sql) (all []sema.Type) {
+	for _, m := range sqlTable.FindAllStringSubmatch(s.Body.Text(c.src), -1) {
+		if t := c.table(m[1], m[2]); t != nil {
+			all = append(all, t)
+		}
+	}
+	return all
+}
+
+// table returns the type called name, of a module or of what can be named alone.
+func (c *completer) table(module, name string) sema.Type {
+	w, u := c.in.World, c.in.Unit
+	o := c.in.Pkg.Lookup(name)
+	if module != "" {
+		o = nil
+	}
+	for _, im := range u.Imports {
+		if o == nil && (im.Name == module || module == "" && slices.ContainsFunc(im.Decl.Syms, func(s *syntax.Ident) bool { return s.Name == name })) {
+			if p := w.Package(w.Resolve(u, im.Path)); p != nil {
+				o = p.Lookup(name)
+			}
+		}
+	}
+	if o == nil || !o.Kind.IsType() {
+		return nil
+	}
+	return w.TypeOf(o)
+}
+
+// inSQL completes what follows a dot in a block of SQL. The values there are written as
+// everywhere, so the one that has the place is read again where the block is.
+func (c *completer) inSQL(s *syntax.Sql, dot int) {
+	text := c.src[s.Body.P+1 : dot]
+	from, open := lastValue(text)
+	if from == len(text) { // name == .value
+		if m := sqlColumn.FindStringSubmatch(text); m != nil {
+			for _, t := range c.tables(s) {
+				for _, f := range c.in.World.Fields(c.in.Pkg, t) {
+					if f.Name == m[1] {
+						c.enum(f.Type)
+					}
+				}
+			}
+		}
+		return
+	}
+	if t := c.table("", text[from:]); t != nil { // User.id
+		c.offer(c.members(c.in.Pkg, c.in.Unit, t, false).declared, 0, func(o *sema.Object) bool { return o.Kind == sema.FieldObj })
+	}
+	at := c.here(s.Span)
+	value := "(" + text[from:] + "." + c.prefix
+	edited := c.s.WithEdited(c.file.Edited(at.Pos(), at.End(), value+open+")"), c.file.Version)
+	if v, off := near(edited, c.file.Path, at.Pos()+len(value)); v != nil {
+		if there := gather(v, off); there != nil && there.sql() == nil {
+			c.sources, c.loose = append(c.sources, there.sources...), append(c.loose, there.loose...)
+			verbs := sqlVerb.FindAllString(text, -1)
+			for _, n := range there.path { // update User set name = rows.name, for each one of them
+				if sel, ok := n.(*syntax.Selector); ok && sel.Sel.Pos() == there.start && len(verbs) > 0 && verbs[len(verbs)-1] == "update" {
+					if o := v.in.World.DeclOf(v.in.Pkg, v.in.TypeOf(sel.X)); o != nil && o.Kind == sema.StructObj {
+						ms := c.members(c.in.Pkg, c.in.Unit, c.in.World.TypeOf(o), false)
+						c.offer(ms.declared, 1, func(o *sema.Object) bool { return o.Kind == sema.FieldObj })
+					}
+				}
+			}
+		}
+	}
+}
+
+// lastValue returns where the last value of a text begins, and what closes the parentheses
+// and brackets that are open in it.
+func lastValue(text string) (from int, open string) {
+	for i := 0; i < len(text); i++ {
+		switch b := text[i]; b {
+		case '\'', '"', '`':
+			for i++; i < len(text) && text[i] != b; i++ {
+				if text[i] == '\\' {
+					i++
+				}
+			}
+		case '(':
+			open = ")" + open
+		case '[':
+			open = "]" + open
+		case '{':
+			if open == "" {
+				from = i + 1
+			} else {
+				open = "}" + open
+			}
+		case ')', ']', '}':
+			if open == "" {
+				from = i + 1
+			} else {
+				open = open[1:]
+			}
+		default:
+			if open == "" && !isWord(b) && b != '.' {
+				from = i + 1
+			}
+		}
+	}
+	return from, open
+}
 
 func (c *completer) inComment() bool {
 	list := c.in.Unit.File.Comments()
@@ -183,7 +412,7 @@ func (c *completer) inComment() bool {
 
 // offer adds what a shelf has, or what keep chooses of it.
 func (c *completer) offer(s *shelf, rank int, keep func(*sema.Object) bool, edits ...Edit) {
-	c.sources = append(c.sources, source{s, rank, keep, edits})
+	c.sources = append(c.sources, source{shelf: s, rank: rank, keep: keep, edits: edits})
 }
 
 // add offers one item, which belongs to this place.
@@ -198,6 +427,34 @@ func (c *completer) local(o *sema.Object, t sema.Type, rank int) {
 	if _, ok := c.fits(o.Name, strings.ToLower(o.Name)); ok { // types take long to write
 		c.add(c.object(o, t), rank)
 	}
+}
+
+// escaped reports whether the name of o has an @ before it: V needs it for its words.
+func escaped(o *sema.Object) bool { return syntax.Reserved(o.Name) || o.Spelled() != o.Name }
+
+// unescape leaves only the names that are words of the language: the @ is there.
+func (c *completer) unescape() {
+	var out []loose
+	take := func(it *Item, rank int, edits []Edit) {
+		x := &Item{Label: it.Label, Kind: it.Kind, Detail: it.Detail, obj: it.obj}
+		x.Insert, x.Snippet = strings.TrimPrefix(it.Insert, "@"), strings.TrimPrefix(it.Snippet, "@")
+		if score, ok := c.fits(x.Label, x.Label); ok {
+			out = append(out, loose{Choice{x, edits}, rank, score})
+		}
+	}
+	for _, s := range c.sources {
+		for i := range s.names {
+			if s.objs[i] != nil && escaped(s.objs[i]) && (s.keep == nil || s.keep(s.objs[i])) {
+				take(s.item(i), s.rank, s.edits)
+			}
+		}
+	}
+	for _, l := range c.loose {
+		if l.obj != nil && escaped(l.obj) {
+			take(l.Item, l.rank, l.Edits)
+		}
+	}
+	c.sources, c.loose = nil, out
 }
 
 // restrict leaves out what keep does not want.
@@ -216,6 +473,9 @@ func (c *completer) restrict(keep func(*sema.Object) bool) {
 // object makes the item of o, which has type t.
 func (m maker) object(o *sema.Object, t sema.Type) *Item {
 	it := &Item{Label: o.Name, obj: o}
+	if name := o.Spelled(); name != o.Name {
+		it.Insert = name
+	}
 	switch o.Kind {
 	case sema.FnObj, sema.MethodObj:
 		it.Kind = KindFunction
@@ -243,13 +503,16 @@ func (m maker) object(o *sema.Object, t sema.Type) *Item {
 		t = nil
 	case sema.FieldObj:
 		it.Kind = KindField
+		if t == nil { // what it is declared with
+			t = m.world.TypeOf(o)
+		}
 	case sema.ModuleObj:
 		it.Kind, it.Detail = KindModule, "module"
 	case sema.TypeParamObj:
 		it.Kind = KindType
 	default:
 		it.Kind = KindVariable
-		if t == nil && o.Kind == sema.GlobalObj {
+		if t == nil {
 			t = m.world.TypeOf(o)
 		}
 	}
@@ -280,42 +543,97 @@ func (m maker) typed(it *Item, t sema.Type) {
 	if !ok || f == nil || it.Kind != KindFunction && it.Kind != KindMethod {
 		return
 	}
-	it.Insert, it.Snippet = it.Label+"()", it.Label+"()"
+	name := cmp.Or(it.Insert, it.Label)
+	it.Insert, it.Snippet = name+"()", name+"()"
 	if len(f.Params) > 0 {
-		it.Insert, it.Snippet = it.Label, it.Label+"($1)$0"
+		it.Insert, it.Snippet = name, name+"($1)$0"
 	}
 }
 
 // after offers the members of t, or what follows its name.
 func (c *completer) after(t sema.Type, static bool) {
 	ms := c.members(c.in.Pkg, c.in.Unit, t, static)
-	c.offer(ms.declared, 0, nil)
-	c.offer(ms.provided, 1, nil)
+	if c.quoted && !static {
+		for _, m := range c.in.World.Quoted(c.in.Pkg, c.in.Unit, t) {
+			c.add(c.maker.member(&m), 0)
+		}
+	} else {
+		c.offer(ms.declared, 0, nil)
+		c.offer(ms.provided, 1, nil)
+	}
+	if c.dormant != nil {
+		for _, m := range c.in.World.OtherMembers(c.in.Pkg, c.in.Unit, t, static, c.dormant) {
+			c.add(c.maker.member(&m), 1)
+		}
+	}
+	c.uncalled(ms.methods, 2, func(o *sema.Object) bool { return true })
 }
 
-// foreign reports whether o belongs to another module.
-func (c *completer) foreign(o *sema.Object) bool {
-	return o.Pkg != nil && !c.in.Pkg.SameModule(o.Pkg)
+// uncalled offers functions where they are values: without the parentheses of a call.
+func (c *completer) uncalled(s *shelf, rank int, keep func(*sema.Object) bool) {
+	for i, o := range s.objs {
+		if keep(o) {
+			it := s.item(i)
+			c.add(&Item{Label: it.Label, Kind: it.Kind, Detail: it.Detail, Insert: o.Spelled(), obj: o}, rank)
+		}
+	}
 }
 
 // member completes what follows a dot at start-1.
 func (c *completer) member(start int) {
-	for _, n := range slices.Backward(c.path) {
+	path := c.in.Unit.File.PathTo(start - 1)
+	for i, n := range slices.Backward(path) {
 		switch n := n.(type) {
 		case *syntax.Selector:
 			if n.X.End() < start && start <= n.Sel.Pos() { // the name may be that in the next line
+				switch in := path[max(0, i-1)].(type) {
+				case *syntax.ForIn:
+					if in.Comptime {
+						c.offer(parts, 0, nil)
+					}
+				case *syntax.MapLit: // a: 1 and, in the next line, .b
+					if strings.Contains(c.src[n.X.End():start], "\n") {
+						c.enum(c.in.TypeOf(in.Keys[0]))
+					}
+				}
 				c.membersOf(n.X)
 				return
 			}
 		case *syntax.EnumVal:
 			if n.Pos() < start && start <= n.Name.Pos() {
-				if t := c.in.TypeOf(n); t != nil {
+				if call, ok := path[max(0, i-1)].(*syntax.ComptimeCall); ok && call.Name.Name == "embed_file" {
+					c.offer(compressions, 0, nil)
+				} else if t := c.in.TypeOf(n); t != nil {
 					c.enum(t)
 				}
 				return
 			}
-		case *syntax.Block:
-			return
+		case *syntax.Range: // a..b, where the name after a. is not written yet
+			for _, x := range []syntax.Expr{n.Lo, n.Hi} {
+				if x != nil && x.End() == start-1 {
+					c.membersOf(lastOperand(x))
+					return
+				}
+			}
+		}
+	}
+}
+
+// lastOperand returns what a dot written after x belongs to.
+func lastOperand(x syntax.Expr) syntax.Expr {
+	for {
+		switch y := x.(type) {
+		case *syntax.Binary:
+			x = y.Y
+		case *syntax.Unary:
+			x = y.X
+		case *syntax.Range:
+			if y.Hi == nil {
+				return x
+			}
+			x = y.Hi
+		default:
+			return x
 		}
 	}
 }
@@ -332,51 +650,346 @@ func (c *completer) enum(t sema.Type) {
 func (c *completer) membersOf(x syntax.Expr) {
 	id, isName := x.(*syntax.Ident)
 	if isName {
-		if id.Name == "C" {
-			c.offer(c.cNames(c.in.Pkg), 0, nil)
+		if id.Name == "C" || id.Name == "JS" || id.Name == "WASM" {
+			c.foreignNames(id.Name)
 			return
 		}
-		if u := c.in.UseAt(id.Pos()); u != nil && u.Obj != nil && u.Obj.Kind == sema.ModuleObj && u.Span == id.Span {
-			c.module(u.Obj.Import)
-			return
+		value := false
+		if u := c.in.UseAt(id.Pos()); u != nil && u.Obj != nil && u.Span == id.Span {
+			if u.Obj.Kind == sema.ModuleObj {
+				if u.Obj.Import == c.in.Pkg.Key {
+					c.itself()
+				} else {
+					c.module(u.Obj.Import)
+				}
+				return
+			}
+			value = u.Obj.Pkg == nil || u.Obj.Kind == sema.ConstObj || u.Obj.Kind == sema.GlobalObj
+			if u.Obj.Kind == sema.ConstObj && id.Name == c.in.Unit.Module { // the other constants come before its fields
+				isConst := func(o *sema.Object) bool { return o != nil && o.Kind == sema.ConstObj }
+				c.offer(c.names(c.in.Pkg), 0, isConst)
+				defer c.restrict(func(o *sema.Object) bool { return o == nil || isConst(o) || !isConst(c.in.Pkg.Lookup(o.Name)) })
+			}
+		}
+		if id.Name == c.in.Unit.Module && !value {
+			c.itself()
 		}
 	}
+	if call, ok := x.(*syntax.ComptimeCall); ok && call.Name.Name == "veb" {
+		c.offer(templates, 0, nil)
+		return
+	}
 	t := c.in.TypeOf(x)
+	if list, ok := x.(*syntax.ArrayLit); ok { // no other array has it
+		if of, ok := t.(*sema.Array); ok {
+			it := &Item{Label: "to_fixed_size", Kind: KindMethod}
+			c.typed(it, &sema.Fn{Ret: &sema.Fixed{Elem: sema.Settled(of.Elem), Len: int64(len(list.Elems))}})
+			c.add(it, 1)
+		}
+	}
 	if key, ok := sema.AsModule(t); ok {
 		c.module(key)
 		return
 	}
+	if t == nil && reflected(x) {
+		c.facts()
+		return
+	}
 	if typ, ok := sema.AsType(t); ok {
+		if _, generic := typ.(*sema.TypeParam); generic {
+			c.facts()
+		}
 		c.after(typ, true)
 		return
 	}
+	if isName && c.valued(id) { // V does not know its type yet, but takes any field
+		defer c.restrict(func(o *sema.Object) bool { return o != nil && o.Kind == sema.FieldObj })
+	}
 	if t == nil && isName && c.in.UseAt(id.Pos()) == nil {
-		c.unimported(id.Name)
+		c.moduleNamed(id.Name)
 		return
 	}
+	if sum := c.typeNamed(x); t == nil && sum != nil { // x is Shape.Circle
+		c.after(sum, true)
+		c.restrict(func(o *sema.Object) bool { return o != nil && o.Kind == sema.VariantObj })
+		return
+	}
+	if t == nil {
+		if list := c.in.Variants(x); len(list) > 0 {
+			c.common(list)
+		} else {
+			t = c.declared(x) // what is known here says nothing
+		}
+	}
+	if of, ok := c.declared(x).(*sema.TypeParam); ok && slices.Contains(c.in.TypeParamsAt(c.off), of.Name) {
+		// $if T is Shape: it is still another type, which may be no interface
+		if n, ok := sema.Strip(t).(*sema.Named); ok && c.isInterface(n) {
+			c.offer(c.members(c.in.Pkg, c.in.Unit, t, false).declared, 0, nil)
+			t = of
+		}
+	}
 	c.after(t, false)
+	if p, ok := sema.Strip(t).(*sema.TypeParam); ok {
+		limit := c.limit(p)
+		if o := c.in.World.DeclOf(c.in.Pkg, limit); o != nil && o.Kind == sema.SumObj { // T is one of its types
+			c.offer(c.members(c.in.Pkg, c.in.Unit, limit, false).declared, 0, func(o *sema.Object) bool { return o.Kind == sema.FieldObj })
+		} else {
+			c.after(limit, false)
+		}
+	}
+	if c.bare { // anybody can call a function that is private in a field
+		for _, m := range c.in.World.Fields(c.in.Pkg, t) {
+			if f, ok := m.Type.(*sema.Fn); ok && f != nil && m.Obj != nil && !c.in.Unit.Sees(c.in.World, c.in.Pkg, t, m.Obj) {
+				c.add(c.maker.member(&m), 1)
+			}
+		}
+	}
+	switch x.(type) {
+	case *syntax.Call, *syntax.Index: // no smart cast says which of its types it has
+		c.offer(c.rare(c.in.Pkg, c.in.Unit, t), 1, nil)
+	}
+	if isName && c.reflects(id, t) {
+		for _, m := range c.in.World.Fields(c.in.Pkg, t) {
+			c.add(c.maker.member(&m), 0)
+		}
+	}
+	if was := c.wider(x); was != nil {
+		c.offer(c.members(c.in.Pkg, c.in.Unit, was, false).declared, 1, func(o *sema.Object) bool { return o.Kind == sema.MethodObj })
+	}
+}
+
+func (c *completer) isInterface(n *sema.Named) bool {
+	o := c.in.World.DeclOf(c.in.Pkg, n)
+	return o != nil && o.Kind == sema.InterfaceObj
+}
+
+// valued reports whether id names the constant whose value is being written.
+func (c *completer) valued(id *syntax.Ident) bool {
+	u := c.in.UseAt(id.Pos())
+	return u != nil && u.Obj != nil && u.Obj.Kind == sema.ConstObj && slices.ContainsFunc(c.path, func(n syntax.Node) bool {
+		s, ok := n.(*syntax.ConstSpec)
+		return ok && s.Name.Span == u.Obj.Span && u.Obj.Unit.Path == c.in.Unit.Path
+	})
+}
+
+// typeNamed returns the type that x names where only a type can come, nil if it is another
+// thing.
+func (c *completer) typeNamed(x syntax.Expr) sema.Type {
+	if i, ok := x.(*syntax.Index); ok {
+		x = i.X
+	}
+	at := x.Pos()
+	if sel, ok := x.(*syntax.Selector); ok {
+		at = sel.Sel.Pos()
+	}
+	if u := c.in.UseAt(at); u != nil && u.Obj != nil && u.Obj.Kind.IsType() {
+		return c.in.World.TypeOf(u.Obj)
+	}
+	return nil
+}
+
+// reflects reports whether the variable id stands for an attribute, which `$if` knows to be
+// of type t: all of its fields can be read.
+func (c *completer) reflects(id *syntax.Ident, t sema.Type) bool {
+	u := c.in.UseAt(id.Pos())
+	if u == nil || u.Obj == nil || u.Obj.Kind != sema.VarObj {
+		return false
+	}
+	was := c.in.World.DeclOf(c.in.Pkg, u.Obj.Type)
+	return was != nil && was.Pkg == c.in.World.Builtin && was.Name == "VAttribute" && was != c.in.World.DeclOf(c.in.Pkg, t)
+}
+
+// common offers what all of some types have.
+func (c *completer) common(types []sema.Type) {
+	if len(types) == 0 {
+		return
+	}
+	have := map[string]int{} // how many of the first ones have each name
+	for i, t := range types {
+		for _, m := range c.in.World.Members(c.in.Pkg, c.in.Unit, t) {
+			if have[m.Name] == i {
+				have[m.Name]++
+			}
+		}
+	}
+	c.after(types[len(types)-1], false)
+	c.restrict(func(o *sema.Object) bool { return o != nil && have[o.Name] == len(types) })
+}
+
+// reflected reports whether x tells about a type: typeof(y), or typeof(y).key_type.
+func reflected(x syntax.Expr) bool {
+	for {
+		switch y := x.(type) {
+		case *syntax.Builtin:
+			return y.Kind == syntax.KwTypeOf
+		case *syntax.Selector:
+			x = y.X
+		default:
+			return false
+		}
+	}
+}
+
+func (c *completer) facts() {
+	c.offer(typeName, 0, nil)
+	c.offer(typeFacts, 0, nil)
+	c.offer(typeLists, 0, nil)
+}
+
+// limit returns what the type parameter p has to be, nil if it can be anything.
+func (c *completer) limit(p *sema.TypeParam) sema.Type {
+	if len(c.path) == 0 {
+		return nil
+	}
+	if d, ok := c.path[0].(*syntax.FnDecl); ok {
+		for _, id := range d.TypeParams {
+			if u := c.in.UseAt(id.Pos()); id.Name == p.Name && u != nil && u.Obj != nil {
+				return u.Obj.Type
+			}
+		}
+	}
+	return nil
+}
+
+// wider returns the sum type of a value that is known to have one of its variants here:
+// the methods of both can be called.
+func (c *completer) wider(x syntax.Expr) sema.Type {
+	was := c.declared(x)
+	if o := c.in.World.DeclOf(c.in.Pkg, was); o == nil || o.Kind != sema.SumObj {
+		return nil
+	}
+	return was
+}
+
+// declared returns the type that x, a name, has without what is known of it at the place.
+func (c *completer) declared(x syntax.Expr) sema.Type {
+	at := x.Pos()
+	switch x := x.(type) {
+	case *syntax.Ident:
+	case *syntax.Selector:
+		at = x.Sel.Pos()
+	default:
+		return nil
+	}
+	u := c.in.UseAt(at)
+	if u == nil || u.Obj == nil {
+		return nil
+	}
+	return c.in.World.TypeOf(u.Obj)
+}
+
+// foreignNames offers what is declared of C or of JavaScript here, in the modules that are
+// imported and in builtin.
+func (c *completer) foreignNames(lang string) {
+	keep := func(o *sema.Object) bool { return o.Lang == lang }
+	c.offer(c.cNames(c.in.Pkg), 0, keep)
+	for _, p := range c.others(c.in.Pkg) {
+		c.offer(c.cNames(p), 1, keep)
+	}
+	for _, im := range c.in.Unit.Imports {
+		if p := c.in.World.Package(c.in.World.Resolve(c.in.Unit, im.Path)); p != nil {
+			c.offer(c.cNames(p), 1, keep)
+		}
+	}
+	c.offer(c.cNames(c.in.World.Builtin), 2, keep)
+	c.offer(c.reached(), 3, keep)
+}
+
+// others returns p for every platform and flag, if the code is for another one than those here.
+func (c *completer) others(p *sema.Package) []*sema.Package {
+	if c.dormant == nil {
+		return nil
+	}
+	return c.in.World.ForAll(p)
+}
+
+// lacks reports whether p does not have what is called like o for the code here.
+func (c *completer) lacks(p *sema.Package, o *sema.Object) bool {
+	own := p.Lookup(o.Name)
+	return own == nil || c.dormant(own) == nil
+}
+
+// there returns the item of the declaration that the code has of what it stands for.
+func (c *completer) there(it *Item) *Item {
+	if it.obj == nil {
+		return it
+	}
+	o := c.dormant(it.obj)
+	if o == nil || o == it.obj {
+		return it
+	}
+	x := c.object(o, nil)
+	if it.Snippet == "" { // it is not called here
+		x.Insert, x.Snippet = it.Insert, ""
+	}
+	return x
 }
 
 func public(o *sema.Object) bool { return o.Pub }
 
-// module lists the public names of a package. edits go with each of them.
+// module lists the names of a package that can be used here: a test sees all of them, and
+// everybody can write a type that is private where one is asked for. edits go with each.
 func (c *completer) module(key string, edits ...Edit) {
-	if p := c.in.World.Package(key); p == nil {
+	p := c.in.World.Package(key)
+	if p == nil {
 		return
-	} else if c.in.Pkg.SameModule(p) {
-		c.offer(c.names(p), 0, nil, edits...)
-	} else {
-		c.offer(c.names(p), 0, public, edits...)
+	}
+	own, test, only := c.in.Pkg.SameModule(p), project.IsTest(filepath.Base(c.in.Unit.Path)), c.typePosition()
+	keep := func(o *sema.Object) bool {
+		return (o.Pub || own || test && !o.Unsure) && (!only || o.Kind.IsType())
+	}
+	c.offer(c.names(p), 0, keep, edits...)
+	if only || c.matching() {
+		c.offer(c.names(p), 1, func(o *sema.Object) bool { return o.Kind.IsType() && !keep(o) }, edits...)
+	}
+	for _, q := range c.others(p) {
+		c.offer(c.names(q), 1, func(o *sema.Object) bool {
+			return c.lacks(p, o) && (o.Pub || own || test) && (!only || o.Kind.IsType())
+		}, edits...)
 	}
 }
 
-// unimported lists what the modules called name offer, importing them on the way.
-func (c *completer) unimported(name string) {
+// itself lists what a file can say after the name of its own module. Of main V only knows the
+// constants there, and the types and the functions as values if the file says that it is main.
+// In a test the function main is the one with that name.
+func (c *completer) itself() {
+	if c.in.Unit.Module != "main" {
+		c.module(c.in.Pkg.Key)
+		return
+	}
+	names, said, types := c.names(c.in.Pkg), c.in.Unit.Whole().File.Module != nil, c.typePosition()
+	c.offer(names, 0, func(o *sema.Object) bool { return o.Kind == sema.ConstObj && !types || said && o.Kind.IsType() })
+	if said && !types && !(project.IsTest(filepath.Base(c.in.Unit.Path)) && c.in.Pkg.Function("main") != nil) {
+		c.uncalled(names, 1, func(o *sema.Object) bool { return o.Kind == sema.FnObj && !c.reserved(o) })
+	}
+}
+
+// moduleNamed lists what the module called name offers. If the file does not import it, all
+// of those with that name do, importing them on the way.
+func (c *completer) moduleNamed(name string) {
+	for _, im := range c.in.Unit.Imports {
+		if im.Name == name {
+			c.module(c.in.World.Resolve(c.in.Unit, im.Path))
+			return
+		}
+	}
 	for _, m := range c.s.Modules(filepath.Dir(c.file.Path)) {
-		if m.Path == name || strings.HasSuffix(m.Path, "."+name) {
+		if (m.Path == name || strings.HasSuffix(m.Path, "."+name)) && !c.out(m) {
 			c.module(m.Dir, importEdit(c.in.Unit.Whole().File, m.Path))
 		}
 	}
+}
+
+// own reports whether the file is part of m. A program or a test next to it may not be.
+func (c *completer) own(m project.Module) bool {
+	p := c.in.Pkg
+	return m.Dir == p.Dir && (p.Key == p.Dir || p.Base != nil)
+}
+
+// out reports whether the file cannot import m.
+func (c *completer) out(m project.Module) bool {
+	r := &project.Resolver{Config: c.s.Config, FS: c.s}
+	return c.own(m) || r.Hidden(filepath.Dir(c.file.Path), m)
 }
 
 // imports completes the path of an import.
@@ -385,9 +998,10 @@ func (c *completer) imports(typed string) {
 	if i := strings.LastIndexByte(typed, '.'); i >= 0 {
 		parent = typed[:i+1]
 	}
-	for _, m := range c.s.Modules(filepath.Dir(c.file.Path)) {
+	dir := filepath.Dir(c.file.Path)
+	for _, m := range c.s.Modules(dir) {
 		rest, ok := strings.CutPrefix(m.Path, parent)
-		if !ok || m.Dir == c.in.Pkg.Dir {
+		if !ok || c.out(m) {
 			continue
 		}
 		name, _, deeper := strings.Cut(rest, ".")
@@ -396,22 +1010,45 @@ func (c *completer) imports(typed string) {
 		}
 		c.add(&Item{Label: name, Kind: KindModule, Detail: "module"}, 0)
 	}
+	if p := c.in.World.Package(dir); parent == "" && p != nil && p.Name != c.in.Unit.Module && p.Name != "main" { // that of the folder of a program
+		c.add(&Item{Label: p.Name, Kind: KindModule, Detail: "module"}, 0)
+	}
+	r := &project.Resolver{Config: c.s.Config, FS: c.s}
+	for _, m := range r.Folders(dir, parent) {
+		if !c.own(m) || len(r.Folders(dir, m.Path+".")) > 0 { // a module can import what is below it
+			c.add(&Item{Label: m.Name(), Kind: KindModule, Detail: "module"}, 1)
+		}
+	}
 }
 
+// importSymbols completes the names in braces after the path of an import. V takes functions
+// and types there, once.
 func (c *completer) importSymbols(path string) {
-	if p := c.in.World.Package(c.in.World.Resolve(c.in.Unit, path)); p != nil {
-		c.offer(c.names(p), 0, public)
+	var have []*syntax.Ident
+	for _, im := range c.in.Unit.Imports { // V does not take a name of another one either
+		have = append(have, im.Decl.Syms...)
 	}
+	c.module(c.in.World.Resolve(c.in.Unit, path))
+	c.restrict(func(o *sema.Object) bool {
+		return o != nil && (o.Kind == sema.FnObj || o.Kind.IsType()) && !slices.ContainsFunc(have, func(id *syntax.Ident) bool {
+			return (c.start < id.Pos() || id.End() < c.start) && sema.Plain(id.Name) == o.Name
+		})
+	})
 	c.bare = true
 }
 
-// knownAttrs are the attributes of V that people write by hand.
+// knownAttrs are the attributes that V knows.
 var knownAttrs = fixed(KindKeyword, "attribute",
-	"_allow_multiple_values", "aligned", "attribute", "autostr", "callconv", "default", "delete", "deprecated", "deprecated_after",
-	"direct_array_access", "export", "flag", "generated", "get", "has_globals", "head", "heap", "immutable", "inline", "json", "json_null",
-	"live", "manualfree", "markused", "minify", "must_use", "nocopy", "noinit", "noinline", "noreturn", "omitempty", "packed", "params",
-	"patch", "post", "primary", "put", "raw", "required", "skip", "soa", "sql", "str", "table", "translated", "trusted", "typedef",
-	"unique", "unsafe",
+	"_allow_multiple_values", "_constructor", "_destructor", "_linker_section", "_naked", "_pack", "_packed", "alias", "aligned", "application",
+	"assert_continues", "attribute", "autostr", "c", "c_anon", "c_extern", "callconv", "cbor", "cbor_rename_all", "cinit", "cold", "comment", "comptime",
+	"connect", "console", "context_specific", "default", "delete", "deprecated", "deprecated_after", "description", "direct_array_access", "doc", "email",
+	"env", "example", "explicit", "export", "fkey", "flag", "footer", "freed", "generated", "generic", "get", "has_default", "has_globals", "head",
+	"heap", "host", "if", "ignore", "ignore_overflow", "immutable", "implicit", "index", "inline", "inner", "json", "json_as_number", "json_null", "keep_args_alive",
+	"live", "long", "manualfree", "markused", "max", "min", "minify", "must_use", "name", "noalloc", "nocopy", "noinit", "noinline", "noreturn",
+	"omitempty", "only", "optional", "options", "packed", "params", "patch", "post", "primary", "private", "put", "raw", "references", "repeats",
+	"required", "serial", "serialize", "short", "skip", "soa", "spawn_stack", "sql", "sql_insert_only", "sql_select", "sql_type", "str",
+	"strict_map_index", "sumtype_to", "table", "tail", "toml", "trace", "translated", "trusted", "typedef", "union", "unique", "unique_key", "unsafe",
+	"unscoped", "version", "wasm_import_namespace", "weak", "xdoc",
 )
 
 // inAttribute reports whether the name at start is that of an attribute, or
@@ -439,8 +1076,12 @@ func (c *completer) attribute(start int) bool {
 	if !c.inAttribute(start) {
 		return false
 	}
-	before := strings.TrimRight(c.src[:start], " \t")
-	if before == "" || !strings.HasSuffix(before, "[") && !strings.HasSuffix(before, ";") {
+	before := c.src[:start]
+	before = strings.TrimSpace(before[strings.LastIndexAny(before, "[;")+1:])
+	if word, _, _ := strings.Cut(before, " "); word == "if" { // @[if debug]
+		c.offer(flags, 0, nil)
+	}
+	if before != "" {
 		return true
 	}
 	declared := func(p *sema.Package, local bool) (any bool) {
@@ -476,6 +1117,14 @@ func (c *completer) naming(start int) bool {
 	}
 	switch p := c.path[n-2].(type) {
 	case *syntax.Binding:
+		if f, ok := c.path[max(0, n-3)].(*syntax.FnLit); ok && (f.Body == nil || start < f.Body.Pos()) { // fn [captured] ()
+			if sc := c.in.ScopeAt(f.Pos() - 1); sc != nil {
+				sc.Visible(f.Pos(), func(o *sema.Object, t sema.Type) bool { c.local(o, t, 0); return true })
+			}
+		}
+		return true
+	case *syntax.Branch:
+		c.labels(p.Kind == syntax.KwGoto)
 		return true
 	case *syntax.Param:
 		return p.Name == id && p.Type != nil
@@ -499,6 +1148,33 @@ func (c *completer) naming(start int) bool {
 	return false
 }
 
+// labels offers those that break and continue can name here, or goto.
+func (c *completer) labels(all bool) {
+	add := func(id *syntax.Ident) {
+		if id != nil {
+			c.add(&Item{Label: id.Name, Kind: KindKeyword, Detail: "label"}, 0)
+		}
+	}
+	label := func(n syntax.Node) bool {
+		switch n := n.(type) {
+		case *syntax.LabelStmt:
+			add(n.Name)
+		case *syntax.For:
+			add(n.Label)
+		case *syntax.ForIn:
+			add(n.Label)
+		}
+		return true
+	}
+	if all {
+		syntax.Walk(c.path[0], label)
+		return
+	}
+	for _, n := range c.path {
+		label(n)
+	}
+}
+
 // literalField completes the name of a field in Foo{ ... } or in the options of a
 // call. It reports whether nothing else can come here.
 func (c *completer) literalField(start int) bool {
@@ -518,12 +1194,17 @@ func (c *completer) literalField(start int) bool {
 				return false
 			}
 			t := c.in.TypeOf(n)
-			if t == nil {
-				t, _ = sema.AsType(c.in.TypeOf(n.Type))
+			if n.Type != nil { // the literal of Shape(Circle{}) has the type of Shape
+				if own, ok := sema.AsType(c.in.TypeOf(n.Type)); ok && c.in.World.DeclOf(c.in.Pkg, own) != c.in.World.DeclOf(c.in.Pkg, t) {
+					t = own
+				}
 			}
 			fields := c.in.World.Fields(c.in.Pkg, t)
-			c.fieldNames(fields, n.Fields, start)
-			return len(fields) > 0
+			// The values can also come without names, in the order of the fields. Those of an
+			// attribute are literals.
+			isAttr := slices.ContainsFunc(c.path, func(n syntax.Node) bool { _, ok := n.(*syntax.Attr); return ok })
+			named := c.fieldNames(t, fields, n.Fields, start, isAttr)
+			return len(fields) > 0 && (named || fields[0].Obj == nil || isAttr)
 		case *syntax.Call:
 			if !c.atEntry(start) {
 				return false
@@ -532,10 +1213,44 @@ func (c *completer) literalField(start int) bool {
 			if ci == nil || ci.Call != n {
 				return false
 			}
-			c.fieldNames(c.in.World.Fields(c.in.Pkg, c.in.World.OptionsOf(c.in.Pkg, ci.Fn)), n.Args, start)
+			t := c.in.World.OptionsOf(c.in.Pkg, ci.Fn, c.before(n.Args, start))
+			o := c.in.World.DeclOf(c.in.Pkg, t)
+			c.fieldNames(t, c.in.World.Fields(c.in.Pkg, t), n.Args, start, o != nil && o.Name == "struct")
 			return false
 		default:
 			return false
+		}
+	}
+	return false
+}
+
+// before counts the arguments before the one at start. Those with a name that are together
+// are one, to which it may belong.
+func (c *completer) before(args []*syntax.Arg, start int) (n int) {
+	named := false
+	for _, a := range args {
+		if a.End() >= start && a.Pos() <= start {
+			break
+		}
+		if a.Name == nil && named {
+			n++
+		}
+		if named = a.Name != nil; !named {
+			n++
+		}
+	}
+	return n
+}
+
+// offsetField completes the field in __offsetof(T, field).
+func (c *completer) offsetField(start int) bool {
+	for _, n := range slices.Backward(c.path) {
+		if b, ok := n.(*syntax.Builtin); ok && b.Kind == syntax.KwOffsetOf && len(b.Args) == 2 && b.Args[1].Pos() == start {
+			if t, ok := sema.AsType(c.in.TypeOf(b.Args[0])); ok {
+				c.after(t, false)
+				c.restrict(func(o *sema.Object) bool { return o != nil && o.Kind == sema.FieldObj })
+			}
+			return true
 		}
 	}
 	return false
@@ -552,23 +1267,55 @@ func (c *completer) atEntry(start int) bool {
 	return nl || i > 0 && (c.src[i-1] == '{' || c.src[i-1] == ',' || c.src[i-1] == '(')
 }
 
-func (c *completer) fieldNames(fields []sema.Member, given []*syntax.Arg, start int) {
+// fieldNames offers the fields of t that are not given yet, and also the private ones where
+// V does not mind: if all is true, or in an unsafe block. It reports whether some are given.
+func (c *completer) fieldNames(t sema.Type, fields []sema.Member, given []*syntax.Arg, start int, all bool) (named bool) {
 	have := map[string]bool{}
 	for _, a := range given {
 		if a.Name != nil && a.Name.Pos() != start {
 			have[sema.Plain(a.Name.Name)] = true
 		}
+		named = named || a.Spread
 	}
+	named = named || len(have) > 0
+	all = all || slices.ContainsFunc(c.path, func(n syntax.Node) bool { _, ok := n.(*syntax.Unsafe); return ok })
+	c.settable(t, fields, have, all, 0)
+	if c.quoted {
+		for _, m := range c.in.World.Quoted(c.in.Pkg, c.in.Unit, t) {
+			for i, l := range c.loose {
+				if !m.Method && l.Kind == KindField && l.Label == m.Name && l.obj != m.Obj {
+					it := &Item{Label: l.Label, Kind: l.Kind, Insert: l.Insert, obj: m.Obj}
+					c.typed(it, m.Type)
+					c.loose[i].Item = it
+				}
+			}
+		}
+	}
+	return named
+}
+
+// settable offers the fields of t that a literal can set, but for those in have. Those of an
+// embedded struct are among them.
+func (c *completer) settable(t sema.Type, fields []sema.Member, have map[string]bool, all bool, depth int) {
 	for _, m := range fields {
-		if have[m.Name] || m.Obj == nil || !m.Obj.Pub && c.foreign(m.Obj) {
+		if have[m.Name] {
 			continue
 		}
-		it := &Item{Label: m.Name, Kind: KindField, obj: m.Obj}
-		c.typed(it, m.Type)
-		if c.off == len(c.src) || c.src[c.off] != ':' {
-			it.Insert = m.Name + ": "
+		if m.Obj == nil || all || c.in.Unit.Sees(c.in.World, c.in.Pkg, t, m.Obj) {
+			have[m.Name] = true
+			it := &Item{Label: m.Name, Kind: KindField, obj: m.Obj}
+			c.typed(it, m.Type)
+			if m.Obj != nil && m.Obj.Name == m.Name && m.Obj.Spelled() != m.Name {
+				it.Insert = m.Obj.Spelled()
+			}
+			if c.off == len(c.src) || c.src[c.off] != ':' {
+				it.Insert = cmp.Or(it.Insert, m.Name) + ": "
+			}
+			c.add(it, -1)
 		}
-		c.add(it, 0)
+		if m.Obj != nil && m.Obj.Kind.IsType() && depth < 8 { // embedded, maybe with another name
+			c.settable(m.Type, c.in.World.Fields(c.in.Pkg, m.Type), have, all, depth+1)
+		}
 	}
 }
 
@@ -576,8 +1323,91 @@ var (
 	topKeywords = fixed(KindKeyword, "", "fn", "pub", "struct", "enum", "interface", "type", "const", "import", "module", "__global", "union")
 	bodyWords   = fixed(KindKeyword, "", "mut", "if", "else", "for", "in", "match", "return", "or", "defer", "unsafe", "lock", "rlock", "select", "spawn", "go",
 		"break", "continue", "goto", "assert", "is", "as", "none", "true", "false", "sizeof", "typeof", "isreftype", "dump", "shared", "static", "fn", "struct", "asm", "nil")
-	basicTypes = fixed(KindType, "type", sema.BasicNames()...)
+	// byte is what u8 was called, and V does not know it any more.
+	basicTypes = fixed(KindType, "type", slices.DeleteFunc(sema.BasicNames(), func(name string) bool { return name == "byte" })...)
 )
+
+// reserved reports whether only V can call the function o.
+func (c *completer) reserved(o *sema.Object) bool {
+	switch o.Name {
+	case "main":
+		return !project.IsTest(filepath.Base(c.in.Unit.Path))
+	case "init", "testsuite_begin", "testsuite_end":
+		d, ok := o.Node.(*syntax.FnDecl)
+		return ok && len(d.Params) == 0
+	}
+	return false
+}
+
+// locals offers the names that are declared around the place.
+func (c *completer) locals(types bool) {
+	late := c.defining()
+	around := func(at int) {
+		if sc := c.in.ScopeAt(at); sc != nil {
+			sc.Visible(at, func(o *sema.Object, t sema.Type) bool {
+				if slices.ContainsFunc(late, func(s syntax.Span) bool { return s.P <= o.Span.P && o.Span.P < s.E }) {
+					return false
+				}
+				if !types || o.Kind.IsType() || c.looping(o) {
+					c.local(o, t, 0)
+				}
+				return true
+			})
+		}
+	}
+	around(c.off)
+	for _, n := range c.path { // the types of a function without a name can say typeof(x)
+		if f, ok := n.(*syntax.FnLit); ok && !types && (f.Body == nil || c.off <= f.Body.Pos()) {
+			around(f.Pos() - 1)
+		}
+	}
+}
+
+// looping reports whether o is the variable of a $for, which can be a type: x is v.
+func (c *completer) looping(o *sema.Object) bool {
+	return slices.ContainsFunc(c.path, func(n syntax.Node) bool {
+		f, ok := n.(*syntax.ForIn)
+		return ok && f.Comptime && slices.ContainsFunc(f.Vars, func(b *syntax.Binding) bool { return b.Name != nil && b.Name.Span == o.Span })
+	})
+}
+
+// defining returns where the variables are that are going to have the value that the place is in.
+func (c *completer) defining() (names []syntax.Span) {
+	for _, n := range c.path {
+		var value syntax.Expr
+		switch n := n.(type) {
+		case *syntax.DefineStmt:
+			if len(n.Rhs) > 0 {
+				value = n.Rhs[0]
+			}
+		case *syntax.Guard:
+			value = n.X
+		case *syntax.ForIn:
+			if n.X != nil && c.off <= n.X.End() {
+				value = n.X
+			}
+		}
+		if value != nil {
+			names = append(names, syntax.Span{P: int32(n.Pos()), E: int32(value.Pos())})
+		}
+	}
+	return names
+}
+
+// compiled reports whether the place is in what `$if` or `$match` ask.
+func (c *completer) compiled() bool {
+	for _, n := range slices.Backward(c.path) {
+		switch n := n.(type) {
+		case *syntax.Block:
+			return false
+		case *syntax.If:
+			return n.Comptime
+		case *syntax.Match:
+			return n.Comptime
+		}
+	}
+	return false
+}
 
 // general lists every name in scope.
 func (c *completer) general() {
@@ -590,33 +1420,74 @@ func (c *completer) general() {
 		}
 	}
 	types := c.typePosition()
-	if !types {
-		if sc := in.ScopeAt(c.off); sc != nil {
-			sc.Visible(c.off, func(o *sema.Object, t sema.Type) { c.local(o, t, 0) })
-		}
+	switch c.prefix {
+	case "in", "is", "as", "or": // it may be the beginning of a name, and then no operator
+		types = false
 	}
+	c.locals(types)
 	for _, name := range in.TypeParamsAt(c.off) {
 		c.add(&Item{Label: name, Kind: KindType, Detail: "type parameter"}, 0)
 	}
 	pick := func(all bool) func(*sema.Object) bool {
 		return func(o *sema.Object) bool {
-			return (all || o.Pub) && (!types || o.Kind.IsType()) && !(o.Kind == sema.FnObj && (o.Name == "main" || o.Name == "init"))
+			return (all || o.Pub || o.Kind == sema.GlobalObj) && (!types || o.Kind.IsType()) && !(o.Kind == sema.FnObj && c.reserved(o))
 		}
 	}
 	c.offer(c.names(in.Pkg), 1, pick(true))
+	c.offer(c.twice(in.Unit), 0, pick(true))
+	for _, p := range c.others(in.Pkg) {
+		c.offer(c.names(p), 2, func(o *sema.Object) bool { return c.lacks(in.Pkg, o) && pick(true)(o) })
+	}
+	if body && !types {
+		c.ownMethods()
+	}
 	for _, im := range in.Unit.Imports {
-		c.add(&Item{Label: im.Name, Kind: KindModule, Detail: "module " + im.Path}, 2)
-		if len(im.Decl.Syms) > 0 {
-			if p := in.World.Package(in.World.Resolve(in.Unit, im.Path)); p != nil {
-				for _, s := range im.Decl.Syms {
-					if o := p.Lookup(sema.Plain(s.Name)); o != nil && pick(false)(o) {
-						c.local(o, nil, 1)
-					}
+		if im.Name != "_" {
+			c.add(&Item{Label: im.Name, Kind: KindModule, Detail: "module " + im.Path}, 2)
+		}
+		if len(im.Decl.Syms) == 0 {
+			continue
+		}
+		if p := in.World.Package(in.World.Resolve(in.Unit, im.Path)); p != nil {
+			for _, s := range im.Decl.Syms {
+				if o := p.Lookup(sema.Plain(s.Name)); o != nil && pick(true)(o) {
+					c.local(o, nil, 1)
 				}
 			}
 		}
 	}
-	c.offer(c.names(in.World.Builtin), 3, pick(false))
+	if body && !types {
+		c.offer(c.globals(in.Unit), 2, func(o *sema.Object) bool { return in.Pkg.Lookup(o.Name) == nil })
+	}
+	if own := in.Unit.Module; own != "builtin" { // a module can say its own name
+		rank := 2
+		if own == "main" {
+			rank = 5
+		}
+		c.add(&Item{Label: own, Kind: KindModule, Detail: "module"}, rank)
+	}
+	lang := "C"
+	if strings.HasSuffix(in.Unit.Path, ".js.v") {
+		lang = "JS"
+	}
+	c.add(&Item{Label: lang, Kind: KindModule, Detail: "module"}, 5)
+	if c.compiled() {
+		c.offer(flags, 1, nil)
+	}
+	if strings.HasSuffix(in.Unit.Path, ".vsh") && !types { // scripts have the names of os, but not its types
+		if p := in.World.Package(in.World.Resolve(in.Unit, "os")); p != nil {
+			c.offer(c.names(p), 2, func(o *sema.Object) bool { return pick(false)(o) && !o.Kind.IsType() })
+		}
+	}
+	beside := in.Pkg.Dir == in.World.Builtin.Dir // its tests see what is private in it
+	fromBuiltin := pick(beside)
+	unknown := func(o *sema.Object) bool { // V has the types of functions only in the module main
+		return o.Kind == sema.AliasObj && in.Unit.Module != "main" && in.Unit.Module != "builtin" || o.Kind == sema.StructObj && slices.Contains(basicTypes.names, o.Name)
+	}
+	c.offer(c.names(in.World.Builtin), 3, func(o *sema.Object) bool { return fromBuiltin(o) && !unknown(o) && !(beside && o.Unsure) })
+	if types || c.matching() {
+		c.offer(c.names(in.World.Builtin), 5, func(o *sema.Object) bool { return o.Kind.IsType() && !o.Pub && !beside && !unknown(o) })
+	}
 	c.offer(basicTypes, 4, nil)
 	if body && !types {
 		c.offer(bodyWords, 5, nil)
@@ -624,12 +1495,24 @@ func (c *completer) general() {
 	if len(c.prefix) >= 2 {
 		for _, m := range c.s.ModulesNamed(filepath.Dir(c.file.Path), c.prefix) {
 			name := m.Name()
-			if m.Dir == in.Pkg.Dir || slices.ContainsFunc(in.Unit.Imports, func(im sema.Import) bool { return im.Name == name }) {
+			if c.out(m) || name == in.Unit.Module || slices.ContainsFunc(in.Unit.Imports, func(im sema.Import) bool { return im.Name == name }) {
 				continue
 			}
 			depth := strings.Count(m.Path, ".")
 			c.add(&Item{Label: name, Kind: KindModule, Detail: "import " + m.Path}, 6+depth, importEdit(in.Unit.Whole().File, m.Path))
 		}
+	}
+}
+
+// ownMethods offers the methods that a generic one can call without saying of what.
+func (c *completer) ownMethods() {
+	d, ok := c.path[0].(*syntax.FnDecl)
+	if !ok || d.Receiver == nil || d.Receiver.Name == nil || len(c.in.TypeParamsAt(c.off)) == 0 {
+		return
+	}
+	if u := c.in.UseAt(d.Receiver.Name.Pos()); u != nil && u.Obj != nil {
+		ms := c.members(c.in.Pkg, c.in.Unit, u.Obj.Type, false)
+		c.offer(ms.declared, 3, func(o *sema.Object) bool { return o.Kind == sema.MethodObj })
 	}
 }
 
@@ -656,6 +1539,16 @@ func (c *completer) insideDecl() bool {
 	}
 }
 
+// matching reports whether the place is in what a branch of a match asks, where types can be.
+func (c *completer) matching() bool {
+	for i := len(c.path) - 1; i > 0; i-- {
+		if b, ok := c.path[i-1].(*syntax.MatchBranch); ok {
+			return c.path[i] != syntax.Node(b.Body)
+		}
+	}
+	return false
+}
+
 // typePosition reports whether only a type can come here.
 func (c *completer) typePosition() bool {
 	for i := len(c.path) - 1; i > 0; i-- {
@@ -679,6 +1572,8 @@ func (c *completer) typePosition() bool {
 			return p.Name != child
 		case *syntax.AsExpr:
 			return p.Type == child
+		case *syntax.Builtin: // typeof(x)
+			return false
 		case *syntax.ArrayType:
 			return p.Elem == child
 		case *syntax.MapType, *syntax.PrefixType, *syntax.ChanType:

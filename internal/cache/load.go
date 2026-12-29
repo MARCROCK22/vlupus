@@ -93,24 +93,24 @@ func imports(src string) (paths []string) {
 	return paths
 }
 
-// heads has room for the beginning of a file, for Module.
+// heads has room for the beginning of a file, for Head.
 var heads = sync.Pool{New: func() any { return new([4096]byte) }}
 
-// Module implements project.FS. It is asked about every folder that can be imported, so
+// Head implements project.FS. It is asked about every folder that can be imported, so
 // it reads the beginning of a file and does not keep it.
-func (s *state) Module(path string) string {
+func (s *state) Head(path string) project.Head {
 	s.mu.Lock()
 	f, known := s.files[path]
 	s.mu.Unlock()
 	if known {
 		if f == nil {
-			return ""
+			return project.Head{}
 		}
-		return project.Clause(f.Text())
+		return project.ReadHead(f.Text())
 	}
 	file, err := os.Open(path)
 	if err != nil {
-		return ""
+		return project.Head{}
 	}
 	defer file.Close()
 	b := heads.Get().(*[4096]byte)
@@ -120,9 +120,10 @@ func (s *state) Module(path string) string {
 	if err == nil {                 // there is more, and the last line may go on
 		head = head[:strings.LastIndexByte(head, '\n')+1]
 	}
-	if name := project.Clause(head); name != "" || err != nil {
-		return strings.Clone(name)
+	if h := project.ReadHead(head); h.Module != "" || err != nil {
+		h.Module = strings.Clone(h.Module)
+		return h
 	}
 	rest, _ := io.ReadAll(file)
-	return project.Clause(string(b[:]) + string(rest))
+	return project.ReadHead(string(b[:]) + string(rest))
 }

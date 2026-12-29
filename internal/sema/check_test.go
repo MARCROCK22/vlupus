@@ -1,10 +1,12 @@
 package sema_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
@@ -67,6 +69,31 @@ func TestPrograms(t *testing.T) {
 		dir := vtest.Write(t, strings.ReplaceAll(string(b), "\r\n", "\n"))
 		for _, f := range vtest.Split(string(b)) {
 			verify(t, s, filepath.Join(dir, f.Name))
+		}
+	}
+}
+
+// TestSameFields makes sure that the functions that are checked at once get the same fields of a
+// type: they are compared by their objects.
+func TestSameFields(t *testing.T) {
+	var src strings.Builder
+	src.WriteString("struct Big {\n")
+	for i := range 300 {
+		fmt.Fprintf(&src, "\tf%d map[string][]int\n", i)
+	}
+	src.WriteString("}\n")
+	path := filepath.Join(vtest.Write(t, "-- main.v --\n"+src.String()), "main.v")
+	for range 20 {
+		in := cache.New(vtest.Config()).Check(path)
+		big := in.World.TypeOf(in.Pkg.Lookup("Big"))
+		var first [4]*sema.Object
+		var wg sync.WaitGroup
+		for i := range first {
+			wg.Go(func() { first[i] = in.World.Fields(in.Pkg, big)[0].Obj })
+		}
+		wg.Wait()
+		if first != [4]*sema.Object{first[0], first[0], first[0], first[0]} {
+			t.Fatal("a field is several objects")
 		}
 	}
 }
@@ -484,8 +511,8 @@ pub:
 }
 
 pub struct Pub {
-	x int
-	f fn () int = hidden
+	x   int
+	run fn () int = hidden
 pub:
 	y int
 pub mut:
@@ -506,6 +533,10 @@ fn (p Pub) quiet() int {
 
 pub fn (p Pub) loud() int {
 	return p.quiet()
+}
+
+pub fn wide(p struct { size int }) int {
+	return p.size
 }
 -- lib/lib_test.v --
 module lib
@@ -549,12 +580,12 @@ fn main() {
 	mut p := lib.Pub{y: 1, z: 2}
 	println(p.x) // ERROR field `+"`x`"+` is private
 	println(p.quiet()) // ERROR method `+"`quiet`"+` is private
-	println(p.f())
-	println(p.f) // ERROR field `+"`f`"+` is private
+	println(p.run() + Wrap{}.quiet()) // V only minds that somebody reads the field
+	println(p.run == unsafe { nil }) // ERROR field `+"`run`"+` is private
 	p.z = 3
 	p.y = 3 // ERROR field `+"`y`"+` is immutable: declare it after `+"`mut:`"+` in `+"`Pub`"+`
 	println(Wrap{}.x)
-	println(os.args.len + p.loud())
+	println(os.args.len + p.loud() + lib.wide(size: 1))
 	thing.run()
 	helper()
 }
@@ -1083,4 +1114,119 @@ fn main() {
 			t.Errorf("%q is not found", at)
 		}
 	}
+}
+
+// TestTypes checks the types that values with several ones have, with what V said of each.
+func TestTypes(t *testing.T) {
+	const program = `
+type Pet = Item | int
+type Same = Item
+type Num = int
+type Big = i64
+
+struct Item {}
+
+fn f(c bool, a32 i32, a64 i64, n int, f f32, d f64, b u8, r rune, num Num, big Big, item Item, same Same, pet Pet, text string) {
+	x := `
+	for code, want := range map[string]string{
+		"if c { a32 } else { n }":                       "i32",
+		"if c { n } else { a32 }":                       "int",
+		"if c { 0 } else { a64 }":                       "int",
+		"if c { a64 } else { 0 }":                       "i64",
+		"if c { f } else { 1.0 }":                       "f32",
+		"if c { 1.0 } else { f }":                       "f64",
+		"if c { 0 } else { d }":                         "int",
+		"if c { a64 } else { d }":                       "i64",
+		"if c { b } else { r }":                         "rune",
+		"if c { text[0] } else { ` ` }":                 "u8",
+		"if c { 0 } else { num }":                       "Num",
+		"if c { num } else { n }":                       "Num",
+		"if c { item } else { same }":                   "Item",
+		"if c { same } else { item }":                   "Same",
+		"if c { item } else { pet }":                    "Pet",
+		"if c { pet } else { item }":                    "Pet",
+		"if c { none } else { 5 }":                      "?int",
+		"if c { &item } else { voidptr(0) }":            "&Item",
+		"if c { if c { a32 } else { n } } else { a64 }": "i32",
+		"match n { 1 { a32 } 2 { a64 } else { n } }":    "i32",
+		"if c { 'a' } else { exit(1) }":                 "string",
+		"if c { n } else { text }":                      "unknown",
+		"b - r":                                         "rune",
+		"r - b":                                         "rune",
+		"b + 1":                                         "u8",
+		"b * n":                                         "int",
+		"a64 * f":                                       "f32",
+		"num * n":                                       "int",
+		"num * 2":                                       "int",
+		"5 * big":                                       "i64",
+		"big / 5":                                       "i64",
+		"big / big":                                     "Big",
+		"-num":                                          "Num",
+	} {
+		if got := typeOfX(t, program[1:]+code+"\n\tprintln(x)\n}\n"); got != want {
+			t.Errorf("%s: it is %s, not %s", code, got, want)
+		}
+	}
+	for program, want := range map[string]string{
+		"fn most[T]() T {\n\treturn T{}\n}\n\nfn f[T](v T) {\n\tx := most[T]()\n\tprintln(x)\n}\n":                                                                                                   "T",
+		"fn f(byte string) {\n\tx := byte\n\tprintln(x)\n}\n":                                                                                                                                        "string",
+		"fn f() {\n\tx := union {}\n\tprintln(x)\n}\n":                                                                                                                                               "union",
+		"fn f() {\n\tbox := union { part: struct {} }\n\tx := box.part\n\tprintln(x)\n}\n":                                                                                                           "struct",
+		"fn f(list []int) {\n\tg := fn (x typeof(list[0])) {\n\t\tprintln(x)\n\t}\n}\n":                                                                                                              "int",
+		"type Opt[T] = Some(T) | Nothing\n\nfn f(o Opt[int]) {\n\tmatch o {\n\t\tOpt.Some(x) { println(x) }\n\t\telse {}\n\t}\n}\n":                                                                  "int",
+		"type Shape = Round(int) | Nothing\n\nfn f(x Shape) {\n\tif x is Shape.Round {\n\t\tprintln(x)\n\t}\n}\n":                                                                                    "Shape",
+		"@[translated]\nmodule main\n\nfn f(c bool) {\n\tx := if c { c } else { 42 }\n\tprintln(x)\n}\n":                                                                                             "int",
+		"@[translated]\nmodule main\n\nfn f(c bool) {\n\tx := if c { c } else { 2.5 }\n\tprintln(x)\n}\n":                                                                                            "f64",
+		"@[translated]\nmodule main\n\nfn f() {\n\tx := true + 2\n\tprintln(x)\n}\n":                                                                                                                 "int",
+		"@[translated]\nmodule main\n\nfn f(c bool, a u8) {\n\tx := if c { a } else { a }\n\tprintln(x)\n}\n":                                                                                        "int",
+		"@[translated]\nmodule main\n\nfn f(a u32, b i32) {\n\tx := b + a\n\tprintln(x)\n}\n":                                                                                                        "u32",
+		"@[translated]\nmodule main\n\nenum Kind {\n\ta\n}\n\nfn f(c bool, k Kind) {\n\tx := if c { k } else { c }\n\tprintln(x)\n}\n":                                                               "int",
+		"@[translated]\nmodule main\n\nenum Kind as u64 {\n\ta\n}\n\nfn f(c bool, k Kind) {\n\tx := if c { k } else { c }\n\tprintln(x)\n}\n":                                                        "u64",
+		"fn f(mut list []int) {\n\tx := *list\n\tprintln(x)\n}\n":                                                                                                                                    "[]int",
+		"fn of[T](m map[string]T) T {\n\treturn m['a']\n}\n\nfn f() {\n\tx := of({\n\t\t'a': 'b'\n\t})\n\tprintln(x)\n}\n":                                                                           "string",
+		"struct List[T] {\n\titem T\n}\n\nfn one[T]() List[T] {\n\treturn List[T]{}\n}\n\nconst x = one[int]()\n\nfn f() {\n\tprintln(x)\n}\n":                                                       "List[int]",
+		"fn may[T]() !T {\n\treturn T{}\n}\n\nconst x = may[int]() or { panic(err) }\n\nfn f() {\n\tprintln(x)\n}\n":                                                                                 "int",
+		"$if some_flag ? {\n\tconst x = 1\n} $else {\n\tconst x = 2\n}\n\nfn f() {\n\tprintln(x)\n}\n":                                                                                               "int",
+		"$if some_flag ? {\n\tconst x = 1\n} $else {\n\tconst x = ''\n}\n\nfn f() {\n\tprintln(x)\n}\n":                                                                                              "unknown",
+		"struct C.stat {\n\tst_size int\n}\n\nfn C.stat(path &char, st &C.stat) int\n\nfn f() {\n\tx := C.stat{}\n\tprintln(x)\n}\n":                                                                 "C.stat",
+		"struct C.stat {\n\tst_size int\n}\n\nfn C.stat(path &char, st &C.stat) int\n\nfn f(s &C.stat) {\n\tx := C.stat(c'a', s)\n\tprintln(x)\n}\n":                                                 "int",
+		"fn f(ch chan int) {\n\tx := select {\n\t\t_ := <-ch { true }\n\t}\n\tprintln(x)\n}\n":                                                                                                       "bool",
+		"struct Box[T] {\n\titem T\n}\n\nfn (b Box[T]) at(i int) T {\n\treturn b.item\n}\n\nfn f(b Box[string]) {\n\tx := b.at[string](0)\n\tprintln(x)\n}\n":                                        "string",
+		"type Make[T] = fn (s string) T\n\nfn f[T](make Make[T]) {\n\tx := make[T]('')\n\tprintln(x)\n}\n":                                                                                           "T",
+		"struct Box[T] {}\n\nfn (b Box[T]) size() int {\n\treturn 1\n}\n\nfn (b Box[T]) f() {\n\tx := size()\n\tprintln(x)\n}\n":                                                                     "int",
+		"interface Has[T] {\n\tget() T\n}\n\nstruct One {}\n\nfn (o One) get() int {\n\treturn 1\n}\n\nfn of[T](h Has[T]) T {\n\treturn h.get()\n}\n\nfn f() {\n\tx := of(One{})\n\tprintln(x)\n}\n": "int",
+		"fn pick[T](call fn (T) int, item T) {}\n\nfn f() {\n\tpick(|x| println(x), 'a')\n}\n":                                                                                                       "string",
+		"fn of[T]() T {\n\treturn T{}\n}\n\nfn f() {\n\tx := of[[]string{}]()\n\tprintln(x)\n}\n":                                                                                                    "[]string",
+		"fn f() {\n\tmut n := 1\n\tx := n++\n\tprintln(x)\n}\n":                                                                                                                                      "int",
+		"fn f() {\n\tx := [1, 10].to_fixed_size()\n\tprintln(x)\n}\n":                                                                                                                                "[2]int",
+		"type Some = int | string\n\nfn f(v Some) {\n\tmatch v {\n\t\tint, string {\n\t\t\tx := v\n\t\t\tprintln(x)\n\t\t}\n\t}\n}\n":                                                                "Some",
+		"struct Box {\n\tlist ?[]int\n}\n\nfn f(b Box) {\n\tfor x in b.list {\n\t\tprintln(x)\n\t}\n}\n":                                                                                             "int",
+		"type Rows = [][2]int\n\ntype Ref = &Rows\n\nfn f(r Ref) {\n\tfor x in r {\n\t\tprintln(x)\n\t}\n}\n":                                                                                        "&[2]int",
+		"fn f[T](x T) {\n\t$if x is $map {\n\t\tprintln(x)\n\t}\n}\n":                                                                                                                                "T",
+		"fn f[T](x T) {\n\t$for v in T.variants {\n\t\tif x is v {\n\t\t\tprintln(x)\n\t\t}\n\t}\n}\n":                                                                                               "T",
+		"struct Node {\n\tup ?&Node\n}\n\nfn f(n Node) {\n\tif n.up == nil {\n\t} else {\n\t\tx := n.up\n\t\tprintln(x)\n\t}\n}\n":                                                                   "&Node",
+		"struct A {}\n\nfn f() {\n\tmut x := ?A(none)\n\tif x == none {\n\t\tx = A{}\n\t\tprintln(x)\n\t}\n}\n":                                                                                      "A",
+		"struct A {}\n\nfn f() {\n\tmut x := ?A(none)\n\tx = A{}\n\tprintln(x)\n}\n":                                                                                                                 "?A",
+		"struct A {}\n\nfn f() {\n\tx := $new(A)\n\tprintln(x)\n}\n":                                                                                                                                 "&A",
+	} {
+		if got := typeOfX(t, program); got != want {
+			t.Errorf("%s: it is %s, not %s", program, got, want)
+		}
+	}
+}
+
+// typeOfX returns the type of the variable x that a program prints.
+func typeOfX(t *testing.T, program string) string {
+	t.Helper()
+	path := filepath.Join(vtest.Write(t, "-- main.v --\n"+program), "main.v")
+	in := cache.New(vtest.Config()).Check(path)
+	u := in.UseAt(strings.LastIndex(program, "x)"))
+	if u == nil || u.Obj == nil {
+		return "nothing"
+	}
+	typ := u.Type
+	if typ == nil {
+		typ = in.World.TypeOf(u.Obj)
+	}
+	return sema.Format(sema.Settled(typ), in.Pkg)
 }

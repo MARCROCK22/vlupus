@@ -41,14 +41,13 @@ func (j *renames) needed() error {
 		list = append(list, x)
 	}
 	lib := filepath.Join(j.c.root, "vlib")
-	all := *j.c
-	all.files = nil
+	var files []string
 	for _, f := range j.c.all {
 		if project.Within(f, lib) {
-			all.files = append(all.files, f)
+			files = append(files, f)
 		}
 	}
-	all.each(func(path string) {
+	j.c.over(files, func(path string) {
 		in := j.s.Check(path)
 		if in == nil {
 			return
@@ -137,7 +136,7 @@ func (t *newNames) need(dir string, work <-chan *symbol) error {
 		if !strings.HasPrefix(x.why.Error(), looked) {
 			what = "names that go with one that has to stay, without which "
 		}
-		if kind := kinds[x.obj.Kind]; w.fails(x) {
+		if kind := kindNames[x.obj.Kind]; w.fails(x) {
 			t.r.ok(what+"a test fails: "+kind, 1)
 		} else {
 			t.r.skip(what+"some tests pass: "+kind, 1, t.place(x.at)+" "+x.why.Error())

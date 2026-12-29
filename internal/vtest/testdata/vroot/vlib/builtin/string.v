@@ -55,6 +55,10 @@ pub fn (n int) hex() string {
 	return ''
 }
 
+pub fn (s string) hex() string {
+	return ''
+}
+
 pub fn (p &u8) vstring() string {
 	return ''
 }

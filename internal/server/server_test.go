@@ -634,14 +634,14 @@ func TestCompletion(t *testing.T) {
 		hasNot list
 		only   list
 	}{
-		{typed: "cfg.|", only: list{"name", "sizes", "str"}},
+		{typed: "cfg.|", only: list{"free", "name", "sizes", "str"}},
 		{typed: "cfg.si|", only: list{"sizes"}},
 		{typed: "cfg.name.|", has: list{"to_upper", "len", "split"}, hasNot: list{"secret", "is_lit"}},
 		{typed: "cfg.sizes.|", has: list{"filter", "len", "clone"}, hasNot: list{"join"}},
 		{typed: "shapes.|", only: list{"Kind", "Shape", "Square", "biggest"}},
 		{typed: "shapes.Kind.|", has: list{"flat", "round"}},
 		{typed: "mut k := shapes.Kind.flat\nk = .|", only: list{"flat", "round"}},
-		{typed: "shapes.Square{|}", only: list{"size"}},
+		{typed: "shapes.Square{|}", has: list{"size", "cfg"}}, // the values can come without names
 		{typed: "x := shapes.Square{size: cf|}", has: list{"cfg"}, hasNot: list{"size"}},
 		{typed: "Config{name: '', |}", only: list{"sizes"}},
 		{typed: "ar|", has: list{"area_of"}},
@@ -649,7 +649,7 @@ func TestCompletion(t *testing.T) {
 		{typed: "sha|", has: list{"shapes"}},
 		{typed: "if c|", has: list{"cfg", "continue"}},
 		{typed: "x := '|'"},
-		{typed: "x := 'a ${cfg.|}'", only: list{"name", "sizes", "str"}},
+		{typed: "x := 'a ${cfg.|}'", only: list{"free", "name", "sizes", "str"}},
 		{typed: "// cf|"},
 		{typed: "x := 12|"},
 		{typed: "mut fresh|"},
@@ -1085,8 +1085,8 @@ fn main() {
 		old, typed string
 		want       []string
 	}{
-		{"@[inline]", "@[inl|]", []string{"inline", "noinline"}},
-		{"@[inline]", "@[bo|]", []string{"bot"}},
+		{"@[inline]", "@[inl|]", []string{"ignore_overflow", "inline", "noinline"}},
+		{"@[inline]", "@[bo|]", []string{"bot", "cbor", "cbor_rename_all"}},
 		{"@[inline]", "@[bot.|]", []string{"Declare", "Label"}},
 		{"@[inline]", "@[bot.Declare(|)]", []string{"description", "name"}},
 		{"@[inline]", "@[bot.Declare(name: '', |)]", []string{"description"}},

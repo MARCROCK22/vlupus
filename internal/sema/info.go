@@ -65,6 +65,8 @@ type part struct {
 	// imports are the ones used, and pending those that the file only checks when it
 	// has no syntax errors.
 	imports []*syntax.ImportDecl // the ones used
+
+	miscounted bool // some call has more arguments than its function, or less: what these should be is not known
 }
 
 type tparamRange struct {
@@ -176,7 +178,7 @@ func (in *Info) Near(off int) *Info {
 	i := sort.Search(len(in.parts), func(i int) bool { return in.parts[i].span.End() >= off })
 	for ; i < len(in.parts) && in.parts[i].span.Pos() <= off; i++ {
 		p := in.parts[i]
-		if len(p.stmts) == 1 && !p.done.Load() {
+		if len(p.stmts) == 1 && (!p.done.Load() || p.miscounted) {
 			in.Unit.File.FillIn(p.span)
 			if d, ok := p.stmts[0].(*syntax.FnDecl); ok && d.Body != nil && !d.Body.Types {
 				p = &part{in: out, only: int32(off), span: p.span, stmts: p.stmts}
@@ -470,6 +472,39 @@ func (in *Info) CallAt(off int) (best *CallInfo) {
 	return best
 }
 
+// Variants returns what x, a name or a path of them, can be in a branch for several
+// variants of a sum type.
+func (in *Info) Variants(x syntax.Expr) []Type {
+	path, off := path(x), int32(x.Pos())
+	root := path[:max(0, strings.IndexAny(path+".", ".["))]
+	for s := in.ScopeAt(x.Pos()); s != nil && path != ""; s = s.Parent {
+		for _, k := range slices.Backward(s.casts) {
+			if k.path == path && k.from <= off {
+				return k.any
+			}
+		}
+		if slices.ContainsFunc(s.Vars, func(o *Object) bool { return o.Name == root && o.Span.P < off }) {
+			break
+		}
+	}
+	if i, ok := x.(*syntax.Index); ok { // those of its elements
+		var list []Type
+		lists := in.Variants(i.X)
+		if p, ok := in.TypeOf(i.X).(*Pointer); ok && isFixed(in.World.Under(in.Pkg, p.Elem)) { // or it is all of the array
+			lists = []Type{p.Elem}
+		}
+		for _, t := range lists {
+			elem := elemOf(deref(in.World.Under(in.Pkg, t)))
+			if elem == nil {
+				return nil
+			}
+			list = append(list, elem)
+		}
+		return list
+	}
+	return nil
+}
+
 // ScopeAt returns the innermost scope at off.
 func (in *Info) ScopeAt(off int) *Scope {
 	best := in.scope
@@ -594,12 +629,151 @@ func (im *Import) span() syntax.Span {
 	return syntax.Span{P: im.Decl.Path[0].P, E: im.Decl.Path[len(im.Decl.Path)-1].E}
 }
 
+// Dormant tells which declarations there are for the code at off, which has path around it, if it
+// is for another platform or flag than the ones here: it returns what gives, for each one, the
+// declaration of the same thing that the code has, nil if none. For any other code it is nil.
+func (in *Info) Dormant(path []syntax.Node, off int) func(*Object) *Object {
+	if !slices.ContainsFunc(path, func(n syntax.Node) bool {
+		switch n := n.(type) {
+		case *syntax.Match:
+			return n.Comptime && asksPlatform(n.Subject)
+		case *syntax.If:
+			return slices.ContainsFunc(branchesAt(n, off), func(g guard) bool {
+				return BranchTruth(g.x, g.branch, in.World.Target) != project.Yes &&
+					slices.ContainsFunc(g.x.Branches[:g.branch+1], func(b *syntax.IfBranch) bool { return asksPlatform(b.Cond) })
+			})
+		}
+		return false
+	}) {
+		return nil
+	}
+	var around []guard
+	asked := map[string]bool{} // the flags that the code is for
+	js := strings.HasSuffix(in.Unit.Path, ".js.v")
+	for _, n := range path {
+		for _, g := range branchesAt(n, off) {
+			around = append(around, g)
+			for _, b := range g.x.Branches[:g.branch+1] {
+				if b.Cond != nil {
+					syntax.Walk(b.Cond, func(n syntax.Node) bool {
+						if id, ok := n.(*syntax.Ident); ok {
+							asked[id.Name] = true
+							js = js || strings.HasPrefix(id.Name, "js")
+						}
+						return true
+					})
+				}
+			}
+		}
+	}
+	targets := []project.Target{in.World.Target} // with a flag
+	if !mayBuild(around, in.World.Target) {
+		targets = nil
+		for t := range in.World.Target.Others() {
+			if t.Fits(filepath.Base(in.Unit.Path)) && mayBuild(around, t) {
+				targets = append(targets, t)
+			}
+		}
+	}
+	given := in.World.Target.Usual()
+	given.Builtin = true
+	files := map[*Unit][]project.Target{} // those of targets that compile each file
+	there := func(o *Object) bool {
+		u := o.Unit
+		of, ok := files[u]
+		if !ok {
+			name := filepath.Base(u.Path)
+			flag, absent := project.Define(name)
+			lacks := flag != "" && !absent && !asked[flag] && given.Defined(flag) != project.Yes ||
+				!js && strings.HasSuffix(name, ".js.v") || name == "map.v" && o.Pkg.hasBackend()
+			of = slices.DeleteFunc(slices.Clone(targets), func(t project.Target) bool { return lacks || !t.Fits(name) })
+			files[u] = of
+		}
+		if u.Program && u.Path != in.Unit.Path && programs(o.Pkg.Units) > 1 {
+			return false
+		}
+		guards := u.guards(o.Span.P)
+		return len(targets) == 0 || slices.ContainsFunc(of, func(t project.Target) bool { return mayBuild(guards, t) })
+	}
+	return func(o *Object) *Object {
+		if o.Unit == nil || o.Pkg == nil || there(o) {
+			return o
+		}
+		if o.twin {
+			for _, x := range o.Pkg.further(o) {
+				if there(x) {
+					return x
+				}
+			}
+		}
+		return nil
+	}
+}
+
+// hasBackend reports whether p is builtin with files for the backend that V has, one of which is
+// there instead of map.v.
+func (p *Package) hasBackend() bool {
+	names := make([]string, len(p.Units))
+	for i, u := range p.Units {
+		names[i] = filepath.Base(u.Path)
+	}
+	return project.HasBackend(names)
+}
+
+// guards returns the branches of $if that the declaration at p is in.
+func (u *Unit) guards(p int32) []guard {
+	i := sort.Search(len(u.decls), func(i int) bool { return int32(u.decls[i].stmt.End()) >= p })
+	if i == len(u.decls) {
+		return nil
+	}
+	return u.decls[i].guards
+}
+
+// branchesAt returns the branch that n, a $if, has at off.
+func branchesAt(n syntax.Node, off int) []guard {
+	if x, ok := n.(*syntax.If); ok && x.Comptime {
+		for i, b := range x.Branches {
+			if b.Body != nil && b.Body.Contains(off) {
+				return []guard{{x, i}}
+			}
+		}
+	}
+	return nil
+}
+
+// mayBuild reports whether t can be a platform for which V compiles what is in all of these
+// branches.
+func mayBuild(all []guard, t project.Target) bool {
+	return !slices.ContainsFunc(all, func(g guard) bool { return g.x != nil && BranchTruth(g.x, g.branch, t) == project.No })
+}
+
+// asksPlatform reports whether what $if or $match ask is about the platform or a flag, and
+// not only about types and what they have.
+func asksPlatform(x syntax.Expr) bool {
+	switch x := x.(type) {
+	case *syntax.Ident, *syntax.Postfix: // windows, @OS, debug ?
+		return true
+	case *syntax.Paren:
+		return asksPlatform(x.X)
+	case *syntax.Unary:
+		return asksPlatform(x.X)
+	case *syntax.Binary:
+		switch x.Op {
+		case syntax.AndAnd, syntax.OrOr:
+			return asksPlatform(x.X) || asksPlatform(x.Y)
+		}
+		id, ok := x.X.(*syntax.Ident)
+		return ok && strings.HasPrefix(id.Name, "@")
+	}
+	return false
+}
+
 // SilentAt reports whether nothing is said about the code at off, whatever it has. It is so too
 // in a branch of a $if that may be left out here, and in a statement that lacks a mark or has
 // a variable of one that does.
 func (in *Info) SilentAt(off int) bool {
 	var last syntax.Stmt
-	doubt := in.Silent() || slices.ContainsFunc(in.branches(off), func(b branch) bool { return b.truth(in.World.Target) != project.Yes })
+	doubt := in.Silent() || slices.ContainsFunc(in.branches(off), func(g guard) bool { return BranchTruth(g.x, g.branch, in.World.Target) != project.Yes })
 	for _, n := range in.Unit.File.PathTo(off) {
 		if s, ok := n.(syntax.Stmt); ok {
 			last = s
@@ -621,24 +795,10 @@ func (in *Info) SilentAt(off int) bool {
 	return doubt || len(loose) > 0
 }
 
-// branch is one of a $if.
-type branch struct {
-	x *syntax.If
-	i int
-}
-
-func (b branch) truth(t project.Target) project.Truth { return BranchTruth(b.x, b.i, t) }
-
-// branches lists those that the code at off is in.
-func (in *Info) branches(off int) (all []branch) {
+// branches lists those of a $if that the code at off is in.
+func (in *Info) branches(off int) (all []guard) {
 	for _, n := range in.Unit.File.PathTo(off) {
-		if x, ok := n.(*syntax.If); ok && x.Comptime {
-			for i, b := range x.Branches {
-				if b.Body != nil && b.Body.Contains(off) {
-					all = append(all, branch{x, i})
-				}
-			}
-		}
+		all = append(all, branchesAt(n, off)...)
 	}
 	return all
 }
@@ -660,14 +820,11 @@ func (in *Info) Foreign(off int) (t project.Target, ok bool) {
 		}
 	}
 	all := in.branches(off)
-	compiled := func(t project.Target) bool {
-		return !slices.ContainsFunc(all, func(b branch) bool { return b.truth(t) == project.No })
-	}
-	if compiled(in.World.Target) {
+	if mayBuild(all, in.World.Target) {
 		return t, false
 	}
 	for t := range in.World.Target.Others() {
-		if compiled(t) {
+		if mayBuild(all, t) {
 			return t, true
 		}
 	}

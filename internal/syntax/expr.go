@@ -95,6 +95,16 @@ func (p *parser) exprRest(x Expr, prec int, appends bool) Expr {
 			}
 			x = &AsExpr{exprNode{p.span(start)}, x, t}
 			continue
+		case k == Ellipsis && p.inIndex && p.attached(): // a[b...c], where the name after b. is not written yet
+			p.unexpected("a name after `.`")
+			dot := p.next().Pos + 1
+			x = &Selector{exprNode{Span{start, dot}}, x, &Ident{exprNode{Span{dot, dot}}, ""}}
+			var hi Expr
+			if p.startsExpr() {
+				hi = p.expr(precOr)
+			}
+			x = &Range{exprNode{p.span(start)}, x, hi}
+			continue
 		case k == DotDot || k == Ellipsis && prec <= precLowest && p.hdr >= strictHeader:
 			if prec > precLowest {
 				return x
@@ -641,7 +651,7 @@ func (p *parser) selector(x Expr) Expr {
 		s.Span = p.span(start)
 		return s
 	}
-	if (p.k() == Name || p.k().IsKeyword()) && (!p.nl() || p.nameBelow(start == p.left)) {
+	if p.k() == Name && !p.nl() || p.nl() && (p.k() == Name || p.k().IsKeyword()) && p.nameBelow(start == p.left) {
 		sel := p.ident()
 		return &Selector{exprNode{p.span(start)}, x, sel}
 	}
@@ -762,14 +772,17 @@ func (p *parser) anyUnary() Expr {
 		return p.mapLit()
 	case Dot:
 		p.next()
-		if (p.k() == Name || p.k().IsKeyword()) && (!p.nl() || p.peek(1).Kind != LParen && p.peek(1).Kind != Dot && p.nameBelow(false)) {
+		if p.k() == Name && !p.nl() ||
+			p.nl() && (p.k() == Name || p.k().IsKeyword()) && p.peek(1).Kind != LParen && p.peek(1).Kind != Dot && p.nameBelow(false) {
 			id := p.ident()
 			return &EnumVal{exprNode{p.span(start)}, id}
 		}
 		if p.k() == LBrace && !p.nl() && p.hdr == branchHeader { // V takes the brace for its name, and does not ask for another
 			return &EnumVal{exprNode{p.span(start)}, &Ident{exprNode{p.missing(p.prevEnd())}, ""}}
 		}
-		if k := p.k(); !p.nl() && (k == String || k == Number || k == Rune || k == LBrack || k != RParen && k != RBrack && p.isEmpty()) {
+		n := p.peek(1) // for V too, `.== x` is an error: two values in a row
+		isLeft := (p.k() == Eq || p.k() == Ne || p.k() == Pipe) && n.Kind == Name && !n.NL && !p.inCall && !p.inList
+		if k := p.k(); !p.nl() && !isLeft && (k == String || k == Number || k == Rune || k == LBrack || k != RParen && k != RBrack && p.isEmpty()) {
 			t := p.tok() // V takes any of them for its name
 			p.skip()
 			return &EnumVal{exprNode{p.span(start)}, &Ident{exprNode{Span{t.Pos, t.End}}, p.text(t)}}
@@ -786,7 +799,7 @@ func (p *parser) anyUnary() Expr {
 		if n := p.peek(1); n.Kind == RBrack && !n.NL && !p.inList {
 			p.next()
 			p.skip()
-			return &BadExpr{exprNode{p.span(start)}}
+			return &BadExpr{exprNode: exprNode{p.span(start)}}
 		} else if n.NL || !p.startsTypeAt(1) {
 			p.unexpected("an expression")
 		}
@@ -886,7 +899,7 @@ func (p *parser) anyUnary() Expr {
 			p.casts--
 		}
 		p.skip()
-		return &BadExpr{exprNode{p.span(start)}}
+		return &BadExpr{exprNode: exprNode{p.span(start)}}
 	}
 	if t.NL && t.Kind != EOF && start == p.left { // nothing is missing in the line before
 		p.errorAt(t.Pos, t.End, "unexpected `"+p.describe(t)+"`")
@@ -984,9 +997,11 @@ func (p *parser) pointerCast() Expr {
 func (p *parser) anonStructValue(first int) bool {
 	a, b := p.peek(first), p.peek(first+1)
 	switch a.Kind {
+	case RBrace:
+		return b.Kind != LBrace // struct {}{}
 	case Name:
 		return b.Kind == Colon || b.Kind == Comma || b.Kind == LParen || b.Kind == RBrace && !isTypeName(p.text(a)) || b.Kind == LBrace
-	case Number, String, Rune, KwTrue, KwFalse, Minus, Ellipsis, LBrack, RBrace:
+	case Number, String, Rune, KwTrue, KwFalse, Minus, Ellipsis, LBrack:
 		return true
 	}
 	return a.Kind.IsKeyword() && b.Kind == Colon && a.Kind != KwMut && a.Kind != KwPub && a.Kind != KwGlobal
@@ -1452,6 +1467,7 @@ func (p *parser) fnLit() Expr {
 
 func (p *parser) builtinExpr() *Builtin {
 	start := p.pos()
+	p.got(Dollar) // which changes nothing
 	b := &Builtin{Kind: p.next().Kind}
 	if p.k() == LBrack && (b.Kind == KwSizeOf || b.Kind == KwTypeOf || b.Kind == KwIsRefType) {
 		p.next()
@@ -1517,10 +1533,7 @@ func (p *parser) comptimeExpr() Expr {
 	case KwMatch:
 		return p.matchExpr(true, p.block)
 	case KwSizeOf, KwTypeOf, KwIsRefType, KwOffsetOf, KwDump: // the same as without the `$`
-		p.next()
-		b := p.builtinExpr()
-		b.P = start
-		return b
+		return p.builtinExpr()
 	}
 	p.next()
 	c := &ComptimeCall{}
@@ -1608,10 +1621,15 @@ func (p *parser) compression(c *ComptimeCall) {
 	for p.peek(i).Kind == Comma || p.peek(i).Kind == Dot {
 		i++
 	}
-	if t := p.peek(i); t.Kind == Name && !t.NL && i > 0 {
+	if t := p.peek(i); i > 0 && (t.Kind == Name && !t.NL || t.Kind == RParen && p.peek(i-1).Kind == Dot) {
 		p.i += i - 1
 		start := p.next().Pos
-		id := p.ident()
+		var id *Ident
+		if t.Kind == Name {
+			id = p.ident()
+		} else { // it is not written yet
+			id = &Ident{exprNode{p.missing(p.prevEnd())}, ""}
+		}
 		c.Args = append(c.Args, &EnumVal{exprNode{p.span(start)}, id})
 	}
 	if p.k() != RParen {
@@ -1738,13 +1756,23 @@ func (p *parser) flags() Expr {
 		switch t := p.toks[i]; {
 		case t.Kind == LBrace:
 			p.i, p.errs = i, p.errs[:errs]
-			p.forgive()
-			return &BadExpr{exprNode{Span{p.toks[from].Pos, p.prevEnd()}}}
+			return p.words(from, x)
 		case t.Kind == EOF || t.NL && i > from:
 			p.beyond = p.beyond || p.partial && t.Kind == EOF
 			return x
 		}
 	}
+}
+
+// words stands for what goes from a token up to the cursor, that V only takes as words. It
+// looks like x.
+func (p *parser) words(from int, x Expr) *BadExpr {
+	p.forgive()
+	bad := &BadExpr{exprNode: exprNode{Span{p.toks[from].Pos, p.prevEnd()}}}
+	if x.End() <= bad.End() {
+		bad.X = x
+	}
+	return bad
 }
 
 func (p *parser) matchExpr(comptime bool, body func() *Block) *Match {
@@ -1835,8 +1863,7 @@ func (p *parser) patterns() (out []Expr) {
 			}
 			if p.i > end || len(p.errs) > errs && p.k() == LBrace {
 				p.errs = p.errs[:errs]
-				p.forgive()
-				x = &BadExpr{exprNode{Span{p.toks[from].Pos, p.prevEnd()}}}
+				x = p.words(from, x)
 			}
 			out = append(out, x)
 		}
@@ -2057,7 +2084,7 @@ func (p *parser) interpolation(from, to int) (x Expr, format int) {
 	q := &parser{src: p.src, toks: l.toks, partial: true, lends: true, depth: p.depth, heads: p.heads, translated: p.translated, defers: p.defers, unsafes: p.unsafes}
 	if q.k() == EOF {
 		p.errorAt(int32(from)-2, int32(to)+1, "empty interpolation")
-		return &BadExpr{exprNode{Span{int32(from), int32(from)}}}, to
+		return &BadExpr{exprNode: exprNode{Span{int32(from), int32(from)}}}, to
 	}
 	q.toks[0].NL = false
 	x = q.expr(precLowest)

@@ -1045,6 +1045,12 @@ fn main() {
 	all[0].take([1]) // ERROR `all[0].take` changes this argument, so it needs a variable passed as `mut`
 	all[0].take(lists[0]) // ERROR `all[0].take` changes this argument, so pass it as `mut lists[0]`
 }
+-- fixed_members.v --
+fn main() {
+	a := [3, 1, 2]!
+	println(a.cap) // ERROR `[3]int` has no field or method `cap`
+	unsafe { a.free() } // ERROR `[3]int` has no field or method `free`
+}
 -- runtime_types.v --
 struct Foo {
 	a map // ERROR `map` alone is a type of the runtime: write what it holds, such as `map[string]int`
@@ -1620,6 +1626,28 @@ fn main() {
 	b := g('x') or { return } // ERROR `g` expects `int` for `a`, not `string` // ERROR this `or` is never used: the call returns `string`, not an option or a result
 	b.nope()
 }
+-- or_wrong_index.v --
+fn g(a int) int {
+	return a
+}
+
+fn list(a int) []string {
+	return ['a']
+}
+
+fn f() !string {
+	a := ['a'][g('x')]! // ERROR `g` expects `int` for `a`, not `string`
+	a.nope() // ERROR `string` has no field or method `nope`
+	return a
+}
+
+fn main() {
+	b := list('x')[0] or { return } // ERROR `list` expects `int` for `a`, not `string`
+	b.nope() // ERROR `string` has no field or method `nope`
+	c := ['a'][missing] or { return } // ERROR undefined name `missing`
+	c.nope()
+	println(f() or { return })
+}
 -- list_of_nothing.v --
 fn f() {}
 
@@ -2150,6 +2178,7 @@ fn choose(n int) {
 		1 { 2, 1 }
 		else { 2, find(n) } // ERROR `find()` returns `?int`: handle the error with an `or {}` block, or propagate it with `?`
 	}
+	_, _ := if n > 1 { 2, 1 } else { 2, ?int(1) } // V only says that the branches are not alike
 	println(a + b + c + d)
 }
 

@@ -171,7 +171,7 @@ func (t *tree) examine(rel string) (err error) {
 	left, first := map[*symbol]omitted{}, map[*symbol]string{}
 	on := func(ch swap) bool {
 		l := left[ch.x]
-		return t.sound(ch) && inTexts[ch.x.obj.Name] == nil && (l == nothing || l == doubts && !ch.doubt)
+		return t.sound(ch) && inTexts[ch.x.obj.Name] == nil && (l == untouched || l == doubts && !ch.doubt)
 	}
 	if len(inTexts) > 0 && try(on) {
 		t.r.skip("tests that only pass if the names in their texts stay", 1, rel)
@@ -200,7 +200,7 @@ func (t *tree) examine(rel string) (err error) {
 		inCode := x != nil && t.same[x.obj.Name] == nil && t.inTexts(x, files)
 		switch {
 		case inCode && try(func(ch swap) bool { return t.first(ch.x) == x && t.sound(ch) }):
-			t.r.ok("tests that pass when all that has that name in the program changes, also in texts: "+kinds[x.obj.Kind], 1)
+			t.r.ok("tests that pass when all that has that name in the program changes, also in texts: "+kindNames[x.obj.Kind], 1)
 		case x == nil && time.Now().After(t.until):
 			continue
 		case x == nil && try(on): // it may be one that does not always pass
@@ -209,7 +209,7 @@ func (t *tree) examine(rel string) (err error) {
 		case x == nil:
 			t.r.bad("test that fails with no name to blame", rel+":1:1", "%s", said)
 			return err
-		case left[x] == nothing && len(x.doubts) > 0:
+		case left[x] == untouched && len(x.doubts) > 0:
 			left[x], first[x] = doubts, said
 		case left[x] == doubts && t.some(x, try):
 			left[x] = all
@@ -224,7 +224,7 @@ func (t *tree) examine(rel string) (err error) {
 			if !t.breaks(x, all) {
 				break
 			}
-			t.r.bad("test that a new name for a "+kinds[x.obj.Kind]+" breaks", rel+":1:1", "`%s` of %s, now %s: %s", x.obj.Name, t.place(x.at), t.new(x), said)
+			t.r.bad("test that a new name for a "+kindNames[x.obj.Kind]+" breaks", rel+":1:1", "`%s` of %s, now %s: %s", x.obj.Name, t.place(x.at), t.new(x), said)
 			for _, y := range t.siblings(x, left, files) {
 				if !alone[y] && !try(func(ch swap) bool { return ch.x == y && on(ch) }) {
 					next, first[y] = append(next, y), whyFailed(out)
@@ -258,7 +258,7 @@ func (t *tree) siblings(x *symbol, left map[*symbol]omitted, files []string) (li
 	}
 	for _, f := range files {
 		for _, ch := range t.changes[f] {
-			if with(ch.x) && left[ch.x] == nothing && t.sound(ch) && !slices.Contains(list, ch.x) {
+			if with(ch.x) && left[ch.x] == untouched && t.sound(ch) && !slices.Contains(list, ch.x) {
 				list = append(list, ch.x)
 			}
 		}

@@ -184,6 +184,16 @@ func (l *lexer) prevKind() Kind {
 	return l.toks[len(l.toks)-1].Kind
 }
 
+// resumes reports whether the word k that begins at start goes on with an expression
+// after a dot, as in `x. in list`. The name after the dot is not written yet.
+func (l *lexer) resumes(k Kind, start int) bool {
+	switch k {
+	case KwIn, KwIs, KwAs, KwOr:
+		return int(l.toks[len(l.toks)-1].End) < start
+	}
+	return false
+}
+
 func (l *lexer) scan() Kind {
 	c := l.src[l.off]
 	switch {
@@ -201,7 +211,7 @@ func (l *lexer) scan() Kind {
 				return String
 			}
 		}
-		if k := keyword(word); k != 0 && l.prevKind() != Dot {
+		if k := keyword(word); k != 0 && (l.prevKind() != Dot || l.resumes(k, start)) {
 			return k
 		}
 		return Name

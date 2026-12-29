@@ -34,12 +34,12 @@ func (d plainDisk) Dirs(dir string) []string { return d.list(dir, true) }
 
 var moduleClause = regexp.MustCompile(`(?m)^\s*module\s+([A-Za-z_]\w*)`)
 
-func (d plainDisk) Module(path string) string {
+func (d plainDisk) Head(path string) (h Head) {
 	src, _ := d.ReadFile(path)
 	if m := moduleClause.FindStringSubmatch(src); m != nil {
-		return m[1]
+		h.Module = m[1]
 	}
-	return ""
+	return h
 }
 
 func plainFits(t Target, name string) bool {
@@ -74,7 +74,8 @@ func plainModules(r *Resolver, importerDir string) (out []Module) {
 				m, _ := readManifest(r.FS, dir)
 				dir = m.sourceRoot(r.FS, dir)
 			}
-			if !seen[path] && r.hasSources(dir) && !r.onlyPrograms(dir) {
+			says, name := r.moduleIn(dir).Module, Module{Path: path}.Name() // "" for the files of subdirs
+			if !seen[path] && r.hasSources(dir) && !r.onlyPrograms(dir) && (says == name || says == "") {
 				seen[path] = true
 				out = append(out, Module{path, dir})
 			}
@@ -95,10 +96,35 @@ func TestClause(t *testing.T) {
 	for src, want := range map[string]string{
 		"module a": "a", "module a\n": "a", "// module b\nmodule a_1 // c": "a_1", " \t module\n\n b": "b", "\r\nmodule main\r\n": "main",
 		"": "", "module": "", "module ": "", "modules a\n": "", "x module a\n": "", "module 1a\nmodule b": "b", "submodule a": "", "module module": "module",
-		"modulemodule x\nmodule y": "y", "/*\n\n  module of ours\n*/\nmodule real\n": "of", "module ñ\nmodule n": "n", "fn main() {}\n": "",
+		"modulemodule x\nmodule y": "y", "module ñ\nmodule n": "n", "fn main() {}\n": "",
 	} {
-		if got, plain := Clause(src), moduleClause.FindStringSubmatch(src); got != want || (plain == nil) != (want == "") || plain != nil && plain[1] != want {
+		if got, plain := ReadHead(src).Module, moduleClause.FindStringSubmatch(src); got != want || (plain == nil) != (want == "") || plain != nil && plain[1] != want {
 			t.Errorf("%q: got %q, want %q; the pattern gives %q", src, got, want, plain)
+		}
+	}
+}
+
+func TestClauseInComment(t *testing.T) {
+	for src, want := range map[string]string{
+		"/*\n\n  module of ours\n*/\nmodule real\n": "real", "/*\nmodule a\n*/\n": "", "/* a */\nmodule b\n": "b", "// lib/*\nmodule c\n": "c",
+	} {
+		if got := ReadHead(src).Module; got != want {
+			t.Errorf("%q: got %q, want %q", src, got, want)
+		}
+	}
+}
+
+func TestGone(t *testing.T) {
+	for attrs, want := range map[string]bool{
+		"@[deprecated: 'x']\n@[deprecated_after: '2020-01-31']\n": true,
+		"@[deprecated; deprecated_after: '2020-01-31']\r\n":       true,
+		"@[deprecated: 'x']\n@[deprecated_after: '2999-01-31']\n": false,
+		"@[deprecated: 'x']\n":                                     false,
+		"@[deprecated_after: '2020-01-31']\n":                      false,
+		"// @[deprecated]\n// @[deprecated_after: '2020-01-31']\n": false,
+	} {
+		if got := ReadHead(attrs + "module a\n"); got != (Head{"a", want}) {
+			t.Errorf("%q: got %v", attrs, got)
 		}
 	}
 }
@@ -117,7 +143,7 @@ func TestFits(t *testing.T) {
 		for _, b := range parts {
 			for _, name := range []string{a + "_" + b + ".c.v", a + "." + b + ".v", a + "_" + b + "_x.v", "x_" + a + "." + b + "_x.v", "y_" + a + "_" + b + ".v"} {
 				for _, target := range targets {
-					if got, want := target.fits(name), plainFits(target, name); got != want {
+					if got, want := target.Fits(name), plainFits(target, name); got != want {
 						t.Fatalf("%s for %v: got %v, want %v", name, target, got, want)
 					}
 				}

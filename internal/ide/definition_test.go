@@ -425,6 +425,20 @@ fn show[T](x T) {
 	list./*ab*/sort(/*>ab*/a.n < /*>ab*/b.n)
 }
 `,
+	"a branch for a list and another type": `
+struct Own {}
+
+fn (o Own) /*o*/any(x bool) bool { return x }
+
+type Both = Own | []int | string
+
+fn show(b Both, it int) bool {
+	return match b {
+		Own, []int { b./*>o*/any(it > 1) }
+		string { false }
+	}
+}
+`,
 	"a branch for several lists": `
 struct Base {
 	/*n*/name string
@@ -904,6 +918,11 @@ func TestDefinitionElsewhere(t *testing.T) {
 		{"a field of string", "-- main.v --\nfn f(p &u8) string {\n\treturn unsafe { string{str: p, /*>*/len: 1} }\n}\n", "string.v", "len int"},
 		{"a file inside the program", "-- main.v --\nfn main() {\n\tf := $embed_file('main.v')\n\tprintln(f./*>*/len)\n}\n", "embed_file.v", "len  int"},
 		{"a type of C that an imported module imports", "-- a/a.v --\nmodule a\n\nimport b\n\npub fn f() { b.f() }\n-- b/b.v --\nmodule b\n\npub struct C.thing {}\n\npub fn f() {}\n-- main.v --\nimport a\n\nfn f(x &C./*>*/thing) { a.f() }\n", "b.v", "pub struct C.thing {}"},
+		{"a type of JavaScript with the name of one of C", "-- a/a.v --\nmodule a\n\npub struct C.thing {}\n\npub fn f() {}\n-- b/b.v --\nmodule b\n\npub interface JS.thing {}\n\npub fn f() {}\n-- main.v --\nimport a\nimport b\n\nfn f(x JS./*>*/thing) {\n\ta.f()\n\tb.f()\n}\n", "b.v", "pub interface JS.thing {}"},
+		{"a field with an @ next to one of C", "-- main.v --\nstruct C.Record {\n\ttype u32\n}\n\nstruct Escaped {\n\t@type int\n}\n\nstruct Plain {\n\ttype string\n}\n\nstruct Exact {\n\tEscaped\n\tC.Record\n}\n\nstruct Mixed {\n\tPlain\n\tC.Record\n}\n\nfn f(x Exact) int {\n\treturn x./*>*/@type\n}\n", "main.v", "@type int"},
+		{"a field of C next to one of V without an @", "-- main.v --\nstruct C.Record {\n\ttype u32\n}\n\nstruct Escaped {\n\t@type int\n}\n\nstruct Plain {\n\ttype string\n}\n\nstruct Exact {\n\tEscaped\n\tC.Record\n}\n\nstruct Mixed {\n\tPlain\n\tC.Record\n}\n\nfn f(x Mixed) u32 {\n\treturn x./*>*/@type\n}\n", "main.v", "type u32"},
+		{"a value for a field with an @ next to one of C", "-- main.v --\nstruct C.Record {\n\ttype u32\n}\n\nstruct Escaped {\n\t@type int\n}\n\nstruct Plain {\n\ttype string\n}\n\nstruct Exact {\n\tEscaped\n\tC.Record\n}\n\nstruct Mixed {\n\tPlain\n\tC.Record\n}\n\nfn f() Exact {\n\treturn Exact{ /*>*/@type: 1 }\n}\n", "main.v", "@type int"},
+		{"a flag that an option sets", "-- a_d_ownership.v --\nmodule a\n\nfn made() int { return 1 }\n-- a_test.v --\n// vtest vflags: -ownership\nmodule a\n\nfn test_made() {\n\tassert /*>*/made() == 1\n}\n", "a_d_ownership.v", "fn made() int { return 1 }"},
 		{"a function of C that an imported module imports", "-- a/a.v --\nmodule a\n\nimport b\n\npub fn f() { b.f() }\n-- b/b.v --\nmodule b\n\nfn C.thing() int\n\npub fn f() {}\n-- main.v --\nimport a\n\nfn f() int {\n\ta.f()\n\treturn C./*>*/thing()\n}\n", "b.v", "fn C.thing() int"},
 		{"replaced for C in its own file", "-- b.c.v --\nfn size() int { return 2 }\n-- b.v --\nfn size() int { return 1 }\n\nfn main() {\n\tprintln(/*>*/size())\n}\n", "b.c.v", "fn size() int { return 2 }"},
 		{"replaced for C", "-- a.v --\nfn size() int { return 1 }\n-- b.c.v --\nfn size() int { return 2 }\n-- main.v --\nfn main() {\n\tprintln(/*>*/size())\n}\n", "b.c.v", "fn size() int { return 2 }"},

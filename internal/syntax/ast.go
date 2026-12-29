@@ -40,9 +40,13 @@ func (stmtNode) stmt() {}
 
 // Expressions.
 type (
-	// BadExpr stands where an expression is missing or could not be parsed.
-	BadExpr struct{ exprNode }
-	Ident   struct {
+	// BadExpr stands where an expression is missing or could not be parsed. X is what it
+	// looks like, if anything.
+	BadExpr struct {
+		exprNode
+		X Expr
+	}
+	Ident struct {
 		exprNode
 		Name string
 	}
@@ -406,13 +410,14 @@ type (
 	}
 	GlobalSpec struct {
 		Span
-		Lang  string
+		Lang  string // "C" or "JS" for `__global C.errno int`
 		Name  *Ident
 		Type  Expr
 		Value Expr
 	}
 	GlobalDecl struct {
 		stmtNode
+		Pub    bool
 		Attrs  []*Attr
 		LParen int32 // -1 for a single one without parentheses
 		Specs  []*GlobalSpec

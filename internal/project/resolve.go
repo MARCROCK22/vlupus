@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"time"
 )
 
 // FS is the view of the disk the resolver works on. The server overlays unsaved
@@ -19,8 +20,8 @@ type FS interface {
 	List(dir string) []string
 	// Dirs returns the names of the directories in a directory, without links.
 	Dirs(dir string) []string
-	// Module returns what Clause says of a file, "" when it is missing.
-	Module(path string) string
+	// Head returns what ReadHead says of a file, nothing when it is missing.
+	Head(path string) Head
 }
 
 // Config is what an installation of V contributes to module lookup.
@@ -292,7 +293,7 @@ func (r *Resolver) Resolve(importerDir, mod string) string {
 	}
 	// A module may import a standard one that has its own short name, and a folder
 	// of examples named `gg` must not hide the module gg.
-	if root != "" && importerDir != root {
+	if root != "" && importerDir != root || inVlib && r.onlyTests(filepath.Dir(importerDir)) {
 		if dir := r.probe(filepath.Dir(importerDir), mod); dir != "" && dir != importerDir && !r.onlyPrograms(dir) {
 			return dir
 		}
@@ -327,7 +328,33 @@ func (r *Resolver) Resolve(importerDir, mod string) string {
 			}
 		}
 	}
+	// A program may lie in the folder of a module that it uses.
+	var names []string
+	for _, n := range r.Target.Sources(r.FS.List(importerDir)) {
+		names = append(names, r.FS.Head(filepath.Join(importerDir, n)).Module)
+	}
+	if mod != "" && ModuleOf(importerDir, names) == mod {
+		return importerDir
+	}
 	return ""
+}
+
+// ModuleOf picks the module that a directory holds, given those that its files say they
+// are of. Stray files of another one do not count.
+func ModuleOf(dir string, names []string) string {
+	base := filepath.Base(dir)
+	count := map[string]int{}
+	best := ""
+	for _, name := range names {
+		if name == base {
+			return base
+		}
+		count[name]++
+		if best == "" || count[name] > count[best] {
+			best = name
+		}
+	}
+	return best
 }
 
 var aliasAttr = regexp.MustCompile(`@\[\s*alias\s*:\s*['"]([^'"]+)['"]`)
@@ -369,17 +396,53 @@ func (r *Resolver) probe(base, mod string) string {
 	return ""
 }
 
-// Clause returns the name in the module clause of a source, "" if it has none. It is on
-// the first line that begins like one.
-func Clause(src string) string {
+// Head is what the beginning of a source says of its module.
+type Head struct {
+	Module string // the name in the module clause, "" if there is none
+	Gone   bool   // V refuses to import it: the day of its deprecated_after has come
+}
+
+// ReadHead reads the module clause of a source, which is on the first line that begins like one,
+// and its attributes.
+func ReadHead(src string) Head {
+	name, at := clause(src)
+	return Head{name, gone(src[:at])}
+}
+
+func gone(before string) bool {
+	if !strings.Contains(before, "deprecated_after") {
+		return false
+	}
+	deprecated, over := false, false
+	for line := range strings.Lines(before) {
+		list, _ := strings.CutPrefix(line, "@[")
+		if list == line {
+			continue
+		}
+		for attr := range strings.SplitSeq(strings.TrimRight(list, "] \t\r\n"), ";") {
+			name, value, _ := strings.Cut(attr, ":")
+			switch strings.TrimSpace(name) {
+			case "deprecated":
+				deprecated = true
+			case "deprecated_after":
+				day := strings.Trim(value, ` '"`)
+				over = day != "" && day <= time.Now().Format(time.DateOnly)
+			}
+		}
+	}
+	return deprecated && over
+}
+
+// clause returns the name in the module clause of a source and where the clause is.
+func clause(src string) (string, int) {
 	const word = "module"
 	for at := 0; ; at += len(word) {
 		i := strings.Index(src[at:], word)
 		if i < 0 {
-			return ""
+			return "", 0
 		}
 		at += i
-		if before := strings.TrimRight(src[:at], " \t\r\f"); before != "" && before[len(before)-1] != '\n' {
+		if before := strings.TrimRight(src[:at], " \t\r\f"); before != "" && before[len(before)-1] != '\n' || inComment(before) {
 			continue
 		}
 		rest := src[at+len(word):]
@@ -392,9 +455,16 @@ func Clause(src string) string {
 			end++
 		}
 		if end > 0 {
-			return name[:end]
+			return name[:end], at
 		}
 	}
+}
+
+// inComment reports whether a source that begins like that is inside of a block comment.
+func inComment(before string) bool {
+	open := strings.LastIndex(before, "/*")
+	return open >= 0 && !strings.Contains(before[open:], "*/") &&
+		!strings.Contains(before[strings.LastIndexByte(before[:open], '\n')+1:open], "//")
 }
 
 func isWord(c byte) bool {
@@ -404,7 +474,7 @@ func isWord(c byte) bool {
 // SameModule reports whether a change to the text of a file leaves the imports that
 // find its directory as they were.
 func SameModule(path, old, src string) bool {
-	return Clause(old) == Clause(src) && filepath.Base(path) != "alias.v"
+	return ReadHead(old) == ReadHead(src) && filepath.Base(path) != "alias.v"
 }
 
 // onlyPrograms reports whether a directory holds no library.
@@ -419,12 +489,24 @@ func (r *Resolver) onlyPrograms(dir string) bool {
 	return !slices.ContainsFunc(dirs, r.library)
 }
 
+// onlyTests reports whether a directory of V has tests and no module: they are the project
+// of the modules that lie below, which they import.
+func (r *Resolver) onlyTests(dir string) bool {
+	names := r.FS.List(dir)
+	return slices.ContainsFunc(names, IsTest) && len(r.Target.Sources(names)) == 0
+}
+
 // library reports whether a file of a directory belongs to a module that is not main.
-func (r *Resolver) library(dir string) bool {
-	return slices.ContainsFunc(r.Target.Sources(r.FS.List(dir)), func(n string) bool {
-		name := r.FS.Module(filepath.Join(dir, n))
-		return name != "" && name != "main"
-	})
+func (r *Resolver) library(dir string) bool { return r.moduleIn(dir).Module != "" }
+
+// moduleIn returns the module that is not main in a directory, if there is one.
+func (r *Resolver) moduleIn(dir string) Head {
+	for _, n := range r.Target.Sources(r.FS.List(dir)) {
+		if h := r.FS.Head(filepath.Join(dir, n)); h.Module != "" && h.Module != "main" {
+			return h
+		}
+	}
+	return Head{}
 }
 
 // hasSources reports whether a directory holds a module, in its own files or in

@@ -65,7 +65,9 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 	if ix, ok := fn.(*syntax.Index); ok {
 		fn = ix.X
 	}
-	if c.info != nil {
+	if m != nil && m.Obj != nil {
+		obj = m.Obj
+	} else if c.info != nil {
 		for i := len(c.info.uses) - 1; i >= 0 && c.info.uses[i].Span.End() >= fn.Pos(); i-- {
 			if c.info.uses[i].Span.End() == fn.End() {
 				obj = c.info.uses[i].Obj
@@ -123,6 +125,11 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		c.mute++
 		c.expr(a.X, nil)
 		c.mute--
+	}
+	if sel, ok := x.Fn.(*syntax.Selector); ok {
+		if page, ok := sel.X.(*syntax.ComptimeCall); ok && page.Name.Name == "veb" { // $veb.html()
+			return c.library("veb", "Result")
+		}
 	}
 	return nil
 }
@@ -328,6 +335,9 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 	ix, _ := x.Fn.(*syntax.Index) // f[int](x) leaves nothing to infer
 	if obj != nil && (obj.Kind == FnObj || obj.Kind == MethodObj) && (ix == nil || len(ix.Args) < len(obj.TypeParams())) {
 		generic = obj.TypeParams()
+		if ix, ok := x.Fn.(*syntax.Index); ok { // f[T](x) says them
+			generic = generic[min(len(ix.Args), len(generic)):]
+		}
 		if d, ok := obj.Node.(*syntax.FnDecl); ok && d.Static != nil {
 			if o := obj.Pkg.Lookup(d.Static.Name); o != nil {
 				generic = append(generic, o.TypeParams()...)
@@ -355,6 +365,22 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 		return m
 	}
 
+	// others learns from the arguments that come after a lambda, which has no types.
+	others := func(args []*syntax.Arg, pos int) {
+		for i, a := range args {
+			_, isLambda := a.X.(*syntax.Lambda)
+			if a.Name != nil || a.Spread || pos+i >= len(f.Params) {
+				return
+			}
+			if !isLambda {
+				unify(f.Params[pos+i].Type, c.typeQuietly(a.X), infer)
+			}
+		}
+		for g, t := range infer {
+			infer[g] = settle(t)
+		}
+	}
+
 	pos := 0 // positional values so far
 	type untyped struct {
 		param Type
@@ -364,10 +390,12 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 	spread := false
 	filled := false // the options are complete: what follows is the next argument
 	miscounted, doubt := false, false
-	if !foreign && given(x) != len(f.Params) {
+	if !foreign && !c.silent() && given(x) != len(f.Params) { // half of a call has a place for what comes next
 		miscounted, doubt = c.miscounted(x, f)
+		c.info.miscounted = c.info.miscounted || miscounted
 	}
 	var options *syntax.StructLit
+	optionsAt := func(pos int) *Named { return c.w.options(c.pkg, f.Shown(), pos) }
 	var fills *Named // the struct of the named arguments
 	from := c.recorded()
 	for i, a := range x.Args {
@@ -375,8 +403,8 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 			if joins(x, i) {
 				pos--
 			}
-			if n := c.optionsStruct(f, pos); n != nil && a.Name != nil {
-				if m, found := c.find(n, Plain(a.Name.Name), false); found == present && !m.Method {
+			if n := optionsAt(pos); n != nil && a.Name != nil {
+				if m, found := c.written(n, a.Name.Name, false); found == present && !m.Method {
 					c.useMember(a.Name, &m)
 				}
 			}
@@ -386,12 +414,12 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 			pos++
 			continue
 		}
-		if a.Name != nil || a.Spread && c.optionsStruct(f, pos) != nil && pos >= len(f.Params)-1 && !f.Variadic {
+		if a.Name != nil || a.Spread && optionsAt(pos) != nil && pos >= len(f.Params)-1 && !f.Variadic {
 			// Trailing `name: value` arguments build the last parameter.
 			if options == nil {
 				options = &syntax.StructLit{}
 			}
-			if n := c.optionsStruct(f, pos); n != nil && a.Name != nil {
+			if n := optionsAt(pos); n != nil && a.Name != nil {
 				fills = n
 				got, field := c.fieldValue(a, hint(n, false).(*Named))
 				if o := c.w.decl(c.pkg, n); field != nil && field.Owner == o && len(generic) > 0 {
@@ -416,6 +444,9 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 		variadic := f.Variadic && pos >= len(f.Params)-1
 		var pt Type
 		if p != nil {
+			if _, isLambda := a.X.(*syntax.Lambda); isLambda && len(generic) > 0 {
+				others(x.Args[i+1:], pos+1)
+			}
 			pt = hint(p.Type, false)
 		}
 		if a.Spread {
@@ -584,25 +615,6 @@ func (c *checker) needsMut(x syntax.Expr, t Type, name string, p *Param) {
 	}
 }
 
-// optionsStruct returns the struct that named arguments fill when they follow
-// pos others: the next parameter, or the last one.
-func (c *checker) optionsStruct(f *Fn, pos int) *Named {
-	params := f.Shown().Params
-	for _, i := range []int{pos, len(params) - 1} {
-		if i < 0 || i >= len(params) {
-			continue
-		}
-		n, ok := c.base(params[i].Type).(*Named)
-		if !ok {
-			continue
-		}
-		if o := c.w.decl(c.pkg, n); o != nil && o.Kind == StructObj {
-			return n
-		}
-	}
-	return nil
-}
-
 // optional reports whether an argument may be left out: a struct of options, or
 // an option at the end.
 func (c *checker) optional(t Type) bool {
@@ -701,13 +713,19 @@ func takesElements(sel *syntax.Selector, x *syntax.Call, recv Type) (elem Type, 
 		return nil, false
 	}
 	switch sel.Sel.Name {
-	case "filter", "map", "any", "all", "count", "sort", "sorted":
-		return elemOf(recv), true
 	case "sort_with_compare", "sorted_with_compare":
 		_, isLambda := x.Args[0].X.(*syntax.Lambda) // whose parameters have no types
 		return elemOf(recv), isLambda
 	}
-	return nil, false
+	return elemOf(recv), ofElements(sel.Sel.Name)
+}
+
+func ofElements(method string) bool {
+	switch method {
+	case "filter", "map", "any", "all", "count", "sort", "sorted":
+		return true
+	}
+	return false
 }
 
 // overUnknown reads the argument of x.map(it.name) or x.sort(a < b) where nothing is known
@@ -785,6 +803,9 @@ func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Me
 		}
 	}
 	at := c.value(arg, w)
+	for _, a := range x.Args[1:] {
+		c.value(a.X, nil)
+	}
 	c.close(s)
 	if len(x.Args) > 1 {
 		for _, a := range x.Args[1:] {

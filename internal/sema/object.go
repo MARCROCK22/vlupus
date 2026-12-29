@@ -70,6 +70,14 @@ type Object struct {
 	near     []*Object // the types declared inside the same function, for a local type
 }
 
+// Spelled returns the name as it is declared, which may be with an @. V wants it like that.
+func (o *Object) Spelled() string {
+	if o.Unit != nil && o.Unit.File != nil && int(o.Span.P) < len(o.Unit.File.Src) && o.Unit.File.Src[o.Span.P] == '@' {
+		return "@" + o.Name
+	}
+	return o.Name
+}
+
 // Replaces reports whether the package of o has other declarations of the same thing, of
 // which this one counts.
 func (o *Object) Replaces() bool { return o.twin }
@@ -135,11 +143,6 @@ func Plain(name string) string {
 		return name[1:]
 	}
 	return name
-}
-
-// plainKeyword reports whether o is a field of a V struct whose name needs no @ there.
-func (o *Object) plainKeyword() bool {
-	return o.Kind == FieldObj && o.Owner != nil && o.Owner.Lang == "" && o.Unit.File.Src[o.Span.P] != '@'
 }
 
 // NewUnit indexes a parsed file.
@@ -366,9 +369,11 @@ func (p *Package) declare(u *Unit, s syntax.Stmt) {
 			case old == nil:
 				p.statics[k] = o
 			case o.instead(old):
+				o.twin = true
 				p.statics[k] = o
 				p.others = append(p.others, old)
 			default:
+				old.twin = true
 				p.others = append(p.others, o)
 				p.twice(old, o)
 			}
@@ -395,7 +400,7 @@ func (p *Package) declare(u *Unit, s syntax.Stmt) {
 		}
 	case *syntax.GlobalDecl:
 		for _, g := range d.Specs {
-			o := obj(GlobalObj, g.Name, g, true, g.Lang)
+			o := obj(GlobalObj, g.Name, g, d.Pub, g.Lang)
 			o.Mut = true
 			p.add(o)
 		}
@@ -610,22 +615,13 @@ func Shared(units []*Unit) []*Unit {
 	return out
 }
 
-// ModuleOf picks the module a directory holds. Stray files with another module
-// clause do not count.
+// ModuleOf picks the module a directory holds.
 func ModuleOf(dir string, units []*Unit) string {
-	base := filepath.Base(dir)
-	count := map[string]int{}
-	best := ""
-	for _, u := range units {
-		if u.Module == base {
-			return base
-		}
-		count[u.Module]++
-		if best == "" || count[u.Module] > count[best] {
-			best = u.Module
-		}
+	names := make([]string, len(units))
+	for i, u := range units {
+		names[i] = u.Module
 	}
-	return best
+	return project.ModuleOf(dir, names)
 }
 
 // BranchTruth tells whether a branch of a compile-time if is compiled.

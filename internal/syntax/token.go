@@ -172,6 +172,10 @@ var keywords = func() map[string]Kind {
 	return m
 }()
 
+// Reserved reports whether a word is one of the language, which a name can only be with an
+// @ before it.
+func Reserved(word string) bool { return keywords[word] != 0 }
+
 // lengths has those of the keywords that begin with each byte, as bits. Most names are
 // told from them without looking in the map.
 var lengths = func() (t [256]uint32) {

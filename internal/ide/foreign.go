@@ -54,7 +54,7 @@ func foreign(s *cache.Snapshot, in *sema.Info, f *cache.File, d syntax.Stmt, o *
 			out = append(out, mention{from, l, false})
 		}
 	}
-	compares := o.Kind.IsType() && typeName.MatchString(f.Text()[d.Pos():d.End()])
+	compares := o.Kind.IsType() && askedName.MatchString(f.Text()[d.Pos():d.End()])
 	syntax.Walk(d, func(n syntax.Node) bool {
 		switch n := n.(type) {
 		case *syntax.Sql:
@@ -98,14 +98,14 @@ func foreign(s *cache.Snapshot, in *sema.Info, f *cache.File, d syntax.Stmt, o *
 		}
 		return true
 	})
-	templates(s, in, f, d, func(from syntax.Span, path string, _ bool) {
+	templatesOf(s, in, f, d, func(from syntax.Span, path string, _ bool) {
 		add(from, inTemplate(s, path, name, map[string]bool{}))
 	})
 	return out
 }
 
-// typeName finds where code asks for the name of a type: typeof(x).name, T.name or x.type_name().
-var typeName = regexp.MustCompile(`\btypeof\b|\b[A-Z]\.name\b|\.type_name\(`)
+// askedName finds where code asks for the name of a type: typeof(x).name, T.name or x.type_name().
+var askedName = regexp.MustCompile(`\btypeof\b|\b[A-Z]\.name\b|\.type_name\(`)
 
 // saysType reports whether a text is the name that V gives to the type o: 'veb.RawHtml', or
 // 'App' for one of the program.
@@ -164,9 +164,9 @@ func relates(x *syntax.Field, a *syntax.Attr, src string, o *sema.Object) bool {
 	return mentions(strings.ToLower(text+" "+x.Text(src)), strings.ToLower(o.Owner.Name))
 }
 
-// templates calls each with the templates that a declaration uses, and whether V finds
+// templatesOf calls each with the templates that a declaration uses, and whether V finds
 // them by the name of the function.
-func templates(s *cache.Snapshot, in *sema.Info, f *cache.File, d syntax.Stmt, each func(from syntax.Span, path string, own bool)) {
+func templatesOf(s *cache.Snapshot, in *sema.Info, f *cache.File, d syntax.Stmt, each func(from syntax.Span, path string, own bool)) {
 	template := func(from syntax.Span, args []syntax.Expr) {
 		file := ""
 		if len(args) > 0 {
@@ -376,8 +376,8 @@ func words(f *cache.File, sp syntax.Span, name string) []Location {
 }
 
 var (
-	// sqlWords have a meaning in a query, where a column or a variable may have the same name.
-	sqlWords = strings.Fields(`select create drop insert upsert delete update dynamic distinct table into from set
+	// inSQL have a meaning in a query, where a column or a variable may have the same name.
+	inSQL = strings.Fields(`select create drop insert upsert delete update dynamic distinct table into from set
 		where order by asc desc limit offset join inner left right full outer on count sum avg min max`)
 	// takeName are the words of SQL that go before a name.
 	takeName = strings.Fields(`select distinct insert upsert into from table update set where by limit offset join on in like ilike is`)
@@ -415,7 +415,7 @@ func inQuery(f *cache.File, body syntax.Span, o *sema.Object) []Location {
 			if isMember(o) && o.Kind != sema.FieldObj {
 				return text(i-1) != "."
 			}
-			return slices.Contains(sqlWords, o.Name) && !isName(i)
+			return slices.Contains(inSQL, o.Name) && !isName(i)
 		}
 		said := true
 		at := tokens[i].Pos

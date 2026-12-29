@@ -372,7 +372,7 @@ func ownTemplate(s *cache.Snapshot, o *sema.Object) (file string) {
 	}
 	for _, d := range in.Unit.File.Decls {
 		if fn, ok := d.(*syntax.FnDecl); ok && fn.Name.Span == o.Span {
-			templates(s, in, s.File(o.Unit.Path), d, func(_ syntax.Span, path string, own bool) {
+			templatesOf(s, in, s.File(o.Unit.Path), d, func(_ syntax.Span, path string, own bool) {
 				if own {
 					file = path
 				}

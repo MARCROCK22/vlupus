@@ -12,6 +12,44 @@ fn main() {
 		1 { println('x') }
 	}
 }
+-- match_several.v --
+struct Circle {
+	name  string
+	sizes []int
+}
+struct Square {
+	name  string
+	sizes []string
+}
+struct Nothing {}
+type Shape = Circle | Nothing | Square
+fn (c Circle) area(times int) int { return times }
+fn (s Square) area(times int) int { return 2 * times }
+fn (s Shape) draw() string { return 'x' }
+fn show(s Shape) string {
+	match s {
+		Circle, Square {
+			n := s.area(2) + s.sizes.len
+			names := [s.name].filter(it.len > n)
+			return s.name + s.sizes.len.str() + names.len.str() + s.draw()
+		}
+		Nothing { return '' }
+	}
+}
+interface Named { area(times int) int }
+fn (n Nothing) area(times int) int { return 0 }
+fn sum(n Named, s Shape) int {
+	mut all := 0
+	match n {
+		Circle, Square { all += n.area(1) }
+		else {}
+	}
+	if s is Circle || s is Square { all += s.draw().len }
+	round := s is Circle
+	if round { all += s.name.len }
+	return all
+}
+fn main() { println(show(Circle{}) + sum(Circle{}, Nothing{}).str()) }
 -- method_mut_immut_ptr.v --
 struct P {
 mut:
@@ -1188,6 +1226,101 @@ fn main() {
 	println(b.@type + 1)
 	println(b.Plain.type + '!')
 }
+-- inline_struct.v --
+struct Command {
+mut:
+	defaults struct {
+	mut:
+		help struct {
+		mut:
+			flag bool
+			name string = 'help'
+		}
+	}
+	data union {
+		small u8
+		large u64
+	}
+}
+fn greet(arg struct { name string greeting string = 'hi' }) string {
+	return '${arg.greeting} ${arg.name}'
+}
+fn main() {
+	mut c := Command{
+		data: union { small: 5 }
+	}
+	c.defaults.help.flag = true
+	if c.defaults.help.name.len > 0 {
+		println(c.defaults.help.name.to_upper())
+	}
+	c.data = union { large: 6 }
+	println(unsafe { c.data.large } + 1)
+	println(greet(name: 'a'))
+	row := struct { x: 1, y: 'b' }
+	println(row.x + 1)
+	println(row.y.len)
+	limit := $d('limit', 3)
+	println(limit + 1)
+	mut words := ['b', 'a']
+	words.sort_with_compare(|a, b| a.len - b.len)
+	println(words)
+}
+-- type_branches.v --
+struct Point {
+	x int
+}
+fn size[T](val T) int {
+	$if T is string {
+		copy := val
+		return copy.len
+	} $else $if T is []int {
+		return val.len + 1
+	} $else $if T is Point {
+		return val.x
+	}
+	return 0
+}
+fn both[T](val T) T {
+	$if T is string {
+		return val + 'a'
+	}
+	return val
+}
+fn main() {
+	println(size('abc') + size([1, 2]) + size(Point{3}) + size(1.5))
+	println(both('b'))
+	println(both(2))
+}
+-- fixed_methods.v --
+struct Item {
+	age int
+}
+type Row = [3]int
+struct Named {
+	pub map[string]int
+}
+fn main() {
+	mut a := [3, 1, 2]!
+	a.sort()
+	println(a.sorted())
+	mut texts := ['a', 'b', 'c']!
+	texts = a.map('${it}')
+	println(texts[0].to_upper())
+	mut list := [1]
+	list = a.clone()
+	list = a.filter(it > 1)
+	println(list.len + a.len)
+	println([Item{1}, Item{2}]!.map(it.age)[0] + 1)
+	row := Row([1, 2, 3]!)
+	println(row.contains(2))
+	println(row.map(it * 2)[0] + row.len)
+	named := Named{
+		pub: {
+			'a': 3
+		}
+	}
+	println(named.pub['a'] + 1)
+}
 -- several_fields.v --
 struct Size {
 	width, height int
@@ -1263,6 +1396,35 @@ fn f(a Kind) {
 
 fn main() {
 	f(Enum{})
+}
+-- loop_reference.v --
+type Rows = [][2]int
+type RowsRef = &Rows
+type Counts = &map[string]int
+
+fn change(mut rows RowsRef, mut counts Counts) {
+	mut other := [3, 4]!
+	for mut row in rows {
+		row = [5, 6]!
+		unsafe {
+			row = &other
+		}
+	}
+	for _, mut n in counts {
+		n = 2
+		n += 3
+	}
+}
+
+fn main() {
+	mut rows := Rows([[1, 2]!])
+	mut counts := {
+		'a': 1
+	}
+	mut to := Counts(&counts)
+	mut ref := RowsRef(&rows)
+	change(mut ref, mut to)
+	println(rows.len + counts['a'])
 }
 -- option_member_nil.v --
 struct Node {
@@ -1497,11 +1659,59 @@ struct Mixed {
 	C.Record
 }
 
+struct Escaped {
+	@type int
+}
+
+struct Exact {
+	Escaped
+	C.Record
+}
+
 fn f(m Mixed) bool {
 	return m.@type == 67
 }
 
+fn g() bool {
+	return Exact{ @type: 5 }.@type == 5 && Mixed{ @type: u32(7) }.Plain.type == ''
+}
+
 fn main() {}
+-- main_const_fn.v --
+module main
+
+struct Record {
+	answer fn () string = fn () string {
+		return 'field'
+	}
+}
+
+const main = Record{}
+
+fn answer() int {
+	return 42
+}
+
+fn main() {
+	println(main.answer().to_upper())
+}
+-- registry_global_test.v --
+@[has_globals]
+module registry
+
+struct Record {
+	value string
+}
+
+__global registry = Record{
+	value: 'field'
+}
+
+const value = 42
+
+fn test_value() {
+	assert registry.value.to_upper() == 'FIELD'
+}
 -- main_const_test.v --
 module main
 
@@ -2503,6 +2713,54 @@ fn main() {
 	b << [[u64(3), 4]]
 	b = [[u64(3), 4]]
 	println(b)
+}
+-- called_option.v --
+type Guarded = fn (n int) bool
+
+struct Foo {
+	f ?Guarded
+}
+
+fn (foo Foo) call(n int) bool {
+	if foo.f != none {
+		return foo.f or { panic(err) }(n)
+	}
+	return (foo.f or { panic(err) })(n)
+}
+
+fn main() {
+	println(Foo{}.call(1))
+}
+-- kind_of_error.v --
+struct Fault {
+	Error
+	at int
+}
+
+fn (f Fault) msg() string {
+	return 'at ${f.at}'
+}
+
+fn fail() !int {
+	return Fault{
+		at: 1
+	}
+}
+
+fn main() {
+	fail() or {
+		if err is Fault {
+			println(err.at)
+		}
+		0
+	}
+	if n := fail() {
+		println(n)
+	} else {
+		if err is Fault && err.at > 0 {
+			println(err.at)
+		}
+	}
 }
 -- target_through_a_pointer.v --
 fn main() {

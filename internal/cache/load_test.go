@@ -38,7 +38,7 @@ func TestImports(t *testing.T) {
 
 // TestModule reads the module of files whose clause is around the end of what is read at
 // first.
-func TestModule(t *testing.T) {
+func TestHead(t *testing.T) {
 	dir := t.TempDir()
 	s := New(project.Config{})
 	const size = 4096
@@ -60,11 +60,11 @@ func TestModule(t *testing.T) {
 		if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if got, want := s.Module(path), project.Clause(src); got != want {
-			t.Errorf("%s: got %q, want %q", what, got, want)
+		if got, want := s.Head(path), project.ReadHead(src); got != want {
+			t.Errorf("%s: got %v, want %v", what, got, want)
 		}
 	}
-	if got := s.Module(filepath.Join(dir, "missing.v")); got != "" {
-		t.Errorf("a file that does not exist is of %q", got)
+	if got := s.Head(filepath.Join(dir, "missing.v")); got != (project.Head{}) {
+		t.Errorf("a file that does not exist is of %v", got)
 	}
 }
