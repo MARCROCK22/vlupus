@@ -1157,6 +1157,20 @@ func receiverIdents(d *syntax.FnDecl) []*syntax.Ident {
 	return out
 }
 
+// declaredParams is receiverIdents where V declares them: in fn (b Box[T]) get[T]() it is
+// after the name of the method.
+func declaredParams(d *syntax.FnDecl) []*syntax.Ident {
+	out := receiverIdents(d)
+	for i, id := range out {
+		for _, own := range d.TypeParams {
+			if id != nil && own.Name == id.Name {
+				out[i] = own
+			}
+		}
+	}
+	return out
+}
+
 func receiverArgs(d *syntax.FnDecl) []syntax.Expr {
 	if d.Receiver == nil {
 		return nil

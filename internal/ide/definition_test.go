@@ -26,6 +26,8 @@ fn (b Box[/*r*/T]) get(other /*>r*/T) []/*>r*/T {
 	return [b.item, other]
 }
 
+fn (b Box[/*>o*/T]) own[/*o*/T](x /*>o*/T) {}
+
 fn first[/*f*/T /*>n*/Named, /*u*/U](list []/*>f*/T, other /*>u*/U) !/*>f*/T {
 	x := /*>f*/T(list[0])
 	return x

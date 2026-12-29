@@ -559,12 +559,7 @@ func (c *checker) withParams(span syntax.Span, names []string, ids []*syntax.Ide
 		c.info.tpars = append(c.info.tpars, tparamRange{span, names})
 	}
 	for _, id := range ids {
-		if i := slices.IndexFunc(c.typeParams, func(o *Object) bool { return o.Name == id.Name && span.Contains(o.Span.Pos()) }); i >= 0 {
-			c.typeParams = append(slices.Clip(c.typeParams), c.typeParams[i]) // as in fn (b Box[T]) get[T]()
-			c.use(id, c.typeParams[i])
-		} else {
-			c.def(id, c.typeParam(id), nil)
-		}
+		c.def(id, c.typeParam(id), nil)
 	}
 	f()
 	c.tparams, c.typeParams = old, objs
@@ -1086,7 +1081,7 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 	defer func() { c.near = near }()
 	objs := c.typeParams
 	for _, id := range append(receiverIdents(d), innerParams(d)...) {
-		if id != nil {
+		if id != nil && !slices.ContainsFunc(d.TypeParams, func(own *syntax.Ident) bool { return own.Name == id.Name }) {
 			c.typeParam(id)
 		}
 	}

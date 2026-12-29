@@ -248,7 +248,9 @@ func (j *renames) letter(path string, off int) string {
 		if d.Pos() <= off && off < d.End() {
 			from = d.Pos()
 			syntax.Walk(d, func(n syntax.Node) bool {
-				if fn, ok := n.(*syntax.FnDecl); ok && slices.ContainsFunc(fn.TypeParams, func(id *syntax.Ident) bool { return id.Pos() == off }) {
+				if fn, ok := n.(*syntax.FnDecl); ok && slices.ContainsFunc(fn.TypeParams, func(id *syntax.Ident) bool {
+					return id.Pos() == off && (fn.Receiver == nil || !cache.Mentions(fn.Receiver.Text(src), id.Name))
+				}) {
 					ofType, from = false, 0
 				}
 				return ofType

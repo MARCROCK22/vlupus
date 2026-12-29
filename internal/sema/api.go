@@ -352,7 +352,7 @@ func (w *World) SameParams(p *Package, o *Object) (out []*Object) {
 	}
 	for _, d := range o.Unit.decls {
 		if f, ok := d.stmt.(*syntax.FnDecl); ok {
-			if i := index(receiverIdents(f)); i >= 0 {
+			if i := index(declaredParams(f)); i >= 0 {
 				name, at = receiverName(f.Receiver.Type, o.Unit.File.Src), i
 			}
 		} else if id, ids := heading(d.stmt); id != nil {
@@ -380,7 +380,7 @@ func (w *World) SameParams(p *Package, o *Object) (out []*Object) {
 		}
 		for _, m := range slices.Concat(all.byRecv[name], all.others) {
 			if receiverOf(m) == name {
-				add(m.Unit, receiverIdents(m.Node.(*syntax.FnDecl)))
+				add(m.Unit, declaredParams(m.Node.(*syntax.FnDecl)))
 			}
 		}
 		if found {
