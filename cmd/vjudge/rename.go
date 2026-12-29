@@ -45,6 +45,9 @@ func init() {
 		j.s.Index(j.roots, func() bool { return true })
 		c.each(j.file)
 		j.lap("asking the server")
+		if err := j.buildVs(); err != nil {
+			return err
+		}
 		if err := j.reason(); err != nil {
 			return err
 		}
@@ -434,6 +437,10 @@ func (j *renames) renameable(in *sema.Info, path string, off int, ready map[*sym
 	u, at := in.UseAt(off), j.point(path, off)
 	if name := j.written(at); u == nil && name == "_" {
 		j.r.nothing("_, which names nothing", 1)
+	} else if u == nil && (basic.MatchString(name) || strings.HasPrefix(name, "@") && strings.ToUpper(name) == name) {
+		j.r.nothing("names of the language, which nobody declares", 1)
+	} else if u == nil && inHeader(in.Unit.File, off) {
+		j.r.nothing("names of folders in `module` and `import`", 1)
 	} else if u == nil {
 		j.r.skip("names in code that the server does not analyze, as that for another platform", 1, j.place(at)+" "+name)
 	}
@@ -472,6 +479,11 @@ func (j *renames) renameable(in *sema.Info, path string, off int, ready map[*sym
 	default:
 		j.r.ok("prepareRename that agrees with rename", 1)
 	}
+}
+
+// inHeader reports whether a place is in the line of a module or of an import.
+func inHeader(f *syntax.File, off int) bool {
+	return f.Module != nil && f.Module.Contains(off) || slices.ContainsFunc(f.Imports, func(d *syntax.ImportDecl) bool { return d.Contains(off) })
 }
 
 var kindNames = map[sema.Kind]string{
