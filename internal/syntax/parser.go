@@ -3130,9 +3130,10 @@ func (p *parser) asmOutputs(toks []Token) (n int) {
 		}
 		depth := 0
 		for ; i < len(toks); i++ {
-			if toks[i].Kind == LParen {
+			switch toks[i].Kind {
+			case LParen:
 				depth++
-			} else if toks[i].Kind == RParen {
+			case RParen:
 				depth--
 			}
 			if depth == 0 {
