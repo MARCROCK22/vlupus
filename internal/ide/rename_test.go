@@ -1123,6 +1123,20 @@ fn (mut a App) about|() veb.Result { return $veb.html() }
 module veb
 pub struct Result {}
 `, "`about` is also the name of its template, about.html"},
+		{"field of an attribute in a condition for the compiler", `
+-- main.v --
+@[attribute]
+struct Label { name| string }
+@[Label('big')]
+struct Box {}
+fn main() {
+	$for attr in Box.attributes {
+		$if attr is Label {
+			$if attr.name == 'big' { println(attr.name) }
+		}
+	}
+}
+`, "a `$if` can only ask for the `name`, `arg`, `has_arg`, `kind` of an attribute, as in main.v:8"},
 		{"context of a web application", `
 -- main.v --
 import veb

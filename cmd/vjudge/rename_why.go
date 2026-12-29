@@ -19,7 +19,7 @@ import (
 // reasons are those that can be true of any new name.
 var reasons = []string{
 	"has a meaning of its own", "is a name of ", "is provided by the language", "modules are named after their directory",
-	"is also the name of its template",
+	"is also the name of its template", "a `$if` can only ask for",
 }
 
 // refused counts a refusal. It is false if its reason cannot be true of a new name. Why a
@@ -54,6 +54,8 @@ func (j *renames) refused(o *sema.Object, at point, err error) bool {
 		name = "import"
 	case strings.HasPrefix(reasons[i], "is also the name of its template"):
 		name = "template"
+	case strings.HasPrefix(reasons[i], "a `$if`"):
+		name = "attribute"
 	case o.Lang != "":
 		name, _, _ = strings.Cut(o.Lang, ".")
 		name += "."
@@ -101,6 +103,7 @@ var meanings = map[string]meaning{
 	"Context":         {flags: "-check", src: "import veb\n\nstruct App {}\n\nstruct NAME {\n\tveb.Context\n}\n\nfn (mut app App) index() veb.Result {\n\treturn ctx.text('hi')\n}\n\nfn main() {\n\tmut app := &App{}\n\tveb.run[App, NAME](mut app, 8080)\n}\n"},
 	"template":        {old: "page", flags: "-check", src: "import veb\n\nstruct App {}\n\nstruct Context {\n\tveb.Context\n}\n\nfn (mut app App) NAME() veb.Result {\n\treturn $veb.html()\n}\n\nfn main() {\n\tmut app := &App{}\n\tveb.run[App, Context](mut app, 8080)\n}\n"},
 	"html":            {src: "import veb\n\nstruct App {}\n\nstruct Context {\n\tveb.Context\n}\n\nfn (mut ctx Context) NAME(s string) veb.Result {\n\tprintln('> 1')\n\treturn veb.no_result()\n}\n\nfn (app &App) page(mut ctx Context) veb.Result {\n\treturn $veb.html()\n}\n\nfn main() {\n\tapp := &App{}\n\tmut ctx := Context{}\n\tapp.page(mut ctx)\n}\n"},
+	"attribute":       {old: "name", src: "@[attribute]\nstruct Label {\n\tNAME string\n}\n\n@[Label('big')]\nstruct A {}\n\nfn main() {\n\t$for attr in A.attributes {\n\t\t$if attr is Label {\n\t\t\t$if attr.NAME == 'big' {\n\t\t\t\tprintln('> 1')\n\t\t\t}\n\t\t}\n\t}\n}\n"},
 	"C.":              {old: "puts", src: "fn C.NAME(&char) int\n\nfn main() {\n\tC.NAME(c'> 1')\n}\n"},
 	"C field":         {old: "tm_sec", src: "#include <time.h>\n\nstruct C.tm {\n\tNAME int\n}\n\nfn main() {\n\tt := C.tm{\n\t\tNAME: 7\n\t}\n\tprintln('> ${t.NAME}')\n}\n"},
 	"JS.":             {old: "eval", flags: "-b js", src: "fn JS.NAME(string) int\n\nfn main() {\n\tJS.NAME(\"console.log('> 1')\".str)\n}\n"},

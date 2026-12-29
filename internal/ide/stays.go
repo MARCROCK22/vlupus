@@ -38,7 +38,40 @@ func stays(s *cache.Snapshot, roots []string, path string, o *sema.Object) error
 	if file := ownTemplate(s, o); file != "" {
 		return fmt.Errorf("`%s` is also the name of its template, %s", o.Name, filepath.Base(file))
 	}
+	if l, ok := ofAttribute(s, roots, path, o); ok {
+		return fmt.Errorf("a `$if` can only ask for the `%s` of an attribute, as in %s", strings.Join(attribute, "`, `"), where(l.File, l.Span))
+	}
 	return nil
+}
+
+// attribute has what all the attributes have, which is all that V takes of one in a `$if`.
+var attribute = []string{"name", "arg", "has_arg", "kind"}
+
+// ofAttribute tells where a `$if` asks for a field of a struct that is an attribute, by the
+// name of what all of them have.
+func ofAttribute(s *cache.Snapshot, roots []string, path string, o *sema.Object) (Location, bool) {
+	if o.Kind != sema.FieldObj || o.Owner == nil || !o.Owner.HasAttr("attribute") || !slices.Contains(attribute, o.Name) {
+		return Location{}, false
+	}
+	ctx := context.Background()
+	refs, _ := uses(ctx, s, candidates(ctx, s, roots, path, o, o.Name), []*sema.Object{o}, false)
+	for _, ref := range refs {
+		asked := false
+		for _, d := range s.Check(ref.File.Path).Unit.File.Decls {
+			syntax.Walk(d, func(n syntax.Node) bool {
+				if x, ok := n.(*syntax.If); ok && x.Comptime {
+					for _, b := range x.Branches {
+						asked = asked || b.Cond != nil && b.Cond.Pos() <= ref.Span.Pos() && ref.Span.End() <= b.Cond.End()
+					}
+				}
+				return n.Pos() <= ref.Span.Pos() && ref.Span.End() <= n.End()
+			})
+		}
+		if asked {
+			return ref.Location, true
+		}
+	}
+	return Location{}, false
 }
 
 // together tells why the first of some members, which have to share their name, cannot
