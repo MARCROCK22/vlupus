@@ -226,8 +226,8 @@ func (p *pen) value(d *draft, t sema.Type) bool {
 func (p *pen) literal(d *draft, t sema.Type, depth int) bool {
 	w, pkg := p.in.World, p.in.Pkg
 	alias, o := w.DeclOf(pkg, t), w.DeclOf(pkg, w.Under(pkg, t))
-	if _, ok := w.Under(pkg, t).(*sema.Named); !ok || o == nil || o.Kind != sema.StructObj || o.Lang == "" && o.Name != "struct" && !unicode.IsUpper(rune(o.Name[0])) || o.HasAttr("attribute") || o.HasAttr("noinit") && !pkg.SameModule(o.Pkg) ||
-		!p.in.Unit.Sees(w, pkg, t, o) || !p.in.Unit.Sees(w, pkg, t, alias) {
+	_, named := w.Under(pkg, t).(*sema.Named)
+	if !named || o == nil || o.Kind != sema.StructObj || !makes(pkg, o) || !p.in.Unit.Sees(w, pkg, t, o) || !p.in.Unit.Sees(w, pkg, t, alias) {
 		return false
 	}
 	name := p.typ(t)
@@ -252,6 +252,13 @@ func (p *pen) literal(d *draft, t sema.Type, depth int) bool {
 	}
 	d.add("}")
 	return true
+}
+
+// makes reports whether V takes a literal of the struct o in a package. After a name in lower case,
+// it reads a block.
+func makes(pkg *sema.Package, o *sema.Object) bool {
+	name := o.Lang != "" || o.Name == "struct" || unicode.IsUpper(rune(o.Name[0]))
+	return name && !o.HasAttr("attribute") && (!o.HasAttr("noinit") || pkg.SameModule(o.Pkg))
 }
 
 // spelled returns the name of a field as a literal has it.
