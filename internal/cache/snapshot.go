@@ -678,13 +678,13 @@ func (s *state) Import(file, path string) string {
 }
 
 // targets lists the platforms that a file may be read for, its own first.
-func (s *state) targets(file string) []project.Target {
+func (s *state) targets(file string) (list [4]project.Target) {
 	own := s.Config.Target.For(filepath.Base(file))
-	out := []project.Target{own}
-	for _, os := range []string{"linux", "macos", "windows"} {
-		out = append(out, project.Target{OS: os, Arch: own.Arch, Backend: own.Backend})
+	for i, os := range []string{own.OS, "linux", "macos", "windows"} {
+		list[i] = project.Target{OS: os, Arch: own.Arch, Backend: own.Backend}
 	}
-	return out
+	list[0] = own
+	return list
 }
 
 func (v view) resolve(from, path string) string {
