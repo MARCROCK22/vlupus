@@ -562,7 +562,7 @@ func (c *checker) enumVal(x *syntax.EnumVal, want Type) Type {
 	if f == present && m.Obj != nil {
 		c.useAs(x.Name, m.Obj, n)
 	} else if f == absent && !c.memberElsewhere(n, Plain(x.Name.Name)) {
-		c.noMember(x.Pos(), x.Name, "enum-value", "enum `"+c.fmt(n)+"` has no value `"+x.Name.Name+"`")
+		c.noMember(x, x.Name, "enum-value", "enum `"+c.fmt(n)+"` has no value `"+x.Name.Name+"`")
 	}
 	return n
 }
@@ -645,11 +645,11 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 			o := c.w.decl(c.pkg, n)
 			switch {
 			case o.Kind == EnumObj:
-				c.noMember(x.X.End(), x.Sel, "enum-value", "enum `"+c.fmt(t.T)+"` has no value `"+name+"`")
+				c.noMember(x, x.Sel, "enum-value", "enum `"+c.fmt(t.T)+"` has no value `"+name+"`")
 			case len(c.w.info(o).names) > 0:
-				c.noMember(x.X.End(), x.Sel, "no-member", "`"+c.fmt(t.T)+"` has no variant `"+name+"`")
+				c.noMember(x, x.Sel, "no-member", "`"+c.fmt(t.T)+"` has no variant `"+name+"`")
 			case call:
-				c.noMember(x.X.End(), x.Sel, "no-member", "`"+c.fmt(t.T)+"` has no static function `"+name+"`")
+				c.noMember(x, x.Sel, "no-member", "`"+c.fmt(t.T)+"` has no static function `"+name+"`")
 			}
 		}
 		if _, generic := t.T.(*TypeParam); generic && !call {
@@ -735,22 +735,26 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 			return m.Type, &m
 		}
 		if known(deref(xt)) && !c.memberElsewhere(xt, name) {
-			c.noMember(x.X.End(), x.Sel, "no-member", "`"+c.fmt(deref(settle(xt)))+"` has no field or method `"+name+"`")
+			c.noMember(x, x.Sel, "no-member", "`"+c.fmt(deref(settle(xt)))+"` has no field or method `"+name+"`")
 		}
 	}
 	return nil, nil
 }
 
-// noMember reports that the name after the dot that comes from an offset on is not there. One
-// that begins the next line is rather that of another statement, and what goes after the dot
-// is not written yet.
-func (c *checker) noMember(from int, name *syntax.Ident, code, msg string) {
+// noMember reports that the name after the dot of x is not there. One that begins the next line,
+// and is not to the right of the one where x begins, is rather that of another statement, and
+// what goes after the dot is not written yet.
+func (c *checker) noMember(x syntax.Expr, name *syntax.Ident, code, msg string) {
+	from := x.Pos()
+	if x, ok := x.(*syntax.Selector); ok {
+		from = x.X.End()
+	}
 	src := c.unit.File.Src
 	line := func(off int) (start, indent int) {
 		start = strings.LastIndexByte(src[:off], '\n') + 1
 		return start, len(src[start:]) - len(strings.TrimLeft(src[start:], " \t"))
 	}
-	_, outer := line(from)
+	_, outer := line(x.Pos())
 	start, indent := line(name.Pos())
 	if dot := from + strings.IndexByte(src[from:], '.'); dot < start && start+indent == name.Pos() && indent <= outer {
 		c.errorf(syntax.Span{P: int32(dot), E: int32(dot) + 1}, "syntax", "expected a name after `.`")
@@ -1099,7 +1103,7 @@ func (c *checker) moduleMember(x *syntax.Selector, m *moduleRef, name string) Ty
 	}
 	if o == nil {
 		if len(p.Units) > 0 && !c.elsewhere(p, name) {
-			c.noMember(x.X.End(), x.Sel, "undefined", "module `"+path(x.X)+"` has no `"+name+"`")
+			c.noMember(x, x.Sel, "undefined", "module `"+path(x.X)+"` has no `"+name+"`")
 		}
 		return nil
 	}

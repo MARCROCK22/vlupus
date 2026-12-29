@@ -1751,6 +1751,12 @@ fn f(dotted Dotted) int {
 	return dotted.
 	a
 }
+
+fn chained(s string) string {
+	return s.trim_space().
+		to_upper().
+		to_lowerr() // ERROR `string` has no field or method `to_lowerr`
+}
 -- few_values.v --
 struct Size {
 	width  int
