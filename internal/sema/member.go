@@ -137,6 +137,8 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 			own, hasOwn = e.methodMember(m, n.Args), true
 		}
 	}
+	forgets := o.Kind == InterfaceObj && len(n.Args) > 0 // V does not know which methods of a generic interface are `mut`
+	own.Mut = own.Mut && !forgets
 	if hasOwn && call {
 		return own, present
 	}
@@ -180,8 +182,7 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 		}
 		for _, m := range in.methods {
 			if m.Name == name {
-				return Member{Obj: m, Name: name, Method: true, Type: subst(e.w.Signature(m), args),
-					Mut: m.Mut && (o.Kind != InterfaceObj || len(args) == 0)}, present // V forgets it in a generic interface
+				return Member{Obj: m, Name: name, Method: true, Type: subst(e.w.Signature(m), args), Mut: m.Mut && !forgets}, present
 			}
 		}
 		for _, em := range in.embeds {

@@ -1641,9 +1641,15 @@ fn (mut k Kept) keep(v int) {
 	k.n = v
 }
 
+fn (mut k Keeps[T]) twice(v T) {
+	k.keep(v)
+	k.keep(v)
+}
+
 fn main() {
 	k := Keeps[int](Kept{})
 	k.keep(3)
+	k.twice(4)
 	println(k.kept())
 }
 -- append_shared.v --
