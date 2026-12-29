@@ -324,10 +324,13 @@ func (in *Info) Clashes(o *Object, name string) bool {
 // nil if there is none or it has no declaration.
 func (w *World) MemberOf(pkg *Package, t *Object, name string) *Object {
 	e := &env{w: w, pkg: pkg, unit: t.Unit}
-	if m, f := e.member(named(t, nil), name); f == present {
-		return m.Obj
+	m, f := e.member(named(t, nil), name)
+	if f != present && t.Kind == AliasObj { // V only finds some of a reference for an interface
+		m, _ = e.gives(named(t, nil), name, true, map[*Object]bool{})
+	} else if f != present {
+		return nil
 	}
-	return nil
+	return m.Obj
 }
 
 // Embed returns the line that embeds the struct o in what t is, or in one of the structs
