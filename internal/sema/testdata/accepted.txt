@@ -3710,6 +3710,7 @@ fn main() {
 	println(isize(items[0]))
 	println(Size(items[0]))
 	println(isize('a'))
+}
 -- attributes_apart.v --
 @[inline]; @[markused]; fn first() int {
 	return 1
