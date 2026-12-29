@@ -2169,9 +2169,6 @@ fn main() {
 	for mut x in a {
 		x = 2
 	}
-	c = [1]
-	d := [2]
-	(if a.len > 0 { c } else { d })[0] = 3
 	e = &Aa{}
 	mut f := e
 	f.n = 2
@@ -2195,10 +2192,6 @@ fn main() {
 main.v
 -	a = [1]
 +	mut a := [1]
-** Declare `c` with `mut` and `:=`
-main.v
--	c = [1]
-+	mut c := [1]
 ** Declare `e` with `mut` and `:=`
 main.v
 -	e = &Aa{}
@@ -2235,6 +2228,19 @@ fn main() {
 main.v
 -	b = Num(1)
 +	mut b := Num(1)
+
+=== declaration of what changes as the value of an if
+-- main.v --
+fn main() {
+	mut a := [1]
+	b = [2]
+	(if a.len > 1 { a } else { b })[0] = 3
+}
+-- fixes --
+** Declare `b` with `mut` and `:=`
+main.v
+-	b = [2]
++	mut b := [2]
 
 === option that callers use as a value
 -- main.v --
