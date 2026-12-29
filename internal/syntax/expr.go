@@ -781,8 +781,8 @@ func (p *parser) anyUnary() Expr {
 			return &EnumVal{exprNode{p.span(start)}, &Ident{exprNode{p.missing(p.prevEnd())}, ""}}
 		}
 		n := p.peek(1) // for V too, `.== x` is an error: two values in a row
-		compared := (p.k() == Eq || p.k() == Ne) && n.Kind == Name && !n.NL && !p.inCall && !p.inList
-		if k := p.k(); !p.nl() && !compared && (k == String || k == Number || k == Rune || k == LBrack || k != RParen && k != RBrack && p.isEmpty()) {
+		isLeft := (p.k() == Eq || p.k() == Ne || p.k() == Pipe) && n.Kind == Name && !n.NL && !p.inCall && !p.inList
+		if k := p.k(); !p.nl() && !isLeft && (k == String || k == Number || k == Rune || k == LBrack || k != RParen && k != RBrack && p.isEmpty()) {
 			t := p.tok() // V takes any of them for its name
 			p.skip()
 			return &EnumVal{exprNode{p.span(start)}, &Ident{exprNode{Span{t.Pos, t.End}}, p.text(t)}}

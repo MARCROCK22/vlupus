@@ -60,6 +60,8 @@ func (c *checker) shorthand(x syntax.Expr, want Type) {
 			x = y.X
 		case *syntax.Selector:
 			x = y.X
+		case *syntax.Index:
+			x = y.X
 		case *syntax.Call:
 			x = y.Fn
 		case *syntax.EnumVal:

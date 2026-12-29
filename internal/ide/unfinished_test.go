@@ -53,6 +53,8 @@ fn f(c Cart) {
 		"color = .|\n\tn++":                       "green",
 		"assert color == .| && !true":             "green",
 		"assert color == .| || (c.total == 1)":    "green",
+		"other := (.| | color)":                   "green",
+		"color = .|\n\tn[0]":                      "green",
 		"assert .| == color":                      "green",
 		"$for x in Cart.fields {\n\t\t$if x.| is $int {\n\t\t}\n\t}":                           "name",
 		"$for x in Cart.fields {\n\t\t$match $int {\n\t\t\tx.| {}\n\t\t\t$else {}\n\t\t}\n\t}": "name",
