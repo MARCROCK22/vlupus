@@ -10,6 +10,8 @@ import (
 func Children(n Node, f func(Node)) {
 	switch n := n.(type) {
 	// Expressions.
+	case *BadExpr:
+		node(n.X, f)
 	case *StringLit:
 		each(n.Parts, f)
 	case *Selector:

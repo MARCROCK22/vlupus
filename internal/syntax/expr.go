@@ -780,7 +780,9 @@ func (p *parser) anyUnary() Expr {
 		if p.k() == LBrace && !p.nl() && p.hdr == branchHeader { // V takes the brace for its name, and does not ask for another
 			return &EnumVal{exprNode{p.span(start)}, &Ident{exprNode{p.missing(p.prevEnd())}, ""}}
 		}
-		if k := p.k(); !p.nl() && (k == String || k == Number || k == Rune || k == LBrack || k != RParen && k != RBrack && p.isEmpty()) {
+		n := p.peek(1) // for V too, `.== x` is an error: two values in a row
+		compared := (p.k() == Eq || p.k() == Ne) && n.Kind == Name && !n.NL && !p.inCall && !p.inList
+		if k := p.k(); !p.nl() && !compared && (k == String || k == Number || k == Rune || k == LBrack || k != RParen && k != RBrack && p.isEmpty()) {
 			t := p.tok() // V takes any of them for its name
 			p.skip()
 			return &EnumVal{exprNode{p.span(start)}, &Ident{exprNode{Span{t.Pos, t.End}}, p.text(t)}}
@@ -797,7 +799,7 @@ func (p *parser) anyUnary() Expr {
 		if n := p.peek(1); n.Kind == RBrack && !n.NL && !p.inList {
 			p.next()
 			p.skip()
-			return &BadExpr{exprNode{p.span(start)}}
+			return &BadExpr{exprNode: exprNode{p.span(start)}}
 		} else if n.NL || !p.startsTypeAt(1) {
 			p.unexpected("an expression")
 		}
@@ -897,7 +899,7 @@ func (p *parser) anyUnary() Expr {
 			p.casts--
 		}
 		p.skip()
-		return &BadExpr{exprNode{p.span(start)}}
+		return &BadExpr{exprNode: exprNode{p.span(start)}}
 	}
 	if t.NL && t.Kind != EOF && start == p.left { // nothing is missing in the line before
 		p.errorAt(t.Pos, t.End, "unexpected `"+p.describe(t)+"`")
@@ -1751,7 +1753,11 @@ func (p *parser) flags() Expr {
 		case t.Kind == LBrace:
 			p.i, p.errs = i, p.errs[:errs]
 			p.forgive()
-			return &BadExpr{exprNode{Span{p.toks[from].Pos, p.prevEnd()}}}
+			bad := &BadExpr{exprNode: exprNode{Span{p.toks[from].Pos, p.prevEnd()}}}
+			if x.End() <= bad.End() {
+				bad.X = x
+			}
+			return bad
 		case t.Kind == EOF || t.NL && i > from:
 			p.beyond = p.beyond || p.partial && t.Kind == EOF
 			return x
@@ -1848,7 +1854,7 @@ func (p *parser) patterns() (out []Expr) {
 			if p.i > end || len(p.errs) > errs && p.k() == LBrace {
 				p.errs = p.errs[:errs]
 				p.forgive()
-				x = &BadExpr{exprNode{Span{p.toks[from].Pos, p.prevEnd()}}}
+				x = &BadExpr{exprNode: exprNode{Span{p.toks[from].Pos, p.prevEnd()}}}
 			}
 			out = append(out, x)
 		}
@@ -2045,7 +2051,7 @@ func (p *parser) interpolation(from, to int) Expr {
 	q := &parser{src: p.src, toks: l.toks, partial: true, lends: true, depth: p.depth, heads: p.heads, translated: p.translated, defers: p.defers, unsafes: p.unsafes}
 	if q.k() == EOF {
 		p.errorAt(int32(from)-2, int32(to)+1, "empty interpolation")
-		return &BadExpr{exprNode{Span{int32(from), int32(from)}}}
+		return &BadExpr{exprNode: exprNode{Span{int32(from), int32(from)}}}
 	}
 	q.toks[0].NL = false
 	x := q.expr(precLowest)

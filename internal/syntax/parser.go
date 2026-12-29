@@ -192,7 +192,7 @@ func (p *parser) missing(at int32) Span {
 	return Span{at, at}
 }
 
-func (p *parser) missingExpr() *BadExpr { return &BadExpr{exprNode{p.missing(p.prevEnd())}} }
+func (p *parser) missingExpr() *BadExpr { return &BadExpr{exprNode: exprNode{p.missing(p.prevEnd())}} }
 
 // attached reports whether no blank separates the current token from the last.
 func (p *parser) attached() bool { return p.i > 0 && p.pos() == p.prevEnd() }
@@ -1471,7 +1471,7 @@ func (p *parser) fields(isInterface, loose bool) (fields []*Field, methods []*Fn
 				// `count` alone: the type has not been typed yet. V takes it for an embedded
 				// type, and does not look for it.
 				f.Name = x
-				f.Type = &BadExpr{exprNode{Span{x.E, x.E}}}
+				f.Type = &BadExpr{exprNode: exprNode{Span{x.E, x.E}}}
 				alone := p.nl() || p.k() == Semi || p.k() == RBrace || p.k() == EOF
 				if alone && !loose && (late || len(attrs) > 0) {
 					p.errorAt(x.P, x.E, "expected a type for field `"+x.Name+"`")
@@ -2483,7 +2483,7 @@ func (p *parser) bad(want string) *BadExpr {
 	if t := p.tok(); !t.NL && t.Kind != EOF {
 		e = t.Pos
 	}
-	return &BadExpr{exprNode{p.missing(e)}}
+	return &BadExpr{exprNode: exprNode{p.missing(e)}}
 }
 
 // Statements.

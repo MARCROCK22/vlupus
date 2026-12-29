@@ -50,6 +50,12 @@ fn f(c Cart) {
 		"color = .|\n\tprintln(c)":                "green",
 		"color = Color.|\n\treturn":               "green",
 		"match color {\n\t\t.|\n\t\telse {}\n\t}": "green",
+		"color = .|\n\tn++":                       "green",
+		"assert color == .| && !true":             "green",
+		"assert color == .| || (c.total == 1)":    "green",
+		"assert .| == color":                      "green",
+		"$for x in Cart.fields {\n\t\t$if x.| is string {\n\t\t}\n\t}":           "typ",
+		"$for x in Cart.fields {\n\t\t$if x.| == 'a' && !x.is_mut {\n\t\t}\n\t}": "name",
 	} {
 		s, path, off := at(code)
 		c := ide.Complete(s, path, off)

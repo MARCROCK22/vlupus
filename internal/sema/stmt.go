@@ -1412,6 +1412,10 @@ func (c *checker) isSum(t Type) bool {
 
 func (c *checker) comptimeCond(x syntax.Expr) {
 	switch x := x.(type) {
+	case *syntax.BadExpr:
+		if x.X != nil {
+			c.comptimeCond(x.X)
+		}
 	case *syntax.Paren:
 		c.comptimeCond(x.X)
 	case *syntax.Unary:

@@ -40,9 +40,13 @@ func (stmtNode) stmt() {}
 
 // Expressions.
 type (
-	// BadExpr stands where an expression is missing or could not be parsed.
-	BadExpr struct{ exprNode }
-	Ident   struct {
+	// BadExpr stands where an expression is missing or could not be parsed. X is what it
+	// looks like, if anything.
+	BadExpr struct {
+		exprNode
+		X Expr
+	}
+	Ident struct {
 		exprNode
 		Name string
 	}

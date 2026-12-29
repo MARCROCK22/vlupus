@@ -45,7 +45,32 @@ func (c *checker) expr(x syntax.Expr, want Type) Type {
 	if c.instance != nil {
 		t = subst(t, c.instance)
 	}
+	if want != nil {
+		c.shorthand(x, want)
+	}
 	return c.record(x, t)
+}
+
+// shorthand records the type of the `.name` that x begins with, if there is more in x. What
+// comes after the dot is taken for the name while there is none: `a == . && !b`.
+func (c *checker) shorthand(x syntax.Expr, want Type) {
+	for more := false; ; more = true {
+		switch y := x.(type) {
+		case *syntax.Postfix:
+			x = y.X
+		case *syntax.Selector:
+			x = y.X
+		case *syntax.Call:
+			x = y.Fn
+		case *syntax.EnumVal:
+			if n := c.enumOf(want); more && n != nil {
+				c.record(y, n)
+			}
+			return
+		default:
+			return
+		}
+	}
 }
 
 func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
