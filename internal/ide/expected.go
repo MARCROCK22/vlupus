@@ -12,9 +12,9 @@ import (
 
 // What comes before anything else, in this order.
 const (
-	asTyped   = -11 + iota // a variable whose name is all there already: a long list must not leave it out
-	toHandle               // what to do when a value is not there
+	toHandle  = -11 + iota // what to do when a value is not there
 	toSet                  // the fields of a literal, or of the options of a call
+	asTyped                // what has the very name that is typed
 	toWrite                // what a value of the expected type looks like
 	toLack                 // none
 	ofLocal                // a variable that has that type, or a member of what is before the dot
@@ -333,6 +333,11 @@ func (c *completer) fitting() {
 	h := &c.hope
 	if h.typ == nil {
 		return
+	}
+	for i, l := range c.loose { // the values of a big enum would leave no room for it
+		if l.Label == c.prefix {
+			c.loose[i].rank = min(l.rank, asTyped)
+		}
 	}
 	if next := c.src[c.off:]; !h.changed && (next == "" || !isWord(next[0]) && !strings.ContainsRune("({[.", rune(next[0]))) {
 		c.write(h.typ)

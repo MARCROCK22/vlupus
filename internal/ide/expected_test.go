@@ -241,6 +241,10 @@ func TestManyValues(t *testing.T) {
 			t.Errorf("a variable of type %s is offered as %s", typ, snippet)
 		}
 	}
+	field, _, _ := accept(t, "-- v.mod --\nModule {}\n-- main.v --\nstruct Opts {\n\tone int\n}\n\nfn f(o Opts, n int) {}\n\nfn main() {\n\tone := 1\n\tf(one¦)\n}\n", "one")
+	if field != "one: ${1:0}$0" {
+		t.Errorf("%s comes before the field", field)
+	}
 }
 
 // TestExpectedText writes a function that is expected with names for what it takes.
