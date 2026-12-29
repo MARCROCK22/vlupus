@@ -116,6 +116,8 @@ fn test_one|() {}
 		{"builtin function", "\n-- main.v --\nfn helper|() {}\n", "println", "provided by the language"},
 		{"builtin type for a function", "\n-- main.v --\nfn helper|() {}\n", "string", "type of the language"},
 		{"builtin type", "\n-- main.v --\nstruct P| {}\n", "IError", "provided by the language"},
+		{"function called as one of C", "\n-- main.v --\nfn C.stat(p &char) i32\nfn stat|(p string) i32 { return C.stat(p.str) }\n-- a_windows.c.v --\nfn C.stat(p &char) i32\n", "look", "main.v:2: fn look(p string) i32 { return C.stat(p.str) }"},
+		{"enum value called as another with an escape", "\n-- main.v --\nenum Level {\n\tnone = 1\n\t@none| = 2\n}\n", "quiet", "main.v:3: \tquiet = 2"},
 		{"module name", "\n-- main.v --\nimport os\nfn main() {\n\ta| := 1\n\tprintln(os.args.len + a)\n}\n", "os", "a module that main.v imports"},
 		{"own module", "\n-- lib.v --\nmodule lib\nconst a| = 1\n", "lib", "name of the module"},
 		{"own module for a local", "\n-- lib.v --\nmodule lib\nfn f() {\n\ta| := 1\n\tprintln(a)\n}\n", "lib", "name of the module"},

@@ -61,11 +61,8 @@ func lookAsBuilt(s *cache.Snapshot, path string, off int) (*view, int) {
 	if v == nil {
 		return nil, 0
 	}
-	if t, ok := v.in.Foreign(at); ok {
-		if in := s.CheckFor(path, t); in != nil {
-			s = s.Exact()
-			return &view{s, s.File(path), in}, off
-		}
+	if there := v.foreign(at); there != nil {
+		return there, off
 	}
 	return v, at
 }

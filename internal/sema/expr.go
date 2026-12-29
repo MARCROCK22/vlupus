@@ -591,7 +591,7 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 	c.recv = nil
 	if b, ok := x.X.(*syntax.Builtin); ok && b.Kind == syntax.KwTypeOf {
 		c.expr(b, nil)
-		c.useMember(x.Sel, &Member{})
+		c.useMember(x.Sel, &Member{Method: call})
 		switch x.Sel.Name {
 		case "name":
 			return String, nil

@@ -70,7 +70,7 @@ func copies(s *cache.Snapshot, path string, d *syntax.FnDecl, list []mutant, apa
 	return out
 }
 
-type edit struct {
+type alteration struct {
 	at   syntax.Span
 	text string
 	by   *mutant
@@ -79,16 +79,16 @@ type edit struct {
 // write makes the text of the copy.
 func (m *clone) write(src string) {
 	d := m.fn
-	title := edit{d.Name.Span, m.name(), nil}
+	title := alteration{d.Name.Span, m.name(), nil}
 	if d.Name.Name == "main" && d.Receiver == nil { // the only one that can propagate errors without saying so
 		title.at.E = d.Sig.E
 		title.text += "() !"
 	}
-	edits := []edit{title}
+	edits := []alteration{title}
 	for i := range m.list {
-		edits = append(edits, edit{m.list[i].where, m.list[i].text, &m.list[i]})
+		edits = append(edits, alteration{m.list[i].where, m.list[i].text, &m.list[i]})
 	}
-	slices.SortStableFunc(edits, func(a, b edit) int { return cmp.Or(cmp.Compare(a.at.P, b.at.P), cmp.Compare(a.at.E, b.at.E)) })
+	slices.SortStableFunc(edits, func(a, b alteration) int { return cmp.Or(cmp.Compare(a.at.P, b.at.P), cmp.Compare(a.at.E, b.at.E)) })
 	var b strings.Builder
 	for _, a := range d.Attrs {
 		if t := a.Text(src); strings.Contains(t, "noreturn") || strings.Contains(t, "unsafe") {

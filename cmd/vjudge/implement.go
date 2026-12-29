@@ -413,7 +413,7 @@ func (j *implementing) candidates() {
 			}
 		} else if i.isSum() {
 			for _, word := range regexp.MustCompile(`\w+`).FindAllString(i.text(), -1) {
-				if lists[word] == "" {
+				if written[word] == "" {
 					all = append(all, called[word]...)
 				}
 			}
@@ -444,11 +444,11 @@ type survey struct {
 // hides reports whether a type of the folder is not the one that has its name in the program:
 // each test there can have its own.
 func (q *survey) hides(t typeOf) bool {
-	return cache.IsSource(q.pkg.Key) && another(q.pkg, t)
+	return cache.IsSource(q.pkg.Key) && hidden(q.pkg, t)
 }
 
-// another reports whether a type of the same folder has its name in the package.
-func another(p *sema.Package, t typeOf) bool {
+// hidden reports whether a type of the same folder has its name in the package.
+func hidden(p *sema.Package, t typeOf) bool {
 	if t.pkg.Dir != p.Dir || t.o.Lang != "" {
 		return false
 	}
@@ -627,8 +627,8 @@ func applied(args []string) string {
 	return "[" + strings.Join(args, ", ") + "]"
 }
 
-// lists has how to write the types behind lists and maps, whose names only V itself can use.
-var lists = map[string]string{"array": "[]int", "map": "map[string]int"}
+// written has how to write the types behind lists and maps, whose names only V itself can use.
+var written = map[string]string{"array": "[]int", "map": "map[string]int"}
 
 // ask writes a program with a function for each pair, which tries to use the type as the
 // interface, and another that does so with a mutable value. A sum type gets a value and a
@@ -645,7 +645,7 @@ func (j *implementing) ask(pr *survey) {
 		}
 	}
 	name := func(t typeOf) (string, bool) {
-		if text := lists[t.o.Name]; t.pkg == t.w.Builtin && text != "" {
+		if text := written[t.o.Name]; t.pkg == t.w.Builtin && text != "" {
 			return text, true
 		}
 		if t.o.Lang != "" {
@@ -727,7 +727,7 @@ func (j *implementing) ask(pr *survey) {
 			j.r.miss(p.why, j.place(p.t.at()), "%s as %s, in %s", p.t.o.Name, p.i.o.Name, j.c.rel(pr.file))
 			continue
 		}
-		if t == i || pr.hides(p.t) || pr.hides(p.i) || p.i.isSum() && another(p.i.pkg, p.t) {
+		if t == i || pr.hides(p.t) || pr.hides(p.i) || p.i.isSum() && hidden(p.i.pkg, p.t) {
 			p.why = "another type has the same name in the program"
 			continue
 		}

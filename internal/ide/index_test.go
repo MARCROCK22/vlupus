@@ -152,8 +152,8 @@ func (g graph) back() graph {
 }
 
 func everywhere(s *cache.Snapshot, o *sema.Object) bool {
-	b := s.World(s.Config.Target).Builtin
-	return o.Pkg == nil || b != nil && o.Pkg.Dir == b.Dir && !cache.IsSource(o.Pkg.Key)
+	builtin := filepath.Join(s.Config.VRoot, "vlib", "builtin")
+	return o.Pkg == nil || (o.Pkg.Dir == builtin || o.Pkg.Dir == filepath.Join(builtin, "js")) && !cache.IsSource(o.Pkg.Key)
 }
 
 func plainCandidates(s *cache.Snapshot, roots []string, path string, o *sema.Object, words ...string) []string {
@@ -180,7 +180,7 @@ func plainCandidates(s *cache.Snapshot, roots []string, path string, o *sema.Obj
 		return files
 	}
 	if cache.IsSource(o.Pkg.Key) {
-		return slices.DeleteFunc(files, func(f string) bool { return f != o.Pkg.Key })
+		return slices.DeleteFunc(files, func(f string) bool { return f != o.Pkg.Key && !slices.Contains(plainEdges(s, f), o.Pkg.Key) })
 	}
 	users := plainGraph(s, files).back().from(o.Pkg.Dir)
 	return slices.DeleteFunc(files, func(f string) bool { return !users[f] })

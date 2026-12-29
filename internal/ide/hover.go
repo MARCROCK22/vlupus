@@ -29,6 +29,17 @@ func Hover(s *cache.Snapshot, path string, off int) *Info {
 	return out
 }
 
+// foreign returns the view of the platform that has the code at off, if it is not that of v.
+func (v *view) foreign(off int) *view {
+	if t, ok := v.in.Foreign(off); ok {
+		if in := v.s.CheckFor(v.file.Path, t); in != nil {
+			s := v.s.Exact()
+			return &view{s, s.File(v.file.Path), in}
+		}
+	}
+	return nil
+}
+
 func (v *view) hover(off int) *Info {
 	if u := v.in.UseAt(off); u != nil && u.Obj != nil {
 		return v.info(u)
@@ -120,11 +131,18 @@ func (v *view) info(u *sema.Use) *Info {
 
 // Definition returns where the name at off is declared.
 func Definition(s *cache.Snapshot, path string, off int) (all []Location) {
-	v, off := look(s, path, off)
+	v, at := look(s, path, off)
 	if v == nil {
 		return nil
 	}
-	u := v.in.UseAt(off)
+	u := v.in.UseAt(at)
+	if u == nil || u.Obj == nil { // only the platform that has the code may declare it
+		if there := v.foreign(at); there != nil {
+			v, s, at = there, there.s, off
+			u = v.in.UseAt(at)
+		}
+	}
+	off = at
 	if u == nil || u.Obj == nil {
 		if name, _ := basic(v.in.Unit.File.PathTo(off), off); name != "" { // string and map are structs of V
 			if l, ok := locate(s, v.in.World.Builtin.Lookup(name)); ok {

@@ -138,6 +138,9 @@ func (b *outliner) imports(u *sema.Unit) []string {
 	for _, im := range u.Imports {
 		b.paths = append(b.paths, same(im.Path))
 	}
+	if strings.Contains(u.File.Src, "$embed_file(") { // what it returns is of a module that nobody has to import
+		b.paths = append(b.paths, "v.embed_file")
+	}
 	return b.paths
 }
 
