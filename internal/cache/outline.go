@@ -12,6 +12,7 @@ import (
 	"unique"
 	"unsafe"
 
+	"github.com/MARCROCK22/vlupus/internal/project"
 	"github.com/MARCROCK22/vlupus/internal/sema"
 	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
@@ -26,6 +27,7 @@ type Outline struct {
 	// decls has one more at the end, whose name begins where that of the last one ends.
 	decls []declared
 	words []uint32 // the hashes of the words in its text, in order
+	flags bool     // it may say with which flags to build it
 }
 
 // declared is a declaration.
@@ -117,7 +119,7 @@ func (b *outliner) keep(o *Outline, words []uint32) *Outline {
 	names := k.names.keep(b.names)
 	return &k.outlines.keep([]Outline{{
 		stamp: o.stamp, Module: o.Module, Imports: k.paths.keep(o.Imports),
-		names: unsafe.String(unsafe.SliceData(names), len(names)), decls: k.decls.keep(o.decls), words: k.words.keep(words),
+		names: unsafe.String(unsafe.SliceData(names), len(names)), decls: k.decls.keep(o.decls), words: k.words.keep(words), flags: o.flags,
 	}})[0]
 }
 
@@ -129,7 +131,7 @@ func (b *outliner) outline(src string, u *sema.Unit) *Outline {
 	b.collect(u.File.Decls)
 	b.decls = append(b.decls, declared{name: uint32(len(b.names))})
 	b.src = ""
-	return &Outline{Module: same(u.Module), decls: b.decls, Imports: b.imports(u)}
+	return &Outline{Module: same(u.Module), decls: b.decls, Imports: b.imports(u), flags: project.AsksFlags(src)}
 }
 
 // imports returns the paths that a file imports.
@@ -270,7 +272,7 @@ func readImports(path string) *Outline {
 	}
 	src := unsafe.String(unsafe.SliceData(text), len(text))
 	u := sema.NewUnit(path, &syntax.File{Src: src, Imports: syntax.Imports(src)})
-	return &Outline{stamp: st, Imports: slices.Clone(b.imports(u))}
+	return &Outline{stamp: st, Imports: slices.Clone(b.imports(u)), flags: project.AsksFlags(src)}
 }
 
 // stamp tells whether a file is still as it was when it was read.

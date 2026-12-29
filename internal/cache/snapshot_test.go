@@ -322,6 +322,52 @@ module other
 	}
 }
 
+// TestFlagsOfTests has a module that there only is with a flag, for the test that asks for it.
+func TestFlagsOfTests(t *testing.T) {
+	const asks = "// vtest vflags: -d big\n"
+	dir := vtest.Write(t, `-- v.mod --
+Module {
+	name: 'project'
+}
+-- big/big_d_big.v --
+module big
+
+pub fn two() int {
+	return 2
+}
+-- a_test.v --
+`+asks+`import big
+
+fn test_two() {
+	assert big.two() == 2
+}
+-- b_test.v --
+import big
+
+fn test_two() {
+	assert big.two() == 2
+}
+`)
+	at := func(name string) string { return filepath.Join(dir, filepath.FromSlash(name)) }
+	roots := []string{dir}
+	users := func(s *cache.Snapshot) []string {
+		return s.Users(s.Naming(t.Context(), roots, nil, "two"), at("big"))
+	}
+	s := cache.New(vtest.Config())
+	s.Index(roots, func() bool { return true })
+	if got := users(s); !slices.Equal(got, []string{at("a_test.v"), at("big/big_d_big.v")}) {
+		t.Errorf("the module is used in %q", got)
+	}
+	text, err := os.ReadFile(at("b_test.v"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := s.WithOpen(at("b_test.v"), asks+string(text), 1)
+	if got := users(n); !slices.Equal(got, []string{at("a_test.v"), at("b_test.v"), at("big/big_d_big.v")}) {
+		t.Errorf("when the other test asks for the flag too, it is used in %q", got)
+	}
+}
+
 func TestStale(t *testing.T) {
 	dir := vtest.Write(t, project)
 	at := func(name string) string { return filepath.Join(dir, filepath.FromSlash(name)) }
