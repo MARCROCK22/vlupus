@@ -1,6 +1,7 @@
 package ide_test
 
 import (
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -51,16 +52,23 @@ var kindNames = map[ide.ItemKind]string{
 	ide.KindKeyword: "keyword", ide.KindEnumMember: "value", ide.KindConstant: "constant", ide.KindStruct: "struct", ide.KindType: "type",
 }
 
-// TestInserts writes a name as it is declared: V asks for the same @.
+// TestInserts writes a name as it is declared: V asks for the same @. Of the two with the name
+// type in Twins, V only finds that of C, with an @.
 func TestInserts(t *testing.T) {
-	const code = "struct Door {\n\tlock  int\n\t@type int\n}\n\nfn f(d Door) {\n\td."
-	path := filepath.Join(vtest.Write(t, "-- main.v --\n"+code+"\n}\n"), "main.v")
-	got := map[string]string{}
-	for _, it := range ide.Complete(cache.New(vtest.Config()), path, len(code)).Items {
-		got[it.Label] = it.Insert
-	}
-	if got["lock"] != "" || got["type"] != "@type" {
-		t.Errorf("it writes %q for lock and %q for type", got["lock"], got["type"])
+	for code, want := range map[string]map[string]string{
+		"struct Door {\n\tlock  int\n\t@type int\n}\n\nfn f(d Door) {\n\td.":                                                                {"lock": "", "type": "@type"},
+		"struct C.Rec {\n\ttype u32\n}\n\nstruct Plain {\n\ttype string\n}\n\nstruct Twins {\n\tPlain\n\tC.Rec\n}\n\nfn f(t Twins) {\n\tt.": {"type": "@type"},
+	} {
+		path := filepath.Join(vtest.Write(t, "-- main.v --\n"+code+"\n}\n"), "main.v")
+		got := map[string]string{}
+		for _, it := range ide.Complete(cache.New(vtest.Config()), path, len(code)).Items {
+			if _, ok := want[it.Label]; ok {
+				got[it.Label] = it.Insert
+			}
+		}
+		if !maps.Equal(got, want) {
+			t.Errorf("%s\nit writes %q, not %q", code, got, want)
+		}
 	}
 }
 
@@ -956,7 +964,7 @@ struct Twins {
 `
 	for _, c := range []offers{
 		{"fn f(t Twins) {\n\tt.@t¦\n}", "type: field u32", ""},
-		{"fn f(t Twins) {\n\tt.¦\n}", "Plain", "type"}, // V calls it ambiguous
+		{"fn f(t Twins) {\n\tt.¦\n}", "type: field u32", ""}, // written with its @
 		{"fn f() {\n\tprintln(Twins{ @t¦ })\n}", "type: field u32", ""},
 		{"fn f() {\n\tprintln(Twins{ t¦ })\n}", "type: field string", ""},
 	} {

@@ -199,7 +199,7 @@ func askCalls(c *corpus, p vbuild) map[string]map[int]saidCall {
 		v = "vcalls_own"
 	}
 	args := slices.Concat([]string{"-check", "-line-info", strings.Join(questions, "\t") + "\t" + questions[0]}, flags, p.input)
-	ctx, stop := context.WithTimeout(context.Background(), limit*time.Second)
+	ctx, stop := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer stop()
 	cmd := exec.CommandContext(ctx, filepath.Join(c.root, v), args...)
 	cmd.Dir = c.root

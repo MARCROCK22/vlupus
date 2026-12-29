@@ -173,6 +173,7 @@ fn h(n int) {
 -- template.v --
 fn f(name string) {
 	page := $tmpl('page.txt')
+	answer := $veb.html('page.txt')
 	x := 1
 }
 -- a_test.v --
@@ -718,6 +719,26 @@ pub fn (mut app App) renamed(mut c Context) veb.Result {
 	return ctx.text('x') // ERROR `+"undefined name `ctx`"+`
 }
 
+pub fn (mut c Context) failed() veb.Result {
+	return ctx.text('x') // ERROR `+"undefined name `ctx`"+`
+}
+
+pub fn (mut a Missing) lost() veb.Result { // ERROR unknown type `+"`Missing`"+`
+	return ctx.text('x')
+}
+
+pub fn (a &Missing) lost_too() veb.Result { // ERROR unknown type `+"`Missing`"+`
+	return ctx.text('x')
+}
+
+struct Half {
+	Missing // ERROR unknown type `+"`Missing`"+`
+}
+
+pub fn (mut h Half) page() veb.Result {
+	return ctx.text('x')
+}
+
 pub fn (mut app App) other() veb.Result {
 	app.show('a')
 	app.show(mut ctx, 'a')
@@ -733,6 +754,41 @@ fn main() {
 }
 `)
 	verify(t, cache.New(vtest.Config()), filepath.Join(dir, "main.v"))
+}
+
+// TestRawArray has the struct that lists are in builtin, where V lets its methods change one
+// that is not `mut`.
+func TestRawArray(t *testing.T) {
+	dir := vtest.Write(t, `
+-- vlib/builtin/array.v --
+module builtin
+
+pub struct array {
+pub mut:
+	len int
+}
+
+pub fn (mut a array) clear() {
+	a.len = 0
+}
+
+fn (mut a array) grow_noscan(n int) {
+	a.len += n
+}
+
+fn (a array) push_noscan() {
+	a.grow_noscan(1)
+	a.clear()
+}
+
+fn empty(list []int) {
+	list.grow_noscan(1)
+	list.clear() // ERROR `+"`list` is immutable: declare it with `mut` to call `clear` on it"+`
+}
+`)
+	c := vtest.Config()
+	c.VRoot = dir
+	verify(t, cache.New(c), filepath.Join(dir, "vlib", "builtin", "array.v"))
 }
 
 // TestBranchImports has modules that only a branch imports. V reads those that it takes like

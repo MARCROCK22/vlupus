@@ -2136,7 +2136,7 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 		f.Ret = ret // it can name a parameter: fn (x int) typeof(x)
 		s.fn = true // while the types of its parameters can name what is around it
 		old, loops, labels := c.fn, c.loops, c.labels
-		c.fn, c.loops, c.labels = &fnInfo{name: "fn", ret: ret, main: old == nil || old.main, unsafe: old != nil && old.unsafe}, 0, nil
+		c.fn, c.loops, c.labels = &fnInfo{name: "fn", ret: ret, main: old == nil || old.main, unsafe: old != nil && old.unsafe, lost: old != nil && old.lost}, 0, nil
 		if x.Body != nil && !c.apart(x.Body) {
 			c.fn.body = x.Body.Stmts
 			c.stmts(x.Body.Stmts)
@@ -2198,7 +2198,7 @@ func (c *checker) lambda(x *syntax.Lambda, want Type) Type {
 		defer func() { c.mute-- }()
 	}
 	old := c.fn
-	c.fn = &fnInfo{name: "lambda", main: true}
+	c.fn = &fnInfo{name: "lambda", main: true, lost: old != nil && old.lost}
 	var ret Type
 	if w != nil && known(w.Ret) && w.Ret != Void {
 		ret = w.Ret
