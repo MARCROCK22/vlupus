@@ -79,6 +79,7 @@ type completer struct {
 	sources    []source
 	loose      []loose
 	bare       bool
+	quoted     bool // after an @
 	// dormant returns, for code of another platform or flag than the ones here, the declaration
 	// that it has of what one declares, nil if none. It is nil in any other code.
 	dormant func(*sema.Object) *sema.Object
@@ -152,8 +153,8 @@ func gather(v *view, off int) *completer {
 	line := src[strings.LastIndexByte(src[:off], '\n')+1 : off]
 	// A word of the language is a name when it has an @ before it.
 	from := start
-	escaped := start > 0 && src[start-1] == '@'
-	if escaped {
+	c.quoted = start > 0 && src[start-1] == '@'
+	if c.quoted {
 		if from--; from == 0 || src[from-1] == '\n' { // a function that is apart begins a line
 			return nil
 		}
@@ -229,7 +230,7 @@ func gather(v *view, off int) *completer {
 			c.loose[i].Item = c.there(c.loose[i].Item)
 		}
 	}
-	if escaped {
+	if c.quoted {
 		c.unescape()
 		c.offer(pseudo, 0, nil)
 	}
@@ -552,8 +553,14 @@ func (m maker) typed(it *Item, t sema.Type) {
 // after offers the members of t, or what follows its name.
 func (c *completer) after(t sema.Type, static bool) {
 	ms := c.members(c.in.Pkg, c.in.Unit, t, static)
-	c.offer(ms.declared, 0, nil)
-	c.offer(ms.provided, 1, nil)
+	if c.quoted && !static {
+		for _, m := range c.in.World.Quoted(c.in.Pkg, c.in.Unit, t) {
+			c.add(c.maker.member(&m), 0)
+		}
+	} else {
+		c.offer(ms.declared, 0, nil)
+		c.offer(ms.provided, 1, nil)
+	}
 	if c.dormant != nil {
 		for _, m := range c.in.World.OtherMembers(c.in.Pkg, c.in.Unit, t, static, c.dormant) {
 			c.add(c.maker.member(&m), 1)
@@ -1273,6 +1280,17 @@ func (c *completer) fieldNames(t sema.Type, fields []sema.Member, given []*synta
 	named = named || len(have) > 0
 	all = all || slices.ContainsFunc(c.path, func(n syntax.Node) bool { _, ok := n.(*syntax.Unsafe); return ok })
 	c.settable(t, fields, have, all, 0)
+	if c.quoted {
+		for _, m := range c.in.World.Quoted(c.in.Pkg, c.in.Unit, t) {
+			for i, l := range c.loose {
+				if !m.Method && l.Kind == KindField && l.Label == m.Name && l.obj != m.Obj {
+					it := &Item{Label: l.Label, Kind: l.Kind, Insert: l.Insert, obj: m.Obj}
+					c.typed(it, m.Type)
+					c.loose[i].Item = it
+				}
+			}
+		}
+	}
 	return named
 }
 

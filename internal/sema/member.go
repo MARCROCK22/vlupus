@@ -950,12 +950,18 @@ func (e *env) staticOnly(t Type, written string, call bool) (Member, found) {
 
 // Members lists the fields and methods of a value of type t for code in pkg.
 func (w *World) Members(pkg *Package, unit *Unit, t Type) []Member {
-	return w.members(pkg, unit, t, map[*Object]bool{})
+	return w.members(pkg, unit, t, map[*Object]bool{}, false)
 }
 
-// members is Members without the types in done, which it adds to.
-func (w *World) members(pkg *Package, unit *Unit, t Type, done map[*Object]bool) []Member {
-	e := &env{w: w, pkg: pkg, unit: unit}
+// Quoted is Members where the names have an @, as in x.@type: if two of the structs that t
+// embeds have the field, V may take another one than without it.
+func (w *World) Quoted(pkg *Package, unit *Unit, t Type) []Member {
+	return w.members(pkg, unit, t, map[*Object]bool{}, true)
+}
+
+// members is Members or Quoted without the types in done, which it adds to.
+func (w *World) members(pkg *Package, unit *Unit, t Type, done map[*Object]bool, quoted bool) []Member {
+	e := &env{w: w, pkg: pkg, unit: unit, quoted: quoted}
 	seen := map[string]Member{}
 	var out []Member
 	add := func(m Member) {
@@ -1030,7 +1036,7 @@ func (w *World) members(pkg *Package, unit *Unit, t Type, done map[*Object]bool)
 				if len(in.variants) == 0 {
 					return
 				}
-				for _, m := range w.members(pkg, unit, subst(in.variants[0], args), done) {
+				for _, m := range w.members(pkg, unit, subst(in.variants[0], args), done, quoted) {
 					if !m.Method && !slices.ContainsFunc(in.variants[1:], func(v Type) bool {
 						other, f := e.find(subst(v, args), m.Name, false)
 						return f != present || other.Method
@@ -1130,10 +1136,19 @@ func (w *World) members(pkg *Package, unit *Unit, t Type, done map[*Object]bool)
 			add(m)
 		}
 	}
-	if doubt {
-		out = slices.DeleteFunc(out, func(m Member) bool { _, f := e.find(t, m.Name, m.Method); return f != present })
+	if !doubt {
+		return out
 	}
-	return out
+	there := out[:0]
+	for _, m := range out {
+		if found, f := e.find(t, m.Name, m.Method); f == present {
+			if quoted {
+				m = found
+			}
+			there = append(there, m)
+		}
+	}
+	return there
 }
 
 func isName(s string) bool { return isWord(s[0]) }

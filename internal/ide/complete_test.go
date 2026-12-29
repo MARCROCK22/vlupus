@@ -932,6 +932,35 @@ fn C.store(voidptr)
 	c.check(t, "main.v", "module main\n\n")
 }
 
+// TestOffersOfTwins makes sure that of two fields with the same name the one that V takes with an
+// @ is offered after it.
+func TestOffersOfTwins(t *testing.T) {
+	const rest = `module main
+
+struct C.Rec {
+	type u32
+}
+
+struct Plain {
+	type string
+}
+
+struct Twins {
+	Plain
+	C.Rec
+}
+
+`
+	for _, c := range []offers{
+		{"fn f(t Twins) {\n\tt.@t¦\n}", "type: field u32", ""},
+		{"fn f(t Twins) {\n\tt.¦\n}", "Plain", "type"}, // V calls it ambiguous
+		{"fn f() {\n\tprintln(Twins{ @t¦ })\n}", "type: field u32", ""},
+		{"fn f() {\n\tprintln(Twins{ t¦ })\n}", "type: field string", ""},
+	} {
+		c.check(t, "main.v", rest)
+	}
+}
+
 // TestOffersInSQL completes the words of a block of SQL.
 func TestOffersInSQL(t *testing.T) {
 	const rest = `module main
