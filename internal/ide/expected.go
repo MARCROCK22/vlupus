@@ -12,7 +12,8 @@ import (
 
 // What comes before anything else, in this order.
 const (
-	toHandle  = -10 + iota // what to do when a value is not there
+	asTyped   = -11 + iota // a variable whose name is all there already: a long list must not leave it out
+	toHandle               // what to do when a value is not there
 	toSet                  // the fields of a literal, or of the options of a call
 	toWrite                // what a value of the expected type looks like
 	toLack                 // none

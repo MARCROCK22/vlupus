@@ -1,6 +1,7 @@
 package ide_test
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -222,6 +223,22 @@ fn of_any[T]() things.Opts {
 	} {
 		if got := expected(t, head, c.code, things); got != c.want {
 			t.Errorf("%s\noffers %s\nwant   %s", c.code, got, c.want)
+		}
+	}
+}
+
+// TestManyValues offers a variable whose name is typed even if the values that are expected and
+// begin like it are more than what an answer can have.
+func TestManyValues(t *testing.T) {
+	var values strings.Builder
+	for i := range 130 {
+		fmt.Fprintf(&values, "\te%d\n", i)
+	}
+	for _, typ := range []string{"Errno", "int"} {
+		snippet, _, _ := accept(t, "-- v.mod --\nModule {}\n-- main.v --\nenum Errno {\n"+values.String()+"}\n\n"+
+			"fn f(e "+typ+") (int, Errno) {\n\treturn 1, e¦\n}\n", "e")
+		if snippet != "e" {
+			t.Errorf("a variable of type %s is offered as %s", typ, snippet)
 		}
 	}
 }

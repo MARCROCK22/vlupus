@@ -506,6 +506,9 @@ func (c *completer) add(it *Item, rank int, edits ...Edit) {
 // local offers o, which has type t here.
 func (c *completer) local(o *sema.Object, t sema.Type, rank int) {
 	if _, ok := c.fits(o.Name, strings.ToLower(o.Name)); ok { // types take long to write
+		if o.Name == c.prefix {
+			rank = asTyped
+		}
 		c.add(c.object(o, t), rank)
 	}
 }
