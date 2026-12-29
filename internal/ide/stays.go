@@ -213,7 +213,7 @@ func inCompiler(s *cache.Snapshot, roots []string, o *sema.Object) (Location, bo
 		}
 		f := s.File(path)
 		src := f.Text()
-		if named && o.Kind != sema.EnumValueObj {
+		if named && o.Kind != sema.EnumValueObj && (member || o.Name != owner) {
 			if at, ok := withOwner(f, o.Unit.Module, of, o.Name); ok {
 				return at, true
 			}
@@ -238,7 +238,7 @@ func inCompiler(s *cache.Snapshot, roots []string, o *sema.Object) (Location, bo
 			}
 			for i, name := range all {
 				from := at - len(name)
-				if from < 1 || src[from:at] != name {
+				if from < 1 || src[from:at] != name || strings.HasPrefix(strings.TrimSpace(src[strings.LastIndexByte(src[:from], '\n')+1:from]), "//") {
 					continue
 				}
 				before, quoted := src[from-1], src[at] == '\'' || src[at] == '"' || instance

@@ -807,6 +807,17 @@ interface OwnershipDrop { release() }
 struct File {}
 fn (f File) release|() {}
 `, "close", "main.v:2: fn (f File) close() {}\nownership_d_ownership.v:2: interface OwnershipDrop { close() }"},
+		{"function called as a command of the compiler", `
+-- vlib/builtin/builtin.v --
+module builtin
+-- vlib/arrays/diff/diff.v --
+module diff
+pub fn diff|() int { return 1 }
+-- vlib/v/help/help.v --
+module help
+// The code in C has it as diff__diff.
+const topics = ['repeat', 'diff']
+`, "compare", "diff.v:2: pub fn compare() int { return 1 }"},
 		{"field that the compiler has in C", `
 -- vlib/builtin/builtin.v --
 module builtin
