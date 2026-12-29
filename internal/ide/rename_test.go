@@ -1125,6 +1125,14 @@ fn main() {
 	$if little_endian { println(little_endian) }
 }
 `, "little", "main.v:1: const little = 1\nmain.v:3: \t$if little_endian { println(little) }"},
+		{"field of a global called like its module", `
+-- a/a.v --
+module a
+struct R { value| int }
+__global a = R{ value: 7 }
+const value = 42
+fn f() int { return a.value + value }
+`, "n", "a/a.v:2: struct R { n int }\na/a.v:3: __global a = R{ n: 7 }\na/a.v:5: fn f() int { return a.n + value }"},
 		{"field of the variants of a sum type inside of another", `
 -- main.v --
 type Any = Left | Right

@@ -627,7 +627,14 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 				}
 			}
 			if id.Name == c.pkg.Name && c.pkg.Lookup(name) != nil {
-				if o, _ := c.local(id.Name); o == nil { // the module itself, not a constant named like it
+				// The module itself, not a constant named like it, except for what a global has.
+				o, _ := c.local(id.Name)
+				if g := c.pkg.Lookup(id.Name); g != nil && g.Kind == GlobalObj && !call {
+					if _, f := c.find(xt, name, false); f == present {
+						o = g
+					}
+				}
+				if o == nil {
 					return c.moduleMember(x, &moduleRef{Key: c.pkg.Key}, name), nil
 				}
 			}
