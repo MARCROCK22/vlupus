@@ -1171,6 +1171,10 @@ fn main() {
 		2) // ERROR assignment mismatch: 1 variable but 2 values
 	println('${a} ${b}')
 }
+
+fn conversion_of_two() u8 {
+	return u8(1, 2) // ERROR expected 1 value, got 2
+}
 -- struct_operand.v --
 struct Aa {}
 
