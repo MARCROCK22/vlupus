@@ -1303,6 +1303,11 @@ fn f(d C.Deep) int { return d.inner.size }
 interface Sized { len| int }
 fn main() { println(Sized([1]).len) }
 `, "goes with the one of `builtin.array`, and `len` is declared outside of this project"},
+		{"field of an interface that a map is used as", `
+-- main.v --
+interface Sized { len| int }
+fn main() { println(Sized({'a': 1}).len) }
+`, "goes with the one of `builtin.map`, and `len` is provided by the language"},
 		{"method of an interface that a type of a module is used as elsewhere", `
 -- main.v --
 interface Sink {

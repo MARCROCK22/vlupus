@@ -480,12 +480,22 @@ func (c *checker) implements(n *Named, o *Object, t Type) bool {
 	return ok
 }
 
-// stands records that a member of a type of another module is the one that an interface asks
-// for, since the value is used as one here.
-func (c *checker) stands(want, got *Object) {
-	if c.info != nil && got != nil && got.Pkg != c.pkg && got.Unit != nil {
-		c.info.ties = append(c.info.ties, [2]*Object{want, got})
+// stands records that a member of a type t of another module, or of the language, is the one
+// that an interface asks for, since the value is used as one here.
+func (c *checker) stands(want *Object, t Type, got *Object) {
+	if c.info == nil {
+		return
 	}
+	if got == nil { // nobody declares the length of a map
+		of := "chan"
+		if _, ok := c.under(t).(*Map); ok {
+			of = "map"
+		}
+		got = &Object{Kind: want.Kind, Name: want.Name, Pkg: c.w.Builtin, Owner: &Object{Name: of}, Magic: true}
+	} else if got.Pkg == c.pkg || got.Unit == nil {
+		return
+	}
+	c.info.ties = append(c.info.ties, [2]*Object{want, got})
 }
 
 // comparison is the question whether a type implements an interface.
@@ -524,7 +534,7 @@ func (c *checker) missingMember(n *Named, o *Object, t Type, done map[*Object]bo
 				}
 			}
 		}
-		c.stands(m, got.Obj)
+		c.stands(m, t, got.Obj)
 	}
 	for _, f := range in.fields {
 		got, found := c.find(t, f.Name, false)
@@ -532,7 +542,7 @@ func (c *checker) missingMember(n *Named, o *Object, t Type, done map[*Object]bo
 			return f.Name
 		}
 		if found == present {
-			c.stands(f, got.Obj)
+			c.stands(f, t, got.Obj)
 		}
 	}
 	for _, em := range in.embeds {

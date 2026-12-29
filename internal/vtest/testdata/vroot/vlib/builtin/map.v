@@ -2,8 +2,6 @@ module builtin
 
 pub struct map {
 	key_bytes int
-pub mut:
-	len int
 }
 
 pub fn (mut m map) clear() {

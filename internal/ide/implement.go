@@ -210,6 +210,9 @@ func shared(ctx context.Context, s *cache.Snapshot, roots, files []string, name 
 	return out
 }
 
+// sizes are the fields of the maps and channels, which no code declares.
+var sizes = []string{"len", "cap", "closed"}
+
 // family returns objs with what must keep the same name: what other platforms have in
 // their place, the members that let types implement the interfaces they do, and the type
 // parameters of a type in its methods. With sums, also the fields that are read through
@@ -217,6 +220,13 @@ func shared(ctx context.Context, s *cache.Snapshot, roots, files []string, name 
 func family(ctx context.Context, s *cache.Snapshot, roots []string, objs []*sema.Object, sums bool) []*sema.Object {
 	known := map[string][]link{} // by module: each takes part in other programs
 	used := map[string][][2]*sema.Object{}
+	usedAs := func(m *sema.Object) [][2]*sema.Object {
+		at := m.Pkg.Key
+		if _, ok := used[at]; !ok {
+			used[at] = tied(ctx, s, related(s, roots, m), m.Name)
+		}
+		return used[at]
+	}
 	out := slices.Clone(objs)
 	add := func(x *sema.Object) {
 		if !slices.ContainsFunc(out, x.Same) {
@@ -225,6 +235,9 @@ func family(ctx context.Context, s *cache.Snapshot, roots []string, objs []*sema
 	}
 	for i := 0; i < len(out); i++ {
 		x := out[i]
+		if x.Magic {
+			continue
+		}
 		for _, twin := range withTwins(s, x) {
 			add(twin)
 		}
@@ -251,17 +264,18 @@ func family(ctx context.Context, s *cache.Snapshot, roots []string, objs []*sema
 			if !l.iface.Same(x) && !l.impl.Same(x) {
 				continue
 			}
-			if l.apart {
-				at := l.iface.Pkg.Key
-				if _, ok := used[at]; !ok {
-					used[at] = tied(ctx, s, related(s, roots, l.iface), x.Name)
-				}
-				if !slices.ContainsFunc(used[at], func(t [2]*sema.Object) bool { return l.iface.Same(t[0]) && l.impl.Same(t[1]) }) {
-					continue
-				}
+			if l.apart && !slices.ContainsFunc(usedAs(l.iface), func(t [2]*sema.Object) bool { return l.iface.Same(t[0]) && l.impl.Same(t[1]) }) {
+				continue
 			}
 			add(l.iface)
 			add(l.impl)
+		}
+		if x.Owner != nil && x.Owner.Kind == sema.InterfaceObj && slices.Contains(sizes, x.Name) {
+			for _, t := range usedAs(x) {
+				if x.Same(t[0]) && t[1].Magic {
+					add(t[1])
+				}
+			}
 		}
 	}
 	return out
