@@ -154,7 +154,7 @@ func (j *renames) prove(name string, m meaning) error {
 		return err
 	}
 	defer os.RemoveAll(dir)
-	v := filepath.Join(j.c.root, cmp.Or(m.v, vFor(m.flags)))
+	v := filepath.Join(j.c.root, cmp.Or(m.v, vFor(built{m.flags, []string{name}})))
 	run := func(args ...string) (out string, ok bool) {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()

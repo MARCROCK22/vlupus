@@ -72,7 +72,7 @@ func (t *newNames) run(trees []*tree) error {
 	failed := make(chan string, len(tests))
 	by := map[string][]string{}
 	for _, rel := range tests {
-		v := vFor(t.flags(rel))
+		v := vFor(built{t.flags(rel), []string{rel}})
 		by[v] = append(by[v], rel)
 	}
 	for _, v := range slices.Sorted(maps.Keys(by)) {
@@ -111,7 +111,7 @@ func (t *tree) tested(root string, tests []string, limit time.Duration) (ended m
 	for _, rel := range tests {
 		args = append(args, filepath.Join(root, rel))
 	}
-	cmd := exec.CommandContext(ctx, filepath.Join(t.c.root, vFor(t.flags(tests[0]))), args...)
+	cmd := exec.CommandContext(ctx, filepath.Join(t.c.root, vFor(built{t.flags(tests[0]), tests})), args...)
 	cmd.Dir = root
 	cmd.WaitDelay = 10 * time.Second // what a test leaves running has the output open
 	cmd.Env = append(os.Environ(), "VMODULES="+t.dir+".modules", "VTMP="+t.dir+".tmp", "VTEST_HIDE_OK=0", "VTEST_HIDE_SKIP=0", "VTEST_FAIL_FLAKY=1")

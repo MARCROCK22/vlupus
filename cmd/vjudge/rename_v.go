@@ -339,12 +339,13 @@ var (
 	ofBackend   = regexp.MustCompile(`-b (wasm|fastc|native|arm64|amd64|x64|eval)\b`)
 )
 
-// vFor returns the name of the compiler for some flags.
-func vFor(flags string) string {
+// vFor returns the name of the compiler for a program. V builds itself with the usual one.
+func vFor(p built) string {
 	switch {
-	case ofOwnership.MatchString(flags):
+	case p.of[0] == "cmd/v":
+	case ofOwnership.MatchString(p.flags):
 		return "v_owner"
-	case ofBackend.MatchString(flags):
+	case ofBackend.MatchString(p.flags):
 		return "v_full"
 	}
 	return "v"
@@ -352,13 +353,12 @@ func vFor(flags string) string {
 
 // buildVs builds the other compilers, for the copies of the code to have them too.
 func (j *renames) buildVs() error {
-	if _, err := withOwnership(j.c.root); err != nil {
-		return err
-	}
-	cmd := exec.Command(filepath.Join(j.c.root, "v"), "-all-backends", "-nocache", "-gc", "none", "-cc", "gcc", "-cflags", "-O1", "-o", "v_full", "cmd/v")
-	cmd.Dir = j.c.root
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("the V with all the backends: %w: %s", err, whyFailed(string(out)))
+	for name, flags := range map[string][]string{"v_owner": {"-d", "ownership"}, "v_full": {"-all-backends"}} {
+		cmd := exec.Command(filepath.Join(j.c.root, "v"), append(flags, "-gc", "none", "-prealloc", "-nocache", "-o", name, "cmd/v")...)
+		cmd.Dir = j.c.root
+		if out, err := cmd.CombinedOutput(); err != nil {
+			return fmt.Errorf("V does not build %s: %w: %s", name, err, whyFailed(string(out)))
+		}
 	}
 	return nil
 }
@@ -370,7 +370,7 @@ func (t *tree) check(root string, p built) (ok bool, out string, files []string)
 	list := t.dir + ".files"
 	os.Remove(list)
 	args := append(strings.Fields(p.flags), "-enable-globals", "-check", "-dump-files", list)
-	cmd := exec.CommandContext(ctx, filepath.Join(root, vFor(p.flags)), append(args, p.of...)...)
+	cmd := exec.CommandContext(ctx, filepath.Join(root, vFor(p)), append(args, p.of...)...)
 	cmd.Dir = root
 	cmd.Env = append(os.Environ(), "VMODULES="+t.dir+".modules", "VTMP="+t.dir+".tmp")
 	b, err := cmd.CombinedOutput()
@@ -406,7 +406,14 @@ func (j *renames) platform(name string) string {
 	if t.Arch != own.Arch {
 		flags = append(flags, "-arch "+t.Arch)
 	}
-	if t.Define != "" {
+	switch {
+	case t.Define == "vgc" || strings.HasPrefix(t.Define, "gcboehm"): // V does not take them by themselves
+		flags = append(flags, "-gc "+strings.TrimSuffix(strings.TrimPrefix(t.Define, "gc"), "_opt"))
+	case t.Define == "is_coroutine":
+		flags = append(flags, "-use-coroutines")
+	case t.Define == "race" || t.Define == "freestanding":
+		flags = append(flags, "-"+t.Define)
+	case t.Define != "":
 		flags = append(flags, "-d "+t.Define)
 	}
 	return strings.Join(flags, " ")
@@ -435,6 +442,9 @@ func (j *renames) programs(dir string, files []string) (out []built) {
 		}
 	}
 	for _, flags := range slices.Sorted(maps.Keys(modules)) {
+		if dir == "vlib/builtin" { // which every program has already
+			out = append(out, built{flags, []string{"examples/hello_world.v"}})
+		}
 		out = append(out, built{strings.TrimSpace(flags + " -shared"), []string{dir}})
 	}
 	for _, flags := range slices.Sorted(maps.Keys(tests)) {
@@ -487,7 +497,7 @@ func (t *tree) folder(dir string, files []string) error {
 			}
 		}
 		p := todo[i]
-		if len(p.of) == 1 && taken[p.of[0]] {
+		if alone && taken[p.of[0]] {
 			continue
 		}
 		ok, list, reason, err := t.accepts(p)
@@ -522,7 +532,11 @@ func (t *tree) folder(dir string, files []string) error {
 			}
 		} else {
 			reason := why[rel]
-			if reason == "" {
+			switch {
+			case reason != "":
+			case strings.HasSuffix(rel, "_test.js.v"):
+				reason = "V leaves out the tests for JavaScript"
+			default:
 				reason = "no program has the file"
 			}
 			t.r.skip("new names in files that V does not take as they are: "+reason, n, rel)
