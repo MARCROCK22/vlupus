@@ -105,10 +105,30 @@ func (o *Object) Rebinds() bool { return o.inner }
 func (o *Object) Replaces() bool { return o.twin }
 
 // Same reports whether two objects are the same declaration, even when they come
-// from different snapshots.
+// from different snapshots, or one from a function that has been written again.
 func (o *Object) Same(p *Object) bool {
-	return o == p || o != nil && p != nil && o.Unit != nil && p.Unit != nil && (o.Unit == p.Unit || o.Unit.base == nil && p.Unit.base == nil) &&
-		o.Unit.Path == p.Unit.Path && o.Span == p.Span && o.Name == p.Name && !o.Magic && !p.Magic
+	switch {
+	case o == p:
+		return true
+	case o == nil || p == nil || o.Unit == nil || p.Unit == nil || o.Unit.Path != p.Unit.Path || o.Name != p.Name || o.Magic || p.Magic:
+		return false
+	case o.Unit == p.Unit || o.Unit.base == nil && p.Unit.base == nil:
+		return o.Span == p.Span
+	}
+	a, there := o.stayed()
+	b, also := p.stayed()
+	return there && also && a == b && o.Unit.Whole() == p.Unit.Whole()
+}
+
+// stayed returns where o is in the whole unit. It is false if it is not known, as it is in the
+// body of a function that has been written again.
+func (o *Object) stayed() (syntax.Span, bool) {
+	d := o.Unit.was
+	if d == nil {
+		return o.Span, true
+	}
+	at := syntax.Span{P: o.Span.P + d.P, E: o.Span.E + d.P}
+	return at, at.E <= d.Body.P
 }
 
 // Import is one import of a file.
@@ -140,14 +160,15 @@ type Unit struct {
 	Program bool
 	decls   []decl
 	// base is the unit of the whole file when this one only has a function of it, which
-	// has changed since.
+	// has changed since. There it was as was says.
 	base *Unit
+	was  *syntax.FnDecl
 }
 
-// Again returns a unit with one function of u that has been written again, which is all
+// Again returns a unit with the function d of u, whose body has been written again. That is all
 // that f has.
-func (u *Unit) Again(f *syntax.File) *Unit {
-	return &Unit{Path: u.Path, File: f, Module: u.Module, Imports: u.Imports, Program: u.Program, base: u}
+func (u *Unit) Again(d *syntax.FnDecl, f *syntax.File) *Unit {
+	return &Unit{Path: u.Path, File: f, Module: u.Module, Imports: u.Imports, Program: u.Program, base: u, was: d}
 }
 
 // Whole returns the unit that has the imports and all the other declarations.

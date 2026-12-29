@@ -918,13 +918,13 @@ func TestHoverDeep(t *testing.T) {
 	}
 }
 
-// TestHoverDocsInside looks at what begins in the line of what it is in, which the comment
-// above is about.
+// TestHoverDocsInside looks at what begins in the line of what it is in, or of the end of
+// something else, which the comment above is about.
 func TestHoverDocsInside(t *testing.T) {
-	src := "module main\n\n// it is f\nfn f() { struct Inner {\n\t\ta int\n\t}\n}\n\n// it is P\npub struct P { size int }\n"
+	src := "module main\n\n// it is f\nfn f() { struct Inner {\n\t\ta int\n\t}\n}\n\n// it is P\npub struct P { size int }\n\nfn g() {\n\t// about g\n} struct Q {\n\tb int\n}\n"
 	path := filepath.Join(vtest.Write(t, "-- main.v --\n"+src), "main.v")
 	s := cache.New(vtest.Config())
-	for name, want := range map[string]string{"f()": "it is f", "Inner": "", "P {": "it is P", "size": ""} {
+	for name, want := range map[string]string{"f()": "it is f", "Inner": "", "P {": "it is P", "size": "", "Q {": ""} {
 		h := ide.Hover(s, path, strings.Index(src, name))
 		if h == nil {
 			t.Errorf("no hover of %s", name)

@@ -260,8 +260,12 @@ type skipping struct {
 	body   bool
 }
 
-// opens reports whether the token opens the body of a function, or of a type.
-func (s *skipping) opens(k Kind, nl bool) bool {
+// opens reports whether the token opens the body of a function, or of a type. nl tells if it is
+// the first of its line, and column0 if nothing is before it there.
+func (s *skipping) opens(k Kind, nl, column0 bool) bool {
+	if column0 && s.depth != 0 && mayBorder(k) {
+		s.depth = 0 // what the declaration before has not closed is of no concern to this one
+	}
 	switch {
 	case k == LParen || k == LBrack || k == HashLBrack || k == AttrOpen:
 		s.depth++

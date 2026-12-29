@@ -6,6 +6,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -13,6 +14,8 @@ import (
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
 	"github.com/MARCROCK22/vlupus/internal/project"
+	"github.com/MARCROCK22/vlupus/internal/sema"
+	"github.com/MARCROCK22/vlupus/internal/syntax"
 	"github.com/MARCROCK22/vlupus/internal/vtest"
 )
 
@@ -93,6 +96,11 @@ func TestNear(t *testing.T) {
 						counted.Add(1)
 						continue
 					}
+					// Nor is the type of its result, which those that it has may tell near the place.
+					if miscounts(all.in, off) {
+						counted.Add(1)
+						continue
+					}
 					i := 0
 					for i < len(got) && i < len(want) && got[i] == want[i] {
 						i++
@@ -107,6 +115,16 @@ func TestNear(t *testing.T) {
 	if short.Load() == 0 {
 		t.Error("no function has been checked in part")
 	}
+}
+
+// miscounts reports whether some call of the function that off is in has too many arguments, or
+// too few.
+func miscounts(in *sema.Info, off int) bool {
+	return slices.ContainsFunc(in.Unit.File.Decls, func(d syntax.Stmt) bool {
+		return d.Pos() <= off && off <= d.End() && slices.ContainsFunc(in.Diags(), func(x sema.Diag) bool {
+			return x.Code == "count" && d.Pos() <= x.Span.Pos() && x.Span.End() <= d.End()
+		})
+	})
 }
 
 // TestNearWrong asks about a call to something that has no type because of a mistake before,
@@ -126,6 +144,28 @@ func TestNearWrong(t *testing.T) {
 		s.Check(path).Diags()
 		if then := SignatureHelp(s, path, off); (first == nil) != (then == nil) {
 			t.Errorf("%s: got %v, and %v after checking the function", x, first, then)
+		}
+	}
+}
+
+// TestNearLoop completes in a function without a name that comes right after a loop, whose
+// variables are not there, before and after all of it has been checked.
+func TestNearLoop(t *testing.T) {
+	for _, code := range []string{"¦fn ({\n\t}", "fn [¦] () {\n\t}"} {
+		before, after, _ := strings.Cut("fn main() {\n\tlist := [1]\n\tfor i, x in list "+code+"\n}\n", "¦")
+		path := filepath.Join(vtest.Write(t, "-- a.v --\n"+before+after), "a.v")
+		s := cache.New(vtest.Config())
+		for _, when := range []string{"before", "after"} {
+			var got []string
+			for _, it := range Complete(s, path, len(before)).Items {
+				if it.Kind == KindVariable {
+					got = append(got, it.Label)
+				}
+			}
+			if !slices.Equal(got, []string{"list"}) {
+				t.Errorf("%s: %q are offered %s checking it", code, got, when)
+			}
+			s.Check(path).Diags()
 		}
 	}
 }

@@ -86,6 +86,9 @@ func (f *File) Again(d *FnDecl, text string) *File {
 			return nil
 		}
 	}
+	if plain(text, n.Body.P) != plain(d.Text(f.Src), n.Body.P) {
+		return nil // Heads would read the other functions in the other way
+	}
 	comments := l.comments[:len(l.comments)-count(l.comments, func(c Comment) bool { return c.Pos >= n.E })]
 	for _, c := range comments {
 		if special(text[c.Pos:c.End]) {
@@ -94,6 +97,20 @@ func (f *File) Again(d *FnDecl, text string) *File {
 	}
 	return &File{Src: text, Module: f.Module, Imports: f.Imports, Decls: []Stmt{n}, Open: -1, Generated: f.Generated,
 		Translated: f.Translated, comments: comments, errors: errs}
+}
+
+// plain reports whether Heads finds the end of a function without a doubt, so that it does not
+// have to parse all of the file at once. The text ends with its body, which opens at a place that
+// is the same before an edit and after it.
+func plain(text string, open int32) bool {
+	if end, ok := bodyEnd(text, int(open)+1); ok {
+		return end == len(text)-1
+	}
+	l := newLexer(text, 0, len(text)/4)
+	l.skips = skipsFunctions
+	l.run(0, func() bool { return false })
+	_, sure := l.file()
+	return sure
 }
 
 // after returns the text of the first tokens after off, more than what the parser looks
