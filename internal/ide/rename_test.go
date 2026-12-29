@@ -497,6 +497,15 @@ fn main() {
 	}
 }
 `, "count", "main.v:11: \t\t; \"+r\" (count)\nmain.v:2: \tmut count := 0\nmain.v:5: \t\tmov count, 5\nmain.v:6: \t\t; +r (count)\n? main.v:10"},
+		{"template with a name after a dollar", `
+-- page.txt --
+age: $age of ${age}
+@for _ in age { $age }
+-- main.v --
+fn page(age| []int) string {
+	return $tmpl('page.txt')
+}
+`, "ages", "main.v:1: fn page(ages []int) string {\n? page.txt:1\n? page.txt:2"},
 		{"template with a condition", `
 -- page.txt --
 @if hidden { <p>hidden</p> }

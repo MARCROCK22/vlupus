@@ -284,8 +284,12 @@ func templatePath(s *cache.Snapshot, dir, file string) string {
 	return ""
 }
 
-// condition is the V code of `@if x { <b>the rest</b> }`.
-var condition = regexp.MustCompile(`^@(?:if|for|else)\b.*? \{ `)
+var (
+	// inserted is where V code begins in a template. `$name` is text there.
+	inserted = regexp.MustCompile(`@|\$\{`)
+	// condition is the V code of `@if x { <b>the rest</b> }`.
+	condition = regexp.MustCompile(`^@(?:if|for|else)\b.*? \{ `)
+)
 
 var includes = regexp.MustCompile(`@(?:include|html)\b[\s(]*['"]([^'"]+)['"]`)
 
@@ -303,13 +307,17 @@ func inTemplate(s *cache.Snapshot, path, name string, seen map[string]bool) []Lo
 	var out []Location
 	at := 0
 	for line := range strings.Lines(f.Text()) {
-		for i := strings.IndexAny(line, "@$"); i >= 0; i = strings.IndexAny(line, "@$") {
-			at, line = at+i, line[i:]
+		for m := inserted.FindStringIndex(line); m != nil; m = inserted.FindStringIndex(line) {
+			at, line = at+m[0], line[m[0]:]
 			to := len(line)
 			if m := condition.FindStringIndex(line); m != nil {
 				to = m[1]
 			}
-			out = append(out, words(f, syntax.Span{P: int32(at), E: int32(at + to)}, name)...)
+			for _, l := range words(f, syntax.Span{P: int32(at), E: int32(at + to)}, name) {
+				if f.Text()[l.Span.Pos()-1] != '$' {
+					out = append(out, l)
+				}
+			}
 			at, line = at+to, line[to:]
 		}
 		at += len(line)
