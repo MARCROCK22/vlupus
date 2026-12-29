@@ -463,7 +463,7 @@ func wrapper(x syntax.Expr) (syntax.Kind, bool) {
 func (e *env) fnType(params []*syntax.Param, ret syntax.Expr) *Fn {
 	f := &Fn{Ret: Void}
 	for i, p := range params {
-		q := Param{Mut: p.Mut}
+		q := Param{Mut: p.Mut, Shared: p.Kind == syntax.KwShared}
 		if p.Name != nil {
 			q.Name = Plain(p.Name.Name)
 		}
@@ -535,6 +535,9 @@ func (e *env) typeName(id *syntax.Ident, args []Type) Type {
 	if o := e.other(e.pkg, Plain(name), names); o != nil && o.Kind.IsType() {
 		e.use(id, o)
 		return named(o, args)
+	}
+	if e.c != nil && e.c.nameOnly && e.importsType(Plain(name)) {
+		return nil
 	}
 	if !e.elsewhere(e.pkg, Plain(name)) && (declared != nil || !e.imported(Plain(name))) {
 		e.errorf(id, "unknown-type", "unknown type `"+name+"`")
@@ -1281,7 +1284,7 @@ func (w *World) decl(from *Package, n *Named) *Object {
 	if p == nil {
 		return nil
 	}
-	if n.Mod == "C" || n.Mod == "JS" {
+	if n.foreign() {
 		if o := p.typeC(n.Name); o != nil {
 			return o
 		}
@@ -1290,7 +1293,7 @@ func (w *World) decl(from *Package, n *Named) *Object {
 	}
 	for _, h := range w.hidden(p) { // for another platform
 		o := h.names[n.Name]
-		if n.Mod == "C" || n.Mod == "JS" {
+		if n.foreign() {
 			o = h.ctypes[n.Name]
 		}
 		if o != nil && o.Kind.IsType() {
@@ -1400,7 +1403,7 @@ func (w *World) Under(from *Package, t Type) Type {
 		}
 		o := w.decl(from, n)
 		if o == nil {
-			if n.Mod == "C" || n.Mod == "JS" {
+			if n.foreign() {
 				return t
 			}
 			return nil

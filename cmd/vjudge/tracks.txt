@@ -5,6 +5,10 @@ symbols-uses 7
 symbols-refs 4
 names 4
 tokens 2
+actions-implement 2
+actions-format 1
+actions-fix 8
+actions-types 1
 errors 4
 errors-edited 16
 errors-mutants 48

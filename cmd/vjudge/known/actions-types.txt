@@ -1,0 +1,4 @@
+# A regular expression of "group<tab>place<tab>detail", a tab, and why it is not a fault of vlupus.
+^types, nothing[^\t]*\tvlib/(builtin/cfns\.c|v/tests/options/option_test\.c|v/trace_calls/tracing_calls\.c|x/x11/x11)\.v:.*\bC\.(stat|statvfs|timeval|DWORD|BOOL|XEvent)\b	a type of C that only modules which this one does not import declare, each with its own fields
+^types, another[^\t]*\tvlib/(sync/freebsd_mutex_layout_test\.c|term/termios/flag_test)\.v:.*\t(Mutex|Termios): 	code for another system: vlupus leads to the type of that one, and V to the one of the system where it runs
+^types, nothing[^\t]*\tvlib/v/gen/js/tests/.*\te: JS\.Error is in \[\{vlib/builtin/js/jsfns\.js\.v \d+\}\]	a type that only the builtin of JavaScript declares: V reads this file with the builtin of C, and gives no declaration of JS.Error either

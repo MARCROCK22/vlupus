@@ -152,7 +152,7 @@ type fnInfo struct {
 	body []syntax.Stmt
 	own  []*syntax.Ident // its type parameters, without those of the receiver
 	// unsafe is of a function that is `@[unsafe]`, where anything can be changed too.
-	unsafe bool
+	unsafe, noreturn bool
 	// lost tells that what follows depends on a mistake before, such as a name that does not
 	// exist in `x != none`. Only names that do not exist are reported there.
 	lost bool
@@ -177,6 +177,8 @@ type checker struct {
 	typeArgs *syntax.Index
 	callee   syntax.Expr          // what the call being typed calls
 	asked    syntax.Expr          // what an `or`, a `!` or a `?` is for
+	made     syntax.Expr          // the type of a literal, or its name
+	nameOnly bool                 // V finds the types of the modules that are imported without their module
 	ending   *syntax.OrExpr       // that ends the block being typed, and need not have a value
 	imports  []*syntax.ImportDecl // the ones that have been used
 	// ends is the last call to a function that never returns.
@@ -196,6 +198,7 @@ type checker struct {
 	typeParams []*Object
 	conditions []condition
 	unbuilt    map[syntax.Span]*Object // what this file declares for any platform
+	shared     map[*Object]string      // the immutable variable whose data a `mut` one has
 	// only, if it is not zero, is the place that matters. What cannot change the
 	// meaning of what is written there is left out.
 	only int32
@@ -907,7 +910,7 @@ func (c *checker) local(name string) (o *Object, captured bool) {
 // hidden finds the variable of the same function that a new one called name
 // would hide, which V does not allow.
 func (c *checker) hidden(name string) *Object {
-	if old, near := c.local(name); old != nil && near && !old.Magic {
+	if old, near := c.local(name); old != nil && near && !old.Magic && !old.loose {
 		return old
 	}
 	return nil
@@ -1133,23 +1136,31 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 			return
 		}
 		old := c.fn
-		isTest := strings.HasPrefix(d.Name.Name, "test_") || strings.HasPrefix(d.Name.Name, "testsuite_") ||
-			d.Name.Name == "before_each" || d.Name.Name == "after_each"
-		inTest := ret == Void && project.IsTest(filepath.Base(c.unit.Path)) // helpers of tests may use `!` too
-		c.fn = &fnInfo{name: d.Name.Name, ret: ret, main: d.Receiver == nil && (d.Name.Name == "main" || isTest) || inTest, body: d.Body.Stmts,
-			own: d.TypeParams, unsafe: hasAttr(d.Attrs, c.unit.File.Src, "unsafe")}
+		c.fn = &fnInfo{name: d.Name.Name, ret: ret, main: c.propagates(d.Name.Name), body: d.Body.Stmts,
+			own: d.TypeParams, unsafe: hasAttr(d.Attrs, c.unit.File.Src, "unsafe"), noreturn: hasAttr(d.Attrs, c.unit.File.Src, "noreturn")}
 		generic := len(c.tparams) > 0
 		if generic && d.Receiver != nil && d.Receiver.Name != nil {
 			c.fn.recv = c.typ(d.Receiver.Type)
-		}
-		if hasAttr(d.Attrs, c.unit.File.Src, "unsafe") {
-			c.unsafe++
-			defer func() { c.unsafe-- }()
 		}
 		c.stmts(d.Body.Stmts)
 		c.missingReturn(d.Name, d.Body, ret, c.isNoreturn(d) || generic && c.returnsLater(d.Body, ret))
 		c.fn = old
 	})
+}
+
+// propagates reports whether a function can use `!` without returning an error.
+func (c *checker) propagates(name string) bool {
+	switch name {
+	case "main":
+		return true
+	case "before_each", "after_each", "before_all", "after_all":
+	default:
+		if !strings.HasPrefix(name, "test_") && !strings.HasPrefix(name, "testsuite_") {
+			return false
+		}
+	}
+	file := filepath.Base(c.unit.Path)
+	return project.IsTest(file) && !strings.HasSuffix(file, ".native.v") // V only knows the tests for C
 }
 
 // language reports a function of JS in a file for C, or the other way round.
@@ -1294,6 +1305,7 @@ func (c *checker) params(params []*syntax.Param, ret syntax.Expr) Type {
 	if ret == nil {
 		return Void
 	}
+	c.nameOnly = false
 	return c.typ(ret)
 }
 

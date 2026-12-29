@@ -352,6 +352,7 @@ type (
 		stmtNode
 		Body  Span
 		Args  []Expr
+		Out   int // how many of them, the first ones, it writes to
 		Names []*Ident
 	}
 	HashStmt  struct{ stmtNode }
@@ -486,8 +487,8 @@ type (
 		Attrs       []*Attr
 		Pub         bool
 		Comptime    bool // runs while compiling
-		Mut         bool // of an interface that is changed by it
 		Lang        string
+		Mut         bool // of an interface, after `mut:`
 		Receiver    *Param
 		Static      *Ident // T of `fn T.name()`
 		Name        *Ident // the operator itself for an overload

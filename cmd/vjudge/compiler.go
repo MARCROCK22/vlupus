@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,10 +20,14 @@ import (
 	"github.com/MARCROCK22/vlupus/internal/project"
 )
 
+// usual is how long V can take for most programs.
+const usual = 40 * time.Second
+
 // compiler is V itself.
 type compiler struct {
 	root    string        // a copy of its code
 	longest time.Duration // that it can take for a program
+	from    string        // the code itself
 	few     bool          // it checks only the functions of the program, not those that it imports
 }
 
@@ -54,12 +59,27 @@ func (v compiler) check(t project.Target, what string, flags ...string) ruling {
 	if t.Arch != project.Host().Arch {
 		args = append(args, "-arch", t.Arch)
 	}
-	if t.Define != "" {
+	switch {
+	case t.Define == "vgc": // V does not take the flags of a garbage collector by themselves
+		args = append(args, "-gc", t.Define)
+	case strings.HasPrefix(t.Define, "gcboehm"):
+		args = append(args, "-gc", "boehm")
+	case t.Define != "":
 		args = append(args, "-d", t.Define)
+	}
+	name := filepath.Join(v.root, "v")
+	if t.Define == "ownership" && v.from != "" {
+		own, err := withOwnership(v.from)
+		if name += "_own"; err == nil {
+			err = os.Link(own, name)
+		}
+		if err != nil && !errors.Is(err, fs.ErrExist) {
+			return ruling{loose: err.Error()}
+		}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), v.longest)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, filepath.Join(v.root, "v"), append(append(args, flags...), what)...)
+	cmd := exec.CommandContext(ctx, name, append(append(args, flags...), what)...)
 	cmd.Dir = v.root
 	cmd.Env = append(os.Environ(), "VCOLORS=never", "VJOBS=1", "VMODULES="+filepath.Join(v.root, "none"))
 	if v.few {
@@ -119,7 +139,7 @@ func newWorkshop(root string, n int) (*workshop, error) {
 		}
 		return os.Link(p, filepath.Join(to, rel))
 	})
-	return &workshop{compiler{to, 40 * time.Second, true}, root}, err
+	return &workshop{compiler{root: to, longest: usual, few: true}, root}, err
 }
 
 // check lets V check a program with some other texts.

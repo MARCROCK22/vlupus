@@ -132,7 +132,10 @@ func describe(dir string, s *cache.Snapshot, a ide.Action, after map[string]stri
 	return out
 }
 
-var complaint = regexp.MustCompile(`(?m)^(.+\.vs?h?):(\d+):\d+: (error: .*)`)
+var (
+	complaint = regexp.MustCompile(`(?m)^(.+\.vs?h?):(\d+):\d+: (error: .*)`)
+	quoted    = regexp.MustCompile("`[^`]+`")
+)
 
 // ask returns what V says about the program in dir.
 func ask(t *testing.T, dir, archive string) string {
@@ -166,10 +169,13 @@ func judge(t *testing.T, s *cache.Snapshot, what, archive, dir string, after map
 		for _, d := range ide.Diagnostics(s, path) {
 			line, _ := s.File(path).Lines().Position(d.Span.Pos())
 			left[fmt.Sprint(filepath.Base(path), ":", line+1)] = true
+			if d.Code == "undefined" { // V repeats it wherever the name is
+				left[quoted.FindString(d.Msg)] = true
+			}
 		}
 	}
 	for _, m := range complaint.FindAllStringSubmatch(ask(t, copied, archive), -1) {
-		if !left[filepath.Base(m[1])+":"+m[2]] && !strings.Contains(before, m[3]) {
+		if !left[filepath.Base(m[1])+":"+m[2]] && !left[quoted.FindString(m[3])] && !strings.Contains(before, m[3]) {
 			t.Errorf("%s\nV says: %s", what, m[0])
 		}
 	}

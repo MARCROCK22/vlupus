@@ -123,6 +123,9 @@ func (t Target) fits(name string) bool {
 	return true
 }
 
+// building is the flag that V sets by itself for builtin, and only there.
+const building = "v3_backend"
+
 // IsTest reports whether the file name is that of a test.
 func IsTest(name string) bool { return strings.Contains(name, "_test.") }
 
@@ -133,12 +136,12 @@ func (t Target) Sources(names []string) []string {
 	var specific map[string]bool // bases that have a file for this very platform
 	general := false             // there are files for the other platforms
 	// V builds its module builtin with a flag that nobody else sees, and without map.v.
-	builtin := slices.Contains(names, "map_d_v3_backend.v")
+	builtin := slices.Contains(names, "map_d_"+building+".v")
 	for _, n := range names {
 		if !strings.HasSuffix(n, ".v") || !t.speaks(n) || IsTest(n) || !t.fits(n) {
 			continue
 		}
-		if d, absent := define(n); d != "" && (d == t.Define || collector[d] || builtin && d == "v3_backend") == absent {
+		if d, absent := define(n); d != "" && (d == t.Define || collector[d] || builtin && d == building) == absent {
 			continue
 		}
 		if builtin && n == "map.v" {
@@ -204,7 +207,7 @@ func platformBase(name string) (base, suffix string) {
 // It is what lets `net_linux.c.v` be analyzed while working on Windows.
 func (t Target) For(name string) Target {
 	name = strings.Replace(name, "_test.", ".", 1) // the test of net_linux.c.v is for Linux too
-	if d, absent := define(name); d != "" && !absent {
+	if d, absent := define(name); d != "" && !absent && d != building {
 		t.Define = d
 	}
 	if !t.speaks(name) {

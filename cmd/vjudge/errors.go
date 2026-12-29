@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
 	"github.com/MARCROCK22/vlupus/internal/ide"
@@ -27,7 +26,7 @@ func init() {
 		if err != nil {
 			return err
 		}
-		v := &oracle{v: compiler{root: c.root, longest: 40 * time.Second}, known: map[inquiry]*oneRuling{}, shops: make(chan *workshop, len(shops))}
+		v := &oracle{v: compiler{root: c.root, longest: usual}, known: map[inquiry]*oneRuling{}, shops: make(chan *workshop, len(shops))}
 		for _, w := range shops {
 			v.shops <- w
 		}

@@ -342,6 +342,9 @@ func (j *changer) look(p *trial, files []*doubtful) (says map[*doubt]string, els
 			says[x] += e.Message + "\n"
 		}
 	}
+	if v.late {
+		v.loose += "it takes too long"
+	}
 	if v.loose != "" {
 		elsewhere = append(elsewhere, said{Message: v.loose})
 	}

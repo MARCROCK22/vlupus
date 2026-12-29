@@ -533,7 +533,7 @@ func (in *Info) Problems(again []*Info, f func(*Unit, Diag)) {
 		if users != 0 || im.Name == "_" || slices.ContainsFunc(im.guards, func(g guard) bool {
 			return g.x == nil || BranchTruth(g.x, g.branch, in.World.Target) != project.Yes
 		}) {
-			continue
+			continue // it may be for what is not looked at here
 		}
 		// The first has the uses of the one of each branch of a $if.
 		if !slices.ContainsFunc(in.Unit.Imports[:i], func(o Import) bool { return o.Path == im.Path && o.Name == im.Name }) {
@@ -545,6 +545,55 @@ func (in *Info) Problems(again []*Info, f func(*Unit, Diag)) {
 // span is where the path of the module is written.
 func (im *Import) span() syntax.Span {
 	return syntax.Span{P: im.Decl.Path[0].P, E: im.Decl.Path[len(im.Decl.Path)-1].E}
+}
+
+// SilentAt reports whether nothing is said about the code at off, whatever it has. It is so too
+// in a branch of a $if that may be left out here, and in a statement that lacks a mark or has
+// a variable of one that does.
+func (in *Info) SilentAt(off int) bool {
+	var last syntax.Stmt
+	doubt := in.Silent() || slices.ContainsFunc(in.branches(off), func(b branch) bool { return b.truth(in.World.Target) != project.Yes })
+	for _, n := range in.Unit.File.PathTo(off) {
+		if s, ok := n.(syntax.Stmt); ok {
+			last = s
+			bad, _ := in.Unit.File.Damaged(s)
+			doubt = doubt || bad
+		}
+	}
+	if last == nil || doubt {
+		return doubt
+	}
+	_, loose := in.Unit.File.Damaged(last)
+	syntax.Walk(last, func(n syntax.Node) bool {
+		if id, ok := n.(*syntax.Ident); ok {
+			u := in.UseAt(id.Pos())
+			doubt = doubt || u != nil && u.Obj != nil && u.Obj.Pkg == nil && u.Obj.Unsure
+		}
+		return !doubt
+	})
+	return doubt || len(loose) > 0
+}
+
+// branch is one of a $if.
+type branch struct {
+	x *syntax.If
+	i int
+}
+
+func (b branch) truth(t project.Target) project.Truth { return BranchTruth(b.x, b.i, t) }
+
+// branches lists those that the code at off is in.
+func (in *Info) branches(off int) (all []branch) {
+	for _, n := range in.Unit.File.PathTo(off) {
+		if x, ok := n.(*syntax.If); ok && x.Comptime {
+			for i, b := range x.Branches {
+				if b.Body != nil && b.Body.Contains(off) {
+					all = append(all, branch{x, i})
+				}
+			}
+		}
+	}
+	return all
 }
 
 // Foreign returns a platform that compiles the code at off, if that of in leaves it out.
@@ -563,22 +612,9 @@ func (in *Info) Foreign(off int) (t project.Target, ok bool) {
 			break
 		}
 	}
-	type branch struct {
-		x *syntax.If
-		i int
-	}
-	var all []branch
-	for _, n := range f.PathTo(off) {
-		if x, isIf := n.(*syntax.If); isIf && x.Comptime {
-			for i, b := range x.Branches {
-				if b.Body != nil && b.Body.Contains(off) {
-					all = append(all, branch{x, i})
-				}
-			}
-		}
-	}
+	all := in.branches(off)
 	compiled := func(t project.Target) bool {
-		return !slices.ContainsFunc(all, func(b branch) bool { return BranchTruth(b.x, b.i, t) == project.No })
+		return !slices.ContainsFunc(all, func(b branch) bool { return b.truth(t) == project.No })
 	}
 	if compiled(in.World.Target) {
 		return t, false

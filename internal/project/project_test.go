@@ -36,6 +36,8 @@ func TestSources(t *testing.T) {
 	}
 }
 
+// TestSourcesOfBuiltin chooses the files that are for the backend of V, as V does for
+// builtin alone.
 func TestSourcesOfBuiltin(t *testing.T) {
 	names := []string{"gc_notd_v3_backend.v", "map.v", "map_d_v3_backend.v", "string.v"}
 	if got := project.Host().Sources(names); !slices.Equal(got, names[2:]) {
@@ -43,6 +45,10 @@ func TestSourcesOfBuiltin(t *testing.T) {
 	}
 	if got := project.Host().Sources(names[:2]); !slices.Equal(got, names[:2]) { // an older V
 		t.Errorf("an older V builds %q", got)
+	}
+	linux := project.Target{OS: "linux", Arch: "amd64"}
+	if got := linux.For("int_d_v3_backend.v"); got != linux {
+		t.Errorf("the platform of a file of builtin is %v", got)
 	}
 }
 

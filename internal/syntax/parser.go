@@ -3082,6 +3082,9 @@ func (p *parser) asmStmt() Stmt {
 				return false
 			}
 			p.within(func() { s.Args = append(s.Args, p.expr(precLowest)) })
+			if part == 1 {
+				s.Out++
+			}
 			if id, ok := s.Args[len(s.Args)-1].(*Ident); ok && p.peek(1).Kind != KwAs {
 				named[id.Name] = true
 			}

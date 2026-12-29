@@ -48,6 +48,8 @@ type Object struct {
 	Pub   bool
 	Mut   bool
 	lent  bool // a copy of it is a reference as well; here it does not make objects larger
+	loose bool // it is assigned to, and nobody declared it
+	far   bool // V has it for a reference to its type, as in `for mut x in &list`
 	locks bool // its elements are `shared`
 	Type  Type // of locals and fields; use World.TypeOf otherwise
 	// Import is the key of the package a ModuleObj stands for, "" if not found.
@@ -492,9 +494,9 @@ func (p *Package) method(recv, name string) *Object {
 	return nil
 }
 
-// declares reports whether any declaration of type recv has the method or field.
+// declares reports whether any declaration of type recv has the method, function or field.
 func (p *Package) declares(recv, name string) bool {
-	if p.methods[methodKey{recv, name}] != nil {
+	if k := (methodKey{recv, name}); p.methods[k] != nil || p.statics[k] != nil {
 		return true
 	}
 	for _, o := range append([]*Object{p.names[recv]}, p.again...) {

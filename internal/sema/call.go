@@ -2,6 +2,7 @@ package sema
 
 import (
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -35,7 +36,7 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		if c.overUnknown(sel, x, recv) {
 			return nil
 		}
-		if m != nil && m.Mut && m.Obj != nil {
+		if m != nil && m.Mut {
 			c.mutableReceiver(sel.X, m)
 		}
 		if sel.Sel.Name == "str" && len(x.Args) == 0 && (m == nil || m.Obj != nil && m.Obj.Kind == FieldObj) {
@@ -73,6 +74,9 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		}
 	} else if c.lastEnd == int32(fn.End()) {
 		obj = c.last
+	}
+	if sel, ok := fn.(*syntax.Selector); ok && fn != x.Fn && obj != nil && obj.Kind == MethodObj && obj.Mut { // x.f[int]()
+		c.mutableReceiver(sel.X, &Member{Obj: obj, Name: obj.Name})
 	}
 	if inner, wrapped := unwrap(ft); wrapped {
 		ft = inner
@@ -131,7 +135,8 @@ func (c *checker) convert(x syntax.Expr, to, from Type) {
 	for p, ok := x.(*syntax.Paren); ok; p, ok = x.(*syntax.Paren) {
 		x = p.X
 	}
-	if id, ok := x.(*syntax.Ident); ok {
+	id, variable := x.(*syntax.Ident)
+	if variable {
 		if o, _ := c.local(Plain(id.Name)); o != nil && o.Mut && o.Kind == ParamObj {
 			return // it is a reference, which has a number
 		}
@@ -149,6 +154,9 @@ func (c *checker) convert(x syntax.Expr, to, from Type) {
 		c.checkVariant(x, u, from)
 		if o := c.w.decl(c.pkg, u); !cast && o != nil && o.Kind == InterfaceObj && !c.assignable(u, from) {
 			c.errorf(x, "cast", "`"+c.fmt(from)+"` does not implement `"+c.fmt(to)+"`")
+		} else if !cast && variable && o != nil && o.Kind == InterfaceObj && !slices.Contains(c.locked, path(x)) &&
+			slices.ContainsFunc(c.w.Demands(c.pkg, o), func(m Member) bool { return !m.Method && m.Mut }) {
+			c.immutable(id, "convert it to `"+c.fmt(to)+"`") // which would have the variable itself
 		}
 	}
 }
@@ -181,35 +189,55 @@ func (c *checker) isContext(p *syntax.Param, page *Named) bool {
 
 // mutableReceiver reports a call that changes a variable declared without `mut`.
 func (c *checker) mutableReceiver(x syntax.Expr, m *Member) {
-	if c.info == nil {
+	if c.silent() || len(c.tparams) > 0 {
 		return
-	}
-	if _, ok := c.under(c.info.typeOf(x)).(*Array); ok && !changesArray[m.Name] && (m.Obj == nil || m.Obj.Pkg == c.w.Builtin) {
-		return
-	}
-	for held := x; held != nil; {
-		if _, ok := c.under(c.info.typeOf(held)).(*Pointer); ok {
-			return // a method can change what it refers to, but an assignment cannot
-		}
-		switch t := held.(type) {
-		case *syntax.Paren:
-			held = t.X
-		case *syntax.Index:
-			held = t.X
-		case *syntax.Selector:
-			held = t.X
-		default:
-			held = nil
-		}
 	}
 	if (m.Name == "delete" || m.Name == "clear") && c.locksMap(x) {
 		return
 	}
-	c.mutable(x, "call `"+m.Name+"` on it")
+	unsafe := c.unsafe > 0
+	if _, ok := c.under(c.info.typeOf(x)).(*Array); ok {
+		if n, ok := c.w.OwnerOf(m.Obj).(*Named); ok && n.Name == "array" { // and not one such as strings.Builder
+			if !changesArray[m.Name] {
+				return
+			}
+			unsafe = unsafe && m.Name == "sort" // V only lets this one change it then
+		}
+	}
+	for !unsafe && !slices.Contains(c.locked, path(x)) {
+		switch t := x.(type) { // V changes what they have in its place
+		case *syntax.Paren:
+			x = t.X
+			continue
+		case *syntax.Postfix:
+			x = t.X
+			continue
+		case *syntax.OrExpr:
+			x = t.X
+			continue
+		}
+		if _, ok := c.under(c.info.typeOf(x)).(*Pointer); ok && m.Obj != nil { // and not a method of the flags
+			return // a method can change what it refers to, but an assignment cannot
+		}
+		switch t := x.(type) {
+		case *syntax.Index:
+			if x = t.X; c.locksMap(x) {
+				return
+			}
+		case *syntax.Selector:
+			x = t.X
+		case *syntax.Ident:
+			c.immutable(t, "call `"+m.Name+"` on it")
+			return
+		default:
+			return
+		}
+	}
 }
 
 // changesArray has the methods of arrays that V refuses to call on an array
-// declared without `mut`. It allows the rest, such as trim, although they change it.
+// declared without `mut`. It allows the rest that all arrays have, such as trim, although
+// they change it.
 var changesArray = map[string]bool{
 	"clear": true, "delete": true, "delete_last": true, "insert": true, "move": true, "pop": true, "pop_left": true, "prepend": true,
 	"reverse_in_place": true, "sort": true, "sort_with_compare": true, "try_push": true, "try_insert": true,
@@ -249,9 +277,11 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 				t := c.value(a.X, nil)
 				if r, ok := t.(*Result); ok {
 					c.dropped(a.X, r)
+				} else if t == Void {
+					c.noValue(a.X)
 				}
 				if i < len(f.Params) && f.Params[i].Mut && !a.Mut {
-					c.needsMut(a.X, t, name)
+					c.needsMut(a.X, t, name, &f.Params[i])
 				}
 			}
 			return f.Ret
@@ -499,9 +529,11 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 		return
 	}
 	if p.Mut && !a.Mut {
-		c.needsMut(a.X, at, name)
+		c.needsMut(a.X, at, name, p)
 	} else if id, ok := a.X.(*syntax.Ident); a.Mut && ok { // V does not mind what a field or an element is of
-		c.mutable(id, "pass it as `mut`")
+		if len(c.tparams) == 0 && !slices.Contains(c.locked, path(id)) { // `unsafe` does not help
+			c.immutable(id, "pass it as `mut`")
+		}
 	}
 }
 
@@ -517,16 +549,16 @@ func isWritten(x syntax.Expr) bool {
 }
 
 // needsMut reports x, that is given without `mut` to a function that changes it.
-func (c *checker) needsMut(x syntax.Expr, t Type, name string) {
+func (c *checker) needsMut(x syntax.Expr, t Type, name string, p *Param) {
 	if !known(t) {
 		return
 	}
 	switch x.(type) {
 	case *syntax.Ident, *syntax.Selector, *syntax.Index:
-		c.errorf(x, "mut-argument", "`"+name+"` changes this argument, so pass it as `mut "+c.unit.File.Src[x.Pos():x.End()]+"`")
+		c.errorf(x, "mut-argument", "`"+name+"` changes this argument, so pass it as `"+p.Prefix()+c.unit.File.Src[x.Pos():x.End()]+"`")
 	case *syntax.StructLit, *syntax.ArrayLit, *syntax.MapLit, *syntax.Call:
 		if _, isPtr := t.(*Pointer); !isPtr {
-			c.errorf(x, "mut-argument", "`"+name+"` changes this argument, so it needs a variable passed as `mut`")
+			c.errorf(x, "mut-argument", "`"+name+"` changes this argument, so it needs a variable passed as `"+strings.TrimSpace(p.Prefix())+"`")
 		}
 	}
 }

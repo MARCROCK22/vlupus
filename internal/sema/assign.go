@@ -10,9 +10,7 @@ import (
 // assign reports a value of type from that cannot be stored in a place of type to.
 func (c *checker) assign(x syntax.Expr, to, from Type, what string) {
 	if from == Void && to != nil && known(to) {
-		if call, ok := x.(*syntax.Call); ok {
-			c.errorf(x, "no-value", "`"+calleeName(call)+"()` does not return a value")
-		}
+		c.noValue(x)
 		return
 	}
 	if c.assignable(to, from) {
@@ -88,8 +86,13 @@ func (c *checker) byReference(x syntax.Expr, to, from Type, what string) bool {
 	case "argument", "element":
 		return true
 	case "return value":
-		lit, isLit := x.(*syntax.StructLit)
-		return !isLit || isListType(lit.Type)
+		switch y := bare(x).(type) {
+		case *syntax.StructLit:
+			return isListType(y.Type)
+		case *syntax.Call, *syntax.OrExpr:
+			return false
+		}
+		return true
 	case "assignment":
 		if lit, ok := x.(*syntax.ArrayLit); ok && lit.Fixed {
 			return true
@@ -272,7 +275,7 @@ func (c *checker) assignableDepth(to, from Type, depth int) bool {
 		return true
 	}
 	if n, ok := tu.(*Named); ok {
-		if n.Mod == "C" || n.Mod == "JS" {
+		if n.foreign() {
 			return true
 		}
 		o := c.w.decl(c.pkg, n)
@@ -297,7 +300,7 @@ func (c *checker) assignableDepth(to, from Type, depth int) bool {
 			return o.HasAttr("flag") && isNumber(fu)
 		}
 	}
-	if n, ok := fu.(*Named); ok && (n.Mod == "C" || n.Mod == "JS") {
+	if n, ok := fu.(*Named); ok && n.foreign() {
 		return true
 	}
 	if f, ok := fu.(*Pointer); ok { // V reads through a pointer by itself
@@ -643,6 +646,68 @@ func (c *checker) immutableField(x syntax.Expr) {
 	}
 }
 
+// share keeps whose data a new `mut` variable has, if x, its value, is an immutable one.
+func (c *checker) share(o *Object, x syntax.Expr) {
+	id, ok := x.(*syntax.Ident)
+	if !ok || c.silent() || len(c.tparams) > 0 {
+		return
+	}
+	from, _ := c.local(Plain(id.Name))
+	if from == nil || from.Mut || from.Magic || slices.Contains(c.locked, path(x)) {
+		return
+	}
+	switch c.under(o.Type).(type) {
+	case *Pointer, *Array, *Map:
+		if c.shared == nil {
+			c.shared = map[*Object]string{}
+		}
+		c.shared[o] = from.Name
+	}
+}
+
+// changesShared reports an assignment of value to a part of what a variable shares with an
+// immutable one. V lets the methods of it, `<<` and `++` do so.
+func (c *checker) changesShared(x, value syntax.Expr) {
+	if id, ok := x.(*syntax.Ident); ok {
+		o, _ := c.local(Plain(id.Name))
+		delete(c.shared, o)
+		return
+	}
+	if _, ok := value.(*syntax.Unsafe); ok || len(c.shared) == 0 || c.unsafe > 0 || c.fn != nil && c.fn.unsafe || c.silent() {
+		return
+	}
+	// V follows the elements of a list to their variable, but not those of an element.
+	ix, element := x.(*syntax.Index)
+	if element {
+		x = ix.X
+		if _, isList := c.under(c.info.typeOf(x)).(*Array); !isList {
+			if _, direct := x.(*syntax.Ident); !direct {
+				return // a map in there can have been given anew
+			}
+		}
+	}
+	root := x
+	for {
+		if s, ok := root.(*syntax.Selector); ok {
+			root = s.X
+		} else if ix, ok := root.(*syntax.Index); ok && !element {
+			root = ix.X
+		} else {
+			break
+		}
+	}
+	id, ok := root.(*syntax.Ident)
+	if !ok {
+		return
+	}
+	o, _ := c.local(Plain(id.Name))
+	if from := c.shared[o]; from != "" {
+		if _, pointer := c.under(o.Type).(*Pointer); pointer || element {
+			c.errorf(x, "alias", "`"+o.Name+"` shares its data with the immutable `"+from+"`: declare that one with `mut`, or clone it")
+		}
+	}
+}
+
 // mutableList reports a loop that changes the elements of x, which was not declared
 // `mut`. V does not mind when x is an element itself, a slice or the result of a call.
 func (c *checker) mutableList(x syntax.Expr) {
@@ -705,20 +770,12 @@ func (c *checker) locksMap(x syntax.Expr) bool {
 // mutable reports a change to something that was not declared `mut`. action tells
 // what is done to "it".
 func (c *checker) mutable(x syntax.Expr, action string) {
-	if c.unchecked() {
-		return
-	}
-	for {
-		if len(c.locked) > 0 && slices.Contains(c.locked, path(x)) {
-			return
-		}
+	for !c.unchecked() && !slices.Contains(c.locked, path(x)) {
 		switch t := x.(type) {
 		case *syntax.Paren:
 			x = t.X
-			continue
 		case *syntax.MutExpr:
 			x = t.X
-			continue
 		case *syntax.Index:
 			if x = t.X; c.locksMap(x) {
 				return
@@ -726,24 +783,26 @@ func (c *checker) mutable(x syntax.Expr, action string) {
 			continue
 		case *syntax.Selector:
 			x = t.X
-			continue
 		case *syntax.Ident:
-			name := Plain(t.Name)
-			if name == "" || name == "_" {
-				return
-			}
-			o, _ := c.local(name)
-			if o == nil {
-				if g := c.lookupQuiet(name); g != nil && g.Kind == ConstObj {
-					c.errorf(t, "immutable", "cannot "+strings.Replace(action, " it", " constant `"+name+"`", 1))
-				}
-				return
-			}
-			if o.Mut || o.Magic {
-				return
-			}
-			c.errorf(t, "immutable", "`"+name+"` is immutable: declare it with `mut` to "+action)
+			c.immutable(t, action)
+			return
+		default:
+			return
 		}
+	}
+}
+
+// immutable reports x if it is a constant or a variable that was not declared `mut`.
+func (c *checker) immutable(x *syntax.Ident, action string) {
+	name := Plain(x.Name)
+	if name == "" || name == "_" {
 		return
+	}
+	if o, _ := c.local(name); o == nil {
+		if g := c.lookupQuiet(name); g != nil && g.Kind == ConstObj {
+			c.errorf(x, "immutable", "cannot "+strings.Replace(action, " it", " constant `"+name+"`", 1))
+		}
+	} else if !o.Mut && !o.Magic {
+		c.errorf(x, "immutable", "`"+name+"` is immutable: declare it with `mut` to "+action)
 	}
 }
