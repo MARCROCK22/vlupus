@@ -74,7 +74,7 @@ next:
 		} else if of != nil {
 			built.flags = needs(filepath.Base(path))
 		} else if name := (project.Target{}).With(s.File(path).Text()).Define; name != "" { // as the server does
-			built.flags = "-d " + name
+			built.flags = option(name)
 		}
 		if input == path && p != nil && u.Module == "main" && !cache.IsSource(p.Key) {
 			input = p.Key // a file next to it only writes `fn main` in a text
@@ -116,12 +116,8 @@ next:
 func needs(name string) string {
 	switch flag, absent := project.Define(name); {
 	case absent || flag == "":
-	case flag == "race":
-		return "-race"
-	case flag == "vgc":
-		return "-gc vgc"
 	case !strings.HasPrefix(flag, "gcboehm"):
-		return "-d " + flag
+		return option(flag)
 	}
 	v := project.Target{OS: "linux", Arch: "amd64"}
 	for t := range v.Others() {
@@ -130,6 +126,17 @@ func needs(name string) string {
 		}
 	}
 	return ""
+}
+
+// option returns how V is told to set a flag.
+func option(flag string) string {
+	switch flag {
+	case "autofree", "ownership", "prealloc", "race":
+		return "-" + flag
+	case "vgc":
+		return "-gc vgc"
+	}
+	return "-d " + flag
 }
 
 // topNames lists the names that a file declares for all of its module.

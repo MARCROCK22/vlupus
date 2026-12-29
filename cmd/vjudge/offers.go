@@ -232,7 +232,7 @@ func (f *chooser) use(what, form, name, wrap string, it ide.Choice) {
 }
 
 // doubtful reports whether V may be right in not having o, for it builds the program with other
-// flags than the server, which does not know them.
+// flags than the server.
 func (f *chooser) doubtful(o *sema.Object) bool {
 	if o == nil || o.Unsure || o.Unit == nil || o.Pkg == nil {
 		return o != nil && o.Unsure
@@ -253,6 +253,9 @@ func (f *chooser) doubtful(o *sema.Object) bool {
 		case "-d":
 			given[next] = true
 		}
+	}
+	for _, flag := range []string{"autofree", "ownership", "prealloc"} {
+		given[flag] = given[flag] || slices.Contains(f.flags, option(flag))
 	}
 	if slices.Contains(f.flags, "-race") || given["freestanding"] || given["is_coroutine"] {
 		has = "none"
