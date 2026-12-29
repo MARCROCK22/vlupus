@@ -64,9 +64,27 @@ func (c *completer) expecting() {
 		in, off, path = v.in, there, v.in.Unit.File.PathTo(there)
 		c.late = defining(path, off, c.off+1-off)
 	}
+	if unused(path) { // to find that out takes longer
+		return
+	}
 	if c.hope.typ = in.Expected(off); c.hope.typ != nil {
 		c.hope.around(in, path, off)
 	}
+}
+
+// unused reports whether path leads to a name that is a whole statement and has others after it.
+func unused(path []syntax.Node) bool {
+	for i, n := range slices.Backward(path) {
+		switch n.(type) {
+		case *syntax.Ident, *syntax.Selector:
+			continue
+		case *syntax.ExprStmt:
+			b, ok := path[max(0, i-1)].(*syntax.Block)
+			return ok && b.Stmts[len(b.Stmts)-1] != n
+		}
+		return false
+	}
+	return false
 }
 
 // ahead reports whether the name after the dot at the place, of which nothing is written, is taken
