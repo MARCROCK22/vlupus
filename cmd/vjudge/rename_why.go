@@ -78,7 +78,10 @@ func (j *renames) refused(o *sema.Object, at point, err error) bool {
 
 // meaning is a program that V does not take, or that prints something else, when what it has
 // as NAME gets another name.
-type meaning struct{ old, flags, src string }
+type meaning struct {
+	old, flags, src string
+	v               string // the compiler, if the flags do not tell
+}
 
 // meanings has one for each name that the server does not change. If a program runs, only
 // the lines with a > count.
@@ -110,7 +113,7 @@ var meanings = map[string]meaning{
 	"C field":         {old: "tm_sec", src: "#include <time.h>\n\nstruct C.tm {\n\tNAME int\n}\n\nfn main() {\n\tt := C.tm{\n\t\tNAME: 7\n\t}\n\tprintln('> ${t.NAME}')\n}\n"},
 	"JS.":             {old: "eval", flags: "-b js", src: "fn JS.NAME(string) int\n\nfn main() {\n\tJS.NAME(\"console.log('> 1')\".str)\n}\n"},
 	// What it asks of who runs it has the name.
-	"WASM.": {old: "sum_bytes", src: "import os\n\nfn main() {\n\tfile := os.join_path(os.dir(@FILE), 'host')\n\tos.write_file(file + '.wasm.v', '@[wasm_import_namespace: \"env\"]\\nfn WASM.NAME(x int) int\\n\\npub fn give(x int) int {\\n\\treturn WASM.NAME(x)\\n}\\n')!\n\tmade := os.exec([@VEXE, '-b', 'wasm', '-o', file + '.wasm', file + '.wasm.v'])\n\tif made.exit_code != 0 {\n\t\tpanic(made.output)\n\t}\n\tasks := os.read_file(file + '.wasm')!.contains('sum_bytes')\n\tprintln('> ${asks}')\n}\n"},
+	"WASM.": {v: "v_full", old: "sum_bytes", src: "import os\n\nfn main() {\n\tfile := os.join_path(os.dir(@FILE), 'host')\n\tos.write_file(file + '.wasm.v', '@[wasm_import_namespace: \"env\"]\\nfn WASM.NAME(x int) int\\n\\npub fn give(x int) int {\\n\\treturn WASM.NAME(x)\\n}\\n')!\n\tmade := os.exec([@VEXE, '-b', 'wasm', '-o', file + '.wasm', file + '.wasm.v'])\n\tif made.exit_code != 0 {\n\t\tpanic(made.output)\n\t}\n\tasks := os.read_file(file + '.wasm')!.contains('sum_bytes')\n\tprintln('> ${asks}')\n}\n"},
 }
 
 func init() {
@@ -151,7 +154,7 @@ func (j *renames) prove(name string, m meaning) error {
 		return err
 	}
 	defer os.RemoveAll(dir)
-	v := filepath.Join(j.c.root, "v")
+	v := filepath.Join(j.c.root, cmp.Or(m.v, vFor(m.flags)))
 	run := func(args ...string) (out string, ok bool) {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
@@ -159,15 +162,6 @@ func (j *renames) prove(name string, m meaning) error {
 		cmd.WaitDelay = 10 * time.Second
 		b, err := cmd.CombinedOutput()
 		return colors.ReplaceAllString(string(b), ""), err == nil
-	}
-	if m.flags == "-autofree" {
-		// It takes another compiler, which V would make with all the optimizations.
-		own := v + "-ownership"
-		if out, ok := run("-d", "ownership", "-gc", "none", "-prealloc", "-o", own, filepath.Join(j.c.root, "cmd", "v")); !ok {
-			return errors.New("V does not make its compiler for -autofree: " + whyFailed(out))
-		}
-		defer os.Remove(own)
-		v = own
 	}
 	if err := os.WriteFile(filepath.Join(dir, "page.html"), []byte("<p>hi</p>\n"), 0o644); err != nil {
 		return err

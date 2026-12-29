@@ -332,6 +332,37 @@ func (t *tree) set(files []string, on func(swap) bool) error {
 	return nil
 }
 
+// V leaves the programs with these flags to other compilers, which it builds with all the
+// optimizations. That takes longer than all the rest, so the judge builds them.
+var (
+	ofOwnership = regexp.MustCompile(`-(d )?ownership\b|-autofree\b`)
+	ofBackend   = regexp.MustCompile(`-b (wasm|fastc|native|arm64|amd64|x64|eval)\b`)
+)
+
+// vFor returns the name of the compiler for some flags.
+func vFor(flags string) string {
+	switch {
+	case ofOwnership.MatchString(flags):
+		return "v_owner"
+	case ofBackend.MatchString(flags):
+		return "v_full"
+	}
+	return "v"
+}
+
+// buildVs builds the other compilers, for the copies of the code to have them too.
+func (j *renames) buildVs() error {
+	if _, err := withOwnership(j.c.root); err != nil {
+		return err
+	}
+	cmd := exec.Command(filepath.Join(j.c.root, "v"), "-all-backends", "-nocache", "-gc", "none", "-cc", "gcc", "-cflags", "-O1", "-o", "v_full", "cmd/v")
+	cmd.Dir = j.c.root
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("the V with all the backends: %w: %s", err, whyFailed(string(out)))
+	}
+	return nil
+}
+
 // check asks V about a program, and which files it has.
 func (t *tree) check(root string, p built) (ok bool, out string, files []string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
@@ -339,7 +370,7 @@ func (t *tree) check(root string, p built) (ok bool, out string, files []string)
 	list := t.dir + ".files"
 	os.Remove(list)
 	args := append(strings.Fields(p.flags), "-enable-globals", "-check", "-dump-files", list)
-	cmd := exec.CommandContext(ctx, filepath.Join(root, "v"), append(args, p.of...)...)
+	cmd := exec.CommandContext(ctx, filepath.Join(root, vFor(p.flags)), append(args, p.of...)...)
 	cmd.Dir = root
 	cmd.Env = append(os.Environ(), "VMODULES="+t.dir+".modules", "VTMP="+t.dir+".tmp")
 	b, err := cmd.CombinedOutput()
@@ -349,7 +380,11 @@ func (t *tree) check(root string, p built) (ok bool, out string, files []string)
 			files = append(files, filepath.ToSlash(rel))
 		}
 	}
-	return err == nil, colors.ReplaceAllString(string(b), ""), files
+	out = colors.ReplaceAllString(string(b), "")
+	if ctx.Err() != nil {
+		out += "\nerror: it takes longer than two minutes\n"
+	}
+	return err == nil, out, files
 }
 
 var (
@@ -412,14 +447,20 @@ func (j *renames) programs(dir string, files []string) (out []built) {
 
 // hosts lists programs that V builds with the files of a folder that nothing imports.
 func hosts(dir string) (out []built) {
-	var flags []string
-	if system, ok := strings.CutSuffix(filepath.Base(dir), "_bare"); ok {
+	of, flags := "examples/hello_world.v", []string(nil)
+	system, bare := strings.CutSuffix(filepath.Base(dir), "_bare")
+	switch {
+	case bare:
 		flags = []string{"-freestanding -d vlibc -os " + system, "-d vlibc -os " + system}
-	} else if dir == "vlib/v/preludes" {
+	case dir == "vlib/v/preludes":
 		flags = []string{"-profile out", "-live", "-sharedlive", "-trace-calls"}
+	case dir == "vlib/v/gen/fastc":
+		of, flags = "vlib/v/gen/fastc/arm64_test.v", []string{"-d arm64"}
+	case dir == "vlib/v/types":
+		of, flags = "cmd/v", []string{"-d ownership"}
 	}
 	for _, f := range flags {
-		out = append(out, built{f, []string{"examples/hello_world.v"}})
+		out = append(out, built{f, []string{of}})
 	}
 	return out
 }
@@ -515,7 +556,11 @@ func firstError(out string) string {
 			return general(strings.TrimSpace(msg))
 		}
 	}
-	return "it fails without an error"
+	if out = strings.TrimSpace(out); out == "" {
+		return "it fails without an error"
+	}
+	line, _, _ := strings.Cut(out, "\n")
+	return general(line)
 }
 
 // blame looks for the new names that make V refuse a program, until it takes the others.

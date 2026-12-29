@@ -25,6 +25,7 @@ var (
 	starts = regexp.MustCompile(`@VEXE|\bos\.(execute|exec|system|new_process|execvp|execute_opt|execute_or_\w+)\(|\bcmdexec\.`)
 	// reads finds the tests that look for some lines in the code of V, which has the new names.
 	reads   = regexp.MustCompile(`(?s)@(DIR|FILE|VMODROOT|VEXEROOT)\b.*\bread_(file|lines)\(.*\.v['"]|\bread_(file|lines)\(.*@(DIR|FILE|VMODROOT|VEXEROOT)\b.*\.v['"]`)
+	opened  = regexp.MustCompile(`\bread_(?:file|lines)\([^{}]{0,200}?(\w+\.v)['"]`)
 	results = regexp.MustCompile(`(?m)^\s*(OK|SKIP|FAIL)\b.*?(\S+\.v)\s*$`)
 	// spoken finds the words of a text, apart from the letters of an escape as in \n. JSON may
 	// have any letter as \u0061.
@@ -69,16 +70,23 @@ func (t *newNames) run(trees []*tree) error {
 		return err
 	}
 	failed := make(chan string, len(tests))
-	for some := range slices.Chunk(tests, 48) {
-		now, _ := trees[0].tested(trees[0].dir, some, 6*time.Minute)
-		for _, rel := range some {
-			switch now[rel] {
-			case "OK":
-				t.r.ok("tests that pass with the new names", 1)
-			case "SKIP":
-				t.r.skip("tests that V does not run on this machine", 1)
-			default:
-				failed <- rel
+	by := map[string][]string{}
+	for _, rel := range tests {
+		v := vFor(t.flags(rel))
+		by[v] = append(by[v], rel)
+	}
+	for _, v := range slices.Sorted(maps.Keys(by)) {
+		for some := range slices.Chunk(by[v], 48) {
+			now, _ := trees[0].tested(trees[0].dir, some, 6*time.Minute)
+			for _, rel := range some {
+				switch now[rel] {
+				case "OK":
+					t.r.ok("tests that pass with the new names", 1)
+				case "SKIP":
+					t.r.skip("tests that V does not run on this machine", 1)
+				default:
+					failed <- rel
+				}
 			}
 		}
 	}
@@ -94,7 +102,8 @@ func (t *newNames) run(trees []*tree) error {
 	})
 }
 
-// tested runs tests of a copy of the code and tells how each one ended, by its name there.
+// tested runs tests of a copy of the code, for which V needs the same compiler, and tells how
+// each one ended, by its name there.
 func (t *tree) tested(root string, tests []string, limit time.Duration) (ended map[string]string, out string) {
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
@@ -102,7 +111,7 @@ func (t *tree) tested(root string, tests []string, limit time.Duration) (ended m
 	for _, rel := range tests {
 		args = append(args, filepath.Join(root, rel))
 	}
-	cmd := exec.CommandContext(ctx, filepath.Join(t.c.root, "v"), args...)
+	cmd := exec.CommandContext(ctx, filepath.Join(t.c.root, vFor(t.flags(tests[0]))), args...)
 	cmd.Dir = root
 	cmd.WaitDelay = 10 * time.Second // what a test leaves running has the output open
 	cmd.Env = append(os.Environ(), "VMODULES="+t.dir+".modules", "VTMP="+t.dir+".tmp", "VTEST_HIDE_OK=0", "VTEST_HIDE_SKIP=0", "VTEST_FAIL_FLAKY=1")
@@ -177,7 +186,7 @@ func (t *tree) examine(rel string) (err error) {
 		t.r.skip("tests that only pass if the names in their texts stay", 1, rel)
 		return err
 	}
-	if reads.MatchString(t.s.File(filepath.Join(t.c.root, rel)).Text()) {
+	if t.readsCode(rel, files) {
 		t.r.skip("tests that look for some lines in the code of V", 1, rel)
 		return err
 	}
@@ -188,7 +197,7 @@ func (t *tree) examine(rel string) (err error) {
 		var x *symbol
 		if len(next) > 0 {
 			x, next = next[0], next[1:]
-		} else if x = t.shown(out, alone, func(x *symbol) bool { return try(func(ch swap) bool { return ch.x == x && on(ch) }) }); x != nil {
+		} else if x = t.shown(out, files, alone, func(x *symbol) bool { return try(func(ch swap) bool { return ch.x == x && on(ch) }) }); x != nil {
 			said = whyFailed(out)
 		} else {
 			x = t.search(files, on, func(on func(swap) bool) bool {
@@ -251,13 +260,37 @@ func (t *tree) examine(rel string) (err error) {
 	return err
 }
 
-// shown returns a symbol that breaks a test by itself and whose new name is in what the test
-// says, for that is quicker than to search. The ones in passed do not.
-func (t *tree) shown(out string, passed map[*symbol]bool, passes func(*symbol) bool) *symbol {
-	tried := 0
+// readsCode reports whether a test looks for some lines in the code of V, or in one of the files
+// of its own program.
+func (t *tree) readsCode(rel string, files []string) bool {
+	text := t.s.File(filepath.Join(t.c.root, rel)).Text()
+	return reads.MatchString(text) || slices.ContainsFunc(opened.FindAllStringSubmatch(text, -1), func(m []string) bool {
+		return slices.ContainsFunc(files, func(f string) bool { return filepath.Base(f) == m[1] })
+	})
+}
+
+// shown returns a symbol that breaks a test by itself and whose name is in what the test says,
+// the new one or the old one as a text, for that is quicker than to search. The ones in passed
+// do not.
+func (t *tree) shown(out string, files []string, passed map[*symbol]bool, passes func(*symbol) bool) *symbol {
+	var list []*symbol
 	for _, name := range newOnes.FindAllString(out, -1) {
-		x := t.named[name]
-		if x == nil || passed[x] || tried == 8 {
+		if x := t.named[name]; x != nil {
+			list = append(list, x)
+		}
+	}
+	for _, m := range inJSON.FindAllStringSubmatch(whyFailed(out), -1) {
+		for _, f := range files {
+			for _, ch := range t.changes[f] {
+				if ch.x.obj.Name == m[1] && ch.x.obj.Kind == sema.FieldObj && t.sound(ch) {
+					list = append(list, ch.x)
+				}
+			}
+		}
+	}
+	tried := 0
+	for _, x := range list {
+		if passed[x] || tried == 8 {
 			continue
 		}
 		if tried++; !passes(x) {
