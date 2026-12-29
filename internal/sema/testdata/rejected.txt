@@ -1999,6 +1999,55 @@ fn main() {
 		insert second into User // ERROR undefined name `second`
 	}!
 }
+-- sql_dynamic_wrong.v --
+struct Person {
+	id   int @[primary]
+	name string
+	age  int
+}
+
+fn q1(db voidptr) ! {
+	a := sql db {
+		dynamic select from Person where {
+			nothing == 1 // ERROR the table `Person` has no column `nothing`
+		}
+	}!
+	println(a)
+}
+
+fn q2(db voidptr, arg int) ! {
+	a := sql db {
+		dynamic select from Person where if arg > 0 {
+			nothing == 1 // ERROR the table `Person` has no column `nothing`
+		} order by id
+	}!
+	println(a)
+}
+
+fn q3(db voidptr, arg int) ! {
+	a := sql db {
+		dynamic select from Person where if {
+			arg > 0 { // ERROR the table `Person` has no column `arg`
+				age >= arg
+			}
+		} order by id
+	}!
+	println(a)
+}
+
+fn q4(db voidptr, arg int) ! {
+	a := sql db {
+		dynamic select from Person where {
+			name == 'a',
+			arg > 0 { // ERROR the table `Person` has no column `arg`
+				age >= arg
+			}
+		} order by id
+	}!
+	println(a)
+}
+
+fn main() {}
 -- sql_columns_wrong.v --
 struct Base {
 	author string

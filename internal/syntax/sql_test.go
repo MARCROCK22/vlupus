@@ -79,6 +79,10 @@ func TestSql(t *testing.T) {
 		{"dynamic select from User where filter limit 1", "dynamic select; table User; data filter; value 1"},
 		{"dynamic update User set data where id == 1", "dynamic update; table User; test id == 1; data data"},
 		{"dynamic select from User where {\nif a { b == c },\nd > 1\n} order by e", "dynamic select; table User; by e; data {\nif a { b == c },\nd > 1\n}"},
+		{"dynamic select from User where if a > 0 { b == c },\nd > 1 order by e", "dynamic select; table User; by e; test d > 1; data if a > 0 { b == c }"},
+		{"dynamic update User set if a { b = c } where if d { e == 1 }", "dynamic update; table User; data if a { b = c }; data if d { e == 1 }"},
+		{"dynamic select from User where if { a > 0 { b == c } }", "dynamic select; table User; data { a > 0 { b == c } }"},
+		{"dynamic select from User { where if a > 0 { b == c }\n} order by e", "dynamic select; table User; by e; data if a > 0 { b == c }"},
 		{"dynamic select from User where where", "dynamic select; table User; data where"},
 		{"select from User where limit > 3 limit 5", "select; table User; test limit > 3; value 5"},
 		{"select from User order by limit limit 5", "select; table User; by limit; value 5"},
@@ -104,5 +108,37 @@ func TestSql(t *testing.T) {
 		if n := len(body(f, "f")); n != 2 {
 			t.Errorf("%q leaves %d statements, not 2", tt[0], n)
 		}
+	}
+}
+
+// TestSqlLost tells the blocks that V 0.5.3 writes a query for, or refuses to, from those that it
+// leaves out without a word. It was asked to build a program with each.
+func TestSqlLost(t *testing.T) {
+	const wrong = "dynamic select from User where { nothing == 1 }"
+	for src, lost := range map[string]bool{
+		"dynamic select from User where { if a > 0 { age >= a }, name == b } order by id": false,
+		"dynamic select from User where if a > 0 { age >= a }, name == b order by id":     false,
+		"dynamic select from User where name == b, age >= a limit 2":                      false,
+		"dynamic update User set age = a, name = b where if a > 0 { id == 1 }":            false,
+		"dynamic select from User where if { a > 0 { age >= a } } order by id":            false,
+		wrong:                                 false,
+		wrong + " order id":                   true,
+		wrong + " order by":                   true,
+		wrong + " limit":                      true,
+		wrong + " limit 1 where { age == 1 }": true, // it only looks at the last one
+		wrong + "\nselect from":               true,
+		"select from\n" + wrong:               true,
+		"dynamic select from User word where { nothing == 1 }":                       true,
+		"dynamic select from User { where if a > 0 { age >= a }\n} order by id":      true,
+		"dynamic update User { set { nothing == 1 } where id == 1 }":                 true,
+		"dynamic select from User where { if a { nothing == 1 } else { age == 1 } }": true,
+	} {
+		f := parseOK(t, in("a := sql db {\n"+src+"\n}!"))
+		Walk(f.Decls[0], func(n Node) bool {
+			if x, ok := n.(*Sql); ok && x.Lost != lost {
+				t.Errorf("%q: lost is %v", src, x.Lost)
+			}
+			return true
+		})
 	}
 }

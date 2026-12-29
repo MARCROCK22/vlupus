@@ -28,7 +28,7 @@ func (c *checker) query(x *syntax.Sql) Type {
 		if from >= 0 {
 			seen = all[from]
 		}
-		t = c.sqlStmt(s, all[i], seen, i == 0)
+		t = c.sqlStmt(s, all[i], seen, i == 0, x.Lost || slices.Contains(all, nil))
 	}
 	c.mute--
 	if t == nil {
@@ -38,8 +38,8 @@ func (c *checker) query(x *syntax.Sql) Type {
 }
 
 // sqlStmt finds the columns that a statement about table names, and types what it gives. seen is
-// the table where V looks for them, nil if it does not.
-func (c *checker) sqlStmt(s *syntax.SqlStmt, table, seen Type, first bool) Type {
+// the table where V looks for them, nil if it does not. lost tells that V writes no query for it.
+func (c *checker) sqlStmt(s *syntax.SqlStmt, table, seen Type, first, lost bool) Type {
 	tables := []Type{table} // a column that does not say its table is of the first
 	for _, x := range s.Joined {
 		tables = append(tables, c.typ(x))
@@ -59,7 +59,7 @@ func (c *checker) sqlStmt(s *syntax.SqlStmt, table, seen Type, first bool) Type 
 		c.test(b, tables)
 	}
 	named := func(b *syntax.Binary) { // V looks for these when it writes C
-		if x, ok := b.X.(*syntax.Ident); ok && s.Dynamic && c.misses(table, Plain(x.Name)) {
+		if x, ok := b.X.(*syntax.Ident); ok && s.Dynamic && !lost && c.misses(table, Plain(x.Name)) {
 			c.notColumn(x, table)
 		}
 	}
@@ -81,7 +81,7 @@ func (c *checker) sqlStmt(s *syntax.SqlStmt, table, seen Type, first bool) Type 
 			}
 		case *syntax.Ident:
 			c.value(x, nil)
-			c.stored(x, tables, first && s.Verb == "select")
+			c.stored(x, tables, first && s.Verb == "select", lost)
 		}
 	}
 	for _, x := range s.Values {
@@ -398,14 +398,14 @@ func (c *checker) dynamic(x syntax.Expr, test func(*syntax.Binary)) {
 // stored finds the columns in the conditions that the variable id has, which are written
 // where nothing says of which table they are. looks tells that V has a look at them before it
 // writes C, and then it only takes the names of the fields of the table itself.
-func (c *checker) stored(id *syntax.Ident, tables []Type, looks bool) {
+func (c *checker) stored(id *syntax.Ident, tables []Type, looks, lost bool) {
 	o, _ := c.local(Plain(id.Name))
 	if o == nil || o.Node == nil {
 		return
 	}
 	test := func(b *syntax.Binary) {
 		m := c.column(b.X, tables)
-		if x, ok := b.X.(*syntax.Ident); ok && (looks && !c.lists(tables[0], Plain(x.Name)) || c.misses(tables[0], Plain(x.Name))) {
+		if x, ok := b.X.(*syntax.Ident); ok && (looks && !c.lists(tables[0], Plain(x.Name)) || !lost && c.misses(tables[0], Plain(x.Name))) {
 			c.notColumn(x, tables[0])
 		}
 		if e, ok := b.Y.(*syntax.EnumVal); ok { // the rest was read there
@@ -419,6 +419,9 @@ func (c *checker) stored(id *syntax.Ident, tables []Type, looks bool) {
 				return
 			}
 			if m, ok := d.Rhs[i].(*syntax.MapLit); ok && m.Orm {
+				for _, k := range m.Keys {
+					lost = lost || !syntax.Terms(k, nil, func(*syntax.Binary) {})
+				}
 				for _, k := range m.Keys {
 					syntax.Terms(k, nil, test)
 				}

@@ -20,3 +20,4 @@
 ^V accepts without name in Ident: no-member: _ has no field or method _\t[^\t]*\t«»\.\w+ \+?= 	V does not look at the left side of .x = y after a block, and C refuses it
 ^V accepts without string in StringLit: mismatch: cannot append _ to _\t[^\t]*\t[^\t]* << «» \(mismatch: cannot append `void` 	V does not see that clear() of a flag enum gives nothing to append, and C refuses it
 ^V accepts without \? in Postfix: mismatch: _ cannot be compared: [^\t]*\tvlib/v/types/[^\t]*\t[^\t]*\(mismatch: `\?Type` cannot be compared	V takes ?types.Type for types.Type in the == that this one has, and C refuses it
+^V accepts (if before \{ in MapLit|without if in IfBranch): no-member: the table _ has no column _\t	the condition takes the place of a column: v -check does not look for those of a dynamic query, and V refuses it when it writes C (unsupported dynamic SQL field)
