@@ -1700,13 +1700,21 @@ pub struct Context {}
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			s, root, path, off := marked(t, tt.src)
-			_, _, before := ide.Renameable(s, []string{root}, path, off)
+			_, _, before := ide.Renameable(context.Background(), s, []string{root}, path, off)
 			_, err := ide.Rename(context.Background(), s, []string{root}, path, off, "other")
 			if before == nil || !strings.Contains(before.Error(), tt.why) {
 				t.Errorf("got the error %v\nwant %s", before, tt.why)
 			}
 			if err == nil || before != nil && err.Error() != before.Error() {
 				t.Errorf("the rename says %v", err)
+			}
+			// Without time to look at the project the name can be taken for a good one.
+			over, cancel := context.WithCancel(context.Background())
+			cancel()
+			span, name, early := ide.Renameable(over, s, []string{root}, path, off)
+			project := strings.Contains(tt.why, "goes with the one of") || strings.Contains(tt.why, "looks for") || strings.Contains(tt.why, "of an attribute")
+			if early == nil && (!project || name == "" || span.Text(s.File(path).Text()) != name) || early != nil && early.Error() != before.Error() {
+				t.Errorf("without time it says %q, %v", name, early)
 			}
 		})
 	}

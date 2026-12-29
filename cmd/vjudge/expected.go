@@ -114,9 +114,15 @@ func (a *expected) highlights(path string, off int) any {
 	return out
 }
 
-// renameable returns either the answer or the error of textDocument/prepareRename.
-func (a *expected) renameable(path string, off int) any {
-	span, name, err := ide.Renameable(a.snap, a.roots, path, off)
+// renameable returns either the answer or the error of textDocument/prepareRename. The
+// server can also take for good a name that something else holds, if it takes long to know.
+func (a *expected) renameable(q *asked, path string, off int) any {
+	span, name, err := ide.Renameable(context.Background(), a.snap, a.roots, path, off)
+	if err != nil && q.err == nil {
+		over, cancel := context.WithCancel(context.Background())
+		cancel()
+		span, name, err = ide.Renameable(over, a.snap, a.roots, path, off)
+	}
 	if err != nil {
 		return err
 	}

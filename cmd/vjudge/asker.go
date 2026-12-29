@@ -375,7 +375,7 @@ func (s *asker) names(a *expected, path string, list []syntax.Span) error {
 			return a.locations(list)
 		})
 		ask("textDocument/documentHighlight", here, func(*asked) any { return a.highlights(path, off) })
-		ask("textDocument/prepareRename", here, func(*asked) any { return a.renameable(path, off) })
+		ask("textDocument/prepareRename", here, func(q *asked) any { return a.renameable(q, path, off) })
 		ask("textDocument/completion", params(name.End(), ""), func(q *asked) any { return a.completion(path, name.End(), listNumber(q.result)) })
 		files := s.having(word)
 		if !few(o, files, name) {

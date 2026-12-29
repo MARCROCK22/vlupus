@@ -135,7 +135,7 @@ func damage(t *testing.T, base *cache.Snapshot, path string, seed uint64) {
 			ide.Complete(s, path, at)
 			ide.SignatureHelp(s, path, at)
 			ide.Highlight(s, path, at)
-			ide.Renameable(s, nil, path, at)
+			ide.Renameable(context.Background(), s, nil, path, at)
 			ide.Rename(context.Background(), s, nil, path, at, "other_name")
 		}
 	}

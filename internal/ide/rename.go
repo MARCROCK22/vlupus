@@ -27,12 +27,14 @@ type Renaming struct {
 	Notes []string
 }
 
-// Renameable returns the name at off if it can be changed, or why it cannot.
-func Renameable(s *cache.Snapshot, roots []string, path string, off int) (syntax.Span, string, error) {
+// Renameable returns the name at off if it can be changed, or why it cannot. What would
+// change with it is only looked at until ctx ends, for it can be all over the project. Without
+// that the name is taken for one that can change: Rename is what refuses it then.
+func Renameable(ctx context.Context, s *cache.Snapshot, roots []string, path string, off int) (syntax.Span, string, error) {
 	s = s.Exact()
-	at, objs, err := renameable(s, roots, path, off)
+	at, objs, err := renameable(ctx, s, roots, path, off)
 	if err == nil {
-		err = (&renamer{ctx: context.Background(), s: s, roots: roots, path: path}).allowed(objs)
+		err = (&renamer{ctx: ctx, s: s, roots: roots, path: path}).allowed(objs)
 	}
 	if err != nil {
 		return syntax.Span{}, "", err
@@ -41,11 +43,17 @@ func Renameable(s *cache.Snapshot, roots []string, path string, off int) (syntax
 }
 
 // allowed tells why the name of some objects has to stay because of what else would change
-// with it, nil if nothing does.
+// with it, nil if nothing does or if there is no time to know.
 func (r *renamer) allowed(objs []*sema.Object) error {
 	for {
+		if r.ctx.Err() != nil {
+			return nil
+		}
 		all := family(r.ctx, r.s, r.roots, objs)
-		if err := together(r.s, r.roots, r.path, all); err != nil || !isMember(all[0]) && all[0].Kind != sema.TypeParamObj {
+		if r.ctx.Err() != nil {
+			return nil
+		}
+		if err := together(r.ctx, r.s, r.roots, r.path, all); err != nil || !isMember(all[0]) && all[0].Kind != sema.TypeParamObj {
 			return err
 		}
 		var files []string
@@ -65,7 +73,7 @@ func (r *renamer) allowed(objs []*sema.Object) error {
 	}
 }
 
-func renameable(s *cache.Snapshot, roots []string, path string, off int) (syntax.Span, []*sema.Object, error) {
+func renameable(ctx context.Context, s *cache.Snapshot, roots []string, path string, off int) (syntax.Span, []*sema.Object, error) {
 	v := open(s, path)
 	if v == nil {
 		return syntax.Span{}, nil, errors.New("this file is not part of a module")
@@ -75,7 +83,7 @@ func renameable(s *cache.Snapshot, roots []string, path string, off int) (syntax
 		return syntax.Span{}, nil, errors.New("there is no known name here")
 	}
 	for _, o := range objs {
-		if err := stays(s, roots, path, o); err != nil {
+		if err := stays(ctx, s, roots, path, o); err != nil {
 			return syntax.Span{}, nil, err
 		}
 	}
@@ -145,7 +153,7 @@ func checkName(o *sema.Object, name string) error {
 // It fails if the program would not mean the same afterwards.
 func Rename(ctx context.Context, s *cache.Snapshot, roots []string, path string, off int, name string) (*Renaming, error) {
 	s = s.Exact()
-	_, objs, err := renameable(s, roots, path, off)
+	_, objs, err := renameable(ctx, s, roots, path, off)
 	if err != nil {
 		return nil, err
 	}
@@ -183,7 +191,7 @@ func (r *renamer) rename(objs []*sema.Object) (*Renaming, error) {
 	old := all[0].Name
 	v := open(r.s, r.path)
 	var files, affected, asC []string
-	if err := together(r.s, r.roots, r.path, all); err != nil {
+	if err := together(r.ctx, r.s, r.roots, r.path, all); err != nil {
 		return nil, err
 	}
 	for _, o := range all {
@@ -534,7 +542,7 @@ func (r *renamer) implements(renamed []*sema.Object, after *cache.Snapshot, move
 	}
 	slices.Sort(files)
 	files = slices.Compact(files)
-	if len(containing(r.ctx, r.s, r.roots, files, r.name)) == 0 && !slices.ContainsFunc(foreignTypes(r.s, r.roots, files), func(i typeIn) bool { return i.isInterface() && i.member(r.name) != nil }) {
+	if len(containing(r.ctx, r.s, r.roots, files, r.name)) == 0 && !slices.ContainsFunc(foreignTypes(r.ctx, r.s, r.roots, files), func(i typeIn) bool { return i.isInterface() && i.member(r.name) != nil }) {
 		return nil // nothing had that name: the renamed ones go on as they were among them
 	}
 	type pair struct{ iface, impl declared }

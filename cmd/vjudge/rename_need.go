@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -56,7 +57,7 @@ func (j *renames) needed() error {
 			if !u.Def || u.Obj == nil || u.Obj.Kind == sema.VarObj || u.Obj.Kind == sema.ParamObj || !j.c.mine(j.c.rel(path)+fmt.Sprint(u.Span.P)) {
 				continue
 			}
-			if _, _, err := ide.Renameable(j.s, j.roots, path, u.Span.Pos()); err == nil || !strings.HasPrefix(err.Error(), looked) {
+			if _, _, err := ide.Renameable(context.Background(), j.s, j.roots, path, u.Span.Pos()); err == nil || !strings.HasPrefix(err.Error(), looked) {
 				continue
 			}
 			if x := j.declared(u.Obj); x != nil {

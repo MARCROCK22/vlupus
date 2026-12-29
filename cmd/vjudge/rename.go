@@ -198,7 +198,7 @@ func (j *renames) ask(x *symbol) {
 	x.whole = x.own || x.member() || generic || j.platform(filepath.Base(path)) != "" || slices.ContainsFunc(x.refs, func(p point) bool { return j.foreign[j.path(p)] })
 	if !x.whole {
 		// Only its references change, which the part that declares it makes sure of.
-		if _, _, x.why = ide.Renameable(j.s, j.roots, path, off); x.why == nil {
+		if _, _, x.why = ide.Renameable(context.Background(), j.s, j.roots, path, off); x.why == nil {
 			x.edits = x.refs
 		}
 		return
@@ -453,7 +453,7 @@ func (j *renames) renameable(in *sema.Info, path string, off int, ready map[*sym
 			ready[x] = true
 		}
 	}
-	sp, name, err := ide.Renameable(j.s, j.roots, path, off)
+	sp, name, err := ide.Renameable(context.Background(), j.s, j.roots, path, off)
 	if u == nil || u.Obj == nil {
 		all := in.SharedAt(off) // it can be renamed if all that it means can
 		can := len(all) > 0 && !slices.ContainsFunc(all, func(o *sema.Object) bool { x := j.declared(o); return x == nil || x.why != nil })
