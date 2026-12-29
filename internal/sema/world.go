@@ -631,6 +631,9 @@ func (e *env) variant(x *syntax.Selector) bool {
 			return false
 		}
 	}
+	if e.c == nil { // only a check notes names, and what the type is can depend on this very name
+		return true
+	}
 	if m, f := e.static(e.typ(x.X), x.Sel.Name, false); f == present && m.Obj != nil {
 		e.use(x.Sel, m.Obj)
 	}
