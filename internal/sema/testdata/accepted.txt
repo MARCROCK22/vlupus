@@ -3696,3 +3696,18 @@ fn main() {
 	println([1
 		(2)])
 }
+-- conversions_to_the_size_of_a_pointer.v --
+struct Item {
+	n int
+}
+
+type Size = usize
+
+fn main() {
+	items := [Item{}]
+	println(uint(items[0]) % 64)
+	println(usize(items[0]))
+	println(isize(items[0]))
+	println(Size(items[0]))
+	println(isize('a'))
+}

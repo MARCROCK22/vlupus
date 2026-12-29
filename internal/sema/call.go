@@ -117,7 +117,7 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 				w = c.under(t.T)
 			}
 			at := c.value(a.X, w)
-			if b, ok := c.under(at).(*Basic); ok && b == String && known(t.T) && isNumber(c.under(t.T)) {
+			if b, ok := c.under(at).(*Basic); ok && b == String && known(t.T) && isNumber(c.under(t.T)) && c.under(t.T) != Isize {
 				c.errorf(a.X, "cast", "a string cannot be cast to `"+c.fmt(t.T)+"`: use `."+c.fmt(c.under(t.T))+"()`")
 			} else if len(x.Args) == 1 {
 				c.convert(a.X, t.T, at)
@@ -175,6 +175,9 @@ func (c *checker) convert(x syntax.Expr, to, from Type) {
 	}
 	switch u := c.under(to).(type) {
 	case *Basic:
+		if u == Uint || u == Usize || u == Isize { // V takes anything for them
+			return
+		}
 		if isNumber(u) || u == String {
 			c.errorf(x, "cast", "a struct such as `"+c.fmt(from)+"` cannot be cast to `"+c.fmt(to)+"`")
 		}
