@@ -230,7 +230,7 @@ func (j *renames) newName(o *sema.Object, path string, off int) string {
 }
 
 // letter returns a capital letter that the file does not use, not the same one for the
-// type parameters that are near each other.
+// type parameters that are near each other, nor for those of a type and of its methods.
 func (j *renames) letter(path string, off int) string {
 	src := j.s.File(path).Text()
 	var free []string
@@ -239,12 +239,30 @@ func (j *renames) letter(path string, off int) string {
 			free = append(free, string(c))
 		}
 	}
-	if len(free) == 0 {
+	if len(free) < 2 {
 		return "Z"
 	}
+	in := j.s.Check(path)
+	ofType, from := true, 0
+	for _, d := range in.Unit.File.Decls {
+		if d.Pos() <= off && off < d.End() {
+			from = d.Pos()
+			syntax.Walk(d, func(n syntax.Node) bool {
+				if fn, ok := n.(*syntax.FnDecl); ok && slices.ContainsFunc(fn.TypeParams, func(id *syntax.Ident) bool { return id.Pos() == off }) {
+					ofType, from = false, 0
+				}
+				return ofType
+			})
+		}
+	}
+	if types := min(4, len(free)/2); ofType {
+		free = free[:types]
+	} else {
+		free = free[types:]
+	}
 	n := 0
-	for u := range j.s.Check(path).All() {
-		if u.Def && u.Obj != nil && u.Obj.Kind == sema.TypeParamObj && u.Span.Pos() < off {
+	for u := range in.All() {
+		if at := u.Span.Pos(); u.Def && u.Obj != nil && u.Obj.Kind == sema.TypeParamObj && from <= at && at < off {
 			n++
 		}
 	}
