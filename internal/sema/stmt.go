@@ -1827,12 +1827,11 @@ func (c *checker) guard(g *syntax.Guard) Type {
 	}
 	t = c.option(t)
 	inner, wrapped := unwrap(t)
-	if !wrapped && t != nil {
+	if !wrapped && known(t) && t != Void {
 		switch g.X.(type) {
-		case *syntax.Index, *syntax.Unary, *syntax.Paren: // a missing key or a closed channel
-		default:
-			if _, isCall := g.X.(*syntax.Call); isCall && known(t) && t != Void {
-				c.errorf(g.X, "guard", "`"+c.fmt(t)+"` is neither an option nor a result, so it cannot be tested with `:=`")
+		case *syntax.Call, *syntax.Ident, *syntax.Selector: // the rest may have a key that is missing or a closed channel
+			if _, isCall := g.X.(*syntax.Call); isCall || len(c.tparams) == 0 {
+				c.errorf(g.X, "guard", "`"+c.fmt(settle(t))+"` is neither an option nor a result, so it cannot be tested with `:=`")
 			}
 		}
 	}

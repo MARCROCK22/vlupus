@@ -2445,3 +2445,49 @@ module shapes
 pub fn same(name string) bool {
 	return shapes == name // ERROR undefined name `shapes`
 }
+-- guard_of_a_value.v --
+struct Base {
+	n     int
+	maybe ?int
+}
+
+struct Holder {
+	Base
+}
+
+const one = 1
+
+fn find() ?int {
+	return 1
+}
+
+fn look(mut h Holder, or_none ?int) int {
+	if n := h.maybe {
+		return n
+	}
+	if n := h.n { // ERROR `int` is neither an option nor a result, so it cannot be tested with `:=`
+		return n
+	}
+	if or_none == none {
+		println('none')
+	} else if n := or_none {
+		return n
+	}
+	return 0
+}
+
+fn main() {
+	a := find()
+	if n := a {
+		println(n)
+	}
+	b := find() or { 2 }
+	if n := b { // ERROR `int` is neither an option nor a result, so it cannot be tested with `:=`
+		println(n)
+	}
+	if n := one { // ERROR `int` is neither an option nor a result, so it cannot be tested with `:=`
+		println(n)
+	}
+	mut h := Holder{}
+	println(look(mut h, none))
+}
