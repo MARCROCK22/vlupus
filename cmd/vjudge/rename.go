@@ -269,6 +269,7 @@ func (j *renames) file(path string) {
 		}
 		x := j.declared(u.Obj)
 		if x == nil {
+			j.r.nothing("uses of what the code does not declare: names of the language and of modules", 1)
 			continue
 		}
 		if j.use(x.at) == nil {
@@ -313,7 +314,11 @@ func hidden(rel string) bool { return strings.HasPrefix(rel, ".") || strings.Con
 // several checks a name that a branch for several types uses: it is a member of each of them.
 func (j *renames) several(in *sema.Info, at point) {
 	var all points
-	for _, o := range in.SharedAt(at.at()) {
+	shared := in.SharedAt(at.at())
+	if len(shared) == 0 {
+		j.r.skip("names whose meaning the server does not tell, which the judge of the symbols looks into", 1)
+	}
+	for _, o := range shared {
 		x := j.declared(o)
 		if x == nil || j.use(x.at) == nil {
 			return
@@ -403,6 +408,11 @@ func (j *renames) also(x *symbol) (out points) {
 // and for a member, which takes longer, in some files.
 func (j *renames) renameable(in *sema.Info, path string, off int, ready map[*symbol]bool) {
 	u, at := in.UseAt(off), j.point(path, off)
+	if name := j.written(at); u == nil && name == "_" {
+		j.r.nothing("_, which names nothing", 1)
+	} else if u == nil {
+		j.r.skip("names in code that the server does not analyze, as that for another platform", 1, j.place(at)+" "+name)
+	}
 	if u != nil && u.Obj != nil {
 		if x := j.declared(u.Obj); x != nil {
 			if ready[x] || x.member() && x.ready.Add(1) > 4 {
