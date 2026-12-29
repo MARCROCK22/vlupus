@@ -444,6 +444,9 @@ func (c *checker) assignableDepth(to, from Type, depth int) bool {
 		if !ok {
 			return fu == Nil || fu == Voidptr
 		}
+		if t.by != nil {
+			t = t.by
+		}
 		for i, p := range f.Params[:min(len(f.Params), len(t.Params))] {
 			if c.takesOther(p, t.Params[i]) {
 				return false

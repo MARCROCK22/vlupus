@@ -53,6 +53,7 @@ type (
 		Params   []Param
 		Ret      Type
 		Variadic bool // the last parameter takes any number of values
+		by       *Fn  // what V compares others with, if it is not f
 		shown    func() *Fn
 	}
 	Param struct {

@@ -2181,16 +2181,16 @@ func (c *checker) lambda(x *syntax.Lambda, want Type) Type {
 	defer c.close(s)
 	f := &Fn{}
 	for i, p := range x.Params {
-		var t Type
+		var is Param
 		if w != nil && i < len(w.Params) {
-			t = w.Params[i].Type
-			if p, ok := t.(*TypeParam); ok && !slices.Contains(c.tparams, p.Name) {
-				t = nil
+			is.Type, is.Mut = w.Params[i].Type, w.Params[i].Mut
+			if p, ok := is.Type.(*TypeParam); ok && !slices.Contains(c.tparams, p.Name) {
+				is.Type = nil
 			}
 		}
-		o := c.bind(p.Name, ParamObj, settle(t), p.Mut || w != nil && i < len(w.Params) && w.Params[i].Mut)
+		o := c.bind(p.Name, ParamObj, settle(is.Type), p.Mut || is.Mut)
 		o.Node = p
-		f.Params = append(f.Params, Param{Type: t, Mut: o.Mut})
+		f.Params = append(f.Params, is) // whether it says `mut` or not
 	}
 	if w != nil && len(x.Params) < len(w.Params) { // V says that, and nothing of what is in it
 		c.mute++

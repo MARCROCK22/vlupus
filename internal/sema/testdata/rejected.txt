@@ -3277,3 +3277,8 @@ fn main() {
 		println(gone) // ERROR undefined name `gone`
 	}
 }
+-- callbacks_of_the_sorts.v --
+fn main() {
+	mut sizes := [2, 1]
+	sizes.sort_with_compare(fn (a int, b int) int { return a - b }) // ERROR `sizes.sort_with_compare` expects `fn (&int, &int) int` for `callback`, not `fn (a int, b int) int`
+}

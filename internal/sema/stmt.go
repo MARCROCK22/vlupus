@@ -1411,12 +1411,16 @@ func (c *checker) membersOf(name string, t Type, body *syntax.Block) {
 	if t == nil {
 		return
 	}
+	var over syntax.Expr // the fields of its type, that a `$for` goes over
 	syntax.Walk(body, func(n syntax.Node) bool {
-		if s, ok := n.(*syntax.ForIn); ok && s.Comptime && slices.ContainsFunc(s.Vars, func(v *syntax.Binding) bool { return v.Name.Name == name }) {
-			return false
+		if s, ok := n.(*syntax.ForIn); ok && s.Comptime {
+			if slices.ContainsFunc(s.Vars, func(v *syntax.Binding) bool { return v.Name.Name == name }) {
+				return false
+			}
+			over = s.X
 		}
 		sel, ok := n.(*syntax.Selector)
-		if !ok {
+		if !ok || sel == over {
 			return true
 		}
 		if id, ok := sel.X.(*syntax.Ident); ok && id.Name == name {

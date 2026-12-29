@@ -3591,3 +3591,48 @@ fn main() {
 	}
 	println(x)
 }
+-- callbacks_that_v_lets_be_of_others.v --
+struct Page {
+mut:
+	n int
+}
+
+struct Book {
+	turn fn (mut p Page, to int) = unsafe { nil }
+	pages []&Page
+}
+
+struct Shelf {
+	first Book
+	name  string
+}
+
+fn (b Book) open() {}
+
+fn main() {
+	mut sizes := [2, 1]
+	sizes.sort_with_compare(fn (a &string, b &string) int {
+		return a.len - b.len
+	})
+	mut pages := [&Page{}]
+	pages.sort_with_compare(fn (a Page, b Page) int {
+		return a.n - b.n
+	})
+	mut two := [2, 1]!
+	two.sort_with_compare(fn (a int, b int) int {
+		return a - b
+	})
+	book := Book{
+		turn:  |mut p, mut to| p.n += to
+		pages: pages
+	}
+	println(book)
+	$for field in Shelf.fields {
+		$for method in field.methods {
+			println(method.name)
+		}
+		$for inner in field.fields {
+			println(inner.name)
+		}
+	}
+}

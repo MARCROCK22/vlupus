@@ -753,8 +753,11 @@ func (e *env) arrayMember(t Type, name string) (Member, found) {
 		f.Ret = withOption(elem)
 	}
 	if name == "sort_with_compare" || name == "sorted_with_compare" {
-		item := Param{Type: &Pointer{elem}}
-		f.Params = []Param{{Name: "callback", Type: &Fn{Params: []Param{item, item}, Ret: Int}}}
+		item, by := Param{Type: &Pointer{elem}}, Param{Type: Voidptr}
+		if fixed || isAddress(e.under(elem)) {
+			by.Type = nil // anything
+		}
+		f.Params = []Param{{Name: "callback", Type: &Fn{Params: []Param{item, item}, Ret: Int, by: &Fn{Params: []Param{by, by}}}}}
 	}
 	if name == "sort" || name == "sorted" { // the comparison is optional
 		f.Params = nil
