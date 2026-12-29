@@ -208,7 +208,7 @@ fn of_any[T]() things.Opts {
 		{"struct Held {\n\tlist shared []string\n}\n\nfn take(l []string) {}\n\nfn f(h Held) {\n\ttake(h.¦)\n}", ""},
 		{"fn f() {\n\trow := struct { a: 1 }\n\trows := [row, ¦]\n}", "row"},
 		{"fn f(c things.Color) {\n\t_ := if c == .red {\n\t\t[things.Color.red]\n\t} else {\n\t\t[¦]\n\t}\n}", "c"},
-		{"fn f(c things.Color) {\n\t_ := if c == .red {\n\t\t[c]\n\t} else {\n\t\t[c, ¦]\n\t}\n}", ".green, .red"},
+		{"fn f(c things.Color) {\n\t_ := if c == .red {\n\t\t[c]\n\t} else {\n\t\t[c, ¦]\n\t}\n}", ".green, .red, c"},
 		{"fn f(on bool) []things.Color {\n\treturn if on { [things.Color.red] } else { [¦] }\n}", ".green, .red"},
 		{"interface Maybe {\n\tarea() ?int\n}\n\nfn f(s Square) Maybe {\n\treturn ¦\n}", ""},
 		{"interface First {\n\tcopy() First\n}\n\ninterface Second {\n\tcopy() Second\n}\n\nstruct Leaf {}\n\nfn (l Leaf) copy() First {\n\treturn l\n}\n\nfn f(l Leaf) First {\n\treturn ¦\n}", "Leaf{}, l"},
