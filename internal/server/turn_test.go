@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -46,6 +47,38 @@ func TestSlowAnswer(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestWithin checks that what is looked for until a limit neither delays the answer, even if
+// it does not notice that its time is over, nor ends the session if it fails.
+func TestWithin(t *testing.T) {
+	const method = "test/within"
+	logged := &strings.Builder{}
+	s := New(nil, log.New(logged, "", 0), "test", Options{})
+	refused := errors.New("refused")
+	goOn := make(chan struct{})
+	for _, tt := range []struct {
+		name  string
+		limit time.Duration
+		look  func(context.Context) (any, error)
+		want  any
+		err   error
+	}{
+		{"found", time.Hour, func(context.Context) (any, error) { return "found", nil }, "found", nil},
+		{"refused", time.Hour, func(context.Context) (any, error) { return nil, refused }, nil, refused},
+		{"goes on", time.Millisecond, func(context.Context) (any, error) { <-goOn; return "late", nil }, "early", nil},
+		{"fails", time.Millisecond, func(context.Context) (any, error) { panic("a bug") }, "early", nil},
+	} {
+		c := &call{s: s, m: &lsp.Message{Method: method}, ctx: t.Context()}
+		if got, err := c.within(tt.limit, "early", tt.look); got != tt.want || err != tt.err {
+			t.Errorf("%s: got %v, %v", tt.name, got, err)
+		}
+	}
+	close(goOn)
+	s.wg.Wait()
+	if !strings.Contains(logged.String(), "panic in "+method+": a bug") {
+		t.Errorf("the log has %q", logged)
 	}
 }
 

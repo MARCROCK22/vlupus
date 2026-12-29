@@ -266,7 +266,7 @@ func symbolList(list []cache.Found, uri func(path string) string) json.RawMessag
 }
 
 // prepareLimit is for how long it is looked whether a name can change, before the user is asked for
-// the new one. What is being done then has to end, and all of it has to seem instant.
+// the new one, which has to seem instant.
 const prepareLimit = 50 * time.Millisecond
 
 func prepareRename(c *call, p *lsp.TextDocumentPositionParams) (any, error) {
@@ -274,13 +274,44 @@ func prepareRename(c *call, p *lsp.TextDocumentPositionParams) (any, error) {
 	if !ok {
 		return nil, nil
 	}
-	ctx, cancel := context.WithTimeout(c.ctx, prepareLimit)
-	defer cancel()
-	span, name, err := ide.Renameable(ctx, c.snap, c.roots, path, off)
+	answer := func(ctx context.Context) (any, error) {
+		span, name, err := ide.Renameable(ctx, c.snap, c.roots, path, off)
+		if err != nil {
+			return nil, err
+		}
+		return &lsp.PrepareRenameResult{Range: rangeOf(c.snap.File(path), span), Placeholder: name}, nil
+	}
+	over, cancel := context.WithCancel(c.ctx)
+	cancel()
+	early, err := answer(over)
 	if err != nil {
 		return nil, err
 	}
-	return &lsp.PrepareRenameResult{Range: rangeOf(c.snap.File(path), span), Placeholder: name}, nil
+	return c.within(prepareLimit, early, answer)
+}
+
+// within returns what look finds, or early if that takes longer than limit. The check of a big
+// file does not end with its context, so look can go on for a while after the answer.
+func (c *call) within(limit time.Duration, early any, look func(context.Context) (any, error)) (any, error) {
+	ctx, cancel := context.WithTimeout(c.ctx, limit)
+	defer cancel()
+	type found struct {
+		result any
+		err    error
+	}
+	done := make(chan found, 1)
+	c.s.wg.Go(func() {
+		c.s.guard(c.m.Method, func() {
+			result, err := look(ctx)
+			done <- found{result, err}
+		})
+	})
+	select {
+	case f := <-done:
+		return f.result, f.err
+	case <-ctx.Done():
+		return early, nil
+	}
 }
 
 func rename(c *call, p *lsp.RenameParams) (any, error) {
