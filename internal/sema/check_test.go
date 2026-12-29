@@ -892,6 +892,34 @@ fn main() {
 	verify(t, cache.New(vtest.Config()), filepath.Join(dir, "main.v"))
 }
 
+// TestNoIndex checks an index that is still to be written.
+func TestNoIndex(t *testing.T) {
+	dir := vtest.Write(t, `
+-- main.v --
+struct Number {
+	list []int
+}
+
+struct List {
+	list []int
+}
+
+type Any = List | Number
+
+fn f(any Any, all []List) {
+	match any {
+		Number, List {
+			x := any[]
+			println(x)
+		}
+	}
+	mut y := all[].list
+	y << 1
+}
+`)
+	cache.New(vtest.Config()).Check(filepath.Join(dir, "main.v")).Diags() // does not panic
+}
+
 // TestNeighbours has the files of several modules in a folder, which V builds together.
 func TestNeighbours(t *testing.T) {
 	dir := vtest.Write(t, `

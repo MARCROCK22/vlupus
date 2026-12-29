@@ -907,7 +907,7 @@ func (c *checker) choices(x syntax.Expr) (list []Type) {
 	}
 	switch x := x.(type) {
 	case *syntax.Index:
-		if _, isRange := x.Args[0].(*syntax.Range); !isRange {
+		if !cuts(x) {
 			return c.elemChoices(x.X)
 		}
 	case *syntax.Selector:
@@ -920,6 +920,16 @@ func (c *checker) choices(x syntax.Expr) (list []Type) {
 		}
 	}
 	return list
+}
+
+// cuts reports whether x gives a part of a list, a[1..3]. While it is written there may be nothing
+// between the brackets.
+func cuts(x *syntax.Index) bool {
+	if len(x.Args) != 1 {
+		return false
+	}
+	_, ok := x.Args[0].(*syntax.Range)
+	return ok
 }
 
 // elemChoices are the types that the elements of x can have, as in choices.
@@ -1254,10 +1264,7 @@ func (c *checker) index(x *syntax.Index) Type {
 		}
 		return nil
 	}
-	isRange := false
-	if len(x.Args) == 1 {
-		_, isRange = x.Args[0].(*syntax.Range)
-	}
+	isRange := cuts(x)
 	if inner, wrapped := unwrap(xt); wrapped {
 		c.mustUnwrap(x.X, xt)
 		xt = inner

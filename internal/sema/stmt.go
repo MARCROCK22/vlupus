@@ -436,8 +436,7 @@ func (c *checker) ofLocal(x syntax.Expr) bool {
 	case *syntax.Selector:
 		return c.ofLocal(x.X)
 	case *syntax.Index: // not what a map or a slice gives
-		_, slice := x.Args[0].(*syntax.Range)
-		return !slice && elemOf(c.under(c.info.typeOf(x.X))) != nil && c.ofLocal(x.X)
+		return !cuts(x) && elemOf(c.under(c.info.typeOf(x.X))) != nil && c.ofLocal(x.X)
 	case *syntax.Paren:
 		return c.ofLocal(x.X)
 	}
