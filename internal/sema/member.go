@@ -290,6 +290,7 @@ func (e *env) isC(n *Named) bool {
 // variants of the sum type o share.
 func (e *env) fieldBelow(o *Object, args map[string]Type, name string, depth int) (Member, found) {
 	var field Member
+	part, shared := false, false // whether one of a sum type inside of this one has it, or all
 	has, variants := 0, e.w.info(o).variants
 	for _, v := range variants {
 		m, f := e.memberDepth(subst(v, args), name, false, depth+1)
@@ -300,16 +301,29 @@ func (e *env) fieldBelow(o *Object, args map[string]Type, name string, depth int
 			if has++; has == 1 {
 				field = m
 			}
+			part = part || m.part
+			shared = shared || !m.part && e.isSum(v)
 		}
 	}
-	switch has {
-	case 0:
+	switch {
+	case has == 0:
 		return Member{}, absent
-	case 1, len(variants): // V also gives the field that only one variant has
-		field.part = field.part || has < len(variants)
+	case has == len(variants) && (has == 1 || !part):
+		return field, present
+	case has == 1 && !shared: // V also gives the field that only one variant has
+		field.part = true
 		return field, present
 	}
 	return Member{}, unsure
+}
+
+func (e *env) isSum(t Type) bool {
+	n, ok := e.w.Under(e.pkg, t).(*Named)
+	if !ok {
+		return false
+	}
+	o := e.w.decl(e.pkg, n)
+	return o != nil && o.Kind == SumObj
 }
 
 func callable(t Type) bool {

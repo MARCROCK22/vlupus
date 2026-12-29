@@ -1759,15 +1759,6 @@ func plain(t Type) bool {
 	return isNumber(t) && t != Rune && t != Char && t != Isize && t != Usize
 }
 
-func (c *checker) isSum(t Type) bool {
-	n, ok := c.under(t).(*Named)
-	if !ok {
-		return false
-	}
-	o := c.w.decl(c.pkg, n)
-	return o != nil && o.Kind == SumObj
-}
-
 func (c *checker) comptimeCond(x syntax.Expr) {
 	switch x := x.(type) {
 	case *syntax.Paren:

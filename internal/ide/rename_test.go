@@ -1061,6 +1061,26 @@ module log
 pub struct Logger| {}
 pub struct C.log__Logger {}
 `, "Writer", "log.v:2: pub struct Writer {}\n? log.v:3"},
+		{"field of the variants of a sum type inside of another", `
+-- main.v --
+type Any = Left | Right
+type Left = A | B
+type Right = C | D
+struct A { x int }
+struct B { x int }
+struct C { x| int }
+struct D { x int }
+fn f(a Any) int { return a.x }
+`, "y", "main.v:4: struct A { y int }\nmain.v:5: struct B { y int }\nmain.v:6: struct C { y int }\nmain.v:7: struct D { y int }\nmain.v:8: fn f(a Any) int { return a.y }"},
+		{"field of a variant next to a sum type", `
+-- main.v --
+type Any = C | Left
+type Left = A | B
+struct A { x int }
+struct B { x int }
+struct C { x| int }
+fn f(a Any) int { return a.x }
+`, "y", "main.v:3: struct A { y int }\nmain.v:4: struct B { y int }\nmain.v:5: struct C { y int }\nmain.v:6: fn f(a Any) int { return a.y }"},
 		{"field of two of the three variants of what is in an array", `
 -- main.v --
 type Shape = Circle | Ring | Square
