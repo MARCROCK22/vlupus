@@ -15,6 +15,7 @@ type proof struct {
 	*env
 	open  []comparison    // what is being shown: V does not count on it on the way
 	bound map[string]Type // what the type parameters of both stand for
+	depth int             // how far down the types that are being compared are
 }
 
 // Implements reports whether type t, seen from pkg, can be used as the interface
@@ -278,7 +279,7 @@ func (p *proof) signature(want, got *Fn) bool {
 
 // pointers counts the levels of a pointer.
 func (e *env) pointers(t Type) (n int) {
-	for {
+	for range maxLevels {
 		switch x := e.w.Under(e.pkg, t).(type) {
 		case *Pointer:
 			n++
@@ -291,10 +292,15 @@ func (e *env) pointers(t Type) (n int) {
 		}
 		return n
 	}
+	return n
 }
 
 // result reports whether what a method returns can stand for what an interface wants.
 func (p *proof) result(want, got Type) bool {
+	if p.depth++; p.depth > maxLevels {
+		return false
+	}
+	defer func() { p.depth-- }()
 	w, g := p.w.Under(p.pkg, want), p.w.Under(p.pkg, got)
 	if identical(w, g) {
 		return true
@@ -340,6 +346,10 @@ func (p *proof) held(want, got Type) bool {
 
 // interchangeable reports whether V takes a value of either type for the other.
 func (p *proof) interchangeable(a, b Type) bool {
+	if p.depth++; p.depth > maxLevels {
+		return false // types that name themselves: type A = []A
+	}
+	defer func() { p.depth-- }()
 	a, b = p.w.Under(p.pkg, a), p.w.Under(p.pkg, b)
 	if identical(a, b) {
 		return true

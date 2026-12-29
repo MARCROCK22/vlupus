@@ -1778,22 +1778,24 @@ func (p *parser) fnAlias(d *TypeDecl, t *FnType) {
 			return false
 		case *Param:
 			if n.Name != nil {
-				Walk(n.Type, func(n Node) bool { return p.fnAliasName(d, n) })
+				Walk(n.Type, func(n Node) bool { return p.fnAliasName(d, t, n) })
 				return false
 			}
 		}
-		return p.fnAliasName(d, n)
+		return p.fnAliasName(d, t, n)
 	})
 }
 
-func (p *parser) fnAliasName(d *TypeDecl, n Node) bool {
+func (p *parser) fnAliasName(d *TypeDecl, t *FnType, n Node) bool {
 	id, ok := n.(*Ident)
 	switch {
 	case !ok:
 		_, qualified := n.(*Selector)
 		return !qualified
 	case id.Name == d.Name.Name:
-		p.errorAt(id.P, id.E, "the type of a function cannot have itself inside")
+		if len(t.Params) > 0 { // V does not look into one without parameters
+			p.errorAt(id.P, id.E, "the type of a function cannot have itself inside")
+		}
 	case len(d.TypeParams) == 0 && len(id.Name) == 1 && isTypeName(id.Name):
 		p.errorAt(d.Name.P, d.Name.E, "this type needs its type parameters: `"+d.Name.Name+"["+id.Name+"]`")
 	}

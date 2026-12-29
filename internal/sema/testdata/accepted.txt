@@ -3267,3 +3267,18 @@ fn second() int {
 fn main() {
 	println(first() + second())
 }
+-- step.v --
+type Step = fn () Step
+
+fn first() Step {
+	return second
+}
+
+fn second() Step {
+	return first
+}
+
+fn main() {
+	next := first()
+	next()
+}

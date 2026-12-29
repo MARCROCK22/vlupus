@@ -475,7 +475,7 @@ func (c *checker) aliased(o *Object, x syntax.Expr) {
 
 // levels returns how many lists a type has inside of each other.
 func (c *checker) levels(t Type) (n int) {
-	for t = elemOf(c.under(t)); t != nil; t = elemOf(c.under(t)) {
+	for t = elemOf(c.under(t)); t != nil && n < maxLevels; t = elemOf(c.under(t)) {
 		n++
 	}
 	return n

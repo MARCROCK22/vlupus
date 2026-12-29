@@ -59,7 +59,7 @@ type env struct {
 	pkg     *Package
 	unit    *Unit
 	tparams []string
-	busy    []*Object        // constants whose value is being typed, to stop cycles
+	busy    *asking          // constants whose value is being typed, to stop cycles
 	near    []*Object        // types declared inside the function being read
 	numbers map[string]int64 // of the enum whose values are being read
 	c       *checker         // nil unless a file is being checked
@@ -1284,7 +1284,13 @@ func (w *World) Signature(o *Object) *Fn {
 // TypeOf returns the type of an object, nil if it is not known.
 func (w *World) TypeOf(o *Object) Type { return w.typeOf(o, nil) }
 
-func (w *World) typeOf(o *Object, busy []*Object) Type {
+// asking is what is being typed to tell the type of a constant.
+type asking struct {
+	open []*Object
+	none map[*Object]bool // of these nothing came out, which is not remembered for others
+}
+
+func (w *World) typeOf(o *Object, busy *asking) Type {
 	switch o.Kind {
 	case FnObj, MethodObj:
 		if f := w.Signature(o); f != nil {
@@ -1296,16 +1302,25 @@ func (w *World) typeOf(o *Object, busy []*Object) Type {
 			t, _ := t.(*typeValue)
 			return t.T
 		}
-		if slices.Contains(busy, o) || len(busy) > 50 {
+		if busy == nil {
+			busy = &asking{}
+		}
+		if busy.none[o] || slices.Contains(busy.open, o) || len(busy.open) > 50 {
 			return nil
 		}
-		busy := append(slices.Clip(busy), o)
+		busy.open = append(busy.open, o)
 		t := w.valueType(o, busy)
 		if o.Unsure && o.twin && t != nil && !w.everywhere(o, t, busy) {
 			t = nil
 		}
-		if len(busy) == 1 || t != nil {
+		busy.open = busy.open[:len(busy.open)-1]
+		if len(busy.open) == 0 || t != nil {
 			w.values.Store(o, &typeValue{t})
+		} else {
+			if busy.none == nil {
+				busy.none = map[*Object]bool{}
+			}
+			busy.none[o] = true
 		}
 		return t
 	case StructObj, InterfaceObj, EnumObj, SumObj, AliasObj:
@@ -1315,7 +1330,7 @@ func (w *World) typeOf(o *Object, busy []*Object) Type {
 }
 
 // valueType is the type that the declaration o of a constant or a global gives.
-func (w *World) valueType(o *Object, busy []*Object) Type {
+func (w *World) valueType(o *Object, busy *asking) Type {
 	e := w.envOf(o)
 	e.busy = busy
 	var t Type
@@ -1344,7 +1359,7 @@ func (w *World) valueType(o *Object, busy []*Object) Type {
 
 // everywhere reports whether o has type t whatever the flags are that say which of its
 // declarations counts.
-func (w *World) everywhere(o *Object, t Type, busy []*Object) bool {
+func (w *World) everywhere(o *Object, t Type, busy *asking) bool {
 	for _, x := range append([]*Object{o.Pkg.names[o.Name]}, o.Pkg.again...) {
 		if x != nil && x.Name == o.Name && x.Lang == o.Lang && x != o {
 			if u := w.valueType(x, busy); u == nil || !identical(settle(t), settle(u)) {
@@ -1488,9 +1503,13 @@ func shownArgs(params []string, args []Type) []Type {
 	return out
 }
 
+// maxLevels is how far the types inside of a type are followed: one can name itself, as in
+// type List = []List.
+const maxLevels = 20
+
 // Under resolves aliases. The result is unknown when a declaration is missing.
 func (w *World) Under(from *Package, t Type) Type {
-	for range 20 {
+	for range maxLevels {
 		n, ok := t.(*Named)
 		if !ok {
 			return t

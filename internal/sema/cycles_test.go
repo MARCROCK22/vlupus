@@ -177,6 +177,63 @@ func TestNamesItself(t *testing.T) {
 	}
 }
 
+// TestNamesItselfInside has types that are lists, pointers and so on of themselves: following
+// what is inside of them must end.
+func TestNamesItselfInside(t *testing.T) {
+	for _, of := range []string{"&%s", "[]%s", "[2]%s", "map[string]%s", "?%s", "!%s", "chan %s", "fn () %s", "fn () []%s", "fn (%s)"} {
+		src := "type Aa = " + fmt.Sprintf(of, "Aa") + "\ntype Bb = " + fmt.Sprintf(of, "Bb") + `
+
+interface Ii {
+	f(x Aa) Aa
+}
+
+struct Ss {}
+
+fn (s Ss) f(x Bb) Bb {
+	return x
+}
+
+fn use(mut a Aa, b Bb) {
+	println(a.x)
+	println(a.str())
+	for x in a {
+		println(x)
+	}
+	match a {
+		Bb {}
+		else {}
+	}
+	if a is int {}
+	c := a as int
+	a << [nothing]
+	a = b
+}
+`
+		dir := vtest.Write(t, "-- main.v --\nmodule main\n\n"+src)
+		in := cache.New(vtest.Config()).Check(filepath.Join(dir, "main.v"))
+		in.Diags()
+		w, a, b := in.World, in.World.TypeOf(in.Pkg.Lookup("Aa")), in.World.TypeOf(in.Pkg.Lookup("Bb"))
+		w.Implements(in.Pkg, in.Pkg.Lookup("Ss"), in.Pkg.Lookup("Ii"))
+		w.Fits(in.Pkg, a, b)
+		w.Members(in.Pkg, in.Unit, a)
+	}
+}
+
+// TestUnknownConstants has constants of which nothing is known, each made of the one before
+// twice: they must not be read again for each way there is to them.
+func TestUnknownConstants(t *testing.T) {
+	var b strings.Builder
+	for i := 60; i > 0; i-- {
+		fmt.Fprintf(&b, "const a%d = a%d + a%d\n", i, i-1, i-1)
+	}
+	dir := vtest.Write(t, "-- main.v --\nmodule main\n\n"+b.String()+"const a0 = nothing()\n\nfn main() {\n\tprintln(a60)\n}\n")
+	start := time.Now()
+	cache.New(vtest.Config()).Check(filepath.Join(dir, "main.v")).Diags()
+	if took := time.Since(start); took > time.Second {
+		t.Errorf("checking took %v", took)
+	}
+}
+
 // A stack that overflows cannot be recovered, so long and deep code must not make
 // the checker go too far down.
 func TestDeepCode(t *testing.T) {
