@@ -335,3 +335,74 @@ fn main() {}
 		}
 	}
 }
+
+// TestImplementationsOfModule asks about a type whose interface is of a module outside of the
+// project, which only the file beside it imports. What that module has itself is not looked for.
+func TestImplementationsOfModule(t *testing.T) {
+	dir := vtest.Write(t, `
+-- vlib/builtin/builtin.v --
+module builtin
+
+pub struct string {
+	str &u8
+	len int
+}
+-- vlib/sink/sink.v --
+module sink
+
+pub interface Writer {
+	put(n int) int
+}
+
+pub struct Null {}
+
+pub fn (n Null) put(x int) int {
+	return 0
+}
+-- app/v.mod --
+Module {}
+-- app/file.v --
+module main
+
+struct File {
+	name string
+}
+
+fn (f File) put(n int) int {
+	return n
+}
+-- app/main.v --
+module main
+
+import sink
+
+fn main() {
+	mut w := sink.Writer(File{})
+	println(w.put(1))
+}
+-- other/main.v --
+struct Other {}
+
+fn (o Other) put(n int) int {
+	return n
+}
+
+fn main() {}
+`)
+	c := vtest.Config()
+	c.VRoot = dir
+	s := cache.New(c)
+	roots := []string{filepath.Join(dir, "app"), filepath.Join(dir, "other")}
+	for _, x := range []struct{ file, at, want string }{
+		{"app/file.v", "File {", "Writer"}, {"app/file.v", "put(", "put"}, {"app/main.v", "Writer(", "File"}, {"other/main.v", "Other {", ""},
+	} {
+		path := filepath.Join(dir, filepath.FromSlash(x.file))
+		var got []string
+		for _, l := range Implementations(context.Background(), s, roots, path, strings.Index(s.File(path).Text(), x.at)) {
+			got = append(got, l.Span.Text(l.File.Text()))
+		}
+		if got := strings.Join(got, " "); got != x.want {
+			t.Errorf("%s in %s gives %q, want %q", x.at, x.file, got, x.want)
+		}
+	}
+}
