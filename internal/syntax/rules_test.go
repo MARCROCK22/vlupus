@@ -444,6 +444,7 @@ func TestPlaces(t *testing.T) {
 		"interface Foo {\n\ta int\n\tb()\n\tBar\n\tc int\n}\n",
 		"@[a]\nfn f[T Foo, U Bar](a, b int, c mod.Foo) (int, string) {}\nfn g(a, ) {}\nfn (a) h() {}\nfn i(a ...) {}\n",
 		"const (\n\t@[a]\n\tb = 1\n\tc\n)\nconst C.X Foo\ntype Foo = Bar(int, int) | Baz\ntype Bar = \n",
+		in("a := '${b:(c)} ${d:0(e).(f)f}'\nsql g {\n\tinsert h into Foo\n\tselect from Bar where Bar.i == 1\n}"),
 		in("a := {'b': 1, ...c, 'd': 2}\ne := {...f, 'g': 3}\nh := Foo{...i, j: 2}\nk(mut l, m: 1)"),
 	}
 	for _, code := range broken {
