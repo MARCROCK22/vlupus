@@ -26,7 +26,7 @@ func (p *parser) sql() Expr {
 	if n := len(in); n > 0 && in[n-1].Kind == RBrace && in[n-1].End == s.Body.E {
 		in, end.Pos, end.End = in[:n-1], s.Body.E-1, s.Body.E-1
 	}
-	q := &parser{src: p.src, toks: append(slices.Clone(in), end), depth: p.depth, translated: p.translated}
+	q := &parser{src: p.src, all: p.all, toks: append(slices.Clone(in), end), depth: p.depth, translated: p.translated}
 	for q.k() != EOF {
 		if st := q.sqlStmt(s); st != nil {
 			s.Stmts = append(s.Stmts, st)

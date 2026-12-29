@@ -48,17 +48,30 @@ func (f *File) Enclosing(from, to int) *FnDecl {
 // special reports whether a comment says something about all of the file.
 func special(comment string) bool { return strings.Contains(comment, "vtest build:") }
 
+// words change how the parser reads something in any other place of the file.
+var words = []string{"sql", "dynamic"}
+
+// mentions reports whether the file has one of the words.
+func (p *parser) mentions(word string) bool {
+	return strings.Contains(p.src, word) || strings.Contains(p.all, word)
+}
+
 // Again parses d, which Enclosing returned, after an edit inside of its body. text is
 // what the function is now, and the places in the result begin with it. The result has
 // only the function, and the module and the imports of f. It is nil if the edit changes
 // how the rest of the file is read: then all of it has to be parsed.
 func (f *File) Again(d *FnDecl, text string) *File {
 	to := len(text)
+	for _, word := range words {
+		if strings.Contains(text, word) != strings.Contains(d.Text(f.Src), word) {
+			return nil // the file may have it now, or not any more
+		}
+	}
 	rest, more := f.after(int(d.E))
 	l := newLexer(text+rest, 0, to/4)
 	defer l.free()
 	l.run(0, func() bool { return false })
-	p := &parser{src: l.src, toks: l.toks, lexed: l.errs, generated: f.Generated, translated: f.Translated, partial: more}
+	p := &parser{src: l.src, all: f.Src, toks: l.toks, lexed: l.errs, generated: f.Generated, translated: f.Translated, partial: more}
 	n, ok := p.topLevel().(*FnDecl)
 	if !ok || l.open >= 0 && int(l.open) < to || p.beyond || p.partial && p.k() == EOF {
 		return nil

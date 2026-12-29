@@ -1279,7 +1279,7 @@ func (p *parser) mapLit() Expr {
 			var val Expr
 			_, isCond := key.(*Binary)
 			_, isIf := key.(*If)
-			if (isCond || isIf) && (p.nl() || p.k() == RBrace || (p.k() == Comma || isIf && p.k() == KwIf) && strings.Contains(p.src, "sql")) {
+			if (isCond || isIf) && (p.nl() || p.k() == RBrace || (p.k() == Comma || isIf && p.k() == KwIf) && p.mentions("sql")) {
 				val = &BadExpr{exprNode: exprNode{Span{p.prevEnd(), p.prevEnd()}}} // the conditions of a dynamic `where` have none
 				m.Orm = true
 			} else if colon := p.got(Colon); colon || !p.nl() && p.k() != RBrace && p.k() != Comma && p.k() != EOF || !p.nl() && p.want(Colon) {
@@ -1297,7 +1297,7 @@ func (p *parser) mapLit() Expr {
 			p.comma()
 		})
 	})
-	if m.Orm && len(p.errs) > errs && strings.Contains(p.src, "dynamic") && strings.Contains(p.src, "sql") { // V only keeps the words in it
+	if m.Orm && len(p.errs) > errs && p.mentions("dynamic") && p.mentions("sql") { // V only keeps the words in it
 		p.errs = p.errs[:errs]
 		p.loose = append(p.loose, Error{Pos: start, End: p.prevEnd()})
 	}
@@ -2003,7 +2003,7 @@ func (p *parser) computed(from, to int) (list []Expr) {
 		}
 		l := newLexer(p.src[:to], from+i, (to-from)/4)
 		l.run(from+i, func() bool { return false })
-		q := &parser{src: p.src, toks: l.toks, depth: p.depth, translated: p.translated, defers: p.defers, unsafes: p.unsafes}
+		q := &parser{src: p.src, all: p.all, toks: l.toks, depth: p.depth, translated: p.translated, defers: p.defers, unsafes: p.unsafes}
 		q.next()
 		x := q.expr(precLowest)
 		p.types = p.types || q.types
@@ -2020,7 +2020,7 @@ func (p *parser) interpolation(from, to int) (x Expr, format int) {
 	l := newLexer(p.src[:to], from, (to-from)/4)
 	l.run(from, func() bool { return false })
 	defer l.free()
-	q := &parser{src: p.src, toks: l.toks, partial: true, lends: true, depth: p.depth, heads: p.heads, translated: p.translated, defers: p.defers, unsafes: p.unsafes}
+	q := &parser{src: p.src, all: p.all, toks: l.toks, partial: true, lends: true, depth: p.depth, heads: p.heads, translated: p.translated, defers: p.defers, unsafes: p.unsafes}
 	if q.k() == EOF {
 		p.errorAt(int32(from)-2, int32(to)+1, "empty interpolation")
 		return &BadExpr{exprNode: exprNode{Span{int32(from), int32(from)}}}, to

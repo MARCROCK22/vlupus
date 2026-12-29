@@ -49,6 +49,7 @@ type around struct {
 
 type parser struct {
 	src   string
+	all   string // the text that src is a part of, if it is
 	toks  []Token
 	i     int
 	errs  []Error

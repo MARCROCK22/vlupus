@@ -229,3 +229,32 @@ func unlike(a, b reflect.Value, by int32) string {
 	}
 	return ""
 }
+
+// TestAgainWords edits functions where how something is read depends on a word that is in
+// another place of the file, or that the edit brings or takes away.
+func TestAgainWords(t *testing.T) {
+	const conditions = "fn a() {\n\tx := 1\n\ty := { b == 1, c == 2 }\n}\n"
+	for _, tt := range []struct{ src, old, new string }{
+		{conditions + "\nfn b() {\n\tsql db {\n\t\tselect from B\n\t}!\n}\n", "x := 1", "x := 12"},
+		{conditions + "\n// dynamic sql\nfn b() {}\n", "c == 2 }", "c == }"},
+		{conditions, "x := 1", "x := 12"},
+		{conditions, "x := 1", "x := 'sql'"},
+		{strings.Replace(conditions, "x := 1", "x := 'sql'", 1), "'sql'", "'sq'"},
+	} {
+		at := strings.Index(tt.src, tt.old)
+		f := Parse(tt.src)
+		d := f.Enclosing(at, at+len(tt.old))
+		if d == nil {
+			t.Fatalf("no function at %q", tt.old)
+		}
+		now := tt.src[:at] + tt.new + tt.src[at+len(tt.old):]
+		by := len(tt.new) - len(tt.old)
+		if got := f.Again(d, now[d.P:int(d.E)+by]); got != nil {
+			if why := differ(f, d, got, Parse(now), int32(by)); why != "" {
+				t.Errorf("%q in place of %q: %s in\n%s", tt.new, tt.old, why, now)
+			}
+		} else if !strings.Contains(tt.new+tt.old, "sql") {
+			t.Errorf("%q in place of %q: all is read again", tt.new, tt.old)
+		}
+	}
+}
