@@ -536,6 +536,9 @@ func (e *env) typeName(id *syntax.Ident, args []Type) Type {
 		e.use(id, o)
 		return named(o, args)
 	}
+	if e.c != nil && e.c.nameOnly && e.importsType(Plain(name)) {
+		return nil
+	}
 	if !e.elsewhere(e.pkg, Plain(name)) && (declared != nil || !e.imported(Plain(name))) {
 		e.errorf(id, "unknown-type", "unknown type `"+name+"`")
 	}

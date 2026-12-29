@@ -626,6 +626,12 @@ fn main() {
 	y := data.read('d')
 	println(data.size(y)!)
 	println([Any(1)])
+	println(?Any(1))
+	println([]Any([1]))
+	println(map[string][]Any{})
+	println(fn (a Any) int { return 1 }(1))
+	println([]Any{}) // ERROR unknown type `+"`Any`"+`
+	println(fn () Any { return 1 }()) // ERROR unknown type `+"`Any`"+`
 	println(Null {}) // ERROR undefined name `+"`Null`"+`
 	println(Box[int]{}) // ERROR undefined name `+"`Box`"+`
 	println(&Box[int] {}) // ERROR undefined name `+"`Box`"+`

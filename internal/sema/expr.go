@@ -260,6 +260,9 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		return Bool
 	case *syntax.PrefixType, *syntax.ArrayType, *syntax.MapType, *syntax.ChanType, *syntax.FnType, *syntax.TupleType,
 		*syntax.StructType, *syntax.ComptimeType:
+		defer func(old bool) { c.nameOnly = old }(c.nameOnly)
+		_, isMap := x.(*syntax.MapType)
+		c.nameOnly = isMap || c.made != x // `[]Num(x)` and `map[string]Num{}`, but not `[]Num{}`
 		return &typeValue{c.typ(x)}
 	}
 	return nil
@@ -1974,7 +1977,9 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 		e := *c.env
 		e.c = nil
 		f = e.fnType(x.Params, x.Ret)
+		c.nameOnly = true
 		ret := c.params(x.Params, x.Ret)
+		c.nameOnly = false
 		f.Ret = ret // it can name a parameter: fn (x int) typeof(x)
 		old, loops, labels := c.fn, c.loops, c.labels
 		c.fn, c.loops, c.labels = &fnInfo{name: "fn", ret: ret, main: old == nil || old.main, unsafe: old != nil && old.unsafe}, 0, nil
