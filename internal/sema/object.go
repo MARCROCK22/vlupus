@@ -93,6 +93,10 @@ func (o *Object) Shared() bool {
 // Refers reports whether the variable o stands for something of others, as a `mut` parameter does.
 func (o *Object) Refers() bool { return o.ref || o.Mut && (o.Kind == ParamObj || o.captured) }
 
+// Rebinds reports whether o is the variable of a loop that changes what a reference holds. What
+// is assigned to one of some types is another reference.
+func (o *Object) Rebinds() bool { return o.inner }
+
 // Replaces reports whether the package of o has other declarations of the same thing, of
 // which this one counts.
 func (o *Object) Replaces() bool { return o.twin }

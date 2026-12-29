@@ -744,6 +744,9 @@ fn f(c bool, a32 i32, a64 i64, n int, f f32, d f64, b u8, r rune, num Num, big B
 		"struct Node {\n\tup ?&Node\n}\n\nfn f(n Node) {\n\tif n.up == nil {\n\t} else {\n\t\tx := n.up\n\t\tprintln(x)\n\t}\n}\n":                                                                   "&Node",
 		"struct A {}\n\nfn f() {\n\tmut x := ?A(none)\n\tif x == none {\n\t\tx = A{}\n\t\tprintln(x)\n\t}\n}\n":                                                                                      "A",
 		"struct A {}\n\nfn f() {\n\tmut x := ?A(none)\n\tx = A{}\n\tprintln(x)\n}\n":                                                                                                                 "?A",
+		"fn f(o ?int) {\n\tassert o != none\n\tx := o\n\tprintln(x)\n}\n":                                                                                                                            "?int",
+		"fn f(o ?int) {\n\tassert o != none && true\n\tx := o\n\tprintln(x)\n}\n":                                                                                                                    "int",
+		"enum Kind {\n\ta\n}\n\nfn f(k Kind) {\n\tx := k >>> 1\n\tprintln(x)\n}\n":                                                                                                                   "unknown",
 		"struct A {}\n\nfn f() {\n\tx := $new(A)\n\tprintln(x)\n}\n":                                                                                                                                 "&A",
 	} {
 		if got := typeOfX(t, program); got != want {

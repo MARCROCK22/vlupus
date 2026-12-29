@@ -439,13 +439,37 @@ func (c *checker) implements(n *Named, o *Object, t Type) bool {
 	// A method such as `next() Node` asks the same again about its result. The answer
 	// to the first question is then up to the rest.
 	if len(c.comparing) > 100 || slices.ContainsFunc(c.comparing, func(p comparison) bool { return p.iface == o && identical(p.t, t) }) {
-		return true
+		return !c.strict
 	}
 	if len(c.comparing) == 0 {
 		defer func() { c.comparing = nil }()
 	}
 	c.comparing = append(c.comparing, comparison{o, t})
 	return c.missingMember(n, o, t, map[*Object]bool{}) == ""
+}
+
+// replaces reports whether a method surely can return have where an interface wants another
+// type. V converts nothing there.
+func (c *checker) replaces(want, have Type) bool {
+	tw, th := c.under(want), c.under(have)
+	if Same(tw, th) || want == Void && have == Void {
+		return true
+	}
+	switch w := tw.(type) {
+	case *Option:
+		h, ok := th.(*Option)
+		return ok && c.replaces(w.Elem, h.Elem)
+	case *Result:
+		h, ok := th.(*Result)
+		return ok && c.replaces(w.Elem, h.Elem)
+	case *Tuple:
+		h, ok := th.(*Tuple)
+		return ok && slices.EqualFunc(w.Elems, h.Elems, c.replaces)
+	case *Named:
+		o := c.w.decl(c.pkg, w)
+		return o != nil && o.Kind == InterfaceObj && c.implements(w, o, have)
+	}
+	return false
 }
 
 // comparison is the question whether a type implements an interface.
@@ -480,6 +504,9 @@ func (c *checker) missingMember(n *Named, o *Object, t Type, done map[*Object]bo
 					return m.Name
 				}
 				if known(fw.Ret) && known(fh.Ret) && !c.assignable(fw.Ret, fh.Ret) && !c.assignable(fh.Ret, fw.Ret) {
+					return m.Name
+				}
+				if c.strict && !c.replaces(fw.Ret, fh.Ret) {
 					return m.Name
 				}
 			}

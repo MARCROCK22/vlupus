@@ -206,6 +206,7 @@ type checker struct {
 	answers   map[*Object]syntax.Expr // what the variables that hold a condition ask
 	instance  map[string]Type         // what the type parameters are in a branch of $if T is string
 	comparing []comparison            // what has been asked to answer one question
+	strict    bool                    // an answer is only yes if it is certain
 	// typeParams are those of tparams that are written here.
 	typeParams []*Object
 	conditions []condition

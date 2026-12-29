@@ -289,6 +289,7 @@ func Settled(t Type) Type { return settle(t) }
 // iface.
 func (w *World) Implements(pkg *Package, t, iface *Object) bool {
 	c := (&env{w: w, pkg: pkg, unit: t.Unit}).quiet()
+	c.strict = true
 	return c.implements(named(iface, nil), iface, named(t, nil))
 }
 

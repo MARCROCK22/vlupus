@@ -191,6 +191,22 @@ fn of_any[T]() things.Opts {
 		{"fn f(shared s Square) {\n\tmut t := Square{}\n\tt = ¦\n}", "Square{}"},
 		{"fn f(shared s Square) {\n\tmut t := Square{}\n\trlock s { t = ¦ }\n}", "Square{}, s"},
 		{"fn f(usual int) {\n\tpaint(.red, ¦)\n}", "things.Opts{}, build, things.default_opts, things.Opts.new"},
+		{"fn f(mut x f32) {\n\tx %= ¦\n}", ""},
+		{"fn all_of(list ...[]string) {}\n\nfn f(l []string) {\n\tall_of(l, ¦)\n}", "[]string{}, l"},
+		{"fn f(l []int) {\n\tif l.map(things.Color.red) == l.map(¦) {}\n}", ""},
+		{"fn f(on bool, s string) {\n\ta, b := if on { things.Color.red, 'a' } else { ¦, 'b' }\n}", ""},
+		{"fn f(on bool, s string) {\n\ta, b := if on { 'a', 1 } else { ¦, 2 }\n}", ""},
+		{"fn f(rows &[][2]int, k [2]int) {\n\tfor mut row in rows {\n\t\trow = ¦\n\t}\n}", ""},
+		{"fn f(mut rows [][2]int) {\n\tfor mut row in rows {\n\t\trow = ¦\n\t}\n}", "[2]int{}"},
+		{"type Ref = &int\n\nfn f(mut at Ref, k int) {\n\t*at = ¦\n}", ""},
+		{"type Ref = &Square\n\nfn f(at Ref) {\n\tif [at] != [¦] {}\n}", "at"},
+		{"fn f() {\n\tmut static n := Square{side: ¦}\n}", ""},
+		{"fn f() {\n\trow := struct { a: 1 }\n\trows := [row, ¦]\n}", "row"},
+		{"interface Maybe {\n\tarea() ?int\n}\n\nfn f(s Square) Maybe {\n\treturn ¦\n}", ""},
+		{"interface First {\n\tcopy() First\n}\n\ninterface Second {\n\tcopy() Second\n}\n\nstruct Leaf {}\n\nfn (l Leaf) copy() First {\n\treturn l\n}\n\nfn f(l Leaf) First {\n\treturn ¦\n}", "Leaf{}, l"},
+		{"interface First {\n\tcopy() First\n}\n\ninterface Second {\n\tcopy() Second\n}\n\nstruct Leaf {}\n\nfn (l Leaf) copy() First {\n\treturn l\n}\n\nfn f(l Leaf) Second {\n\treturn ¦\n}", ""},
+		{"fn f(o ?int, k int) {\n\tassert o != none\n\tif k == ¦ {}\n}", ""},
+		{"fn f(o ?int, k int) {\n\tif o != none {\n\t\tif k == ¦ {}\n\t}\n}", "o"},
 	} {
 		if got := expected(t, head, c.code, things); got != c.want {
 			t.Errorf("%s\noffers %s\nwant   %s", c.code, got, c.want)

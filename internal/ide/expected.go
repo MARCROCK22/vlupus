@@ -32,6 +32,7 @@ type hope struct {
 	fresh     bool      // it has to be made there: a variable needs a clone, or its value is not known
 	kept      bool      // it stays in a field
 	listed    bool      // it is an element of a list
+	untold    bool      // V does not know there which enum .value is of
 	compared  bool      // with ==
 	asked     bool      // it is a condition
 	changed   bool      // the function changes it, so it needs a variable
@@ -121,6 +122,10 @@ func (h *hope) around(in *sema.Info, path []syntax.Node, off int) {
 		case *syntax.AssignStmt:
 			for _, x := range n.Lhs {
 				other(x)
+				if borrows(in, x) {
+					h.typ = nil
+					return
+				}
 			}
 			if h.short = n.Op == syntax.Assign; !h.short {
 				if h.exact = true; !operates(in.World, in.Pkg, strings.TrimSuffix(n.Op.String(), "="), h.typ) {
@@ -133,6 +138,10 @@ func (h *hope) around(in *sema.Info, path []syntax.Node, off int) {
 				h.fresh = true
 			}
 		case *syntax.Return:
+			if n.Bare() { // the values of a branch: V finds out their types from them
+				h.typ = nil
+				return
+			}
 			h.short = len(n.Results) == 1
 		case *syntax.Field, *syntax.ConstSpec, *syntax.GlobalSpec:
 			h.short = true
@@ -177,8 +186,33 @@ func alike(in *sema.Info, t, other sema.Type) bool {
 	return plain && also || other == sema.None || other == sema.Nil || in.World.Fits(in.Pkg, t, other)
 }
 
+// borrows reports whether V may ask for a reference where the target x of an assignment is of the
+// type that a reference holds.
+func borrows(in *sema.Info, x syntax.Expr) bool {
+	star, ok := x.(*syntax.Unary)
+	if ok = ok && star.Op == syntax.Star; ok {
+		x = star.X
+	}
+	id, _ := x.(*syntax.Ident)
+	if id == nil {
+		return false
+	}
+	u := in.UseAt(id.Pos())
+	if u == nil || u.Obj == nil {
+		return false
+	}
+	if ok { // of a parameter that is a reference to one
+		return u.Obj.Refers()
+	}
+	_, fixed := in.World.Under(in.Pkg, u.Obj.Type).(*sema.Fixed)
+	return fixed && u.Obj.Rebinds()
+}
+
 // operates reports whether V takes op between two values of type t.
 func operates(w *sema.World, pkg *sema.Package, op string, t sema.Type) bool {
+	if op == "<<" || op == ">>" || op == ">>>" { // of another type, even if it is a number
+		return false
+	}
 	equals := op == "==" || op == "!="
 	switch t := w.Under(pkg, t).(type) {
 	case *sema.Result:
@@ -195,11 +229,12 @@ func operates(w *sema.World, pkg *sema.Package, op string, t sema.Type) bool {
 			return op != "%"
 		}
 	}
-	return op != "<<" && op != ">>" && op != ">>>" // of another type, even if it is a number
+	return true
 }
 
 // apart reports whether V takes there only something that no list of names can tell: what a
-// channel gives in a select, and how to compare a and b in a sort.
+// channel gives in a select, how to compare a and b in a sort, and what does not change for a
+// static variable.
 func apart(path []syntax.Node, off int) bool {
 	for _, n := range slices.Backward(path) {
 		switch n := n.(type) {
@@ -207,6 +242,8 @@ func apart(path []syntax.Node, off int) bool {
 			return false
 		case *syntax.SelectBranch:
 			return true
+		case *syntax.DefineStmt:
+			return slices.ContainsFunc(n.Vars, func(v *syntax.Binding) bool { return v.Kind == syntax.KwStatic })
 		case *syntax.Call:
 			if s, ok := n.Fn.(*syntax.Selector); ok && int(n.LParen) < off && (s.Sel.Name == "sort" || s.Sel.Name == "sorted") {
 				return true
@@ -238,7 +275,7 @@ func (h *hope) argument(in *sema.Info, call *syntax.Call, arg *syntax.Arg, off i
 			h.asked = slices.Contains([]string{"filter", "any", "all", "count"}, m.Sel.Name)
 		}
 		if m.Sel.Name == "map" { // what it gives tells the type of the list
-			h.exact = true
+			h.exact, h.untold = true, true
 			return
 		}
 	}
@@ -247,7 +284,12 @@ func (h *hope) argument(in *sema.Info, call *syntax.Call, arg *syntax.Arg, off i
 		return
 	}
 	open := generic(w, ci.Obj)
-	h.exact, h.short, h.read = open, !open, arg.Name == nil && !open
+	h.exact, h.short, h.read = open, !open && !rest(ci.Fn, slices.Index(call.Args, arg)), arg.Name == nil && !open
+}
+
+// rest reports whether the argument i of f is one of those that f takes any number of.
+func rest(f *sema.Fn, i int) bool {
+	return f != nil && f.Variadic && i >= len(f.Shown().Params)-1
 }
 
 // generic reports whether V finds out from the arguments of the function o what it works with.
@@ -580,7 +622,8 @@ func (c *completer) write(t sema.Type) {
 			c.offer(truth, toWrite, nil)
 		}
 	case *sema.Pointer:
-		if _, ok := w.Under(pkg, u.Elem).(*sema.Named); ok {
+		_, alias := t.(*sema.Named)
+		if _, ok := w.Under(pkg, u.Elem).(*sema.Named); ok && !(alias && h.exact) {
 			c.literal(u.Elem, "&", toWrite)
 		}
 		if h.short || h.compared {
@@ -607,7 +650,7 @@ func (c *completer) write(t sema.Type) {
 		case sema.StructObj:
 			c.literal(t, "", toWrite)
 		case sema.EnumObj:
-			if h.qualifier == "" {
+			if h.qualifier == "" && !h.untold {
 				c.offer(c.short(o), toWrite, func(v *sema.Object) bool {
 					return !slices.ContainsFunc(h.others, func(x string) bool { return x == "."+v.Spelled() || x == o.Name+"."+v.Spelled() })
 				})
@@ -676,8 +719,8 @@ func (c *completer) literal(t sema.Type, before string, rank int) {
 	if _, ok := c.either(name, name); !ok && c.hope.qualifier != "" || c.hope.compared { // it takes longer to know more
 		return
 	}
-	if o := c.in.World.DeclOf(c.in.Pkg, c.in.World.Under(c.in.Pkg, t)); o == nil || o.Kind != sema.StructObj {
-		return
+	if o := c.in.World.DeclOf(c.in.Pkg, c.in.World.Under(c.in.Pkg, t)); o == nil || o.Kind != sema.StructObj || c.hope.exact && o.Name == "struct" {
+		return // another struct without a name is of another type
 	}
 	if typ := c.pen(c.off).typ(t); typ != "" {
 		c.form(KindStruct, before+typ+"{}", name, "struct", rank, func(p *pen, d *draft) bool {

@@ -79,7 +79,9 @@ func (c *checker) stmt(s syntax.Stmt) {
 		if s.Msg != nil {
 			c.value(s.Msg, String)
 		}
-		c.narrow(late(c.casting(s.X, true)), s.End())
+		if !isNoneTest(s.X) { // V goes on with an option
+			c.narrow(late(c.casting(s.X, true)), s.End())
+		}
 	case *syntax.Asm:
 		c.textUses(s.Span)
 		c.mute++
@@ -1075,6 +1077,16 @@ func (c *checker) emptied(cond syntax.Expr, truth bool) []cast {
 	return nil
 }
 
+// isNoneTest reports whether x is `y == none` or `y != none`.
+func isNoneTest(x syntax.Expr) bool {
+	b, ok := x.(*syntax.Binary)
+	if !ok || b.Op != syntax.Eq && b.Op != syntax.Ne {
+		return false
+	}
+	l, ok := b.Y.(*syntax.Lit)
+	return ok && l.Kind == syntax.KwNone
+}
+
 // narrows reports whether x is a condition that a smart cast can come from.
 func (c *checker) narrows(x syntax.Expr) bool {
 	switch x := x.(type) {
@@ -1094,10 +1106,8 @@ func (c *checker) narrows(x syntax.Expr) bool {
 			return true
 		case syntax.AndAnd, syntax.OrOr:
 			return c.narrows(x.X) || c.narrows(x.Y)
-		case syntax.Eq, syntax.Ne:
-			l, ok := x.Y.(*syntax.Lit)
-			return ok && l.Kind == syntax.KwNone
 		}
+		return isNoneTest(x)
 	}
 	return false
 }
