@@ -21,6 +21,7 @@ type report struct {
 	skipped map[string]int // what nobody judges, by reason
 	empty   map[string]int // where there is nothing to judge, by what is there
 	known   []excuse
+	unseen  []string // what only V refuses
 }
 
 type excuse struct {
@@ -62,6 +63,14 @@ func (r *report) nothing(what string, n int) {
 	r.empty[what] += n
 }
 
+// miss counts something wrong that only V sees, and keeps where.
+func (r *report) miss(says, what, place, detail string) {
+	r.skip("only V refuses it: "+says, 1)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.unseen = append(r.unseen, says+"\t"+what+"\t"+place+"\t"+strings.NewReplacer("\n", `\n`, "\t", " ").Replace(detail))
+}
+
 // bad keeps a wrong answer. Those of a group should have the same cause; place is
 // file:line:column.
 func (r *report) bad(group, place, format string, args ...any) {
@@ -91,6 +100,11 @@ func (r *report) print(path string) bool {
 	}
 	for _, k := range slices.Sorted(maps.Keys(r.skipped)) {
 		fmt.Printf("  %9d not judged: %s\n", r.skipped[k], k)
+	}
+	if len(r.unseen) > 0 {
+		if err := os.WriteFile(strings.TrimSuffix(path, ".tsv")+"-only-v.txt", []byte(strings.Join(r.unseen, "\n")), 0o644); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+		}
 	}
 	f, err := os.Create(path)
 	if err != nil {

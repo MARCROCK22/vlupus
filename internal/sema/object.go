@@ -53,7 +53,8 @@ type Object struct {
 	Import string
 	// Magic marks names that exist without being written, such as `it` or `err`.
 	Magic bool
-	// Unsure marks a declaration that depends on flags the server does not know.
+	// Unsure marks a declaration that depends on flags the server does not know, or a
+	// variable of a statement where V goes on although something is missing or left over.
 	Unsure bool
 	rare   bool // it is there only with a flag that nobody gives by default
 	twin   bool // its package has more declarations of the same thing
@@ -230,12 +231,12 @@ func NewPackage(key, dir, name string, units []*Unit, base *Package, target proj
 					p.unsure = true
 					continue
 				}
-				switch branchTruth(g.x, g.branch, target) {
+				switch BranchTruth(g.x, g.branch, target) {
 				case project.No:
 					live = live && target == (project.Target{})
 				case project.Maybe:
 					p.unsure = true
-					p.rare = p.rare || branchTruth(g.x, g.branch, target.Usual()) == project.No
+					p.rare = p.rare || BranchTruth(g.x, g.branch, target.Usual()) == project.No
 				}
 			}
 			if live {
@@ -586,8 +587,8 @@ func ModuleOf(dir string, units []*Unit) string {
 	return best
 }
 
-// branchTruth tells whether a branch of a compile-time if is compiled.
-func branchTruth(x *syntax.If, i int, t project.Target) project.Truth {
+// BranchTruth tells whether a branch of a compile-time if is compiled.
+func BranchTruth(x *syntax.If, i int, t project.Target) project.Truth {
 	result := project.Yes
 	for j := 0; j <= i; j++ {
 		v := project.Yes

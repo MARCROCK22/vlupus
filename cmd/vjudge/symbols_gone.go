@@ -28,8 +28,8 @@ import (
 // V does not tell what declares some names. It shows it when the declaration that vlupus says
 // has another name: then V has to miss it in the places that use it, and there only.
 
-// doubt is a name that V tells nothing about.
-type doubt struct {
+// claim is a name that V tells nothing about, and what declares it for vlupus.
+type claim struct {
 	f    *listed
 	a    *answer
 	tree *syntax.File
@@ -247,7 +247,7 @@ func before(list []edit, off int) int {
 // settle finds out about the names of a program. In each question there is only one name of
 // each line, and then of each statement and of each function, since what V says of a name can
 // hide the others.
-func (l *lab) settle(w way, list []*doubt) error {
+func (l *lab) settle(w way, list []*claim) error {
 	start := time.Now()
 	base, _, err := l.ask(&w, nil)
 	if err != nil || base == nil {
@@ -257,11 +257,11 @@ func (l *lab) settle(w way, list []*doubt) error {
 		d.lost = d.lost || d.decl == nil && d.missed(slices.Collect(maps.Keys(base)), d.a.name)
 	}
 	// ask goes over the names that are left, until V says nothing of any in a question.
-	ask := func(left func(d *doubt) bool, change func(picked []*doubt) ([]*doubt, []edit), judge func(d *doubt, found []complaint) bool) error {
+	ask := func(left func(d *claim) bool, change func(picked []*claim) ([]*claim, []edit), judge func(d *claim, found []complaint) bool) error {
 		for where := range len(list[0].in) {
 			most := len(list)
-			for asked := map[*doubt]bool{}; time.Since(start) < 100*time.Second; {
-				used, picked := map[spot]bool{}, []*doubt(nil)
+			for asked := map[*claim]bool{}; time.Since(start) < 100*time.Second; {
+				used, picked := map[spot]bool{}, []*claim(nil)
 				for _, d := range list {
 					if at := (spot{d.f.path, d.in[where]}); len(picked) < most && !asked[d] && !used[at] && left(d) {
 						used[at], picked = true, append(picked, d)
@@ -307,8 +307,8 @@ func (l *lab) settle(w way, list []*doubt) error {
 		}
 		return nil
 	}
-	as := map[*doubt]string{}
-	err = ask(func(d *doubt) bool { return d.why == "" && d.said == "" && d.asm == 0 }, func(picked []*doubt) (_ []*doubt, changes []edit) {
+	as := map[*claim]string{}
+	err = ask(func(d *claim) bool { return d.why == "" && d.said == "" && d.asm == 0 }, func(picked []*claim) (_ []*claim, changes []edit) {
 		for i, d := range picked {
 			as[d] = fmt.Sprintf("%s_%d_", another(sema.Plain(d.a.name)), i)
 			if d.member() { // for V to tell the type before it
@@ -319,8 +319,8 @@ func (l *lab) settle(w way, list []*doubt) error {
 			}
 		}
 		return picked, changes
-	}, func(d *doubt, found []complaint) bool {
-		if d.said = said(found, as[d]); d.said == "" {
+	}, func(d *claim, found []complaint) bool {
+		if d.said = complaintOf(found, as[d]); d.said == "" {
 			return false
 		}
 		for c := range base { // V says only once what is the same in several places
@@ -337,9 +337,9 @@ func (l *lab) settle(w way, list []*doubt) error {
 		files[d.f.path] = true
 	}
 	for kind := range 3 { // it says little of the rest without some types
-		err := ask(func(d *doubt) bool {
+		err := ask(func(d *claim) bool {
 			return d.why == "" && d.decl != nil && (d.said != "" || d.asm > 0) && d.decl.needed() == kind
-		}, func(picked []*doubt) (out []*doubt, changes []edit) {
+		}, func(picked []*claim) (out []*claim, changes []edit) {
 			names, decls := map[string]*declarer{}, map[*declarer]bool{} // one with each name, or it is not known which is missed
 			for _, d := range picked {
 				x := d.decl
@@ -367,7 +367,7 @@ func (l *lab) settle(w way, list []*doubt) error {
 				}
 			}
 			return out, changes
-		}, func(d *doubt, found []complaint) bool {
+		}, func(d *claim, found []complaint) bool {
 			if d.missed(found, d.decl.name) {
 				d.why = "missed when the declaration has another name"
 			}
@@ -382,7 +382,7 @@ func (l *lab) settle(w way, list []*doubt) error {
 
 // word reports whether it is a word of assembly or SQL, or a name that vlupus does not read
 // there: only the list of V can tell.
-func (d *doubt) word() bool { return d.asm > 0 && d.decl == nil }
+func (d *claim) word() bool { return d.asm > 0 && d.decl == nil }
 
 // needed is 0 for what is not a type, and 2 for the types that V itself needs.
 func (d *declarer) needed() int {
@@ -396,20 +396,20 @@ func (d *declarer) needed() int {
 }
 
 // member reports whether the name is that of a member of what precedes it.
-func (d *doubt) member() bool {
+func (d *claim) member() bool {
 	return strings.HasPrefix(within(d.tree, d.a.off), "Ident in Selector") && d.f.src[d.a.off-1] == '.' &&
 		!d.f.foreign(d.a.off) &&
 		(d.decl == nil || d.decl.owner != "")
 }
 
-// missed reports whether V misses a name in the place of the doubt.
-func (d *doubt) missed(found []complaint, name string) bool {
+// missed reports whether V misses a name in the place of the claim.
+func (d *claim) missed(found []complaint, name string) bool {
 	word := regexp.MustCompile(`(^|\W)` + regexp.QuoteMeta(name) + `(\W|$)`)
 	return d.here(slices.DeleteFunc(slices.Clone(found), func(c complaint) bool { return !word.MatchString(c.text) }))
 }
 
-// here reports whether V says something of the line of the doubt.
-func (d *doubt) here(found []complaint) bool {
+// here reports whether V says something of the line of the claim.
+func (d *claim) here(found []complaint) bool {
 	at := cmp.Or(d.asm, d.a.off)
 	return slices.ContainsFunc(found, func(c complaint) bool {
 		return c.path == d.f.path && (c.from <= at && at < c.to || c.from < len(d.f.src) && !strings.Contains(d.f.src[min(at, c.from):max(at, c.from)], "\n"))
@@ -419,8 +419,8 @@ func (d *doubt) here(found []complaint) bool {
 // lacking is where V says the type that does not have a member.
 var lacking = regexp.MustCompile("^`(.+)` has no (?:property|variant) |^type `(.+)` has no field |^unknown method or field: `(.+)\\.\\?`|^unknown enum field `[^`]+` for `(.+?)`|^unknown (\\w+) member | in struct literal of type `(.+?)`")
 
-// said returns what V says of a name that is not in the code, the type if it can be.
-func said(found []complaint, name string) string {
+// complaintOf returns what V says of a name that is not in the code, the type if it can be.
+func complaintOf(found []complaint, name string) string {
 	best := ""
 	for _, c := range found {
 		if strings.Contains(c.text, name) {
@@ -434,7 +434,7 @@ func said(found []complaint, name string) string {
 }
 
 // of returns the type that has the name as a member, for V.
-func (d *doubt) of() string {
+func (d *claim) of() string {
 	for i, t := range lacking.FindStringSubmatch(d.said) {
 		if i > 0 && t != "" {
 			return t
@@ -447,7 +447,7 @@ func (d *doubt) of() string {
 }
 
 // prove looks at whether what V says is enough to know what declares the name.
-func (j *uses) prove(d *doubt) {
+func (j *uses) prove(d *claim) {
 	switch {
 	case d.decl == nil:
 	case d.decl.owner != "" && owning(d.decl.owner) == owning(d.of()):
@@ -460,7 +460,7 @@ func (j *uses) prove(d *doubt) {
 }
 
 // listed looks for what a name can stand for in the list of all that is declared.
-func (d *doubt) listed(n *namesOf) {
+func (d *claim) listed(n *namesOf) {
 	r := newReport("")
 	l := *n.lists
 	l.r, n.lists = r, &l
@@ -553,8 +553,8 @@ func (j *uses) source(path string) string {
 	return "" // of the compiler
 }
 
-// followed looks for the places where V says that what declares the doubts for vlupus is used.
-func (j *uses) followed(list []*doubt) error {
+// followed looks for the places where V says that what declares the claims for vlupus is used.
+func (j *uses) followed(list []*claim) error {
 	of := map[spot]*declarer{}
 	for _, d := range list {
 		if d.decl == nil {
@@ -579,8 +579,8 @@ func (j *uses) followed(list []*doubt) error {
 	})
 }
 
-// settleAll asks V about all the doubts, several programs at a time.
-func (j *uses) settleAll(list []*doubt) error {
+// settleAll asks V about all the claims, several programs at a time.
+func (j *uses) settleAll(list []*claim) error {
 	if err := j.followed(list); err != nil {
 		return err
 	}
@@ -590,7 +590,7 @@ func (j *uses) settleAll(list []*doubt) error {
 	}
 	type task struct {
 		way
-		list []*doubt
+		list []*claim
 	}
 	round := func(what string, tasks []task) error {
 		start := time.Now()
@@ -679,7 +679,7 @@ func (j *uses) settleAll(list []*doubt) error {
 		return err
 	}
 
-	tests := map[*doubt][]string{} // generic code is checked when a program uses it
+	tests := map[*claim][]string{} // generic code is checked when a program uses it
 	for _, d := range list {
 		if d.why == "" && d.said == "" && !d.word() && !project.IsTest(filepath.Base(d.f.path)) && strings.HasPrefix(unseen(d.tree.PathTo(d.a.off)), "generic") {
 			tests[d] = j.testing(d)
@@ -687,7 +687,7 @@ func (j *uses) settleAll(list []*doubt) error {
 	}
 	for range 3 {
 		tasks = nil
-		left := map[*doubt]bool{}
+		left := map[*claim]bool{}
 		for d, l := range tests {
 			left[d] = d.why == "" && d.said == "" && len(l) > 0
 		}
@@ -724,9 +724,9 @@ func (j *uses) settleAll(list []*doubt) error {
 	return nil
 }
 
-// testing lists the tests that use the function around a doubt, or else the generic ones that
+// testing lists the tests that use the function around a claim, or else the generic ones that
 // the file gives to others.
-func (j *uses) testing(d *doubt) []string {
+func (j *uses) testing(d *claim) []string {
 	name := ""
 	for _, n := range d.tree.PathTo(d.a.off) {
 		if f, ok := n.(*syntax.FnDecl); ok {
@@ -769,9 +769,9 @@ func distance(path, dir string) int {
 	return 1
 }
 
-// doubts returns the names of V about which it tells nothing, or something else than vlupus,
+// claims returns the names of V about which it tells nothing, or something else than vlupus,
 // and that can be asked for in this way.
-func (j *uses) doubts(all map[string][]answer) (out []*doubt) {
+func (j *uses) claims(all map[string][]answer) (out []*claim) {
 	for path, list := range all {
 		f := j.files[filepath.Join(j.c.root, path)]
 		declared, tree := f.declared(), syntax.Parse(f.src)
@@ -803,7 +803,7 @@ func (j *uses) doubts(all map[string][]answer) (out []*doubt) {
 				strings.HasPrefix(around, "Ident in Param in FnType") || strings.HasPrefix(around, "Ident in ImportDecl") && (d == nil || d.kind == sema.ModuleObj) {
 				continue
 			}
-			x := &doubt{f: f, a: a, tree: tree, decl: d}
+			x := &claim{f: f, a: a, tree: tree, decl: d}
 			if d != nil {
 				x.to = spot{j.c.rel(d.path), d.at}
 				if i+1 < len(list) && d.dir != "" && f.src[a.off+len(a.name):list[i+1].off] == "." && list[i+1].def != "" && filepath.Join(j.c.root, filepath.Dir(list[i+1].def)) == d.dir {

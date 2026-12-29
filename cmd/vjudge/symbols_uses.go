@@ -31,7 +31,7 @@ func init() {
 		if err != nil {
 			return err
 		}
-		j := &uses{c: c, r: r, files: map[string]*listed{}, kinds: map[string]map[int]string{}, tests: map[string][]string{}, asked: map[string]map[int]*doubt{}, snap: cache.New(project.Detect("", c.root))}
+		j := &uses{c: c, r: r, files: map[string]*listed{}, kinds: map[string]map[int]string{}, tests: map[string][]string{}, asked: map[string]map[int]*claim{}, snap: cache.New(project.Detect("", c.root))}
 		if err := j.list(slices.Collect(maps.Keys(mine))); err != nil {
 			return err
 		}
@@ -47,9 +47,9 @@ func init() {
 			}
 			slices.SortFunc(all[p], func(a, b answer) int { return a.off - b.off })
 		}
-		doubts := j.doubts(all)
-		of := map[string][]*doubt{}
-		for _, d := range doubts {
+		claims := j.claims(all)
+		of := map[string][]*claim{}
+		for _, d := range claims {
 			of[d.f.path] = append(of[d.f.path], d)
 		}
 		paths := map[string]bool{} // those that declare what they use
@@ -60,7 +60,7 @@ func init() {
 				}
 			}
 		}
-		for _, d := range doubts {
+		for _, d := range claims {
 			if d.decl != nil {
 				paths[c.rel(d.decl.path)] = true
 			}
@@ -72,7 +72,7 @@ func init() {
 		if err != nil {
 			return err
 		}
-		if err := j.settleAll(doubts); err != nil {
+		if err := j.settleAll(claims); err != nil {
 			return err
 		}
 		if j.lists, err = listsOf(c, r, j.snap); err != nil {
@@ -89,7 +89,7 @@ func init() {
 				}
 			}
 		})
-		for _, d := range doubts {
+		for _, d := range claims {
 			if d.why != "" {
 				d.a.def, d.a.at = d.to.path, d.to.off
 				if kinds := j.kinds[d.a.def]; d.decl != nil && kinds[d.a.at] == "" {
@@ -98,7 +98,7 @@ func init() {
 				r.ok("declarations that V shows in another way: "+d.why, 1)
 			}
 			if j.asked[d.f.path] == nil {
-				j.asked[d.f.path] = map[int]*doubt{}
+				j.asked[d.f.path] = map[int]*claim{}
 			}
 			j.asked[d.f.path][d.a.off] = d
 		}
@@ -129,7 +129,7 @@ type uses struct {
 	snap  *cache.Snapshot
 	kinds map[string]map[int]string // what each file declares, by where it is
 	tests map[string][]string       // those that use each function, by its file and name
-	asked map[string]map[int]*doubt // by file and place
+	asked map[string]map[int]*claim // by file and place
 }
 
 // list asks V for the names and declarations of some more files.
@@ -316,7 +316,7 @@ func (j *uses) alone(f *listed, tree *syntax.File, a answer, painted map[lsp.Pos
 	case unknown && !ok && why != "" && len(ide.Highlight(j.snap, f.path, a.off)) == 0:
 		j.r.nothing("without a color: "+why, 1)
 	case unknown && ok && ide.TokenTypes[x.kind] == "variable":
-		if conditional(path) {
+		if inCondition(path) {
 			j.r.ok("semanticTokens: names in the condition of a $if, which nothing declares", 1)
 		} else {
 			j.bad("colors: a word of $if in "+around, j.at(f, at), "%s", a.name)
@@ -384,8 +384,8 @@ func (j *uses) before(f *listed, off int) string {
 	return "a member"
 }
 
-// conditional reports whether a path ends in the condition of a $if.
-func conditional(path []syntax.Node) bool {
+// inCondition reports whether a path ends in the condition of a $if.
+func inCondition(path []syntax.Node) bool {
 	for i, n := range path {
 		if f, ok := n.(*syntax.If); ok && f.Comptime && i+2 < len(path) {
 			if b, ok := path[i+1].(*syntax.IfBranch); ok && path[i+2] != syntax.Node(b.Body) {

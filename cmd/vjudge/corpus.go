@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/MARCROCK22/vlupus/internal/project"
@@ -17,7 +18,7 @@ import (
 type corpus struct {
 	root  string
 	all   []string // every V file under root
-	files []string // those of this part; the files of a folder are in the same one
+	files []string // those of this part; the files of a folder are in the same one, but for its tests
 	shard string   // as the flag has it
 
 	part, parts uint32
@@ -38,8 +39,12 @@ func open(root, shard string, exts ...string) (*corpus, error) {
 	})
 	slices.Sort(c.all)
 	for _, p := range c.all {
+		program := p
+		if !strings.HasSuffix(p, "_test.v") { // each test is a program of its own
+			program = filepath.Dir(p)
+		}
 		h := fnv.New32a()
-		h.Write([]byte(filepath.ToSlash(c.rel(filepath.Dir(p)))))
+		h.Write([]byte(c.rel(program)))
 		if h.Sum32()%c.parts == c.part {
 			c.files = append(c.files, p)
 		}

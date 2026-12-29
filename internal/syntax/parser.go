@@ -17,8 +17,8 @@ func Parse(src string) *File {
 // errors returns all the errors by position, those of the lexer included.
 func (p *parser) errors() []Error {
 	all := p.errs
-	if len(p.lexed) > 0 {
-		all = slices.Concat(p.lexed, p.errs)
+	if len(p.lexed)+len(p.loose) > 0 {
+		all = slices.Concat(p.lexed, p.errs, p.loose)
 	}
 	slices.SortStableFunc(all, func(a, b Error) int { return int(a.Pos - b.Pos) })
 	return all
@@ -35,21 +35,32 @@ const (
 	branchHeader        // of a branch of a match, which has no maps either
 )
 
-type parser struct {
-	src     string
-	toks    []Token
-	i       int
-	errs    []Error
-	lexed   []Error // what the lexer reported, by position
+// around is what an expression is inside of. It all starts again inside of brackets.
+type around struct {
 	hdr     header
 	inEnum  bool // parsing an enum field value
 	inMap   bool // parsing a map literal value
 	inInit  bool // a constant or field default, which a keyword on the next line ends
 	inList  bool // elements of an array literal, separated by blanks
 	inIndex bool // between the brackets of an index, where a range may span lines
-	inDecls bool // the next block holds declarations: those of a file inside `$if`
-	// inArrow is set for the operand of `<-`.
-	inArrow bool
+	inArrow bool // the operand of `<-`
+	inCall  bool // the arguments of a call
+}
+
+type parser struct {
+	src   string
+	toks  []Token
+	i     int
+	errs  []Error
+	lexed []Error // what the lexer reported, by position
+	loose []Error // where V says nothing
+	around
+	inDecls  bool // the next block holds declarations: those of a file inside `$if`
+	branch   bool // the next block is that of a branch, which ends before `else` too
+	flagged  bool // the next block is that of a `$if`
+	inBranch int  // the token that opens the branch of the `match`, or of the `$if`, that this is in, or 0
+	casts    int  // how many are around, which V does not ask to be closed
+	heads    int  // how many headers and branches this is in, for whose blocks V does not ask the `{`
 	// generated is set in an `@[generated]` module, where types may have any name.
 	generated bool
 	// translated is set in an `@[translated]` module, which c2v writes.
@@ -70,8 +81,16 @@ type parser struct {
 	// How many blocks of these the statement is in, counted from its function. Those of
 	// unsafe count from the last defer.
 	defers, unsafes int
+	left            int32    // where the last operand on the left of a statement begins
 	inField         bool     // the type of a field
 	names           []string // of the attributes that are being parsed
+	// decl is the first token of the declaration, and spares how many braces close nothing
+	// in the one that begins before the token sparesOf.
+	decl, spares, sparesOf int
+	stray                  bool // a brace closes nothing outside of the declarations, or one is missing there
+	// lends is set if the brace that closes an interpolation can close a body in it that has
+	// none that opens it, and open when it does.
+	lends, open bool
 }
 
 const (
@@ -124,8 +143,51 @@ func (p *parser) span(from int32) Span {
 	return s
 }
 
+// forgive notes that V goes on here, and says nothing, although something is missing or left
+// over.
+func (p *parser) forgive() {
+	from, to := p.pos(), p.tok().End
+	if p.i > 0 {
+		from = p.toks[p.i-1].Pos
+	}
+	if p.nl() {
+		to = p.prevEnd()
+	}
+	p.loose = append(p.loose, Error{Pos: from, End: to})
+}
+
+// skip leaves out a token as V does, which says nothing, but of a `#line` that is not between
+// statements.
+func (p *parser) skip() {
+	if t := p.tok(); t.Kind == Hash && strings.HasPrefix(p.text(t), "#line") {
+		p.errorAt(t.Pos, t.End, "`#line` goes between statements")
+	}
+	p.forgive()
+	p.next()
+}
+
+// comma takes the one after an element, which V does not ask for.
+func (p *parser) comma() {
+	if !p.got(Comma) {
+		p.apart()
+	}
+}
+
+// apart notes that something should separate the token at the cursor from the last one.
+func (p *parser) apart() {
+	if p.nl() {
+		return
+	}
+	switch p.k() {
+	case Semi, RBrace, RBrack, RParen, EOF:
+	default:
+		p.forgive()
+	}
+}
+
 // missing is the span of something that should be at a place and is not.
 func (p *parser) missing(at int32) Span {
+	p.forgive()
 	p.gap, p.gapAt = at, int32(p.i)+1
 	return Span{at, at}
 }
@@ -176,6 +238,115 @@ func (p *parser) want(k Kind) bool {
 	return false
 }
 
+// mark takes a mark that V does not ask for: it only tells that one is missing at the end of
+// the file, if the last line does not end.
+func (p *parser) mark(k Kind) {
+	switch {
+	case p.got(k):
+	case p.k() != EOF || p.partial || strings.IndexByte(p.src[p.prevEnd():], '\n') >= 0:
+		p.forgive()
+	default:
+		p.want(k)
+	}
+}
+
+// opens takes the brace that opens a body. V does not ask for it either, but then another is
+// left over at the end.
+func (p *parser) opens() bool {
+	if p.got(LBrace) {
+		return true
+	}
+	n := p.peek(1).Kind
+	switch {
+	case p.k() == AttrOpen && n == LBrace: // it is one of the pieces of the attribute
+	case p.k() == Dollar && n != Name && !n.IsKeyword(): // V leaves out the line, and the brace in it
+		p.spare() // counts them
+		p.spares--
+	case p.k() == KwFn && n == LBrace: // it is one of the parameters of a function without a name
+		p.skip()
+		p.next()
+		return true
+	case p.spare():
+		p.spares--
+	case p.lends:
+		p.lends, p.open = false, true
+	case p.lent():
+		if p.peek(p.closing(p.inBranch-p.i)+1).Kind == Dollar { // V leaves out the brace of `$else {`
+			p.spares--
+		}
+		p.inBranch = 0
+	default:
+		return p.want(LBrace)
+	}
+	p.forgive()
+	return true
+}
+
+// lent reports whether a body can end with the brace of the branch that it is in, as `else`
+// comes later: for V that ends the branch too.
+func (p *parser) lent() bool {
+	if p.inBranch == 0 {
+		return false
+	}
+	n := p.closing(p.inBranch - p.i)
+	return n >= 0 && p.elseAhead(n+1)
+}
+
+// spare reports whether there are more braces that close than those that open in the
+// declaration, without those that have been given to a body already.
+func (p *parser) spare() bool {
+	if p.sparesOf != p.decl+1 {
+		p.sparesOf, p.spares = p.decl+1, 0
+		i := p.decl
+		for ; i < len(p.toks) && (i < p.i || !p.border(i-p.i)); i++ {
+			switch p.toks[i].Kind {
+			case LBrace:
+				p.spares--
+			case RBrace:
+				p.spares++
+			}
+		}
+		p.beyond = p.beyond || p.partial && i == len(p.toks)
+	}
+	return p.spares > 0
+}
+
+// begins takes the brace before the values of an enum, or before what an interface asks for.
+// V does not ask for it, nor for the one that opens a body, but then does not find its end.
+func (p *parser) begins() bool {
+	if p.k() == LBrace || p.k() == EOF || p.startsDecl() {
+		return p.want(LBrace)
+	}
+	p.forgive()
+	return true
+}
+
+// lineEnds reports whether the token at the cursor is in another line for V, which only ends
+// one after some tokens.
+func (p *parser) lineEnds() bool {
+	return p.nl() && (p.i == 0 || endsLine(p.toks[p.i-1].Kind))
+}
+
+// skipLine goes to the end of the line.
+func (p *parser) skipLine() {
+	for p.k() != Semi && p.k() != EOF && !p.lineEnds() {
+		p.pass()
+	}
+}
+
+// pass goes over a token that V does not look at. If it is a brace, another one is left over.
+func (p *parser) pass() {
+	switch p.k() {
+	case LBrace:
+		p.spare() // counts them
+		p.spares++
+	case RBrace:
+		p.spare()
+		p.spares--
+	}
+	p.next()
+}
+
 func (p *parser) skipSemis() {
 	for p.k() == Semi {
 		p.next()
@@ -184,21 +355,23 @@ func (p *parser) skipSemis() {
 
 // within runs f as if outside of any header, as inside brackets.
 func (p *parser) within(f func()) {
-	h, e, m, in, li, ix, ar := p.hdr, p.inEnum, p.inMap, p.inInit, p.inList, p.inIndex, p.inArrow
-	p.hdr, p.inEnum, p.inMap, p.inInit, p.inList, p.inIndex, p.inArrow = noHeader, false, false, false, false, false, false
+	old := p.around
+	p.around = around{}
 	f()
-	p.hdr, p.inEnum, p.inMap, p.inInit, p.inList, p.inIndex, p.inArrow = h, e, m, in, li, ix, ar
+	p.around = old
 }
 
 func (p *parser) withHeader(h header, f func()) {
 	old, li := p.hdr, p.inList
 	p.hdr, p.inList = h, false
+	p.heads++
 	f()
+	p.heads--
 	p.hdr, p.inList = old, li
 }
 
 func isTypeName(s string) bool {
-	s = strings.TrimLeft(s, "_@")
+	s = strings.TrimLeft(s, "_")
 	return s != "" && s[0] >= 'A' && s[0] <= 'Z'
 }
 
@@ -250,8 +423,11 @@ func (p *parser) border(n int) bool {
 		return false
 	}
 	switch p.toks[i].Kind {
-	case KwFn, KwPub, KwStruct, KwEnum, KwUnion, KwType, KwConst, KwInterface, KwImport, KwModule, KwGlobal, AttrOpen:
+	case KwFn, KwStruct, KwEnum, KwUnion, KwType, KwConst, KwInterface, KwImport, AttrOpen:
 		return true
+	case KwPub, KwModule, KwGlobal: // but not `pub:`, for the fields that come next
+		k := p.toks[min(i+1, len(p.toks)-1)].Kind
+		return k != Colon && k != KwMut
 	}
 	return false
 }
@@ -286,11 +462,15 @@ func (p *parser) startsDecl() bool {
 			}
 		}
 		return false
-	case KwPub:
-		n := p.peek(1).Kind
-		return n != Colon && n != KwMut && p.peek(2).Kind != Colon // pub module_mut:
+	case KwPub: // in a struct it may be without its colon
+		switch n := p.peek(1); n.Kind {
+		case KwFn, KwStruct, KwEnum, KwUnion, KwType, KwConst, KwInterface, KwGlobal, KwPub:
+			return !n.NL && p.peek(2).Kind != Colon
+		}
+		return false
 	case KwConst, KwInterface, KwImport, KwModule, KwGlobal:
-		return p.peek(1).Kind != Colon && p.peek(1).Kind != KwMut
+		n := p.peek(1).Kind
+		return n != Colon && n != KwMut && n != p.k()
 	case KwStruct, KwEnum, KwUnion, KwType:
 		return p.peek(1).Kind == Name
 	case AttrOpen:
@@ -357,7 +537,8 @@ func (p *parser) attrs() (out []*Attr) {
 const sameBrackets = "the attributes of a line go between the same brackets, separated by `;`"
 
 // attr parses what is between the brackets that come next. p.names has the attributes
-// that there are already, from the place names on, which none can repeat.
+// that there are already, from the place names on, which none can repeat, unless it is below
+// zero.
 func (p *parser) attr(names int) (a *Attr, closed bool) {
 	start := p.pos()
 	p.next()
@@ -365,47 +546,58 @@ func (p *parser) attr(names int) (a *Attr, closed bool) {
 	if p.k() == RBrack {
 		p.errorAt(start, p.tok().End, "there is no attribute between the brackets")
 	}
-	depth := 1
-	first := true // at the beginning of an attribute
-	for depth > 0 && p.k() != EOF {
-		if before := p.toks[p.i-1].Kind; depth == 1 && first && before != Comma {
-			if name := p.attrName(); name != "" {
-				if slices.Contains(p.names[names:], name) {
-					p.errorAt(p.pos(), p.pos()+int32(len(name)), "the attribute `"+name+"` is already there")
-				}
-				p.names = append(p.names, name)
-			} else if before == Semi && p.k() == RBrack {
-				p.unexpected("an attribute after `;`")
+	conditional := p.k() == KwIf // and all of it is the condition
+	for p.k() != RBrack && p.k() != EOF {
+		if p.nl() {
+			if p.k() == AttrOpen { // V does not ask for the bracket before others
+				a.Span = p.span(start)
+				return a, true
+			}
+			if p.k() == RBrace || p.startsDecl() { // it is not closed yet
+				p.unexpected("`]`")
+				a.Span = p.span(start)
+				return a, false
 			}
 		}
-		if depth == 1 && first && p.customAttr() {
-			a.Uses = append(a.Uses, p.attrUse())
-			first = false
+		if conditional {
+			p.next()
 			continue
 		}
-		if p.nl() && p.startsDecl() { // the bracket is not closed yet
-			p.unexpected("`]`")
-			a.Span = p.span(start)
-			return a, false
+		name := p.attrName()
+		if names >= 0 && slices.Contains(p.names[names:], name) {
+			p.errorAt(p.pos(), p.pos()+int32(len(name)), "the attribute `"+name+"` is already there")
+		} else if name != "" {
+			p.names = append(p.names, name)
 		}
-		first = p.k() == Semi || p.k() == Comma
-		switch p.k() {
-		case LBrack, AttrOpen, HashLBrack:
-			depth++
-		case RBrack:
-			depth--
-		case LBrace, RBrace:
-			p.unexpected("`]`")
-			a.Span = p.span(start)
-			return a, false
-		case Colon:
-			if n := p.peek(1); depth == 1 && (n.Kind == RBrack || n.Kind == Colon) {
-				p.errorAt(n.Pos, n.End, "expected a value after `:`")
+		if p.customAttr() {
+			a.Uses = append(a.Uses, p.attrUse())
+			continue
+		}
+		if p.next().Kind == Semi && p.k() == RBrack {
+			p.unexpected("an attribute after `;`")
+		}
+		if name != "" && p.k() == Dot && p.peek(1).Kind == Name {
+			p.i += 2
+		}
+		if p.k() == LParen {
+			for p.k() != RParen && p.k() != EOF && !p.startsDecl() {
+				p.next()
+			}
+			p.got(RParen)
+		} else if p.got(Colon) {
+			switch p.k() {
+			case RBrack, Colon, LBrack, RBrace:
+				p.errorAt(p.pos(), p.tok().End, "expected a value after `:`")
+			default:
+				p.next()
 			}
 		}
-		p.next()
 	}
+	p.mark(RBrack)
 	a.Span = p.span(start)
+	for conditional && !p.nl() && (p.k() == RBrack || p.k() == Question) { // V leaves them out
+		p.skip()
+	}
 	return a, true
 }
 
@@ -430,7 +622,11 @@ func (p *parser) fieldAttrs() (out []*Attr) {
 		if len(out) > 0 {
 			p.errorAt(p.pos(), p.tok().End, sameBrackets)
 		}
-		a, closed := p.attr(names)
+		from := names
+		if p.k() == LBrack && p.peek(1).Kind == Name { // V takes them for what is generic in the type
+			from = -1
+		}
+		a, closed := p.attr(from)
 		out = append(out, a)
 		if !closed {
 			break
@@ -456,15 +652,32 @@ func (p *parser) attrUse() *StructLit {
 	var name Expr = p.ident()
 	for p.k() == Dot {
 		p.next()
-		sel := &Selector{X: name, Sel: p.name("the name of an attribute")}
+		sel := &Selector{X: name}
+		if p.k() == LParen { // V does not ask for it
+			sel.Sel = &Ident{exprNode{p.missing(p.prevEnd())}, ""}
+		} else {
+			sel.Sel = p.name("the name of an attribute")
+		}
 		sel.Span = p.span(start)
 		name = sel
 	}
 	use := &StructLit{Type: name, LBrace: p.prevEnd()}
 	switch p.k() {
 	case LParen:
-		call := p.call(name).(*Call)
-		use.LBrace, use.Fields = call.LParen, call.Args
+		use.LBrace = p.next().Pos
+		p.within(func() {
+			for p.k() != RParen && p.k() != RBrack && p.k() != EOF && !p.startsDecl() {
+				if p.got(Comma) || p.got(Semi) { // V does not ask for them
+					continue
+				}
+				before := p.i
+				use.Fields = append(use.Fields, p.arg())
+				if p.i == before {
+					p.next()
+				}
+			}
+		})
+		p.mark(RParen)
 	case Colon:
 		p.next()
 		use.LBrace = p.prevEnd()
@@ -490,7 +703,18 @@ func (p *parser) file(f *File) {
 			return
 		}
 		before := p.i
+		p.decl = p.i
 		d := p.topLevel()
+		if x, ok := d.(*ExprStmt); ok && !p.nl() && (f.Module == nil || f.Module.Name.Name == "main") {
+			id, _ := x.X.(*Ident)
+			switch k, n := p.k(), p.peek(1).Kind; k {
+			case KwConst, KwGlobal, KwFn, KwStruct, KwEnum, KwInterface:
+				if id != nil && (n == Name || n == Dot) {
+					p.errorAt(id.P, id.E, "unexpected `"+id.Name+"` before a declaration")
+				}
+			}
+		}
+		p.apart()
 		f.Decls = append(f.Decls, d)
 		switch d := d.(type) {
 		case *ModuleDecl:
@@ -502,6 +726,7 @@ func (p *parser) file(f *File) {
 		}
 		if p.i == before {
 			t := p.next()
+			p.stray = p.stray || t.Kind == RBrace
 			p.errorAt(t.Pos, t.End, "unexpected `"+p.describe(t)+"`")
 		}
 	}
@@ -609,7 +834,7 @@ func (p *parser) topLevel() Stmt {
 	start := p.pos()
 	attrs := p.attrs()
 	pub := false
-	if p.k() == KwPub {
+	for p.k() == KwPub {
 		p.next()
 		pub = true
 	}
@@ -618,6 +843,12 @@ func (p *parser) topLevel() Stmt {
 		p.next()
 	}
 	switch p.k() {
+	case LBrack: // for V it is an attribute
+		if n := p.closing(0); n > 0 && p.peek(n+1).Kind != Dot {
+			p.skip()
+			p.i += n
+			return &EmptyStmt{stmtNode{p.span(start)}}
+		}
 	case KwModule:
 		if p.peek(1).Kind == Name || p.peek(1).Kind.IsKeyword() || p.peek(1).NL {
 			p.next()
@@ -632,6 +863,9 @@ func (p *parser) topLevel() Stmt {
 					p.next()
 					p.got(Name)
 				}
+			} else if t := p.tok(); t.Kind == Name && !t.NL {
+				p.errorAt(t.Pos, t.End, "a file is only of one module")
+				p.next()
 			}
 			for _, a := range attrs {
 				p.generated = p.generated || p.src[a.P:a.E] == "@[generated]"
@@ -653,16 +887,20 @@ func (p *parser) topLevel() Stmt {
 	case KwInterface:
 		return p.interfaceDecl(start, attrs, pub)
 	case KwType:
-		if n := p.peek(1).Kind; n == Name {
-			return p.typeDecl(start, attrs, pub)
-		}
+		return p.typeDecl(start, attrs, pub)
 	case KwFn:
-		if p.isFnDecl() {
-			d := p.fnDecl(start, attrs, pub)
-			d.Comptime = comptime
-			return d
-		}
+		d := p.fnDecl(start, attrs, pub)
+		d.Comptime = comptime
+		return d
 	case Dollar:
+		if n := p.peek(1).Kind; n == EOF || n == KwFn {
+			t := p.next()
+			p.errorAt(t.Pos, t.End, "expected `if` or `match` after `$`")
+			if n == KwFn {
+				return p.fnDecl(start, attrs, pub)
+			}
+			return &BadStmt{stmtNode{p.span(start)}}
+		}
 		if p.peek(1).Kind == KwIf {
 			x := p.ifExpr(true, p.declBlock)
 			return &ComptimeIfDecl{stmtNode{x.Span}, x}
@@ -672,44 +910,23 @@ func (p *parser) topLevel() Stmt {
 			return &ExprStmt{stmtNode{x.Span}, x}
 		}
 	}
+	if n := len(attrs); n > 0 && strings.HasPrefix(p.src[attrs[n-1].P:], "@[if ") && p.k() != EOF {
+		p.forgive() // V leaves out what comes next, unless the condition is true
+		p.pass()
+		p.skipLine()
+		return &EmptyStmt{stmtNode{p.span(start)}}
+	}
 	if pub {
-		p.unexpected("a declaration after `pub`")
+		if p.k() == EOF {
+			p.unexpected("a declaration after `pub`")
+		} else { // V does not ask for it
+			p.forgive()
+		}
 		if p.nl() {
 			return &BadStmt{stmtNode{p.span(start)}}
 		}
 	}
 	return p.stmt()
-}
-
-// isFnDecl tells `fn (r T) name()` from the function literal `fn (x int) {}`.
-func (p *parser) isFnDecl() bool {
-	n := p.peek(1).Kind
-	if n != LParen {
-		return n == Name || n.IsKeyword() || n == EOF || p.peek(1).NL
-	}
-	depth := 0
-	for j := 1; !p.border(j); j++ {
-		switch t := p.peek(j); t.Kind {
-		case LParen, LBrack, LBrace:
-			depth++
-		case RParen, RBrack, RBrace:
-			if depth--; depth == 0 {
-				a, b := p.peek(j+1), p.peek(j+2)
-				switch {
-				case a.Kind == Name || a.Kind.IsKeyword():
-					return b.Kind == LParen || b.Kind == LBrack && b.Pos == a.End
-				case a.Kind >= Not && a.Kind <= Dec:
-					return b.Kind == LParen
-				case a.Kind == LBrack:
-					return b.Kind == RBrack && (p.peek(j+3).Kind == LParen || p.peek(j+3).Kind == Assign)
-				}
-				return false
-			}
-		case EOF:
-			return false
-		}
-	}
-	return false
 }
 
 func (p *parser) declBlock() *Block {
@@ -754,7 +971,13 @@ func (p *parser) importDecl() Stmt {
 				p.next()
 			}
 		}
-		p.want(RBrace)
+		p.mark(RBrace)
+	}
+	if k := p.k(); !p.nl() && k != EOF && k != Semi && k != KwImport && k != RBrace {
+		p.unexpected("the end of the line: each `import` takes one module")
+		for !p.nl() && p.k() != EOF && p.k() != Semi {
+			p.next()
+		}
 	}
 	d.Span = p.span(start)
 	return d
@@ -766,11 +989,17 @@ func (p *parser) constDecl(start int32, attrs []*Attr, pub bool) Stmt {
 	spec := func() {
 		from := p.pos()
 		s := &ConstSpec{Attrs: p.attrs()}
-		s.Name = p.name("constant name")
+		if p.nameless() {
+			return
+		}
+		s.Name = p.newName("constant name")
 		if s.Lang = p.lang(&s.Name); (s.Lang != "" || p.translated) && p.k() != Assign { // const C.X int
 			if !p.nl() && p.startsType() {
 				s.Type = p.typ()
 			}
+		} else if p.k() != Assign && (p.startsExpr() || p.k() == LBrace && !p.nl()) { // V does not ask for the `=`
+			p.forgive()
+			s.Value = p.initExpr()
 		} else if p.want(Assign) {
 			s.Value = p.initExpr()
 		}
@@ -787,6 +1016,17 @@ func (p *parser) constDecl(start int32, attrs []*Attr, pub bool) Stmt {
 	return d
 }
 
+// nameless takes the mark that is where the name of a constant or of a variable goes. The
+// declaration ends there for V, which says nothing.
+func (p *parser) nameless() bool {
+	if k := p.k(); k == Name || k == EOF || k.IsKeyword() || p.startsDecl() {
+		return false
+	}
+	p.forgive()
+	p.pass()
+	return true
+}
+
 func (p *parser) initExpr() Expr {
 	old := p.inInit
 	p.inInit = true
@@ -801,6 +1041,10 @@ func (p *parser) list(end Kind, entry func()) {
 		p.skipSemis()
 		if p.k() == end {
 			p.next()
+			return
+		}
+		if p.k() == EOF && p.open {
+			p.open = false
 			return
 		}
 		if p.k() == EOF || p.startsDecl() && p.k() != AttrOpen {
@@ -825,8 +1069,11 @@ func (p *parser) globalDecl(start int32, attrs []*Attr) Stmt {
 		for p.k() == KwVolatile || p.k() == KwMut || p.k() == KwConst || p.k() == KwPub {
 			p.next()
 		}
+		if p.nameless() {
+			return
+		}
 		s := &GlobalSpec{Name: p.name("variable name")}
-		if n := s.Name; n.Name == "array" || basicTypes[n.Name] && n.Name != "byte" && n.Name != "chan" && n.Name != "thread" {
+		if n := s.Name; n.Name == "array" || isBasic(n.Name) && n.Name != "byte" && n.Name != "chan" && n.Name != "thread" {
 			p.errorAt(n.P, n.E, "`"+n.Name+"` is a type, and a variable cannot be called like it")
 		}
 		s.Lang = p.lang(&s.Name)
@@ -849,7 +1096,14 @@ func (p *parser) globalDecl(start int32, attrs []*Attr) Stmt {
 	}
 	if p.k() == LParen {
 		d.LParen = p.next().Pos
-		p.list(RParen, spec)
+		p.list(RParen, func() {
+			if k := p.k(); k != Name && k != AttrOpen && !k.IsKeyword() {
+				p.forgive()
+				p.pass()
+				return
+			}
+			spec()
+		})
 	} else {
 		spec()
 	}
@@ -872,41 +1126,47 @@ func (p *parser) enumDecl(start int32, attrs []*Attr, pub bool) Stmt {
 		p.next()
 		d.Name = p.name("enum name")
 	}
-	if p.got(KwAs) {
+	if p.got(KwAs) && p.k() != LBrace {
 		d.Base = p.typ()
 	}
 	d.LBrace = p.pos()
-	if p.want(LBrace) {
-		var field func()
-		field = func() {
-			if p.k() == Dollar && p.peek(1).Kind == KwIf {
-				p.comptimeFields(field)
-				return
-			}
-			from := p.pos()
-			attrs := p.attrs()
-			if p.k() == LBrack {
-				a, _ := p.attr(len(p.names))
-				attrs = append(attrs, a)
-				p.skipSemis()
-			}
-			if p.k() != Name && !p.k().IsKeyword() {
-				return
-			}
-			f := &EnumField{Attrs: attrs, Name: p.ident()}
-			if p.got(Assign) {
-				old := p.inEnum
-				p.inEnum = true
-				f.Value = p.initExpr()
-				p.inEnum = old
-			}
-			f.Attrs = append(f.Attrs, p.fieldAttrs()...)
-			f.Span = p.span(from)
-			d.Fields = append(d.Fields, f)
-			p.got(Comma)
-		}
-		p.list(RBrace, field)
+	if !p.begins() {
+		d.Span = p.span(start)
+		return d
 	}
+	var field func()
+	field = func() {
+		if p.k() == Dollar && p.peek(1).Kind == KwIf {
+			p.comptimeFields(field)
+			return
+		}
+		from := p.pos()
+		attrs := p.attrs()
+		if p.k() == LBrack {
+			a, _ := p.attr(len(p.names))
+			attrs = append(attrs, a)
+			p.skipSemis()
+		}
+		if p.k() == RBrace || p.k() == EOF { // there is no value after them
+			return
+		}
+		if p.k() != Name && !p.k().IsKeyword() {
+			p.skip()
+			return
+		}
+		f := &EnumField{Attrs: attrs, Name: p.ident()}
+		if !p.lineEnds() && p.got(Assign) {
+			old := p.inEnum
+			p.inEnum = true
+			f.Value = p.initExpr()
+			p.inEnum = old
+		}
+		f.Attrs = append(f.Attrs, p.fieldAttrs()...)
+		f.Span = p.span(from)
+		d.Fields = append(d.Fields, f)
+		p.comma()
+	}
+	p.list(RBrace, field)
 	d.Span = p.span(start)
 	return d
 }
@@ -924,7 +1184,7 @@ func (p *parser) comptimeFields(field func()) {
 		if p.k() != LBrace {
 			p.withHeader(strictHeader, func() { p.expr(precLowest) })
 		}
-		if p.want(LBrace) {
+		if p.opens() {
 			p.list(RBrace, field)
 		}
 		if p.k() != Dollar || p.peek(1).Kind != KwElse {
@@ -933,19 +1193,30 @@ func (p *parser) comptimeFields(field func()) {
 	}
 }
 
+// isForeign reports whether a name is that of another language, which goes before the names
+// of it.
+func isForeign(name string) bool { return name == "C" || name == "JS" || name == "WASM" }
+
 // lang returns the language that a name begins with, and what is between them: JS.Foo
 // for JS.Foo.bar. The name becomes the last one.
 func (p *parser) lang(name **Ident) string {
 	lang := ""
-	if (*name).Name == "C" || (*name).Name == "JS" || (*name).Name == "WASM" {
+	after := func() *Ident { // V does not ask for it
+		for p.next(); p.k() == Dot; {
+			p.skip()
+		}
+		if k := p.k(); k == Name || k == EOF || k.IsKeyword() || p.nl() {
+			return p.name("name")
+		}
+		return &Ident{exprNode{p.missing(p.prevEnd())}, ""}
+	}
+	if isForeign((*name).Name) {
 		if p.k() == Dot {
 			lang = (*name).Name
-			p.next()
-			*name = p.name("name")
+			*name = after()
 			for p.k() == Dot && p.attached() { // JS.Foo.bar
 				lang += "." + (*name).Name
-				p.next()
-				*name = p.name("name")
+				*name = after()
 			}
 		}
 	}
@@ -988,15 +1259,22 @@ func (p *parser) typeParams() (out []*Ident, constraints []Expr) {
 		case Lifetime:
 			p.next()
 		default:
-			p.unexpected("type parameter")
+			if p.k() == Caret {
+				p.unexpected("a type parameter")
+			}
+			if p.k() == LParen && p.peek(1).Kind == RBrack {
+				p.skip()
+				break
+			}
 			if p.k() == LParen || p.k() == LBrace || p.nl() {
+				p.want(RBrack)
 				return out, constraints
 			}
-			p.next()
+			for k := p.k(); k != Comma && k != RBrack && k != LParen && k != LBrace && k != EOF && !p.nl(); k = p.k() {
+				p.skip() // V looks for the next name after the comma
+			}
 		}
-		if !p.got(Comma) {
-			break
-		}
+		p.got(Comma)
 	}
 	p.want(RBrack)
 	return out, constraints
@@ -1006,7 +1284,7 @@ func (p *parser) typeParams() (out []*Ident, constraints []Expr) {
 // name, and then d.Name is nil.
 func (p *parser) structDecl(start int32, attrs []*Attr, pub, isType bool) *StructDecl {
 	d := &StructDecl{Attrs: attrs, Pub: pub, Union: p.next().Kind == KwUnion}
-	if !isType || p.k() != LBrace {
+	if !isType {
 		d.Name = p.newName("struct name")
 		d.Lang = p.lang(&d.Name)
 		d.TypeParams, d.Constraints = p.typeParams()
@@ -1021,8 +1299,8 @@ func (p *parser) structDecl(start int32, attrs []*Attr, pub, isType bool) *Struc
 		}
 	}
 	d.LBrace = p.pos()
-	if p.k() == LBrace {
-		p.next()
+	if p.k() == LBrace || isType {
+		p.opens()
 		d.Fields, _ = p.fields(false, isType)
 		for _, f := range d.Fields {
 			if f.Name == nil && d.Lang == "C" {
@@ -1041,13 +1319,24 @@ func (p *parser) structDecl(start int32, attrs []*Attr, pub, isType bool) *Struc
 func (p *parser) fields(isInterface, loose bool) (fields []*Field, methods []*FnDecl) {
 	mut, pub := false, false
 	late := false // it is too late to embed a type
+	nameless := loose && !isInterface
 	var entry func()
 	entry = func() {
+		switch p.toks[p.i-1].Kind {
+		case LBrace, Semi, Comma, Colon:
+		default:
+			p.apart()
+		}
 		// Access modifiers: `mut:`, `pub:`, `pub mut:`, `__global:`, `module:`.
 		k, k1, k2 := p.k(), p.peek(1).Kind, p.peek(2).Kind
-		moduleMut := k == KwPub && k1 == Name && p.text(p.peek(1)) == "module_mut"
+		if k == KwMut && isInterface { // it is for all that comes after, with a colon or without it
+			p.next()
+			p.got(Colon)
+			mut, pub, late = true, false, true
+			return
+		}
 		switch {
-		case (k == KwPub && k1 == KwMut || moduleMut) && k2 == Colon:
+		case k == KwPub && (k1 == KwMut || k1 == Name && p.text(p.peek(1)) == "module_mut") && k2 == Colon:
 			p.i += 3
 			mut, pub, late = true, true, true
 			return
@@ -1065,29 +1354,37 @@ func (p *parser) fields(isInterface, loose bool) (fields []*Field, methods []*Fn
 			p.comptimeFields(entry)
 			loose = old
 			return
+		case k == Dollar:
+			p.skipLine()
+			return
+		}
+		if nameless && k == AttrOpen && k1 == RBrace {
+			p.skip()
+			return
 		}
 		attrs := p.attrs()
-		// Modifiers of a single field, instead of those above it: `pub mut b int`.
-		if p.modifiesField() {
+		// Modifiers of a single field, instead of those above it: `pub mut b int`. A struct
+		// without a name does not have them.
+		if !nameless && p.modifiesField() {
 			oldMut, oldPub := mut, pub
 			defer func() { mut, pub = oldMut, oldPub }()
-			pub = p.k() == KwPub
-			if p.next(); pub && p.modifiesField() {
+			pub = p.next().Kind == KwPub
+			mut = !pub
+			if pub && (p.k() == KwMut && p.modifiesField() || p.k() == Name && p.text(p.tok()) == "module_mut") {
 				p.next()
-			} else if pub && p.k() == Name && p.text(p.tok()) == "module_mut" && p.peek(1).Kind == Name {
-				p.next()
-			} else {
-				mut = !pub
+				mut = true
 			}
-			mut = mut || p.toks[p.i-1].Kind != KwPub
 			late = true
 			attrs = append(attrs, p.attrs()...)
+		}
+		if p.k() == RBrace || p.k() == EOF { // there is no field after them
+			return
 		}
 		from := p.pos()
 		if len(attrs) > 0 {
 			from = attrs[0].P
 		}
-		if v, t := p.peek(1), p.peek(2); p.k() == KwVolatile && !v.NL && (v.Kind == Name || v.Kind.IsKeyword()) && !t.NL &&
+		if v, t := p.peek(1), p.peek(2); p.k() == KwVolatile && (v.Kind == Name || v.Kind.IsKeyword()) && !t.NL &&
 			t.Kind != Semi && t.Kind != RBrace && t.Kind != Assign && t.Kind != AttrOpen && t.Kind != EOF {
 			p.next() // `volatile a int`, but not the field `volatile int`
 		}
@@ -1095,30 +1392,31 @@ func (p *parser) fields(isInterface, loose bool) (fields []*Field, methods []*Fn
 		t, n := p.tok(), p.peek(1)
 		named := t.Kind == Name || t.Kind.IsKeyword() && (t.Kind != KwFn || n.Kind != LParen) && (t.Kind != KwStruct || n.Kind != LBrace)
 		switch {
-		case isInterface && named && (n.Kind == LParen || n.Kind == LBrack && n.Pos == t.End && p.peek(3).Kind != Dot) &&
-			(n.Kind == LParen || !isTypeName(p.text(t))):
+		case isInterface && named && (n.Kind == LParen || n.Kind == LBrack && n.Pos == t.End && !isTypeName(p.text(t)) &&
+			(p.peek(2).Kind == Name || p.peek(2).Kind == Lifetime) && p.peek(3).Kind != Dot):
 			m := &FnDecl{Attrs: attrs, Pub: true, Name: p.ident()}
-			p.signature(m)
+			p.signature(m, true)
 			m.Sig = p.span(from)
 			m.Attrs = append(m.Attrs, p.attrsInline()...)
 			m.Span = p.span(from)
 			methods = append(methods, m)
 			return
 		case named && n.Kind == Comma && !n.NL && !isInterface: // a, b int
-			for i := 1; p.peek(i).Kind == Comma; i += 2 {
-				if q := p.peek(i + 2); q.Kind != Comma && (q.NL || !p.startsTypeAt(i+2)) {
-					p.i += i
-					p.unexpected("the type of these fields")
-					return
-				}
-			}
 			first := len(fields)
 			for ok := true; ok; ok = p.got(Comma) {
+				if k := p.k(); k != Name && !k.IsKeyword() && k != RBrace && k != EOF {
+					p.skip() // `a, , b int`
+					continue
+				}
 				f := &Field{Mut: mut, Pub: pub, Attrs: attrs, Name: p.name("the name of a field")}
 				f.Span, from = p.span(from), p.peek(1).Pos
 				fields = append(fields, f)
 			}
-			x := p.typ()
+			var x Expr = p.missingExpr()
+			if !p.nl() {
+				x = p.typ()
+				p.inlineSum(x)
+			}
 			attrs = append(slices.Clip(attrs), p.fieldAttrs()...)
 			for _, f := range fields[first:] {
 				f.Type, f.Attrs = x, attrs
@@ -1127,31 +1425,71 @@ func (p *parser) fields(isInterface, loose bool) (fields []*Field, methods []*Fn
 			last.Span = p.span(last.P)
 			late = true
 			return
+		case t.Kind == KwFn && n.Kind == LParen && !isInterface: // V takes it for the name
+			p.forgive()
+			f.Name = p.ident()
+			f.Type = p.typ()
+			late = true
 		case named && p.namesField():
 			f.Name = p.ident()
-			if p.k() == KwMut {
+			if p.k() == KwMut && !nameless {
 				p.errorAt(p.pos(), p.tok().End, "`mut` goes before the name of a field, or in a line `mut:` above it")
 			}
-			p.inField = true
-			f.Type = p.typ()
-			p.inField = false
+			if p.k() == KwVolatile {
+				f.Type = p.missingExpr()
+			} else {
+				p.inField = true
+				f.Type = p.typ()
+				p.inField = false
+				p.inlineSum(f.Type)
+			}
 			late = true
-		case named || t.Kind == Amp:
+		case named && (n.Kind == Assign || n.Kind == AttrOpen) && !n.NL:
+			if late = true; t.Kind == Name && isTypeName(p.text(t)) { // `Bar = baz` embeds it too
+				f.Type = p.ident()
+				break
+			}
+			f.Name = p.ident()
+			f.Type = p.missingExpr()
+		case t.Kind.IsKeyword() && n.NL && n.Kind != RBrace && !endsLine(t.Kind): // V looks for its type in the next line
+			f.Name = p.ident()
+			if nameless && p.k() == Name {
+				f.Type = p.typ()
+			} else {
+				f.Type = p.missingExpr()
+			}
+			late = true
+		case t.Kind.IsKeyword() && (nameless || t.Kind == KwType || !p.startsType()):
+			f.Name = p.ident()
+			f.Type = p.missingExpr()
+		case named:
 			f.Type = p.typ()
+			if s, ok := f.Type.(*Selector); ok && !loose && !isInterface && s.Sel.Name != "" && s.Sel.Name[0] >= 'a' && s.Sel.Name[0] <= 'z' {
+				p.errorAt(int32(s.X.Pos()), int32(s.X.End()), "expected the name of a field, or a type to embed")
+			}
 			if x, ok := f.Type.(*Ident); ok && !isTypeName(x.Name) && !p.generated {
-				// `count` alone: the type has not been typed yet.
+				// `count` alone: the type has not been typed yet. V takes it for an embedded
+				// type, and does not look for it.
 				f.Name = x
 				f.Type = &BadExpr{exprNode{Span{x.E, x.E}}}
-				p.errorAt(x.P, x.E, "expected a type for field `"+x.Name+"`")
-			} else if p.k() == AttrOpen && !p.nl() && n.Kind != Dot {
-				late = true // for V `Bar @[skip]` is a field like any other
+				alone := p.nl() || p.k() == Semi || p.k() == RBrace || p.k() == EOF
+				if alone && !loose && (late || len(attrs) > 0) {
+					p.errorAt(x.P, x.E, "expected a type for field `"+x.Name+"`")
+				}
+				late = late || !alone
 			} else if !loose {
 				p.checkEmbed(f, fields, late)
 			}
 		default:
+			p.skip()
 			return
 		}
 		old := len(f.Attrs)
+		if isInterface { // they have no attributes
+			f.Span = p.span(from)
+			fields = append(fields, f)
+			return
+		}
 		f.Attrs = append(f.Attrs, p.fieldAttrs()...)
 		if p.k() == Assign && !p.nl() {
 			if len(f.Attrs) > old {
@@ -1169,32 +1507,61 @@ func (p *parser) fields(isInterface, loose bool) (fields []*Field, methods []*Fn
 	return fields, methods
 }
 
+// endsLine reports whether V ends the line after such a token.
+func endsLine(k Kind) bool {
+	switch k {
+	case Name, Number, String, Rune, Lifetime, RParen, RBrack, RBrace, Not, Question, Hash,
+		KwBreak, KwContinue, KwNil, KwNone, KwReturn, KwTrue, KwFalse:
+		return true
+	}
+	return false
+}
+
 // modifiesField reports whether the `pub` or `mut` that comes next is not the name of a
 // field, or of a type, but what the field after it is.
 func (p *parser) modifiesField() bool {
 	k, a, b := p.k(), p.peek(1), p.peek(2)
-	if k != KwPub && k != KwMut || a.NL {
+	if k != KwPub && k != KwMut {
 		return false
-	}
-	if a.Kind == KwMut || a.Kind == AttrOpen {
-		return true
 	}
 	switch a.Kind {
+	case Colon, KwMut, AttrOpen:
+		return true
 	case Name:
-		switch s := p.text(a); {
-		case s == "map" && b.Kind == LBrack, (s == "chan" || s == "thread") && !b.NL && p.startsTypeAt(2):
-			return false
-		case b.Kind == LBrack && isTypeName(s): // pub Box[int]
-			return p.typeAfterBrackets(2)
+		switch s := p.text(a); s {
+		case "map":
+			if b.Kind == LBrack {
+				return false
+			}
+		case "chan", "thread":
+			if !b.NL && p.startsTypeAt(2) {
+				return false
+			}
 		}
-	case KwFn, KwStruct, KwUnion, KwShared, KwAtomic:
-		return false
+	case KwFn, KwTypeOf:
+		if b.Kind == LParen {
+			return false
+		}
+	case KwStruct, KwUnion:
+		if b.Kind == LBrace {
+			return false
+		}
+	case KwShared, KwAtomic:
+		if p.startsTypeAt(2) {
+			return false
+		}
 	default:
 		if !a.Kind.IsKeyword() {
 			return false
 		}
 	}
-	return !b.NL && (b.Kind == Comma || p.startsTypeAt(2))
+	switch b.Kind {
+	case Semi, RBrace, Assign, AttrOpen, Dot, EOF:
+		return false
+	case LBrack: // pub Box[int]
+		return p.typeAfterBrackets(2)
+	}
+	return !b.NL || a.Kind.IsKeyword() && !endsLine(a.Kind)
 }
 
 // namesField reports whether the word that comes next is the name of a field, with its
@@ -1255,7 +1622,7 @@ func (p *parser) interfaceDecl(start int32, attrs []*Attr, pub bool) Stmt {
 	p.longName(d.Name)
 	d.TypeParams, d.Constraints = p.typeParams()
 	d.LBrace = p.pos()
-	if p.want(LBrace) {
+	if p.begins() {
 		fields, methods := p.fields(true, true)
 		d.Methods = methods
 		for i, m := range methods {
@@ -1288,9 +1655,19 @@ func (p *parser) longName(id *Ident) {
 func (p *parser) typeDecl(start int32, attrs []*Attr, pub bool) Stmt {
 	p.next()
 	d := &TypeDecl{Attrs: attrs, Pub: pub, Name: p.newName("type name")}
-	d.Lang = p.lang(&d.Name)
+	if s := d.Name.Name; (s == "C" || s == "JS") && p.k() == Name && !p.nl() { // V does not ask for the dot
+		d.Lang, d.Name = s, p.ident()
+	} else {
+		d.Lang = p.lang(&d.Name)
+	}
 	d.TypeParams, d.Constraints = p.typeParams()
 	if p.want(Assign) {
+		if p.k() == Assign { // V leaves out the line
+			d.Variants = append(d.Variants, p.missingExpr())
+			p.skipLine()
+			d.Span = p.span(start)
+			return d
+		}
 		p.got(Pipe)
 		for {
 			v := p.typ()
@@ -1407,10 +1784,21 @@ func (p *parser) fnDecl(start int32, attrs []*Attr, pub bool) *FnDecl {
 	sig := p.pos()
 	p.next()
 	d := &FnDecl{Attrs: attrs, Pub: pub}
-	if p.k() == LParen {
-		params := p.params(true, true)
-		if len(params) > 0 {
-			d.Receiver = params[0]
+	if p.got(LParen) {
+		p.within(func() {
+			p.skipSemis()
+			if p.k() == RParen || p.k() == EOF || p.k() == LBrace || p.k() == RBrace || p.startsDecl() {
+				p.unexpected("a receiver")
+			} else {
+				if p.k() == LParen {
+					p.unexpected("the name of a receiver")
+				}
+				d.Receiver = p.param(false, true)
+			}
+		})
+		p.mark(RParen)
+		if p.k() == RParen {
+			p.skip()
 		}
 	}
 	if k := p.k(); d.Receiver != nil && k >= Not && k <= Dec {
@@ -1428,9 +1816,12 @@ func (p *parser) fnDecl(start int32, attrs []*Attr, pub bool) *FnDecl {
 		s := p.span(from)
 		d.Name = &Ident{exprNode{s}, s.Text(p.src)}
 	} else {
-		d.Name = p.name("function name")
+		d.Name = p.fnName()
 		d.Lang = p.lang(&d.Name)
 		if d.Lang == "" && p.k() == Dot { // fn Type.name()
+			if d.Receiver != nil && d.Name.Name != "" {
+				p.errorAt(d.Name.P, d.Name.E, "a function that is called on a type has no receiver")
+			}
 			p.next()
 			d.Static = d.Name
 			d.Name = p.name("function name")
@@ -1439,12 +1830,18 @@ func (p *parser) fnDecl(start int32, attrs []*Attr, pub bool) *FnDecl {
 	if p.k() == LBrack && p.attached() {
 		d.TypeParams, d.Constraints = p.typeParams()
 	}
-	p.signature(d)
+	p.signature(d, false)
 	d.Sig = p.span(sig)
-	p.checkParams(d.Params)
+	p.checkParams(d.Params, d.Lang)
 	for _, a := range d.Attrs {
 		if s, ok := strings.CutPrefix(p.src[a.P:a.E], "@[export"); ok && s != "" && !isIdent(s[0]) && (d.Lang != "" || len(d.TypeParams) > 0) {
 			p.errorAt(a.P, a.E, "only a function of V without type parameters can be exported")
+		}
+	}
+	if a, ok := d.Ret.(*ArrayType); ok {
+		id, named := a.Len.(*Ident)
+		if _, missing := a.Elem.(*BadExpr); missing && named && slices.ContainsFunc(d.TypeParams, func(t *Ident) bool { return t.Name == id.Name }) {
+			p.errorAt(a.P, a.E, "a type parameter goes without brackets here: `"+id.Name+"`")
 		}
 	}
 	for t := d.Ret; t != nil; {
@@ -1454,12 +1851,17 @@ func (p *parser) fnDecl(start int32, attrs []*Attr, pub bool) *FnDecl {
 			continue
 		}
 		if ok && x.Op == KwMut {
-			p.errorAt(x.P, x.P+3, "what a function returns is never `mut`")
+			if _, isBad := x.X.(*BadExpr); !isBad {
+				p.errorAt(x.P, x.P+3, "what a function returns is never `mut`")
+			}
 		}
 		if !ok || x.X == nil || x.Op != Question && x.Op != Not {
 			break
 		}
 		t = x.X
+	}
+	if p.k() == LBrack && !p.lineEnds() {
+		p.unexpected("`{`")
 	}
 	d.Contracts = p.contracts()
 	if p.k() == LBrace && (!p.nl() || d.Lang == "") {
@@ -1467,10 +1869,15 @@ func (p *parser) fnDecl(start int32, attrs []*Attr, pub bool) *FnDecl {
 			p.errorAt(p.pos(), p.tok().End, "a function of "+lang+" is declared without its body")
 		}
 		for _, q := range d.Params {
-			_, isBad := q.Type.(*BadExpr)
-			t, _ := q.Type.(*PrefixType)
-			if q.Name == nil && !isBad && d.Lang == "" && (t == nil || t.X != nil) { // but `...` has none
-				p.errorAt(q.P, q.E, "a function with a body needs the names of its parameters")
+			switch q.Type.(type) { // V takes the first mark of any other for a name
+			case *Ident, *Selector:
+				if q.Name == nil && d.Lang == "" && isLetter(p.src[q.P]) {
+					p.errorAt(q.P, q.E, "a function with a body needs the names of its parameters")
+				}
+			case *BadExpr:
+				if q.Name != nil && q.Name.Name != "" && !q.Mut && q.Kind == 0 && d.Lang == "" {
+					p.errorAt(q.Name.P, q.Name.E, "expected the type of `"+q.Name.Name+"`")
+				}
 			}
 		}
 		if d.Body = p.hollowed(); d.Body == nil {
@@ -1487,20 +1894,34 @@ func (p *parser) fnDecl(start int32, attrs []*Attr, pub bool) *FnDecl {
 
 const notMut = "a parameter for any number of values cannot be `mut`, `shared` or `atomic`"
 
+// fnName parses the name of a function, which V does not ask for.
+func (p *parser) fnName() *Ident {
+	if k := p.k(); k == Name || k == LBrace || k == EOF || k.IsKeyword() && !p.nl() || p.startsDecl() {
+		return p.name("function name")
+	}
+	return &Ident{exprNode{p.missing(p.prevEnd())}, ""}
+}
+
 // checkParams looks at the parameters of a function that is not only a type.
-func (p *parser) checkParams(list []*Param) {
-	for i, q := range list {
+func (p *parser) checkParams(list []*Param, lang string) {
+	for _, q := range list {
 		if q.Name != nil && q.Name.Name == "sql" {
 			p.errorAt(q.Name.P, q.Name.E, "`sql` is a word of the language, expected a name")
+		}
+		x := q.Type
+		if t, ok := x.(*PrefixType); ok { // `A &)`
+			x = t.X
+		}
+		if _, isBad := x.(*BadExpr); q.Name != nil && lang == "" && !isBad && q.Name.Name[0] >= 'A' && q.Name.Name[0] <= 'Z' {
+			p.errorAt(q.Name.P, q.Name.E, "the name of a parameter cannot begin with a capital letter")
 		}
 		t, ok := q.Type.(*PrefixType)
 		if !ok || t.Op != Ellipsis || t.P >= q.E { // `a` of `a, b ...int`
 			continue
 		}
-		last := i == len(list)-1 && (p.i < 2 || p.toks[p.i-1].Kind != RParen || p.toks[p.i-2].Kind != Comma)
 		if q.Mut {
 			p.errorAt(q.P, q.E, notMut)
-		} else if q.Name != nil && !last {
+		} else if q.Name != nil && strings.HasPrefix(strings.TrimLeft(p.src[q.E:], " \t\r\n"), ",") {
 			p.errorAt(q.Name.P, q.Name.E, "only the last parameter can take any number of values")
 		}
 	}
@@ -1540,23 +1961,82 @@ func (p *parser) contracts() (out []Expr) {
 	return out
 }
 
-func (p *parser) signature(d *FnDecl) {
+func (p *parser) signature(d *FnDecl, method bool) {
 	if p.k() == LBrack {
 		d.TypeParams, d.Constraints = p.typeParams()
 	}
-	if p.k() != LParen {
-		p.unexpected("`(`")
-		return
+	if p.k() != LParen && !p.closesParams() {
+		n := p.beforeParams()
+		if p.k() == RBrack && p.peek(1).Kind == LParen {
+			n = 1
+		}
+		if n == 0 || method {
+			p.unexpected("`(`")
+			return
+		}
+		p.forgive()
+		p.i += n
 	}
-	d.Params = p.params(d.Lang == "", true)
+	d.Params = p.params(d.Lang == "", method, true)
 	if p.k() == LBrack && !p.nl() && p.peek(1).NL && !p.typeAfterBrackets(0) {
 		p.unexpected("`{`")
 	}
-	d.Ret = p.result()
+	if d.Ret = p.result(); !method {
+		p.inlineSum(d.Ret)
+	}
+}
+
+// closesParams reports whether what comes next are parameters without their `(`, which V
+// does not ask for.
+func (p *parser) closesParams() bool {
+	for j := 0; !p.nl() && !p.border(j); j++ {
+		switch p.peek(j).Kind {
+		case RParen:
+			return true
+		case LParen, LBrack:
+			end := p.closing(j)
+			if end < 0 {
+				return false
+			}
+			j = end
+		case LBrace, RBrace, Assign, EOF:
+			return false
+		}
+	}
+	return false
+}
+
+// beforeParams returns how many tokens are before the parameters of a function without a body
+// that comes next, or 0. V takes them for parameters too, and does not look for their types.
+func (p *parser) beforeParams() (n int) {
+	for j := 0; ; j++ {
+		switch t := p.peek(j); {
+		case t.NL || t.Kind == EOF || t.Kind == Semi:
+			return n
+		case t.Kind == LBrace:
+			return 0
+		case t.Kind == LParen && n == 0:
+			n = j
+		}
+	}
+}
+
+// inlineSum refuses the other types of `A | B` after the first one, where V only takes one.
+func (p *parser) inlineSum(first Expr) {
+	if p.k() != Pipe || p.nl() || first == nil {
+		return
+	}
+	p.errorAt(p.pos(), p.tok().End, "several types go in one of their own: `type Name = A | B`")
+	for p.got(Pipe) {
+		p.typ()
+	}
 }
 
 // result parses an optional return type on the current line.
 func (p *parser) result() Expr {
+	if n := p.peek(1); p.k() == KwMut && !p.nl() && (n.NL || n.Kind == LBrace) {
+		p.skip()
+	}
 	if !p.nl() && p.startsType() && !p.atContract() {
 		return p.typ()
 	}
@@ -1564,51 +2044,138 @@ func (p *parser) result() Expr {
 }
 
 // params parses `(a, b int, c string)`. The parameters have names for sure if it is
-// named: otherwise `(int, b string)` begins with a type. In a declaration `thread int`
-// is a parameter called `thread`.
-func (p *parser) params(named, decl bool) (out []*Param) {
-	p.next() // (
+// named: otherwise `(int, b string)` begins with a type. V only asks for the commas before
+// the names of those of functions, not in types nor in the methods of interfaces.
+// In a declaration `thread int` is a parameter called `thread`.
+func (p *parser) params(named, isType, decl bool) (out []*Param) {
+	if p.k() == LParen && p.peek(1).Kind == LParen && (p.closing(0) < 0 || isType && p.namesParam(2)) { // V takes one more
+		p.skip()
+		if t := p.peek(2); named && !isType && p.peek(1).Kind == Name && t.Kind == Name { // for the name of a parameter
+			p.errorAt(t.Pos, t.End, "unexpected `"+p.text(t)+"`, expected `,`")
+		}
+	}
+	open := p.i
+	if !p.got(LParen) {
+		p.forgive()
+	}
 	p.within(func() {
 		for {
 			p.skipSemis()
-			if p.k() == RParen || p.k() == EOF || p.k() == LBrace || p.k() == RBrace || p.startsDecl() {
+			if isType && (p.k() == LBrace || p.k() == RBrace) && p.closed(open) {
+				p.forgive()
+				p.pass()
+				continue
+			}
+			if isType && p.k() == Amp && p.namesParam(1) { // `& a B`
+				p.skip()
+			}
+			if p.k() == RParen || p.k() == EOF || (p.k() == LBrace || p.k() == RBrace) && p.peek(1).Kind != RParen || p.startsDecl() || p.startsForeign() {
 				break
 			}
 			before := p.i
-			out = append(out, p.param(decl))
-			if !p.got(Comma) && p.k() != RParen && p.k() != Semi && !p.nl() {
-				p.unexpected("`,` or `)`")
-				if p.i == before {
-					p.next()
+			if (!named || isType) && p.k() == Comma {
+				if p.skip(); !isType { // what comes next is a type for sure
+					x := p.typ()
+					out = append(out, &Param{Span: Span{int32(x.Pos()), int32(x.End())}, Type: x})
+					p.got(Comma)
 				}
+				continue
 			}
-			if p.i == before {
-				break
+			if named && !isType && p.beforeType() {
+				q := &Param{Name: p.ident()}
+				p.skip()
+				q.Type = p.typ()
+				q.Span = p.span(q.Name.P)
+				out = append(out, q)
+				p.got(Comma)
+				continue
+			}
+			q := p.param(isType, decl)
+			out = append(out, q)
+			// V does not look at what follows `...T` nor the types of C.
+			spread, _ := q.Type.(*PrefixType)
+			whole := isType || q.Name != nil || named && (spread == nil || spread.Op != Ellipsis)
+			switch p.k() {
+			case Comma:
+				p.next()
+			case Name:
+				if !p.nl() && !isType && whole {
+					p.unexpected("`,` or `)`")
+				}
+			case Pipe:
+				if !isType && whole {
+					p.inlineSum(q.Type)
+				}
+				p.got(Comma)
+			case Assign:
+				if whole {
+					p.errorAt(p.pos(), p.tok().End, "a parameter has no default value")
+					if p.next(); p.k() != Comma && p.k() != RParen && p.k() != EOF {
+						p.expr(precLowest)
+					}
+				}
+				p.got(Comma)
+			}
+			if p.i == before { // it is not a parameter
+				p.skip()
 			}
 		}
 	})
-	p.want(RParen)
+	if p.startsForeign() { // V takes it for more parameters, up to its parenthesis
+		p.forgive()
+	} else {
+		p.want(RParen)
+	}
 	// In `a, b int` the names without a type share the next one.
 	for i := len(out) - 2; i >= 0; i-- {
 		q := out[i]
 		x, ok := q.Type.(*Ident)
-		if q.Name == nil && ok && !isTypeName(x.Name) && out[i+1].Name != nil && (named || !basicTypes[x.Name]) {
+		if q.Name == nil && ok && !isTypeName(x.Name) && out[i+1].Name != nil && (named || !isBasic(x.Name)) {
 			q.Name, q.Type = x, out[i+1].Type
 		}
 	}
 	return out
 }
 
-var basicTypes = map[string]bool{
-	"int": true, "i8": true, "i16": true, "i32": true, "i64": true, "isize": true, "u8": true, "u16": true,
-	"u32": true, "u64": true, "usize": true, "f32": true, "f64": true, "bool": true, "string": true, "rune": true,
-	"voidptr": true, "byteptr": true, "charptr": true, "char": true, "byte": true, "any": true, "map": true,
-	"chan": true, "thread": true,
+// startsForeign reports whether a line comes next that declares a function of another
+// language.
+func (p *parser) startsForeign() bool {
+	return p.k() == KwFn && p.nl() && p.peek(2).Kind == Dot && isForeign(p.text(p.peek(1)))
 }
 
-func (p *parser) param(decl bool) *Param {
+// namesParam reports whether the name of a parameter comes n ahead, with its type after it.
+func (p *parser) namesParam(n int) bool {
+	if p.peek(n).Kind == KwMut {
+		n++
+	}
+	t := p.peek(n + 1)
+	return p.peek(n).Kind == Name && p.startsTypeAt(n+1) && !t.NL && (t.Kind != LBrack || t.Pos > p.peek(n).End)
+}
+
+// beforeType reports whether a name comes next and then its type, with a comma between them.
+func (p *parser) beforeType() bool {
+	if k := p.k(); k != Name && !k.IsKeyword() || p.peek(1).Kind != Comma {
+		return false
+	}
+	switch p.peek(2).Kind {
+	case LBrack, Amp, AndAnd, Question:
+		return true
+	}
+	return false
+}
+
+func isBasic(name string) bool {
+	switch name {
+	case "int", "i8", "i16", "i32", "i64", "isize", "u8", "u16", "u32", "u64", "usize", "f32",
+		"f64", "bool", "string", "rune", "voidptr", "byteptr", "charptr", "char", "byte", "any",
+		"map", "chan", "thread", "uint", "i128", "u128":
+		return true
+	}
+	return false
+}
+
+func (p *parser) param(isType, decl bool) *Param {
 	from := p.pos()
-	p.attrs()
 	q := &Param{}
 	for {
 		if k := p.k(); (k == KwMut || k == KwShared || k == KwAtomic || k == KwStatic || k == KwVolatile) &&
@@ -1619,7 +2186,8 @@ func (p *parser) param(decl bool) *Param {
 			}
 			// In `shared []T` it is the name.
 			if n := p.peek(1); k == KwShared && (n.Kind == LBrack || n.Kind == Amp || n.Kind == Question ||
-				p.peek(2).Kind == LBrack && p.peek(2).Pos == n.End) { // shared map[K]V
+				p.peek(2).Kind == LBrack && p.peek(2).Pos == n.End || // shared map[K]V
+				p.peek(2).Kind == Amp && p.peek(3).Kind == RParen) { // shared T &, that V takes for a type
 				break
 			}
 			q.Mut = q.Mut || k != KwVolatile
@@ -1631,7 +2199,7 @@ func (p *parser) param(decl bool) *Param {
 		}
 		break
 	}
-	if n := p.peek(1); p.k() == Ellipsis && n.Kind == Name && !basicTypes[p.text(n)] && p.startsTypeAt(2) { // fn C.f(...values voidptr)
+	if n := p.peek(1); p.k() == Ellipsis && n.Kind == Name && !isBasic(p.text(n)) && p.startsTypeAt(2) { // fn C.f(...values voidptr)
 		start := p.pos()
 		p.next()
 		q.Name = p.ident()
@@ -1641,6 +2209,14 @@ func (p *parser) param(decl bool) *Param {
 		return q
 	}
 	t, n := p.tok(), p.peek(1)
+	if !isType && t.Kind != Name && !t.Kind.IsKeyword() && (!p.startsType() || t.Kind == Dollar && n.Kind != Name) { // V takes any mark for the name
+		p.skip()
+	}
+	if !isType && t.Kind.IsKeyword() && t.Kind != KwFn && t.Kind != KwStruct && n.Kind == Comma && p.k() == t.Kind { // `module, a int`
+		q.Type = p.ident()
+		q.Span = p.span(from)
+		return q
+	}
 	named := t.Kind == Name || t.Kind.IsKeyword() && t.Kind != KwFn && t.Kind != KwStruct && t.Kind != KwNone
 	if named {
 		s := p.text(t)
@@ -1655,12 +2231,18 @@ func (p *parser) param(decl bool) *Param {
 	}
 	if named {
 		q.Name = p.ident()
+		if k := p.k(); (k == KwMut || k == KwShared || k == KwAtomic) && !p.nl() { // V takes `a mut T` too
+			q.Mut = true
+			if k != KwMut {
+				q.Kind = k
+			}
+			p.skip()
+		}
 	}
-	if p.startsType() {
+	q.Type = p.typ()
+	if isType && !decl && !named && !p.nl() && p.startsType() { // V takes the type before for the name
+		p.forgive()
 		q.Type = p.typ()
-	} else {
-		p.unexpected("a type")
-		q.Type = p.missingExpr()
 	}
 	q.Span = p.span(from)
 	return q
@@ -1697,7 +2279,10 @@ func (p *parser) anyType() Expr {
 		return p.typ()
 	case Amp, Star, Ellipsis, KwShared, KwAtomic, KwVolatile, KwMut:
 		p.next()
-		if k == Ellipsis && p.k() == RParen { // fn C.printf(...)
+		for k == Ellipsis && p.k() == Ellipsis { // V takes only one of them
+			p.skip()
+		}
+		if k == Ellipsis && (p.k() == RParen || p.k() == Comma) { // fn C.printf(...)
 			return &PrefixType{exprNode{p.span(start)}, k, nil}
 		}
 		if k == Amp && p.inField && p.k() == LBrack && p.peek(1).Kind == RBrack {
@@ -1712,7 +2297,7 @@ func (p *parser) anyType() Expr {
 		return &PrefixType{exprNode{s}, Amp, &PrefixType{exprNode{Span{start + 1, s.E}}, Amp, x}}
 	case Question, Not:
 		p.next()
-		if p.nl() || !p.startsType() || (p.k() == Not || p.k() == Question) && !p.attached() {
+		if p.nl() || !p.startsType() {
 			return &PrefixType{exprNode{p.span(start)}, k, nil}
 		}
 		x := p.typ()
@@ -1726,9 +2311,8 @@ func (p *parser) anyType() Expr {
 		} else if p.k() != RBrack {
 			p.within(func() { n = p.expr(precLowest) })
 		}
-		p.want(RBrack)
-		if p.nl() || !p.startsType() {
-			p.unexpected("an element type")
+		p.mark(RBrack)
+		if p.nl() {
 			return &ArrayType{exprNode{p.span(start)}, n, p.missingExpr()}
 		}
 		el := p.typ()
@@ -1736,38 +2320,49 @@ func (p *parser) anyType() Expr {
 	case LParen:
 		p.next()
 		t := &TupleType{}
-		for p.k() != RParen && p.k() != EOF && p.startsType() {
+		if p.startsType() {
 			t.Elems = append(t.Elems, p.typ())
-			if !p.got(Comma) {
-				break
-			}
 		}
-		p.want(RParen)
+		for p.got(Comma) && p.k() != RParen {
+			t.Elems = append(t.Elems, p.typ())
+		}
+		p.mark(RParen)
 		t.Span = p.span(start)
 		return t
 	case KwFn:
 		p.next()
+		for p.k() == KwFn {
+			p.skip()
+		}
 		if p.k() == LBrack {
 			p.typeParams()
 		}
+		if p.k() == Name && !p.nl() && p.peek(1).Kind == LParen { // V takes it for the type of a parameter `fn`
+			p.skip()
+		}
 		t := &FnType{}
 		if p.k() == LParen {
-			t.Params = p.params(false, false)
+			t.Params = p.params(false, true, false)
 			for _, q := range t.Params {
 				if x, ok := q.Type.(*PrefixType); ok && x.Op == Ellipsis && strings.HasPrefix(p.src[q.P:], "mut") {
 					p.errorAt(q.P, q.E, notMut)
 				}
 			}
 			t.Ret = p.result()
-		} else {
-			p.unexpected("`(`")
 		}
 		t.Span = p.span(start)
 		return t
 	case KwStruct, KwUnion:
+		if p.peek(1).Kind != LBrace && (p.inField || !p.spare()) { // V knows nothing more of it
+			p.next()
+			return p.missingExpr()
+		}
 		d := p.structDecl(start, nil, false, true)
 		return &StructType{exprNode{d.Span}, d, d.Union}
 	case Dollar:
+		if p.inField { // V does not know them here
+			return p.missingExpr()
+		}
 		p.next()
 		t := &ComptimeType{Name: p.name("a compile-time type")}
 		if p.k() == LParen && p.attached() { // $comptime(f(x))
@@ -1780,7 +2375,7 @@ func (p *parser) anyType() Expr {
 					}
 				}
 			})
-			p.want(RParen)
+			p.mark(RParen)
 		}
 		t.Span = p.span(start)
 		return t
@@ -1793,8 +2388,8 @@ func (p *parser) anyType() Expr {
 	case String: // C types spelled as text
 		return p.stringLit()
 	}
-	if p.k() != Name && !p.k().IsKeyword() {
-		return p.bad("a type")
+	if p.k() != Name { // for V it is a type without a name
+		return p.missingExpr()
 	}
 	id := p.ident()
 	switch id.Name {
@@ -1803,7 +2398,7 @@ func (p *parser) anyType() Expr {
 			p.next()
 			m := &MapType{}
 			m.Key = p.typ()
-			p.want(RBrack)
+			p.mark(RBrack)
 			if !p.nl() && p.startsType() {
 				m.Val = p.typ()
 			} else {
@@ -1823,7 +2418,7 @@ func (p *parser) anyType() Expr {
 	if p.k() == LBrace && p.attached() && p.peek(1).Kind == Name && p.text(p.peek(1)) == "packed" {
 		p.skipBraces(nil) // u7{packed: true}
 	}
-	if basicTypes[id.Name] && p.k() == LBrack { // [2]int[1, 2]
+	if isBasic(id.Name) && p.k() == LBrack { // [2]int[1, 2]
 		return id
 	}
 	return p.typePath(id)
@@ -1834,16 +2429,22 @@ func (p *parser) typePath(x Expr) Expr {
 	start := int32(x.Pos())
 	for {
 		switch {
-		case p.k() == Dot && p.attached():
+		case p.k() == Dot && !p.nl():
 			p.next()
-			if p.nl() || p.k() != Name && !p.k().IsKeyword() {
-				p.unexpected("a type name")
+			for p.k() == Dot {
+				p.skip()
+			}
+			if p.k() != Name && !p.k().IsKeyword() || p.nl() && !isTypeName(p.text(p.tok())) {
+				if id, ok := x.(*Ident); p.k() == Name && !(ok && isForeign(id.Name)) { // of what is in the next line, but V takes it for the type
+					p.unexpected("a type name")
+				}
 				id := &Ident{exprNode{p.missing(p.prevEnd())}, ""}
 				return &Selector{exprNode{p.span(start)}, x, id}
 			}
 			sel := p.ident()
 			x = &Selector{exprNode{p.span(start)}, x, sel}
-		case p.k() == LBrack && p.attached() && p.peek(1).Kind != KwIf: // [2]T[if a { b } else { c }] is a value
+		case p.k() == LBrack && p.attached() && p.peek(1).Kind != KwIf && // [2]T[if a { b } else { c }] is a value
+			(p.peek(1).Kind != RBrack || !p.typeAfterBrackets(0)): // the key of map[T[]int is not closed
 			p.next()
 			ix := &Index{X: x}
 			for p.k() != RBrack && p.k() != EOF {
@@ -1859,8 +2460,11 @@ func (p *parser) typePath(x Expr) Expr {
 				if !p.got(Comma) {
 					break
 				}
+				for p.k() == Comma {
+					p.skip()
+				}
 			}
-			p.want(RBrack)
+			p.mark(RBrack)
 			ix.Span = p.span(start)
 			x = ix
 		default:
@@ -1885,15 +2489,27 @@ func (p *parser) block() *Block { return p.blockOf(p.stmt) }
 func (p *parser) blockOf(stmt func() Stmt) *Block {
 	b := &Block{RBrace: -1}
 	b.P = p.pos()
-	decls := p.inDecls // only for this block, not for those inside it
-	p.inDecls = false
-	if !p.want(LBrace) {
-		at := p.prevEnd()
+	decls, branch, flagged := p.inDecls, p.branch, p.flagged // only for this block, not for those inside it
+	p.inDecls, p.branch, p.flagged = false, false, false
+	if p.k() != LBrace {
+		b.P = p.prevEnd()
 		if int(p.gapAt) == p.i+1 { // something else is missing before it
-			at = max(at, p.gap)
+			b.P = max(b.P, p.gap)
 		}
-		b.P, b.E = at, at
+		b.E = b.P
+	}
+	at := p.i
+	ends := branch && p.k() != LBrace && p.elseAhead(0) // before `else`, without a brace
+	if ends {
+		p.forgive()
+	} else if !p.opens() {
 		return b
+	}
+	inBranch, casts := p.inBranch, p.casts
+	if p.casts = 0; ends {
+		p.inBranch = 0
+	} else if (branch || flagged) && p.i > at {
+		p.inBranch = at
 	}
 	p.within(func() {
 		for {
@@ -1903,18 +2519,27 @@ func (p *parser) blockOf(stmt func() Stmt) *Block {
 				p.next()
 				return
 			}
+			if branch && p.k() == KwElse {
+				return
+			}
+			if p.k() == EOF && p.open {
+				p.open = false
+				return
+			}
 			if p.k() == EOF || !decls && p.startsDecl() {
+				p.stray = p.stray || decls // perhaps the lexer took its end for that of a function
 				p.errorAt(b.P, b.P+1, "this `{` is never closed")
 				return
 			}
 			before := p.i
 			b.Stmts = append(b.Stmts, stmt())
-			if p.i == before {
+			if p.apart(); p.i == before {
 				t := p.next()
 				p.errorAt(t.Pos, t.End, "unexpected `"+p.describe(t)+"`")
 			}
 		}
 	})
+	p.inBranch, p.casts = inBranch, casts
 	b.Span = p.span(b.P)
 	return b
 }
@@ -1956,6 +2581,15 @@ func (p *parser) anyStmt() Stmt {
 		}
 		r.Span = p.span(start)
 		return r
+	case KwGo, KwSpawn:
+		if n.Kind == Define {
+			p.errorAt(start, p.tok().End, "`"+p.text(p.tok())+"` is a word of the language, expected the name of a variable")
+			lhs := []Expr{p.ident()}
+			p.next()
+			rhs := p.exprList()
+			vars, _ := p.bindings(lhs, len(rhs))
+			return &DefineStmt{stmtNode{p.span(start)}, vars, rhs}
+		}
 	case KwFor:
 		return p.forStmt(nil)
 	case KwBreak, KwContinue, KwGoto:
@@ -1980,7 +2614,7 @@ func (p *parser) anyStmt() Stmt {
 			for p.k() != RParen && p.k() != EOF && p.k() != LBrace {
 				p.next()
 			}
-			p.want(RParen)
+			p.mark(RParen)
 		}
 		unsafes := p.unsafes
 		p.defers, p.unsafes = p.defers+1, 0
@@ -1993,8 +2627,14 @@ func (p *parser) anyStmt() Stmt {
 		a := &Assert{X: p.expr(precLowest)}
 		if p.got(Comma) {
 			a.Msg = p.expr(precLowest)
-		} else if p.k() == String && !p.nl() {
-			p.unexpected("`,`")
+		} else {
+			switch p.k() {
+			case Semi, RBrace, EOF, KwReturn, KwBreak, KwContinue, DotDot:
+			default:
+				if !p.nl() && p.toks[p.i-1].Kind != DotDot { // V takes any mark for the end of a range
+					p.unexpected("`,`")
+				}
+			}
 		}
 		a.Span = p.span(start)
 		return a
@@ -2075,7 +2715,7 @@ func (p *parser) exprList() (out []Expr) {
 
 // simpleStmt parses an expression, assignment or definition.
 func (p *parser) simpleStmt(appends bool) Stmt {
-	start := p.pos()
+	start, first, let := p.pos(), p.k(), len(p.loose)
 	var lhs []Expr
 	for {
 		lhs = append(lhs, p.lhsExpr(appends && len(lhs) == 0))
@@ -2087,9 +2727,18 @@ func (p *parser) simpleStmt(appends bool) Stmt {
 			break
 		}
 	}
+	if appends && len(lhs) == 1 && p.k() == Name && !p.nl() {
+		line, _, _ := strings.Cut(p.src[p.pos():], "\n")
+		if id := name(lhs[0]); id != nil && strings.Contains(line, ":=") {
+			p.errorAt(id.P, id.E, "unexpected `"+id.Name+"` before another name")
+		}
+	}
 	op := p.k()
 	if !op.IsAssign() || p.nl() {
 		if len(lhs) == 1 {
+			if op == RParen && appends && !ownStatement(first) {
+				p.ended(let, "the end of the statement")
+			}
 			return &ExprStmt{stmtNode{p.span(start)}, lhs[0]}
 		}
 		// A bare list is the value of a block: `{ a, b }`.
@@ -2100,16 +2749,52 @@ func (p *parser) simpleStmt(appends bool) Stmt {
 	}
 	p.next()
 	rhs := p.exprList()
+	if p.k().IsAssign() {
+		p.ended(let, "the end of the statement")
+	}
 	if op == Define {
-		if vars, ok := p.bindings(lhs); ok {
+		if vars, ok := p.bindings(lhs, len(rhs)); ok {
 			return &DefineStmt{stmtNode{p.span(start)}, vars, rhs}
 		}
 	}
 	return &AssignStmt{stmtNode{p.span(start)}, op, lhs, rhs}
 }
 
+// ended refuses the token at the cursor if it is in the line of a statement that has ended. It is
+// not sure if something else was let go in it, that is how many there were when it began.
+func (p *parser) ended(let int, want string) {
+	if len(p.loose) == let && !p.nl() && endsLine(p.toks[p.i-1].Kind) {
+		p.unexpected(want)
+	}
+}
+
+// ownStatement reports whether what begins with k is a statement of its own for V, which then
+// does not look at what comes after it.
+func ownStatement(k Kind) bool {
+	switch k {
+	case KwIf, KwMatch, KwUnsafe, KwLock, KwRLock, KwSelect, KwGo, KwSpawn, Dollar:
+		return true
+	}
+	return false
+}
+
+// name returns the name that x is, perhaps with `mut` before it, or nil.
+func name(x Expr) *Ident {
+	for {
+		m, ok := x.(*MutExpr)
+		if !ok {
+			id, _ := x.(*Ident)
+			return id
+		}
+		x = m.X
+	}
+}
+
 func (p *parser) lhsExpr(appends bool) Expr {
 	start := p.pos()
+	if p.k() == KwShared && p.peek(1).Kind == KwShared && p.peek(2).Kind != Define { // a variable called `shared`
+		p.skip()
+	}
 	switch k := p.k(); k {
 	case KwMut, KwShared, KwStatic, KwVolatile, KwAtomic:
 		if n := p.peek(1).Kind; k != KwMut && !(n == Name || n == KwMut || n.IsKeyword() && n != KwIn && n != KwIs) {
@@ -2122,11 +2807,12 @@ func (p *parser) lhsExpr(appends bool) Expr {
 		x := p.lhsExpr(false)
 		return &MutExpr{exprNode{p.span(start)}, k, x}
 	}
-	x := p.exprFrom(p.unary(), precLowest, appends)
-	return x
+	p.left = start
+	return p.exprFrom(p.unary(), precLowest, appends)
 }
 
-func (p *parser) bindings(lhs []Expr) ([]*Binding, bool) {
+// bindings returns what a declaration with some values gives names to.
+func (p *parser) bindings(lhs []Expr, values int) ([]*Binding, bool) {
 	out := make([]*Binding, 0, len(lhs))
 	for _, x := range lhs {
 		b := &Binding{Span: Span{int32(x.Pos()), int32(x.End())}}
@@ -2144,8 +2830,12 @@ func (p *parser) bindings(lhs []Expr) ([]*Binding, bool) {
 		}
 		id, ok := x.(*Ident)
 		if !ok {
-			if _, isBad := x.(*BadExpr); !isBad {
-				p.errorAt(int32(x.Pos()), int32(x.End()), "expected a name on the left of `:=`")
+			at := Span{int32(x.Pos()), int32(x.End())}
+			if _, isBad := x.(*BadExpr); isBad {
+			} else if len(lhs) > 1 && values == 1 { // V does not look at them
+				p.loose = append(p.loose, Error{Pos: at.P, End: at.E})
+			} else {
+				p.errorAt(at.P, at.E, "expected a name on the left of `:=`")
 			}
 			return nil, false
 		}
@@ -2242,9 +2932,21 @@ func (p *parser) forStmt(label *Ident) Stmt {
 		start = label.P
 	}
 	p.next()
-	if p.bindingsBefore(KwIn) {
-		f := &ForIn{Label: label, Comptime: comptime, Vars: p.bindingList()}
-		p.next() // in
+	if comptime && p.k() == KwFor || (p.k() == RParen || p.k() == RBrack) && p.peek(1).Kind == LBrace {
+		p.skip()
+	}
+	unnamed := comptime && p.k() == KwIn
+	if n := p.peek(1); unnamed || p.bindingsBefore(KwIn) || comptime && p.k() == Name && (n.Kind == Name || n.Kind == String) && !n.NL {
+		f := &ForIn{Label: label, Comptime: comptime}
+		if unnamed {
+			at := p.missing(p.prevEnd())
+			f.Vars = []*Binding{{Span: at, Name: &Ident{exprNode{at}, "_"}}}
+		} else {
+			f.Vars = p.bindingList()
+		}
+		if !p.got(KwIn) { // `$for` does without it
+			p.forgive()
+		}
 		p.withHeader(strictHeader, func() {
 			if p.k() == KwMut {
 				p.next()
@@ -2263,13 +2965,22 @@ func (p *parser) forStmt(label *Ident) Stmt {
 			if p.k() != Semi {
 				first = p.simpleStmt(false)
 			}
-			if p.k() == Semi {
-				p.next()
+			_, isExpr := first.(*ExprStmt)
+			if _, isList := first.(*Return); isList {
 				f.Init = first
+				return
+			}
+			if semi := p.got(Semi); semi || !isExpr && p.startsExpr() { // V does not ask for it
+				f.Init = first
+				if !semi {
+					p.forgive()
+				}
 				if p.k() != Semi && p.k() != LBrace {
 					f.Cond = p.expr(precLowest)
 				}
-				p.got(Semi)
+				if !p.got(Semi) {
+					p.forgive()
+				}
 				if p.k() != LBrace {
 					f.Post = p.simpleStmt(false)
 					if d, ok := f.Post.(*DefineStmt); ok {
@@ -2278,8 +2989,14 @@ func (p *parser) forStmt(label *Ident) Stmt {
 				}
 				return
 			}
-			if s, ok := first.(*ExprStmt); ok {
-				f.Cond = s.X
+			if isExpr && p.nl() && p.headerFollows() { // V does nothing with the first, nor after each time
+				f.Init = first
+				f.Cond = p.expr(precLowest)
+				if p.k() == RParen {
+					p.skip()
+				}
+			} else if isExpr {
+				f.Cond = first.(*ExprStmt).X
 			} else {
 				f.Init = first
 				p.unexpected("`;`")
@@ -2294,9 +3011,52 @@ func (p *parser) forStmt(label *Ident) Stmt {
 			return f
 		}
 	}
-	f.Body = p.block()
+	_, isList := f.Init.(*Return)
+	alone := isList || f.Cond != nil && f.Init == nil && f.Post == nil
+	if alone && p.k() != LBrace && !p.spare() && (!p.lineEnds() || p.k() == RBrace || p.k() == EOF || p.callsFollow()) {
+		f.Body = &Block{Span: p.missing(p.prevEnd()), RBrace: -1} // V forgets the loop
+	} else {
+		f.Body = p.block()
+	}
 	f.Span = p.span(start)
 	return f
+}
+
+// headerFollows reports whether what a loop has before its body goes on in this line, as in
+// `for a\n(b) {` and `for (a\nb) {`.
+func (p *parser) headerFollows() bool {
+	for n, depth := 0, 0; ; n++ {
+		switch t := p.peek(n); {
+		case t.Kind == LBrace && n > 0 && depth <= 0:
+			return true
+		case t.NL && n > 0, t.Kind == EOF, t.Kind == LBrace, t.Kind.IsKeyword(), t.Kind == Define, t.Kind == Assign:
+			return false
+		case t.Kind == LParen, t.Kind == LBrack:
+			depth++
+		case t.Kind == RParen, t.Kind == RBrack:
+			depth--
+		}
+	}
+}
+
+// callsFollow reports whether the next two lines are calls. V takes them for the rest of
+// what a loop has before its body.
+func (p *parser) callsFollow() bool {
+	n := 0
+	for range 2 {
+		for p.peek(n).Kind == Name && p.peek(n+1).Kind == Dot {
+			n += 2
+		}
+		if p.peek(n).Kind != Name || p.peek(n+1).Kind != LParen {
+			return false
+		}
+		end := p.closing(n + 1)
+		if end < 0 || !p.peek(end+1).NL {
+			return false
+		}
+		n = end + 1
+	}
+	return true
 }
 
 func (p *parser) asmStmt() Stmt {

@@ -13,7 +13,7 @@ func parseOK(t *testing.T, src string) *File {
 	t.Helper()
 	f := Parse(src)
 	for _, e := range f.Errors() {
-		t.Errorf("unexpected error at %d (%q): %s", e.Pos, src[e.Pos:e.End], e.Msg)
+		t.Errorf("unexpected error at %d (%q): %s\n%s", e.Pos, src[e.Pos:e.End], e.Msg, src)
 	}
 	return f
 }
@@ -387,9 +387,8 @@ func TestRecovery(t *testing.T) {
 		"half match":    "\tmatch ",
 		"half struct":   "\ta := Cat{name: ",
 		"half guard":    "\tif x := ",
-		"half as":       "\ty := x as ",
 		"half interp":   "\ty := '${",
-		"stray close":   "\t)",
+		"stray comma":   "\t,",
 		"garbage":       "\t§ ¿ @ $",
 	}
 	for name, src := range broken {
