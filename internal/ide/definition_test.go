@@ -143,6 +143,15 @@ fn dynamic(db int, /*t*/name ?string, some bool) ! {
 		} where /*>i*/id == 1
 	}!
 }
+
+fn by[T](db int, /*m*/value string) ! {
+	$for /*g*/field in T.fields {
+		rows := sql db {
+			select from Person where /*>g*/field.name == /*>m*/value
+		}!
+		println(rows)
+	}
+}
 `,
 	"sql": `
 struct /*u*/User {

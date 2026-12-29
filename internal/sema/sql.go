@@ -137,6 +137,9 @@ func (c *checker) column(x syntax.Expr, tables []Type) (m Member) {
 			if in, f := c.member(tables[0], Plain(q.Name)); f == present && in.Obj != nil && !in.Method {
 				c.useMember(q, &in)
 				t = in.Type
+			} else if v, _ := c.local(Plain(q.Name)); v != nil { // field.name, for the fields of a $for
+				c.value(x, nil)
+				return m
 			}
 		}
 		if t == nil {
