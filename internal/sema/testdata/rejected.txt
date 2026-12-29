@@ -618,7 +618,7 @@ struct Inner {
 struct Outer {
 	Inner
 }
-fn no_return[T](v T) T { // ERROR missing return at the end of `no_return`
+fn no_return[T](v T) ?T { // ERROR missing return at the end of `no_return`
 	println(v)
 }
 fn passes_on[T](v T) !T { // ERROR missing return at the end of `passes_on`
@@ -638,7 +638,7 @@ fn main() {
 	a := [2, 1]
 	a.sort() // ERROR `a` is immutable: declare it with `mut` to call `sort` on it
 	println(o)
-	println(no_return(1))
+	println(no_return(1) or { 1 })
 	println(propagates() or { 1 })
 	println(passes_on(1) or { 1 })
 }

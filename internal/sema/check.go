@@ -1197,8 +1197,16 @@ func (c *checker) missingReturn(at syntax.Node, b *syntax.Block, ret Type, exemp
 }
 
 // returnsLater reports whether V leaves the missing return of a generic function
-// for when it is called.
+// for when it is called, or says nothing of it, as it does if it gives a `T` or a `Box[T]`.
 func (c *checker) returnsLater(b *syntax.Block, ret Type) bool {
+	switch t := ret.(type) {
+	case *TypeParam:
+		return true
+	case *Named:
+		if !allKnown(t.Args) {
+			return true
+		}
+	}
 	if len(b.Stmts) == 0 {
 		return false
 	}
