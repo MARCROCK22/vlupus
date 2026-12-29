@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -22,9 +23,11 @@ var (
 	// the new names, and take long.
 	starts = regexp.MustCompile(`@VEXE|\bos\.(execute|exec|system|new_process|execvp|execute_opt|execute_or_\w+)\(|\bcmdexec\.`)
 	result = regexp.MustCompile(`(?m)^\s*(OK|SKIP|FAIL)\b.*?(\S+\.v)\s*$`)
-	// spoken finds the words of a text, apart from the letters of an escape as in \n.
-	spoken = regexp.MustCompile(`\\.|\w+`)
-	inJSON = regexp.MustCompile(`"(\w+)"`)
+	// spoken finds the words of a text, apart from the letters of an escape as in \n. JSON may
+	// have any letter as \u0061.
+	spoken  = regexp.MustCompile(`(?:\\+u[0-9a-fA-F]{4}|\w)+|\\.`)
+	escaped = regexp.MustCompile(`\\+u([0-9a-fA-F]{4})`)
+	inJSON  = regexp.MustCompile(`"(\w+)"`)
 )
 
 // run has V run the tests that it accepts with the new names. They have to pass if they do
@@ -248,15 +251,15 @@ func (t *tree) rewrite(rel string, files, in []string, sure bool) {
 		}
 	}
 	t.same, t.texts = map[string]*symbol{}, map[string][]swap{}
-	t.said(rel, sure, func(at int, word string) {
+	t.said(rel, sure, func(_, _ int, word string) {
 		if old[word] != nil {
 			t.same[word] = old[word]
 		}
 	})
 	for _, f := range in {
-		t.said(f, sure, func(at int, word string) {
+		t.said(f, sure, func(at, end int, word string) {
 			if x := t.same[word]; x != nil {
-				t.texts[f] = append(t.texts[f], swap{int32(at), int32(at + len(word)), x, false})
+				t.texts[f] = append(t.texts[f], swap{int32(at), int32(end), x, false})
 			}
 		})
 	}
@@ -270,10 +273,10 @@ func (t *tree) inTexts(x *symbol, files []string) (found bool) {
 		t.same, t.texts = map[string]*symbol{}, map[string][]swap{}
 	}
 	for _, f := range files {
-		t.said(f, true, func(at int, word string) {
+		t.said(f, true, func(at, end int, word string) {
 			if word == x.obj.Name {
 				t.same[word], found = x, true
-				t.texts[f] = append(t.texts[f], swap{int32(at), int32(at + len(word)), x, false})
+				t.texts[f] = append(t.texts[f], swap{int32(at), int32(end), x, false})
 			}
 		})
 	}
@@ -299,12 +302,12 @@ func (t *newNames) data(rel string) (list []string) {
 }
 
 // said calls f with the words in the texts of a file, apart from the code in them.
-func (t *newNames) said(rel string, sure bool, f func(at int, word string)) {
+func (t *newNames) said(rel string, sure bool, f func(at, end int, word string)) {
 	path := filepath.Join(t.c.root, rel)
 	if filepath.Ext(rel) == ".json" {
 		src := t.s.File(path).Text()
 		for _, m := range inJSON.FindAllStringSubmatchIndex(src, -1) {
-			f(m[2], src[m[2]:m[3]])
+			f(m[2], m[3], src[m[2]:m[3]])
 		}
 	}
 	if !cache.IsSource(rel) {
@@ -324,8 +327,11 @@ func (t *newNames) said(rel string, sure bool, f func(at int, word string)) {
 				at, end := text.Pos()+m[0], text.Pos()+m[1]
 				before, after := strings.TrimRight(src[:at], ` \`), strings.TrimLeft(src[end:], ` \`)
 				code := slices.ContainsFunc(text.Parts, func(x syntax.Expr) bool { return x.Pos() <= at && at < x.End() })
-				if src[at] != '\\' && !code && (!sure || strings.ContainsRune(`:.'"`, rune(before[len(before)-1])) || strings.ContainsRune(`:'"{`, rune(after[0]))) {
-					f(at, src[at:end])
+				if !(src[at] == '\\' && end == at+2) && !code && (!sure || strings.ContainsRune(`:.'"`, rune(before[len(before)-1])) || strings.ContainsRune(`:'"{`, rune(after[0]))) {
+					f(at, end, escaped.ReplaceAllStringFunc(src[at:end], func(c string) string {
+						n, _ := strconv.ParseUint(c[len(c)-4:], 16, 32)
+						return string(rune(n))
+					}))
 				}
 			}
 			return false
