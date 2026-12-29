@@ -9,3 +9,5 @@
 ^test that a new name for a struct breaks\tvlib/orm/orm_references_test\.v:.*\t`Boat` of 	the table has the name of the struct, which the test asks for in lower case
 ^test that a new name for a struct breaks\tvlib/v/migrations/migrations_test\.v:.*\t`MigrationWidget` of 	the table has the name of the struct, which the test asks for in lower case
 ^test that a new name for a field breaks\tvlib/v/tests/comptime/comptime_string_sources_test\.v:.*\t`prefix_(first|second)_name` of 	the test splits the names of the fields at each `_`, and expects the words
+^test that a new name for a field breaks\tvlib/encoding/cbor/tests/(canonical|embed_struct|security)_test\.v:.*\t`\w+` of vlib/encoding/cbor/tests/\w+_test\.v:	the test has the names of the fields as bytes, in hexadecimal
+^test that a new name for a field breaks\tvlib/encoding/cbor/tests/generic_test\.v:.*\t`user_(name|age)` of 	the test expects the names as V writes them with `kebab-case`: user-name
