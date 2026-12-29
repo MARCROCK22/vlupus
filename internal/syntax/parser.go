@@ -3071,12 +3071,18 @@ func (p *parser) asmStmt() Stmt {
 	}
 	s := &Asm{}
 	part := 0 // the code, what it writes, what it reads, and what it spoils
+	writes, end := 0, 0
 	var code []*Ident
 	named := map[string]bool{}
 	s.Body, _ = p.skipBraces(func() bool {
 		switch {
 		case p.k() == Semi:
-			part++
+			switch part++; part {
+			case 1:
+				writes = p.i + 1
+			case 2:
+				end = p.i
+			}
 		case p.k() == Name && part == 0:
 			code = append(code, p.ident())
 			return true
@@ -3086,9 +3092,6 @@ func (p *parser) asmStmt() Stmt {
 				return false
 			}
 			p.within(func() { s.Args = append(s.Args, p.expr(precLowest)) })
-			if part == 1 {
-				s.Out++
-			}
 			if id, ok := s.Args[len(s.Args)-1].(*Ident); ok && p.peek(1).Kind != KwAs {
 				named[id.Name] = true
 			}
@@ -3096,9 +3099,51 @@ func (p *parser) asmStmt() Stmt {
 		}
 		return false
 	})
+	if part == 1 {
+		end = p.i
+	}
+	if part > 0 {
+		s.Out = min(p.asmOutputs(p.toks[writes:end]), len(s.Args))
+	}
 	s.Names = slices.DeleteFunc(code, func(id *Ident) bool { return !named[id.Name] })
 	s.Span = p.span(start)
 	return s
+}
+
+// asmOutputs counts the values in what an asm block writes. V reads there one
+// `[name] "=r" (x) as name` after another, and stops at the first that is not written so.
+func (p *parser) asmOutputs(toks []Token) (n int) {
+	for i := 0; i < len(toks); n++ {
+		if toks[i].Kind == LBrack {
+			for i < len(toks) && toks[i].Kind != RBrack {
+				i++
+			}
+			i++
+		}
+		for from := i; i < len(toks) && toks[i].Kind != LParen; i++ { // "=r"
+			if i > from && toks[i].Pos > toks[i-1].End || strings.ContainsAny(p.text(toks[i]), " (") {
+				return n
+			}
+		}
+		depth := 0
+		for ; i < len(toks); i++ {
+			if toks[i].Kind == LParen {
+				depth++
+			} else if toks[i].Kind == RParen {
+				depth--
+			}
+			if depth == 0 {
+				break
+			}
+		}
+		if i >= len(toks) {
+			return n
+		}
+		if i++; i < len(toks) && toks[i].Kind == KwAs {
+			i += 2
+		}
+	}
+	return n
 }
 
 // skipBraces skips a balanced { ... } whose contents are not V. take is called before

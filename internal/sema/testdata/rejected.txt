@@ -2574,3 +2574,18 @@ fn main() {
 	list = nothere // ERROR undefined name `nothere`
 	println(list)
 }
+-- asm_outputs_until.v --
+fn main() {
+	a := u64(1)
+	x := u64(0)
+	y := u64(0)
+	z := u64(0)
+	asm amd64 {
+		mov x, a
+		; [x] =r (x) as xx // ERROR `x` is immutable: declare it with `mut` to assign to it
+		  +r (y) // ERROR `y` is immutable: declare it with `mut` to assign to it
+		  = r (z)
+		; r (a)
+	}
+	println(x + y + z)
+}

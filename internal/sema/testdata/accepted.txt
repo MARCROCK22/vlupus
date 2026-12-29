@@ -2790,3 +2790,48 @@ fn nothing_returned[T](v T) T {
 fn main() {
 	println(nothing_returned(1))
 }
+-- asm_outputs.v --
+fn twice(scn u64) u64 {
+	res := u64(0)
+	asm amd64 {
+		syscall
+		; = =a (res)
+		; a (scn)
+	}
+	return res
+}
+
+fn words(scn u64) u64 {
+	res := u64(0)
+	asm amd64 {
+		syscall
+		; a = (res)
+		; a (scn)
+	}
+	return res
+}
+
+fn open(scn u64) u64 {
+	res := u64(0)
+	asm amd64 {
+		syscall
+		; =a (res
+		; a (scn)
+	}
+	return res
+}
+
+fn inputs(scn u64) u64 {
+	res := u64(0)
+	asm amd64 {
+		nop
+		;
+		; a (res)
+		  b (scn)
+	}
+	return res
+}
+
+fn main() {
+	println(twice(39) + words(39) + open(39) + inputs(39))
+}
