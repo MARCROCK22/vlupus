@@ -1483,6 +1483,36 @@ fn all(word string) string {
 	return call(q.kind)
 }
 `, "the compiler of V looks for `sum` by its name, in orm.v:4"},
+		{"method that the compiler puts after its type from a variable", `
+-- vlib/builtin/builtin.v --
+module builtin
+-- vlib/orm/orm.v --
+module orm
+pub struct Builder {}
+pub fn (b Builder) insert|() int { return 1 }
+-- vlib/v/transform/orm.v --
+module transform
+fn call(method string) string { return 'orm.Builder.${method}' }
+fn all(many bool) string {
+	name := if many {
+		'insert_many'
+	} else {
+		'insert'
+	}
+	return call(name)
+}
+`, "the compiler of V looks for `insert` by its name, in orm.v:7"},
+		{"function that the compiler puts after its module", `
+-- vlib/builtin/builtin.v --
+module builtin
+-- vlib/orm/orm.v --
+module orm
+pub fn create|[T]() int { return 1 }
+-- vlib/v/transform/orm.v --
+module transform
+fn call(helper string) string { return 'orm.${helper}_T_int' }
+fn all() string { return call('create') }
+`, "the compiler of V looks for `create` by its name, in orm.v:3"},
 		{"method that destroys a value", `
 -- main.v --
 struct Signal { done chan int }

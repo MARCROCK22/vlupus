@@ -220,8 +220,8 @@ func inCompiler(s *cache.Snapshot, roots []string, o *sema.Object) (Location, bo
 				return at, true
 			}
 		}
-		if named && member {
-			if at, ok := composed(f, o.Unit.Module+"."+of, o.Name); ok {
+		if named {
+			if at, ok := composed(f, strings.TrimSuffix(o.Unit.Module+"."+of, "."), o.Name); ok {
 				return at, true
 			}
 		}
@@ -305,9 +305,9 @@ func withOwner(f *cache.File, mod, of, name string) (Location, bool) {
 	return Location{}, false
 }
 
-// composed finds the name of a member where the compiler puts it after that of its type, as in
-// 'mod.Type.${method}': in that function, in a line that calls it, in one that gives a value
-// to that field, or in the function that a field that it is called with gets its value from.
+// composed finds a name where the compiler puts it after that of its type or module, as in
+// 'mod.Type.${method}': in that function, in a line that calls it, in the value of a variable
+// or of a field that it is called with, or in the function that this one gets its value from.
 func composed(f *cache.File, typ, name string) (Location, bool) {
 	src := f.Text()
 	if !strings.Contains(src, "'"+typ+".${") {
@@ -328,7 +328,7 @@ func composed(f *cache.File, typ, name string) (Location, bool) {
 			}
 			at += i + 1
 			line := src[strings.LastIndexByte(src[:at], '\n')+1 : at]
-			if d.Pos() < at && at < d.End() || strings.Contains(line, fn.Name.Name+"(") || field != "" && strings.Contains(line, field+":") {
+			if d.Pos() < at && at < d.End() || strings.Contains(line, fn.Name.Name+"(") || passed(f, at, fn.Name.Name) || field != "" && strings.Contains(line, field+":") {
 				return Location{f, syntax.Span{P: int32(at), E: int32(at + len(name))}}, true
 			}
 		}
@@ -348,6 +348,15 @@ func composed(f *cache.File, typ, name string) (Location, bool) {
 		}
 	}
 	return Location{}, false
+}
+
+// passed reports whether a function is called with the variable whose value has something at off.
+func passed(f *cache.File, off int, fn string) bool {
+	path := f.Unit().File.PathTo(off)
+	return slices.ContainsFunc(path, func(n syntax.Node) bool {
+		d, ok := n.(*syntax.DefineStmt)
+		return ok && len(d.Vars) == 1 && regexp.MustCompile(`\b`+fn+`\(.*\b`+d.Vars[0].Name.Name+`\b`).MatchString(f.Text()[d.End():path[0].End()])
+	})
 }
 
 // ownTemplate returns the template that V finds by the name of a function, "" if it has
