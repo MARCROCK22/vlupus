@@ -1,3 +1,2 @@
 ^refs: highlighted, and provided by the language\t.*\t(it|err|a|b|index)$	it has no declaration that a rename could change: V gives this name
 ^refs: highlighted, and provided by the language\t.*	the name of the module of the file itself, which it uses without an import: a rename does not change the name of a module
-^refs: highlighted, and of several types\t.*	a field that several variants of a sum type have is highlighted with that of each of them, and a rename of one of them cannot change it
