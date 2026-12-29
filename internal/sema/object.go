@@ -676,9 +676,9 @@ func condTruth(c syntax.Expr, t project.Target) project.Truth {
 			y, ok := c.Y.(*syntax.StringLit)
 			if !ok || y.E-y.P != int32(len("'c'")) || native != project.No { // no other has a name so short
 				return project.Maybe
-			} else if c.Op == syntax.Eq {
+			} else if c.Op == syntax.Eq && t.Backend == "" || c.Op == syntax.Ne && t.Backend != "" {
 				return project.Yes
-			} else if c.Op == syntax.Ne {
+			} else if c.Op == syntax.Eq || c.Op == syntax.Ne {
 				return project.No
 			}
 		}

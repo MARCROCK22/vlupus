@@ -10,6 +10,7 @@ import (
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
 	"github.com/MARCROCK22/vlupus/internal/ide"
+	"github.com/MARCROCK22/vlupus/internal/project"
 	"github.com/MARCROCK22/vlupus/internal/sema"
 	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
@@ -70,7 +71,7 @@ func copies(s *cache.Snapshot, path string, d *syntax.FnDecl, list []mutant, apa
 	return out
 }
 
-type alteration struct {
+type part struct {
 	at   syntax.Span
 	text string
 	by   *mutant
@@ -79,16 +80,16 @@ type alteration struct {
 // write makes the text of the copy.
 func (m *clone) write(src string) {
 	d := m.fn
-	title := alteration{d.Name.Span, m.name(), nil}
+	title := part{d.Name.Span, m.name(), nil}
 	if d.Name.Name == "main" && d.Receiver == nil { // the only one that can propagate errors without saying so
 		title.at.E = d.Sig.E
 		title.text += "() !"
 	}
-	edits := []alteration{title}
+	edits := []part{title}
 	for i := range m.list {
-		edits = append(edits, alteration{m.list[i].where, m.list[i].text, &m.list[i]})
+		edits = append(edits, part{m.list[i].where, m.list[i].text, &m.list[i]})
 	}
-	slices.SortStableFunc(edits, func(a, b alteration) int { return cmp.Or(cmp.Compare(a.at.P, b.at.P), cmp.Compare(a.at.E, b.at.E)) })
+	slices.SortStableFunc(edits, func(a, b part) int { return cmp.Or(cmp.Compare(a.at.P, b.at.P), cmp.Compare(a.at.E, b.at.E)) })
 	var b strings.Builder
 	for _, a := range d.Attrs {
 		if t := a.Text(src); strings.Contains(t, "noreturn") || strings.Contains(t, "unsafe") {
@@ -185,13 +186,13 @@ func collect(t *hearing, s *cache.Snapshot, path string, own []*clone, says ruli
 		at, off := at(l.Offset(uint32(x.Line-1), 0) + x.Col - 1)
 		x.at = off
 		if at == nil {
-			if x.Severity != "error" || strings.HasPrefix(x.Message, "project must include a `main` module") || strings.HasPrefix(x.Message, "unexpected eof") {
+			if x.Severity != "error" || strings.HasPrefix(x.Message, "project must include a `main` module") {
 				continue
 			} else if t.before(x) {
 				t.ok("errors of V in the rest of the file, which it has without the copies too", 1)
 			} else if twice.MatchString(x.Message) {
 				t.ok("errors of V about what the judge adds to a file that V reads twice", 1)
-			} else if got {
+			} else if got && !strings.HasPrefix(x.Message, "unexpected eof") {
 				t.miss("in another place of the file: "+general(x.Message), fmt.Sprintf("%s:%d:%d", t.rel(path), x.Line, x.Col), "%s", x.Message)
 			} else {
 				after = append(after, x)
@@ -338,6 +339,9 @@ func (m *clone) compare(t *hearing, turn int) []mutant {
 			} else if m.refused(t) {
 				t.skip("reports about functions that V refuses as they are, and may not look at the rest of", 1)
 				continue
+			} else if first == nil && d.Code == "syntax" && m.aside(t.p.target) {
+				t.skip("errors of syntax in a branch of a `$if` that is not built, where V only looks for the end", 1)
+				continue
 			}
 			if len(m.list) > 1 {
 				return m.list
@@ -377,6 +381,21 @@ func (m *clone) compare(t *hearing, turn int) []mutant {
 		}
 	}
 	return left
+}
+
+// aside reports whether there is a mutant in a branch of a `$if` that is not built.
+func (m *clone) aside(target project.Target) (is bool) {
+	syntax.Walk(m.fn, func(n syntax.Node) bool {
+		if n, ok := n.(*syntax.If); ok && n.Comptime {
+			for i, b := range n.Branches {
+				is = is || sema.BranchTruth(n, i, target) != project.Yes && slices.ContainsFunc(m.list, func(x mutant) bool {
+					return b.Body.P <= x.where.P && x.where.E <= b.Body.E
+				})
+			}
+		}
+		return !is
+	})
+	return is
 }
 
 func (m *clone) miss(t *hearing, x *mutant, v *said) {

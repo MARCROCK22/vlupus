@@ -19,8 +19,8 @@ type report struct {
 	wrong   map[string][]string
 	excused map[string]int      // by reason
 	skipped map[string]int      // what nobody judges, by reason
-	missed  map[string][]string // what only V refuses
 	empty   map[string]int      // where there is nothing to judge, by what is there
+	missed  map[string][]string // what only V refuses
 	known   []excuse
 }
 
@@ -31,7 +31,7 @@ type excuse struct {
 
 // newReport reads known/<track>.txt: a regular expression, a tab and the reason in each line.
 func newReport(track string) *report {
-	r := &report{right: map[string]int{}, wrong: map[string][]string{}, excused: map[string]int{}, skipped: map[string]int{}, missed: map[string][]string{}, empty: map[string]int{}}
+	r := &report{right: map[string]int{}, wrong: map[string][]string{}, excused: map[string]int{}, skipped: map[string]int{}, empty: map[string]int{}, missed: map[string][]string{}}
 	text, _ := known.ReadFile("known/" + track + ".txt")
 	for line := range strings.Lines(string(text)) {
 		if what, reason, ok := strings.Cut(strings.TrimSpace(line), "\t"); ok && !strings.HasPrefix(line, "#") {

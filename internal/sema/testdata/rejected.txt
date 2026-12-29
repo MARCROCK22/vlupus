@@ -665,7 +665,7 @@ struct Inner {
 struct Outer {
 	Inner
 }
-fn no_return[T](v T) T { // ERROR missing return at the end of `no_return`
+fn no_return[T](v T) ?T { // ERROR missing return at the end of `no_return`
 	println(v)
 }
 fn passes_on[T](v T) !T { // ERROR missing return at the end of `passes_on`
@@ -685,7 +685,7 @@ fn main() {
 	a := [2, 1]
 	a.sort() // ERROR `a` is immutable: declare it with `mut` to call `sort` on it
 	println(o)
-	println(no_return(1))
+	println(no_return(1) or { 1 })
 	println(propagates() or { 1 })
 	println(passes_on(1) or { 1 })
 }
@@ -1635,6 +1635,8 @@ type Any = int | string
 fn main() {
 	a := u8(1, 2) // ERROR assignment mismatch: 1 variable but 2 values
 	b := Any(1, 2) // ERROR assignment mismatch: 1 variable but 2 values
+	c := u8(1,
+		2) // ERROR assignment mismatch: 1 variable but 2 values
 	println('${a} ${b}')
 }
 -- struct_operand.v --
@@ -2231,17 +2233,21 @@ fn main() {
 	println([1, may_not()]) // ERROR `may_not()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`
 }
 -- append_shared_field.v --
+struct Shown {
+	n int
+}
+
 struct Shares {
-	list []shared Node
+	list []shared Shown
 }
 
 fn main() {
 	s := Shares{}
-	s.list << Node{} // ERROR `s` is immutable: declare it with `mut` to append to it
-	list := []shared Node{len: 1}
-	list[0] = Node{} // ERROR `list` is immutable: declare it with `mut` to assign to it
-	other := []Node{}
-	other << Node{} // ERROR `other` is immutable: declare it with `mut` to append to it
+	s.list << Shown{} // ERROR `s` is immutable: declare it with `mut` to append to it
+	list := []shared Shown{len: 1}
+	list[0] = Shown{} // ERROR `list` is immutable: declare it with `mut` to assign to it
+	other := []Shown{}
+	other << Shown{} // ERROR `other` is immutable: declare it with `mut` to append to it
 }
 -- list_of_unknown.v --
 fn main() {
@@ -2355,6 +2361,12 @@ fn f(dotted Dotted) int {
 		b() // ERROR `Dotted` has no field or method `b`
 	return dotted.
 	a
+}
+
+fn chained(s string) string {
+	return s.trim_space().
+		to_upper().
+		to_lowerr() // ERROR `string` has no field or method `to_lowerr`
 }
 -- few_values.v --
 struct Size {
