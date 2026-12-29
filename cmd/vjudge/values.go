@@ -268,6 +268,8 @@ func (w *tryout) judge(list []*rewrite) {
 			case x.says != "" && w.refused(x.path):
 				w.r.skip("V refuses the file as it is: "+x.what, 1)
 				w.note(w.place(x), x.text+": "+x.says)
+			case x.says != "" && len(w.p.input) > 1 && !w.wrong(x):
+				w.r.ok(x.what, 1)
 			case x.says != "":
 				w.r.bad("V refuses "+x.what+": "+quoted.ReplaceAllString(x.says, "`…`"), w.place(x), "%s: %s", x.text, x.says)
 			case doubt[x]:
@@ -281,6 +283,14 @@ func (w *tryout) judge(list []*rewrite) {
 		}
 		left = again
 	}
+}
+
+// wrong reports whether V also refuses a change if it checks its file, a program, without the
+// others, which can have a constant with the name of a variable.
+func (w *tryout) wrong(x *rewrite) bool {
+	one := *w
+	one.p.input = []string{x.path}
+	return len(one.ask("alone", []*rewrite{x}, false)) > 0
 }
 
 // says reports whether some changes are enough for V to say something.

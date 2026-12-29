@@ -75,6 +75,21 @@ func (o *Object) Spelled() string {
 	return o.Name
 }
 
+// Shared reports whether o is a variable, a parameter or a field that can be read only in a lock.
+func (o *Object) Shared() bool {
+	switch n := o.Node.(type) {
+	case *syntax.Binding:
+		return n.Kind == syntax.KwShared
+	case *syntax.Param:
+		return n.Kind == syntax.KwShared
+	case *syntax.Field:
+		return isShared(n.Type)
+	case *syntax.GlobalSpec:
+		return isShared(n.Type)
+	}
+	return false
+}
+
 // Replaces reports whether the package of o has other declarations of the same thing, of
 // which this one counts.
 func (o *Object) Replaces() bool { return o.twin }

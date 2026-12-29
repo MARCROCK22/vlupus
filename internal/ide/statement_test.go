@@ -41,6 +41,8 @@ func TestStatements(t *testing.T) {
 
 		{"fn f(mut items []int, itself []int) {\n\tit¦\n}", "items << "},
 		{"fn f(mut items []int) {\n\tprintln(it¦)\n}", ""},
+		{"fn f(shared items []int) {\n\tit¦\n}", ""},
+		{"fn f(shared items []int) {\n\tlock items { it¦ }\n}", "items << "},
 
 		{"fn f() ! {\n\tact() ¦\n}", "or { return err } | or { panic(err) }"},
 		{"fn f() {\n\tact() o¦\n}", "or { return } | or { panic(err) }"},
@@ -53,6 +55,7 @@ func TestStatements(t *testing.T) {
 		{"fn f() {\n\tshared x := open() ¦\n}", "or { return } | or { panic('$1') }$0"},
 		{"fn f(s ?string) {\n\tx := s ¦\n}", "or { ${1:''} }$0 | or { return } | or { panic('$1') }$0"},
 		{"fn f() !int {\n\treturn maybe() ¦\n}", "or { return error('$1') }$0 | or { ${1:''} }$0 | or { panic('$1') }$0"},
+		{"fn f(on bool) {\n\tx := if on { may() ¦ } else { 1 }\n}", "or { ${1:0} }$0 | or { return } | or { panic(err) }"},
 		{"fn f() {\n\tif x := may() ¦\n}", ""},
 		{"fn f() {\n\tact() ¦ or {}\n}", ""},
 		{"fn f() {\n\tx := act ¦\n}", ""},

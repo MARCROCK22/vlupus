@@ -36,6 +36,7 @@ func TestFill(t *testing.T) {
 		{"p := P{ ...q¦, x: 1 }", "", ""},
 
 		{"x := 1\n\tp := P{¦}", "P", "x := 1\n\tp := P{ x: x, y: 0 }"},
+		{"shared x := 1\n\tp := P{¦}", "P", "shared x := 1\n\tp := P{ x: 0, y: 0 }"},
 		{"x := ''\n\tp := P{¦}", "P", "x := ''\n\tp := P{ x: 0, y: 0 }"},
 		{"x := P{¦}", "P", "x := P{ x: 0, y: 0 }"},
 		{"p := P{¦}\n\tx := 1", "P", "p := P{ x: 0, y: 0 }\n\tx := 1"},

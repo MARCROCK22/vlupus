@@ -56,7 +56,7 @@ func (c *completer) statements() {
 // statementWith offers the ones that a variable makes, by its type: what adds to a list, and a match
 // with its branches.
 func (c *completer) statementWith(o *sema.Object, t sema.Type) {
-	if !o.Mut && c.matches == 0 {
+	if !o.Mut && c.matches == 0 || o.Shared() && !c.locked(o.Name, c.path) {
 		return
 	}
 	w, pkg := c.in.World, c.in.Pkg
@@ -172,7 +172,7 @@ func (c *completer) unhandled(end int) {
 				return
 			}
 			_, statement := path[i-1].(*syntax.ExprStmt)
-			all := c.handlers(surroundingsOf(path[:i]), u, statement || refers(path[i-1]))
+			all := c.handlers(surroundingsOf(path[:i]), u, statement && !valued(path[:i]) || refers(path[i-1]))
 			for i, h := range all { // in this order
 				c.piece(h.before+h.value+h.after, toHandle+i-len(all), func(_ *pen, d *draft) bool { h.in(d); return true })
 			}

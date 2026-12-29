@@ -42,6 +42,9 @@ func (c *completer) postfix(start int, path []syntax.Node) {
 		return func(_ *pen, d *draft) bool { d.add(before + x + after); d.body(); return true }
 	}
 
+	if c.shut(s.X, path[:i]) {
+		return
+	}
 	in := surroundingsOf(path[:i])
 	w, pkg := c.in.World, c.in.Pkg
 	u := w.Under(pkg, t)
@@ -54,11 +57,13 @@ func (c *completer) postfix(start int, path []syntax.Node) {
 	}
 	around := path[i-1]
 	if x, ok := around.(*syntax.Postfix); ok && x.End() == c.off && i > 1 {
-		around = path[i-2] // the ! of items.for! is part of what is typed
+		i-- // the ! of items.for! is part of what is typed
+		around = path[i-1]
 	}
 	_, statement := around.(*syntax.ExprStmt)
+	statement = statement && !valued(path[:i])
 	if start < s.Sel.Pos() { // the name is taken from the next line, with what follows it there
-		statement = opens(path[:i+1])
+		statement = opens(path[:slices.Index(path, syntax.Node(s))+1])
 	}
 	if fails {
 		if all := c.handlers(in, u, statement || refers(around)); len(all) > 0 {
@@ -68,14 +73,27 @@ func (c *completer) postfix(start int, path []syntax.Node) {
 	if !statement {
 		return
 	}
-	lent := false
+	fixed := false // V does not let another variable have it
 	if id, ok := s.X.(*syntax.Ident); ok {
-		use := c.in.UseAt(id.Pos())
-		lent = use != nil && use.Obj != nil && c.lent(path, use.Obj, t)
+		use, o := c.in.UseAt(id.Pos()), w.DeclOf(pkg, t)
+		fixed = use != nil && use.Obj != nil && c.lent(path, use.Obj, t) || o != nil && o.HasAttr("nocopy")
+		if list, ok := u.(*sema.Fixed); ok && !fixed {
+			_, fixed = w.Under(pkg, list.Elem).(*sema.Pointer)
+		}
 	}
-	if inside != sema.Void && !lent {
+	names := func(d *draft) { // the variables for what it gives
+		all, types := []string(nil), []sema.Type{inside}
+		if several, ok := inside.(*sema.Tuple); ok {
+			types = several.Elems
+		}
+		for _, t := range types {
+			all = append(all, c.fresh(path, called(t), all...))
+		}
+		d.each(all)
+	}
+	if inside != sema.Void && !fixed {
 		offer("var!", func(_ *pen, d *draft) bool {
-			d.stop(c.fresh(path, called(inside)))
+			names(d)
 			d.add(" := " + x)
 			switch s.X.(type) {
 			case *syntax.Ident, *syntax.Selector, *syntax.Index:
@@ -93,10 +111,10 @@ func (c *completer) postfix(start int, path []syntax.Node) {
 			}
 			return true
 		})
-		if fails {
+		if fails && guards(s.X) && t == u { // not an alias
 			offer("if!", func(_ *pen, d *draft) bool {
 				d.add("if ")
-				d.stop(c.fresh(path, called(inside)))
+				names(d)
 				d.add(" := " + x + " ")
 				d.body()
 				return true
@@ -106,18 +124,20 @@ func (c *completer) postfix(start int, path []syntax.Node) {
 	if _, ok := u.(*sema.Result); ok {
 		return
 	}
-	offer("print!", code("println(", ")"))
+	if _, several := u.(*sema.Tuple); !several && u != sema.Char && !c.prints(path, t) {
+		offer("print!", code("println(", ")"))
+	}
 	if ret := c.returns(in); ret != nil && !in.deferred && (sema.Same(ret, t) || w.Fits(pkg, ret, t)) {
 		offer("return!", code("return ", ""))
 	}
 	loop := func(label string, elem sema.Type, first string) {
 		offer(label, func(_ *pen, d *draft) bool {
 			d.add("for ")
+			var names []string
 			if first != "" {
-				d.stop(c.fresh(path, first))
-				d.add(", ")
+				names = append(names, c.fresh(path, first))
 			}
-			d.stop(c.fresh(path, each(s.X, elem)))
+			d.each(append(names, c.fresh(path, each(s.X, elem), names...)))
 			d.add(" in " + x + " ")
 			d.body()
 			return true
@@ -161,6 +181,147 @@ func (c *completer) postfix(start int, path []syntax.Node) {
 			offer("match!", func(p *pen, d *draft) bool { return p.match(d, x, o) })
 		}
 	}
+}
+
+// valued reports whether the statement that path leads to is what the block around gives, as in
+// x := if a { b } else { c }.
+func valued(path []syntax.Node) bool {
+	for i := len(path) - 1; i > 2; i-- { // path[i] is the statement
+		b, ok := path[i-1].(*syntax.Block)
+		if !ok || b.Stmts[len(b.Stmts)-1] != path[i] {
+			return false
+		}
+		switch path[i-2].(type) {
+		case *syntax.IfBranch, *syntax.MatchBranch:
+			i--
+		case *syntax.OrExpr, *syntax.Unsafe, *syntax.Lock:
+		default:
+			return false
+		}
+		if i -= 2; i == 0 {
+			return false
+		}
+		if _, ok := path[i-1].(*syntax.ExprStmt); !ok {
+			return true
+		}
+	}
+	return false
+}
+
+// guards reports whether x can come after `if v :=`.
+func guards(x syntax.Expr) bool {
+	switch x := x.(type) {
+	case *syntax.Call:
+		_, cast := x.Fn.(*syntax.PrefixType)
+		return !cast
+	case *syntax.Ident, *syntax.Selector, *syntax.Index, *syntax.Unary:
+		return true
+	}
+	return false
+}
+
+// shut reports whether x is shared, or part of something that is, and no lock around lets the
+// code at the end of path read it.
+func (c *completer) shut(x syntax.Expr, path []syntax.Node) bool {
+	for {
+		id := (*syntax.Ident)(nil)
+		var in syntax.Expr
+		switch x := x.(type) {
+		case *syntax.Ident:
+			id = x
+		case *syntax.Selector:
+			id, in = x.Sel, x.X
+		case *syntax.Index:
+			in = x.X
+		case *syntax.Paren:
+			in = x.X
+		default:
+			return false
+		}
+		if id != nil {
+			if u := c.in.UseAt(id.Pos()); u != nil && u.Obj != nil && u.Obj.Shared() {
+				return !c.locked(c.src[x.Pos():x.End()], path)
+			}
+		}
+		if x = in; x == nil {
+			return false
+		}
+	}
+}
+
+// locked reports whether there is a lock for what is written as x around the end of path.
+func (c *completer) locked(x string, path []syntax.Node) bool {
+	return slices.ContainsFunc(path, func(n syntax.Node) bool {
+		l, ok := n.(*syntax.Lock)
+		return ok && slices.ContainsFunc(l.Exprs, func(y syntax.Expr) bool { return c.src[y.Pos():y.End()] == x })
+	})
+}
+
+// prints reports whether the function that path leads to is one of those that println calls for
+// a value of type t: its str(), or what that calls. V does not let them print one.
+func (c *completer) prints(path []syntax.Node, t sema.Type) bool {
+	w, pkg := c.in.World, c.in.Pkg
+	d, _ := path[0].(*syntax.FnDecl)
+	for d != nil {
+		switch u := t.(type) {
+		case *sema.Pointer:
+			t = u.Elem
+			continue
+		case *sema.Option:
+			t = u.Elem
+			continue
+		case *sema.Array:
+			t = u.Elem
+			continue
+		case *sema.Fixed:
+			t = u.Elem
+			continue
+		case *sema.Map:
+			t = u.Val
+			continue
+		}
+		break
+	}
+	o := w.DeclOf(pkg, t)
+	if d == nil || o == nil || o.Pkg == nil || !o.Pkg.SameModule(pkg) {
+		return false
+	}
+	var calls []*sema.Object
+	add := func(o *sema.Object) {
+		if o != nil && !slices.Contains(calls, o) {
+			calls = append(calls, o)
+		}
+	}
+	add(w.MemberOf(pkg, o, "str"))
+	for i := 0; i < len(calls); i++ {
+		f, ok := calls[i].Node.(*syntax.FnDecl)
+		if !ok || f.Body == nil {
+			continue
+		}
+		if f.Name.Name == d.Name.Name && methodOf(f, calls[i].Unit.File.Src) == methodOf(d, c.src) {
+			return true
+		}
+		syntax.Walk(f.Body, func(n syntax.Node) bool {
+			if call, ok := n.(*syntax.Call); ok {
+				switch f := call.Fn.(type) {
+				case *syntax.Ident:
+					add(o.Pkg.Function(f.Name))
+				case *syntax.Selector:
+					add(w.MemberOf(pkg, o, f.Sel.Name))
+				}
+			}
+			return true
+		})
+	}
+	return false
+}
+
+// methodOf returns the name of the type that d is a method of, "" if it is none.
+func methodOf(d *syntax.FnDecl, src string) string {
+	if d.Receiver == nil {
+		return ""
+	}
+	return strings.TrimLeft(src[d.Receiver.Type.Pos():d.Receiver.Type.End()], "&")
 }
 
 // match writes one of x, of the enum or the sum type o, with all of its branches.
@@ -297,20 +458,25 @@ func (c *completer) changes(x syntax.Expr) bool {
 	return false
 }
 
-// fresh returns a name for a new variable that the function which path leads to does not have:
-// base, or with a number after it.
-func (c *completer) fresh(path []syntax.Node, base string) string {
+// fresh returns a name for a new variable that neither others nor the function which path leads to
+// have: base, or with a number after it.
+func (c *completer) fresh(path []syntax.Node, base string, others ...string) string {
 	text := c.src
 	if d, ok := path[0].(*syntax.FnDecl); ok {
 		text = c.src[d.Pos():d.End()]
 	}
 	for n, name := 2, base; ; n++ {
-		if !syntax.Reserved(name) && !mentions(text, name) && c.in.Pkg.Lookup(name) == nil &&
-			!slices.ContainsFunc(c.in.Unit.Imports, func(im sema.Import) bool { return im.Name == name }) {
+		if !c.reserves(name) && !slices.Contains(others, name) && !mentions(text, name) && c.in.Pkg.Lookup(name) == nil {
 			return name
 		}
 		name = base + strconv.Itoa(n)
 	}
+}
+
+// reserves reports whether V does not take name for a variable in the file, whatever it declares.
+func (v *view) reserves(name string) bool {
+	return syntax.Reserved(name) || sema.IsBasic(name) || name == v.in.Unit.Module ||
+		slices.ContainsFunc(v.in.Unit.Imports, func(im sema.Import) bool { return im.Name == name })
 }
 
 // each returns a name for one of the elements of x, which have type t: item for items.

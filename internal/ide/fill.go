@@ -218,7 +218,7 @@ func (v *view) variables(path []syntax.Node, at int) map[string]variable {
 	late := defining(path, at, 0)
 	if sc := v.in.ScopeAt(at); sc != nil {
 		sc.Visible(at, func(o *sema.Object, t sema.Type) bool {
-			if o.Kind.IsType() || slices.ContainsFunc(late, func(s syntax.Span) bool { return s.P <= o.Span.P && o.Span.P < s.E }) {
+			if o.Kind.IsType() || o.Shared() || slices.ContainsFunc(late, func(s syntax.Span) bool { return s.P <= o.Span.P && o.Span.P < s.E }) {
 				return false
 			}
 			out[o.Name] = variable{t, v.lent(path, o, t)}

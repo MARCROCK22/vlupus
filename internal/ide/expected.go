@@ -283,7 +283,7 @@ func (c *completer) takes(t sema.Type) bool {
 // localFits reports whether the variable o, of type t, can be given at the place.
 func (c *completer) localFits(o *sema.Object, t sema.Type) bool {
 	return c.hope.typ != nil && !o.Kind.IsType() && (o.Mut || !c.hope.changed) && !slices.Contains(c.hope.others, o.Name) && c.takes(t) &&
-		!(c.hope.kept && c.lent(c.path, o, t))
+		!(c.hope.kept && c.lent(c.path, o, t)) && (!o.Shared() || c.locked(o.Name, c.path))
 }
 
 // fields offers those of the parameter o, of type t, that have the expected type.
@@ -687,8 +687,7 @@ func (p *pen) function(d *draft, f *sema.Fn) bool {
 		if name == "" {
 			name = called(x.Type)
 		}
-		for n, base := 2, name; slices.Contains(names, name) || syntax.Reserved(name) ||
-			slices.ContainsFunc(p.in.Unit.Imports, func(im sema.Import) bool { return im.Name == name }); n++ {
+		for n, base := 2, name; slices.Contains(names, name) || p.reserves(name); n++ {
 			name = base + strconv.Itoa(n)
 		}
 		names = append(names, name)

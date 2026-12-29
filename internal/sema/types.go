@@ -156,6 +156,10 @@ func init() {
 	basics["byte"] = U8
 }
 
+// IsBasic reports whether name is that of a type of the language, which V does not take for
+// anything else.
+func IsBasic(name string) bool { return basicType(name) != nil || name == "map" || name == "thread" }
+
 // BasicNames lists the names of the built-in types.
 func BasicNames() []string {
 	var out []string

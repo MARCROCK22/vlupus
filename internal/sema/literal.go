@@ -47,7 +47,7 @@ func (w *World) needs(pkg *Package, n *Named, given map[string]bool, references 
 		}
 		switch u := w.Under(pkg, m.Type).(type) {
 		case *Pointer:
-			if references && w.Under(pkg, u.Elem) != Void && !(f != nil && isShared(f)) && !(f == nil && w.givesAny(pkg, u.Elem, given)) {
+			if references && w.Under(pkg, u.Elem) != Void && !(f != nil && isShared(f.Type)) && !(f == nil && w.givesAny(pkg, u.Elem, given)) {
 				add(m)
 			}
 		case *Named:
@@ -70,9 +70,9 @@ func (w *World) givesAny(pkg *Package, t Type, given map[string]bool) bool {
 	return slices.ContainsFunc(w.Fields(pkg, t), func(m Member) bool { return given[m.Name] })
 }
 
-func isShared(f *syntax.Field) bool {
-	t, ok := f.Type.(*syntax.PrefixType)
-	return ok && t.Op == syntax.KwShared
+func isShared(t syntax.Expr) bool {
+	p, ok := t.(*syntax.PrefixType)
+	return ok && p.Op == syntax.KwShared
 }
 
 // Fits reports whether V surely takes a value of type from where one of type to is given. Of a

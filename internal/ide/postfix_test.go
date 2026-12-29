@@ -48,7 +48,9 @@ func taken(t *testing.T, archive, label string) string {
 // TestPostfix writes code around the value before a dot.
 func TestPostfix(t *testing.T) {
 	const head = "module main\n\nimport things\n\ntype Any = things.Opts | []int\n\nenum Side {\n\tleft\n\tright\n}\n\nstruct S {\nmut:\n\tnames []string\n}\n\n" +
-		"type Expr = Num(int) | Void\n\nfn may() !int {\n\treturn 1\n}\n\nfn maybe() ?string {\n\treturn none\n}\n\nfn side() ?Side {\n\treturn none\n}\n\nfn table() !map[string]int {\n\treturn error('')\n}\n\nfn act() ! {}\n\n"
+		"type Expr = Num(int) | Void\n\nfn may() !int {\n\treturn 1\n}\n\nfn maybe() ?string {\n\treturn none\n}\n\nfn side() ?Side {\n\treturn none\n}\n\nfn table() !map[string]int {\n\treturn error('')\n}\n\n" +
+		"fn (s Side) str() string {\n\treturn s.word() + short(s)\n}\n\nfn pair() !(int, int, Side) {\n\treturn error('')\n}\n\n" +
+		"@[nocopy]\nstruct Only {}\n\ntype May = ?int\n\nfn act() ! {}\n\n"
 	for _, c := range []struct{ code, label, want string }{
 		{"fn f(items []int) {\n\titems.¦\n}", "for!", "for ${1:item} in items {\n\t$0\n}"},
 		{"fn f(items []int) {\n\titems.fo¦\n}", "fori!", "for ${1:i}, ${2:item} in items {\n\t$0\n}"},
@@ -96,6 +98,41 @@ func TestPostfix(t *testing.T) {
 		{"fn f() {\n\tthings.¦\n}", "print!", ""},
 		{"fn f() {\n\tS.¦\n}", "print!", ""},
 		{"fn f(n int) {\n\tprintln(n.¦)\n}", "print!", ""},
+
+		// The names that V does not take.
+		{"fn f(ints []int) {\n\tints.¦\n}", "for!", "for ${1:int2} in ints {\n\t$0\n}"},
+		{"fn f(maps []int) {\n\tmaps.¦\n}", "for!", "for ${1:map2} in maps {\n\t$0\n}"},
+		{"fn f(mains []int) {\n\tmains.¦\n}", "for!", "for ${1:main2} in mains {\n\t$0\n}"},
+		{"fn f(is []int) {\n\tis.¦\n}", "fori!", "for ${1:i}, ${2:n} in is {\n\t$0\n}"},
+
+		// Several values.
+		{"fn f() {\n\tpair().¦\n}", "var!", "${1:n}, ${2:n2}, ${3:side2} := pair() or { return }$0"},
+		{"fn f() {\n\tpair().¦\n}", "if!", "if ${1:n}, ${2:n2}, ${3:side2} := pair() {\n\t$0\n}"},
+
+		// The line is what the block gives.
+		{"fn f(on bool) {\n\tx := if on { may().¦ } else { 1 }\n}", "var!", ""},
+		{"fn f(on bool) {\n\tx := if on { may().¦ } else { 1 }\n}", "or!", "x := if on { may() or { ${1:0} }$0 } else { 1 }"},
+		{"fn f(on bool) {\n\tx := if on { if on { may().¦ } else { 2 } } else { 1 }\n}", "if!", ""},
+		{"fn f(s Side) int {\n\treturn match s {\n\t\t.left { may().¦ }\n\t\telse { 1 }\n\t}\n}", "if!", ""},
+		{"fn f(n int) {\n\tx := unsafe { n.¦ }\n}", "print!", ""},
+		{"fn f(n int) {\n\tx := may() or { n.¦ }\n}", "print!", ""},
+		{"fn f(n int) {\n\tif n == 1 { n.¦ } else { act()! }\n}", "print!", "if n == 1 { println(n) } else { act()! }"},
+
+		// Something shared needs a lock.
+		{"fn f(shared s S) {\n\ts.¦\n}", "print!", ""},
+		{"fn f(shared s S) {\n\ts.names.¦\n}", "for!", ""},
+		{"fn f() {\n\tshared n := S{}\n\tn.¦\n}", "var!", ""},
+		{"fn f(shared s S) {\n\trlock s { s.names.¦ }\n}", "print!", "rlock s { println(s.names) }"},
+
+		// What V does not print, copy or take in an if.
+		{"fn (s Side) word() string {\n\ts.¦\n}", "print!", ""},
+		{"fn short(s Side) string {\n\ts.¦\n}", "print!", ""},
+		{"fn (s Side) near() string {\n\ts.¦\n}", "print!", "println(s)"},
+		{"fn f(c char) {\n\tc.¦\n}", "print!", ""},
+		{"fn f(l [2]&S) {\n\tl.¦\n}", "var!", ""},
+		{"fn f(o Only) {\n\to.¦\n}", "var!", ""},
+		{"fn f(m May) {\n\tm.¦\n}", "if!", ""},
+		{"fn f() {\n\t?int(1).¦\n}", "if!", ""},
 
 		// V takes the name after the dot from the next line.
 		{"fn f(items []int) {\n\titems.¦\n\tprintln('')\n}", "for!", "for ${1:item} in items {\n\t$0\n}"},
