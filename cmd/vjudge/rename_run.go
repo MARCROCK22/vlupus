@@ -22,7 +22,9 @@ import (
 var (
 	// starts finds the tests that start other programs, mostly V itself. These do not have
 	// the new names, and take long.
-	starts  = regexp.MustCompile(`@VEXE|\bos\.(execute|exec|system|new_process|execvp|execute_opt|execute_or_\w+)\(|\bcmdexec\.`)
+	starts = regexp.MustCompile(`@VEXE|\bos\.(execute|exec|system|new_process|execvp|execute_opt|execute_or_\w+)\(|\bcmdexec\.`)
+	// reads finds the tests that look for some lines in the code of V, which has the new names.
+	reads   = regexp.MustCompile(`(?s)@(DIR|FILE|VMODROOT|VEXEROOT)\b.*\bread_(file|lines)\(.*\.v['"]|\bread_(file|lines)\(.*@(DIR|FILE|VMODROOT|VEXEROOT)\b.*\.v['"]`)
 	results = regexp.MustCompile(`(?m)^\s*(OK|SKIP|FAIL)\b.*?(\S+\.v)\s*$`)
 	// spoken finds the words of a text, apart from the letters of an escape as in \n. JSON may
 	// have any letter as \u0061.
@@ -173,6 +175,10 @@ func (t *tree) examine(rel string) (err error) {
 	}
 	if len(inTexts) > 0 && try(on) {
 		t.r.skip("tests that only pass if the names in their texts stay", 1, rel)
+		return err
+	}
+	if reads.MatchString(t.s.File(filepath.Join(t.c.root, rel)).Text()) {
+		t.r.skip("tests that look for some lines in the code of V", 1, rel)
 		return err
 	}
 	for err == nil && time.Now().Before(t.until) {
