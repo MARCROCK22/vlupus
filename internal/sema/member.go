@@ -15,6 +15,7 @@ type Member struct {
 	Name   string
 	Type   Type // of the field, or the *Fn of the method; nil if unknown
 	Method bool
+	sum    *Object // the sum type whose variants all have this field
 	// Mut tells that a method needs a mutable receiver.
 	Mut    bool
 	Quoted bool // V only finds the field with an @ before its name
@@ -62,10 +63,13 @@ func (e *env) memberDepth(t Type, name string, call bool, depth int) (Member, fo
 		if ptr && m.Obj != nil && m.Obj.Pkg == e.w.Builtin && strings.HasPrefix(name, "hex") {
 			return Member{}, unsure
 		}
-		if ptr && t.Mod == "C" && m.Method && m.Obj != nil && !m.Obj.byPointer() {
-			// Another module can declare the same struct, with the same method for pointers.
+		if t.Mod == "C" && (f != present || ptr && m.Method && m.Obj != nil && !m.Obj.byPointer()) {
+			// Another module can declare the same struct, with more methods or the same one for pointers.
 			if o := e.direct(func(p *Package) *Object {
-				if o := p.method(t.receiver(), name); o != nil && o.byPointer() {
+				if p == nil {
+					return nil
+				}
+				if o := p.method(t.receiver(), name); o != nil && (f != present || o.byPointer()) {
 					return o
 				}
 				return nil
@@ -164,7 +168,7 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 	switch {
 	case !hasOwn || o.Kind == StructObj || o.Kind == InterfaceObj:
 	case o.Kind == SumObj || o.Kind == AliasObj:
-		if m, f := e.fieldBelow(o, args, name, depth); f == present || f == unsure {
+		if m, f := e.fieldBelow(o, args, name, depth); f == present || f == unsure && !e.isC(n) {
 			return m, f
 		}
 		return own, present
@@ -175,12 +179,12 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 	case StructObj, InterfaceObj:
 		for _, f := range in.fields {
 			if f.Name == name {
-				if call && !callable(f.Type) {
+				if call && !callable(f.Type) { // x.str() next to a field `str`
 					if m, ok := universal(name); ok == present {
-						return m, present // x.str() next to a field `str`
+						return m, present
 					}
 					for _, em := range in.embeds {
-						if m, f := e.memberDepth(subst(em, args), name, true, depth+1); f == present && m.Method {
+						if m, f := e.memberDepth(subst(em, args), name, true, depth+1); f == unsure || f == present && m.Method {
 							return m, f
 						}
 					}
@@ -306,6 +310,17 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 	return Member{}, result
 }
 
+// isC reports whether n is another name for a struct of C, whose declaration may leave out
+// fields that nobody uses.
+func (e *env) isC(n *Named) bool {
+	u, ok := deref(e.w.Under(e.pkg, n)).(*Named)
+	if !ok {
+		return false
+	}
+	o := e.w.decl(e.pkg, u)
+	return o != nil && o.Lang != ""
+}
+
 // nearer returns which of two fields with the same name is the one that is written, if it can
 // be known: that which is declared in the same way, `type` or `@type`, and then that of C,
 // where a word of V needs no @.
@@ -347,6 +362,7 @@ func foreignField(o *Object) bool { return o.Owner != nil && o.Owner.Lang == "C"
 // variants of the sum type o share. V looks for these in structs and in other sum types.
 func (e *env) fieldBelow(o *Object, args map[string]Type, name string, depth int) (Member, found) {
 	var field Member
+	part, shared := false, false // whether one of a sum type inside of this one has it, or all
 	has, variants := 0, e.w.info(o).variants
 	for _, v := range variants {
 		v = subst(v, args)
@@ -360,26 +376,42 @@ func (e *env) fieldBelow(o *Object, args map[string]Type, name string, depth int
 			} else if !identical(field.Type, m.Type) {
 				return Member{}, unsure
 			}
+			part = part || m.part
+			shared = shared || !m.part && e.isSum(v)
 		}
 	}
-	switch has {
-	case 0:
+	switch {
+	case has == 0:
 		return Member{}, absent
-	case 1, len(variants): // V also gives the field that only one variant has
-		field.part = field.part || has < len(variants)
+	case has == len(variants) && (has == 1 || !part):
+		if has > 1 {
+			field.sum = o
+		}
+		return field, present
+	case has == 1 && !shared: // V also gives the field that only one variant has
+		field.part = true
 		return field, present
 	}
 	return Member{}, unsure
 }
 
+func (e *env) isSum(t Type) bool {
+	o := e.below(t)
+	return o != nil && o.Kind == SumObj
+}
+
 // shares reports whether the fields of the variant v of a sum type can be those of the sum type.
 func (e *env) shares(v Type) bool {
-	n, ok := e.w.Under(e.pkg, v).(*Named)
-	if !ok {
-		return false
-	}
-	o := e.w.decl(e.pkg, n)
+	o := e.below(v)
 	return o != nil && (o.Kind == StructObj || o.Kind == SumObj)
+}
+
+// below returns the declaration of t, or of what it is an alias of. It is nil if it has none.
+func (e *env) below(t Type) *Object {
+	if n, ok := e.w.Under(e.pkg, t).(*Named); ok {
+		return e.w.decl(e.pkg, n)
+	}
+	return nil
 }
 
 func callable(t Type) bool {
@@ -429,14 +461,6 @@ func (o *Object) byPointer() bool {
 	}
 	_, ok = d.Receiver.Type.(*syntax.PrefixType)
 	return ok
-}
-
-// receiver is the name that the methods of n are declared for.
-func (n *Named) receiver() string {
-	if n.Mod == "C" || n.Mod == "JS" {
-		return n.Mod + "." + n.Name
-	}
-	return n.Name
 }
 
 // closest returns the method called like o whose receiver is the most like n: List[int] has

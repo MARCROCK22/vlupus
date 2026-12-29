@@ -55,6 +55,7 @@ type part struct {
 
 	uses   []Use // by position
 	shared []shared
+	ties   [][2]*Object
 	kept   atomic.Value
 	scopes []*Scope
 	diags  []Diag // by position
@@ -294,6 +295,19 @@ func (in *Info) SharedAt(off int) (objs []*Object) {
 	return objs
 }
 
+// Ties calls f with the members called name that two types have to go on calling the same:
+// V makes one of the other, as in A{...b}, or takes it for the other, as one of another module
+// for an interface.
+func (in *Info) Ties(name string, f func(a, b *Object)) {
+	for _, p := range in.all() {
+		for _, t := range p.ties {
+			if t[0].Name == name {
+				f(t[0], t[1])
+			}
+		}
+	}
+}
+
 // Uses calls f with the occurrences of names in each declaration of the file, by
 // position. Those of a function that has been written again come with its Info. With a
 // name, the declarations that cannot have it are left out. kept is a place to store
@@ -335,6 +349,34 @@ func (in *Info) naming(again []*Info, name string) (parts []*part) {
 		}
 	}
 	return parts
+}
+
+// About returns the names in the declarations that have one of some words in their text,
+// and what is wrong there. Nothing changes in the others when one of the words takes the
+// place of another. With soft, it is also what a file with syntax errors keeps to itself.
+// They are only those of within if it is not empty.
+func (in *Info) About(words []string, soft bool, within syntax.Span) (uses []Use, wrong []Diag) {
+	var parts []*part
+	for _, p := range in.parts {
+		if within.E > 0 && (p.span.E <= within.P || within.E <= p.span.P) {
+			continue
+		}
+		if text := p.span.Text(in.Unit.File.Src); slices.ContainsFunc(words, func(w string) bool { return strings.Contains(text, w) }) {
+			parts = append(parts, p)
+		}
+	}
+	for _, p := range checked(parts) {
+		uses = append(uses, p.uses...)
+		for _, d := range p.diags {
+			if soft || !d.soft {
+				wrong = append(wrong, d)
+			}
+		}
+	}
+	if in.mute == 0 {
+		in.twice(nil, func(_ *Unit, d Diag) { wrong = append(wrong, d) })
+	}
+	return uses, wrong
 }
 
 // replaced returns the one of again that has what p was.
@@ -537,24 +579,7 @@ func (in *Info) Problems(again []*Info, f func(*Unit, Diag)) {
 	if in.mute > 0 {
 		return
 	}
-	for _, d := range in.Pkg.dups { // what the file declares although it exists already
-		o, old := d[0], d[1]
-		if o.Unit != in.Unit {
-			continue
-		}
-		if i := slices.IndexFunc(again, func(a *Info) bool { return o.Node == syntax.Node(a.was) }); i >= 0 {
-			if len(again[i].Unit.File.Errors()) > 0 {
-				continue
-			}
-		} else if bad, _ := in.Unit.File.Damaged(o.Node); bad {
-			continue
-		}
-		where := ""
-		if old.Unit != o.Unit {
-			where = " in " + filepath.Base(old.Unit.Path)
-		}
-		f(in.Unit, Diag{Span: o.Span, Severity: Error, Code: "redefined", Msg: "`" + o.Name + "` is already declared" + where})
-	}
+	in.twice(again, f)
 	if errs > 0 {
 		return
 	}
@@ -577,6 +602,28 @@ func (in *Info) Problems(again []*Info, f func(*Unit, Diag)) {
 		if !slices.ContainsFunc(in.Unit.Imports[:i], func(o Import) bool { return o.Path == im.Path && o.Name == im.Name }) {
 			f(in.Unit, Diag{Span: im.span(), Severity: Warning, Code: "unused-import", Msg: "module `" + im.Path + "` is imported but never used"})
 		}
+	}
+}
+
+// twice calls f for what the file declares although it exists already.
+func (in *Info) twice(again []*Info, f func(*Unit, Diag)) {
+	for _, d := range in.Pkg.dups {
+		o, old := d[0], d[1]
+		if o.Unit != in.Unit {
+			continue
+		}
+		if i := slices.IndexFunc(again, func(a *Info) bool { return o.Node == syntax.Node(a.was) }); i >= 0 {
+			if len(again[i].Unit.File.Errors()) > 0 {
+				continue
+			}
+		} else if bad, _ := in.Unit.File.Damaged(o.Node); bad {
+			continue
+		}
+		where := ""
+		if old.Unit != o.Unit {
+			where = " in " + filepath.Base(old.Unit.Path)
+		}
+		f(in.Unit, Diag{Span: o.Span, Severity: Error, Code: "redefined", Msg: "`" + o.Name + "` is already declared" + where})
 	}
 }
 

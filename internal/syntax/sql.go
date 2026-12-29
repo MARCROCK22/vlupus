@@ -59,11 +59,21 @@ func (p *parser) sqlEnds(words ...string) bool {
 	}
 }
 
-// sqlLast reports whether the word at the cursor is the last one of its part of a statement.
-func (p *parser) sqlLast() bool {
+// sqlLast reports whether the word at the cursor is the last one of its part of a statement, or
+// one of the words follows.
+func (p *parser) sqlLast(words ...string) bool {
 	p.i++
 	defer func() { p.i-- }()
-	return p.sqlEnds("where", "order", "limit", "offset")
+	return p.sqlEnds("where", "order", "limit", "offset") || slices.Contains(words, p.word())
+}
+
+// compares reports whether an operator goes between a column and what it is compared with.
+func compares(k Kind) bool {
+	switch k {
+	case Eq, Ne, Lt, Le, Gt, Ge, KwIn, NotIn, KwIs, NotIs, Assign:
+		return true
+	}
+	return false
 }
 
 // sqlStmt parses a statement of a `sql` block, nil if none begins here.
@@ -166,9 +176,9 @@ func (p *parser) sqlTail(s *SqlStmt) {
 				}
 			}
 		case "where":
-			s.Tests = append(s.Tests, p.sqlTests(s, precSum, "where", "order", "limit", "offset")...)
+			s.Tests = append(s.Tests, p.sqlTests(s, precSum, "order", "limit", "offset")...)
 		case "by":
-			if p.isWord() && !p.sqlEnds("where", "limit", "offset") {
+			if p.isWord() && (!p.sqlEnds("where", "limit", "offset") || p.sqlLast("asc", "desc")) { // or a column called limit
 				s.By = append(s.By, p.sqlColumn())
 			}
 		case "limit", "offset":
@@ -184,7 +194,7 @@ func (p *parser) sqlTail(s *SqlStmt) {
 // sqlTests parses what goes after `where` or `set`, until one of the words. The values have
 // the operators of prec and those that bind more.
 func (p *parser) sqlTests(s *SqlStmt, prec int, words ...string) (list []*Binary) {
-	for !p.sqlEnds(words...) {
+	for !p.sqlEnds(words...) || compares(p.peek(1).Kind) { // or a column called as one of them
 		if p.k() == LBrace {
 			if m, ok := p.mapLit().(*MapLit); ok {
 				m.Orm = true
@@ -199,17 +209,13 @@ func (p *parser) sqlTests(s *SqlStmt, prec int, words ...string) (list []*Binary
 		start := p.pos()
 		x := p.sqlColumn()
 		op := p.k()
-		switch op {
-		case Eq, Ne, Lt, Le, Gt, Ge, KwIn, NotIn, KwIs, NotIs, Assign:
-		default:
-			if w := p.word(); w != "like" && w != "ilike" {
-				if s.Dynamic && p.sqlEnds(words...) { // where filter
-					s.Data = append(s.Data, x)
-				} else {
-					s.Columns = append(s.Columns, x)
-				}
-				continue
+		if w := p.word(); !compares(op) && w != "like" && w != "ilike" {
+			if s.Dynamic && p.sqlEnds(words...) { // where filter
+				s.Data = append(s.Data, x)
+			} else {
+				s.Columns = append(s.Columns, x)
 			}
+			continue
 		}
 		at := p.next().Pos
 		var y Expr

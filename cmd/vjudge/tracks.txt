@@ -4,6 +4,7 @@ symbols-colors 2
 symbols-uses 7
 symbols-refs 4
 names 4
+rename 40
 tokens 2
 actions-implement 2
 actions-format 1

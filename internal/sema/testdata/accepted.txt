@@ -1188,6 +1188,44 @@ fn main() {
 	grow(mut all[0])
 	println(n.kids.len)
 }
+-- constant_like_its_module.v --
+struct Record {
+	answer string
+	name   string
+}
+
+const main = Record{
+	answer: 'field'
+	name:   'record'
+}
+const answer = 42
+
+fn main() {
+	println(main.answer + 1)
+	println(main.name + '!')
+}
+-- escaped_field_of_c.v --
+struct C.Native {
+	type u32
+}
+
+struct Plain {
+	type string
+}
+
+struct Both {
+	Plain
+	C.Native
+}
+
+fn main() {
+	mut b := Both{
+		@type: u32(67)
+	}
+	b.@type = 71
+	println(b.@type + 1)
+	println(b.Plain.type + '!')
+}
 -- inline_struct.v --
 struct Command {
 mut:
@@ -1319,6 +1357,46 @@ fn f[T](a T) {
 
 fn main() {
 	f(1)
+}
+-- method_behind_field.v --
+interface Coded {
+	code() int
+}
+
+struct Base {}
+
+fn (b Base) code() int {
+	return 1
+}
+
+struct S {
+	Base
+	code string
+}
+
+fn main() {
+	c := Coded(S{})
+	println(c.code())
+	println(S{}.code() + 1)
+}
+-- not_is.v --
+type Kind = Enum | Struct
+
+struct Enum {}
+
+struct Struct {}
+
+fn f(a Kind) {
+	if !(a is Enum) {
+		return
+	}
+	mut b := a
+	b = Struct{}
+	println(b)
+}
+
+fn main() {
+	f(Enum{})
 }
 -- loop_reference.v --
 type Rows = [][2]int

@@ -98,11 +98,9 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 			} else if t == Void {
 				c.noValue(p)
 			}
-			// The width and precision may be computed: '${x:(width).(precision)}'.
-			rest := c.unit.File.Src[p.End():x.End()]
-			if end := strings.IndexByte(rest, '}'); end > 0 && rest[0] == ':' {
-				c.textUses(syntax.Span{P: int32(p.End()), E: int32(p.End() + end)})
-			}
+		}
+		for _, w := range x.Formats {
+			c.value(w, Int)
 		}
 		if x.Prefix == 'c' {
 			return &Pointer{U8}
@@ -197,7 +195,11 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		return c.builtin(x, want)
 	case *syntax.ComptimeCall:
 		var last Type
-		for _, a := range x.Args {
+		for i, a := range x.Args {
+			if i > 0 && x.Name.Name == "__offsetof" {
+				c.offsetField(last, a)
+				break
+			}
 			c.mute++
 			last = c.expr(a, nil) // it can be a type
 			c.mute--
@@ -379,7 +381,8 @@ func (c *checker) ident(x *syntax.Ident) Type {
 		return String // @FILE, @LINE, ...
 	}
 	name = Plain(name)
-	if o, captured := c.local(name); o != nil {
+	// A function literal does not have the `it` of the call that it is for.
+	if o, captured := c.local(name); o != nil && (captured || !o.Magic || c.pkg.Lookup(name) == nil) {
 		t := o.Type
 		if c.casts > 0 {
 			if s, ok := c.castOf(name); ok {
@@ -773,7 +776,7 @@ func (c *checker) uncast(x *syntax.Selector, name string, call bool) (Type, *Mem
 	f := unsure
 	lists := false // the arguments mean one thing for a list and another for the rest
 	for i, of := range list {
-		if m, f = c.find(of, name, call); f != present {
+		if m, f = c.find(of, name, call); f != present || call && !m.Method && !callable(m.Type) {
 			m, f = whole, has
 		}
 		if f != present {
@@ -785,6 +788,7 @@ func (c *checker) uncast(x *syntax.Selector, name string, call bool) (Type, *Mem
 		} else if t != nil && (m.Type == nil || !identical(t, m.Type)) {
 			t = nil
 		}
+		c.tieVariants(&m)
 		if m.Obj != nil && !slices.Contains(all, m.Obj) { // or else of the compiler
 			all = append(all, m.Obj)
 		}
@@ -1748,11 +1752,12 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer m
 	args := typeArgs(o.TypeParams(), n.Args)
 	in := c.w.info(o)
 	named, spread, placed := false, false, 0
+	var other Type // the one that gives the rest
 	given := map[string]bool{}
 	for i, f := range x.Fields {
 		switch {
 		case f.Spread:
-			c.value(f.X, n)
+			other = c.value(f.X, n)
 			spread = true
 		case f.Name != nil:
 			if name := Plain(f.Name.Name); given[name] {
@@ -1783,6 +1788,9 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer m
 			c.value(f.X, ft)
 			placed++
 		}
+	}
+	if spread {
+		c.tie(n, other, given)
 	}
 	if spread || placed > 0 && len(in.embeds) > 0 {
 		return
@@ -2120,13 +2128,7 @@ func (c *checker) builtin(x *syntax.Builtin, want Type) Type {
 	var t Type
 	for i, a := range x.Args {
 		if x.Kind == syntax.KwOffsetOf && i > 0 {
-			if id, ok := a.(*syntax.Ident); ok {
-				if s, ok := t.(*typeValue); ok {
-					if m, f := c.member(s.T, Plain(id.Name)); f == present && m.Obj != nil {
-						c.use(id, m.Obj)
-					}
-				}
-			}
+			c.offsetField(t, a)
 			break
 		}
 		if x.Kind != syntax.KwDump {
@@ -2151,6 +2153,16 @@ func (c *checker) builtin(x *syntax.Builtin, want Type) Type {
 		}
 	}
 	return nil
+}
+
+// offsetField checks the second argument of __offsetof, a field of the type before it.
+func (c *checker) offsetField(of Type, x syntax.Expr) {
+	id, ok := x.(*syntax.Ident)
+	if t, isType := of.(*typeValue); ok && isType {
+		if m, f := c.find(t.T, Plain(id.Name), false); f == present && m.Obj != nil {
+			c.use(id, m.Obj)
+		}
+	}
 }
 
 func (c *checker) unary(x *syntax.Unary, want Type) Type {

@@ -13,7 +13,14 @@ func Children(n Node, f func(Node)) {
 	case *BadExpr:
 		node(n.X, f)
 	case *StringLit:
-		each(n.Parts, f)
+		if len(n.Formats) == 0 {
+			each(n.Parts, f)
+			break
+		}
+		sorted(f, func(f func(Node)) {
+			each(n.Parts, f)
+			each(n.Formats, f)
+		})
 	case *Selector:
 		node(n.X, f)
 		one(n.Sel, f)

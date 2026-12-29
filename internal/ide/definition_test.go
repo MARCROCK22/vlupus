@@ -26,6 +26,8 @@ fn (b Box[/*r*/T]) get(other /*>r*/T) []/*>r*/T {
 	return [b.item, other]
 }
 
+fn (b Box[/*>o*/T]) own[/*o*/T](x /*>o*/T) {}
+
 fn first[/*f*/T /*>n*/Named, /*u*/U](list []/*>f*/T, other /*>u*/U) !/*>f*/T {
 	x := /*>f*/T(list[0])
 	return x
@@ -1092,8 +1094,10 @@ func TestDefinitions(t *testing.T) {
 	if want := []int{strings.Index(src, "name"), strings.Index(src, "B {") + len("B { ")}; !slices.Equal(got, want) {
 		t.Errorf("got %v, not %v", got, want)
 	}
-	if out, err := ide.Rename(t.Context(), s, []string{filepath.Dir(path)}, path, strings.Index(src, "name"), "title"); err != nil || len(out.Doubts) != 1 {
-		t.Errorf("renaming one of them gives %v, %v", out, err)
+	for _, off := range []int{strings.Index(src, "name"), at} {
+		if out, err := ide.Rename(t.Context(), s, []string{filepath.Dir(path)}, path, off, "title"); err != nil || len(out.Edits[s.File(path)]) != 3 || len(out.Doubts) != 0 {
+			t.Errorf("renaming them from %d gives %v, %v", off, out, err)
+		}
 	}
 }
 

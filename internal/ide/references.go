@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
 	"github.com/MARCROCK22/vlupus/internal/project"
@@ -20,12 +21,16 @@ func isLocal(o *sema.Object) bool {
 	return false
 }
 
-// Many is how many files have to be looked at for the result not to be kept.
-const Many = 200
+// Many is how many files have to be looked at for the result not to be kept. It only
+// changes in programs that are going to ask about everything.
+var Many = 200
 
 // candidates lists the files that may name o, among those with one of some words.
 func candidates(ctx context.Context, s *cache.Snapshot, roots []string, path string, o *sema.Object, words ...string) []string {
 	if isLocal(o) {
+		if o.Unit != nil {
+			path = o.Unit.Path
+		}
 		return []string{path}
 	}
 	own := []string{path} // and those of its module
@@ -40,43 +45,44 @@ func candidates(ctx context.Context, s *cache.Snapshot, roots []string, path str
 		}
 	}
 	files := s.Naming(ctx, roots, own, words...)
-	// Every file that has the module sees the names of C, and all files those of builtin.
-	if !(o.Pub || o.Lang != "" || everywhere(s, o) || o.Kind == sema.FieldObj || o.Kind == sema.EnumValueObj || o.Kind == sema.VariantObj || o.Owner != nil) {
-		// V lets the tests of any module use private functions and constants.
+	if !o.Pub && o.Lang == "" && !everywhere(s, o) && (o.Kind == sema.FnObj || o.Kind == sema.ConstObj || o.Kind == sema.GlobalObj) {
+		// V lets the tests of any module use these. Types and methods that are private can be
+		// used from other modules too, every file that has the module sees the names of C, and
+		// all files those of builtin.
 		files = slices.DeleteFunc(files, func(f string) bool { return !project.IsTest(filepath.Base(f)) && !slices.Contains(own, f) })
 	}
 	return seeing(s, files, o)
 }
 
-// withTwins returns o and what is declared in its place for other platforms.
-func withTwins(s *cache.Snapshot, o *sema.Object) []*sema.Object {
-	out := []*sema.Object{o}
-	if !isLocal(o) {
-		out = append(out, s.World(s.Config.Target).Twins(o)...)
+// withTwins returns some objects and what is declared in their place for other platforms.
+func withTwins(s *cache.Snapshot, objs ...*sema.Object) (out []*sema.Object) {
+	for _, o := range objs {
+		out = append(out, o)
+		if !isLocal(o) {
+			out = append(out, s.World(s.Config.Target).Twins(o)...)
+		}
 	}
 	return out
 }
 
-// spelled returns the names that o is written with. In SQL a field can be written as its column.
-func spelled(o *sema.Object) []string {
-	if o.Kind == sema.FieldObj {
-		if column := o.Column(); column != "" && column != o.Name {
-			return []string{o.Name, column}
+// spelled returns the names that some objects, which share theirs, are written with. In SQL a
+// field can be written as its column.
+func spelled(objs ...*sema.Object) []string {
+	names := []string{objs[0].Name}
+	for _, o := range objs {
+		if o.Kind != sema.FieldObj {
+			break
+		}
+		if column := o.Column(); column != "" && !slices.Contains(names, column) {
+			names = append(names, column)
 		}
 	}
-	return []string{o.Name}
-}
-
-// named calls yield for what a file has with the names of o.
-func named(s *cache.Snapshot, path string, o *sema.Object, yield func(*cache.Names)) {
-	for _, name := range spelled(o) {
-		s.Uses(path, name, yield)
-	}
+	return names
 }
 
 // tidy puts in order the places found with several names, which can have come with each.
-func tidy(refs []Reference, o *sema.Object) []Reference {
-	if len(spelled(o)) == 1 {
+func tidy(refs []Reference, names []string) []Reference {
+	if len(names) == 1 {
 		return refs
 	}
 	slices.SortFunc(refs, func(a, b Reference) int { return int(a.Span.P - b.Span.P) })
@@ -85,9 +91,9 @@ func tidy(refs []Reference, o *sema.Object) []Reference {
 
 // uses finds every place that names one of objs, which share their name. With
 // doubts it also returns the places with that name whose meaning is not known, for which
-// nothing can be apart in s.
-func uses(ctx context.Context, s *cache.Snapshot, files []string, objs []*sema.Object, doubts bool) (refs []Reference, unsure []Location) {
-	o := objs[0]
+// nothing can be apart in s, and those that have one of the names in C.
+func uses(ctx context.Context, s *cache.Snapshot, files []string, objs []*sema.Object, doubts bool, asC ...string) (refs []Reference, unsure []Location) {
+	o, names := objs[0], spelled(objs...)
 	found := make([][]Reference, len(files))
 	maybe := make([][]Location, len(files))
 	cache.Parallel(len(files), func(i int) {
@@ -96,19 +102,27 @@ func uses(ctx context.Context, s *cache.Snapshot, files []string, objs []*sema.O
 		}
 		f := s.File(files[i])
 		last := syntax.Span{P: -1, E: -1}
-		named(s, files[i], o, func(n *cache.Names) {
+		find := func(n *cache.Names) {
 			for j := range n.Uses {
 				u := &n.Uses[j]
-				if u.Obj == nil || u.Obj.Name != o.Name || !slices.ContainsFunc(objs, u.Obj.Same) {
+				at := syntax.Span{P: u.Span.P + n.By, E: u.Span.E + n.By}
+				if u.Obj == nil {
+					if !slices.ContainsFunc(several(s, f, u, at, o.Name), func(x *sema.Object) bool { return slices.ContainsFunc(objs, x.Same) }) {
+						continue
+					}
+				} else if u.Obj.Name != o.Name || !slices.ContainsFunc(objs, u.Obj.Same) {
 					continue
 				}
-				if at := (syntax.Span{P: u.Span.P + n.By, E: u.Span.E + n.By}); at != last {
+				if at != last {
 					last = at
-					found[i] = append(found[i], Reference{Location{f, at}, u.Def})
+					found[i] = append(found[i], Reference{Location{f, at}, u.Def, u.Obj == nil})
 				}
 			}
-		})
-		found[i] = tidy(found[i], o)
+		}
+		for _, name := range names {
+			s.Uses(files[i], name, find)
+		}
+		found[i] = tidy(found[i], names)
 		if !doubts {
 			return
 		}
@@ -117,72 +131,194 @@ func uses(ctx context.Context, s *cache.Snapshot, files []string, objs []*sema.O
 			return
 		}
 		for _, d := range in.Unit.File.Decls {
-			for _, m := range foreign(s, f, d, o.Name) {
-				if m.File == f && in.UseAt(m.Span.Pos()) != nil {
+			if fn, ok := d.(*syntax.FnDecl); ok && isLocal(o) && o.Kind != sema.ModuleObj && !fn.Span.Contains(o.Span.Pos()) {
+				continue
+			}
+			if text := f.Text()[d.Pos():d.End()]; !strings.Contains(text, o.Name) && !hasTemplate(text) {
+				continue
+			}
+			for _, m := range foreign(s, in, f, d, o) {
+				if m.File == f && !m.column && in.UseAt(m.Span.Pos()) != nil {
 					continue // it is V after all
 				}
 				if !isLocal(o) || o.Kind == sema.ModuleObj || o.Kind == sema.LabelObj || slices.ContainsFunc(reach(in, o), func(sp syntax.Span) bool { return sp.Contains(m.from.Pos()) }) {
 					maybe[i] = append(maybe[i], m.Location)
 				}
 			}
-			if isLocal(o) {
-				continue // its uses are all known
+			if !isLocal(o) { // the uses of a local are all known
+				maybe[i] = append(maybe[i], unknown(in, f, d, objs, asC)...)
 			}
-			members := map[*syntax.Ident]bool{} // the names that follow a dot or precede a colon, and the columns
-			column := func(x syntax.Expr) {
-				if id, ok := x.(*syntax.Ident); ok {
-					members[id] = true
-				}
-			}
-			compared := func(b *syntax.Binary) { column(b.X) }
-			syntax.Walk(d, func(n syntax.Node) bool {
-				switch n := n.(type) {
-				case *syntax.ModuleDecl, *syntax.ImportDecl:
-					return false
-				case *syntax.Selector:
-					members[n.Sel] = true
-				case *syntax.Arg:
-					members[n.Name] = true
-				case *syntax.EnumVal:
-					members[n.Name] = true
-				case *syntax.SqlStmt:
-					for _, x := range slices.Concat(n.Columns, n.By) {
-						column(x)
-					}
-					for _, b := range slices.Concat(n.Sets, n.Tests) {
-						compared(b)
-					}
-				case *syntax.MapLit:
-					for i := 0; n.Orm && i < len(n.Keys); i++ {
-						syntax.Terms(n.Keys[i], nil, compared)
-					}
-				case *syntax.Ident:
-					if sema.Plain(n.Name) != o.Name || members[n] != isMember(o) {
-						return true
-					}
-					if u := in.UseAt(n.Pos()); u == nil || u.Obj == nil && (u.Role == sema.Field || u.Role == sema.Method) {
-						maybe[i] = append(maybe[i], Location{f, n.Span})
-					}
-				}
-				return true
-			})
 		}
 	})
 	refs, unsure = slices.Concat(found...), slices.Concat(maybe...)
 	for _, o := range objs {
 		// The branch of a $if that is not for this platform is not analyzed.
 		if l, ok := locate(s, o); ok && slices.Contains(files, l.File.Path) && !slices.ContainsFunc(refs, func(r Reference) bool { return r.Location == l }) {
-			refs = append(refs, Reference{l, true})
+			refs = append(refs, Reference{l, true, false})
 			unsure = slices.DeleteFunc(unsure, func(x Location) bool { return x == l })
 		}
 	}
 	return refs, unsure
 }
 
+// several returns the members that a use can mean, if it is one of a name that a branch for
+// several types uses, since each of them has it.
+func several(s *cache.Snapshot, f *cache.File, u *sema.Use, at syntax.Span, name string) []*sema.Object {
+	if u.Role != sema.Field && u.Role != sema.Method || sema.Plain(at.Text(f.Text())) != name {
+		return nil
+	}
+	in, off := s.Look(f.Path, at.Pos())
+	return in.SharedAt(off)
+}
+
+// static reports whether o is a function of a type, as Point.new() is.
+func static(o *sema.Object) bool {
+	fn, ok := o.Node.(*syntax.FnDecl)
+	return ok && fn.Static != nil
+}
+
+// unknown lists the places of a declaration that have the name of some objects and could mean
+// them, for nothing tells what they mean. It is the end of their name in C, one of asC.
+func unknown(in *sema.Info, f *cache.File, d syntax.Stmt, objs []*sema.Object, asC []string) (out []Location) {
+	o := objs[0]
+	inLists := !isMember(o) || slices.ContainsFunc(objs, func(o *sema.Object) bool { return ofLists(in.World, o) })
+	members := map[*syntax.Ident]bool{} // the names that follow a dot or precede a colon, and the columns
+	column := func(x syntax.Expr) {
+		if id, ok := x.(*syntax.Ident); ok {
+			members[id] = true
+		}
+	}
+	compared := func(b *syntax.Binary) { column(b.X) }
+	of := func(x syntax.Expr) bool { // x.f is a function: x is its module, or it can be its type
+		if id, ok := x.(*syntax.Ident); ok {
+			if u := in.UseAt(id.Pos()); u != nil && u.Obj != nil {
+				return u.Obj.Kind == sema.ModuleObj && u.Obj.Import == o.Pkg.Dir || u.Obj.Kind == sema.TypeParamObj && static(o)
+			}
+		}
+		return false
+	}
+	// In generic code V takes f() for a method of the receiver when there is no function f.
+	var called *syntax.Ident
+	fn, own := d.(*syntax.FnDecl)
+	own = own && fn.Receiver != nil && o.Kind == sema.MethodObj && !slices.Contains(sema.BasicNames(), o.Name) // or it is bool(x)
+	syntax.Walk(d, func(n syntax.Node) bool {
+		switch n := n.(type) {
+		case *syntax.ModuleDecl, *syntax.ImportDecl:
+			return false
+		case *syntax.Selector:
+			members[n.Sel] = !of(n.X) && (inLists || sema.Plain(n.Sel.Name) != o.Name || !isList(in, d, n.X))
+		case *syntax.Arg:
+			members[n.Name] = true
+		case *syntax.EnumVal:
+			members[n.Name] = true
+		case *syntax.SqlStmt:
+			for _, x := range slices.Concat(n.Columns, n.By) {
+				column(x)
+			}
+			for _, b := range slices.Concat(n.Sets, n.Tests) {
+				compared(b)
+			}
+		case *syntax.MapLit:
+			for i := 0; n.Orm && i < len(n.Keys); i++ {
+				syntax.Terms(n.Keys[i], nil, compared)
+			}
+		case *syntax.Call:
+			called, _ = n.Fn.(*syntax.Ident)
+		case *syntax.Ident:
+			if sema.Plain(n.Name) == o.Name && (members[n] == isMember(o) || o.Kind == sema.StructObj || own && n == called) {
+				if u := in.UseAt(n.Pos()); u == nil || u.Obj == nil && (u.Role == sema.Field || u.Role == sema.Method) && in.SharedAt(n.Pos()) == nil {
+					out = append(out, Location{f, n.Span})
+				}
+			} else if strings.HasSuffix(n.Name, o.Name) && slices.Contains(asC, n.Name) {
+				out = append(out, Location{f, syntax.Span{P: n.Span.E - int32(len(o.Name)), E: n.Span.E}})
+			}
+		}
+		return true
+	})
+	return out
+}
+
+// ofLists reports whether a list or a map can have a member: one of builtin, or one of an alias.
+func ofLists(w *sema.World, o *sema.Object) bool {
+	n, ok := w.OwnerOf(o).(*sema.Named)
+	if !ok || o.Pkg == w.Builtin {
+		return true
+	}
+	of := o.Pkg.Lookup(n.Name)
+	return of == nil || of.Kind == sema.AliasObj
+}
+
+// isList reports whether x, of the type of a parameter, is in code only for lists and maps:
+// a branch such as `$if T.unaliased_typ is $map`.
+func isList(in *sema.Info, d syntax.Stmt, x syntax.Expr) (is bool) {
+	id, ok := x.(*syntax.Ident)
+	if !ok {
+		return false
+	}
+	u := in.UseAt(id.Pos())
+	if u == nil || u.Obj == nil {
+		return false
+	}
+	t := u.Obj.Type
+	for p, ok := t.(*sema.Pointer); ok; p, ok = t.(*sema.Pointer) {
+		t = p.Elem
+	}
+	p, ok := t.(*sema.TypeParam)
+	if !ok {
+		return false
+	}
+	syntax.Walk(d, func(n syntax.Node) bool {
+		if n.Pos() > x.Pos() || n.End() < x.End() {
+			return false
+		}
+		if n, ok := n.(*syntax.If); ok && n.Comptime {
+			is = is || slices.ContainsFunc(n.Branches, func(b *syntax.IfBranch) bool {
+				return b.Cond != nil && b.Body != nil && b.Body.Pos() <= x.Pos() && x.End() <= b.Body.End() && asksList(b.Cond, p.Name)
+			})
+		}
+		return !is
+	})
+	return is
+}
+
+// asksList reports whether a condition is only true if a type parameter is a list or a map.
+func asksList(cond syntax.Expr, param string) bool {
+	switch c := cond.(type) {
+	case *syntax.Paren:
+		return asksList(c.X, param)
+	case *syntax.Binary:
+		switch c.Op {
+		case syntax.OrOr:
+			return asksList(c.X, param) && asksList(c.Y, param)
+		case syntax.AndAnd:
+			return asksList(c.X, param) || asksList(c.Y, param)
+		case syntax.KwIs:
+			x := c.X
+			if s, ok := x.(*syntax.Selector); ok && s.Sel.Name == "unaliased_typ" {
+				x = s.X
+			}
+			id, named := x.(*syntax.Ident)
+			kind, ok := c.Y.(*syntax.ComptimeType)
+			return ok && named && id.Name == param && slices.Contains([]string{"array", "array_dynamic", "array_fixed", "map"}, kind.Name.Name)
+		}
+	}
+	return false
+}
+
 // Reference is a place that names something.
 type Reference struct {
 	Location
-	Def bool
+	Def    bool
+	shared bool // the name means several members there, as SharedAt tells
+}
+
+// named returns what the name at off means: several members where a branch for several types
+// uses what each of them has.
+func (v *view) named(off int) []*sema.Object {
+	if u := v.in.UseAt(off); u != nil && u.Obj != nil {
+		return []*sema.Object{u.Obj}
+	}
+	return v.in.SharedAt(off)
 }
 
 // References lists the places in the files under roots that name what is at off.
@@ -191,18 +327,23 @@ func References(ctx context.Context, s *cache.Snapshot, roots []string, path str
 	if v == nil {
 		return nil
 	}
-	u := v.in.UseAt(at)
-	if u == nil || u.Obj == nil || u.Obj.Magic {
+	objs := v.named(at)
+	if len(objs) == 0 || objs[0].Magic {
 		return nil
 	}
-	files := candidates(ctx, s, roots, path, u.Obj, spelled(u.Obj)...)
+	var files []string
+	for _, o := range objs {
+		files = append(files, candidates(ctx, s, roots, path, o, spelled(o)...)...)
+	}
+	slices.Sort(files)
+	files = slices.Compact(files)
 	if len(files) > Many {
 		s = s.Aside()
-		if u = open(s, path).in.UseAt(off); u == nil || u.Obj == nil {
+		if objs = open(s, path).named(off); len(objs) == 0 {
 			return nil
 		}
 	}
-	refs, _ := uses(ctx, s, files, withTwins(s, u.Obj), false)
+	refs, _ := uses(ctx, s, files, withTwins(s, objs...), false)
 	return refs
 }
 
@@ -225,14 +366,12 @@ func Highlight(s *cache.Snapshot, path string, off int) []Reference {
 	if v == nil {
 		return nil
 	}
-	objs := v.in.SharedAt(off)
-	if u := v.in.UseAt(off); u != nil && u.Obj != nil {
-		if objs = []*sema.Object{u.Obj}; again(s, v.in.Unit, u.Obj.Name) {
-			objs = withTwins(s, u.Obj)
-		}
-	}
+	objs := v.named(off)
 	if len(objs) == 0 {
 		return nil
+	}
+	if again(s, v.in.Unit, objs[0].Name) {
+		objs = withTwins(s, objs...)
 	}
 	name := objs[0].Name
 	one := func(x *sema.Object) bool {
@@ -243,30 +382,29 @@ func Highlight(s *cache.Snapshot, path string, off int) []Reference {
 	}
 	var refs []Reference
 	last := syntax.Span{P: -1, E: -1}
-	named(s, path, objs[0], func(n *cache.Names) {
+	find := func(n *cache.Names) {
 		for i := range n.Uses {
 			x := &n.Uses[i]
 			at := syntax.Span{P: x.Span.P + n.By, E: x.Span.E + n.By}
 			if at == last || x.Obj != nil && !one(x.Obj) {
 				continue
 			}
-			if x.Obj == nil {
-				if x.Role != sema.Field && x.Role != sema.Method {
-					continue
-				}
-				if in, off := s.Look(path, at.Pos()); !slices.ContainsFunc(in.SharedAt(off), one) {
-					continue
-				}
+			if x.Obj == nil && !slices.ContainsFunc(several(s, v.file, x, at, name), one) {
+				continue
 			}
 			last = at
-			refs = append(refs, Reference{Location{v.file, at}, x.Def && !x.Obj.Magic})
+			refs = append(refs, Reference{Location{v.file, at}, x.Def && !x.Obj.Magic, false})
 		}
-	})
-	refs = tidy(refs, objs[0])
+	}
+	names := spelled(objs...)
+	for _, name := range names {
+		s.Uses(path, name, find)
+	}
+	refs = tidy(refs, names)
 	for _, o := range objs {
 		// The branch of a $if that is not for this platform is not analyzed.
 		if l, ok := locate(s, o); ok && l.File == v.file && !slices.ContainsFunc(refs, func(r Reference) bool { return r.Location == l }) {
-			refs = append(refs, Reference{l, true})
+			refs = append(refs, Reference{l, true, false})
 		}
 	}
 	return refs

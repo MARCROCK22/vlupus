@@ -153,12 +153,18 @@ func (w *walker) inside(n syntax.Node, kind string, sp syntax.Span, list []synta
 		w.own(n, kind, at, from)
 		at = to
 		w.nodes[what]++
+		sound := w.sound
+		if lit, ok := n.(*syntax.StringLit); ok && slices.ContainsFunc(lit.Formats, func(x syntax.Expr) bool { return x == c }) {
+			w.skip("width or precision of a text, whose format is one token for V", 1)
+			w.sound = false
+		}
 		if w.sound {
 			w.limits(what, kind, int(from), int(to))
 		}
 		var in []syntax.Node
 		syntax.Children(c, func(n syntax.Node) { in = append(in, n) })
 		w.inside(c, what, syntax.Span{P: from, E: to}, in)
+		w.sound = sound
 	}
 	w.own(n, kind, at, sp.E)
 }

@@ -82,7 +82,7 @@ func plainModules(r *Resolver, importerDir string) (out []Module) {
 			path += "."
 		}
 		for _, name := range r.FS.Dirs(dir) {
-			if !SkipDir(name) && name != "tests" && name != "examples" && moduleName(name) {
+			if !SkipDir(name) && name != "tests" && name != "testdata" && name != "examples" && moduleName(name) {
 				walk(filepath.Join(dir, name), path+name)
 			}
 		}

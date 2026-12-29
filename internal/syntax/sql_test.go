@@ -79,7 +79,12 @@ func TestSql(t *testing.T) {
 		{"dynamic select from User where filter limit 1", "dynamic select; table User; data filter; value 1"},
 		{"dynamic update User set data where id == 1", "dynamic update; table User; test id == 1; data data"},
 		{"dynamic select from User where {\nif a { b == c },\nd > 1\n} order by e", "dynamic select; table User; by e; data {\nif a { b == c },\nd > 1\n}"},
+		{"dynamic select from User where where", "dynamic select; table User; data where"},
+		{"select from User where limit > 3 limit 5", "select; table User; test limit > 3; value 5"},
+		{"select from User order by limit limit 5", "select; table User; by limit; value 5"},
+		{"select from User order by limit desc", "select; table User; by limit"},
 		// Half written.
+		{"select from User order by limit 5", "select; table User; value 5"},
 		{"select from", "select"},
 		{"select from User where", "select; table User"},
 		{"select from User where na", "select; table User; column na"},
