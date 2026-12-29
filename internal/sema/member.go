@@ -295,6 +295,19 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 	return Member{}, result
 }
 
+// inC reports whether a struct of C has another field like o. V tells `x.type` from
+// `x.@type` then.
+func (e *env) inC(embeds []Type, o *Object, name string) bool {
+	return slices.ContainsFunc(embeds, func(t Type) bool {
+		n, ok := deref(t).(*Named)
+		if !ok || n.Mod != "C" {
+			return false
+		}
+		c := e.w.decl(e.pkg, n)
+		return c != nil && c != o.Owner && slices.ContainsFunc(e.w.info(c).fields, func(f *Object) bool { return f.Name == name })
+	})
+}
+
 // fieldBelow finds a field of what the alias o stands for, or one that all the
 // variants of the sum type o share. V looks for these in structs and in other sum types.
 func (e *env) fieldBelow(o *Object, args map[string]Type, name string, depth int) (Member, found) {
