@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -303,8 +304,8 @@ func withOwner(f *cache.File, mod, of, name string) (Location, bool) {
 }
 
 // composed finds the name of a member where the compiler puts it after that of its type, as in
-// 'mod.Type.${method}': in that function, in a line that calls it, or in one that gives a value
-// to that field.
+// 'mod.Type.${method}': in that function, in a line that calls it, in one that gives a value
+// to that field, or in the function that a field that it is called with gets its value from.
 func composed(f *cache.File, typ, name string) (Location, bool) {
 	src := f.Text()
 	if !strings.Contains(src, "'"+typ+".${") {
@@ -327,6 +328,20 @@ func composed(f *cache.File, typ, name string) (Location, bool) {
 			line := src[strings.LastIndexByte(src[:at], '\n')+1 : at]
 			if d.Pos() < at && at < d.End() || strings.Contains(line, fn.Name.Name+"(") || field != "" && strings.Contains(line, field+":") {
 				return Location{f, syntax.Span{P: int32(at), E: int32(at + len(name))}}, true
+			}
+		}
+		for _, call := range regexp.MustCompile(`\b`+fn.Name.Name+`\(.*?\.(\w+)\b`).FindAllStringSubmatch(src, -1) {
+			for _, from := range regexp.MustCompile(`\b`+call[1]+` := (\w+)\(`).FindAllStringSubmatch(src, -1) {
+				for _, d := range f.Unit().File.Decls {
+					g, ok := d.(*syntax.FnDecl)
+					if !ok || g.Name.Name != from[1] {
+						continue
+					}
+					if i := strings.Index(src[d.Pos():d.End()], "'"+name+"'"); i >= 0 {
+						at := d.Pos() + i + 1
+						return Location{f, syntax.Span{P: int32(at), E: int32(at + len(name))}}, true
+					}
+				}
 			}
 		}
 	}

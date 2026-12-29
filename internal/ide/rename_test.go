@@ -1326,6 +1326,24 @@ fn all() string {
 	return call('query')
 }
 `, "the compiler of V looks for `query` by its name, in orm.v:4"},
+		{"method that the compiler puts after its type from a field", `
+-- vlib/builtin/builtin.v --
+module builtin
+-- vlib/orm/orm.v --
+module orm
+pub struct Builder {}
+pub fn (b Builder) sum|() int { return 1 }
+-- vlib/v/transform/orm.v --
+module transform
+struct Query { kind string }
+fn call(method string) string { return 'orm.Builder.${method}' }
+fn kind_of(word string) string { return if word in ['sum', 'avg'] { word } else { '' } }
+fn all(word string) string {
+	kind := kind_of(word)
+	q := Query{ kind: kind }
+	return call(q.kind)
+}
+`, "the compiler of V looks for `sum` by its name, in orm.v:4"},
 		{"method that destroys a value", `
 -- main.v --
 struct Signal { done chan int }
