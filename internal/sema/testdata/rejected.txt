@@ -1167,6 +1167,8 @@ type Any = int | string
 fn main() {
 	a := u8(1, 2) // ERROR assignment mismatch: 1 variable but 2 values
 	b := Any(1, 2) // ERROR assignment mismatch: 1 variable but 2 values
+	c := u8(1,
+		2) // ERROR assignment mismatch: 1 variable but 2 values
 	println('${a} ${b}')
 }
 -- struct_operand.v --

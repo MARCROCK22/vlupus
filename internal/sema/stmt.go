@@ -448,8 +448,11 @@ func (c *checker) define(s *syntax.DefineStmt) {
 			c.value(r, nil)
 		}
 		doubt := c.doubt
-		c.doubt = doubt && len(s.Vars) > 1 // V stops at the comma after the value of one, whatever that lacks
-		c.errorf(s, "count", "assignment mismatch: "+count(len(s.Vars), "variable")+" but "+count(len(s.Rhs), "value"))
+		at := syntax.Node(s)
+		if len(s.Vars) == 1 { // V stops at the comma after the value of one, whatever that lacks
+			c.doubt, at = false, s.Rhs[1]
+		}
+		c.errorf(at, "count", "assignment mismatch: "+count(len(s.Vars), "variable")+" but "+count(len(s.Rhs), "value"))
 		c.doubt = doubt
 	}
 	c.defining = defining
