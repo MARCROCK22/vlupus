@@ -808,7 +808,7 @@ func (p *pen) function(d *draft, f *sema.Fn) bool {
 		if f.Variadic && i == len(f.Params)-1 {
 			typ = "..." + typ
 		}
-		d.add(x.Changes() + name + " " + typ)
+		d.add(x.Prefix() + name + " " + typ)
 	}
 	d.add(") ")
 	ret := f.Ret

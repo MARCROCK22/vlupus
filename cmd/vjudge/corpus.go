@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/MARCROCK22/vlupus/internal/project"
 	"github.com/MARCROCK22/vlupus/internal/text"
@@ -21,10 +22,21 @@ type corpus struct {
 	shard string
 	all   []string // every V file under root
 	files []string // those of this part; the files of a folder are in the same one, but for its tests
+	part  uint32   // from 0
+	parts uint32
+	until time.Time // when to begin nothing else
 
-	part, parts uint32
-	names       sync.Map // of a package, what it declares
-	attributes  func() map[string]bool
+	names      sync.Map // of a package, what it declares
+	attributes func() map[string]bool
+}
+
+// mine reports whether this part has to do something that all of them know about.
+func (c *corpus) mine(what string) bool { return hash(what)%int(c.parts) == int(c.part) }
+
+func hash(s string) int {
+	h := fnv.New32a()
+	h.Write([]byte(s))
+	return int(h.Sum32() >> 1)
 }
 
 // knownAttributes reads in the code of V which attributes it knows.
@@ -61,7 +73,7 @@ func open(root, shard string, exts ...string) (*corpus, error) {
 		if !strings.HasSuffix(p, "_test.v") { // each test is a program of its own
 			program = filepath.Dir(p)
 		}
-		if c.hash(program)%c.parts == c.part {
+		if c.mine(c.rel(program)) {
 			c.files = append(c.files, p)
 		}
 	}

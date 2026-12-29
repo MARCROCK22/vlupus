@@ -66,7 +66,7 @@ func (it *Item) Call() string {
 		if i > 0 {
 			d.add(", ")
 		}
-		change := f.Params[i].Changes()
+		change := f.Params[i].Prefix()
 		d.add(change)
 		d.stop(strings.TrimPrefix(f.ParamString(i, it.by.from), change))
 	}

@@ -21,8 +21,17 @@ func TestMain(m *testing.M) {
 	if name != "v" {
 		os.Exit(m.Run())
 	}
-	src, _ := io.ReadAll(os.Stdin)
-	if strings.Contains(string(src), "refuse") {
+	in := os.Stdin
+	what := os.Args[len(os.Args)-1]
+	if what != "-" {
+		in, _ = os.Open(what)
+	}
+	src, _ := io.ReadAll(in)
+	if what == "-" && strings.Contains(string(src), "_types") { // it does not see that module
+		fmt.Fprintln(os.Stderr, "it does not know those types")
+		os.Exit(1)
+	}
+	if strings.Contains(string(src), "refuse") || strings.Contains(string(src), "JS.") != slices.Contains(os.Args, "js") {
 		fmt.Fprintln(os.Stderr, "it cannot be formatted")
 		os.Exit(1)
 	}
@@ -74,10 +83,28 @@ fn refuse() {
 }
 -- broken.v --
 fn (
+-- page.js.v --
+fn a() {
+	JS.alert()
+}
+-- by_hand_vfmt_off.v --
+fn a() {
+  b()
+}
+-- made_types/a.v --
+@[generated]
+module made_types
+
+fn a() {
+}
+-- uses.v --
+import made_types
+
+fn a() {
+}
 `
 	c := start(t, files, map[string]any{"vroot": fakeV(t)})
 	format := func(name string) ([]lsp.TextEdit, error) {
-		c.open(name)
 		var edits []lsp.TextEdit
 		err := c.try("textDocument/formatting", map[string]any{"textDocument": map[string]any{"uri": c.uri(name)}}, &edits)
 		return edits, err
@@ -85,16 +112,23 @@ fn (
 	want := []lsp.TextEdit{{
 		Range: lsp.Range{Start: lsp.Position{Line: 1}, End: lsp.Position{Line: 2}}, NewText: "\tb()\n",
 	}}
+	c.open("main.v")
 	if edits, err := format("main.v"); err != nil || !slices.Equal(edits, want) {
 		t.Errorf("main.v: %v %v", edits, err)
 	}
-	for _, name := range []string{"done.v", "broken.v"} {
+	for _, name := range []string{"done.v", "broken.v", "page.js.v", "by_hand_vfmt_off.v", "made_types/a.v", "uses.v"} {
+		c.open(name)
 		if edits, err := format(name); err != nil || len(edits) > 0 {
 			t.Errorf("%s: %v %v", name, edits, err)
 		}
 	}
+	c.open("bad.v")
 	if _, err := format("bad.v"); err == nil || !strings.Contains(err.Error(), "it cannot be formatted") {
 		t.Errorf("bad.v: %v", err)
+	}
+	c.edit("made_types/a.v", "fn a", "fn b")
+	if _, err := format("made_types/a.v"); err == nil || !strings.Contains(err.Error(), "saved") {
+		t.Errorf("a generated module that is not saved: %v", err)
 	}
 }
 

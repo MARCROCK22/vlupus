@@ -535,9 +535,10 @@ func (e *env) typeName(id *syntax.Ident, args []Type) Type {
 		e.use(id, o)
 		return named(o, args)
 	}
-	if o := e.lookup(Plain(name)); o != nil && o.Kind.IsType() {
-		e.use(id, o)
-		return named(o, args)
+	declared := e.lookup(Plain(name))
+	if declared != nil && declared.Kind.IsType() {
+		e.use(id, declared)
+		return named(declared, args)
 	}
 	if looksGeneric(name) {
 		return &TypeParam{name}
@@ -549,7 +550,10 @@ func (e *env) typeName(id *syntax.Ident, args []Type) Type {
 		e.use(id, o)
 		return named(o, args)
 	}
-	if !e.elsewhere(e.pkg, Plain(name)) && !e.imported(Plain(name)) {
+	if e.c != nil && e.c.nameOnly && e.importsType(Plain(name)) {
+		return nil
+	}
+	if !e.elsewhere(e.pkg, Plain(name)) && (declared != nil || !e.imported(Plain(name))) {
 		e.errorf(id, "unknown-type", "unknown type `"+name+"`")
 	}
 	return nil
@@ -718,6 +722,7 @@ func (e *env) direct(find func(*Package) *Object) *Object {
 	for _, im := range e.unit.Imports {
 		if p := e.w.Package(e.w.Resolve(e.unit, im.Path)); p != nil {
 			if o := find(p); o != nil {
+				e.usedImport(im)
 				return o
 			}
 		}
@@ -1327,7 +1332,7 @@ func (w *World) decl(from *Package, n *Named) *Object {
 	if p == nil {
 		return nil
 	}
-	if n.Mod == "C" || n.Mod == "JS" {
+	if n.foreign() {
 		if o := p.typeC(n.Name); o != nil {
 			return o
 		}
@@ -1336,7 +1341,7 @@ func (w *World) decl(from *Package, n *Named) *Object {
 	}
 	for _, h := range w.hidden(p) { // for another platform
 		o := h.names[n.Name]
-		if n.Mod == "C" || n.Mod == "JS" {
+		if n.foreign() {
 			o = h.ctypes[n.Name]
 		}
 		if o != nil && o.Kind.IsType() {
@@ -1385,7 +1390,7 @@ func (w *World) info(o *Object) *typeInfo {
 		}
 		for _, m := range d.Methods {
 			in.methods = append(in.methods, &Object{Kind: MethodObj, Name: Plain(m.Name.Name), Pkg: o.Pkg, Unit: o.Unit,
-				Span: m.Name.Span, Node: m, Owner: o, Pub: true})
+				Span: m.Name.Span, Node: m, Owner: o, Pub: true, Mut: m.Mut})
 		}
 	case *syntax.EnumDecl:
 		for _, f := range d.Fields {
@@ -1460,7 +1465,7 @@ func (w *World) Under(from *Package, t Type) Type {
 		}
 		o := w.decl(from, n)
 		if o == nil {
-			if n.Mod == "C" || n.Mod == "JS" {
+			if n.foreign() {
 				return t
 			}
 			return nil

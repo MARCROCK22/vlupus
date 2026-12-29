@@ -46,7 +46,7 @@ func rewriting(changes func(v *rewriter, path, src string) []*rewrite) func(*cor
 		c.files = c.all
 		all := bundles(c, v.base, of)
 		c.files = nil
-		var list []bundle
+		var list []vbuild
 		for _, p := range all {
 			if strings.Contains(p.flags, "ownership") && c.rel(p.input[0]) == "vlib/v/types" { // a part of the V that knows of it
 				p.input = []string{filepath.Join(c.root, "cmd", "v")}
@@ -66,8 +66,8 @@ func rewriting(changes func(v *rewriter, path, src string) []*rewrite) func(*cor
 			}
 		}
 		// Those that take longer go first.
-		slices.SortStableFunc(list, func(a, b bundle) int { return len(b.files) - len(a.files) })
-		next := make(chan bundle)
+		slices.SortStableFunc(list, func(a, b vbuild) int { return len(b.files) - len(a.files) })
+		next := make(chan vbuild)
 		var wg sync.WaitGroup
 		for i := range runtime.GOMAXPROCS(0) {
 			root := fmt.Sprintf("%s-%d", c.root, i) // a copy of V where it can write
@@ -99,7 +99,7 @@ func rewriting(changes func(v *rewriter, path, src string) []*rewrite) func(*cor
 
 // owns reports whether V checks the ownership in a program, for which it needs another compiler. It
 // makes that one without looking at its own.
-func (p bundle) owns(c *corpus) bool {
+func (p vbuild) owns(c *corpus) bool {
 	return strings.Contains(p.flags, "ownership") && c.rel(p.input[0]) != "cmd/v"
 }
 
@@ -142,7 +142,7 @@ type rewrite struct {
 	says    string
 }
 
-func (v *rewriter) program(p bundle, root string) {
+func (v *rewriter) program(p vbuild, root string) {
 	start := time.Now()
 	var levels [][]*rewrite
 	texts := map[string]string{}
@@ -198,7 +198,7 @@ func wholeAround(f *syntax.File, at syntax.Span) (end int) {
 // tryout is a program that is checked with some changes, again and again.
 type tryout struct {
 	*rewriter
-	p      bundle
+	p      vbuild
 	root   string
 	texts  map[string]string
 	before map[string]bool // what V says without any change, nil if nobody asked

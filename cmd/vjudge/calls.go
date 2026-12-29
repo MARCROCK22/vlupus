@@ -44,8 +44,8 @@ func init() {
 	}
 }
 
-// bundle is what V checks at once: a folder, or some files of it.
-type bundle struct {
+// vbuild is what V checks at once: a folder, or some files of it.
+type vbuild struct {
 	input []string
 	files []string // those of the part
 	flags string
@@ -53,7 +53,7 @@ type bundle struct {
 
 // bundles groups the files of the part. The tests of a folder go together if they do not
 // declare the same names. of tells for the files that it has what V builds them with.
-func bundles(c *corpus, s *cache.Snapshot, of map[string]program) (out []bundle) {
+func bundles(c *corpus, s *cache.Snapshot, of map[string]program) (out []vbuild) {
 	at := map[string]int{}
 	type batch struct {
 		i     int
@@ -81,7 +81,7 @@ next:
 			if !ok {
 				i = len(out)
 				at[input+" "+built.flags] = i
-				out = append(out, bundle{input: []string{input}, flags: built.flags})
+				out = append(out, vbuild{input: []string{input}, flags: built.flags})
 			}
 			out[i].files = append(out[i].files, path)
 			continue
@@ -104,7 +104,7 @@ next:
 			}
 			tests[key] = append(tests[key], b)
 		}
-		out = append(out, bundle{[]string{path}, []string{path}, built.flags})
+		out = append(out, vbuild{[]string{path}, []string{path}, built.flags})
 	}
 	return out
 }
@@ -177,7 +177,7 @@ type saidCall struct {
 }
 
 // askCalls returns the calls that V sees in each file that it reads, by where they end.
-func askCalls(c *corpus, p bundle) map[string]map[int]saidCall {
+func askCalls(c *corpus, p vbuild) map[string]map[int]saidCall {
 	out := map[string]map[int]saidCall{}
 	questions := make([]string, len(p.files))
 	for i, path := range p.files {
@@ -227,7 +227,7 @@ func askCalls(c *corpus, p bundle) map[string]map[int]saidCall {
 	// One of them has the fault, or V changed the names that several have, and the places.
 	if len(p.input) > 1 && (!answered || strings.Contains(string(text), "vbatch")) {
 		for _, path := range p.files {
-			for k, v := range askCalls(c, bundle{[]string{path}, []string{path}, p.flags}) {
+			for k, v := range askCalls(c, vbuild{[]string{path}, []string{path}, p.flags}) {
 				out[k] = v
 			}
 		}
@@ -274,7 +274,7 @@ func (t *caller) file(calls map[int]saidCall) {
 		} else if x.name == "" {
 			t.r.skip("V does not know what is called", 1) // $compile_error() and the like
 		} else if !seen[end] {
-			t.r.bad("V sees a call", t.where(x.from), "%s: %s", x.name, around(t.src, syntax.Span{P: int32(x.from), E: int32(end)}))
+			t.r.bad("V sees a call", t.where(x.from), "%s: %s", x.name, lineAround(t.src, syntax.Span{P: int32(x.from), E: int32(end)}))
 		}
 	}
 }
@@ -284,7 +284,7 @@ func (t *caller) where(off int) string {
 }
 
 func (t *caller) call(x *syntax.Call, calls map[int]saidCall) {
-	where, line := t.where(int(x.LParen)), around(t.src, syntax.Span{P: int32(x.Fn.Pos()), E: int32(x.Fn.End())})
+	where, line := t.where(int(x.LParen)), lineAround(t.src, syntax.Span{P: int32(x.Fn.Pos()), E: int32(x.Fn.End())})
 	defer func() {
 		if e := recover(); e != nil {
 			t.r.bad("panic", where, "%v", e)
@@ -393,14 +393,14 @@ func sameParam(have, want string, lists bool) bool {
 }
 
 var (
-	qualifier = regexp.MustCompile(`\b(?:\w+\.)+`)
-	parameter = regexp.MustCompile(`\b[A-Z]\b`)
-	sizeName  = regexp.MustCompile(`(^|[^p])\\\[[a-z_]\w*\\\]`) // quoted, and not that of map[string]
-	anonymous = regexp.MustCompile(`\bAnonStruct\w*`)
-	anything  = regexp.MustCompile(`\bvoidptr\b|\barray\b|\bmap\b`)
-	apart     = regexp.MustCompile(`(\W) | (\W)`)
-	namedOnes = regexp.MustCompile(`([(,]|\bmut) ?[a-z_]\w* ([^,)])`) // the parameters of a function type
-	nothing   = regexp.MustCompile(`([!?])void\b`)
+	qualifier  = regexp.MustCompile(`\b(?:\w+\.)+`)
+	typeLetter = regexp.MustCompile(`\b[A-Z]\b`)
+	sizeName   = regexp.MustCompile(`(^|[^p])\\\[[a-z_]\w*\\\]`) // quoted, and not that of map[string]
+	anonymous  = regexp.MustCompile(`\bAnonStruct\w*`)
+	anything   = regexp.MustCompile(`\bvoidptr\b|\barray\b|\bmap\b`)
+	tight      = regexp.MustCompile(`(\W) | (\W)`)
+	namedOnes  = regexp.MustCompile(`([(,]|\bmut) ?[a-z_]\w* ([^,)])`) // the parameters of a function type
+	nothing    = regexp.MustCompile(`([!?])void\b`)
 )
 
 // sameType compares types, whatever the names of the modules and those of the parameters
@@ -413,7 +413,7 @@ func sameType(have, want string, lists bool) bool {
 		for range 2 { // each one ends where the next one begins
 			s = namedOnes.ReplaceAllString(s, "$1 $2")
 		}
-		return apart.ReplaceAllString(s, "$1$2")
+		return tight.ReplaceAllString(s, "$1$2")
 	}
 	if lists {
 		want = strings.ReplaceAll(want, "FnSortCB", "fn (voidptr, voidptr) int")
@@ -422,7 +422,7 @@ func sameType(have, want string, lists bool) bool {
 	if have == want {
 		return true
 	}
-	re := strings.ReplaceAll(parameter.ReplaceAllString(regexp.QuoteMeta(want), "(.+)"), "unknown", "(.+)")
+	re := strings.ReplaceAll(typeLetter.ReplaceAllString(regexp.QuoteMeta(want), "(.+)"), "unknown", "(.+)")
 	for range 2 { // as in [rows][columns]int
 		re = sizeName.ReplaceAllString(re, `$1\[(\d+|\.\.)\]`)
 	}

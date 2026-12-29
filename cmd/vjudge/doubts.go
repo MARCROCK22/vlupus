@@ -103,7 +103,7 @@ func (j *changer) ask() error {
 		}
 		wg.Go(func() {
 			for p := range work {
-				p.v = compiler{at}
+				p.v = compiler{root: at, longest: 5 * time.Minute}
 				start := time.Now()
 				j.program(p)
 				j.changed(p)
@@ -341,6 +341,9 @@ func (j *changer) look(p *trial, files []*doubtful) (says map[*doubt]string, els
 		default:
 			says[x] += e.Message + "\n"
 		}
+	}
+	if v.late {
+		v.loose += "it takes too long"
 	}
 	if v.loose != "" {
 		elsewhere = append(elsewhere, said{Message: v.loose})

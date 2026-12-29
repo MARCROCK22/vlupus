@@ -28,6 +28,12 @@ type changes map[string][]Edit
 
 func (c changes) add(path string, edits ...Edit) { c[path] = append(c[path], edits...) }
 
+func (c changes) join(o changes) {
+	for path, list := range o {
+		c.add(path, list...)
+	}
+}
+
 func (c changes) count() (n int) {
 	for _, list := range c {
 		n += len(list)
@@ -116,10 +122,12 @@ const (
 	strict  trial = iota // nothing else may be wrong afterwards
 	reveals              // it may uncover problems that could not be seen before
 	follows              // what it breaks in the callers is changed as well
+	typed                // it may uncover the problems of what had no type before
 )
 
-// offer adds a change if it turns out well, and reports whether it does.
-func (x *fixer) offer(title string, preferred bool, how trial, edits changes, others ...string) bool {
+// offer adds a change if it turns out well, and reports whether it does. What more has
+// comes with it.
+func (x *fixer) offer(title string, preferred bool, how trial, edits changes, more ...*step) bool {
 	for i := range x.out { // the same change may solve several problems
 		if a := &x.out[i]; a.Title == title && len(a.Edits) == 1 && slices.Equal(a.Edits[x.file], edits[x.file.Path]) {
 			a.Solves = append(a.Solves, x.target)
@@ -127,7 +135,12 @@ func (x *fixer) offer(title string, preferred bool, how trial, edits changes, ot
 		}
 	}
 	own := edits.count()
-	edits, ok := x.try(how, edits, others)
+	var touches []string
+	for _, do := range more {
+		edits.join(do.calls)
+		touches = append(touches, do.touches...)
+	}
+	edits, ok := x.try(how, edits, touches)
 	if !ok {
 		return false
 	}
@@ -162,7 +175,7 @@ func (x *fixer) try(how trial, edits changes, others []string) (changes, bool) {
 			}
 			byFile[f] = list
 		}
-		after, moved := apply(x.s, byFile)
+		after, moved := retouch(x.s, byFile)
 		for f, list := range byFile {
 			edits[f.Path] = list // in order now
 		}
@@ -177,16 +190,16 @@ func (x *fixer) try(how trial, edits changes, others []string) (changes, bool) {
 			}
 			for _, d := range x.fresh(path, now, moved[path]) {
 				switch {
-				case d.Severity != sema.Error && (how != follows || d.Code != "unhandled"):
+				case d.Severity != sema.Error:
 				case how == reveals && d.Code != "syntax":
+				case how == typed && path == x.file.Path && x.untyped(open(after, path), d, moved[path]):
 				case how == follows:
 					next := x.consequence(after, path, d)
 					if next == nil {
 						return nil, false
 					}
-					for p, list := range next.edits {
-						more.add(p, list...)
-					}
+					more.join(next.edits)
+					more.join(next.calls)
 					touched = append(touched, next.touches...)
 				default:
 					return nil, false
@@ -216,6 +229,45 @@ func (x *fixer) try(how trial, edits changes, others []string) (changes, bool) {
 	return nil, false
 }
 
+// untyped reports whether d, a problem that comes with a change, is in a statement with
+// something whose type could not be known before. now is the file after the change.
+func (x *fixer) untyped(now *view, d sema.Diag, moved shift) (found bool) {
+	from, old := moved.back(d.Span.P)
+	if to, _ := moved.back(d.Span.E); !old || from == to { // it is what the change writes that is wrong
+		return false
+	}
+	isName := func(e syntax.Expr) bool { _, ok := e.(*syntax.Ident); return ok }
+	for _, s := range slices.Backward(now.in.Unit.File.PathTo(d.Span.Pos())) {
+		if _, ok := s.(syntax.Stmt); !ok {
+			continue
+		}
+		syntax.Walk(s, func(n syntax.Node) bool {
+			switch n := n.(type) {
+			case *syntax.Block:
+				return false
+			case *syntax.Postfix:
+				if isName(n.X) { // which was meant to be an option or a result
+					return false
+				}
+			case *syntax.OrExpr:
+				return !isName(n.X)
+			}
+			if e, ok := n.(syntax.Expr); ok && now.in.TypeOf(e) != nil {
+				from, _ := moved.back(int32(e.Pos()))
+				to, _ := moved.back(int32(e.End()))
+				if old, _ := x.exprAt(syntax.Span{P: from, E: to}); old != nil {
+					t := x.in.TypeOf(old)
+					_, result := t.(*sema.Result) // V has no variables with one
+					found = found || t == nil || result && isName(old)
+				}
+			}
+			return !found
+		})
+		break
+	}
+	return found
+}
+
 // problems returns those of a file as it is.
 func (x *fixer) problems(path string) []sema.Diag {
 	list, ok := x.before[path]
@@ -240,8 +292,16 @@ func count(list []sema.Diag, d sema.Diag) (n int) {
 // fresh returns the problems of a file that were not there before.
 func (x *fixer) fresh(path string, now []sema.Diag, moved shift) (out []sema.Diag) {
 	old := x.problems(path)
+	kind := func(d sema.Diag) sema.Diag { return sema.Diag{Severity: d.Severity, Code: d.Code, Msg: d.Msg} }
+	more := map[sema.Diag]int{} // than there were, wherever they are
 	for _, d := range now {
-		if count(now, d) > count(old, d) && !slices.ContainsFunc(old, func(o sema.Diag) bool { return same(o, d) && moved.of(o.Span.P) == d.Span.P }) {
+		more[kind(d)]++
+	}
+	for _, d := range old {
+		more[kind(d)]--
+	}
+	for _, d := range now {
+		if more[kind(d)] > 0 && !slices.ContainsFunc(old, func(o sema.Diag) bool { return same(o, d) && moved.of(o.Span.P) == d.Span.P }) {
 			out = append(out, d)
 		}
 	}
@@ -251,8 +311,17 @@ func (x *fixer) fresh(path string, now []sema.Diag, moved shift) (out []sema.Dia
 // step is a change that may bring others.
 type step struct {
 	edits   changes
+	calls   changes  // to the calls of the function that it changes
 	touches []string // the files where it can cause problems
 	also    string   // what else it does, for its title
+}
+
+// asked returns the word that a "mut-argument" lacks.
+func asked(d sema.Diag) string {
+	if strings.Contains(d.Msg, "as `shared ") {
+		return "shared "
+	}
+	return "mut "
 }
 
 func at(path string, edits ...Edit) *step { return &step{edits: changes{path: edits}} }
@@ -268,13 +337,7 @@ func (x *fixer) consequence(s *cache.Snapshot, path string, d sema.Diag) *step {
 		return x.mutable(v, d)
 	case "mut-argument":
 		if e, _ := v.exprAt(d.Span); isPlace(e) {
-			return at(path, insert(d.Span.Pos(), "mut "))
-		}
-	case "unhandled":
-		if e, in := v.exprAt(d.Span); e != nil && !in.deferred {
-			if sign := v.sign(e); sign != "" {
-				return at(path, insert(e.End(), sign))
-			}
+			return at(path, insert(d.Span.Pos(), asked(d)))
 		}
 	case "propagate":
 		if e, in := v.exprAt(syntax.Span{P: -1, E: d.Span.E}); e != nil {
@@ -292,24 +355,10 @@ type surroundings struct {
 	deferred bool
 }
 
-// enter goes on to a node inside.
-func (in *surroundings) enter(n syntax.Node) {
-	switch n := n.(type) {
-	case *syntax.FnDecl:
-		*in = surroundings{fn: n, ret: n.Ret}
-	case *syntax.FnLit:
-		*in = surroundings{fn: n, ret: n.Ret}
-	case *syntax.Lambda:
-		in.lambda = true
-	case *syntax.Defer:
-		in.deferred = true
-	}
-}
-
 // surroundingsOf returns those of what path leads to.
 func surroundingsOf(path []syntax.Node) (in surroundings) {
 	for _, n := range path {
-		in.enter(n)
+		in = in.within(n)
 	}
 	return in
 }
@@ -331,14 +380,32 @@ func (v *view) exprAt(span syntax.Span) (syntax.Expr, surroundings) {
 				best, found = e, in
 			}
 		}
-		in.enter(n)
+		in = in.within(n)
 	}
 	return best, found
+}
+
+// within returns the surroundings of what is in n.
+func (in surroundings) within(n syntax.Node) surroundings {
+	switch n := n.(type) {
+	case *syntax.FnDecl:
+		return surroundings{fn: n, ret: n.Ret}
+	case *syntax.FnLit:
+		return surroundings{fn: n, ret: n.Ret}
+	case *syntax.Lambda:
+		in.lambda = true
+	case *syntax.Defer:
+		in.deferred = true
+	}
+	return in
 }
 
 // sign returns the one that propagates what x returns, "" if it returns neither an
 // option nor a result.
 func (v *view) sign(x syntax.Expr) string {
+	if _, query := x.(*syntax.Sql); query { // which has the type of its value by itself
+		return "!"
+	}
 	switch v.in.World.Under(v.in.Pkg, v.in.TypeOf(x)).(type) {
 	case *sema.Option:
 		return "?"
@@ -346,6 +413,13 @@ func (v *view) sign(x syntax.Expr) string {
 		return "!"
 	}
 	return ""
+}
+
+// isError reports whether x is the lack of a value itself: an error or none.
+func (v *view) isError(x syntax.Expr) bool {
+	t := v.in.TypeOf(x)
+	o := v.in.World.DeclOf(v.in.Pkg, t)
+	return t == sema.None || o != nil && o.Name == "IError" && o.Pkg == v.in.World.Builtin
 }
 
 // Imports.
@@ -363,8 +437,24 @@ func (x *fixer) undefined() {
 	case *syntax.Selector:
 		if p.X == syntax.Expr(id) {
 			found, clear := x.modules(sema.Plain(id.Name), p.Sel.Name)
+			offer := func(m string, preferred bool, how trial) bool {
+				return x.offer("Import `"+m+"`", preferred, how, changes{x.file.Path: {importEdit(x.in.Unit.File, m)}})
+			}
+			if len(found) > 1 && clear && offer(found[0], true, strict) { // the others could be wrong for the files around
+				return
+			}
+			if len(found) > 1 { // the one that goes with the rest of the code
+				n := len(x.out)
+				good := slices.DeleteFunc(slices.Clone(found), func(m string) bool { return !offer(m, clear && m == found[0], strict) })
+				if len(good) == 1 && len(x.out) == n+1 {
+					x.out[n].Preferred = true
+				}
+				if len(good) > 0 {
+					return
+				}
+			}
 			for i, m := range found {
-				x.offer("Import `"+m+"`", clear && i == 0, reveals, changes{x.file.Path: {importEdit(x.in.Unit.File, m)}})
+				offer(m, clear && i == 0, reveals)
 			}
 		}
 	case *syntax.AssignStmt:
@@ -382,18 +472,33 @@ func (x *fixer) modules(name, member string) (paths []string, clear bool) {
 	}
 	var all, with []candidate
 	used := x.importsNearby(name)
-	seen := map[string]bool{}
+	named := map[string]string{} // by directory: in the code of V, net is vlib.net too
+	var dirs []string
 	for _, m := range x.s.Modules(x.in.Pkg.Dir) {
-		if m.Path != name && !strings.HasSuffix(m.Path, "."+name) || m.Dir == x.in.Pkg.Dir || seen[m.Dir] {
+		if m.Path != name && !strings.HasSuffix(m.Path, "."+name) {
 			continue
 		}
-		seen[m.Dir] = true
-		c := candidate{m.Path, false}
-		if path := used[m.Dir]; path != "" {
+		if path, seen := named[m.Dir]; !seen {
+			dirs = append(dirs, m.Dir)
+		} else if len(path) < len(m.Path) {
+			continue
+		}
+		named[m.Dir] = m.Path
+	}
+	if dir := x.in.World.Resolve(x.in.Unit, name); dir != "" && named[dir] == "" { // next to a test, and only for it
+		if p := x.in.World.Package(dir); p != nil && p.Name == name {
+			dirs = append(dirs, dir)
+			named[dir] = name
+		}
+	}
+	for _, dir := range dirs {
+		c := candidate{named[dir], false}
+		if path := used[dir]; path != "" {
 			c = candidate{path, true}
 		}
-		p := x.in.World.Package(m.Dir)
-		if p == nil || x.reaches(p, map[*sema.Package]bool{}) {
+		p := x.in.World.Package(dir)
+		own := p != nil && dir == x.in.Pkg.Dir && p.Name == x.in.Unit.Module // a test can be outside of it
+		if p == nil || own || x.reaches(p, map[*sema.Package]bool{}) {
 			continue
 		}
 		all = append(all, c)
@@ -572,35 +677,13 @@ func OrganizeImports(ctx context.Context, s *cache.Snapshot, roots []string, pat
 	if x == nil || len(x.in.Unit.File.Errors()) > 0 {
 		return nil
 	}
-	var solved []sema.Diag
-	var unused []*syntax.ImportDecl
-	var missing []string
 	known := map[string]string{}
+	missing, solved := x.missing(known)
+	var unused []*syntax.ImportDecl
 	for _, d := range x.problems(path) {
-		switch d.Code {
-		case "unused-import":
-			for _, im := range x.in.Unit.File.Imports {
-				if im.Contains(d.Span.Pos()) {
-					unused, solved = append(unused, im), append(solved, d)
-				}
-			}
-		case "undefined":
-			nodes := x.in.Unit.File.PathTo(d.Span.Pos())
-			if len(nodes) < 2 {
-				continue
-			}
-			sel, ok := nodes[len(nodes)-2].(*syntax.Selector)
-			if id, isName := nodes[len(nodes)-1].(*syntax.Ident); !ok || !isName || sel.X != syntax.Expr(id) || id.Span != d.Span {
-				continue
-			} else if _, tried := known[id.Name]; !tried {
-				known[id.Name] = ""
-				if found, clear := x.modules(sema.Plain(id.Name), sel.Sel.Name); clear {
-					known[id.Name] = found[0]
-					missing = append(missing, found[0])
-				}
-			}
-			if known[nodes[len(nodes)-1].(*syntax.Ident).Name] != "" {
-				solved = append(solved, d)
+		for _, im := range x.in.Unit.File.Imports {
+			if d.Code == "unused-import" && im.Contains(d.Span.Pos()) {
+				unused, solved = append(unused, im), append(solved, d)
 			}
 		}
 	}
@@ -609,9 +692,18 @@ func OrganizeImports(ctx context.Context, s *cache.Snapshot, roots []string, pat
 	}
 	slices.SortFunc(unused, func(a, b *syntax.ImportDecl) int { return a.Pos() - b.Pos() })
 	edits := x.without(unused, len(missing) == 0)
-	if len(missing) > 0 {
+	// What an import brings lets the server see what else is not there.
+	for more := missing; len(more) > 0; {
 		slices.Sort(missing)
-		edits = append(edits, importEdit(x.in.Unit.File, missing...))
+		all := append(slices.Clone(edits), importEdit(x.in.Unit.File, missing...))
+		after, _ := retouch(s, map[*cache.File][]Edit{x.file: all})
+		next := newFixer(ctx, after, roots, path)
+		if more = nil; next != nil && ctx.Err() == nil {
+			more, _ = next.missing(known)
+		}
+		if missing = append(missing, more...); len(more) == 0 {
+			edits = all
+		}
 	}
 	x.target = solved[0]
 	if !x.offer("Organize imports", false, reveals, changes{path: edits}) {
@@ -619,6 +711,33 @@ func OrganizeImports(ctx context.Context, s *cache.Snapshot, roots []string, pat
 	}
 	x.out[0].Solves = solved
 	return &x.out[0]
+}
+
+// missing lists the modules that a file names and does not import, as long as it is clear
+// which ones they are, and the problems that come from it. known has the names looked for.
+func (x *fixer) missing(known map[string]string) (paths []string, solved []sema.Diag) {
+	for _, d := range x.problems(x.file.Path) {
+		nodes := x.in.Unit.File.PathTo(d.Span.Pos())
+		if d.Code != "undefined" || len(nodes) < 2 {
+			continue
+		}
+		sel, _ := nodes[len(nodes)-2].(*syntax.Selector)
+		id, _ := nodes[len(nodes)-1].(*syntax.Ident)
+		if sel == nil || id == nil || sel.X != syntax.Expr(id) || id.Span != d.Span {
+			continue
+		}
+		if _, tried := known[id.Name]; !tried {
+			known[id.Name] = ""
+			if found, clear := x.modules(sema.Plain(id.Name), sel.Sel.Name); clear {
+				known[id.Name] = found[0]
+				paths = append(paths, found[0])
+			}
+		}
+		if known[id.Name] != "" {
+			solved = append(solved, d)
+		}
+	}
+	return paths, solved
 }
 
 // Errors and options.
@@ -637,17 +756,163 @@ func (x *fixer) unhandled() {
 	if sign == "" {
 		return
 	}
-	end := e.End()
-	one := func(text string) changes { return changes{x.file.Path: {insert(end, text)}} }
-	if !in.deferred && !x.offer("Propagate it with `"+sign+"`", true, strict, one(sign)) {
-		x.offerFallible(in, sign, one(sign))
+	if from, around := x.given(e); from == nil || !x.handle(from, around, sign) && sign == "?" {
+		x.handle(e, in, sign)
 	}
-	if x.target.Severity == sema.Warning {
-		x.offer("Ignore it with `or {}`", false, strict, one(" or {}"))
+}
+
+// given returns the option that a variable is declared with, if none of its uses expects
+// it to be one: it was meant to have the value.
+func (x *fixer) given(e syntax.Expr) (from syntax.Expr, in surroundings) {
+	id, ok := e.(*syntax.Ident)
+	if !ok {
+		return nil, in
+	}
+	u := x.in.UseAt(id.Pos())
+	if u == nil || u.Obj == nil || u.Obj.Kind != sema.VarObj {
+		return nil, in
+	}
+	for _, n := range x.in.Unit.File.PathTo(u.Obj.Span.Pos()) {
+		if s, ok := n.(*syntax.DefineStmt); ok && len(s.Vars) == 1 && len(s.Rhs) == 1 && s.Vars[0].Name.Span == u.Obj.Span {
+			from = s.Rhs[0]
+			break
+		}
+		in = in.within(n)
+	}
+	if from == nil || x.sign(from) == "" {
+		return nil, in
+	}
+	if call, ok := from.(*syntax.Call); ok {
+		if _, cast := call.Fn.(*syntax.PrefixType); cast { // ?int(1) has to be an option
+			return nil, in
+		}
+	}
+	for _, r := range References(x.ctx, x.s, x.roots, x.file.Path, id.Pos()) {
+		path := x.in.Unit.File.PathTo(r.Span.Pos())
+		if n := len(path); !r.Def && n > 1 && x.expectsOption(path[n-2], path[n-1]) {
+			return nil, in
+		}
+	}
+	if before, around := x.given(from); before != nil { // it is another variable
+		return before, around
+	}
+	return from, in
+}
+
+// expectsOption reports whether a variable is used in n as something that may have no value.
+func (x *fixer) expectsOption(n, variable syntax.Node) bool {
+	switch n := n.(type) {
+	case *syntax.Postfix, *syntax.OrExpr, *syntax.Guard:
+		return true
+	case *syntax.Unary:
+		return n.Op == syntax.Amp
+	case *syntax.AssignStmt:
+		i := slices.IndexFunc(n.Lhs, func(l syntax.Expr) bool { return syntax.Node(l) == variable })
+		if i < 0 || len(n.Lhs) != len(n.Rhs) {
+			return i >= 0
+		}
+		t := x.in.TypeOf(n.Rhs[i])
+		return t == nil || t == sema.None || x.sign(n.Rhs[i]) != ""
+	case *syntax.Binary:
+		return x.in.TypeOf(n.X) == sema.None || x.in.TypeOf(n.Y) == sema.None
+	}
+	return false
+}
+
+// handle offers what can be done with an option or a result, and reports whether there is
+// something.
+func (x *fixer) handle(e syntax.Expr, in surroundings, sign string) (found bool) {
+	var ends []int // V wants it in each branch
+	for _, v := range values(e) {
+		if x.sign(v) == sign {
+			ends = append(ends, v.End())
+		} else if x.isError(v) { // which cannot be next to a value
+			ends = nil
+			break
+		}
+	}
+	one := func(text string) changes {
+		var edits []Edit
+		for _, end := range ends {
+			edits = append(edits, insert(end, text))
+		}
+		return changes{x.file.Path: edits}
+	}
+	if !in.deferred {
+		if found = x.offer("Propagate it with `"+sign+"`", true, typed, one(sign)); !found {
+			with := one(sign)
+			if sign == "?" && x.returned(e) { // which passes the option on by itself
+				with = nil
+			}
+			found = x.offerFallible(in, sign, with)
+		}
+	}
+	if x.target.Severity == sema.Warning && !x.givesValue(e) && x.offer("Ignore it with `or {}`", false, typed, one(" or {}")) {
+		found = true
 	}
 	for _, block := range blocks(in, sign) {
-		x.offer("Handle it with `"+block+"`", false, strict, one(" "+block))
+		if x.offer("Handle it with `"+block+"`", false, typed, one(" "+block)) {
+			found = true
+		}
 	}
+	return found
+}
+
+// values returns what x can be: the last expression of each branch of an `if` or a `match`.
+func values(x syntax.Expr) (out []syntax.Expr) {
+	var blocks []*syntax.Block
+	switch x := x.(type) {
+	case *syntax.If:
+		for _, b := range x.Branches {
+			blocks = append(blocks, b.Body)
+		}
+	case *syntax.Match:
+		for _, b := range x.Branches {
+			blocks = append(blocks, b.Body)
+		}
+	default:
+		return []syntax.Expr{x}
+	}
+	for _, b := range blocks {
+		if n := len(b.Stmts); n > 0 {
+			if s, ok := b.Stmts[n-1].(*syntax.ExprStmt); ok {
+				out = append(out, values(s.X)...)
+			}
+		}
+	}
+	return out
+}
+
+// givesValue reports whether e ends the block of an `or`, whose value V takes from it.
+func (x *fixer) givesValue(e syntax.Expr) bool {
+	path := x.in.Unit.File.PathTo(e.Pos())
+	last := true // that e does, in the innermost block, and this one in that around
+	for i, n := range slices.Backward(path[:max(0, slices.Index(path, syntax.Node(e)))]) {
+		switch n := n.(type) {
+		case *syntax.Block:
+			last = last && syntax.Node(n.Stmts[len(n.Stmts)-1]) == path[i+1]
+		case *syntax.OrExpr:
+			void := false
+			switch t := x.in.World.Under(x.in.Pkg, x.in.TypeOf(n.X)).(type) {
+			case *sema.Option:
+				void = t.Elem == sema.Void
+			case *sema.Result:
+				void = t.Elem == sema.Void
+			}
+			return last && !void
+		case *syntax.FnDecl, *syntax.FnLit, *syntax.For, *syntax.ForIn:
+			return false
+		}
+	}
+	return false
+}
+
+// returned reports whether e is all that a statement returns.
+func (x *fixer) returned(e syntax.Expr) bool {
+	return slices.ContainsFunc(x.in.Unit.File.PathTo(e.Pos()), func(n syntax.Node) bool {
+		r, ok := n.(*syntax.Return)
+		return ok && len(r.Results) == 1 && r.Results[0] == e
+	})
 }
 
 // blocks lists the ways to handle the lack of a value.
@@ -680,6 +945,11 @@ func (x *fixer) propagate() {
 		return
 	}
 	sign := x.sign(p.X)
+	if call, ok := p.X.(*syntax.Call); ok {
+		if _, cast := call.Fn.(*syntax.PrefixType); cast { // ?int(x) was not going to fail
+			sign = ""
+		}
+	}
 	one := func(text string) changes { return changes{x.file.Path: {replace(at, at+1, text)}} }
 	old := src[at : at+1]
 	switch {
@@ -690,7 +960,8 @@ func (x *fixer) propagate() {
 			x.offerFallible(in, sign, one(sign))
 		}
 	default:
-		if x.offer("Remove the `"+old+"`", true, strict, one("")) {
+		// What a function returns can be an option as it is.
+		if sign == "?" && x.returned(p) && x.offer("Remove the `?`", true, strict, one("")) {
 			return
 		}
 		x.offerFallible(in, sign, changes{})
@@ -703,23 +974,22 @@ func (x *fixer) propagate() {
 }
 
 // offerFallible proposes to let the function around return an error, or nothing.
-func (x *fixer) offerFallible(in surroundings, sign string, with changes) {
+func (x *fixer) offerFallible(in surroundings, sign string, with changes) bool {
 	d, _ := in.fn.(*syntax.FnDecl)
 	do := x.fallible(x.view, in, sign)
 	if do == nil {
-		return
+		return false
 	}
-	for path, list := range with {
-		do.edits.add(path, list...)
-	}
+	do.edits.join(with)
 	ret := ""
 	if d.Ret != nil {
 		ret = x.file.Text()[d.Ret.Pos():d.Ret.End()]
 	}
-	x.offer("Make `"+d.Name.Name+"` return `"+sign+ret+"`", false, follows, do.edits, do.touches...)
+	return x.offer("Make `"+d.Name.Name+"` return `"+sign+ret+"`", false, follows, do.edits, do)
 }
 
-// fallible makes the function around return an error too, or an option.
+// fallible makes the function around return an error too, or an option, and those that
+// call it pass that on.
 func (x *fixer) fallible(v *view, in surroundings, sign string) *step {
 	d, ok := in.fn.(*syntax.FnDecl)
 	if !ok || in.lambda || in.deferred || d.Comptime {
@@ -728,7 +998,7 @@ func (x *fixer) fallible(v *view, in surroundings, sign string) *step {
 	if t, ok := d.Ret.(*syntax.PrefixType); ok && (t.Op == syntax.Not || t.Op == syntax.Question) {
 		return nil
 	}
-	files, ok := x.callers(v, d, nil)
+	calls, ok := x.callers(v, d, nil)
 	if !ok {
 		return nil
 	}
@@ -736,19 +1006,49 @@ func (x *fixer) fallible(v *view, in surroundings, sign string) *step {
 	if d.Ret != nil {
 		e = insert(d.Ret.Pos(), sign)
 	}
-	return &step{edits: changes{v.file.Path: {e}}, touches: files}
+	do := at(v.file.Path, e)
+	do.calls = changes{}
+	for path, list := range calls {
+		for _, c := range list {
+			n := len(c.path)
+			switch c.path[n-1].(type) {
+			case *syntax.Postfix, *syntax.OrExpr, *syntax.Guard: // it was thought to be so
+				continue
+			case *syntax.Spawn: // which gives something else if it is not a statement
+				if _, ok := c.path[n-2].(*syntax.ExprStmt); !ok {
+					return nil
+				}
+				continue
+			}
+			var around surroundings
+			for _, n := range c.path {
+				around = around.within(n)
+			}
+			if around.fn == nil || around.lambda || around.deferred {
+				return nil
+			}
+			do.calls.add(path, insert(c.End(), sign))
+		}
+	}
+	return do
 }
 
-// callers lists the files that call a function. It is false if something else than a
+// call is one of a function, with the nodes that it is in, from the outside.
+type call struct {
+	*syntax.Call
+	path []syntax.Node
+}
+
+// callers lists the calls of a function, by file. It is false if something else than a
 // call depends on its type: an interface, a variable that holds it, V itself or
 // another declaration for some platform. What the calls give for the parameter mut,
 // if there is one, has to be a variable or be part of one.
-func (x *fixer) callers(v *view, d *syntax.FnDecl, mut *syntax.Param) ([]string, bool) {
+func (x *fixer) callers(v *view, d *syntax.FnDecl, mut *syntax.Param) (map[string][]call, bool) {
 	if d.Body == nil || d.Lang != "" || d.Name == nil || d.Name.Name == "" || !isWord(d.Name.Name[0]) {
 		return nil, false
 	}
 	u := v.in.UseAt(d.Name.Pos())
-	if u == nil || u.Obj == nil || u.Obj.Unit == nil || mut == nil && special(v.in.World, u.Obj, u.Obj.Name) {
+	if u == nil || u.Obj == nil || u.Obj.Unit == nil || mut == nil && (special(v.in.World, u.Obj, u.Obj.Name) || u.Obj.HasAttr("if") || u.Obj.HasAttr("noreturn")) {
 		return nil, false
 	}
 	twins := withTwins(v.s, u.Obj)
@@ -765,16 +1065,18 @@ func (x *fixer) callers(v *view, d *syntax.FnDecl, mut *syntax.Param) ([]string,
 	if u.Obj.Kind == sema.MethodObj && len(family(x.ctx, v.s, x.roots, u.Obj, false)) > len(twins) {
 		return nil, false
 	}
-	files := []string{v.file.Path}
+	calls := map[string][]call{v.file.Path: nil}
 	for _, r := range References(x.ctx, v.s, x.roots, v.file.Path, d.Name.Pos()) {
 		if r.Def {
 			continue
 		}
-		if r.File.Path != v.file.Path && !inside(x.roots, r.File.Path) {
+		// Where nothing is reported, what follows from the change would not be seen either.
+		if r.File.Path != v.file.Path && !inside(x.roots, r.File.Path) || v.s.Check(r.File.Path).SilentAt(r.Span.Pos()) {
 			return nil, false
 		}
 		called := false
-		for _, n := range r.File.Unit().File.PathTo(r.Span.Pos()) {
+		path := r.File.Unit().File.PathTo(r.Span.Pos())
+		for i, n := range path {
 			c, ok := n.(*syntax.Call)
 			if !ok {
 				continue
@@ -793,13 +1095,13 @@ func (x *fixer) callers(v *view, d *syntax.FnDecl, mut *syntax.Param) ([]string,
 				sel, ok := fn.(*syntax.Selector)
 				called = ok && isPlace(sel.X)
 			}
+			calls[r.File.Path] = append(calls[r.File.Path], call{c, path[:i]})
 		}
 		if !called {
 			return nil, false
 		}
-		files = append(files, r.File.Path)
 	}
-	return files, x.ctx.Err() == nil
+	return calls, x.ctx.Err() == nil
 }
 
 func isPlace(x syntax.Expr) bool {
@@ -838,11 +1140,11 @@ func (x *fixer) immutable() {
 	}
 	title := "Declare `" + name + "` with `mut`"
 	if d.Code == "mut-argument" {
-		title = "Pass it as `mut " + d.Span.Text(x.file.Text()) + "`"
+		title = "Pass it as `" + asked(d) + d.Span.Text(x.file.Text()) + "`"
 	} else if u := x.in.UseAt(d.Span.Pos()); u != nil && u.Obj != nil && u.Obj.Kind == sema.FieldObj {
 		title = "Make the field `" + name + "`" + do.also + " mutable"
 	}
-	x.offer(title, true, follows, do.edits, do.touches...)
+	x.offer(title, true, follows, do.edits, do)
 }
 
 // mutable makes what a problem of a view is about mutable: a variable, a parameter
@@ -887,11 +1189,11 @@ func (x *fixer) mutable(v *view, d sema.Diag) *step {
 			if !ok || n.Name == nil || n.Name.Span != o.Span || n.Mut || !v.byReference(n, o.Type) {
 				continue
 			}
-			files, ok := x.callers(v, fn, n)
+			calls, ok := x.callers(v, fn, n)
 			if !ok {
 				return nil
 			}
-			return &step{edits: changes{v.file.Path: {insert(n.Pos(), "mut ")}}, touches: files}
+			return &step{edits: changes{v.file.Path: {insert(n.Pos(), "mut ")}}, touches: slices.Collect(maps.Keys(calls))}
 		}
 	}
 	return nil
@@ -1053,11 +1355,126 @@ func (x *fixer) declare(s *syntax.AssignStmt) {
 // changesLater reports whether one of the variables that s would declare could not
 // be immutable.
 func (x *fixer) changesLater(s *syntax.AssignStmt, names []string) bool {
+	path := x.in.Unit.File.PathTo(s.Pos())
+	if slices.ContainsFunc(path, func(n syntax.Node) bool { f, ok := n.(*syntax.For); return ok && f.Init == syntax.Stmt(s) }) {
+		return false // what a loop counts with can always change
+	}
+	if writes(path, s.End(), names) {
+		return true
+	}
 	from, to := s.Lhs[len(s.Lhs)-1].End(), s.Rhs[0].Pos()
-	after, moved := apply(x.s, map[*cache.File][]Edit{x.file: {replace(from, to, " := ")}})
+	after, moved := retouch(x.s, map[*cache.File][]Edit{x.file: {replace(from, to, " := ")}})
+	if in := after.Check(x.file.Path); in != nil && writes(path, s.End(), lent(in, s.Pos(), names)) {
+		return true
+	}
 	return slices.ContainsFunc(x.fresh(x.file.Path, Diagnostics(after, x.file.Path), moved[x.file.Path]), func(d sema.Diag) bool {
-		return d.Code == "immutable" && slices.ContainsFunc(names, func(n string) bool { return strings.HasPrefix(d.Msg, "`"+n+"` ") })
+		return slices.ContainsFunc(names, func(n string) bool {
+			return d.Code == "immutable" && strings.HasPrefix(d.Msg, "`"+n+"` ") || d.Code == "alias" && strings.Contains(d.Msg, " immutable `"+n+"`")
+		})
 	})
+}
+
+// lent returns the variables that get a reference from a method of one of those with some
+// names, as in `mut b := a.first()`: what changes through them could be a part of a.
+func lent(in *sema.Info, at int, names []string) (out []string) {
+	path := in.Unit.File.PathTo(at)
+	i := slices.IndexFunc(path, func(n syntax.Node) bool { _, ok := n.(*syntax.Block); return ok })
+	if i < 0 {
+		return nil
+	}
+	syntax.Walk(path[i], func(n syntax.Node) bool {
+		if s, ok := n.(*syntax.DefineStmt); ok && len(s.Vars) == 1 && s.Vars[0].Mut {
+			if call, ok := s.Rhs[0].(*syntax.Call); ok {
+				if sel, ok := call.Fn.(*syntax.Selector); ok {
+					of, variable := sel.X.(*syntax.Ident)
+					if _, ref := in.TypeOf(call).(*sema.Pointer); ref && variable && slices.Contains(names, of.Name) {
+						out = append(out, s.Vars[0].Name.Name)
+					}
+				}
+			}
+		}
+		return true
+	})
+	return out
+}
+
+// writes reports whether the function around, after a place, assigns to one of the variables
+// or passes it as `mut`. The server says nothing of that where the code depends on types that
+// it does not know, as in a `$for`.
+func writes(path []syntax.Node, after int, names []string) (found bool) {
+	var of func(x syntax.Expr)
+	of = func(x syntax.Expr) {
+		switch x := x.(type) {
+		case *syntax.Index:
+			of(x.X)
+		case *syntax.Selector:
+			of(x.X)
+		case *syntax.Paren:
+			of(x.X)
+		case *syntax.Postfix:
+			of(x.X)
+		case *syntax.OrExpr:
+			of(x.X)
+		case *syntax.Call: // a.last()[0] = 1
+			if sel, ok := x.Fn.(*syntax.Selector); ok {
+				of(sel.X)
+			}
+		case *syntax.If, *syntax.Match:
+			for _, v := range values(x) {
+				of(v)
+			}
+		case *syntax.Ident:
+			found = found || x.Pos() >= after && slices.Contains(names, x.Name)
+		}
+	}
+	var block syntax.Node // where the variables are seen
+	for _, n := range path {
+		if b, ok := n.(*syntax.Block); ok {
+			block = b
+		}
+	}
+	if block == nil {
+		return false
+	}
+	syntax.Walk(block, func(n syntax.Node) bool {
+		switch n := n.(type) {
+		case *syntax.AssignStmt:
+			for _, l := range n.Lhs {
+				of(l)
+			}
+		case *syntax.ExprStmt:
+			switch e := n.X.(type) {
+			case *syntax.Binary:
+				if e.Op == syntax.Shl {
+					of(e.X)
+				}
+			case *syntax.Postfix:
+				if e.Op == syntax.Inc || e.Op == syntax.Dec {
+					of(e.X)
+				}
+			}
+		case *syntax.ForIn:
+			if slices.ContainsFunc(n.Vars, func(b *syntax.Binding) bool { return b.Mut }) {
+				of(n.X)
+			}
+		case *syntax.Match:
+			if n.Mut {
+				of(n.Subject)
+			}
+		case *syntax.MutExpr:
+			of(n.X)
+		case *syntax.Asm:
+			for _, x := range n.Args[:n.Out] {
+				of(x)
+			}
+		case *syntax.Arg:
+			if n.Mut {
+				of(n.X)
+			}
+		}
+		return !found
+	})
+	return found
 }
 
 func (x *fixer) redefined() {
@@ -1082,13 +1499,27 @@ func (x *fixer) redefined() {
 	}
 }
 
+func isShared(o *sema.Object) bool {
+	switch n := o.Node.(type) {
+	case *syntax.Binding:
+		return n.Kind == syntax.KwShared
+	case *syntax.Param:
+		return n.Kind == syntax.KwShared
+	}
+	return false
+}
+
 func (x *fixer) capture() {
 	u := x.in.UseAt(x.target.Span.Pos())
 	if u == nil || u.Obj == nil {
 		return
 	}
 	name := u.Obj.Name
-	for _, mut := range []string{"", "mut "} {
+	words := []string{"", "mut "}
+	if isShared(u.Obj) {
+		words = []string{"shared "}
+	}
+	for _, mut := range words {
 		var edits []Edit
 		for _, n := range x.in.Unit.File.PathTo(x.target.Span.Pos()) {
 			lit, ok := n.(*syntax.FnLit)
@@ -1118,13 +1549,20 @@ func (x *fixer) exhaustive() {
 	}
 	g := gaps[i]
 	title := "Add a branch for `" + g.Missing[0] + "`"
+	if g.Missing[0] == "else" {
+		title = "Add an `else` branch"
+	}
 	if n := len(g.Missing); n > 1 {
 		title = "Add the " + strconv.Itoa(n) + " missing branches"
 	}
+	_, in := x.exprAt(g.Match.Span)
+	valued := g.Valued || in.fn != nil && slices.ContainsFunc(x.problems(x.file.Path), func(d sema.Diag) bool {
+		return d.Code == "missing-return" && in.fn.Pos() <= d.Span.Pos() && d.Span.End() <= in.fn.End()
+	})
 	add := func(title string, preferred bool, patterns []string) {
 		// An empty branch may be one without the value or the return that is needed.
 		for _, body := range []string{" {}", " { panic('not implemented') }"} {
-			if g.Valued && body == " {}" {
+			if valued && body == " {}" {
 				continue
 			}
 			var branches []string
@@ -1137,7 +1575,7 @@ func (x *fixer) exhaustive() {
 		}
 	}
 	add(title, true, g.Missing)
-	if len(g.Match.Branches) > 0 { // V wants another one before it
+	if len(g.Match.Branches) > 0 && g.Missing[0] != "else" { // V wants another one before it
 		add("Add an `else` branch", false, []string{"else"})
 	}
 }

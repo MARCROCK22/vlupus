@@ -158,6 +158,189 @@ app/two.v
 +import app.tools
 +
 
+=== import of the module around
+-- v.mod --
+Module { name: 'app' }
+-- tools/tools.v --
+module tools
+
+pub fn twice(n int) int {
+	return 2 * n
+}
+-- tools/tools_test.v --
+fn test_twice() {
+	assert tools.twice(1) == 2
+}
+-- other/tools/tools.v --
+module tools
+
+pub fn thrice(n int) int {
+	return 3 * n
+}
+-- fixes --
+** Import `tools`
+tools/tools_test.v
++import tools
++
+* Organize imports
+tools/tools_test.v
++import tools
++
+
+=== import of the one that fits
+-- v.mod --
+Module { name: 'app' }
+-- main.v --
+module main
+
+fn main() {
+	println(tools.twice(2))
+}
+-- a/tools/tools.v --
+module tools
+
+pub fn twice(s string) string {
+	return s + s
+}
+-- b/tools/tools.v --
+module tools
+
+pub fn twice(n int) int {
+	return 2 * n
+}
+-- fixes --
+** Import `b.tools`
+main.v
++import b.tools
++
+
+=== import of what another one uncovers
+-- main.v --
+module main
+
+fn main() {
+	println(rand.intn(os.args.len)!)
+}
+-- fixes --
+** Import `rand`
+main.v
++import rand
++
+* Organize imports
+main.v
++import os
++import rand
++
+
+=== import apart from those of a platform
+-- main.v --
+module main
+
+$if windows {
+	import strings
+}
+
+fn main() {
+	println(os.args)
+	$if windows {
+		println(strings.new_builder(1))
+	}
+}
+-- fixes --
+** Import `os`
+main.v
++import os
++
+* Organize imports
+main.v
++import os
++
+
+=== shared argument
+-- main.v --
+module main
+
+struct A {
+mut:
+	n int
+}
+
+fn f(shared a A) {
+	lock a {
+		a.n++
+	}
+}
+
+fn main() {
+	shared a := A{}
+	f(a)
+}
+-- fixes --
+** Pass it as `shared a`
+main.v
+-	f(a)
++	f(shared a)
+
+=== result in a match
+-- main.v --
+module main
+
+enum E {
+	a
+	b
+}
+
+fn e() !E {
+	return .a
+}
+
+fn main() {
+	match e() {
+		.a { println('a') }
+		.b { println('b') }
+	}
+}
+-- fixes --
+** Propagate it with `!`
+main.v
+-	match e() {
++	match e()! {
+* Handle it with `or { panic(err) }`
+main.v
+-	match e() {
++	match e() or { panic(err) } {
+* Handle it with `or { return }`
+main.v
+-	match e() {
++	match e() or { return } {
+
+=== option that is returned
+-- main.v --
+module main
+
+fn f() ?int {
+	return none
+}
+
+fn g() int {
+	return f()
+}
+
+fn main() {
+	println(g())
+}
+-- fixes --
+* Make `g` return `?int` (and 1 more change)
+main.v
+-fn g() int {
++fn g() ?int {
+-	println(g())
++	println(g()?)
+* Handle it with `or { panic('no value') }`
+main.v
+-	return f()
++	return f() or { panic('no value') }
+
 === import cycle
 -- v.mod --
 Module { name: 'app' }
@@ -395,6 +578,33 @@ main.v
 * Handle it with `or { return }`
 main.v
 -	save()
++	save() or { return }
+
+=== error propagated from where none is expected
+-- main.v --
+fn save() ! {}
+
+fn work() {
+	save()!
+}
+
+fn main() {
+	work()
+}
+-- fixes --
+* Make `work` return `!` (and 1 more change)
+main.v
+-fn work() {
++fn work() ! {
+-	work()
++	work()!
+* Handle it with `or { panic(err) }`
+main.v
+-	save()!
++	save() or { panic(err) }
+* Handle it with `or { return }`
+main.v
+-	save()!
 +	save() or { return }
 
 === option
@@ -1019,6 +1229,56 @@ main.v
 -	y = 2
 +	mut y := 2
 
+=== declaration of what changes in a $for
+-- main.v --
+struct Aa {
+	a int
+	b int
+}
+
+fn main() {
+	names = []string{}
+	$for f in Aa.fields {
+		names << f.name
+	}
+	println(names)
+}
+-- fixes --
+** Declare `names` with `mut` and `:=`
+main.v
+-	names = []string{}
++	mut names := []string{}
+
+=== declaration of what a loop counts with
+-- main.v --
+fn main() {
+	for i = 0; i < 3; i++ {
+		println(i)
+	}
+}
+-- fixes --
+** Declare `i` with `:=`
+main.v
+-	for i = 0; i < 3; i++ {
++	for i := 0; i < 3; i++ {
+
+=== declaration of what an interface changes
+-- main.v --
+interface Source {
+mut:
+	next() int
+}
+
+fn use(given Source) {
+	s = given
+	println(s.next())
+}
+-- fixes --
+** Declare `s` with `mut` and `:=`
+main.v
+-	s = given
++	mut s := given
+
 === declaration of several
 -- main.v --
 fn main() {
@@ -1450,6 +1710,868 @@ main.v
 main.v
 -	return find() + 1
 +	return find() or { panic('no value') } + 1
+
+=== member of an option
+-- main.v --
+struct Aa {
+	n int
+}
+
+fn find() ?Aa {
+	return Aa{1}
+}
+
+fn work() int {
+	a := find()
+	return a.n
+}
+
+fn main() {
+	println(work())
+}
+-- fixes --
+* Make `work` return `?int` (and 1 more change)
+main.v
+-fn work() int {
+-	a := find()
++fn work() ?int {
++	a := find()?
+-	println(work())
++	println(work()?)
+* Handle it with `or { panic('no value') }`
+main.v
+-	a := find()
++	a := find() or { panic('no value') }
+
+=== option that is used in several places
+-- main.v --
+struct Aa {
+	n int
+}
+
+fn find() ?Aa {
+	return Aa{1}
+}
+
+fn work() ?int {
+	a := find()
+	println(a.n)
+	b := find()
+	if b != none {
+		println(b.n)
+	}
+	c := find()
+	println(c.n)
+	d := c or { Aa{2} }
+	return a.n + d.n
+}
+
+fn main() {
+	println(work()?)
+}
+-- fixes --
+** Propagate it with `?`
+main.v
+-	a := find()
++	a := find()?
+* Handle it with `or { panic('no value') }`
+main.v
+-	a := find()
++	a := find() or { panic('no value') }
+** Propagate it with `?`
+main.v
+-	println(c.n)
++	println(c?.n)
+* Handle it with `or { panic('no value') }`
+main.v
+-	println(c.n)
++	println(c or { panic('no value') }.n)
+
+=== result that is kept in a variable
+-- main.v --
+struct Image {
+	width int
+	rgba  []int
+}
+
+fn decode(data string) !Image {
+	if data == '' {
+		return error('empty')
+	}
+	return Image{}
+}
+
+fn compare(rgba []int, name string) ! {
+	if rgba.len == 0 {
+		return error(name)
+	}
+}
+
+// What is wrong with a.width can only be seen when a has a value.
+fn one_hides_another(name string) ! {
+	a := decode(name)
+	compare(a.rgba, name)!
+	println(a.width.str()!)
+}
+
+fn both(name string) ! {
+	b := decode(name)
+	println(b.width)
+	compare(b.rgba, name)
+}
+
+fn through_another(name string) ! {
+	c := decode(name)
+	compare(c.rgba, name)!
+	d := c
+	compare(d.rgba, name)!
+}
+
+fn main() {
+	one_hides_another('a')!
+	both('b')!
+	through_another('c')!
+}
+-- fixes --
+** Propagate it with `!`
+main.v
+-	a := decode(name)
++	a := decode(name)!
+* Handle it with `or { panic(err) }`
+main.v
+-	a := decode(name)
++	a := decode(name) or { panic(err) }
+** Remove the `!`
+main.v
+-	println(a.width.str()!)
++	println(a.width.str())
+** Propagate it with `!`
+main.v
+-	b := decode(name)
++	b := decode(name)!
+* Handle it with `or { panic(err) }`
+main.v
+-	b := decode(name)
++	b := decode(name) or { panic(err) }
+** Propagate it with `!`
+main.v
+-	compare(b.rgba, name)
++	compare(b.rgba, name)!
+* Ignore it with `or {}`
+main.v
+-	compare(b.rgba, name)
++	compare(b.rgba, name) or {}
+* Handle it with `or { panic(err) }`
+main.v
+-	compare(b.rgba, name)
++	compare(b.rgba, name) or { panic(err) }
+** Propagate it with `!`
+main.v
+-	c := decode(name)
++	c := decode(name)!
+* Handle it with `or { panic(err) }`
+main.v
+-	c := decode(name)
++	c := decode(name) or { panic(err) }
+
+=== option that is changed later
+-- main.v --
+fn find(n int) ?int {
+	return if n > 1 { n } else { none }
+}
+
+fn changed(n int) ?int {
+	mut a := find(n)
+	if n > 3 {
+		a = 2
+	}
+	return a + 1
+}
+
+fn cast() ?int {
+	b := ?int(1)
+	return b + 1
+}
+
+fn reference() ?int {
+	c := find(2)
+	d := &c
+	println(*d or { 1 })
+	return c + 1
+}
+
+fn main() {
+	println(changed(1)?)
+	println(cast()?)
+	println(reference()?)
+}
+-- fixes --
+** Propagate it with `?`
+main.v
+-	mut a := find(n)
++	mut a := find(n)?
+* Handle it with `or { panic('no value') }`
+main.v
+-	mut a := find(n)
++	mut a := find(n) or { panic('no value') }
+** Propagate it with `?`
+main.v
+-	return b + 1
++	return b? + 1
+* Handle it with `or { panic('no value') }`
+main.v
+-	return b + 1
++	return b or { panic('no value') } + 1
+** Propagate it with `?`
+main.v
+-	return c + 1
++	return c? + 1
+* Handle it with `or { panic('no value') }`
+main.v
+-	return c + 1
++	return c or { panic('no value') } + 1
+
+=== query
+-- main.v --
+struct DB {}
+
+struct User {
+	id int
+}
+
+fn ask(db DB) ! {
+	total := sql db {
+		select sum(id) from User
+	}
+	println(total)
+	sql db {
+		create table User
+	}
+}
+
+fn main() {
+	ask(DB{}) or {}
+}
+-- fixes --
+** Propagate it with `!`
+main.v
+-	}
++	}!
+* Handle it with `or { panic(err) }`
+main.v
+-	}
++	} or { panic(err) }
+
+=== sum of a query
+-- main.v --
+struct DB {}
+
+struct User {
+	id int
+}
+
+fn ask(db DB) ! {
+	total := sql db {
+		select sum(id) from User
+	}
+	if n := total {
+		println(n)
+	}
+	most := sql db {
+		select max(id) from User
+	} or { return err }
+	println(most.found)
+	last := sql db {
+		select max(id) from User
+	}! or { 0 }
+	println(last)
+}
+
+fn main() {
+	ask(DB{}) or {}
+}
+-- orm/orm.v --
+module orm
+
+pub struct AggregateValue {
+pub:
+	found bool
+}
+-- fixes --
+** Propagate it with `!`
+main.v
+-	}
++	}!
+
+=== cast to an option
+-- main.v --
+fn main() {
+	n := ?int(1)!
+	println(n)
+}
+-- fixes --
+** Remove the `!`
+main.v
+-	n := ?int(1)!
++	n := ?int(1)
+
+=== error at the end of an or
+-- main.v --
+fn close() ! {
+	return
+}
+
+fn find() ?int {
+	return 1
+}
+
+fn done() ? {
+	return
+}
+
+fn main() {
+	find() or {
+		println('none')
+		close()
+	}
+	done() or { close() }
+}
+-- fixes --
+** Propagate it with `!`
+main.v
+-		close()
++		close()!
+* Handle it with `or { panic(err) }`
+main.v
+-		close()
++		close() or { panic(err) }
+* Handle it with `or { return }`
+main.v
+-		close()
++		close() or { return }
+** Propagate it with `!`
+main.v
+-	done() or { close() }
++	done() or { close()! }
+* Ignore it with `or {}`
+main.v
+-	done() or { close() }
++	done() or { close() or {} }
+* Handle it with `or { panic(err) }`
+main.v
+-	done() or { close() }
++	done() or { close() or { panic(err) } }
+* Handle it with `or { return }`
+main.v
+-	done() or { close() }
++	done() or { close() or { return } }
+
+=== import of what declares a name of C
+-- v.mod --
+Module { name: 'app' }
+-- kinds/kinds.c.v --
+module kinds
+
+pub type C.KIND = int
+-- main.v --
+module main
+
+import kinds
+import os
+
+fn main() {
+	println(C.KIND(0))
+}
+-- fixes --
+** Remove the import of `os`
+main.v
+-import os
+* Organize imports
+main.v
+-import os
+
+=== import of the one that the files around use
+-- v.mod --
+Module { name: 'app' }
+-- a/token/token.v --
+module token
+
+pub struct Token {}
+-- b/token/token.v --
+module token
+
+pub struct Token {}
+-- other.v --
+module main
+
+import a.token
+
+fn use(t token.Token) {}
+-- main.v --
+module main
+
+fn make() token.Token {
+	return token.Token{}
+}
+
+fn main() {
+	println(make())
+}
+-- fixes --
+** Import `a.token`
+main.v
++import a.token
++
+* Organize imports
+main.v
++import a.token
++
+
+=== shared variable of a function inside another
+-- main.v --
+struct Aa {
+mut:
+	n int
+}
+
+fn main() {
+	shared a := Aa{}
+	f := fn () {
+		lock a {
+			a.n++
+		}
+	}
+	f()
+}
+-- fixes --
+** Capture `shared a`
+main.v
+-	f := fn () {
++	f := fn [shared a] () {
+
+=== declaration of what changes in many ways
+-- main.v --
+struct Aa {
+mut:
+	n int
+}
+
+fn find() ?Aa {
+	return Aa{1}
+}
+
+fn (a &Aa) same() &Aa {
+	return a
+}
+
+fn main() {
+	a = [1]
+	for mut x in a {
+		x = 2
+	}
+	e = &Aa{}
+	mut f := e
+	f.n = 2
+	if a.len > 1 {
+		g = 1
+		println(g)
+	}
+	mut g := 2
+	g++
+	h = Aa{}
+	mut i := h.same()
+	i.n = 1
+	j = Aa{}
+	k := j.same()
+	println(k.n)
+	l = [[1]]
+	l.last()[0] = 2
+}
+-- fixes --
+** Declare `a` with `mut` and `:=`
+main.v
+-	a = [1]
++	mut a := [1]
+** Declare `e` with `mut` and `:=`
+main.v
+-	e = &Aa{}
++	mut e := &Aa{}
+** Declare `g` with `:=`
+main.v
+-		g = 1
++		g := 1
+** Declare `h` with `mut` and `:=`
+main.v
+-	h = Aa{}
++	mut h := Aa{}
+** Declare `j` with `:=`
+main.v
+-	j = Aa{}
++	j := Aa{}
+** Declare `l` with `mut` and `:=`
+main.v
+-	l = [[1]]
++	mut l := [[1]]
+
+=== declaration of what changes as one of its variants
+-- main.v --
+type Num = int | string
+
+fn main() {
+	b = Num(1)
+	if mut b is int {
+		b = 2
+	}
+}
+-- fixes --
+** Declare `b` with `mut` and `:=`
+main.v
+-	b = Num(1)
++	mut b := Num(1)
+
+=== declaration of what changes as the value of an if
+-- main.v --
+fn main() {
+	mut a := [1]
+	b = [2]
+	(if a.len > 1 { a } else { b })[0] = 3
+}
+-- fixes --
+** Declare `b` with `mut` and `:=`
+main.v
+-	b = [2]
++	mut b := [2]
+
+=== option that callers use as a value
+-- main.v --
+module main
+
+fn find() ?int {
+	return 1
+}
+
+fn small() bool {
+	return find() + 1 < 5
+}
+
+fn main() {
+	if !small() && true {
+		println('no')
+	}
+	x := small()
+	println(x)
+	spawn small()
+}
+-- fixes --
+* Make `small` return `?bool` (and 2 more changes)
+main.v
+-fn small() bool {
+-	return find() + 1 < 5
++fn small() ?bool {
++	return find()? + 1 < 5
+-	if !small() && true {
++	if !small()? && true {
+-	x := small()
++	x := small()?
+* Handle it with `or { panic('no value') }`
+main.v
+-	return find() + 1 < 5
++	return find() or { panic('no value') } + 1 < 5
+
+=== option that is not returned
+-- main.v --
+module main
+
+fn find() ?int {
+	return 1
+}
+
+fn same() bool {
+	return find()? == 1
+}
+
+fn main() {
+	println(same())
+}
+-- fixes --
+* Make `same` return `?bool` (and 1 more change)
+main.v
+-fn same() bool {
++fn same() ?bool {
+-	println(same())
++	println(same()?)
+* Handle it with `or { panic('no value') }`
+main.v
+-	return find()? == 1
++	return find() or { panic('no value') } == 1
+
+=== option in a lambda and in a defer
+-- main.v --
+module main
+
+fn find() ?int {
+	return 1
+}
+
+fn one(x int) int {
+	return find() + x
+}
+
+fn two() int {
+	return find() + 2
+}
+
+fn main() {
+	defer {
+		println(two())
+	}
+	println([1].map(|x| one(x)))
+}
+-- fixes --
+* Handle it with `or { panic('no value') }`
+main.v
+-	return find() + x
++	return find() or { panic('no value') } + x
+* Handle it with `or { panic('no value') }`
+main.v
+-	return find() + 2
++	return find() or { panic('no value') } + 2
+
+=== option in a function that V may leave out
+-- main.v --
+module main
+
+fn find() ?int {
+	return 1
+}
+
+@[if debug ?]
+fn show() {
+	println(find() + 1)
+}
+
+fn main() {
+	show()
+}
+-- fixes --
+* Handle it with `or { panic('no value') }`
+main.v
+-	println(find() + 1)
++	println(find() or { panic('no value') } + 1)
+* Handle it with `or { return }`
+main.v
+-	println(find() + 1)
++	println(find() or { return } + 1)
+
+=== error that the functions around cannot give
+-- main.v --
+module main
+
+fn read() !int {
+	return 1
+}
+
+fn show() {
+	println(read() + 1)
+}
+
+@[noreturn]
+fn stop() {
+	println(read() - 1)
+	exit(1)
+}
+
+fn main() {
+	show()
+	stop()
+}
+-- main_test.v --
+// vtest build: false
+module main
+
+fn shown() {
+	show() // nothing is known about this file
+}
+
+fn test_show() {
+	shown()
+}
+-- fixes --
+* Handle it with `or { panic(err) }`
+main.v
+-	println(read() + 1)
++	println(read() or { panic(err) } + 1)
+* Handle it with `or { return }`
+main.v
+-	println(read() + 1)
++	println(read() or { return } + 1)
+* Handle it with `or { panic(err) }`
+main.v
+-	println(read() - 1)
++	println(read() or { panic(err) } - 1)
+
+=== error that a function may get where nobody looks
+-- main.v --
+module main
+
+fn read() !int {
+	return 1
+}
+
+fn show() {
+	println(read() + 1)
+}
+
+fn main() {
+	show()
+	$if windows {
+		show()
+	}
+}
+-- fixes --
+* Handle it with `or { panic(err) }`
+main.v
+-	println(read() + 1)
++	println(read() or { panic(err) } + 1)
+* Handle it with `or { return }`
+main.v
+-	println(read() + 1)
++	println(read() or { return } + 1)
+
+=== error that a function may get where a mark is missing
+-- main.v --
+module main
+
+struct Size {
+	width  int
+	height int
+}
+
+fn read() !int {
+	return 1
+}
+
+fn height() int {
+	return read() + 1
+}
+
+fn size() Size {
+	return Size{1 height: height()}
+}
+
+fn main() {
+	println(size())
+}
+-- fixes --
+* Handle it with `or { panic(err) }`
+main.v
+-	return read() + 1
++	return read() or { panic(err) } + 1
+
+=== option of a map
+-- main.v --
+module main
+
+fn main() {
+	m := ?map[string]int({
+		'a': 1
+	})
+	println(m.len)
+}
+-- fixes --
+** Propagate it with `?`
+main.v
+-	println(m.len)
++	println(m?.len)
+* Handle it with `or { panic('no value') }`
+main.v
+-	println(m.len)
++	println(m or { panic('no value') }.len)
+* Handle it with `or { return }`
+main.v
+-	println(m.len)
++	println(m or { return }.len)
+
+=== error beside a result
+-- main.v --
+module main
+
+fn read() !int {
+	return 1
+}
+
+fn work(n int) int {
+	return if n > 0 { read() } else { error('few') }
+}
+
+fn main() {
+	println(work(1))
+}
+-- fixes --
+* Make `work` return `!int` (and 1 more change)
+main.v
+-fn work(n int) int {
++fn work(n int) !int {
+-	println(work(1))
++	println(work(1)!)
+
+=== import of a module next to a test
+-- v.mod --
+Module { name: 'app' }
+-- tools/shapes/shapes.v --
+module shapes
+
+pub struct Line {}
+-- tests/shapes/shapes.v --
+module shapes
+
+pub struct Round {}
+-- tests/round_test.v --
+module main
+
+fn test_round() {
+	println(shapes.Round{})
+}
+-- fixes --
+** Import `shapes`
+tests/round_test.v
++import shapes
++
+* Organize imports
+tests/round_test.v
++import shapes
++
+
+=== error in a branch
+-- main.v --
+module main
+
+struct Aa {
+	n int
+}
+
+fn read() !int {
+	return 1
+}
+
+fn work(b bool) !Aa {
+	return Aa{
+		n: if b { read() } else { 0 }
+	}
+}
+
+fn main() {
+	println(work(true)!)
+}
+-- fixes --
+** Propagate it with `!`
+main.v
+-		n: if b { read() } else { 0 }
++		n: if b { read()! } else { 0 }
+* Handle it with `or { panic(err) }`
+main.v
+-		n: if b { read() } else { 0 }
++		n: if b { read() or { panic(err) } } else { 0 }
 
 === match that returns
 -- main.v --

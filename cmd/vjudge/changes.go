@@ -423,7 +423,7 @@ func (b *batch) compare(p pair, was, is *ours, before, now parsed) {
 	case now.line > 0 && msg != "":
 		b.ok("both refuse it", 1)
 	case now.line > 0:
-		b.miss(different.ReplaceAllString(now.msg, "_"), p.what, place, marked(p, b.src))
+		b.miss(p.what+": "+different.ReplaceAllString(now.msg, "_"), place, "%s", marked(p, b.src))
 	case alike && (msg != "" || !same) && decided(p.d, p.at):
 		b.skip(inMatch, 1)
 	case alike && msg != "":
