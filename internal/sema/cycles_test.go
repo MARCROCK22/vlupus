@@ -164,6 +164,8 @@ func TestNamesItself(t *testing.T) {
 		"struct Node {\n\tnext []Node.x\n}",
 		"interface Reader {\n\tnext Reader.x\n\tread(r Reader.y) Reader.z\n}",
 		"enum Color {\n\tred = Color.green\n\tgreen = Color.red\n}",
+		"struct User {\n\tUser\n\tname string\n}\n\nfn f(db int) {\n\tx := sql db { select from User where nam == 1 }!\n\tprintln(x)\n}",
+		"struct User {\n\tBase\n}\n\nstruct Base {\n\tUser\n\tname string\n}\n\nfn f(db int) {\n\tx := sql db { select from User where nam == 1 }!\n\tprintln(x)\n}",
 	} {
 		dir := vtest.Write(t, "-- main.v --\nmodule main\n\n"+src+"\n")
 		s := cache.New(vtest.Config())

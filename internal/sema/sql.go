@@ -292,9 +292,11 @@ func leading(x syntax.Expr) *syntax.Ident {
 }
 
 // columnOf finds the field of t that is the column called name.
-func (c *checker) columnOf(t Type, name string) (m Member) {
+func (c *checker) columnOf(t Type, name string) (m Member) { return c.columnIn(t, name, 0) }
+
+func (c *checker) columnIn(t Type, name string, depth int) (m Member) {
 	n, ok := deref(c.under(t)).(*Named)
-	if !ok {
+	if !ok || depth > 8 { // one can embed itself, while it is written
 		return m
 	}
 	o := c.w.decl(c.pkg, n)
@@ -309,7 +311,7 @@ func (c *checker) columnOf(t Type, name string) (m Member) {
 		}
 	}
 	for _, em := range in.embeds {
-		if m = c.columnOf(subst(em, args), name); m.Obj != nil {
+		if m = c.columnIn(subst(em, args), name, depth+1); m.Obj != nil {
 			break
 		}
 	}
