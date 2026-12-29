@@ -225,6 +225,7 @@ func (w *tryout) judge(list []*rewrite) {
 			w.r.skip("V does not look at the place: "+x.what, 1)
 		}
 	}
+	tried := 0
 	for round := 0; len(left) > 0; round++ {
 		if round == 30 {
 			w.r.skip("too many errors in a program", len(left))
@@ -281,8 +282,14 @@ func (w *tryout) judge(list []*rewrite) {
 		for _, x := range left {
 			switch {
 			case x.says != "" && w.refused(x.path):
-				w.r.skip("V refuses the file as it is: "+x.what, 1)
-				w.note(w.place(x), x.text+": "+x.says)
+				if tried++; tried > 10 { // each one takes a while
+					w.r.skip("V refuses the file as it is, and there are many: "+x.what, 1)
+				} else if !w.wrong(x) {
+					w.r.ok(x.what, 1)
+				} else {
+					w.r.skip("V refuses the file as it is: "+x.what, 1)
+					fmt.Printf("  see %s: %s: %s\n", w.place(x), x.text, x.says)
+				}
 			case x.says != "" && !w.wrong(x):
 				w.r.ok(x.what, 1)
 			case x.says != "":
