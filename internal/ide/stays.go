@@ -79,7 +79,11 @@ func ofAttribute(s *cache.Snapshot, roots []string, path string, o *sema.Object)
 func together(s *cache.Snapshot, roots []string, path string, all []*sema.Object) error {
 	for _, o := range all[1:] {
 		if err := stays(s, roots, path, o); err != nil {
-			return fmt.Errorf("`%s` goes with the one of `%s`, and %v", o.Name, ownerName(o), err)
+			of := ownerName(o)
+			if t, ok := s.World(s.Config.Target).OwnerOf(o).(*sema.Named); ok && o.Owner == nil {
+				of += "." + t.Name
+			}
+			return fmt.Errorf("`%s` goes with the one of `%s`, and %v", o.Name, of, err)
 		}
 	}
 	return nil
