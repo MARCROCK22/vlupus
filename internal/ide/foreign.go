@@ -361,25 +361,29 @@ func inQuery(f *cache.File, body syntax.Span, o *sema.Object) []Location {
 		}
 		return f.Text()[tokens[i].Pos:tokens[i].End]
 	}
+	var isName func(i int) bool // and not a word of SQL: `order by limit limit 5`
+	isName = func(i int) bool {
+		switch before := text(i - 1); {
+		case before == "" || before == "{":
+			return false
+		case before == "select" || before == "distinct": // sum(age)
+			return text(i+1) != "(" && text(i) != "count"
+		case isWord(before[0]):
+			return slices.Contains(takeName, before) && !isName(i-1)
+		default:
+			return !strings.ContainsAny(before[len(before)-1:], "'\"`)]}")
+		}
+	}
 	return slices.DeleteFunc(words(f, body, o.Name), func(l Location) bool {
 		i := slices.IndexFunc(tokens, func(t syntax.Token) bool { return t.Pos <= l.Span.P && l.Span.E <= t.End })
 		if i < 0 {
 			return false
 		}
 		if tokens[i].Kind != syntax.String {
-			before := text(i - 1)
 			if isMember(o) && o.Kind != sema.FieldObj {
-				return before != "."
+				return text(i-1) != "."
 			}
-			switch {
-			case !slices.Contains(sqlWords, o.Name):
-				return false
-			case before == "" || before == "{":
-				return true
-			case before == "select" || before == "distinct": // sum(age)
-				return text(i+1) == "(" || o.Name == "count"
-			}
-			return isWord(before[0]) && !slices.Contains(takeName, before) || strings.ContainsAny(before[len(before)-1:], "'\"`)]}")
+			return slices.Contains(sqlWords, o.Name) && !isName(i)
 		}
 		said := true
 		at := tokens[i].Pos
