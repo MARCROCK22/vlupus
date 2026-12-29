@@ -57,7 +57,7 @@ func (r *Resolver) Modules(importerDir string) []Module {
 			path += "."
 		}
 		enter := func(name, dir string, spread bool, installed int) {
-			if !SkipDir(name) && name != "tests" && name != "examples" && moduleName(name) {
+			if !SkipDir(name) && name != "tests" && name != "testdata" && name != "examples" && moduleName(name) {
 				walk(dir, path+name, spread, installed)
 			}
 		}
@@ -182,7 +182,7 @@ func moduleName(s string) bool {
 
 // SkipDir reports whether a directory never holds source code of the project.
 func SkipDir(name string) bool {
-	return strings.HasPrefix(name, ".") && len(name) > 1 || name == "node_modules" || name == "testdata"
+	return strings.HasPrefix(name, ".") && len(name) > 1 || name == "node_modules"
 }
 
 // Sources lists the V files below the given directories.

@@ -3,7 +3,6 @@ package sema
 import (
 	"path/filepath"
 	"slices"
-	"strings"
 
 	"github.com/MARCROCK22/vlupus/internal/project"
 	"github.com/MARCROCK22/vlupus/internal/syntax"
@@ -424,24 +423,49 @@ func (w *World) MembersOf(o *Object) []*Object {
 
 // Twins returns the other declarations of what o declares: those that files or
 // compile-time branches for other platforms have in its place.
-func (w *World) Twins(o *Object) []*Object {
+func (w *World) Twins(o *Object) []*Object { return w.redeclared(o, true) }
+
+// Overloads returns the methods with the name of o for other values of its type, as those of
+// List[int] and List[T]. In generic code only the program that uses it tells which one it is.
+func (w *World) Overloads(o *Object) []*Object {
+	if o.Kind != MethodObj {
+		return nil
+	}
+	return w.redeclared(o, false)
+}
+
+// redeclared returns what else is declared as o is, for the same receiver or for others.
+func (w *World) redeclared(o *Object, same bool) []*Object {
 	if o.Pkg == nil || o.Unit == nil || o.Lang != "" {
 		return nil
 	}
-	all := w.Hidden(o.Pkg.Dir)
+	key := o.Pkg.Dir // a file that this platform leaves out has a package of its own too
+	if name := filepath.Base(o.Unit.Path); project.IsTest(name) || filepath.Ext(name) != ".v" {
+		key = o.Pkg.Key
+	}
+	all := w.Hidden(key)
 	if all == nil {
 		return nil
 	}
 	var out []*Object
 	add := func(x *Object) {
-		if x != nil && x.Kind == o.Kind && x.Lang == "" && x.Name == o.Name && !x.Same(o) && x.Unit.Module == o.Unit.Module &&
+		if x != nil && (x.Kind == o.Kind || x.Kind.IsType() && o.Kind.IsType()) && x.Lang == "" && x.Name == o.Name && !x.Same(o) && x.Unit.Module == o.Unit.Module &&
 			(x.Unit.Path == o.Unit.Path || !x.Unit.Program && !o.Unit.Program) &&
 			!(o.Kind == EnumValueObj && x.Owner.Same(o.Owner)) { // `none` and `@none` are two values
 			out = append(out, x)
 		}
 	}
 	if o.Owner != nil {
-		for _, owner := range append(w.Twins(o.Owner), o.Owner) {
+		owners := append(w.Twins(o.Owner), o.Owner)
+		for _, name := range all.alike(o.Owner.Name) {
+			owners = append(owners, all.names[name])
+			for _, x := range all.again {
+				if x.Name == name {
+					owners = append(owners, x)
+				}
+			}
+		}
+		for _, owner := range owners {
 			in := w.info(owner)
 			for _, m := range slices.Concat(in.fields, in.methods, in.names) {
 				add(m)
@@ -452,15 +476,20 @@ func (w *World) Twins(o *Object) []*Object {
 	d, _ := o.Node.(*syntax.FnDecl)
 	switch {
 	case d != nil && (d.Receiver != nil || d.Static != nil):
-		recv := receiverOf(o)
-		add(all.methods[methodKey{recv, o.Name}])
-		add(all.statics[methodKey{recv, o.Name}])
+		for _, recv := range append(all.alike(receiverOf(o)), receiverOf(o)) {
+			first := []*Object{all.methods[methodKey{recv, o.Name}], all.statics[methodKey{recv, o.Name}]}
+			for _, x := range slices.Concat(first, all.others) {
+				if x != nil && x.Name == o.Name && receiverOf(x) == recv && (filled(x) == filled(o)) == same {
+					add(x)
+				}
+			}
+		}
 	default:
 		add(all.names[o.Name])
 		add(all.fns[o.Name])
-	}
-	for _, x := range all.further(o) {
-		add(x)
+		for _, x := range all.further(o) {
+			add(x)
+		}
 	}
 	return out
 }
@@ -474,6 +503,104 @@ func (p *Package) further(o *Object) (out []*Object) {
 	for _, x := range list {
 		if x.Name == o.Name && x.Lang == o.Lang && x.Kind.IsType() == o.Kind.IsType() && (recv == "" || x.Kind == o.Kind && receiverOf(x) == recv) {
 			out = append(out, x)
+		}
+	}
+	return out
+}
+
+// filled returns what the receiver of a method has in its brackets, "" if it has none.
+func filled(o *Object) string {
+	d, ok := o.Node.(*syntax.FnDecl)
+	if !ok {
+		return ""
+	}
+	args := receiverArgs(d)
+	if len(args) == 0 {
+		return ""
+	}
+	return o.Unit.File.Src[args[0].Pos():args[len(args)-1].End()]
+}
+
+// SameParams returns the type parameters that go with o, seen from p: that of a type and those
+// of its methods, also the ones for other platforms. V does not always find a method that has
+// another name for it, as when it is an operator, the value of a variable or what an interface
+// asks for.
+func (w *World) SameParams(p *Package, o *Object) (out []*Object) {
+	name, at := "", -1
+	index := func(ids []*syntax.Ident) int {
+		return slices.IndexFunc(ids, func(id *syntax.Ident) bool { return id != nil && id.Span == o.Span })
+	}
+	for _, d := range o.Unit.decls {
+		if f, ok := d.stmt.(*syntax.FnDecl); ok {
+			if i := index(declaredParams(f)); i >= 0 {
+				name, at = receiverName(f.Receiver.Type, o.Unit.File.Src), i
+			}
+		} else if id, ids := heading(d.stmt); id != nil {
+			if i := index(ids); i >= 0 {
+				name, at = id.Name, i
+			}
+		}
+	}
+	if at < 0 {
+		return nil
+	}
+	add := func(u *Unit, ids []*syntax.Ident) {
+		if at < len(ids) && ids[at] != nil && ids[at].Name == o.Name {
+			out = append(out, &Object{Kind: TypeParamObj, Name: o.Name, Unit: u, Span: ids[at].Span, Node: ids[at]})
+		}
+	}
+	for _, all := range w.hidden(p) {
+		found := false
+		for _, t := range append([]*Object{all.names[name]}, all.again...) {
+			if t != nil && t.Name == name && t.Kind.IsType() {
+				_, ids := heading(t.Node)
+				add(t.Unit, ids)
+				found = true
+			}
+		}
+		for _, m := range slices.Concat(all.byRecv[name], all.others) {
+			if receiverOf(m) == name {
+				add(m.Unit, declaredParams(m.Node.(*syntax.FnDecl)))
+			}
+		}
+		if found {
+			break // the folder of a test may have another type with that name
+		}
+	}
+	return out
+}
+
+// alike returns the types that an alias stands for in some files where it is the one called
+// name in others, those for another platform. The rest of the module uses the members that
+// they all have.
+func (p *Package) alike(name string) (out []string) {
+	target := func(o *Object) string {
+		if o == nil {
+			return ""
+		}
+		if d, ok := o.Node.(*syntax.TypeDecl); ok && len(d.Variants) == 1 {
+			if id, ok := d.Variants[0].(*syntax.Ident); ok && p.names[Plain(id.Name)] != nil {
+				return Plain(id.Name)
+			}
+		}
+		return ""
+	}
+	targets := map[string][]string{} // by alias
+	for _, o := range p.again {
+		if o.Kind == AliasObj {
+			if targets[o.Name] == nil {
+				targets[o.Name] = []string{target(p.names[o.Name])}
+			}
+			targets[o.Name] = append(targets[o.Name], target(o))
+		}
+	}
+	for _, list := range targets {
+		if slices.Contains(list, name) {
+			for _, x := range list {
+				if x != "" && x != name && !slices.Contains(out, x) {
+					out = append(out, x)
+				}
+			}
 		}
 	}
 	return out
@@ -505,13 +632,12 @@ func (w *World) OwnerOf(o *Object) Type {
 	if o.Owner != nil {
 		return named(o.Owner, nil)
 	}
-	recv := receiverOf(o)
-	owner := o.Pkg.Lookup(recv)
-	if name, ok := strings.CutPrefix(recv, "C."); ok {
-		owner = o.Pkg.typeC(name)
-	}
-	if owner != nil && owner.Kind.IsType() {
+	of := receiverOf(o)
+	if owner := o.Pkg.typeOfReceiver(of); owner != nil && owner.Kind.IsType() {
 		return named(owner, nil)
+	}
+	if b := basicType(of); b != nil {
+		return b
 	}
 	return nil
 }

@@ -191,8 +191,8 @@ func (c *checker) since(x *syntax.If) {
 	if x.Comptime || first.Cond == nil {
 		return
 	}
-	truth := !c.terminates(first.Body.Stmts)
-	if truth && (len(rest) == 0 || rest[len(rest)-1].Cond != nil || slices.ContainsFunc(rest, func(b *syntax.IfBranch) bool { return !c.terminates(b.Body.Stmts) })) {
+	truth := !c.stops(first.Body.Stmts, false)
+	if truth && (len(rest) == 0 || rest[len(rest)-1].Cond != nil || slices.ContainsFunc(rest, func(b *syntax.IfBranch) bool { return !c.stops(b.Body.Stmts, false) })) {
 		return
 	}
 	cond, _ := bare(first.Cond).(*syntax.Binary)
@@ -1352,7 +1352,7 @@ func (c *checker) isInterface(t Type) bool {
 }
 
 // casting returns the smart casts that hold when cond is true, or when it is
-// false.
+// false. V does not look behind a `!`.
 func (c *checker) casting(cond syntax.Expr, truth bool) []cast {
 	switch x := cond.(type) {
 	case *syntax.Ident: // both := a is T && b is T
@@ -1367,10 +1367,6 @@ func (c *checker) casting(cond syntax.Expr, truth bool) []cast {
 		}
 	case *syntax.Paren:
 		return c.casting(x.X, truth)
-	case *syntax.Unary:
-		if x.Op == syntax.Not {
-			return c.casting(x.X, !truth)
-		}
 	case *syntax.Builtin:
 		if (x.Kind == syntax.KwLikely || x.Kind == syntax.KwUnlikely) && len(x.Args) == 1 {
 			return c.casting(x.Args[0], truth)
@@ -1947,15 +1943,6 @@ func plain(t Type) bool {
 	return isNumber(t) && t != Rune && t != Char && t != Isize && t != Usize
 }
 
-func (c *checker) isSum(t Type) bool {
-	n, ok := c.under(t).(*Named)
-	if !ok {
-		return false
-	}
-	o := c.w.decl(c.pkg, n)
-	return o != nil && o.Kind == SumObj
-}
-
 func (c *checker) comptimeCond(x syntax.Expr) {
 	switch x := x.(type) {
 	case *syntax.BadExpr:
@@ -1976,7 +1963,14 @@ func (c *checker) comptimeCond(x syntax.Expr) {
 		c.expr(x, nil)
 		c.mute--
 	case *syntax.Ident:
-		if o, _ := c.local(Plain(x.Name)); o != nil && c.w.Target.Flag(x.Name) == project.Maybe { // a bool that V can compute
+		name := Plain(x.Name)
+		o, _ := c.local(name)
+		if o == nil {
+			if o = c.pkg.Lookup(name); o != nil && o.Kind != ConstObj {
+				o = nil
+			}
+		}
+		if o != nil && !project.IsFlag(name) && c.w.Target.Flag(name) == project.Maybe { // a bool that V can compute
 			c.value(x, nil)
 			return
 		}
@@ -2456,15 +2450,36 @@ func (c *checker) sameType(a, b Type) bool {
 
 // checkVariant reports a match branch or `is` test that can never hold.
 func (c *checker) checkVariant(at syntax.Node, n *Named, v Type) {
-	if !known(v) {
-		return
-	}
 	o := c.w.decl(c.pkg, n)
 	if o == nil || o.Kind != SumObj {
 		return
 	}
+	if p, ok := v.(*TypeParam); ok {
+		c.sameLetter(n, o, p)
+	}
+	if !known(v) {
+		return
+	}
 	if !c.hasVariant(n, v, map[*Object]bool{}) {
 		c.errorf(at, "variant", "`"+c.fmt(v)+"` is not a variant of `"+c.fmt(n)+"`")
+	}
+}
+
+// sameLetter records that a type parameter of a function goes with the one of a sum type that
+// is a variant of it: V looks for that variant by its letter.
+func (c *checker) sameLetter(n *Named, o *Object, p *TypeParam) {
+	_, ids := heading(o.Node)
+	for i, id := range ids {
+		variant := func(x Type) bool { return identical(x, p) }
+		if id == nil || id.Name != p.Name || i >= len(n.Args) || !variant(n.Args[i]) || !slices.ContainsFunc(c.w.info(o).variants, variant) || c.info == nil {
+			continue
+		}
+		for _, x := range slices.Backward(c.typeParams) {
+			if x.Name == p.Name {
+				c.info.ties = append(c.info.ties, [2]*Object{x, {Kind: TypeParamObj, Name: id.Name, Unit: o.Unit, Span: id.Span, Node: id}})
+				return
+			}
+		}
 	}
 }
 

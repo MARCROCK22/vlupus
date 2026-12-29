@@ -279,6 +279,14 @@ func named(o *Object, args []Type) *Named {
 	return n.weigh()
 }
 
+// receiver is the name of the methods of n in receiverName.
+func (n *Named) receiver() string {
+	if n.Mod == "C" || n.Mod == "JS" {
+		return n.Mod + "." + n.Name
+	}
+	return n.Name
+}
+
 // looksGeneric reports whether an unresolved name can only be a type parameter.
 func looksGeneric(name string) bool { return len(name) == 1 && name[0] >= 'A' && name[0] <= 'Z' }
 
@@ -1139,17 +1147,23 @@ func identNames(ids []*syntax.Ident) []string {
 
 // TypeParams returns the names of the type parameters a declaration introduces.
 func (o *Object) TypeParams() []string {
-	switch d := o.Node.(type) {
+	_, ids := heading(o.Node)
+	return identNames(ids)
+}
+
+// heading returns the name of a declaration and its type parameters.
+func heading(n syntax.Node) (*syntax.Ident, []*syntax.Ident) {
+	switch d := n.(type) {
 	case *syntax.StructDecl:
-		return identNames(d.TypeParams)
+		return d.Name, d.TypeParams
 	case *syntax.InterfaceDecl:
-		return identNames(d.TypeParams)
+		return d.Name, d.TypeParams
 	case *syntax.TypeDecl:
-		return identNames(d.TypeParams)
+		return d.Name, d.TypeParams
 	case *syntax.FnDecl:
-		return identNames(d.TypeParams)
+		return d.Name, d.TypeParams
 	}
-	return nil
+	return nil, nil
 }
 
 // receiverParams returns T for `fn (x Foo[T]) name()`.
@@ -1178,6 +1192,20 @@ func receiverIdents(d *syntax.FnDecl) []*syntax.Ident {
 	for i, a := range args {
 		if id, ok := a.(*syntax.Ident); ok && basicType(id.Name) == nil {
 			out[i] = id
+		}
+	}
+	return out
+}
+
+// declaredParams is receiverIdents where V declares them: in fn (b Box[T]) get[T]() it is
+// after the name of the method.
+func declaredParams(d *syntax.FnDecl) []*syntax.Ident {
+	out := receiverIdents(d)
+	for i, id := range out {
+		for _, own := range d.TypeParams {
+			if id != nil && own.Name == id.Name {
+				out[i] = own
+			}
 		}
 	}
 	return out

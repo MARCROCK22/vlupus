@@ -251,30 +251,32 @@ func (t Target) For(name string, beside ...string) Target {
 // implied has the options of V that set a flag with their name.
 var implied = map[string]bool{"-autofree": true, "-ownership": true, "-prealloc": true}
 
-// With returns the target of a test that asks for a flag in the comments it begins with:
-// `// vtest vflags: -d name`, or for an option that sets one. V goes by the last of them.
+// With returns the target of a test that asks for a flag: `// vtest vflags: -d name`, or an
+// option that sets one. As in V, that can be anywhere as long as it begins a line, and the
+// last one counts.
 func (t Target) With(text string) Target {
-	for strings.HasPrefix(text, "//") {
-		var line string
-		line, text, _ = strings.Cut(text, "\n")
-		flags, ok := strings.CutPrefix(line, "// vtest vflags:")
-		if !ok {
-			continue
-		}
-		t.Define = ""
-		other := ""
-		for f := strings.Fields(flags); len(f) > 0; f = f[1:] {
-			switch {
-			case f[0] == "-d" && len(f) > 1:
-				t.Define = f[1]
-			case implied[f[0]]:
-				other = f[0][1:]
-			case f[0] == "-gc" && len(f) > 1 && f[1] == "vgc": // the others are for the usual collector, or none
-				other = f[1]
-			}
-		}
-		t.Define = cmp.Or(t.Define, other)
+	const words = "// vtest vflags:"
+	i := strings.LastIndex(text, words)
+	for i > 0 && text[i-1] != '\n' {
+		i = strings.LastIndex(text[:i], words)
 	}
+	if i < 0 {
+		return t
+	}
+	line, _, _ := strings.Cut(text[i+len(words):], "\n")
+	t.Define = ""
+	other := ""
+	for f := strings.Fields(line); len(f) > 0; f = f[1:] {
+		switch {
+		case (f[0] == "-d" || f[0] == "-define") && len(f) > 1:
+			t.Define, _, _ = strings.Cut(f[1], "=")
+		case implied[f[0]]:
+			other = f[0][1:]
+		case f[0] == "-gc" && len(f) > 1 && f[1] == "vgc": // the others are for the usual collector, or none
+			other = f[1]
+		}
+	}
+	t.Define = cmp.Or(t.Define, other)
 	return t
 }
 
@@ -310,6 +312,16 @@ func truth(b bool) Truth {
 	}
 	return No
 }
+
+// flags are the names that a `$if` asks the compiler about even where a constant has one.
+var flags = strings.Fields(`macos darwin mac ios linux windows freebsd openbsd netbsd dragonfly android termux
+	solaris wasm32_emscripten posix unix bsd x64 x32 amd64 i386 x86 arm64 aarch64 arm32 rv32 riscv32 rv64 riscv64
+	s390x ppc ppc64 ppc64le loongarch64 sparc64 wasm32 little_endian big_endian debug test native tinyc gcc clang
+	mingw msvc cplusplus no_backtrace gcboehm gcboehm_opt prealloc autofree no_bounds_checking freestanding nofloat
+	threads builtin_write_buf_to_fd_should_use_c_write`)
+
+// IsFlag reports whether a bare name is a flag in every `$if`.
+func IsFlag(name string) bool { return slices.Contains(flags, name) }
 
 // Flag evaluates a bare name of a `$if` condition.
 func (t Target) Flag(name string) Truth {
