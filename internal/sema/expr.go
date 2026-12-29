@@ -726,14 +726,14 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 	if c.casts > 0 {
 		if p := path(x); p != "" {
 			if t, ok := c.castOf(p); ok {
-				if m, f := c.find(xt, name, call); f == present && m.Obj != nil {
+				if m, f := c.written(xt, x.Sel.Name, call); f == present && m.Obj != nil {
 					c.useAs(x.Sel, m.Obj, t)
 				}
 				return t, nil
 			}
 		}
 	}
-	m, f := c.find(xt, name, call)
+	m, f := c.written(xt, x.Sel.Name, call)
 	if list, ok := x.X.(*syntax.ArrayLit); ok && name == "to_fixed_size" {
 		m.Type = &Fn{Ret: &Fixed{settle(elemOf(xt)), int64(len(list.Elems))}}
 	}
@@ -1859,7 +1859,7 @@ func (c *checker) inOrder(in *typeInfo, d *syntax.StructDecl, i int) Type {
 // fieldValue checks `name: value` against a struct. It returns the type of the value, and
 // the field.
 func (c *checker) fieldValue(f *syntax.Arg, n *Named) (Type, *Object) {
-	m, found := c.find(n, Plain(f.Name.Name), false)
+	m, found := c.written(n, f.Name.Name, false)
 	if found == present && !m.Method {
 		c.useMember(f.Name, &m)
 		if m.Obj != nil {

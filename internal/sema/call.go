@@ -383,7 +383,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 				pos--
 			}
 			if n := optionsAt(pos); n != nil && a.Name != nil {
-				if m, found := c.find(n, Plain(a.Name.Name), false); found == present && !m.Method {
+				if m, found := c.written(n, a.Name.Name, false); found == present && !m.Method {
 					c.useMember(a.Name, &m)
 				}
 			}
