@@ -62,10 +62,9 @@ func typesOf(ctx context.Context, s *cache.Snapshot, files []string, name string
 	return slices.Concat(found...)
 }
 
-// foreignInterfaces lists the interfaces of the modules that the files import,
-// and those of builtin. The files are those under roots, whose own interfaces are
-// left out.
-func foreignInterfaces(s *cache.Snapshot, roots, files []string) []typeIn {
+// foreignTypes lists the types of the modules that the files import, and those of
+// builtin. The files are those under roots, whose own types are left out.
+func foreignTypes(s *cache.Snapshot, roots, files []string) []typeIn {
 	w := s.World(s.Config.Target)
 	type key struct{ dir, path string }
 	seen := map[key]bool{}
@@ -88,7 +87,7 @@ func foreignInterfaces(s *cache.Snapshot, roots, files []string) []typeIn {
 	var out []typeIn
 	for p := range pkgs {
 		p.Types(func(o *sema.Object) {
-			if o.Kind == sema.InterfaceObj {
+			if o.Lang == "" {
 				out = append(out, typeIn{w, p, o})
 			}
 		})
@@ -142,7 +141,7 @@ func links(ctx context.Context, s *cache.Snapshot, roots, files []string, name s
 		return nil
 	}
 	var out []link
-	for _, i := range append(foreignInterfaces(s, roots, files), types...) {
+	for _, i := range append(foreignTypes(s, roots, files), types...) {
 		if !i.isInterface() {
 			continue
 		}
@@ -237,11 +236,20 @@ func Implementations(ctx context.Context, s *cache.Snapshot, roots []string, pat
 	o := u.Obj
 	switch {
 	case o.Kind == sema.MethodObj || o.Kind == sema.FieldObj:
-		for _, l := range links(ctx, s, roots, related(s, roots, o), o.Name) {
+		files := related(s, roots, o)
+		for _, l := range links(ctx, s, roots, files, o.Name) {
 			if l.iface.Same(o) {
 				found = append(found, l.impl)
 			} else if l.impl.Same(o) {
 				found = append(found, l.iface)
+			}
+		}
+		if o.Owner != nil && o.Owner.Kind == sema.InterfaceObj {
+			i := typeIn{v.in.World, o.Pkg, o.Owner}
+			for _, t := range foreignTypes(s, roots, files) { // which nothing can rename, so they are no links
+				if x := t.gives(o); x != nil && !t.isInterface() && t.implements(i) {
+					found = append(found, x)
+				}
 			}
 		}
 	case o.Kind == sema.InterfaceObj:
@@ -252,7 +260,8 @@ func Implementations(ctx context.Context, s *cache.Snapshot, roots []string, pat
 		}
 		// One that is not `str`, which V gives to types that do not write it.
 		name := members[max(0, slices.IndexFunc(members, func(m sema.Member) bool { return m.Name != "str" }))].Name
-		for _, t := range having(ctx, s, roots, related(s, roots, o), name) {
+		files := related(s, roots, o)
+		for _, t := range append(foreignTypes(s, roots, files), having(ctx, s, roots, files, name)...) {
 			if !t.isInterface() && t.implements(i) {
 				found = append(found, t.obj)
 			}
@@ -264,7 +273,7 @@ func Implementations(ctx context.Context, s *cache.Snapshot, roots []string, pat
 		if o.Kind == sema.SumObj {
 			found = w.VariantsOf(pkg, o)
 		}
-		for _, i := range append(foreignInterfaces(s, roots, files), typesOf(ctx, s, containing(ctx, s, roots, files, "interface"), "")...) {
+		for _, i := range append(foreignTypes(s, roots, files), typesOf(ctx, s, containing(ctx, s, roots, files, "interface"), "")...) {
 			if i.isInterface() && t.implements(i) {
 				found = append(found, i.obj)
 			}

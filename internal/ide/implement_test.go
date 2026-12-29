@@ -337,7 +337,7 @@ fn main() {}
 }
 
 // TestImplementationsOfModule asks about a type whose interface is of a module outside of the
-// project, which only the file beside it imports. What that module has itself is not looked for.
+// project, which only the file beside it imports, and about what that module has for one here.
 func TestImplementationsOfModule(t *testing.T) {
 	dir := vtest.Write(t, `
 -- vlib/builtin/builtin.v --
@@ -354,9 +354,20 @@ pub interface Writer {
 	put(n int) int
 }
 
+-- vlib/sink/null.v --
+module sink
+
 pub struct Null {}
 
 pub fn (n Null) put(x int) int {
+	return 0
+}
+-- vlib/unused/unused.v --
+module unused
+
+pub struct Void {}
+
+pub fn (v Void) put(x int) int {
 	return 0
 }
 -- app/v.mod --
@@ -376,6 +387,10 @@ module main
 
 import sink
 
+interface Putter {
+	put(n int) int
+}
+
 fn main() {
 	mut w := sink.Writer(File{})
 	println(w.put(1))
@@ -394,7 +409,8 @@ fn main() {}
 	s := cache.New(c)
 	roots := []string{filepath.Join(dir, "app"), filepath.Join(dir, "other")}
 	for _, x := range []struct{ file, at, want string }{
-		{"app/file.v", "File {", "Writer"}, {"app/file.v", "put(", "put"}, {"app/main.v", "Writer(", "File"}, {"other/main.v", "Other {", ""},
+		{"app/file.v", "File {", "Putter Writer"}, {"app/file.v", "put(", "put put"}, {"app/main.v", "Writer(", "File Null"},
+		{"app/main.v", "Putter {", "File Null"}, {"app/main.v", "put(", "put put put"}, {"other/main.v", "Other {", ""},
 	} {
 		path := filepath.Join(dir, filepath.FromSlash(x.file))
 		var got []string
