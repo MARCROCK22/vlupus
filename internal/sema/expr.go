@@ -2071,6 +2071,7 @@ func (c *checker) dynamic(x syntax.Expr) {
 
 func (c *checker) fnLit(x *syntax.FnLit) Type {
 	captures := make([]*Object, len(x.Captures))
+	var casts []cast // what is known of the fields of those
 	for i, v := range x.Captures {
 		o, near := c.local(Plain(v.Name.Name))
 		if o == nil {
@@ -2096,6 +2097,7 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 		inner.ref = c.isReference(v.Name)
 		inner.lent = o.lent || v.Mut && o.Kind == ParamObj && o.Node == c.self && c.onHeap(t)
 		captures[i] = &inner
+		casts = append(casts, c.fieldCasts(o.Name)...)
 	}
 	var own []*syntax.Ident
 	for _, id := range x.TypeParams { // it can name what there is around it
@@ -2117,6 +2119,7 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 				c.declare(o)
 			}
 		}
+		c.narrow(casts, x.Pos())
 		for _, p := range x.Params {
 			if p.Name != nil && slices.ContainsFunc(captures, func(o *Object) bool { return o != nil && o.Name == Plain(p.Name.Name) }) {
 				c.errorf(p.Name, "redefined", "the closure already captures `"+p.Name.Name+"`")

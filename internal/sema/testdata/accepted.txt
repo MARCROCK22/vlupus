@@ -2991,3 +2991,34 @@ fn main() {
 	println('${calls} ${x}')
 	println(q == unsafe { nil })
 }
+-- fields_in_closure.v --
+struct Purr {
+	lives int
+}
+
+struct Growl {
+	teeth int
+}
+
+type Noise = Growl | Purr
+
+struct Cage {
+	noise Noise
+	age   ?int
+}
+
+fn main() {
+	c := Cage{Purr{9}, 3}
+	if c.noise is Purr {
+		f := fn [c] () int {
+			return c.noise.lives
+		}
+		println(f())
+	}
+	if c.age != none {
+		g := fn [c] () int {
+			return c.age + 1
+		}
+		println(g())
+	}
+}
