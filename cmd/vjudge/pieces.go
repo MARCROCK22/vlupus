@@ -107,50 +107,51 @@ func (v *rewriter) postfixes(path, src string) (out []*rewrite) {
 		v.r.bad("no analysis", v.c.rel(path), "")
 		return nil
 	}
-	take := func(decl int, at syntax.Span, before, value, none string) {
-		if x := v.piece(s, path, src, at, before+value+".", isPiece); x != nil {
-			x.none, x.decl = none, decl
+	take := func(decl, depth int, at syntax.Span, before, value, none string) bool {
+		x := v.piece(s, path, src, at, before+value+".", isPiece)
+		if x != nil {
+			x.none, x.decl, x.depth = none, decl, depth
 			out = append(out, x)
 		}
+		return x != nil
 	}
-	for _, d := range in.Unit.File.Decls {
-		var in []syntax.Node
-		syntax.Walk(d, func(n syntax.Node) bool {
-			switch n := n.(type) {
-			case *syntax.Attr:
-				return false
-			case *syntax.FnDecl:
-				params := n.Params
-				if n.Receiver != nil {
-					params = append(slices.Clip(params), n.Receiver)
-				}
-				if len(params) > 0 && n.Body != nil && src[n.Body.Pos()+1] == '\n' {
-					if name := params[int(v.c.hash(fmt.Sprint(path, n.Pos())))%len(params)].Name; name != nil && name.Name != "_" {
-						at := int32(n.Body.Pos() + 1)
-						take(d.Pos(), syntax.Span{P: at, E: at}, "\n", src[name.Pos():name.End()], "\nvjudge_none")
-					}
-				}
-			case *syntax.Block:
-				for _, x := range n.Stmts {
-					if x, ok := x.(*syntax.DefineStmt); ok && len(x.Vars) == 1 && len(x.Rhs) == 1 {
-						end := int32(x.End())
-						value := src[x.Rhs[0].Pos():x.Rhs[0].End()]
-						if _, call := x.Rhs[0].(*syntax.Call); !call || v.c.hash(fmt.Sprint(path, end))%2 == 0 {
-							value = src[x.Vars[0].Name.Pos():x.Vars[0].Name.End()]
-						}
-						take(d.Pos(), syntax.Span{P: end, E: end}, "\n", value, "\nvjudge_none")
-					}
-				}
-			case *syntax.OrExpr:
-				if !slices.ContainsFunc(in, func(m syntax.Node) bool { return m.Pos() <= n.Pos() && n.End() <= m.End() }) {
-					in = append(in, n)
-					at := syntax.Span{P: int32(n.X.Pos()), E: int32(n.End())}
-					value := src[n.X.Pos():n.X.End()]
-					take(d.Pos(), at, "", value, "vjudge_none")
+	var walk func(n syntax.Node, decl, depth int)
+	walk = func(n syntax.Node, decl, depth int) {
+		switch n := n.(type) {
+		case *syntax.Attr:
+			return
+		case *syntax.FnDecl:
+			params := n.Params
+			if n.Receiver != nil {
+				params = append(slices.Clip(params), n.Receiver)
+			}
+			if len(params) > 0 && n.Body != nil && src[n.Body.Pos()+1] == '\n' {
+				if name := params[int(v.c.hash(fmt.Sprint(path, n.Pos())))%len(params)].Name; name != nil && name.Name != "_" {
+					at := int32(n.Body.Pos() + 1)
+					take(decl, depth, syntax.Span{P: at, E: at}, "\n", src[name.Pos():name.End()], "\nvjudge_none")
 				}
 			}
-			return true
-		})
+		case *syntax.Block:
+			for _, x := range n.Stmts {
+				if x, ok := x.(*syntax.DefineStmt); ok && len(x.Vars) == 1 && len(x.Rhs) == 1 {
+					end := int32(x.End())
+					value := src[x.Rhs[0].Pos():x.Rhs[0].End()]
+					if _, call := x.Rhs[0].(*syntax.Call); !call || v.c.hash(fmt.Sprint(path, end))%2 == 0 {
+						value = src[x.Vars[0].Name.Pos():x.Vars[0].Name.End()]
+					}
+					take(decl, depth, syntax.Span{P: end, E: end}, "\n", value, "\nvjudge_none")
+				}
+			}
+		case *syntax.OrExpr:
+			at := syntax.Span{P: int32(n.X.Pos()), E: int32(n.End())}
+			if take(decl, depth, at, "", src[n.X.Pos():n.X.End()], "vjudge_none") {
+				depth++
+			}
+		}
+		syntax.Children(n, func(m syntax.Node) { walk(m, decl, depth) })
+	}
+	for _, d := range in.Unit.File.Decls {
+		walk(d, d.Pos(), 0)
 	}
 	return out
 }
@@ -163,45 +164,50 @@ func (v *rewriter) statements(path, src string) (out []*rewrite) {
 		v.r.bad("no analysis", v.c.rel(path), "")
 		return nil
 	}
-	take := func(what string, decl int, at syntax.Span, text, begins, none string) {
-		if x := v.piece(s, path, src, at, text, func(list *ide.Completion, i int) bool {
+	take := func(what string, decl, depth int, at syntax.Span, text, begins, none string) bool {
+		x := v.piece(s, path, src, at, text, func(list *ide.Completion, i int) bool {
 			return isPiece(list, i) && strings.HasPrefix(list.Items[i].Label, begins)
-		}); x != nil {
-			x.what, x.none, x.decl = what, none, decl
+		})
+		if x != nil {
+			x.what, x.none, x.decl, x.depth = what, none, decl, depth
 			out = append(out, x)
 		}
+		return x != nil
+	}
+	var walk func(n syntax.Node, decl, depth int)
+	walk = func(n syntax.Node, decl, depth int) {
+		inside := false
+		switch n := n.(type) {
+		case *syntax.Attr:
+			return
+		case *syntax.Block:
+			for _, x := range n.Stmts {
+				x, ok := x.(*syntax.DefineStmt)
+				if !ok || len(x.Vars) != 1 || x.Vars[0].Name.Name == "_" {
+					continue
+				}
+				at := syntax.Span{P: int32(x.End()), E: int32(x.End())}
+				name := src[x.Vars[0].Name.Pos():x.Vars[0].Name.End()]
+				if v.c.hash(fmt.Sprint(path, at.P))%2 == 0 {
+					take("match", decl, depth, at, "\nmat", "match "+name+" ", "\nvjudge_none")
+				} else {
+					take("x << value", decl, depth, at, "\n"+name[:1], name+" <<", "\nvjudge_none")
+				}
+			}
+		case *syntax.Return:
+			if len(n.Results) > 0 {
+				inside = take("return", decl, depth, syntax.Span{P: int32(n.Pos()), E: int32(n.End())}, "ret", "return ", "return vjudge_none")
+			}
+		case *syntax.OrExpr:
+			inside = take("or", decl, depth, syntax.Span{P: int32(n.X.End()), E: int32(n.End())}, " o", "or {", " or { vjudge_none }")
+		}
+		if inside {
+			depth++
+		}
+		syntax.Children(n, func(m syntax.Node) { walk(m, decl, depth) })
 	}
 	for _, d := range in.Unit.File.Decls {
-		syntax.Walk(d, func(n syntax.Node) bool {
-			switch n := n.(type) {
-			case *syntax.Attr:
-				return false
-			case *syntax.Block:
-				for _, x := range n.Stmts {
-					x, ok := x.(*syntax.DefineStmt)
-					if !ok || len(x.Vars) != 1 || x.Vars[0].Name.Name == "_" {
-						continue
-					}
-					at := syntax.Span{P: int32(x.End()), E: int32(x.End())}
-					name := src[x.Vars[0].Name.Pos():x.Vars[0].Name.End()]
-					if v.c.hash(fmt.Sprint(path, at.P))%2 == 0 {
-						take("match", d.Pos(), at, "\nmat", "match "+name+" ", "\nvjudge_none")
-					} else {
-						take("x << value", d.Pos(), at, "\n"+name[:1], name+" <<", "\nvjudge_none")
-					}
-				}
-			case *syntax.Return:
-				if len(n.Results) > 0 {
-					take("return", d.Pos(), syntax.Span{P: int32(n.Pos()), E: int32(n.End())}, "ret", "return ", "return vjudge_none")
-				}
-				return false
-			case *syntax.OrExpr:
-				from := n.X.End()
-				take("or", d.Pos(), syntax.Span{P: int32(from), E: int32(n.End())}, " o", "or {", " or { vjudge_none }")
-				return false
-			}
-			return true
-		})
+		walk(d, d.Pos(), 0)
 	}
 	return out
 }
