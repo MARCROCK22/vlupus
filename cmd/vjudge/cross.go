@@ -204,7 +204,7 @@ func (x *crosser) ask(m *moment) *crossed {
 	case 8:
 		return send("semanticTokens/full", lsp.DocumentParams{TextDocument: doc}, func() any { return a.tokens(path) })
 	case 9:
-		return send("prepareRename", at, func() any { return a.renameable(path, off) })
+		return send("prepareRename", at, func() any { return a.renameable(q.asked, path, off) })
 	}
 	p := lsp.ReferenceParams{TextDocumentPositionParams: at}
 	p.Context.IncludeDeclaration = true

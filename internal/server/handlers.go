@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf16"
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
@@ -264,12 +265,17 @@ func symbolList(list []cache.Found, uri func(path string) string) json.RawMessag
 	return append(b, ']')
 }
 
+// prepareLimit is how long a user waits at most to be asked for the new name.
+const prepareLimit = 100 * time.Millisecond
+
 func prepareRename(c *call, p *lsp.TextDocumentPositionParams) (any, error) {
 	path, off, ok := c.at(p)
 	if !ok {
 		return nil, nil
 	}
-	span, name, err := ide.Renameable(c.snap, c.roots, path, off)
+	ctx, cancel := context.WithTimeout(c.ctx, prepareLimit)
+	defer cancel()
+	span, name, err := ide.Renameable(ctx, c.snap, c.roots, path, off)
 	if err != nil {
 		return nil, err
 	}

@@ -17,8 +17,9 @@ import (
 
 // Some names cannot change: another language has them, or V itself looks for them.
 
-// stays tells why the name of a declaration has to stay, nil if it can change.
-func stays(s *cache.Snapshot, roots []string, path string, o *sema.Object) error {
+// stays tells why the name of a declaration has to stay, nil if it can change or if ctx ends
+// before what the code of others does with it is known.
+func stays(ctx context.Context, s *cache.Snapshot, roots []string, path string, o *sema.Object) error {
 	switch {
 	case o.Magic:
 		return fmt.Errorf("`%s` is provided by the language", o.Name)
@@ -33,13 +34,13 @@ func stays(s *cache.Snapshot, roots []string, path string, o *sema.Object) error
 	case o.Unit.Path != path && !inside(roots, o.Unit.Path):
 		return fmt.Errorf("`%s` is declared outside of this project, in %s", o.Name, o.Unit.Path)
 	}
-	if l, ok := inCompiler(s, roots, o); ok {
-		return fmt.Errorf("the compiler of V looks for `%s` by its name, in %s", o.Name, where(l.File, l.Span))
-	}
 	if file := ownTemplate(s, o); file != "" {
 		return fmt.Errorf("`%s` is also the name of its template, %s", o.Name, filepath.Base(file))
 	}
-	if l, ok := ofAttribute(s, roots, path, o); ok {
+	if l, ok := inCompiler(ctx, s, roots, o); ok {
+		return fmt.Errorf("the compiler of V looks for `%s` by its name, in %s", o.Name, where(l.File, l.Span))
+	}
+	if l, ok := ofAttribute(ctx, s, roots, path, o); ok {
 		return fmt.Errorf("a `$if` can only ask for the `%s` of an attribute, as in %s", strings.Join(attribute, "`, `"), where(l.File, l.Span))
 	}
 	return nil
@@ -50,11 +51,10 @@ var attribute = []string{"name", "arg", "has_arg", "kind"}
 
 // ofAttribute tells where a `$if` asks for a field of a struct that is an attribute, by the
 // name of what all of them have.
-func ofAttribute(s *cache.Snapshot, roots []string, path string, o *sema.Object) (Location, bool) {
+func ofAttribute(ctx context.Context, s *cache.Snapshot, roots []string, path string, o *sema.Object) (Location, bool) {
 	if o.Kind != sema.FieldObj || o.Owner == nil || !o.Owner.HasAttr("attribute") || !slices.Contains(attribute, o.Name) {
 		return Location{}, false
 	}
-	ctx := context.Background()
 	refs, _ := uses(ctx, s, candidates(ctx, s, roots, path, o, o.Name), []*sema.Object{o}, false)
 	for _, ref := range refs {
 		asked := false
@@ -76,10 +76,10 @@ func ofAttribute(s *cache.Snapshot, roots []string, path string, o *sema.Object)
 }
 
 // together tells why the first of some members, which have to share their name, cannot
-// have another one: the name of one of the others has to stay.
-func together(s *cache.Snapshot, roots []string, path string, all []*sema.Object) error {
+// have another one: the name of one of the others has to stay. It is nil if ctx ends first.
+func together(ctx context.Context, s *cache.Snapshot, roots []string, path string, all []*sema.Object) error {
 	for _, o := range all[1:] {
-		if err := stays(s, roots, path, o); err != nil {
+		if err := stays(ctx, s, roots, path, o); err != nil {
 			of := ownerName(o)
 			if o.Owner == nil {
 				if t, ok := s.World(s.Config.Target).OwnerOf(o).(*sema.Named); ok {
@@ -87,6 +87,9 @@ func together(s *cache.Snapshot, roots []string, path string, all []*sema.Object
 				}
 			}
 			return fmt.Errorf("`%s` goes with the one of `%s`, and %v", o.Name, of, err)
+		}
+		if ctx.Err() != nil {
+			return nil
 		}
 	}
 	return nil
@@ -147,7 +150,7 @@ func special(w *sema.World, o *sema.Object, name string) bool {
 // inCompiler tells where the compiler of V has the name of something of its library in a
 // text, such as 'array.filter' or 'time__Time'. That is how it finds what the programs
 // need, and what has a meaning that its code does not tell.
-func inCompiler(s *cache.Snapshot, roots []string, o *sema.Object) (Location, bool) {
+func inCompiler(ctx context.Context, s *cache.Snapshot, roots []string, o *sema.Object) (Location, bool) {
 	dir := filepath.Join(s.Config.VRoot, "vlib", "v")
 	if s.Config.VRoot == "" || isLocal(o) || !project.Within(o.Unit.Path, filepath.Dir(dir)) ||
 		o.Unit.Module == "main" || project.IsTest(filepath.Base(o.Unit.Path)) {
@@ -157,7 +160,7 @@ func inCompiler(s *cache.Snapshot, roots []string, o *sema.Object) (Location, bo
 		roots = []string{dir}
 	}
 	naming := func(names ...string) []string {
-		return slices.DeleteFunc(s.Naming(context.Background(), roots, nil, names...), func(path string) bool {
+		return slices.DeleteFunc(s.Naming(ctx, roots, nil, names...), func(path string) bool {
 			rel, ok := strings.CutPrefix(path, dir+string(filepath.Separator))
 			return !ok || strings.Contains(rel, "test")
 		})
