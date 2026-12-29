@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -229,9 +230,7 @@ func askCalls(c *corpus, p vbuild) map[string]map[int]saidCall {
 	// One of them has the fault, or V changed the names that several have, and the places.
 	if len(p.input) > 1 && (!answered || strings.Contains(string(text), "vbatch")) {
 		for _, path := range p.files {
-			for k, v := range askCalls(c, vbuild{[]string{path}, []string{path}, p.flags}) {
-				out[k] = v
-			}
+			maps.Copy(out, askCalls(c, vbuild{[]string{path}, []string{path}, p.flags}))
 		}
 	}
 	return out

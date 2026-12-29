@@ -29,7 +29,7 @@ func (c offers) check(t *testing.T, file, rest string) {
 			got[it.Label] = append(got[it.Label], what)
 		}
 	}
-	for _, want := range strings.Split(c.yes, ", ") {
+	for want := range strings.SplitSeq(c.yes, ", ") {
 		name, what, said := strings.Cut(want, ": ")
 		found := got[name] != nil && !said
 		for _, g := range got[name] {
@@ -39,7 +39,7 @@ func (c offers) check(t *testing.T, file, rest string) {
 			t.Errorf("%s\n%s is offered as %q", c.code, want, got[name])
 		}
 	}
-	for _, name := range strings.Fields(c.no) {
+	for name := range strings.FieldsSeq(c.no) {
 		if got[name] != nil {
 			t.Errorf("%s\n%s must not be offered", c.code, name)
 		}

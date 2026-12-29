@@ -275,7 +275,7 @@ module main
 -- vlib/play/crypto/keys/one.v --
 module main
 `)
-	of := &project.Resolver{Config: project.Config{VRoot: tests, Target: cfg.Target}, FS: disk{}}
+	of := &project.Resolver{VRoot: tests, Target: cfg.Target, FS: disk{}}
 	for from, want := range map[string]string{"v/tests/one/helper": "v/tests/one/config", "crypto/keys": "config"} {
 		if got, want := of.Resolve(filepath.Join(tests, "vlib", from), "config"), filepath.Join(tests, "vlib", want); got != want {
 			t.Errorf("config from %s: got %q, want %q", from, got, want)

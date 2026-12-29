@@ -691,7 +691,8 @@ func (w *sheet) ask(p vbuild, root string, probes []*probe) bool {
 		for _, i := range slices.Sorted(maps.Keys(places)) {
 			b.WriteString(src[from:i])
 			for _, x := range places[i] {
-				b.WriteString("\n" + fmt.Sprintf(x.wrap, fmt.Sprintf(x.form, x.name), len(all)))
+				b.WriteString("\n")
+				fmt.Fprintf(&b, x.wrap, fmt.Sprintf(x.form, x.name), len(all))
 				all = append(all, x)
 			}
 			b.WriteString("\n")
