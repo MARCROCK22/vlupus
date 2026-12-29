@@ -153,7 +153,7 @@ func static(o *sema.Object) bool {
 // nothing tells what they mean. It is the end of its name in C, one of asC.
 func unknown(in *sema.Info, f *cache.File, d syntax.Stmt, o *sema.Object, asC []string) (out []Location) {
 	members := map[*syntax.Ident]bool{} // the names that follow a dot or precede a colon
-	of := func(x syntax.Expr) bool { // x.f is a function: x is its module, or it can be its type
+	of := func(x syntax.Expr) bool {    // x.f is a function: x is its module, or it can be its type
 		if id, ok := x.(*syntax.Ident); ok {
 			if u := in.UseAt(id.Pos()); u != nil && u.Obj != nil {
 				return u.Obj.Kind == sema.ModuleObj && u.Obj.Import == o.Pkg.Key || u.Obj.Kind == sema.TypeParamObj && static(o)
