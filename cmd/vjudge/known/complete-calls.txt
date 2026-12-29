@@ -9,7 +9,8 @@
 ^nothing is shown\tvlib/v/tests/comptime/comptime_call_test\.v:.*«v\.str»	v is what each method of a type gives: that it is a string is known from method.return_type, which V follows
 ^a parameter\t.*_windows_test(\.c)?\.v:.*\tV says os\.symlink\(target string	a test for Windows, whose symlink() this is: V describes that of Linux
 ^a parameter\tvlib/builtin/allocation\.c\.v:.*\tV says realloc\(a voidptr	the line is for programs without a system, which declare realloc(): V describes that of C
-^a parameter\tvlib/os/clearenv\.js\.v:.*\tV says unsetenv\(	a file for JavaScript, whose unsetenv() is in this module: V describes that of C
+^(a parameter|the number of parameters)\t[^\t]*\.js\.v:.*\tV says (math\.(cos|sin)\(a f64\)|tos\(s &u8, len int\)|gg\.Context\.(draw_rect\(p gg\.DrawRectParams\)|end\(options gg\.EndOptions\)))	a file for JavaScript, with the function that the module has for it: V, which cannot check one with -b js, describes that of C
+^nothing is shown\t[^\t]*\.wasm\.v:.*\tV says panic\(s string\)	no file of builtin that V reads for WebAssembly declares panic(): V describes that of C
 ^a parameter\tvlib/v/tests/generics/generic_function_callable_shadow_test\.v:.*\tV says callback\(x int\) \?bool	callback is what was given a line before, fn (value string) string: V describes a variable of another function
 ^the number of parameters\tvlib/builtin/map_d_v3_backend\.v:.*\tV says new_dense_array\(key_bytes int, value_bytes int\)	the file is for another flag and declares its own, with the four that the line gives: V describes that of map.v
 ^nothing is shown\tvlib/builtin/linux_bare/old/\.checks/string/string\.v:.*\tV says string\.clone\(\)	nothing that the file sees declares i64_str(), and V refuses the calls of it: it takes it for (i64) str()
