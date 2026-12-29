@@ -1133,6 +1133,13 @@ fn a[T](x T) bool { return typeof(x).name == 'page.Raw' }
 fn b[T]() bool { return T.name in ['page.Raw', 'Raw', 'draw.Raw'] }
 fn c() string { return 'page.Raw' }
 `, "Html", "page.v:2: pub struct Html {}\n? page.v:3\n? page.v:4"},
+		{"method for some values of a type", `
+-- main_test.v --
+struct List[T] {}
+fn (l List[T]) first|() string { return 'any' }
+fn (l List[int]) first() string { return 'int' }
+fn test_int() { assert List[int]{}.first() == 'int' }
+`, "head", "main_test.v:2: fn (l List[T]) head() string { return 'any' }\nmain_test.v:3: fn (l List[int]) head() string { return 'int' }\nmain_test.v:4: fn test_int() { assert List[int]{}.head() == 'int' }"},
 		{"field of a global called like its module", `
 -- a/a.v --
 module a

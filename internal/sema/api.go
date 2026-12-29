@@ -281,7 +281,19 @@ func (w *World) MembersOf(o *Object) []*Object {
 
 // Twins returns the other declarations of what o declares: those that files or
 // compile-time branches for other platforms have in its place.
-func (w *World) Twins(o *Object) []*Object {
+func (w *World) Twins(o *Object) []*Object { return w.redeclared(o, true) }
+
+// Overloads returns the methods with the name of o for other values of its type, as those of
+// List[int] and List[T]. In generic code only the program that uses it tells which one it is.
+func (w *World) Overloads(o *Object) []*Object {
+	if o.Kind != MethodObj {
+		return nil
+	}
+	return w.redeclared(o, false)
+}
+
+// redeclared returns what else is declared as o is, for the same receiver or for others.
+func (w *World) redeclared(o *Object, same bool) []*Object {
 	if o.Pkg == nil || o.Unit == nil || o.Lang != "" {
 		return nil
 	}
@@ -323,10 +335,9 @@ func (w *World) Twins(o *Object) []*Object {
 	switch {
 	case d != nil && (d.Receiver != nil || d.Static != nil):
 		for _, recv := range append(all.alike(receiverOf(o)), receiverOf(o)) {
-			add(all.methods[methodKey{recv, o.Name}])
-			add(all.statics[methodKey{recv, o.Name}])
-			for _, x := range all.others {
-				if receiverOf(x) == recv {
+			first := []*Object{all.methods[methodKey{recv, o.Name}], all.statics[methodKey{recv, o.Name}]}
+			for _, x := range slices.Concat(first, all.others) {
+				if x != nil && x.Name == o.Name && receiverOf(x) == recv && (filled(x) == filled(o)) == same {
 					add(x)
 				}
 			}
@@ -339,6 +350,19 @@ func (w *World) Twins(o *Object) []*Object {
 		}
 	}
 	return out
+}
+
+// filled returns what the receiver of a method has in its brackets, "" if it has none.
+func filled(o *Object) string {
+	d, ok := o.Node.(*syntax.FnDecl)
+	if !ok {
+		return ""
+	}
+	args := receiverArgs(d)
+	if len(args) == 0 {
+		return ""
+	}
+	return o.Unit.File.Src[args[0].Pos():args[len(args)-1].End()]
 }
 
 // SameParams returns the type parameters that go with o, seen from p: that of a type and those

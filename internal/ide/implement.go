@@ -272,6 +272,9 @@ func family(ctx context.Context, s *cache.Snapshot, roots []string, objs []*sema
 		for _, twin := range withTwins(s, x) {
 			add(twin)
 		}
+		for _, other := range s.World(s.Config.Target).Overloads(x) {
+			add(other)
+		}
 		if x.Kind == sema.TypeParamObj {
 			if w, p, _ := s.PackageOf(x.Unit.Path); p != nil {
 				for _, o := range w.SameParams(p, x) {

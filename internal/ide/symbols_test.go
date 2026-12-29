@@ -238,6 +238,30 @@ func TestLabels(t *testing.T) {
 	}
 }
 
+// TestHighlightOverloads looks for the methods that a type has for some of its values, by line.
+func TestHighlightOverloads(t *testing.T) {
+	src := `struct List[T] {}
+fn (l List[T]) first() string { return 'any' }
+fn (l List[int]) first() string { return 'int' }
+fn test_any() { assert List[string]{}.first() == 'any' }
+fn test_int() { assert List[int]{}.first() == 'int' }
+`
+	for _, name := range []string{"main.v", "main_test.v"} {
+		path := filepath.Join(vtest.Write(t, "-- "+name+" --\n"+src), name)
+		s := cache.New(vtest.Config())
+		for _, x := range []struct{ at, want string }{{"first() string { return 'any'", "2 4"}, {"first() == 'int'", "3 5"}} {
+			text := s.File(path).Text()
+			var got []string
+			for _, r := range Highlight(s, path, strings.Index(text, x.at)) {
+				got = append(got, fmt.Sprint(strings.Count(text[:r.Span.Pos()], "\n")+1))
+			}
+			if got := strings.Join(got, " "); got != x.want {
+				t.Errorf("%s in %s: got %s, want %s", x.at, name, got, x.want)
+			}
+		}
+	}
+}
+
 // TestColors checks the colors of what has no declaration, and of what looks like
 // something else.
 func TestColors(t *testing.T) {
