@@ -658,10 +658,10 @@ func (t *tester) look(list []*copied) (checked, elsewhere bool) {
 	add := func(path, text string) int {
 		if files[path] == nil {
 			files[path] = &strings.Builder{}
-			files[path].WriteString(t.s.File(path).Text() + "\n")
+			fmt.Fprintln(files[path], t.s.File(path).Text())
 			lines[path] = strings.Count(files[path].String(), "\n") + 1
 		}
-		files[path].WriteString(text + "\n")
+		fmt.Fprintln(files[path], text)
 		from := lines[path]
 		lines[path] += strings.Count(text, "\n") + 1
 		return from
@@ -734,7 +734,8 @@ func revised(src string, edits []ide.Edit) (string, func(off int) int) {
 	at := 0
 	after := make([]int, len(edits)+1) // where what follows so many edits begins
 	for i, e := range edits {
-		b.WriteString(src[at:e.Span.P] + e.New)
+		b.WriteString(src[at:e.Span.P])
+		b.WriteString(e.New)
 		at = e.Span.End()
 		after[i+1] = b.Len()
 	}

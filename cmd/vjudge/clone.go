@@ -93,7 +93,7 @@ func (m *clone) write(src string) {
 	var b strings.Builder
 	for _, a := range d.Attrs {
 		if t := a.Text(src); strings.Contains(t, "noreturn") || strings.Contains(t, "unsafe") {
-			b.WriteString(t + "\n")
+			fmt.Fprintln(&b, t)
 		}
 	}
 	m.marks = nil

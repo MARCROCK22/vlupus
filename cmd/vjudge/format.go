@@ -87,7 +87,8 @@ func (c *client) format(path, text string) (string, []lsp.TextEdit, error) {
 		if from < at || to < from {
 			return "", nil, fmt.Errorf("bad edit %v", e.Range)
 		}
-		b.WriteString(text[at:from] + e.NewText)
+		b.WriteString(text[at:from])
+		b.WriteString(e.NewText)
 		at = to
 	}
 	return b.String() + text[at:], edits, nil

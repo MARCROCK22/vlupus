@@ -213,7 +213,8 @@ func (t *hearing) read(all []*clone, first bool) outcome {
 			bodies[m.path] = b
 		}
 		m.from = b.Len()
-		b.WriteString(m.text + "\n\n")
+		b.WriteString(m.text)
+		b.WriteString("\n\n")
 		own[m.path] = append(own[m.path], m)
 	}
 	texts := map[string]string{}
