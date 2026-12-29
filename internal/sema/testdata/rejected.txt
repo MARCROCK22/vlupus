@@ -2539,3 +2539,9 @@ fn main() {
 	mut h := Holder{}
 	println(look(mut h, none))
 }
+-- list_from_unknown.v --
+fn main() {
+	mut list := [1]
+	list = nothere // ERROR undefined name `nothere`
+	println(list)
+}

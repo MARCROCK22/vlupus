@@ -936,7 +936,7 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 					c.toElement(o, r, rt)
 				}
 				if from, ok := r.(*syntax.Ident); ok {
-					if _, list := lt.(*Array); list && identical(lt, rt) && !c.unchecked() {
+					if _, list := lt.(*Array); list && rt != nil && identical(lt, rt) && !c.unchecked() {
 						c.errorf(r, "copy", "`"+id.Name+"` would share its elements with `"+from.Name+"`: use `"+from.Name+".clone()`")
 					}
 					c.copies(r, rt, false)
