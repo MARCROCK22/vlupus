@@ -937,7 +937,7 @@ func (c *checker) textUses(s syntax.Span) {
 }
 
 // needsMut reports whether V only casts x by a test with `mut`: `if mut x is T`. It is so for
-// an interface that can change, and for what is inside of one.
+// an interface that can change, and for what is inside of one, but not for err.
 func (c *checker) needsMut(x syntax.Expr) bool {
 	for {
 		switch y := x.(type) {
@@ -949,7 +949,7 @@ func (c *checker) needsMut(x syntax.Expr) bool {
 			x = y.X
 		case *syntax.Ident:
 			o, _ := c.local(Plain(y.Name))
-			return o != nil && o.Mut && c.isInterface(o.Type)
+			return o != nil && o.Mut && !o.Magic && c.isInterface(o.Type)
 		default:
 			return false
 		}

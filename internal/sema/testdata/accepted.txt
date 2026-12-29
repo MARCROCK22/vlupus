@@ -1783,6 +1783,37 @@ fn (foo Foo) call(n int) bool {
 fn main() {
 	println(Foo{}.call(1))
 }
+-- kind_of_error.v --
+struct Fault {
+	Error
+	at int
+}
+
+fn (f Fault) msg() string {
+	return 'at ${f.at}'
+}
+
+fn fail() !int {
+	return Fault{
+		at: 1
+	}
+}
+
+fn main() {
+	fail() or {
+		if err is Fault {
+			println(err.at)
+		}
+		0
+	}
+	if n := fail() {
+		println(n)
+	} else {
+		if err is Fault && err.at > 0 {
+			println(err.at)
+		}
+	}
+}
 -- target_through_a_pointer.v --
 fn main() {
 	unsafe {
