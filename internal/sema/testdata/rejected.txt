@@ -2156,6 +2156,7 @@ fn choose(n int) {
 		1 { 2, 1 }
 		else { 2, find(n) } // ERROR `find()` returns `?int`: handle the error with an `or {}` block, or propagate it with `?`
 	}
+	_, _ := if n > 1 { 2, 1 } else { 2, ?int(1) } // V only says that the branches are not alike
 	println(a + b + c + d)
 }
 

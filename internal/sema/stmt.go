@@ -1689,10 +1689,10 @@ func (c *checker) unlike(a, b *syntax.Block, t Type) (both Type, plain *syntax.B
 			_, mayToo := unwrap(ty)
 			isPlain := func(t Type) bool { return known(t) && t != None && t != Nil && t != Void && !c.isError(t) }
 			switch {
-			case may && !mayToo && isPlain(ty):
+			case may && !mayToo && isPlain(ty) && !converted(x):
 				c.unhandled(x, tx)
 				tx, plain = ty, b
-			case mayToo && !may && isPlain(tx):
+			case mayToo && !may && isPlain(tx) && !converted(y):
 				c.unhandled(y, ty)
 				plain = a
 			default:
@@ -1721,6 +1721,13 @@ func (c *checker) unlike(a, b *syntax.Block, t Type) (both Type, plain *syntax.B
 		c.assign(e, o.Elem, c.info.typeOf(e), "element")
 	}
 	return &Array{o.Elem}, b
+}
+
+// converted reports whether x is written with its type, as in ?int(1): V says that the branches
+// are not alike then, and not that an error is not handled.
+func converted(x syntax.Expr) bool {
+	call, ok := x.(*syntax.Call)
+	return ok && isCast(call)
 }
 
 // severalOf returns the values that a block ends with, if there are more than one.
