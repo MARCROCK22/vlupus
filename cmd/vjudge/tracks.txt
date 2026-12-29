@@ -1,7 +1,8 @@
 parse 1
-symbols 4
-symbols-colors 4
-symbols-uses 4
+symbols 3
+symbols-colors 2
+symbols-uses 7
+symbols-refs 4
 names 4
 tokens 2
 errors 4

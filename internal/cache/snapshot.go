@@ -713,7 +713,11 @@ func (s *state) target(path string) project.Target {
 // targets lists the platforms that a file may be read for, its own first.
 func (s *state) targets(file string) []project.Target {
 	own := s.target(file)
-	return []project.Target{own, {OS: "linux", Arch: own.Arch}, {OS: "macos", Arch: own.Arch}, {OS: "windows", Arch: own.Arch}}
+	out := []project.Target{own}
+	for _, os := range []string{"linux", "macos", "windows"} {
+		out = append(out, project.Target{OS: os, Arch: own.Arch, Backend: own.Backend})
+	}
+	return out
 }
 
 func (v view) resolve(from, path string) string {
@@ -945,6 +949,9 @@ func (s *state) World(t project.Target) *sema.World {
 		builtin := ""
 		if s.Config.VRoot != "" {
 			builtin = filepath.Join(s.Config.VRoot, "vlib", "builtin")
+			if t.Backend == "js" {
+				builtin = filepath.Join(builtin, "js")
+			}
 		}
 		return sema.NewWorld(view{s, t}, t, builtin)
 	})

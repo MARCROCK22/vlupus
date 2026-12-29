@@ -10,3 +10,5 @@
 ^colors: none for a name in .*\tvlib/v/tests/c_undeclared_identifier_test\.c\.v:89:	a variable of C that no code declares
 ^colors: none for a name in .*\tvlib/v/tests/testdata/enum_in_builtin/c\.v:	the folder has a file more for builtin, which vlupus reads from V only
 ^colors: none for a name in .*\tvlib/v/checker/tests/modules/(indirect_import_unknown_module/main\.v:.*\t(m2|Struct)|unknown_type_named_like_main_type/main\.v:.*\tFoo)$	tests of errors: nothing imports m2, and baz and q have no Foo
+^colors: of the library or not, .*\tvlib/builtin/js/builtin\.v:	the only file of the builtin for JavaScript that does not say it in its name: vlupus does not give its names the modifier of the library
+^colors: none for a name in .*\tvlib/(builtin/js/(array|array_test|promise)|js/js)\.js\.v:	code for JavaScript, for which V has no backend: names.txt says why for each one

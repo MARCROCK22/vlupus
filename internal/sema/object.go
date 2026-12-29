@@ -68,6 +68,10 @@ type Object struct {
 	near     []*Object // the types declared inside the same function, for a local type
 }
 
+// Replaces reports whether the package of o has other declarations of the same thing, of
+// which this one counts.
+func (o *Object) Replaces() bool { return o.twin }
+
 // Same reports whether two objects are the same declaration, even when they come
 // from different snapshots.
 func (o *Object) Same(p *Object) bool {
@@ -670,9 +674,9 @@ func condTruth(c syntax.Expr, t project.Target) project.Truth {
 			y, ok := c.Y.(*syntax.StringLit)
 			if !ok || y.E-y.P != int32(len("'c'")) || native != project.No { // no other has a name so short
 				return project.Maybe
-			} else if c.Op == syntax.Eq {
+			} else if c.Op == syntax.Eq && t.Backend == "" || c.Op == syntax.Ne && t.Backend != "" {
 				return project.Yes
-			} else if c.Op == syntax.Ne {
+			} else if c.Op == syntax.Eq || c.Op == syntax.Ne {
 				return project.No
 			}
 		}
