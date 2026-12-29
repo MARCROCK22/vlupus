@@ -296,7 +296,7 @@ func same(raw json.RawMessage, want any) (difference string) {
 		i++
 	}
 	from := max(0, i-60)
-	return "got ..." + string(raw[from:min(len(raw), i+150)]) + " want ..." + string(text[from:min(len(text), i+150)])
+	return "got ..." + string(raw[from:min(len(raw), i+900)]) + " want ..." + string(text[from:min(len(text), i+900)])
 }
 
 // listNumber returns the number that the server gave to a list of completions.
