@@ -2991,6 +2991,7 @@ func (p *parser) forStmt(label *Ident) Stmt {
 	if p.k() != LBrace {
 		p.withHeader(strictHeader, func() {
 			var first Stmt
+			at := p.i
 			if p.k() != Semi {
 				first = p.simpleStmt(false)
 			}
@@ -3026,6 +3027,7 @@ func (p *parser) forStmt(label *Ident) Stmt {
 				}
 			} else if isExpr {
 				f.Cond = first.(*ExprStmt).X
+				p.severalSince(at)
 			} else {
 				f.Init = first
 				p.unexpected("`;`")

@@ -3328,8 +3328,15 @@ fn main() {
 	for kept.len < 9 {
 		kept << int(1, kept.len)
 	}
+	for kept.len < int(12, 0) {
+		kept << 1
+	}
+	for kept.len > 0 && both(both(int(1, 0), 1), 2) < 0 {
+		println(kept)
+	}
 	kept << int(1, both(1, 2))
 	both(int(1, 0), both(1, 2))
+	both(int(1, 0), C.EOF)
 	if kept.len > 1 {
 		both(both(int(1, 0), 2), both(1, 2)).str()
 	}

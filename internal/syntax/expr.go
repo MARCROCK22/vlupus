@@ -680,7 +680,10 @@ func isUnused(x Expr) bool {
 		return isUnused(x.X)
 	case *Call:
 		return Casts(x.Fn)
-	case *Ident, *Selector, *Index, *Lit, *StringLit, *StructLit, *ArrayLit, *MapLit, *EnumVal:
+	case *Selector: // of C, V does not know what it is
+		c, ok := x.X.(*Ident)
+		return !ok || c.Name != "C"
+	case *Ident, *Index, *Lit, *StringLit, *StructLit, *ArrayLit, *MapLit, *EnumVal:
 		return true
 	case *Unary:
 		return x.Op != Arrow
