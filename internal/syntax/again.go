@@ -86,7 +86,7 @@ func (f *File) Again(d *FnDecl, text string) *File {
 			return nil
 		}
 	}
-	if plain(text, n.Body.P) != plain(d.Text(f.Src), n.Body.P) {
+	if was := f.inside != nil || plain(d.Text(f.Src), n.Body.P); plain(text, n.Body.P) != was {
 		return nil // Heads would read the other functions in the other way
 	}
 	comments := l.comments[:len(l.comments)-count(l.comments, func(c Comment) bool { return c.Pos >= n.E })]
