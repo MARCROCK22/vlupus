@@ -40,6 +40,7 @@ type program struct {
 	flags []string
 	files []string
 	size  int
+	env   []string // how to ask, for what V does not take in other ways
 }
 
 // source is what is known of a file before checking it.
@@ -90,14 +91,14 @@ func read(path string) *source {
 		s.flags = append(s.flags, "-gc", "vgc")
 	case t.Define == "race":
 		s.flags = append(s.flags, "-race")
-	case strings.HasPrefix(t.Define, "gcboehm"): // what V builds with if nothing is said
+	case t.Define == "gcboehm": // what V builds with if nothing is said
 	case t.Define != "":
 		s.flags = append(s.flags, "-d", t.Define)
 	}
 	switch {
 	case strings.Contains(name, ".js."):
 		s.flags = append(s.flags, "-b", "js")
-	case strings.Contains(name, ".wasm."):
+	case strings.Contains(name, ".wasm."), strings.Contains(s.text, "\nasm wasm"), strings.Contains(path, "/builtin/wasm/"):
 		s.flags = append(s.flags, "-b", "wasm")
 	}
 	for _, m := range vtestFlags.FindAllStringSubmatch(s.text, -1) {
@@ -113,7 +114,7 @@ func read(path string) *source {
 func plan(dir string, files []string) []*program {
 	var out []*program
 	alone := func(s *source) {
-		out = append(out, &program{s.path, s.flags, []string{s.path}, len(s.text)})
+		out = append(out, &program{path: s.path, flags: s.flags, files: []string{s.path}, size: len(s.text)})
 	}
 	var parts []*source
 	mains := 0
@@ -283,9 +284,12 @@ const enough = 24 * time.Minute
 func (a *asker) ask(p *program) {
 	left := p.files
 	why := ""
+	late := false
 	for _, way := range ways(p) {
 		if len(left) == 0 {
 			return
+		} else if late {
+			break
 		} else if time.Since(a.start) > enough {
 			why = cmp.Or(why, "no time")
 			break
@@ -294,6 +298,7 @@ func (a *asker) ask(p *program) {
 			way.files, way.size = left, p.size
 			answered, broken, err := a.run(way)
 			why = cmp.Or(why, err)
+			late = strings.Contains(err, "killed") || strings.Contains(err, "memory usage")
 			left = slices.DeleteFunc(slices.Clone(left), func(f string) bool { return answered[f] || f == broken })
 			if broken == "" {
 				break
@@ -313,7 +318,19 @@ func (a *asker) ask(p *program) {
 
 func ways(p *program) []*program {
 	out := []*program{p}
-	if slices.Contains(p.flags, "-b") {
+	last := func(env ...string) {
+		out = append(out, &program{path: p.path, flags: p.flags, env: env})
+	}
+	if slices.Contains(p.flags, "js") {
+		if vlib, ok := strings.CutSuffix(p.path, "/builtin/js"); ok { // every program for JS has it
+			out[0] = &program{path: vlib + "/js", flags: p.flags, env: []string{"V_ASK_OWN=1"}}
+		}
+		last("V_ASK_C=1")
+		last("V_ASK_ANYWAY=1")
+		last("V_ASK_C=1", "V_ASK_ANYWAY=1")
+		return out
+	} else if slices.Contains(p.flags, "-b") {
+		last("V_ASK_ANYWAY=1")
 		return out
 	}
 	add := func(path string, flags ...string) {
@@ -333,6 +350,7 @@ func ways(p *program) []*program {
 	if !slices.Contains(p.flags, "-enable-globals") {
 		add(p.path, "-enable-globals")
 	}
+	last("V_ASK_ANYWAY=1")
 	return out
 }
 
@@ -354,6 +372,7 @@ func (a *asker) run(p *program) (got map[string]bool, broken, why string) {
 		cmd := exec.CommandContext(ctx, filepath.Join(a.root, "v_ask"), args...)
 		cmd.Dir = a.root
 		cmd.Env = append(os.Environ(), "VFLAGS=", "V_ASK="+list, "V_ANSWERS="+answers, fmt.Sprint("V_FROM=", from), "VTMP="+dir)
+		cmd.Env = append(cmd.Env, p.env...)
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} // to end what V runs too
 		cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 		cmd.WaitDelay = time.Second
@@ -370,7 +389,7 @@ func (a *asker) run(p *program) (got map[string]bool, broken, why string) {
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.slow = append(a.slow, fmt.Sprintf("%7.1fs %5d MB %s %v (%d files, %d kB)", time.Since(start).Seconds(), most, a.rel(p.path), p.flags, len(p.files), p.size>>10))
+	a.slow = append(a.slow, fmt.Sprintf("%7.1fs %5d MB %s %v (%d files, %d kB)", time.Since(start).Seconds(), most, a.rel(p.path), append(slices.Clone(p.flags), p.env...), len(p.files), p.size>>10))
 	got = map[string]bool{}
 	f, err := os.Open(answers)
 	if err != nil {

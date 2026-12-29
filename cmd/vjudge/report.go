@@ -20,6 +20,7 @@ type report struct {
 	excused map[string]int // by reason
 	skipped map[string]int // what nobody judges, by reason
 	where   map[string][]string
+	empty   map[string]int // where there is nothing to judge, by what is there
 	known   []excuse
 	unseen  []string // what only V refuses
 }
@@ -31,7 +32,7 @@ type excuse struct {
 
 // newReport reads known/<track>.txt: a regular expression, a tab and the reason in each line.
 func newReport(track string) *report {
-	r := &report{right: map[string]int{}, wrong: map[string][]string{}, excused: map[string]int{}, skipped: map[string]int{}, where: map[string][]string{}}
+	r := &report{right: map[string]int{}, wrong: map[string][]string{}, excused: map[string]int{}, skipped: map[string]int{}, where: map[string][]string{}, empty: map[string]int{}}
 	text, _ := known.ReadFile("known/" + track + ".txt")
 	for line := range strings.Lines(string(text)) {
 		if what, reason, ok := strings.Cut(strings.TrimSpace(line), "\t"); ok && !strings.HasPrefix(line, "#") {
@@ -54,6 +55,14 @@ func (r *report) skip(why string, n int, places ...string) {
 	defer r.mu.Unlock()
 	r.skipped[why] += n
 	r.where[why] = append(r.where[why], places[:min(len(places), max(0, 5-len(r.where[why])))]...)
+}
+
+// nothing counts n places where there is nothing to judge: neither V nor vlupus says anything,
+// and what is there is known to have no answer.
+func (r *report) nothing(what string, n int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.empty[what] += n
 }
 
 // miss counts something wrong that only V sees, and keeps where.
@@ -87,6 +96,9 @@ func (r *report) print(path string) bool {
 	}
 	for _, k := range slices.Sorted(maps.Keys(r.excused)) {
 		fmt.Printf("  %9d known: %s\n", r.excused[k], k)
+	}
+	for _, k := range slices.Sorted(maps.Keys(r.empty)) {
+		fmt.Printf("  %9d nothing to judge: %s\n", r.empty[k], k)
 	}
 	for _, k := range slices.Sorted(maps.Keys(r.skipped)) {
 		fmt.Printf("  %9d not judged: %s\n", r.skipped[k], k)

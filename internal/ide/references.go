@@ -54,11 +54,13 @@ func candidates(ctx context.Context, s *cache.Snapshot, roots []string, path str
 	return seeing(s, files, o)
 }
 
-// withTwins returns o and what is declared in its place for other platforms.
-func withTwins(s *cache.Snapshot, o *sema.Object) []*sema.Object {
-	out := []*sema.Object{o}
-	if !isLocal(o) {
-		out = append(out, s.World(s.Config.Target).Twins(o)...)
+// withTwins returns some objects and what is declared in their place for other platforms.
+func withTwins(s *cache.Snapshot, objs ...*sema.Object) (out []*sema.Object) {
+	for _, o := range objs {
+		out = append(out, o)
+		if !isLocal(o) {
+			out = append(out, s.World(s.Config.Target).Twins(o)...)
+		}
 	}
 	return out
 }
@@ -213,12 +215,21 @@ func References(ctx context.Context, s *cache.Snapshot, roots []string, path str
 			return nil
 		}
 	}
-	var all []*sema.Object
-	for _, o := range objs {
-		all = append(all, withTwins(s, o)...)
-	}
-	refs, _ := uses(ctx, s, files, all, false)
+	refs, _ := uses(ctx, s, files, withTwins(s, objs...), false)
 	return refs
+}
+
+// again reports whether what a file calls by a name may have other declarations: one in the
+// code for some platforms, or one that a file for C replaces. It costs less than to look
+// for them.
+func again(s *cache.Snapshot, u *sema.Unit, name string) (found bool) {
+	s.Uses(u.Path, name, func(n *cache.Names) {
+		found = found || slices.ContainsFunc(n.Uses, func(x sema.Use) bool { return x.Obj != nil && x.Obj.Name == name && x.Obj.Replaces() })
+	})
+	return found || slices.ContainsFunc(u.File.Decls, func(d syntax.Stmt) bool {
+		_, ok := d.(*syntax.ComptimeIfDecl)
+		return ok && mentions(u.File.Src[d.Pos():d.End()], name)
+	})
 }
 
 // Highlight lists the places in the same file that name what is at off.
@@ -230,6 +241,9 @@ func Highlight(s *cache.Snapshot, path string, off int) []Reference {
 	objs := v.named(off)
 	if len(objs) == 0 {
 		return nil
+	}
+	if again(s, v.in.Unit, objs[0].Name) {
+		objs = withTwins(s, objs...)
 	}
 	name := objs[0].Name
 	one := func(x *sema.Object) bool {

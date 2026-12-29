@@ -60,12 +60,16 @@ func (n *namesOf) silent(a answer, ours spot, bad func(string)) {
 		bad("not a declaration of that name, and " + n.quiet)
 	case words != "":
 		n.skip("neither knows the names in "+words, a)
+	case n.magical(path, a.name) != "":
+		n.r.ok("neither says anything: "+n.magical(path, a.name), 1)
 	case foreign(path, a.name) != "":
 		n.r.ok("neither says anything: "+foreign(path, a.name), 1)
 	case len(could) == 0:
 		n.r.ok("neither says anything: nothing that it could be is declared", 1)
 	case could[0].lang != "":
 		n.skip("neither finds a name of C that other modules declare", a)
+	case given[a.name] && (!sure || could[0].kind == "field"): // Header.from(1), where Header has a value from
+		n.r.ok("neither says anything: methods that V writes, such as str", 1)
 	case sure && inIf(path):
 		n.skip("neither knows what is in a $if that may not be there", a)
 	case strings.HasSuffix(n.rel, ".js.v"):
@@ -74,8 +78,6 @@ func (n *namesOf) silent(a answer, ours spot, bad func(string)) {
 		n.skip("neither knows what is only declared for another system or with a flag", a)
 	case sure:
 		bad("nothing, and " + n.quiet)
-	case given[a.name]:
-		n.r.ok("neither says anything: methods that V writes, such as str", 1)
 	default:
 		n.skip("neither knows what the name before it is: "+around, a)
 	}
@@ -151,6 +153,28 @@ func (n *namesOf) unread(path []syntax.Node, a answer) string {
 var given = map[string]bool{"str": true, "wait": true, "has": true, "all": true, "set": true, "set_all": true, "clear": true,
 	"clear_all": true, "toggle": true, "is_empty": true, "zero": true, "from": true, "from_string": true, "free": true, "clone": true,
 	"type_name": true, "type_idx": true}
+
+// magical tells what gives a member to a value that has no declaration of it.
+func (n *namesOf) magical(path []syntax.Node, name string) string {
+	if len(path) < 2 {
+		return ""
+	}
+	sel, ok := path[len(path)-2].(*syntax.Selector)
+	if !ok || path[len(path)-1] != syntax.Node(sel.Sel) {
+		return ""
+	}
+	if id, ok := sel.X.(*syntax.Ident); ok && len(id.Name) == 1 && unicode.IsUpper(rune(id.Name[0])) && ofTypes[name] {
+		return "what a type parameter has, such as T.name"
+	}
+	if t := n.typeOf(sel.X).text; name == "len" && (strings.HasPrefix(t, "map[") || strings.HasPrefix(t, "chan ")) {
+		return "the length of maps and channels"
+	}
+	return ""
+}
+
+// ofTypes has what the language tells of a type.
+var ofTypes = map[string]bool{"name": true, "idx": true, "typ": true, "unaliased_typ": true, "indirections": true, "key_type": true,
+	"value_type": true, "element_type": true, "pointee_type": true, "payload_type": true}
 
 var provided = regexp.MustCompile(`^@[A-Z_]+$`)
 
@@ -253,7 +277,11 @@ func (n *namesOf) built(d declared) bool {
 // not sure of them if it does not know the type that has it.
 func (n *namesOf) meant(path []syntax.Node, name string) (could []declared, sure bool) {
 	could, sure = n.all(path, name)
-	if built := only(could, n.built); len(built) > 0 {
+	// In a $if it can be the C function that the same module declares for that flag.
+	beside := func(d declared) bool {
+		return d.lang != "" && filepath.Dir(d.path) == filepath.Dir(n.rel) && inIf(path)
+	}
+	if built := only(could, func(d declared) bool { return n.built(d) || beside(d) }); len(built) > 0 {
 		could = built
 	}
 	if len(could) > 0 && len(only(could, func(d declared) bool { return n.built(d) && !d.apart })) == 0 {
@@ -301,6 +329,15 @@ func (n *namesOf) all(path []syntax.Node, name string) (could []declared, sure b
 			}
 		}
 		owner = n.typeOf(p.X)
+	case *syntax.For, *syntax.ForIn, *syntax.LabelStmt, *syntax.Branch:
+		if x, ok := p.(*syntax.ForIn); ok && x.Label != id {
+			return n.free(name, id.Pos()), true // for x in id {
+		} else if x, ok := p.(*syntax.For); ok && x.Label != id {
+			return n.free(name, id.Pos()), true // for id {
+		}
+		return only(n.own[name], func(d declared) bool {
+			return d.kind == "label" && (d.in == nil || d.in.Pos() <= id.Pos() && id.Pos() < d.in.End())
+		}), true
 	case *syntax.EnumVal:
 		owner = n.wanted(path[:len(path)-1])
 		for strings.HasPrefix(owner.text, "[") {
@@ -352,7 +389,7 @@ func (n *namesOf) visible(list []declared, name, file string) []declared {
 				return slices.ContainsFunc(im.Syms, func(id *syntax.Ident) bool { return id.Name == name }) && inModule(d, importPath(im))
 			})
 		},
-		func(d declared) bool { return inModule(d, "vlib/builtin") },
+		func(d declared) bool { return inModule(d, n.builtin()) },
 		func(d declared) bool { return strings.HasSuffix(file, ".vsh") && inModule(d, "vlib/os") },
 		func(d declared) bool { return filepath.Dir(d.path) == dir && d.mod == mod },
 	} {
@@ -376,6 +413,14 @@ func importPath(im *syntax.ImportDecl) string {
 		path = append(path, id.Name)
 	}
 	return strings.Join(path, "/")
+}
+
+// builtin is the module that every file sees.
+func (n *namesOf) builtin() string {
+	if n.target.Backend == "js" {
+		return "vlib/builtin/js"
+	}
+	return "vlib/builtin"
 }
 
 func inModule(d declared, module string) bool {
@@ -415,7 +460,7 @@ func (n *namesOf) near(t typed, list []declared) []declared {
 	switch {
 	case strings.HasPrefix(owner, "["):
 		return only(list, func(d declared) bool {
-			return filepath.Dir(d.path) == filepath.Dir(cmp.Or(file, n.rel)) || inModule(d, "vlib/builtin")
+			return filepath.Dir(d.path) == filepath.Dir(cmp.Or(file, n.rel)) || inModule(d, n.builtin())
 		})
 	case module == "C" || module == "JS":
 		return only(list, func(d declared) bool { return d.lang == module })

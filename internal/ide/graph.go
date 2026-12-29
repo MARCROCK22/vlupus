@@ -10,10 +10,10 @@ import (
 )
 
 // everywhere reports whether every file can use what o declares without importing
-// anything.
+// anything: it is of builtin, or of the one that JavaScript has in its place.
 func everywhere(s *cache.Snapshot, o *sema.Object) bool {
-	b := s.World(s.Config.Target).Builtin
-	return o.Pkg == nil || b != nil && o.Pkg.Dir == b.Dir
+	builtin := filepath.Join(s.Config.VRoot, "vlib", "builtin")
+	return o.Pkg == nil || o.Pkg.Dir == builtin || o.Pkg.Dir == filepath.Join(builtin, "js")
 }
 
 // seeing keeps the files that can come across what o declares. The others are of
@@ -39,7 +39,7 @@ func importable(s *cache.Snapshot, o *sema.Object) string {
 	if o.Unit == nil || o.Unit.Module == "" || o.Unit.Module == "main" || project.IsTest(filepath.Base(key)) {
 		return ""
 	}
-	home, _ := s.Spread(filepath.Dir(key)) // it is for another backend, as x.js.v is
+	home, _ := s.Spread(filepath.Dir(key)) // it is a file beside those that use it
 	return home
 }
 

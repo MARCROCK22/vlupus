@@ -113,9 +113,6 @@ func (p *pieces[T]) keep(list []T) []T {
 
 // keep returns a copy of an outline and its words that may stay for the whole session.
 func (b *outliner) keep(o *Outline, words []uint32) *Outline {
-	if (&Outline{words: words}).has(embedding) {
-		o.Imports = append(o.Imports, embedded)
-	}
 	k := &b.kept
 	names := k.names.keep(b.names)
 	return &k.outlines.keep([]Outline{{
@@ -141,21 +138,10 @@ func (b *outliner) imports(u *sema.Unit) []string {
 	for _, im := range u.Imports {
 		b.paths = append(b.paths, same(im.Path))
 	}
-	return b.paths
-}
-
-// embedded is the module of what $embed_file gives, which nobody has to import.
-const embedded = "v.embed_file"
-
-var embedding, _ = hashOf("embed_file")
-
-// used returns what an outline of src imports, together with embedded if it uses it. It may
-// be kept.
-func used(src string, imports []string) []string {
-	if strings.Contains(src, "$embed_file") {
-		return append(slices.Clip(imports), embedded)
+	if strings.Contains(u.File.Src, "$embed_file(") { // what it returns is of a module that nobody has to import
+		b.paths = append(b.paths, "v.embed_file")
 	}
-	return slices.Clone(imports)
+	return b.paths
 }
 
 // same returns one string for all that are equal. The names of modules are repeated all
@@ -284,7 +270,7 @@ func readImports(path string) *Outline {
 	}
 	src := unsafe.String(unsafe.SliceData(text), len(text))
 	u := sema.NewUnit(path, &syntax.File{Src: src, Imports: syntax.Imports(src)})
-	return &Outline{stamp: st, Imports: used(src, b.imports(u))}
+	return &Outline{stamp: st, Imports: slices.Clone(b.imports(u))}
 }
 
 // stamp tells whether a file is still as it was when it was read.

@@ -353,14 +353,11 @@ var (
 // platform tells how V has to be called to build a file.
 func (j *renames) platform(name string) string {
 	own := j.s.Config.Target
-	var flags []string
-	switch {
-	case strings.HasSuffix(name, ".js.v"):
-		flags = append(flags, "-b js")
-	case strings.HasSuffix(name, ".wasm.v"):
-		flags = append(flags, "-b wasm")
-	}
 	t := own.For(name)
+	var flags []string
+	if t.Backend != "" {
+		flags = append(flags, "-b "+t.Backend)
+	}
 	if t.OS != own.OS {
 		flags = append(flags, "-os "+t.OS)
 	}

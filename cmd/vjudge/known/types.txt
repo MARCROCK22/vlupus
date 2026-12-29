@@ -82,3 +82,14 @@
 ^function as a value: fn for fn, by an error in a use\t.*\.v:\d+:\d+\t(dup|setpgid|abs|clock_gettime|setvbuf|sysconf|__qsort|vsnprintf) fn 	a function of C that is declared in several files, each with another type
 ^function: fn for fn(, by its uses)?\tvlib/v/tests/comptime/config_module_fields/	the module is next to the program that uses this one: from here V does not find it either
 ^variable: \[2\]u8 for \[buf_size\]u8, .*\tvlib/v/tests/comptime/comptime_const_def_test\.v:	a length that a `$if true` gives: the test says that it is 2, and V writes its name
+\texamples/snek/snek\.js\.v:.*, V says .*\bVec\b	two programs in a folder that declare the same: V shows the types of the other one
+^variable: Name for Name\texamples/js_dom_cube/cube\.js\.v:.* JS\.(HTMLCanvasElement|MouseEvent), V says \w+ JS\.(HTMLElement|Event)$	the value has been tested to be that: V does not follow it in interfaces of JavaScript, for which it has no backend
+^nothing: interface in FnDecl\t(vlib/js/dom/dom|vlib/builtin/js/(jsfns|promise))\.js\.v:	the Promise of `fn JS.Promise.all()`: vlupus does not say what it is, only in code for JavaScript, for which V has no backend
+^nothing: type in Ident in Selector in Param\tvlib/builtin/js/array\.js\.v:.*\t(Big)?EveryFn: 	JS.EveryFn, which nothing declares: V shows EveryFn
+^variable: (\w+) for Name\tvlib/builtin/js/(array|promise)\.js\.v:.*\t(\w+), V says \w+ JS\.(Array|Promise)$|^nothing.*: fn in .*\tvlib/builtin/js/(array|promise)\.js\.v:.*\tpush: 	what JS.Array.prototype.constructor() and JS.Promise.reject() give, whose type vlupus does not know, only in code for JavaScript
+^variable: Name for Name\[\w+\]\tvlib/builtin/js/promise\.js\.v:.* JS\.Promise, V says promise Promise\[	the methods `catch` and `finally` of the field, which is a JS.Promise: V shows what those of Promise[T] give
+^(variable: [abd] for \[\](int|string)|nothing: value in Ident in Selector in Binary)\tvlib/builtin/js/array_test\.js\.v:	what filter gives, which the builtin for JavaScript does not declare
+^variable: dif for int\tvlib/strconv/format_mem\.js\.v:	a number less what a function gives that the builtin for JavaScript does not declare
+^(variable: [si] for any|function: fn for fn(, by its uses)?)\tvlib/builtin/js/(builtin|int)\.js\.v:.*\bany\)?$	a type `any`, which only the builtin for JavaScript names and nothing declares
+^(nothing: struct in .*|variable: p for Name.*)\tvlib/js/js\.js\.v:	a type of the module js.promise, which is not there
+^type: type Name = unknown for type Name = Name\tvlib/rand/sys/system_rng\.js\.v:	a type of another module that the file does not import

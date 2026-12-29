@@ -114,7 +114,7 @@ func plainEdges(s *cache.Snapshot, n string) (out []string) {
 	for _, im := range f.Unit().Imports {
 		imports = append(imports, im.Path)
 	}
-	if strings.Contains(f.Text(), "$embed_file") {
+	if strings.Contains(f.Text(), "$embed_file(") {
 		imports = append(imports, "v.embed_file")
 	}
 	if filepath.Ext(n) == ".vsh" {
@@ -155,8 +155,8 @@ func (g graph) back() graph {
 }
 
 func everywhere(s *cache.Snapshot, o *sema.Object) bool {
-	b := s.World(s.Config.Target).Builtin
-	return o.Pkg == nil || b != nil && o.Pkg.Dir == b.Dir
+	builtin := filepath.Join(s.Config.VRoot, "vlib", "builtin")
+	return o.Pkg == nil || o.Pkg.Dir == builtin || o.Pkg.Dir == filepath.Join(builtin, "js")
 }
 
 // plainHome returns the folder of the module that has o, "" if nothing can import it.

@@ -409,11 +409,12 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 // optionsStruct returns the struct that named arguments fill when they follow
 // pos others: the next parameter, or the last one.
 func (c *checker) optionsStruct(f *Fn, pos int) *Named {
-	for _, i := range []int{pos, len(f.Params) - 1} {
-		if i < 0 || i >= len(f.Params) {
+	params := f.Shown().Params
+	for _, i := range []int{pos, len(params) - 1} {
+		if i < 0 || i >= len(params) {
 			continue
 		}
-		n, ok := c.base(f.Params[i].Type).(*Named)
+		n, ok := c.base(params[i].Type).(*Named)
 		if !ok {
 			continue
 		}
