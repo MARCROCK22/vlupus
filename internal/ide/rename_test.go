@@ -406,6 +406,27 @@ fn find(db int) {
 	println(rows)
 }
 `, "made", "main.v:1: struct Event { made int }\n? main.v:4"},
+		{"names that are also words of sql", `
+-- main.v --
+struct Event { limit| int }
+fn find(db int) {
+	rows := sql db { select from Event where limit > 3 limit 5 }!
+	some := sql db {
+		select from Event order by limit limit 5
+	}!
+	println('${rows} ${some}')
+}
+`, "most", "main.v:1: struct Event { most int }\n? main.v:3\n? main.v:5"},
+		{"method called as an aggregate of sql", `
+-- main.v --
+struct Event { age int }
+fn (e Event) sum|() int { return e.age }
+fn find(db int, e Event) {
+	total := sql db { select sum(age) from Event }!
+	rows := sql db { select from Event where age > e.sum() }!
+	println('${total} ${rows}')
+}
+`, "total", "main.v:2: fn (e Event) total() int { return e.age }\n? main.v:5"},
 		{"field of two structs with the same table", `
 -- main.v --
 @[table: 'users'; index: 'id, age']

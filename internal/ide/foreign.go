@@ -56,7 +56,7 @@ func foreign(s *cache.Snapshot, in *sema.Info, f *cache.File, d syntax.Stmt, o *
 	syntax.Walk(d, func(n syntax.Node) bool {
 		switch n := n.(type) {
 		case *syntax.Sql:
-			add(n.Span, inQuery(f, n.Body, name))
+			add(n.Span, inQuery(f, n.Body, o))
 		case *syntax.Asm:
 			add(n.Span, words(f, n.Span, name))
 		case *syntax.MapLit:
@@ -334,21 +334,43 @@ func words(f *cache.File, sp syntax.Span, name string) []Location {
 	return out
 }
 
-// statements are the words that a query begins with.
-var statements = []string{"select", "create", "drop", "insert", "upsert", "delete", "update"}
+var (
+	// sqlWords have a meaning in a query, where a column or a variable may have the same name.
+	sqlWords = strings.Fields(`select create drop insert upsert delete update dynamic distinct table into from set
+		where order by asc desc limit offset join inner left right full outer on count sum avg min max`)
+	// takeName are the words of SQL that go before a name.
+	takeName = strings.Fields(`select distinct insert upsert into from table update set where by limit offset join on in like ilike is`)
+)
 
-// inQuery finds a name in the code of a query, but not in what its texts say nor where it is
-// a statement, as in `create table User`.
-func inQuery(f *cache.File, body syntax.Span, name string) []Location {
+// inQuery finds the name of something in the code of a query, but not in what its texts say
+// nor where it is a word of SQL, as in `create table User`.
+func inQuery(f *cache.File, body syntax.Span, o *sema.Object) []Location {
 	tokens, _, _ := syntax.Tokens(f.Text(), body.Pos(), body.End())
-	return slices.DeleteFunc(words(f, body, name), func(l Location) bool {
+	text := func(i int) string {
+		if i < 0 || i >= len(tokens) {
+			return ""
+		}
+		return f.Text()[tokens[i].Pos:tokens[i].End]
+	}
+	return slices.DeleteFunc(words(f, body, o.Name), func(l Location) bool {
 		i := slices.IndexFunc(tokens, func(t syntax.Token) bool { return t.Pos <= l.Span.P && l.Span.E <= t.End })
 		if i < 0 {
 			return false
 		}
 		if tokens[i].Kind != syntax.String {
-			begins := i == 0 || tokens[i].NL || tokens[i-1].Kind == syntax.LBrace
-			return begins && slices.Contains(statements, name) && i+1 < len(tokens) && isWord(f.Text()[tokens[i+1].Pos])
+			before := text(i - 1)
+			if isMember(o) && o.Kind != sema.FieldObj {
+				return before != "."
+			}
+			switch {
+			case !slices.Contains(sqlWords, o.Name):
+				return false
+			case before == "" || before == "{":
+				return true
+			case before == "select" || before == "distinct": // sum(age)
+				return text(i+1) == "(" || o.Name == "count"
+			}
+			return isWord(before[0]) && !slices.Contains(takeName, before) || strings.ContainsAny(before[len(before)-1:], "'\"`)]}")
 		}
 		said := true
 		at := tokens[i].Pos
