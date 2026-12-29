@@ -523,7 +523,11 @@ func (m maker) object(o *sema.Object, t sema.Type) *Item {
 // member makes the item of a field or method.
 func (m maker) member(x *sema.Member) *Item {
 	if x.Obj != nil && x.Obj.Name == x.Name && !x.Obj.Kind.IsType() {
-		return m.object(x.Obj, x.Type)
+		it := m.object(x.Obj, x.Type)
+		if x.Quoted {
+			it.Insert = "@" + x.Name
+		}
+		return it
 	}
 	it := &Item{Label: x.Name, Kind: KindField, obj: x.Obj} // or an embedded struct
 	if x.Obj == nil && x.Method {
