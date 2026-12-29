@@ -1299,7 +1299,7 @@ func (c *checker) comptimeFor(s *syntax.ForIn, bind func(int, Type)) {
 		}
 	}
 	bind(len(s.Vars)-1, t)
-	known := len(c.tparams) == 0 && len(s.Vars) == 1 && c.mute == 0
+	known := len(c.tparams) == 0 && len(s.Vars) == 1 && s.Vars[0].Name.Name != "" && c.mute == 0
 	if sel, ok := s.X.(*syntax.Selector); known && ok {
 		switch sel.Sel.Name {
 		case "fields", "values", "variants":
