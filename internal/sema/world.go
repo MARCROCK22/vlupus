@@ -1501,6 +1501,12 @@ func (w *World) unaliased(from *Package, t Type) Type {
 // hasAttr looks for the plain attribute called name, as in @[name] or
 // @[other: 'x'; name].
 func hasAttr(attrs []*syntax.Attr, src, name string) bool {
+	_, ok := attrAfter(attrs, src, name)
+	return ok
+}
+
+// attrAfter returns what follows the name of an attribute, if it is there.
+func attrAfter(attrs []*syntax.Attr, src, name string) (rest string, ok bool) {
 	for _, a := range attrs {
 		text := a.Text(src)
 		var quote byte
@@ -1524,14 +1530,14 @@ func hasAttr(attrs []*syntax.Attr, src, name string) bool {
 					j++
 				}
 				if first && text[i:j] == name {
-					return true
+					return text[j:], true
 				}
 				first = false
 				i = j - 1
 			}
 		}
 	}
-	return false
+	return "", false
 }
 
 func isWord(c byte) bool {

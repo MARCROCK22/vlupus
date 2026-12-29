@@ -11,7 +11,7 @@ import (
 	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
-// V programs name things in places that are not V: SQL, assembly and templates.
+// V programs name things in places that are not V: assembly and templates.
 // The server does not analyze them, but it can say where a name appears.
 
 // mention is a place that may name something.
@@ -48,8 +48,6 @@ func foreign(s *cache.Snapshot, f *cache.File, d syntax.Stmt, name string) (out 
 	}
 	syntax.Walk(d, func(n syntax.Node) bool {
 		switch n := n.(type) {
-		case *syntax.Sql:
-			add(n.Span, words(f, n.Body, name))
 		case *syntax.Asm:
 			add(n.Span, words(f, n.Span, name))
 		case *syntax.ComptimeCall: // $tmpl('a.txt')

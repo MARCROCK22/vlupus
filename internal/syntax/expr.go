@@ -1059,74 +1059,10 @@ func (p *parser) nameExpr() Expr {
 		}
 	case "sql":
 		if (n.Kind == Name || n.Kind == LParen && !attached) && !n.NL && p.sqlFollows() {
-			start := p.next().Pos
-			s := &Sql{}
-			p.withHeader(strictHeader, func() { s.DB = p.expr(precLowest) })
-			from := p.i
-			s.Body, s.Blocks = p.skipBraces(func() bool { return p.sqlWord(s) })
-			for _, t := range p.toks[from:p.i] {
-				if t.Kind == Amp {
-					p.errorAt(t.Pos, t.End, "in `sql` the conditions are joined with `&&`")
-				}
-			}
-			s.Span = p.span(start)
-			return s
+			return p.sql()
 		}
 	}
 	return p.ident()
-}
-
-// sqlWord takes the type that follows the current word of a sql block, if one does.
-func (p *parser) sqlWord(s *Sql) bool {
-	word, last := p.text(p.tok()), p.toks[p.i-1]
-	first := p.nl() || last.Kind == LBrace || last.Kind == Semi || p.text(last) == "dynamic" || p.text(last) == word
-	switch word {
-	case "select", "create", "drop", "insert", "upsert", "delete", "update":
-		if !first {
-			return false
-		}
-		s.Verb, s.Rows, s.Column = word, nil, ""
-	case "from", "into", "table", "join":
-		first = false
-	default:
-		// Height.small, or User.id where there are several tables
-		if p.k() == Name && word[0] >= 'A' && word[0] <= 'Z' && p.peek(1).Kind == Dot && p.peek(2).Kind == Name {
-			id := p.ident()
-			p.next()
-			sel := p.ident()
-			s.Names = append(s.Names, &Selector{exprNode{p.span(id.P)}, id, sel})
-			return true
-		}
-		return false
-	}
-	p.next()
-	switch {
-	case word == "insert" || word == "upsert":
-		if p.k() == Name && p.text(p.peek(1)) == "into" {
-			s.Values = append(s.Values, p.ident())
-		}
-	case word == "select":
-		if p.text(p.tok()) == "distinct" {
-			p.next()
-		}
-		switch next := p.text(p.tok()); next {
-		case "count", "sum", "avg", "min", "max":
-			s.Verb = next
-			if p.peek(1).Kind == LParen && p.peek(2).Kind == Name {
-				s.Column = p.text(p.peek(2))
-			}
-		}
-	case !first || word == "update":
-		if p.k() != Name {
-			break
-		}
-		t := p.typ()
-		s.Tables = append(s.Tables, t)
-		if word == "from" && s.Rows == nil {
-			s.Rows = t
-		}
-	}
-	return true
 }
 
 func (p *parser) sqlFollows() bool {
@@ -1343,7 +1279,7 @@ func (p *parser) mapLit() Expr {
 			_, isCond := key.(*Binary)
 			_, isIf := key.(*If)
 			if (isCond || isIf) && (p.nl() || p.k() == RBrace || (p.k() == Comma || isIf && p.k() == KwIf) && strings.Contains(p.src, "sql")) {
-				val = p.missingExpr() // the conditions of a dynamic `where`
+				val = &BadExpr{exprNode: exprNode{Span{p.prevEnd(), p.prevEnd()}}} // the conditions of a dynamic `where` have none
 				m.Orm = true
 			} else if colon := p.got(Colon); colon || !p.nl() && p.k() != RBrace && p.k() != Comma && p.k() != EOF || !p.nl() && p.want(Colon) {
 				if !colon {

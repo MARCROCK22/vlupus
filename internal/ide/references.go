@@ -57,6 +57,32 @@ func withTwins(s *cache.Snapshot, o *sema.Object) []*sema.Object {
 	return out
 }
 
+// spelled returns the names that o is written with. In SQL a field can be written as its column.
+func spelled(o *sema.Object) []string {
+	if o.Kind == sema.FieldObj {
+		if column := o.Column(); column != "" && column != o.Name {
+			return []string{o.Name, column}
+		}
+	}
+	return []string{o.Name}
+}
+
+// named calls yield for what a file has with the names of o.
+func named(s *cache.Snapshot, path string, o *sema.Object, yield func(*cache.Names)) {
+	for _, name := range spelled(o) {
+		s.Uses(path, name, yield)
+	}
+}
+
+// tidy puts in order the places found with several names, which can have come with each.
+func tidy(refs []Reference, o *sema.Object) []Reference {
+	if len(spelled(o)) == 1 {
+		return refs
+	}
+	slices.SortFunc(refs, func(a, b Reference) int { return int(a.Span.P - b.Span.P) })
+	return slices.Compact(refs)
+}
+
 // uses finds every place that names one of objs, which share their name. With
 // doubts it also returns the places with that name whose meaning is not known, for which
 // nothing can be apart in s.
@@ -70,7 +96,7 @@ func uses(ctx context.Context, s *cache.Snapshot, files []string, objs []*sema.O
 		}
 		f := s.File(files[i])
 		last := syntax.Span{P: -1, E: -1}
-		s.Uses(files[i], o.Name, func(n *cache.Names) {
+		named(s, files[i], o, func(n *cache.Names) {
 			for j := range n.Uses {
 				u := &n.Uses[j]
 				if u.Obj == nil || u.Obj.Name != o.Name || !slices.ContainsFunc(objs, u.Obj.Same) {
@@ -82,6 +108,7 @@ func uses(ctx context.Context, s *cache.Snapshot, files []string, objs []*sema.O
 				}
 			}
 		})
+		found[i] = tidy(found[i], o)
 		if !doubts {
 			return
 		}
@@ -101,7 +128,13 @@ func uses(ctx context.Context, s *cache.Snapshot, files []string, objs []*sema.O
 			if isLocal(o) {
 				continue // its uses are all known
 			}
-			members := map[*syntax.Ident]bool{} // the names that follow a dot or precede a colon
+			members := map[*syntax.Ident]bool{} // the names that follow a dot or precede a colon, and the columns
+			column := func(x syntax.Expr) {
+				if id, ok := x.(*syntax.Ident); ok {
+					members[id] = true
+				}
+			}
+			compared := func(b *syntax.Binary) { column(b.X) }
 			syntax.Walk(d, func(n syntax.Node) bool {
 				switch n := n.(type) {
 				case *syntax.ModuleDecl, *syntax.ImportDecl:
@@ -112,6 +145,17 @@ func uses(ctx context.Context, s *cache.Snapshot, files []string, objs []*sema.O
 					members[n.Name] = true
 				case *syntax.EnumVal:
 					members[n.Name] = true
+				case *syntax.SqlStmt:
+					for _, x := range slices.Concat(n.Columns, n.By) {
+						column(x)
+					}
+					for _, b := range slices.Concat(n.Sets, n.Tests) {
+						compared(b)
+					}
+				case *syntax.MapLit:
+					for i := 0; n.Orm && i < len(n.Keys); i++ {
+						syntax.Terms(n.Keys[i], nil, compared)
+					}
 				case *syntax.Ident:
 					if sema.Plain(n.Name) != o.Name || members[n] != isMember(o) {
 						return true
@@ -151,7 +195,7 @@ func References(ctx context.Context, s *cache.Snapshot, roots []string, path str
 	if u == nil || u.Obj == nil || u.Obj.Magic {
 		return nil
 	}
-	files := candidates(ctx, s, roots, path, u.Obj, u.Obj.Name)
+	files := candidates(ctx, s, roots, path, u.Obj, spelled(u.Obj)...)
 	if len(files) > Many {
 		s = s.Aside()
 		if u = open(s, path).in.UseAt(off); u == nil || u.Obj == nil {
@@ -199,7 +243,7 @@ func Highlight(s *cache.Snapshot, path string, off int) []Reference {
 	}
 	var refs []Reference
 	last := syntax.Span{P: -1, E: -1}
-	s.Uses(path, name, func(n *cache.Names) {
+	named(s, path, objs[0], func(n *cache.Names) {
 		for i := range n.Uses {
 			x := &n.Uses[i]
 			at := syntax.Span{P: x.Span.P + n.By, E: x.Span.E + n.By}
@@ -218,6 +262,7 @@ func Highlight(s *cache.Snapshot, path string, off int) []Reference {
 			refs = append(refs, Reference{Location{v.file, at}, x.Def && !x.Obj.Magic})
 		}
 	})
+	refs = tidy(refs, objs[0])
 	for _, o := range objs {
 		// The branch of a $if that is not for this platform is not analyzed.
 		if l, ok := locate(s, o); ok && l.File == v.file && !slices.ContainsFunc(refs, func(r Reference) bool { return r.Location == l }) {

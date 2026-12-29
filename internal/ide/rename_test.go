@@ -254,11 +254,28 @@ fn main() { helper() }
 struct Person { age int }
 fn find(db int) {
 	min| := 3
-	rows := sql db { select from Person where age > min }!
+	rows := sql db { select from Person where age > min limit min }!
 	println(rows)
 }
 fn other() { min := 1 println(min) }
-`, "least", "main.v:3: \tleast := 3\n? main.v:4"},
+`, "least", "main.v:3: \tleast := 3\nmain.v:4: \trows := sql db { select from Person where age > least limit least }!"},
+		{"like a word of sql", `
+-- main.v --
+struct Person { age int }
+fn find(db int) {
+	limit| := 3
+	rows := sql db { select from Person limit limit }!
+	println(rows)
+}
+`, "most", "main.v:3: \tmost := 3\nmain.v:4: \trows := sql db { select from Person limit most }!"},
+		{"field like a column of who knows what", `
+-- main.v --
+struct Person { age| int }
+fn find(db int) {
+	rows := sql db { select from Nobody where age > 3 }!
+	println(rows)
+}
+`, "years", "main.v:1: struct Person { years int }\n? main.v:3"},
 		{"sql field", `
 -- main.v --
 struct Person { age| int }
@@ -266,7 +283,35 @@ fn find(db int) {
 	rows := sql db { select from Person where age > 3 }!
 	println(rows)
 }
-`, "years", "main.v:1: struct Person { years int }\n? main.v:3"},
+`, "years", "main.v:1: struct Person { years int }\nmain.v:3: \trows := sql db { select from Person where years > 3 }!"},
+		{"column of sql", `
+-- main.v --
+struct Person { age int }
+struct City { age int }
+fn find(db int, age int) {
+	rows := sql db { select from Person where age| > age order by age }!
+	sql db { update Person set age = age + 1 where age == 1 }!
+	println(rows)
+	other := sql db { select from City where age > 3 }!
+	println(other)
+}
+`, "years", "main.v:1: struct Person { years int }\nmain.v:4: \trows := sql db { select from Person where years > age order by years }!\nmain.v:5: \tsql db { update Person set years = years + 1 where years == 1 }!"},
+		{"field with another name in sql", `
+-- main.v --
+struct Person { age| int @[sql: 'column'] }
+fn find(db int) {
+	rows := sql db { select from Person where age > 3 order by column }!
+	println(rows)
+}
+`, "years", "main.v:1: struct Person { years int @[sql: 'column'] }\nmain.v:3: \trows := sql db { select from Person where years > 3 order by column }!"},
+		{"like the variable that a column is compared with", `
+-- main.v --
+struct Person { age| int }
+fn find(db int, years int) {
+	rows := sql db { select from Person where age > years }!
+	println(rows)
+}
+`, "years", "main.v:1: struct Person { years int }\nmain.v:3: \trows := sql db { select from Person where years > years }!"},
 		{"assembly", `
 -- main.v --
 fn main() {

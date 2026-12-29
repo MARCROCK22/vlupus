@@ -369,6 +369,9 @@ fn show(any Any) {
 		One, Two { println(any.name) }
 	}
 	list := chan int{cap: 2}
+	sql list {
+		select from Two where name == list order by name
+	} or {}
 }
 `
 	path := filepath.Join(vtest.Write(t, "-- main.v --\n"+src), "main.v")
@@ -380,7 +383,7 @@ fn show(any Any) {
 		}
 	}
 	want := []string{"Base struct 1", "Base struct 0", "name property 1", "name property 1", "linux variable 110", "never variable 110",
-		"Base property 0", "Base struct 0", "Base property 0", "name property 0", "cap property 100"}
+		"Base property 0", "Base struct 0", "Base property 0", "name property 0", "cap property 100", "name property 0", "name property 0"}
 	if !slices.Equal(got, want) {
 		t.Errorf("got %q\nwant %q", got, want)
 	}
@@ -397,6 +400,7 @@ func TestHighlights(t *testing.T) {
 		types + "fn f(x Any, a A) {\n\tprintln(a.^name)\n\tmatch x {\n\t\tA, B { println(x.name) }\n\t\telse {}\n\t}\n}\n",
 		"$if windows {\n\tfn size() int { return 1 }\n} $else {\n\tfn size() int { return 2 }\n}\n\nfn main() {\n\tprintln(^size())\n}\n",
 		"module lib\n\nfn size() int { return 1 }\n\nfn twice() int { return ^size() + size() }\n-- main.c.v --\nmodule lib\n\nfn size() int { return 2 }\n",
+		"struct A {\n\tname string @[sql: 'title']\n}\n\nfn f(db int, name string) ! {\n\tsql db { select from A where ^title == name order by name }!\n}\n",
 	} {
 		before, after, _ := strings.Cut(src, "^")
 		path := filepath.Join(vtest.Write(t, "-- main.v --\n"+before+after), "main.v")
@@ -411,6 +415,7 @@ func TestHighlights(t *testing.T) {
 func TestReferencesWithoutImport(t *testing.T) {
 	for _, src := range []string{
 		"-- main.v --\nfn main() {\n\tf := $embed_file('main.v')\n\tprintln(f.^len + f.len)\n}\n",
+		"-- a.v --\nmodule a\n\npub struct A {\npub:\n\tname string @[sql: 'title']\n}\n-- main.v --\nimport a\n\nfn f(db int) ! {\n\tsql db { select from a.A where ^title == '' order by title }!\n}\n",
 		"-- a.v --\nmodule a\n-- c.v --\nmodule c\n\npub fn one() int { return 1 }\n-- main.v --\nimport c\n\nfn main() {\n\tprintln(c.^one() + c.one())\n}\n",
 	} {
 		before, after, _ := strings.Cut(src, "^")

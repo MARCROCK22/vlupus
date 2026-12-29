@@ -1,0 +1,102 @@
+package syntax
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+)
+
+// query writes the statements of the block of sql in src, a part after the other.
+func query(f *File, src string) string {
+	var out []string
+	part := func(name string, n ...Node) {
+		for _, n := range n {
+			out = append(out, fmt.Sprintf("%s %s", name, src[n.Pos():n.End()]))
+		}
+	}
+	each := func(name string, list []Expr) {
+		for _, x := range list {
+			part(name, x)
+		}
+	}
+	tests := func(name string, list []*Binary) {
+		for _, b := range list {
+			out = append(out, fmt.Sprintf("%s %s %s %s", name, src[b.X.Pos():b.X.End()], b.Op, src[b.Y.Pos():b.Y.End()]))
+		}
+	}
+	find := func(n Node) bool {
+		s, ok := n.(*SqlStmt)
+		if !ok {
+			return true
+		}
+		verb := s.Verb
+		if s.Dynamic {
+			verb = "dynamic " + verb
+		}
+		out = append(out, strings.TrimSpace(verb+" "+s.Gives))
+		if s.Table != nil {
+			part("table", s.Table)
+		}
+		each("join", s.Joined)
+		each("column", s.Columns)
+		each("by", s.By)
+		tests("set", s.Sets)
+		tests("test", s.Tests)
+		each("data", s.Data)
+		each("value", s.Values)
+		return false
+	}
+	for _, d := range f.Decls {
+		Walk(d, find)
+	}
+	return strings.Join(out, "; ")
+}
+
+func TestSql(t *testing.T) {
+	for _, tt := range [][2]string{
+		{"create table User\ndrop table mod.User", "create; table User; drop; table mod.User"},
+		{"insert a into User\nupsert b into User", "insert; table User; value a; upsert; table User; value b"},
+		{"insert delete into User\nselect from User limit limit offset offset", "insert; table User; value delete; select; table User; value limit; value offset"},
+		{"select from User limit order by age", "select; table User; by age"},
+		{"select from User", "select; table User"},
+		{"select from Row[int] where id == 1", "select; table Row[int]; test id == 1"},
+		{"select distinct name, User.age from User", "select; table User; column name; column User.age"},
+		{"select count from User where age > 3", "select count; table User; test age > 3"},
+		{"select sum(age) from User", "select sum; table User; column age"},
+		{"select from User where age > 3 && name == wanted order by age desc limit n offset 2",
+			"select; table User; by age; test age > 3; test name == wanted; value n; value 2"},
+		{"select from User where (a == b.c(d) || e != -1) and f !in [1, 2] or type == .g",
+			"select; table User; test a == b.c(d); test e != -1; test f !in [1, 2]; test type == .g"},
+		{"select from User where name like 'a%' && nick is none && age !is none",
+			"select; table User; test name name 'a%'; test nick is none; test age !is none"},
+		{"select from User where id == f() or { 1 } && age == x + 1",
+			"select; table User; test id == f() or { 1 }; test age == x + 1"},
+		{"select from User left join City on User.city == City.id where City.name == 'x' order by User.age",
+			"select; table User; join City; column User.city; column City.id; by User.age; test City.name == 'x'"},
+		{"update User set age = age + 1, name = 'a' where id == 1\nselect from User",
+			"update; table User; set age = age + 1; set name = 'a'; test id == 1; select; table User"},
+		{"update User set name = rows.name where id == rows.id", "update; table User; set name = rows.name; test id == rows.id"},
+		{"dynamic select from User where filter limit 1", "dynamic select; table User; data filter; value 1"},
+		{"dynamic update User set data where id == 1", "dynamic update; table User; test id == 1; data data"},
+		{"dynamic select from User where {\nif a { b == c },\nd > 1\n} order by e", "dynamic select; table User; by e; data {\nif a { b == c },\nd > 1\n}"},
+		// Half written.
+		{"select from", "select"},
+		{"select from User where", "select; table User"},
+		{"select from User where na", "select; table User; column na"},
+		{"select from User where name ==", "select; table User; test name == "},
+		{"select from User where name == && age == 1", "select; table User; test name == ; test age == 1"},
+		{"select from User where name == (a\nselect from City", "select; table User; test name == (a; select; table City"},
+		{"update User set\nselect from User", "update; table User; select; table User"},
+		{"update User set age =", "update; table User; set age = "},
+		{"insert\nselect from User", "insert; select; table User"},
+	} {
+		src := in("a := sql db {\n" + tt[0] + "\n}!\nb := 1")
+		f := parseOK(t, src)
+		if got := query(f, src); got != tt[1] {
+			t.Errorf("%q gives\n%s\nnot\n%s", tt[0], got, tt[1])
+		}
+		if n := len(body(f, "f")); n != 2 {
+			t.Errorf("%q leaves %d statements, not 2", tt[0], n)
+		}
+	}
+}

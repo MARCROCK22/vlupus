@@ -857,6 +857,19 @@ fn main() {
 	}
 }
 `,
+	"columns of sql": `
+struct Person {
+	name string @[sql: 'title']
+	age  int
+}
+
+fn find(db int, age int) ! {
+	rows := sql db {
+		select from Person where /*: age int // field of Person */age > /*: age int */age && /*: name string // field of Person */title == '' order by /*: age int // field of Person */age
+	}!
+	println(rows)
+}
+`,
 	"constants that depend on flags": `
 const biggest = $if other ? {
 	biggest_there()

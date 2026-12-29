@@ -2738,6 +2738,111 @@ fn f(db voidptr) ! {
 fn main() {
 	f(unsafe { nil }) or {}
 }
+-- sql_columns.v --
+struct Base {
+	author string
+}
+
+struct Person {
+	Base
+	id     int @[primary]
+	name   string @[sql: 'title']
+	age    int
+	secret int @[skip]
+	hidden int @[sql: '-']
+}
+
+struct City {
+	id int
+}
+
+const top = 3
+
+fn q1(db voidptr, arg int) ! {
+	a := sql db {
+		select from Person where id == 1 and nothing == 1
+	}!
+	println(a)
+}
+
+fn q2(db voidptr, arg int) ! {
+	a := sql db {
+		select from Person where age == arg + 1 && age == arg order by age
+	}!
+	println(a)
+}
+
+fn q3(db voidptr, arg int) ! {
+	a := sql db {
+		select from Person where title == 'a' && author == 'b' && Base.author != 'c'
+	}!
+	println(a)
+}
+
+fn q4(db voidptr, arg int) ! {
+	a := sql db {
+		select from Person where Person.nothing == 1
+	}!
+	println(a)
+}
+
+fn q5(db voidptr, arg int) ! {
+	a := sql db {
+		select from Person where nothing.name == 1
+	}!
+	println(a)
+}
+
+fn q6(db voidptr, arg int) ! {
+	a := sql db {
+		select nothing from Person
+	}!
+	println(a)
+}
+
+fn q7(db voidptr, arg int) ! {
+	a := sql db {
+		select sum(nothing) from Person
+	}!
+	println(a)
+}
+
+fn q8(db voidptr, arg int) ! {
+	a := sql db {
+		select from Person join City on Person.age == City.id where City.id == 1 order by Person.id
+	}!
+	println(a)
+}
+
+fn q9(db voidptr, arg int) ! {
+	filter := {
+		secret == 1
+	}
+	a := sql db {
+		dynamic select from Person where filter
+	}!
+	println(a)
+}
+
+fn q10(db voidptr, arg int) ! {
+	sql db {
+		update Person set age = 1 where nothing == 1
+	}!
+}
+
+fn q11(db voidptr, arg int) ! {
+	sql db {
+		update Person set nothing = 1 where id == 1
+	}!
+}
+
+fn q12(db voidptr, arg int) ! {
+	sql db {
+		update Person set age = age * 2 where age == age + 1
+	}!
+}
+
+fn main() {}
 -- types_in_c_functions.v --
 struct C.Only {}
 

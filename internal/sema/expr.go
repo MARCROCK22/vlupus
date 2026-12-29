@@ -306,50 +306,6 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 	return nil
 }
 
-// query types what a sql block gives.
-func (c *checker) query(x *syntax.Sql) Type {
-	c.value(x.DB, nil)
-	c.textUses(x.Body)
-	for _, v := range x.Values {
-		c.value(v, nil)
-	}
-	var rows Type
-	c.mute++ // V says nothing of a table that it does not know
-	for _, table := range x.Tables {
-		if t := c.typ(table); table == x.Rows {
-			rows = t
-		}
-	}
-	for _, name := range x.Names {
-		t := c.typ(name.X)
-		m, _ := c.member(t, Plain(name.Sel.Name))
-		if m.Obj == nil || m.Obj.Kind != FieldObj {
-			m, _ = c.static(t, name.Sel.Name, false)
-		}
-		if m.Obj != nil {
-			c.use(name.Sel, m.Obj)
-		}
-	}
-	c.mute--
-	switch x.Verb {
-	case "":
-		return &Result{Void}
-	case "select":
-		if rows == nil {
-			return nil
-		}
-		return &Result{&Array{rows}}
-	case "sum", "avg", "min", "max":
-		if m, f := c.member(rows, Plain(x.Column)); f == present {
-			if t := c.aggregate(x.Verb, m.Type); t != nil {
-				return &Result{&Option{t}}
-			}
-		}
-		return nil
-	}
-	return &Result{Int}
-}
-
 // bound types one end of a range, which cannot be an option.
 func (c *checker) bound(x syntax.Expr, want Type) Type {
 	t := c.value(x, want)
@@ -369,25 +325,6 @@ func (c *checker) library(module, name string) Type {
 		}
 	}
 	return nil
-}
-
-// aggregate is the type that SQL gives for the sum, min or max of a column of type t: V only
-// has these.
-func (c *checker) aggregate(verb string, t Type) Type {
-	if o, ok := t.(*Option); ok {
-		t = o.Elem
-	}
-	t = c.under(t)
-	n, _ := t.(*Named)
-	switch {
-	case t == nil:
-		return nil
-	case verb == "avg" || isFloat(t):
-		return F64
-	case t == String || n != nil && n.Name == "Time" && n.Mod == "time":
-		return t
-	}
-	return Int
 }
 
 // result is the type of $res(), or of $res(i) where a function returns several values.
@@ -1994,11 +1931,11 @@ func (c *checker) shorter(x syntax.Expr, elem, t Type) bool {
 }
 
 func (c *checker) mapLit(x *syntax.MapLit, want Type) Type {
-	if x.Orm { // it names the columns of a table
+	if x.Orm { // it names the columns of a table, which the query tells
 		c.textUses(x.Span)
 		c.mute++
 		for _, k := range x.Keys {
-			c.dynamic(k)
+			c.dynamic(k, func(b *syntax.Binary) { c.value(b.Y, nil) })
 		}
 		c.mute--
 		return c.library("orm", "QueryData")
@@ -2036,37 +1973,6 @@ func (c *checker) mapLit(x *syntax.MapLit, want Type) Type {
 		return nil
 	}
 	return &Map{key, val}
-}
-
-// dynamic reads a condition for the ORM, which has the name of a column on the left of what
-// it compares.
-func (c *checker) dynamic(x syntax.Expr) {
-	switch x := x.(type) {
-	case *syntax.Paren:
-		c.dynamic(x.X)
-	case *syntax.Binary:
-		if x.Op == syntax.AndAnd || x.Op == syntax.OrOr {
-			c.dynamic(x.X)
-			c.dynamic(x.Y)
-		} else {
-			c.value(x.Y, nil)
-		}
-	case *syntax.If:
-		for _, b := range x.Branches {
-			s := c.open(b)
-			if g, ok := b.Cond.(*syntax.Guard); ok {
-				c.guard(g)
-			} else if b.Cond != nil {
-				c.value(b.Cond, Bool)
-			}
-			for _, s := range b.Body.Stmts {
-				if s, ok := s.(*syntax.ExprStmt); ok {
-					c.dynamic(s.X)
-				}
-			}
-			c.close(s)
-		}
-	}
 }
 
 func (c *checker) fnLit(x *syntax.FnLit) Type {

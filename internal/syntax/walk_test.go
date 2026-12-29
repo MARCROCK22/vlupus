@@ -89,6 +89,12 @@ fn (mut s S[T]) f[T](a int, ...b string) !(int, string) {
 	g(mut q, a: 1)
 	x := []map[string]&chan int{}
 	y := fn (int) int {}
+	db := sql conn {
+		insert a into S
+		select sum(b) from S join U on S.a == U.a where b == 1 order by b limit 1
+		dynamic update S set { a = 1 } where b == 2
+		update S set a = 1 where b in [1]
+	}!
 	z.$(f.name) = -1
 	return 1, 'x'
 }

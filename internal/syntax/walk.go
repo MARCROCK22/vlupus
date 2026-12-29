@@ -109,9 +109,16 @@ func Children(n Node, f func(Node)) {
 		each(n.Args, f)
 	case *Sql:
 		node(n.DB, f)
+		each(n.Stmts, f)
+	case *SqlStmt:
 		sorted(f, func(f func(Node)) {
-			each(n.Tables, f)
-			each(n.Names, f)
+			each(n.Columns, f)
+			node(n.Table, f)
+			each(n.Joined, f)
+			each(n.By, f)
+			each(n.Sets, f)
+			each(n.Tests, f)
+			each(n.Data, f)
 			each(n.Values, f)
 		})
 	case *MutExpr:

@@ -1022,6 +1022,16 @@ fn (b Box) sized(s Size) string {
 		{"fn f(db int, rows []User) {\n\tsql db {\n\t\tupdate User set name = rows.n¦ where id == rows.id\n\t}!\n}", "name: field string", ""},
 		{"fn f(filter User) {\n\twhere := {\n\t\tif title := filter.name {\n\t\t\tname == t¦\n\t\t},\n\t}\n\tx := 'sql'\n}", "title: variable string", ""},
 		{"fn f(db int) {\n\tx := sql db {\n\t\tselect from User where User.¦ == 1\n\t}!\n}", "id: field int", "size"},
+		{"fn f(db int) {\n\tx := sql db {\n\t\tselect from User\n\t\tselect from Box where ¦\n\t}!\n}", "size: field Size, order: keyword", "id"},
+		{"fn f(db int) {\n\tx := sql db {\n\t\tselect from User\n\t\tselect ¦\n\t}!\n}", "id: field int, from: keyword", "size"},
+		{"fn f(db int) {\n\tx := sql db {\n\t\tselect ¦ from Box\n\t}!\n}", "size: field Size, count: keyword", "id"},
+		{"fn f(db int) {\n\tx := sql db {\n\t\tselect from User join Box on User.id == Box.¦\n\t}!\n}", "size: field Size", "id"},
+		{"fn f(db int) {\n\tx := sql db {\n\t\tselect from User where id == 1 order by ¦\n\t}!\n}", "id: field int, desc: keyword", "size"},
+		{"fn f(db int) {\n\tx := sql db {\n\t\tselect from User where id is n¦\n\t}!\n}", "none: keyword", ""},
+		{"fn f(db int, some bool) {\n\tx := sql db {\n\t\tdynamic select from Box where {\n\t\t\tif some {\n\t\t\t\ts¦\n\t\t\t}\n\t\t}\n\t}!\n}", "size: field Size, some: variable bool", "id"},
+		{"fn f(db int, some bool) {\n\tx := sql db {\n\t\tdynamic select from Box where {\n\t\t\tif some {\n\t\t\t\tsize == .¦\n\t\t\t}\n\t\t}\n\t}!\n}", "small: value, large", "size"},
+		{"struct Kept {\n\tid int\n\tkey string @[skip]\n\town string @[sql: '-']\n\tnick string @[sql: 'other']\n}\n\nfn f(db int) {\n\tx := sql db {\n\t\tselect from Kept where ¦\n\t}!\n}", "id: field int, nick: field string", "key own"},
+		{"fn f(db int, some bool) {\n\tfilter := {\n\t\tif some {\n\t\t\tid == 1\n\t\t},\n\t\tif !some {\n\t\t\tn¦\n\t\t}\n\t}\n\tx := sql db {\n\t\tdynamic select from User where filter\n\t}!\n}", "name: field string", "size"},
 	} {
 		c.check(t, "main.v", rest)
 	}

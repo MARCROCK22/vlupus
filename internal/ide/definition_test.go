@@ -62,6 +62,88 @@ fn may(n i64) !i64 {
 	return n
 }
 `,
+	"columns in sql": `
+import time
+
+enum Height {
+	small
+	/*l*/tall
+}
+
+struct /*b*/Base {
+	/*w*/author string
+}
+
+struct /*p*/Person {
+	Base
+	/*i*/id     int    @[primary; sql: 'other']
+	/*n*/name   string @[sql: 'title']
+	/*a*/age    int
+	/*h*/height Height
+	/*y*/city   int
+}
+
+struct /*q*/City {
+	/*c*/id  int
+	/*d*/name string
+}
+
+fn plain(db int, /*x*/name string, /*z*/age int) ! {
+	rows := sql db {
+		select from /*>p*/Person where /*>n*/name == /*>x*/name && (/*>a*/age > /*>a*/age + /*>z*/age || /*>h*/height == ./*>l*/tall) order by /*>a*/age desc limit /*>z*/age
+		select /*>i*/id, /*>n*/name from Person where /*>i*/other == 1 and /*>n*/title like 'a%'
+		select sum(/*>a*/age) from Person where /*>a*/age in [1, /*>z*/age] && /*>w*/author == 'b' && /*>b*/Base./*>w*/author != 'c'
+		select from Person where /*>none*/nothing == 1
+	}!
+	println(rows)
+}
+
+fn joined(db int) ! {
+	rows := sql db {
+		select from Person left join /*>q*/City on /*>p*/Person./*>y*/city == /*>q*/City./*>c*/id where /*>q*/City./*>d*/name == 'x' && /*>i*/id == 1
+	}!
+	println(rows)
+}
+
+fn set(db int, /*v*/age int, /*r*/rows []Person, /*o*/one Person) ! {
+	sql db {
+		update Person set /*>a*/age = /*>a*/age * 2 + /*>v*/age, /*>n*/name = /*>o*/one./*>n*/name where /*>i*/id == /*>o*/one./*>i*/id
+		update Person set /*>a*/age = /*>v*/age where /*>i*/id == 1
+		update Person set /*>n*/name = /*>r*/rows./*>n*/name where /*>i*/id == /*>r*/rows./*>i*/id
+		delete from Person where /*>w*/author == 'a'
+		insert /*>o*/one into Person
+	}!
+}
+
+fn dynamic(db int, /*t*/name ?string, some bool) ! {
+	/*f*/filter := {
+		if /*k*/title := /*>t*/name {
+			/*>n*/name == /*>k*/title
+		},
+		if some {
+			/*>h*/height == ./*>l*/tall
+		},
+		/*>a*/age > 3
+	}
+	/*e*/changes := {
+		if some {
+			/*>a*/age = 3
+		}
+	}
+	rows := sql db {
+		dynamic select from Person where /*>f*/filter order by /*>i*/id
+	}!
+	println(rows)
+	sql db {
+		dynamic update Person set /*>e*/changes where /*>i*/id == 1
+		dynamic update Person set {
+			if some {
+				/*>h*/height == ./*>l*/tall
+			}
+		} where /*>i*/id == 1
+	}!
+}
+`,
 	"sql": `
 struct /*u*/User {
 	/*n*/name string
@@ -74,7 +156,7 @@ struct Pet {
 fn find(db int) ! {
 	users := sql db {
 		create table /*>u*/User
-		select from /*>u*/User where name in (select owner from Pet)
+		select from /*>u*/User where /*>n*/name in (select owner from Pet)
 	}!
 	println(users[0]./*>n*/name)
 	first := sql db {
@@ -82,7 +164,7 @@ fn find(db int) ! {
 	} or { [] }
 	println(first[0]./*>o*/owner)
 	/*c*/count := sql db {
-		select count from Pet where owner == 'a'
+		select count from Pet where /*>o*/owner == 'a'
 	}!
 	println(/*>c*/count + 1)
 }
@@ -838,11 +920,11 @@ struct /*u*/User {
 
 fn find(db int) ! {
 	users := sql db {
-		select from User where height == Height./*>s*/small && /*>u*/User./*>n*/name == 'a'
+		select from User where /*>h*/height == Height./*>s*/small && /*>u*/User./*>n*/name == 'a'
 	}!
 	println(users[0].name)
 	some := sql db {
-		select name, height from User
+		select /*>n*/name, /*>h*/height from User
 	}!
 	println(some[0]./*>h*/height)
 }

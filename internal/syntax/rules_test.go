@@ -445,6 +445,10 @@ func TestPlaces(t *testing.T) {
 		"@[a]\nfn f[T Foo, U Bar](a, b int, c mod.Foo) (int, string) {}\nfn g(a, ) {}\nfn (a) h() {}\nfn i(a ...) {}\n",
 		"const (\n\t@[a]\n\tb = 1\n\tc\n)\nconst C.X Foo\ntype Foo = Bar(int, int) | Baz\ntype Bar = \n",
 		in("a := '${b:(c)} ${d:0(e).(f)f}'\nsql g {\n\tinsert h into Foo\n\tselect from Bar where Bar.i == 1\n}"),
+		in("a := sql b {\n\tselect c, d from Foo inner join Bar on Foo.e == Bar.f where g > 1 && h like 'i' order by j desc limit k offset 2\n\tselect sum(l) from Foo\n}"),
+		in("sql b {\n\tupdate Foo set c = 1, d = e + 1 where f in [g, 2] || !h\n\tdelete from Foo where i ==\n\tupdate Foo set j =\n}"),
+		in("sql b {\n\tdynamic update Foo set {\n\t\tif c {\n\t\t\td == e\n\t\t}\n\t} where f\n\tdynamic select from Foo where {\n\t\tg == 1\n\t} order by h limit\n}"),
+		in("sql b {\n\tselect c from\n}\nsql b {\n\tinsert\n}\nsql b {\n\tselect from Foo where c.\n}"),
 		in("a := {'b': 1, ...c, 'd': 2}\ne := {...f, 'g': 3}\nh := Foo{...i, j: 2}\nk(mut l, m: 1)"),
 	}
 	for _, code := range broken {

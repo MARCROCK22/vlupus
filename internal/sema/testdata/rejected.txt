@@ -1999,6 +1999,202 @@ fn main() {
 		insert second into User // ERROR undefined name `second`
 	}!
 }
+-- sql_columns_wrong.v --
+struct Base {
+	author string
+}
+
+struct Person {
+	Base
+	id     int @[primary]
+	name   string @[sql: 'title']
+	age    int
+	secret int @[skip]
+	hidden int @[sql: '-']
+}
+
+struct City {
+	id int
+}
+
+const top = 3
+
+fn q1(db voidptr, arg int) ! {
+	a := sql db {
+		select from Person where nothing == 1 // ERROR the table `Person` has no column `nothing`
+	}!
+	println(a)
+}
+
+fn q2(db voidptr, arg int) ! {
+	a := sql db {
+		select from Person where id == 1 && (nothing > 1 || age == 2) // ERROR the table `Person` has no column `nothing`
+	}!
+	println(a)
+}
+
+fn q3(db voidptr, arg int) ! {
+	a := sql db {
+		select from Person where secret == 1 // ERROR the table `Person` has no column `secret`
+	}!
+	println(a)
+}
+
+fn q4(db voidptr, arg int) ! {
+	a := sql db {
+		select from Person where hidden == 1 // ERROR the table `Person` has no column `hidden`
+	}!
+	println(a)
+}
+
+fn q5(db voidptr, arg int) ! {
+	a := sql db {
+		select from Person where nothing like 'a%' // ERROR the table `Person` has no column `nothing`
+	}!
+	println(a)
+}
+
+fn q6(db voidptr, arg int) ! {
+	a := sql db {
+		select from Person order by nothing // ERROR the table `Person` has no column `nothing`
+	}!
+	println(a)
+}
+
+fn q7(db voidptr, arg int) ! {
+	a := sql db {
+		select from Person order by author // ERROR V only takes here the fields that `Person` declares, by their names
+	}!
+	println(a)
+}
+
+fn q8(db voidptr, arg int) ! {
+	a := sql db {
+		select from Person order by title // ERROR V only takes here the fields that `Person` declares, by their names
+	}!
+	println(a)
+}
+
+fn q9(db voidptr, arg int) ! {
+	a := sql db {
+		select from Person order by secret // ERROR the table `Person` has no column `secret`
+	}!
+	println(a)
+}
+
+fn q10(db voidptr, arg int) ! {
+	a := sql db {
+		select from Person join City on Person.age == City.id where City.id == 1 order by Person.nothing // ERROR the table `Person` has no column `nothing`
+	}!
+	println(a)
+}
+
+fn q11(db voidptr, arg int) ! {
+	a := sql db {
+		select from Person join City on Person.age == City.id where City.id == 1 order by Person.author // ERROR V only takes here the fields that `Person` declares, by their names
+	}!
+	println(a)
+}
+
+fn q12(db voidptr, arg int) ! {
+	a := sql db {
+		select from Person where age == wanted // ERROR undefined name `wanted`
+	}!
+	println(a)
+}
+
+fn q13(db voidptr, arg int) ! {
+	a := sql db {
+		select from Person where age == wanted[0] // ERROR undefined name `wanted`
+	}!
+	println(a)
+}
+
+fn q14(db voidptr, arg int) ! {
+	a := sql db {
+		select from Person where age == wanted + 1 // ERROR undefined name `wanted`
+	}!
+	println(a)
+}
+
+fn q15(db voidptr, arg int) ! {
+	a := sql db {
+		select from Person where age == id // ERROR V does not compare a column with another one, as `id`
+	}!
+	println(a)
+}
+
+fn q16(db voidptr, arg int) ! {
+	a := sql db {
+		select from Person where age == age + 1 // ERROR V does not compare a column with another one, as `age`
+	}!
+	println(a)
+}
+
+fn q17(db voidptr, arg int) ! {
+	a := sql db {
+		select from Person where age == top // ERROR V does not see the constant `top` here: it only looks for variables
+	}!
+	println(a)
+}
+
+fn q18(db voidptr, arg int) ! {
+	filter := {
+		nothing == 1 // ERROR the table `Person` has no column `nothing`
+	}
+	a := sql db {
+		dynamic select from Person where filter
+	}!
+	println(a)
+}
+
+fn q19(db voidptr, arg int) ! {
+	filter := {
+		author == 'a' // ERROR V only takes here the fields that `Person` declares, by their names
+	}
+	a := sql db {
+		dynamic select from Person where filter
+	}!
+	println(a)
+}
+
+fn q20(db voidptr, arg int) ! {
+	filter := {
+		title == 'a' // ERROR V only takes here the fields that `Person` declares, by their names
+	}
+	a := sql db {
+		dynamic select from Person where filter
+	}!
+	println(a)
+}
+
+fn q21(db voidptr, arg int) ! {
+	a := sql db {
+		dynamic select from Person where {
+			nothing == 1 // ERROR the table `Person` has no column `nothing`
+		}
+	}!
+	println(a)
+}
+
+fn q22(db voidptr, arg int) ! {
+	changes := {
+		nothing == 1 // ERROR the table `Person` has no column `nothing`
+	}
+	sql db {
+		dynamic update Person set changes where id == arg
+	}!
+}
+
+fn q23(db voidptr, arg int) ! {
+	sql db {
+		dynamic update Person set {
+			age == arg
+		} where nothing == 1 // ERROR the table `Person` has no column `nothing`
+	}!
+}
+
+fn main() {}
 -- asm_unknown.v --
 fn main() {
 	mut a := 1
