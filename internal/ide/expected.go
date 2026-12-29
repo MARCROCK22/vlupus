@@ -165,7 +165,7 @@ func (h *hope) around(in *sema.Info, path []syntax.Node, off int) {
 			h.asked, h.exact = i > 0, true
 		case *syntax.ArrayLit:
 			h.exact, h.listed = true, true
-			h.untold = off <= n.Elems[0].End() && defines(path[:i])
+			h.untold = len(n.Elems) > 0 && off <= n.Elems[0].End() && defines(path[:i])
 			for _, x := range n.Elems { // another one can tell something else
 				if t := in.TypeOf(x); (x.End() < off || off < x.Pos()) && sema.Known(t) && !alike(in, h.typ, t) {
 					h.typ = nil
