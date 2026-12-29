@@ -518,6 +518,7 @@ func (c *checker) define(s *syntax.DefineStmt) {
 	case len(s.Rhs) == len(s.Vars):
 		for i, r := range s.Rhs {
 			t := c.exprValued(r, nil)
+			c.notType(r, t)
 			c.lends(r, s.Vars[i].Mut)
 			if p, ok := r.(*syntax.Postfix); ok && (p.Op == syntax.Inc || p.Op == syntax.Dec) && c.info != nil {
 				t = c.record(p, c.info.typeOf(p.X)) // x := i++
@@ -1272,6 +1273,7 @@ func comptimeKind(name string) bool {
 
 func (c *checker) comptimeFor(s *syntax.ForIn, bind func(int, Type)) {
 	var t Type
+	some := false
 	if sel, ok := s.X.(*syntax.Selector); ok {
 		c.mute++
 		of, _ := c.expr(sel.X, nil).(*typeValue)
@@ -1285,16 +1287,145 @@ func (c *checker) comptimeFor(s *syntax.ForIn, bind func(int, Type)) {
 				t = named(o, nil)
 			}
 		}
+		some = of != nil && c.hasSome(of.T, sel.Sel.Name)
 	} else { // 'a b'.fields(), or split
 		c.mute++
 		t = elemOf(c.base(c.value(s.X, nil)))
 		c.mute--
+		if call, ok := s.X.(*syntax.Call); ok {
+			if sel, ok := call.Fn.(*syntax.Selector); ok {
+				_, some = sel.X.(*syntax.StringLit)
+			}
+		}
 	}
 	bind(len(s.Vars)-1, t)
+	known := len(c.tparams) == 0 && len(s.Vars) == 1 && c.mute == 0
+	if sel, ok := s.X.(*syntax.Selector); known && ok {
+		switch sel.Sel.Name {
+		case "fields", "values", "variants":
+			c.membersOf(s.Vars[0].Name.Name, t, s.Body)
+		}
+	}
+	defer func(old *each) { c.each = old }(c.each)
+	if c.each = nil; known && some {
+		c.each = &each{s.Vars[0].Name.Name, s.Body.Stmts}
+	}
 	// The body is compiled once per element, each time with other types.
 	c.mute++
 	c.block(s.Body)
 	c.mute--
+}
+
+// each is the variable of the `$for` whose body is being checked, and the statements of which V
+// tells one by one if they depend on it. It checks the ones that do not as any other.
+type each struct {
+	name string
+	list []syntax.Stmt
+}
+
+// inEach checks a statement in the body of a `$for`.
+func (c *checker) inEach(s syntax.Stmt) {
+	e := c.each
+	defer func() { c.each = e }()
+	c.each = nil
+	if !slices.Contains(e.list, s) {
+		c.stmt(s)
+		return
+	}
+	if !hasWord(c.unit.File.Src[s.Pos():s.End()], e.name) {
+		c.mute--
+		c.names++
+		c.stmt(s)
+		c.names--
+		c.mute++
+		return
+	}
+	var bodies []*syntax.Block
+	switch s := s.(type) {
+	case *syntax.Block:
+		bodies = append(bodies, s)
+	case *syntax.For:
+		bodies = append(bodies, s.Body)
+	case *syntax.ForIn:
+		if !s.Comptime {
+			bodies = append(bodies, s.Body)
+		}
+	case *syntax.ExprStmt:
+		if x, ok := s.X.(*syntax.If); ok && !x.Comptime {
+			for _, b := range x.Branches {
+				bodies = append(bodies, b.Body)
+			}
+		} else if x, ok := s.X.(*syntax.Match); ok && !x.Comptime {
+			for _, b := range x.Branches {
+				bodies = append(bodies, b.Body)
+			}
+		}
+	}
+	inner := &each{name: e.name}
+	for _, b := range bodies {
+		if b != nil {
+			inner.list = append(inner.list, b.Stmts...)
+		}
+	}
+	c.each = inner
+	c.stmt(s)
+}
+
+// hasWord reports whether the name is in the text, perhaps in a string.
+func hasWord(text, name string) bool {
+	for i := 0; ; {
+		at := strings.Index(text[i:], name)
+		if at < 0 {
+			return false
+		}
+		if i += at; (i == 0 || !isWord(text[i-1])) && (i+len(name) == len(text) || !isWord(text[i+len(name)])) {
+			return true
+		}
+		i += len(name)
+	}
+}
+
+// hasSome reports whether a loop over the fields, the values or the variants of t surely has one.
+func (c *checker) hasSome(t Type, of string) bool {
+	n, ok := c.under(t).(*Named)
+	if !ok || n.foreign() {
+		return false
+	}
+	o := c.w.decl(c.pkg, n)
+	if o == nil || o.Unsure {
+		return false
+	}
+	switch of {
+	case "fields":
+		return o.Kind == StructObj && len(c.w.info(o).fields) > 0
+	case "values":
+		return o.Kind == EnumObj
+	case "variants":
+		return o.Kind == SumObj
+	}
+	return false
+}
+
+// membersOf reports the members of the variable of a `$for`, of type t, that it does not have.
+func (c *checker) membersOf(name string, t Type, body *syntax.Block) {
+	if t == nil {
+		return
+	}
+	syntax.Walk(body, func(n syntax.Node) bool {
+		if s, ok := n.(*syntax.ForIn); ok && s.Comptime && slices.ContainsFunc(s.Vars, func(v *syntax.Binding) bool { return v.Name.Name == name }) {
+			return false
+		}
+		sel, ok := n.(*syntax.Selector)
+		if !ok {
+			return true
+		}
+		if id, ok := sel.X.(*syntax.Ident); ok && id.Name == name {
+			if _, f := c.find(t, sel.Sel.Name, false); f == absent && sel.Sel.Name != "str" && sel.Sel.Name != "is_opt" {
+				c.noMember(sel, sel.Sel, "no-member", "`"+c.fmt(t)+"` has no field `"+sel.Sel.Name+"`")
+			}
+		}
+		return true
+	})
 }
 
 // textUses marks the names in a stretch the parser does not understand, such as

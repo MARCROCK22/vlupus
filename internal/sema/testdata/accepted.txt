@@ -3331,7 +3331,7 @@ fn main() {
 	for kept.len < int(12, 0) {
 		kept << 1
 	}
-	for kept.len > 0 && both(both(int(1, 0), 1), 2) < 0 {
+	for kept.len > 0 && kept.contains(int(99, 0)) {
 		println(kept)
 	}
 	kept << int(1, both(1, 2))
@@ -3506,4 +3506,61 @@ fn main() {
 	h.pair = C.pair{1, 2}
 	h.at = &p
 	println([p, C.pair{}].len)
+}
+
+-- loops_over_a_type_taken.v --
+struct Void {}
+
+struct Line {
+	from int
+	to   int
+}
+
+fn (l Line) len() int {
+	return l.to - l.from
+}
+
+fn write(s string) {
+	println(s)
+}
+
+fn each_of[T](t T) {
+	$for f in T.fields {
+		println(t.$(f.name))
+		println(f.name)
+	}
+}
+
+fn main() {
+	l := Line{}
+	$for f in Void.fields {
+		println(nobody_looks_here)
+	}
+	$for f in Line.fields {
+		value := l.$(f.name)
+		write('${f.name}: ${value}')
+		if f.name == 'to' {
+			n := value
+			println(n)
+		}
+	}
+	$for m in Line.methods {
+		println(m.name)
+		if m.name == 'len' {
+			println(m.args)
+		}
+	}
+	each_of(l)
+}
+-- types_that_are_given.v --
+struct Row {
+	n int
+}
+
+fn main() {
+	println(sizeof(Row) + sizeof(int))
+	println(__offsetof(Row, n))
+	println(isreftype(Row))
+	x := ?int(1)
+	println(typeof(x).name == typeof[?int]().name)
 }

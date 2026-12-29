@@ -135,10 +135,14 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 			c.errorf(x.Fn, "not-callable", "`"+c.fmt(settle(ft))+"` is not a function")
 		}
 	}
-	for _, a := range x.Args {
+	if _, isName := x.Fn.(*syntax.Ident); isName { // V looks at what is given to a method only if there is one
+		defer c.namesOnly()()
+	} else {
 		c.mute++
+		defer func() { c.mute-- }()
+	}
+	for _, a := range x.Args {
 		c.expr(a.X, nil)
-		c.mute--
 	}
 	if sel, ok := x.Fn.(*syntax.Selector); ok {
 		if page, ok := sel.X.(*syntax.ComptimeCall); ok && page.Name.Name == "veb" { // $veb.html()
@@ -307,8 +311,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 			c.ends = x
 		}
 		if obj.Unsure { // another declaration may be the one in use
-			c.mute++
-			defer func() { c.mute-- }()
+			defer c.namesOnly()()
 			if f.Ret == Void {
 				f = &Fn{Params: f.Params, Variadic: f.Variadic}
 			}

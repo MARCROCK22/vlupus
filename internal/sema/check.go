@@ -181,6 +181,8 @@ type checker struct {
 	scope *Scope
 	fn    *fnInfo
 	mute  int // above zero, problems are not reported
+	names int // above zero, only the names that are not there are reported
+	each  *each
 	// loose is where V goes on although something is missing or left over, and doubt tells
 	// that one of them touches what is being checked, so that nothing about it is certain.
 	loose []syntax.Span
@@ -259,13 +261,23 @@ func (e *env) quiet() *checker {
 func (c *checker) silent() bool { return c.mute > 0 || c.doubt || c.only > 0 || c.info == nil }
 
 func (c *checker) report(n syntax.Node, sev Severity, code, msg string) {
-	if c.mute > 0 || c.doubt || c.info == nil { // when only a place matters, what follows depends on it too
+	if c.mute > 0 || c.doubt || c.info == nil || c.names > 0 && code != "undefined" { // when only a place matters, what follows depends on it too
 		return
 	}
 	if c.fn != nil && c.fn.lost && sev == Error && code != "undefined" && code != "unknown-type" { // V stops there
 		return
 	}
 	c.info.diags = append(c.info.diags, Diag{Span: syntax.Span{P: int32(n.Pos()), E: int32(n.End())}, Severity: sev, Code: code, Msg: msg})
+}
+
+// namesOnly silences all but the names that are not there, until the function it returns is called.
+func (c *checker) namesOnly() (done func()) {
+	if len(c.tparams) > 0 {
+		c.mute++
+		return func() { c.mute-- }
+	}
+	c.names++
+	return func() { c.names-- }
 }
 
 // told returns how many things have been reported.
@@ -1354,7 +1366,11 @@ func (c *checker) stmts(list []syntax.Stmt) {
 			return
 		}
 		c.doubt = len(c.loose) > 0 && c.doubtful(s.Pos(), s.End())
-		c.stmt(s)
+		if c.each == nil {
+			c.stmt(s)
+		} else {
+			c.inEach(s)
+		}
 	}
 }
 

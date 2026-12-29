@@ -20,6 +20,7 @@ func (c *checker) value(x syntax.Expr, want Type) Type {
 	t := c.exprValued(x, want)
 	switch t := t.(type) {
 	case *typeValue:
+		c.notType(x, t)
 		return nil
 	case *moduleRef:
 		if id, ok := x.(*syntax.Ident); ok && t.Key == c.pkg.Key { // V takes only the ones that are imported
@@ -28,6 +29,21 @@ func (c *checker) value(x syntax.Expr, want Type) Type {
 		return nil
 	}
 	return t
+}
+
+// notType reports x, of type t, if it is the name of a type. V does not look into generic
+// functions, and takes the ones that it writes as a struct.
+func (c *checker) notType(x syntax.Expr, t Type) {
+	v, ok := t.(*typeValue)
+	id, isName := x.(*syntax.Ident)
+	if !ok || !isName || len(c.tparams) > 0 || !known(v.T) {
+		return
+	}
+	switch id.Name {
+	case "string", "array", "map":
+	default:
+		c.errorf(id, "undefined", "`"+id.Name+"` is a type, not a value")
+	}
 }
 
 func (e *env) under(t Type) Type { return e.w.Under(e.pkg, t) }
