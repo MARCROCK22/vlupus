@@ -22,7 +22,7 @@ func SignatureHelp(s *cache.Snapshot, path string, off int) *Signature {
 	if v == nil {
 		return nil
 	}
-	call := v.in.CallAt(off)
+	call := v.in.WrittenCall(off)
 	if call == nil || call.Fn == nil {
 		return nil
 	}

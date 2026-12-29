@@ -49,6 +49,7 @@ type part struct {
 	once  sync.Once
 	done  atomic.Bool
 	only  int32 // the place that matters, if it is not zero
+	plain bool  // without what `$if T is Shape` tells of T
 	span  syntax.Span
 	stmts []syntax.Stmt
 
@@ -65,6 +66,8 @@ type part struct {
 	// imports are the ones used, and pending those that the file only checks when it
 	// has no syntax errors.
 	imports []*syntax.ImportDecl // the ones used
+
+	told *told // nil if no $if tells what a type parameter is
 
 	miscounted bool // some call has more arguments than its function, or less: what these should be is not known
 }

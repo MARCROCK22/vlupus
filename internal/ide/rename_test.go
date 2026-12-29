@@ -1037,6 +1037,15 @@ type RecordPtr = &Record
 fn (r RecordPtr) label() string { return '' }
 fn f(p RecordPtr) int { return Mixed(p).address() }
 `, "place", "main.v:1: interface Mixed { place() int label() string }\nmain.v:3: fn (r &Record) place() int { return r.n }\nmain.v:6: fn f(p RecordPtr) int { return Mixed(p).place() }"},
+		{"method that an interface finds through the alias of a reference, from the method", `
+-- main.v --
+interface Mixed { address() int label() string }
+struct Record { n int }
+fn (r &Record) address|() int { return r.n }
+type RecordPtr = &Record
+fn (r RecordPtr) label() string { return '' }
+fn f(p RecordPtr) int { return Mixed(p).address() }
+`, "place", "main.v:1: interface Mixed { place() int label() string }\nmain.v:3: fn (r &Record) place() int { return r.n }\nmain.v:6: fn f(p RecordPtr) int { return Mixed(p).place() }"},
 		{"field of an interface next to a method", `
 -- main.v --
 interface Block { size| int }

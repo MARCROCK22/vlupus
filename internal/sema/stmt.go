@@ -1462,6 +1462,12 @@ func (c *checker) instantiate(cond syntax.Expr) {
 
 func (c *checker) instanceOf(param, t Type) {
 	if p, ok := param.(*TypeParam); ok && t != nil {
+		if c.info != nil {
+			c.info.tells(p.Name, t)
+			if c.info.plain {
+				return
+			}
+		}
 		all := map[string]Type{p.Name: t}
 		for name, t := range c.instance {
 			if name != p.Name {
@@ -1470,6 +1476,17 @@ func (c *checker) instanceOf(param, t Type) {
 		}
 		c.instance = all
 	}
+}
+
+// leaving returns the type that a value of type t has after a branch that tells what a type
+// parameter is, nil if it is only true there. outer is what was told before the branch.
+func (c *checker) leaving(t Type, outer map[string]Type) Type {
+	for name, is := range c.instance {
+		if _, before := outer[name]; !before && known(is) && has(t, func(t Type) bool { return known(t) && identical(t, is) }) {
+			return nil
+		}
+	}
+	return t
 }
 
 // isNothing reports whether x is `none`, or `nil`, that an option can be compared to as well.
@@ -1569,6 +1586,7 @@ func (c *checker) lasting(x syntax.Expr) bool {
 func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 	var result Type
 	typed := false
+	outer := c.instance
 	var first *syntax.Block // the one that says the type, if nothing else does
 	letters := true         // the characters that the branches give are written there
 	join := func(b *syntax.Block) {
@@ -1581,6 +1599,7 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 			return
 		}
 		t, ends := c.blockValue(b, c.wanted(b, want, result))
+		t = c.leaving(t, outer)
 		if ends || x.Comptime && t == nil { // the files for a flag may be the ones that tell
 			return
 		}
@@ -2167,6 +2186,7 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 		}
 		if valued {
 			t, ends := c.blockValue(b.Body, c.wanted(b.Body, want, result))
+			t = c.leaving(t, instance)
 			if !ends && !(len(b.Body.Stmts) == 0) {
 				if !typed {
 					if result, typed = t, true; want == nil && !x.Comptime {

@@ -237,6 +237,29 @@ mut:
 	clear()
 }
 
+struct Meter {}
+
+fn (m &Meter) measured() f64 {
+	return 1
+}
+
+type MeterRef = &Meter
+
+fn (r MeterRef) unit() string {
+	return 'm'
+}
+
+type MeterRefRef = &&Meter
+
+interface Measured {
+	measured() f64
+}
+
+interface Labelled {
+	measured() f64
+	unit() string
+}
+
 fn main() {}
 `
 	dir := vtest.Write(t, src)
@@ -273,6 +296,11 @@ fn main() {}
 		"main.v: interface Clear|er":  "Many",
 		"main.v: \twr|ite(s string)":  "write",
 		"more.v: File) re|ad":         "read read",
+		// What an interface finds through the alias of a reference is more than x.name does.
+		"main.v: interface Meas|ured": "Meter MeterRef MeterRefRef",
+		"main.v: interface Lab|elled": "MeterRef",
+		"main.v: type Meter|Ref =":    "Labelled Measured",
+		"main.v: Meter) meas|ured":    "measured measured",
 	} {
 		name, at, _ := strings.Cut(mark, ": ")
 		path := filepath.Join(dir, name)
