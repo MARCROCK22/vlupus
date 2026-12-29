@@ -120,6 +120,8 @@ func special(w *sema.World, o *sema.Object, name string) bool {
 		switch name {
 		case "str", "free": // how a value is printed, and what frees it
 			return true
+		case "drop": // what destroys a value that nobody has any more
+			return sig.Ret == sema.Void
 		case "next": // for x in iterator {}
 			_, iterates := sig.Ret.(*sema.Option)
 			return iterates
@@ -201,6 +203,11 @@ func inCompiler(s *cache.Snapshot, roots []string, o *sema.Object) (Location, bo
 				return at, true
 			}
 		}
+		if named && member {
+			if at, ok := composed(f, o.Unit.Module+"."+t.Name, o.Name); ok {
+				return at, true
+			}
+		}
 		// All of them end with the name, so one look at the file is enough.
 		for at := 0; ; {
 			i := strings.Index(src[at:], o.Name)
@@ -276,6 +283,37 @@ func withOwner(f *cache.File, mod, of, name string) (Location, bool) {
 		if at > 0 && owned(text) {
 			at += d.Pos()
 			return Location{f, syntax.Span{P: int32(at), E: int32(at + len(name))}}, true
+		}
+	}
+	return Location{}, false
+}
+
+// composed finds the name of a member where the compiler puts it after that of its type, as in
+// 'mod.Type.${method}': in that function, in a line that calls it, or in one that gives a value
+// to that field.
+func composed(f *cache.File, typ, name string) (Location, bool) {
+	src := f.Text()
+	if !strings.Contains(src, "'"+typ+".${") {
+		return Location{}, false
+	}
+	for _, d := range f.Unit().File.Decls {
+		_, given, ok := strings.Cut(src[d.Pos():d.End()], "'"+typ+".${")
+		fn, isFn := d.(*syntax.FnDecl)
+		if !ok || !isFn {
+			continue
+		}
+		given, _, _ = strings.Cut(given, "}")
+		_, field, _ := strings.Cut(given, ".")
+		for at := 0; ; at += len(name) {
+			i := strings.Index(src[at:], "'"+name+"'")
+			if i < 0 {
+				break
+			}
+			at += i + 1
+			line := src[strings.LastIndexByte(src[:at], '\n')+1 : at]
+			if d.Pos() < at && at < d.End() || strings.Contains(line, fn.Name.Name+"(") || field != "" && strings.Contains(line, field+":") {
+				return Location{f, syntax.Span{P: int32(at), E: int32(at + len(name))}}, true
+			}
 		}
 	}
 	return Location{}, false

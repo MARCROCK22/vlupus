@@ -91,6 +91,7 @@ var meanings = map[string]meaning{
 	"after_each":      {src: "fn NAME() {\n\tprintln('> 1')\n}\n\nfn test_a() {\n\tassert true\n}\n"},
 	"str":             {src: "struct A {}\n\nfn (a A) NAME() string {\n\treturn '> 1'\n}\n\nfn main() {\n\tprintln(A{})\n}\n"},
 	"free":            {flags: "-autofree", src: "struct A {\n\tx int\n}\n\nfn (a &A) NAME() {\n\tprintln('> 1')\n}\n\nfn f() {\n\ta := A{1}\n\tprintln(a.x)\n}\n\nfn main() {\n\tf()\n}\n"},
+	"drop":            {src: "import time\n\nstruct A {\n\tdone chan int\n}\n\nfn (mut a A) NAME() {\n\ta.done <- 1\n}\n\nfn make(done chan int) A {\n\treturn A{\n\t\tdone: done\n\t}\n}\n\nfn main() {\n\tdone := chan int{cap: 1}\n\tspawn make(done)\n\tselect {\n\t\tx := <-done {\n\t\t\tprintln('> ${x}')\n\t\t}\n\t\t5 * time.second {\n\t\t\tprintln('> 0')\n\t\t}\n\t}\n}\n"},
 	"next":            {src: "struct A {\nmut:\n\tn int\n}\n\nfn (mut a A) NAME() ?int {\n\tif a.n > 1 {\n\t\treturn none\n\t}\n\ta.n++\n\treturn a.n\n}\n\nfn main() {\n\tfor x in A{} {\n\t\tprintln('> ${x}')\n\t}\n}\n"},
 	"it":              {src: "fn main() {\n\tprintln('> ${[1, 2].map(NAME * 2)}')\n}\n"},
 	"a":               {src: "fn main() {\n\tmut l := [1, 2]\n\tl.sort(NAME > b)\n\tprintln('> ${l}')\n}\n"},

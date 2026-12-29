@@ -58,6 +58,10 @@ func foreign(s *cache.Snapshot, in *sema.Info, f *cache.File, d syntax.Stmt, o *
 			add(n.Span, words(f, n.Body, name))
 		case *syntax.Asm:
 			add(n.Span, words(f, n.Span, name))
+		case *syntax.MapLit:
+			if n.Orm { // the conditions of a dynamic `where`, for a sql later
+				add(n.Span, words(f, n.Span, name))
+			}
 		case *syntax.StructDecl:
 			for _, x := range n.Fields {
 				for _, a := range x.Attrs {

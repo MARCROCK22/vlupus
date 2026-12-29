@@ -1025,6 +1025,17 @@ struct Pet { parent_id int }
 struct Team| { id int }
 struct Player { team_id int @[references: 'Team(id)'] }
 `, "Club", "main.v:1: struct Club { id int }\n? main.v:2"},
+		{"names in the conditions of a dynamic select", `
+-- main.v --
+struct User { name| string }
+struct Request { wanted ?string }
+fn find(db int, req Request) {
+	where := {
+		if x := req.wanted { name == x }
+	}
+	rows := sql db { dynamic select from User where where }!
+}
+`, "nick", "main.v:1: struct User { nick string }\n? main.v:5"},
 		{"method of an alias of a C struct", `
 -- main.v --
 struct C.Counter { value int }
@@ -1135,6 +1146,25 @@ pub struct Dec64 { m| u64 }
 module gen
 fn gen() []string { return ['strconv__Dec64 d = decimal(mant);', 'u64 m = d.m;'] }
 `, "the compiler of V looks for `m` by its name, in gen.v:2"},
+		{"method that the compiler puts after its type", `
+-- vlib/builtin/builtin.v --
+module builtin
+-- vlib/orm/orm.v --
+module orm
+pub struct Builder {}
+pub fn (b Builder) query|() int { return 1 }
+-- vlib/v/transform/orm.v --
+module transform
+fn call(method string) string { return 'orm.Builder.${method}' }
+fn all() string {
+	return call('query')
+}
+`, "the compiler of V looks for `query` by its name, in orm.v:4"},
+		{"method that destroys a value", `
+-- main.v --
+struct Signal { done chan int }
+fn (mut s Signal) drop|() { s.done <- 1 }
+`, "`drop` has a meaning of its own"},
 		{"constant that the compiler works out", `
 -- vlib/builtin/builtin.v --
 module builtin
