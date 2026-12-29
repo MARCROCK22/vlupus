@@ -1070,6 +1070,47 @@ module log
 pub struct Logger| {}
 pub struct C.log__Logger {}
 `, "Writer", "log.v:2: pub struct Writer {}\n? log.v:3"},
+		{"method of a type that is of another module for each platform", `
+-- v.mod --
+Module {}
+-- one/one.v --
+module one
+pub struct Clip {}
+pub fn (c Clip) wipe() {}
+-- two/two.v --
+module two
+pub struct Clip {}
+pub fn (c Clip) wipe() {}
+-- clip/clip_android.c.v --
+module clip
+import two
+pub type Clip = two.Clip
+-- clip/clip_darwin.v --
+module clip
+pub struct Clip {}
+fn (c Clip) wipe|() {}
+-- clip/clip_default.c.v --
+module clip
+import one
+pub type Clip = one.Clip
+-- clip/clip.v --
+module clip
+pub fn (c Clip) clear() { c.wipe() }
+`, "drop_all", `clip.v:2: pub fn (c Clip) clear() { c.drop_all() }
+clip_darwin.v:3: fn (c Clip) drop_all() {}
+one.v:3: pub fn (c Clip) drop_all() {}
+two.v:3: pub fn (c Clip) drop_all() {}`},
+		{"type that is an alias for other platforms", `
+-- clip_darwin.v --
+module clip
+pub struct Clip| {}
+-- clip_default.c.v --
+module clip
+pub type Clip = string
+-- clip.v --
+module clip
+pub fn (c Clip) clear() {}
+`, "Board", "clip.v:2: pub fn (c Board) clear() {}\nclip_darwin.v:2: pub struct Board {}\nclip_default.c.v:2: pub type Board = string"},
 		{"field of the variants of a sum type inside of another", `
 -- main.v --
 type Any = Left | Right

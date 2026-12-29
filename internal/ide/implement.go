@@ -149,9 +149,14 @@ type link struct {
 // links pairs the members called name of the interfaces with those of the types
 // that implement them, in some files under roots.
 func links(ctx context.Context, s *cache.Snapshot, roots, files []string, name string) []link {
+	return linked(ctx, s, roots, files, having(ctx, s, roots, files, name), name)
+}
+
+// linked is links for the types of the files that have the member.
+func linked(ctx context.Context, s *cache.Snapshot, roots, files []string, own []typeIn, name string) []link {
 	types := foreignTypes(s, roots, files)
 	foreign := len(types)
-	types = append(types, having(ctx, s, roots, files, name)...)
+	types = append(types, own...)
 	var out []link
 	for n, i := range types {
 		if !i.isInterface() {
@@ -192,11 +197,33 @@ func tied(ctx context.Context, s *cache.Snapshot, files []string, name string) [
 	return slices.Concat(found...)
 }
 
+// elsewhere pairs the member called name of each alias with those of the types that are in
+// its place for other platforms, which may be of other modules. The files for all of them use
+// it by one name.
+func elsewhere(s *cache.Snapshot, types []typeIn, name string) (out []link) {
+	for _, t := range types {
+		if t.obj.Kind != sema.AliasObj {
+			continue
+		}
+		for _, twin := range t.w.Twins(t.obj) {
+			w, p, _ := s.PackageOf(twin.Unit.Path)
+			if p == nil || p.Lookup(twin.Name) == nil {
+				continue
+			}
+			m, x := t.w.MemberOf(t.pkg, t.obj, name), w.MemberOf(p, p.Lookup(twin.Name), name)
+			if m != nil && x != nil && !m.Same(x) {
+				out = append(out, link{iface: m, impl: x})
+			}
+		}
+	}
+	return out
+}
+
 // shared pairs the fields called name of the variants of each sum type that lets
 // them be read without knowing the variant.
-func shared(ctx context.Context, s *cache.Snapshot, roots, files []string, name string) []link {
+func shared(types []typeIn, name string) []link {
 	var out []link
-	for _, t := range having(ctx, s, roots, files, name) {
+	for _, t := range types {
 		if t.obj.Kind != sema.SumObj {
 			continue
 		}
@@ -254,9 +281,10 @@ func family(ctx context.Context, s *cache.Snapshot, roots []string, objs []*sema
 		all, ok := known[x.Pkg.Key]
 		if !ok {
 			files := related(s, roots, x)
-			all = links(ctx, s, roots, files, x.Name)
+			types := having(ctx, s, roots, files, x.Name)
+			all = append(linked(ctx, s, roots, files, types, x.Name), elsewhere(s, types, x.Name)...)
 			if sums {
-				all = append(all, shared(ctx, s, roots, files, x.Name)...)
+				all = append(all, shared(types, x.Name)...)
 			}
 			known[x.Pkg.Key] = all
 		}
