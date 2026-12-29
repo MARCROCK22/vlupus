@@ -13,3 +13,10 @@
 ^an error that V does not have without those before: expected a name after _\t[^\t]*/vls/sample_text\.vv:(23|28):	the checker of V refuses it: a line that ends in a dot is being typed
 ^an error that V does not have without those before: expected module name\t[^\t]*/import_not_same_line_err\.vv:1:	V refuses it too, in the line 2, where the name is
 ^an error that V does not have without those before: unterminated rune literal\t[^\t]*/newline_character_literal_err\.vv:3:	V reads to the end of the file and only says there that something is not closed
+^V accepts (without \?|\.\. before \?) in Postfix: unhandled: [^\t]*\t[^\t]*\t[^\t]* !?in \w+\(\)«(\.\. \?)?» (\.\. )?\w+\(\) 	V does not look at whether the ends of a range are options, and C refuses it
+^V accepts ! before \) in Call: unhandled: [^\t]*\t[^\t]*\t[^\t]*«! \)» \(unhandled: `(min|max|arrays\.reduce)\(\)` returns `!	v -check does not see that r = min(a) lacks its `!` when min is generic, and C refuses it
+^V accepts (without !|\] before !) in Postfix: unhandled: [^\t]*\t[^\t]*\t[^\t]*\)«(\] !)?»[^\t]* returns `!redis\.RedisValue`	V compares only what follows the last dot with a sum type of a module and its variants, so it takes !redis.RedisValue for one more in a list of them, and C refuses it
+^V accepts twice \* in Unary: operand: _ needs a pointer, not _\t[^\t]*\t\(«\* \*»\w+\) = 	V does not look at the left side of **x = y, and C refuses it
+^V accepts without name in Ident: no-member: _ has no field or method _\t[^\t]*\t«»\.\w+ \+?= 	V does not look at the left side of .x = y after a block, and C refuses it
+^V accepts without string in StringLit: mismatch: cannot append _ to _\t[^\t]*\t[^\t]* << «» \(mismatch: cannot append `void` 	V does not see that clear() of a flag enum gives nothing to append, and C refuses it
+^V accepts without \? in Postfix: mismatch: _ cannot be compared: [^\t]*\tvlib/v/types/[^\t]*\t[^\t]*\(mismatch: `\?Type` cannot be compared	V takes ?types.Type for types.Type in the == that this one has, and C refuses it
