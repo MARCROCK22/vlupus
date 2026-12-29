@@ -510,7 +510,7 @@ func (f *File) rewrite(from, to int, added string) ([]again, bool) {
 	}
 	by := int32(len(src) - len(was))
 	a.now.E += by
-	a.unit, a.info, a.lines = unit.Again(tree), &lazy[*sema.Info]{}, text.NewLines(src)
+	a.unit, a.info, a.lines = unit.Again(a.was, tree), &lazy[*sema.Info]{}, text.NewLines(src)
 	list := slices.Concat(f.again[:i], []again{a}, f.again[next:])
 	for j := i + 1; j < len(list); j++ {
 		list[j].now.P += by

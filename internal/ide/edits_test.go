@@ -326,6 +326,26 @@ func TestBeforeAttribute(t *testing.T) {
 	}
 }
 
+// TestEditedHead asks about the type that a parameter writes, which other functions use too, after
+// an edit in the body of its function.
+func TestEditedHead(t *testing.T) {
+	const src = "module main\n\nfn first(arg struct { foo string }) {\n\tprintln(arg.foo)\n}\n\nfn main() {\n\tfirst(struct { foo: 'a' })\n}\n"
+	path := filepath.Join(vtest.Write(t, "-- main.v --\n"+src), "main.v")
+	base := cache.New(vtest.Config())
+	s := base.WithOpen(path, src, 1)
+	ide.Diagnostics(s, path)
+	at := strings.Index(src, "\tprintln")
+	s = s.WithEdited(s.File(path).Edited(at, at, "\n"), 2)
+	text := s.File(path).Text()
+	fresh := base.WithOpen(path, text, 1)
+	for _, code := range []string{"foo string", "foo)", "foo: 'a'", "arg struct", "arg.foo"} {
+		off := strings.Index(text, code) + 1
+		if got, want := place(s, path, off), place(fresh, path, off); got != want {
+			t.Errorf("%s: %s", code, firstDifference(got, want))
+		}
+	}
+}
+
 // TestEditsStayApart makes sure that the edits of TestEdits take the short way.
 func TestEditsStayApart(t *testing.T) {
 	dir := vtest.Write(t, shop)
