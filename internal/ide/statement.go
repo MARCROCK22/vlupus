@@ -56,6 +56,9 @@ func (c *completer) statements() {
 // statementWith offers the ones that a variable makes, by its type: what adds to a list, and a match
 // with its branches.
 func (c *completer) statementWith(o *sema.Object, t sema.Type) {
+	if !o.Mut && c.matches == 0 {
+		return
+	}
 	w, pkg := c.in.World, c.in.Pkg
 	switch u := w.Under(pkg, t).(type) {
 	case *sema.Array:
