@@ -459,8 +459,12 @@ func (c *completer) fields(o *sema.Object, t sema.Type) {
 		if score, ok := c.either(m.Name, label); ok && c.takes(m.Type) && !c.in.ScopeAt(c.off).Narrowed(label, c.off) {
 			it := &Item{Label: label, Insert: o.Spelled() + "." + m.Obj.Spelled(), Kind: KindField, obj: m.Obj}
 			c.typed(it, m.Type)
+			rank := ofField
+			if own, ok := c.fits(m.Name, strings.ToLower(m.Name)); !ok || own > score {
+				rank = 1 // what is typed is the name of o, which comes first
+			}
 			if it.Snippet == "" {
-				c.loose = append(c.loose, loose{Choice{Item: it}, ofField, score})
+				c.loose = append(c.loose, loose{Choice{Item: it}, rank, score})
 			}
 		}
 	}

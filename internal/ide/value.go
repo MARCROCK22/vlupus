@@ -187,10 +187,10 @@ func (p *pen) typ(t sema.Type) string {
 }
 
 // opened writes the beginning of a value of type t, such as [2]int{, "" if the file cannot. In
-// [2]fn () int{ V reads a function.
+// [2]fn () int{ V reads a function, and it does not take [2]struct{}.
 func (p *pen) opened(t sema.Type) string {
 	if list, ok := t.(*sema.Fixed); ok {
-		if _, ok := list.Elem.(*sema.Fn); ok {
+		if _, ok := list.Elem.(*sema.Fn); ok || sema.NameOf(list.Elem) == "struct" {
 			return ""
 		}
 	}
@@ -383,7 +383,7 @@ func (p *pen) zero(t sema.Type, depth int) string {
 		}
 		switch o.Kind {
 		case sema.EnumObj:
-			if name := p.typ(t); o.HasAttr("flag") && name != "" && !strings.Contains(name, ".") { // V does not know that of another module
+			if name := p.typ(u); o.HasAttr("flag") && name != "" && !strings.Contains(name, ".") { // V does not know that of another module
 				return name + ".zero()"
 			}
 			if all := w.MembersOf(o); len(all) > 0 {

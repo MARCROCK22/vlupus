@@ -55,6 +55,7 @@ func foreign(s *cache.Snapshot, in *sema.Info, f *cache.File, d syntax.Stmt, o *
 		}
 	}
 	compares := o.Kind.IsType() && askedName.MatchString(f.Text()[d.Pos():d.End()])
+	asks := isMember(o) && askedMember.MatchString(f.Text()[d.Pos():d.End()])
 	syntax.Walk(d, func(n syntax.Node) bool {
 		switch n := n.(type) {
 		case *syntax.Asm:
@@ -77,7 +78,7 @@ func foreign(s *cache.Snapshot, in *sema.Info, f *cache.File, d syntax.Stmt, o *
 				}
 			}
 		case *syntax.StringLit:
-			if compares && saysType(n.Span.Text(f.Text()), o) {
+			if text := n.Span.Text(f.Text()); compares && saysType(text, o) || asks && strings.Trim(text, `'"`) == name {
 				add(n.Span, words(f, n.Span, name))
 			}
 		case *syntax.ComptimeSelector:
@@ -100,6 +101,10 @@ func foreign(s *cache.Snapshot, in *sema.Info, f *cache.File, d syntax.Stmt, o *
 
 // askedName finds where code asks for the name of a type: typeof(x).name, T.name or x.type_name().
 var askedName = regexp.MustCompile(`\btypeof\b|\b[A-Z]\.name\b|\.type_name\(`)
+
+// askedMember finds where code looks for a member by its name: Color.from('red'), a $for over the
+// fields or methods of a type, and veb.url_for[App]('user').
+var askedMember = regexp.MustCompile(`\.from(?:_string)?\(|\$for\b|\burl_for\b`)
 
 // saysType reports whether a text is the name that V gives to the type o: 'veb.RawHtml', or
 // 'App' for one of the program.

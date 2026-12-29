@@ -173,7 +173,26 @@ func Rename(ctx context.Context, s *cache.Snapshot, roots []string, path string,
 	if test || special(s.World(s.Config.Target), o, name) {
 		out.Notes = append(out.Notes, fmt.Sprintf("V gives `%s` a meaning of its own and may call it by itself.", name))
 	}
+	if sig := s.World(s.Config.Target).Signature(o); o.Kind == sema.MethodObj && sig != nil && sema.GivesPage(sig.Ret) && !routed(o) {
+		out.Notes = append(out.Notes, fmt.Sprintf("veb takes the address of this page from its name: `%s` is now `%s`.", address(o.Name), address(name)))
+	}
 	return out, nil
+}
+
+// address returns where veb puts the page of a method that does not say it.
+func address(method string) string {
+	if method == "index" {
+		return "/"
+	}
+	return "/" + method
+}
+
+// routed reports whether an attribute of the method o says the address of its page: @['/users'].
+func routed(o *sema.Object) bool {
+	return slices.ContainsFunc(o.Attrs(), func(a *syntax.Attr) bool {
+		text := a.Text(o.Unit.File.Src)
+		return strings.Contains(text, "'/") || strings.Contains(text, `"/`)
+	})
 }
 
 type renamer struct {

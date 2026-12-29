@@ -1623,8 +1623,19 @@ func (x *fixer) required() {
 			given[sema.Plain(f.Name.Name)] = true
 		}
 	}
-	items, ok := x.fields(x.typeOf(lit), given, 0)
-	if !ok || len(items) == 0 {
+	p := x.pen(lit.Pos())
+	var items []string
+	for _, m := range x.in.World.Fields(x.in.Pkg, x.typeOf(lit)) {
+		if m.Obj == nil || m.Obj.Kind != sema.FieldObj || given[m.Name] || !m.Obj.HasAttr("required") {
+			continue
+		}
+		value := p.zero(m.Type, 0)
+		if value == "" {
+			return
+		}
+		items = append(items, literalName(m)+": "+value)
+	}
+	if len(items) == 0 {
 		return
 	}
 	name, _, _ := strings.Cut(items[0], ":")
@@ -1633,81 +1644,5 @@ func (x *fixer) required() {
 		title = "Give the " + strconv.Itoa(n) + " required fields"
 	}
 	e := entries(src, int(lit.LBrace)+1, lit.End()-1, lit.Fields, items)
-	x.offer(title, true, strict, changes{x.file.Path: {e}})
-}
-
-// fields writes the fields that a literal of type t cannot leave out, with an empty
-// value.
-func (x *fixer) fields(t sema.Type, given map[string]bool, depth int) (out []string, ok bool) {
-	for _, m := range x.in.World.Fields(x.in.Pkg, t) {
-		if m.Obj == nil || m.Obj.Kind != sema.FieldObj || given[m.Name] || !m.Obj.HasAttr("required") {
-			continue
-		}
-		value := x.zero(m.Type, depth)
-		if value == "" {
-			return nil, false
-		}
-		out = append(out, m.Name+": "+value)
-	}
-	return out, true
-}
-
-// zero writes the empty value of a type, "" if it is not known.
-func (x *fixer) zero(t sema.Type, depth int) string {
-	w, pkg := x.in.World, x.in.Pkg
-	const null = "unsafe { nil }"
-	switch u := w.Under(pkg, t).(type) {
-	case *sema.Basic:
-		switch u {
-		case sema.Bool:
-			return "false"
-		case sema.String:
-			return "''"
-		case sema.Voidptr, sema.Byteptr, sema.Charptr:
-			return null
-		case sema.Void, sema.Nil, sema.None:
-			return ""
-		}
-		return "0"
-	case *sema.Pointer, *sema.Fn:
-		return null
-	case *sema.Option:
-		return "none"
-	case *sema.Array, *sema.Map, *sema.Fixed, *sema.Chan:
-		return x.fmt(t) + "{}"
-	case *sema.Named:
-		o := w.DeclOf(pkg, u)
-		if o == nil || o.Lang != "" {
-			return ""
-		}
-		switch o.Kind {
-		case sema.EnumObj:
-			if o.HasAttr("flag") {
-				return x.fmt(t) + ".zero()"
-			}
-			if all := w.MembersOf(o); len(all) > 0 {
-				return "." + all[0].Name
-			}
-		case sema.InterfaceObj:
-			if o.Name == "IError" && o.Pkg == w.Builtin {
-				return "error('')"
-			}
-			return null
-		case sema.SumObj:
-			return x.fmt(t) + "{}"
-		case sema.StructObj:
-			if depth > 3 {
-				return ""
-			}
-			inner, ok := x.fields(t, nil, depth+1)
-			if !ok {
-				return ""
-			}
-			if len(inner) == 0 {
-				return x.fmt(t) + "{}"
-			}
-			return x.fmt(t) + "{ " + strings.Join(inner, ", ") + " }"
-		}
-	}
-	return ""
+	x.offer(title, true, strict, changes{x.file.Path: append(p.edits(), e)})
 }

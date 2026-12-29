@@ -1269,7 +1269,9 @@ func (c *completer) literalField(start int) bool {
 			}
 			c.infers = generic(c.in.World, ci.Obj)
 			pos := c.before(n.Args, start)
-			t := c.in.World.OptionsOf(c.in.Pkg, ci.Fn, pos)
+			f := *ci.Fn.Shown()
+			f.Params = f.Params[:min(len(f.Params), pos+1)] // V takes no options before the others are given
+			t := c.in.World.OptionsOf(c.in.Pkg, &f, pos)
 			o := c.in.World.DeclOf(c.in.Pkg, t)
 			named := c.fieldNames(t, c.in.World.Fields(c.in.Pkg, t), n.Args, start, true, o != nil && o.Name == "struct")
 			return named && t != nil && !ci.Fn.Variadic && pos == len(ci.Fn.Params)-1 // there is no other argument
@@ -1329,7 +1331,8 @@ func (c *completer) colon() bool {
 	for i < len(c.src) && isWord(c.src[i]) {
 		i++
 	}
-	return i < len(c.src) && c.src[i] == ':'
+	rest := strings.TrimLeft(c.src[i:], " \t")
+	return strings.HasPrefix(rest, ":") && !strings.HasPrefix(rest, ":=")
 }
 
 // fieldNames offers the fields of t that are not given yet, and also the private ones where

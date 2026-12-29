@@ -153,6 +153,7 @@ func TestFieldValues(t *testing.T) {
 		{"[3]int", "[3]int{$1}$0"},
 		{"things.Four", "things.Four{$1}$0"},
 		{"struct { a int }", "struct{$1}$0"},
+		{"[2]struct { a int }", ""},
 		{"Own", "Own{$1}$0"},
 		{"&Own", "&Own{$1}$0"},
 		{"C.thing", "C.thing{$1}$0"},
@@ -223,7 +224,7 @@ pub fn write(o Options) ! {}
 
 // TestFieldValuesWritten leaves alone what follows a name that has its colon.
 func TestFieldValuesWritten(t *testing.T) {
-	for code, want := range map[string]string{"li¦: []": "list", "li¦st: []": "list", "li¦": "list: [$1]$0"} {
+	for code, want := range map[string]string{"li¦: []": "list", "li¦st: []": "list", "li¦ : []": "list", "li¦": "list: [$1]$0"} {
 		archive := "-- main.v --\nstruct S {\n\tlist []int\n}\n\nfn f[T]() {\n\t_ := S{" + code + "}\n}\n"
 		if got, _, _ := accept(t, archive, "list"); got != want {
 			t.Errorf("%s writes %q, want %q", code, got, want)
