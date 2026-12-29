@@ -190,7 +190,8 @@ func (j *renames) ask(x *symbol) {
 	}
 	x.refs, x.defs = j.points(all), j.points(defs)
 	fn, _ := x.obj.Node.(*syntax.FnDecl)
-	generic := x.obj.Kind == sema.EnumValueObj || fn != nil && fn.Static != nil // .x and T.x() in generic code can be it
+	// .x and T.x() in generic code can be it, and so can the field that embeds a type.
+	generic := x.obj.Kind == sema.EnumValueObj || x.obj.Kind.IsType() || fn != nil && fn.Static != nil
 	x.whole = x.own || x.member() || generic || j.platform(filepath.Base(path)) != "" || slices.ContainsFunc(x.refs, func(p point) bool { return j.foreign[j.path(p)] })
 	if !x.whole {
 		// Only its references change, which the part that declares it makes sure of.
