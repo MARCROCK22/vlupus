@@ -42,7 +42,7 @@ func importable(s *cache.Snapshot, o *sema.Object) string {
 	if !cache.IsSource(key) {
 		return o.Pkg.Dir
 	}
-	if o.Unit == nil || o.Unit.Module == "" || o.Unit.Module == "main" || project.IsTest(filepath.Base(key)) {
+	if o.Unit == nil || o.Unit.Module == "" || o.Unit.Module == "main" && (o.Unit.Program || filepath.Ext(key) != ".v") || project.IsTest(filepath.Base(key)) {
 		return ""
 	}
 	home, _ := s.Spread(filepath.Dir(key)) // it is a file beside those that use it

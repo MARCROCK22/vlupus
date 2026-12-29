@@ -889,6 +889,14 @@ fn trace|() {}
 -- main.v --
 fn main() { trace() }
 `, "follow", "a_windows.c.v:1: fn follow() {}\n? main.v:1"},
+		{"function of a program only for the other platforms", `
+-- a_default.c.v --
+fn trace|() {}
+-- a_linux.c.v --
+fn other() {}
+-- main.v --
+fn main() { trace() }
+`, "follow", "a_default.c.v:1: fn follow() {}\n? main.v:1"},
 		{"type of a module with two paths, with its name in C", `
 -- v.mod --
 Module { name: 'v' }
