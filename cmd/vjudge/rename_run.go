@@ -165,7 +165,7 @@ func (t *tree) examine(rel string) (err error) {
 	// It may also be the name of a file or a word of SQL there, and not that of the code.
 	inTexts := t.same
 	t.same, t.texts = nil, nil
-	left := map[*symbol]part{}
+	left, first := map[*symbol]part{}, map[*symbol]string{}
 	on := func(ch swap) bool {
 		l := left[ch.x]
 		return t.sound(ch) && inTexts[ch.x.obj.Name] == nil && (l == nothing || l == doubts && !ch.doubt)
@@ -180,15 +180,18 @@ func (t *tree) examine(rel string) (err error) {
 		inCode := x != nil && t.same[x.obj.Name] == nil && t.inTexts(x, files)
 		switch {
 		case inCode && try(func(ch swap) bool { return t.first(ch.x) == x && t.sound(ch) }):
-			t.r.ok("tests that pass when the new name is also in the texts of the program: "+kinds[x.obj.Kind], 1)
+			t.r.ok("tests that pass when all that has that name in the program changes, also in texts: "+kinds[x.obj.Kind], 1)
 		case x == nil:
 			t.r.bad("test that fails with no name to blame", rel+":1:1", "%s", said)
 			return err
 		case left[x] == nothing && len(x.doubts) > 0:
-			left[x] = doubts
+			left[x], first[x] = doubts, said
 		default:
 			if left[x] = all; inCode {
 				said = "with the name in the texts too, " + whyFailed(out)
+			}
+			if first[x] != "" { // now it may only be that what the server tells to look at has the old name
+				said = first[x]
 			}
 			if !t.breaks(x, all) {
 				break
@@ -267,7 +270,9 @@ func (t *tree) rewrite(rel string, files, in []string, sure bool) {
 
 // inTexts has the texts of some files changed with a symbol, where they are its name, as in
 // a comparison with what V prints of an enum. All that has that name changes with it, for a
-// text may be the key of several structs in JSON. It reports whether there is any.
+// text may be the key of several structs in JSON. So does what else the server tells to look for
+// in the same places: x.name() in generic code is the method of several types, and this part
+// may only use one of them. It reports whether there is any.
 func (t *tree) inTexts(x *symbol, files []string) (found bool) {
 	if t.same == nil {
 		t.same, t.texts = map[string]*symbol{}, map[string][]swap{}
@@ -277,6 +282,23 @@ func (t *tree) inTexts(x *symbol, files []string) (found bool) {
 			if word == x.obj.Name {
 				t.same[word], found = x, true
 				t.texts[f] = append(t.texts[f], swap{int32(at), int32(end), x, false})
+			}
+		})
+		if len(x.doubts) == 0 {
+			continue
+		}
+		t.s.Uses(filepath.Join(t.c.root, f), x.obj.Name, func(n *cache.Names) {
+			for _, u := range n.Uses {
+				if !u.Def || u.Obj == nil || u.Obj.Name != x.obj.Name {
+					continue
+				}
+				if y := t.declared(u.Obj); y != nil && y != x && y.why == nil && slices.ContainsFunc(y.doubts, x.doubts.has) {
+					t.same[x.obj.Name], found = x, true
+					for _, p := range y.edits {
+						rel := t.c.rel(t.path(p))
+						t.texts[rel] = append(t.texts[rel], swap{int32(p.at()), int32(p.at() + len(t.written(p))), x, false})
+					}
+				}
 			}
 		})
 	}
