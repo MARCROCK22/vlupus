@@ -1,1 +1,2 @@
 # A regular expression of "group<tab>place<tab>detail", a tab, and why it is not a fault of vlupus.
+^the alias of a module cannot begin with `_`\t[^\t]*modules/module_alias_started_with_underscore/main\.v:3:22\t	it is the test of that error, which V gives too: module_alias_started_with_underscore.out has it
