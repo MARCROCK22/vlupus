@@ -194,11 +194,14 @@ func plainRelated(s *cache.Snapshot, roots []string, o *sema.Object) []string {
 	if everywhere(s, o) {
 		return files
 	}
-	g := plainGraph(s, files)
-	var users []string
+	builtin := filepath.Join(s.Config.VRoot, "vlib", "builtin") // every program has it
+	g := plainGraph(s, slices.Concat(files, []string{builtin}))
+	users := []string{builtin}
 	if cache.IsSource(o.Pkg.Key) {
-		users = []string{o.Pkg.Key}
+		users = append(users, o.Pkg.Key)
 		g = plainGraph(s, users)
+	} else if g.from(builtin)[o.Pkg.Dir] {
+		return files
 	} else {
 		for n := range g.back().from(o.Pkg.Dir) {
 			users = append(users, n)
