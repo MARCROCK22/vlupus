@@ -1878,6 +1878,20 @@ fn main() {
 	f('text') // ERROR `f` expects a pointer, which a value written in the call does not have
 	f(true) // ERROR `f` expects a pointer, which a value written in the call does not have
 }
+-- voidptr_literal_held.v --
+fn f(p voidptr) {}
+
+fn run(called fn (voidptr)) {
+	called(0)
+	called(1) // ERROR `called` expects a pointer, which a value written in the call does not have
+}
+
+fn main() {
+	run(f)
+	held := f
+	held(0)
+	held('text') // ERROR `held` expects a pointer, which a value written in the call does not have
+}
 -- interface_mut.v --
 interface Shape {
 	area() int
