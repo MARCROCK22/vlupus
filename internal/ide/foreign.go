@@ -58,7 +58,7 @@ func foreign(s *cache.Snapshot, in *sema.Info, f *cache.File, d syntax.Stmt, o *
 		case *syntax.Sql:
 			add(n.Span, inQuery(f, n.Body, o))
 		case *syntax.Asm:
-			add(n.Span, words(f, n.Span, name))
+			add(n.Span, inAsm(f, n.Body, o))
 		case *syntax.MapLit:
 			if n.Orm { // the conditions of a dynamic `where`, for a sql later
 				add(n.Span, words(f, n.Span, name))
@@ -284,6 +284,9 @@ func templatePath(s *cache.Snapshot, dir, file string) string {
 	return ""
 }
 
+// condition is the V code of `@if x { <b>the rest</b> }`.
+var condition = regexp.MustCompile(`^@(?:if|for|else)\b.*? \{ `)
+
 var includes = regexp.MustCompile(`@(?:include|html)\b[\s(]*['"]([^'"]+)['"]`)
 
 // inTemplate finds name in the lines of a template that hold V code, and in the
@@ -300,8 +303,14 @@ func inTemplate(s *cache.Snapshot, path, name string, seen map[string]bool) []Lo
 	var out []Location
 	at := 0
 	for line := range strings.Lines(f.Text()) {
-		if i := strings.IndexAny(line, "@$"); i >= 0 {
-			out = append(out, words(f, syntax.Span{P: int32(at + i), E: int32(at + len(line))}, name)...)
+		for i := strings.IndexAny(line, "@$"); i >= 0; i = strings.IndexAny(line, "@$") {
+			at, line = at+i, line[i:]
+			to := len(line)
+			if m := condition.FindStringIndex(line); m != nil {
+				to = m[1]
+			}
+			out = append(out, words(f, syntax.Span{P: int32(at), E: int32(at + to)}, name)...)
+			at, line = at+to, line[to:]
 		}
 		at += len(line)
 	}
@@ -380,6 +389,23 @@ func inQuery(f *cache.File, body syntax.Span, o *sema.Object) []Location {
 		return said
 	})
 }
+
+// inAsm finds the name of something in assembly, where the parser does not see it: a label, or
+// a value in a text of the code, as in "movl %[x], 1", unless [x] is what it calls another one.
+func inAsm(f *cache.File, body syntax.Span, o *sema.Object) []Location {
+	if o.Kind == sema.LabelObj {
+		return words(f, body, o.Name)
+	}
+	src := f.Text()
+	if regexp.MustCompile(`[^%\w]\[` + o.Name + `\]\s*"`).MatchString(body.Text(src)) {
+		return nil
+	}
+	return slices.DeleteFunc(words(f, body, o.Name), func(l Location) bool {
+		return !asmValue.MatchString(src[max(body.Pos(), l.Span.Pos()-3):l.Span.Pos()])
+	})
+}
+
+var asmValue = regexp.MustCompile(`%\w?\[$`)
 
 // reach returns the stretches of a file where a local can be named.
 func reach(in *sema.Info, o *sema.Object) []syntax.Span {

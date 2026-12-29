@@ -467,6 +467,35 @@ fn main() {
 	println(b)
 }
 `, "input", "main.v:2: \tinput := 1\nmain.v:5: \t\tmov rax, input\nmain.v:7: \t\t; r (input)"},
+		{"variable called as what assembly has", `
+-- main.v --
+fn main() {
+	mut c| := 0
+	n := 3
+	asm amd64 {
+		mov c, 5
+		; +r (c)
+		; c (n)
+	}
+	asm volatile amd64 raw {
+		"movl $5, %[c]"
+		; "+r" (c)
+	}
+	asm volatile amd64 raw {
+		"movl $5, %[c]"
+		; [c] "+r" (n)
+	}
+}
+`, "count", "main.v:2: \tmut count := 0\nmain.v:5: \t\tmov count, 5\nmain.v:6: \t\t; +r (count)\nmain.v:11: \t\t; \"+r\" (count)\n? main.v:10"},
+		{"template with a condition", `
+-- page.txt --
+@if hidden { <p>hidden</p> }
+@if hidden { <p>@{hidden}</p> }
+-- main.v --
+fn page(hidden| bool) string {
+	return $tmpl('page.txt')
+}
+`, "off", "main.v:1: fn page(off bool) string {\n? page.txt:1\n? page.txt:2\n? page.txt:2"},
 		{"template", `
 -- page.txt --
 <b title="greeting">Hello</b>
