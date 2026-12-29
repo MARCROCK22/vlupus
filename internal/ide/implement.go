@@ -118,13 +118,17 @@ func containing(ctx context.Context, s *cache.Snapshot, roots, files []string, w
 // what they embed.
 func having(ctx context.Context, s *cache.Snapshot, roots, files []string, name string) []typeIn {
 	var out []typeIn
-	seen := map[declared]bool{}
+	type view struct { // each platform can give it other methods
+		pkg *sema.Package
+		declared
+	}
+	seen := map[view]bool{}
 	done := map[string]bool{}
 	for words := []string{name}; len(words) > 0; {
 		next := containing(ctx, s, roots, slices.DeleteFunc(slices.Clone(files), func(f string) bool { return done[f] }), words...)
 		words = nil
 		for _, t := range typesOf(ctx, s, next, name) {
-			at := declared{t.obj.Unit.Path, t.obj.Span.P}
+			at := view{t.pkg, declared{t.obj.Unit.Path, t.obj.Span.P}}
 			if !seen[at] && t.w.MemberOf(t.pkg, t.obj, name) != nil {
 				seen[at] = true
 				out = append(out, t)
