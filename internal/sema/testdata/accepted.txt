@@ -3315,7 +3315,24 @@ struct Several {
 	b int
 }
 
+fn both(a int, b int) int {
+	return a + b
+}
+
 fn main() {
+	mut kept := [1]
+	for i in 0 .. 2 {
+		kept << int(i, 0)
+		both(int(i, 0), i)
+	}
+	for kept.len < 9 {
+		kept << int(1, kept.len)
+	}
+	kept << int(1, both(1, 2))
+	both(int(1, 0), both(1, 2))
+	if kept.len > 1 {
+		both(both(int(1, 0), 2), both(1, 2)).str()
+	}
 	list := [int(1, 2), 3]
 	nested := [[int(1, 2)], [
 		int(3, 4),

@@ -59,6 +59,8 @@ type parser struct {
 	inDecls  bool // the next block holds declarations: those of a file inside `$if`
 	branch   bool // the next block is that of a branch, which ends before `else` too
 	flagged  bool // the next block is that of a `$if`
+	loops    bool // the next block is that of a loop
+	inLoop   bool // the statement is one of the block of a loop, not of one inside it
 	inBranch int  // the token that opens the branch of the `match`, or of the `$if`, that this is in, or 0
 	casts    int  // how many are around, which V does not ask to be closed
 	several  int  // the token where the last value begins of the last cast with more than one
@@ -2502,7 +2504,8 @@ func (p *parser) blockOf(stmt func() Stmt) *Block {
 	b := &Block{RBrace: -1}
 	b.P = p.pos()
 	decls, branch, flagged := p.inDecls, p.branch, p.flagged // only for this block, not for those inside it
-	p.inDecls, p.branch, p.flagged = false, false, false
+	loops, inLoop := p.loops, p.inLoop
+	p.inDecls, p.branch, p.flagged, p.loops = false, false, false, false
 	if p.k() != LBrace {
 		b.P = p.prevEnd()
 		if int(p.gapAt) == p.i+1 { // something else is missing before it
@@ -2523,6 +2526,7 @@ func (p *parser) blockOf(stmt func() Stmt) *Block {
 	} else if (branch || flagged) && p.i > at {
 		p.inBranch = at
 	}
+	p.inLoop = loops
 	p.within(func() {
 		for {
 			p.skipSemis()
@@ -2551,7 +2555,7 @@ func (p *parser) blockOf(stmt func() Stmt) *Block {
 			}
 		}
 	})
-	p.inBranch, p.casts, p.several = inBranch, casts, several
+	p.inBranch, p.casts, p.several, p.inLoop = inBranch, casts, several, inLoop
 	b.Span = p.span(b.P)
 	return b
 }
@@ -2752,6 +2756,11 @@ func (p *parser) simpleStmt(appends bool) Stmt {
 	op := p.k()
 	if !op.IsAssign() || p.nl() {
 		if len(lhs) == 1 {
+			if p.several > at {
+				if rest := afterCast(lhs[0], p.toks[p.several].Pos); len(rest) > 0 && (p.inLoop || !slices.ContainsFunc(rest, isUnused)) {
+					p.forgive()
+				}
+			}
 			if op == RParen && appends && !ownStatement(first) {
 				p.ended(let, "the end of the statement")
 			}
@@ -2973,6 +2982,7 @@ func (p *parser) forStmt(label *Ident) Stmt {
 			f.X = p.expr(precLowest)
 		})
 		p.checkForIn(f)
+		p.loops = true
 		f.Body = p.block()
 		f.Span = p.span(start)
 		return f
@@ -3035,6 +3045,7 @@ func (p *parser) forStmt(label *Ident) Stmt {
 	if alone && p.k() != LBrace && !p.spare() && (!p.lineEnds() || p.k() == RBrace || p.k() == EOF || p.callsFollow()) {
 		f.Body = &Block{Span: p.missing(p.prevEnd()), RBrace: -1} // V forgets the loop
 	} else {
+		p.loops = true
 		f.Body = p.block()
 	}
 	f.Span = p.span(start)

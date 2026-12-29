@@ -637,6 +637,59 @@ func emptyCast(x Expr) *Call {
 	return nil
 }
 
+// afterCast returns what V takes for other statements in x, a statement with a cast whose last
+// value, that is not the only one, is at the given place: the cast ends at the comma, and then its
+// `)` closes the call that it is in.
+func afterCast(x Expr, at int32) []Expr {
+	switch x := x.(type) {
+	case *Call:
+		if at < x.LParen {
+			return afterCast(x.Fn, at)
+		}
+		cast := Casts(x.Fn)
+		for i, a := range x.Args {
+			if cast && i > 0 || a.P > at {
+				var rest []Expr
+				for _, a := range x.Args[i:] {
+					rest = append(rest, a.X)
+				}
+				return rest
+			}
+		}
+	case *Selector:
+		return afterCast(x.X, at)
+	case *Postfix:
+		return afterCast(x.X, at)
+	case *Unary:
+		return afterCast(x.X, at)
+	case *OrExpr:
+		return afterCast(x.X, at)
+	case *Binary:
+		if int(at) < x.Y.Pos() {
+			return afterCast(x.X, at)
+		}
+		return afterCast(x.Y, at)
+	}
+	return nil
+}
+
+// isUnused reports whether V refuses x as a statement, as it does nothing.
+func isUnused(x Expr) bool {
+	switch x := x.(type) {
+	case *Paren:
+		return isUnused(x.X)
+	case *Call:
+		return Casts(x.Fn)
+	case *Ident, *Selector, *Index, *Lit, *StringLit, *StructLit, *ArrayLit, *MapLit, *EnumVal:
+		return true
+	case *Unary:
+		return x.Op != Arrow
+	case *Binary:
+		return x.Op != Shl && x.Op != Shr && x.Op != UShr && x.Op != Arrow
+	}
+	return false
+}
+
 // severalSince notes that V takes a cast with several values that is after the token i: for it the
 // second one is another element, or the message of an `assert`.
 func (p *parser) severalSince(i int) {

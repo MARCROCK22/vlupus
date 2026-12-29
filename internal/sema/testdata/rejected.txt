@@ -2988,4 +2988,13 @@ fn main() {
 	}]
 	println(f.len)
 	assert x == int(1, 2) // ERROR a conversion to `int` takes only one value, got 2
+	mut kept := [1]
+	kept << int(1, 2) // ERROR a conversion to `int` takes only one value, got 2
+	takes(int(x, 1), x) // ERROR a conversion to `int` takes only one value, got 2
+	for i in 0 .. 2 {
+		if i > 0 {
+			kept << int(i, 1) // ERROR a conversion to `int` takes only one value, got 2
+		}
+		println(int(i, 1)) // ERROR a conversion to `int` takes only one value, got 2
+	}
 }
