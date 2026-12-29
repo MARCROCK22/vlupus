@@ -2165,7 +2165,7 @@ func (p *parser) computed(from, to int) (list []Expr) {
 		}
 		l := newLexer(p.src[:to], from+i, (to-from)/4)
 		l.run(from+i, func() bool { return false })
-		q := &parser{src: p.src, all: p.all, toks: l.toks, depth: p.depth, translated: p.translated, defers: p.defers, unsafes: p.unsafes}
+		q := &parser{src: p.src, all: p.all, toks: l.toks, inText: true, depth: p.depth, translated: p.translated, defers: p.defers, unsafes: p.unsafes}
 		q.next()
 		x := q.expr(precLowest)
 		p.types = p.types || q.types
@@ -2182,7 +2182,7 @@ func (p *parser) interpolation(from, to int) (x Expr, format int) {
 	l := newLexer(p.src[:to], from, (to-from)/4)
 	l.run(from, func() bool { return false })
 	defer l.free()
-	q := &parser{src: p.src, all: p.all, toks: l.toks, partial: true, lends: true, depth: p.depth, heads: p.heads, translated: p.translated, defers: p.defers, unsafes: p.unsafes}
+	q := &parser{src: p.src, all: p.all, toks: l.toks, partial: true, lends: true, inText: true, depth: p.depth, heads: p.heads, translated: p.translated, defers: p.defers, unsafes: p.unsafes}
 	if q.k() == EOF {
 		p.errorAt(int32(from)-2, int32(to)+1, "empty interpolation")
 		return &BadExpr{exprNode: exprNode{Span{int32(from), int32(from)}}}, to

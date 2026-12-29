@@ -232,11 +232,13 @@ func blank(text string) bool {
 // undefined and noMember find the name that a message says that does not exist.
 var (
 	undefined = regexp.MustCompile("^(?:undefined|unknown) (?:name|ident:|identifier|variable:?|function:|type) `?([\\w.]+)`?")
+	isType    = regexp.MustCompile("^`(\\w+)` is a type, not a value$")
 	noMember  = regexp.MustCompile("(?:unknown method or field: `(?:[^`]*\\.)?|has no (?:property|field or method|field named|field) `)(\\w+)`")
 )
 
 // sameName reports whether two messages say that the same name does not exist.
 func sameName(a, b string) bool {
+	a = isType.ReplaceAllString(a, "undefined name `$1`") // V does not tell them apart
 	return slices.ContainsFunc([]*regexp.Regexp{undefined, noMember}, func(r *regexp.Regexp) bool {
 		x, y := r.FindStringSubmatch(a), r.FindStringSubmatch(b)
 		return x != nil && y != nil && x[1] == y[1]

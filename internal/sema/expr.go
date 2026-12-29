@@ -42,6 +42,10 @@ func (c *checker) notType(x syntax.Expr, t Type) {
 	switch id.Name {
 	case "string", "array", "map":
 	default:
+		if b, ok := v.T.(*Basic); ok && basics[id.Name] != b { // i1 is rather a variable that is not there
+			c.errorf(id, "undefined", "undefined name `"+id.Name+"`")
+			return
+		}
 		c.errorf(id, "undefined", "`"+id.Name+"` is a type, not a value")
 	}
 }

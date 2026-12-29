@@ -3362,7 +3362,7 @@ fn main() {
 	}
 	assert 1 == int(1, 'one')
 	assert bool(true, 'yes')
-	println('${list} ${nested} ${named} ${some}')
+	println('${list} ${nested} ${named} ${some} ${unsafe { u8(1, 2) }}')
 }
 -- conditions_of_sort_taken.v --
 struct Ordered {
@@ -3564,7 +3564,7 @@ fn main() {
 	x := ?int(1)
 	println(typeof(x).name == typeof[?int]().name)
 }
--- flags_of_v.v --
+-- flags_that_v_can_be_given.v --
 const is_on = true
 
 fn main() {
@@ -3584,12 +3584,9 @@ fn main() {
 	} $else $if another_flag {
 		println(6)
 	}
-	x := $if a_flag_of_mine {
-		7
-	} $else {
-		8
+	$if a_flag_of_mine { // V takes it with -d a_flag_of_mine
+		println(7)
 	}
-	println(x)
 }
 -- functions_of_c_that_fit.v --
 struct Dot {
@@ -3710,6 +3707,12 @@ fn main() {
 	println(isize(items[0]))
 	println(Size(items[0]))
 	println(isize('a'))
+}
+-- members_of_c_that_no_code_declares.v --
+fn main() {
+	x := unsafe { &C.never_declared(nil) }
+	println(x.count)
+	println(x.str())
 }
 -- attributes_apart.v --
 @[inline]; @[markused]; fn first() int {

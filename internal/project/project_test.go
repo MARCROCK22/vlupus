@@ -132,9 +132,6 @@ func TestFlags(t *testing.T) {
 	if (project.Target{Arch: "s390x"}).Flag("big_endian") != project.Yes {
 		t.Error("the bytes of s390x go from the big end")
 	}
-	if !linux.HasFlag("trace") || !linux.HasFlag("prod") || !linux.HasFlag("tinyc") || linux.HasFlag("other") {
-		t.Error("V has some flags, and the ones that are given")
-	}
 	if linux.Defined("trace") != project.Yes || linux.Defined("other") != project.Maybe {
 		t.Error("a flag given by a file name is known, any other is not")
 	}

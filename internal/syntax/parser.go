@@ -61,6 +61,7 @@ type parser struct {
 	flagged  bool // the next block is that of a `$if`
 	loops    bool // the next block is that of a loop
 	inLoop   bool // the statement is one of the block of a loop, not of one inside it
+	inText   bool // this is inside of a string, where V does not mind what is not used
 	inBranch int  // the token that opens the branch of the `match`, or of the `$if`, that this is in, or 0
 	casts    int  // how many are around, which V does not ask to be closed
 	several  int  // the token where the last value begins of the last cast with more than one
@@ -2775,7 +2776,7 @@ func (p *parser) simpleStmt(appends bool) Stmt {
 	if !op.IsAssign() || p.nl() {
 		if len(lhs) == 1 {
 			if p.several > at {
-				if rest := afterCast(lhs[0], p.toks[p.several].Pos); len(rest) > 0 && (p.inLoop || !slices.ContainsFunc(rest, isUnused)) {
+				if rest := afterCast(lhs[0], p.toks[p.several].Pos); len(rest) > 0 && (p.inLoop || p.inText || !slices.ContainsFunc(rest, isUnused)) {
 					p.forgive()
 				}
 			}

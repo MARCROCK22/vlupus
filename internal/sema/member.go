@@ -313,13 +313,14 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 	return Member{}, result
 }
 
-// lacks reports whether no module of the program says that n, a struct of C, has the member: each
-// one declares what it needs, and V keeps the longest declaration.
+// lacks reports whether no module of the program says that n, a struct of C that some declare, has
+// the member: each one declares what it needs, and V keeps the longest declaration.
 func (e *env) lacks(n *Named, name string) bool {
 	r := e.w.reach(e.pkg)
 	if !r.whole {
 		return false
 	}
+	declared := false
 	for _, p := range append(slices.Clip(r.pkgs), e.w.Builtin) {
 		if p.method(n.receiver(), name) != nil {
 			return false
@@ -329,6 +330,7 @@ func (e *env) lacks(n *Named, name string) bool {
 				if o == nil || o.Name != n.Name || o.Lang != "C" || !o.Kind.IsType() {
 					continue
 				}
+				declared = true
 				d, ok := o.Node.(*syntax.StructDecl)
 				if !ok || o.Unsure || len(d.Fields) == 0 || slices.ContainsFunc(d.Fields, func(f *syntax.Field) bool {
 					return f.Name == nil || Plain(f.Name.Name) == name
@@ -338,7 +340,7 @@ func (e *env) lacks(n *Named, name string) bool {
 			}
 		}
 	}
-	return true
+	return declared
 }
 
 // isC reports whether n is another name for a struct of C, whose declaration may leave out
