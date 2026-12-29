@@ -58,6 +58,14 @@ func foreign(s *cache.Snapshot, in *sema.Info, f *cache.File, d syntax.Stmt, o *
 			add(n.Span, words(f, n.Body, name))
 		case *syntax.Asm:
 			add(n.Span, words(f, n.Span, name))
+		case *syntax.StructDecl:
+			for _, x := range n.Fields {
+				for _, a := range x.Attrs {
+					if relates(x, a, f.Text(), o) {
+						add(a.Span, words(f, a.Span, name))
+					}
+				}
+			}
 		case *syntax.ComptimeSelector:
 			if isMember(o) && textOf(in, d, f.Text(), n.Name, 0) == name {
 				syntax.Walk(d, func(x syntax.Node) bool {
@@ -74,6 +82,20 @@ func foreign(s *cache.Snapshot, in *sema.Info, f *cache.File, d syntax.Stmt, o *
 		add(from, inTemplate(s, path, name, map[string]bool{}))
 	})
 	return out
+}
+
+// relates reports whether an attribute of the field x, `fkey: 'team_id'` or
+// `references: 'Team(id)'`, can name o: with these the ORM relates two structs.
+func relates(x *syntax.Field, a *syntax.Attr, src string, o *sema.Object) bool {
+	text := a.Text(src)
+	refers := strings.Contains(text, "references")
+	if o.Kind != sema.FieldObj || o.Owner == nil {
+		return refers && o.Kind == sema.StructObj
+	}
+	if !refers && !strings.Contains(text, "fkey") {
+		return false
+	}
+	return mentions(strings.ToLower(text+" "+x.Text(src)), strings.ToLower(o.Owner.Name))
 }
 
 // templates calls each with the templates that a declaration uses, and whether V finds

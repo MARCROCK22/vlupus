@@ -227,7 +227,7 @@ func (r *renamer) rename(objs []*sema.Object, sums bool) (*Renaming, error) {
 	if err := r.verify(old, slices.Compact(affected), after, shifts, within, doubts); err != nil {
 		return nil, err
 	}
-	if o := all[0]; isMember(o) || o.Kind == sema.StructObj { // which is also a field where it is embedded
+	if o := all[0]; isMember(o) || static(o) || o.Kind == sema.StructObj { // which is also a field where it is embedded
 		out.Doubts = append(out.Doubts, r.inGenerics(all, files)...)
 	}
 	if o := all[0]; o.Kind == sema.MethodObj || o.Kind == sema.FieldObj {

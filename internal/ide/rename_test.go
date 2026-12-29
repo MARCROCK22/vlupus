@@ -993,6 +993,38 @@ fn (a Any) bool|() bool { return a.value == 1 }
 struct Decoder {}
 fn (d Decoder) decode[T](value T) bool { return bool(value) }
 `, "truth", "main.v:2: fn (a Any) truth() bool { return a.value == 1 }"},
+		{"function that only JavaScript has", `
+-- hl/hl.v --
+module hl
+pub fn ready() {}
+-- hl/hl.js.v --
+module hl
+pub fn log|() {}
+-- main.v --
+import hl
+fn main() { hl.log() }
+`, "show", "hl.js.v:2: pub fn show() {}\n? main.v:2"},
+		{"function of a type that generic code calls", `
+-- main.v --
+struct Point {}
+fn Point.parse|(s string) Point { return Point{} }
+fn read[T](s string) T { return T.parse(s) }
+fn main() { read[Point]('') }
+`, "load", "main.v:2: fn Point.load(s string) Point { return Point{} }\n? main.v:3"},
+		{"field with which the ORM relates a struct", `
+-- main.v --
+struct Parent {
+	kids []Child @[fkey: 'parent_id']
+	pets []Pet   @[fkey: 'parent_id']
+}
+struct Child { parent_id| int }
+struct Pet { parent_id int }
+`, "owner_id", "main.v:5: struct Child { owner_id int }\n? main.v:2"},
+		{"struct that the ORM relates", `
+-- main.v --
+struct Team| { id int }
+struct Player { team_id int @[references: 'Team(id)'] }
+`, "Club", "main.v:1: struct Club { id int }\n? main.v:2"},
 		{"method of an alias of a C struct", `
 -- main.v --
 struct C.Counter { value int }

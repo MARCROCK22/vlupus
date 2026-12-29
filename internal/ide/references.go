@@ -143,10 +143,24 @@ func several(s *cache.Snapshot, f *cache.File, u *sema.Use, at syntax.Span, name
 	return in.SharedAt(off)
 }
 
+// static reports whether o is a function of a type, as Point.new() is.
+func static(o *sema.Object) bool {
+	fn, ok := o.Node.(*syntax.FnDecl)
+	return ok && fn.Static != nil
+}
+
 // unknown lists the places of a declaration that have the name of o and could mean it, for
 // nothing tells what they mean. It is the end of its name in C, one of asC.
 func unknown(in *sema.Info, f *cache.File, d syntax.Stmt, o *sema.Object, asC []string) (out []Location) {
 	members := map[*syntax.Ident]bool{} // the names that follow a dot or precede a colon
+	of := func(x syntax.Expr) bool { // x.f is a function: x is its module, or it can be its type
+		if id, ok := x.(*syntax.Ident); ok {
+			if u := in.UseAt(id.Pos()); u != nil && u.Obj != nil {
+				return u.Obj.Kind == sema.ModuleObj && u.Obj.Import == o.Pkg.Key || u.Obj.Kind == sema.TypeParamObj && static(o)
+			}
+		}
+		return false
+	}
 	// In generic code V takes f() for a method of the receiver when there is no function f.
 	var called *syntax.Ident
 	fn, own := d.(*syntax.FnDecl)
@@ -156,7 +170,7 @@ func unknown(in *sema.Info, f *cache.File, d syntax.Stmt, o *sema.Object, asC []
 		case *syntax.ModuleDecl, *syntax.ImportDecl:
 			return false
 		case *syntax.Selector:
-			members[n.Sel] = true
+			members[n.Sel] = !of(n.X)
 		case *syntax.Arg:
 			members[n.Name] = true
 		case *syntax.EnumVal:
