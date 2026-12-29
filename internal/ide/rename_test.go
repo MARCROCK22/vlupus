@@ -397,6 +397,16 @@ fn find(db int) {
 }
 fn other() { min := 1 println(min) }
 `, "least", "main.v:3: \tleast := 3\n? main.v:4"},
+		{"text in sql", `
+-- main.v --
+struct Person { name string }
+fn find(db int) {
+	first| := 'a'
+	one := sql db { select from Person where name == 'first' }!
+	two := sql db { select from Person where name == '${first}' }!
+	println('${one} ${two}')
+}
+`, "last", "main.v:3: \tlast := 'a'\n? main.v:5"},
 		{"sql field", `
 -- main.v --
 struct Person { age| int }

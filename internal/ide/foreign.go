@@ -55,7 +55,7 @@ func foreign(s *cache.Snapshot, in *sema.Info, f *cache.File, d syntax.Stmt, o *
 	syntax.Walk(d, func(n syntax.Node) bool {
 		switch n := n.(type) {
 		case *syntax.Sql:
-			add(n.Span, words(f, n.Body, name))
+			add(n.Span, inQuery(f, n.Body, name))
 		case *syntax.Asm:
 			add(n.Span, words(f, n.Span, name))
 		case *syntax.MapLit:
@@ -294,6 +294,23 @@ func words(f *cache.File, sp syntax.Span, name string) []Location {
 		i = to
 	}
 	return out
+}
+
+// inQuery finds a name in the code of a query, but not in what its texts say.
+func inQuery(f *cache.File, body syntax.Span, name string) []Location {
+	tokens, _, _ := syntax.Tokens(f.Text(), body.Pos(), body.End())
+	return slices.DeleteFunc(words(f, body, name), func(l Location) bool {
+		i := slices.IndexFunc(tokens, func(t syntax.Token) bool { return t.Kind == syntax.String && t.Pos <= l.Span.P && l.Span.E <= t.End })
+		if i < 0 {
+			return false
+		}
+		said := true
+		at := tokens[i].Pos
+		syntax.Interpolations(f.Text()[at:tokens[i].End], func(from, to int) {
+			said = said && !(from <= int(l.Span.P-at) && int(l.Span.E-at) <= to)
+		})
+		return said
+	})
 }
 
 // reach returns the stretches of a file where a local can be named.
