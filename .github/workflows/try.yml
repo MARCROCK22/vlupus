@@ -32,6 +32,8 @@ jobs:
             run: STRESS=2 go test -v -run 'Edits|Near' ./internal/ide
           - name: broken
             run: go test -run 'Broken|History' ./internal/ide
+          - name: compiler
+            run: go test ./internal/syntax ./internal/ide
           - name: hints
             run: |
               test -z "$(gofmt -l . | tee /dev/stderr)"
