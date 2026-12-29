@@ -126,6 +126,9 @@ func TestPostfix(t *testing.T) {
 		// What V does not print, copy or take in an if.
 		{"fn (s Side) word() string {\n\ts.¦\n}", "print!", ""},
 		{"fn short(s Side) string {\n\ts.¦\n}", "print!", ""},
+		{"@[noalloc: strict]\nfn f(items []int) {\n\titems.¦\n}", "var!", ""},
+		{"@[noalloc: strict]\nfn f(items []int) {\n\titems.¦\n}", "print!", ""},
+		{"@[noalloc]\nfn f(n int) {\n\tn.¦\n}", "var!", "${1:n2} := n$0"},
 		{"fn (s Side) near() string {\n\ts.¦\n}", "print!", "println(s)"},
 		{"fn (f Far) far() string {\n\tf.¦\n}\n-- far.v --\nmodule main\n\nstruct Far {}\n\nfn (f Far) str() string {\n\treturn f.far()\n}", "print!", ""},
 		{"fn f(c char) {\n\tc.¦\n}", "print!", ""},

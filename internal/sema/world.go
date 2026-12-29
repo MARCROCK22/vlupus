@@ -1539,6 +1539,9 @@ func isWord(c byte) bool {
 	return c == '_' || c >= '0' && c <= '9' || c|0x20 >= 'a' && c|0x20 <= 'z'
 }
 
+// Allocates reports whether V lets the function d take memory: it does not with @[noalloc].
+func Allocates(d *syntax.FnDecl, src string) bool { return !hasAttr(d.Attrs, src, "noalloc") }
+
 // Attrs returns the attributes of a declaration.
 func (o *Object) Attrs() []*syntax.Attr {
 	switch d := o.Node.(type) {

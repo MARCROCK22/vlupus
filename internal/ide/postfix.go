@@ -81,6 +81,8 @@ func (c *completer) postfix(start int, path []syntax.Node) {
 			_, fixed = w.Under(pkg, list.Elem).(*sema.Pointer)
 		}
 	}
+	fn, _ := path[0].(*syntax.FnDecl)
+	allocates := fn == nil || sema.Allocates(fn, c.src)
 	names := func(d *draft) { // the variables for what it gives
 		all, types := []string(nil), []sema.Type{inside}
 		if several, ok := inside.(*sema.Tuple); ok {
@@ -99,7 +101,7 @@ func (c *completer) postfix(start int, path []syntax.Node) {
 			case *syntax.Ident, *syntax.Selector, *syntax.Index:
 				switch w.Under(pkg, inside).(type) {
 				case *sema.Array, *sema.Map:
-					if fails {
+					if fails || !allocates {
 						return false
 					}
 					d.add(".clone()")
@@ -124,7 +126,7 @@ func (c *completer) postfix(start int, path []syntax.Node) {
 	if _, ok := u.(*sema.Result); ok {
 		return
 	}
-	if _, several := u.(*sema.Tuple); !several && u != sema.Char && !c.prints(path, t) {
+	if _, several := u.(*sema.Tuple); !several && u != sema.Char && allocates && !c.prints(path, t) {
 		offer("print!", code("println(", ")"))
 	}
 	if ret := c.returns(in); ret != nil && !in.deferred && (sema.Same(ret, t) || w.Fits(pkg, ret, t)) {
