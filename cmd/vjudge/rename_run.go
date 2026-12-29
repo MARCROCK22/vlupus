@@ -181,13 +181,22 @@ func (t *tree) examine(rel string) (err error) {
 		t.r.skip("tests that look for some lines in the code of V", 1, rel)
 		return err
 	}
+	var next []*symbol
+	alone := map[*symbol]bool{} // those that it has tried by themselves
 	for err == nil && time.Now().Before(t.until) {
 		said := whyFailed(out)
-		x := t.search(files, on, try)
+		var x *symbol
+		if len(next) > 0 {
+			x, next = next[0], next[1:]
+		} else {
+			x = t.search(files, on, try)
+		}
 		inCode := x != nil && t.same[x.obj.Name] == nil && t.inTexts(x, files)
 		switch {
 		case inCode && try(func(ch swap) bool { return t.first(ch.x) == x && t.sound(ch) }):
 			t.r.ok("tests that pass when all that has that name in the program changes, also in texts: "+kinds[x.obj.Kind], 1)
+		case x == nil && time.Now().After(t.until):
+			continue
 		case x == nil && try(on): // it may be one that does not always pass
 			t.r.ok("tests that pass with the new names, at the second time", 1)
 			return err
@@ -210,8 +219,14 @@ func (t *tree) examine(rel string) (err error) {
 				break
 			}
 			t.r.bad("test that a new name for a "+kinds[x.obj.Kind]+" breaks", rel+":1:1", "`%s` of %s, now %s: %s", x.obj.Name, t.place(x.at), t.new(x), said)
+			for _, y := range t.siblings(x, left, files) {
+				if !alone[y] && !try(func(ch swap) bool { return ch.x == y && on(ch) }) {
+					next, first[y] = append(next, y), whyFailed(out)
+				}
+				alone[y] = true
+			}
 		}
-		if !try(on) {
+		if len(next) > 0 || !try(on) {
 			continue
 		}
 		if len(left) > 0 {
@@ -226,6 +241,23 @@ func (t *tree) examine(rel string) (err error) {
 		t.r.bad("test that nobody looked into", rel+":1:1", "%s", whyFailed(out))
 	}
 	return err
+}
+
+// siblings returns the other fields or values of the type of x, if x is not the first one that
+// breaks a test: then most of them do, and it is quicker to try each one than to search.
+func (t *tree) siblings(x *symbol, left map[*symbol]omitted, files []string) (list []*symbol) {
+	with := func(y *symbol) bool { return y != x && x.obj.Owner != nil && x.obj.Owner.Same(y.obj.Owner) }
+	if !slices.ContainsFunc(slices.Collect(maps.Keys(left)), func(y *symbol) bool { return with(y) && left[y] == all }) {
+		return nil
+	}
+	for _, f := range files {
+		for _, ch := range t.changes[f] {
+			if with(ch.x) && left[ch.x] == nothing && t.sound(ch) && !slices.Contains(list, ch.x) {
+				list = append(list, ch.x)
+			}
+		}
+	}
+	return list
 }
 
 // some reports whether a test passes with the new name of a symbol when one of the places where
