@@ -115,7 +115,9 @@ func (t *tree) tested(root string, tests []string, limit time.Duration) (ended m
 	cmd.Dir = root
 	cmd.WaitDelay = 10 * time.Second // what a test leaves running has the output open
 	v := filepath.Join(t.c.root, vFor(built{t.flags(tests[0]), tests}))
-	cmd.Env = append(os.Environ(), "VEXE="+v, "VCHILD=true", "VMODULES="+t.dir+".modules", "VTMP="+t.dir+".tmp", "VTEST_HIDE_OK=0", "VTEST_HIDE_SKIP=0", "VTEST_FAIL_FLAKY=1")
+	cmd.Env = append(os.Environ(), "VEXE="+v, "VCHILD=true", "VMODULES="+t.dir+".modules", "VTMP="+t.dir+".tmp",
+		"VTEST_HIDE_OK=0", "VTEST_HIDE_SKIP=0", "VTEST_FAIL_FLAKY=1",
+		"GITHUB_ACTIONS=false") // where it leaves out the tests of the ownership
 	b, _ := cmd.CombinedOutput()
 	out = colors.ReplaceAllString(string(b), "")
 	ended = map[string]string{}
