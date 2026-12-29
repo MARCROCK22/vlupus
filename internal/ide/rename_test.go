@@ -1111,6 +1111,13 @@ pub type Clip = string
 module clip
 pub fn (c Clip) clear() {}
 `, "Board", "clip.v:2: pub fn (c Board) clear() {}\nclip_darwin.v:2: pub struct Board {}\nclip_default.c.v:2: pub type Board = string"},
+		{"global with the name that lists give to what they hold", `
+-- main.v --
+__global it| = 99
+struct R {}
+fn (r R) any(f fn () bool) bool { return f() }
+fn main() { println([1].all(R{}.any(fn () bool { return it == 99 }) && it == 1)) }
+`, "top", "main.v:1: __global top = 99\nmain.v:4: fn main() { println([1].all(R{}.any(fn () bool { return top == 99 }) && it == 1)) }"},
 		{"field of the variants of a sum type inside of another", `
 -- main.v --
 type Any = Left | Right

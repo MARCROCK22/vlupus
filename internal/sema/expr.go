@@ -406,7 +406,8 @@ func (c *checker) ident(x *syntax.Ident) Type {
 		return String // @FILE, @LINE, ...
 	}
 	name = Plain(name)
-	if o, captured := c.local(name); o != nil {
+	// A function literal does not have the `it` of the call that it is for.
+	if o, captured := c.local(name); o != nil && (captured || !o.Magic || c.pkg.Lookup(name) == nil) {
 		t := o.Type
 		if c.casts > 0 {
 			if s, ok := c.castOf(name); ok {
