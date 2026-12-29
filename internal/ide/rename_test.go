@@ -659,10 +659,10 @@ fn embed() []string { return ['embed_file.EmbedFileData', 'len'] }
 module builtin
 -- vlib/builtin/ownership_d_ownership.v --
 module builtin
-interface OwnershipDrop { drop() }
+interface OwnershipDrop { release() }
 -- main.v --
 struct File {}
-fn (f File) drop|() {}
+fn (f File) release|() {}
 `, "close", "main.v:2: fn (f File) close() {}\nownership_d_ownership.v:2: interface OwnershipDrop { close() }"},
 		{"field that the compiler has in C", `
 -- vlib/builtin/builtin.v --
