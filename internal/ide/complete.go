@@ -1121,7 +1121,7 @@ func (c *completer) inAttribute(start int) bool {
 				return false
 			}
 		case *syntax.Attr:
-			return true
+			return start > int(n.P) || start < len(c.src) && c.src[start] != '@' // or it is before all of it
 		default:
 			return false
 		}
@@ -1177,7 +1177,7 @@ func (c *completer) naming(start int) bool {
 	switch p := c.path[n-2].(type) {
 	case *syntax.Binding:
 		if f, ok := c.path[max(0, n-3)].(*syntax.FnLit); ok && (f.Body == nil || start < f.Body.Pos()) { // fn [captured] ()
-			if sc := c.in.ScopeAt(f.Pos() - 1); sc != nil {
+			if sc := c.outside(f); sc != nil {
 				sc.Visible(f.Pos(), func(o *sema.Object, t sema.Type) bool { c.local(o, t, 0); return true })
 			}
 		}
@@ -1427,8 +1427,8 @@ func (c *completer) reserved(o *sema.Object) bool {
 // locals offers the names that are declared around the place.
 func (c *completer) locals(types bool) {
 	late := append(c.late, defining(c.path, c.off, 0)...)
-	around := func(at int) {
-		if sc := c.in.ScopeAt(at); sc != nil {
+	around := func(at int, sc *sema.Scope) {
+		if sc != nil {
 			written := c.in.WrittenLocals(at)
 			sc.Visible(at, func(o *sema.Object, t sema.Type) bool {
 				if slices.ContainsFunc(late, func(s syntax.Span) bool { return s.P <= o.Span.P && o.Span.P < s.E }) {
@@ -1457,12 +1457,21 @@ func (c *completer) locals(types bool) {
 			})
 		}
 	}
-	around(c.off)
+	around(c.off, c.in.ScopeAt(c.off))
 	for _, n := range c.path { // the types of a function without a name can say typeof(x)
 		if f, ok := n.(*syntax.FnLit); ok && !types && (f.Body == nil || c.off <= f.Body.Pos()) {
-			around(f.Pos() - 1)
+			around(f.Pos(), c.outside(f))
 		}
 	}
+}
+
+// outside returns the scope that a function without a name is in.
+func (c *completer) outside(f *syntax.FnLit) *sema.Scope {
+	sc := c.in.ScopeAt(f.Pos())
+	for sc != nil && sc.Parent != nil && sc.Span.P == f.P {
+		sc = sc.Parent
+	}
+	return sc
 }
 
 // looping reports whether o is the variable of a $for, which can be a type: x is v.

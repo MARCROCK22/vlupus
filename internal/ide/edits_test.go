@@ -309,6 +309,23 @@ func place(s *cache.Snapshot, path string, off int) string {
 	return b.String()
 }
 
+// TestBeforeAttribute completes before the attribute of a function that is apart, since it has
+// been edited: that is not in the brackets yet.
+func TestBeforeAttribute(t *testing.T) {
+	const src = "module main\n\nstruct Point {}\n\n@[unsafe]\nfn f(p Point) {\n\tprintln(1)\n}\n"
+	path := filepath.Join(vtest.Write(t, "-- main.v --\n"+src), "main.v")
+	base := cache.New(vtest.Config())
+	s := base.WithOpen(path, src, 1)
+	ide.Diagnostics(s, path)
+	s = s.WithEdited(s.File(path).Edited(strings.Index(src, "1)"), strings.Index(src, "1)"), "1"), 2)
+	fresh := base.WithOpen(path, s.File(path).Text(), 1)
+	for off := strings.Index(src, "@["); src[off] != 'u'; off++ {
+		if got, want := place(s, path, off), place(fresh, path, off); got != want {
+			t.Errorf("at %q: %s", src[off:off+5], firstDifference(got, want))
+		}
+	}
+}
+
 // TestEditsStayApart makes sure that the edits of TestEdits take the short way.
 func TestEditsStayApart(t *testing.T) {
 	dir := vtest.Write(t, shop)

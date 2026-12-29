@@ -233,8 +233,8 @@ func markdown(doc string) string {
 func docAbove(f *syntax.File, pos int) string {
 	src := f.Src
 	line := strings.LastIndexByte(src[:pos], '\n') + 1
-	if strings.Contains(src[line:pos], "{") {
-		return "" // the comment is about what it is in, which begins in the same line
+	if strings.ContainsAny(src[line:pos], "{}") {
+		return "" // the comment is about what it is in, which begins in the same line, or in what ends there
 	}
 	for line > 0 { // attributes may stand between the comment and the declaration
 		prev := strings.LastIndexByte(src[:line-1], '\n') + 1
