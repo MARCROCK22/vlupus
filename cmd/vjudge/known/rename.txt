@@ -8,4 +8,4 @@
 ^test that a new name for a field breaks\tvlib/orm/orm_references_test\.v:.*\t`color_id` of 	for the ORM, a field with `@[references]` alone has to end in `_id`
 ^test that a new name for a struct breaks\tvlib/orm/orm_references_test\.v:.*\t`Boat` of 	the table has the name of the struct, which the test asks for in lower case
 ^test that a new name for a struct breaks\tvlib/v/migrations/migrations_test\.v:.*\t`MigrationWidget` of 	the table has the name of the struct, which the test asks for in lower case
-^test that a new name for a field breaks\tvlib/v/tests/comptime/comptime_string_sources_test\.v:.*\t`(prefix_first_name|second_name)` of 	the test splits the names of the fields at each `_`, and expects the words
+^test that a new name for a field breaks\tvlib/v/tests/comptime/comptime_string_sources_test\.v:.*\t`prefix_(first|second)_name` of 	the test splits the names of the fields at each `_`, and expects the words
