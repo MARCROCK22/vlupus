@@ -3,6 +3,7 @@ package ide
 import (
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
 	"github.com/MARCROCK22/vlupus/internal/project"
@@ -12,9 +13,14 @@ import (
 // everywhere reports whether every file can use what o declares without importing
 // anything: it is of builtin, or of the one that JavaScript has in its place.
 func everywhere(s *cache.Snapshot, o *sema.Object) bool {
-	builtin := filepath.Join(s.Config.VRoot, "vlib", "builtin")
-	return o.Pkg == nil || (o.Pkg.Dir == builtin || o.Pkg.Dir == filepath.Join(builtin, "js")) && !cache.IsSource(o.Pkg.Key) // not a test next to it
+	if o.Pkg == nil {
+		return true
+	}
+	dir, ok := strings.CutPrefix(o.Pkg.Dir, s.Config.VRoot)
+	return ok && s.Config.VRoot != "" && (dir == builtin || dir == builtinJS) && !cache.IsSource(o.Pkg.Key) // not a test next to it
 }
+
+var builtin, builtinJS = filepath.FromSlash("/vlib/builtin"), filepath.FromSlash("/vlib/builtin/js")
 
 // always lists the modules that every program has: builtin and all that it uses.
 func always(s *cache.Snapshot) (pkgs []*sema.Package) {
