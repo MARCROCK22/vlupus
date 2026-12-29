@@ -69,9 +69,9 @@ func (v *view) fillLiteral(n *syntax.StructLit, path []syntax.Node, at int) *Act
 
 // typeOf returns the type of a literal: Circle for the one in Shape(Circle{}).
 func (v *view) typeOf(n *syntax.StructLit) sema.Type {
-	t := v.spelt(n)
+	t := v.said(n)
 	if n.Type != nil {
-		if own, ok := sema.AsType(v.spelt(n.Type)); ok && v.in.World.DeclOf(v.in.Pkg, own) != v.in.World.DeclOf(v.in.Pkg, t) {
+		if own, ok := sema.AsType(v.said(n.Type)); ok && v.in.World.DeclOf(v.in.Pkg, own) != v.in.World.DeclOf(v.in.Pkg, t) {
 			return own
 		}
 	}

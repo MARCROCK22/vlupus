@@ -762,7 +762,7 @@ func (c *completer) membersOf(x syntax.Expr) {
 		return
 	}
 	t := c.in.TypeOf(x)
-	c.owner, c.owns = x, c.spelt(x)
+	c.owner, c.owns = x, c.said(x)
 	if w := c.in.WrittenType(x); w != nil {
 		c.written = c.in.World.Members(c.in.Pkg, c.in.Unit, w)
 	}
@@ -1473,7 +1473,7 @@ func (c *completer) locals(types bool) {
 				if !types || o.Kind.IsType() || c.looping(o) {
 					c.local(o, typ, rank)
 				}
-				typ = spelt(typ, t)
+				typ = said(typ, t)
 				if o.Kind == sema.ParamObj && c.hope.typ != nil && !c.hope.changed {
 					c.fields(o, typ)
 				}

@@ -272,13 +272,13 @@ func (p *pen) literal(d *draft, t sema.Type, depth int) bool {
 	return true
 }
 
-// spelt returns the type of x for what is written with it: Box[T] in a branch where a $if tells what
+// said returns the type of x for what is written with it: Box[T] in a branch where a $if tells what
 // T is.
-func (v *view) spelt(x syntax.Expr) sema.Type { return spelt(v.in.WrittenType(x), v.in.TypeOf(x)) }
+func (v *view) said(x syntax.Expr) sema.Type { return said(v.in.WrittenType(x), v.in.TypeOf(x)) }
 
-// spelt chooses between the type that the code says, if it is not nil, and the one that is known. A T
+// said chooses between the type that the code says, if it is not nil, and the one that is known. A T
 // alone has no members but those of what is known.
-func spelt(written, known sema.Type) sema.Type {
+func said(written, known sema.Type) sema.Type {
 	of := written
 	if t, ok := sema.AsType(written); ok {
 		of = t
