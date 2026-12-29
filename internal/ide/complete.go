@@ -198,7 +198,7 @@ func gather(v *view, off int) *completer {
 	}
 	c := &completer{
 		view: v, maker: &maker{v.in.World, v.in.Pkg}, query: newQuery(src[start:off]), src: src, start: start, off: off,
-		bare: off < len(src) && src[off] == '(',
+		bare: off < len(src) && src[off] == '(', sources: make([]source, 0, 8), loose: make([]loose, 0, 8), // enough for most
 	}
 	if c.prefix != "" && c.prefix[0] >= '0' && c.prefix[0] <= '9' || c.inComment() {
 		return nil
@@ -1525,7 +1525,7 @@ func (c *completer) general() {
 		c.ownMethods()
 	}
 	for _, im := range in.Unit.Imports {
-		if im.Name != "_" {
+		if _, ok := c.match(im.Name); ok && im.Name != "_" {
 			c.add(&Item{Label: im.Name, Kind: KindModule, Detail: "module " + im.Path}, 2)
 		}
 		if len(im.Decl.Syms) == 0 {
