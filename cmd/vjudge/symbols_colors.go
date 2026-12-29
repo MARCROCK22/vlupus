@@ -184,7 +184,11 @@ func (j *judge) colors(s *session, f *listed, said []answer) {
 		case !ok && kind != "":
 			j.bad("colors: none for the declaration of "+kind, j.at(f, at), "%s", f.text(n.span))
 		case !ok && f.plain(n.span, around) != "":
-			j.r.skip("without a color: "+f.plain(n.span, around), 1)
+			j.r.nothing("without a color: "+f.plain(n.span, around), 1)
+		case !ok && unread(around):
+			j.r.skip("without a color in assembly and SQL: symbols-uses tells the words from the names", 1)
+		case !ok && f.foreign(n.from):
+			j.r.skip("names of C and JS that vlupus does not find: names tells who is right", 1)
 		case !ok && said == nil:
 			j.r.skip("without a color, in a file that V does not check", 1)
 		case !ok && lost[n.from]:
@@ -193,8 +197,18 @@ func (j *judge) colors(s *session, f *listed, said []answer) {
 			j.bad("colors: none for a name in "+around, j.at(f, at), "%s", f.text(n.span))
 		case x.length != f.position(n.to).Character-at.Character:
 			j.bad("colors: another length", j.at(f, at), "%s: %d", f.text(n.span), x.length)
-		case kind == "" && (strings.HasPrefix(around, "Ident in ImportDecl") || strings.HasPrefix(around, "Ident in Param in FnType")):
-			j.r.skip("declared for vlupus: "+around+", which V keeps as text", 1)
+		case kind == "" && (strings.HasPrefix(around, "Ident in ImportDecl") || strings.HasPrefix(around, "Ident in Param in FnType")): // V keeps them as text
+			want := "parameter"
+			if strings.HasPrefix(around, "Ident in ImportDecl") {
+				want = "namespace"
+			}
+			if x.mods == declaration && ide.TokenTypes[x.kind] == want {
+				right++
+			} else if x.mods&declaration == 0 && ide.TokenTypes[x.kind] != "parameter" {
+				j.r.skip("what an import lists, and the types of what a type of function takes: symbols-uses judges them", 1)
+			} else {
+				j.bad("colors: another for a "+want, j.at(f, at), "%s: %s %b", f.text(n.span), ide.TokenTypes[x.kind], x.mods)
+			}
 		case kind == "" && x.mods&declaration != 0:
 			j.bad("colors: declares nothing for V", j.at(f, at), "%s: %s", f.text(n.span), ide.TokenTypes[x.kind])
 		case kind != "" && (ide.TokenTypes[x.kind] != colorOf[kind] || x.mods&^library != modifiers(kind)):
@@ -214,7 +228,7 @@ func (j *judge) colors(s *session, f *listed, said []answer) {
 }
 
 // Types of the language, and what is not of V.
-var basic = regexp.MustCompile(`^(bool|string|rune|char|[iu](8|16|32|64|128)|int|uint|byte|isize|usize|f32|f64|voidptr|byteptr|charptr|any|map|chan|thread|C|JS|WASM)$`)
+var basic = regexp.MustCompile(`^(void|bool|string|rune|char|[iu](8|16|32|64|128)|int|uint|byte|isize|usize|f32|f64|voidptr|byteptr|charptr|any|map|chan|thread|C|JS|WASM)$`)
 
 // plain tells what a name without a color is, if it is one of those that have none: the
 // grammar of the editor paints most of them.
@@ -237,20 +251,27 @@ func (f *listed) plain(n span, around string) string {
 		return "letters of a format"
 	case strings.HasPrefix(around, "Attr"), strings.HasPrefix(around, "Ident in Attr"):
 		return "attributes"
-	case strings.HasPrefix(around, "Asm"), strings.HasPrefix(around, "Sql"):
-		return "words of assembly and SQL"
 	case strings.HasPrefix(around, "Ident in ModuleDecl"), strings.HasPrefix(around, "Ident in ImportDecl"):
 		return "paths of modules"
 	case strings.HasPrefix(around, "FnDecl") && strings.HasSuffix(before, "."): // JS.Array.prototype.at
 		return "paths of names of JS"
-	case strings.HasSuffix(before, "C."), strings.HasSuffix(before, "JS."):
-		return "names of C and JS that vlupus does not find: names tells who is right"
 	}
 	return ""
 }
 
+// unread reports whether a name is in what vlupus does not analyze.
+func unread(around string) bool {
+	return strings.HasPrefix(around, "Asm") || strings.HasPrefix(around, "Sql")
+}
+
+// foreign reports whether C or JS declares the name at a place.
+func (f *listed) foreign(at int) bool {
+	return strings.HasSuffix(f.src[:at], "C.") || strings.HasSuffix(f.src[:at], "JS.")
+}
+
 // inLibrary reports whether a file of V is one of those that every module sees.
 func inLibrary(path string) bool {
+	path = strings.Replace(path, "/builtin/js/", "/builtin/", 1) // that of JavaScript
 	return strings.HasPrefix(path, "vlib/builtin/") && strings.Count(path, "/") == 2 && !strings.Contains(path, "_test.")
 }
 

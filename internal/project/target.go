@@ -4,6 +4,7 @@
 package project
 
 import (
+	"cmp"
 	"iter"
 	"runtime"
 	"slices"
@@ -18,6 +19,8 @@ type Target struct {
 	Define string
 	// Builtin tells that it is for the files of builtin, for which V sets a flag by itself.
 	Builtin bool
+	// Backend is js or wasm, whose files are read in the place of those for C, or "" for C.
+	Backend string
 	// usual tells that there is no other flag.
 	usual bool
 }
@@ -122,12 +125,12 @@ func (t Target) Fits(name string) bool {
 	return true
 }
 
-// backend is the flag that V sets by itself for builtin, and only there.
-const backend = "v3_backend"
+// ofBuiltin is the flag that V sets by itself for builtin, and only there.
+const ofBuiltin = "v3_backend"
 
 // HasBackend reports whether the files of a folder are those of builtin, with some for that
 // flag.
-func HasBackend(names []string) bool { return slices.Contains(names, "map_d_"+backend+".v") }
+func HasBackend(names []string) bool { return slices.Contains(names, "map_d_"+ofBuiltin+".v") }
 
 // IsTest reports whether the file name is that of a test.
 func IsTest(name string) bool { return strings.Contains(name, "_test.") }
@@ -142,13 +145,13 @@ func (t Target) Sources(names []string) []string {
 	var specific map[string]bool // bases that have a file for this very platform
 	general := false             // there are files for the other platforms
 	for _, n := range names {
-		if !strings.HasSuffix(n, ".v") || strings.HasSuffix(n, ".js.v") || strings.HasSuffix(n, ".wasm.v") || IsTest(n) || !t.Fits(n) {
+		if !strings.HasSuffix(n, ".v") || !t.speaks(n) || IsTest(n) || !t.Fits(n) {
 			continue
 		}
 		if own && n == "map.v" {
 			continue
 		}
-		if d, absent := Define(n); d != "" && (d == t.Define || collector[d] || own && d == backend) == absent {
+		if d, absent := Define(n); d != "" && (d == t.Define || collector[d] || own && d == ofBuiltin) == absent {
 			continue
 		}
 		switch base, suffix := platformBase(n); suffix {
@@ -170,6 +173,23 @@ func (t Target) Sources(names []string) []string {
 		base, suffix := platformBase(n)
 		return suffix == "default" && specific[base]
 	})
+}
+
+// backend returns what a file name says that its code is for: c, js, wasm or "" for any.
+func backend(name string) string {
+	name = strings.TrimSuffix(name, ".v")
+	if dot := strings.LastIndexByte(name, '.'); dot >= 0 {
+		switch b := name[dot+1:]; b {
+		case "c", "js", "wasm":
+			return b
+		}
+	}
+	return ""
+}
+
+func (t Target) speaks(name string) bool {
+	b := backend(name)
+	return b == "" || b == cmp.Or(t.Backend, "c")
 }
 
 // collector has the flags of the garbage collector that programs have if they do not say
@@ -195,8 +215,11 @@ func platformBase(name string) (base, suffix string) {
 // of its folder: net_default.c.v is for the platforms that have none of their own.
 func (t Target) For(name string, beside ...string) Target {
 	name = strings.Replace(name, "_test.", ".", 1) // the test of net_linux.c.v is for Linux too
-	if d, absent := Define(name); d != "" && !absent && d != backend {
+	if d, absent := Define(name); d != "" && !absent && d != ofBuiltin {
 		t.Define = d
+	}
+	if !t.speaks(name) {
+		t.Backend = backend(name)
 	}
 	base, suffix := platformBase(name)
 	compiles := func(t Target) bool {
@@ -216,18 +239,20 @@ func (t Target) For(name string, beside ...string) Target {
 	return t
 }
 
-// Others goes over the platforms there are, the nearest to t first.
+// Others goes over the platforms there are, the nearest to t first, and then that of the
+// programs without a system.
 func (t Target) Others() iter.Seq[Target] {
 	return func(yield func(Target) bool) {
 		for _, os := range append([]string{t.OS, "linux", "macos", "windows", "android", "termux", "ios", "solaris",
 			"qnx", "haiku", "serenity", "vinix", "wasm32_emscripten"}, bsds...) {
 			for _, arch := range []string{t.Arch, "amd64", "arm64", "i386", "arm32", "rv64", "rv32", "ppc64le", "ppc64", "ppc",
 				"s390x", "loongarch64", "mips64le", "mips64", "sparc64", "wasm32"} {
-				if !yield(Target{OS: os, Arch: arch, Define: t.Define}) {
+				if !yield(Target{OS: os, Arch: arch, Define: t.Define, Backend: t.Backend}) {
 					return
 				}
 			}
 		}
+		yield(Target{OS: t.OS, Arch: t.Arch, Define: "freestanding", Backend: t.Backend})
 	}
 }
 
@@ -269,7 +294,12 @@ func (t Target) Flag(name string) Truth {
 			return No
 		}
 		return Maybe
-	case "js", "js_node", "js_browser", "js_freestanding", "wasm":
+	case "js", "wasm":
+		return truth(t.Backend == name)
+	case "js_node", "js_browser", "js_freestanding":
+		if t.Backend == "js" {
+			return Maybe
+		}
 		return No
 	case "msvc", "mingw":
 		if t.OS != "windows" {
@@ -286,7 +316,7 @@ func (t Target) Flag(name string) Truth {
 // Defined evaluates `$if name ?`.
 func (t Target) Defined(name string) Truth {
 	switch {
-	case name == t.Define || t.Builtin && name == backend:
+	case name == t.Define || t.Builtin && name == ofBuiltin:
 		return Yes
 	case t.usual:
 		return truth(collector[name])

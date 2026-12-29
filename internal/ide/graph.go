@@ -1,6 +1,7 @@
 package ide
 
 import (
+	"path/filepath"
 	"slices"
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
@@ -8,10 +9,10 @@ import (
 )
 
 // everywhere reports whether every file can use what o declares without importing
-// anything.
+// anything: it is of builtin, or of the one that JavaScript has in its place.
 func everywhere(s *cache.Snapshot, o *sema.Object) bool {
-	b := s.World(s.Config.Target).Builtin
-	return o.Pkg == nil || b != nil && o.Pkg.Dir == b.Dir
+	builtin := filepath.Join(s.Config.VRoot, "vlib", "builtin")
+	return o.Pkg == nil || o.Pkg.Dir == builtin || o.Pkg.Dir == filepath.Join(builtin, "js")
 }
 
 // seeing keeps the files that can come across what o declares. The others are of
@@ -20,8 +21,10 @@ func seeing(s *cache.Snapshot, files []string, o *sema.Object) []string {
 	if everywhere(s, o) {
 		return files
 	}
-	if cache.IsSource(o.Pkg.Key) { // a program or a test, that nothing imports
-		return slices.DeleteFunc(files, func(f string) bool { return f != o.Pkg.Key })
+	if key := o.Pkg.Key; cache.IsSource(key) { // a program or a test, or a module of one file, for those beside it
+		return slices.DeleteFunc(files, func(f string) bool {
+			return f != key && (filepath.Dir(f) != o.Pkg.Dir || !slices.ContainsFunc(s.Imports(f), func(im string) bool { return s.Import(f, im) == key }))
+		})
 	}
 	return s.Users(files, o.Pkg.Dir)
 }
