@@ -64,6 +64,8 @@ type part struct {
 	// imports are the ones used, and pending those that the file only checks when it
 	// has no syntax errors.
 	imports []*syntax.ImportDecl // the ones used
+
+	miscounted bool // some call has more arguments than its function, or less: what these should be is not known
 }
 
 type tparamRange struct {
@@ -175,7 +177,7 @@ func (in *Info) Near(off int) *Info {
 	i := sort.Search(len(in.parts), func(i int) bool { return in.parts[i].span.End() >= off })
 	for ; i < len(in.parts) && in.parts[i].span.Pos() <= off; i++ {
 		p := in.parts[i]
-		if len(p.stmts) == 1 && !p.done.Load() {
+		if len(p.stmts) == 1 && (!p.done.Load() || p.miscounted) {
 			in.Unit.File.FillIn(p.span)
 			if d, ok := p.stmts[0].(*syntax.FnDecl); ok && d.Body != nil && !d.Body.Types {
 				p = &part{in: out, only: int32(off), span: p.span, stmts: p.stmts}

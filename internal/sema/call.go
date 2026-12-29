@@ -369,8 +369,9 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 	spread := false
 	filled := false // the options are complete: what follows is the next argument
 	miscounted, doubt := false, false
-	if !foreign && given(x) != len(f.Params) {
+	if !foreign && !c.silent() && given(x) != len(f.Params) { // half of a call has a place for what comes next
 		miscounted, doubt = c.miscounted(x, f)
+		c.info.miscounted = c.info.miscounted || miscounted
 	}
 	var options *syntax.StructLit
 	optionsAt := func(pos int) *Named { return c.w.options(c.pkg, f.Shown(), pos) }
