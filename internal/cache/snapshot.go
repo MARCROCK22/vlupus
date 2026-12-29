@@ -701,7 +701,14 @@ func (s *state) Import(file, path string) string {
 
 // target returns the platform and the flag that a file is read for.
 func (s *state) target(path string) project.Target {
-	return s.Config.Target.For(filepath.Base(path), s.List(filepath.Dir(path))...)
+	name := filepath.Base(path)
+	t := s.Config.Target.For(name, s.List(filepath.Dir(path))...)
+	if project.IsTest(name) {
+		if f := s.File(path); f != nil {
+			t = t.With(f.Text())
+		}
+	}
+	return t
 }
 
 // targets lists the platforms that a file may be read for, its own first.

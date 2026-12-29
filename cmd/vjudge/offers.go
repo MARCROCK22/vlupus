@@ -35,7 +35,7 @@ func init() {
 		if err != nil {
 			return err
 		}
-		var list []bundle
+		var list []vbuild
 		for _, p := range bundles(c, base, of) {
 			if strings.Contains(p.flags, "-b ") {
 				r.skip("files for JavaScript and WebAssembly, which V does not check", len(p.files))
@@ -57,7 +57,7 @@ func init() {
 			}
 			copies <- to
 		}
-		next := make(chan bundle)
+		next := make(chan vbuild)
 		var wg sync.WaitGroup
 		for range cap(copies) {
 			wg.Go(func() {
@@ -67,7 +67,7 @@ func init() {
 				}
 			})
 		}
-		slices.SortStableFunc(list, func(a, b bundle) int { return len(b.files) - len(a.files) })
+		slices.SortStableFunc(list, func(a, b vbuild) int { return len(b.files) - len(a.files) })
 		for _, p := range list {
 			next <- p
 		}
@@ -91,7 +91,7 @@ func most(times map[string]int) {
 
 const (
 	programsOf  = 3  // one of this many files that are programs
-	importsOf   = 3  // one of this many programs gets other imports
+	addedOf     = 3  // one of this many programs gets other imports
 	modulesOf   = 20 // and it is one of this many
 	placesOf    = 5  // in each file
 	receiversOf = 25 // in each file
@@ -128,8 +128,8 @@ type probe struct {
 	says              []string
 }
 
-// written is a program with the lines that V has to check.
-type written struct {
+// sheet is a program with the lines that V has to check.
+type sheet struct {
 	o      *offers
 	files  map[string]string // as they are
 	probes []*probe
@@ -138,11 +138,11 @@ type written struct {
 	none   map[string]*probe // by the place and the form
 }
 
-func (o *offers) write() *written {
-	return &written{o: o, files: map[string]string{}, seen: map[string]bool{}, none: map[string]*probe{}}
+func (o *offers) write() *sheet {
+	return &sheet{o: o, files: map[string]string{}, seen: map[string]bool{}, none: map[string]*probe{}}
 }
 
-func (o *offers) program(p bundle, root string) {
+func (o *offers) program(p vbuild, root string) {
 	start := time.Now()
 	uses, adds, paths := o.write(), o.write(), o.write()
 	for i, path := range p.files {
@@ -157,12 +157,12 @@ func (o *offers) program(p bundle, root string) {
 			o.r.bad("no analysis", o.c.rel(path), "")
 			continue
 		}
-		write := func(w *written, f func(*chooser)) {
+		write := func(w *sheet, f func(*chooser)) {
 			w.files[path] = string(src)
 			f(&chooser{w: w, path: path, s: s, file: in.Unit.File, flags: strings.Fields(p.flags)})
 		}
 		write(uses, (*chooser).places)
-		if i == 0 && o.c.hash(path)/o.c.parts/programsOf%importsOf == 0 {
+		if i == 0 && o.c.hash(path)/o.c.parts/programsOf%addedOf == 0 {
 			write(adds, (*chooser).adds)
 			write(paths, (*chooser).paths)
 		}
@@ -170,7 +170,7 @@ func (o *offers) program(p bundle, root string) {
 	o.mu.Lock()
 	o.offered += time.Since(start)
 	o.mu.Unlock()
-	for _, w := range []*written{uses, adds, paths} {
+	for _, w := range []*sheet{uses, adds, paths} {
 		if len(w.probes) > 0 {
 			w.judge(p, root)
 		}
@@ -179,7 +179,7 @@ func (o *offers) program(p bundle, root string) {
 
 // chooser chooses the lines of a file.
 type chooser struct {
-	w     *written
+	w     *sheet
 	path  string
 	s     *cache.Snapshot
 	file  *syntax.File
@@ -592,13 +592,13 @@ func (f *chooser) paths() {
 }
 
 // judge lets V check the program, and compares what it says of the lines.
-func (w *written) judge(p bundle, root string) {
+func (w *sheet) judge(p vbuild, root string) {
 	left := slices.DeleteFunc(slices.Clone(w.probes), func(x *probe) bool { return !slices.Contains(p.files, x.path) })
 	for round := 0; len(left) > 0; round++ {
 		answered := w.ask(p, root, left)
 		if !answered && len(p.input) > 1 { // one of them has the fault
 			for _, path := range p.files {
-				w.judge(bundle{[]string{path}, []string{path}, p.flags}, root)
+				w.judge(vbuild{[]string{path}, []string{path}, p.flags}, root)
 			}
 			return
 		}
@@ -655,7 +655,7 @@ func (x *probe) refusal() string {
 
 // ask writes the lines in a copy of V, checks the program there and keeps what V says. It
 // tells whether that is something about the lines.
-func (w *written) ask(p bundle, root string, probes []*probe) bool {
+func (w *sheet) ask(p vbuild, root string, probes []*probe) bool {
 	c := w.o.c
 	lines := map[string]map[int][]*probe{} // by file and place
 	add := func(x *probe) {
@@ -765,7 +765,4 @@ func (w *written) ask(p bundle, root string, probes []*probe) bool {
 	return answered
 }
 
-var (
-	unknown = regexp.MustCompile(`\b(private|not public|unknown|undefined|not found|does not exist|not declared|no such|has no|does not have|is not a value of|cannot find|cannot selectively import|already imported)\b`)
-	quoted  = regexp.MustCompile("`[^`]*`|'[^']*'|\"[^\"]*\"")
-)
+var unknown = regexp.MustCompile(`\b(private|not public|unknown|undefined|not found|does not exist|not declared|no such|has no|does not have|is not a value of|cannot find|cannot selectively import|already imported)\b`)

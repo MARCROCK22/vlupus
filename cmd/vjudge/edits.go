@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"hash/fnv"
 	"os"
 	"slices"
 	"strings"
@@ -129,12 +128,6 @@ func typists(c *corpus, r *report, size func(src string) int, work func(*typist)
 		fmt.Printf("the judge worked for %s + %s hundredths of a second\n", f[13], f[14])
 	}
 	return nil
-}
-
-func hash(s string) int {
-	h := fnv.New32a()
-	h.Write([]byte(s))
-	return int(h.Sum32() >> 1)
 }
 
 // begin opens the file. Many get the ends of line of Windows, a byte order mark or lose the

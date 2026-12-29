@@ -31,9 +31,24 @@ func (s *Server) format(ctx context.Context, vroot string, f *cache.File) ([]lsp
 	if len(f.Unit().File.Errors()) > 0 {
 		return nil, nil // v fmt would refuse it
 	}
+	if strings.Contains(filepath.Base(f.Path), "_vfmt_off") {
+		return nil, nil // v fmt leaves those files alone, but it does not see the name
+	}
 	exe := vexe(vroot)
 	if exe == "" {
 		return nil, &lsp.Error{Code: lsp.RequestFailed, Message: "the V compiler was not found, so the file cannot be formatted"}
+	}
+	// V reads the types of a generated module, which may have any name, from the files next
+	// to it. It cannot with a text that comes from here.
+	saved := func() bool {
+		b, err := os.ReadFile(f.Path)
+		return err == nil && string(b) == f.Text()
+	}
+	what := "-"
+	if f.Unit().File.Generated {
+		if what = f.Path; !saved() {
+			return nil, &lsp.Error{Code: lsp.RequestFailed, Message: "V can only format a file of a generated module once it is saved"}
+		}
 	}
 	select {
 	case s.formatting <- struct{}{}:
@@ -41,19 +56,33 @@ func (s *Server) format(ctx context.Context, vroot string, f *cache.File) ([]lsp
 		return nil, ctx.Err()
 	}
 	limit, cancel := context.WithTimeout(context.Background(), formatTimeout)
-	cmd := exec.CommandContext(limit, exe, "fmt", "-")
-	cmd.Dir = filepath.Dir(f.Path)
-	cmd.Stdin = strings.NewReader(f.Text())
 	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	cmd.WaitDelay = time.Second // the programs that V starts may outlive it
-	hideWindow(cmd)
+	run := func(what string) error {
+		args := []string{"fmt", what}
+		if strings.HasSuffix(f.Path, ".js.v") {
+			args = []string{"-b", "js", "fmt", what} // or c'text' is written in another way
+		}
+		cmd := exec.CommandContext(limit, exe, args...)
+		cmd.Dir = filepath.Dir(f.Path)
+		if what == "-" {
+			cmd.Stdin = strings.NewReader(f.Text())
+		}
+		stdout.Reset()
+		stderr.Reset()
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		cmd.WaitDelay = time.Second // the programs that V starts may outlive it
+		hideWindow(cmd)
+		return cmd.Run()
+	}
 	done := make(chan error, 1)
 	go func() {
 		timer := time.AfterFunc(formatSlow, func() {
 			s.message(3, "V is building its formatter, which can take a minute. It does so once after each update.")
 		})
-		err := cmd.Run()
+		err := run(what)
+		if err != nil && what == "-" && limit.Err() == nil && saved() {
+			err = run(f.Path) // it may import a generated module
+		}
 		cancel()
 		<-s.formatting
 		if !timer.Stop() && ctx.Err() != nil && err == nil {

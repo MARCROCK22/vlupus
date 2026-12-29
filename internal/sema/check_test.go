@@ -71,6 +71,367 @@ func TestPrograms(t *testing.T) {
 	}
 }
 
+// TestUnused checks which variables are said to be unused. V does not tell it in its tests,
+// outside of functions nor when what is wrong is the value. It goes by the name: one that is
+// read counts for all the variables of the function that have it, or of the loop. It does not
+// look into the methods of a list, at what a select receives, at what a template gives nor at the
+// third of some names, and takes for used the names in what a $if leaves out.
+func TestUnused(t *testing.T) {
+	dir := vtest.Write(t, `-- a.v --
+fn f() {
+	x := 1
+	y := nothing
+	a, b := nothing
+	for v in nothing {
+	}
+	for i, w in [1] {
+	}
+}
+-- names.v --
+const g = fn () {
+	x := 1
+}
+
+struct Ss {
+	e int
+}
+
+fn f() {
+	a := 1
+	_ = fn (a int) {
+		println(a)
+	}
+	b := 1
+	println(Ss{ e: 1 }.e)
+	h := fn () {
+		d := 1
+	}
+	h()
+	e := 1
+	for j in 0 .. 3 {
+		println(j)
+	}
+	for j in 0 .. 3 {
+	}
+}
+-- skipped.v --
+fn (l []Ss) count() int {
+	x := 1
+	return 1
+}
+
+fn f(c chan int) (int, int, int) {
+	select {
+		x := <-c {}
+	}
+	a, b, d := f(c)
+	return 1, 2, 3
+}
+
+fn g() !(int, int, int) {
+	if x, y, z := g() {
+	}
+	return 1, 2, 3
+}
+
+fn h(n int) {
+	for i in 0 .. n {
+	}
+	$if nobody_sets_it ? {
+		for i in 0 .. n {
+			println(i)
+		}
+	}
+}
+-- template.v --
+fn f(name string) {
+	page := $tmpl('page.txt')
+	x := 1
+}
+-- a_test.v --
+fn test_f() {
+	x := 1
+}
+`)
+	s := cache.New(vtest.Config())
+	for name, want := range map[string]string{"a.v": "`x` `i` `w`", "names.v": "`b` `d` `e` `j`", "skipped.v": "`a` `b` `x` `y`", "template.v": "`x`", "a_test.v": ""} {
+		var got []string
+		for _, d := range s.Check(filepath.Join(dir, name)).Diags() {
+			if v, ok := strings.CutPrefix(d.Msg, "unused variable "); ok {
+				got = append(got, v)
+			}
+		}
+		if got := strings.Join(got, " "); got != want {
+			t.Errorf("%s: %q is unused, want %q", name, got, want)
+		}
+	}
+}
+
+// TestImports checks which imports are said to be unused. V takes `x.n` for a use of the
+// module x whatever x is there.
+func TestImports(t *testing.T) {
+	dir := vtest.Write(t, `
+-- v.mod --
+Module {
+	name: 'demo'
+}
+-- lib/lib.c.v --
+module lib
+
+pub fn C.strlen(s &char) int
+-- x/x.v --
+module x
+
+pub fn f() {}
+-- v/embed_file/embed_file.v --
+module embed_file
+-- used.v --
+import lib
+import v.embed_file
+import x
+
+struct Pp {
+	n int
+}
+
+fn main() {
+	println(C.strlen(c'a'))
+	f := fn (x Pp) int {
+		return x.n
+	}
+	println(f(Pp{}))
+	println($embed_file('used.v').len)
+}
+-- unused.v --
+import lib // here
+import x // here
+
+fn main() {}
+-- perhaps.v --
+$if big ? {
+	import x
+} $else $if linux {
+	import lib
+}
+
+fn main() {}
+-- a/a.v --
+module a
+-- b/b.v --
+module b
+-- c/c.v --
+module c
+-- d/d.v --
+module d
+-- e/e.v --
+module e
+-- g/g.v --
+module g
+-- h/h.v --
+module h
+-- skipped.v --
+import a
+import b
+import c
+import d
+import e
+import g
+import h // here
+
+$if windows {
+	const w = a.c
+
+	fn call() {
+		b.f()
+	}
+}
+
+fn main() {
+	$if windows {
+		nope(c.f())
+		mut q := d.Nope{}
+		run(fn () {
+			q.nope(e.f())
+		})
+	} $else $if macos {
+		n := g.c
+	}
+}
+`)
+	s := cache.New(vtest.Config())
+	for _, name := range []string{"used.v", "unused.v", "perhaps.v", "skipped.v"} {
+		path := filepath.Join(dir, name)
+		diags := s.Check(path).Diags()
+		for _, d := range diags {
+			if d.Code != "unused-import" {
+				t.Errorf("%s: %s", name, d.Msg)
+			}
+		}
+		if got, want := len(diags), strings.Count(s.File(path).Text(), "// here"); got != want {
+			t.Errorf("%s: %d reports, want %d", name, got, want)
+		}
+	}
+}
+
+// TestFlag has files for a flag, which replace what others declare, and a test that asks
+// for it.
+func TestFlag(t *testing.T) {
+	dir := vtest.Write(t, `
+-- v.mod --
+Module {
+	name: 'demo'
+}
+-- lib/lib.v --
+module lib
+
+struct Big {}
+
+fn add(a int) int {
+	return a
+}
+
+fn (b Big) add(a int) int {
+	return a
+}
+
+pub fn result() int {
+	return add(1)
+}
+-- lib/lib_d_big.v --
+module lib
+
+fn add(a int, b int) int {
+	return a + b
+}
+
+fn (b Big) add(a int, b int) int {
+	return a + b
+}
+
+fn both() int {
+	return add(1, 2) + Big{}.add(1, 2)
+}
+-- lib/name_d_big.v --
+module lib
+
+pub const name = 'big'
+-- lib/name_notd_big.v --
+module lib
+
+pub const name = 1
+-- flag_test.v --
+// vtest vflags: -w -d big
+import lib
+
+fn test_name() {
+	assert lib.name == 'big'
+}
+-- plain_test.v --
+import lib
+
+fn test_name() {
+	assert lib.name == 1
+}
+`)
+	s := cache.New(vtest.Config())
+	for _, name := range []string{"lib/lib.v", "lib/lib_d_big.v", "flag_test.v", "plain_test.v"} {
+		for _, d := range s.Check(filepath.Join(dir, name)).Diags() {
+			t.Errorf("%s: %s", name, d.Msg)
+		}
+	}
+}
+
+// TestLacks checks which matches are said to forget values of an enum. V compiles them all,
+// although its documentation does not allow it.
+func TestLacks(t *testing.T) {
+	src := `enum Color {
+	red
+	green
+	blue
+}
+
+fn main() {
+	c := Color.red
+	match c {
+		.red {}
+		.green, .blue {
+			match c { // lacks .blue
+				.green {}
+			}
+			match c {
+				.green {}
+				.blue {}
+			}
+		}
+	}
+	match c { // lacks .green and .blue
+		.red {}
+	}
+	match c {
+		.red {}
+		else {
+			match c { // lacks .red
+				.green {}
+				.blue {}
+			}
+		}
+	}
+	match c {
+		.red {}
+		.nothing {} // which may be one of the others
+	}
+}
+`
+	dir := vtest.Write(t, "-- a.v --\n"+src)
+	in := cache.New(vtest.Config()).Check(filepath.Join(dir, "a.v"))
+	diags := slices.DeleteFunc(in.Diags(), func(d sema.Diag) bool { return d.Code == "enum-value" })
+	for _, d := range diags {
+		line, _, _ := strings.Cut(src[d.Span.Pos():], "\n")
+		_, lacks, _ := strings.Cut(line, " // lacks ")
+		if want := "this match does not cover `" + strings.ReplaceAll(lacks, " and ", "`, `") + "`. "; d.Severity != sema.Warning || !strings.HasPrefix(d.Msg, want) {
+			t.Errorf("%q: %q, want %q", line, d.Msg, want)
+		}
+	}
+	if got, want := len(diags), strings.Count(src, " // lacks "); got != want {
+		t.Errorf("%d warnings, want %d", got, want)
+	}
+}
+
+// TestTwice checks that a field given twice, of which V takes the last, is only warned about.
+func TestTwice(t *testing.T) {
+	dir := vtest.Write(t, "-- a.v --\nstruct Aa {\n\ta int\n}\n\nfn main() {\n\tprintln(Aa{a: 1, a: 2})\n}\n")
+	diags := cache.New(vtest.Config()).Check(filepath.Join(dir, "a.v")).Diags()
+	if len(diags) != 1 || diags[0].Severity != sema.Warning || diags[0].Msg != "field `a` is given twice" {
+		t.Errorf("got %v", diags)
+	}
+}
+
+// TestDropped checks where a result that nobody looks at is warned about: V says nothing of
+// those that a list of threads gives.
+func TestDropped(t *testing.T) {
+	const src = `fn f() ! {
+	return error('a')
+}
+
+fn main() {
+	f()
+	one := spawn f()
+	one.wait()
+	mut all := []thread !{}
+	all << spawn f()
+	all.wait()
+}
+`
+	dir := vtest.Write(t, "-- a.v --\n"+src)
+	var got []string
+	for _, d := range cache.New(vtest.Config()).Check(filepath.Join(dir, "a.v")).Diags() {
+		got = append(got, src[d.Span.Pos():d.Span.End()])
+	}
+	if want := []string{"f()", "one.wait()"}; !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
 // TestBuild checks where a test says that it is only for some platforms: V goes by the last
 // line that begins with the words. Nothing is reported about code that is not built here.
 func TestBuild(t *testing.T) {
@@ -176,9 +537,15 @@ struct Wrap {
 	lib.Pub
 }
 
+fn (w Wrap) all() int {
+	return w.quiet() // promoted, so that it is one of Wrap
+}
+
 fn main() {
 	println(lib.answer)
 	println(lib.secret) // ERROR constant `+"`lib.secret`"+` is private
+	h := lib.hidden('a') // ERROR function `+"`lib.hidden`"+` is private
+	println(h.nothing)
 	println(lib.nothing) // ERROR module `+"`lib`"+` has no `+"`nothing`"+`
 	println(lib.Color.red) // ERROR enum `+"`lib.Color`"+` is private
 	println(lib.Priv{a: 1}) // ERROR struct `+"`lib.Priv`"+` is private
@@ -233,6 +600,10 @@ pub fn read(s string) !Any {
 pub fn size(a Any) !int {
 	return 1
 }
+
+pub struct Box[T] {
+	value T
+}
 -- main.v --
 module main
 
@@ -259,6 +630,15 @@ fn main() {
 	y := data.read('d')
 	println(data.size(y)!)
 	println([Any(1)])
+	println(?Any(1))
+	println([]Any([1]))
+	println(map[string][]Any{})
+	println(fn (a Any) int { return 1 }(1))
+	println([]Any{}) // ERROR unknown type `+"`Any`"+`
+	println(fn () Any { return 1 }()) // ERROR unknown type `+"`Any`"+`
+	println(Null {}) // ERROR undefined name `+"`Null`"+`
+	println(Box[int]{}) // ERROR undefined name `+"`Box`"+`
+	println(&Box[int] {}) // ERROR undefined name `+"`Box`"+`
 	println(Holder{})
 	z := data.read('e') // ERROR `+"`data.read()` returns `!data.Any`: handle the error with an `or {}` block, or propagate it with `!`"+`
 	show(z)
@@ -307,8 +687,8 @@ pub fn (mut app App) declared(mut ctx Context) veb.Result {
 	return ctx.text('x')
 }
 
-pub fn (mut app App) named(mut context Context) veb.Result {
-	return ctx.text('x') // ERROR undefined name `+"`ctx`"+`
+pub fn (mut app App) renamed(mut c Context) veb.Result {
+	return ctx.text('x') // ERROR `+"undefined name `ctx`"+`
 }
 
 pub fn (mut app App) other() veb.Result {

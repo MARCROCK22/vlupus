@@ -306,7 +306,7 @@ func (t *retyper) judge(n usedName, right, skip map[string]int) {
 				for i < min(len(a), len(b)) && a[i] == b[i] {
 					i++
 				}
-				t.r.bad("another list with the file read again", where, "typed: %s, %.80q is not %.80q: %s", stage, a[i:], b[i:], around(src, n.Span))
+				t.r.bad("another list with the file read again", where, "typed: %s, %.80q is not %.80q: %s", stage, a[i:], b[i:], lineAround(src, n.Span))
 			}
 		}
 		var found []*ide.Item
@@ -328,7 +328,7 @@ func (t *retyper) judge(n usedName, right, skip map[string]int) {
 			if why := cmp.Or(t.undeclared(n, u), t.refused(where)); why != "" {
 				skip[why]++
 			} else {
-				t.r.bad("missing, typed: "+stage+": "+what, where, "%s", around(src, n.Span))
+				t.r.bad("missing, typed: "+stage+": "+what, where, "%s", lineAround(src, n.Span))
 			}
 		} else {
 			right["offered, typed: "+stage]++
@@ -338,7 +338,7 @@ func (t *retyper) judge(n usedName, right, skip map[string]int) {
 				} else if slices.ContainsFunc(found, func(it *ide.Item) bool { return it.Kind == kind && it.Detail == detail }) {
 					right["kind and detail of what V gives"]++
 				} else {
-					t.r.bad("kind: "+what, where, "typed: %s, it is %d %q, not %d %q: %s", stage, found[0].Kind, found[0].Detail, kind, detail, around(src, n.Span))
+					t.r.bad("kind: "+what, where, "typed: %s, it is %d %q, not %d %q: %s", stage, found[0].Kind, found[0].Detail, kind, detail, lineAround(src, n.Span))
 				}
 			} else {
 				t.compare(n, u, found, stage, what, where, right, skip)
@@ -960,7 +960,7 @@ func (t *retyper) compare(n usedName, u *sema.Use, found []*ide.Item, stage, wha
 	}
 	i := slices.IndexFunc(found, func(it *ide.Item) bool { return it.Kind == k.item })
 	if i < 0 {
-		t.r.bad("kind: "+what, where, "typed: %s, it is %d %s, not %d: %s", stage, found[0].Kind, found[0].Detail, k.item, around(t.in.Unit.File.Src, n.Span))
+		t.r.bad("kind: "+what, where, "typed: %s, it is %d %s, not %d: %s", stage, found[0].Kind, found[0].Detail, k.item, lineAround(t.in.Unit.File.Src, n.Span))
 		return
 	}
 	if !slices.ContainsFunc(found, func(it *ide.Item) bool {
@@ -980,7 +980,7 @@ func (t *retyper) compare(n usedName, u *sema.Use, found []*ide.Item, stage, wha
 			skip["what has the name inside of its own declaration, which is half written"]++
 			return
 		}
-		t.r.bad("detail: "+what, where, "typed: %s, it is %q, not %q: %s", stage, found[i].Detail, details, around(t.in.Unit.File.Src, n.Span))
+		t.r.bad("detail: "+what, where, "typed: %s, it is %q, not %q: %s", stage, found[i].Detail, details, lineAround(t.in.Unit.File.Src, n.Span))
 		return
 	}
 	right["kind and detail"]++
@@ -1028,8 +1028,8 @@ func docAbove(o *sema.Object) string {
 	return strings.Join(strings.Fields(strings.Join(doc, " ")), " ")
 }
 
-// around shows the line of a name, which has marks.
-func around(src string, sp syntax.Span) string {
+// lineAround shows the line of a name, which has marks.
+func lineAround(src string, sp syntax.Span) string {
 	from := strings.LastIndexByte(src[:sp.P], '\n') + 1
 	to := len(src)
 	if i := strings.IndexByte(src[sp.E:], '\n'); i >= 0 {

@@ -63,9 +63,10 @@ type Scope struct {
 	Vars   []*Object
 	types  []*Object // declared in it
 	casts  []cast
-	fn     bool     // a function literal, which only sees what it captures
-	loop   bool     // holds the variables of a `for ... in`
-	empty  []string // the options that are none here
+	muted  []*Object // what `if mut x is T` lets change here although it was not declared `mut`
+	empty  []string  // the options that are none here
+	fn     bool      // a function literal, which only sees what it captures
+	loop   bool      // holds the variables of a `for ... in`
 }
 
 type cast struct {
@@ -157,6 +158,11 @@ type fnInfo struct {
 	recv Type // the receiver of a generic method
 	body []syntax.Stmt
 	own  []*syntax.Ident // its type parameters, without those of the receiver
+	// unsafe is of a function that is `@[unsafe]`, where anything can be changed too.
+	unsafe, noreturn bool
+	// lost tells that what follows depends on a mistake before, such as a name that does not
+	// exist in `x != none`. Only names that do not exist are reported there.
+	lost bool
 }
 
 type checker struct {
@@ -178,6 +184,9 @@ type checker struct {
 	typeArgs *syntax.Index
 	callee   syntax.Expr          // what the call being typed calls
 	typed    syntax.Expr          // what is a type, although it is written like a value
+	asked    syntax.Expr          // what an `or`, a `!` or a `?` is for
+	made     syntax.Expr          // the type of a literal, or its name
+	nameOnly bool                 // V finds the types of the modules that are imported without their module
 	ending   *syntax.OrExpr       // that ends the block being typed, and need not have a value
 	imports  []*syntax.ImportDecl // the ones that have been used
 	// ends is the last call to a function that never returns.
@@ -199,6 +208,7 @@ type checker struct {
 	typeParams []*Object
 	conditions []condition
 	unbuilt    map[syntax.Span]*Object // what this file declares for any platform
+	shared     map[*Object]string      // the immutable variable whose data a `mut` one has
 	// only, if it is not zero, is the place that matters. What cannot change the
 	// meaning of what is written there is left out.
 	only int32
@@ -215,6 +225,16 @@ func (c *checker) apart(n syntax.Node) bool {
 	return c.only > 0 && (n.End() < int(c.only) || int(c.only) < n.Pos())
 }
 
+// inFull calls f, which checks n, so that it finds all that is wrong there although only a place
+// after it matters: the type of n depends on it.
+func (c *checker) inFull(n syntax.Node, f func()) {
+	if c.apart(n) {
+		defer func(only int32) { c.only = only }(c.only)
+		c.only = 0
+	}
+	f()
+}
+
 // quiet returns a checker that types expressions without recording anything.
 func (e *env) quiet() *checker {
 	silent := *e
@@ -227,10 +247,27 @@ func (e *env) quiet() *checker {
 func (c *checker) silent() bool { return c.mute > 0 || c.doubt || c.only > 0 || c.info == nil }
 
 func (c *checker) report(n syntax.Node, sev Severity, code, msg string) {
-	if c.silent() {
+	if c.mute > 0 || c.doubt || c.info == nil { // when only a place matters, what follows depends on it too
+		return
+	}
+	if c.fn != nil && c.fn.lost && sev == Error && code != "undefined" && code != "unknown-type" { // V stops there
 		return
 	}
 	c.info.diags = append(c.info.diags, Diag{Span: syntax.Span{P: int32(n.Pos()), E: int32(n.End())}, Severity: sev, Code: code, Msg: msg})
+}
+
+// told returns how many things have been reported.
+func (c *checker) told() int {
+	if c.info == nil {
+		return 0
+	}
+	return len(c.info.diags)
+}
+
+// reported tells whether the last report is about the end of x, and later than the first told.
+func (c *checker) reported(told int, code string, x syntax.Expr) bool {
+	n := c.told()
+	return n > told && c.info.diags[n-1].Code == code && c.info.diags[n-1].Span.End() == x.End()
 }
 
 // soft marks what f reports as something that may just follow from a syntax error
@@ -735,16 +772,111 @@ func (c *checker) open(n syntax.Node) *Scope {
 
 func (c *checker) close(s *Scope) {
 	c.unused(s)
+	for _, o := range s.muted {
+		o.Mut = false
+	}
 	c.casts -= len(s.casts)
 	c.scope = s.Parent
 }
 
 func (c *checker) unused(s *Scope) {
 	for _, o := range s.Vars {
-		if o.Kind == VarObj && !o.used && !o.Magic && o.Name[0] != '_' {
+		if o.Kind == VarObj && !o.used && !o.Magic && o.Name[0] != '_' && !c.silent() && !project.IsTest(filepath.Base(c.unit.Path)) && !c.readByName(o, s) {
 			c.soft(func() { c.report(o.Span, Warning, "unused-variable", "unused variable `"+o.Name+"`") })
 		}
 	}
+}
+
+// readByName reports whether V takes the variable o of s for used because of another one: it
+// looks for the name in all of the function, or in the loop that it belongs to. It does not
+// look for variables outside of functions.
+func (c *checker) readByName(o *Object, s *Scope) bool {
+	where := make([]syntax.Stmt, 0, len(c.info.stmts))
+	for _, d := range c.info.stmts {
+		within := d.Pos() <= o.Span.Pos() && o.Span.End() <= d.End()
+		switch d := d.(type) {
+		case *syntax.FnDecl:
+			if within {
+				if d.Receiver != nil && nameless(d.Receiver.Type) {
+					return true // V takes it for a method of a generic type
+				}
+				where = d.Body.Stmts
+			}
+		case *syntax.ConstDecl, *syntax.GlobalDecl, *syntax.StructDecl, *syntax.EnumDecl:
+			if within {
+				return true
+			}
+			continue
+		default: // of a script
+			where = append(where, d)
+			continue
+		}
+		if within {
+			break
+		}
+	}
+	found := false
+	third := func(vars []*syntax.Binding) { // in a, b, c := f() V takes the third name for a value
+		for i := 2; i < len(vars); i += 2 {
+			found = found || Plain(vars[i].Name.Name) == o.Name
+		}
+	}
+	skipped := false // V looks for the name in all that a $if leaves out, for that of a loop too
+	var look func(n syntax.Node) bool
+	look = func(n syntax.Node) bool {
+		switch n := n.(type) {
+		case *syntax.If:
+			for i, b := range n.Branches {
+				if n.Comptime && s.loop && !skipped && BranchTruth(n, i, c.w.Target) != project.Yes {
+					skipped = true
+					syntax.Walk(b.Body, look)
+					skipped = false
+				}
+			}
+		case *syntax.Ident:
+			found = found || Plain(n.Name) == o.Name && (!s.loop || skipped || o.Span.End() < n.Pos() && n.End() <= s.Span.End())
+		case *syntax.Selector:
+			syntax.Walk(n.X, look)
+			return false
+		case *syntax.Arg:
+			syntax.Walk(n.X, look)
+			return false
+		case *syntax.Binding, *syntax.Param, *syntax.EnumVal:
+			return false
+		case *syntax.DefineStmt:
+			if len(n.Rhs) == 1 {
+				third(n.Vars)
+			}
+		case *syntax.Guard:
+			third(n.Vars)
+		case *syntax.AssignStmt:
+			for _, l := range n.Lhs {
+				if _, ok := l.(*syntax.Ident); !ok || n.Op != syntax.Assign {
+					syntax.Walk(l, look)
+				}
+			}
+			for _, r := range n.Rhs {
+				syntax.Walk(r, look)
+			}
+			return false
+		}
+		return !found
+	}
+	for _, d := range where {
+		syntax.Walk(d, look)
+	}
+	return found
+}
+
+// nameless tells []T and map[K]V from the types with a name.
+func nameless(t syntax.Expr) bool {
+	switch t := t.(type) {
+	case *syntax.PrefixType:
+		return nameless(t.X)
+	case *syntax.ArrayType, *syntax.MapType:
+		return true
+	}
+	return false
 }
 
 func (c *checker) declare(o *Object) *Object {
@@ -791,7 +923,7 @@ func (c *checker) local(name string) (o *Object, captured bool) {
 // hidden finds the variable of the same function that a new one called name
 // would hide, which V does not allow.
 func (c *checker) hidden(name string) *Object {
-	if old, near := c.local(name); old != nil && near && !old.Magic {
+	if old, near := c.local(name); old != nil && near && !old.Magic && !old.loose {
 		return old
 	}
 	return nil
@@ -974,6 +1106,8 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 		if d.Static != nil {
 			if o := c.pkg.Lookup(d.Static.Name); o != nil {
 				c.use(d.Static, o)
+			} else {
+				c.typ(d.Static) // it tells if there is none
 			}
 		}
 		if d.Receiver != nil {
@@ -992,12 +1126,8 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 			c.info.uses = append(c.info.uses, Use{Span: d.Name.Span, Obj: recvObj, Def: true})
 		}
 		ret := c.params(d.Params, d.Ret)
-		isContext := func(o *Object) bool {
-			n, ok := deref(o.Type).(*Named)
-			return ok && n.Name == "Context"
-		}
-		if d.Receiver != nil && givesPage(ret) && !slices.ContainsFunc(s.Vars, isContext) {
-			if o, _ := c.local("ctx"); o == nil {
+		if d.Receiver != nil && givesPage(ret) {
+			if o, _ := c.local("ctx"); o == nil && !slices.ContainsFunc(d.Params, func(p *syntax.Param) bool { return c.isContext(p, ret.(*Named)) }) {
 				var t Type
 				if ctx := c.pkg.Lookup("Context"); ctx != nil && ctx.Kind == StructObj {
 					t = named(ctx, nil)
@@ -1018,23 +1148,31 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 			return
 		}
 		old := c.fn
-		isTest := strings.HasPrefix(d.Name.Name, "test_") || strings.HasPrefix(d.Name.Name, "testsuite_") ||
-			d.Name.Name == "before_each" || d.Name.Name == "after_each"
-		inTest := ret == Void && project.IsTest(filepath.Base(c.unit.Path)) // helpers of tests may use `!` too
-		c.fn = &fnInfo{name: d.Name.Name, ret: ret, main: d.Receiver == nil && (d.Name.Name == "main" || isTest) || inTest, body: d.Body.Stmts,
-			own: d.TypeParams}
+		c.fn = &fnInfo{name: d.Name.Name, ret: ret, main: c.propagates(d.Name.Name), body: d.Body.Stmts,
+			own: d.TypeParams, unsafe: hasAttr(d.Attrs, c.unit.File.Src, "unsafe"), noreturn: hasAttr(d.Attrs, c.unit.File.Src, "noreturn")}
 		generic := len(c.tparams) > 0
 		if generic && d.Receiver != nil && d.Receiver.Name != nil {
 			c.fn.recv = c.typ(d.Receiver.Type)
-		}
-		if hasAttr(d.Attrs, c.unit.File.Src, "unsafe") {
-			c.unsafe++
-			defer func() { c.unsafe-- }()
 		}
 		c.stmts(d.Body.Stmts)
 		c.missingReturn(d.Name, d.Body, ret, c.isNoreturn(d) || generic && c.returnsLater(d.Body, ret))
 		c.fn = old
 	})
+}
+
+// propagates reports whether a function can use `!` without returning an error.
+func (c *checker) propagates(name string) bool {
+	switch name {
+	case "main":
+		return true
+	case "before_each", "after_each", "before_all", "after_all":
+	default:
+		if !strings.HasPrefix(name, "test_") && !strings.HasPrefix(name, "testsuite_") {
+			return false
+		}
+	}
+	file := filepath.Base(c.unit.Path)
+	return project.IsTest(file) && !strings.HasSuffix(file, ".native.v") // V only knows the tests for C
 }
 
 // language reports a function of JS in a file for C, or the other way round.
@@ -1083,8 +1221,16 @@ func (c *checker) missingReturn(at syntax.Node, b *syntax.Block, ret Type, exemp
 }
 
 // returnsLater reports whether V leaves the missing return of a generic function
-// for when it is called.
+// for when it is called, or says nothing of it, as it does if it gives a `T` or a `Box[T]`.
 func (c *checker) returnsLater(b *syntax.Block, ret Type) bool {
+	switch t := ret.(type) {
+	case *TypeParam:
+		return true
+	case *Named:
+		if !allKnown(t.Args) {
+			return true
+		}
+	}
 	if len(b.Stmts) == 0 {
 		return false
 	}
@@ -1171,6 +1317,7 @@ func (c *checker) params(params []*syntax.Param, ret syntax.Expr) Type {
 	if ret == nil {
 		return Void
 	}
+	c.nameOnly = false
 	return c.typ(ret)
 }
 
@@ -1351,10 +1498,10 @@ func (c *checker) terminatesExpr(x syntax.Expr) bool {
 		return c.terminatesExpr(x.X)
 	case *syntax.If:
 		if x.Comptime {
-			// Judge only the branches that can be compiled. Without an $else, an
-			// earlier $if may cover the other cases.
+			// Judge only the branches that are compiled if nobody asks for more. Without
+			// an $else, an earlier $if may cover the other cases.
 			for i, b := range x.Branches {
-				if BranchTruth(x, i, c.w.Target) == project.No {
+				if truth := BranchTruth(x, i, c.w.Target); truth == project.No || truth == project.Maybe && b.Cond != nil {
 					continue
 				}
 				if !c.terminates(b.Body.Stmts) {
@@ -1378,7 +1525,7 @@ func (c *checker) terminatesExpr(x syntax.Expr) bool {
 				return false
 			}
 		}
-		return len(x.Branches) > 0
+		return len(x.Branches) > 0 && c.covers(x)
 	case *syntax.Select:
 		for _, b := range x.Branches {
 			if !c.terminates(b.Body.Stmts) {
@@ -1400,6 +1547,40 @@ func (c *checker) terminatesExpr(x syntax.Expr) bool {
 		return true
 	}
 	return false
+}
+
+// covers reports whether one of the branches of a match is always taken, or whether it is
+// not certain.
+func (c *checker) covers(x *syntax.Match) bool {
+	if x.Comptime || c.info == nil {
+		return true
+	}
+	for _, b := range x.Branches {
+		if b.Else {
+			return true
+		}
+	}
+	n, ok := deref(c.under(c.info.typeOf(x.Subject))).(*Named)
+	if !ok {
+		b, ok := c.under(c.info.typeOf(x.Subject)).(*Basic)
+		return !ok || b == Bool || b == Void || b == Nil // needsElse has reported the bools
+	}
+	o := c.w.decl(c.pkg, n)
+	if o == nil || o.Kind != EnumObj || o.HasAttr("flag") { // as exhaustive and needsElse have the rest
+		return true
+	}
+	seen := map[string]bool{}
+	for _, b := range x.Branches {
+		for _, cond := range b.Conds {
+			switch cond := cond.(type) {
+			case *syntax.EnumVal:
+				seen[Plain(cond.Name.Name)] = true
+			case *syntax.Selector:
+				seen[Plain(cond.Sel.Name)] = true
+			}
+		}
+	}
+	return !slices.ContainsFunc(c.w.info(o).fields, func(f *Object) bool { return !seen[f.Name] })
 }
 
 func (c *checker) neverReturns(fn syntax.Expr) bool {

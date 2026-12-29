@@ -232,6 +232,7 @@ type (
 		Blocks []Span      // the pairs of braces in the body
 		Tables []Expr      // the types that its statements name
 		Names  []*Selector // those of its conditions that begin with a type
+		Values []*Ident    // what it inserts
 		Verb   string      // of the last one, or what it selects if it is not rows: count, sum...
 		Rows   Expr        // of which table it selects
 		Column string      // what it computes a sum, avg, min or max of
@@ -355,6 +356,7 @@ type (
 		stmtNode
 		Body  Span
 		Args  []Expr
+		Out   int // how many of them, the first ones, it writes to
 		Names []*Ident
 	}
 	HashStmt  struct{ stmtNode }
@@ -491,6 +493,7 @@ type (
 		Pub         bool
 		Comptime    bool // runs while compiling
 		Lang        string
+		Mut         bool // of an interface, after `mut:`
 		Receiver    *Param
 		Static      *Ident // T of `fn T.name()`
 		Name        *Ident // the operator itself for an overload
