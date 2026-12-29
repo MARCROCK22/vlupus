@@ -500,8 +500,8 @@ func casts(fn Expr) bool {
 		}
 	}
 	switch fn := fn.(type) {
-	case *Ident:
-		return isBasic(fn.Name) || capital(fn.Name)
+	case *Ident: // the last two are structs of builtin
+		return isBasic(fn.Name) || capital(fn.Name) || fn.Name == "array" || fn.Name == "mapnode"
 	case *Selector:
 		x, ok := fn.X.(*Ident)
 		return ok && x.Name != "C" && capital(fn.Sel.Name)
@@ -816,7 +816,7 @@ func (p *parser) anyUnary() Expr {
 		}
 		return p.matchExpr(false, p.block)
 	case KwSelect:
-		if n := p.peek(1); n.Kind != LBrace && (!n.NL || !p.spare()) {
+		if n := p.peek(1); n.Kind == LParen || n.Kind == LBrack || n.Kind != LBrace && !p.borrows() {
 			return p.ident()
 		}
 		return p.selectExpr()
@@ -845,8 +845,9 @@ func (p *parser) anyUnary() Expr {
 			p.withHeader(strictHeader, func() { l.Exprs = p.exprList() })
 		}
 		for p.k() == Semi && (p.peek(1).Kind == KwLock || p.peek(1).Kind == KwRLock) { // lock a; rlock b {
-			p.i += 2
-			p.withHeader(strictHeader, func() { l.Exprs = append(l.Exprs, p.exprList()...) })
+			if p.i += 2; p.k() != LBrace {
+				p.withHeader(strictHeader, func() { l.Exprs = append(l.Exprs, p.exprList()...) })
+			}
 		}
 		l.Body = p.block()
 		l.Span = p.span(start)
@@ -1409,8 +1410,8 @@ func (p *parser) fnLit() Expr {
 	start := p.pos()
 	p.next()
 	f := &FnLit{}
-	// `fn [a, mut b] (x int)` captures; `fn [T] (x T)` is generic.
-	for p.k() == LBrack {
+	// `fn [a, mut b] (x int)` captures; `fn [T] (x T)` is generic, and `fn [a] [T] (x T)` both.
+	if p.k() == LBrack {
 		p.next()
 		p.within(func() {
 			for p.k() != RBrack && p.k() != EOF && p.k() != LBrace {
@@ -1433,6 +1434,8 @@ func (p *parser) fnLit() Expr {
 			}
 		})
 		p.mark(RBrack)
+		types, _ := p.typeParams()
+		f.TypeParams = append(f.TypeParams, types...)
 	}
 	if p.k() != LParen && !p.closesParams() {
 		p.unexpected("`(`")
@@ -1824,7 +1827,7 @@ func (p *parser) matchExpr(comptime bool, body func() *Block) *Match {
 						}
 					})
 				}
-				if p.k() != LBrace && !p.spare() && !p.lends && !p.lent() && !p.elseAhead(0) {
+				if p.k() != LBrace && !p.borrows() && !p.elseAhead(0) {
 					p.unexpected("`{`")
 					b.Body = &Block{RBrace: -1}
 					end := p.span(from).E // not where the branch before ends, if nothing is here

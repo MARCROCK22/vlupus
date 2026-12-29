@@ -2574,3 +2574,72 @@ fn main() {
 	list = nothere // ERROR undefined name `nothere`
 	println(list)
 }
+-- asm_outputs_until.v --
+fn main() {
+	a := u64(1)
+	x := u64(0)
+	y := u64(0)
+	z := u64(0)
+	asm amd64 {
+		mov x, a
+		; [x] =r (x) as xx // ERROR `x` is immutable: declare it with `mut` to assign to it
+		  +r (y) // ERROR `y` is immutable: declare it with `mut` to assign to it
+		  = r (z)
+		; r (a)
+	}
+	println(x + y + z)
+}
+-- operands_of_operand.v --
+fn main() {
+	a := ?int(3)
+	println((a + 1 > 2) or { false }) // ERROR `+` cannot be applied to `?int`: unwrap it first, for example with `or {}`
+}
+-- append_nothing.v --
+fn gives_nothing() {
+}
+
+fn main() {
+	mut list := []string{}
+	mut nums := [1]
+	list << gives_nothing() // ERROR cannot append `void` to `[]string`
+	list << nums.clear() // ERROR cannot append `void` to `[]string`
+	println(list)
+}
+-- match_after_variant.v --
+type Sign = Count(int) | Text(string) | Blank
+
+struct Board {
+mut:
+	sign Sign
+}
+
+fn main() {
+	s := Sign.Count(1)
+	if s is Sign.Count || s is Sign.Blank {
+		match s { // ERROR this match does not cover `Sign.Text`, `Sign.Blank`. Add them or an `else {}` branch
+			Sign.Count(n) { println(n) }
+		}
+	}
+	if s !is Sign.Count {
+		match s { // ERROR this match does not cover `Sign.Text`, `Sign.Blank`. Add them or an `else {}` branch
+			Sign.Count(n) { println(n) }
+		}
+	}
+	mut t := Sign(Sign.Count(1))
+	assert t is Sign.Count
+	t = Sign.Count(2)
+	match t { // ERROR this match does not cover `Sign.Text`, `Sign.Blank`. Add them or an `else {}` branch
+		Sign.Count(n) { println(n) }
+	}
+	mut b := Board{Sign.Count(1)}
+	assert b.sign is Sign.Count
+	b = Board{Sign.Blank}
+	match b.sign { // ERROR this match does not cover `Sign.Text`, `Sign.Blank`. Add them or an `else {}` branch
+		Sign.Count(n) { println(n) }
+	}
+	x := s
+	assert s is Sign.Count
+	match x { // ERROR this match does not cover `Sign.Text`, `Sign.Blank`. Add them or an `else {}` branch
+		Sign.Count(n) { println(n) }
+	}
+}

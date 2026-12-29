@@ -1002,7 +1002,7 @@ func (c *checker) rewritten(x, value syntax.Expr, t Type, end int) {
 		return
 	}
 	ends := ok && t != nil && !(k.t != nil && (c.assignable(k.t, t) || changes(value, p) && c.assignable(t, k.t)))
-	if !ends && !c.fieldCast(p) {
+	if !ends && len(c.fieldCasts(p)) == 0 {
 		return
 	}
 	if ends || !ok {
@@ -1018,18 +1018,21 @@ func changes(x syntax.Expr, name string) bool {
 	return ok && slices.ContainsFunc(call.Args, func(a *syntax.Arg) bool { return a.Mut && path(a.X) == name })
 }
 
-// fieldCast reports whether a smart cast is in force for something inside of path.
-func (c *checker) fieldCast(path string) bool {
+// fieldCasts returns the smart casts in force for what is inside of path.
+func (c *checker) fieldCasts(path string) (list []cast) {
+	if c.casts == 0 {
+		return nil
+	}
 	for s := c.scope; s != nil; s = s.Parent {
 		for _, k := range s.casts {
 			if within(k.path, path) {
-				if _, ok := c.findCast(k.path); ok {
-					return true
+				if k, ok := c.findCast(k.path); ok {
+					list = append(list, k)
 				}
 			}
 		}
 	}
-	return false
+	return list
 }
 
 // within reports whether path is a field or an element of what outer spells.
@@ -1378,6 +1381,8 @@ func (c *checker) blockValue(b *syntax.Block, want Type) (t Type, ends bool) {
 			}
 			c.stmt(st)
 			return nil, true
+		case *syntax.Block: // it gives the value of the one that it ends with
+			return c.blockValue(st, want)
 		default:
 			c.stmt(st)
 			return Void, c.terminates(b.Stmts[i:])

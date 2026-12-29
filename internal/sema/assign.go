@@ -136,6 +136,9 @@ func (c *checker) isReference(x syntax.Expr) bool {
 		return o != nil && (o.ref || o.Mut && (o.Kind == ParamObj || o.captured))
 	case *syntax.Paren:
 		return c.isReference(x.X)
+	case *syntax.Postfix: // *x++, for the x of a loop
+		o := c.variable(x.X)
+		return (x.Op == syntax.Inc || x.Op == syntax.Dec) && o != nil && o.ref && !o.captured
 	case *syntax.MutExpr:
 		return true
 	case *syntax.Unsafe:

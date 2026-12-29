@@ -2868,3 +2868,203 @@ fn nothing_returned[T](v T) T {
 fn main() {
 	println(nothing_returned(1))
 }
+-- asm_outputs.v --
+fn twice(scn u64) u64 {
+	res := u64(0)
+	asm amd64 {
+		syscall
+		; = =a (res)
+		; a (scn)
+	}
+	return res
+}
+
+fn words(scn u64) u64 {
+	res := u64(0)
+	asm amd64 {
+		syscall
+		; a = (res)
+		; a (scn)
+	}
+	return res
+}
+
+fn open(scn u64) u64 {
+	res := u64(0)
+	asm amd64 {
+		syscall
+		; =a (res
+		; a (scn)
+	}
+	return res
+}
+
+fn inputs(scn u64) u64 {
+	res := u64(0)
+	asm amd64 {
+		nop
+		;
+		; a (res)
+		  b (scn)
+	}
+	return res
+}
+
+fn main() {
+	println(twice(39) + words(39) + open(39) + inputs(39))
+}
+-- pointer_to_loop.v --
+fn main() {
+	mut xs := [1, 2]
+	for mut x in xs {
+		(*x++)
+	}
+	for mut x in xs {
+		* (x)++
+	}
+	println(xs)
+}
+-- operands_of_option.v --
+struct Maybe {
+	n ?int
+	b ?bool
+	s ?string
+}
+
+fn one() ?int {
+	return 1
+}
+
+fn result() !int {
+	return 1
+}
+
+fn look(m Maybe) ?bool {
+	assert !(1 != m.n) ?
+	assert (m.b && true) ?
+	assert (m.s + 'x') ? == 'ax'
+	return (one() == 1) ?
+}
+
+fn main() {
+	println(look(Maybe{ n: 1, b: true, s: 'a' }))
+	println((one() + 1) or { 7 })
+	println((result() == 1)!)
+	a := ?int(3)
+	b := ?int(none)
+	println((a == b) or { false })
+	println((2 * a) or { 0 })
+}
+-- value_of_block_in_block.v --
+struct Nested {
+	n int
+}
+
+fn main() {
+	mut calls := []string{}
+	empty := ?&Nested(none)
+	assert empty == unsafe {
+		calls << 'outer'
+		{
+			calls << 'inner'
+			nil
+		}
+	}
+	p := &Nested{}
+	assert p != unsafe {
+		{
+			nil
+		}
+	}
+	q := unsafe {
+		{
+			&Nested(nil)
+		}
+	}
+	x := if calls.len > 0 {
+		{
+			5
+		}
+	} else {
+		3
+	}
+	println('${calls} ${x}')
+	println(q == unsafe { nil })
+}
+-- match_of_one_variant.v --
+type Sign = Count(int) | Text(string) | Blank
+
+type Perhaps[T] = Known(T) | Unknown
+
+fn look_at(s Sign) int {
+	if s !is Sign.Count {
+		return 0
+	}
+	match s {
+		Sign.Count(n) { return n }
+	}
+	return 1
+}
+
+fn main() {
+	s := Sign.Count(1)
+	assert s is Sign.Count
+	match s {
+		Sign.Count(n) { println(n) }
+	}
+	x := match s {
+		Sign.Count(n) { n }
+	}
+	f := fn [s] () {
+		match s {
+			Sign.Count(n) { println(n) }
+		}
+	}
+	f()
+	p := Perhaps[int].Known(2)
+	assert p is Perhaps[int].Known
+	match p {
+		Perhaps[int].Known(n) { println(n) }
+	}
+	t := Sign.Text('b')
+	match t {
+		Sign.Text {
+			match t {
+				Sign.Text(u) { println(u) }
+			}
+		}
+		else {}
+	}
+	println(x + look_at(s))
+}
+-- fields_in_closure.v --
+struct Purr {
+	lives int
+}
+
+struct Growl {
+	teeth int
+}
+
+type Noise = Growl | Purr
+
+struct Cage {
+	noise Noise
+	age   ?int
+}
+
+fn main() {
+	c := Cage{Purr{9}, 3}
+	if c.noise is Purr {
+		f := fn [c] () int {
+			return c.noise.lives
+		}
+		println(f())
+	}
+	if c.age != none {
+		g := fn [c] () int {
+			return c.age + 1
+		}
+		println(g())
+	}
+}
