@@ -2998,3 +2998,195 @@ fn main() {
 		println(int(i, 1)) // ERROR a conversion to `int` takes only one value, got 2
 	}
 }
+-- arguments_without_mut.v --
+struct Thing {
+mut:
+	n int
+}
+
+fn (mut t Thing) grown() &Thing {
+	t.n++
+	return unsafe { t }
+}
+
+fn change(mut t Thing) {
+	t.n = 1
+}
+
+fn raise(mut n int) {
+	n++
+}
+
+fn maybe(mut t ?Thing) {
+	println(t == none)
+}
+
+fn main() {
+	mut t := Thing{}
+	n := 1
+	change(t.grown()) // ERROR `change` changes this argument, so it needs a variable passed as `mut`
+	change(&t) // ERROR `change` changes this argument, so pass it as `mut &t`
+	change((t)) // ERROR `change` changes this argument, so pass it as `mut (t)`
+	raise(1) // ERROR `raise` changes this argument, so it needs a variable passed as `mut`
+	raise(1 + n) // ERROR `raise` changes this argument, so it needs a variable passed as `mut`
+	raise(-n) // ERROR `raise` changes this argument, so it needs a variable passed as `mut`
+	change(if n == 1 { t } else { t }) // ERROR `change` changes this argument, so it needs a variable passed as `mut`
+	maybe() // ERROR `maybe` expects 1 argument, got 0
+}
+-- conditions_of_sort.v --
+struct Plain {
+	n int
+	l []int
+}
+
+struct Ordered {
+	n int
+}
+
+fn (a Ordered) < (b Ordered) bool {
+	return a.n < b.n
+}
+
+struct Holding {
+	Ordered
+}
+
+type Other = Plain
+
+fn main() {
+	q := 1
+	mut nums := [3, 1]
+	nums.sort(1) // ERROR `sort` only takes a comparison with `<` or `>`, such as `a < b`
+	nums.sort(a == b) // ERROR `sort` only takes a comparison with `<` or `>`, such as `a < b`
+	nums.sort((a < b)) // ERROR `sort` only takes a comparison with `<` or `>`, such as `a < b`
+	nums.sort(a < a) // ERROR this compares `a` with itself
+	nums.sort(a < q) // ERROR `sort` can only use `a` and `b` in its condition, not `q`
+	nums.sort(a < 1) // ERROR `sort` can only compare `a` with `b`, or fields, elements and methods of them
+	nums.sort(-a < -b) // ERROR `sort` can only compare `a` with `b`, or fields, elements and methods of them
+	nums.sort(u8(a) < u8(b)) // ERROR `sort` can only compare `a` with `b`, or fields, elements and methods of them
+	mut all := [Plain{}, Plain{}]
+	all.sort() // ERROR `Plain` does not define `<`, so `sort` needs a condition, such as `a.x < b.x`
+	all.sort(a < b) // ERROR `Plain` does not define `<`
+	all.sort(a.n == b.n) // ERROR `sort` only takes a comparison with `<` or `>`, such as `a < b`
+	all.sort(a.l[q] < b.l[0]) // ERROR `sort` can only use `a` and `b` in its condition, not `q`
+	all.sort(|x, y| x.n - y.n) // ERROR `sort` needs a `bool` for each pair of elements, not `int`
+	println(all.sorted(1)) // ERROR `sorted` needs a `bool` for each pair of elements, not `int`
+	println(all.sorted('a')) // ERROR `sorted` needs a `bool` for each pair of elements, not `string`
+	mut others := [Other(Plain{})]
+	others.sort() // ERROR `Other` does not define `<`, so `sort` needs a condition, such as `a.x < b.x`
+	mut held := [Holding{}]
+	held.sort() // ERROR `Holding` does not define `<`, so `sort` needs a condition, such as `a.x < b.x`
+	println(all[0] < all[1]) // ERROR `Plain` does not define `<`
+	println(all[0] >= all[1]) // ERROR `Plain` does not define `<`
+}
+-- messages_of_assert.v --
+struct Report {}
+
+fn gives_nothing() {}
+
+fn main() {
+	assert true, Report{} // ERROR the message of `assert` must be a `string`, not `Report`
+	assert true, ['a'] // ERROR the message of `assert` must be a `string`, not `[]string`
+	assert true, gives_nothing() // ERROR `gives_nothing()` does not return a value
+}
+-- types_of_callbacks.v --
+struct Point {
+	n int
+}
+
+struct Other {
+	n int
+}
+
+type Taking = fn (Point)
+
+struct Keeper {
+mut:
+	by_value  Taking
+	by_change fn (mut Point) = fn (mut p Point) {}
+}
+
+fn on_value(p Point) {}
+
+fn on_change(mut p Point) {}
+
+fn on_other(p Other) {}
+
+fn on_long(n i64) {}
+
+fn run(f fn (Point)) {}
+
+fn run_int(f fn (int)) {}
+
+fn main() {
+	run(on_change) // ERROR `run` expects `fn (Point)` for `f`, not `fn (mut p Point)`
+	run(on_other) // ERROR `run` expects `fn (Point)` for `f`, not `fn (p Other)`
+	run_int(on_long) // ERROR `run_int` expects `fn (int)` for `f`, not `fn (n i64)`
+	run_int(on_value) // ERROR `run_int` expects `fn (int)` for `f`, not `fn (p Point)`
+	mut k := Keeper{on_value, on_change}
+	k.by_change = on_value // ERROR assignment: expected `fn (mut Point)`, not `fn (p Point)`
+	println(k)
+}
+-- entries_of_a_map.v --
+struct Point {
+	n int
+}
+
+fn fails() !int {
+	return 1
+}
+
+fn main() {
+	x := {
+		'a': 1
+		'b': 'c' // ERROR value: expected `int`, not `string`
+		3:   4 // ERROR key: expected `string`, not `int`
+	}
+	println(x)
+	println({ 'a': Point{}, 'b': 1 }) // ERROR value: expected `Point`, not `int`
+	println({ 'a': fails() }) // ERROR `fails()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`
+}
+-- structs_of_c.v --
+struct C.pair {
+	quot int
+	rem  int
+}
+
+struct Point {
+	n int
+}
+
+struct Holder {
+mut:
+	pair C.pair
+	at   &C.pair = unsafe { nil }
+}
+
+type Pair = C.pair
+
+fn C.pair_of(int, int) C.pair
+
+fn takes(p C.pair) {}
+
+fn takes_alias(p Pair) {}
+
+fn takes_address(p &C.pair) {}
+
+fn takes_point(p Point) {}
+
+fn takes_int(n int) {}
+
+fn main() {
+	takes(Point{}) // ERROR `takes` expects `C.pair` for `p`, not `Point`
+	takes(3) // ERROR `takes` expects `C.pair` for `p`, not `int`
+	takes_alias(Point{}) // ERROR `takes_alias` expects `Pair` for `p`, not `Point`
+	takes_address(&Point{}) // ERROR `takes_address` expects `&C.pair` for `p`, not `&Point`
+	takes_point(C.pair_of(1, 2)) // ERROR `takes_point` expects `Point` for `p`, not `C.pair`
+	takes_int(C.pair_of(1, 2)) // ERROR `takes_int` expects `int` for `n`, not `C.pair`
+	mut h := Holder{
+		pair: Point{} // ERROR field `pair`: expected `C.pair`, not `Point`
+	}
+	h.pair = Point{} // ERROR assignment: expected `C.pair`, not `Point`
+	println([C.pair_of(1, 2), Point{}]) // ERROR this array holds `C.pair`, not `Point`
+	println(h.pair.quot)
+}

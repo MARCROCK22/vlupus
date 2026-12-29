@@ -77,8 +77,10 @@ func (c *checker) stmt(s syntax.Stmt) {
 	case *syntax.Assert:
 		c.condition(s.X, "assert")
 		if s.Msg != nil {
-			if b, ok := c.under(c.value(s.Msg, String)).(*Basic); ok && b != String && b != Void {
-				c.errorf(s.Msg, "mismatch", "the message of `assert` must be a `string`, not `"+c.fmt(settle(b))+"`")
+			if t := c.value(s.Msg, String); t == Void {
+				c.noValue(s.Msg)
+			} else if known(t) && c.under(t) != nil && c.under(t) != String {
+				c.errorf(s.Msg, "mismatch", "the message of `assert` must be a `string`, not `"+c.fmt(settle(t))+"`")
 			}
 		}
 		if b, ok := s.X.(*syntax.Binary); !ok || !isNothing(b.Y) { // V goes on with an option

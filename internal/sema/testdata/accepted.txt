@@ -3357,3 +3357,146 @@ fn main() {
 	assert bool(true, 'yes')
 	println('${list} ${nested} ${named} ${some}')
 }
+-- conditions_of_sort_taken.v --
+struct Ordered {
+	n    int
+	name string
+}
+
+fn (a Ordered) < (b Ordered) bool {
+	return a.n < b.n
+}
+
+fn (o Ordered) rank(by int) int {
+	return o.n + by
+}
+
+struct Row {
+	cells []int
+	at    &Ordered = unsafe { nil }
+}
+
+type Scores = []int
+
+fn main() {
+	mut all := [Ordered{1, 'b'}, Ordered{0, 'a'}]
+	all.sort()
+	all.sort(a < b)
+	all.sort(a.name > b.name)
+	all.sort((a.n) < (b.n))
+	all.sort(a.rank(1) < b.rank(1))
+	all.sort(|x, y| x.n < y.n)
+	println(all.sorted(a.n <= b.n))
+	println(all.sorted(a.n < 1 || b.n > 2))
+	println(all[0] < all[1])
+	mut rows := [Row{ cells: [1] }, Row{ cells: [2] }]
+	rows.sort(a.cells[0] < b.cells[0])
+	mut scores := Scores([2, 1])
+	scores.sort()
+	scores.sort(a > b)
+	mut refs := [&Ordered{}]
+	refs.sort(a.n < b.n)
+	println('${rows.len} ${scores} ${refs.len}')
+}
+-- callbacks_that_fit.v --
+struct Point {
+	n int
+}
+
+struct Keeper {
+	on fn (voidptr) = unsafe { nil }
+}
+
+type Taking = fn (Point)
+
+type Place = Point
+
+fn on_value(p Point) {}
+
+fn on_place(p Place) {}
+
+fn on_address(p &Point) {}
+
+fn on_change(mut p Point) {}
+
+fn run(f fn (Point)) {}
+
+fn run_named(f Taking) {}
+
+fn run_address(f fn (&Point)) {}
+
+fn run_change(f fn (mut Point)) {}
+
+fn main() {
+	run(on_value)
+	run(on_place)
+	run(|p| println(p.n))
+	run_named(on_value)
+	run_address(on_address)
+	run_change(on_change)
+	run_change(on_address)
+	k := Keeper{
+		on: on_address
+	}
+	println(k.on == unsafe { nil })
+}
+-- entries_of_a_map_that_fit.v --
+struct Dot {
+	n int
+}
+
+fn fails() !int {
+	return 1
+}
+
+fn perhaps() ?int {
+	return 1
+}
+
+fn main() {
+	long := i64(2)
+	println({ 'a': 1, 'b': long })
+	println({ 'a': fails()!, 'b': fails() or { 2 } })
+	println({ 'a': perhaps() })
+	println({ 'a': [1], 'b': [2, 3] })
+	println({ 'a': Dot{}, 'b': Dot{1} })
+	println({ 1: 'a', 2: 'b' })
+}
+-- structs_of_c_that_fit.v --
+struct C.pair {
+	quot int
+	rem  int
+}
+
+struct Holder {
+mut:
+	pair C.pair
+	at   &C.pair = unsafe { nil }
+}
+
+type Pair = C.pair
+
+fn C.pair_of(int, int) C.pair
+
+fn takes(p C.pair) {}
+
+fn takes_alias(p Pair) {}
+
+fn takes_address(p &C.pair) {}
+
+fn takes_any(p voidptr) {}
+
+fn main() {
+	p := C.pair_of(1, 2)
+	takes(p)
+	takes(Pair(p))
+	takes_alias(p)
+	takes_address(&p)
+	takes_any(&p)
+	mut h := Holder{
+		pair: p
+	}
+	h.pair = C.pair{1, 2}
+	h.at = &p
+	println([p, C.pair{}].len)
+}

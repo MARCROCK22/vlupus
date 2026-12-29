@@ -1902,13 +1902,21 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 			continue
 		}
 		if s, ok := e.(*syntax.Unary); ok && s.Op == syntax.Ellipsis { // ...other
+			if r, ok := t.(*Result); ok {
+				c.mustUnwrap(s.X, r)
+				t = r.Elem
+			}
 			if e := elemOf(c.base(t)); wanted == nil && i == 0 {
 				elem = e
 			}
 			continue
 		}
-		if r, ok := t.(*Result); ok && wanted != nil && c.assignable(wanted, r.Elem) { // V lets it be
-			c.dropped(e, r)
+		if r, ok := t.(*Result); ok && wanted != nil && c.assignable(wanted, r.Elem) {
+			if c.assignable(wanted, r) || c.lets(wanted, r, "element") {
+				c.dropped(e, r)
+			} else {
+				c.mustUnwrap(e, r)
+			}
 			t = r.Elem
 		} else if ok && wanted == nil {
 			if _, held := elem.(*Result); held || i == 0 { // V only warns of a list of results
@@ -2000,8 +2008,16 @@ func (c *checker) mapLit(x *syntax.MapLit, want Type) Type {
 			c.assign(x.Vals[i], val, vt, "value")
 			continue
 		}
+		kt, vt = c.entry(x.Keys[i], kt), c.entry(x.Vals[i], vt)
 		if i == 0 { // the first entry tells the types of all
 			key, val = settle(kt), settle(vt)
+		} else if m == nil {
+			if c.isPlain(key) {
+				c.assign(x.Keys[i], key, kt, "key")
+			}
+			if c.isPlain(val) {
+				c.assign(x.Vals[i], val, vt, "value")
+			}
 		}
 	}
 	if m != nil && (known(m) || len(x.Keys) == 0) {
@@ -2011,6 +2027,31 @@ func (c *checker) mapLit(x *syntax.MapLit, want Type) Type {
 		return nil
 	}
 	return &Map{key, val}
+}
+
+// isPlain reports whether the first value of a map, of type t, tells what the others are.
+func (c *checker) isPlain(t Type) bool {
+	switch u := c.under(t).(type) {
+	case *Basic:
+		return u != Nil && u != None && u != Void && u != Voidptr
+	case *Named:
+		o := c.w.decl(c.pkg, u)
+		return o != nil && o.Kind != SumObj // V takes any number for one that holds some
+	}
+	return true
+}
+
+// entry returns the type that x, of type t, has in a map whose types are not written: V takes no
+// result there.
+func (c *checker) entry(x syntax.Expr, t Type) Type {
+	r, ok := t.(*Result)
+	if !ok {
+		return t
+	}
+	if _, isCall := x.(*syntax.Call); isCall {
+		c.mustUnwrap(x, r)
+	}
+	return r.Elem
 }
 
 func (c *checker) fnLit(x *syntax.FnLit) Type {
@@ -2133,7 +2174,7 @@ func (c *checker) lambda(x *syntax.Lambda, want Type) Type {
 		}
 		o := c.bind(p.Name, ParamObj, settle(t), p.Mut || w != nil && i < len(w.Params) && w.Params[i].Mut)
 		o.Node = p
-		f.Params = append(f.Params, Param{Type: t})
+		f.Params = append(f.Params, Param{Type: t, Mut: o.Mut})
 	}
 	if w != nil && len(x.Params) < len(w.Params) { // V says that, and nothing of what is in it
 		c.mute++
@@ -2534,6 +2575,8 @@ func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type, asked bool) Type {
 		}
 		if !c.comparable(lt, rt) {
 			c.errorf(x, "mismatch", "cannot compare `"+c.fmt(settle(lt))+"` with `"+c.fmt(settle(rt))+"`")
+		} else if x.Op > syntax.Ne && c.isStruct(deref(c.under(rt))) && c.isStruct(deref(c.under(lt))) && !c.ordered(deref(lt)) {
+			c.errorf(x, "mismatch", "`"+c.fmt(deref(lt))+"` does not define `<`")
 		}
 		return Bool
 	}

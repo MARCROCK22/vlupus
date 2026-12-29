@@ -1,6 +1,7 @@
 package sema
 
 import (
+	"cmp"
 	"math"
 	"slices"
 	"strconv"
@@ -27,6 +28,9 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		c.record(sel, ft)
 		if elem, ok := takesElements(sel, x, c.base(recv)); ok {
 			return c.arrayCall(x, sel, ft, m, elem, want)
+		}
+		if list, ok := c.base(recv).(*Array); ok && sel.Sel.Name == "sort" && len(x.Args) == 0 && !c.ordered(list.Elem) {
+			c.errorf(sel.Sel, "condition", "`"+c.fmt(list.Elem)+"` does not define `<`, so `sort` needs a condition, such as `a.x < b.x`")
 		}
 		if list, ok := sel.X.(*syntax.ArrayLit); ok && sel.Sel.Name == "to_fixed_size" {
 			if elem := elemOf(c.under(recv)); elem != nil {
@@ -615,14 +619,17 @@ func (c *checker) needsMut(x syntax.Expr, t Type, name string, p *Param) {
 	if !known(t) {
 		return
 	}
-	switch x.(type) {
-	case *syntax.Ident, *syntax.Selector, *syntax.Index:
-		c.errorf(x, "mut-argument", "`"+name+"` changes this argument, so pass it as `"+p.Prefix()+c.unit.File.Src[x.Pos():x.End()]+"`")
-	case *syntax.StructLit, *syntax.ArrayLit, *syntax.MapLit, *syntax.Call:
-		if _, isPtr := t.(*Pointer); !isPtr {
-			c.errorf(x, "mut-argument", "`"+name+"` changes this argument, so it needs a variable passed as `"+strings.TrimSpace(p.Prefix())+"`")
+	how := "it needs a variable passed as `" + strings.TrimSpace(p.Prefix()) + "`"
+	switch y := bare(x).(type) {
+	case *syntax.Unary:
+		if y.Op != syntax.Amp {
+			break
 		}
+		how = "pass it as `" + p.Prefix() + c.unit.File.Src[x.Pos():x.End()] + "`"
+	case *syntax.Ident, *syntax.Selector, *syntax.Index:
+		how = "pass it as `" + p.Prefix() + c.unit.File.Src[x.Pos():x.End()] + "`"
 	}
+	c.errorf(x, "mut-argument", "`"+name+"` changes this argument, so "+how)
 }
 
 // optional reports whether an argument may be left out: a struct of options, or
@@ -690,6 +697,9 @@ func (c *checker) takes(f *Fn, got int) (need, most int) {
 	}
 	most = need
 	for got < need && c.optional(f.Params[need-1].Type) {
+		if p := f.Params[need-1]; p.Mut && isOption(c.under(p.Type)) { // there is nothing to change
+			break
+		}
 		need--
 	}
 	return need, most
@@ -812,7 +822,20 @@ func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Me
 			}
 		}
 	}
+	told := c.told()
 	at := c.value(arg, w)
+	if len(c.tparams) == 0 && c.told() == told {
+		gives := at
+		if f, ok := at.(*Fn); ok && isLambda {
+			gives = f.Ret
+		}
+		switch {
+		case name == "sort" && !isLambda:
+			c.comparison(arg)
+		case (name == "sort" || name == "sorted" && !isLambda) && known(gives) && c.under(gives) != Bool && c.under(gives) != Nil:
+			c.errorf(arg, "condition", "`"+name+"` needs a `bool` for each pair of elements, not `"+c.fmt(settle(gives))+"`")
+		}
+	}
 	for _, a := range x.Args[1:] {
 		c.value(a.X, nil)
 	}
@@ -844,6 +867,94 @@ func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Me
 	}
 	if f, ok := ft.(*Fn); ok && f != nil {
 		return f.Ret
+	}
+	return nil
+}
+
+// ordered reports whether there is an order for the values of t: a struct needs its own.
+func (c *checker) ordered(t Type) bool {
+	u, ok := c.under(t).(*Named)
+	if !ok || len(c.tparams) > 0 {
+		return true
+	}
+	if o := c.w.decl(c.pkg, u); o == nil || o.Kind != StructObj {
+		return true
+	}
+	for _, n := range []Type{t, u} { // t may be an alias
+		if n, ok := n.(*Named); ok {
+			if _, ok := c.ownMethod(n, "<"); ok {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// comparison checks the condition of `sort`. V takes only `<` or `>` there, between what it can
+// get from `a` and `b`.
+func (c *checker) comparison(x syntax.Expr) {
+	b, ok := x.(*syntax.Binary)
+	if !ok || b.Op != syntax.Lt && b.Op != syntax.Gt {
+		c.errorf(x, "condition", "`sort` only takes a comparison with `<` or `>`, such as `a < b`")
+		return
+	}
+	if p := path(b.X); p != "" && p == path(b.Y) {
+		c.errorf(x, "condition", "this compares `"+p+"` with itself")
+		return
+	}
+	for _, side := range []syntax.Expr{b.X, b.Y} {
+		if id := stranger(side); id != nil {
+			c.errorf(id, "condition", "`sort` can only use `a` and `b` in its condition, not `"+Plain(id.Name)+"`")
+			return
+		}
+		switch y := bare(side).(type) {
+		case *syntax.Call:
+			ok = !syntax.Casts(y.Fn)
+		case *syntax.Lit, *syntax.StringLit, *syntax.StructLit, *syntax.Unary, *syntax.Binary, *syntax.OrExpr, *syntax.AsExpr:
+			ok = false
+		}
+		if !ok {
+			c.errorf(side, "condition", "`sort` can only compare `a` with `b`, or fields, elements and methods of them")
+			return
+		}
+	}
+}
+
+// stranger returns the first name in x, as far as it is known what it is made of, that is neither
+// `a` nor `b`.
+func stranger(x syntax.Expr) *syntax.Ident {
+	switch x := x.(type) {
+	case *syntax.Ident:
+		if x.Name != "a" && x.Name != "b" {
+			return x
+		}
+	case *syntax.Paren:
+		return stranger(x.X)
+	case *syntax.Unary:
+		return stranger(x.X)
+	case *syntax.Selector:
+		return stranger(x.X)
+	case *syntax.Index:
+		id := stranger(x.X)
+		for _, a := range x.Args {
+			id = cmp.Or(id, stranger(a))
+		}
+		return id
+	case *syntax.Binary:
+		return cmp.Or(stranger(x.X), stranger(x.Y))
+	case *syntax.Call:
+		if syntax.Casts(x.Fn) {
+			return nil
+		}
+		fn := x.Fn
+		if ix, ok := fn.(*syntax.Index); ok { // a.f[int]()
+			fn = ix.X
+		}
+		id := stranger(fn)
+		for _, a := range x.Args {
+			id = cmp.Or(id, stranger(a.X))
+		}
+		return id
 	}
 	return nil
 }

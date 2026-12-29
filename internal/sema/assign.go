@@ -45,7 +45,7 @@ func (c *checker) lets(to Type, r *Result, what string) bool {
 	case *Tuple:
 		return what == "return value" && c.assignable(to, r.Elem)
 	case *Named:
-		if what == "return value" || what == "assignment" || what == "argument" {
+		if what == "return value" || what == "assignment" || what == "argument" || what == "element" {
 			o := c.w.decl(c.pkg, t)
 			return o != nil && o.Kind == SumObj && o.Unit.Module != "main" && c.assignable(r.Elem, to)
 		}
@@ -154,6 +154,50 @@ func (c *checker) assignable(to, from Type) bool {
 		c.tie(n, from, nil)
 	}
 	return c.assignableDepth(to, from, 0)
+}
+
+// takesOther reports whether p and q, the same parameter of two functions, are of different
+// types, so that one cannot stand for the other: V does not convert what a function value is
+// given. Some of the types of numbers are the same for it.
+func (c *checker) takesOther(p, q Param) bool {
+	if !known(p.Type) || !known(q.Type) {
+		return false
+	}
+	a, b := c.under(p.Type), c.under(q.Type)
+	if (isAddress(a) || p.Mut) != (isAddress(b) || q.Mut) {
+		return c.declares(a) && c.declares(b)
+	}
+	a, b = c.under(deref(a)), c.under(deref(b))
+	switch a {
+	case Voidptr, Byteptr, Charptr, Char, Rune, Uint, Usize, Isize:
+		return false
+	}
+	switch b {
+	case Voidptr, Byteptr, Charptr, Char, Rune, Uint, Usize, Isize:
+		return false
+	}
+	return !identical(a, b) && isNominal(a) && isNominal(b) && c.declares(a) && c.declares(b)
+}
+
+func isNominal(t Type) bool {
+	switch t.(type) {
+	case *Basic, *Named:
+		return true
+	}
+	return false
+}
+
+// declares reports whether V knows what t is, which it does not for a type of C.
+func (c *checker) declares(t Type) bool {
+	switch t := t.(type) {
+	case *Named:
+		return !t.foreign() && c.w.decl(c.pkg, t) != nil
+	case *Pointer, *Array, *Map:
+		return true
+	case *Basic:
+		return t != Nil
+	}
+	return false
 }
 
 // tie records the fields that a struct takes from another, which are those with the same
@@ -315,11 +359,8 @@ func (c *checker) assignableDepth(to, from Type, depth int) bool {
 		return true
 	}
 	if n, ok := tu.(*Named); ok {
-		if n.foreign() {
-			return true
-		}
 		o := c.w.decl(c.pkg, n)
-		if o == nil {
+		if o == nil || n.Mod == "JS" {
 			return true
 		}
 		if o.Pkg == c.w.Builtin { // the untyped array and map
@@ -340,7 +381,7 @@ func (c *checker) assignableDepth(to, from Type, depth int) bool {
 			return o.HasAttr("flag") && isNumber(fu)
 		}
 	}
-	if n, ok := fu.(*Named); ok && n.foreign() {
+	if n, ok := fu.(*Named); ok && n.foreign() && (n.Mod == "JS" || c.w.decl(c.pkg, n) == nil) {
 		return true
 	}
 	if f, ok := fu.(*Pointer); ok { // V reads through a pointer by itself
@@ -403,9 +444,14 @@ func (c *checker) assignableDepth(to, from Type, depth int) bool {
 		if !ok {
 			return fu == Nil || fu == Voidptr
 		}
+		for i, p := range f.Params[:min(len(f.Params), len(t.Params))] {
+			if c.takesOther(p, t.Params[i]) {
+				return false
+			}
+		}
 		return len(f.Params) <= len(t.Params) // the rest are ignored
 	case *Named:
-		if f, ok := fu.(*Named); ok && t.Name == f.Name && t.Pkg == f.Pkg {
+		if f, ok := fu.(*Named); ok && t.Name == f.Name && (t.Pkg == f.Pkg || t.foreign() && f.foreign()) {
 			return true
 		}
 		return false
