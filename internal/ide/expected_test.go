@@ -215,6 +215,10 @@ fn of_any[T]() things.Opts {
 		{"interface First {\n\tcopy() First\n}\n\ninterface Second {\n\tcopy() Second\n}\n\nstruct Leaf {}\n\nfn (l Leaf) copy() First {\n\treturn l\n}\n\nfn f(l Leaf) Second {\n\treturn ¦\n}", ""},
 		{"fn f(o ?int, k int) {\n\tassert o != none\n\tif k == ¦ {}\n}", ""},
 		{"fn f(o ?int, k int) {\n\tif o != none {\n\t\tif k == ¦ {}\n\t}\n}", "o"},
+		{"struct Box[T] {\n\tv T\n\tn int\n}\n\nfn f(b Box[string], s string) {\n\tmut t := s\n\tt = b.¦\n}", "v"},
+		{"struct Box[T] {\n\tv T\n\tn int\n}\n\nfn f[T](b Box[int], one T) {\n\tmut t := one\n\tt = b.¦\n}", ""},
+		{"struct Box[T] {\n\tv T\n\tn int\n}\n\nfn f[T](b Box[T], one T, k int) {\n\tmut t := one\n\t$if T is int {\n\t\tt = ¦\n\t}\n}", "T{}, one, b.v"},
+		{"struct Box[T] {\n\tv T\n\tn int\n}\n\nfn f[T](b Box[T], one T, k int) {\n\tmut t := one\n\t$if T is int {\n\t\tt = b.¦\n\t}\n}", "v"},
 	} {
 		if got := expected(t, head, c.code, things); got != c.want {
 			t.Errorf("%s\noffers %s\nwant   %s", c.code, got, c.want)

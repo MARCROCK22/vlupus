@@ -120,6 +120,8 @@ type completer struct {
 	begins     bool          // a statement begins with what is typed
 	matches    int           // how many more variables a match can be offered for
 	quoted     bool          // after an @
+	// written has the members with the types to show, if they are others than those that are known.
+	written []sema.Member
 	// dormant returns, for code of another platform or flag than the ones here, the declaration
 	// that it has of what one declares, nil if none. It is nil in any other code.
 	dormant func(*sema.Object) *sema.Object
@@ -296,6 +298,14 @@ func gather(v *view, off int) *completer {
 		}
 		for i := range c.loose {
 			c.loose[i].Item = c.there(c.loose[i].Item)
+		}
+	}
+	if c.written != nil && c.dormant == nil {
+		for i := range c.sources {
+			c.sources[i].swap = c.asWritten
+		}
+		for i := range c.loose {
+			c.loose[i].Item = c.asWritten(c.loose[i].Item)
 		}
 	}
 	if c.quoted {
@@ -752,7 +762,10 @@ func (c *completer) membersOf(x syntax.Expr) {
 		return
 	}
 	t := c.in.TypeOf(x)
-	c.owner, c.owns = x, t
+	c.owner, c.owns = x, c.spelt(x)
+	if w := c.in.WrittenType(x); w != nil {
+		c.written = c.in.World.Members(c.in.Pkg, c.in.Unit, w)
+	}
 	if list, ok := x.(*syntax.ArrayLit); ok { // no other array has it
 		if of, ok := t.(*sema.Array); ok {
 			it := &Item{Label: "to_fixed_size", Kind: KindMethod}
@@ -948,7 +961,7 @@ func (c *completer) declared(x syntax.Expr) sema.Type {
 	if u == nil || u.Obj == nil {
 		return nil
 	}
-	return c.in.World.TypeOf(u.Obj)
+	return c.in.World.TypeOf(c.in.Written(u).Obj)
 }
 
 // foreignNames offers what is declared of C or of JavaScript here, in the modules that are
@@ -996,6 +1009,20 @@ func (c *completer) there(it *Item) *Item {
 		x.Insert, x.Snippet = it.Insert, ""
 	}
 	return x
+}
+
+// asWritten returns the item of a member with the type to show.
+func (c *completer) asWritten(it *Item) *Item {
+	for _, m := range c.written {
+		if m.Name == it.Label && m.Method == (it.Kind == KindMethod) && m.Type != nil {
+			x := &Item{Label: it.Label, Kind: it.Kind, Detail: sema.Format(m.Type, c.in.Pkg), Insert: it.Insert, Snippet: it.Snippet, obj: it.obj}
+			if f, ok := m.Type.(*sema.Fn); ok && it.call != nil {
+				x.call, x.by = f, it.by
+			}
+			return x
+		}
+	}
+	return it
 }
 
 func public(o *sema.Object) bool { return o.Pub }
@@ -1265,7 +1292,7 @@ func (c *completer) literalField(start int) bool {
 			if !c.atEntry(start) {
 				return false
 			}
-			ci := c.in.CallAt(c.off)
+			ci := c.in.WrittenCall(c.off)
 			if ci == nil || ci.Call != n {
 				return false
 			}
@@ -1431,6 +1458,7 @@ func (c *completer) locals(types bool) {
 	late := append(c.late, defining(c.path, c.off, 0)...)
 	around := func(at int) {
 		if sc := c.in.ScopeAt(at); sc != nil {
+			written := c.in.WrittenLocals(at)
 			sc.Visible(at, func(o *sema.Object, t sema.Type) bool {
 				if slices.ContainsFunc(late, func(s syntax.Span) bool { return s.P <= o.Span.P && o.Span.P < s.E }) {
 					return false
@@ -1438,16 +1466,19 @@ func (c *completer) locals(types bool) {
 				if c.hope.typ != nil {
 					c.hope.hidden = append(c.hope.hidden, o.Name)
 				}
-				if !types && c.localFits(o, t) {
-					c.local(o, t, ofLocal)
-				} else if !types || o.Kind.IsType() || c.looping(o) {
-					c.local(o, t, 0)
+				typ, rank := cmp.Or(written[o.Span], t), 0
+				if !types && c.localFits(o, typ, t) {
+					rank = ofLocal
 				}
+				if !types || o.Kind.IsType() || c.looping(o) {
+					c.local(o, typ, rank)
+				}
+				typ = spelt(typ, t)
 				if o.Kind == sema.ParamObj && c.hope.typ != nil && !c.hope.changed {
-					c.fields(o, t)
+					c.fields(o, typ)
 				}
 				if c.begins && !o.Kind.IsType() {
-					c.statementWith(o, t)
+					c.statementWith(o, typ)
 				}
 				return true
 			})

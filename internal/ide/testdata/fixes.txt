@@ -1677,6 +1677,40 @@ main.v
 -	println('${Few{}}')
 +	println('${Few{ a: 0, b: '' }}')
 
+=== required where a $if tells what T is
+-- main.v --
+struct Box[T] {
+	v T
+}
+
+struct Pair[T] {
+	box Box[T] @[required]
+	n   int
+}
+
+fn show[T](x T) {
+	$if T is int {
+		println(Pair[T]{})
+	}
+	$if T is string {
+		println(Pair[T]{ n: 1 })
+	}
+}
+
+fn main() {
+	show(1)
+	show('')
+}
+-- fixes --
+** Give the field `box`
+main.v
+-		println(Pair[T]{})
++		println(Pair[T]{ box: Box[T]{} })
+** Give the field `box`
+main.v
+-		println(Pair[T]{ n: 1 })
++		println(Pair[T]{ n: 1, box: Box[T]{} })
+
 === option in an expression
 -- main.v --
 fn find() ?int {

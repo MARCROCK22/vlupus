@@ -332,11 +332,15 @@ func (in *Info) Clashes(o *Object, name string) bool {
 	return false
 }
 
-// MemberOf returns the field or method that name stands for in a value of type t,
-// nil if there is none or it has no declaration.
+// MemberOf returns the field or method that name stands for in a value of type t, or that an
+// interface finds there, nil if there is none or it has no declaration.
 func (w *World) MemberOf(pkg *Package, t *Object, name string) *Object {
 	e := &env{w: w, pkg: pkg, unit: t.Unit}
 	if m, f := e.member(named(t, nil), name); f == present {
+		return m.Obj
+	}
+	if t.Kind == AliasObj { // that of a reference has methods that only an interface finds
+		m, _ := e.gives(named(t, nil), name, true, map[*Object]bool{})
 		return m.Obj
 	}
 	return nil

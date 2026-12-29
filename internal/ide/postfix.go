@@ -1,6 +1,7 @@
 package ide
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 	"strings"
@@ -140,7 +141,8 @@ func (c *completer) postfix(start int, path []syntax.Node) {
 	if _, several := u.(*sema.Tuple); !several && inside != sema.Void && u != sema.Char && allocates && !c.prints(path, t) {
 		offer("print!", code("println(", ")"))
 	}
-	if ret := c.returns(in); ret != nil && !in.deferred && (sema.Same(ret, t) || w.Fits(pkg, ret, t)) {
+	given := cmp.Or(c.in.WrittenType(s.X), t)
+	if ret := c.returns(in); ret != nil && !in.deferred && (sema.Same(ret, given) || w.Fits(pkg, ret, given)) {
 		offer("return!", code("return ", ""))
 	}
 	loop := func(label string, elem sema.Type, first string) {

@@ -9,6 +9,7 @@ import (
 
 	"github.com/MARCROCK22/vlupus/internal/project"
 	"github.com/MARCROCK22/vlupus/internal/sema"
+	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
 // draft is a text to insert, with places to go to for the editors that have them.
@@ -269,6 +270,23 @@ func (p *pen) literal(d *draft, t sema.Type, depth int) bool {
 	}
 	d.add("}")
 	return true
+}
+
+// spelt returns the type of x for what is written with it: Box[T] in a branch where a $if tells what
+// T is.
+func (v *view) spelt(x syntax.Expr) sema.Type { return spelt(v.in.WrittenType(x), v.in.TypeOf(x)) }
+
+// spelt chooses between the type that the code says, if it is not nil, and the one that is known. A T
+// alone has no members but those of what is known.
+func spelt(written, known sema.Type) sema.Type {
+	of := written
+	if t, ok := sema.AsType(written); ok {
+		of = t
+	}
+	if _, alone := sema.Strip(of).(*sema.TypeParam); written == nil || alone {
+		return known
+	}
+	return written
 }
 
 // makes reports whether V takes a literal of the struct o in a package. After a name in lower case,

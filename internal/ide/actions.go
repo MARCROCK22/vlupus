@@ -1621,7 +1621,7 @@ func (x *fixer) required() {
 			given[sema.Plain(f.Name.Name)] = true
 		}
 	}
-	items, ok := x.fields(x.in.TypeOf(lit), given, 0)
+	items, ok := x.fields(x.typeOf(lit), given, 0)
 	if !ok || len(items) == 0 {
 		return
 	}

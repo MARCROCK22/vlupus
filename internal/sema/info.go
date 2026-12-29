@@ -49,6 +49,7 @@ type part struct {
 	once  sync.Once
 	done  atomic.Bool
 	only  int32 // the place that matters, if it is not zero
+	plain bool  // without what `$if T is Shape` tells of T
 	span  syntax.Span
 	stmts []syntax.Stmt
 
@@ -65,6 +66,8 @@ type part struct {
 	// imports are the ones used, and pending those that the file only checks when it
 	// has no syntax errors.
 	imports []*syntax.ImportDecl // the ones used
+
+	told *told // nil if no $if tells what a type parameter is
 
 	miscounted bool // some call has more arguments than its function, or less: what these should be is not known
 }
@@ -421,9 +424,19 @@ func (in *Info) TypeOf(x syntax.Expr) (t Type) {
 	return t
 }
 
-// Expected returns the type that what is around the name at off asks for, nil if anything can be
-// there. The name can be the one after a dot.
-func (in *Info) Expected(off int) (t Type) {
+// Expected returns the type that what is around the name at off asks for, as the code has to write
+// it, nil if anything can be there. The name can be the one after a dot.
+func (in *Info) Expected(off int) Type {
+	t := in.wantedAt(off)
+	if told := in.written(off); told != nil {
+		if w := told.plain.wantedAt(off); told.hides(t, w) {
+			return w
+		}
+	}
+	return t
+}
+
+func (in *Info) wantedAt(off int) (t Type) {
 	in.around(off, func(p *part) bool {
 		for i := len(p.wants) - 1; i >= 0; i-- {
 			if w := &p.wants[i]; int(w.at.P) <= off && off <= int(w.at.E) {

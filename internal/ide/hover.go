@@ -1,6 +1,7 @@
 package ide
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 
@@ -66,7 +67,7 @@ func (v *view) hover(off int) *Info {
 			if p.Sel != id {
 				return nil
 			}
-			t := v.in.TypeOf(p)
+			t := cmp.Or(v.in.WrittenType(p), v.in.TypeOf(p))
 			if call, ok := nodes[max(i-2, 0)].(*syntax.Call); t == nil && (!ok || call.Fn != p) {
 				t = v.in.Macro(p)
 			}
@@ -119,6 +120,7 @@ func basic(nodes []syntax.Node, off int) (name string, at syntax.Span) {
 }
 
 func (v *view) info(u *sema.Use) *Info {
+	u = v.in.Written(u)
 	o := u.Obj
 	t := u.Type
 	if o.Kind == sema.VarObj && u.Def {
@@ -248,6 +250,7 @@ func TypeDefinition(s *cache.Snapshot, path string, off int) (all []Location) {
 		lead(v.in.World.DeclOf(v.in.Pkg, t))
 	}
 	if u := v.in.UseAt(off); u != nil && u.Obj != nil {
+		u = v.in.Written(u)
 		switch {
 		case u.Obj.Kind.IsType():
 			lead(u.Obj)
@@ -283,7 +286,7 @@ func (v *view) provided(off int) sema.Type {
 				return v.in.TypeOf(id)
 			}
 			if x, ok := nodes[i-1].(*syntax.Selector); ok && x.Sel == id {
-				return v.in.TypeOf(x)
+				return cmp.Or(v.in.WrittenType(x), v.in.TypeOf(x))
 			}
 			break
 		}

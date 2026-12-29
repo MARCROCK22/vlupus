@@ -1,6 +1,7 @@
 package ide
 
 import (
+	"cmp"
 	"maps"
 	"slices"
 	"strings"
@@ -68,9 +69,9 @@ func (v *view) fillLiteral(n *syntax.StructLit, path []syntax.Node, at int) *Act
 
 // typeOf returns the type of a literal: Circle for the one in Shape(Circle{}).
 func (v *view) typeOf(n *syntax.StructLit) sema.Type {
-	t := v.in.TypeOf(n)
+	t := v.spelt(n)
 	if n.Type != nil {
-		if own, ok := sema.AsType(v.in.TypeOf(n.Type)); ok && v.in.World.DeclOf(v.in.Pkg, own) != v.in.World.DeclOf(v.in.Pkg, t) {
+		if own, ok := sema.AsType(v.spelt(n.Type)); ok && v.in.World.DeclOf(v.in.Pkg, own) != v.in.World.DeclOf(v.in.Pkg, t) {
 			return own
 		}
 	}
@@ -78,7 +79,7 @@ func (v *view) typeOf(n *syntax.StructLit) sema.Type {
 }
 
 func (v *view) fillOptions(n *syntax.Call, path []syntax.Node, at int) *Action {
-	ci := v.in.CallAt(at)
+	ci := v.in.WrittenCall(at)
 	if ci == nil || ci.Call != n || ci.Fn == nil || ci.Fn.Variadic || ci.Obj == nil || ci.Obj.Lang != "" {
 		return nil
 	}
@@ -217,11 +218,12 @@ func (v *view) variables(path []syntax.Node, at int) map[string]variable {
 	out := map[string]variable{}
 	late := defining(path, at, 0)
 	if sc := v.in.ScopeAt(at); sc != nil {
+		written := v.in.WrittenLocals(at)
 		sc.Visible(at, func(o *sema.Object, t sema.Type) bool {
 			if o.Kind.IsType() || o.Shared() || slices.ContainsFunc(late, func(s syntax.Span) bool { return s.P <= o.Span.P && o.Span.P < s.E }) {
 				return false
 			}
-			out[o.Name] = variable{t, v.lent(path, o, t)}
+			out[o.Name] = variable{cmp.Or(written[o.Span], t), v.lent(path, o, t)}
 			return true
 		})
 	}

@@ -278,6 +278,41 @@ func allKnown(ts []Type, params []string) bool {
 	return !slices.ContainsFunc(ts, func(t Type) bool { return !Known(t, params...) })
 }
 
+// has reports whether f holds for t or for a type that it is made of.
+func has(t Type, f func(Type) bool) bool {
+	if t == nil || f(t) {
+		return t != nil
+	}
+	in := func(t Type) bool { return has(t, f) }
+	switch t := t.(type) {
+	case *Named:
+		return slices.ContainsFunc(t.Args, in)
+	case *Pointer:
+		return in(t.Elem)
+	case *Option:
+		return in(t.Elem)
+	case *Result:
+		return in(t.Elem)
+	case *Array:
+		return in(t.Elem)
+	case *Fixed:
+		return in(t.Elem)
+	case *Map:
+		return in(t.Key) || in(t.Val)
+	case *Chan:
+		return in(t.Elem)
+	case *Thread:
+		return in(t.Elem)
+	case *Tuple:
+		return slices.ContainsFunc(t.Elems, in)
+	case *Fn:
+		return in(t.Ret) || slices.ContainsFunc(t.Params, func(p Param) bool { return in(p.Type) })
+	case *typeValue:
+		return in(t.T)
+	}
+	return false
+}
+
 // identical reports whether two types are the same. Unknown parts match anything.
 func identical(a, b Type) bool {
 	if a == nil || b == nil || a == b {

@@ -167,7 +167,7 @@ func (h *hope) around(in *sema.Info, path []syntax.Node, off int) {
 			h.exact, h.listed = true, true
 			h.untold = len(n.Elems) > 0 && off <= n.Elems[0].End() && defines(path[:i])
 			for _, x := range n.Elems { // another one can tell something else
-				if t := in.TypeOf(x); (x.End() < off || off < x.Pos()) && sema.Known(t) && !alike(in, h.typ, t) {
+				if t := cmp.Or(in.WrittenType(x), in.TypeOf(x)); (x.End() < off || off < x.Pos()) && sema.Known(t) && !alike(in, h.typ, t) {
 					h.typ = nil
 					return
 				}
@@ -405,13 +405,14 @@ func (c *completer) takes(t sema.Type) bool {
 	return w.Fits(c.in.Pkg, h.typ, t)
 }
 
-// localFits reports whether the variable o, of type t, can be given at the place.
-func (c *completer) localFits(o *sema.Object, t sema.Type) bool {
-	if c.hope.changed && (!o.Mut || !sema.Same(o.Type, t)) || c.hope.listed && o.Refers() {
+// localFits reports whether the variable o, of type t, can be given at the place. known is the type
+// that V knows it to have there.
+func (c *completer) localFits(o *sema.Object, t, known sema.Type) bool {
+	if c.hope.changed && (!o.Mut || !sema.Same(o.Type, known)) || c.hope.listed && o.Refers() {
 		return false
 	}
 	return c.hope.typ != nil && !o.Kind.IsType() && !slices.Contains(c.hope.others, o.Name) && c.takes(t) &&
-		!(c.hope.kept && c.lent(c.path, o, t)) && (!o.Shared() || c.locked(o.Name, c.path))
+		!(c.hope.kept && c.lent(c.path, o, known)) && (!o.Shared() || c.locked(o.Name, c.path))
 }
 
 // fields offers those of the parameter o, of type t, that have the expected type.
@@ -472,9 +473,23 @@ func (c *completer) memberFits() {
 // front offers first the members among those that are offered which have the expected type.
 func (c *completer) front() {
 	name := sema.NameOf(c.hope.typ)
+	fields := map[*sema.Object]sema.Type{} // those of a Box[int] do not have the type of their declaration
+	if n, ok := c.in.World.Under(c.in.Pkg, sema.Strip(c.owns)).(*sema.Named); ok && len(n.Args) > 0 {
+		for _, m := range c.in.World.Members(c.in.Pkg, c.in.Unit, c.owns) {
+			if !m.Method && m.Obj != nil && !m.Obj.Shared() {
+				fields[m.Obj] = m.Type
+			}
+		}
+	}
 	for _, s := range slices.Clone(c.sources) {
 		c.offer(s.shelf, ofLocal, func(o *sema.Object) bool {
-			return o != nil && (s.keep == nil || s.keep(o)) && (o.Kind == sema.FieldObj || about(o, name)) && c.gives(o, c.takes)
+			if o == nil || s.keep != nil && !s.keep(o) {
+				return false
+			}
+			if t := fields[o]; t != nil || len(fields) > 0 && o.Kind == sema.FieldObj {
+				return c.takes(t)
+			}
+			return (o.Kind == sema.FieldObj || about(o, name)) && c.gives(o, c.takes)
 		}, s.edits...)
 	}
 }

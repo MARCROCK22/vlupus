@@ -1,6 +1,7 @@
 package ide
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 
@@ -153,7 +154,7 @@ func (c *completer) unhandled(end int) {
 		default:
 			return
 		}
-		t := v.in.TypeOf(n.(syntax.Expr))
+		t := cmp.Or(v.in.WrittenType(n.(syntax.Expr)), v.in.TypeOf(n.(syntax.Expr)))
 		if n.End() != end || t == nil {
 			continue
 		}
