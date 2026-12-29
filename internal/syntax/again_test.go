@@ -258,3 +258,33 @@ func TestAgainWords(t *testing.T) {
 		}
 	}
 }
+
+// TestAgainOthers edits a function that tells how others are read, where one of them has a brace
+// that can be left over in two places. Either all is read again, or it stays as it was.
+func TestAgainOthers(t *testing.T) {
+	const doubtful = "fn b(x bool) bool {\n\t_ = x\n()c {\n\t\treturn true\n\t} $else {\n\t\treturn false\n\t}\n}\n\nfn d() {}\n"
+	for _, tt := range []struct{ src, old, new string }{
+		{"fn a() {\n\tx := 1\n}\n", "1", "["},
+		{"fn a() {\n\tx := [\n}\n", "[", "1"},
+		{"fn a() {\n\tx := 1\n}\n", "1", "c(1"},
+		{"fn a() {\n\tx := (1))\n}\n", "))", ")"},
+		{"fn a() {\n\t$if linux {\n\t\tx := 1\n\t}\n}\n", "linux {", "\n"},
+		{"fn a() {\n\t$if \n\t\tx := 1\n\t}\n}\n", "$if \n", "$if linux {\n"},
+		{"fn a() {\n\tif x {\n\t\tx := 1\n\t}\n}\n", "x {", "x"},
+	} {
+		src := tt.src + "\n" + doubtful
+		at := strings.Index(src, tt.old)
+		f := Parse(src)
+		d := f.Enclosing(at, at+len(tt.old))
+		if d == nil {
+			t.Fatalf("no function at %q", tt.old)
+		}
+		now := src[:at] + tt.new + src[at+len(tt.old):]
+		by := len(tt.new) - len(tt.old)
+		if got := f.Again(d, now[d.P:int(d.E)+by]); got != nil {
+			if why := differ(f, d, got, Parse(now), int32(by)); why != "" {
+				t.Errorf("%q in place of %q: %s in\n%s", tt.new, tt.old, why, now)
+			}
+		}
+	}
+}

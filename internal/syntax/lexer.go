@@ -97,7 +97,7 @@ func (l *lexer) run(from int, done func() bool) {
 		}
 		l.toks = append(l.toks, Token{int32(pos), int32(l.off), k, nl})
 		pendingNL = false
-		if l.skips != skipsNothing && skip.opens(k, nl) {
+		if l.skips != skipsNothing && skip.opens(k, nl, nl && (pos == 0 || src[pos-1] == '\n')) {
 			if end, ok := bodyEnd(src, l.off); ok {
 				if skip.of == KwFn {
 					l.skipped = append(l.skipped, int32(pos))

@@ -86,6 +86,9 @@ func (f *File) Again(d *FnDecl, text string) *File {
 			return nil
 		}
 	}
+	if plain(text, n.Body) != plain(d.Text(f.Src), &Block{Span: Span{P: d.Body.P - d.P}, RBrace: d.Body.RBrace - d.P}) {
+		return nil // Heads would read the other functions in the other way
+	}
 	comments := l.comments[:len(l.comments)-count(l.comments, func(c Comment) bool { return c.Pos >= n.E })]
 	for _, c := range comments {
 		if special(text[c.Pos:c.End]) {
@@ -94,6 +97,19 @@ func (f *File) Again(d *FnDecl, text string) *File {
 	}
 	return &File{Src: text, Module: f.Module, Imports: f.Imports, Decls: []Stmt{n}, Open: -1, Generated: f.Generated,
 		Translated: f.Translated, comments: comments, errors: errs}
+}
+
+// plain reports whether Heads finds the end of a function without a doubt, so that it does not
+// have to parse all of the file at once. body is where its braces are in the text.
+func plain(text string, body *Block) bool {
+	if end, ok := bodyEnd(text, int(body.P)+1); ok {
+		return end == int(body.RBrace)
+	}
+	l := newLexer(text, 0, len(text)/4)
+	l.skips = skipsFunctions
+	l.run(0, func() bool { return false })
+	_, sure := l.file()
+	return sure
 }
 
 // after returns the text of the first tokens after off, more than what the parser looks

@@ -426,12 +426,20 @@ func (p *parser) border(n int) bool {
 	if i >= len(p.toks) || !p.toks[i].NL || p.toks[i].Pos > 0 && p.src[p.toks[i].Pos-1] != '\n' {
 		return false
 	}
-	switch p.toks[i].Kind {
-	case KwFn, KwStruct, KwEnum, KwUnion, KwType, KwConst, KwInterface, KwImport, AttrOpen:
-		return true
+	switch k := p.toks[i].Kind; k {
 	case KwPub, KwModule, KwGlobal: // but not `pub:`, for the fields that come next
 		k := p.toks[min(i+1, len(p.toks)-1)].Kind
 		return k != Colon && k != KwMut
+	default:
+		return mayBorder(k)
+	}
+}
+
+// mayBorder reports whether a line can begin a declaration with a word like this.
+func mayBorder(k Kind) bool {
+	switch k {
+	case KwFn, KwStruct, KwEnum, KwUnion, KwType, KwConst, KwInterface, KwImport, AttrOpen, KwPub, KwModule, KwGlobal:
+		return true
 	}
 	return false
 }
