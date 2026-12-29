@@ -214,6 +214,19 @@ module main
 struct Kind[T|] { val T }
 fn test_kind() { assert Kind[int]{}.val == 0 }
 `, "V", "kind_test.v:2: struct Kind[V] { val V }"},
+		{"field that V takes in place of its struct", `
+-- main.v --
+type Opt = None | Some
+type Res = Err | Ok
+struct None {}
+struct Err {}
+struct Ok {}
+struct Some { value| Res }
+fn main() {
+	r := Opt(Some{ value: Ok{} })
+	if r is Some { println(Res(r)) }
+}
+`, "held", "there would be an error in main.v:9"},
 		{"flag of a test", `
 -- log_d_trace.v --
 module log

@@ -168,12 +168,12 @@ func (c *checker) convert(x syntax.Expr, to, from Type) {
 	}
 }
 
-// wraps reports whether t is a struct with a field of type of and nothing else.
+// wraps reports whether t is a struct with a field `value` of type of and nothing else.
 func (c *checker) wraps(t, of Type) bool {
 	n := c.under(t).(*Named)
 	o := c.w.decl(c.pkg, n)
 	in := c.w.info(o)
-	return len(in.fields) == 1 && len(in.embeds) == 0 && identical(c.under(subst(in.fields[0].Type, typeArgs(o.TypeParams(), n.Args))), of)
+	return len(in.fields) == 1 && in.fields[0].Name == "value" && len(in.embeds) == 0 && identical(c.under(subst(in.fields[0].Type, typeArgs(o.TypeParams(), n.Args))), of)
 }
 
 // GivesPage reports whether a method that returns t handles requests of veb, which
