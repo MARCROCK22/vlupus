@@ -501,6 +501,7 @@ fn main() {
 -- page.txt --
 age: $age of ${age}
 @for _ in age { $age }
+user@@age
 -- main.v --
 fn page(age| []int) string {
 	return $tmpl('page.txt')

@@ -309,7 +309,7 @@ func templatePath(s *cache.Snapshot, dir, file string) string {
 }
 
 var (
-	// inserted is where V code begins in a template. `$name` is text there.
+	// inserted is where V code begins in a template. `$name` and `@@name` are text there.
 	inserted = regexp.MustCompile(`@|\$\{`)
 	// condition is the V code of `@if x { <b>the rest</b> }`.
 	condition = regexp.MustCompile(`^@(?:if|for|else)\b.*? \{ `)
@@ -338,7 +338,7 @@ func inTemplate(s *cache.Snapshot, path, name string, seen map[string]bool) []Lo
 				to = m[1]
 			}
 			for _, l := range words(f, syntax.Span{P: int32(at), E: int32(at + to)}, name) {
-				if f.Text()[l.Span.Pos()-1] != '$' {
+				if before := f.Text()[:l.Span.Pos()]; !strings.HasSuffix(before, "$") && !strings.HasSuffix(before, "@@") {
 					out = append(out, l)
 				}
 			}
