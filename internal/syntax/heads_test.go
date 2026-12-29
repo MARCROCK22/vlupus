@@ -127,3 +127,27 @@ func BenchmarkHeads(b *testing.B) {
 		}
 	}
 }
+
+// TestLeftOver has a brace too many after a function, which something inside of it lacks.
+func TestLeftOver(t *testing.T) {
+	for _, src := range []string{
+		"fn a(x bool) int {\n\tif x return 1\n}\nfor the rest\n\treturn 2\n}\n",
+		"fn a(x bool) int {\n\tif x return 1\n}\nfor the rest\n\treturn 2\n}\n\nfn b() {}\n",
+		"fn a(x bool) int {\n\tif x { return 1 }\n}\nfor the rest\n\treturn 2\n}\n",
+	} {
+		all := whole(src)
+		if why := unequal(Parse(src), all); why != "" {
+			t.Errorf("%s in\n%s", why, src)
+		}
+		d := all.Decls[0].(*FnDecl)
+		was := src[:d.Body.P+1] + src[d.Body.P+2:] // without the end of the line
+		f := Parse(was)
+		if d := f.Enclosing(int(d.Body.P)+1, int(d.Body.P)+1); d == nil {
+			t.Errorf("no function in\n%s", was)
+		} else if got := f.Again(d, src[d.P:d.E+1]); got != nil {
+			if why := differ(f, d, got, all, 1); why != "" {
+				t.Errorf("edited, %s in\n%s", why, src)
+			}
+		}
+	}
+}

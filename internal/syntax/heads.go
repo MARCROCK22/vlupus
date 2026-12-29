@@ -235,6 +235,9 @@ func (p *parser) hollowed() *Block {
 	p.i += 2
 	b.Span = p.span(b.P)
 	p.hollow = append(p.hollow, b)
+	if !p.border(0) && p.k() != EOF && p.spare() {
+		p.stray = true // what lacks a brace inside of the body would take one of those after it
+	}
 	return b
 }
 

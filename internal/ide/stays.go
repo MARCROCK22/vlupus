@@ -37,6 +37,9 @@ func stays(ctx context.Context, s *cache.Snapshot, roots []string, path string, 
 	if file := ownTemplate(s, o); file != "" {
 		return fmt.Errorf("`%s` is also the name of its template, %s", o.Name, filepath.Base(file))
 	}
+	if ctx.Err() != nil {
+		return nil
+	}
 	if l, ok := inCompiler(ctx, s, roots, o); ok {
 		return fmt.Errorf("the compiler of V looks for `%s` by its name, in %s", o.Name, where(l.File, l.Span))
 	}
