@@ -20,3 +20,4 @@
 ^false: or-value: .*\tvlib/v/fmt/tests/chan_or_keep\.vv:	v -check does not look at what the `or` of a channel gives, and C refuses it
 ^false: redefined: .*\tvlib/v/checker/tests/void_fn_multiple_ret_err\.vv:	V says it when there is nothing else wrong in the file
 ^false: unhandled: .*\tvlib/v/checker/tests/option_fn_err\.vv:16:	v -check does not look at the value of a field when it is an option, and C refuses it
+^false: unhandled: .*\tvlib/v/checker/tests/multi_return_option_element_mismatch_err\.vv:.*V says at (10|20):25: mismatched types `	vlupus points at the option that a branch gives among other values, and V at the `if`
