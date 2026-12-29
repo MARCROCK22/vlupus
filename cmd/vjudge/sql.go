@@ -535,6 +535,14 @@ func (q *queries) file(key, path, why string) {
 func oneLiner(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 // find returns the query of V with that table and those columns, nil if there is none.
+//
+// The C does not say of which line a query is. When several have the same verb, table and columns,
+// the first is taken for the first statement. To swap them would change nothing of what is
+// compared: a column leads to a field by its name and its table, which are the same in both. And
+// each query of V is for one statement, so if one is missing or left over, it is told. What this
+// cannot notice is that V takes two such statements for each other, as they only differ in the
+// values, which are not compared. If V leaves the `where` of one of them to fail when it runs, it
+// may be that of the other the one that is counted as not judged.
 func (q *queries) find(verb string, table *sema.Object, columns map[string][]column) *queried {
 	for _, a := range q.list {
 		if a.used || a.verb != verb || !ofTable(a.table, table) {
@@ -553,9 +561,18 @@ func (q *queries) find(verb string, table *sema.Object, columns map[string][]col
 	return nil
 }
 
-// ofTable reports whether V calls the type o name in a query: Row[int] is Row_int.
+// ofTable reports whether V calls the type o name in a query: Row[int] is Row_int, and that of a
+// module, a.b.Row, is b__Row or a__b__Row.
 func ofTable(name string, o *sema.Object) bool {
-	return o.Kind == sema.TypeParamObj || name == o.Name || strings.HasPrefix(name, o.Name+"_") || strings.HasSuffix(name, "__"+o.Name) || strings.Contains(name, "__"+o.Name+"_")
+	if o.Kind == sema.TypeParamObj {
+		return true
+	}
+	if in := o.Unit.Module; in != "main" {
+		name = "__" + name
+		_, after, ok := strings.Cut(name, "__"+in[strings.LastIndexByte(in, '.')+1:]+"__"+o.Name)
+		return ok && (after == "" || after[0] == '_')
+	}
+	return name == o.Name || strings.HasPrefix(name, o.Name+"_")
 }
 
 // one judges what vlupus says of a column that V takes for one of table.
