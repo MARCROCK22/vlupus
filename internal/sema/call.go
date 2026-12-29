@@ -515,7 +515,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 		if _, isLit := x.Fn.(*syntax.FnLit); isLit && strings.HasPrefix(c.unit.File.Src[a.Pos():], "shared") {
 			continue // V does not look at what it is, as it does for a function with a name
 		}
-		if pt == Voidptr && !variadic && isWritten(a.X) && obj != nil && obj.Pkg != c.w.Builtin && obj.Pkg.Name != "sync" { // those are for maps, lists and channels
+		if pt == Voidptr && !variadic && isWritten(a.X) && obj != nil && c.wantsPointers(obj) {
 			c.errorf(a.X, "mismatch", "`"+name+"` expects a pointer, which a value written in the call does not have")
 			continue
 		}
@@ -553,6 +553,15 @@ func (c *checker) misfits(param, t Type) bool {
 	}
 	o := c.w.decl(c.pkg, n)
 	return o != nil && o.Kind == StructObj && o.Lang == ""
+}
+
+// wantsPointers reports whether a function, or a variable that holds one, does not take a value for
+// a pointer. Those of builtin and sync do, for maps, lists and channels.
+func (c *checker) wantsPointers(o *Object) bool {
+	if o.Pkg == nil { // or it is a method that no code declares
+		return o.Kind == VarObj || o.Kind == ParamObj
+	}
+	return o.Pkg != c.w.Builtin && o.Pkg.Name != "sync"
 }
 
 // waits reports a call to wait for a list of threads, which V lets have any arguments.
