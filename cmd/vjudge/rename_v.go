@@ -53,15 +53,15 @@ type newNames struct {
 // broken is a symbol whose changes are not all right.
 type broken struct {
 	x    *symbol
-	left part
+	left omitted
 }
 
-// part is what is left out of the changes of a symbol.
-type part int8
+// omitted is what is left out of the changes of a symbol.
+type omitted int8
 
 const (
-	nothing part = iota
-	doubts       // those where the server only tells to look
+	nothing omitted = iota
+	doubts          // those where the server only tells to look
 	all
 )
 
@@ -71,7 +71,7 @@ type tree struct {
 	dir  string
 	have map[string]uint64 // which changes each file has
 	news int               // how many of the broken ones it knows
-	left map[*symbol]part
+	left map[*symbol]omitted
 	// same has what others change with, by its old name, while a test with that name in a
 	// text is looked into, and texts where to write the new one, by file.
 	same  map[string]*symbol
@@ -119,7 +119,7 @@ func (j *renames) compile() error {
 	t := j.prepare()
 	folders := map[string][]string{}
 	for _, f := range j.c.files {
-		if rel := j.c.rel(f); !hidden(rel) {
+		if rel := j.c.rel(f); !dotted(rel) {
 			folders[filepath.Dir(rel)] = append(folders[filepath.Dir(rel)], rel)
 		}
 	}
@@ -128,7 +128,7 @@ func (j *renames) compile() error {
 	var wg sync.WaitGroup
 	var trees []*tree
 	for i := range runtime.NumCPU() {
-		w := &tree{newNames: t, dir: fmt.Sprint(j.c.root, "-", i), have: map[string]uint64{}, left: map[*symbol]part{}}
+		w := &tree{newNames: t, dir: fmt.Sprint(j.c.root, "-", i), have: map[string]uint64{}, left: map[*symbol]omitted{}}
 		if err := w.plant(); err != nil {
 			return err
 		}
@@ -351,9 +351,7 @@ func (t *tree) check(root string, p built) (ok bool, out string, files []string)
 
 var (
 	colors  = regexp.MustCompile("\x1b\\[[0-9;]*m")
-	vflags  = regexp.MustCompile(`(?m)^// vtest vflags:(.*)$`)
 	newOnes = regexp.MustCompile(`(test_z|\b[zZ])q[0-9a-z]+`)
-	quoted  = regexp.MustCompile("`[^`]*`|[0-9]+")
 )
 
 // platform tells how V has to be called to build a file.
@@ -378,11 +376,8 @@ func (j *renames) platform(name string) string {
 
 // flags tells how V has to be called for a file, which may be a test that says it.
 func (j *renames) flags(rel string) string {
-	flags := j.platform(filepath.Base(rel))
-	if m := vflags.FindStringSubmatch(j.s.File(filepath.Join(j.c.root, rel)).Text()); m != nil {
-		flags += " " + m[1]
-	}
-	return strings.Join(strings.Fields(flags), " ")
+	asked := vflags(j.s.File(filepath.Join(j.c.root, rel)).Text())
+	return strings.TrimSpace(j.platform(filepath.Base(rel)) + " " + strings.Join(asked, " "))
 }
 
 // programs lists what V can check in a folder.
@@ -514,7 +509,7 @@ func (t *tree) accepts(p built) (ok bool, files []string, reason string, err err
 func firstError(out string) string {
 	for line := range strings.Lines(out) {
 		if _, msg, ok := strings.Cut(line, "error: "); ok {
-			return quoted.ReplaceAllString(strings.TrimSpace(msg), "_")
+			return general(strings.TrimSpace(msg))
 		}
 	}
 	return "it fails without an error"
@@ -533,7 +528,7 @@ func (t *tree) blame(p built, files []string, out string) (ok bool, err error) {
 		}
 		return ok
 	}
-	alone := func(x *symbol, left part) bool {
+	alone := func(x *symbol, left omitted) bool {
 		return try(func(ch swap) bool { return ch.x == x && (left == nothing || !ch.doubt) })
 	}
 	for err == nil {

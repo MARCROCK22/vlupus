@@ -277,7 +277,7 @@ func (j *renames) file(path string) {
 		j.r.skip("files that are in no module", 1)
 		return
 	}
-	if hidden(j.c.rel(path)) {
+	if dotted(j.c.rel(path)) {
 		j.r.skip("files in hidden folders, where the server does not look for references", 1, j.c.rel(path))
 		return
 	}
@@ -329,8 +329,8 @@ func (j *renames) file(path string) {
 	}
 }
 
-// hidden reports whether a file is in a folder such as .github.
-func hidden(rel string) bool { return strings.HasPrefix(rel, ".") || strings.Contains(rel, "/.") }
+// dotted reports whether a file is in a folder such as .github.
+func dotted(rel string) bool { return strings.HasPrefix(rel, ".") || strings.Contains(rel, "/.") }
 
 // several checks a name that a branch for several types uses: it is a member of each of them.
 func (j *renames) several(in *sema.Info, at point) {

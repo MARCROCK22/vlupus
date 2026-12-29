@@ -156,7 +156,7 @@ func (g graph) back() graph {
 
 func everywhere(s *cache.Snapshot, o *sema.Object) bool {
 	builtin := filepath.Join(s.Config.VRoot, "vlib", "builtin")
-	return o.Pkg == nil || o.Pkg.Dir == builtin || o.Pkg.Dir == filepath.Join(builtin, "js")
+	return o.Pkg == nil || (o.Pkg.Dir == builtin || o.Pkg.Dir == filepath.Join(builtin, "js")) && !project.IsTest(filepath.Base(o.Pkg.Key))
 }
 
 // plainHome returns the folder of the module that has o, "" if nothing can import it.
@@ -164,7 +164,7 @@ func plainHome(s *cache.Snapshot, o *sema.Object) string {
 	if !cache.IsSource(o.Pkg.Key) {
 		return o.Pkg.Dir
 	}
-	if o.Unit.Module == "main" || project.IsTest(filepath.Base(o.Pkg.Key)) {
+	if o.Unit.Module == "main" && (o.Unit.Program || filepath.Ext(o.Pkg.Key) != ".v") || project.IsTest(filepath.Base(o.Pkg.Key)) {
 		return ""
 	}
 	home, _ := s.Spread(filepath.Dir(o.Pkg.Key))
@@ -208,11 +208,15 @@ func plainRelated(s *cache.Snapshot, roots []string, o *sema.Object) []string {
 	if everywhere(s, o) {
 		return files
 	}
-	g := plainGraph(s, files)
-	var users []string
-	if home := plainHome(s, o); home == "" {
-		users = []string{o.Pkg.Key}
+	builtin := filepath.Join(s.Config.VRoot, "vlib", "builtin") // every program has it
+	g := plainGraph(s, slices.Concat(files, []string{builtin}))
+	users := []string{builtin}
+	home := plainHome(s, o)
+	if home == "" {
+		users = append(users, o.Pkg.Key)
 		g = plainGraph(s, users)
+	} else if g.from(builtin)[home] {
+		return files
 	} else {
 		for n := range g.back().from(home) {
 			users = append(users, n)

@@ -146,6 +146,8 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 			own, hasOwn = e.methodMember(m, n.Args), true
 		}
 	}
+	forgets := o.Kind == InterfaceObj && len(n.Args) > 0 // V does not know which methods of a generic interface are `mut`
+	own.Mut = own.Mut && !forgets
 	if hasOwn && call {
 		return own, present
 	}
@@ -189,7 +191,7 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 		}
 		for _, m := range in.methods {
 			if m.Name == name {
-				return Member{Obj: m, Name: name, Method: true, Type: subst(e.w.Signature(m), args)}, present
+				return Member{Obj: m, Name: name, Method: true, Type: subst(e.w.Signature(m), args), Mut: m.Mut && !forgets}, present
 			}
 		}
 		for _, em := range in.embeds {
@@ -206,6 +208,7 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 		var plain *Member
 		for _, em := range in.embeds {
 			m, f := e.memberDepth(subst(em, args), name, call, depth+1)
+			m.Mut = m.Mut && o.Kind != InterfaceObj // V forgets it in an interface inside of another
 			if f == present && !(m.Obj == nil && name != "str") {
 				if e.escaped && m.Obj != nil && m.Obj.plainKeyword() {
 					plain = &m
@@ -228,6 +231,9 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 			return m, f
 		}
 		if m, f := e.fieldBelow(o, args, name, depth); f != absent {
+			if call && m.part && !callable(m.Type) { // the variant may have a method with that name too
+				return Member{}, unsure
+			}
 			return m, f
 		}
 	case AliasObj:
@@ -511,6 +517,14 @@ func elemOf(t Type) Type {
 	return nil
 }
 
+func isList(t Type) bool {
+	switch t.(type) {
+	case *Array, *Fixed:
+		return true
+	}
+	return false
+}
+
 func (e *env) arrayMember(t Type, name string) (Member, found) {
 	elem := elemOf(t)
 	recv := "[]" + Format(elem, e.pkg)
@@ -605,9 +619,7 @@ func (e *env) arrayMember(t Type, name string) (Member, found) {
 		f.Ret = &Array{nil}
 	}
 	if name == "get" {
-		if f.Ret = elem; !isOption(elem) {
-			f.Ret = &Option{elem}
-		}
+		f.Ret = withOption(elem)
 	}
 	if name == "sort" || name == "sorted" { // the comparison is optional
 		f.Params = nil
@@ -719,7 +731,9 @@ func (e *env) static(t Type, name string, call bool) (Member, found) {
 	switch t := t.(type) {
 	case *Named:
 		if m, _ = e.ownMethod(t, Plain(name)); m.Obj == nil && e.isAlias(t) {
-			return e.static(e.w.Under(e.pkg, t), name, call)
+			if m, of := e.static(e.w.Under(e.pkg, t), name, call); of == present {
+				return m, of
+			}
 		}
 	case *Basic:
 		m, _ = e.basicMember(t, Plain(name))
@@ -814,8 +828,14 @@ func (e *env) staticOnly(t Type, written string, call bool) (Member, found) {
 		if _, same := u.(*Named); same {
 			return e.staticOnly(u, written, call)
 		}
+		if !known(u) {
+			return Member{}, unsure
+		}
 	}
-	return Member{}, unsure
+	if o.Lang != "" || name == "from" || name == "zero" {
+		return Member{}, unsure
+	}
+	return Member{}, absent
 }
 
 // Members lists the fields and methods of a value of type t for code in pkg.
@@ -874,7 +894,7 @@ func (w *World) members(pkg *Package, unit *Unit, t Type, done map[*Object]bool)
 					add(Member{Obj: f, Name: f.Name, Type: subst(f.Type, args)})
 				}
 				for _, m := range in.methods {
-					add(Member{Obj: m, Name: m.Name, Method: true, Type: subst(w.Signature(m), args)})
+					add(Member{Obj: m, Name: m.Name, Method: true, Type: subst(w.Signature(m), args), Mut: m.Mut})
 				}
 				for _, em := range in.embeds {
 					em = subst(em, args)

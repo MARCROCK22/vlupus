@@ -1,6 +1,7 @@
 package sema
 
 import (
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -15,9 +16,14 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 	if ix, ok := x.Fn.(*syntax.Index); ok { // name[T]()
 		c.callee = ix.X
 	}
+	told := c.told()
 	if sel, ok := x.Fn.(*syntax.Selector); ok {
 		ft, m = c.selector(sel, true)
 		recv := c.recv
+		if c.reported(told, "unhandled", sel.X) { // V does not look at the arguments then
+			c.mute++
+			defer func() { c.mute-- }()
+		}
 		c.record(sel, ft)
 		if elem, ok := takesElements(sel, x, c.base(recv)); ok {
 			return c.arrayCall(x, sel, ft, m, elem, want)
@@ -30,8 +36,8 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		if c.overUnknown(sel, x, recv) {
 			return nil
 		}
-		if m != nil && m.Mut && m.Obj != nil {
-			c.mutableReceiver(sel.X, m.Name)
+		if m != nil && m.Mut {
+			c.mutableReceiver(sel.X, m)
 		}
 		if sel.Sel.Name == "str" && len(x.Args) == 0 && (m == nil || m.Obj != nil && m.Obj.Kind == FieldObj) {
 			_, module := recv.(*moduleRef)
@@ -69,11 +75,22 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 	} else if c.lastEnd == int32(fn.End()) {
 		obj = c.last
 	}
+	if sel, ok := fn.(*syntax.Selector); ok && fn != x.Fn && obj != nil && obj.Kind == MethodObj && obj.Mut { // x.f[int]()
+		c.mutableReceiver(sel.X, &Member{Obj: obj, Name: obj.Name})
+	}
 	if inner, wrapped := unwrap(ft); wrapped {
 		ft = inner
 	}
+	if c.reported(told, "private", x.Fn) {
+		f, _ := ft.(*Fn)
+		c.mute++ // V does not look at the rest of the call either, nor at what it gives
+		c.callFn(x, f, obj)
+		c.mute--
+		return nil
+	}
 	switch t := ft.(type) {
 	case *typeValue: // a cast
+		// V gives a zero for one without a value, except in the arguments of a call.
 		for _, a := range x.Args {
 			if _, isIdent := a.X.(*syntax.Ident); isIdent && t.T == nil {
 				c.expr(a.X, nil)
@@ -86,6 +103,8 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 			at := c.value(a.X, w)
 			if b, ok := c.under(at).(*Basic); ok && b == String && known(t.T) && isNumber(c.under(t.T)) {
 				c.errorf(a.X, "cast", "a string cannot be cast to `"+c.fmt(t.T)+"`: use `."+c.fmt(c.under(t.T))+"()`")
+			} else if len(x.Args) == 1 {
+				c.convert(a.X, t.T, at)
 			}
 		}
 		return t.T
@@ -108,6 +127,48 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 	return nil
 }
 
+// convert reports a struct that is converted to something that it cannot be.
+func (c *checker) convert(x syntax.Expr, to, from Type) {
+	if len(c.tparams) > 0 || !c.isStruct(from) {
+		return
+	}
+	for p, ok := x.(*syntax.Paren); ok; p, ok = x.(*syntax.Paren) {
+		x = p.X
+	}
+	id, variable := x.(*syntax.Ident)
+	if variable {
+		if o, _ := c.local(Plain(id.Name)); o != nil && o.Mut && o.Kind == ParamObj {
+			return // it is a reference, which has a number
+		}
+	}
+	switch u := c.under(to).(type) {
+	case *Basic:
+		if isNumber(u) || u == String {
+			c.errorf(x, "cast", "a struct such as `"+c.fmt(from)+"` cannot be cast to `"+c.fmt(to)+"`")
+		}
+	case *Named:
+		_, cast := c.castOf(path(x))
+		if cast && c.wraps(from, u) {
+			return // V converts what it holds
+		}
+		c.checkVariant(x, u, from)
+		if o := c.w.decl(c.pkg, u); !cast && o != nil && o.Kind == InterfaceObj && !c.assignable(u, from) {
+			c.errorf(x, "cast", "`"+c.fmt(from)+"` does not implement `"+c.fmt(to)+"`")
+		} else if !cast && variable && o != nil && o.Kind == InterfaceObj && !slices.Contains(c.locked, path(x)) &&
+			slices.ContainsFunc(c.w.Demands(c.pkg, o), func(m Member) bool { return !m.Method && m.Mut }) {
+			c.immutable(id, "convert it to `"+c.fmt(to)+"`") // which would have the variable itself
+		}
+	}
+}
+
+// wraps reports whether t is a struct with a field of type of and nothing else.
+func (c *checker) wraps(t, of Type) bool {
+	n := c.under(t).(*Named)
+	o := c.w.decl(c.pkg, n)
+	in := c.w.info(o)
+	return len(in.fields) == 1 && len(in.embeds) == 0 && identical(c.under(subst(in.fields[0].Type, typeArgs(o.TypeParams(), n.Args))), of)
+}
+
 // GivesPage reports whether a method that returns t handles requests of veb, which
 // passes them the context `ctx` even if they do not declare it.
 func GivesPage(t Type) bool {
@@ -126,24 +187,68 @@ func (w *World) GivesContext(o *Object) bool {
 	return false
 }
 
+// isContext reports whether p is the context of a request. A function that returns page and has
+// one does not get another.
+func (c *checker) isContext(p *syntax.Param, page *Named) bool {
+	if p.Name == nil {
+		return false
+	}
+	o, _ := c.local(Plain(p.Name.Name))
+	context := &Named{Pkg: page.Pkg, Mod: page.Mod, Name: "Context"}
+	return o != nil && (identical(c.base(o.Type), context) || c.embeds(o.Type, context, map[*Object]bool{}))
+}
+
 // mutableReceiver reports a call that changes a variable declared without `mut`.
-func (c *checker) mutableReceiver(x syntax.Expr, method string) {
-	if c.info == nil {
+func (c *checker) mutableReceiver(x syntax.Expr, m *Member) {
+	if c.silent() || len(c.tparams) > 0 {
 		return
 	}
-	switch c.under(c.info.typeOf(x)).(type) {
-	case *Pointer:
+	if (m.Name == "delete" || m.Name == "clear") && c.locksMap(x) {
 		return
-	case *Array:
-		if !changesArray[method] {
+	}
+	unsafe := c.unsafe > 0
+	if _, ok := c.under(c.info.typeOf(x)).(*Array); ok {
+		if n, ok := c.w.OwnerOf(m.Obj).(*Named); ok && n.Name == "array" { // and not one such as strings.Builder
+			if !changesArray[m.Name] {
+				return
+			}
+			unsafe = unsafe && m.Name == "sort" // V only lets this one change it then
+		}
+	}
+	for !unsafe && !slices.Contains(c.locked, path(x)) {
+		switch t := x.(type) { // V changes what they have in its place
+		case *syntax.Paren:
+			x = t.X
+			continue
+		case *syntax.Postfix:
+			x = t.X
+			continue
+		case *syntax.OrExpr:
+			x = t.X
+			continue
+		}
+		if _, ok := c.under(c.info.typeOf(x)).(*Pointer); ok && m.Obj != nil { // and not a method of the flags
+			return // a method can change what it refers to, but an assignment cannot
+		}
+		switch t := x.(type) {
+		case *syntax.Index:
+			if x = t.X; c.locksMap(x) {
+				return
+			}
+		case *syntax.Selector:
+			x = t.X
+		case *syntax.Ident:
+			c.immutable(t, "call `"+m.Name+"` on it")
+			return
+		default:
 			return
 		}
 	}
-	c.mutable(x, "call `"+method+"` on it")
 }
 
 // changesArray has the methods of arrays that V refuses to call on an array
-// declared without `mut`. It allows the rest, such as trim, although they change it.
+// declared without `mut`. It allows the rest that all arrays have, such as trim, although
+// they change it.
 var changesArray = map[string]bool{
 	"clear": true, "delete": true, "delete_last": true, "insert": true, "move": true, "pop": true, "pop_left": true, "prepend": true,
 	"reverse_in_place": true, "sort": true, "sort_with_compare": true, "try_push": true, "try_insert": true,
@@ -177,10 +282,17 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 				f = &Fn{Params: f.Params, Variadic: f.Variadic}
 			}
 		}
-		if obj.Pkg == c.w.Builtin && anyArgument[obj.Name] {
-			for _, a := range x.Args {
-				if r, ok := c.value(a.X, nil).(*Result); ok {
+		if anyArgument[obj.Name] && obj.Pkg.Name == "builtin" {
+			c.argCount(x, f, name, len(x.Args), false)
+			for i, a := range x.Args {
+				t := c.value(a.X, nil)
+				if r, ok := t.(*Result); ok {
 					c.dropped(a.X, r)
+				} else if t == Void {
+					c.noValue(a.X)
+				}
+				if i < len(f.Params) && f.Params[i].Mut && !a.Mut {
+					c.needsMut(a.X, t, name, &f.Params[i])
 				}
 			}
 			return f.Ret
@@ -199,7 +311,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 			return t
 		}
 	}
-	foreign := obj != nil && obj.Lang != ""
+	foreign := obj != nil && obj.Lang != "" || obj == nil && c.waits(x)
 
 	infer := map[string]Type{}
 	var generic []string
@@ -241,10 +353,29 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 	var rest []untyped // they tell what the other arguments do not
 	spread := false
 	filled := false // the options are complete: what follows is the next argument
+	miscounted, doubt := false, false
+	if !foreign && given(x) != len(f.Params) {
+		miscounted, doubt = c.miscounted(x, f)
+	}
 	var options *syntax.StructLit
 	var fills *Named // the struct of the named arguments
 	from := c.recorded()
-	for _, a := range x.Args {
+	for i, a := range x.Args {
+		if miscounted {
+			if joins(x, i) {
+				pos--
+			}
+			if n := c.optionsStruct(f, pos); n != nil && a.Name != nil {
+				if m, found := c.find(n, Plain(a.Name.Name), false); found == present && !m.Method {
+					c.useMember(a.Name, &m)
+				}
+			}
+			if tup, ok := c.value(a.X, nil).(*Tuple); ok {
+				pos += len(tup.Elems) - 1
+			}
+			pos++
+			continue
+		}
 		if a.Name != nil || a.Spread && c.optionsStruct(f, pos) != nil && pos >= len(f.Params)-1 && !f.Variadic {
 			// Trailing `name: value` arguments build the last parameter.
 			if options == nil {
@@ -310,7 +441,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 		}
 		pos++
 		if p == nil || foreign {
-			if r, ok := at.(*Result); ok {
+			if r, ok := at.(*Result); ok && foreign {
 				c.mustUnwrap(a.X, r)
 			}
 			continue
@@ -323,9 +454,13 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 		if _, isLit := x.Fn.(*syntax.FnLit); isLit && strings.HasPrefix(c.unit.File.Src[a.Pos():], "shared") {
 			continue // V does not look at what it is, as it does for a function with a name
 		}
+		if pt == Voidptr && !variadic && isWritten(a.X) && obj != nil && obj.Pkg != c.w.Builtin && obj.Pkg.Name != "sync" { // those are for maps, lists and channels
+			c.errorf(a.X, "mismatch", "`"+name+"` expects a pointer, which a value written in the call does not have")
+			continue
+		}
 		c.argument(a, pt, at, name, p, pos)
 	}
-	if !foreign && !spread {
+	if !foreign && !spread && !doubt {
 		c.argCount(x, f, name, pos, options != nil && !filled)
 	}
 	ret := f.Ret
@@ -343,6 +478,16 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 		}
 	}
 	return ret
+}
+
+// waits reports a call to wait for a list of threads, which V lets have any arguments.
+func (c *checker) waits(x *syntax.Call) bool {
+	s, ok := x.Fn.(*syntax.Selector)
+	if !ok || s.Sel.Name != "wait" || c.info == nil {
+		return false
+	}
+	_, ok = deref(c.under(c.info.typeOf(s.X))).(*Array)
+	return ok
 }
 
 // implement learns type arguments in m from what t has for the methods of the generic
@@ -388,21 +533,44 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 		if p.Name != "" {
 			what = "`" + p.Name + "`"
 		}
+		if !known(pt) {
+			pt = p.Type // rather `[]T` than `[]unknown`
+		}
 		c.errorf(a.X, "mismatch", "`"+name+"` expects `"+c.fmt(pt)+"` for "+what+", not `"+c.fmt(settle(at))+"`")
 		return
 	}
-	if p.Mut && !a.Mut && known(p.Type) && known(at) {
-		if _, isPtr := at.(*Pointer); isPtr {
-			return
-		}
-		switch a.X.(type) {
-		case *syntax.Ident, *syntax.Selector, *syntax.Index:
-			c.errorf(a.X, "mut-argument", "`"+name+"` changes this argument, so pass it as `mut "+c.unit.File.Src[a.X.Pos():a.X.End()]+"`")
-		case *syntax.StructLit, *syntax.ArrayLit, *syntax.MapLit, *syntax.Call:
-			c.errorf(a.X, "mut-argument", "`"+name+"` changes this argument, so it needs a variable passed as `mut`")
-		}
+	if p.Mut && !a.Mut {
+		c.needsMut(a.X, at, name, p)
 	} else if id, ok := a.X.(*syntax.Ident); a.Mut && ok { // V does not mind what a field or an element is of
-		c.mutable(id, "pass it as `mut`")
+		if len(c.tparams) == 0 && !slices.Contains(c.locked, path(id)) { // `unsafe` does not help
+			c.immutable(id, "pass it as `mut`")
+		}
+	}
+}
+
+// isWritten reports whether x is a number, a text or the like, that V does not take for a pointer.
+func isWritten(x syntax.Expr) bool {
+	switch x := x.(type) {
+	case *syntax.Lit:
+		return x.Kind != syntax.KwNone && x.Kind != syntax.KwNil && strings.Trim(x.Text, "0xob._") != ""
+	case *syntax.StringLit:
+		return x.Prefix != 'c' && x.Prefix != 'r'
+	}
+	return false
+}
+
+// needsMut reports x, that is given without `mut` to a function that changes it.
+func (c *checker) needsMut(x syntax.Expr, t Type, name string, p *Param) {
+	if !known(t) {
+		return
+	}
+	switch x.(type) {
+	case *syntax.Ident, *syntax.Selector, *syntax.Index:
+		c.errorf(x, "mut-argument", "`"+name+"` changes this argument, so pass it as `"+p.Prefix()+c.unit.File.Src[x.Pos():x.End()]+"`")
+	case *syntax.StructLit, *syntax.ArrayLit, *syntax.MapLit, *syntax.Call:
+		if _, isPtr := t.(*Pointer); !isPtr {
+			c.errorf(x, "mut-argument", "`"+name+"` changes this argument, so it needs a variable passed as `"+strings.TrimSpace(p.Prefix())+"`")
+		}
 	}
 }
 
@@ -439,19 +607,68 @@ func (c *checker) optional(t Type) bool {
 	return o == nil || o.HasAttr("params")
 }
 
-func (c *checker) argCount(x *syntax.Call, f *Fn, name string, got int, options bool) {
-	need := len(f.Params)
+// joins reports whether the argument i of x is of the same struct as the one before: b in f(a: 1, b: 2).
+func joins(x *syntax.Call, i int) bool {
+	return i > 0 && x.Args[i].Name != nil && x.Args[i-1].Name != nil
+}
+
+// given returns how many arguments x has, where those with a name are one.
+func given(x *syntax.Call) int {
+	n := len(x.Args)
+	for i := range x.Args {
+		if joins(x, i) {
+			n--
+		}
+	}
+	return n
+}
+
+// miscounted reports a call that has too many arguments or too few whatever they are. V does
+// not compare them with the parameters then. If it has too few, one that nothing is known about
+// may be a call that gives several, and doubt is true.
+func (c *checker) miscounted(x *syntax.Call, f *Fn) (is, doubt bool) {
+	got := given(x)
+	need, most := c.takes(f, got)
+	if need <= got && got <= most {
+		return false, false
+	}
+	few := got < need
+	for _, a := range x.Args {
+		if a.Spread {
+			return false, false
+		}
+		if call, ok := a.X.(*syntax.Call); ok && a.Name == nil && few {
+			switch t := c.typeQuietly(call).(type) {
+			case *Tuple: // f(g())
+				got += len(t.Elems) - 1
+			case nil:
+				doubt = doubt || !strings.HasPrefix(path(call.Fn), "C.")
+			}
+		}
+	}
+	need, most = c.takes(f, got)
+	return doubt || got < need || got > most, doubt
+}
+
+// takes returns how many arguments f needs when it is given got of them, and how many it can have.
+func (c *checker) takes(f *Fn, got int) (need, most int) {
+	need = len(f.Params)
 	if f.Variadic {
+		return need - 1, math.MaxInt
+	}
+	most = need
+	for got < need && c.optional(f.Params[need-1].Type) {
 		need--
 	}
-	most := need
+	return need, most
+}
+
+func (c *checker) argCount(x *syntax.Call, f *Fn, name string, got int, options bool) {
 	if options {
 		got++
 	}
-	for got < need && !f.Variadic && c.optional(f.Params[need-1].Type) {
-		need--
-	}
-	if got >= need && (got <= most || f.Variadic) {
+	need, most := c.takes(f, got)
+	if need <= got && got <= most {
 		return
 	}
 	at := syntax.Span{P: x.LParen, E: int32(x.End())}
@@ -470,7 +687,7 @@ func takesElements(sel *syntax.Selector, x *syntax.Call, recv Type) (elem Type, 
 	default:
 		return nil, false
 	}
-	if len(x.Args) != 1 || x.Args[0].Name != nil {
+	if len(x.Args) == 0 || x.Args[0].Name != nil {
 		return nil, false
 	}
 	switch sel.Sel.Name {
@@ -522,7 +739,7 @@ func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Me
 		c.info.calls = append(c.info.calls, CallInfo{x, o, calleeName(x), f})
 	}
 	if m != nil && m.Mut {
-		c.mutableReceiver(sel.X, m.Name)
+		c.mutableReceiver(sel.X, m)
 	}
 	name, arg := sel.Sel.Name, x.Args[0].X
 	s := c.open(syntax.Span{P: x.LParen, E: int32(x.End())})
@@ -559,6 +776,12 @@ func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Me
 	}
 	at := c.value(arg, w)
 	c.close(s)
+	if len(x.Args) > 1 {
+		for _, a := range x.Args[1:] {
+			c.value(a.X, nil)
+		}
+		c.argCount(x, &Fn{Params: make([]Param, 1)}, calleeName(x), len(x.Args), false)
+	}
 	if f, ok := c.base(at).(*Fn); ok && f != nil && isFunction(arg) {
 		at = f.Ret
 	}
@@ -574,7 +797,7 @@ func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Me
 		c.retype(sel.Sel, &Fn{Params: []Param{{Name: "callback", Type: &Fn{Params: []Param{{Type: elem}}, Ret: out.Elem}}}, Ret: out})
 		return out
 	case "filter", "any", "all":
-		if b, ok := c.under(at).(*Basic); ok && b != Bool && b != Nil && b != Void {
+		if b, ok := c.under(at).(*Basic); ok && b != Bool && b != Nil && b != Void || c.isStruct(at) {
 			c.errorf(arg, "condition", "`"+name+"` needs a `bool` for each element, not `"+c.fmt(settle(at))+"`")
 		}
 	}

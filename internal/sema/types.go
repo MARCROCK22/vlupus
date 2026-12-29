@@ -52,9 +52,10 @@ type (
 		shown    func() *Fn
 	}
 	Param struct {
-		Name string
-		Type Type
-		Mut  bool
+		Name   string
+		Type   Type
+		Mut    bool
+		Shared bool // which is Mut too
 	}
 	Tuple     struct{ Elems []Type }
 	TypeParam struct{ Name string }
@@ -205,6 +206,14 @@ func deref(t Type) Type {
 	}
 }
 
+// withOption is ?T, which with an option for T is that option.
+func withOption(t Type) Type {
+	if isOption(t) {
+		return t
+	}
+	return &Option{t}
+}
+
 // unwrap returns the value an option or result holds.
 func unwrap(t Type) (Type, bool) {
 	switch t := t.(type) {
@@ -274,7 +283,7 @@ func identical(a, b Type) bool {
 		if ok && (a.Name == inlineStruct || b.Name == inlineStruct) {
 			return true
 		}
-		if !ok || a.Name != b.Name || a.local != b.local || a.Mod != b.Mod && (a.Mod == "C" || b.Mod == "C") || a.Mod != "C" && !samePackage(a.Pkg, b.Pkg) {
+		if !ok || a.Name != b.Name || a.local != b.local || a.foreign() != b.foreign() || !a.foreign() && !samePackage(a.Pkg, b.Pkg) {
 			return false
 		}
 		return len(a.Args) != len(b.Args) || identicalAll(a.Args, b.Args)
@@ -321,6 +330,9 @@ func identical(a, b Type) bool {
 	return generic
 }
 
+// foreign reports whether the type is of C or JS, where modules do not count.
+func (n *Named) foreign() bool { return n.Mod == "C" || n.Mod == "JS" }
+
 // samePackage reports whether two keys stand for the same module: a program or
 // test, whose key is a file, is one with the module it is in.
 func samePackage(a, b string) bool {
@@ -357,11 +369,7 @@ func subst(t Type, m map[string]Type) Type {
 	case *Pointer:
 		return &Pointer{subst(t.Elem, m)}
 	case *Option:
-		elem := subst(t.Elem, m)
-		if isOption(elem) { // ?T for the T ?int
-			return elem
-		}
-		return &Option{elem}
+		return withOption(subst(t.Elem, m))
 	case *Result:
 		return &Result{subst(t.Elem, m)}
 	case *Array:
@@ -636,13 +644,22 @@ func formatSignature(b *strings.Builder, f *Fn, from *Package) {
 	}
 }
 
+// Prefix is the word that a parameter is written with, and what is given for it.
+func (p *Param) Prefix() string {
+	switch {
+	case p.Shared:
+		return "shared "
+	case p.Mut:
+		return "mut "
+	}
+	return ""
+}
+
 // ParamString spells the i-th parameter.
 func (f *Fn) ParamString(i int, from *Package) string {
 	p := f.Params[i]
 	var b strings.Builder
-	if p.Mut {
-		b.WriteString("mut ")
-	}
+	b.WriteString(p.Prefix())
 	if p.Name != "" {
 		b.WriteString(p.Name)
 		b.WriteByte(' ')

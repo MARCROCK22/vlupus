@@ -10,9 +10,7 @@ import (
 // assign reports a value of type from that cannot be stored in a place of type to.
 func (c *checker) assign(x syntax.Expr, to, from Type, what string) {
 	if from == Void && to != nil && known(to) {
-		if call, ok := x.(*syntax.Call); ok {
-			c.errorf(x, "no-value", "`"+calleeName(call)+"()` does not return a value")
-		}
+		c.noValue(x)
 		return
 	}
 	if c.assignable(to, from) {
@@ -88,8 +86,13 @@ func (c *checker) byReference(x syntax.Expr, to, from Type, what string) bool {
 	case "argument", "element":
 		return true
 	case "return value":
-		lit, isLit := x.(*syntax.StructLit)
-		return !isLit || isListType(lit.Type)
+		switch y := bare(x).(type) {
+		case *syntax.StructLit:
+			return isListType(y.Type)
+		case *syntax.Call, *syntax.OrExpr:
+			return false
+		}
+		return true
 	case "assignment":
 		if lit, ok := x.(*syntax.ArrayLit); ok && lit.Fixed {
 			return true
@@ -110,11 +113,7 @@ func (c *checker) fromInterface(x syntax.Expr) bool {
 	if _, ok := c.castOf(p); !ok {
 		return false
 	}
-	casts := c.casts
-	c.casts = 0
-	t := c.typeQuietly(x)
-	c.casts = casts
-	n, ok := c.base(t).(*Named)
+	n, ok := c.base(c.whole(x)).(*Named)
 	if !ok {
 		return false
 	}
@@ -297,11 +296,11 @@ func (c *checker) assignableDepth(to, from Type, depth int) bool {
 		}
 		return false
 	}
-	if n, ok := fu.(*Named); ok && n.Name == "array" && n.Pkg == c.w.Builtin.Key && elemOf(tu) != nil {
+	if n, ok := fu.(*Named); ok && n.Name == "array" && n.Pkg == c.w.Builtin.Key && isList(tu) {
 		return true
 	}
 	if n, ok := tu.(*Named); ok {
-		if n.Mod == "C" || n.Mod == "JS" {
+		if n.foreign() {
 			return true
 		}
 		o := c.w.decl(c.pkg, n)
@@ -310,7 +309,7 @@ func (c *checker) assignableDepth(to, from Type, depth int) bool {
 		}
 		if o.Pkg == c.w.Builtin { // the untyped array and map
 			_, isMap := fu.(*Map)
-			if n.Name == "array" && elemOf(fu) != nil || n.Name == "map" && isMap {
+			if n.Name == "array" && isList(fu) || n.Name == "map" && isMap {
 				return true
 			}
 		}
@@ -326,7 +325,7 @@ func (c *checker) assignableDepth(to, from Type, depth int) bool {
 			return o.HasAttr("flag") && isNumber(fu)
 		}
 	}
-	if n, ok := fu.(*Named); ok && (n.Mod == "C" || n.Mod == "JS") {
+	if n, ok := fu.(*Named); ok && n.foreign() {
 		return true
 	}
 	if f, ok := fu.(*Pointer); ok { // V reads through a pointer by itself
@@ -602,18 +601,41 @@ func (c *checker) operands(x syntax.Node, op syntax.Kind, a, b Type) {
 	}
 	bad := false
 	switch {
+	case bb == String && (ba == Rune || ba == Char) && op == syntax.Plus, ba == String && (bb == Rune || bb == Char) && op == syntax.PlusAssign:
+		// V joins `a` + 'b' and s += `b`, but not 'a' + `b`.
 	case ba == String || bb == String:
 		bad = ba != bb && (isNumber(ba) || isNumber(bb) || ba == Bool || bb == Bool) || op != syntax.Plus && op != syntax.PlusAssign
 	case ba == Bool || bb == Bool:
 		bad = isNumber(ba) || isNumber(bb) || op != syntax.Amp && op != syntax.Pipe && op != syntax.Caret
 	}
 	if bad {
-		name := op.String()
-		if op >= syntax.Assign {
-			name = name[:len(name)-1]
-		}
-		c.errorf(x, "mismatch", "`"+name+"` cannot be applied to `"+c.fmt(settle(a))+"` and `"+c.fmt(settle(b))+"`")
+		c.cannotApply(x, op, a, b)
 	}
+}
+
+func (c *checker) cannotApply(x syntax.Node, op syntax.Kind, a, b Type) {
+	name := op.String()
+	if op >= syntax.Assign {
+		name = name[:len(name)-1]
+	}
+	c.errorf(x, "mismatch", "`"+name+"` cannot be applied to `"+c.fmt(settle(a))+"` and `"+c.fmt(settle(b))+"`")
+}
+
+// addsStruct reports a struct b that changes a number or a text a, as in `n += b`.
+func (c *checker) addsStruct(x syntax.Expr, op syntax.Kind, a, b Type) {
+	if u := c.under(a); (u == String || isNumber(u)) && c.isStruct(b) && len(c.tparams) == 0 {
+		c.cannotApply(x, op, a, b)
+	}
+}
+
+// isStruct reports whether t is a struct that is declared in V.
+func (c *checker) isStruct(t Type) bool {
+	n, ok := c.under(t).(*Named)
+	if !ok {
+		return false
+	}
+	o := c.w.decl(c.pkg, n)
+	return o != nil && o.Kind == StructObj && o.Lang == "" && o.Pkg != c.w.Builtin
 }
 
 // promoted reports whether a field of owner is reached through a struct that
@@ -629,10 +651,15 @@ func (c *checker) promoted(s *syntax.Selector, owner *Object) bool {
 	return !ok || c.w.decl(c.pkg, n) != owner
 }
 
+// unchecked reports whether V does not look at what is changed here, as in generic code.
+func (c *checker) unchecked() bool {
+	return c.unsafe > 0 || c.silent() || len(c.tparams) > 0 || c.fn != nil && c.fn.unsafe
+}
+
 // immutableField reports a change to a field that was not declared `mut`.
 func (c *checker) immutableField(x syntax.Expr) {
 	s, ok := x.(*syntax.Selector)
-	if !ok || c.unsafe > 0 || c.silent() || len(c.locked) > 0 || len(c.tparams) > 0 { // V does not look at generic code
+	if !ok || c.unchecked() || len(c.locked) > 0 {
 		return
 	}
 	u := c.lastUse(s)
@@ -644,8 +671,70 @@ func (c *checker) immutableField(x syntax.Expr) {
 	}
 }
 
+// share keeps whose data a new `mut` variable has, if x, its value, is an immutable one.
+func (c *checker) share(o *Object, x syntax.Expr) {
+	id, ok := x.(*syntax.Ident)
+	if !ok || c.silent() || len(c.tparams) > 0 {
+		return
+	}
+	from, _ := c.local(Plain(id.Name))
+	if from == nil || from.Mut || from.Magic || slices.Contains(c.locked, path(x)) {
+		return
+	}
+	switch c.under(o.Type).(type) {
+	case *Pointer, *Array, *Map:
+		if c.shared == nil {
+			c.shared = map[*Object]string{}
+		}
+		c.shared[o] = from.Name
+	}
+}
+
+// changesShared reports an assignment of value to a part of what a variable shares with an
+// immutable one. V lets the methods of it, `<<` and `++` do so.
+func (c *checker) changesShared(x, value syntax.Expr) {
+	if id, ok := x.(*syntax.Ident); ok {
+		o, _ := c.local(Plain(id.Name))
+		delete(c.shared, o)
+		return
+	}
+	if _, ok := value.(*syntax.Unsafe); ok || len(c.shared) == 0 || c.unsafe > 0 || c.fn != nil && c.fn.unsafe || c.silent() {
+		return
+	}
+	// V follows the elements of a list to their variable, but not those of an element.
+	ix, element := x.(*syntax.Index)
+	if element {
+		x = ix.X
+		if _, isList := c.under(c.info.typeOf(x)).(*Array); !isList {
+			if _, direct := x.(*syntax.Ident); !direct {
+				return // a map in there can have been given anew
+			}
+		}
+	}
+	root := x
+	for {
+		if s, ok := root.(*syntax.Selector); ok {
+			root = s.X
+		} else if ix, ok := root.(*syntax.Index); ok && !element {
+			root = ix.X
+		} else {
+			break
+		}
+	}
+	id, ok := root.(*syntax.Ident)
+	if !ok {
+		return
+	}
+	o, _ := c.local(Plain(id.Name))
+	if from := c.shared[o]; from != "" {
+		if _, pointer := c.under(o.Type).(*Pointer); pointer || element {
+			c.errorf(x, "alias", "`"+o.Name+"` shares its data with the immutable `"+from+"`: declare that one with `mut`, or clone it")
+		}
+	}
+}
+
 // mutableList reports a loop that changes the elements of x, which was not declared
-// `mut`. V does not mind when x is an element itself or the result of a call.
+// `mut`. V does not mind when x is an element itself, a slice or the result of a call.
 func (c *checker) mutableList(x syntax.Expr) {
 	for {
 		p, ok := x.(*syntax.Paren)
@@ -654,11 +743,6 @@ func (c *checker) mutableList(x syntax.Expr) {
 		}
 		x = p.X
 	}
-	if ix, ok := x.(*syntax.Index); ok && len(ix.Args) == 1 {
-		if _, slice := ix.Args[0].(*syntax.Range); slice {
-			x = ix.X
-		}
-	}
 	for {
 		s, ok := x.(*syntax.Selector)
 		if !ok {
@@ -666,60 +750,84 @@ func (c *checker) mutableList(x syntax.Expr) {
 		}
 		x = s.X
 	}
-	if id, ok := x.(*syntax.Ident); ok {
+	if id, ok := x.(*syntax.Ident); ok && len(c.tparams) == 0 {
 		if o, _ := c.local(Plain(id.Name)); o != nil && !o.Mut && !o.Magic && !slices.Contains(c.locked, path(x)) {
 			c.errorf(id, "immutable", "`"+o.Name+"` is immutable: declare it with `mut` to change its elements")
 		}
 	}
 }
 
+// letChange has the variable that x belongs to for a `mut` one until the scope ends.
+func (c *checker) letChange(x syntax.Expr) {
+	for {
+		switch y := x.(type) {
+		case *syntax.Selector:
+			x = y.X
+			continue
+		case *syntax.Index:
+			x = y.X
+			continue
+		case *syntax.Ident:
+			if o, _ := c.local(Plain(y.Name)); o != nil && !o.Mut {
+				o.Mut = true
+				c.scope.muted = append(c.scope.muted, o)
+			}
+		}
+		return
+	}
+}
+
+// locksMap reports whether x is a field with a `shared` map, which V locks for each change to what
+// it holds, whether the variable that has the field is `mut` or not.
+func (c *checker) locksMap(x syntax.Expr) bool {
+	for i := len(c.info.uses) - 1; i >= 0 && c.info.uses[i].Span.Pos() >= x.Pos(); i-- {
+		if u := c.info.uses[i]; u.Span.End() == x.End() && u.Obj != nil && u.Obj.Kind == FieldObj {
+			if f, ok := u.Obj.Node.(*syntax.Field); ok {
+				p, ok := f.Type.(*syntax.PrefixType)
+				_, isMap := c.base(u.Obj.Type).(*Map)
+				return isMap && ok && p.Op == syntax.KwShared
+			}
+		}
+	}
+	return false
+}
+
 // mutable reports a change to something that was not declared `mut`. action tells
 // what is done to "it".
 func (c *checker) mutable(x syntax.Expr, action string) {
-	if c.unsafe > 0 || c.silent() {
-		return
-	}
-	direct := true // the variable itself changes, not what it holds
-	for {
-		if !direct {
-			// What a pointer refers to can change without changing the pointer.
-			if _, ok := c.under(c.info.typeOf(x)).(*Pointer); ok {
-				return
-			}
-		}
-		if len(c.locked) > 0 && slices.Contains(c.locked, path(x)) {
-			return
-		}
+	for !c.unchecked() && !slices.Contains(c.locked, path(x)) {
 		switch t := x.(type) {
 		case *syntax.Paren:
 			x = t.X
-			continue
 		case *syntax.MutExpr:
 			x = t.X
-			continue
 		case *syntax.Index:
-			x, direct = t.X, false
+			if x = t.X; c.locksMap(x) {
+				return
+			}
 			continue
 		case *syntax.Selector:
-			x, direct = t.X, false
-			continue
+			x = t.X
 		case *syntax.Ident:
-			name := Plain(t.Name)
-			if name == "" || name == "_" {
-				return
-			}
-			o, _ := c.local(name)
-			if o == nil {
-				if g := c.lookupQuiet(name); g != nil && g.Kind == ConstObj {
-					c.errorf(t, "immutable", "cannot "+strings.Replace(action, " it", " constant `"+name+"`", 1))
-				}
-				return
-			}
-			if o.Mut || o.Magic {
-				return
-			}
-			c.errorf(t, "immutable", "`"+name+"` is immutable: declare it with `mut` to "+action)
+			c.immutable(t, action)
+			return
+		default:
+			return
 		}
+	}
+}
+
+// immutable reports x if it is a constant or a variable that was not declared `mut`.
+func (c *checker) immutable(x *syntax.Ident, action string) {
+	name := Plain(x.Name)
+	if name == "" || name == "_" {
 		return
+	}
+	if o, _ := c.local(name); o == nil {
+		if g := c.lookupQuiet(name); g != nil && g.Kind == ConstObj {
+			c.errorf(x, "immutable", "cannot "+strings.Replace(action, " it", " constant `"+name+"`", 1))
+		}
+	} else if !o.Mut && !o.Magic {
+		c.errorf(x, "immutable", "`"+name+"` is immutable: declare it with `mut` to "+action)
 	}
 }

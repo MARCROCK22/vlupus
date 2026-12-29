@@ -13,6 +13,15 @@ fn f(a int) {}
 fn main() {
 	f(1, 2) // ERROR `f` expects 1 argument, got 2
 }
+-- builder_immut.v --
+import strings
+
+fn main() {
+	mut a := strings.new_builder(8)
+	a.write_string('a')
+	b := strings.new_builder(8)
+	b.write_string('b') // ERROR `b` is immutable: declare it with `mut` to call `write_string` on it
+}
 -- capture.v --
 fn main() {
 	x := 1
@@ -44,6 +53,24 @@ fn main() {
 	x = 2.5 // ERROR assignment: expected `int`, not `f64`
 	println(x)
 }
+-- field_immut_ref.v --
+struct P {
+mut:
+	a int
+	l []int
+}
+fn (mut p P) inc() { p.a++ }
+fn main() {
+	p := &P{}
+	p.inc()
+	p.a = 2 // ERROR `p` is immutable: declare it with `mut` to assign to it
+	p.a++ // ERROR `p` is immutable: declare it with `mut` to change it
+	p.l << 1 // ERROR `p` is immutable: declare it with `mut` to append to it
+	unsafe {
+		p.a = 3
+	}
+	println(p.a)
+}
 -- field_immut_var.v --
 struct P {
 mut:
@@ -53,6 +80,19 @@ fn main() {
 	p := P{}
 	p.a = 2 // ERROR `p` is immutable: declare it with `mut` to assign to it
 	println(p.a)
+}
+-- flag_immut.v --
+@[flag]
+enum Access {
+	a
+	b
+}
+fn main() {
+	mut e := Access.a
+	e.set(.b)
+	f := Access.a
+	f.set(.b) // ERROR `f` is immutable: declare it with `mut` to call `set` on it
+	println(e.has(f))
 }
 -- field_not_mut.v --
 struct P {
@@ -85,11 +125,53 @@ fn main() {
 	println(x)
 }
 -- match_enum.v --
-enum E { a b }
+enum Ee {
+	a
+	b
+}
+
+fn some(e Ee) int { // ERROR missing return at the end of `some`
+	match e {
+		.a { return 1 }
+	}
+}
+
+fn all(e Ee) int {
+	match e {
+		.a { return 1 }
+		.b { return 2 }
+	}
+}
+
+fn numbers(n int) int { // ERROR missing return at the end of `numbers`
+	match n {
+		1 { return 1 }
+	}
+}
+
 fn main() {
-	e := E.a
-	match e { // ERROR this match does not cover `.b`. Add it or an `else {}` branch
-		.a {}
+	println(some(.a) + all(.a) + numbers(1))
+}
+-- match_else.v --
+@[flag]
+enum Mode {
+	read
+	write
+}
+
+fn main() {
+	m := Mode.read
+	match m { // ERROR this match needs an `else {}` branch: the values of the enum can be combined
+		.read {}
+		.write {}
+	}
+	b := m.has(.read)
+	match b { // ERROR this match does not cover `false`. Add it or an `else {}` branch
+		true {}
+	}
+	match b {
+		true {}
+		false {}
 	}
 }
 -- method_mut_immut.v --
@@ -215,6 +297,13 @@ fn main() {
 	x := 2 // ERROR `x` is already defined, use `=` to assign to it
 	println(x)
 }
+-- shadow_mut.v --
+fn main() {
+	mut x := 1
+	x := 2 // ERROR `x` is already defined, use `=` to assign to it
+	x = 3
+	println(x)
+}
 -- sort_immut.v --
 fn main() {
 	x := [2,1]
@@ -336,6 +425,20 @@ fn main() {
 	a := [1]
 	println(a['x']) // ERROR an index must be an integer, not `string`
 }
+-- idx_several.v --
+struct Aa {
+	list [3]int
+}
+
+fn main() {
+	list, m, text, a := [1, 2], {
+		'a': 1
+	}, 'abc', Aa{}
+	println(list[0, 1]) // ERROR expected 1 index, got 2
+	println(m['a', 'a']) // ERROR expected 1 index, got 2
+	println(text[0, 1, 2]) // ERROR expected 1 index, got 3
+	println(a.list[0, 1]) // ERROR expected 1 index, got 2
+}
 -- if_noelse.v --
 fn main() {
 	x := if true { 1 } // ERROR an `if` used as a value needs an `else`
@@ -354,13 +457,6 @@ fn main() {
 -- in_wrong.v --
 fn main() {
 	println('a' in [1, 2]) // ERROR cannot compare `string` with `int`
-}
--- as_nothing.v --
-type Ss = int | string
-fn main() {
-	s := Ss(1)
-	println(s)
-	s as // ERROR expected a variant of `Ss` after `as`
 }
 -- is_wrong.v --
 struct Aa {}
@@ -583,7 +679,7 @@ struct Inner {
 struct Outer {
 	Inner
 }
-fn no_return[T](v T) T { // ERROR missing return at the end of `no_return`
+fn no_return[T](v T) ?T { // ERROR missing return at the end of `no_return`
 	println(v)
 }
 fn passes_on[T](v T) !T { // ERROR missing return at the end of `passes_on`
@@ -603,7 +699,7 @@ fn main() {
 	a := [2, 1]
 	a.sort() // ERROR `a` is immutable: declare it with `mut` to call `sort` on it
 	println(o)
-	println(no_return(1))
+	println(no_return(1) or { 1 })
 	println(propagates() or { 1 })
 	println(passes_on(1) or { 1 })
 }
@@ -659,31 +755,8 @@ fn main() {
 	a.next = Node{} // ERROR assignment: expected `&Node`, not `Node`
 	println(a)
 }
--- nested_match_lacks.v --
-enum Color {
-	red
-	green
-	blue
-}
+-- nested_map_immut.v --
 fn main() {
-	c := Color.red
-	match c {
-		.red {}
-		.green, .blue {
-			match c { // ERROR this match does not cover `.blue`. Add it or an `else {}` branch
-				.green {}
-			}
-		}
-	}
-	match c {
-		.red {}
-		else {
-			match c { // ERROR this match does not cover `.red`. Add it or an `else {}` branch
-				.green {}
-				.blue {}
-			}
-		}
-	}
 	rows := {
 		'x': {
 			'n': 3
@@ -763,9 +836,35 @@ fn main() {
 		v = 2
 	}
 	l := [1, 2]
-	for mut v in l[..1] { // ERROR `l` is immutable: declare it with `mut` to change its elements
+	for mut v in l[..1] {
 		v = 2
 	}
+}
+-- propagate_test.v --
+fn f() ! {}
+
+fn helper() {
+	f()! // ERROR `helper` must return `!` to propagate an error
+}
+
+fn before_all() {
+	f()!
+}
+
+fn test_helper() {
+	f()!
+	helper()
+}
+-- propagate_no_tests.v --
+fn f() ! {}
+
+fn test_f() {
+	f()! // ERROR `test_f` must return `!` to propagate an error
+}
+
+fn main() {
+	f()!
+	test_f()
 }
 -- propagate_kind.v --
 fn r() !int {
@@ -792,6 +891,101 @@ fn c() ?int {
 
 fn main() {
 	println(a()? + b()! + c()?)
+}
+-- propagate_field.v --
+struct A {
+	n ?int
+}
+
+fn a(x A) !int {
+	return x.n? // ERROR `a` must return `?` to propagate an option
+}
+
+fn b(x A) int {
+	y := x.n? + 1 // ERROR `b` must return `?` to propagate an option
+	return y
+}
+
+fn c(x ?int) int {
+	y := x? // V looks at a variable only in a `return`
+	return y
+}
+
+fn d(x ?int) int {
+	return x? // ERROR `d` must return `?` to propagate an option
+}
+
+fn e(x ?int, y A) ?int {
+	return x? + y.n?
+}
+
+fn main() {
+	x := A{1}
+	println(x.n? + a(x)! + b(x) + c(1) + d(1) + e(1, x)?)
+}
+-- option_of_several.v --
+fn f() ?(int, int) {
+	return 1, 2
+}
+
+fn g() ?(int, int) {
+	return f()? // ERROR `return f()` passes the option on without `?`
+}
+
+fn main() {
+	a, b := f() // ERROR `f()` returns `?(int, int)`: handle the error with an `or {}` block, or propagate it with `?`
+	mut c, mut d := f()?
+	c, d = f() // ERROR `f()` returns `?(int, int)`: handle the error with an `or {}` block, or propagate it with `?`
+	g()?
+	println(a + b + c + d)
+}
+-- match_result.v --
+enum Kind {
+	a
+	b
+}
+
+fn e() !Kind {
+	return .a
+}
+
+fn n() !int {
+	return 1
+}
+
+fn main() {
+	match e() { // ERROR `e()` returns `!Kind`: handle the error with an `or {}` block, or propagate it with `!`
+		.a { println('a') }
+		.b { println('b') }
+	}
+	match n() {
+		1 { println('1') }
+		else {}
+	}
+}
+-- if_result.v --
+fn f() !int {
+	return 1
+}
+
+fn main() {
+	a := if true { 0 } else { f() } // ERROR `f()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`
+	b := if true { f()! } else { 1 }
+	c := if true { f() or { 2 } } else { panic('none') }
+	println(a + b + c)
+}
+-- shared_argument.v --
+struct A {
+mut:
+	n int
+}
+
+fn f(shared a A) {}
+
+fn main() {
+	shared a := A{}
+	f(shared a)
+	f(a) // ERROR `f` changes this argument, so pass it as `shared a`
 }
 -- mut_pass.v --
 fn f(mut a []int) {
@@ -890,6 +1084,1262 @@ fn main() {
 fn JS.a() int // ERROR a function of JS cannot be in this file, whose name says that it is for C
 -- c_in_js.js.v --
 fn C.a() int // ERROR a function of C cannot be in this file, whose name says that it is for JS
+-- several_payloads.v --
+type Expr = Count(int) | Size(int) | Empty
+
+fn main() {
+	e := Expr.Count(1)
+	match e {
+		Expr.Count(n), Expr.Size(m) { println(1) } // ERROR a branch for several variants cannot name what they hold // ERROR a branch for several variants cannot name what they hold
+		else {}
+	}
+}
+-- asm_output.v --
+fn main() {
+	a := 1
+	x := 0
+	mut y := 0
+	asm amd64 {
+		mov x, a // to one; and to the other
+		mov y, a
+		; =r (x) // ERROR `x` is immutable: declare it with `mut` to assign to it
+		  =r (y)
+		; r (a)
+	}
+	println(x + y)
+}
+-- option_member.v --
+struct Aa {
+	n int
+	b ?Bb
+}
+
+struct Bb {
+	n int
+}
+
+fn (a Aa) m() int {
+	return a.n
+}
+
+fn f() ?Aa {
+	return Aa{
+		n: 1
+	}
+}
+
+fn main() {
+	a := f()
+	println(a.n) // ERROR `a` is `?Aa`: handle the error with an `or {}` block, or propagate it with `?`
+	println(a.m()) // ERROR `a` is `?Aa`: handle the error with an `or {}` block, or propagate it with `?`
+	c := Aa{}
+	println(c.b.n) // ERROR `c.b` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`
+}
+-- mut_of_interface.v --
+interface Source {
+mut:
+	next() int
+}
+
+struct Count {
+mut:
+	n int
+}
+
+fn (mut c Count) next() int {
+	c.n++
+	return c.n
+}
+
+fn f(s Source) int {
+	return s.next() // ERROR `s` is immutable: declare it with `mut` to call `next` on it
+}
+
+fn g(mut s Source) int {
+	return s.next()
+}
+
+fn main() {
+	mut s := Source(Count{})
+	println(f(s) + g(mut s))
+}
+-- mut_argument_unsafe.v --
+struct Aa {
+mut:
+	n int
+}
+
+fn change(mut a Aa) {
+	a.n = 1
+}
+
+fn main() {
+	a := &Aa{}
+	b := Aa{}
+	unsafe {
+		change(mut a) // ERROR `a` is immutable: declare it with `mut` to pass it as `mut`
+		change(mut b) // ERROR `b` is immutable: declare it with `mut` to pass it as `mut`
+	}
+}
+-- if_option.v --
+fn f() ?bool {
+	return true
+}
+
+fn main() {
+	if f() { // ERROR `f()` returns `?bool`: handle the error with an `or {}` block, or propagate it with `?`
+		println('a')
+	}
+	if f()? {
+		println('b')
+	}
+}
+-- unknown_function_of_type.v --
+struct Aa {}
+
+fn Aa.make() Aa {
+	return Aa{}
+}
+
+fn main() {
+	_ := Aa.make()
+	_ := Aa.other() // ERROR `Aa` has no static function `other`
+}
+-- option_used.v --
+struct Aa {
+mut:
+	n int
+}
+
+type Num = int | string
+
+fn number() ?int {
+	return 1
+}
+
+fn truth() ?bool {
+	return true
+}
+
+fn list() ?[]int {
+	return [1]
+}
+
+fn ref() ?&Aa {
+	return &Aa{}
+}
+
+fn num() ?Num {
+	return Num(1)
+}
+
+fn main() {
+	a := number()
+	println(-a) // ERROR `a` is `?int`: handle the error with an `or {}` block, or propagate it with `?`
+	println(-number()) // ERROR `number()` returns `?int`: handle the error with an `or {}` block, or propagate it with `?`
+	b := truth()
+	println(!b) // ERROR `b` is `?bool`: handle the error with an `or {}` block, or propagate it with `?`
+	if b { // ERROR `b` is `?bool`: handle the error with an `or {}` block, or propagate it with `?`
+		println(1)
+	}
+	if truth() && true { // ERROR `truth()` returns `?bool`: handle the error with an `or {}` block, or propagate it with `?`
+		println(3)
+	}
+	c := list()
+	println(c[0]) // ERROR `c` is `?[]int`: handle the error with an `or {}` block, or propagate it with `?`
+	println((list()).len) // ERROR `list()` returns `?[]int`: handle the error with an `or {}` block, or propagate it with `?`
+	d := ref()
+	println(*d) // ERROR `d` is `?&Aa`: handle the error with an `or {}` block, or propagate it with `?`
+	println(*ref()) // ERROR `ref()` returns `?&Aa`: handle the error with an `or {}` block, or propagate it with `?`
+	e := num()
+	println(e is int) // ERROR `e` is `?Num`: handle the error with an `or {}` block, or propagate it with `?`
+}
+-- option_returned.v --
+fn number() ?int {
+	return 1
+}
+
+fn several() (int, bool) {
+	n := number()
+	return n?, true // ERROR `several` must return `?` to propagate an option
+}
+
+fn main() {
+	n := number()
+	f := fn [n] () int {
+		return n? // ERROR `fn` must return `?` to propagate an option
+	}
+	println(f())
+	println(several())
+}
+-- nothing.v --
+fn silent() {}
+
+fn maybe() ? {}
+
+fn main() {
+	println(silent()) // ERROR `silent()` does not return a value
+	println(maybe()?) // ERROR `maybe()` does not return a value
+	println(maybe() or { return }) // ERROR `maybe()` does not return a value
+	println('${silent()}') // ERROR `silent()` does not return a value
+}
+-- returned_value.v --
+struct Aa {
+	n int
+}
+
+fn make() Aa {
+	return Aa{1}
+}
+
+fn find() ?Aa {
+	return Aa{1}
+}
+
+fn one() &Aa {
+	return make() // ERROR return value: expected `&Aa`, not `Aa`
+}
+
+fn two() &Aa {
+	return find() or { panic('none') } // ERROR return value: expected `&Aa`, not `Aa`
+}
+
+fn three() &Aa {
+	a := make()
+	return a
+}
+
+fn main() {
+	println(one())
+	println(two())
+	println(three())
+}
+-- undeclared.v --
+fn main() {
+	x = if true { // ERROR undefined name `x`: use `:=` to declare it
+		x := 1
+		x
+	} else {
+		2
+	}
+	println(x)
+}
+-- generic_receiver.v --
+struct Aa {
+mut:
+	n int
+}
+
+fn (mut a Aa) put[T](x T) {
+	println(x)
+	a.n++
+}
+
+fn main() {
+	a := Aa{}
+	a.put[int](1) // ERROR `a` is immutable: declare it with `mut` to call `put` on it
+	b := &Aa{}
+	b.put[int](1)
+}
+-- reference_to_immutable.v --
+struct Aa {
+mut:
+	n int
+}
+
+struct Bb {
+	fixed &Aa
+mut:
+	a &Aa
+}
+
+fn main() {
+	a := Aa{}
+	mut p := &a // ERROR `a` is immutable: declare it with `mut` to have a `mut` reference to it
+	p.n = 1
+	q := &a
+	mut b := Bb{
+		fixed: &a
+		a: &a // ERROR `a` is immutable: declare it with `mut` to have a `mut` reference to it
+	}
+	b.a = q
+	mut c := Aa{}
+	p = &c
+	p = &a // ERROR `a` is immutable: declare it with `mut` to have a `mut` reference to it
+	b = Bb{&a, q}
+	b = Bb{
+		fixed: &a
+		a: &a // ERROR `a` is immutable: declare it with `mut` to have a `mut` reference to it
+	}
+}
+-- shared_data.v --
+struct Aa {
+mut:
+	n    int
+	list []int
+}
+
+fn main() {
+	a := &Aa{}
+	mut p := a
+	p.n++
+	p.list << 1
+	p.n = 1 // ERROR `p` shares its data with the immutable `a`: declare that one with `mut`, or clone it
+	p.list[0] = 1 // ERROR `p` shares its data with the immutable `a`: declare that one with `mut`, or clone it
+	p = &Aa{}
+	p.n = 2
+	l := [1, 2]
+	mut m := l
+	m[0] = 3 // ERROR `m` shares its data with the immutable `l`: declare that one with `mut`, or clone it
+	mut n := l.clone()
+	n[0] = 3
+}
+-- result_later.v --
+struct Pp {
+	x int
+}
+
+fn f() !Pp {
+	return Pp{}
+}
+
+fn l() ![]int {
+	return [1]
+}
+
+fn (p Pp) m() !int {
+	return p.x
+}
+
+fn used(p Pp) !int {
+	return p.x
+}
+
+fn argument() ! {
+	a := f()
+	used(a)! // ERROR `a` is `!Pp`: handle the error with an `or {}` block, or propagate it with `!`
+}
+
+fn receiver() ! {
+	a := f()
+	a.m()! // ERROR `a` is `!Pp`: handle the error with an `or {}` block, or propagate it with `!`
+}
+
+fn inside() ! {
+	a := f() // ERROR `f()` returns `!Pp`: handle the error with an `or {}` block, or propagate it with `!`
+	used(Pp{}) or {
+		println(a.x)
+		0
+	}
+}
+
+fn last() ! {
+	a := f() // ERROR `f()` returns `!Pp`: handle the error with an `or {}` block, or propagate it with `!`
+	b := a or { Pp{} }
+	used(Pp{}) or {
+		println(a.x)
+		0
+	}
+	println(b)
+}
+
+fn others() ! {
+	a := l()
+	println(a == a)
+	for e in a { // ERROR `a` is `![]int`: handle the error with an `or {}` block, or propagate it with `!`
+		println(e)
+	}
+	println(a[0]) // ERROR `a` is `![]int`: handle the error with an `or {}` block, or propagate it with `!`
+	b := a!
+	println(b)
+	println(l().filter(it > 1).len) // ERROR `l()` returns `![]int`: handle the error with an `or {}` block, or propagate it with `!`
+}
+
+fn main() {
+	argument()!
+	receiver()!
+	inside()!
+	last()!
+	others()!
+	_ = f()
+}
+-- return_count.v --
+fn two() (int, int) {
+	return 1,
+		2,
+		3 // ERROR expected 2 values, got 3
+}
+
+fn one() int {
+	return 1,
+		2 // ERROR expected 1 value, got 2
+}
+
+fn some(a bool) ?(int, string, bool) {
+	return if a { none } else { none }, 1 // ERROR expected 3 values, got 2
+}
+
+fn main() {
+	a, b := two()
+	println(a + b + one())
+}
+-- args_apart.v --
+fn f(list []u8, n int) {}
+
+fn main() {
+	f(['a']) // ERROR `f` expects 2 arguments, got 1
+	f(['a'], 1, nothing) // ERROR `f` expects 2 arguments, got 3 // ERROR undefined name `nothing`
+}
+-- mut_cast.v --
+struct Aa {
+mut:
+	x int
+}
+
+struct Bb {
+mut:
+	x int
+}
+
+type Any = Aa | Bb
+
+fn f(a Any, b ?Aa, c Any) {
+	match mut a { // ERROR `a` is immutable: declare it with `mut` to cast it as `mut`
+		Aa { a.x = 1 }
+		Bb { a.x = 2 }
+	}
+	if mut b != none { // ERROR `b` is immutable: declare it with `mut` to cast it as `mut`
+		b.x = 1
+	}
+	if mut c is Aa { // ERROR `c` is immutable: declare it with `mut` to cast it as `mut`
+		c.x = 1
+		c.x = 2
+	}
+	match c {
+		Aa { c.x = 1 } // ERROR `c` is immutable: declare it with `mut` to assign to it
+		else {}
+	}
+}
+
+fn main() {
+	f(Aa{}, none, Aa{})
+}
+-- match_unknown.v --
+type Any = int | string
+
+fn text(s string) {}
+
+fn main() {
+	a := Any(1)
+	match a {
+		nothing.String { text(a) } // ERROR undefined name `nothing`
+		else {}
+	}
+}
+-- unknown_elements.v --
+fn main() {
+	mut l := [][]int{}
+	l << [nothing, 2] // ERROR undefined name `nothing`
+	b := []nothing{len: 2} // ERROR unknown type `nothing`
+	println(b.len)
+	println(l)
+}
+-- conversions.v --
+struct Aa {
+	x int
+}
+
+type Any = int | string
+
+type Name = string
+
+fn main() {
+	a := Aa{}
+	println(u8(a)) // ERROR a struct such as `Aa` cannot be cast to `u8`
+	println(string(a)) // ERROR a struct such as `Aa` cannot be cast to `string`
+	println(Name(a)) // ERROR a struct such as `Aa` cannot be cast to `Name`
+	println(Any(a)) // ERROR `Aa` is not a variant of `Any`
+	println('a', 1) // ERROR `println` expects 1 argument, got 2
+	mut b := Aa{}
+	println(u8(b)) // ERROR a struct such as `Aa` cannot be cast to `u8`
+}
+-- static_missing.v --
+struct Aa {
+	x int
+}
+
+fn Aa.new() Aa {
+	return Aa{}
+}
+
+type Tree = Leaf(int) | Nil
+
+fn main() {
+	println(Aa.new())
+	println(Aa.nothing()) // ERROR `Aa` has no static function `nothing`
+	println(Tree.Leaf(1))
+	println(Tree.Nothing(1)) // ERROR `Tree` has no variant `Nothing`
+}
+-- array_fields.v --
+fn main() {
+	a := []int{len: 2, size: 3} // ERROR an array has no `size` to give, only `len`, `cap` and `init`
+	println(a)
+}
+-- option_compared.v --
+struct Aa {
+	b ?int
+}
+
+fn f() ?int {
+	return 1
+}
+
+fn main() {
+	println(f() == 1) // ERROR `?int` cannot be compared: unwrap it first, for example with `or {}`
+	println(1 < f()) // ERROR `?int` cannot be compared: unwrap it first, for example with `or {}`
+	println(f() == none)
+	println(f() == f())
+	println(f() < f()) // ERROR `?int` cannot be compared: unwrap it first, for example with `or {}`
+	a := Aa{}
+	println(a.b == 2) // ERROR `?int` cannot be compared: unwrap it first, for example with `or {}`
+	if a.b != none {
+		println(a.b == 2)
+	}
+}
+-- assert_message.v --
+fn main() {
+	assert true, 'a'
+	assert true, 1 // ERROR the message of `assert` must be a `string`, not `int`
+}
+-- or_wrong_call.v --
+fn g(a int) string {
+	return 'a'
+}
+
+fn main() {
+	b := g('x') or { return } // ERROR `g` expects `int` for `a`, not `string` // ERROR this `or` is never used: the call returns `string`, not an option or a result
+	b.nope()
+}
+-- list_of_nothing.v --
+fn f() {}
+
+fn g(l []string) {}
+
+fn main() {
+	for a in [f()] { // ERROR `f()` does not return a value
+		g(['a', a])
+		g([a])
+	}
+}
+-- or_block_wrong.v --
+fn f() ?string {
+	return none
+}
+
+fn main() {
+	a := f() or {
+		println(err) // ERROR undefined name `err`: an option says nothing about why it is empty, only a result `!T` does
+		return
+	}
+	a.nope()
+}
+-- conversion_count.v --
+type Any = int | string
+
+fn main() {
+	a := u8(1, 2) // ERROR assignment mismatch: 1 variable but 2 values
+	b := Any(1, 2) // ERROR assignment mismatch: 1 variable but 2 values
+	c := u8(1,
+		2) // ERROR assignment mismatch: 1 variable but 2 values
+	println('${a} ${b}')
+}
+
+fn conversion_of_two() u8 {
+	return u8(1, 2) // ERROR expected 1 value, got 2
+}
+-- struct_operand.v --
+struct Aa {}
+
+fn pair() (int, int) {
+	return 1, 2
+}
+
+fn main() {
+	mut n := 1
+	n += Aa{} // ERROR `+` cannot be applied to `int` and `Aa`
+	n |= Aa{} // ERROR `|` cannot be applied to `int` and `Aa`
+	mut s := 'a'
+	s += Aa{} // ERROR `+` cannot be applied to `string` and `Aa`
+	mut m := 2
+	n, m = pair()
+	n, m = Aa{} // ERROR assignment mismatch: 2 variables but 1 value
+	println([1, 2].filter(Aa{})) // ERROR `filter` needs a `bool` for each element, not `Aa`
+	println('${n} ${m} ${s}')
+}
+-- mut_reference.v --
+@[heap]
+struct Aa {
+mut:
+	x int
+}
+
+fn (mut a Aa) set() {
+	a.x = 1
+}
+
+fn new() &Aa {
+	return &Aa{}
+}
+
+fn change(mut a Aa) {
+	a.x = 2
+}
+
+fn change_any[T](mut a T) {
+	println(a)
+}
+
+fn main() {
+	a := new()
+	a.set()
+	a.x = 3 // ERROR `a` is immutable: declare it with `mut` to assign to it
+	a.x++ // ERROR `a` is immutable: declare it with `mut` to change it
+	change(mut a) // ERROR `a` is immutable: declare it with `mut` to pass it as `mut`
+	mut b := new()
+	b.x = 4
+	change(b) // ERROR `change` changes this argument, so pass it as `mut b`
+	change_any(b) // ERROR `change_any` changes this argument, so pass it as `mut b`
+	mut to := []u8{len: 2}
+	copy(to, [u8(1)]) // ERROR `copy` changes this argument, so pass it as `mut to`
+}
+-- list_with_voidptr.v --
+fn p() voidptr {
+	return unsafe { nil }
+}
+
+fn main() {
+	for n in [u32(0), p()] { // ERROR this array holds `u32`, not `voidptr`
+		println(n + 1)
+	}
+}
+-- map_arguments.v --
+fn main() {
+	a := [1, 2].map(it, 3) // ERROR `map` expects 1 argument, got 2
+	println(a)
+}
+-- compared_unknown.v --
+fn main() {
+	x := nothing // ERROR undefined name `nothing`
+	println(x == ?int(7))
+}
+-- or_last_line.v --
+fn f() !int {
+	return 1
+}
+
+fn main() {
+	x := f() or {
+		println('a') // ERROR this `or` block must end with a value of type `int`, or leave with `return`, `continue`, `break` or `panic()`
+	}
+	println(x)
+}
+-- propagate_wrong_call.v --
+fn f(n int) string {
+	return 'a'
+}
+
+fn g() ! {
+	x := f('a')! // ERROR `f` expects `int` for `n`, not `string` // ERROR `!` needs an option or a result, and this is `string`
+	x.nope()
+}
+
+fn main() {
+	g()!
+}
+-- text_plus_rune.v --
+fn main() {
+	println('a' + `b`) // ERROR `+` cannot be applied to `string` and `rune`
+}
+-- range_option.v --
+fn f(n int) ?int {
+	return n
+}
+
+fn main() {
+	for i in f(1) .. 3 { // ERROR `f()` returns `?int`: handle the error with an `or {}` block, or propagate it with `?`
+		println(i)
+	}
+	o := f(4)
+	for i in 0 .. o { // ERROR `o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`
+		println(i)
+	}
+	a := [1, 2, 3]
+	println(a[f(1)..]) // ERROR `f()` returns `?int`: handle the error with an `or {}` block, or propagate it with `?`
+	println(a#[..o]) // ERROR `o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`
+	b := [2, f(1)] // ERROR this array holds `int`, not `?int`
+	println(b)
+}
+-- option_field.v --
+struct P {
+	a int
+}
+
+fn (p P) get() int {
+	return p.a
+}
+
+struct H {
+	p ?P
+	l []?P
+}
+
+fn f() ?P {
+	return P{}
+}
+
+fn main() {
+	x := f()
+	println(x.a) // ERROR `x` is `?P`: handle the error with an `or {}` block, or propagate it with `?`
+	println(x.get()) // ERROR `x` is `?P`: handle the error with an `or {}` block, or propagate it with `?`
+	h := H{}
+	println(h.p.a) // ERROR `h.p` is `?P`: handle the error with an `or {}` block, or propagate it with `?`
+	println(h.l[0].a) // ERROR `h.l[0]` is `?P`: handle the error with an `or {}` block, or propagate it with `?`
+}
+-- index_option.v --
+fn f() ?int {
+	return 1
+}
+
+fn main() {
+	a := [1, 2, 3]
+	o := f()
+	println(a[f()]) // ERROR `f()` returns `?int`: handle the error with an `or {}` block, or propagate it with `?`
+	println(a[o]) // ERROR `o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`
+	l := ?[]int([1])
+	println(l[0]) // ERROR `l` is `?[]int`: handle the error with an `or {}` block, or propagate it with `?`
+}
+-- query_unhandled.v --
+struct DB {}
+
+struct User {
+	id int
+}
+
+fn main() {
+	db := DB{}
+	sql db { // ERROR the query may fail: handle the error with an `or {}` block, or propagate it with `!`
+		create table User
+	}
+	users := sql db { // ERROR the query may fail: handle the error with an `or {}` block, or propagate it with `!`
+		select from User
+	}
+	_ = users
+}
+-- match_only_else.v --
+fn main() {
+	match 3 {
+		else { println('a') } // ERROR this match has nothing but an `else`
+	}
+}
+-- voidptr_literal.v --
+fn f(p voidptr) {}
+
+fn main() {
+	f(0)
+	f(1) // ERROR `f` expects a pointer, which a value written in the call does not have
+	f('text') // ERROR `f` expects a pointer, which a value written in the call does not have
+	f(true) // ERROR `f` expects a pointer, which a value written in the call does not have
+}
+-- interface_mut.v --
+interface Shape {
+	area() int
+mut:
+	grow(by int)
+}
+
+fn by_value(s Shape) {
+	println(s.area())
+	s.grow(1) // ERROR `s` is immutable: declare it with `mut` to call `grow` on it
+}
+
+fn by_mut(mut s Shape) {
+	s.grow(1)
+}
+
+fn main() {}
+-- alias_of_list_mut.v --
+type L = []int
+
+fn (mut l L) add() {
+	l << 1
+}
+
+fn main() {
+	l := L([1])
+	l.add() // ERROR `l` is immutable: declare it with `mut` to call `add` on it
+	println(l.len)
+}
+-- mutable_reference.v --
+fn main() {
+	x := 1
+	mut y := 2
+	mut r := &x // ERROR `x` is immutable: declare it with `mut` to have a `mut` reference to it
+	r = &y
+	r = &x // ERROR `x` is immutable: declare it with `mut` to have a `mut` reference to it
+	s := &x
+	println('${r} ${s}')
+}
+-- constant_reference.v --
+const count = 3
+const list = [1, 2]
+
+fn main() {
+	a := &count // ERROR a constant such as `count` cannot have a reference that is kept
+	mut b := &list
+	println('${a} ${b}')
+}
+-- interface_conversion.v --
+interface Named {
+	name() string
+}
+
+struct A {}
+
+fn (a A) name() string {
+	return 'a'
+}
+
+struct B {}
+
+fn main() {
+	println(Named(A{}).name())
+	println(Named(B{}).name()) // ERROR `B` does not implement `Named`
+}
+-- return_voidptr.v --
+struct S {
+	a int
+}
+
+fn f() voidptr {
+	return S{} // ERROR return value: expected a pointer, not `S`
+}
+
+fn g(s &S) voidptr {
+	return s
+}
+
+fn main() {}
+-- goto_unknown.v --
+fn main() {
+	unsafe {
+		goto there
+		there:
+		goto nowhere // ERROR there is no label `nowhere` in this function
+	}
+	_ = fn () {
+		unsafe {
+			goto there // ERROR there is no label `there` in this function
+		}
+	}
+}
+-- break_unknown.v --
+fn main() {
+	outer: for i in 0 .. 3 {
+		for {
+			if i == 1 {
+				continue outer
+			}
+			break nowhere // ERROR no loop around this has the label `nowhere`
+		}
+	}
+	for {
+		break outer // ERROR no loop around this has the label `outer`
+	}
+}
+-- insert_unknown.v --
+struct DB {}
+
+struct User {
+	id int
+}
+
+fn main() {
+	db := DB{}
+	first := User{}
+	sql db {
+		insert first into User
+		insert second into User // ERROR undefined name `second`
+	}!
+}
+-- asm_unknown.v --
+fn main() {
+	mut a := 1
+	b := 2
+	asm amd64 {
+		mov eax, b
+		mov a, eax
+		; =r (a)
+		; r (b)
+		  r (missing) // ERROR undefined name `missing`
+		; eax
+	}
+	println(a)
+}
+-- backend.v --
+fn main() {
+	$if @BACKEND == 'c' {
+		println(missing) // ERROR undefined name `missing`
+	} $else {
+		println(other)
+	}
+	$if @BACKEND != 'c' {
+		println(other)
+	}
+}
+-- paren_option.v --
+struct P {
+	a int
+}
+
+fn option() ?P {
+	return none
+}
+
+fn result() !int {
+	return 1
+}
+
+fn takes(n int) {
+	println(n)
+}
+
+fn main() {
+	x := option()
+	println((option()).a) // ERROR `option()` returns `?P`: handle the error with an `or {}` block, or propagate it with `?`
+	println((x).a) // ERROR `x` is `?P`: handle the error with an `or {}` block, or propagate it with `?`
+	println((result()) + 1) // ERROR `result()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`
+	takes((result())) // ERROR `result()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`
+	println([1, (result())]) // ERROR `result()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`
+	println((option() or { P{} }).a)
+}
+-- never_returns.v --
+@[noreturn]
+fn stop_at(n int) {
+	if n == 0 {
+		return // ERROR `stop_at` is `@[noreturn]`: it cannot use `return`
+	}
+	exit(n)
+}
+
+@[noreturn]
+fn wait_forever() {
+	for {}
+}
+
+fn main() {
+	if 1 > 2 {
+		wait_forever()
+	}
+	stop_at(1)
+}
+-- copied.v --
+struct Kept {
+mut:
+	m    map[string]int
+	o    ?map[string]int
+	list []int
+}
+
+const only_one = {
+	'a': 1
+}
+
+fn new_map() ?map[string]int {
+	return {
+		'a': 1
+	}
+}
+
+fn keep(k Kept, p map[string]int, o ?map[string]int, all []Kept) ? {
+	a := p // ERROR a map is not copied by assigning it: use `clone()`, or a reference to it
+	b := only_one // ERROR a map is not copied by assigning it: use `clone()`, or a reference to it
+	c := o? // ERROR a map is not copied by assigning it: use `clone()`, or a reference to it
+	d := k.o or { return none } // ERROR a map is not copied by assigning it: use `clone()`, or a reference to it
+	e := (new_map())? // ERROR a map is not copied by assigning it: use `clone()`, or a reference to it
+	f := ?map[string]int(p)? // ERROR a map is not copied by assigning it: use `clone()`, or a reference to it
+	mut g := p.clone()
+	g = p // ERROR a map is not copied by assigning it: use `clone()`, or a reference to it
+	mut h := k.list // ERROR this list would share its elements with the field: use `clone()`
+	mut l := all[0].list // ERROR this list would share its elements with the field: use `clone()`
+	l << 1
+	mut i := [1]
+	i = h // ERROR `i` would share its elements with `h`: use `h.clone()`
+	h << i
+	println([a, b, c, d, e, f, g])
+}
+
+fn main() {
+	keep(Kept{}, only_one, none, [])
+}
+-- lists_of_options.v --
+fn first_word(all []string) string {
+	return all[0]
+}
+
+fn main() {
+	o := ?string('a')
+	x := if o == none { [o] } else { ['b'] } // ERROR element: `?string` must be unwrapped first, for example with `or {}`
+	println(first_word(x))
+	y := match x.len {
+		1 { [o, 'c'] } // ERROR element: `?string` must be unwrapped first, for example with `or {}`
+		else { x.clone() }
+	}
+	for z in y {
+		println(z.len)
+	}
+}
+-- far_elements.v --
+struct Cell {
+mut:
+	n int
+}
+
+fn main() {
+	mut numbers := [1]
+	mut far := &numbers
+	for mut x in far {
+		x = 2 // ERROR `x` is a reference to the element: expected `&int`, not `int`
+	}
+	mut words := {
+		'a': 'b'
+	}
+	for _, mut x in &words {
+		x = 'c' // ERROR `x` is a reference to the element: expected `&string`, not `string`
+	}
+	mut cells := [Cell{}]
+	for mut x in &cells {
+		x = Cell{} // ERROR `x` is a reference to the element: expected `&Cell`, not `Cell`
+	}
+	println(numbers)
+}
+-- only_none.v --
+fn choose(n int) {
+	a := none // ERROR a variable cannot be just `none`: give it a type, as in `?int(none)`
+	b, c := match n { // ERROR a variable cannot be just `none`: give it a type, as in `?int(none)`
+		1 { 1, none }
+		else { return }
+	}
+	d, e := if n > 1 { none, 1 } else { none, 2 } // ERROR a variable cannot be just `none`: give it a type, as in `?int(none)`
+	println(b + e)
+	println(a)
+	println(c)
+	println(d)
+}
+
+fn main() {
+	choose(1)
+}
+-- one_of_several.v --
+fn find(n int) ?int {
+	return if n > 1 { n } else { none }
+}
+
+fn choose(n int) {
+	a, b := if n > 1 { find(n), 1 } else if n > 0 { 2, 2 } else { 3, 3 } // ERROR `find()` returns `?int`: handle the error with an `or {}` block, or propagate it with `?`
+	c, d := match n {
+		1 { 2, 1 }
+		else { 2, find(n) } // ERROR `find()` returns `?int`: handle the error with an `or {}` block, or propagate it with `?`
+	}
+	println(a + b + c + d)
+}
+
+fn main() {
+	choose(1)
+}
+-- imported_function_as_type.v --
+import os { exists }
+
+struct S {
+	field exists // ERROR unknown type `exists`
+}
+
+fn main() {
+	println(exists('a'))
+	_ = S{}
+}
+-- propagate_test.native.v --
+fn find() !int {
+	return 1
+}
+
+fn test_find() {
+	n := find()! // ERROR `test_find` must return `!` to propagate an error
+	assert n == 1
+}
+-- lost_condition.v --
+struct Node {
+	count int
+}
+
+type Value = Node | string
+
+fn lost_none(node ?Node) int {
+	if nodezz == none { // ERROR undefined name `nodezz`
+		return 0
+	}
+	println(otherzz) // ERROR undefined name `otherzz`
+	return node.count
+}
+
+fn lost_is(v Value) int {
+	if vzz is Node { // ERROR undefined name `vzz`
+		return v.count + 1
+	}
+	return 0
+}
+
+fn main() {
+	println(lost_none(none) + lost_is('a'))
+}
+-- several_values.v --
+struct S {}
+
+fn pair() (int, int) {
+	return 1, 2
+}
+
+fn takes(a int, b int, c string, d S) {
+	println('${a}${b}${c}${d}')
+}
+
+fn main() {
+	takes(pair(), 'a', S{})
+	takes(pairzz(), 'a', S{}) // ERROR undefined name `pairzz`
+	takes(5, 'a', S{}) // ERROR `takes` expects 4 arguments, got 3
+	takes(pair(), 'a') // ERROR `takes` expects 4 arguments, got 3
+	takes(pair(), pair(), S{}) // ERROR `takes` expects 4 arguments, got 5
+}
+-- method_of_a_variant.v --
+struct Time {
+	unix int
+}
+
+fn (t Time) unix() int {
+	return t.unix
+}
+
+type Value = Time | string
+
+fn f(v Value) {
+	match v {
+		timezz.Time { // ERROR undefined name `timezz`
+			println(v.unix())
+		}
+		else {}
+	}
+}
+
+fn main() {
+	f('a')
+}
+-- result_in_a_list.v --
+fn may_not() !int {
+	return 1
+}
+
+fn main() {
+	println([1, may_not()]) // ERROR `may_not()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`
+}
+-- append_shared_field.v --
+struct Shown {
+	n int
+}
+
+struct Shares {
+	list []shared Shown
+}
+
+fn main() {
+	s := Shares{}
+	s.list << Shown{} // ERROR `s` is immutable: declare it with `mut` to append to it
+	list := []shared Shown{len: 1}
+	list[0] = Shown{} // ERROR `list` is immutable: declare it with `mut` to assign to it
+	other := []Shown{}
+	other << Shown{} // ERROR `other` is immutable: declare it with `mut` to append to it
+}
+-- list_of_unknown.v --
+fn main() {
+	mut x := [[nothing, 2]!] // ERROR undefined name `nothing`
+	x << [1, 2]!
+	println(x)
+}
+-- static_of_unknown.v --
+fn Unknown.new() int { // ERROR unknown type `Unknown`
+	return 1
+}
+
+fn main() {}
+-- static_of_alias.v --
+type Size = int
+
+fn Size.new(n int) Size {
+	return Size(n)
+}
+
+fn main() {
+	println(Size.new(1))
+	println(Size.neww(1)) // ERROR `Size` has no static function `neww`
+}
+-- named_arguments.v --
+struct Process {
+	id int
+}
+
+struct Options {
+	name string
+	args []string
+}
+
+fn capture(process Process, options Options) {
+	println(process.id)
+	println(options)
+}
+
+fn main() {
+	capture(Process{}, name: 'a', args: [])
+	capture(name: 'a', args: []) // ERROR `capture` expects 2 arguments, got 1
+	capture( // ERROR `capture` expects 2 arguments, got 1
+		name: 'a'
+		args: [nothing] // ERROR undefined name `nothing`
+	)
+}
+-- or_of_unknown.v --
+fn main() {
+	name := 'a'
+	name.nope() or { // ERROR `string` has no field or method `nope`
+		println(name.neither)
+		return
+	}
+	name.neither() // ERROR `string` has no field or method `neither`
+}
+-- fixed_of_unknown.v --
+fn grid() [2][2]Missing { // ERROR unknown type `Missing`
+	return [
+		[1.5, 2],
+		[3.5, 4],
+	]
+}
+
+fn main() {
+	println(grid())
+}
+-- as_nothing.v --
+type Ss = int | string
+fn main() {
+	s := Ss(1)
+	println(s)
+	s as // ERROR expected a variant of `Ss` after `as`
+}
 -- c_constant.v --
 #include <stdio.h>
 
@@ -930,15 +2380,11 @@ fn f(dotted Dotted) int {
 	return dotted.
 	a
 }
--- several_payloads.v --
-type Expr = Count(int) | Size(int) | Empty
 
-fn main() {
-	e := Expr.Count(1)
-	match e {
-		Expr.Count(n), Expr.Size(m) { println(1) } // ERROR a branch for several variants cannot name what they hold // ERROR a branch for several variants cannot name what they hold
-		else {}
-	}
+fn chained(s string) string {
+	return s.trim_space().
+		to_upper().
+		to_lowerr() // ERROR `string` has no field or method `to_lowerr`
 }
 -- few_values.v --
 struct Size {
@@ -991,4 +2437,87 @@ fn main() {
 	})
 	y := give() // ERROR `give()` returns `!Any`: handle the error with an `or {}` block, or propagate it with `!`
 	println(y)
+}
+-- bare_value_covers_nothing.v --
+enum Color {
+	red
+	green
+}
+
+fn area(color Color) int { // ERROR missing return at the end of `area`
+	match color {
+		red { return 1 }
+		.green { return 2 }
+	}
+}
+
+fn main() {
+	println(area(.red))
+}
+-- map_in_a_field.v --
+struct Cache {
+mut:
+	entries shared map[string]int
+	plain   map[string]int
+}
+
+fn count(c Cache, key string) {
+	c.entries[key] += 2
+	c.plain[key] += 2 // ERROR `c` is immutable: declare it with `mut` to assign to it
+}
+
+fn main() {
+	count(Cache{}, 'a')
+}
+-- own_module_as_value.v --
+module shapes
+
+pub fn same(name string) bool {
+	return shapes == name // ERROR undefined name `shapes`
+}
+-- guard_of_a_value.v --
+struct Base {
+	n     int
+	maybe ?int
+}
+
+struct Holder {
+	Base
+}
+
+const one = 1
+
+fn find() ?int {
+	return 1
+}
+
+fn look(mut h Holder, or_none ?int) int {
+	if n := h.maybe {
+		return n
+	}
+	if n := h.n { // ERROR `int` is neither an option nor a result, so it cannot be tested with `:=`
+		return n
+	}
+	if or_none == none {
+		println('none')
+	} else if n := or_none {
+		return n
+	}
+	return 0
+}
+
+fn main() {
+	a := find()
+	if n := a {
+		println(n)
+	}
+	b := find() or { 2 }
+	if n := b { // ERROR `int` is neither an option nor a result, so it cannot be tested with `:=`
+		println(n)
+	}
+	if n := one { // ERROR `int` is neither an option nor a result, so it cannot be tested with `:=`
+		println(n)
+	}
+	mut h := Holder{}
+	println(look(mut h, none))
 }

@@ -121,7 +121,7 @@ func (j *renames) here(x *symbol) bool {
 
 // need tells which of some names V needs, each one in turn.
 func (t *newNames) need(dir string, work <-chan *symbol) error {
-	w := &tree{newNames: t, dir: dir, have: map[string]uint64{}, left: map[*symbol]part{}}
+	w := &tree{newNames: t, dir: dir, have: map[string]uint64{}, left: map[*symbol]omitted{}}
 	if err := w.copy(); err != nil {
 		return err
 	}

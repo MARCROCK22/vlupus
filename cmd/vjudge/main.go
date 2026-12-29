@@ -1,7 +1,7 @@
 // Command vjudge checks what the server answers about every token and name of a V
 // project, one feature at a time. Each track has its own judge, V itself if possible.
 //
-//	vjudge [-shard 1/4] [-out folder] track folder
+//	vjudge [-shard 1/4] [-out folder] [-limit 1m] track folder
 //
 // The file known/<track>.txt explains each difference that is not a fault of vlupus.
 package main
@@ -24,6 +24,7 @@ var tracks = map[string]func(c *corpus, r *report) error{}
 func main() {
 	shard := flag.String("shard", "1/1", "which part of the files to check, and of how many")
 	out := flag.String("out", ".", "folder for the full list of differences")
+	limit := flag.Duration("limit", time.Hour, "begin nothing else after this long, and tell how much is left")
 	flag.Parse()
 	run := tracks[flag.Arg(0)]
 	if run == nil || flag.NArg() != 2 {
@@ -37,6 +38,7 @@ func main() {
 	}
 	r := newReport(flag.Arg(0))
 	start := time.Now()
+	c.until = start.Add(*limit)
 	if err := run(c, r); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)

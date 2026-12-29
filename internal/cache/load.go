@@ -19,7 +19,7 @@ func (s *state) Warm(path string) {
 	if f == nil || !IsSource(path) {
 		return
 	}
-	dir, target := filepath.Dir(path), s.Config.Target.ForTest(filepath.Base(path), f.Text())
+	dir, target := filepath.Dir(path), s.target(path)
 	v := view{s, target}
 	load := []func(){
 		func() { f.Unit() }, // nothing takes longer in a big file

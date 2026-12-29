@@ -21,8 +21,8 @@ import (
 var (
 	// starts finds the tests that start other programs, mostly V itself. These do not have
 	// the new names, and take long.
-	starts = regexp.MustCompile(`@VEXE|\bos\.(execute|exec|system|new_process|execvp|execute_opt|execute_or_\w+)\(|\bcmdexec\.`)
-	result = regexp.MustCompile(`(?m)^\s*(OK|SKIP|FAIL)\b.*?(\S+\.v)\s*$`)
+	starts  = regexp.MustCompile(`@VEXE|\bos\.(execute|exec|system|new_process|execvp|execute_opt|execute_or_\w+)\(|\bcmdexec\.`)
+	results = regexp.MustCompile(`(?m)^\s*(OK|SKIP|FAIL)\b.*?(\S+\.v)\s*$`)
 	// spoken finds the words of a text, apart from the letters of an escape as in \n. JSON may
 	// have any letter as \u0061.
 	spoken  = regexp.MustCompile(`(?:\\+u[0-9a-fA-F]{4}|\w)+|\\.`)
@@ -106,7 +106,7 @@ func (t *tree) tested(root string, tests []string, limit time.Duration) (ended m
 	b, _ := cmd.CombinedOutput()
 	out = colors.ReplaceAllString(string(b), "")
 	ended = map[string]string{}
-	for _, m := range result.FindAllStringSubmatch(out, -1) {
+	for _, m := range results.FindAllStringSubmatch(out, -1) {
 		rel := strings.TrimPrefix(strings.TrimPrefix(m[2], root+"/"), "./")
 		if ended[rel] != "FAIL" {
 			ended[rel] = m[1]
@@ -165,7 +165,7 @@ func (t *tree) examine(rel string) (err error) {
 	// It may also be the name of a file or a word of SQL there, and not that of the code.
 	inTexts := t.same
 	t.same, t.texts = nil, nil
-	left, first := map[*symbol]part{}, map[*symbol]string{}
+	left, first := map[*symbol]omitted{}, map[*symbol]string{}
 	on := func(ch swap) bool {
 		l := left[ch.x]
 		return t.sound(ch) && inTexts[ch.x.obj.Name] == nil && (l == nothing || l == doubts && !ch.doubt)
@@ -216,7 +216,7 @@ func (t *tree) examine(rel string) (err error) {
 }
 
 // breaks has the other workers do without some changes of a symbol. It is false if they know.
-func (t *newNames) breaks(x *symbol, left part) bool {
+func (t *newNames) breaks(x *symbol, left omitted) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if slices.ContainsFunc(t.broken, func(o broken) bool { return o.x == x && o.left >= left }) {

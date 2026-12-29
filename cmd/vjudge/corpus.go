@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/MARCROCK22/vlupus/internal/project"
 	"github.com/MARCROCK22/vlupus/internal/text"
@@ -21,16 +22,19 @@ type corpus struct {
 	root  string
 	all   []string // every V file under root
 	files []string // those of this part; the files of a folder are in the same one, but for its tests
-	shard string   // as the flag has it
-
-	part, parts uint32
+	shard string
+	part  uint32 // from 0
+	parts uint32
+	until time.Time // when to begin nothing else
 }
 
-// mine reports whether this part has to deal with what is called key.
-func (c *corpus) mine(key string) bool {
+// mine reports whether this part has to do something that all of them know about.
+func (c *corpus) mine(what string) bool { return hash(what)%int(c.parts) == int(c.part) }
+
+func hash(s string) int {
 	h := fnv.New32a()
-	h.Write([]byte(key))
-	return h.Sum32()%c.parts == c.part
+	h.Write([]byte(s))
+	return int(h.Sum32() >> 1)
 }
 
 // open finds the files with some extensions in the part of root that shard says.

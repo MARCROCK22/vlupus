@@ -17,10 +17,29 @@ func everywhere(s *cache.Snapshot, o *sema.Object) bool {
 		return true
 	}
 	dir, ok := strings.CutPrefix(o.Pkg.Dir, s.Config.VRoot)
-	return ok && s.Config.VRoot != "" && (dir == builtin || dir == builtinJS)
+	return ok && s.Config.VRoot != "" && (dir == builtin || dir == builtinJS) && !project.IsTest(filepath.Base(o.Pkg.Key))
 }
 
 var builtin, builtinJS = filepath.FromSlash("/vlib/builtin"), filepath.FromSlash("/vlib/builtin/js")
+
+// always lists the modules that every program has: builtin and all that it uses.
+func always(s *cache.Snapshot) (pkgs []*sema.Package) {
+	w := s.World(s.Config.Target)
+	for todo := []*sema.Package{w.Builtin}; len(todo) > 0; {
+		p := todo[0]
+		todo = todo[1:]
+		if p == nil || slices.Contains(pkgs, p) {
+			continue
+		}
+		pkgs = append(pkgs, p)
+		for _, u := range p.Units {
+			for _, im := range u.Imports {
+				todo = append(todo, w.Package(w.Resolve(u, im.Path)))
+			}
+		}
+	}
+	return pkgs
+}
 
 // seeing keeps the files that can come across what o declares. The others are of
 // programs without its module.
@@ -56,11 +75,27 @@ func related(s *cache.Snapshot, roots []string, o *sema.Object) []string {
 	if everywhere(s, o) {
 		return files
 	}
-	if dir := importable(s, o); dir != "" {
-		files = s.Programs(files, dir)
-	} else {
-		files = s.Parts(files, o.Pkg.Key)
+	keep, dirs, home := map[string]bool{}, map[string]bool{}, importable(s, o)
+	for _, p := range always(s) {
+		if p.Dir == home {
+			return files
+		}
+		for _, u := range p.Units {
+			dirs[filepath.Dir(u.Path)] = true
+		}
 	}
+	var own []string
+	if home != "" {
+		own = s.Programs(files, home)
+	} else {
+		own = s.Parts(files, o.Pkg.Key)
+	}
+	for _, f := range own {
+		keep[f] = true
+	}
+	files = slices.DeleteFunc(files, func(f string) bool {
+		return !keep[f] && (!dirs[filepath.Dir(f)] || project.IsTest(filepath.Base(f)))
+	})
 	if o.Unit != nil && !slices.Contains(files, o.Unit.Path) {
 		files = append(files, o.Unit.Path)
 	}

@@ -1394,7 +1394,7 @@ func (p *parser) fields(isInterface, loose bool) (fields []*Field, methods []*Fn
 		switch {
 		case isInterface && named && (n.Kind == LParen || n.Kind == LBrack && n.Pos == t.End && !isTypeName(p.text(t)) &&
 			(p.peek(2).Kind == Name || p.peek(2).Kind == Lifetime) && p.peek(3).Kind != Dot):
-			m := &FnDecl{Attrs: attrs, Pub: true, Name: p.ident()}
+			m := &FnDecl{Attrs: attrs, Pub: true, Mut: mut, Name: p.ident()}
 			p.signature(m, true)
 			m.Sig = p.span(from)
 			m.Attrs = append(m.Attrs, p.attrsInline()...)
@@ -3082,6 +3082,9 @@ func (p *parser) asmStmt() Stmt {
 				return false
 			}
 			p.within(func() { s.Args = append(s.Args, p.expr(precLowest)) })
+			if part == 1 {
+				s.Out++
+			}
 			if id, ok := s.Args[len(s.Args)-1].(*Ident); ok && p.peek(1).Kind != KwAs {
 				named[id.Name] = true
 			}

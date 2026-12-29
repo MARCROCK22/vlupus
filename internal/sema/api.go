@@ -14,13 +14,10 @@ import (
 // next to a module without being part of it.
 func (p *Package) SameModule(q *Package) bool { return p.Dir == q.Dir && p.Name == q.Name }
 
-// DeclOf returns the declaration of the type that t is made of: of Foo for &Foo,
-// ?Foo, []Foo and map[string]Foo.
-func (w *World) DeclOf(pkg *Package, t Type) *Object {
+// Core returns the type that t is made of: Foo for &Foo, ?Foo, []Foo and map[string]Foo.
+func Core(t Type) Type {
 	for range 20 {
 		switch x := t.(type) {
-		case *Named:
-			return w.decl(pkg, x)
 		case *Pointer:
 			t = x.Elem
 		case *Option:
@@ -37,13 +34,21 @@ func (w *World) DeclOf(pkg *Package, t Type) *Object {
 			t = x.Elem
 		case *Thread:
 			t = x.Elem
-		case *Basic:
-			if o := w.Builtin.names[x.Name]; o != nil && o.Kind.IsType() { // string
-				return o
-			}
-			return nil
 		default:
-			return nil
+			return t
+		}
+	}
+	return nil
+}
+
+// DeclOf returns the declaration of the type that t is made of.
+func (w *World) DeclOf(pkg *Package, t Type) *Object {
+	switch x := Core(t).(type) {
+	case *Named:
+		return w.decl(pkg, x)
+	case *Basic:
+		if o := w.Builtin.names[x.Name]; o != nil && o.Kind.IsType() { // string
+			return o
 		}
 	}
 	return nil
@@ -140,17 +145,6 @@ func Strip(t Type) Type {
 // Settled gives a literal the type it has without a context: int for 1.
 func Settled(t Type) Type { return settle(t) }
 
-// Implements reports whether type t, seen from pkg, can be used as the interface
-// iface.
-func (w *World) Implements(pkg *Package, t, iface *Object) bool {
-	c := (&env{w: w, pkg: pkg, unit: t.Unit}).quiet()
-	var args []Type // of any type, which is not one that is not known: that could have any method
-	for _, p := range t.TypeParams() {
-		args = append(args, &TypeParam{p})
-	}
-	return c.implements(named(iface, nil), iface, named(t, args))
-}
-
 // Clashes reports whether the local o, if it were called name, would redefine a
 // variable or be redefined by one.
 func (in *Info) Clashes(o *Object, name string) bool {
@@ -189,12 +183,6 @@ func (in *Info) Clashes(o *Object, name string) bool {
 		}
 	}
 	return false
-}
-
-// MethodIn reports whether a file of p has a method of t with a name.
-func (p *Package) MethodIn(u *Unit, t *Object, name string) bool {
-	m := p.method(t.Name, name)
-	return m != nil && m.Unit == u
 }
 
 // MemberOf returns the field or method that name stands for in a value of type t,
@@ -262,12 +250,18 @@ func (w *World) embed(pkg *Package, t Type, o *Object, done map[*Object]bool) *O
 	return nil
 }
 
-// VariantsOf returns the declared types among the variants of a sum type.
+// VariantsOf returns the declared types among the variants of a sum type. A named variant
+// only holds a value of another type.
 func (w *World) VariantsOf(pkg *Package, sum *Object) []*Object {
+	in := w.info(sum)
+	if len(in.names) > 0 {
+		return nil
+	}
 	var out []*Object
-	for _, t := range w.info(sum).variants {
-		if n, ok := deref(t).(*Named); ok {
-			if o := w.decl(pkg, n); o != nil {
+	for _, t := range in.variants {
+		switch t := deref(t).(type) {
+		case *Named, *Basic: // string is a struct of builtin
+			if o := w.DeclOf(pkg, t); o != nil {
 				out = append(out, o)
 			}
 		}
@@ -434,6 +428,18 @@ func (p *Package) Types(f func(*Object)) {
 			f(o)
 		}
 	}
+}
+
+// Receivers returns the types that have a method called name written in u.
+func (p *Package) Receivers(u *Unit, name string) (types []*Object) {
+	for _, d := range u.decls {
+		if f, ok := d.stmt.(*syntax.FnDecl); ok && f.Receiver != nil && f.Name != nil && Plain(f.Name.Name) == name {
+			if o := p.Lookup(receiverName(f.Receiver.Type, u.File.Src)); o != nil && o.Kind.IsType() {
+				types = append(types, o)
+			}
+		}
+	}
+	return types
 }
 
 // OwnerOf returns the type that a field, enum value or method belongs to.

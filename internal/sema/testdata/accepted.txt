@@ -65,6 +65,20 @@ fn f() !int { return 1 }
 fn main() {
 	f()
 }
+-- unsafe_fn.v --
+struct P {
+mut:
+	a int
+}
+@[unsafe]
+fn change(p &P) {
+	p.a = 2
+}
+fn main() {
+	p := P{}
+	unsafe { change(&p) }
+	println(p.a)
+}
 -- val_to_ptr_arg.v --
 struct A {}
 fn f(a &A) {}
@@ -1249,6 +1263,836 @@ fn f(a Kind) {
 
 fn main() {
 	f(Enum{})
+
+-- option_member_nil.v --
+struct Node {
+	id     int
+	parent ?&Node
+}
+
+fn above(node &Node) int {
+	return unsafe {
+		if node.parent == nil {
+			0
+		} else {
+			node.parent.id
+		}
+	}
+}
+
+fn main() {
+	println(above(&Node{}))
+}
+-- option_member_tested.v --
+struct Aa {
+	n int
+	b ?Bb
+}
+
+struct Bb {
+	n int
+}
+
+fn f() ?Aa {
+	return Aa{
+		n: 1
+	}
+}
+
+fn g(a ?Aa) int {
+	if a == none {
+		return 0
+	}
+	return a.n
+}
+
+fn h(a ?Aa) int {
+	b := a or { return 1 }
+	if a != none && a.n > 1 {
+		return a.n
+	}
+	return b.n + a?.n
+}
+
+fn main() {
+	a := f()
+	if a != none {
+		println(a.n)
+	}
+	c := Aa{}
+	if c.b != none {
+		println(c.b.n)
+	}
+	println(g(a) + h(a))
+}
+-- propagate_generic.v --
+struct Ee {}
+
+struct Aa[T] {
+	n ?T
+}
+
+fn plain() !int {
+	return 1
+}
+
+fn g[T](x T) !T {
+	return x
+}
+
+// V does not ask a generic function for a `!` of its own.
+fn f[T](x T) {
+	assert g(x)! == x
+	println(g[T](x)!)
+	println(plain()!)
+}
+
+fn first[T](a Aa[T]) T {
+	return a.n?
+}
+
+fn (e &Ee) one[T](x T) {
+	g[T](x)!
+}
+
+fn main() {
+	f(1)
+	println(first(Aa[int]{1}))
+	Ee{}.one(1)
+}
+-- match_some.v --
+enum Color {
+	red
+	green
+	blue
+}
+
+fn stmt(c Color) {
+	match c {
+		.red { println('r') }
+	}
+}
+
+fn value(c Color) int {
+	x := match c {
+		.red { 1 }
+		.green { 2 }
+	}
+	return x
+}
+
+fn main() {
+	stmt(.blue)
+	println(value(.blue))
+}
+-- mut_select.v --
+fn main() {
+	ch := chan int{cap: 1}
+	ch <- 1
+	v := 0
+	select {
+		v = <-ch {
+			println(v)
+		}
+	}
+}
+-- mut_unsafe_fn.v --
+struct Tt {
+mut:
+	x int
+}
+
+@[unsafe]
+fn (t &Tt) release(l []int) {
+	t.x = 5
+	l << 1
+	n := 1
+	n = 2
+}
+
+fn main() {
+	t := &Tt{}
+	unsafe { t.release([]) }
+	println(t.x)
+}
+-- wait_args.v --
+fn f() int {
+	return 1
+}
+
+fn main() {
+	mut ts := []thread int{}
+	ts << spawn f()
+	r := ts.wait(0)
+	println(r)
+	more := &ts
+	println(more.wait(0))
+}
+-- generic_changes.v --
+fn f[T](a T) int {
+	n := 1
+	n = 2
+	n++
+	l := [1]
+	l << 2
+	for mut x in l {
+		x = 3
+	}
+	g := fn [mut n] () int {
+		n = 5
+		return n
+	}
+	return n + l.len + g()
+}
+
+fn main() {
+	println(f(1))
+}
+-- error_code.v --
+struct ParseError {
+	Error
+	code int
+}
+
+fn (e ParseError) msg() string {
+	return 'error ${e.code}'
+}
+
+fn f() IError {
+	return ParseError{
+		code: 3
+	}
+}
+
+fn main() {
+	println(f().msg())
+}
+-- c_receivers.c.v --
+struct C.Counter {
+	value int
+}
+
+type Counter = C.Counter
+
+fn (c C.Counter) read() int {
+	return c.value
+}
+
+fn (c Counter) read() int {
+	return c.value + 100
+}
+
+fn main() {}
+-- c_beside.c.v --
+struct C.Record {
+	type u32
+}
+
+struct Plain {
+	type string
+}
+
+struct Mixed {
+	Plain
+	C.Record
+}
+
+fn f(m Mixed) bool {
+	return m.@type == 67
+}
+
+fn main() {}
+-- main_const_test.v --
+module main
+
+struct Record {
+	answer string
+}
+
+const main = Record{
+	answer: 'field'
+}
+const answer = 42
+
+fn test_answer() {
+	assert main.answer == 42
+}
+-- conversions_zero.v --
+struct Aa {
+	x int
+	y u8
+}
+
+fn address(mut a Aa) bool {
+	return u64(a) != 0
+}
+
+fn main() {
+	mut a := Aa{
+		x: int()
+		y: 3
+	}
+	println(address(mut a))
+}
+-- generic_never_fails.v --
+struct Point {
+	x int
+}
+
+fn new(x int) &Point {
+	return &Point{
+		x: x
+	}
+}
+
+fn result[T](x int) !T {
+	p := new(x)!
+	return T(p.x)
+}
+
+fn option[T](x int) ?T {
+	p := new(x)?
+	return T(p.x)
+}
+
+fn value[T](x int) T {
+	p := new(x) or { return T(0) }
+	return T(p.x)
+}
+
+fn main() {
+	println(result[int](3)!)
+	println(option[int](3))
+	println(value[int](3))
+}
+-- nested_lists.v --
+fn main() {
+	mut a := [][][]int{}
+	a << [[1]]
+	a << [[[]]]
+	mut b := [][]int{}
+	b << [[]]
+	b << []
+	println(a.len + b.len)
+}
+-- option_of_option.v --
+struct Box[T] {
+	v ?T
+}
+
+fn (b Box[T]) get() ?T {
+	return b.v
+}
+
+fn main() {
+	b := Box[?int]{
+		v: 5
+	}
+	println((b.get() or { -1 }) == 5)
+}
+-- option_reference.v --
+fn main() {
+	a := ?int(-1)
+	r := &a
+	println(*r? == a?)
+}
+-- option_narrowed.v --
+fn same(a ?int, b ?int) bool {
+	return a != none && b == a
+}
+
+fn main() {
+	println(same(1, 1))
+}
+-- wrapped_value.v --
+type Res = Result[int, string]
+
+type Opt[T] = None[T] | Some[T]
+
+struct None[T] {}
+
+struct Some[T] {
+	value T
+}
+
+type Result[T, U] = Err[U] | Ok[T]
+
+struct Ok[T] {
+	value T
+}
+
+struct Err[U] {
+	value U
+}
+
+fn main() {
+	r := Opt[Res](Some[Res]{
+		value: Res(Ok[int]{
+			value: 1
+		})
+	})
+	match r {
+		Some[Res] {
+			x := Result[int, string](r)
+			println(x is Ok[int])
+		}
+		None[Res] {}
+	}
+}
+-- struct_in_parentheses.v --
+struct Hh {
+mut:
+	prev u64
+}
+
+fn address(mut h Hh) u64 {
+	return u64((h))
+}
+
+fn main() {
+	mut h := Hh{}
+	println(address(mut h) > 0)
+}
+-- fn_next_line.v --
+fn main() {
+	f := fn (s string)
+	{
+		println(s)
+	}
+	f('a')
+}
+-- mut_after_name.v --
+fn f(x mut []int) {
+	x[0] = 1
+}
+
+fn main() {
+	mut a := [0]
+	f(mut a)
+	println(a)
+}
+-- text_and_rune.v --
+fn main() {
+	mut s := `a` + 'b'
+	s += `c`
+	s += char(0x41)
+	println(char(0x41) + s)
+}
+-- reference_to_option.v --
+fn main() {
+	mut n := ?int(1)
+	r := &n
+	println(r == none)
+	unsafe {
+		*r? = 2
+	}
+	println(*r? + 1)
+}
+-- fixed_size.v --
+fn sum(list [3]int) int {
+	return list[0] + list[1] + list[2]
+}
+
+fn main() {
+	mut n := sum([1, 2, 3].to_fixed_size())
+	p := unsafe { __addr(n) }
+	n = 3
+	println(*p)
+}
+-- option_known.v --
+type Num = int | string
+
+fn number() ?int {
+	return 1
+}
+
+fn truth() ?bool {
+	return true
+}
+
+fn num() ?Num {
+	return Num(1)
+}
+
+fn main() {
+	a := number()
+	if a != none {
+		println(-a)
+	}
+	b := truth()
+	if b == none {
+		return
+	}
+	println(!b)
+	c := truth()
+	if c != none && c {
+		println(1)
+	}
+	d := num()
+	if d != none {
+		println(d is int)
+	}
+	println(?int(1)?)
+	println(num() as int)
+	f := fn [a] () int {
+		return a? + 1
+	}
+	println(f())
+}
+-- shared_data_known.v --
+struct Aa {
+mut:
+	n int
+}
+
+fn (mut a Aa) set() {
+	a.n = 1
+}
+
+fn main() {
+	a := &Aa{}
+	mut p := a
+	p.set()
+	b := Aa{}
+	mut c := b
+	c.n = 2
+	mut q := unsafe { &b }
+	q.n = 3
+	mut list := [&b]
+	list[0].n = 4
+	println(p)
+	println(c)
+}
+-- list_of_options.v --
+fn f() ?int {
+	return 1
+}
+
+fn main() {
+	println([f(), 2])
+	println([f(), none])
+}
+-- error_for_pointer.v --
+struct Failed {
+	Error
+}
+
+fn f() !voidptr {
+	return Failed{}
+}
+
+fn main() {
+	f() or { println(err) }
+}
+-- option_field_known.v --
+struct P {
+mut:
+	a int
+}
+
+fn (p P) get() int {
+	return p.a
+}
+
+fn f() ?P {
+	return P{
+		a: 1
+	}
+}
+
+fn after_none(x ?P) {
+	if x == none {
+		return
+	}
+	println(x.a)
+	println(x.get())
+}
+
+fn if_else(x ?P) {
+	if x == none {
+		println('none')
+	} else {
+		println(x.a)
+	}
+}
+
+fn main() {
+	after_none(f())
+	if_else(f())
+	x := f()
+	if x != none && x.a == 1 {
+		println(x.get())
+	}
+	println(of_nil(none))
+}
+
+fn of_nil(x ?&P) int {
+	return unsafe {
+		if x == nil {
+			0
+		} else {
+			x.a
+		}
+	}
+}
+-- embedded_interface_mut.v --
+interface Talker {
+mut:
+	talk(msg string)
+}
+
+interface Both {
+	Talker
+	steps int
+}
+
+struct Abc {
+	steps int
+mut:
+	said []string
+}
+
+fn (mut s Abc) talk(msg string) {
+	s.said << msg
+}
+
+fn main() {
+	b := Both(Abc{})
+	b.talk('one')
+	println(b.steps)
+}
+-- shared_on_purpose.v --
+type Words = map[string]int
+
+fn (mut w Words) twice() int {
+	x := w
+	return x.len * 2
+}
+
+struct Holder {
+mut:
+	m    map[string]int
+	list []int
+}
+
+fn new_words() ?map[string]int {
+	return {
+		'a': 1
+	}
+}
+
+fn share(h Holder, m map[string]int, by map[string]Holder) ? {
+	a := (m)
+	b := h.m
+	c := new_words()?
+	d := unsafe { m }
+	e := d
+	n := e
+	f := if m.len > 1 { m } else { a }
+	_ := m
+	g := &m
+	i := h.list
+	mut j := [1]
+	mut k := (h.list)
+	j = (k)
+	k << 1
+	mut o := by['a'].list
+	o << 1
+	unsafe {
+		j = i
+		l := m
+		println(l)
+	}
+	println([a, b, c, d, e, f, n])
+	println(g)
+	println(j)
+}
+
+fn main() {
+	mut w := Words(map[string]int{})
+	println(w.twice())
+	share(Holder{}, w, map[string]Holder{}) or { println('none') }
+	o := ?string('a')
+	x := if o == none { [o] } else { [?string('b')] }
+	println(x)
+}
+-- near_elements.v --
+struct Cell {
+mut:
+	n int
+}
+
+fn fill(mut numbers []int) {
+	for mut x in numbers {
+		x = 2
+	}
+}
+
+fn main() {
+	mut numbers := [1]
+	fill(mut numbers)
+	mut far := &numbers
+	for mut x in *far {
+		x = 3
+	}
+	for mut x in far[0..1] {
+		x = 3
+	}
+	for mut x in far {
+		x = 1 + x
+		y := x
+		x = y
+	}
+	mut fills := [fill]
+	for mut x in &fills {
+		x = fill
+	}
+	mut cells := [Cell{}]
+	for mut x in &cells {
+		x.n = 2
+	}
+	for mut x in &cells {
+		x = &Cell{}
+	}
+	for mut x in far {
+		x = unsafe { nil }
+	}
+	mut unsure := [?int(1)]
+	for mut x in &unsure {
+		x = 2
+	}
+	println(cells)
+}
+-- some_none.v --
+fn choose(n int) {
+	a, b := match n {
+		1 { 1, none }
+		else { 2, 3 }
+	}
+	c := if n > 1 { none } else { 2 }
+	d := ?int(none)
+	println(a)
+	println(b)
+	println(c)
+	println(d)
+}
+
+fn generic[T](x T) {
+	a := none
+	println(a)
+}
+
+fn main() {
+	choose(1)
+	generic(1)
+}
+-- all_of_several.v --
+fn find(n int) ?int {
+	return if n > 1 { n } else { none }
+}
+
+fn both(n int) (?int, int) {
+	return if n > 1 { find(n), 1 } else { 2, 0 }
+}
+
+fn generic[T](x T, y ?T) {
+	a, _ := if true { y, 1 } else { x, 0 }
+	println(a)
+}
+
+fn choose(n int) {
+	mut a, mut b := if n > 1 { find(n), 1 } else { none, 0 }
+	a, b = if n > 1 { find(n), 1 } else { 2, 0 }
+	c, d := if n > 1 { find(n), 1 } else { panic('no') }
+	e := if n > 1 { find(n) } else { 2 }
+	println(a)
+	println(b + d)
+	println(c)
+	println(e)
+}
+
+fn main() {
+	choose(1)
+	generic(1, 2)
+	println(both(1))
+}
+-- list_of_results.v --
+fn may_fail() !int {
+	return 1
+}
+
+fn main() {
+	x := [may_fail(), 1]
+	println(x[0]!)
+	for y in [may_fail(), may_fail()] {
+		println(y!)
+	}
+}
+-- generic_interface_mut.v --
+interface Keeps[T] {
+	kept() T
+mut:
+	keep(v T)
+}
+
+struct Kept {
+mut:
+	n int
+}
+
+fn (k Kept) kept() int {
+	return k.n
+}
+
+fn (mut k Kept) keep(v int) {
+	k.n = v
+}
+
+fn (mut k Keeps[T]) twice(v T) {
+	k.keep(v)
+	k.keep(v)
+}
+
+fn main() {
+	k := Keeps[int](Kept{})
+	k.keep(3)
+	k.twice(4)
+	println(k.kept())
+}
+-- append_shared.v --
+struct Lent {
+	n int
+}
+
+fn append_lent(list []shared Lent) {
+	list << Lent{ n: 2 }
+	println(list.len)
+}
+
+fn main() {
+	list := []shared Lent{cap: 2}
+	list << Lent{ n: 1 }
+	append_lent(list)
+}
+-- return_of_a_flag.v --
+enum Step {
+	first
+	second
+}
+
+fn f(step Step) int {
+	$if nobody_sets_it ? {
+		match step {
+			.first { return 1 }
+			.second { println('b') }
+		}
+	} $else {
+		return 2
+	}
+}
+
+fn main() {
+	println(f(.first))
 }
 -- without_marks.v --
 enum Color {
@@ -1268,6 +2112,7 @@ fn area(color Color) int {
 		red { return abs(-1) }
 		.green { return 2 }
 	}
+	return 0
 }
 
 fn table() ![string]int {
@@ -1659,29 +2504,6 @@ fn main() {
 	b = [[u64(3), 4]]
 	println(b)
 }
--- reference_to_option.v --
-fn main() {
-	mut n := ?int(1)
-	r := &n
-	if r == none {
-		return
-	}
-	unsafe {
-		*r? = 2
-	}
-	println(*r? + 1)
-}
--- fixed_size.v --
-fn sum(list [3]int) int {
-	return list[0] + list[1] + list[2]
-}
-
-fn main() {
-	mut n := sum([1, 2, 3].to_fixed_size())
-	p := unsafe { __addr(n) }
-	n = 3
-	println(*p)
-}
 -- target_through_a_pointer.v --
 fn main() {
 	unsafe {
@@ -1743,4 +2565,48 @@ fn C.labs(a int) &Nothing
 
 fn main() {
 	println('a')
+}
+-- shared_map_in_a_field.v --
+struct Cache {
+mut:
+	entries shared map[string]int
+}
+
+struct App {
+mut:
+	service Cache
+}
+
+fn count(c Cache, key string) {
+	c.entries[key] = 2
+	c.entries[key] += 2
+	c.entries[key]++
+	c.entries.delete(key)
+}
+
+fn main() {
+	app := App{}
+	app.service.entries['a']++
+	app.service.entries.clear()
+	count(app.service, 'a')
+}
+-- generic_without_return.v --
+struct Crate[T] {
+	v T
+}
+
+fn (c Crate[T]) opened() T {
+	println(c.v)
+}
+
+fn crated[T](v T) Crate[T] {
+	println(v)
+}
+
+fn nothing_returned[T](v T) T {
+	println(v)
+}
+
+fn main() {
+	println(nothing_returned(1))
 }

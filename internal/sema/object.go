@@ -48,6 +48,9 @@ type Object struct {
 	Pub   bool
 	Mut   bool
 	lent  bool // a copy of it is a reference as well; here it does not make objects larger
+	loose bool // it is assigned to, and nobody declared it
+	far   bool // V has it for a reference to its type, as in `for mut x in &list`
+	locks bool // its elements are `shared`
 	Type  Type // of locals and fields; use World.TypeOf otherwise
 	// Import is the key of the package a ModuleObj stands for, "" if not found.
 	Import string
@@ -80,9 +83,10 @@ func (o *Object) Same(p *Object) bool {
 
 // Import is one import of a file.
 type Import struct {
-	Path string // a.b.c
-	Name string // the name it is used by
-	Decl *syntax.ImportDecl
+	Path   string // a.b.c
+	Name   string // the name it is used by
+	Decl   *syntax.ImportDecl
+	guards []guard
 }
 
 type guard struct {
@@ -165,6 +169,10 @@ func NewUnit(path string, f *syntax.File) *Unit {
 func (u *Unit) collect(stmts []syntax.Stmt, guards []guard) {
 	for _, s := range stmts {
 		switch s := s.(type) {
+		case *syntax.ImportDecl:
+			if i := slices.IndexFunc(u.Imports, func(im Import) bool { return im.Decl == s }); i >= 0 {
+				u.Imports[i].guards = guards
+			}
 		case *syntax.ComptimeIfDecl:
 			for i, b := range s.If.Branches {
 				u.collect(b.Body.Stmts, append(slices.Clip(guards), guard{s.If, i}))
@@ -283,12 +291,20 @@ func (p *Package) add(o *Object) {
 }
 
 // instead reports whether o is used and not an earlier declaration of the same thing: that
-// one needs a flag, or o is what x.c.v has for C.
+// one needs a flag, or o is in a file for the flag that is given, or it is what x.c.v has for C.
 func (o *Object) instead(old *Object) bool {
 	if o.rare != old.rare {
 		return old.rare
 	}
+	if o.flagged() != old.flagged() {
+		return o.flagged()
+	}
 	return o.forC() && !old.forC() && (old.Unsure || !o.Unsure)
+}
+
+// flagged reports whether o is in a file that is there only with a flag, such as map_d_big.v.
+func (o *Object) flagged() bool {
+	return strings.Contains(filepath.Base(o.Unit.Path), "_d_")
 }
 
 func (o *Object) forC() bool {
@@ -301,10 +317,12 @@ func (p *Package) twice(old, o *Object) {
 		o.Unit != old.Unit && (special(o.Unit) || special(old.Unit)) {
 		return
 	}
-	if d, ok := o.Node.(*syntax.FnDecl); ok && d.Receiver != nil {
-		// Methods of List[T] and List[int] can live together.
-		if t := string(o.Unit.File.Src[d.Receiver.Type.Pos():d.Receiver.Type.End()]); strings.ContainsAny(t, "[.") {
-			return
+	for _, o := range []*Object{old, o} {
+		if d, ok := o.Node.(*syntax.FnDecl); ok && d.Receiver != nil {
+			// Methods of List[T] and List[int] can live together, and those of C.List and List.
+			if t := string(o.Unit.File.Src[d.Receiver.Type.Pos():d.Receiver.Type.End()]); strings.ContainsAny(t, "[.") {
+				return
+			}
 		}
 	}
 	p.dups = append(p.dups, [2]*Object{o, old})
@@ -499,9 +517,9 @@ func (p *Package) method(recv, name string) *Object {
 	return nil
 }
 
-// declares reports whether any declaration of type recv has the method or field.
+// declares reports whether any declaration of type recv has the method, function or field.
 func (p *Package) declares(recv, name string) bool {
-	if p.methods[methodKey{recv, name}] != nil {
+	if k := (methodKey{recv, name}); p.methods[k] != nil || p.statics[k] != nil {
 		return true
 	}
 	for _, o := range append([]*Object{p.typeOfReceiver(recv)}, p.again...) {
@@ -676,6 +694,17 @@ func condTruth(c syntax.Expr, t project.Target) project.Truth {
 			}
 		}
 	case *syntax.Binary:
+		if x, ok := c.X.(*syntax.Ident); ok && x.Name == "@BACKEND" {
+			native := t.Flag("native")
+			y, ok := c.Y.(*syntax.StringLit)
+			if !ok || y.E-y.P != int32(len("'c'")) || native != project.No { // no other has a name so short
+				return project.Maybe
+			} else if c.Op == syntax.Eq && t.Backend == "" || c.Op == syntax.Ne && t.Backend != "" {
+				return project.Yes
+			} else if c.Op == syntax.Eq || c.Op == syntax.Ne {
+				return project.No
+			}
+		}
 		a, b := condTruth(c.X, t), condTruth(c.Y, t)
 		switch c.Op {
 		case syntax.AndAnd:

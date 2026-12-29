@@ -55,6 +55,18 @@ func look(s *cache.Snapshot, path string, off int) (*view, int) {
 	return &view{s, f, in}, at
 }
 
+// lookAsBuilt is look, but code for another platform is read as such.
+func lookAsBuilt(s *cache.Snapshot, path string, off int) (*view, int) {
+	v, at := look(s, path, off)
+	if v == nil {
+		return nil, 0
+	}
+	if there := v.foreign(at); there != nil {
+		return there, off
+	}
+	return v, at
+}
+
 // near is look for what is only going to ask about the code at that place.
 func near(s *cache.Snapshot, path string, off int) (*view, int) {
 	v, at := look(s, path, off)

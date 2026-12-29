@@ -36,6 +36,8 @@ func TestSources(t *testing.T) {
 	}
 }
 
+// TestSourcesOfBuiltin chooses the files that are for the backend of V, as V does for
+// builtin alone.
 func TestSourcesOfBuiltin(t *testing.T) {
 	names := []string{"gc_notd_v3_backend.v", "map.v", "map_d_v3_backend.v", "string.v"}
 	if got := project.Host().Sources(names); !slices.Equal(got, names[2:]) {
@@ -43,6 +45,10 @@ func TestSourcesOfBuiltin(t *testing.T) {
 	}
 	if got := project.Host().Sources(names[:2]); !slices.Equal(got, names[:2]) { // an older V
 		t.Errorf("an older V builds %q", got)
+	}
+	linux := project.Target{OS: "linux", Arch: "amd64"}
+	if got := linux.For("int_d_v3_backend.v"); got != linux {
+		t.Errorf("the platform of a file of builtin is %v", got)
 	}
 }
 
@@ -68,16 +74,20 @@ func TestFor(t *testing.T) {
 	}
 }
 
-func TestForTest(t *testing.T) {
-	for _, tt := range []struct{ name, src, want string }{
-		{"a_test.v", "// vtest vflags: -w -d trace -cg\nmodule a\n", "trace"},
-		{"a_test.v", "module a\n// vtest vflags: -d first\n// vtest vflags: -define last=1", "last"},
-		{"a_test.v", "// vtest vflags: -d first\nfn f() {} // vtest vflags: -d not_a_line\n", "first"},
-		{"a_test.v", "// vtest vflags: -w\n", ""},
-		{"a.v", "// vtest vflags: -d trace\n", ""},
+// TestWith checks which flag a test asks for.
+func TestWith(t *testing.T) {
+	for text, want := range map[string]string{
+		"module main\n":                                                       "",
+		"// vtest vflags: -d big\nmodule main\n":                              "big",
+		"// vtest vflags: -w -d big -prod":                                    "big",
+		"// vtest build: linux\r\n// vtest vflags: -d big\r\n":                "big",
+		"// vtest vflags: -d big\n// vtest vflags: -w\n":                      "",
+		"// vtest vflags: -d\nmodule main\n":                                  "",
+		"module main\n// vtest vflags: -define big=1\n":                       "big",
+		"// vtest vflags: -d big\nfn f() {} // vtest vflags: -d not_a_line\n": "big",
 	} {
-		if got := (project.Target{}).ForTest(tt.name, tt.src).Define; got != tt.want {
-			t.Errorf("%s %q: got %q, want %q", tt.name, tt.src, got, tt.want)
+		if got := (project.Target{OS: "linux"}).With(text); got != (project.Target{OS: "linux", Define: want}) {
+			t.Errorf("%q: got %v, want %q", text, got, want)
 		}
 	}
 }
