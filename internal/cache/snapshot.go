@@ -89,8 +89,10 @@ func (f *File) Outline() *Outline {
 		return f.base.Outline()
 	}
 	f.outline.Do(func() {
-		u := f.unit.Load()
-		if u == nil { // its tree is not worth keeping only for this
+		var u *sema.Unit
+		if f.Open {
+			u = f.heads()
+		} else { // as in the index. Its tree is not worth keeping only for this
 			u = sema.NewUnit(f.Path, syntax.Skim(f.src))
 		}
 		b := outliners.Get().(*outliner)
