@@ -16,3 +16,4 @@
 ^test that a new name for a field breaks	vlib/v/tests/heap_local_review_cases_test\.v:.*	`[ab]` of vlib/v/tests/heap_local_review_cases_test\.v:4[01]:	the test counts the letters of the names of the fields
 ^test that a new name for a field breaks	vlib/flag/\w+_test\.v:.*	`(show_version|flag_value)` of vlib/flag/\w+_test\.v:	the test has the names of the fields as the flags that V makes of them: --show-version
 ^test that a new name for a enum breaks	vlib/x/multiwindow/service_native_appkit_final_nonreadback_red_test\.v:.*	`ServiceStatus` of 	the test looks for some code of the module without its spaces
+^test that a new name for a field breaks	cmd/tools/vpm/registry_server_test\.v:.*	`features` of cmd/tools/vpm/registry(_client)?\.v:	one struct writes the field in JSON and another reads it, when the test runs
