@@ -512,7 +512,10 @@ func (s *Server) change(p *lsp.DidChangeParams) {
 			from = lines.Offset(c.Range.Start.Line, c.Range.Start.Character)
 			to = max(from, lines.Offset(c.Range.End.Line, c.Range.End.Character))
 		}
-		f = f.Edited(from, to, c.Text)
+		was := f
+		if !s.guard("an edit", func() { f = was.Edited(from, to, c.Text) }) { // the text has to go on as in the editor
+			f = was.Replaced(from, to, c.Text)
+		}
 	}
 	if len(p.ContentChanges) == 0 { // only the version is new
 		f = f.Edited(0, 0, "")

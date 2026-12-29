@@ -1,7 +1,8 @@
 name: Judge
 
 # Checks a feature of the server on every file of the V repository: that of the branch,
-# judge/<track>, all of them on judge/all, or those that begin with a word on judge/<word>-all.
+# judge/<track>, or of the tracks that begin with a word on judge/<word>-all. All of them have more
+# parts than a run can.
 on:
   push:
     branches: ["judge/**", "!judge/names-answers"] # answers.yml has that one

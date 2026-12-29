@@ -477,7 +477,7 @@ func (c *checker) aliased(o *Object, x syntax.Expr) {
 
 // levels returns how many lists a type has inside of each other.
 func (c *checker) levels(t Type) (n int) {
-	for t = elemOf(c.under(t)); t != nil; t = elemOf(c.under(t)) {
+	for t = elemOf(c.under(t)); t != nil && n < maxLevels; t = elemOf(c.under(t)) {
 		n++
 	}
 	return n
@@ -1334,9 +1334,9 @@ func (c *checker) inEach(s syntax.Stmt) {
 	}
 	if !hasWord(c.unit.File.Src[s.Pos():s.End()], e.name) {
 		c.mute--
-		c.names++
+		c.onlyNames++
 		c.stmt(s)
-		c.names--
+		c.onlyNames--
 		c.mute++
 		return
 	}

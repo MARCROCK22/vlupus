@@ -177,6 +177,133 @@ func TestNamesItself(t *testing.T) {
 	}
 }
 
+// TestNamesItselfInside has types that are lists, pointers and so on of themselves: following
+// what is inside of them must end.
+func TestNamesItselfInside(t *testing.T) {
+	for _, of := range []string{"&%s", "[]%s", "[2]%s", "map[string]%s", "?%s", "!%s", "chan %s", "fn () %s", "fn () []%s", "fn (%s)"} {
+		src := "type Aa = " + fmt.Sprintf(of, "Aa") + "\ntype Bb = " + fmt.Sprintf(of, "Bb") + `
+
+interface Ii {
+	f(x Aa) Aa
+}
+
+struct Ss {}
+
+fn (s Ss) f(x Bb) Bb {
+	return x
+}
+
+fn use(mut a Aa, b Bb) {
+	println(a.x)
+	println(a.str())
+	for x in a {
+		println(x)
+	}
+	match a {
+		Bb {}
+		else {}
+	}
+	if a is int {}
+	c := a as int
+	a << [nothing]
+	a = b
+}
+`
+		dir := vtest.Write(t, "-- main.v --\nmodule main\n\n"+src)
+		in := cache.New(vtest.Config()).Check(filepath.Join(dir, "main.v"))
+		in.Diags()
+		w, a, b := in.World, in.World.TypeOf(in.Pkg.Lookup("Aa")), in.World.TypeOf(in.Pkg.Lookup("Bb"))
+		w.Implements(in.Pkg, in.Pkg.Lookup("Ss"), in.Pkg.Lookup("Ii"))
+		w.Fits(in.Pkg, a, b)
+		w.Members(in.Pkg, in.Unit, a)
+	}
+}
+
+// TestUnknownConstants has constants of which nothing is known, each made of the one before
+// twice: they must not be read again for each way there is to them.
+func TestUnknownConstants(t *testing.T) {
+	var b strings.Builder
+	for i := 60; i > 0; i-- {
+		fmt.Fprintf(&b, "const a%d = a%d + a%d\n", i, i-1, i-1)
+	}
+	dir := vtest.Write(t, "-- main.v --\nmodule main\n\n"+b.String()+"const a0 = nothing()\n\nfn main() {\n\tprintln(a60)\n}\n")
+	start := time.Now()
+	cache.New(vtest.Config()).Check(filepath.Join(dir, "main.v")).Diags()
+	if took := time.Since(start); took > time.Second {
+		t.Errorf("checking took %v", took)
+	}
+}
+
+// TestEnumsOfEachOther has enums whose values are made of those of others, up to of themselves.
+func TestEnumsOfEachOther(t *testing.T) {
+	var b strings.Builder
+	for i := range 60 { // each one asks for the next twice, and the last for the first
+		fmt.Fprintf(&b, "enum E%d {\n\ta = int(E%d.a) + int(E%d.a)\n\tb = 7\n}\n\n", i, (i+1)%60, (i+1)%60)
+	}
+	dir := vtest.Write(t, `-- main.v --
+module main
+
+enum One {
+	a = 1
+	b = int(Two.y)
+	c
+}
+
+enum Two {
+	x = 5
+	y = int(One.a) + 2
+}
+
+`+b.String())
+	in := cache.New(vtest.Config()).Check(filepath.Join(dir, "main.v"))
+	for _, x := range []struct {
+		enum  string
+		value int
+		want  int64
+		known bool
+	}{
+		{"Two", 1, 3, true}, {"One", 1, 3, true}, {"One", 2, 4, true}, {"Two", 1, 3, true},
+		{"E0", 0, 0, false}, {"E0", 1, 7, true}, {"E59", 0, 0, false}, {"E30", 1, 7, true},
+	} {
+		o := in.World.MembersOf(in.Pkg.Lookup(x.enum))[x.value]
+		n, _, ok := in.World.Number(o)
+		if ok != x.known || ok && n != x.want {
+			t.Errorf("%s.%s is %d, %v; want %d, %v", x.enum, o.Name, n, ok, x.want, x.known)
+		}
+	}
+}
+
+// TestLongCode has a lot of what is looked for in all of a function or of an enum.
+func TestLongCode(t *testing.T) {
+	check := func(src string) (int, time.Duration) {
+		dir := vtest.Write(t, "-- main.v --\nmodule main\n\n"+src)
+		start := time.Now()
+		diags := cache.New(vtest.Config()).Check(filepath.Join(dir, "main.v")).Diags()
+		return len(diags), time.Since(start)
+	}
+	variables := func(prefix string) string {
+		var b strings.Builder
+		for i := range 8000 {
+			fmt.Fprintf(&b, "\t%s%d := %d\n", prefix, i, i)
+		}
+		return "fn main() {\n" + b.String() + "}\n"
+	}
+	_, least := check(variables("_x"))
+	if n, took := check(variables("x")); n != 8000 || took > 8*least {
+		t.Errorf("%d unused variables in %v, want 8000 in about %v", n, took, least)
+	}
+	var enum, fields strings.Builder
+	for i := range 4000 {
+		fmt.Fprintf(&enum, "\ts%d = %d\n", i, i+1)
+	}
+	for i := range 2000 {
+		fmt.Fprintf(&fields, "\tf%d [Size.s%d]int\n", i, i+2000)
+	}
+	if _, took := check("enum Size {\n" + enum.String() + "}\n\nstruct Sizes {\n" + fields.String() + "}\n"); took > 8*least {
+		t.Errorf("the sizes took %v, want about %v", took, least)
+	}
+}
+
 // A stack that overflows cannot be recovered, so long and deep code must not make
 // the checker go too far down.
 func TestDeepCode(t *testing.T) {

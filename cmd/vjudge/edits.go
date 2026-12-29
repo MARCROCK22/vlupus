@@ -105,7 +105,7 @@ func typists(c *corpus, r *report, size func(src string) int, work func(*typist)
 				}
 				e.close(t.uri)
 				if u.part == 0 {
-					r.ok("files", 1)
+					r.tell("files", 1)
 				}
 				if took := time.Since(from); took > 4*time.Second {
 					fmt.Printf("%v for %s, part %d of %d, %d of work\n", took.Round(time.Second/10), c.rel(u.path), u.part+1, u.parts, each[u.path])
@@ -233,7 +233,7 @@ func (t *typist) check(places []int) error {
 		return err
 	}
 	t.e.compare("diagnostics", t.e.c.rel(t.path), encode(got), want)
-	t.e.r.ok("texts", 1)
+	t.e.r.tell("texts", 1)
 	for _, q := range all {
 		if err := t.e.wait(q.asked); err != nil {
 			return err
@@ -354,7 +354,7 @@ func (t *typist) typeIn(list []*syntax.FnDecl, seed int, slowly bool) error {
 	if err := t.write(all, slowly); err != nil {
 		return err
 	}
-	t.e.r.ok("functions that were edited", len(all))
+	t.e.r.tell("functions that were edited", len(all))
 	return nil
 }
 

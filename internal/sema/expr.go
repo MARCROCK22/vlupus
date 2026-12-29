@@ -50,13 +50,14 @@ func (e *env) under(t Type) Type { return e.w.Under(e.pkg, t) }
 
 // base is what t holds without aliases nor references, which can be of an alias too.
 func (e *env) base(t Type) Type {
-	for t = e.under(t); ; t = e.under(t) {
-		p, ok := t.(*Pointer)
+	for range maxLevels {
+		p, ok := e.under(t).(*Pointer)
 		if !ok {
-			return t
+			return e.under(t)
 		}
 		t = deref(p)
 	}
+	return nil // type P = &P
 }
 
 // expr types an expression. want is the type its context expects, which gives a

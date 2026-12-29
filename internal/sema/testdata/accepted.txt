@@ -3710,4 +3710,31 @@ fn main() {
 	println(isize(items[0]))
 	println(Size(items[0]))
 	println(isize('a'))
+-- attributes_apart.v --
+@[inline]; @[markused]; fn first() int {
+	return 1
+}
+
+@[inline]; @[markused]
+fn second() int {
+	return 2
+}
+
+fn main() {
+	println(first() + second())
+}
+-- step.v --
+type Step = fn () Step
+
+fn first() Step {
+	return second
+}
+
+fn second() Step {
+	return first
+}
+
+fn main() {
+	next := first()
+	next()
 }

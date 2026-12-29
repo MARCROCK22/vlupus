@@ -29,7 +29,7 @@ func inEditor(t *hearing, fresh *cache.Snapshot, path string, own []*clone) {
 	var rounds [][]*clone
 	for _, m := range own {
 		if m.fn.Name.Name == "main" && m.fn.Receiver == nil || slices.ContainsFunc(m.list, func(x mutant) bool { return x.where.P <= m.fn.Body.P }) {
-			t.ok("copies that are not only another body", 1)
+			t.tell("copies that are not only another body", 1)
 			continue
 		}
 		k := turns[m.fn]
@@ -51,7 +51,7 @@ func inEditor(t *hearing, fresh *cache.Snapshot, path string, own []*clone) {
 				}
 			}
 			if e.Exact() == e {
-				t.ok("edits that need the whole file", len(some))
+				t.tell("edits that need the whole file", len(some))
 			}
 			by := 0
 			for _, m := range some {
@@ -84,7 +84,7 @@ func inEditor(t *hearing, fresh *cache.Snapshot, path string, own []*clone) {
 				})
 				by += length - (m.fn.End() - m.fn.Sig.Pos())
 				if slices.Equal(got, want) {
-					t.ok("mutants written in the editor", len(m.list))
+					t.tell("mutants written in the editor, with the same errors as in a file just opened", len(m.list))
 					continue
 				}
 				k := 0
@@ -124,7 +124,7 @@ func afterEdits(c *corpus, r *report) error {
 	cache.Parallel(len(c.files), func(i int) {
 		path := c.files[i]
 		if time.Now().After(c.until) {
-			r.skip("files that there was no time to edit", 1)
+			r.late("files that there was no time to edit", 1)
 			return
 		}
 		head, tail := based(base, path)

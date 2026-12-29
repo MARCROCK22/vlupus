@@ -89,6 +89,12 @@ type parser struct {
 	left            int32    // where the last operand on the left of a statement begins
 	inField         bool     // the type of a field
 	names           []string // of the attributes that are being parsed
+	// noCasts has the tokens after an `&` where pointerCast found none. To look again, once
+	// for each level of `&A[[&A[[`, would take twice as long with each of them.
+	noCasts map[int]bool
+	// asWords has the conditions of `$if` that are only words for V, by their first token. What
+	// such a one reads after its `{` is read once more as the body.
+	asWords map[int]Expr
 	// decl is the first token of the declaration, and spares how many braces close nothing
 	// in the one that begins before the token sparesOf.
 	decl, spares, sparesOf int
@@ -535,8 +541,9 @@ func (p *parser) oldAttr() bool {
 
 func (p *parser) attrs() (out []*Attr) {
 	names := len(p.names)
+	apart := false // a `;` separates them
 	for p.k() == AttrOpen || p.k() == LBrack && p.oldAttr() {
-		if len(out) > 0 && !p.nl() {
+		if len(out) > 0 && !p.nl() && !apart {
 			p.errorAt(p.pos(), p.tok().End, sameBrackets)
 		}
 		a, closed := p.attr(names)
@@ -544,6 +551,7 @@ func (p *parser) attrs() (out []*Attr) {
 		if !closed {
 			break
 		}
+		apart = p.k() == Semi
 		p.skipSemis()
 	}
 	p.names = p.names[:names]
@@ -1776,22 +1784,24 @@ func (p *parser) fnAlias(d *TypeDecl, t *FnType) {
 			return false
 		case *Param:
 			if n.Name != nil {
-				Walk(n.Type, func(n Node) bool { return p.fnAliasName(d, n) })
+				Walk(n.Type, func(n Node) bool { return p.fnAliasName(d, t, n) })
 				return false
 			}
 		}
-		return p.fnAliasName(d, n)
+		return p.fnAliasName(d, t, n)
 	})
 }
 
-func (p *parser) fnAliasName(d *TypeDecl, n Node) bool {
+func (p *parser) fnAliasName(d *TypeDecl, t *FnType, n Node) bool {
 	id, ok := n.(*Ident)
 	switch {
 	case !ok:
 		_, qualified := n.(*Selector)
 		return !qualified
 	case id.Name == d.Name.Name:
-		p.errorAt(id.P, id.E, "the type of a function cannot have itself inside")
+		if len(t.Params) > 0 { // V does not look into one without parameters
+			p.errorAt(id.P, id.E, "the type of a function cannot have itself inside")
+		}
 	case len(d.TypeParams) == 0 && len(id.Name) == 1 && isTypeName(id.Name):
 		p.errorAt(d.Name.P, d.Name.E, "this type needs its type parameters: `"+d.Name.Name+"["+id.Name+"]`")
 	}

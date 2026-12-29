@@ -1117,7 +1117,7 @@ func (p *parser) pointerCast() Expr {
 		ofC = p.text(name) == "C"
 		name = q
 	}
-	if s := p.text(name); name.Kind != Name || !isBasic(s) && !isTypeName(s) && !ofC {
+	if s := p.text(name); name.Kind != Name || !isBasic(s) && !isTypeName(s) && !ofC || p.noCasts[p.i] {
 		return nil
 	}
 	i, errs := p.i, len(p.errs)
@@ -1125,7 +1125,14 @@ func (p *parser) pointerCast() Expr {
 	t := p.typ()
 	if p.k() != LParen || !p.attached() || len(p.errs) != errs {
 		p.beyond = p.beyond || p.partial && p.k() == EOF
+		long := p.i-i > 8 || len(p.errs) != errs
 		p.i, p.errs, p.gapAt = i, p.errs[:errs], 0
+		if long {
+			if p.noCasts == nil {
+				p.noCasts = map[int]bool{}
+			}
+			p.noCasts[i] = true
+		}
 		return nil
 	}
 	return p.call(t)
@@ -1832,15 +1839,22 @@ func (p *parser) condition(comptime bool) Expr {
 // flags parses the condition of a `$if`. For V it is only the words before the brace.
 func (p *parser) flags() Expr {
 	from, errs := p.i, len(p.errs)
-	var x Expr
-	if p.k() == LBrace {
-		return p.missingExpr()
-	} else if x = p.expr(precLowest); p.k() == LBrace && len(p.errs) == errs {
-		return x
+	x, again := p.asWords[from]
+	if !again {
+		if p.k() == LBrace {
+			return p.missingExpr()
+		}
+		if x = p.expr(precLowest); p.k() == LBrace && len(p.errs) == errs {
+			return x
+		}
 	}
 	for i := from; ; i++ {
 		switch t := p.toks[i]; {
 		case t.Kind == LBrace:
+			if p.asWords == nil {
+				p.asWords = map[int]Expr{}
+			}
+			p.asWords[from] = x
 			p.i, p.errs = i, p.errs[:errs]
 			return p.words(from, x)
 		case t.Kind == EOF || t.NL && i > from:

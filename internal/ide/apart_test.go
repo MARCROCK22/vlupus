@@ -722,6 +722,27 @@ func TestApartMany(t *testing.T) {
 	}
 }
 
+// TestApartFlags edits a function with a comment that gives the flags to build the file with.
+func TestApartFlags(t *testing.T) {
+	const line = "// vtest vflags: -d foo\n"
+	const without = "module main\n\nfn test_a() {\n\tx := 1\n\t$if foo ? {\n\t\tnothing()\n\t}\n}\n"
+	at := strings.Index(without, "\tx")
+	with := without[:at] + line + without[at:]
+	for _, src := range []string{with, without} {
+		path := filepath.Join(vtest.Write(t, "-- main_test.v --\n"+src), "main_test.v")
+		s := cache.New(vtest.Config()).WithOpen(path, src, 1)
+		ide.Diagnostics(s, path)
+		if src == with {
+			s = s.WithEdited(s.File(path).Edited(at, at+len(line), ""), 2)
+		} else {
+			s = s.WithEdited(s.File(path).Edited(at, at, line), 2)
+		}
+		if got, want := everything(s, path), everything(cache.New(vtest.Config()).WithOpen(path, s.File(path).Text(), 1), path); got != want {
+			t.Error(firstDifference(got, want))
+		}
+	}
+}
+
 // TestApartBuild edits a function above a comment that tells where the file is built.
 func TestApartBuild(t *testing.T) {
 	src := "module main\n\nfn f() {\n\treturn\n}\n\n" + strings.Repeat("\n", 1940) + "// one\n\n// vtest build: windows && linux\n\nfn g() {\n\tnothing()\n}\n"
