@@ -410,6 +410,18 @@ struct File {
 fn (f File) put(n int) int {
 	return n
 }
+-- app/disk.v --
+module main
+
+struct Disk {}
+-- app/disk_linux.v --
+module main
+
+fn (d Disk) spin() {}
+-- app/disk_windows.v --
+module main
+
+fn (d Disk) spin() {}
 -- app/main.v --
 module main
 
@@ -417,6 +429,10 @@ import sink
 
 interface Putter {
 	put(n int) int
+}
+
+interface Spinner {
+	spin()
 }
 
 fn main() {
@@ -439,6 +455,7 @@ fn main() {}
 	for _, x := range []struct{ file, at, want string }{
 		{"app/file.v", "File {", "Putter Writer"}, {"app/file.v", "put(", "put put"}, {"app/main.v", "Writer(", "File Null"},
 		{"app/main.v", "Putter {", "File Null"}, {"app/main.v", "put(", "put put put"}, {"other/main.v", "Other {", ""},
+		{"app/disk_linux.v", "spin(", "spin"}, {"app/disk_windows.v", "spin(", "spin"}, {"app/main.v", "spin(", "spin spin"},
 	} {
 		path := filepath.Join(dir, filepath.FromSlash(x.file))
 		var got []string

@@ -1,6 +1,7 @@
 package cache_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -8,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
+	"github.com/MARCROCK22/vlupus/internal/sema"
 	"github.com/MARCROCK22/vlupus/internal/vtest"
 )
 
@@ -78,6 +80,44 @@ func TestSnapshotsShare(t *testing.T) {
 	same := n.WithOpen(at("main.v"), n.File(at("main.v")).Text(), 3)
 	if same.File(at("main.v")).Unit() != n.File(at("main.v")).Unit() || same.World(same.Config.Target).Package(dir) != w2.Package(dir) {
 		t.Error("an edit without changes lost the analysis")
+	}
+}
+
+// TestManyPackages edits a project with more packages than those that a snapshot has
+// apart from the ones that it shares.
+func TestManyPackages(t *testing.T) {
+	src := project
+	const folders = 100
+	for i := range folders {
+		src += fmt.Sprintf("-- m%d/m.v --\nmodule m%[1]d\n\npub fn one() int {\n\treturn 1\n}\n-- m%[1]d/m_test.v --\nmodule m%[1]d\n\nfn test_one() {\n\tassert one() == 1\n}\n", i)
+	}
+	dir := vtest.Write(t, src)
+	at := func(i int, name string) string { return filepath.Join(dir, fmt.Sprint("m", i), name) }
+	s := cache.New(vtest.Config())
+	packages := func(s *cache.Snapshot, i int) [2]*sema.Package {
+		_, lib, _ := s.PackageOf(at(i, "m.v"))
+		_, test, _ := s.PackageOf(at(i, "m_test.v"))
+		return [2]*sema.Package{lib, test}
+	}
+	was := make([][2]*sema.Package, folders)
+	for i := range was {
+		was[i] = packages(s, i)
+	}
+	for edited := range folders {
+		n := s.WithEdits(map[string]string{at(edited, "m.v"): fmt.Sprintf("module m%d\n\npub fn two() int {\n\treturn 2\n}\n", edited)})
+		if got := messages(n, at(edited, "m_test.v")); !slices.Equal(got, []string{"undefined name `one`"}) {
+			t.Fatalf("after the edit of m%d: %q", edited, got)
+		}
+		for i := range was {
+			now := packages(n, i)
+			if i <= edited == (now[0] == was[i][0]) || i <= edited == (now[1] == was[i][1]) {
+				t.Fatalf("after the edit of m%d, those of m%d are the old ones: %v and %v", edited, i, now[0] == was[i][0], now[1] == was[i][1])
+			}
+		}
+		if got := messages(s, at(edited, "m_test.v")); len(got) > 0 {
+			t.Fatalf("the snapshot before the edit of m%d changed: %q", edited, got)
+		}
+		s = n
 	}
 }
 
