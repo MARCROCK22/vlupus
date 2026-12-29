@@ -549,7 +549,11 @@ func (c *completer) write(t sema.Type) {
 			switch {
 			case h.exact:
 			case o.Kind == sema.SumObj:
-				c.holding(w.Variants(o))
+				if all := w.MembersOf(o); len(all) > 0 {
+					c.variants(t, all)
+				} else {
+					c.holding(w.Variants(o))
+				}
 			case o.Name == "IError" && o.Pkg == w.Builtin:
 				c.form(KindFunction, "error('')", "error", "IError", toWrite, text("error('¦')"))
 			default:
@@ -577,6 +581,25 @@ func (c *completer) holding(types []sema.Type) {
 		case *sema.Array, *sema.Map:
 			c.empty(t, rank)
 		}
+	}
+}
+
+// variants offers those of the sum type t, which have names.
+func (c *completer) variants(t sema.Type, all []*sema.Object) {
+	typ, rank := c.pen(c.off).typ(t), toWrite
+	if len(all) > many {
+		rank = oneOfMany
+	}
+	for _, v := range all {
+		c.form(KindEnumMember, typ+"."+v.Name, v.Name, "", rank, func(p *pen, d *draft) bool {
+			d.add(p.typ(t) + "." + v.Spelled())
+			if v.Type != sema.Void {
+				d.add("(")
+				d.stop("")
+				d.add(")")
+			}
+			return typ != ""
+		})
 	}
 }
 

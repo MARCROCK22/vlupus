@@ -360,10 +360,17 @@ func (p *pen) zero(t sema.Type, depth int) string {
 			}
 			return null
 		case sema.SumObj:
-			if all := w.Variants(o); len(all) > 0 && len(w.Needs(pkg, all[0], nil)) > 0 { // it is an empty one of these
+			name := p.typ(t)
+			if name == "" || !p.in.Unit.Sees(w, pkg, t, o) {
 				return ""
 			}
-			if name := p.typ(t); name != "" && p.in.Unit.Sees(w, pkg, t, o) {
+			if all := w.MembersOf(o); len(all) > 0 {
+				if i := slices.IndexFunc(all, func(v *sema.Object) bool { return v.Type == sema.Void }); i >= 0 {
+					return name + "." + all[i].Spelled()
+				}
+				return ""
+			}
+			if all := w.Variants(o); len(all) > 0 && len(w.Needs(pkg, all[0], nil)) == 0 { // it is an empty one of these
 				return name + "{}"
 			}
 		case sema.StructObj:

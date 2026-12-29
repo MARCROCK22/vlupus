@@ -76,6 +76,8 @@ fn (s Square) area() int {
 
 type Either = Square | []int | string
 
+type Named = Wide(Square) | Nothing
+
 const usual = things.Opts{}
 
 fn build(n int) things.Opts {
@@ -112,6 +114,8 @@ fn of_any[T]() things.Opts {
 		{"fn f(h Handler) {\n\t_ := Many{hook: ¦}\n}", "fn {}, h"},
 		{"fn f(s Square) {\n\t_ := Many{shape: ¦}\n}", "Square{}, s"},
 		{"fn f(s Square) {\n\t_ := Many{either: ¦}\n}", "Square{}, []int{}, s"},
+		{"fn f(s Square, n Named) {\n\tmut to := n\n\tto = ¦\n}", "Named.Nothing, Named.Wide, n"},
+		{"fn f(s Square, n Named) {\n\tmut to := n\n\tto = Named.¦\n}", "Nothing, Wide"},
 		{"fn f() {\n\t_ := Many{err: ¦}\n}", "error('')"},
 		{"fn f(c Context, s string, n int) {\n\t_ := Many{text: ¦}\n}", "s, c.name"},
 

@@ -105,7 +105,8 @@ func (w *World) Fits(pkg *Package, to, from Type) bool {
 		s, c := w.decl(pkg, f), (&env{w: w, pkg: pkg, unit: o.Unit}).quiet()
 		return s != nil && s.Kind == StructObj && s.Lang == "" && !c.isIError(to) && c.implements(n, o, from)
 	case SumObj:
-		return len(n.Args) == 0 && slices.ContainsFunc(w.info(o).variants, func(v Type) bool { return Same(v, from) })
+		in := w.info(o)
+		return len(n.Args) == 0 && len(in.names) == 0 && slices.ContainsFunc(in.variants, func(v Type) bool { return Same(v, from) })
 	}
 	return false
 }

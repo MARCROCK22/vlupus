@@ -48,7 +48,7 @@ func taken(t *testing.T, archive, label string) string {
 // TestPostfix writes code around the value before a dot.
 func TestPostfix(t *testing.T) {
 	const head = "module main\n\nimport things\n\ntype Any = things.Opts | []int\n\nenum Side {\n\tleft\n\tright\n}\n\nstruct S {\nmut:\n\tnames []string\n}\n\n" +
-		"fn may() !int {\n\treturn 1\n}\n\nfn maybe() ?string {\n\treturn none\n}\n\nfn side() ?Side {\n\treturn none\n}\n\nfn table() !map[string]int {\n\treturn error('')\n}\n\nfn act() ! {}\n\n"
+		"type Expr = Num(int) | Void\n\nfn may() !int {\n\treturn 1\n}\n\nfn maybe() ?string {\n\treturn none\n}\n\nfn side() ?Side {\n\treturn none\n}\n\nfn table() !map[string]int {\n\treturn error('')\n}\n\nfn act() ! {}\n\n"
 	for _, c := range []struct{ code, label, want string }{
 		{"fn f(items []int) {\n\titems.¦\n}", "for!", "for ${1:item} in items {\n\t$0\n}"},
 		{"fn f(items []int) {\n\titems.fo¦\n}", "fori!", "for ${1:i}, ${2:item} in items {\n\t$0\n}"},
@@ -89,6 +89,7 @@ func TestPostfix(t *testing.T) {
 		{"fn f(l []int) {\n\tl.¦\n}", "append!", ""},
 		{"fn f(mut s S) {\n\ts.names.¦\n}", "append!", "s.names << $0"},
 		{"fn f(s Side) {\n\ts.¦\n}", "match!", "match s {\n\t.left {$1}\n\t.right {$2}\n}$0"},
+		{"fn f(e Expr) {\n\te.¦\n}", "match!", "match e {\n\tExpr.Num {$1}\n\tExpr.Void {$2}\n}$0"},
 		{"fn f(a Any) {\n\ta.¦\n}", "match!", "match a {\n\tthings.Opts {$1}\n\t[]int {$2}\n}$0"},
 		{"fn f() {\n\tthings.¦\n}", "print!", ""},
 		{"fn f() {\n\tS.¦\n}", "print!", ""},

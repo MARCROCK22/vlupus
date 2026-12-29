@@ -161,13 +161,16 @@ func (c *completer) postfix(start int, path []syntax.Node) {
 // match writes one of x, of the enum or the sum type o, with all of its branches.
 func (p *pen) match(d *draft, x string, o *sema.Object) bool {
 	var patterns []string
-	if o.Kind == sema.EnumObj {
-		for _, v := range p.in.World.MembersOf(o) {
-			if v.Kind == sema.EnumValueObj {
-				patterns = append(patterns, "."+v.Spelled())
-			}
+	members, before := p.in.World.MembersOf(o), ""
+	if o.Kind == sema.SumObj {
+		if before = p.typ(p.in.World.TypeOf(o)); before == "" {
+			return false
 		}
-	} else {
+	}
+	for _, v := range members {
+		patterns = append(patterns, before+"."+v.Spelled())
+	}
+	if len(members) == 0 {
 		for _, t := range p.in.World.Variants(o) {
 			patterns = append(patterns, p.typ(t))
 		}

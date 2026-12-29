@@ -14,7 +14,7 @@ import (
 func TestStatements(t *testing.T) {
 	const head = "module main\n\nimport things\n\ntype Any = things.Opts | []int\n\nenum Side {\n\tleft\n\tright\n}\n\n@[flag]\nenum Bits {\n\tone\n}\n\n" +
 		"fn may() !int {\n\treturn 1\n}\n\nfn maybe() ?string {\n\treturn none\n}\n\nfn act() ! {}\n\n" +
-		"struct Link {\n\tnext &Chain\n}\n\ntype Chain = Link | int\n\nfn open() ?shared things.Opts {\n\treturn none\n}\n\n"
+		"struct Link {\n\tnext &Chain\n}\n\ntype Chain = Link | int\n\ntype Expr = Num(int) | Void\n\nfn open() ?shared things.Opts {\n\treturn none\n}\n\n"
 	for _, c := range []struct{ code, want string }{
 		{"fn f() int {\n\tret¦\n}", "return ${1:0}$0"},
 		{"fn f() things.Opts {\n\treturn¦\n}", "return ${1:things.Opts{\\}}$0"},
@@ -29,6 +29,7 @@ func TestStatements(t *testing.T) {
 		{"fn f() {\n\tret¦\n}", ""},
 		{"fn f() things.Shape {\n\tret¦\n}", ""}, // it would be nil
 		{"fn f() Chain {\n\tret¦\n}", ""},        // it would be a Link without its reference
+		{"fn f() Expr {\n\tret¦\n}", "return ${1:Expr.Void}$0"},
 		{"fn f() int {\n\tdefer {\n\t\tret¦\n\t}\n}", ""},
 		{"fn f() int {\n\tg := fn () string { ret¦ }\n}", "return ${1:''}$0"},
 		{"fn f() int {\n\tprintln(ret¦)\n}", ""},

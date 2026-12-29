@@ -396,10 +396,11 @@ func (w *World) VariantsOf(pkg *Package, sum *Object) []*Object {
 func (w *World) Variants(o *Object) []Type { return w.info(o).variants }
 
 // MembersOf lists the fields and methods written in the declaration of an
-// interface, or the values in that of an enum.
+// interface, the values in that of an enum, or the variants in that of a sum type
+// which gives them names.
 func (w *World) MembersOf(o *Object) []*Object {
 	in := w.info(o)
-	return append(append([]*Object(nil), in.methods...), in.fields...)
+	return slices.Concat(in.methods, in.fields, in.names)
 }
 
 // Twins returns the other declarations of what o declares: those that files or
