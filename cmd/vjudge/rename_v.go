@@ -81,7 +81,8 @@ type tree struct {
 // searching is how long it looks for what breaks programs, and then for what breaks tests.
 const searching = 15 * time.Minute
 
-func (j *renames) compile() error {
+// prepare finds the changes that each file gets.
+func (j *renames) prepare() *newNames {
 	t := &newNames{renames: j, changes: map[string][]swap{}, named: map[string]*symbol{}, until: time.Now().Add(searching)}
 	for _, x := range merge(j.leaders()) {
 		if x.name != "" && len(x.name) > 1 {
@@ -111,6 +112,11 @@ func (j *renames) compile() error {
 			t.pages = append(t.pages, rel)
 		}
 	}
+	return t
+}
+
+func (j *renames) compile() error {
+	t := j.prepare()
 	folders := map[string][]string{}
 	for _, f := range j.c.files {
 		if rel := j.c.rel(f); !hidden(rel) {
