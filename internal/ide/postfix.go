@@ -61,7 +61,7 @@ func (c *completer) postfix(start int, path []syntax.Node) {
 		statement = opens(path[:i+1])
 	}
 	if fails {
-		if all := c.handlers(in, u, statement || addressed(around)); len(all) > 0 {
+		if all := c.handlers(in, u, statement || refers(around)); len(all) > 0 {
 			offer("or!", func(_ *pen, d *draft) bool { d.add(x + " "); all[0].in(d); return true })
 		}
 	}
@@ -208,11 +208,16 @@ func (h handler) in(d *draft) {
 	d.add(h.after)
 }
 
-// addressed reports whether the code around a value takes its address. V wants then a reference in
-// place of the value.
-func addressed(around syntax.Node) bool {
-	x, ok := around.(*syntax.Unary)
-	return ok && x.Op == syntax.Amp
+// refers reports whether the code around a value takes its address or shares it. V wants then a
+// reference in its place, or something that is shared already.
+func refers(around syntax.Node) bool {
+	switch n := around.(type) {
+	case *syntax.Unary:
+		return n.Op == syntax.Amp
+	case *syntax.DefineStmt:
+		return slices.ContainsFunc(n.Vars, func(b *syntax.Binding) bool { return b.Kind == syntax.KwShared })
+	}
+	return false
 }
 
 // handlers returns the ways to go on when a value of type t, an option or a result, is not there.

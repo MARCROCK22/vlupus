@@ -172,7 +172,7 @@ func (c *completer) unhandled(end int) {
 				return
 			}
 			_, statement := path[i-1].(*syntax.ExprStmt)
-			all := c.handlers(surroundingsOf(path[:i]), u, statement || addressed(path[i-1]))
+			all := c.handlers(surroundingsOf(path[:i]), u, statement || refers(path[i-1]))
 			for i, h := range all { // in this order
 				c.piece(h.before+h.value+h.after, toHandle+i-len(all), func(_ *pen, d *draft) bool { h.in(d); return true })
 			}

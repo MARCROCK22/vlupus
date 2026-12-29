@@ -14,7 +14,7 @@ import (
 func TestStatements(t *testing.T) {
 	const head = "module main\n\nimport things\n\ntype Any = things.Opts | []int\n\nenum Side {\n\tleft\n\tright\n}\n\n@[flag]\nenum Bits {\n\tone\n}\n\n" +
 		"fn may() !int {\n\treturn 1\n}\n\nfn maybe() ?string {\n\treturn none\n}\n\nfn act() ! {}\n\n" +
-		"struct Link {\n\tnext &Chain\n}\n\ntype Chain = Link | int\n\n"
+		"struct Link {\n\tnext &Chain\n}\n\ntype Chain = Link | int\n\nfn open() ?shared things.Opts {\n\treturn none\n}\n\n"
 	for _, c := range []struct{ code, want string }{
 		{"fn f() int {\n\tret¦\n}", "return ${1:0}$0"},
 		{"fn f() things.Opts {\n\treturn¦\n}", "return ${1:things.Opts{\\}}$0"},
@@ -49,6 +49,7 @@ func TestStatements(t *testing.T) {
 		{"fn f(m map[string]int) {\n\tx := m['a'] o¦\n}", "or { ${1:0} }$0 | or { return } | or { panic('$1') }$0"},
 		{"fn f(m map[string]?int) {\n\tx := m['a'] o¦\n}", "or { ${1:0} }$0 | or { return } | or { panic('$1') }$0"},
 		{"fn f(m map[string]int) {\n\tx := &m['a'] o¦\n}", "or { return } | or { panic('$1') }$0"},
+		{"fn f() {\n\tshared x := open() ¦\n}", "or { return } | or { panic('$1') }$0"},
 		{"fn f(s ?string) {\n\tx := s ¦\n}", "or { ${1:''} }$0 | or { return } | or { panic('$1') }$0"},
 		{"fn f() !int {\n\treturn maybe() ¦\n}", "or { return error('$1') }$0 | or { ${1:''} }$0 | or { panic('$1') }$0"},
 		{"fn f() {\n\tif x := may() ¦\n}", ""},
