@@ -1005,6 +1005,9 @@ fn (b Box) sized(s Size) string {
 	return ''
 }
 
+const known = 'a'
+__global nearby = 'b'
+
 `
 	for _, c := range []offers{
 		{"fn f(db int) {\n\tsql db {\n\t\ts¦\n\t}!\n}", "select: keyword, set", ""},
@@ -1023,6 +1026,11 @@ fn (b Box) sized(s Size) string {
 		{"fn f(db int) {\n\tx := sql db {\n\t\tselect from Box where size == .¦\n\t}!\n}", "small: value, large", "size"},
 		{"fn f(db int, b Box) {\n\tx := sql db {\n\t\tselect from User where name == b.sized(.¦)\n\t}!\n}", "small: value, large", "size"},
 		{"fn f(db int) {\n\tx := sql db {\n\t\tselect from Box where size == Size.¦\n\t}!\n}", "small: value, large", "size"},
+		{"fn f(db int, name string) {\n\tx := sql db {\n\t\tselect from User where name == ¦\n\t}!\n}", "name: variable string, nearby: variable string", "known id"}, // V looks for no constant
+		{"fn f(db int) {\n\tx := sql db {\n\t\tselect from User where id == 1 && name like k¦\n\t}!\n}", "", "known"},
+		{"fn f(db int) {\n\tx := sql db {\n\t\tselect from User where name in [k¦]\n\t}!\n}", "known: constant string", ""},
+		{"fn f(db int) {\n\tx := sql db {\n\t\tselect from User where id > 1 limit k¦\n\t}!\n}", "known: constant string", ""},
+		{"fn f(db int) {\n\tsql db {\n\t\tupdate User set name = k¦ where id == 1\n\t}!\n}", "known: constant string", ""},
 		{"fn f(db int, rows []User) {\n\tsql db {\n\t\tupdate User set name = rows.n¦ where id == rows.id\n\t}!\n}", "name: field string", ""},
 		{"fn f(filter User) {\n\twhere := {\n\t\tif title := filter.name {\n\t\t\tname == t¦\n\t\t},\n\t}\n\tx := 'sql'\n}", "title: variable string", ""},
 		{"fn f(db int) {\n\tx := sql db {\n\t\tselect from User where User.¦ == 1\n\t}!\n}", "id: field int", "size"},

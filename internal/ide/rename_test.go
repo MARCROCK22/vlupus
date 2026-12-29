@@ -1459,6 +1459,28 @@ fn has[T]() bool {
 }
 fn main() { println(has[Point]()) }
 `, "label", "main.v:1: struct Point { label string }\n? main.v:4"},
+		{"field with the name of an attribute", `
+-- main.v --
+struct Point { name| string }
+fn attr[T](attrs map[string]string) string {
+	mut out := ''
+	$for f in T.fields {
+		if f.name in ['x', 'name'] || 'name' != f.name { out += attrs['name'] }
+		match f.name {
+			'name', 'y' { out += 'name' }
+			else {}
+		}
+	}
+	return out
+}
+fn main() { println(attr[Point]({'name': 'a'})) }
+`, "label", "main.v:1: struct Point { label string }\n? main.v:5\n? main.v:5\n? main.v:7"},
+		{"field with the name of a value", `
+-- main.v --
+enum Color { red green }
+struct Paint { red| int }
+fn main() { println(Color.from('red')!) }
+`, "pink", "main.v:2: struct Paint { pink int }"},
 		{"page of veb that has the address of its name", `
 -- v.mod --
 Module {}

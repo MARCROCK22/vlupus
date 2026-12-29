@@ -283,7 +283,7 @@ func TestExpectedText(t *testing.T) {
 
 // TestOnlyFields offers nothing else where only another field can come.
 func TestOnlyFields(t *testing.T) {
-	const head = "struct Opts {\n\tone int\n\ttwo int\n}\n\nfn f(n int, o Opts) {}\n\nfn g(o Opts, n int) {}\n\nfn main() {\n\tn := 1\n\t"
+	const head = "struct Opts {\n\tone int\n\ttwo int\n}\n\nfn f(n int, o Opts) {}\n\nfn g(o Opts, n int) {}\n\nfn h(n int, a ?string, b ?int, o Opts) {}\n\nfn main() {\n\tn := 1\n\t"
 	for _, c := range []offers{
 		{"f(1, one: 1, ¦)", "two", "n one println"},
 		{"f(1, ¦)", "one, two, n", ""},
@@ -291,6 +291,11 @@ func TestOnlyFields(t *testing.T) {
 		{"f(1,\n\t\tone: 1\n\t\t¦\n\t)", "two", "n one println"},
 		{"f(¦)", "n", "one two"}, // the number has to come before the options
 		{"f(tw¦)", "", "two"},
+		{"h(1, ¦)", "one, two, n", ""}, // the options between may be left out
+		{"h(1, tw¦)", "two", ""},
+		{"h(1, 'a', tw¦)", "two", ""},
+		{"h(1, one: 1, ¦)", "two", "one"},
+		{"h(tw¦)", "", "two"},
 	} {
 		c.code += "\n}"
 		c.check(t, "main.v", head)

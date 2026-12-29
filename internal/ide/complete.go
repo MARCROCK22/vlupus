@@ -360,6 +360,15 @@ func (c *completer) sql() *syntax.Sql {
 // sqlNames offers the words of SQL and the columns that a statement of the block can name.
 func (c *completer) sqlNames(s *syntax.Sql) {
 	c.offer(sqlWords, 1, nil)
+	if c.comparing() { // V only looks for variables there, not for constants nor for other columns
+		c.restrict(func(o *sema.Object) bool {
+			return o == nil || o.Kind != sema.ConstObj || o.Pkg != nil && o.Pkg != c.in.World.Builtin && !o.Pkg.SameModule(c.in.Pkg)
+		})
+		c.loose = slices.DeleteFunc(c.loose, func(l loose) bool {
+			return l.obj != nil && l.obj.Kind == sema.ConstObj && !strings.Contains(l.Label, ".")
+		})
+		return
+	}
 	var at *syntax.SqlStmt // the last that begins before
 	for _, x := range s.Stmts {
 		if x.Pos() < c.start {
@@ -373,6 +382,25 @@ func (c *completer) sqlNames(s *syntax.Sql) {
 			}
 		}
 	}
+}
+
+// comparing reports whether the place is right after a comparison of a query.
+func (c *completer) comparing() bool {
+	before := strings.TrimRight(c.src[:c.start], " \t\r\n")
+	if before == "" {
+		return false
+	}
+	if last := before[len(before)-1]; last == '=' {
+		before = before[:len(before)-1]
+		return before != "" && strings.IndexByte("=!<>", before[len(before)-1]) >= 0
+	} else if last == '<' || last == '>' {
+		return true
+	}
+	from := len(before)
+	for from > 0 && isWord(before[from-1]) {
+		from--
+	}
+	return slices.Contains([]string{"in", "like", "ilike"}, before[from:])
 }
 
 // stored offers the columns for the conditions that a variable has, { name == x, ... }, which are
@@ -1269,8 +1297,11 @@ func (c *completer) literalField(start int) bool {
 			}
 			c.infers = generic(c.in.World, ci.Obj)
 			pos := c.before(n.Args, start)
-			f := *ci.Fn.Shown()
-			f.Params = f.Params[:min(len(f.Params), pos+1)] // V takes no options before the others are given
+			f, last := *ci.Fn.Shown(), pos
+			for last < len(f.Params)-1 && c.optional(f.Params[last].Type) {
+				last++
+			}
+			f.Params = f.Params[:min(len(f.Params), last+1)] // V takes no options before the others are given
 			t := c.in.World.OptionsOf(c.in.Pkg, &f, pos)
 			o := c.in.World.DeclOf(c.in.Pkg, t)
 			named := c.fieldNames(t, c.in.World.Fields(c.in.Pkg, t), n.Args, start, true, o != nil && o.Name == "struct")
@@ -1280,6 +1311,12 @@ func (c *completer) literalField(start int) bool {
 		}
 	}
 	return false
+}
+
+// optional reports whether an argument of type t can be left out.
+func (c *completer) optional(t sema.Type) bool {
+	_, ok := c.in.World.Under(c.in.Pkg, t).(*sema.Option)
+	return ok
 }
 
 // before counts the arguments before the one at start. Those with a name that are together
