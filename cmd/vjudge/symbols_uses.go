@@ -540,7 +540,7 @@ var (
 	named   = regexp.MustCompile(`([(,] ?(?:mut )?)(\w+) ([\w\[&?!(.])`)
 	module  = regexp.MustCompile(`\b[a-z_]\w*\.`)
 	unnamed = regexp.MustCompile(`\b(\w+\.)*Anon(Struct|Union)_\w+`)
-	simpler = strings.NewReplacer("fn(", "fn (", "!void", "!", "?void", "?", "mut ?&", "mut ?", "byteptr", "&u8", "charptr", "&char")
+	simpler = strings.NewReplacer("fn(", "fn (", "!void", "!", "?void", "?", "mut ?&", "mut ?", "byteptr", "&u8", "charptr", "&char", "chan mut ", "chan &")
 )
 
 // plainType writes a type without what V and vlupus only write in another way: the names of
