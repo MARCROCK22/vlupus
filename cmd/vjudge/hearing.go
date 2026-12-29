@@ -139,7 +139,7 @@ func (t *hearing) ask(all []*clone, first bool, refused *[]*clone, f func(*clone
 			}
 		}
 		if len(good) == len(all) {
-			t.skip(how.String(), count(all))
+			t.leave(how, count(all))
 			return
 		}
 		all = good
@@ -176,7 +176,7 @@ func (t *hearing) careful(all []*clone) {
 			}
 		}
 		if len(rest) == len(all) {
-			t.skip(how.String(), len(rest))
+			t.leave(how, len(rest))
 			return
 		}
 		all = rest
@@ -194,6 +194,15 @@ const (
 
 func (o outcome) String() string {
 	return "mutants that " + [...]string{"V checks", "V does not get to", "V takes too long with", "there was no time for"}[o]
+}
+
+// leave counts n mutants that are not judged because of how V ended.
+func (t *hearing) leave(how outcome, n int) {
+	if how == late {
+		t.late(how.String(), n)
+	} else {
+		t.skip(how.String(), n)
+	}
 }
 
 // read lets V and vlupus read a program with some copies.
@@ -223,8 +232,8 @@ func (t *hearing) read(all []*clone, first bool) outcome {
 		texts[path] = b.String() + tail
 	}
 	says, err := t.v.check(t.p.target, t.p.key, texts, t.flags()...)
-	t.ok("tenths of a second of V", int(says.took.Seconds()*10+0.5))
-	t.ok("times that V reads a program", 1)
+	t.tell("tenths of a second of V", int(says.took.Seconds()*10+0.5))
+	t.tell("times that V reads a program", 1)
 	if err != nil || says.late || strings.Contains(says.loose, "memory usage reached") {
 		return stopped
 	}

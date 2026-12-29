@@ -304,14 +304,14 @@ func (j *renames) file(path string) {
 			continue
 		}
 		if x.refs.has(at) {
-			j.r.ok("uses that are references of their declaration", 1)
+			j.r.tell("uses that are references of their declaration", 1)
 		} else {
 			j.r.bad("use that is not a reference", j.place(at), "`%s`, declared in %s", x.obj.Name, j.place(x.at))
 		}
 		// A name may stand for two things, such as the field and the type that it embeds.
 		// What is asked there is about the first one.
 		if first := in.UseAt(u.Span.Pos()); !u.Obj.Same(first.Obj) {
-			j.r.ok("second meanings of a name, which nobody can ask about there", 1)
+			j.r.tell("second meanings of a name, which nobody can ask about there", 1)
 			continue
 		}
 		if u.Def && at == x.at {
@@ -367,7 +367,7 @@ func (j *renames) several(in *sema.Info, at point) {
 		j.r.bad("references of what a branch for several types uses", j.place(at), "%d, and %d from the declarations", len(got), len(want))
 		return
 	}
-	j.r.ok("names that a branch for several types uses, with the references of all they mean", 1)
+	j.r.tell("names that a branch for several types uses, with the references of all they mean", 1)
 }
 
 // sameFrom asks for the references from a use.
@@ -380,7 +380,7 @@ func (j *renames) sameFrom(x *symbol, at point) {
 		j.r.bad("references that depend on where they are asked", j.place(at), "`%s`: %d, and %d from %s", x.obj.Name, len(got), len(x.refs), j.place(x.at))
 		return
 	}
-	j.r.ok("files that give the references of a declaration", 1)
+	j.r.tell("files that give the references of a declaration", 1)
 }
 
 // declaration checks what a rename changes against the references.
@@ -413,7 +413,7 @@ func (j *renames) declaration(x *symbol) {
 			return
 		}
 	}
-	j.r.ok("renamed "+kind, 1)
+	j.r.tell("renamed "+kind+", in all its references", 1)
 }
 
 // also returns the other declarations that change with one, but for those that are not for
@@ -447,7 +447,7 @@ func (j *renames) renameable(in *sema.Info, path string, off int, ready map[*sym
 	if u != nil && u.Obj != nil {
 		if x := j.declared(u.Obj); x != nil {
 			if ready[x] || x.member() && x.ready.Add(1) > 4 {
-				j.r.ok("prepareRename of a declaration that was asked about before", 1)
+				j.r.tell("prepareRename of a declaration that was asked about before", 1)
 				return
 			}
 			ready[x] = true
@@ -460,9 +460,9 @@ func (j *renames) renameable(in *sema.Info, path string, off int, ready map[*sym
 		if can != (err == nil) {
 			j.r.bad("prepareRename of a name that is not known, or of several members", j.place(at), "%s %v", name, err)
 		} else if can {
-			j.r.ok("prepareRename that agrees with rename", 1)
+			j.r.tell("prepareRename that agrees with rename", 1)
 		} else {
-			j.r.ok("prepareRename of a name that is not known", 1)
+			j.r.tell("prepareRename of a name that is not known", 1)
 		}
 		return
 	}
@@ -477,7 +477,7 @@ func (j *renames) renameable(in *sema.Info, path string, off int, ready map[*sym
 	case x == nil && !j.refused(u.Obj, at, err):
 		j.r.bad("name without a declaration that is not renamed", j.place(at), "`%s`: %v", u.Obj.Name, err)
 	default:
-		j.r.ok("prepareRename that agrees with rename", 1)
+		j.r.tell("prepareRename that agrees with rename", 1)
 	}
 }
 

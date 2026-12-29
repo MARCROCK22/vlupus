@@ -329,7 +329,7 @@ func (t *retyper) judge(n usedName, right, skip map[string]int) {
 		}
 		if len(found) == 0 {
 			if list != nil && list.Partial && stage != all {
-				right["there are more, typed: "+stage]++
+				skip["the list was cut before it, typed: "+stage]++
 				continue
 			}
 			if why := cmp.Or(t.undeclared(n, u), t.refused(where)); why != "" {

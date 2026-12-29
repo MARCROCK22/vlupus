@@ -17,7 +17,8 @@ running the compiler while you type.
 - **Rename** across the project, refused if any name would change its meaning
 - **Formatting** with `v fmt`, semantic colors and, if you want them, inlay hints
 
-When it is not certain of something it says nothing. If it reports an error, V should too.
+When it is not certain of something it says nothing. If it reports an error, V should too, but for a
+few names that do not exist and that V lets pass.
 
 ## Speed
 

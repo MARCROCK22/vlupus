@@ -55,7 +55,7 @@ func cross(c *corpus, r *report) error {
 					continue
 				}
 				x.leave(n % 4)
-				r.ok("files that took part", len(parts[n]))
+				r.tell("files that took part", len(parts[n]))
 			}
 		})
 	}

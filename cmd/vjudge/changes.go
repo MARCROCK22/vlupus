@@ -367,6 +367,7 @@ type parsed struct {
 	tree string
 	line int // of the first error, or 0
 	msg  string
+	gone bool // V does not come back from it
 }
 
 // judge compares what V and vlupus make of what there is in the batch.
@@ -409,6 +410,9 @@ func read(text string) *ours {
 }
 
 func (b *batch) compare(p pair, was, is *ours, before, now parsed) {
+	if before.gone || now.gone {
+		return // it is counted already
+	}
 	if before.line > 0 || was.msg != "" {
 		if !p.whole {
 			b.cut(p.d, p.patch, true)
@@ -499,11 +503,11 @@ func (b *batch) v(texts []string) (out []parsed, err error) {
 			if !ok || err != nil {
 				return nil, fmt.Errorf("it says %q", line)
 			}
-			out = append(out, parsed{tree, n, msg})
+			out = append(out, parsed{tree: tree, line: n, msg: msg})
 		}
 		if len(out) == first { // this one is too much for it, and not all of those before
 			b.skip("V does not come back: "+fmt.Sprint(err), 1)
-			out = append(out, parsed{"", 1, "nothing"})
+			out = append(out, parsed{gone: true})
 		}
 	}
 	return out, nil

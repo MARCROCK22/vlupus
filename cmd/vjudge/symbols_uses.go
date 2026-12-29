@@ -529,7 +529,7 @@ func (j *uses) highlighted(f *listed, same map[declares][]int) {
 	if err != nil || !slices.Equal(got, want) {
 		j.bad("highlights: the server tells other places", j.at(f, at), "%v: %v, not %v", err, got, want)
 	} else {
-		j.r.ok("documentHighlight: files asked to the server", 1)
+		j.r.tell("documentHighlight: files asked to the server", 1)
 	}
 }
 

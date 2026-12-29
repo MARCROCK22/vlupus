@@ -95,6 +95,8 @@ func (x wrongColumn) judge(c *corpus, r *report, s *cache.Snapshot, v compiler, 
 		}
 	}
 	switch {
+	case strings.HasPrefix(why, silent):
+		r.bad("V does not answer", at, "%s: %s", x.name, why)
 	case ours == "" && why == "":
 		r.ok("a wrong column that both accept: "+x.what, 1)
 	case ours == "":
@@ -125,8 +127,11 @@ func (v compiler) toC(what string, flags ...string) (text, why string) {
 			return "", general(strings.TrimSpace(msg))
 		}
 	}
-	return "", fmt.Sprint(err)
+	return "", silent + fmt.Sprint(err)
 }
+
+// silent is what toC says before how V ended, if it does not say why.
+const silent = "without an error: "
 
 // queried is a query as V writes it in C.
 type queried struct {

@@ -465,7 +465,7 @@ func (w *tryout) ask(why string, list []*rewrite, none bool) (out []*fault) {
 	}
 	cmd := exec.Command(v, args...)
 	cmd.Dir = w.root
-	text, _ := cmd.CombinedOutput()
+	text, err := cmd.CombinedOutput()
 	for l := range bytes.Lines(text) {
 		var e struct {
 			File, Severity, Message string
@@ -492,6 +492,9 @@ func (w *tryout) ask(why string, list []*rewrite, none bool) (out []*fault) {
 			}
 		}
 		out = append(out, f)
+	}
+	if err != nil && len(out) == 0 { // it does not say that all is right
+		w.r.bad("V fails without an error", w.c.rel(w.p.input[0]), "%s: %v: %.300s", why, err, text)
 	}
 	return out
 }

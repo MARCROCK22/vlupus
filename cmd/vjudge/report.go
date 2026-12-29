@@ -14,16 +14,19 @@ import (
 
 // report counts the answers that are right and keeps those that are not.
 type report struct {
-	mu      sync.Mutex
-	right   map[string]int // by what was checked
-	wrong   map[string][]string
-	excused map[string]int      // by reason
-	skipped map[string]int      // what nobody judges, by reason
-	where   map[string][]string // examples of it
-	empty   map[string]int      // where there is nothing to judge, by what is there
-	missed  map[string][]string // what only V refuses
-	known   []excuse
-	live    bool // to print what is wrong as soon as it is found
+	mu       sync.Mutex
+	right    map[string]int // by what was checked
+	wrong    map[string][]string
+	excused  map[string]int      // by reason
+	pardoned map[string][]string // what they are, by reason
+	skipped  map[string]int      // what nobody judges, by reason
+	where    map[string][]string // examples of it
+	empty    map[string]int      // where there is nothing to judge, by what is there
+	aside    map[string]int      // what is no answer of V, by what it is
+	missed   map[string][]string // what only V refuses
+	known    []excuse
+	live     bool // to print what is wrong as soon as it is found
+	short    bool // there was no time for all
 }
 
 type excuse struct {
@@ -33,12 +36,17 @@ type excuse struct {
 
 // newReport reads known/<track>.txt: a regular expression, a tab and the reason in each line.
 func newReport(track string) *report {
-	r := &report{right: map[string]int{}, wrong: map[string][]string{}, excused: map[string]int{}, skipped: map[string]int{}, where: map[string][]string{}, empty: map[string]int{}, missed: map[string][]string{}}
+	r := &report{right: map[string]int{}, wrong: map[string][]string{}, excused: map[string]int{}, pardoned: map[string][]string{}, skipped: map[string]int{}, where: map[string][]string{}, empty: map[string]int{}, aside: map[string]int{}, missed: map[string][]string{}}
 	text, _ := known.ReadFile("known/" + track + ".txt")
 	for line := range strings.Lines(string(text)) {
-		if what, reason, ok := strings.Cut(strings.TrimSpace(line), "\t"); ok && !strings.HasPrefix(line, "#") {
-			r.known = append(r.known, excuse{regexp.MustCompile(what), strings.TrimSpace(reason)})
+		if line = strings.TrimSpace(line); line == "" || line[0] == '#' {
+			continue
 		}
+		what, reason, ok := strings.Cut(line, "\t")
+		if !ok || strings.Contains(reason, "\t") { // a tab of the expression is written \t
+			panic(fmt.Sprintf("known/%s.txt: there has to be one tab, before the reason: %s", track, line))
+		}
+		r.known = append(r.known, excuse{regexp.MustCompile(what), strings.TrimSpace(reason)})
 	}
 	return r
 }
@@ -48,6 +56,22 @@ func (r *report) ok(what string, n int) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.right[what] += n
+}
+
+// tell counts what V has not said: how many there are of something, or how often vlupus agrees
+// with itself.
+func (r *report) tell(what string, n int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.aside[what] += n
+}
+
+// late counts n things that there was no time for. The part does not pass then.
+func (r *report) late(what string, n int) {
+	r.skip(what, n)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.short = true
 }
 
 // skip counts n places that cannot be judged, and keeps some of them as examples.
@@ -75,6 +99,7 @@ func (r *report) bad(group, place, format string, args ...any) {
 	for _, k := range r.known {
 		if k.what.MatchString(line) {
 			r.excused[k.reason]++
+			r.pardoned[k.reason] = append(r.pardoned[k.reason], line)
 			return
 		}
 	}
@@ -99,10 +124,14 @@ func (r *report) miss(group, place, format string, args ...any) {
 	r.missed[group] = append(r.missed[group], line)
 }
 
-// print writes every wrong answer in a file and a summary, and tells if there are none.
+// print writes every wrong answer in a file and a summary, and tells if there are none, and all
+// that there was to judge has been.
 func (r *report) print(path string) bool {
 	for _, k := range slices.Sorted(maps.Keys(r.right)) {
 		fmt.Printf("  %9d right: %s\n", r.right[k], k)
+	}
+	for _, k := range slices.Sorted(maps.Keys(r.aside)) {
+		fmt.Printf("  %9d not told by V: %s\n", r.aside[k], k)
 	}
 	for _, k := range slices.Sorted(maps.Keys(r.excused)) {
 		fmt.Printf("  %9d known: %s\n", r.excused[k], k)
@@ -120,7 +149,22 @@ func (r *report) print(path string) bool {
 		list("missed, which is not wrong", r.missed, strings.TrimSuffix(path, ".tsv")+"-missed.tsv")
 		fmt.Println()
 	}
-	return list("wrong", r.wrong, path) == 0
+	if len(r.pardoned) > 0 {
+		list("known", r.pardoned, strings.TrimSuffix(path, ".tsv")+"-known.tsv")
+		fmt.Println()
+	}
+	for _, k := range r.known {
+		if r.excused[k.reason] == 0 {
+			fmt.Printf("  not needed in this part: %s\n", k.reason)
+		}
+	}
+	none := list("wrong", r.wrong, path) == 0
+	if r.short {
+		fmt.Println("there was no time for all")
+	} else if len(r.right) == 0 {
+		fmt.Println("nothing was judged")
+	}
+	return none && !r.short && len(r.right) > 0
 }
 
 // list writes all the lines of some groups in a file and prints how many there are, with

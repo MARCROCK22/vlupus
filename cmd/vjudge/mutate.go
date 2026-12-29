@@ -77,7 +77,7 @@ func mutations(c *corpus, r *report) error {
 			if p.size > small && !c.mine(fmt.Sprint(k, i)) {
 				continue
 			}
-			r.ok("mutants", count(all))
+			r.tell("mutants", count(all))
 			t := &hearing{corpus: c, report: r, s: s, p: p}
 			work <- func(v *workshop) {
 				t.v = v
