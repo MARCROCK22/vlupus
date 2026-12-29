@@ -297,12 +297,20 @@ func (m *clone) refused(t *hearing) (is bool) {
 	return is
 }
 
-// twins reports whether the variable that is not `mut` now has a name that others have.
+// twins reports whether the variable that is not `mut` now has a name that others have. The one
+// of `for i := 0; i < n; i++` can change without it.
 func (m *clone) twins() bool {
 	n := 0
 	syntax.Walk(m.fn, func(x syntax.Node) bool {
-		if b, ok := x.(*syntax.Binding); ok && b.Mut && b.Name.Name == m.list[0].about {
-			n++
+		switch x := x.(type) {
+		case *syntax.Binding:
+			if x.Mut && x.Name.Name == m.list[0].about {
+				n++
+			}
+		case *syntax.For:
+			if s, ok := x.Init.(*syntax.DefineStmt); ok && !s.Vars[0].Mut && s.Vars[0].Name.Name == m.list[0].about {
+				n++
+			}
 		}
 		return true
 	})

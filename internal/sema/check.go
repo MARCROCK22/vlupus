@@ -1114,7 +1114,8 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 		}
 		ret := c.params(d.Params, d.Ret)
 		if d.Receiver != nil && GivesPage(ret) {
-			if o, _ := c.local("ctx"); o == nil && !slices.ContainsFunc(d.Params, func(p *syntax.Param) bool { return c.isContext(p, ret.(*Named)) }) {
+			has := func(p *syntax.Param) bool { return c.isContext(p, ret.(*Named)) }
+			if o, _ := c.local("ctx"); o == nil && !has(d.Receiver) && !slices.ContainsFunc(d.Params, has) {
 				var t Type
 				if ctx := c.pkg.Lookup("Context"); ctx != nil && ctx.Kind == StructObj {
 					t = named(ctx, nil)

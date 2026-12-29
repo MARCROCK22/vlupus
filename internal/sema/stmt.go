@@ -579,8 +579,14 @@ func (c *checker) define(s *syntax.DefineStmt) {
 
 // isTemplate reports whether x is the text of a template, as $tmpl('a.txt') and $veb.html() are.
 func isTemplate(x syntax.Expr) bool {
+	names := []string{"tmpl", "html"}
+	if call, ok := x.(*syntax.Call); ok {
+		if s, ok := call.Fn.(*syntax.Selector); ok {
+			x, names = s.X, []string{"veb", "vweb"}
+		}
+	}
 	m, ok := x.(*syntax.ComptimeCall)
-	return ok && slices.Contains([]string{"tmpl", "html", "veb", "vweb"}, m.Name.Name)
+	return ok && slices.Contains(names, m.Name.Name)
 }
 
 // lends reports `&x`, that is kept in a variable, if x is a constant. If the variable can change
@@ -930,7 +936,7 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 					c.toElement(o, r, rt)
 				}
 				if from, ok := r.(*syntax.Ident); ok {
-					if _, list := lt.(*Array); list && identical(lt, rt) && !c.unchecked() {
+					if _, list := lt.(*Array); list && rt != nil && identical(lt, rt) && !c.unchecked() {
 						c.errorf(r, "copy", "`"+id.Name+"` would share its elements with `"+from.Name+"`: use `"+from.Name+".clone()`")
 					}
 					c.copies(r, rt, false)

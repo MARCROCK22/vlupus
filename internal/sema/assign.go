@@ -195,13 +195,14 @@ func (c *checker) assignableArg(to, from Type) bool {
 	if p, ok := c.under(to).(*Pointer); ok && c.under(from) == String && byteLike(c.under(p.Elem)) {
 		return true
 	}
-	return c.embeds(from, to, map[*Object]bool{})
+	return c.embeds(from, to, true, map[*Object]bool{})
 }
 
 // embeds reports whether struct t embeds struct in, which it can stand for in a
-// call. done holds the structs looked into already, here and in the functions
-// below: half-written code can make types contain each other.
-func (c *checker) embeds(t, in Type, done map[*Object]bool) bool {
+// call. unknown is the answer for one that embeds what does not exist. done holds the
+// structs looked into already, here and in the functions below: half-written code can
+// make types contain each other.
+func (c *checker) embeds(t, in Type, unknown bool, done map[*Object]bool) bool {
 	n, ok := c.base(t).(*Named)
 	if !ok {
 		return false
@@ -213,7 +214,7 @@ func (c *checker) embeds(t, in Type, done map[*Object]bool) bool {
 	done[o] = true
 	for _, em := range c.w.info(o).embeds {
 		em = subst(em, typeArgs(o.TypeParams(), n.Args))
-		if identical(c.base(em), c.base(in)) || c.embeds(em, in, done) {
+		if b := c.base(em); b == nil && unknown || b != nil && identical(b, c.base(in)) || c.embeds(em, in, unknown, done) {
 			return true
 		}
 	}
