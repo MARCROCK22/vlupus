@@ -61,7 +61,7 @@ func TestFill(t *testing.T) {
 		{"b := Box{¦}", "", ""},             // of what, V cannot know
 		{"b := Box{ v: 'a'¦ }", "Box[string]", "b := Box{ v: 'a', n: 0 }"},
 		{"m := Mine{¦}", "Mine", "m := Mine{ m: 0 }"},
-		{"m := C.half{¦}", "C.half", "m := C.half{ m: 0 }"},
+		{"m := C.half{¦}", "C.half", "m := C.half{ n: 0, m: 0 }"},
 		{"t := Twin{¦}", "Twin", "t := Twin{ c: 0 }"},
 		{"t := Twin{ a: 1¦ }", "", ""}, // it is the other one
 		{"x := Pin{¦}", "Pin", "x := Pin{ p: unsafe { nil }, n: 0 }"},
