@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"iter"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -219,6 +220,9 @@ func inCompiler(ctx context.Context, s *cache.Snapshot, roots []string, o *sema.
 		if !named && o.Unit.Module != "builtin" {
 			continue // it has the name, but not that of its type or its module
 		}
+		if ctx.Err() != nil {
+			return Location{}, false
+		}
 		f := s.File(path)
 		src := f.Text()
 		if named && o.Kind != sema.EnumValueObj && (member || o.Name != owner) {
@@ -338,11 +342,15 @@ func composed(f *cache.File, typ, name string) (Location, bool) {
 				return Location{f, syntax.Span{P: int32(at), E: int32(at + len(name))}}, true
 			}
 		}
-		for _, call := range regexp.MustCompile(`\b`+fn.Name.Name+`\(.*?\.(\w+)\b`).FindAllStringSubmatch(src, -1) {
-			for _, from := range regexp.MustCompile(`\b`+call[1]+` := (\w+)\(`).FindAllStringSubmatch(src, -1) {
+		for _, asked := range calledWith(src, fn.Name.Name) {
+			for at := range wordsIn(src, asked+" := ") {
+				from, _, isCall := strings.Cut(src[at+len(asked)+len(" := "):], "(")
+				if !isCall || from == "" || strings.ContainsFunc(from, func(r rune) bool { return r > 127 || !isWord(byte(r)) }) {
+					continue
+				}
 				for _, d := range f.Unit().File.Decls {
 					g, ok := d.(*syntax.FnDecl)
-					if !ok || g.Name.Name != from[1] {
+					if !ok || g.Name.Name != from {
 						continue
 					}
 					if i := strings.Index(src[d.Pos():d.End()], "'"+name+"'"); i >= 0 {
@@ -354,6 +362,46 @@ func composed(f *cache.File, typ, name string) (Location, bool) {
 		}
 	}
 	return Location{}, false
+}
+
+// calledWith returns the names after the first dot in the lines that call a function, from there
+// on: method for f(x.method).
+func calledWith(src, fn string) (names []string) {
+	for at := range wordsIn(src, fn+"(") {
+		line, _, _ := strings.Cut(src[at+len(fn)+1:], "\n")
+		for {
+			_, after, ok := strings.Cut(line, ".")
+			if !ok {
+				break
+			}
+			end := 0
+			for end < len(after) && isWord(after[end]) {
+				end++
+			}
+			if line = after; end > 0 {
+				if !slices.Contains(names, after[:end]) {
+					names = append(names, after[:end])
+				}
+				break
+			}
+		}
+	}
+	return names
+}
+
+// wordsIn finds the places where text is in src, not after a part of a word.
+func wordsIn(src, text string) iter.Seq[int] {
+	return func(yield func(int) bool) {
+		for at := 0; ; at += len(text) {
+			i := strings.Index(src[at:], text)
+			if i < 0 {
+				return
+			}
+			if at += i; (at == 0 || !isWord(src[at-1])) && !yield(at) {
+				return
+			}
+		}
+	}
 }
 
 // passed reports whether a function is called with the variable whose value has something at off.

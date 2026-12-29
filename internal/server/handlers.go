@@ -265,8 +265,9 @@ func symbolList(list []cache.Found, uri func(path string) string) json.RawMessag
 	return append(b, ']')
 }
 
-// prepareLimit is how long a user waits at most to be asked for the new name.
-const prepareLimit = 100 * time.Millisecond
+// prepareLimit is for how long it is looked whether a name can change, before the user is asked for
+// the new one. What is being done then has to end, and all of it has to seem instant.
+const prepareLimit = 50 * time.Millisecond
 
 func prepareRename(c *call, p *lsp.TextDocumentPositionParams) (any, error) {
 	path, off, ok := c.at(p)
