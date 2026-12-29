@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"os"
@@ -193,10 +194,19 @@ func askCalls(c *corpus, p vbuild) map[string]map[int]saidCall {
 	for i, path := range p.files {
 		questions[i] = c.rel(path) + ":1:fn^0"
 	}
-	args := slices.Concat([]string{"-check", "-line-info", strings.Join(questions, "\t") + "\t" + questions[0]}, strings.Fields(p.flags), p.input)
-	cmd := exec.Command(filepath.Join(c.root, "vcalls"), args...)
+	flags, v := strings.Fields(p.flags), "vcalls"
+	if slices.Contains(flags, "-ownership") || slices.Contains(flags, "-autofree") {
+		v = "vcalls_own"
+	}
+	args := slices.Concat([]string{"-check", "-line-info", strings.Join(questions, "\t") + "\t" + questions[0]}, flags, p.input)
+	ctx, stop := context.WithTimeout(context.Background(), limit*time.Second)
+	defer stop()
+	cmd := exec.CommandContext(ctx, filepath.Join(c.root, v), args...)
 	cmd.Dir = c.root
 	text, _ := cmd.Output()
+	if ctx.Err() != nil {
+		panic(fmt.Sprintf("V does not end: %s %s", v, args))
+	}
 	answered := false
 	for line := range strings.Lines(string(text)) {
 		n, calls, _ := strings.Cut(strings.TrimSuffix(line, "\n"), "\t")
