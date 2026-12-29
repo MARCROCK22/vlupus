@@ -1421,8 +1421,8 @@ func (w *World) info(o *Object) *typeInfo {
 			in.variants = append(in.variants, e.typ(v))
 		}
 	}
-	w.infos.Store(o, in)
-	return in
+	first, _ := w.infos.LoadOrStore(o, in) // others may be asking too, and a field is one object for all
+	return first.(*typeInfo)
 }
 
 // typeArgs maps the type parameters of a declaration to the arguments of n.
