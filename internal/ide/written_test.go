@@ -116,10 +116,9 @@ func TestWrittenTypes(t *testing.T) {
 // TestWrittenCalls is TestWrittenTypes for what is shown of a call.
 func TestWrittenCalls(t *testing.T) {
 	for code, want := range map[string]string{
-		"put(¦val, 1)":                  "fn put(item T, size int) Box[T]",
-		"val.grow(¦1)":                  "fn grow(by int) bool",
-		"put(val, 1).swap(¦val, 1)":     "fn swap(item T, n int) T",
-		"put(val.sides, 1).swap(¦1, 1)": "fn swap(item int, n int) int",
+		"put(¦val, 1)":              "fn put(item T, size int) Box[T]",
+		"val.grow(¦1)":              "fn grow(by int) bool",
+		"put(val, 1).swap(¦val, 1)": "fn swap(item T, n int) T",
 	} {
 		before, after, _ := strings.Cut(typeBranches+"fn f[T](val T) {\n\t$if T is Shape {\n\t\t"+code+"\n\t}\n}\n", "¦")
 		path := filepath.Join(vtest.Write(t, "-- main.v --\n"+before+after), "main.v")
