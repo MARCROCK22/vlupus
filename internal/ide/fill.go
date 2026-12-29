@@ -273,7 +273,7 @@ func entries(src string, from, to int, given []*syntax.Arg, items []string) Edit
 		return insert(to, " "+strings.Join(items, ", ")+" ")
 	}
 	end := given[len(given)-1].End()
-	if len(given)+len(items) <= perLine || strings.Contains(inside, "\n") {
+	if len(given)+len(items) <= perLine || strings.Contains(inside, "\n") || strings.Contains(inside, "/*") {
 		after := end
 		if strings.TrimSpace(src[end:to]) == "," {
 			after = to

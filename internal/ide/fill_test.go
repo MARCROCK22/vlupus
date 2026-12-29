@@ -49,6 +49,7 @@ func TestFill(t *testing.T) {
 		{"c := Card{ at: &P{ x: 1, y: 2¦ } }", "Card", "c := Card{ at: &P{ x: 1, y: 2 }, side: .left, Named: Named{} }"},
 		{"m := Many{¦}", "Many", "m := Many{\n\t\ta: []\n\t\tb: {}\n\t\tc: none\n\t\td: Bits.zero()\n\t\te: unsafe { nil }\n\t}"},
 		{"m := Many{ a: [1]¦ }", "Many", "m := Many{\n\t\ta: [1]\n\t\tb: {}\n\t\tc: none\n\t\td: Bits.zero()\n\t\te: unsafe { nil }\n\t}"},
+		{"m := Many{ /* one */ a: [1]¦ }", "Many", "m := Many{ /* one */ a: [1], b: {}, c: none, d: Bits.zero(), e: unsafe { nil } }"},
 		{"d := Defaults{¦}", "Defaults", "d := Defaults{ a: -1, b: 'x', d: .right }"},
 		{"o := Odd{¦}", "Odd", "o := Odd{ s: '' }"},
 		{"h := Holder{¦}", "", ""}, // h needs what only its module can give
