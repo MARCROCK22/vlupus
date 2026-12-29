@@ -189,7 +189,13 @@ func (t *tree) examine(rel string) (err error) {
 		if len(next) > 0 {
 			x, next = next[0], next[1:]
 		} else {
-			x = t.search(files, on, try)
+			x = t.search(files, on, func(on func(swap) bool) bool {
+				ok := try(on)
+				if !ok { // the last time is with x and without what comes after
+					said = whyFailed(out)
+				}
+				return ok
+			})
 		}
 		inCode := x != nil && t.same[x.obj.Name] == nil && t.inTexts(x, files)
 		switch {
