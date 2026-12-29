@@ -351,10 +351,15 @@ func vFor(p built) string {
 	return "v"
 }
 
-// buildVs builds the other compilers, for the copies of the code to have them too.
+// buildVs builds the other compilers, for the copies of the code to have them too, and the
+// tool of V that runs the tests, which has to be of the usual one.
 func (j *renames) buildVs() error {
-	for name, flags := range map[string][]string{"v_owner": {"-d", "ownership"}, "v_full": {"-all-backends"}} {
-		cmd := exec.Command(filepath.Join(j.c.root, "v"), append(flags, "-gc", "none", "-prealloc", "-nocache", "-o", name, "cmd/v")...)
+	for name, flags := range map[string]string{
+		"v_owner": "-d ownership -gc none -prealloc -nocache cmd/v",
+		"v_full":  "-all-backends -gc none -prealloc -nocache cmd/v",
+		"v_test":  "cmd/tools/vtest.v",
+	} {
+		cmd := exec.Command(filepath.Join(j.c.root, "v"), append([]string{"-o", name}, strings.Fields(flags)...)...)
 		cmd.Dir = j.c.root
 		if out, err := cmd.CombinedOutput(); err != nil {
 			return fmt.Errorf("V does not build %s: %w: %s", name, err, whyFailed(string(out)))
@@ -445,6 +450,10 @@ func (j *renames) programs(dir string, files []string) (out []built) {
 		if dir == "vlib/builtin" { // which every program has already
 			out = append(out, built{flags, []string{"examples/hello_world.v"}})
 		}
+		if strings.Contains(flags, "-use-coroutines") { // V only takes it for a whole program
+			out = append(out, built{flags, []string{"examples/coroutines/simple_coroutines.v"}})
+			continue
+		}
 		out = append(out, built{strings.TrimSpace(flags + " -shared"), []string{dir}})
 	}
 	for _, flags := range slices.Sorted(maps.Keys(tests)) {
@@ -465,7 +474,7 @@ func hosts(dir string) (out []built) {
 	case dir == "vlib/v/preludes":
 		flags = []string{"-profile out", "-live", "-sharedlive", "-trace-calls"}
 	case dir == "vlib/v/gen/fastc":
-		of, flags = "vlib/v/gen/fastc/arm64_test.v", []string{"-d arm64"}
+		of, flags = "vlib/v/gen/fastc/arm64_test.v", []string{"-d arm64", "-d v3_no_parallel"}
 	case dir == "vlib/v/types":
 		of, flags = "cmd/v", []string{"-d ownership"}
 	}
