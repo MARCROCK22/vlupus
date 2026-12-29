@@ -692,6 +692,10 @@ pub fn (mut c Context) failed() veb.Result {
 	return ctx.text('x') // ERROR `+"undefined name `ctx`"+`
 }
 
+pub fn (mut a Missing) lost() veb.Result { // ERROR unknown type `+"`Missing`"+`
+	return ctx.text('x')
+}
+
 pub fn (mut app App) other() veb.Result {
 	app.show('a')
 	app.show(mut ctx, 'a')
