@@ -1587,8 +1587,26 @@ fn lost_is(v Value) int {
 	return 0
 }
 
+fn count_of(node Node) int {
+	return node.count
+}
+
+fn call_it(f fn () int) int {
+	return f()
+}
+
+fn lost_inside(node ?Node) int {
+	if nodezz == none { // ERROR undefined name `nodezz`
+		return 0
+	}
+	f := fn [node] () int {
+		return count_of(node)
+	}
+	return f() + call_it(|| count_of(node))
+}
+
 fn main() {
-	println(lost_none(none) + lost_is('a'))
+	println(lost_none(none) + lost_is('a') + lost_inside(none))
 }
 -- several_values.v --
 struct S {}
