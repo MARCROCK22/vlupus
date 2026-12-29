@@ -247,14 +247,20 @@ var implied = map[string]bool{"-autofree": true, "-ownership": true, "-prealloc"
 // last one counts.
 func (t Target) With(text string) Target {
 	const words = "// vtest vflags:"
-	i := strings.LastIndex(text, words)
-	for i > 0 && text[i-1] != '\n' {
-		i = strings.LastIndex(text[:i], words)
+	last := -1 // looked for forwards, which takes much less time than strings.LastIndex
+	for at := 0; ; at += len(words) {
+		i := strings.Index(text[at:], words)
+		if i < 0 {
+			break
+		}
+		if at += i; at == 0 || text[at-1] == '\n' {
+			last = at + len(words)
+		}
 	}
-	if i < 0 {
+	if last < 0 {
 		return t
 	}
-	line, _, _ := strings.Cut(text[i+len(words):], "\n")
+	line, _, _ := strings.Cut(text[last:], "\n")
 	t.Define = ""
 	other := ""
 	for f := strings.Fields(line); len(f) > 0; f = f[1:] {
