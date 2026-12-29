@@ -175,7 +175,7 @@ func (t *tree) imports(path string) []string {
 	if o == nil {
 		o = readImports(path)
 	} else { // without what else the other has
-		o = &Outline{stamp: o.stamp, Imports: slices.Clone(o.Imports)}
+		o = &Outline{stamp: o.stamp, Imports: slices.Clone(o.Imports), flags: o.flags}
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()

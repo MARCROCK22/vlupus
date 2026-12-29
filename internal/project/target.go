@@ -251,19 +251,23 @@ func (t Target) For(name string, beside ...string) Target {
 // implied has the options of V that set a flag with their name.
 var implied = map[string]bool{"-autofree": true, "-ownership": true, "-prealloc": true}
 
+const vflags = "// vtest vflags:"
+
+// AsksFlags reports whether With may return another target for a text.
+func AsksFlags(text string) bool { return strings.Contains(text, vflags) }
+
 // With returns the target of a test that asks for a flag: `// vtest vflags: -d name`, or an
 // option that sets one. As in V, that can be anywhere as long as it begins a line, and the
 // last one counts.
 func (t Target) With(text string) Target {
-	const words = "// vtest vflags:"
 	last := -1 // looked for forwards, which takes much less time than strings.LastIndex
-	for at := 0; ; at += len(words) {
-		i := strings.Index(text[at:], words)
+	for at := 0; ; at += len(vflags) {
+		i := strings.Index(text[at:], vflags)
 		if i < 0 {
 			break
 		}
 		if at += i; at == 0 || text[at-1] == '\n' {
-			last = at + len(words)
+			last = at + len(vflags)
 		}
 	}
 	if last < 0 {

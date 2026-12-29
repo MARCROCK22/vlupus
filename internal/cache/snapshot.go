@@ -683,12 +683,25 @@ func (s *state) Import(file, path string) string {
 func (s *state) target(path string) project.Target {
 	name := filepath.Base(path)
 	t := s.Config.Target.For(name, s.List(filepath.Dir(path))...)
-	if project.IsTest(name) {
+	if project.IsTest(name) && s.mayAskFlags(path) {
 		if f := s.File(path); f != nil {
 			t = t.With(f.Text())
 		}
 	}
 	return t
+}
+
+// mayAskFlags is false if it is known that a file does not say with which flags to build it,
+// so that the index has not to read all the tests again.
+func (s *state) mayAskFlags(path string) bool {
+	s.mu.Lock()
+	_, read := s.files[path]
+	s.mu.Unlock()
+	if read {
+		return true
+	}
+	o := s.tree.known(path)
+	return o == nil || o.flags
 }
 
 // targets lists the platforms that a file may be read for, its own first.
