@@ -423,6 +423,20 @@ fn show[T](x T) {
 	list./*ab*/sort(/*>ab*/a.n < /*>ab*/b.n)
 }
 `,
+	"a branch for a list and another type": `
+struct Own {}
+
+fn (o Own) /*o*/any(x bool) bool { return x }
+
+type Both = Own | []int | string
+
+fn show(b Both, it int) bool {
+	return match b {
+		Own, []int { b./*>o*/any(it > 1) }
+		string { false }
+	}
+}
+`,
 	"a branch for several lists": `
 struct Base {
 	/*n*/name string

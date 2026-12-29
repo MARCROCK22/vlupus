@@ -834,14 +834,15 @@ func (c *checker) uncast(x *syntax.Selector, name string, call bool) (Type, *Mem
 	var t Type
 	var m Member
 	f := unsure
+	lists := false // the arguments mean one thing for a list and another for the rest
 	for i, of := range list {
 		if m, f = c.find(of, name, call); f != present {
 			m, f = whole, has
 		}
-		if f != present || call && ofElements(name) && elemOf(c.base(of)) != nil {
-			f = unsure
+		if f != present {
 			break
 		}
+		lists = lists || call && ofElements(name) && elemOf(c.base(of)) != nil
 		if i == 0 {
 			t = m.Type
 		} else if t != nil && (m.Type == nil || !identical(t, m.Type)) {
@@ -856,9 +857,7 @@ func (c *checker) uncast(x *syntax.Selector, name string, call bool) (Type, *Mem
 			m.Obj = all[0]
 		}
 		c.useMember(x.Sel, &m)
-		return t, nil
-	}
-	if f == present {
+	} else if f == present {
 		if c.info != nil {
 			c.info.shared = append(c.info.shared, shared{x.Sel.Span, all})
 		}
@@ -869,6 +868,11 @@ func (c *checker) uncast(x *syntax.Selector, name string, call bool) (Type, *Mem
 		}
 		if t, ok := c.castOf(path(x)); ok {
 			return t, nil
+		}
+	}
+	if f == present {
+		if lists {
+			t = nil
 		}
 		return t, nil
 	}

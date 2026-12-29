@@ -97,6 +97,20 @@ fn hear(a Animal) string {
 	return a./*: fn say(what string) string // method of Animal */say('hi')
 }
 `,
+	"a branch for a list and another type": `
+struct Own {}
+
+fn (o Own) any(x bool) bool { return x }
+
+type Both = Own | []int | string
+
+fn show(b Both, it int) bool {
+	return match b {
+		Own, []int { b./*: fn any(x bool) bool */any(it > 1) }
+		string { false }
+	}
+}
+`,
 	"shared variables": `
 struct Data {
 mut:
