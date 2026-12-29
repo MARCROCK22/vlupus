@@ -161,7 +161,9 @@ func (c *completer) unhandled(end int) {
 		if x, ok := n.(*syntax.Index); ok && c.prefix != "" { // an element that is not there needs nothing, but can have it
 			switch v.in.World.Under(v.in.Pkg, v.in.TypeOf(x.X)).(type) {
 			case *sema.Array, *sema.Map:
-				u = &sema.Option{Elem: t}
+				if _, ok := u.(*sema.Option); !ok {
+					u = &sema.Option{Elem: t}
+				}
 			}
 		}
 		switch u.(type) {
@@ -170,7 +172,7 @@ func (c *completer) unhandled(end int) {
 				return
 			}
 			_, statement := path[i-1].(*syntax.ExprStmt)
-			all := c.handlers(surroundingsOf(path[:i]), u, statement)
+			all := c.handlers(surroundingsOf(path[:i]), u, statement || addressed(path[i-1]))
 			for i, h := range all { // in this order
 				c.piece(h.before+h.value+h.after, toHandle+i-len(all), func(_ *pen, d *draft) bool { h.in(d); return true })
 			}

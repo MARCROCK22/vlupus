@@ -61,7 +61,7 @@ func (c *completer) postfix(start int, path []syntax.Node) {
 		statement = opens(path[:i+1])
 	}
 	if fails {
-		if all := c.handlers(in, u, statement); len(all) > 0 {
+		if all := c.handlers(in, u, statement || addressed(around)); len(all) > 0 {
 			offer("or!", func(_ *pen, d *draft) bool { d.add(x + " "); all[0].in(d); return true })
 		}
 	}
@@ -208,9 +208,16 @@ func (h handler) in(d *draft) {
 	d.add(h.after)
 }
 
+// addressed reports whether the code around a value takes its address. V wants then a reference in
+// place of the value.
+func addressed(around syntax.Node) bool {
+	x, ok := around.(*syntax.Unary)
+	return ok && x.Op == syntax.Amp
+}
+
 // handlers returns the ways to go on when a value of type t, an option or a result, is not there.
-// The first one is what the function around does more often.
-func (c *completer) handlers(in surroundings, t sema.Type, statement bool) (all []handler) {
+// The first one is what the function around does more often. bare tells that no value can be given.
+func (c *completer) handlers(in surroundings, t sema.Type, bare bool) (all []handler) {
 	elem, err := sema.Type(sema.Void), "err"
 	switch t := t.(type) {
 	case *sema.Option:
@@ -235,7 +242,7 @@ func (c *completer) handlers(in surroundings, t sema.Type, statement bool) (all 
 	} else if leaves && ret != nil && ret.Op == syntax.Question {
 		all = append(all, handler{before: "or { return none }"})
 	}
-	if !statement {
+	if !bare {
 		p := c.pen(c.off)
 		if value := p.typed(elem); value != "" && value != null && len(p.imports) == 0 {
 			all = append(all, handler{"or { ", value, " }"})

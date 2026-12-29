@@ -180,7 +180,7 @@ func (v *rewriter) statements(path, src string) (out []*rewrite) {
 				}
 			case *syntax.Return:
 				if len(n.Results) > 0 {
-					take("return", d.Pos(), syntax.Span{P: int32(n.Pos()), E: int32(n.End())}, "ret", "return", "return vjudge_none")
+					take("return", d.Pos(), syntax.Span{P: int32(n.Pos()), E: int32(n.End())}, "ret", "return ", "return vjudge_none")
 				}
 				return false
 			case *syntax.OrExpr:

@@ -360,6 +360,9 @@ func (p *pen) zero(t sema.Type, depth int) string {
 			}
 			return null
 		case sema.SumObj:
+			if all := w.Variants(o); len(all) > 0 && len(w.Needs(pkg, all[0], nil)) > 0 { // it is an empty one of these
+				return ""
+			}
 			if name := p.typ(t); name != "" && p.in.Unit.Sees(w, pkg, t, o) {
 				return name + "{}"
 			}

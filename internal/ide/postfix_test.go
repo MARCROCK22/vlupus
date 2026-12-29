@@ -76,6 +76,8 @@ func TestPostfix(t *testing.T) {
 		{"fn f() ?int {\n\tn := maybe().¦\n}", "or!", "n := maybe() or { return none }"},
 		{"fn f() int {\n\tn := maybe().¦\n}", "or!", "n := maybe() or { ${1:''} }$0"},
 		{"fn f() int {\n\tn := side().¦\n}", "or!", "n := side() or { ${1:Side.left} }$0"},
+		{"fn f(m map[string]?int) {\n\tn := m['a'].¦\n}", "or!", "n := m['a'] or { ${1:0} }$0"},
+		{"fn f(m map[string]?int) {\n\tn := &m['a'].¦\n}", "or!", "n := &m['a'] or { return }"},
 		{"fn main() {\n\tn := table().¦\n}", "or!", "n := table() or { ${1:map[string]int{\\}} }$0"},
 		{"fn f() {\n\tdefer {\n\t\tact().¦\n\t}\n}", "or!", "act() or { panic(err) }"},
 		{"fn f() {\n\tn := maybe().¦\n}", "print!", ""},
