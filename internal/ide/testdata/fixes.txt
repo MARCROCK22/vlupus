@@ -1962,6 +1962,47 @@ main.v
 -	}
 +	} or { panic(err) }
 
+=== sum of a query
+-- main.v --
+struct DB {}
+
+struct User {
+	id int
+}
+
+fn ask(db DB) ! {
+	total := sql db {
+		select sum(id) from User
+	}
+	if n := total {
+		println(n)
+	}
+	most := sql db {
+		select max(id) from User
+	} or { return err }
+	println(most.found)
+	last := sql db {
+		select max(id) from User
+	}! or { 0 }
+	println(last)
+}
+
+fn main() {
+	ask(DB{}) or {}
+}
+-- orm/orm.v --
+module orm
+
+pub struct AggregateValue {
+pub:
+	found bool
+}
+-- fixes --
+** Propagate it with `!`
+main.v
+-	}
++	}!
+
 === cast to an option
 -- main.v --
 fn main() {

@@ -320,6 +320,16 @@ func (c *checker) bound(x syntax.Expr, want Type) Type {
 	return inner
 }
 
+// ofOrm returns a type of the module that V reads the queries with, or nil.
+func (c *checker) ofOrm(name string) Type {
+	if p := c.w.Package(c.w.Resolve(c.unit, "orm")); p != nil {
+		if o := p.Lookup(name); o != nil {
+			return named(o, nil)
+		}
+	}
+	return nil
+}
+
 // aggregate is the type that SQL gives for the sum, min or max of a column of type t: V only
 // has these.
 func (c *checker) aggregate(verb string, t Type) Type {
@@ -1411,6 +1421,8 @@ func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
 			defer func(lost bool) { c.fn.lost = lost }(c.fn.lost)
 			c.fn.lost = true
 		}
+	} else if _, isSQL := bare(x.X).(*syntax.Sql); isSQL && isOption(inner) { // V does not unpack a sum here
+		inner = c.ofOrm("AggregateValue")
 	}
 	s := c.open(x.Body)
 	defer c.close(s)
@@ -1865,12 +1877,7 @@ func (c *checker) shorter(x syntax.Expr, elem, t Type) bool {
 func (c *checker) mapLit(x *syntax.MapLit, want Type) Type {
 	if x.Orm { // it names the columns of a table
 		c.textUses(x.Span)
-		if p := c.w.Package(c.w.Resolve(c.unit, "orm")); p != nil {
-			if o := p.Lookup("QueryData"); o != nil {
-				return named(o, nil)
-			}
-		}
-		return nil
+		return c.ofOrm("QueryData")
 	}
 	var key, val Type
 	m, _ := c.base(want).(*Map)
