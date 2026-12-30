@@ -266,7 +266,7 @@ import e
 import g
 import h // here
 
-$if windows {
+$if haiku {
 	const w = a.c
 
 	fn call() {
@@ -275,13 +275,13 @@ $if windows {
 }
 
 fn main() {
-	$if windows {
+	$if haiku {
 		nope(c.f())
 		mut q := d.Nope{}
 		run(fn () {
 			q.nope(e.f())
 		})
-	} $else $if macos {
+	} $else $if solaris {
 		n := g.c
 	}
 }

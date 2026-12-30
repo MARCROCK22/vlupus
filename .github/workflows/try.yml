@@ -20,6 +20,12 @@ jobs:
         include:
           - name: tests
             run: go vet ./... && go test ./...
+          - name: tests on Windows
+            os: windows-latest
+            run: go test ./...
+          - name: tests on macOS
+            os: macos-latest
+            run: go test ./...
           - name: race
             run: go test -race ./internal/cache ./internal/server ./internal/ide
           - name: syntax
@@ -40,7 +46,7 @@ jobs:
               go run golang.org/x/tools/gopls@latest check -severity=hint $(git ls-files '*.go') | tee hints.txt
               test ! -s hints.txt
     name: ${{ matrix.name }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -50,7 +56,7 @@ jobs:
           go-version-file: go.mod
           cache: false
       - name: The code of V
-        if: matrix.name != 'tests' && matrix.name != 'race' && matrix.name != 'hints'
+        if: ${{ !startsWith(matrix.name, 'tests') && matrix.name != 'race' && matrix.name != 'hints' }}
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/v.zip" https://github.com/vlang/v/releases/download/0.5.3/v_linux.zip
           echo "e4af4b5a14bba7c070e1a0fdf504b28e96ed9a040a7c6ffdbe7d4c9fed7501e7  $RUNNER_TEMP/v.zip" | sha256sum -c --quiet

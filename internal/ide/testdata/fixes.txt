@@ -2503,7 +2503,7 @@ fn show() {
 
 fn main() {
 	show()
-	$if windows {
+	$if haiku {
 		show()
 	}
 }

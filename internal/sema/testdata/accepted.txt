@@ -3304,7 +3304,7 @@ fn main() {
 	))
 	w := (sum_of(1, int()))
 	println(sum_of(1, int())))
-	$if windows {
+	$if haiku {
 		println(sum_of(1, int()))
 	}
 	assert w != int()

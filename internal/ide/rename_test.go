@@ -1129,15 +1129,17 @@ struct Logger| {}
 struct C.log__Logger {}
 `, "Writer", "log.v:2: struct Writer {}\n? main.v:1"},
 		{"function only for another platform", `
--- a_windows.c.v --
+-- a_haiku.c.v --
 fn trace|() {}
 -- main.v --
 fn main() { trace() }
-`, "follow", "a_windows.c.v:1: fn follow() {}\n? main.v:1"},
+`, "follow", "a_haiku.c.v:1: fn follow() {}\n? main.v:1"},
 		{"function of a program only for the other platforms", `
 -- a_default.c.v --
 fn trace|() {}
--- a_linux.c.v --
+-- a_nix.c.v --
+fn other() {}
+-- a_windows.c.v --
 fn other() {}
 -- main.v --
 fn main() { trace() }
@@ -1403,7 +1405,10 @@ fn main() { hl.log() }
 -- hl/hl_default.c.v --
 module hl
 pub fn log|() {}
--- hl/hl_linux.c.v --
+-- hl/hl_nix.c.v --
+module hl
+pub fn ready() {}
+-- hl/hl_windows.c.v --
 module hl
 pub fn ready() {}
 -- main.v --

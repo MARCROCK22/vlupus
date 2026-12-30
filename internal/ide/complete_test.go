@@ -707,7 +707,7 @@ func TestOffersForOthers(t *testing.T) {
 
 fn open() {}
 
-$if windows {
+$if haiku {
 	struct Handle {
 		id int
 	}
@@ -716,7 +716,7 @@ $if windows {
 		return 0
 	}
 
-	fn open_windows() Handle {
+	fn open_haiku() Handle {
 		return Handle{}
 	}
 }
@@ -747,18 +747,18 @@ $if fast ? {
 `
 	const usual = "-- gc_d_gcboehm.v --\nmodule main\n\nfn collect_all() {}\n"
 	for _, c := range []offers{
-		{"import lib\n\nfn f(x File) {\n\t$if windows {\n\t\t¦\n\t}\n}" + rest, "open_windows: function fn () Handle, open, Handle: struct, x", ""},
-		{"import lib\n\nfn f(x File) {\n\t$if windows {\n\t}\n\t¦\n}" + rest, "open", "open_windows Handle"},
-		{"import lib\n\nfn f(x File) {\n\t$if windows {\n\t\tx.¦\n\t}\n}" + rest, "attributes: method fn () int", ""},
+		{"import lib\n\nfn f(x File) {\n\t$if haiku {\n\t\t¦\n\t}\n}" + rest, "open_haiku: function fn () Handle, open, Handle: struct, x", ""},
+		{"import lib\n\nfn f(x File) {\n\t$if haiku {\n\t}\n\t¦\n}" + rest, "open", "open_haiku Handle"},
+		{"import lib\n\nfn f(x File) {\n\t$if haiku {\n\t\tx.¦\n\t}\n}" + rest, "attributes: method fn () int", ""},
 		{"import lib\n\nfn f(x File) {\n\tx.¦\n}" + rest, "str", "attributes"},
-		{"import lib\n\nfn f[T](x T) {\n\t$if T is File {\n\t\t¦\n\t}\n}" + rest, "open", "open_windows Handle"},
-		{"import lib\n\nfn f[T](x T) {\n\t$if T is File && windows {\n\t\t¦\n\t}\n}" + rest, "open, open_windows", ""},
-		{"import lib\n\nfn f(x File) {\n\t$if windows {\n\t\topen_windows().¦\n\t}\n}" + rest, "id: field int", ""},
+		{"import lib\n\nfn f[T](x T) {\n\t$if T is File {\n\t\t¦\n\t}\n}" + rest, "open", "open_haiku Handle"},
+		{"import lib\n\nfn f[T](x T) {\n\t$if T is File && haiku {\n\t\t¦\n\t}\n}" + rest, "open, open_haiku", ""},
+		{"import lib\n\nfn f(x File) {\n\t$if haiku {\n\t\topen_haiku().¦\n\t}\n}" + rest, "id: field int", ""},
 		{"import lib\n\nfn f(x File) {\n\t$if fast ? {\n\t\tlib.¦\n\t}\n}" + rest, "quick: function fn ()", ""},
 		{"fn f(s State) {\n\t$if fast ? {\n\t\ts.¦\n\t}\n}" + rest, "speed: field int", ""},
 		{"fn f(s State) {\n\ts.¦\n}" + rest, "str", "speed"},
-		{"fn f(list [3]int) {\n\t$if windows {\n\t\tlist.¦\n\t}\n}" + rest, "len", "cap data"},
-		{"type Words = []string\n\nfn f(list Words) {\n\t$if windows {\n\t\tlist.¦\n\t}\n}" + rest + "-- words.js.v --\nmodule main\n\ntype Words = []string\n", "len", "equals"},
+		{"fn f(list [3]int) {\n\t$if haiku {\n\t\tlist.¦\n\t}\n}" + rest, "len", "cap data"},
+		{"type Words = []string\n\nfn f(list Words) {\n\t$if haiku {\n\t\tlist.¦\n\t}\n}" + rest + "-- words.js.v --\nmodule main\n\ntype Words = []string\n", "len", "equals"},
 		{"fn f() {\n\t$if fast ? {\n\t\tEngine.¦\n\t}\n}" + rest, "new: function fn () Engine", ""},
 		{"fn f() {\n\t$if fast ? {\n\t\tEngine.new().¦\n\t}\n}" + rest, "start: method fn ()", ""},
 		{"fn f() {\n\t$if vgc ? {\n\t\t¦\n\t}\n}" + rest + usual, "open", "collect_all"},
@@ -842,19 +842,23 @@ fn theirs() {}
 
 fn main() {}
 `
+	own, others := "path string", " windows_only"
+	if vtest.Config().Target.OS == "windows" {
+		own, others = "handle int", ""
+	}
 	for _, c := range []offers{
 		{"fn main() {\n\t$if windows {\n\t\t¦\n\t}\n}" + systems, "draw, windows_only", "solaris_only haiku_only haiku_arm64 theirs in_browser"},
 		{"fn main() {\n\tp := Pipe{}\n\t$if windows {\n\t\tp.¦\n\t}\n}" + systems, "close: method fn () int, handle: field int", "file"},
 		{"fn main() {\n\t$if windows {\n\t\tPipe.¦\n\t}\n}" + systems, "new: function fn () Pipe", ""},
 		{"fn main() {\n\t$if windows {\n\t\tn¦\n\t}\n}" + systems, "named: function fn (handle int) int", ""},
-		{"fn main() {\n\tn¦\n}" + systems, "named: function fn (path string) int", ""},
+		{"fn main() {\n\tn¦\n}" + systems, "named: function fn (" + own + ") int", ""},
 		{"fn main() {\n\t$if msvc {\n\t\t¦\n\t}\n}" + systems, "draw, windows_only", "solaris_only haiku_only"},
 		{"$if macos {\n\tfn C.make(mode u16) int\n} $else {\n\tfn C.make(mode u32) int\n}\n\nfn main() {\n\t$if macos {\n\t\tC.¦\n\t}\n}" + systems,
 			"make: function fn (mode u16) int", ""},
 		{"fn main() {\n\t$if solaris {\n\t\t¦\n\t}\n}" + systems, "draw, solaris_only", "windows_only haiku_only haiku_arm64 theirs"},
 		{"fn main() {\n\t$if haiku && amd64 {\n\t\t¦\n\t}\n}" + systems, "draw, haiku_only", "windows_only haiku_arm64"},
 		{"fn main() {\n\t$if haiku && fast ? {\n\t\t¦\n\t}\n}" + systems, "draw, haiku_only, haiku_arm64", "windows_only"},
-		{"fn main() {\n\t$if fast ? {\n\t\t¦\n\t}\n}" + systems, "main, fast_only", "windows_only solaris_only haiku_only theirs slow_only"},
+		{"fn main() {\n\t$if fast ? {\n\t\t¦\n\t}\n}" + systems, "main, fast_only", "solaris_only haiku_only theirs slow_only" + others},
 	} {
 		c.check(t, "main.v", "module main\n\n")
 	}
