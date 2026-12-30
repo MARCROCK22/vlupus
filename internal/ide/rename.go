@@ -261,6 +261,8 @@ func (r *renamer) rename(objs []*sema.Object) (*Renaming, error) {
 	}
 	if o := all[0]; o.Kind == sema.MethodObj || o.Kind == sema.FieldObj {
 		out.Notes = append(r.columns(all), r.implements(all, after, shifts)...)
+	} else if o.Kind == sema.StructObj || o.Kind == sema.AliasObj {
+		out.Notes = r.tableNames(all)
 	}
 	return out, r.ctx.Err()
 }

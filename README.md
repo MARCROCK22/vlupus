@@ -14,7 +14,7 @@ running the compiler while you type.
 - **Quick fixes** for imports, unhandled errors, `mut`, `match`, struct fields and more, and an action that fills in a struct
 - **Completion** that puts first what fits, writes values, loops and other code (`items.for!`) and adds the imports it needs, and signature help
 - **Navigation**: definitions, implementations, references and symbols
-- **Rename** across the project, refused if any name would change its meaning
+- **Rename** across the project, refused if any name would change its meaning, with a note if databases may keep the old one
 - **Queries in `sql`** with their columns known, and a warning for those that V would leave out without telling
 - **Formatting** with `v fmt`, semantic colors and, if you want them, inlay hints
 

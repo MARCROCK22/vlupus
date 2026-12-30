@@ -498,6 +498,17 @@ func (o *Object) column() (name string, said bool) {
 	return rest, true
 }
 
+// Table returns the name of the table that V makes of the struct o, "" if it is not that of the
+// struct: an attribute says it.
+func (o *Object) Table() string {
+	if o.Unit != nil {
+		if rest, ok := attrAfter(o.Attrs(), o.Unit.File.Src, "table"); ok && strings.HasPrefix(strings.TrimLeft(rest, " \t"), ":") {
+			return ""
+		}
+	}
+	return strings.ToLower(o.Name)
+}
+
 // test reads what a column is compared with, or set to.
 func (c *checker) test(b *syntax.Binary, tables []Type) {
 	m := c.column(b.X, tables)

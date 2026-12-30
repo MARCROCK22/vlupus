@@ -42,6 +42,12 @@ func column(name string, tables ...string) string {
 		"Change it there too, or write @[sql: '%[1]s'] after the field.", name, strings.Join(tables, "`, `"))
 }
 
+// asTable is what a rename tells about a struct that is a table.
+func asTable(name string) string {
+	return fmt.Sprintf("\n! `%s` is also the table `%[2]s`: in a database that already exists it keeps that name, and the queries with the new one fail. "+
+		"Change it there too, or write @[table: '%[2]s'] before the struct.", name, strings.ToLower(name))
+}
+
 // TestRename renames what the cursor `|` marks. The outcome is the lines that change,
 // or the reason not to. Lines after `?` are places that the user is told to look at,
 // and those after `!` what else they are told.
@@ -657,6 +663,92 @@ fn main() {
 			"main.v:4: \tx := sql db { select from Person where town in (select age from City where age > 1) && years > 2 }!\n" +
 			"main.v:5: \ty := sql db { select from City where age in (select years from Person where years > 1 group by years having years > 2) }!\n" +
 			"main.v:6: \tz := sql db { select age from City where age > 1 union select years from Person where years > 2 }!" + column("age", "Person")},
+		{"struct that is a table", `
+-- main.v --
+struct Person| { age int }
+struct City { age int }
+fn main() {
+	x := sql db { select from Person where age > 1 }!
+	y := sql db { select from City }!
+}
+`, "User", "main.v:1: struct User { age int }\nmain.v:4: \tx := sql db { select from User where age > 1 }!" + asTable("Person")},
+		{"struct that is a table in another file", `
+-- main.v --
+import people as p
+fn main() { sql db { create table p.Person[int] }! }
+-- people/people.v --
+module people
+pub struct Person|[T] { pub: id int }
+`, "User", "main.v:2: fn main() { sql db { create table p.User[int] }! }\npeople.v:2: pub struct User[T] { pub: id int }" + asTable("Person")},
+		{"struct that is a table of a query that is built", `
+-- main.v --
+import orm
+struct City| { name string }
+fn main() { q := orm.new_query[City](db) }
+`, "Town", "main.v:2: struct Town { name string }\nmain.v:3: fn main() { q := orm.new_query[Town](db) }" + asTable("City")},
+		{"struct of the rows of another table", `
+-- main.v --
+struct Pet| { person int }
+struct Person { pets []Pet @[fkey: 'person'] }
+fn main() { x := sql db { select from Person }! }
+`, "Animal", "main.v:1: struct Animal { person int }\nmain.v:2: struct Person { pets []Animal @[fkey: 'person'] }" + asTable("Pet")},
+		{"struct whose table has its name written", `
+-- main.v --
+@[table: 'people']
+struct Person| { age int }
+fn main() { x := sql db { select from Person }! }
+`, "User", "main.v:2: struct User { age int }\nmain.v:3: fn main() { x := sql db { select from User }! }"},
+		{"struct whose table is called the same", `
+-- main.v --
+struct UserRow| { age int }
+fn main() { x := sql db { select from UserRow }! }
+`, "Userrow", "main.v:1: struct Userrow { age int }\nmain.v:2: fn main() { x := sql db { select from Userrow }! }"},
+		{"struct that is not a table", `
+-- main.v --
+struct Person| { age int }
+struct City { mayor int }
+fn main() { x := sql db { select from City where mayor == Person{}.age }! }
+`, "User", "main.v:1: struct User { age int }\nmain.v:3: fn main() { x := sql db { select from City where mayor == User{}.age }! }"},
+		{"struct that a table embeds", `
+-- main.v --
+struct Base| { made int  kept int @[sql: 'kept']  left int @[skip] }
+struct Person { Base }
+struct City { Base }
+fn main() { sql db { create table Person create table City }! }
+`, "Common", "main.v:1: struct Common { made int  kept int @[sql: 'kept']  left int @[skip] }\nmain.v:2: struct Person { Common }\nmain.v:3: struct City { Common }\n" +
+			"! `Base.made` is also a column of `City`, `Person`, with the name of the struct: in a database that already exists it keeps it, " +
+			"and the queries with the new one fail. Change it there too, or write @[sql: 'Base.made'] after the field."},
+		{"struct with many fields that a table embeds", `
+-- main.v --
+struct Base| { made int  kept int  left int  seen int }
+struct Person { Base }
+fn main() { sql db { create table Person create table Base }! }
+`, "Common", "main.v:1: struct Common { made int  kept int  left int  seen int }\nmain.v:2: struct Person { Common }\nmain.v:3: fn main() { sql db { create table Person create table Common }! }" + asTable("Base") +
+			"\n! `Base.kept`, `Base.left`, `Base.made` and 1 more are also columns of `Person`, with the name of the struct: in a database that already exists they keep it, " +
+			"and the queries with the new one fail. Change them there too, or write their names after the fields, as @[sql: 'Base.kept']."},
+		{"other name of a struct, that a table embeds", `
+-- main.v --
+struct Base { made int }
+type Other| = Base
+struct Person { Other }
+fn main() { x := sql db { select from Person }! }
+`, "Common", "main.v:2: type Common = Base\nmain.v:3: struct Person { Common }\n" +
+			"! `Other.made` is also a column of `Person`, with the name of the struct: in a database that already exists it keeps it, " +
+			"and the queries with the new one fail. Change it there too, or write @[sql: 'Other.made'] after the field."},
+		{"struct that a table embeds with another name", `
+-- main.v --
+struct Base| { made int }
+type Other = Base
+struct Person { Other }
+fn main() { x := sql db { select from Person }! }
+`, "Common", "main.v:1: struct Common { made int }\nmain.v:2: type Other = Common"},
+		{"struct inside of one that a table embeds", `
+-- main.v --
+struct Deep| { made int }
+struct Base { Deep }
+struct Person { Base }
+fn main() { x := sql db { select from Person }! }
+`, "Low", "main.v:1: struct Low { made int }\nmain.v:2: struct Base { Low }"},
 		{"field with another name in sql", `
 -- main.v --
 struct Person { age| int @[sql: 'column'] }
