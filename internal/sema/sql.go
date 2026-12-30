@@ -94,16 +94,16 @@ func (c *checker) warn(x *syntax.Sql, b *sqlBlock, told int) {
 }
 
 // wrong returns the first thing that f reports, which V does not say.
-func (c *checker) wrong(f func()) (msg string) {
+func (c *checker) wrong(f func()) (first Diag) {
 	told := c.told()
 	c.mute--
 	f()
 	c.mute++
 	if c.told() > told {
-		msg = c.info.diags[told].Msg
+		first = c.info.diags[told]
 		c.info.diags = c.info.diags[:told]
 	}
-	return msg
+	return first
 }
 
 // table is the type of a table of the block b, nil if it is not known.
@@ -117,8 +117,14 @@ func (c *checker) table(b *sqlBlock, x syntax.Expr) Type {
 	if i := slices.IndexFunc(b.names, func(n sqlName) bool { return n.name == name }); i >= 0 {
 		return b.names[i].row
 	}
-	if c.wrong(func() { t = c.typ(x) }) != "" {
-		b.drop(x, "there is no struct `"+name+"`: V leaves out the queries about it, and may not tell")
+	if d := c.wrong(func() { t = c.typ(x) }); d.Msg != "" {
+		// V does not look at what a generic struct is given, and takes one with that name from any
+		// module.
+		if of, ok := x.(*syntax.Index); !ok {
+			b.drop(x, "there is no struct `"+name+"`: V leaves out the queries about it, and may not tell")
+		} else if d.Span.Pos() < of.X.End() {
+			b.drop(x, "there is no struct `"+name+"`: V may leave out the queries about it, and may not tell")
+		}
 	} else if n, ok := t.(*Named); ok && c.isAlias(n) {
 		b.drop(x, "V only takes a struct for a table: it leaves out the queries about `"+name+"`, which is another name of `"+c.fmt(c.under(n))+"`, and may not tell")
 	}
@@ -184,8 +190,8 @@ func (c *checker) sqlStmt(s *syntax.SqlStmt, block *sqlBlock, tables []Type, fir
 			continue
 		}
 		var t Type
-		if msg := c.wrong(func() { t = c.value(x, nil) }); msg != "" && (s.Verb == "insert" || s.Verb == "upsert") {
-			block.drop(x, unsaid+msg)
+		if d := c.wrong(func() { t = c.value(x, nil) }); d.Msg != "" && (s.Verb == "insert" || s.Verb == "upsert") {
+			block.drop(x, unsaid+d.Msg)
 		}
 		c.fits(s, block, x, t, table)
 	}

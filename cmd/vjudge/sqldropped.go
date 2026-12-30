@@ -63,6 +63,9 @@ struct User { id int @[primary; sql: serial]
  town int
  nick ?string
  active bool }
+struct Rec[T] { id int @[primary; sql: serial]
+ name string
+ data T @[skip] }
 enum Color { red }
 fn one() int { return 1 }
 fn two(a int, b int) int { return a + b }
@@ -96,11 +99,16 @@ drop table City
 dynamic select from User where where
 select from User where id == 1 select from City where name == 'x'
 insert user into User select from User where id == -1
-create table City create table User`, "\n")
+create table City create table User
+select from Rec[City] where id == 1 order by name
+insert rec into Rec[City]
+create table Rec[City]
+select from Rec[Nobody] limit 1
+delete from Nobody[City] where id == 1`, "\n")
 
 var sqlPieces = strings.Fields(`select from where order by limit offset and or in not like ilike is none join left on asc desc distinct count sum
-	insert into update set delete create table drop upsert dynamic User City Nobody Color id name age type limit town nick active id wanted list flag
-	user users one two where 1 2 1.5 'a' '' "b" 'it''s' true false , , ( ) [ ] = == != < >= && || ! - + * / . ; group having union`)
+	insert into update set delete create table drop upsert dynamic User City Nobody Color Rec[City] Rec[Nobody] Nobody[City] User[City] Rec[City,City] id name age type limit town nick active id wanted list flag
+	user users rec one two where 1 2 1.5 'a' '' "b" 'it''s' true false , , ( ) [ ] = == != < >= && || ! - + * / . ; group having union`)
 
 var sqlTexts = []string{"'how to select it'", "'a , b'", "'a, b'", "'x where y'", "'(a)'", "'a ) b'", "'x and y'", "' '", "'a = b'", "'${wanted}'", "'100 %'"}
 
@@ -162,11 +170,11 @@ func judgeDropped(r *report, s *cache.Snapshot, v compiler, dir string, list []s
 			if _, ok := without[i]; ok {
 				q = "create table City"
 			}
-			fmt.Fprintf(&b, "fn q%d(mut db sqlite.DB, id int, wanted string, list []int, flag bool, user User, users []User) ! { _ = sql db { %s }! }\n", i, q)
+			fmt.Fprintf(&b, "fn q%d(mut db sqlite.DB, id int, wanted string, list []int, flag bool, user User, users []User, rec Rec[City]) ! { _ = sql db { %s }! }\n", i, q)
 		}
 		b.WriteString("fn main() { mut db := sqlite.connect(':memory:')!\n u := User{}\n")
 		for i := range list {
-			fmt.Fprintf(&b, " q%d(mut db, 1, 'a', [1], true, u, [u])!\n", i)
+			fmt.Fprintf(&b, " q%d(mut db, 1, 'a', [1], true, u, [u], Rec[City]{})!\n", i)
 		}
 		b.WriteString("}\n")
 		return b.String()
