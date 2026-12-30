@@ -110,7 +110,7 @@ func TestSqlDropped(t *testing.T) {
 
 // TestSqlTold checks what is said of the blocks, and that nothing is of those that V reads.
 func TestSqlTold(t *testing.T) {
-	const dropped = "V leaves out this whole block of `sql` and does not tell: "
+	const dropped = "V leaves out this whole block of `sql`, and may not tell: "
 	alias := "V only takes a struct for a table: it leaves out the queries about `Person`, which is another name of `User`, and may not tell"
 	tests := []struct{ query, want string }{
 		{"select from Town where id == 1", ""},

@@ -21,7 +21,7 @@ type sqlName struct {
 	row  Type
 }
 
-const unsaid = "V leaves out this whole block of `sql` and does not tell: "
+const unsaid = "V leaves out this whole block of `sql`, and may not tell: "
 
 // drop takes note of why V leaves out the whole block, which is because of x.
 func (b *sqlBlock) drop(x syntax.Node, why string) {
