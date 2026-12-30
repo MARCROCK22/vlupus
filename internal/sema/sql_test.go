@@ -102,7 +102,7 @@ func TestSqlDropped(t *testing.T) {
 				drops = append(drops, msg)
 			}
 		}
-		if (does[i] == "drops") != (len(drops) == 1) {
+		if (does[i] == "drops" || does[i] == "newer") != (len(drops) == 1) {
 			t.Errorf("V %s `%s`, and this is said: %q", does[i], queries[i], said)
 		}
 	}

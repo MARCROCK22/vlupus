@@ -163,6 +163,8 @@ func sqlRefused(w []sqlWord) bool {
 				return true
 			}
 			tests = tests || i > where+1
+		case "=": // which only counts after 0.5.3
+			tests = tests || i > where+1
 		}
 	}
 	if at(from+2) == "[" && sqlPair(w, from+2, "[", "]") < 0 {
@@ -628,9 +630,10 @@ func sqlClose(w []string, i int, open, end string) int {
 	}
 	depth := 0
 	for ; i < len(w); i++ {
-		if w[i] == open {
+		switch w[i] {
+		case open:
 			depth++
-		} else if w[i] == end {
+		case end:
 			if depth--; depth == 0 {
 				return i
 			}
@@ -664,9 +667,10 @@ func sqlIndexed(w []string) int {
 	for n > 0 && w[n-1] == "]" {
 		depth, open := 0, -1
 		for i := n - 1; i >= 0 && open < 0; i-- {
-			if w[i] == "]" {
+			switch w[i] {
+			case "]":
 				depth++
-			} else if w[i] == "[" {
+			case "[":
 				if depth--; depth == 0 {
 					open = i
 				}
