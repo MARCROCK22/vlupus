@@ -238,6 +238,7 @@ type (
 		Dropped *SqlDrop // where V 0.5.3 does so, nil if it does not or it is not certain
 		Later   bool     // it has something of what the versions after that one understand
 		Unread  []Span   // the ! and ~ before a value, which V leaves out
+		From    int32    // where the table of its first from begins, -1 if it has none
 		Where   int32    // where its first condition begins, -1 if it has none
 		Same    bool     // V reads the same statements, and leaves out none for how it is written
 	}

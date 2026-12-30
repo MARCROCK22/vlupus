@@ -40,15 +40,14 @@ func (c *checker) query(x *syntax.Sql) Type {
 	b := &sqlBlock{lost: x.Lost, where: x.Where}
 	list := x.All()
 	tables := map[*syntax.SqlStmt][]Type{}
-	from := false
 	for _, s := range list {
 		all := []Type{c.table(b, s.Table)} // a column that does not say its table is of the first
 		for _, j := range s.Joined {
 			all = append(all, c.table(b, j))
 		}
 		tables[s] = all
-		if !from && s.Table != nil && (s.Verb == "select" || s.Verb == "delete") {
-			b.seen, from = all[0], true
+		if s.Table != nil && int32(s.Table.Pos()) == x.From {
+			b.seen = all[0]
 		}
 		if s.Name != nil {
 			b.names = append(b.names, sqlName{s.Name.Name, all[0]})
@@ -127,6 +126,18 @@ func (c *checker) table(b *sqlBlock, x syntax.Expr) Type {
 		}
 	} else if n, ok := t.(*Named); ok && c.isAlias(n) {
 		b.drop(x, "V only takes a struct for a table: it leaves out the queries about `"+name+"`, which is another name of `"+c.fmt(c.under(n))+"`, and may not tell")
+	}
+	if of, ok := x.(*syntax.Index); ok {
+		x = of.X
+	}
+	if in, ok := x.(*syntax.Selector); ok && t == nil { // of a struct, which has no others inside
+		if id, ok := in.X.(*syntax.Ident); ok {
+			if o := c.lookupQuiet(id.Name); o != nil && o.Kind == StructObj {
+				if m, _ := c.module(id.Name); m == nil {
+					b.drop(x, "there is no struct `"+name+"`: V leaves out the queries about it, and may not tell")
+				}
+			}
+		}
 	}
 	if id, ok := x.(*syntax.Ident); ok && t == nil {
 		if o := c.lookupQuiet(id.Name); o != nil && !o.Kind.IsType() {

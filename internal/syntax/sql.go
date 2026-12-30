@@ -5,7 +5,7 @@ import "slices"
 // sql parses `sql db { ... }`. The cursor is at the word.
 func (p *parser) sql() Expr {
 	start := p.next().Pos
-	s := &Sql{Where: -1}
+	s := &Sql{From: -1, Where: -1}
 	p.withHeader(strictHeader, func() { s.DB = p.expr(precLowest) })
 	from := p.i
 	s.Body, s.Blocks = p.skipBraces(nil)
@@ -37,7 +37,7 @@ func (p *parser) sql() Expr {
 	s.Stmts = q.sqlStmts(s)
 	p.types = p.types || q.types
 	var n int
-	s.Dropped, s.Later, s.Where, n = sqlDropped(p.src, in)
+	s.Dropped, s.Later, s.From, s.Where, n = sqlDropped(p.src, in)
 	s.Same = s.Dropped == nil && n == len(s.Stmts)
 	s.Lost = s.Lost || s.Dropped != nil
 	return s

@@ -24,7 +24,7 @@ import (
 // are good ones with some of their words changed.
 func init() {
 	tracks["sql-dropped"] = func(c *corpus, r *report) error {
-		const programs, each = 800, 60 // in all the parts
+		const programs, each = 1600, 60 // in all the parts
 		dir, err := os.MkdirTemp("", "judge")
 		if err != nil {
 			return err

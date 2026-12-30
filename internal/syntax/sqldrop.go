@@ -31,14 +31,15 @@ var sqlSigns = func() (t [keywordEnd]bool) {
 
 // sqlDropped returns where V gives up a block with the tokens in, nil if it does not, if it says
 // so or if it is not certain. The rules are those of parse_sql_transform_stmts of V. later tells
-// that the versions after 0.5.3 may understand it, by the rules of sql_has_full_feature. where is
-// the place of its first condition, -1 if it has none, and n how many statements V reads.
-func sqlDropped(src string, in []Token) (drop *SqlDrop, later bool, where int32, n int) {
+// that the versions after 0.5.3 may understand it, by the rules of sql_has_full_feature. from and
+// where are the places of what follows the first of each, -1 if there is none, and n is how many
+// statements V reads.
+func sqlDropped(src string, in []Token) (drop *SqlDrop, later bool, from, where int32, n int) {
 	words := make([]sqlWord, 0, len(in))
 	for _, t := range in {
 		text, ok := sqlText(src, t)
 		if !ok {
-			return nil, true, -1, -1
+			return nil, true, -1, -1, -1
 		}
 		if text == "" {
 			continue
@@ -47,10 +48,14 @@ func sqlDropped(src string, in []Token) (drop *SqlDrop, later bool, where int32,
 			words = append(words, sqlWord{Span{t.Pos, t.End}, s, t.Kind == String && len(s) < len(text)})
 		}
 	}
-	where = -1
-	if i := slices.IndexFunc(words, func(w sqlWord) bool { return w.text == "where" }); i >= 0 && i+1 < len(words) {
-		where = words[i+1].P
+	after := func(s string) int32 {
+		i := slices.IndexFunc(words, func(w sqlWord) bool { return w.text == s })
+		if i < 0 || i+1 == len(words) {
+			return -1
+		}
+		return words[i+1].P
 	}
+	from, where = after("from"), after("where")
 	r := &sqlReader{w: sqlJoined(words)}
 	all := len(r.w)
 	for i, w := range r.w {
@@ -68,12 +73,12 @@ func sqlDropped(src string, in []Token) (drop *SqlDrop, later bool, where int32,
 		}
 	}
 	if all == 0 || sqlRefused(words) {
-		return nil, later, where, -1
+		return nil, later, from, where, -1
 	}
 	for i := 0; i < all && r.drop == nil; n++ {
 		i = r.stmt(i)
 	}
-	return r.drop, later, where, n
+	return r.drop, later, from, where, n
 }
 
 // sqlText returns what V keeps of a token. ok is false if it is not known.
@@ -373,7 +378,7 @@ func (r *sqlReader) table(i, end int) int {
 	if !sqlName(name) || name == "join" || name == "on" || slices.Contains(sqlAlone, name) {
 		return r.lose(i-1, "the table is missing")
 	}
-	if last := lastName(name); isDigit(name[0]) || name[0] == '.' || last == "" ||
+	if last := lastName(name); isDigit(name[0]) || name[0] == '.' || last == "" || strings.Count(name, ".") > 1 ||
 		(last[0] < 'A' || last[0] > 'Z') && (last != name || slices.Contains(Keywords(), name)) {
 		return r.lose(i, "it only takes a struct for a table")
 	}

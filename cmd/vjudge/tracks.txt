@@ -24,7 +24,7 @@ values-postfix 32
 values-statements 16
 values-fill 24
 sql 2
-sql-dropped 4
+sql-dropped 8
 session-edits 72
 session-cross 24
 session-disk 24
