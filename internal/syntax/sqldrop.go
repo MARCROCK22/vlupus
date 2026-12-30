@@ -442,8 +442,9 @@ func (r *sqlReader) choose(i, end int) int {
 		if r.at(i, end) != "on" || r.at(i+2, end) != "==" || a == "" || b == "" {
 			return r.lose(i-1, "it only joins a table with `on Table.column == Other.column`")
 		}
+		any := func(s string) bool { return len(s) == 1 && s[0] >= 'A' && s[0] <= 'Z' } // as T
 		is := func(q string) func(string) bool {
-			return func(t string) bool { return len(q) == 1 || len(t) == 1 || lastName(q) == lastName(t) } // T can be any
+			return func(t string) bool { return any(q) || any(t) || lastName(q) == lastName(t) }
 		}
 		if !(is(b)(mine) && slices.ContainsFunc(tables, is(a))) && !(is(a)(mine) && slices.ContainsFunc(tables, is(b))) {
 			return r.lose(i+1, "it only joins `"+mine+"` by one of its columns and one of a table before it")

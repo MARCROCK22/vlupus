@@ -143,6 +143,9 @@ func queryLike(rnd *rand.Rand) string {
 			words = slices.Insert(words, i, other[from:from+rnd.IntN(min(6, len(other)-from))+1]...)
 		}
 	}
+	if !slices.ContainsFunc(words, func(w string) bool { return w != ";" }) { // there is nothing to leave out
+		return goodQueries[0]
+	}
 	return strings.Join(words, " ")
 }
 

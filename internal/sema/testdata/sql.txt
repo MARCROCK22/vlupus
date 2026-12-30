@@ -459,6 +459,7 @@ drops	select from User id == two ( 1 , 2 ) order id by asc
 drops	user select from User where id == two ( 1 , 2 ) order Color by true id asc
 drops	select from User where name == 'a b' && age > > 3 order age by desc limit 5 offset 2
 drops	select User . name , City . name from User by join City on User . town == City . id
+drops	select User . name , City . name from User left join City on 2 . town == City . id
 # The versions after 0.5.3 drop these, which that one refuses with an error.
 newer	select from User where nick 'a = b' none
 newer	delete from City where id 'a = b' list
