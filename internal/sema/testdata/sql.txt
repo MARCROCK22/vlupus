@@ -1,0 +1,323 @@
+# What V 0.5.3 does with these blocks of `sql`, for the structs in sql_test.go: it writes the
+# query, writes one that always fails, refuses the program, or drops the block and does not tell.
+
+writes	select from User where id == 1
+drops	select from User where name == 'how to select it'
+writes	select from User where name == 'a b'
+fails	select from User where name == 'x and y'
+drops	update User set name = 'how to select a laptop' where id == 1
+drops	update User set name = 'a , b' where id == 1
+writes	update User set name = 'a, b' where id == 1
+drops	update User set name = 'x where y' where id == 1
+writes	update User set name = 'x' where id == 1
+writes	select from User where type == 1
+drops	select from User where limit == 1
+drops	select from User limit id + 1
+drops	select from User limit list[0]
+drops	select from User limit two(1, 2)
+writes	select from User limit one()
+writes	select from User limit user.age
+drops	select from User order by age, name
+drops	select from User order by age limit 1 limit 2
+fails	select from User where id == 1 where id == 2
+drops	select from User word
+writes	select id, name from User
+drops	select id name from User
+writes	select User.id from User
+writes	select distinct from User
+writes	select count from User
+drops	select count(id) from User
+drops	select count(*) from User
+writes	select sum(age) from User
+drops	select max(age + 1) from User
+drops	select age + 1 from User
+writes	insert user into User
+writes	insert users into User
+refuses	insert p into User
+drops	update User set where id == 1
+drops	update User set age += 1 where id == 1
+fails	update User set age = age + 1
+fails	delete from User
+fails	delete from User where id == 1 limit 1
+refuses	select from User where id == `a`
+writes	select from User where id == 1 ;
+writes	select from User where id == 1\nselect from User where id = 1
+writes	select from User where id == 1 &&
+writes	select from User where !(id == 1)
+writes	select from User where id == 1 or age == 2
+writes	select from User where id in list
+writes	select from User where id == list?[0]
+fails	select from User where id == 1 : 2
+writes	select from User where name == '${wanted}'
+writes	select from User where name == '${two(1, 2)}'
+fails	update User set name = '${two(1, 2)}' where id == 1
+writes	update User set name = 'x', where id == 1
+drops	update User set (name) = 'x' where id == 1
+drops	create table User if not exists
+writes	drop table User
+writes	create table User create table City
+drops	insert user into User where id == 1
+drops	select from User having age > 1
+writes	select from User where id == -1
+fails	select from User offset 3
+writes	select from User limit 1 offset -1
+drops	select from User where @type == 1
+writes	select from User where id == 1_000
+writes	select from User limit 1_000
+writes	select from User limit 0x10
+writes	select from User limit 1e3
+writes	select from User limit 1.5
+writes	select from User limit 'a'
+drops	select from User limit 'a b'
+writes	select from User limit r'a'
+writes	select from User where name == r'a b'
+writes	select from User where name == r'select it'
+fails	select from User where name == c'a'
+drops	select from User limit (1)
+writes	select from User limit list.len
+drops	select from User limit user.age + 1
+writes	select from User limit list.first()
+drops	select from User limit -id
+writes	select from User limit - 5
+writes	select from User limit !id
+writes	select from User limit id?
+writes	select from User limit id!
+writes	select from User; select from User
+fails	select from User where id == 1; name == 'x'
+refuses	select from User order by (age)
+drops	select from User order by age + 1
+writes	select from User order by User.age
+drops	select from User order by age asc desc
+drops	select from User order by age DESC
+drops	select from User ORDER by age
+drops	select from User order by
+drops	select from User limit
+drops	select from User where
+refuses	select from User where id
+refuses	select from User where name
+fails	select from User where id == 1 name == 'x'
+fails	select from User where id == 1, name == 'x'
+writes	select from User where id == 1 and name == 'x'
+fails	select from User where id == 1 AND name == 'x'
+drops	select from User where id + 1 == 2
+drops	select from User where (id) == 1
+writes	select from User where 1 == id
+fails	select from User where id === 1
+fails	select from User where id <> 1
+drops	select from User where id not in list
+writes	select from User where id !in list
+fails	select from User where id !in [1, 2]
+refuses	select from User where name like '%a order b%'
+refuses	select from User where name like 'x limit y'
+refuses	select from User where name like 'x && y'
+writes	select from User where name like '(a'
+refuses	select from User where name like 'a )'
+refuses	select from User where name like 'a ( b'
+writes	select from User where name == 'where x'
+writes	select from User where name == 'the insert'
+writes	select from User where name == 'the create table'
+writes	select from User where name == 'to create'
+writes	select from User where name == "it's a from"
+writes	select from User where name == 'x from y'
+drops	insert two(1,2) into User
+drops	insert one() into User
+drops	insert users[0] into User
+drops	insert user.x into User
+drops	insert user into User limit 1
+drops	insert user into
+drops	insert into User
+drops	insert user User
+writes	upsert user into User
+drops	upsert users into User
+writes	update User set age = 1, name = 'x' where id == 1
+writes	update User set age = 1 name = 'x' where id == 1
+drops	update User set age == 1 where id == 1
+fails	update User set age = 1
+writes	update User set User.age = 1 where id == 1
+writes	update User set age = two(1, 2) where id == 1
+drops	update User set name = 'a, b , c' where id == 1
+writes	update User set name = 'where' where id == 1
+drops	update User age = 1 where id == 1
+drops	update User set age++ where id == 1
+writes	delete from User where id == 1
+drops	delete User where id == 1
+fails	delete from User where id == 1 order by id
+drops	delete from User where id == 1 order id
+fails	delete from User where id == 1 returning id
+writes	select distinct age from User
+writes	select distinct count from User
+writes	select distinct sum(age) from User
+writes	select count from User where id == 1
+drops	select count age from User
+drops	select count(age) from User
+drops	select count() from User
+drops	select count, id from User
+drops	select sum age from User
+refuses	select sum(User.age) from User
+writes	select max(age) from User limit 1
+drops	select max(age), min(age) from User
+drops	select max() from User
+refuses	select avg(age * 2) from User
+drops	select max(age * 2) from User
+drops	select * from User
+drops	select User.* from User
+drops	select name as n from User
+writes	select id, from User
+writes	select , id from User
+writes	select id,, name from User
+writes	select 1 from User
+drops	select 'x' from User
+drops	select from User u
+drops	select from User as u
+drops	select from User, City
+drops	select from User group by age
+writes	select from User join City on User.city == City.id
+writes	select from User join City on City.id == User.city
+writes	select from User inner join City on User.city == City.id
+writes	select from User left join City on User.city == City.id where User.age > 1
+writes	select from User full join City on User.city == City.id
+writes	select from User full outer join City on User.city == City.id
+drops	select from User left outer join City on User.city == City.id
+drops	select from User outer join City on User.city == City.id
+drops	select from User cross join City on User.city == City.id
+drops	select from User join City
+drops	select from User join City on city == id
+drops	select from User join City on User.city == id
+drops	select from User join City on User.city = City.id
+drops	select from User join City on User.city == Cty.id
+drops	select from User join City on User.city == City.id && User.age > 1
+drops	select from User join City on User.city == City.id and User.age > 1
+drops	select from User join City on (User.city == City.id)
+drops	select from User join City on User.city == User.id
+fails	select from User where age > 1 join City on User.city == City.id
+writes	create table User
+drops	create table User, City
+drops	create table
+drops	create table User unique
+drops	drop User
+drops	truncate User
+drops	SELECT from User
+drops	Select from User
+fails	select from User where id == 1 union select from User
+fails	select from User where id in (select id from User)
+fails	select from User where id in [1, 2] limit 1
+writes	select from User where name is none
+writes	select from User where name !is none
+refuses	select from User where name is not none
+drops	select from User where id > none
+refuses	select from User where id between 1 and 2
+writes	select from User where id == 1 || name == 'x'
+fails	select from User where id == 1 |  2
+writes	select from User where id == 1 + 2
+writes	select from User where !(id == 1) && age == 2
+writes	select from User where !id == 1
+writes	select from User where id == ~1
+writes	select from User where id == 1 // hey
+writes	select from User where id == 1 /* select */
+drops	select from User where id == 1 limit 1 limit 2
+writes	select from User where id == 1 limit 1 order by age
+writes	select from User offset 1 limit 2
+drops	select from User limit 1 offset 2 offset 3
+fails	select from User where id == 1 where age == 2
+fails	select from User where id is 1 where age == 2
+drops	from User select id
+drops	id
+drops	{ select from User }
+drops	( select from User )
+drops	insert user.city into User
+writes	insert user.city into City
+writes	insert p.city into City
+refuses	insert User{name: 'a'} into User
+refuses	insert users into City
+refuses	insert user into City
+writes	upsert user.city into City
+writes	dynamic select from User where id == 1
+drops	dynamic select from User where id == 1 order by age, name
+drops	dynamic select from User where
+writes	dynamic select from User where !(id == 1)
+writes	dynamic select from User where if !wanted.contains('a') { id == 1 }
+writes	dynamic select from User where { if id != 3 { id == 1 } }
+drops	dynamic select from User limit id + 1
+drops	dynamic select id name from User
+writes	dynamic update User set age = 1 where id == 1
+writes	dynamic update User set { age = 1 } where id == 1
+drops	dynamic update User set where id == 1
+fails	dynamic update User set age = 1
+drops	dynamic delete from User where id == 1
+drops	dynamic insert user into User
+drops	dynamic id
+writes	select from User where active == !flag
+writes	update User set active = !flag where id == 1
+fails	select from User where age == -id
+writes	select from User where age == ~id
+writes	select from User where id == 1 order by limit
+writes	select from User order by limit limit 2
+writes	select from User where id == 1 limit id select from City
+fails	select from User select from City where id == 1 junk
+drops	select from User junk select from City
+writes	insert user into User insert user into User
+drops	update User set age = 1 where id == 1 order by
+writes	select from User where name == 'where'
+drops	select from User where name == 'a order b'
+drops	select from User where name == 'a limit b'
+drops	select from User where name == 'a limit 3'
+drops	select from User where name == 'a limit 3 '
+drops	select from User where name == 'to limit it' order by age
+writes	select from User where name == 'a  b' order by age
+drops	select from User where name == ' order ' order by age
+drops	select from User where name == 'x update y'
+writes	select from User where name == 'x dynamic y'
+drops	select from User where name == 'x drop table y'
+refuses	select from User where name == 'x == age y'
+writes	select from User where name == 'a "b" c'
+writes	select from User where name == 'a (b c'
+writes	select from User where name == 'a ( select c'
+drops	select from User where name == 'a ) select ( c'
+writes	select from User where name == '${wanted} b'
+drops	select from User where name == '${wanted} to select a'
+writes	select from User where name == 'a ${user.name} b' order by age
+writes	select from User where name == 'a ${user.age:05d} b' order by age
+fails	select from User where name == 'a ${one()} b' order by age
+writes	select from User where name == 'a ${"b c"} b' order by age
+fails	select from User where name == 'a ${list[0]} b' order by age
+drops	update User set name = 'a (b , c' where id == 1
+drops	update User set name = 'a (b where c' where id == 1
+drops	update User set name = 'x' + ' where ' where id == 1
+drops	update User set name = '${wanted}, ${wanted} , c' where id == 1
+writes	update User set name = 'where to go' where id == 1
+writes	update User set name = 'go where' where id == 1
+drops	update User set name = 'a, where b' where id == 1
+writes	select from User where name == 'x\ny' order by age
+drops	select from User where name == 'x \n select y' order by age
+writes	select from User where name == 'x\nselect y' order by age
+drops	select from Usr
+drops	select from user
+drops	select from id
+drops	select from m.User
+drops	select from (User)
+drops	select from User join Cty on User.city == Cty.id
+drops	create table Usr
+drops	update Usr set id = 1 where id == 1
+refuses	select from int
+writes	select from string
+drops	select from []User
+writes	select from ?User
+writes	select from User?
+refuses	select from Color
+refuses	select from Any
+refuses	select from Shape
+refuses	insert user into Color
+refuses	create table Color
+writes	select from User where id == 1 select from City where nam == 1
+refuses	select from User where id == 1 select from City where id == 1 && nam == 1
+writes	select from User where id == 1 select from City where age == 1
+refuses	select from User select from City where nam == 1
+writes	select from User select from City where age == 1
+refuses	update User set age = 1 where nam == 1 select from City
+refuses	select from City update User set age = 1 where nam == 1
+writes	select from City where id == 1 update User set age = 1 where nam == 1
+writes	select from User where id == 1 delete from City where nam == 1
+writes	select from User where id == 1 delete from City where nam == 1 && id == 2
+refuses	select from User order by one()
+refuses	select from User order by nam()
+refuses	select from User order by age select from City order by nam

@@ -347,6 +347,9 @@ var sqlWords = fixed(KindKeyword, "", "asc", "avg", "by", "count", "create", "de
 	"inner", "insert", "into", "is", "join", "left", "like", "limit", "max", "min", "offset", "on", "order", "right", "select", "set", "sum",
 	"table", "update", "upsert", "where")
 
+// sqlLater are those that only the versions of V after 0.5.3 take.
+var sqlLater = fixed(KindKeyword, "", "all", "as", "except", "exists", "group", "having", "intersect", "union", "with")
+
 // sql returns the block of SQL where the place is, or nil.
 func (c *completer) sql() *syntax.Sql {
 	for _, n := range slices.Backward(c.path) {
@@ -360,6 +363,9 @@ func (c *completer) sql() *syntax.Sql {
 // sqlNames offers the words of SQL and the columns that a statement of the block can name.
 func (c *completer) sqlNames(s *syntax.Sql) {
 	c.offer(sqlWords, 1, nil)
+	if _, later := c.in.World.SQL(); later {
+		c.offer(sqlLater, 1, nil)
+	}
 	if c.comparing() { // V only looks for variables there, not for constants nor for other columns
 		c.restrict(func(o *sema.Object) bool {
 			return o == nil || o.Kind != sema.ConstObj || o.Pkg != nil && o.Pkg != c.in.World.Builtin && !o.Pkg.SameModule(c.in.Pkg)
@@ -375,7 +381,17 @@ func (c *completer) sqlNames(s *syntax.Sql) {
 			at = x
 		}
 	}
-	for _, x := range s.Stmts {
+	all := s.Stmts
+	for at != nil { // and the query inside of it where the place is, in the parentheses or after a union
+		i := slices.IndexFunc(at.Inner, func(x *syntax.SqlStmt) bool {
+			return x.Pos() < c.start && (x.End() >= c.start || !strings.Contains(c.src[x.End():c.start], ")"))
+		})
+		if i < 0 {
+			break
+		}
+		all, at = at.Inner, at.Inner[i]
+	}
+	for _, x := range all {
 		if x == at || at != nil && at.Table == nil { // it is not written yet
 			for _, t := range append([]syntax.Expr{x.Table}, x.Joined...) {
 				c.columns(c.in, t)

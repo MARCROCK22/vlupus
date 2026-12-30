@@ -234,7 +234,10 @@ type (
 		Stmts  []*SqlStmt
 		// Lost tells that V may not understand all of it. Then it leaves the whole block out
 		// without a word, and does not look for the columns that it needs to write C.
-		Lost bool
+		Lost    bool
+		Dropped *SqlDrop // where V 0.5.3 does so, nil if it does not or it is not certain
+		Later   bool     // it has something of what the versions after that one understand
+		Unread  []Span   // the ! and ~ before a value, which V leaves out
 	}
 	// SqlStmt is one of the statements in the braces of sql. A column is an Ident, or a Selector
 	// if it says of which table it is.
@@ -242,15 +245,18 @@ type (
 		Span
 		Verb    string // the word that it begins with
 		Dynamic bool
-		Gives   string    // what it selects instead of rows: count, sum, avg, min or max
-		Columns []Expr    // those that it selects or joins with
-		By      []Expr    // those that it orders by
-		Table   Expr      // nil if it is not written
-		Joined  []Expr    // the other tables
-		Sets    []*Binary // `column = value`, where the value can be missing
-		Tests   []*Binary // of where: `column == value`. Op is Name for like and ilike
-		Data    []Expr    // where they are from if it is dynamic: a MapLit, which may have no braces, or a variable that has it
-		Values  []Expr    // what it inserts, the limit and the offset
+		Gives   string     // what it selects instead of rows: count, sum, avg, min or max
+		Columns []Expr     // those that it selects or joins with
+		By      []Expr     // those that it orders by
+		Table   Expr       // nil if it is not written
+		Joined  []Expr     // the other tables
+		Sets    []*Binary  // `column = value`, where the value can be missing
+		Tests   []*Binary  // of where: `column == value`. Op is Name for like and ilike
+		Data    []Expr     // where they are from if it is dynamic: a MapLit, which may have no braces, or a variable that has it
+		Values  []Expr     // what it inserts, the limit and the offset
+		Inner   []*SqlStmt // the queries inside of it, and the right side of a union
+		Name    *Ident     // what `with` calls it, if it is one of the queries before another one
+		Where   int32      // where its condition begins, 0 if it has none
 	}
 	// MutExpr is `mut x` or `shared x` where V allows it before a value.
 	MutExpr struct {

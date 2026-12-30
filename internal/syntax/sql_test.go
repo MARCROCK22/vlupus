@@ -24,7 +24,8 @@ func query(f *File, src string) string {
 			out = append(out, fmt.Sprintf("%s %s %s %s", name, src[b.X.Pos():b.X.End()], b.Op, src[b.Y.Pos():b.Y.End()]))
 		}
 	}
-	find := func(n Node) bool {
+	var find func(n Node) bool
+	find = func(n Node) bool {
 		s, ok := n.(*SqlStmt)
 		if !ok {
 			return true
@@ -44,6 +45,14 @@ func query(f *File, src string) string {
 		tests("test", s.Tests)
 		each("data", s.Data)
 		each("value", s.Values)
+		if s.Name != nil {
+			part("called", s.Name)
+		}
+		for _, x := range s.Inner {
+			out = append(out, "(")
+			Walk(x, find)
+			out = append(out, ")")
+		}
 		return false
 	}
 	for _, d := range f.Decls {
@@ -87,6 +96,23 @@ func TestSql(t *testing.T) {
 		{"select from User where limit > 3 limit 5", "select; table User; test limit > 3; value 5"},
 		{"select from User order by limit limit 5", "select; table User; by limit; value 5"},
 		{"select from User order by limit desc", "select; table User; by limit"},
+		// What V takes after 0.5.3.
+		{"select name from User where id in (select id from City where name == 'a' limit 1) && age > 2 order by age\nselect from User",
+			"select; table User; column name; by age; test id in (select id from City where name == 'a' limit 1); test age > 2; (; " +
+				"select; table City; column id; test name == 'a'; value 1; ); select; table User"},
+		{"select from User where not exists (select from City where id == 1) or !(age == 2)", "select; table User; test age == 2; (; select; table City; test id == 1; )"},
+		{"with a as (select id from User), b as (select from City) select count from a where id > 1",
+			"select count; table a; test id > 1; (; select; table User; column id; called a; ); (; select; table City; called b; )"},
+		{"select name, count from User where age > 1 group by name, User.age having count > 1 order by name desc, age limit 2",
+			"select; table User; column name; column count; column name; column User.age; column age; by name; test age > 1; test count > 1; value 2"},
+		{"select from User where age == 1 union all select from City order by random() limit 1\nselect from User",
+			"select; table User; test age == 1; (; select; table City; value 1; ); select; table User"},
+		{"select from User join (select id from City) as c on c.id == User.city where age > 1",
+			"select; table User; column c.id; column User.city; test age > 1; (; select; table City; column id; )"},
+		{"select from User where group == having && union == 1 && having > except limit 1", "select; table User; test group == having; test union == 1; test having > except; value 1"},
+		{"select from User where id in (select", "select; table User; test id in (select; (; select; )"},
+		{"with a as (select id from User)", "; (; select; table User; column id; called a; )"},
+		{"with a as (", ""},
 		// Half written.
 		{"select from User order by limit 5", "select; table User; value 5"},
 		{"select from", "select"},

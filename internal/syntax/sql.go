@@ -14,9 +14,16 @@ func (p *parser) sql() Expr {
 		return s
 	}
 	in := p.toks[from+1 : p.i]
-	for _, t := range in {
-		if t.Kind == Amp {
+	for i, t := range in {
+		switch t.Kind {
+		case Amp:
 			p.errorAt(t.Pos, t.End, "in `sql` the conditions are joined with `&&`")
+		case Tilde:
+			s.Unread = append(s.Unread, Span{t.Pos, t.End})
+		case Not: // the other ones, as in f()!, touch what is before them
+			if next := in[min(i+1, len(in)-1)]; next.Pos == t.End && i > 0 && (in[i-1].End < t.Pos || !ends(in[i-1].Kind)) {
+				s.Unread = append(s.Unread, Span{t.Pos, t.End})
+			}
 		}
 	}
 	// V only keeps the words, and looks among them for what it knows. So nothing in there is
@@ -27,17 +34,96 @@ func (p *parser) sql() Expr {
 		in, end.Pos, end.End = in[:n-1], s.Body.E-1, s.Body.E-1
 	}
 	q := &parser{src: p.src, all: p.all, toks: append(slices.Clone(in), end), depth: p.depth, translated: p.translated}
-	for q.k() != EOF {
-		if st := q.sqlStmt(s); st != nil {
-			s.Stmts = append(s.Stmts, st)
-			s.Lost = s.Lost || st.Table == nil
-		} else {
-			q.next()
-			s.Lost = true
+	s.Stmts = q.sqlStmts(s)
+	p.types = p.types || q.types
+	s.Dropped, s.Later = sqlDropped(p.src, in)
+	s.Lost = s.Lost || s.Dropped != nil
+	return s
+}
+
+// All returns the statements and those inside of them, as they are written.
+func (s *Sql) All() []*SqlStmt {
+	var out []*SqlStmt
+	var add func(list []*SqlStmt)
+	add = func(list []*SqlStmt) {
+		for _, x := range list {
+			out = append(out, x)
+			add(x.Inner)
 		}
 	}
-	p.types = p.types || q.types
-	return s
+	add(s.Stmts)
+	slices.SortStableFunc(out, func(a, b *SqlStmt) int { return int(a.first() - b.first()) })
+	return out
+}
+
+// first is where the statement begins, without what goes before it in `with`.
+func (s *SqlStmt) first() int32 {
+	at := s.P
+	for _, x := range s.Inner {
+		if x.Name != nil {
+			at = x.E
+		}
+	}
+	return at
+}
+
+func (p *parser) sqlStmts(in *Sql) (list []*SqlStmt) {
+	for p.k() != EOF {
+		if s := p.sqlStmt(in); s != nil {
+			list = append(list, s)
+			in.Lost = in.Lost || s.Table == nil
+		} else {
+			p.next()
+			in.Lost = true
+		}
+	}
+	return list
+}
+
+// inner reports whether a query in parentheses is at the cursor, which V takes after 0.5.3.
+func (p *parser) inner() bool { return p.k() == LParen && p.text(p.peek(1)) == "select" }
+
+// sqlInner parses it.
+func (p *parser) sqlInner(in *Sql) []*SqlStmt {
+	in.Lost = true
+	all, end := p.toks, p.i
+	for depth := 0; end < len(all)-1; end++ {
+		if k := all[end].Kind; k == LParen {
+			depth++
+		} else if k == RParen {
+			if depth--; depth == 0 {
+				break
+			}
+		}
+	}
+	p.toks = append(slices.Clone(all[:end]), Token{Pos: all[end].Pos, End: all[end].Pos, Kind: EOF, NL: true})
+	p.next()
+	list := p.sqlStmts(in)
+	p.toks, p.i = all, end
+	if p.k() == RParen {
+		p.next()
+	}
+	return list
+}
+
+// sqlMore reports whether one of the parts that V reads after 0.5.3 begins at the cursor.
+func (p *parser) sqlMore() bool {
+	switch p.word() {
+	case "group":
+		return p.text(p.peek(1)) == "by"
+	case "having", "union", "intersect", "except":
+		return !compares(p.peek(1).Kind)
+	}
+	return false
+}
+
+// ends reports whether a value can end with a token of kind k.
+func ends(k Kind) bool {
+	switch k {
+	case Name, Number, String, Rune, RParen, RBrack, RBrace:
+		return true
+	}
+	return k.IsKeyword()
 }
 
 func (p *parser) word() string { return p.text(p.tok()) }
@@ -80,11 +166,33 @@ func compares(k Kind) bool {
 
 // sqlStmt parses a statement of the block in, nil if none begins here.
 func (p *parser) sqlStmt(in *Sql) *SqlStmt {
-	if !p.sqlEnds() {
-		return nil
-	}
 	start := p.pos()
 	s := &SqlStmt{}
+	if p.word() == "with" && p.text(p.peek(2)) == "as" { // with name as (select from Table), ...
+		for p.k() == Comma || p.word() == "with" {
+			p.next()
+			if !p.isWord() || p.sqlEnds() {
+				break
+			}
+			name := p.ident()
+			if p.word() == "as" {
+				p.next()
+			}
+			if p.inner() {
+				for _, x := range p.sqlInner(in) {
+					x.Name = name
+					s.Inner = append(s.Inner, x)
+				}
+			}
+		}
+	}
+	if !p.sqlEnds() || p.k() == EOF {
+		if len(s.Inner) == 0 {
+			return nil
+		}
+		s.Span = p.span(start)
+		return s
+	}
 	if p.word() == "dynamic" {
 		p.next()
 		s.Dynamic = true
@@ -166,6 +274,10 @@ func (p *parser) sqlColumn() (x Expr) {
 func (p *parser) sqlTail(in *Sql, s *SqlStmt) {
 	where := false
 	for !p.sqlEnds() {
+		if p.inner() {
+			s.Inner = append(s.Inner, p.sqlInner(in)...)
+			continue
+		}
 		known := true
 		switch p.text(p.next()) {
 		case "inner", "left", "right", "full", "outer":
@@ -183,7 +295,30 @@ func (p *parser) sqlTail(in *Sql, s *SqlStmt) {
 					known = p.next().Kind == Eq && known
 				}
 			}
+		case "group": // by a, b
+			if known = false; p.word() != "by" {
+				break
+			}
+			for ok := true; ok; ok = p.k() == Comma {
+				if p.next(); p.isWord() && !p.sqlEnds("where", "order", "limit", "offset") && !p.sqlMore() {
+					s.Columns = append(s.Columns, p.sqlColumn())
+				}
+			}
+		case "having":
+			known = false
+			s.Tests = append(s.Tests, p.sqlTests(in, s, precSum, "where", "order", "limit", "offset")...)
+		case "union", "intersect", "except":
+			known = false
+			if p.word() == "all" {
+				p.next()
+			}
+			if p.word() == "select" {
+				s.Inner = append(s.Inner, p.sqlStmt(in))
+			}
 		case "where":
+			if s.Where == 0 {
+				s.Where = p.pos()
+			}
 			n := len(s.Tests) + len(s.Data)
 			s.Tests = append(s.Tests, p.sqlTests(in, s, precSum, "order", "limit", "offset")...)
 			known = !where && len(s.Tests)+len(s.Data) > n // V only keeps the last one
@@ -191,11 +326,18 @@ func (p *parser) sqlTail(in *Sql, s *SqlStmt) {
 		case "order":
 			known = p.word() == "by"
 		case "by":
-			if known = p.isWord() && (!p.sqlEnds("where", "limit", "offset") || p.sqlLast("asc", "desc")); known { // or a column called limit
+			if p.isWord() && p.peek(1).Kind == LParen && !p.sqlEnds() { // random()
+				p.next()
+				known = false
+			} else if known = p.isWord() && (!p.sqlEnds("where", "limit", "offset") || p.sqlLast("asc", "desc")); known { // or a column called limit
 				s.By = append(s.By, p.sqlColumn())
 			}
 		case "asc", "desc":
 			known = len(s.By) > 0
+		case ",": // order by a, b
+			if known = false; len(s.By) > 0 && p.isWord() && !p.sqlEnds("where", "limit", "offset") {
+				s.Columns = append(s.Columns, p.sqlColumn())
+			}
 		case "limit", "offset":
 			if !p.sqlEnds("where", "order", "limit", "offset") {
 				x := p.sqlValue()
@@ -229,7 +371,16 @@ func single(x Expr) bool {
 // sqlTests parses what goes after `where` or `set`, until one of the words. The values have
 // the operators of prec and those that bind more.
 func (p *parser) sqlTests(in *Sql, s *SqlStmt, prec int, words ...string) (list []*Binary) {
-	for !p.sqlEnds(words...) || compares(p.peek(1).Kind) { // or a column called as one of them
+	for !p.sqlEnds(words...) && !p.sqlMore() || compares(p.peek(1).Kind) { // or a column called as one of them
+		if p.inner() {
+			s.Inner = append(s.Inner, p.sqlInner(in)...)
+			continue
+		}
+		if w := p.word(); (w == "exists" || w == "not") && (p.peek(1).Kind == LParen || w == "not" && p.peek(1).Kind == Name) {
+			p.next()
+			in.Lost = true
+			continue
+		}
 		if s.Dynamic && p.k() == KwIf && !compares(p.peek(1).Kind) { // V does not ask for the braces around
 			if p.peek(1).Kind == LBrace { // V takes it for one without a condition
 				p.next()
@@ -275,6 +426,10 @@ func (p *parser) sqlTests(in *Sql, s *SqlStmt, prec int, words ...string) (list 
 		var y Expr
 		if p.sqlEnds(words...) || p.k() == AndAnd || p.k() == OrOr || p.k() == Comma {
 			y = p.missingExpr()
+		} else if p.inner() {
+			from := p.pos()
+			s.Inner = append(s.Inner, p.sqlInner(in)...)
+			y = &BadExpr{exprNode: exprNode{p.span(from)}}
 		} else {
 			y = p.sqlExpr(prec)
 			if p.k() == DotDot { // a..c(), where the name after a. is not written yet

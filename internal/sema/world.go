@@ -33,6 +33,7 @@ type World struct {
 	Loader
 	Target  project.Target
 	Builtin *Package
+	SQL     func() (silent, later bool) // see project.Config
 	memo
 
 	sigs    sync.Map // *Object -> *Fn
@@ -44,7 +45,7 @@ type World struct {
 
 // NewWorld returns a World over l. builtin is the key of the builtin module.
 func NewWorld(l Loader, t project.Target, builtin string) *World {
-	w := &World{Loader: l, Target: t}
+	w := &World{Loader: l, Target: t, SQL: project.Config{}.SQL}
 	if builtin != "" {
 		w.Builtin = l.Package(builtin)
 	}

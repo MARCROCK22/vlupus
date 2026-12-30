@@ -15,6 +15,7 @@ running the compiler while you type.
 - **Completion** that puts first what fits, writes values, loops and other code (`items.for!`) and adds the imports it needs, and signature help
 - **Navigation**: definitions, implementations, references and symbols
 - **Rename** across the project, refused if any name would change its meaning
+- **Queries in `sql`** with their columns known, and a warning for those that V would leave out without telling
 - **Formatting** with `v fmt`, semantic colors and, if you want them, inlay hints
 
 When it is not certain of something it says nothing. If it reports an error, V should too, but for a

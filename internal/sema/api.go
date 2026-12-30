@@ -87,6 +87,11 @@ func (w *World) DeclOf(pkg *Package, t Type) *Object {
 	return nil
 }
 
+// Named returns the type that x names in a file, nil if it is not known.
+func (w *World) Named(pkg *Package, unit *Unit, x syntax.Expr) Type {
+	return (&env{w: w, pkg: pkg, unit: unit}).typ(x)
+}
+
 // Fields lists the fields that a literal of type t can set, with embedded structs as one
 // field each.
 func (w *World) Fields(pkg *Package, t Type) []Member {

@@ -127,6 +127,8 @@ func Children(n Node, f func(Node)) {
 			each(n.Tests, f)
 			each(n.Data, f)
 			each(n.Values, f)
+			each(n.Inner, f)
+			one(n.Name, f)
 		})
 	case *MutExpr:
 		node(n.X, f)

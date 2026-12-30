@@ -963,7 +963,9 @@ func (s *state) World(t project.Target) *sema.World {
 				builtin = filepath.Join(builtin, "js")
 			}
 		}
-		return sema.NewWorld(view{s, t}, t, builtin)
+		w := sema.NewWorld(view{s, t}, t, builtin)
+		w.SQL = s.Config.SQL
+		return w
 	})
 }
 

@@ -7,43 +7,131 @@ import (
 	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
+// sqlBlock is a block of sql while it is checked.
+type sqlBlock struct {
+	lost  bool           // V writes no query for it
+	why   syntax.SqlDrop // the reason, if it is certain
+	seen  Type           // the first table with a `from`, where V looks for the columns of all the statements, nil if it does not
+	where int32          // where the first condition begins, which is where V begins to look for them
+	names []sqlName      // of the queries in `with`
+}
+
+type sqlName struct {
+	name string
+	row  Type
+}
+
+const unsaid = "V leaves out this whole block of `sql` and does not tell: "
+
+// drop takes note of why V leaves out the whole block, which is because of x.
+func (b *sqlBlock) drop(x syntax.Node, why string) {
+	b.lost = true
+	if b.why.Why == "" {
+		b.why = syntax.SqlDrop{Span: syntax.Span{P: int32(x.Pos()), E: int32(x.End())}, Why: why}
+	}
+}
+
 // query types what a sql block gives: what its last statement does.
 func (c *checker) query(x *syntax.Sql) Type {
 	c.value(x.DB, nil)
 	c.textUses(x.Body)
+	told := c.told()
 	c.mute++ // V says nothing of most of what is wrong in there
-	all := make([]Type, len(x.Stmts))
-	from := -1 // V looks for the columns of all the statements in the first table with a `from`
-	for i, s := range x.Stmts {
-		if s.Table != nil {
-			all[i] = c.typ(s.Table)
-			if from < 0 && (s.Verb == "select" || s.Verb == "delete") {
-				from = i
-			}
+	b := &sqlBlock{lost: x.Lost}
+	list := x.All()
+	tables := map[*syntax.SqlStmt][]Type{}
+	from := false
+	for _, s := range list {
+		all := []Type{c.table(b, s.Table)} // a column that does not say its table is of the first
+		for _, j := range s.Joined {
+			all = append(all, c.table(b, j))
+		}
+		tables[s] = all
+		if !from && s.Table != nil && (s.Verb == "select" || s.Verb == "delete") {
+			b.seen, from = all[0], true
+		}
+		if b.where == 0 {
+			b.where = s.Where
+		}
+		if s.Name != nil {
+			b.names = append(b.names, sqlName{s.Name.Name, all[0]})
 		}
 	}
-	var t Type = Void
-	for i, s := range x.Stmts {
-		var seen Type
-		if from >= 0 {
-			seen = all[from]
-		}
-		t = c.sqlStmt(s, all[i], seen, i == 0, x.Lost || slices.Contains(all, nil))
+	types := map[*syntax.SqlStmt]Type{}
+	for i, s := range list {
+		types[s] = c.sqlStmt(s, b, tables[s], i == 0)
 	}
 	c.mute--
-	if t == nil {
-		return nil
+	c.warn(x, b, told)
+	if n := len(x.Stmts); n == 0 {
+		return &Result{Void}
+	} else if t := types[x.Stmts[n-1]]; t != nil {
+		return &Result{t}
 	}
-	return &Result{t}
+	return nil
 }
 
-// sqlStmt finds the columns that a statement about table names, and types what it gives. seen is
-// the table where V looks for them, nil if it does not. lost tells that V writes no query for it.
-func (c *checker) sqlStmt(s *syntax.SqlStmt, table, seen Type, first, lost bool) Type {
-	tables := []Type{table} // a column that does not say its table is of the first
-	for _, x := range s.Joined {
-		tables = append(tables, c.typ(x))
+// warn warns about what V does not read in a block, for it does not tell. told is how much was
+// reported before the block.
+func (c *checker) warn(x *syntax.Sql, b *sqlBlock, told int) {
+	if c.info == nil || slices.ContainsFunc(c.info.diags[told:], func(d Diag) bool { return d.Severity == Error }) {
+		return // V tells about this
 	}
+	if b.why.Why == "" && x.Dropped == nil && len(x.Unread) == 0 {
+		return
+	}
+	if silent, later := c.w.SQL(); !silent || later && x.Later {
+		return
+	}
+	switch {
+	case b.why.Why != "":
+		c.report(b.why.Span, Warning, "sql", b.why.Why)
+	case x.Dropped != nil:
+		c.report(x.Dropped.Span, Warning, "sql", unsaid+x.Dropped.Why)
+	default:
+		for _, at := range x.Unread {
+			sign := at.Text(c.unit.File.Src)
+			c.report(at, Warning, "sql", "V does not read `"+sign+"` in a query, and does not tell: it takes what follows as it is")
+		}
+	}
+}
+
+// wrong returns the first thing that f reports, which V does not say.
+func (c *checker) wrong(f func()) (msg string) {
+	told := c.told()
+	c.mute--
+	f()
+	c.mute++
+	if c.told() > told {
+		msg = c.info.diags[told].Msg
+		c.info.diags = c.info.diags[:told]
+	}
+	return msg
+}
+
+// table is the type of a table of the block b, nil if it is not known.
+func (c *checker) table(b *sqlBlock, x syntax.Expr) Type {
+	if x == nil {
+		b.lost = true
+		return nil
+	}
+	var t Type
+	name := c.unit.File.Src[x.Pos():x.End()]
+	if i := slices.IndexFunc(b.names, func(n sqlName) bool { return n.name == name }); i >= 0 {
+		return b.names[i].row
+	}
+	if c.wrong(func() { t = c.typ(x) }) != "" {
+		b.drop(x, "there is no struct `"+name+"`: V leaves out the queries about it, and may not tell")
+	} else if n, ok := t.(*Named); ok && c.isAlias(n) {
+		b.drop(x, "V only takes a struct for a table: it leaves out the queries about `"+name+"`, which is another name of `"+c.fmt(c.under(n))+"`, and may not tell")
+	}
+	b.lost = b.lost || t == nil
+	return t
+}
+
+// sqlStmt finds the columns that a statement about some tables names, and types what it gives.
+func (c *checker) sqlStmt(s *syntax.SqlStmt, block *sqlBlock, tables []Type, first bool) Type {
+	table, seen, lost := tables[0], block.seen, block.lost
 	var of Type // the first column
 	for i, x := range s.Columns {
 		if m := c.column(x, tables); i == 0 {
@@ -67,7 +155,7 @@ func (c *checker) sqlStmt(s *syntax.SqlStmt, table, seen Type, first, lost bool)
 		c.test(b, tables)
 		named(b)
 		if seen != nil {
-			c.compared(b, table, seen, s.Dynamic)
+			c.compared(block, b, tables, s.Dynamic)
 		}
 	}
 	for _, x := range s.Data {
@@ -87,13 +175,20 @@ func (c *checker) sqlStmt(s *syntax.SqlStmt, table, seen Type, first, lost bool)
 	for _, x := range s.Values {
 		if _, ok := x.(*syntax.Ident); ok && (s.Verb == "insert" || s.Verb == "upsert") { // V looks for the variable
 			c.mute--
-			c.value(x, nil)
+			t := c.value(x, nil)
 			c.mute++
+			c.fits(s, block, x, t, table)
 			continue
 		}
-		c.value(x, nil)
+		var t Type
+		if msg := c.wrong(func() { t = c.value(x, nil) }); msg != "" && (s.Verb == "insert" || s.Verb == "upsert") {
+			block.drop(x, unsaid+msg)
+		}
+		c.fits(s, block, x, t, table)
 	}
 	switch {
+	case s.Verb == "": // the query after `with` is not written yet
+		return nil
 	case s.Verb != "select" || s.Gives == "count":
 		return Int
 	case s.Gives != "":
@@ -105,6 +200,32 @@ func (c *checker) sqlStmt(s *syntax.SqlStmt, table, seen Type, first, lost bool)
 		return nil
 	}
 	return &Array{tables[0]}
+}
+
+// fits finds what V does not take for a row of the table without telling. It tells when it is a
+// variable that it inserts.
+func (c *checker) fits(s *syntax.SqlStmt, b *sqlBlock, x syntax.Expr, t, table Type) {
+	_, name := x.(*syntax.Ident)
+	if _, ok := x.(*syntax.Selector); !name && !ok || s.Verb != "upsert" && (s.Verb != "insert" || name) {
+		return
+	}
+	row := c.base(t)
+	if a, ok := row.(*Array); ok && s.Verb == "insert" {
+		row = c.base(a.Elem)
+	}
+	differs := false
+	switch r := row.(type) {
+	case *Named:
+		n, _ := c.base(table).(*Named)
+		differs = n != nil && n.Name != r.Name
+	case *Basic, *Array:
+		differs = table != nil
+	case *Option:
+		differs = table != nil && !name
+	}
+	if differs {
+		b.drop(x, unsaid+"it only takes a `"+c.fmt(table)+"` here, and this is a `"+c.fmt(t)+"`")
+	}
 }
 
 // aggregate is the type that SQL gives for the sum, min or max of a column of type t: V only
@@ -236,17 +357,22 @@ func (c *checker) among(tables []Type, x syntax.Expr) Type {
 	return tables[i]
 }
 
-// compared reports what V does in one of the conditions of where: a column that the table does
-// not have, or something that is not there to compare it with.
-func (c *checker) compared(b *syntax.Binary, table, seen Type, dynamic bool) {
-	if b.Op == syntax.Assign {
+// compared reports what V does in one of the conditions of a query about some tables: a column
+// that they do not have, or something that is not there to compare it with.
+func (c *checker) compared(block *sqlBlock, b *syntax.Binary, tables []Type, dynamic bool) {
+	if b.Op == syntax.Assign || b.P < block.where || block.where == 0 {
 		return
 	}
-	src := c.unit.File.Src
-	if x, ok := b.X.(*syntax.Ident); ok && c.lacks(table, Plain(x.Name)) && c.lacks(seen, Plain(x.Name)) {
+	src, table := c.unit.File.Src, tables[0]
+	if x, ok := b.X.(*syntax.Ident); ok && c.lacks(table, Plain(x.Name)) {
 		before := strings.TrimRight(src[:x.Pos()], " \t\r\n")
-		if slices.ContainsFunc([]string{"where", "&&", "||", "("}, func(s string) bool { return strings.HasSuffix(before, s) }) {
+		after := func(s string) bool { return strings.HasSuffix(before, s) }
+		if c.lacks(block.seen, Plain(x.Name)) && (b.P == block.where || slices.ContainsFunc([]string{"&&", "||", "("}, after)) {
 			c.notColumn(x, table)
+		} else if !dynamic && !block.lost && !slices.ContainsFunc(tables, func(t Type) bool { return !c.lacks(t, Plain(x.Name)) }) {
+			c.mute--
+			c.report(x, Warning, "no-member", "the table `"+c.fmt(table)+"` has no column `"+x.Name+"`: V does not tell, and the query fails")
+			c.mute++
 		}
 	}
 	id := leading(b.Y)
@@ -321,23 +447,35 @@ func (c *checker) columnIn(t Type, name string, depth int) (m Member) {
 // Column returns the name that the column of the field o has in the table: that of the field,
 // the one in @[sql: 'name'], or "" if it is not there.
 func (o *Object) Column() string {
+	name, _ := o.column()
+	return name
+}
+
+// NamesColumn reports whether the column of the field o changes its name with it.
+func (o *Object) NamesColumn() bool {
+	name, said := o.column()
+	return name != "" && !said
+}
+
+// column is Column, and whether an attribute says it.
+func (o *Object) column() (name string, said bool) {
 	if o.Unit == nil {
-		return o.Name
+		return o.Name, false
 	}
 	if o.HasAttr("skip") {
-		return ""
+		return "", true
 	}
 	rest, ok := attrAfter(o.Attrs(), o.Unit.File.Src, "sql")
 	if rest = strings.TrimLeft(rest, " \t"); !ok || !strings.HasPrefix(rest, ":") {
-		return o.Name
+		return o.Name, false
 	}
 	if rest = strings.TrimLeft(rest[1:], " \t"); rest == "" || rest[0] != '\'' && rest[0] != '"' {
-		return o.Name
+		return o.Name, false
 	}
 	if rest, _, _ = strings.Cut(rest[1:], rest[:1]); rest == "-" {
-		return ""
+		return "", true
 	}
-	return rest
+	return rest, true
 }
 
 // test reads what a column is compared with, or set to.
