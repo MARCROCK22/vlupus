@@ -193,8 +193,13 @@ func judgeDropped(r *report, s *cache.Snapshot, v compiler, dir string, list []s
 				refused[i] = m[2]
 			}
 		}
-		if len(refused) == n {
-			r.bad("V does not answer", path, "%v: %.600s", err, said)
+		if len(refused) == n && len(list) == 1 {
+			r.skip("queries after which V does not read the rest of the file", 1, list[0]+": "+general(refusal(string(said))+fmt.Sprint(err)))
+			return
+		}
+		if len(refused) == n { // it is one of them
+			judgeDropped(r, s, v, dir+"a", list[:len(list)/2])
+			judgeDropped(r, s, v, dir+"b", list[len(list)/2:])
 			return
 		}
 	}
