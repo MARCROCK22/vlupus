@@ -31,13 +31,14 @@ var sqlSigns = func() (t [keywordEnd]bool) {
 
 // sqlDropped returns where V gives up a block with the tokens in, nil if it does not, if it says
 // so or if it is not certain. The rules are those of parse_sql_transform_stmts of V. later tells
-// that the versions after 0.5.3 may understand it, by the rules of sql_has_full_feature.
-func sqlDropped(src string, in []Token) (drop *SqlDrop, later bool) {
+// that the versions after 0.5.3 may understand it, by the rules of sql_has_full_feature. where is
+// the place of its first condition, -1 if it has none, and n how many statements V reads.
+func sqlDropped(src string, in []Token) (drop *SqlDrop, later bool, where int32, n int) {
 	words := make([]sqlWord, 0, len(in))
 	for _, t := range in {
 		text, ok := sqlText(src, t)
 		if !ok {
-			return nil, true
+			return nil, true, -1, -1
 		}
 		if text == "" {
 			continue
@@ -45,6 +46,10 @@ func sqlDropped(src string, in []Token) (drop *SqlDrop, later bool) {
 		for s := range strings.SplitSeq(text, " ") {
 			words = append(words, sqlWord{Span{t.Pos, t.End}, s, t.Kind == String && len(s) < len(text)})
 		}
+	}
+	where = -1
+	if i := slices.IndexFunc(words, func(w sqlWord) bool { return w.text == "where" }); i >= 0 && i+1 < len(words) {
+		where = words[i+1].P
 	}
 	r := &sqlReader{w: sqlJoined(words)}
 	all := len(r.w)
@@ -63,12 +68,12 @@ func sqlDropped(src string, in []Token) (drop *SqlDrop, later bool) {
 		}
 	}
 	if all == 0 || sqlRefused(words) {
-		return nil, later
+		return nil, later, where, -1
 	}
-	for i := 0; i < all && r.drop == nil; {
+	for i := 0; i < all && r.drop == nil; n++ {
 		i = r.stmt(i)
 	}
-	return r.drop, later
+	return r.drop, later, where, n
 }
 
 // sqlText returns what V keeps of a token. ok is false if it is not known.
@@ -145,7 +150,7 @@ func sqlRefused(w []sqlWord) bool {
 				}
 			}
 		case "order":
-			if from >= 0 && i > from && at(i+1) == "by" && i+2 < len(w) && (!sqlName(at(i+2)) || at(i+3) == "(") {
+			if from >= 0 && i > from && at(i+1) == "by" && i+2 < len(w) && (!sqlName(at(i+2)) || at(i+3) == "(" && at(i+4) == ")") {
 				return true
 			}
 		case "like", "ilike":
@@ -160,7 +165,10 @@ func sqlRefused(w []sqlWord) bool {
 			tests = tests || i > where+1
 		}
 	}
-	return from >= 0 && where >= 0 && where+1 < len(w) && !tests && w[0].text != "dynamic"
+	if at(from+2) == "[" && sqlPair(w, from+2, "[", "]") < 0 {
+		return false // it does not find the table
+	}
+	return from >= 0 && from+1 < len(w) && where >= 0 && where+1 < len(w) && !tests && w[0].text != "dynamic"
 }
 
 // sqlJoined joins the names that have a dot between them, and the calls without arguments.
@@ -321,7 +329,7 @@ func (r *sqlReader) stmt(i int) int {
 		return r.table(i+2, all)
 	case "insert", "upsert":
 		switch name := r.at(i+1, all); {
-		case r.at(i+2, all) == "into" && sqlName(name):
+		case r.at(i+2, all) == "into" && sqlName(name) && !isDigit(name[0]) && name[0] != '.':
 			return r.table(i+3, all)
 		case name == "" || name == "into" || sqlName(name) && r.at(i+2, all) != "(" && r.at(i+2, all) != "[":
 			return r.lose(i, "it only takes `"+verb+" variable into Table`")
@@ -359,8 +367,13 @@ func (r *sqlReader) stmt(i int) int {
 
 // table reads the name of a table.
 func (r *sqlReader) table(i, end int) int {
-	if !sqlName(r.at(i, end)) || slices.Contains(sqlAlone, r.w[i].text) {
+	name := r.at(i, end)
+	if !sqlName(name) || name == "join" || name == "on" || slices.Contains(sqlAlone, name) {
 		return r.lose(i-1, "the table is missing")
+	}
+	if last := lastName(name); isDigit(name[0]) || name[0] == '.' || last == "" ||
+		(last[0] < 'A' || last[0] > 'Z') && (last != name || slices.Contains(Keywords(), name)) {
+		return r.lose(i, "it only takes a struct for a table")
 	}
 	if i++; r.at(i, end) == "[" {
 		if k := sqlPair(r.w[:end], i, "[", "]"); k > i+1 {
@@ -514,10 +527,9 @@ func (r *sqlReader) tail(i, end int, dynamic bool) {
 	}
 }
 
-// tests reads the conditions of a query that is not dynamic. It reports whether V certainly
-// takes them: for some values it writes an error instead, which the program gives.
-func (r *sqlReader) tests(i, end int) (sure bool) {
-	sure = true
+// tests reads the conditions of a query that is not dynamic. It reports whether V takes them: for
+// some values it writes an error instead, which the program gives when it runs.
+func (r *sqlReader) tests(i, end int) bool {
 	for i < end {
 		switch r.w[i].text {
 		case "(", ")", "&&", "and", "||", "or":
@@ -527,38 +539,264 @@ func (r *sqlReader) tests(i, end int) (sure bool) {
 		op := r.at(i+1, end)
 		from := min(i+2, end)
 		to := r.value(from, end)
-		text := sqlValueText(r.w[from:to])
-		null := text == "none" || text == "nil"
-		why := ""
+		var value []string
+		for _, w := range r.w[from:to] {
+			value = append(value, w.text)
+		}
+		bare := sqlBare(value)
+		null := len(bare) == 1 && (bare[0] == "none" || bare[0] == "nil")
+		switch {
+		case !sqlName(r.w[i].text):
+			r.lose(i, "it only compares `column == value`, with the column alone")
+			return false
+		case i+2 >= end || to == from:
+			r.lose(i, "the value is missing")
+			return false
+		}
 		switch op {
 		case "is", "!is":
-			if to > from && sqlName(r.w[i].text) && !null {
+			if len(value) != 1 || !null {
 				return false
 			}
 		case "==", "!=", "=":
 		case "<", ">", "<=", ">=", "in", "!in", "like", "ilike":
 			if null {
-				why = "it does not compare `" + text + "` with `" + op + "`"
+				r.lose(i, "it does not compare `"+bare[0]+"` with `"+op+"`")
+				return false
 			}
 		default:
-			why = "it only compares `column == value`, with the column alone"
-		}
-		switch {
-		case !sqlName(r.w[i].text):
-			why = "it only compares `column == value`, with the column alone"
-		case to == from && why == "":
-			why = "the value is missing"
-		}
-		if why != "" {
-			if sure {
-				r.lose(i, why)
-			}
+			r.lose(i, "it only compares `column == value`, with the column alone")
 			return false
 		}
-		sure = sure && (sqlSingle(text) || strings.HasPrefix(text, "-") && sqlDigits(text[1:]))
+		if !null && !sqlTakes(bare) {
+			return false
+		}
 		i = to
 	}
-	return sure
+	return true
+}
+
+// sqlTakes reports whether V can write what a column is compared with, by the rules of
+// sql_static_where_value_is_supported.
+func sqlTakes(w []string) bool {
+	w = sqlBare(w)
+	if len(w) == 0 {
+		return false
+	}
+	first, last := w[0], w[len(w)-1]
+	if len(w) == 1 && (sqlSingle(first) || strings.Trim(first[:1], "+-") == "" && sqlDigits(first[1:])) ||
+		first[0] == '.' || (first[0] == '\'' || first[0] == '"') && last[len(last)-1] == first[0] {
+		return true
+	}
+	if base := sqlIndexed(w); base > 0 {
+		return sqlTakes(w[:base])
+	}
+	if i := sqlOutside(w, "or"); i > 0 && i+1 < len(w) && w[i+1] == "{" && sqlClose(w, i+1, "{", "}") == len(w)-1 {
+		return sqlTakes(w[:i]) && sqlTakes(w[i+2:len(w)-1])
+	}
+	if i := sqlOperator(w); i > 0 {
+		return sqlTakes(w[:i]) && sqlTakes(w[i+1:])
+	}
+	if args, ok := sqlCall(w); ok {
+		return sqlTakesAll(args)
+	}
+	if of, args, ok := sqlMember(w); ok {
+		return sqlTakes(of) && sqlTakesAll(args)
+	}
+	return false
+}
+
+func sqlTakesAll(list [][]string) bool {
+	return !slices.ContainsFunc(list, func(w []string) bool { return !sqlTakes(w) })
+}
+
+// sqlBare returns a value without the parentheses around it, and with its sign if it is a number.
+func sqlBare(w []string) []string {
+	for len(w) > 1 && sqlClose(w, 0, "(", ")") == len(w)-1 {
+		w = w[1 : len(w)-1]
+	}
+	if len(w) == 2 && (w[0] == "-" || w[0] == "+") && sqlDigits(w[1]) {
+		return []string{strings.TrimPrefix(w[0], "+") + w[1]}
+	}
+	return w
+}
+
+// sqlClose returns where the bracket at i closes, -1 if there is none or it does not.
+func sqlClose(w []string, i int, open, end string) int {
+	if w[i] != open {
+		return -1
+	}
+	depth := 0
+	for ; i < len(w); i++ {
+		if w[i] == open {
+			depth++
+		} else if w[i] == end {
+			if depth--; depth == 0 {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+// sqlOutside returns where a word is that no bracket has inside, -1 if it is not there.
+func sqlOutside(w []string, word string) int {
+	depth := 0
+	for i, x := range w {
+		switch x {
+		case "{", "(", "[":
+			depth++
+		case "}", ")", "]":
+			depth = max(depth-1, 0)
+		case word:
+			if depth == 0 {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+// sqlIndexed returns how many words are before the indexes at the end of a value, 0 if it has
+// none or V does not take what they are of.
+func sqlIndexed(w []string) int {
+	n := len(w)
+	for n > 0 && w[n-1] == "]" {
+		depth, open := 0, -1
+		for i := n - 1; i >= 0 && open < 0; i-- {
+			if w[i] == "]" {
+				depth++
+			} else if w[i] == "[" {
+				if depth--; depth == 0 {
+					open = i
+				}
+			}
+		}
+		if open < 0 || open+1 >= n-1 {
+			return 0
+		}
+		n = open
+	}
+	if n == 0 || n == len(w) {
+		return 0
+	}
+	of := w[:n]
+	if n == 1 {
+		if !sqlName(strings.TrimSuffix(of[0], "()")) {
+			return 0
+		}
+		return n
+	}
+	if sqlClose(of, 0, "(", ")") == n-1 {
+		return n
+	}
+	if _, ok := sqlCall(of); ok {
+		return n
+	}
+	if _, _, ok := sqlMember(of); ok {
+		return n
+	}
+	return 0
+}
+
+// sqlOperator returns where the operator is that V works out the last in a value, 0 if none is.
+func sqlOperator(w []string) int {
+	groups := [][]string{{"==", "!=", ">=", "<=", ">", "<"}, {"+", "-"}, {"*", "/", "%"}}
+	for _, group := range groups {
+		depth := 0
+		for i := len(w) - 1; i > 0; i-- {
+			switch w[i] {
+			case ")", "]", "}":
+				depth++
+			case "(", "[", "{":
+				depth--
+			}
+			if depth == 0 && i+1 < len(w) && slices.Contains(group, w[i]) &&
+				!slices.ContainsFunc(groups, func(g []string) bool { return slices.Contains(g, w[i-1]) }) {
+				return i
+			}
+		}
+	}
+	return 0
+}
+
+// sqlCall returns the arguments of a value that is a call: f(a, b).
+func sqlCall(w []string) (args [][]string, ok bool) {
+	open := slices.Index(w, "(")
+	if open <= 0 || sqlClose(w, open, "(", ")") != len(w)-1 {
+		return nil, false
+	}
+	for _, x := range w[:open] {
+		if !sqlName(x) {
+			return nil, false
+		}
+	}
+	return sqlArgs(w[open+1 : len(w)-1])
+}
+
+func sqlArgs(w []string) (args [][]string, ok bool) {
+	depth, from := 0, 0
+	for i, x := range w {
+		switch x {
+		case "(", "[", "{":
+			depth++
+		case ")", "]", "}":
+			depth--
+		case ",":
+			if depth == 0 {
+				if i == from {
+					return nil, false
+				}
+				args = append(args, w[from:i])
+				from = i + 1
+			}
+		}
+	}
+	if from < len(w) {
+		args = append(args, w[from:])
+	} else if from > 0 {
+		return nil, false
+	}
+	return args, true
+}
+
+// sqlMember returns what a value takes a member of, and the arguments if it is a method:
+// f(a).b(c).
+func sqlMember(w []string) (of []string, args [][]string, ok bool) {
+	depth, at := 0, 0
+	for i := len(w) - 1; i > 0 && at == 0; i-- {
+		switch w[i] {
+		case ")", "]", "}":
+			depth++
+		case "(", "[", "{":
+			depth--
+		default:
+			if depth == 0 && len(w[i]) > 1 && w[i][0] == '.' {
+				at = i
+			}
+		}
+	}
+	if at == 0 {
+		return nil, nil, false
+	}
+	name, call := strings.CutSuffix(w[at][1:], "()")
+	for part := range strings.SplitSeq(name, ".") {
+		if !sqlName(part) {
+			return nil, nil, false
+		}
+	}
+	if rest := w[at+1:]; len(rest) > 0 {
+		if call || sqlClose(rest, 0, "(", ")") != len(rest)-1 {
+			return nil, nil, false
+		}
+		if args, ok = sqlArgs(rest[1 : len(rest)-1]); !ok {
+			return nil, nil, false
+		}
+	}
+	if of = w[:at]; sqlOperator(of) > 0 {
+		return nil, nil, false
+	}
+	return sqlBare(of), args, true
 }
 
 // value reads what a column is compared with.
@@ -584,22 +822,4 @@ func (r *sqlReader) value(i, end int) int {
 		}
 	}
 	return i
-}
-
-// sqlValueText joins the words of a value, without the parentheses around it.
-func sqlValueText(w []sqlWord) string {
-	for len(w) > 1 && w[0].text == "(" && sqlPair(w, 0, "(", ")") == len(w)-1 {
-		w = w[1 : len(w)-1]
-	}
-	if len(w) == 2 && (w[0].text == "-" || w[0].text == "+") && sqlDigits(w[1].text) {
-		return strings.TrimPrefix(w[0].text+w[1].text, "+")
-	}
-	var b strings.Builder
-	for i, x := range w {
-		if i > 0 {
-			b.WriteByte(' ')
-		}
-		b.WriteString(x.text)
-	}
-	return b.String()
 }

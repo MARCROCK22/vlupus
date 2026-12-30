@@ -238,6 +238,8 @@ type (
 		Dropped *SqlDrop // where V 0.5.3 does so, nil if it does not or it is not certain
 		Later   bool     // it has something of what the versions after that one understand
 		Unread  []Span   // the ! and ~ before a value, which V leaves out
+		Where   int32    // where its first condition begins, -1 if it has none
+		Same    bool     // V reads the same statements, and leaves out none for how it is written
 	}
 	// SqlStmt is one of the statements in the braces of sql. A column is an Ident, or a Selector
 	// if it says of which table it is.
@@ -256,7 +258,6 @@ type (
 		Values  []Expr     // what it inserts, the limit and the offset
 		Inner   []*SqlStmt // the queries inside of it, and the right side of a union
 		Name    *Ident     // what `with` calls it, if it is one of the queries before another one
-		Where   int32      // where its condition begins, 0 if it has none
 	}
 	// MutExpr is `mut x` or `shared x` where V allows it before a value.
 	MutExpr struct {

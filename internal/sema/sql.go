@@ -12,7 +12,7 @@ type sqlBlock struct {
 	lost  bool           // V writes no query for it
 	why   syntax.SqlDrop // the reason, if it is certain
 	seen  Type           // the first table with a `from`, where V looks for the columns of all the statements, nil if it does not
-	where int32          // where the first condition begins, which is where V begins to look for them
+	where int32          // where the first condition begins, which is where V begins to look for them, -1 if it does not
 	names []sqlName      // of the queries in `with`
 }
 
@@ -27,7 +27,7 @@ const unsaid = "V leaves out this whole block of `sql` and does not tell: "
 func (b *sqlBlock) drop(x syntax.Node, why string) {
 	b.lost = true
 	if b.why.Why == "" {
-		b.why = syntax.SqlDrop{Span: syntax.Span{P: int32(x.Pos()), E: int32(x.End())}, Why: why}
+		b.why = syntax.SqlDrop{P: int32(x.Pos()), E: int32(x.End()), Why: why}
 	}
 }
 
@@ -37,7 +37,7 @@ func (c *checker) query(x *syntax.Sql) Type {
 	c.textUses(x.Body)
 	told := c.told()
 	c.mute++ // V says nothing of most of what is wrong in there
-	b := &sqlBlock{lost: x.Lost}
+	b := &sqlBlock{lost: x.Lost, where: x.Where}
 	list := x.All()
 	tables := map[*syntax.SqlStmt][]Type{}
 	from := false
@@ -49,9 +49,6 @@ func (c *checker) query(x *syntax.Sql) Type {
 		tables[s] = all
 		if !from && s.Table != nil && (s.Verb == "select" || s.Verb == "delete") {
 			b.seen, from = all[0], true
-		}
-		if b.where == 0 {
-			b.where = s.Where
 		}
 		if s.Name != nil {
 			b.names = append(b.names, sqlName{s.Name.Name, all[0]})
@@ -84,7 +81,7 @@ func (c *checker) warn(x *syntax.Sql, b *sqlBlock, told int) {
 		return
 	}
 	switch {
-	case b.why.Why != "":
+	case b.why.Why != "" && (x.Dropped != nil || x.Same):
 		c.report(b.why.Span, Warning, "sql", b.why.Why)
 	case x.Dropped != nil:
 		c.report(x.Dropped.Span, Warning, "sql", unsaid+x.Dropped.Why)
@@ -124,6 +121,11 @@ func (c *checker) table(b *sqlBlock, x syntax.Expr) Type {
 		b.drop(x, "there is no struct `"+name+"`: V leaves out the queries about it, and may not tell")
 	} else if n, ok := t.(*Named); ok && c.isAlias(n) {
 		b.drop(x, "V only takes a struct for a table: it leaves out the queries about `"+name+"`, which is another name of `"+c.fmt(c.under(n))+"`, and may not tell")
+	}
+	if id, ok := x.(*syntax.Ident); ok && t == nil {
+		if o := c.lookupQuiet(id.Name); o != nil && !o.Kind.IsType() {
+			b.drop(x, "`"+name+"` is not a struct: V leaves out the queries about it, and may not tell")
+		}
 	}
 	b.lost = b.lost || t == nil
 	return t
@@ -173,7 +175,8 @@ func (c *checker) sqlStmt(s *syntax.SqlStmt, block *sqlBlock, tables []Type, fir
 		}
 	}
 	for _, x := range s.Values {
-		if _, ok := x.(*syntax.Ident); ok && (s.Verb == "insert" || s.Verb == "upsert") { // V looks for the variable
+		next := strings.TrimLeft(c.unit.File.Src[x.End():], " \t\r\n")
+		if _, ok := x.(*syntax.Ident); ok && s.Verb == "insert" && s.Table != nil && strings.HasPrefix(next, "into") { // V looks for the variable
 			c.mute--
 			t := c.value(x, nil)
 			c.mute++
@@ -218,7 +221,7 @@ func (c *checker) fits(s *syntax.SqlStmt, b *sqlBlock, x syntax.Expr, t, table T
 	case *Named:
 		n, _ := c.base(table).(*Named)
 		differs = n != nil && n.Name != r.Name
-	case *Basic, *Array:
+	case *Basic, *Array, *Fn:
 		differs = table != nil
 	case *Option:
 		differs = table != nil && !name
@@ -360,7 +363,7 @@ func (c *checker) among(tables []Type, x syntax.Expr) Type {
 // compared reports what V does in one of the conditions of a query about some tables: a column
 // that they do not have, or something that is not there to compare it with.
 func (c *checker) compared(block *sqlBlock, b *syntax.Binary, tables []Type, dynamic bool) {
-	if b.Op == syntax.Assign || b.P < block.where || block.where == 0 {
+	if b.Op == syntax.Assign || b.P < block.where || block.where < 0 {
 		return
 	}
 	src, table := c.unit.File.Src, tables[0]

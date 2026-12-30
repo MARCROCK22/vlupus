@@ -44,7 +44,8 @@ pub struct Box[T] { pub: id int
  v T }
 `
 
-// sqlWarnings returns what is said of some blocks of sql that is not an error, by the block.
+// sqlWarnings returns what is said of some blocks of sql, by the block, with `error: ` before what
+// is one.
 func sqlWarnings(t *testing.T, cfg project.Config, queries []string) [][]string {
 	t.Helper()
 	var src strings.Builder
@@ -59,14 +60,17 @@ func sqlWarnings(t *testing.T, cfg project.Config, queries []string) [][]string 
 	in := cache.New(cfg).Check(filepath.Join(dir, "main.v"))
 	out := make([][]string, len(queries))
 	for _, d := range in.Diags() {
-		if d.Code != "sql" && d.Code != "no-member" || d.Severity == sema.Error {
+		msg := d.Msg
+		if d.Severity == sema.Error {
+			msg = "error: " + msg
+		} else if d.Code != "sql" && d.Code != "no-member" {
 			continue
 		}
 		i := len(starts) - 1
 		for i > 0 && starts[i] > d.Span.Pos() {
 			i--
 		}
-		out[i] = append(out[i], d.Msg)
+		out[i] = append(out[i], msg)
 	}
 	return out
 }
@@ -90,11 +94,15 @@ func TestSqlDropped(t *testing.T) {
 	for i, said := range sqlWarnings(t, vtest.Config(), queries) {
 		var drops []string
 		for _, msg := range said {
-			if !strings.HasPrefix(msg, "V does not read `") && !strings.Contains(msg, ": V does not tell, and the query fails") {
+			if strings.HasPrefix(msg, "error: ") {
+				if does[i] != "refuses" {
+					t.Errorf("V %s `%s`, and there is an error: %s", does[i], queries[i], msg)
+				}
+			} else if !strings.HasPrefix(msg, "V does not read `") && !strings.Contains(msg, ": V does not tell, and the query fails") {
 				drops = append(drops, msg)
 			}
 		}
-		if (does[i] == "drops") != (len(drops) == 1) || len(drops) > 1 {
+		if (does[i] == "drops") != (len(drops) == 1) {
 			t.Errorf("V %s `%s`, and this is said: %q", does[i], queries[i], said)
 		}
 	}
@@ -121,7 +129,9 @@ func TestSqlTold(t *testing.T) {
 		{"insert h.nothing into User", dropped + "`Holder` has no field or method `nothing`"},
 		{"select from User where active == !flag", "V does not read `!` in a query, and does not tell: it takes what follows as it is"},
 		{"select from User where id == ~id", "V does not read `~` in a query, and does not tell: it takes what follows as it is"},
-		{"select from User where id == 1 && nam == 1", ""}, // an error, which V tells
+		{"select from User where id == 1 && nam == 1", "error: the table `User` has no column `nam`"},
+		{"insert nothing into User", "error: undefined name `nothing`"},
+		{"upsert nothing into User", dropped + "undefined name `nothing`"},
 		{"select from User where id == 1 select from City where nam == 1", "the table `City` has no column `nam`: V does not tell, and the query fails"},
 		{"select from User where name == 'how to select it'", "?"},
 		{"select from User group by age", "?"},

@@ -5,7 +5,7 @@ import "slices"
 // sql parses `sql db { ... }`. The cursor is at the word.
 func (p *parser) sql() Expr {
 	start := p.next().Pos
-	s := &Sql{}
+	s := &Sql{Where: -1}
 	p.withHeader(strictHeader, func() { s.DB = p.expr(precLowest) })
 	from := p.i
 	s.Body, s.Blocks = p.skipBraces(nil)
@@ -36,7 +36,9 @@ func (p *parser) sql() Expr {
 	q := &parser{src: p.src, all: p.all, toks: append(slices.Clone(in), end), depth: p.depth, translated: p.translated}
 	s.Stmts = q.sqlStmts(s)
 	p.types = p.types || q.types
-	s.Dropped, s.Later = sqlDropped(p.src, in)
+	var n int
+	s.Dropped, s.Later, s.Where, n = sqlDropped(p.src, in)
+	s.Same = s.Dropped == nil && n == len(s.Stmts)
 	s.Lost = s.Lost || s.Dropped != nil
 	return s
 }
@@ -316,17 +318,15 @@ func (p *parser) sqlTail(in *Sql, s *SqlStmt) {
 				s.Inner = append(s.Inner, p.sqlStmt(in))
 			}
 		case "where":
-			if s.Where == 0 {
-				s.Where = p.pos()
-			}
 			n := len(s.Tests) + len(s.Data)
 			s.Tests = append(s.Tests, p.sqlTests(in, s, precSum, "order", "limit", "offset")...)
 			known = !where && len(s.Tests)+len(s.Data) > n // V only keeps the last one
 			where = true
 		case "order":
-			known = p.word() == "by"
-		case "by":
-			if p.isWord() && p.peek(1).Kind == LParen && !p.sqlEnds() { // random()
+			if known = p.word() == "by"; !known {
+				break
+			}
+			if p.next(); p.isWord() && p.peek(1).Kind == LParen && !p.sqlEnds() { // random()
 				p.next()
 				known = false
 			} else if known = p.isWord() && (!p.sqlEnds("where", "limit", "offset") || p.sqlLast("asc", "desc")); known { // or a column called limit

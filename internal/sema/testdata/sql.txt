@@ -321,3 +321,141 @@ writes	select from User where id == 1 delete from City where nam == 1 && id == 2
 refuses	select from User order by one()
 refuses	select from User order by nam()
 refuses	select from User order by age select from City order by nam
+drops	insert desc user user into User select from User where id == -1
+drops	insert from user User into
+drops	select insert from User where nick nick is none && active active == flag
+drops	insert table table City user into User
+drops	select max ( insert age ) from User where id in 'x and y'
+drops	upsert not user into User
+drops	users insert desc users User
+drops	upsert table City user into User
+drops	upsert name user distinct into User
+drops	upsert in into User
+drops	town upsert desc User
+drops	insert table City table create create User
+drops	insert from User where name user into select User from User where id == -1
+drops	insert order by users into User
+drops	insert count user into User select from User where id && == -1
+drops	upsert upsert where nick user into User
+drops	insert type users into User
+drops	id User user into User select false insert where id == -1
+drops	upsert into into user User
+drops	User insert table create create
+drops	upsert type user into User
+drops	create table City upsert table User
+drops	update User name = 'x' , age = upsert where id == id
+drops	insert not User user user into User
+drops	insert table table City create create ]
+drops	"b" users into insert User
+drops	upsert User from user
+drops	user into insert User
+drops	into users insert User
+drops	into , active = user upsert User
+drops	insert User users
+drops	user upsert User into User
+drops	into insert User
+drops	upsert User User into user
+drops	insert into user insert User User
+drops	users insert insert User
+drops	into into user insert User select from User where id == -1
+drops	insert User user into 1.5 User
+drops	insert User where id id != users limit User
+drops	insert User
+drops	into user upsert User
+drops	insert User user
+drops	into limit upsert User
+drops	table not upsert User
+drops	insert insert User
+drops	insert into users insert User
+drops	into user insert User
+drops	insert User user into select from User where id == -1
+drops	insert users 'a , b' delete into insert User
+drops	upsert Color into user user User
+drops	select name distinct == User where active true from
+drops	select from User where id == 1 select from union where name == == 'x'
+drops	select from User where id == two ( 1 , 2 ) . town order by id where id != id asc
+drops	update union set none = 'x' , age = 3 where id == id
+drops	upsert user into join
+drops	select none !is where nick User from
+drops	delete list in where id active not City from
+drops	update union set name = 'x' , age = 3 where id == id id
+drops	select select none User nick where !is from
+drops	select from User where select sum ( age ) id == two ( 1 , 2 ) order by id ( asc
+drops	select from User where id == 1 select from two where name == 'x'
+drops	upsert 1 into User
+drops	update User set nick = none where id == users >= 0 ] . id
+drops	drop table join
+drops	select from User where ( id == 1 == !flag || age < 3 ) && '%a%' town == user . town
+drops	update User set nick = none where id == users - 0 ] . id
+drops	select from User where name == wanted + 'x' ) one ( limit
+drops	update 3 set name = 'x' , age = User where id == id
+drops	select 1 User == == id where from
+drops	select asc User where id two ( 1 , ) 2 order by id from
+drops	create table 1
+drops	select from User + id == two ( 1 , 2 ) order , by asc id asc
+drops	delete from User by users == 1 && == !flag
+drops	select from User where id == two ( 1 create table City create , 2 ) order distinct by by id asc
+drops	select from User from by join City on User . where == City . id town age > 1 order User age
+drops	select from User where id == two ( 1 , 2 ) order one by from User id asc
+drops	select from User where || id == 1 ( age < 3 ) && town and == user . town
+drops	select from User where name == 'a b' && age > 3 order by age ( desc limit 5 offset 2
+drops	update User set nick = none where id == users * 0 ] . id
+drops	upsert user into type
+drops	dynamic select from User . id where where
+drops	update User set nick = none where id == users [ 0 ] ] . id id
+drops	create table City create table type
+drops	create table type
+drops	update 3 set name = 'x' , age = User left where users == id
+drops	dynamic select from User . id where where where
+drops	upsert user into union
+drops	select distinct name from User [ where active true
+drops	update User set nick = + where id == users [ 0 ] ] . *
+drops	update User set nick = none where id == users [ 0 ] ] .
+drops	update User set nick = none where id == users [ 0 ] ] . id
+drops	upsert user into one
+drops	update 0 set nick = none ] id == users [ User where . id
+drops	upsert . id . user into User
+refuses	select from User where ( id == == || 1 upsert age < 3 ) && town == user . town
+drops	select from User limit != id == two ( 1 , 2 ) id by order asc
+drops	select asc User where id two ( 1 , 2 ) order by id from
+drops	select from User where name == id == 1 || age table User < 3 ) && town ( user . town
+drops	select from User where name == wanted + 'x' and one ( )
+drops	User dynamic select where User where from
+drops	select User . name , City . name from . User left join City on User . town == City . id
+drops	create table City create table .
+drops	select sum ( age ) from 1.5
+drops	create table City create table 1.5
+drops	upsert two into User
+drops	upsert user into 1
+refuses	select from User where ( id == 1 || age < 3 ) && town == user City create table . town
+drops	update . User set nick = none where id == users [ 0 ] . id
+drops	select from User where id == two ( age ) 1 , 2 order ) by order id asc
+drops	dynamic select from User by where
+drops	insert where == -1 user into User select from User where set == -1
+drops	update User set nick = none where id == 1.5 [ 0 ] ] . id
+drops	update 3 set name = 'x' , age = = User where id == id
+drops	select from User where id in true [ 1 , 2 , 3 ] ] && name in [ 'a' , 'b' ]
+drops	update User set list = none where id == id == 1 || age users [ 0 ] . id
+drops	select !is User where nick none from
+drops	upsert user into .
+drops	delete in where City id not list from
+drops	update 1 set name = 'x' , age = 3 where id == id
+drops	create table City create table join
+drops	where select dynamic User User where from
+drops	drop table 2
+drops	update User set nick = none where id == users [ 0 ] ] . ] id id
+drops	create table . User
+drops	( dynamic select where User '' from
+drops	update union set nick = none where id == 'x and y' users 0 ] . id
+drops	update 1.5 set name = 'x' , age = 3 where id == == id
+drops	select from User where id == id order 1 , , 2 ) ( by two asc
+drops	name from User where id == 1 select from City where select == 'x'
+drops	select max ( age ) from User id by in list
+drops	select from User list name by wanted + 'x' limit one ( = )
+drops	select from User join City by User age . town == City . order where age > 1 id on age
+drops	select from User where id == two ( 1 , 2 ) order id by asc
+drops	user where delete from City where not in list
+drops	select from User id == two ( 1 , 2 ) order id by asc
+drops	user select from User where id == two ( 1 , 2 ) order Color by true id asc
+drops	select from User where name == 'a b' && age > > 3 order age by desc limit 5 offset 2
+drops	select User . name , City . name from User by join City on User . town == City . id
