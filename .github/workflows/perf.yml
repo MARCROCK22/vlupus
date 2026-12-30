@@ -16,7 +16,7 @@ env:
   BEFORE: v0.2.0
   # What the server says is compared with this commit, whose answers are known to be right
   # where they are not those of v0.2.0.
-  BASE: 93be4da75972c171d32d2d4dfb802501abde907c
+  BASE: 960360557ffcc0051fced77794efe273ba3091a2
 
 jobs:
   # Everything runs on the main branch of this work. The branches that feed it only get

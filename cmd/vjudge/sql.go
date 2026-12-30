@@ -476,6 +476,12 @@ func (q *queries) file(key, path, why string) {
 	for _, t := range ide.Tokens(q.s, path) {
 		colors[t.Span.Pos()] = ide.TokenTypes[t.Type]
 	}
+	var left []sema.Diag // the queries that V leaves out, for vlupus
+	for _, d := range q.in.Diags() {
+		if d.Code == "sql" && d.Severity == sema.Warning && !strings.HasPrefix(d.Msg, "V does not read") {
+			left = append(left, d)
+		}
+	}
 	for _, s := range statementsIn(f.Unit().File) {
 		at := place(q.c, path, f.Lines(), s.Pos())
 		columns := q.columns(s)
@@ -533,6 +539,11 @@ func (q *queries) file(key, path, why string) {
 			continue
 		}
 		q.r.ok("tables of a query", 1)
+		if i := slices.IndexFunc(left, func(d sema.Diag) bool { return s.P <= d.Span.P && d.Span.E <= s.E }); i >= 0 {
+			q.r.bad("a warning about a query that V writes", at, "%s", left[i].Msg)
+		} else {
+			q.r.ok("queries that V writes, without a warning", 1)
+		}
 		if v.used = !s.generic; v.fault != "" {
 			skip("a condition that V leaves to fail when it runs: "+general(v.fault), map[string][]column{"where": columns["where"]})
 			delete(columns, "where")
