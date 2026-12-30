@@ -27,7 +27,7 @@ the other V servers we tried:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="bench/charts/vrepo-dark.svg">
-  <img src="bench/charts/vrepo-light.svg" width="860" alt="In the repository of V, vlupus takes from 4% to 82% of the time of vpls, except for the symbols of a file, where they tie, and 67% of its memory">
+  <img src="bench/charts/vrepo-light.svg" width="860" alt="In the repository of V, vlupus takes from 4% to 98% of the time of vpls, and 69% of its memory">
 </picture>
 
 <details>
@@ -36,17 +36,17 @@ the other V servers we tried:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="bench/charts/vlssrc-dark.svg">
-  <img src="bench/charts/vlssrc-light.svg" width="860" alt="In the code of vls, vlupus takes from 8% to 87% of the time of vpls, and 59% of its memory">
+  <img src="bench/charts/vlssrc-light.svg" width="860" alt="In the code of vls, vlupus takes from 8% to 97% of the time of vpls, except for the symbols of a file, where they tie, and 62% of its memory">
 </picture>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="bench/charts/veyfert-dark.svg">
-  <img src="bench/charts/veyfert-light.svg" width="860" alt="In veyfert, vlupus takes from 3% to 89% of the time of vpls, and 47% of its memory">
+  <img src="bench/charts/veyfert-light.svg" width="860" alt="In veyfert, vlupus takes from 4% to 83% of the time of vpls, and 62% of its memory">
 </picture>
 
 </details>
 
-These are medians of vlupus 0.3.0 on the Linux machines of GitHub Actions, in December 2026. The
+These are medians of vlupus 0.4.0 on the Linux machines of GitHub Actions, in December 2026. The
 first answer is the one after opening a project that the server had already seen. The program that
 measures is in [`bench`](bench).
 

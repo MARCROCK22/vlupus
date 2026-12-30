@@ -12,69 +12,69 @@
 <path d="M427.5 84V435" stroke="#3d444d"/>
 <text x="427.5" y="73" fill="#9198a1" text-anchor="middle">75%</text>
 <text x="0" y="102" >First answer</text>
-<path d="M165 91h38.0a4 4 0 0 1 4 4v5a4 4 0 0 1-4 4H165z" fill="#338ced"/>
-<text x="630" y="102" text-anchor="end" font-weight="600" >12%</text>
-<text x="745" y="102" text-anchor="end" >8.75 ms</text>
+<path d="M165 91h41.5a4 4 0 0 1 4 4v5a4 4 0 0 1-4 4H165z" fill="#338ced"/>
+<text x="630" y="102" text-anchor="end" font-weight="600" >13%</text>
+<text x="745" y="102" text-anchor="end" >9.35 ms</text>
 <text x="858" y="102" text-anchor="end" fill="#9198a1" >72 ms</text>
 <text x="0" y="129" >Hover</text>
-<path d="M165 118h234.0a4 4 0 0 1 4 4v5a4 4 0 0 1-4 4H165z" fill="#338ced"/>
-<text x="630" y="129" text-anchor="end" font-weight="600" >68%</text>
+<path d="M165 118h258.5a4 4 0 0 1 4 4v5a4 4 0 0 1-4 4H165z" fill="#338ced"/>
+<text x="630" y="129" text-anchor="end" font-weight="600" >75%</text>
 <text x="745" y="129" text-anchor="end" >0.04 ms</text>
 <text x="858" y="129" text-anchor="end" fill="#9198a1" >0.05 ms</text>
 <text x="0" y="156" >Go to definition</text>
-<path d="M165 145h153.5a4 4 0 0 1 4 4v5a4 4 0 0 1-4 4H165z" fill="#338ced"/>
-<text x="630" y="156" text-anchor="end" font-weight="600" >45%</text>
-<text x="745" y="156" text-anchor="end" >0.04 ms</text>
-<text x="858" y="156" text-anchor="end" fill="#9198a1" >0.08 ms</text>
+<path d="M165 145h118.5a4 4 0 0 1 4 4v5a4 4 0 0 1-4 4H165z" fill="#338ced"/>
+<text x="630" y="156" text-anchor="end" font-weight="600" >35%</text>
+<text x="745" y="156" text-anchor="end" >0.03 ms</text>
+<text x="858" y="156" text-anchor="end" fill="#9198a1" >0.09 ms</text>
 <text x="0" y="183" >Completion</text>
-<path d="M165 172h6.5a4 4 0 0 1 4 4v5a4 4 0 0 1-4 4H165z" fill="#338ced"/>
-<text x="630" y="183" text-anchor="end" font-weight="600" >3%</text>
+<path d="M165 172h10.0a4 4 0 0 1 4 4v5a4 4 0 0 1-4 4H165z" fill="#338ced"/>
+<text x="630" y="183" text-anchor="end" font-weight="600" >4%</text>
 <text x="745" y="183" text-anchor="end" >0.07 ms</text>
-<text x="858" y="183" text-anchor="end" fill="#9198a1" >2.01 ms</text>
+<text x="858" y="183" text-anchor="end" fill="#9198a1" >1.71 ms</text>
 <text x="0" y="210" >References</text>
-<path d="M165 199h73.0a4 4 0 0 1 4 4v5a4 4 0 0 1-4 4H165z" fill="#338ced"/>
-<text x="630" y="210" text-anchor="end" font-weight="600" >22%</text>
+<path d="M165 199h76.5a4 4 0 0 1 4 4v5a4 4 0 0 1-4 4H165z" fill="#338ced"/>
+<text x="630" y="210" text-anchor="end" font-weight="600" >23%</text>
 <text x="745" y="210" text-anchor="end" >0.13 ms</text>
-<text x="858" y="210" text-anchor="end" fill="#9198a1" >0.56 ms</text>
+<text x="858" y="210" text-anchor="end" fill="#9198a1" >0.57 ms</text>
 <text x="0" y="237" >File symbols</text>
-<path d="M165 226h307.5a4 4 0 0 1 4 4v5a4 4 0 0 1-4 4H165z" fill="#338ced"/>
-<text x="630" y="237" text-anchor="end" font-weight="600" >89%</text>
+<path d="M165 226h286.5a4 4 0 0 1 4 4v5a4 4 0 0 1-4 4H165z" fill="#338ced"/>
+<text x="630" y="237" text-anchor="end" font-weight="600" >83%</text>
 <text x="745" y="237" text-anchor="end" >0.05 ms</text>
 <text x="858" y="237" text-anchor="end" fill="#9198a1" >0.06 ms</text>
 <text x="0" y="264" >Project symbols</text>
-<path d="M165 253h97.5a4 4 0 0 1 4 4v5a4 4 0 0 1-4 4H165z" fill="#338ced"/>
-<text x="630" y="264" text-anchor="end" font-weight="600" >29%</text>
+<path d="M165 253h87.0a4 4 0 0 1 4 4v5a4 4 0 0 1-4 4H165z" fill="#338ced"/>
+<text x="630" y="264" text-anchor="end" font-weight="600" >26%</text>
 <text x="745" y="264" text-anchor="end" >0.06 ms</text>
-<text x="858" y="264" text-anchor="end" fill="#9198a1" >0.20 ms</text>
+<text x="858" y="264" text-anchor="end" fill="#9198a1" >0.21 ms</text>
 <text x="0" y="291" >Semantic tokens</text>
-<path d="M165 280h297.0a4 4 0 0 1 4 4v5a4 4 0 0 1-4 4H165z" fill="#338ced"/>
-<text x="630" y="291" text-anchor="end" font-weight="600" >86%</text>
+<path d="M165 280h248.0a4 4 0 0 1 4 4v5a4 4 0 0 1-4 4H165z" fill="#338ced"/>
+<text x="630" y="291" text-anchor="end" font-weight="600" >72%</text>
 <text x="745" y="291" text-anchor="end" >0.05 ms</text>
-<text x="858" y="291" text-anchor="end" fill="#9198a1" >0.06 ms</text>
+<text x="858" y="291" text-anchor="end" fill="#9198a1" >0.07 ms</text>
 <text x="0" y="318" >Edit, then hover</text>
-<path d="M165 307h185.0a4 4 0 0 1 4 4v5a4 4 0 0 1-4 4H165z" fill="#338ced"/>
-<text x="630" y="318" text-anchor="end" font-weight="600" >54%</text>
-<text x="745" y="318" text-anchor="end" >0.20 ms</text>
-<text x="858" y="318" text-anchor="end" fill="#9198a1" >0.38 ms</text>
+<path d="M165 307h160.5a4 4 0 0 1 4 4v5a4 4 0 0 1-4 4H165z" fill="#338ced"/>
+<text x="630" y="318" text-anchor="end" font-weight="600" >47%</text>
+<text x="745" y="318" text-anchor="end" >0.19 ms</text>
+<text x="858" y="318" text-anchor="end" fill="#9198a1" >0.39 ms</text>
 <text x="0" y="345" >Edit, then complete</text>
-<path d="M165 334h108.0a4 4 0 0 1 4 4v5a4 4 0 0 1-4 4H165z" fill="#338ced"/>
-<text x="630" y="345" text-anchor="end" font-weight="600" >32%</text>
-<text x="745" y="345" text-anchor="end" >0.33 ms</text>
-<text x="858" y="345" text-anchor="end" fill="#9198a1" >1.02 ms</text>
+<path d="M165 334h125.5a4 4 0 0 1 4 4v5a4 4 0 0 1-4 4H165z" fill="#338ced"/>
+<text x="630" y="345" text-anchor="end" font-weight="600" >37%</text>
+<text x="745" y="345" text-anchor="end" >0.38 ms</text>
+<text x="858" y="345" text-anchor="end" fill="#9198a1" >1.03 ms</text>
 <text x="0" y="372" >Error appears</text>
-<path d="M165 361h241.0a4 4 0 0 1 4 4v5a4 4 0 0 1-4 4H165z" fill="#338ced"/>
-<text x="630" y="372" text-anchor="end" font-weight="600" >70%</text>
-<text x="745" y="372" text-anchor="end" >0.35 ms</text>
-<text x="858" y="372" text-anchor="end" fill="#9198a1" >0.50 ms</text>
+<path d="M165 361h276.0a4 4 0 0 1 4 4v5a4 4 0 0 1-4 4H165z" fill="#338ced"/>
+<text x="630" y="372" text-anchor="end" font-weight="600" >80%</text>
+<text x="745" y="372" text-anchor="end" >0.38 ms</text>
+<text x="858" y="372" text-anchor="end" fill="#9198a1" >0.47 ms</text>
 <text x="0" y="399" >Error goes away</text>
-<path d="M165 388h199.0a4 4 0 0 1 4 4v5a4 4 0 0 1-4 4H165z" fill="#338ced"/>
-<text x="630" y="399" text-anchor="end" font-weight="600" >58%</text>
-<text x="745" y="399" text-anchor="end" >0.17 ms</text>
-<text x="858" y="399" text-anchor="end" fill="#9198a1" >0.28 ms</text>
+<path d="M165 388h188.5a4 4 0 0 1 4 4v5a4 4 0 0 1-4 4H165z" fill="#338ced"/>
+<text x="630" y="399" text-anchor="end" font-weight="600" >55%</text>
+<text x="745" y="399" text-anchor="end" >0.13 ms</text>
+<text x="858" y="399" text-anchor="end" fill="#9198a1" >0.23 ms</text>
 <text x="0" y="426" >Peak memory</text>
-<path d="M165 415h160.5a4 4 0 0 1 4 4v5a4 4 0 0 1-4 4H165z" fill="#338ced"/>
-<text x="630" y="426" text-anchor="end" font-weight="600" >47%</text>
-<text x="745" y="426" text-anchor="end" >41 MB</text>
+<path d="M165 415h213.0a4 4 0 0 1 4 4v5a4 4 0 0 1-4 4H165z" fill="#338ced"/>
+<text x="630" y="426" text-anchor="end" font-weight="600" >62%</text>
+<text x="745" y="426" text-anchor="end" >54 MB</text>
 <text x="858" y="426" text-anchor="end" fill="#9198a1" >87 MB</text>
 <path d="M515 84V435" stroke="#9198a1" stroke-width="1.5" stroke-dasharray="6 4"/>
 <text x="515" y="73" font-weight="600" text-anchor="middle">vpls = 100%</text>
