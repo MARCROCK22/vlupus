@@ -36,6 +36,12 @@ func marked(t *testing.T, archive string) (s *cache.Snapshot, root, path string,
 	return cache.New(cfg), root, filepath.Join(root, filepath.FromSlash(name)), off
 }
 
+// column is what a rename tells about a field that is a column of some tables.
+func column(name string, tables ...string) string {
+	return fmt.Sprintf("\n! `%[1]s` is also a column of `%[2]s`: in a database that already exists it keeps that name, and the queries with the new one fail. "+
+		"Change it there too, or write @[sql: '%[1]s'] after the field.", name, strings.Join(tables, "`, `"))
+}
+
 // TestRename renames what the cursor `|` marks. The outcome is the lines that change,
 // or the reason not to. Lines after `?` are places that the user is told to look at,
 // and those after `!` what else they are told.
@@ -445,7 +451,7 @@ fn find(db int) {
 	rows := sql db { select from Event where create > 3 }!
 	println(rows)
 }
-`, "made", "main.v:1: struct Event { made int }\nmain.v:4: \trows := sql db { select from Event where made > 3 }!"},
+`, "made", "main.v:1: struct Event { made int }\nmain.v:4: \trows := sql db { select from Event where made > 3 }!" + column("create", "Event")},
 		{"names that are also words of sql", `
 -- main.v --
 struct Event { limit| int }
@@ -456,7 +462,7 @@ fn find(db int) {
 	}!
 	println('${rows} ${some}')
 }
-`, "most", "main.v:1: struct Event { most int }\nmain.v:3: \trows := sql db { select from Event where most > 3 limit 5 }!\nmain.v:5: \t\tselect from Event order by most limit 5"},
+`, "most", "main.v:1: struct Event { most int }\nmain.v:3: \trows := sql db { select from Event where most > 3 limit 5 }!\nmain.v:5: \t\tselect from Event order by most limit 5" + column("limit", "Event")},
 		{"method called as an aggregate of sql", `
 -- main.v --
 struct Event { age int }
@@ -498,7 +504,7 @@ fn find(db int) {
 	rows := sql db { select from Person where age > 3 }!
 	println(rows)
 }
-`, "years", "main.v:1: struct Person { years int }\nmain.v:3: \trows := sql db { select from Person where years > 3 }!"},
+`, "years", "main.v:1: struct Person { years int }\nmain.v:3: \trows := sql db { select from Person where years > 3 }!" + column("age", "Person")},
 		{"column of sql", `
 -- main.v --
 struct Person { age int }
@@ -510,7 +516,147 @@ fn find(db int, age int) {
 	other := sql db { select from City where age > 3 }!
 	println(other)
 }
-`, "years", "main.v:1: struct Person { years int }\nmain.v:4: \trows := sql db { select from Person where years > age order by years }!\nmain.v:5: \tsql db { update Person set years = years + 1 where years == 1 }!"},
+`, "years", "main.v:1: struct Person { years int }\nmain.v:4: \trows := sql db { select from Person where years > age order by years }!\nmain.v:5: \tsql db { update Person set years = years + 1 where years == 1 }!" + column("age", "Person")},
+		{"column of an embedded struct", `
+-- main.v --
+import other
+struct Person { other.Base }
+struct City { other.Base }
+fn main() {
+	sql db {
+		create table City
+		insert p into Person
+	}!
+}
+-- other/other.v --
+module other
+pub struct Base { pub: made| int }
+fn all() { x := sql db { select from Base }! }
+`, "born", "other.v:2: pub struct Base { pub: born int }" + column("Base.made", "City", "Person") + column("made", "Base")},
+		{"column of a struct inside one that is embedded", `
+-- main.v --
+struct Deep { made| int }
+struct Base { Deep }
+struct Person { Base }
+fn main() { x := sql db { select from Person }! }
+`, "born", "main.v:1: struct Deep { born int }"},
+		{"columns of many tables", `
+-- main.v --
+struct Base { made| int }
+struct A1 { Base }
+struct A2 { Base }
+struct A3 { Base }
+struct A4 { Base }
+struct A5 { Base }
+fn main() {
+	sql db {
+		create table A5
+		create table A4
+		create table A3
+		create table A2
+		create table A1
+		drop table A1
+	}!
+}
+`, "born", "main.v:1: struct Base { born int }\n! `Base.made` is also a column of `A1`, `A2`, `A3` and 2 more: in a database that already exists it keeps that name, " +
+			"and the queries with the new one fail. Change it there too, or write @[sql: 'Base.made'] after the field."},
+		{"column in the query of another file", `
+-- main.v --
+import people as p
+fn main() { x := sql db { select from p.Person[int] where id == 1 }! }
+-- people/people.v --
+module people
+pub struct Person[T] { pub: id int
+	town| T }
+`, "city", "people.v:3: \tcity T }" + column("town", "Person")},
+		{"column of a table that is joined", `
+-- main.v --
+struct City { name| string }
+struct Person { town int }
+fn main() { x := sql db { select from Person join City on Person.town == City.id }! }
+`, "called", "main.v:1: struct City { called string }" + column("name", "City")},
+		{"column of a query that is built", `
+-- main.v --
+import orm
+struct City { name| string }
+fn main() { q := orm.new_query[City](db) }
+`, "called", "main.v:2: struct City { called string }" + column("name", "City")},
+		{"another row as a column", `
+-- main.v --
+struct City { id int }
+struct Person { town| City }
+fn main() { x := sql db { select from Person }! }
+`, "city", "main.v:2: struct Person { city City }" + column("town", "Person")},
+		{"rows of another table", `
+-- main.v --
+struct Pet { person int }
+struct Person { pets| []Pet @[fkey: 'person'] }
+fn main() { x := sql db { select from Person }! }
+`, "animals", "main.v:2: struct Person { animals []Pet @[fkey: 'person'] }"},
+		{"column of the rows of another table", `
+-- main.v --
+struct Pet { person| int }
+struct Person { pets []Pet @[fkey: 'owner'] }
+fn main() { x := sql db { select from Person }! }
+`, "owner", "main.v:1: struct Pet { owner int }" + column("person", "Pet")},
+		{"column of the row that another one has", `
+-- main.v --
+struct City { name| string }
+struct Base { town ?City }
+struct Person { Base }
+fn main() { x := sql db { select from Person }! }
+`, "called", "main.v:1: struct City { called string }" + column("name", "City")},
+		{"field of a struct that is left out of a table", `
+-- main.v --
+struct City { name| string }
+struct Person { town City @[skip] }
+fn main() { x := sql db { select from Person }! }
+`, "called", "main.v:1: struct City { called string }"},
+		{"field that is not a column", `
+-- main.v --
+struct Person { age| int @[skip] }
+fn main() { x := sql db { select from Person }! }
+`, "years", "main.v:1: struct Person { years int @[skip] }"},
+		{"field that a line in sql leaves out", `
+-- main.v --
+struct Person { age| int @[sql: '-'] }
+fn main() { x := sql db { select from Person }! }
+`, "years", "main.v:1: struct Person { years int @[sql: '-'] }"},
+		{"column with its name written", `
+-- main.v --
+struct Person { age| int @[sql: 'age'] }
+fn main() { x := sql db { select from Person where age > 3 }! }
+`, "years", "main.v:1: struct Person { years int @[sql: 'age'] }\nmain.v:2: fn main() { x := sql db { select from Person where years > 3 }! }"},
+		{"column with its type written", `
+-- main.v --
+struct Person { age| int @[sql: serial] }
+fn main() { x := sql db { select from Person }! }
+`, "years", "main.v:1: struct Person { years int @[sql: serial] }" + column("age", "Person")},
+		{"field of a struct that is not a table", `
+-- main.v --
+struct Person { age| int }
+struct City { person int }
+fn main() { x := sql db { select from City where person == 1 }! }
+`, "years", "main.v:1: struct Person { years int }"},
+		{"method of a table", `
+-- main.v --
+struct Person { age int }
+fn (p Person) old|() bool { return p.age > 80 }
+fn main() { x := sql db { select from Person }! }
+`, "aged", "main.v:2: fn (p Person) aged() bool { return p.age > 80 }"},
+		{"column in the queries inside of another", `
+-- main.v --
+struct Person { age| int  town int }
+struct City { age int }
+fn main() {
+	x := sql db { select from Person where town in (select age from City where age > 1) && age > 2 }!
+	y := sql db { select from City where age in (select age from Person where age > 1 group by age having age > 2) }!
+	z := sql db { select age from City where age > 1 union select age from Person where age > 2 }!
+}
+`, "years", "main.v:1: struct Person { years int  town int }\n" +
+			"main.v:4: \tx := sql db { select from Person where town in (select age from City where age > 1) && years > 2 }!\n" +
+			"main.v:5: \ty := sql db { select from City where age in (select years from Person where years > 1 group by years having years > 2) }!\n" +
+			"main.v:6: \tz := sql db { select age from City where age > 1 union select years from Person where years > 2 }!" + column("age", "Person")},
 		{"field with another name in sql", `
 -- main.v --
 struct Person { age| int @[sql: 'column'] }
@@ -526,7 +672,7 @@ fn find(db int, years int) {
 	rows := sql db { select from Person where age > years }!
 	println(rows)
 }
-`, "years", "main.v:1: struct Person { years int }\nmain.v:3: \trows := sql db { select from Person where years > years }!"},
+`, "years", "main.v:1: struct Person { years int }\nmain.v:3: \trows := sql db { select from Person where years > years }!" + column("age", "Person")},
 		{"assembly", `
 -- main.v --
 fn main() {
@@ -1446,7 +1592,7 @@ fn find(db int, req Request) {
 	}
 	rows := sql db { dynamic select from User where where }!
 }
-`, "nick", "main.v:1: struct User { nick string }\nmain.v:5: \t\tif x := req.wanted { nick == x }"},
+`, "nick", "main.v:1: struct User { nick string }\nmain.v:5: \t\tif x := req.wanted { nick == x }" + column("name", "User")},
 		{"value of an enum that a text names", `
 -- main.v --
 enum Color { red| green }

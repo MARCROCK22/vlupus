@@ -260,7 +260,7 @@ func (r *renamer) rename(objs []*sema.Object) (*Renaming, error) {
 		out.Doubts = append(out.Doubts, r.inGenerics(all, files)...)
 	}
 	if o := all[0]; o.Kind == sema.MethodObj || o.Kind == sema.FieldObj {
-		out.Notes = r.implements(all, after, shifts)
+		out.Notes = append(r.columns(all), r.implements(all, after, shifts)...)
 	}
 	return out, r.ctx.Err()
 }
