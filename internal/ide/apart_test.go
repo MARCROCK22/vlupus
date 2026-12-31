@@ -94,6 +94,18 @@ fn oneline(a int) { println('x${a}') }
 
 fn empty() {}
 
+fn label[T](x T) string {
+	return x.name
+}
+
+fn labels() {
+	println(label(1) + label('a'))
+}
+
+fn more_labels() {
+	println(label(1.5) + label(empty))
+}
+
 fn twice(a int) int {
 	return a * two
 }
@@ -679,6 +691,24 @@ func TestApartReturn(t *testing.T) {
 		at := strings.Index(src, "return")
 		f := s.File(path).Edited(at, at, "x := 1\n\t")
 		compareLines(t, f, src[:at]+"x := 1\n\t"+src[at:])
+	}
+}
+
+// TestApartCalls edits the first of two functions that call a generic one with types that lack the
+// same: those of the first call are told.
+func TestApartCalls(t *testing.T) {
+	const src = "fn name[T](x T) string {\n\treturn x.name\n}\n\nfn main() {\n\tprintln(name('a'))\n}\n\nfn other() {\n\tprintln(name(1))\n}\n"
+	path := filepath.Join(vtest.Write(t, "-- main.v --\n"+src), "main.v")
+	s := cache.New(vtest.Config()).WithOpen(path, src, 1)
+	ide.Diagnostics(s, path)
+	at := strings.Index(src, "\tprintln")
+	s = s.WithEdited(s.File(path).Edited(at, at, "\tprintln(1)\n"), 2)
+	if s.Exact() == s {
+		t.Fatal("the whole file was parsed again")
+	}
+	got, want := ide.Diagnostics(s, path), ide.Diagnostics(s.Exact(), path)
+	if len(want) != 1 || !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
 	}
 }
 

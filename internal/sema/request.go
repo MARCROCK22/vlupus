@@ -148,14 +148,23 @@ func (c *checker) admits(d *syntax.FnDecl, as map[string]Type) bool {
 // called calls f with what is wrong in the generic functions of the file with the types that it
 // calls them with. again are those of its functions that have been written again.
 func (in *Info) called(again []*Info, f func(*Unit, Diag)) {
-	var todo []request
+	type caller struct {
+		at   int32
+		asks []request
+	}
+	var callers []caller
 	for _, p := range in.summed().asks {
 		if in.replaced(p, again) == nil {
-			todo = append(todo, p.asks...)
+			callers = append(callers, caller{p.span.P, p.asks})
 		}
 	}
 	for _, a := range again {
-		todo = append(todo, a.parts[0].get().asks...)
+		callers = append(callers, caller{int32(a.was.Pos()), a.parts[0].get().asks})
+	}
+	slices.SortStableFunc(callers, func(a, b caller) int { return int(a.at - b.at) }) // the first tells the types
+	var todo []request
+	for _, c := range callers {
+		todo = append(todo, c.asks...)
 	}
 	if len(todo) == 0 {
 		return
