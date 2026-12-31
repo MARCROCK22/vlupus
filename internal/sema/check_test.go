@@ -389,8 +389,7 @@ fn test_name() {
 	}
 }
 
-// TestLacks checks which matches are said to forget values of an enum. V compiles them all,
-// although its documentation does not allow it.
+// TestLacks checks which matches are said to forget values of an enum.
 func TestLacks(t *testing.T) {
 	src := `enum Color {
 	red
@@ -436,21 +435,12 @@ fn main() {
 	for _, d := range diags {
 		line, _, _ := strings.Cut(src[d.Span.Pos():], "\n")
 		_, lacks, _ := strings.Cut(line, " // lacks ")
-		if want := "this match does not cover `" + strings.ReplaceAll(lacks, " and ", "`, `") + "`. "; d.Severity != sema.Warning || !strings.HasPrefix(d.Msg, want) {
+		if want := "this match does not cover `" + strings.ReplaceAll(lacks, " and ", "`, `") + "`. "; d.Severity != sema.Error || !strings.HasPrefix(d.Msg, want) {
 			t.Errorf("%q: %q, want %q", line, d.Msg, want)
 		}
 	}
 	if got, want := len(diags), strings.Count(src, " // lacks "); got != want {
-		t.Errorf("%d warnings, want %d", got, want)
-	}
-}
-
-// TestTwice checks that a field given twice, of which V takes the last, is only warned about.
-func TestTwice(t *testing.T) {
-	dir := vtest.Write(t, "-- a.v --\nstruct Aa {\n\ta int\n}\n\nfn main() {\n\tprintln(Aa{a: 1, a: 2})\n}\n")
-	diags := cache.New(vtest.Config()).Check(filepath.Join(dir, "a.v")).Diags()
-	if len(diags) != 1 || diags[0].Severity != sema.Warning || diags[0].Msg != "field `a` is given twice" {
-		t.Errorf("got %v", diags)
+		t.Errorf("%d reports, want %d", got, want)
 	}
 }
 

@@ -342,6 +342,9 @@ func (c *checker) push(x *syntax.Binary, lt Type, arr *Array) {
 	if !c.locksItself(x.X) {
 		c.mutable(x.X, "append to it")
 	}
+	if _, isLit := x.X.(*syntax.ArrayLit); isLit {
+		c.rule(x.X, Error, "assign", "`<<` needs a variable, and this is only a value")
+	}
 	if inner, isRes := rt.(*Result); isRes && !c.assignable(arr.Elem, rt) {
 		c.mustUnwrap(x.Y, inner)
 		return
@@ -949,6 +952,9 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 	lts := make([]Type, len(s.Lhs))
 	for i, l := range s.Lhs {
 		if id, ok := l.(*syntax.Ident); ok && id.Name == "_" {
+			if s.Op != syntax.Define && s.Op != syntax.Assign {
+				c.rule(id, Error, "undefined", "`_` holds nothing: it can only be assigned to")
+			}
 			continue
 		}
 		if id, ok := l.(*syntax.Ident); ok && s.Op == syntax.Assign {
@@ -957,6 +963,7 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 		lts[i] = c.lhs(l, s.Op)
 		if s.Op != syntax.Define && !c.receiving { // nor does V look at what a select changes
 			c.target(l, s.Op)
+			c.overwritten(l, s.Op)
 			c.mutable(l, "assign to it")
 			c.immutableField(l)
 			if len(s.Lhs) == len(s.Rhs) {
@@ -1202,7 +1209,7 @@ func (c *checker) forIn(s *syntax.ForIn) {
 		}
 		v := s.Vars[i]
 		if n := Plain(v.Name.Name); n != "_" && !s.Comptime {
-			if len(s.Vars) == 1 && c.hidden(n) != nil || len(s.Vars) > 1 && c.loopRedefines(n) {
+			if len(s.Vars) == 1 && c.hidden(n) != nil || len(s.Vars) > 1 && c.loopRedefines(n) || i > 0 && n == Plain(s.Vars[0].Name.Name) {
 				c.errorf(v.Name, "redefined", "`"+n+"` is already defined")
 			} else if o := c.pkg.Lookup(n); o != nil && o.Kind == ConstObj {
 				c.errorf(v.Name, "redefined", "`"+n+"` is already the name of a constant")
@@ -2454,7 +2461,6 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 						c.errorf(e, "duplicate", "`"+e.Text+"` is already handled above")
 					}
 					seen[e.Text] = true
-				case *syntax.Range:
 				default:
 					complete = false
 				}
@@ -2518,8 +2524,12 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 	}
 	if !hasElse && !onType && !x.Comptime {
 		c.needsElse(x, c.under(st), seen, valued)
+		told := c.told()
 		if complete {
 			c.exhaustive(x, subject, seen, tested, valued)
+		}
+		if len(x.Branches) == 0 && c.told() == told {
+			c.errorf(syntax.Span{P: x.P, E: x.P + int32(len("match"))}, "exhaustive", "this match has no branches")
 		}
 	}
 	if !valued {
@@ -2633,13 +2643,12 @@ func (c *checker) needsElse(x *syntax.Match, subject Type, seen map[string]bool,
 		c.gap(Error, x, missing, valued)
 	case *Named:
 		if o := c.w.decl(c.pkg, t); o != nil && o.Kind == EnumObj && o.HasAttr("flag") {
-			c.gap(Error, x, []string{"else"}, valued)
+			c.gap(Error, x, []string{"else"}, valued, "the values of the enum can be combined")
 		}
 	}
 }
 
-// exhaustive reports the enum values or variants a match forgets. The documentation of V asks
-// for all the values of an enum, but V compiles a match that lacks some.
+// exhaustive reports the enum values or variants a match forgets.
 func (c *checker) exhaustive(x *syntax.Match, subject Type, seen map[string]bool, tested []Type, valued bool) {
 	n, ok := subject.(*Named)
 	if !ok {
@@ -2649,6 +2658,10 @@ func (c *checker) exhaustive(x *syntax.Match, subject Type, seen map[string]bool
 	if o == nil || slices.ContainsFunc(tested, func(t Type) bool { return c.sameType(t, subject) }) {
 		return
 	}
+	if o.HasAttr("non_exhaustive") && o.Pkg != c.pkg && !o.HasAttr("flag") {
+		c.gap(Error, x, []string{"else"}, valued, "`"+c.fmt(n)+"` may have more in the future")
+		return
+	}
 	var missing []string
 	severity := Error
 	switch o.Kind {
@@ -2656,8 +2669,8 @@ func (c *checker) exhaustive(x *syntax.Match, subject Type, seen map[string]bool
 		if o.HasAttr("flag") || o.HasAttr("_allow_multiple_values") {
 			return
 		}
-		if len(x.Branches) > 0 {
-			severity = Warning
+		if len(x.Branches) > 0 && (len(c.tparams) > 0 || c.given != nil) {
+			severity = Warning // V does not ask for them in generic code
 		}
 		possible := func(string) bool { return true }
 		for m := c.matched; m != nil; m = m.outer {
@@ -2727,8 +2740,8 @@ func (c *checker) exhaustive(x *syntax.Match, subject Type, seen map[string]bool
 	c.gap(severity, x, missing, valued)
 }
 
-// gap reports what a match lacks.
-func (c *checker) gap(severity Severity, x *syntax.Match, missing []string, valued bool) {
+// gap reports what a match lacks, and why if that is an `else`.
+func (c *checker) gap(severity Severity, x *syntax.Match, missing []string, valued bool, why ...string) {
 	if len(missing) == 0 {
 		return
 	}
@@ -2741,7 +2754,7 @@ func (c *checker) gap(severity Severity, x *syntax.Match, missing []string, valu
 	}
 	at := syntax.Span{P: int32(x.Pos()), E: int32(x.Pos()) + int32(len("match"))}
 	if missing[0] == "else" {
-		c.report(at, severity, "exhaustive", "this match needs an `else {}` branch: the values of the enum can be combined")
+		c.report(at, severity, "exhaustive", "this match needs an `else {}` branch: "+why[0])
 		return
 	}
 	them := "them"

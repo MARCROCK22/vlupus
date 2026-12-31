@@ -366,9 +366,6 @@ fn main() {
 		}
 	}
 	f()
-	for k, k in [1] {
-		println(k)
-	}
 	assert unsafe { nil } == unsafe {
 		depth := 1
 		println(depth)
@@ -1523,31 +1520,6 @@ fn main() {
 	println(first(Aa[int]{1}))
 	Ee{}.one(1)
 }
--- match_some.v --
-enum Color {
-	red
-	green
-	blue
-}
-
-fn stmt(c Color) {
-	match c {
-		.red { println('r') }
-	}
-}
-
-fn value(c Color) int {
-	x := match c {
-		.red { 1 }
-		.green { 2 }
-	}
-	return x
-}
-
-fn main() {
-	stmt(.blue)
-	println(value(.blue))
-}
 -- mut_select.v --
 fn main() {
 	ch := chan int{cap: 1}
@@ -2343,13 +2315,6 @@ fn main() {
 	}
 	f := | a area(.red)
 	println('${c} ${s} ${d + e} ${f}')
-}
--- dup_field.v --
-struct Aa {
-	a int
-}
-fn main() {
-	println(Aa{a: 1, a: 2})
 }
 -- embedded_default.v --
 struct Payload {

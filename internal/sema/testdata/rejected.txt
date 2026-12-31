@@ -131,7 +131,7 @@ enum Ee {
 }
 
 fn some(e Ee) int { // ERROR missing return at the end of `some`
-	match e {
+	match e { // ERROR this match does not cover `.b`. Add it or an `else {}` branch
 		.a { return 1 }
 	}
 }
@@ -4111,4 +4111,152 @@ fn main() {
 	j := chan int{len: 1} // ERROR a channel has no `len` to give, only `cap`
 	k := chan int{cap: u8(3)}
 	println('${a} ${b} ${c} ${d} ${e} ${f} ${g} ${h} ${i} ${j} ${k}')
+}
+-- match_some.v --
+enum Color {
+	red
+	green
+	blue
+}
+
+fn stmt(c Color) {
+	match c { // ERROR this match does not cover `.green`, `.blue`. Add them or an `else {}` branch
+		.red { println('r') }
+	}
+}
+
+fn value(c Color) int {
+	x := match c { // ERROR this match does not cover `.blue`. Add it or an `else {}` branch
+		.red { 1 }
+		.green { 2 }
+	}
+	return x
+}
+
+fn main() {
+	stmt(.blue)
+	println(value(.blue))
+}
+-- dup_field.v --
+struct Aa {
+	a int
+}
+fn main() {
+	println(Aa{a: 1, a: 2}) // ERROR field `a` is given twice
+}
+-- match_without_branches.v --
+enum Color {
+	red
+	green
+}
+
+fn numbers(n int) {
+	match n { // ERROR this match has no branches
+	}
+}
+
+fn colors(c Color) {
+	match c { // ERROR this match does not cover `.red`, `.green`. Add them or an `else {}` branch
+	}
+}
+
+fn main() {
+	numbers(1)
+	colors(.red)
+}
+-- same_name_in_a_loop.v --
+fn main() {
+	for k, k in [1] { // ERROR `k` is already defined
+		println(k)
+	}
+	for key, key in {'a': 1} { // ERROR `key` is already defined
+		println(key)
+	}
+	for _, _ in [1] {
+	}
+}
+-- not_written_to.v --
+@[flag]
+enum Mode {
+	a
+	b
+}
+
+struct Page {
+mut:
+	text  string
+	lines []string
+}
+
+struct Row {
+mut:
+	cells []int
+}
+
+fn (r Row) [] (i int) int {
+	return r.cells[i]
+}
+
+fn (mut r Row) []= (i int, v int) {
+	r.cells[i] = v
+}
+
+fn first(p &Page) &Page {
+	return p
+}
+
+fn reset(mut list []int) {
+	*list = [1] // ERROR writing to what a reference points to needs an `unsafe` block
+	unsafe {
+		*list = [2]
+	}
+}
+
+@[unsafe]
+fn grow(mut list []int) {
+	list.len = 3
+	*list = [1] // ERROR writing to what a reference points to needs an `unsafe` block
+}
+
+fn generic[T](v T) {
+	mut text := 'abc'
+	text[0] = 1
+	mut list := [v]
+	list.len = 3
+	list[0..1] = [v]
+}
+
+fn main() {
+	mut page := Page{}
+	page.text[0] = `a` // ERROR a string cannot change: `=` cannot write to its bytes
+	page.text.len = 2 // ERROR the length of a string cannot be written to
+	page.lines.len = 2 // ERROR the length of an array cannot be written to
+	page.lines[0][0] = 2 // ERROR a string cannot change: `=` cannot write to its bytes
+	page.lines[0..1] = ['a'] // ERROR a slice cannot be written to as a whole: write to its elements
+	unsafe {
+		page.lines.len = 2
+		page.text.len = 2
+		page.text[0] += 1 // ERROR a string cannot change: `+=` cannot write to its bytes
+		*first(page) = Page{} // ERROR the result of `first()` cannot be written to: keep it in a variable before
+		*(&Page(page)) = Page{}
+	}
+	mut p := &page
+	*p = Page{} // ERROR writing to what a reference points to needs an `unsafe` block
+	mut row := Row{[1, 2]}
+	row[0] = 2
+	_ += 1 // ERROR `_` holds nothing: it can only be assigned to
+	Page{} = page // ERROR `=` needs a variable, and this is only a value
+	[1] << 2 // ERROR `<<` needs a variable, and this is only a value
+	mut m := Mode.a
+	m = .b
+	reset(mut row.cells)
+	unsafe { grow(mut row.cells) }
+	generic(m)
+}
+-- list_on_the_left.v --
+fn main() {
+	mut a := 1
+	[1] = [2] // ERROR `=` needs a variable, and this is only a value
+	[a] = [3] // ERROR `=` needs a variable, and this is only a value
+	a = 2
 }

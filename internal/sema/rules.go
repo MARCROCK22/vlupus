@@ -325,7 +325,11 @@ func (c *checker) target(x syntax.Expr, op syntax.Kind) {
 		value = p.X
 	}
 	switch x := value.(type) {
-	case *syntax.Call, *syntax.Lit, *syntax.Binary:
+	case *syntax.Call, *syntax.Lit, *syntax.Binary, *syntax.ArrayLit, *syntax.If, *syntax.Match, *syntax.Unsafe:
+	case *syntax.StructLit:
+		if _, isMap := x.Type.(*syntax.MapType); isMap { // V says nothing of `map[string]int{} = m`
+			return
+		}
 	case *syntax.StringLit:
 		if len(x.Parts) > 0 {
 			return
@@ -338,4 +342,53 @@ func (c *checker) target(x syntax.Expr, op syntax.Kind) {
 		return
 	}
 	c.rule(x, Error, "assign", "`"+op.String()+"` needs a variable, and this is only a value")
+}
+
+// overwritten reports x, which op writes to, if it names a place that V does not let be written.
+// V does not look at that in generic code.
+func (c *checker) overwritten(x syntax.Expr, op syntax.Kind) {
+	if c.silent() || c.unit.File.Translated || len(c.tparams) > 0 || c.given != nil {
+		return
+	}
+	free := c.unsafe > 0
+	switch y := bare(x).(type) {
+	case *syntax.Unary:
+		if y.Op != syntax.Star {
+			return
+		}
+		if call, ok := bare(y.X).(*syntax.Call); ok && !isCast(call) && !c.isTypeExpr(call.Fn) {
+			c.rule(y, Error, "assign", "the result of `"+calleeName(call)+"()` cannot be written to: keep it in a variable before")
+		} else if !free {
+			c.rule(y, Error, "unsafe", "writing to what a reference points to needs an `unsafe` block")
+		}
+	case *syntax.Index:
+		t := c.info.typeOf(y.X)
+		if len(y.Args) == 1 {
+			if _, isRange := y.Args[0].(*syntax.Range); isRange {
+				own := false
+				if n, ok := deref(t).(*Named); ok {
+					_, own = c.ownMethod(n, "[]=")
+				}
+				if !own && known(t) {
+					c.rule(y, Error, "assign", "a slice cannot be written to as a whole: write to its elements")
+				}
+				return
+			}
+		}
+		if c.under(t) == String {
+			c.rule(y, Error, "assign", "a string cannot change: `"+op.String()+"` cannot write to its bytes")
+		}
+	case *syntax.Selector:
+		if _, inParens := x.(*syntax.Paren); inParens || free || c.fn != nil && c.fn.unsafe || Plain(y.Sel.Name) != "len" {
+			return
+		}
+		switch t := c.under(c.info.typeOf(y.X)).(type) {
+		case *Array:
+			c.rule(y.Sel, Error, "assign", "the length of an array cannot be written to")
+		case *Basic:
+			if t == String {
+				c.rule(y.Sel, Error, "assign", "the length of a string cannot be written to")
+			}
+		}
+	}
 }

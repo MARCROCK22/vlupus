@@ -242,7 +242,4 @@ fn main() {
 			println(Low)
 		}
 	}
-	for k, k in [1] {
-		println(k)
-	}
 }

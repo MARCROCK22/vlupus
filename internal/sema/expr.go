@@ -2032,7 +2032,7 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer *
 			spread = true
 		case f.Name != nil:
 			if name := Plain(f.Name.Name); given[name] {
-				c.report(f.Name, Warning, "duplicate", "field `"+name+"` is given twice") // V takes the last one, without a word
+				c.errorf(f.Name, "duplicate", "field `"+name+"` is given twice")
 			} else {
 				given[name] = true
 			}
