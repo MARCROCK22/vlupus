@@ -313,11 +313,14 @@ func (c *checker) allowed(o *Object, m map[string]Type, at func(param string) sy
 		if p, ok := t.(*TypeParam); ok {
 			// V compares how they are written: what is not known yet keeps its name.
 			said := maps.Clone(m)
-			maps.DeleteFunc(said, func(_ string, t Type) bool { return !known(t) })
+			maps.DeleteFunc(said, func(_ string, t Type) bool { return t == nil })
 			if l = l.with(said); !l.endless && slices.Contains(c.tparams, p.Name) {
 				c.needs(at(param), o, p.Name, l, m)
 			}
 			continue
+		}
+		if has(l.by, func(t Type) bool { p, ok := t.(*TypeParam); return ok && m[p.Name] == nil }) {
+			continue // V does not look at it if it names something that nothing tells
 		}
 		if l = l.with(m); !l.endless && !c.accepts(l, t) {
 			c.refuse(at(param), param, l, t)
@@ -391,7 +394,7 @@ func (c *checker) beyond(have, need *limit) string {
 
 // allowedType checks the arguments that the type t, written at n, is given.
 func (c *checker) allowedType(n syntax.Node, t Type) {
-	if c == nil || !c.asksLimits() {
+	if c == nil || !c.asksLimits() || c.loosely != nil && n == syntax.Node(c.loosely) {
 		return
 	}
 	if named, o := c.declOf(t); o != nil && len(named.Args) > 0 && len(constraintsOf(o.Node)) > 0 {

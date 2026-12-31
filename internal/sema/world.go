@@ -335,6 +335,10 @@ func (e *env) typ(x syntax.Expr) Type {
 				e.errorf(x, "type", "`"+op.String()+in.String()+"`: a type is an option or a result only once")
 			}
 		}
+		if x.Op == syntax.Ellipsis && e.c != nil { // V does not look at the constraints there
+			defer func(lax bool) { e.c.lax = lax }(e.c.lax)
+			e.c.lax = true
+		}
 		t := e.typ(x.X)
 		switch x.Op {
 		case syntax.Amp, syntax.Star, syntax.KwMut:

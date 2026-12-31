@@ -1,0 +1,152 @@
+package sema
+
+import "github.com/MARCROCK22/vlupus/internal/syntax"
+
+// This file has what V says of statements that do nothing, and of those that are never reached.
+
+// place is where the statements of a block are. V does not look at all of them.
+type place struct {
+	top    bool // in the body of a function, not in a block inside of it
+	loop   bool // in the body of a loop: V takes any value there
+	value  bool // the last one is a value, or V does not look at it
+	direct bool // V only looks into their blocks: a function without a name, a branch of a select
+	stays  bool // V does not look at what follows a return
+	unseen bool // not even into their blocks: a $for, a $if that may not be compiled
+}
+
+// in checks f in another place.
+func (c *checker) in(p place, f func()) {
+	old := c.place
+	c.place = p
+	f()
+	c.place = old
+}
+
+// inner is where the statements of a block are that is one of the statements of p.
+func (p place) inner() place {
+	p.top, p.direct, p.stays = false, false, false
+	return p
+}
+
+// flow follows the statements of a block, to find those that are never reached.
+type flow struct {
+	place
+	last syntax.Stmt // before the one that comes, nil after it is told that one is not reached
+	told bool
+}
+
+// step goes on with the statement s of a block, which is its last one or not.
+func (c *checker) step(f *flow, s syntax.Stmt, last bool) {
+	if c.place = f.place; !last {
+		c.place.value = false
+	}
+	if _, empty := s.(*syntax.EmptyStmt); empty {
+		return
+	}
+	before := f.last
+	f.last = s
+	if before == nil || f.told || f.direct || f.stays || f.unseen || c.given != nil || c.raw != nil {
+		return
+	}
+	switch b := before.(type) {
+	case *syntax.Return:
+		if b.Bare() {
+			return
+		}
+	case *syntax.Branch:
+		if b.Kind == syntax.KwGoto {
+			return
+		}
+	case *syntax.ExprStmt:
+		if call, ok := b.X.(*syntax.Call); ok && f.top && len(c.tparams) == 0 && acts(s) && c.neverReturns(call.Fn) {
+			f.told = true
+			c.soft(func() {
+				c.report(s, Warning, "unreachable", "this is never reached: `"+calleeName(call)+"` does not return")
+			})
+		}
+		return
+	default:
+		return
+	}
+	switch s := s.(type) {
+	case *syntax.Assert, *syntax.StructDecl, *syntax.LabelStmt, *syntax.BadStmt:
+		return
+	case *syntax.Branch:
+		if s.Kind == syntax.KwGoto {
+			return
+		}
+	}
+	if len(c.tparams) == 0 {
+		f.told = true
+		c.soft(func() { c.errorf(s, "unreachable", "this is never reached") })
+	}
+}
+
+// acts reports whether s is a value or a call, without blocks of its own.
+func acts(s syntax.Stmt) bool {
+	x, ok := s.(*syntax.ExprStmt)
+	if !ok {
+		return false
+	}
+	switch bare(x.X).(type) {
+	case *syntax.If, *syntax.Match, *syntax.Unsafe, *syntax.Lock, *syntax.Select, *syntax.Sql:
+		return false
+	}
+	return true
+}
+
+// idle reports the statement x, of type t, if it does nothing.
+func (c *checker) idle(x syntax.Expr, t Type) {
+	if c.given != nil || c.raw != nil || c.receiving || c.unit.File.Translated {
+		return
+	}
+	bare := bare(x)
+	if b, ok := bare.(*syntax.Binary); ok && b.Op == syntax.Shl {
+		if len(c.tparams) == 0 && ranks[t] != 0 {
+			c.soft(func() { c.errorf(x, "no-effect", "the value of this is not used: `<<` only adds to a list") })
+		}
+		return
+	}
+	if _, ok := bare.(*syntax.AsExpr); ok && len(c.tparams) > 0 {
+		return // there may be something else wrong with it, which is told later
+	}
+	if p := c.place; p.loop || p.value || p.direct || p.unseen || !isIdle(bare) {
+		return
+	}
+	what := "the value of this is not used"
+	if id, ok := bare.(*syntax.Ident); ok {
+		what = "the value of `" + id.Name + "` is not used"
+	}
+	c.soft(func() { c.errorf(x, "no-effect", what) })
+}
+
+// isIdle reports whether to compute x changes nothing.
+func isIdle(x syntax.Expr) bool {
+	switch x := x.(type) {
+	case *syntax.Ident, *syntax.Lit, *syntax.StringLit, *syntax.Unary, *syntax.AsExpr, *syntax.StructLit, *syntax.ArrayLit,
+		*syntax.MapLit, *syntax.EnumVal, *syntax.Range:
+		return true
+	case *syntax.Selector:
+		id, ok := x.X.(*syntax.Ident)
+		return x.Sel.Name != "" && !(ok && (id.Name == "C" || id.Name == "JS"))
+	case *syntax.Index:
+		return true
+	case *syntax.Binary:
+		return x.Op != syntax.Arrow && x.Op != syntax.Shr && x.Op != syntax.UShr
+	case *syntax.Builtin:
+		return x.Kind != syntax.KwDump && x.Kind != syntax.KwIsRefType
+	case *syntax.Call: // int(x)
+		switch f := x.Fn.(type) {
+		case *syntax.Ident:
+			return basicType(f.Name) != nil || f.Name != "" && isCapital(f.Name[0])
+		case *syntax.Selector:
+			mod, ok := f.X.(*syntax.Ident)
+			return ok && mod.Name != "C" && mod.Name != "JS" && f.Sel.Name != "" && isCapital(f.Sel.Name[0])
+		case *syntax.PrefixType, *syntax.ArrayType, *syntax.MapType:
+			return true
+		}
+	case *syntax.ComptimeCall:
+		return x.Name.Name == "env" || x.Name.Name == "embed_file"
+	}
+	return false
+}

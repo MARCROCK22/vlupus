@@ -122,7 +122,7 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 			if _, enum := a.X.(*syntax.EnumVal); !enum {
 				w = c.under(t.T)
 			}
-			at := c.value(a.X, w)
+			at := c.gives(a.X, w)
 			if b, ok := c.under(at).(*Basic); ok && b == String && known(t.T) && isNumber(c.under(t.T)) && c.under(t.T) != Isize {
 				c.errorf(a.X, "cast", "a string cannot be cast to `"+c.fmt(t.T)+"`: use `."+c.fmt(c.under(t.T))+"()`")
 			} else if len(x.Args) == 1 {

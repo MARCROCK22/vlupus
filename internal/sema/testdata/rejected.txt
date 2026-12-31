@@ -3967,7 +3967,7 @@ fn main() {
 	println(1.5 as f64)
 	println('a' as int) // ERROR `as` takes a value out of a sum type or an interface, and `string` is neither
 	println([1] as []string) // ERROR `as` takes a value out of a sum type or an interface, and `[]int` is neither
-	println(as_nothing() as Oak) // ERROR `as` takes a value out of a sum type or an interface, and `void` is neither
+	println(as_nothing() as Oak) // ERROR `as_nothing()` does not return a value
 	plant := as_first()
 	println(plant as Oak) // ERROR `plant` is an option: it has to be opened before `as`
 	println(as_first() as Oak)

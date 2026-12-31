@@ -31,7 +31,10 @@ func (c *checker) stmt(s syntax.Stmt) {
 	case *syntax.Return:
 		if s.Bare() { // a, b or i++, j++
 			for _, x := range s.Results {
-				c.expr(x, nil)
+				told := c.told()
+				if t := c.expr(x, nil); c.told() == told {
+					c.idle(x, t)
+				}
 			}
 			return
 		}
@@ -53,9 +56,9 @@ func (c *checker) stmt(s syntax.Stmt) {
 			c.narrow(c.casting(s.Cond, true), s.Cond.End())
 		}
 		if s.Post != nil {
-			c.stmt(s.Post)
+			c.in(place{loop: true}, func() { c.stmt(s.Post) })
 		}
-		c.block(s.Body)
+		c.blockIn(s.Body, place{loop: true, unseen: c.place.unseen})
 		c.loops--
 		c.close(sc)
 	case *syntax.ForIn:
@@ -73,13 +76,11 @@ func (c *checker) stmt(s syntax.Stmt) {
 	case *syntax.LabelStmt:
 		c.def(s.Name, c.label(s.Name, s), nil)
 	case *syntax.Defer:
-		c.block(s.Body)
+		c.blockIn(s.Body, place{loop: c.place.loop, value: true, stays: true, unseen: c.place.unseen})
 	case *syntax.Assert:
 		c.condition(s.X, "assert")
 		if s.Msg != nil {
-			if t := c.value(s.Msg, String); t == Void {
-				c.noValue(s.Msg)
-			} else if known(t) && c.under(t) != nil && c.under(t) != String {
+			if t := c.gives(s.Msg, String); known(t) && c.under(t) != nil && c.under(t) != String {
 				c.errorf(s.Msg, "mismatch", "the message of `assert` must be a `string`, not `"+c.fmt(settle(t))+"`")
 			}
 		}
@@ -237,14 +238,17 @@ func (c *checker) exprStmt(x syntax.Expr) {
 		return
 	case *syntax.Lock:
 		n := c.lock(x)
-		c.block(x.Body)
+		c.blockIn(x.Body, place{loop: c.place.loop, value: true, stays: true, unseen: c.place.unseen})
 		c.locked = c.locked[:n]
 		c.record(x, Void)
 		return
 	}
+	told := c.told()
 	t := c.exprValued(x, nil)
 	if r, ok := t.(*Result); ok {
 		c.dropped(x, r)
+	} else if c.told() == told {
+		c.idle(x, t)
 	}
 }
 
@@ -546,6 +550,9 @@ func (c *checker) define(s *syntax.DefineStmt) {
 			}
 		}
 	case len(s.Rhs) == 1:
+		if len(s.Vars) > 1 {
+			c.several, _ = s.Rhs[0].(*syntax.If)
+		}
 		t := c.exprValued(s.Rhs[0], nil)
 		c.mustHandleAll(s.Rhs[0], t)
 		copy(types, c.spread(s, len(s.Vars), s.Rhs[0], t))
@@ -837,14 +844,63 @@ func (c *checker) initial(x syntax.Expr, t Type) Type {
 
 // noValue reports a call that returns nothing where a value is needed.
 func (c *checker) noValue(x syntax.Expr) {
+	x = bare(x)
 	switch y := x.(type) {
 	case *syntax.Postfix:
 		x = y.X
 	case *syntax.OrExpr:
 		x = y.X
 	}
-	if call, ok := x.(*syntax.Call); ok {
-		c.errorf(x, "no-value", "`"+calleeName(call)+"()` does not return a value")
+	switch x := x.(type) {
+	case *syntax.Call:
+		c.errorf(x, "no-value", "`"+calleeName(x)+"()` does not return a value")
+	case *syntax.Binary:
+		if x.Op == syntax.Shl || x.Op == syntax.Arrow {
+			c.errorf(x, "no-value", "`"+x.Op.String()+"` only puts a value there: it gives none")
+		}
+	case *syntax.Unsafe:
+		c.noLast(x.Body)
+	case *syntax.If:
+		for _, b := range x.Branches {
+			c.noLast(b.Body)
+		}
+	case *syntax.Match:
+		for _, b := range x.Branches {
+			c.noLast(b.Body)
+		}
+	}
+}
+
+// noLast is noValue for what a block ends with.
+func (c *checker) noLast(b *syntax.Block) {
+	if n := len(b.Stmts); n > 0 {
+		if s, ok := b.Stmts[n-1].(*syntax.ExprStmt); ok {
+			c.noValue(s.X)
+		}
+	}
+}
+
+// yields follows what the branches of an `if` give. V lets those of a `match` give nothing.
+type yields struct {
+	some  bool            // one gives a value
+	blank []*syntax.Block // the ones that give nothing
+}
+
+func (y *yields) add(b *syntax.Block, t Type) {
+	if t == Void {
+		y.blank = append(y.blank, b)
+	} else if t != nil {
+		y.some = true
+	}
+}
+
+// fill reports the branches that give nothing if there is one that does. When there is none,
+// it is up to what the whole is for.
+func (c *checker) fill(y *yields) {
+	if y.some {
+		for _, b := range y.blank {
+			c.noLast(b)
+		}
 	}
 }
 
@@ -900,6 +956,7 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 		}
 		lts[i] = c.lhs(l, s.Op)
 		if s.Op != syntax.Define && !c.receiving { // nor does V look at what a select changes
+			c.target(l, s.Op)
 			c.mutable(l, "assign to it")
 			c.immutableField(l)
 			if len(s.Lhs) == len(s.Rhs) {
@@ -908,6 +965,7 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 		}
 	}
 	if len(s.Rhs) == 1 && len(s.Lhs) > 1 {
+		c.several, _ = s.Rhs[0].(*syntax.If)
 		t := c.exprValued(s.Rhs[0], &Tuple{lts})
 		c.mustHandleAll(s.Rhs[0], t)
 		for i, et := range c.spread(s, len(s.Lhs), s.Rhs[0], t) {
@@ -931,7 +989,13 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 		if i >= len(s.Lhs) || len(s.Rhs) != len(s.Lhs) {
 			continue
 		}
-		if id, ok := s.Lhs[i].(*syntax.Ident); ok && id.Name == "_" {
+		id, ok := s.Lhs[i].(*syntax.Ident)
+		blank := ok && id.Name == "_"
+		if rt == Void && (blank || s.Op != syntax.Assign) {
+			c.noValue(r)
+			continue
+		}
+		if blank {
 			if t, ok := rt.(*Result); ok { // V lets it be
 				c.dropped(r, t)
 			}
@@ -1181,7 +1245,7 @@ func (c *checker) forIn(s *syntax.ForIn) {
 		return
 	}
 	told := c.told()
-	t := c.value(s.X, nil)
+	t := c.gives(s.X, nil)
 	failed = c.told() > told
 	var key, val Type // nil when it is not known what is iterated over
 	byRef := false
@@ -1249,7 +1313,7 @@ func (c *checker) forIn(s *syntax.ForIn) {
 			o.lent = true
 		}
 	}
-	c.block(s.Body)
+	c.blockIn(s.Body, place{loop: true, unseen: c.place.unseen})
 }
 
 // pointsTo reports whether x, of type t, is a pointer that was written as one,
@@ -1321,7 +1385,7 @@ func (c *checker) comptimeFor(s *syntax.ForIn, bind func(int, Type)) {
 	}
 	// The body is compiled once per element, each time with other types.
 	c.mute++
-	c.block(s.Body)
+	c.blockIn(s.Body, place{unseen: true})
 	c.mute--
 }
 
@@ -1756,23 +1820,31 @@ func (c *checker) lasting(x syntax.Expr) bool {
 func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 	var result Type
 	typed := false
+	several := c.several == x
+	var yields yields
 	outer := c.instance
 	var first *syntax.Block // the one that says the type, if nothing else does
 	letters := true         // the characters that the branches give are written there
+	compiled := true        // the branch that is being read, for sure
 	join := func(b *syntax.Block) {
 		if !valued {
-			c.block(b)
+			p := c.place.inner()
+			p.stays, p.unseen = x.Comptime, p.unseen || !compiled
+			c.blockIn(b, p)
 			return
 		}
 		if len(b.Stmts) == 0 && len(x.Branches) > 1 && !x.Comptime {
 			c.block(b)
 			return
 		}
-		t, ends := c.blockValue(b, c.wanted(b, want, result))
+		wanted := c.wanted(b, want, result)
+		c.lines = several
+		t, ends := c.blockValue(b, wanted)
 		t = c.leaving(t, outer)
 		if ends || x.Comptime && t == nil { // the files for a flag may be the ones that tell
 			return
 		}
+		yields.add(b, t)
 		letters = letters && (t != Rune || endsInRune(b))
 		both, plain := c.unlike(first, b, t)
 		switch {
@@ -1798,6 +1870,7 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 		live := project.Yes
 		if x.Comptime {
 			live = BranchTruth(x, i, c.w.Target)
+			compiled = live == project.Yes
 			// Whether the type can be that of this branch: if not, a quiet checker has nothing to do.
 			tells := live != project.No && BranchTruth(x, i, c.w.Target.Usual()) != project.No
 			if !tells && c.info == nil && c.mute > 0 {
@@ -1881,6 +1954,9 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 	}
 	if !valued {
 		return Void
+	}
+	if !x.Comptime {
+		c.fill(&yields)
 	}
 	return result
 }
@@ -2194,7 +2270,7 @@ func hasError(x syntax.Expr, t Type) bool {
 
 // guard types `a := x` in the condition of an if. It returns the type of x.
 func (c *checker) guard(g *syntax.Guard) Type {
-	t := c.value(g.X, nil)
+	t := c.gives(g.X, nil)
 	if _, wrapped := unwrap(c.option(t)); !wrapped && c.casts > 0 && path(g.X) != "" { // tested against none before
 		casts := c.casts
 		c.casts = 0
@@ -2243,7 +2319,7 @@ func (c *checker) guard(g *syntax.Guard) Type {
 
 func (c *checker) condition(x syntax.Expr, where string) {
 	told := c.told()
-	t := c.value(x, Bool)
+	t := c.gives(x, Bool)
 	if c.told() > told && c.fn != nil && slices.ContainsFunc(c.info.diags[told:], func(d Diag) bool { return d.Code == "undefined" && asks(x, d.Span.Pos()) }) {
 		c.fn.lost = true
 	}
@@ -2351,6 +2427,10 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 				continue
 			}
 			ct := c.expr(cond, st)
+			if ct == Void {
+				c.noValue(cond)
+				ct = nil
+			}
 			switch v := ct.(type) {
 			case *typeValue:
 				tested = append(tested, v.T)

@@ -64,7 +64,7 @@ func (p *parser) exprRest(x Expr, prec int, appends bool) Expr {
 			x = &OrExpr{exprNode{p.span(start)}, x, body}
 			continue
 		case k == Inc || k == Dec || k == Not || k == Question:
-			if q, ok := x.(*Postfix); ok && (q.Op == Not || q.Op == Question) {
+			if q, ok := x.(*Postfix); ok && k != Inc && k != Dec && (q.Op == Not || q.Op == Question) {
 				p.forgive()
 			}
 			sign := p.next()

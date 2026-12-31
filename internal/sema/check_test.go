@@ -196,8 +196,15 @@ fn test_f() {
 }
 
 // TestNames runs over programs whose names V 0.5.3 does not take, as it says too.
-func TestNames(t *testing.T) {
-	b, err := os.ReadFile(filepath.Join("testdata", "names.txt"))
+func TestNames(t *testing.T) { programs(t, "names.txt") }
+
+// TestIdle runs over statements that do nothing, or that are never reached, and over calls that
+// return nothing where a value has to come.
+func TestIdle(t *testing.T) { programs(t, "idle.txt") }
+
+// programs verifies each of the ones that a file of testdata has.
+func programs(t *testing.T, name string) {
+	b, err := os.ReadFile(filepath.Join("testdata", name))
 	if err != nil {
 		t.Fatal(err)
 	}

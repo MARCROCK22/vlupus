@@ -317,3 +317,25 @@ func (c *checker) enumRules(d *syntax.EnumDecl, objs []*Object) {
 		numbers[n.n] = name
 	}
 }
+
+// target reports x, which op changes, if it is a value and not a place that can hold one.
+func (c *checker) target(x syntax.Expr, op syntax.Kind) {
+	value := bare(x)
+	if p, ok := value.(*syntax.Postfix); ok && (op == syntax.Inc || op == syntax.Dec) {
+		value = p.X
+	}
+	switch x := value.(type) {
+	case *syntax.Call, *syntax.Lit, *syntax.Binary:
+	case *syntax.StringLit:
+		if len(x.Parts) > 0 {
+			return
+		}
+	case *syntax.Unary:
+		if x.Op == syntax.Star || x.Op == syntax.Power {
+			return
+		}
+	default:
+		return
+	}
+	c.rule(x, Error, "assign", "`"+op.String()+"` needs a variable, and this is only a value")
+}
