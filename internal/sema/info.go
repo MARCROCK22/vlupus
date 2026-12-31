@@ -159,6 +159,9 @@ func loose(s syntax.Stmt) bool {
 		}
 		return false
 	case *syntax.ExprStmt:
+		if syntax.Compiled(d.X) {
+			return false
+		}
 		if m, ok := d.X.(*syntax.Match); ok && m.Comptime {
 			for _, b := range m.Branches {
 				if slices.ContainsFunc(b.Body.Stmts, loose) {

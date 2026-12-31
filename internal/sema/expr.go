@@ -233,6 +233,9 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 	case *syntax.Builtin:
 		return c.builtin(x, want)
 	case *syntax.ComptimeCall:
+		if x.Runs() {
+			return c.expr(x.Name, want)
+		}
 		var last Type
 		for i, a := range x.Args {
 			if i > 0 && x.Name.Name == "__offsetof" {
@@ -1735,6 +1738,7 @@ func (c *checker) fieldValues(x *syntax.StructLit, t Type) Type {
 					c.close(s)
 					c.assign(f.X, elemOf(u), got, "initial value")
 					continue
+				case "packed": // the parser tells where it goes
 				default:
 					if x.Type != nil {
 						c.errorf(f.Name, "no-member", "an array has no `"+f.Name.Name+"` to give, only `len`, `cap` and `init`")

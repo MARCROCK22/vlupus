@@ -3804,3 +3804,21 @@ fn main() {
 	println(sized[Plain]())
 	println(named[Config]())
 }
+-- checks_while_compiling.v --
+fn check(most int) {
+	assert most > 1
+}
+
+fn small() u8 {
+	return 3
+}
+
+$check(2)
+
+struct Late {}
+
+fn main() {
+	$check('a') // ERROR `check` expects `int` for `most`, not `string`
+	println($small().nope) // ERROR `u8` has no field or method `nope`
+	println(Late{})
+}

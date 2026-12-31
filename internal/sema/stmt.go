@@ -295,8 +295,11 @@ func calleeName(x *syntax.Call) string {
 	if p := path(x.Fn); p != "" {
 		return p
 	}
-	if s, ok := x.Fn.(*syntax.Selector); ok {
-		return s.Sel.Name
+	switch f := x.Fn.(type) {
+	case *syntax.Selector:
+		return f.Sel.Name
+	case *syntax.ComptimeCall:
+		return f.Name.Name
 	}
 	return "this call"
 }

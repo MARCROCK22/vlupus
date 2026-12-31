@@ -71,6 +71,12 @@ struct Box[T] { item T }
 fn (b Box[T|]) get(other []T) T { return T(b.item) }
 fn first[T](list []T) T { return list[0] }
 `, "U", "main.v:1: struct Box[U] { item U }\nmain.v:2: fn (b Box[U]) get(other []U) U { return U(b.item) }"},
+		{"function called while compiling", `
+-- main.v --
+fn che|ck(n int) { assert n > 1 }
+$check(2)
+fn main() { $check(3) }
+`, "test", "main.v:1: fn test(n int) { assert n > 1 }\nmain.v:2: $test(2)\nmain.v:3: fn main() { $test(3) }"},
 		{"type parameter called as a word", `
 -- main.v --
 fn first[T|](list []T) T { return list[0] }

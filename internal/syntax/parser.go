@@ -811,6 +811,9 @@ func (p *parser) whole(f *File) {
 			if m, ok := d.X.(*Match); ok && m.Comptime {
 				continue
 			}
+			if Compiled(d.X) {
+				continue
+			}
 		case *StructDecl:
 			name = d.Name
 		case *InterfaceDecl:
@@ -844,6 +847,22 @@ func (p *parser) whole(f *File) {
 			script = script || alone(p.src, f.Decls, i)
 		}
 	}
+}
+
+// Compiled reports whether a statement is done while the code is compiled, as `$check()`. It can
+// be anywhere among the declarations.
+func Compiled(x Expr) bool {
+	switch x := x.(type) {
+	case *ComptimeCall:
+		return x.Name.Name != "dbg"
+	case *Call:
+		return Compiled(x.Fn)
+	case *Index:
+		return Compiled(x.X)
+	case *Selector:
+		return Compiled(x.X)
+	}
+	return false
 }
 
 // alone reports whether a statement does not share its line with the one before or after
@@ -2342,10 +2361,12 @@ func (p *parser) anyType() Expr {
 		}
 		p.mark(RBrack)
 		if p.nl() {
-			return &ArrayType{exprNode{p.span(start)}, n, p.missingExpr()}
+			return &ArrayType{exprNode: exprNode{p.span(start)}, Len: n, Elem: p.missingExpr()}
 		}
-		el := p.typ()
-		return &ArrayType{exprNode{p.span(start)}, n, el}
+		a := &ArrayType{Len: n, Elem: p.typ()}
+		p.packed(a, start)
+		a.Span = p.span(start)
+		return a
 	case LParen:
 		p.next()
 		t := &TupleType{}
@@ -2444,13 +2465,63 @@ func (p *parser) anyType() Expr {
 		}
 		return &ChanType{exprNode{p.span(start)}, nil, id.Name == "thread"}
 	}
-	if p.k() == LBrace && p.attached() && p.peek(1).Kind == Name && p.text(p.peek(1)) == "packed" {
-		p.skipBraces(nil) // u7{packed: true}
-	}
 	if isBasic(id.Name) && p.k() == LBrack { // [2]int[1, 2]
 		return id
 	}
 	return p.typePath(id)
+}
+
+// packed parses what makes an array keep its numbers one after another, without the bits that
+// they do not use: [8]u7{packed: true}, or []u7{len: 8, packed: true}, which is the same type.
+func (p *parser) packed(a *ArrayType, start int32) {
+	if p.k() != LBrace || p.nl() {
+		return
+	}
+	n, is, i := a.Len, false, 1
+	for ; p.peek(i).Kind != RBrace; i += 3 {
+		if i > 1 && (p.peek(i).Kind == Comma || p.peek(i).Kind == Semi) {
+			i++
+			if p.peek(i).Kind == RBrace {
+				break
+			}
+		}
+		if p.peek(i).Kind != Name || p.peek(i+1).Kind != Colon {
+			return
+		}
+		switch v := p.peek(i + 2); p.text(p.peek(i)) {
+		case "packed":
+			if is || v.Kind != KwTrue {
+				return
+			}
+			is = true
+		case "len":
+			if n != nil || v.Kind != Number {
+				return
+			}
+			n = &Lit{exprNode{Span{v.Pos, v.End}}, Number, p.text(v)}
+		default:
+			return
+		}
+	}
+	if !is || n == nil {
+		return
+	}
+	a.Len, a.Packed = n, true
+	p.i += i
+	p.next()
+	count, _ := n.(*Lit)
+	elem, _ := a.Elem.(*Ident)
+	switch {
+	case count == nil || strings.Trim(count.Text, "0123456789") != "" || count.Text[0] == '0':
+		p.errorAt(start, p.prevEnd(), "the length of a packed array is a number, written in decimal and greater than 0")
+	case elem == nil || !hasWidth(elem.Name):
+		p.errorAt(start, p.prevEnd(), "a packed array holds integers whose name tells how many bits they have, as `u7`")
+	}
+}
+
+// hasWidth reports whether name is that of an integer with some number of bits, as i32 or u7.
+func hasWidth(name string) bool {
+	return len(name) > 1 && len(name) < 7 && (name[0] == 'i' || name[0] == 'u') && name[1] != '0' && strings.Trim(name[1:], "0123456789") == ""
 }
 
 // typePath parses the rest of mod.Type[Args].

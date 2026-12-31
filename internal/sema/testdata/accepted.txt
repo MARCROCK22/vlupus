@@ -3742,3 +3742,73 @@ fn main() {
 	next := first()
 	next()
 }
+-- checks_while_compiling.v --
+import strings
+
+struct Limits {
+	most int
+}
+
+fn check(most int) {
+	assert most > 1
+}
+
+fn twice[T](x T) T {
+	return x + x
+}
+
+fn limits() Limits {
+	return Limits{8}
+}
+
+$check(2)
+$comptime(check(4))
+
+const most = $twice[int](4)
+
+$check(most)
+
+fn main() {
+	$check(most)
+	println($limits().most)
+	println($strings.new_builder(1).len)
+}
+
+$comptime(check(most))
+-- packed_arrays.v --
+struct Screen {
+	columns []u7{len: 8, packed: true}
+	rows    [4]i9{packed: true}
+}
+
+fn total(list []u7{len: 8, packed: true}) int {
+	mut n := 0
+	for x in list {
+		n += int(x)
+	}
+	return n
+}
+
+fn ones() []u7{packed: true, len: 8} {
+	mut list := []u7{
+		len:    8 // the seven bits of each
+		packed: true
+	}
+	for i in 0 .. list.len {
+		list[i] = 1
+	}
+	return list
+}
+
+fn zeros() [4]i9{packed: true} {
+	return [4]i9{packed: true}
+}
+
+fn main() {
+	screen := Screen{
+		columns: ones()
+		rows:    zeros()
+	}
+	println(total(screen.columns) + int(screen.rows[0]))
+	println(sizeof([]u7{len: 8, packed: true}))
+}

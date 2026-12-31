@@ -15,6 +15,8 @@ var (
 		"import a as «_b»\n",
 		"x := 1\nfn «f»() {}\n",
 		"fn main() {}\n«x := 1»\n",
+		"$f(1)\nfn g() {}\nx := 1\n$f(1)\nfn «h»() {}\n",
+		"fn f(a «[8]int{packed: true}») {}\n",
 		"fn «dump»(a int) {}\n",
 		"struct «match» {\n}\n",
 		"@[inline; «inline»]\nfn f() {}\n",
@@ -146,6 +148,8 @@ var (
 		"Foo{\n\t.a«:» 'b'\n}", "map{'a'«:» 1}", "map[u8][«u8»]{}", "fn (a int) «'b'» + c", "{if a != '' {b == c}«,» if d {e >= f}}\ndynamic_where := 1",
 		"a\n«go» := 1", "'${b «c»}'", "'${b«)»} ${c}'", "a\nassert b == == «0»", "a(fn (b int) «)» {\n\tc()\n})",
 		"a\nb = c «=» d", "a «:=» b", "a\nb()«)»",
+		"«[a]u7{packed: true}»", "«[0]u7{packed: true}»", "«[]u7{len: 0x8, packed: true}»", "«[]string{packed: true, len: 8}»",
+		"[]u7{len: 8, «packed»: false}", "[]u7{«packed»: true}", "[]u7{len: a, «packed»: true}", "[8]u7{«packed»: true, init: 1}",
 	}
 )
 
@@ -186,6 +190,9 @@ func TestTaken(t *testing.T) {
 		"#flag -lm\n#include <a.h>\n#line 12 \"a.b\" // c\n#line 3\nfn f() {}\n",
 		"fn f() {\n}\nf()\n",
 		"cosnt a = 1\nfn f() {}\n",
+		"$f(1)\n$g[int](1)\n$comptime(h())\nfn f() {}\nfn main() {}\n$f(2)\n$a.f()\n",
+		"struct Foo {\n\ta []u7{len: 8, packed: true}\n}\nfn f(a []u7{packed: true, len: 8}) [2]i9{packed: true} {\n\treturn [2]i9{packed: true}\n}\n",
+		in("a := []u7{\n\tlen: 8 // b\n\tpacked: true\n}"),
 		in("a := [1_000.5e-3, 0xFF_ff, 0b1, 0O17, 1., 2.]\nb := 1..2\nc := 1.str()"),
 		in("a := '\\x41\\101\\u2605\\U0001F600\\n\\0 ${b['\\t']} \\\n\\${'\nc := `\\xe2\\x98\\x85`\nd := `★`"),
 		in("a := c'${b} \\j'\nd := r'${ \\j'\ne := js'${f}'"),

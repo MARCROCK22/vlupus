@@ -220,7 +220,8 @@ type (
 		Kind Kind
 		Args []Expr
 	}
-	// ComptimeCall is $name(args), or $name alone.
+	// ComptimeCall is $name(args), or $name alone. What it calls is of the language: in `$f(1)`,
+	// where f is a function to call while the code is compiled, it is only `$f`.
 	ComptimeCall struct {
 		exprNode
 		Name *Ident
@@ -277,8 +278,9 @@ type (
 	}
 	ArrayType struct {
 		exprNode
-		Len  Expr // nil for []T
-		Elem Expr
+		Len    Expr // nil for []T
+		Elem   Expr
+		Packed bool // [8]T{packed: true} or []T{len: 8, packed: true}
 	}
 	MapType struct {
 		exprNode

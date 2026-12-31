@@ -290,6 +290,23 @@ func (s *skipping) opens(k Kind, nl, column0 bool) bool {
 	return false
 }
 
+// packs reports whether the braces that hold rest are those of a packed array, as in
+// `fn f() [8]u7{packed: true} {`, and not of a body.
+func packs(rest string) bool {
+	rest = strings.TrimLeft(rest, " \t\r\n")
+	v, is := strings.CutPrefix(rest, "packed")
+	if !is {
+		if v, is = strings.CutPrefix(rest, "len"); !is {
+			return false
+		}
+	}
+	if v, is = strings.CutPrefix(strings.TrimLeft(v, " \t"), ":"); !is {
+		return false
+	}
+	v = strings.TrimLeft(v, " \t")
+	return v != "" && isDigit(v[0]) || strings.HasPrefix(v, "true")
+}
+
 // dull has the characters that a body can be skipped over without looking.
 var dull = func() (t [256]bool) {
 	for c := range t {

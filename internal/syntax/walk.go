@@ -137,6 +137,11 @@ func Children(n Node, f func(Node)) {
 	case *PrefixType:
 		node(n.X, f)
 	case *ArrayType:
+		if n.Packed && n.Len.Pos() > n.Elem.Pos() {
+			node(n.Elem, f)
+			node(n.Len, f)
+			break
+		}
 		node(n.Len, f)
 		node(n.Elem, f)
 	case *MapType:

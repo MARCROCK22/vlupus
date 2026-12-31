@@ -420,6 +420,11 @@ func (p *parser) checkLit(s *StructLit) {
 				break
 			}
 		}
+		if id := field("packed"); id != nil && t.Len == nil {
+			p.errorAt(id.P, id.E, "a packed array is `[]T{len: 8, packed: true}`, with a number for its length and nothing else")
+		} else if id != nil {
+			p.errorAt(id.P, id.E, "a packed array is `[8]T{packed: true}`, with nothing else in the braces")
+		}
 		if t.Len != nil && !isCounted(t) {
 			for _, name := range []string{"len", "cap"} {
 				if id := field(name); id != nil {
@@ -1227,6 +1232,10 @@ func (p *parser) sqlFollows() bool {
 // typeExpr parses what may follow a type written in expression position: a
 // literal body, a cast, or nothing for a generic argument.
 func (p *parser) typeExpr(t Expr) Expr {
+	if a, ok := t.(*ArrayType); ok && a.Packed {
+		at := a.Elem.End()
+		return &StructLit{exprNode: exprNode{a.Span}, Type: a, LBrace: int32(at + strings.IndexByte(p.src[at:], '{'))}
+	}
 	if a, ok := t.(*ArrayType); ok && (p.k() == LBrack && p.attached() || isCounted(a) && (p.nl() || p.startsExpr())) { // [3]int[1, 2, 3]
 		start := p.pos()
 		if p.nl() {
@@ -1653,6 +1662,10 @@ func (p *parser) comptimeExpr() Expr {
 		b := p.block()
 		return &Unsafe{exprNode{p.span(start)}, b}
 	}
+	if k := p.k(); (k == LParen || k == LBrack || k == Dot) && !p.nl() && c.Runs() {
+		c.Span = p.span(start)
+		return c
+	}
 	says := strings.HasPrefix(c.Name.Name, "compile_") // and it does not need the parentheses
 	if open := p.i; p.k() == LParen && p.attached() || says && !p.nl() && p.startsExpr() {
 		p.got(LParen)
@@ -1694,6 +1707,16 @@ func (p *parser) comptimeExpr() Expr {
 	}
 	c.Span = p.span(start)
 	return c
+}
+
+// Runs reports whether the name is that of a function to call, or of the module that has it.
+func (x *ComptimeCall) Runs() bool {
+	switch x.Name.Name {
+	case "", "comptime", "d", "res", "env", "embed_file", "embed_dir", "embed_files", "vml", "zero", "new", "tmpl", "html", "veb", "vweb",
+		"compile_error", "compile_warn", "compile_notice", "dbg", "pkgconfig", "else", "__offsetof":
+		return false
+	}
+	return keyword(x.Name.Name) == 0
 }
 
 // toParen goes to the next `)`, whatever there is before it.
