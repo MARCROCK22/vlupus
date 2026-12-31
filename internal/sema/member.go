@@ -355,6 +355,20 @@ func (e *env) isC(n *Named) bool {
 	return o != nil && o.Lang != ""
 }
 
+// ofGeneric reports whether t is a generic struct or embeds one. V does not compare what those
+// bring with what the others do.
+func (e *env) ofGeneric(t Type, depth int) bool {
+	n, ok := deref(t).(*Named)
+	if !ok || depth > maxLevels {
+		return false
+	}
+	if len(n.Args) > 0 {
+		return true
+	}
+	o := e.w.decl(e.pkg, n)
+	return o != nil && slices.ContainsFunc(e.w.info(o).embeds, func(t Type) bool { return e.ofGeneric(t, depth+1) })
+}
+
 // ambiguous returns two of the structs that t embeds if each one brings a field or a method called
 // name, and t has none of its own, which is why it cannot be told which one is meant.
 func (e *env) ambiguous(t Type, name string, call bool) (a, b Type) {
@@ -369,7 +383,7 @@ func (e *env) ambiguous(t Type, name string, call bool) (a, b Type) {
 			o = e.w.decl(e.pkg, n)
 		}
 	}
-	if o == nil || o.Kind != StructObj || o.Lang != "" || o.inline() || o.Unsure {
+	if o == nil || o.Kind != StructObj || o.Lang != "" || o.inline() || o.Unsure || len(o.TypeParams()) > 0 {
 		return nil, nil
 	}
 	if _, own := e.ownMethod(n, name); own {
@@ -387,7 +401,7 @@ func (e *env) ambiguous(t Type, name string, call bool) (a, b Type) {
 		if f == unsure {
 			return nil, nil
 		}
-		if f != present || m.Obj == nil || m.Obj == first.Obj || alias && !m.Method {
+		if f != present || e.ofGeneric(em, 0) || m.Obj == nil || m.Obj == first.Obj || alias && !m.Method {
 			continue
 		}
 		if a != nil && m.Method == first.Method && e.nearer(first, m).Name == "" {

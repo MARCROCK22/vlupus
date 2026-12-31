@@ -1,6 +1,7 @@
 package sema
 
 import (
+	"maps"
 	"slices"
 	"strings"
 
@@ -96,6 +97,9 @@ func (e *env) limit(t Type) *limit {
 		if o != nil && o.Kind == StructObj {
 			l.family = named
 		}
+	}
+	if l.face == nil && len(l.types) == 0 && !l.endless { // it is still being written
+		return nil
 	}
 	return l
 }
@@ -306,14 +310,16 @@ func (c *checker) allowed(o *Object, m map[string]Type, at func(param string) sy
 		if l == nil || t == nil {
 			continue
 		}
-		if l = l.with(m); l.endless {
-			continue
-		}
 		if p, ok := t.(*TypeParam); ok {
-			if slices.Contains(c.tparams, p.Name) {
+			// V compares how they are written: what is not known yet keeps its name.
+			said := maps.Clone(m)
+			maps.DeleteFunc(said, func(_ string, t Type) bool { return !known(t) })
+			if l = l.with(said); !l.endless && slices.Contains(c.tparams, p.Name) {
 				c.needs(at(param), o, p.Name, l, m)
 			}
-		} else if !c.accepts(l, t) {
+			continue
+		}
+		if l = l.with(m); !l.endless && !c.accepts(l, t) {
 			c.refuse(at(param), param, l, t)
 		}
 	}

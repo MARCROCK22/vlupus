@@ -1,6 +1,7 @@
 package sema
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -81,10 +82,15 @@ func (c *checker) request(o *Object, as map[string]Type) {
 	c.info.asks = append(c.info.asks, request{o, as})
 }
 
-// fullNames tells apart the types of modules with the same name.
+// fullNames tells apart the types of modules with the same name, and those of functions.
 type fullNames struct{}
 
-func (fullNames) Module(n *Named) string { return n.Pkg + n.Mod }
+func (fullNames) Module(n *Named) string {
+	if n.local != nil {
+		return fmt.Sprintf("%p", n.local)
+	}
+	return n.Pkg + n.Mod
+}
 
 // instance returns the function d of the file read with as for its type parameters.
 func (in *Info) instance(d *syntax.FnDecl, as map[string]Type) *instance {
@@ -97,7 +103,7 @@ func (in *Info) instance(d *syntax.FnDecl, as map[string]Type) *instance {
 	in.read.Lock()
 	i := in.read.of[k]
 	if i == nil {
-		if in.read.of == nil {
+		if in.read.of == nil || len(in.read.of) > 8*maxRequests { // a type of a function is another one after each edit
 			in.read.of = map[instanceKey]*instance{}
 		}
 		i = &instance{}
@@ -252,8 +258,14 @@ func (c *checker) certain(d *syntax.FnDecl, g Diag) bool {
 		return !slices.ContainsFunc(xs, func(x syntax.Expr) bool { return !isPlain(x) || !declaredPlainly(d.Body, x, 0) })
 	}
 	switch g.Code {
+	case "no-member", "mismatch", "operand":
+		if strings.Contains(g.Msg, "`voidptr`") || strings.Contains(g.Msg, "expected `&") { // V lets these
+			return false
+		}
+	}
+	switch g.Code {
 	case "no-member":
-		return !strings.HasPrefix(g.Msg, "`voidptr`")
+		return true
 	case "constraint", "required":
 		return true
 	case "guard":
@@ -271,8 +283,11 @@ func (c *checker) certain(d *syntax.FnDecl, g Diag) bool {
 			}
 			return plain(x.X, x.Y) && !tested(d.Body, x.X) && !tested(d.Body, x.Y)
 		case *syntax.Unary:
-			return plain(x.X) && !tested(d.Body, x.X)
+			return x.Op != syntax.Star && x.Op != syntax.Amp && plain(x.X) && !tested(d.Body, x.X)
 		case *syntax.AssignStmt:
+			if strings.Contains(g.Msg, "`bool` and `bool`") { // V lets this
+				return false
+			}
 			return plain(x.Lhs...) && plain(x.Rhs...)
 		case *syntax.Ident, *syntax.Selector:
 			return plain(x.(syntax.Expr)) && !tested(d.Body, x.(syntax.Expr))

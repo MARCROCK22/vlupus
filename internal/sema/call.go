@@ -450,7 +450,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 			}
 			if n := optionsAt(pos); n != nil && a.Name != nil {
 				fills = n
-				got, field := c.fieldValue(a, hint(n, false).(*Named))
+				got, field := c.fieldValue(a, hint(n, false).(*Named), nil)
 				if o := c.w.decl(c.pkg, n); field != nil && field.Owner == o && len(generic) > 0 {
 					unify(subst(field.Type, typeArgs(o.TypeParams(), n.Args)), got, infer)
 				}
@@ -504,6 +504,12 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 		if len(generic) > 0 && p != nil {
 			if at == nil {
 				rest = append(rest, untyped{p.Type, a.X})
+			}
+			if tp, ok := p.Type.(*TypeParam); ok {
+				lit := infer[tp.Name]
+				if _, isNamed := at.(*Named); isNamed && (lit == IntLit || lit == FloatLit) && (c.assignable(at, lit) || isNumber(c.under(at))) {
+					infer[tp.Name] = at // a number that was before it takes its type
+				}
 			}
 			unify(p.Type, at, infer)
 			c.implement(p.Type, at, infer)

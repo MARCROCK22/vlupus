@@ -1555,7 +1555,13 @@ func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
 	told = c.told()
 	var bt Type
 	ends := false
-	c.inFull(x.Body, func() { bt, ends = c.blockValue(x.Body, inner) })
+	wanted := inner
+	if n := len(x.Body.Stmts); n > 0 {
+		if last, ok := x.Body.Stmts[n-1].(*syntax.ExprStmt); ok {
+			wanted = alone(last.X, inner)
+		}
+	}
+	c.inFull(x.Body, func() { bt, ends = c.blockValue(x.Body, wanted) })
 	if c.told() > told {
 		return nil // V does not know what it gives either
 	}
@@ -1667,10 +1673,10 @@ func (c *checker) structLit(x *syntax.StructLit, want Type) Type {
 		t = want
 	}
 	if o, ok := t.(*Option); ok {
-		c.fieldValues(x, o.Elem)
+		c.fieldValues(x, o.Elem, nil)
 		return t
 	}
-	return c.fieldValues(x, t)
+	return c.fieldValues(x, t, want)
 }
 
 // inlineOf returns the type that `struct { a: 1 }` has by itself.
@@ -1702,8 +1708,9 @@ func (c *checker) inlineOf(x *syntax.StructLit) Type {
 }
 
 // fieldValues checks what a literal of type t gives. It returns that type, with the
-// arguments that a generic struct written without them gets from its fields.
-func (c *checker) fieldValues(x *syntax.StructLit, t Type) Type {
+// arguments that a generic struct written without them gets: those of want, if it is one of the
+// same struct that can have such fields, or else those of its fields.
+func (c *checker) fieldValues(x *syntax.StructLit, t, want Type) Type {
 	u := c.base(t)
 	switch u := u.(type) {
 	case *Basic:
@@ -1770,13 +1777,20 @@ func (c *checker) fieldValues(x *syntax.StructLit, t Type) Type {
 				c.structFields(x, u, o, nil)
 				return t
 			}
-			infer, from := map[string]Type{}, c.recorded()
+			infer, from := &inferred{from: map[string]Type{}, fit: true}, c.recorded()
+			wanted := c.argsWanted(u, want)
+			if wanted != nil {
+				infer.want = typeArgs(params, wanted)
+			}
 			c.structFields(x, u, o, infer)
 			args := make([]Type, len(params))
 			for i, name := range params {
-				if args[i] = settle(infer[name]); args[i] == nil {
+				if args[i] = settle(infer.from[name]); args[i] == nil {
 					return t
 				}
+			}
+			if wanted != nil && infer.fit {
+				args = wanted
 			}
 			c.settleFields(o, x.Fields, from, func(f *Object) Type { return subst(f.Type, typeArgs(params, args)) })
 			n := u.with(args)
@@ -1790,6 +1804,67 @@ func (c *checker) fieldValues(x *syntax.StructLit, t Type) Type {
 		c.value(f.X, nil)
 	}
 	return t
+}
+
+// inferred is what the fields of a literal tell of the type arguments of its struct.
+type inferred struct {
+	from map[string]Type // the arguments by the values of the fields
+	want map[string]Type // those that are wanted, nil if none are
+	fit  bool            // the values can be those of a struct with want
+}
+
+// argsWanted returns the type arguments of want if it is one of the generic struct n, or a
+// reference to one, whose arguments are known.
+func (c *checker) argsWanted(n *Named, want Type) []Type {
+	if o, _ := unwrap(want); o != nil {
+		want = o
+	}
+	w, ok := deref(c.under(want)).(*Named)
+	if !ok || w.Name != n.Name || w.Pkg != n.Pkg || len(w.Args) == 0 || slices.ContainsFunc(w.Args, func(t Type) bool { return !known(t) }) {
+		return nil
+	}
+	return w.Args
+}
+
+// alone returns want for x, nil if x says by itself what it is of: V does not look at what is
+// wanted of a generic struct in some places.
+func alone(x syntax.Expr, want Type) Type {
+	if lit, ok := x.(*syntax.StructLit); ok && lit.Type != nil {
+		if _, inline := lit.Type.(*syntax.StructType); !inline {
+			return nil
+		}
+	}
+	return want
+}
+
+// suits reports whether V takes a value of type got for a field that is of type t in the struct
+// that is wanted. Among numbers it does not look at how big they are.
+func (c *checker) suits(t, got Type) bool {
+	to, from := c.under(t), c.under(got)
+	_, isPtr := from.(*Pointer)
+	switch basic, _ := to.(*Basic); {
+	case to == Voidptr:
+		return isPtr || isRawPointer(from) || from == Nil || !known(from)
+	case isNumber(to) && isNumber(from):
+		switch {
+		case to == Char || from == Char:
+			return to == from || to == Char && from == U8
+		case isFloat(from) || from == Rune:
+			return isFloat(from) == isFloat(to)
+		}
+		return true
+	case basic != nil && isPtr:
+		return c.suits(t, from.(*Pointer).Elem) // V takes what it refers to
+	case isNumber(to):
+		if _, o := c.declOf(from); o != nil && o.Kind == EnumObj {
+			return false
+		}
+	}
+	if c.assignable(t, got) {
+		return true
+	}
+	p, ok := to.(*Pointer)
+	return ok && !isPtr && c.assignable(p.Elem, got)
 }
 
 // recorded returns how many uses there are so far.
@@ -1835,7 +1910,7 @@ func counted(t Type, x syntax.Expr) Type {
 }
 
 // structFields learns the arguments of a generic struct in infer, unless it is nil.
-func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer map[string]Type) {
+func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer *inferred) {
 	args := typeArgs(o.TypeParams(), n.Args)
 	in := c.w.info(o)
 	named, spread, placed := false, false, 0
@@ -1853,16 +1928,16 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer m
 				given[name] = true
 			}
 			named = true
-			if got, field := c.fieldValue(f, n); infer != nil && field != nil && field.Owner == o {
-				unify(field.Type, got, infer)
+			if got, field := c.fieldValue(f, n, infer); infer != nil && field != nil && field.Owner == o {
+				unify(field.Type, got, infer.from)
 			}
 		case i < len(in.fields) && len(in.embeds) == 0:
 			field := in.fields[i]
 			ft := subst(field.Type, args)
-			got := c.value(f.X, ft)
+			got := c.wantedValue(f.X, ft, field, infer)
 			if !named && o.Lang == "" {
 				if infer != nil {
-					unify(field.Type, got, infer)
+					unify(field.Type, got, infer.from)
 				}
 				c.assign(f.X, ft, got, "field `"+field.Name+"`")
 			}
@@ -1910,16 +1985,28 @@ func (c *checker) inOrder(in *typeInfo, d *syntax.StructDecl, i int) Type {
 	return nil
 }
 
-// fieldValue checks `name: value` against a struct. It returns the type of the value, and
-// the field.
-func (c *checker) fieldValue(f *syntax.Arg, n *Named) (Type, *Object) {
+// wantedValue types what is given for a field, which is of type t, with what is wanted of its
+// struct.
+func (c *checker) wantedValue(x syntax.Expr, t Type, field *Object, infer *inferred) Type {
+	if infer == nil || infer.want == nil || field == nil {
+		return c.value(x, t)
+	}
+	want := subst(field.Type, infer.want)
+	got := c.value(x, want)
+	infer.fit = infer.fit && c.suits(want, got)
+	return got
+}
+
+// fieldValue checks `name: value` against a struct, whose arguments may be still to be known. It
+// returns the type of the value, and the field.
+func (c *checker) fieldValue(f *syntax.Arg, n *Named, infer *inferred) (Type, *Object) {
 	m, found := c.written(n, f.Name.Name, false)
 	if found == present && !m.Method {
 		c.useMember(f.Name, &m)
 		if m.Obj != nil {
 			c.checkField(f.Name, n, m.Obj)
 		}
-		got := c.value(f.X, m.Type)
+		got := c.wantedValue(f.X, m.Type, m.Obj, infer)
 		c.assign(f.X, m.Type, got, "field `"+m.Name+"`")
 		return got, m.Obj
 	}
@@ -2516,7 +2603,7 @@ func (c *checker) operation(x *syntax.Binary, want Type) Type {
 				defer c.block(or.Body)
 			}
 		}
-		got := c.value(y, elem)
+		got := c.value(y, alone(y, elem))
 		c.assign(y, elem, got, "value sent")
 		return Void
 	}
