@@ -132,6 +132,9 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 				w = c.under(t.T)
 			}
 			at := c.gives(a.X, w)
+			if n == 1 {
+				c.madeReference(x, t.T, at)
+			}
 			if b, ok := c.under(at).(*Basic); ok && b == String && known(t.T) && isNumber(c.under(t.T)) && c.under(t.T) != Isize {
 				c.errorf(a.X, "cast", "a string cannot be cast to `"+c.fmt(t.T)+"`: use `."+c.fmt(c.under(t.T))+"()`")
 			} else if len(x.Args) == 1 {
@@ -327,6 +330,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 		f = &Fn{Params: append([]Param{{Name: "ctx", Mut: true}}, f.Params...), Variadic: f.Variadic, Ret: f.Ret}
 	}
 	if obj != nil && (obj.Kind == FnObj || obj.Kind == MethodObj) {
+		c.dangerous(x, obj, name)
 		if obj.HasAttr("noreturn") || obj.Pkg == c.w.Builtin && (obj.Name == "panic" || obj.Name == "exit") {
 			c.ends = x
 		}
@@ -459,7 +463,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 			}
 			if n := optionsAt(pos); n != nil && a.Name != nil {
 				fills = n
-				got, field := c.fieldValue(a, hint(n, false).(*Named), nil)
+				got, field := c.fieldValue(a, hint(n, false).(*Named), nil, true)
 				if o := c.w.decl(c.pkg, n); field != nil && field.Owner == o && len(generic) > 0 {
 					unify(subst(field.Type, typeArgs(o.TypeParams(), n.Args)), got, infer)
 				}
@@ -661,6 +665,9 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 	}
 	if at == Void {
 		c.assign(a.X, pt, at, "argument")
+		return
+	}
+	if c.asReference(a.X, pt) {
 		return
 	}
 	if !c.assignableArg(pt, at) && !c.byReference(a.X, pt, at, "argument") {

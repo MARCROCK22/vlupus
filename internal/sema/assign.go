@@ -13,6 +13,18 @@ func (c *checker) assign(x syntax.Expr, to, from Type, what string) {
 		c.noValue(x)
 		return
 	}
+	switch from {
+	case nil, Nil, IntLit, Voidptr:
+		if what != "element" && what != "initial value" && what != "value sent" && c.nullFor(x, to) {
+			return
+		}
+		if from == Nil && (what == "assignment" || what == "field default") && c.nilOption(x, to) {
+			return
+		}
+	}
+	if (from == IntLit || isNumber(c.under(from))) && c.notReference(x, to, from, what) {
+		return
+	}
 	if c.assignable(to, from) {
 		return
 	}

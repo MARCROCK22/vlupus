@@ -339,6 +339,9 @@ func (c *checker) push(x *syntax.Binary, lt Type, arr *Array) {
 		}
 	}
 	rt := c.value(x.Y, alone(x.Y, want))
+	if rt == Nil && c.besideNil(x, lt, rt) || arr.Elem != nil && isAddress(c.under(arr.Elem)) && c.notReference(x.Y, arr.Elem, rt, "element") {
+		return
+	}
 	if !c.locksItself(x.X) {
 		c.mutable(x.X, "append to it")
 	}
@@ -824,6 +827,7 @@ func (c *checker) initial(x syntax.Expr, t Type) Type {
 			return nil
 		}
 		if t == Nil {
+			c.nilAlone(x)
 			return Voidptr
 		}
 		if t == None {
@@ -1038,11 +1042,16 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 			defer c.rewritten(s.Lhs[i], r, rt, s.End())
 		case syntax.PlusAssign, syntax.MinusAssign, syntax.StarAssign, syntax.SlashAssign, syntax.PercentAssign:
 			c.mustHandle(r, rt)
+			if c.movesBy(s, s.Lhs[i], s.Op, lt, rt) {
+				continue
+			}
 			c.operands(r, s.Op, lt, rt)
 			c.addsStruct(r, s.Op, lt, rt)
 		default:
 			c.mustHandle(r, rt)
-			c.addsStruct(r, s.Op, lt, rt)
+			if !c.movesBy(s, s.Lhs[i], s.Op, lt, rt) {
+				c.addsStruct(r, s.Op, lt, rt)
+			}
 		}
 	}
 	if len(s.Rhs) > len(s.Lhs) { // V says nothing if there are less
@@ -1190,7 +1199,9 @@ func (c *checker) assignReturn(x syntax.Expr, want, got Type) {
 		c.errorf(x, "mismatch", "return value: expected a pointer, not `"+c.fmt(got)+"`")
 		return
 	}
-	c.assign(x, want, got, "return value")
+	if !c.nullResult(x, want) && !c.constantReference(x, want, got) {
+		c.assign(x, want, got, "return value")
+	}
 }
 
 func (c *checker) forIn(s *syntax.ForIn) {

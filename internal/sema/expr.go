@@ -1340,6 +1340,7 @@ func (c *checker) index(x *syntax.Index) Type {
 		xt = inner
 	}
 	u := c.under(xt)
+	c.indexed(x, u)
 	if _, ok := u.(*Fn); ok { // cb[T], where the type of cb has a name
 		for _, a := range x.Args {
 			c.mute++
@@ -1366,6 +1367,9 @@ func (c *checker) index(x *syntax.Index) Type {
 		elem = t.Elem
 		if isRange {
 			elem = xt
+			if _, ok := c.under(xt).(*Pointer); ok { // part of what it refers to
+				elem = u
+			}
 		}
 	case *Fixed:
 		elem = t.Elem
@@ -1504,6 +1508,7 @@ func (c *checker) postfix(x *syntax.Postfix) Type {
 	case syntax.Inc, syntax.Dec:
 		c.target(x.X, x.Op)
 		c.mutable(x.X, "change it")
+		c.movesBy(x, x.X, x.Op, t, nil)
 		if b, ok := c.under(t).(*Basic); ok && (b == String || b == Bool) {
 			c.errorf(x, "operand", "`"+x.Op.String()+"` needs a number, not `"+c.fmt(t)+"`")
 		}
@@ -2037,7 +2042,7 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer *
 				given[name] = true
 			}
 			named = true
-			if got, field := c.fieldValue(f, n, infer); infer != nil && field != nil && field.Owner == o {
+			if got, field := c.fieldValue(f, n, infer, false); infer != nil && field != nil && field.Owner == o {
 				unify(field.Type, got, infer.from)
 			}
 		case i < len(in.fields) && len(in.embeds) == 0:
@@ -2107,8 +2112,9 @@ func (c *checker) wantedValue(x syntax.Expr, t Type, field *Object, infer *infer
 }
 
 // fieldValue checks `name: value` against a struct, whose arguments may be still to be known. It
-// returns the type of the value, and the field.
-func (c *checker) fieldValue(f *syntax.Arg, n *Named, infer *inferred) (Type, *Object) {
+// returns the type of the value, and the field. V lets a reference be 0 where the struct is an
+// argument.
+func (c *checker) fieldValue(f *syntax.Arg, n *Named, infer *inferred, arg bool) (Type, *Object) {
 	m, found := c.written(n, f.Name.Name, false)
 	if found == present && !m.Method {
 		c.useMember(f.Name, &m)
@@ -2116,7 +2122,9 @@ func (c *checker) fieldValue(f *syntax.Arg, n *Named, infer *inferred) (Type, *O
 			c.checkField(f.Name, n, m.Obj)
 		}
 		got := c.wantedValue(f.X, m.Type, m.Obj, infer)
-		c.assign(f.X, m.Type, got, "field `"+m.Name+"`")
+		if !arg || null(f.X) == "" || !isAddress(c.under(m.Type)) {
+			c.assign(f.X, m.Type, got, "field `"+m.Name+"`")
+		}
 		return got, m.Obj
 	}
 	c.value(f.X, nil)
@@ -2694,7 +2702,9 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 			}
 		}
 		got := c.value(y, alone(y, elem))
-		c.assign(y, elem, got, "value sent")
+		if got != Nil || !c.besideNil(x, t, got) {
+			c.assign(y, elem, got, "value sent")
+		}
 		return Void
 	}
 	compare := x.Op >= syntax.Eq && x.Op <= syntax.Ge
@@ -2774,6 +2784,9 @@ func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type, asked bool) Type {
 	if lt == None || rt == None {
 		return Bool
 	}
+	if (lt == Nil || rt == Nil) && c.besideNil(x, lt, rt) {
+		return Bool
+	}
 	l, left := lt.(*Result)
 	r, right := rt.(*Result)
 	if left && right { // V compares two variables with one
@@ -2806,10 +2819,13 @@ func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type, asked bool) Type {
 			c.errorf(x, "mismatch", "cannot compare `"+c.fmt(settle(lt))+"` with `"+c.fmt(settle(rt))+"`")
 		} else if x.Op > syntax.Ne && c.isStruct(deref(c.under(rt))) && c.isStruct(deref(c.under(lt))) && !c.ordered(deref(lt)) {
 			c.errorf(x, "mismatch", "`"+c.fmt(deref(lt))+"` does not define `<`")
+		} else {
+			c.numbered(x, lt, rt)
 		}
 		return Bool
 	}
 	if x.Op == syntax.UShr {
+		c.moves(x, lt, rt)
 		switch t := c.translated(lt, lt); t {
 		case nil:
 			return unsignedOf(c.under(lt))
@@ -2820,11 +2836,13 @@ func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type, asked bool) Type {
 		}
 	}
 	if x.Op == syntax.Shl || x.Op == syntax.Shr {
+		c.moves(x, lt, rt)
 		if lt == IntLit && rt != IntLit {
 			return Int
 		}
 		return lt
 	}
+	c.moves(x, lt, rt)
 	// Operator overloading.
 	for _, t := range []Type{lt, rt} {
 		if n, ok := deref(t).(*Named); ok {

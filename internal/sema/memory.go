@@ -1,0 +1,534 @@
+package sema
+
+import (
+	"strings"
+
+	"github.com/MARCROCK22/vlupus/internal/syntax"
+)
+
+// This file has what V asks of references: what only an `unsafe` block can do with them, and where
+// there can be none.
+
+// plainly reports whether V looks at the values here by itself, which it does not in generic code,
+// nor in what comes from C.
+func (c *checker) plainly() bool {
+	return len(c.tparams) == 0 && c.given == nil && c.raw == nil && !c.silent() && !c.unit.File.Translated
+}
+
+// safely reports whether V looks here for what only an `unsafe` block can do. A function that is
+// `@[unsafe]` needs one too.
+func (c *checker) safely() bool { return c.unsafe == 0 && c.plainly() }
+
+// null returns how x writes a reference to nothing, "" if it is something else.
+func null(x syntax.Expr) string {
+	switch x := bare(x).(type) {
+	case *syntax.Lit:
+		if x.Kind == syntax.KwNil {
+			return "nil"
+		}
+		if x.Kind == syntax.Number && isZero(x.Text) {
+			return "0"
+		}
+	case *syntax.Selector:
+		if id, ok := x.X.(*syntax.Ident); ok && id.Name == "C" && x.Sel.Name == "NULL" {
+			return "C.NULL"
+		}
+	case *syntax.Call:
+		if id, ok := x.Fn.(*syntax.Ident); ok && id.Name == "voidptr" && len(x.Args) == 1 {
+			if of := null(x.Args[0].X); of != "" && of != "nil" {
+				return "voidptr(0)"
+			}
+		}
+	}
+	return ""
+}
+
+// isZero reports whether a number that is written is 0, as 0x0 and 0_0 are.
+func isZero(text string) bool {
+	if len(text) > 2 && text[0] == '0' && strings.IndexByte("xXbBoO", text[1]) >= 0 {
+		text = text[2:]
+	}
+	return text != "" && strings.Trim(text, "0_") == ""
+}
+
+// opaque reports whether t is a pointer of C rather than a reference to a value of V: V lets it be
+// nothing.
+func (c *checker) opaque(t Type) bool {
+	p, ok := t.(*Pointer)
+	if !ok {
+		return true
+	}
+	return isVoid(p.Elem) || c.under(p.Elem) == Voidptr
+}
+
+// nullFor reports x, that is given where a reference of type to is expected, if it is none.
+func (c *checker) nullFor(x syntax.Expr, to Type) bool {
+	how := null(x)
+	if how == "" || !c.safely() || c.inC() {
+		return false
+	}
+	if u := c.under(to); isRawPointer(u) && u != Voidptr || !c.opaque(u) {
+		c.noNull(x, how)
+		return true
+	}
+	return false
+}
+
+func (c *checker) noNull(x syntax.Expr, how string) {
+	if how == "nil" {
+		c.rule(x, Error, "unsafe", "`nil` needs an `unsafe` block: `unsafe { nil }`")
+		return
+	}
+	c.rule(x, Error, "unsafe", "`"+how+"` is not a reference: the one to nothing is `unsafe { nil }`")
+}
+
+// inC reports whether the file is for C, where V lets a reference be 0.
+func (c *checker) inC() bool { return strings.HasSuffix(c.unit.Path, ".c.v") }
+
+// nullResult reports x, that a function which is not `@[unsafe]` returns for a reference of type
+// want, if it is none.
+func (c *checker) nullResult(x syntax.Expr, want Type) bool {
+	if !returnsNull(x) {
+		return false
+	}
+	if r, ok := want.(*Result); ok {
+		want = r.Elem
+	}
+	if c.nullFor(x, want) {
+		return true
+	}
+	p, ok := c.under(want).(*Pointer)
+	if !ok || !c.plainly() || c.fn.unsafe || c.inC() || c.opaque(p) || byteLike(c.under(p.Elem)) {
+		return false
+	}
+	base := c.under(p.Elem)
+	for {
+		p, ok := base.(*Pointer)
+		if !ok {
+			break
+		}
+		base = c.under(p.Elem)
+	}
+	if n, ok := base.(*Named); base == nil || ok && n.foreign() {
+		return false
+	}
+	if cast, ok := inUnsafe(x).(*syntax.Call); ok && null(cast) == "" { // V makes a new value for &Sum(0)
+		if n, ok := base.(*Named); ok {
+			if o := c.w.decl(c.pkg, n); o == nil || o.Kind == SumObj || o.Kind == InterfaceObj {
+				return false
+			}
+		}
+	}
+	c.rule(x, Error, "unsafe", "a function that is not `@[unsafe]` cannot return a reference to nothing: return `?"+c.fmt(want)+"` and `none`")
+	return true
+}
+
+// inUnsafe returns the value of x without the parentheses and the `unsafe` blocks around it.
+func inUnsafe(x syntax.Expr) syntax.Expr {
+	for {
+		x = bare(x)
+		u, ok := x.(*syntax.Unsafe)
+		if !ok || len(u.Body.Stmts) != 1 {
+			return x
+		}
+		s, ok := u.Body.Stmts[0].(*syntax.ExprStmt)
+		if !ok {
+			return x
+		}
+		x = s.X
+	}
+}
+
+// returnsNull reports whether x is a reference to nothing, in an `unsafe` block or not, or a
+// conversion of one.
+func returnsNull(x syntax.Expr) bool {
+	x = inUnsafe(x)
+	if null(x) != "" {
+		return true
+	}
+	call, ok := x.(*syntax.Call)
+	return ok && len(call.Args) == 1 && syntax.Casts(call.Fn) && null(call.Args[0].X) != ""
+}
+
+// nilAlone reports `x := nil`.
+func (c *checker) nilAlone(x syntax.Expr) {
+	if _, ok := x.(*syntax.Lit); ok && c.safely() {
+		c.noNull(x, "nil")
+	}
+}
+
+// madeReference reports the conversion x of value, which is an at, to a reference of type to, if
+// only an `unsafe` block can do it.
+func (c *checker) madeReference(x *syntax.Call, to, at Type) {
+	value := x.Args[0].X
+	if at != Nil && at != nil && at != Voidptr && !isNumber(c.under(at)) || !c.safely() {
+		return
+	}
+	u := c.under(to)
+	if at == Nil {
+		_, isFn := u.(*Fn)
+		if null(value) == "nil" && (isFn || isAddress(u) && u != Voidptr) && !c.inC() {
+			c.noNull(value, "nil")
+		}
+		return
+	}
+	p, ok := u.(*Pointer)
+	if !ok || c.opaque(p) || c.inC() {
+		return
+	}
+	_, o := c.declOf(p.Elem)
+	if null(value) != "" || isNull(value) {
+		if o == nil || o.Kind != SumObj {
+			c.rule(x, Error, "unsafe", "a reference cannot be made of `"+c.text(value)+"`: the one to nothing is `unsafe { nil }`")
+		}
+		return
+	}
+	if at == nil || at == Voidptr {
+		return
+	}
+	if _, named := c.under(p.Elem).(*Named); named && (o == nil || o.Kind != EnumObj) {
+		switch bare(value).(type) { // V takes the result of an operation for the address of a struct
+		case *syntax.Lit, *syntax.Ident:
+			if !isWhole(c.under(at)) || at == Rune {
+				return
+			}
+		default:
+			return
+		}
+		if o != nil && o.Kind != StructObj {
+			return
+		}
+	}
+	c.rule(x, Error, "unsafe", "only an `unsafe` block can make a reference of a number")
+}
+
+// isNull reports whether x is 0 as another type of number, such as u64(0).
+func isNull(x syntax.Expr) bool {
+	call, ok := bare(x).(*syntax.Call)
+	if !ok || len(call.Args) != 1 {
+		return false
+	}
+	id, ok := call.Fn.(*syntax.Ident)
+	if !ok {
+		return false
+	}
+	b := basicType(id.Name)
+	return b != nil && isNumber(b) && null(call.Args[0].X) == "0"
+}
+
+// asReference reports x, an argument for a parameter of type to, if it is a value that is written
+// there or nothing. `unsafe` does not help with the former.
+func (c *checker) asReference(x syntax.Expr, to Type) bool {
+	u := c.under(to)
+	if !isAddress(u) || u == Voidptr || !c.plainly() {
+		return false
+	}
+	if p, ok := to.(*Pointer); ok && !c.opaque(p) && isLiteral(x) {
+		c.rule(x, Error, "mismatch", "a value that is written in the call has no reference: keep it in a variable, and pass that")
+		return true
+	}
+	return c.nullFor(x, to)
+}
+
+// isLiteral reports whether x is a number, a text or the like, and not one of C.
+func isLiteral(x syntax.Expr) bool {
+	switch x := x.(type) {
+	case *syntax.Lit:
+		return x.Kind != syntax.KwNone && x.Kind != syntax.KwNil
+	case *syntax.StringLit:
+		return x.Prefix != 'c' && x.Prefix != 'r'
+	}
+	return false
+}
+
+// indexed reports x, an element of what is a t, if t is a pointer that V only lets be used so in an
+// `unsafe` block.
+func (c *checker) indexed(x *syntax.Index, t Type) {
+	if !isAddress(t) || !c.plainly() {
+		return
+	}
+	at := syntax.Span{P: int32(x.X.End()), E: int32(x.End())}
+	if t == Voidptr {
+		c.rule(at, Error, "index", "`voidptr` cannot be indexed: convert it first, for example to `&u8`")
+		return
+	}
+	if c.unsafe > 0 || cuts(x) {
+		return
+	}
+	if id, ok := x.X.(*syntax.Ident); ok {
+		if o, _ := c.local(Plain(id.Name)); o != nil {
+			if o.Refers() {
+				return
+			}
+			if p, ok := t.(*Pointer); ok && (o.Kind == ParamObj || o.Shared()) {
+				switch u := c.under(p.Elem); u.(type) {
+				case *Array, *Fixed, *Map:
+					return
+				default:
+					if u == String {
+						return
+					}
+				}
+			}
+		}
+	}
+	c.rule(at, Error, "unsafe", "a pointer can only be indexed in an `unsafe` block")
+}
+
+// moves reports the operation x of an lt and an rt, if one of them is a pointer that it cannot be
+// for, or only in an `unsafe` block.
+func (c *checker) moves(x *syntax.Binary, lt, rt Type) {
+	l, r := c.under(lt), c.under(rt)
+	left, right := isAddress(l), isAddress(r)
+	if !left && !right || lt == nil || rt == nil || !c.plainly() {
+		return
+	}
+	if left && right && (c.overloads(lt, x.Op) || c.overloads(rt, x.Op)) {
+		return
+	}
+	if o := c.variable(x.X); o != nil && o.ref {
+		return
+	}
+	if o := c.variable(x.Y); o != nil && o.ref {
+		return
+	}
+	switch x.Op {
+	case syntax.Plus, syntax.Minus:
+		switch {
+		case l == Voidptr:
+			c.rule(x.X, Error, "operand", "`"+x.Op.String()+"` cannot be used with a `voidptr`: convert it first, for example to `&u8`")
+		case left && isWhole(r), x.Op == syntax.Plus && isWhole(l) && r != Voidptr, x.Op == syntax.Minus && left && right && r != Voidptr:
+			if c.unsafe == 0 {
+				c.rule(x, Error, "unsafe", "a pointer can only be moved in an `unsafe` block")
+			}
+		case left && right, left && c.isValue(r), right && c.isValue(l) && r != Voidptr:
+			c.cannotApply(x, x.Op, lt, rt)
+		}
+	case syntax.Star, syntax.Slash, syntax.Percent, syntax.Amp, syntax.Pipe, syntax.Caret, syntax.Shl, syntax.Shr, syntax.UShr:
+		c.cannotApply(x, x.Op, lt, rt)
+	}
+}
+
+// isValue reports whether t is a value that is no reference, and that has no operators of its own.
+func (c *checker) isValue(t Type) bool {
+	if b, ok := t.(*Basic); ok {
+		return isNumber(b) || b == String || b == Bool
+	}
+	_, o := c.declOf(t)
+	return o != nil && o.Kind == EnumObj
+}
+
+// overloads reports whether t, or what it is a reference to, has a method for op.
+func (c *checker) overloads(t Type, op syntax.Kind) bool {
+	n, ok := deref(t).(*Named)
+	if ok {
+		_, ok = c.ownMethod(n, op.String())
+	}
+	return ok
+}
+
+// isWhole reports whether t is a type of integers.
+func isWhole(t Type) bool { return isNumber(t) && !isFloat(t) }
+
+// movesBy is moves for x, of type t, that op changes, with a value of type by.
+func (c *checker) movesBy(at syntax.Node, x syntax.Expr, op syntax.Kind, t, by Type) bool {
+	u := c.under(t)
+	if !isAddress(u) || !c.plainly() {
+		return false
+	}
+	if p, ok := u.(*Pointer); ok {
+		if _, o := c.declOf(p.Elem); o != nil && by != IntLit && !isNumber(c.under(by)) { // it can have an operator
+			return false
+		}
+	}
+	name := op.String()
+	switch {
+	case u == Voidptr:
+		c.rule(at, Error, "operand", "`"+name+"` cannot be used with a `voidptr`: convert it first, for example to `&u8`")
+	case op != syntax.Inc && op != syntax.Dec && (op != syntax.PlusAssign && op != syntax.MinusAssign || !isWhole(c.under(by))):
+		if by == nil {
+			return false
+		}
+		c.rule(at, Error, "operand", "`"+name+"` cannot be used with a pointer")
+	default:
+		if id, ok := x.(*syntax.Ident); ok {
+			if o, _ := c.local(Plain(id.Name)); o != nil && o.Refers() {
+				return true
+			}
+		}
+		if c.unsafe == 0 {
+			c.rule(at, Error, "unsafe", "a pointer can only be moved in an `unsafe` block")
+		}
+	}
+	return true
+}
+
+// dangerous reports the call x of o if it is only for `unsafe` blocks. V looks for them in generic
+// functions too.
+func (c *checker) dangerous(x *syntax.Call, o *Object, name string) {
+	if c.unsafe > 0 || c.silent() || c.fn != nil && c.fn.unsafe || c.unit.File.Translated || o.Kind != FnObj && o.Kind != MethodObj {
+		return
+	}
+	if o.Lang == "C" {
+		if o.Pkg != c.w.Builtin || o.Name[0] != 'm' && o.Name[0] != 's' || o.twin || o.HasAttr("trusted") {
+			return
+		}
+	} else if o.Lang != "" || !o.HasAttr("unsafe") || o.Pkg == c.w.Builtin && o.Kind == MethodObj && safeMethod(o.Name) {
+		return
+	}
+	c.rule(x, Error, "unsafe", "`"+name+"` can only be called in an `unsafe` block")
+}
+
+// safeMethod reports whether a method of builtin that is `@[unsafe]` is one that V lets anybody call.
+func safeMethod(name string) bool {
+	return name == "delete" || name == "clone" || name == "repeat_to_depth"
+}
+
+// isNil reports whether V takes x for the reference to nothing, which `(nil)` is not.
+func isNil(x syntax.Expr) bool {
+	if _, ok := x.(*syntax.Lit); !ok {
+		if _, ok := bare(x).(*syntax.Unsafe); !ok {
+			return false
+		}
+		x = inUnsafe(x)
+	}
+	l, ok := x.(*syntax.Lit)
+	return ok && l.Kind == syntax.KwNil
+}
+
+// besideNil reports the operation x of an lt and an rt if one of them is nothing, and x is not a
+// comparison of that with a reference. `unsafe` does not help.
+func (c *checker) besideNil(x *syntax.Binary, lt, rt Type) bool {
+	other, t := x.X, lt
+	switch {
+	case lt == Nil && isNil(x.X):
+		other, t = x.Y, rt
+	case rt != Nil || !isNil(x.Y):
+		return false
+	}
+	if !c.plainly() {
+		return false
+	}
+	if x.Op != syntax.Eq && x.Op != syntax.Ne {
+		c.rule(x, Error, "operand", "`"+x.Op.String()+"` cannot be used with `nil`: it can only be compared with `==` and `!=`")
+		return true
+	}
+	u := c.under(t)
+	if opt, ok := u.(*Option); ok {
+		if !known(opt) || isAddress(c.under(opt.Elem)) {
+			return false
+		}
+	}
+	switch u := u.(type) {
+	case nil, *Pointer, *Fn, *TypeParam:
+		return false
+	case *Basic:
+		if isAddress(u) || u == Nil || u == Void || u == None {
+			return false
+		}
+	case *Named:
+		if u.foreign() || c.w.decl(c.pkg, u) == nil {
+			return false
+		}
+	}
+	if o := c.variable(other); o != nil && o.Kind == ParamObj && o.Mut && (o.Node == c.self || c.isStruct(u)) {
+		return false
+	}
+	c.rule(x, Error, "mismatch", "`"+c.fmt(settle(t))+"` is not a reference: it is never `nil`")
+	return true
+}
+
+// numbered reports the comparison x of an lt and an rt if only one of them is a pointer: V compares
+// what it refers to only in `unsafe` blocks.
+func (c *checker) numbered(x *syntax.Binary, lt, rt Type) {
+	l, r := c.under(lt), c.under(rt)
+	if isAddress(l) == isAddress(r) || x.Op != syntax.Eq && x.Op != syntax.Ne || c.unsafe > 0 || c.given != nil || c.raw != nil || c.silent() || c.unit.File.Translated {
+		return
+	}
+	pointer, value, of := x.X, x.Y, l
+	if isAddress(r) {
+		pointer, value, of = x.Y, x.X, r
+		l, r = r, l
+	}
+	b, ok := r.(*Basic)
+	if !ok || !isNumber(b) && b != String && b != Bool || isNumber(b) && isZeroValue(value) {
+		return
+	}
+	if o := c.variable(pointer); o != nil && o.ref || isC(value) || isC(pointer) {
+		return
+	}
+	if call, ok := pointer.(*syntax.Call); ok {
+		if _, ok := call.Fn.(*syntax.Index); ok { // with the types that are given it can be something else
+			return
+		}
+	}
+	how := ": compare `*" + c.text(pointer) + "`"
+	if _, ok := of.(*Pointer); !ok {
+		how = ""
+	}
+	c.rule(x, Error, "mismatch", "a pointer cannot be compared with a value of type `"+c.fmt(settle(b))+"`"+how)
+}
+
+// isC reports whether x is a text of C, whose type is not the same everywhere.
+func isC(x syntax.Expr) bool {
+	s, ok := x.(*syntax.StringLit)
+	return ok && s.Prefix == 'c'
+}
+
+// isZeroValue reports whether x is written as 0, or as 0 of a type.
+func isZeroValue(x syntax.Expr) bool { return null(x) == "0" || isNull(x) }
+
+// notReference reports x, a number of type from, that is given where a reference of type to is
+// expected.
+func (c *checker) notReference(x syntax.Expr, to, from Type, what string) bool {
+	given := what == "assignment" || what == "return value"
+	if from != IntLit && (!given || !isNumber(c.under(from))) || what == "initial value" || what == "argument" || null(inUnsafe(x)) == "0" || !c.plainly() {
+		return false
+	}
+	if o := c.variable(x); o != nil && o.ref { // V has the reference
+		return false
+	}
+	elem, wrapped := unwrap(to)
+	switch u := c.under(elem); u {
+	case Voidptr, Byteptr, Charptr:
+		if !given {
+			return false
+		}
+	default:
+		if p, ok := u.(*Pointer); !ok || c.opaque(p) {
+			return false
+		}
+		if wrapped && (what == "assignment" || given && !isLiteral(x)) { // V makes a reference to the value
+			return false
+		}
+	}
+	c.rule(x, Error, "mismatch", what+": expected `"+c.fmt(to)+"`, not `"+c.fmt(settle(from))+"`")
+	return true
+}
+
+// nilOption reports x, that is given for an option of type to, if it is a reference to nothing.
+func (c *checker) nilOption(x syntax.Expr, to Type) bool {
+	if c.unsafe > 0 || !c.plainly() || !isNil(x) {
+		return false
+	}
+	if opt, ok := c.under(to).(*Option); !ok || !isAddress(c.under(opt.Elem)) {
+		return false
+	}
+	c.rule(x, Error, "mismatch", "`nil` is not a value for `"+c.fmt(to)+"`: use `none`")
+	return true
+}
+
+// constantReference reports whether x is a constant of type got, that V returns a reference to
+// where want is one.
+func (c *checker) constantReference(x syntax.Expr, want, got Type) bool {
+	p, ok := want.(*Pointer)
+	if !ok || !identical(p.Elem, settle(got)) {
+		return false
+	}
+	id, ok := x.(*syntax.Ident)
+	if !ok {
+		return false
+	}
+	o := c.pkg.Lookup(id.Name)
+	return o != nil && o.Kind == ConstObj
+}

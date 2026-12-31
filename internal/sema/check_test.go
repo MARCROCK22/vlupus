@@ -202,6 +202,9 @@ func TestNames(t *testing.T) { programs(t, "names.txt") }
 // return nothing where a value has to come.
 func TestIdle(t *testing.T) { programs(t, "idle.txt") }
 
+// What V asks of references, of what can be changed and of what several threads share.
+func TestMemory(t *testing.T) { programs(t, "memory.txt") }
+
 // programs verifies each of the ones that a file of testdata has.
 func programs(t *testing.T, name string) {
 	b, err := os.ReadFile(filepath.Join("testdata", name))

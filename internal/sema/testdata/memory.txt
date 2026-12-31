@@ -1,0 +1,369 @@
+-- nothing.v --
+@[heap]
+struct Node {
+mut:
+	next  &Node = unsafe { nil }
+	data  voidptr
+	other ?&Node
+	call  fn () = unsafe { nil }
+}
+
+type Ref = &int
+
+@[params]
+struct Options {
+	node &Node = unsafe { nil }
+}
+
+fn take(n &Node) {}
+
+fn takes(s &string, o Options) {}
+
+fn build(o Options) {}
+
+fn find(id int) &Node {
+	if id == 1 {
+		return nil // ERROR `nil` needs an `unsafe` block: `unsafe { nil }`
+	}
+	if id == 2 {
+		return 0 // ERROR `0` is not a reference: the one to nothing is `unsafe { nil }`
+	}
+	if id == 3 {
+		return voidptr(0) // ERROR `voidptr(0)` is not a reference: the one to nothing is `unsafe { nil }`
+	}
+	return unsafe { nil } // ERROR a function that is not `@[unsafe]` cannot return a reference to nothing: return `?&Node` and `none`
+}
+
+fn wrapped() !&Node {
+	return unsafe { nil } // ERROR a function that is not `@[unsafe]` cannot return a reference to nothing: return `?&Node` and `none`
+}
+
+fn whole() &Node {
+	return 1 // ERROR return value: expected `&Node`, not `int`
+}
+
+fn data() voidptr {
+	return unsafe { nil }
+}
+
+fn bytes() &u8 {
+	return unsafe { nil }
+}
+
+fn maybe(id int) ?&Node {
+	return if id == 1 { none } else { &Node{} }
+}
+
+@[unsafe]
+fn free_to_do_so() &Node {
+	return unsafe { nil }
+}
+
+fn main() {
+	n := nil // ERROR `nil` needs an `unsafe` block: `unsafe { nil }`
+	m := unsafe { nil }
+	mut node := &Node{}
+	node = nil // ERROR `nil` needs an `unsafe` block: `unsafe { nil }`
+	node = unsafe { nil }
+	node = 0 // ERROR `0` is not a reference: the one to nothing is `unsafe { nil }`
+	node = 1 // ERROR assignment: expected `&Node`, not `int`
+	node = voidptr(0) // ERROR `voidptr(0)` is not a reference: the one to nothing is `unsafe { nil }`
+	node.next = nil // ERROR `nil` needs an `unsafe` block: `unsafe { nil }`
+	node.data = nil
+	node.data = unsafe { nil }
+	node.other = nil // ERROR `nil` is not a value for `?&Node`: use `none`
+	node.other = unsafe { nil } // ERROR `nil` is not a value for `?&Node`: use `none`
+	node.other = none
+	unsafe {
+		node = nil
+		node.next = nil
+		node.other = nil
+	}
+	_ := Node{
+		next: nil // ERROR `nil` needs an `unsafe` block: `unsafe { nil }`
+	}
+	_ := Node{
+		next: 0 // ERROR `0` is not a reference: the one to nothing is `unsafe { nil }`
+	}
+	_ := Node{
+		next: unsafe { nil }
+		data: 0
+	}
+	take(nil) // ERROR `nil` needs an `unsafe` block: `unsafe { nil }`
+	take(unsafe { nil })
+	take(0) // ERROR a value that is written in the call has no reference: keep it in a variable, and pass that
+	take(1) // ERROR a value that is written in the call has no reference: keep it in a variable, and pass that
+	takes('text', node: nil) // ERROR a value that is written in the call has no reference: keep it in a variable, and pass that
+	takes(unsafe { nil }, node: unsafe { nil })
+	build(node: nil)
+	mut list := []&Node{}
+	list << nil // ERROR `<<` cannot be used with `nil`: it can only be compared with `==` and `!=`
+	list << unsafe { nil } // ERROR `<<` cannot be used with `nil`: it can only be compared with `==` and `!=`
+	list << 1 // ERROR element: expected `&Node`, not `int`
+	list << node
+	list << &Node{}
+	ch := chan &Node{cap: 1}
+	ch <- nil // ERROR `<-` cannot be used with `nil`: it can only be compared with `==` and `!=`
+	ch <- node
+	ch <- 1 // ERROR value sent: expected `&Node`, not `int`
+	mut ref := Ref(unsafe { nil })
+	ref = 1 // ERROR assignment: expected `Ref`, not `int`
+	println('${n} ${m} ${ref}')
+}
+-- nil_compared.v --
+struct Point {
+	x int
+}
+
+type Id = int
+
+fn (mut p Point) changed() bool {
+	return p == nil
+}
+
+fn (p Point) read() bool {
+	return p == nil // ERROR `Point` is not a reference: it is never `nil`
+}
+
+fn check(p &Point, mut q Point, o ?&Point, id Id, list []int, f fn ()) {
+	_ = p == nil
+	_ = q == nil
+	_ = o == nil
+	_ = f == nil
+	_ = id == nil // ERROR `Id` is not a reference: it is never `nil`
+	_ = q.x != unsafe { nil } // ERROR `int` is not a reference: it is never `nil`
+	_ = list == nil // ERROR `[]int` is not a reference: it is never `nil`
+	_ = 'a' == nil // ERROR `string` is not a reference: it is never `nil`
+	_ = p < nil // ERROR `<` cannot be used with `nil`: it can only be compared with `==` and `!=`
+	unsafe {
+		_ = p + nil // ERROR `+` cannot be used with `nil`: it can only be compared with `==` and `!=`
+		_ = list == nil // ERROR `[]int` is not a reference: it is never `nil`
+	}
+	if p != nil && list.any(it == nil) { // ERROR `int` is not a reference: it is never `nil`
+	}
+}
+
+fn numbers(p &int, i int, s &string, v voidptr) {
+	_ = p == i // ERROR a pointer cannot be compared with a value of type `int`: compare `*p`
+	_ = p == 1 // ERROR a pointer cannot be compared with a value of type `int`: compare `*p`
+	_ = 1 != p // ERROR a pointer cannot be compared with a value of type `int`: compare `*p`
+	_ = p == 0
+	_ = *p == i
+	_ = s == 'a' // ERROR a pointer cannot be compared with a value of type `string`: compare `*s`
+	_ = *s == 'a'
+	_ = v == i // ERROR a pointer cannot be compared with a value of type `int`
+	_ = p == &i
+	unsafe {
+		_ = p == i
+	}
+}
+
+fn main() {
+	mut p := Point{}
+	p.changed()
+	p.read()
+	check(p, mut p, none, 1, [], fn () {})
+}
+-- made_references.v --
+struct Point {
+	x int
+}
+
+type Shape = Point | int
+type Handler = fn (int)
+
+fn main() {
+	n := 5
+	_ = &Point(nil) // ERROR `nil` needs an `unsafe` block: `unsafe { nil }`
+	_ = &Point(unsafe { nil })
+	_ = &Point(0) // ERROR a reference cannot be made of `0`: the one to nothing is `unsafe { nil }`
+	_ = &Point(1) // ERROR only an `unsafe` block can make a reference of a number
+	_ = &Point(n) // ERROR only an `unsafe` block can make a reference of a number
+	_ = &Point(voidptr(0)) // ERROR a reference cannot be made of `voidptr(0)`: the one to nothing is `unsafe { nil }`
+	_ = &int(nil) // ERROR `nil` needs an `unsafe` block: `unsafe { nil }`
+	_ = &int(0) // ERROR a reference cannot be made of `0`: the one to nothing is `unsafe { nil }`
+	_ = &int(n) // ERROR only an `unsafe` block can make a reference of a number
+	_ = &int(n + 1) // ERROR only an `unsafe` block can make a reference of a number
+	_ = &int(u64(0)) // ERROR a reference cannot be made of `u64(0)`: the one to nothing is `unsafe { nil }`
+	_ = &u8(1) // ERROR only an `unsafe` block can make a reference of a number
+	_ = &Shape(0)
+	_ = Handler(nil) // ERROR `nil` needs an `unsafe` block: `unsafe { nil }`
+	_ = Handler(unsafe { nil })
+	_ = voidptr(nil)
+	_ = voidptr(0)
+	_ = voidptr(n)
+	_ = byteptr(1)
+	unsafe {
+		_ = &Point(nil)
+		_ = &Point(0)
+		_ = &Point(1)
+		_ = &int(n)
+	}
+}
+
+fn generic[T](x T) &int {
+	_ = &int(0)
+	_ = &int(1)
+	n := nil
+	_ = n
+	return nil
+}
+-- pointers_moved.v --
+struct Vec {
+	x int
+}
+
+fn (a Vec) + (b Vec) Vec {
+	return Vec{a.x + b.x}
+}
+
+@[unsafe]
+fn declared(p &int) &int {
+	_ = p[0] // ERROR a pointer can only be indexed in an `unsafe` block
+	return p + 1 // ERROR a pointer can only be moved in an `unsafe` block
+}
+
+fn params(mut n &int, list &[]int, text &string, m &map[string]int, v &Vec, mut w Vec) {
+	n++
+	n += 1
+	_ = n[0]
+	_ = n + 1 // ERROR a pointer can only be moved in an `unsafe` block
+	_ = list[0]
+	_ = text[0]
+	_ = m['a']
+	_ = v + v
+	_ = *v + *v
+	_ = w + *v
+}
+
+fn main() {
+	x := 5
+	mut p := &x // ERROR `x` is immutable: declare it with `mut` to have a `mut` reference to it
+	mut r := &p
+	mut v := voidptr(p)
+	_ = p[0] // ERROR a pointer can only be indexed in an `unsafe` block
+	_ = p[x] // ERROR a pointer can only be indexed in an `unsafe` block
+	_ = r[0][0] // ERROR a pointer can only be indexed in an `unsafe` block // ERROR a pointer can only be indexed in an `unsafe` block
+	_ = v[0] // ERROR `voidptr` cannot be indexed: convert it first, for example to `&u8`
+	_ = *p
+	_ = p + 1 // ERROR a pointer can only be moved in an `unsafe` block
+	_ = 1 + p // ERROR a pointer can only be moved in an `unsafe` block
+	_ = p - x // ERROR a pointer can only be moved in an `unsafe` block
+	_ = p - p // ERROR a pointer can only be moved in an `unsafe` block
+	_ = p + p // ERROR `+` cannot be applied to `&int` and `&int`
+	_ = p * 2 // ERROR `*` cannot be applied to `&int` and `int`
+	_ = p << 1 // ERROR `<<` cannot be applied to `&int` and `int`
+	_ = p + 1.5 // ERROR `+` cannot be applied to `&int` and `f64`
+	_ = p + 'a' // ERROR `+` cannot be applied to `&int` and `string`
+	_ = 1 - p // ERROR `-` cannot be applied to `int` and `&int`
+	_ = v + 1 // ERROR `+` cannot be used with a `voidptr`: convert it first, for example to `&u8`
+	_ = 1 + v
+	p++ // ERROR a pointer can only be moved in an `unsafe` block
+	p-- // ERROR a pointer can only be moved in an `unsafe` block
+	p += 1 // ERROR a pointer can only be moved in an `unsafe` block
+	p -= x // ERROR a pointer can only be moved in an `unsafe` block
+	p *= 2 // ERROR `*=` cannot be used with a pointer
+	v++ // ERROR `++` cannot be used with a `voidptr`: convert it first, for example to `&u8`
+	v += 1 // ERROR `+=` cannot be used with a `voidptr`: convert it first, for example to `&u8`
+	mut list := [1, 2, 3]
+	for mut e in list {
+		e++
+		e += 1
+		_ = e + 1
+	}
+	refs := [&x]
+	for e in refs {
+		_ = e + 1 // ERROR a pointer can only be moved in an `unsafe` block
+		_ = *e + 1
+	}
+	all := &list
+	_ = all[0] // ERROR a pointer can only be indexed in an `unsafe` block
+	_ = all[1..]
+	_ = (*all)[0]
+	unsafe {
+		_ = p[0]
+		_ = p + 1
+		_ = p - p
+		p++
+		p += 2
+		_ = p + p // ERROR `+` cannot be applied to `&int` and `&int`
+		_ = p * 2 // ERROR `*` cannot be applied to `&int` and `int`
+		_ = all[0]
+		v++ // ERROR `++` cannot be used with a `voidptr`: convert it first, for example to `&u8`
+	}
+	_ = r
+	_ = v
+}
+-- unsafe_calls.v --
+struct Buffer {
+	len int
+}
+
+@[unsafe]
+fn (b Buffer) wipe() {}
+
+fn (b Buffer) size() int {
+	return b.len
+}
+
+@[unsafe]
+fn risky() int {
+	return 1
+}
+
+@[unsafe]
+fn both() int {
+	return risky()
+}
+
+fn main() {
+	b := Buffer{}
+	b.wipe() // ERROR `b.wipe` can only be called in an `unsafe` block
+	b.size()
+	unsafe { b.wipe() }
+	_ = risky() // ERROR `risky` can only be called in an `unsafe` block
+	_ = unsafe { risky() }
+	unsafe {
+		_ = risky()
+	}
+	f := fn () int {
+		return risky() // ERROR `risky` can only be called in an `unsafe` block
+	}
+	_ = f()
+	mut m := {
+		'a': 1
+	}
+	m.delete('a')
+	_ = m.clone()
+	_ = [1].repeat(2)
+	_ = both
+	_ = unsafe { both() }
+}
+-- pointers_generic.v --
+@[unsafe]
+fn risky() int {
+	return 1
+}
+
+fn compared[T](a T, p &int) {
+	_ = p == 1 // ERROR a pointer cannot be compared with a value of type `int`: compare `*p`
+	_ = *p == 1
+	_ = p == 0
+}
+
+fn others[T](a T, p &int) &int {
+	_ = p[0]
+	_ = p + 1
+	return nil
+}
+
+fn calls[T](a T) int {
+	return risky() // ERROR `risky` can only be called in an `unsafe` block
+}
+
+fn main() {
+	x := 1
+	compared(1, &x)
+	_ = calls('a')
+	others(1, &x)
+}
