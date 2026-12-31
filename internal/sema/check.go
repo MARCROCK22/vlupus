@@ -268,10 +268,14 @@ func (e *env) quiet() *checker {
 
 // silent reports whether problems are not reported: they have been silenced, or only
 // what can be written at a place is wanted.
-func (c *checker) silent() bool { return c.mute > 0 || c.doubt || c.only > 0 || c.info == nil }
+func (c *checker) silent() bool { return c.mute > 0 || c.only > 0 || c.info == nil }
+
+// certain are the kinds of report that hold in a statement where V goes on although something is
+// missing or left over: whatever it takes the statement for, this is in it.
+var certain = map[string]bool{"cast": true, "count": true, "index": true, "no-member": true, "no-value": true, "propagate": true, "undefined": true, "unhandled": true}
 
 func (c *checker) report(n syntax.Node, sev Severity, code, msg string) {
-	if c.mute > 0 || c.doubt || c.info == nil || c.onlyNames > 0 && code != "undefined" { // when only a place matters, what follows depends on it too
+	if c.mute > 0 || c.doubt && !certain[code] || c.info == nil || c.onlyNames > 0 && code != "undefined" { // when only a place matters, what follows depends on it too
 		return
 	}
 	if c.fn != nil && c.fn.lost && sev == Error && code != "undefined" && code != "unknown-type" { // V stops there

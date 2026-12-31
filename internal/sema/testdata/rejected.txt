@@ -4073,3 +4073,42 @@ fn main() {
 	assert bool(true, 'yes') // ERROR a conversion to `bool` takes only one value, got 2
 	println('${list} ${nested} ${named} ${some} ${unsafe { u8(1, 2) }}') // ERROR a conversion to `u8` takes only one value, got 2
 }
+-- other_number_of_values.v --
+fn main() {
+	mut a, mut b := 1, 2
+	list := [1, 2]
+	a, b = 2, 3, 4 // ERROR assignment mismatch: 2 variables but 3 values
+	a, b = b list[0] // ERROR assignment mismatch: 2 variables but 1 value
+	println(a + b)
+}
+-- sizes.v --
+struct Crate {
+	n int
+}
+
+enum Shelf {
+	low
+	high
+}
+
+type Total = int
+
+fn count_of() ?int {
+	return 2
+}
+
+fn main() {
+	n := 2
+	a := []int{len: 'a'} // ERROR the `len` of an array must be an integer, not `string`
+	b := []int{len: 1, cap: Crate{}} // ERROR the `cap` of an array must be an integer, not `Crate`
+	c := []int{len: 1.5} // ERROR the `len` of an array must be an integer, not `f64`
+	d := []int{len: Shelf.low} // ERROR the `len` of an array must be an integer, not `Shelf`
+	e := []int{len: &n} // ERROR the `len` of an array must be an integer, not `&int`
+	f := []int{len: ?int(1)} // ERROR the `len` of an array must be an integer, not `?int`
+	g := []int{len: Total(1), cap: `a`}
+	h := []int{len: int(Shelf.high), cap: count_of() or { 1 }}
+	i := chan int{cap: 'a'} // ERROR the `cap` of a channel must be an integer, not `string`
+	j := chan int{len: 1} // ERROR a channel has no `len` to give, only `cap`
+	k := chan int{cap: u8(3)}
+	println('${a} ${b} ${c} ${d} ${e} ${f} ${g} ${h} ${i} ${j} ${k}')
+}

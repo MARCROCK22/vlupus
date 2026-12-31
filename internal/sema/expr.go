@@ -1763,6 +1763,23 @@ func (c *checker) madeType(x syntax.Expr) Type {
 	return v.T
 }
 
+// integer reports x, of type t, if it cannot be a number of things.
+func (c *checker) integer(x syntax.Expr, t Type, what string) {
+	if t == nil || !known(t) {
+		return
+	}
+	if _, wrapped := unwrap(t); wrapped {
+		told := c.told()
+		if c.mustUnwrap(x, t); c.told() > told {
+			return
+		}
+	}
+	if b, ok := c.under(t).(*Basic); ok && isNumber(b) && !isFloat(b) {
+		return
+	}
+	c.errorf(x, "mismatch", what+" must be an integer, not `"+c.fmt(settle(t))+"`")
+}
+
 // inlineOf returns the type that `struct { a: 1 }` has by itself.
 func (c *checker) inlineOf(x *syntax.StructLit) Type {
 	types, all := make([]Type, len(x.Fields)), true
@@ -1832,7 +1849,9 @@ func (c *checker) fieldValues(x *syntax.StructLit, t, want Type) Type {
 						c.errorf(f.Name, "no-member", "an array has no `"+f.Name.Name+"` to give, only `len`, `cap` and `init`")
 					}
 				}
-				c.gives(f.X, ft)
+				if got := c.gives(f.X, ft); ft == Int {
+					c.integer(f.X, got, "the `"+f.Name.Name+"` of an array")
+				}
 				continue
 			}
 			c.value(f.X, u)
@@ -1844,14 +1863,19 @@ func (c *checker) fieldValues(x *syntax.StructLit, t, want Type) Type {
 			c.value(f.X, u)
 		}
 		return t
-	case *Chan: // V does not look at what it is given
-		c.mute++
-		defer func() { c.mute-- }()
+	case *Chan:
 		for _, f := range x.Fields { // cap
-			if f.Name != nil {
+			got := c.gives(f.X, Int)
+			switch {
+			case f.Name == nil:
+				c.errorf(f.X, "mismatch", "a channel only takes its `cap`, as in `"+c.fmt(t)+"{cap: 1}`")
+			case f.Name.Name == "cap":
 				c.useMember(f.Name, &Member{})
+				c.integer(f.X, got, "the `cap` of a channel")
+			default:
+				c.useMember(f.Name, &Member{})
+				c.errorf(f.Name, "no-member", "a channel has no `"+f.Name.Name+"` to give, only `cap`")
 			}
-			c.value(f.X, Int)
 		}
 		return t
 	case *Named:

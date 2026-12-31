@@ -1038,7 +1038,7 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 			c.addsStruct(r, s.Op, lt, rt)
 		}
 	}
-	if len(s.Rhs) > 1 && len(s.Lhs) == 1 { // V says nothing if there are several of both
+	if len(s.Rhs) > len(s.Lhs) { // V says nothing if there are less
 		c.errorf(s, "count", "assignment mismatch: "+count(len(s.Lhs), "variable")+" but "+count(len(s.Rhs), "value"))
 	}
 }

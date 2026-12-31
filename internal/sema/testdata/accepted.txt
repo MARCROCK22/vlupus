@@ -2326,19 +2326,11 @@ fn area(color Color) int {
 	return 0
 }
 
-fn table() ![string]int {
-	return {
-		'a': 1
-	}
-}
-
 fn main() {
 	c := chan int{cap 3}
 	s := Size{1 height: 2}
 	mut a, mut b := 1, 2
 	mut list := [1, 2]
-	a, b = 2, 3, 4
-	a, b = b list[0]
 	list << [list..1]
 	unsafe {
 		*a = 3
@@ -2350,7 +2342,7 @@ fn main() {
 		3, 4
 	}
 	f := | a area(.red)
-	println('${c} ${s} ${d + e} ${f} ${table()!}')
+	println('${c} ${s} ${d + e} ${f}')
 }
 -- dup_field.v --
 struct Aa {
