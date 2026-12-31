@@ -587,7 +587,7 @@ func (c *checker) define(s *syntax.DefineStmt) {
 		if name == "_" {
 			continue
 		}
-		mut := v.Mut || s.Vars[0].Mut || v.Kind == syntax.KwStatic || v.Kind == syntax.KwShared || v.Kind == syntax.KwAtomic
+		mut := (v.Mut || s.Vars[0].Mut) && !c.receiving || v.Kind == syntax.KwStatic || v.Kind == syntax.KwShared || v.Kind == syntax.KwAtomic
 		if c.redefines(name) && !c.receiving {
 			c.errorf(v.Name, "redefined", "`"+name+"` is already defined, use `=` to assign to it")
 			mut = mut || c.hidden(name).Mut // it is one mistake, not two
@@ -1319,6 +1319,8 @@ func (c *checker) forIn(s *syntax.ForIn) {
 			case u == Bool:
 				c.errorf(s.X, "for", "cannot iterate over `bool`")
 			}
+		case *Chan, *Thread:
+			c.errorf(s.X, "for", "cannot iterate over `"+c.fmt(settle(t))+"`")
 		case *Named:
 			if m, f := c.member(u, "next"); f == present {
 				key, made = Int, true
@@ -2354,7 +2356,7 @@ func (c *checker) condition(x syntax.Expr, where string) {
 	if c.told() > told && c.fn != nil && slices.ContainsFunc(c.info.diags[told:], func(d Diag) bool { return d.Code == "undefined" && asks(x, d.Span.Pos()) }) {
 		c.fn.lost = true
 	}
-	if b, ok := c.under(t).(*Basic); ok && b != Bool && b != Void && b != Nil {
+	if b, ok := c.under(t).(*Basic); ok && b != Bool && b != Void && b != Nil || waited(c.under(t)) {
 		c.errorf(x, "condition", "the condition of `"+where+"` must be a `bool`, not `"+c.fmt(settle(t))+"`")
 	} else if _, wrapped := unwrap(t); wrapped {
 		c.mustUnwrap(x, t)

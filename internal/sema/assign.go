@@ -443,7 +443,7 @@ func (c *checker) assignableDepth(to, from Type, depth int) bool {
 		return ok && next(t.Elem, f.Elem)
 	case *Thread:
 		f, ok := fu.(*Thread)
-		return ok && next(t.Elem, f.Elem)
+		return ok && (!known(t.Elem) || !known(f.Elem) || identical(t.Elem, f.Elem))
 	case *Tuple:
 		f, ok := fu.(*Tuple)
 		if !ok || len(f.Elems) != len(t.Elems) {
@@ -693,7 +693,7 @@ func (c *checker) comparable(a, b Type) bool {
 	ba, ok1 := deref(ua).(*Basic)
 	bb, ok2 := deref(ub).(*Basic)
 	if !ok1 || !ok2 {
-		return true
+		return !waited(ua) && !waited(ub) || !known(a) || !known(b) || a == Nil || b == Nil || a == None || b == None || c.assignable(a, b) || c.assignable(b, a)
 	}
 	class := func(t *Basic) int {
 		switch {
@@ -723,6 +723,9 @@ func (c *checker) operands(x syntax.Node, op syntax.Kind, a, b Type) {
 	ba, ok1 := c.under(a).(*Basic)
 	bb, ok2 := c.under(b).(*Basic)
 	if !ok1 || !ok2 {
+		if (waited(c.under(a)) || waited(c.under(b))) && known(a) && known(b) {
+			c.cannotApply(x, op, a, b)
+		}
 		return
 	}
 	bad := false
@@ -953,6 +956,8 @@ func (c *checker) immutable(x *syntax.Ident, action string) {
 		if g := c.lookupQuiet(name); g != nil && g.Kind == ConstObj {
 			c.errorf(x, "immutable", "cannot "+strings.Replace(action, " it", " constant `"+name+"`", 1))
 		}
+	} else if v, ok := o.Node.(*syntax.Binding); ok && v.Mut && !o.Mut && !o.Magic && o.Kind == VarObj {
+		c.errorf(x, "immutable", "`"+name+"` is immutable, as all that a `select` receives: copy it to a `mut` variable to "+action)
 	} else if !o.Mut && !o.Magic {
 		c.errorf(x, "immutable", "`"+name+"` is immutable: declare it with `mut` to "+action)
 	}

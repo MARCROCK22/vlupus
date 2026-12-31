@@ -149,7 +149,11 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		}
 		return t.T
 	case *Fn:
-		return c.callFn(x, t, obj, as)
+		gives := c.callFn(x, t, obj, as)
+		if obj != nil && obj.Pkg == c.w.Builtin && (obj.Name == "try_push" || obj.Name == "try_pop") {
+			c.exchanged(x, obj)
+		}
+		return gives
 	}
 	if u, ok := c.base(ft).(*Fn); ok && u != nil {
 		return c.callFn(x, u, obj, nil)
@@ -184,6 +188,12 @@ func (c *checker) convert(x syntax.Expr, to, from Type) {
 	fits := true
 	if n, o := c.iface(to); o != nil {
 		fits = c.assignable(n, from) // which also tells what goes together
+	}
+	if _, isThread := c.under(from).(*Thread); isThread {
+		if u, ok := c.under(to).(*Basic); ok && (isNumber(u) && u != Usize && u != Isize || u == String || u == Bool) {
+			c.errorf(x, "cast", "a thread cannot be cast to `"+c.fmt(to)+"`: `.wait()` gives its value")
+		}
+		return
 	}
 	if !c.isStruct(from) {
 		return

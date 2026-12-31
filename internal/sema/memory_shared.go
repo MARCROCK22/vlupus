@@ -328,7 +328,7 @@ func (c *checker) calledUnlocked(x syntax.Expr, m *Member) {
 	case nil, *Chan, *Thread:
 		return
 	}
-	if p, ok := m.Obj.Node.(*syntax.FnDecl); ok && p.Receiver != nil && p.Receiver.Kind == syntax.KwShared {
+	if shares(m.Obj) {
 		if c.locks > 0 {
 			c.rule(x, Error, "lock", "`"+m.Name+"` locks what it is called on: call it out of this lock")
 		}

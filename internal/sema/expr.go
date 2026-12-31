@@ -205,6 +205,7 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 				c.receiving = true
 				c.stmt(b.Comm)
 				c.receiving = false
+				c.waitsFor(b.Comm)
 			}
 			c.blockIn(b.Body, place{loop: c.place.loop, value: c.place.value, unseen: c.place.unseen, direct: true})
 			c.close(s)
@@ -231,7 +232,12 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		}
 		return t
 	case *syntax.Spawn:
+		calls := 0
+		if c.info != nil {
+			calls = len(c.info.calls)
+		}
 		t := c.value(x.X, nil)
+		c.spawned(x, calls)
 		return &Thread{t}
 	case *syntax.Builtin:
 		return c.builtin(x, want)
@@ -1388,6 +1394,8 @@ func (c *checker) index(x *syntax.Index) Type {
 		case isNumber(t) || t == Bool:
 			c.errorf(x, "index", "`"+c.fmt(settle(xt))+"` cannot be indexed")
 		}
+	case *Chan, *Thread:
+		c.errorf(x, "index", "`"+c.fmt(settle(xt))+"` cannot be indexed")
 	case *Fn: // of a variable: f[int]
 		for _, a := range x.Args {
 			c.mute++
@@ -1503,7 +1511,7 @@ func (c *checker) postfix(x *syntax.Postfix) Type {
 			c.changesUnlocked(x.X, stepped)
 		}
 		c.movesBy(x, x.X, x.Op, t, nil)
-		if b, ok := c.under(t).(*Basic); ok && (b == String || b == Bool) {
+		if u := c.under(t); u == String || u == Bool || waited(u) {
 			c.errorf(x, "operand", "`"+x.Op.String()+"` needs a number, not `"+c.fmt(t)+"`")
 		}
 		return Void
@@ -1634,10 +1642,6 @@ func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
 	switch y := x.X.(type) {
 	case *syntax.Match:
 		return inner // the block handles the value that is matched
-	case *syntax.Unary:
-		if y.Op == syntax.Arrow { // V does not look at the value for a closed channel
-			return inner
-		}
 	case *syntax.Ident, *syntax.Selector:
 		if !wrapped { // it is known not to be `none`
 			return inner
@@ -1653,6 +1657,10 @@ func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
 			at = x.Body.Stmts[n-1]
 		}
 		c.errorf(at, "or-value", "this `or` block must end with a value of type `"+c.fmt(settle(inner))+"`, or leave with `return`, `continue`, `break` or `panic()`")
+	}
+	if y, ok := x.X.(*syntax.Unary); ok && !wrapped && y.Op == syntax.Arrow && (bt == None || isOption(bt) && !isOption(inner)) && known(inner) && len(c.tparams) == 0 {
+		c.rule(x.Body.Stmts[len(x.Body.Stmts)-1], Error, "or-value", "this `or` block must give a `"+c.fmt(settle(inner))+"`, not an option")
+		return inner
 	}
 	if ix, ok := x.X.(*syntax.Index); ok && bt == None && isOption(t) {
 		if _, isMap := c.base(c.typeQuietly(ix.X)).(*Map); isMap {
@@ -1871,6 +1879,7 @@ func (c *checker) fieldValues(x *syntax.StructLit, t, want Type) Type {
 			case f.Name.Name == "cap":
 				c.useMember(f.Name, &Member{})
 				c.integer(f.X, got, "the `cap` of a channel")
+				c.negative(f.X)
 			default:
 				c.useMember(f.Name, &Member{})
 				c.errorf(f.Name, "no-member", "a channel has no `"+f.Name.Name+"` to give, only `cap`")
@@ -2546,6 +2555,8 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 		}
 		if b, ok := c.under(t).(*Basic); ok && (isNumber(b) || b == String || b == Bool) && !c.isReference(x.X) {
 			c.errorf(x, "operand", "`*` needs a pointer, not `"+c.fmt(settle(t))+"`")
+		} else if waited(c.under(t)) && !c.isReference(x.X) {
+			c.errorf(x, "operand", "`*` needs a pointer, not `"+c.fmt(settle(t))+"`")
 		}
 		if c.isReference(x.X) {
 			return t
@@ -2568,7 +2579,7 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 		return t
 	case syntax.Not:
 		t := c.gives(x.X, Bool)
-		if b, ok := c.under(t).(*Basic); ok && b != Bool && b != Nil {
+		if b, ok := c.under(t).(*Basic); ok && b != Bool && b != Nil || waited(c.under(t)) {
 			c.errorf(x, "operand", "`!` needs a `bool`, not `"+c.fmt(settle(t))+"`")
 		} else if _, wrapped := unwrap(t); wrapped {
 			c.mustUnwrap(x.X, t)
@@ -2579,12 +2590,13 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 		if ch, ok := c.base(t).(*Chan); ok {
 			return ch.Elem
 		}
+		c.received(x, t)
 		return nil
 	case syntax.Ellipsis:
 		return c.value(x.X, want)
 	}
 	t := c.gives(x.X, want)
-	if b, ok := c.under(t).(*Basic); ok && (b == String || b == Bool) {
+	if u := c.under(t); u == String || u == Bool || waited(u) {
 		c.errorf(x, "operand", "`"+x.Op.String()+"` needs a number, not `"+c.fmt(t)+"`")
 	}
 	if inner, wrapped := unwrap(t); wrapped {
@@ -2688,16 +2700,23 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 		var elem Type
 		if ch, ok := c.base(t).(*Chan); ok {
 			elem = ch.Elem
+		} else {
+			c.sends(x.X, t)
 		}
 		y := x.Y
 		if or, ok := y.(*syntax.OrExpr); ok { // ch <- v or { ... } handles a closed channel
 			if _, wrapped := unwrap(c.typeQuietly(or.X)); !wrapped {
 				y = or.X
-				defer c.block(or.Body)
+				defer func() {
+					s := c.open(or.Body)
+					c.magic("err", c.ierror(), or.Body)
+					c.blockIn(or.Body, place{value: true})
+					c.close(s)
+				}()
 			}
 		}
 		got := c.value(y, alone(y, elem))
-		if got != Nil || !c.besideNil(x, t, got) {
+		if (got != Nil || !c.besideNil(x, t, got)) && len(c.tparams) == 0 { // V does not look at it in generic code
 			c.assign(y, elem, got, "value sent")
 		}
 		return Void
@@ -2752,7 +2771,7 @@ func (c *checker) operandBool(x syntax.Expr, op syntax.Kind, asked bool) {
 	if asked {
 		t, _ = unwrap(t)
 	}
-	if b, ok := c.under(t).(*Basic); ok && b != Bool && b != Nil && b != Void {
+	if b, ok := c.under(t).(*Basic); ok && b != Bool && b != Nil && b != Void || waited(c.under(t)) {
 		c.errorf(x, "operand", "`"+op.String()+"` needs a `bool`, not `"+c.fmt(settle(t))+"`")
 	} else if _, wrapped := unwrap(t); wrapped {
 		c.mustUnwrap(x, t)

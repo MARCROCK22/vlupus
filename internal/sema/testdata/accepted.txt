@@ -2516,7 +2516,7 @@ fn main() {
 	mut y := 1
 	c := chan int{cap: 1}
 	c <- 1
-	x := <-c or { y = 2 }
+	x := <-c or { y++ }
 	z := f() or {
 		for i in 0 .. 2 {
 			println(i)

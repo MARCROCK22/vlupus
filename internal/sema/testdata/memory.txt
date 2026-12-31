@@ -752,3 +752,374 @@ fn generic[T](x T) {
 	lock plain {
 	}
 }
+-- channels.v --
+module main
+
+struct P {
+mut:
+	x int
+	c chan int
+}
+
+type Ch = chan int
+
+const less = -1
+
+fn one() int {
+	return 1
+}
+
+fn receives(p P, q &P, list []chan int) {
+	_ := <-p.c
+	_ := <-q.c
+	_ := <-list[0]
+	_ := <-p.x // ERROR `<-` receives from a channel, and `int` is not one
+	_ := <-list // ERROR `<-` receives from a channel, and `[]chan int` is not one
+	_ := <-one() // ERROR `<-` receives from a channel, and `int` is not one
+	_ := <-'a' // ERROR `<-` receives from a channel, and `string` is not one
+	_ := <-<-p.c // ERROR `<-` receives from a channel, and `int` is not one
+	ch := Ch(chan int{})
+	r := &ch
+	_ := <-ch
+	_ := <-r
+}
+
+fn sends(p P, r &P) {
+	p.c <- 1
+	r.c <- 1
+	p.x <- 1 // ERROR `<-` sends to a channel, and `int` is not one
+	p <- 1 // ERROR `<-` sends to a channel, and `P` is not one
+	one() <- 1 // ERROR `<-` sends to a channel, and `int` is not one
+	p.c <- 1 or { println(err) }
+}
+
+fn sizes(n int) {
+	_ := chan int{cap: 0}
+	_ := chan int{cap: n}
+	_ := chan int{cap: -1} // ERROR the `cap` of a channel cannot be negative
+	_ := chan int{cap: (-1)} // ERROR the `cap` of a channel cannot be negative
+	_ := chan int{cap: 1 - 2} // ERROR the `cap` of a channel cannot be negative
+	_ := chan int{cap: int(-1)} // ERROR the `cap` of a channel cannot be negative
+	_ := chan int{cap: less} // ERROR the `cap` of a channel cannot be negative
+}
+
+fn closed(ch chan int, o chan ?int) {
+	mut n := 1
+	_ := <-ch or { 1 }
+	_ := <-ch or { n++ }
+	_ := <-ch or { return }
+	_ := <-ch or { panic(err) }
+	_ := <-ch or { 'a' } // ERROR `or` value: expected `int`, not `string`
+	_ := <-ch or { 1.5 } // ERROR `or` value: expected `int`, not `f64`
+	_ := <-ch or { none } // ERROR this `or` block must give a `int`, not an option
+	_ := <-ch or {} // ERROR this `or` block must end with a value of type `int`, or leave with `return`, `continue`, `break` or `panic()`
+	_ := <-ch or { println('closed') } // ERROR this `or` block must end with a value of type `int`, or leave with `return`, `continue`, `break` or `panic()`
+	_ := <-ch or { n = 2 } // ERROR this `or` block must end with a value of type `int`, or leave with `return`, `continue`, `break` or `panic()`
+	_ := <-o or { none }
+}
+
+fn operators(ch chan int, other chan string, list []chan int) {
+	mut c := chan int{}
+	_ := ch == c
+	_ := ch != Ch(c)
+	_ := ch in list
+	_ := ch == 1 // ERROR cannot compare `chan int` with `int`
+	_ := ch == other // ERROR cannot compare `chan int` with `chan string`
+	_ := ch + 1 // ERROR `+` cannot be applied to `chan int` and `int`
+	_ := ch + ch // ERROR `+` cannot be applied to `chan int` and `chan int`
+	_ := -ch // ERROR `-` needs a number, not `chan int`
+	_ := !ch // ERROR `!` needs a `bool`, not `chan int`
+	_ := *ch // ERROR `*` needs a pointer, not `chan int`
+	_ := ch[0] // ERROR `chan int` cannot be indexed
+	c++ // ERROR `++` needs a number, not `chan int`
+	c += 1 // ERROR `+` cannot be applied to `chan int` and `int`
+	if ch { // ERROR the condition of `if` must be a `bool`, not `chan int`
+	}
+	for v in ch { // ERROR cannot iterate over `chan int`
+		_ = v
+	}
+	_ := ch && true // ERROR `&&` needs a `bool`, not `chan int`
+}
+
+fn main() {}
+-- channels_generic.v --
+module main
+
+fn takes[T](a T, n int, ch chan T) {
+	_ := <-ch
+	ch <- a
+	_ := <-n // ERROR `<-` receives from a channel, and `int` is not one
+	t := spawn takes(a, n, ch)
+	_ := t + 1 // ERROR `+` cannot be applied to `thread` and `int`
+}
+
+fn main() {
+	takes(1, 1, chan int{})
+}
+-- selects.v --
+module main
+
+type Num = int
+
+struct P {
+mut:
+	x int
+	c chan int
+}
+
+fn one() int {
+	return 1
+}
+
+fn nothing() {}
+
+fn waits(ch chan int, lists chan []int, n int, s string, mut p P) {
+	mut x := 1
+	select {
+		a := <-ch {
+			println(a)
+		}
+		_ := <-p.c {}
+		<-ch {}
+		x = <-ch {}
+		p.x = <-ch {}
+		ch <- x {}
+		100 {}
+	}
+	select {
+		_ = <-ch {} // ERROR use `_ := <-ch` for a value that is not needed
+		x += <-ch {} // ERROR a `select` only receives with `=` or `:=`, not with `+=`
+		b := <-n { // ERROR `<-` receives from a channel, and `int` is not one
+			println(b)
+		}
+		<-n {} // ERROR `<-` receives from a channel, and `int` is not one
+		n <- 1 {} // ERROR `<-` sends to a channel, and `int` is not one
+		ch <- 'a' {} // ERROR value sent: expected `int`, not `string`
+		mut c := <-ch {
+			c++ // ERROR `c` is immutable, as all that a `select` receives: copy it to a `mut` variable to change it
+		}
+		mut list := <-lists {
+			list << 1 // ERROR `list` is immutable, as all that a `select` receives: copy it to a `mut` variable to append to it
+		}
+		else {}
+	}
+	select {
+		<-ch {}
+		one() {}
+	}
+	select {
+		<-ch {}
+		Num(5) {}
+	}
+	select {
+		<-ch {}
+		i64(1) * n {}
+	}
+	select {
+		<-ch {}
+		1.5 {} // ERROR a `select` waits for a channel or for a time in nanoseconds, such as `time.second`, not for `f64`
+	}
+	select {
+		<-ch {}
+		s {} // ERROR a `select` waits for a channel or for a time in nanoseconds, such as `time.second`, not for `string`
+	}
+	select {
+		<-ch {}
+		true {} // ERROR a `select` waits for a channel or for a time in nanoseconds, such as `time.second`, not for `bool`
+	}
+	select {
+		<-ch {}
+		nothing() {} // ERROR a `select` waits for a channel or for a time in nanoseconds, such as `time.second`, not for nothing
+	}
+	select {
+		<-ch {}
+		p {} // ERROR a `select` waits for a channel or for a time in nanoseconds, such as `time.second`, not for `P`
+	}
+	select {
+		<-ch {}
+		ch {} // ERROR a `select` waits for a channel or for a time in nanoseconds, such as `time.second`, not for `chan int`
+	}
+}
+
+fn main() {
+	mut p := P{}
+	waits(chan int{}, chan []int{}, 1, 'a', mut p)
+}
+-- threads.v --
+module main
+
+struct P {
+mut:
+	x int
+}
+
+fn (mut p P) inc() {
+	p.x++
+}
+
+fn (p P) get() int {
+	return p.x
+}
+
+fn (shared p P) alone() {}
+
+struct Q {
+mut:
+	p P
+	r &P
+	f fn (mut P) = change
+}
+
+interface Counter {
+mut:
+	inc()
+}
+
+fn one() int {
+	return 1
+}
+
+fn nothing() {}
+
+fn opt() ?int {
+	return 1
+}
+
+fn res() !int {
+	return 1
+}
+
+fn change(mut p P) {
+	p.x++
+}
+
+fn change_both(mut p P, mut q &P) {
+	p.x++
+	q.x++
+}
+
+fn change_list(mut l []int) {
+	l << 1
+}
+
+fn change_map(mut m map[string]int) {
+	m['a'] = 1
+}
+
+fn share(shared p P) {}
+
+fn calls(p P) {
+	f := one
+	spawn one()
+	go one()
+	spawn f()
+	spawn fn () {}()
+	spawn println('a')
+	spawn p.get()
+	_ := spawn one()
+	spawn one // ERROR only a call of a function runs in another thread, as in `spawn work()`
+	go one // ERROR only a call of a function runs in another thread, as in `spawn work()`
+	spawn 5 // ERROR only a call of a function runs in another thread, as in `spawn work()`
+	spawn p.x // ERROR only a call of a function runs in another thread, as in `spawn work()`
+	spawn fn () {} // ERROR only a call of a function runs in another thread, as in `spawn work()`
+	spawn (one()) // ERROR only a call of a function runs in another thread, as in `spawn work()`
+	spawn int(5) // ERROR only a call of a function runs in another thread, as in `spawn work()`
+	spawn unsafe { one() } // ERROR only a call of a function runs in another thread, as in `spawn work()`
+	spawn one() + 1 // ERROR only a call of a function runs in another thread, as in `spawn work()`
+	spawn if true { one() } else { one() } // ERROR only a call of a function runs in another thread, as in `spawn work()`
+	spawn opt() or { 1 } // ERROR handle the error where the thread ends: `t.wait() or { ... }`
+	spawn res() or { panic(err) } // ERROR handle the error where the thread ends: `t.wait() or { ... }`
+	t := spawn opt()
+	_ := t.wait() or { 1 }
+}
+
+fn changes(mut given P, mut list []P, mut c Counter) {
+	mut p := P{}
+	mut r := &P{}
+	mut q := Q{
+		r: r
+	}
+	mut l := [1]
+	mut m := {
+		'a': 1
+	}
+	shared s := P{}
+	f := change
+	spawn change(mut given)
+	spawn given.inc()
+	spawn change(mut r)
+	spawn r.inc()
+	spawn q.r.inc()
+	spawn change_list(mut l)
+	spawn change_map(mut m)
+	spawn l.clear()
+	spawn share(shared s)
+	spawn s.alone()
+	spawn f(mut p)
+	spawn fn (mut p P) {
+		p.x++
+	}(mut p)
+	for mut e in list {
+		spawn e.inc()
+		spawn change(mut e)
+	}
+	spawn change(mut p) // ERROR another thread changes this, so it has to be a reference, such as `mut x := &T{}`
+	spawn p.inc() // ERROR another thread changes this, so it has to be a reference, such as `mut x := &T{}`
+	spawn change(mut q.p) // ERROR another thread changes this, so it has to be a reference, such as `mut x := &T{}`
+	spawn q.p.inc() // ERROR another thread changes this, so it has to be a reference, such as `mut x := &T{}`
+	spawn change(mut list[0]) // ERROR another thread changes this, so it has to be a reference, such as `mut x := &T{}`
+	spawn list[0].inc() // ERROR another thread changes this, so it has to be a reference, such as `mut x := &T{}`
+	spawn change_both(mut p, mut r) // ERROR another thread changes this, so it has to be a reference, such as `mut x := &T{}`
+	mut i := Counter(r)
+	spawn i.inc() // ERROR another thread changes this, so it has to be a reference, such as `mut x := &T{}`
+}
+
+struct Holder {
+mut:
+	t    thread
+	ints []thread int
+}
+
+fn take(t thread) {}
+
+fn give() thread {
+	return spawn one() // ERROR return value: expected `thread`, not `thread int`
+}
+
+fn values() {
+	mut l := []thread{}
+	l << spawn nothing()
+	l << spawn one() // ERROR cannot append `thread int` to `[]thread`
+	l = [spawn nothing()]
+	mut h := Holder{
+		t: spawn nothing()
+	}
+	h.ints << spawn one()
+	h.t = spawn one() // ERROR assignment: expected `thread`, not `thread int`
+	take(spawn nothing())
+	take(spawn one()) // ERROR `take` expects `thread` for `t`, not `thread int`
+	_ := [spawn one(), spawn nothing()] // ERROR this array holds `thread int`, not `thread`
+	mut t := spawn one()
+	t = spawn one()
+	_ := t == t
+	_ := t.wait() + 1
+	_ := t == 1 // ERROR cannot compare `thread int` with `int`
+	_ := t + 1 // ERROR `+` cannot be applied to `thread int` and `int`
+	_ := 1 + t // ERROR `+` cannot be applied to `int` and `thread int`
+	_ := t + t // ERROR `+` cannot be applied to `thread int` and `thread int`
+	_ := -t // ERROR `-` needs a number, not `thread int`
+	_ := !t // ERROR `!` needs a `bool`, not `thread int`
+	_ := t[0] // ERROR `thread int` cannot be indexed
+	_ := int(t) // ERROR a thread cannot be cast to `int`: `.wait()` gives its value
+	t++ // ERROR `++` needs a number, not `thread int`
+	if t { // ERROR the condition of `if` must be a `bool`, not `thread int`
+	}
+	for e in t { // ERROR cannot iterate over `thread int`
+		_ = e
+	}
+}
+
+fn main() {
+	calls(P{})
+	values()
+}
