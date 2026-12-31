@@ -226,6 +226,7 @@ type checker struct {
 	limits     map[string]*limit // what those with a constraint can be
 	raw        *reading          // of a generic function by what its type parameters can be
 	lax        bool              // nobody looks at what the code does with type parameters
+	unlimited  bool              // it is an instance of a function without constraints
 	asks       bool              // where nothing is reported, a type parameter is given to something with constraints
 	conditions []condition
 	unbuilt    map[syntax.Span]*Object // what this file declares for any platform
@@ -1605,7 +1606,7 @@ func (c *checker) stopsAt(x syntax.Expr, jumps bool) bool {
 			// Judge only the branches that are compiled if nobody asks for more. Without
 			// an $else, an earlier $if may cover the other cases.
 			for i, b := range x.Branches {
-				if truth := BranchTruth(x, i, c.w.Target); truth == project.No || truth == project.Maybe && b.Cond != nil {
+				if truth := BranchTruth(x, i, c.w.Target); truth == project.No || jumps && truth == project.Maybe && b.Cond != nil {
 					continue
 				}
 				if !c.stops(b.Body.Stmts, jumps) {
@@ -1615,7 +1616,7 @@ func (c *checker) stopsAt(x syntax.Expr, jumps bool) bool {
 					return true
 				}
 			}
-			return true
+			return jumps || x.Branches[len(x.Branches)-1].Cond == nil
 		}
 		for _, b := range x.Branches {
 			if !c.stops(b.Body.Stmts, jumps) {

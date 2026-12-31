@@ -712,6 +712,28 @@ func TestApartCalls(t *testing.T) {
 	}
 }
 
+// TestApartLocalTypes edits the type that a function declares, which it calls a generic one with.
+func TestApartLocalTypes(t *testing.T) {
+	const src = "fn show[T](x T) string {\n\treturn x.name\n}\n\nfn main() {\n\tstruct Loc {\n\t\tnme string\n\t}\n\n\tprintln(show(Loc{'a'}))\n}\n"
+	path := filepath.Join(vtest.Write(t, "-- main.v --\n"+src), "main.v")
+	s := cache.New(vtest.Config()).WithOpen(path, src, 1)
+	if got := ide.Diagnostics(s, path); len(got) != 1 {
+		t.Fatalf("got %v, want one", got)
+	}
+	at := strings.Index(src, "nme")
+	s = s.WithEdited(s.File(path).Edited(at, at+3, "name"), 2)
+	if s.Exact() == s {
+		t.Fatal("the whole file was parsed again")
+	}
+	if got := ide.Diagnostics(s, path); len(got) != 0 {
+		t.Errorf("got %v, want none", got)
+	}
+	s = s.WithEdited(s.File(path).Edited(at, at+4, "nome"), 3)
+	if got := ide.Diagnostics(s, path); len(got) != 1 {
+		t.Errorf("got %v, want one", got)
+	}
+}
+
 // TestApartMany edits more functions of a file than those that can be apart from it, while
 // several ask about it at once.
 func TestApartMany(t *testing.T) {

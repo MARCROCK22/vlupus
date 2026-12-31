@@ -334,7 +334,7 @@ func (c *checker) push(x *syntax.Binary, lt Type, arr *Array) {
 			want = arr
 		}
 	}
-	rt := c.value(x.Y, want)
+	rt := c.value(x.Y, alone(x.Y, want))
 	if !c.locksItself(x.X) {
 		c.mutable(x.X, "append to it")
 	}

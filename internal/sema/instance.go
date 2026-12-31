@@ -18,6 +18,7 @@ func (c *checker) readAs(d *syntax.FnDecl, bound map[string]Type) ([]Diag, []req
 	q, e := *c, *c.env
 	e.c, q.env, q.imports = &q, &e, nil
 	e.given = bound
+	q.unlimited = len(d.Constraints) == 0 && c.receiverLimits(d) == nil
 	q.lax, q.raw, q.asks = true, nil, false
 	q.info = &part{in: c.info.in, span: c.info.span, stmts: c.info.stmts}
 	q.fnDecl(d)
@@ -293,7 +294,7 @@ func some(lists [][]int) [][]int {
 	for _, l := range lists {
 		total = min(total*len(l), maxInstances+1)
 	}
-	if total <= maxInstances {
+	if total <= maxInstances || len(lists) < 2 {
 		return every(lists)
 	}
 	if rows := pairs(lists); len(rows) <= maxInstances {
@@ -445,23 +446,49 @@ func (c *checker) typeAsked(x syntax.Expr) Type {
 	return nil
 }
 
+// alike reports whether a and b may be the same type for V without being it: one is made of an
+// alias, or is a list with a length.
+func (c *checker) alike(a, b Type) bool {
+	if _, fixed := b.(*Fixed); fixed {
+		_, list := a.(*Array)
+		return list
+	}
+	aliased := func(t Type) bool {
+		_, o := c.declOf(t)
+		return o != nil && o.Kind == AliasObj
+	}
+	return has(a, aliased) || has(b, aliased)
+}
+
 // is tells whether the type is holds t.
 func (c *checker) is(is Type, t typeTest) project.Truth {
 	if !known(is) {
 		return project.Maybe
 	}
-	found := slices.ContainsFunc(t.groups, func(g string) bool { return c.inGroup(is, g) && (g != "int" || c.under(is) != Rune) })
+	found, sure := false, true
+	for _, g := range t.groups {
+		in := c.inGroup(is, g)
+		found, sure = found || in == project.Yes, sure && in != project.Maybe
+	}
+	own := c.w.unaliased(c.pkg, is)
 	for _, want := range t.types {
 		if !known(want) {
 			return project.Maybe
 		}
 		if n, o := c.iface(want); o != nil {
-			found = found || c.implements(n, o, is)
-		} else {
-			found = found || same(c.w.unaliased(c.pkg, want), c.w.unaliased(c.pkg, is))
+			if _, d := c.declOf(own); !isRawPointer(own) && (d == nil || d.Kind != SumObj) {
+				found = found || c.implements(n, o, is)
+			}
+			continue
 		}
+		want = c.w.unaliased(c.pkg, want)
+		found = found || same(want, own)
+		sure = sure && !(c.unlimited && c.alike(want, own))
 	}
-	if found != t.not {
+	switch {
+	case !found && !sure:
+		return project.Maybe
+	case found != t.not:
 		return project.Yes
 	}
 	return project.No

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/MARCROCK22/vlupus/internal/project"
 	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
@@ -246,7 +247,15 @@ func (c *checker) those(l *limit, t typeTest) ([]Type, bool) {
 		if several && len(t.groups) > 0 {
 			return nil, false
 		}
-		if (has(t.types, v) || slices.ContainsFunc(t.groups, func(g string) bool { return c.inGroup(v, g) })) != t.not {
+		found := has(t.types, v)
+		for _, g := range t.groups {
+			in := c.inGroup(v, g)
+			if in == project.Maybe {
+				return nil, false
+			}
+			found = found || in == project.Yes
+		}
+		if found != t.not {
 			out = append(out, v)
 		}
 		if several && !t.not {
@@ -260,52 +269,65 @@ func (c *checker) those(l *limit, t typeTest) ([]Type, bool) {
 	return out, true
 }
 
-// inGroup reports whether t is one of the types that $name stands for.
-func (c *checker) inGroup(t Type, name string) bool {
-	u := c.under(t)
-	switch u := u.(type) {
-	case *Basic:
-		switch class, _ := numeric(u); name {
-		case "int":
-			return class == signed || class == unsigned
-		case "float":
-			return class == float
-		case "string":
-			return u == String
-		}
-	case *Array, *Fixed:
-		if name == "array" {
-			return true
-		}
-	case *Map:
-		if name == "map" {
-			return true
-		}
-	case *Option:
-		if name == "option" {
-			return true
-		}
-	case *Fn:
-		if name == "function" {
-			return true
-		}
-	case *Named:
-		if o := c.w.decl(c.pkg, u); o != nil {
-			switch name {
-			case "struct":
-				return o.Kind == StructObj
-			case "enum":
-				return o.Kind == EnumObj
-			case "sumtype":
-				return o.Kind == SumObj
-			case "interface":
-				return o.Kind == InterfaceObj
-			}
+// inGroup reports whether t is one of the types that $name stands for. For an alias it is what the
+// alias says, and nothing more if that is another alias. V has two answers for a rune: it is an
+// integer only in functions without constraints.
+func (c *checker) inGroup(t Type, name string) project.Truth {
+	was := t
+	t = c.w.unaliased(c.pkg, t)
+	var kind Kind
+	if n, ok := t.(*Named); ok {
+		if o := c.w.decl(c.pkg, n); o != nil {
+			kind = o.Kind
+		} else {
+			return project.Maybe
 		}
 	}
-	if n, ok := t.(*Named); ok && name == "alias" {
-		o := c.w.decl(c.pkg, n)
-		return o != nil && o.Kind == AliasObj
+	in := false
+	switch name {
+	case "int":
+		class, _ := numeric(t)
+		in = (class == signed || class == unsigned) && t != Char && (t != Rune || c.unlimited)
+	case "float":
+		in = isFloat(t)
+	case "string":
+		in = t == String
+	case "array", "array_dynamic", "array_fixed":
+		_, dynamic := t.(*Array)
+		_, fixed := t.(*Fixed)
+		if fixed && c.unlimited && name != "array" { // V takes [1, 2]! for a list there
+			return project.Maybe
+		}
+		in = dynamic && name != "array_fixed" || fixed && name != "array_dynamic"
+	case "map":
+		_, in = t.(*Map)
+	case "option":
+		_, in = t.(*Option)
+	case "function":
+		_, in = t.(*Fn)
+	case "pointer":
+		_, in = t.(*Pointer)
+		in = in || isRawPointer(t)
+	case "voidptr":
+		in = t == Voidptr
+	case "struct":
+		in = kind == StructObj
+	case "enum":
+		in = kind == EnumObj
+	case "sumtype":
+		in = kind == SumObj
+	case "interface":
+		in = kind == InterfaceObj
+	case "alias":
+		in = !same(was, t)
+	default:
+		return project.Maybe
 	}
-	return false
+	if in {
+		return project.Yes
+	}
+	return project.No
 }
+
+// isRawPointer reports whether t is a pointer that does not say what it points at.
+func isRawPointer(t Type) bool { return t == Voidptr || t == Byteptr || t == Charptr }

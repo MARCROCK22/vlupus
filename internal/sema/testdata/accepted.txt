@@ -3811,4 +3811,355 @@ fn main() {
 	}
 	println(total(screen.columns) + int(screen.rows[0]))
 	println(sizeof([]u7{len: 8, packed: true}))
+-- generic_literals_as_wanted.v --
+interface Shape {
+	area() f64
+}
+
+struct Dog {
+	w f64
+}
+
+fn (d Dog) area() f64 {
+	return d.w
+}
+
+struct Box[T] {
+	x T
+}
+
+struct Stack[T] {
+	items []T
+}
+
+struct Two[A, B] {
+	a A
+	b B
+}
+
+struct Holds {
+mut:
+	b Box[f64]
+	d Box[f64] = Box{
+		x: 2
+	}
+	e Box[Box[f64]]
+}
+
+fn takes(b Box[f64]) f64 {
+	return b.x
+}
+
+fn small(b Box[u8]) u8 {
+	return b.x
+}
+
+fn (h Holds) takes(b Box[f64]) f64 {
+	return b.x + h.b.x
+}
+
+fn gives() Box[f64] {
+	return Box{
+		x: 1
+	}
+}
+
+fn maybe() ?Box[f64] {
+	return Box{
+		x: 1
+	}
+}
+
+fn far() &Box[f64] {
+	return &Box{
+		x: 1
+	}
+}
+
+fn either(a bool) Box[f64] {
+	return if a { Box{ x: 1 } } else { Box{ x: 2 } }
+}
+
+fn shape(b Box[Shape]) f64 {
+	return b.x.area()
+}
+
+fn count(s Stack[f64]) int {
+	return s.items.len
+}
+
+fn two(t Two[f64, u8]) f64 {
+	return t.a
+}
+
+fn main() {
+	n := 1
+	println(takes(Box{ x: 1 }) + takes(Box{ x: n }) + takes(Box{ 1 }) + takes((Box{ x: 1 })))
+	println(small(Box{ x: i64(1) }))
+	println(gives().x + far().x + either(true).x)
+	println(maybe() or { panic('none') })
+	mut h := Holds{
+		b: Box{
+			x: 3
+		}
+		e: Box{
+			x: Box{
+				x: 1
+			}
+		}
+	}
+	h.b = Box{
+		x: 4
+	}
+	println(h.takes(Box{ x: 1 }))
+	println([Box[f64]{
+		x: 1
+	}, Box{
+		x: 2
+	}])
+	println(shape(Box{ x: Dog{} }))
+	println(count(Stack{ items: [1, 2] }))
+	println(two(Two{ a: 1, b: 2 }))
+}
+-- groups_of_types.v --
+type Id = int
+
+struct Dog {
+	name string
+}
+
+struct Cat {
+	name string
+}
+
+type Pet = Cat | Dog
+
+interface Named {
+	name string
+}
+
+fn list[T](x T) string {
+	$if T is $array_dynamic {
+		return 'list'
+	} $else {
+		return x.name
+	}
+}
+
+fn fixed[T](x T) string {
+	$if T is $array_fixed {
+		return 'fixed'
+	} $else {
+		return x.name
+	}
+}
+
+fn pointer[T](x T) string {
+	$if T is $pointer {
+		return 'pointer'
+	} $else {
+		return x.name
+	}
+}
+
+fn whole[T](x T) string {
+	$if T is $int {
+		return 'int'
+	} $else {
+		return x.name
+	}
+}
+
+fn ids[T](x T) string {
+	$if T is []int {
+		return '[]int'
+	} $else {
+		return x.name
+	}
+}
+
+fn named[T](x T) string {
+	$if T is Named {
+		return x.name
+	} $else {
+		return 'other'
+	}
+}
+
+fn main() {
+	n := 3
+	println(list([1]) + list(Dog{'a'}))
+	println(fixed([1, 2]!))
+	println(pointer(&n))
+	println(whole(`a`) + whole(3) + whole(Id(3)))
+	println(ids([Id(1)]))
+	println(named(Pet(Dog{'a'})))
+}
+-- calls_between_functions_with_the_same_constraint.v --
+interface Keyed[K] {
+	key() K
+}
+
+struct User {
+	id int
+}
+
+fn (u User) key() int {
+	return u.id
+}
+
+fn index[T Keyed[K], K](xs []T) map[K]T {
+	mut m := map[K]T{}
+	for x in xs {
+		m[x.key()] = x
+	}
+	return m
+}
+
+fn outer[T Keyed[K], K](xs []T) map[K]T {
+	return index(xs)
+}
+
+struct Table[T Keyed[K], K] {
+	rows []T
+}
+
+fn (t Table[T, K]) all() map[K]T {
+	return index(t.rows)
+}
+
+fn main() {
+	println(outer[User, int]([User{1}]).len)
+	t := Table[User, int]{
+		rows: [User{2}]
+	}
+	println(t.all().len)
+}
+-- generic_structs_that_bring_the_same.v --
+struct Aa[T] {
+	id T
+}
+
+struct Bb {
+	id string
+}
+
+struct Cc {
+	Aa[int]
+	Bb
+}
+
+struct Ab {
+	id int
+}
+
+struct Dd[T] {
+	Ab
+	Bb
+	x T
+}
+
+fn (a Aa[T]) run() int {
+	return 1
+}
+
+fn (b Bb) run() int {
+	return 2
+}
+
+fn main() {
+	c := Cc{}
+	println(c.id)
+	println(c.run())
+	d := Dd[int]{}
+	println(d.id)
+}
+-- number_that_takes_the_type_of_the_next.v --
+type Id = int
+type Num = f64 | int
+
+fn (i Id) tag() string {
+	return 'id'
+}
+
+fn (i Num) tag() string {
+	return 'num'
+}
+
+fn both[T](a T, b T) string {
+	return a.tag() + b.tag()
+}
+
+fn main() {
+	println(both(2, Id(1)))
+	println(both(2, Num(1)))
+}
+-- what_v_lets_in_instances.v --
+struct Dog {
+	name string
+}
+
+fn deref[T](x T) {
+	if false {
+		println(*x)
+	}
+}
+
+fn add[T](x T) {
+	mut z := x
+	z += true
+	println(z)
+}
+
+fn keep[T](x T) {
+	mut p := &Dog{}
+	p = x
+	println(p.name)
+}
+
+fn main() {
+	deref(3)
+	add(true)
+	keep(Dog{'a'})
+}
+-- comptime_if_without_else_does_not_leave.v --
+struct Shape {
+	n int
+}
+
+struct Money {
+	m int
+}
+
+struct Vec {
+	x int
+}
+
+type All = Money | Shape | Vec
+
+fn first(x All, y int) int {
+	if x !is Shape {
+		$if y is int {
+			println(1)
+		}
+	}
+	if x is Vec {
+		return x.x
+	}
+	return 1
+}
+
+fn second(x All) int {
+	if x !is Shape {
+		$if foo ? {
+			return 2
+		} $else {
+			return 3
+		}
+	}
+	return x.n
+}
+
+fn main() {
+	println(first(Vec{}, 1) + second(Vec{}))
 }

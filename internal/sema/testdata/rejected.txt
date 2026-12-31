@@ -3822,3 +3822,88 @@ fn main() {
 	println($small().nope) // ERROR `u8` has no field or method `nope`
 	println(Late{})
 }
+-- generic_literals_not_as_wanted.v --
+struct Box[T] {
+	x T
+}
+
+struct Dog {
+	name string
+}
+
+struct Cat {
+	name string
+}
+
+fn takes(b Box[f64]) f64 {
+	return b.x
+}
+
+fn text(b Box[string]) string {
+	return b.x
+}
+
+fn dog(b Box[Dog]) string {
+	return b.x.name
+}
+
+fn maybe() ?Box[f64] {
+	return none
+}
+
+fn main() {
+	mut l := []Box[f64]{}
+	l << Box{ x: 1 } // ERROR cannot append `Box[int]` to `[]Box[f64]`
+	ch := chan Box[f64]{cap: 2}
+	ch <- Box{ x: 1 } // ERROR value sent: expected `Box[f64]`, not `Box[int]`
+	a := maybe() or {
+		Box{ x: 1 } // ERROR `or` value: expected `Box[f64]`, not `Box[int]`
+	}
+	println(a)
+	println(text(Box{ x: 1 })) // ERROR `text` expects `Box[string]` for `b`, not `Box[int]`
+	println(dog(Box{ x: Cat{} })) // ERROR `dog` expects `Box[Dog]` for `b`, not `Box[Cat]`
+	b := Box{
+		x: 1
+	}
+	println(takes(b)) // ERROR `takes` expects `Box[f64]` for `b`, not `Box[int]`
+	println(takes(Box{ x: `a` })) // ERROR `takes` expects `Box[f64]` for `b`, not `Box[rune]`
+}
+-- structs_that_bring_the_same_beside_a_generic_one.v --
+struct Aa {
+	id int
+}
+
+struct Bb {
+	id string
+}
+
+struct Gg[T] {
+	n T
+}
+
+struct Cc {
+	Aa
+	Bb
+	Gg[int]
+}
+
+fn main() {
+	c := Cc{}
+	println(c.id) // ERROR `id` is ambiguous: `Cc` embeds `Aa` and `Bb`, which both have it
+}
+-- groups_of_types_with_constraints.v --
+type Any = []int | int | rune
+
+fn list[T Any](x T) string {
+	$if T is $array_dynamic {
+		return x.nope // ERROR `T` has no field or method `nope`: `[]int`, which `Any` allows, does not have it
+	} $else $if T is $int {
+		return x.nope // ERROR `T` has no field or method `nope`: `int`, which `Any` allows, does not have it
+	} $else {
+		return x.nope // ERROR `T` has no field or method `nope`: `rune`, which `Any` allows, does not have it
+	}
+}
+
+fn main() {
+	println(list(1))
+}
