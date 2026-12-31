@@ -14,6 +14,41 @@ import (
 type piece struct {
 	kind  string
 	lines []pieceLine
+	open  *openPiece // nil if all is written with its types
+}
+
+// openPiece is a function with type parameters without a constraint, which its piece begins with.
+type openPiece struct {
+	name   string     // of the function
+	owner  string     // the generic struct that it is a method of, before it, or ""
+	lines  int        // how many the struct and the function have
+	params []string   // the type parameters without a constraint
+	types  [][]string // the types that take their place, each time
+}
+
+// closed returns the struct and the function of a piece with types in the place of the type
+// parameters without a constraint. V says all that is wrong with that, but only some of it when
+// it looks at the instances of the function, and nothing if there are none.
+func (p piece) closed(k int) piece {
+	o := p.open
+	out := piece{kind: p.kind}
+	end := "t" + strconv.Itoa(k) // the names have to be others: all of them are in the same program
+	for _, l := range p.lines[:o.lines] {
+		for _, name := range []string{o.name, o.owner} {
+			if name == "" {
+				continue
+			}
+			l.text = strings.ReplaceAll(l.text, name, name+end)
+			for _, param := range o.params {
+				l.text = strings.ReplaceAll(l.text, name+end+"["+param+"]", name+end)
+			}
+		}
+		for i, param := range o.params {
+			l.text = regexp.MustCompile(`\b`+param+`\b`).ReplaceAllLiteralString(l.text, o.types[k][i])
+		}
+		out.lines = append(out.lines, l)
+	}
+	return out
 }
 
 type pieceLine struct {
@@ -28,6 +63,7 @@ type maker struct {
 	*rand.Rand
 	n     int // the number of the piece
 	lines []pieceLine
+	open  *openPiece
 	names int // how many names it has given in this one
 }
 
@@ -36,10 +72,10 @@ func makePieces(rnd *rand.Rand, count int) []piece {
 	list := make([]piece, count)
 	m := &maker{Rand: rnd}
 	for i := range list {
-		m.n, m.names, m.lines = i, 0, nil
+		m.n, m.names, m.lines, m.open = i, 0, nil, nil
 		k := pieceKinds[m.IntN(len(pieceKinds))]
 		k.make(m)
-		list[i] = piece{k.name, m.lines}
+		list[i] = piece{k.name, m.lines, m.open}
 	}
 	return list
 }
@@ -444,7 +480,7 @@ var anyUse = func() (out []string) {
 	for _, k := range usesFor.keys {
 		out = append(out, usesFor.of[k]...)
 	}
-	return append(out, strings.Split("!<x> && ok|<x> && <y>|<x> as Circle|<x> is Circle|<x>.r|<x>.nope|<x>.nope()|<x>.name()|<x>.size|<x>.item|<x>.len()|<x> in ns|<x> + n|<x> + f|<x> + s|n + <x>|f * <x>|s + <x>|<x> == n|<x> == s|<x>.keys().len|<x>.has(.read)|takes_int(<x>)|takes_named(<x>)|<x>.feed(1)|<x>['a']|<x>[s]|<x>.name = 'a'|[<x>, 1]|int(<x>.len)|<x>.map(it)|<x> or { <y> }|<x>?|*<x>|(&<x>).name", "|")...)
+	return append(out, strings.Split("!<x> && ok|<x> && <y>|<x> as Circle|<x> is Circle|<x>.r|<x>.nope|<x>.nope()|<x>.name()|<x>.size|<x>.item|<x>.len()|<x> in ns|<x> + n|<x> + f|<x> + s|n + <x>|f * <x>|s + <x>|<x> == n|<x> == s|<x>.keys().len|<x>.has(.read)|takes_int(<x>)|takes_named(<x>)|<x>.feed(1)|<x>['a']|<x>[s]|[<x>, 1]|int(<x>.len)|<x>.map(it)|<x> or { <y> }|<x>?|*<x>|(&<x>).name", "|")...)
 }()
 
 // catalog has lists by name, in the order in which they are written.
@@ -541,6 +577,12 @@ func (m *maker) fill(text string, more map[string]string) string {
 			return m.valueOf(m.one(samples.keys...))
 		case "anytype":
 			return m.one(samples.keys...)
+		case "named": // which can be a constraint
+			for {
+				if t := m.one(samples.keys...); !strings.ContainsAny(t[:1], "?&[") && !strings.ContainsAny(t, "( ") {
+					return t
+				}
+			}
 		}
 		return more[x[1]]
 	})
@@ -1043,8 +1085,8 @@ func (m *maker) uses(name string, s *scope, constraint string) {
 	m.put("}")
 }
 
-func (m *maker) callOwn(name, constraint string) {
-	typ := m.typeFor(constraint)
+func (m *maker) callOwn(name, constraint string) (typ string) {
+	typ = m.typeFor(constraint)
 	v, l := m.name("v"), m.name("l")
 	m.put("\tmut %s := %s", v, m.valueOf(typ))
 	m.put("\t%s := [%s]", l, m.valueOf(typ))
@@ -1053,6 +1095,7 @@ func (m *maker) callOwn(name, constraint string) {
 		explicit = "[" + typ + "]"
 	}
 	m.say("\t%s%s(%s, %s, %s, mut %s, {'a': %s}, %s)", name, explicit, m.valueOf(typ), v, l, v, m.valueOf(typ), pieceArgs)
+	return typ
 }
 
 // statement writes something that a body does.
@@ -1140,7 +1183,7 @@ func (m *maker) statement(s *scope) {
 			m.put("%s", in+"}")
 		}
 	case 21:
-		m.add(in+"if ok {", in+m.one("if %s {", "if %s {", "for %s {", "if ok && %s {", "if !(%s) {"), m.truth(s, x))
+		m.add(in+"if ok {", in+m.one("if %s {", "if %s {", "for ok && %s {", "if ok && %s {", "if !(%s) {"), m.truth(s, x))
 		inside()
 		m.put("%s", in+"}")
 	case 22:
@@ -1163,7 +1206,7 @@ func (m *maker) statement(s *scope) {
 			m.say(in+"println(%s)", m.use(s, x))
 		}
 	case 25:
-		m.say(in+"%s", m.fill(m.one("assert <c>", "defer { println(<u>) }", "println('${<u>}')", "println([<x>, <y>])", "println({'a': <x>})", "println([<x>, 1])", "println([1, <x>])", "takes_int(<x>)", "takes_named(<x>)", "println(Person{ name: <x> })", "println(Cell[int]{ item: <x> })", "ns.index(<x>)", "println(ns.contains(<x>))", "println(xs.contains(<x>))", "println(xs.index(n))", "println(ms[<x>])", "println(ns[<x>])", "println(<T>(1))", "println(<T>(<x>))", "println([]<T>{len: 1})", "println([]<T>{}.len)", "println(map[<T>]int{})"), map[string]string{"x": x, "y": m.one(s.values...), "T": s.param, "u": m.use(s, x), "c": m.truth(s, x)}))
+		m.say(in+"%s", m.fill(m.one("assert <c>", "defer { println(<u>) }", "println('${<u>}')", "println([<x>, <y>])", "println({'a': <x>})", "println([<x>, 1])", "println([1, <x>])", "takes_int(<x>)", "takes_named(<x>)", "<x>.name = 'a'", "<x>.count = 1", "println(Person{ name: <x> })", "println(Cell[int]{ item: <x> })", "ns.index(<x>)", "println(ns.contains(<x>))", "println(xs.contains(<x>))", "println(xs.index(n))", "println(ms[<x>])", "println(ns[<x>])", "println(<T>(1))", "println(<T>(<x>))", "println([]<T>{len: 1})", "println([]<T>{}.len)", "println(map[<T>]int{})"), map[string]string{"x": x, "y": m.one(s.values...), "T": s.param, "u": m.use(s, x), "c": m.truth(s, x)}))
 	}
 }
 
@@ -1317,9 +1360,10 @@ func (m *maker) instances() {
 		m.statement(s)
 	}
 	m.end(s)
+	m.open = &openPiece{name: name, lines: len(m.lines), params: []string{"T"}}
 	m.put("fn %s(%s) {", m.name("user"), pieceParams)
 	for range 1 + m.IntN(3) {
-		m.callOwn(name, c)
+		m.open.types = append(m.open.types, []string{m.callOwn(name, c)})
 	}
 	m.put("}")
 }
@@ -1358,11 +1402,21 @@ func (m *maker) method() {
 		m.say("\tprintln(%s)", m.one("u + u", "u.str()", "u.len", "u * 2", "u < 1", "u % 2", "describe(u)", "longest(u, u)", "u == x", "u + x", "Cell{ item: u }"))
 	}
 	m.end(s)
+	typ, second := m.typeFor(c), m.one("int", "f64", "string", "Person")
+	open := &openPiece{name: own, owner: name, lines: len(m.lines), types: [][]string{nil}}
+	if written == "T" {
+		open.params, open.types[0] = append(open.params, "T"), append(open.types[0], typ)
+	}
+	if generics == "[U]" {
+		open.params, open.types[0] = append(open.params, "U"), append(open.types[0], second)
+	}
+	if open.params != nil {
+		m.open = open
+	}
 	if m.often(55) {
 		return
 	}
 	m.put("fn %s(%s) {", m.name("user"), pieceParams)
-	typ := m.typeFor(c)
 	v, l := m.name("v"), m.name("l")
 	m.put("\tmut %s := %s", v, m.valueOf(typ))
 	literal := fmt.Sprintf("%s[%s]{ item: %s }", name, typ, v)
@@ -1372,7 +1426,7 @@ func (m *maker) method() {
 	m.put("\tmut %s := %s", l, literal)
 	args := pieceArgs
 	if extra != "" {
-		args = m.valueOf(m.one("int", "f64", "string", "Person")) + ", " + args
+		args = m.valueOf(second) + ", " + args
 	}
 	explicit := ""
 	if generics != "" && m.often(40) {
@@ -1618,8 +1672,8 @@ func (m *maker) declaration() {
 		"type <S> = int | Nope\nfn <N>[T <S>](x T) T { return x }",
 		"type <S>[T] = T | <S>[[]T]\nfn <N>[T <S>[int]](x T) T { return x }",
 		"fn <N>[T Tree[Nope]](x T) T { return x }",
-		"fn <N>[T <anytype>](x T) string { return x.str() }",
-		"fn <N>[T <anytype>](x T, y T) bool { return x == y }",
+		"fn <N>[T <named>](x T) string { return x.str() }",
+		"fn <N>[T <named>](x T, y T) bool { return x == y }",
 		"fn <N>[T Named, U T](x T, y U) string { return x.name }",
 		"fn <N>[T Named, U Holds[T]](x T, y U) string { return y.get().name }",
 		"fn <N>[T Holds[U], U Named](x T, y U) string { return x.get().name + y.nope }",
@@ -1633,7 +1687,7 @@ func (m *maker) declaration() {
 		"fn <N>[T Maybe[<t Named>]](x T) T { return x }",
 		"fn <N>[T longest](x T) T { return x }",
 		"fn <N>[T Person](x T) T { return T{} }",
-		"fn <N>[T <t Anything>](x T) int { return int(sizeof(T)) }",
+		"fn <N>[T <named>](x T) int { return int(sizeof(T)) }",
 		"fn <N>[T Named](x T) T { return T{ name: 'a' } }",
 		"fn <N>[T Named]() string { return T.name }\nfn <N>_u() { println(<N>[<t Named>]()) }",
 		"fn <N>[T Number]() T { return T(0) }\nfn <N>_u() { println(<N>[<t Number>]()) }",

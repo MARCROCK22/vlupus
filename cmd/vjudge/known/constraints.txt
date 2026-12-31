@@ -1,0 +1,3 @@
+# A regular expression of "group<tab>place<tab>detail", a tab, and why it is not a fault of vlupus.
+^false: mismatch: return value: .*: return [A-Z]\.name: 	V only says it when it builds the program, and without a line: `-check` says nothing
+^false: condition: .*: println\(xs\.(filter|any|all|count)\(\|e\| 	V does not look at what a lambda gives there: it refuses the same with `it`

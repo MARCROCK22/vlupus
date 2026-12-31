@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -105,12 +106,67 @@ func (j *constraintJudge) judge(dir string, list []piece) {
 			j.print(again, w, x)
 		}
 	}
+	closed := j.closed(dir+"c", list, v, l, second)
+	alone := 0
 	for i, p := range list {
-		if len(v[i].vague) > 0 && onlyIn(l[i], v[i].remarks) != nil { // they may be about this one
-			v[i].vague = j.ask(fmt.Sprintf("%so%d", dir, i), list[i:i+1])[0].vague
+		// V may have said it in the place of another piece, or something without a place.
+		if left := slices.DeleteFunc(onlyIn(l[i], v[i].remarks), func(n int) bool {
+			return closed[i][n] != nil || second[i] != nil && second[i].remarks[n] != nil
+		}); len(left) > 0 && !v[i].stops && v[i].silent == "" && alone < 20 {
+			alone++
+			w := j.ask(fmt.Sprintf("%so%d", dir, i), list[i:i+1])[0]
+			v[i].vague = w.vague
+			for _, n := range left {
+				if w.remarks[n] != nil {
+					v[i].remarks = maps.Clone(v[i].remarks)
+					if v[i].remarks == nil {
+						v[i].remarks = remarks{}
+					}
+					v[i].remarks[n] = w.remarks[n]
+				}
+			}
 		}
-		j.compare(filepath.Base(dir)+":"+strconv.Itoa(i), p, v[i], l[i], second[i], secondLook[i])
+		j.compare(filepath.Base(dir)+":"+strconv.Itoa(i), p, v[i], l[i], second[i], secondLook[i], closed[i])
 	}
+}
+
+// closed tells what V says about the functions with type parameters without a constraint when
+// there are types in their place, for those with lines that only vlupus says something about.
+func (j *constraintJudge) closed(dir string, list []piece, v []ruled, l []remarks, second []*ruled) []remarks {
+	out := make([]remarks, len(list))
+	var all []piece
+	var from []int
+	for i, p := range list {
+		if p.open == nil || !slices.ContainsFunc(onlyIn(l[i], v[i].remarks), func(n int) bool {
+			return n < p.open.lines && (second[i] == nil || second[i].remarks[n] == nil)
+		}) {
+			continue
+		}
+		for k := range p.open.types {
+			all, from = append(all, p.closed(k)), append(from, i)
+		}
+	}
+	if len(all) == 0 {
+		return out
+	}
+	said := j.ask(dir, all)
+	for k, i := range from {
+		if out[i] == nil {
+			out[i] = remarks{}
+		}
+		for n, all := range said[k].remarks {
+			for _, m := range all {
+				if !strings.HasPrefix(m, "mutable arguments are only allowed for") { // `mut z T` is right
+					out[i][n] = append(out[i][n], m)
+				}
+			}
+		}
+	}
+	if j.show {
+		fmt.Println("// With types in the place of the type parameters without a constraint:")
+		j.print(all, said, make([]remarks, len(all)))
+	}
+	return out
 }
 
 // onlyIn returns the lines that the first says something about and the other does not.
@@ -124,7 +180,7 @@ func onlyIn(a, b remarks) (out []int) {
 	return out
 }
 
-func (j *constraintJudge) compare(at string, p piece, v ruled, l remarks, again *ruled, secondLook remarks) {
+func (j *constraintJudge) compare(at string, p piece, v ruled, l remarks, again *ruled, secondLook, closed remarks) {
 	r := j.r
 	if v.silent != "" {
 		r.skip("pieces that V does not check, or not to the end: "+general(v.silent), 1, at+": "+p.lines[0].text)
@@ -156,10 +212,12 @@ func (j *constraintJudge) compare(at string, p piece, v ruled, l remarks, again 
 		switch {
 		case v.stops:
 			r.skip("reports in pieces where V does not go on", 1)
+		case closed[n] != nil:
+			r.ok("lines that both refuse, V with a type in the place of the type parameter", 1)
 		case len(v.vague) > 0:
 			r.skip("reports in pieces where V says something without its place", 1, place+": "+line+": "+l[n][0]+". V: "+strings.Join(v.vague, " + "))
 		case len(v.remarks) == 0:
-			r.bad("false: "+l[n][0][:max(0, strings.Index(l[n][0], ":"))]+": "+general(l[n][0]), place, "%s: %s: %s. V takes all the piece", p.kind, line, l[n][0])
+			r.bad("false: "+general(l[n][0]), place, "%s: %s: %s. V takes all the piece", p.kind, line, l[n][0])
 		case again == nil:
 			r.skip("reports in pieces with something else that V refuses, which other lines need", 1)
 		case again.silent != "" || again.stops:
