@@ -600,3 +600,225 @@ fn generic[T](x T, l []string) {
 fn main() {
 	generic(1, ['a'])
 }
+-- casts.v --
+module main
+
+type Small = u8
+type Text = string
+type Num = int | string
+type Many = u8 | i64 | f32
+type Row = []int
+type Table = map[string]int
+type Callback = fn (int) int
+
+enum Color {
+	red
+	green
+}
+
+@[flag]
+enum Perm {
+	read
+	write
+}
+
+struct Point {
+	x int
+}
+
+struct Dot {
+	x int
+}
+
+struct Failure {
+	Error
+}
+
+interface Any {}
+
+interface Named {
+	name string
+}
+
+interface Speaker {
+	speak() string
+}
+
+fn (c Color) speak() string {
+	return ''
+}
+
+struct Box[T] {
+	v T
+}
+
+fn to_numbers(li []int, fixed [2]int, f Callback, n Num, s string, o ?int, b bool, r rune, c Color, m map[string]int, mut p Point) {
+	_ = int(li) // ERROR `[]int` cannot be cast to `int`
+	_ = int(fixed)
+	_ = f64(li) // ERROR `[]int` cannot be cast to `f64`
+	_ = int(f) // ERROR `Callback` cannot be cast to `int`
+	_ = u64(f) // ERROR `Callback` cannot be cast to `u64`
+	_ = usize(f)
+	_ = int(n) // ERROR `Num` cannot be cast to `int`: use `as`
+	_ = int(s) // ERROR a string cannot be cast to `int`: use `.int()`
+	_ = rune(s) // ERROR a string cannot be cast to `rune`: use `.runes()`
+	_ = char(s) // ERROR a string cannot be cast to `char`: use `[0]`
+	_ = Small(s) // ERROR a string cannot be cast to `Small`: use `.u8()`
+	_ = int(o) // ERROR `?int` cannot be cast to `int`: unwrap it first, for example with `or {}`
+	_ = int(b)
+	_ = int(r)
+	_ = int(c)
+	_ = int(m)
+	_ = char(p)
+	_ = int([1, 2]) // ERROR `[]int` cannot be cast to `int`
+}
+
+fn to_bools(i int, s string, b bool, li []int, c Color) {
+	_ = bool(1) // ERROR `int` cannot be cast to `bool`: compare it, as in `n != 0`
+	_ = bool(i) // ERROR `int` cannot be cast to `bool`: compare it, as in `n != 0`
+	_ = bool(s) // ERROR `string` cannot be cast to `bool`
+	_ = bool(b)
+	_ = bool(li) // ERROR `[]int` cannot be cast to `bool`
+	_ = bool(c) // ERROR `Color` cannot be cast to `bool`
+	unsafe {
+		_ = bool(i)
+	}
+}
+
+fn to_strings(i int, r rune, c char, b bool, bytes []u8, li []int, col Color, f f64, t Text, us usize, m map[string]int, n Num, p &u8, v Named) {
+	_ = string(i) // ERROR `int` cannot be cast to `string`: use `.str()`
+	_ = string(1) // ERROR `int` cannot be cast to `string`: use `.str()`
+	_ = string(r) // ERROR `rune` cannot be cast to `string`: use `.str()`
+	_ = string(`a`) // ERROR `rune` cannot be cast to `string`: use `.str()`
+	_ = string(c)
+	_ = string(b) // ERROR `bool` cannot be cast to `string`: use `.str()`
+	_ = string(bytes) // ERROR `[]u8` cannot be cast to `string`: use `.bytestr()`
+	_ = string(li)
+	_ = string(col) // ERROR `Color` cannot be cast to `string`: use `.str()`
+	_ = string(f) // ERROR `f64` cannot be cast to `string`: use `.str()`
+	_ = string(t)
+	_ = string(us)
+	_ = string(m) // ERROR `map[string]int` cannot be cast to `string`: use `.str()`
+	_ = string(n) // ERROR `Num` cannot be cast to `string`: use `.str()`
+	_ = string(p) // ERROR `&u8` cannot be cast to `string`: use `.vstring()`
+	_ = Text('a')
+	_ = Text(i) // ERROR `int` cannot be cast to `Text`: use `.str()`
+	_ = Text(c) // ERROR `char` cannot be cast to `Text`: use `.str()`
+	_ = Text(li) // ERROR `[]int` cannot be cast to `Text`: use `.str()`
+	_ = Text(v) // ERROR `Named` cannot be cast to `Text`: use `.str()`
+}
+
+fn to_lists(li []int, bytes []u8, ls []string, chars []char, small []Small, colors []Color, two [2]int, three [3]int, m map[string]int, texts map[string]string, by map[int]int, points []Point, ptrs []&Point, i int) {
+	_ = []int(bytes) // ERROR `[]u8` cannot be cast to `[]int`
+	_ = []int(ls) // ERROR `[]string` cannot be cast to `[]int`
+	_ = []char(bytes)
+	_ = []u8(small)
+	_ = []Color(li) // ERROR `[]int` cannot be cast to `[]Color`
+	_ = []Any(li)
+	_ = []Num(li)
+	_ = []Point(li) // ERROR `[]int` cannot be cast to `[]Point`
+	_ = []voidptr(ptrs)
+	_ = []int(two)
+	_ = [2]int(li)
+	_ = [2]int(three) // ERROR `[3]int` cannot be cast to `[2]int`
+	_ = []int([1, 2])
+	_ = []u8([1, 2])
+	_ = []u8('abc') // ERROR `string` cannot be cast to `[]u8`
+	_ = []int(1) // ERROR `int` cannot be cast to `[]int`
+	_ = []int(true) // ERROR `bool` cannot be cast to `[]int`
+	_ = []int(m) // ERROR `map[string]int` cannot be cast to `[]int`
+	_ = Row(bytes) // ERROR `[]u8` cannot be cast to `Row`
+	_ = Row(li)
+	_ = map[string]int(texts) // ERROR `map[string]string` cannot be cast to `map[string]int`
+	_ = map[int]int(m) // ERROR `map[string]int` cannot be cast to `map[int]int`
+	_ = Table(m)
+	_ = Table(by) // ERROR `map[int]int` cannot be cast to `Table`
+	_ = Table(li) // ERROR `[]int` cannot be cast to `Table`
+}
+
+fn to_enums(i int, s string, r rune, c Color, p Perm) {
+	_ = Color(1) // ERROR a number can only be cast to `Color` inside `unsafe {}`
+	_ = Color(i) // ERROR a number can only be cast to `Color` inside `unsafe {}`
+	_ = Color(r) // ERROR a number can only be cast to `Color` inside `unsafe {}`
+	_ = Color(s) // ERROR `string` cannot be cast to `Color`
+	_ = Color(p)
+	_ = Perm(3) // ERROR a number can only be cast to `Perm` inside `unsafe {}`
+	unsafe {
+		_ = Color(1)
+		_ = Color(i)
+		_ = Color(s) // ERROR `string` cannot be cast to `Color`
+	}
+	_ = unsafe { Perm(i) }
+}
+
+fn to_structs(p Point, d Dot, i int, li []int, q &Point, g Box[int], h Box[string], mut m Point) {
+	_ = Point(p)
+	_ = Point(m)
+	_ = Point(i) // ERROR `int` cannot be cast to `Point`
+	_ = Point(li) // ERROR `[]int` cannot be cast to `Point`
+	_ = Point(q) // ERROR `&Point` cannot be cast to `Point`: use `*`
+	_ = Box[int](g)
+	_ = Box[int](1) // ERROR `int` cannot be cast to `Box[int]`
+	_ = Color(m)
+	println(d)
+}
+
+fn to_sums(i int, u u8, l i64, f f32, d f64, s string, sm Small, t Text, b bool, li []int, c Color) {
+	_ = Num(i)
+	_ = Num(1)
+	_ = Num(u) // ERROR `u8` cannot be cast to `Num`
+	_ = Num(1.5) // ERROR `f64` cannot be cast to `Num`
+	_ = Num(sm)
+	_ = Num(t)
+	_ = Num(b) // ERROR `bool` cannot be cast to `Num`
+	_ = Num(li) // ERROR `[]int` cannot be cast to `Num`
+	_ = Num(`a`) // ERROR `rune` cannot be cast to `Num`
+	_ = Num(c) // ERROR `Color` cannot be cast to `Num`
+	_ = Many(1) // ERROR `int` cannot be cast to `Many`
+	_ = Many(i) // ERROR `int` cannot be cast to `Many`
+	_ = Many(l)
+	_ = Many(1.5) // ERROR `f64` cannot be cast to `Many`
+	_ = Many(f)
+	_ = Many(d) // ERROR `f64` cannot be cast to `Many`
+}
+
+fn to_interfaces(i int, s string, p Point, c Color, li []int, e Failure, n Named, err IError) {
+	_ = Any(i)
+	_ = Any(li)
+	_ = Any(n) // ERROR `Named` cannot be cast to `Any`
+	_ = Named(i) // ERROR `int` does not implement `Named`
+	_ = Named(li) // ERROR `[]int` does not implement `Named`
+	_ = Named(p) // ERROR `Point` does not implement `Named`
+	_ = Named(n)
+	_ = Speaker(c)
+	_ = Speaker(1) // ERROR `int` does not implement `Speaker`
+	_ = IError(e)
+	_ = IError(s) // ERROR `string` does not implement `IError`
+	_ = IError('a') // ERROR `string` does not implement `IError`
+	_ = IError(err)
+}
+
+fn to_functions(s string, i int, f fn (string) int, g fn (int) int) {
+	_ = Callback(s) // ERROR `string` cannot be cast to `Callback`
+	_ = Callback(i)
+	_ = Callback(g)
+	_ = Callback(f) // ERROR `fn (string) int` cannot be cast to `Callback`
+	unsafe {
+		_ = Callback(f)
+	}
+}
+
+fn generic[T](x T, i int, s string, li []int) {
+	_ = bool(i)
+	_ = string(i)
+	_ = Color(i)
+	_ = Point(i)
+	_ = int(li)
+	_ = int(s)
+	_ = T(i)
+	_ = string(x)
+}
+
+fn main() {
+	generic(1, 1, 'a', [1])
+}

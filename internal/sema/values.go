@@ -781,3 +781,111 @@ func (c *checker) changes(s *syntax.AssignStmt, l, r syntax.Expr, lt, rt Type) {
 		c.inRange(r, lt, as)
 	}
 }
+
+// cast reports x, of type from, if it cannot be converted to the type to.
+func (c *checker) cast(x syntax.Expr, to, from Type) {
+	if to == nil || from == nil || c.unit.File.Translated {
+		return
+	}
+	cannot := func(why string) {
+		c.reject(x, "cast", "`"+c.fmt(settle(from))+"` cannot be cast to `"+c.fmt(to)+"`"+why)
+	}
+	alias := false
+	if n, ok := to.(*Named); ok {
+		alias = c.isAlias(n)
+	}
+	a, b := c.natureOf(x, from), c.nature(to)
+	if a == unclear {
+		u := c.under(from)
+		_, pointer := u.(*Pointer)
+		pointer = pointer || u == Voidptr || u == Byteptr || u == Charptr
+		switch {
+		case b != unclear && b != aSum && !alias && isOption(from) && known(from):
+			cannot(": unwrap it first, for example with `or {}`")
+		case pointer && c.under(to) == String && !c.isReference(x):
+			cannot(": use `.vstring()`")
+		case pointer && b == aStruct && !alias && !c.isReference(x):
+			cannot(": use `*`")
+		}
+		return
+	}
+	bad, why := false, ""
+	switch b {
+	case aNumber:
+		if c.under(to) == Rune {
+			bad = a == aThread
+			break
+		} else if c.isWord(to) {
+			break
+		}
+		_, fixed := c.under(from).(*Fixed)
+		bad = a == aList && !fixed || a == aFn || a == aSum || a == aThread
+		if a == aSum {
+			why = ": use `as`"
+		}
+	case aBool:
+		if bad = a != aBool && c.unsafe == 0; bad && a == aNumber {
+			why = ": compare it, as in `n != 0`"
+		}
+	case aString:
+		switch a {
+		case aNumber:
+			bad = alias || !c.isWord(from) || c.under(from) == Rune
+		case aBool, aMap, anEnum, aFlag, aFn, aSum, aThread:
+			bad = true
+		case aChar, aList, anInterface, aChan:
+			bad = alias
+		}
+		if a == aList && elemOf(c.under(from)) == U8 {
+			bad, why = true, ": use `.bytestr()`"
+		} else if a <= anInterface {
+			why = ": use `.str()`"
+		}
+	case aList, aMap:
+		if a == aList && b == aList || a == aMap && b == aMap {
+			bad = !isWrittenList(x) && c.differ(x, x, to, from) && !c.fills(to, from)
+			break
+		}
+		switch y := bare(x).(type) {
+		case *syntax.Lit, *syntax.StringLit:
+			_, bad = y, true
+		}
+		bad = bad || (a == aMap && b == aList || a == aList && b == aMap) && !isWrittenList(x)
+	case anEnum, aFlag:
+		if a == aNumber && c.unsafe == 0 {
+			c.reject(x, "cast", "a number can only be cast to `"+c.fmt(to)+"` inside `unsafe {}`")
+			return
+		}
+		bad = a == aString
+	case aFn:
+		bad = a == aString || a == aFn && c.unsafe == 0 && c.differ(x, x, to, from)
+	case aStruct:
+		bad = a != aStruct || !identical(c.under(to), c.under(from))
+	case aSum:
+		n, ok := c.under(to).(*Named)
+		if _, named := from.(*Named); named && a <= aString || !ok || !known(n) || !known(from) || isWrittenList(x) {
+			return
+		}
+		if _, held := c.castOf(path(x)); held { // V converts what a struct such as Some[T] holds
+			return
+		}
+		bad = a != aSum && !c.hasVariant(n, settle(from))
+	case anInterface:
+		if a == anInterface {
+			bad = !identical(c.under(to), c.under(from))
+		} else if !c.assignable(to, settle(from)) {
+			c.reject(x, "cast", "`"+c.fmt(settle(from))+"` does not implement `"+c.fmt(to)+"`")
+			return
+		}
+	}
+	if bad {
+		cannot(why)
+	}
+}
+
+// fills reports whether V copies a list of type from into one of the fixed length of to.
+func (c *checker) fills(to, from Type) bool {
+	t, ok := c.under(to).(*Fixed)
+	f, list := c.under(from).(*Array)
+	return ok && list && identical(c.under(t.Elem), c.under(f.Elem))
+}

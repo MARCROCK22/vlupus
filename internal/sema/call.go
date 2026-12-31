@@ -135,14 +135,28 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 			if written {
 				c.converted = number.lit
 			}
+			if _, ok := bare(a.X).(*syntax.MapLit); ok { // V does not look at what it has
+				w = nil
+			}
 			at := c.gives(a.X, w)
 			if written {
 				c.inRange(a.X, t.T, toConvert)
 			}
 			if b, ok := c.under(at).(*Basic); ok && b == String && known(t.T) && isNumber(c.under(t.T)) && c.under(t.T) != Isize {
-				c.errorf(a.X, "cast", "a string cannot be cast to `"+c.fmt(t.T)+"`: use `."+c.fmt(c.under(t.T))+"()`")
+				use := "." + c.fmt(c.under(t.T)) + "()"
+				switch c.under(t.T) {
+				case Rune:
+					use = ".runes()"
+				case Char:
+					use = "[0]"
+				}
+				c.mistake(a.X, "cast", "a string cannot be cast to `"+c.fmt(t.T)+"`: use `"+use+"`")
 			} else if len(x.Args) == 1 {
+				told := c.told()
 				c.convert(a.X, t.T, at)
+				if c.told() == told {
+					c.cast(a.X, t.T, at)
+				}
 			}
 		}
 		return t.T
@@ -197,7 +211,7 @@ func (c *checker) convert(x syntax.Expr, to, from Type) {
 	}
 	switch u := c.under(to).(type) {
 	case *Basic:
-		if u == Uint || u == Usize || u == Isize { // V takes anything for them
+		if u == Uint || u == Usize || u == Isize || u == Char { // V takes anything for them
 			return
 		}
 		if isNumber(u) || u == String {
