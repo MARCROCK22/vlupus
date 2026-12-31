@@ -31,6 +31,16 @@ func (c *checker) value(x syntax.Expr, want Type) Type {
 	return t
 }
 
+// gives is value for what has to give something: a call that returns nothing is reported.
+func (c *checker) gives(x syntax.Expr, want Type) Type {
+	t := c.value(x, want)
+	if t == Void {
+		c.noValue(x)
+		return nil
+	}
+	return t
+}
+
 // notType reports x, of type t, if it is the name of a type. V does not look into generic
 // functions, and takes the ones that it writes as a struct.
 func (c *checker) notType(x syntax.Expr, t Type) {
@@ -193,7 +203,7 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 				c.stmt(b.Comm)
 				c.receiving = false
 			}
-			c.block(b.Body)
+			c.blockIn(b.Body, place{loop: c.place.loop, value: c.place.value, unseen: c.place.unseen, direct: true})
 			c.close(s)
 		}
 		return Bool // whether one of them was taken
@@ -342,7 +352,7 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 
 // bound types one end of a range, which cannot be an option.
 func (c *checker) bound(x syntax.Expr, want Type) Type {
-	t := c.value(x, want)
+	t := c.gives(x, want)
 	inner, wrapped := unwrap(t)
 	if !wrapped {
 		return t
@@ -406,7 +416,11 @@ func (c *checker) literal(x *syntax.Lit) Type {
 
 func (c *checker) ident(x *syntax.Ident) Type {
 	name := x.Name
-	if name == "" || name == "_" {
+	if name == "" {
+		return nil
+	}
+	if name == "_" {
+		c.rule(x, Error, "undefined", "`_` holds nothing: it can only be assigned to")
 		return nil
 	}
 	if name[0] == '@' && len(name) > 1 && (name[1] >= 'A' && name[1] <= 'Z') {
@@ -643,12 +657,26 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 			}
 		}
 	}
+	if xt == Void {
+		c.noValue(x.X)
+		return nil, nil
+	}
 	switch t := xt.(type) {
 	case nil:
 		return c.uncast(x, name, call)
 	case *moduleRef:
 		return c.moduleMember(x, t, name), nil
 	case *typeValue:
+		if id, ok := x.X.(*syntax.Ident); ok && c.given[id.Name] != nil && !call { // T.name, which is no value of an enum
+			switch name {
+			case "name":
+				return String, nil
+			case "idx", "typ", "unaliased_typ", "indirections":
+				return Int, nil
+			case "key_type", "value_type", "element_type":
+				return nil, nil
+			}
+		}
 		if ofTypeOf(x) {
 			c.useMember(x.Sel, &Member{})
 			if inner, ok := c.accessed(t.T, name); ok {
@@ -1037,7 +1065,7 @@ func (c *checker) unopened(x syntax.Expr) bool {
 
 // asExpr is `x as T`, which takes a T out of a sum type or an interface.
 func (c *checker) asExpr(x *syntax.AsExpr) Type {
-	t := c.value(x.X, nil)
+	t := c.gives(x.X, nil)
 	c.unlessSum(x.X, t)
 	to := c.typ(x.Type)
 	_, missing := x.Type.(*syntax.BadExpr)
@@ -1302,6 +1330,10 @@ func (c *checker) index(x *syntax.Index) Type {
 		}
 		return nil
 	}
+	if xt == Void {
+		c.noValue(x.X)
+		xt = nil
+	}
 	isRange := cuts(x)
 	if inner, wrapped := unwrap(xt); wrapped {
 		c.mustUnwrap(x.X, xt)
@@ -1385,7 +1417,7 @@ func (c *checker) index(x *syntax.Index) Type {
 		c.errorf(x.Args[1], "count", "expected 1 index, got "+strconv.Itoa(len(x.Args)))
 	}
 	for _, a := range x.Args {
-		at := c.value(a, key)
+		at := c.gives(a, key)
 		if _, isMap := u.(*Map); isMap && !isRange {
 			c.assign(a, key, at, "key")
 		} else if _, isBasic := key.(*Basic); isBasic && !isRange {
@@ -1470,6 +1502,7 @@ func (c *checker) postfix(x *syntax.Postfix) Type {
 	t := c.value(x.X, nil)
 	switch x.Op {
 	case syntax.Inc, syntax.Dec:
+		c.target(x.X, x.Op)
 		c.mutable(x.X, "change it")
 		if b, ok := c.under(t).(*Basic); ok && (b == String || b == Bool) {
 			c.errorf(x, "operand", "`"+x.Op.String()+"` needs a number, not `"+c.fmt(t)+"`")
@@ -1583,7 +1616,7 @@ func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
 		c.magic("err", c.ierror(), x.Body)
 	}
 	if !used {
-		c.block(x.Body)
+		c.blockIn(x.Body, place{value: true})
 		return inner
 	}
 	told = c.told()
@@ -1692,9 +1725,7 @@ func (c *checker) structLit(x *syntax.StructLit, want Type) Type {
 			if generic, ok := x.Type.(*syntax.Index); ok {
 				c.made = generic.X
 			}
-			if v, ok := c.expr(x.Type, nil).(*typeValue); ok {
-				t = v.T
-			}
+			t = c.madeType(x.Type)
 		}
 		if sel, ok := x.Type.(*syntax.Selector); ok {
 			if n, ok := t.(*Named); ok {
@@ -1711,6 +1742,25 @@ func (c *checker) structLit(x *syntax.StructLit, want Type) Type {
 		return t
 	}
 	return c.fieldValues(x, t, want)
+}
+
+// madeType is the type x of a struct literal. V only looks at what x itself is given, not at what
+// its arguments are, and not even at that if x is another name for a type.
+func (c *checker) madeType(x syntax.Expr) Type {
+	g, ok := x.(*syntax.Index)
+	lax := c.lax
+	c.lax = lax || ok
+	v, isType := c.expr(x, nil).(*typeValue)
+	c.lax = lax
+	if !isType {
+		return nil
+	}
+	if ok {
+		if _, o := c.declOf(v.T); o != nil && o.Kind == StructObj {
+			c.allowedType(g, v.T)
+		}
+	}
+	return v.T
 }
 
 // inlineOf returns the type that `struct { a: 1 }` has by itself.
@@ -1782,7 +1832,7 @@ func (c *checker) fieldValues(x *syntax.StructLit, t, want Type) Type {
 						c.errorf(f.Name, "no-member", "an array has no `"+f.Name.Name+"` to give, only `len`, `cap` and `init`")
 					}
 				}
-				c.value(f.X, ft)
+				c.gives(f.X, ft)
 				continue
 			}
 			c.value(f.X, u)
@@ -1954,7 +2004,7 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer *
 	for i, f := range x.Fields {
 		switch {
 		case f.Spread:
-			other = c.value(f.X, n)
+			other = c.gives(f.X, n)
 			spread = true
 		case f.Name != nil:
 			if name := Plain(f.Name.Name); given[name] {
@@ -2174,7 +2224,7 @@ func (c *checker) mapLit(x *syntax.MapLit, want Type) Type {
 		}
 	}
 	if x.Spread != nil {
-		if s, ok := c.base(c.value(x.Spread, want)).(*Map); ok && m == nil {
+		if s, ok := c.base(c.gives(x.Spread, want)).(*Map); ok && m == nil {
 			key, val = s.Key, s.Val
 			m = s
 		}
@@ -2302,7 +2352,7 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 		c.fn, c.loops, c.labels = &fnInfo{name: "fn", ret: ret, main: old == nil || old.main, unsafe: old != nil && old.unsafe, lost: old != nil && old.lost}, 0, nil
 		if x.Body != nil && !c.apart(x.Body) {
 			c.fn.body = x.Body.Stmts
-			c.stmts(x.Body.Stmts)
+			c.in(place{direct: true}, func() { c.stmts(x.Body.Stmts) })
 			c.missingReturn(syntax.Span{P: int32(x.Pos()), E: int32(x.Pos()) + 2}, x.Body, ret, false)
 		}
 		c.fn, c.loops, c.labels = old, loops, labels
@@ -2438,6 +2488,10 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 			}
 			t = c.expr(x.X, want)
 		}
+		if t == Void {
+			c.noValue(x.X)
+			return nil
+		}
 		if v, ok := t.(*typeValue); ok {
 			return &typeValue{&Pointer{v.T}}
 		}
@@ -2452,7 +2506,7 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 		}
 		return &Pointer{settle(t)}
 	case syntax.Star:
-		t := c.value(x.X, nil)
+		t := c.gives(x.X, nil)
 		if p, ok := c.under(t).(*Pointer); ok {
 			return p.Elem
 		}
@@ -2486,7 +2540,7 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 		}
 		return t
 	case syntax.Not:
-		t := c.value(x.X, Bool)
+		t := c.gives(x.X, Bool)
 		if b, ok := c.under(t).(*Basic); ok && b != Bool && b != Nil {
 			c.errorf(x, "operand", "`!` needs a `bool`, not `"+c.fmt(settle(t))+"`")
 		} else if _, wrapped := unwrap(t); wrapped {
@@ -2494,7 +2548,7 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 		}
 		return Bool
 	case syntax.Arrow:
-		t := c.value(x.X, nil)
+		t := c.gives(x.X, nil)
 		if ch, ok := c.base(t).(*Chan); ok {
 			return ch.Elem
 		}
@@ -2502,7 +2556,7 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 	case syntax.Ellipsis:
 		return c.value(x.X, want)
 	}
-	t := c.value(x.X, want)
+	t := c.gives(x.X, want)
 	if b, ok := c.under(t).(*Basic); ok && (b == String || b == Bool) {
 		c.errorf(x, "operand", "`"+x.Op.String()+"` needs a number, not `"+c.fmt(t)+"`")
 	}
@@ -2573,6 +2627,9 @@ func (c *checker) operation(x *syntax.Binary, want Type) Type {
 		t := c.expr(x.X, nil)
 		if _, onType := t.(*typeValue); onType {
 			t = nil
+		} else if t == Void {
+			c.noValue(x.X)
+			t = nil
 		}
 		if isOption(t) {
 			c.mustUnwrap(x.X, t)
@@ -2597,15 +2654,19 @@ func (c *checker) operation(x *syntax.Binary, want Type) Type {
 	case syntax.KwIn, syntax.NotIn:
 		// An enum value on the left takes its type from the right.
 		if isShort(x.X) {
-			t := c.value(x.Y, nil)
+			t := c.gives(x.Y, nil)
 			c.value(x.X, elemOf(c.base(t)))
 			return Bool
 		}
-		lt := c.value(x.X, nil)
+		lt := c.gives(x.X, nil)
 		if a, isList := x.Y.(*syntax.ArrayLit); isList {
 			// Elements may also be types, when the left side is a sum type.
 			for _, e := range a.Elems {
 				et := c.expr(e, lt)
+				if et == Void {
+					c.noValue(e)
+					continue
+				}
 				if _, isType := et.(*typeValue); !isType && !c.comparable(lt, et) {
 					c.errorf(e, "mismatch", "cannot compare `"+c.fmt(settle(lt))+"` with `"+c.fmt(settle(et))+"`")
 					break // the others are of the same type
@@ -2614,7 +2675,7 @@ func (c *checker) operation(x *syntax.Binary, want Type) Type {
 			c.record(a, &Array{settle(lt)})
 			return Bool
 		}
-		rt := c.value(x.Y, nil)
+		rt := c.gives(x.Y, nil)
 		var elem Type
 		switch u := c.base(rt).(type) {
 		case *Array, *Fixed:
@@ -2648,11 +2709,11 @@ func (c *checker) operation(x *syntax.Binary, want Type) Type {
 		want = nil
 	}
 	if want == nil && isShort(x.X) {
-		rt := c.value(x.Y, nil)
+		rt := c.gives(x.Y, nil)
 		lt := c.value(x.X, rt)
 		return c.binaryResult(x, lt, rt, asked)
 	}
-	lt := c.value(x.X, want)
+	lt := c.gives(x.X, want)
 	if x.Op == syntax.Shl {
 		if arr, ok := c.base(lt).(*Array); ok {
 			c.push(x, lt, arr)
@@ -2689,7 +2750,7 @@ func isShortBlock(b *syntax.Block) bool {
 }
 
 func (c *checker) operandBool(x syntax.Expr, op syntax.Kind, asked, left bool) {
-	t := c.value(x, Bool)
+	t := c.gives(x, Bool)
 	if left && c.takesRest(x) {
 		return
 	}
@@ -2712,7 +2773,7 @@ func (c *checker) binaryWith(x *syntax.Binary, lt, want Type, asked bool) Type {
 	} else if isNumber(lt) && isNumber(want) && c.under(lt) != c.under(want) { // two of these do not give what is expected
 		w = nil
 	}
-	return c.binaryResult(x, lt, c.value(x.Y, w), asked)
+	return c.binaryResult(x, lt, c.gives(x.Y, w), asked)
 }
 
 // binaryResult returns the type of an operation. asked tells that a `?`, a `!` or an `or` is

@@ -224,11 +224,13 @@ type checker struct {
 	// typeParams are those of tparams that are written here.
 	typeParams []*Object
 	limits     map[string]*limit // what those with a constraint can be
-	foreign    bool              // in a struct of C, whose names are not those of V
-	raw        *reading          // of a generic function by what its type parameters can be
-	lax        bool              // nobody looks at what the code does with type parameters
-	unlimited  bool              // it is an instance of a function without constraints
-	asks       bool              // where nothing is reported, a type parameter is given to something with constraints
+	place      place
+	loosely    syntax.Expr // the type whose arguments can be anything
+	foreign    bool        // in a struct of C, whose names are not those of V
+	raw        *reading    // of a generic function by what its type parameters can be
+	lax        bool        // nobody looks at what the code does with type parameters
+	unlimited  bool        // it is an instance of a function without constraints
+	asks       bool        // where nothing is reported, a type parameter is given to something with constraints
 	conditions []condition
 	unbuilt    map[syntax.Span]*Object // what this file declares for any platform
 	shared     map[*Object]string      // the immutable variable whose data a `mut` one has
@@ -267,10 +269,13 @@ func (e *env) quiet() *checker {
 
 // silent reports whether problems are not reported: they have been silenced, or only
 // what can be written at a place is wanted.
-func (c *checker) silent() bool { return c.mute > 0 || c.doubt || c.only > 0 || c.info == nil }
+func (c *checker) silent() bool { return c.mute > 0 || c.only > 0 || c.info == nil }
 
 func (c *checker) report(n syntax.Node, sev Severity, code, msg string) {
-	if c.mute > 0 || c.doubt || c.info == nil || c.onlyNames > 0 && code != "undefined" { // when only a place matters, what follows depends on it too
+	if c.doubt {
+		code = "DOUBT-" + code
+	}
+	if c.mute > 0 || c.info == nil || c.onlyNames > 0 && code != "undefined" { // when only a place matters, what follows depends on it too
 		return
 	}
 	if c.fn != nil && c.fn.lost && sev == Error && code != "undefined" && code != "unknown-type" { // V stops there
@@ -667,6 +672,13 @@ func (c *checker) constraints(params []*syntax.Ident, list []syntax.Expr) {
 	c.limits = limits
 	for _, x := range list { // one can ask for something of the others
 		c.typ(x)
+		if g, ok := x.(*syntax.Index); ok && c.info != nil {
+			for i := range c.info.diags { // V refuses nothing for what its arguments are
+				if d := &c.info.diags[i]; d.Code == "unknown-type" && d.Span.Pos() > g.X.End() && d.Span.End() <= g.End() {
+					d.Severity = Warning
+				}
+			}
+		}
 		if l := limits[params[constrained(params, x)].Name]; l != nil && l.endless {
 			c.limitf(x, "`"+c.fmt(l.by)+"` cannot be a constraint: it holds itself with bigger arguments, without end")
 		}
@@ -1244,7 +1256,7 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 		if d.Receiver != nil {
 			var t Type = &Chan{}
 			if x, ok := d.Receiver.Type.(*syntax.ChanType); !ok || x.Elem != nil || x.Thread { // not `ch chan`, for all of them
-				t = c.typ(d.Receiver.Type)
+				t = c.receiverType(d)
 			}
 			if d.Receiver.Name != nil {
 				o := c.bind(d.Receiver.Name, ParamObj, t, d.Receiver.Mut)
@@ -1288,15 +1300,30 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 		}
 		generic := len(c.tparams) > 0
 		if (generic || c.given != nil) && d.Receiver != nil && d.Receiver.Name != nil {
-			c.fn.recv = c.typ(d.Receiver.Type)
+			c.fn.recv = c.receiverType(d)
 		}
-		c.stmts(d.Body.Stmts)
+		c.in(place{top: true}, func() { c.stmts(d.Body.Stmts) })
 		if c.raw != nil {
 			c.walkBody(d.Body)
 		}
 		c.missingReturn(d.Name, d.Body, ret, c.isNoreturn(d) || generic && c.returnsLater(d.Body, ret))
 		c.fn = old
 	})
+}
+
+// receiverType reads the type of the receiver of d. V does not look at what that is given.
+func (c *checker) receiverType(d *syntax.FnDecl) Type {
+	x := d.Receiver.Type
+	for {
+		p, ok := x.(*syntax.PrefixType)
+		if !ok {
+			break
+		}
+		x = p.X
+	}
+	c.loosely = x
+	defer func() { c.loosely = nil }()
+	return c.typ(d.Receiver.Type)
 }
 
 // propagates reports whether a function can use `!` without returning an error.
@@ -1460,21 +1487,25 @@ func (c *checker) params(params []*syntax.Param, ret syntax.Expr) Type {
 	return c.typ(ret)
 }
 
-func (c *checker) block(b *syntax.Block) {
+func (c *checker) block(b *syntax.Block) { c.blockIn(b, c.place.inner()) }
+
+func (c *checker) blockIn(b *syntax.Block, p place) {
 	if b == nil || c.apart(b) {
 		return
 	}
 	s := c.open(b)
-	c.stmts(b.Stmts)
+	c.in(p, func() { c.stmts(b.Stmts) })
 	c.close(s)
 }
 
 func (c *checker) stmts(list []syntax.Stmt) {
-	defer func(old bool) { c.doubt = old }(c.doubt)
-	for _, s := range list {
+	flow := flow{place: c.place}
+	defer func(old bool) { c.doubt, c.place = old, flow.place }(c.doubt)
+	for i, s := range list {
 		if c.only > 0 && int(c.only) < s.Pos() {
 			return
 		}
+		c.step(&flow, s, i == len(list)-1)
 		c.doubt = len(c.loose) > 0 && c.doubtful(s.Pos(), s.End())
 		if c.each == nil {
 			c.stmt(s)
@@ -1489,9 +1520,11 @@ func (c *checker) stmts(list []syntax.Stmt) {
 func (c *checker) blockValue(b *syntax.Block, want Type) (t Type, ends bool) {
 	s := c.open(b)
 	defer c.close(s)
-	defer func(old bool) { c.doubt = old }(c.doubt)
+	defer func(old bool, place place) { c.doubt, c.place = old, place }(c.doubt, c.place)
+	flow := flow{place: place{value: true}}
 	t = Void
 	for i, st := range b.Stmts {
+		c.step(&flow, st, i == len(b.Stmts)-1)
 		c.doubt = len(c.loose) > 0 && c.doubtful(st.Pos(), st.End())
 		if i < len(b.Stmts)-1 {
 			c.stmt(st)
