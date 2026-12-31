@@ -18,8 +18,9 @@ type Member struct {
 	sum    *Object // the sum type whose variants all have this field
 	// Mut tells that a method needs a mutable receiver.
 	Mut    bool
-	Quoted bool // V only finds the field with an @ before its name
-	part   bool // only one variant of the sum type has this field
+	Quoted bool   // V only finds the field with an @ before its name
+	part   bool   // only one variant of the sum type has this field
+	args   []Type // those of the type that declares the method
 }
 
 type found uint8
@@ -354,6 +355,49 @@ func (e *env) isC(n *Named) bool {
 	return o != nil && o.Lang != ""
 }
 
+// ambiguous returns two of the structs that t embeds if each one brings a field or a method called
+// name, and t has none of its own, which is why it cannot be told which one is meant.
+func (e *env) ambiguous(t Type, name string, call bool) (a, b Type) {
+	n, ok := deref(t).(*Named)
+	if !ok {
+		return nil, nil
+	}
+	o := e.w.decl(e.pkg, n)
+	alias := o != nil && o.Kind == AliasObj
+	if alias {
+		if n, ok = e.w.Under(e.pkg, n).(*Named); ok {
+			o = e.w.decl(e.pkg, n)
+		}
+	}
+	if o == nil || o.Kind != StructObj || o.Lang != "" || o.inline() || o.Unsure {
+		return nil, nil
+	}
+	if _, own := e.ownMethod(n, name); own {
+		return nil, nil
+	}
+	in := e.w.info(o)
+	if slices.ContainsFunc(in.fields, func(f *Object) bool { return f.Name == name }) {
+		return nil, nil
+	}
+	args := typeArgs(o.TypeParams(), n.Args)
+	var first Member
+	for _, em := range in.embeds {
+		em = subst(em, args)
+		m, f := e.memberDepth(em, name, call, 1)
+		if f == unsure {
+			return nil, nil
+		}
+		if f != present || m.Obj == nil || m.Obj == first.Obj || alias && !m.Method {
+			continue
+		}
+		if a != nil && m.Method == first.Method && e.nearer(first, m).Name == "" {
+			return a, em
+		}
+		a, first = em, m
+	}
+	return nil, nil
+}
+
 // nearer returns which of two fields with the same name is the one that is written, if it can
 // be known: that which is declared in the same way, `type` or `@type`, and then that of C,
 // where a word of V needs no @.
@@ -588,7 +632,7 @@ func (e *env) methodMember(o *Object, args []Type) Member {
 		}
 		t = subst(f, m)
 	}
-	return Member{Obj: o, Name: o.Name, Method: true, Type: t, Mut: o.Mut}
+	return Member{Obj: o, Name: o.Name, Method: true, Type: t, Mut: o.Mut, args: args}
 }
 
 func (e *env) basicMember(b *Basic, name string) (Member, found) {

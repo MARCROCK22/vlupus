@@ -61,6 +61,7 @@ type env struct {
 	pkg     *Package
 	unit    *Unit
 	tparams []string
+	given   map[string]Type  // what a type parameter is, when a generic function is read for some types
 	busy    *asking          // constants whose value is being typed, to stop cycles
 	near    []*Object        // types declared inside the function being read
 	numbers map[string]int64 // of the enum whose values are being read
@@ -310,12 +311,15 @@ func (e *env) typ(x syntax.Expr) Type {
 		for i, a := range x.Args {
 			args[i] = e.typ(a)
 		}
+		var t Type
 		switch b := x.X.(type) {
 		case *syntax.Ident:
-			return e.typeName(b, args)
+			t = e.typeName(b, args)
 		case *syntax.Selector:
-			return e.typeSelector(b, args)
+			t = e.typeSelector(b, args)
 		}
+		e.c.allowedType(x, t)
+		return t
 	case *syntax.PrefixType:
 		if x.X == nil {
 			switch x.Op {
@@ -521,6 +525,9 @@ func (e *env) fnType(params []*syntax.Param, ret syntax.Expr) *Fn {
 
 func (e *env) typeName(id *syntax.Ident, args []Type) Type {
 	name := id.Name
+	if t := e.given[name]; t != nil {
+		return t
+	}
 	if slices.Contains(e.tparams, name) {
 		if e.c != nil && e.c.info != nil {
 			e.c.useParam(id)
@@ -1269,6 +1276,18 @@ func declaredParams(d *syntax.FnDecl) []*syntax.Ident {
 	return out
 }
 
+// ParamsOf returns the type parameters of a function where they are declared, those of its receiver
+// included.
+func ParamsOf(d *syntax.FnDecl) []*syntax.Ident {
+	out := slices.Clone(d.TypeParams)
+	for _, id := range receiverIdents(d) {
+		if id != nil && !slices.ContainsFunc(out, func(o *syntax.Ident) bool { return o.Name == id.Name }) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
 func receiverArgs(d *syntax.FnDecl) []syntax.Expr {
 	if d.Receiver == nil {
 		return nil
@@ -1314,6 +1333,9 @@ func (e *env) fnEnv(d *syntax.FnDecl) *env {
 		if o := e.pkg.Lookup(d.Static.Name); o != nil {
 			f.tparams = append(f.tparams, o.TypeParams()...)
 		}
+	}
+	if e.given != nil {
+		f.tparams = slices.DeleteFunc(f.tparams, func(p string) bool { return e.given[p] != nil })
 	}
 	return &f
 }

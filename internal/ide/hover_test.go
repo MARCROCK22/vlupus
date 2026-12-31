@@ -85,6 +85,21 @@ fn main() {
 	println(names./*: fn sorted(callback fn (string, string) int) [1]string */sorted())
 }
 `,
+	"what the types of a constraint have": `
+type Sized = string | []int
+
+struct Pair[T Sized] {
+	one T
+}
+
+fn size[T Sized](x T) int {
+	return x./*: len int */len
+}
+
+fn (p Pair[T]) size() int {
+	return p.one./*: len int */len
+}
+`,
 	"methods of interfaces": `
 interface Animal {
 	/*: name string // field of Animal */name string

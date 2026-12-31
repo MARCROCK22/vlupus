@@ -3329,3 +3329,402 @@ fn main() {
 	n := 1
 	println([n (1)]) // ERROR `int` is not a function
 }
+-- ambiguous_members.v --
+struct Left {
+	side int
+	left int
+}
+
+fn (l Left) turn() int {
+	return 1
+}
+
+struct Right {
+	side string
+}
+
+fn (r Right) turn() int {
+	return 2
+}
+
+struct Both {
+	Left
+	Right
+}
+
+struct Clear {
+	Left
+	Right
+}
+
+fn (c Clear) turn() int {
+	return 3
+}
+
+fn main() {
+	b := Both{}
+	println(b.left)
+	println(b.side) // ERROR `side` is ambiguous: `Both` embeds `Left` and `Right`, which both have it
+	println(b.turn()) // ERROR `turn` is ambiguous: `Both` embeds `Left` and `Right`, which both have it
+	f := b.turn // ERROR `turn` is ambiguous: `Both` embeds `Left` and `Right`, which both have it
+	println(f())
+	println(Clear{}.turn())
+	println(b.Left.side)
+}
+-- arguments_of_receivers.v --
+struct Cell[T] {
+	value T
+}
+
+fn (c Cell[T]) get[T]() T {
+	return c.value
+}
+
+fn (c Cell[T]) with[T, U](u U) string {
+	return '${c.value} ${u}'
+}
+
+struct Outer {
+	Cell[string]
+}
+
+fn main() {
+	c := Cell[int]{
+		value: 1
+	}
+	println(c.get())
+	println(c.get[int]())
+	println(c.get[f64]()) // ERROR `T` of `get` is that of its receiver, `Cell[int]`: it is `int`, not `f64`
+	println(c.with[int, bool](true))
+	println(c.with[bool, bool](true)) // ERROR `T` of `with` is that of its receiver, `Cell[int]`: it is `int`, not `bool`
+	o := Outer{}
+	println(o.get[string]())
+	println(o.get[int]()) // ERROR `T` of `get` is that of its receiver, `Cell[string]`: it is `string`, not `int`
+}
+-- constraints_of_bodies.v --
+interface Priced {
+	price() int
+}
+
+type Number = int | f64
+type Text = string | []u8
+
+struct Tag {
+	name string
+}
+
+fn (t Tag) price() int {
+	return 1
+}
+
+fn asks[T Priced](x T) int {
+	return x.price() + x.weight() // ERROR `T` has no method `weight`: `Priced` does not ask for it
+}
+
+fn field[T Priced](x T) string {
+	return x.name // ERROR `T` has no field or method `name`: `Priced` does not ask for it
+}
+
+fn loose[T](x T) string {
+	return x.name
+}
+
+fn half[T Number](x T) T {
+	return x / 2
+}
+
+fn rest[T Number](x T) T {
+	return x % 2 // ERROR `%` cannot be applied to `T` and `int`: `f64`, which `Number` allows, does not have it
+}
+
+fn low[T Number](x T) bool {
+	return x < 3 && x == x
+}
+
+fn size[T Text](x T) int {
+	return x.len
+}
+
+fn upper[T Text](x T) int {
+	return x.to_upper().len // ERROR `T` has no method `to_upper`: `[]u8`, which `Text` allows, does not have it
+}
+
+fn main() {
+	println(asks(Tag{}))
+	println(field(Tag{}))
+	println(loose(Tag{}))
+	println(half(1))
+	println(rest(1))
+	println(low(1))
+	println(size('a'))
+	println(upper('a'))
+}
+-- constraints_of_branches.v --
+type Number = int | f64 | string
+
+fn show[T Number](x T) string {
+	$if T is string {
+		return x.to_upper()
+	} $else $if T is f64 {
+		return x.to_upper() // ERROR `T` has no method `to_upper`: `f64`, which `Number` allows, does not have it
+	} $else {
+		return x.hex()
+	}
+}
+
+fn other[T Number](x T) string {
+	$match T {
+		string { return x.to_upper() }
+		int { return x.trim_space() } // ERROR `T` has no method `trim_space`: `int`, which `Number` allows, does not have it
+		$else { return x.str() }
+	}
+}
+
+fn negative[T Number](x T) string {
+	$if T !is string {
+		return x.to_upper() // ERROR `T` has no method `to_upper`: `int`, which `Number` allows, does not have it
+	} $else {
+		return x.to_upper()
+	}
+}
+
+fn test[T Number](x T) string {
+	if x is string { // ERROR `is` needs a sum type or an interface, and `T` can be something else: `int`, which `Number` allows, is not. Ask with `$if x is string`
+		return 'text'
+	}
+	return ''
+}
+
+fn main() {
+	println(show(1))
+	println(other(1))
+	println(negative(1))
+	println(test(1))
+}
+-- constraints_of_calls.v --
+interface Priced {
+	price() int
+}
+
+interface Titled {
+	title string
+}
+
+type Count = int | i64 | u8
+
+struct Book {
+	title string
+}
+
+fn (b Book) price() int {
+	return 3
+}
+
+struct Rock {}
+
+struct Shelf[T Priced] {
+	items []T
+}
+
+fn total[T Priced](list []T) int {
+	return list.len
+}
+
+fn both[A Priced, B Titled](a A, b B) {}
+
+fn count[T Count](n T) {}
+
+fn make[T Priced]() {}
+
+fn (s Shelf[T]) add[U Titled](u U) {}
+
+fn pass[T Titled](x T) {
+	total([x]) // ERROR `total` needs `T` to implement `Priced`: `Titled` does not
+}
+
+fn main() {
+	println(total([Book{}]))
+	println(total([Rock{}])) // ERROR `Rock` cannot be `T`: `Priced` asks for `price`, which it does not have
+	both(Book{}, Book{})
+	both(Rock{}, Book{}) // ERROR `Rock` cannot be `A`: `Priced` asks for `price`, which it does not have
+	both(Book{}, 1) // ERROR `int` cannot be `B`: `Titled` asks for `title`, which it does not have
+	count(1)
+	count(i64(1))
+	count(1.5) // ERROR `f64` cannot be `T`: it is not in `Count`, which is `int`, `i64` or `u8`
+	count('a') // ERROR `string` cannot be `T`: it is not in `Count`, which is `int`, `i64` or `u8`
+	make[Book]()
+	make[Rock]() // ERROR `Rock` cannot be `T`: `Priced` asks for `price`, which it does not have
+	s := Shelf[Book]{}
+	s.add(Book{})
+	s.add(Rock{}) // ERROR `Rock` cannot be `U`: `Titled` asks for `title`, which it does not have
+	println(Shelf[Rock]{}) // ERROR `Rock` cannot be `T`: `Priced` asks for `price`, which it does not have
+	pass(Book{})
+}
+-- constraints_of_combinations.v --
+type Part = int | string
+
+fn join[A Part, B Part](a A, b B) string {
+	$if A is string {
+		return a + b // ERROR `+` cannot be applied to `string` and `int`, when `A` is `string` and `B` is `int`
+	} $else {
+		return '${a}${b}'
+	}
+}
+
+fn same[T Part](a T, b T) T {
+	return a + b
+}
+
+fn less[T Part](a T) T {
+	return a - a // ERROR `-` cannot be applied to `T`: `string`, which `Part` allows, does not have it
+}
+
+fn main() {
+	println(join('a', 'b'))
+	println(same(1, 2))
+	println(less(1))
+}
+-- other_type_arguments.v --
+struct Cell[T] {
+	value T
+}
+
+type Slot[T] = Cell[T] | string
+
+struct Holder {
+mut:
+	cell Cell[int]
+}
+
+struct Wrap {
+	Cell[int]
+}
+
+fn takes(c Cell[int]) {}
+
+fn takes_any(s Slot[int]) {}
+
+fn gives() Cell[int] {
+	return Cell[string]{} // ERROR return value: expected `Cell[int]`, not `Cell[string]`
+}
+
+fn main() {
+	a := Cell[int]{}
+	b := Cell[string]{}
+	takes(a)
+	takes(b) // ERROR `takes` expects `Cell[int]` for `c`, not `Cell[string]`
+	takes_any(a)
+	takes_any(b) // ERROR `takes_any` expects `Slot[int]` for `s`, not `Cell[string]`
+	mut h := Holder{
+		cell: b // ERROR field `cell`: expected `Cell[int]`, not `Cell[string]`
+	}
+	h.cell = b // ERROR assignment: expected `Cell[int]`, not `Cell[string]`
+	h.cell = Cell[int]{}
+	println(h)
+	println([a, b]) // ERROR this array holds `Cell[int]`, not `Cell[string]`
+	println(Wrap{
+		Cell: b // ERROR field `Cell`: expected `Cell[int]`, not `Cell[string]`
+	})
+	println(gives())
+}
+-- types_of_instances.v --
+struct User {
+	name string
+}
+
+struct Cell[T] {
+	value T
+}
+
+fn (c Cell[T]) label() string {
+	return c.value.name // ERROR `int` has no field or method `name`, when `T` is `int`
+}
+
+fn (c Cell[T]) get[T]() T {
+	return c.value
+}
+
+fn number[T](c Cell[T]) int {
+	return c.get[int]() // ERROR `T` of `get` is that of its receiver, `Cell[string]`: it is `string`, not `int`, when `T` is `string`
+}
+
+fn name[T](x T) string {
+	return x.name // ERROR `int` has no field or method `name`, when `T` is `int`
+}
+
+fn through[T](x T) string {
+	return title(x)
+}
+
+fn title[T](x T) string {
+	return x.title // ERROR `User` has no field or method `title`, when `T` is `User`
+}
+
+fn add[T](x T) T {
+	return x + 1 // ERROR `+` cannot be applied to `string` and `int`, when `T` is `string`
+}
+
+fn yes[T](x T) bool {
+	return x // ERROR return value: expected `bool`, not `int`, when `T` is `int`
+}
+
+fn given[T](x T) {
+	flag(x) // ERROR `flag` expects `bool` for `b`, not `string`, when `T` is `string`
+}
+
+fn flag(b bool) {}
+
+fn opened[T](x T) {
+	if y := x { // ERROR `int` is neither an option nor a result, so it cannot be tested with `:=`, when `T` is `int`
+		println(y)
+	}
+}
+
+fn first[T](x T) {
+	println(x[0]) // ERROR `int` cannot be indexed, when `T` is `int`
+}
+
+fn some[T](x T) string {
+	$if T is int {
+		return x.hex()
+	} $else {
+		return x.name
+	}
+}
+
+fn unused() {
+	println(alone(2))
+}
+
+fn alone[T](x T) string {
+	return x.name // ERROR `int` has no field or method `name`, when `T` is `int`
+}
+
+fn uncalled[T](x T) string {
+	return x.name
+}
+
+fn calls_uncalled[T](x T) string {
+	return uncalled(1)
+}
+
+fn main() {
+	println(Cell[int]{}.label())
+	println(Cell[User]{}.label())
+	println(number(Cell[int]{}))
+	println(number(Cell[string]{}))
+	println(name(User{}))
+	println(name(1))
+	println(through(User{}))
+	println(add(1))
+	println(add('a'))
+	println(yes(true))
+	println(yes(1))
+	given(true)
+	given('a')
+	opened(1)
+	first('a')
+	first(1)
+	println(some(1))
+	println(some(User{}))
+}

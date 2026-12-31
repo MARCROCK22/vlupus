@@ -829,14 +829,14 @@ func (c *completer) membersOf(x syntax.Expr) {
 			t = of
 		}
 	}
-	c.after(t, false)
-	if p, ok := sema.Strip(t).(*sema.TypeParam); ok {
-		limit := c.limit(p)
-		if o := c.in.World.DeclOf(c.in.Pkg, limit); o != nil && o.Kind == sema.SumObj { // T is one of its types
-			c.offer(c.members(c.in.Pkg, c.in.Unit, limit, false).declared, 0, func(o *sema.Object) bool { return o.Kind == sema.FieldObj })
-		} else {
-			c.after(limit, false)
-		}
+	var limit sema.Type
+	if p, ok := sema.Strip(t).(*sema.TypeParam); ok && len(c.sources) == 0 {
+		limit = c.limit(p)
+	}
+	if limit != nil {
+		c.limited(limit)
+	} else {
+		c.after(t, false)
 	}
 	if c.bare { // anybody can call a function that is private in a field
 		for _, m := range c.in.World.Fields(c.in.Pkg, t) {
@@ -937,14 +937,36 @@ func (c *completer) facts() {
 	c.offer(typeLists, 0, nil)
 }
 
-// limit returns what the type parameter p has to be, nil if it can be anything.
+// limited offers what a value of a type parameter has because of its constraint.
+func (c *completer) limited(limit sema.Type) {
+	if types := c.in.World.Allowed(c.in.Pkg, limit); len(types) > 0 {
+		c.common(types)
+		for _, m := range c.in.World.Members(c.in.Pkg, c.in.Unit, types[len(types)-1]) {
+			// The compiler gives it to nearly all.
+			if m.Name == "str" && m.Obj == nil && !slices.ContainsFunc(c.loose, func(l loose) bool { return l.Label == "str" }) {
+				c.add(c.maker.member(&m), 1)
+			}
+		}
+		return
+	}
+	c.after(limit, false)
+	if o := c.in.World.DeclOf(c.in.Pkg, limit); o != nil && o.Kind == sema.InterfaceObj {
+		asked := map[string]bool{}
+		for _, m := range c.in.World.Demands(c.in.Pkg, o) {
+			asked[m.Name] = true
+		}
+		c.restrict(func(o *sema.Object) bool { return o != nil && asked[o.Name] })
+	}
+}
+
+// limit returns the constraint of the type parameter p, nil if it can be anything.
 func (c *completer) limit(p *sema.TypeParam) sema.Type {
 	if len(c.path) == 0 {
 		return nil
 	}
 	if d, ok := c.path[0].(*syntax.FnDecl); ok {
-		for _, id := range d.TypeParams {
-			if u := c.in.UseAt(id.Pos()); id.Name == p.Name && u != nil && u.Obj != nil {
+		for _, id := range sema.ParamsOf(d) {
+			if u := c.in.UseAt(id.Pos()); id.Name == p.Name && u != nil && u.Obj != nil && u.Obj.Type != nil {
 				return u.Obj.Type
 			}
 		}

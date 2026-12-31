@@ -514,6 +514,28 @@ fn show[K, T Named](k K, x T, list []T) {
 	}
 }
 `,
+	"what the type parameter of a receiver is": `
+interface Named {
+	/*n*/name string
+}
+
+struct Box[T Named] {
+	item T
+}
+
+fn (b Box[T]) show() string {
+	return b.item./*>n*/name
+}
+
+fn (b Box[V]) other(more V) string {
+	first := more
+	return first./*>n*/name + b.item./*>n*/name
+}
+
+fn of[T Named](b Box[T]) string {
+	return b.item./*>n*/name
+}
+`,
 	"elements of what is not known": `
 fn show[T](x T) {
 	println(x.items./*it*/filter(/*>it*/it != 0))

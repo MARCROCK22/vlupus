@@ -376,6 +376,10 @@ func (c *checker) assignableDepth(to, from Type, depth int) bool {
 			if p, ok := fu.(*Pointer); ok && next(to, p.Elem) || fu == Nil {
 				return true
 			}
+			if f, ok := fu.(*Named); ok && c.w.decl(c.pkg, f) == o && c.otherArgs(n, f) {
+				args := typeArgs(o.TypeParams(), n.Args)
+				return slices.ContainsFunc(c.w.info(o).variants, func(v Type) bool { return identical(subst(v, args), f) })
+			}
 			return c.sumHolds(n, from)
 		case EnumObj:
 			return o.HasAttr("flag") && isNumber(fu)
@@ -455,11 +459,25 @@ func (c *checker) assignableDepth(to, from Type, depth int) bool {
 		return len(f.Params) <= len(t.Params) // the rest are ignored
 	case *Named:
 		if f, ok := fu.(*Named); ok && t.Name == f.Name && (t.Pkg == f.Pkg || t.foreign() && f.foreign()) {
-			return true
+			return !c.otherArgs(t, f)
 		}
 		return false
 	}
 	return true
+}
+
+// otherArgs reports whether a and b, which are the same type, have other type arguments. V takes
+// neither for the other, whatever their arguments are.
+func (c *checker) otherArgs(a, b *Named) bool {
+	if len(a.Args) != len(b.Args) {
+		return false
+	}
+	for i := range a.Args {
+		if s, t := c.w.unaliased(c.pkg, settle(a.Args[i])), c.w.unaliased(c.pkg, settle(b.Args[i])); known(s) && known(t) && !identical(s, t) {
+			return true
+		}
+	}
+	return false
 }
 
 func byteLike(t Type) bool { return t == U8 || t == Char || t == I8 }

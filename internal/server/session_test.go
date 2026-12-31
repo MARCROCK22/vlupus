@@ -67,6 +67,57 @@ func TestToldAgain(t *testing.T) {
 	}
 }
 
+// TestInstancesAfterEdits changes the functions that call a generic one, and that one, and expects
+// what is wrong with the types that it gets now.
+func TestInstancesAfterEdits(t *testing.T) {
+	c := start(t, `-- main.v --
+struct User {
+	name string
+}
+
+fn name[T](x T) string {
+	return x.name
+}
+
+fn through[T](x T) string {
+	return name(x)
+}
+
+fn main() {
+	println(name(User{}))
+	println(through(User{}))
+}
+
+fn other() {
+	println(1)
+}
+`, nil)
+	c.open("main.v")
+	c.problems("main.v")
+	const lacks = "6: `int` has no field or method `name`, when `T` is `int`"
+	c.edit("main.v", "through(User{})", "through(1)")
+	c.problems("main.v", lacks)
+	c.edit("main.v", "println(1)", "println(through(2))")
+	c.problems("main.v", lacks)
+	c.edit("main.v", "return name(x)", "return ''")
+	c.problems("main.v")
+	c.edit("main.v", "return ''", "return x.str()")
+	c.problems("main.v")
+	c.edit("main.v", "return x.str()", "return x.nope")
+	c.problems("main.v", "10: `int` has no field or method `nope`, when `T` is `int`")
+	c.edit("main.v", "return x.nope", "return name(x)")
+	c.problems("main.v", lacks)
+	c.edit("main.v", "return x.name", "return x.nope")
+	c.problems("main.v", "6: `User` has no field or method `nope`, when `T` is `User`")
+	c.edit("main.v", "return x.nope", "return '${x}'")
+	c.problems("main.v")
+	c.edit("main.v", "return '${x}'", "return x.name")
+	c.edit("main.v", "through(1)", "through(User{})")
+	c.problems("main.v", lacks)
+	c.edit("main.v", "println(through(2))", "")
+	c.problems("main.v")
+}
+
 // session is an editor that does things at random.
 type session struct {
 	*client

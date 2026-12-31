@@ -31,6 +31,7 @@ type Info struct {
 	was  *syntax.FnDecl
 	base *Unit
 
+	read  instances
 	whole atomic.Bool // all the parts have been checked
 	once  sync.Once
 	sum   sum
@@ -39,6 +40,7 @@ type Info struct {
 // sum is what all the parts of a file have to say together.
 type sum struct {
 	wrong []*part                    // those with something wrong
+	asks  []*part                    // those that call generic functions of the file
 	users map[*syntax.ImportDecl]int // how many parts use each import
 }
 
@@ -64,6 +66,7 @@ type part struct {
 	wants  []wanted
 	calls  []CallInfo
 	tpars  []tparamRange
+	asks   []request
 	// imports are the ones used, and pending those that the file only checks when it
 	// has no syntax errors.
 	imports []*syntax.ImportDecl // the ones used
@@ -282,6 +285,9 @@ func (in *Info) summed() *sum {
 		for _, p := range parts {
 			if len(p.diags) > 0 {
 				in.sum.wrong = append(in.sum.wrong, p)
+			}
+			if len(p.asks) > 0 {
+				in.sum.asks = append(in.sum.asks, p)
 			}
 			for _, im := range p.imports {
 				in.sum.users[im]++
@@ -650,6 +656,7 @@ func (in *Info) Problems(again []*Info, f func(*Unit, Diag)) {
 	if errs > 0 {
 		return
 	}
+	in.called(again, f)
 	for i, im := range in.Unit.Imports {
 		users := sum.users[im.Decl]
 		for _, a := range again {

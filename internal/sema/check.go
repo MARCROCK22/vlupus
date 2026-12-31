@@ -194,6 +194,8 @@ type checker struct {
 	// typeArgs is the index whose left side is being typed: x.name[T] may be a
 	// generic method.
 	typeArgs *syntax.Index
+	recvArgs []Type               // those of the type that declares the method in typeArgs
+	explicit map[string]Type      // the type arguments of name[T], once it has been typed
 	callee   syntax.Expr          // what the call being typed calls
 	typed    syntax.Expr          // what is a type, although it is written like a value
 	asked    syntax.Expr          // what an `or`, a `!` or a `?` is for
@@ -221,6 +223,10 @@ type checker struct {
 	names     *namesRead      // of the function where a variable was last found unused
 	// typeParams are those of tparams that are written here.
 	typeParams []*Object
+	limits     map[string]*limit // what those with a constraint can be
+	raw        *reading          // of a generic function by what its type parameters can be
+	lax        bool              // nobody looks at what the code does with type parameters
+	asks       bool              // where nothing is reported, a type parameter is given to something with constraints
 	conditions []condition
 	unbuilt    map[syntax.Span]*Object // what this file declares for any platform
 	shared     map[*Object]string      // the immutable variable whose data a `mut` one has
@@ -459,7 +465,11 @@ func (c *checker) topLevel(stmts []syntax.Stmt) {
 				}
 			}
 		case *syntax.FnDecl:
-			c.guarded(d, func() { c.fnDecl(d) })
+			c.guarded(d, func() {
+				c.asks = false
+				c.fnDecl(d)
+				c.constrained(d)
+			})
 		case *syntax.StructDecl:
 			c.guarded(d, func() { c.structDecl(d) })
 		case *syntax.InterfaceDecl:
@@ -592,7 +602,7 @@ func (c *checker) withParams(span syntax.Span, names []string, ids []*syntax.Ide
 		f()
 		return
 	}
-	old, objs := c.tparams, c.typeParams
+	old, objs, limits := c.tparams, c.typeParams, c.limits
 	c.tparams = slices.Concat(old, names)
 	if c.info != nil {
 		c.info.tpars = append(c.info.tpars, tparamRange{span, names})
@@ -601,7 +611,7 @@ func (c *checker) withParams(span syntax.Span, names []string, ids []*syntax.Ide
 		c.def(id, c.typeParam(id), nil)
 	}
 	f()
-	c.tparams, c.typeParams = old, objs
+	c.tparams, c.typeParams, c.limits = old, objs, limits
 }
 
 // typeParam declares the type parameter that id names.
@@ -621,21 +631,31 @@ func (c *checker) useParam(id *syntax.Ident) {
 	}
 }
 
-// constraints finds what the types that type parameters can be are. V does not look at
-// them until something is made with the type parameters, so nothing is reported.
+// constraints reads what some type parameters, those that were declared last, have to be.
 func (c *checker) constraints(params []*syntax.Ident, list []syntax.Expr) {
-	c.mute++
+	if len(list) == 0 {
+		return
+	}
+	by := *c.env
+	by.c = nil
+	limits := maps.Clone(c.limits)
+	if limits == nil {
+		limits = map[string]*limit{}
+	}
 	for _, x := range list {
-		t := c.typ(x)
-		i := slices.IndexFunc(params, func(id *syntax.Ident) bool { return id.Pos() > x.Pos() })
-		if i < 0 {
-			i = len(params)
-		}
-		if o := c.typeParams[len(c.typeParams)-len(params)+i-1]; o != nil {
-			o.Type = t
+		i, t := constrained(params, x), by.typ(x)
+		c.typeParams[len(c.typeParams)-len(params)+i].Type = t
+		if l := by.limit(t); l != nil {
+			limits[params[i].Name] = l
 		}
 	}
-	c.mute--
+	c.limits = limits
+	for _, x := range list { // one can ask for something of the others
+		c.typ(x)
+		if l := limits[params[constrained(params, x)].Name]; l != nil && l.endless {
+			c.limitf(x, "`"+c.fmt(l.by)+"` cannot be a constraint: it holds itself with bigger arguments, without end")
+		}
+	}
 }
 
 // defTop records the declaration of a top-level name.
@@ -1145,6 +1165,10 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 	near := c.near
 	defer func() { c.near = near }()
 	objs := c.typeParams
+	var received map[string]*limit
+	if c.given == nil {
+		received = c.receiverLimits(d)
+	}
 	for _, id := range append(receiverIdents(d), innerParams(d)...) {
 		if id != nil && !slices.ContainsFunc(d.TypeParams, func(own *syntax.Ident) bool { return own.Name == id.Name }) {
 			c.typeParam(id)
@@ -1152,7 +1176,22 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 	}
 	defer func() { c.typeParams = objs }()
 	c.withParams(d.Span, names, d.TypeParams, func() {
-		c.constraints(d.TypeParams, d.Constraints)
+		if c.limits = received; c.raw != nil && received == nil {
+			c.limits = map[string]*limit{}
+		}
+		if c.given == nil {
+			c.constraints(d.TypeParams, d.Constraints)
+		}
+		if c.raw != nil {
+			c.raw.params, c.raw.first = names, c.limits
+		}
+		if received != nil {
+			for _, o := range c.typeParams[len(objs):] {
+				if l := received[o.Name]; l != nil && o.Type == nil {
+					o.Type = l.by
+				}
+			}
+		}
 		s := c.open(d)
 		defer c.close(s)
 		if d.Static != nil {
@@ -1203,11 +1242,17 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 		old := c.fn
 		c.fn = &fnInfo{name: d.Name.Name, ret: ret, main: c.propagates(d.Name.Name), body: d.Body.Stmts,
 			own: d.TypeParams, unsafe: hasAttr(d.Attrs, c.unit.File.Src, "unsafe"), noreturn: hasAttr(d.Attrs, c.unit.File.Src, "noreturn")}
+		if c.given != nil {
+			c.fn.own = nil
+		}
 		generic := len(c.tparams) > 0
-		if generic && d.Receiver != nil && d.Receiver.Name != nil {
+		if (generic || c.given != nil) && d.Receiver != nil && d.Receiver.Name != nil {
 			c.fn.recv = c.typ(d.Receiver.Type)
 		}
 		c.stmts(d.Body.Stmts)
+		if c.raw != nil {
+			c.walkBody(d.Body)
+		}
 		c.missingReturn(d.Name, d.Body, ret, c.isNoreturn(d) || generic && c.returnsLater(d.Body, ret))
 		c.fn = old
 	})

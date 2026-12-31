@@ -18,6 +18,7 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		c.callee = ix.X
 	}
 	told := c.told()
+	c.recvArgs, c.explicit = nil, nil
 	if sel, ok := x.Fn.(*syntax.Selector); ok {
 		ft, m = c.selector(sel, true)
 		recv := c.recv
@@ -90,10 +91,15 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 	if c.reported(told, "private", x.Fn) {
 		f, _ := ft.(*Fn)
 		c.mute++ // V does not look at the rest of the call either, nor at what it gives
-		c.callFn(x, f, obj)
+		c.callFn(x, f, obj, nil)
 		c.mute--
 		return nil
 	}
+	fixed := c.recvArgs
+	if m != nil {
+		fixed = m.args
+	}
+	as := c.argsOf(obj, c.explicit, fixed)
 	switch t := ft.(type) {
 	case *typeValue: // a cast
 		cast := syntax.Casts(x.Fn) && len(c.tparams) == 0
@@ -125,10 +131,10 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		}
 		return t.T
 	case *Fn:
-		return c.callFn(x, t, obj)
+		return c.callFn(x, t, obj, as)
 	}
 	if u, ok := c.base(ft).(*Fn); ok && u != nil {
-		return c.callFn(x, u, obj)
+		return c.callFn(x, u, obj, nil)
 	}
 	if known(ft) && ft != Void {
 		if b, ok := c.base(ft).(*Basic); ok && b != Voidptr && b != Nil && b != None {
@@ -292,7 +298,9 @@ var changesArray = map[string]bool{
 	"reverse_in_place": true, "sort": true, "sort_with_compare": true, "try_push": true, "try_insert": true,
 }
 
-func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
+// callFn checks a call of a function of type f, which is obj if it is known. as has what is known of
+// its type arguments, nil if nobody asks for them.
+func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type) Type {
 	if f == nil {
 		for _, a := range x.Args {
 			c.expr(a.X, nil)
@@ -532,6 +540,10 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 		for _, a := range rest {
 			unify(a.param, c.macro(a.value), infer)
 		}
+		if obj != nil && ix == nil && len(constraintsOf(obj.Node)) > 0 {
+			c.learn(obj, infer)
+			c.allowed(obj, settled(), func(param string) syntax.Node { return givenFor(x, c.w.Signature(obj), param) })
+		}
 		m := settled()
 		ret = subst(ret, m)
 		if fills != nil {
@@ -540,8 +552,29 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object) Type {
 				return subst(subst(f.Type, typeArgs(o.TypeParams(), fills.Args)), m)
 			})
 		}
+		for p, t := range m {
+			if as != nil && as[p] == nil {
+				as[p] = t
+			}
+		}
+	}
+	if as != nil {
+		c.request(obj, as)
 	}
 	return ret
+}
+
+// givenFor returns what says what the type parameter called param is in a call of f without type
+// arguments: the first value that is given for one of that type, or else the whole call.
+func givenFor(x *syntax.Call, f *Fn, param string) syntax.Node {
+	for i, a := range x.Args {
+		if i < len(f.Params) && a.Name == nil {
+			if p, ok := deref(f.Params[i].Type).(*TypeParam); ok && p.Name == param {
+				return a.X
+			}
+		}
+	}
+	return x
 }
 
 // misfits reports whether t is surely not what a parameter of a function of C asks for. V lets

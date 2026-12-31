@@ -1119,6 +1119,10 @@ func (c *checker) assignReturn(x syntax.Expr, want, got Type) {
 }
 
 func (c *checker) forIn(s *syntax.ForIn) {
+	if s.Comptime && c.raw != nil {
+		defer func(lax bool) { c.lax = lax }(c.lax)
+		c.lax = true
+	}
 	sc := c.open(s)
 	sc.loop = true
 	defer c.close(sc)
@@ -1784,6 +1788,7 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 	fails := false    // the branch before leaves an error
 	forTypes := true  // no condition of a $if up to here asks about the platform or a flag
 	var before []cast // what follows from the earlier conditions being false
+	left := c.limits  // what the type parameters can be if no condition up to here is true
 	for i, b := range x.Branches {
 		live := project.Yes
 		if x.Comptime {
@@ -1796,6 +1801,25 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 			if b.Cond != nil {
 				c.comptimeCond(b.Cond)
 				forTypes = forTypes && ofTypes(c.unit.File.Src[b.Cond.Pos():b.Cond.End()])
+			}
+			if c.given != nil {
+				truth := c.holds(b.Cond)
+				if truth == project.Yes {
+					s := c.open(b)
+					join(b.Body)
+					c.close(s)
+				}
+				if truth != project.No { // nor does V look at the others if it cannot tell
+					break
+				}
+				continue
+			}
+			if c.raw != nil {
+				var in map[string]*limit
+				if in, left = c.branchLimits(b.Cond, left); live == project.Yes || forTypes {
+					c.inBranch(b, in, func() { join(b.Body) })
+				}
+				continue
 			}
 			body := func() {
 				s, instance := c.open(b), c.instance
@@ -2229,6 +2253,44 @@ func (c *checker) condition(x syntax.Expr, where string) {
 }
 
 func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
+	if x.Comptime && c.raw != nil && c.paramOf(x.Subject) != "" {
+		left := c.limits
+		for _, b := range x.Branches {
+			in := left
+			if !b.Else {
+				t := c.matchCond(x, b)
+				c.raw.conds = append(c.raw.conds, t)
+				in, left = c.whatIf(t, left)
+			}
+			c.inBranch(b, in, func() { c.block(b.Body) })
+		}
+		return nil
+	}
+	if is := c.typeAsked(x.Subject); x.Comptime && c.given != nil && is != nil {
+		for _, b := range x.Branches {
+			truth := project.Yes
+			if t := (typeTest{}); !b.Else {
+				truth = project.Maybe
+				if c.typesIn(b.Conds, &t) {
+					truth = c.is(is, t)
+				}
+			}
+			if truth == project.No {
+				continue
+			}
+			if truth == project.Maybe {
+				return nil
+			}
+			defer c.close(c.open(b))
+			if !valued {
+				c.block(b.Body)
+				return Void
+			}
+			t, _ := c.blockValue(b.Body, c.wanted(b.Body, want, nil))
+			return t
+		}
+		return nil
+	}
 	if x.Comptime {
 		c.mute++
 		defer func(old bool) { c.dormant = old; c.mute-- }(c.dormant)

@@ -440,6 +440,9 @@ func (c *checker) ident(x *syntax.Ident) Type {
 		c.doubt = c.doubt || o.Unsure
 		return t
 	}
+	if t := c.given[name]; t != nil {
+		return &typeValue{t}
+	}
 	if slices.Contains(c.tparams, name) {
 		if c.info != nil {
 			c.useParam(x)
@@ -717,6 +720,12 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 		m.Type = &Fn{Ret: &Fixed{settle(elemOf(xt)), int64(len(list.Elems))}}
 	}
 	if p, ok := deref(xt).(*TypeParam); ok {
+		if l := c.limits[p.Name]; l != nil && len(l.types) > 1 {
+			if is, _ := c.castOf(p.Name); is == nil {
+				t, _ := c.ofAll(x, l.types, name, call, Member{}, unsure)
+				return t, nil
+			}
+		}
 		m, f = c.memberOfParam(p, name, call)
 	}
 	if indexed && (f != present || !m.Method) { // x.name[T]() is a method, whatever the field
@@ -734,6 +743,9 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 	switch f {
 	case present:
 		c.useMember(x.Sel, &m)
+		if indexed {
+			c.recvArgs = m.args
+		}
 		if m.Obj != nil {
 			if c.info != nil {
 				c.info.uses[len(c.info.uses)-1].Part = m.part
@@ -773,6 +785,10 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 		if known(deref(xt)) && !c.memberElsewhere(xt, name) {
 			c.noMember(x, x.Sel, "no-member", "`"+c.fmt(deref(settle(xt)))+"` has no field or method `"+name+"`")
 		}
+	case unsure:
+		if a, b := c.ambiguous(xt, name, call); a != nil {
+			c.errorf(x.Sel, "ambiguous", "`"+name+"` is ambiguous: `"+c.fmt(deref(xt))+"` embeds `"+c.fmt(deref(a))+"` and `"+c.fmt(deref(b))+"`, which both have it")
+		}
 	}
 	return nil, nil
 }
@@ -809,17 +825,32 @@ func (c *checker) uncast(x *syntax.Selector, name string, call bool) (Type, *Mem
 			whole, has = c.beforeCasts(x.X, name, call)
 		}
 	}
+	if t, f := c.ofAll(x, list, name, call, whole, has); f == present {
+		return t, nil
+	}
+	if has != present {
+		whole, has = c.pointed(x.X, name, call)
+	}
+	if has != present {
+		return nil, nil
+	}
+	c.useMember(x.Sel, &whole)
+	return whole.Type, &whole
+}
+
+// ofAll finds the member that x.X has whichever of the types of list it is, and records it for
+// the name after the dot. Those that lack it have whole, if has is present. It returns the type
+// of the member if it is the same in all of them.
+func (c *checker) ofAll(x *syntax.Selector, list []Type, name string, call bool, whole Member, has found) (t Type, f found) {
 	var all []*Object
-	var t Type
 	var m Member
-	f := unsure
 	lists := false // the arguments mean one thing for a list and another for the rest
 	for i, of := range list {
 		if m, f = c.find(of, name, call); f != present || call && !m.Method && !callable(m.Type) {
 			m, f = whole, has
 		}
 		if f != present {
-			break
+			return nil, f
 		}
 		lists = lists || call && ofElements(name) && elemOf(c.base(of)) != nil
 		if i == 0 {
@@ -832,12 +863,15 @@ func (c *checker) uncast(x *syntax.Selector, name string, call bool) (Type, *Mem
 			all = append(all, m.Obj)
 		}
 	}
-	if f == present && len(all) < 2 {
+	switch {
+	case f != present:
+		return nil, f
+	case len(all) < 2:
 		if m.Type = t; len(all) == 1 {
 			m.Obj = all[0]
 		}
 		c.useMember(x.Sel, &m)
-	} else if f == present {
+	default:
 		if c.info != nil {
 			c.info.shared = append(c.info.shared, shared{x.Sel.Span, all})
 		}
@@ -847,23 +881,13 @@ func (c *checker) uncast(x *syntax.Selector, name string, call bool) (Type, *Mem
 			c.role(x.Sel, Field, t)
 		}
 		if t, ok := c.castOf(path(x)); ok {
-			return t, nil
+			return t, f
 		}
 	}
-	if f == present {
-		if lists {
-			t = nil
-		}
-		return t, nil
+	if lists {
+		t = nil
 	}
-	if has != present {
-		whole, has = c.pointed(x.X, name, call)
-	}
-	if has != present {
-		return nil, nil
-	}
-	c.useMember(x.Sel, &whole)
-	return whole.Type, &whole
+	return t, f
 }
 
 // choices are the types that x can have in a branch for several of them, nil if x does not
@@ -943,10 +967,9 @@ func (c *checker) memberOfParam(p *TypeParam, name string, call bool) (Member, f
 	if c.casts > 0 {
 		is, _ = c.castOf(p.Name)
 	}
-	for i := len(c.typeParams) - 1; is == nil && i >= 0; i-- {
-		if o := c.typeParams[i]; o.Name == p.Name {
-			is = o.Type
-			break
+	if l := c.limits[p.Name]; is == nil && l != nil {
+		if is = l.by; len(l.types) == 1 {
+			is = l.types[0]
 		}
 	}
 	if is == nil {
@@ -1187,9 +1210,10 @@ func (c *checker) moduleMember(x *syntax.Selector, m *moduleRef, name string) Ty
 }
 
 func (c *checker) index(x *syntax.Index) Type {
-	c.typeArgs = x
+	c.typeArgs, c.recvArgs = x, nil
 	xt := c.expr(x.X, nil)
-	c.typeArgs = nil
+	fixed := c.recvArgs
+	c.typeArgs, c.recvArgs = nil, nil
 	switch t := xt.(type) {
 	case *typeValue: // Foo[int]
 		args := make([]Type, len(x.Args))
@@ -1197,7 +1221,9 @@ func (c *checker) index(x *syntax.Index) Type {
 			args[i] = c.typeArg(a)
 		}
 		if n, ok := t.T.(*Named); ok {
-			return &typeValue{n.with(args)}
+			n = n.with(args)
+			c.allowedType(x, n)
+			return &typeValue{n}
 		}
 		return t
 	case *Fn: // f[int]
@@ -1221,12 +1247,18 @@ func (c *checker) index(x *syntax.Index) Type {
 		if o.Kind == MethodObj { // those of the receiver may come before
 			at = min(len(params)-len(x.Args), 0)
 		}
+		where := map[string]syntax.Node{}
 		for _, a := range x.Args {
 			if t := c.typeArg(a); at >= 0 && at < len(params) {
-				m[params[at]] = t
+				m[params[at]], where[params[at]] = t, a
 			}
 			at++
 		}
+		if len(x.Args) == len(params) && fixed != nil {
+			c.fixedArgs(o, fixed, m, where)
+		}
+		c.allowed(o, m, func(param string) syntax.Node { return where[param] })
+		c.recvArgs, c.explicit = fixed, m
 		return subst(t, m)
 	case nil:
 		for _, a := range x.Args {
@@ -1747,7 +1779,11 @@ func (c *checker) fieldValues(x *syntax.StructLit, t Type) Type {
 				}
 			}
 			c.settleFields(o, x.Fields, from, func(f *Object) Type { return subst(f.Type, typeArgs(params, args)) })
-			return u.with(args)
+			n := u.with(args)
+			if x.Type != nil {
+				c.allowedType(x.Type, n)
+			}
+			return n
 		}
 	}
 	for _, f := range x.Fields {
