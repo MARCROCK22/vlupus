@@ -61,8 +61,9 @@ type remarks map[int][]string
 // ruled is what V says about a piece.
 type ruled struct {
 	remarks
-	stops  bool   // it does not go on after that
-	silent string // why it says nothing of it
+	stops  bool     // it does not go on after that
+	silent string   // why it says nothing of it
+	vague  []string // errors without their place, of any piece of the program
 }
 
 // judge compares what V and vlupus say about each line of the pieces of a program, whose name is
@@ -105,6 +106,9 @@ func (j *constraintJudge) judge(dir string, list []piece) {
 		}
 	}
 	for i, p := range list {
+		if len(v[i].vague) > 0 && onlyIn(l[i], v[i].remarks) != nil { // they may be about this one
+			v[i].vague = j.ask(fmt.Sprintf("%so%d", dir, i), list[i:i+1])[0].vague
+		}
 		j.compare(filepath.Base(dir)+":"+strconv.Itoa(i), p, v[i], l[i], second[i], secondLook[i])
 	}
 }
@@ -140,7 +144,7 @@ func (j *constraintJudge) compare(at string, p piece, v ruled, l remarks, again 
 		if l[n] != nil {
 			r.ok("lines that both refuse", 1)
 			continue
-		} else if why := mistaken(v.remarks[n]); why != "" {
+		} else if why := mistaken(p.lines[n].text, v.remarks[n]); why != "" {
 			r.skip("lines that V should not refuse: "+why, 1, at+":"+strconv.Itoa(n+1)+": "+strings.TrimSpace(p.lines[n].text))
 			continue
 		}
@@ -152,6 +156,8 @@ func (j *constraintJudge) compare(at string, p piece, v ruled, l remarks, again 
 		switch {
 		case v.stops:
 			r.skip("reports in pieces where V does not go on", 1)
+		case len(v.vague) > 0:
+			r.skip("reports in pieces where V says something without its place", 1, place+": "+line+": "+l[n][0]+". V: "+strings.Join(v.vague, " + "))
 		case len(v.remarks) == 0:
 			r.bad("false: "+l[n][0][:max(0, strings.Index(l[n][0], ":"))]+": "+general(l[n][0]), place, "%s: %s: %s. V takes all the piece", p.kind, line, l[n][0])
 		case again == nil:
@@ -168,23 +174,27 @@ func (j *constraintJudge) compare(at string, p piece, v ruled, l remarks, again 
 	}
 }
 
-// falseError is an error of V, of the end of 2026, about code that is right.
+// falseError is an error of V, at the end of 2026, about code that is right: of a line, a tab and
+// what V says of it.
 type falseError struct {
 	*regexp.Regexp
 	why string
 }
 
 var falseErrors = []falseError{
-	{regexp.MustCompile("(^| )` \\w"), "the second argument of a type, for the blank before it"},
-	{regexp.MustCompile("^unknown (type|struct) `[A-Z]`"), "`sizeof(T)` and `T{}` in a function with constraints"},
-	{regexp.MustCompile("^could not infer generic type `T` in call to `own"), "a method that has the type parameter of its receiver too"},
-	{regexp.MustCompile("^unknown method or field: `Cell\\[\\w+\\]\\.own_ref`"), "a method that has the type parameter of its receiver too"},
+	{regexp.MustCompile("\t(.* )?` \\w"), "the second argument of a type, for the blank before it"},
+	{regexp.MustCompile("(sizeof\\(T\\)|T\\{\\}).*\tunknown (type|struct) `T`"), "`sizeof(T)` and `T{}` in a function with constraints"},
+	{regexp.MustCompile("\tcould not infer generic type `T` in call to `own"), "a method that has the type parameter of its receiver too"},
+	{regexp.MustCompile("\tunknown method or field: `Cell\\[\\w+\\]\\.own_ref`"), "a method that has the type parameter of its receiver too"},
+	{regexp.MustCompile("\ttype `\\w` has no method `(get|own)`: `(Box|Cell)\\["), "a method of a generic struct that the constraint names"},
+	{regexp.MustCompile("\ttype `\\w` has no method `(put|with)`: `Box\\["), "a method of a generic struct that the constraint names"},
+	{regexp.MustCompile("\ttype `\\w` has no field named `(name|age)`: `(Citizen|OtherPerson)`"), "a field of a struct that the constraint names with an alias"},
 }
 
 // mistaken returns why nothing of what V says of a line is right, or "".
-func mistaken(all []string) (why string) {
+func mistaken(line string, all []string) (why string) {
 	for _, m := range all {
-		if i := slices.IndexFunc(falseErrors, func(x falseError) bool { return x.MatchString(m) }); i >= 0 {
+		if i := slices.IndexFunc(falseErrors, func(x falseError) bool { return x.MatchString(line + "\t" + m) }); i >= 0 {
 			why = falseErrors[i].why
 		} else if m != "`println` can not print void expressions" { // because of the other
 			return ""
@@ -228,6 +238,12 @@ func (j *constraintJudge) askSome(dir string, list []piece, which []int, end str
 		}
 		said := j.v.check(j.s.Config.Target, path)
 		done, found := false, map[int]remarks{}
+		var vague []string
+		for text := range strings.Lines(said.loose) {
+			if _, msg, ok := strings.Cut(text, `"severity":"error","message":"`); ok {
+				vague = append(vague, strings.TrimSuffix(strings.TrimSpace(msg), `"}`))
+			}
+		}
 		for _, x := range said.list {
 			if x.Severity != "error" || x.File != path {
 				continue
@@ -247,6 +263,9 @@ func (j *constraintJudge) askSome(dir string, list []piece, which []int, end str
 			if n := x.Line - starts[k]; !slices.Contains(found[k][n], x.Message) {
 				found[k][n] = append(found[k][n], x.Message)
 			}
+		}
+		for _, i := range which {
+			out[i].vague = append(out[i].vague, vague...)
 		}
 		for k, t := range found {
 			out[which[k]].remarks, out[which[k]].stops = t, !done

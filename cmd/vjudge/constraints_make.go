@@ -263,8 +263,12 @@ fn zz4() { zz3(Rock{}) }
 `
 )
 
-// pieceParams are the parameters of the functions of the pieces, for the values of their types.
-const pieceParams = "n int, i i64, b u8, f f64, g f32, s string, ok bool, r rune, p Person, d Dog, ps []Person, ns []int, op ?Person, oi ?int, rp &Person, nm Named, sh Shape, bp Box[Person], ms map[string]int"
+// pieceParams are the parameters of the functions of the pieces, for the values of their types, and
+// pieceArgs what is given to them from another one.
+const (
+	pieceParams = "n int, i i64, b u8, f f64, g f32, s string, ok bool, r rune, p Person, d Dog, ps []Person, ns []int, op ?Person, oi ?int, rp &Person, nm Named, sh Shape, bp Box[Person], ms map[string]int"
+	pieceArgs   = "n, i, b, f, g, s, ok, r, p, d, ps, ns, op, oi, rp, nm, sh, bp, ms"
+)
 
 // samples has some values of each type.
 var samples = catalogOf(`
@@ -568,11 +572,6 @@ total(ns)
 smallest(<v Comparable[T]>, <v Comparable[T]>)
 smallest[<t Comparable[T]>](<v Comparable[T]>, <v Comparable[T]>)
 smallest(Odd{}, Odd{})
-grow(mut <m>)
-nourish(mut <m>)
-slurp(mut <m>)!
-slurp(mut <m>) or { 0 }
-grow[<t Counted>](mut <m>)
 welcome(<v Person>)
 welcome[<t Person>](<v Person>)
 pick(<v Word>, <v Named>)
@@ -663,16 +662,13 @@ func (m *maker) calls() {
 }
 
 func (m *maker) call(in string) {
-	text := m.fill(m.one(callers...), nil)
-	if strings.Contains(text, "mut <") || strings.Contains(text, "mut ") && strings.HasSuffix(text, "mut )") {
-		text = "" // it is written below
-	}
-	if text == "" || strings.Contains(text, "(mut ") {
+	if m.often(8) { // what changes its argument
 		v := m.name("v")
 		m.put(in+"mut %s := %s", v, m.valueOf(m.one("Dog", "Dog", "Dog", "Source", "Source", "Person", "Rock", "Worker", "int")))
 		m.say(in+"println(%s)", m.fill(m.one("grow(mut <m>)", "nourish(mut <m>)", "slurp(mut <m>)!", "slurp(mut <m>) or { 0 }", "grow[<t Counted>](mut <m>)", "nourish[<t Feeds>](mut <m>)"), map[string]string{"m": v}))
 		return
 	}
+	text := m.fill(m.one(callers...), nil)
 	switch m.IntN(8) {
 	case 0:
 		m.say(in+"_ = %s", text)
@@ -685,7 +681,7 @@ func (m *maker) call(in string) {
 		m.say(in+"\tprintln(%s)", text)
 		m.put("%s", in+"}")
 	case 3:
-		m.say(in+"_ = fn [%s] () { println(%s) }", "n, i, b, f, g, s, ok, r, p, d, ps, ns, op, oi, rp, nm, sh, bp, ms", text)
+		m.say(in+"_ = fn [%s] () { println(%s) }", pieceArgs, text)
 	default:
 		m.say(in+"println(%s)", text)
 	}
@@ -1056,7 +1052,7 @@ func (m *maker) callOwn(name, constraint string) {
 	if m.often(30) {
 		explicit = "[" + typ + "]"
 	}
-	m.say("\t%s%s(%s, %s, %s, mut %s, {'a': %s}, n, i, b, f, g, s, ok, r, p, d, ps, ns, op, oi, rp, nm, sh, bp, ms)", name, explicit, m.valueOf(typ), v, l, v, m.valueOf(typ))
+	m.say("\t%s%s(%s, %s, %s, mut %s, {'a': %s}, %s)", name, explicit, m.valueOf(typ), v, l, v, m.valueOf(typ), pieceArgs)
 }
 
 // statement writes something that a body does.
@@ -1345,16 +1341,9 @@ func (m *maker) method() {
 	s := m.known("T", c)
 	s.values = append(s.values, "w.item", "w.item", "w.items[0]", "w.items[n]")
 	generics := m.one("", "", "", "[T]", "[U Number]", "[U]")
-	by := m.one("w", "w", "mut w", "w &")
-	if by == "mut w" {
+	by := m.one("w ", "w ", "mut w ", "w &")
+	if by == "mut w " {
 		s.muts = append(s.muts, "w.item", "w.item", "w.items[0]")
-	}
-	by, ref, _ := strings.Cut(by, "&")
-	_ = ref
-	if strings.HasSuffix(by, " ") {
-		by += "&"
-	} else {
-		by += " "
 	}
 	s.result = m.one("T", "int", "string", "bool", "", "[]T", "f64")
 	extra := ""
@@ -1381,15 +1370,15 @@ func (m *maker) method() {
 		literal = fmt.Sprintf("%s{ item: %s }", name, v)
 	}
 	m.put("\tmut %s := %s", l, literal)
-	pieceParams := "n, i, b, f, g, s, ok, r, p, d, ps, ns, op, oi, rp, nm, sh, bp, ms"
+	args := pieceArgs
 	if extra != "" {
-		pieceParams = m.valueOf(m.one("int", "f64", "string", "Person")) + ", " + pieceParams
+		args = m.valueOf(m.one("int", "f64", "string", "Person")) + ", " + args
 	}
 	explicit := ""
 	if generics != "" && m.often(40) {
 		explicit = "[" + m.one(typ, "int", "string", "Person") + "]"
 	}
-	m.say("\t%s.%s%s(%s, %s, [%s], mut %s, {'a': %s}, %s)", l, own, explicit, v, v, v, v, v, pieceParams)
+	m.say("\t%s.%s%s(%s, %s, [%s], mut %s, {'a': %s}, %s)", l, own, explicit, v, v, v, v, v, args)
 	m.put("}")
 }
 
@@ -1447,7 +1436,7 @@ func (m *maker) passed(name, typ string) string {
 		explicit = "[" + typ + "]"
 	}
 	v := m.name("v")
-	return fmt.Sprintf("mut %s := %s; %s%s(%s, %s, [%s], mut %s, {'a': %s}, n, i, b, f, g, s, ok, r, p, d, ps, ns, op, oi, rp, nm, sh, bp, ms)", v, m.valueOf(typ), name, explicit, v, v, v, v, v)
+	return fmt.Sprintf("mut %s := %s; %s%s(%s, %s, [%s], mut %s, {'a': %s}, %s)", v, m.valueOf(typ), name, explicit, v, v, v, v, v, pieceArgs)
 }
 
 // ownInterface writes an interface and a struct that has what it asks for, or almost.
@@ -1581,6 +1570,21 @@ func (m *maker) ownInterface() {
 
 // receiver writes calls of methods that repeat the type parameters of what they are called on.
 func (m *maker) receiver() {
+	if m.often(25) { // in a generic function, where the type of the receiver is that of each instance
+		name := m.name("receives")
+		typ := m.one("int", "string", "T", "Person")
+		m.put("fn %s[T%s](c Cell[T], x T) int {", name, m.one("", "", "", " Number", " Named", " Word"))
+		m.say("\tprintln(%s)", m.one("c.own["+typ+"]()", "c.own["+typ+"]()", "c.own()", "c.own_ref["+typ+"]()", "c.two["+typ+", int](1)", "c.two(x)", "(&c).own["+typ+"]()"))
+		m.put("\treturn 1")
+		m.put("}")
+		m.put("fn %s(%s) {", m.name("user"), pieceParams)
+		for range 1 + m.IntN(2) {
+			of := m.one("int", "int", "string", "Person", "f64")
+			m.say("\tprintln(%s(Cell[%s]{ item: %s }, %s))", name, of, m.valueOf(of), m.valueOf(of))
+		}
+		m.put("}")
+		return
+	}
 	m.put("fn %s(%s) {", m.name("receives"), pieceParams)
 	for range 1 + m.IntN(3) {
 		typ := m.one("int", "int", "string", "Person", "f64")
@@ -1628,6 +1632,8 @@ func (m *maker) declaration() {
 		"fn <N>[T Box[<t Named>]](x T) string { return x.get().nope }",
 		"fn <N>[T Maybe[<t Named>]](x T) T { return x }",
 		"fn <N>[T longest](x T) T { return x }",
+		"fn <N>[T Person](x T) T { return T{} }",
+		"fn <N>[T <t Anything>](x T) int { return int(sizeof(T)) }",
 		"fn <N>[T Named](x T) T { return T{ name: 'a' } }",
 		"fn <N>[T Named]() string { return T.name }\nfn <N>_u() { println(<N>[<t Named>]()) }",
 		"fn <N>[T Number]() T { return T(0) }\nfn <N>_u() { println(<N>[<t Number>]()) }",
