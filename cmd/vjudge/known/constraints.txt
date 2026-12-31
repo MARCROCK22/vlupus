@@ -1,0 +1,2 @@
+# A regular expression of "group<tab>place<tab>detail", a tab, and why it is not a fault of vlupus.
+^false: condition: .*: println\(xs\.(filter|any|all|count)\(\|e\| 	V does not look at what a lambda gives there: it refuses the same with `it`
