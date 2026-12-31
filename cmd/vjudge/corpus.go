@@ -26,6 +26,7 @@ type corpus struct {
 	part  uint32   // from 0
 	parts uint32
 	until time.Time // when to begin nothing else
+	seed  int       // the only random program to make, or -1
 
 	names      sync.Map // of a package, what it declares
 	attributes func() map[string]bool
