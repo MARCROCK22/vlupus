@@ -109,10 +109,11 @@ func (j *constraintJudge) judge(dir string, list []piece) {
 	closed := j.closed(dir+"c", list, v, l, second)
 	alone := 0
 	for i, p := range list {
-		// V may have said it in the place of another piece, or something without a place.
+		// V may have said it in the place of another piece, or without one. To ask about a piece
+		// takes almost as long as about all, so it is only done with some.
 		if left := slices.DeleteFunc(onlyIn(l[i], v[i].remarks), func(n int) bool {
 			return closed[i][n] != nil || second[i] != nil && second[i].remarks[n] != nil
-		}); len(left) > 0 && !v[i].stops && v[i].silent == "" && alone < 20 {
+		}); len(left) > 0 && !v[i].stops && v[i].silent == "" && alone < 5 {
 			alone++
 			w := j.ask(fmt.Sprintf("%so%d", dir, i), list[i:i+1])[0]
 			v[i].vague = w.vague
