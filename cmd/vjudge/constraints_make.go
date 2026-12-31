@@ -14,38 +14,47 @@ import (
 type piece struct {
 	kind  string
 	lines []pieceLine
-	open  *openPiece // nil if all is written with its types
+	open  *openPiece // nil if it does not begin with one
 }
 
-// openPiece is a function with type parameters without a constraint, which its piece begins with.
+// openPiece is a generic function, which its piece begins with.
 type openPiece struct {
-	name   string     // of the function
-	owner  string     // the generic struct that it is a method of, before it, or ""
-	lines  int        // how many the struct and the function have
-	params []string   // the type parameters without a constraint
-	types  [][]string // the types that take their place, each time
+	names    []string   // of the function, and of the types that there are before it
+	lines    int        // how many all of that has
+	generics []string   // what may follow a name, `[T Named]` or `[T]`
+	params   []string   // the type parameters
+	types    [][]string // the types that can take their place, each time
 }
 
-// closed returns the struct and the function of a piece with types in the place of the type
-// parameters without a constraint. V says all that is wrong with that, but only some of it when
-// it looks at the instances of the function, and nothing if there are none.
+// closed returns the function of a piece with types in the place of the type parameters. V says
+// all that is wrong with that, but not always when it looks at a generic function, less at the
+// instances of one without constraints, and nothing if there are none.
 func (p piece) closed(k int) piece {
 	o := p.open
+	var from []string
+	to := map[string]string{}
+	change := func(a, b string) {
+		to[a] = b
+		if a = regexp.QuoteMeta(a); !strings.HasSuffix(a, "]") {
+			a += `\b`
+		}
+		from = append(from, a)
+	}
+	for _, name := range o.names {
+		other := name + "t" + strconv.Itoa(k) // all of them are in the same program
+		for _, g := range o.generics {
+			change(name+g, other)
+		}
+		change(name, other)
+	}
+	for i, param := range o.params {
+		change(param+".name", "typeof["+o.types[k][i]+"]().name")
+		change(param, o.types[k][i])
+	}
+	all := regexp.MustCompile(`\b(?:` + strings.Join(from, "|") + `)`)
 	out := piece{kind: p.kind}
-	end := "t" + strconv.Itoa(k) // the names have to be others: all of them are in the same program
 	for _, l := range p.lines[:o.lines] {
-		for _, name := range []string{o.name, o.owner} {
-			if name == "" {
-				continue
-			}
-			l.text = strings.ReplaceAll(l.text, name, name+end)
-			for _, param := range o.params {
-				l.text = strings.ReplaceAll(l.text, name+end+"["+param+"]", name+end)
-			}
-		}
-		for i, param := range o.params {
-			l.text = regexp.MustCompile(`\b`+param+`\b`).ReplaceAllLiteralString(l.text, o.types[k][i])
-		}
+		l.text = all.ReplaceAllStringFunc(l.text, func(x string) string { return to[x] })
 		out.lines = append(out.lines, l)
 	}
 	return out
@@ -862,7 +871,8 @@ func (m *maker) inScope() {
 	}
 	u := strings.TrimSpace("U " + strings.ReplaceAll(need, "[T]", "[U]"))
 	if m.often(40) {
-		m.put("fn %s[%s](x U, y U, xs []U, %s) ! {", m.name("written"), u, pieceParams)
+		name := m.name("written")
+		m.put("fn %s[%s](x U, y U, xs []U, %s) ! {", name, u, pieceParams)
 		for range 1 + m.IntN(2) {
 			if m.often(50) {
 				m.say("\tprintln(%s)", m.fill(m.one("Box{ item: x }", "Box[U]{ item: x }", "Stack{ items: xs }", "Pair{ key: 'a', value: x }", "Pair{ key: x, value: y }", "Pair[int,U]{ key: 1, value: x }", "longest(x, y)", "longest[U](x, y)", "describe(x)", "describe[U](x)", "total(xs)", "smallest(x, y)", "welcome(x)", "pick(1, x)", "pick(x, y)", "fetch(x)", "measure(x)", "both(x)", "double(x)", "maybe(x)", "maybe[U](none)", "tagged(x)", "drawn(x)", "any_of(x)", "tree(x)", "count_it(x)", "real(x)", "same_text(x)", "unbox(Box[U]{ item: x })", "shelf_of(Box[U]{ item: x })", "apply(x, fn (e U) int { return 1 })", "bp.with(x)", "plain(x)", "longest[U]", "xs.map(longest(it, x))", "Ordered{ best: x }", "Crate{ inner: x }", "longest(longest(x, y), y)", "Cell{ item: x }"), nil))
@@ -871,6 +881,11 @@ func (m *maker) inScope() {
 			}
 		}
 		m.put("}")
+		types := takenBy.of[strings.ReplaceAll(need, "[U]", "[T]")]
+		if types == nil {
+			types = []string{"Person", "int", "string"}
+		}
+		m.opens([]string{name}, []string{"[" + u + "]"}, []string{"U"}, types)
 		return
 	}
 	m.say("%s", m.fill(strings.NewReplacer("<w>", w, "<u>", u).Replace(m.one(
@@ -972,7 +987,8 @@ func (m *maker) operation() string {
 func (m *maker) operator() {
 	c := m.constraint()
 	s := m.known("T", c)
-	m.put("fn %s[T %s](x T, y T, xs []T, mut z T, %s) {", m.name("operator"), c, pieceParams)
+	name := m.name("operator")
+	m.put("fn %s[T %s](x T, y T, xs []T, mut z T, %s) {", name, c, pieceParams)
 	for range 1 + m.IntN(3) {
 		if m.often(35) {
 			m.say("\tprintln(%s)", m.use(s, m.one(s.values...)))
@@ -983,6 +999,7 @@ func (m *maker) operator() {
 		}
 	}
 	m.put("}")
+	m.opens([]string{name}, []string{"[T " + c + "]"}, []string{"T"}, s.types)
 }
 
 func (m *maker) constraint() string {
@@ -1023,6 +1040,7 @@ func (m *maker) body() {
 		m.statement(s)
 	}
 	m.end(s)
+	m.opens([]string{name}, []string{"[T " + c + "]"}, []string{"T"}, s.types)
 	m.uses(name, c)
 }
 
@@ -1070,6 +1088,21 @@ func (m *maker) giveBack(s *scope) {
 		text = m.fill(m.one("<any>", "T(1)", "T('a')", "int(<x>)", "f64(<x>)", "T(<x>)"), map[string]string{"x": m.one(s.values...)})
 	}
 	m.add(s.in+"panic('')", s.in+"return %s", text)
+}
+
+// opens tells that the piece begins with a generic function, which is all that it has until now.
+// There are some types for each of its type parameters.
+func (m *maker) opens(names, generics, params []string, types ...[]string) {
+	m.open = &openPiece{names: names, lines: len(m.lines), generics: generics, params: params}
+	for range 3 {
+		var each []string
+		for _, list := range types {
+			each = append(each, m.one(list...))
+		}
+		if !slices.ContainsFunc(m.open.types, func(x []string) bool { return slices.Equal(x, each) }) {
+			m.open.types = append(m.open.types, each)
+		}
+	}
 }
 
 // uses calls the function that a piece has, or not: V looks at its body anyway if all its type
@@ -1289,7 +1322,8 @@ func (m *maker) branches() {
 		takes = append(takes, v+" "+l)
 	}
 	result := m.one("int", "int", "f64", "string", "[]int", letters[0], "bool", "Person")
-	m.put("fn %s[%s](%s, %s) %s {", m.name("split"), strings.Join(generics, ", "), strings.Join(takes, ", "), pieceParams, result)
+	name := m.name("split")
+	m.put("fn %s[%s](%s, %s) %s {", name, strings.Join(generics, ", "), strings.Join(takes, ", "), pieceParams, result)
 	test := func() string {
 		s := *all[m.IntN(len(all))]
 		if slices.Contains(s.types, result) && m.often(60) {
@@ -1347,6 +1381,11 @@ func (m *maker) branches() {
 	write("\t", 0)
 	m.say("\tpanic('')")
 	m.put("}")
+	var types [][]string
+	for _, s := range all {
+		types = append(types, s.types)
+	}
+	m.opens([]string{name}, []string{"[" + strings.Join(generics, ", ") + "]"}, letters, types...)
 }
 
 // instances writes a generic function without a constraint and what uses it. V looks at its body
@@ -1360,7 +1399,7 @@ func (m *maker) instances() {
 		m.statement(s)
 	}
 	m.end(s)
-	m.open = &openPiece{name: name, lines: len(m.lines), params: []string{"T"}}
+	m.open = &openPiece{names: []string{name}, lines: len(m.lines), generics: []string{"[T]"}, params: []string{"T"}}
 	m.put("fn %s(%s) {", m.name("user"), pieceParams)
 	for range 1 + m.IntN(3) {
 		m.open.types = append(m.open.types, []string{m.callOwn(name, c)})
@@ -1403,16 +1442,7 @@ func (m *maker) method() {
 	}
 	m.end(s)
 	typ, second := m.typeFor(c), m.one("int", "f64", "string", "Person")
-	open := &openPiece{name: own, owner: name, lines: len(m.lines), types: [][]string{nil}}
-	if written == "T" {
-		open.params, open.types[0] = append(open.params, "T"), append(open.types[0], typ)
-	}
-	if generics == "[U]" {
-		open.params, open.types[0] = append(open.params, "U"), append(open.types[0], second)
-	}
-	if open.params != nil {
-		m.open = open
-	}
+	m.opens([]string{own, name}, []string{"[" + written + "]", "[T]", "[U]", "[U Number]"}, []string{"T", "U"}, append(slices.Clone(s.types), typ), []string{second, "int"})
 	if m.often(55) {
 		return
 	}
@@ -1455,11 +1485,13 @@ func (m *maker) ownSet() {
 		}
 	}
 	name := m.typeName("S")
+	names := []string{name}
 	m.put("type %s = %s", name, strings.Join(list, " | "))
 	if m.often(25) { // inside another one
 		outer := m.typeName("S")
 		m.put("type %s = %s", outer, m.one(name+" | "+m.one("int", "Person", "string", "Shape", "u16"), name))
 		name = outer
+		names = append(names, name)
 	}
 	fn := m.name("body")
 	s := m.known("T", "")
@@ -1469,6 +1501,7 @@ func (m *maker) ownSet() {
 		m.statement(s)
 	}
 	m.end(s)
+	m.opens(append(names, fn), []string{"[T " + name + "]"}, []string{"T"}, list)
 	if m.often(50) {
 		return
 	}

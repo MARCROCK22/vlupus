@@ -130,8 +130,8 @@ func (j *constraintJudge) judge(dir string, list []piece) {
 	}
 }
 
-// closed tells what V says about the functions with type parameters without a constraint when
-// there are types in their place, for those with lines that only vlupus says something about.
+// closed tells what V says about the generic functions when there are types in the place of their
+// type parameters, for those with lines that only vlupus says something about.
 func (j *constraintJudge) closed(dir string, list []piece, v []ruled, l []remarks, second []*ruled) []remarks {
 	out := make([]remarks, len(list))
 	var all []piece
@@ -163,7 +163,7 @@ func (j *constraintJudge) closed(dir string, list []piece, v []ruled, l []remark
 		}
 	}
 	if j.show {
-		fmt.Println("// With types in the place of the type parameters without a constraint:")
+		fmt.Println("// With types in the place of the type parameters:")
 		j.print(all, said, make([]remarks, len(all)))
 	}
 	return out
