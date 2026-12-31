@@ -41,6 +41,9 @@ type instanceKey struct {
 // other types each time.
 const maxRequests = 200
 
+// maxParts is how many parts the types of one can have: they can also double each time.
+const maxParts = 100
+
 // argsOf returns where to put the type arguments of a call of o if it is one to read as an
 // instance, or else nil. fixed are the arguments of the type that has the method o.
 func (c *checker) argsOf(o *Object, given map[string]Type, fixed []Type) map[string]Type {
@@ -67,10 +70,13 @@ func (c *checker) argsOf(o *Object, given map[string]Type, fixed []Type) map[str
 
 // request records a call of o with as for its type parameters, if all are known.
 func (c *checker) request(o *Object, as map[string]Type) {
+	parts := 0
 	for _, id := range ParamsOf(o.Node.(*syntax.FnDecl)) {
-		if as[id.Name] = settle(as[id.Name]); !known(as[id.Name]) {
+		t := settle(as[id.Name])
+		if has(t, func(Type) bool { parts++; return parts > maxParts }) || !known(t) {
 			return
 		}
+		as[id.Name] = t
 	}
 	c.info.asks = append(c.info.asks, request{o, as})
 }

@@ -1144,6 +1144,17 @@ fn main() {
 	}
 }
 
+// TestEndlessInstances reads functions that call themselves with larger types each time, for which
+// V does not end.
+func TestEndlessInstances(t *testing.T) {
+	const pair = "struct Pair[A, B] {\n\ta A\n\tb B\n}\n\n"
+	for _, next := range []string{"[x]", "&x", "{\n\t\tx: x\n\t}", "Pair[T, T]{x, x}"} {
+		src := pair + "fn grow[T](x T) {\n\tgrow(" + next + ")\n\tprintln(x.nope) // ERROR `int` has no field or method `nope`, when `T` is `int`\n}\n\nfn main() {\n\tgrow(1)\n}\n"
+		path := filepath.Join(vtest.Write(t, "-- a.v --\n"+src), "a.v")
+		verify(t, cache.New(vtest.Config()), path)
+	}
+}
+
 // TestTypes checks the types that values with several ones have, with what V said of each.
 func TestTypes(t *testing.T) {
 	const program = `
