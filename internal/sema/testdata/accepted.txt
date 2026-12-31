@@ -3811,6 +3811,7 @@ fn main() {
 	}
 	println(total(screen.columns) + int(screen.rows[0]))
 	println(sizeof([]u7{len: 8, packed: true}))
+}
 -- generic_literals_as_wanted.v --
 interface Shape {
 	area() f64
