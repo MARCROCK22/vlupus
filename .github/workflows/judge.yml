@@ -13,7 +13,7 @@ on:
 
 permissions:
   contents: read
-  actions: read # the answers of V are artifacts of another run
+  actions: read # V, and its answers, are artifacts of other runs
 
 concurrency:
   group: judge-${{ github.ref }}
@@ -37,21 +37,26 @@ jobs:
           awk -v t="$track" -v v="$v" 'BEGIN { all = sub(/-?all$/, "", t) } t == $1 || all && index($1, t) == 1 { for (i = 1; i <= $2; i++) printf "%s{\"track\":\"%s\",\"shard\":\"%d/%d\",\"v\":\"%s\"}", n++ ? "," : "parts=[", $1, i, $2, $3 ? $3 : v } END { if (!n) exit 1; print "]" }' cmd/vjudge/tracks.txt >>"$GITHUB_OUTPUT"
           echo "master=$(grep -q '"v":"master"' "$GITHUB_OUTPUT" && echo true)" >>"$GITHUB_OUTPUT"
 
-  # The V that all the parts use, which is only built if its master has changed.
+  # The V that all the parts use. It takes some minutes, so that of another run is used if it is
+  # of the same commit, of any branch of this repository.
   v:
     needs: plan
     if: needs.plan.outputs.master
     runs-on: ubuntu-latest
+    outputs:
+      name: v-${{ steps.last.outputs.commit }}
+      run: ${{ steps.last.outputs.run || github.run_id }}
     steps:
       - id: last
-        run: echo "commit=$(git ls-remote https://github.com/vlang/v refs/heads/master | cut -f 1)" | tee -a "$GITHUB_OUTPUT"
-      - id: kept
-        uses: actions/cache@v6
-        with:
-          path: ${{ runner.temp }}/v.tar.zst
-          key: v-master-${{ steps.last.outputs.commit }}
+        run: |
+          commit=$(git ls-remote https://github.com/vlang/v refs/heads/master | cut -f 1)
+          test -n "$commit"
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=v-$commit" --jq '[.artifacts[] | select(.expired | not) | .workflow_run | select(.head_repository_id == .repository_id) | .id][0] // empty')
+          printf 'commit=%s\nrun=%s\n' "$commit" "$run" | tee -a "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: Build it
-        if: steps.kept.outputs.cache-hit != 'true'
+        if: "!steps.last.outputs.run"
         working-directory: ${{ runner.temp }}
         run: |
           git init -q v
@@ -66,8 +71,9 @@ jobs:
           tar -c --exclude=.git --exclude=v/vc --exclude=v/v1 --exclude=v/v2 v | zstd -T0 -12 -o v.tar.zst
           ls -l v.tar.zst
       - uses: actions/upload-artifact@v7
+        if: "!steps.last.outputs.run"
         with:
-          name: v
+          name: v-${{ steps.last.outputs.commit }}
           path: ${{ runner.temp }}/v.tar.zst
           compression-level: 0
           retention-days: 7
@@ -94,7 +100,9 @@ jobs:
       - uses: actions/download-artifact@v8
         if: matrix.part.v == 'master'
         with:
-          name: v
+          name: ${{ needs.v.outputs.name }}
+          run-id: ${{ needs.v.outputs.run }}
+          github-token: ${{ github.token }}
           path: ${{ runner.temp }}
       - name: The code of V, of its master
         if: matrix.part.v == 'master'

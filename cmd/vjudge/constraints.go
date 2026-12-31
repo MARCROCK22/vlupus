@@ -363,7 +363,8 @@ func writePieces(dir string, list []piece, which []int, end string) (path string
 	for _, i := range which {
 		starts = append(starts, line)
 		for _, l := range list[i].lines {
-			b.WriteString(l.text + "\n")
+			b.WriteString(l.text)
+			b.WriteByte('\n')
 		}
 		line += len(list[i].lines)
 	}

@@ -1023,7 +1023,7 @@ func (m *maker) body() {
 		m.statement(s)
 	}
 	m.end(s)
-	m.uses(name, s, c)
+	m.uses(name, c)
 }
 
 // returned is what the functions return, and the values that do most times.
@@ -1074,7 +1074,7 @@ func (m *maker) giveBack(s *scope) {
 
 // uses calls the function that a piece has, or not: V looks at its body anyway if all its type
 // parameters have constraints.
-func (m *maker) uses(name string, s *scope, constraint string) {
+func (m *maker) uses(name, constraint string) {
 	if m.often(60) {
 		return
 	}
