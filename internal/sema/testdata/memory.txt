@@ -496,3 +496,259 @@ fn generic[T](mut a []T, m map[string]T) &T {
 	_ = &5
 	return &a[0]
 }
+-- shared_changed.v --
+struct Counter {
+mut:
+	n    int
+	list []int
+}
+
+fn (c Counter) get() int {
+	return c.n
+}
+
+fn (mut c Counter) add() {
+	c.n++
+}
+
+fn (shared c Counter) both() {
+	lock c {
+		c.n++
+	}
+	c.n++ // ERROR `c` is `shared`: change it in `lock c { ... }`
+}
+
+struct App {
+mut:
+	count shared Counter
+	list  shared []int
+	names shared map[string]int
+}
+
+fn change(mut c Counter) {}
+
+fn (mut a App) work() {
+	a.count.n = 1 // ERROR `a.count` is `shared`: change it in `lock a.count { ... }`
+	a.list << 1 // ERROR `a.list` is `shared`: change it in `lock a.list { ... }`
+	a.names['a'] = 1
+	a.names.delete('a')
+	a.count.add() // ERROR `a.count` is `shared`, and `add` changes it: call it in `lock a.count { ... }`
+	lock a.count {
+		a.count.n = 1
+		a.list << 1 // ERROR `a.list` is `shared`: change it in the lock around this too: add it to its list
+	}
+	rlock a.count {
+		a.count.n = 1 // ERROR an `rlock` only lets `a.count` be read: change it in a `lock`
+	}
+}
+
+fn main() {
+	shared c := Counter{}
+	shared list := [1]
+	shared names := {
+		'a': 1
+	}
+	c.n = 1 // ERROR `c` is `shared`: change it in `lock c { ... }`
+	c.n++ // ERROR `c` is `shared`: change it in `lock c { ... }`
+	c.n += 1 // ERROR `c` is `shared`: change it in `lock c { ... }`
+	c.list << 1
+	c.list[0] = 1 // ERROR `c` is `shared`: change it in `lock c { ... }`
+	c = Counter{} // ERROR `c` is `shared`: change it in `lock c { ... }`
+	c.add() // ERROR `c` is `shared`, and `add` changes it: call it in `lock c { ... }`
+	c.both()
+	change(mut c) // ERROR `c` is `shared`: pass it as `mut` in `lock c { ... }`
+	list << 1
+	list[0]++
+	list[0] = 1 // ERROR `list` is `shared`: change it in `lock list { ... }`
+	list.clear() // ERROR `list` is `shared`, and `clear` changes it: call it in `lock list { ... }`
+	list = [1] // ERROR `list` is `shared`: change it in `lock list { ... }`
+	names['a'] = 1
+	names['a']++
+	names.delete('a')
+	names = {} // ERROR `names` is `shared`: change it in `lock names { ... }`
+	for mut e in list { // ERROR `list` is `shared`: change its elements in `lock list { ... }`
+		e++
+	}
+	lock c, list {
+		c.n = 1
+		c.add()
+		change(mut c)
+		list[0] = c.n
+		list.clear()
+		names['a'] = 1 // ERROR `names` is `shared`: change it in the lock around this too: add it to its list
+	}
+	rlock c; lock list {
+		list << c.n
+		list[0] = 1
+		c.n = 1 // ERROR an `rlock` only lets `c` be read: change it in a `lock`
+		change(mut c) // ERROR an `rlock` only lets `c` be read: change it in a `lock`
+		c.add()
+	}
+	rlock names {
+		names['a'] = 1 // ERROR an `rlock` only lets `names` be read: change it in a `lock`
+		names.delete('a') // ERROR an `rlock` only lets `names` be read: change it in a `lock`
+	}
+	unsafe {
+		c.n = 1 // ERROR `c` is `shared`: change it in `lock c { ... }`
+	}
+	mut all := []shared Counter{}
+	all[0].n = 1 // ERROR the elements of `all` are `shared`: give this one a name, with `shared x := all[0]`, and lock that
+	shared first := all[0]
+	lock first {
+		first.n = 1
+	}
+	defer {
+		c.n = 1 // ERROR `c` is `shared`: change it in `lock c { ... }`
+	}
+	return
+}
+-- shared_read.v --
+struct Counter {
+mut:
+	n    int
+	name string
+	list []int
+}
+
+fn (c Counter) get() int {
+	return c.n
+}
+
+struct App {
+mut:
+	count shared Counter
+	names shared map[string]int
+}
+
+fn see(c Counter) {}
+
+fn number(n int) {}
+
+fn lend(shared c Counter) {}
+
+fn (a App) work() {
+	println(a.count.n) // ERROR `a.count` is `shared`: read it in `rlock a.count { ... }`
+	println(a.names['a'])
+	println(a.names.len)
+	println('${a.count.n} ${a.names.len}') // ERROR `a.count` is `shared`: read it in `rlock a.count { ... }`
+	n := a.count.n
+	see(a.count) // ERROR `a.count` is `shared`: read it in `rlock a.count { ... }`
+	number(n)
+	number(a.count.n) // ERROR `a.count` is `shared`: read it in `rlock a.count { ... }`
+	number(a.count.get()) // ERROR `a.count` is `shared`: read it in `rlock a.count { ... }`
+	rlock a.count {
+		see(a.count)
+		println(a.count.get())
+	}
+}
+
+fn main() {
+	shared c := Counter{}
+	shared list := [1]
+	shared names := {
+		'a': 1
+	}
+	println(c) // ERROR `c` is `shared`: read it in `rlock c { ... }`
+	println(c.n) // ERROR `c` is `shared`: read it in `rlock c { ... }`
+	println(c.n + 1)
+	println(list[0]) // ERROR `list` is `shared`: read it in `rlock list { ... }`
+	println(list.len) // ERROR `list` is `shared`: read it in `rlock list { ... }`
+	println(names['a'] or { 1 })
+	println(names['a'])
+	println('${c.n} ${list.len}') // ERROR `c` is `shared`: read it in `rlock c { ... }` // ERROR `list` is `shared`: read it in `rlock list { ... }`
+	println('${names['a']} ${names.len}')
+	other := c // ERROR `c` is `shared`: read it in `rlock c { ... }`
+	n := c.n
+	mut last := 0
+	last = c.n
+	if c.n == n {
+	}
+	for i in list {
+		number(i)
+	}
+	number(c.n) // ERROR `c` is `shared`: read it in `rlock c { ... }`
+	number(c.get()) // ERROR `c` is `shared`: read it in `rlock c { ... }`
+	number(-c.n)
+	see(c) // ERROR `c` is `shared`: read it in `rlock c { ... }`
+	lend(shared c)
+	_ = c.get() // ERROR `c` is `shared`: read it in `rlock c { ... }`
+	_ = c.name.to_upper() // ERROR `c` is `shared`: read it in `rlock c { ... }`
+	_ = c.n.str() // ERROR `c` is `shared`: read it in `rlock c { ... }`
+	_ = c.name.len
+	_ = list.map(it + 1)
+	_ = list.first()
+	mut plain := [1]
+	plain << c.n
+	_ = plain.contains(c.n)
+	lock c {
+		println(c.n)
+		println(list) // ERROR `list` is `shared`: read it in the lock around this too: add it to its list
+		here := c
+		see(here)
+	}
+	total := rlock c, list { c.n + list.len }
+	all := [shared c]
+	println(all[0].n)
+	println('${other} ${last} ${total}')
+}
+-- locks.v --
+struct Counter {
+mut:
+	n int
+}
+
+struct App {
+mut:
+	count shared Counter
+	plain Counter
+}
+
+fn made() App {
+	return App{}
+}
+
+fn (shared c Counter) both() {}
+
+const limit = 1
+
+fn main() {
+	shared c := Counter{}
+	shared list := [1]
+	mut plain := Counter{}
+	mut app := App{}
+	lock plain { // ERROR `plain` is not `shared`: only that needs a `lock`, and can have one
+		plain.n++
+	}
+	rlock limit { // ERROR `limit` is not `shared`: only that needs a `lock`, and can have one
+	}
+	lock app.count {
+	}
+	lock app.plain { // ERROR the field `plain` is not `shared`: only that needs a `lock`, and can have one
+	}
+	lock made().count { // ERROR a `lock` needs something that stays: keep what `made()` returns in a variable
+	}
+	lock c, c { // ERROR `c` is already locked
+	}
+	lock c {
+		lock list { // ERROR a `lock` cannot be inside of another: list everything in the first one
+		}
+	}
+	lock c {
+		c.both() // ERROR `both` locks what it is called on: call it out of this lock
+		if c.n == 1 {
+			rlock list { // ERROR a `lock` cannot be inside of another: list everything in the first one
+			}
+		}
+	}
+	lock {
+	}
+}
+
+fn generic[T](x T) {
+	shared c := x
+	c.n = 1
+	println(c)
+	mut plain := 1
+	lock plain {
+	}
+}

@@ -237,9 +237,9 @@ func (c *checker) exprStmt(x syntax.Expr) {
 		c.record(x, Void)
 		return
 	case *syntax.Lock:
-		n := c.lock(x)
+		unlock := c.locking(x)
 		c.blockIn(x.Body, place{loop: c.place.loop, value: true, stays: true, unseen: c.place.unseen})
-		c.locked = c.locked[:n]
+		unlock()
 		c.record(x, Void)
 		return
 	}
@@ -344,6 +344,9 @@ func (c *checker) push(x *syntax.Binary, lt Type, arr *Array) {
 	}
 	if !c.locksItself(x.X) {
 		c.mutable(x.X, "append to it")
+		if c.shares() {
+			c.changesUnlocked(x.X, appended)
+		}
 	}
 	if _, isLit := x.X.(*syntax.ArrayLit); isLit {
 		c.rule(x.X, Error, "assign", "`<<` needs a variable, and this is only a value")
@@ -592,6 +595,10 @@ func (c *checker) define(s *syntax.DefineStmt) {
 		c.nameOf(v.Name)
 		o := c.bind(v.Name, VarObj, settle(types[i]), mut)
 		o.Node = v
+		if c.shares() && len(s.Rhs) == len(s.Vars) {
+			c.takenUnlocked(s.Rhs[i])
+		}
+		c.sharing = c.sharing || v.Kind == syntax.KwShared
 		if len(s.Rhs) == len(s.Vars) {
 			if v.Mut {
 				c.share(o, s.Rhs[i])
@@ -969,6 +976,9 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 			c.target(l, s.Op)
 			c.overwritten(l, s.Op)
 			c.mutable(l, "assign to it")
+			if c.shares() {
+				c.changesUnlocked(l, assigned)
+			}
 			c.immutableField(l)
 			if len(s.Lhs) == len(s.Rhs) {
 				c.changesShared(l, s.Rhs[i])
@@ -1285,6 +1295,9 @@ func (c *checker) forIn(s *syntax.ForIn) {
 		case *Array, *Fixed, *Map:
 			if len(s.Vars) > 0 && s.Vars[len(s.Vars)-1].Mut {
 				c.mutableList(s.X)
+				if c.shares() {
+					c.loopedUnlocked(s.X)
+				}
 			}
 		}
 		switch u := u.(type) {

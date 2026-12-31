@@ -137,6 +137,9 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 			} else if t == Void {
 				c.noValue(p)
 			}
+			if c.shares() {
+				c.needsLock(p)
+			}
 		}
 		for _, w := range x.Formats { // V only looks at a name, and goes without the rest
 			name := w
@@ -220,9 +223,9 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		}
 		return t
 	case *syntax.Lock:
-		n := c.lock(x)
+		unlock := c.locking(x)
 		t, ends := c.blockValue(x.Body, want)
-		c.locked = c.locked[:n]
+		unlock()
 		if ends {
 			return nil
 		}
@@ -558,18 +561,6 @@ func (c *checker) ident(x *syntax.Ident) Type {
 	}
 	c.errorf(x, "undefined", "undefined name `"+name+"`")
 	return nil
-}
-
-// lock reads what a lock is taken on. It returns how many there were before.
-func (c *checker) lock(x *syntax.Lock) int {
-	n := len(c.locked)
-	for _, e := range x.Exprs {
-		c.value(e, nil)
-		if p := path(e); p != "" {
-			c.locked = append(c.locked, p)
-		}
-	}
-	return n
 }
 
 // global finds a `__global` of an imported module, which needs no qualifier.
@@ -1508,6 +1499,9 @@ func (c *checker) postfix(x *syntax.Postfix) Type {
 	case syntax.Inc, syntax.Dec:
 		c.target(x.X, x.Op)
 		c.mutable(x.X, "change it")
+		if c.shares() {
+			c.changesUnlocked(x.X, stepped)
+		}
 		c.movesBy(x, x.X, x.Op, t, nil)
 		if b, ok := c.under(t).(*Basic); ok && (b == String || b == Bool) {
 			c.errorf(x, "operand", "`"+x.Op.String()+"` needs a number, not `"+c.fmt(t)+"`")

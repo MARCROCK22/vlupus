@@ -44,9 +44,15 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		if m != nil && m.Mut {
 			c.mutableReceiver(sel.X, m)
 		}
+		if m != nil && m.Obj != nil && m.Obj.Kind == MethodObj && c.shares() {
+			c.calledUnlocked(sel.X, m)
+		}
 		if sel.Sel.Name == "str" && len(x.Args) == 0 && (m == nil || m.Obj != nil && m.Obj.Kind == FieldObj) {
 			_, module := recv.(*moduleRef)
 			if _, ok := c.base(ft).(*Fn); !ok && !module {
+				if c.shares() {
+					c.needsLock(sel.X)
+				}
 				if c.lastUse(sel) == nil {
 					c.role(sel.Sel, OwnMethod, nil)
 				}
@@ -352,6 +358,9 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 				if i < len(f.Params) && f.Params[i].Mut && !a.Mut {
 					c.needsMut(a.X, t, name, &f.Params[i])
 				}
+				if c.shares() && (obj.Name != "copy" || i > 0) {
+					c.printed(a.X)
+				}
 			}
 			return f.Ret
 		}
@@ -529,6 +538,9 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 			pt = hint(p.Type, false)
 		}
 		pos++
+		if p != nil && obj != nil && c.shares() && c.passedUnlocked(a, p, obj) {
+			continue
+		}
 		if p == nil || foreign {
 			if r, ok := at.(*Result); ok && foreign {
 				c.mustUnwrap(a.X, r)
@@ -880,6 +892,9 @@ func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Me
 	}
 	if m != nil && m.Mut {
 		c.mutableReceiver(sel.X, m)
+	}
+	if m != nil && m.Obj != nil && c.shares() {
+		c.calledUnlocked(sel.X, m)
 	}
 	name, arg := sel.Sel.Name, x.Args[0].X
 	s := c.open(syntax.Span{P: x.LParen, E: int32(x.End())})

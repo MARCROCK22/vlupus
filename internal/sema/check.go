@@ -208,6 +208,9 @@ type checker struct {
 	self      *syntax.Param     // the receiver of the method being read
 	recv      Type              // what the last selector was applied to
 	locked    []string          // the paths that `lock` statements around have made mutable
+	reading   []bool            // which of them can only be read
+	locks     int               // how many of those statements there are
+	sharing   bool              // a variable that is `shared` was seen
 	loops     int               // nesting of loops inside the function
 	labels    []*Object         // those of the loops around, the innermost last
 	unsafe    int               // nesting of unsafe blocks, where anything can be changed
@@ -1261,6 +1264,7 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 			if d.Receiver.Name != nil {
 				o := c.bind(d.Receiver.Name, ParamObj, t, d.Receiver.Mut)
 				o.Node = d.Receiver
+				c.sharing = c.sharing || d.Receiver.Kind == syntax.KwShared
 				defer func(old *syntax.Param) { c.self = old }(c.self)
 				c.self = d.Receiver
 			}
@@ -1478,6 +1482,7 @@ func (c *checker) params(params []*syntax.Param, ret syntax.Expr) Type {
 		if p.Name != nil {
 			o := c.bind(p.Name, ParamObj, t, p.Mut)
 			o.Node = p
+			c.sharing = c.sharing || p.Kind == syntax.KwShared
 		}
 	}
 	if ret == nil {
