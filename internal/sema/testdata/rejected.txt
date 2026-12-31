@@ -2924,11 +2924,28 @@ fn main() {
 	println('${name:(-no_width)}') // ERROR undefined name `no_width`
 	println('${2.5:(n).(no_width)f}') // ERROR undefined name `no_width`
 }
+-- conversion_to_a_parameter.v --
+fn is_zero_of[T](x T) bool {
+	return T() == x // ERROR `T()` needs a value
+}
+
+fn main() {
+	println(is_zero_of(3))
+}
 -- conversions_that_lack_a_value.v --
 type Metres = int
 
 fn plus(a int, b int) int {
 	return a + b
+}
+
+struct Zeros {
+	a int
+	b int
+}
+
+fn is_none[T](x T) bool {
+	return int(x) == int()
 }
 
 fn main() {
@@ -2942,7 +2959,7 @@ fn main() {
 	if string() == '' { // ERROR `string()` needs a value
 		println(n)
 	}
-	if !(int() == 0) { // ERROR `!` needs a `bool`, not `int`
+	if !(int() == 0) { // ERROR `int()` needs a value
 		println(n)
 	}
 	for Metres() == 1 { // ERROR `Metres()` needs a value
@@ -2966,6 +2983,17 @@ fn main() {
 	println([]int()) // ERROR `[]int()` needs a value
 	println(plus(1,
 		int())) // ERROR `int()` needs a value
+	mut list := [int(), 3] // ERROR `int()` needs a value
+	list << int() // ERROR `int()` needs a value
+	x := int() + 1 // ERROR `int()` needs a value
+	y := (int()) // ERROR `int()` needs a value
+	println('${int()} ${list[int()]} ${x + y}') // ERROR `int()` needs a value // ERROR `int()` needs a value
+	println(Zeros{ a: int() }) // ERROR `int()` needs a value
+	println(Zeros()) // ERROR `Zeros()` needs a value
+	for i in 0 .. int() { // ERROR `int()` needs a value
+		println(i)
+	}
+	println(is_none(n))
 }
 -- conversions_of_several_values.v --
 type Seconds = int
@@ -3989,4 +4017,59 @@ fn main() {
 	as_converted(1)
 	println(as_limited(1))
 	y := 5 as // ERROR `as` takes a value out of a sum type or an interface, and `int` is neither
+}
+-- values_left_over.v --
+struct LeftOver {
+	a int = int(1, 2) // ERROR a conversion to `int` takes only one value, got 2
+	b int
+}
+
+fn both_of(a int, b int) int {
+	return a + b
+}
+
+fn main() {
+	mut kept := [1]
+	for i in 0 .. 2 {
+		kept << int(i, 0) // ERROR a conversion to `int` takes only one value, got 2
+		both_of(int(i, 0), i) // ERROR a conversion to `int` takes only one value, got 2
+	}
+	for kept.len < 9 {
+		kept << int(1, kept.len) // ERROR a conversion to `int` takes only one value, got 2
+	}
+	for kept.len < int(12, 0) { // ERROR a conversion to `int` takes only one value, got 2
+		kept << 1
+	}
+	for kept.len > 0 && kept.contains(int(99, 0)) { // ERROR a conversion to `int` takes only one value, got 2
+		println(kept)
+	}
+	kept << int(1, both_of(1, 2)) // ERROR a conversion to `int` takes only one value, got 2
+	both_of(int(1, 0), both_of(1, 2)) // ERROR a conversion to `int` takes only one value, got 2
+	both_of(int(1, 0), C.EOF) // ERROR a conversion to `int` takes only one value, got 2
+	if kept.len > 1 {
+		both_of(both_of(int(1, 0), 2), both_of(1, 2)).str() // ERROR a conversion to `int` takes only one value, got 2
+	}
+	list := [int(1, 2), 3] // ERROR a conversion to `int` takes only one value, got 2
+	nested := [[int(1, 2)], [ // ERROR a conversion to `int` takes only one value, got 2
+		int(3, 4), // ERROR a conversion to `int` takes only one value, got 2
+	]]
+	named := {
+		1: int(1, 2) // ERROR a conversion to `int` takes only one value, got 2
+	}
+	some := LeftOver{
+		b: int(1, 2) // ERROR a conversion to `int` takes only one value, got 2
+	}
+	x := int(1, 2) // ERROR a conversion to `int` takes only one value, got 2
+	mut a, mut b := 1, int(2, 3) // ERROR a conversion to `int` takes only one value, got 2
+	a, b = 3, int(1, 2) // ERROR a conversion to `int` takes only one value, got 2
+	match a {
+		int(1, 2) { println(b) } // ERROR a conversion to `int` takes only one value, got 2
+		else { println(x) }
+	}
+	for i in [int(1, 2)] { // ERROR a conversion to `int` takes only one value, got 2
+		println(i)
+	}
+	assert 1 == int(1, 'one') // ERROR a conversion to `int` takes only one value, got 2
+	assert bool(true, 'yes') // ERROR a conversion to `bool` takes only one value, got 2
+	println('${list} ${nested} ${named} ${some} ${unsafe { u8(1, 2) }}') // ERROR a conversion to `u8` takes only one value, got 2
 }

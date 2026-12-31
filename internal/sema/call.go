@@ -102,18 +102,27 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 	as := c.argsOf(obj, c.explicit, fixed)
 	switch t := ft.(type) {
 	case *typeValue: // a cast
-		cast := syntax.Casts(x.Fn) && len(c.tparams) == 0
-		if n := len(x.Args); n == 0 && cast {
-			c.empty, c.zero = x, t.T
-		} else if n > 1 && cast { // V takes the others for what comes after it
-			c.errorf(syntax.Span{P: x.Args[1].P, E: x.Args[n-1].E}, "count", "a conversion to `"+c.fmt(t.T)+"` takes only one value, got "+strconv.Itoa(n))
-		} else if n == 1 {
+		n := len(x.Args)
+		if n == 1 {
 			if _, missing := x.Args[0].X.(*syntax.BadExpr); missing {
-				c.lacksValue(x)
-				return t.T
+				n = 0
 			}
 		}
-		for _, a := range x.Args {
+		_, isParam := t.T.(*TypeParam)
+		if n == 0 {
+			if isParam || known(t.T) && len(c.tparams) == 0 { // V does not look at the others in the instances of a function
+				c.errorf(x, "count", "`"+c.unit.File.Src[x.Fn.Pos():x.Fn.End()]+"()` needs a value")
+			}
+			return t.T
+		}
+		if n > 1 && syntax.Casts(x.Fn) { // V takes the others for what comes after it
+			c.errorf(syntax.Span{P: x.Args[1].P, E: x.Args[n-1].E}, "count", "a conversion to `"+c.fmt(t.T)+"` takes only one value, got "+strconv.Itoa(n))
+		}
+		for i, a := range x.Args {
+			if i > 0 {
+				c.value(a.X, nil)
+				continue
+			}
 			if _, isIdent := a.X.(*syntax.Ident); isIdent && t.T == nil {
 				c.expr(a.X, nil)
 				continue

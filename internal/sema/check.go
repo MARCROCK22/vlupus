@@ -203,9 +203,6 @@ type checker struct {
 	nameOnly bool                 // V finds the types of the modules that are imported without their module
 	ending   *syntax.OrExpr       // that ends the block being typed, and need not have a value
 	imports  []*syntax.ImportDecl // the ones that have been used
-	// empty is the last conversion without a value, and zero the type of what it gives.
-	empty *syntax.Call
-	zero  Type
 	// ends is the last call to a function that never returns.
 	ends      *syntax.Call
 	self      *syntax.Param     // the receiver of the method being read

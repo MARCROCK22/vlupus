@@ -352,7 +352,7 @@ func (p *parser) looksStructLit() bool {
 }
 
 func (p *parser) structLit(typ Expr) Expr {
-	s, open := &StructLit{Type: typ, LBrace: p.pos()}, p.i
+	s := &StructLit{Type: typ, LBrace: p.pos()}
 	p.opens()
 	p.within(func() {
 		p.list(RBrace, func() {
@@ -383,9 +383,6 @@ func (p *parser) structLit(typ Expr) Expr {
 			}
 		})
 	})
-	if _, isArray := typ.(*ArrayType); !isArray {
-		p.severalSince(open)
-	}
 	s.Span = p.span(int32(typ.Pos()))
 	p.checkLit(s)
 	return s
@@ -524,11 +521,7 @@ func (p *parser) callOf(fn Expr, cast bool) *Call {
 		for {
 			p.skipSemis()
 			if p.k() == RParen {
-				if c.RParen = p.pos(); cast {
-					p.empty = p.i
-				} else if p.empty > open && p.casts == 0 {
-					p.checkLast(c)
-				}
+				c.RParen = p.pos()
 				p.next()
 				return
 			}
@@ -541,11 +534,10 @@ func (p *parser) callOf(fn Expr, cast bool) *Call {
 				x := p.expr(precLowest)
 				c.Args = append(c.Args, &Arg{Span: p.span(p.toks[before].Pos), X: x})
 				for p.k() == Comma && p.closed(open) && p.allClosed(open) {
-					if p.next(); p.k() == RParen {
-						p.forgive()
+					if comma := p.next(); p.k() == RParen {
+						p.errorAt(comma.Pos, comma.End, "a conversion takes only one value")
 						break
 					}
-					p.several = p.i
 					c.Args = append(c.Args, p.arg())
 				}
 				if p.k() == RParen {
@@ -586,118 +578,6 @@ func (p *parser) callOf(fn Expr, cast bool) *Call {
 	p.casts = min(p.casts, casts)
 	c.Span = p.span(int32(fn.Pos()))
 	return c
-}
-
-// checkLast puts a BadExpr in a cast without a value that is at the end of what a call takes, where
-// it needs one: V takes the `)` of the cast for its value and the next one for its end, so that the
-// call has none.
-func (p *parser) checkLast(c *Call) {
-	if len(c.Args) == 0 {
-		return
-	}
-	x := emptyCast(c.Args[len(c.Args)-1].X)
-	if x == nil || strings.ContainsAny(p.src[x.RParen:c.RParen], "\n,") { // any of them ends the cast
-		return
-	}
-	for i := 1; p.peek(i).Kind == RParen; i++ {
-		if !slices.Contains(p.pairs()[p.decl:p.i], int32(p.i+i)) { // it closes nothing but this
-			p.forgive()
-			return
-		}
-	}
-	at := Span{x.RParen, x.RParen}
-	x.Args = []*Arg{{Span: at, X: &BadExpr{exprNode: exprNode{at}}}}
-}
-
-// emptyCast returns the cast without a value whose end for V is that of x.
-func emptyCast(x Expr) *Call {
-	switch x := x.(type) {
-	case *Call:
-		if n := len(x.Args); n > 0 {
-			if c := emptyCast(x.Args[n-1].X); c != nil {
-				return c
-			}
-		} else if Casts(x.Fn) {
-			return x
-		}
-		return emptyCast(x.Fn)
-	case *Paren:
-		return emptyCast(x.X)
-	case *Unary:
-		return emptyCast(x.X)
-	case *Selector:
-		return emptyCast(x.X)
-	case *Binary:
-		if c := emptyCast(x.X); c != nil {
-			return c
-		}
-		return emptyCast(x.Y)
-	}
-	return nil
-}
-
-// afterCast returns what V takes for other statements in x, a statement with a cast whose last
-// value, that is not the only one, is at the given place: the cast ends at the comma, and then its
-// `)` closes the call that it is in.
-func afterCast(x Expr, at int32) []Expr {
-	switch x := x.(type) {
-	case *Call:
-		if at < x.LParen {
-			return afterCast(x.Fn, at)
-		}
-		cast := Casts(x.Fn)
-		for i, a := range x.Args {
-			if cast && i > 0 || a.P > at {
-				var rest []Expr
-				for _, a := range x.Args[i:] {
-					rest = append(rest, a.X)
-				}
-				return rest
-			}
-		}
-	case *Selector:
-		return afterCast(x.X, at)
-	case *Postfix:
-		return afterCast(x.X, at)
-	case *Unary:
-		return afterCast(x.X, at)
-	case *OrExpr:
-		return afterCast(x.X, at)
-	case *Binary:
-		if int(at) < x.Y.Pos() {
-			return afterCast(x.X, at)
-		}
-		return afterCast(x.Y, at)
-	}
-	return nil
-}
-
-// isUnused reports whether V refuses x as a statement, as it does nothing.
-func isUnused(x Expr) bool {
-	switch x := x.(type) {
-	case *Paren:
-		return isUnused(x.X)
-	case *Call:
-		return Casts(x.Fn)
-	case *Selector: // of C, V does not know what it is
-		c, ok := x.X.(*Ident)
-		return !ok || c.Name != "C"
-	case *Ident, *Index, *Lit, *StringLit, *StructLit, *ArrayLit, *MapLit, *EnumVal:
-		return true
-	case *Unary:
-		return x.Op != Arrow
-	case *Binary:
-		return x.Op != Shl && x.Op != Shr && x.Op != UShr && x.Op != Arrow
-	}
-	return false
-}
-
-// severalSince notes that V takes a cast with several values that is after the token i: for it the
-// second one is another element, or the message of an `assert`.
-func (p *parser) severalSince(i int) {
-	if p.several > i {
-		p.forgive()
-	}
 }
 
 // isArg reports whether the brace at the cursor opens a map that is an argument, not the
@@ -1313,7 +1193,7 @@ func (p *parser) arrayExpr() Expr {
 
 // elements parses a list after the bracket that opens it.
 func (p *parser) elements(start int32) Expr {
-	a, open := &ArrayLit{}, p.i
+	a := &ArrayLit{}
 	p.within(func() {
 		p.inList = true
 		for p.skipSemis(); p.k() != RBrack && p.k() != EOF && p.k() != RBrace && !p.startsDecl(); p.skipSemis() {
@@ -1326,7 +1206,6 @@ func (p *parser) elements(start int32) Expr {
 		}
 	})
 	p.want(RBrack)
-	p.severalSince(open)
 	if p.k() == Not && p.attached() {
 		p.next()
 		a.Fixed = true
@@ -1422,7 +1301,7 @@ func (p *parser) typeAfterBrackets(j int) bool {
 }
 
 func (p *parser) mapLit() Expr {
-	start, errs, open := p.pos(), len(p.errs), p.i
+	start, errs := p.pos(), len(p.errs)
 	p.next()
 	m := &MapLit{}
 	p.within(func() {
@@ -1459,7 +1338,6 @@ func (p *parser) mapLit() Expr {
 			p.comma()
 		})
 	})
-	p.severalSince(open)
 	if m.Orm && len(p.errs) > errs && p.mentions("dynamic") && p.mentions("sql") { // V only keeps the words in it
 		p.errs = p.errs[:errs]
 		p.loose = append(p.loose, Error{Pos: start, End: p.prevEnd()})
@@ -1935,7 +1813,6 @@ func (p *parser) matchExpr(comptime bool, body func() *Block) *Match {
 					b.Conds = p.patterns()
 				} else {
 					p.withHeader(branchHeader, func() {
-						defer p.severalSince(p.i)
 						for {
 							b.Conds = append(b.Conds, p.matchCond())
 							if !p.got(Comma) {
@@ -2188,7 +2065,7 @@ func (p *parser) computed(from, to int) (list []Expr) {
 		}
 		l := newLexer(p.src[:to], from+i, (to-from)/4)
 		l.run(from+i, func() bool { return false })
-		q := &parser{src: p.src, all: p.all, toks: l.toks, inText: true, depth: p.depth, translated: p.translated, defers: p.defers, unsafes: p.unsafes}
+		q := &parser{src: p.src, all: p.all, toks: l.toks, depth: p.depth, translated: p.translated, defers: p.defers, unsafes: p.unsafes}
 		q.next()
 		x := q.expr(precLowest)
 		p.types = p.types || q.types
@@ -2205,7 +2082,7 @@ func (p *parser) interpolation(from, to int) (x Expr, format int) {
 	l := newLexer(p.src[:to], from, (to-from)/4)
 	l.run(from, func() bool { return false })
 	defer l.free()
-	q := &parser{src: p.src, all: p.all, toks: l.toks, partial: true, lends: true, inText: true, depth: p.depth, heads: p.heads, translated: p.translated, defers: p.defers, unsafes: p.unsafes}
+	q := &parser{src: p.src, all: p.all, toks: l.toks, partial: true, lends: true, depth: p.depth, heads: p.heads, translated: p.translated, defers: p.defers, unsafes: p.unsafes}
 	if q.k() == EOF {
 		p.errorAt(int32(from)-2, int32(to)+1, "empty interpolation")
 		return &BadExpr{exprNode: exprNode{Span{int32(from), int32(from)}}}, to

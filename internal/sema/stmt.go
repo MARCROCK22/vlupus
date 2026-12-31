@@ -2323,10 +2323,7 @@ func (c *checker) condition(x syntax.Expr, where string) {
 	if c.told() > told && c.fn != nil && slices.ContainsFunc(c.info.diags[told:], func(d Diag) bool { return d.Code == "undefined" && asks(x, d.Span.Pos()) }) {
 		c.fn.lost = true
 	}
-	u := c.under(t)
-	if x != c.empty && c.takesRest(x) && known(u) && u != Bool {
-		c.lacksValue(c.empty)
-	} else if b, ok := u.(*Basic); ok && b != Bool && b != Void && b != Nil {
+	if b, ok := c.under(t).(*Basic); ok && b != Bool && b != Void && b != Nil {
 		c.errorf(x, "condition", "the condition of `"+where+"` must be a `bool`, not `"+c.fmt(settle(t))+"`")
 	} else if _, wrapped := unwrap(t); wrapped {
 		c.mustUnwrap(x, t)

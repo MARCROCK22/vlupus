@@ -1740,7 +1740,7 @@ fn address(mut a Aa) bool {
 
 fn main() {
 	mut a := Aa{
-		x: int()
+		x: 1
 		y: 3
 	}
 	println(address(mut a))
@@ -3253,116 +3253,6 @@ fn main() {
 	println('${name:(n)} ${name:(-n)} ${name:-(n)} ${n:0(n)d} ${2.5:(n).(n)f}')
 	println('${name:(w.n)} ${name:(w.zz)} ${name:(n + zz)}')
 	println(w)
-}
--- conversions_without_value.v --
-type Meters = int
-
-struct Zeros {
-	a int
-	b int
-}
-
-fn sum_of(a int, b int) int {
-	return a + b
-}
-
-fn is_zero[T](x T) bool {
-	if T() == x {
-		return true
-	}
-	return false
-}
-
-fn main() {
-	n := 3
-	mut list := [int(), 3]
-	list << int()
-	x := int() + 1
-	y := (int()) << 4
-	z := i64(sum_of(1, int())) + 1
-	println('${int()} ${x} ${y} ${z} ${1 << int()} ${list[int()]}')
-	println(sum_of(int(), 1))
-	println(sum_of(
-		int(),
-		int()
-	))
-	println(Zeros{a: int()})
-	println([Meters()])
-	if n == int() || (int()) == n || bool() || bool() == true {
-		println(n)
-	}
-	for i in 0 .. int() {
-		println(i)
-	}
-	same := int() == 4
-	println(same + 1)
-	first := int() < 1 && true
-	println(first + 1)
-	println(is_zero[int](n))
-	println(sum_of(int(), int(),))
-	println(sum_of(1, int()
-	))
-	w := (sum_of(1, int()))
-	println(sum_of(1, int())))
-	$if haiku {
-		println(sum_of(1, int()))
-	}
-	assert w != int()
-}
--- conversions_with_several_values.v --
-struct Several {
-	a int = int(1, 2)
-	b int
-}
-
-fn both(a int, b int) int {
-	return a + b
-}
-
-fn main() {
-	mut kept := [1]
-	for i in 0 .. 2 {
-		kept << int(i, 0)
-		both(int(i, 0), i)
-	}
-	for kept.len < 9 {
-		kept << int(1, kept.len)
-	}
-	for kept.len < int(12, 0) {
-		kept << 1
-	}
-	for kept.len > 0 && kept.contains(int(99, 0)) {
-		println(kept)
-	}
-	kept << int(1, both(1, 2))
-	both(int(1, 0), both(1, 2))
-	both(int(1, 0), C.EOF)
-	if kept.len > 1 {
-		both(both(int(1, 0), 2), both(1, 2)).str()
-	}
-	list := [int(1, 2), 3]
-	nested := [[int(1, 2)], [
-		int(3, 4),
-	]]
-	named := {
-		1: int(1, 2)
-	}
-	some := Several{
-		b: int(1, 2)
-	}
-	x, y := int(1, 2)
-	mut a, mut b := 1, int(2, 3)
-	a, b = int(1, 2)
-	match a {
-		int(1, 2) { println(b) }
-		else { println(x + y) }
-	}
-	for i in [int(1, 2)] {
-		println(i)
-	}
-	assert 1 == int(1, 'one')
-	assert bool(true, 'yes')
-	println('${list} ${nested} ${named} ${some} ${unsafe { u8(1, 2) }}')
 }
 -- conditions_of_sort_taken.v --
 struct Ordered {
