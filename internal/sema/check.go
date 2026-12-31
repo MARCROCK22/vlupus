@@ -215,6 +215,7 @@ type checker struct {
 	defining  []*syntax.Binding // the names that `a, b :=` is about to declare
 	heading   headed            // what is being declared, while its types are read
 	bare      []bareFn          // the functions with type parameters that are named as values
+	holding   int               // nesting of what is compared by held
 	receiving bool              // checking what a branch of a select waits for
 	matched   *matched
 	instance  map[string]Type // what the type parameters are in a branch of $if T is string

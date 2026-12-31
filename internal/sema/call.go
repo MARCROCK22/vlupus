@@ -655,6 +655,9 @@ func (c *checker) implement(param, t Type, m map[string]Type) {
 var anyArgument = map[string]bool{"print": true, "println": true, "eprint": true, "eprintln": true, "panic": true, "copy": true}
 
 func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, pos int) {
+	if _, wrapped := unwrap(at); wrapped && (c.takesAll(pt) || pt == Voidptr && isPlace(a.X)) {
+		return
+	}
 	if r, ok := at.(*Result); ok && !c.assignable(pt, at) {
 		if c.lets(pt, r, "argument") {
 			c.dropped(a.X, r)
@@ -667,7 +670,7 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 		c.assign(a.X, pt, at, "argument")
 		return
 	}
-	if !c.assignableArg(pt, at) && !c.byReference(a.X, pt, at, "argument") {
+	if !c.assignableArg(pt, at) && !c.byReference(a.X, pt, at, "argument") && !(p.Mut && c.under(at) == Voidptr && !c.isSum(pt)) {
 		c.misfit(a.X, pt, at, name, p, pos)
 		return
 	}

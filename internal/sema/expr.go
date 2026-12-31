@@ -2259,6 +2259,7 @@ func (c *checker) mapLit(x *syntax.MapLit, want Type) Type {
 		return c.library("orm", "QueryData")
 	}
 	var key, val Type
+	want, _ = unwrap(want)
 	m, _ := c.base(want).(*Map)
 	if m != nil {
 		key, val = m.Key, m.Val

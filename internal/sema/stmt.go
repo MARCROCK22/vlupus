@@ -353,6 +353,9 @@ func (c *checker) push(x *syntax.Binary, lt Type, arr *Array) {
 		if f, isFixed := c.under(rt).(*Fixed); isFixed && c.assignable(arr.Elem, f.Elem) {
 			return
 		}
+		if rows, isList := c.under(rt).(*Array); isList && c.copiesRows(arr, rows) {
+			return
+		}
 		if _, isLit := x.Y.(*syntax.StructLit); !isLit {
 			if p, ok := c.under(arr.Elem).(*Pointer); ok && c.assignable(p.Elem, rt) {
 				return // V may have moved the variable to the heap

@@ -1096,6 +1096,7 @@ fn main() {
 	f1 := ga // ERROR `ga` has type parameters: say which types it takes, as in `ga[int]`
 	f2 := ga[int]
 	gj(ga)
+	gj(ga[int]) // ERROR `gj` expects `fn (int) int` for `f`, not `fn (x int)`
 	go gd() // ERROR nothing here tells what `T` of `gd` is: write it, as in `gd[int]()`
 	spawn gd() // ERROR nothing here tells what `T` of `gd` is: write it, as in `gd[int]()`
 	defer { gd() } // ERROR nothing here tells what `T` of `gd` is: write it, as in `gd[int]()`
@@ -1419,4 +1420,628 @@ fn main() {
 	u := Box[?int]{x: none}
 	one := 1
 	v := one
+}
+
+-- held_lists.v --
+struct Item { x int }
+interface Ii { x int }
+interface Empty {}
+struct Emb { Item }
+type Sf = f64 | string
+type Sb = bool | u8
+type Sn = Sf | int
+type Sp = &Item | int
+type Sl = []int | int
+fn lsf(x []Sf) {}
+fn lsb(x []Sb) {}
+fn lsn(x []Sn) {}
+fn lsp(x []Sp) {}
+fn lsl(x []Sl) {}
+fn lrii(x []&Ii) {}
+fn lri(x []&Item) {}
+fn li(x []int) {}
+fn l8(x []u8) {}
+fn lit(x []Item) {}
+fn loi(x []?i64) {}
+fn lri2(x []!int) {}
+fn mii(x map[string]Ii) {}
+fn llii(x [][]Ii) {}
+fn me(x map[string]Empty) {}
+fn lme(x []map[string]Empty) {}
+fn lth(x []thread int) {}
+fn lf(x []fn (i64)) {}
+fn lchan(x []chan i64) {}
+fn fi(x [2]int) {}
+fn fii(x [2]Ii) {}
+
+fn uses_0() {
+	a := {'a': Item{}}
+	mii(a) // ERROR `mii` expects `map[string]Ii` for `x`, not `map[string]Item`
+}
+fn uses_1() {
+	a := [[Item{}]]
+	llii(a)
+}
+fn uses_2() {
+	a := {'a': 1}
+	me(a) // ERROR `me` expects `map[string]Empty` for `x`, not `map[string]int`
+}
+fn uses_3() {
+	a := [{'a': 1}]
+	lme(a) // ERROR `lme` expects `[]map[string]Empty` for `x`, not `[]map[string]int`
+}
+fn uses_4() {
+	a := i64(1)
+	li([1, 2].map(it + a)) // ERROR `li` expects `[]int` for `x`, not `[]i64`
+}
+fn uses_5() {
+	a := [1, 2]
+	mut b := []i64{}
+	b << a // ERROR cannot append `[]int` to `[]i64`
+}
+fn uses_6() {
+	mut b := []i64{}
+}
+fn uses_7() {
+	mut b := [][]i64{}
+	a := [1]
+	b << a // ERROR cannot append `[]int` to `[][]i64`
+}
+fn uses_8() {
+	mut b := map[string][]i64{}
+	a := [1]
+	b['x'] = a // ERROR assignment: expected `[]i64`, not `[]int`
+}
+fn uses_9() {
+	mut b := map[string][]i64{}
+	b['x'] = [1]
+}
+fn uses_10() {
+	a := [1]
+	b := [a, [i64(1)]]
+}
+fn uses_11() {
+	a := [1, 2]
+	b := []i64{}
+}
+fn uses_12() {
+	b := if true { [1] } else { [i64(1)] }
+}
+fn uses_13() {
+	mut b := [i64(1)]
+	b = if true { [1] } else { [2] }
+}
+fn uses_14() {
+	a := []int{}
+}
+fn uses_15() {
+	a := []int{}
+}
+fn main() {
+	lsf([]int{})
+	lsf([]f32{})
+	lsf([]f64{})
+	lsb([]int{})
+	lsb([]bool{})
+	lsn([]Sf{})
+	lsn([]f64{})
+	lsn([]string{})
+	lsp([]&Item{})
+	lsp([]Item{}) // ERROR `lsp` expects `[]Sp` for `x`, not `[]Item`
+	lsl([][]int{})
+	lsl([][]i64{}) // ERROR `lsl` expects `[]Sl` for `x`, not `[][]i64`
+	lrii([]&Item{}) // ERROR `lrii` expects `[]&Ii` for `x`, not `[]&Item`
+	lrii([]Item{}) // ERROR `lrii` expects `[]&Ii` for `x`, not `[]Item`
+	lrii([]Ii{}) // ERROR `lrii` expects `[]&Ii` for `x`, not `[]Ii`
+	lri([]Ii{}) // ERROR `lri` expects `[]&Item` for `x`, not `[]Ii`
+	lri([]&Ii{}) // ERROR `lri` expects `[]&Item` for `x`, not `[]&Ii`
+	li([2]i64{}) // ERROR `li` expects `[]int` for `x`, not `[2]i64`
+	li([2]int{})
+	l8([2]int{}) // ERROR `l8` expects `[]u8` for `x`, not `[2]int`
+	lit([]Emb{}) // ERROR `lit` expects `[]Item` for `x`, not `[]Emb`
+	loi([]?int{}) // ERROR `loi` expects `[]?i64` for `x`, not `[]?int`
+	loi([]i64{}) // ERROR `loi` expects `[]?i64` for `x`, not `[]i64`
+	mii({'a': Item{}})
+	mii({'a': Ii(Item{})})
+	llii([[Item{}]])
+	me({'a': 1})
+	lme([{'a': 1}])
+	lth([]thread i64{}) // ERROR `lth` expects `[]thread int` for `x`, not `[]thread i64`
+	lf([]fn (int){}) // ERROR `lf` expects `[]fn (i64)` for `x`, not `[]fn (int)`
+	lchan([]chan int{}) // ERROR `lchan` expects `[]chan i64` for `x`, not `[]chan int`
+	fi([1, 2]!)
+	fi([1, 2])
+	fi([1, 2, 3]!) // ERROR `fi` expects `[2]int` for `x`, not `[3]int`
+	fii([Item{}, Item{}]!)
+	fi([i64(1), 2]!)
+	l8([1, 2])
+	l8([1, 2]!)
+	li([i64(1), 2])
+	li([u8(1), 2])
+	l8([`a`, `b`])
+	li([]int(unsafe { nil }))
+	li([1, 2].map(it))
+	li([1, 2].map(i64(it))) // ERROR `li` expects `[]int` for `x`, not `[]i64`
+	li([1, 2].map(it + 1))
+	li([1, 2].map(u8(it))) // ERROR `li` expects `[]int` for `x`, not `[]u8`
+	li([1, a_len()]) // ERROR undefined name `a_len`
+}
+
+-- held_functions.v --
+struct Item { x int }
+struct Emb { Item }
+interface Ii { x int }
+interface Im { m() int }
+interface Empty {}
+enum Ee { a b }
+@[flag]
+enum Fl { a b }
+type Su = int | Item
+type Sm = int | Item
+fn (s Sm) m() int { return 1 }
+fn (s Item) m() int { return 1 }
+fn tint(x int) {}
+fn tu64(x u64) {}
+fn tim(x Im) {}
+fn tii(x Ii) {}
+fn tsu(x Su) {}
+fn tem(x Empty) {}
+fn tvp(x voidptr) {}
+fn f0(f fn (int)) {}
+fn f1(f fn (int, string)) {}
+fn f2(f fn (int) int) {}
+fn f3(f fn ()) {}
+fn f4(f fn (voidptr)) {}
+fn f5(f fn (mut Item)) {}
+fn f6(f fn (&Item)) {}
+fn f7(f fn (...int)) {}
+fn f8(f fn (int) !int) {}
+fn f9(f fn (int) ?int) {}
+fn fa(f fn (Item)) {}
+fn fb(f fn (Ii)) {}
+fn fc(f fn (?int)) {}
+fn topt(x ?&Item) {}
+fn tooo(x ?voidptr) {}
+fn g0() {}
+fn g1(x int) {}
+fn g2(x int) int { return 1 }
+fn g3(x int) !int { return 1 }
+fn g4(x int) ! { }
+fn g5(mut x Item) {}
+fn g6(x &Item) {}
+fn g7(x Item) {}
+fn g8(x voidptr) {}
+fn g9(x ...int) {}
+fn ga(x i64) {}
+fn gb(x &Emb) {}
+fn gc(mut x Emb) {}
+fn gd(x Item) int { return 1 }
+fn ge(x ?int) {}
+fn gf(mut x []int) {}
+fn (i Item) me() {}
+fn (i Item) mf(x int) {}
+
+fn uses_0() {
+	mut x := 1
+	x = Ee.a // ERROR assignment: expected `int`, not `Ee`
+}
+fn uses_1() {
+	mut z := voidptr(0)
+	z = 1 // ERROR assignment: expected a pointer, not `int`
+}
+fn uses_2() {
+	mut z := voidptr(0)
+	z = Item{} // ERROR assignment: expected a pointer, not `Item`
+}
+fn uses_3() {
+	mut z := voidptr(0)
+	z = 'a' // ERROR assignment: expected a pointer, not `string`
+}
+fn uses_4() {
+	mut z := voidptr(0)
+	z = [1] // ERROR assignment: expected a pointer, not `[]int`
+}
+fn uses_5() {
+	mut z := voidptr(0)
+	z = g1
+}
+fn uses_6() {
+	mut z := g1
+}
+fn uses_7() {
+	mut z := &Item{}
+}
+fn uses_8() {
+	mut z := g1
+	z = unsafe { nil }
+}
+fn main() {
+	tint(Ee.a) // ERROR `tint` expects `int` for `x`, not `Ee`
+	tint(Fl.a) // ERROR `tint` expects `int` for `x`, not `Fl`
+	tu64(Ee.a) // ERROR `tu64` expects `u64` for `x`, not `Ee`
+	tim(Sm(1))
+	tii(Su(1)) // ERROR `tii` expects `Ii` for `x`, not `Su`
+	tsu(Ii(Item{})) // ERROR `tsu` expects `Su` for `x`, not `Ii`
+	tsu(Sm(1)) // ERROR `tsu` expects `Su` for `x`, not `Sm`
+	tem(voidptr(0))
+	tim(voidptr(0)) // ERROR `tim` expects `Im` for `x`, not `voidptr`
+	tint(voidptr(0)) // ERROR `tint` expects `int` for `x`, not `voidptr`
+	tint(unsafe { nil }) // ERROR `tint` expects `int` for `x`, not `voidptr`
+	topt(voidptr(0))
+	topt(&Item{})
+	tooo(voidptr(0))
+	tvp(1) // ERROR `tvp` expects a pointer, which a value written in the call does not have
+	f0(g0) // ERROR `f0` expects `fn (int)` for `f`, not `fn ()`
+	f1(g1) // ERROR `f1` expects `fn (int, string)` for `f`, not `fn (x int)`
+	f1(g0) // ERROR `f1` expects `fn (int, string)` for `f`, not `fn ()`
+	f3(g1) // ERROR `f3` expects `fn ()` for `f`, not `fn (x int)`
+	f0(g2) // ERROR `f0` expects `fn (int)` for `f`, not `fn (x int) int`
+	f2(g1) // ERROR `f2` expects `fn (int) int` for `f`, not `fn (x int)`
+	f2(g3) // ERROR `f2` expects `fn (int) int` for `f`, not `fn (x int) !int`
+	f8(g2) // ERROR `f8` expects `fn (int) !int` for `f`, not `fn (x int) int`
+	f8(g3)
+	f8(g4) // ERROR `f8` expects `fn (int) !int` for `f`, not `fn (x int) !`
+	f9(g2) // ERROR `f9` expects `fn (int) ?int` for `f`, not `fn (x int) int`
+	f9(g3) // ERROR `f9` expects `fn (int) ?int` for `f`, not `fn (x int) !int`
+	f0(g4) // ERROR `f0` expects `fn (int)` for `f`, not `fn (x int) !`
+	f5(g5)
+	f5(g6)
+	f5(g7) // ERROR `f5` expects `fn (mut Item)` for `f`, not `fn (x Item)`
+	f6(g5)
+	f6(g6)
+	f6(g7) // ERROR `f6` expects `fn (&Item)` for `f`, not `fn (x Item)`
+	f4(g5)
+	f4(g6)
+	f4(g7) // ERROR `f4` expects `fn (voidptr)` for `f`, not `fn (x Item)`
+	f4(gf)
+	f4(g1) // ERROR `f4` expects `fn (voidptr)` for `f`, not `fn (x int)`
+	f0(g8) // ERROR `f0` expects `fn (int)` for `f`, not `fn (x voidptr)`
+	f0(g9) // ERROR `f0` expects `fn (int)` for `f`, not `fn (x ...int)`
+	f7(g9)
+	f7(g1) // ERROR `f7` expects `fn (...int)` for `f`, not `fn (x int)`
+	f0(ga) // ERROR `f0` expects `fn (int)` for `f`, not `fn (x i64)`
+	f6(gb) // ERROR `f6` expects `fn (&Item)` for `f`, not `fn (x &Emb)`
+	f5(gc) // ERROR `f5` expects `fn (mut Item)` for `f`, not `fn (mut x Emb)`
+	fa(g7)
+	fa(gd) // ERROR `fa` expects `fn (Item)` for `f`, not `fn (x Item) int`
+	fb(g7) // ERROR `fb` expects `fn (Ii)` for `f`, not `fn (x Item)`
+	fc(ge)
+	fc(g1) // ERROR `fc` expects `fn (?int)` for `f`, not `fn (x int)`
+	f3(Item{}.me)
+	f0(Item{}.mf)
+	f3(Item{}.mf) // ERROR `f3` expects `fn ()` for `f`, not `fn (x int)`
+	f0(fn (x int) {})
+	f0(fn (mut x Item) {}) // ERROR `f0` expects `fn (int)` for `f`, not `fn (mut x Item)`
+	f0(|x| println(x))
+	f3(|| println(''))
+	f3(|x| println(''))
+	f2(|x| 'a')
+	f2(|x| x)
+	f2(voidptr(g2))
+	f2(unsafe { nil })
+}
+
+-- voidptr_places.v --
+interface Named {
+	name() string
+}
+interface Labeled {
+	name() string
+	label() string
+}
+interface Wide {
+	Named
+	label() string
+}
+interface Fielded {
+	a int
+}
+interface Empty {}
+struct Item {
+mut:
+	a int
+}
+fn (i Item) name() string {
+	return ''
+}
+fn (i Item) label() string {
+	return ''
+}
+type Su = int | string
+enum Col {
+	a
+	b
+}
+fn fl() []Labeled { return [] }
+fn fml() map[string]Labeled { return {} }
+fn fmw() map[string]Wide { return {} }
+fn tml() (int, map[string]Labeled) { return 1, map[string]Labeled{} }
+fn tml3() (int, []Labeled, map[string]Labeled) { return 1, []Labeled{}, map[string]Labeled{} }
+fn tmi_() (int, map[string]Item) { return 1, map[string]Item{} }
+fn mitem(mut a Item) {}
+fn mlist(mut a []int) {}
+fn mmap(mut a map[string]int) {}
+fn mnamed(mut a Named) {}
+fn msu(mut a Su) {}
+fn mp(mut a &Item) {}
+fn mfix(mut a [2]int) {}
+
+fn vitem(a Item) {}
+fn emp(a Empty) {}
+fn oi() ?int { return 1 }
+fn ri() !int { return 1 }
+fn vv(a voidptr) {}
+fn fie(a Fielded) {}
+struct Hold { p voidptr }
+type Su2 = Item | int
+type Alp = Item
+
+fn aa() map[string]Named { return fml() }
+fn aa1() (int, map[string]Named) { return tml() }
+fn tmi() (int, map[string]Item) { return 1, map[string]Item{} }
+fn aa2() (int, map[string]Named) { return tmi() } // ERROR return value: expected `(int, map[string]Named)`, not `(int, map[string]Item)`
+fn aa3() (int, []Named, map[string]Named) { return tml3() }
+fn r1() voidptr { return 1 } // ERROR return value: expected a pointer, not `int`
+fn r2() voidptr { return 0 }
+fn r3() voidptr { return Item{} } // ERROR return value: expected a pointer, not `Item`
+fn r4() voidptr { return 'a' } // ERROR return value: expected a pointer, not `string`
+fn r5() voidptr { return [1] } // ERROR return value: expected a pointer, not `[]int`
+fn r6(a u64) voidptr { return a } // ERROR return value: expected a pointer, not `u64`
+fn r7(a usize) voidptr { return a } // ERROR return value: expected a pointer, not `usize`
+fn r8(a map[string]int) voidptr { return a } // ERROR return value: expected a pointer, not `map[string]int`
+fn r9(a Named) voidptr { return a } // ERROR return value: expected a pointer, not `Named`
+fn r10(a chan int) voidptr { return a } // ERROR return value: expected a pointer, not `chan int`
+fn r11(a bool) voidptr { return a } // ERROR return value: expected a pointer, not `bool`
+fn r15(a rune) voidptr { return a } // ERROR return value: expected a pointer, not `rune`
+fn (i &Item) r16() voidptr { return i }
+fn (i Item) r17() voidptr { return i } // ERROR return value: expected a pointer, not `Item`
+struct Hd1 { p voidptr = 1 }
+struct Hd2 { p voidptr = 'a' } // ERROR field default: expected a pointer, not `string`
+struct Hd3 { p voidptr = Item{} } // ERROR field default: expected a pointer, not `Item`
+fn uses_0() {
+	mut m := map[string]Named{}
+	m = fml()
+}
+fn uses_1() {
+	mut m := map[string]Named{}
+	m = fmw()
+}
+fn uses_2() {
+	mut v := voidptr(0)
+	mitem(mut v)
+}
+fn uses_3() {
+	mut v := voidptr(0)
+}
+fn uses_4() {
+	mut v := voidptr(0)
+}
+fn uses_5() {
+	mut v := voidptr(0)
+	mlist(mut v)
+}
+fn uses_6() {
+	mut v := voidptr(0)
+	mmap(mut v)
+}
+fn uses_7() {
+	mut v := voidptr(0)
+	mnamed(mut v)
+}
+fn uses_8() {
+	mut v := voidptr(0)
+	msu(mut v) // ERROR `msu` expects `Su` for `a`, not `voidptr`
+}
+fn uses_9() {
+	mut v := voidptr(0)
+	mp(mut v)
+}
+fn uses_10() {
+	mut v := voidptr(0)
+	mfix(mut v)
+}
+fn uses_11() {
+	mut v := voidptr(0)
+	v = 1 // ERROR assignment: expected a pointer, not `int`
+}
+fn uses_12() {
+	v := voidptr(0)
+	vitem(v) // ERROR `vitem` expects `Item` for `a`, not `voidptr`
+}
+fn uses_13() {
+	x := oi()
+	vv(x)
+}
+fn uses_14() {
+	x := oi()
+	emp(x)
+}
+fn uses_15() {
+	x := Su2(Item{})
+	fie(x) // ERROR `fie` expects `Fielded` for `a`, not `Su2`
+}
+fn uses_16() {
+	x := Su(1)
+	fie(x) // ERROR `fie` expects `Fielded` for `a`, not `Su`
+}
+fn uses_17() {
+	x := Su2(Item{})
+	emp(x)
+}
+fn uses_18() {
+	x := Su2(Item{})
+}
+fn uses_19() {
+	mut y := Fielded(Item{})
+	y = Su2(Item{}) // ERROR assignment: expected `Fielded`, not `Su2`
+}
+fn uses_20() {
+	mut z := voidptr(0)
+	z = 1 // ERROR assignment: expected a pointer, not `int`
+}
+fn uses_21() {
+	mut z := voidptr(0)
+	z = Item{} // ERROR assignment: expected a pointer, not `Item`
+}
+fn uses_22() {
+	mut z := voidptr(0)
+	z = 'a' // ERROR assignment: expected a pointer, not `string`
+}
+fn uses_23() {
+	mut z := voidptr(0)
+	z = [1] // ERROR assignment: expected a pointer, not `[]int`
+}
+fn uses_24() {
+	mut z := voidptr(0)
+	z = 1.5 // ERROR assignment: expected a pointer, not `f64`
+}
+fn uses_25() {
+	mut z := voidptr(0)
+	z = true // ERROR assignment: expected a pointer, not `bool`
+}
+fn uses_26() {
+	mut z := voidptr(0)
+	z = Col.a // ERROR assignment: expected a pointer, not `Col`
+}
+fn uses_27() {
+	mut z := voidptr(0)
+	z = &Item{}
+}
+fn uses_28() {
+	mut z := voidptr(0)
+	z = u64(5) // ERROR assignment: expected a pointer, not `u64`
+}
+fn uses_29() {
+	mut z := voidptr(0)
+	z = usize(5) // ERROR assignment: expected a pointer, not `usize`
+}
+fn uses_30() {
+	mut z := voidptr(0)
+	a := [1]
+	z = a // ERROR assignment: expected a pointer, not `[]int`
+}
+fn uses_31() {
+	mut z := voidptr(0)
+	a := [1]
+	z = a.data
+}
+fn uses_32() {
+	mut z := voidptr(0)
+	a := {'a': 1}
+	z = a // ERROR assignment: expected a pointer, not `map[string]int` // ERROR a map is not copied by assigning it: use `clone()`, or a reference to it
+}
+fn uses_33() {
+	mut z := voidptr(0)
+	a := 'a'
+	z = a.str
+}
+fn uses_34() {
+	mut z := voidptr(0)
+	z = byteptr(0)
+}
+fn uses_35() {
+	mut z := voidptr(0)
+	z = oi() or { 1 } // ERROR assignment: expected a pointer, not `int`
+}
+fn uses_36() {
+	mut z := voidptr(0)
+	z = fl
+}
+fn uses_37() {
+	mut z := voidptr(0)
+	z = Named(Item{}) // ERROR assignment: expected a pointer, not `Named`
+}
+fn uses_38() {
+	mut z := voidptr(0)
+	z = 0
+}
+fn uses_39() {
+	mut z := voidptr(0)
+}
+fn uses_40() {
+	mut z := voidptr(0)
+	unsafe {
+		z = 5 // ERROR assignment: expected a pointer, not `int`
+	}
+}
+fn uses_41() {
+	mut z := voidptr(0)
+	z = [1, 2]! // ERROR assignment: expected a pointer, not `[2]int`
+}
+fn uses_42() {
+	mut z := voidptr(0)
+	z = chan int{} // ERROR assignment: expected a pointer, not `chan int`
+}
+fn uses_43() {
+	mut z := voidptr(0)
+	z = Alp(Item{}) // ERROR assignment: expected a pointer, not `Alp`
+}
+fn uses_44() {
+	_ := Hold{ p: 1 }
+}
+fn uses_45() {
+	_ := Hold{ p: 0 }
+}
+fn uses_46() {
+	_ := Hold{ p: u64(1) }
+}
+fn uses_47() {
+	_ := Hold{ p: usize(1) }
+}
+fn uses_48() {
+	_ := Hold{ p: 1.5 } // ERROR field `p`: expected a pointer, not `f64`
+}
+fn uses_49() {
+	_ := Hold{ p: f32(1.5) } // ERROR field `p`: expected a pointer, not `f32`
+}
+fn uses_50() {
+	_ := Hold{ p: 'a' } // ERROR field `p`: expected a pointer, not `string`
+}
+fn uses_51() {
+	_ := Hold{ p: `a` }
+}
+fn uses_52() {
+	_ := Hold{ p: true } // ERROR field `p`: expected a pointer, not `bool`
+}
+fn uses_53() {
+	_ := Hold{ p: Item{} } // ERROR field `p`: expected a pointer, not `Item`
+}
+fn uses_54() {
+	_ := Hold{ p: [1] } // ERROR field `p`: expected a pointer, not `[]int`
+}
+fn uses_55() {
+	_ := Hold{ p: {'a': 1} } // ERROR field `p`: expected a pointer, not `map[string]int`
+}
+fn uses_56() {
+	_ := Hold{ p: Col.a } // ERROR field `p`: expected a pointer, not `Col`
+}
+fn uses_57() {
+	_ := Hold{ p: fl }
+}
+fn uses_58() {
+	_ := Hold{ p: Named(Item{}) } // ERROR field `p`: expected a pointer, not `Named`
+}
+fn uses_59() {
+	_ := Hold{ p: chan int{} } // ERROR field `p`: expected a pointer, not `chan int`
+}
+fn uses_60() {
+	_ := Hold{ p: oi() } // ERROR `oi()` returns `?int`: handle the error with an `or {}` block, or propagate it with `?`
+}
+fn uses_61() {
+	_ := Hold{ p: Su(1) } // ERROR field `p`: expected a pointer, not `Su`
+}
+fn uses_62() {
+	_ := Hold{ p: u8(1) }
+}
+fn uses_63() {
+	_ := Hold{ p: i64(1) }
+}
+fn uses_64() {
+	_ := Hold{ p: [1]! } // ERROR field `p`: expected a pointer, not `[1]int`
+}
+fn main() {
+	emp(oi())
+	emp(ri())
+	vv(oi()) // ERROR `vv` expects `voidptr` for `a`, not `?int`
+	vv(ri()) // ERROR `ri()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`
 }
