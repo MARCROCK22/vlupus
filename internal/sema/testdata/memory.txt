@@ -367,3 +367,132 @@ fn main() {
 	_ = calls('a')
 	others(1, &x)
 }
+-- addresses.v --
+struct Point {
+mut:
+	x int
+	l []int
+	m map[string]int
+	f [3]int
+}
+
+fn (p Point) twice() int {
+	return p.x * 2
+}
+
+fn (p &Point) same() &Point {
+	return p
+}
+
+fn made() Point {
+	return Point{}
+}
+
+fn borrow(p &int) {}
+
+fn borrows(p voidptr, u u64) {}
+
+enum Color {
+	red
+}
+
+type List = []int
+
+const five = 5
+const pair = [1, 2]!
+const table = {
+	'a': 1
+}
+
+fn params(a []int, mut b []int, c &[]int, d [3]int, mut e [3]int, m map[string]int, mut n List) {
+	_ = &a[0]
+	_ = &b[0] // ERROR `b` can grow and move its elements: a reference to one needs an `unsafe` block
+	_ = &c[0] // ERROR `c` can grow and move its elements: a reference to one needs an `unsafe` block
+	_ = &d[0] // ERROR `d` goes away with the function: a reference to it that stays needs an `unsafe` block
+	_ = &e // ERROR `e` goes away with the function: a reference to it that stays needs an `unsafe` block
+	_ = &m['a'] // ERROR a map moves its values when it grows: a reference to one needs an `unsafe` block
+	_ = &n[0]
+	_ = &a[0..1]
+}
+
+fn first() &int {
+	pair := [1, 2]!
+	return &pair[0] // ERROR `pair` goes away with the function: a reference to it that stays needs an `unsafe` block
+}
+
+fn main() {
+	mut list := [1, 2]
+	still := [1, 2]
+	mut fixed := [1, 2]!
+	mut m := map[string]Point{}
+	mut p := Point{}
+	mut pp := &p
+	mut points := [p]
+	mut refs := [&p]
+	mut grid := [[1]]
+	_ = &list[0] // ERROR `list` can grow and move its elements: a reference to one needs an `unsafe` block
+	_ = &still[0]
+	_ = &fixed[0] // ERROR `fixed` goes away with the function: a reference to it that stays needs an `unsafe` block
+	_ = &points[0] // ERROR `points` can grow and move its elements: a reference to one needs an `unsafe` block
+	_ = &points[0].x
+	_ = &refs[0]
+	_ = &grid[0] // ERROR `grid` can grow and move its elements: a reference to one needs an `unsafe` block
+	_ = &grid[0][0]
+	_ = &p.l[0]
+	_ = &p.m['a'] // ERROR a map moves its values when it grows: a reference to one needs an `unsafe` block
+	_ = &(p.m['a'] or { 1 }) // ERROR a map moves its values when it grows: a reference to one needs an `unsafe` block
+	_ = &p.f[0]
+	_ = &p.x
+	_ = &pp.x
+	_ = &p.twice // ERROR `p.twice` has no address: keep it in a variable first
+	_ = &p.twice() // ERROR `p.twice()` has no address: keep it in a variable first
+	_ = &p.same().x
+	_ = &made() // ERROR `made()` has no address: keep it in a variable first
+	_ = &made().x // ERROR `made().x` has no address: keep it in a variable first
+	_ = &5 // ERROR `5` has no address: keep it in a variable first
+	_ = &'a' // ERROR `'a'` has no address: keep it in a variable first
+	_ = &'a'.len // ERROR `'a'.len` has no address: keep it in a variable first
+	_ = &nil // ERROR `nil` has no address
+	_ = &(1 + 2) // ERROR `1 + 2` has no address: keep it in a variable first
+	_ = &-p.x // ERROR `-p.x` has no address: keep it in a variable first
+	_ = &*pp
+	_ = &Color.red // ERROR `Color.red` has no address: keep it in a variable first
+	_ = &five
+	_ = &pair[0]
+	_ = &table['a'] // ERROR a map moves its values when it grows: a reference to one needs an `unsafe` block
+	_ = &[1, 2]
+	_ = &Point{}
+	_ = &Point{}.x // ERROR `Point{}.x` makes a value only to read a field of it: write what the field has
+	_ = &if p.x == 1 { p } else { p }
+	_ = &(if p.x == 1 { 1 } else { 2 }) // ERROR `if p.x == 1 { 1 } else { 2 }` has no address: keep it in a variable first
+	borrow(&fixed[0])
+	borrow(&list[0]) // ERROR `list` can grow and move its elements: a reference to one needs an `unsafe` block
+	borrow(if p.x == 1 { &fixed[0] } else { &fixed[1] })
+	borrows(voidptr(&fixed[0]), u64(&fixed[0]) + 1)
+	x := &fixed[0] // ERROR `fixed` goes away with the function: a reference to it that stays needs an `unsafe` block
+	y := voidptr(&fixed[0]) // ERROR `fixed` goes away with the function: a reference to it that stays needs an `unsafe` block
+	mut z := unsafe { &list[0] }
+	z = &fixed[1] // ERROR `fixed` goes away with the function: a reference to it that stays needs an `unsafe` block
+	_ = [&fixed[0]] // ERROR `fixed` goes away with the function: a reference to it that stays needs an `unsafe` block
+	unsafe {
+		_ = &list[0]
+		_ = &fixed[0]
+		_ = &m['a'].x
+		_ = &5 // ERROR `5` has no address: keep it in a variable first
+		_ = &p.twice() // ERROR `p.twice()` has no address: keep it in a variable first
+	}
+	for mut row in grid {
+		_ = &row[0] // ERROR `row` can grow and move its elements: a reference to one needs an `unsafe` block
+	}
+	for row in grid {
+		_ = &row[0]
+	}
+	_ = x
+	_ = y
+}
+
+fn generic[T](mut a []T, m map[string]T) &T {
+	_ = &m['a']
+	_ = &5
+	return &a[0]
+}

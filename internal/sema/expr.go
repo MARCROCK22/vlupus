@@ -2530,6 +2530,7 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 		if _, ok := t.(*moduleRef); ok || t == nil {
 			return nil
 		}
+		c.addressed(x, t)
 		if in, wrapped := unwrap(t); wrapped && !toOption && !c.isReference(x.X) {
 			if isOption(t) { // of a reference to what it has
 				return &Option{&Pointer{in}}
