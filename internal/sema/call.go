@@ -131,7 +131,14 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 			if _, enum := a.X.(*syntax.EnumVal); !enum {
 				w = c.under(t.T)
 			}
+			number, written := writtenIn(a.X)
+			if written {
+				c.converted = number.lit
+			}
 			at := c.gives(a.X, w)
+			if written {
+				c.inRange(a.X, t.T, toConvert)
+			}
 			if b, ok := c.under(at).(*Basic); ok && b == String && known(t.T) && isNumber(c.under(t.T)) && c.under(t.T) != Isize {
 				c.errorf(a.X, "cast", "a string cannot be cast to `"+c.fmt(t.T)+"`: use `."+c.fmt(c.under(t.T))+"()`")
 			} else if len(x.Args) == 1 {
@@ -544,6 +551,9 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 		if pt == Voidptr && !variadic && isWritten(a.X) && obj != nil && c.wantsPointers(obj) {
 			c.errorf(a.X, "mismatch", "`"+name+"` expects a pointer, which a value written in the call does not have")
 			continue
+		}
+		if at == IntLit && pos <= len(f.Params) && !(obj != nil && obj.Pkg == c.w.Builtin && (obj.Name == "contains" || strings.HasSuffix(obj.Name, "index"))) {
+			c.inRange(a.X, pt, toPass)
 		}
 		c.argument(a, pt, at, name, p, pos)
 	}

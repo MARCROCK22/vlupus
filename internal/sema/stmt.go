@@ -539,6 +539,9 @@ func (c *checker) define(s *syntax.DefineStmt) {
 				types[i] = t
 				continue
 			}
+			if t == IntLit {
+				c.tooHigh(r)
+			}
 			types[i] = c.initial(r, c.copied(r, t))
 			if types[i] == nil && c.choices(r) != nil { // a new variable can have any of them
 				types[i] = c.whole(r)
@@ -1038,11 +1041,21 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 			defer c.rewritten(s.Lhs[i], r, rt, s.End())
 		case syntax.PlusAssign, syntax.MinusAssign, syntax.StarAssign, syntax.SlashAssign, syntax.PercentAssign:
 			c.mustHandle(r, rt)
-			c.operands(r, s.Op, lt, rt)
+			told := c.told()
+			if n, ok := lt.(*Named); !ok || !identical(n, rt) || !c.isAlias(n) {
+				c.operands(r, s.Op, lt, rt)
+			}
 			c.addsStruct(r, s.Op, lt, rt)
+			if c.told() == told {
+				c.changes(s, s.Lhs[i], r, lt, rt)
+			}
 		default:
 			c.mustHandle(r, rt)
+			told := c.told()
 			c.addsStruct(r, s.Op, lt, rt)
+			if c.told() == told {
+				c.changes(s, s.Lhs[i], r, lt, rt)
+			}
 		}
 	}
 	if len(s.Rhs) > len(s.Lhs) { // V says nothing if there are less
@@ -1143,6 +1156,9 @@ func (c *checker) returnStmt(s *syntax.Return) {
 		c.returned(r, ret)
 		if len(s.Results) == 1 {
 			c.assignReturn(r, ret, t)
+			if t == IntLit {
+				c.inRange(r, ret, toReturn)
+			}
 		}
 	}
 	if len(s.Results) > 1 && ret != nil && known(ret) {

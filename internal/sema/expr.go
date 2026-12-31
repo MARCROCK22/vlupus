@@ -396,10 +396,16 @@ func (c *checker) literal(x *syntax.Lit) Type {
 	case syntax.Number:
 		t := x.Text
 		if len(t) > 1 && t[0] == '0' && (t[1]|0x20 == 'x' || t[1]|0x20 == 'b' || t[1]|0x20 == 'o') {
+			if len(t) >= digits {
+				c.tooLong(x)
+			}
 			return IntLit
 		}
 		if strings.ContainsAny(t, ".eE") {
 			return FloatLit
+		}
+		if len(t) >= digits {
+			c.tooLong(x)
 		}
 		return IntLit
 	case syntax.Rune:
@@ -1208,6 +1214,11 @@ func (c *checker) called(x syntax.Expr, o *Object) *Object {
 			return f
 		}
 	}
+	if o.Kind == FnObj && x != c.callee && o.Pkg != c.w.Builtin { // `max_u32` alone is the constant
+		if b := c.w.Builtin.Lookup(o.Name); b != nil && b.Kind == ConstObj {
+			return b
+		}
+	}
 	return o
 }
 
@@ -1506,6 +1517,8 @@ func (c *checker) postfix(x *syntax.Postfix) Type {
 		c.mutable(x.X, "change it")
 		if b, ok := c.under(t).(*Basic); ok && (b == String || b == Bool) {
 			c.errorf(x, "operand", "`"+x.Op.String()+"` needs a number, not `"+c.fmt(t)+"`")
+		} else {
+			c.steps(x, t)
 		}
 		return Void
 	}
@@ -2185,6 +2198,8 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 		}
 		if i == 0 {
 			first = t
+		} else if t == IntLit && wanted == nil {
+			c.inRange(e, elem, toList)
 		}
 		switch {
 		case c.shorter(e, elem, t):
@@ -2542,7 +2557,7 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 			return nil
 		}
 		if b, ok := c.under(t).(*Basic); ok && (isNumber(b) || b == String || b == Bool) && !c.isReference(x.X) {
-			c.errorf(x, "operand", "`*` needs a pointer, not `"+c.fmt(settle(t))+"`")
+			c.mistake(x, "operand", "`*` needs a pointer, not `"+c.fmt(settle(t))+"`")
 		}
 		if c.isReference(x.X) {
 			return t
@@ -2566,9 +2581,11 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 	case syntax.Not:
 		t := c.gives(x.X, Bool)
 		if b, ok := c.under(t).(*Basic); ok && b != Bool && b != Nil {
-			c.errorf(x, "operand", "`!` needs a `bool`, not `"+c.fmt(settle(t))+"`")
+			c.mistake(x, "operand", "`!` needs a `bool`, not `"+c.fmt(settle(t))+"`")
 		} else if _, wrapped := unwrap(t); wrapped {
 			c.mustUnwrap(x.X, t)
+		} else if c.natureOf(x.X, t) > aString {
+			c.reject(x, "operand", "`!` needs a `bool`, not `"+c.fmt(t)+"`")
 		}
 		return Bool
 	case syntax.Arrow:
@@ -2582,11 +2599,20 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 	}
 	t := c.gives(x.X, want)
 	if b, ok := c.under(t).(*Basic); ok && (b == String || b == Bool) {
-		c.errorf(x, "operand", "`"+x.Op.String()+"` needs a number, not `"+c.fmt(t)+"`")
+		c.mistake(x, "operand", "`"+x.Op.String()+"` needs a number, not `"+c.fmt(t)+"`")
 	}
 	if inner, wrapped := unwrap(t); wrapped {
 		c.mustUnwrap(x.X, t)
 		return inner
+	}
+	if t == IntLit {
+		if x.Op == syntax.Minus {
+			c.tooLow(x)
+		}
+		return t
+	}
+	if c.negates(x, t) {
+		return nil
 	}
 	return t
 }
@@ -2606,6 +2632,7 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 			chain = append(chain, left)
 		}
 		slices.Reverse(chain)
+		c.mixesAnd(chain)
 		last := chain[0].X
 		c.operandBool(last, x.Op, asked && last == x.X)
 		s := c.open(syntax.Span{P: int32(chain[0].Y.Pos()), E: int32(x.End())})
@@ -2661,8 +2688,13 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 					continue
 				}
 				if _, isType := et.(*typeValue); !isType && !c.comparable(lt, et) {
-					c.errorf(e, "mismatch", "cannot compare `"+c.fmt(settle(lt))+"` with `"+c.fmt(settle(et))+"`")
+					c.mistake(e, "mismatch", "cannot compare `"+c.fmt(settle(lt))+"` with `"+c.fmt(settle(et))+"`")
 					break // the others are of the same type
+				} else if !isType && c.neverIs(x.X, e, lt, et) {
+					c.reject(e, "mismatch", "cannot compare `"+c.fmt(settle(lt))+"` with `"+c.fmt(settle(et))+"`")
+					break
+				} else if et == IntLit {
+					c.inRange(e, lt, toList)
 				}
 			}
 			c.record(a, &Array{settle(lt)})
@@ -2677,7 +2709,9 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 			elem = u.Key
 		}
 		if elem != nil && !c.comparable(lt, elem) {
-			c.errorf(x.X, "mismatch", "cannot look for `"+c.fmt(settle(lt))+"` in `"+c.fmt(rt)+"`")
+			c.mistake(x.X, "mismatch", "cannot look for `"+c.fmt(settle(lt))+"` in `"+c.fmt(rt)+"`")
+		} else {
+			c.lookFor(x, lt, rt)
 		}
 		return Bool
 	case syntax.Arrow:
@@ -2748,14 +2782,19 @@ func (c *checker) operandBool(x syntax.Expr, op syntax.Kind, asked bool) {
 		t, _ = unwrap(t)
 	}
 	if b, ok := c.under(t).(*Basic); ok && b != Bool && b != Nil && b != Void {
-		c.errorf(x, "operand", "`"+op.String()+"` needs a `bool`, not `"+c.fmt(settle(t))+"`")
+		c.mistake(x, "operand", "`"+op.String()+"` needs a `bool`, not `"+c.fmt(settle(t))+"`")
 	} else if _, wrapped := unwrap(t); wrapped {
 		c.mustUnwrap(x, t)
+	} else if n := c.natureOf(x, t); n > aString {
+		c.reject(x, "operand", "`"+op.String()+"` needs a `bool`, not `"+c.fmt(t)+"`")
 	}
 }
 
 func (c *checker) binaryWith(x *syntax.Binary, lt, want Type, asked bool) Type {
 	w := lt
+	if _, ok := lt.(*Array); ok && isWrittenList(x.X) && isWrittenList(x.Y) {
+		w = nil
+	}
 	if lt == nil || lt == IntLit || lt == FloatLit {
 		w = want
 	} else if isNumber(lt) && isNumber(want) && c.under(lt) != c.under(want) { // two of these do not give what is expected
@@ -2797,17 +2836,22 @@ func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type, asked bool) Type {
 				t Type
 			}{{x.X, lt}, {x.Y, rt}} {
 				if opt, ok := o.t.(*Option); ok && known(opt) {
-					c.errorf(o.x, "mismatch", "`"+c.fmt(opt)+"` cannot be compared: unwrap it first, for example with `or {}`")
+					c.mistake(o.x, "mismatch", "`"+c.fmt(opt)+"` cannot be compared: unwrap it first, for example with `or {}`")
 					return Bool
 				}
 			}
 		}
 		if !c.comparable(lt, rt) {
-			c.errorf(x, "mismatch", "cannot compare `"+c.fmt(settle(lt))+"` with `"+c.fmt(settle(rt))+"`")
+			c.mistake(x, "mismatch", "cannot compare `"+c.fmt(settle(lt))+"` with `"+c.fmt(settle(rt))+"`")
 		} else if x.Op > syntax.Ne && c.isStruct(deref(c.under(rt))) && c.isStruct(deref(c.under(lt))) && !c.ordered(deref(lt)) {
-			c.errorf(x, "mismatch", "`"+c.fmt(deref(lt))+"` does not define `<`")
+			c.mistake(x, "mismatch", "`"+c.fmt(deref(lt))+"` does not define `<`")
+		} else {
+			c.compare(x, lt, rt)
 		}
 		return Bool
+	}
+	if x.Op >= syntax.Shl && x.Op <= syntax.UShr {
+		c.operate(x, lt, rt)
 	}
 	if x.Op == syntax.UShr {
 		switch t := c.translated(lt, lt); t {
@@ -2826,8 +2870,13 @@ func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type, asked bool) Type {
 		return lt
 	}
 	// Operator overloading.
+	if c.otherStruct(x, lt, rt) {
+		return nil
+	}
+	_, pl := c.under(lt).(*Pointer)
+	_, pr := c.under(rt).(*Pointer)
 	for _, t := range []Type{lt, rt} {
-		if n, ok := deref(t).(*Named); ok {
+		if n, ok := deref(t).(*Named); ok && !((pl || pr) && c.unsafe > 0) {
 			if m, ok := c.ownMethod(n, x.Op.String()); ok {
 				if f, ok := m.Type.(*Fn); ok && f != nil {
 					return f.Ret
@@ -2841,14 +2890,14 @@ func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type, asked bool) Type {
 		t Type
 	}{{x.X, lt}, {x.Y, rt}} {
 		if opt, ok := o.t.(*Option); ok && known(opt) {
-			c.errorf(o.x, "mismatch", "`"+x.Op.String()+"` cannot be applied to `"+c.fmt(opt)+"`: unwrap it first, for example with `or {}`")
+			c.mistake(o.x, "mismatch", "`"+x.Op.String()+"` cannot be applied to `"+c.fmt(opt)+"`: unwrap it first, for example with `or {}`")
 			return nil
 		}
 		if n, ok := c.under(o.t).(*Named); ok && n.Mod != "C" && n.Mod != "JS" {
 			if d := c.w.decl(c.pkg, n); d != nil && (d.Kind == StructObj || d.Kind == SumObj) && d.Lang == "" && d.Pkg != c.w.Builtin {
 				m, ok := c.ownMethod(n, x.Op.String())
 				if !ok {
-					c.errorf(o.x, "mismatch", "`"+c.fmt(o.t)+"` does not define `"+x.Op.String()+"`")
+					c.mistake(o.x, "mismatch", "`"+c.fmt(o.t)+"` does not define `"+x.Op.String()+"`")
 					return nil
 				}
 				if f, ok := m.Type.(*Fn); ok && f != nil { // of what the alias o.t stands for
@@ -2860,7 +2909,11 @@ func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type, asked bool) Type {
 	if t := c.translated(lt, rt); t != nil {
 		return t
 	}
+	told := c.told()
 	c.operands(x, x.Op, lt, rt)
+	if c.told() == told && c.operate(x, lt, rt) {
+		return nil
+	}
 	if lt == String && rt == nil {
 		return String // it must be another one
 	}
@@ -2902,6 +2955,9 @@ func (c *checker) promote(x *syntax.Binary, a, b Type) Type {
 	}
 	if t := widened(settle(ua), settle(ub)); t != nil {
 		return t
+	}
+	if ranks[settle(ua)] == 0 || ranks[settle(ub)] == 0 { // such as u24
+		return nil
 	}
 	return settle(a)
 }

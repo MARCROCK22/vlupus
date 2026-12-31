@@ -9,6 +9,9 @@ import (
 
 // assign reports a value of type from that cannot be stored in a place of type to.
 func (c *checker) assign(x syntax.Expr, to, from Type, what string) {
+	if from == IntLit {
+		c.fitsIn(x, to, what)
+	}
 	if from == Void && to != nil && known(to) {
 		c.noValue(x)
 		return
@@ -732,7 +735,7 @@ func (c *checker) cannotApply(x syntax.Node, op syntax.Kind, a, b Type) {
 	if op >= syntax.Assign {
 		name = name[:len(name)-1]
 	}
-	c.errorf(x, "mismatch", "`"+name+"` cannot be applied to `"+c.fmt(settle(a))+"` and `"+c.fmt(settle(b))+"`")
+	c.mistake(x, "mismatch", "`"+name+"` cannot be applied to `"+c.fmt(settle(a))+"` and `"+c.fmt(settle(b))+"`")
 }
 
 // addsStruct reports a struct b that changes a number or a text a, as in `n += b`.

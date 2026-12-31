@@ -195,6 +195,9 @@ fn test_f() {
 	}
 }
 
+// TestValues checks numbers that do not fit, operators, conversions, texts, lists, maps and enums.
+func TestValues(t *testing.T) { programs(t, "values.txt") }
+
 // TestNames runs over programs whose names V 0.5.3 does not take, as it says too.
 func TestNames(t *testing.T) { programs(t, "names.txt") }
 

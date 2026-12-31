@@ -80,6 +80,8 @@ const (
 	ShlAssign
 	ShrAssign
 	UShrAssign
+	AndAssign
+	OrAssign
 
 	keywordStart
 	KwAs
@@ -143,7 +145,7 @@ var kindText = [...]string{
 	NotIn: "!in", NotIs: "!is", Arrow: "<-", Inc: "++", Dec: "--", Assign: "=", Define: ":=",
 	PlusAssign: "+=", MinusAssign: "-=", StarAssign: "*=", SlashAssign: "/=", PercentAssign: "%=",
 	PowerAssign: "**=", AmpAssign: "&=", PipeAssign: "|=", CaretAssign: "^=", ShlAssign: "<<=",
-	ShrAssign: ">>=", UShrAssign: ">>>=",
+	ShrAssign: ">>=", UShrAssign: ">>>=", AndAssign: "&&=", OrAssign: "||=",
 	KwAs: "as", KwAsm: "asm", KwAssert: "assert", KwAtomic: "atomic", KwBreak: "break", KwConst: "const",
 	KwContinue: "continue", KwDefer: "defer", KwDump: "dump", KwElse: "else", KwEnum: "enum",
 	KwFalse: "false", KwFn: "fn", KwFor: "for", KwGlobal: "__global", KwGo: "go", KwGoto: "goto", KwIf: "if",
@@ -162,7 +164,7 @@ func (k Kind) String() string { return kindText[k] }
 func (k Kind) IsKeyword() bool { return k > keywordStart && k < keywordEnd }
 
 // IsAssign reports whether k is an assignment operator, := included.
-func (k Kind) IsAssign() bool { return k >= Assign && k <= UShrAssign }
+func (k Kind) IsAssign() bool { return k >= Assign && k <= OrAssign }
 
 var keywords = func() map[string]Kind {
 	m := make(map[string]Kind, keywordEnd-keywordStart)

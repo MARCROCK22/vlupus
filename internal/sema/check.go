@@ -193,16 +193,17 @@ type checker struct {
 	lastEnd int32
 	// typeArgs is the index whose left side is being typed: x.name[T] may be a
 	// generic method.
-	typeArgs *syntax.Index
-	recvArgs []Type               // those of the type that declares the method in typeArgs
-	explicit map[string]Type      // the type arguments of name[T], once it has been typed
-	callee   syntax.Expr          // what the call being typed calls
-	typed    syntax.Expr          // what is a type, although it is written like a value
-	asked    syntax.Expr          // what an `or`, a `!` or a `?` is for
-	made     syntax.Expr          // the type of a literal, or its name
-	nameOnly bool                 // V finds the types of the modules that are imported without their module
-	ending   *syntax.OrExpr       // that ends the block being typed, and need not have a value
-	imports  []*syntax.ImportDecl // the ones that have been used
+	typeArgs  *syntax.Index
+	recvArgs  []Type               // those of the type that declares the method in typeArgs
+	explicit  map[string]Type      // the type arguments of name[T], once it has been typed
+	callee    syntax.Expr          // what the call being typed calls
+	converted *syntax.Lit          // the number that is given to a conversion
+	typed     syntax.Expr          // what is a type, although it is written like a value
+	asked     syntax.Expr          // what an `or`, a `!` or a `?` is for
+	made      syntax.Expr          // the type of a literal, or its name
+	nameOnly  bool                 // V finds the types of the modules that are imported without their module
+	ending    *syntax.OrExpr       // that ends the block being typed, and need not have a value
+	imports   []*syntax.ImportDecl // the ones that have been used
 	// ends is the last call to a function that never returns.
 	ends      *syntax.Call
 	self      *syntax.Param     // the receiver of the method being read
@@ -509,7 +510,9 @@ func (c *checker) topLevel(stmts []syntax.Stmt) {
 						c.typ(spec.Type)
 					}
 					if spec.Value != nil {
-						c.value(spec.Value, nil)
+						if c.value(spec.Value, nil) == IntLit {
+							c.tooHigh(spec.Value)
+						}
 					}
 				})
 			}

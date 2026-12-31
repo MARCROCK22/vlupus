@@ -715,7 +715,7 @@ func (l *lexer) scanOperator(c byte) Kind {
 	case '&':
 		if c1 == '&' {
 			if c2 == '=' {
-				return take(3, AmpAssign)
+				return take(3, AndAssign)
 			}
 			return take(2, AndAnd)
 		}
@@ -726,7 +726,7 @@ func (l *lexer) scanOperator(c byte) Kind {
 	case '|':
 		if c1 == '|' {
 			if c2 == '=' {
-				return take(3, PipeAssign)
+				return take(3, OrAssign)
 			}
 			return take(2, OrOr)
 		}

@@ -1,0 +1,602 @@
+-- overflow.v --
+module main
+
+type Small = u8
+
+const huge = 0xffffffffffffffff // ERROR `0xffffffffffffffff` does not fit in an `int`: convert it, as in `u64(0xffffffffffffffff)`
+const low = -9223372036854775809 // ERROR `-9223372036854775809` does not fit in an `int`: the lowest is -9223372036854775808
+const small = u8(300) // ERROR `300` does not fit in `u8`, which goes from 0 to 255
+const fine = u64(0xffffffffffffffff)
+const lowest = -9223372036854775807
+
+struct Sizes {
+mut:
+	a u8  = 300 // ERROR `300` does not fit in `u8`, which goes from 0 to 255
+	b i8  = 300
+	c u16 = -1 // ERROR a `u16` cannot be negative
+	d ?u8 = 300
+	e Small
+	f f64
+	g int
+	l []u8
+}
+
+fn one(a u8) {}
+
+fn many(a int, b ...u8) {}
+
+fn back() u8 {
+	return 256 // ERROR `256` does not fit in `u8`, which goes from 0 to 255
+}
+
+fn alias_back() Small {
+	return 300 // ERROR `300` does not fit in `Small`, which goes from 0 to 255
+}
+
+fn signed_back() i8 {
+	return 200
+}
+
+fn option_back() ?u8 {
+	return 300
+}
+
+fn casts(c bool, x int) {
+	_ = u8(255)
+	_ = u8(256) // ERROR `256` does not fit in `u8`, which goes from 0 to 255
+	_ = u8(-1)
+	_ = u8(-300) // ERROR `-300` does not fit in `u8`, which goes from 0 to 255
+	_ = i8(-128)
+	_ = i8(-129) // ERROR `-129` does not fit in `i8`, which goes from -128 to 127
+	_ = i8(128) // ERROR `128` does not fit in `i8`, which goes from -128 to 127
+	_ = u8((300)) // ERROR `(300)` does not fit in `u8`, which goes from 0 to 255
+	_ = u8(+300) // ERROR `+300` does not fit in `u8`, which goes from 0 to 255
+	_ = u8(0x100) // ERROR `0x100` does not fit in `u8`, which goes from 0 to 255
+	_ = u8(0b1_0000_0000) // ERROR `0b1_0000_0000` does not fit in `u8`, which goes from 0 to 255
+	_ = u8(0o400) // ERROR `0o400` does not fit in `u8`, which goes from 0 to 255
+	_ = u8(0377) // ERROR `0377` does not fit in `u8`, which goes from 0 to 255
+	_ = u8(010)
+	_ = i16(1_000_000) // ERROR `1_000_000` does not fit in `i16`, which goes from -32768 to 32767
+	_ = Small(300) // ERROR `300` does not fit in `Small`, which goes from 0 to 255
+	_ = u32(4294967295)
+	_ = u32(4294967296) // ERROR `4294967296` does not fit in `u32`, which goes from 0 to 4294967295
+	_ = i64(9223372036854775808) // ERROR `9223372036854775808` does not fit in `i64`, which goes from -9223372036854775808 to 9223372036854775807
+	_ = u64(18446744073709551615)
+	_ = u64(18446744073709551616) // ERROR `18446744073709551616` does not fit in `u64`, which goes from 0 to 18446744073709551615
+	_ = u24(16777216) // ERROR `16777216` does not fit in `u24`, which goes from 0 to 16777215
+	_ = i7(64) // ERROR `64` does not fit in `i7`, which goes from -64 to 63
+	_ = i7(-64)
+	_ = rune(4294967296)
+	_ = f64(99999999999999999999)
+	_ = f32(1)
+	_ = u8(x + 300)
+	_ = u8(299 + 1)
+	_ = u8(if c { 300 } else { 1 })
+	println('${u8(300)}') // ERROR `300` does not fit in `u8`, which goes from 0 to 255
+	unsafe {
+		_ = u8(300) // ERROR `300` does not fit in `u8`, which goes from 0 to 255
+	}
+}
+
+fn sets(mut s Sizes, mut l []u8, mut m map[string]u8, c bool) {
+	mut z := u8(1)
+	z = 255
+	z = 256 // ERROR `256` does not fit in `u8`, which goes from 0 to 255
+	z = -1 // ERROR a `u8` cannot be negative
+	z = (-1) // ERROR a `u8` cannot be negative
+	z = 1 + 255
+	z = if c { 300 } else { 1 }
+	z += 300 // ERROR `300` does not fit in `u8`, which goes from 0 to 255
+	z -= 256 // ERROR `256` does not fit in `u8`, which goes from 0 to 255
+	z *= -1 // ERROR a `u8` cannot be negative
+	z |= 0x100 // ERROR `0x100` does not fit in `u8`, which goes from 0 to 255
+	z <<= 1
+	println(z)
+	mut n := i8(1)
+	n = 128
+	n = -129
+	n += 128 // ERROR `128` does not fit in `i8`, which goes from -128 to 127
+	n -= 128 // ERROR `128` does not fit in `i8`, which goes from -128 to 127
+	n += 127
+	println(n)
+	mut i := 1
+	i = 9223372036854775808
+	i = 18446744073709551616 // ERROR `18446744073709551616` needs more than 64 bits
+	i = -9223372036854775809 // ERROR `-9223372036854775809` does not fit in an `int`: the lowest is -9223372036854775808
+	i += 99999999999999999999 // ERROR `99999999999999999999` needs more than 64 bits
+	println(i)
+	s.a = 300 // ERROR `300` does not fit in `u8`, which goes from 0 to 255
+	s.d = 300
+	s.e = 300 // ERROR `300` does not fit in `Small`, which goes from 0 to 255
+	s.f = 99999999999999999999 // ERROR `99999999999999999999` needs more than 64 bits
+	l[0] = 300 // ERROR `300` does not fit in `u8`, which goes from 0 to 255
+	l[0] = -1 // ERROR a `u8` cannot be negative
+	m['a'] = 256 // ERROR `256` does not fit in `u8`, which goes from 0 to 255
+	m['a'] = -1 // ERROR a `u8` cannot be negative
+	l << 300
+	l << -1
+	s.a, s.b = 300, 300 // ERROR `300` does not fit in `u8`, which goes from 0 to 255
+}
+
+fn made() {
+	_ = Sizes{
+		a: -1 // ERROR a `u8` cannot be negative
+		b: -200
+		c: 1
+		d: -1
+		e: -1 // ERROR a `Small` cannot be negative
+		l: [1, 300] // ERROR `300` does not fit in `u8`, which goes from 0 to 255
+	}
+	one(-1) // ERROR a `u8` cannot be negative
+	one(255)
+	many(1, -1) // ERROR a `u8` cannot be negative
+	many(1, 1, -1)
+	many(-1)
+	_ = [u8(1), 255]
+	_ = [u8(1), 256] // ERROR `256` does not fit in `u8`, which goes from 0 to 255
+	_ = [u8(1), -128]
+	_ = [u8(1), -129] // ERROR `-129` does not fit in `u8`, which goes from 0 to 255
+	_ = [i8(1), 200]
+	_ = [i8(1), 256] // ERROR `256` does not fit in `i8`, which goes from -128 to 127
+	_ = [i8(1), 2, -129] // ERROR `-129` does not fit in `i8`, which goes from -128 to 127
+	_ = [1, 300]
+	_ = [u8(1)].contains(-1)
+	_ = u8(1) in [1, 300] // ERROR `300` does not fit in `u8`, which goes from 0 to 255
+}
+
+fn implied() {
+	a := 9223372036854775807
+	b := 9223372036854775808 // ERROR `9223372036854775808` does not fit in an `int`: convert it, as in `u64(9223372036854775808)`
+	c := (18446744073709551615) // ERROR `18446744073709551615` does not fit in an `int`: convert it, as in `u64(18446744073709551615)`
+	d := 18446744073709551616 // ERROR `18446744073709551616` needs more than 64 bits
+	e := [9223372036854775808]
+	f, g := 9223372036854775808, 1 // ERROR `9223372036854775808` does not fit in an `int`: convert it, as in `u64(9223372036854775808)`
+	h := 99_999_999_999_999_999_999 // ERROR `99_999_999_999_999_999_999` needs more than 64 bits
+	println('${a}${b}${c}${d}${e}${f}${g}${h}')
+	println(a == 99999999999999999999) // ERROR `99999999999999999999` needs more than 64 bits
+	println(99999999999999999999) // ERROR `99999999999999999999` needs more than 64 bits
+}
+
+fn generic[T](x T) {
+	println(u8(300))
+	println(99999999999999999999)
+	mut z := u8(1)
+	z = 300
+	println('${x}${z}')
+}
+
+fn main() {
+	generic(1)
+}
+-- shifts.v --
+module main
+
+type Small = u8
+
+const k = 3
+
+struct Shifted {
+	a int = 1 << 64 // ERROR `int` has 64 bits: it can be shifted by up to 63
+	b int = 10 / 0 // ERROR it divides by zero
+}
+
+fn shifts(b u8, n int, u u32, r rune, w i16, sm Small, f f64) {
+	_ = 1 << 63
+	_ = 1 << 64 // ERROR `int` has 64 bits: it can be shifted by up to 63
+	_ = b << 7
+	_ = b << 8 // ERROR `u8` has 8 bits: it can be shifted by up to 7
+	_ = b >> 8 // ERROR `u8` has 8 bits: it can be shifted by up to 7
+	_ = b >>> 8
+	_ = b << (8)
+	_ = b << k
+	_ = b << 0x10 // ERROR `u8` has 8 bits: it can be shifted by up to 7
+	_ = u32(b) << 31
+	_ = u32(b) << 32 // ERROR `u32` has 32 bits: it can be shifted by up to 31
+	_ = (b + 1) << 8 // ERROR `u8` has 8 bits: it can be shifted by up to 7
+	_ = (b | 1) << 8 // ERROR `u8` has 8 bits: it can be shifted by up to 7
+	_ = n << 64 // ERROR `int` has 64 bits: it can be shifted by up to 63
+	_ = u << 32 // ERROR `u32` has 32 bits: it can be shifted by up to 31
+	_ = r << 32 // ERROR `rune` has 32 bits: it can be shifted by up to 31
+	_ = w << 16 // ERROR `i16` has 16 bits: it can be shifted by up to 15
+	_ = sm << 8 // ERROR `Small` has 8 bits: it can be shifted by up to 7
+	_ = `a` << 32 // ERROR `rune` has 32 bits: it can be shifted by up to 31
+	_ = 1 << 8 << 64 // ERROR `int` has 64 bits: it can be shifted by up to 63
+	_ = i128(1) << 100
+	if true {
+		println(1)
+	} else {
+		println(b << 9)
+	}
+	if n == 1 {
+		println(1)
+	} else {
+		println(b << 9) // ERROR `u8` has 8 bits: it can be shifted by up to 7
+	}
+	_ = f << 1 // ERROR `<<` needs integers, not `f64`
+	_ = 1.5 << 2 // ERROR `<<` needs integers, not `f64`
+	_ = 1 << 1.5 // ERROR `<<` needs integers, not `f64`
+	_ = 1 >> f // ERROR `>>` needs integers, not `f64`
+	_ = true << 1 // ERROR `<<` needs integers, not `bool`
+	_ = 1 << true // ERROR `<<` needs integers, not `bool`
+	_ = 'a' >> 1 // ERROR `>>` needs integers, not `string`
+	_ = [1, 2]! << 3 // ERROR `<<` needs integers, not `[2]int`
+	_ = { // ERROR `>>` needs integers, not `map[string]int`
+		'a': 1
+	} >> 3
+}
+
+fn zeros(b u8, n int, f f64) {
+	_ = 10 / 0 // ERROR it divides by zero
+	_ = n % 0 // ERROR it divides by zero
+	_ = f / 0 // ERROR it divides by zero
+	_ = f / 0.0 // ERROR it divides by zero
+	_ = n / (0) // ERROR it divides by zero
+	_ = n / u8(0) // ERROR it divides by zero
+	_ = n / int(u8(0)) // ERROR it divides by zero
+	_ = n / 0x0 // ERROR it divides by zero
+	_ = n / 00 // ERROR it divides by zero
+	_ = n / 0e1
+	_ = n / -0
+	mut m := n
+	m /= 0
+	m %= 0
+	println(m)
+}
+
+fn decimals(n int, f f64, g f32) {
+	_ = 5.5 % 2.0 // ERROR `%` only takes integers: use `math.fmod()`
+	_ = 5 % 2.0 // ERROR `%` only takes integers: use `math.fmod()`
+	_ = n % f // ERROR `%` only takes integers: use `math.fmod()`
+	_ = g % 2 // ERROR `%` only takes integers: use `math.fmod()`
+	_ = n % 2
+	mut h := f
+	h %= 2 // ERROR `%=` only takes integers: use `math.fmod()`
+	println(h)
+}
+
+fn generic[T](x T) {
+	_ = 1 << 64
+	_ = 10 / 0
+	_ = 5.5 % 2.0
+	_ = 1.5 << 1
+	println(x)
+}
+
+const c = 10 / 0 // ERROR it divides by zero
+const d = 1 << 64 // ERROR `int` has 64 bits: it can be shifted by up to 63
+const e = 5.5 % 2.0 // ERROR `%` only takes integers: use `math.fmod()`
+
+fn main() {
+	generic(1)
+}
+-- operators.v --
+module main
+
+enum Color {
+	red
+	green
+}
+
+enum Size {
+	small
+	big
+}
+
+@[flag]
+enum Perm {
+	read
+	write
+}
+
+@[flag]
+enum Mode {
+	fast
+	slow
+}
+
+struct Point {
+	x int
+}
+
+struct Vec {
+	x int
+}
+
+fn (a Vec) + (b Vec) Vec {
+	return Vec{a.x + b.x}
+}
+
+fn (a Vec) < (b Vec) bool {
+	return a.x < b.x
+}
+
+type Value = int | string
+type Row = []int
+type Rank = Color
+
+fn (a Rank) < (b Rank) bool {
+	return int(a) < int(b)
+}
+
+fn (a Row) + (b Row) Row {
+	return a
+}
+
+interface Named {
+	name string
+}
+
+struct Person {
+	name string
+}
+
+fn arithmetic(a []int, b []int, m map[string]int, c Color, p Perm, q Mode, v Vec, pt Point, val Value, f fn (int) int, n Named, ch char, r rune, s string, row Row) {
+	_ = a + b // ERROR `+` cannot be applied to `[]int` and `[]int`
+	_ = a - 1 // ERROR `-` cannot be applied to `[]int` and `int`
+	_ = m + m // ERROR `+` cannot be applied to `map[string]int` and `map[string]int`
+	_ = c + c // ERROR `+` cannot be applied to `Color` and `Color`
+	_ = c | c // ERROR `|` cannot be applied to `Color` and `Color`
+	_ = p | p
+	_ = p + p // ERROR `+` cannot be applied to `Perm` and `Perm`
+	_ = p & q
+	_ = p | 1 // ERROR `|` cannot be applied to `Perm` and `int`
+	_ = v + v
+	_ = v + 1 // ERROR `+` of `Vec` needs another `Vec`, not `int`
+	_ = 1 + v // ERROR `+` of `Vec` needs another `Vec`, not `int`
+	_ = v + pt // ERROR `+` of `Vec` needs another `Vec`, not `Point`
+	_ = pt + v // ERROR `+` of `Vec` needs another `Vec`, not `Point`
+	_ = val + 1 // ERROR `Value` does not define `+`
+	_ = f + f // ERROR `+` cannot be applied to `fn (int) int` and `fn (int) int`
+	_ = n + 1 // ERROR `+` cannot be applied to `Named` and `int`
+	_ = ch + 1 // ERROR `+` cannot be applied to `char` and `int`
+	_ = ch + s
+	_ = r + 1
+	_ = r + s
+	_ = s + 1 // ERROR `+` cannot be applied to `string` and `int`
+	_ = 1.5 | 1 // ERROR `|` cannot be applied to `f64` and `int`
+	_ = 1.5 & 2.5 // ERROR `&` cannot be applied to `f64` and `f64`
+	_ = true + 1 // ERROR `+` cannot be applied to `bool` and `int`
+	_ = true & false // ERROR `&` cannot be applied to `bool` and `bool`
+	_ = row + row
+	_ = 2 ** 3
+	_ = a ** 2 // ERROR `**` cannot be applied to `[]int` and `int`
+}
+
+fn order(a []int, m map[string]int, c Color, p Perm, v Vec, pt Point, val Value, f fn (int) int, b bool, ch char, rank Rank, n Named) {
+	_ = a < a // ERROR `<` cannot be applied to `[]int`: only `==` and `!=` can
+	_ = m > m // ERROR `>` cannot be applied to `map[string]int`: only `==` and `!=` can
+	_ = c < c // ERROR `<` cannot be applied to `Color`: only `==` and `!=` can
+	_ = p >= p // ERROR `>=` cannot be applied to `Perm`: only `==` and `!=` can
+	_ = v < v
+	_ = v >= v
+	_ = v < pt // ERROR cannot compare `Vec` with `Point`
+	_ = val < val // ERROR `<` cannot be applied to `Value`: only `==` and `!=` can
+	_ = f < f // ERROR `<` cannot be applied to `fn (int) int`: only `==` and `!=` can
+	_ = b < b // ERROR `<` cannot be applied to `bool`: only `==` and `!=` can
+	_ = true < false // ERROR `<` cannot be applied to `bool`: only `==` and `!=` can
+	_ = ch < 5
+	_ = `a` < 1.5
+	_ = rank < rank
+	_ = rank >= rank
+	_ = a < 1 // ERROR cannot compare `[]int` with `int`
+	_ = c > 1 // ERROR cannot compare `Color` with `int`
+	_ = n < n // ERROR `<` cannot be applied to `Named`: only `==` and `!=` can
+}
+
+fn equal(a []int, d []string, e []i64, x [2]int, y [3]int, m map[string]int, o map[string]string, c Color, z Size, p Perm, q Mode, v Vec, pt Point, val Value, f fn (int) int, g fn (string) int, n Named, who Person, ch char, r rune, by u8, u u16, i i8, w u64, fl f64, us usize) {
+	_ = a == a
+	_ = a == [1, 2]
+	_ = a == d // ERROR cannot compare `[]int` with `[]string`
+	_ = a == e // ERROR cannot compare `[]int` with `[]i64`
+	_ = a == ['a'] // ERROR element: expected `int`, not `string`
+	_ = a == x
+	_ = x == y // ERROR cannot compare `[2]int` with `[3]int`
+	_ = a == 1 // ERROR cannot compare `[]int` with `int`
+	_ = m == o // ERROR cannot compare `map[string]int` with `map[string]string`
+	_ = m == {
+		'a': 1
+	}
+	_ = m == a // ERROR cannot compare `map[string]int` with `[]int`
+	_ = c == c
+	_ = c == .red
+	_ = c == 1 // ERROR cannot compare `Color` with `int`
+	_ = c == z // ERROR cannot compare `Color` with `Size`
+	_ = p == 1
+	_ = p == 1.5 // ERROR cannot compare `Perm` with `f64`
+	_ = p == q // ERROR cannot compare `Perm` with `Mode`
+	_ = v == pt // ERROR cannot compare `Vec` with `Point`
+	_ = v == 1 // ERROR cannot compare `Vec` with `int`
+	_ = val == 1 // ERROR cannot compare `Value` with `int`
+	_ = val == Value(1)
+	_ = f == f
+	_ = f == g // ERROR cannot compare `fn (int) int` with `fn (string) int`
+	_ = n == who
+	_ = n == pt // ERROR cannot compare `Named` with `Point`
+	_ = n == 1 // ERROR cannot compare `Named` with `int`
+	_ = ch == by
+	_ = ch == 65
+	_ = ch == `a` // ERROR cannot compare `char` with `rune`
+	_ = ch == r // ERROR cannot compare `char` with `rune`
+	_ = by == `a`
+	_ = i == u // ERROR cannot compare `u16` with `i8`, which is smaller and has a sign: convert one of them
+	_ = i == by
+	_ = i == 300
+	_ = w == 1
+	_ = w == -1 // ERROR a `u64` is never negative
+	_ = -1 < w // ERROR a `u64` is never negative
+	_ = r == -1
+	_ = fl == us // ERROR cannot compare `f64` with `usize`: convert one of them
+	_ = fl < us
+	_ = fl == r // ERROR cannot compare `f64` with `rune`: convert one of them
+	_ = 'a' == 1 // ERROR cannot compare `string` with `int`
+	_ = true == 1 // ERROR cannot compare `bool` with `int`
+}
+
+fn unary(a []int, c Color, p Perm, v Vec, val Value, f f64, ch char, b bool) {
+	_ = -a // ERROR `-` needs a number, not `[]int`
+	_ = -c // ERROR `-` needs a number, not `Color`
+	_ = -v // ERROR `-` needs a number, not `Vec`
+	_ = -val // ERROR `-` needs a number, not `Value`
+	_ = -ch // ERROR `-` needs a number, not `char`
+	_ = ~f // ERROR `~` needs an integer, not `f64`
+	_ = ~1.5 // ERROR `~` needs an integer, not `f64`
+	_ = ~p
+	_ = ~c // ERROR `~` needs a number, not `Color`
+	_ = !a // ERROR `!` needs a `bool`, not `[]int`
+	_ = !c // ERROR `!` needs a `bool`, not `Color`
+	_ = !val // ERROR `!` needs a `bool`, not `Value`
+	_ = -b // ERROR `-` needs a number, not `bool`
+}
+
+fn logic(a bool, b bool, c bool, l []int, v Vec, col Color) {
+	_ = a && b || c // ERROR put `&&` in parentheses: `(a && b) || c`
+	_ = a || b && c
+	_ = (a && b) || c
+	_ = a || b || a && c
+	_ = l && a // ERROR `&&` needs a `bool`, not `[]int`
+	_ = a || v // ERROR `||` needs a `bool`, not `Vec`
+	_ = col && a // ERROR `&&` needs a `bool`, not `Color`
+	_ = !a && b
+		|| c // ERROR put `&&` in parentheses: `(a && b) || c`
+}
+
+struct State {
+mut:
+	i  int
+	u  u8
+	f  f64
+	b  bool
+	s  string
+	c  Color
+	p  Perm
+	l  []int
+	m  map[string]int
+	v  Vec
+	pt Point
+	va Value
+	ch char
+}
+
+fn compound(mut s State, l []int, r rune, w usize) {
+	s.i += 1.5 // ERROR `+=` cannot be applied to `int` and `f64`
+	s.i &= 1.5 // ERROR `&=` cannot be applied to `int` and `f64`
+	s.i &&= 1 // ERROR `&&=` cannot be applied to `int` and `int`
+	s.b &&= true
+	s.b ||= 1 // ERROR `||=` cannot be applied to `bool` and `int`
+	s.b |= true // ERROR `|=` cannot be applied to `bool` and `bool`
+	s.f += 1
+	s.f += w // ERROR `+=` cannot be applied to `f64` and `usize`
+	s.f %= 2 // ERROR `%=` only takes integers: use `math.fmod()`
+	s.f <<= 2 // ERROR `<<=` cannot be applied to `f64` and `int`
+	s.s += 'a'
+	s.s += r
+	s.s += 1 // ERROR `+` cannot be applied to `string` and `int`
+	s.s -= 'a' // ERROR `-` cannot be applied to `string` and `string`
+	s.c += 1 // ERROR `+=` cannot be applied to `Color` and `int`
+	s.c |= .green // ERROR `|=` cannot be applied to `Color` and `Color`
+	s.p |= .write
+	s.p |= 1
+	s.p += 1 // ERROR `+=` cannot be applied to `Perm` and `int`
+	s.l += [1] // ERROR `+=` cannot be applied to `[]int` and `[]int`
+	s.l -= l // ERROR `-=` cannot be applied to `[]int` and `[]int`
+	s.m += s.m // ERROR `+=` cannot be applied to `map[string]int` and `map[string]int`
+	s.v += Vec{}
+	s.v -= Vec{} // ERROR `-=` cannot be applied to `Vec` and `Vec`
+	s.v += 1 // ERROR `+=` cannot be applied to `Vec` and `int`
+	s.pt += Point{} // ERROR `+=` cannot be applied to `Point` and `Point`
+	s.va += 1 // ERROR `+=` cannot be applied to `Value` and `int`
+	s.ch += 1 // ERROR `+=` cannot be applied to `char` and `int`
+	s.i += `a`
+	s.l++ // ERROR `++` needs a number, not `[]int`
+	s.c++ // ERROR `++` needs a number, not `Color`
+	s.v-- // ERROR `--` needs a number, not `Vec`
+	s.ch++ // ERROR `++` needs a number, not `char`
+	s.f++
+}
+
+fn generic[T](x T, a []int) {
+	_ = a + a
+	_ = true < false
+	_ = a == 1
+	println(x)
+}
+
+fn limited[T Named](x T, a []int) {
+	_ = a + a // ERROR `+` cannot be applied to `[]int` and `[]int`
+	_ = true < false // ERROR `<` cannot be applied to `bool`: only `==` and `!=` can
+	println(x.name)
+}
+
+fn main() {
+	generic(1, [1])
+	limited(Person{}, [1])
+}
+-- lookup.v --
+module main
+
+enum Color {
+	red
+	green
+}
+
+enum Size {
+	small
+}
+
+struct Point {
+	x int
+}
+
+type Value = int | string
+
+fn look(n int, r rune, f f64, s string, ch char, by u8, c Color, z Size, p Point, v Value, l []int, d []f64, names []string, m map[string]int, k map[int]int, colors []Color, points []Point, bytes []u8, chars []char) {
+	_ = n in l
+	_ = n in d
+	_ = n in names // ERROR cannot look for `int` in `[]string`
+	_ = n in bytes
+	_ = r in l
+	_ = r in d // ERROR cannot look for `rune` in `[]f64`
+	_ = f in l // ERROR cannot look for `f64` in `[]int`
+	_ = f in d
+	_ = f in [1, 2]
+	_ = f in [`a`] // ERROR cannot compare `f64` with `rune`
+	_ = n in [1.5] // ERROR cannot compare `int` with `f64`
+	_ = s in names
+	_ = s in m
+	_ = n in m // ERROR cannot look for `int` in `map[string]int`
+	_ = n in k
+	_ = f in k // ERROR cannot look for `f64` in `map[int]int`
+	_ = s in 'abc' // ERROR `in` does not look in a string: use `.contains()`
+	_ = n in 5 // ERROR `in` needs a list, a map or a range, not `int`
+	_ = n in 1 .. 5
+	_ = r in `a` .. `z`
+	_ = n in p // ERROR `in` needs a list, a map or a range, not `Point`
+	_ = n in c // ERROR `in` needs a list, a map or a range, not `Color`
+	_ = c in colors
+	_ = c in [.red, .green]
+	_ = .red in colors
+	_ = z in colors // ERROR cannot look for `Size` in `[]Color`
+	_ = c in [1] // ERROR cannot compare `Color` with `int`
+	_ = p in points
+	_ = p in [Point{}]
+	_ = 1 in [Point{}] // ERROR cannot compare `int` with `Point`
+	_ = p in [1] // ERROR cannot compare `Point` with `int`
+	_ = n !in points // ERROR cannot look for `int` in `[]Point`
+	_ = v in [Value(1)]
+	_ = v in [1, 'a']
+	_ = ch in bytes // ERROR cannot look for `char` in `[]u8`
+	_ = ch in chars
+	_ = by in chars
+	_ = n in chars // ERROR cannot look for `int` in `[]char`
+	_ = s !in l // ERROR cannot look for `string` in `[]int`
+}
+
+fn generic[T](x T, l []string) {
+	_ = 1 in l
+	_ = 1 in 2
+	println(x)
+}
+
+fn main() {
+	generic(1, ['a'])
+}
