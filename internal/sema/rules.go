@@ -183,6 +183,7 @@ func (c *checker) flagged(d *syntax.FnDecl, ret Type) {
 
 // fnRules reports what is wrong with the name of a function.
 func (c *checker) fnRules(d *syntax.FnDecl) {
+	c.headFn(d)
 	if name := Plain(d.Name.Name); d.Lang != "" || name == "" || !isWord(name[0]) { // or it is an operator
 		return
 	}
@@ -201,6 +202,7 @@ func (c *checker) signature(d *syntax.FnDecl, ret Type) {
 	c.paramRules(d.Receiver, d.Params, false)
 	c.special(d, ret)
 	c.flagged(d, ret)
+	c.fnSignature(d, ret)
 }
 
 // paramRules reports the names of parameters that cannot be. own is the receiver, nil if none.

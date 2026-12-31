@@ -138,6 +138,9 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 				c.convert(a.X, t.T, at)
 			}
 		}
+		if len(c.bare) > 0 {
+			c.bareFns()
+		}
 		return t.T
 	case *Fn:
 		return c.callFn(x, t, obj, as)
@@ -550,6 +553,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 	if counts && !spread && !doubt {
 		c.argCount(x, f, name, pos, options != nil && !filled)
 	}
+	c.genericCall(x, obj, infer, miscounted)
 	ret := f.Ret
 	if len(generic) > 0 {
 		for _, a := range rest {

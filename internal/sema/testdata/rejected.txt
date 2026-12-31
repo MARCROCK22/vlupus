@@ -3055,7 +3055,7 @@ fn change(mut t Thing) {
 	t.n = 1
 }
 
-fn raise(mut n int) {
+fn raise(mut n int) { // ERROR a parameter of type `int` cannot be `mut`: return the new value, or take a reference to it
 	n++
 }
 

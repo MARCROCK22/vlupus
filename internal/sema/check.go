@@ -213,6 +213,8 @@ type checker struct {
 	unsafe    int               // nesting of unsafe blocks, where anything can be changed
 	assigned  *syntax.Ident     // the name that `=` is about to change
 	defining  []*syntax.Binding // the names that `a, b :=` is about to declare
+	heading   headed            // what is being declared, while its types are read
+	bare      []bareFn          // the functions with type parameters that are named as values
 	receiving bool              // checking what a branch of a select waits for
 	matched   *matched
 	instance  map[string]Type // what the type parameters are in a branch of $if T is string
@@ -492,6 +494,7 @@ func (c *checker) topLevel(stmts []syntax.Stmt) {
 		case *syntax.TypeDecl:
 			c.guarded(d, func() {
 				c.attributes(d.Attrs)
+				c.attrRules(d.Attrs, "type", d.Name)
 				c.defTop(d.Name)
 				if d.Lang == "" {
 					c.capital(d.Name, "a type")
@@ -549,9 +552,11 @@ func (c *checker) typeDecl(d *syntax.TypeDecl, o *Object) {
 	c.withParams(d.Span, identNames(d.TypeParams), d.TypeParams, func() {
 		c.constraints(d.TypeParams, d.Constraints)
 		if !d.Named() {
+			c.typeRules(d, o)
 			for _, v := range d.Variants {
 				c.typ(v)
 			}
+			c.heading = headed{}
 			return
 		}
 		for _, v := range d.Variants {
@@ -603,10 +608,15 @@ func (c *checker) guarded(n syntax.Node, f func()) {
 		c.doubt = true
 		if d, ok := n.(*syntax.FnDecl); ok && d.Body != nil {
 			c.doubt = c.doubtful(n.Pos(), d.Body.Pos())
+		} else if d, ok := n.(*syntax.StructDecl); ok {
+			c.doubt = c.unclear(d)
 		}
 		defer func() { c.loose, c.doubt = nil, false }()
 	}
 	f()
+	if len(c.bare) > 0 {
+		c.bareFns()
+	}
 }
 
 // doubtful reports whether V goes on between two places although something is missing or left
@@ -706,11 +716,16 @@ func (c *checker) attributes(list []*syntax.Attr) {
 
 func (c *checker) structDecl(d *syntax.StructDecl) {
 	c.attributes(d.Attrs)
+	c.attrRules(d.Attrs, "struct", d.Name)
 	c.defTop(d.Name)
 	if d.Lang == "" {
 		c.capital(d.Name, "a struct")
 	}
-	c.structBody(d, c.declared(d.Name))
+	o := c.declared(d.Name)
+	if o != nil && len(d.Attrs) > 0 {
+		c.schemaDecl(d, c.w.info(o).fields)
+	}
+	c.structBody(d, o)
 }
 
 func (c *checker) structBody(d *syntax.StructDecl, o *Object) {
@@ -721,12 +736,18 @@ func (c *checker) structBody(d *syntax.StructDecl, o *Object) {
 	defer func(old bool) { c.foreign = old }(c.foreign)
 	c.foreign = c.foreign || d.Lang != "" // so are the structs in its fields
 	c.fieldRules(d.Fields)
+	c.structRules(d, o)
+	c.implementsRules(d, o)
 	c.withParams(d.Span, identNames(d.TypeParams), d.TypeParams, func() {
 		c.constraints(d.TypeParams, d.Constraints)
 		for _, x := range d.Implements {
 			c.typ(x)
 		}
-		c.fields(d.Fields, fields)
+		defer func(old headed) { c.heading = old }(c.heading)
+		if d.Name != nil && d.Lang == "" {
+			c.heading = headed{what: "struct", name: d.Name, own: len(d.TypeParams) > 0, noAny: true}
+		}
+		c.fields(d.Fields, fields, false)
 	})
 }
 
@@ -765,12 +786,19 @@ func (c *checker) twin(u *Unit, at syntax.Span) *Object {
 	return c.unbuilt[at]
 }
 
-func (c *checker) fields(fields []*syntax.Field, objs []*Object) {
+// fields reads the fields of a struct, or those that an interface asks for.
+func (c *checker) fields(fields []*syntax.Field, objs []*Object, asked bool) {
 	var t Type
 	for i, f := range fields {
 		if i == 0 || f.Type != fields[i-1].Type { // not after the first of `a, b int`
 			defer c.attributes(f.Attrs)
+			if !asked {
+				c.attrRules(f.Attrs, "field", f.Name)
+			}
 			t = c.typ(f.Type)
+			if !asked {
+				c.fieldTypeRules(f, t)
+			}
 		}
 		if f.Name != nil {
 			for _, o := range objs {
@@ -780,15 +808,19 @@ func (c *checker) fields(fields []*syntax.Field, objs []*Object) {
 			}
 		}
 		if f.Default != nil {
+			in := c.heading
+			c.heading = headed{}
 			if got := c.value(f.Default, t); got != None { // V says nothing of `none`, whatever the type
 				c.assign(f.Default, t, got, "field default")
 			}
+			c.heading = in
 		}
 	}
 }
 
 func (c *checker) interfaceDecl(d *syntax.InterfaceDecl) {
 	c.attributes(d.Attrs)
+	c.attrRules(d.Attrs, "interface", d.Name)
 	c.defTop(d.Name)
 	if d.Lang == "" {
 		c.capital(d.Name, "an interface")
@@ -817,12 +849,16 @@ func (c *checker) interfaceDecl(d *syntax.InterfaceDecl) {
 				d.Severity = Warning
 			}
 		})
-		c.fields(d.Fields, in.fields)
+		c.interfaceRules(d, o)
+		c.heading = headed{what: "interface", name: d.Name, own: len(d.TypeParams) > 0, noAny: true}
+		defer func() { c.heading = headed{} }()
+		c.fields(d.Fields, in.fields, true)
 		for i, m := range d.Methods {
 			c.attributes(m.Attrs)
 			if i < len(in.methods) {
 				c.def(m.Name, in.methods[i], nil)
 			}
+			c.heading.noAny = false
 			c.fnType(m.Params, m.Ret)
 		}
 	})
@@ -830,6 +866,7 @@ func (c *checker) interfaceDecl(d *syntax.InterfaceDecl) {
 
 func (c *checker) enumDecl(d *syntax.EnumDecl) {
 	c.attributes(d.Attrs)
+	c.attrRules(d.Attrs, "enum", d.Name)
 	c.defTop(d.Name)
 	c.capital(d.Name, "an enum")
 	c.enumBody(d, c.declared(d.Name))
@@ -847,6 +884,7 @@ func (c *checker) enumBody(d *syntax.EnumDecl, o *Object) {
 	c.enumRules(d, objs)
 	for i, f := range d.Fields {
 		c.attributes(f.Attrs)
+		c.attrRules(f.Attrs, "value", f.Name)
 		if i < len(objs) {
 			c.def(f.Name, objs[i], nil)
 		}
@@ -1204,6 +1242,9 @@ func path(x syntax.Expr) string {
 
 func (c *checker) fnDecl(d *syntax.FnDecl) {
 	c.attributes(d.Attrs)
+	if d.Lang == "" {
+		c.attrRules(d.Attrs, "fn", d.Name)
+	}
 	c.conditions = nil
 	recvObj := c.fnObject(d)
 	e := c.fnEnv(d)
@@ -1307,6 +1348,7 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 			c.walkBody(d.Body)
 		}
 		c.missingReturn(d.Name, d.Body, ret, c.isNoreturn(d) || generic && c.returnsLater(d.Body, ret))
+		c.endless(d)
 		c.fn = old
 	})
 }
@@ -1386,33 +1428,39 @@ func (c *checker) missingReturn(at syntax.Node, b *syntax.Block, ret Type, exemp
 	}
 }
 
-// returnsLater reports whether V leaves the missing return of a generic function
-// for when it is called, or says nothing of it, as it does if it gives a `T` or a `Box[T]`.
+// returnsLater reports whether V leaves the missing return of a generic function for when it is
+// called: if it returns somewhere and gives a `[]T` or a `Box[T]`, or if it ends in a `$if` or in
+// a call that only passes its error on. Of a plain `T` it asks as of any other type.
 func (c *checker) returnsLater(b *syntax.Block, ret Type) bool {
-	switch t := ret.(type) {
-	case *TypeParam:
-		return true
-	case *Named:
-		if !allKnown(t.Args, nil) {
-			return true
-		}
-	}
-	if len(b.Stmts) == 0 {
+	if len(b.Stmts) == 0 || known(ret) {
 		return false
 	}
 	if s, ok := b.Stmts[len(b.Stmts)-1].(*syntax.ExprStmt); ok {
-		if p, ok := s.X.(*syntax.Postfix); ok && p.Op != syntax.Inc && p.Op != syntax.Dec && c.info != nil && isVoid(c.info.typeOf(p)) {
-			return true // only passes the error on
+		switch x := s.X.(type) {
+		case *syntax.Postfix:
+			if x.Op != syntax.Inc && x.Op != syntax.Dec && c.info != nil && isVoid(c.info.typeOf(x)) {
+				return true
+			}
+		case *syntax.If:
+			if x.Comptime {
+				return true
+			}
 		}
+	}
+	if _, plain := ret.(*TypeParam); plain {
+		return false
 	}
 	found := false
 	syntax.Walk(b, func(n syntax.Node) bool {
-		if _, ok := n.(*syntax.Return); ok {
+		switch n := n.(type) {
+		case *syntax.Return:
 			found = true
+		case *syntax.ForIn:
+			return !found && !n.Comptime // what is in a `$for` does not count
 		}
 		return !found
 	})
-	return found && !known(ret)
+	return found
 }
 
 // returnsOnError reports whether a statement has an `or` block that returns. V
@@ -1484,6 +1532,7 @@ func (c *checker) params(params []*syntax.Param, ret syntax.Expr) Type {
 		return Void
 	}
 	c.nameOnly = false
+	c.heading.noAny = true
 	return c.typ(ret)
 }
 
@@ -1643,8 +1692,6 @@ func (c *checker) leaves(s syntax.Stmt, last, jumps bool) bool {
 	case *syntax.Assert:
 		l, ok := s.X.(*syntax.Lit)
 		return ok && l.Kind == syntax.KwFalse
-	case *syntax.ForIn:
-		return s.Comptime && last // its body may return for some element
 	case *syntax.Block:
 		return c.stops(s.Stmts, jumps)
 	case *syntax.For:
@@ -1777,7 +1824,11 @@ func (c *checker) neverReturns(fn syntax.Expr) bool {
 	case *syntax.Selector:
 		if id, ok := f.X.(*syntax.Ident); ok {
 			if id.Name == "C" {
-				return f.Sel.Name == "exit" || f.Sel.Name == "abort" || f.Sel.Name == "_exit" || f.Sel.Name == "longjmp"
+				if f.Sel.Name == "exit" || f.Sel.Name == "abort" || f.Sel.Name == "_exit" || f.Sel.Name == "longjmp" {
+					return true
+				}
+				o := c.pkg.lookupC(f.Sel.Name)
+				return o != nil && o.HasAttr("noreturn")
 			}
 			for _, im := range c.unit.Imports {
 				if im.Name == id.Name {
@@ -1791,6 +1842,11 @@ func (c *checker) neverReturns(fn syntax.Expr) bool {
 				if m, ok := c.member(o.Type, Plain(f.Sel.Name)); ok == present && m.Obj != nil {
 					return m.Obj.HasAttr("noreturn")
 				}
+			}
+		} else if sel, ok := f.X.(*syntax.Selector); ok && c.info != nil {
+			if t := c.info.typeOf(sel); t != nil {
+				m, ok := c.member(t, Plain(f.Sel.Name))
+				return ok == present && m.Obj != nil && m.Obj.HasAttr("noreturn")
 			}
 		}
 	}

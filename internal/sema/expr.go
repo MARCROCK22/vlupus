@@ -158,11 +158,19 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 	case *syntax.Paren:
 		return c.exprValued(x.X, want)
 	case *syntax.Selector:
-		t, _ := c.selector(x, false)
+		typed := c.typeArgs != nil && c.typeArgs.X == syntax.Expr(x)
+		t, m := c.selector(x, false)
+		if m != nil && m.Method && !typed {
+			c.bareMethod(x, m.Obj)
+		}
 		t = c.wider(x, t, want)
 		return t
 	case *syntax.Call:
-		return c.call(x, want)
+		t := c.call(x, want)
+		if len(c.bare) > 0 {
+			c.passed(x)
+		}
+		return t
 	case *syntax.Index:
 		t := c.index(x)
 		if c.casts > 0 {
@@ -234,6 +242,7 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		return c.builtin(x, want)
 	case *syntax.ComptimeCall:
 		if x.Runs() {
+			c.callee = x.Name
 			return c.expr(x.Name, want)
 		}
 		var last Type
@@ -493,6 +502,9 @@ func (c *checker) ident(x *syntax.Ident) Type {
 			}
 		}
 		if f, ok := t.(*Fn); ok && len(o.TypeParams()) > 0 {
+			if x != c.callee {
+				c.bareFn(x, o)
+			}
 			return f // type arguments are inferred by the call
 		}
 		return t
@@ -506,10 +518,15 @@ func (c *checker) ident(x *syntax.Ident) Type {
 		return &typeValue{&Chan{}}
 	case "thread":
 		return &typeValue{&Thread{Void}}
-	case "any", "implicit", "__addr", "bitsof":
+	case "any":
+		if x == c.callee || x == c.typed {
+			c.noAny(x)
+		}
+		return nil
+	case "implicit", "__addr", "bitsof":
 		return nil
 	}
-	if looksGeneric(name) && len(c.tparams) > 0 {
+	if looksGeneric(name) && (len(c.tparams) > 0 || c.typed == x) {
 		return &typeValue{&TypeParam{name}}
 	}
 	if o := c.global(name); o != nil {
@@ -1299,6 +1316,7 @@ func (c *checker) index(x *syntax.Index) Type {
 				c.expr(a, nil)
 				c.mute--
 			}
+			c.noTypeArgs(x, o)
 			if o == nil || o.Kind == FnObj {
 				return nil
 			}
@@ -1737,6 +1755,7 @@ func (c *checker) structLit(x *syntax.StructLit, want Type) Type {
 	} else {
 		t = want
 	}
+	c.litRules(x, t)
 	if o, ok := t.(*Option); ok {
 		c.fieldValues(x, o.Elem, nil)
 		return t
@@ -2462,7 +2481,7 @@ func (c *checker) builtin(x *syntax.Builtin, want Type) Type {
 		if x.Kind != syntax.KwDump {
 			want = nil
 		}
-		if x.Kind == syntax.KwSizeOf {
+		if x.Kind == syntax.KwSizeOf || x.Kind == syntax.KwTypeOf && strings.HasPrefix(c.unit.File.Src[x.P:], "typeof[") {
 			c.typed = a
 		}
 		v := c.expr(a, want)

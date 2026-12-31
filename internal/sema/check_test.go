@@ -202,6 +202,9 @@ func TestNames(t *testing.T) { programs(t, "names.txt") }
 // return nothing where a value has to come.
 func TestIdle(t *testing.T) { programs(t, "idle.txt") }
 
+// TestDeclares runs over declarations that V refuses, and over what does not give them what they ask.
+func TestDeclares(t *testing.T) { programs(t, "declares.txt") }
+
 // programs verifies each of the ones that a file of testdata has.
 func programs(t *testing.T, name string) {
 	b, err := os.ReadFile(filepath.Join("testdata", name))

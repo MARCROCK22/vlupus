@@ -1,0 +1,1422 @@
+-- attribute_places.v --
+@[attribute: 'fn']
+struct Route {
+	path string
+}
+
+@[Route('/x')]
+fn aa() {
+}
+
+@[Route('/x')] // ERROR the attribute `Route` is only for `fn`, and this is `struct`
+struct Bb {
+}
+
+@[Route('/x')] // ERROR the attribute `Route` is only for `fn`, and this is `enum`
+enum Ee {
+	a
+}
+
+fn main() {
+}
+
+-- attribute_struct.v --
+@[attribute]
+struct Label {
+	text string
+	n    int = 1
+	on   bool
+}
+
+@[Label('x', 2, true)]
+fn aa() {
+}
+
+@[Label('x', on: true)]
+fn bb() {
+}
+
+@[Label(1, on: true)] // ERROR `text` has to be a string, as it is written
+fn cc() {
+}
+
+fn dd() {
+}
+
+@[Label('x', 1 + 2, true)] // ERROR `n` has to be an integer, as it is written
+fn ee() {
+}
+
+@[Label: 'x'] // ERROR the attribute `Label` needs a value for `on`
+fn ff() {
+}
+
+@[Label(text: 'x', text: 'y', on: false)] // ERROR the field `text` of `Label` has a value already
+fn gg() {
+}
+
+@[Label(text: 'x', nope: 'y', on: false)] // ERROR the attribute `Label` has no field `nope`
+fn hh() {
+}
+
+@[Label('x', 2, true, 4)] // ERROR the attribute `Label` has 3 fields, and it gets 4 values
+fn ii() {
+}
+
+@[Label] // ERROR the attribute `Label` needs a value for `text` // ERROR the attribute `Label` needs a value for `on`
+fn jj() {
+}
+
+fn main() {
+}
+
+-- attribute_names.v --
+@[inlin] // ERROR unknown attribute `inlin`: did you mean `inline`?
+fn aa() {
+}
+
+@[nope.foo] // ERROR unknown attribute `nope.foo`: a struct with `@[attribute]` declares one
+fn bb() {
+}
+
+@[Nope] // ERROR unknown attribute `Nope`: a struct with `@[attribute]` declares one
+fn cc() {
+}
+
+@[inlin; Nope] // ERROR unknown attribute `inlin`: did you mean `inline`? // ERROR unknown attribute `Nope`: a struct with `@[attribute]` declares one
+fn ee() {
+}
+
+@['whatever'; x] // ERROR unknown attribute `x`: a struct with `@[attribute]` declares one
+fn ff() {
+}
+
+@[jsn: b] // ERROR unknown attribute `jsn`: did you mean `json`?
+struct Aa {
+	a int @[jsn: b] // ERROR unknown attribute `jsn`: did you mean `json`?
+	b int @[json: c; foo] // ERROR unknown attribute `foo`: a struct with `@[attribute]` declares one
+	c int @[json: c]
+}
+
+@[flg] // ERROR unknown attribute `flg`: did you mean `flag`?
+enum Ff {
+	a @[foo] // ERROR unknown attribute `foo`: a struct with `@[attribute]` declares one
+	b @[json: 'x']
+}
+
+@[xyz] // ERROR unknown attribute `xyz`: a struct with `@[attribute]` declares one
+interface Ii {
+	m()
+}
+
+@[xyz]
+type Tt = int
+
+@[send] // ERROR the attribute `send` is only for structs
+type Tv = int
+
+@[xyz]
+const gg = 1
+
+@[xyz]
+fn C.foo()
+
+fn main() {
+}
+
+-- attribute_functions.v --
+@[attribute]
+fn aa() { // ERROR only a struct can declare an attribute
+}
+
+@[params]
+fn bb() {
+}
+
+@[inline]
+struct Aa {
+}
+
+@[immutable] // ERROR the attribute `immutable` is only for the fields of a struct
+struct Bb {
+	a int @[immutable]
+	b int @[immutable: 'x'] // ERROR the attribute `immutable` takes no value
+	c int @[size: 4] // ERROR the attribute `size` is only for structs
+	d int @[no_profile] // ERROR the attribute `no_profile` is only for functions
+}
+
+@[offset: 4] // ERROR the attribute `offset` is only for the fields of a struct
+@[no_trace] // ERROR the attribute `no_trace` is only for functions
+struct Cc {
+	x int @[send] // ERROR the attribute `send` is only for structs
+}
+
+@[size: 4] // ERROR the attribute `size` is only for structs
+fn cc() {
+}
+
+@[send] // ERROR the attribute `send` is only for structs
+fn dd() {
+}
+
+@[no_profile: 'x'] // ERROR the attribute `no_profile` takes no value
+fn ee() {
+}
+
+@[deprecated: 3] // ERROR what `deprecated` says is a string: `@[deprecated: 'use other() instead']`
+fn ff() {
+}
+
+@[send; no_send] // ERROR a struct cannot have `send` and `no_send`
+struct Dd {
+}
+
+fn main() {
+}
+
+-- attribute_schema.v --
+@[attribute]
+struct Gg[T] { // ERROR the struct of an attribute has no type parameters
+	x string
+}
+
+@[attribute]
+struct Hh {
+mut:
+	x string // ERROR the fields of an attribute cannot be `mut`
+}
+
+@[attribute]
+struct Ii {
+	x []string // ERROR a field of an attribute is a string, an integer, a boolean or an enum
+	y f64 // ERROR a field of an attribute is a string, an integer, a boolean or an enum
+	z ?string // ERROR a field of an attribute is a string, an integer, a boolean or an enum
+	k rune
+	u u8
+	l Color
+}
+
+enum Color {
+	red
+}
+
+@[attribute]
+struct Jj {
+	Hh // ERROR the struct of an attribute has no other one embedded // ERROR `Hh` is an attribute, which cannot be embedded
+}
+
+@[attribute]
+struct Kk {
+	c Color
+}
+
+@[Kk(.red)]
+fn aa() {
+}
+
+@[Kk(.green)] // ERROR `Color` has no value `green`
+fn bb() {
+}
+
+@[Kk(c: .red)]
+fn cc() {
+}
+
+@[Kk(Color.red)] // ERROR `c` has to be a value of an enum, as it is written
+fn dd() {
+}
+
+struct Ll {
+	Kk // ERROR `Kk` is an attribute, which cannot be embedded
+}
+
+fn main() {
+	println('')
+}
+
+-- attribute_repeatable.v --
+@[attribute; repeatable]
+struct Rr {
+	x string
+}
+
+@[repeatable] // ERROR unknown attribute `repeatable`: a struct with `@[attribute]` declares one
+struct Ss {
+}
+
+@[Rr: 'x'; Rr: 'y']
+fn aa() {
+}
+
+@[Rr: 'x']
+@[Rr: 'y']
+fn bb() {
+}
+
+fn main() {
+}
+
+-- attribute_values.v --
+@[if debug]
+fn aa() {
+}
+
+@[if debug ? && x]
+fn bb() {
+}
+
+@[unsafe; inline]
+fn cc() {
+}
+
+@[export: 'abc'; callconv: 'stdcall'; Inline] // ERROR unknown attribute `Inline`: did you mean `inline`?
+fn dd() {
+}
+
+@[export] // ERROR `export` needs the name for C: `@[export: 'name']`
+fn ee() {
+}
+
+@[typedef]
+struct Aa { // ERROR only a struct of C can have `typedef`
+}
+
+@[pub] // ERROR unknown attribute `pub`: did you mean `pb`?
+fn ff() {
+}
+
+@[minify; packed; heap; noinit; aligned: 16; table: 'x'; Heap] // ERROR unknown attribute `Heap`: did you mean `heap`?
+struct Bb {
+}
+
+@[deprecated: 'x'; deprecated_after: '2024-01-01'; must_use]
+fn gg() int {
+	return 1
+}
+
+@[deprecated_after: '2024-01-01']
+fn hh() {
+}
+
+@[foo('a', b: 3); bar: 3; 'baz: 3'] // ERROR unknown attribute `foo`: a struct with `@[attribute]` declares one // ERROR unknown attribute `bar`: a struct with `@[attribute]` declares one
+fn ii() {
+}
+
+fn main() {
+}
+
+-- attribute_twice.v --
+@[a.B]
+@[a.B('x')] // ERROR the attribute `a.B` is already there
+fn f() {}
+fn main() { }
+
+-- type_any.v --
+type F1 = fn (any) int // ERROR `any` cannot be here: use an interface or a sum type
+type F2 = fn (int) any // ERROR `any` cannot be here: use an interface or a sum type
+type F3 = []any // ERROR `any` cannot be here: use an interface or a sum type
+struct S1 { a []any } // ERROR `any` cannot be here: use an interface or a sum type
+struct S2 { a fn (any) } // ERROR `any` cannot be here: use an interface or a sum type
+struct S3 { a map[string]any } // ERROR `any` cannot be here: use an interface or a sum type
+interface I1 { f(x any) }
+interface I2 { f() any } // ERROR `any` cannot be here: use an interface or a sum type
+interface I3 { f(x []any) }
+fn g1(a any) {}
+fn g2(a ...any) {}
+fn g3(a fn (any)) {}
+fn g4(a fn () any) {}
+fn g5(a map[string]any) {}
+fn g6() !any { return 1 } // ERROR `any` cannot be here: use an interface or a sum type
+fn g7() (int, any) { return 1, 2 } // ERROR `any` cannot be here: use an interface or a sum type
+fn (s S1) m1(a any) {}
+fn (s S1) m2() any { return 1 } // ERROR `any` cannot be here: use an interface or a sum type
+fn S1.st(a any) {}
+fn C.xx(a any) int
+fn C.yy(a int) any
+fn gen[T](a T) {}
+
+fn main() {
+	a1 := []any{} // ERROR `any` cannot be here: use an interface or a sum type
+	a2 := map[string]any{} // ERROR `any` cannot be here: use an interface or a sum type
+	a3 := any(1) // ERROR `any` cannot be here: use an interface or a sum type
+	a4 := fn (x any) {}
+	a6 := ?any(none)
+	a7 := sizeof(any) // ERROR `any` cannot be here: use an interface or a sum type
+	a8 := chan any{} // ERROR `any` cannot be here: use an interface or a sum type
+	b1 := int_literal(1) // ERROR undefined name `int_literal`
+	b2 := float_literal(1.0) // ERROR undefined name `float_literal`
+}
+
+-- type_literals.v --
+type F1 = fn (int_literal) int // ERROR unknown type `int_literal`
+struct S1 { a []int_literal } // ERROR unknown type `int_literal`
+struct S2 { a fn (float_literal) } // ERROR unknown type `float_literal`
+interface I1 { f(x int_literal) } // ERROR unknown type `int_literal`
+interface I2 { f() float_literal } // ERROR unknown type `float_literal`
+fn g1(a int_literal) {} // ERROR unknown type `int_literal`
+fn g2(a ...int_literal) {} // ERROR unknown type `int_literal`
+fn g4(a fn () int_literal) {} // ERROR unknown type `int_literal`
+fn g6() !float_literal { return 1.0 } // ERROR unknown type `float_literal`
+type F2 = int_literal // ERROR unknown type `int_literal`
+type F3 = string | int_literal // ERROR unknown type `int_literal`
+fn g7() !int_literal { return 1 } // ERROR unknown type `int_literal`
+struct S4 { a void }
+struct S5 { a []void }
+struct S6 { a &void }
+type F4 = []void
+fn g8(a void) {}
+fn g9(a []void) {}
+fn h1(a &void) {}
+fn h2() []void { return [] }
+fn h3() ?void { return } // ERROR write `?` alone for an option without a value
+fn h4() !void { return }
+
+fn main() {
+	a1 := []void{} // ERROR a list cannot hold `void`
+	a2 := map[string]void{}
+	a3 := void(1) // ERROR undefined name `void`
+}
+
+-- type_circles.v --
+type C1 = C2 // ERROR `C1` is another name for itself, through `C2`
+type C2 = C3 // ERROR `C2` is another name for itself, through `C3`
+type C3 = C1 // ERROR `C3` is another name for itself, through `C1`
+type C4 = C3
+type D1 = ?[]D1
+type D2 = []?D2 // ERROR `D2` cannot have itself in its elements
+type D3 = map[D3]int // ERROR `D3` cannot have itself in its keys
+type D4 = []&D4 // ERROR `D4` cannot have itself in its elements
+type D5 = chan D5
+type D6 = fn () D6
+type D7 = []map[string]D7 // ERROR `D7` cannot have itself in its elements
+type D8 = []D9
+type D9 = []D8
+type E1 = none // ERROR `none` is a value, not a type
+type E2 = !int // ERROR a result cannot have a name of its own: write `!` where it is used
+type E3 = ![]int // ERROR a result cannot have a name of its own: write `!` where it is used
+type E4 = ?!int // ERROR `?!`: a type is an option or a result only once
+
+fn main() {
+}
+
+-- interface_circles.v --
+interface A1 {
+	B1
+}
+interface B1 {
+	C1
+}
+interface C1 {
+	A1 // ERROR `C1` cannot have itself inside
+}
+interface D1 {
+	D1 // ERROR `D1` cannot have itself inside
+}
+interface E1 { f() }
+interface F1 {
+	E1
+	f()
+}
+interface G1 { // ERROR `G1` gets two methods `f` that are not alike: from `G1` and from `E1`
+	E1
+	f(int)
+}
+struct Nope1 { x int }
+interface H1 {
+	Nope1
+}
+interface I1 {
+	Missing
+}
+interface J1 {
+	x fn () int
+	x() int // ERROR there is already a field `x` that can be called
+}
+interface K1 {
+	a int
+	a string
+}
+interface L1 {
+	x(a int, b string)
+}
+interface L2 {
+	L1
+	x(int, string)
+}
+interface L3 { // ERROR `L3` gets two methods `x` that are not alike: from `L3` and from `L1`
+	L1
+	x(mut a []int, b string)
+}
+
+fn main() {
+}
+
+-- special_methods.v --
+struct Pt { x int }
+type Num = int
+type Str = string
+enum En { a b }
+interface If { m() int }
+type Sum = int | string
+@[flag]
+enum Fl { a b }
+
+fn (p Pt) str() int { return 1 } // ERROR `str` returns a `string`, which V prints
+fn (p Num) str() {} // ERROR `str` returns a `string`, which V prints
+fn (e En) str(x int) string { return '' } // ERROR `str` takes no arguments
+fn (e Fl) str() ?string { return '' } // ERROR `str` returns a `string`, which V prints
+fn (e Fl) has(f Fl) bool { return true } // ERROR an enum with `@[flag]` has a method `has` already
+fn (e En) has(f En) bool { return true }
+fn (e Fl) all(f Fl) bool { return true } // ERROR an enum with `@[flag]` has a method `all` already
+fn (e Fl) is_empty() bool { return true }
+fn (s Sum) type_name() string { return '' } // ERROR V gives `type_name` to every sum type already
+fn (s Sum) type_idx() int { return 1 } // ERROR V gives `type_idx` to every sum type already
+fn (p Pt) type_name() string { return '' }
+fn (i If) m() int { return 1 } // ERROR `If` asks for `m`, and cannot have it itself
+fn (i If) n() int { return 1 }
+fn (p Pt) free() {} // ERROR `free` needs the value itself, not a copy: write `(mut x Pt)`
+fn (p &Num) free() int { return 1 } // ERROR `free` returns nothing
+fn (mut s Sum) free(x int) {} // ERROR `free` takes no arguments
+fn (p &En) free() {}
+fn (s Str) str() string { return '' }
+
+fn main() {
+}
+
+-- operators.v --
+struct Pt { x int }
+struct P2 { x int }
+type Num = int
+type Str = string
+type Lst = []int
+type Ap = Pt
+enum En { a b }
+interface If { m() int }
+type Sum = int | string
+
+fn (p Pt) + (q Pt) Pt { return p }
+fn (p Pt) - (q P2) Pt { return p } // ERROR both sides of an operator have the same type: `Pt`, not `P2`
+fn (p Pt) * (q &Pt) Pt { return p } // ERROR both sides of an operator have the same type: `Pt`, not `&Pt`
+fn (p &Pt) / (q &Pt) &Pt { return p }
+fn (mut p Pt) % (q Pt) Pt { return p } // ERROR an operator cannot change what is on its left: take `mut` away
+fn (p Pt) < (q Pt) int { return 1 } // ERROR `<` returns a `bool`
+fn (p Pt) == (mut q Pt) bool { return true } // ERROR an operator cannot change what is on its right: take `mut` away
+fn (p P2) + () P2 { return p } // ERROR an operator takes exactly one argument, which is what is on its right
+fn (p P2) - (q P2, r P2) P2 { return p } // ERROR an operator takes exactly one argument, which is what is on its right
+fn (p P2) * (q P2) ?P2 { return p } // ERROR an operator gives a value, not an option or a result
+fn (p P2) / (q P2) int { return 1 }
+fn (p P2) % (q int) P2 { return p } // ERROR both sides of an operator have the same type: `P2`, not `int`
+fn (p P2) == (q P2) !bool { return true } // ERROR an operator gives a value, not an option or a result
+fn (p Num) + (q Num) Num { return p }
+fn (p Num) - (q Num) int { return 1 } // ERROR `-` of `Num` returns a `Num`
+fn (p Num) * (q int) Num { return p } // ERROR both sides of an operator have the same type: `Num`, not `int`
+fn (p Str) + (q Str) string { return '' } // ERROR `+` of `Str` returns a `Str`
+fn (p Lst) + (q Lst) []int { return [] }
+fn (p Ap) + (q Ap) Pt { return Pt{} }
+fn (p Ap) - (q Pt) Pt { return Pt{} } // ERROR both sides of an operator have the same type: `Ap`, not `Pt`
+fn (p En) + (q En) En { return p } // ERROR only structs, sum types and other names of a type can have operators
+fn (p En) == (q En) bool { return true } // ERROR only structs, sum types and other names of a type can have operators
+fn (p If) + (q If) If { return p } // ERROR only structs, sum types and other names of a type can have operators
+fn (p If) < (q If) bool { return true } // ERROR only structs, sum types and other names of a type can have operators
+fn (p Sum) + (q Sum) Sum { return p }
+fn (p Sum) == (q Sum) bool { return true }
+fn (p P2) < (q P2) { } // ERROR `<` returns a `bool`
+fn (p Num) ** (q Num) int { return 1 }
+fn (p Pt) ** (q P2) int { return 1 }
+
+fn main() {
+}
+
+-- methods_elsewhere.v --
+import os
+
+struct Pt { x int }
+type Num = int
+
+fn (x int) a1() {} // ERROR `int` is of another module, and cannot have more methods: declare `type Name = int` and use that
+fn (x string) a2() {} // ERROR `string` is of another module, and cannot have more methods: declare `type Name = string` and use that
+fn (x []int) a3() {} // ERROR `[]int` is of another module, and cannot have more methods: declare `type Name = []int` and use that
+fn (x []Pt) a4() {}
+fn (x map[string]Pt) a5() {}
+fn (x map[Pt]int) a6() {} // ERROR `map[Pt]int` is of another module, and cannot have more methods: declare `type Name = map[Pt]int` and use that
+fn (x [3]Pt) a7() {} // ERROR `[3]Pt` is of another module, and cannot have more methods: declare `type Name = [3]Pt` and use that
+fn (x fn ()) a8() {} // ERROR `fn ()` is of another module, and cannot have more methods: declare `type Name = fn ()` and use that
+fn (x chan Pt) a9() {} // ERROR `chan Pt` is of another module, and cannot have more methods: declare `type Name = chan Pt` and use that
+fn (x os.File) b3() {} // ERROR `os.File` is of another module, and cannot have more methods: declare `type Name = os.File` and use that
+fn (x []os.File) b4() {} // ERROR `[]os.File` is of another module, and cannot have more methods: declare `type Name = []os.File` and use that
+fn (x C.FILE) b5() {}
+fn (x &C.FILE) b6() {}
+fn (x []Num) b7() {}
+fn (x []&Pt) b8() {}
+fn (x [][]Pt) b9() {}
+fn (x []Pt) map() {} // ERROR lists have a method `map` already
+fn (x bool) c1() {} // ERROR `bool` is of another module, and cannot have more methods: declare `type Name = bool` and use that
+fn (x f64) c2() {} // ERROR `f64` is of another module, and cannot have more methods: declare `type Name = f64` and use that
+fn (x rune) c3() {} // ERROR `rune` is of another module, and cannot have more methods: declare `type Name = rune` and use that
+fn (x voidptr) c4() {}
+fn (x thread) c5() {}
+fn (x []Pt) filter() {}
+fn (x []Pt) first() {}
+fn (x IError) c6() {} // ERROR `IError` is of another module, and cannot have more methods: declare `type Name = IError` and use that
+fn (x Error) c7() {} // ERROR `Error` is of another module, and cannot have more methods: declare `type Name = Error` and use that
+fn (x ?Pt) c8() {} // ERROR an option cannot have methods: give them to `Pt`
+fn (x Nope) c9() {} // ERROR unknown type `Nope`
+fn (x byteptr) d1() {} // ERROR `byteptr` is of another module, and cannot have more methods: declare `type Name = byteptr` and use that
+fn (x usize) d2() {} // ERROR `usize` is of another module, and cannot have more methods: declare `type Name = usize` and use that
+fn (x char) d3() {} // ERROR `char` is of another module, and cannot have more methods: declare `type Name = char` and use that
+fn (x &char) d4() {} // ERROR `char` is of another module, and cannot have more methods: declare `type Name = char` and use that
+fn (x []string) d5() {} // ERROR `[]string` is of another module, and cannot have more methods: declare `type Name = []string` and use that
+
+fn main() {
+}
+
+-- methods_elsewhere_two.v --
+import os
+
+type Tt = os.File
+type Ia = int
+
+fn (x byteptr) d1() {} // ERROR `byteptr` is of another module, and cannot have more methods: declare `type Name = byteptr` and use that
+fn (x usize) d2() {} // ERROR `usize` is of another module, and cannot have more methods: declare `type Name = usize` and use that
+fn (x char) d3() {} // ERROR `char` is of another module, and cannot have more methods: declare `type Name = char` and use that
+fn (x &char) d4() {} // ERROR `char` is of another module, and cannot have more methods: declare `type Name = char` and use that
+fn (x []string) d5() {} // ERROR `[]string` is of another module, and cannot have more methods: declare `type Name = []string` and use that
+fn (x Tt) d6() {}
+fn (x &Ia) d7() {}
+fn (x []Tt) d8() {}
+fn (mut x []int) d9() {} // ERROR `[]int` is of another module, and cannot have more methods: declare `type Name = []int` and use that
+fn (mut x int) e1() {} // ERROR `int` is of another module, and cannot have more methods: declare `type Name = int` and use that
+fn (x []C.FILE) e2() {} // ERROR `[]C.FILE` is of another module, and cannot have more methods: declare `type Name = []C.FILE` and use that
+fn (x []voidptr) e3() {} // ERROR `[]voidptr` is of another module, and cannot have more methods: declare `type Name = []voidptr` and use that
+fn (x (int, string)) e5() {} // ERROR `(int, string)` is of another module, and cannot have more methods: declare `type Name = (int, string)` and use that
+fn (x isize) e6() {} // ERROR `isize` is of another module, and cannot have more methods: declare `type Name = isize` and use that
+fn (x any) e7() {}
+fn (x int_literal) e8() {} // ERROR unknown type `int_literal` // ERROR `int literal` is of another module, and cannot have more methods: declare `type Name = int literal` and use that
+fn (x map[string]string) e9() {} // ERROR `map[string]string` is of another module, and cannot have more methods: declare `type Name = map[string]string` and use that
+
+fn main() {
+}
+
+-- generic_declarations.v --
+struct Box[T] { x T }
+struct Two[A, B] { a A b B }
+interface Has[T] { get() T }
+type Sm[T] = T | string
+type Al[T] = []T
+type Fg[T] = fn (T) int
+struct Plain { x int }
+
+fn f1(x T) {} // ERROR `T` is not a type parameter of this function
+fn f2(x A) {} // ERROR `A` is not a type parameter of this function
+fn f3() T {} // ERROR missing return at the end of `f3` // ERROR `T` is not a type parameter of this function
+fn f4[T](x A) {} // ERROR `A` is not a type parameter of this function
+fn f5[T](x T, y B) T { return x } // ERROR `B` is not a type parameter of this function
+fn f6[T]() A {} // ERROR missing return at the end of `f6` // ERROR `A` is not a type parameter of this function
+fn f7[T](x Box) {}
+fn f8(x Box) {}
+fn f9[T](x Has) {} // ERROR `Has` needs its type parameters: `Has[T]`, or types in their place
+fn g1(x Has) {} // ERROR `Has` needs its type parameters: `Has[T]`, or types in their place
+fn g2(x Fg) {} // ERROR `Fg` needs its type parameters: `Fg[T]`, or types in their place
+fn g3(x Sm) {}
+fn g4(x Al) {}
+fn g5[T]() Box { return Box[int]{} } // ERROR `Box` needs its type parameters: `Box[T]`, or types in their place
+fn g6() Box { return Box[int]{} }
+fn g7[T](x []T, y map[string]A) {} // ERROR `A` is not a type parameter of this function
+fn (b Box) m1() {} // ERROR `Box` needs its type parameters: `Box[T]`, or types in their place
+fn (b Box[T]) m2(x T) {}
+fn (b Box[T]) m3(x A) {} // ERROR `A` is not a type parameter of this function
+fn (b Two[A, B]) m4(x A) B { return b.b }
+fn (b Two[A]) m5(x A) {}
+fn (p Plain) m6(x T) {} // ERROR `T` is not a type parameter of this function
+fn (p Plain) m7[T](x T) {}
+fn (p Plain) m8[T](x A) {} // ERROR `A` is not a type parameter of this function
+fn (s Sm[T]) m9(x T) {} // ERROR this method has to declare `T` after its name: `m9[T]`
+fn (s Al[T]) n1(x T) {} // ERROR this method has to declare `T` after its name: `n1[T]`
+fn (s Al[T]) n2[T](x T) {}
+fn Plain.st(x T) {} // ERROR `T` is not a type parameter of this function
+fn Box.st(x T) {} // ERROR this function has to declare `T` after its name: `st[T]`
+
+fn main() {
+}
+
+-- generic_fields.v --
+struct Box[T] { x T }
+interface Has[T] { get() T }
+struct S1 { x T } // ERROR `S1` uses the type parameter `T`, and has to declare it: `S1[T]`
+struct S2 { x []T } // ERROR `S2` uses the type parameter `T`, and has to declare it: `S2[T]`
+struct S3[T] { x A } // ERROR `A` is not a type parameter of this struct
+struct S4[T] { x []T y map[string]B } // ERROR `B` is not a type parameter of this struct
+struct S5 { x Box } // ERROR `Box` needs its type parameters: `Box[T]`, or types in their place
+struct S6 { x []Box } // ERROR `Box` needs its type parameters: `Box[T]`, or types in their place
+struct S7 { x &Box = unsafe { nil } } // ERROR `Box` needs its type parameters: `Box[T]`, or types in their place
+struct S8 { x Has } // ERROR `Has` needs its type parameters: `Has[T]`, or types in their place
+struct S9 { x []Has }
+struct T1 { x ?Box } // ERROR `Box` needs its type parameters: `Box[T]`, or types in their place
+struct T2 { x fn (T) int = unsafe { nil } } // ERROR `T2` uses the type parameter `T`, and has to declare it: `T2[T]`
+struct T3 { Box } // ERROR `Box` needs its type parameters: `Box[T]`, or types in their place
+struct T4 { Box[int] }
+struct T5 { x Box[T] } // ERROR `T5` uses the type parameter `T`, and has to declare it: `T5[T]`
+struct T6[T] { x Box[A] } // ERROR `A` is not a type parameter of this struct
+struct T7 { x Box[int, string] }
+struct T8 { x Plain[int] }
+struct Plain { x int }
+interface I1 { x T } // ERROR `I1` uses the type parameter `T`, and has to declare it: `I1[T]`
+interface I2 { f(x T) } // ERROR `I2` uses the type parameter `T`, and has to declare it: `I2[T]`
+interface I3 { f() T } // ERROR `I3` uses the type parameter `T`, and has to declare it: `I3[T]`
+interface I4[T] { f(x A) T } // ERROR `A` is not a type parameter of this interface
+interface I5[T] { x B } // ERROR `B` is not a type parameter of this interface
+interface I7 { x Box }
+interface I8 { f(x Box) Box }
+type A1 = []T // ERROR `A1` uses the type parameter `T`, and has to declare it: `A1[T]`
+type A2 = Box // ERROR `Box` needs its type parameters: `Box[T]`, or types in their place
+type A3 = Box[T] // ERROR `A3` uses the type parameter `T`, and has to declare it: `A3[T]`
+type A4 = int | T
+type A5 = int | Box // ERROR `Box` needs its type parameters: `Box[T]`, or types in their place
+type A6 = int | Box[T] // ERROR `A6` uses the type parameter `T`, and has to declare it: `A6[T]`
+type A7[T] = int | Box[T]
+type A8[T] = Box[T] | []A
+type B1[T] = fn (T) A // ERROR `A` is not a type parameter of this type
+type B2 = map[string]Box
+type B3[T] = Box // ERROR `Box` needs its type parameters: `Box[T]`, or types in their place
+type B4 = Has
+const c1 = Box{x: 1}
+
+fn main() {
+}
+
+-- generic_receivers.v --
+struct Box[T] { x T }
+struct Two[A, B] { a A b B }
+interface Has[T] { get() T }
+type Al[T] = []T
+struct Plain { x int }
+fn (s Al[T]) n1(x T) {} // ERROR this method has to declare `T` after its name: `n1[T]`
+fn (s Al[T]) n2[T](x T) {}
+fn (s Al[T]) n3() {} // ERROR this method has to declare `T` after its name: `n3[T]`
+fn Plain.st(x T) {} // ERROR `T` is not a type parameter of this function
+fn Box.st(x T) {} // ERROR this function has to declare `T` after its name: `st[T]`
+fn (b Two[A]) m5(x A) {}
+fn (b &Box) m6() {} // ERROR `Box` needs its type parameters: `Box[T]`, or types in their place
+fn (b Al) m7() {} // ERROR `Al` needs its type parameters: `Al[T]`, or types in their place
+fn (b []Box) m8() {} // ERROR `Box` needs its type parameters: `Box[T]`, or types in their place
+fn (b Box) m9[T](x T) {} // ERROR `Box` needs its type parameters: `Box[T]`, or types in their place
+fn (b Has) o1() {} // ERROR `Has` needs its type parameters: `Has[T]`, or types in their place
+fn (b Has[T]) o2(x T) {}
+fn (b Box[int]) o3() {}
+fn (b Box[T]) o4[U](x U, y T) {}
+fn (b Box[T]) o5[T](x T) {}
+fn (b Box[U]) o6(x U) {}
+fn (b Box[Tkey]) o7(x Tkey) {} // ERROR unknown type `Tkey`: the name of a type parameter is one letter
+fn p1(x Tkey) {} // ERROR unknown type `Tkey`
+fn p2(x []X) {} // ERROR `X` is not a type parameter of this function
+fn p3(x fn (T) int) {} // ERROR `T` is not a type parameter of this function
+fn p4(x ...T) {} // ERROR `T` is not a type parameter of this function
+fn p5(x map[string]T) {} // ERROR `T` is not a type parameter of this function
+fn p6(x Box[T]) {} // ERROR `T` is not a type parameter of this function
+fn p7(x fn (A) int) {} // ERROR `A` is not a type parameter of this function
+fn p8[A](x fn (A) B) B { return x() } // ERROR `B` is not a type parameter of this function // ERROR `B` is not a type parameter of this function // ERROR `x` expects 1 argument, got 0
+fn p9[T](x int) {}
+
+fn main() {
+}
+
+-- generic_counts.v --
+struct Box[T] { x T }
+interface Has[T] { get() T }
+struct Plain { x int }
+struct T7 { x Box[int, string] }
+struct T8 { x Plain[int] }
+struct T9 { x []Has }
+struct U1 { x Box[int] y Has[int] }
+struct U2[T] { x Box[T] y Box } // ERROR `Box` needs its type parameters: `Box[T]`, or types in their place
+struct U3[T] { x Box[int, T] }
+struct U4[T, U] { x Box[T] y U }
+struct U5[T] { x int }
+interface I7 { x Box }
+interface I8 { f(x Box) Box }
+interface I9[T] { f(x Box) int }
+interface J1[T] { f() Box }
+fn f1(x Box[int, string]) {}
+fn f2(x Plain[int]) {}
+fn f4(x []Has) {} // ERROR `Has` needs its type parameters: `Has[T]`, or types in their place
+fn f5(x map[string]Has) {} // ERROR `Has` needs its type parameters: `Has[T]`, or types in their place
+fn f6[T]() []Box { return [] } // ERROR `Box` needs its type parameters: `Box[T]`, or types in their place
+fn f7[T]() !Box { return error('') } // ERROR `Box` needs its type parameters: `Box[T]`, or types in their place
+fn f8[T]() Has { return error('') } // ERROR `Has` needs its type parameters: `Has[T]`, or types in their place // ERROR return value: expected `Has`, not `IError`
+
+fn main() {
+}
+
+-- generic_uses.v --
+struct Box[T] { x T }
+interface Has[T] { get() T }
+struct Plain { x int }
+type Al[T] = []T
+struct Two[A, B] { a A b B }
+
+fn gg[T](x T) {
+	b := []T{}
+	d := map[string]B{}
+}
+
+fn main() {
+	a := Box[int, string]{} // ERROR `Box` has 1 type parameter, got 2 types
+	b := Plain[int]{} // ERROR `Plain` has no type parameters
+	d := []Box{} // ERROR `Box` needs its type parameters: `Box[T]`, or types in their place
+	e := map[string]Box{} // ERROR `Box` needs its type parameters: `Box[T]`, or types in their place
+	f := &Box{x: 1}
+	g := Box{x: 1}
+	h := Box{} // ERROR nothing here tells what `T` is: write it, as in `Box[int]{}`
+	i := []T{} // ERROR unknown type `T`
+	j := T(1) // ERROR undefined name `T`
+	k := Box[T]{}
+	l := []X{} // ERROR unknown type `X`
+	m := map[string]X{}
+	n := sizeof(T)
+	o := Al{}
+	p := []Has{} // ERROR `Has` needs its type parameters: `Has[T]`, or types in their place
+	q := Two[int]{} // ERROR `Two` has 2 type parameters, got 1 type
+	r := fn (x T) {}
+	s := Two{a: 1, b: 2}
+	t := Two{a: 1} // ERROR nothing here tells what `B` is: write it, as in `Two[int]{}`
+	u := Two{1, 'a'}
+	v := &Box{} // ERROR nothing here tells what `T` is: write it, as in `Box[int]{}`
+	w := []&Box{} // ERROR `Box` needs its type parameters: `Box[T]`, or types in their place
+}
+
+-- field_and_method.v --
+struct Pt { x int }
+type Str = string
+type Mfn = fn () int
+struct Cb { go fn () int = unsafe { nil } al Mfn = unsafe { nil } n int emb Pt }
+struct Em { Cb }
+
+fn (c Cb) go() int { return 1 } // ERROR `Cb` has a field `go` that can be called already
+fn (c Cb) al() int { return 1 } // ERROR `Cb` has a field `al` that can be called already
+fn (c Cb) n() int { return 1 }
+fn (c Em) go() int { return 1 }
+fn (c Pt) str() Str { return Str('') }
+fn m1(mut a charptr) {}
+fn m3(mut a (int, string)) {} // ERROR a parameter of type `(int, string)` cannot be `mut`: return the new value, or take a reference to it
+fn m4(mut a !int) {} // ERROR a parameter of type `!int` cannot be `mut`: return the new value, or take a reference to it
+fn m5(mut a [3]int) {}
+fn m6() (int, IError) { return 1, error('') } // ERROR `IError` cannot be one of several values: give a result, `!`
+fn m7() ![]IError { return [] }
+fn m8() ?void { return } // ERROR write `?` alone for an option without a value
+fn m9() !void { return }
+fn n1(mut a, b int) {} // ERROR a parameter of type `int` cannot be `mut`: return the new value, or take a reference to it
+fn n2(a int, mut b []int, mut c string) {} // ERROR a parameter of type `string` cannot be `mut`: return the new value, or take a reference to it
+type Op = ?int
+fn n3() !Op { return error('') } // ERROR `Op` is an option already, and it cannot be a result too
+
+fn main() {
+	b := 3
+	println(sizeof(b))
+}
+
+-- generic_operators.v --
+struct Box[T] { x T }
+fn (b Box[T]) str() int { return 1 } // ERROR `str` returns a `string`, which V prints
+fn (b &Box[T]) free() {}
+fn (b Box[T]) + (c Box[T]) Box[T] { return b }
+fn (b Box[T]) < (c Box[T]) int { return 1 } // ERROR `<` returns a `bool`
+fn (b Box[T]) * (c T) Box[T] { return b } // ERROR both sides of an operator have the same type: `Box[T]`, not `T`
+
+fn main() {
+	n := sizeof(T)
+	b := T{} // ERROR undefined name `T`
+	println(typeof[T]().name)
+	x := 5
+}
+
+-- recursive_structs.v --
+struct Aa { b Bb }
+struct Bb { a Aa } // ERROR `Bb` has itself inside, through `a`: use a reference, `&`, or a list
+struct Cc { a Cc = Cc{} } // ERROR `Cc` cannot have itself inside: use `&Cc`, or `[]Cc`
+struct Dd { a ?Dd } // ERROR `Dd` cannot have itself inside, not even as an option: use `?&Dd`
+struct Ee { a ?Ff }
+struct Ff { a ?Ee }
+struct Gg { Hh }
+struct Hh { Gg } // ERROR `Hh` has itself inside, through `Gg`: use a reference, `&`, or a list
+struct Ii[T] { a Ii[T] b T }
+struct Jj { a [2]Jj } // ERROR `Jj` has itself inside, through `a`: use a reference, `&`, or a list
+struct Kk { a &Kk = unsafe { nil } b []Kk c map[string]Kk d ?&Kk }
+type Lx = Ll
+struct Ll { a Lx } // ERROR `Ll` has itself inside, through `a`: use a reference, `&`, or a list
+struct Mm[T] { a T }
+struct Nn { a Mm[Nn] }
+struct Oo { x Pp } // ERROR `Pp` has itself inside, through `Oo.x`: use `&Pp`, or `[]Pp`
+type Pp = int | Oo
+struct Qq { x ?Rr } // ERROR `Rr` has itself inside, through `Qq.x`: use `&Rr`, or `[]Rr`
+type Rr = int | Qq
+struct Ss { x &Tt = unsafe { nil } y []Tt }
+type Tt = int | Ss
+
+fn main() {
+}
+
+-- embedded.v --
+import os
+
+enum Color { red }
+type Num = int
+type List = []int
+type Call = fn (int) int
+type Sum = int | string
+type Same = Bb
+struct Bb { x int }
+interface Ii { x int }
+struct Aa { Color }
+struct Ab { Num } // ERROR `Num` is not a struct, but another name for `int`
+struct Ac { List } // ERROR `List` is not a struct, but another name for `[]int`
+struct Ad { Call }
+struct Ae { int }
+struct Af { Sum }
+struct Ag { Same }
+struct Ah { Ii }
+struct Ai { os.File }
+struct Aj { &Bb }
+type Op = ?int
+struct Ba { x (int, string) } // ERROR a field holds one value: declare a struct for several
+struct Bc { x none } // ERROR `none` is not the type of a field
+struct Bd { x !int } // ERROR a field cannot hold a result: use an option, `?`
+struct Be { x ?Op y Op } // ERROR `Op` is an option already: write it without `?`
+
+fn main() {
+}
+
+-- recursive_sums.v --
+type Al = int
+type Aa = int | Al | string | string // ERROR `string` is already one of the types of `Aa`
+type Ab = int | ?string
+type Ac = int | []Ac | map[string]Ac | &Ac
+type Ad = string | Ae // ERROR `Ad` cannot hold itself: use `&Ad`, or `[]Ad`
+type Ae = int | Ad // ERROR `Ae` cannot hold itself: use `&Ae`, or `[]Ae`
+type Af = int | void
+type Ag = int | Nope // ERROR unknown type `Nope`
+type Ah = int | !string // ERROR a sum type cannot hold a result
+type Ai = int | Ai // ERROR `Ai` cannot hold itself: use `&Ai`, or `[]Ai`
+type Ak = int | [2]Ak // ERROR `Ak` cannot hold itself: use `&Ak`, or `[]Ak`
+type An = ?An
+
+fn main() {
+}
+
+-- declared_twice.v --
+struct Aa {
+	x int
+	x string // ERROR there is already a field `x`
+}
+interface Bb {
+	x int
+	x()
+}
+struct Dd[T] { x T }
+
+fn main() {
+}
+
+-- mut_parameters.v --
+struct Aa {
+	x int
+}
+fn (a Aa) grown(m []string, mut n int) {} // ERROR a parameter of type `int` cannot be `mut`: return the new value, or take a reference to it
+fn (mut a Aa) count(mut n int) bool { // ERROR a parameter of type `int` cannot be `mut`: return the new value, or take a reference to it
+	n++
+	return true
+}
+fn many(mut a []int, mut b map[string]int, mut c Aa, mut d [2]int, mut e IError) {}
+
+fn main() {
+}
+
+-- generic_parameters.v --
+fn p5(x map[string]T) {} // ERROR `T` is not a type parameter of this function
+fn p6(x ?T) {} // ERROR `T` is not a type parameter of this function
+fn p7(x fn (A) int) {} // ERROR `A` is not a type parameter of this function
+fn q1(x []X) {} // ERROR `X` is not a type parameter of this function
+fn q2(x &T) {} // ERROR `T` is not a type parameter of this function
+fn q3() []T { return [] } // ERROR `T` is not a type parameter of this function
+fn q4() X { return 1 } // ERROR `X` is not a type parameter of this function
+fn q5() (T, int) { return 1, 2 } // ERROR `T` is not a type parameter of this function
+fn q6(x ...T) {} // ERROR `T` is not a type parameter of this function
+fn q7(x chan T) {} // ERROR `T` is not a type parameter of this function
+fn q8(x [3]T) {} // ERROR `T` is not a type parameter of this function
+fn r1(mut x T) {} // ERROR `T` is not a type parameter of this function
+fn r2(shared x T) {} // ERROR `T` is not a type parameter of this function
+fn C.r4(x T)
+
+
+fn main() {
+	b := T{} // ERROR undefined name `T`
+	println(typeof[T]().name)
+	x := 5
+}
+
+-- generic_literals.v --
+struct Box[T] { x T }
+struct Two[A, B] { a A b B }
+struct Opt[T] { x ?T y []T z int }
+struct Wr[T] { b Box[T] }
+struct Pt { x int }
+interface Has[T] { get() T }
+type Al[T] = []T
+type Bi = Box[int]
+fn mk() Box[int] { return Box{} } // ERROR nothing here tells what `T` is: write it, as in `Box[int]{}`
+fn mk2() Box[int] { return Box{x: 1} }
+fn mk3() ?Box[int] { return Box{} } // ERROR nothing here tells what `T` is: write it, as in `Box[int]{}`
+fn take(b Box[int]) {}
+fn (p Pt) go[T](x T) {}
+fn gen[T](x T) Box[T] {
+	a := Box{}
+	b := Box{x: x}
+	c := Box[T]{}
+	d := []Box{}
+	return Box{}
+}
+
+fn main() {
+	mut b := Box[int]{}
+	b = Box{} // ERROR nothing here tells what `T` is: write it, as in `Box[int]{}`
+	take(Box{}) // ERROR nothing here tells what `T` is: write it, as in `Box[int]{}`
+	c := [Box{}] // ERROR nothing here tells what `T` is: write it, as in `Box[int]{}`
+	d := if true { Box{} } else { Box{x: 1} } // ERROR nothing here tells what `T` is: write it, as in `Box[int]{}`
+	e := Opt{z: 1} // ERROR nothing here tells what `T` is: write it, as in `Opt[int]{}`
+	f := Opt{y: [1]}
+	g := Opt{} // ERROR nothing here tells what `T` is: write it, as in `Opt[int]{}`
+	h := Opt{x: none}
+	i := Wr{b: Box[int]{x: 1}}
+	j := Wr{b: Box{x: 1}}
+	k := Box{x: none} // ERROR `none` does not tell what this field holds: write the type, as in `Box[int]{}`
+	m := Box{x: unsafe { nil }} // ERROR `nil` does not tell what this field holds: write the type, as in `Box[int]{}`
+	n := Two[int, string]{}
+	o := Two[int, string, bool]{} // ERROR `Two` has 2 type parameters, got 3 types
+	p := Al[int]{}
+	q := Bi{}
+	s := map[string][]Box{} // ERROR `Box` needs its type parameters: `Box[T]`, or types in their place
+	t := [][]Box{} // ERROR `Box` needs its type parameters: `Box[T]`, or types in their place
+	u := [3]Box{} // ERROR `Box` needs its type parameters: `Box[T]`, or types in their place
+	v := map[Box]int{} // ERROR `Box` needs its type parameters: `Box[T]`, or types in their place
+	w := Box[string]{}
+	x := []Pt[int]{}
+	y := []Box[int, int]{}
+	z := chan Box{}
+	aa := []&Has{}
+	ab := []?Box{} // ERROR `Box` needs its type parameters: `Box[T]`, or types in their place
+	ac := []Al{}
+	ad := Al{}
+	ae := Box[Box]{}
+	af := Box[Box[int]]{}
+	ag := sizeof(Box)
+	ah := map[string]Has{}
+	ai := map[string]T{}
+	ak := [][]T{} // ERROR unknown type `T`
+	al := []&T{} // ERROR unknown type `T`
+	am := []?T{} // ERROR unknown type `T`
+	an := [2]T{} // ERROR unknown type `T`
+	ap := map[T]int{}
+	aq := &T{} // ERROR undefined name `T`
+	ar := Pt[int]{x: 1} // ERROR `Pt` has no type parameters
+	at := Two{1, 'a'}
+	au := Two{1} // ERROR nothing here tells what `B` is: write it, as in `Two[int]{}` // ERROR `Two` has 2 fields, got 1 value
+}
+
+-- generic_calls.v --
+struct Ge[T] { x T }
+struct Pt { x int }
+fn ga[T](x T) {}
+fn gb[T, U](x T, y U) {}
+fn gc[T](x T, y T) {}
+fn gd[T]() {}
+fn ge[T](x []T) {}
+fn gf[T](x int) {}
+fn gg[T](x map[string]T) T { return x['a'] }
+fn gh[T]() T { return T{} }
+fn gi[T](x Ge[T]) {}
+fn gj[T](f fn (T) int) {}
+fn gk[T](x ...T) {}
+fn gl[T](x ?T) {}
+fn gm(x int) {}
+fn (p Pt) ma[T](x T) {}
+fn (p Pt) mb[T]() {}
+fn (g Ge[T]) mc() {}
+fn (g Ge[T]) md[U](x U) {}
+
+fn main() {
+	ga(1)
+	ga[int](1)
+	ga[int, string](1) // ERROR `ga` has 1 type parameter, got 2 types
+	ga[string](1) // ERROR `ga[string]` expects `string` for `x`, not `int`
+	ga() // ERROR `ga` expects 1 argument, got 0
+	gb(1, 'a')
+	gb[int](1, 'a') // ERROR `gb` has 2 type parameters, got 1 type
+	gb[int, string](1, 'a')
+	gc(1, 'a') // ERROR `T` of `gc` cannot be both a number and a `string`
+	gc(1, 2.5)
+	gc(1.5, 2)
+	gc(i64(1), 2)
+	gc(1, i64(2))
+	gc(i64(1), int(2))
+	gd() // ERROR nothing here tells what `T` of `gd` is: write it, as in `gd[int]()`
+	gd[int]()
+	ge(1) // ERROR `ge` expects `[]T` for `x`, not `int`
+	ge([1])
+	ge([]int{})
+	ge([]) // ERROR `[]` does not tell what it holds: write it, as in `[]int{}`
+	gf(1) // ERROR nothing here tells what `T` of `gf` is: write it, as in `gf[int]()`
+	gf[int](1)
+	gg({'a': 1})
+	gh() // ERROR nothing here tells what `T` of `gh` is: write it, as in `gh[int]()`
+	x1 := gh[int]()
+	x2 := gh() // ERROR nothing here tells what `T` of `gh` is: write it, as in `gh[int]()`
+	x3 := int(gh()) // ERROR nothing here tells what `T` of `gh` is: write it, as in `gh[int]()`
+	mut x4 := 1
+	x4 = gh() // ERROR nothing here tells what `T` of `gh` is: write it, as in `gh[int]()`
+	gi(Ge[int]{})
+	gi(Ge{x: 1})
+	gi(1) // ERROR `gi` expects `Ge[T]` for `x`, not `int`
+	gj(fn (x int) int { return x })
+	gk() // ERROR nothing here tells what `T` of `gk` is: write it, as in `gk[int]()`
+	gk(1, 2)
+	gk(1, 'a') // ERROR `T` of `gk` cannot be both a number and a `string`
+	gl(1)
+	gl(none) // ERROR `none` does not tell what the type of `gl` is
+	gm[int](1) // ERROR `gm` has no type parameters
+	Pt{}.ma(1)
+	Pt{}.mb() // ERROR nothing here tells what `T` of `mb` is: write it, as in `mb[int]()`
+	Pt{}.mb[int]()
+	Pt{}.ma[int, int](1) // ERROR `ma` has 1 type parameter, got 2 types
+	Ge[int]{}.mc()
+	Ge[int]{}.md(1)
+	Ge[int]{}.mc[int]()
+	ga(none) // ERROR `none` does not tell what the type of `ga` is
+	ga(unsafe { nil })
+	ga[Nope](1) // ERROR unknown type `Nope`
+	ga[T](1) // ERROR unknown type `T`: this function has no type parameters
+	f1 := ga // ERROR `ga` has type parameters: say which types it takes, as in `ga[int]`
+	f2 := ga[int]
+	gj(ga)
+	go gd() // ERROR nothing here tells what `T` of `gd` is: write it, as in `gd[int]()`
+	spawn gd() // ERROR nothing here tells what `T` of `gd` is: write it, as in `gd[int]()`
+	defer { gd() } // ERROR nothing here tells what `T` of `gd` is: write it, as in `gd[int]()`
+}
+
+-- generic_calls_two.v --
+struct Pt { x int }
+interface Ii { }
+type Su = int | string
+enum Ee { a b }
+fn gc[T](x T, y T) {}
+fn gk[T](x ...T) {}
+fn gn[T](x T, y []T) {}
+fn gp[T](x int, y ?T) {}
+fn gq[K, V](m map[K]V, k K) {}
+fn gr[T](mut x []T, y T) {}
+fn gs[T](f fn () T) {}
+fn gt[T](a T, f fn (T) bool) {}
+
+fn main() {
+	gc('a', 1) // ERROR `gc` expects `string` for `y`, not `int`
+	gc(1, Pt{}) // ERROR `T` of `gc` cannot be both a number and a `Pt`
+	gc(Pt{}, 1) // ERROR `gc` expects `Pt` for `y`, not `int`
+	gc(1, [1]) // ERROR `T` of `gc` cannot be both a number and a `[]int`
+	gc(1, true) // ERROR `T` of `gc` cannot be both a number and a `bool`
+	gc(1, Ee.a) // ERROR `T` of `gc` cannot be both a number and a `Ee`
+	gc(1, Su(1))
+	gc(Su(1), 1)
+	gc(1, `a`)
+	gc(`a`, 1)
+	gc(1, rune(3))
+	gc('a', 'b')
+	gc(1, u8(2))
+	gc(2.5, 'a') // ERROR `T` of `gc` cannot be both a number and a `string`
+	gc([1], ['a']) // ERROR element: expected `int`, not `string`
+	gk(1, 2.5) // ERROR `T` of `gk` cannot be both an integer and a number with decimals: convert one of them
+	gk('a', 1) // ERROR `gk` expects `string` for `x`, not `int`
+	gk(...[1, 2])
+	gn('a', []) // ERROR `[]` does not tell what it holds: write it, as in `[]int{}`
+	gp(1, none) // ERROR `none` does not tell what the type of `gp` is
+	gp(1, 2)
+	gq({'a': 1}, 'b')
+	gq({'a': 1}, 2) // ERROR `gq` expects `string` for `k`, not `int`
+	mut l := [1]
+	gr(mut l, 2)
+	gr(mut l, 'a') // ERROR `gr` expects `int` for `y`, not `string`
+	gs(fn () int { return 1 })
+	gs(|| 1)
+	gt(1, |x| x > 1)
+	gc(1, i8(1))
+	gc(i8(1), 1)
+	gc(1.0, i8(1)) // ERROR `T` of `gc` cannot be both an integer and a number with decimals: convert one of them
+	gc(i64(1), int(1))
+}
+
+-- generic_returns.v --
+struct Crate[T] {
+	v T
+}
+fn (c Crate[T]) opened() T { // ERROR missing return at the end of `opened`
+	println(c.v)
+}
+fn (c Crate[T]) opened2() T { // ERROR missing return at the end of `opened2`
+	if true { return c.v }
+}
+fn (c Crate[T]) num() int { // ERROR missing return at the end of `num`
+	println('')
+}
+fn (c Crate[T]) num2() int { // ERROR missing return at the end of `num2`
+	if true { return 1 }
+}
+fn (c Crate[T]) + (d Crate[T]) Crate[T] { // ERROR missing return at the end of `+`
+	println('')
+}
+fn crated[T](v T) Crate[T] { // ERROR missing return at the end of `crated`
+	println('')
+}
+fn crated2[T](v T) Crate[T] {
+	if true { return Crate[T]{v: v} }
+}
+fn n1[T](v T) T { // ERROR missing return at the end of `n1`
+	println('')
+}
+fn n2[T](v T) T { // ERROR missing return at the end of `n2`
+	if true { return v }
+}
+fn n3[T](v T) []T { // ERROR missing return at the end of `n3`
+	println('')
+}
+fn n4[T](v T) ?T { // ERROR missing return at the end of `n4`
+	println('')
+}
+fn n5[T](v T) !T {
+	n6[T](v)!
+}
+fn n6[T](v T) ! {
+}
+fn n7[T](v T) !int { // ERROR missing return at the end of `n7`
+	n6[T](v)!
+}
+fn n8[T](v T) &T { // ERROR missing return at the end of `n8`
+}
+fn n9[T](v T) (T, int) { // ERROR missing return at the end of `n9`
+}
+fn n10[T](v T) map[string]T {
+	for { }
+}
+fn n11[T](v T) T {
+	panic('')
+}
+fn n12[T](v T) T {
+	$if T is int { return v }
+}
+fn n13[T](v T) int {
+	$if T is int { return 1 } $else { return 2 }
+}
+fn n14[T](v T) int {
+	$if T is int { return 1 }
+}
+fn n16[T](v T) T {
+	$compile_error('')
+}
+fn n17[T](v T) T { // ERROR missing return at the end of `n17`
+	f := fn () int { return 1 }
+	println(f())
+}
+fn n18[T](v T) fn (T) T { // ERROR missing return at the end of `n18`
+}
+fn n19[T](v T) int { // ERROR missing return at the end of `n19`
+	$for m in T.methods { return 1 }
+}
+fn n20[T](v T) T {
+	for { }
+}
+fn n21[T](v T) ?T {
+	n6[T](v) or { return none }
+}
+fn n22[T](v T) !T { // ERROR missing return at the end of `n22`
+	x := v
+	n6[T](v)!
+	println('')
+}
+fn n23[T](v T) T {
+	match true { true { return v } else { return v } }
+}
+fn n24[T](v T) T {
+	unsafe { return v }
+}
+fn n25[T](v T) T {
+	assert false
+}
+fn n26[T](v T) T {
+	exit(1)
+}
+@[noreturn]
+fn stop() { for { } }
+fn n27[T](v T) T {
+	stop()
+}
+fn main() {
+	println('')
+}
+
+-- generic_method_returns.v --
+struct Pt { x int }
+fn (p Pt) m1[T](v T) T { // ERROR missing return at the end of `m1`
+	println('')
+}
+fn (p Pt) m2[T](v T) []T { // ERROR missing return at the end of `m2`
+	println('')
+}
+fn (p Pt) m3[T](v T) T { // ERROR missing return at the end of `m3`
+	if true { return v }
+}
+interface Ii { }
+struct Bx[T] { v T }
+fn Bx.new[T](v T) Bx[T] { // ERROR missing return at the end of `new`
+	println('')
+}
+fn main() {
+	Pt{}.m3(1)
+	Pt{}.m1(1)
+}
+
+-- generic_comptime_returns.v --
+fn a1[T](v T) int { // ERROR missing return at the end of `a1`
+	$for m in T.methods { return 1 }
+}
+fn a2[T](v T) T { // ERROR missing return at the end of `a2`
+	$for m in T.methods { return v }
+}
+fn a3[T](v T) []T { // ERROR missing return at the end of `a3`
+	$for m in T.methods { return [v] }
+}
+fn a4[T](v T) int { // ERROR missing return at the end of `a4`
+	$for m in T.fields { println('') }
+}
+fn a5[T](v T) T {
+	$if T is int { println('') } $else { return v }
+}
+fn a6[T](v T) T {
+	$if T is int { println('') } $else { panic('') }
+}
+fn a7[T](v T) T {
+	$if linux { return v }
+}
+fn a8[T](v T) T { // ERROR missing return at the end of `a8`
+	$if T is int { return v }
+	println('')
+}
+fn a9[T](v T) string { // ERROR missing return at the end of `a9`
+	$if T is int { return '' }
+	println('')
+}
+fn b1[T](v T) string {
+	$if T is int { return '' } $else $if T is string { println('') }
+}
+fn b3[T](v T) T {
+	$if T is $int { return v } $else { $compile_error('') }
+}
+fn b4[T](v T) T { // ERROR missing return at the end of `b4`
+	for i in 0 .. 3 { return v }
+}
+fn b5[T](v T) T { // ERROR missing return at the end of `b5`
+	match v { int { return v } else { println('') } }
+}
+fn b6[T](v T) T { // ERROR missing return at the end of `b6`
+	if v is int { return v }
+}
+fn b7[T](v T) !T {
+	b8(v) or { return err }
+}
+fn b8[T](v T) !T {
+	return v
+}
+fn b9[T](v T) ![]T { // ERROR missing return at the end of `b9`
+	b8(v)!
+}
+fn c1[T](v T) T {
+	b8(v) or { return v }
+}
+fn c2[T](v T) T {
+	b8(v) or { panic(err) }
+}
+fn c3[T](v T) !T { // ERROR missing return at the end of `c3`
+	b8(v)!
+}
+fn c4[T](v T) !T {
+	c5()!
+}
+fn c5() ! { }
+fn c6[T](v T) T {
+	x := b8(v) or { return v }
+}
+fn main() {
+	println('')
+}
+
+-- comptime_returns.v --
+struct Pt { x int }
+fn a1() int { // ERROR missing return at the end of `a1`
+	$for m in Pt.fields { return 1 }
+}
+fn a2() int { // ERROR missing return at the end of `a2`
+	$for m in Pt.fields { println('') }
+}
+fn a3() int {
+	$if linux { return 1 }
+}
+fn a4() int {
+	$if linux { return 1 } $else { return 2 }
+}
+fn main() {
+	println('')
+}
+
+-- generic_values.v --
+struct Pt { x int }
+struct Box[T] { x T }
+struct Opt[T] { x ?T }
+struct Holds { f fn (int) = unsafe { nil } }
+fn one[T](x T) {}
+fn gives[T](x T) T { return x }
+fn plain(x int) {}
+fn takes(f fn (int) int) {}
+fn (p Pt) one[T](x T) {}
+fn (p Pt) plain(x int) {}
+fn (b Box[T]) kept(x int) {}
+fn named() fn (int) { return one[int] }
+fn bare() fn (int) { return one } // ERROR `one` has type parameters: say which types it takes, as in `one[int]`
+
+fn main() {
+	a := one // ERROR `one` has type parameters: say which types it takes, as in `one[int]`
+	b := one[int]
+	c := [one] // ERROR `one` has type parameters: say which types it takes, as in `one[int]`
+	d := {'x': one} // ERROR `one` has type parameters: say which types it takes, as in `one[int]`
+	mut e := one[int]
+	e = one // ERROR `one` has type parameters: say which types it takes, as in `one[int]`
+	f, g := one, 1 // ERROR `one` has type parameters: say which types it takes, as in `one[int]`
+	takes(gives)
+	takes(gives[int])
+	h := voidptr(one) // ERROR `one` has type parameters: say which types it takes, as in `one[int]`
+	i := Holds{one} // ERROR `one` has type parameters: say which types it takes, as in `one[int]`
+	j := Holds{f: one[int]}
+	k := Pt{}.one // ERROR `one` has type parameters: say which types it takes, as in `one[int]`
+	l := Pt{}.one[int]
+	m := Pt{}.plain
+	n := (one) // ERROR `one` has type parameters: say which types it takes, as in `one[int]`
+	[1].map(gives)
+	println(one)
+	plain[int](1) // ERROR `plain` has no type parameters
+	Pt{}.plain[int](1) // ERROR `plain` has no type parameters
+	Box[int]{}.kept[int](1)
+	o := plain[int] // ERROR `plain` has no type parameters
+	p := plain
+	one(one)
+	q := Box{x: none} // ERROR `none` does not tell what this field holds: write the type, as in `Box[int]{}`
+	r := Box{none} // ERROR `none` does not tell what this field holds: write the type, as in `Box[int]{}`
+	s := Box{x: unsafe { nil }} // ERROR `nil` does not tell what this field holds: write the type, as in `Box[int]{}`
+	t := Opt{x: none}
+	u := Box[?int]{x: none}
+	one := 1
+	v := one
+}

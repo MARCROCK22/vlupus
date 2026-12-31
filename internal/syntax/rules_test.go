@@ -20,7 +20,6 @@ var (
 		"fn «dump»(a int) {}\n",
 		"struct «match» {\n}\n",
 		"@[inline; «inline»]\nfn f() {}\n",
-		"@[a.B]\n@[«a.B»('x')]\nfn f() {}\n",
 		"«@[]»\nfn f() {}\n",
 		"@[foo:«]»\nfn f() {}\n",
 		"const a «=»\n",

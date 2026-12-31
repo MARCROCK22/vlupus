@@ -522,6 +522,9 @@ func (e *env) fnType(params []*syntax.Param, ret syntax.Expr) *Fn {
 		f.Params = append(f.Params, q)
 	}
 	if ret != nil {
+		if e.c != nil && e.c.heading.what == "interface" {
+			e.c.heading.noAny = true
+		}
 		f.Ret = e.typ(ret)
 	}
 	return f
@@ -542,11 +545,20 @@ func (e *env) typeName(id *syntax.Ident, args []Type) Type {
 		return b
 	}
 	switch name {
-	case "", "any", "it", "type":
+	case "any":
+		if e.c != nil {
+			e.c.ofLanguage(id)
+		}
 		return nil
-	case "int_literal": // of methods that numbers have as they are written
-		return IntLit
-	case "float_literal":
+	case "", "it", "type":
+		return nil
+	case "int_literal", "float_literal": // of methods that numbers have as they are written
+		if e.c != nil {
+			e.c.ofLanguage(id)
+		}
+		if name == "int_literal" {
+			return IntLit
+		}
 		return FloatLit
 	case "void":
 		return Void
@@ -565,6 +577,9 @@ func (e *env) typeName(id *syntax.Ident, args []Type) Type {
 		return named(declared, args)
 	}
 	if looksGeneric(name) {
+		if e.c != nil {
+			e.c.letter(id)
+		}
 		return &TypeParam{name}
 	}
 	if name == "IClone" || name == "Drop" { // known to the compiler

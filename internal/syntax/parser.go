@@ -584,7 +584,7 @@ func (p *parser) attr(names int) (a *Attr, closed bool) {
 			continue
 		}
 		name := p.attrName()
-		if names >= 0 && slices.Contains(p.names[names:], name) {
+		if names >= 0 && !p.customAttr() && slices.Contains(p.names[names:], name) { // one that a struct declares can be there twice
 			p.errorAt(p.pos(), p.pos()+int32(len(name)), "the attribute `"+name+"` is already there")
 		} else if name != "" {
 			p.names = append(p.names, name)

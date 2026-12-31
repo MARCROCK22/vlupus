@@ -1,0 +1,306 @@
+package sema
+
+import (
+	"slices"
+
+	"github.com/MARCROCK22/vlupus/internal/syntax"
+)
+
+// This file has what the declarations ask of the code that uses them: the types that a literal is
+// given, and what the struct of one needs.
+
+// litRules reports a literal x whose type, t, is not complete.
+func (c *checker) litRules(x *syntax.StructLit, t Type) {
+	if len(c.tparams) > 0 || !c.ruled() { // V leaves generic code for its calls
+		return
+	}
+	switch typ := x.Type.(type) {
+	case *syntax.ArrayType, *syntax.MapType, *syntax.ChanType:
+		c.heldRules(typ, false)
+	case *syntax.Ident, *syntax.Selector:
+		if n, ok := t.(*Named); ok && len(n.Args) == 0 {
+			if o := c.w.decl(c.pkg, n); o != nil && o.Kind == StructObj {
+				c.inferred(x, o)
+			}
+		}
+	case *syntax.Index:
+		n, ok := t.(*Named)
+		if !ok {
+			return
+		}
+		o := c.w.decl(c.pkg, n)
+		if o == nil || o.Kind != StructObj || o.Unsure || len(typ.Args) == 0 { // only lifetimes
+			return
+		}
+		switch has := len(o.TypeParams()); {
+		case has == 0:
+			c.rule(typ, Error, "type-parameter", "`"+o.Name+"` has no type parameters")
+		case has != len(typ.Args):
+			c.rule(typ, Error, "type-parameter", "`"+o.Name+"` has "+count(has, "type parameter")+", got "+count(len(typ.Args), "type"))
+		}
+	}
+}
+
+// heldRules reports what a list, a map or a channel cannot be made of. deep tells that x is in one.
+func (c *checker) heldRules(x syntax.Expr, deep bool) {
+	direct := true // it is what the list holds, and not a reference to it
+	key := false
+	for {
+		switch y := x.(type) {
+		case *syntax.ArrayType:
+			x, direct = y.Elem, true
+			continue
+		case *syntax.MapType:
+			c.heldRules(y.Key, true)
+			x, direct, key = y.Val, false, true
+			continue
+		case *syntax.ChanType:
+			if y.Elem == nil || y.Thread {
+				return
+			}
+			if id, ok := y.Elem.(*syntax.Ident); ok && id.Name == "any" {
+				c.noAny(id)
+			}
+			return
+		case *syntax.PrefixType:
+			if y.X == nil {
+				return
+			}
+			x, direct = y.X, false
+			continue
+		case *syntax.Ident:
+			switch {
+			case y.Name == "any":
+				c.noAny(y)
+				return
+			case y.Name == "void" && direct && !key && !deep:
+				c.rule(y, Error, "type", "a list cannot hold `void`")
+				return
+			case looksGeneric(y.Name) && !key && !deep && c.fn != nil: // V does not look at constants
+				if _, unknown := c.typeWritten(y).(*TypeParam); unknown {
+					c.rule(y, Error, "unknown-type", "unknown type `"+y.Name+"`")
+				}
+				return
+			}
+		case *syntax.Selector:
+		default:
+			return
+		}
+		break
+	}
+	n, ok := c.typeWritten(x).(*Named)
+	if !ok || len(n.Args) > 0 {
+		return
+	}
+	if o := c.w.decl(c.pkg, n); o != nil && o.Lang == "" && !o.Unsure && (o.Kind == StructObj || o.Kind == InterfaceObj && direct && !deep) && len(o.TypeParams()) > 0 {
+		c.needsArgs(x, o)
+	}
+}
+
+func (c *checker) noAny(id *syntax.Ident) {
+	c.rule(id, Error, "type", "`any` cannot be here: use an interface or a sum type")
+}
+
+// inferred reports a literal of the struct o whose type parameters nothing in it tells.
+func (c *checker) inferred(x *syntax.StructLit, o *Object) {
+	params := o.TypeParams()
+	if len(params) == 0 || o.Unsure || o.Lang != "" {
+		return
+	}
+	d, ok := o.Node.(*syntax.StructDecl)
+	if !ok || slices.ContainsFunc(d.Fields, func(f *syntax.Field) bool { return f.Name == nil }) {
+		return
+	}
+	fields := c.w.info(o).fields
+	empty := func(x syntax.Expr, t Type) bool {
+		in := x
+		if u, ok := x.(*syntax.Unsafe); ok && len(u.Body.Stmts) == 1 {
+			if s, ok := u.Body.Stmts[0].(*syntax.ExprStmt); ok {
+				in = s.X
+			}
+		}
+		if _, plain := t.(*TypeParam); !plain || !isNothing(in) {
+			return false
+		}
+		c.rule(x, Error, "type-parameter", "`"+in.(*syntax.Lit).Text+"` does not tell what this field holds: write the type, as in `"+o.Name+"[int]{}`")
+		return true
+	}
+	var given []Type
+	for i, a := range x.Fields {
+		if a.Spread {
+			return
+		}
+		if a.Name == nil {
+			if i < len(fields) {
+				if empty(a.X, fields[i].Type) {
+					return
+				}
+				given = append(given, fields[i].Type)
+			}
+			continue
+		}
+		if at := slices.IndexFunc(fields, func(f *Object) bool { return f.Name == Plain(a.Name.Name) }); at >= 0 {
+			if empty(a.X, fields[at].Type) {
+				return
+			}
+			given = append(given, fields[at].Type)
+		} else {
+			return // it is reported
+		}
+	}
+	for _, p := range params {
+		if !slices.ContainsFunc(given, func(t Type) bool { return t == nil || uses(t, p) }) {
+			c.rule(x.Type, Error, "type-parameter", "nothing here tells what `"+p+"` is: write it, as in `"+o.Name+"[int]{}`")
+			return
+		}
+	}
+}
+
+// genericCall reports a call of the function obj whose type parameters are not right, or not known.
+// infer has what the arguments say of them.
+func (c *checker) genericCall(x *syntax.Call, obj *Object, infer map[string]Type, miscounted bool) {
+	ix, _ := x.Fn.(*syntax.Index)
+	if ix == nil && len(infer) == 0 && obj != nil && obj.Kind == FnObj && len(obj.TypeParams()) == 0 || obj == nil || len(c.tparams) > 0 {
+		return
+	}
+	d, ok := obj.Node.(*syntax.FnDecl)
+	if !ok || obj.Lang != "" || obj.Unsure || obj.Kind != FnObj && obj.Kind != MethodObj || ix == nil && len(d.TypeParams) == 0 || !c.ruled() {
+		return
+	}
+	name := obj.Name
+	if ix != nil {
+		if len(d.TypeParams) == 0 || len(receiverArgs(d)) > 0 || len(ix.Args) == 0 { // only lifetimes
+			return
+		}
+		if len(ix.Args) != len(d.TypeParams) {
+			c.rule(ix, Error, "type-parameter", "`"+name+"` has "+count(len(d.TypeParams), "type parameter")+", got "+count(len(ix.Args), "type"))
+			return
+		}
+		for _, a := range ix.Args {
+			if id, ok := a.(*syntax.Ident); ok && looksGeneric(id.Name) {
+				if _, unknown := c.typeWritten(id).(*TypeParam); unknown {
+					c.rule(id, Error, "unknown-type", "unknown type `"+id.Name+"`: this function has no type parameters")
+				}
+			}
+		}
+		return
+	}
+	if miscounted {
+		return
+	}
+	of := receiverIdents(d)
+	f := c.w.Signature(obj)
+	for _, p := range d.TypeParams {
+		if _, told := infer[p.Name]; told || slices.ContainsFunc(of, func(id *syntax.Ident) bool { return id != nil && id.Name == p.Name }) {
+			continue
+		}
+		asked := func(q Param) bool { return q.Type == nil || uses(q.Type, p.Name) }
+		if !slices.ContainsFunc(f.Params, asked) || len(x.Args) == 0 && f.Variadic && len(f.Params) == 1 {
+			c.rule(x.Fn, Error, "type-parameter", "nothing here tells what `"+p.Name+"` of `"+name+"` is: write it, as in `"+name+"[int]()`")
+			return
+		}
+	}
+	first := map[string]int{}
+	for i, a := range x.Args {
+		if i >= len(f.Params) && !f.Variadic || a.Name != nil || a.Spread {
+			return
+		}
+		want := f.Params[min(i, len(f.Params)-1)].Type
+		if want == nil || Known(want) {
+			continue
+		}
+		got := c.info.typeOf(a.X)
+		if list, ok := a.X.(*syntax.ArrayLit); ok && len(list.Elems) == 0 {
+			c.rule(a, Error, "type-parameter", "`[]` does not tell what it holds: write it, as in `[]int{}`")
+			return
+		}
+		if got == None {
+			c.rule(a, Error, "type-parameter", "`none` does not tell what the type of `"+name+"` is")
+			return
+		}
+		p, ok := want.(*TypeParam)
+		if !ok {
+			continue
+		}
+		at, before := first[p.Name]
+		if !before {
+			first[p.Name] = i
+			continue
+		}
+		old := c.info.typeOf(x.Args[at].X)
+		switch {
+		case old != IntLit && old != FloatLit:
+		case c.notNumber(got):
+			c.rule(x.Args[at], Error, "mismatch", "`"+p.Name+"` of `"+name+"` cannot be both a number and a `"+c.fmt(got)+"`")
+			return
+		case f.Variadic && old == IntLit && isFloat(got), !f.Variadic && old == FloatLit && isNumber(got) && !isFloat(got) && got != IntLit:
+			c.rule(a, Error, "mismatch", "`"+p.Name+"` of `"+name+"` cannot be both an integer and a number with decimals: convert one of them")
+			return
+		}
+	}
+}
+
+// notNumber reports whether t is surely nothing that a number can be.
+func (c *checker) notNumber(t Type) bool {
+	switch u := c.under(t).(type) {
+	case *Basic:
+		return u == String || u == Bool
+	case *Array, *Map, *Fixed:
+		return true
+	case *Named:
+		o := c.w.decl(c.pkg, u)
+		return o != nil && (o.Kind == StructObj || o.Kind == EnumObj)
+	}
+	return false
+}
+
+// bareFn notes the function with type parameters that x names without a call nor types. It can only
+// be what a call is given, which c.passed knows.
+func (c *checker) bareFn(x *syntax.Ident, o *Object) {
+	if c.typeArgs != nil && c.typeArgs.X == syntax.Expr(x) || o.Kind != FnObj || o.Unsure || len(c.tparams) > 0 || c.doubt || !c.ruled() {
+		return
+	}
+	c.bare = append(c.bare, bareFn{x, o})
+}
+
+type bareFn struct {
+	x *syntax.Ident
+	o *Object
+}
+
+// bareMethod reports a method with type parameters of its own that is a value without them.
+func (c *checker) bareMethod(x *syntax.Selector, o *Object) {
+	if o == nil || len(o.TypeParams()) == 0 || o.Unsure || len(c.tparams) > 0 || !c.ruled() {
+		return
+	}
+	if d, ok := o.Node.(*syntax.FnDecl); ok && len(d.TypeParams) > 0 && len(receiverArgs(d)) == 0 {
+		c.rule(x, Error, "type-parameter", "`"+o.Name+"` has type parameters: say which types it takes, as in `"+o.Name+"[int]`")
+	}
+}
+
+// passed forgets those that are what a call is given.
+func (c *checker) passed(x *syntax.Call) {
+	c.bare = slices.DeleteFunc(c.bare, func(b bareFn) bool {
+		return slices.ContainsFunc(x.Args, func(a *syntax.Arg) bool { return a.X == syntax.Expr(b.x) })
+	})
+}
+
+// bareFns reports those that are left.
+func (c *checker) bareFns() {
+	for _, b := range c.bare {
+		c.rule(b.x, Error, "type-parameter", "`"+b.o.Name+"` has type parameters: say which types it takes, as in `"+b.o.Name+"[int]`")
+	}
+	c.bare = c.bare[:0]
+}
+
+// noTypeArgs reports the types that are given to a function without type parameters.
+func (c *checker) noTypeArgs(x *syntax.Index, o *Object) {
+	if o == nil || len(x.Args) == 0 || o.Lang != "" || o.Unsure || len(c.tparams) > 0 || !c.ruled() {
+		return
+	}
+	d, ok := o.Node.(*syntax.FnDecl)
+	if !ok || len(d.TypeParams) > 0 || d.Receiver != nil && len(receiverArgs(d)) > 0 {
+		return
+	}
+	c.rule(x, Error, "type-parameter", "`"+o.Name+"` has no type parameters")
+}
