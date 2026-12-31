@@ -180,17 +180,7 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 	case *syntax.OrExpr:
 		return c.orExpr(x, want, true)
 	case *syntax.AsExpr:
-		t := c.value(x.X, nil)
-		c.unlessSum(x.X, t)
-		to := c.typ(x.Type)
-		if n, ok := c.base(t).(*Named); ok && to != nil {
-			c.checkVariant(x.Type, n, to)
-		} else if _, missing := x.Type.(*syntax.BadExpr); ok && missing { // V says nothing for an interface
-			if o := c.w.decl(c.pkg, n); o != nil && o.Kind == SumObj {
-				c.errorf(x, "variant", "expected a variant of `"+c.fmt(n)+"` after `as`")
-			}
-		}
-		return to
+		return c.asExpr(x)
 	case *syntax.If:
 		return c.ifExpr(x, want, true)
 	case *syntax.Match:
@@ -1043,6 +1033,47 @@ func (c *checker) unopened(x syntax.Expr) bool {
 		c.retype(x, c.whole(x))
 	}
 	return ok
+}
+
+// asExpr is `x as T`, which takes a T out of a sum type or an interface.
+func (c *checker) asExpr(x *syntax.AsExpr) Type {
+	t := c.value(x.X, nil)
+	c.unlessSum(x.X, t)
+	to := c.typ(x.Type)
+	_, missing := x.Type.(*syntax.BadExpr)
+	if to == nil && !missing || len(c.tparams) > 0 || c.unlimited { // V does not look at this in the instances of a function
+		if n, ok := c.base(t).(*Named); ok && to != nil {
+			c.checkVariant(x.Type, n, to)
+		}
+		return to
+	}
+	if o, ok := t.(*Option); ok {
+		if !missing && identical(t, to) {
+			return to
+		}
+		if _, isName := x.X.(*syntax.Ident); isName {
+			c.errorf(x.X, "variant", "`"+c.text(x.X)+"` is an option: it has to be opened before `as`")
+			return to
+		}
+		t = o.Elem
+	}
+	held := t
+	if !c.holdsOthers(t) && c.isCast(x.X) {
+		held = c.whole(x.X)
+	}
+	n, _ := c.base(held).(*Named)
+	switch {
+	case !c.holdsOthers(held):
+		if t = settle(t); known(t) && (missing || !identical(c.under(t), c.under(to))) {
+			c.errorf(x, "variant", "`as` takes a value out of a sum type or an interface, and `"+c.fmt(t)+"` is neither")
+		}
+	case c.w.decl(c.pkg, n).Kind != SumObj:
+	case missing: // V says nothing of this for an interface
+		c.errorf(x, "variant", "expected a variant of `"+c.fmt(n)+"` after `as`")
+	case known(to) && !identical(c.under(to), n) && !c.isVariant(n, to, map[*Object]bool{}):
+		c.errorf(x.Type, "variant", "`"+c.fmt(to)+"` is not a variant of `"+c.fmt(n)+"`")
+	}
+	return to
 }
 
 // unlessSum forgets the smart cast of x, which has type t, if nothing else can be asked
@@ -2262,6 +2293,7 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 		e.c = nil
 		f = e.fnType(x.Params, x.Ret)
 		c.nameOnly = true
+		c.paramRules(nil, x.Params, true)
 		ret := c.params(x.Params, x.Ret)
 		c.nameOnly = false
 		f.Ret = ret // it can name a parameter: fn (x int) typeof(x)

@@ -3907,3 +3907,86 @@ fn list[T Any](x T) string {
 fn main() {
 	println(list(1))
 }
+-- as_other.v --
+struct Oak {
+	rings int
+}
+
+struct Fern {
+	fronds int
+}
+
+type Plant = Fern | Oak
+type Tree = Oak | string
+type Metres = int
+
+interface Grower {
+	rings int
+}
+
+struct Garden {
+	best  Plant
+	spare ?Fern
+	size  int
+}
+
+fn as_first() ?Plant {
+	return Oak{}
+}
+
+fn as_nothing() {}
+
+fn as_held[T](x T) {
+	println(x as int)
+}
+
+type AsNumber = f64 | int
+
+fn as_limited[T AsNumber](x T) T {
+	$if T is int {
+		return x
+	} $else {
+		return x
+	}
+	'text' as // ERROR `as` takes a value out of a sum type or an interface, and `string` is neither
+}
+
+fn as_converted[T AsNumber](x T) {
+	println(x as int) // ERROR `as` takes a value out of a sum type or an interface, and `f64` is neither, when `T` is `f64`
+}
+
+fn main() {
+	g := Garden{
+		best: Oak{}
+	}
+	println(g.best as Oak)
+	println(g.spare as ?Fern)
+	println(g.size as int)
+	println(g.size as Metres)
+	println(g.size as f64) // ERROR `as` takes a value out of a sum type or an interface, and `int` is neither
+	println(1.5 as f64)
+	println('a' as int) // ERROR `as` takes a value out of a sum type or an interface, and `string` is neither
+	println([1] as []string) // ERROR `as` takes a value out of a sum type or an interface, and `[]int` is neither
+	println(as_nothing() as Oak) // ERROR `as` takes a value out of a sum type or an interface, and `void` is neither
+	plant := as_first()
+	println(plant as Oak) // ERROR `plant` is an option: it has to be opened before `as`
+	println(as_first() as Oak)
+	if plant != none {
+		println(plant as Oak)
+	}
+	mut p := g.best
+	println(p as Tree) // ERROR `Tree` is not a variant of `Plant`
+	println(p as Plant)
+	if mut p is Fern {
+		println(p as Oak)
+		println(p.fronds as Oak) // ERROR `as` takes a value out of a sum type or an interface, and `int` is neither
+		x := p as // ERROR expected a variant of `Plant` after `as`
+	}
+	grower := Grower(Oak{})
+	println(grower as Oak)
+	as_held(1)
+	as_held('a')
+	as_converted(1)
+	println(as_limited(1))
+	y := 5 as // ERROR `as` takes a value out of a sum type or an interface, and `int` is neither
+}

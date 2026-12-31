@@ -576,6 +576,7 @@ func (c *checker) define(s *syntax.DefineStmt) {
 			c.errorf(v.Name, "redefined", "`"+name+"` is already defined, use `=` to assign to it")
 			mut = mut || c.hidden(name).Mut // it is one mistake, not two
 		}
+		c.nameOf(v.Name)
 		o := c.bind(v.Name, VarObj, settle(types[i]), mut)
 		o.Node = v
 		if len(s.Rhs) == len(s.Vars) {
@@ -1143,6 +1144,7 @@ func (c *checker) forIn(s *syntax.ForIn) {
 				c.errorf(v.Name, "redefined", "`"+n+"` is already the name of a constant")
 			}
 		}
+		c.loopRules(s, i)
 		o := c.bind(v.Name, VarObj, settle(t), v.Mut)
 		o.Node = v
 		o.ref = v.Mut && !made
@@ -2695,7 +2697,7 @@ func (c *checker) checkVariant(at syntax.Node, n *Named, v Type) {
 	if !known(v) {
 		return
 	}
-	if !c.hasVariant(n, v, map[*Object]bool{}) {
+	if !c.hasVariant(n, v) {
 		c.errorf(at, "variant", "`"+c.fmt(v)+"` is not a variant of `"+c.fmt(n)+"`")
 	}
 }
@@ -2718,8 +2720,21 @@ func (c *checker) sameLetter(n *Named, o *Object, p *TypeParam) {
 	}
 }
 
-// hasVariant reports whether sum type n can hold a v, true when in doubt.
-func (c *checker) hasVariant(n *Named, v Type, done map[*Object]bool) bool {
+// hasVariant reports whether what sum type n holds can be a v, true when in doubt.
+func (c *checker) hasVariant(n *Named, v Type) bool {
+	if c.isVariant(n, v, map[*Object]bool{}) {
+		return true
+	}
+	vn, ok := c.under(v).(*Named)
+	if !ok {
+		return false
+	}
+	o := c.w.decl(c.pkg, vn)
+	return o == nil || o.Kind == InterfaceObj || o.Kind == SumObj
+}
+
+// isVariant reports whether sum type n, or one that it holds, lists v, true when in doubt.
+func (c *checker) isVariant(n *Named, v Type, done map[*Object]bool) bool {
 	o := c.w.decl(c.pkg, n)
 	if o == nil || o.Kind != SumObj || done[o] {
 		return o == nil
@@ -2732,19 +2747,14 @@ func (c *checker) hasVariant(n *Named, v Type, done map[*Object]bool) bool {
 			return true
 		}
 		if in, ok := elemOf(c.under(x)).(*Named); ok && in.Name == n.Name && in.Pkg == n.Pkg { // []Any for an Any
-			if e := elemOf(c.under(v)); e != nil && c.hasVariant(n, e, map[*Object]bool{}) {
+			if e := elemOf(c.under(v)); e != nil && c.isVariant(n, e, map[*Object]bool{}) {
 				return true
 			}
 		}
 		if inner, ok := c.under(x).(*Named); ok {
-			if io := c.w.decl(c.pkg, inner); io != nil && (io.Kind == SumObj && c.hasVariant(inner, v, done) || io.Kind == InterfaceObj) {
+			if io := c.w.decl(c.pkg, inner); io != nil && (io.Kind == SumObj && c.isVariant(inner, v, done) || io.Kind == InterfaceObj) {
 				return true
 			}
-		}
-	}
-	if vn, ok := c.under(v).(*Named); ok {
-		if vo := c.w.decl(c.pkg, vn); vo == nil || vo.Kind == InterfaceObj || vo.Kind == SumObj {
-			return true
 		}
 	}
 	return false

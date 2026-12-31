@@ -195,6 +195,19 @@ fn test_f() {
 	}
 }
 
+// TestNames runs over programs whose names V 0.5.3 does not take, as it says too.
+func TestNames(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("testdata", "names.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := cache.New(vtest.Config())
+	dir := vtest.Write(t, strings.ReplaceAll(string(b), "\r\n", "\n"))
+	for _, f := range vtest.Split(string(b)) {
+		verify(t, s, filepath.Join(dir, filepath.FromSlash(f.Name)))
+	}
+}
+
 // TestImports checks which imports are said to be unused. V takes `x.n` for a use of the
 // module x whatever x is there.
 func TestImports(t *testing.T) {
@@ -224,7 +237,7 @@ struct Pp {
 
 fn main() {
 	println(C.strlen(c'a'))
-	f := fn (x Pp) int {
+	f := fn (x Pp) int { // here
 		return x.n
 	}
 	println(f(Pp{}))
@@ -291,7 +304,7 @@ fn main() {
 		path := filepath.Join(dir, name)
 		diags := s.Check(path).Diags()
 		for _, d := range diags {
-			if d.Code != "unused-import" {
+			if d.Code != "unused-import" && d.Code != "redefined" {
 				t.Errorf("%s: %s", name, d.Msg)
 			}
 		}
@@ -332,7 +345,7 @@ fn add(a int, b int) int {
 	return a + b
 }
 
-fn (b Big) add(a int, b int) int {
+fn (big Big) add(a int, b int) int {
 	return a + b
 }
 

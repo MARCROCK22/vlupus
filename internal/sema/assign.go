@@ -350,7 +350,7 @@ func (c *checker) assignableDepth(to, from Type, depth int) bool {
 		}
 		if n, ok := tu.(*Named); ok {
 			if o := c.w.decl(c.pkg, n); o != nil && o.Kind == SumObj {
-				return c.hasVariant(n, fu, map[*Object]bool{})
+				return c.hasVariant(n, fu)
 			}
 		}
 		return false
@@ -648,7 +648,7 @@ func (c *checker) sumHolds(n *Named, t Type) bool {
 	if t == IntLit || t == FloatLit {
 		return c.sumHasNumber(n, map[*Object]bool{})
 	}
-	return c.hasVariant(n, t, map[*Object]bool{})
+	return c.hasVariant(n, t)
 }
 
 func (c *checker) sumHasNumber(n *Named, done map[*Object]bool) bool {

@@ -1,0 +1,248 @@
+-- os/os.v --
+module os
+
+pub const args = ['a']
+-- os/line/line.v --
+module line
+-- time/time.v --
+module time
+
+pub fn now() int {
+	return 1
+}
+-- math/math.v --
+module math
+
+pub const pi = 3.14
+
+pub fn max(a int, b int) int {
+	return if a > b { a } else { b }
+}
+-- encoding/hex/hex.v --
+module hex
+
+pub fn encode(a int) string {
+	return '${a}'
+}
+-- imports/imports.v --
+module main
+
+import os
+import time as clock
+import math as math // ERROR `math` is the name that it has already without `as`
+import encoding.hex as hex // ERROR `hex` is the name that it has already without `as`
+import os.line as clock // ERROR `clock` is already imported
+import math { pi, max } // ERROR `math` is already imported // ERROR a constant cannot be imported by its name: it is `math.pi`
+
+const Top = 1 // ERROR the name of a constant has no capital letters: `top`
+const _ = 2 // ERROR a constant cannot be called `_`
+const clock = 3 // ERROR `clock` is already the name of a module that is imported
+const string = 'a' // ERROR `string` is a type, and nothing else can have its name
+const low_name = 4
+
+type small = int // ERROR the name of a type begins with a capital letter
+
+struct point { // ERROR the name of a struct begins with a capital letter
+	x int
+}
+
+struct Twice {
+	n    int
+	Big  int // ERROR the name of a field has no capital letters: `big`
+	_low int // ERROR the name of a field cannot begin with `_`
+	@type int
+	n    string // ERROR there is already a field `n`
+}
+
+interface lower { // ERROR the name of an interface begins with a capital letter
+	Name string // ERROR the name of a field has no capital letters: `name`
+	Do() // ERROR the name of a method has no capital letters: `do`
+}
+
+fn main() {
+	println(os.args)
+	println(clock.now())
+	println(math.pi)
+	println(hex.encode(1))
+	println(max(1, 2))
+}
+-- enums/enums.v --
+module main
+
+import os
+
+enum Hue {
+	red
+	Green // ERROR the name of a value of an enum has no capital letters: `green`
+	red // ERROR there is already a value `red`
+	blue = 0 // ERROR `red` is already 0
+	pink = 1 + 6
+	grey
+	teal = 8 // ERROR `grey` is already 8
+	none
+	@none
+	_odd
+}
+
+enum hue { // ERROR the name of an enum begins with a capital letter
+	red
+}
+
+enum Empty {} // ERROR an enum has at least one value
+
+enum H { // ERROR an enum cannot have a name of one letter: they are for type parameters
+	red
+}
+
+@[_allow_multiple_values]
+enum Same {
+	red = 1
+	blue = 1
+}
+
+fn main() {
+	println(os.args)
+}
+-- functions/functions.v --
+module main
+
+import os
+
+struct Boat {
+	n int
+}
+
+fn (os Boat) sail() {} // ERROR `os` is already the name of a module that is imported
+
+fn (b Boat) rowTo(b int) {} // ERROR the name of a method has no capital letters: `row_to` // ERROR there is already a parameter `b`
+
+fn (b Boat) turn(n int, n int) {} // ERROR there is already a parameter `n`
+
+fn os() {} // ERROR `os` is already the name of a module that is imported
+
+fn camelCase() {} // ERROR the name of a function has no capital letters: `camel_case`
+
+fn _hidden() {} // ERROR the name of a function cannot begin with `_`
+
+fn take(os int, string int, _ int, _ int) {} // ERROR `os` is already the name of a module that is imported // ERROR `string` is a type, and nothing else can have its name
+
+fn C.puts(Text &char) int
+
+fn free[T](a T, a T, map int) { // ERROR `map` is a type, and nothing else can have its name // ERROR there is already a parameter `a`
+	os := 1
+	Big := 2
+	string := 3
+	println(os + Big + string)
+	for Item in [1] {
+		println(Item)
+	}
+	f := fn (os int) {}
+	f(1)
+}
+
+type Number = f64 | int
+
+fn bound[T Number](a T) {
+	os := 1 // ERROR `os` is already the name of a module that is imported
+	Big := 2 // ERROR the name of a variable has no capital letters: `big`
+	println(os + Big)
+	println(a)
+	for Item in [1] { // ERROR the name of a variable has no capital letters: `item`
+		println(Item)
+	}
+}
+
+@[if debug ?]
+fn logged() int { // ERROR a function that is only there with `debug ?` cannot return anything
+	return 1
+}
+
+@[if debug ?]
+@[inline]
+fn fine() int {
+	return 1
+}
+
+pub fn init() {} // ERROR `init` cannot be `pub`: V calls it before `main`
+
+fn main(args []string) int { // ERROR `main` returns nothing: `exit` gives the code of the program // ERROR `main` takes no arguments: `os.args` has those of the program
+	os := 1 // ERROR `os` is already the name of a module that is imported
+	thread := 2 // ERROR `thread` is a type, and nothing else can have its name
+	someName := 3 // ERROR the name of a variable has no capital letters: `some_name`
+	_other := 4 // ERROR the name of a variable cannot begin with `_`
+	@type := 5
+	println(os + thread + someName + _other + @type)
+	for time in [1] {
+		println(time)
+	}
+	for Key, value in [1] { // ERROR the name of a variable has no capital letters: `key`
+		println(Key + value)
+	}
+	for string in ['a'] { // ERROR `string` is a type, and nothing else can have its name
+		println(string)
+	}
+	for I := 0; I < 2; I++ { // ERROR the name of a variable has no capital letters: `i`
+	}
+	f := fn (os int, a int, a int, string int) {} // ERROR `os` is already the name of a module that is imported // ERROR there is already a parameter `a`
+	f(1, 2, 3, 4)
+	if BIG := opt() {
+		println(BIG)
+	}
+	free(1, 2, 3)
+	bound(1)
+	logged()
+	println(fine())
+	println(os.args)
+	return 1
+}
+
+fn opt() ?int {
+	return 1
+}
+-- foreign/foreign.v --
+module main
+
+fn C.nothing()
+
+struct C.Outer {
+	Big   int
+	inner struct {
+		Small int
+	}
+}
+
+struct Other {
+	inner struct {
+		Small int // ERROR the name of a field has no capital letters: `small`
+	}
+}
+
+fn main() {}
+
+import os // ERROR the imports go before the declarations
+-- globals/globals.v --
+module main
+
+__global (
+	Total int // ERROR the name of a global variable has no capital letters: `total`
+	good  int
+)
+
+fn main() {
+	println(good)
+	println(Total)
+}
+-- chosen/chosen.v --
+module main
+
+fn main() {
+	ch := chan int{}
+	select {
+		Low := <-ch {
+			println(Low)
+		}
+	}
+	for k, k in [1] {
+		println(k)
+	}
+}

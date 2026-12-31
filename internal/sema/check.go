@@ -224,6 +224,7 @@ type checker struct {
 	// typeParams are those of tparams that are written here.
 	typeParams []*Object
 	limits     map[string]*limit // what those with a constraint can be
+	foreign    bool              // in a struct of C, whose names are not those of V
 	raw        *reading          // of a generic function by what its type parameters can be
 	lax        bool              // nobody looks at what the code does with type parameters
 	unlimited  bool              // it is an instance of a function without constraints
@@ -422,6 +423,7 @@ func (c *checker) importDecl(d *syntax.ImportDecl) {
 		return
 	}
 	im := &c.unit.Imports[i]
+	c.importRules(d, im)
 	key := c.w.Resolve(c.unit, im.Path)
 	last := d.Path[len(d.Path)-1]
 	if d.Alias != nil {
@@ -445,6 +447,9 @@ func (c *checker) importDecl(d *syntax.ImportDecl) {
 		if o := p.Lookup(Plain(s.Name)); o != nil {
 			c.use(s, o)
 			c.checkPub(s, o)
+			if o.Kind == ConstObj {
+				c.rule(s, Error, "import", "a constant cannot be imported by its name: it is `"+im.Name+"."+o.Name+"`")
+			}
 		} else if s.Name != "" && !c.elsewhere(p, Plain(s.Name)) {
 			c.errorf(s, "undefined", "module `"+im.Path+"` has no `"+s.Name+"`")
 		}
@@ -454,7 +459,9 @@ func (c *checker) importDecl(d *syntax.ImportDecl) {
 func (c *checker) topLevel(stmts []syntax.Stmt) {
 	for _, s := range stmts {
 		switch d := s.(type) {
-		case *syntax.ModuleDecl, *syntax.HashStmt, *syntax.EmptyStmt, *syntax.BadStmt:
+		case *syntax.ModuleDecl:
+			c.lower(d.Name, "module")
+		case *syntax.HashStmt, *syntax.EmptyStmt, *syntax.BadStmt:
 		case *syntax.ImportDecl:
 			c.importDecl(d)
 		case *syntax.ComptimeIfDecl:
@@ -481,6 +488,9 @@ func (c *checker) topLevel(stmts []syntax.Stmt) {
 			c.guarded(d, func() {
 				c.attributes(d.Attrs)
 				c.defTop(d.Name)
+				if d.Lang == "" {
+					c.capital(d.Name, "a type")
+				}
 				c.typeDecl(d, c.declared(d.Name))
 			})
 		case *syntax.ConstDecl:
@@ -489,6 +499,7 @@ func (c *checker) topLevel(stmts []syntax.Stmt) {
 				c.guarded(spec, func() {
 					c.attributes(spec.Attrs)
 					c.defTop(spec.Name)
+					c.constRules(spec)
 					if spec.Type != nil {
 						c.typ(spec.Type)
 					}
@@ -501,6 +512,9 @@ func (c *checker) topLevel(stmts []syntax.Stmt) {
 			for _, spec := range d.Specs {
 				c.guarded(spec, func() {
 					c.defTop(spec.Name)
+					if spec.Lang == "" {
+						c.lower(spec.Name, "global variable")
+					}
 					var t Type
 					if spec.Type != nil {
 						t = c.typ(spec.Type)
@@ -681,6 +695,9 @@ func (c *checker) attributes(list []*syntax.Attr) {
 func (c *checker) structDecl(d *syntax.StructDecl) {
 	c.attributes(d.Attrs)
 	c.defTop(d.Name)
+	if d.Lang == "" {
+		c.capital(d.Name, "a struct")
+	}
 	c.structBody(d, c.declared(d.Name))
 }
 
@@ -689,6 +706,9 @@ func (c *checker) structBody(d *syntax.StructDecl, o *Object) {
 	if o != nil {
 		fields = c.w.info(o).fields
 	}
+	defer func(old bool) { c.foreign = old }(c.foreign)
+	c.foreign = c.foreign || d.Lang != "" // so are the structs in its fields
+	c.fieldRules(d.Fields)
 	c.withParams(d.Span, identNames(d.TypeParams), d.TypeParams, func() {
 		c.constraints(d.TypeParams, d.Constraints)
 		for _, x := range d.Implements {
@@ -758,6 +778,17 @@ func (c *checker) fields(fields []*syntax.Field, objs []*Object) {
 func (c *checker) interfaceDecl(d *syntax.InterfaceDecl) {
 	c.attributes(d.Attrs)
 	c.defTop(d.Name)
+	if d.Lang == "" {
+		c.capital(d.Name, "an interface")
+		for _, f := range d.Fields { // V says nothing of those that are repeated
+			if f.Name != nil {
+				c.lower(f.Name, "field")
+			}
+		}
+		for _, m := range d.Methods {
+			c.lower(m.Name, "method")
+		}
+	}
 	o := c.declared(d.Name)
 	var in typeInfo
 	if o != nil {
@@ -788,6 +819,7 @@ func (c *checker) interfaceDecl(d *syntax.InterfaceDecl) {
 func (c *checker) enumDecl(d *syntax.EnumDecl) {
 	c.attributes(d.Attrs)
 	c.defTop(d.Name)
+	c.capital(d.Name, "an enum")
 	c.enumBody(d, c.declared(d.Name))
 }
 
@@ -796,13 +828,15 @@ func (c *checker) enumBody(d *syntax.EnumDecl, o *Object) {
 		c.typ(d.Base)
 	}
 	var own Type
+	var objs []*Object
 	if o != nil {
-		own = named(o, nil)
+		own, objs = named(o, nil), c.w.info(o).fields
 	}
+	c.enumRules(d, objs)
 	for i, f := range d.Fields {
 		c.attributes(f.Attrs)
-		if o != nil && i < len(c.w.info(o).fields) {
-			c.def(f.Name, c.w.info(o).fields[i], nil)
+		if i < len(objs) {
+			c.def(f.Name, objs[i], nil)
 		}
 		if f.Value != nil {
 			c.mute++ // values may refer to earlier ones by their bare name
@@ -1163,6 +1197,7 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 	e := c.fnEnv(d)
 	names := e.tparams[len(c.tparams):]
 	c.language(d)
+	c.fnRules(d)
 	if d.Comptime || d.Lang != "" { // it computes types, which have no meaning here, or V does not look for them
 		c.mute++
 		defer func() { c.mute-- }()
@@ -1222,6 +1257,7 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 			c.info.uses = append(c.info.uses, Use{Span: d.Name.Span, Obj: recvObj, Def: true})
 		}
 		ret := c.params(d.Params, d.Ret)
+		c.signature(d, ret)
 		if d.Receiver != nil && GivesPage(ret) {
 			has := func(p *syntax.Param) bool { return c.isContext(p, ret.(*Named)) }
 			if o, _ := c.local("ctx"); o == nil && !has(d.Receiver) && !slices.ContainsFunc(d.Params, has) {
