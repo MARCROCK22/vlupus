@@ -113,6 +113,7 @@ If an open folder is in the source code of V, that is the V that counts. If not,
 - V builds its formatter the first time and after each update, so that format can take a minute.
 - Renaming a field also changes its name in JSON and in the database, unless an attribute sets it.
 - Inside a generic function, what depends on `T` has no type unless `[T Foo]` or `$if T is Foo` says what it is.
+- A generic function without constraints is checked with the types that its own file calls it with, not with those of other files.
 
 ## Contributing
 
