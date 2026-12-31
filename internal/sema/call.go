@@ -613,7 +613,7 @@ func (c *checker) waits(x *syntax.Call) bool {
 // implement learns type arguments in m from what t has for the methods of the generic
 // interface that a parameter asks for.
 func (c *checker) implement(param, t Type, m map[string]Type) {
-	n, ok := param.(*Named)
+	n, ok := deref(param).(*Named)
 	if !ok || len(n.Args) == 0 || t == nil {
 		return
 	}

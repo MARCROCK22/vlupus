@@ -239,7 +239,7 @@ func (c *checker) certain(d *syntax.FnDecl, g Diag) bool {
 	switch g.Code {
 	case "no-member":
 		return !strings.HasPrefix(g.Msg, "`voidptr`")
-	case "constraint":
+	case "constraint", "required":
 		return true
 	case "guard":
 		x, ok := at.(syntax.Expr)

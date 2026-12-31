@@ -768,7 +768,11 @@ func (c *checker) interfaceDecl(d *syntax.InterfaceDecl) {
 			for _, x := range d.Embeds {
 				c.typ(x)
 			}
-		}, func(d *Diag) { d.Severity = Warning })
+		}, func(d *Diag) {
+			if d.Code != "constraint" {
+				d.Severity = Warning
+			}
+		})
 		c.fields(d.Fields, in.fields)
 		for i, m := range d.Methods {
 			c.attributes(m.Attrs)

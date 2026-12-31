@@ -3728,3 +3728,79 @@ fn main() {
 	println(some(1))
 	println(some(User{}))
 }
+-- constraints_through_interfaces.v --
+interface Priced {
+	price() int
+}
+
+interface Source[T] {
+	next() T
+}
+
+interface Stock[T Priced] {
+	Source[T]
+}
+
+interface Store[T] {
+	Stock[T] // ERROR `Stock[T]` needs `T` to implement `Priced`: write `[T Priced]`
+}
+
+struct Stone {}
+
+struct Stones {}
+
+fn (s Stones) next() Stone {
+	return Stone{}
+}
+
+fn take[T Priced](s Source[T]) T {
+	return s.next()
+}
+
+fn take_ref[T Priced](s &Source[T]) T {
+	return s.next()
+}
+
+fn any_of[T](s Source[T]) T {
+	return s.next()
+}
+
+fn main() {
+	s := Stones{}
+	println(take(s)) // ERROR `Stone` cannot be `T`: `Priced` asks for `price`, which it does not have
+	println(take_ref(s)) // ERROR `Stone` cannot be `T`: `Priced` asks for `price`, which it does not have
+	println(take[Stone](s)) // ERROR `Stone` cannot be `T`: `Priced` asks for `price`, which it does not have
+	println(any_of(s))
+}
+-- required_fields_of_instances.v --
+struct Config {
+	name string @[required]
+	size int
+}
+
+struct Plain {
+	size int
+}
+
+fn empty[T]() T {
+	return T{} // ERROR field `name` of `Config` must be given, when `T` is `Config`
+}
+
+fn sized[T]() T {
+	return T{
+		size: 1
+	}
+}
+
+fn named[T]() T {
+	return T{
+		name: 'a'
+	}
+}
+
+fn main() {
+	println(empty[Plain]())
+	println(empty[Config]())
+	println(sized[Plain]())
+	println(named[Config]())
+}
