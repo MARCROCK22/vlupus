@@ -2462,6 +2462,7 @@ func (p *parser) blockOf(stmt func() Stmt) *Block {
 		return b
 	}
 	p.within(func() {
+		beside := false // the statement that comes is in the line of the one before
 		for {
 			p.skipSemis()
 			if p.k() == RBrace {
@@ -2474,16 +2475,51 @@ func (p *parser) blockOf(stmt func() Stmt) *Block {
 				p.errorAt(b.P, b.P+1, "this `{` is never closed")
 				return
 			}
-			before := p.i
-			b.Stmts = append(b.Stmts, stmt())
-			if p.apart(); p.i == before {
-				t := p.next()
-				p.errorAt(t.Pos, t.End, "unexpected `"+p.describe(t)+"`")
-			}
+			b.Stmts = append(b.Stmts, p.oneOf(stmt, &beside))
 		}
 	})
 	b.Span = p.span(b.P)
 	return b
+}
+
+// oneOf parses a statement of a block. beside tells that it is in the line of the one before, and
+// then whether the next one is in that of this one, which V does not mind unless one of them is
+// only a value.
+func (p *parser) oneOf(stmt func() Stmt, beside *bool) Stmt {
+	before, errs := p.i, len(p.errs)
+	s := stmt()
+	if p.i == before {
+		p.skip()
+	}
+	k := p.k()
+	ends := p.nl() || k == Semi || k == EOF
+	if len(p.errs) == errs && isValue(s) {
+		if !ends && k != RBrace {
+			p.unexpected("the end of the line")
+		} else if t := p.toks[before]; *beside && ends { // `{ a := 1 a }` gives a
+			p.errorAt(t.Pos, t.End, "unexpected `"+p.describe(t)+"`, expected the end of the line")
+		}
+	}
+	*beside = !ends
+	return s
+}
+
+// isValue reports whether s is only a value, which does nothing by itself, or gives some back.
+func isValue(s Stmt) bool {
+	x, ok := s.(*ExprStmt)
+	if !ok {
+		_, returns := s.(*Return)
+		return returns
+	}
+	switch x := x.X.(type) {
+	case *Binary:
+		return x.Op != Shl && x.Op != Arrow
+	case *Unary:
+		return x.Op != Arrow
+	case *Ident, *MutExpr, *Lit, *Selector, *Index, *Paren, *EnumVal, *ArrayLit, *AsExpr:
+		return true
+	}
+	return false
 }
 
 func (p *parser) stmt() Stmt {

@@ -203,6 +203,7 @@ func (f *File) parse(b *hollow) {
 // the last. Whatever is wrong with them, they all belong there.
 func (p *parser) between(open int32) (out []Stmt) {
 	last := len(p.toks) - 2 // the end of the text comes after
+	beside := false
 	p.next()
 	for {
 		p.skipSemis()
@@ -212,14 +213,10 @@ func (p *parser) between(open int32) (out []Stmt) {
 			}
 			return out
 		}
-		before := p.i
-		if p.k() != RBrace {
-			out = append(out, p.stmt())
-			p.apart()
-		}
-		if p.i == before {
-			t := p.next()
-			p.errorAt(t.Pos, t.End, "unexpected `"+p.describe(t)+"`")
+		if p.k() == RBrace {
+			p.skip()
+		} else {
+			out = append(out, p.oneOf(p.stmt, &beside))
 		}
 	}
 }

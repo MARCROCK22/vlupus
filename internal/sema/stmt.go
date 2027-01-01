@@ -2289,6 +2289,20 @@ func hasError(x syntax.Expr, t Type) bool {
 	return !isOption(t)
 }
 
+// canFail reports whether V takes x for what may have no value, by how it is written.
+func canFail(x syntax.Expr) bool {
+	switch x := x.(type) {
+	case *syntax.Call:
+		_, converts := x.Fn.(*syntax.PrefixType)
+		return !converts
+	case *syntax.ComptimeCall:
+		return x.Runs()
+	case *syntax.Index, *syntax.Ident, *syntax.Selector, *syntax.Unary, *syntax.BadExpr, *syntax.Paren: // the parser tells of the last one
+		return true
+	}
+	return false
+}
+
 // guard types `a := x` in the condition of an if. It returns the type of x.
 func (c *checker) guard(g *syntax.Guard) Type {
 	t := c.gives(g.X, nil)
@@ -2301,10 +2315,13 @@ func (c *checker) guard(g *syntax.Guard) Type {
 	}
 	t = c.option(t)
 	inner, wrapped := unwrap(t)
-	if !wrapped && known(t) && t != Void {
-		switch g.X.(type) {
-		case *syntax.Call, *syntax.Ident, *syntax.Selector: // the rest may have a key that is missing or a closed channel
-			if _, isCall := g.X.(*syntax.Call); isCall || len(c.tparams) == 0 {
+	if !canFail(g.X) {
+		c.errorf(g.X, "guard", "this is neither an option nor a result, so it cannot be tested with `:=`")
+	} else if !wrapped && known(t) && t != Void {
+		switch x := g.X.(type) {
+		case *syntax.Call, *syntax.Ident, *syntax.Selector, *syntax.Unary: // the rest may have a key that is missing
+			of, unary := x.(*syntax.Unary)
+			if _, isCall := x.(*syntax.Call); (isCall || len(c.tparams) == 0) && !(unary && of.Op == syntax.Arrow) { // a closed channel
 				c.errorf(g.X, "guard", "`"+c.fmt(settle(t))+"` is neither an option nor a result, so it cannot be tested with `:=`")
 			}
 		}

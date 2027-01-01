@@ -183,6 +183,7 @@ var (
 		"a\nmatch a { 1 «b»() else {} }", "a\nmatch a { 1\n«,» 2 {} else {} }", "a\nmatch a { 1 {}«,» else {} }", "a\nmatch a { case «1» {} else {} }",
 		"a\nselect { a := <-b «}»", "a\nselect «a» := <-b {} }", "a\nselect { «>» 1 {} }", "a\nlock a\n«{»\n}", "a\nunsafe «b»()", "a\ndefer «b»()",
 		"a\na() or «b»", "a\na() o«r»", "a\ngot«o»", "a\nasser«t»", "a\nmut «1» := 2", "a\na(1) «)»", "a\na(1) «]»",
+		"a\nb «c»", "a\nb «1»", "a\nb() «c»\nd", "a := 1 «2»", "a\nvar «a» = 1", "a\nreturn 1, 2 «3»", "a\nb == 1 «c»()", "a\nmut b «int»",
 	}
 )
 
@@ -243,7 +244,8 @@ func TestTaken(t *testing.T) {
 		in("f(g(int()))"),
 		"type C Foo = int\n",
 		"import a import b.c { d } import e as f\nfn C.f(A int)\ntype B = fn (A int)\n",
-		in("a b\nc?.d()\ne?\n(f)"),
+		in("a\nc?.d()\ne?\n(f)"),
+		in("a := 1 b := 2\nc() d()\nif e { f = 1 f }"),
 		in("a, 1 := b()"),
 		in("a := {\nif b == 1 {\nc = b\n}if\n, d := e {\ne = d\n}\n}\nsql f {\ndynamic update g set a where h == 1\n}!"),
 	} {

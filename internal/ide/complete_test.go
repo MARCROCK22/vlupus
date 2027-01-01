@@ -1045,7 +1045,7 @@ __global nearby = 'b'
 		{"fn f(db int) {\n\tx := sql db {\n\t\tselect from User\n\t\tselect ¦\n\t}!\n}", "id: field int, from: keyword", "size"},
 		{"fn f(db int) {\n\tx := sql db {\n\t\tselect from User where id in (select ¦ from Box)\n\t}!\n}", "size: field Size", "id"},
 		{"fn f(db int) {\n\tx := sql db {\n\t\tselect from User where id in (select size from Box where ¦\n\t}!\n}", "size: field Size", "id"},
-		{"fn f(db int) {\n\tx := sql db {\n\t\tselect from User where id in (select size from Box) && ¦\n\t}!\n}", "id: field int", "size union"},
+		{"fn f(db int) {\n\tx := sql db {\n\t\tselect from User where id in (select size from Box) && ¦\n\t}!\n}", "id: field int, union: keyword", "size"},
 		{"fn f(db int) {\n\tx := sql db {\n\t\tselect id from User union select size from Box where ¦\n\t}!\n}", "size: field Size", "id"},
 		{"fn f(db int) {\n\tx := sql db {\n\t\tselect ¦ from Box\n\t}!\n}", "size: field Size, count: keyword", "id"},
 		{"fn f(db int) {\n\tx := sql db {\n\t\tselect from User join Box on User.id == Box.¦\n\t}!\n}", "size: field Size", "id"},
