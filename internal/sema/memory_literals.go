@@ -295,7 +295,7 @@ func (c *checker) mixesReferences(one, e syntax.Expr, first, t Type) bool {
 	q, farToo := t.(*Pointer)
 	a, b := c.under(first), c.under(t)
 	switch {
-	case far && !farToo && (isNumber(b) || identical(p.Elem, t)), first == Voidptr && isNumber(b):
+	case far && !farToo && (isNumber(b) || identical(p.Elem, t)), (first == Voidptr || first == Nil) && isValue(b):
 	case farToo && !far && (isNumber(a) && first != Voidptr || identical(first, q.Elem) && !c.isSum(first) && c.interfaceOf(first) == nil):
 	default:
 		return false
@@ -347,20 +347,35 @@ func (c *checker) notFar(x syntax.Expr, elem, t Type, list *Array) bool {
 
 // notAddress reports e, an element of type t of a list of `voidptr`, if it is something else. V makes no reference of it.
 func (c *checker) notAddress(e syntax.Expr, t Type) bool {
-	if !known(t) || !c.plainlyOrUnsafe() || c.fromInterface(e) {
-		return false
-	}
-	switch u := c.under(t).(type) {
-	case *Basic:
-		if !isNumber(u) && u != String && u != Bool {
-			return false
-		}
-	case *Named, *Array, *Fixed, *Map, *Chan, *Fn:
-	default:
+	if !known(t) || !isValue(c.under(t)) || !c.plainlyOrUnsafe() || c.fromInterface(e) {
 		return false
 	}
 	c.errorf(e, "mismatch", "this array holds `voidptr`, not `"+c.fmt(settle(t))+"`")
 	return true
+}
+
+// noAddress is notAddress for x, a value of a map, where V takes functions and 0.
+func (c *checker) noAddress(x syntax.Expr, t Type) bool {
+	u := c.under(t)
+	if _, isFn := u.(*Fn); isFn || !known(t) || !isValue(u) || isNumber(u) && isZeroValue(unwrapUnsafe(x)) || !c.plainlyOrUnsafe() || c.fromInterface(x) {
+		return false
+	}
+	if v := c.variable(x); v != nil && v.Refers() {
+		return false
+	}
+	c.errorf(x, "mismatch", "value: expected `voidptr`, not `"+c.fmt(settle(t))+"`")
+	return true
+}
+
+// isValue reports whether t is the type of something that is not a reference, nor nothing.
+func isValue(t Type) bool {
+	switch t := t.(type) {
+	case *Basic:
+		return isNumber(t) || t == String || t == Bool
+	case *Named, *Array, *Fixed, *Map, *Chan, *Fn:
+		return true
+	}
+	return false
 }
 
 func isFar(t Type) bool { _, ok := t.(*Pointer); return ok }
@@ -452,6 +467,24 @@ func (c *checker) defaults(x syntax.Expr, o *Object, t, got Type) {
 	}
 }
 
+// recastFunction is recast for the functions of type to.
+func (c *checker) recastFunction(x *syntax.Call, to *Fn, from Type) {
+	switch f := c.under(from).(type) {
+	case *Basic:
+		if f == String && c.plainlyOrUnsafe() {
+			c.rule(x, Error, "cast", "a string is no function")
+		}
+	case *Fn:
+		if f.by != nil {
+			f = f.by
+		}
+		_, short := bare(x.Args[0].X).(*syntax.Lambda) // V gives no types to what it takes
+		if c.safely() && (short && len(f.Params) > 0 || c.otherSignature(to, f, 0)) {
+			c.rule(x, Error, "unsafe", "a function can only be cast to one of another type in an `unsafe` block")
+		}
+	}
+}
+
 // unwrapUnsafe returns the value of x, if that is an `unsafe` block with nothing else, and if not x.
 func unwrapUnsafe(x syntax.Expr) syntax.Expr {
 	if u, ok := bare(x).(*syntax.Unsafe); ok && len(u.Body.Stmts) == 1 {
@@ -477,21 +510,17 @@ func (c *checker) unsafeNone(x syntax.Expr) {
 func (c *checker) recast(x *syntax.Call, to, from Type) {
 	switch t := c.under(to).(type) {
 	case *Option:
-		if _, isFn := c.under(t.Elem).(*Fn); isFn && isNumber(c.under(from)) && c.safely() {
-			c.rule(x, Error, "cast", "a number is no function: give a function or `none`")
+		if f, ok := c.under(t.Elem).(*Fn); ok {
+			if isNumber(c.under(from)) && c.safely() {
+				c.rule(x, Error, "cast", "a number is no function: give a function or `none`")
+			}
+			c.recastFunction(x, f, from)
 		}
 	case *Fn:
-		f, ok := c.under(from).(*Fn)
-		if !ok || f == nil || !c.safely() {
-			return
+		if c.under(from) == None && c.plainlyOrUnsafe() {
+			c.rule(x, Error, "cast", "`none` is no function: cast it to `?"+c.fmt(to)+"`")
 		}
-		differ := len(t.Params) != len(f.Params)
-		for i := 0; !differ && i < len(t.Params); i++ {
-			differ = t.Params[i].Mut == f.Params[i].Mut && c.apartFrom(t.Params[i].Type, f.Params[i].Type)
-		}
-		if differ {
-			c.rule(x, Error, "unsafe", "a function can only be cast to one with other parameters in an `unsafe` block")
-		}
+		c.recastFunction(x, t, from)
 	case *Basic:
 		if isRawPointer(t) && c.under(from) == String && c.plainlyOrUnsafe() {
 			c.castsText(x, to)
@@ -554,32 +583,52 @@ func (c *checker) recast(x *syntax.Call, to, from Type) {
 	}
 }
 
-// apartFrom reports whether a and b are surely different types.
-func (c *checker) apartFrom(a, b Type) bool {
-	a, b = c.under(a), c.under(b)
-	if !known(a) || !known(b) {
-		return false
+// otherSignature reports whether V takes from for a function of another type than to.
+func (c *checker) otherSignature(to, from *Fn, depth int) bool {
+	if len(to.Params) != len(from.Params) {
+		return true
 	}
-	plain := func(t Type) bool {
-		switch t := t.(type) {
-		case *Basic:
-			return t != Nil && t != None && t != IntLit && t != FloatLit
-		case *Pointer, *Array:
+	for i := range to.Params {
+		if c.apartFrom(asPassed(to, i), asPassed(from, i), depth) {
 			return true
-		case *Named:
-			o := c.w.decl(c.pkg, t)
-			return o != nil && o.Lang == "" && len(t.Args) == 0 && !o.inline()
 		}
+	}
+	a, b := c.under(to.Ret), c.under(from.Ret)
+	switch {
+	case a == Voidptr && isAddress(b), a == Int && b == I64, a == I64 && b == Int, a == U32 && b == Rune, a == Rune && b == U32:
+		return false // they are the same in C
+	}
+	return c.apartFrom(a, b, depth)
+}
+
+// asPassed returns the type of a parameter of f as V compares it.
+func asPassed(f *Fn, i int) Type {
+	p := f.Params[i]
+	if f.Variadic && i == len(f.Params)-1 {
+		return &Array{p.Type}
+	}
+	if p.Mut && p.Kind != syntax.KwShared && p.Kind != syntax.KwAtomic {
+		return &Pointer{p.Type}
+	}
+	return p.Type
+}
+
+// apartFrom reports whether a and b, in the types of two functions, are surely different. Types with the
+// same name are not, whatever module they are of.
+func (c *checker) apartFrom(a, b Type, depth int) bool {
+	a, b = c.under(a), c.under(b)
+	if depth++; depth > maxLevels || !c.wholly(a) || !c.wholly(b) {
 		return false
 	}
-	if !plain(a) || !plain(b) {
-		return false
+	within := func(a, b Type) bool { // V only looks at what they are in C
+		a, b = c.under(a), c.under(b)
+		return !isRawPointer(a) && !isRawPointer(b) && (c.interfaceOf(a) == nil || c.interfaceOf(b) == nil) && c.apartFrom(a, b, depth)
 	}
 	switch x := a.(type) {
 	case *Basic:
 		switch y := b.(type) {
 		case *Basic:
-			return x != y && !(isRawPointer(x) && isRawPointer(y)) && !(isWhole(x) && isWhole(y) && (x == Int || y == Int))
+			return x != y && !(isRawPointer(x) && isRawPointer(y)) && !(x == Usize && y == Uint) && !(x == Uint && y == Usize)
 		case *Pointer:
 			return !isRawPointer(x) || x == Voidptr
 		}
@@ -588,16 +637,78 @@ func (c *checker) apartFrom(a, b Type) bool {
 		case *Basic:
 			return !isRawPointer(y) || y == Voidptr
 		case *Pointer:
-			return c.apartFrom(x.Elem, y.Elem)
+			return c.apartFrom(x.Elem, y.Elem, depth)
+		}
+	case *Option:
+		if y, ok := b.(*Option); ok {
+			return c.apartFrom(x.Elem, y.Elem, depth)
+		}
+	case *Result:
+		if y, ok := b.(*Result); ok {
+			return c.apartFrom(x.Elem, y.Elem, depth)
 		}
 	case *Array:
 		if y, ok := b.(*Array); ok {
-			return c.apartFrom(x.Elem, y.Elem)
+			return within(x.Elem, y.Elem)
+		}
+	case *Fixed:
+		if y, ok := b.(*Fixed); ok {
+			return x.Len >= 0 && y.Len >= 0 && x.Len != y.Len || within(x.Elem, y.Elem)
+		}
+	case *Map:
+		if y, ok := b.(*Map); ok {
+			return within(x.Key, y.Key) || within(x.Val, y.Val)
+		}
+	case *Chan:
+		if y, ok := b.(*Chan); ok {
+			return within(x.Elem, y.Elem)
+		}
+	case *Thread:
+		if y, ok := b.(*Thread); ok {
+			return within(x.Elem, y.Elem)
+		}
+	case *Tuple:
+		if y, ok := b.(*Tuple); ok {
+			if len(x.Elems) != len(y.Elems) {
+				return true
+			}
+			for i := range x.Elems {
+				if within(x.Elems[i], y.Elems[i]) {
+					return true
+				}
+			}
+			return false
+		}
+	case *Fn:
+		if y, ok := b.(*Fn); ok {
+			return c.otherSignature(x, y, depth)
 		}
 	case *Named:
 		if y, ok := b.(*Named); ok {
-			return x.Name != y.Name
+			if x.Name != y.Name {
+				return true
+			}
+			if len(x.Args) == len(y.Args) {
+				for i := range x.Args {
+					if c.apartFrom(x.Args[i], y.Args[i], depth) {
+						return true
+					}
+				}
+			}
+			return false
 		}
 	}
 	return true
+}
+
+// wholly reports whether t is a type that V knows all of.
+func (c *checker) wholly(t Type) bool {
+	switch t := t.(type) {
+	case *Basic:
+		return t != Nil && t != None && t != IntLit && t != FloatLit
+	case *Named:
+		o := c.w.decl(c.pkg, t)
+		return o != nil && o.Lang == "" && !o.inline()
+	}
+	return known(t)
 }

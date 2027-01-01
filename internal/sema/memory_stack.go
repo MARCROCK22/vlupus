@@ -176,6 +176,10 @@ func (c *checker) behind(x syntax.Expr, to, t Type, field bool) bool {
 		if _, alias := opt.Elem.(*Named); !alias || !field || in == nil {
 			return false
 		}
+	case *Basic:
+		if _, alias := opt.Elem.(*Named); isRawPointer(in) && !alias {
+			return false
+		}
 	case *Named:
 		if o := c.w.decl(c.pkg, in); o == nil || !field && o.Kind == InterfaceObj {
 			return false

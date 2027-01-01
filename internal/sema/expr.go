@@ -2326,7 +2326,9 @@ func (c *checker) mapLit(x *syntax.MapLit, want Type) Type {
 		vt := c.value(x.Vals[i], val)
 		if m != nil && known(m) { // or else what is wanted depends on it
 			c.assign(x.Keys[i], key, kt, "key")
-			c.assign(x.Vals[i], val, vt, "value")
+			if val != Voidptr || !c.noAddress(x.Vals[i], vt) {
+				c.assign(x.Vals[i], val, vt, "value")
+			}
 			continue
 		}
 		kt, vt = c.entry(x.Keys[i], kt), c.entry(x.Vals[i], vt)
@@ -2338,6 +2340,8 @@ func (c *checker) mapLit(x *syntax.MapLit, want Type) Type {
 			}
 			if c.isPlain(val) {
 				c.assign(x.Vals[i], val, vt, "value")
+			} else if val == Voidptr || val == Nil {
+				c.noAddress(x.Vals[i], vt)
 			}
 		}
 	}
