@@ -78,7 +78,10 @@ func (c *checker) castsPointer(x *syntax.Call, to, from Type) {
 	_, o := c.declOf(c.under(p.Elem))
 	if from == Voidptr {
 		value := bare(x.Args[0].X)
-		if _, ok := value.(*syntax.Unsafe); ok || !isPrefixed(x.Fn) {
+		if _, ok := value.(*syntax.Unsafe); ok && o != nil && o.Kind == StructObj && !isNull(value) {
+			c.rule(x, Warning, "unsafe", "nothing tells what a `voidptr` refers to: the whole `"+c.fmt(to)+"(...)` goes in the `unsafe` block")
+			return
+		} else if ok || !isPrefixed(x.Fn) {
 			return
 		}
 		if o != nil && o.Kind == SumObj {
@@ -107,6 +110,18 @@ func (c *checker) castsPointer(x *syntax.Call, to, from Type) {
 		return
 	}
 	u := c.under(from)
+	if !isAddress(u) {
+		arg := bare(x.Args[0].X)
+		refers := c.fromInterface(arg)
+		if id, ok := arg.(*syntax.Ident); ok && !refers {
+			v, _ := c.local(Plain(id.Name))
+			refers = v != nil && v.Rebinds()
+		}
+		if refers {
+			from = &Pointer{from}
+			u = from
+		}
+	}
 	if !isAddress(u) || from == Nil || o == nil || o.Kind != StructObj || identical(from, to) || !known(u) {
 		return
 	}

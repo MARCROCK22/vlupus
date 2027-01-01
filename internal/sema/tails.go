@@ -271,7 +271,7 @@ func (c *checker) gathered(x syntax.Expr, y *tails, want Type) {
 		c.rule(at, Error, "branch-value", "this branch must end with a value, or leave with `return`, `continue`, `break` or `panic()`")
 	}
 	if want != nil && known(want) && !isVoid(want) {
-		if c.handed == x && c.endsInOption(y, want) {
+		if c.handed == x && c.unconverted(y, want) {
 			return
 		}
 		if c.misfitsIn(x, y, want, isMatch) {
@@ -287,26 +287,100 @@ func (c *checker) gathered(x syntax.Expr, y *tails, want Type) {
 		if e := y.list[y.clash]; !c.leftUnhandled(e) && !c.leftUnhandled(y.list[y.clash-1]) && !(y.several && c.toldUnhandled(x)) {
 			c.unlikeBefore(e, y.was, y.clash)
 		}
+	} else if want == nil && y.clash == 0 {
+		c.oddBranch(y, isMatch)
 	}
 }
 
-// endsInOption reports the branches y of an `if` or a `match` that a function returns, if they give several
-// values and the last one is an option: V takes that one for all of them. want is what they have to be.
-func (c *checker) endsInOption(y *tails, want Type) bool {
-	if r, ok := c.option(want).(*Result); ok {
-		want = r.Elem
+// oddBranch reports the value of a branch of y that V refuses next to that of the first one, or that it takes and
+// does not compile.
+func (c *checker) oddBranch(y *tails, isMatch bool) {
+	if !c.plainlyOrUnsafe() || len(c.tparams) > 0 || len(y.list) < 2 {
+		return
 	}
-	t, ok := want.(*Tuple)
-	if !ok || len(t.Elems) == 0 || !isOption(c.option(t.Elems[len(t.Elems)-1])) {
+	if !slices.ContainsFunc(y.list, func(e tail) bool { return e.t != None }) {
+		c.errorf(y.list[0].n, "mismatch", "every branch gives `none`: one has to give a value, or be an option such as `?int(none)`")
+		return
+	}
+	first := y.list[0]
+	for i, e := range y.list[1:] {
+		if first.t == None {
+			first = e
+		} else if e.t != None && e.x != nil && first.x != nil && known(first.t) && known(e.t) &&
+			!((first.held || e.held) && identical(deref(first.t), deref(e.t))) && c.standsApart(first.t, e.t, isMatch) {
+			c.unlikeBefore(e, first.t, i+1)
+			return
+		}
+	}
+}
+
+// standsApart reports whether b cannot be what one branch gives when another one before it gives a.
+func (c *checker) standsApart(a, b Type, isMatch bool) bool {
+	ua, ub := c.under(a), c.under(b)
+	if na, nb := ua == Nil || ua == Voidptr, ub == Nil || ub == Voidptr; na != nb {
+		other := ua
+		if na {
+			other = ub
+		}
+		if isA[*Fn](other) {
+			return isMatch && nb
+		}
+		return !isAddress(other)
+	}
+	if n, o := c.iface(a); o != nil && isMatch {
+		return c.isStruct(deref(ub)) && !identical(n, b)
+	} else if n, o := c.iface(b); o != nil && c.interfaceOf(a) == nil {
+		return c.isStruct(deref(ua)) && !identical(n, a)
+	}
+	for _, p := range [][2]Type{{a, b}, {b, a}} {
+		if n, ok := c.under(p[0]).(*Named); ok && c.isSum(n) && (isNumber(c.under(p[1])) || isAddress(c.under(p[1]))) {
+			return !c.listsType(n, settle(p[1]), map[*Object]bool{})
+		}
+	}
+	if isAddress(ua) != isAddress(ub) && c.interfaceOf(a) == nil && !isA[*Fn](ua) && !isA[*Fn](ub) && !isA[*Chan](ua) && !isA[*Chan](ub) {
+		return true
+	}
+	la, isList := ua.(*Array)
+	lb, isFixed := ub.(*Fixed)
+	if isList && isFixed {
+		return !identical(settle(la.Elem), settle(lb.Elem))
+	}
+	return isMatch && isFloat(ua) && ua != F32 && ub == Usize
+}
+
+// unconverted reports the branches y of an `if` or a `match` that a function returns, if one of them gives
+// several values with a call and those are not of the types that the function gives: V converts none.
+func (c *checker) unconverted(y *tails, want Type) bool {
+	if !c.plain() {
 		return false
 	}
 	for _, e := range y.list {
-		if _, several := e.t.(*Tuple); several {
-			c.mistake(e.n, "mismatch", "V cannot return several values from a branch if the last one is an option: write `return` before them, and not before the `if` or the `match`")
+		if e.x == nil {
+			if c.endsInOption(e.t) && c.endsInOption(want) {
+				c.mistake(e.n, "mismatch", "V cannot return several values from a branch if the last one is an option: write `return` before them, and not before the `if` or the `match`")
+				return true
+			}
+			continue
+		}
+		if w, g := c.mustConvert(want, e.t, true); w != nil {
+			c.mistake(e.x, "mismatch", "return value: expected `"+c.fmt(want)+"`, not `"+c.fmt(e.t)+"`: V does not convert `"+c.fmt(g)+"` to `"+c.fmt(w)+"` here")
 			return true
 		}
 	}
 	return false
+}
+
+// endsInOption reports whether t is of several values, and the last one is an option.
+func (c *checker) endsInOption(t Type) bool {
+	if r, ok := c.option(t).(*Result); ok {
+		t = r.Elem
+	}
+	several, ok := t.(*Tuple)
+	if !ok || len(several.Elems) == 0 {
+		return false
+	}
+	last := several.Elems[len(several.Elems)-1]
+	return last == None || isOption(c.option(last))
 }
 
 // leftUnhandled reports whether e is the result of a call whose error is for nobody, which was told.
@@ -369,7 +443,7 @@ func settled(t Type) Type {
 func (c *checker) misfitsIn(x syntax.Expr, y *tails, want Type, isMatch bool) bool {
 	if n, ok := c.under(want).(*Named); ok && isMatch && c.handed == x && c.isSum(want) {
 		for _, e := range y.list {
-			if isNumber(c.under(e.t)) && e.t != IntLit && !c.listsType(n, e.t, map[*Object]bool{}) {
+			if isNumber(c.under(e.t)) && e.t != IntLit && !c.listsType(n, settle(e.t), map[*Object]bool{}) {
 				c.mistake(e.n, "mismatch", "this branch must give a variant of `"+c.fmt(want)+"`, which `"+c.fmt(settle(e.t))+"` is not")
 				return true
 			}
@@ -431,7 +505,7 @@ func (c *checker) numbersAfter(y *tails) {
 			return
 		case converted == 0 && e.t == IntLit:
 			told := c.told()
-			if c.inRange(e.x, first.t, toConvert); c.told() > told {
+			if c.inRange(e.x, first.t, toConvert); c.failed(told) {
 				return
 			}
 		}

@@ -120,19 +120,8 @@ func (c *checker) nullResult(x syntax.Expr, want Type) bool {
 	if c.nullFor(x, want) {
 		return true
 	}
-	p, ok := c.under(want).(*Pointer)
-	if !ok || !c.plain() || c.fn.unsafe || c.inC() || c.opaque(p) || byteLike(c.under(p.Elem)) {
-		return false
-	}
-	base := c.under(p.Elem)
-	for {
-		p, ok := base.(*Pointer)
-		if !ok {
-			break
-		}
-		base = c.under(p.Elem)
-	}
-	if n, ok := base.(*Named); base == nil || ok && n.foreign() {
+	base := c.w.asksForNone(c.pkg, want)
+	if base == nil || !c.plain() || c.fn.unsafe || c.inC() {
 		return false
 	}
 	if cast, ok := inUnsafe(x).(*syntax.Call); ok && null(cast) == "" { // V makes a new value for &Sum(0)
@@ -144,6 +133,40 @@ func (c *checker) nullResult(x syntax.Expr, want Type) bool {
 	}
 	c.rule(x, Error, "unsafe", "a function that is not `@[unsafe]` cannot return a reference to nothing: return `?"+c.fmt(want)+"` and `none`")
 	return true
+}
+
+// asksForNone returns what want refers to in the end if only a function that is `@[unsafe]` can return a reference to
+// nothing for it, nil if any function can.
+func (w *World) asksForNone(pkg *Package, want Type) Type {
+	p, ok := w.Under(pkg, want).(*Pointer)
+	if !ok || isVoid(p.Elem) {
+		return nil
+	}
+	base := w.Under(pkg, p.Elem)
+	if base == Voidptr || byteLike(base) {
+		return nil
+	}
+	for {
+		p, ok := base.(*Pointer)
+		if !ok {
+			break
+		}
+		base = w.Under(pkg, p.Elem)
+	}
+	if n, ok := base.(*Named); ok && n.foreign() {
+		return nil
+	}
+	return base
+}
+
+// ReturnsNull reports whether V lets a function of the unit that is not `@[unsafe]` return `unsafe { nil }` for t.
+func (u *Unit) ReturnsNull(w *World, pkg *Package, t Type) bool {
+	return strings.HasSuffix(u.Path, ".c.v") || w.asksForNone(pkg, t) == nil
+}
+
+// Valueless reports whether a list of a fixed length needs a value for each of its elements, of type t.
+func (w *World) Valueless(pkg *Package, t Type) bool {
+	return (&checker{env: &env{w: w, pkg: pkg}}).valueless(t, 0) != ""
 }
 
 // inUnsafe returns the value of x without the parentheses and the `unsafe` blocks around it.
@@ -190,18 +213,27 @@ func (c *checker) madeReference(x *syntax.Call, to, at Type) {
 	u := c.under(to)
 	if at == Nil {
 		_, isFn := u.(*Fn)
+		if o, ok := u.(*Option); ok {
+			_, isFn = c.under(o.Elem).(*Fn)
+		}
 		if null(value) == "nil" && (isFn || isAddress(u) && u != Voidptr) && !c.inC() {
 			c.noNull(value, "nil")
 		}
 		return
 	}
 	p, ok := u.(*Pointer)
-	if !ok || c.opaque(p) || c.inC() {
+	if !ok || isVoid(p.Elem) || c.inC() {
 		return
 	}
-	_, o := c.declOf(p.Elem)
+	_, o := c.declOf(c.under(p.Elem))
+	if o != nil && o.Kind == SumObj && isNumber(c.under(at)) { // V makes a new one for the numbers that it can be
+		n, ok := c.under(p.Elem).(*Named)
+		if !ok || c.listsType(n, settle(at), map[*Object]bool{}) || c.listsNumber(n, at) {
+			return
+		}
+	}
 	if null(value) != "" || isNull(value) || c.isZeroed(value) {
-		if o == nil || o.Kind != SumObj {
+		if o == nil || o.Kind != SumObj || isNumber(c.under(at)) {
 			c.rule(x, Error, "unsafe", "a reference cannot be made of `"+c.text(value)+"`: the one to nothing is `unsafe { nil }`")
 		}
 		return
@@ -209,7 +241,7 @@ func (c *checker) madeReference(x *syntax.Call, to, at Type) {
 	if at == nil || at == Voidptr {
 		return
 	}
-	if _, named := c.under(p.Elem).(*Named); named && (o == nil || o.Kind != EnumObj) {
+	if _, named := c.under(p.Elem).(*Named); named && (o == nil || o.Kind != EnumObj && o.Kind != InterfaceObj && o.Kind != SumObj) {
 		switch bare(value).(type) { // V takes the result of an operation for the address of a struct
 		case *syntax.Lit, *syntax.Ident:
 			if _, name := bare(value).(*syntax.Ident); !isNumber(c.under(at)) || !name && (!isWhole(c.under(at)) || at == Rune) {
@@ -645,7 +677,7 @@ func isZeroValue(x syntax.Expr) bool { return null(x) == "0" || isNull(x) }
 // expected.
 func (c *checker) notReference(x syntax.Expr, to, from Type, what string) bool {
 	given := what == "assignment" || what == "return value"
-	if from != IntLit && (!given || !isNumber(c.under(from))) || what == "initial value" || what == "argument" || null(inUnsafe(x)) == "0" || !c.plain() {
+	if from != IntLit && (!given || !isNumber(c.under(from))) || what == "argument" || null(inUnsafe(x)) == "0" || !c.plain() {
 		return false
 	}
 	if o := c.variable(x); o != nil && o.ref { // V has the reference

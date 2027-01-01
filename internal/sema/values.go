@@ -1,6 +1,7 @@
 package sema
 
 import (
+	"math/big"
 	"strconv"
 	"strings"
 
@@ -830,9 +831,17 @@ func (c *checker) inRange(x syntax.Expr, t Type, as use) {
 		c.reject(x, "overflow", "a `"+c.fmt(t)+"` cannot be negative")
 		return
 	}
-	if as == toPass {
+	strict := b.ofWidth() // V looks at these everywhere
+	if as == toPass && !strict {
 		c.passedOver(x, t, w)
 		return
+	}
+	if b.bits > 64 && as == toConvert {
+		c.wide(x, t, b, w)
+		return
+	}
+	if strict {
+		as = toConvert
 	}
 	if w.huge && as != toConvert || b.bits > 64 || (as == toAssign || as == toReturn) && b.num == signed || as == toShift || b == Rune || b == Char || b == Usize || b == Isize {
 		return
@@ -852,6 +861,22 @@ func (c *checker) inRange(x syntax.Expr, t Type, as use) {
 		return
 	}
 	c.reject(x, "overflow", "`"+c.source(x)+"` does not fit in `"+c.fmt(t)+"`, which goes "+reach(b.bits, b.num == signed))
+}
+
+// wide reports the number x, whose digits are in w, if it does not fit in t, which is b and has more than 64 bits.
+func (c *checker) wide(x syntax.Expr, t Type, b *Basic, w written) {
+	n, ok := new(big.Int).SetString(strings.ReplaceAll(w.lit.Text, "_", ""), 0)
+	if !ok {
+		return
+	}
+	bits := uint(b.bits)
+	if b.num == signed {
+		bits--
+	}
+	high := new(big.Int).Lsh(big.NewInt(1), bits)
+	if w.minus && n.Cmp(high) > 0 || !w.minus && n.Cmp(high) >= 0 {
+		c.reject(x, "overflow", "`"+c.source(x)+"` does not fit in `"+c.fmt(t)+"`, which has "+strconv.Itoa(b.bits)+" bits")
+	}
 }
 
 // passedOver warns of the number x, whose digits are in w, if it is given to a parameter or a field
@@ -996,13 +1021,15 @@ func (c *checker) cast(x syntax.Expr, to, from Type) {
 		_, pointer := u.(*Pointer)
 		pointer = pointer || u == Voidptr || u == Byteptr || u == Charptr
 		switch {
-		case b != unclear && b != aSum && !alias && isOption(from) && known(from):
+		case b != unclear && b != aSum && (!alias || c.plainlyOrUnsafe()) && isOption(from) && known(from):
 			cannot(": unwrap it first, for example with `or {}`")
 		case u == Voidptr && c.under(to) == String && !c.isReference(x):
 			cannot(": use `cstring_to_vstring` in an `unsafe` block")
+		case pointer && isA[*Map](c.under(to)) && (!c.isReference(x) || isA[*syntax.Unsafe](x)) && c.plainlyOrUnsafe():
+			cannot("")
 		case pointer && c.under(to) == String && !c.isReference(x):
 			cannot(": use `.vstring()`")
-		case pointer && c.under(to) == Bool && !c.isReference(x) && c.safely():
+		case pointer && c.under(to) == Bool && (!c.isReference(x) || isA[*syntax.Unsafe](x)) && c.safely():
 			cannot(": compare it, as in `p != unsafe { nil }`")
 		}
 		return
@@ -1046,9 +1073,8 @@ func (c *checker) cast(x syntax.Expr, to, from Type) {
 			bad = !isWrittenList(x) && (c.differ(x, x, to, from) && !c.fills(to, from) || c.narrowsElems(to, from) || c.turnsFixed(to, from))
 			break
 		}
-		switch y := bare(x).(type) {
-		case *syntax.Lit, *syntax.StringLit:
-			_, bad = y, true
+		if isA[*syntax.Lit](bare(x)) || isA[*syntax.StringLit](bare(x)) || a == aNumber && c.plainlyOrUnsafe() {
+			bad = true
 		}
 		bad = bad || (a == aMap && b == aList || a == aList && b == aMap) && !isWrittenList(x)
 	case anEnum, aFlag:
@@ -1110,6 +1136,9 @@ func (c *checker) castOption(x syntax.Expr, to *Option, from Type) {
 		}
 		a = c.nature(o.Elem)
 		bad = b != unclear && a != unclear && !identical(c.under(to.Elem), c.under(o.Elem)) && !(a == aNumber && (b == aNumber || b == aBool || b == aFlag))
+		if isA[*Pointer](c.under(to.Elem)) && !isAddress(c.under(o.Elem)) && c.plainlyOrUnsafe() {
+			bad = true
+		}
 	} else {
 		switch b {
 		case aNumber:
