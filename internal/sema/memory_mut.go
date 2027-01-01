@@ -128,8 +128,8 @@ func (c *checker) withoutSlot(a *syntax.Arg, t, at Type, f *Object) bool {
 	return true
 }
 
-// plainlyOrUnsafe is plainly for what an `unsafe` block does not change.
-func (c *checker) plainlyOrUnsafe() bool { return len(c.tparams) == 0 && !c.silent() }
+// plainlyOrUnsafe is plain for what an `unsafe` block does not change.
+func (c *checker) plainlyOrUnsafe() bool { return len(c.tparams) == 0 && !c.silent() && !c.unread() }
 
 // unchangeable reports x, that a method called name changes, if it is a value that is in no variable.
 func (c *checker) unchangeable(x syntax.Expr, name string) {
@@ -407,6 +407,79 @@ func (c *checker) lendsBelow(x syntax.Expr) {
 	case *syntax.StructLit:
 		c.lends(y, true)
 	}
+}
+
+// takesMut notes that V takes a `mut` before the variable that x, or what x is a part of, begins with.
+func (c *checker) takesMut(x syntax.Expr) {
+	for {
+		switch y := x.(type) {
+		case *syntax.Paren:
+			x = y.X
+		case *syntax.Selector:
+			x = y.X
+		case *syntax.Index:
+			x = y.X
+		case *syntax.AsExpr:
+			x = y.X
+		case *syntax.MutExpr:
+			c.mayMut = y
+			return
+		default:
+			return
+		}
+	}
+}
+
+// misplacedMut reports the `mut` of x, where V takes none.
+func (c *checker) misplacedMut(x *syntax.MutExpr) bool {
+	if x.Kind != syntax.KwMut || !c.plainlyOrUnsafe() {
+		return false
+	}
+	id, ok := partOf(x.X).(*syntax.Ident)
+	if !ok {
+		return false
+	}
+	o, _ := c.local(Plain(id.Name))
+	if o == nil {
+		return false
+	}
+	c.rule(syntax.Span{P: x.P, E: x.P + int32(len("mut"))}, Error, "mut", "`mut` means nothing here: leave it out")
+	return true
+}
+
+// comparesMut notes that V takes the `mut` of an option beside an operator.
+func (c *checker) comparesMut(x *syntax.Binary) {
+	for _, y := range [...]syntax.Expr{x.X, x.Y} {
+		m, ok := y.(*syntax.MutExpr)
+		if !ok {
+			continue
+		}
+		if id, ok := m.X.(*syntax.Ident); ok {
+			if o, _ := c.local(Plain(id.Name)); o != nil && isOption(c.option(o.Type)) {
+				c.mayMut = m
+			}
+		}
+	}
+}
+
+// givesMut reports the `mut` before the value of f, a field of a literal.
+func (c *checker) givesMut(f *syntax.Arg) {
+	from := f.Pos()
+	if f.Name != nil {
+		from = f.Name.End()
+	}
+	at := strings.Index(c.unit.File.Src[from:f.X.Pos()], "mut")
+	if at < 0 || !c.plainlyOrUnsafe() {
+		return
+	}
+	id, ok := partOf(f.X).(*syntax.Ident)
+	if !ok {
+		return
+	}
+	if o, _ := c.local(Plain(id.Name)); o == nil {
+		return
+	}
+	c.rule(syntax.Span{P: int32(from + at), E: int32(from + at + len("mut"))}, Error, "mut", "`mut` means nothing here: leave it out")
 }
 
 // holdsConstant reports x, a constant with a list or a map, that is given to a field that can change it.

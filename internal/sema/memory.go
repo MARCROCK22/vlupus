@@ -9,15 +9,18 @@ import (
 // This file has what V asks of references: what only an `unsafe` block can do with them, and where
 // there can be none.
 
-// plainly reports whether V looks at the values here by itself, which it does not in generic code,
+// plain reports whether V looks at the values here by itself, which it does not in generic code,
 // nor in what comes from C.
-func (c *checker) plainly() bool {
-	return len(c.tparams) == 0 && c.given == nil && c.raw == nil && !c.silent() && !c.unit.File.Translated
+func (c *checker) plain() bool {
+	return len(c.tparams) == 0 && c.given == nil && c.raw == nil && !c.silent() && !c.unit.File.Translated && !c.unread()
 }
+
+// unread reports whether the code is in a function that V leaves out without a flag.
+func (c *checker) unread() bool { return c.fn != nil && c.fn.optional }
 
 // safely reports whether V looks here for what only an `unsafe` block can do. A function that is
 // `@[unsafe]` needs one too.
-func (c *checker) safely() bool { return c.unsafe == 0 && c.plainly() }
+func (c *checker) safely() bool { return c.unsafe == 0 && c.plain() }
 
 // null returns how x writes a reference to nothing, "" if it is something else.
 func null(x syntax.Expr) string {
@@ -64,7 +67,7 @@ func (c *checker) opaque(t Type) bool {
 // nullFor reports x, that is given where a reference of type to is expected, if it is none.
 func (c *checker) nullFor(x syntax.Expr, to Type) bool {
 	how := null(x)
-	if how == "" && c.noAddress(x) {
+	if how == "" && c.nullAddress(x) {
 		how = "voidptr(0)"
 	}
 	if how == "" || !c.safely() || c.inC() {
@@ -101,7 +104,7 @@ func (c *checker) nullResult(x syntax.Expr, want Type) bool {
 		return true
 	}
 	p, ok := c.under(want).(*Pointer)
-	if !ok || !c.plainly() || c.fn.unsafe || c.inC() || c.opaque(p) || byteLike(c.under(p.Elem)) {
+	if !ok || !c.plain() || c.fn.unsafe || c.inC() || c.opaque(p) || byteLike(c.under(p.Elem)) {
 		return false
 	}
 	base := c.under(p.Elem)
@@ -205,8 +208,8 @@ func (c *checker) madeReference(x *syntax.Call, to, at Type) {
 	c.rule(x, Error, "unsafe", "only an `unsafe` block can make a reference of a number")
 }
 
-// noAddress reports whether x is the address that a constant or an operation with the value 0 makes.
-func (c *checker) noAddress(x syntax.Expr) bool {
+// nullAddress reports whether x is the address that a constant or an operation with the value 0 makes.
+func (c *checker) nullAddress(x syntax.Expr) bool {
 	call, ok := bare(x).(*syntax.Call)
 	if !ok || len(call.Args) != 1 {
 		return false
@@ -232,7 +235,7 @@ func (c *checker) isZeroed(x syntax.Expr) bool {
 			return false
 		}
 		if id.Name == "voidptr" {
-			return c.noAddress(y)
+			return c.nullAddress(y)
 		}
 		if b := basicType(id.Name); b == nil || !isWhole(b) {
 			return false
@@ -279,7 +282,7 @@ func (c *checker) asReference(x syntax.Expr, to, t Type) bool {
 		to = opt.Elem
 	}
 	u := c.under(to)
-	if !isAddress(u) || u == Voidptr || !c.plainly() {
+	if !isAddress(u) || u == Voidptr || !c.plain() {
 		return false
 	}
 	if p, ok := to.(*Pointer); ok && !c.opaque(p) && isLiteral(x) {
@@ -329,7 +332,7 @@ func isLiteral(x syntax.Expr) bool {
 // indexed reports x, an element of what is a t, if t is a pointer that V only lets be used so in an
 // `unsafe` block.
 func (c *checker) indexed(x *syntax.Index, t Type) {
-	if !isAddress(t) || !c.plainly() {
+	if !isAddress(t) || !c.plain() {
 		return
 	}
 	at := syntax.Span{P: int32(x.X.End()), E: int32(x.End())}
@@ -365,7 +368,7 @@ func (c *checker) indexed(x *syntax.Index, t Type) {
 func (c *checker) moves(x *syntax.Binary, lt, rt Type) {
 	l, r := c.under(lt), c.under(rt)
 	left, right := isAddress(l), isAddress(r)
-	if !left && !right || lt == nil || rt == nil || !c.plainly() {
+	if !left && !right || lt == nil || rt == nil || !c.plain() {
 		return
 	}
 	if left && right && (c.overloads(lt, x.Op) || c.overloads(rt, x.Op)) {
@@ -461,7 +464,7 @@ func isWhole(t Type) bool { return isNumber(t) && !isFloat(t) }
 // movesBy is moves for x, of type t, that op changes, with a value of type by.
 func (c *checker) movesBy(at syntax.Node, x syntax.Expr, op syntax.Kind, t, by Type) bool {
 	u := c.under(t)
-	if !isAddress(u) || !c.plainly() {
+	if !isAddress(u) || !c.plain() {
 		return false
 	}
 	if p, ok := u.(*Pointer); ok {
@@ -534,7 +537,7 @@ func (c *checker) besideNil(x *syntax.Binary, lt, rt Type) bool {
 	case rt != Nil || !isNil(x.Y):
 		return false
 	}
-	if !c.plainly() {
+	if !c.plain() {
 		return false
 	}
 	if x.Op != syntax.Eq && x.Op != syntax.Ne {
@@ -579,7 +582,7 @@ func (c *checker) numbered(x *syntax.Binary, lt, rt Type) {
 		l, r = r, l
 	}
 	b, ok := r.(*Basic)
-	if !ok || !isNumber(b) && b != String && b != Bool || isNumber(b) && isZeroValue(value) {
+	if !ok || !isNumber(b) && b != String && b != Bool || isNumber(b) && isZeroValue(unwrapUnsafe(value)) {
 		return
 	}
 	if o := c.variable(pointer); o != nil && o.ref || isC(value) || isC(pointer) {
@@ -610,7 +613,7 @@ func isZeroValue(x syntax.Expr) bool { return null(x) == "0" || isNull(x) }
 // expected.
 func (c *checker) notReference(x syntax.Expr, to, from Type, what string) bool {
 	given := what == "assignment" || what == "return value"
-	if from != IntLit && (!given || !isNumber(c.under(from))) || what == "initial value" || what == "argument" || null(inUnsafe(x)) == "0" || !c.plainly() {
+	if from != IntLit && (!given || !isNumber(c.under(from))) || what == "initial value" || what == "argument" || null(inUnsafe(x)) == "0" || !c.plain() {
 		return false
 	}
 	if o := c.variable(x); o != nil && o.ref { // V has the reference
@@ -636,7 +639,7 @@ func (c *checker) notReference(x syntax.Expr, to, from Type, what string) bool {
 
 // nilOption reports x, that is given for an option of type to, if it is a reference to nothing.
 func (c *checker) nilOption(x syntax.Expr, to Type) bool {
-	if c.unsafe > 0 || !c.plainly() || !isNil(x) {
+	if c.unsafe > 0 || !c.plain() || !isNil(x) {
 		return false
 	}
 	if opt, ok := c.under(to).(*Option); !ok || !isAddress(c.under(opt.Elem)) {
@@ -659,4 +662,114 @@ func (c *checker) constantReference(x syntax.Expr, want, got Type) bool {
 	}
 	o := c.pkg.Lookup(id.Name)
 	return o != nil && o.Kind == ConstObj
+}
+
+// withoutPlace reports a, an argument of type t for a voidptr, if it is a value that is in no variable. V makes a reference of
+// the others, and warns if it is a struct. It makes none for a function of C, unless it is a struct.
+func (c *checker) withoutPlace(a *syntax.Arg, t Type, inC bool) bool {
+	if a.Mut || !known(t) || !c.plainlyOrUnsafe() {
+		return false
+	}
+	switch u := c.under(t).(type) {
+	case *Basic:
+		if !isNumber(u) && u != String && u != Bool {
+			return false
+		}
+	case *Named, *Array, *Fixed, *Map, *Chan:
+	default:
+		return false
+	}
+	switch x := bare(a.X).(type) {
+	case *syntax.Lit, *syntax.StringLit:
+		if !inC || !isWritten(x) {
+			return false
+		}
+	default:
+		if c.lasts(x) {
+			_, o := c.declOf(c.under(t))
+			if _, named := c.under(t).(*Named); !inC || named && (o == nil || o.Kind == StructObj) {
+				return c.refersAlone(a.X, t)
+			}
+			c.rule(a.X, Error, "mismatch", "a `voidptr` refers to something: pass `&"+c.text(x)+"`")
+			return true
+		}
+	}
+	c.rule(a.X, Error, "mismatch", "a `voidptr` refers to something, and this is in no variable: keep it in one, and pass `&` and its name")
+	return true
+}
+
+// lasts reports whether V can make a reference of x by itself, or it is not known.
+func (c *checker) lasts(x syntax.Expr) bool {
+	for {
+		switch y := x.(type) {
+		case *syntax.Paren:
+			x = y.X
+		case *syntax.Postfix:
+			if y.Op != syntax.Question && y.Op != syntax.Not {
+				return true
+			}
+			x = y.X
+		case *syntax.Unsafe:
+			in := unwrapUnsafe(y)
+			if in == x {
+				return true
+			}
+			x = in
+		case *syntax.Selector:
+			switch of := c.info.typeOf(y.X).(type) {
+			case nil, *moduleRef:
+				return true
+			case *typeValue:
+				return false
+			default:
+				if isAddress(c.under(of)) {
+					return true
+				}
+			}
+			x = y.X
+		case *syntax.Index:
+			of := c.info.typeOf(y.X)
+			if cuts(y) {
+				return false
+			}
+			if _, isMap := c.base(of).(*Map); isMap {
+				return false
+			}
+			if of == nil || isAddress(c.under(of)) {
+				return true
+			}
+			x = y.X
+		case *syntax.ArrayLit:
+			return !y.Fixed
+		case *syntax.StructLit:
+			switch c.under(c.info.typeOf(y)).(type) {
+			case nil, *Array, *Fixed:
+				return true
+			}
+			return false
+		case *syntax.Unary:
+			return y.Op == syntax.Star
+		case *syntax.Call, *syntax.MapLit, *syntax.OrExpr, *syntax.If, *syntax.Match, *syntax.Binary, *syntax.AsExpr, *syntax.Builtin,
+			*syntax.Lit, *syntax.StringLit:
+			return false
+		default:
+			return true
+		}
+	}
+}
+
+// refersAlone warns of x, a struct of type t that V makes a reference of. It returns false.
+func (c *checker) refersAlone(x syntax.Expr, t Type) bool {
+	if !c.plain() || !c.isStruct(t) {
+		return false
+	}
+	if v := c.variable(x); v != nil && v.Refers() {
+		return false
+	}
+	to := "&" + c.text(x)
+	if u, ok := bare(x).(*syntax.Unary); ok { // *p
+		to = c.text(u.X)
+	}
+	c.rule(x, Warning, "unsafe", "V will no longer make the reference by itself: pass `"+to+"`")
+	return false
 }

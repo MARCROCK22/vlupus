@@ -13,12 +13,12 @@ import (
 // shares reports whether something of what is read here can be `shared`, so that the code without it
 // pays nothing.
 func (c *checker) shares() bool {
-	return (c.sharing || c.w.shares.Load()) && c.info != nil && c.plainly()
+	return (c.sharing || c.w.shares.Load()) && c.info != nil && c.plain()
 }
 
 // locking reads what a lock is taken on, and returns what ends it.
 func (c *checker) locking(x *syntax.Lock) func() {
-	n, plain := len(c.locked), c.info != nil && c.plainly()
+	n, plain := len(c.locked), c.info != nil && c.plain()
 	if plain && c.locks > 0 {
 		c.rule(syntax.Span{P: x.P, E: x.P + int32(len(lockWord(c.unit.File.Src[x.P:])))}, Error, "lock", "a `lock` cannot be inside of another: list everything in the first one")
 	}
@@ -117,8 +117,8 @@ func (c *checker) sharedField(s *syntax.Selector) bool {
 
 // hold returns whether what p names is locked here, and whether that is only to read it.
 func (c *checker) hold(p string) (held, reading bool) {
-	for i := len(c.locked) - 1; i >= 0; i-- {
-		if c.locked[i] == p {
+	for i, name := range slices.Backward(c.locked) {
+		if name == p {
 			return true, c.reading[i]
 		}
 	}
@@ -259,6 +259,7 @@ const (
 	assigned change = iota
 	stepped         // ++ and --
 	appended
+	together // with others, in one assignment
 )
 
 // changesUnlocked reports the change how of x, if that is `shared` or a part of it, and there is no
@@ -269,7 +270,7 @@ func (c *checker) changesUnlocked(x syntax.Expr, how change) {
 		return
 	}
 	if how != appended || c.valueOfShared(x) {
-		if c.locks == 0 && c.valueOfShared(x) {
+		if how != together && c.locks == 0 && c.valueOfShared(x) {
 			return // V locks it
 		}
 	}
@@ -333,6 +334,9 @@ func (c *checker) locksBoth(x, value syntax.Expr) {
 		of = ix.X
 	}
 	first, done := path(of), false
+	if c.sharesInCall(value, first) {
+		return
+	}
 	syntax.Walk(value, func(n syntax.Node) bool {
 		var other syntax.Expr
 		switch y := n.(type) {
@@ -354,6 +358,64 @@ func (c *checker) locksBoth(x, value syntax.Expr) {
 		}
 		return !done
 	})
+}
+
+// sharesInCall reports the first call in x that is given something `shared`, where V locks name by itself.
+func (c *checker) sharesInCall(x syntax.Expr, name string) (found bool) {
+	syntax.Walk(x, func(n syntax.Node) bool {
+		switch y := n.(type) {
+		case *syntax.FnLit:
+			return false
+		case *syntax.Call:
+			for _, a := range y.Args {
+				if a.Mut && !found && strings.HasPrefix(c.unit.File.Src[a.Pos():], "shared ") {
+					c.rule(y, Error, "lock", "V locks `"+name+"` by itself here, and `"+calleeName(y)+"` would wait for it: call it before, and keep what it gives in a variable")
+					found = true
+				}
+			}
+		}
+		return !found
+	})
+	return found
+}
+
+// keepsLocked locks the map of x, one of its values, for the `or` block after it, as V does. It returns what ends that.
+func (c *checker) keepsLocked(x syntax.Expr) (unlock func()) {
+	ix, ok := bare(x).(*syntax.Index)
+	if !ok || c.info == nil || c.locks > 0 || !c.shares() || !c.sharedMap(ix.X) {
+		return nil
+	}
+	n := len(c.locked)
+	c.locked, c.reading = append(c.locked, path(ix.X)), append(c.reading, true)
+	c.locks++
+	return func() {
+		c.locks--
+		c.locked, c.reading = c.locked[:n], c.reading[:n]
+	}
+}
+
+// sharedReceiver reports the call of the method m, whose receiver is `shared`, of x, if that is not.
+func (c *checker) sharedReceiver(x syntax.Expr, m *Member) {
+	if !c.plainlyOrUnsafe() {
+		return
+	}
+	switch y := bare(x).(type) {
+	case *syntax.Ident:
+		if o, _ := c.local(Plain(y.Name)); o == nil || o.Shared() {
+			return
+		}
+	case *syntax.Selector:
+		if f := c.fieldAt(y); f == nil || f.Shared() {
+			return
+		}
+	case *syntax.Index:
+		if c.sharedElement(y) != nil {
+			return
+		}
+	default:
+		return
+	}
+	c.rule(x, Error, "lock", "`"+m.Name+"` locks what it is called on, and `"+c.text(x)+"` is not `shared`")
 }
 
 // sharedVariable reports whether x is a variable with a map that is `shared`.

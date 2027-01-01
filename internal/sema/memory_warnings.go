@@ -25,7 +25,7 @@ func (c *checker) readsUnion(x *syntax.Selector, m *Member, t Type) {
 
 // goesUnsafely reports a `goto` that is not in an `unsafe` block.
 func (c *checker) goesUnsafely(s *syntax.Branch) {
-	if c.unsafe == 0 && !c.unit.File.Translated {
+	if c.unsafe == 0 && !c.unit.File.Translated && !c.unread() {
 		c.rule(s, Warning, "unsafe", "`goto` needs an `unsafe` block: a loop with a label can often take its place")
 	}
 }
@@ -116,9 +116,16 @@ func (c *checker) castsPointer(x *syntax.Call, to, from Type) {
 	c.rule(x, Warning, "unsafe", "a `"+c.fmt(from)+"` is not a `"+c.fmt(to)+"`: cast it in an `unsafe` block")
 }
 
+// waitsLonger reports the `>` before the time that the branch b of a select waits.
+func (c *checker) waitsLonger(b *syntax.SelectBranch) {
+	if c.unit.File.Src[b.Pos()] == '>' && !c.silent() {
+		c.rule(syntax.Span{P: int32(b.Pos()), E: int32(b.Pos()) + 1}, Warning, "deprecated", "`>` is no longer needed: write only how long to wait")
+	}
+}
+
 // uncaptured reports what the closure x captures, which is list, and does not use.
 func (c *checker) uncaptured(x *syntax.FnLit, list []*Object) {
-	if c.silent() || project.IsTest(filepath.Base(c.unit.Path)) {
+	if c.silent() || c.unread() || project.IsTest(filepath.Base(c.unit.Path)) {
 		return
 	}
 	for i, o := range list {

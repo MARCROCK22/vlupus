@@ -9,10 +9,10 @@ import (
 
 // This file has what V asks of the references in what is written as a literal: they have no value by themselves.
 
-// unset reports the references that the literal x of a struct n, which is o, leaves without a value. given has the names
+// unsetReferences reports the references that the literal x of a struct n, which is o, leaves without a value. given has the names
 // of the fields that it gives.
-func (c *checker) unset(x *syntax.StructLit, n *Named, o *Object, given map[string]bool) {
-	if x.Type == nil || len(n.Args) > 0 || !c.w.refers(o) || !c.plainly() {
+func (c *checker) unsetReferences(x *syntax.StructLit, n *Named, o *Object, given map[string]bool) {
+	if x.Type == nil || len(n.Args) > 0 || !c.w.refers(o) || !c.plain() {
 		return
 	}
 	c.withoutValue(x.Type, c.w.missing(o, given, nil, "", nil))
@@ -73,8 +73,8 @@ func (w *World) missing(o *Object, given map[string]bool, inside []*Object, pref
 	return out
 }
 
-// unfilled reports a list of a fixed length, or with a `len`, whose elements have no value by themselves, and were given none.
-func (c *checker) unfilled(x *syntax.StructLit, t Type) {
+// unsetElements reports a list of a fixed length, or with a `len`, whose elements have no value by themselves, and were given none.
+func (c *checker) unsetElements(x *syntax.StructLit, t Type) {
 	_, fixed := t.(*Fixed)
 	long := fixed
 	for _, f := range x.Fields {
@@ -145,7 +145,7 @@ func (c *checker) valueless(t Type, depth int) string {
 // firstVariant reports the empty literal x of the sum type o if what V makes of it, which is the first type of it, lacks
 // a reference.
 func (c *checker) firstVariant(x *syntax.StructLit, o *Object) {
-	if len(x.Fields) > 0 || x.Type == nil || !c.plainly() {
+	if len(x.Fields) > 0 || x.Type == nil || !c.plain() {
 		return
 	}
 	in := c.w.info(o)
@@ -272,6 +272,80 @@ func (c *checker) uncopied(x syntax.Expr, t Type, done string) {
 	c.rule(x, Error, "copy", "`"+o.Name+"` is `@[nocopy]`, so it cannot be "+done+": use a reference")
 }
 
+// castsText reports the cast x of a string to a pointer of type to.
+func (c *checker) castsText(x *syntax.Call, to Type) {
+	c.rule(x, Error, "cast", "a string cannot be cast to `"+c.fmt(to)+"`: what it has is in its field `str`")
+}
+
+// mixesReferences reports e, an element of type t of a list, if the first one, of type first, is a reference and it is not, or
+// the other way around.
+func (c *checker) mixesReferences(e syntax.Expr, first, t Type) bool {
+	if !known(first) || !known(t) || !c.plainlyOrUnsafe() {
+		return false
+	}
+	p, far := first.(*Pointer)
+	q, farToo := t.(*Pointer)
+	a, b := c.under(first), c.under(t)
+	switch {
+	case far && !farToo && (isNumber(b) || identical(p.Elem, t)), first == Voidptr && isNumber(b):
+	case farToo && !far && (isNumber(a) && first != Voidptr || identical(first, q.Elem)):
+	default:
+		return false
+	}
+	if v := c.variable(e); v != nil && v.Refers() { // V takes what it refers to
+		return false
+	}
+	c.errorf(e, "mismatch", "this array holds `"+c.fmt(settle(first))+"`, not `"+c.fmt(settle(t))+"`")
+	return true
+}
+
+// defaults reports x, of type got, the value that the field o of type t has if none is given, if it is a reference and the
+// field is none, or if all would share the same map.
+func (c *checker) defaults(x syntax.Expr, o *Object, t, got Type) {
+	if o == nil || !known(t) || !c.plainlyOrUnsafe() {
+		return
+	}
+	u := c.under(t)
+	if null(unwrapUnsafe(x)) == "nil" {
+		if c.interfaceOf(t) != nil {
+			c.rule(x, Error, "mismatch", "the field is no reference, so it cannot be `nil`: make it an option, `?"+c.fmt(t)+"`")
+		}
+		return
+	}
+	if p, ok := got.(*Pointer); ok && known(p.Elem) && !isAddress(u) && c.interfaceOf(t) == nil {
+		if opt, ok := u.(*Option); ok && isAddress(c.under(opt.Elem)) {
+			c.rule(x, Error, "mismatch", "a reference alone is no value for the option of a field: write `"+c.fmt(t)+"("+c.text(x)+")`")
+		} else if _, isFn := u.(*Fn); !isFn {
+			c.rule(x, Error, "mismatch", "the field is no reference, and its value is one: declare it as `"+c.fmt(got)+"`, or give it the value")
+		}
+		return
+	}
+	if _, ok := u.(*Map); ok && o.Mut {
+		c.holdsConstant(x, o)
+	}
+}
+
+// unwrapUnsafe returns the value of x, if that is an `unsafe` block with nothing else, and if not x.
+func unwrapUnsafe(x syntax.Expr) syntax.Expr {
+	if u, ok := bare(x).(*syntax.Unsafe); ok && len(u.Body.Stmts) == 1 {
+		if s, ok := u.Body.Stmts[0].(*syntax.ExprStmt); ok {
+			return s.X
+		}
+	}
+	return x
+}
+
+// unsafeNone reports x if it is `unsafe { none }`, which V takes for no value.
+func (c *checker) unsafeNone(x syntax.Expr) {
+	u, ok := x.(*syntax.Unsafe)
+	if !ok || !c.plainlyOrUnsafe() {
+		return
+	}
+	if l, ok := unwrapUnsafe(u).(*syntax.Lit); ok && l.Kind == syntax.KwNone {
+		c.rule(x, Error, "option", "`none` cannot be in an `unsafe` block: leave the block out")
+	}
+}
+
 // recast reports the cast x of a value of type from to another type of functions or of lists, where that is no conversion.
 func (c *checker) recast(x *syntax.Call, to, from Type) {
 	switch t := c.under(to).(type) {
@@ -288,8 +362,30 @@ func (c *checker) recast(x *syntax.Call, to, from Type) {
 			c.rule(x, Error, "unsafe", "a function can only be cast to one with other parameters in an `unsafe` block")
 		}
 	case *Basic:
-		if t == String && isAddress(c.under(from)) && c.plainlyOrUnsafe() {
+		if isRawPointer(t) && c.under(from) == String && c.plainlyOrUnsafe() {
+			c.castsText(x, to)
+		} else if t == String && isAddress(c.under(from)) && c.plainlyOrUnsafe() {
 			c.rule(x, Error, "cast", "a pointer cannot be cast to a string: use `cstring_to_vstring` in an `unsafe` block")
+		}
+	case *Pointer:
+		if !c.plainlyOrUnsafe() {
+			return
+		}
+		if c.under(from) == String {
+			if c.under(t.Elem) != String {
+				c.castsText(x, to)
+			}
+			return
+		}
+		if _, ok := from.(*Pointer); ok {
+			return
+		}
+		if _, ok := c.under(from).(*Map); ok {
+			if n, ok := t.Elem.(*Named); ok {
+				if o := c.w.decl(c.pkg, n); o != nil && o.Kind == AliasObj {
+					c.rule(x, Error, "cast", "a map is a value, and `"+c.fmt(to)+"` a reference: use `"+o.Name+"(...)`, and `&` on the variable that keeps it")
+				}
+			}
 		}
 	case *Array, *Fixed:
 		f := c.under(from)

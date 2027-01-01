@@ -208,6 +208,7 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 				c.stmt(b.Comm)
 				c.receiving = false
 				c.waitsFor(b.Comm)
+				c.waitsLonger(b)
 			}
 			c.blockIn(b.Body, place{loop: c.place.loop, value: c.place.value, unseen: c.place.unseen, direct: true})
 			c.close(s)
@@ -238,6 +239,7 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		if c.info != nil {
 			calls = len(c.info.calls)
 		}
+		c.spawning = x.X
 		t := c.value(x.X, nil)
 		c.spawned(x, calls)
 		return &Thread{t}
@@ -342,7 +344,17 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		}
 		return lo
 	case *syntax.MutExpr:
+		allowed, called := c.mayMut == x, c.callee == x
+		if called { // V does not look at the `mut` of a name that is called
+			c.callee = x.X
+		}
 		t := c.expr(x.X, want)
+		if called {
+			return t
+		}
+		if !allowed && c.misplacedMut(x) {
+			return t
+		}
 		if !c.silent() {
 			c.mutable(x.X, "cast it as `mut`")
 			c.letChange(x.X)
@@ -1628,6 +1640,9 @@ func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
 	} else if _, isSQL := bare(x.X).(*syntax.Sql); isSQL && isOption(inner) { // V does not unpack a sum here
 		inner = c.library("orm", "AggregateValue")
 	}
+	if unlock := c.keepsLocked(x.X); unlock != nil {
+		defer unlock()
+	}
 	s := c.open(x.Body)
 	defer c.close(s)
 	if callee == x || !opened && hasError(x.X, t) { // V does not look into what is called
@@ -1875,7 +1890,7 @@ func (c *checker) fieldValues(x *syntax.StructLit, t, want Type) Type {
 			c.value(f.X, u)
 			t = counted(t, f.X)
 		}
-		c.unfilled(x, u)
+		c.unsetElements(x, u)
 		return t
 	case *Map:
 		for _, f := range x.Fields {
@@ -2049,6 +2064,9 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer *
 	var other Type // the one that gives the rest
 	given := map[string]bool{}
 	for i, f := range x.Fields {
+		if f.Mut {
+			c.givesMut(f)
+		}
 		switch {
 		case f.Spread:
 			other = c.gives(f.X, n)
@@ -2105,7 +2123,7 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer *
 		}
 	}
 	if placed == 0 {
-		c.unset(x, n, o, given)
+		c.unsetReferences(x, n, o, given)
 	}
 	c.severalOf(x, o, len(given)+placed)
 }
@@ -2236,6 +2254,7 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 		}
 		switch {
 		case c.shorter(e, elem, t):
+		case i > 0 && wanted == nil && c.mixesReferences(e, first, t):
 		case wanted != nil:
 			c.assign(e, wanted, t, "element")
 		case i == 0:
@@ -2431,7 +2450,7 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 		f.Ret = ret // it can name a parameter: fn (x int) typeof(x)
 		s.fn = true // while the types of its parameters can name what is around it
 		old, loops, labels := c.fn, c.loops, c.labels
-		c.fn, c.loops, c.labels = &fnInfo{name: "fn", ret: ret, main: old == nil || old.main, unsafe: old != nil && old.unsafe, lost: old != nil && old.lost}, 0, nil
+		c.fn, c.loops, c.labels = &fnInfo{name: "fn", ret: ret, main: old == nil || old.main, unsafe: old != nil && old.unsafe, lost: old != nil && old.lost, optional: old != nil && old.optional}, 0, nil
 		if x.Body != nil && !c.apart(x.Body) {
 			c.fn.body = x.Body.Stmts
 			c.in(place{direct: true}, func() { c.stmts(x.Body.Stmts) })
@@ -2494,7 +2513,7 @@ func (c *checker) lambda(x *syntax.Lambda, want Type) Type {
 		defer func() { c.mute-- }()
 	}
 	old := c.fn
-	c.fn = &fnInfo{name: "lambda", main: true, lost: old != nil && old.lost}
+	c.fn = &fnInfo{name: "lambda", main: true, lost: old != nil && old.lost, optional: old != nil && old.optional}
 	var ret Type
 	if w != nil && known(w.Ret) && w.Ret != Void {
 		ret = w.Ret
@@ -2580,6 +2599,9 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 		}
 		if _, ok := t.(*moduleRef); ok || t == nil {
 			return nil
+		}
+		if c.ofLiteral(x, bare(x.X)) {
+			return settle(t)
 		}
 		c.addressed(x, t)
 		if in, wrapped := unwrap(t); wrapped && !toOption && !c.isReference(x.X) {
@@ -2686,6 +2708,7 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 		c.close(s)
 		return Bool
 	case syntax.KwIs, syntax.NotIs:
+		c.takesMut(x.X)
 		t := c.expr(x.X, nil)
 		if _, onType := t.(*typeValue); onType {
 			t = nil
@@ -2787,6 +2810,7 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 	if compare {
 		want = nil
 	}
+	c.comparesMut(x)
 	if want == nil && isShort(x.X) {
 		rt := c.gives(x.Y, nil)
 		lt := c.value(x.X, rt)

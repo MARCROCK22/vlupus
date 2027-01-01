@@ -92,6 +92,10 @@ func isPrefixed(x syntax.Expr) bool {
 // boundMethod reports x, a method m of a value of type t that is used as a value, if it takes a reference to one
 // that can be in the stack.
 func (c *checker) boundMethod(x *syntax.Selector, m *Member, t Type) {
+	if m != nil && m.Obj != nil && m.Obj.Owner != nil && m.Obj.Owner.Kind == InterfaceObj && m.Obj.HasAttr("unsafe") && c.safely() {
+		c.rule(x, Error, "unsafe", "`"+m.Name+"` is `@[unsafe]`: take it in an `unsafe` block")
+		return
+	}
 	if m == nil || m.Obj == nil || m.Obj.Kind != MethodObj || !m.Obj.byPointer() || !c.safely() {
 		return
 	}
@@ -206,7 +210,7 @@ func (c *checker) returnsReference(x syntax.Expr, want, t Type) bool {
 	} else if _, ok := c.under(want).(*Result); ok {
 		return false
 	}
-	if !known(to) || c.isCast(bare(x)) || c.interfaceOf(to) != nil {
+	if !known(to) || c.under(to) == Voidptr || c.isCast(bare(x)) || c.interfaceOf(to) != nil {
 		return false
 	}
 	if n, ok := to.(*Named); ok {

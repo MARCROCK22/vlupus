@@ -42,7 +42,11 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 			return nil
 		}
 		if m != nil && m.Mut {
-			c.mutableReceiver(sel.X, m)
+			if m.Obj != nil && m.Obj.Kind == MethodObj && shares(m.Obj) {
+				c.sharedReceiver(sel.X, m)
+			} else {
+				c.mutableReceiver(sel.X, m)
+			}
 		}
 		if m != nil && m.Obj != nil && m.Obj.Kind == MethodObj && c.shares() {
 			c.calledUnlocked(sel.X, m)
@@ -623,6 +627,8 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 				c.mustUnwrap(a.X, r)
 			} else if foreign && !variadic && obj != nil && obj.Lang == "C" && c.misfits(pt, at) && c.decides(obj) {
 				c.misfit(a.X, pt, at, name, p, pos)
+			} else if pt == Voidptr && foreign && !variadic && obj != nil && obj.Lang == "C" && c.decides(obj) {
+				c.withoutPlace(a, at, true)
 			}
 			continue
 		}
@@ -636,6 +642,9 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 		}
 		if pt == Voidptr && !variadic && isWritten(a.X) && obj != nil && c.wantsPointers(obj) {
 			c.errorf(a.X, "mismatch", "`"+name+"` expects a pointer, which a value written in the call does not have")
+			continue
+		}
+		if pt == Voidptr && !variadic && c.spawning != x && obj != nil && c.wantsPointers(obj) && c.withoutPlace(a, at, false) {
 			continue
 		}
 		c.argument(a, pt, at, name, p, pos)
@@ -757,6 +766,9 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 		return
 	}
 	if c.asReference(a.X, pt, at) || !a.Mut && c.behind(a.X, pt, at, false) {
+		return
+	}
+	if pt == Voidptr && isOption(at) && c.lasts(a.X) {
 		return
 	}
 	if !c.assignableArg(pt, at) && !c.byReference(a.X, pt, at, "argument") {

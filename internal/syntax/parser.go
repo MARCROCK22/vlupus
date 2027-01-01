@@ -3045,9 +3045,6 @@ func (p *parser) forStmt(label *Ident) Stmt {
 			p.forgive()
 		}
 		p.withHeader(strictHeader, func() {
-			if p.k() == KwMut {
-				p.next()
-			}
 			f.X = p.expr(precLowest)
 		})
 		p.checkForIn(f)

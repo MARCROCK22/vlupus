@@ -46,6 +46,9 @@ func (c *checker) stmt(s syntax.Stmt) {
 		sc := c.open(s)
 		c.loops++ // `break` is also for the `or` of its header
 		if s.Init != nil {
+			if d, ok := s.Init.(*syntax.DefineStmt); ok && len(d.Rhs) == 1 { // V does not look at a `mut` here
+				c.takesMut(d.Rhs[0])
+			}
 			c.stmt(s.Init)
 			for _, o := range sc.Vars { // the counter of a loop needs no `mut`
 				o.Mut = true
@@ -543,8 +546,12 @@ func (c *checker) define(s *syntax.DefineStmt) {
 	switch {
 	case len(s.Rhs) == len(s.Vars):
 		for i, r := range s.Rhs {
+			if _, inside := r.(*syntax.Paren); s.Vars[i].Mut && !inside {
+				c.takesMut(r)
+			}
 			t := c.exprValued(r, nil)
 			c.notType(r, t)
+			c.unsafeNone(r)
 			c.lends(r, s.Vars[i].Mut)
 			if _, isLit := r.(*syntax.StructLit); !isLit && s.Vars[i].Mut && len(s.Vars) == 1 && c.safely() {
 				c.lendsBelow(r)
@@ -619,6 +626,11 @@ func (c *checker) define(s *syntax.DefineStmt) {
 		o.Node = v
 		if v.Kind == syntax.KwStatic && c.safely() && !c.fn.unsafe {
 			c.rule(v, Error, "unsafe", "only `unsafe` code can have `static` variables: put it in an `unsafe` block, or make the function `@[unsafe]`")
+		}
+		if v.Kind == syntax.KwStatic && c.plainlyOrUnsafe() {
+			if _, ok := c.under(o.Type).(*Map); ok {
+				c.rule(v, Error, "static", "a map cannot be `static`: keep it in a struct, and a reference to that")
+			}
 		}
 		if c.shares() && len(s.Rhs) == len(s.Vars) {
 			c.takenUnlocked(s.Rhs[i])
@@ -1012,7 +1024,11 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 			c.overwritten(l, s.Op)
 			c.mutable(l, "assign to it")
 			if c.shares() {
-				c.changesUnlocked(l, assigned)
+				if len(s.Lhs) > 1 {
+					c.changesUnlocked(l, together)
+				} else {
+					c.changesUnlocked(l, assigned)
+				}
 				if len(s.Lhs) == 1 && len(s.Rhs) == 1 {
 					c.locksBoth(l, s.Rhs[0])
 				}
@@ -1205,6 +1221,7 @@ func (c *checker) returnStmt(s *syntax.Return) {
 		t := c.exprValued(r, ret)
 		c.returned(r, ret)
 		if len(s.Results) == 1 {
+			c.unsafeNone(r)
 			c.outlives(r, ret)
 			if c.returnsReference(r, ret, t) {
 				break
@@ -2460,6 +2477,7 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 		c.mute++
 		defer func(old bool) { c.dormant = old; c.mute-- }(c.dormant)
 	}
+	c.takesMut(x.Subject)
 	st := c.expr(x.Subject, nil)
 	if x.Mut && !c.silent() {
 		c.mutable(x.Subject, "cast it as `mut`")

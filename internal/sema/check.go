@@ -170,6 +170,8 @@ type fnInfo struct {
 	own  []*syntax.Ident // its type parameters, without those of the receiver
 	// unsafe is of a function that is `@[unsafe]`, where anything can be changed too.
 	unsafe, noreturn bool
+	// optional is of one that V leaves out without a flag, whose code it does not read then: @[if flag].
+	optional bool
 	// lost tells that what follows depends on a mistake before, such as a name that does not
 	// exist in `x != none`. Only names that do not exist are reported there.
 	lost bool
@@ -199,6 +201,8 @@ type checker struct {
 	callee   syntax.Expr          // what the call being typed calls
 	typed    syntax.Expr          // what is a type, although it is written like a value
 	asked    syntax.Expr          // what an `or`, a `!` or a `?` is for
+	mayMut   syntax.Expr          // a `mut x` in a place where V takes one
+	spawning syntax.Expr          // the call that runs in another thread
 	sure     syntax.Expr          // an element of a map that is assigned to, or only used if it is there
 	pointing map[*Object]bool     // whether a struct has references in it
 	made     syntax.Expr          // the type of a literal, or its name
@@ -790,6 +794,9 @@ func (c *checker) fields(fields []*syntax.Field, objs []*Object) {
 			if got := c.value(f.Default, t); got != None { // V says nothing of `none`, whatever the type
 				c.assign(f.Default, t, got, "field default")
 				c.numberForPointer(f.Default, t, got)
+				if i := slices.IndexFunc(objs, func(o *Object) bool { return f.Name != nil && o.Span == f.Name.Span }); i >= 0 {
+					c.defaults(f.Default, objs[i], t, got)
+				}
 			}
 		}
 	}
@@ -1307,7 +1314,7 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 		}
 		old := c.fn
 		c.fn = &fnInfo{name: d.Name.Name, ret: ret, main: c.propagates(d.Name.Name), body: d.Body.Stmts,
-			own: d.TypeParams, unsafe: hasAttr(d.Attrs, c.unit.File.Src, "unsafe"), noreturn: hasAttr(d.Attrs, c.unit.File.Src, "noreturn")}
+			own: d.TypeParams, unsafe: hasAttr(d.Attrs, c.unit.File.Src, "unsafe"), noreturn: hasAttr(d.Attrs, c.unit.File.Src, "noreturn"), optional: hasAttr(d.Attrs, c.unit.File.Src, "if")}
 		if c.given != nil {
 			c.fn.own = nil
 		}
@@ -1536,7 +1543,7 @@ func (c *checker) blockValue(b *syntax.Block, want Type) (t Type, ends bool) {
 	s := c.open(b)
 	defer c.close(s)
 	defer func(old bool, place place) { c.doubt, c.place = old, place }(c.doubt, c.place)
-	flow := flow{place: place{value: true}}
+	flow := flow{value: true}
 	values := len(b.Stmts) - 1 // where the values begin
 	if c.lines {
 		for ; values > 0; values-- {
@@ -1558,6 +1565,9 @@ func (c *checker) blockValue(b *syntax.Block, want Type) (t Type, ends bool) {
 		case *syntax.ExprStmt:
 			if or, ok := st.X.(*syntax.OrExpr); ok {
 				c.ending = or
+			}
+			if m, ok := st.X.(*syntax.MutExpr); ok { // V reads it as it does `mut x := 1`
+				c.mayMut = m
 			}
 			t = c.exprValued(st.X, want)
 			if call, ok := st.X.(*syntax.Call); ok && c.ends == call || c.stopsAt(st.X, true) {
