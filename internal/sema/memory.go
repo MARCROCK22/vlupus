@@ -56,8 +56,14 @@ func (c *checker) noFunction(at, x syntax.Expr, to, from Type, what string) bool
 	if wrapped && at != nil && !isA[*syntax.Selector](at) || !wrapped && (c.unsafe > 0 || c.fn != nil && c.fn.unsafe) {
 		return false
 	}
-	if _, ok := c.under(inner).(*Fn); !ok {
+	want, ok := c.under(inner).(*Fn)
+	if !ok {
 		return false
+	}
+	if call, ok := bare(x).(*syntax.Call); ok && len(call.Args) == 1 && isCast(call) { // V sees the function in voidptr(f)
+		if f, ok := c.under(c.typeQuietly(call.Args[0].X)).(*Fn); ok && c.serves(want, f) {
+			return false
+		}
 	}
 	c.errorf(x, "mismatch", what+": expected `"+c.fmt(to)+"`, not `"+c.fmt(from)+"`: convert it to the type of the function")
 	return true
@@ -222,6 +228,13 @@ func (c *checker) madeReference(x *syntax.Call, to, at Type) {
 		return
 	}
 	p, ok := u.(*Pointer)
+	if o, wrapped := u.(*Option); wrapped && at != nil && known(at) {
+		of, far := c.under(o.Elem).(*Pointer)
+		if from := c.under(settle(at)); far && isNumber(c.under(of.Elem)) && c.under(of.Elem) != from && isNumber(from) && from != Usize && from != Isize && from != U64 && at != IntLit && at != FloatLit {
+			c.rule(x, Error, "unsafe", "V takes this number for an address, and not the address of it: give it to a variable of type `"+c.fmt(of.Elem)+"` first")
+		}
+		return
+	}
 	if !ok || isVoid(p.Elem) || c.inC() {
 		return
 	}
