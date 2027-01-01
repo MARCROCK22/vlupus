@@ -73,10 +73,7 @@ func (c *checker) warn(x *syntax.Sql, b *sqlBlock, told int) {
 	if c.info == nil || slices.ContainsFunc(c.info.diags[told:], func(d Diag) bool { return d.Severity == Error }) {
 		return // V tells about this
 	}
-	if b.why.Why == "" && x.Dropped == nil && len(x.Unread) == 0 {
-		return
-	}
-	if silent, later := c.w.SQL(); !silent || later && x.Later {
+	if b.why.Why == "" && x.Dropped == nil && len(x.Unread) == 0 || x.Full {
 		return
 	}
 	switch {

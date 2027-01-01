@@ -57,7 +57,7 @@ func verify(t *testing.T, s *cache.Snapshot, path string) {
 	}
 }
 
-// TestPrograms runs over small programs that V 0.5.3 was asked about: it compiles
+// TestPrograms runs over small programs that V was asked about: it compiles
 // those in accepted.txt and refuses those in rejected.txt.
 func TestPrograms(t *testing.T) {
 	for _, name := range []string{"accepted.txt", "rejected.txt"} {
@@ -195,7 +195,7 @@ fn test_f() {
 	}
 }
 
-// TestNames runs over programs whose names V 0.5.3 does not take, as it says too.
+// TestNames runs over programs whose names V does not take, as it says too.
 func TestNames(t *testing.T) { programs(t, "names.txt") }
 
 // TestIdle runs over statements that do nothing, or that are never reached, and over calls that

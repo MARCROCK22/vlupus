@@ -1522,7 +1522,7 @@ func (c *checker) blockValue(b *syntax.Block, want Type) (t Type, ends bool) {
 	s := c.open(b)
 	defer c.close(s)
 	defer func(old bool, place place) { c.doubt, c.place = old, place }(c.doubt, c.place)
-	flow := flow{place: place{value: true}}
+	flow := flow{value: true}
 	values := len(b.Stmts) - 1 // where the values begin
 	if c.lines {
 		for ; values > 0; values-- {

@@ -343,12 +343,9 @@ var (
 	typeLists = fixed(KindField, "[]int", "variant_types")
 )
 
-var sqlWords = fixed(KindKeyword, "", "asc", "avg", "by", "count", "create", "delete", "desc", "distinct", "drop", "dynamic", "from", "ilike",
-	"inner", "insert", "into", "is", "join", "left", "like", "limit", "max", "min", "offset", "on", "order", "right", "select", "set", "sum",
-	"table", "update", "upsert", "where")
-
-// sqlLater are those that only the versions of V after 0.5.3 take.
-var sqlLater = fixed(KindKeyword, "", "all", "as", "except", "exists", "group", "having", "intersect", "union", "with")
+var sqlWords = fixed(KindKeyword, "", "all", "as", "asc", "avg", "by", "count", "create", "delete", "desc", "distinct", "drop", "dynamic",
+	"except", "exists", "from", "group", "having", "ilike", "inner", "insert", "intersect", "into", "is", "join", "left", "like", "limit",
+	"max", "min", "offset", "on", "order", "right", "select", "set", "sum", "table", "union", "update", "upsert", "where", "with")
 
 // sql returns the block of SQL where the place is, or nil.
 func (c *completer) sql() *syntax.Sql {
@@ -363,9 +360,6 @@ func (c *completer) sql() *syntax.Sql {
 // sqlNames offers the words of SQL and the columns that a statement of the block can name.
 func (c *completer) sqlNames(s *syntax.Sql) {
 	c.offer(sqlWords, 1, nil)
-	if _, later := c.in.World.SQL(); later {
-		c.offer(sqlLater, 1, nil)
-	}
 	if c.comparing() { // V only looks for variables there, not for constants nor for other columns
 		c.restrict(func(o *sema.Object) bool {
 			return o == nil || o.Kind != sema.ConstObj || o.Pkg != nil && o.Pkg != c.in.World.Builtin && !o.Pkg.SameModule(c.in.Pkg)

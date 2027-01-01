@@ -587,7 +587,7 @@ func (p *parser) index(x Expr) Expr {
 			} else if p.k() == Lifetime {
 				p.next()
 				lifetimes = true
-			} else if k := p.k(); k == KwFn || (k == KwShared || k == KwAtomic) && p.peek(1).Kind == KwFn ||
+			} else if k := p.k(); k == KwFn || (k == KwShared || k == KwAtomic) && (p.peek(1).Kind == KwFn || p.namesTypeAt(1)) ||
 				(k == Amp || k == Not) && p.namesTypeAt(1) || k == Amp && (p.peek(1).Kind == Amp || p.peek(1).Kind == AndAnd) ||
 				k == AndAnd || k == Question && p.startsTypeAt(1) {
 				ix.Args = append(ix.Args, p.typ())
@@ -1208,7 +1208,7 @@ func (p *parser) mapLit() Expr {
 			if (isCond || isIf) && (p.nl() || p.k() == RBrace || (p.k() == Comma || isIf && p.k() == KwIf) && p.mentions("sql")) {
 				val = &BadExpr{exprNode: exprNode{Span{p.prevEnd(), p.prevEnd()}}} // the conditions of a dynamic `where` have none
 				m.Orm = true
-			} else if p.joined(); p.want(Colon) || p.startsExpr() {
+			} else if p.joined(); p.inSql && p.k() == LBrace || p.want(Colon) || p.startsExpr() {
 				p.inMap = true
 				val = p.expr(precLowest)
 				p.inMap = false
@@ -1373,9 +1373,8 @@ func (p *parser) measuresType() bool {
 	return k == LBrack || k == KwTypeOf || p.namesTypeAt(i) || k == Name && (n == AndAnd || n == OrOr)
 }
 
-// namesType reports whether the name of a type comes next, perhaps after that of its module.
-func (p *parser) namesType() bool { return p.namesTypeAt(0) }
-
+// namesTypeAt reports whether the token i from the cursor is the name of a type, perhaps after
+// that of its module.
 func (p *parser) namesTypeAt(i int) bool {
 	t, n := p.peek(i), p.peek(i+2)
 	s := p.text(t)

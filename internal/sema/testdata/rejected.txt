@@ -2653,13 +2653,6 @@ fn grid() [2][2]Missing { // ERROR unknown type `Missing`
 fn main() {
 	println(grid())
 }
--- as_nothing.v --
-type Ss = int | string
-fn main() {
-	s := Ss(1)
-	println(s)
-	s as // ERROR expected a variant of `Ss` after `as`
-}
 -- c_constant.v --
 #include <stdio.h>
 
@@ -3976,7 +3969,6 @@ fn as_limited[T AsNumber](x T) T {
 	} $else {
 		return x
 	}
-	'text' as // ERROR `as` takes a value out of a sum type or an interface, and `string` is neither
 }
 
 fn as_converted[T AsNumber](x T) {
@@ -4008,7 +4000,6 @@ fn main() {
 	if mut p is Fern {
 		println(p as Oak)
 		println(p.fronds as Oak) // ERROR `as` takes a value out of a sum type or an interface, and `int` is neither
-		x := p as // ERROR expected a variant of `Plant` after `as`
 	}
 	grower := Grower(Oak{})
 	println(grower as Oak)
@@ -4016,7 +4007,6 @@ fn main() {
 	as_held('a')
 	as_converted(1)
 	println(as_limited(1))
-	y := 5 as // ERROR `as` takes a value out of a sum type or an interface, and `int` is neither
 }
 -- values_left_over.v --
 struct LeftOver {

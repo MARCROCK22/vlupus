@@ -96,7 +96,7 @@ func TestSql(t *testing.T) {
 		{"select from User where limit > 3 limit 5", "select; table User; test limit > 3; value 5"},
 		{"select from User order by limit limit 5", "select; table User; by limit; value 5"},
 		{"select from User order by limit desc", "select; table User; by limit"},
-		// What V takes after 0.5.3.
+		// Queries with others inside, groups and unions.
 		{"select name from User where id in (select id from City where name == 'a' limit 1) && age > 2 order by age\nselect from User",
 			"select; table User; column name; by age; test id in (select id from City where name == 'a' limit 1); test age > 2; (; " +
 				"select; table City; column id; test name == 'a'; value 1; ); select; table User"},
@@ -137,7 +137,7 @@ func TestSql(t *testing.T) {
 	}
 }
 
-// TestSqlLost tells the blocks that V 0.5.3 writes a query for, or refuses to, from those that it
+// TestSqlLost tells the blocks that V writes a query for, or refuses to, from those that it
 // leaves out without a word. It was asked to build a program with each.
 func TestSqlLost(t *testing.T) {
 	const wrong = "dynamic select from User where { nothing == 1 }"

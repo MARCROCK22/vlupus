@@ -236,8 +236,8 @@ type (
 		// Lost tells that V may not understand all of it. Then it leaves the whole block out
 		// without a word, and does not look for the columns that it needs to write C.
 		Lost    bool
-		Dropped *SqlDrop // where V 0.5.3 does so, nil if it does not or it is not certain
-		Later   bool     // it has something of what the versions after that one understand
+		Dropped *SqlDrop // where V does so, nil if it does not or it is not certain
+		Full    bool     // it has something of what V reads in another way: groups, unions or queries inside of others
 		Unread  []Span   // the ! and ~ before a value, which V leaves out
 		From    int32    // where the table of its first from begins, -1 if it has none
 		Where   int32    // where its first condition begins, -1 if it has none

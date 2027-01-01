@@ -235,17 +235,15 @@ func judgeDropped(r *report, s *cache.Snapshot, v compiler, dir string, list []s
 			warned[i] = d.Msg
 		}
 	}
-	newer := map[int]bool{} // what only some versions of V understand
-	if _, later := s.Config.SQL(); later {
-		for _, d := range f.Unit().File.Decls {
-			syntax.Walk(d, func(n syntax.Node) bool {
-				if x, ok := n.(*syntax.Sql); ok && x.Later {
-					line, _ := f.Lines().Position(x.Pos())
-					newer[int(line)+1-first] = true
-				}
-				return true
-			})
-		}
+	full := map[int]bool{} // what V reads in another way
+	for _, d := range f.Unit().File.Decls {
+		syntax.Walk(d, func(n syntax.Node) bool {
+			if x, ok := n.(*syntax.Sql); ok && x.Full {
+				line, _ := f.Lines().Position(x.Pos())
+				full[int(line)+1-first] = true
+			}
+			return true
+		})
 	}
 	for i, q := range list {
 		at := fmt.Sprintf("%s:%d:1", filepath.Base(dir), i)
@@ -271,8 +269,8 @@ func judgeDropped(r *report, s *cache.Snapshot, v compiler, dir string, list []s
 			r.bad("a warning about a query that V writes", at, "%s: %s", q, warned[i])
 		case writtenIn.MatchString(body):
 			r.ok("queries that V writes", 1)
-		case newer[i] && warned[i] == "":
-			r.skip("queries that V leaves out, with something that other versions understand", 1)
+		case full[i] && warned[i] == "":
+			r.skip("queries that V leaves out, with something of a full query", 1)
 		case warned[i] == "":
 			r.bad("nothing about a query that V leaves out", at, "%s", q)
 		default:

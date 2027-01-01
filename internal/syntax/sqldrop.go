@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// SqlDrop is where V 0.5.3 stops understanding a block of sql. It does not tell then: it writes
+// SqlDrop is where V stops understanding a block of sql. It does not tell then: it writes
 // no query for any of the block, which does nothing and gives an empty result.
 type SqlDrop struct {
 	Span
@@ -30,11 +30,11 @@ var sqlSigns = func() (t [keywordEnd]bool) {
 }()
 
 // sqlDropped returns where V gives up a block with the tokens in, nil if it does not, if it says
-// so or if it is not certain. The rules are those of parse_sql_transform_stmts of V. later tells
-// that the versions after 0.5.3 may understand it, by the rules of sql_has_full_feature. from and
+// so or if it is not certain. The rules are those of parse_sql_transform_stmts of V. full tells
+// that V may understand it in another way, by the rules of sql_has_full_feature. from and
 // where are the places of what follows the first of each, -1 if there is none, and n is how many
 // statements V reads.
-func sqlDropped(src string, in []Token) (drop *SqlDrop, later bool, from, where int32, n int) {
+func sqlDropped(src string, in []Token) (drop *SqlDrop, full bool, from, where int32, n int) {
 	words := make([]sqlWord, 0, len(in))
 	for _, t := range in {
 		text, ok := sqlText(src, t)
@@ -61,24 +61,24 @@ func sqlDropped(src string, in []Token) (drop *SqlDrop, later bool, from, where 
 	for i, w := range r.w {
 		switch w.text {
 		case "with":
-			later = later || i == 0
+			full = full || i == 0
 		case "group":
-			later = later || r.at(i+1, all) == "by"
+			full = full || r.at(i+1, all) == "by"
 		case "having", "union", "intersect", "except":
-			later = true
+			full = true
 		case "order":
-			later = later || strings.HasSuffix(r.at(i+2, all), "()")
+			full = full || strings.HasSuffix(r.at(i+2, all), "()")
 		case "select":
-			later = later || i > 0 && r.w[i-1].text == "("
+			full = full || i > 0 && r.w[i-1].text == "("
 		}
 	}
 	if all == 0 || sqlRefused(words) {
-		return nil, later, from, where, -1
+		return nil, full, from, where, -1
 	}
 	for i := 0; i < all && r.drop == nil; n++ {
 		i = r.stmt(i)
 	}
-	return r.drop, later, from, where, n
+	return r.drop, full, from, where, n
 }
 
 // sqlText returns what V keeps of a token. ok is false if it is not known.
@@ -168,7 +168,7 @@ func sqlRefused(w []sqlWord) bool {
 				return true
 			}
 			tests = tests || i > where+1
-		case "=": // which only counts after 0.5.3
+		case "=":
 			tests = tests || i > where+1
 		}
 	}

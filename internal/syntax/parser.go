@@ -56,9 +56,8 @@ type parser struct {
 	lexed []Error // what the lexer reported, by position
 	loose []Error // where V says nothing
 	around
+	inSql   bool // only the tokens of a block of sql, which has no errors of its own
 	inDecls bool // the next block holds declarations: those of a file inside `$if`
-	branch  bool // the next block is that of a branch, which ends before `else` too
-	flagged bool // the next block is that of a `$if`
 	// generated is set in an `@[generated]` module, where types may have any name.
 	generated bool
 	// translated is set in an `@[translated]` module, which c2v writes.
@@ -85,9 +84,6 @@ type parser struct {
 	// noCasts has the tokens after an `&` where pointerCast found none. To look again, once
 	// for each level of `&A[[&A[[`, would take twice as long with each of them.
 	noCasts map[int]bool
-	// asWords has the conditions of `$if` that are only words for V, by their first token. What
-	// such a one reads after its `{` is read once more as the body.
-	asWords map[int]Expr
 	stray   bool // a brace closes nothing outside of the declarations, or one is missing there
 }
 

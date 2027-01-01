@@ -33,11 +33,11 @@ func (p *parser) sql() Expr {
 	if n := len(in); n > 0 && in[n-1].Kind == RBrace && in[n-1].End == s.Body.E {
 		in, end.Pos, end.End = in[:n-1], s.Body.E-1, s.Body.E-1
 	}
-	q := &parser{src: p.src, all: p.all, toks: append(slices.Clone(in), end), depth: p.depth, translated: p.translated}
+	q := &parser{src: p.src, all: p.all, toks: append(slices.Clone(in), end), depth: p.depth, translated: p.translated, inSql: true}
 	s.Stmts = q.sqlStmts(s)
 	p.types = p.types || q.types
 	var n int
-	s.Dropped, s.Later, s.From, s.Where, n = sqlDropped(p.src, in)
+	s.Dropped, s.Full, s.From, s.Where, n = sqlDropped(p.src, in)
 	s.Same = s.Dropped == nil && n == len(s.Stmts)
 	s.Lost = s.Lost || s.Dropped != nil
 	return s
@@ -82,7 +82,7 @@ func (p *parser) sqlStmts(in *Sql) (list []*SqlStmt) {
 	return list
 }
 
-// inner reports whether a query in parentheses is at the cursor, which V takes after 0.5.3.
+// inner reports whether a query in parentheses is at the cursor, as part of another query.
 func (p *parser) inner() bool { return p.k() == LParen && p.text(p.peek(1)) == "select" }
 
 // sqlInner parses it.
@@ -108,7 +108,7 @@ func (p *parser) sqlInner(in *Sql) []*SqlStmt {
 	return list
 }
 
-// sqlMore reports whether one of the parts that V reads after 0.5.3 begins at the cursor.
+// sqlMore reports whether a group, a condition on groups or another query begins at the cursor.
 func (p *parser) sqlMore() bool {
 	switch p.word() {
 	case "group":

@@ -1,5 +1,6 @@
-# What V 0.5.3 does with these blocks of `sql`, for the structs in sql_test.go: it writes the
+# What V does with these blocks of `sql`, for the structs in sql_test.go: it writes the
 # query, writes one that always fails, refuses the program, or drops the block and does not tell.
+# It is unsure where a block has something of a query of another kind, such as a union.
 
 writes	select from User where id == 1
 drops	select from User where name == 'how to select it'
@@ -57,7 +58,7 @@ drops	create table User if not exists
 writes	drop table User
 writes	create table User create table City
 drops	insert user into User where id == 1
-drops	select from User having age > 1
+unsure	select from User having age > 1
 writes	select from User where id == -1
 fails	select from User offset 3
 writes	select from User limit 1 offset -1
@@ -170,7 +171,7 @@ drops	select 'x' from User
 drops	select from User u
 drops	select from User as u
 drops	select from User, City
-drops	select from User group by age
+unsure	select from User group by age
 writes	select from User join City on User.city == City.id
 writes	select from User join City on City.id == User.city
 writes	select from User inner join City on User.city == City.id
@@ -223,7 +224,7 @@ fails	select from User where id is 1 where age == 2
 drops	from User select id
 drops	id
 drops	{ select from User }
-drops	( select from User )
+unsure	( select from User )
 drops	insert user.city into User
 writes	insert user.city into City
 writes	insert p.city into City
@@ -372,13 +373,13 @@ drops	insert User user into select from User where id == -1
 drops	insert users 'a , b' delete into insert User
 drops	upsert Color into user user User
 drops	select name distinct == User where active true from
-drops	select from User where id == 1 select from union where name == == 'x'
+unsure	select from User where id == 1 select from union where name == == 'x'
 drops	select from User where id == two ( 1 , 2 ) . town order by id where id != id asc
-drops	update union set none = 'x' , age = 3 where id == id
+unsure	update union set none = 'x' , age = 3 where id == id
 drops	upsert user into join
 drops	select none !is where nick User from
 drops	delete list in where id active not City from
-drops	update union set name = 'x' , age = 3 where id == id id
+unsure	update union set name = 'x' , age = 3 where id == id id
 drops	select select none User nick where !is from
 drops	select from User where select sum ( age ) id == two ( 1 , 2 ) order by id ( asc
 drops	select from User where id == 1 select from two where name == 'x'
@@ -407,7 +408,7 @@ drops	create table City create table type
 drops	create table type
 drops	update 3 set name = 'x' , age = User left where users == id
 drops	dynamic select from User . id where where where
-drops	upsert user into union
+unsure	upsert user into union
 drops	select distinct name from User [ where active true
 drops	update User set nick = + where id == users [ 0 ] ] . *
 drops	update User set nick = none where id == users [ 0 ] ] .
@@ -446,7 +447,7 @@ drops	drop table 2
 drops	update User set nick = none where id == users [ 0 ] ] . ] id id
 drops	create table . User
 drops	( dynamic select where User '' from
-drops	update union set nick = none where id == 'x and y' users 0 ] . id
+unsure	update union set nick = none where id == 'x and y' users 0 ] . id
 drops	update 1.5 set name = 'x' , age = 3 where id == == id
 drops	select from User where id == id order 1 , , 2 ) ( by two asc
 drops	name from User where id == 1 select from City where select == 'x'
@@ -460,8 +461,7 @@ drops	user select from User where id == two ( 1 , 2 ) order Color by true id asc
 drops	select from User where name == 'a b' && age > > 3 order age by desc limit 5 offset 2
 drops	select User . name , City . name from User by join City on User . town == City . id
 drops	select User . name , City . name from User left join City on 2 . town == City . id
-# The versions after 0.5.3 drop these, which that one refuses with an error.
-newer	select from User where nick 'a = b' none
-newer	delete from City where id 'a = b' list
-newer	select from User where name name = 'x' , age = wanted + 'x' 'x' limit one ( )
-newer	select from User == name where , age = 3 wanted + 'x' limit one (
+drops	select from User where nick 'a = b' none
+drops	delete from City where id 'a = b' list
+drops	select from User where name name = 'x' , age = wanted + 'x' 'x' limit one ( )
+drops	select from User == name where , age = 3 wanted + 'x' limit one (
