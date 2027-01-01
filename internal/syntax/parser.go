@@ -1333,6 +1333,9 @@ func (p *parser) fields(isInterface, loose bool) (fields []*Field, methods []*Fn
 			p.next() // `volatile a int`, but not the field `volatile int`
 		}
 		f := &Field{Mut: mut, Pub: pub, Attrs: attrs}
+		if n := p.peek(1); p.k() == Amp && n.Kind == Name && !n.NL && isTypeName(p.text(n)) { // `&Foo` embeds Foo
+			p.next()
+		}
 		t, n := p.tok(), p.peek(1)
 		named := t.Kind == Name || t.Kind.IsKeyword() && (t.Kind != KwFn || n.Kind != LParen) && (t.Kind != KwStruct || n.Kind != LBrace)
 		switch {
@@ -1340,6 +1343,15 @@ func (p *parser) fields(isInterface, loose bool) (fields []*Field, methods []*Fn
 			(p.peek(2).Kind == Name || p.peek(2).Kind == Lifetime) && p.peek(3).Kind != Dot):
 			m := &FnDecl{Attrs: attrs, Pub: true, Mut: mut, Name: p.ident()}
 			p.signature(m, true)
+			for id, ok := m.Ret.(*Ident); ok && p.k() == LParen && !p.nl(); id, ok = m.Ret.(*Ident) { // a() b()
+				p.errorAt(id.P, id.E, "each method of an interface goes in its own line")
+				m.Ret, m.Sig = nil, Span{from, id.P}
+				m.Span = m.Sig
+				methods = append(methods, m)
+				from = id.P
+				m = &FnDecl{Pub: true, Mut: mut, Name: id}
+				p.signature(m, true)
+			}
 			m.Sig = p.span(from)
 			m.Attrs = append(m.Attrs, p.attrsInline()...)
 			m.Span = p.span(from)

@@ -43,7 +43,7 @@ func (c *checker) badCast(x syntax.Expr, to, from Type) bool {
 	case StructObj:
 		why = c.notStruct(x, n, o, to, from)
 	case SumObj:
-		if _, wrapped := from.(*Option); from != Nil && !(wrapped && to != Type(n)) && !c.listsType(n, settle(from), map[*Object]bool{}) {
+		if _, wrapped := from.(*Option); from != Nil && !(wrapped && to != Type(n)) && !c.listsType(n, settle(from), map[*Object]bool{}) && !c.listsNumber(n, from) {
 			if _, cast := c.castOf(path(bare(x))); cast && c.isStruct(from) && c.wraps(from, n) {
 				return false // V converts what it holds
 			}
@@ -97,6 +97,13 @@ func (c *checker) badFn(x syntax.Expr, t *Fn, to, from Type) bool {
 	}
 	c.errorf(x, "cast", "`"+c.fmt(from)+"` cannot be cast to the function `"+c.fmt(to)+"`")
 	return true
+}
+
+// listsNumber reports whether from is another name for a type of numbers that fits in the sum type n.
+func (c *checker) listsNumber(n *Named, from Type) bool {
+	_, named := from.(*Named)
+	u := c.under(from)
+	return named && isNumber(u) && (c.sumHoldsNumber(n, u, false, map[*Object]bool{}) || c.sumHoldsNumber(n, Int, false, map[*Object]bool{}))
 }
 
 // notStruct says why x, of type from, cannot be converted to the struct n.

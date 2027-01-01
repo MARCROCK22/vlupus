@@ -338,11 +338,6 @@ func (c *checker) assignableDepth(to, from Type, depth int) bool {
 		if isVoid(t.Elem) || c.isError(from) {
 			return c.isError(from)
 		}
-		if p, ok := from.(*Pointer); ok { // &?T where ?&T is expected
-			if f, ok := c.under(p.Elem).(*Option); ok && next(deref(t.Elem), f.Elem) {
-				return true
-			}
-		}
 		return next(t.Elem, from)
 	case *Result:
 		if f, ok := from.(*Result); ok {
@@ -374,11 +369,6 @@ func (c *checker) assignableDepth(to, from Type, depth int) bool {
 	}
 	switch fu := fu.(type) {
 	case *Option, *Result:
-		if p, ok := tu.(*Pointer); ok { // ?&T where &?T is expected
-			if t, isOption := c.under(p.Elem).(*Option); isOption && identical(fu, &Option{&Pointer{t.Elem}}) {
-				return true
-			}
-		}
 		if n, ok := tu.(*Named); ok {
 			if o := c.w.decl(c.pkg, n); o != nil && o.Kind == SumObj {
 				return c.hasVariant(n, fu)
@@ -462,7 +452,7 @@ func (c *checker) assignableDepth(to, from Type, depth int) bool {
 		return ok && c.held(t.Elem, f.Elem, inside)
 	case *Thread:
 		f, ok := fu.(*Thread)
-		return ok && c.held(t.Elem, f.Elem, inside)
+		return ok && isVoid(t.Elem) == isVoid(f.Elem) && c.held(t.Elem, f.Elem, inside)
 	case *Tuple:
 		f, ok := fu.(*Tuple)
 		if !ok || len(f.Elems) != len(t.Elems) {

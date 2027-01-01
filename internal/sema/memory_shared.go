@@ -117,8 +117,8 @@ func (c *checker) sharedField(s *syntax.Selector) bool {
 
 // hold returns whether what p names is locked here, and whether that is only to read it.
 func (c *checker) hold(p string) (held, reading bool) {
-	for i := len(c.locked) - 1; i >= 0; i-- {
-		if c.locked[i] == p {
+	for i, x := range slices.Backward(c.locked) {
+		if x == p {
 			return true, c.reading[i]
 		}
 	}

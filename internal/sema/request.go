@@ -281,6 +281,9 @@ func (c *checker) certain(d *syntax.FnDecl, g Diag) bool {
 			case syntax.AndAnd, syntax.OrOr, syntax.Amp, syntax.Pipe, syntax.Caret, syntax.Shl, syntax.Shr, syntax.UShr:
 				return false
 			}
+			if strings.Contains(g.Msg, "`chan ") || strings.Contains(g.Msg, "`thread") { // no operator takes them
+				return true
+			}
 			return plain(x.X, x.Y) && !tested(d.Body, x.X) && !tested(d.Body, x.Y)
 		case *syntax.Unary:
 			return x.Op != syntax.Star && x.Op != syntax.Amp && plain(x.X) && !tested(d.Body, x.X)

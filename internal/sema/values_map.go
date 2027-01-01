@@ -101,6 +101,9 @@ func (c *checker) hashable(at syntax.Node, t Type) {
 		}
 	}
 	if key := c.keyless(t, nil, 0); key != nil {
+		if n, o := c.declOf(key); o != nil && len(n.Args) == 0 && len(o.TypeParams()) > 0 { // what it lacks is told already
+			return
+		}
 		c.mistake(at, "key", "`"+c.fmt(key)+"` cannot be the key of a map: only numbers, strings, enums and the like can")
 	}
 }

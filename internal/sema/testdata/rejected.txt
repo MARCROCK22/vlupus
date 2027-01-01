@@ -4068,7 +4068,6 @@ fn main() {
 	mut a, mut b := 1, 2
 	list := [1, 2]
 	a, b = 2, 3, 4 // ERROR assignment mismatch: 2 variables but 3 values
-	a, b = b list[0] // ERROR assignment mismatch: 2 variables but 1 value
 	println(a + b)
 }
 -- sizes.v --

@@ -834,8 +834,6 @@ func (c *checker) cast(x syntax.Expr, to, from Type) {
 			cannot(": unwrap it first, for example with `or {}`")
 		case pointer && c.under(to) == String && !c.isReference(x):
 			cannot(": use `.vstring()`")
-		case pointer && b == aStruct && !alias && !c.isReference(x):
-			cannot(": use `*`")
 		}
 		return
 	}
@@ -887,26 +885,6 @@ func (c *checker) cast(x syntax.Expr, to, from Type) {
 			return
 		}
 		bad = a == aString
-	case aFn:
-		bad = a == aString || a == aFn && c.unsafe == 0 && c.differ(x, x, to, from)
-	case aStruct:
-		bad = a != aStruct || !identical(c.under(to), c.under(from))
-	case aSum:
-		n, ok := c.under(to).(*Named)
-		if _, named := from.(*Named); named && a <= aString || !ok || !known(n) || !known(from) || isWrittenList(x) {
-			return
-		}
-		if _, held := c.castOf(path(x)); held { // V converts what a struct such as Some[T] holds
-			return
-		}
-		bad = a != aSum && !c.hasVariant(n, settle(from))
-	case anInterface:
-		if a == anInterface {
-			bad = !identical(c.under(to), c.under(from))
-		} else if !c.assignable(to, settle(from)) {
-			c.reject(x, "cast", "`"+c.fmt(settle(from))+"` does not implement `"+c.fmt(to)+"`")
-			return
-		}
 	}
 	if bad {
 		cannot(why)

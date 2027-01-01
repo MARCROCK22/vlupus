@@ -1684,6 +1684,8 @@ const big = 300
 const small = 5
 const half = 1.5
 
+fn C.calc() int
+
 fn calc() int {
 	return 3
 }

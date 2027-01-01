@@ -77,7 +77,7 @@ func (c *checker) notType(x syntax.Expr, t Type) {
 	}
 	at := bare(x)
 	if _, isFn := at.(*syntax.FnType); isFn {
-		c.errorf(x, "syntax", "this function has no body")
+		c.withoutBody(at)
 		return
 	} else if !known(v.T) {
 		return
@@ -559,6 +559,7 @@ func (c *checker) ident(x *syntax.Ident) Type {
 		own = c.lookupQuiet(name) != nil
 	}
 	if b != nil && !own { // builtin also declares a struct `string`
+		c.outdated(x, b)
 		return &typeValue{b}
 	}
 	o := c.lookup(name)
@@ -1523,8 +1524,6 @@ func (c *checker) index(x *syntax.Index) Type {
 			elem = nil
 			if t != Voidptr {
 				elem = U8
-			} else if !c.unit.File.Translated {
-				c.mistake(x, "index", "a `voidptr` cannot be indexed: V does not know how big its elements are")
 			}
 		case isNumber(t) || t == Bool:
 			c.errorf(x, "index", "`"+c.fmt(settle(xt))+"` cannot be indexed")
@@ -1579,12 +1578,12 @@ func (c *checker) index(x *syntax.Index) Type {
 		} else if _, isBasic := key.(*Basic); isBasic && !isRange {
 			if _, wrapped := unwrap(at); wrapped {
 				c.unhandled(a, at)
+			} else if c.uncalled(a, at) {
+				continue
 			} else if !own {
 				c.position(a, at, u, x.Gated, false, false)
 			} else if b, ok := c.under(at).(*Basic); ok && (b == String || b == Bool || isFloat(b)) || !ok && c.notIndex(at) {
 				c.errorf(a, "index", "an index must be an integer, not `"+c.fmt(settle(at))+"`")
-			} else if !ok {
-				c.uncalled(a, at)
 			}
 		}
 	}
@@ -1692,6 +1691,13 @@ func (c *checker) postfix(x *syntax.Postfix) Type {
 		inner = c.despite(told, x.X, t)
 		if call, isCall := x.X.(*syntax.Call); isCall && known(t) && !c.isTypeExpr(call.Fn) && len(c.tparams) == 0 {
 			c.errorf(x, "propagate", "`"+x.Op.String()+"` needs an option or a result, and this is `"+c.fmt(settle(t))+"`")
+		} else if _, isMap := bare(x.X).(*syntax.MapLit); c.told() == told && !isCall {
+			at := syntax.Span{P: int32(x.End() - 1), E: int32(x.End())}
+			if x.Op == syntax.Question {
+				c.neverFails(x.X, t, at, "?")
+			} else if isMap {
+				c.rule(at, Error, "propagate", "`!` needs a result, and this is a map")
+			}
 		}
 		return inner
 	}
@@ -1702,6 +1708,12 @@ func (c *checker) postfix(x *syntax.Postfix) Type {
 		}
 		c.errorf(syntax.Span{P: int32(x.End() - 1), E: int32(x.End())}, "propagate", "`"+calleeName(call)+"()` returns "+what+": propagate it with `"+op+"`")
 		return inner
+	}
+	if _, isCall := x.X.(*syntax.Call); !isCall && x.Op == syntax.Not && isOption(t) && len(c.tparams) == 0 {
+		if _, isIndex := bare(x.X).(*syntax.Index); !isIndex {
+			c.rule(syntax.Span{P: int32(x.End() - 1), E: int32(x.End())}, Error, "propagate", "this is an option: propagate it with `?`")
+			return inner
+		}
 	}
 	if c.fn != nil && known(c.fn.ret) {
 		ret := c.option(c.fn.ret)
@@ -1775,6 +1787,8 @@ func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
 				what = "`" + c.fmt(settle(t)) + "`"
 			}
 			c.errorf(syntax.Span{P: int32(x.X.End()), E: x.Body.P}, "or", "this `or` is never used: the call returns "+what+", not an option or a result")
+		} else if !isCall && c.told() == told {
+			c.neverFails(x.X, t, syntax.Span{P: int32(x.X.End()), E: x.Body.P}, "or")
 		}
 		if c.told() > told && c.fn != nil { // V does not look at the block
 			defer func(lost bool) { c.fn.lost = lost }(c.fn.lost)
@@ -2606,6 +2620,11 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 		c.uncopied(v.Name, t, "captured by value")
 		inner := *o
 		inner.Type, inner.used, inner.captured = t, false, true
+		if isOption(o.Type) && !isOption(t) { // it can still be given none
+			inner.Type = o.Type
+			k, _ := c.findCast(o.Name)
+			casts = append(casts, cast{path: o.Name, t: t, opened: true, plain: k.plain})
+		}
 		inner.Mut = v.Mut || v.Kind == syntax.KwShared || v.Kind == syntax.KwAtomic ||
 			slices.ContainsFunc(captures[:i], func(o *Object) bool { return o != nil && o.Name == inner.Name && o.Mut })
 		inner.ref = c.isReference(v.Name)
@@ -2806,6 +2825,12 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 			return nil
 		}
 		c.addressed(x, t)
+		if isOption(t) && !c.isReference(x.X) { // of a field or an element, and not of a variable
+			switch bare(x.X).(type) {
+			case *syntax.Selector, *syntax.Index:
+				return &Pointer{t}
+			}
+		}
 		if in, wrapped := unwrap(t); wrapped && !toOption && !c.isReference(x.X) {
 			if isOption(t) { // of a reference to what it has
 				return &Option{&Pointer{in}}
@@ -2855,8 +2880,9 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 		}
 		return t
 	case syntax.Not:
+		told := c.told()
 		t := c.gives(x.X, Bool)
-		if c.uncalled(x.X, t) {
+		if c.told() > told || c.uncalled(x.X, t) {
 			return Bool
 		}
 		if b, ok := c.under(t).(*Basic); ok && b != Bool && b != Nil {
@@ -2883,7 +2909,7 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 	if c.uncalled(x.X, t) {
 		return nil
 	}
-	if u := c.under(t); u == String || u == Bool || waited(u) {
+	if u := c.under(t); u == String || u == Bool {
 		c.mistake(x, "operand", "`"+x.Op.String()+"` needs a number, not `"+c.fmt(t)+"`")
 	}
 	if inner, wrapped := unwrap(t); wrapped {
@@ -3124,6 +3150,7 @@ func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type, asked bool) Type {
 		rt, _ = unwrap(rt)
 	}
 	if lt == None || rt == None {
+		c.neverNone(x, lt, rt)
 		return Bool
 	}
 	if (lt == Nil || rt == Nil) && c.besideNil(x, lt, rt) {

@@ -79,6 +79,7 @@ type cast struct {
 	opened bool  // an option that is not none
 	anew   bool  // it was assigned: what was known of its fields does not count, nor of it if t is nil
 	empty  bool  // an option that is none, until something is assigned to it
+	plain  bool  // an `if` tells that it is not none, and V takes it for a plain value
 	from   int32 // where it begins to hold
 }
 
@@ -200,6 +201,7 @@ type checker struct {
 	callee    syntax.Expr          // what the call being typed calls
 	converted *syntax.Lit          // the number that is given to a conversion
 	typed     syntax.Expr          // what is a type, although it is written like a value
+	branch    syntax.Expr          // what the branch of a match that is being read asks for
 	asked     syntax.Expr          // what an `or`, a `!` or a `?` is for
 	sure      syntax.Expr          // an element of a map that is assigned to, or only used if it is there
 	pointing  map[*Object]bool     // whether a struct has references in it
@@ -1105,10 +1107,10 @@ func (c *checker) hidden(name string) *Object {
 }
 
 // redefines reports whether `name :=` is an error here. It is not for what a
-// closure captures, nor in an unsafe block inside another one.
+// closure captures, nor in an unsafe block inside another one, nor in the blocks of a generic function.
 func (c *checker) redefines(name string) bool {
 	old := c.hidden(name)
-	return old != nil && !old.captured && (c.unsafe < 2 || slices.Contains(c.scope.Vars, old))
+	return old != nil && !old.captured && (c.unsafe < 2 && len(c.tparams) == 0 || slices.Contains(c.scope.Vars, old))
 }
 
 // loopRedefines is redefines for `for key, value in`, where V only looks at the

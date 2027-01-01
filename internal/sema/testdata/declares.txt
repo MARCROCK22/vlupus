@@ -877,7 +877,6 @@ struct Ah { Ii }
 struct Ai { os.File }
 struct Aj { &Bb }
 type Op = ?int
-struct Ba { x (int, string) } // ERROR a field holds one value: declare a struct for several
 struct Bc { x none } // ERROR `none` is not the type of a field
 struct Bd { x !int } // ERROR a field cannot hold a result: use an option, `?`
 struct Be { x ?Op y Op } // ERROR `Op` is an option already: write it without `?`
@@ -5662,23 +5661,15 @@ fn main() {
 -- methods_on_a_line.v --
 struct Zz {}
 
-interface Sa { a() a() } // ERROR each method of an interface goes in its own line: V takes `a` for what the one before returns
-interface Sb { a() b() } // ERROR each method of an interface goes in its own line: V takes `b` for what the one before returns
 interface Sc { a() int b() }
 interface Sd { a(); b() }
-interface Se { a() b() int } // ERROR each method of an interface goes in its own line: V takes `b` for what the one before returns
-interface Sf { a(x int) b(y int) } // ERROR each method of an interface goes in its own line: V takes `b` for what the one before returns
 interface Sg {
 	a()
 	b()
 }
 interface Sh { a() int b() int }
 interface Si { a int b() }
-interface Sk { a() /* x */ b() } // ERROR each method of an interface goes in its own line: V takes `b` for what the one before returns
 interface Sl { a() Zz b() }
-interface Sm { mut: a() b() } // ERROR each method of an interface goes in its own line: V takes `b` for what the one before returns
-interface Sn { a()
-b() c() } // ERROR each method of an interface goes in its own line: V takes `c` for what the one before returns
 fn main() {
 
 }

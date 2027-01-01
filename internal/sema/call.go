@@ -161,8 +161,6 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 			at := c.gives(a.X, w)
 			if n == 1 {
 				c.madeReference(x, t.T, at)
-				c.recast(x, t.T, at)
-				c.castsPointer(x, t.T, at)
 			}
 			if written {
 				c.inRange(a.X, t.T, toConvert)
@@ -176,11 +174,13 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 					use = "[0]"
 				}
 				c.mistake(a.X, "cast", "a string cannot be cast to `"+c.fmt(t.T)+"`: use `"+use+"`")
-			} else if len(x.Args) == 1 && !c.badCast(a.X, t.T, at) {
-				told := c.told()
-				c.convert(a.X, t.T, at)
-				if c.told() == told {
+			} else if told := c.told(); n == 1 && !c.badCast(a.X, t.T, at) {
+				if c.convert(a.X, t.T, at); c.told() == told {
 					c.cast(a.X, t.T, at)
+				}
+				if c.told() == told {
+					c.recast(x, t.T, at)
+					c.castsPointer(x, t.T, at)
 				}
 			}
 		}

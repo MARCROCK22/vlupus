@@ -543,6 +543,7 @@ func (e *env) typeName(id *syntax.Ident, args []Type) Type {
 		return &TypeParam{name}
 	}
 	if b := basicType(name); b != nil {
+		e.c.outdated(id, b)
 		return b
 	}
 	switch name {

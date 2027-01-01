@@ -433,3 +433,18 @@ func (c *checker) schemaDecl(d *syntax.StructDecl, fields []*Object) {
 		}
 	}
 }
+
+// outdated warns about x, the old name of a type of numbers. c can be nil.
+func (c *checker) outdated(x *syntax.Ident, t *Basic) {
+	if c == nil || t != Isize && t != Usize || x == c.branch {
+		return
+	}
+	now := "uint"
+	if t == Isize {
+		if c.pkg.Name == "strconv" {
+			return
+		}
+		now = "int"
+	}
+	c.rule(x, Warning, "deprecated", "`"+x.Name+"` is the old name of a type: use `"+now+"`")
+}

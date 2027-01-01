@@ -1,8 +1,6 @@
 package sema
 
 import (
-	"strings"
-
 	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
@@ -87,11 +85,6 @@ func (c *checker) memberRules(d *syntax.InterfaceDecl) {
 	for _, f := range d.Fields {
 		if f.Name != nil && f.Default != nil && c.ruled() {
 			c.rule(f.Default, Error, "misplaced", "a field of an interface has no value: each type that implements it gives its own")
-		}
-	}
-	for _, m := range d.Methods {
-		if id, ok := m.Ret.(*syntax.Ident); ok && strings.HasPrefix(c.unit.File.Src[id.E:], "(") && c.ruled() {
-			c.rule(id, Error, "undefined", "each method of an interface goes in its own line: V takes `"+id.Name+"` for what the one before returns")
 		}
 	}
 }

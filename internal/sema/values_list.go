@@ -133,18 +133,12 @@ func (c *checker) madeList(x *syntax.StructLit, l *syntax.ArrayType, t Type) {
 			c.size(in.Len, false)
 		}
 	}
-	filled, long := false, l.Len != nil
 	for i, f := range x.Fields {
 		if f.Name == nil {
 			return
 		}
 		switch f.Name.Name {
-		case "init":
-			filled = true
-		case "len":
-			long = true
-			fallthrough
-		case "cap":
+		case "len", "cap":
 			if w, ok := writtenIn(f.X); ok && w.minus && (w.n > 0 || w.huge) && !inParens(f.X) {
 				c.mistake(f.X, "mismatch", "the `"+f.Name.Name+"` of an array cannot be negative")
 			}
@@ -156,12 +150,6 @@ func (c *checker) madeList(x *syntax.StructLit, l *syntax.ArrayType, t Type) {
 			}
 		}
 	}
-	if filled || !long || c.unsafe > 0 || c.unit.File.Translated {
-		return
-	}
-	if what := c.hollow(elemOf(t), 0); what != "" {
-		c.mistake(x.Type, "uninitialized", "its elements would be "+what+" that point to nothing: give the first ones with `init:`, or write it in `unsafe`")
-	}
 }
 
 // inParens reports whether x is in parentheses, or what is after its sign.
@@ -171,39 +159,6 @@ func inParens(x syntax.Expr) bool {
 	}
 	_, ok := x.(*syntax.Paren)
 	return ok
-}
-
-// hollow names what a value of type t would have in it without a value of its own, if V does
-// not let it be so.
-func (c *checker) hollow(t Type, depth int) string {
-	if depth > maxLevels {
-		return ""
-	}
-	switch u := c.under(t).(type) {
-	case *Pointer:
-		return "references"
-	case *Basic:
-		if u == Voidptr || u == Byteptr || u == Charptr {
-			return "references"
-		}
-	case *Fn:
-		return "functions"
-	case *Fixed:
-		return c.hollow(u.Elem, depth+1)
-	case *Map:
-		if what := c.hollow(u.Key, depth+1); what != "" {
-			return what
-		}
-		return c.hollow(u.Val, depth+1)
-	case *Named:
-		switch c.nature(u) {
-		case aSum:
-			return "sum types"
-		case anInterface:
-			return "interfaces"
-		}
-	}
-	return ""
 }
 
 // size looks at how many elements an array of a fixed size has. V only wants to know of those

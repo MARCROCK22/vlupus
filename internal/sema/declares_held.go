@@ -96,7 +96,7 @@ func (c *checker) keeps(a, b, from Type, how holder) bool {
 		return ok && c.held(a.Elem, b.Elem, inside)
 	case *Thread:
 		b, ok := b.(*Thread)
-		return ok && c.held(a.Elem, b.Elem, inside)
+		return ok && isVoid(a.Elem) == isVoid(b.Elem) && c.held(a.Elem, b.Elem, inside)
 	case *Option:
 		b, ok := b.(*Option)
 		return ok && isVoid(a.Elem) == isVoid(b.Elem) && (isVoid(a.Elem) || c.held(a.Elem, b.Elem, inside))
@@ -320,6 +320,13 @@ func (c *checker) copiesRows(a, rows *Array) bool {
 	}
 	to, ok := c.under(a.Elem).(*Array)
 	return ok && c.held(to.Elem, f.Elem, inside)
+}
+
+// copiesDecimals reports whether the numbers of a list become those with decimals of a when they are
+// appended to it.
+func (c *checker) copiesDecimals(a, list *Array) bool {
+	t, u := c.under(a.Elem), c.under(list.Elem)
+	return isFloat(t) && isNumber(u) && u != Rune && u != Char && u != Uint && u != Usize
 }
 
 // noAddress reports whether x, of type t, is no pointer nor what V takes for one where a `voidptr`

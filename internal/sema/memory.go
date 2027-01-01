@@ -276,7 +276,14 @@ func isNull(x syntax.Expr) bool {
 // there, the result of an operation or nothing. `unsafe` does not help with the former.
 func (c *checker) asReference(x syntax.Expr, to, t Type) bool {
 	if opt, ok := to.(*Option); ok && t != None {
+		if null(x) != "" || c.zeroAddress(x) {
+			return false
+		}
 		to = opt.Elem
+		if p, ok := to.(*Pointer); ok && isStructValue(x) && c.plainly() && !c.opaque(p) {
+			c.rule(x, Error, "mismatch", "a struct that is written in the call has no reference: write `&` before it")
+			return true
+		}
 	}
 	u := c.under(to)
 	if !isAddress(u) || u == Voidptr || !c.plainly() {
@@ -314,6 +321,8 @@ func (c *checker) results(x syntax.Expr, t Type) bool {
 	}
 	return false
 }
+
+func isStructValue(x syntax.Expr) bool { _, ok := x.(*syntax.StructLit); return ok }
 
 // isLiteral reports whether x is a number, a text or the like, and not one of C.
 func isLiteral(x syntax.Expr) bool {

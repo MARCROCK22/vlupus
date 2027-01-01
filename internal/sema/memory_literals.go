@@ -250,26 +250,10 @@ func (c *checker) uncopied(x syntax.Expr, t Type, done string) {
 
 // recast reports the cast x of a value of type from to another type of functions or of lists, where that is no conversion.
 func (c *checker) recast(x *syntax.Call, to, from Type) {
-	switch t := c.under(to).(type) {
-	case *Fn:
-		f, ok := c.under(from).(*Fn)
-		if !ok || f == nil || !c.safely() {
-			return
-		}
-		differ := len(t.Params) != len(f.Params)
-		for i := 0; !differ && i < len(t.Params); i++ {
-			differ = t.Params[i].Mut == f.Params[i].Mut && c.apartFrom(t.Params[i].Type, f.Params[i].Type)
-		}
-		if differ {
-			c.rule(x, Error, "unsafe", "a function can only be cast to one with other parameters in an `unsafe` block")
-		}
-	case *Basic:
-		if t == String && isAddress(c.under(from)) && c.plainlyOrUnsafe() {
-			c.rule(x, Error, "cast", "a pointer cannot be cast to a string: use `cstring_to_vstring` in an `unsafe` block")
-		}
+	switch c.under(to).(type) {
 	case *Array, *Fixed:
 		f := c.under(from)
-		if !isAddress(f) && f != Nil || !c.plainlyOrUnsafe() || strings.HasSuffix(c.unit.File.Src[:x.Pos()], "&") {
+		if !isAddress(f) && f != Nil || isNil(x.Args[0].X) || !c.plainlyOrUnsafe() || strings.HasSuffix(c.unit.File.Src[:x.Pos()], "&") {
 			return
 		}
 		if p, ok := f.(*Pointer); ok {
@@ -283,23 +267,6 @@ func (c *checker) recast(x *syntax.Call, to, from Type) {
 			}
 		}
 		c.rule(x, Error, "cast", "a pointer cannot be cast to `"+c.fmt(to)+"`, which has more than the elements")
-	case *Named:
-		f := c.under(from)
-		if !isAddress(f) && f != Nil || !c.plainlyOrUnsafe() || strings.HasSuffix(c.unit.File.Src[:x.Pos()], "&") {
-			return
-		}
-		o := c.w.decl(c.pkg, t)
-		switch {
-		case o == nil || o.Lang != "" || o.Kind != StructObj && o.Kind != SumObj:
-		case f == Voidptr:
-			if !slices.ContainsFunc(c.w.info(o).variants, func(t Type) bool { return isAddress(c.under(t)) }) {
-				c.rule(x, Error, "cast", "a `voidptr` cannot be cast to `"+c.fmt(to)+"`: cast it to `&"+c.fmt(to)+"`, and follow that with `*`")
-			}
-		case o.Kind == StructObj && to == Type(t):
-			if p, ok := f.(*Pointer); ok && known(p.Elem) {
-				c.rule(x, Error, "cast", "a reference cannot be cast to `"+c.fmt(to)+"`: follow it with `*` first")
-			}
-		}
 	}
 }
 

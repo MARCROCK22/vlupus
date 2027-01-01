@@ -212,7 +212,11 @@ func (c *checker) since(x *syntax.If) {
 		return
 	}
 	cond, _ := bare(first.Cond).(*syntax.Binary)
-	for _, k := range late(c.casting(first.Cond, truth)) {
+	casts := c.casting(first.Cond, truth)
+	if !truth {
+		casts = unwrapped(casts, first.Cond, false)
+	}
+	for _, k := range late(casts) {
 		k.copied = k.opened && cond != nil && cond.Op == syntax.Eq // if x == none { return }
 		if len(rest) == 0 || !sets(x, k.path) {
 			c.narrow([]cast{k}, x.End())
@@ -295,9 +299,6 @@ func isOption(t Type) bool { _, ok := t.(*Option); return ok }
 // option resolves an alias such as `type OptStr = ?string`. What a reference to an option
 // has is another reference.
 func (c *checker) option(t Type) Type {
-	if p, ok := t.(*Pointer); ok && isOption(p.Elem) {
-		return &Option{&Pointer{p.Elem.(*Option).Elem}}
-	}
 	if _, ok := t.(*Named); ok {
 		if u := c.under(t); u != nil {
 			if _, wrapped := unwrap(u); wrapped {
@@ -372,7 +373,7 @@ func (c *checker) push(x *syntax.Binary, lt Type, arr *Array) {
 		return
 	}
 	if !c.assignable(arr.Elem, rt) && !c.assignable(arr, rt) {
-		if rows, isList := c.under(rt).(*Array); isList && c.copiesRows(arr, rows) {
+		if rows, isList := c.under(rt).(*Array); isList && (c.copiesRows(arr, rows) || c.copiesDecimals(arr, rows)) {
 			return
 		}
 		if _, isLit := x.Y.(*syntax.StructLit); !isLit {
@@ -878,7 +879,6 @@ func bare(x syntax.Expr) syntax.Expr {
 func (c *checker) initial(x syntax.Expr, t Type) Type {
 	switch t := t.(type) {
 	case *typeValue, *moduleRef:
-		c.withoutBody(x)
 		return nil
 	case *Result:
 		c.mustHandle(x, t)
@@ -1785,16 +1785,17 @@ func (c *checker) casting(cond syntax.Expr, truth bool) []cast {
 			}
 			return []cast{{path: p, t: t}}
 		case syntax.Ne, syntax.Eq:
-			if isNothing(x.Y) && (x.Op == syntax.Ne) == truth {
-				if p := path(x.X); p != "" {
+			of, nothing := besideNothing(x)
+			if of != nil && (x.Op == syntax.Ne) == truth {
+				if p := path(of); p != "" {
 					c.mute++
 					quiet := c.info
 					c.info = nil
-					t := c.expr(x.X, nil)
+					t := c.expr(of, nil)
 					c.info = quiet
 					c.mute--
 					if o, ok := t.(*Option); ok {
-						if _, ptr := c.under(o.Elem).(*Pointer); ptr || x.Y.(*syntax.Lit).Kind == syntax.KwNone {
+						if _, ptr := c.under(o.Elem).(*Pointer); ptr || nothing == syntax.KwNone {
 							return []cast{{path: p, t: o.Elem, opened: true}}
 						}
 					}
@@ -1880,12 +1881,23 @@ func isNothing(x syntax.Expr) bool {
 	return ok && (l.Kind == syntax.KwNone || l.Kind == syntax.KwNil)
 }
 
+// besideNothing returns what x compares to `none` or `nil`, on any side, and which of them it is.
+func besideNothing(x *syntax.Binary) (of syntax.Expr, nothing syntax.Kind) {
+	switch {
+	case isNothing(x.Y):
+		return x.X, x.Y.(*syntax.Lit).Kind
+	case isNothing(x.X):
+		return x.Y, x.X.(*syntax.Lit).Kind
+	}
+	return nil, 0
+}
+
 // emptied is the smart cast of x where `x == none` is true, or `x != none` false: it has no
 // type yet.
 func (c *checker) emptied(cond syntax.Expr, truth bool) []cast {
 	if x, ok := bare(cond).(*syntax.Binary); ok && (x.Op == syntax.Eq && truth || x.Op == syntax.Ne && !truth) {
-		if l, ok := x.Y.(*syntax.Lit); ok && l.Kind == syntax.KwNone && path(x.X) != "" {
-			return []cast{{path: path(x.X), anew: true, empty: true}}
+		if of, nothing := besideNothing(x); nothing == syntax.KwNone && path(of) != "" {
+			return []cast{{path: path(of), anew: true, empty: true}}
 		}
 	}
 	return nil
@@ -1911,7 +1923,7 @@ func (c *checker) narrows(x syntax.Expr) bool {
 		case syntax.AndAnd, syntax.OrOr:
 			return c.narrows(x.X) || c.narrows(x.Y)
 		case syntax.Eq, syntax.Ne:
-			return isNothing(x.Y)
+			return isNothing(x.Y) || isNothing(x.X)
 		}
 	}
 	return false
@@ -2095,13 +2107,17 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 			fails = false
 			c.condition(cond, "if")
 			c.castsAsMut(cond, true, i+1 < len(x.Branches) || c.stops(b.Body.Stmts, false))
-			c.narrow(c.casting(cond, true), cond.End())
+			c.narrow(unwrapped(c.casting(cond, true), cond, true), cond.End())
 			c.narrow(c.emptied(cond, true), cond.End())
 			join(b.Body)
 		}
 		c.close(s)
 		if b.Cond != nil && i+1 < len(x.Branches) {
-			before = append(append(before, c.casting(b.Cond, false)...), c.emptied(b.Cond, false)...)
+			casts := c.casting(b.Cond, false)
+			if len(x.Branches) == 2 && x.Branches[1].Cond == nil {
+				casts = unwrapped(casts, b.Cond, false)
+			}
+			before = append(append(before, casts...), c.emptied(b.Cond, false)...)
 		}
 	}
 	if !valued {
@@ -2438,6 +2454,9 @@ func canFail(x syntax.Expr) bool {
 func (c *checker) guard(g *syntax.Guard) Type {
 	c.sure = g.X
 	t := c.gives(g.X, nil)
+	if k, ok := c.findCast(path(g.X)); ok && k.plain && len(c.tparams) == 0 {
+		c.rule(g.X, Error, "guard", "an `if` tells before that `"+k.path+"` is not `none`, so it cannot be tested with `:=`")
+	}
 	if _, wrapped := unwrap(c.option(t)); !wrapped && c.casts > 0 && path(g.X) != "" { // tested against none before
 		casts := c.casts
 		c.casts = 0
@@ -2609,6 +2628,7 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 			if _, ok := cond.(*syntax.Selector); ok && c.namesVariants(c.under(subject)) {
 				c.typed = cond
 			}
+			c.branch = cond
 			ct := c.expr(cond, st)
 			if ct == Void {
 				c.noValue(cond)
