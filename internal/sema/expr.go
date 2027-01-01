@@ -276,7 +276,13 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 			c.expr(x.X, want)
 		}
 	case *syntax.Ident:
-		return c.wider(x, c.ident(x), want)
+		t := c.ident(x)
+		if c.casts > 0 && c.info != nil {
+			if k, ok := c.findCast(Plain(x.Name)); ok && k.split && !c.takesWhole(x, want) {
+				c.untold(x)
+			}
+		}
+		return c.wider(x, t, want)
 	case *syntax.Lit:
 		return c.literal(x)
 	case *syntax.StringLit:
@@ -675,7 +681,6 @@ func (c *checker) ident(x *syntax.Ident) Type {
 		if c.casts > 0 {
 			if k, ok := c.findCast(name); ok {
 				t = k.t
-				c.usesSplit(x, k)
 			}
 		}
 		c.useAs(x, o, t)
@@ -1034,11 +1039,13 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 		defer func() { c.mute-- }()
 		xt = inner
 	}
-	if c.casts > 0 {
+	if c.casts > 0 && !behindStar(x) {
 		if p := path(x); p != "" {
 			if k, ok := c.findCast(p); ok {
 				t := k.t
-				c.usesSplit(x, k)
+				if k.split {
+					c.untold(x)
+				}
 				if m, f := c.written(xt, x.Sel.Name, call); f == present && m.Obj != nil {
 					c.useAs(x.Sel, m.Obj, t)
 				}
@@ -1454,7 +1461,9 @@ func (c *checker) asExpr(x *syntax.AsExpr) Type {
 		}
 	case c.w.decl(c.pkg, n).Kind != SumObj:
 		c.cannotBe(x.Type, n, to, true)
-		c.takesOne(x.X)
+		if c.isCopy(x.X) {
+			c.untold(x.X)
+		}
 	case missing: // V says nothing of this for an interface
 		c.errorf(x, "variant", "expected a variant of `"+c.fmt(n)+"` after `as`")
 	case known(to) && !identical(c.under(to), n) && !c.isVariant(n, to, map[*Object]bool{}):
@@ -2722,6 +2731,9 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer *
 	if spread || placed > 0 && len(in.embeds) > 0 {
 		return
 	}
+	if named && placed > 0 {
+		c.placedAmongNamed(x, n, in.fields, given)
+	}
 	if placed > 0 && !named && placed != len(in.fields) && o.Lang == "" {
 		c.errorf(x.Fields[min(placed-1, len(in.fields))], "count", "`"+c.fmt(n)+"` has "+count(len(in.fields), "field")+", got "+count(placed, "value"))
 	}
@@ -2749,6 +2761,27 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer *
 		}
 	}
 	c.severalOf(x, o, len(given)+placed)
+}
+
+// placedAmongNamed reports the value without a name in x, an n with these fields, that is for one which another value gives by its
+// name, or for none: V counts all of them to find out which it is for, and says nothing.
+func (c *checker) placedAmongNamed(x *syntax.StructLit, n *Named, fields []*Object, given map[string]bool) {
+	if !c.plainlyOrUnsafe() {
+		return
+	}
+	for i, f := range x.Fields {
+		switch {
+		case f.Name != nil || f.Spread:
+			continue
+		case i >= len(fields):
+			c.errorf(f, "count", "this value has no name, and `"+c.fmt(n)+"` has no field in this place")
+		case given[fields[i].Name]:
+			c.errorf(f, "duplicate", "this value has no name, so it is for the field `"+fields[i].Name+"`, which is given by its name too")
+		default:
+			continue
+		}
+		return
+	}
 }
 
 // hidesDefault reports the struct x, of o, without the field f if what that has by itself names a function or a module, and a variable has the same
@@ -3269,6 +3302,11 @@ func (c *checker) variable(x syntax.Expr) *Object {
 
 func (c *checker) lambda(x *syntax.Lambda, want Type) Type {
 	w, _ := c.base(want).(*Fn)
+	if opt, ok := c.base(want).(*Option); ok {
+		if w, _ = c.base(opt.Elem).(*Fn); w != nil && len(x.Params) < len(w.Params) && c.plain() { // V lets it have less if it is no option
+			c.rule(x, Error, "count", "this lambda takes "+count(len(x.Params), "value")+", and is given "+strconv.Itoa(len(w.Params)))
+		}
+	}
 	if w == nil {
 		c.strayLambda(x, want)
 	}
@@ -3876,6 +3914,11 @@ func (c *checker) binaryWith(x *syntax.Binary, lt, want Type, asked bool) Type {
 // binaryResult returns the type of an operation. asked tells that a `?`, a `!` or an `or` is
 // for its operands.
 func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type, asked bool) Type {
+	if c.casts > 0 && (x.Op == syntax.Eq || x.Op == syntax.Ne) {
+		if c.comparesCopy(x); c.single && (c.isApart(x.X) && c.isEach(x.Y) || c.isApart(x.Y) && c.isEach(x.X)) {
+			return Bool
+		}
+	}
 	if c.casts > 0 && x.Op != syntax.Eq && x.Op != syntax.Ne { // what several types give is looked at for each: see asEach
 		if c.isAny(x.X) {
 			lt = nil
