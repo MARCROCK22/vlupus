@@ -299,8 +299,15 @@ func (c *checker) varies(x syntax.Expr) (why string) {
 	return why
 }
 
-// typeless reports x if it is a `[]` where nothing tells what it holds.
+// typeless reports x if it is a `[]` where nothing tells what it holds, or a `.name` where nothing
+// tells the enum that it is of.
 func (c *checker) typeless(x syntax.Expr) {
+	c.holdsWhat(x)
+	c.whichEnum(x)
+}
+
+// holdsWhat reports x if it is a `[]` where nothing tells what it holds.
+func (c *checker) holdsWhat(x syntax.Expr) {
 	if l, ok := bare(x).(*syntax.ArrayLit); ok && len(l.Elems) == 0 {
 		c.mistake(l, "no-type", "nothing tells what `[]` holds: write its type, as in `[]int{}`")
 	}

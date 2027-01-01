@@ -516,6 +516,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 				return f.Ret
 			}
 			for i, a := range x.Args {
+				c.whichEnum(a.X)
 				t := c.value(a.X, nil)
 				if r, ok := t.(*Result); ok {
 					c.dropped(a.X, r)
@@ -716,10 +717,14 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 			continue
 		}
 		if len(generic) > 0 && p != nil {
+			tp, ok := p.Type.(*TypeParam)
 			if at == nil {
+				if ok && infer[tp.Name] == nil && len(rest) == 0 { // V does not wait for the next ones
+					c.whichEnum(a.X)
+				}
 				rest = append(rest, untyped{p.Type, a.X})
 			}
-			if tp, ok := p.Type.(*TypeParam); ok {
+			if ok {
 				lit := infer[tp.Name]
 				if _, isNamed := at.(*Named); isNamed && (lit == IntLit || lit == FloatLit) && (c.assignable(at, lit) || isNumber(c.under(at))) {
 					infer[tp.Name] = at // a number that was before it takes its type

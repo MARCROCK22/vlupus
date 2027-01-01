@@ -3247,11 +3247,11 @@ fn main() {
 	n := 2
 	$for f in Sides.fields {
 		println(gone) // ERROR undefined name `gone`
-		say(n) // the loop is checked once for each field: only the names are certain
-		println(f.gone) // ERROR `FieldData` has no field `gone`
+		say(n) // ERROR `say` expects `string` for `s`, not `int`
+		println(f.gone) // ERROR `FieldData` has no field or method `gone`
 		if f.name == 'w' {
 			say(gone) // ERROR undefined name `gone`
-			println('${f.name} ${gone}')
+			println('${f.name} ${gone}') // ERROR undefined name `gone`
 		}
 		for i in 0 .. n {
 			println(gone + i) // ERROR undefined name `gone`
@@ -3263,11 +3263,11 @@ fn main() {
 		}
 	}
 	$for v in Tone.values {
-		println(v.gone) // ERROR `EnumData` has no field `gone`
+		println(v.gone) // ERROR `EnumData` has no field or method `gone`
 		gone++ // ERROR undefined name `gone`
 	}
 	$for v in Count.variants {
-		println(v.gone) // ERROR `VariantData` has no field `gone`
+		println(v.gone) // ERROR `VariantData` has no field or method `gone`
 		println(gone) // ERROR undefined name `gone`
 	}
 }
@@ -4627,4 +4627,110 @@ fn main() {
 		user.$method(1) // ERROR this calls all the methods, and `greet` expects 0 arguments, not 1
 		user.$method(year) // ERROR undefined name `year`
 	}
+}
+-- values_of_no_enum.v --
+enum Color {
+	red
+	green
+}
+
+type Shade = Color | string
+
+struct Car {
+	wheels int
+	color  Color
+}
+
+const first = .red // ERROR nothing tells here which enum `.red` is of: write its name before the dot
+
+fn paint(color Color, times int) int {
+	return .green // ERROR `.green` is a value of an enum, and this has to be `int`
+}
+
+fn twice[T](x T) []T {
+	return [x, x]
+}
+
+fn shade() Shade {
+	return .red // ERROR nothing tells here which enum `.red` is of: write its name before the dot
+}
+
+fn main() {
+	color := .red // ERROR nothing tells here which enum `.red` is of: write its name before the dot
+	list := [.red, .green] // ERROR nothing tells here which enum `.red` is of: write its name before the dot
+	names := {
+		'a': .red // ERROR nothing tells here which enum `.red` is of: write its name before the dot
+	}
+	prices := {
+		.red: 1 // ERROR nothing tells here which enum `.red` is of: write its name before the dot
+	}
+	car := Car{
+		wheels: .red // ERROR `.red` is a value of an enum, and this has to be `int`
+		color:  .red
+	}
+	mut count := 1
+	count = .red // ERROR `.red` is a value of an enum, and this has to be `int`
+	println(.red) // ERROR nothing tells here which enum `.red` is of: write its name before the dot
+	println('${.green}') // ERROR nothing tells here which enum `.green` is of: write its name before the dot
+	println(count == .red) // ERROR `.red` is a value of an enum, and this has to be `int`
+	println(.red == count) // ERROR `.red` is a value of an enum, and this has to be `int`
+	println(count + .red) // ERROR `.red` is a value of an enum, and this has to be `int`
+	println(`a` == .red) // ERROR `.red` is a value of an enum, and this has to be `rune`
+	println(count in [.red]) // ERROR `.red` is a value of an enum, and this has to be `int`
+	paint(.red, .green) // ERROR `.green` is a value of an enum, and this has to be `int`
+	twice(.red) // ERROR nothing tells here which enum `.red` is of: write its name before the dot
+	twice([.red]) // ERROR nothing tells here which enum `.red` is of: write its name before the dot
+	for i in 0 .. .green { // ERROR `.green` is a value of an enum, and this has to be `int`
+		println(i)
+	}
+	match count {
+		.red {} // ERROR `.red` is a value of an enum, and this has to be `int`
+		else {}
+	}
+	best := if count > 1 { .red } else { .green } // ERROR nothing tells here which enum `.red` is of: write its name before the dot
+	println(names['a'])
+	println('${color} ${list} ${prices} ${car} ${best} ${first} ${shade()}')
+}
+-- values_with_fields_as_types.v --
+import os
+
+struct Point {
+	x int
+}
+
+fn origin() Point {
+	return Point{}
+}
+
+const zero = 0
+
+fn main() {
+	here := Point{}
+	a := origin{} // ERROR `origin` is not a type
+	b := zero{} // ERROR `zero` is not a type
+	c := origin{ // ERROR `origin` is not a type
+		x: 1
+	}
+	d := here{} // ERROR `here` is not a type
+	println(os.args{}) // ERROR `os.args` is not a type
+	println([here{}]) // ERROR `here` is not a type
+	println('${a} ${b} ${c} ${d}')
+}
+-- what_typeof_gives.v --
+struct Point {
+	x int
+}
+
+fn main() {
+	point := Point{1}
+	list := [1, 2]
+	mut other := typeof(point){}
+	other = Point{2}
+	other = 2 // ERROR assignment: expected `Point`, not `int`
+	mut first := typeof(list).element_type{}
+	first = list[0]
+	first = 'a' // ERROR assignment: expected `int`, not `string`
+	println(typeof(point).nam) // ERROR what `typeof` gives has no `nam`: it has `name`, `idx`, `typ`, `unaliased_typ` and `indirections`
+	println(typeof(list).size()) // ERROR what `typeof` gives has no `size`: it has `name`, `idx`, `typ`, `unaliased_typ` and `indirections`
+	println('${other} ${first} ${typeof(point).name.len} ${typeof(point).idx}')
 }

@@ -289,6 +289,9 @@ func (p *parser) startsStructLit(x Expr) bool {
 			_, ok = s.X.(*Ident)
 			id = s.Sel
 		}
+		if ofTypeOf(x) { // the zero value of a type, which takes no fields
+			return p.peek(1).Kind == RBrace && (p.hdr == noHeader || p.peek(2).Kind != LBrace && !p.peek(2).NL)
+		}
 		if ix, isIndex := x.(*Index); isIndex { // name[int]{ a: 1 }
 			return p.hdr == noHeader && p.attached() && p.peek(1).Kind != RBrace && p.looksStructLit() && path(ix.X)
 		}
@@ -306,6 +309,23 @@ func (p *parser) startsStructLit(x Expr) bool {
 		return p.attached() || p.peek(1).Kind != RBrace && p.looksStructLit()
 	}
 	return true
+}
+
+// ofTypeOf reports whether x is typeof(v), or one of the types that this is made of.
+func ofTypeOf(x Expr) bool {
+	for {
+		switch of := x.(type) {
+		case *Builtin:
+			return of.Kind == KwTypeOf
+		case *Selector:
+			switch of.Sel.Name {
+			case "payload_type", "pointee_type", "element_type", "key_type", "value_type":
+				x = of.X
+				continue
+			}
+		}
+		return false
+	}
 }
 
 // path reports whether x is a name or mod.name.

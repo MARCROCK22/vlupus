@@ -246,6 +246,7 @@ type checker struct {
 	behindRef *syntax.OrExpr    // the one that `&` is before
 	namesC    []string          // the names of C that nobody declares, where something tells their type
 	unrolled  int               // how many `$for` it is in
+	refusal   syntax.Expr       // the call of nothing with which a generic function refuses the other types
 	field     oneField          // the field for which the body of a `$for` is being read
 	anyC      bool              // a name of C may be one that nobody declares
 	nameless  *syntax.Selector  // the last of them where nothing did

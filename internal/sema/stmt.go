@@ -1333,7 +1333,7 @@ func (c *checker) returnStmt(s *syntax.Return) {
 			if i < len(tup.Elems) {
 				want = tup.Elems[i]
 			}
-			c.typeless(r)
+			c.holdsWhat(r)
 			t := c.value(r, want)
 			c.returned(r, ret)
 			if len(s.Results) == len(tup.Elems) {
@@ -1495,8 +1495,11 @@ func (c *checker) forIn(s *syntax.ForIn) {
 	}
 	told := c.told()
 	c.typeless(s.X)
-	if _, ok := s.X.(*syntax.Range); ok {
+	if r, ok := s.X.(*syntax.Range); ok {
 		c.takesRange(s.X)
+		if isShort(r.Lo) && (r.Hi == nil || isShort(r.Hi)) {
+			c.whichEnum(r.Lo)
+		}
 	}
 	t := c.gives(s.X, nil)
 	failed = c.failed(told)
@@ -1654,11 +1657,9 @@ func (c *checker) comptimeFor(s *syntax.ForIn, bind func(int, Type)) {
 	}
 	bind(len(s.Vars)-1, t)
 	known := len(c.tparams) == 0 && len(s.Vars) == 1 && s.Vars[0].Name.Name != "" && c.mute == 0 && c.onlyNames == 0
-	if sel, ok := s.X.(*syntax.Selector); known && ok {
-		switch sel.Sel.Name {
-		case "fields", "methods", "values", "variants":
-			c.membersOf(s.Vars[0].Name.Name, t, s.Body)
-		}
+	from := 0
+	if c.info != nil {
+		from = len(c.info.diags)
 	}
 	defer func(old *each) { c.each = old }(c.each)
 	if c.each = nil; known && some {
@@ -1670,6 +1671,12 @@ func (c *checker) comptimeFor(s *syntax.ForIn, bind func(int, Type)) {
 	c.blockIn(s.Body, place{unseen: true})
 	c.unrolled--
 	done()
+	if sel, ok := s.X.(*syntax.Selector); known && ok {
+		switch sel.Sel.Name {
+		case "fields", "methods", "values", "variants":
+			c.membersOf(s.Vars[0].Name.Name, t, s.Body, from)
+		}
+	}
 	if known && of != nil {
 		c.inFields(s, of.T)
 	}
@@ -1680,6 +1687,27 @@ func (c *checker) comptimeFor(s *syntax.ForIn, bind func(int, Type)) {
 type each struct {
 	name string
 	list []syntax.Stmt
+}
+
+// refuses returns the name that is all that the last branch b of a `$if` calls, without arguments: a
+// function that does not exist is how V's own modules refuse the types that they are not for.
+func refuses(b *syntax.Block) syntax.Expr {
+	if len(b.Stmts) != 1 {
+		return nil
+	}
+	var x syntax.Expr
+	switch s := b.Stmts[0].(type) {
+	case *syntax.ExprStmt:
+		x = s.X
+	case *syntax.Return:
+		if len(s.Results) == 1 {
+			x = s.Results[0]
+		}
+	}
+	if call, ok := x.(*syntax.Call); ok && len(call.Args) == 0 {
+		return call.Fn
+	}
+	return nil
 }
 
 // inEach checks a statement in the body of a `$for`.
@@ -1738,8 +1766,10 @@ func dependsOn(s syntax.Stmt, name string) (yes bool) {
 			yes = true
 		case *syntax.If:
 			yes = yes || n.Comptime
-		case *syntax.Match:
-			yes = yes || n.Comptime
+		case *syntax.Match: // what V takes for types are numbers
+			yes = yes || n.Comptime || n.Subject != nil && strings.HasPrefix(path(n.Subject), name+".")
+		case *syntax.Selector: // in `T.values`, which V takes for a number as well
+			yes = yes || path(n) == name+".value"
 		case *syntax.ForIn:
 			yes = yes || n.Comptime
 		case *syntax.Binary:
@@ -1785,11 +1815,13 @@ func (c *checker) hasSome(t Type, of string) bool {
 	return false
 }
 
-// membersOf reports the members of the variable of a `$for`, of type t, that it does not have.
-func (c *checker) membersOf(name string, t Type, body *syntax.Block) {
-	if t == nil {
+// membersOf reports the members of the variable of a `$for`, of type t, that it does not have. What
+// has been said of the body begins at from.
+func (c *checker) membersOf(name string, t Type, body *syntax.Block, from int) {
+	if t == nil || c.info == nil {
 		return
 	}
+	told := c.info.diags[from:]
 	var over syntax.Expr // the fields of its type, that a `$for` goes over
 	syntax.Walk(body, func(n syntax.Node) bool {
 		if s, ok := n.(*syntax.ForIn); ok && s.Comptime {
@@ -1810,7 +1842,8 @@ func (c *checker) membersOf(name string, t Type, body *syntax.Block) {
 			return true
 		}
 		if id, ok := sel.X.(*syntax.Ident); ok && id.Name == name {
-			if _, f := c.find(t, sel.Sel.Name, false); f == absent && sel.Sel.Name != "str" && sel.Sel.Name != "is_opt" {
+			if _, f := c.find(t, sel.Sel.Name, false); f == absent && sel.Sel.Name != "str" && sel.Sel.Name != "is_opt" &&
+				!slices.ContainsFunc(told, func(d Diag) bool { return d.Span.P == sel.Sel.P }) {
 				c.noMember(sel, sel.Sel, "no-member", "`"+c.fmt(t)+"` has no field `"+sel.Sel.Name+"`")
 			}
 		}
@@ -2255,6 +2288,9 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 			was, old := typed, result
 			if forTypes {
 				done := c.severally()
+				if b.Cond == nil && i > 0 && len(c.tparams) > 0 {
+					c.refusal = refuses(b.Body)
+				}
 				body()
 				done()
 			} else {

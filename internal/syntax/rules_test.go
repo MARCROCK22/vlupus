@@ -196,6 +196,7 @@ var (
 		"a\nmatch a { 1 «b»() else {} }", "a\nmatch a { 1\n«,» 2 {} else {} }", "a\nmatch a { 1 {}«,» else {} }", "a\nmatch a { case «1» {} else {} }",
 		"a\nselect { a := <-b «}»", "a\nselect «a» := <-b {} }", "a\nselect { «> c <- 1» {} }", "a\nselect {\n> 5 {}\n«else» {}\n}", "a\nselect { > {} «}»\n}", "a\nlock a\n«{»\n}", "a\nunsafe «b»()", "a\ndefer «b»()",
 		"a\na() or «b»", "a\na() o«r»", "a\ngot«o»", "a\nasser«t»", "a\nmut «1» := 2", "a\na(1) «)»", "a\na(1) «]»",
+		"a() «{»}", "a\na() «{»\nb()\n}", "a\nb := 1 «{» c() }", "a\na++ «{»\n}", "a\nb = 2 «{»}",
 		"a\nb «c»", "a\nb «1»", "a\nb() «c»\nd", "a\nb := 1 «2»", "a\nvar «a» = 1", "a\nreturn 1, 2 «3»", "a\nb == 1 «c»()", "a\nmut b «int»",
 		"a\n$dbg«()»", "[1]!«!»", "a\n$for b, «c» in Foo.fields {\n}", "$embed_file('a', «1»)",
 		"'b' a«s»", "b as «1»", "b is «!»", "b i«n»", "b !i«n»",

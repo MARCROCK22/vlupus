@@ -772,6 +772,14 @@ func (c *checker) callsEach(x *syntax.Call, in *Named, told map[syntax.Node]Type
 	if want == got || fn.Variadic {
 		return
 	}
+	if least := want; got < want { // V puts a `none` in the options that are not given
+		for least > 0 && isOption(c.under(fn.Params[least-1].Type)) {
+			least--
+		}
+		if got >= least {
+			return
+		}
+	}
 	told[x] = nil
 	c.errorf(x, "count", "this calls all the methods, and `"+c.field.of.Name+"` expects "+count(want, "argument")+", not "+strconv.Itoa(got))
 }

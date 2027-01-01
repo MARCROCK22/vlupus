@@ -3344,7 +3344,7 @@ fn each_of[T](t T) {
 fn main() {
 	l := Line{}
 	$for f in Void.fields {
-		println(nobody_looks_here)
+		println(f.name)
 	}
 	$for f in Line.fields {
 		value := l.$(f.name)
@@ -4069,6 +4069,23 @@ enum Level {
 	high
 }
 
+struct Greeter {}
+
+fn (g Greeter) greet(name ?string) string {
+	return name or { 'nobody' }
+}
+
+// size refuses the types that it is not for with a function that does not exist.
+fn size[T](x T) int {
+	$if T is string {
+		return x.len
+	} $else $if T is int {
+		return 4
+	} $else {
+		return there_is_no_size()
+	}
+}
+
 type Shape = int | string
 
 struct User {
@@ -4159,4 +4176,136 @@ fn main() {
 		}
 	}
 	println(parse('low') or { Level.high })
+	println(size('a') + size(1))
+	$for method in Greeter.methods {
+		println(Greeter{}.$method())
+	}
+	$for item in Level.values {
+		println('${item.value:d} ${item.value:x} ${item.value == 0} ${item.value == Level.low}')
+	}
+	$for field in User.fields {
+		match field.typ {
+			int { println('a number') }
+			[]string { println('a list') }
+			else {}
+		}
+	}
+}
+-- values_of_an_enum_without_its_name.v --
+enum Color {
+	red
+	green
+}
+
+@[flag]
+enum Rights {
+	read
+	write
+}
+
+struct Car {
+	color Color = .green
+	other ?Color
+}
+
+fn paint(color Color, more ...Color) Color {
+	return .green
+}
+
+fn maybe(color ?Color) !Color {
+	return .red
+}
+
+fn both() (Color, int) {
+	return .red, 1
+}
+
+fn same[T](a T, b T) bool {
+	return a == b
+}
+
+fn is_red[T](x T) bool {
+	$if T is Color {
+		return x == .red
+	}
+	return false
+}
+
+fn main() {
+	mut color := Color.red
+	color = .green
+	color = if color == .red { .green } else { .red }
+	list := [Color.red, .green]
+	prices := {
+		Color.red: 1
+		.green:    2
+	}
+	names := {
+		'a': Color.red
+		'b': .green
+	}
+	rights := Rights.read | .write
+	println(rights.has(.read | .write))
+	println(rights == .read | .write)
+	println(.red in list)
+	println(color in [.red, .green])
+	println(list.index(.red))
+	println(list.contains(.green))
+	println(list.filter(it == .red).map(it != .green))
+	println(same(color, .red))
+	println(same[Color](.red, .green))
+	println(is_red(color))
+	println(paint(.red, .green, .red))
+	car := Car{
+		color: .red
+		other: .green
+	}
+	other := car.other or { Color.red }
+	if color != .red && .green == color {
+		println(other)
+	}
+	next := match color {
+		.red { Color.green }
+		.green { .red }
+	}
+	ch := chan Color{cap: 1}
+	ch <- .red
+	mut more := []Color{len: 2, init: .red}
+	more << .green
+	more[0] = .green
+	first, count := both()
+	println('${next} ${first} ${count} ${names} ${prices[.red]}')
+	println(maybe(.red) or { Color.green })
+	println(Color(.red))
+}
+-- zero_values_of_typeof.v --
+struct Point {
+	x int
+}
+
+fn zero[T](x T) T {
+	return typeof(x){}
+}
+
+fn show(p Point) {
+	println(p.x)
+}
+
+fn main() {
+	point := Point{1}
+	prices := {
+		'a': 1
+	}
+	maybe := ?int(3)
+	show(typeof(point){})
+	println(typeof(maybe){})
+	println(typeof(maybe).payload_type{} + 1)
+	println(typeof(prices).value_type{} + 1)
+	println(typeof(prices).key_type{} + 'a')
+	if typeof(point){} == point {
+		println(typeof(point){}.x)
+	}
+	if prices.len == 1 && typeof(point).name == 'Point' {
+	}
+	println(zero(2))
 }

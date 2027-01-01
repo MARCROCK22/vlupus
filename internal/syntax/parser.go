@@ -2566,7 +2566,7 @@ func (p *parser) blockOf(stmt func() Stmt) *Block {
 
 // oneOf parses a statement of a block. beside tells that it is in the line of the one before, and
 // then whether the next one is in that of this one, which V does not mind unless one of them is
-// only a value.
+// only a value. Nor does it mind a block there, which nobody writes on purpose.
 func (p *parser) oneOf(stmt func() Stmt, beside *bool) Stmt {
 	before, errs := p.i, len(p.errs)
 	s := stmt()
@@ -2581,6 +2581,8 @@ func (p *parser) oneOf(stmt func() Stmt, beside *bool) Stmt {
 		} else if t := p.toks[before]; *beside && ends { // `{ a := 1 a }` gives a
 			p.errorAt(t.Pos, t.End, "unexpected `"+p.describe(t)+"`, expected the end of the line")
 		}
+	} else if len(p.errs) == errs && !ends && k == LBrace { // `f() {`, which has half of what it is
+		p.unexpected("the end of the line")
 	}
 	*beside = !ends
 	return s

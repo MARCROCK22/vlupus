@@ -1604,7 +1604,7 @@
 2:22 this `or` must give `int`, as what is before it, not `f64`	@@fn g() ?int { return 1 }⏎fn main() { g() or { 1.5 } }
 9:22 expected `?Foo`, not `&Foo`: give the value, with `*`	@@struct Foo { mut: a int }⏎type Sum = Foo | int⏎interface Ifa { mut: a int }⏎type Ali = Foo⏎fn g(xs []?Foo) {⏎ f := Foo{}⏎ p := &f⏎ _ = p⏎ println(xs.contains(p))⏎}⏎fn main() { g([]) }
 2:18 this gives 2 values, and only one is expected: take them first, as in `a, b := f()`	@@fn g(b bool) ?(int, string) { return match b { true { 2 } false { 1, 'a' } } }⏎fn main() { _ := g(true) or { panic('') } }
-2:69 this `or` must give `string`, and `.a` is a value of an enum	@@enum Tr { a b }⏎fn g(v ?string) Tr { return match v { 'x' { .a } else { .b } } or { .a } }⏎fn main() { println(g(none)) }
+2:69 `.a` is a value of an enum, and this has to be `string`	@@enum Tr { a b }⏎fn g(v ?string) Tr { return match v { 'x' { .a } else { .b } } or { .a } }⏎fn main() { println(g(none)) }
 5:4 `f` reads this where it is, as a `Su`: it needs a variable of that type, and this is `Ba`	@@struct Ba { a int }⏎type Su = Ba | string⏎fn f(a &Su) {}⏎fn main() { mut x := Ba{}⏎ f(x) }
 2:22 the value of this is not used	@@fn g() ! {}⏎fn main() { g() or { none } }
 1:14 a `int` is copied, so this parameter cannot be `mut`: return the new value instead	@@fn mod(mut a int) { a = 1 }⏎fn main() { mut x := 1⏎mod(mut x) }
@@ -1677,7 +1677,7 @@
 2:46 `error_with_code` expects the text of an error, and this is one already: give `err.msg()`, or return it as it is	@@fn f() ! { return error('a') }⏎fn main() { f() or { println(error_with_code(err, 1)) } }
 2:30 this `or` must give `(int, string)`, not `(string, int literal)`	@@fn g() ?(int, string) { return none }⏎fn main() { a, b := g() or { 'a', 1 }⏎println(a) println(b) }
 2:53 this `or` is never used: it is for what is matched, which is neither an option nor a result	@@fn f() ?int { return 1 }⏎fn main() { x := match 1 { 1 { f() } else { none } } or { 1 }⏎ println(x) }
-2:27 this `or` must give `string`, and `.a` is a value of an enum	@@fn f() ?string { return 'a' }⏎fn main() { x := f() or { .a }⏎ println(x) }
+2:27 `.a` is a value of an enum, and this has to be `string`	@@fn f() ?string { return 'a' }⏎fn main() { x := f() or { .a }⏎ println(x) }
 1:22 `f` returns an option, which has no error: return `none`, or declare it with `!int`	@@fn f() ?int { return error('a') }⏎fn main() { println(f()) }
 2:22 this is a `Ty` already: write `&` before it to have a reference	@@type Ty = int | string⏎fn (a Ty) f() { v := &Ty(a)⏎ println(v) }⏎fn main() { mut a := Ty(1)⏎ a.f() }
 33:6 assignment: expected `byteptr`, not `&[]int`	@@type Abc = u8⏎fn by(a byteptr) {}⏎fn cp(a charptr) {}⏎fn b8(a &u8) {}⏎fn c8(a &char) {}⏎struct Hh { b byteptr c charptr }⏎fn gm[T](a map[string]T) {}⏎fn ga[T](a []T) {}⏎fn go_[T](a ?T) {}⏎fn gf[T](a fn (T)) {}⏎fn gar[T](a []T, b T) {}⏎struct Mm[T] { x []T }⏎fn (g Mm[T]) m(a []T) {}⏎fn (g Mm[T]) k[U](a []U, b T) {}⏎fn main() {⏎ u := u8(1)⏎ i := i8(1)⏎ c := char(1)⏎ b := true⏎ l := [1]⏎ ab := Abc(1)⏎ s := "a"⏎ m := {"a": 1}⏎ _ = u⏎ _ = i⏎ _ = c⏎ _ = b⏎ _ = l⏎ _ = ab⏎ _ = s⏎ _ = m⏎ mut x := byteptr(0)⏎ x = &l⏎ _ = x⏎}
@@ -2129,13 +2129,13 @@
 4:35 `m` is a reference to what the interface has: use `Lo(*m)`	@@struct Me { x int }⏎interface Im { x int }⏎type Lo = Me⏎fn f(m Im) { if m is Me { a := Lo(m)⏎ println(a) } }⏎fn main() { f(Me{}) }
 3:46 `FunctionData` has no field `foo`	@@struct Aa { x int }⏎fn (a Aa) f() {}⏎fn main() { $for m in Aa.methods { println(m.foo) } }
 -	@@struct Aa { x int }⏎fn (a Aa) f() {}⏎fn main() { $for m in Aa.methods { println(m.name) } }
-2:45 `FieldData` has no field `foo`	@@struct Aa { x int }⏎fn main() { $for m in Aa.fields { println(m.foo) } }
-2:45 `EnumData` has no field `foo`	@@enum Ea { a b }⏎fn main() { $for m in Ea.values { println(m.foo) } }
+2:45 `FieldData` has no field or method `foo`	@@struct Aa { x int }⏎fn main() { $for m in Aa.fields { println(m.foo) } }
+2:45 `EnumData` has no field or method `foo`	@@enum Ea { a b }⏎fn main() { $for m in Ea.values { println(m.foo) } }
 -	@@enum Ea { a b }⏎fn main() { $for m in Ea.values { println(m.name) } }
 -	@@struct Aa { x int }⏎fn (a Aa) f() {}⏎fn main() { $for m in Aa.methods { $for p in m.params { println(p.foo) } } }
 3:42 `FunctionData` has no field `foo`	@@struct Aa { x int }⏎fn (a Aa) f() {}⏎fn main() { $for m in Aa.methods { $if m.foo is int { } } }
 1:3 unknown attribute `a`: a struct with `@[attribute]` declares one	@@@[a]⏎struct Aa { x int }⏎fn main() { $for m in Aa.attributes { println(m.foo) } }
-2:47 `VariantData` has no field `foo`	@@type Su = int | string⏎fn main() { $for m in Su.variants { println(m.foo) } }
+2:47 `VariantData` has no field or method `foo`	@@type Su = int | string⏎fn main() { $for m in Su.variants { println(m.foo) } }
 3:32 undefined name `fieldname`	@@struct Aa { mut: x int }⏎fn main() { mut r := Aa{}⏎ $for field in Aa.fields { r.$(fieldname) = 1 } }
 -	@@struct Aa { mut: x int }⏎fn main() { mut r := Aa{}⏎ $for field in Aa.fields { r.$(field.name) = 1 }⏎ println(r) }
 3:40 undefined name `fiel`	@@struct Aa { mut: x int }⏎fn main() { mut r := Aa{}⏎ $for field in Aa.fields { println(r.$(fiel.name)) } }
@@ -2923,8 +2923,8 @@
 -	x := 1⏎println(sizeof[typeof(x)]())
 3:10 V does not take the type of a value here: write the type	@@struct Bo[T] { a T }⏎fn main() { x := 1⏎ a := Bo[typeof(x)]{}⏎ println(a) }
 -	@@struct Bo { a int }⏎fn main() { x := Bo{}⏎ a := typeof(x){}⏎ println(a) }
-3:16 the value of this is not used	@@struct Bo { a int }⏎fn main() { x := Bo{}⏎ a := typeof(x){a: 1}⏎ println(a) }
-3:17 the value of this is not used	@@struct Bo { a int }⏎fn main() { x := Bo{}⏎ a := &typeof(x){a: 1}⏎ println(a) }
+3:16 unexpected `{`, expected the end of the line	@@struct Bo { a int }⏎fn main() { x := Bo{}⏎ a := typeof(x){a: 1}⏎ println(a) }
+3:17 unexpected `{`, expected the end of the line	@@struct Bo { a int }⏎fn main() { x := Bo{}⏎ a := &typeof(x){a: 1}⏎ println(a) }
 3:4 V does not take the type of a value here: write the type	@@fn g[T](x T) {}⏎fn main() { x := 1⏎ g[typeof(x)](1) }
 -	@@fn g[T](x T) T { a := []typeof(x){}⏎ println(a)⏎ return x }⏎fn main() { g(1) }
 -	@@fn g[T](x T) T { a := ?typeof(x)(1)⏎ println(a)⏎ return x }⏎fn main() { g(1) }
@@ -3075,7 +3075,7 @@
 -	@@struct St {⏎	b string⏎}⏎fn main() { mut l := []FieldData{}⏎ $for f in St.fields { l << f }⏎ println(l.len) }
 -	@@struct St {⏎	b string⏎}⏎fn main() { $for f in St.fields { match f.name { 'a' { println(1) } else {} } } }
 -	@@struct St {⏎	b string⏎}⏎fn main() { $for f in St.fields { println(typeof(f).name)⏎ println(sizeof(f)) } }
-4:45 `FieldData` has no field `default_value`	@@struct St {⏎	b string⏎}⏎fn main() { $for f in St.fields { println(f.default_value or { 'x' }) } }
+4:45 `FieldData` has no field or method `default_value`	@@struct St {⏎	b string⏎}⏎fn main() { $for f in St.fields { println(f.default_value or { 'x' }) } }
 -	@@struct St {⏎	b string⏎}⏎fn main() { mut i := 0⏎ $for f in St.fields { if i > 0 { print(', ') }⏎ print(f.name)⏎ i++ } }
 -	@@struct St {⏎	b string⏎}⏎fn main() { $for f in St.fields { _ = f.unaliased_typ⏎ _ = f.is_shared⏎ _ = f.is_atomic⏎ _ = f.is_chan⏎ _ = f.is_enum⏎ _ = f.is_struct⏎ _ = f.is_alias⏎ _ = f.is_map⏎ _ = f.is_embed } }
 4:30 undefined name `nope`	@@struct St { b string }⏎fn (s St) a(x int) {}⏎fn main() { s := St{}⏎ $for m in St.methods { s.$m(nope) } }
@@ -3114,3 +3114,109 @@
 -	@@struct St { b string }⏎fn (s St) a(x int) {}⏎fn (s St) b() int { return 1 }⏎fn g[T](s T) { $for m in T.methods { $if m.typ is fn (int) { s.$m(1) } } }⏎fn main() { g(St{}) }
 -	@@struct St { b string }⏎fn (s St) a(x int) {}⏎fn (s St) b() int { return 1 }⏎fn g[T](s T) { $for m in T.methods { $if m.typ is fn () int { println(s.$m()) } } }⏎fn main() { g(St{}) }
 -	@@struct St { b string }⏎fn (s St) a(x int) {}⏎fn (s St) b() int { return 1 }⏎fn g[T](s T) { $for m in T.methods { $if m.return_type is int { println(s.$m()) } } }⏎fn main() { g(St{}) }
+2:11 `.bar` is a value of an enum, and this has to be `rune`	if `c` == .bar { println(1) }
+3:9 `.bar` is a value of an enum, and this has to be `rune`	c := `c`⏎if c == .bar { println(1) }
+3:14 `.bar` is a value of an enum, and this has to be `int`	n := 1⏎println(n == .bar)
+3:14 `.bar` is a value of an enum, and this has to be `string`	s := 'a'⏎println(s == .bar)
+2:16 `.bar` is a value of an enum, and this has to be `rune`	println(`c` != .bar)
+2:16 `.bar` is a value of an enum, and this has to be `f64`	println(1.5 == .bar)
+2:16 `.bar` is a value of an enum, and this has to be `[]int`	println([1] == .bar)
+3:29 `http.new_header` is not a type	@@import net.http⏎fn main() {⏎	_ := http.Response{header: http.new_header{}}⏎}
+3:12 module `http` has no `nope`	@@import net.http⏎fn main() {⏎	_ := http.nope{}⏎}
+3:12 module `http` has no `Nope`	@@import net.http⏎fn main() {⏎	_ := http.Nope{}⏎}
+3:13 module `http` has no `nope`	@@import net.http⏎fn main() {⏎	_ := [http.nope{}]⏎}
+3:14 unknown type `http.nope`	@@import net.http⏎fn main() {⏎	_ := []http.nope{}⏎}
+3:12 module `http` has no `nope`	@@import net.http⏎fn main() {⏎	x := http.nope(1)⏎	println(x)⏎}
+2:7 `foo` is the name of this module: use another one	@@module foo⏎const foo = 'bar'
+3:7 `foo` is the name of this module: use another one	@@module foo⏎const bar = 'bar'⏎const foo = 1
+2:8 `foo` is the name of this module: use another one	@@module foo⏎fn bar(foo int) {}
+2:12 `foo` is the name of this module: use another one	@@module foo⏎fn bar() { foo := 1⏎_ = foo }
+2:6 an enum cannot have a name of one letter: they are for type parameters	@@const y = 2⏎enum F { a = 2⏎b = y }⏎fn main() {}
+2:6 an enum cannot have a name of one letter: they are for type parameters	@@const y = 2⏎enum F { a = 1⏎b = y⏎c }⏎fn main() {}
+2:6 an enum cannot have a name of one letter: they are for type parameters	@@const y = 2⏎enum F { a = y⏎b = y }⏎fn main() {}
+2:6 an enum cannot have a name of one letter: they are for type parameters	@@const y = 1 + 1⏎enum F { a = 2⏎b = y }⏎fn main() {}
+2:6 an enum cannot have a name of one letter: they are for type parameters	@@const y = 2⏎enum F { a = 2⏎b = y + 1⏎c = y * 1 }⏎fn main() {}
+1:6 an enum cannot have a name of one letter: they are for type parameters	@@enum F { a = 2⏎b = 1 + 1 }⏎fn main() {}
+1:6 an enum cannot have a name of one letter: they are for type parameters	@@enum F as u64 { a = 18446744073709551615⏎b }⏎fn main() {}
+1:6 an enum cannot have a name of one letter: they are for type parameters	@@enum F as u8 { a = 255⏎b }⏎fn main() {}
+3:5 `.bar` is a value of an enum, and this has to be `string`	mut n := 'a'⏎n = .bar⏎println(n)
+5:15 nothing tells here which enum `.a` is of: write its name before the dot	@@enum En { a }⏎type So = int | En⏎fn main() {⏎	x := So(1)⏎	println(x == .a)⏎}
+5:15 nothing tells here which enum `.b` is of: write its name before the dot	@@enum En { a }⏎type So = int | En⏎fn main() {⏎	x := So(1)⏎	println(x == .b)⏎}
+-	@@enum En { a }⏎type Al = En⏎fn main() {⏎	x := Al(En.a)⏎	println(x == .a)⏎}
+-	@@enum En { a }⏎fn main() {⏎	x := En.a⏎	println(&x == .a)⏎}
+-	@@enum En { a }⏎fn f(x &En) { println(x == .a) }⏎fn main() {⏎	x := En.a⏎	f(&x)⏎}
+-	@@enum En { a }⏎fn f[T](x T) { println(x == .a) }⏎fn main() {⏎	f(En.a)⏎}
+-	@@enum En { a }⏎fn f[T](x T) { println(x == .a) }⏎fn main() {⏎	f(1)⏎}
+4:10 `?En` cannot be compared: unwrap it first, for example with `or {}`	@@enum En { a }⏎fn main() {⏎	x := ?En(none)⏎	println(x == .a)⏎}
+-	@@enum En { a }⏎fn main() {⏎	x := ?En(none)⏎	println(x? == .a)⏎}
+-	@@enum En { a⏎b }⏎fn main() {⏎	println([En.a, .b])⏎}
+2:10 nothing tells here which enum `.b` is of: write its name before the dot	for x in .b { println(x) }
+-	x := typeof(.b).name⏎println(x)
+-	x := sizeof(.b)⏎println(x)
+2:1 the value of this is not used	.b
+-	match .b { .b {} else {} }
+5:4 nothing tells here which enum `.a` is of: write its name before the dot	@@enum En { a }⏎type So = string | En⏎fn f(x So) { println(x) }⏎fn main() {⏎	f(.a)⏎}
+5:16 nothing tells here which enum `.a` is of: write its name before the dot	@@enum En { a }⏎type So = string | En⏎struct St { a So }⏎fn main() {⏎	println(St{a: .a})⏎}
+4:17 nothing tells here which enum `.a` is of: write its name before the dot	@@enum En { a }⏎type So = string | En⏎fn main() {⏎	x := [So('a'), .a]⏎	println(x)⏎}
+5:6 nothing tells here which enum `.a` is of: write its name before the dot	@@enum En { a }⏎type So = string | En⏎fn main() {⏎	mut x := So('a')⏎	x = .a⏎	println(x)⏎}
+-	@@enum En { a }⏎type So = string | En⏎fn main() {⏎	x := So('a')⏎	match x { En { println(x == .a) } else {} }⏎}
+5:4 nothing tells here which enum `.b` is of: write its name before the dot	@@enum En { a⏎b }⏎fn f[T](x T, y T) { println(x == y) }⏎fn main() {⏎	f(.b, En.a)⏎}
+-	@@enum En { a⏎b }⏎fn f[T](x T, y T) { println(x == y) }⏎fn main() {⏎	f(En.a, .b)⏎}
+-	@@enum En { a⏎b }⏎fn f[T](x T) { println(x) }⏎fn main() {⏎	f[En](.b)⏎}
+-	@@enum En { a⏎b }⏎fn f[T](x []T) { println(x) }⏎fn main() {⏎	f([En.a, .b])⏎}
+-	@@enum En { a⏎b }⏎fn f() (En, int) { return .a, 1 }⏎fn main() {⏎	println(f())⏎}
+-	@@enum En { a⏎b }⏎fn f() (En, int) { return if true { .a } else { .b }, 1 }⏎fn main() {⏎	println(f())⏎}
+-	@@enum En { a⏎b }⏎fn main() {⏎	x := if true { .a } else { En.b }⏎	println(x)⏎}
+-	@@enum En { a⏎b }⏎fn main() {⏎	x := if true { En.a } else { .b }⏎	println(x)⏎}
+-	@@enum En { a⏎b }⏎fn main() {⏎	x := [En.a, .b]⏎	println(x)⏎}
+-	@@enum En { a⏎b }⏎fn main() {⏎	x := {En.a: 1, .b: 2}⏎	println(x)⏎}
+-	@@enum En { a⏎b }⏎fn main() {⏎	x := {'a': En.a, 'b': .b}⏎	println(x)⏎}
+-	@@@[flag]⏎enum En { a⏎b }⏎fn main() {⏎	x := En.a | .b⏎	println(x)⏎	println(x == .a | .b)⏎	println(x.has(.a | .b))⏎}
+-	@@enum En { a⏎b }⏎fn main() {⏎	mut x := En.a⏎	x = if true { .b } else { .a }⏎	println(x)⏎}
+-	@@enum En { a⏎b }⏎struct St { a En = .b }⏎fn main() {⏎	x := St{ a: .a }⏎	y := St{...x, a: .b}⏎	println('${x} ${y}')⏎}
+-	@@enum En { a⏎b }⏎fn f(x ?En) {}⏎fn g(x ...En) {}⏎fn h() !En { return .a }⏎fn main() {⏎	f(.a)⏎g(.a, .b)⏎println(h()!)⏎}
+5:14 V does not know which enum `.b` is of at the end of an `or`: write `En.b`	@@enum En { a⏎b }⏎fn main() {⏎	x := ?En(.a)⏎	y := x or { .b }⏎	println(y)⏎	mut m := map[string]En{}⏎	m['a'] = .b⏎	z := m['b'] or { .a }⏎	println(z)⏎}
+-	@@enum En { a⏎b }⏎fn main() {⏎	c := chan En{cap: 1}⏎	c <- .a⏎	mut l := []En{len: 2, init: .b}⏎	l << .a⏎	println(.a in l)⏎	println(l.index(.a))⏎	println(En.a in [.a, .b])⏎}
+-	@@enum En { a⏎b }⏎fn main() {⏎	x := En.a⏎	r := match x { .a { En.b } .b { .a } }⏎	println(r)⏎	t := match x { .a { 1 } .b { 2 } }⏎	println(t)⏎	println(int(En.a) == int(x))⏎}
+6:7 nothing tells the types of what `|...|` takes here: write a function, as in `fn (a int) int { ... }`	@@enum En { a⏎b }⏎fn main() {⏎	f := fn () En { return .a }⏎	println(f())⏎	g := |x| x == .a⏎	println([En.a].map(it == .b))⏎	println([En.a].filter(it != .b))⏎}
+3:34 module `http` has no `nope`	@@import net.http⏎fn main() {⏎	_ := http.Response{header: http.nope{}}⏎}
+4:4 `http.new_header` is not a type	@@import net.http⏎fn f(h http.Header) {}⏎fn main() {⏎	f(http.new_header{})⏎}
+3:8 `os.args` is not a type	@@import os⏎fn main() {⏎	x := [os.args{}]⏎	println(x)⏎}
+3:19 `os.open` is not a type	@@import os⏎fn main() {⏎	x := os.File{fd: os.open{}}⏎	println(x)⏎}
+4:13 `foo` is not a type	@@fn foo() int { return 1 }⏎struct St { a int }⏎fn main() {⏎	x := St{a: foo{}}⏎	println(x)⏎}
+4:4 `foo` is not a type	@@fn foo() int { return 1 }⏎fn f(a int) {}⏎fn main() {⏎	f(foo{})⏎}
+4:4 `foo` is not a type	@@const foo = 1⏎fn f(a int) {}⏎fn main() {⏎	f(foo{})⏎}
+3:10 `foo` is not a type	@@const foo = 1⏎fn main() {⏎	println(foo{})⏎}
+-	@@module main⏎const main = 'bar'⏎fn main() {}
+-	@@const main = 'bar'⏎fn main() {}
+-	@@const main = 'bar'⏎println(main)
+2:11 unexpected `{`, expected the end of the line	@@fn f() int {⏎	return 2 {}⏎}⏎fn main() {}
+3:11 unexpected `{`, expected the end of the line	@@fn f() int {⏎	x := 1⏎	return x {}⏎}⏎fn main() {}
+-	@@struct Bo { a int }⏎fn main() { x := Bo{3}⏎ a := typeof(x){}⏎ println(a) }
+3:16 unexpected `{`, expected the end of the line	@@struct Bo { a int }⏎fn main() { x := Bo{3}⏎ a := typeof(x){a: 5}⏎ println(a) }
+4:13 `f` expects 1 argument, got 2	@@struct Bo { a int }⏎fn f(b Bo) { println(b) }⏎fn main() { x := Bo{3}⏎ f(typeof(x){a: 5}) }
+-	@@struct Bo { a int }⏎fn f(b Bo) Bo { return typeof(b){} }⏎fn main() { x := Bo{3}⏎ println(f(x)) }
+-	x := ?int(5)⏎println(typeof(x).payload_type{})
+-	x := ?int(5)⏎println(typeof(x){})
+-	x := [1]⏎println(typeof(x).element_type{})
+-	x := [1]⏎a := typeof(x[0]){}⏎println(a + 1)
+-	x := [1]⏎a := typeof(x[0]) {}⏎println(a + 1)
+-	x := [1]⏎a := typeof(x){}⏎println(a.len)
+-	x := 1⏎if typeof(x){} == 0 { println(1) }
+-	x := 1⏎println(typeof(x){} + 1)
+3:20 unexpected `}`, expected `:`	x := 1⏎println(typeof(x){1})
+-	@@struct Bo { a int }⏎fn main() { x := Bo{3}⏎ println(typeof(x){}.a) }
+3:19 `println` expects 1 argument, got 2	@@struct Bo { a int }⏎fn main() { x := Bo{3}⏎ println(typeof(x){a: 1}.a) }
+-	@@struct Bo { a int }⏎fn main() { x := Bo{3}⏎ mut y := typeof(x){}⏎ y = Bo{1}⏎println(y) }
+4:6 assignment: expected `Bo`, not `int`	@@struct Bo { a int }⏎fn main() { x := Bo{3}⏎ mut y := typeof(x){}⏎ y = 1⏎println(y) }
+-	@@struct Bo { a int }⏎fn main() { x := &Bo{3}⏎ y := typeof(x){}⏎ println(y) }
+-	m := {'a': 1}⏎println(typeof(m).key_type{})
+-	m := {'a': 1}⏎x := typeof(m).value_type{}⏎println(x + 1)
+4:9 `+` cannot be applied to `int` and `string`	m := {'a': 1}⏎x := typeof(m).value_type{}⏎println(x + 'a')
+4:9 `+` cannot be applied to `int` and `string`	x := [1]⏎a := typeof(x).element_type{}⏎println(a + 'a')
+-	x := 1⏎if x == 1 && typeof(x).name == 'int' {}
+-	x := 1⏎if typeof(x).idx == typeof(x).idx {}
+-	x := 1⏎if 'int' == typeof(x).name {⏎}
+-	x := 1⏎y := typeof(x).name⏎{⏎	println(y)⏎}
+-	@@fn zero[T](x T) T { return typeof(x){} }⏎fn main() { println(zero(1)) }
+-	@@fn zero[T](x []T) T { return typeof(x).element_type{} }⏎fn main() { println(zero([1])) }

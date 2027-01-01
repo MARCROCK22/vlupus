@@ -318,3 +318,58 @@ func (c *checker) isNumberOf(x syntax.Expr, t Type) {
 		c.rule(x, Warning, "range", text+" is not the number of any value of `"+c.fmt(t)+"`")
 	}
 }
+
+// noEnum reports the `.name` x where a value of type t, which is no enum, has to be. V makes it a 0
+// in many places.
+func (c *checker) noEnum(x *syntax.EnumVal, t Type) {
+	t, _ = unwrap(t)
+	if x.Name.Name == "" || t == nil || !known(t) || !c.ruled() {
+		return
+	}
+	switch u := c.base(t).(type) {
+	case *TypeParam:
+		return
+	case *Named:
+		o := c.w.decl(c.pkg, u)
+		if o == nil || o.Kind != StructObj && o.Kind != SumObj && o.Kind != InterfaceObj || o.Lang != "" {
+			return
+		}
+		if o.Kind == SumObj && slices.ContainsFunc(c.w.info(o).variants, func(v Type) bool { return c.enumOf(v) != nil }) {
+			c.whichEnum(x)
+			return
+		}
+	}
+	c.rule(x, Error, "enum-value", "`."+x.Name.Name+"` is a value of an enum, and this has to be `"+c.fmt(settle(t))+"`")
+}
+
+// whichEnum reports the `.name` that x is where nothing tells the enum that it is of. V makes it a 0.
+func (c *checker) whichEnum(x syntax.Expr) {
+	switch x := bare(x).(type) {
+	case *syntax.EnumVal:
+		if x.Name.Name == "" { // which the parser reports
+			return
+		}
+		c.rule(x, Error, "no-type", "nothing tells here which enum `."+x.Name.Name+"` is of: write its name before the dot")
+	case *syntax.Binary:
+		if isShort(x.X) && isShort(x.Y) {
+			c.whichEnum(x.X)
+		}
+	case *syntax.Unsafe:
+		c.whichEnumIn(x.Body)
+	case *syntax.If:
+		if !x.Comptime && len(x.Branches) > 0 && !slices.ContainsFunc(x.Branches, func(b *syntax.IfBranch) bool { return !isShortBlock(b.Body) }) {
+			c.whichEnumIn(x.Branches[0].Body)
+		}
+	case *syntax.Match:
+		if !x.Comptime && len(x.Branches) > 0 && !slices.ContainsFunc(x.Branches, func(b *syntax.MatchBranch) bool { return !isShortBlock(b.Body) }) {
+			c.whichEnumIn(x.Branches[0].Body)
+		}
+	}
+}
+
+// whichEnumIn looks at the value of a block as whichEnum does.
+func (c *checker) whichEnumIn(b *syntax.Block) {
+	if isShortBlock(b) {
+		c.whichEnum(b.Stmts[len(b.Stmts)-1].(*syntax.ExprStmt).X)
+	}
+}

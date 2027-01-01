@@ -33,8 +33,28 @@ pub:
 
 pub struct FieldData {
 pub:
-	name       string
+	name          string
+	typ           int
+	unaliased_typ int
+
+	attrs      []string
 	attributes []VAttribute
+	is_pub     bool
+	is_mut     bool
+	is_embed   bool
+
+	is_shared bool
+	is_atomic bool
+	is_option bool
+
+	is_array  bool
+	is_map    bool
+	is_chan   bool
+	is_enum   bool
+	is_struct bool
+	is_alias  bool
+
+	indirections u8
 }
 
 // println prints a message with a line end, to stdout.

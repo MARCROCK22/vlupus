@@ -449,6 +449,9 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		}
 		if x.Hi != nil {
 			hi = c.bound(x.Hi, want)
+			if v, ok := bare(x.Hi).(*syntax.EnumVal); ok && want == nil && hi == nil {
+				c.noEnum(v, lo)
+			}
 		}
 		if lo == IntLit && hi != nil {
 			lo = hi
@@ -707,7 +710,7 @@ func (c *checker) ident(x *syntax.Ident) Type {
 			return nil
 		}
 	}
-	if slices.ContainsFunc(c.defining, func(v *syntax.Binding) bool { return Plain(v.Name.Name) == name }) {
+	if slices.ContainsFunc(c.defining, func(v *syntax.Binding) bool { return Plain(v.Name.Name) == name }) || x == c.refusal {
 		return nil // V takes `a, b := 0, a`
 	}
 	// V finds the type `Duration` of an imported `time`, but not to make one with `{`.
@@ -751,6 +754,7 @@ func (c *checker) enumOf(t Type) *Named {
 func (c *checker) enumVal(x *syntax.EnumVal, want Type) Type {
 	n := c.enumOf(want)
 	if n == nil {
+		c.noEnum(x, want)
 		return nil
 	}
 	if x.Name.Name == "" {
@@ -783,6 +787,13 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 		if len(b.Args) == 1 {
 			if t, ok := c.accessed(c.typeQuietly(b.Args[0]), x.Sel.Name); ok {
 				return &typeValue{t}, nil
+			}
+		}
+		switch x.Sel.Name {
+		case "", "payload_type", "pointee_type", "element_type", "key_type", "value_type", "variant_types":
+		default: // it is a text for the rest
+			if _, f := c.find(String, Plain(x.Sel.Name), call); f == absent {
+				c.rule(x.Sel, Error, "no-member", "what `typeof` gives has no `"+x.Sel.Name+"`: it has `name`, `idx`, `typ`, `unaliased_typ` and `indirections`")
 			}
 		}
 		return nil, nil
@@ -1738,7 +1749,7 @@ func ofTypeOf(x *syntax.Selector) bool {
 	}
 }
 
-// accessed is the type that .payload_type or .pointee_type of the type t stands for.
+// accessed is the type that .payload_type, or another of its like, of the type t stands for.
 func (c *checker) accessed(t Type, name string) (Type, bool) {
 	inner, wrapped := unwrap(t)
 	switch name {
@@ -1749,6 +1760,21 @@ func (c *checker) accessed(t Type, name string) (Type, bool) {
 	case "pointee_type":
 		if p, ok := c.under(inner).(*Pointer); ok {
 			return p.Elem, true
+		}
+	case "element_type":
+		switch l := c.under(t).(type) {
+		case *Array:
+			return l.Elem, true
+		case *Fixed:
+			return l.Elem, true
+		}
+	case "key_type":
+		if m, ok := c.under(t).(*Map); ok {
+			return m.Key, true
+		}
+	case "value_type":
+		if m, ok := c.under(t).(*Map); ok {
+			return m.Val, true
 		}
 	}
 	return nil, false
@@ -2024,6 +2050,10 @@ func (c *checker) structLit(x *syntax.StructLit, want Type) Type {
 		} else {
 			return c.inlineOf(x)
 		}
+	} else if ofValue(x.Type) { // typeof(v){}
+		t = c.typ(x.Type)
+		c.record(x.Type, &typeValue{t})
+		return t
 	} else if x.Type != nil {
 		if typ := path(x.Type); strings.HasPrefix(typ, "C.") || strings.HasPrefix(typ, "JS.") {
 			t = c.typ(x.Type)
@@ -2062,9 +2092,13 @@ func (c *checker) madeType(x syntax.Expr) Type {
 	g, ok := x.(*syntax.Index)
 	lax := c.lax
 	c.lax = lax || ok
-	v, isType := c.expr(x, nil).(*typeValue)
+	t := c.expr(x, nil)
 	c.lax = lax
+	v, isType := t.(*typeValue)
 	if !isType {
+		if _, isModule := t.(*moduleRef); !isModule && known(t) {
+			c.rule(x, Error, "unknown-type", "`"+c.text(x)+"` is not a type")
+		}
 		return nil
 	}
 	if ok {
@@ -2553,7 +2587,10 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 	var first Type
 	for i, e := range x.Elems {
 		if wanted == nil {
-			c.typeless(e)
+			c.holdsWhat(e)
+			if i == 0 {
+				c.whichEnum(e)
+			}
 		}
 		t := c.value(e, elem)
 		if _, ok := e.(*syntax.Range); ok { // V says nothing of `[a..b]`, nor what it is
@@ -2681,6 +2718,9 @@ func (c *checker) mapLit(x *syntax.MapLit, want Type) Type {
 	for i := range x.Keys {
 		if val == nil && i == 0 {
 			c.typeless(x.Vals[i])
+		}
+		if key == nil && i == 0 {
+			c.whichEnum(x.Keys[i])
 		}
 		kt := c.value(x.Keys[i], key)
 		want := val
@@ -3375,6 +3415,9 @@ func (c *checker) binaryWith(x *syntax.Binary, lt, want Type, asked bool) Type {
 	rt := c.gives(x.Y, w)
 	if want != nil && c.asFlags(x, lt, rt, want) {
 		return want
+	}
+	if v, ok := bare(x.Y).(*syntax.EnumVal); ok && w == nil && rt == nil {
+		c.noEnum(v, lt)
 	}
 	return c.binaryResult(x, lt, rt, asked)
 }

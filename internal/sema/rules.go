@@ -274,6 +274,9 @@ func (c *checker) constRules(d *syntax.ConstSpec) {
 	}
 	c.notReserved(d.Name)
 	c.notImported(d.Name)
+	if c.pkg.Name != "main" {
+		c.ownModule(d.Name)
+	}
 }
 
 // fieldRules reports fields with the name of another one, or with one that V does not take.
