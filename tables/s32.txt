@@ -1,0 +1,105 @@
+@@import db.sqlite⏎⏎struct Row[T] {⏎⇥id    int @[primary; sql: serial]⏎⇥value T⏎}⏎⏎struct Plain {⏎⇥id  int @[primary; sql: serial]⏎⇥row int⏎}⏎⏎fn main() {⏎⇥mut db := sqlite.connect(':memory:')!⏎⇥sql db {⏎⇥⇥create table Row[int]⏎⇥⇥create table Plain⏎⇥}!⏎⇥x := sql db {⏎⇥⇥select from Row⏎⇥}!⏎⇥println(x)⏎}
+@@import db.sqlite⏎⏎struct Row[T] {⏎⇥id    int @[primary; sql: serial]⏎⇥value T⏎}⏎⏎struct Plain {⏎⇥id  int @[primary; sql: serial]⏎⇥row int⏎}⏎⏎fn main() {⏎⇥mut db := sqlite.connect(':memory:')!⏎⇥sql db {⏎⇥⇥create table Row[int]⏎⇥⇥create table Plain⏎⇥}!⏎⇥x := sql db {⏎⇥⇥select count from Row⏎⇥}!⏎⇥println(x)⏎}
+@@import db.sqlite⏎⏎struct Row[T] {⏎⇥id    int @[primary; sql: serial]⏎⇥value T⏎}⏎⏎struct Plain {⏎⇥id  int @[primary; sql: serial]⏎⇥row int⏎}⏎⏎fn main() {⏎⇥mut db := sqlite.connect(':memory:')!⏎⇥sql db {⏎⇥⇥create table Row[int]⏎⇥⇥create table Plain⏎⇥}!⏎⇥x := sql db {⏎⇥⇥select from Row where id == 1⏎⇥}!⏎⇥println(x)⏎}
+@@import db.sqlite⏎⏎struct Row[T] {⏎⇥id    int @[primary; sql: serial]⏎⇥value T⏎}⏎⏎struct Plain {⏎⇥id  int @[primary; sql: serial]⏎⇥row int⏎}⏎⏎fn main() {⏎⇥mut db := sqlite.connect(':memory:')!⏎⇥sql db {⏎⇥⇥create table Row[int]⏎⇥⇥create table Plain⏎⇥}!⏎⇥x := sql db {⏎⇥⇥select from Row limit 1⏎⇥}!⏎⇥println(x)⏎}
+@@import db.sqlite⏎⏎struct Row[T] {⏎⇥id    int @[primary; sql: serial]⏎⇥value T⏎}⏎⏎struct Plain {⏎⇥id  int @[primary; sql: serial]⏎⇥row int⏎}⏎⏎fn main() {⏎⇥mut db := sqlite.connect(':memory:')!⏎⇥sql db {⏎⇥⇥create table Row[int]⏎⇥⇥create table Plain⏎⇥}!⏎⇥x := sql db {⏎⇥⇥select value from Row⏎⇥}!⏎⇥println(x)⏎}
+@@import db.sqlite⏎⏎struct Row[T] {⏎⇥id    int @[primary; sql: serial]⏎⇥value T⏎}⏎⏎struct Plain {⏎⇥id  int @[primary; sql: serial]⏎⇥row int⏎}⏎⏎fn main() {⏎⇥mut db := sqlite.connect(':memory:')!⏎⇥sql db {⏎⇥⇥create table Row[int]⏎⇥⇥create table Plain⏎⇥}!⏎⇥x := sql db {⏎⇥⇥dynamic select from Row where { id == 1 }⏎⇥}!⏎⇥println(x)⏎}
+@@import db.sqlite⏎⏎struct Row[T] {⏎⇥id    int @[primary; sql: serial]⏎⇥value T⏎}⏎⏎struct Plain {⏎⇥id  int @[primary; sql: serial]⏎⇥row int⏎}⏎⏎fn main() {⏎⇥mut db := sqlite.connect(':memory:')!⏎⇥sql db {⏎⇥⇥create table Row[int]⏎⇥⇥create table Plain⏎⇥}!⏎⇥x := sql db {⏎⇥⇥select from Row[int]⏎⇥}!⏎⇥println(x)⏎}
+@@import db.sqlite⏎⏎struct Row[T] {⏎⇥id    int @[primary; sql: serial]⏎⇥value T⏎}⏎⏎struct Plain {⏎⇥id  int @[primary; sql: serial]⏎⇥row int⏎}⏎⏎fn main() {⏎⇥mut db := sqlite.connect(':memory:')!⏎⇥sql db {⏎⇥⇥create table Row[int]⏎⇥⇥create table Plain⏎⇥}!⏎⇥x := sql db {⏎⇥⇥select from Row[string]⏎⇥}!⏎⇥println(x)⏎}
+@@import db.sqlite⏎⏎struct Row[T] {⏎⇥id    int @[primary; sql: serial]⏎⇥value T⏎}⏎⏎struct Plain {⏎⇥id  int @[primary; sql: serial]⏎⇥row int⏎}⏎⏎fn main() {⏎⇥mut db := sqlite.connect(':memory:')!⏎⇥sql db {⏎⇥⇥create table Row[int]⏎⇥⇥create table Plain⏎⇥}!⏎⇥x := sql db {⏎⇥⇥select from Row[int] where value == 1⏎⇥}!⏎⇥println(x)⏎}
+@@import db.sqlite⏎⏎struct Row[T] {⏎⇥id    int @[primary; sql: serial]⏎⇥value T⏎}⏎⏎struct Plain {⏎⇥id  int @[primary; sql: serial]⏎⇥row int⏎}⏎⏎fn main() {⏎⇥mut db := sqlite.connect(':memory:')!⏎⇥sql db {⏎⇥⇥create table Row[int]⏎⇥⇥create table Plain⏎⇥}!⏎⇥x := sql db {⏎⇥⇥select from Row[]⏎⇥}!⏎⇥println(x)⏎}
+@@import db.sqlite⏎⏎struct Row[T] {⏎⇥id    int @[primary; sql: serial]⏎⇥value T⏎}⏎⏎struct Plain {⏎⇥id  int @[primary; sql: serial]⏎⇥row int⏎}⏎⏎fn main() {⏎⇥mut db := sqlite.connect(':memory:')!⏎⇥sql db {⏎⇥⇥create table Row[int]⏎⇥⇥create table Plain⏎⇥}!⏎⇥x := sql db {⏎⇥⇥select from Row[Nope]⏎⇥}!⏎⇥println(x)⏎}
+@@import db.sqlite⏎⏎struct Row[T] {⏎⇥id    int @[primary; sql: serial]⏎⇥value T⏎}⏎⏎struct Plain {⏎⇥id  int @[primary; sql: serial]⏎⇥row int⏎}⏎⏎fn main() {⏎⇥mut db := sqlite.connect(':memory:')!⏎⇥sql db {⏎⇥⇥create table Row[int]⏎⇥⇥create table Plain⏎⇥}!⏎⇥sql db {⏎⇥⇥create table Row⏎⇥}!⏎}
+@@import db.sqlite⏎⏎struct Row[T] {⏎⇥id    int @[primary; sql: serial]⏎⇥value T⏎}⏎⏎struct Plain {⏎⇥id  int @[primary; sql: serial]⏎⇥row int⏎}⏎⏎fn main() {⏎⇥mut db := sqlite.connect(':memory:')!⏎⇥sql db {⏎⇥⇥create table Row[int]⏎⇥⇥create table Plain⏎⇥}!⏎⇥sql db {⏎⇥⇥drop table Row⏎⇥}!⏎}
+@@import db.sqlite⏎⏎struct Row[T] {⏎⇥id    int @[primary; sql: serial]⏎⇥value T⏎}⏎⏎struct Plain {⏎⇥id  int @[primary; sql: serial]⏎⇥row int⏎}⏎⏎fn main() {⏎⇥mut db := sqlite.connect(':memory:')!⏎⇥sql db {⏎⇥⇥create table Row[int]⏎⇥⇥create table Plain⏎⇥}!⏎⇥sql db {⏎⇥⇥delete from Row where id == 1⏎⇥}!⏎}
+@@import db.sqlite⏎⏎struct Row[T] {⏎⇥id    int @[primary; sql: serial]⏎⇥value T⏎}⏎⏎struct Plain {⏎⇥id  int @[primary; sql: serial]⏎⇥row int⏎}⏎⏎fn main() {⏎⇥mut db := sqlite.connect(':memory:')!⏎⇥sql db {⏎⇥⇥create table Row[int]⏎⇥⇥create table Plain⏎⇥}!⏎⇥sql db {⏎⇥⇥update Row set value = 2 where id == 1⏎⇥}!⏎}
+@@import db.sqlite⏎⏎struct Row[T] {⏎⇥id    int @[primary; sql: serial]⏎⇥value T⏎}⏎⏎struct Plain {⏎⇥id  int @[primary; sql: serial]⏎⇥row int⏎}⏎⏎fn main() {⏎⇥mut db := sqlite.connect(':memory:')!⏎⇥sql db {⏎⇥⇥create table Row[int]⏎⇥⇥create table Plain⏎⇥}!⏎⇥sql db {⏎⇥⇥dynamic update Row set { value = 2 } where { id == 1 }⏎⇥}!⏎}
+@@import db.sqlite⏎⏎struct Row[T] {⏎⇥id    int @[primary; sql: serial]⏎⇥value T⏎}⏎⏎struct Plain {⏎⇥id  int @[primary; sql: serial]⏎⇥row int⏎}⏎⏎fn main() {⏎⇥mut db := sqlite.connect(':memory:')!⏎⇥sql db {⏎⇥⇥create table Row[int]⏎⇥⇥create table Plain⏎⇥}!⏎⇥sql db {⏎⇥⇥create table Row[int]⏎⇥}!⏎}
+@@import db.sqlite⏎⏎struct Row[T] {⏎⇥id    int @[primary; sql: serial]⏎⇥value T⏎}⏎⏎struct Plain {⏎⇥id  int @[primary; sql: serial]⏎⇥row int⏎}⏎⏎fn main() {⏎⇥mut db := sqlite.connect(':memory:')!⏎⇥sql db {⏎⇥⇥create table Row[int]⏎⇥⇥create table Plain⏎⇥}!⏎⇥sql db {⏎⇥⇥drop table Row[int]⏎⇥}!⏎}
+@@import db.sqlite⏎⏎struct Row[T] {⏎⇥id    int @[primary; sql: serial]⏎⇥value T⏎}⏎⏎struct Plain {⏎⇥id  int @[primary; sql: serial]⏎⇥row int⏎}⏎⏎fn main() {⏎⇥mut db := sqlite.connect(':memory:')!⏎⇥sql db {⏎⇥⇥create table Row[int]⏎⇥⇥create table Plain⏎⇥}!⏎⇥sql db {⏎⇥⇥delete from Row[int] where id == 1⏎⇥}!⏎}
+@@import db.sqlite⏎⏎struct Row[T] {⏎⇥id    int @[primary; sql: serial]⏎⇥value T⏎}⏎⏎struct Plain {⏎⇥id  int @[primary; sql: serial]⏎⇥row int⏎}⏎⏎fn main() {⏎⇥mut db := sqlite.connect(':memory:')!⏎⇥sql db {⏎⇥⇥create table Row[int]⏎⇥⇥create table Plain⏎⇥}!⏎⇥sql db {⏎⇥⇥update Row[int] set value = 2 where id == 1⏎⇥}!⏎}
+@@import db.sqlite⏎⏎struct Row[T] {⏎⇥id    int @[primary; sql: serial]⏎⇥value T⏎}⏎⏎struct Plain {⏎⇥id  int @[primary; sql: serial]⏎⇥row int⏎}⏎⏎fn main() {⏎⇥mut db := sqlite.connect(':memory:')!⏎⇥sql db {⏎⇥⇥create table Row[int]⏎⇥⇥create table Plain⏎⇥}!⏎⇥r := Row[int]{value: 3}⏎⇥sql db {⏎⇥⇥insert r into Row⏎⇥}!⏎⇥x := sql db {⏎⇥⇥select from Row[int]⏎⇥}!⏎⇥assert x[0].value == 3⏎}
+@@import db.sqlite⏎⏎struct Row[T] {⏎⇥id    int @[primary; sql: serial]⏎⇥value T⏎}⏎⏎struct Plain {⏎⇥id  int @[primary; sql: serial]⏎⇥row int⏎}⏎⏎fn main() {⏎⇥mut db := sqlite.connect(':memory:')!⏎⇥sql db {⏎⇥⇥create table Row[int]⏎⇥⇥create table Plain⏎⇥}!⏎⇥r := Row[int]{value: 3}⏎⇥sql db {⏎⇥⇥upsert r into Row⏎⇥}!⏎}
+@@import db.sqlite⏎⏎struct Row[T] {⏎⇥id    int @[primary; sql: serial]⏎⇥value T⏎}⏎⏎struct Plain {⏎⇥id  int @[primary; sql: serial]⏎⇥row int⏎}⏎⏎fn main() {⏎⇥mut db := sqlite.connect(':memory:')!⏎⇥sql db {⏎⇥⇥create table Row[int]⏎⇥⇥create table Plain⏎⇥}!⏎⇥x := sql db {⏎⇥⇥select from Plain join Row on Plain.row == Row.id⏎⇥}!⏎⇥println(x)⏎}
+@@import db.sqlite⏎⏎struct Row[T] {⏎⇥id    int @[primary; sql: serial]⏎⇥value T⏎}⏎⏎struct Plain {⏎⇥id  int @[primary; sql: serial]⏎⇥row int⏎}⏎⏎fn main() {⏎⇥mut db := sqlite.connect(':memory:')!⏎⇥sql db {⏎⇥⇥create table Row[int]⏎⇥⇥create table Plain⏎⇥}!⏎⇥x := sql db {⏎⇥⇥select from Plain where row in (select id from Row)⏎⇥}!⏎⇥println(x)⏎}
+@@import db.sqlite⏎⏎struct Row[T] {⏎⇥id    int @[primary; sql: serial]⏎⇥value T⏎}⏎⏎struct Plain {⏎⇥id  int @[primary; sql: serial]⏎⇥row int⏎}⏎⏎fn all(mut db sqlite.DB) ![]Row[int] {⏎⇥return sql db {⏎⇥⇥select from Row⏎⇥}!⏎}⏎⏎fn main() {⏎⇥mut db := sqlite.connect(':memory:')!⏎⇥sql db {⏎⇥⇥create table Row[int]⏎⇥⇥create table Plain⏎⇥}!⏎⇥x := all(mut db)!⏎⇥println(x)⏎}
+@@import db.sqlite⏎⏎struct Row[T] {⏎⇥id    int @[primary; sql: serial]⏎⇥value T⏎}⏎⏎struct Plain {⏎⇥id  int @[primary; sql: serial]⏎⇥row int⏎}⏎⏎fn all[T](mut db sqlite.DB) ![]Row[T] {⏎⇥return sql db {⏎⇥⇥select from Row⏎⇥}!⏎}⏎⏎fn main() {⏎⇥mut db := sqlite.connect(':memory:')!⏎⇥sql db {⏎⇥⇥create table Row[int]⏎⇥⇥create table Plain⏎⇥}!⏎⇥x := all[int](mut db)!⏎⇥println(x)⏎}
+@@import db.sqlite⏎⏎struct Row[T] {⏎⇥id    int @[primary; sql: serial]⏎⇥value T⏎}⏎⏎struct Plain {⏎⇥id  int @[primary; sql: serial]⏎⇥row int⏎}⏎⏎fn main() {⏎⇥mut db := sqlite.connect(':memory:')!⏎⇥sql db {⏎⇥⇥create table Row[int]⏎⇥⇥create table Plain⏎⇥}!⏎⇥r := Row[int]{value: 3}⏎⇥sql db {⏎⇥⇥insert r into Row[int]⏎⇥}!⏎⇥x := sql db {⏎⇥⇥select from Row[int]⏎⇥}!⏎⇥assert x[0].value == 3⏎}
+@@import db.sqlite⏎⏎struct Row[T] {⏎⇥id    int @[primary; sql: serial]⏎⇥value T⏎}⏎⏎struct Plain {⏎⇥id  int @[primary; sql: serial]⏎⇥row int⏎}⏎⏎fn main() {⏎⇥mut db := sqlite.connect(':memory:')!⏎⇥sql db {⏎⇥⇥create table Row[int]⏎⇥⇥create table Plain⏎⇥}!⏎⇥r := Row[int]{value: 3}⏎⇥sql db {⏎⇥⇥upsert r into Row[int]⏎⇥}!⏎}
+@@import db.sqlite⏎⏎struct Row[T] {⏎⇥id    int @[primary; sql: serial]⏎⇥value T⏎}⏎⏎struct Plain {⏎⇥id  int @[primary; sql: serial]⏎⇥row int⏎}⏎⏎fn main() {⏎⇥mut db := sqlite.connect(':memory:')!⏎⇥sql db {⏎⇥⇥create table Row[int]⏎⇥⇥create table Plain⏎⇥}!⏎⇥x := sql db {⏎⇥⇥select from Plain join Row[int] on Plain.row == Row.id⏎⇥}!⏎⇥println(x)⏎}
+@@import db.sqlite⏎⏎struct Row[T] {⏎⇥id    int @[primary; sql: serial]⏎⇥value T⏎}⏎⏎struct Plain {⏎⇥id  int @[primary; sql: serial]⏎⇥row int⏎}⏎⏎fn main() {⏎⇥mut db := sqlite.connect(':memory:')!⏎⇥sql db {⏎⇥⇥create table Row[int]⏎⇥⇥create table Plain⏎⇥}!⏎⇥x := sql db {⏎⇥⇥select from Plain where row in (select id from Row[int])⏎⇥}!⏎⇥println(x)⏎}
+@@import db.sqlite⏎⏎struct Row[T] {⏎⇥id    int @[primary; sql: serial]⏎⇥value T⏎}⏎⏎struct Plain {⏎⇥id  int @[primary; sql: serial]⏎⇥row int⏎}⏎⏎fn all(mut db sqlite.DB) ![]Row[int] {⏎⇥return sql db {⏎⇥⇥select from Row[int]⏎⇥}!⏎}⏎⏎fn main() {⏎⇥mut db := sqlite.connect(':memory:')!⏎⇥sql db {⏎⇥⇥create table Row[int]⏎⇥⇥create table Plain⏎⇥}!⏎⇥x := all(mut db)!⏎⇥println(x)⏎}
+@@import db.sqlite⏎⏎struct Row[T] {⏎⇥id    int @[primary; sql: serial]⏎⇥value T⏎}⏎⏎struct Plain {⏎⇥id  int @[primary; sql: serial]⏎⇥row int⏎}⏎⏎fn all[T](mut db sqlite.DB) ![]Row[T] {⏎⇥return sql db {⏎⇥⇥select from Row[T]⏎⇥}!⏎}⏎⏎fn main() {⏎⇥mut db := sqlite.connect(':memory:')!⏎⇥sql db {⏎⇥⇥create table Row[int]⏎⇥⇥create table Plain⏎⇥}!⏎⇥x := all[int](mut db)!⏎⇥println(x)⏎}
+@@import db.sqlite⏎⏎struct Row[T] {⏎⇥id    int @[primary; sql: serial]⏎⇥value T⏎}⏎⏎struct Plain {⏎⇥id  int @[primary; sql: serial]⏎⇥row int⏎}⏎⏎fn all[T](mut db sqlite.DB) ![]T {⏎⇥return sql db {⏎⇥⇥select from T⏎⇥}!⏎}⏎⏎fn main() {⏎⇥mut db := sqlite.connect(':memory:')!⏎⇥sql db {⏎⇥⇥create table Row[int]⏎⇥⇥create table Plain⏎⇥}!⏎⇥x := all[Plain](mut db)!⏎⇥println(x)⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥$Ss⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥$Ss{}⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥x := $Ss⏎⇥println(x)⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥$⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥x := $⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥$En.aa⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥$main()⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥$println(1)⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥$1⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥x := $1⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥JS.a⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥x := JS.a⏎⇥println(x)⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥x := JS⏎⇥println(x)⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥JS.console.log("a")⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥JS.a = 1⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥x := JS.a()⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥C.a⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥x := C.a⏎⇥println(x)⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥x := C⏎⇥println(x)⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥C.a = 1⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥C⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥JS⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥?En.aa{}⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥x := ?En.aa{}⏎⇥println(x)⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥?En.aa⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥x := ?En.aa⏎⇥println(x)⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥x := !En.aa⏎⇥println(x)⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥x := &En.aa⏎⇥println(x)⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥x := ?Ss{}⏎⇥println(x)⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥x := ?Ss⏎⇥println(x)⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥x := &Ss⏎⇥println(x)⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥x := []Ss⏎⇥println(x)⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥x := [3]Ss⏎⇥println(x)⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥x := map[string]Ss⏎⇥println(x)⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥x := chan Ss⏎⇥println(x)⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥x := thread Ss⏎⇥println(x)⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥x := fn () {⏎⇥println(x)⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥x := struct {⏎⇥n int⏎⇥}⏎⇥println(x)⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥x := struct {}⏎⇥println(x)⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥x := struct {n: 1}⏎⇥println(x)⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥defer { shared Ss }⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥defer { Ss }⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥defer { En.aa }⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥defer { 1 }⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥defer { a := 1 }⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥defer { }⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥defer⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥defer println(1)⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥defer { return }⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥defer { defer { println(1) } }⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥unsafe { shared Ss }⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥unsafe { Ss }⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥unsafe { En.aa }⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥unsafe { 1 }⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥unsafe { }⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥unsafe⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥unsafe println(1)⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥x := unsafe⏎⇥println(x)⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥x := unsafe { }⏎⇥println(x)⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥x := unsafe { a := 1 }⏎⇥println(x)⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥go⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥go println(1)⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥spawn⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥spawn println(1)⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥x := spawn⏎⇥println(x)⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥x := spawn println(1)⏎⇥x.wait()⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥spawn 1⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥spawn Ss{}⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥spawn main⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥spawn fn () {}⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥spawn fn () {}()⏎}
+@@struct Ss {⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥go fn () {}()⏎}
