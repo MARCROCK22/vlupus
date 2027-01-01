@@ -332,10 +332,11 @@ func (c *checker) fmt(t Type) string {
 // push checks `list << value`, where list has type lt.
 func (c *checker) push(x *syntax.Binary, lt Type, arr *Array) {
 	want := arr.Elem
+	var own Type // of a list that is written here
 	if list, isList := x.Y.(*syntax.ArrayLit); isList {
 		one := false // the list is a single element
-		if t := c.typeQuietly(list); known(t) && known(arr.Elem) {
-			one = c.assignable(arr.Elem, t)
+		if own = c.typeQuietly(list); known(own) && known(arr.Elem) {
+			one = c.assignable(arr.Elem, own)
 		} else {
 			one = elemOf(c.under(arr.Elem)) != nil && nested(list) < c.levels(arr)
 		}
@@ -371,9 +372,6 @@ func (c *checker) push(x *syntax.Binary, lt Type, arr *Array) {
 		return
 	}
 	if !c.assignable(arr.Elem, rt) && !c.assignable(arr, rt) {
-		if f, isFixed := c.under(rt).(*Fixed); isFixed && c.assignable(arr.Elem, f.Elem) {
-			return
-		}
 		if rows, isList := c.under(rt).(*Array); isList && c.copiesRows(arr, rows) {
 			return
 		}
@@ -391,8 +389,17 @@ func (c *checker) push(x *syntax.Binary, lt Type, arr *Array) {
 				return
 			}
 		}
-		c.errorf(x.Y, "mismatch", "cannot append `"+c.fmt(rt)+"` to `"+c.fmt(lt)+"`")
+	} else if c.unit.File.Translated {
+		return
+	} else if isTypeless(x.Y) {
+		if !known(own) || c.appends(arr.Elem, own) {
+			return
+		}
+		rt = own
+	} else if c.appends(arr.Elem, rt) {
+		return
 	}
+	c.mistake(x.Y, "mismatch", "cannot append `"+c.fmt(rt)+"` to `"+c.fmt(lt)+"`")
 }
 
 // locksItself reports whether x is a variable with a list of `shared` elements, which V locks to
@@ -551,8 +558,9 @@ func (c *checker) define(s *syntax.DefineStmt) {
 	switch {
 	case len(s.Rhs) == len(s.Vars):
 		for i, r := range s.Rhs {
+			c.typeless(r)
+			c.without(r)
 			t := c.valued(r, nil)
-			c.untyped(r)
 			c.lends(r, s.Vars[i].Mut)
 			if _, isLit := r.(*syntax.StructLit); !isLit && s.Vars[i].Mut && len(s.Vars) == 1 && c.safely() {
 				c.lendsBelow(r)
@@ -566,6 +574,9 @@ func (c *checker) define(s *syntax.DefineStmt) {
 			if _, ok := t.(*Result); ok && c.handledLater(s.Vars[i].Name) {
 				types[i] = t
 				continue
+			}
+			if t == IntLit {
+				c.tooHigh(r)
 			}
 			types[i] = c.initial(r, c.copied(r, t))
 			c.uncopied(r, t, "copied")
@@ -914,6 +925,9 @@ func (c *checker) noValue(x syntax.Expr) {
 	}
 	switch x := x.(type) {
 	case *syntax.Call:
+		if s, ok := x.Fn.(*syntax.Selector); ok && c.info != nil && c.nature(deref(c.info.typeOf(s.X))) == aFlag {
+			return // V says nothing of `x := flags.set(.a)`
+		}
 		c.errorf(x, "no-value", "`"+calleeName(x)+"()` does not return a value")
 	case *syntax.Binary:
 		if x.Op == syntax.Shl || x.Op == syntax.Arrow {
@@ -1041,7 +1055,9 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 		t := c.valued(s.Rhs[0], &Tuple{lts})
 		c.mustHandleAll(s.Rhs[0], t)
 		for i, et := range c.spread(s, len(s.Lhs), s.Rhs[0], t) {
-			c.assign(s.Lhs[i], lts[i], et, "assignment")
+			if c.strays(lts[i], et) || !c.assignable(lts[i], et) { // V converts any number here
+				c.assign(s.Lhs[i], lts[i], et, "assignment")
+			}
 			if s.Op == syntax.Assign {
 				c.rewritten(s.Lhs[i], nil, et, s.End())
 			}
@@ -1068,6 +1084,7 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 			continue
 		}
 		if blank {
+			c.typeless(r)
 			if t, ok := rt.(*Result); ok { // V lets it be
 				c.dropped(r, t)
 			}
@@ -1115,12 +1132,23 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 			if c.movesBy(s, s.Lhs[i], s.Op, lt, rt) {
 				continue
 			}
-			c.operands(r, s.Op, lt, rt)
+			told := c.told()
+			if n, ok := lt.(*Named); !ok || !identical(n, rt) || !c.isAlias(n) {
+				c.operands(r, s.Op, lt, rt)
+			}
 			c.addsStruct(r, s.Op, lt, rt)
+			if c.told() == told {
+				c.changes(s, s.Lhs[i], r, lt, rt)
+			}
 		default:
 			c.mustHandle(r, rt)
-			if !c.movesBy(s, s.Lhs[i], s.Op, lt, rt) {
-				c.addsStruct(r, s.Op, lt, rt)
+			if c.movesBy(s, s.Lhs[i], s.Op, lt, rt) {
+				continue
+			}
+			told := c.told()
+			c.addsStruct(r, s.Op, lt, rt)
+			if c.told() == told {
+				c.changes(s, s.Lhs[i], r, lt, rt)
 			}
 		}
 	}
@@ -1206,6 +1234,7 @@ func (c *checker) returnStmt(s *syntax.Return) {
 			if i < len(tup.Elems) {
 				want = tup.Elems[i]
 			}
+			c.typeless(r)
 			t := c.value(r, want)
 			c.returned(r, ret)
 			if len(s.Results) == len(tup.Elems) {
@@ -1226,6 +1255,9 @@ func (c *checker) returnStmt(s *syntax.Return) {
 				break
 			}
 			c.assignReturn(r, ret, t)
+			if t == IntLit {
+				c.inRange(r, ret, toReturn)
+			}
 		}
 	}
 	if len(s.Results) > 1 && ret != nil && known(ret) {
@@ -1338,6 +1370,7 @@ func (c *checker) forIn(s *syntax.ForIn) {
 		return
 	}
 	told := c.told()
+	c.typeless(s.X)
 	if _, ok := s.X.(*syntax.Range); ok {
 		c.takesRange(s.X)
 	}
@@ -1417,6 +1450,13 @@ func (c *checker) forIn(s *syntax.ForIn) {
 		}
 	}
 	value(val, byRef)
+	if r, ok := s.X.(*syntax.Range); ok && len(s.Vars) == 1 {
+		if _, ok := c.constInt(r.Lo); ok {
+			if o, _ := c.local(Plain(s.Vars[0].Name.Name)); o != nil {
+				o.count = true
+			}
+		}
+	}
 	_, ptr := c.under(val).(*Pointer)
 	if _, isMap := c.base(t).(*Map); isMap && byRef && !ptr && len(s.Vars) > 0 && !isOption(c.under(val)) {
 		v := s.Vars[len(s.Vars)-1]
@@ -2977,7 +3017,8 @@ func (c *checker) isVariant(n *Named, v Type, done map[*Object]bool) bool {
 	args := typeArgs(o.TypeParams(), n.Args)
 	for _, x := range c.w.info(o).variants {
 		x = subst(x, args)
-		if x == nil || identical(x, v) || identical(deref(x), deref(v)) || identical(c.under(x), c.under(v)) {
+		if x == nil || identical(x, v) || identical(deref(x), deref(v)) || identical(c.under(x), c.under(v)) ||
+			(x == Usize || x == Uint) && (v == Usize || v == Uint) { // these are one for V
 			return true
 		}
 		if in, ok := elemOf(c.under(x)).(*Named); ok && in.Name == n.Name && in.Pkg == n.Pkg { // []Any for an Any

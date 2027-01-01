@@ -53,6 +53,7 @@ type Object struct {
 	locks bool // its elements are `shared`
 	turns bool // the variable of a loop over something
 	made  bool // what it refers to was written in its definition, or in that of another one
+	count bool // it goes through a range from a number, and V takes it for any integer
 	Type  Type // of locals and fields; use World.TypeOf otherwise
 	// Import is the key of the package a ModuleObj stands for, "" if not found.
 	Import string

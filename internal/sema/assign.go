@@ -9,6 +9,9 @@ import (
 
 // assign reports a value of type from that cannot be stored in a place of type to.
 func (c *checker) assign(x syntax.Expr, to, from Type, what string) {
+	if from == IntLit {
+		c.fitsIn(x, to, what)
+	}
 	if from == Void && to != nil && known(to) {
 		c.noValue(x)
 		return
@@ -28,10 +31,16 @@ func (c *checker) assign(x syntax.Expr, to, from Type, what string) {
 	if c.assignable(to, from) {
 		if to == Voidptr && c.noAddress(x, from, what) {
 			c.errorf(x, "mismatch", what+": expected a pointer, not `"+c.fmt(settle(from))+"`")
+			return
 		}
+		if !c.converts(x, to, from, what) {
+			c.mistake(x, "mismatch", what+": expected `"+c.fmt(to)+"`, not `"+c.fmt(settle(from))+"`")
+			return
+		}
+		c.unfilled(x, to, what)
 		return
 	}
-	if c.byReference(x, to, from, what) {
+	if c.byReference(x, to, from, what) || what == "assignment" && c.sumHoldsList(to, from) {
 		return
 	}
 	if r, ok := from.(*Result); ok && c.lets(to, r, what) {
@@ -404,7 +413,7 @@ func (c *checker) assignableDepth(to, from Type, depth int) bool {
 			}
 			return c.sumHolds(n, from)
 		case EnumObj:
-			return o.HasAttr("flag") && isNumber(fu)
+			return o.HasAttr("flag") && isNumber(c.under(deref(fu)))
 		}
 	}
 	if n, ok := fu.(*Named); ok && n.foreign() && (n.Mod == "JS" || c.w.decl(c.pkg, n) == nil) {
@@ -667,25 +676,63 @@ func (c *checker) sumHolds(n *Named, t Type) bool {
 	if !known(t) {
 		return true
 	}
-	if u := c.under(t); t == IntLit || t == FloatLit || isNumber(u) && !isFloat(u) {
-		return c.sumHasNumber(n, map[*Object]bool{})
+	if u := c.under(t); isNumber(u) {
+		return c.sumHoldsNumber(n, u, false, map[*Object]bool{})
 	}
 	return c.isVariant(n, t, map[*Object]bool{})
 }
 
-func (c *checker) sumHasNumber(n *Named, done map[*Object]bool) bool {
+// sumHoldsList reports whether V lets a list of type t be assigned to one of the type to, a sum
+// type with a list of other numbers.
+func (c *checker) sumHoldsList(to, t Type) bool {
+	n, ok := c.under(to).(*Named)
+	e := c.under(elemOf(c.under(t)))
+	return ok && isNumber(e) && c.sumHoldsNumber(n, e, true, map[*Object]bool{})
+}
+
+// sumHoldsNumber reports whether a number of type t, or a list of them, fits in sum type n: V
+// takes it for any number that n lists, not only for one of the same type.
+func (c *checker) sumHoldsNumber(n *Named, t Type, list bool, done map[*Object]bool) bool {
 	o := c.w.decl(c.pkg, n)
 	if o == nil || done[o] {
 		return o == nil
 	}
 	done[o] = true
+	args := typeArgs(o.TypeParams(), n.Args)
 	for _, v := range c.w.info(o).variants {
+		if inner, wrapped := unwrap(subst(v, args)); wrapped {
+			v = inner
+		} else {
+			v = subst(v, args)
+		}
 		u := c.under(v)
-		if u == nil || isNumber(u) {
+		if list && isNumber(c.under(elemOf(u))) {
 			return true
 		}
-		if inner, ok := u.(*Named); ok {
-			if io := c.w.decl(c.pkg, inner); io != nil && io.Kind == SumObj && c.sumHasNumber(inner, done) {
+		switch u := u.(type) {
+		case nil, *TypeParam:
+			return true
+		case *Basic:
+			switch {
+			case list || !isNumber(u):
+			case u == Char:
+				if t == U8 || t == Char {
+					return true
+				}
+			case isFloat(u):
+				if t != Char && !c.isWord(t) {
+					return true
+				}
+			case t != Char && !isFloat(t):
+				return true
+			}
+		case *Named:
+			io := c.w.decl(c.pkg, u)
+			switch {
+			case io == nil || io.Kind == InterfaceObj:
+				return true
+			case io.Kind == SumObj && c.sumHoldsNumber(u, t, list, done),
+				io.Kind == EnumObj && io.HasAttr("flag") && !list && !isFloat(t) && t != Char && !c.isWord(t):
 				return true
 			}
 		}
@@ -757,7 +804,7 @@ func (c *checker) cannotApply(x syntax.Node, op syntax.Kind, a, b Type) {
 	if op >= syntax.Assign {
 		name = name[:len(name)-1]
 	}
-	c.errorf(x, "mismatch", "`"+name+"` cannot be applied to `"+c.fmt(settle(a))+"` and `"+c.fmt(settle(b))+"`")
+	c.mistake(x, "mismatch", "`"+name+"` cannot be applied to `"+c.fmt(settle(a))+"` and `"+c.fmt(settle(b))+"`")
 }
 
 // addsStruct reports a struct b that changes a number or a text a, as in `n += b`.

@@ -73,8 +73,8 @@ func (w *World) missing(o *Object, given map[string]bool, inside []*Object, pref
 	return out
 }
 
-// unfilled reports a list of a fixed length, or with a `len`, whose elements have no value by themselves, and were given none.
-func (c *checker) unfilled(x *syntax.StructLit, t Type) {
+// lacksElements reports a list of a fixed length, or with a `len`, whose elements have no value by themselves, and were given none.
+func (c *checker) lacksElements(x *syntax.StructLit, t Type) {
 	_, fixed := t.(*Fixed)
 	long := fixed
 	for _, f := range x.Fields {
@@ -159,30 +159,6 @@ func (c *checker) firstVariant(x *syntax.StructLit, o *Object) {
 	}
 }
 
-// absent reports x, an element of type t of a map, if it is read as if it was there and there is no value of its type for when
-// it is not.
-func (c *checker) absent(x *syntax.Index, t Type) {
-	u := c.under(t)
-	if b, ok := u.(*Basic); ok && !isRawPointer(b) || !c.safely() {
-		return
-	}
-	what := ""
-	switch u := u.(type) {
-	case *Fn:
-		what = "a function"
-	case *Named:
-		if o := c.w.decl(c.pkg, u); o != nil && o.Kind == SumObj {
-			what = "a sum type"
-		}
-	}
-	if what == "" && c.points(t, 0) {
-		what = "a reference"
-	}
-	if what != "" {
-		c.rule(syntax.Span{P: int32(x.X.End()), E: int32(x.End())}, Error, "map-value", what+" has no value for a key that is missing: handle that with an `or {}` block")
-	}
-}
-
 // points reports whether a value of type t has references in it that the code here can get to.
 func (c *checker) points(t Type, depth int) bool {
 	if depth > 15 {
@@ -201,7 +177,7 @@ func (c *checker) points(t Type, depth int) bool {
 		return c.points(u.Key, depth+1) || c.points(u.Val, depth+1)
 	case *Named:
 		o := c.w.decl(c.pkg, u)
-		if o == nil || o.Kind != StructObj || o.Lang != "" {
+		if o == nil || o.Kind != StructObj {
 			return false
 		}
 		known, ok := c.pointing[o]
@@ -214,7 +190,7 @@ func (c *checker) points(t Type, depth int) bool {
 		c.pointing[o] = false // while its own fields are looked at
 		in, args := c.w.info(o), typeArgs(o.TypeParams(), u.Args)
 		has := slices.ContainsFunc(in.fields, func(f *Object) bool {
-			return (f.Pub || o.Pkg == c.pkg) && c.points(subst(f.Type, args), depth+1)
+			return (f.Pub || o.Pkg == c.pkg || o.Lang != "") && c.points(subst(f.Type, args), depth+1)
 		}) || slices.ContainsFunc(in.embeds, func(t Type) bool { return c.points(subst(t, args), depth+1) })
 		c.pointing[o] = has
 		return has

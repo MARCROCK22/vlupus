@@ -3455,11 +3455,11 @@ fn (b Book) open() {}
 
 fn main() {
 	mut sizes := [2, 1]
-	sizes.sort_with_compare(fn (a &string, b &string) int {
-		return a.len - b.len
+	sizes.sort_with_compare(fn (a &int, b voidptr) int {
+		return *a
 	})
 	mut pages := [&Page{}]
-	pages.sort_with_compare(fn (a Page, b Page) int {
+	pages.sort_with_compare(fn (a &&Page, b &&Page) int {
 		return a.n - b.n
 	})
 	mut two := [2, 1]!

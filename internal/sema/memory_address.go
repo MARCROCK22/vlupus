@@ -23,10 +23,10 @@ func (c *checker) addressed(x *syntax.Unary, t Type) {
 	case *syntax.StructLit, *syntax.ArrayLit, *syntax.MapLit, *syntax.AsExpr, *syntax.BadExpr:
 		return
 	case *syntax.Call:
-		if x.X != at && c.converts(v) { // &(int(x)) is not &int(x)
+		if x.X != at && c.mayConvert(v) { // &(int(x)) is not &int(x)
 			break
 		}
-		if c.converts(v) {
+		if c.mayConvert(v) {
 			return
 		}
 	case *syntax.Index:
@@ -72,8 +72,8 @@ func (c *checker) addressed(x *syntax.Unary, t Type) {
 	c.rule(x, Error, "address", "`"+c.text(at)+"` has no address: keep it in a variable first")
 }
 
-// converts reports whether x is a conversion, or can be one.
-func (c *checker) converts(x *syntax.Call) bool {
+// mayConvert reports whether x is a conversion, or can be one.
+func (c *checker) mayConvert(x *syntax.Call) bool {
 	if syntax.Casts(x.Fn) {
 		return true
 	}

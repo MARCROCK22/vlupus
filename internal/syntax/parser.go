@@ -1087,6 +1087,7 @@ func (p *parser) enumDecl(start int32, attrs []*Attr, pub bool) Stmt {
 	var field func()
 	field = func() {
 		if p.k() == Dollar && p.peek(1).Kind == KwIf {
+			d.Choice = true
 			p.comptimeFields(field)
 			return
 		}
@@ -1114,7 +1115,10 @@ func (p *parser) enumDecl(start int32, attrs []*Attr, pub bool) Stmt {
 		f.Attrs = append(f.Attrs, p.fieldAttrs()...)
 		f.Span = p.span(from)
 		d.Fields = append(d.Fields, f)
-		p.comma()
+		if p.k() == Comma {
+			f.Comma = p.pos()
+			p.next()
+		}
 	}
 	p.list(RBrace, field)
 	d.Span = p.span(start)

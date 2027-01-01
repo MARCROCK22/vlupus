@@ -1,6 +1,8 @@
 package sema
 
 import (
+	"math"
+	"math/bits"
 	"slices"
 	"strconv"
 	"strings"
@@ -288,8 +290,9 @@ func (c *checker) enumRules(d *syntax.EnumDecl, objs []*Object) {
 	if len(d.Name.Name) == 1 && isCapital(d.Name.Name[0]) {
 		c.rule(d.Name, Error, "name", "an enum cannot have a name of one letter: they are for type parameters")
 	}
-	several := hasAttr(d.Attrs, c.unit.File.Src, "_allow_multiple_values") || c.unit.File.Translated
+	several, flag := c.repeats(d), hasAttr(d.Attrs, c.unit.File.Src, "flag")
 	names, numbers := map[string]bool{}, map[int64]string{}
+	comma, moved := false, int64(0) // V takes a comma for one more value, which has no name
 	for _, f := range d.Fields {
 		name := f.Name.Name // V tells `none` from `@none`
 		if name == "" {
@@ -298,28 +301,48 @@ func (c *checker) enumRules(d *syntax.EnumDecl, objs []*Object) {
 		if name[0] != '_' {
 			c.lower(f.Name, "value of an enum")
 		}
+		if d.Choice {
+			continue
+		}
+		if f.Value != nil {
+			moved = 0
+		}
+		var n enumNumber
+		if i := slices.IndexFunc(objs, func(o *Object) bool { return o.Node == syntax.Node(f) }); i >= 0 && !several {
+			n = c.env.number(objs[i])
+		}
+		if flag {
+			n.n = int64(bits.TrailingZeros64(uint64(n.n)))
+		}
+		if n.n += moved; d.Base == nil && !flag && n.n > math.MaxInt32 && n.n <= math.MaxUint32 {
+			n.n = int64(int32(n.n)) // they are the same for an int
+		}
 		if names[name] && Plain(name) != "none" {
 			c.rule(f.Name, Error, "redefined", "there is already a value `"+name+"`")
-			continue
-		}
-		names[name] = true
-		i := slices.IndexFunc(objs, func(o *Object) bool { return o.Node == syntax.Node(f) })
-		if i < 0 || several {
-			continue
-		}
-		n := c.env.number(objs[i])
-		if !n.ok {
-			continue
-		}
-		if old, is := numbers[n.n]; is {
+		} else if old, is := numbers[n.n]; n.ok && is {
 			at := syntax.Node(f.Name)
 			if f.Value != nil {
 				at = f.Value
 			}
-			c.rule(at, Error, "redefined", "`"+old+"` is already "+strconv.FormatInt(n.n, 10))
+			text := "`" + old + "` is already " + strconv.FormatInt(n.n, 10)
+			if old == "," {
+				text = "V gives the " + strconv.FormatInt(n.n, 10) + " to the comma that is before: an enum has no commas between its values"
+			}
+			c.rule(at, Error, "redefined", text)
+		} else if names[name] = true; n.ok {
+			numbers[n.n] = name
+		}
+		if f.Comma == 0 {
 			continue
 		}
-		numbers[n.n] = name
+		at := syntax.Span{P: f.Comma, E: f.Comma + 1}
+		if _, is := numbers[n.n+1]; comma || n.ok && is {
+			c.rule(at, Error, "redefined", "an enum has no commas between its values: write each one in its line")
+		} else if n.ok {
+			numbers[n.n+1] = ","
+		}
+		comma = true
+		moved++
 	}
 }
 
@@ -382,6 +405,8 @@ func (c *checker) overwritten(x syntax.Expr, op syntax.Kind) {
 		}
 		if c.under(t) == String {
 			c.rule(y, Error, "assign", "a string cannot change: `"+op.String()+"` cannot write to its bytes")
+		} else if n, ok := deref(t).(*Named); ok && c.defines(n, "[]") && !c.defines(n, "[]=") {
+			c.rule(y, Error, "assign", "`"+c.fmt(n)+"` has no method `[]=`, which writes to its elements")
 		}
 	case *syntax.Selector:
 		if _, inParens := x.(*syntax.Paren); inParens || free || c.fn != nil && c.fn.unsafe || Plain(y.Sel.Name) != "len" {

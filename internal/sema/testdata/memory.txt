@@ -1729,15 +1729,15 @@ fn main() {
 	calls := map[string]fn (){}
 	names := map[string]string{}
 	mut inner := map[string]map[string]&Point{}
-	_ := points['a'] // ERROR a reference has no value for a key that is missing: handle that with an `or {}` block
-	_ := points['a'].x // ERROR a reference has no value for a key that is missing: handle that with an `or {}` block
-	use(points['a']) // ERROR a reference has no value for a key that is missing: handle that with an `or {}` block
-	println(points['a']) // ERROR a reference has no value for a key that is missing: handle that with an `or {}` block
-	_ := nodes['a'] // ERROR a reference has no value for a key that is missing: handle that with an `or {}` block
-	_ := lists['a'] // ERROR a reference has no value for a key that is missing: handle that with an `or {}` block
-	_ := items['a'] // ERROR a sum type has no value for a key that is missing: handle that with an `or {}` block
-	_ := inner['a'] // ERROR a reference has no value for a key that is missing: handle that with an `or {}` block
-	calls['a']() // ERROR a function has no value for a key that is missing: handle that with an `or {}` block
+	_ := points['a'] // ERROR a value for a key that is missing would point to nothing: say what to do then, as in `m[key] or { ... }`
+	_ := points['a'].x // ERROR a value for a key that is missing would point to nothing: say what to do then, as in `m[key] or { ... }`
+	use(points['a']) // ERROR a value for a key that is missing would point to nothing: say what to do then, as in `m[key] or { ... }`
+	println(points['a']) // ERROR a value for a key that is missing would point to nothing: say what to do then, as in `m[key] or { ... }`
+	_ := nodes['a'] // ERROR a value for a key that is missing would point to nothing: say what to do then, as in `m[key] or { ... }`
+	_ := lists['a'] // ERROR a value for a key that is missing would point to nothing: say what to do then, as in `m[key] or { ... }`
+	_ := items['a'] // ERROR there is no `Item` for a key that is missing: say what to do then, as in `m[key] or { ... }`
+	_ := inner['a'] // ERROR a value for a key that is missing would point to nothing: say what to do then, as in `m[key] or { ... }`
+	calls['a']() // ERROR there is no `fn ()` for a key that is missing: say what to do then, as in `m[key] or { ... }`
 	_ := plain['a']
 	_ := names['a']
 	_ := points['a'] or { &Point{} }

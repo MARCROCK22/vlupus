@@ -194,18 +194,19 @@ type checker struct {
 	lastEnd int32
 	// typeArgs is the index whose left side is being typed: x.name[T] may be a
 	// generic method.
-	typeArgs *syntax.Index
-	recvArgs []Type               // those of the type that declares the method in typeArgs
-	explicit map[string]Type      // the type arguments of name[T], once it has been typed
-	callee   syntax.Expr          // what the call being typed calls
-	typed    syntax.Expr          // what is a type, although it is written like a value
-	asked    syntax.Expr          // what an `or`, a `!` or a `?` is for
-	sure     syntax.Expr          // an element of a map that is assigned to, or only used if it is there
-	pointing map[*Object]bool     // whether a struct has references in it
-	made     syntax.Expr          // the type of a literal, or its name
-	nameOnly bool                 // V finds the types of the modules that are imported without their module
-	ending   *syntax.OrExpr       // that ends the block being typed, and need not have a value
-	imports  []*syntax.ImportDecl // the ones that have been used
+	typeArgs  *syntax.Index
+	recvArgs  []Type               // those of the type that declares the method in typeArgs
+	explicit  map[string]Type      // the type arguments of name[T], once it has been typed
+	callee    syntax.Expr          // what the call being typed calls
+	converted *syntax.Lit          // the number that is given to a conversion
+	typed     syntax.Expr          // what is a type, although it is written like a value
+	asked     syntax.Expr          // what an `or`, a `!` or a `?` is for
+	sure      syntax.Expr          // an element of a map that is assigned to, or only used if it is there
+	pointing  map[*Object]bool     // whether a struct has references in it
+	made      syntax.Expr          // the type of a literal, or its name
+	nameOnly  bool                 // V finds the types of the modules that are imported without their module
+	ending    *syntax.OrExpr       // that ends the block being typed, and need not have a value
+	imports   []*syntax.ImportDecl // the ones that have been used
 	// ends is the last call to a function that never returns.
 	ends      *syntax.Call
 	self      *syntax.Param     // the receiver of the method being read
@@ -525,8 +526,12 @@ func (c *checker) topLevel(stmts []syntax.Stmt) {
 					}
 					if spec.Value != nil {
 						used := len(c.info.uses)
-						if s, ok := c.value(spec.Value, nil).(*Tuple); ok {
+						c.typeless(spec.Value)
+						t := c.value(spec.Value, nil)
+						if s, ok := t.(*Tuple); ok {
 							c.severalValues(spec.Value, s)
+						} else if t == IntLit {
+							c.tooHigh(spec.Value)
 						}
 						c.circular(spec, c.info.uses[used:])
 					}
@@ -544,6 +549,9 @@ func (c *checker) topLevel(stmts []syntax.Stmt) {
 						t = c.typ(spec.Type)
 					}
 					if spec.Value != nil {
+						if spec.Type == nil {
+							c.typeless(spec.Value)
+						}
 						c.value(spec.Value, t)
 					}
 				})
@@ -815,6 +823,7 @@ func (c *checker) fields(fields []*syntax.Field, objs []*Object, asked bool) {
 			t = c.typ(f.Type)
 			if !asked {
 				c.fieldTypeRules(f, t)
+				c.hashable(f.Type, t)
 			}
 		}
 		if f.Name != nil {
@@ -894,27 +903,13 @@ func (c *checker) enumDecl(d *syntax.EnumDecl) {
 }
 
 func (c *checker) enumBody(d *syntax.EnumDecl, o *Object) {
-	if d.Base != nil {
-		c.typ(d.Base)
-	}
 	var own Type
 	var objs []*Object
 	if o != nil {
 		own, objs = named(o, nil), c.w.info(o).fields
 	}
 	c.enumRules(d, objs)
-	for i, f := range d.Fields {
-		c.attributes(f.Attrs)
-		c.attrRules(f.Attrs, "value", f.Name)
-		if i < len(objs) {
-			c.def(f.Name, objs[i], nil)
-		}
-		if f.Value != nil {
-			c.mute++ // values may refer to earlier ones by their bare name
-			c.value(f.Value, own)
-			c.mute--
-		}
-	}
+	c.enumValues(d, own, objs)
 }
 
 func (c *checker) open(n syntax.Node) *Scope {

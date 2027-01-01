@@ -30,8 +30,19 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		if elem, ok := takesElements(sel, x, c.base(recv)); ok {
 			return c.arrayCall(x, sel, ft, m, elem, want)
 		}
-		if list, ok := c.base(recv).(*Array); ok && sel.Sel.Name == "sort" && len(x.Args) == 0 && !c.ordered(list.Elem) {
-			c.errorf(sel.Sel, "condition", "`"+c.fmt(list.Elem)+"` does not define `<`, so `sort` needs a condition, such as `a.x < b.x`")
+		if list, ok := c.base(recv).(*Array); ok {
+			switch name := sel.Sel.Name; name {
+			case "sort", "sorted":
+				if len(x.Args) == 0 && !c.ordered(list.Elem) {
+					c.errorf(sel.Sel, "condition", "`"+c.fmt(list.Elem)+"` does not define `<`, so `"+name+"` needs a condition, such as `a.x < b.x`")
+				}
+			case "insert", "prepend":
+				defer c.inserts(x, name, recv)
+			case "sort_with_compare", "sorted_with_compare":
+				defer c.comparator(x, name, recv, c.told())
+			}
+		} else if sel.Sel.Name == "from" && len(x.Args) == 1 && m != nil && m.Obj == nil {
+			defer c.fromWhat(x)
 		}
 		if list, ok := sel.X.(*syntax.ArrayLit); ok && sel.Sel.Name == "to_fixed_size" {
 			if elem := elemOf(c.under(recv)); elem != nil {
@@ -140,16 +151,37 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 			if _, enum := a.X.(*syntax.EnumVal); !enum {
 				w = c.under(t.T)
 			}
+			number, written := writtenIn(a.X)
+			if written {
+				c.converted = number.lit
+			}
+			if _, ok := bare(a.X).(*syntax.MapLit); ok { // V does not look at what it has
+				w = nil
+			}
 			at := c.gives(a.X, w)
 			if n == 1 {
 				c.madeReference(x, t.T, at)
 				c.recast(x, t.T, at)
 				c.castsPointer(x, t.T, at)
 			}
+			if written {
+				c.inRange(a.X, t.T, toConvert)
+			}
 			if b, ok := c.under(at).(*Basic); ok && b == String && known(t.T) && isNumber(c.under(t.T)) && c.under(t.T) != Isize {
-				c.errorf(a.X, "cast", "a string cannot be cast to `"+c.fmt(t.T)+"`: use `."+c.fmt(c.under(t.T))+"()`")
+				use := "." + c.fmt(c.under(t.T)) + "()"
+				switch c.under(t.T) {
+				case Rune:
+					use = ".runes()"
+				case Char:
+					use = "[0]"
+				}
+				c.mistake(a.X, "cast", "a string cannot be cast to `"+c.fmt(t.T)+"`: use `"+use+"`")
 			} else if len(x.Args) == 1 && !c.badCast(a.X, t.T, at) {
+				told := c.told()
 				c.convert(a.X, t.T, at)
+				if c.told() == told {
+					c.cast(a.X, t.T, at)
+				}
 			}
 		}
 		if len(c.bare) > 0 {
@@ -222,7 +254,7 @@ func (c *checker) convert(x syntax.Expr, to, from Type) {
 	}
 	switch u := c.under(to).(type) {
 	case *Basic:
-		if u == Uint || u == Usize || u == Isize { // V takes anything for them
+		if u == Uint || u == Usize || u == Isize || u == Char { // V takes anything for them
 			return
 		}
 		if isNumber(u) || u == String {
@@ -658,7 +690,11 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 			c.errorf(a.X, "mismatch", "`"+name+"` expects a pointer, which a value written in the call does not have")
 			continue
 		}
-		c.argument(a, pt, at, name, p, pos)
+		if at == IntLit && pos <= len(f.Params) && !(obj != nil && obj.Pkg == c.w.Builtin && (obj.Name == "contains" || strings.HasSuffix(obj.Name, "index"))) {
+			c.inRange(a.X, pt, toPass)
+		}
+		c.unfilled(a.X, pt, "argument")
+		c.argument(a, pt, at, name, p, pos, pos > len(f.Params))
 	}
 	if counts && !spread && !doubt {
 		c.argCount(x, f, name, pos, options != nil && !filled)
@@ -767,7 +803,9 @@ func (c *checker) implement(param, t Type, m map[string]Type) {
 // anyArgument lists the functions of builtin that take a value of any type.
 var anyArgument = map[string]bool{"print": true, "println": true, "eprint": true, "eprintln": true, "panic": true, "copy": true}
 
-func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, pos int) {
+// argument looks at a, of type at, given for the parameter p of the function called name. later
+// tells that it is one of the last values of a variadic function, which V converts more easily.
+func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, pos int, later bool) {
 	if _, wrapped := unwrap(at); wrapped && (c.takesAll(pt) || pt == Voidptr && isPlace(a.X)) {
 		return
 	}
@@ -791,6 +829,16 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 	c.lending = false
 	if !fits {
 		c.misfit(a.X, pt, at, name, p, pos)
+		return
+	}
+	holds := pt
+	if name == "malloc" {
+		holds = Isize // whatever its declaration says
+	}
+	if !c.converts(a.X, pt, at, "argument") || known(p.Type) && !c.unit.File.Translated && !anyInt(name) && !later && c.mayLose(a.X, holds, at) {
+		if !c.unlimitedBody() {
+			c.misfit(a.X, pt, at, name, p, pos)
+		}
 		return
 	}
 	if p.Mut && !a.Mut {
@@ -1050,6 +1098,9 @@ func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Me
 			c.errorf(arg, "condition", "`"+name+"` needs a `bool` for each pair of elements, not `"+c.fmt(settle(gives))+"`")
 		}
 	}
+	if c.told() == told {
+		c.callback(name, arg, at, elem)
+	}
 	for _, a := range x.Args[1:] {
 		c.value(a.X, nil)
 	}
@@ -1075,6 +1126,9 @@ func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Me
 		c.retype(sel.Sel, &Fn{Params: []Param{{Name: "callback", Type: &Fn{Params: []Param{{Type: elem}}, Ret: out.Elem}}}, Ret: out})
 		return out
 	case "filter", "any", "all":
+		if isLambda { // V does not look at what it gives
+			break
+		}
 		if b, ok := c.under(at).(*Basic); ok && b != Bool && b != Nil && b != Void || c.isStruct(at) {
 			c.errorf(arg, "condition", "`"+name+"` needs a `bool` for each element, not `"+c.fmt(settle(at))+"`")
 		}
@@ -1085,13 +1139,25 @@ func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Me
 	return nil
 }
 
-// ordered reports whether there is an order for the values of t: a struct needs its own.
+// ordered reports whether there is an order for the values of t: a struct needs its own, as
+// all that is not a number or a text.
 func (c *checker) ordered(t Type) bool {
-	u, ok := c.under(t).(*Named)
-	if !ok || len(c.tparams) > 0 {
+	if len(c.tparams) > 0 {
 		return true
 	}
-	if o := c.w.decl(c.pkg, u); o == nil || o.Kind != StructObj {
+	u, ok := c.under(t).(*Named)
+	if !ok {
+		n, isAlias := t.(*Named)
+		switch c.under(t).(type) {
+		case *Array, *Fixed, *Map:
+			if isAlias {
+				_, isAlias = c.ownMethod(n, "<")
+			}
+			return isAlias
+		}
+		return true
+	}
+	if o := c.w.decl(c.pkg, u); o == nil || o.Kind != StructObj && o.Kind != SumObj && o.Kind != InterfaceObj {
 		return true
 	}
 	for _, n := range []Type{t, u} { // t may be an alias

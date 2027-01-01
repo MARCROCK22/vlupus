@@ -1023,11 +1023,8 @@ func (e *env) number(o *Object) enumNumber {
 	in.enums = asked
 	asked.open++
 	next := enumNumber{ok: true}
-	for i, f := range d.Fields {
-		switch {
-		case flag:
-			next.n = 1 << i
-		case f.Value != nil:
+	for _, f := range d.Fields { // those of a flag are the places of their bits
+		if f.Value != nil {
 			next = enumNumber{}
 			next.n, next.ok = in.evalInt(f.Value, 0)
 			if x, isLit := f.Value.(*syntax.Lit); !next.ok && isLit {
@@ -1035,7 +1032,9 @@ func (e *env) number(o *Object) enumNumber {
 				next.n, next.big = int64(n), err == nil
 			}
 		}
-		all[f] = next
+		if all[f] = next; flag {
+			all[f] = enumNumber{n: 1 << uint64(next.n), ok: next.ok && uint64(next.n) < 64}
+		}
 		if next.ok {
 			in.numbers[Plain(f.Name.Name)] = next.n
 		}
