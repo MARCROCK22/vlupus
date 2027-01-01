@@ -173,6 +173,7 @@ type fnInfo struct {
 	// lost tells that what follows depends on a mistake before, such as a name that does not
 	// exist in `x != none`. Only names that do not exist are reported there.
 	lost bool
+	self *syntax.Param // the receiver of a method `str`, see again
 }
 
 type checker struct {
@@ -514,7 +515,9 @@ func (c *checker) topLevel(stmts []syntax.Stmt) {
 						c.typ(spec.Type)
 					}
 					if spec.Value != nil {
+						used := len(c.info.uses)
 						c.value(spec.Value, nil)
+						c.circular(spec, c.info.uses[used:])
 					}
 				})
 			}
@@ -1053,6 +1056,7 @@ func (c *checker) bind(id *syntax.Ident, k Kind, t Type, mut bool) *Object {
 	c.declare(o)
 	if o.Name != "_" {
 		c.def(id, o, t)
+		c.hides(id, o.Name)
 	}
 	return o
 }
@@ -1341,6 +1345,7 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 		if c.given != nil {
 			c.fn.own = nil
 		}
+		c.fn.self = c.itself(d)
 		generic := len(c.tparams) > 0
 		if (generic || c.given != nil) && d.Receiver != nil && d.Receiver.Name != nil {
 			c.fn.recv = c.receiverType(d)

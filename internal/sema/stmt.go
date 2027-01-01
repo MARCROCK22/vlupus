@@ -103,6 +103,7 @@ func (c *checker) stmt(s syntax.Stmt) {
 			}
 		}
 	case *syntax.ConstDecl:
+		c.inner(s)
 		for _, spec := range s.Specs {
 			if spec.Value != nil {
 				c.bind(spec.Name, VarObj, c.value(spec.Value, nil), false).used = true

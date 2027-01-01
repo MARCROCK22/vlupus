@@ -31,10 +31,11 @@ type Info struct {
 	was  *syntax.FnDecl
 	base *Unit
 
-	read  instances
-	whole atomic.Bool // all the parts have been checked
-	once  sync.Once
-	sum   sum
+	read    instances
+	whole   atomic.Bool // all the parts have been checked
+	once    sync.Once
+	sum     sum
+	globals globals
 }
 
 // sum is what all the parts of a file have to say together.

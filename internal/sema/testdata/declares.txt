@@ -2779,3 +2779,284 @@ fn main() {
 	rf(Pt{}) // ERROR `rf` expects `&Ia` for `s`, not `Pt`: its method `a` needs a `mut` receiver: declare it after `mut:` in the interface
 	rf(&Pt{}) // ERROR `rf` expects `&Ia` for `s`, not `&Pt`: its method `a` needs a `mut` receiver: declare it after `mut:` in the interface
 }
+
+-- recursive_str.v --
+struct Point {
+	x int
+}
+
+fn (p Point) str() string {
+	if p.x == 0 {
+		return '${p}' // ERROR this calls the method `str` that it is in, and never ends: use the fields of `p`
+	}
+	if p.x == 1 {
+		return p.str() // ERROR this calls the method `str` that it is in, and never ends: use the fields of `p`
+	}
+	println(p) // ERROR this calls the method `str` that it is in, and never ends: use the fields of `p`
+	return (*(&p)).str() // ERROR this calls the method `str` that it is in, and never ends: use the fields of `p`
+}
+
+struct Plain {
+	x int
+}
+
+fn (p Plain) str() string {
+	if false {
+		return p.str()
+	}
+	println(p.x)
+	other := Plain{p.x + 1}
+	if p.x < 3 {
+		return other.str()
+	}
+	return '${p.x} ${p.name()}'
+}
+
+fn (p Plain) name() string {
+	return 'plain ${p.x}'
+}
+
+struct Done {
+	x int
+}
+
+fn (d Done) str() string {
+	return 'done ${d.x}'
+	println(d) // ERROR this is never reached
+}
+
+type Shape = Plain | Point
+
+fn (s Shape) str() string {
+	if s is Point {
+		return s.str()
+	}
+	return match s {
+		Plain { s.str() }
+		Point { '${s}' }
+	}
+}
+
+struct Wrapped[T] {
+	value T
+}
+
+fn (w Wrapped[T]) str() string {
+	return '${w.value}'
+}
+
+fn main() {
+	println(Point{})
+	println(Plain{})
+	println(Done{})
+	println(Shape(Point{}))
+	println(Wrapped[int]{})
+}
+
+-- constant_cycles.v --
+const alone = alone + 0 // ERROR the value of `alone` depends on itself
+const first = second + 1 // ERROR the value of `first` depends on itself
+const second = first + 1 // ERROR the value of `second` depends on itself
+const one_of = two_of // ERROR the value of `one_of` depends on itself
+const two_of = three_of // ERROR the value of `two_of` depends on itself
+const three_of = one_of // ERROR the value of `three_of` depends on itself
+
+// this one is not in the cycle that it leads to
+const leads = alone
+
+fn main() {
+	println(1)
+}
+
+-- shadowed_globals.v --
+@[has_globals]
+module main
+
+__global devices = 1
+__global counter int
+__global (
+	gone int
+	text = 'a'
+)
+
+struct Item {
+	devices int
+}
+
+enum Kind {
+	counter
+	gone
+}
+
+interface Holder {
+	hold(counter int)
+}
+
+type Holds = fn (counter int)
+
+fn C.hold(counter int)
+
+fn pair() (int, int) {
+	return 1, 2
+}
+
+fn maybe() ?int {
+	return 1
+}
+
+fn takes(devices int) {} // ERROR `devices` is already the name of a global variable: use another one
+
+fn takes_any[T](gone T) { // ERROR `gone` is already the name of a global variable: use another one
+	counter := 1 // ERROR `counter` is already the name of a global variable: use another one
+	println(counter)
+}
+
+fn (i Item) hold(counter int) { // ERROR `counter` is already the name of a global variable: use another one
+	println(i.devices)
+}
+
+fn (i Item) counter() int {
+	return i.devices
+}
+
+fn main() {
+	devices := 2 // ERROR `devices` is already the name of a global variable: use another one
+	println(devices)
+	mut counter := 5 // ERROR `counter` is already the name of a global variable: use another one
+	counter++
+	gone, other := pair() // ERROR `gone` is already the name of a global variable: use another one
+	_ = other + gone
+	for text in ['a'] { // ERROR `text` is already the name of a global variable: use another one
+		println(text)
+	}
+}
+
+fn loops() {
+	for devices, x in [1] { // ERROR `devices` is already the name of a global variable: use another one
+		println(x + devices)
+	}
+	if gone := maybe() { // ERROR `gone` is already the name of a global variable: use another one
+		println(gone)
+	}
+	f := fn (devices int) int { // ERROR `devices` is already the name of a global variable: use another one
+		return devices
+	}
+	println([1].map(|counter| counter + 1)) // ERROR `counter` is already the name of a global variable: use another one
+	println(f(1))
+}
+
+fn steps() {
+	g := fn [devices] () int { // ERROR `devices` is a global variable: use it without capturing it
+		return 1
+	}
+	println(g())
+	for devices := 0; devices < 3; devices++ { // ERROR `devices` is already the name of a global variable: use another one
+	}
+}
+
+fn uses() {
+	devices = 3
+	counter++
+	devices2 := gone
+	println(text + Item{ devices: devices2 }.devices.str())
+	h := fn () int {
+		return devices
+	}
+	println(h())
+	for _ in 0 .. gone {
+	}
+}
+
+-- global_receiver.v --
+@[has_globals]
+module main
+
+__global text = 'a'
+
+struct Item {
+	n int
+}
+
+fn (text Item) print() { // ERROR `text` is already the name of a global variable: use another one
+	println(text.n)
+}
+
+fn (i Item) text() int {
+	return i.n
+}
+
+fn main() {
+	Item{}.print()
+	println(Item{}.text())
+	println(text)
+}
+
+-- constant_cycles_in_values.v --
+struct Item {
+	n int
+}
+
+const wide = [tall] // ERROR the value of `wide` depends on itself
+const tall = wide.len // ERROR the value of `tall` depends on itself
+const item = Item{
+	n: part // ERROR the value of `item` depends on itself
+}
+const part = item.n // ERROR the value of `part` depends on itself
+const text = 'a ${text}' // ERROR the value of `text` depends on itself
+const given = twice(given) // ERROR the value of `given` depends on itself
+const either = if either > 1 { 1 } else { 2 } // ERROR the value of `either` depends on itself
+
+fn twice(a int) int {
+	return a * 2
+}
+
+fn main() {
+	println(1)
+}
+
+-- constants_without_cycles.v --
+struct Item {
+	n int
+}
+
+const counted = count()
+const maker = fn () int {
+	return made
+}
+const made = maker()
+const count = 3
+const n = Item{
+	n: 2
+}
+const fixed = [&fixed[0]]!
+const length = [1, 2].map(fn (width int) int {
+	return width * 2
+})
+const width = length.len
+const base = 1
+const double = base + base
+const four = double + double
+
+fn count() int {
+	return counted
+}
+
+fn main() {
+	println(four)
+}
+
+-- constants_inside.v --
+const count = 3
+
+fn main() {
+	const inside = 1 // ERROR a constant can only be declared outside of functions: use `:=` here
+	if count > 2 {
+		const deep = 2 // ERROR a constant can only be declared outside of functions: use `:=` here
+		println(deep)
+	}
+	f := fn () int {
+		const local = 1 // ERROR a constant can only be declared outside of functions: use `:=` here
+		return local
+	}
+	println(inside + f())
+}

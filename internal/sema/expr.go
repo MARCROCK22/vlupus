@@ -136,6 +136,8 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 				c.dropped(p, r)
 			} else if t == Void {
 				c.noValue(p)
+			} else if c.fn != nil && c.fn.self != nil {
+				c.again(p)
 			}
 		}
 		for _, w := range x.Formats { // V only looks at a name, and goes without the rest
@@ -2333,6 +2335,9 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 	for i, v := range x.Captures {
 		o, near := c.local(Plain(v.Name.Name))
 		if o == nil {
+			if c.needless(v.Name) {
+				continue
+			}
 			if g := c.lookup(Plain(v.Name.Name)); g == nil {
 				c.errorf(v.Name, "undefined", "undefined name `"+v.Name.Name+"`")
 			}

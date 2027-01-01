@@ -143,6 +143,9 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		}
 		return t.T
 	case *Fn:
+		if c.fn != nil && c.fn.self != nil {
+			c.printsAgain(x, obj)
+		}
 		return c.callFn(x, t, obj, as)
 	}
 	if u, ok := c.base(ft).(*Fn); ok && u != nil {
