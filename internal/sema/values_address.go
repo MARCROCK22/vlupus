@@ -53,6 +53,11 @@ func (c *checker) unpointed(x *syntax.Unary, t Type) {
 	if !c.plain() || c.isReference(x.X) || !known(t) && !onlyShort(x.X) {
 		return
 	}
+	if id, ok := bare(x.X).(*syntax.Ident); ok { // the variable of a loop over references
+		if o, _ := c.local(Plain(id.Name)); o != nil && o.boxed {
+			return
+		}
+	}
 	if p := path(x.X); p != "" && c.casts > 0 {
 		if _, cast := c.findCast(p); cast && !c.isSum(c.whole(x.X)) {
 			return

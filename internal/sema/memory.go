@@ -56,8 +56,14 @@ func (c *checker) noFunction(at, x syntax.Expr, to, from Type, what string) bool
 	if wrapped && at != nil && !isA[*syntax.Selector](at) || !wrapped && (c.unsafe > 0 || c.fn != nil && c.fn.unsafe) {
 		return false
 	}
-	if _, ok := c.under(inner).(*Fn); !ok {
+	want, ok := c.under(inner).(*Fn)
+	if !ok {
 		return false
+	}
+	if call, ok := bare(x).(*syntax.Call); ok && len(call.Args) == 1 && isCast(call) { // V sees the function in voidptr(f)
+		if f, ok := c.under(c.typeQuietly(call.Args[0].X)).(*Fn); ok && c.serves(want, f) {
+			return false
+		}
 	}
 	c.errorf(x, "mismatch", what+": expected `"+c.fmt(to)+"`, not `"+c.fmt(from)+"`: convert it to the type of the function")
 	return true
@@ -207,6 +213,14 @@ func (c *checker) nilAlone(x syntax.Expr) {
 // only an `unsafe` block can do it.
 func (c *checker) madeReference(x *syntax.Call, to, at Type) {
 	value := x.Args[0].X
+	if p, ok := c.under(to).(*Pointer); ok && known(at) && c.plainlyOrUnsafe() && !c.inC() && !c.isReference(value) {
+		in, of := c.under(at), c.under(p.Elem)
+		isEnum := func(t Type) bool { return isA[*Named](t) && c.enumOf(t) != nil }
+		if (isNumber(of) || of == Bool || isEnum(of)) && (in == Bool || isEnum(in) || c.unsafe > 0 && (in == Rune || isNumber(in) && !isWhole(in))) {
+			c.rule(x, Error, "unsafe", "V takes this value for an address, and not the address of it: keep it in a variable, and write `&` before its name")
+			return
+		}
+	}
 	if at != Nil && at != nil && at != Voidptr && !isNumber(c.under(at)) || !c.safely() {
 		return
 	}
@@ -222,6 +236,17 @@ func (c *checker) madeReference(x *syntax.Call, to, at Type) {
 		return
 	}
 	p, ok := u.(*Pointer)
+	if o, wrapped := u.(*Option); wrapped && at != nil && known(at) {
+		if of, far := c.under(o.Elem).(*Pointer); far && isA[*Map](c.under(of.Elem)) && isA[*Map](c.under(at)) && !isPlace(bare(value)) {
+			c.rule(x, Error, "unsafe", "V makes no reference to a map that is in no variable: give it to one first")
+			return
+		}
+		of, far := c.under(o.Elem).(*Pointer)
+		if from := c.under(settle(at)); far && isNumber(c.under(of.Elem)) && c.under(of.Elem) != from && isNumber(from) && from != Usize && from != Isize && from != U64 && at != IntLit && at != FloatLit {
+			c.rule(x, Error, "unsafe", "V takes this number for an address, and not the address of it: give it to a variable of type `"+c.fmt(of.Elem)+"` first")
+		}
+		return
+	}
 	if !ok || isVoid(p.Elem) || c.inC() {
 		return
 	}
@@ -717,7 +742,7 @@ func (c *checker) nilOption(x syntax.Expr, to Type, stored bool) bool {
 // nilFn reports x if it is a `nil` that is given to a function value, or to an option of one: V takes `unsafe { nil }`,
 // and that nothing is the value of a field unless another one is given.
 func (c *checker) nilFn(x syntax.Expr, to Type, what string) bool {
-	if !isA[*syntax.Lit](bare(x)) || !isNil(x) || !c.plain() || what != "assignment" && (!strings.HasPrefix(what, "field") || what == "field default") {
+	if !isA[*syntax.Lit](bare(x)) || null(x) != "nil" || !c.plain() || what != "assignment" && (!strings.HasPrefix(what, "field") || what == "field default") {
 		return false
 	}
 	if opt, ok := c.under(to).(*Option); ok && isA[*Fn](c.under(opt.Elem)) {

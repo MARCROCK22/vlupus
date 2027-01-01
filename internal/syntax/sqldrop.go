@@ -150,8 +150,7 @@ func sqlRefused(w []sqlWord) *SqlDrop {
 	from, where := find("from"), find("where")
 	tests, verb := false, ""
 	if from >= 0 && w[from].str && where >= 0 { // V takes what follows it for the table
-		last := from+2 >= len(w) || w[from+2].P != w[from].P
-		if where > from || last && w[0].text != "dynamic" {
+		if where > from || w[0].text != "dynamic" {
 			return no(from, "")
 		}
 	}
