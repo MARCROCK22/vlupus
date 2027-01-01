@@ -33,7 +33,7 @@ func (b *sqlBlock) drop(x syntax.Node, why string) {
 
 // query types what a sql block gives: what its last statement does.
 func (c *checker) query(x *syntax.Sql) Type {
-	c.value(x.DB, nil)
+	c.connects(x.DB, c.value(x.DB, nil))
 	c.textUses(x.Body)
 	told := c.told()
 	c.mute++ // V says nothing of most of what is wrong in there
@@ -154,6 +154,7 @@ func (c *checker) sqlStmt(s *syntax.SqlStmt, block *sqlBlock, tables []Type, fir
 			of = m.Type
 		}
 	}
+	c.stmtRules(s, block, tables, of)
 	for _, x := range s.By {
 		if c.column(x, tables); seen != nil {
 			c.order(x, tables, seen)
@@ -194,7 +195,9 @@ func (c *checker) sqlStmt(s *syntax.SqlStmt, block *sqlBlock, tables []Type, fir
 			c.mute--
 			t := c.value(x, nil)
 			c.mute++
-			c.fits(s, block, x, t, table)
+			if c.fits(s, block, x, t, table); !lost {
+				c.insertsRow(x, t, table)
+			}
 			continue
 		}
 		var t Type

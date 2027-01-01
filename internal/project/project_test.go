@@ -228,6 +228,8 @@ module main
 module only_linux
 -- app/only_windows/a_windows.c.v --
 module only_windows
+-- app/only_js/a.js.v --
+module only_js
 -- modules/pkg/v.mod --
 Module {
 	name: 'pkg'
@@ -265,6 +267,7 @@ module main
 		{"app", "nick", "modules/pkg/lib"},
 		{"app", "only_linux", "app/only_linux"},
 		{"app", "only_windows", ""},
+		{"app", "only_js", ""},
 		{"app", "nowhere", ""},
 		{"app/mixed", "kinds", "app/mixed"},
 		{"app", "kinds", ""},
@@ -334,6 +337,9 @@ module main
 	}
 	if !r.Exists(filepath.Join(dir, "app"), "only_windows") || r.Exists(filepath.Join(dir, "app"), "nowhere") {
 		t.Error("Exists must tell a module for another platform from a missing one")
+	}
+	if r.Exists(filepath.Join(dir, "app"), "only_js") || slices.ContainsFunc(r.Folders(filepath.Join(dir, "app"), ""), func(m project.Module) bool { return m.Path == "only_js" }) {
+		t.Error("a module for JavaScript is none for a program in C")
 	}
 
 	var paths []string

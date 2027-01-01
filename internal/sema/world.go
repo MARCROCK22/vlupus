@@ -586,6 +586,7 @@ func (e *env) typeName(id *syntax.Ident, args []Type) Type {
 	}
 	if b := basicType(name); b != nil {
 		e.c.oldInteger(id, b)
+		e.c.ofWidth(id, b)
 		return b
 	}
 	switch name {
@@ -1825,6 +1826,9 @@ func isWord(c byte) bool {
 
 // Allocates reports whether V lets the function d take memory: it does not with @[noalloc].
 func Allocates(d *syntax.FnDecl, src string) bool { return !hasAttr(d.Attrs, src, "noalloc") }
+
+// IsUnsafe reports whether the function is `@[unsafe]`.
+func IsUnsafe(d *syntax.FnDecl, src string) bool { return hasAttr(d.Attrs, src, "unsafe") }
 
 // Attrs returns the attributes of a declaration.
 func (o *Object) Attrs() []*syntax.Attr {
