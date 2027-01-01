@@ -832,6 +832,8 @@ func (c *checker) cast(x syntax.Expr, to, from Type) {
 		switch {
 		case b != unclear && b != aSum && !alias && isOption(from) && known(from):
 			cannot(": unwrap it first, for example with `or {}`")
+		case u == Voidptr && c.under(to) == String && !c.isReference(x):
+			cannot(": use `cstring_to_vstring` in an `unsafe` block")
 		case pointer && c.under(to) == String && !c.isReference(x):
 			cannot(": use `.vstring()`")
 		}

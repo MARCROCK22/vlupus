@@ -332,7 +332,7 @@ func (c *checker) enumRules(d *syntax.EnumDecl, objs []*Object) {
 		} else if names[name] = true; n.ok {
 			numbers[n.n] = name
 		}
-		if f.Comma == 0 {
+		if f.Comma < 0 {
 			continue
 		}
 		at := syntax.Span{P: f.Comma, E: f.Comma + 1}

@@ -117,6 +117,9 @@ func language(o *sema.Object) string {
 // special reports whether V itself looks for something such as o by that name. The
 // program would go on compiling with another one, and do something else.
 func special(w *sema.World, o *sema.Object, name string) bool {
+	if name == "" { // it is not written yet
+		return false
+	}
 	switch o.Kind {
 	case sema.StructObj:
 		return name == "Context" && w.GivesContext(o)

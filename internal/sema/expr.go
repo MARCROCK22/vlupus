@@ -128,17 +128,23 @@ func (e *env) base(t Type) Type {
 	return nil // type P = &P
 }
 
+// wants keeps what is expected of the name x, for those who write it.
+func (c *checker) wants(x syntax.Expr, want Type) {
+	if want == nil || c.info == nil {
+		return
+	}
+	switch x := x.(type) {
+	case *syntax.Ident:
+		c.info.wants = append(c.info.wants, wanted{x.Span, want})
+	case *syntax.Selector:
+		c.info.wants = append(c.info.wants, wanted{x.Sel.Span, want})
+	}
+}
+
 // expr types an expression. want is the type its context expects, which gives a
 // meaning to `.name`, `[]`, `none` and lambdas; nil when there is none.
 func (c *checker) expr(x syntax.Expr, want Type) Type {
-	if want != nil && c.info != nil {
-		switch x := x.(type) {
-		case *syntax.Ident:
-			c.info.wants = append(c.info.wants, wanted{x.Span, want})
-		case *syntax.Selector:
-			c.info.wants = append(c.info.wants, wanted{x.Sel.Span, want})
-		}
-	}
+	c.wants(x, want)
 	t := c.typeExpr(x, want)
 	if c.instance != nil && !c.ownParams(x) {
 		t = subst(t, c.instance)
@@ -1714,7 +1720,7 @@ func (c *checker) postfix(x *syntax.Postfix) Type {
 			c.errorf(x, "propagate", "`"+x.Op.String()+"` needs an option or a result, and this is `"+c.fmt(settle(t))+"`")
 		} else if _, isMap := bare(x.X).(*syntax.MapLit); c.told() == told && !isCall {
 			at := syntax.Span{P: int32(x.End() - 1), E: int32(x.End())}
-			if x.Op == syntax.Question {
+			if x.Op == syntax.Question && c.sent != syntax.Expr(x) {
 				c.neverFails(x.X, t, at, "?")
 			} else if isMap {
 				c.rule(at, Error, "propagate", "`!` needs a result, and this is a map")
@@ -3095,6 +3101,7 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 		if y != x.Y {
 			c.sure = y
 		}
+		c.sent = y
 		got := c.value(y, alone(y, elem))
 		if ch, ok := c.base(t).(*Chan); ok && ch.Mut && y == x.Y && isAddress(c.under(got)) && c.safely() {
 			if id, ok := partOf(y).(*syntax.Ident); ok {
@@ -3170,8 +3177,13 @@ func (c *checker) operandBool(x syntax.Expr, op syntax.Kind, asked bool) {
 
 func (c *checker) binaryWith(x *syntax.Binary, lt, want Type, asked bool) Type {
 	w := lt
-	if _, ok := lt.(*Array); ok && isWrittenList(x.X) && isWrittenList(x.Y) {
-		w = nil
+	if list, ok := lt.(*Array); ok && isWrittenList(x.X) && isWrittenList(x.Y) {
+		w = nil // V does not look at the other one
+		if lit, ok := bare(x.Y).(*syntax.ArrayLit); ok {
+			for _, e := range lit.Elems {
+				c.wants(e, list.Elem)
+			}
+		}
 	}
 	if lt == nil || lt == IntLit || lt == FloatLit {
 		w = want

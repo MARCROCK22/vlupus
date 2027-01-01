@@ -287,7 +287,7 @@ func (c *checker) flag(cond syntax.Expr) {
 		if o := c.lookupQuiet(name); o != nil && o.Kind == ConstObj {
 			return
 		}
-		c.rule(x, Error, "undefined", "there is no flag `"+x.Name+"`: one of your own, for `-d "+x.Name+"`, is asked with `$if "+x.Name+" ? {`")
+		c.rule(x, Warning, "undefined", "V only takes this with `-d "+x.Name+"`, and refuses it without that: `$if "+x.Name+" ? {` is for both")
 	case *syntax.Lit:
 		if x.Kind != syntax.KwTrue && x.Kind != syntax.KwFalse {
 			c.rule(x, Error, "condition", "the condition of a `$if` is a flag, a type or a comparison")

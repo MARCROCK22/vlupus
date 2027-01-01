@@ -862,7 +862,7 @@ func (c *checker) copied(x syntax.Expr, t Type) Type {
 	}
 	whole := c.whole(x)
 	if n, ok := whole.(*Named); k.late || ok && n.Pkg == c.w.Builtin.Key && comptimeKind(n.Name) {
-		if first := c.firstCast(k.path); first != nil {
+		if first := c.firstCast(k.path); first != nil && k.late {
 			return first
 		}
 		return whole

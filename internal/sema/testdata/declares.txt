@@ -992,7 +992,7 @@ fn main() {
 	o := Two[int, string, bool]{} // ERROR `Two` has 2 type parameters, got 3 types
 	p := Al[int]{}
 	q := Bi{}
-	r := Has[int](1) // ERROR `int` does not implement `Has[int]`
+	r := Has[int](1) // ERROR `int` does not implement `Has[int]`: it has no method `get`
 	s := map[string][]Box{} // ERROR `Box` needs its type parameters: `Box[T]`, or types in their place
 	t := [][]Box{} // ERROR `Box` needs its type parameters: `Box[T]`, or types in their place
 	u := [3]Box{} // ERROR `Box` needs its type parameters: `Box[T]`, or types in their place
@@ -1627,7 +1627,7 @@ fn uses_0() {
 }
 fn uses_1() {
 	mut z := voidptr(0)
-	z = 1 // ERROR assignment: expected a pointer, not `int`
+	z = 1 // ERROR assignment: expected `voidptr`, not `int`
 }
 fn uses_2() {
 	mut z := voidptr(0)
@@ -1781,18 +1781,18 @@ fn aa1() (int, map[string]Named) { return tml() }
 fn tmi() (int, map[string]Item) { return 1, map[string]Item{} }
 fn aa2() (int, map[string]Named) { return tmi() } // ERROR return value: expected `(int, map[string]Named)`, not `(int, map[string]Item)`
 fn aa3() (int, []Named, map[string]Named) { return tml3() }
-fn r1() voidptr { return 1 } // ERROR return value: expected a pointer, not `int`
+fn r1() voidptr { return 1 } // ERROR return value: expected `voidptr`, not `int`
 fn r2() voidptr { return 0 }
 fn r3() voidptr { return Item{} } // ERROR return value: expected a pointer, not `Item`
 fn r4() voidptr { return 'a' } // ERROR return value: expected a pointer, not `string`
 fn r5() voidptr { return [1] } // ERROR return value: expected a pointer, not `[]int`
-fn r6(a u64) voidptr { return a } // ERROR return value: expected a pointer, not `u64`
-fn r7(a usize) voidptr { return a } // ERROR return value: expected a pointer, not `usize`
+fn r6(a u64) voidptr { return a } // ERROR return value: expected `voidptr`, not `u64`
+fn r7(a usize) voidptr { return a } // ERROR return value: expected `voidptr`, not `usize`
 fn r8(a map[string]int) voidptr { return a } // ERROR return value: expected a pointer, not `map[string]int`
 fn r9(a Named) voidptr { return a } // ERROR return value: expected a pointer, not `Named`
 fn r10(a chan int) voidptr { return a } // ERROR return value: expected a pointer, not `chan int`
 fn r11(a bool) voidptr { return a } // ERROR return value: expected a pointer, not `bool`
-fn r15(a rune) voidptr { return a } // ERROR return value: expected a pointer, not `rune`
+fn r15(a rune) voidptr { return a } // ERROR return value: expected `voidptr`, not `rune`
 fn (i &Item) r16() voidptr { return i }
 fn (i Item) r17() voidptr { return i } // ERROR return value: expected a pointer, not `Item`
 struct Hd1 { p voidptr = 1 }
@@ -1842,7 +1842,7 @@ fn uses_10() {
 }
 fn uses_11() {
 	mut v := voidptr(0)
-	v = 1 // ERROR assignment: expected a pointer, not `int`
+	v = 1 // ERROR assignment: expected `voidptr`, not `int`
 }
 fn uses_12() {
 	v := voidptr(0)
@@ -1878,7 +1878,7 @@ fn uses_19() {
 }
 fn uses_20() {
 	mut z := voidptr(0)
-	z = 1 // ERROR assignment: expected a pointer, not `int`
+	z = 1 // ERROR assignment: expected `voidptr`, not `int`
 }
 fn uses_21() {
 	mut z := voidptr(0)
@@ -1894,7 +1894,7 @@ fn uses_23() {
 }
 fn uses_24() {
 	mut z := voidptr(0)
-	z = 1.5 // ERROR assignment: expected a pointer, not `f64`
+	z = 1.5 // ERROR assignment: expected `voidptr`, not `f64`
 }
 fn uses_25() {
 	mut z := voidptr(0)
@@ -1910,11 +1910,11 @@ fn uses_27() {
 }
 fn uses_28() {
 	mut z := voidptr(0)
-	z = u64(5) // ERROR assignment: expected a pointer, not `u64`
+	z = u64(5) // ERROR assignment: expected `voidptr`, not `u64`
 }
 fn uses_29() {
 	mut z := voidptr(0)
-	z = usize(5) // ERROR assignment: expected a pointer, not `usize`
+	z = usize(5) // ERROR assignment: expected `voidptr`, not `usize`
 }
 fn uses_30() {
 	mut z := voidptr(0)
@@ -1942,7 +1942,7 @@ fn uses_34() {
 }
 fn uses_35() {
 	mut z := voidptr(0)
-	z = oi() or { 1 } // ERROR assignment: expected a pointer, not `int`
+	z = oi() or { 1 } // ERROR assignment: expected `voidptr`, not `int`
 }
 fn uses_36() {
 	mut z := voidptr(0)
@@ -1962,7 +1962,7 @@ fn uses_39() {
 fn uses_40() {
 	mut z := voidptr(0)
 	unsafe {
-		z = 5 // ERROR assignment: expected a pointer, not `int`
+		z = 5 // ERROR assignment: expected `voidptr`, not `int`
 	}
 }
 fn uses_41() {
@@ -2617,7 +2617,7 @@ fn uses_151() {
 fn uses_152() {
 }
 fn uses_153() {
-	_ := IError(1) // ERROR `int` does not implement `IError`
+	_ := IError(1) // ERROR `int` does not implement `IError`: it has no method `msg`
 }
 fn uses_154() {
 	_ := IError(Item{}) // ERROR `Item` does not implement `IError`: it has no method `msg`
@@ -4354,8 +4354,8 @@ fn main() {
 	vari2() // ERROR `vari2` expects 1 argument, got 0
 	vari2('a', 'b') // ERROR `vari2` expects `int` for `a`, not `string`
 	varin(Dog{}, Cat{})
-	varin(Dog{}, 1) // ERROR `varin` expects `Nm` for `a`, not `int`
-	varin(1) // ERROR `varin` expects `Nm` for `a`, not `int`
+	varin(Dog{}, 1) // ERROR `varin` expects `Nm` for `a`, not `int`: it has no field `name`
+	varin(1) // ERROR `varin` expects `Nm` for `a`, not `int`: it has no field `name`
 	vard(Dog{}, Cat{}) // ERROR `vard` expects `Dog` for `a`, not `Cat`
 	vard(name: 'a')
 	vard(Dog{}, name: 'a')

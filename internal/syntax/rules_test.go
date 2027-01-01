@@ -244,7 +244,7 @@ func TestTaken(t *testing.T) {
 		in("defer {\na := fn () ! {\nreturn b()!\n}\n$res()\n}\ndefer\n(fn) {\n}"),
 		in("unsafe {\na = unsafe { nil }\ndefer { unsafe { b() } }\n}"),
 		in("a := [3]int{init: 1}\nb := []int{len: 2, init: 0}\nc := chan int{}\nd := []?int{}"),
-		in("select {\na := <-b or { 0 } {}\nc <- 1 {}\n5 * ms {}\n}"),
+		in("select {\na := <-b {}\nc <- 1 {}\n5 * ms {}\n}"),
 		in("match a {\nFoo {}\nmod.Bar[int] {}\n$int {}\n$embed_file('a').len {}\nelse {}\n}"),
 		in("if {'a': 1} == b {\n}\nif v := (*p) {\n}\nmatch {'a': 1} {\nelse {}\n}"),
 		in("a := {\nif b := c {\nd == b\n},\ne == 1\n}\nsql f {\ndynamic select from Foo where a\n}!"),

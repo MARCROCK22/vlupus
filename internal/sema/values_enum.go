@@ -189,6 +189,9 @@ func (c *checker) enumValue(d *syntax.EnumDecl, i int, own Type) Type {
 	}
 	calls := false
 	syntax.Walk(f.Value, func(n syntax.Node) bool {
+		if isA[*syntax.ComptimeCall](n) {
+			return false
+		}
 		call, ok := n.(*syntax.Call)
 		calls = calls || ok && !isCast(call) && !c.isTypeExpr(call.Fn) && !c.whileCompiling(call.Fn)
 		return !calls

@@ -1119,7 +1119,7 @@ func (p *parser) enumDecl(start int32, attrs []*Attr, pub bool) Stmt {
 			p.skip()
 			return
 		}
-		f := &EnumField{Attrs: attrs, Name: p.ident()}
+		f := &EnumField{Attrs: attrs, Name: p.ident(), Comma: -1}
 		if !p.lineEnds() && p.got(Assign) {
 			old := p.inEnum
 			p.inEnum = true

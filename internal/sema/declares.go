@@ -587,7 +587,7 @@ func (c *checker) sameCall(a, b *Fn) bool {
 // failing says why a type t does not implement the interface n, declared by o. It says nothing if it
 // does, or if something is not known.
 func (c *checker) failing(t Type, n *Named, o *Object) string {
-	if t = deref(t); !known(t) || !known(n) {
+	if t = deref(t); !known(t) || t == Nil || !known(n) {
 		return ""
 	}
 	p := &proof{env: c.env, bound: map[string]Type{}, open: []comparison{{o, t}}}

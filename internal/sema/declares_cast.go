@@ -48,6 +48,9 @@ func (c *checker) badCast(x syntax.Expr, to, from Type) bool {
 				return false // V converts what it holds
 			}
 			why = "`" + c.fmt(settle(from)) + "` is not a variant of `" + c.fmt(to) + "`"
+			if c.under(from) == Voidptr {
+				why += ": cast it to `&" + c.fmt(to) + "`, and follow that with `*`"
+			}
 		}
 	case InterfaceObj:
 		why = c.notIface(n, o, to, from)
@@ -126,7 +129,11 @@ func (c *checker) notStruct(x syntax.Expr, n *Named, o *Object, to, from Type) s
 			return ""
 		}
 	}
-	return "`" + c.fmt(settle(from)) + "` cannot be cast to the struct `" + c.fmt(to) + "`"
+	why := "`" + c.fmt(settle(from)) + "` cannot be cast to the struct `" + c.fmt(to) + "`"
+	if f == Voidptr {
+		why += ": cast it to `&" + c.fmt(to) + "`, and follow that with `*`"
+	}
+	return why
 }
 
 // namesShared reports whether n is another name of a `shared` type.

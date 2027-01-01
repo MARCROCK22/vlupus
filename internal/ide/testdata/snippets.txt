@@ -388,7 +388,6 @@
 2:1 `$compile_notice` needs a text that is written there	$compile_notice(1)
 -	$if windows { $compile_error('a') }
 2:13 a	$if linux { $compile_error('a') }
-2:5 there is no flag `nope`: one of your own, for `-d nope`, is asked with `$if nope ? {`	$if nope { println(1) }
 -	$if nope ? { println(1) }
 2:6 this `$if` gives no value here: add an `$else`	a := $if nope ? { 1 }; println(a)
 -	a := $if nope ? { 1 } $else { 2 }; println(a)
@@ -462,13 +461,10 @@
 2:6 this `$if` gives no value here: add an `$else`	a := $if windows { 1 }; println(a)
 -	a := $if nope ? { 1 } $else $if linux { 2 }; println(a)
 2:6 this `$if` gives no value here: add an `$else`	a := $if nope ? { 1 } $else $if windows { 2 }; println(a)
-2:5 there is no flag `linux_or_macos`: one of your own, for `-d linux_or_macos`, is asked with `$if linux_or_macos ? {`	$if linux_or_macos { println(1) }
 -	@@$if nope {⏎fn f() {}⏎}⏎fn main() {}
 -	@@const nope = true⏎fn main() { $if nope { println(1) } }
 -	@@fn main() { nope := true⏎$if nope { println(1) } }
-2:5 there is no flag `nope`: one of your own, for `-d nope`, is asked with `$if nope ? {`	$if nope { println(1) } $else { println(2) }
 -	$if linux { println(1) } $else $if nope { println(2) }
-2:38 there is no flag `nope`: one of your own, for `-d nope`, is asked with `$if nope ? {`	$if windows { println(1) } $else $if nope { println(2) }
 -	$if windows { $if nope { println(1) } }
 -	$if (nope) { println(1) }
 -	$if !(nope) { println(1) }
@@ -478,12 +474,7 @@
 -	$if nope? { println(1) }
 -	$if linux ? { println(1) }
 -	$if nope_ && linux { println(1) }
-1:20 there is no flag `nope`: one of your own, for `-d nope`, is asked with `$if nope ? {`	@@fn f[T](a T) { $if nope { println(1) } }⏎fn main() { f(1) }
-1:20 there is no flag `T`: one of your own, for `-d T`, is asked with `$if T ? {`	@@fn f[T](a T) { $if T { println(1) } }⏎fn main() { f(1) }
 -	@@fn f(a int) { $if a { println(1) } }⏎fn main() { f(1) }
-2:5 there is no flag `Linux`: one of your own, for `-d Linux`, is asked with `$if Linux ? {`	$if Linux { println(1) }
-2:5 there is no flag `int`: one of your own, for `-d int`, is asked with `$if int ? {`	$if int { println(1) }
-2:5 there is no flag `os`: one of your own, for `-d os`, is asked with `$if os ? {`	$if os { println(1) }
 2:5 the condition of a `$if` is a flag, a type or a comparison	$if none { println(1) }
 -	$match 1 { 1 { println(1) } }
 -	$if $nope { println(1) }

@@ -835,7 +835,7 @@ fn operators(ch chan int, other chan string, list []chan int) {
 	c += 1 // ERROR `+` cannot be applied to `chan int` and `int`
 	if ch { // ERROR the condition of `if` must be a `bool`, not `chan int`
 	}
-	for v in ch { // ERROR cannot iterate over `chan int`
+	for v in ch { // ERROR `chan int` has no elements, and no method `next`, to iterate over
 		_ = v
 	}
 	_ := ch && true // ERROR `&&` needs a `bool`, not `chan int`
@@ -850,7 +850,7 @@ fn takes[T](a T, n int, ch chan T) {
 	ch <- a
 	_ := <-n // ERROR `<-` receives from a channel, and `int` is not one
 	t := spawn takes(a, n, ch)
-	_ := t + 1 // ERROR `+` cannot be applied to `thread` and `int`
+	_ := t + 1 // ERROR `+` cannot be applied to `thread` and `int`, when `T` is `int`
 }
 
 fn main() {
@@ -1114,7 +1114,7 @@ fn values() {
 	t++ // ERROR `++` needs a number, not `thread int`
 	if t { // ERROR the condition of `if` must be a `bool`, not `thread int`
 	}
-	for e in t { // ERROR cannot iterate over `thread int`
+	for e in t { // ERROR `thread int` has no elements, and no method `next`, to iterate over
 		_ = e
 	}
 }
@@ -1870,14 +1870,14 @@ fn main() {
 	_ := fn [handle] () {} // ERROR `Handle` is `@[nocopy]`, so it cannot be captured by value: use a reference
 	mut n := 1
 	_ := Ints(double)
-	_ := Texts(double) // ERROR a function can only be cast to one with other parameters in an `unsafe` block
+	_ := Texts(double) // ERROR `fn (n int) int` cannot be cast to `fn (string) int` outside `unsafe`
 	_ := unsafe { Texts(double) }
 	raw := voidptr(0)
 	_ := []int(raw) // ERROR a pointer cannot be cast to `[]int`, which has more than the elements
 	_ := &[]int(raw)
-	_ := Point(raw) // ERROR a `voidptr` cannot be cast to `Point`: cast it to `&Point`, and follow that with `*`
-	_ := Sum(raw) // ERROR a `voidptr` cannot be cast to `Sum`: cast it to `&Sum`, and follow that with `*`
-	_ := string(raw) // ERROR a pointer cannot be cast to a string: use `cstring_to_vstring` in an `unsafe` block
+	_ := Point(raw) // ERROR `voidptr` cannot be cast to the struct `Point`: cast it to `&Point`, and follow that with `*`
+	_ := Sum(raw) // ERROR `voidptr` is not a variant of `Sum`: cast it to `&Sum`, and follow that with `*`
+	_ := string(raw) // ERROR `voidptr` cannot be cast to `string`: use `cstring_to_vstring` in an `unsafe` block
 	_ := *raw // ERROR `*` cannot follow a `voidptr`: cast it to a reference first, for example to `&int`
 	nothing := unsafe { nil }
 	_ := *nothing // ERROR `*` cannot follow a `voidptr`: cast it to a reference first, for example to `&int`
@@ -2316,7 +2316,7 @@ fn (mut s Settings) changed() { // ERROR `Settings` is `@[params]`, so a paramet
 
 fn main() {
 	consume(File{})
-	consume(Device{}) // ERROR `consume` expects `Reader` for `r`, not `Device`
+	consume(Device{}) // ERROR `consume` expects `Reader` for `r`, not `Device`: its method `read` is `@[unsafe]`, and that of the interface is not
 	consume_raw(Device{})
 	r := Raw(Device{})
 	consume(r) // ERROR `consume` expects `Reader` for `r`, not `Raw`

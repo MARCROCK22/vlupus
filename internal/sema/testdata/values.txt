@@ -346,7 +346,7 @@ fn arithmetic(a []int, b []int, m map[string]int, c Color, p Perm, q Mode, v Vec
 	_ = v + pt // ERROR `+` of `Vec` needs another `Vec`, not `Point`
 	_ = pt + v // ERROR `+` of `Vec` needs another `Vec`, not `Point`
 	_ = val + 1 // ERROR `Value` does not define `+`
-	_ = f + f // ERROR `+` cannot be applied to `fn (int) int` and `fn (int) int`
+	_ = f + f // ERROR this is a function, not what it returns: call it with `f(...)`
 	_ = n + 1 // ERROR `+` cannot be applied to `Named` and `int`
 	_ = ch + 1 // ERROR `+` cannot be applied to `char` and `int`
 	_ = ch + s
@@ -656,10 +656,10 @@ fn to_numbers(li []int, fixed [2]int, f Callback, n Num, s string, o ?int, b boo
 	_ = int(li) // ERROR `[]int` cannot be cast to `int`
 	_ = int(fixed)
 	_ = f64(li) // ERROR `[]int` cannot be cast to `f64`
-	_ = int(f) // ERROR `Callback` cannot be cast to `int`
-	_ = u64(f) // ERROR `Callback` cannot be cast to `u64`
+	_ = int(f) // ERROR a function cannot be cast to `int`
+	_ = u64(f) // ERROR a function cannot be cast to `u64`
 	_ = usize(f)
-	_ = int(n) // ERROR `Num` cannot be cast to `int`: use `as`
+	_ = int(n) // ERROR the sum type `Num` cannot be cast to `int`: use `as int`
 	_ = int(s) // ERROR a string cannot be cast to `int`: use `.int()`
 	_ = rune(s) // ERROR a string cannot be cast to `rune`: use `.runes()`
 	_ = char(s) // ERROR a string cannot be cast to `char`: use `[0]`
@@ -754,11 +754,11 @@ fn to_enums(i int, s string, r rune, c Color, p Perm) {
 fn to_structs(p Point, d Dot, i int, li []int, q &Point, g Box[int], h Box[string], mut m Point) {
 	_ = Point(p)
 	_ = Point(m)
-	_ = Point(i) // ERROR `int` cannot be cast to `Point`
-	_ = Point(li) // ERROR `[]int` cannot be cast to `Point`
-	_ = Point(q) // ERROR `&Point` cannot be cast to `Point`: use `*`
+	_ = Point(i) // ERROR `int` cannot be cast to the struct `Point`
+	_ = Point(li) // ERROR `[]int` cannot be cast to the struct `Point`
+	_ = Point(q) // ERROR a pointer cannot be cast to the struct `Point`: use `*` to get what it points to
 	_ = Box[int](g)
-	_ = Box[int](1) // ERROR `int` cannot be cast to `Box[int]`
+	_ = Box[int](1) // ERROR `int` cannot be cast to the struct `Box[int]`
 	_ = Color(m)
 	println(d)
 }
@@ -766,43 +766,43 @@ fn to_structs(p Point, d Dot, i int, li []int, q &Point, g Box[int], h Box[strin
 fn to_sums(i int, u u8, l i64, f f32, d f64, s string, sm Small, t Text, b bool, li []int, c Color) {
 	_ = Num(i)
 	_ = Num(1)
-	_ = Num(u) // ERROR `u8` cannot be cast to `Num`
-	_ = Num(1.5) // ERROR `f64` cannot be cast to `Num`
+	_ = Num(u) // ERROR `u8` is not a variant of `Num`
+	_ = Num(1.5) // ERROR `f64` is not a variant of `Num`
 	_ = Num(sm)
 	_ = Num(t)
-	_ = Num(b) // ERROR `bool` cannot be cast to `Num`
-	_ = Num(li) // ERROR `[]int` cannot be cast to `Num`
-	_ = Num(`a`) // ERROR `rune` cannot be cast to `Num`
-	_ = Num(c) // ERROR `Color` cannot be cast to `Num`
-	_ = Many(1) // ERROR `int` cannot be cast to `Many`
-	_ = Many(i) // ERROR `int` cannot be cast to `Many`
+	_ = Num(b) // ERROR `bool` is not a variant of `Num`
+	_ = Num(li) // ERROR `[]int` is not a variant of `Num`
+	_ = Num(`a`) // ERROR `rune` is not a variant of `Num`
+	_ = Num(c) // ERROR `Color` is not a variant of `Num`
+	_ = Many(1) // ERROR `int` is not a variant of `Many`
+	_ = Many(i) // ERROR `int` is not a variant of `Many`
 	_ = Many(l)
-	_ = Many(1.5) // ERROR `f64` cannot be cast to `Many`
+	_ = Many(1.5) // ERROR `f64` is not a variant of `Many`
 	_ = Many(f)
-	_ = Many(d) // ERROR `f64` cannot be cast to `Many`
+	_ = Many(d) // ERROR `f64` is not a variant of `Many`
 }
 
 fn to_interfaces(i int, s string, p Point, c Color, li []int, e Failure, n Named, err IError) {
 	_ = Any(i)
 	_ = Any(li)
-	_ = Any(n) // ERROR `Named` cannot be cast to `Any`
-	_ = Named(i) // ERROR `int` does not implement `Named`
-	_ = Named(li) // ERROR `[]int` does not implement `Named`
-	_ = Named(p) // ERROR `Point` does not implement `Named`
+	_ = Any(n) // ERROR `Named` is another interface, which does not embed `Any`
+	_ = Named(i) // ERROR `int` does not implement `Named`: it has no field `name`
+	_ = Named(li) // ERROR `[]int` does not implement `Named`: it has no field `name`
+	_ = Named(p) // ERROR `Point` does not implement `Named`: it has no field `name`
 	_ = Named(n)
 	_ = Speaker(c)
-	_ = Speaker(1) // ERROR `int` does not implement `Speaker`
+	_ = Speaker(1) // ERROR `int` does not implement `Speaker`: it has no method `speak`
 	_ = IError(e)
-	_ = IError(s) // ERROR `string` does not implement `IError`
-	_ = IError('a') // ERROR `string` does not implement `IError`
+	_ = IError(s) // ERROR `string` does not implement `IError`: it has no method `msg`
+	_ = IError('a') // ERROR `string` does not implement `IError`: it has no method `msg`
 	_ = IError(err)
 }
 
 fn to_functions(s string, i int, f fn (string) int, g fn (int) int) {
-	_ = Callback(s) // ERROR `string` cannot be cast to `Callback`
+	_ = Callback(s) // ERROR `string` cannot be cast to the function `Callback`
 	_ = Callback(i)
 	_ = Callback(g)
-	_ = Callback(f) // ERROR `fn (string) int` cannot be cast to `Callback`
+	_ = Callback(f) // ERROR `fn (string) int` cannot be cast to `fn (int) int` outside `unsafe`
 	unsafe {
 		_ = Callback(f)
 	}
@@ -906,7 +906,7 @@ fn what(n int, f f64, b bool, s string, l []int, x [3]int, p Point, e Level, cb 
 	_ = b[0] // ERROR `bool` cannot be indexed
 	_ = p[0] // ERROR `Point` cannot be indexed
 	_ = e[0] // ERROR `Level` cannot be indexed
-	_ = v[0] // ERROR a `voidptr` cannot be indexed: V does not know how big its elements are
+	_ = v[0] // ERROR `voidptr` cannot be indexed: convert it first, for example to `&u8`
 	_ = s[0]
 	_ = l[0]
 	_ = x[0]
@@ -1006,7 +1006,7 @@ fn sizes(n int, f f64) {
 	_ = [three]int{}
 	_ = [n]int{} // ERROR the size of the array must be a constant integer: `n` is a variable
 	_ = [-1]int{} // ERROR an array of a fixed size has one element at least, not -1
-	_ = []&Point{len: 2} // ERROR its elements would be references that point to nothing: give the first ones with `init:`, or write it in `unsafe`
+	_ = []&Point{len: 2} // ERROR a reference has no value of its own: give one with `init:`
 	_ = []&Point{}
 	_ = []&Point{len: 2, init: &Point{}}
 }
