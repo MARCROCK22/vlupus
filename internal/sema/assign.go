@@ -7,6 +7,31 @@ import (
 	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
+// optionNamed returns the alias of an option that t is or has.
+func (c *checker) optionNamed(t Type) *Named {
+	if o, ok := t.(*Option); ok {
+		t = o.Elem
+	}
+	if n, ok := t.(*Named); ok && isOption(c.option(n)) {
+		return n
+	}
+	return nil
+}
+
+// noneForName reports x, of type from, if it is a `none` or an error for a type that is another name of an
+// option.
+func (c *checker) noneForName(x syntax.Expr, to, from Type, what string) bool {
+	if from != None && (what != "return value" || !c.isError(from)) || what == "field default" || !c.plain() {
+		return false
+	}
+	n := c.optionNamed(to)
+	if n == nil {
+		return false
+	}
+	c.errorf(x, "mismatch", what+": V does not take this for a `"+c.fmt(n)+"`, only what the option is of: write `"+c.fmt(c.option(n))+"` in place of that name")
+	return true
+}
+
 // assign reports a value of type from that cannot be stored in a place of type to.
 func (c *checker) assign(x syntax.Expr, to, from Type, what string) {
 	if from == IntLit {
@@ -14,6 +39,9 @@ func (c *checker) assign(x syntax.Expr, to, from Type, what string) {
 	}
 	if from == Void && to != nil && known(to) {
 		c.noValue(x)
+		return
+	}
+	if c.noneForName(x, to, from, what) {
 		return
 	}
 	switch from {

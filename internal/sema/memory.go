@@ -53,7 +53,7 @@ func (c *checker) noFunction(at, x syntax.Expr, to, from Type, what string) bool
 		return false
 	}
 	inner, wrapped := unwrap(c.option(to))
-	if wrapped && at != nil && !isA[*syntax.Selector](at) {
+	if wrapped && at != nil && !isA[*syntax.Selector](at) || !wrapped && (c.unsafe > 0 || c.fn != nil && c.fn.unsafe) {
 		return false
 	}
 	if _, ok := c.under(inner).(*Fn); !ok {

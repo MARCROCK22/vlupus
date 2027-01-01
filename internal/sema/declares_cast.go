@@ -107,7 +107,12 @@ func (c *checker) notStruct(x syntax.Expr, n *Named, o *Object, to, from Type) s
 	f := c.under(from)
 	if _, wrapped := unwrap(f); wrapped && to == Type(n) {
 		return "an option or a result cannot be cast: unwrap it first, for example with `or {}`"
-	} else if wrapped || c.fromInterface(x) {
+	} else if wrapped {
+		return ""
+	} else if c.fromInterface(x) {
+		if _, points := bare(x).(*syntax.Unary); !points && (identical(f, n) || identical(deref(f), n)) {
+			return "`" + c.source(x) + "` is a reference to what the interface has: use `" + c.fmt(to) + "(*" + c.source(x) + ")`"
+		}
 		return ""
 	}
 	if p, ok := f.(*Pointer); ok {

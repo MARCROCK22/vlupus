@@ -215,7 +215,7 @@ func (c *checker) gathered(x syntax.Expr, y *tails, want Type) {
 		if !isMatch {
 			c.mixed(x)
 		}
-		if e := y.list[y.clash]; !c.leftUnhandled(e) && !c.leftUnhandled(y.list[y.clash-1]) {
+		if e := y.list[y.clash]; !c.leftUnhandled(e) && !c.leftUnhandled(y.list[y.clash-1]) && !(y.several && c.toldUnhandled(x)) {
 			c.unlikeBefore(e, y.was, y.clash)
 		}
 	}
@@ -246,6 +246,13 @@ func (c *checker) leftUnhandled(e tail) bool {
 		return false
 	}
 	return slices.ContainsFunc(c.info.diags, func(d Diag) bool { return d.Code == "unhandled" && d.Span.End() == e.x.End() })
+}
+
+// toldUnhandled reports whether something in x was told to be an option or a result that nobody opens.
+func (c *checker) toldUnhandled(x syntax.Expr) bool {
+	return slices.ContainsFunc(c.info.diags, func(d Diag) bool {
+		return d.Code == "unhandled" && x.Pos() <= d.Span.Pos() && d.Span.End() <= x.End()
+	})
 }
 
 func isAssignment(s syntax.Stmt) bool {

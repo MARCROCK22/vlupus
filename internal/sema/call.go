@@ -182,7 +182,9 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 			if written {
 				c.inRange(a.X, t.T, toConvert)
 			}
-			if b, ok := c.under(at).(*Basic); ok && b == String && known(t.T) && isNumber(c.under(t.T)) && c.under(t.T) != Isize {
+			if named, ok := t.T.(*Named); ok && isOption(c.option(named)) && !isA[*syntax.PrefixType](x.Fn) {
+				c.mistake(x.Fn, "cast", "`"+c.fmt(named)+"` is an option: write `?"+c.source(x)+"`")
+			} else if b, ok := c.under(at).(*Basic); ok && b == String && known(t.T) && isNumber(c.under(t.T)) && c.under(t.T) != Isize {
 				use := "." + c.fmt(c.under(t.T)) + "()"
 				switch c.under(t.T) {
 				case Rune:
@@ -253,6 +255,31 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 	return nil
 }
 
+// isMutParam reports whether id is a parameter that is `mut`.
+func (c *checker) isMutParam(id *syntax.Ident) bool {
+	o, _ := c.local(Plain(id.Name))
+	return o != nil && o.Mut && o.Kind == ParamObj
+}
+
+// ofC reports x, of type from, if it is a struct of C that is converted to a number or a string. One that V
+// only knows the name of may be anything.
+func (c *checker) ofC(x syntax.Expr, to, from Type) bool {
+	n, ok := c.under(from).(*Named)
+	u := c.under(to)
+	if !ok || !isNumber(u) && u != String {
+		return false
+	}
+	o := c.w.decl(c.pkg, n)
+	if o == nil || o.Lang != "C" || o.Kind != StructObj || o.Unsure || o.HasAttr("typedef") && len(c.w.info(o).fields) == 0 {
+		return false
+	}
+	if id, ok := bare(x).(*syntax.Ident); ok && c.isMutParam(id) {
+		return false
+	}
+	c.errorf(x, "cast", "a struct such as `"+c.fmt(from)+"` cannot be cast to `"+c.fmt(to)+"`")
+	return true
+}
+
 // convert reports a struct that is converted to something that it cannot be.
 func (c *checker) convert(x syntax.Expr, to, from Type) {
 	if len(c.tparams) > 0 {
@@ -268,7 +295,7 @@ func (c *checker) convert(x syntax.Expr, to, from Type) {
 		}
 		return
 	}
-	if !c.isStruct(from) {
+	if c.ofC(x, to, from) || !c.isStruct(from) {
 		return
 	}
 	for p, ok := x.(*syntax.Paren); ok; p, ok = x.(*syntax.Paren) {
@@ -276,7 +303,7 @@ func (c *checker) convert(x syntax.Expr, to, from Type) {
 	}
 	id, variable := x.(*syntax.Ident)
 	if variable {
-		if o, _ := c.local(Plain(id.Name)); o != nil && o.Mut && o.Kind == ParamObj {
+		if u := c.under(to); c.isMutParam(id) && (!isNumber(u) && u != String || isNumber(u) && !isFloat(u) && u != Rune) {
 			return // it is a reference, which has a number
 		}
 	}
@@ -880,6 +907,9 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 	}
 	if at == Void {
 		c.assign(a.X, pt, at, "argument")
+		return
+	}
+	if c.noneForName(a.X, pt, at, "argument") {
 		return
 	}
 	if c.asReference(a.X, pt, at) || !a.Mut && c.behind(a.X, pt, at, false) {

@@ -1054,7 +1054,46 @@ func isCast(x *syntax.Call) bool {
 	return false
 }
 
+// halfDeclared reports s, which begins as a declaration and has no `:=`.
+func (c *checker) halfDeclared(s *syntax.AssignStmt) {
+	told := false
+	for i, l := range s.Lhs {
+		m, ok := l.(*syntax.MutExpr)
+		if !ok {
+			c.lhs(l, s.Op)
+			continue
+		}
+		id, isName := m.X.(*syntax.Ident)
+		if !told {
+			told = true
+			if isName && s.Op == syntax.Assign {
+				c.errorf(m, "syntax", "`"+m.Kind.String()+"` declares a variable, with `:=`: leave it out to change one that is there")
+			} else {
+				c.errorf(m, "syntax", "`"+m.Kind.String()+"` is only for a variable that is declared, with `:=`")
+			}
+		}
+		if !isName {
+			c.lhs(m.X, s.Op)
+		} else if o, _ := c.local(Plain(id.Name)); o != nil {
+			c.use(id, o)
+		} else if id.Name != "_" {
+			var t Type
+			if i < len(s.Rhs) && len(s.Lhs) == len(s.Rhs) {
+				t = settle(c.typeQuietly(s.Rhs[i]))
+			}
+			c.bind(id, VarObj, t, true)
+		}
+	}
+	for _, r := range s.Rhs {
+		c.value(r, nil)
+	}
+}
+
 func (c *checker) assignStmt(s *syntax.AssignStmt) {
+	if s.Op != syntax.Define && slices.ContainsFunc(s.Lhs, func(l syntax.Expr) bool { return isA[*syntax.MutExpr](l) }) {
+		c.halfDeclared(s)
+		return
+	}
 	lts := make([]Type, len(s.Lhs))
 	for i, l := range s.Lhs {
 		if id, ok := l.(*syntax.Ident); ok && id.Name == "_" {
@@ -1580,7 +1619,7 @@ func comptimeKind(name string) bool {
 func (c *checker) comptimeFor(s *syntax.ForIn, bind func(int, Type)) {
 	c.goesThrough(s)
 	if s.Body != nil && c.mute == 0 && c.onlyNames == 0 {
-		c.stuck(s.Body, "` is not for a `$for`, which is no loop once the program is compiled")
+		c.inFor(s)
 	}
 	var t Type
 	some := false
@@ -1612,7 +1651,7 @@ func (c *checker) comptimeFor(s *syntax.ForIn, bind func(int, Type)) {
 	known := len(c.tparams) == 0 && len(s.Vars) == 1 && s.Vars[0].Name.Name != "" && c.mute == 0
 	if sel, ok := s.X.(*syntax.Selector); known && ok {
 		switch sel.Sel.Name {
-		case "fields", "values", "variants":
+		case "fields", "methods", "values", "variants":
 			c.membersOf(s.Vars[0].Name.Name, t, s.Body)
 		}
 	}
@@ -2133,6 +2172,7 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 				continue
 			}
 			if b.Cond != nil {
+				c.asksNow(b.Cond)
 				c.comptimeCond(b.Cond)
 				if !gone {
 					c.flag(b.Cond)
@@ -2683,6 +2723,7 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 		return nil
 	}
 	if x.Comptime {
+		c.decidesNow(x)
 		c.mute++
 		defer func(old bool) { c.dormant = old; c.mute-- }(c.dormant)
 	}

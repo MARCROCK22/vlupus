@@ -412,9 +412,7 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 				return t
 			}
 		} else {
-			c.mute++
 			c.value(x.Name, nil)
-			c.mute--
 		}
 		if f, ok := x.Name.(*syntax.Selector); ok && f.Sel.Name == "name" { // in $if field.typ is string
 			t, _ := c.castOf(path(f.X) + ".typ")
@@ -1235,7 +1233,7 @@ func (c *checker) unopened(x syntax.Expr) bool {
 
 // asExpr is `x as T`, which takes a T out of a sum type or an interface.
 func (c *checker) asExpr(x *syntax.AsExpr) Type {
-	if sel, ok := x.Type.(*syntax.Selector); ok && isA[*syntax.Ident](sel.X) && isCapital(sel.X.(*syntax.Ident).Name[0]) {
+	if sel, ok := x.Type.(*syntax.Selector); ok && isA[*syntax.Ident](sel.X) && isCapital(sel.X.(*syntax.Ident).Name[0]) && !foreign(sel.X.(*syntax.Ident).Name) {
 		c.gives(x.X, nil)
 		c.typ(sel.X)
 		c.errorf(x, "syntax", "`."+sel.Sel.Name+"` is taken for a part of the type: write `("+c.text(x.X)+" as "+c.text(sel.X)+")."+sel.Sel.Name+"`")
