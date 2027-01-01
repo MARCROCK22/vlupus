@@ -32,6 +32,9 @@ func (c *checker) shown(x syntax.Expr, t Type) {
 			depth++
 		case b == ')' && depth > 0:
 			depth--
+		case b == '}' && depth > 0:
+			c.formatError(at, i, "the `(` of this format is not closed")
+			return
 		case depth > 0 || b == ' ' || b == '-' || isDigit(b):
 		case b == '+':
 			plus = true

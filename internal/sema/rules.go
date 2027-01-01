@@ -431,8 +431,8 @@ func (c *checker) overwritten(x syntax.Expr, op syntax.Kind) {
 		}
 		if c.under(t) == String {
 			c.rule(y, Error, "assign", "a string cannot change: `"+op.String()+"` cannot write to its bytes")
-		} else if n, ok := deref(t).(*Named); ok && c.defines(n, "[]") && !c.defines(n, "[]=") {
-			c.rule(y, Error, "assign", "`"+c.fmt(n)+"` has no method `[]=`, which writes to its elements")
+		} else if n, ok := deref(t).(*Named); ok {
+			c.writesOwn(y, n, op)
 		}
 	case *syntax.Selector:
 		if _, inParens := x.(*syntax.Paren); inParens || free || c.fn != nil && c.fn.unsafe || Plain(y.Sel.Name) != "len" {

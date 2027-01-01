@@ -418,7 +418,11 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		return nil
 	case *syntax.ComptimeSelector:
 		c.reflected(x, x == c.callee)
-		c.value(x.X, nil)
+		if id, ok := x.X.(*syntax.Ident); ok && slices.Contains(c.tparams, id.Name) { // T.$method is a function
+			c.expr(id, nil)
+		} else {
+			c.value(x.X, nil)
+		}
 		if _, bare := x.Name.(*syntax.Ident); !bare {
 			c.value(x.Name, nil)
 			if field, ok := strings.CutSuffix(path(x.Name), ".name"); ok && c.casts > 0 { // $if field.typ is Foo
@@ -1848,6 +1852,9 @@ func (c *checker) postfix(x *syntax.Postfix) Type {
 			return Void
 		}
 		c.noVariable(x.X, x.Op)
+		if i, ok := bare(x.X).(*syntax.Index); ok {
+			c.overwritten(i, x.Op)
+		}
 		c.mutable(x.X, "change it")
 		c.fixedFields(x.X)
 		if c.shares() {
@@ -2243,6 +2250,7 @@ func (c *checker) fieldValues(x *syntax.StructLit, t, want Type) Type {
 					c.magic("index", Int, f.Name)
 					c.magic("it", Int, f.Name)
 					got := c.value(f.X, elemOf(u))
+					c.outlasts(f.X)
 					c.close(s)
 					if !c.startsFar(f.X, elemOf(u), got) {
 						c.assign(f.X, elemOf(u), got, "initial value")
@@ -2485,6 +2493,7 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer *
 			field := in.fields[i]
 			ft := subst(field.Type, args)
 			got := c.wantedValue(f.X, ft, field, infer)
+			c.keepsMethod(f.X, ft, got)
 			if !named && o.Lang == "" {
 				if infer != nil {
 					unify(field.Type, got, infer.from)
@@ -2586,6 +2595,9 @@ func (c *checker) fieldValue(f *syntax.Arg, n *Named, infer *inferred, arg bool)
 		}
 		c.filled = f.X
 		got := c.wantedValue(f.X, m.Type, m.Obj, infer)
+		if !arg {
+			c.keepsMethod(f.X, m.Type, got)
+		}
 		if !arg && (c.behind(f.X, m.Type, got, true) || c.fixedBehind(f.X, m.Type, got, m.Name)) {
 			return got, m.Obj
 		}
@@ -2656,6 +2668,7 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 			}
 		}
 		t := c.value(e, elem)
+		c.outlasts(e)
 		if _, ok := e.(*syntax.Range); ok { // V says nothing of `[a..b]`, nor what it is
 			slice = true
 			continue
@@ -2670,6 +2683,9 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 			}
 			if e := elemOf(c.base(t)); wanted == nil && i == 0 {
 				elem = e
+			} else if known(e) && known(elem) && !(isNumber(c.under(e)) && isNumber(c.under(elem))) &&
+				(!c.assignable(elem, e) || isAddress(c.under(e)) != isAddress(c.under(elem)) && identical(deref(e), deref(elem))) {
+				c.reject(s, "mismatch", "this array holds `"+c.fmt(settle(elem))+"`, and a `"+c.fmt(t)+"` cannot be spread in it")
 			}
 			continue
 		}
@@ -2797,6 +2813,7 @@ func (c *checker) mapLit(x *syntax.MapLit, want Type) Type {
 			}
 		}
 		vt := c.value(x.Vals[i], want)
+		c.outlasts(x.Vals[i])
 		if m != nil && known(m) { // or else what is wanted depends on it
 			c.slot(x.Keys[i], key, kt, "key")
 			if val != Voidptr || !c.placeless(x.Vals[i], vt) {

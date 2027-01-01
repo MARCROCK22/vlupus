@@ -4715,3 +4715,273 @@
 2:18 this array holds `string`, not `int`	@@fn main() { t := 1⏎x := [typeof(t), 1]⏎println(x) }
 2:4 the condition of `if` must be a `bool`, not `string`	@@fn main() { t := 1⏎if typeof(t) { println(1) } }
 2:9 `-` needs a number, not `string`	@@fn main() { t := 1⏎println(-typeof(t)) }
+-	@@struct Ga { a []int }⏎fn (g Ga) [] (i int) int { return g.a[i] }⏎fn main() { g := Ga{ a: [1] }⏎println(g[0]) }
+4:11 an index must be an integer, not `string`	@@struct Ga { a []int }⏎fn (g Ga) [] (i int) int { return g.a[i] }⏎fn main() { g := Ga{ a: [1] }⏎println(g['a']) }
+4:11 an index must be an integer, not `string`	@@struct Ga { a []int }⏎fn (g Ga) [] (i string) int { return 1 }⏎fn main() { g := Ga{ a: [1] }⏎println(g['a'])⏎println(g[1]) }
+4:14 this `[]` takes one index: only one with a parameter `[]SliceIndex` takes several	@@struct Ga { a []int }⏎fn (g Ga) [] (i int) int { return g.a[i] }⏎fn main() { g := Ga{ a: [1] }⏎println(g[0, 1]) }
+4:11 this `[]` takes no `..`: it needs a parameter `SliceIndex` for that	@@struct Ga { a []int }⏎fn (g Ga) [] (i int) int { return g.a[i] }⏎fn main() { g := Ga{ a: [1] }⏎println(g[0..1]) }
+-	@@struct Ga { a []int }⏎fn (g Ga) [] () int { return 1 }⏎fn main() { g := Ga{ a: [1] }⏎println(g[0]) }
+4:1 `Ga` has no method `[]=`, which writes to its elements	@@struct Ga { a []int }⏎fn (g Ga) [] (i int) int { return g.a[i] }⏎fn main() { mut g := Ga{ a: [1] }⏎g[0] = 2⏎println(g) }
+-	@@struct Ga {⏎mut: a []int }⏎fn (g Ga) [] (i int) int { return g.a[i] }⏎fn (mut g Ga) []= (i int, v int) { g.a[i] = v }⏎fn main() { mut g := Ga{ a: [1] }⏎g[0] = 2⏎println(g) }
+6:8 assignment: expected `int`, not `string`	@@struct Ga {⏎mut: a []int }⏎fn (g Ga) [] (i int) int { return g.a[i] }⏎fn (mut g Ga) []= (i int, v int) { g.a[i] = v }⏎fn main() { mut g := Ga{ a: [1] }⏎g[0] = 'a'⏎println(g) }
+6:3 an index must be an integer, not `string`	@@struct Ga {⏎mut: a []int }⏎fn (g Ga) [] (i int) int { return g.a[i] }⏎fn (mut g Ga) []= (i int, v int) { g.a[i] = v }⏎fn main() { mut g := Ga{ a: [1] }⏎g['a'] = 1⏎println(g) }
+6:1 `++` does not work with a `[]=` of a type: write `+= 1`	@@struct Ga {⏎mut: a []int }⏎fn (g Ga) [] (i int) int { return g.a[i] }⏎fn (mut g Ga) []= (i int, v int) { g.a[i] = v }⏎fn main() { mut g := Ga{ a: [1] }⏎g[0]++⏎println(g) }
+-	@@struct Ga {⏎mut: a []int }⏎fn (g Ga) [] (i int) int { return g.a[i] }⏎fn (mut g Ga) []= (i int, v int) { g.a[i] = v }⏎fn main() { mut g := Ga{ a: [1] }⏎g[0] += 1⏎println(g) }
+5:1 `Ga` has no method `[]`, which `+=` reads the element with	@@struct Ga {⏎mut: a []int }⏎fn (mut g Ga) []= (i int, v int) { g.a[i] = v }⏎fn main() { mut g := Ga{ a: [1] }⏎g[0] += 1⏎println(g) }
+6:1 `+=` needs the same index for `[]`, which takes `string`, and `[]=`, which takes `int`	@@struct Ga {⏎mut: a []int }⏎fn (g Ga) [] (i string) int { return 1 }⏎fn (mut g Ga) []= (i int, v int) { g.a[i] = v }⏎fn main() { mut g := Ga{ a: [1] }⏎g[0] += 1⏎println(g) }
+6:1 `+=` needs `[]` to give what `[]=` takes: it gives `string`, not `int`	@@struct Ga {⏎mut: a []int }⏎fn (g Ga) [] (i int) string { return 'a' }⏎fn (mut g Ga) []= (i int, v int) { g.a[i] = v }⏎fn main() { mut g := Ga{ a: [1] }⏎g[0] += 1⏎println(g) }
+6:1 `g` is immutable: declare it with `mut` to assign to it	@@struct Ga {⏎mut: a []int }⏎fn (g Ga) [] (i int) int { return g.a[i] }⏎fn (mut g Ga) []= (i int, v int) { g.a[i] = v }⏎fn main() { g := Ga{ a: [1] }⏎g[0] = 1⏎println(g) }
+-	@@struct Ga { a []int }⏎fn (g Ga) []= (i int, v int) { println(v) }⏎fn main() { mut g := Ga{ a: [1] }⏎g[0] = 1⏎println(g) }
+3:9 `Ga` cannot be indexed	@@struct Ga { a []int }⏎fn main() { g := Ga{ a: [1] }⏎println(g[0]) }
+-	@@struct Ga { a []int }⏎fn (g Ga) [] (i int) ?int { return g.a[i] }⏎fn main() { g := Ga{ a: [1] }⏎println(g[0]) }
+-	@@struct Ga { a []int }⏎fn (g Ga) [] (i int) ?int { return g.a[i] }⏎fn main() { g := Ga{ a: [1] }⏎println(g[0] or { 1 }) }
+-	@@fn two() (int, int) { return 1, 2 }⏎fn main() { x := 1⏎a, b := match x { 1 { two() } else { two() } }⏎println(a + b) }
+3:9 this `match` gives several values, and needs an `else` for the rest	@@fn two() (int, int) { return 1, 2 }⏎fn main() { x := 1⏎a, b := match x { 1 { two() } 2 { two() } }⏎println(a + b) }
+-	@@fn main() { x := 1⏎a, b := match x { 1 { 1, 2 } else { 3, 4 } }⏎println(a + b) }
+2:37 this branch gives `int`, and the first one `(int, int)`	@@fn main() { x := 1⏎a, b := match x { 1 { 1, 2 } else { 3 } }⏎println(a + b) }
+2:37 this branch gives `(int, string)`, and the first one `(int, int)`	@@fn main() { x := 1⏎a, b := match x { 1 { 1, 2 } else { 3, 'a' } }⏎println(a) println(b) }
+-	@@fn main() { x := 1⏎a, b := if x == 1 { 1, 2 } else { 3, 4 }⏎println(a + b) }
+2:35 this branch gives `int`, and the first one `(int, int)`	@@fn main() { x := 1⏎a, b := if x == 1 { 1, 2 } else { 3 }⏎println(a + b) }
+2:35 this branch gives `(int, string)`, and the first one `(int, int)`	@@fn main() { x := 1⏎a, b := if x == 1 { 1, 2 } else { 3, 'a' }⏎println(a) println(b) }
+2:5 a map gives two values: `for key, value in m`	@@fn main() { m := {'a': 1}⏎for v in m { println(v) } }
+-	@@fn main() { m := {'a': 1}⏎for _, v in m { println(v) } }
+2:1 `a` is immutable: declare it with `mut` to call `sort` on it	@@fn main() { a := [3, 1]⏎a.sort(a < b)⏎println(a) }
+-	@@fn main() { mut a := [3, 1]⏎a.sort(|a, b| a < b)⏎println(a) }
+2:8 `sort` gives two elements to its function, which takes 1	@@fn main() { mut a := [3, 1]⏎a.sort(|a| a < 1)⏎println(a) }
+2:8 `sort` needs a `bool` for each pair of elements, not `int`	@@fn main() { mut a := [3, 1]⏎a.sort(|a, b| a + b)⏎println(a) }
+2:8 `sort` only takes a comparison with `<` or `>`, such as `a < b`	@@fn main() { mut a := [3, 1]⏎a.sort(fn (a &int, b &int) bool { return *a < *b })⏎println(a) }
+2:8 `sort` only takes a comparison with `<` or `>`, such as `a < b`	@@fn main() { mut a := [3, 1]⏎a.sort(fn (a int, b int) bool { return a < b })⏎println(a) }
+2:8 `sort` only takes a comparison with `<` or `>`, such as `a < b`	@@fn main() { mut a := [3, 1]⏎a.sort(fn (a string, b string) bool { return a < b })⏎println(a) }
+2:8 `sort` can only compare `a` with `b`, or fields, elements and methods of them	@@fn main() { mut a := [3, 1]⏎a.sort(a + 1 < b + 1)⏎println(a) }
+2:8 `sort` can only compare `a` with `b`, or fields, elements and methods of them	@@fn main() { mut a := [3, 1]⏎a.sort(-a < -b)⏎println(a) }
+-	@@fn main() { mut a := [3, 1]⏎a.sort((a) < (b))⏎println(a) }
+2:12 `sort` can only compare `a` with `b`, or fields, elements and methods of them	@@fn main() { mut a := [3, 1]⏎a.sort(a < 1)⏎println(a) }
+2:8 `sort` can only compare `a` with `b`, or fields, elements and methods of them	@@fn main() { mut a := [3, 1]⏎a.sort(1 < 2)⏎println(a) }
+2:9 `a.delete` expects 1 argument, got 0	@@fn main() { mut a := [3, 1]⏎a.delete()⏎println(a) }
+2:13 `a.delete` expects 1 argument, got 2	@@fn main() { mut a := [3, 1]⏎a.delete(1, 2)⏎println(a) }
+2:9 `a.delete` expects 1 argument, got 0	@@fn main() { mut a := {'a': 1}⏎a.delete()⏎println(a) }
+2:15 `a.delete` expects 1 argument, got 2	@@fn main() { mut a := {'a': 1}⏎a.delete('a', 'b')⏎println(a) }
+2:10 `a.delete` expects `string` for `key`, not `int`	@@fn main() { mut a := {'a': 1}⏎a.delete(1)⏎println(a) }
+1:21 `**` cannot be applied to `string` and `int`	@@fn main() { println('a' ** 2) }
+1:21 `**` cannot be applied to `int` and `string`	@@fn main() { println(2 ** 'a') }
+2:7 `**=` cannot be applied to `int` and `string`	@@fn main() { mut a := 2⏎a **= 'a'⏎println(a) }
+2:7 `**=` cannot be applied to `string` and `int`	@@fn main() { mut a := 'a'⏎a **= 2⏎println(a) }
+-	@@fn main() { mut a := 2⏎a **= 2⏎println(a) }
+-	@@fn main() { println(2 ** 3) }
+-	@@fn main() { println(2.5 ** 3) }
+2:1 expected a name on the left of `:=`	@@fn main() { mut a := 1⏎a + 1 := 2⏎println(a) }
+2:1 expected a name on the left of `:=`	@@fn main() { a := 1⏎*a := 2⏎println(a) }
+2:1 expected a name on the left of `:=`	@@fn main() { a := 1⏎-a := 2⏎println(a) }
+2:1 expected a name on the left of `:=`	@@fn main() { a := 1⏎(a) := 2⏎println(a) }
+2:1 expected a name on the left of `:=`	@@fn main() { a := [1]⏎a[0] := 2⏎println(a) }
+3:1 expected a name on the left of `:=`	@@struct St { a int }⏎fn main() { a := St{}⏎a.a := 2⏎println(a) }
+2:13 expected a name on the left of `:=`	@@fn f() int { return 1 }⏎fn main() { f() := 2 }
+1:13 `=` needs a variable, and this is only a value	@@fn main() { [1] = [2] }
+1:13 expected a name on the left of `:=`	@@fn main() { 1 := 2 }
+1:13 `=` needs a variable, and this is only a value	@@fn main() { 1 = 2 }
+-	@@struct St {⏎mut:⏎a int⏎mut:⏎b int⏎}⏎fn main() { println(St{}) }
+-	@@struct St {⏎pub:⏎a int⏎pub:⏎b int⏎}⏎fn main() { println(St{}) }
+2:8 unexpected `:`, expected a type	@@struct St {⏎mut mut:⏎a int⏎}⏎fn main() { println(St{}) }
+2:1 the module of a file is declared before everything else	@@import os⏎module main⏎fn main() { println(os.args) }
+2:1 the module of a file is declared before everything else	@@fn f() {}⏎module main⏎fn main() {}
+2:1 the module of a file is declared before everything else	@@module main⏎module main⏎fn main() {}
+2:14 the `(` of this format is not closed	@@fn main() { a := 1⏎println('${a:(1}') }
+-	@@fn main() { a := 1⏎println('${a:(1)}') }
+-	@@fn main() { a := 1⏎println('${a:5d}') }
+-	@@fn main() { a := [[1, 2]!, [1]!]!⏎println(a) }
+-	@@fn main() { a := [[1, 2]!, [1, 3]!]!⏎println(a) }
+-	@@fn main() { a := [[1, 2]!, [1]!]⏎println(a) }
+-	@@fn main() { x := [1, 2]⏎match x { [1, 2] { println(1) } else {} } }
+-	@@fn main() { x := [1, 2]⏎match x { [1, 2], [1] { println(1) } else {} } }
+-	@@fn main() { x := [1, 2]!⏎match x { [1, 2]! { println(1) } else {} } }
+2:21 an `@` only goes before the words of V: give it another name, without one	@@enum En { a b }⏎fn main() { x := En.@a⏎println(x) }
+-	@@enum En { @type b }⏎fn main() { x := En.@type⏎println(x) }
+-	@@enum En { @type b }⏎fn main() { x := En.type⏎println(x) }
+3:12 an `@` only goes before the words of V: give it another name, without one	@@enum En { a b }⏎fn main() { x := En.a⏎match x { .@a {} .b {} } }
+-	@@enum En { @none b }⏎fn main() { mut x := En.b⏎x = .@none⏎println(x) }
+2:9 an `@` only goes before the words of V: give it another name, without one	@@fn main() { @a := 1⏎println(@a) }
+-	@@fn main() { @type := 1⏎println(@type) }
+1:27 an `@` only goes before the words of V: give it another name, without one	@@fn f(@a int) int { return @a }⏎fn main() { println(f(1)) }
+2:25 there is no `a`: it is declared as `@a`	@@struct St { @a int }⏎fn main() { println(St{ a: 1 }) }
+-	@@struct St { @type int }⏎fn main() { println(St{ @type: 1 }.@type) }
+-	@@fn main() { println(@VHASH) }
+1:21 undefined name `vhash`	@@fn main() { println(@vhash) }
+1:21 invalid character `@`	@@fn main() { println(@) }
+-	@@const n = $d('n', 3)⏎fn main() { a := [n]int{}⏎println(a) }
+-	@@fn main() { a := [$d('n', 3)]int{}⏎println(a) }
+1:19 the size of the array must be a constant integer: only `$d()` can give it while the program is compiled	@@fn main() { a := [$env('n')]int{}⏎println(a) }
+-	@@struct St { a [$d('n', 3)]int }⏎fn main() { println(St{}) }
+1:33 this cannot be here, as `-d` can give the array another size	@@struct St { a [$d('n', 3)]int = [1, 2, 3]! }⏎fn main() { println(St{}) }
+-	@@fn main() { ch := chan int{cap: 1}⏎println(ch) }
+1:28 a channel has no `len` to give, only `cap`	@@fn main() { ch := chan int{len: 1}⏎println(ch) }
+1:33 the `cap` of a channel must be an integer, not `string`	@@fn main() { ch := chan int{cap: 'a'}⏎println(ch) }
+-	@@fn main() { ch := chan int{cap: 1, cap: 2}⏎println(ch) }
+1:28 a channel only takes its `cap`, as in `chan int{cap: 1}`	@@fn main() { ch := chan int{1}⏎println(ch) }
+-	@@fn main() { a := [1, 2]⏎b := [...a, 3]⏎println(b) }
+2:13 this array holds `string`, not `int`	@@fn main() { a := ['a']⏎b := [...a, 3]⏎println(b) }
+2:10 this array holds `int`, and a `[]string` cannot be spread in it	@@fn main() { a := ['a']⏎b := [1, ...a]⏎println(b) }
+2:13 this array holds `int`, and a `[]string` cannot be spread in it	@@fn main() { a := ['a']⏎b := [1, 2, ...a, 3]⏎println(b) }
+-	@@fn main() { a := 1⏎b := [...a]⏎println(b) }
+-	@@fn main() { a := [1, 2]!⏎b := [...a, 3]⏎println(b) }
+-	@@fn main() { b := [...[1], ...[2]]⏎println(b) }
+1:27 this array holds `int`, and a `[]string` cannot be spread in it	@@fn main() { b := [...[1], ...['a']]⏎println(b) }
+1:22 unexpected `]`, expected an expression	@@fn main() { b := [...]⏎println(b) }
+3:12 unexpected `}`, expected `]`	@@fn main() { a := [1]⏎b := [...a⏎println(b) }
+-	@@fn main() { a := {'a': 1}⏎b := [...a]⏎println(b) }
+-	@@fn main() { a := {'a': 1}⏎b := {...a, 'b': 2}⏎println(b) }
+2:13 key: expected `string`, not `int`	@@fn main() { a := {'a': 1}⏎b := {...a, 1: 2}⏎println(b) }
+2:13 key: expected `int`, not `string`	@@fn main() { a := {1: 1}⏎b := {...a, 'b': 2}⏎println(b) }
+2:10 only a map can be spread in a map, not `[]int`	@@fn main() { a := [1]⏎b := {...a, 'b': 2}⏎println(b) }
+2:9 there is no `fn () int` for a key that is missing: say what to do then, as in `m[key] or { ... }`	@@fn main() { m := map[string]fn () int{}⏎println(m['a']()) }
+3:6 there is no `fn () int` for a key that is missing: say what to do then, as in `m[key] or { ... }`	@@fn g() int { return 1 }⏎fn main() { m := {'a': g}⏎f := m['a']⏎println(f()) }
+-	@@fn g() int { return 1 }⏎fn main() { m := {'a': g}⏎f := m['a'] or { g }⏎println(f()) }
+3:9 there is no `fn () int` for a key that is missing: say what to do then, as in `m[key] or { ... }`	@@fn g() int { return 1 }⏎fn main() { m := {'a': g}⏎println(m['a']()) }
+-	@@fn g() int { return 1 }⏎fn main() { m := {'a': g}⏎println(unsafe { m['a'] }()) }
+-	@@struct St {⏎mut: a int }⏎fn (mut s St) f() { s.a++ }⏎fn main() { mut s := St{}⏎g := s.f⏎g() }
+5:8 `s.f` changes a variable, which may not be there when it is called: make that a reference, as in `mut x := &T{}`	@@struct St {⏎mut: a int }⏎fn (mut s St) f() { s.a++ }⏎fn h() fn () { mut s := St{}⏎return s.f }⏎fn main() { h()() }
+-	@@struct St { a int }⏎fn (s St) f() { println(s.a) }⏎fn h() fn () { s := St{}⏎return s.f }⏎fn main() { h()() }
+-	@@struct St {⏎mut: a int }⏎fn (mut s St) f() { s.a++ }⏎fn k(f fn ()) { f() }⏎fn main() { mut s := St{}⏎k(s.f) }
+3:13 the name of a field has no capital letters: `aa`	@@struct Aa { x int }⏎struct Bb { x int }⏎struct Cc { Aa Bb }⏎fn main() { println(Cc{}.x) }
+9:18 `f` is ambiguous: `Cc` embeds `Aa` and `Bb`, which both have it	@@struct Aa {}⏎struct Bb {}⏎fn (a Aa) f() {}⏎fn (b Bb) f() {}⏎struct Cc {⏎Aa⏎Bb⏎}⏎fn main() { Cc{}.f() }
+10:8 `f` is ambiguous: `Cc` embeds `Aa` and `Bb`, which both have it	@@struct Aa {}⏎struct Bb {}⏎fn (a Aa) f() {}⏎fn (b Bb) f() {}⏎struct Cc {⏎Aa⏎Bb⏎}⏎fn main() { x := Cc{}⏎y := x.f⏎y() }
+7:26 `x` is ambiguous: `Cc` embeds `Aa` and `Bb`, which both have it	@@struct Aa { x int }⏎struct Bb { x int }⏎struct Cc {⏎Aa⏎Bb⏎}⏎fn main() { println(Cc{}.x) }
+-	@@struct St { @a int }⏎fn main() { println(St{ @a: 1 }) }
+-	@@struct St { @a int }⏎fn main() { x := St{}⏎println(x.@a) }
+3:11 there is no `a`: it is declared as `@a`	@@struct St { @a int }⏎fn main() { x := St{}⏎println(x.a) }
+3:11 there is no `@a`: it is declared as `a`	@@struct St { a int }⏎fn main() { x := St{}⏎println(x.@a) }
+2:22 there is no `@a`: it is declared as `a`	@@struct St { a int }⏎fn main() { x := St{ @a: 1 }⏎println(x) }
+2:22 there is no `@type`: it is declared as `type`	@@struct St { type int }⏎fn main() { x := St{ @type: 1 }⏎println(x.type)⏎println(x.@type) }
+2:21 an `@` only goes before the words of V: give it another name, without one	@@enum En { @a b }⏎fn main() { x := En.@a⏎println(x) }
+-	@@enum En { @a b }⏎fn main() { x := En.b⏎println(x) }
+3:16 an `@` only goes before the words of V: give it another name, without one	@@enum En { a b }⏎fn f(e En) {}⏎fn main() { f(.@a) }
+2:26 an `@` only goes before the words of V: give it another name, without one	@@enum En { a b }⏎fn main() { x := [En.b, .@a]⏎println(x) }
+3:6 an `@` only goes before the words of V: give it another name, without one	@@enum En { a b }⏎fn main() { mut x := En.b⏎x = .@a⏎println(x) }
+-	@@fn main() { for @a in [1] { println(1) } }
+-	@@fn main() { @a := 1 }
+2:9 there is no `a`: it is declared as `@a`	@@fn main() { @a := 1⏎println(a) }
+2:9 there is no `@a`: it is declared as `a`	@@fn main() { a := 1⏎println(@a) }
+2:1 there is no `@a`: it is declared as `a`	@@fn main() { mut a := 1⏎@a = 2⏎println(a) }
+-	@@fn @a() {}⏎fn main() { @a() }
+-	@@fn @type() {}⏎fn main() { @type() }
+-	@@struct St {}⏎fn (s St) @a() {}⏎fn main() { St{}.@a() }
+-	@@struct St {}⏎fn (s St) @a() {}⏎fn main() { St{}.a() }
+-	@@struct St {}⏎fn (s St) a() {}⏎fn main() { St{}.@a() }
+-	@@const @type = 1⏎fn main() { println(@type) }
+-	@@fn f(@type int) int { return @type }⏎fn main() { println(f(1)) }
+-	@@fn f(@a int) int { return 1 }⏎fn main() { println(f(1)) }
+6:13 `s.f` changes a variable, which may not be there when it is called: make that a reference, as in `mut x := &T{}`	@@struct St {⏎mut: a int }⏎fn (mut s St) f() { s.a++ }⏎struct Ho { h fn () = unsafe { nil } }⏎fn main() { mut s := St{}⏎h := Ho{ h: s.f }⏎h.h() }
+8:7 `s.f` changes a variable, which may not be there when it is called: make that a reference, as in `mut x := &T{}`	@@struct St {⏎mut: a int }⏎fn (mut s St) f() { s.a++ }⏎struct Ho {⏎mut: h fn () = unsafe { nil } }⏎fn main() { mut s := St{}⏎mut h := Ho{}⏎h.h = s.f⏎h.h() }
+5:7 `s.f` changes a variable, which may not be there when it is called: make that a reference, as in `mut x := &T{}`	@@struct St {⏎mut: a int }⏎fn (mut s St) f() { s.a++ }⏎fn main() { mut s := St{}⏎l := [s.f]⏎l[0]() }
+6:6 `s.f` changes a variable, which may not be there when it is called: make that a reference, as in `mut x := &T{}`	@@struct St {⏎mut: a int }⏎fn (mut s St) f() { s.a++ }⏎fn main() { mut s := St{}⏎mut l := []fn (){}⏎l << s.f⏎l[0]() }
+5:12 `s.f` changes a variable, which may not be there when it is called: make that a reference, as in `mut x := &T{}`	@@struct St {⏎mut: a int }⏎fn (mut s St) f() { s.a++ }⏎fn main() { mut s := St{}⏎l := {'a': s.f}⏎l['a'] or { return }() }
+4:31 `s.f` changes a variable, which may not be there when it is called: make that a reference, as in `mut x := &T{}`	@@struct St {⏎mut: a int }⏎fn (mut s St) f() { s.a++ }⏎fn h(mut s St) fn () { return s.f }⏎fn main() { mut s := St{}⏎h(mut s)() }
+-	@@struct St {⏎mut: a int }⏎fn (mut s St) f() { s.a++ }⏎fn h(s &St) fn () { return s.f }⏎fn main() { mut s := St{}⏎h(&s)() }
+5:8 `f` keeps a reference to a `St` that can be in the stack: make it `@[heap]`, or use `unsafe { s.f }`	@@struct St {⏎mut: a int }⏎fn (s &St) f() { println(s.a) }⏎fn h() fn () { s := St{}⏎return s.f }⏎fn main() { h()() }
+5:8 `s.f` changes a variable, which may not be there when it is called: make that a reference, as in `mut x := &T{}`	@@struct St {⏎mut: a int }⏎fn (mut s St) f() { s.a++ }⏎fn h() fn () { s := St{}⏎return s.f }⏎fn main() { h()() }
+-	@@struct St {⏎mut: a int }⏎fn (mut s St) f() { s.a++ }⏎fn h() fn () { mut s := &St{}⏎return s.f }⏎fn main() { h()() }
+-	@@struct St {⏎mut: a int }⏎fn (mut s St) f() { s.a++ }⏎fn h() fn () { mut s := St{}⏎return if s.a == 1 { s.f } else { s.f } }⏎fn main() { h()() }
+-	@@struct St {⏎mut: a int }⏎fn (mut s St) f() { s.a++ }⏎fn main() { mut s := St{}⏎ch := chan fn (){cap: 1}⏎ch <- s.f⏎g := <-ch⏎g() }
+-	@@struct St {⏎mut: a int }⏎fn (mut s St) f() { s.a++ }⏎fn main() { mut s := St{}⏎mut g := fn () {}⏎g = s.f⏎g() }
+-	@@struct St { type int }⏎fn main() { x := St{ type: 1 }⏎println(x.type) }
+-	@@struct St {}⏎fn (s St) @type() {}⏎fn main() { St{}.type() }
+-	@@struct St {}⏎fn (s St) type() {}⏎fn main() { St{}.@type() }
+-	@@enum En { type b }⏎fn main() { x := En.@type⏎println(x) }
+-	@@enum En { type b }⏎fn main() { x := En.type⏎println(x) }
+-	@@enum En { type b }⏎fn f(e En) {}⏎fn main() { f(.@type) }
+-	@@enum En { @type b }⏎fn f(e En) {}⏎fn main() { f(.type) }
+-	@@enum En { @type b }⏎fn main() { x := En.b⏎match x { .type {} .b {} } }
+-	@@fn f(@type int) int { return @type }⏎fn main() { println(f(@type: 1)) }
+1:21 undefined name `true`	@@fn main() { println(@true) }
+-	@@fn main() { @true := 1⏎println(@true) }
+-	@@fn main() { @nil := 1⏎println(@nil) }
+1:13 `int` is a type, and nothing else can have its name	@@fn main() { @int := 1⏎println(@int) }
+1:13 `string` is a type, and nothing else can have its name	@@fn main() { @string := 1⏎println(@string) }
+1:13 `map` is a type, and nothing else can have its name	@@fn main() { @map := 1⏎println(@map) }
+-	@@fn main() { @none := 1⏎println(@none) }
+-	@@fn main() { @or := 1⏎println(@or) }
+-	@@fn main() { @static := 1⏎println(@static) }
+-	@@fn main() { @volatile := 1⏎println(@volatile) }
+-	@@fn main() { @select := 1⏎println(@select) }
+-	@@fn main() { @spawn := 1⏎println(@spawn) }
+-	@@fn main() { @go := 1⏎println(@go) }
+-	@@fn main() { @asm := 1⏎println(@asm) }
+-	@@fn main() { @in := 1⏎println(@in) }
+-	@@fn main() { @dump := 1⏎println(@dump) }
+-	@@fn main() { @rlock := 1⏎println(@rlock) }
+-	@@fn main() { @isreftype := 1⏎println(@isreftype) }
+-	@@fn main() { @shared := 1⏎println(@shared) }
+-	@@fn main() { @atomic := 1⏎println(@atomic) }
+-	@@fn main() { @union := 1⏎println(@union) }
+-	@@fn main() { @_likely_ := 1⏎println(@_likely_) }
+-	@@fn main() { @__global := 1⏎println(@__global) }
+1:13 the name of a variable has no capital letters: `@_foo`	@@fn main() { @Foo := 1⏎println(@Foo) }
+1:13 the name of a field has no capital letters: `@_foo`	@@struct St { @Foo int }⏎fn main() { println(St{}) }
+-	@@fn main() { a := [1]⏎b := [1.5, ...a]⏎println(b) }
+-	@@fn main() { a := [1.5]⏎b := [1, ...a]⏎println(b) }
+-	@@fn main() { a := [u8(1)]⏎b := [1, ...a]⏎println(b) }
+-	@@fn main() { a := [1]⏎b := [u8(1), ...a]⏎println(b) }
+-	@@fn main() { a := [i64(1)]⏎b := [1, ...a]⏎println(b) }
+-	@@interface An { f() }⏎struct St {}⏎fn (s St) f() {}⏎fn main() { a := [St{}]⏎b := [An(St{}), ...a]⏎println(b.len) }
+-	@@type Su = int | string⏎fn main() { a := [1]⏎b := [Su('a'), ...a]⏎println(b) }
+3:10 this array holds `int`, and a `[]Su` cannot be spread in it	@@type Su = int | string⏎fn main() { a := [Su(1)]⏎b := [1, ...a]⏎println(b) }
+-	@@fn main() { a := [1]⏎mut b := []i64{}⏎b = [i64(1), ...a]⏎println(b) }
+-	@@fn f(l []i64) {}⏎fn main() { a := [1]⏎f([...a])⏎f([1, ...a]) }
+-	@@type My = int⏎fn main() { a := [1]⏎b := [My(1), ...a]⏎println(b) }
+-	@@type My = int⏎fn main() { a := [My(1)]⏎b := [1, ...a]⏎println(b) }
+2:10 this array holds `int`, and a `[]?int` cannot be spread in it	@@fn main() { a := [?int(1)]⏎b := [1, ...a]⏎println(b) }
+-	@@fn main() { a := [1]⏎b := [?int(1), ...a]⏎println(b) }
+2:10 this array holds `int`, and a `[1]string` cannot be spread in it	@@fn main() { a := ['a']!⏎b := [1, ...a]⏎println(b) }
+3:13 this array holds `St`, and a `[]&St` cannot be spread in it	@@struct St {}⏎fn main() { a := [&St{}]⏎b := [St{}, ...a]⏎println(b) }
+-	@@fn g[T](a []T, x T) []T { return [x, ...a] }⏎fn main() { println(g([1], 2)) }
+-	@@struct St {⏎mut: a int }⏎fn (mut s St) f() { s.a++ }⏎@[params]⏎struct Ho {⏎mut: h fn () = unsafe { nil } }⏎fn k(h Ho) { h.h() }⏎fn main() { mut s := St{}⏎k(h: s.f) }
+-	@@struct St {⏎mut: a int }⏎fn (mut s St) f() { s.a++ }⏎@[params]⏎struct Ho {⏎mut: h fn (voidptr) = unsafe { nil } }⏎fn k(h Ho) { h.h(0) }⏎fn main() { mut s := St{}⏎k(h: s.f) }
+-	@@struct St {⏎mut: a int }⏎fn (mut s St) f() { s.a++ }⏎struct Ho {⏎mut: h fn (voidptr) = unsafe { nil } }⏎fn main() { mut s := St{}⏎h := Ho{ h: s.f }⏎println(h.h != unsafe { nil }) }
+-	@@struct St {⏎mut: a int }⏎fn (mut s St) f() { s.a++ }⏎fn h(mut l []St) []fn () { mut out := []fn (){}⏎for mut s in l { out << s.f }⏎return out }⏎fn main() { mut l := [St{}]⏎h(mut l) }
+-	@@struct St {⏎mut: a int }⏎fn (mut s St) f() { s.a++ }⏎fn h(mut l map[string]St) fn () { return l['a'].f }⏎fn main() { mut l := {'a': St{}}⏎h(mut l)() }
+-	@@struct St {⏎mut: a int }⏎fn (mut s St) f() { s.a++ }⏎fn h(mut l []&St) fn () { return l[0].f }⏎fn main() { mut l := [&St{}]⏎h(mut l)() }
+-	@@struct St {⏎mut: a int }⏎fn (mut s St) f() { s.a++ }⏎struct Bb {⏎mut: s &St }⏎fn h() fn () { mut b := Bb{ s: &St{} }⏎return b.s.f }⏎fn main() { h()() }
+-	@@struct St {⏎mut: a int }⏎fn (mut s St) f() { s.a++ }⏎fn h() fn () { return St{}.f }⏎fn main() { h()() }
+-	@@struct St {⏎mut: a int }⏎fn mk() St { return St{} }⏎fn (mut s St) f() { s.a++ }⏎fn h() fn () { return mk().f }⏎fn main() { h()() }
+-	@@struct St {⏎mut: a int }⏎fn (mut s St) f() { s.a++ }⏎fn h() fn () { mut s := St{}⏎return unsafe { s.f } }⏎fn main() { h()() }
+-	@@struct St {⏎mut: a int }⏎fn (mut s St) f() { s.a++ }⏎fn h() fn () { mut s := St{}⏎mut g := s.f⏎g = fn () {}⏎return g }⏎fn main() { h()() }
+2:9 this `match` gives several values, and needs an `else` for the rest	@@fn main() { x := 'a'⏎a, b := match x { 'a' { 1, 2 } 'b' { 1, 2 } }⏎println(a + b) }
+-	@@fn main() { x := true⏎a, b := match x { true { 1, 2 } false { 1, 2 } }⏎println(a + b) }
+3:8 this `match` gives several values, and needs an `else` for the rest	@@fn main() { x := 1⏎mut a, mut b := 1, 2⏎a, b = match x { 1 { 1, 2 } 2 { 1, 2 } }⏎println(a + b) }
+2:9 an `if` used as a value needs an `else`	@@fn main() { x := 1⏎a, b := if x == 1 { 1, 2 }⏎println(a + b) }
+-	@@enum En { a b }⏎fn main() { x := En.a⏎a, b := match x { .a { 1, 2 } .b { 1, 2 } }⏎println(a + b) }
+1:33 this `match` gives several values, and needs an `else` for the rest	@@fn f(x int) (int, int) { return match x { 1 { 1, 2 } 2 { 1, 2 } } }⏎fn main() { println(f(1)) }
+-	@@fn f(x int) (int, int) { return match x { 1 { 1, 2 } else { 1, 2 } } }⏎fn main() { println(f(1)) }
+-	@@fn f(x int) (int, int) { return if x == 1 { 1, 2 } else { 1, 2 } }⏎fn main() { println(f(1)) }
+1:59 this branch must give `(int, int)`, not `int`	@@fn f(x int) (int, int) { return if x == 1 { 1, 2 } else { 1 } }⏎fn main() { println(f(1)) }
+-	@@fn g() (int, int) { return 1, 2 }⏎fn f(x int) (int, int) { return match x { 1 { g() } else { g() } } }⏎fn main() { println(f(1)) }
+-	@@fn g[T](a []T, x int) []int { return [x, ...a] }⏎fn main() { println(g([3], 2)) }
+-	@@struct St {⏎mut: a int }⏎fn (mut s St) f() { s.a++ }⏎@[params]⏎struct Ho {⏎mut: h fn () = unsafe { nil } }⏎fn k(h Ho) { h.h() }⏎fn main() { mut s := St{}⏎k(h: s.f)⏎println(s.a) }
+1:33 this `match` gives several values, and needs an `else` for the rest	@@fn f(x int) (int, int) { return match x { 1 { 1, 2 } 2 { 1, 2 } } }⏎fn main() { println(f(3)) }
+2:34 this `match` gives several values, and needs an `else` for the rest	@@fn g() (int, int) { return 1, 2 }⏎fn f(x int) (int, int) { a, b := match x { 1 { g() } 2 { g() } }⏎return a, b }⏎fn main() { println(f(3)) }
+-	@@fn f(x int) int { return match x { 1 { 1 } 2 { 2 } } }⏎fn main() { println(f(3)) }
+1:36 this `match` gives several values, and needs an `else` for the rest	@@fn f(x string) (int, int) { return match x { 'a' { 1, 2 } 'b' { 1, 2 } } }⏎fn main() { println(f('c')) }
+-	@@enum En { a b }⏎fn f(x En) (int, int) { return match x { .a { 1, 2 } .b { 1, 2 } } }⏎fn main() { println(f(.a)) }
+-	@@type Ci = i32⏎fn C.fs(v [2]int) int⏎fn main() { a := [Ci(1), 2]⏎println(C.fs(&a[0])) }
+4:14 `C.fs` expects `[2]int` for `v`, not `&Ci`	@@type Ci = int⏎fn C.fs(v [2]int) int⏎fn main() { a := [Ci(1), 2]⏎println(C.fs(&a[0])) }
+3:14 `C.fs` expects `[2]int` for `v`, not `&int`	@@fn C.fs(v [2]int) int⏎fn main() { a := [1, 2]⏎println(C.fs(&a[0])) }
+-	@@fn C.fs(v [2]int) int⏎fn main() { a := [i32(1), 2]⏎println(C.fs(&a[0])) }
+-	@@type Ci = i32⏎fn C.fs(v [2]Ci) int⏎fn main() { a := [i32(1), 2]⏎println(C.fs(&a[0])) }
+-	@@type Ci = int⏎fn C.fs(v [2]Ci) int⏎fn main() { a := [i32(1), 2]⏎println(C.fs(&a[0])) }
+-	@@type Ci = i64⏎fn C.fs(v [2]i64) int⏎fn main() { a := [Ci(1), 2]⏎println(C.fs(&a[0])) }
+4:14 `C.fs` expects `[2]int` for `v`, not `&Ci`	@@type Ci = i64⏎fn C.fs(v [2]int) int⏎fn main() { a := [Ci(1), 2]⏎println(C.fs(&a[0])) }
+3:14 `C.fs` expects `[2]u8` for `v`, not `&char`	@@fn C.fs(v [2]u8) int⏎fn main() { a := [char(1), 2]⏎println(C.fs(&a[0])) }
+1:11 this `{` is never closed	fn f() { mut s := 'abc'⏎s[0]++ }
+1:11 this `{` is never closed	fn f() { mut s := [1, 2]⏎s[0]++⏎s[1]-- }
+1:11 this `{` is never closed	fn f() { mut s := [1, 2]⏎s[0..1]++ }
+1:11 this `{` is never closed	fn f() { mut s := {'a': 1}⏎s['a']++ }
+1:11 this `{` is never closed	fn f() { mut a := 1⏎mut s := &a⏎(*s)++ }
+1:11 this `{` is never closed	fn f() { mut a := 1⏎mut s := &a⏎*s++ }
+1:11 this `{` is never closed	fn f() { mut a := 1⏎mut s := &a⏎unsafe { *s++ } }
+1:11 this `{` is never closed	fn f() { mut s := [1]⏎s.len++ }
+2:6 this gives 2 values, and only one is expected: take them first, as in `a, b := f()`	@@fn main() { x := 1⏎a := if x == 1 { 1, 2 } else { 3, 4 }⏎println(a) }
+2:6 this gives 2 values, and only one is expected: take them first, as in `a, b := f()`	@@fn main() { x := 1⏎a := match x { 1 { 1, 2 } else { 3, 4 } }⏎println(a) }
+2:12 unexpected `:`, expected a type	@@struct St {⏎pub mut mut:⏎a int⏎}⏎fn main() { println(St{}) }
+2:8 unexpected `:`, expected a type	@@struct St {⏎mut pub:⏎a int⏎}⏎fn main() { println(St{}) }
+2:13 expected `)`	@@fn main() { a := 1⏎println('${(a}') }
+1:42 this array holds `int`, and a `[]string` cannot be spread in it, when `T` is `string`	@@fn g[T](a []T, x int) []int { return [x, ...a] }⏎fn main() { println(g(['a'], 2)) }
+2:33 this `match` gives several values, and needs an `else` for the rest	@@fn g() (int, int) { return 1, 2 }⏎fn f(x int) (int, int) { return match x { 1 { g() } 2 { g() } } }⏎fn main() { println(f(1)) }

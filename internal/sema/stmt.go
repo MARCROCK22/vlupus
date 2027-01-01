@@ -364,6 +364,7 @@ func (c *checker) push(x *syntax.Binary, lt Type, arr *Array) {
 		}
 	}
 	rt := c.value(x.Y, alone(x.Y, want))
+	c.outlasts(x.Y)
 	if rt == Nil && c.besideNil(x, lt, rt) || arr.Elem != nil && isAddress(c.under(arr.Elem)) && c.notReference(x.Y, arr.Elem, rt, "element") {
 		return
 	}
@@ -701,6 +702,9 @@ func (c *checker) define(s *syntax.DefineStmt) {
 			}
 			c.aliased(o, s.Rhs[i])
 			o.made = c.isMade(s.Rhs[i])
+			if c.isTied(bare(s.Rhs[i])) {
+				c.ties = append(c.ties, o)
+			}
 		}
 		o.used = failed || c.receiving // V does not look at what a select receives
 		o.received = c.receiving
@@ -793,6 +797,7 @@ func (c *checker) takesHeld(x syntax.Expr, t Type) bool {
 func (c *checker) spread(s syntax.Stmt, n int, x syntax.Expr, t Type) []Type {
 	if tup, ok := t.(*Tuple); ok {
 		if len(tup.Elems) == n {
+			c.givesAlways(x)
 			return tup.Elems
 		}
 		c.errorf(s, "count", "assignment mismatch: "+count(n, "variable")+" but `"+c.fmt(t)+"` has "+count(len(tup.Elems), "value"))
@@ -1211,6 +1216,15 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 			if o == nil || !o.far || rt != Nil {
 				c.assign(r, lt, rt, "assignment")
 			}
+			if o == nil {
+				c.outlasts(r)
+			} else if tied := c.isTied(bare(r)); tied != slices.Contains(c.ties, o) {
+				if tied {
+					c.ties = append(c.ties, o)
+				} else {
+					c.ties = slices.DeleteFunc(c.ties, func(v *Object) bool { return v == o })
+				}
+			}
 			if id != nil {
 				c.lends(r, o != nil && o.Mut)
 				if o != nil && o.far {
@@ -1338,6 +1352,7 @@ func (c *checker) returnStmt(s *syntax.Return) {
 				c.notType(s.Results[0], t)
 			}
 			c.returned(s.Results[0], ret)
+			c.givesAlways(s.Results[0])
 			if !c.failsOtherwise(s.Results[0], ret, t) && !c.saidOfReturn(told) {
 				c.assignReturn(s.Results[0], ret, t)
 			}
@@ -1419,6 +1434,7 @@ func (c *checker) failsOtherwise(x syntax.Expr, ret, t Type) bool {
 
 // returned reports a `?` that V refuses right after a `return`.
 func (c *checker) returned(x syntax.Expr, ret Type) {
+	c.outlasts(x)
 	p, ok := x.(*syntax.Postfix)
 	if !ok || p.Op != syntax.Question || c.info == nil || len(c.tparams) > 0 {
 		return

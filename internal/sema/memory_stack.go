@@ -89,9 +89,76 @@ func isPrefixed(x syntax.Expr) bool {
 	return ok && p.Op == syntax.Amp
 }
 
+// borrows reports whether x, a method m of a value of type t that is used as a value, changes a variable
+// that holds no reference: what is called later would change what may not be there.
+func (c *checker) borrows(x *syntax.Selector, m *Member, t Type) bool {
+	if m == nil || m.Obj == nil || m.Obj.Kind != MethodObj || t == nil || !known(t) || isAddress(c.under(t)) {
+		return false
+	}
+	return m.Obj.Mut && c.ofVariable(x.X)
+}
+
+// ofVariable reports whether x is a variable, or a part of one, and not only a value.
+func (c *checker) ofVariable(x syntax.Expr) bool {
+	for {
+		switch y := bare(x).(type) {
+		case *syntax.Ident:
+			o, _ := c.local(Plain(y.Name))
+			return o != nil && (o.Kind == VarObj || o.Kind == ParamObj) && !o.ref
+		case *syntax.Index:
+			if c.info == nil || isA[*Map](c.base(c.info.typeOf(y.X))) || len(y.Args) == 1 && isA[*syntax.Range](y.Args[0]) {
+				return false
+			}
+			x = y.X
+		case *syntax.Selector:
+			x = y.X
+		default:
+			return false
+		}
+	}
+}
+
+// outlasts reports x, which is returned or kept somewhere, if it is a method that changes a variable of
+// this function.
+func (c *checker) outlasts(x syntax.Expr) {
+	for {
+		y := bare(x)
+		if call, ok := y.(*syntax.Call); ok && len(call.Args) == 1 && c.info != nil && isA[*typeValue](c.info.typeOf(call.Fn)) {
+			x = call.Args[0].X
+			continue
+		}
+		if c.isTied(y) {
+			c.rule(y, Error, "reference", "`"+c.text(y)+"` changes a variable, which may not be there when it is called: make that a reference, as in `mut x := &T{}`")
+		}
+		return
+	}
+}
+
+// keepsMethod is outlasts for the field of a struct, of type to, that gets x, which is of type t. It can be
+// of a function that takes a voidptr before the rest: V gives it the variable then.
+func (c *checker) keepsMethod(x syntax.Expr, to, t Type) {
+	want, _ := c.under(c.option(to)).(*Fn)
+	if got, ok := c.under(t).(*Fn); ok && want != nil && len(want.Params) == len(got.Params)+1 && c.under(want.Params[0].Type) == Voidptr {
+		return
+	}
+	c.outlasts(x)
+}
+
+// isTied reports whether x is a method that changes a variable of this function, or a variable with one.
+func (c *checker) isTied(x syntax.Expr) bool {
+	if id, ok := x.(*syntax.Ident); ok {
+		o, _ := c.local(Plain(id.Name))
+		return o != nil && slices.Contains(c.ties, o)
+	}
+	return c.tied != nil && c.tied == x
+}
+
 // boundMethod reports x, a method m of a value of type t that is used as a value, if it takes a reference to one
 // that can be in the stack.
 func (c *checker) boundMethod(x *syntax.Selector, m *Member, t Type) {
+	if c.borrows(x, m, t) {
+		c.tied = x
+	}
 	if m != nil && m.Obj != nil && m.Obj.Owner != nil && m.Obj.Owner.Kind == InterfaceObj && m.Obj.HasAttr("unsafe") && c.safely() {
 		c.rule(x, Error, "unsafe", "`"+m.Name+"` is `@[unsafe]`: take it in an `unsafe` block")
 		return

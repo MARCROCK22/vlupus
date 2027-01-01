@@ -22,7 +22,7 @@ func (c *checker) unindexed(x *syntax.Index, t Type, cut bool) {
 			c.mistake(x, "index", "a map has no order: it cannot be cut with `..`")
 		}
 	case aStruct:
-		if !c.standsAlone(t) {
+		if n, ok := c.under(t).(*Named); ok && c.defines(n, "[]=") || !c.standsAlone(t) {
 			return
 		}
 		fallthrough
@@ -54,6 +54,37 @@ func (c *checker) indexesOwn(x *syntax.Index, key Type, cut bool) {
 		c.mistake(x.Args[1], "count", "this `[]` takes one index: only one with a parameter `[]SliceIndex` takes several")
 	case cut && !parts:
 		c.mistake(x.Args[0], "index", "this `[]` takes no `..`: it needs a parameter `SliceIndex` for that")
+	}
+}
+
+// writesOwn looks at x, an element of an n, which op writes to with the methods of n.
+func (c *checker) writesOwn(x *syntax.Index, n *Named, op syntax.Kind) {
+	get, gets := c.ownMethod(n, "[]")
+	set, sets := c.ownMethod(n, "[]=")
+	switch {
+	case !gets && !sets:
+		return
+	case !sets:
+		c.rule(x, Error, "assign", "`"+c.fmt(n)+"` has no method `[]=`, which writes to its elements")
+		return
+	case op == syntax.Assign:
+		return
+	case op == syntax.Inc || op == syntax.Dec:
+		c.rule(x, Error, "assign", "`"+op.String()+"` does not work with a `[]=` of a type: write `"+map[syntax.Kind]string{syntax.Inc: "+=", syntax.Dec: "-="}[op]+" 1`")
+		return
+	case !gets:
+		c.rule(x, Error, "assign", "`"+c.fmt(n)+"` has no method `[]`, which `"+op.String()+"` reads the element with")
+		return
+	}
+	from, ok := get.Type.(*Fn)
+	to, ok2 := set.Type.(*Fn)
+	if !ok || !ok2 || len(from.Params) != 1 || len(to.Params) != 2 || !known(from) || !known(to) {
+		return
+	}
+	if a, b := from.Params[0].Type, to.Params[0].Type; !identical(c.under(a), c.under(b)) {
+		c.rule(x, Error, "assign", "`"+op.String()+"` needs the same index for `[]`, which takes `"+c.fmt(a)+"`, and `[]=`, which takes `"+c.fmt(b)+"`")
+	} else if a, b := from.Ret, to.Params[1].Type; !c.assignable(b, a) {
+		c.rule(x, Error, "assign", "`"+op.String()+"` needs `[]` to give what `[]=` takes: it gives `"+c.fmt(a)+"`, not `"+c.fmt(b)+"`")
 	}
 }
 

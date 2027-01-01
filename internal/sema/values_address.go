@@ -113,7 +113,7 @@ func (c *checker) passesToC(x syntax.Expr, to, from Type) bool {
 			return true
 		}
 		if at, ok := b.(*Pointer); ok { // where it begins: in C, an `int` has 32 bits
-			return identical(inC(p.Elem), at.Elem)
+			return identical(inC(c.under(p.Elem)), c.under(at.Elem)) || identical(inC(p.Elem), at.Elem)
 		}
 	case *Named:
 		if c.nature(to) == aFlag && isNumber(b) {

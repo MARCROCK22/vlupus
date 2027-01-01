@@ -39,6 +39,9 @@ func (c *checker) inserts(x *syntax.Call, name string, recv Type) {
 // callback looks at arg, of type at, which the method called name of a list takes to look at each
 // of its elements, of type elem: a function, or an expression with `it`.
 func (c *checker) callback(name string, arg syntax.Expr, at, elem Type) {
+	if l, ok := arg.(*syntax.Lambda); ok && (name == "sort" || name == "sorted") && len(l.Params) != 2 {
+		c.mistake(arg, "count", "`"+name+"` gives two elements to its function, which takes "+strconv.Itoa(len(l.Params)))
+	}
 	if strings.HasPrefix(name, "sort") || !known(elem) {
 		return
 	}

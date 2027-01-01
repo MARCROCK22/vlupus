@@ -2,6 +2,7 @@ package sema
 
 import (
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -51,6 +52,18 @@ func (c *checker) cannotMatch(x *syntax.Match, t Type) bool {
 		}
 	}
 	return false
+}
+
+// givesAlways reports x, which gives several values, if it is a `match` of a number or a string without
+// an `else`. V takes a 0 for what nothing matches, but not where there are several.
+func (c *checker) givesAlways(x syntax.Expr) {
+	m, ok := bare(x).(*syntax.Match)
+	if !ok || slices.ContainsFunc(m.Branches, func(b *syntax.MatchBranch) bool { return b.Else }) {
+		return
+	}
+	if b, ok := c.under(c.info.typeOf(m.Subject)).(*Basic); ok && b != Bool {
+		c.rule(syntax.Span{P: m.P, E: m.P + int32(len("match"))}, Error, "exhaustive", "this `match` gives several values, and needs an `else` for the rest")
+	}
 }
 
 // matchesType reports x, a match that is not decided while the program is compiled, if it is about a type.

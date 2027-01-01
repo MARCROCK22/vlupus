@@ -221,6 +221,8 @@ type checker struct {
 	sure      syntax.Expr          // an element of a map that is assigned to, or only used if it is there
 	pointing  map[*Object]bool     // whether a struct has references in it
 	enclosed  syntax.Expr          // what the last parentheses that were read have
+	tied      syntax.Expr          // the last method used as a value that changes a variable
+	ties      []*Object            // the variables with one of those
 	made      syntax.Expr          // the type of a literal, or its name
 	nameOnly  bool                 // V finds the types of the modules that are imported without their module
 	imports   []*syntax.ImportDecl // the ones that have been used
@@ -396,10 +398,39 @@ func (c *checker) use(id *syntax.Ident, o *Object) { c.useAs(id, o, nil) }
 
 func (c *checker) useAs(id *syntax.Ident, o *Object, t Type) {
 	o.markUsed()
+	if id.Name != "" && id.Name[0] == '@' || int(o.Span.E-o.Span.P) > len(o.Name) {
+		c.escaped(id, o)
+	}
 	if c.info != nil {
 		c.info.uses = append(c.info.uses, Use{Span: id.Span, Obj: o, Type: t})
 	} else {
 		c.last, c.lastEnd = o, id.Span.E
+	}
+}
+
+// escaped reports id, which names o, if only one of the two begins with an @, or if it does and is no
+// word of V. V has `@type` and `type` for two names, except for the methods and the values of enums.
+func (c *checker) escaped(id *syntax.Ident, o *Object) {
+	name := Plain(id.Name)
+	if name != o.Name || o.Lang != "" || name[0] == '@' {
+		return
+	}
+	at, reserved := id.Name != name, syntax.Reserved(name)
+	switch o.Kind {
+	case EnumValueObj:
+	case VarObj, ParamObj, ConstObj, GlobalObj, FnObj, FieldObj:
+		if o.Spelled() != id.Name {
+			c.rule(id, Error, "undefined", "there is no `"+id.Name+"`: it is declared as `"+o.Spelled()+"`")
+			return
+		}
+		if o.Kind == FnObj || o.Kind == FieldObj {
+			return
+		}
+	default:
+		return
+	}
+	if at && !reserved {
+		c.rule(id, Error, "undefined", "an `@` only goes before the words of V: give it another name, without one")
 	}
 }
 
@@ -1330,7 +1361,7 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 	if d.Lang == "" {
 		c.attrRules(d.Attrs, "fn", d.Name)
 	}
-	c.conditions = nil
+	c.conditions, c.tied, c.ties = nil, nil, nil
 	recvObj := c.fnObject(d)
 	e := c.fnEnv(d)
 	names := e.tparams[len(c.tparams):]
