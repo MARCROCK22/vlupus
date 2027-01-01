@@ -527,6 +527,18 @@ fn limited[T Named](x T, a []int) {
 	println(x.name)
 }
 
+const eight_bits = i8(3)
+const any_bits = 3
+
+fn with_constants(a u16, b u64) {
+	_ = a == eight_bits // ERROR cannot compare `u16` with `i8`, which is smaller and has a sign: convert one of them
+	_ = a == any_bits
+	_ = i8(3) == a // ERROR cannot compare `u16` with `i8`, which is smaller and has a sign: convert one of them
+	_ = a != i8(any_bits) // ERROR cannot compare `u16` with `i8`, which is smaller and has a sign: convert one of them
+	_ = a > i8(3)
+	_ = b == int(3)
+}
+
 fn main() {
 	generic(1, [1])
 	limited(Person{}, [1])
@@ -820,6 +832,8 @@ fn of_none(maybe ?int) {
 	_ = unsafe { Color(none) } // ERROR only an option can be `none`: use `?Color(none)`
 }
 
+type Perhaps = ?int | ?string
+
 fn to_options(i int, s string, lb []u8, p Point, c Color, n Num, m map[string]int, oi ?int, os ?string, op ?Point) {
 	_ = ?int(s) // ERROR `string` cannot be cast to `?int`
 	_ = ?int('a') // ERROR `string` cannot be cast to `?int`
@@ -847,6 +861,8 @@ fn to_options(i int, s string, lb []u8, p Point, c Color, n Num, m map[string]in
 	_ = ?string(oi) // ERROR `?int` cannot be cast to `?string`
 	_ = ?Point(op)
 	_ = ?Point(oi) // ERROR `?int` cannot be cast to `?Point`
+	_ = ?Perhaps(os)
+	_ = ?Perhaps(op) // ERROR `?Point` cannot be cast to `?Perhaps`
 }
 
 fn read_through(p byteptr, q charptr) {

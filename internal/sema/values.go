@@ -426,7 +426,7 @@ func (c *checker) compareNumbers(x *syntax.Binary, lt, rt Type, equal bool) {
 			return
 		}
 		other := c.under(s.other)
-		if k, narrow := numeric(other); equal && k == signed && narrow < bits && !c.isNatural(x.X) && !c.isNatural(x.Y) {
+		if k, narrow := numeric(other); equal && k == signed && narrow < bits && !c.isNatural(x.X, lt) && !c.isNatural(x.Y, rt) {
 			c.reject(x, "mismatch", "cannot compare `"+c.fmt(s.t)+"` with `"+c.fmt(s.other)+"`, which is smaller and has a sign: convert one of them")
 			return
 		}
@@ -445,10 +445,13 @@ func (c *checker) isWord(t Type) bool {
 	return false
 }
 
-// isNatural reports whether V knows that x is not negative.
-func (c *checker) isNatural(x syntax.Expr) bool {
+// isNatural reports whether V knows that x, of type t, is not negative.
+func (c *checker) isNatural(x syntax.Expr, t Type) bool {
 	if _, ok := bare(x).(*syntax.Builtin); ok {
 		return true
+	}
+	if t != IntLit && t != Int { // it only looks into constants without a type of their own
+		return false
 	}
 	n, ok := c.constInt(x)
 	return ok && n >= 0
@@ -1024,6 +1027,9 @@ func (c *checker) castOption(x syntax.Expr, to *Option, from Type) {
 	}
 	a, b, bad := c.natureOf(x, from), c.nature(to.Elem), false
 	if o, ok := from.(*Option); ok {
+		if n, ok := c.under(to.Elem).(*Named); ok && b == aSum && c.hasVariant(n, from) {
+			return
+		}
 		a = c.nature(o.Elem)
 		bad = b != unclear && a != unclear && !identical(c.under(to.Elem), c.under(o.Elem)) && !(a == aNumber && (b == aNumber || b == aBool || b == aFlag))
 	} else {
