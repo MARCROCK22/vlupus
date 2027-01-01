@@ -43,6 +43,8 @@ type Object struct {
 	received bool
 	// several marks a copy of what can have several types, in a branch of a `match` for them.
 	several bool
+	// apart marks one of a field or of an element: V gives it each of those types, and not the one that holds them.
+	apart bool
 	// boxed marks a variable that V takes for the struct that an element of the list refers to.
 	boxed bool
 	Name  string

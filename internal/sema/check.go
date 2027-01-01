@@ -1402,10 +1402,26 @@ func path(x syntax.Expr) string {
 // asked spells x, which something asks for its type, "" if that tells nothing about it later: V does not learn it
 // from `*p is T`.
 func asked(x syntax.Expr) string {
-	if u, ok := bare(x).(*syntax.Unary); ok && u.Op == syntax.Star {
+	if u, ok := bare(x).(*syntax.Unary); ok && u.Op == syntax.Star || behindStar(x) {
 		return ""
 	}
 	return path(x)
+}
+
+// behindStar reports whether x is a field or an element of what a `*` gives, as in (*p).a: V does not keep the type of one.
+func behindStar(x syntax.Expr) bool {
+	for in := false; ; in = true {
+		switch y := bare(x).(type) {
+		case *syntax.Selector:
+			x = y.X
+		case *syntax.Index:
+			x = y.X
+		case *syntax.Unary:
+			return in && y.Op == syntax.Star
+		default:
+			return false
+		}
+	}
 }
 
 func (c *checker) fnDecl(d *syntax.FnDecl) {

@@ -71,6 +71,9 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		if m != nil && m.Obj == nil && sel.Sel.Name == "str" {
 			c.noText(sel, recv)
 		}
+		if c.casts > 0 && c.isApart(sel.X) {
+			c.untold(sel.X)
+		}
 		if name := sel.Sel.Name; m != nil && m.Obj == nil && (name == "type_name" || name == "type_idx") {
 			c.unlabeled(sel, recv)
 		}
