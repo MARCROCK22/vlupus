@@ -167,7 +167,7 @@ y f64 }
 2:10 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	mut h := Ho{}⏎y := &Bb(fr())⏎println(y)
 2:10 `int` is a type, not a value	mut h := Ho{}⏎y := &Bb(int)⏎println(y)
 2:10 `h.fu()` does not return a value	mut h := Ho{}⏎y := &Bb(h.fu())⏎println(y)
--	mut h := Ho{}⏎y := &int(h.c)⏎println(y)
+2:6 V takes this value for an address, and not the address of it: keep it in a variable, and write `&` before its name	mut h := Ho{}⏎y := &int(h.c)⏎println(y)
 2:11 `nil` needs an `unsafe` block: `unsafe { nil }`	mut h := Ho{}⏎y := &int(nil)⏎println(y)
 2:11 `.a` is a value of an enum, and this has to be `&int`	mut h := Ho{}⏎y := &int(.a)⏎println(y)
 2:11 a string cannot be cast to `&int`: what it has is in its field `str`	mut h := Ho{}⏎y := &int("${h.i}")⏎println(y)

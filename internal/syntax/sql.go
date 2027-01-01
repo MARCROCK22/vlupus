@@ -20,7 +20,11 @@ func (p *parser) sql() Expr {
 	for i, t := range in {
 		switch t.Kind {
 		case Amp:
-			p.errorAt(t.Pos, t.End, "in `sql` the conditions are joined with `&&`")
+			if i > 0 && !ends(in[i-1].Kind) {
+				p.errorAt(t.Pos, t.End, "a query takes no references: write the value without `&`")
+			} else {
+				p.errorAt(t.Pos, t.End, "in `sql` the conditions are joined with `&&`")
+			}
 		case Tilde:
 			s.Unread = append(s.Unread, Span{t.Pos, t.End})
 		case Not: // the other ones, as in f()!, touch what is before them
