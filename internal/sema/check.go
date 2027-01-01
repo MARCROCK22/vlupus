@@ -393,7 +393,7 @@ func (c *checker) retype(x syntax.Expr, t Type) {
 
 // markUsed only touches locals, which belong to a single checker.
 func (o *Object) markUsed() {
-	if o.Kind == VarObj {
+	if o.Kind == VarObj || o.captured {
 		o.used = true
 	}
 }
@@ -789,6 +789,7 @@ func (c *checker) fields(fields []*syntax.Field, objs []*Object) {
 		if f.Default != nil {
 			if got := c.value(f.Default, t); got != None { // V says nothing of `none`, whatever the type
 				c.assign(f.Default, t, got, "field default")
+				c.numberForPointer(f.Default, t, got)
 			}
 		}
 	}
@@ -885,7 +886,7 @@ func (c *checker) close(s *Scope) {
 
 func (c *checker) unused(s *Scope) {
 	for _, o := range s.Vars {
-		if o.Kind == VarObj && !o.used && !o.Magic && o.Name[0] != '_' && !c.silent() && !project.IsTest(filepath.Base(c.unit.Path)) && !c.readByName(o, s) {
+		if o.Kind == VarObj && !o.used && !o.captured && !o.Magic && o.Name[0] != '_' && !c.silent() && !project.IsTest(filepath.Base(c.unit.Path)) && !c.readByName(o, s) {
 			c.soft(func() { c.report(o.Span, Warning, "unused-variable", "unused variable `"+o.Name+"`") })
 		}
 	}
@@ -1273,6 +1274,7 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 				c.sharing = c.sharing || d.Receiver.Kind == syntax.KwShared
 				defer func(old *syntax.Param) { c.self = old }(c.self)
 				c.self = d.Receiver
+				c.lateMut(d.Receiver)
 			}
 		}
 		if recvObj != nil && c.info != nil {
@@ -1490,6 +1492,7 @@ func (c *checker) params(params []*syntax.Param, ret syntax.Expr) Type {
 			o := c.bind(p.Name, ParamObj, t, p.Mut)
 			o.Node = p
 			c.sharing = c.sharing || p.Kind == syntax.KwShared
+			c.lateMut(p)
 		}
 	}
 	if ret == nil {

@@ -144,6 +144,7 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 			if n == 1 {
 				c.madeReference(x, t.T, at)
 				c.recast(x, t.T, at)
+				c.castsPointer(x, t.T, at)
 			}
 			if b, ok := c.under(at).(*Basic); ok && b == String && known(t.T) && isNumber(c.under(t.T)) && c.under(t.T) != Isize {
 				c.errorf(a.X, "cast", "a string cannot be cast to `"+c.fmt(t.T)+"`: use `."+c.fmt(c.under(t.T))+"()`")

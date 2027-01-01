@@ -2277,7 +2277,7 @@ func (p *parser) param(isType, decl bool) *Param {
 			if k != KwMut {
 				q.Kind = k
 			}
-			p.skip()
+			p.next()
 		}
 	}
 	q.Type = p.typ()

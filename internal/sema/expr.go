@@ -163,6 +163,7 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 	case *syntax.Selector:
 		t, m := c.selector(x, false)
 		c.boundMethod(x, m, c.recv)
+		c.readsUnion(x, m, c.recv)
 		t = c.wider(x, t, want)
 		return t
 	case *syntax.Call:
@@ -2074,6 +2075,8 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer *
 					c.assign(f.X, ft, got, "field `"+field.Name+"`")
 				}
 				c.uncopied(f.X, ft, "copied")
+				c.clonesSlice(f.X, ft, field.Mut)
+				c.numberForPointer(f.X, ft, got)
 				c.staysInside(f.X, ft, o)
 			}
 			placed++
@@ -2157,6 +2160,10 @@ func (c *checker) fieldValue(f *syntax.Arg, n *Named, infer *inferred, arg bool)
 		c.uncopied(f.X, m.Type, "copied")
 		if o := c.w.decl(c.pkg, n); o != nil && !arg { // V does not look at those of a call
 			c.staysInside(f.X, m.Type, o)
+			c.clonesSlice(f.X, m.Type, m.Obj != nil && m.Obj.Mut)
+			if null(f.X) == "" {
+				c.numberForPointer(f.X, m.Type, got)
+			}
 		}
 		return got, m.Obj
 	}
@@ -2380,7 +2387,7 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 		}
 		c.uncopied(v.Name, t, "captured by value")
 		inner := *o
-		inner.Type, inner.used, inner.captured = t, true, true
+		inner.Type, inner.used, inner.captured = t, false, true
 		inner.Mut = v.Mut || v.Kind == syntax.KwShared || v.Kind == syntax.KwAtomic ||
 			slices.ContainsFunc(captures[:i], func(o *Object) bool { return o != nil && o.Name == inner.Name && o.Mut })
 		inner.ref = c.isReference(v.Name)
@@ -2429,6 +2436,7 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 			c.fn.body = x.Body.Stmts
 			c.in(place{direct: true}, func() { c.stmts(x.Body.Stmts) })
 			c.missingReturn(syntax.Span{P: int32(x.Pos()), E: int32(x.Pos()) + 2}, x.Body, ret, false)
+			c.uncaptured(x, captures)
 		}
 		c.fn, c.loops, c.labels = old, loops, labels
 		c.close(s)

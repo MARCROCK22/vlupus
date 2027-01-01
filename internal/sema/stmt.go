@@ -71,6 +71,9 @@ func (c *checker) stmt(s syntax.Stmt) {
 		if c.loops == 0 && s.Kind != syntax.KwGoto {
 			c.errorf(s, "loop", "`"+s.Kind.String()+"` outside of a loop")
 		}
+		if s.Kind == syntax.KwGoto {
+			c.goesUnsafely(s)
+		}
 		if s.Label != nil {
 			c.jump(s)
 		}
@@ -79,7 +82,11 @@ func (c *checker) stmt(s syntax.Stmt) {
 	case *syntax.Defer:
 		c.blockIn(s.Body, place{loop: c.place.loop, value: true, stays: true, unseen: c.place.unseen})
 	case *syntax.Assert:
+		told := c.told()
 		c.condition(s.X, "assert")
+		if c.told() == told {
+			c.asserts(s.X)
+		}
 		if s.Msg != nil {
 			if t := c.gives(s.Msg, String); known(t) && c.under(t) != nil && c.under(t) != String {
 				c.errorf(s.Msg, "mismatch", "the message of `assert` must be a `string`, not `"+c.fmt(settle(t))+"`")
@@ -554,6 +561,13 @@ func (c *checker) define(s *syntax.DefineStmt) {
 			types[i] = c.initial(r, c.copied(r, t))
 			c.uncopied(r, t, "copied")
 			c.stays(r)
+			if s.Vars[i].Name.Name != "_" && c.plainlyOrUnsafe() {
+				if s.Vars[i].Mut {
+					c.sharesChange(r, true)
+					c.keepsFixed(r)
+				}
+				c.clonesSlice(r, t, s.Vars[i].Mut)
+			}
 			if types[i] == nil && c.choices(r) != nil { // a new variable can have any of them
 				types[i] = c.whole(r)
 			}
@@ -1072,6 +1086,9 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 					c.copies(r, rt, false)
 				}
 				c.aliased(o, r)
+				if o != nil && o.Mut {
+					c.keepsFixed(r)
+				}
 			}
 			defer c.rewritten(s.Lhs[i], r, rt, s.End())
 		case syntax.PlusAssign, syntax.MinusAssign, syntax.StarAssign, syntax.SlashAssign, syntax.PercentAssign:

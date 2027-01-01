@@ -16,6 +16,9 @@ func (c *checker) mutParams(d *syntax.FnDecl) {
 		if o, _ := c.local(Plain(r.Name.Name)); o != nil {
 			c.ofParams(r, o.Type)
 		}
+		if p, ok := r.Type.(*syntax.PrefixType); ok && p.Op == syntax.Amp && r.Kind == 0 && r.Pos() < r.Name.Pos() {
+			c.rule(r, Error, "mut", "a `mut` receiver is a reference already: write `(mut "+r.Name.Name+" "+c.text(p.X)+")`, or `("+r.Name.Name+" "+c.text(p)+")` if it does not change")
+		}
 	}
 	for i, p := range d.Params {
 		if !p.Mut || p.Kind == syntax.KwShared || c.silent() || c.unit.File.Translated {

@@ -83,11 +83,24 @@ func (c *checker) unfilled(x *syntax.StructLit, t Type) {
 		}
 		long = long || f.Name.Name == "len"
 	}
-	if !long || !c.safely() {
+	if !long || !c.plainlyOrUnsafe() {
+		return
+	}
+	list, written := x.Type.(*syntax.ArrayType)
+	ofShared := written && isShared(list.Elem)
+	if n, ok := c.under(elemOf(t)).(*Named); ok && !ofShared {
+		if o := c.w.decl(c.pkg, n); o != nil && o.Kind == StructObj {
+			if written { // V does not look into a type with a name
+				c.elementsLack(x, o)
+			}
+			return
+		}
+	}
+	if c.unsafe > 0 {
 		return
 	}
 	what := c.valueless(elemOf(t), 0)
-	if a, ok := x.Type.(*syntax.ArrayType); ok && what == "" && isShared(a.Elem) {
+	if what == "" && ofShared {
 		what = "a reference"
 	}
 	if what != "" {

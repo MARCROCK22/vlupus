@@ -15,12 +15,12 @@ import (
 	"github.com/MARCROCK22/vlupus/internal/vtest"
 )
 
-// want returns the errors a file announces in comments, by line.
-func want(src string) map[int][]string {
+// want returns what a file announces in the comments that begin with mark, by line.
+func want(src, mark string) map[int][]string {
 	out := map[int][]string{}
 	for i, line := range strings.Split(src, "\n") {
-		if _, list, ok := strings.Cut(strings.TrimRight(line, "\r"), " // ERROR "); ok {
-			out[i+1] = strings.Split(list, " // ERROR ")
+		if _, list, ok := strings.Cut(strings.TrimRight(line, "\r"), mark); ok {
+			out[i+1] = strings.Split(list, mark)
 		}
 	}
 	return out
@@ -36,14 +36,24 @@ func verify(t *testing.T, s *cache.Snapshot, path string) {
 	for _, e := range f.Unit().File.Errors() {
 		t.Errorf("%s: syntax error: %s", filepath.Base(path), e.Msg)
 	}
-	got := map[int][]string{}
+	errors, warnings := map[int][]string{}, map[int][]string{}
 	for _, d := range in.Diags() {
+		got := warnings
 		if d.Severity == sema.Error {
-			line, _ := f.Lines().Position(d.Span.Pos())
-			got[int(line)+1] = append(got[int(line)+1], d.Msg)
+			got = errors
 		}
+		line, _ := f.Lines().Position(d.Span.Pos())
+		got[int(line)+1] = append(got[int(line)+1], d.Msg)
 	}
-	all := want(f.Text())
+	compare(t, path, errors, want(f.Text(), " // ERROR "))
+	if all := want(f.Text(), " // WARNING "); len(all) > 0 { // most programs do not tell theirs
+		compare(t, path, warnings, all)
+	}
+}
+
+// compare reports the lines where got is not what all has. It empties all.
+func compare(t *testing.T, path string, got, all map[int][]string) {
+	t.Helper()
 	for line, msgs := range got {
 		slices.Sort(msgs)
 		slices.Sort(all[line])

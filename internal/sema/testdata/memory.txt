@@ -2471,3 +2471,526 @@ fn main() {
 	println(elsewhere.value(p))
 	elsewhere.takes(p, p) // ERROR expected `?elsewhere.Point`, not `&elsewhere.Point`: give the value, with `*`
 }
+-- warned_copies.v --
+struct Point {
+mut:
+	x int
+	y &int
+}
+
+struct Page {
+	lines []string
+mut:
+	words []string
+}
+
+struct Bag {
+	sizes map[string]int
+}
+
+type Lines = []string
+type Counted = &int
+
+@[params]
+struct Options {
+	lines []string
+mut:
+	words []string
+}
+
+const names = ['a', 'b']
+
+fn show(o Options) {
+	println(o)
+}
+
+fn lists(list []string, lines Lines, rows [2][]string, sizes [2]int, bags [2]Bag, m map[string]int) {
+	mut a := list // WARNING `list` is immutable, and its elements would be shared: use `list.clone()`, or declare it with `mut`
+	a << 'c'
+	mut b := lines // WARNING `lines` is immutable, and its elements would be shared: use `lines.clone()`, or declare it with `mut`
+	b << 'c'
+	mut c := rows // WARNING `rows` is immutable, and its elements would be shared: use `rows.clone()`, or declare it with `mut`
+	c[0] << 'c'
+	mut d := sizes
+	d[0] = 1
+	mut e := bags // WARNING `bags` is immutable, and its elements would be shared: use `bags.clone()`, or declare it with `mut`
+	println(e.len)
+	e = bags
+	mut f := names // WARNING `names` is immutable, and its elements would be shared: use `names.clone()`, or declare it with `mut`
+	f << 'c'
+	mut g := if list.len == 1 { list } else { list.clone() } // WARNING `list` is immutable, and its elements would be shared: use `list.clone()`, or declare it with `mut`
+	g << 'c'
+	mut h := match list.len {
+		1 { lines } // WARNING `lines` is immutable, and its elements would be shared: use `lines.clone()`, or declare it with `mut`
+		else { Lines(['c']) }
+	}
+	h << 'd'
+	mut i := if list.len == 1 { m } else { m.clone() } // WARNING `m` is immutable, and its elements would be shared: use `m.clone()`, or declare it with `mut`
+	i['c'] = 1
+	mut j, mut k := list, 1 // WARNING `list` is immutable, and its elements would be shared: use `list.clone()`, or declare it with `mut`
+	j << 'c'
+	k++
+	l := list
+	mut n := (list)
+	n << 'c'
+	mut o := list.clone()
+	o << l
+	mut p := unsafe { list }
+	p << 'c'
+	mut q := a
+	q << 'c'
+	unsafe {
+		mut r := list // WARNING `list` is immutable, and its elements would be shared: use `list.clone()`, or declare it with `mut`
+		r << 'c'
+		mut s := m // WARNING `m` is immutable, and its elements would be shared: use `m.clone()`, or declare it with `mut`
+		s['c'] = 1
+	}
+}
+
+fn generic_lists[T](list []T, r &int) {
+	mut a := list
+	a << list
+	mut b := r
+	println(b)
+	b = r
+	mut c := list[1..]
+	c << list
+	mut d := [&r]
+	d << &r
+}
+
+fn references(r &int, v voidptr, c Counted, rr &&int) {
+	mut given := 1
+	mut a := r // WARNING `r` is immutable, and the new variable could change what it refers to: declare it with `mut`
+	println(a)
+	a = r
+	mut b := v // WARNING `v` is immutable, and the new variable could change what it refers to: declare it with `mut`
+	println(b)
+	b = v
+	mut d := c // WARNING `c` is immutable, and the new variable could change what it refers to: declare it with `mut`
+	println(d)
+	d = c
+	mut e := rr // WARNING `rr` is immutable, and the new variable could change what it refers to: declare it with `mut`
+	println(e)
+	e = rr
+	mut f := (r)
+	println(f)
+	f = r
+	mut g := &given
+	println(g)
+	g = a
+	h := r
+	println(h)
+	mut i := g
+	println(i)
+	i = g
+	mut j := if *r == 1 { r } else { h }
+	println(j)
+	j = h
+	unsafe {
+		mut k := r // WARNING `r` is immutable, and the new variable could change what it refers to: declare it with `mut`
+		println(k)
+		k = r
+	}
+	mut x := fn [r] () {
+		mut l := r // WARNING `r` is immutable, and the new variable could change what it refers to: declare it with `mut`
+		println(l)
+		l = r
+	}
+	x()
+	x = fn () {}
+}
+
+fn slices(list []string, text string, fixed [3]int, rows [][]string) {
+	mut own := ['a', 'b']
+	mut a := list[1..] // WARNING V copies this part of the list: add `.clone()` to say so, or use an `unsafe` block to share it
+	a << 'c'
+	b := own[1..] // WARNING V copies this part of the list: add `.clone()` to say so, or use an `unsafe` block to share it
+	c := list[1..]
+	mut d := text[1..]
+	d += 'c'
+	mut e := fixed[1..] // WARNING V copies this part of the list: add `.clone()` to say so, or use an `unsafe` block to share it
+	e << 1
+	mut f := rows[0][1..] // WARNING V copies this part of the list: add `.clone()` to say so, or use an `unsafe` block to share it
+	f << 'c'
+	mut g := own#[-1..] // WARNING V copies this part of the list: add `.clone()` to say so, or use an `unsafe` block to share it
+	g << 'c'
+	mut h := list[1..].clone()
+	h << 'c'
+	mut i := unsafe { list[1..] }
+	i << 'c'
+	mut j := (list[1..])
+	j << 'c'
+	_ := own[1..]
+	own << list[1..]
+	println(Page{
+		lines: own[1..] // WARNING V copies this part of the list: add `.clone()` to say so, or use an `unsafe` block to share it
+		words: list[1..] // WARNING V copies this part of the list: add `.clone()` to say so, or use an `unsafe` block to share it
+	})
+	println(Page{
+		lines: list[1..]
+		words: list[1..].clone()
+	})
+	println(Page{own[1..], list[1..]}) // WARNING V copies this part of the list: add `.clone()` to say so, or use an `unsafe` block to share it // WARNING V copies this part of the list: add `.clone()` to say so, or use an `unsafe` block to share it
+	show(lines: own[1..], words: own[1..])
+	mut page := Page{}
+	page.words = list[1..]
+	println('${b} ${c} ${page}')
+}
+
+fn kept() {
+	a := 1
+	mut b := 2
+	mut list := [&a] // WARNING `a` is immutable, and the list lets others change it: declare it with `mut`
+	list = [&a] // WARNING `a` is immutable, and the list lets others change it: declare it with `mut`
+	list << &a
+	list = [&b]
+	fixed := [&a]
+	b++
+	println('${list} ${fixed}')
+	for i in 0 .. 2 {
+		mut other := [&b, &i] // WARNING `i` is immutable, and the list lets others change it: declare it with `mut`
+		other << &b
+	}
+}
+
+fn main() {
+	lists(names, Lines(names), [names, names]!, [1, 2]!, [Bag{}, Bag{}]!, {})
+	generic_lists(names, &int(unsafe { nil }))
+	n := 1
+	references(&n, unsafe { nil }, Counted(&n), unsafe { nil })
+	slices(names, 'text', [1, 2, 3]!, [names])
+	kept()
+	println(Point{ y: &n })
+}
+-- warned_references.v --
+struct Link {
+	to &int
+}
+
+struct Chain {
+	link Link
+	name string
+	data voidptr
+}
+
+struct Held[T] {
+	to &T
+}
+
+struct Free {
+	to    &int = unsafe { nil }
+	other ?&int
+	call  fn () = unsafe { nil }
+}
+
+struct Above {
+	Link
+}
+
+type Links = []Link
+
+struct Raw {
+	a voidptr
+	b voidptr = 1 // WARNING `1` is a number, and the field a `voidptr`: use `unsafe { voidptr(1) }`
+	c voidptr = 0 // WARNING `0` is a number, and the field a `voidptr`: use `unsafe { voidptr(0) }`
+	d voidptr = unsafe { voidptr(1) }
+}
+
+@[params]
+struct Options {
+	data voidptr
+}
+
+const count = 3
+
+fn show(o Options) {
+	println(o)
+}
+
+fn generic_raw[T](n T) Raw {
+	return Raw{
+		a: int(n)
+	}
+}
+
+fn lists() {
+	println([]Link{len: 1}) // WARNING each `Link` would lack `to`: a reference has no value of its own
+	println([2]Link{}) // WARNING each `Link` would lack `to`: a reference has no value of its own
+	println([]Chain{len: 1, cap: 2}) // WARNING each `Chain` would lack `link.to`, `data`: a reference has no value of its own
+	println(Links{len: 1})
+	println([]Held[int]{len: 1}) // WARNING each `Held` would lack `to`: a reference has no value of its own
+	println(unsafe { []Link{len: 1} }) // WARNING each `Link` would lack `to`: a reference has no value of its own
+	println([]Link{cap: 1})
+	println([]Link{})
+	println([]Free{len: 1})
+	println([]Above{len: 1})
+	println([][]Link{len: 1})
+	n := 1
+	println([]Link{len: 1, init: Link{ to: &n }})
+}
+
+fn numbers() {
+	n := 1
+	println(Raw{ a: n }) // WARNING `n` is a number, and the field a `voidptr`: use `unsafe { voidptr(n) }`
+	println(Raw{ a: 1 }) // WARNING `1` is a number, and the field a `voidptr`: use `unsafe { voidptr(1) }`
+	println(Raw{ a: n + 1 }) // WARNING `n + 1` is a number, and the field a `voidptr`: use `unsafe { voidptr(n + 1) }`
+	println(Raw{ a: count }) // WARNING `count` is a number, and the field a `voidptr`: use `unsafe { voidptr(count) }`
+	println(Raw{n, unsafe { nil }, unsafe { nil }, unsafe { nil }}) // WARNING `n` is a number, and the field a `voidptr`: use `unsafe { voidptr(n) }`
+	println(unsafe { Raw{ a: n } }) // WARNING `n` is a number, and the field a `voidptr`: use `unsafe { voidptr(n) }`
+	println(Raw{ a: 0 })
+	println(Raw{ a: &n })
+	println(Raw{ a: voidptr(n) })
+	show(data: n)
+	println(generic_raw(1))
+}
+
+fn main() {
+	lists()
+	numbers()
+}
+-- warned_memory.v --
+import os
+
+struct Point {
+	x int
+}
+
+struct Other {
+	x int
+}
+
+type Shape = Point | Other
+
+interface Named {
+	x int
+}
+
+union Value {
+mut:
+	n int
+	f f32
+	p Point
+}
+
+struct Holder {
+	Value
+	value Value
+}
+
+type Number = int
+
+fn reads(v Value, h Holder, r &Value) f32 {
+	mut w := Value{ n: 1 }
+	w.n = 2
+	w.p = Point{ x: 1 }
+	a := w.n // WARNING a union can hold the value of another field: read `n` in an `unsafe` block
+	b := v.p.x // WARNING a union can hold the value of another field: read `p` in an `unsafe` block
+	c := h.value.n // WARNING a union can hold the value of another field: read `n` in an `unsafe` block
+	d := r.n + unsafe { v.n } // WARNING a union can hold the value of another field: read `n` in an `unsafe` block
+	w.n = w.n + 1 // WARNING a union can hold the value of another field: read `n` in an `unsafe` block
+	println('${a} ${b} ${c} ${d} ${v.n}') // WARNING a union can hold the value of another field: read `n` in an `unsafe` block
+	return if v.n == 1 { v.f } else { h.f } // WARNING a union can hold the value of another field: read `n` in an `unsafe` block // WARNING a union can hold the value of another field: read `f` in an `unsafe` block
+}
+
+fn reads_of[T](v Value, t T) int {
+	println(t)
+	return v.n
+}
+
+fn repeats() {
+	mut n := 0
+	again:
+	n++
+	if n < 3 {
+		goto again // WARNING `goto` needs an `unsafe` block: a loop with a label can often take its place
+	}
+	unsafe {
+		if n < 5 {
+			goto again
+		}
+	}
+}
+
+fn repeats_of[T](t T) {
+	mut n := 0
+	again:
+	n++
+	if n < 3 {
+		println(t)
+		goto again // WARNING `goto` needs an `unsafe` block: a loop with a label can often take its place
+	}
+}
+
+fn answer() int {
+	return 1
+}
+
+fn asserts(c chan int) {
+	mut n := 1
+	t := spawn answer()
+	u := spawn answer()
+	assert n++ == 1 // WARNING this changes a variable, and a program built with `-prod` has no asserts: do it before, and check the result
+	assert <-c == 1 // WARNING this receives from a channel, and a program built with `-prod` has no asserts: do it before, and check the result
+	assert t.wait() == 1, 'it is not' // WARNING this waits for a thread, and a program built with `-prod` has no asserts: do it before, and check the result
+	assert (n == 2 && <-c == 2) || n == 3 // WARNING this receives from a channel, and a program built with `-prod` has no asserts: do it before, and check the result
+	assert [1, 2].map(it + 1).len == 2
+	assert answer() == 1, '${<-c}'
+	assert n == 2
+	x := u.wait()
+	assert x == 1
+	assert [c].all(fn (d chan int) bool {
+		return <-d == 1
+	})
+}
+
+fn asserts_of[T](t T, c chan T) {
+	assert <-c == t
+}
+
+fn casts(v voidptr, n &int, p &Point, s &Shape) {
+	println(&int(v)) // WARNING nothing tells what a `voidptr` refers to: cast it to `&int` in an `unsafe` block
+	println(&Point(v))
+	println(&Number(v)) // WARNING nothing tells what a `voidptr` refers to: cast it to `&Number` in an `unsafe` block
+	println(unsafe { &int(v) })
+	println(&Point(n)) // WARNING a `&int` is not a `&Point`: cast it in an `unsafe` block
+	println(&Other(p)) // WARNING a `&Point` is not a `&Other`: cast it in an `unsafe` block
+	println(&Point(p))
+	println(&u8(n))
+	println(&Point(voidptr(n)))
+	println(&int(voidptr(n))) // WARNING nothing tells what a `voidptr` refers to: cast it to `&int` in an `unsafe` block
+	println(&Shape(s))
+	println(&Shape(v)) // ERROR only an `unsafe` block can make a `&Shape` of a `voidptr`
+	println(unsafe { &Shape(v) })
+}
+
+fn casts_of[T](v voidptr, t T) {
+	println(&int(v))
+	println(t)
+}
+
+fn captures() {
+	a, b, c, d := 1, 2, 3, 4
+	mut e := 5
+	f := fn [a, b, c, mut e] () int { // WARNING the closure captures `a` and does not use it
+		e = 6
+		return b + $if windows { c } $else { 1 }
+	}
+	g := fn [d] () {
+		h := fn [d] () {
+			println(d)
+		}
+		h()
+	}
+	i := fn [a] () int { // WARNING the closure captures `a` and does not use it
+		return 1
+	}
+	println('${f()} ${i()} ${os.args}')
+	g()
+	e = 7
+	println(a)
+}
+
+fn main() {
+	v := Value{ n: 1 }
+	n := 1
+	p := Point{}
+	s := Shape(p)
+	reads(v, Holder{}, &v)
+	reads_of(v, 1)
+	repeats()
+	repeats_of(1)
+	c := chan int{cap: 1}
+	asserts(c)
+	asserts_of(1, c)
+	casts(&n, &n, &p, &s)
+	casts_of(&n, 1)
+	captures()
+}
+-- warned_mut.v --
+struct Foo {
+mut:
+	name string
+}
+
+fn (f mut Foo) change() { // WARNING `mut` comes before the name: write `mut f Foo`
+	f.name = 'a'
+}
+
+fn (f mut Foo) change_to[T](t T) { // WARNING `mut` comes before the name: write `mut f Foo`
+	f.name = '${t}'
+}
+
+fn change(f mut Foo, name string) { // WARNING `mut` comes before the name: write `mut f Foo`
+	f.name = name
+}
+
+fn change_all(list mut []Foo) { // WARNING `mut` comes before the name: write `mut list []Foo`
+	list << Foo{}
+}
+
+fn read(f shared Foo) string {
+	return rlock f {
+		f.name
+	}
+}
+
+fn main() {
+	mut f := Foo{}
+	f.change()
+	f.change_to(1)
+	change(mut f, 'b')
+	mut list := [f]
+	change_all(mut list)
+	shared other := Foo{}
+	println(read(shared other))
+	twice := fn (g mut Foo) { // WARNING `mut` comes before the name: write `mut g Foo`
+		g.change()
+	}
+	twice(mut f)
+}
+-- mut_receivers.v --
+struct Foo {
+mut:
+	name string
+}
+
+struct Held[T] {
+mut:
+	of T
+}
+
+fn (mut f &Foo) change() { // ERROR a `mut` receiver is a reference already: write `(mut f Foo)`, or `(f &Foo)` if it does not change
+	f.name = 'a'
+}
+
+fn (mut f &Foo) keep() { // ERROR a `mut` receiver is a reference already: write `(mut f Foo)`, or `(f &Foo)` if it does not change
+}
+
+fn (mut h &Held[T]) hold(t T) { // ERROR a `mut` receiver is a reference already: write `(mut h Held[T])`, or `(h &Held[T])` if it does not change
+	h.of = t
+}
+
+@[unsafe]
+fn (mut f &Foo) risk() { // ERROR a `mut` receiver is a reference already: write `(mut f Foo)`, or `(f &Foo)` if it does not change
+	f.name = 'a'
+}
+
+fn (f &Foo) show() {
+	println(f.name)
+}
+
+fn (mut f Foo) right() {
+	f.name = 'a'
+}
+
+fn plain(mut f &Foo) {
+	println(f.name)
+	f = &Foo{}
+}
+
+fn main() {
+	mut f := Foo{}
+	f.right()
+	f.show()
+}
