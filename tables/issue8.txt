@@ -1,0 +1,25 @@
+@@type Value = int | string | bool⏎⏎fn show(x Value) {⏎⇥match x {⏎⇥⇥int, string {⏎⇥⇥⇥if x is int {⏎⇥⇥⇥⇥println(x + 1)⏎⇥⇥⇥}⏎⇥⇥}⏎⇥⇥bool {⏎⇥⇥⇥println(x)⏎⇥⇥}⏎⇥}⏎}⏎⏎fn main() {⏎⇥show(5)⏎}
+@@interface Value {⏎⇥str() string⏎}⏎⏎fn show(x Value) {⏎⇥match x {⏎⇥⇥int, string {⏎⇥⇥⇥if x is int {⏎⇥⇥⇥⇥println(x + 1)⏎⇥⇥⇥}⏎⇥⇥}⏎⇥⇥else {}⏎⇥}⏎}⏎⏎fn main() {⏎⇥show(5)⏎}
+@@type Value = int | string | bool⏎⏎fn show(x Value) {⏎⇥match x {⏎⇥⇥int, string {⏎⇥⇥⇥if x !is int {⏎⇥⇥⇥⇥return⏎⇥⇥⇥}⏎⇥⇥⇥println(x + 1)⏎⇥⇥}⏎⇥⇥else {}⏎⇥}⏎}⏎⏎fn main() {⏎⇥show(5)⏎}
+@@type Value = int | string | bool⏎⏎fn show(x Value) {⏎⇥match x {⏎⇥⇥int, string {⏎⇥⇥⇥y := Value(x)⏎⇥⇥⇥if y is int {⏎⇥⇥⇥⇥println(y + 1)⏎⇥⇥⇥}⏎⇥⇥}⏎⇥⇥else {}⏎⇥}⏎}⏎⏎fn main() {⏎⇥show(5)⏎}
+@@fn five() int {⏎⇥return 5⏎}⏎⏎struct Options {⏎⇥make fn () int = five⏎}⏎⏎fn main() {⏎⇥five := 7⏎⇥o := Options{}⏎⇥println(o.make())⏎⇥println(five)⏎}
+@@fn five() int {⏎⇥return 5⏎}⏎⏎struct Options {⏎⇥make fn () int = five⏎}⏎⏎fn run(five string) {⏎⇥println(Options{}.make())⏎⇥println(five)⏎}⏎⏎fn main() {⏎⇥run('a')⏎}
+@@fn five() int {⏎⇥return 5⏎}⏎⏎struct Options {⏎⇥make fn () int = five⏎}⏎⏎fn main() {⏎⇥five := fn () int {⏎⇥⇥return 9⏎⇥}⏎⇥println(Options{}.make())⏎⇥println(five())⏎}
+@@fn five() int {⏎⇥return 5⏎}⏎⏎struct Options {⏎⇥make fn () int = five⏎}⏎⏎fn main() {⏎⇥println(Options{}.make())⏎}
+@@fn five() int {⏎⇥return 5⏎}⏎⏎struct Options {⏎⇥n int = five()⏎}⏎⏎fn main() {⏎⇥five := 7⏎⇥println(Options{}.n)⏎⇥println(five)⏎}
+@@import db.sqlite⏎⏎struct Row {⏎⇥id  int @[primary]⏎⇥n   int⏎⇥big ?int⏎}⏎⏎fn sure() !int {⏎⇥return 5⏎}⏎⏎fn main() {⏎⇥db := sqlite.connect(':memory:')!⏎⇥list := [1, 5]⏎⇥row := Row{⏎⇥⇥id: 1⏎⇥}⏎⇥sql db {⏎⇥⇥create table Row⏎⇥⇥insert row into Row⏎⇥}!⏎⇥sql db {⏎⇥⇥update Row set n = sure()! where id == 1⏎⇥}!⏎⇥rows := sql db {⏎⇥⇥select from Row⏎⇥}!⏎⇥println(rows)⏎⇥println(list.len)⏎⇥println(sure()!)⏎}
+@@import db.sqlite⏎⏎struct Row {⏎⇥id  int @[primary]⏎⇥n   int⏎⇥big ?int⏎}⏎⏎fn sure() !int {⏎⇥return 5⏎}⏎⏎fn main() {⏎⇥db := sqlite.connect(':memory:')!⏎⇥list := [1, 5]⏎⇥row := Row{⏎⇥⇥id: 1⏎⇥}⏎⇥sql db {⏎⇥⇥create table Row⏎⇥⇥insert row into Row⏎⇥}!⏎⇥sql db {⏎⇥⇥update Row set n = sure() or { 0 } where id == 1⏎⇥}!⏎⇥rows := sql db {⏎⇥⇥select from Row⏎⇥}!⏎⇥println(rows)⏎⇥println(list.len)⏎⇥println(sure()!)⏎}
+@@import db.sqlite⏎⏎struct Row {⏎⇥id  int @[primary]⏎⇥n   int⏎⇥big ?int⏎}⏎⏎fn sure() !int {⏎⇥return 5⏎}⏎⏎fn main() {⏎⇥db := sqlite.connect(':memory:')!⏎⇥list := [1, 5]⏎⇥row := Row{⏎⇥⇥id: 1⏎⇥}⏎⇥sql db {⏎⇥⇥create table Row⏎⇥⇥insert row into Row⏎⇥}!⏎⇥sql db {⏎⇥⇥update Row set big = list[1] where id == 1⏎⇥}!⏎⇥rows := sql db {⏎⇥⇥select from Row⏎⇥}!⏎⇥println(rows)⏎⇥println(list.len)⏎⇥println(sure()!)⏎}
+@@import db.sqlite⏎⏎struct Row {⏎⇥id  int @[primary]⏎⇥n   int⏎⇥big ?int⏎}⏎⏎fn sure() !int {⏎⇥return 5⏎}⏎⏎fn main() {⏎⇥db := sqlite.connect(':memory:')!⏎⇥list := [1, 5]⏎⇥row := Row{⏎⇥⇥id: 1⏎⇥}⏎⇥sql db {⏎⇥⇥create table Row⏎⇥⇥insert row into Row⏎⇥}!⏎⇥sql db {⏎⇥⇥update Row set n = list[1] where id == 1⏎⇥}!⏎⇥rows := sql db {⏎⇥⇥select from Row⏎⇥}!⏎⇥println(rows)⏎⇥println(list.len)⏎⇥println(sure()!)⏎}
+@@import db.sqlite⏎⏎struct Row {⏎⇥id  int @[primary]⏎⇥n   int⏎⇥big ?int⏎}⏎⏎fn sure() !int {⏎⇥return 5⏎}⏎⏎fn main() {⏎⇥db := sqlite.connect(':memory:')!⏎⇥list := [1, 5]⏎⇥row := Row{⏎⇥⇥id: 1⏎⇥}⏎⇥sql db {⏎⇥⇥create table Row⏎⇥⇥insert row into Row⏎⇥}!⏎⇥sql db {⏎⇥⇥update Row set big = list.last() where id == 1⏎⇥}!⏎⇥rows := sql db {⏎⇥⇥select from Row⏎⇥}!⏎⇥println(rows)⏎⇥println(list.len)⏎⇥println(sure()!)⏎}
+@@import db.sqlite⏎⏎struct Row {⏎⇥id  int @[primary]⏎⇥n   int⏎⇥big ?int⏎}⏎⏎fn sure() !int {⏎⇥return 5⏎}⏎⏎fn main() {⏎⇥db := sqlite.connect(':memory:')!⏎⇥list := [1, 5]⏎⇥row := Row{⏎⇥⇥id: 1⏎⇥}⏎⇥sql db {⏎⇥⇥create table Row⏎⇥⇥insert row into Row⏎⇥}!⏎⇥rows := sql db {⏎⇥⇥select from Row where big == list[1]⏎⇥}!⏎⇥println(rows)⏎⇥println(list.len)⏎⇥println(sure()!)⏎}
+@@fn main() {⏎⇥p := ?&map[string]int({⏎⇥⇥'a': 5⏎⇥})⏎⇥println(p)⏎}
+@@fn main() {⏎⇥m := {⏎⇥⇥'a': 5⏎⇥}⏎⇥p := ?&map[string]int(m)⏎⇥println(p)⏎}
+@@fn main() {⏎⇥p := ?&[]int([1, 2])⏎⇥println(p)⏎}
+@@fn give[T](x T) T {⏎⇥return x⏎}⏎⏎fn main() {⏎⇥p := ?&int(give(5))⏎⇥println(*(p or { panic('none') }))⏎}
+@@fn give[T](x T) T {⏎⇥return x⏎}⏎⏎fn main() {⏎⇥p := ?&int(give[int](5))⏎⇥println(*(p or { panic('none') }))⏎}
+@@fn give[T](x T) T {⏎⇥return x⏎}⏎⏎fn main() {⏎⇥p := ?&int(give(int(5)))⏎⇥println(*(p or { panic('none') }))⏎}
+@@fn give[T](x T) T {⏎⇥return x⏎}⏎⏎fn main() {⏎⇥p := ?&string(give('a'))⏎⇥println(*(p or { panic('none') }))⏎}
+@@fn give[T](x T) T {⏎⇥return x⏎}⏎⏎fn main() {⏎⇥p := ?&bool(give(true))⏎⇥println(*(p or { panic('none') }))⏎}
+@@fn give[T](x T) T {⏎⇥return x⏎}⏎⏎fn main() {⏎⇥p := ?&bool(give[bool](true))⏎⇥println(*(p or { panic('none') }))⏎}
+@@fn give[T](x T) T {⏎⇥return x⏎}⏎⏎fn main() {⏎⇥p := &bool(give(true))⏎⇥println(*p)⏎}

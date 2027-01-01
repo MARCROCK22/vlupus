@@ -18,6 +18,8 @@ const sqlHead = `module main
 import towns { Town }
 struct City { id int @[primary; sql: serial]
  name string }
+struct Pair[T] { id int @[primary; sql: serial]
+ value T }
 struct User { id int @[primary; sql: serial]
  name string
  age int
@@ -25,7 +27,8 @@ struct User { id int @[primary; sql: serial]
  limit int
  city City
  nick ?string
- active bool }
+ active bool
+ big ?int }
 struct Holder { user User
  maybe ?User
  ref &User
@@ -36,6 +39,8 @@ type Any = int | string
 interface Shape { area() int }
 fn one() int { return 1 }
 fn two(a int, b int) int { return a + b }
+fn sure() !int { return 5 }
+fn maybe() ?int { return 5 }
 `
 
 const sqlTowns = `module towns
@@ -53,7 +58,7 @@ func sqlErrors(t *testing.T, cfg project.Config, queries []string) [][]string {
 	starts := make([]int, len(queries))
 	for i, q := range queries {
 		starts[i] = src.Len()
-		fmt.Fprintf(&src, "fn q%d(mut db Town, id int, wanted string, list []int, flag bool, user User, users []User, p &User, h Holder, some Person) ! { _ = sql db { %s\n }! }\n",
+		fmt.Fprintf(&src, "fn q%d(mut db Town, id int, wanted string, list []int, flag bool, user User, users []User, p &User, h Holder, some Person, texts []string, gives fn () ?int, small i32, smalls []i32) ! { _ = sql db { %s\n }! }\n",
 			i, strings.ReplaceAll(q, `\n`, "\n"))
 	}
 	dir := vtest.Write(t, "-- main.v --\n"+src.String()+"-- towns/towns.v --\n"+sqlTowns)

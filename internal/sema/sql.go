@@ -699,7 +699,7 @@ func (c *checker) stored(id *syntax.Ident, tables []Type, looks, lost, set bool)
 		case isA[*syntax.BadExpr](b.Y) || isA[*syntax.BadExpr](b.X) || lost:
 		case !set:
 			c.comparesRow(b, tables[0], true)
-		case b.Op != syntax.Assign:
+		case b.Op != syntax.Assign && b.Op != syntax.Eq:
 			c.sqlError(b, "sql", "`"+b.Op.String()+"` gives no value to a column: "+filter{set: true}.example(c.text(b.X)))
 		default:
 			c.fitsColumn(b, m)
