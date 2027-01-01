@@ -123,8 +123,11 @@ func (c *checker) idle(x syntax.Expr, t Type) {
 		}
 		return
 	}
-	if call, ok := bare.(*syntax.Call); ok {
-		c.mustUse(call)
+	switch y := bare.(type) {
+	case *syntax.Call:
+		c.mustUse(y)
+	case *syntax.PrefixType, *syntax.FnType:
+		c.notType(x, t)
 	}
 	if !isIdle(bare) {
 		return
@@ -156,7 +159,7 @@ func startsLine(src string, at int) bool {
 func isIdle(x syntax.Expr) bool {
 	switch x := x.(type) {
 	case *syntax.Ident, *syntax.Lit, *syntax.StringLit, *syntax.Unary, *syntax.AsExpr, *syntax.StructLit, *syntax.ArrayLit,
-		*syntax.MapLit, *syntax.EnumVal, *syntax.Range:
+		*syntax.MapLit, *syntax.EnumVal, *syntax.Range, *syntax.ArrayType, *syntax.MapType, *syntax.ChanType:
 		return true
 	case *syntax.Selector:
 		id, ok := x.X.(*syntax.Ident)

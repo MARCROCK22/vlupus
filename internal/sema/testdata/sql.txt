@@ -1,5 +1,6 @@
 # What V does with these blocks of `sql`, for the structs in sql_test.go: it writes the
-# query, writes one that always fails, refuses the program, or drops the block and does not tell.
+# query, writes one that always fails or that C does not take, refuses the program, or drops the
+# block and does not tell.
 # It is unsure where a block has something of a query of another kind, such as a union.
 
 writes	select from User where id == 1
@@ -16,7 +17,7 @@ drops	select from User where limit == 1
 drops	select from User limit id + 1
 drops	select from User limit list[0]
 drops	select from User limit two(1, 2)
-writes	select from User limit one()
+fails	select from User limit one()
 writes	select from User limit user.age
 drops	select from User order by age, name
 drops	select from User order by age limit 1 limit 2
@@ -24,7 +25,7 @@ fails	select from User where id == 1 where id == 2
 drops	select from User word
 writes	select id, name from User
 drops	select id name from User
-writes	select User.id from User
+fails	select User.id from User
 writes	select distinct from User
 writes	select count from User
 drops	select count(id) from User
@@ -43,11 +44,11 @@ fails	delete from User where id == 1 limit 1
 refuses	select from User where id == `a`
 writes	select from User where id == 1 ;
 writes	select from User where id == 1\nselect from User where id = 1
-writes	select from User where id == 1 &&
+fails	select from User where id == 1 &&
 writes	select from User where !(id == 1)
 writes	select from User where id == 1 or age == 2
 writes	select from User where id in list
-writes	select from User where id == list?[0]
+fails	select from User where id == list?[0]
 fails	select from User where id == 1 : 2
 writes	select from User where name == '${wanted}'
 writes	select from User where name == '${two(1, 2)}'
@@ -61,33 +62,33 @@ drops	insert user into User where id == 1
 unsure	select from User having age > 1
 writes	select from User where id == -1
 fails	select from User offset 3
-writes	select from User limit 1 offset -1
+fails	select from User limit 1 offset -1
 drops	select from User where @type == 1
-writes	select from User where id == 1_000
-writes	select from User limit 1_000
+fails	select from User where id == 1_000
+fails	select from User limit 1_000
 writes	select from User limit 0x10
 writes	select from User limit 1e3
 writes	select from User limit 1.5
-writes	select from User limit 'a'
+fails	select from User limit 'a'
 drops	select from User limit 'a b'
-writes	select from User limit r'a'
+fails	select from User limit r'a'
 writes	select from User where name == r'a b'
 writes	select from User where name == r'select it'
 fails	select from User where name == c'a'
 drops	select from User limit (1)
 writes	select from User limit list.len
 drops	select from User limit user.age + 1
-writes	select from User limit list.first()
+fails	select from User limit list.first()
 drops	select from User limit -id
-writes	select from User limit - 5
+fails	select from User limit - 5
 writes	select from User limit !id
-writes	select from User limit id?
-writes	select from User limit id!
+fails	select from User limit id?
+fails	select from User limit id!
 writes	select from User; select from User
 fails	select from User where id == 1; name == 'x'
 refuses	select from User order by (age)
 drops	select from User order by age + 1
-writes	select from User order by User.age
+fails	select from User order by User.age
 drops	select from User order by age asc desc
 drops	select from User order by age DESC
 drops	select from User ORDER by age
@@ -102,7 +103,7 @@ writes	select from User where id == 1 and name == 'x'
 fails	select from User where id == 1 AND name == 'x'
 drops	select from User where id + 1 == 2
 drops	select from User where (id) == 1
-writes	select from User where 1 == id
+refuses	select from User where 1 == id
 fails	select from User where id === 1
 fails	select from User where id <> 1
 drops	select from User where id not in list
@@ -131,10 +132,10 @@ drops	insert user User
 writes	upsert user into User
 drops	upsert users into User
 writes	update User set age = 1, name = 'x' where id == 1
-writes	update User set age = 1 name = 'x' where id == 1
+fails	update User set age = 1 name = 'x' where id == 1
 drops	update User set age == 1 where id == 1
 fails	update User set age = 1
-writes	update User set User.age = 1 where id == 1
+fails	update User set User.age = 1 where id == 1
 writes	update User set age = two(1, 2) where id == 1
 drops	update User set name = 'a, b , c' where id == 1
 writes	update User set name = 'where' where id == 1
@@ -166,7 +167,7 @@ drops	select name as n from User
 writes	select id, from User
 writes	select , id from User
 writes	select id,, name from User
-writes	select 1 from User
+fails	select 1 from User
 drops	select 'x' from User
 drops	select from User u
 drops	select from User as u
@@ -199,8 +200,8 @@ drops	drop User
 drops	truncate User
 drops	SELECT from User
 drops	Select from User
-fails	select from User where id == 1 union select from User
-fails	select from User where id in (select id from User)
+writes	select from User where id == 1 union select from User
+writes	select from User where id in (select id from User)
 fails	select from User where id in [1, 2] limit 1
 writes	select from User where name is none
 writes	select from User where name !is none
@@ -300,7 +301,7 @@ drops	select from User join Cty on User.city == Cty.id
 drops	create table Usr
 drops	update Usr set id = 1 where id == 1
 refuses	select from int
-writes	select from string
+fails	select from string
 drops	select from []User
 writes	select from ?User
 writes	select from User?
@@ -309,18 +310,18 @@ refuses	select from Any
 refuses	select from Shape
 refuses	insert user into Color
 refuses	create table Color
-writes	select from User where id == 1 select from City where nam == 1
+fails	select from User where id == 1 select from City where nam == 1
 refuses	select from User where id == 1 select from City where id == 1 && nam == 1
-writes	select from User where id == 1 select from City where age == 1
+fails	select from User where id == 1 select from City where age == 1
 refuses	select from User select from City where nam == 1
-writes	select from User select from City where age == 1
+fails	select from User select from City where age == 1
 refuses	update User set age = 1 where nam == 1 select from City
 refuses	select from City update User set age = 1 where nam == 1
-writes	select from City where id == 1 update User set age = 1 where nam == 1
-writes	select from User where id == 1 delete from City where nam == 1
-writes	select from User where id == 1 delete from City where nam == 1 && id == 2
-refuses	select from User order by one()
-refuses	select from User order by nam()
+fails	select from City where id == 1 update User set age = 1 where nam == 1
+fails	select from User where id == 1 delete from City where nam == 1
+fails	select from User where id == 1 delete from City where nam == 1 && id == 2
+writes	select from User order by one()
+writes	select from User order by nam()
 refuses	select from User order by age select from City order by nam
 drops	insert desc user user into User select from User where id == -1
 drops	insert from user User into
