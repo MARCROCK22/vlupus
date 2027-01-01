@@ -496,9 +496,21 @@ func (c *checker) defaults(x syntax.Expr, o *Object, t, got Type) {
 	}
 	u := c.under(t)
 	if null(unwrapUnsafe(x)) == "nil" {
+		if isA[*Fn](u) && !isNil(x) && !isA[*syntax.Unsafe](bare(x)) {
+			c.rule(x, Error, "mismatch", "field default: V does not take `"+c.text(x)+"` for a function: write `unsafe { nil }`")
+			return
+		}
 		if c.interfaceOf(t) != nil && !isAddress(u) {
 			c.rule(x, Error, "mismatch", "the field is no reference, so it cannot be `nil`: make it an option, `?"+c.fmt(t)+"`")
 		}
+		return
+	}
+	if opt, ok := u.(*Option); ok && isA[*Pointer](c.under(opt.Elem)) && c.under(got) == Voidptr {
+		c.rule(x, Error, "mismatch", "field default: expected `"+c.fmt(t)+"`, not `"+c.fmt(got)+"`: use `none`, or convert it, as in `unsafe { "+c.fmt(opt.Elem)+"(...) }`")
+		return
+	}
+	if isA[*Fn](u) && c.fnAddress(x) {
+		c.rule(x, Error, "mismatch", "field default: expected `"+c.fmt(t)+"`, not `"+c.fmt(got)+"`: give the function without the `&`")
 		return
 	}
 	if p, ok := got.(*Pointer); ok && known(p.Elem) && !isAddress(u) && c.interfaceOf(t) == nil {
@@ -514,8 +526,20 @@ func (c *checker) defaults(x syntax.Expr, o *Object, t, got Type) {
 	}
 }
 
-// recastFunction is recast for the functions of type to.
-func (c *checker) recastFunction(x *syntax.Call, to *Fn, from Type) {
+// noneByDefault reports x, a `none` that is the value of a field of type t if none is given, if that is no option.
+// V says nothing, and it does not compile.
+func (c *checker) noneByDefault(x syntax.Expr, t Type) {
+	if !known(t) || isParam(t) || t == None || !c.plainlyOrUnsafe() {
+		return
+	}
+	if _, wrapped := unwrap(c.option(t)); wrapped || c.isError(t) {
+		return
+	}
+	c.errorf(x, "mismatch", "field default: `none` is only a value for an option: declare the field as `?"+c.fmt(t)+"`")
+}
+
+// recastFunction is recast for the functions of type to, or for the options of them if wrapped.
+func (c *checker) recastFunction(x *syntax.Call, to *Fn, from Type, wrapped bool) {
 	switch f := c.under(from).(type) {
 	case *Basic:
 		if f == String && c.plainlyOrUnsafe() {
@@ -528,7 +552,9 @@ func (c *checker) recastFunction(x *syntax.Call, to *Fn, from Type) {
 		if !c.safely() {
 			return
 		}
-		if _, short := bare(x.Args[0].X).(*syntax.Lambda); short && len(f.Params) > 0 {
+		if _, short := bare(x.Args[0].X).(*syntax.Lambda); short && wrapped { // V knows
+			return
+		} else if short && len(f.Params) > 0 {
 			c.rule(x, Error, "unsafe", "V does not know what a function written like this takes: cast it in an `unsafe` block")
 		} else if c.otherSignature(to, f, 0) {
 			c.rule(x, Error, "unsafe", "`"+c.fmt(f)+"` cannot be cast to `"+c.fmt(to)+"` outside `unsafe`")
@@ -559,6 +585,9 @@ func (c *checker) unsafeNone(x syntax.Expr) {
 
 // recast reports the cast x of a value of type from to another type of functions or of lists, where that is no conversion.
 func (c *checker) recast(x *syntax.Call, to, from Type) {
+	if c.isSum(to) && c.lambdaFor(x.Args[0].X, to, "element") {
+		return
+	}
 	if _, ok := c.under(from).(*Fixed); ok && isAddress(c.under(to)) && c.safely() {
 		if p, ok := c.under(to).(*Pointer); ok && (c.isSum(p.Elem) || c.interfaceOf(p.Elem) != nil) || c.isHeld(x.Args[0].X) {
 			return // it makes one that holds the array, or there is a reference already
@@ -572,7 +601,7 @@ func (c *checker) recast(x *syntax.Call, to, from Type) {
 			if isNumber(c.under(from)) && c.safely() {
 				c.rule(x, Error, "cast", "a number is no function: give a function or `none`")
 			}
-			c.recastFunction(x, f, from)
+			c.recastFunction(x, f, from, true)
 		}
 	case *Fn:
 		if u := c.under(from); u == None && c.plainlyOrUnsafe() {
@@ -580,7 +609,7 @@ func (c *checker) recast(x *syntax.Call, to, from Type) {
 		} else if isNumber(u) && c.safely() {
 			c.rule(x, Warning, "unsafe", "a number can only be cast to a function in an `unsafe` block")
 		}
-		c.recastFunction(x, t, from)
+		c.recastFunction(x, t, from, false)
 	case *Basic:
 		if isRawPointer(t) && c.under(from) == String && c.plainlyOrUnsafe() {
 			c.castsText(x, to)

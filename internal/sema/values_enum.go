@@ -34,6 +34,9 @@ func (c *checker) enumValues(d *syntax.EnumDecl, own Type, objs []*Object) {
 			if x := c.onlyRunning(f.Value, 0); flag && x != nil && !c.failed(told) {
 				c.rule(f.Value, Error, "mismatch", "V has to know the bit of `"+f.Name.Name+"` while it compiles, and it does not compute `"+c.text(x)+"`")
 			} else if !c.failed(told) {
+				if x := c.leftToC(f.Value, 0); x != nil && !flag {
+					c.rule(f.Value, Error, "mismatch", "`"+f.Name.Name+"` needs an integer that is known while the code is compiled, which `"+c.text(x)+"` is not")
+				}
 				c.powers(d, f.Value)
 			}
 		}
@@ -106,10 +109,10 @@ func (c *checker) onlyRunning(x syntax.Expr, depth int) (found syntax.Expr) {
 		case *syntax.Builtin, *syntax.Index:
 			found = n.(syntax.Expr)
 		case *syntax.If:
-			if !n.Comptime {
+			if !n.Comptime && slices.ContainsFunc(n.Branches, func(b *syntax.IfBranch) bool { return b.Cond != nil && hasName(b.Cond) }) {
 				found = n
 			}
-			return false
+			return !n.Comptime
 		case *syntax.Lit:
 			if n.Kind == syntax.Rune {
 				found = n
@@ -129,6 +132,61 @@ func (c *checker) onlyRunning(x syntax.Expr, depth int) (found syntax.Expr) {
 			return false
 		}
 		return found == nil
+	})
+	return found
+}
+
+// leftToC returns what the C that V writes cannot compute of x, the value of an enum: V leaves the whole of it to that.
+func (c *checker) leftToC(x syntax.Expr, depth int) (found syntax.Expr) {
+	syntax.Walk(x, func(n syntax.Node) bool {
+		switch n := n.(type) {
+		case *syntax.If:
+			if !n.Comptime {
+				found = n
+			}
+			return false
+		case *syntax.Match:
+			if !n.Comptime {
+				found = n
+			}
+			return false
+		case *syntax.Index:
+			found = n
+		case *syntax.Builtin:
+			if n.Kind == syntax.KwOffsetOf {
+				found = n
+			}
+			return false
+		case *syntax.ComptimeCall:
+			return false
+		case *syntax.Selector:
+			if n.Sel.Name == "len" {
+				found = n
+			}
+			return false
+		case *syntax.Ident:
+			if o := c.lookup(Plain(n.Name)); o != nil && o.Kind == ConstObj && depth < 9 {
+				spec, _ := o.Node.(*syntax.ConstSpec)
+				if spec == nil || spec.Value == nil {
+					break
+				}
+				sel, _ := bare(spec.Value).(*syntax.Selector)
+				if sel != nil && path(sel.X) == "C" || c.givenByCall(spec.Value) || c.leftToC(spec.Value, depth+1) != nil {
+					found = n
+				}
+			}
+		}
+		return found == nil
+	})
+	return found
+}
+
+// hasName reports whether x names something: V tells while it compiles whether the other conditions are true.
+func hasName(x syntax.Expr) (found bool) {
+	syntax.Walk(x, func(n syntax.Node) bool {
+		_, ok := n.(*syntax.Ident)
+		found = found || ok
+		return !found
 	})
 	return found
 }
@@ -484,6 +542,8 @@ func (c *checker) whichEnum(x syntax.Expr) {
 		}
 	case *syntax.Unsafe:
 		c.whichEnumIn(x.Body)
+	case *syntax.Lock:
+		c.whichEnumIn(x.Body)
 	case *syntax.If:
 		if !x.Comptime && len(x.Branches) > 0 && !slices.ContainsFunc(x.Branches, func(b *syntax.IfBranch) bool { return !isShortBlock(b.Body) }) {
 			c.whichEnumIn(x.Branches[0].Body)
@@ -500,4 +560,31 @@ func (c *checker) whichEnumIn(b *syntax.Block) {
 	if isShortBlock(b) {
 		c.whichEnum(b.Stmts[len(b.Stmts)-1].(*syntax.ExprStmt).X)
 	}
+}
+
+// addsEnum reports the operation x if it counts with a `.name` and nothing tells what the other side is. V makes it
+// a 0, and it does not compile unless that is a number.
+func (c *checker) addsEnum(x *syntax.Binary, lt, rt Type) bool {
+	switch x.Op {
+	case syntax.Plus, syntax.Minus, syntax.Star, syntax.Slash, syntax.Percent:
+		if lt != nil || rt != nil {
+			return false
+		}
+	case syntax.Shl:
+		if lt != nil || !isA[*syntax.EnumVal](bare(x.X)) {
+			return false
+		}
+	default:
+		return false
+	}
+	if !c.ruled() {
+		return false
+	}
+	for _, y := range []syntax.Expr{x.X, x.Y} {
+		if v, ok := bare(y).(*syntax.EnumVal); ok && v.Name.Name != "" {
+			c.rule(v, Error, "operand", "`."+v.Name.Name+"` is a value of an enum, which `"+x.Op.String()+"` does not take")
+			return true
+		}
+	}
+	return false
 }

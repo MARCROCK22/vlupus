@@ -240,6 +240,14 @@ func (p *parser) want(k Kind) bool {
 	return false
 }
 
+// wantHere is want for what cannot be in another line.
+func (p *parser) wantHere(k Kind) bool {
+	if p.k() == k {
+		p.joined()
+	}
+	return p.want(k)
+}
+
 // lineEnds reports whether the token at the cursor is in another line for V, which only ends
 // one after some tokens.
 func (p *parser) lineEnds() bool {
@@ -480,6 +488,11 @@ func (p *parser) attr(names int) (a *Attr, closed bool) {
 		if conditional {
 			p.next()
 			continue
+		}
+		if t := p.tok(); t.Kind == LBrack || t.Kind == Colon {
+			p.errorAt(t.Pos, t.End, "unexpected `"+p.describe(t)+"`, expected the name of an attribute")
+		} else if name := p.text(t); t.Kind == Name && name[0] == '@' {
+			p.errorAt(t.Pos, t.End, "the `@` of an attribute is before its bracket: `@["+name[1:]+"]`")
 		}
 		name := p.attrName()
 		if names >= 0 && !p.customAttr() && slices.Contains(p.names[names:], name) { // one that a struct declares can be there twice
@@ -848,6 +861,10 @@ func (p *parser) topLevel() Stmt {
 	attrs := p.attrs()
 	pub := false
 	for p.k() == KwPub {
+		if pub {
+			p.skip()
+			continue
+		}
 		p.next()
 		pub = true
 	}
@@ -1132,8 +1149,13 @@ func (p *parser) enumDecl(start int32, attrs []*Attr, pub bool) Stmt {
 		p.next()
 		d.Name = p.name("enum name")
 	}
-	if p.got(KwAs) && p.k() != LBrace {
-		d.Base = p.typ()
+	if p.k() == KwAs {
+		p.joined()
+		if p.next(); p.k() == LBrace {
+			p.unexpected("the type of its numbers after `as`")
+		} else {
+			d.Base = p.typ()
+		}
 	}
 	d.LBrace = p.pos()
 	if !p.want(LBrace) {
@@ -1255,6 +1277,9 @@ func (p *parser) typeParams() (out []*Ident, constraints []Expr) {
 			}
 			out = append(out, id)
 			if p.k() == Name && !p.nl() {
+				if t := p.tok(); p.text(t) == id.Name {
+					p.errorAt(t.Pos, t.End, "`"+id.Name+"` is the type parameter itself, and not what it has to be")
+				}
 				constraints = append(constraints, p.typ())
 			}
 			p.joined()
@@ -1498,7 +1523,7 @@ func (p *parser) fields(isInterface, loose bool) (fields []*Field, methods []*Fn
 				f.Type = &BadExpr{exprNode: exprNode{Span{x.E, x.E}}}
 				alone := p.nl() || p.k() == Semi || p.k() == RBrace || p.k() == EOF
 				if isBasic(x.Name) || hasWidth(x.Name) || x.Name == "array" {
-					if late && !isInterface {
+					if (late || x.Name != "array") && !isInterface { // V takes the first ones, which nothing can ask for
 						p.errorAt(x.P, x.E, "expected the name of the field before its type")
 					}
 				} else if alone {
@@ -1874,10 +1899,13 @@ func (p *parser) fnDecl(start int32, attrs []*Attr, pub bool) *FnDecl {
 				d.Receiver = p.param(false, true)
 			}
 		})
-		p.want(RParen)
+		if k := p.peek(1).Kind; p.want(RParen) && (k == Name || k == LBrack || k >= Not && k <= Dec) {
+			p.joined()
+		}
 	}
+	isOp := false
 	if k := p.k(); d.Receiver != nil && k >= Not && k <= Dec {
-		d.Name = p.ident()
+		d.Name, isOp = p.ident(), true
 		switch k {
 		case Ne, Gt, Le, Ge:
 			p.errorAt(d.Name.P, d.Name.E, "V makes `!=`, `>`, `<=` and `>=` from `==` and `<`, so they cannot be declared")
@@ -1939,6 +1967,9 @@ func (p *parser) fnDecl(start int32, attrs []*Attr, pub bool) *FnDecl {
 	d.Contracts = p.contracts(LBrace)
 	p.pledged(d)
 	if p.k() == LBrace && (!p.nl() || d.Lang == "") {
+		if isOp {
+			p.joined()
+		}
 		if lang, _, _ := strings.Cut(d.Lang, "."); lang == "C" || lang == "JS" {
 			p.errorAt(p.pos(), p.tok().End, "a function of "+lang+" is declared without its body")
 		}
@@ -2189,6 +2220,10 @@ func (p *parser) param(isType, decl bool) *Param {
 				p.peek(2).Kind == Amp && p.peek(3).Kind == RParen) { // shared T &, that V takes for a type
 				break
 			}
+			if q.Mut && p.toks[p.i-1].Kind == k {
+				p.skip()
+				continue
+			}
 			q.Mut = q.Mut || k != KwVolatile
 			if k == KwShared || k == KwAtomic {
 				q.Kind = k
@@ -2230,6 +2265,9 @@ func (p *parser) param(isType, decl bool) *Param {
 	}
 	if named {
 		q.Name = p.ident()
+		if isType && !decl && isBasic(q.Name.Name) && q.Name.Name != "any" && p.k() == Name && !p.nl() {
+			p.errorAt(q.Name.P, q.Name.E, "`"+q.Name.Name+"` is a type, and no name for a parameter")
+		}
 		if k := p.k(); (k == KwMut || k == KwShared || k == KwAtomic) && !p.nl() { // V takes `a mut T` too
 			q.Mut = true
 			if k != KwMut {
@@ -2346,8 +2384,9 @@ func (p *parser) anyType() Expr {
 		} else if p.k() == Comma {
 			p.unexpected("a type")
 		}
-		for p.got(Comma) {
-			if p.k() == RParen {
+		for p.k() == Comma {
+			p.joined()
+			if p.next(); p.k() == RParen {
 				p.unexpected("a type after the comma")
 				break
 			}
@@ -2622,11 +2661,29 @@ func (p *parser) oneOf(stmt func() Stmt, beside *bool) Stmt {
 		} else if t := p.toks[before]; *beside && ends { // `{ a := 1 a }` gives a
 			p.errorAt(t.Pos, t.End, "unexpected `"+p.describe(t)+"`, expected the end of the line")
 		}
-	} else if len(p.errs) == errs && !ends && k == LBrace { // `f() {`, which has half of what it is
+	} else if len(p.errs) == errs && !ends && (k == LBrace || p.toks[before].NL && p.follows(s)) { // `f() {`, which has half of what it is
 		p.unexpected("the end of the line")
 	}
 	*beside = !ends
 	return s
+}
+
+// follows reports whether a call comes next in the line of s, which gives a name to another: `a := b c(d)`, that V takes for two
+// statements.
+func (p *parser) follows(s Stmt) bool {
+	var x Expr
+	switch s := s.(type) {
+	case *DefineStmt:
+		x = s.Rhs[len(s.Rhs)-1]
+	case *AssignStmt:
+		x = s.Rhs[len(s.Rhs)-1]
+	}
+	switch x.(type) {
+	case *Ident, *Selector:
+		n := p.peek(1)
+		return p.k() == Name && !n.NL && (n.Kind == LParen || n.Kind == Dot)
+	}
+	return false
 }
 
 // isValue reports whether s is only a value, which does nothing by itself, or gives some back.
@@ -2704,6 +2761,13 @@ func (p *parser) anyStmt() Stmt {
 			p.unexpected("the name of a label")
 		}
 		b.Span = p.span(start)
+		switch p.k() {
+		case Semi, RBrace, RParen, EOF:
+		default:
+			if !p.nl() {
+				p.unexpected("the end of the line")
+			}
+		}
 		return b
 	case KwDefer:
 		if p.defers > 0 {
@@ -2929,8 +2993,12 @@ func name(x Expr) *Ident {
 func (p *parser) lhsExpr(appends bool) Expr {
 	start := p.pos()
 	if p.k() == KwShared && p.peek(1).Kind == KwShared && p.peek(2).Kind != Define { // a variable called `shared`
-		p.forgive()
-		p.next()
+		if p.peek(2).Kind == Name {
+			p.skip()
+		} else {
+			p.forgive()
+			p.next()
+		}
 	}
 	switch k := p.k(); k {
 	case KwMut, KwShared, KwStatic, KwVolatile, KwAtomic:
@@ -2940,6 +3008,9 @@ func (p *parser) lhsExpr(appends bool) Expr {
 		mod := p.next()
 		if t := p.tok(); appends && t.Kind == Name && k != KwStatic && k != KwVolatile && p.text(t) == "_" {
 			p.errorAt(mod.Pos, mod.End, "`_` keeps nothing, so it cannot be `"+k.String()+"`")
+		}
+		if k == KwMut && p.k() == KwMut && !p.nl() {
+			p.skip()
 		}
 		x := p.lhsExpr(false)
 		return &MutExpr{exprNode{p.span(start)}, k, x}
@@ -3022,9 +3093,11 @@ func (p *parser) bindingsBefore(end Kind) bool {
 func (p *parser) bindingList() (out []*Binding) {
 	for {
 		out = append(out, p.binding())
-		if !p.got(Comma) {
+		if p.k() != Comma {
 			return out
 		}
+		p.joined()
+		p.next()
 	}
 }
 
@@ -3087,11 +3160,14 @@ func (p *parser) forStmt(label *Ident) Stmt {
 				p.errorAt(v.P, v.E, "`atomic` is a word of V: give the variable another name")
 			}
 		}
-		p.want(KwIn)
+		p.wantHere(KwIn)
 		p.withHeader(strictHeader, func() {
 			f.X = p.expr(precLowest)
 		})
 		p.checkForIn(f)
+		if comptime && p.k() == LBrace {
+			p.joined()
+		}
 		f.Body = p.block()
 		f.Span = p.span(start)
 		return f
