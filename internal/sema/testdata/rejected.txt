@@ -5458,3 +5458,28 @@ fn main() {
 	_ = c
 	_ = d
 }
+-- references_in_a_loop.v --
+fn main() {
+	a, b := 1, 2
+	mut list := [&a, &b]
+	for mut x in list {
+		x += 1
+		x++
+		unsafe {
+			*x = 5
+		}
+		x = 5 // ERROR V loses this value, for the elements are references: give it to what `x` points to, as in `unsafe { *x = 5 }`
+		unsafe {
+			*x += 2 // ERROR V follows `x` already here, so `*x` is not the number: write `x += ...`
+			*x++ // ERROR V follows `x` already here, so `*x` is not the number: write `x++`
+		}
+	}
+}
+-- adds_to_an_option.v --
+fn main() {
+	mut maybe := ?int(1)
+	maybe += 2 // ERROR `maybe` is `?int`: handle the error with an `or {}` block, or propagate it with `?`
+	mut words := ?string('a')
+	words += 'b' // ERROR `words` is `?string`: handle the error with an `or {}` block, or propagate it with `?`
+	println('${maybe} ${words}')
+}

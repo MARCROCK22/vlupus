@@ -1982,6 +1982,9 @@ func (c *checker) postfix(x *syntax.Postfix) Type {
 		if c.keepsRange(x, x.X, t) {
 			return Void
 		}
+		if c.stepsReference(x, x.X, x.Op) {
+			return Void
+		}
 		c.noVariable(x.X, x.Op)
 		c.staysPut(x.X)
 		if i, ok := bare(x.X).(*syntax.Index); ok {

@@ -1231,6 +1231,10 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 		} else if p, isPtr := lt.(*Pointer); ok && isPtr && (s.Op != syntax.Assign || c.assignable(p.Elem, rt)) {
 			if o, _ := c.local(Plain(id.Name)); o != nil && o.ref { // it changes the element of the list
 				lt = p.Elem
+				if s.Op == syntax.Assign && o.turns && !isAddress(c.under(rt)) && isNumber(c.under(p.Elem)) && c.plainlyOrUnsafe() {
+					c.rule(s, Error, "assign", "V loses this value, for the elements are references: give it to what `"+id.Name+"` points to, as in `unsafe { *"+id.Name+" = "+c.text(r)+" }`")
+					continue
+				}
 			}
 		}
 		if s.Op != syntax.Assign && c.uncalled(r, rt) {
@@ -1294,7 +1298,13 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 			if c.movesBy(s, s.Lhs[i], s.Op, lt, rt) {
 				continue
 			}
+			if c.stepsReference(s, s.Lhs[i], s.Op) {
+				continue
+			}
 			told := c.told()
+			if of := c.option(lt); isOption(of) && isOption(c.option(c.typeQuietly(s.Lhs[i]))) && len(c.tparams) == 0 {
+				c.mustUnwrap(s.Lhs[i], of)
+			}
 			if n, ok := lt.(*Named); !ok || !identical(n, rt) || !c.isAlias(n) {
 				c.operands(r, s.Op, lt, rt)
 			}
@@ -1603,6 +1613,32 @@ func (c *checker) listsOthers(x syntax.Expr, want, got Type) bool {
 	return false
 }
 
+// stepsReference reports the operator op on `*x`, in at, if x goes through a list of references to numbers: V changes the reference there.
+func (c *checker) stepsReference(at syntax.Node, x syntax.Expr, op syntax.Kind) bool {
+	u, ok := bare(x).(*syntax.Unary)
+	if !ok || u.Op != syntax.Star || !c.plainlyOrUnsafe() {
+		return false
+	}
+	id, ok := bare(u.X).(*syntax.Ident)
+	if !ok {
+		return false
+	}
+	o, _ := c.local(Plain(id.Name))
+	if o == nil || !o.ref || !o.turns {
+		return false
+	}
+	p, ok := c.under(o.Type).(*Pointer)
+	if !ok || !isNumber(c.under(p.Elem)) {
+		return false
+	}
+	instead := id.Name + op.String()
+	if op != syntax.Inc && op != syntax.Dec {
+		instead = id.Name + " " + op.String() + " ..."
+	}
+	c.rule(at, Error, "operand", "V follows `"+id.Name+"` already here, so `*"+id.Name+"` is not the number: write `"+instead+"`")
+	return true
+}
+
 // pointerInC returns the pointer that t is in C, nil if it is something else.
 func pointerInC(t Type) Type {
 	switch t {
@@ -1670,6 +1706,9 @@ func (c *checker) forIn(s *syntax.ForIn) {
 			return
 		}
 		o.inner, o.boxed = byRef && s.Vars[i].Mut, boxed
+		if byRef && ptr {
+			o.ref = false // it is the reference that is in the list
+		}
 		_, slice := bare(s.X).(*syntax.Index) // which is not what it is of
 		o.far = o.inner && !ptr && !opt && !slice
 		c.farther = c.farther || o.far
@@ -3015,6 +3054,9 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 		return nil
 	}
 	if x.Comptime {
+		if valued {
+			c.matchesNothing(x)
+		}
 		c.decidesNow(x)
 		c.mute++
 		defer func(old bool) { c.dormant = old; c.mute-- }(c.dormant)
