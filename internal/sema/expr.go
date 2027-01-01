@@ -714,6 +714,9 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 		m, f := c.static(t.T, x.Sel.Name, call)
 		if f == present {
 			c.useMember(x.Sel, &m)
+			if m.Obj != nil && m.Obj.Kind == VariantObj {
+				c.payload(x, &m, call)
+			}
 			if mod, ok := x.X.(*syntax.Selector); ok {
 				if n, ok := t.T.(*Named); ok {
 					if o := c.w.decl(c.pkg, n); m.Obj != nil && m.Obj.Kind == FnObj {
@@ -734,6 +737,8 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 				c.noMember(x, x.Sel, "no-member", "`"+c.fmt(t.T)+"` has no variant `"+name+"`")
 			case call:
 				c.noMember(x, x.Sel, "no-member", "`"+c.fmt(t.T)+"` has no static function `"+name+"`")
+			case isCapital(name[0]) && c.ruled() && !o.Unsure:
+				c.unnamed(x, t.T, o, name)
 			}
 		}
 		if _, generic := t.T.(*TypeParam); generic && !call {
@@ -788,6 +793,12 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 			}
 		}
 	}
+	if !call && (f == unsure || m.part) {
+		c.notInAll(x, xt, name)
+	}
+	if !call && f == present && m.Method && !indexed {
+		c.methodOfSum(x, xt, name)
+	}
 	switch f {
 	case present:
 		c.useMember(x.Sel, &m)
@@ -813,6 +824,9 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 	case absent:
 		if m, f := c.beforeCasts(x.X, name, call); f == present {
 			c.useMember(x.Sel, &m)
+			if !call {
+				c.ofOther(x, xt, &m, name)
+			}
 			return m.Type, &m
 		} else if f == unsure {
 			return nil, nil
@@ -830,7 +844,7 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 			c.useMember(x.Sel, &m)
 			return m.Type, &m
 		}
-		if known(deref(xt)) && !c.memberElsewhere(xt, name) {
+		if known(deref(xt)) && !c.memberElsewhere(xt, name) && (call || !c.lowered(xt, name)) {
 			c.noMember(x, x.Sel, "no-member", "`"+c.fmt(deref(settle(xt)))+"` has no field or method `"+name+"`")
 		}
 	case unsure:
@@ -1261,6 +1275,9 @@ func (c *checker) moduleMember(x *syntax.Selector, m *moduleRef, name string) Ty
 			}
 		}
 		if o == nil || !o.speaks(m.Lang) {
+			if called && o == nil && m.Lang == "C" && c.unknownC(name) {
+				c.errorf(x, "undefined", "unknown function of C `C."+name+"`: declare it, as in `fn C."+name+"(a int) int`")
+			}
 			return nil
 		}
 		c.useAs(x.Sel, o, nil)
@@ -1951,6 +1968,8 @@ func (c *checker) fieldValues(x *syntax.StructLit, t, want Type) Type {
 		}
 		if o != nil {
 			c.cannotMake(x, t, o)
+		} else if u.Mod == "C" && x.Type != nil && c.unknownC(u.Name) {
+			c.errorf(x.Type, "unknown-type", "unknown type `C."+u.Name+"`: declare it, as in `struct C."+u.Name+" {}`")
 		}
 	}
 	for _, f := range x.Fields {
@@ -2542,8 +2561,14 @@ func (c *checker) builtin(x *syntax.Builtin, want Type) Type {
 func (c *checker) offsetField(of Type, x syntax.Expr) {
 	id, ok := x.(*syntax.Ident)
 	if t, isType := of.(*typeValue); ok && isType {
-		if m, f := c.find(t.T, Plain(id.Name), false); f == present && m.Obj != nil {
+		m, f := c.find(t.T, Plain(id.Name), false)
+		if f == present && m.Obj != nil {
 			c.use(id, m.Obj)
+		}
+		if n, ok := c.under(t.T).(*Named); ok && (f == absent || f == present && m.Method) && known(n) && c.ruled() {
+			if o := c.w.decl(c.pkg, n); o != nil && o.Kind == StructObj && o.Lang == "" && !c.memberElsewhere(n, Plain(id.Name)) {
+				c.errorf(id, "no-member", "`"+c.fmt(t.T)+"` has no field `"+id.Name+"`")
+			}
 		}
 	}
 }

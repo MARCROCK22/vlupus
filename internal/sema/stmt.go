@@ -539,6 +539,7 @@ func (c *checker) define(s *syntax.DefineStmt) {
 			}
 			c.elseless(r)
 			c.mixed(r)
+			c.loneLambda(r)
 			if _, ok := t.(*Result); ok && c.handledLater(s.Vars[i].Name) {
 				types[i] = t
 				continue
@@ -2442,6 +2443,9 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 				seen[Plain(id.Name)] = true
 				continue
 			}
+			if _, ok := cond.(*syntax.Selector); ok && c.namesVariants(c.under(subject)) {
+				c.typed = cond
+			}
 			ct := c.expr(cond, st)
 			if ct == Void {
 				c.noValue(cond)
@@ -2571,8 +2575,12 @@ func (c *checker) pattern(x syntax.Expr, subject Type) *Object {
 	if m == nil || m.Obj == nil || m.Obj.Kind != VariantObj {
 		return nil
 	}
+	c.typed = sel // it is no value
 	c.expr(sel, nil)
 	f, _ := m.Type.(*Fn)
+	if f == nil && len(call.Args) > 0 && c.ruled() {
+		c.errorf(call.Args[0], "count", "`"+c.fmt(named(m.Obj.Owner, nil))+"."+m.Name+"` holds nothing that could be taken here")
+	}
 	if n, ok := subject.(*Named); ok && len(n.Args) > 0 { // Option.Some(x) of an Option[int]
 		if own, found := c.static(n, sel.Sel.Name, false); found == present && own.Obj == m.Obj {
 			f, _ = own.Type.(*Fn)

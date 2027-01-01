@@ -665,8 +665,11 @@ func (e *env) variant(x *syntax.Selector) bool {
 	if e.c == nil { // only a check notes names, and what the type is can depend on this very name
 		return true
 	}
-	if m, f := e.static(e.typ(x.X), x.Sel.Name, false); f == present && m.Obj != nil {
+	t := e.typ(x.X)
+	if m, f := e.static(t, x.Sel.Name, false); f == present && m.Obj != nil {
 		e.use(x.Sel, m.Obj)
+	} else if f == absent && e.c.namesVariants(e.w.Under(e.pkg, t)) && e.c.ruled() {
+		e.errorf(x.Sel, "no-member", "`"+e.c.fmt(t)+"` has no variant `"+x.Sel.Name+"`")
 	}
 	return true
 }

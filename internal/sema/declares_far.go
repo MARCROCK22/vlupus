@@ -1,0 +1,95 @@
+package sema
+
+import (
+	"github.com/MARCROCK22/vlupus/internal/syntax"
+)
+
+// This file has what can only be told after looking in every place where a name can be: those of C
+// that no module declares, and the fields that not all the variants of a sum type have.
+
+// unknownC reports whether nothing in the program declares the name of C. What a module lacks, the
+// program that imports it can declare.
+func (c *checker) unknownC(name string) bool {
+	if !c.inMain() || !c.ruled() || c.dormant || c.unit.File.Translated || len(c.tparams) > 0 {
+		return false
+	}
+	for _, from := range []*Package{c.pkg, c.w.Builtin, c.w.Package("sync")} { // V brings these by itself
+		if from == nil {
+			continue
+		}
+		r := c.w.reach(from)
+		if !r.whole {
+			return false
+		}
+		for _, p := range r.pkgs {
+			if p.c[name] != nil || p.ctypes[name] != nil || c.w.elsewhereC(p, name) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// notInAll reports the field x, called name, of a value of the sum type t, if some of its variants
+// lack it or have it of another type. V gives that of the only one that has it for what has no name,
+// as in `list[0].field`.
+func (c *checker) notInAll(x *syntax.Selector, t Type, name string) {
+	o := c.below(deref(t))
+	if o == nil || o.Kind != SumObj || o.Unsure || isCapital(name[0]) || !isNamed(x.X) || !c.ruled() || len(c.tparams) > 0 {
+		return
+	}
+	n, ok := c.under(deref(t)).(*Named)
+	if !ok || !known(n) {
+		return
+	}
+	args := typeArgs(o.TypeParams(), n.Args)
+	var first, in Type // that of the field, and the variant where it is
+	for _, v := range c.w.info(o).variants {
+		v = subst(v, args)
+		m, f := c.memberDepth(v, name, false, 1)
+		switch {
+		case f == unsure && !m.part, f == absent && c.memberElsewhere(v, name):
+			return
+		case f == absent || m.Method || m.part || !c.shares(v):
+			c.errorf(x.Sel, "no-member", "`"+c.fmt(v)+"`, one of the types of `"+c.fmt(deref(t))+"`, has no field `"+name+"`: find out first which one it is, with `is` or `match`")
+			return
+		case first == nil:
+			first, in = m.Type, v
+		case known(first) && known(m.Type) && !identical(first, m.Type):
+			c.errorf(x.Sel, "no-member", "`"+name+"` is `"+c.fmt(first)+"` in `"+c.fmt(in)+"` and `"+c.fmt(m.Type)+"` in `"+c.fmt(v)+"`: find out first which one it is, with `is` or `match`")
+			return
+		}
+	}
+}
+
+// isNamed reports whether x is a variable, or a field of one.
+func isNamed(x syntax.Expr) bool {
+	for {
+		switch y := x.(type) {
+		case *syntax.Selector:
+			x = y.X
+		case *syntax.Paren:
+			x = y.X
+		case *syntax.Ident:
+			return true
+		default:
+			return false
+		}
+	}
+}
+
+// ofOther reports the field x, called name, of what is known to be of type t, which lacks it: m is
+// the one that another variant of the sum type has.
+func (c *checker) ofOther(x *syntax.Selector, t Type, m *Member, name string) {
+	if m.part && !m.Method && known(t) && isNamed(x.X) && c.ruled() && len(c.tparams) == 0 && !c.memberElsewhere(t, name) {
+		c.errorf(x.Sel, "no-member", "it is a `"+c.fmt(deref(t))+"` here, which has no field `"+name+"`")
+	}
+}
+
+// loneLambda reports x, the value of a new variable, if it is a lambda: nothing tells what its
+// parameters are.
+func (c *checker) loneLambda(x syntax.Expr) {
+	if l, ok := bare(x).(*syntax.Lambda); ok && len(l.Params) > 0 && c.ruled() {
+		c.errorf(l, "misplaced", "nothing tells the types of what `|...|` takes here: write a function, as in `fn (a int) int { ... }`")
+	}
+}

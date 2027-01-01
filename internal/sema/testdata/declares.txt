@@ -3984,3 +3984,1444 @@ mut:
 
 fn main() {
 }
+
+-- spread_arguments.v --
+struct Dog { name string n int }
+struct Cat { name string m int }
+interface Nm { name string }
+fn vari(a ...int) {}
+fn vari2(s string, a ...int) {}
+fn varis(a ...string) {}
+fn varin(a ...Nm) {}
+fn vard(a ...Dog) {}
+fn vart[T](a ...T) {}
+fn vari64(a ...i64) {}
+fn varv(a ...voidptr) {}
+fn two(a int, b int) {}
+fn three(a int, b int, c string) {}
+fn one(a int) {}
+fn none0() {}
+fn lst(a []int) {}
+fn (d Dog) vm(a ...int) {}
+fn (d Dog) twom(a int, b int) {}
+fn cb(f fn (...int)) {}
+fn opt() ?int { return 1 }
+fn optl() ?[]int { return [1] }
+fn inner(a ...int) {}
+type Nums = []int
+type Sum = Dog | Cat
+
+fn v1(a ...int) { inner(...a) }
+fn v2(a ...int) { inner(a) }
+fn v3(a ...int) { inner(1, ...a) } // ERROR `...` cannot add to the values that are already given for the last parameter of `inner`: put them all in one list
+fn v4(a ...string) { inner(...a) } // ERROR `inner` expects `int` here, and the list holds `string`
+fn v5[T](a ...T) { inner(...a) }
+fn v6[T](a ...T) { vart(...a) }
+fn v7[T](a ...T) { vart(1, ...a) }
+fn v8[T](a []T) { vart(...a) }
+fn v9[T](a T) { vart(...a) }
+fn uses_0() {
+	b := [1, 2]
+	vari(...b)
+}
+fn uses_1() {
+	b := [1, 2]
+	vari(1, ...b) // ERROR `...` cannot add to the values that are already given for the last parameter of `vari`: put them all in one list
+}
+fn uses_2() {
+	b := [1, 2]
+	vari(1, 2, ...b) // ERROR `...` cannot add to the values that are already given for the last parameter of `vari`: put them all in one list
+}
+fn uses_3() {
+	b := [1, 2]
+	vari(...b, 1) // ERROR `...` has to be in the last argument
+}
+fn uses_4() {
+	b := [1, 2]
+	vari(...b, ...b) // ERROR `...` has to be in the last argument // ERROR `...` cannot add to the values that are already given for the last parameter of `vari`: put them all in one list
+}
+fn uses_5() {
+	b := [1, 2]
+	vari2('a', ...b)
+}
+fn uses_6() {
+	b := [1, 2]
+	vari2('a', 1, ...b) // ERROR `...` cannot add to the values that are already given for the last parameter of `vari2`: put them all in one list
+}
+fn uses_7() {
+	b := [1, 2]
+	vari2(...b) // ERROR `vari2` expects `string` here, and the list holds `int`
+}
+fn uses_8() {
+	b := ['a']
+	vari(...b) // ERROR `vari` expects `int` here, and the list holds `string`
+}
+fn uses_9() {
+	b := ['a']
+	varis(...b)
+}
+fn uses_10() {
+	b := [1, 2]
+	varis(...b) // ERROR `varis` expects `string` here, and the list holds `int`
+}
+fn uses_11() {
+	b := [1, 2]!
+	vari(...b) // ERROR `...` needs a list that can grow, not one of fixed size: take a slice of it, as in `...list[..]`
+}
+fn uses_12() {
+	b := 1
+	vari(...b) // ERROR `...` needs a list, not `int`
+}
+fn uses_13() {
+	b := { 1: 2 }
+	vari(...b) // ERROR `...` needs a list, not `map[int]int`
+}
+fn uses_14() {
+	b := 'abc'
+	vari(...b) // ERROR `...` needs a list, not `string`
+}
+fn uses_15() {
+	b := [i64(1)]
+	vari(...b)
+}
+fn uses_16() {
+	b := [1, 2]
+	vari64(...b)
+}
+fn uses_17() {
+	b := [u8(1)]
+	vari(...b)
+}
+fn uses_18() {
+	b := [1.5]
+	vari(...b) // ERROR `vari` expects `int` here, and the list holds `f64`
+}
+fn uses_19() {
+	b := [Dog{}]
+	varin(...b) // ERROR `varin` expects `Nm` here, and the list holds `Dog`
+}
+fn uses_20() {
+	b := [Nm(Dog{})]
+	varin(...b)
+}
+fn uses_21() {
+	b := [1]
+	varin(...b) // ERROR `varin` expects `Nm` here, and the list holds `int`
+}
+fn uses_22() {
+	b := [Dog{}]
+	vard(...b)
+}
+fn uses_23() {
+	b := [Cat{}]
+	vard(...b) // ERROR `vard` expects `Dog` here, and the list holds `Cat`
+}
+fn uses_24() {
+	b := [&Dog{}]
+	vard(...b)
+}
+fn uses_25() {
+	b := [1]
+	vart(...b)
+}
+fn uses_26() {
+	b := [1]
+	vart[int](...b)
+}
+fn uses_27() {
+	b := [1]
+	vart[string](...b) // ERROR `vart[string]` expects `string` here, and the list holds `int`
+}
+fn uses_28() {
+	b := 1
+	vart(...b) // ERROR `...` needs a list, not `int`
+}
+fn uses_29() {
+	b := [1]
+}
+fn uses_30() {
+	b := Nums([1])
+	vari(...b)
+}
+fn uses_31() {
+	b := [1]
+	c := &b
+	vari(...c)
+}
+fn uses_32() {
+	b := [1, 2]
+	two(...b)
+}
+fn uses_33() {
+	b := [1, 2]
+	two(1, ...b)
+}
+fn uses_34() {
+	b := [1, 2]
+	two(1, 2, ...b) // ERROR `two` expects 2 arguments, and there is no place left for `...`
+}
+fn uses_35() {
+	b := [1, 2]
+	two(...b, 1) // ERROR `...` has to be in the last argument
+}
+fn uses_36() {
+	b := [1, 2]!
+	two(...b)
+}
+fn uses_37() {
+	b := ['a']
+	two(...b) // ERROR `two` expects `int` here, and the list holds `string`
+}
+fn uses_38() {
+	b := [1, 2]
+	three(...b) // ERROR `three` expects `string` here, and the list holds `int`
+}
+fn uses_39() {
+	b := 1
+	two(...b) // ERROR `...` needs a list, not `int`
+}
+fn uses_40() {
+	b := 'ab'
+	two(...b) // ERROR `...` needs a list, not `string`
+}
+fn uses_41() {
+	b := [1]
+	one(...b)
+}
+fn uses_42() {
+	b := [1]
+	none0(...b) // ERROR `none0` expects 0 arguments, and there is no place left for `...`
+}
+fn uses_43() {
+	b := [[1]]
+	lst(...b)
+}
+fn uses_44() {
+	b := [1]
+	println(...b) // ERROR `println` takes one value, not those of a list: give it the list without `...`
+}
+fn uses_45() {
+	b := ['a']
+	println(...b) // ERROR `println` takes one value, not those of a list: give it the list without `...`
+}
+fn uses_46() {
+	b := [1]
+	Dog{}.vm(...b)
+}
+fn uses_47() {
+	b := [1]
+	Dog{}.vm(1, ...b) // ERROR `...` cannot add to the values that are already given for the last parameter of `vm`: put them all in one list
+}
+fn uses_48() {
+	b := ['a']
+	Dog{}.vm(...b) // ERROR `vm` expects `int` here, and the list holds `string`
+}
+fn uses_49() {
+	b := [1]
+	Dog{}.twom(...b)
+}
+fn uses_50() {
+	b := ['a']
+	Dog{}.twom(...b) // ERROR `twom` expects `int` here, and the list holds `string`
+}
+fn uses_51() {
+	f := fn (a ...int) {}
+	b := [1]
+	f(...b)
+}
+fn uses_52() {
+	f := fn (a ...int) {}
+	b := [1]
+	f(1, ...b) // ERROR `...` cannot add to the values that are already given for the last parameter of `f`: put them all in one list
+}
+fn uses_53() {
+	f := fn (a ...int) {}
+	b := ['a']
+	f(...b) // ERROR `f` expects `int` here, and the list holds `string`
+}
+fn uses_54() {
+	b := optl()
+	vari(...b) // ERROR `...` needs a list, not `?[]int`
+}
+fn uses_55() {
+	b := [1]
+	x := ...b
+}
+fn uses_56() {
+	b := [1]
+	x := [...b]
+}
+fn uses_57() {
+	b := [1]
+	x := [...b, 2]
+}
+fn uses_58() {
+	b := [1]
+	x := [2, ...b]
+}
+fn uses_59() {
+	b := [1]
+	return ...b // ERROR `uses_59` does not return a value
+}
+fn uses_60() {
+	b := [?int(1)]
+	vari(...b) // ERROR `vari` expects `int` here, and the list holds `?int`
+}
+fn uses_61() {
+	b := [[1]]
+	vari(...b) // ERROR `vari` expects `int` here, and the list holds `[]int`
+}
+fn uses_62() {
+	b := [[1]]
+	vari(...b[0])
+}
+fn uses_63() {
+	b := [1]
+	vari(...b.map(it + 1))
+}
+fn uses_64() {
+	b := [1]
+	vari(...b[..1])
+}
+fn uses_65() {
+	b := [1]
+	vari(...(b))
+}
+fn uses_66() {
+	b := [Dog{}]
+	varin(b)
+}
+fn uses_67() {
+	b := [1]
+	vari(b) // ERROR a list goes in the place of several values with `...`, as in `...b`
+}
+fn uses_68() {
+	b := [1]
+	vari(1, b) // ERROR a list goes in the place of several values with `...`, as in `...b`
+}
+fn uses_69() {
+	b := ['a']
+	varis(b) // ERROR a list goes in the place of several values with `...`, as in `...b`
+}
+fn uses_70() {
+	b := [1]
+	go vari(...b)
+}
+fn uses_71() {
+	b := [1]
+	spawn vari(...b)
+}
+fn uses_72() {
+	b := [1]
+	spawn vari(1, ...b) // ERROR `...` cannot add to the values that are already given for the last parameter of `vari`: put them all in one list
+}
+fn uses_73() {
+	b := [1]
+	defer { vari(1, ...b) } // ERROR `...` cannot add to the values that are already given for the last parameter of `vari`: put them all in one list
+}
+fn uses_74() {
+	b := []int{}
+	if x := optl() { vari(...x) }
+}
+fn uses_75() {
+	b := [Sum(Dog{})]
+	vari(...b) // ERROR `vari` expects `int` here, and the list holds `Sum`
+}
+fn uses_76() {
+	b := []Dog{}
+	mut s := []Sum{}
+	s << ...b
+}
+fn main() {
+	vari(...[1, 2])
+	vari(...[1, 2]!) // ERROR `...` needs a list that can grow, not one of fixed size: take a slice of it, as in `...list[..]`
+	vari(...['a']) // ERROR element: expected `int`, not `string`
+	vari(...[])
+	vari(...1) // ERROR `...` needs a list, not `int literal`
+	vari(...'abc') // ERROR `...` needs a list, not `string`
+	varis(...'abc') // ERROR `...` needs a list, not `string`
+	two(...[1, 2])
+	two(...[1, 2, 3])
+	two(...[1, 2]!)
+	vari(...opt()) // ERROR `...` needs a list, not `?int`
+	vari(...optl()) // ERROR `...` needs a list, not `?[]int`
+	varis(1) // ERROR `varis` expects `string` for `a`, not `int`
+	varis('a', 1) // ERROR `varis` expects `string` for `a`, not `int`
+	vari(1, 'a') // ERROR `vari` expects `int` for `a`, not `string`
+	vari('a') // ERROR `vari` expects `int` for `a`, not `string`
+	vari(1.5) // ERROR `vari` expects `int` for `a`, not `f64`
+	vari2(1) // ERROR `vari2` expects `string` for `s`, not `int`
+	vari2() // ERROR `vari2` expects 1 argument, got 0
+	vari2('a', 'b') // ERROR `vari2` expects `int` for `a`, not `string`
+	varin(Dog{}, Cat{})
+	varin(Dog{}, 1) // ERROR `varin` expects `Nm` for `a`, not `int`
+	varin(1) // ERROR `varin` expects `Nm` for `a`, not `int`
+	vard(Dog{}, Cat{}) // ERROR `vard` expects `Dog` for `a`, not `Cat`
+	vard(name: 'a')
+	vard(Dog{}, name: 'a')
+	vart(1, 'a') // ERROR `T` of `vart` cannot be both a number and a `string`
+	vart(1, 2)
+	vart() // ERROR nothing here tells what `T` of `vart` is: write it, as in `vart[int]()`
+	vart[int]()
+	vart(1, 2.5) // ERROR `T` of `vart` cannot be both an integer and a number with decimals: convert one of them
+}
+
+-- spread_types.v --
+struct Dog { name string n int }
+struct Cat { name string m int }
+struct Cow { name int n int k string }
+type Sum = Dog | Cat
+type Sum3 = Dog | Cow | Cat
+type Sumb = Dog | Cow
+type Nest = Sum | Cow
+type Nestb = Sumb | Dog
+type Al = Sum
+type Ref = &Dog | &Cow
+type Alv = Kit | Dog
+type Kit = Cat
+struct Emb {
+	Dog
+	q int
+}
+type Em = Emb | Dog
+struct Holds { mut: s Sum a []Sum m map[string]Sum p &Sum = unsafe { nil } o ?Sum }
+type Gs[T] = Gsa[T] | Gsb[T]
+struct Gsa[T] { v T a int }
+struct Gsb[T] { v T b int }
+type Fl = Fla | Flb
+struct Fla { f fn () int = unsafe { nil } g fn () int = unsafe { nil } }
+struct Flb { f fn () int = unsafe { nil } }
+fn gives() Sum { return Dog{} }
+fn (s Sum) meth() int { return 1 }
+interface Nm { name string }
+fn consts() {}
+fn two(a int, b int) {}
+fn vari(a ...int) {}
+fn varis(a ...string) {}
+fn varib(a ...bool) {}
+fn varir(a ...rune) {}
+fn varif(a ...f64) {}
+fn varif3(a ...f32) {}
+fn varii8(a ...i8) {}
+fn variu(a ...u64) {}
+fn varip(a ...&int) {}
+fn varidr(a ...&Dog) {}
+fn vario(a ...?int) {}
+fn varisum(a ...Sum) {}
+fn varinest(a ...Nest) {}
+fn varial(a ...Al) {}
+fn varinm(a ...Nm) {}
+fn varil(a ...[]int) {}
+fn variany(a ...voidptr) {}
+fn varikit(a ...Kit) {}
+fn varicat(a ...Cat) {}
+fn vst(s string, a ...string) {}
+fn vsti(s string, a ...int) {}
+fn vlt(s []int, a ...int) {}
+fn varen(a ...En) {}
+enum En { a b }
+type Myint = int
+fn varimy(a ...Myint) {}
+
+fn uses_0() {
+	b := [i8(1)]
+	vari(...b)
+}
+fn uses_1() {
+	b := [u64(1)]
+	vari(...b)
+}
+fn uses_2() {
+	b := [true]
+	vari(...b) // ERROR `vari` expects `int` here, and the list holds `bool`
+}
+fn uses_3() {
+	b := [`a`]
+	vari(...b)
+}
+fn uses_4() {
+	b := [f32(1)]
+	vari(...b) // ERROR `vari` expects `int` here, and the list holds `f32`
+}
+fn uses_5() {
+	b := [En.a]
+	vari(...b) // ERROR `vari` expects `int` here, and the list holds `En`
+}
+fn uses_6() {
+	b := [Myint(1)]
+	vari(...b)
+}
+fn uses_7() {
+	b := [1]
+	varimy(...b)
+}
+fn uses_8() {
+	b := [1]
+	varib(...b) // ERROR `varib` expects `bool` here, and the list holds `int`
+}
+fn uses_9() {
+	b := [1]
+	varir(...b)
+}
+fn uses_10() {
+	b := [u8(1)]
+	varir(...b)
+}
+fn uses_11() {
+	b := [1]
+	varif(...b)
+}
+fn uses_12() {
+	b := [i64(1)]
+	varif(...b)
+}
+fn uses_13() {
+	b := [f32(1)]
+	varif(...b)
+}
+fn uses_14() {
+	b := [1.5]
+	varif3(...b)
+}
+fn uses_15() {
+	b := [1.5]
+	varii8(...b) // ERROR `varii8` expects `i8` here, and the list holds `f64`
+}
+fn uses_16() {
+	b := [1]
+	varii8(...b)
+}
+fn uses_17() {
+	b := [1]
+	variu(...b)
+}
+fn uses_18() {
+	b := [1]
+	varip(...b)
+}
+fn uses_19() {
+	c := 1
+	b := [&c]
+	varip(...b)
+}
+fn uses_20() {
+	c := 1
+	b := [&c]
+	vari(...b)
+}
+fn uses_21() {
+	b := [&Dog{}]
+	varidr(...b)
+}
+fn uses_22() {
+	b := [Dog{}]
+	varidr(...b)
+}
+fn uses_23() {
+	b := [?int(1)]
+	vario(...b)
+}
+fn uses_24() {
+	b := [1]
+	vario(...b)
+}
+fn uses_25() {
+	b := [Dog{}]
+	varisum(...b) // ERROR `varisum` expects `Sum` here, and the list holds `Dog`
+}
+fn uses_26() {
+	b := [Sum(Dog{})]
+	varisum(...b)
+}
+fn uses_27() {
+	b := [Al(Dog{})]
+	varisum(...b)
+}
+fn uses_28() {
+	b := [Sum(Dog{})]
+	varinest(...b) // ERROR `varinest` expects `Nest` here, and the list holds `Sum`
+}
+fn uses_29() {
+	b := [Sum(Dog{})]
+	varial(...b)
+}
+fn uses_30() {
+	b := [Dog{}]
+	varial(...b) // ERROR `varial` expects `Al` here, and the list holds `Dog`
+}
+fn uses_31() {
+	b := [&Dog{}]
+	varinm(...b) // ERROR `varinm` expects `Nm` here, and the list holds `&Dog`
+}
+fn uses_32() {
+	b := [[1]]
+	varil(...b)
+}
+fn uses_33() {
+	b := [1]
+	varil(...b) // ERROR `varil` expects `[]int` here, and the list holds `int`
+}
+fn uses_34() {
+	b := [1]
+	varil(b)
+}
+fn uses_35() {
+	b := [[1]]
+	varil(b)
+}
+fn uses_36() {
+	b := [voidptr(0)]
+	variany(...b)
+}
+fn uses_37() {
+	b := [&Dog{}]
+	variany(...b)
+}
+fn uses_38() {
+	b := [Cat{}]
+	varikit(...b)
+}
+fn uses_39() {
+	b := [Kit{}]
+	varicat(...b)
+}
+fn uses_40() {
+	b := ['a']
+	vst(...b)
+}
+fn uses_41() {
+	b := ['a']
+	vst(...b)
+	vst('a', ...b)
+}
+fn uses_42() {
+	b := ['a']
+	vsti(...b) // ERROR `vsti` expects `int` here, and the list holds `string`
+}
+fn uses_43() {
+	b := [[1]]
+	vlt(...b)
+}
+fn uses_44() {
+	b := [1]
+	vlt(...b) // ERROR `vlt` expects `[]int` here, and the list holds `int`
+}
+fn uses_45() {
+	b := [1]
+	vlt(b, ...b)
+}
+fn uses_46() {
+	b := [1]
+	vlt(b, b) // ERROR a list goes in the place of several values with `...`, as in `...b`
+}
+fn uses_47() {
+	b := [1]
+	vlt(b)
+}
+fn uses_48() {
+	b := [Dog{}]
+	varisum(b) // ERROR a list goes in the place of several values with `...`, as in `...b`
+}
+fn uses_49() {
+	b := [Dog{}]
+	varinm(b)
+}
+fn uses_50() {
+	b := [Cow{}]
+	varinm(b) // ERROR `varinm` expects `Nm` for `a`, not `[]Cow`: it has no field `name`
+}
+fn uses_51() {
+	b := [1]
+	varinm(b) // ERROR `varinm` expects `Nm` for `a`, not `[]int`: it has no field `name`
+}
+fn uses_52() {
+	b := [1]
+}
+fn uses_53() {
+	b := [1]!
+	vari(b) // ERROR `vari` expects `int` for `a`, not `[1]int`
+}
+fn uses_54() {
+	b := ['a']
+	vari(b) // ERROR `vari` expects `int` for `a`, not `[]string`
+}
+fn uses_55() {
+	b := [En.a]
+	varen(...b)
+}
+fn uses_56() {
+	b := [1]
+	varen(...b) // ERROR `varen` expects `En` here, and the list holds `int`
+}
+fn uses_57() {
+	b := [1]
+	vari( // ERROR `...` cannot add to the values that are already given for the last parameter of `vari`: put them all in one list
+		1,
+		...b)
+}
+fn uses_58() {
+	b := [1]
+	vari( // ERROR a list goes in the place of several values with `...`, as in `...b`
+		b)
+}
+fn uses_59() {
+	b := 1
+	vari(
+		...b) // ERROR `...` needs a list, not `int`
+}
+fn uses_60() {
+	b := [1, 2]
+	two(
+		1,
+		2,
+		...b) // ERROR `two` expects 2 arguments, and there is no place left for `...`
+}
+fn uses_61() {
+	mut b := [1]
+	vari(...b)
+}
+fn uses_62() {
+	b := [1]
+	print(...b) // ERROR `print` takes one value, not those of a list: give it the list without `...`
+}
+fn uses_63() {
+	b := [1]
+	eprintln(...b) // ERROR `eprintln` takes one value, not those of a list: give it the list without `...`
+}
+fn uses_64() {
+	b := ['a']
+	panic(...b)
+}
+fn uses_65() {
+	b := ['a']
+	_ = error(...b)
+}
+fn main() {
+	vari(1, ...[1]) // ERROR `...` cannot add to the values that are already given for the last parameter of `vari`: put them all in one list
+	vari(...[]int{})
+	vari(...[]int{len: 2})
+	vari(...[]string{len: 2}) // ERROR `vari` expects `int` here, and the list holds `string`
+	two(...[]int{len: 2})
+	two(...[]string{len: 2}) // ERROR `two` expects `int` here, and the list holds `string`
+}
+
+-- fields_of_some.v --
+struct Puppy { name string n int }
+struct Kitten { name string m int }
+struct Calf { name int n int k string }
+type Sum = Puppy | Kitten
+type Sum3 = Puppy | Calf | Kitten
+type Sumb = Puppy | Calf
+type Nest = Sum | Calf
+type Nestb = Sumb | Puppy
+type Al = Sum
+type Ref = &Puppy | &Calf
+type Alv = Kitt | Puppy
+type Kitt = Kitten
+struct Emb {
+	Puppy
+	q int
+}
+type Em = Emb | Puppy
+struct Holds { mut: s Sum a []Sum m map[string]Sum p &Sum = unsafe { nil } o ?Sum }
+type Gs[T] = Gsa[T] | Gsb[T]
+struct Gsa[T] { v T a int }
+struct Gsb[T] { v T b int }
+type Fl = Fla | Flb
+struct Fla { f fn () int = unsafe { nil } g fn () int = unsafe { nil } }
+struct Flb { f fn () int = unsafe { nil } }
+fn gives() Sum { return Puppy{} }
+fn (s Sum) meth() int { return 1 }
+interface Nm { name string }
+fn consts() {}
+fn two(a int, b int) {}
+fn vari(a ...int) {}
+fn varis(a ...string) {}
+fn varib(a ...bool) {}
+fn varir(a ...rune) {}
+fn varif(a ...f64) {}
+fn varif3(a ...f32) {}
+fn varii8(a ...i8) {}
+fn variu(a ...u64) {}
+fn varip(a ...&int) {}
+fn varidr(a ...&Puppy) {}
+fn vario(a ...?int) {}
+fn varisum(a ...Sum) {}
+fn varinest(a ...Nest) {}
+fn varial(a ...Al) {}
+fn varinm(a ...Nm) {}
+fn varil(a ...[]int) {}
+fn variany(a ...voidptr) {}
+fn varikit(a ...Kitt) {}
+fn varicat(a ...Kitten) {}
+fn vst(s string, a ...string) {}
+fn vsti(s string, a ...int) {}
+fn vlt(s []int, a ...int) {}
+fn varen(a ...En) {}
+enum En { a b }
+type Myint = int
+fn varimy(a ...Myint) {}
+
+fn ga[T](x T) { s := Sum(Puppy{})
+_ = s.n }
+fn gc(x Sum) int { return x.n } // ERROR `Kitten`, one of the types of `Sum`, has no field `n`: find out first which one it is, with `is` or `match`
+fn gd(mut x Sum) int { return x.n } // ERROR `Kitten`, one of the types of `Sum`, has no field `n`: find out first which one it is, with `is` or `match`
+fn ge(x &Sum) int { return x.n } // ERROR `Kitten`, one of the types of `Sum`, has no field `n`: find out first which one it is, with `is` or `match`
+fn (s Sum) gf() int { return s.n } // ERROR `Kitten`, one of the types of `Sum`, has no field `n`: find out first which one it is, with `is` or `match`
+fn gg(x Sum) int { if x is Puppy { return x.n } return x.n } // ERROR `Kitten`, one of the types of `Sum`, has no field `n`: find out first which one it is, with `is` or `match`
+fn gh(x Sum) int { if x is Kitten { return 1 } return x.n } // ERROR `Kitten`, one of the types of `Sum`, has no field `n`: find out first which one it is, with `is` or `match`
+const ck = Sum(Puppy{})
+fn gk() int { return ck.n } // ERROR `Kitten`, one of the types of `Sum`, has no field `n`: find out first which one it is, with `is` or `match`
+const cl = Sum(Puppy{})
+const cm = cl.n // ERROR `Kitten`, one of the types of `Sum`, has no field `n`: find out first which one it is, with `is` or `match`
+struct Df { a Sum = Puppy{}
+b int }
+fn (d Df) x() int { return d.a.n } // ERROR `Kitten`, one of the types of `Sum`, has no field `n`: find out first which one it is, with `is` or `match`
+fn uses_0() {
+	x := Sum(Puppy{})
+	_ = x.n // ERROR `Kitten`, one of the types of `Sum`, has no field `n`: find out first which one it is, with `is` or `match`
+}
+fn uses_1() {
+	x := &Sum(Puppy{})
+	_ = x.n // ERROR `Kitten`, one of the types of `Sum`, has no field `n`: find out first which one it is, with `is` or `match`
+}
+fn uses_2() {
+	x := Al(Puppy{})
+	_ = x.n // ERROR `Kitten`, one of the types of `Al`, has no field `n`: find out first which one it is, with `is` or `match`
+}
+fn uses_3() {
+	x := Al(Puppy{})
+	_ = x.name
+}
+fn uses_4() {
+	x := Sumb(Puppy{})
+	_ = x.name // ERROR `name` is `string` in `Puppy` and `int` in `Calf`: find out first which one it is, with `is` or `match`
+}
+fn uses_5() {
+	x := Sumb(Puppy{})
+	_ = x.n
+}
+fn uses_6() {
+	x := Sumb(Puppy{})
+	_ = x.k // ERROR `Puppy`, one of the types of `Sumb`, has no field `k`: find out first which one it is, with `is` or `match`
+}
+fn uses_7() {
+	x := Nestb(Puppy{})
+	_ = x.n
+}
+fn uses_8() {
+	x := Nestb(Puppy{})
+}
+fn uses_9() {
+	x := Nestb(Puppy{})
+	_ = x.k // ERROR `Sumb`, one of the types of `Nestb`, has no field `k`: find out first which one it is, with `is` or `match`
+}
+fn uses_10() {
+	x := Nest(Puppy{})
+	_ = x.n // ERROR `Sum`, one of the types of `Nest`, has no field `n`: find out first which one it is, with `is` or `match`
+}
+fn uses_11() {
+	x := Nest(Puppy{})
+	_ = x.k // ERROR `Sum`, one of the types of `Nest`, has no field `k`: find out first which one it is, with `is` or `match`
+}
+fn uses_12() {
+	x := Nest(Puppy{})
+	_ = x.name // ERROR `name` is `string` in `Sum` and `int` in `Calf`: find out first which one it is, with `is` or `match`
+}
+fn uses_13() {
+	x := Sum3(Puppy{})
+	_ = x.n // ERROR `Kitten`, one of the types of `Sum3`, has no field `n`: find out first which one it is, with `is` or `match`
+}
+fn uses_14() {
+	x := Sum3(Puppy{})
+	_ = x.k // ERROR `Puppy`, one of the types of `Sum3`, has no field `k`: find out first which one it is, with `is` or `match`
+}
+fn uses_15() {
+	x := Alv(Puppy{})
+	_ = x.m // ERROR `Puppy`, one of the types of `Alv`, has no field `m`: find out first which one it is, with `is` or `match`
+}
+fn uses_16() {
+	x := Alv(Puppy{})
+	_ = x.name
+}
+fn uses_17() {
+	x := Em(Puppy{})
+	_ = x.n
+}
+fn uses_18() {
+	x := Em(Puppy{})
+	_ = x.q // ERROR `Puppy`, one of the types of `Em`, has no field `q`: find out first which one it is, with `is` or `match`
+}
+fn uses_19() {
+	x := Em(Puppy{})
+	_ = x.Puppy
+}
+fn uses_20() {
+	x := Ref(&Puppy{})
+	_ = x.n // ERROR `&Puppy`, one of the types of `Ref`, has no field `n`: find out first which one it is, with `is` or `match`
+}
+fn uses_21() {
+	x := Ref(&Puppy{})
+	_ = x.k // ERROR `&Puppy`, one of the types of `Ref`, has no field `k`: find out first which one it is, with `is` or `match`
+}
+fn uses_22() {
+	x := gives()
+	_ = x.n // ERROR `Kitten`, one of the types of `Sum`, has no field `n`: find out first which one it is, with `is` or `match`
+}
+fn uses_23() {
+	x := Sum(Puppy{})
+	_ = (x).n // ERROR `Kitten`, one of the types of `Sum`, has no field `n`: find out first which one it is, with `is` or `match`
+}
+fn uses_24() {
+	x := Holds{ s: Puppy{} }
+	_ = x.a[0].n
+}
+fn uses_25() {
+	x := Holds{ s: Puppy{} }
+}
+fn uses_26() {
+	x := Holds{ s: Puppy{} }
+	_ = x.p.n // ERROR `Kitten`, one of the types of `Sum`, has no field `n`: find out first which one it is, with `is` or `match`
+}
+fn uses_27() {
+	x := Holds{ s: Puppy{} }
+	_ = x.s.m // ERROR `Puppy`, one of the types of `Sum`, has no field `m`: find out first which one it is, with `is` or `match`
+}
+fn uses_28() {
+	mut x := Holds{ s: Puppy{} }
+	x.s.n = 1 // ERROR `Kitten`, one of the types of `Sum`, has no field `n`: find out first which one it is, with `is` or `match`
+}
+fn uses_29() {
+	mut x := Sum(Puppy{})
+	x.n = 1 // ERROR `Kitten`, one of the types of `Sum`, has no field `n`: find out first which one it is, with `is` or `match`
+}
+fn uses_30() {
+	mut x := Sum(Puppy{})
+	x.n++ // ERROR `Kitten`, one of the types of `Sum`, has no field `n`: find out first which one it is, with `is` or `match`
+}
+fn uses_31() {
+	mut x := Sum(Puppy{})
+	x.name = 'a'
+}
+fn uses_32() {
+	x := [Sum(Puppy{})]
+	for y in x { _ = y.n } // ERROR `Kitten`, one of the types of `Sum`, has no field `n`: find out first which one it is, with `is` or `match`
+}
+fn uses_33() {
+	x := [Sum(Puppy{})]
+	for y in x { _ = y.name }
+}
+fn uses_34() {
+	x := [Sum(Puppy{})]
+	for i in 0 .. 1 { _ = x[i].n }
+}
+fn uses_35() {
+	x := [Sum(Puppy{})]
+	_ = x.map(it.n) // ERROR `Kitten`, one of the types of `Sum`, has no field `n`: find out first which one it is, with `is` or `match`
+}
+fn uses_36() {
+	x := [Sum(Puppy{})]
+	_ = x.map(it.name)
+}
+fn uses_37() {
+	x := [Sum(Puppy{})]
+	_ = x.filter(it.n == 1) // ERROR `Kitten`, one of the types of `Sum`, has no field `n`: find out first which one it is, with `is` or `match`
+}
+fn uses_38() {
+	x := [Sum(Puppy{})]
+	_ = x.filter(it is Puppy && it.n == 1)
+}
+fn uses_39() {
+	x := Sum(Puppy{})
+	if x is Puppy && x.n == 1 { _ = x.n }
+}
+fn uses_40() {
+	x := Sum(Puppy{})
+	if x is Puppy || x.n == 1 { } // ERROR `Kitten`, one of the types of `Sum`, has no field `n`: find out first which one it is, with `is` or `match`
+}
+fn uses_41() {
+	x := Sum(Puppy{})
+	if x !is Puppy || x.n == 1 { }
+}
+fn uses_42() {
+	x := Sum(Puppy{})
+	if x !is Puppy { return }
+	_ = x.n
+}
+fn uses_43() {
+	x := Sum(Puppy{})
+	if x is Kitten { return }
+	_ = x.n // ERROR `Kitten`, one of the types of `Sum`, has no field `n`: find out first which one it is, with `is` or `match`
+}
+fn uses_44() {
+	x := Sum(Puppy{})
+	match x { Puppy { _ = x.n } Kitten { _ = x.m } }
+}
+fn uses_45() {
+	x := Sum(Puppy{})
+	match x { Puppy { _ = x.m } Kitten { _ = x.n } } // ERROR it is a `Puppy` here, which has no field `m` // ERROR it is a `Kitten` here, which has no field `n`
+}
+fn uses_46() {
+	x := Sum(Puppy{})
+	match x { Puppy { _ = x.n } else { _ = x.m } } // ERROR `Puppy`, one of the types of `Sum`, has no field `m`: find out first which one it is, with `is` or `match`
+}
+fn uses_47() {
+	x := Sum3(Puppy{})
+	match x { Puppy, Calf { _ = x.n } else { _ = x.m } } // ERROR `Puppy`, one of the types of `Sum3`, has no field `m`: find out first which one it is, with `is` or `match`
+}
+fn uses_48() {
+	x := Sum3(Puppy{})
+}
+fn uses_49() {
+	x := Sum3(Puppy{})
+	match x { Puppy, Calf { _ = x.name } else { } }
+}
+fn uses_50() {
+	x := Sum(Puppy{})
+	for x is Puppy { _ = x.n }
+}
+fn uses_51() {
+	x := Sum(Puppy{})
+	assert x is Puppy
+	_ = x.n
+}
+fn uses_52() {
+	x := Sum(Puppy{})
+	_ = if x is Puppy { x.n } else { 0 }
+}
+fn uses_53() {
+	x := Sum(Puppy{})
+	_ = if x is Puppy { 0 } else { x.n } // ERROR `Kitten`, one of the types of `Sum`, has no field `n`: find out first which one it is, with `is` or `match`
+}
+fn uses_54() {
+	x := Sum(Puppy{})
+	_ = if x is Puppy { 0 } else { x.m } // ERROR `Puppy`, one of the types of `Sum`, has no field `m`: find out first which one it is, with `is` or `match`
+}
+fn uses_55() {
+	x := Sum(Puppy{})
+	_ = (x as Puppy).n
+}
+fn uses_56() {
+	x := Sum(Puppy{})
+	_ = x is Puppy && x.n == 1
+}
+fn uses_57() {
+	mut x := Sum(Puppy{})
+	if mut x is Puppy { x.n = 1 } // ERROR field `n` is immutable: declare it after `mut:` in `Puppy`
+}
+fn uses_58() {
+	mut x := Sum(Puppy{})
+	if x is Puppy { x = Kitten{}
+	_ = x.n } // ERROR `Kitten`, one of the types of `Sum`, has no field `n`: find out first which one it is, with `is` or `match`
+}
+fn uses_59() {
+	x := Sum(Puppy{})
+	_ = x.meth // ERROR a method of a sum type can only be called: write `meth(...)`, or a function that calls it
+}
+fn uses_60() {
+	x := Sum(Puppy{})
+	_ = x.typ
+}
+fn uses_61() {
+	x := Sum(Puppy{})
+	_ = x.dog // ERROR `Sum` has no field or method `dog`
+}
+fn uses_62() {
+	x := Sum(Puppy{})
+	_ = x.Puppy
+}
+fn uses_63() {
+	x := Gs[int](Gsa[int]{})
+	_ = x.a // ERROR `Gsb[int]`, one of the types of `Gs[int]`, has no field `a`: find out first which one it is, with `is` or `match`
+}
+fn uses_64() {
+	x := Gs[int](Gsa[int]{})
+	_ = x.v
+}
+fn uses_65() {
+	x := Fl(Fla{})
+	_ = x.g // ERROR `Flb`, one of the types of `Fl`, has no field `g`: find out first which one it is, with `is` or `match`
+}
+fn uses_66() {
+	x := Fl(Fla{})
+}
+fn uses_67() {
+	x := Fl(Fla{})
+	_ = x.f()
+}
+fn uses_68() {
+	x := Sum(Puppy{})
+	f := fn [x] () int { return x.n } // ERROR `Kitten`, one of the types of `Sum`, has no field `n`: find out first which one it is, with `is` or `match`
+}
+fn uses_69() {
+	x := Sum(Puppy{})
+	if x is Puppy { f := fn [x] () int { return x.n } }
+}
+fn uses_70() {
+	x := Sum(Puppy{})
+	println('${x.n}') // ERROR `Kitten`, one of the types of `Sum`, has no field `n`: find out first which one it is, with `is` or `match`
+}
+fn uses_71() {
+	x := Holds{ s: Puppy{} }
+	if x.s is Puppy { _ = x.s.n }
+}
+fn uses_72() {
+	x := Holds{ s: Puppy{} }
+	if x.a[0] is Puppy { _ = x.a[0].n }
+}
+fn uses_73() {
+	x := Holds{ s: Puppy{} }
+	if y := x.o { _ = y.n } // ERROR `Kitten`, one of the types of `Sum`, has no field `n`: find out first which one it is, with `is` or `match`
+}
+fn uses_74() {
+	x := Holds{ s: Puppy{} }
+	if y := x.o { _ = y.name }
+}
+fn uses_75() {
+	x := Holds{ s: Puppy{} }
+	for _, v in x.m { _ = v.n } // ERROR `Kitten`, one of the types of `Sum`, has no field `n`: find out first which one it is, with `is` or `match`
+}
+fn uses_76() {
+	x := Sum(Puppy{})
+	y := x
+	_ = y.n // ERROR `Kitten`, one of the types of `Sum`, has no field `n`: find out first which one it is, with `is` or `match`
+}
+fn uses_77() {
+	x := Sum(Puppy{})
+	_ = typeof(x.n).name // ERROR `Kitten`, one of the types of `Sum`, has no field `n`: find out first which one it is, with `is` or `match`
+}
+fn uses_78() {
+	x := Sum(Puppy{})
+	_ = sizeof(x.n) // ERROR `Kitten`, one of the types of `Sum`, has no field `n`: find out first which one it is, with `is` or `match`
+}
+fn main() {
+	_ = gives().n
+	_ = (gives()).n
+	_ = Sum(Puppy{}).n
+	_ = Sum(Puppy{}).m
+}
+
+-- far_names.v --
+struct Dog { name string n int }
+struct Cat { name string m int }
+struct Cow { name int n int k string }
+type Sum = Dog | Cat
+type Sum3 = Dog | Cow | Cat
+type Sumb = Dog | Cow
+type Nest = Sum | Cow
+type Nestb = Sumb | Dog
+type Al = Sum
+type Ref = &Dog | &Cow
+type Alv = Kit | Dog
+type Kit = Cat
+struct Emb {
+	Dog
+	q int
+}
+type Em = Emb | Dog
+struct Holds { mut: s Sum a []Sum m map[string]Sum p &Sum = unsafe { nil } o ?Sum }
+type Gs[T] = Gsa[T] | Gsb[T]
+struct Gsa[T] { v T a int }
+struct Gsb[T] { v T b int }
+type Fl = Fla | Flb
+struct Fla { f fn () int = unsafe { nil } g fn () int = unsafe { nil } }
+struct Flb { f fn () int = unsafe { nil } }
+fn gives() Sum { return Dog{} }
+fn (s Sum) meth() int { return 1 }
+interface Nm { name string }
+fn consts() {}
+fn two(a int, b int) {}
+fn vari(a ...int) {}
+fn varis(a ...string) {}
+fn varib(a ...bool) {}
+fn varir(a ...rune) {}
+fn varif(a ...f64) {}
+fn varif3(a ...f32) {}
+fn varii8(a ...i8) {}
+fn variu(a ...u64) {}
+fn varip(a ...&int) {}
+fn varidr(a ...&Dog) {}
+fn vario(a ...?int) {}
+fn varisum(a ...Sum) {}
+fn varinest(a ...Nest) {}
+fn varial(a ...Al) {}
+fn varinm(a ...Nm) {}
+fn varil(a ...[]int) {}
+fn variany(a ...voidptr) {}
+fn varikit(a ...Kit) {}
+fn varicat(a ...Cat) {}
+fn vst(s string, a ...string) {}
+fn vsti(s string, a ...int) {}
+fn vlt(s []int, a ...int) {}
+fn varen(a ...En) {}
+enum En { a b }
+type Myint = int
+fn varimy(a ...Myint) {}
+
+fn C.decl1() int
+fn usc() { _ = C.decl1() }
+fn usc3[T](a T) { C.nope() }
+const usc4 = C.nope() // ERROR unknown function of C `C.nope`: declare it, as in `fn C.nope(a int) int`
+const usc5 = C.NOPE
+struct Usc6 { a int = C.nope() } // ERROR unknown function of C `C.nope`: declare it, as in `fn C.nope(a int) int`
+fn uses_0() {
+	x := C.nope(0) // ERROR unknown function of C `C.nope`: declare it, as in `fn C.nope(a int) int`
+}
+fn uses_1() {
+	x := &C.nope{} // ERROR unknown type `C.nope`: declare it, as in `struct C.nope {}`
+}
+fn uses_2() {
+	x := C.nope(1) // ERROR unknown function of C `C.nope`: declare it, as in `fn C.nope(a int) int`
+}
+fn uses_3() {
+	mut f := |x| x // ERROR nothing tells the types of what `|...|` takes here: write a function, as in `fn (a int) int { ... }`
+}
+fn uses_4() {
+	f, g := |x| x, 1 // ERROR nothing tells the types of what `|...|` takes here: write a function, as in `fn (a int) int { ... }`
+}
+fn uses_5() {
+	f := (|x| x) // ERROR nothing tells the types of what `|...|` takes here: write a function, as in `fn (a int) int { ... }`
+}
+fn uses_6() {
+	f := |mut x| x // ERROR nothing tells the types of what `|...|` takes here: write a function, as in `fn (a int) int { ... }`
+}
+fn uses_7() {
+}
+fn uses_8() {
+	f := [|x| x]
+}
+fn uses_9() {
+	f := { 'a': |x| x }
+}
+fn uses_10() {
+	f := unsafe { |x| x }
+}
+fn main() {
+	_ = C.nope(1).x // ERROR unknown function of C `C.nope`: declare it, as in `fn C.nope(a int) int`
+	unsafe { C.nope() } // ERROR unknown function of C `C.nope`: declare it, as in `fn C.nope(a int) int`
+	go C.nope() // ERROR unknown function of C `C.nope`: declare it, as in `fn C.nope(a int) int`
+	$if windows { C.nope() }
+	$if linux { C.nope() } // ERROR unknown function of C `C.nope`: declare it, as in `fn C.nope(a int) int`
+	$if foo ? { C.nope() }
+	defer { C.nope() } // ERROR unknown function of C `C.nope`: declare it, as in `fn C.nope(a int) int`
+	_ = []C.nope{}
+	_ = [C.nope{}] // ERROR unknown type `C.nope`: declare it, as in `struct C.nope {}`
+	_ = [C.nope{}]! // ERROR unknown type `C.nope`: declare it, as in `struct C.nope {}`
+	_ = [1]C.nope{}
+	_ = map[string]C.nope{}
+	_ = __offsetof(Emb, n)
+	_ = __offsetof(Emb, Dog)
+	_ = __offsetof(Emb, q)
+	_ = __offsetof(Kit, m)
+	_ = __offsetof(Kit, nope) // ERROR `Kit` has no field `nope`
+	_ = __offsetof(Gsa[int], v)
+	_ = __offsetof(Gsa[int], nope) // ERROR `Gsa[int]` has no field `nope`
+	_ = __offsetof(Nm, nope)
+}
+
+-- named_variants.v --
+struct Hound { name string n int }
+struct Tabby { name string m int }
+struct Heifer { name int n int k string }
+type Sum = Hound | Tabby
+type Sum3 = Hound | Heifer | Tabby
+type Al = Sum
+fn (s Sum) meth() int { return 1 }
+fn (s Al) almeth() int { return 1 }
+type Nv = Aa(int) | Bb | Cc(string)
+enum En { a b }
+interface Nm { name string }
+type Myint = int
+type Opt[T] = Some[T] | None_
+struct Some[T] { v T }
+struct None_ {}
+fn givef() fn () int { return fn () int { return 1 } }
+struct Hf { f fn () int = unsafe { nil } a int }
+
+fn uses_0() {
+	x := Sum(Hound{})
+	_ = x.meth // ERROR a method of a sum type can only be called: write `meth(...)`, or a function that calls it
+}
+fn uses_1() {
+	x := Al(Hound{})
+	_ = x.meth // ERROR a method of a sum type can only be called: write `meth(...)`, or a function that calls it
+}
+fn uses_2() {
+	x := Al(Hound{})
+	_ = x.almeth
+}
+fn uses_3() {
+	x := Sum(Hound{})
+	f := x.meth // ERROR a method of a sum type can only be called: write `meth(...)`, or a function that calls it
+}
+fn uses_4() {
+	x := &Sum(Hound{})
+	_ = x.meth // ERROR a method of a sum type can only be called: write `meth(...)`, or a function that calls it
+}
+fn uses_5() {
+	x := Sum(Hound{})
+	if x is Hound { _ = x.m } // ERROR it is a `Hound` here, which has no field `m`
+}
+fn uses_6() {
+	x := Sum(Hound{})
+	if x is Hound { x.m = 1 } // ERROR `x` is immutable: declare it with `mut` to assign to it // ERROR it is a `Hound` here, which has no field `m`
+}
+fn uses_7() {
+	x := Sum(Hound{})
+	if x is Hound { _ = (x).m } // ERROR it is a `Hound` here, which has no field `m`
+}
+fn uses_8() {
+	x := Sum(Hound{})
+	if x !is Hound { _ = x.n } // ERROR `Tabby`, one of the types of `Sum`, has no field `n`: find out first which one it is, with `is` or `match`
+}
+fn uses_9() {
+	x := Sum(Hound{})
+	if x !is Hound { _ = x.m } // ERROR `Hound`, one of the types of `Sum`, has no field `m`: find out first which one it is, with `is` or `match`
+}
+fn uses_10() {
+	x := Sum3(Hound{})
+	if x !is Hound { _ = x.n } // ERROR `Tabby`, one of the types of `Sum3`, has no field `n`: find out first which one it is, with `is` or `match`
+}
+fn uses_11() {
+	x := Sum(Hound{})
+	if x is Hound {} else { _ = x.m } // ERROR `Hound`, one of the types of `Sum`, has no field `m`: find out first which one it is, with `is` or `match`
+}
+fn uses_12() {
+	x := Sum(Hound{})
+	if x is Hound {} else { _ = x.n } // ERROR `Tabby`, one of the types of `Sum`, has no field `n`: find out first which one it is, with `is` or `match`
+}
+fn uses_13() {
+	x := Sum(Hound{})
+	_ = x is Tabby && x.n == 1 // ERROR it is a `Tabby` here, which has no field `n`
+}
+fn uses_14() {
+	x := Nv.Aa(1)
+	_ = x is Nv.Zz // ERROR `Nv` has no variant `Zz`
+}
+fn uses_15() {
+	x := Nv.Aa(1)
+	match x { Nv.Aa(n) { _ = n } else {} }
+}
+fn uses_16() {
+	x := Nv.Aa(1)
+	match x { Nv.Bb(n) { _ = n } else {} } // ERROR `Nv.Bb` holds nothing that could be taken here
+}
+fn uses_17() {
+	x := Nv.Aa(1)
+	match x { Nv.Zz { } else {} } // ERROR `Nv` has no variant `Zz`
+}
+fn uses_18() {
+	x := Nv.Aa(1)
+	match x { Nv.Aa { } else {} }
+}
+fn uses_19() {
+	x := Nv.Aa(1)
+	if x is Nv.Aa { _ = x }
+}
+fn uses_20() {
+	x := Nv.Aa(1)
+}
+fn uses_21() {
+	x := Hound{}
+	_ = x() // ERROR `Hound` is not a function
+}
+fn uses_22() {
+	x := 1
+	_ = x() // ERROR `int` is not a function
+}
+fn uses_23() {
+	x := 'a'
+	x() // ERROR `string` is not a function
+}
+fn uses_24() {
+	x := [1]
+	_ = x() // ERROR `[]int` is not a function
+}
+fn uses_25() {
+	x := [givef()]
+	_ = x[0]()
+}
+fn uses_26() {
+	x := [1]
+	_ = x[0]() // ERROR `int` is not a function
+}
+fn uses_27() {
+	x := Hf{}
+	_ = x.f()
+}
+fn uses_28() {
+	x := Hf{}
+	_ = x.a() // ERROR `int` is not a function
+}
+fn uses_29() {
+	x := Hf{}
+	_ = x.nope() // ERROR `Hf` has no field or method `nope`
+}
+fn uses_30() {
+	x := En.a
+	x() // ERROR `En` is not a function
+}
+fn uses_31() {
+	x := En.a
+}
+fn uses_32() {
+	x := { 'a': givef() }
+}
+fn uses_33() {
+	x := ?fn () int(none)
+}
+fn uses_34() {
+	x := &Hound{}
+	x() // ERROR `&Hound` is not a function
+}
+fn uses_35() {
+	x := Sum(Hound{})
+	x() // ERROR `Sum` is not a function
+}
+fn main() {
+	_ = Nv.Bb
+	_ = Nv.Aa(1)
+	_ = Nv.Aa // ERROR `Nv.Aa` has to hold a `int`: give it, as in `Nv.Aa(value)`
+	_ = Nv.Bb(1) // ERROR `Nv.Bb` holds nothing: write it without the parentheses
+	_ = Nv.Zz // ERROR `Nv` has no variant `Zz`
+	_ = Nv.Zz(1) // ERROR `Nv` has no variant `Zz`
+	_ = Nv.Aa('a') // ERROR `Nv.Aa` expects `int` for argument 1, not `string`
+	_ = Sum.Hound // ERROR `Sum` has no variant `Hound`, as its variants have no names: convert a value to it, as in `Sum(value)`
+	_ = Sum.Hound(1) // ERROR `Sum` has no static function `Hound`
+	_ = Sum.Zz // ERROR `Sum` has no variant `Zz`, as its variants have no names: convert a value to it, as in `Sum(value)`
+	_ = Hound.Zz // ERROR `Hound` has no variant `Zz`
+	_ = Hound.Zz(1) // ERROR `Hound` has no static function `Zz`
+	_ = En.Zz // ERROR enum `En` has no value `Zz`
+	_ = En.Zz(1) // ERROR enum `En` has no value `Zz`
+	_ = Nm.Zz // ERROR `Nm` has no variant `Zz`
+	_ = Myint.Zz // ERROR `Myint` has no variant `Zz`
+	_ = Al.Hound // ERROR `Al` has no variant `Hound`, as its variants have no names: convert a value to it, as in `Al(value)`
+	_ = Opt[int].Some // ERROR `Opt[int]` has no variant `Some`, as its variants have no names: convert a value to it, as in `Opt[int](value)`
+	_ = Opt[int].Some(1) // ERROR `Opt[int]` has no static function `Some`
+	_ = Nope.Zz // ERROR undefined name `Nope`
+	_ = Sum.dog
+	_ = Hound.zz
+	_ = Hound.n
+	_ = Nm.zz
+	_ = Myint.zz
+	_ = givef()()
+	1() // ERROR `int` is not a function
+	(1)() // ERROR `int` is not a function
+	true() // ERROR `bool` is not a function
+}
+
+-- variant_counts.v --
+type Shape = Circle(int) | Dot | Square(int)
+
+fn main() {
+	_ = Shape.Circle() // ERROR `Shape.Circle` expects 1 argument, got 0
+	_ = Shape.Circle(1, 2) // ERROR `Shape.Circle` expects 1 argument, got 2
+	_ = Shape.Dot() // ERROR `Shape.Dot` holds nothing: write it without the parentheses
+	_ = Shape.Circle(1)
+	_ = Shape.Dot
+	a := Shape.Dot
+	match a {
+		Shape.Circle(n), Shape.Square(n) { println(n) } // ERROR a branch for several variants cannot name what they hold // ERROR a branch for several variants cannot name what they hold
+		else {}
+	}
+}

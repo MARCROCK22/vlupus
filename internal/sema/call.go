@@ -154,6 +154,8 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 	if known(ft) && ft != Void {
 		if b, ok := c.base(ft).(*Basic); ok && b != Voidptr && b != Nil && b != None {
 			c.errorf(x.Fn, "not-callable", "`"+c.fmt(settle(ft))+"` is not a function")
+		} else if b == nil {
+			c.notCallable(x.Fn, ft)
 		}
 	}
 	if _, isName := x.Fn.(*syntax.Ident); isName { // V looks at what is given to a method only if there is one
@@ -354,6 +356,9 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 				if i < len(f.Params) && f.Params[i].Mut && !a.Mut {
 					c.needsMut(a.X, t, name, &f.Params[i])
 				}
+				if a.Spread && strings.HasSuffix(strings.TrimSuffix(name, "ln"), "print") && c.ruled() {
+					c.errorf(a, "misplaced", "`"+name+"` takes one value, not those of a list: give it the list without `...`")
+				}
 			}
 			return f.Ret
 		}
@@ -500,9 +505,14 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 				for _, e := range list.Elems {
 					c.value(e, nil)
 				}
+				if !foreign {
+					c.spreadArg(x, f, name, i, pos-1, &Array{})
+				}
 				continue
 			}
-			c.value(a.X, &Array{pt})
+			if at := c.value(a.X, &Array{pt}); !foreign {
+				c.spreadArg(x, f, name, i, pos-1, at)
+			}
 			continue
 		}
 		want := pt
@@ -544,6 +554,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 		}
 		if variadic {
 			if _, isList := c.under(at).(*Array); isList && c.assignable(&Array{pt}, at) {
+				c.packed(x, a, pt, at)
 				continue
 			}
 		}
