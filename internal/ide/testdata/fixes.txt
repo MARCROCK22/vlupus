@@ -694,7 +694,14 @@ fn main() {
 	println(first)
 }
 -- fixes --
-
+** Propagate it with `!`
+main.v
+-	println([1].map(|x| read(x)))
++	println([1].map(|x| read(x)!))
+* Handle it with `or { panic(err) }`
+main.v
+-	println([1].map(|x| read(x)))
++	println([1].map(|x| read(x) or { panic(err) }))
 
 === wrong sign
 -- main.v --
@@ -2724,3 +2731,32 @@ lock_windows.c.v
 ** Make the field `held` mutable
 lock_windows.c.v
 +mut:
+
+=== parentheses of a condition
+-- main.v --
+module main
+
+fn work(n int) {
+	if (n == 1) {
+		println(n)
+	}
+}
+-- fixes --
+** Remove the `()`
+main.v
+-	if (n == 1) {
++	if n == 1 {
+
+=== a type that is a value
+-- main.v --
+module main
+
+fn main() {
+	names := []string
+	println(names)
+}
+-- fixes --
+** Add `{}`
+main.v
+-	names := []string
++	names := []string{}

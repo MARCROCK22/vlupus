@@ -2013,6 +2013,128 @@ fn main() {
 		insert second into User // ERROR undefined name `second`
 	}!
 }
+-- sql_dynamic_incomplete.v --
+struct Person {
+	id   int @[primary]
+	name string
+	age  int
+	nick ?string
+}
+
+fn q1(db voidptr, arg int, list []int, on bool) ! {
+	a := sql db {
+		dynamic select from Person where {
+			age ==, // ERROR what to compare `age` with is missing here
+			name == nothing, // ERROR undefined name `nothing`
+			age, // ERROR this says nothing of `age`: write a condition such as `age == ...`
+			id: 1, // ERROR a query does not take `key: value`: write a condition such as `id == ...`
+			nick is 'a', // ERROR only `none` can follow `is` in a query: use `==` or `!=` for the others
+			nick is none,
+			age in [1, 2], // ERROR V only takes a variable with a list here: put these in one first
+			age in list,
+			age == age, // ERROR V does not read the column `age` here: only a variable or a value that is written
+			name like 'a%',
+			if on {
+				age == arg
+				name == 'b' // ERROR V only reads one condition in an `if` here: join them with `&&`
+			}
+		}
+	}!
+	println(a)
+}
+
+fn q2(db voidptr, arg int, on bool) ! {
+	a := sql db {
+		dynamic select from Person where { age == 1 name == 'a' } // ERROR a comma is missing before this
+	}!
+	b := sql db {
+		dynamic select from Person where { age == 1 && } // ERROR something is missing here
+	}!
+	c := sql db {
+		dynamic select from Person where { if on { age == 1 } else { age == 2 } } // ERROR V does not know `else` in a query: write another `if`
+	}!
+	d := sql db {
+		dynamic select from Person where { if { age == 1 } } // ERROR this `if` has no condition
+	}!
+	println('${a} ${b} ${c} ${d}')
+}
+
+fn q3(db voidptr, arg int, on bool) ! {
+	sql db {
+		dynamic update Person set { age = } where id == 1 // ERROR the value of `age` is missing here
+	}!
+	sql db {
+		dynamic update Person set { age > 1 } where id == 1 // ERROR `>` gives no value to a column: write `age = ...`
+	}!
+	sql db {
+		dynamic update Person set { } where id == 1 // ERROR this changes nothing: say a column and its value, as in `set { name = 'a' }`
+	}!
+	sql db {
+		dynamic update Person set { name = 'a', age = arg } where id == 1
+	}!
+	filter := { age == } // ERROR what to compare `age` with is missing here
+	a := sql db {
+		dynamic select from Person where filter
+	}!
+	println(a)
+}
+
+fn q4(db voidptr, arg int, on bool, list []int, op ?int) ! {
+	a := sql db {
+		dynamic select from Person where {
+			if on && arg == 1 { age == 1 }, // ERROR V does not read `&&` in this condition: put what it gives in a variable first
+			if arg in list { age == 1 }, // ERROR V does not read `in` in this condition: put what it gives in a variable first
+			if op != none { age == 1 }, // ERROR V does not compare with `none` in this condition: put what it gives in a variable first
+			if (arg == 1) { age == 1 }, // ERROR V does not read these `()` in a query: leave them out
+			if x := op { age == x }, // ERROR V does not know the variable of an `if` inside of a query: put all these conditions in a variable first, as in `where filter`
+			if twice(arg) == 2 { age == 1 }, // ERROR V does not read a function with arguments here: put what it gives in a variable first
+			if arg == 1 { age == 1, } // ERROR V does not read a comma in an `if` here
+			if on { age == 1 } // ERROR a comma is missing before this
+		}
+	}!
+	b := sql db {
+		dynamic select from Person where { age == twice(1), name == 'a' + 'b' } // ERROR V does not read a function with arguments here: put what it gives in a variable first // ERROR V takes all of this for the text, with its quotes: put what it gives in a variable first
+	}!
+	c := sql db {
+		dynamic select from Person where { name == r'a', age == op or { 1 } } // ERROR V does not know how to read this in a query: put the value in a variable first // ERROR V does not read an `or` here: put what it gives in a variable first
+	}!
+	d := sql db {
+		dynamic select from Person where { age == most } // ERROR V only looks for variables here, and `most` is none: give its value to one first
+	}!
+	println('${a} ${b} ${c} ${d}')
+}
+
+const most = 5
+
+fn twice(n int) int {
+	return n * 2
+}
+
+fn q5(db voidptr, arg int, on bool, op ?int) ! {
+	filter := {
+		name like 'a%', // ERROR V only takes `like` inside of the query: write this condition there
+		if arg == 1 { age == 1 }, // ERROR V takes `arg` for a column here: write these conditions in the query, or put what this gives in a variable first, as in `asked := arg == 1`
+		if x := op { age == x },
+		if !on { age == 1 } // ERROR V does not read `!` in a query, and does not tell: it takes what follows as it is
+	}
+	a := sql db {
+		dynamic select from Person where filter
+	}!
+	println(a)
+}
+
+fn q6(db voidptr, arg int, on bool, list []int) ! {
+	sql db {
+		update Person set name = name + 'b' where id == 1 // ERROR a database does not join texts with `+`, which is for its numbers: read the row, and give the column the whole text
+	}!
+	sql db {
+		update Person set age = -arg where id == 1 // ERROR V does not know how to read this in a query: put the value in a variable first
+	}!
+	sql db {
+		update Person set age = 1 where age in list.map(it)
+	}!
+}
+
 -- sql_dynamic_wrong.v --
 struct Person {
 	id   int @[primary]
@@ -2040,8 +2162,8 @@ fn q2(db voidptr, arg int) ! {
 
 fn q3(db voidptr, arg int) ! {
 	a := sql db {
-		dynamic select from Person where if {
-			arg > 0 { // ERROR the table `Person` has no column `arg`
+		dynamic select from Person where if { // ERROR this `if` has no condition
+			arg > 0 { // ERROR the table `Person` has no column `arg` // ERROR an `if` is missing before this
 				age >= arg
 			}
 		} order by id
@@ -2053,7 +2175,7 @@ fn q4(db voidptr, arg int) ! {
 	a := sql db {
 		dynamic select from Person where {
 			name == 'a',
-			arg > 0 { // ERROR the table `Person` has no column `arg`
+			arg > 0 { // ERROR the table `Person` has no column `arg` // ERROR an `if` is missing before this
 				age >= arg
 			}
 		} order by id
@@ -2242,7 +2364,7 @@ fn q21(db voidptr, arg int) ! {
 
 fn q22(db voidptr, arg int) ! {
 	changes := {
-		nothing == 1 // ERROR the table `Person` has no column `nothing`
+		nothing = 1 // ERROR the table `Person` has no column `nothing`
 	}
 	sql db {
 		dynamic update Person set changes where id == arg
@@ -5099,4 +5221,240 @@ fn main() {
 			println(tool.$method('a')) // ERROR this calls all the methods, and `one` returns nothing: ask first, as in `$if method.return_type is string`
 		}
 	}
+}
+-- sql_fails.v --
+struct Base {
+	author string
+}
+
+struct Person {
+	Base
+	id     int @[primary]
+	name   string @[sql: 'title']
+	age    int
+	secret int @[skip]
+	hidden int @[sql: '-']
+}
+
+struct City {
+	id int
+}
+
+fn q1(db voidptr, arg int) ! {
+	a := sql db {
+		select from Person where id == 1 and nothing == 1 // ERROR the table `Person` has no column `nothing`
+	}!
+	println(a)
+}
+
+fn q4(db voidptr, arg int) ! {
+	a := sql db {
+		select from Person where Person.nothing == 1 // ERROR the table `Person` has no column `nothing`
+	}!
+	println(a)
+}
+
+fn q5(db voidptr, arg int) ! {
+	a := sql db {
+		select from Person where nothing.name == 1 // ERROR the query is not about a table `nothing`: a column goes alone, or after the name of one of its tables
+	}!
+	println(a)
+}
+
+fn q6(db voidptr, arg int) ! {
+	a := sql db {
+		select nothing from Person // ERROR the table `Person` has no column `nothing`
+	}!
+	println(a)
+}
+
+fn q7(db voidptr, arg int) ! {
+	a := sql db {
+		select sum(nothing) from Person // ERROR the table `Person` has no column `nothing`
+	}!
+	println(a)
+}
+
+fn q10(db voidptr, arg int) ! {
+	sql db {
+		update Person set age = 1 where nothing == 1 // ERROR the table `Person` has no column `nothing`
+	}!
+}
+
+fn q11(db voidptr, arg int) ! {
+	sql db {
+		update Person set nothing = 1 where id == 1 // ERROR the table `Person` has no column `nothing`
+	}!
+}
+
+fn q15(db voidptr, arg int) ! {
+	a := sql db {
+		dynamic select from Person { where if arg > 0 { // ERROR V leaves out this whole block of `sql`, and does not tell: it does not expect `{` here
+			age >= arg
+		}
+		} order by id
+	}!
+	println(a)
+}
+
+fn q16(db voidptr, arg int) ! {
+	a := sql db {
+		dynamic select from Person where {
+			nothing == 1
+		} order id // ERROR V leaves out this whole block of `sql`, and does not tell: it only takes `order by column`
+	}!
+	println(a)
+}
+
+fn q17(db voidptr, arg int) ! {
+	a := sql db {
+		dynamic select from Person where {
+			nothing == 1
+		} limit // ERROR V leaves out this whole block of `sql`, and does not tell: the value is missing
+	}!
+	println(a)
+}
+
+fn q18(db voidptr, arg int) ! {
+	a := sql db {
+		dynamic select from Person word where { // ERROR V leaves out this whole block of `sql`, and does not tell: it does not expect `word` here
+			nothing == 1
+		}
+	}!
+	println(a)
+}
+
+fn q19(db voidptr, arg int) ! {
+	a := sql db {
+		dynamic select from Person where {
+			nothing == 1
+		}
+		select from // ERROR V leaves out this whole block of `sql`, and does not tell: the table is missing
+	}!
+	println(a)
+}
+
+fn main() {}
+-- question_before_a_value.v --
+struct Holder {
+mut:
+	name string
+}
+
+fn main() {
+	present := 6
+	x := ? present // ERROR `?present` is read as a type, and `present` is a variable: leave the `?` out
+	println(x)
+	mut m := Holder{}
+	? m.name = 'foo' // ERROR `?m.name` is a type, not a value: `?m.name(x)` makes one of `x`, and `?m.name(none)` an empty one
+	println('${? m.name}') // ERROR `?m.name` is a type, not a value: `?m.name(x)` makes one of `x`, and `?m.name(none)` an empty one
+	mut list := []?int{}
+	list << ?(present) // ERROR `?(present)` is a type, not a value: `?(present)(x)` makes one of `x`, and `?(present)(none)` an empty one
+	? present // ERROR `?present` is read as a type, and `present` is a variable: leave the `?` out
+}
+-- question_after_reference.v --
+fn main() {
+	z := 2
+	a := 3
+	assert a == &? z // ERROR `?z` is read as a type, and `z` is a variable: leave the `?` out
+	b := &? nothing // ERROR `?nothing` is a type, not a value: `?nothing(x)` makes one of `x`, and `?nothing(none)` an empty one
+	println(b)
+}
+-- conversions_to_the_size_of_a_pointer.v --
+struct Item {
+	n int
+}
+
+type Size = usize
+
+fn main() {
+	items := [Item{}]
+	println(uint(items[0]) % 64) // ERROR `Item` cannot be cast to `uint`
+	println(usize(items[0])) // ERROR `Item` cannot be cast to `usize`
+	println(isize(items[0])) // ERROR `Item` cannot be cast to `isize`
+	println(Size(items[0])) // ERROR `Item` cannot be cast to `Size`
+	println(isize('a')) // ERROR `string` cannot be cast to `isize`
+}
+-- texts_of_a_query.v --
+struct Subscriber {
+	id   int @[primary]
+	name string
+	age  int
+	busy bool
+}
+
+fn texts_read(db voidptr, arg int, who string, share f64, list []int) ! {
+	n := sql db {
+		select count from Subscriber where name == 'it\'s' // ERROR V does not read what a `\` is for in a query, and leaves it in the text: put the text in a variable first
+	}!
+	m := sql db {
+		select count from Subscriber where name == 'a  b' // ERROR V does not keep all the spaces of this text in a query: put it in a variable first
+	}!
+	o := sql db {
+		select count from Subscriber where name == '${who.len}' // ERROR V only reads a name here in a query, or two with one of `+ - == != < > <= >=` between them: put the text in a variable first
+	}!
+	p := sql db {
+		select count from Subscriber where name == '${share + 1}' // ERROR V only reads a name here in a query, or two with one of `+ - == != < > <= >=` between them: put the text in a variable first
+	}!
+	q := sql db {
+		select count from Subscriber where name == 'a' + who + 'b' // ERROR V takes all of this for the text, with its quotes: put what it gives in a variable first
+	}!
+	r := sql db {
+		select count from Subscriber where name == 'a' + who || name == '${who}, ${arg + 1}: ${share}' || name == 'x == y'
+	}!
+	println('${n} ${m} ${o} ${p} ${q} ${r}')
+}
+
+fn texts_split(db voidptr, arg int, who string, list []int) ! {
+	a := sql db {
+		dynamic select from Subscriber where {
+			name == 'salt and pepper', // ERROR V also looks for its own words in the strings of a query: put this text in a variable first
+			name == 'a , b', // ERROR V also looks for its own words in the strings of a query: put this text in a variable first
+			name == 'a, b (c) order d',
+			busy == (arg == 1 && arg == 2), // ERROR V does not read `&&` in the value of a column: put it in a variable first
+		}
+	}!
+	sql db {
+		dynamic update Subscriber set { name = 'a { b' } where id == 1 // ERROR V also looks for its own words in the strings of a query: put this text in a variable first
+	}!
+	sql db {
+		dynamic update Subscriber set { name = who } where { age in list.clone() } // ERROR V only takes a variable with a list here: put this one in a variable first
+	}!
+	sql db {
+		update Subscriber set age = arg++ where id == 1 // ERROR V does not know how to read this in a query: put the value in a variable first
+	}!
+	println(a)
+}
+
+fn braces_beside(db voidptr, arg int) ! {
+	a := sql db {
+		dynamic select from Subscriber where { age == 1 } && { name == 'a' } // ERROR V only reads one pair of braces here: put all the conditions in it
+	}!
+	b := sql db {
+		dynamic select from Subscriber where ({ age == 1 }) // ERROR V does not read these `()` in a query: leave them out
+	}!
+	mut f := { age == 1 }
+	f = { age == 2 } // ERROR V only reads conditions between braces where a variable gets its first value, with `:=`: here it expects a map, with `key: value`
+	c := sql db {
+		dynamic select from Subscriber where f
+	}!
+	println('${a} ${b} ${c}')
+}
+-- types_between_parentheses.v --
+struct Halfway {
+	n int
+}
+
+fn main() {
+	n := u8(1)
+	println((int)(n)) // ERROR V does not convert to a type between parentheses: write `int(...)`
+	println(int((n)))
+	a := [unsafe {}] // ERROR this block gives nothing: its last line has to be a value
+	b := shared []int{} // ERROR `shared` goes before the name of a variable, as in `shared x := []int{}`
+	c := shared map[string]int{}
+	d := shared Halfway{}
+	_ = a
+	_ = b
+	_ = c
+	_ = d
 }

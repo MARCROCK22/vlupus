@@ -54,7 +54,7 @@ func (c *checker) unpointed(x *syntax.Unary, t Type) {
 		return
 	}
 	if p := path(x.X); p != "" && c.casts > 0 {
-		if _, cast := c.findCast(p); cast {
+		if _, cast := c.findCast(p); cast && !c.isSum(c.whole(x.X)) {
 			return
 		}
 	}
