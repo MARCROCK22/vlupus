@@ -245,6 +245,9 @@ type checker struct {
 	rescued   Type              // what that is without its error
 	behindRef *syntax.OrExpr    // the one that `&` is before
 	namesC    []string          // the names of C that nobody declares, where something tells their type
+	unrolled  int               // how many `$for` it is in
+	field     oneField          // the field for which the body of a `$for` is being read
+	anyC      bool              // a name of C may be one that nobody declares
 	nameless  *syntax.Selector  // the last of them where nothing did
 	strange   []string          // the letters that the head of the function has for types and nobody declares
 	heading   headed            // what is being declared, while its types are read
@@ -330,6 +333,17 @@ func (c *checker) namesOnly() (done func()) {
 	}
 	c.onlyNames++
 	return func() { c.onlyNames-- }
+}
+
+// severally silences what depends on the type that the code is compiled for, as it is for several,
+// until the function it returns is called. The names that are not there are wrong for all of them.
+func (c *checker) severally() (done func()) {
+	quiet := &c.onlyNames
+	if c.mute > 0 || c.given != nil || c.raw != nil { // somebody else tells
+		quiet = &c.mute
+	}
+	*quiet++
+	return func() { *quiet-- }
 }
 
 // told returns how many things have been reported.
@@ -532,7 +546,9 @@ func (c *checker) topLevel(stmts []syntax.Stmt) {
 		case *syntax.InterfaceDecl:
 			c.guarded(d, func() { c.interfaceDecl(d) })
 		case *syntax.EnumDecl:
+			c.anyC = true // it takes any name of C for a number
 			c.guarded(d, func() { c.enumDecl(d) })
+			c.anyC = false
 		case *syntax.TypeDecl:
 			c.guarded(d, func() {
 				c.attributes(d.Attrs)

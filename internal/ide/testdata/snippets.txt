@@ -2306,7 +2306,7 @@
 2:21 a `$for` has only one variable	@@struct So { a int }⏎fn main() { $for f, g in So.fields { println(f) } }
 2:18 the variable of a `$for` cannot change: leave the `mut` out	@@struct So { a int }⏎fn main() { $for mut f in So.fields { println(f) } }
 2:20 unexpected `.`, expected `in`	@@struct So { a int }⏎fn main() { $for So.fields { println(1) } }
--	@@struct So { a int }⏎fn main() { $for f in So.fields { f.name = 'a' } }
+2:35 `f` is immutable: declare it with `mut` to assign to it	@@struct So { a int }⏎fn main() { $for f in So.fields { f.name = 'a' } }
 2:35 `f` is already defined	@@struct So { a int }⏎fn main() { $for f in So.fields { f := 1⏎ println(f) } }
 -	@@struct Ho { mut: c fn () = unsafe { nil } }⏎fn main() { r := voidptr(1)⏎ h := unsafe { Ho{ c: r } }⏎ println(h) }
 -	@@struct Ho { mut: c fn () = unsafe { nil } }⏎fn main() { r := voidptr(1)⏎ mut h := Ho{}⏎ unsafe { h.c = r }⏎ println(h) }
@@ -2960,3 +2960,157 @@
 -	@@@[typedef]⏎struct C.Foo {}⏎type Foo = C.Foo⏎interface Ho { f Foo }⏎fn main() {}
 -	@@@[typedef]⏎struct C.Foo {}⏎type Foo = C.Foo⏎fn g(a Foo) Foo { return a }⏎fn main() {}
 -	@@type C.Foo = voidptr⏎type Foo = C.Foo⏎struct Ho { f Foo }⏎fn main() {}
+2:41 undefined name `nope`	@@struct St { b string }⏎fn g[U](v U) { $for field in U.fields { nope++⏎ println(field) } }⏎fn main() { g(St{}) }
+2:49 undefined name `nope`	@@struct St { b string }⏎fn g[U](v U) { $for field in U.fields { println(nope)⏎ println(field) } }⏎fn main() { g(St{}) }
+2:75 undefined name `nope`	@@struct St { b string }⏎fn g[U](v U) { $for field in U.fields { $if field.typ is string { println(nope) } } }⏎fn main() { g(St{}) }
+2:39 undefined name `nope`	@@struct St { b string }⏎fn main() { $for field in St.fields { nope++⏎ println(field) } }
+2:47 undefined name `nope`	@@struct St { b string }⏎fn main() { $for field in St.fields { println(nope)⏎ println(field) } }
+2:73 undefined name `nope`	@@struct St { b string }⏎fn main() { $for field in St.fields { $if field.typ is string { println(nope) } } }
+2:44 `+` cannot be applied to `int` and `string`	@@struct St { b string }⏎fn main() { $for field in St.fields { x := 1 + 'a'⏎ println(x) } }
+2:48 `string` has no field or method `nope`	@@struct St { b string }⏎fn main() { $for field in St.fields { x := 'a'.nope⏎ println(x) } }
+3:40 undefined name `nope`	@@struct St { b string }⏎fn main() { a := St{}⏎ $for field in St.fields { println(a.$(nope)) } }
+3:46 `FieldData` has no field `nope`	@@struct St { b string }⏎fn main() { a := St{}⏎ $for field in St.fields { println(a.$(field.nope)) } }
+3:40 the name of a field is a text: write `$(field.name)`	@@struct St { b string }⏎fn main() { a := St{}⏎ $for field in St.fields { println(a.$(field)) } }
+3:40 the name of a field is a text, and `field.typ` is `int`: write `$(field.name)`	@@struct St { b string }⏎fn main() { a := St{}⏎ $for field in St.fields { println(a.$(field.typ)) } }
+2:47 undefined name `nope`	@@struct St { b string }⏎fn main() { $for field in St.fields { println(nope.$(field.name)) } }
+-	@@struct St { b string }⏎fn main() { a := St{}⏎ $for field in St.fields { a.$(field.name) = 'a' } }
+-	@@struct St { b string }⏎fn main() { mut a := St{}⏎ $for field in St.fields { a.$(field.name) = 'a' }⏎ println(a) }
+-	@@struct St {⏎mut:⏎	b string⏎}⏎fn main() { a := St{}⏎ $for field in St.fields { a.$(field.name) = 'a' } }
+6:46 the field `b` is a `string`, not `int`: ask for its type before, as in `$if field.typ is int`	@@struct St {⏎mut:⏎	b string⏎}⏎fn main() { mut a := St{}⏎ $for field in St.fields { a.$(field.name) = 1 }⏎ println(a) }
+7:46 the field `b` is a `string`, not `int`: ask for its type before, as in `$if field.typ is int`	@@struct St {⏎mut:⏎	b string⏎	c int⏎}⏎fn main() { mut a := St{}⏎ $for field in St.fields { a.$(field.name) = 1 }⏎ println(a) }
+-	@@struct St {⏎mut:⏎	b string⏎	c int⏎}⏎fn main() { mut a := St{}⏎ $for field in St.fields { $if field.typ is int { a.$(field.name) = 1 } }⏎ println(a) }
+7:69 the field `c` is a `int`, not `string`: ask for its type before, as in `$if field.typ is string`	@@struct St {⏎mut:⏎	b string⏎	c int⏎}⏎fn main() { mut a := St{}⏎ $for field in St.fields { $if field.typ is int { a.$(field.name) = 'a' } }⏎ println(a) }
+-	@@struct St { b string }⏎fn g[T](a T) { $for field in T.fields { a.$(field.name) = 'a' } }⏎fn main() { g(St{}) }
+-	@@struct St { b string }⏎fn g[T]() T { a := T{}⏎ $for field in T.fields { a.$(field.name) = 'a' }⏎ return a }⏎fn main() { g[St]() }
+-	@@struct St { b string }⏎fn g[T]() T { mut a := T{}⏎ $for field in T.fields { a.$(field.name) = 'a' }⏎ return a }⏎fn main() { g[St]() }
+3:36 `[]St` has no field `b`, which is one of `St`	@@struct St { b string }⏎fn main() { a := []St{}⏎ $for field in St.fields { println(a.$(field.name)) } }
+4:36 `Ot` has no field `b`, which is one of `St`	@@struct St { b string }⏎struct Ot { c int }⏎fn main() { a := Ot{}⏎ $for field in St.fields { println(a.$(field.name)) } }
+3:36 `int` has no field `b`, which is one of `St`	@@struct St { b string }⏎fn main() { a := 5⏎ $for field in St.fields { println(a.$(field.name)) } }
+2:47 return value: expected `int`, not `string`	@@struct St { b string }⏎fn g() int { $for field in St.fields { return 'a' }⏎ return 1 }⏎fn main() { g() }
+-	@@struct St { b string }⏎fn main() { $for field in St.fields { x := 5 } }
+3:28 `x` is immutable: declare it with `mut` to assign to it	@@struct St { b string }⏎fn main() { x := 5⏎ $for field in St.fields { x = 6 } }
+-	@@struct St { b string }⏎fn main() { $for field in St.fields { } }
+2:48 unexpected `}`, expected `)`	@@struct St { b string }⏎fn main() { $for field in St.fields { println( } }
+2:44 unexpected `}`, expected an expression	@@struct St { b string }⏎fn main() { $for field in St.fields { x := } }
+2:46 unexpected `}`, expected a name after `.`	@@struct St { b string }⏎fn main() { $for field in St.fields { field. } }
+2:31 unexpected `{`, expected a name after `.`	@@struct St { b string }⏎fn main() { $for field in St. { } }
+2:31 unexpected `}`, expected `{`	@@struct St { b string }⏎fn main() { $for field in { } }
+2:37 unexpected `}`, expected `{`	@@struct St { b string }⏎fn main() { $for field in St.fields }
+2:30 `$for` goes through `methods`, `fields`, `values`, `variants`, `attributes` or `params`	@@struct St { b string }⏎fn main() { $for field in St.nope { } }
+2:27 unknown type `Nope`	@@struct St { b string }⏎fn main() { $for field in Nope.fields { } }
+2:21 a `$for` has only one variable	@@struct St { b string }⏎fn main() { $for a, b in St.fields { } }
+-	@@struct St { b string }⏎fn (s St) a() {}⏎fn main() { s := St{}⏎ $for m in St.methods { s.$method() } }
+-	@@struct St { b string }⏎fn (s St) a() {}⏎fn main() { s := St{}⏎ $for m in St.methods { s.$m() } }
+-	@@struct St { b string }⏎fn main() { s := St{}⏎ $for f in St.fields { nope := s.$(f.name) } }
+-	@@struct St {⏎mut:⏎	b string⏎	c int⏎}⏎fn g[T]() T { mut a := T{}⏎ $for field in T.fields { $if field.typ is int { a.$(field.name) = 1 } }⏎ return a }⏎fn main() { println(g[St]()) }
+-	@@struct St {⏎mut:⏎	b string⏎	c int⏎}⏎fn g[T](m map[string]string) T { mut a := T{}⏎ $for field in T.fields { $if field.typ is string { a.$(field.name) = m[field.name] } $else $if field.typ is int { a.$(field.name) = m[field.name].int() } }⏎ return a }⏎fn main() { println(g[St]({})) }
+-	@@struct St {⏎mut:⏎	b string⏎	c int⏎}⏎fn g[T](m map[string]string) T { mut a := T{}⏎ $for field in T.fields { $if field.typ is string { a.$(field.name) = m[field.name] } $else { a.$(field.name) = m[field.name].int() } }⏎ return a }⏎fn main() { println(g[St]({})) }
+-	@@struct St {⏎mut:⏎	b string⏎	c int⏎	d []int⏎}⏎fn main() { mut a := St{}⏎ $for f in St.fields { $if f.typ is string { a.$(f.name) = 'a' } $else $if f.typ is $array { a.$(f.name) = [1] } $else { a.$(f.name) = 2 } }⏎ println(a) }
+8:77 this is for fields of several types, as `int` and `f64`, and V takes it only for one: ask first, as in `$if f.typ is f64`	@@struct St {⏎mut:⏎	b string⏎	c int⏎	d f64⏎}⏎fn main() { mut a := St{}⏎ $for f in St.fields { $if f.typ is $int || f.typ is $float { a.$(f.name) = 1 } $else { a.$(f.name) = '' } }⏎ println(a) }
+-	@@struct St {⏎mut:⏎	b string⏎	c int⏎}⏎fn main() { mut a := St{}⏎ $for f in St.fields { $if f.name == 'b' { a.$(f.name) = 'a' } $else { a.$(f.name) = 1 } }⏎ println(a) }
+7:38 this is for fields of several types, as `?string` and `?int`, and V takes it only for one: ask first, as in `$if f.typ is ?int`	@@struct St {⏎mut:⏎	b ?string⏎	c ?int⏎}⏎fn main() { mut a := St{}⏎ $for f in St.fields { a.$(f.name) = none }⏎ println(a) }
+7:38 this is for fields of several types, as `u8` and `int`, and V takes it only for one: ask first, as in `$if f.typ is int`	@@struct St {⏎mut:⏎	b u8⏎	c int⏎}⏎fn main() { mut a := St{}⏎ $for f in St.fields { a.$(f.name) = 1 }⏎ println(a) }
+8:38 this is for fields of several types, as `u8` and `int`, and V takes it only for one: ask first, as in `$if f.typ is int`	@@struct St {⏎mut:⏎	b u8⏎	c int⏎}⏎fn main() { mut a := St{}⏎ x := 5⏎ $for f in St.fields { a.$(f.name) = x }⏎ println(a) }
+-	@@struct St {⏎mut:⏎	b int⏎	c int⏎}⏎fn main() { mut a := St{}⏎ b := St{}⏎ $for f in St.fields { a.$(f.name) = b.$(f.name) }⏎ println(a) }
+7:39 the field `b` is a `string`, not `int`: ask for its type before, as in `$if f.typ is int`	@@struct St {⏎mut:⏎	b string⏎	c int⏎}⏎fn main() { mut a := St{}⏎ $for f in St.fields { a.$(f.name) += 1 }⏎ println(a) }
+-	@@struct St {⏎mut:⏎	b string⏎	c int⏎}⏎fn main() { a := St{}⏎ mut n := 0⏎ $for f in St.fields { n += a.$(f.name) }⏎ println(n) }
+-	@@struct St {⏎mut:⏎	b string⏎	c int⏎}⏎fn main() { a := St{}⏎ mut n := 0⏎ $for f in St.fields { n = a.$(f.name) }⏎ println(n) }
+-	@@struct St {⏎mut:⏎	b string⏎	c int⏎}⏎fn h(x int) {}⏎fn main() { a := St{}⏎ $for f in St.fields { h(a.$(f.name)) } }
+-	@@struct St {⏎mut:⏎	b string⏎	c int⏎}⏎fn main() { a := St{}⏎ $for f in St.fields { x := a.$(f.name) + 1⏎ println(x) } }
+-	@@struct St {⏎mut:⏎	b string⏎	c int⏎}⏎fn main() { a := St{}⏎ $for f in St.fields { if a.$(f.name) == 1 { println(1) } } }
+-	@@struct Ba { z int }⏎struct St {⏎	Ba⏎mut:⏎	b string⏎	c int⏎}⏎fn main() { a := St{}⏎ $for f in St.fields { println(a.$(f.name)) } }
+6:58 an index gives its error with `!`, not with `?`	@@struct St {⏎mut:⏎	b string⏎}⏎fn g[T](m map[string]string) ?T { mut a := T{}⏎ $for field in T.fields { a.$(field.name) = m[field.name]? }⏎ return a }⏎fn main() { println(g[St]({})) }
+-	@@struct St {⏎mut:⏎	b string⏎}⏎fn main() { mut a := &St{}⏎ $for f in St.fields { a.$(f.name) = 'a' }⏎ println(a) }
+6:30 `FieldData` has no field `nam`	@@struct St {⏎mut:⏎	b string⏎}⏎fn main() { mut a := St{}⏎ $for f in St.fields { a.$(f.nam) = 'a' }⏎ println(a) }
+-	@@enum En { a }⏎struct St {⏎mut:⏎	b En⏎}⏎fn main() { mut a := St{}⏎ $for f in St.fields { a.$(f.name) = 1 }⏎ println(a) }
+-	@@enum En { a }⏎struct St {⏎mut:⏎	b En⏎}⏎fn main() { mut a := St{}⏎ $for f in St.fields { a.$(f.name) = .a }⏎ println(a) }
+7:38 the field `b` is a `En`, not `string`: ask for its type before, as in `$if f.typ is string`	@@enum En { a }⏎struct St {⏎mut:⏎	b En⏎}⏎fn main() { mut a := St{}⏎ $for f in St.fields { a.$(f.name) = '1' }⏎ println(a) }
+-	@@type Su = int | string⏎struct St {⏎mut:⏎	b Su = 1⏎}⏎fn main() { mut a := St{}⏎ $for f in St.fields { a.$(f.name) = 1 }⏎ println(a) }
+7:31 `Ot` has no field `b`, which is one of `St`, when `T` is `St`	@@struct St {⏎mut:⏎	b string⏎}⏎struct Ot { z int }⏎fn g[T]() { a := Ot{}⏎ $for f in T.fields { println(a.$(f.name)) } }⏎fn main() { g[St]() }
+5:53 `int` has no field `b`, which is one of `St`, when `T` is `St` and `U` is `int`	@@struct St {⏎mut:⏎	b string⏎}⏎fn g[T, U](x T, y U) { $for f in T.fields { println(y.$(f.name)) } }⏎fn main() { g(St{}, St{})⏎ g(St{}, 5) }
+-	@@struct St {⏎mut:⏎	b ?string⏎}⏎fn g[T](x T) { mut y := x⏎ $for f in T.fields { y.$(f.name) = 'a' } }⏎fn main() { g(St{}) }
+-	@@struct St {⏎mut:⏎	b []string⏎}⏎fn g[T](x T) { mut y := x⏎ $for f in T.fields { y.$(f.name) << 'a' } }⏎fn main() { g(St{}) }
+-	@@struct St {⏎mut:⏎	b []string⏎	c int⏎}⏎fn g[T](x T) { mut y := x⏎ $for f in T.fields { $if f.is_array { y.$(f.name) << 'a' } $else { y.$(f.name) = 2 } } }⏎fn main() { g(St{}) }
+-	@@struct St {⏎	b string⏎}⏎fn main() { $for f in St.fields { x := 5⏎ println(f) } }
+-	@@struct St {⏎	b string⏎}⏎fn main() { mut a := 5⏎ $for f in St.fields { println(f) }⏎ println(a) }
+-	@@struct St {⏎	b string⏎}⏎fn main() { mut a := 5⏎ $for f in St.fields { a++ }⏎ println(a) }
+-	@@struct St {⏎	b string⏎}⏎fn main() { $for f in St.fields { 5 } }
+-	@@struct St {⏎	b string⏎}⏎fn main() { $for f in St.fields { f.name } }
+-	@@struct St {⏎	b string⏎}⏎fn main() { $for f in St.fields { return } }
+-	@@struct St {⏎	b string⏎}⏎fn main() { $for f in St.fields { return⏎ println(1) } }
+-	@@struct St {⏎	b string⏎}⏎fn h() ! {}⏎fn main() { $for f in St.fields { h() } }
+5:40 `h()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	@@struct St {⏎	b string⏎}⏎fn h() !int { return 1 }⏎fn main() { $for f in St.fields { x := h()⏎ println(x) } }
+5:37 `h` expects `int` for `x`, not `string`	@@struct St {⏎	b string⏎}⏎fn h(x int) {}⏎fn main() { $for f in St.fields { h('a') } }
+5:36 `h` expects 1 argument, got 0	@@struct St {⏎	b string⏎}⏎fn h(x int) {}⏎fn main() { $for f in St.fields { h() } }
+5:37 `h` expects `int` for `x`, not `string`	@@struct St {⏎	b string⏎}⏎fn h(x int) {}⏎fn main() { $for f in St.fields { h(f.name) } }
+4:44 this array holds `int`, not `string`	@@struct St {⏎	b string⏎}⏎fn main() { $for f in St.fields { x := [1, 'a']⏎ println(x) } }
+4:43 `St` has no field `z`	@@struct St {⏎	b string⏎}⏎fn main() { $for f in St.fields { x := St{z: 1}⏎ println(x) } }
+5:2 `x` is already defined, use `=` to assign to it	@@struct St {⏎	b string⏎}⏎fn main() { $for f in St.fields { x := 1⏎ x := 2⏎ println(x) } }
+5:24 `x` is already defined, use `=` to assign to it	@@struct St {⏎	b string⏎}⏎fn main() { x := 1⏎ $for f in St.fields { x := 2⏎ println(x) } }
+5:6 assignment: expected `int`, not `string`	@@struct St {⏎	b string⏎}⏎fn main() { $for f in St.fields { mut x := 1⏎ x = 'a'⏎ println(x) } }
+5:2 `x` is immutable: declare it with `mut` to assign to it	@@struct St {⏎	b string⏎}⏎fn main() { $for f in St.fields { x := f.name⏎ x = 'a'⏎ println(x) } }
+5:6 assignment: expected `string`, not `int`	@@struct St {⏎	b string⏎}⏎fn main() { $for f in St.fields { mut x := f.name⏎ x = 1⏎ println(x) } }
+-	@@struct St {⏎	b string⏎}⏎fn main() { $for f in St.fields { defer { println(1) } } }
+-	@@struct St {⏎	b string⏎}⏎fn main() { $for f in St.fields { for { break } } }
+4:42 the condition of `assert` must be a `bool`, not `int`	@@struct St {⏎	b string⏎}⏎fn main() { $for f in St.fields { assert 1 } }
+-	@@enum En { a = C.nope + 1 }⏎fn main() { println(En.a) }
+-	@@enum En { a = C.nope + C.nopf⏎ b = int(C.noo) }⏎fn main() { println(En.a) }
+-	@@struct St {⏎	b string⏎}⏎fn (s St) a(x int) int { return x }⏎fn main() { $for m in St.methods { println(m.name + 1) } }
+-	@@struct St {⏎	b string⏎}⏎fn (s St) a(x int) int { return x }⏎fn main() { $for m in St.methods { println(m.params.len)⏎ println(m.attrs)⏎ println(m.is_pub)⏎ println(m.typ)⏎ println(m.return_type)⏎ println(m.location) } }
+-	@@struct St {⏎	b string⏎}⏎fn (s St) a(x int) int { return x }⏎fn main() { $for m in St.methods { for p in m.params { println(p.name) } } }
+-	@@struct St {⏎	b string⏎}⏎fn (s St) a(x int) int { return x }⏎fn main() { $for m in St.methods { for i, p in m.params { println('${i} ${p.name} ${p.typ}') } } }
+-	@@struct St {⏎	b string⏎}⏎fn main() { $for f in St.fields { println(f.name.to_upper())⏎ println(f.attrs.len)⏎ println(f.attrs.any(it == 'a'))⏎ println(f.is_pub && f.is_mut)⏎ println(f.is_array || f.is_option)⏎ println(f.indirections == 0) } }
+-	@@struct St {⏎	b string⏎}⏎fn main() { $for f in St.fields { mut n := f.name⏎ for a in f.attrs { if a.starts_with('x') { n = a.all_after(':') } }⏎ println(n) } }
+-	@@struct St {⏎	b string⏎}⏎fn main() { mut m := map[string]string{}⏎ $for f in St.fields { m[f.name] = 'a' }⏎ println(m) }
+-	@@struct St {⏎	b string⏎}⏎fn main() { mut m := map[string]int{}⏎ $for f in St.fields { m[f.name] = f.typ }⏎ println(m) }
+-	@@enum En { a b }⏎fn main() { $for v in En.values { println(v.name)⏎ println(int(v.value))⏎ println(v.attrs) } }
+-	@@enum En { a b }⏎fn main() { mut l := []En{}⏎ $for v in En.values { l << v.value }⏎ println(l) }
+-	@@enum En { a b }⏎fn h(e En) string { $for v in En.values { if v.value == e { return v.name } }⏎ return '' }⏎fn main() { println(h(.a)) }
+-	@@enum En { a b }⏎fn h(e string) ?En { $for v in En.values { if v.name == e { return v.value } }⏎ return none }⏎fn main() { println(h('a')) }
+-	@@type Su = int | string⏎fn main() { s := Su(1)⏎ $for v in Su.variants { if s is v { println(1) } } }
+-	@@type Su = int | string⏎fn main() { $for v in Su.variants { println(v.typ)⏎ println(typeof(v.typ).name) } }
+1:3 unknown attribute `att`: a struct with `@[attribute]` declares one	@@@[att: 'x']⏎struct St {⏎	b string⏎}⏎fn main() { $for a in St.attributes { println(a.name)⏎ println(a.arg)⏎ println(a.has_arg)⏎ println(a.kind) } }
+-	@@struct St {⏎	b string⏎}⏎fn main() { $for f in St.fields { println(f)⏎ x := f⏎ println(x.name) } }
+-	@@struct St {⏎	b string⏎}⏎fn h(f FieldData) {}⏎fn main() { $for f in St.fields { h(f) } }
+-	@@struct St {⏎	b string⏎}⏎fn main() { mut l := []FieldData{}⏎ $for f in St.fields { l << f }⏎ println(l.len) }
+-	@@struct St {⏎	b string⏎}⏎fn main() { $for f in St.fields { match f.name { 'a' { println(1) } else {} } } }
+-	@@struct St {⏎	b string⏎}⏎fn main() { $for f in St.fields { println(typeof(f).name)⏎ println(sizeof(f)) } }
+4:45 `FieldData` has no field `default_value`	@@struct St {⏎	b string⏎}⏎fn main() { $for f in St.fields { println(f.default_value or { 'x' }) } }
+-	@@struct St {⏎	b string⏎}⏎fn main() { mut i := 0⏎ $for f in St.fields { if i > 0 { print(', ') }⏎ print(f.name)⏎ i++ } }
+-	@@struct St {⏎	b string⏎}⏎fn main() { $for f in St.fields { _ = f.unaliased_typ⏎ _ = f.is_shared⏎ _ = f.is_atomic⏎ _ = f.is_chan⏎ _ = f.is_enum⏎ _ = f.is_struct⏎ _ = f.is_alias⏎ _ = f.is_map⏎ _ = f.is_embed } }
+4:30 undefined name `nope`	@@struct St { b string }⏎fn (s St) a(x int) {}⏎fn main() { s := St{}⏎ $for m in St.methods { s.$m(nope) } }
+-	@@struct St { b string }⏎fn (s St) a(x int) {}⏎fn main() { s := St{}⏎ $for m in St.methods { s.$m(1) } }
+-	@@struct St { b string }⏎fn (s St) a(x int) {}⏎fn main() { s := St{}⏎ $for m in St.methods { s.$m('a') } }
+4:25 this calls all the methods, and `a` expects 1 argument, not 0	@@struct St { b string }⏎fn (s St) a(x int) {}⏎fn main() { s := St{}⏎ $for m in St.methods { s.$m() } }
+4:25 this calls all the methods, and `a` expects 1 argument, not 2	@@struct St { b string }⏎fn (s St) a(x int) {}⏎fn main() { s := St{}⏎ $for m in St.methods { s.$m(1, 2) } }
+5:25 this calls all the methods, and `b` expects 0 arguments, not 1	@@struct St { b string }⏎fn (s St) a(x int) {}⏎fn (s St) b() {}⏎fn main() { s := St{}⏎ $for m in St.methods { s.$m(1) } }
+-	@@struct St { b string }⏎fn (s St) a(x int) int { return x }⏎fn main() { s := St{}⏎ $for m in St.methods { y := s.$m(1)⏎ println(y) } }
+-	@@struct St { b string }⏎fn (s St) a(x int) {}⏎fn main() { s := St{}⏎ $for m in St.methods { y := s.$m(1)⏎ println(y) } }
+4:5 undefined name `a`	@@struct St { b string }⏎fn (s St) a(x int) {}⏎fn main() { s := St{}⏎ s.$a(1) }
+-	@@struct St { b string }⏎fn (s St) a(x int) {}⏎fn main() { s := St{}⏎ m := 'a'⏎ s.$m(1) }
+-	@@type Su = int | string⏎fn main() { s := Su(1)⏎ $for v in Su.variants { if s is v { println(s) } } }
+-	@@type Su = int | string⏎fn g[T](s T) { $for v in T.variants { if s is v { println(s) } } }⏎fn main() { g(Su(1)) }
+-	@@type Su = int | string⏎fn g[T](s T) { $for v in T.variants { if s is w { println(s) } } }⏎fn main() { g(Su(1)) }
+-	@@struct St { b string }⏎fn (s St) a(x int) {}⏎fn (s St) b() {}⏎fn main() { s := St{}⏎ $for m in St.methods { $if m.name == 'a' { s.$m(1) } $else { s.$m() } } }
+-	@@struct St { b string }⏎fn (s St) a(x ...int) {}⏎fn main() { s := St{}⏎ $for m in St.methods { s.$m(1, 2) } }
+5:25 this calls all the methods, and `a` expects 2 arguments, not 1	@@struct St { b string }⏎struct Op { z int }⏎fn (s St) a(x int, o Op) {}⏎fn main() { s := St{}⏎ $for m in St.methods { s.$m(1) } }
+5:25 this calls all the methods, and `a` expects 1 argument, not 0	@@struct St { b string }⏎struct Op { z int }⏎fn (s St) a(o Op) {}⏎fn main() { s := St{}⏎ $for m in St.methods { s.$m() } }
+-	@@struct St { b string }⏎fn (s St) a(x int) string { return '' }⏎fn (s St) b() {}⏎fn main() { s := St{}⏎ $for m in St.methods { $if m.return_type is string { println(s.$m(1)) } } }
+-	@@struct St { b string }⏎fn (s St) a(x string) {}⏎fn main() { s := St{}⏎ l := ['a']⏎ $for m in St.methods { s.$m(...l) } }
+5:25 this calls all the methods, and `a` expects 2 arguments, not 1	@@struct St { b string }⏎fn (s St) a(x string, y string) {}⏎fn main() { s := St{}⏎ l := ['a']⏎ $for m in St.methods { s.$m(l) } }
+4:38 this calls all the methods, and `b` expects 0 arguments, not 1, when `T` is `St`	@@struct St { b string }⏎fn (s St) a(x int) {}⏎fn (s St) b() {}⏎fn g[T](s T) { $for m in T.methods { s.$m(1) } }⏎fn main() { g(St{}) }
+-	@@struct St { b string }⏎fn (s St) a(x int) {}⏎fn (s St) b() {}⏎fn g[T](s T) { $for m in T.methods { if m.params.len == 0 { s.$m() } } }⏎fn main() { g(St{}) }
+-	@@struct St { b string }⏎fn (s St) a(x int) {}⏎fn (s St) b() {}⏎fn g[T](s T) { $for m in T.methods { $if m.params.len == 0 { s.$m() } } }⏎fn main() { g(St{}) }
+-	@@struct St { b string }⏎fn (mut s St) a(x int) {}⏎fn main() { s := St{}⏎ $for m in St.methods { s.$m(1) } }
+-	@@struct St { b string }⏎fn (s St) a[T](x T) {}⏎fn main() { s := St{}⏎ $for m in St.methods { s.$m(1) } }
+-	@@struct St { b string }⏎fn (s St) a(x int) {}⏎fn (s St) b() {}⏎fn main() { s := St{}⏎ $for m in St.methods { if m.params.len == 0 { s.$m() } } }
+-	@@struct St { b string }⏎fn (s St) a(x int) {}⏎fn (s St) b() {}⏎fn main() { s := St{}⏎ $for m in St.methods { if m.params.len == 1 { s.$m(1) } } }
+-	@@struct St { b string }⏎fn (s St) a(x int) {}⏎fn (s St) b() {}⏎fn main() { s := St{}⏎ $for m in St.methods { if m.name == 'a' { s.$m(1) } } }
+-	@@struct St { b string }⏎fn (s St) a(x int) {}⏎fn (s St) b() {}⏎fn g[T](s T) { $for m in T.methods { if m.name == 'a' { s.$m(1) } } }⏎fn main() { g(St{}) }
+-	@@struct St { b string }⏎fn (s St) a(x int) {}⏎fn (s St) b() {}⏎fn g[T](s T) { $for m in T.methods { if m.params.len == 1 { s.$m(1) } } }⏎fn main() { g(St{}) }
+-	@@struct St { b string }⏎fn (s St) a(x int) {}⏎fn (s St) b() {}⏎fn g[T](s T, n string) { $for m in T.methods { if m.name == n { s.$m(1) } } }⏎fn main() { g(St{}, 'a') }
+-	@@struct St { b string }⏎fn (s St) a(x int) {}⏎fn (s St) b() {}⏎fn g[T](s T) { $for m in T.methods { $if m.params.len == 1 { s.$m(1) } } }⏎fn main() { g(St{}) }
+-	@@struct St { b string }⏎fn (s St) a(x int) {}⏎fn (s St) b() {}⏎fn g[T](s T) { $for m in T.methods { $if m.name == 'a' { s.$m(1) } } }⏎fn main() { g(St{}) }
+-	@@struct St { b string }⏎fn (s St) a(x int) {}⏎fn (s St) b() int { return 1 }⏎fn g[T](s T) { $for m in T.methods { $if m.typ is fn (int) { s.$m(1) } } }⏎fn main() { g(St{}) }
+-	@@struct St { b string }⏎fn (s St) a(x int) {}⏎fn (s St) b() int { return 1 }⏎fn g[T](s T) { $for m in T.methods { $if m.typ is fn () int { println(s.$m()) } } }⏎fn main() { g(St{}) }
+-	@@struct St { b string }⏎fn (s St) a(x int) {}⏎fn (s St) b() int { return 1 }⏎fn g[T](s T) { $for m in T.methods { $if m.return_type is int { println(s.$m()) } } }⏎fn main() { g(St{}) }

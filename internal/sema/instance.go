@@ -431,6 +431,9 @@ func not(t project.Truth) project.Truth {
 // typeAsked returns the type that a $if asks about with x: a type, or a variable of it.
 func (c *checker) typeAsked(x syntax.Expr) Type {
 	id, ok := x.(*syntax.Ident)
+	if f := c.field; f.name != "" && path(x) == f.name+".typ" {
+		return f.t
+	}
 	if !ok {
 		return nil
 	}

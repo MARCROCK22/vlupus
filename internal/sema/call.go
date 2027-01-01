@@ -242,7 +242,7 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 			c.rule(x.Fn, Error, "not-callable", "`"+c.fmt(ft)+"` is not a function")
 		}
 	}
-	if _, isName := x.Fn.(*syntax.Ident); isName { // V looks at what is given to a method only if there is one
+	if isA[*syntax.Ident](x.Fn) || isA[*syntax.ComptimeSelector](x.Fn) { // V looks at what is given to a method only if there is one
 		defer c.namesOnly()()
 	} else {
 		c.mute++

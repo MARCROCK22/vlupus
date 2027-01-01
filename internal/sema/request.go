@@ -270,12 +270,12 @@ func (c *checker) certain(d *syntax.FnDecl, g Diag) bool {
 		}
 	}
 	switch g.Code {
-	case "no-member":
+	case "no-member", "field-type":
 		return true
 	case "constraint", "required":
 		return true
 	case "count":
-		return strings.Contains(g.Msg, " field, got ") || strings.Contains(g.Msg, " fields, got ")
+		return strings.HasPrefix(g.Msg, "this calls all") || strings.Contains(g.Msg, " field, got ") || strings.Contains(g.Msg, " fields, got ")
 	case "guard":
 		x, ok := at.(syntax.Expr)
 		return ok && plain(x) && !tested(d.Body, x)

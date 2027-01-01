@@ -1626,10 +1626,11 @@ func (c *checker) comptimeFor(s *syntax.ForIn, bind func(int, Type)) {
 		c.inFor(s)
 	}
 	var t Type
+	var of *typeValue
 	some := false
 	if sel, ok := s.X.(*syntax.Selector); ok {
 		c.mute++
-		of, _ := c.expr(sel.X, nil).(*typeValue)
+		of, _ = c.expr(sel.X, nil).(*typeValue)
 		c.mute--
 		if of != nil && sel.Sel.Name == "values" && len(s.Vars) == 1 { // each has the type of the enum
 			c.narrow([]cast{{path: Plain(s.Vars[0].Name.Name) + ".value", t: of.T}}, s.Body.Pos())
@@ -1652,7 +1653,7 @@ func (c *checker) comptimeFor(s *syntax.ForIn, bind func(int, Type)) {
 		}
 	}
 	bind(len(s.Vars)-1, t)
-	known := len(c.tparams) == 0 && len(s.Vars) == 1 && s.Vars[0].Name.Name != "" && c.mute == 0
+	known := len(c.tparams) == 0 && len(s.Vars) == 1 && s.Vars[0].Name.Name != "" && c.mute == 0 && c.onlyNames == 0
 	if sel, ok := s.X.(*syntax.Selector); known && ok {
 		switch sel.Sel.Name {
 		case "fields", "methods", "values", "variants":
@@ -1664,9 +1665,14 @@ func (c *checker) comptimeFor(s *syntax.ForIn, bind func(int, Type)) {
 		c.each = &each{s.Vars[0].Name.Name, s.Body.Stmts}
 	}
 	// The body is compiled once per element, each time with other types.
-	c.mute++
+	done := c.severally()
+	c.unrolled++
 	c.blockIn(s.Body, place{unseen: true})
-	c.mute--
+	c.unrolled--
+	done()
+	if known && of != nil {
+		c.inFields(s, of.T)
+	}
 }
 
 // each is the variable of the `$for` whose body is being checked, and the statements of which V
@@ -1685,12 +1691,11 @@ func (c *checker) inEach(s syntax.Stmt) {
 		c.stmt(s)
 		return
 	}
-	if !hasWord(c.unit.File.Src[s.Pos():s.End()], e.name) {
-		c.mute--
-		c.onlyNames++
+	if !hasWord(c.unit.File.Src[s.Pos():s.End()], e.name) || c.given == nil && !dependsOn(s, e.name) {
+		mute, onlyNames := c.mute, c.onlyNames
+		c.mute, c.onlyNames = 0, 0
 		c.stmt(s)
-		c.onlyNames--
-		c.mute++
+		c.mute, c.onlyNames = mute, onlyNames
 		return
 	}
 	var bodies []*syntax.Block
@@ -1722,6 +1727,27 @@ func (c *checker) inEach(s syntax.Stmt) {
 	}
 	c.each = inner
 	c.stmt(s)
+}
+
+// dependsOn reports whether s has something with a type that changes with the variable of a `$for`, called
+// name: what the variable itself tells is always a text, a number and so on.
+func dependsOn(s syntax.Stmt, name string) (yes bool) {
+	syntax.Walk(s, func(n syntax.Node) bool {
+		switch n := n.(type) {
+		case *syntax.ComptimeSelector, *syntax.ComptimeCall, *syntax.Sql:
+			yes = true
+		case *syntax.If:
+			yes = yes || n.Comptime
+		case *syntax.Match:
+			yes = yes || n.Comptime
+		case *syntax.ForIn:
+			yes = yes || n.Comptime
+		case *syntax.Binary:
+			yes = yes || (n.Op == syntax.KwIs || n.Op == syntax.NotIs) && strings.HasPrefix(path(n.X), name+".")
+		}
+		return !yes
+	})
+	return yes
 }
 
 // hasWord reports whether the name is in the text, perhaps in a string.
@@ -1771,6 +1797,13 @@ func (c *checker) membersOf(name string, t Type, body *syntax.Block) {
 				return false
 			}
 			over = s.X
+		}
+		if f, ok := n.(*syntax.ComptimeSelector); ok {
+			if sel, ok := f.Name.(*syntax.Selector); ok && path(sel.X) == name {
+				if m, f := c.find(t, sel.Sel.Name, false); f == present && known(m.Type) && m.Type != String {
+					c.rule(sel, Error, "comptime", "the name of a field is a text, and `"+path(sel)+"` is `"+c.fmt(m.Type)+"`: write `$("+name+".name)`")
+				}
+			}
 		}
 		sel, ok := n.(*syntax.Selector)
 		if !ok || sel == over {
@@ -2221,9 +2254,9 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 			}
 			was, old := typed, result
 			if forTypes {
-				c.mute++
+				done := c.severally()
 				body()
-				c.mute--
+				done()
 			} else {
 				c.asleep(body)
 			}
@@ -2911,6 +2944,12 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 					result = c.join(&values, earlier(result, want, t), t, want == nil)
 				}
 			}
+		} else if x.Comptime && !c.dormant {
+			c.mute--
+			done := c.severally()
+			c.block(b.Body)
+			done()
+			c.mute++
 		} else {
 			c.block(b.Body)
 		}

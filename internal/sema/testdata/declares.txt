@@ -2410,13 +2410,13 @@ fn uses_84() {
 	_ := Ii(ot()) // ERROR an option or a result cannot be cast: unwrap it first, for example with `or {}`
 }
 fn uses_85() {
-	_ := Ii(rt()) // ERROR an option or a result cannot be cast: unwrap it first, for example with `or {}`
+	_ := Ii(rt()) // ERROR `rt()` returns `!Item`: handle the error with an `or {}` block, or propagate it with `!`
 }
 fn uses_86() {
 	_ := Empty(ot()) // ERROR an option or a result cannot be cast: unwrap it first, for example with `or {}`
 }
 fn uses_87() {
-	_ := Item(rt()) // ERROR an option or a result cannot be cast: unwrap it first, for example with `or {}`
+	_ := Item(rt()) // ERROR `rt()` returns `!Item`: handle the error with an `or {}` block, or propagate it with `!`
 }
 fn uses_88() {
 	_ := Sv(ot()) // ERROR `?Item` is not a variant of `Sv`

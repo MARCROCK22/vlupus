@@ -4568,3 +4568,63 @@ fn main() {
 	println(sizeof(C.eighth))
 	println(C.known)
 }
+-- what_a_for_does_with_each_field.v --
+struct User {
+mut:
+	name string
+	age  int
+}
+
+struct Other {
+	size int
+}
+
+fn (u User) greet() {
+	println(u.name)
+}
+
+fn (u User) older(years int) {
+	println(u.age + years)
+}
+
+fn read[T](data map[string]string) T {
+	mut out := T{}
+	$for field in T.fields {
+		out.$(field.name) = data[field.name] // ERROR the field `age` is a `int`, not `string`: ask for its type before, as in `$if field.typ is string`, when `T` is `User`
+		println(missing) // ERROR undefined name `missing`
+		$if field.typ is string {
+			out.$(field.name) = data[fild.name] // ERROR undefined name `fild`
+		}
+	}
+	return out
+}
+
+fn kind[T](x T) string {
+	$if T is string {
+		return nothing // ERROR undefined name `nothing`
+	} $else {
+		return typeof(x).name
+	}
+}
+
+fn main() {
+	mut user := read[User]({})
+	other := Other{1}
+	println(kind(1))
+	mut count := 0
+	$for field in User.fields {
+		count += 'a' // ERROR `+` cannot be applied to `int` and `string`
+		println(other.$(field.name)) // ERROR `Other` has no field `name`, which is one of `User`
+		println(user.$(field.typ)) // ERROR the name of a field is a text, and `field.typ` is `int`: write `$(field.name)`
+		user.$(field.name) = 1 // ERROR the field `name` is a `string`, not `int`: ask for its type before, as in `$if field.typ is int`
+		println(field.name.size) // ERROR `string` has no field or method `size`
+		field.name = 'b' // ERROR `field` is immutable: declare it with `mut` to assign to it
+		if field.name { // ERROR the condition of `if` must be a `bool`, not `string`
+			println(count)
+		}
+	}
+	$for method in User.methods {
+		user.$method(1) // ERROR this calls all the methods, and `greet` expects 0 arguments, not 1
+		user.$method(year) // ERROR undefined name `year`
+	}
+}

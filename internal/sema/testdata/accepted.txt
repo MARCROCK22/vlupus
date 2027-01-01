@@ -4063,3 +4063,100 @@ fn main() {
 		'a': 1
 	}).len)
 }
+-- what_a_for_does_with_each_field.v --
+enum Level {
+	low
+	high
+}
+
+type Shape = int | string
+
+struct User {
+mut:
+	name  string
+	age   int
+	tags  []string
+	level Level
+	nick  ?string
+}
+
+fn (u User) greet() string {
+	return u.name
+}
+
+fn (u User) older(years int) int {
+	return u.age + years
+}
+
+fn read[T](data map[string]string) T {
+	mut out := T{}
+	$for field in T.fields {
+		mut key := field.name
+		for attr in field.attrs {
+			if attr.starts_with('key: ') {
+				key = attr[5..]
+			}
+		}
+		text := data[key]
+		$if field.typ is string {
+			out.$(field.name) = text
+		} $else $if field.typ is int {
+			out.$(field.name) = text.int()
+		} $else $if field.is_array {
+			out.$(field.name) << text
+		} $else $if field.is_enum {
+			out.$(field.name) = 1
+		} $else $if field.typ is ?string {
+			out.$(field.name) = text
+		}
+	}
+	return out
+}
+
+fn parse(s string) ?Level {
+	$for item in Level.values {
+		if item.name == s {
+			return item.value
+		}
+	}
+	return none
+}
+
+fn main() {
+	user := read[User]({
+		'name': 'a'
+	})
+	mut names := []string{}
+	mut i := 0
+	$for field in User.fields {
+		if i > 0 {
+			print(', ')
+		}
+		names << field.name
+		value := user.$(field.name)
+		println('${field.name}: ${value} ${field.is_mut} ${field.typ}')
+		$if field.name == 'age' {
+			println(user.$(field.name) + 1)
+		}
+		i++
+	}
+	println(names)
+	$for method in User.methods {
+		if method.params.len == 0 {
+			println(user.$method())
+		}
+		$if method.name == 'older' {
+			println(user.$method(1))
+		}
+		for p in method.params {
+			println(p.name)
+		}
+	}
+	shape := Shape(1)
+	$for v in Shape.variants {
+		if shape is v {
+			println(shape)
+		}
+	}
+	println(parse('low') or { Level.high })
+}

@@ -38,7 +38,7 @@ func (c *checker) unknownC(name string) bool {
 func (c *checker) nameOfC(x *syntax.Selector) bool {
 	of, ok := x.X.(*syntax.Ident)
 	name := x.Sel.Name
-	if !ok || of.Name != "C" || name == "" || name[0] < 'a' || name[0] > 'z' || name != strings.ToLower(name) ||
+	if !ok || c.anyC || of.Name != "C" || name == "" || name[0] < 'a' || name[0] > 'z' || name != strings.ToLower(name) ||
 		c.typed == x || c.nameless == x || slices.Contains(c.namesC, name) || !c.unknownC(name) {
 		return false
 	}

@@ -418,7 +418,7 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 				t, _ := c.castOf(field + ".typ")
 				return t
 			}
-		} else {
+		} else if id := x.Name.(*syntax.Ident); c.unrolled == 0 || x != c.callee || c.unit.File.Src[id.Pos()-1] == '(' || c.variable(id) != nil { // V takes any name in `x.$method()`
 			c.value(x.Name, nil)
 		}
 		if f, ok := x.Name.(*syntax.Selector); ok && f.Sel.Name == "name" { // in $if field.typ is string
@@ -3161,7 +3161,7 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 			c.mustUnwrap(x.X, t)
 		}
 		c.unlessSum(x.X, t)
-		if id, ok := x.Y.(*syntax.Ident); ok && c.mute > 0 { // $for variant in T.variants
+		if id, ok := x.Y.(*syntax.Ident); ok && (c.mute > 0 || c.unrolled > 0) { // $for variant in T.variants
 			if o, _ := c.local(Plain(id.Name)); o != nil {
 				c.expr(id, nil)
 				return Bool

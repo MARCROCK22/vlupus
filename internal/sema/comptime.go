@@ -640,10 +640,169 @@ func (c *checker) inFor(s *syntax.ForIn) {
 	})
 }
 
+// oneField is one of the fields or the methods that a `$for` goes through, whose variable is called name.
+type oneField struct {
+	name string
+	of   *Object
+	t    Type
+}
+
+// inFields looks at what the body of the `$for` s does with each field or method of t, once the types in it
+// are known.
+func (c *checker) inFields(s *syntax.ForIn, t Type) {
+	sel, ok := s.X.(*syntax.Selector)
+	n, isStruct := c.under(t).(*Named)
+	if !ok || !isStruct || c.silent() || n.foreign() {
+		return
+	}
+	o := c.w.decl(c.pkg, n)
+	if o == nil || o.Kind != StructObj || o.Unsure {
+		return
+	}
+	defer func(old oneField, names int) { c.field, c.onlyNames = old, names }(c.field, c.onlyNames)
+	c.onlyNames = 0
+	args, told := typeArgs(o.TypeParams(), n.Args), map[syntax.Node]Type{}
+	switch sel.Sel.Name {
+	case "fields":
+		for _, f := range c.w.info(o).fields {
+			c.field = oneField{s.Vars[0].Name.Name, f, subst(f.Type, args)}
+			c.inField(s.Body, n, told)
+		}
+	case "methods":
+		o.Pkg.methodsOf(o.receiver(), func(m *Object) {
+			c.field = oneField{s.Vars[0].Name.Name, m, nil}
+			c.inField(s.Body, n, told)
+		})
+	}
+}
+
+// inField does it for c.field, of the struct in. told has the type
+// of the last one that each thing was for, nil if it has been reported.
+func (c *checker) inField(body *syntax.Block, in *Named, told map[syntax.Node]Type) {
+	isIt := func(x syntax.Expr) *syntax.ComptimeSelector {
+		sel, ok := x.(*syntax.ComptimeSelector)
+		if !ok || path(sel.Name) != c.field.name+".name" {
+			return nil
+		}
+		return sel
+	}
+	syntax.Walk(body, func(n syntax.Node) bool {
+		switch n := n.(type) {
+		case *syntax.FnLit, *syntax.Match:
+			m, ok := n.(*syntax.Match)
+			return ok && !m.Comptime
+		case *syntax.ForIn:
+			return !n.Comptime
+		case *syntax.If:
+			if !n.Comptime { // V lets what is asked of a method tell which
+				return c.field.of.Kind != MethodObj || !slices.ContainsFunc(n.Branches, func(b *syntax.IfBranch) bool {
+					return b.Cond != nil && hasWord(c.text(b.Cond), c.field.name)
+				})
+			}
+			for _, b := range n.Branches {
+				truth := c.holdsFor(b.Cond)
+				if truth == project.Yes {
+					c.inField(b.Body, in, told)
+				}
+				if truth != project.No {
+					break
+				}
+			}
+			return false
+		case *syntax.Call:
+			if c.field.of.Kind == MethodObj {
+				c.callsEach(n, in, told)
+			}
+		case *syntax.AssignStmt:
+			if len(n.Lhs) != len(n.Rhs) || c.field.of.Kind == MethodObj {
+				break
+			}
+			for i, l := range n.Lhs {
+				sel, x := isIt(l), n.Rhs[i]
+				before, again := told[x]
+				if sel == nil || again && before == nil {
+					continue
+				}
+				if to, ok := c.under(deref(c.info.typeOf(sel.X))).(*Named); !ok || !identical(to, in) {
+					continue
+				}
+				to, t := c.field.t, c.info.typeOf(x)
+				if !known(t) || !known(to) {
+					continue
+				}
+				told[x] = to
+				if again && c.always(x) && !identical(before, to) {
+					told[x] = nil
+					c.rule(x, Error, "field-type", "this is for fields of several types, as `"+c.fmt(before)+"` and `"+c.fmt(to)+"`, and V takes it only for one: ask first, as in `$if "+c.field.name+".typ is "+c.fmt(to)+"`")
+				} else if !c.assignable(to, t) && !(c.enumOf(to) != nil && isNumber(c.under(t)) && !isFloat(c.under(t))) {
+					told[x] = nil
+					c.errorf(x, "field-type", "the field `"+c.field.of.Name+"` is a `"+c.fmt(to)+"`, not `"+c.fmt(settle(t))+"`: ask for its type before, as in `$if "+c.field.name+".typ is "+c.fmt(settle(t))+"`")
+				}
+			}
+		case *syntax.ComptimeSelector:
+			if _, again := told[n]; again || isIt(n) == nil || c.field.of.Kind == MethodObj {
+				break
+			}
+			if t := c.info.typeOf(n.X); known(t) {
+				if _, f := c.find(t, c.field.of.Name, false); f == absent {
+					told[n] = nil
+					c.errorf(n, "no-member", "`"+c.fmt(t)+"` has no field `"+c.field.of.Name+"`, which is one of `"+c.fmt(in)+"`")
+				}
+			}
+		}
+		return true
+	})
+}
+
+// callsEach reports the call x if it is for all the methods of the struct in, and c.field is one that takes
+// more or less than what it gives.
+func (c *checker) callsEach(x *syntax.Call, in *Named, told map[syntax.Node]Type) {
+	sel, ok := x.Fn.(*syntax.ComptimeSelector)
+	fn, _ := c.w.typeOf(c.field.of, nil).(*Fn)
+	if _, again := told[x]; !ok || again || fn == nil || path(sel.Name) != c.field.name || len(c.field.of.TypeParams()) > 0 {
+		return
+	}
+	n, ok := c.under(deref(c.info.typeOf(sel.X))).(*Named)
+	if !ok || !identical(n, in) || slices.ContainsFunc(x.Args, func(a *syntax.Arg) bool {
+		return a.Name != nil || a.Spread || !known(c.info.typeOf(a.X))
+	}) {
+		return
+	}
+	want, got := len(fn.Params), len(x.Args)
+	if want == got || fn.Variadic {
+		return
+	}
+	told[x] = nil
+	c.errorf(x, "count", "this calls all the methods, and `"+c.field.of.Name+"` expects "+count(want, "argument")+", not "+strconv.Itoa(got))
+}
+
+// always reports whether x is the same for all the fields: a literal, or a variable with one that never changes.
+func (c *checker) always(x syntax.Expr) bool {
+	if o := c.variable(x); o != nil && !o.Mut && o.Kind == VarObj {
+		x = c.initializer(o)
+	}
+	return isA[*syntax.Lit](x) || isA[*syntax.StringLit](x)
+}
+
+// holdsFor tells whether the condition x of a `$if` is true for c.field.
+func (c *checker) holdsFor(x syntax.Expr) project.Truth {
+	if y, ok := x.(*syntax.Binary); ok && (y.Op == syntax.Eq || y.Op == syntax.Ne) && path(y.X) == c.field.name+".name" {
+		s, ok := y.Y.(*syntax.StringLit)
+		if !ok || len(s.Parts) > 0 {
+			return project.Maybe
+		}
+		if (strings.Trim(c.text(s), "'\"") == c.field.of.Name) == (y.Op == syntax.Eq) {
+			return project.Yes
+		}
+		return project.No
+	}
+	return c.holds(x)
+}
+
 // reflected checks the name in `x.$(name)`, which says what field it is. called tells that it is
 // called, as a method.
 func (c *checker) reflected(x *syntax.ComptimeSelector, called bool) {
-	if called || c.silent() {
+	if called || c.silent() || c.unrolled > 0 { // inFor tells there
 		return
 	}
 	switch n := x.Name.(type) {
