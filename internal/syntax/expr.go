@@ -737,7 +737,11 @@ func (p *parser) anyUnary() Expr {
 		t := p.next()
 		return &Lit{exprNode{Span{t.Pos, t.End}}, k, p.text(t)}
 	case String:
-		return p.stringLit()
+		s := p.stringLit()
+		if p.k() == String && !p.nl() && p.src[start] != 'c' && !p.translated {
+			p.beside()
+		}
+		return s
 	case Minus, Not, Tilde, Star, Amp, AndAnd, Arrow, Plus, Power:
 		p.next()
 		if k == Not && (p.nl() || p.k() == EOF) { // V ends the line after it
@@ -1323,10 +1327,7 @@ func (p *parser) mapLit() Expr {
 			if (isCond || isIf) && (p.nl() || p.k() == RBrace || (p.k() == Comma || isIf && p.k() == KwIf) && p.mentions("sql")) {
 				val = &BadExpr{exprNode: exprNode{Span{p.prevEnd(), p.prevEnd()}}} // the conditions of a dynamic `where` have none
 				m.Orm = true
-			} else if colon := p.got(Colon); colon || !p.nl() && p.k() != RBrace && p.k() != Comma && p.k() != EOF || !p.nl() && p.want(Colon) {
-				if !colon {
-					p.forgive()
-				}
+			} else if p.got(Colon) || !p.nl() && p.want(Colon) || !p.nl() && p.k() != RBrace && p.k() != Comma && p.k() != EOF {
 				p.inMap = true
 				val = p.expr(precLowest)
 				p.inMap = false
@@ -2054,6 +2055,18 @@ func (p *parser) stringLit() Expr {
 		s.Formats = append(s.Formats, p.computed(format, int(t.Pos)+to)...)
 	})
 	return s
+}
+
+// beside passes over the strings that follow another in its line. One with the prefix c
+// is something else for V.
+func (p *parser) beside() {
+	from := p.pos()
+	for p.k() == String && p.src[p.pos()] != 'c' {
+		p.next()
+	}
+	if p.prevEnd() > from {
+		p.errorAt(from, p.prevEnd(), "strings side by side are not joined: write `+` between them")
+	}
 }
 
 // computed parses what is in parentheses in the format of an interpolation.

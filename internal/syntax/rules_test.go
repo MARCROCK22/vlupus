@@ -99,6 +99,8 @@ var (
 		"fn f(«a» ...int, b int) {}\n", "fn f(«a» ...int, ) {}\n",
 	}
 	refusedCode = []string{
+		"{'a' «1»}", "{a == b «c»}", "{'a': 1, 'b' «2»}",
+		"'a' «'b'»", "'a${b}' «\"c\"»", "'«\\400»'", "'\\377«\\777»'",
 		"0b11«2»", "0o11«8»", "0x1«g»2", "«0x»", "1«_»_000", "1_000«_»", "0x«_»1", "«3a»", "«1e»", "1e2«.»5", "1.2«.»3",
 		"«``»", "«`ab`»", "`«\\j»`", "'«\\j»'", "'«\\x»g'", "'«\\u»345'", "'«\\uD8FF»'", "'${a}«\\j»'",
 		"a - «-» -5", "a - «-»(((-5)))", "a[0]«?»", "f(«?»)",
@@ -232,7 +234,7 @@ func TestTaken(t *testing.T) {
 		in("for a, b c {\n}\nmatch .d {\n.e {}\nelse {}\n}\nf := [[1]! !, [2]!]"),
 		in("a := !\nb := c(|d\n)\ne :=\n#f\ng(h] i = j : k)\nl(m(n + )))\no := [p + ]]"),
 		in("a := . 'b'\nc := . .d\ne.f((typeof typeof(g))))\nh := sizeof\ni := shared shared Jj{}"),
-		in("a := {b == c d}\ne := map[string]int{, }\nf := $embed_file('g' 'h')"),
+		in("e := map[string]int{, }\nf := $embed_file('g' 'h')"),
 		in("if a == '${b c}' {\nd()\n}\nfor e[f['${g h}']] {\n}"),
 		in("match a {\nint {\nassert b == 1, '1. ${c c.name} is ${d}'\n}\nelse {}\n}"),
 		in("a := b.\nc: d"),
@@ -288,10 +290,10 @@ func TestTaken(t *testing.T) {
 }
 
 func TestForgiven(t *testing.T) {
-	src := in("a(1 2)\nb()\nc := {'d' 3}")
+	src := in("a(1 2)\nb()\nc := d(3 4)")
 	f := parseOK(t, src)
 	body := f.Decls[len(f.Decls)-1].(*FnDecl).Body
-	for i, want := range []string{"1 2", "", "'d' 3"} {
+	for i, want := range []string{"1 2", "", "3 4"} {
 		bad, forgiven := f.Damaged(body.Stmts[i])
 		got := ""
 		for _, s := range forgiven {
@@ -307,7 +309,7 @@ func TestForgiven(t *testing.T) {
 // says nothing then, and that the tree is the same without it.
 func TestWithoutMarks(t *testing.T) {
 	for _, marked := range []string{
-		in("a := {'b'«:» 1«,» c.d«:» 2«,»}\nb(c«,» {'d': 1}«,» {})"),
+		in("a := {'b': 1«,» c.d: 2«,»}\nb(c«,» {'d': 1}«,» {})"),
 		in("a(b«,» c«,» d: 1«,» e: 2«,»)\na(b.c(1)«,»\n\t2)"),
 		in("a := B{c: 1«,» d: 2«,»}\ne := []B{len: 1«,» cap: 2}\nf := B{...a«,» c«:» 1«,» d«:» .g}"),
 		in("a := int(b«)»\nc(D(d«)», 2)\ne := []B(f«)»\ng := &B(h«)»\ni := [u8(1«)», 2]\nj := map[string]int(k«)»\n'${f64(l«)»:.2f}'"),

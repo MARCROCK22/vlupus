@@ -436,6 +436,9 @@ func (l *lexer) escape(i int) int {
 	default:
 		if isDigit(c) {
 			if n := i + 4; n <= len(l.src) && strings.Trim(l.src[i+1:n], "01234567") == "" {
+				if c > '3' {
+					l.errorf(i, n, "`"+l.src[i:n]+"` is more than a byte holds: the last one is `\\377`")
+				}
 				return n
 			}
 			return i + 2
