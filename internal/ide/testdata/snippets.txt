@@ -105,8 +105,8 @@
 4:13 `Small` is not a variant of `Num`	@@type Small = bool⏎type Num = int | string⏎fn main() { s := Small(true)⏎println(Num(s)) }
 -	@@type Small = f64⏎type Num = int | string⏎fn main() { s := Small(1)⏎println(Num(s)) }
 -	@@type Small = u8⏎type Num = int | string⏎fn main() { s := [Small(1)]⏎println(Num(s[0])) }
--	a := []int(unsafe { nil }); println(a)
--	a := [2]int(unsafe { nil }); println(a)
+2:12 `voidptr` cannot be cast to `[]int`	a := []int(unsafe { nil }); println(a)
+2:13 `voidptr` cannot be cast to `[2]int`	a := [2]int(unsafe { nil }); println(a)
 2:27 a pointer cannot be cast to `[]int`, which has more than the elements	p := unsafe { nil }; a := []int(p); println(a)
 2:23 a pointer cannot be cast to `[]int`, which has more than the elements	p := voidptr(0); a := []int(p); println(a)
 2:6 a reference cannot be made of `0`: the one to nothing is `unsafe { nil }`	p := &int(0); a := []int(p); println(a)
@@ -1347,8 +1347,8 @@
 2:27 an `if` used as a value needs an `else`	x := if true { 1 } else { if false { 2 } }⏎println(x)
 2:18 this gives 2 values, and only one is expected: take them first, as in `a, b := f()`	@@fn g(b bool) !(int, string) { return match b { true { 2 } false { 1, 'a' } } }⏎fn main() { _ := g(true) or { panic('') } }
 1:14 a `string` is copied, so this parameter cannot be `mut`: return the new value instead	@@fn mod(mut a string) { a = 'x' }⏎fn main() { mut x := 'a'⏎mod(mut x) }
-1:42 V cannot return several values from a branch if the last one is an option: write `return` before them, and not before the `if` or the `match`	@@fn g(b bool) (int, ?int) { return if b { 1, 2 } else { 1, ?int(3) } }⏎fn main() { println(g(true)) }
-2:52 V cannot return several values from a branch if the last one is an option: write `return` before them, and not before the `if` or the `match`	@@fn h() ?int { return 1 }⏎fn g(b bool) (int, ?int) { return match b { true { 1, 2 } false { 1, ?int(3) } } }⏎fn main() { println(g(true)) }
+1:56 V cannot return several values from a branch if the last one is an option: write `return` before them, and not before the `if` or the `match`	@@fn g(b bool) (int, ?int) { return if b { 1, 2 } else { 1, ?int(3) } }⏎fn main() { println(g(true)) }
+2:67 V cannot return several values from a branch if the last one is an option: write `return` before them, and not before the `if` or the `match`	@@fn h() ?int { return 1 }⏎fn g(b bool) (int, ?int) { return match b { true { 1, 2 } false { 1, ?int(3) } } }⏎fn main() { println(g(true)) }
 -	@@type Ali = int⏎fn main() { x := if true { 2 } else { Ali(1) }⏎println(x) }
 -	@@struct Foo { a int }⏎struct Ob { Foo }⏎type Sum = Foo | int⏎interface Ifa { a int }⏎type Ali = int⏎type Alf = &Foo⏎fn (f Foo) m(a Foo) {}⏎fn (f Foo) s(a ...int) {}⏎fn va(a ...int) {}⏎fn vf(a ...Foo) {}⏎fn vi(a ...Ifa) {}⏎fn gen[T](a T) {}⏎fn gar[T](a []T) {}⏎fn gp[T](a &T) {}⏎fn of(a ?Foo) {}⏎fn op(a ?&Foo) {}⏎fn ff(a Foo) {}⏎fn fp(a &Foo) {}⏎fn fpp(a &&Foo) {}⏎fn su(a Sum) {}⏎fn su2(a &Sum) {}⏎fn ii(a Ifa) {}⏎fn ip(a &Ifa) {}⏎fn vo(a voidptr) {}⏎fn by(a byteptr) {}⏎fn i(a int) {}⏎fn af(a Alf) {}⏎fn mu(mut a Foo) {}⏎fn two(a int, b Foo) {}⏎fn tu() (int, int) { return 1, 2 }⏎fn main() {⏎ v := 1⏎ f := Foo{}⏎ p := &f⏎ a := [1]⏎ s := Sum(1)⏎ _ = v⏎ _ = p⏎ _ = a⏎ _ = s⏎ su(p)⏎}
 3:16 a `match` has only one `else`	x := 1⏎match x { 1 {} else { println(1) } else {} }
@@ -1390,7 +1390,7 @@
 -	@@struct Foo { mut: a int }⏎struct H { f fn (&Foo) = unsafe { nil } }⏎fn g(h H) {}⏎fn foo(mut f Foo) {}⏎fn main() { g(f: foo) }
 2:25 cannot match `string` against `int`	@@fn f() !int { return 1 }⏎fn main() { match f() { 'a' { println(1) } else {} } or { return } }
 -	@@struct Dog { a int }⏎struct Cat { a int }⏎type An = Dog | Cat⏎fn main() { x := if true { Dog{} } else { An(Cat{}) }⏎println(x) }
--	@@type Su = int | []int | string⏎interface An {}⏎struct Foo {}⏎interface Na { a int }⏎struct Ba { a int }⏎fn g(v Su, w An, n Na, b bool) {⏎ x := match 1 { 0 { n } else { Ba{} } }⏎ _ = x⏎}⏎fn main() { g(1, 1, Ba{}, true) }
+7:32 this branch gives `Ba`, and the first one `Na`	@@type Su = int | []int | string⏎interface An {}⏎struct Foo {}⏎interface Na { a int }⏎struct Ba { a int }⏎fn g(v Su, w An, n Na, b bool) {⏎ x := match 1 { 0 { n } else { Ba{} } }⏎ _ = x⏎}⏎fn main() { g(1, 1, Ba{}, true) }
 4:8 `f` changes this where it is, as a `Su`: it needs a variable of that type, and this is `int`	@@type Su = int | string⏎fn f(mut a Su) {}⏎fn main() { mut x := 1⏎ f(mut x) }
 -	@@struct Ba { mut: a int }⏎type Su = Ba | string⏎fn f(mut a ?Su) {}⏎fn main() { mut x := ?Su('a')⏎ f(mut x) }
 15:6 a map moves its values when it grows: a reference to one needs an `unsafe` block	@@struct Foo { a int⏎ b ?int⏎ c ?Foo2 }⏎struct Foo2 { z int }⏎fn g() ?Foo { return Foo{} }⏎fn r() !Foo { return Foo{} }⏎fn rp() !&Foo { return &Foo{} }⏎fn gp() ?&Foo { return &Foo{} }⏎fn main() { f := Foo{}⏎ m := [Foo{}]⏎ mp := {'a': Foo{}}⏎ _ = mp⏎ _ = m⏎ _ = f⏎x := &mp["a"] or { panic("") }⏎ println(x)⏎}
@@ -1454,7 +1454,7 @@
 -	@@type Abc = u8⏎fn by(a byteptr) {}⏎fn cp(a charptr) {}⏎fn b8(a &u8) {}⏎fn c8(a &char) {}⏎struct Hh { b byteptr c charptr }⏎fn gm[T](a map[string]T) {}⏎fn ga[T](a []T) {}⏎fn go_[T](a ?T) {}⏎fn gf[T](a fn (T)) {}⏎fn gar[T](a []T, b T) {}⏎struct Mm[T] { x []T }⏎fn (g Mm[T]) m(a []T) {}⏎fn (g Mm[T]) k[U](a []U, b T) {}⏎fn main() {⏎ u := u8(1)⏎ i := i8(1)⏎ c := char(1)⏎ b := true⏎ l := [1]⏎ ab := Abc(1)⏎ s := "a"⏎ m := {"a": 1}⏎ _ = u⏎ _ = i⏎ _ = c⏎ _ = b⏎ _ = l⏎ _ = ab⏎ _ = s⏎ _ = m⏎ cp(voidptr(&l))⏎}
 -	@@struct Foo { a int }⏎type Sum = int | string⏎interface Ifa { a int }⏎enum Co { a b }⏎type Ali = int⏎fn ff() {}⏎struct Bx { f string }⏎fn main() {⏎ x := 'a'⏎ p := &x⏎ b := Bx{ f: p }⏎ _ = b⏎}
 25:16 this `or` is never used: `int` is neither an option nor a result	@@struct Foo { a int⏎ b ?int }⏎type Sum = Foo | int⏎interface Ifa { a int }⏎struct H { m map[string]int⏎ l []int }⏎fn main() { mut f := Foo{}⏎ mut m := [Foo{}]⏎ mut mp := {'a': Foo{}}⏎ xs := [1]⏎ mi := {'a': 1}⏎ p := &f⏎ h := H{}⏎ ci := chan int{cap: 1}⏎ cf := chan Foo{cap: 1}⏎ cp := chan &Foo{cap: 1}⏎ cs := chan Sum{cap: 1}⏎ cps := chan &Sum{cap: 1}⏎ cof := chan ?Foo{cap: 1}⏎ coi := chan ?int{cap: 1}⏎ cif := chan Ifa{cap: 1}⏎ cop := chan ?&Foo{cap: 1}⏎ cl := chan []int{cap: 1}⏎ _ = [voidptr(&mp), &m, &xs, &mi, &p, &ci, &cf, &cp, &cs, &cps, &cof, &coi, &cif, &cop, &h, &cl]⏎ci <- xs[0] + 1 or { println(1) }⏎}
-2:52 V cannot return several values from a branch if the last one is an option: write `return` before them, and not before the `if` or the `match`	@@fn h() ?int { return 1 }⏎fn g(b bool) (int, ?int) { return match b { true { 1, 2 } false { 1, none } } }⏎fn main() { println(g(true)) }
+2:67 V cannot return several values from a branch if the last one is an option: write `return` before them, and not before the `if` or the `match`	@@fn h() ?int { return 1 }⏎fn g(b bool) (int, ?int) { return match b { true { 1, 2 } false { 1, none } } }⏎fn main() { println(g(true)) }
 -	@@struct Foo { mut: a int }⏎type Sum = Foo | int⏎interface Ifa { mut: a int }⏎type Ali = Foo⏎fn main() {⏎ f := Foo{}⏎ p := &f⏎ _ = p⏎ ch := chan ?Foo{cap: 1}⏎ ch <- f or { println(1) }⏎}
 -	@@fn f() ! { ch := chan int{cap: 1}⏎ ch <- 1 !⏎ }⏎fn main() { f() or {} }
 -	a := `a`⏎b := 2⏎x := match 1 { 1 { b } else { a } }⏎println(x)
@@ -1557,10 +1557,10 @@
 -	@@struct Foo { a int⏎ b ?int }⏎type Sum = Foo | int⏎interface Ifa { a int }⏎struct H { m map[string]int⏎ l []int }⏎fn main() { mut f := Foo{}⏎ mut m := [Foo{}]⏎ mut mp := {'a': Foo{}}⏎ xs := [1]⏎ mi := {'a': 1}⏎ p := &f⏎ h := H{}⏎ ci := chan int{cap: 1}⏎ cf := chan Foo{cap: 1}⏎ cp := chan &Foo{cap: 1}⏎ cs := chan Sum{cap: 1}⏎ cps := chan &Sum{cap: 1}⏎ cof := chan ?Foo{cap: 1}⏎ coi := chan ?int{cap: 1}⏎ cif := chan Ifa{cap: 1}⏎ cop := chan ?&Foo{cap: 1}⏎ cl := chan []int{cap: 1}⏎ _ = [voidptr(&mp), &m, &xs, &mi, &p, &ci, &cf, &cp, &cs, &cps, &cof, &coi, &cif, &cop, &h, &cl]⏎cif <- *p⏎}
 -	@@fn g() ?&int { return none }⏎fn main() { x := g() or { nil }⏎println(x) }
 -	@@fn f() ?int { return if true { 1 } else { none } }⏎fn main() { println(f()) }
--	@@struct Ba { a int }⏎fn main() { x := Ba{}⏎ v := &Ba(x)⏎ println(v) }
+3:11 a struct such as `Ba` cannot be cast to `&Ba`: cast a reference to it, as in `&Ba(&x)`	@@struct Ba { a int }⏎fn main() { x := Ba{}⏎ v := &Ba(x)⏎ println(v) }
 5:4 `f` reads this where it is, as a `Su`: it needs a variable of that type, and this is `&Ba`	@@struct Ba { a int }⏎type Su = Ba | string⏎fn f(a &Su) {}⏎fn main() { mut x := Ba{}⏎ f(&x) }
 -	@@struct Foo { a int }⏎struct Ob { Foo }⏎type Sum = Foo | int⏎interface Ifa { a int }⏎type Ali = int⏎type Alf = &Foo⏎fn (f Foo) m(a Foo) {}⏎fn (f Foo) s(a ...int) {}⏎fn va(a ...int) {}⏎fn vf(a ...Foo) {}⏎fn vi(a ...Ifa) {}⏎fn gen[T](a T) {}⏎fn gar[T](a []T) {}⏎fn gp[T](a &T) {}⏎fn of(a ?Foo) {}⏎fn op(a ?&Foo) {}⏎fn ff(a Foo) {}⏎fn fp(a &Foo) {}⏎fn fpp(a &&Foo) {}⏎fn su(a Sum) {}⏎fn su2(a &Sum) {}⏎fn ii(a Ifa) {}⏎fn ip(a &Ifa) {}⏎fn vo(a voidptr) {}⏎fn by(a byteptr) {}⏎fn i(a int) {}⏎fn af(a Alf) {}⏎fn mu(mut a Foo) {}⏎fn two(a int, b Foo) {}⏎fn tu() (int, int) { return 1, 2 }⏎fn main() {⏎ v := 1⏎ f := Foo{}⏎ p := &f⏎ a := [1]⏎ s := Sum(1)⏎ _ = v⏎ _ = p⏎ _ = a⏎ _ = s⏎ println(&v)⏎}
-2:27 a string cannot be cast to `&SomeError`: what it has is in its field `str`	@@struct SomeError { Error }⏎fn main() { a := unsafe { &SomeError('yo') }⏎println(a) }
+2:38 a string cannot be cast to `&SomeError`: what it has is in its field `str`	@@struct SomeError { Error }⏎fn main() { a := unsafe { &SomeError('yo') }⏎println(a) }
 3:37 this branch must end with a value, or leave with `return`, `continue`, `break` or `panic()`	x := 1⏎y := if x == 1 { 1 } else if x == 2 {} else { 3 }⏎println(y)
 2:27 this `or` block must end with a value of type `map[string]int`, or leave with `return`, `continue`, `break` or `panic()`	@@fn g() ?map[string]int { return none }⏎fn main() { x := g() or { {} }⏎println(x) }
 2:34 this branch must end with a value, or leave with `return`, `continue`, `break` or `panic()`	@@fn f(a int) {}⏎fn main() { f(if true { 1 } else {}) }
@@ -1852,7 +1852,7 @@
 3:11 assignment: expected `fn ()`, not `voidptr`: convert it to the type of the function	@@fn main() { r := voidptr(1)⏎ mut m := map[string]fn (){}⏎ m['a'] = r }
 2:6 assignment: expected `fn ()`, not `voidptr`: convert it to the type of the function	@@fn main() { mut f := main⏎ f = voidptr(0)⏎ f() }
 -	@@fn main() { mut f := main⏎ f = unsafe { nil }⏎ f() }
--	@@fn main() { mut f := ?fn ()(none)⏎ r := voidptr(1)⏎ f = r⏎ _ = f }
+1:22 `?fn ()(none)` is all read as a type: give that of the function a name, as in `type Done = fn ()`, and write `?Done(none)`	@@fn main() { mut f := ?fn ()(none)⏎ r := voidptr(1)⏎ f = r⏎ _ = f }
 4:8 assignment: expected `?fn ()`, not `voidptr`: convert it to the type of the function	@@struct H { mut: c ?fn () }⏎fn main() { r := voidptr(1)⏎ mut h := H{}⏎ h.c = r⏎ println(h) }
 -	@@struct H { mut: c ?fn () }⏎fn main() { h := H{ c: unsafe { nil } }⏎ println(h) }
 4:6 assignment: expected `Cb`, not `voidptr`: convert it to the type of the function	@@type Cb = fn ()⏎fn main() { r := voidptr(1)⏎ mut f := Cb(main)⏎ f = r⏎ f() }
@@ -1958,7 +1958,7 @@
 2:1 the value of this is not used	[2]int[]
 -	a := [2]int[]⏎println(a)
 -	a := [2]string[]⏎println(a.len)
--	x := [?fn () (none)]⏎_ := x[0]
+2:7 `?fn () (none)` is all read as a type: give that of the function a name, as in `type Done = fn ()`, and write `?Done(none)`	x := [?fn () (none)]⏎_ := x[0]
 3:6 an index gives its error with `!`, not with `?`	@@fn g() {}⏎fn main() { x := [?fn () (g)]⏎ x[0]?() }
 3:2 there is no `fn ()` for a key that is missing: say what to do then, as in `m[key] or { ... }`	@@fn g() {}⏎fn main() { x := {'a': g}⏎ x['a']() }
 -	@@type Tk = string⏎type Tl = []string⏎struct Fo { a int }⏎type Fa = Fo⏎type Rt = fn (Tl)⏎fn ra(a []string) {}⏎fn main() { _ := Rt(ra) }
@@ -1969,23 +1969,23 @@
 -	@@type Tk = string⏎type Tl = []string⏎struct Fo { a int }⏎type Fa = Fo⏎type Rt = fn () !byteptr⏎fn ra() !&u8 { panic('') }⏎fn main() { _ := Rt(ra) }
 3:21 `ra()` returns `!string`: handle the error with an `or {}` block, or propagate it with `!`	@@type Cb = fn ()⏎fn ra() !string { return 'a' }⏎fn main() { x := Cb(ra())⏎ _ = x }
 3:21 `ra()` returns `!Cb`: handle the error with an `or {}` block, or propagate it with `!`	@@type Cb = fn ()⏎fn ra() !Cb { return main }⏎fn main() { x := Cb(ra())⏎ _ = x }
--	@@type Cb = fn ()⏎fn ra() ?Cb { return main }⏎fn main() { x := Cb(ra())⏎ _ = x }
--	@@type Cb = fn ()⏎fn ra() ?Cb { return main }⏎fn main() { y := ra()⏎ x := Cb(y)⏎ _ = x }
+3:21 `?Cb` cannot be cast to `Cb`: unwrap it first, for example with `or {}`	@@type Cb = fn ()⏎fn ra() ?Cb { return main }⏎fn main() { x := Cb(ra())⏎ _ = x }
+4:10 `?Cb` cannot be cast to `Cb`: unwrap it first, for example with `or {}`	@@type Cb = fn ()⏎fn ra() ?Cb { return main }⏎fn main() { y := ra()⏎ x := Cb(y)⏎ _ = x }
 3:21 `string` cannot be cast to the function `Cb`	@@type Cb = fn ()⏎fn ra() string { return '' }⏎fn main() { x := Cb(ra())⏎ _ = x }
 2:21 `string` cannot be cast to the function `Cb`	@@type Cb = fn ()⏎fn main() { x := Cb('a')⏎ _ = x }
 -	@@type Cb = fn ()⏎fn main() { x := Cb(1)⏎ _ = x }
--	@@type Cb = fn ()⏎fn main() { x := Cb([1])⏎ _ = x }
--	@@type Cb = fn ()⏎struct So {}⏎fn main() { x := Cb(So{})⏎ _ = x }
+2:21 `[]int` cannot be cast to `Cb`	@@type Cb = fn ()⏎fn main() { x := Cb([1])⏎ _ = x }
+3:21 a struct such as `So` cannot be cast to `Cb`	@@type Cb = fn ()⏎struct So {}⏎fn main() { x := Cb(So{})⏎ _ = x }
 -	@@type Cb = fn ()⏎struct So {}⏎fn main() { x := Cb(&So{})⏎ _ = x }
 -	@@type Cb = fn ()⏎fn main() { x := Cb(voidptr(1))⏎ _ = x }
 2:21 only an option can be `none`: use `?Cb(none)`	@@type Cb = fn ()⏎fn main() { x := Cb(none)⏎ _ = x }
 -	@@type Cb = fn ()⏎fn main() { x := Cb(true)⏎ _ = x }
--	@@type Cb = fn ()⏎fn main() { x := Cb({'a': 1})⏎ _ = x }
+2:21 `map[string]int` cannot be cast to `Cb`	@@type Cb = fn ()⏎fn main() { x := Cb({'a': 1})⏎ _ = x }
 -	@@type Cb = fn ()⏎fn main() { x := Cb(1.5)⏎ _ = x }
 -	@@type Cb = fn ()⏎fn main() { x := Cb(`a`)⏎ _ = x }
 -	@@type Cb = fn ()⏎fn main() { n := 1⏎ x := Cb(n)⏎ _ = x }
 -	@@type Cb = fn ()⏎fn main() { n := u64(1)⏎ x := Cb(n)⏎ _ = x }
--	@@type Cb = fn ()⏎fn main() { n := ?fn ()(main)⏎ x := Cb(n)⏎ _ = x }
+2:18 `?fn ()(main)` is all read as a type: give that of the function a name, as in `type Done = fn ()`, and write `?Done(none)`	@@type Cb = fn ()⏎fn main() { n := ?fn ()(main)⏎ x := Cb(n)⏎ _ = x }
 -	@@type Cb = fn ()⏎fn main() { x := ?Cb(main)⏎ _ = x }
 -	@@type Cb = fn ()⏎fn main() { x := &Cb(main)⏎ _ = x }
 -	@@type Cb = fn ()⏎fn main() { x := []Cb([main])⏎ _ = x }
@@ -2733,7 +2733,7 @@
 -	@@const c = 2847238432⏎fn main() { println(c) }
 -	i := i64(1)⏎a := [1]⏎println(a[i])
 4:21 `f()` returns `!Abc`: handle the error with an `or {}` block, or propagate it with `!`	@@struct Abc {}⏎type Al = Abc⏎fn f() !Abc { return Abc{} }⏎fn main() { a := Al(f())⏎ println(a) }
--	@@struct Abc {}⏎type Al = Abc⏎fn f() ?Abc { return Abc{} }⏎fn main() { a := Al(f())⏎ println(a) }
+4:21 `?Abc` cannot be cast to `Al`: unwrap it first, for example with `or {}`	@@struct Abc {}⏎type Al = Abc⏎fn f() ?Abc { return Abc{} }⏎fn main() { a := Al(f())⏎ println(a) }
 -	@@struct Abc {}⏎type Al = Abc⏎fn f() !Abc { return Abc{} }⏎fn main() { a := Al(f()!)⏎ println(a) }
 2:22 `f()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	@@fn f() !int { return 1 }⏎fn main() { a := f64(f())⏎ println(a) }
 3:21 `f()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	@@type Al = int⏎fn f() !int { return 1 }⏎fn main() { a := Al(f())⏎ println(a) }
@@ -4028,7 +4028,7 @@
 -	@@type Ea = Ab(int) | Cd(int)⏎fn f() Ea { return Ea.Cd(1) }⏎fn main() {⏎println(f())⏎}
 -	@@type Ea = Ab(int) | Cd(int)⏎fn f() ?Ea { return Ea.Cd(1) }⏎fn main() {⏎println(f()?)⏎}
 2:21 return value: expected `?Ea`, not `int`	@@type Ea = Ab(int) | Cd(int)⏎fn f() ?Ea { return 1 }⏎fn main() {⏎println(f()?)⏎}
--	@@type Ea = Ab(voidptr) | Cd(int)⏎fn main() {⏎e := Ea(unsafe { nil })⏎println(e)⏎}
+3:9 `nil` is not a variant of `Ea`	@@type Ea = Ab(voidptr) | Cd(int)⏎fn main() {⏎e := Ea(unsafe { nil })⏎println(e)⏎}
 -	@@type Ea = Ab(int) | Cd(int)⏎fn main() {⏎e := Ea.Ab(1)⏎println(e in [Ea.Ab(1)])⏎}
 4:15 cannot compare `Ea` with `int`	@@type Ea = Ab(int) | Cd(int)⏎fn main() {⏎e := Ea.Ab(1)⏎println(e in [1])⏎}
 -	@@type Ea = Ab(int) | Cd(int)⏎type Fa = Ea | string⏎fn main() {⏎e := Fa(Ea.Ab(1))⏎println(e)⏎}
@@ -4481,7 +4481,7 @@
 5:6 only a variable or a field that is `shared` can have a `lock`, not `f.bars[0]`	@@struct Xy { mut: n int }⏎struct Fo { mut: bars []Xy }⏎fn main() { mut f := Fo{}⏎f.bars << Xy{1}⏎lock f.bars[0] { f.bars[0].n = 2 } }
 4:6 only a variable or a field that is `shared` can have a `lock`, not `f[0]`	@@struct Xy { mut: n int }⏎fn main() { mut f := []shared Xy{}⏎f << Xy{1}⏎lock f[0] { f[0].n = 2 } }
 4:6 only a variable or a field that is `shared` can have a `lock`, not `f.bars['a']`	@@struct Xy { mut: n int }⏎struct Fo { mut: bars map[string]shared Xy }⏎fn main() { mut f := Fo{}⏎lock f.bars['a'] { f.bars['a'].n = 2 } }
-1:18 a string cannot be cast to `&char`: what it has is in its field `str`	@@fn main() { x := &char(r'raw')⏎println(x == unsafe { nil }) }
+1:24 a string cannot be cast to `&char`: what it has is in its field `str`	@@fn main() { x := &char(r'raw')⏎println(x == unsafe { nil }) }
 6:9 a pointer cannot be compared with a value of type `int`: compare `*y`	@@type Ai = int⏎struct Sa { a Ai }⏎fn main() { x := Ai(1)⏎y := &x⏎z := Sa{}⏎println(y == z.a) }
 4:9 a pointer cannot be compared with a value of type `string`: compare `*y`	@@type Ai = string⏎fn main() { x := Ai('a')⏎y := &x⏎println(y == Ai('b')) }
 3:9 a pointer cannot be compared with a value of type `string`: compare `*y`	@@fn main() { x := 'a'⏎y := &x⏎println(y == 'b') }
@@ -5835,7 +5835,7 @@
 2:18 only an `unsafe` block can make a reference of a number	@@struct Nd { a int }⏎fn main() { _ := &Nd(1) }
 3:6 only an `unsafe` block can make a reference of a number	@@struct Nd { a int }⏎fn main() { x := u64(1)⏎_ := &Nd(x) }
 3:6 only an `unsafe` block can make a reference of a number	@@struct Nd { a int }⏎fn main() { x := 1.5⏎_ := &Nd(x) }
-2:18 a string cannot be cast to `&Nd`: what it has is in its field `str`	@@struct Nd { a int }⏎fn main() { _ := &Nd('a') }
+2:22 a string cannot be cast to `&Nd`: what it has is in its field `str`	@@struct Nd { a int }⏎fn main() { _ := &Nd('a') }
 -	@@struct Nd { a int }⏎fn main() { x := 1⏎_ := &Nd(&x) }
 2:18 `try_push` of a `chan f64` takes a `f64`, not `f64`	@@fn main() { ch := chan f64{cap: 1}⏎_ := ch.try_push(2.5) }
 -	@@fn main() { ch := chan f64{cap: 1}⏎x := 2.5⏎_ := ch.try_push(x) }
@@ -5878,7 +5878,7 @@
 -	@@type Su = []int | string | int⏎fn main() { s := Su([1])⏎match s { []int, string { println(s.len) } else { } } }
 -	@@struct Aa { c int }⏎struct Bb { c int }⏎type Su = Aa | Bb⏎fn (s Su) m() int { return 1 }⏎fn main() { s := Su(Aa{})⏎match s { Aa, Bb { println(s.m()) } } }
 -	@@interface In { m() int }⏎struct Aa { c int }⏎struct Bb { d int }⏎fn (a Aa) m() int { return 1 }⏎fn (a Bb) m() int { return 1 }⏎fn g(i In) { match i { Aa, Bb { println(i.m()) } else { } } }⏎fn main() { g(Aa{}) }
-6:43 `In`, which this can be too, has no field or method `c`	@@interface In { m() int }⏎struct Aa { c int }⏎struct Bb { d int }⏎fn (a Aa) m() int { return 1 }⏎fn (a Bb) m() int { return 1 }⏎fn g(i In) { match i { Aa, Bb { println(i.c) } else { } } }⏎fn main() { g(Aa{}) }
+6:43 `In` has no field or method `c`	@@interface In { m() int }⏎struct Aa { c int }⏎struct Bb { d int }⏎fn (a Aa) m() int { return 1 }⏎fn (a Bb) m() int { return 1 }⏎fn g(i In) { match i { Aa, Bb { println(i.c) } else { } } }⏎fn main() { g(Aa{}) }
 5:26 `Bb`, which this can be too, has no field or method `c`	@@struct Aa { c int }⏎struct Bb { d int }⏎type Su = Aa | Bb⏎fn main() { mut s := Su(Aa{})⏎match mut s { Aa, Bb { s.c = 1 } } }
 -	@@struct Aa { c int }⏎struct Bb { d int }⏎struct Cc { c int }⏎type Su = Aa | Bb | Cc⏎fn main() { s := Su(Aa{})⏎match s { Aa, Cc { println(s.c) } Bb { println(s.d) } } }
 5:36 `Bb`, which this can be too, has no field or method `c`	@@struct Aa { c int }⏎struct Bb { d int }⏎type Su = Aa | Bb⏎fn main() { s := [Su(Aa{})]⏎match s[0] { Aa, Bb { println(s[0].c) } } }
@@ -6398,7 +6398,7 @@
 2:15 V takes no option or result as the type that a function is for: write `int`, and the `?` where the function takes or gives it	@@fn g[T]() { }⏎fn main() { g[?int]() }
 -	@@struct Bo[T] { a T }⏎fn main() { b := Bo[fn (!int)]{}⏎println(b) }
 -	@@fn main() { _ := sizeof(fn (!int)) }
--	@@fn main() { a := ?fn (!int)(none)⏎println(a == none) }
+1:18 `?fn (!int)(none)` is all read as a type: give that of the function a name, as in `type Done = fn ()`, and write `?Done(none)`	@@fn main() { a := ?fn (!int)(none)⏎println(a == none) }
 3:9 `x` is already defined, use `=` to assign to it	@@fn main() { n := 1⏎unsafe { x := n⏎defer { x := n + 1⏎println(x) }⏎println(x) } }
 3:3 `x` is already defined, use `=` to assign to it	@@fn main() { n := 1⏎unsafe { x := n⏎{ x := n + 1⏎println(x) }⏎println(x) } }
 3:1 this is already inside of an `unsafe` block	@@fn main() { n := 1⏎unsafe { x := n⏎unsafe { x := n + 1⏎println(x) }⏎println(x) } }
@@ -6904,7 +6904,7 @@
 3:19 the lambda has to give a `int`, not a `!int`	@@fn re(a int) !int { return 1 }⏎fn t(f fn (int) int) { println(f(1)) }⏎fn main() { t(|x| re(x)) }
 3:19 the lambda has to give a `int`, not a `?int`	@@fn re(a int) ?int { return 1 }⏎fn t(f fn (int) int) { println(f(1)) }⏎fn main() { t(|x| re(x)) }
 4:26 this branch gives `?`, and the first one `?int`	@@fn a() ?int { return 1 }⏎fn b() ?{ }⏎fn main() { f := true⏎x := if f { a() } else { b() }⏎println(x) }
--	@@fn f() (string, string) { return 'a', 'b' }⏎fn g() (string, ?string) { return f() }⏎fn main() { println(g()) }
+2:35 return value: expected `(string, ?string)`, not `(string, string)`: `return` does not convert `string` to `?string`	@@fn f() (string, string) { return 'a', 'b' }⏎fn g() (string, ?string) { return f() }⏎fn main() { println(g()) }
 2:34 return value: expected `(string, string)`, not `(string, int)`	@@fn f() (string, int) { return 'a', 1 }⏎fn g() (string, string) { return f() }⏎fn main() { println(g()) }
 -	@@type Ar = []int⏎fn main() { a := Ar([0])⏎println(a == [0]) }
 3:15 element: expected `int`, not `string`	@@type Ar = []int⏎fn main() { a := Ar([0])⏎println(a == ['a']) }

@@ -77,7 +77,9 @@ func (c *checker) argsOf(o *Object, given map[string]Type, fixed []Type) map[str
 }
 
 // isHere reports whether o is declared in the file being read.
-func (c *checker) isHere(o *Object) bool { return o.Unit == c.info.in.Unit || o.Unit == c.info.in.base }
+func (c *checker) isHere(o *Object) bool {
+	return c.info != nil && (o.Unit == c.info.in.Unit || o.Unit == c.info.in.base)
+}
 
 // isLibrary reports whether o is of the library of V and not of the module being read. Nobody writes there while the rest is open.
 func (c *checker) isLibrary(o *Object) bool {
