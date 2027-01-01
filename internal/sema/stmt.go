@@ -713,9 +713,14 @@ func (c *checker) define(s *syntax.DefineStmt) {
 		same := !mut && c.fn.self != nil && len(s.Rhs) == len(s.Vars) && c.isSelf(s.Rhs[i])
 		o := c.bind(v.Name, VarObj, settle(types[i]), mut)
 		o.Node = v
-		o.several = c.casts > 0 && len(s.Rhs) == len(s.Vars) && isA[*syntax.Ident](s.Rhs[i]) && (c.isEach(s.Rhs[i]) || c.isAny(s.Rhs[i]))
+		if c.casts > 0 && len(s.Rhs) == len(s.Vars) && isPlace(s.Rhs[i]) && c.isSeveral(s.Rhs[i]) {
+			o.several, o.apart, o.ofField = true, !isA[*syntax.Ident](s.Rhs[i]), isA[*syntax.Selector](s.Rhs[i])
+		}
 		if same {
 			c.fn.selves = append(c.fn.selves, o)
+		}
+		if c.casts > 0 && len(s.Rhs) == len(s.Vars) {
+			c.declaresOne(s.Rhs[i])
 		}
 		if v.Kind == syntax.KwStatic && c.safely() && !c.fn.unsafe {
 			c.rule(v, Error, "unsafe", "only `unsafe` code can have `static` variables: put it in an `unsafe` block, or make the function `@[unsafe]`")
@@ -823,6 +828,9 @@ func (c *checker) lendsFn(x *syntax.Unary, to Type) bool {
 }
 
 func (c *checker) noChangeToFn(id *syntax.Ident) {
+	if !c.safely() {
+		return
+	}
 	c.rule(id, Error, "immutable", "`"+id.Name+"` is a function, and what can change takes no reference to one: write it without `&`")
 }
 
@@ -1282,6 +1290,9 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 			if id != nil {
 				o, _ = c.local(Plain(id.Name))
 			}
+			if c.casts > 0 {
+				c.setsCopy(o, r)
+			}
 			if c.storesReference(s.Lhs[i], r, lt, rt) {
 				continue
 			}
@@ -1553,6 +1564,13 @@ func (c *checker) assignReturn(x syntax.Expr, want, got Type) {
 	}
 	if to, wrapped := unwrap(want); to == Voidptr && c.isStruct(got) && !(wrapped && c.isError(got)) && !c.isReference(x) && !c.isHeld(x) {
 		c.errorf(x, "mismatch", "return value: expected a pointer, not `"+c.fmt(got)+"`")
+		return
+	}
+	if inner, _ := unwrap(c.option(want)); c.isSum(inner) && c.plainlyOrUnsafe() && c.fnAddress(x) {
+		c.errorf(x, "mismatch", "return value: expected `"+c.fmt(want)+"`, not `"+c.fmt(got)+"`: give the function without the `&`")
+		return
+	}
+	if c.fnFromAddress(x, want, got, "return value") {
 		return
 	}
 	if !c.nullResult(x, want) && !c.constantReference(x, want, got) && !c.handsOnOthers(x, want, got) {
@@ -3289,7 +3307,7 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 			c.narrow(casts, b.Body.Pos())
 		}
 		if len(casts) > 1 {
-			one := cast{path: p}
+			one := cast{path: p, split: c.casts > 0 && c.isSeveral(x.Subject)}
 			if named, ok := subject.(*Named); ok && len(casts) == len(b.Conds) {
 				o := c.w.decl(c.pkg, named)
 				if o != nil && o.Kind == SumObj {

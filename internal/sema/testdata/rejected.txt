@@ -5768,6 +5768,12 @@ fn main() {
 		how: (nil) // ERROR `nil` needs an `unsafe` block: `unsafe { nil }`
 	}
 	a.to = unsafe { byteptr(5) } // ERROR assignment: expected `&Counted`, not `byteptr`
+	mut e := does_it
+	e = &does_it // ERROR `does_it` is a function, and what can change takes no reference to one: write it without `&`
+	unsafe {
+		e = &does_it
+	}
+	e()
 	mut c := &does_it // ERROR `does_it` is a function, and what can change takes no reference to one: write it without `&`
 	d := &does_it
 	println('${a} ${b} ${voidptr(c)} ${voidptr(d)}')
@@ -5807,4 +5813,207 @@ fn main() {
 		x = WordOrCount(1) // ERROR V loses this value, for the elements are references: give it to what `x` points to, as in `unsafe { *x = WordOrCount(1) }`
 	}
 	println(asks_through_it(&w) + all.len)
+}
+-- nothing_in_a_branch.v --
+struct Placed {
+	n int
+}
+
+interface Placeable {
+	n int
+}
+
+type Handled = fn ()
+type PlacedOrDone = Placed | fn ()
+
+struct Holding {
+	may  ?fn ()
+	how  Handled = does_that
+	any  Placeable = Placed{}
+	text string
+}
+
+fn does_that() {}
+
+fn may_handle(k int) ?Handled {
+	return if k > 1 { unsafe { nil } } else { does_that } // ERROR this branch must give `Handled`, and `unsafe { nil }` is none: use `none`
+}
+
+fn handles(k int) Handled {
+	return match k {
+		1 { does_that }
+		else { unsafe { nil } } // ERROR this branch must give `Handled`, and `unsafe { nil }` is none
+	}
+}
+
+fn counts_or_not(k int) int {
+	return if k > 1 { unsafe { nil } } else { 1 } // ERROR this branch must give `int`, and `unsafe { nil }` is none
+}
+
+fn refers_or_not(k int) &Placed {
+	return if k > 1 { &Placed{} } else { 0 } // ERROR this branch must give `&Placed`, and `0` is none: the reference to nothing is `unsafe { nil }`
+}
+
+fn takes_text(s string) {}
+
+fn takes_either(x PlacedOrDone) {}
+
+fn main() {
+	k := 1
+	h := Holding{
+		any:  if k > 1 { Placed{} } else { unsafe { nil } } // ERROR this branch must give `Placeable`, and `unsafe { nil }` is none
+		text: if k > 1 { 'a' } else { unsafe { nil } } // ERROR this branch must give `string`, and `unsafe { nil }` is none
+	}
+	takes_text(match k {
+		1 { unsafe { nil } } // ERROR this branch must give `string`, and `unsafe { nil }` is none
+		else { 'a' }
+	})
+	takes_either(if k > 1 { unsafe { nil } } else { does_that }) // ERROR this branch must give `PlacedOrDone`, and `unsafe { nil }` is none
+	println('${h.text}${counts_or_not(1)}${refers_or_not(1)}')
+	handles(1)()
+	if g := may_handle(1) {
+		g()
+	}
+}
+-- no_pointer_without_a_type.v --
+type Opaque = voidptr
+type Ratio = f64
+type Ratios = Ratio
+
+struct Pointing {
+mut:
+	any  voidptr = points_to // ERROR field default: expected `voidptr`, not `fn ()`: convert it, as in `voidptr(points_to)`
+	some Opaque
+	may  ?Opaque
+	raw  byteptr
+	n    int  = none // ERROR field default: `none` is only a value for an option: declare the field as `?int`
+	how  fn () = &points_to // ERROR field default: expected `fn ()`, not `&fn ()`: give the function without the `&`
+}
+
+fn points_to() {}
+
+fn hands_over(s string) Opaque {
+	return s // ERROR return value: expected `Opaque`, not `string`
+}
+
+fn takes_opaque(p Opaque) {}
+
+fn takes_deep(p &voidptr) {}
+
+fn takes_ratio(r f64) {}
+
+fn may_point(p voidptr) ?fn () {
+	return p // ERROR return value: expected `?fn ()`, not `voidptr`
+}
+
+const less = -2
+
+fn main() {
+	s := 'a'
+	mut p := Pointing{
+		some: 1 // ERROR field `some`: expected `Opaque`, not `int`
+		raw:  1 // ERROR field `raw`: expected `byteptr`, not `int`
+	}
+	p.some = true // ERROR assignment: expected `Opaque`, not `bool`
+	p.some = s // ERROR assignment: expected `Opaque`, not `string`
+	p.may = 'b' // ERROR assignment: expected `?Opaque`, not `string`: convert it, as in `Opaque(...)`
+	takes_opaque(s)
+	takes_opaque('b') // ERROR argument: expected `Opaque`, not `string`
+	takes_opaque(&s)
+	takes_deep(1) // ERROR argument: expected `&voidptr`, not `int`
+	takes_deep(s) // ERROR argument: expected `&voidptr`, not `string`
+	r := Ratios(1.5)
+	takes_ratio(r) // ERROR `takes_ratio` expects `f64` for `r`, not `Ratios`
+	takes_ratio(Ratio(1.5))
+	println([]int{len: less}) // ERROR the `len` of an array cannot be negative, and this is -2
+	println([]int{cap: less + 1}) // ERROR the `cap` of an array cannot be negative, and this is -1
+	println('${p}${hands_over(s)}${may_point(p.any) == none}')
+}
+-- functions_that_take_who_knows_what.v --
+type Counter = fn (int) int
+type CounterOrText = Counter | string
+
+struct Counting {
+mut:
+	may  ?Counter
+	how  CounterOrText
+	any  voidptr
+}
+
+fn counts_with(c CounterOrText) {}
+
+fn counts_from(p voidptr) {}
+
+fn main() {
+	mut c := Counting{
+		may: || 1 // ERROR this lambda takes 0 values, and is given 1
+		how: |x| x // ERROR V does not know what a function written like this takes where a `CounterOrText` is expected: write it as in `fn (a int) int { ... }`
+	}
+	c.may = |x, y| x // ERROR this lambda takes 2 values, and is given 1
+	c.may = |x| x + 1
+	c.any = |x| x // ERROR V does not know what a function written like this takes where a `voidptr` is expected: write it as in `fn (a int) int { ... }`
+	counts_with(|x| x)
+	counts_from(|x| x) // ERROR V does not know what a function written like this takes where a `voidptr` is expected: write it as in `fn (a int) int { ... }`
+	println(c.may == none)
+}
+-- nothing_before_the_dot.v --
+@[flag]
+enum Allowed {
+	to_read
+	to_write
+}
+
+fn main() {
+	a := Allowed.to_read
+	println(.has(.to_write)) // ERROR `.has` is a value of an enum, and not a function: nothing is before the `.`
+	b := Allowed.to_read .to_write // ERROR nothing
+	println('${a}${b}')
+}
+-- held_without_a_name.v --
+type HeldOne = int | string
+
+enum HeldNumber {
+	one = 1
+	two = if 5 > 3 { 1 } else { 2 } // ERROR `two` needs an integer that is known while the code is compiled, which `if 5 > 3 { 1 } else { 2 }` is not
+}
+
+struct Embedding {
+	int // ERROR only a struct or an interface can be here without the name of a field before it
+	HeldOne // ERROR only a struct or an interface can be here without the name of a field before it
+}
+
+fn main() {
+	println(Embedding{})
+	println(HeldNumber.two)
+}
+-- copies_in_a_branch_for_several.v --
+interface Measured {
+	n int
+}
+
+struct MeasuredA {
+	n int
+}
+
+struct MeasuredB {
+	n int
+}
+
+type CountedOrNamed = bool | int | string
+
+fn copies_it(x CountedOrNamed) {
+	match x {
+		int, string {
+			y := x
+			println(y)
+			if y is int { // ERROR V cannot find out which type `y` has in a branch for several of them: write a branch for each
+				println(1)
+			}
+		}
+		else {}
+	}
+}
+
+fn main() {
+	copies_it(1)
 }

@@ -34,6 +34,9 @@ func (c *checker) enumValues(d *syntax.EnumDecl, own Type, objs []*Object) {
 			if x := c.onlyRunning(f.Value, 0); flag && x != nil && !c.failed(told) {
 				c.rule(f.Value, Error, "mismatch", "V has to know the bit of `"+f.Name.Name+"` while it compiles, and it does not compute `"+c.text(x)+"`")
 			} else if !c.failed(told) {
+				if x := c.leftToC(f.Value, 0); x != nil && !flag {
+					c.rule(f.Value, Error, "mismatch", "`"+f.Name.Name+"` needs an integer that is known while the code is compiled, which `"+c.text(x)+"` is not")
+				}
 				c.powers(d, f.Value)
 			}
 		}
@@ -127,6 +130,51 @@ func (c *checker) onlyRunning(x syntax.Expr, depth int) (found syntax.Expr) {
 			}
 		case *syntax.ComptimeCall:
 			return false
+		}
+		return found == nil
+	})
+	return found
+}
+
+// leftToC returns what the C that V writes cannot compute of x, the value of an enum: V leaves the whole of it to that.
+func (c *checker) leftToC(x syntax.Expr, depth int) (found syntax.Expr) {
+	syntax.Walk(x, func(n syntax.Node) bool {
+		switch n := n.(type) {
+		case *syntax.If:
+			if !n.Comptime {
+				found = n
+			}
+			return false
+		case *syntax.Match:
+			if !n.Comptime {
+				found = n
+			}
+			return false
+		case *syntax.Index:
+			found = n
+		case *syntax.Builtin:
+			if n.Kind == syntax.KwOffsetOf {
+				found = n
+			}
+			return false
+		case *syntax.ComptimeCall:
+			return false
+		case *syntax.Selector:
+			if n.Sel.Name == "len" {
+				found = n
+			}
+			return false
+		case *syntax.Ident:
+			if o := c.lookup(Plain(n.Name)); o != nil && o.Kind == ConstObj && depth < 9 {
+				spec, _ := o.Node.(*syntax.ConstSpec)
+				if spec == nil || spec.Value == nil {
+					break
+				}
+				sel, _ := bare(spec.Value).(*syntax.Selector)
+				if sel != nil && path(sel.X) == "C" || c.givenByCall(spec.Value) || c.leftToC(spec.Value, depth+1) != nil {
+					found = n
+				}
+			}
 		}
 		return found == nil
 	})
@@ -483,6 +531,8 @@ func (c *checker) whichEnum(x syntax.Expr) {
 			c.whichEnum(x.X)
 		}
 	case *syntax.Unsafe:
+		c.whichEnumIn(x.Body)
+	case *syntax.Lock:
 		c.whichEnumIn(x.Body)
 	case *syntax.If:
 		if !x.Comptime && len(x.Branches) > 0 && !slices.ContainsFunc(x.Branches, func(b *syntax.IfBranch) bool { return !isShortBlock(b.Body) }) {

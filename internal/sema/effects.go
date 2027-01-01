@@ -119,7 +119,11 @@ func (c *checker) idle(x syntax.Expr, t Type) {
 	}
 	if p := c.place; p.loop || p.value || p.direct || p.unseen {
 		if c.plain() && !p.unseen {
+			told := c.told()
 			c.notType(x, t)
+			if !p.value && !c.failed(told) && isIdle(bare) { // V does not look at it
+				c.soft(func() { c.report(x, Warning, "no-effect", "the value of this is not used") })
+			}
 		}
 		return
 	}
@@ -128,6 +132,10 @@ func (c *checker) idle(x syntax.Expr, t Type) {
 		c.mustUse(y)
 	case *syntax.PrefixType, *syntax.FnType:
 		c.notType(x, t)
+	}
+	if b, ok := bare.(*syntax.Binary); ok && (b.Op == syntax.Shr || b.Op == syntax.UShr) && isNumber(c.under(t)) && c.plain() {
+		c.soft(func() { c.report(x, Warning, "no-effect", "the value of this is not used") })
+		return
 	}
 	if !isIdle(bare) {
 		return
