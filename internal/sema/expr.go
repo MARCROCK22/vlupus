@@ -2323,7 +2323,8 @@ func (c *checker) mapLit(x *syntax.MapLit, want Type) Type {
 		return c.library("orm", "QueryData")
 	}
 	var key, val Type
-	m, _ := c.base(want).(*Map)
+	inner, _ := unwrap(want) // what an option or a result of a map has
+	m, _ := c.base(inner).(*Map)
 	if m != nil {
 		key, val = m.Key, m.Val
 		if val == nil || key == nil { // what a generic function takes: the literal tells

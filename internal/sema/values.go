@@ -651,7 +651,7 @@ func (c *checker) withNone(x *syntax.Binary, lt, rt Type) {
 		if o, _ := c.local(Plain(other.Name)); other.Name == "err" || o != nil && o.captured || c.wasOption(other) {
 			return
 		}
-	case *syntax.Call, *syntax.Lit, *syntax.StringLit, *syntax.StructLit, *syntax.Binary:
+	case *syntax.Call, *syntax.Postfix, *syntax.OrExpr, *syntax.Lit, *syntax.StringLit, *syntax.StructLit, *syntax.Binary:
 	default: // V does not look at a field or an element
 		return
 	}

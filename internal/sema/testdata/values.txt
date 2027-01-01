@@ -1266,6 +1266,19 @@ fn spread(a map[string]int, b map[string]int, c map[string]string, o ?map[string
 	d = {...a, 'x': 'y'} // ERROR a `map[string]int` cannot be spread in a `map[string]string`
 }
 
+type Cell = int | string
+
+fn wrapped(maybe ?map[string]Cell, numbers ?map[string]int) !map[string]Cell {
+	wrapped({
+		'a': 1
+		'b': 'c'
+	}, {'a': 'b'})! // ERROR value: expected `int`, not `string`
+	return {
+		'a': 1
+		'b': 'c'
+	}
+}
+
 fn spread_nothing(a map[string]int) {
 	_ = {
 		...elsewhere // ERROR undefined name `elsewhere`
@@ -2226,7 +2239,9 @@ fn steps(n u8, all []int) u8 {
 	return i++ + j
 }
 
-fn lent_or(maybe ?int, c Car) {
+fn lent_or(maybe ?int, c Car) ? {
+	if maybe? == none { // ERROR `int` is not an option, so it is never `none`
+	}
 	mut kept := maybe
 	if kept != none {
 		later := fn [mut kept] () {
