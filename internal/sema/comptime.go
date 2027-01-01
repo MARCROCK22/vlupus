@@ -409,11 +409,68 @@ func (c *checker) givesNothing(x *syntax.If) {
 		return
 	}
 	for _, b := range x.Branches {
-		if b.Cond == nil || condTruth(b.Cond, c.w.Target) == project.Yes || ofTypes(c.unit.File.Src[b.Cond.Pos():b.Cond.End()]) {
+		if b.Cond != nil && ofTypes(c.unit.File.Src[b.Cond.Pos():b.Cond.End()]) {
+			return
+		}
+		if b.Cond == nil || condTruth(b.Cond, c.w.Target) == project.Yes {
+			if b.Body != nil {
+				c.emptyBranch(b.Body)
+			}
 			return
 		}
 	}
 	c.rule(syntax.Span{P: int32(x.Pos()), E: int32(x.Branches[0].Cond.End())}, Error, "comptime", "this `$if` gives no value here: add an `$else`")
+}
+
+// emptyBranch reports the block b, which is what V compiles of something that has to give a value, if it is empty.
+func (c *checker) emptyBranch(b *syntax.Block) {
+	if len(b.Stmts) == 0 {
+		c.rule(b, Error, "comptime", "this is the branch that V compiles here, and it gives no value")
+	}
+}
+
+// matchesNothing is givesNothing for a `$match` of a literal, of the system or of the backend that V compiles for. V itself breaks with one.
+func (c *checker) matchesNothing(x *syntax.Match) {
+	if c.silent() || len(c.tparams) > 0 {
+		return
+	}
+	var subject string
+	switch s := x.Subject.(type) {
+	case *syntax.Ident:
+		if s.Name != "@OS" && s.Name != "@BACKEND" {
+			return
+		}
+	case *syntax.Lit, *syntax.StringLit:
+		subject = strings.Trim(c.text(s), "'\"")
+	default:
+		return
+	}
+	for _, b := range x.Branches {
+		if b.Else {
+			c.emptyBranch(b.Body)
+			return
+		}
+		for _, cond := range b.Conds {
+			switch cond.(type) {
+			case *syntax.Lit, *syntax.StringLit:
+			default:
+				return
+			}
+			value := strings.Trim(c.text(cond), "'\"")
+			same := value == subject
+			switch c.text(x.Subject) {
+			case "@OS":
+				same = value == c.w.Target.OS
+			case "@BACKEND":
+				same = value == cmp.Or(c.w.Target.Backend, "c")
+			}
+			if same {
+				c.emptyBranch(b.Body)
+				return
+			}
+		}
+	}
+	c.rule(syntax.Span{P: int32(x.Pos()), E: int32(x.Subject.End())}, Error, "comptime", "this `$match` gives no value here: add an `$else`")
 }
 
 // goesThrough reports what a `$for` cannot go through. t is the type that x names, or that of x.

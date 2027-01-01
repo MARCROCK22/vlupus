@@ -1,0 +1,8 @@
+@@fn main() {⏎⇥mut o := ?int(1)⏎⇥if o != none {⏎⇥⇥o += 2⏎⇥}⏎⇥println(o)⏎}
+@@fn main() {⏎⇥mut o := ?int(1)⏎⇥if o != none {⏎⇥⇥o = o + 2⏎⇥}⏎⇥println(o)⏎}
+@@fn main() {⏎⇥mut o := ?int(1)⏎⇥if o != none {⏎⇥⇥o++⏎⇥}⏎⇥println(o)⏎}
+@@fn main() {⏎⇥mut o := ?int(1)⏎⇥if o != none {⏎⇥⇥o? += 2⏎⇥}⏎⇥println(o)⏎}
+@@fn main() {⏎⇥mut s := ?string('a')⏎⇥if s != none {⏎⇥⇥s += 'b'⏎⇥}⏎⇥println(s)⏎}
+@@struct Counter {⏎mut:⏎⇥n ?int⏎}⏎⏎fn main() {⏎⇥mut c := Counter{⏎⇥⇥n: 1⏎⇥}⏎⇥if c.n != none {⏎⇥⇥c.n += 2⏎⇥}⏎⇥println(c)⏎}
+@@fn add(start ?int) int {⏎⇥mut o := start⏎⇥if o == none {⏎⇥⇥return 0⏎⇥}⏎⇥o += 2⏎⇥return o⏎}⏎⏎fn main() {⏎⇥println(add(1))⏎}
+@@fn add(start ?int) int {⏎⇥mut o := start⏎⇥if o == none {⏎⇥⇥return 0⏎⇥}⏎⇥o = o + 2⏎⇥return o⏎}⏎⏎fn main() {⏎⇥println(add(1))⏎}

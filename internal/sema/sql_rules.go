@@ -288,7 +288,7 @@ func (c *checker) noColumn(x syntax.Expr, t, column Type) {
 	u := c.under(t)
 	b, _ := u.(*Basic)
 	switch {
-	case isA[*Fn](u) || isAddress(u) && !isNull(x) || u == Rune || u == Char || u == Usize || u == Isize || b != nil && (b.ofWidth() || b.bits > 64):
+	case isA[*Fn](u) || isAddress(u) && !isNull(x) || u == Rune || u == Char || u == Uint || u == Usize || u == Isize || b != nil && (b.ofWidth() || b.bits > 64):
 		c.sqlError(x, "mismatch", "a column can only hold a number, a text, a `bool`, an enum or a `time.Time`, not a `"+c.fmt(settle(t))+"`")
 	case c.enumOf(of) != nil && !isEnumVal(bare(x)) && (wrapped || c.enumOf(t) == nil && !isNumber(u)):
 		c.sqlError(x, "mismatch", "the column is a `"+c.fmt(of)+"`, and this is a `"+c.fmt(settle(c.typeQuietly(x)))+"`")

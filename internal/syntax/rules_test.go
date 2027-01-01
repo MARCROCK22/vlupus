@@ -221,7 +221,7 @@ var (
 		"map[string]int{«,» }", "Aa{b: 1,«,» c: 2}", "Aa{...b,«,» c: 2}", "Aa{...b, c «2»}", "fn (b int «{»}", "fn [b «(») {}", "fn [b «=» 1] () {}",
 		"fn («[]int») {}", "b(|c«)»", "b(|c,«|» c)", "b(|«1»| c)", "b(|c| «)»", "a\na\n«,» b := 1, 2", "«'${b'»", "'${b «c»}'", "a\nmut i := 0\ni = «=» 1",
 		"a\nif «a»\nif b {\n}", "a\nif «{»\n}", "a\nif a «b»() }", "a\nif a {\n} else «b»()", "a\nif a«,» b {\n}", "a\nif (a «{»\n}", "a\nif a && {\n«}»",
-		"a\nfor a «b»()", "a\nfor i in {\n«}»", "a\nfor i, «in» b {\n}", "a\nfor i «0»..2 {\n}", "a\nfor i := 0; i < 2 «{»\n}",
+		"a\nfor a «b»()", "a\nfor «mut» in b {\n}", "a\nfor i, «mut» in b {\n}", "a\nfor «mut» i := 0; i < 2; i++ {\n}", "a\nfor «atomic» in b {\n}", "a\nfor i in {\n«}»", "a\nfor i, «in» b {\n}", "a\nfor i «0»..2 {\n}", "a\nfor i := 0; i < 2 «{»\n}",
 		"a\nfor i := 0 «i» < 2; i++ {\n}", "a\nfor i := 0\n«;» i < 2; i++ {\n}", "a\nfor a, b «{»\n}", "a\nfor «)» {\n}", "a\n$for a «b» {\n}",
 		"a\n$for in «Aa».fields {\n}", "a\n$if «{»\n}", "a\n$if linux && {\n«}»", "a\n$if linux «windows» {\n}", "a\n$if (linux «{»\n}",
 		"a\n$if linux {\n} $else «if» windows {\n}", "a\n$if linux {\n} $else «b»()", "a\n$match @OS { 'linux', «{»} $else {} }",
