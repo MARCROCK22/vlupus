@@ -5438,6 +5438,14 @@ fn braces_beside(db voidptr, arg int) ! {
 	c := sql db {
 		dynamic select from Subscriber where f
 	}!
+	g := { age == 1, name = 'a' }
+	sql db {
+		dynamic update Subscriber set g where id == 1
+	}!
+	h := { age > 1 } // ERROR `>` gives no value to a column: write `age = ...`
+	sql db {
+		dynamic update Subscriber set h where id == 1
+	}!
 	println('${a} ${b} ${c}')
 }
 -- types_between_parentheses.v --
@@ -5457,4 +5465,94 @@ fn main() {
 	_ = b
 	_ = c
 	_ = d
+}
+-- references_in_a_loop.v --
+fn main() {
+	a, b := 1, 2
+	mut list := [&a, &b]
+	for mut x in list {
+		x += 1
+		x++
+		unsafe {
+			*x = 5
+		}
+		x = 5 // ERROR V loses this value, for the elements are references: give it to what `x` points to, as in `unsafe { *x = 5 }`
+		unsafe {
+			*x += 2 // ERROR V follows `x` already here, so `*x` is not what it points to: write `x += ...`
+			*x++ // ERROR V follows `x` already here, so `*x` is not what it points to: write `x++`
+		}
+	}
+}
+-- other_references_in_a_loop.v --
+enum Light {
+	red
+	green
+}
+
+struct Weighs {
+	kilos int
+}
+
+fn main() {
+	a := 'a'
+	mut words := [&a]
+	for mut x in words {
+		x = 'b' // ERROR V loses this value, for the elements are references: give it to what `x` points to, as in `unsafe { *x = 'b' }`
+		unsafe {
+			*x = 'b'
+			*x += 'c' // ERROR V follows `x` already here, so `*x` is not what it points to: write `x += ...`
+		}
+	}
+	b := Light.red
+	mut lights := [&b]
+	for mut x in lights {
+		x = Light.green // ERROR V loses this value, for the elements are references: give it to what `x` points to, as in `unsafe { *x = Light.green }`
+	}
+	c := Weighs{}
+	d := Weighs{
+		kilos: 2
+	}
+	mut all := [&c]
+	for _, mut x in all {
+		x = d // ERROR V loses this value, for the elements are references: give it to what `x` points to, as in `unsafe { *x = d }`
+		x.kilos = 3
+	}
+	e := {
+		'a': 1
+	}
+	mut maps := [&e]
+	for mut x in maps {
+		x = { // ERROR V loses this value, for the elements are references: give it to what `x` points to
+			'b': 2
+		}
+	}
+	println('${words} ${lights} ${all} ${maps}')
+}
+-- adds_to_an_option.v --
+struct Holder {
+mut:
+	maybe ?int
+}
+
+fn main() {
+	mut maybe := ?int(1)
+	maybe += 2 // ERROR `maybe` is `?int`: handle the error with an `or {}` block, or propagate it with `?`
+	if maybe != none {
+		maybe += 2 // ERROR `+=` does not go with an option, also where it is known to have a value: write `maybe = maybe + 2`
+		maybe <<= 2 // ERROR `<<=` does not go with an option, also where it is known to have a value: write `maybe = maybe << 2`
+		maybe = maybe + 2
+		maybe? += 2
+		maybe++
+	}
+	mut held := Holder{}
+	if held.maybe != none {
+		held.maybe *= 2 // ERROR `*=` does not go with an option, also where it is known to have a value: write `held.maybe = held.maybe * 2`
+	}
+	mut list := [?int(1)]
+	for mut x in list {
+		x |= 2 // ERROR `x` is `?int`: handle the error with an `or {}` block, or propagate it with `?`
+	}
+	mut words := ?string('a')
+	words += 'b' // ERROR `words` is `?string`: handle the error with an `or {}` block, or propagate it with `?`
+	println('${maybe} ${words} ${held} ${list}')
 }
