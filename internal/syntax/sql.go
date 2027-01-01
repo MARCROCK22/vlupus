@@ -318,8 +318,11 @@ func (p *parser) sqlTail(in *Sql, s *SqlStmt) {
 				s.Inner = append(s.Inner, p.sqlStmt(in))
 			}
 		case "where":
-			n := len(s.Tests) + len(s.Data)
+			n, queries, from := len(s.Tests)+len(s.Data), len(s.Inner), p.pos()
 			s.Tests = append(s.Tests, p.sqlTests(in, s, precSum, "order", "limit", "offset")...)
+			if at := p.span(from); !s.Dynamic && at.E > at.P && len(s.Tests)+len(s.Data) == n && len(s.Inner) == queries {
+				s.Bare = at
+			}
 			known = !where && len(s.Tests)+len(s.Data) > n // V only keeps the last one
 			where = true
 		case "order":

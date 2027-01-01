@@ -260,6 +260,7 @@ type (
 		Tests   []*Binary  // of where: `column == value`. Op is Name for like and ilike
 		Data    []Expr     // where they are from if it is dynamic: a MapLit, which may have no braces, or a variable that has it
 		Values  []Expr     // what it inserts, the limit and the offset
+		Bare    Span       // what goes after a `where` that compares nothing
 		Inner   []*SqlStmt // the queries inside of it, and the right side of a union
 		Name    *Ident     // what `with` calls it, if it is one of the queries before another one
 	}

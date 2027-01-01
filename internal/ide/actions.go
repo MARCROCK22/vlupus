@@ -355,6 +355,12 @@ type surroundings struct {
 	deferred bool
 }
 
+// unsafe reports whether the function around is `@[unsafe]`.
+func (in surroundings) unsafe(src string) bool {
+	d, ok := in.fn.(*syntax.FnDecl)
+	return ok && sema.IsUnsafe(d, src)
+}
+
 // surroundingsOf returns those of what path leads to.
 func surroundingsOf(path []syntax.Node) (in surroundings) {
 	for _, n := range path {
