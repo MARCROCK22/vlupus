@@ -244,6 +244,8 @@ type checker struct {
 	rescues   *syntax.Match     // the one that an `or`, a `?` or a `!` comes after: it is for what is matched
 	rescued   Type              // what that is without its error
 	behindRef *syntax.OrExpr    // the one that `&` is before
+	namesC    []string          // the names of C that nobody declares, where something tells their type
+	nameless  *syntax.Selector  // the last of them where nothing did
 	strange   []string          // the letters that the head of the function has for types and nobody declares
 	heading   headed            // what is being declared, while its types are read
 	bare      []bareFn          // the functions with type parameters that are named as values

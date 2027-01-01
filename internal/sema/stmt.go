@@ -2670,6 +2670,9 @@ func (c *checker) guard(g *syntax.Guard) Type {
 }
 
 func (c *checker) condition(x syntax.Expr, where string) {
+	if where != "for" {
+		c.byItself(x)
+	}
 	told := c.told()
 	t := c.gives(x, Bool)
 	if c.failed(told) && c.fn != nil && slices.ContainsFunc(c.info.diags[told:], func(d Diag) bool { return d.Code == "undefined" && asks(x, d.Span.Pos()) }) {

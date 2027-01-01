@@ -17,6 +17,9 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 	if ix, ok := x.Fn.(*syntax.Index); ok { // name[T]()
 		c.callee = ix.X
 	}
+	if ofValue(x.Fn) {
+		c.rule(x.Fn, Error, "comptime", "V converts nothing to the type of a value: write the type")
+	}
 	told := c.told()
 	c.givenEarly(x)
 	c.recvArgs, c.explicit = nil, nil
@@ -175,6 +178,7 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 			if c.decidesAlone(a.X, w) {
 				w = nil
 			}
+			c.byItself(a.X)
 			at := c.gives(a.X, w)
 			if n == 1 {
 				c.madeReference(x, t.T, at)
@@ -193,7 +197,7 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 					use = "[0]"
 				}
 				c.mistake(a.X, "cast", "a string cannot be cast to `"+c.fmt(t.T)+"`: use `"+use+"`")
-			} else if r, fails := at.(*Result); fails && n == 1 && isA[*Fn](c.under(t.T)) {
+			} else if r, fails := at.(*Result); fails && n == 1 && known(t.T) {
 				c.mustUnwrap(a.X, r)
 			} else if told := c.told(); n == 1 && !c.badCast(a.X, t.T, at) {
 				c.convert(a.X, t.T, at)
@@ -916,8 +920,8 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 		why := ""
 		if isA[*Fn](c.under(at)) && !isPointer(pt) && !a.Mut {
 			why = "a function implements no interface"
-		} else if isA[*Array](at) || isA[*Map](at) {
-			if in := (&proof{env: c.env, bound: map[string]Type{}}).demands(n, face); len(in) > 0 && !slices.ContainsFunc(in, func(m Member) bool { return m.Method }) {
+		} else if (isA[*Array](at) || isA[*Map](at)) && c.assignable(deref(pt), at) {
+			if in := (&proof{env: c.env, bound: map[string]Type{}}).demands(n, face); len(in) > 0 {
 				why = "what a list or a map has does not count in a call: convert it, as in `" + c.fmt(pt) + "(" + c.text(a.X) + ")`"
 			}
 		}

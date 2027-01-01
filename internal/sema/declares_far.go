@@ -1,6 +1,9 @@
 package sema
 
 import (
+	"slices"
+	"strings"
+
 	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
@@ -28,6 +31,27 @@ func (c *checker) unknownC(name string) bool {
 		}
 	}
 	return true
+}
+
+// nameOfC reports x, if it is a name of C that no code declares, where nothing tells its type. V takes
+// those that are not all in lowercase for constants.
+func (c *checker) nameOfC(x *syntax.Selector) bool {
+	of, ok := x.X.(*syntax.Ident)
+	name := x.Sel.Name
+	if !ok || of.Name != "C" || name == "" || name[0] < 'a' || name[0] > 'z' || name != strings.ToLower(name) ||
+		c.typed == x || c.nameless == x || slices.Contains(c.namesC, name) || !c.unknownC(name) {
+		return false
+	}
+	c.nameless = x
+	c.errorf(x, "undefined", "undefined name of C `C."+name+"`: declare it, as in `__global C."+name+" int`")
+	return true
+}
+
+// byItself looks at x, which V reads by itself, although it has to be of some type.
+func (c *checker) byItself(x syntax.Expr) {
+	if sel, ok := x.(*syntax.Selector); ok {
+		c.nameOfC(sel)
+	}
 }
 
 // notInAll reports the field x, called name, of a value of the sum type t, if some of its variants

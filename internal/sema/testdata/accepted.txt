@@ -4002,7 +4002,7 @@ fn main() {
 	$for field in App.fields {
 		println(field.is_opt)
 	}
-	last := path[1..].all_after('/')
+	last := path[1..]
 	$if last == 'posts' {
 		println(last)
 	}

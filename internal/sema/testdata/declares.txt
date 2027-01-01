@@ -756,7 +756,7 @@ struct Two[A, B] { a A b B }
 
 fn gg[T](x T) {
 	b := []T{}
-	d := map[string]B{}
+	d := map[string]B{} // ERROR unknown type `B`: this function has no type parameter with that name
 }
 
 fn main() {
@@ -1664,7 +1664,7 @@ fn main() {
 	tsu(Ii(Item{})) // ERROR `tsu` expects `Su` for `x`, not `Ii`
 	tsu(Sm(1)) // ERROR `tsu` expects `Su` for `x`, not `Sm`
 	tem(voidptr(0))
-	tim(voidptr(0)) // ERROR `tim` expects `Im` for `x`, not `voidptr`: it has no method `m`
+	tim(voidptr(0)) // ERROR `tim` expects `Im` for `x`, not `voidptr`: nobody knows what it points to
 	tint(voidptr(0)) // ERROR `tint` expects `int` for `x`, not `voidptr`
 	tint(unsafe { nil }) // ERROR `tint` expects `int` for `x`, not `voidptr`
 	topt(voidptr(0))
@@ -3017,7 +3017,7 @@ fn takes(a Animal) {
 	_ = a !is Cat // ERROR `Cat` does not implement `Animal`: it has no method `speak`
 	_ = a !is Puppy
 	_ = [a].filter(it is Cat) // ERROR `Cat` does not implement `Animal`: it has no method `speak`
-	_ = (a) is []Dog // ERROR `[]Dog` does not implement `Animal`: it has no method `speak`
+	_ = (a) is []Dog // ERROR `[]Dog` does not implement `Animal`: for an interface, it has no method `speak`
 	if a is Named {
 		_ = a as Cat
 		_ = a as int // ERROR `int` does not implement `Named`: it has no field `name`

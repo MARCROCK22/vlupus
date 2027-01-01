@@ -56,7 +56,7 @@ func (c *checker) assign(x syntax.Expr, to, from Type, what string) {
 	if (from == IntLit || isNumber(c.under(from))) && c.notReference(x, to, from, what) {
 		return
 	}
-	if from == Nil && strings.HasPrefix(what, "field `") && c.isInterface(to) { // V leaves it without a value
+	if from == Nil && c.isInterface(to) && (strings.HasPrefix(what, "field `") || what == "field default" && c.plainlyOrUnsafe()) { // V leaves it without a value, and defaults has the other
 		return
 	}
 	if c.assignable(to, from) {

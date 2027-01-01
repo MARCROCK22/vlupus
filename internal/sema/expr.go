@@ -241,6 +241,13 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 	case *syntax.Selector:
 		typed := c.typeArgs != nil && c.typeArgs.X == syntax.Expr(x)
 		t, m := c.selector(x, false)
+		if t == nil && want == nil {
+			if c.nameOfC(x) {
+				return Int // as V goes on
+			}
+		} else if of, ok := x.X.(*syntax.Ident); ok && t == nil && of.Name == "C" {
+			c.namesC = append(c.namesC, x.Sel.Name)
+		}
 		if m != nil && m.Method && !typed {
 			c.bareMethod(x, m.Obj)
 		}
@@ -479,6 +486,7 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 
 // bound types one end of a range, which cannot be an option.
 func (c *checker) bound(x syntax.Expr, want Type) Type {
+	c.byItself(x)
 	t := c.gives(x, want)
 	inner, wrapped := unwrap(t)
 	if !wrapped {
@@ -1641,6 +1649,7 @@ func (c *checker) index(x *syntax.Index) Type {
 		}
 		told := c.told()
 		c.takesRange(a)
+		c.byItself(a)
 		at := c.gives(a, key)
 		if _, isMap := u.(*Map); isMap && c.byAddress(a, key, at) {
 			continue
@@ -1695,9 +1704,18 @@ func (c *checker) typeArg(x syntax.Expr) Type {
 	if isEmpty(x) {
 		x = x.(*syntax.StructLit).Type
 	}
+	if ofValue(x) && len(c.tparams) == 0 {
+		c.rule(x, Error, "comptime", "V does not take the type of a value here: write the type")
+	}
 	t := c.typ(x)
 	c.noSchema(x, t)
 	return t
+}
+
+// ofValue reports whether x is typeof(v), and nothing else.
+func ofValue(x syntax.Expr) bool {
+	of, ok := x.(*syntax.Builtin)
+	return ok && of.Kind == syntax.KwTypeOf
 }
 
 // isEmpty reports whether x is T{}.
@@ -2130,6 +2148,7 @@ func (c *checker) fieldValues(x *syntax.StructLit, t, want Type) Type {
 			if f.Name != nil {
 				m, _ := c.builtinField("array", f.Name.Name)
 				c.useMember(f.Name, &m)
+				c.byItself(f.X)
 				switch f.Name.Name {
 				case "len", "cap":
 					ft = Int
@@ -2963,6 +2982,7 @@ func (c *checker) offsetField(of Type, x syntax.Expr) {
 }
 
 func (c *checker) unary(x *syntax.Unary, want Type) Type {
+	c.byItself(x.X)
 	switch x.Op {
 	case syntax.Amp:
 		toOption, told := false, c.told()
@@ -3251,6 +3271,7 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 			c.sure = y
 		}
 		c.sent = y
+		c.byItself(y)
 		got := c.value(y, alone(y, elem))
 		if ch, ok := c.base(t).(*Chan); ok && ch.Mut && y == x.Y && isAddress(c.under(got)) && c.safely() {
 			if id, ok := partOf(y).(*syntax.Ident); ok {
@@ -3277,6 +3298,7 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 		lt := c.value(x.X, rt)
 		return c.binaryResult(x, lt, rt, asked)
 	}
+	c.byItself(x.X)
 	lt := c.gives(x.X, want)
 	if x.Op == syntax.Shl {
 		if arr, ok := c.base(lt).(*Array); ok {
@@ -3314,6 +3336,7 @@ func isShortBlock(b *syntax.Block) bool {
 }
 
 func (c *checker) operandBool(x syntax.Expr, op syntax.Kind, asked bool) {
+	c.byItself(x)
 	t := c.gives(x, Bool)
 	if asked {
 		t, _ = unwrap(t)
@@ -3348,6 +3371,7 @@ func (c *checker) binaryWith(x *syntax.Binary, lt, want Type, asked bool) Type {
 	if _, ok := bare(x.Y).(*syntax.Match); ok && isNumber(c.under(w)) {
 		w = nil // its branches have to agree by themselves
 	}
+	c.byItself(x.Y)
 	rt := c.gives(x.Y, w)
 	if want != nil && c.asFlags(x, lt, rt, want) {
 		return want

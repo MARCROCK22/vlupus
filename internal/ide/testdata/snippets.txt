@@ -496,7 +496,7 @@
 -	@@struct Aa { a int }⏎fn (a Aa) hi() {}⏎fn main() { b := Aa{}⏎$for m in Aa.methods { b.$m() } }
 -	@@struct Aa { a int }⏎fn (a Aa) hi() {}⏎fn main() { b := Aa{}⏎$for m in Aa.methods { b.$(m)() } }
 -	@@struct Aa { a int }⏎fn (a Aa) hi() {}⏎fn main() { b := Aa{}⏎$for m in Aa.methods { b.$(m.name)() } }
--	@@struct Aa { a int }⏎fn (a Aa) hi() {}⏎fn main() { b := Aa{}⏎$for m in Aa.methods { b.$('hi')() } }
+4:28 the name of a field comes from the `$for`: write `$(m.name)`	@@struct Aa { a int }⏎fn (a Aa) hi() {}⏎fn main() { b := Aa{}⏎$for m in Aa.methods { b.$('hi')() } }
 4:13 the name of a field comes from a `$for`, as in `x.$(field.name)`	@@struct Aa { a int }⏎const c = 'a'⏎fn main() { b := Aa{}⏎println(b.$(c)) }
 -	@@struct Aa { a int }⏎fn main() { b := Aa{}⏎$for a in Aa.fields { println(b.$a) } }
 2:23 `$for` goes through what a type has, as in `Foo.fields`, or the parts of a text, as in `'a b'.fields()`	@@struct Aa { a int }⏎fn main() { $for a in [1, 2] { println(a) } }
@@ -2158,7 +2158,7 @@
 -	@@const n = 1⏎fn main() { $match n { 1 { println('1') } $else { println('2') } } }
 -	$match zz { 1 { println('1') } $else { println('2') } }
 -	$if zz == 1 { println(1) }
-2:5 `zz` is no flag that V knows: one of your own needs a `?` after it, as in `$if zz ?`	$if zz { println(1) }
+-	$if zz { println(1) }
 1:25 unknown type `Foo`	@@fn f[T](x T) { $if T is Foo { println(1) } $else { println(2) } }⏎fn main() { f(1) }
 -	@@fn f[T](x T) { $if T is $int { println(1) } $else { println(2) } }⏎fn main() { f(1) }
 -	@@fn f[T](x T) { $if T is $foo { println(1) } $else { println(2) } }⏎fn main() { f(1) }
@@ -2250,7 +2250,7 @@
 -	@@fn main() { x := 1⏎ $if x is string && zz is int { println(1) } }
 -	@@fn main() { x := 1⏎ $if x in [int, string] { println(1) } }
 -	@@fn main() { x := 1⏎ $if zz in [int, string] { println(1) } }
-1:17 `linu` is no flag that V knows: one of your own needs a `?` after it, as in `$if linu ?`	@@fn main() { $if linu { println(1) } }
+-	@@fn main() { $if linu { println(1) } }
 -	@@fn main() { $if linux || macoss { println(1) } }
 -	@@fn main() { $if macoss || linux { println(1) } }
 -	@@fn main() { $if !linu { println(1) } }
@@ -2473,7 +2473,7 @@
 -	@@interface Tr { str() string }⏎fn take(v &Tr) { _ = v }⏎fn main() { take(unsafe { nil }) }
 -	@@interface Tr { str() string }⏎fn take(v &Tr) { _ = v }⏎fn main() { take(voidptr(1)) }
 4:16 `take` expects `Tr` for `v`, not `voidptr`: nobody knows what it points to	@@interface Tr { str() string }⏎fn take(v Tr) { _ = v }⏎fn main() { p := voidptr(1)⏎ unsafe { take(p) } }
-2:20 field default: expected `Tr`, not `voidptr`: only a reference, as `&Tr`, can be `nil`	@@interface Tr { str() string }⏎struct Ho { t Tr = unsafe { nil } }⏎fn main() { println(Ho{}) }
+2:20 the field is no reference, so it cannot be `nil`: make it an option, `?Tr`	@@interface Tr { str() string }⏎struct Ho { t Tr = unsafe { nil } }⏎fn main() { println(Ho{}) }
 -	@@interface Tr { str() string }⏎struct Ho { t &Tr = unsafe { nil } }⏎fn main() { println(Ho{}) }
 4:8 assignment: expected `Tr`, not `voidptr`: only a reference, as `&Tr`, can be `nil`	@@interface Tr { str() string }⏎struct Ho { mut: t Tr }⏎fn main() { mut h := Ho{ t: unsafe { nil } }⏎ h.t = unsafe { nil } }
 4:8 assignment: expected `Tr`, not `voidptr`: only a reference, as `&Tr`, can be `nil`	@@interface Tr { str() string }⏎struct Ho { mut: t Tr }⏎fn main() { mut h := Ho{ t: 1 }⏎ h.t = unsafe { nil } }
@@ -2727,3 +2727,236 @@
 -	@@type Ex = int | string⏎type An = f64 | bool⏎struct Aa {}⏎type Su = Ex | An | Aa⏎fn g(i int) Su { return i }⏎fn main() { println(g(1)) }
 -	@@type Ex = int | string⏎type An = f64 | bool⏎struct Aa {}⏎type Su = Ex | An | Aa⏎fn g(i int) ?Su { return i }⏎fn main() { println(g(1)?) }
 -	@@type Ex = int | string⏎type An = f64 | bool⏎struct Aa {}⏎type Su = Ex | An | Aa⏎fn main() { i := 1⏎ x := if i > 1 { Su(Ex(1)) } else { i }⏎ println(x) }
+-	a := 2147483648⏎println(a)
+-	a := -2147483649⏎println(a)
+-	mut a := 1⏎a = 2147483648⏎println(a)
+-	@@const c = 2847238432⏎fn main() { println(c) }
+-	i := i64(1)⏎a := [1]⏎println(a[i])
+4:21 `f()` returns `!Abc`: handle the error with an `or {}` block, or propagate it with `!`	@@struct Abc {}⏎type Al = Abc⏎fn f() !Abc { return Abc{} }⏎fn main() { a := Al(f())⏎ println(a) }
+-	@@struct Abc {}⏎type Al = Abc⏎fn f() ?Abc { return Abc{} }⏎fn main() { a := Al(f())⏎ println(a) }
+-	@@struct Abc {}⏎type Al = Abc⏎fn f() !Abc { return Abc{} }⏎fn main() { a := Al(f()!)⏎ println(a) }
+2:22 `f()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	@@fn f() !int { return 1 }⏎fn main() { a := f64(f())⏎ println(a) }
+3:21 `f()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	@@type Al = int⏎fn f() !int { return 1 }⏎fn main() { a := Al(f())⏎ println(a) }
+2:25 `?string` cannot be cast to `string`: unwrap it first, for example with `or {}`	@@fn f() ?string { return '' }⏎fn main() { a := string(f())⏎ println(a) }
+-	@@fn f() ?int { return 1 }⏎fn main() { a := ?i64(f())⏎ println(a) }
+3:21 `?int` is not a variant of `Su`	@@fn f() ?int { return 1 }⏎type Su = int | string⏎fn main() { a := Su(f())⏎ println(a) }
+3:21 `f()` returns `![]int`: handle the error with an `or {}` block, or propagate it with `!`	@@fn f() ![]int { return [1] }⏎type Su = []int⏎fn main() { a := Su(f())⏎ println(a) }
+2:9 undefined name of C `C.errono`: declare it, as in `__global C.errono int`	println(C.errono)
+-	println(C.errno)
+-	println(C.EINVAL)
+-	println(C.NOPE)
+-	@@#include <errno.h>⏎fn main() { println(C.NOPE) }
+-	@@#include <errno.h>⏎fn main() { println(C.EINVAL) }
+2:32 `choose` expects `int` for `a`, not `string`	@@fn choose(a int) int { return a }⏎fn main() { a := typeof(choose('bad')).name⏎ println(a) }
+1:25 `+` cannot be applied to `int` and `string`	@@fn main() { a := typeof(1 + 'x').name⏎ println(a) }
+1:25 undefined name `nope`	@@fn main() { a := typeof(nope).name⏎ println(a) }
+1:27 undefined name `nope`	@@fn main() { a := []typeof(nope){}⏎ println(a) }
+1:27 `+` cannot be applied to `int` and `string`	@@fn main() { a := []typeof(1 + 'x'){}⏎ println(a) }
+-	@@fn main() { x := 1⏎ a := []typeof(x){}⏎ println(a) }
+1:25 undefined name `nope`	@@fn main() { a := sizeof(nope)⏎ println(a) }
+1:25 `+` cannot be applied to `int` and `string`	@@fn main() { a := sizeof(1 + 'x')⏎ println(a) }
+1:28 unexpected `)`, expected an expression	@@fn main() { a := typeof(1 +).name⏎ println(a) }
+3:1 unexpected `This`, expected a declaration	@@fn main() { println(1) }⏎// hey⏎This should fail
+2:1 this file has a function `main`, which its statements belong in	@@fn main() { println(1) }⏎This
+2:1 unexpected `This`, expected a declaration	@@fn main() { println(1) }⏎This should cause an error!
+2:6 unexpected `should`, expected the end of the line	@@// This is⏎This should cause an error!
+2:1 unexpected `}`	@@fn main() { println(1) }⏎}
+2:1 unexpected `)`	@@fn main() { println(1) }⏎)
+2:1 this file has a function `main`, which its statements belong in	@@fn main() { println(1) }⏎1 + 1
+2:1 this file has a function `main`, which its statements belong in	@@fn main() { println(1) }⏎println(2)
+-	@@struct C.Foo⏎struct Ho { f C.Foo }⏎fn main() {}
+4:15 nobody knows what `Foo` has, so a field can only be a reference to it: `&Foo`	@@@[typedef]⏎pub struct C.Foo⏎type Foo = C.Foo⏎struct Ho { f Foo }⏎fn main() {}
+4:15 nobody knows what `Foo` has, so a field can only be a reference to it: `&Foo`	@@@[typedef]⏎pub struct C.Foo {}⏎type Foo = C.Foo⏎struct Ho { f Foo }⏎fn main() {}
+-	@@@[typedef]⏎pub struct C.Foo⏎type Foo = C.Foo⏎struct Ho { f &Foo }⏎fn main() {}
+-	@@@[typedef]⏎pub struct C.Foo⏎struct Ho { f C.Foo }⏎fn main() {}
+1:1 V runs no command for the flags of `#flag`: write them, or use `#pkgconfig`	@@#flag `pwd`⏎fn main() {}
+1:1 V runs no command for the flags of `#flag`: write them, or use `#pkgconfig`	@@#flag linux `pwd`⏎fn main() {}
+-	@@#flag -I/usr/include⏎fn main() {}
+-	@@#flga -I/usr/include⏎fn main() {}
+-	@@#inclde <a.h>⏎fn main() {}
+-	@@#include⏎fn main() {}
+-	@@#⏎fn main() {}
+-	@@#include "nope.h"⏎fn main() {}
+-	@@#include <nope.h>⏎fn main() {}
+-	@@#pkgconfig nope⏎fn main() {}
+-	@@#pkgconfig⏎fn main() {}
+1:1 expected the flags for the compiler of C after `#flag`	@@#flag⏎fn main() {}
+-	@@#define⏎fn main() {}
+2:6 undefined name of C `C.nope`: declare it, as in `__global C.nope int`	a := C.nope⏎println(a)
+-	mut a := 1⏎a = C.nope⏎println(a)
+-	mut a := 1⏎a = C.nope⏎b := C.nope⏎println(a + b)
+2:4 undefined name of C `C.nope`: declare it, as in `__global C.nope int`	if C.nope == 1 { println(1) }
+2:4 undefined name of C `C.nope`: declare it, as in `__global C.nope int`	if C.nope { println(1) }
+2:10 undefined name of C `C.nope`: declare it, as in `__global C.nope int`	a := 1 + C.nope⏎println(a)
+2:7 undefined name of C `C.nope`: declare it, as in `__global C.nope int`	a := [C.nope]⏎println(a)
+2:10 undefined name of C `C.nope`: declare it, as in `__global C.nope int`	a := int(C.nope)⏎println(a)
+2:7 undefined name of C `C.nope`: declare it, as in `__global C.nope int`	a := &C.nope⏎println(a)
+-	@@fn g(a int) {}⏎fn main() { g(C.nope) }
+-	@@fn g() int { return C.nope }⏎fn main() { g() }
+-	@@struct Ab { a int = C.nope }⏎fn main() { println(Ab{}) }
+-	@@struct Ab { a int }⏎fn main() { println(Ab{a: C.nope}) }
+-	@@enum En { a = C.nope }⏎fn main() { println(En.a) }
+-	@@fn C.nope() int⏎fn main() { a := C.nope⏎ println(a) }
+-	@@struct C.nope {}⏎fn main() { a := C.nope{}⏎ println(a) }
+-	@@struct C.nope {}⏎fn main() { a := sizeof(C.nope)⏎ println(a) }
+-	a := sizeof(C.nope)⏎println(a)
+-	a := C.stdin⏎println(a)
+-	a := C.environ⏎println(a)
+-	f := fn () int { return C.nope }⏎println(f())
+-	$if windows { println(C.nope) }
+-	@@fn C.hey(a int) int⏎fn main() { C.hey(C.nope) }
+2:22 `C.hey` expects 1 argument, got 2	@@fn C.hey(a int) int⏎fn main() { C.hey(1, C.nope) }
+-	@@fn C.hey(...voidptr) int⏎fn main() { C.hey(C.nope) }
+2:27 `C.Foo` has no field `b`	@@struct C.Foo { a int }⏎fn main() { println(C.Foo{b: C.nope}) }
+-	@@struct C.Foo { a int }⏎fn main() { println(C.Foo{a: C.nope}) }
+-	@@struct C.Foo { a int }⏎fn main() { println(C.Foo{C.nope}) }
+-	mut a := [1]⏎a << C.nope⏎println(a)
+-	mut a := map[string]int{}⏎a['a'] = C.nope⏎println(a)
+-	mut a := [1]⏎a[0] = C.nope⏎println(a)
+-	mut a := 1⏎a += C.nope⏎println(a)
+-	a := {'a': 1, 'b': C.nope}⏎println(a)
+-	mut a := ?int(1)⏎a = C.nope⏎println(a)
+2:6 undefined name `Yy`	a := Yy{}⏎println(a.g(C.nope))
+2:9 undefined name `noo`	println(noo(C.nope))
+2:9 undefined name `noo`	println(noo[C.nope])
+-	a := [1].contains(C.nope)⏎println(a)
+-	a := ?int(1)⏎println(a or { C.nope })
+2:1 unknown function of C `C.nope`: declare it, as in `fn C.nope(a int) int`	C.nope()
+2:6 unknown function of C `C.nope`: declare it, as in `fn C.nope(a int) int`	a := C.nope(1)⏎println(a)
+-	a := u8(1)⏎println(a in [C.nope])
+1:21 unknown attribute `a`: a struct with `@[attribute]` declares one	@@struct Ab { a int @[a: C.nope] }⏎fn main() { println(Ab{}) }
+-	@@interface In { a int }⏎fn g(a In) {}⏎fn main() { g(C.nope) }
+2:23 `f()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	@@fn f() !int { return 1 }⏎fn main() { a := ?int(f())⏎ println(a) }
+2:23 `f()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	@@fn f() !int { return 1 }⏎fn main() { a := !int(f())⏎ println(a) }
+2:26 `f()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	@@fn f() !int { return 1 }⏎fn main() { a := voidptr(f())⏎ println(a) }
+-	@@fn f() !int { return 1 }⏎fn g[T]() { a := f64(f())⏎ println(a) }⏎fn main() { g[int]() }
+-	@@fn f() !int { return 1 }⏎fn g[T]() { a := T(f())⏎ println(a) }⏎fn main() { g[int]() }
+2:25 `f()` returns `!string`: handle the error with an `or {}` block, or propagate it with `!`	@@fn f() !string { return '' }⏎fn main() { a := string(f())⏎ println(a) }
+2:18 undefined name `Nope`	@@fn f() !int { return 1 }⏎fn main() { a := Nope(f())⏎ println(a) }
+-	@@fn f() !int { return 1 }⏎fn main() { a := f64(f()!)⏎ println(a) }
+-	@@fn f() !int { return 1 }⏎fn main() { a := f64(f() or { 2 })⏎ println(a) }
+-	@@fn f() !int { return 1 }⏎fn g() { a := i64(unsafe { f() })⏎ println(a) }⏎fn main() { g() }
+-	@@fn f() !int { return 1 }⏎fn g() { a := i64(if true { f() } else { f() })⏎ println(a) }⏎fn main() { g() }
+1:11 a result cannot have a name of its own: write `!` where it is used	@@type Al = !int⏎fn f() !int { return 1 }⏎fn main() { a := Al(f())⏎ println(a) }
+-	mut a := 1⏎a = (C.nope)⏎println(a)
+-	mut a := [1]⏎a = [C.nope]⏎println(a)
+-	mut a := [1]⏎a = [1, C.nope]⏎println(a)
+-	mut a := 1⏎a = if true { C.nope } else { 1 }⏎println(a)
+-	mut a := 1⏎a = unsafe { C.nope }⏎println(a)
+-	mut a := 1⏎a, _ = C.nope, 2⏎println(a)
+-	for C.nope { println(1) }
+-	a := 1⏎match a { C.nope {} else {} }
+-	a := chan int{cap: C.nope}⏎println(a)
+1:1 V runs no command for the flags of `#flag`: write them, or use `#pkgconfig`	@@#flag windows `pwd`⏎fn main() {}
+1:1 V runs no command for the flags of `#flag`: write them, or use `#pkgconfig`	@@#flag `pwd` -lm⏎fn main() {}
+-	@@#include <a`b>⏎fn main() {}
+-	@@#pkgconfig `pwd`⏎fn main() {}
+2:1 undefined name `This`	@@// This is⏎This
+2:1 undefined name `this`	@@// This is⏎this
+1:1 undefined name `This`	@@This
+1:1 undefined name `this`	@@this
+1:6 unexpected `should`, expected the end of the line	@@This should
+1:6 unexpected `should`, expected the end of the line	@@This should cause
+1:6 unexpected `should`, expected the end of the line	@@this should cause
+1:9 unknown type `an`	@@This is an int
+1:9 unknown type `an`	@@this is an int
+1:6 unexpected `should`, expected the end of the line	@@This should cause an error!
+1:6 unexpected `should`, expected the end of the line	@@This should cause an error
+2:6 unexpected `should`, expected the end of the line	@@// hey⏎this should cause an error
+-	@@// only a comment
+1:5 expected a name after `.`	@@This.
+2:1 undefined name `x`	@@fn main() {⏎x⏎}
+2:1 undefined name `this`	@@module main⏎this
+2:1 the value of `os` is not used	@@import os⏎os
+1:31 undefined name `nope`	@@fn main() { mut a := []typeof(nope){}⏎ a << 1⏎ println(a) }
+-	@@const c = 1⏎struct Ab { a typeof(c) }⏎fn main() { println(Ab{}) }
+-	@@fn main() { x := 1⏎ y := map[string]typeof(x){}⏎ println(y) }
+2:25 undefined name `xx`	@@fn main() { x := 1⏎ y := map[string]typeof(xx){}⏎ println(y) }
+2:8 V converts nothing to the type of a value: write the type	@@fn main() { x := 1⏎ y := &typeof(xx)(x)⏎ println(y) }
+2:7 V converts nothing to the type of a value: write the type	@@fn main() { x := 1⏎ y := typeof(xx)(x)⏎ println(y) }
+2:7 V converts nothing to the type of a value: write the type	@@fn main() { x := 1⏎ y := typeof(x)(x)⏎ println(y) }
+2:15 V does not take the type of a value here: write the type	@@fn g[T]() {}⏎fn main() { g[typeof(nope)]() }
+3:4 V does not take the type of a value here: write the type	@@fn g[T]() {}⏎fn main() { x := 1⏎ g[typeof(x)]() }
+2:18 `int` has no field or method `y`	@@fn main() { x := 1⏎ a := []typeof(x.y){}⏎ println(a) }
+2:29 `g` expects `int` for `a`, not `string`	@@fn g(a int) int { return a }⏎fn main() { a := []typeof(g('a')){}⏎ println(a) }
+-	@@fn g(a int) int { return a }⏎fn main() { a := []typeof(g(1)){}⏎ println(a) }
+-	@@fn g() !int { return 1 }⏎fn main() { a := []typeof(g()){}⏎ println(a) }
+-	@@fn g() {}⏎fn main() { a := []typeof(g()){}⏎ println(a) }
+1:20 `typeof` needs something between the parentheses	@@fn main() { a := []typeof(){}⏎ println(a) }
+-	@@fn g[T](x T) { a := []typeof(x){}⏎ println(a) }⏎fn main() { g(1) }
+-	@@println(1) println(2)
+-	@@x := 1 y := 2⏎println(x + y)
+-	@@x := 1 println(x)
+-	@@x := 1; println(x)
+-	@@fn g() {}⏎g() g()
+-	@@for i in 0 .. 3 { println(i) } println(1)
+-	@@if true { println(1) } println(1)
+1:1 only `c`, `r` and `js` go before a string	@@this 'a'
+1:1 `mut` declares a variable, with `:=`: leave it out to change one that is there	@@mut x = 1
+-	@@return
+1:1 unexpected `strut`, expected a declaration	@@strut Foo {⏎	a int⏎}⏎fn main() {}
+2:4 `int` is a type, not a value	@@Foo {⏎	a int⏎}
+1:10 unexpected `:`, expected an expression	@@def foo():⏎	println(1)
+1:11 unexpected `println`, expected the end of the line: each `import` takes one module	@@import os println(1)
+2:6 expected module name	@@import os⏎import⏎
+-	@@# hey
+1:1 only `c`, `r` and `js` go before a string	@@include "a.h"
+1:1 undefined name `x`: use `:=` to declare it	@@x = 1
+1:4 `int` is a type, not a value	@@x: int = 1
+1:6 expected struct name	@@struct
+1:10 expected `{`	@@struct Foo
+1:1 invalid character `ñ`	@@ñandu x
+1:3 invalid character `ñ`	@@x ñandu
+2:9 `typeof` needs something between the parentheses	println(typeof().name)
+2:8 `typeof` needs something between the parentheses	a := []typeof(){}⏎println(a)
+2:16 unexpected `,`, expected `)`	a := []typeof(1, 2){}⏎println(a)
+2:17 unexpected `,`, expected `)`	println(typeof(1, 2).name)
+2:17 unexpected `,`, expected `)`	println(sizeof(1, 2))
+-	x := 1⏎a := ?typeof(x)(1)⏎println(a)
+3:7 V converts nothing to the type of a value: write the type	x := 1⏎a := &typeof(x)(0)⏎println(a)
+3:6 V converts nothing to the type of a value: write the type	x := 1⏎a := typeof(x)(0)⏎println(a)
+-	x := 1⏎a := typeof(x){}⏎println(a)
+-	x := 1⏎a := map[typeof(x)]int{}⏎println(a)
+3:9 the value of this is not used	x := 1⏎a := [2]typeof(x){}⏎println(a)
+-	x := 1⏎println(x as typeof(x))
+-	x := 1⏎println(sizeof(typeof(x)))
+-	x := 1⏎println(sizeof[typeof(x)]())
+3:10 V does not take the type of a value here: write the type	@@struct Bo[T] { a T }⏎fn main() { x := 1⏎ a := Bo[typeof(x)]{}⏎ println(a) }
+-	@@struct Bo { a int }⏎fn main() { x := Bo{}⏎ a := typeof(x){}⏎ println(a) }
+3:16 the value of this is not used	@@struct Bo { a int }⏎fn main() { x := Bo{}⏎ a := typeof(x){a: 1}⏎ println(a) }
+3:17 the value of this is not used	@@struct Bo { a int }⏎fn main() { x := Bo{}⏎ a := &typeof(x){a: 1}⏎ println(a) }
+3:4 V does not take the type of a value here: write the type	@@fn g[T](x T) {}⏎fn main() { x := 1⏎ g[typeof(x)](1) }
+-	@@fn g[T](x T) T { a := []typeof(x){}⏎ println(a)⏎ return x }⏎fn main() { g(1) }
+-	@@fn g[T](x T) T { a := ?typeof(x)(1)⏎ println(a)⏎ return x }⏎fn main() { g(1) }
+-	@@fn g(x int) typeof(x) { return x }⏎fn main() { g(1) }
+-	@@fn g(x int, y typeof(x)) {}⏎fn main() { g(1, 2) }
+-	@@const x = 1⏎type Al = typeof(x)⏎fn main() { println(Al(1)) }
+-	@@const x = 1⏎fn g(a typeof(x)) {}⏎fn main() { g(1) }
+-	@@const x = 1⏎fn g(a typeof(x)) {}⏎fn main() { g('a') }
+-	x := ?int(1)⏎a := typeof(x).payload_type(1)⏎println(a)
+-	x := ?int(1)⏎a := []typeof(x).payload_type{}⏎println(a)
+2:6 a reference cannot be made of `0`: the one to nothing is `unsafe { nil }`	x := &int(0)⏎a := typeof(x).pointee_type(1)⏎println(a)
+2:15 V does not take the type of a value here: write the type	@@fn g[T](x T) {}⏎fn main() { g[typeof(1)](1) }
+-	@@fn g[T](x T) {}⏎fn h[T](x T) { g[typeof(x)](x) }⏎fn main() { h(1) }
+-	@@struct Bo[T] { a T }⏎fn h(a Bo[typeof(1)]) {}⏎fn main() { h(Bo[int]{}) }
+-	@@struct Bo[T] { a T }⏎struct Ho { a Bo[typeof(1)] }⏎fn main() { println(Ho{}) }
+-	@@fn g[T](x []T) {}⏎fn main() { x := 1⏎ g[[]typeof(x)]([[1]]) }
+3:15 V converts nothing to the type of a value: write the type	x := 1⏎println(x in [typeof(x)(1)])
+-	x := 1⏎a := []typeof(x){len: 1}⏎println(a)
+3:16 V converts nothing to the type of a value: write the type	x := 1⏎a := unsafe { &typeof(x)(0) }⏎println(a)
+-	@@@[typedef]⏎struct C.Foo {⏎	a int⏎}⏎type Foo = C.Foo⏎struct Ho { f Foo }⏎fn main() {}
+-	@@struct C.Foo⏎type Foo = C.Foo⏎struct Ho { f Foo }⏎fn main() {}
+-	@@struct C.Foo {}⏎type Foo = C.Foo⏎struct Ho { f Foo }⏎fn main() {}
+5:15 nobody knows what `Bar` has, so a field can only be a reference to it: `&Bar`	@@@[typedef]⏎struct C.Foo {}⏎type Foo = C.Foo⏎type Bar = Foo⏎struct Ho { f Bar }⏎fn main() {}
+-	@@@[typedef]⏎struct C.Foo {}⏎type Foo = C.Foo⏎struct Ho { f ?Foo }⏎fn main() {}
+-	@@@[typedef]⏎struct C.Foo {}⏎type Foo = C.Foo⏎struct Ho { f []Foo }⏎fn main() {}
+-	@@@[typedef]⏎struct C.Foo {}⏎type Foo = C.Foo⏎struct Ho { f [2]Foo }⏎fn main() {}
+-	@@@[typedef]⏎struct C.Foo {}⏎type Foo = C.Foo⏎struct Ho { Foo }⏎fn main() {}
+-	@@@[typedef]⏎struct C.Foo {}⏎type Foo = C.Foo⏎struct C.Ho { f Foo }⏎fn main() {}
+4:18 nobody knows what `Foo` has, so a field can only be a reference to it: `&Foo`	@@@[typedef]⏎struct C.Foo {}⏎type Foo = C.Foo⏎struct Ho[T] { f Foo⏎ t T }⏎fn main() {}
+-	@@@[typedef]⏎struct C.Foo {}⏎type Foo = &C.Foo⏎struct Ho { f Foo }⏎fn main() {}
+4:15 nobody knows what `Foo` has, so a field can only be a reference to it: `&Foo`	@@@[typedef]⏎union C.Foo {}⏎type Foo = C.Foo⏎struct Ho { f Foo }⏎fn main() {}
+4:14 nobody knows what `Foo` has, so a field can only be a reference to it: `&Foo`	@@@[typedef]⏎struct C.Foo {}⏎type Foo = C.Foo⏎union Ho { f Foo⏎ g int }⏎fn main() {}
+-	@@@[typedef]⏎struct C.Foo {}⏎type Foo = C.Foo⏎interface Ho { f Foo }⏎fn main() {}
+-	@@@[typedef]⏎struct C.Foo {}⏎type Foo = C.Foo⏎fn g(a Foo) Foo { return a }⏎fn main() {}
+-	@@type C.Foo = voidptr⏎type Foo = C.Foo⏎struct Ho { f Foo }⏎fn main() {}

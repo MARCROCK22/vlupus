@@ -296,21 +296,9 @@ func (c *checker) comptimeBlock(x *syntax.Unsafe) {
 	c.atCompileTime(x.Body)
 }
 
-// flag reports cond, the whole condition of a `$if` that V gets to, if it is nothing that V knows.
+// flag reports cond, the whole condition of a `$if` that V gets to, if it is a value of its own.
 func (c *checker) flag(cond syntax.Expr) {
 	switch x := cond.(type) {
-	case *syntax.Ident:
-		name := Plain(x.Name)
-		if name == "" || strings.HasPrefix(name, "@") || project.Knows(name) {
-			return
-		}
-		if o, _ := c.local(name); o != nil {
-			return
-		}
-		if o := c.lookupQuiet(name); o != nil && o.Kind == ConstObj {
-			return
-		}
-		c.rule(x, Warning, "undefined", "V only takes this with `-d "+x.Name+"`, and refuses it without that: `$if "+x.Name+" ? {` is for both")
 	case *syntax.Lit:
 		if x.Kind != syntax.KwTrue && x.Kind != syntax.KwFalse {
 			c.rule(x, Error, "condition", "the condition of a `$if` is a flag, a type or a comparison")

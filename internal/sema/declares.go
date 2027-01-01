@@ -198,6 +198,9 @@ func (c *checker) structRules(d *syntax.StructDecl, o *Object) {
 			c.embedded(f, t)
 		} else if i := slices.IndexFunc(in.fields, func(x *Object) bool { return x.Node == syntax.Node(f) }); i >= 0 {
 			t = in.fields[i].Type
+			if c.withoutFields(t) {
+				c.rule(f.Type, Error, "type", "nobody knows what `"+c.fmt(t)+"` has, so a field can only be a reference to it: `&"+c.fmt(t)+"`")
+			}
 		}
 		if t == nil || told || len(d.TypeParams) > 0 { // V says nothing of a circle with a generic struct
 			continue
@@ -215,6 +218,21 @@ func (c *checker) structRules(d *syntax.StructDecl, o *Object) {
 			c.rule(d.Name, Error, "recursive", "`"+o.Name+"` has itself inside, through `"+fieldName(f, c.unit.File.Src)+"`: use a reference, `&`, or a list")
 		}
 	}
+}
+
+// withoutFields reports whether t is another name for a struct of C that is declared as `@[typedef]` and has
+// no fields.
+func (c *checker) withoutFields(t Type) bool {
+	n, ok := t.(*Named)
+	if !ok || !c.isAlias(n) {
+		return false
+	}
+	of, ok := c.under(n).(*Named)
+	if !ok || of.Mod != "C" {
+		return false
+	}
+	o := c.w.decl(c.pkg, of)
+	return o != nil && o.Kind == StructObj && !o.Unsure && o.HasAttr("typedef") && len(c.w.info(o).fields) == 0 && len(c.w.info(o).embeds) == 0
 }
 
 func fieldName(f *syntax.Field, src string) string {

@@ -618,8 +618,13 @@ func (p *parser) file(f *File) {
 	for {
 		p.skipSemis()
 		if p.k() == EOF {
-			if (f.Module == nil || f.Module.Name.Name == "main") && p.sound(f) {
+			if !p.sound(f) {
+				return
+			}
+			if f.Module == nil || f.Module.Name.Name == "main" {
 				p.whole(f)
+			} else {
+				p.besides(flat(f.Decls))
 			}
 			return
 		}
@@ -793,6 +798,21 @@ func (p *parser) whole(f *File) {
 			beside = d
 		}
 	}
+	if beside != nil && !main {
+		p.besides(all)
+	}
+}
+
+// besides reports a value that is in the line of another statement outside of functions, where it does nothing.
+func (p *parser) besides(all []Stmt) {
+	for i, next := range all[min(1, len(all)):] {
+		if !apart(p.src, all, i+1) && (isValue(all[i]) || isValue(next) && apart(p.src, all, i+2)) {
+			at, _ := slices.BinarySearchFunc(p.toks, next.Pos(), func(t Token, pos int) int { return int(t.Pos) - pos })
+			t := p.toks[at]
+			p.errorAt(t.Pos, t.End, "unexpected `"+p.describe(t)+"`, expected the end of the line")
+			return
+		}
+	}
 }
 
 // Compiled reports whether a statement is done while the code is compiled, as `$check()`. It can
@@ -814,10 +834,12 @@ func Compiled(x Expr) bool {
 // alone reports whether a statement does not share its line with the one before or after
 // it. Those of `cosnt a = 1` do, which may be a declaration.
 func alone(src string, all []Stmt, i int) bool {
-	apart := func(i int) bool {
-		return i == 0 || i == len(all) || strings.ContainsAny(src[all[i-1].End():all[i].Pos()], "\n;")
-	}
-	return apart(i) && apart(i+1)
+	return apart(src, all, i) && apart(src, all, i+1)
+}
+
+// apart reports whether the statement i is not in the line of the one before.
+func apart(src string, all []Stmt, i int) bool {
+	return i == 0 || i == len(all) || strings.ContainsAny(src[all[i-1].End():all[i].Pos()], "\n;")
 }
 
 func (p *parser) topLevel() Stmt {
@@ -3169,6 +3191,8 @@ func (p *parser) checkDirective() {
 		p.errorAt(t.Pos, t.End, "the program that runs a script goes in its first line")
 	case name == "flag" && rest == "":
 		p.errorAt(t.Pos, t.End, "expected the flags for the compiler of C after `#flag`")
+	case name == "flag" && strings.Contains(rest, "`"):
+		p.errorAt(t.Pos, t.End, "V runs no command for the flags of `#flag`: write them, or use `#pkgconfig`")
 	case name == "line":
 		if !t.NL {
 			p.errorAt(t.Pos, t.End, "`#line` goes in a line of its own")

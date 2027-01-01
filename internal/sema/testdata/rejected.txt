@@ -4515,3 +4515,56 @@ fn main() {
 	mut c := Counts(Shared{}) // ERROR `Shared` does not implement `Counts`: its method `add` has a `shared` receiver, which no interface asks for
 	c.add()
 }
+-- what_a_cast_is_given.v --
+type Meters = f64
+type Any = int | string
+
+fn read() !int {
+	return 1
+}
+
+fn main() {
+	a := f64(read()) // ERROR `read()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`
+	b := Meters(read()!)
+	c := Any(read()) // ERROR `read()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`
+	d := ?int(read()) // ERROR `read()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`
+	e := i64(read() or { 0 })
+	println('${a} ${b} ${c} ${d} ${e}')
+	x := 1
+	f := []typeof(x){}
+	g := []typeof(y){} // ERROR undefined name `y`
+	h := typeof(x)(2) // ERROR V converts nothing to the type of a value: write the type
+	println('${f} ${g} ${h}')
+}
+-- names_of_c_that_nobody_declares.v --
+fn C.known() int
+
+@[typedef]
+struct C.Opaque {}
+
+type Opaque = C.Opaque
+
+struct Holder {
+	a &Opaque = unsafe { nil }
+	b Opaque // ERROR nobody knows what `Opaque` has, so a field can only be a reference to it: `&Opaque`
+	c int = C.of_a_header
+}
+
+fn take(n int) {
+	println(n)
+}
+
+fn main() {
+	mut a := C.first // ERROR undefined name of C `C.first`: declare it, as in `__global C.first int`
+	a = C.second
+	take(C.third)
+	b := C.fourth + 1 // ERROR undefined name of C `C.fourth`: declare it, as in `__global C.fourth int`
+	if C.fifth == 2 { // ERROR undefined name of C `C.fifth`: declare it, as in `__global C.fifth int`
+		println(C.UPPER)
+	}
+	c := [1, 2][C.sixth] // ERROR undefined name of C `C.sixth`: declare it, as in `__global C.sixth int`
+	d := i64(C.seventh) // ERROR undefined name of C `C.seventh`: declare it, as in `__global C.seventh int`
+	println('${a} ${b} ${c} ${d}')
+	println(sizeof(C.eighth))
+	println(C.known)
+}
