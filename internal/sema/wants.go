@@ -87,7 +87,7 @@ func (c *checker) integers(x *syntax.Range, lo, hi Type) {
 		x syntax.Expr
 		t Type
 	}{{x.Lo, lo}, {x.Hi, hi}} {
-		if e.x != nil && c.notInteger(e.t) {
+		if e.x != nil && (c.notInteger(e.t) || e.t != nil && isAddress(c.under(e.t)) && c.plain() && !c.isReference(e.x)) {
 			c.errorf(e.x, "range", "a range goes from an integer to another, and this is `"+c.fmt(settle(e.t))+"`")
 			return
 		}
@@ -105,6 +105,9 @@ func (c *checker) notIterable(x syntax.Expr, t Type) {
 			return u == String
 		}
 	}) {
+		if c.choices(x) == nil {
+			c.errorf(x, "for", "`"+c.fmt(t)+"` has no elements to iterate over: ask first which of its types it is")
+		}
 		return // it can be one of its lists, in the branch of a `match` for several of them
 	}
 	if ok || c.certainly(t) != nil {

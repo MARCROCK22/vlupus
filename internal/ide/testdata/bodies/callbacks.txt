@@ -1,0 +1,58 @@
+module main
+
+interface Aa { h() }
+struct Bb { s string }
+fn (b Bb) h() {}
+type Su = Bb | string
+enum Ee { a b }
+fn hh(a Aa) bool { return true }
+fn hs(a Su) int { return 1 }
+fn hv(a Su) {}
+===
+2:10 `filter` needs a `bool` for each element, not `&Bb`	mut l := []&Bb{}⏎l.filter(it)
+2:15 `filter` needs a `bool` for each element, not `&Bb`	mut l := []&Bb{}⏎y := l.filter(it)⏎println(y)
+2:15 `filter` needs a `bool` for each element, not `string`	mut l := []&Bb{}⏎y := l.filter(it.s)⏎println(y)
+2:15 `filter` needs a `bool` for each element, not `Aa`	mut l := []Aa{}⏎y := l.filter(it)⏎println(y)
+2:12 `any` needs a `bool` for each element, not `Aa`	mut l := []Aa{}⏎y := l.any(it)⏎println(y)
+2:12 `all` needs a `bool` for each element, not `Aa`	mut l := []Aa{}⏎y := l.all(it)⏎println(y)
+2:14 `count` needs a `bool` for each element, not `Aa`	mut l := []Aa{}⏎y := l.count(it)⏎println(y)
+-	mut l := []Aa{}⏎y := l.filter(hh)⏎println(y)
+-	mut l := []Aa{}⏎y := l.filter(hh(it))⏎println(y)
+2:15 `filter` needs a `bool` for each element, not `int`	mut l := []Su{}⏎y := l.filter(hs)⏎println(y)
+2:15 `filter` needs a `bool` for each element, not `int`	mut l := []Su{}⏎y := l.filter(hs(it))⏎println(y)
+2:15 `filter` needs a `bool` for each element, and this gives nothing	mut l := []Su{}⏎y := l.filter(hv(it))⏎println(y)
+2:15 `filter` needs a function that gives a value	mut l := []Su{}⏎y := l.filter(hv)⏎println(y)
+2:15 `filter` needs a `bool` for each element, not `[]Su`	mut l := []Su{}⏎y := l.filter([it])⏎println(y)
+2:15 `filter` needs a `bool` for each element, not `int`	mut l := []Su{}⏎y := l.filter(1)⏎println(y)
+2:15 `filter` needs a `bool` for each element, not `string`	mut l := []Su{}⏎y := l.filter('a')⏎println(y)
+-	mut l := []Su{}⏎y := l.filter(true)⏎println(y)
+-	mut l := []Su{}⏎y := l.filter(nil)⏎println(y)
+2:15 `filter` needs a `bool` for each element, not `none`	mut l := []Su{}⏎y := l.filter(none)⏎println(y)
+2:19 the lambda has to give a `bool`, not a `Su`	mut l := []Su{}⏎y := l.filter(|x| x)⏎println(y)
+2:15 `filter` needs a `bool` for each element, not `int`	mut l := []Su{}⏎y := l.filter(|x| 1)⏎println(y)
+2:15 `filter` needs a `bool` for each element, not `int`	mut l := []Su{}⏎y := l.filter(fn (x Su) int { return 1 })⏎println(y)
+2:15 `filter` gives `Su` to its function, which takes `int`	mut l := []Su{}⏎y := l.filter(fn (x int) bool { return true })⏎println(y)
+2:12 `any` needs a `bool` for each element, not `int`	mut l := []Su{}⏎y := l.any(1)⏎println(y)
+2:12 `any` needs a `bool` for each element, not `none`	mut l := []Su{}⏎y := l.any(none)⏎println(y)
+2:12 `any` needs a `bool` for each element, not `int`	mut l := []Su{}⏎y := l.any(hs)⏎println(y)
+2:12 `map` needs a function that gives a value	mut l := []Su{}⏎y := l.map(hv)⏎println(y)
+2:12 `map` needs a value for each element, and this gives nothing	mut l := []Su{}⏎y := l.map(hv(it))⏎println(y)
+-	mut l := []Su{}⏎y := l.map(none)⏎println(y)
+-	mut l := []Su{}⏎y := l.map(nil)⏎println(y)
+2:12 `int` is a type, not a value	mut l := []Su{}⏎y := l.map(int)⏎println(y)
+-	mut l := []Su{}⏎y := l.map(.a)⏎println(y)
+2:15 `.a` is a value of an enum, and this has to be `bool`	mut l := []Ee{}⏎y := l.filter(.a)⏎println(y)
+2:15 `filter` needs a `bool` for each element, not `Ee`	mut l := []Ee{}⏎y := l.filter(it)⏎println(y)
+2:6 `l.sort()` does not return a value	mut l := []Ee{}⏎y := l.sort(it)⏎println(y)
+2:8 undefined name `it`	mut l := []Ee{}⏎l.sort(it)
+2:8 `sort` only takes a comparison with `<` or `>`, such as `a < b`	mut l := []Ee{}⏎l.sort(a)
+2:8 `sort` only takes a comparison with `<` or `>`, such as `a < b`	mut l := []Ee{}⏎l.sort(a.b)
+2:8 `sort` only takes a comparison with `<` or `>`, such as `a < b`	mut l := []Ee{}⏎l.sort(1)
+2:8 `sort` only takes a comparison with `<` or `>`, such as `a < b`	mut l := []Ee{}⏎l.sort(a == b)
+2:8 cannot compare `Ee` with `int`	mut l := []Ee{}⏎l.sort(a < 1)
+2:8 `<` cannot be applied to `Ee`: only `==` and `!=` can	mut l := []Ee{}⏎l.sort(a < a)
+2:8 `<` cannot be applied to `Ee`: only `==` and `!=` can	mut l := []Ee{}⏎l.sort(a < b && a > b)
+2:8 `sort` only takes a comparison with `<` or `>`, such as `a < b`	mut l := []Ee{}⏎l.sort(true)
+2:15 `<` cannot be applied to `Ee`: only `==` and `!=` can	mut l := []Ee{}⏎l.sort(|a, b| a < b)
+2:8 `sort` needs a `bool` for each pair of elements, not `Ee`	mut l := []Ee{}⏎l.sort(|a| a)
+2:8 `sort` only takes a comparison with `<` or `>`, such as `a < b`	mut l := []Ee{}⏎l.sort(fn (a &Ee, b &Ee) int { return 1 })

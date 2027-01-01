@@ -220,7 +220,6 @@ type checker struct {
 	enclosed  syntax.Expr          // what the last parentheses that were read have
 	made      syntax.Expr          // the type of a literal, or its name
 	nameOnly  bool                 // V finds the types of the modules that are imported without their module
-	ending    *syntax.OrExpr       // that ends the block being typed, and need not have a value
 	imports   []*syntax.ImportDecl // the ones that have been used
 	// ends is the last call to a function that never returns.
 	ends      *syntax.Call
@@ -1688,9 +1687,6 @@ func (c *checker) blockValue(b *syntax.Block, want Type) (t Type, ends bool) {
 		}
 		switch st := st.(type) {
 		case *syntax.ExprStmt:
-			if or, ok := st.X.(*syntax.OrExpr); ok {
-				c.ending = or
-			}
 			if m, ok := st.X.(*syntax.MutExpr); ok { // V reads it as it does `mut x := 1`
 				c.mayMut = m
 			}

@@ -1,0 +1,72 @@
+module main
+
+struct Bb { s string }
+struct Cc {}
+interface Ii {}
+struct Ho { mut: n Nu e Ee i Ii o ?Nu l []Nu }
+enum Ee { a b }
+@[flag] enum Fl { a b }
+type Nu = Bb | int
+type Al = Nu
+fn fr() !int { return 1 }
+fn h() ?int { return 1 }
+fn vr() ! { }
+fn gn() Nu { return 1 }
+===
+2:48 this `else` is never used: the other branches are for everything that a `Nu` holds	n := Nu(1)⏎match n { Bb { println(1) } int { println(2) } else { } }
+2:48 this `else` is never used: the other branches are for everything that a `Nu` holds	n := Nu(1)⏎match n { Bb { println(1) } int { println(2) } else { println(3) } }
+2:34 this `else` is never used: the other branches are for everything that a `Nu` holds	n := Nu(1)⏎match n { Bb, int { println(1) } else { println(3) } }
+2:35 this `else` is never used: the other branches are for everything that a `Nu` holds	n := Nu(1)⏎x := match n { Bb { 1 } int { 2 } else { 3 } }⏎println(x)
+2:52 this `else` is never used: the other branches are for everything that a `Nu` holds	mut n := Nu(1)⏎match mut n { Bb { println(1) } int { println(2) } else { println(3) } }
+2:48 this `else` is never used: the other branches are for everything that a `Nu` holds	n := Al(Nu(1))⏎match n { Bb { println(1) } int { println(2) } else { println(3) } }
+1:51 this `else` is never used: the other branches are for everything that a `Nu` holds	match gn() { Bb { println(1) } int { println(2) } else { println(3) } }
+2:50 this `else` is never used: the other branches are for everything that a `Nu` holds	h := Ho{}⏎match h.n { Bb { println(1) } int { println(2) } else { println(3) } }
+2:53 this `else` is never used: the other branches are for everything that a `Nu` holds	h := Ho{}⏎match h.l[0] { Bb { println(1) } int { println(2) } else { println(3) } }
+-	h := Ho{}⏎match h.e { .a { println(1) } .b { println(2) } else { println(3) } }
+-	h := Ho{}⏎match h.i { Bb { println(1) } else { println(3) } }
+-	e := Ee.a⏎match e { .a { println(1) } .b { println(2) } else { println(3) } }
+-	e := Ee.a⏎x := match e { .a { 1 } .b { 2 } else { 3 } }⏎println(x)
+-	e := Fl.a⏎match e { .a { println(1) } .b { println(2) } else { println(3) } }
+-	e := true⏎match e { true { println(1) } false { println(2) } else { println(3) } }
+-	e := true⏎x := match e { true { 1 } false { 2 } else { 3 } }⏎println(x)
+2:18 this `else` is never used: the other branches are for everything that a `Nu` holds	n := Nu(1)⏎match n { Nu { } else { } }
+1:20 `println()` does not return a value	x := match 1 { 1 { println(1) } else { 1 } }⏎println(x)
+1:31 `println()` does not return a value	x := match 1 { 1 { 1 } else { println(1) } }⏎println(x)
+1:39 this `or` block must end with a value of type `int`, or leave with `return`, `continue`, `break` or `panic()`	x := match 1 { 1 { 1 } else { fr() or { } } }⏎println(x)
+2:19 `println()` does not return a value	mut x := 1⏎x = match 1 { 1 { println(1) } else { 1 } }⏎println(x)
+2:20 `println()` does not return a value	mut x := [1]⏎x << match 1 { 1 { println(1) } else { 1 } }⏎println(x)
+1:23 `println()` does not return a value	println(match 1 { 1 { println(1) } else { 1 } })
+1:26 `println()` does not return a value	x := Ho{n: match 1 { 1 { println(1) } else { 1 } }}⏎println(x)
+1:22 `println()` does not return a value	@int@return match 1 { 1 { println(1) } else { 1 } }
+1:22 `println()` does not return a value	@int@return match 1 { 1 { println(1) } else { println(1) } }
+1:22 `println()` does not return a value	@int@return match 1 { 1 { println(1) } 2 { return 1 } else { 1 } }
+-	@int@return match 1 { 1 { panic('') } else { 1 } }
+-	@int@return match 1 { 1 { exit(1) } else { 1 } }
+1:22 this branch must end with a value, or leave with `return`, `continue`, `break` or `panic()`	@int@return match 1 { 1 { x := 1 } else { 1 } }
+1:22 `println()` does not return a value	@!int@return match 1 { 1 { println(1) } else { 1 } }
+1:22 `println()` does not return a value	@?int@return match 1 { 1 { println(1) } else { 1 } }
+1:22 `println()` does not return a value	@!@return match 1 { 1 { println(1) } else { } }
+1:22 `println()` does not return a value	@!@return match 1 { 1 { println(1) } else { vr() } }
+1:22 a result needs an error, as in `error('...')`, and this branch gives `none`	@!int@return match 1 { 1 { none } else { 1 } }
+1:22 a result needs an error, as in `error('...')`, and this branch gives `none`	@!int@return match 1 { 1 { none } else { none } }
+1:18 a result needs an error, as in `error('...')`, and this branch gives `none`	@!int@return if true { none } else { 1 }
+1:18 this branch must give `int`, not `IError`	@?int@return if true { error('') } else { 1 }
+1:22 this branch must give `int`, not `IError`	@?int@return match 1 { 1 { error('') } else { 1 } }
+1:8 return value: `?int` must be unwrapped first, for example with `or {}`	@!int@return match 1 { 1 { h() } else { 1 } }
+1:8 return value: `!int` must be unwrapped first, for example with `or {}`	@?int@return match 1 { 1 { fr() } else { 1 } }
+1:8 return value: `!int` must be unwrapped first, for example with `or {}`	@?int@return if true { fr() } else { fr() }
+1:8 return value: `?int` must be unwrapped first, for example with `or {}`	@!int@return if true { h() } else { h() }
+1:8 return value: `?int` must be unwrapped first, for example with `or {}`	@!int@return if true { h() } else { 1 }
+1:18 this branch must give nothing, not `!int`	@!@return if true { fr() } else { vr() }
+1:8 return value: expected `!`, not `!int`: call it first, and `return` after it	@!@return if true { fr() } else { fr() }
+-	@!@return if true { vr() } else { error('') }
+1:32 this branch must give nothing, not `?int`	@!@return if true { vr() } else { h() }
+1:18 this branch must give `int`, not `!`	@!int@return if true { vr() } else { 1 }
+1:8 return value: expected `!int`, not `!`	@!int@return if true { vr() } else { vr() }
+1:8 return value: expected `?`, not `?int`: call it first, and `return` after it	@?@return if true { none } else { h() }
+1:18 this branch must give `string`, not `!int`	@!string@return if true { fr() } else { 'a' }
+1:18 this branch must give `string`, not `int`	@!string@return if true { 1 } else { 'a' }
+1:8 return value: expected `!string`, not `int`	@!string@return if true { 1 } else { 1 }
+1:8 return value: expected `?string`, not `int`	@?string@return if true { 1 } else { 1 }
+1:8 return value: expected `?string`, not `?int`	@?string@return if true { h() } else { none }
+1:8 return value: expected `?string`, not `?int`	@?string@return if true { h() } else { h() }

@@ -1,0 +1,509 @@
+module main
+
+interface Aa { h() }
+struct Bb { s string }
+struct Dd {}
+fn (b Bb) h() {}
+enum Ee { a b }
+@[flag]
+enum Fl { p q }
+type Su = Bb | string
+type In = int
+type St = string
+fn ff() {}
+fn fi(i int) int { return i }
+fn fo() ?int { return 1 }
+fn fr() !int { return 1 }
+fn fv() {}
+struct Ho {
+mut:
+	i int
+	u u8
+	j i64
+	w u64
+	s string
+	f f64
+	g f32
+	r rune
+	z bool
+	b Bb
+	d Dd
+	l []int
+	ls []string
+	lb []Bb
+	m map[string]int
+	o ?int
+	p &Bb = unsafe { nil }
+	pi &int = unsafe { nil }
+	v voidptr
+	n Su
+	a Aa
+	e Ee
+	fl Fl
+	t In
+	st St
+	c [3]int
+	ch chan int
+	fu fn () = ff
+	er IError
+	us usize
+	lp []&Bb
+	la []Aa
+	lv []voidptr
+	ln []Su
+	pl &map[string]int = unsafe { nil }
+	pb &u8 = unsafe { nil }
+	pc &char = unsafe { nil }
+	le []Ee
+	me map[Ee]int
+	un Un
+	th thread int
+	im i8
+	oa ?Bb
+}
+union Un { x int
+y f64 }
+===
+-	mut h := Ho{}⏎y := isreftype(h.i)⏎println(y)
+-	mut h := Ho{}⏎y := chan int{cap: h.u}⏎println(y)
+-	mut h := Ho{}⏎y := [1, h.j]⏎println(y)
+-	mut h := Ho{}⏎println(h.w)
+-	mut h := Ho{}⏎select { h.w { } }
+-	mut h := Ho{}⏎y := h.s.str()⏎println(y)
+-	mut h := Ho{}⏎mut y := h.g⏎y = h.g
+-	mut h := Ho{}⏎h.ch <- h.r
+-	mut h := Ho{}⏎if h.z { }
+-	mut h := Ho{}⏎defer { h.b }
+-	mut h := Ho{}⏎y := [h.d]⏎println(y)
+2:12 a `Dd` cannot give the rest of `Bb`: it has no field `s`	mut h := Ho{}⏎y := Bb{...h.d}⏎println(y)
+-	mut h := Ho{}⏎fi(...h.l)
+2:10 this list would share its elements with the field: use `clone()`	mut h := Ho{}⏎mut y := h.ls⏎y = h.ls
+2:6 the field `lb` is not `shared`: only that needs a `lock`, and can have one	mut h := Ho{}⏎lock h.lb { }
+-	mut h := Ho{}⏎println("${h.lb}")
+2:4 `fi` expects `int` here, and the list holds `Bb`	mut h := Ho{}⏎fi(...h.lb)
+2:9 `map[string]int` is neither an option nor a result, so it cannot be tested with `:=`	mut h := Ho{}⏎if y := h.m { println(y) }
+2:6 a map is not copied by assigning it: use `clone()`, or a reference to it	mut h := Ho{}⏎y := h.m or { panic("a") }⏎println(y)
+2:7 `map[string]int` cannot be the key of a map: only numbers, strings, enums and the like can	mut h := Ho{}⏎y := {h.m: 1}⏎println(y)
+-	mut h := Ho{}⏎y := isreftype(h.m)⏎println(y)
+2:4 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎if h.o { }
+2:5 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎for h.o { }
+2:8 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎assert h.o
+2:5 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎if !h.o { }
+2:9 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := if h.o { 1 } else { 2 }⏎println(y)
+2:9 value sent: `?int` must be unwrapped first, for example with `or {}`	mut h := Ho{}⏎h.ch <- h.o
+2:1 `<-` sends to a channel, and `?int` is not one	mut h := Ho{}⏎h.o <- 1
+2:8 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := <-h.o⏎println(y)
+2:12 this array holds `?int`, not `string`	mut h := Ho{}⏎y := [h.o, "a"]⏎println(y)
+2:10 this array holds `int`, not `?int`	mut h := Ho{}⏎y := [1, h.o]⏎println(y)
+2:17 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := []int{len: h.o}⏎println(y)
+2:17 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := []int{cap: h.o}⏎println(y)
+2:26 initial value: `?int` must be unwrapped first, for example with `or {}`	mut h := Ho{}⏎y := []int{len: 1, init: h.o}⏎println(y)
+2:20 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := chan int{cap: h.o}⏎println(y)
+2:14 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := [1,2,3][h.o..]⏎println(y)
+2:16 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := [1,2,3][..h.o]⏎println(y)
+2:12 field `s`: expected `string`, not `?int`	mut h := Ho{}⏎y := Bb{s: h.o}⏎println(y)
+2:13 no loop around this has the label `h`	mut h := Ho{}⏎for { break h.o }
+-	mut h := Ho{}⏎y := isreftype(h.o)⏎println(y)
+2:4 `fi` expects `int` for `i`, not `?int`	mut h := Ho{}⏎fi(h.o)
+2:6 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := h.o.str()⏎println(y)
+-	mut h := Ho{}⏎defer { h.pi }
+2:13 this array holds `&int`, not `string`	mut h := Ho{}⏎y := [h.pi, "a"]⏎println(y)
+2:26 initial value: expected `int`, not `&int`: follow it with `*`	mut h := Ho{}⏎y := []int{len: 1, init: h.pi}⏎println(y)
+-	mut h := Ho{}⏎println("${h.v}")
+-	mut h := Ho{}⏎y := [...h.n]⏎println(y)
+2:4 `fi` expects `int` for `i`, not `Su`	mut h := Ho{}⏎fi(h.n)
+2:5 the condition of `for` must be a `bool`, not `Aa`	mut h := Ho{}⏎for h.a { }
+2:9 this `or` is never used: `Aa` is neither an option nor a result	mut h := Ho{}⏎y := h.a or { return }⏎println(y)
+2:12 field `s`: expected `string`, not `Aa`	mut h := Ho{}⏎y := Bb{s: h.a}⏎println(y)
+-	mut h := Ho{}⏎y := fn [h] () { println(h.a) }⏎y()
+2:10 `Aa` does not ask for a method `str`: add it to the interface, or use `'${h.a}'`	mut h := Ho{}⏎y := h.a.str()⏎println(y)
+2:4 the condition of `if` must be a `bool`, not `Ee`	mut h := Ho{}⏎if h.e { }
+2:8 the condition of `assert` must be a `bool`, not `Ee`	mut h := Ho{}⏎assert h.e
+2:4 `!` needs a `bool`, not `Ee`	mut h := Ho{}⏎if !h.e { }
+2:1 the value of this is not used	mut h := Ho{}⏎h.e
+2:14 the message of `assert` must be a `string`, not `Ee`	mut h := Ho{}⏎assert true, h.e
+2:9 value sent: expected `int`, not `Ee`	mut h := Ho{}⏎h.ch <- h.e
+2:1 `<-` sends to a channel, and `Ee` is not one	mut h := Ho{}⏎h.e <- 1
+2:6 `<-` receives from a channel, and `Ee` is not one	mut h := Ho{}⏎y := <-h.e⏎println(y)
+2:17 the `len` of an array must be an integer, not `Ee`	mut h := Ho{}⏎y := []int{len: h.e}⏎println(y)
+2:17 the `cap` of an array must be an integer, not `Ee`	mut h := Ho{}⏎y := []int{cap: h.e}⏎println(y)
+2:26 initial value: expected `int`, not `Ee`	mut h := Ho{}⏎y := []int{len: 1, init: h.e}⏎println(y)
+2:20 the `cap` of a channel must be an integer, not `Ee`	mut h := Ho{}⏎y := chan int{cap: h.e}⏎println(y)
+2:16 an index must be an integer, not `Ee`	mut h := Ho{}⏎y := [1,2,3][..h.e]⏎println(y)
+2:4 `...` needs a list, not `Ee`	mut h := Ho{}⏎fi(...h.e)
+2:1 assignment mismatch: 2 variables but 1 value	mut h := Ho{}⏎y, z := h.e⏎println(y)⏎println(z)
+2:7 only a call of a function runs in another thread, as in `spawn work()`	mut h := Ho{}⏎spawn h.fl
+-	mut h := Ho{}⏎println(h.fl)
+2:10 this array holds `int`, not `Fl`	mut h := Ho{}⏎y := [1, h.fl]⏎println(y)
+2:12 `...` takes the fields of a struct, and `Fl` is not one	mut h := Ho{}⏎y := Bb{...h.fl}⏎println(y)
+2:4 `fi` does not change this argument, so it cannot be `mut`	mut h := Ho{}⏎fi(mut h.fl)
+2:10 a `select` waits for a channel or for a time in nanoseconds, such as `time.second`, not for `Fl`	mut h := Ho{}⏎select { h.fl { } }
+2:8 `x74` does not return a value	mut h := Ho{}⏎return h.t
+-	mut h := Ho{}⏎y := [h.t, 1]⏎println(y)
+-	mut h := Ho{}⏎_ = h.st
+-	mut h := Ho{}⏎mut y := h.c⏎y = h.c
+-	mut h := Ho{}⏎y := <-h.ch⏎println(y)
+2:4 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎if h.fu { }
+2:5 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎for h.fu { }
+2:8 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎assert h.fu
+2:5 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎if !h.fu { }
+2:9 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎y := if h.fu { 1 } else { 2 }⏎println(y)
+2:6 the field `fu` is not `shared`: only that needs a `lock`, and can have one	mut h := Ho{}⏎lock h.fu { }
+2:14 an index must be an integer, not `fn ()`	mut h := Ho{}⏎y := [1,2,3][h.fu..]⏎println(y)
+2:16 an index must be an integer, not `fn ()`	mut h := Ho{}⏎y := [1,2,3][..h.fu]⏎println(y)
+-	mut h := Ho{}⏎y := sizeof(h.fu)⏎println(y)
+2:9 field `s`: expected `string`, not `IError`: its text is `.msg()`	mut h := Ho{}⏎y := Bb{h.er}⏎println(y)
+2:12 field `s`: expected `string`, not `IError`: its text is `.msg()`	mut h := Ho{}⏎y := Bb{s: h.er}⏎println(y)
+-	mut h := Ho{}⏎y := unsafe { h.er }⏎println(y)
+-	mut h := Ho{}⏎y := typeof(h.us).name⏎println(y)
+2:9 `[]&Bb` is neither an option nor a result, so it cannot be tested with `:=`	mut h := Ho{}⏎if y := h.lp { println(y) }
+2:10 this list would share its elements with the field: use `clone()`	mut h := Ho{}⏎mut y := h.lp⏎y = h.lp
+-	mut h := Ho{}⏎defer { h.la }
+2:13 no loop around this has the label `h`	mut h := Ho{}⏎for { break h.la }
+2:4 `fi` expects `int` here, and the list holds `Aa`	mut h := Ho{}⏎fi(...h.la)
+2:10 this list would share its elements with the field: use `clone()`	mut h := Ho{}⏎mut y := h.lv⏎y = h.lv
+-	mut h := Ho{}⏎y := sizeof(h.lv)⏎println(y)
+2:4 `fi` expects `int` here, and the list holds `Su`	mut h := Ho{}⏎fi(...h.ln)
+-	mut h := Ho{}⏎defer { h.pl }
+-	mut h := Ho{}⏎y := [h.pb]⏎println(y)
+2:13 this array holds `&u8`, not `string`	mut h := Ho{}⏎y := [h.pb, "a"]⏎println(y)
+2:26 initial value: expected `int`, not `&u8`: follow it with `*`	mut h := Ho{}⏎y := []int{len: 1, init: h.pb}⏎println(y)
+2:4 `fi` expects `int` for `i`, not `&u8`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎fi(h.pb)
+2:26 initial value: expected `int`, not `&char`: follow it with `*`	mut h := Ho{}⏎y := []int{len: 1, init: h.pc}⏎println(y)
+-	mut h := Ho{}⏎y := typeof(h.pc).name⏎println(y)
+2:4 `fi` expects `int` for `i`, not `&char`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎fi(h.pc)
+2:6 a map is not copied by assigning it: use `clone()`, or a reference to it	mut h := Ho{}⏎y := h.me or { 1 }⏎println(y)
+2:6 a map is not copied by assigning it: use `clone()`, or a reference to it	mut h := Ho{}⏎y := h.me or { return }⏎println(y)
+-	mut h := Ho{}⏎_ = h.me
+2:7 `map[Ee]int` cannot be the key of a map: only numbers, strings, enums and the like can	mut h := Ho{}⏎y := {h.me: 1}⏎println(y)
+2:4 `fi` expects `int` for `i`, not `map[Ee]int`	mut h := Ho{}⏎fi(h.me)
+2:9 value sent: expected `int`, not `Un`	mut h := Ho{}⏎h.ch <- h.un
+2:17 the `len` of an array must be an integer, not `Un`	mut h := Ho{}⏎y := []int{len: h.un}⏎println(y)
+2:17 the `cap` of an array must be an integer, not `Un`	mut h := Ho{}⏎y := []int{cap: h.un}⏎println(y)
+2:20 the `cap` of a channel must be an integer, not `Un`	mut h := Ho{}⏎y := chan int{cap: h.un}⏎println(y)
+-	mut h := Ho{}⏎y := [...h.un]⏎println(y)
+2:12 a `Un` cannot give the rest of `Bb`: it has no field `s`	mut h := Ho{}⏎y := Bb{...h.un}⏎println(y)
+2:5 the condition of `for` must be a `bool`, not `thread int`	mut h := Ho{}⏎for h.th { }
+2:10 this `or` is never used: `thread int` is neither an option nor a result	mut h := Ho{}⏎y := h.th or { return }⏎println(y)
+2:26 initial value: expected `int`, not `thread int`	mut h := Ho{}⏎y := []int{len: 1, init: h.th}⏎println(y)
+2:16 an index must be an integer, not `thread int`	mut h := Ho{}⏎y := [1,2,3][..h.th]⏎println(y)
+2:12 `...` takes the fields of a struct, and `thread int` is not one	mut h := Ho{}⏎y := Bb{...h.th}⏎println(y)
+-	mut h := Ho{}⏎y := unsafe { h.th }⏎println(y)
+2:9 the condition of `if` must be a `bool`, not `i8`	mut h := Ho{}⏎y := if h.im { 1 } else { 2 }⏎println(y)
+2:6 the field `im` is not `shared`: only that needs a `lock`, and can have one	mut h := Ho{}⏎lock h.im { }
+2:12 field `s`: expected `string`, not `i8`	mut h := Ho{}⏎y := Bb{s: h.im}⏎println(y)
+-	mut h := Ho{}⏎y := typeof(h.im).name⏎println(y)
+2:4 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎if h.oa { }
+2:5 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎for h.oa { }
+2:8 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎assert h.oa
+2:5 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎if !h.oa { }
+2:16 `or` value: expected `Bb`, not `int`	mut h := Ho{}⏎y := h.oa or { 1 }⏎println(y)
+2:9 value sent: expected `int`, not `?Bb`	mut h := Ho{}⏎h.ch <- h.oa
+2:1 `<-` sends to a channel, and `?Bb` is not one	mut h := Ho{}⏎h.oa <- 1
+2:8 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := <-h.oa⏎println(y)
+2:13 this array holds `?Bb`, not `int`	mut h := Ho{}⏎y := [h.oa, 1]⏎println(y)
+2:13 this array holds `?Bb`, not `string`	mut h := Ho{}⏎y := [h.oa, "a"]⏎println(y)
+2:10 this array holds `int`, not `?Bb`	mut h := Ho{}⏎y := [1, h.oa]⏎println(y)
+2:17 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := []int{len: h.oa}⏎println(y)
+2:17 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := []int{cap: h.oa}⏎println(y)
+2:26 initial value: expected `int`, not `?Bb`	mut h := Ho{}⏎y := []int{len: 1, init: h.oa}⏎println(y)
+2:20 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := chan int{cap: h.oa}⏎println(y)
+2:14 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := [1,2,3][h.oa..]⏎println(y)
+2:12 field `s`: expected `string`, not `?Bb`	mut h := Ho{}⏎y := Bb{s: h.oa}⏎println(y)
+-	mut h := Ho{}⏎y := typeof(h.oa).name⏎println(y)
+2:4 `fi` expects `int` for `i`, not `?Bb`	mut h := Ho{}⏎fi(h.oa)
+2:10 the value of this is not used	mut h := Ho{}⏎unsafe { h.oa }
+2:6 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := h.oa.str()⏎println(y)
+2:8 the condition of `assert` must be a `bool`, not `int`	mut h := Ho{}⏎assert 1
+2:4 `!` needs a `bool`, not `int`	mut h := Ho{}⏎if !1 { }
+2:14 the message of `assert` must be a `string`, not `int`	mut h := Ho{}⏎assert true, 1
+2:10 this array holds `int`, not `string`	mut h := Ho{}⏎y := [1, "a"]⏎println(y)
+-	mut h := Ho{}⏎y := [1,2,3][..1]⏎println(y)
+2:1 assignment mismatch: 2 variables but 1 value	mut h := Ho{}⏎y, z := 1⏎println(y)⏎println(z)
+2:4 only a call of a function runs in another thread, as in `spawn work()`	mut h := Ho{}⏎go -1
+2:1 `<-` sends to a channel, and `int` is not one	mut h := Ho{}⏎-1 <- 1
+2:6 `<-` receives from a channel, and `int` is not one	mut h := Ho{}⏎y := <--1⏎println(y)
+-	mut h := Ho{}⏎y := {-1: 1}⏎println(y)
+2:17 the `len` of an array cannot be negative	mut h := Ho{}⏎y := []int{len: -1}⏎println(y)
+2:17 the `cap` of an array cannot be negative	mut h := Ho{}⏎y := []int{cap: -1}⏎println(y)
+2:20 the `cap` of a channel cannot be negative	mut h := Ho{}⏎y := chan int{cap: -1}⏎println(y)
+2:14 an index cannot be negative: `#[]` counts from the end	mut h := Ho{}⏎y := [1,2,3][-1..]⏎println(y)
+2:16 an index cannot be negative: `#[]` counts from the end	mut h := Ho{}⏎y := [1,2,3][..-1]⏎println(y)
+2:12 `...` takes the fields of a struct, and `int` is not one	mut h := Ho{}⏎y := Bb{...-1}⏎println(y)
+-	mut h := Ho{}⏎y := {"a": 300}⏎println(y)
+2:4 `fi` does not change this argument, so it cannot be `mut`	mut h := Ho{}⏎fi(mut 300)
+-	mut h := Ho{}⏎println(1.5)
+2:4 `...` needs a list, not `float literal`	mut h := Ho{}⏎fi(...1.5)
+2:10 a `select` waits for a channel or for a time in nanoseconds, such as `time.second`, not for `f64`	mut h := Ho{}⏎select { 1.5 { } }
+2:8 `x171` does not return a value	mut h := Ho{}⏎return 1.0
+-	mut h := Ho{}⏎y := [1.0, 1]⏎println(y)
+-	mut h := Ho{}⏎y := {'a': 1}⏎println(y)
+2:6 only a variable or a field that is `shared` can have a `lock`, not ``a``	mut h := Ho{}⏎lock `a` { }
+-	mut h := Ho{}⏎y := {`a`: 1}⏎println(y)
+2:13 this is never reached	mut h := Ho{}⏎for { break `a` }
+-	mut h := Ho{}⏎y := if true { 1 } else { 2 }⏎println(y)
+2:6 only a variable or a field that is `shared` can have a `lock`, not `true`	mut h := Ho{}⏎lock true { }
+-	mut h := Ho{}⏎println("${[1]}")
+2:4 `fi` does not change this argument, so it cannot be `mut`	mut h := Ho{}⏎fi(mut [1])
+2:4 `fi` does not change this argument, so it cannot be `mut`	mut h := Ho{}⏎fi(mut ['a'])
+-	mut h := Ho{}⏎y := unsafe { ['a'] }⏎println(y)
+2:10 `nil` needs an `unsafe` block: `unsafe { nil }`	mut h := Ho{}⏎mut y := nil⏎y = nil
+2:1 `<-` cannot be used with `nil`: it can only be compared with `==` and `!=`	mut h := Ho{}⏎h.ch <- nil
+2:1 `<-` sends to a channel, and `voidptr` is not one	mut h := Ho{}⏎nil <- 1
+2:10 this `or` is never used: `none` cannot fail	mut h := Ho{}⏎y := none or { panic("a") }⏎println(y)
+2:5 `none` is nothing that could be left out: this line does nothing	mut h := Ho{}⏎_ = none
+2:10 a variable cannot be just `none`: give it a type, as in `?int(none)`	mut h := Ho{}⏎mut y := none⏎y = none
+2:9 value sent: expected `int`, not `none`	mut h := Ho{}⏎h.ch <- none
+2:1 `<-` sends to a channel, and `none` is not one	mut h := Ho{}⏎none <- 1
+2:7 an array cannot begin with `none`: write its type, as in `?int(none)`	mut h := Ho{}⏎y := [none]⏎println(y)
+2:7 an array cannot begin with `none`: write its type, as in `?int(none)`	mut h := Ho{}⏎y := [none, 1]⏎println(y)
+2:7 an array cannot begin with `none`: write its type, as in `?int(none)`	mut h := Ho{}⏎y := [none, "a"]⏎println(y)
+2:10 this array holds `int`, not `none`	mut h := Ho{}⏎y := [1, none]⏎println(y)
+2:12 `none` does not tell what the map holds: write its type, as in `?int(none)`	mut h := Ho{}⏎y := {"a": none}⏎println(y)
+2:17 the `len` of an array must be an integer, not `none`	mut h := Ho{}⏎y := []int{len: none}⏎println(y)
+2:17 the `cap` of an array must be an integer, not `none`	mut h := Ho{}⏎y := []int{cap: none}⏎println(y)
+2:26 initial value: expected `int`, not `none`	mut h := Ho{}⏎y := []int{len: 1, init: none}⏎println(y)
+-	mut h := Ho{}⏎y := [...none]⏎println(y)
+2:12 field `s`: expected `string`, not `none`	mut h := Ho{}⏎y := Bb{s: none}⏎println(y)
+2:4 `fi` expects `int` for `i`, not `none`	mut h := Ho{}⏎fi(none)
+2:6 `none` cannot be in an `unsafe` block: leave the block out	mut h := Ho{}⏎y := unsafe { none }⏎println(y)
+2:4 `.a` is a value of an enum, and this has to be `bool`	mut h := Ho{}⏎if .a { }
+2:5 `.a` is a value of an enum, and this has to be `bool`	mut h := Ho{}⏎for .a { }
+2:8 `.a` is a value of an enum, and this has to be `bool`	mut h := Ho{}⏎assert .a
+2:5 `.a` is a value of an enum, and this has to be `bool`	mut h := Ho{}⏎if !.a { }
+2:9 `.a` is a value of an enum, and this has to be `bool`	mut h := Ho{}⏎y := if .a { 1 } else { 2 }⏎println(y)
+2:8 this `or` is never used: `.a` cannot fail	mut h := Ho{}⏎y := .a or { 1 }⏎println(y)
+2:8 this `or` is never used: `.a` cannot fail	mut h := Ho{}⏎y := .a or { return }⏎println(y)
+2:8 `.a` is a value of an enum, and this has to be `void`	mut h := Ho{}⏎return .a
+2:9 nothing tells here which enum `.a` is of: write its name before the dot	mut h := Ho{}⏎println(.a)
+2:14 `.a` is a value of an enum, and this has to be `string`	mut h := Ho{}⏎assert true, .a
+2:9 `.a` is a value of an enum, and this has to be `int`	mut h := Ho{}⏎h.ch <- .a
+2:7 nothing tells here which enum `.a` is of: write its name before the dot	mut h := Ho{}⏎y := [.a, 1]⏎println(y)
+2:7 nothing tells here which enum `.a` is of: write its name before the dot	mut h := Ho{}⏎y := [.a, "a"]⏎println(y)
+2:17 `.a` is a value of an enum, and this has to be `int`	mut h := Ho{}⏎y := []int{len: .a}⏎println(y)
+2:26 `.a` is a value of an enum, and this has to be `int`	mut h := Ho{}⏎y := []int{len: 1, init: .a}⏎println(y)
+2:14 `.a` is a value of an enum, and this has to be `int`	mut h := Ho{}⏎y := [1,2,3][.a..]⏎println(y)
+2:17 undefined name `a`	mut h := Ho{}⏎y := [1,2,3][...a]⏎println(y)
+2:12 `.a` is a value of an enum, and this has to be `Bb`	mut h := Ho{}⏎y := Bb{....a}⏎println(y)
+2:9 `.a` is a value of an enum, and this has to be `string`	mut h := Ho{}⏎y := Bb{.a}⏎println(y)
+2:12 `.a` is a value of an enum, and this has to be `string`	mut h := Ho{}⏎y := Bb{s: .a}⏎println(y)
+2:7 `.a` is a value of an enum, and this has to be `[]int`	mut h := Ho{}⏎fi(....a)
+2:26 nothing tells here which enum `.a` is of: write its name before the dot	mut h := Ho{}⏎y := fn [h] () { println(.a) }⏎y()
+2:4 this is a function, not what it returns: call it with `ff()`	mut h := Ho{}⏎if ff { }
+2:5 this is a function, not what it returns: call it with `ff()`	mut h := Ho{}⏎for ff { }
+2:8 this is a function, not what it returns: call it with `ff()`	mut h := Ho{}⏎assert ff
+2:5 this is a function, not what it returns: call it with `ff()`	mut h := Ho{}⏎if !ff { }
+2:8 this `or` is never used: `fn ()` is neither an option nor a result	mut h := Ho{}⏎y := ff or { 1 }⏎println(y)
+2:8 this `or` is never used: `fn ()` is neither an option nor a result	mut h := Ho{}⏎y := ff or { panic("a") }⏎println(y)
+2:8 this `or` is never used: `fn ()` is neither an option nor a result	mut h := Ho{}⏎y := ff or { return }⏎println(y)
+2:1 the value of `ff` is not used	mut h := Ho{}⏎ff
+2:6 `ff` is not `shared`: only that needs a `lock`, and can have one	mut h := Ho{}⏎lock ff { }
+-	mut h := Ho{}⏎y := {"a": ff}⏎println(y)
+2:14 an index must be an integer, not `fn ()`	mut h := Ho{}⏎y := [1,2,3][ff..]⏎println(y)
+2:13 `sizeof` takes `ff` for the name of a type here: measure its type, as in `sizeof(int)`, or a variable that holds it	mut h := Ho{}⏎y := sizeof(ff)⏎println(y)
+2:10 the value of `ff` is not used	mut h := Ho{}⏎unsafe { ff }
+2:4 `fo()` returns `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎if fo() { }
+2:5 `fo()` returns `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎for fo() { }
+2:8 `fo()` returns `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎assert fo()
+2:5 `fo()` returns `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎if !fo() { }
+2:9 `fo()` returns `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := if fo() { 1 } else { 2 }⏎println(y)
+2:9 `fo()` returns `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.ch <- fo()
+2:8 `fo()` returns `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := <-fo()⏎println(y)
+-	mut h := Ho{}⏎y := [fo()]⏎println(y)
+2:17 `fo()` returns `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := []int{len: fo()}⏎println(y)
+2:17 `fo()` returns `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := []int{cap: fo()}⏎println(y)
+2:26 `fo()` returns `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := []int{len: 1, init: fo()}⏎println(y)
+2:20 `fo()` returns `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := chan int{cap: fo()}⏎println(y)
+2:14 `fo()` returns `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := [1,2,3][fo()..]⏎println(y)
+2:16 `fo()` returns `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := [1,2,3][..fo()]⏎println(y)
+2:6 `fo()` returns `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := fo().str()⏎println(y)
+2:4 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	mut h := Ho{}⏎if fr() { }
+2:5 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	mut h := Ho{}⏎for fr() { }
+2:8 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	mut h := Ho{}⏎assert fr()
+2:5 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	mut h := Ho{}⏎if !fr() { }
+2:10 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	mut h := Ho{}⏎mut y := fr()⏎y = fr()
+-	mut h := Ho{}⏎println("${fr()}")
+2:9 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	mut h := Ho{}⏎h.ch <- fr()
+2:1 `<-` sends to a channel, and `!int` is not one	mut h := Ho{}⏎fr() <- 1
+2:8 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	mut h := Ho{}⏎y := <-fr()⏎println(y)
+2:10 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	mut h := Ho{}⏎y := [1, fr()]⏎println(y)
+2:12 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	mut h := Ho{}⏎y := {"a": fr()}⏎println(y)
+2:7 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	mut h := Ho{}⏎y := {fr(): 1}⏎println(y)
+2:17 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	mut h := Ho{}⏎y := []int{len: fr()}⏎println(y)
+2:17 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	mut h := Ho{}⏎y := []int{cap: fr()}⏎println(y)
+2:26 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	mut h := Ho{}⏎y := []int{len: 1, init: fr()}⏎println(y)
+2:20 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	mut h := Ho{}⏎y := chan int{cap: fr()}⏎println(y)
+2:14 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	mut h := Ho{}⏎y := [1,2,3][fr()..]⏎println(y)
+2:10 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	mut h := Ho{}⏎y := [...fr()]⏎println(y)
+2:9 field `s`: expected `string`, not `!int`	mut h := Ho{}⏎y := Bb{fr()}⏎println(y)
+2:12 field `s`: expected `string`, not `!int`	mut h := Ho{}⏎y := Bb{s: fr()}⏎println(y)
+2:4 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	mut h := Ho{}⏎fi(fr())
+2:9 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	mut h := Ho{}⏎y, z := fr()⏎println(y)⏎println(z)
+2:4 `fv()` does not return a value	mut h := Ho{}⏎if fv() { }
+2:5 `fv()` does not return a value	mut h := Ho{}⏎for fv() { }
+2:8 `fv()` does not return a value	mut h := Ho{}⏎assert fv()
+2:5 `fv()` does not return a value	mut h := Ho{}⏎if !fv() { }
+2:9 `fv()` does not return a value	mut h := Ho{}⏎y := if fv() { 1 } else { 2 }⏎println(y)
+2:9 `fv()` does not return a value	mut h := Ho{}⏎if y := fv() { println(y) }
+2:6 `fv()` does not return a value	mut h := Ho{}⏎y := fv() or { panic("a") }⏎println(y)
+2:5 `fv()` does not return a value	mut h := Ho{}⏎_ = fv()
+2:10 `fv()` does not return a value	mut h := Ho{}⏎mut y := fv()⏎y = fv()
+2:9 `fv()` does not return a value	mut h := Ho{}⏎println(fv())
+2:12 `fv()` does not return a value	mut h := Ho{}⏎println("${fv()}")
+2:14 `fv()` does not return a value	mut h := Ho{}⏎assert true, fv()
+2:9 `fv()` does not return a value	mut h := Ho{}⏎h.ch <- fv()
+2:8 `fv()` does not return a value	mut h := Ho{}⏎y := <-fv()⏎println(y)
+2:7 `fv()` does not return a value	mut h := Ho{}⏎y := [fv(), 1]⏎println(y)
+2:10 `fv()` does not return a value	mut h := Ho{}⏎y := [1, fv()]⏎println(y)
+2:17 `fv()` does not return a value	mut h := Ho{}⏎y := []int{len: fv()}⏎println(y)
+2:17 `fv()` does not return a value	mut h := Ho{}⏎y := []int{cap: fv()}⏎println(y)
+2:26 `fv()` does not return a value	mut h := Ho{}⏎y := []int{len: 1, init: fv()}⏎println(y)
+2:20 `fv()` does not return a value	mut h := Ho{}⏎y := chan int{cap: fv()}⏎println(y)
+2:14 `fv()` does not return a value	mut h := Ho{}⏎y := [1,2,3][fv()..]⏎println(y)
+2:16 `fv()` does not return a value	mut h := Ho{}⏎y := [1,2,3][..fv()]⏎println(y)
+2:10 `fv()` does not return a value	mut h := Ho{}⏎y := [...fv()]⏎println(y)
+2:12 `fv()` does not return a value	mut h := Ho{}⏎y := Bb{...fv()}⏎println(y)
+2:9 `fv()` does not return a value	mut h := Ho{}⏎y := Bb{fv()}⏎println(y)
+2:12 `fv()` does not return a value	mut h := Ho{}⏎y := Bb{s: fv()}⏎println(y)
+2:11 `fv()` does not return a value	mut h := Ho{}⏎y := dump(fv())⏎println(y)
+2:4 `fv()` does not return a value	mut h := Ho{}⏎fi(fv())
+2:26 `fv()` does not return a value	mut h := Ho{}⏎y := fn [h] () { println(fv()) }⏎y()
+2:15 `fv()` does not return a value	mut h := Ho{}⏎y := unsafe { fv() }⏎println(y)
+2:10 a `select` waits for a channel or for a time in nanoseconds, such as `time.second`, not for nothing	mut h := Ho{}⏎select { fv() { } }
+2:9 `fv()` does not return a value	mut h := Ho{}⏎y, z := fv()⏎println(y)⏎println(z)
+2:6 `fv()` does not return a value	mut h := Ho{}⏎y := fv().str()⏎println(y)
+-	mut h := Ho{}⏎println([]int{})
+2:13 this is never reached	mut h := Ho{}⏎for { break []int{} }
+-	mut h := Ho{}⏎y := isreftype({"a": 1})⏎println(y)
+2:7 `Bb` cannot be the key of a map: only numbers, strings, enums and the like can	mut h := Ho{}⏎y := {Bb{}: 1}⏎println(y)
+2:5 `Bb` is a type, not a value	mut h := Ho{}⏎for Bb { }
+2:1 the value of `Bb` is not used	mut h := Ho{}⏎Bb
+2:6 `Bb` is a type, not a value	mut h := Ho{}⏎lock Bb { }
+2:17 `Bb` is a type, not a value	mut h := Ho{}⏎y := []int{len: Bb}⏎println(y)
+2:13 `Bb` is a type, not a value: write `typeof[Bb]()`	mut h := Ho{}⏎y := typeof(Bb).name⏎println(y)
+2:4 `fi` does not change this argument, so it cannot be `mut`	mut h := Ho{}⏎fi(mut Bb)
+2:7 `Bb` is a type, not a value	mut h := Ho{}⏎fi(...Bb)
+2:10 the value of `Bb` is not used	mut h := Ho{}⏎unsafe { Bb }
+2:10 `Bb` is a type, not a value	mut h := Ho{}⏎select { Bb { } }
+2:9 `Bb` is a type, not a value	mut h := Ho{}⏎y, z := Bb⏎println(y)⏎println(z)
+2:9 `Bb` has no static function `str`	mut h := Ho{}⏎y := Bb.str()⏎println(y)
+2:1 the value of `int` is not used	mut h := Ho{}⏎int
+2:10 `int` is a type, not a value	mut h := Ho{}⏎mut y := int⏎y = int
+2:6 `int` is a type, not a value	mut h := Ho{}⏎lock int { }
+-	mut h := Ho{}⏎y := sizeof(int)⏎println(y)
+2:13 `int` is a type, not a value: write `typeof[int]()`	mut h := Ho{}⏎y := typeof(int).name⏎println(y)
+2:4 `fi` does not change this argument, so it cannot be `mut`	mut h := Ho{}⏎fi(mut int)
+2:7 `int` is a type, not a value	mut h := Ho{}⏎fi(...int)
+2:15 `int` is a type, not a value	mut h := Ho{}⏎y := unsafe { int }⏎println(y)
+2:9 `int` is a type, not a value	mut h := Ho{}⏎y, z := int⏎println(y)⏎println(z)
+2:13 `int.str` expects 1 argument, got 0	mut h := Ho{}⏎y := int.str()⏎println(y)
+2:4 this is a function, not what it returns: call it, as in `f()`	mut h := Ho{}⏎if fn () {} { }
+2:5 this is a function, not what it returns: call it, as in `f()`	mut h := Ho{}⏎for fn () {} { }
+2:8 this is a function, not what it returns: call it, as in `f()`	mut h := Ho{}⏎assert fn () {}
+2:5 this is a function, not what it returns: call it, as in `f()`	mut h := Ho{}⏎if !fn () {} { }
+2:9 this is a function, not what it returns: call it, as in `f()`	mut h := Ho{}⏎y := if fn () {} { 1 } else { 2 }⏎println(y)
+2:20 `or` value: expected `fn ()`, not `int`	mut h := Ho{}⏎y := fn () {} or { 1 }⏎println(y)
+2:6 only a variable or a field that is `shared` can have a `lock`, not `fn () {}`	mut h := Ho{}⏎lock fn () {} { }
+2:16 an index must be an integer, not `fn ()`	mut h := Ho{}⏎y := [1,2,3][..fn () {}]⏎println(y)
+-	mut h := Ho{}⏎println("${unsafe { nil }}")
+2:1 `<-` cannot be used with `nil`: it can only be compared with `==` and `!=`	mut h := Ho{}⏎h.ch <- unsafe { nil }
+2:1 `<-` sends to a channel, and `voidptr` is not one	mut h := Ho{}⏎unsafe { nil } <- 1
+2:10 a `select` waits for a channel or for a time in nanoseconds, such as `time.second`, not for nothing	mut h := Ho{}⏎select { unsafe { nil } { } }
+-	mut h := Ho{}⏎y := {"a": 1 + 2}⏎println(y)
+2:6 `+` cannot be applied to `int` and `string`	mut h := Ho{}⏎y := 1 + 2.str()⏎println(y)
+-	mut h := Ho{}⏎println("${c"a"}")
+2:13 this array holds `&u8`, not `string`	mut h := Ho{}⏎y := [c"a", "a"]⏎println(y)
+2:10 this array holds `int`, not `&u8`	mut h := Ho{}⏎y := [1, c"a"]⏎println(y)
+2:26 initial value: expected `int`, not `&u8`: follow it with `*`	mut h := Ho{}⏎y := []int{len: 1, init: c"a"}⏎println(y)
+2:20 the `cap` of a channel must be an integer, not `&u8`	mut h := Ho{}⏎y := chan int{cap: c"a"}⏎println(y)
+2:4 `fi` expects `int` for `i`, not `&u8`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎fi(c"a")
+2:17 the `len` of an array must be an integer, not `string`	mut h := Ho{}⏎y := []int{len: "${h.i}"}⏎println(y)
+2:17 the `cap` of an array must be an integer, not `string`	mut h := Ho{}⏎y := []int{cap: "${h.i}"}⏎println(y)
+2:20 the `cap` of a channel must be an integer, not `string`	mut h := Ho{}⏎y := chan int{cap: "${h.i}"}⏎println(y)
+2:12 `...` takes the fields of a struct, and `string` is not one	mut h := Ho{}⏎y := Bb{..."${h.i}"}⏎println(y)
+-	mut h := Ho{}⏎y := Bb{"${h.i}"}⏎println(y)
+2:4 `fi` expects `int` for `i`, not `string`	mut h := Ho{}⏎fi("${h.i}")
+2:5 the condition of `for` must be a `bool`, not `int`	mut h := Ho{}⏎for if h.z { 1 } else { 2 } { }
+2:29 this `or` is never used: `int` is neither an option nor a result	mut h := Ho{}⏎y := if h.z { 1 } else { 2 } or { return }⏎println(y)
+2:14 the message of `assert` must be a `string`, not `int`	mut h := Ho{}⏎assert true, if h.z { 1 } else { 2 }
+2:6 `<-` receives from a channel, and `int` is not one	mut h := Ho{}⏎y := <-if h.z { 1 } else { 2 }⏎println(y)
+-	mut h := Ho{}⏎y := []int{cap: if h.z { 1 } else { 2 }}⏎println(y)
+2:12 field `s`: expected `string`, not `int`	mut h := Ho{}⏎y := Bb{s: if h.z { 1 } else { 2 }}⏎println(y)
+2:10 a `select` waits for a channel or for a time in nanoseconds, such as `time.second`, not for nothing	mut h := Ho{}⏎select { if h.z { 1 } else { 2 } { } }
+2:1 assignment mismatch: 2 variables but 1 value	mut h := Ho{}⏎y, z := if h.z { 1 } else { 2 }⏎println(y)⏎println(z)
+2:8 a lambda can only be given for a function, and `bool` is expected here	mut h := Ho{}⏎assert |x| x
+2:5 `!` cannot be applied to a lambda, which can only be an argument: write `fn (...) ... {}` for a function that is a value	mut h := Ho{}⏎if !|x| x { }
+2:9 a lambda can only be given for a function, and `bool` is expected here	mut h := Ho{}⏎y := if |x| x { 1 } else { 2 }⏎println(y)
+2:6 nothing tells the types of what `|...|` takes here: write a function, as in `fn (a int) int { ... }`	mut h := Ho{}⏎y := |x| x or { 1 }⏎println(y)
+2:6 nothing tells the types of what `|...|` takes here: write a function, as in `fn (a int) int { ... }`	mut h := Ho{}⏎y := |x| x or { panic("a") }⏎println(y)
+2:6 nothing tells the types of what `|...|` takes here: write a function, as in `fn (a int) int { ... }`	mut h := Ho{}⏎y := |x| x or { return }⏎println(y)
+1:10 `Ho` does not define `|`	mut h := Ho{}⏎|x| x
+2:14 a lambda can only be given for a function, and `string` is expected here	mut h := Ho{}⏎assert true, |x| x
+1:10 `<-` only puts a value there: it gives none	mut h := Ho{}⏎|x| x <- 1
+2:8 `<-` cannot be applied to a lambda, which can only be an argument: write `fn (...) ... {}` for a function that is a value	mut h := Ho{}⏎y := <-|x| x⏎println(y)
+-	mut h := Ho{}⏎y := {"a": |x| x}⏎println(y)
+2:17 a lambda can only be given for a function, and `int` is expected here	mut h := Ho{}⏎y := []int{len: |x| x}⏎println(y)
+2:17 a lambda can only be given for a function, and `int` is expected here	mut h := Ho{}⏎y := []int{cap: |x| x}⏎println(y)
+2:26 a lambda can only be given for a function, and `int` is expected here	mut h := Ho{}⏎y := []int{len: 1, init: |x| x}⏎println(y)
+2:20 a lambda can only be given for a function, and `int` is expected here	mut h := Ho{}⏎y := chan int{cap: |x| x}⏎println(y)
+2:14 an index must be an integer, not a lambda	mut h := Ho{}⏎y := [1,2,3][|x| x..]⏎println(y)
+2:16 a lambda can only be given for a function, and `int` is expected here	mut h := Ho{}⏎y := [1,2,3][..|x| x]⏎println(y)
+2:10 `...` cannot be applied to a lambda, which can only be an argument: write `fn (...) ... {}` for a function that is a value	mut h := Ho{}⏎y := [...|x| x]⏎println(y)
+2:12 a lambda can only be given for a function, and `Bb` is expected here	mut h := Ho{}⏎y := Bb{...|x| x}⏎println(y)
+2:13 this is never reached	mut h := Ho{}⏎for { break |x| x }
+2:4 a lambda can only be given for a function, and `int` is expected here	mut h := Ho{}⏎fi(|x| x)
+2:4 `fi` does not change this argument, so it cannot be `mut`	mut h := Ho{}⏎fi(mut |x| x)
+2:7 a lambda can only be given for a function, and `[]int` is expected here	mut h := Ho{}⏎fi(...|x| x)
+2:9 a lambda can only be given for a function: write `fn (...) ... {}` for a function that is a value	mut h := Ho{}⏎y, z := |x| x⏎println(y)⏎println(z)
+2:10 this `or` is never used: `Bb` is neither an option nor a result	mut h := Ho{}⏎y := &h.b or { 1 }⏎println(y)
+2:7 only a call of a function runs in another thread, as in `spawn work()`	mut h := Ho{}⏎spawn &h.b
+2:26 initial value: expected `int`, not `&Bb`	mut h := Ho{}⏎y := []int{len: 1, init: &h.b}⏎println(y)
+2:4 `...` needs a list, not `&Bb`	mut h := Ho{}⏎fi(...&h.b)
+2:10 the value of this is not used	mut h := Ho{}⏎unsafe { &h.b }
+2:1 assignment mismatch: 2 variables but 1 value	mut h := Ho{}⏎y, z := &h.b⏎println(y)⏎println(z)
+2:6 `h.b.str()` has no address: keep it in a variable first	mut h := Ho{}⏎y := &h.b.str()⏎println(y)
+2:4 `h.fu()` does not return a value	mut h := Ho{}⏎if h.fu() { }
+2:5 `h.fu()` does not return a value	mut h := Ho{}⏎for h.fu() { }
+2:8 `h.fu()` does not return a value	mut h := Ho{}⏎assert h.fu()
+2:5 `h.fu()` does not return a value	mut h := Ho{}⏎if !h.fu() { }
+2:9 `h.fu()` does not return a value	mut h := Ho{}⏎if y := h.fu() { println(y) }
+2:6 `h.fu()` does not return a value	mut h := Ho{}⏎y := h.fu() or { 1 }⏎println(y)
+2:6 `h.fu()` does not return a value	mut h := Ho{}⏎y := h.fu() or { return }⏎println(y)
+2:5 `h.fu()` does not return a value	mut h := Ho{}⏎_ = h.fu()
+2:6 only a variable or a field that is `shared` can have a `lock`, not `h.fu()`	mut h := Ho{}⏎lock h.fu() { }
+2:9 `h.fu()` does not return a value	mut h := Ho{}⏎println(h.fu())
+2:12 `h.fu()` does not return a value	mut h := Ho{}⏎println("${h.fu()}")
+2:14 `h.fu()` does not return a value	mut h := Ho{}⏎assert true, h.fu()
+2:9 `h.fu()` does not return a value	mut h := Ho{}⏎h.ch <- h.fu()
+2:1 `<-` sends to a channel, and `void` is not one	mut h := Ho{}⏎h.fu() <- 1
+2:8 `h.fu()` does not return a value	mut h := Ho{}⏎y := <-h.fu()⏎println(y)
+2:7 `h.fu()` does not return a value	mut h := Ho{}⏎y := [h.fu(), 1]⏎println(y)
+2:10 `h.fu()` does not return a value	mut h := Ho{}⏎y := [1, h.fu()]⏎println(y)
+2:17 `h.fu()` does not return a value	mut h := Ho{}⏎y := []int{len: h.fu()}⏎println(y)
+2:17 `h.fu()` does not return a value	mut h := Ho{}⏎y := []int{cap: h.fu()}⏎println(y)
+2:26 `h.fu()` does not return a value	mut h := Ho{}⏎y := []int{len: 1, init: h.fu()}⏎println(y)
+2:20 `h.fu()` does not return a value	mut h := Ho{}⏎y := chan int{cap: h.fu()}⏎println(y)
+2:14 `h.fu()` does not return a value	mut h := Ho{}⏎y := [1,2,3][h.fu()..]⏎println(y)
+2:12 `h.fu()` does not return a value	mut h := Ho{}⏎y := Bb{...h.fu()}⏎println(y)
+2:9 `h.fu()` does not return a value	mut h := Ho{}⏎y := Bb{h.fu()}⏎println(y)
+2:11 `h.fu()` does not return a value	mut h := Ho{}⏎y := dump(h.fu())⏎println(y)
+2:4 `h.fu()` does not return a value	mut h := Ho{}⏎fi(h.fu())
+2:4 `fi` does not change this argument, so it cannot be `mut`	mut h := Ho{}⏎fi(mut h.fu())
+2:15 `h.fu()` does not return a value	mut h := Ho{}⏎y := unsafe { h.fu() }⏎println(y)
+2:10 a `select` waits for a channel or for a time in nanoseconds, such as `time.second`, not for nothing	mut h := Ho{}⏎select { h.fu() { } }
+2:9 `h.fu()` does not return a value	mut h := Ho{}⏎y, z := h.fu()⏎println(y)⏎println(z)
+2:6 `h.fu()` does not return a value	mut h := Ho{}⏎y := h.fu().str()⏎println(y)
+2:4 the condition of `if` must be a `bool`, not `IError`	mut h := Ho{}⏎if error("a") { }
+2:8 the condition of `assert` must be a `bool`, not `IError`	mut h := Ho{}⏎assert error("a")
+2:4 `!` needs a `bool`, not `IError`	mut h := Ho{}⏎if !error("a") { }
+2:9 `IError` is neither an option nor a result, so it cannot be tested with `:=`	mut h := Ho{}⏎if y := error("a") { println(y) }
+2:16 this `or` is never used: the call returns `IError`, not an option or a result	mut h := Ho{}⏎y := error("a") or { 1 }⏎println(y)
+2:16 this `or` is never used: the call returns `IError`, not an option or a result	mut h := Ho{}⏎y := error("a") or { panic("a") }⏎println(y)
+2:16 this `or` is never used: the call returns `IError`, not an option or a result	mut h := Ho{}⏎y := error("a") or { return }⏎println(y)
+2:8 `x436` does not return a value	mut h := Ho{}⏎return error("a")
+2:9 value sent: expected `int`, not `IError`	mut h := Ho{}⏎h.ch <- error("a")
+2:19 this array holds `IError`, not `string`	mut h := Ho{}⏎y := [error("a"), "a"]⏎println(y)
+2:16 an index must be an integer, not `IError`	mut h := Ho{}⏎y := [1,2,3][..error("a")]⏎println(y)
+2:9 field `s`: expected `string`, not `IError`: its text is `.msg()`	mut h := Ho{}⏎y := Bb{error("a")}⏎println(y)
+2:13 no loop around this has the label `error`	mut h := Ho{}⏎for { break error("a") }
+2:10 a `select` waits for a channel or for a time in nanoseconds, such as `time.second`, not for `IError`	mut h := Ho{}⏎select { error("a") { } }

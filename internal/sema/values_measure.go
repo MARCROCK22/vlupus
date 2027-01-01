@@ -1,0 +1,160 @@
+package sema
+
+import (
+	"strconv"
+
+	"github.com/MARCROCK22/vlupus/internal/syntax"
+)
+
+// This file has what V refuses of types where a value goes, and of lambdas where no function does. V
+// says nothing of some of these, and then cannot compile what it writes for them.
+
+// measured reports a, what x measures, a `sizeof` or an `isreftype`, if V takes what it begins with for the
+// name of a type, although it is none.
+func (c *checker) measured(x *syntax.Builtin, a syntax.Expr) {
+	if !c.ruled() {
+		return
+	}
+	if _, isType := c.info.typeOf(a).(*typeValue); isType {
+		return
+	}
+	size := x.Kind == syntax.KwSizeOf
+	first := leftmost(a)
+	switch y := first.(type) {
+	case *syntax.Ident:
+		if o, _ := c.local(Plain(y.Name)); o != nil || !size || foreign(y.Name) {
+			return
+		}
+		if o := c.lookupQuiet(Plain(y.Name)); o != nil {
+			if o.Kind != FnObj {
+				return
+			}
+		} else if _, isModule := c.info.typeOf(y).(*moduleRef); !isModule {
+			return
+		}
+	case *syntax.StructLit:
+		if y.Type == nil {
+			return
+		}
+		if l, ok := y.Type.(*syntax.ArrayType); ok && l.Len != nil && size && first == a {
+			return
+		}
+	case *syntax.FnLit:
+	case *syntax.Paren:
+		if !size || isNamed(y) && first == a {
+			return
+		}
+	case *syntax.Unary:
+		switch y.Op {
+		case syntax.Amp:
+			if lit, ok := leftmost(y.X).(*syntax.StructLit); !(ok && lit.Type != nil) && (!size || isNamed(y.X)) {
+				return
+			}
+		case syntax.Not:
+			if !size {
+				return
+			}
+		default:
+			return
+		}
+	default:
+		return
+	}
+	name := x.Kind.String()
+	c.errorf(a, "argument", "`"+name+"` takes `"+c.text(a)+"` for the name of a type here: measure its type, as in `"+name+"(int)`, or a variable that holds it")
+}
+
+// leftmost returns what x begins with.
+func leftmost(x syntax.Expr) syntax.Expr {
+	for {
+		switch y := x.(type) {
+		case *syntax.Call:
+			x = y.Fn
+		case *syntax.Selector:
+			x = y.X
+		case *syntax.Index:
+			x = y.X
+		case *syntax.Postfix:
+			x = y.X
+		case *syntax.Binary:
+			x = y.X
+		case *syntax.OrExpr:
+			x = y.X
+		default:
+			return x
+		}
+	}
+}
+
+// strayLambda reports the lambda x where something of type want goes, if that is no function.
+func (c *checker) strayLambda(x *syntax.Lambda, want Type) {
+	if !c.plain() || !known(want) || want == Void {
+		return
+	}
+	inner, _ := unwrap(c.option(want))
+	if !known(inner) || inner == Void || c.under(inner) == Voidptr || c.mayHoldFn(inner, 0) {
+		return
+	}
+	c.rule(x, Error, "mismatch", "a lambda can only be given for a function, and `"+c.fmt(want)+"` is expected here")
+}
+
+// mayHoldFn reports whether t is a function, or a sum type with one.
+func (c *checker) mayHoldFn(t Type, depth int) bool {
+	switch u := c.base(t).(type) {
+	case nil, *Fn, *TypeParam:
+		return true
+	case *Option:
+		return depth < 8 && c.mayHoldFn(u.Elem, depth+1)
+	case *Named:
+		o := c.w.decl(c.pkg, u)
+		if o == nil {
+			return true
+		}
+		if o.Kind == SumObj && depth < 8 {
+			for _, v := range c.w.info(o).variants {
+				if c.mayHoldFn(v, depth+1) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// unplacedLambda reports x if it is a lambda, in a place where nothing tells what its parameters are.
+func (c *checker) unplacedLambda(x syntax.Expr) bool {
+	l, ok := bare(x).(*syntax.Lambda)
+	if !ok || !c.ruled() {
+		return false
+	}
+	c.rule(l, Error, "misplaced", "a lambda can only be given for a function: write `fn (...) ... {}` for a function that is a value")
+	return true
+}
+
+// fitsLambda checks the lambda x, which gives got, against w, the function that is expected.
+func (c *checker) fitsLambda(x *syntax.Lambda, w *Fn, got Type) {
+	if !c.plain() {
+		return
+	}
+	if n := len(x.Params); n > len(w.Params) {
+		c.rule(x, Error, "count", "this lambda takes "+count(n, "value")+", but `"+c.fmt(w)+"` is given "+strconv.Itoa(len(w.Params)))
+		return
+	}
+	if !known(w.Ret) || w.Ret == Void || got == nil {
+		return
+	}
+	if got == Void {
+		c.noValue(x.Body)
+		return
+	}
+	if got == None {
+		if inner, wrapped := unwrap(c.option(w.Ret)); !wrapped && !c.assignable(inner, None) {
+			c.errorf(x.Body, "mismatch", "the lambda has to give a `"+c.fmt(w.Ret)+"`, not `none`")
+		}
+		return
+	}
+	a, b := c.nature(w.Ret), c.natureOf(x.Body, got)
+	if a != unclear && b != unclear && (a >= aString || b >= aString) && !c.assignable(w.Ret, got) {
+		c.errorf(x.Body, "mismatch", "the lambda has to give a `"+c.fmt(w.Ret)+"`, not a `"+c.fmt(settle(got))+"`")
+	}
+}

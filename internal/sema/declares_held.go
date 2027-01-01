@@ -346,7 +346,7 @@ func (c *checker) noAddress(x syntax.Expr, t Type, what string) bool {
 			return !field && ok && n != 0
 		}
 		return !field || !isNumber(u) || isFloat(u)
-	case *Array, *Fixed, *Map, *Chan:
+	case *Array, *Fixed, *Map, *Chan, *Thread:
 		return true
 	case *Named:
 		return !u.foreign()

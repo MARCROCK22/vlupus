@@ -251,86 +251,70 @@ func (in *Info) called(again []*Info, f func(*Unit, Diag)) {
 	}
 }
 
-// certain reports whether g, which is wrong in d with some types, is something that V tells of too.
-// It leaves out what comes from something else than names, fields and literals, whose types it does
-// not know well there.
+// certain reports whether g, which is wrong in d with some types, keeps the program from compiling.
+// V looks at less in the instance of a generic function, and what it lets by there fails in the C that
+// it writes, but for some things that work.
 func (c *checker) certain(d *syntax.FnDecl, g Diag) bool {
-	var at syntax.Node
-	param := false // it is in a `T{}`
-	is := func(n syntax.Node) bool { return int32(n.Pos()) == g.Span.P && int32(n.End()) == g.Span.E }
-	syntax.Walk(d.Body, func(n syntax.Node) bool {
-		if at != nil {
+	switch g.Code {
+	case "private", "propagate", "format", "undefined", "redefined", "key", "immutable", "condition":
+		return false
+	case "mismatch", "argument", "operand":
+		if between, added := ofNumbers(g.Msg); added || between && !isPlain(valueAt(d.Body, g.Span)) || worksInC(g.Msg) { // C converts them
 			return false
 		}
-		switch n := n.(type) {
-		case *syntax.StructLit:
-			if slices.ContainsFunc(n.Fields, func(f *syntax.Arg) bool { return is(f.X) }) {
-				id, ok := n.Type.(*syntax.Ident)
-				param = ok && slices.ContainsFunc(ParamsOf(d), func(p *syntax.Ident) bool { return p.Name == id.Name })
-			}
-		case *syntax.Arg:
-			return true
-		case *syntax.MatchBranch:
-			return !slices.ContainsFunc(n.Conds, func(x syntax.Expr) bool { return is(x) }) // nor these
-		case *syntax.AssignStmt:
-			if n.Op != syntax.Assign && len(n.Rhs) == 1 && is(n.Rhs[0]) {
-				at = n
-				return false
-			}
-		}
-		if is(n) {
-			at = n
-		}
-		return at == nil && int32(n.Pos()) <= g.Span.P && g.Span.E <= int32(n.End())
-	})
-	plain := func(xs ...syntax.Expr) bool {
-		return !slices.ContainsFunc(xs, func(x syntax.Expr) bool { return !isPlain(x) || !declaredPlainly(d.Body, x, 0) })
-	}
-	switch g.Code {
-	case "no-member", "mismatch", "operand":
-		if strings.Contains(g.Msg, "`voidptr`") || strings.Contains(g.Msg, "expected `&") { // V lets these
-			return false
-		}
-	}
-	switch g.Code {
-	case "no-member", "field-type", refused:
-		return true
-	case "constraint", "required":
-		return true
-	case "count":
-		return strings.HasPrefix(g.Msg, "this calls all") || strings.Contains(g.Msg, " field, got ") || strings.Contains(g.Msg, " fields, got ")
+		return !strings.Contains(g.Msg, "`voidptr`") && (!strings.Contains(g.Msg, "`bool` and `bool`") || len(g.Msg) > 2 && strings.Contains("+-*/%", g.Msg[1:2]))
 	case "guard":
-		x, ok := at.(syntax.Expr)
-		return ok && plain(x) && !tested(d.Body, x)
-	case "index":
-		x, ok := at.(*syntax.Index)
-		return ok && plain(x.X) && !tested(d.Body, x.X)
-	case "mismatch", "operand":
-		if strings.HasPrefix(g.Msg, "field `") { // V compares only these
-			return param
-		}
-		switch x := at.(type) {
-		case *syntax.Binary:
-			switch x.Op {
-			case syntax.AndAnd, syntax.OrOr, syntax.Amp, syntax.Pipe, syntax.Caret, syntax.Shl, syntax.Shr, syntax.UShr:
-				return false
-			}
-			if strings.Contains(g.Msg, "`chan ") || strings.Contains(g.Msg, "`thread") { // no operator takes them
-				return true
-			}
-			return plain(x.X, x.Y) && !tested(d.Body, x.X) && !tested(d.Body, x.Y)
-		case *syntax.Unary:
-			return x.Op != syntax.Star && x.Op != syntax.Amp && plain(x.X) && !tested(d.Body, x.X)
-		case *syntax.AssignStmt:
-			if strings.Contains(g.Msg, "`bool` and `bool`") { // V lets this
-				return false
-			}
-			return plain(x.Lhs...) && plain(x.Rhs...)
-		case *syntax.Ident, *syntax.Selector:
-			return plain(x.(syntax.Expr)) && !tested(d.Body, x.(syntax.Expr))
+		at := valueAt(d.Body, g.Span)
+		return at != nil && isPlain(at) && declaredPlainly(d.Body, at, 0) && !tested(d.Body, at)
+	}
+	return g.Severity == Error
+}
+
+// worksInC reports whether msg is of an operator that C has for numbers or for `bool`, which are numbers there.
+// V looks at it in no instance, and gives the number that `*` is asked to follow.
+func worksInC(msg string) bool {
+	op, rest, _ := strings.Cut(strings.TrimPrefix(msg, "`"), "`")
+	given, ok := strings.CutPrefix(rest, " needs a `bool`, not `")
+	if ok = ok && (op == "&&" || op == "||"); !ok {
+		if given, ok = strings.CutPrefix(rest, " needs a pointer, not `"); !ok {
+			return strings.HasPrefix(rest, " cannot be applied to `bool`: only ")
 		}
 	}
-	return false
+	b := basics[strings.TrimSuffix(given, "`")]
+	return b != nil && isNumber(b)
+}
+
+// valueAt returns the value of b that is written in sp, nil if there is none.
+func valueAt(b *syntax.Block, sp syntax.Span) (at syntax.Expr) {
+	syntax.Walk(b, func(n syntax.Node) bool {
+		if x, ok := n.(syntax.Expr); ok && at == nil && int32(n.Pos()) == sp.P && int32(n.End()) == sp.E {
+			at = x
+		}
+		return at == nil && int32(n.Pos()) <= sp.P && sp.E <= int32(n.End())
+	})
+	return at
+}
+
+// ofNumbers reports whether msg is of a number that is given for one of another type, and whether it is that of a list.
+func ofNumbers(msg string) (between, added bool) {
+	number := func(s string) bool {
+		_, s, _ = strings.Cut(s, "`")
+		s, _, _ = strings.Cut(s, "`")
+		b := basics[strings.TrimPrefix(s, "[]")]
+		return b != nil && isNumber(b)
+	}
+	if rest, ok := strings.CutPrefix(msg, "cannot append "); ok {
+		_, list, _ := strings.Cut(rest, " to ")
+		return false, number(rest) && number(list)
+	}
+	into := strings.HasPrefix(msg, "element: ")
+	after, holds := strings.CutPrefix(msg, "this array holds ")
+	if !holds {
+		_, after, _ = strings.Cut(msg, "expect")
+	}
+	want, got, ok := strings.Cut(after, ", not ")
+	between = ok && number(want) && number(got)
+	return between, between && (into || holds)
 }
 
 // isPlain reports whether x is a name, a literal or a field of one.

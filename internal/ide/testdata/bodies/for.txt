@@ -1,0 +1,219 @@
+module main
+
+interface Aa { h() }
+struct Bb { s string }
+struct Dd {}
+fn (b Bb) h() {}
+enum Ee { a b }
+@[flag]
+enum Fl { p q }
+type Su = Bb | string
+type In = int
+type St = string
+fn ff() {}
+fn fi(i int) int { return i }
+fn fo() ?int { return 1 }
+fn fr() !int { return 1 }
+fn fv() {}
+struct Ho {
+mut:
+	i int
+	u u8
+	j i64
+	w u64
+	s string
+	f f64
+	g f32
+	r rune
+	z bool
+	b Bb
+	d Dd
+	l []int
+	ls []string
+	lb []Bb
+	m map[string]int
+	o ?int
+	p &Bb = unsafe { nil }
+	pi &int = unsafe { nil }
+	v voidptr
+	n Su
+	a Aa
+	e Ee
+	fl Fl
+	t In
+	st St
+	c [3]int
+	ch chan int
+	fu fn () = ff
+	er IError
+	us usize
+	lp []&Bb
+	la []Aa
+	lv []voidptr
+	ln []Su
+	pl &map[string]int = unsafe { nil }
+	pb &u8 = unsafe { nil }
+	pc &char = unsafe { nil }
+	le []Ee
+	me map[Ee]int
+	un Un
+	th thread int
+	im i8
+	oa ?Bb
+}
+union Un { x int
+y f64 }
+===
+-	mut h := Ho{}⏎for y in h.l { println(y) }
+-	mut h := Ho{}⏎for y in h.lb { println(y) }
+2:10 `Su` has no elements to iterate over: ask first which of its types it is	mut h := Ho{}⏎for y in h.n { println(y) }
+-	mut h := Ho{}⏎for y in h.c { println(y) }
+-	mut h := Ho{}⏎for y in h.la { println(y) }
+-	mut h := Ho{}⏎for y in h.ln { println(y) }
+2:5 a map gives two values: `for key, value in m`	mut h := Ho{}⏎for y in h.pl { println(y) }
+-	mut h := Ho{}⏎for y in 'a' { println(y) }
+-	mut h := Ho{}⏎for y in ['a'] { println(y) }
+2:10 nothing tells here which enum `.a` is of: write its name before the dot	mut h := Ho{}⏎for y in .a { println(y) }
+2:10 this is a function, not what it returns: call it with `ff()`	mut h := Ho{}⏎for y in ff { println(y) }
+2:10 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	mut h := Ho{}⏎for y in fr() { println(y) }
+2:10 `int` is a type, not a value	mut h := Ho{}⏎for y in int { println(y) }
+2:10 cannot iterate over `voidptr`	mut h := Ho{}⏎for y in unsafe { nil } { println(y) }
+2:10 cannot iterate over `int literal`, use a range such as `0 .. n`	mut h := Ho{}⏎for y in if h.z { 1 } else { 2 } { println(y) }
+2:10 cannot iterate over a function	mut h := Ho{}⏎for y in |x| x { println(y) }
+2:10 `h.fu()` does not return a value	mut h := Ho{}⏎for y in h.fu() { println(y) }
+2:10 `IError` has no elements, and no method `next`, to iterate over	mut h := Ho{}⏎for y in error("a") { println(y) }
+-	mut h := Ho{}⏎for i, y in h.s { println(i)⏎println(y) }
+-	mut h := Ho{}⏎for i, y in h.ls { println(i)⏎println(y) }
+-	mut h := Ho{}⏎for i, y in h.m { println(i)⏎println(y) }
+2:13 `Su` has no elements to iterate over: ask first which of its types it is	mut h := Ho{}⏎for i, y in h.n { println(i)⏎println(y) }
+-	mut h := Ho{}⏎for i, y in h.c { println(i)⏎println(y) }
+-	mut h := Ho{}⏎for i, y in h.la { println(i)⏎println(y) }
+-	mut h := Ho{}⏎for i, y in h.ln { println(i)⏎println(y) }
+-	mut h := Ho{}⏎for i, y in h.le { println(i)⏎println(y) }
+-	mut h := Ho{}⏎for i, y in 'a' { println(i)⏎println(y) }
+-	mut h := Ho{}⏎for i, y in ['a'] { println(i)⏎println(y) }
+2:13 nothing tells here which enum `.a` is of: write its name before the dot	mut h := Ho{}⏎for i, y in .a { println(i)⏎println(y) }
+2:13 this is a function, not what it returns: call it with `ff()`	mut h := Ho{}⏎for i, y in ff { println(i)⏎println(y) }
+2:13 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	mut h := Ho{}⏎for i, y in fr() { println(i)⏎println(y) }
+-	mut h := Ho{}⏎for i, y in {"a": 1} { println(i)⏎println(y) }
+2:13 `int` is a type, not a value	mut h := Ho{}⏎for i, y in int { println(i)⏎println(y) }
+2:13 this is a function, not what it returns: call it, as in `f()`	mut h := Ho{}⏎for i, y in fn () {} { println(i)⏎println(y) }
+2:13 cannot iterate over `voidptr`	mut h := Ho{}⏎for i, y in unsafe { nil } { println(i)⏎println(y) }
+2:13 cannot iterate over `int literal`, use a range such as `0 .. n`	mut h := Ho{}⏎for i, y in if h.z { 1 } else { 2 } { println(i)⏎println(y) }
+2:13 cannot iterate over a function	mut h := Ho{}⏎for i, y in |x| x { println(i)⏎println(y) }
+2:13 `&Bb` has no elements, and no method `next`, to iterate over	mut h := Ho{}⏎for i, y in &h.b { println(i)⏎println(y) }
+2:13 `h.fu()` does not return a value	mut h := Ho{}⏎for i, y in h.fu() { println(i)⏎println(y) }
+2:5 a string cannot change, so the variable for its bytes cannot be `mut`	mut h := Ho{}⏎for mut y in h.s { println(y) }
+-	mut h := Ho{}⏎for mut y in h.l { println(y) }
+-	mut h := Ho{}⏎for mut y in h.lb { println(y) }
+2:9 a map gives two values: `for key, value in m`	mut h := Ho{}⏎for mut y in h.m { println(y) }
+2:14 `Su` has no elements to iterate over: ask first which of its types it is	mut h := Ho{}⏎for mut y in h.n { println(y) }
+2:5 a string cannot change, so the variable for its bytes cannot be `mut`	mut h := Ho{}⏎for mut y in h.st { println(y) }
+-	mut h := Ho{}⏎for mut y in h.lp { println(y) }
+-	mut h := Ho{}⏎for mut y in h.lv { println(y) }
+-	mut h := Ho{}⏎for mut y in h.le { println(y) }
+2:9 a map gives two values: `for key, value in m`	mut h := Ho{}⏎for mut y in h.me { println(y) }
+2:5 a string cannot change, so the variable for its bytes cannot be `mut`	mut h := Ho{}⏎for mut y in 'a' { println(y) }
+2:14 the elements of a list that is written here are lost: keep it in a `mut` variable before	mut h := Ho{}⏎for mut y in [1] { println(y) }
+2:14 the elements of a list that is written here are lost: keep it in a `mut` variable before	mut h := Ho{}⏎for mut y in ['a'] { println(y) }
+2:14 nothing tells here which enum `.a` is of: write its name before the dot	mut h := Ho{}⏎for mut y in .a { println(y) }
+2:14 this is a function, not what it returns: call it with `ff()`	mut h := Ho{}⏎for mut y in ff { println(y) }
+2:14 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	mut h := Ho{}⏎for mut y in fr() { println(y) }
+2:14 the elements of a list that is written here are lost: keep it in a `mut` variable before	mut h := Ho{}⏎for mut y in []int{} { println(y) }
+2:14 `Bb` has no elements, and no method `next`, to iterate over	mut h := Ho{}⏎for mut y in Bb{} { println(y) }
+2:14 `int` is a type, not a value	mut h := Ho{}⏎for mut y in int { println(y) }
+2:14 this is a function, not what it returns: call it, as in `f()`	mut h := Ho{}⏎for mut y in fn () {} { println(y) }
+2:14 cannot iterate over `voidptr`	mut h := Ho{}⏎for mut y in unsafe { nil } { println(y) }
+2:14 cannot iterate over `int literal`, use a range such as `0 .. n`	mut h := Ho{}⏎for mut y in if h.z { 1 } else { 2 } { println(y) }
+2:14 cannot iterate over a function	mut h := Ho{}⏎for mut y in |x| x { println(y) }
+2:14 `h.fu()` does not return a value	mut h := Ho{}⏎for mut y in h.fu() { println(y) }
+-	mut h := Ho{}⏎for y in h.i..h.u { println(y) }
+-	mut h := Ho{}⏎for y in h.i..h.w { println(y) }
+-	mut h := Ho{}⏎for y in h.i..h.t { println(y) }
+-	mut h := Ho{}⏎for y in h.i..h.im { println(y) }
+-	mut h := Ho{}⏎for y in h.u..h.u { println(y) }
+-	mut h := Ho{}⏎for y in h.u..h.w { println(y) }
+-	mut h := Ho{}⏎for y in h.u..h.t { println(y) }
+-	mut h := Ho{}⏎for y in h.u..h.im { println(y) }
+-	mut h := Ho{}⏎for y in h.j..h.u { println(y) }
+-	mut h := Ho{}⏎for y in h.j..h.w { println(y) }
+-	mut h := Ho{}⏎for y in h.j..h.t { println(y) }
+-	mut h := Ho{}⏎for y in h.j..h.im { println(y) }
+-	mut h := Ho{}⏎for y in h.w..h.u { println(y) }
+-	mut h := Ho{}⏎for y in h.w..h.w { println(y) }
+-	mut h := Ho{}⏎for y in h.w..h.t { println(y) }
+-	mut h := Ho{}⏎for y in h.w..h.im { println(y) }
+2:10 a range goes from an integer to another, and this is `f64`	mut h := Ho{}⏎for y in h.f..h.u { println(y) }
+2:10 a range goes from an integer to another, and this is `f32`	mut h := Ho{}⏎for y in h.g..h.w { println(y) }
+-	mut h := Ho{}⏎for y in h.r..h.u { println(y) }
+-	mut h := Ho{}⏎for y in h.r..h.w { println(y) }
+-	mut h := Ho{}⏎for y in h.r..h.t { println(y) }
+-	mut h := Ho{}⏎for y in h.r..h.im { println(y) }
+2:10 a range goes from an integer to another, and this is `map[string]int`	mut h := Ho{}⏎for y in h.m..h.g { println(y) }
+2:10 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎for y in h.o..h.st { println(y) }
+-	mut h := Ho{}⏎for y in h.t..h.u { println(y) }
+-	mut h := Ho{}⏎for y in h.t..h.w { println(y) }
+-	mut h := Ho{}⏎for y in h.t..h.t { println(y) }
+-	mut h := Ho{}⏎for y in h.t..h.im { println(y) }
+2:10 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎for y in h.fu..h.i { println(y) }
+2:10 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎for y in h.fu..h.o { println(y) }
+2:10 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎for y in h.fu..h.er { println(y) }
+2:10 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎for y in h.fu..h.oa { println(y) }
+2:10 a range goes from an integer to another, and this is `IError`	mut h := Ho{}⏎for y in h.er..h.un { println(y) }
+-	mut h := Ho{}⏎for y in h.us..h.u { println(y) }
+-	mut h := Ho{}⏎for y in h.us..h.w { println(y) }
+2:16 a range goes from an integer to another, and this is `f32`	mut h := Ho{}⏎for y in h.us..h.g { println(y) }
+-	mut h := Ho{}⏎for y in h.us..h.t { println(y) }
+-	mut h := Ho{}⏎for y in h.us..h.im { println(y) }
+2:16 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎for y in h.pb..h.o { println(y) }
+-	mut h := Ho{}⏎for y in h.im..h.u { println(y) }
+-	mut h := Ho{}⏎for y in h.im..h.w { println(y) }
+-	mut h := Ho{}⏎for y in h.im..h.t { println(y) }
+2:16 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎for y in h.im..h.fu { println(y) }
+2:16 a range goes from an integer to another, and this is `Un`	mut h := Ho{}⏎for y in h.im..h.un { println(y) }
+-	mut h := Ho{}⏎for y in h.im..h.im { println(y) }
+2:10 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎for y in h.oa..h.im { println(y) }
+-	mut h := Ho{}⏎for y := h.u; y < h.u; y++ { }
+-	mut h := Ho{}⏎for y := h.w; y < h.w; y++ { }
+2:24 `++` needs a number, not `string`	mut h := Ho{}⏎for y := h.s; y < h.s; y++ { }
+-	mut h := Ho{}⏎for y := h.g; y < h.g; y++ { }
+2:15 `<` cannot be applied to `bool`: only `==` and `!=` can	mut h := Ho{}⏎for y := h.z; y < h.z; y++ { }
+2:15 `Dd` does not define `<`	mut h := Ho{}⏎for y := h.d; y < h.d; y++ { }
+2:16 `<` cannot be applied to `[]string`: only `==` and `!=` can	mut h := Ho{}⏎for y := h.ls; y < h.ls; y++ { }
+2:15 `<` cannot be applied to `map[string]int`: only `==` and `!=` can	mut h := Ho{}⏎for y := h.m; y < h.m; y++ { }
+2:15 `?int` cannot be compared: unwrap it first, for example with `or {}`	mut h := Ho{}⏎for y := h.o; y < h.o; y++ { }
+2:26 a pointer can only be moved in an `unsafe` block	mut h := Ho{}⏎for y := h.pi; y < h.pi; y++ { }
+2:24 `++` cannot be used with a `voidptr`: convert it first, for example to `&u8`	mut h := Ho{}⏎for y := h.v; y < h.v; y++ { }
+2:15 `<` cannot be applied to `Su`: only `==` and `!=` can	mut h := Ho{}⏎for y := h.n; y < h.n; y++ { }
+2:15 `<` cannot be applied to `Ee`: only `==` and `!=` can	mut h := Ho{}⏎for y := h.e; y < h.e; y++ { }
+2:16 `<` cannot be applied to `Fl`: only `==` and `!=` can	mut h := Ho{}⏎for y := h.fl; y < h.fl; y++ { }
+-	mut h := Ho{}⏎for y := h.t; y < h.t; y++ { }
+2:26 `++` needs a number, not `St`	mut h := Ho{}⏎for y := h.st; y < h.st; y++ { }
+2:15 `<` cannot be applied to `[3]int`: only `==` and `!=` can	mut h := Ho{}⏎for y := h.c; y < h.c; y++ { }
+2:26 `++` needs a number, not `chan int`	mut h := Ho{}⏎for y := h.ch; y < h.ch; y++ { }
+2:16 `<` cannot be applied to `fn ()`: only `==` and `!=` can	mut h := Ho{}⏎for y := h.fu; y < h.fu; y++ { }
+2:16 `<` cannot be applied to `[]&Bb`: only `==` and `!=` can	mut h := Ho{}⏎for y := h.lp; y < h.lp; y++ { }
+2:16 `<` cannot be applied to `[]voidptr`: only `==` and `!=` can	mut h := Ho{}⏎for y := h.lv; y < h.lv; y++ { }
+2:26 a pointer can only be moved in an `unsafe` block	mut h := Ho{}⏎for y := h.pl; y < h.pl; y++ { }
+2:26 a pointer can only be moved in an `unsafe` block	mut h := Ho{}⏎for y := h.pb; y < h.pb; y++ { }
+2:16 `<` cannot be applied to `map[Ee]int`: only `==` and `!=` can	mut h := Ho{}⏎for y := h.me; y < h.me; y++ { }
+2:16 `Un` does not define `<`	mut h := Ho{}⏎for y := h.un; y < h.un; y++ { }
+2:16 `<` cannot be applied to `thread int`: only `==` and `!=` can	mut h := Ho{}⏎for y := h.th; y < h.th; y++ { }
+-	mut h := Ho{}⏎for y := h.im; y < h.im; y++ { }
+2:16 `?Bb` cannot be compared: unwrap it first, for example with `or {}`	mut h := Ho{}⏎for y := h.oa; y < h.oa; y++ { }
+-	mut h := Ho{}⏎for y := -1; y < -1; y++ { }
+2:16 `<` cannot be applied to `bool`: only `==` and `!=` can	mut h := Ho{}⏎for y := true; y < true; y++ { }
+2:15 `<` cannot be applied to `[]int`: only `==` and `!=` can	mut h := Ho{}⏎for y := [1]; y < [1]; y++ { }
+2:17 `<` cannot be applied to `[]string`: only `==` and `!=` can	mut h := Ho{}⏎for y := ['a']; y < ['a']; y++ { }
+2:10 `nil` needs an `unsafe` block: `unsafe { nil }`	mut h := Ho{}⏎for y := nil; y < nil; y++ { }
+2:10 a variable cannot be just `none`: give it a type, as in `?int(none)`	mut h := Ho{}⏎for y := none; y < none; y++ { }
+2:10 nothing tells here which enum `.a` is of: write its name before the dot	mut h := Ho{}⏎for y := .a; y < .a; y++ { }
+2:16 `?int` cannot be compared: unwrap it first, for example with `or {}`	mut h := Ho{}⏎for y := fo(); y < fo(); y++ { }
+2:10 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	mut h := Ho{}⏎for y := fr(); y < fr(); y++ { }
+2:10 `fv()` does not return a value	mut h := Ho{}⏎for y := fv(); y < fv(); y++ { }
+2:20 `<` cannot be applied to `map[string]int`: only `==` and `!=` can	mut h := Ho{}⏎for y := {"a": 1}; y < {"a": 1}; y++ { }
+2:20 `<` cannot be applied to `fn ()`: only `==` and `!=` can	mut h := Ho{}⏎for y := fn () {}; y < fn () {}; y++ { }
+2:26 `<` cannot be used with `nil`: it can only be compared with `==` and `!=`	mut h := Ho{}⏎for y := unsafe { nil }; y < unsafe { nil }; y++ { }
+2:10 nothing tells the types of what `|...|` takes here: write a function, as in `fn (a int) int { ... }`	mut h := Ho{}⏎for y := |x| x; y < |x| x; y++ { }
+2:16 `Bb` does not define `<`	mut h := Ho{}⏎for y := &h.b; y < &h.b; y++ { }
+2:10 `h.fu()` does not return a value	mut h := Ho{}⏎for y := h.fu(); y < h.fu(); y++ { }

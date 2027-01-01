@@ -1,0 +1,74 @@
+module main
+
+struct Bb { s string }
+fn C.cf(a int, p &u8, q &char)
+fn f1(x int) {}
+fn f2(x &u8) {}
+fn f3(x &char) {}
+fn f4(x &int) {}
+fn f5(x u8) {}
+fn f6(x &Bb) {}
+fn f7(x byteptr) {}
+fn f8(x charptr) {}
+fn f9(x voidptr) {}
+struct Ho { mut:
+ a &u8 = unsafe { nil }
+ b &char = unsafe { nil }
+ n int
+ z bool
+}
+===
+1:13 `C.cf` expects `&u8` for `p`, not `string`	C.cf(u8(1), 'a', 'a')
+1:9 `C.cf` expects `&u8` for `p`, not `string`	C.cf(1, 'a', 'a'.str)
+-	C.cf(1, c'a', c'a')
+2:6 `C.cf` expects `int` for `a`, not `&u8`: follow it with `*`, and convert what it points to	h := Ho{}⏎C.cf(h.a, h.a, h.b)
+-	h := Ho{}⏎C.cf(h.n, h.b, h.a)
+1:4 a value that is written in the call has no reference: keep it in a variable, and pass that	f2('a')
+1:4 a value that is written in the call has no reference: keep it in a variable, and pass that	f3('a')
+-	f2('a'.str)
+-	f3('a'.str)
+-	f2(c'a')
+-	f3(c'a')
+1:4 `f7` expects `byteptr` for `x`, not `string`	f7('a')
+1:4 `f8` expects `charptr` for `x`, not `string`	f8('a')
+-	f7(c'a')
+-	f8(c'a')
+1:4 `f9` expects a pointer, which a value written in the call does not have	f9('a')
+2:4 `f2` expects `&u8` for `x`, not `string`	s := 'a'⏎f2(s)
+2:4 `f3` expects `&char` for `x`, not `string`	s := 'a'⏎f3(s)
+2:4 `f7` expects `byteptr` for `x`, not `string`	s := 'a'⏎f7(s)
+2:4 `f8` expects `charptr` for `x`, not `string`	s := 'a'⏎f8(s)
+3:7 assignment: expected `&u8`, not `string`	s := 'a'⏎mut h := Ho{}⏎h.a = s
+3:7 assignment: expected `&char`, not `string`	s := 'a'⏎mut h := Ho{}⏎h.b = s
+1:4 a value that is written in the call has no reference: keep it in a variable, and pass that	f2(1)
+1:4 a value that is written in the call has no reference: keep it in a variable, and pass that	f3(1)
+1:4 a value that is written in the call has no reference: keep it in a variable, and pass that	f4(1)
+1:4 a value that is written in the call has no reference: keep it in a variable, and pass that	f6(1)
+1:4 a value that is written in the call has no reference: keep it in a variable, and pass that	f6(0)
+1:4 a value that is written in the call has no reference: keep it in a variable, and pass that	f4(0)
+1:4 the result of an operation has no reference: keep it in a variable, and pass that	f4(1 + 1)
+-	n := 1⏎f4(n)
+2:4 `f6` expects `&Bb` for `x`, not `int`	n := 1⏎f6(n)
+-	n := 1⏎f4(if n == 1 { 0 } else { 1 })
+2:4 `f6` expects `&Bb` for `x`, not `int`	n := 1⏎f6(if n == 1 { 0 } else { 1 })
+-	n := u8(1)⏎f2(n)
+2:4 `f4` expects `&int` for `x`, not `u8`	n := u8(1)⏎f4(n)
+2:4 `f4` expects `&int` for `x`, not `&u8`	n := u8(1)⏎f4(&n)
+-	n := u8(1)⏎f2(&n)
+2:4 `f2` expects `&u8` for `x`, not `&int`	n := 1⏎f2(&n)
+2:4 `f3` expects `&char` for `x`, not `&int`	n := 1⏎f3(&n)
+2:4 `f5` expects `u8` for `x`, not `&int`: follow it with `*`, and convert what it points to	n := 1⏎f5(&n)
+2:4 `f5` expects `u8` for `x`, not `&u8`: follow it with `*`, and convert what it points to	n := u8(1)⏎f5(&n)
+2:4 `f1` expects `int` for `x`, not `&u8`: follow it with `*`, and convert what it points to	n := u8(1)⏎f1(&n)
+2:4 `f1` expects `int` for `x`, not `voidptr`	mut a := []u8{}⏎f1(a.data)
+-	mut a := []u8{}⏎f2(a.data)
+2:4 `f2` expects `&u8` for `x`, not `[]u8`	mut a := []u8{}⏎f2(a)
+2:4 `a` can grow and move its elements: a reference to one needs an `unsafe` block	mut a := []u8{}⏎f2(&a[0])
+2:4 `a` can grow and move its elements: a reference to one needs an `unsafe` block	mut a := []u8{}⏎f4(&a[0])
+1:12 `C.cf` expects `&char` for `q`, not `int`	C.cf(1, 0, 0)
+1:14 `C.cf` expects `&char` for `q`, not `int`	C.cf(0, nil, 0)
+1:14 `C.cf` expects `&char` for `q`, not `int`	C.cf(0, nil, 1)
+1:14 `C.cf` expects `&char` for `q`, not `int`	C.cf(0, nil, 1 + 1)
+1:9 `C.cf` expects `&u8` for `p`, not `int`	C.cf(1, 0 + 1, 0)
+2:12 `C.cf` expects `&char` for `q`, not `int`	n := 1⏎C.cf(1, n, n)
+2:37 `C.cf` expects `&char` for `q`, not `int`	n := 1⏎C.cf(1, if n == 1 { 0 } else { 1 }, 0)

@@ -19,7 +19,7 @@ func waited(t Type) bool {
 
 // received reports what `<-` takes a value from, of type t, if it is no channel.
 func (c *checker) received(x *syntax.Unary, t Type) {
-	if _, isParam := t.(*TypeParam); isParam || !known(t) || c.given != nil || c.raw != nil {
+	if _, isParam := t.(*TypeParam); isParam || !known(t) || c.raw != nil {
 		return
 	}
 	if n, ok := c.under(t).(*Named); ok && n.foreign() {
@@ -29,7 +29,7 @@ func (c *checker) received(x *syntax.Unary, t Type) {
 		c.mustUnwrap(x.X, t)
 		return
 	}
-	c.rule(x, Error, "operand", "`<-` receives from a channel, and `"+c.fmt(settle(t))+"` is not one")
+	c.reject(x, "operand", "`<-` receives from a channel, and `"+c.fmt(settle(t))+"` is not one")
 }
 
 // sends reports x, of type t, where a value is sent, if it is no channel.
@@ -151,7 +151,11 @@ func (c *checker) waitsFor(s syntax.Stmt) {
 			return
 		}
 		t := c.info.typeOf(s.X)
-		if t != Void && !known(t) || t == Nil || waited(c.under(t)) && !c.plain() {
+		if _, isType := t.(*typeValue); isType {
+			c.notType(s.X, t)
+			return
+		}
+		if t != Void && !known(t) || waited(c.under(t)) && !c.plain() {
 			return
 		}
 		if u, ok := c.under(t).(*Basic); ok && isNumber(u) && !isFloat(u) {

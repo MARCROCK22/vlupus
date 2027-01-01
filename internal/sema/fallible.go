@@ -34,6 +34,10 @@ func testsNone(cond syntax.Expr, name string, truth bool) bool {
 // neverFails reports the `or {}` or the `?` at a place, after x, which has type t and cannot fail.
 // It is not for calls.
 func (c *checker) neverFails(x syntax.Expr, t Type, at syntax.Node, op string) {
+	if c.info != nil && len(c.tparams) == 0 && (isNone(bare(x)) || onlyShort(x)) {
+		c.rule(at, Error, "or", "this `"+op+"` is never used: `"+c.text(x)+"` cannot fail")
+		return
+	}
 	if c.info == nil || !known(t) || t == Void || t == None || len(c.tparams) > 0 || c.mayFail(x, t) {
 		return
 	}

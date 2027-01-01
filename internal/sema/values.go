@@ -10,7 +10,11 @@ import (
 // reject reports a value or an operator that V refuses. V leaves the body of a generic
 // function without constraints to its calls.
 func (c *checker) reject(n syntax.Node, code, msg string) {
-	if !c.unlimitedBody() {
+	switch {
+	case c.unlimitedBody():
+	case c.given != nil && (code == "mismatch" || code == "operand" || code == "cast"): // the C that V writes is wrong then
+		c.errorf(n, code, msg)
+	default:
 		c.rule(n, Error, code, msg)
 	}
 }
@@ -78,7 +82,7 @@ func (c *checker) nature(t Type) nature {
 			}
 			return anEnum
 		case StructObj:
-			if d, ok := o.Node.(*syntax.StructDecl); ok && !d.Union {
+			if isA[*syntax.StructDecl](o.Node) {
 				return aStruct
 			}
 		case SumObj:
@@ -176,7 +180,7 @@ func (c *checker) operate(x *syntax.Binary, lt, rt Type) bool {
 			return false
 		}
 	case syntax.Plus:
-		if b == aString && (a == aString || a == aChar || c.under(lt) == Rune) || a == aString && b == anInterface {
+		if b == aString && (a == aString || a == aChar || c.under(lt) == Rune) {
 			return false
 		}
 		if decimal {
@@ -198,6 +202,19 @@ func (c *checker) shifts(x syntax.Expr, op syntax.Kind, n nature, t Type) bool {
 	}
 	c.reject(x, "operand", "`"+op.String()+"` needs integers, not `"+c.fmt(settle(t))+"`")
 	return true
+}
+
+// neverIn reports whether x, of type t, cannot be among values of type elem: one of them is a pointer, a sum type or an
+// interface.
+func (c *checker) neverIn(x syntax.Expr, t, elem Type) bool {
+	if !known(t) || !known(elem) || !c.plain() || c.mayHold(elem, t) || c.natureOf(x, t) == unclear && c.nature(t) != unclear || isC(x) {
+		return false
+	}
+	if o := c.variable(x); o != nil && o.Refers() {
+		return false
+	}
+	to := pointed(c.under(t))
+	return to == nil || !isNumber(c.under(to)) || !isNumber(c.under(elem)) || c.under(to) == Char
 }
 
 // shiftCount reports a shift by more bits than those of t.
@@ -509,7 +526,13 @@ func (c *checker) elemsDiffer(x, y syntax.Expr, t, u Type) bool {
 	a, b := c.nature(t), c.nature(u)
 	switch {
 	case a == unclear || b == unclear || a >= aSum && a <= anInterface || b >= aSum && b <= anInterface:
-		return false
+		if !known(t) || !known(u) || !c.plain() {
+			return false
+		}
+		if isAddress(c.under(t)) != isAddress(c.under(u)) && !c.isInterface(t) && !c.isInterface(u) {
+			return true
+		}
+		return !c.mayHold(t, u) && !c.mayHold(u, t)
 	case a <= aChar && b <= aChar:
 		t, u := c.under(t), c.under(u)
 		return !isWrittenList(x) && !isWrittenList(y) && t != u && t != IntLit && u != IntLit && t != FloatLit && u != FloatLit && !(t == Char && u == U8 || t == U8 && u == Char)
@@ -562,8 +585,20 @@ func (c *checker) lookFor(x *syntax.Binary, t, in Type) {
 		}
 		return
 	}
-	switch c.nature(in) {
-	case unclear, anInterface, aSum:
+	switch c.natureOf(x.Y, in) {
+	case unclear:
+		switch u := c.base(in).(type) {
+		case *Array, *Fixed:
+			elem = elemOf(u)
+		case *Map:
+			elem = u.Key
+		}
+		if elem != nil {
+			break
+		}
+		if known(in) && (isAddress(c.under(in)) || in == Nil || in == None) && c.plain() {
+			c.reject(x.Y, "operand", "`"+x.Op.String()+"` needs a list, a map or a range, not `"+c.fmt(settle(in))+"`")
+		}
 		return
 	case aList:
 		elem = elemOf(c.base(in))
@@ -582,8 +617,9 @@ func (c *checker) lookFor(x *syntax.Binary, t, in Type) {
 	bad := false
 	switch {
 	case a == unclear || b == unclear || a == aSum || a == anInterface || b == anInterface:
+		bad = c.neverIn(x.X, t, elem)
 	case b == aSum:
-		bad = a <= aString && !c.assignable(elem, t)
+		bad = a <= aString && !c.assignable(elem, t) || a > aString && c.neverIn(x.X, t, elem)
 	case a == aNumber && b == aNumber:
 		decimal, decimals := isFloat(c.under(t)), isFloat(c.under(elem))
 		bad = decimal && !decimals && !isWrittenList(x.Y) || decimals && c.isWord(t)
@@ -666,7 +702,11 @@ func (c *checker) withNone(x *syntax.Binary, lt, rt Type) {
 func (c *checker) negates(x *syntax.Unary, t Type) bool {
 	n := c.natureOf(x.X, t)
 	switch {
-	case n == unclear || n == aBool || n == aString || x.Op != syntax.Minus && x.Op != syntax.Plus && x.Op != syntax.Tilde:
+	case x.Op != syntax.Minus && x.Op != syntax.Plus && x.Op != syntax.Tilde:
+		return false
+	case n == unclear:
+		return c.signs(x, t)
+	case n == aBool || n == aString:
 		return false
 	case n == aNumber:
 		if x.Op == syntax.Tilde && isFloat(c.under(t)) {
@@ -713,7 +753,7 @@ func (c *checker) neverIs(x, e syntax.Expr, t, u Type) bool {
 	a, b := c.natureOf(x, t), c.natureOf(e, u)
 	switch {
 	case a == unclear || b == unclear || a == aSum || b == aSum || a == anInterface || b == anInterface || a == aList || a == aMap:
-		return false
+		return c.neverIn(x, t, settle(u))
 	case a == aNumber && b == aNumber:
 		return u == FloatLit && !isFloat(c.under(t)) || u == Rune && isFloat(c.under(t))
 	}
@@ -849,6 +889,7 @@ func (c *checker) changes(s *syntax.AssignStmt, l, r syntax.Expr, lt, rt Type) {
 	}
 	a, b := c.natureOf(l, lt), c.natureOf(r, rt)
 	if a == unclear || b == unclear {
+		c.changesAddress(s, l, r, lt, rt)
 		return
 	}
 	if _, name := bare(l).(*syntax.Ident); name && a == aSum { // V may know what it holds
@@ -862,7 +903,7 @@ func (c *checker) changes(s *syntax.AssignStmt, l, r syntax.Expr, lt, rt Type) {
 		op = syntax.OrOr
 	}
 	if n, ok := lt.(*Named); ok {
-		if (a != aStruct || c.isAlias(n)) && c.compares(n, op) || a >= aBool && a <= aString && identical(lt, rt) {
+		if (a != aStruct || c.isAlias(n)) && c.compares(n, op) || a >= aBool && a <= aString && identical(lt, rt) && op <= syntax.Percent {
 			return // V lets the same alias be on both sides
 		}
 	}
@@ -882,7 +923,7 @@ func (c *checker) changes(s *syntax.AssignStmt, l, r syntax.Expr, lt, rt Type) {
 		}
 		good = numbers && !decimals
 	case syntax.Plus:
-		good = a == aString && (b == aString || b == aChar || b == anInterface || c.under(rt) == Rune)
+		good = a == aString && (b == aString || b == aChar || c.under(rt) == Rune)
 		fallthrough
 	default:
 		good = good || numbers && (decimal && !c.isWord(rt) || !decimal && !decimals)
@@ -927,6 +968,16 @@ func (c *checker) cast(x syntax.Expr, to, from Type) {
 		alias = c.isAlias(n)
 	}
 	a, b := c.natureOf(x, from), c.nature(to)
+	if c.plain() && known(from) && isAddress(c.under(to)) {
+		if isOption(from) {
+			cannot(": unwrap it first, for example with `or {}`")
+			return
+		}
+		if a == aMap {
+			cannot("")
+			return
+		}
+	}
 	if a == unclear {
 		u := c.under(from)
 		_, pointer := u.(*Pointer)
@@ -938,6 +989,8 @@ func (c *checker) cast(x syntax.Expr, to, from Type) {
 			cannot(": use `cstring_to_vstring` in an `unsafe` block")
 		case pointer && c.under(to) == String && !c.isReference(x):
 			cannot(": use `.vstring()`")
+		case pointer && c.under(to) == Bool && !c.isReference(x) && c.safely():
+			cannot(": compare it, as in `p != unsafe { nil }`")
 		}
 		return
 	}
@@ -965,7 +1018,9 @@ func (c *checker) cast(x syntax.Expr, to, from Type) {
 			bad = alias || !c.isWord(from) || c.under(from) == Rune
 		case aBool, aMap, anEnum, aFlag, aFn, aSum, aThread:
 			bad = true
-		case aChar, aList, anInterface, aChan:
+		case aList, anInterface: // V takes them, and prints what is in the memory after them
+			bad = true
+		case aChar, aChan:
 			bad = alias
 		}
 		if a == aList && elemOf(c.under(from)) == U8 {
@@ -975,7 +1030,7 @@ func (c *checker) cast(x syntax.Expr, to, from Type) {
 		}
 	case aList, aMap:
 		if a == aList && b == aList || a == aMap && b == aMap {
-			bad = !isWrittenList(x) && c.differ(x, x, to, from) && !c.fills(to, from)
+			bad = !isWrittenList(x) && (c.differ(x, x, to, from) && !c.fills(to, from) || c.narrowsElems(to, from))
 			break
 		}
 		switch y := bare(x).(type) {
@@ -995,6 +1050,19 @@ func (c *checker) cast(x syntax.Expr, to, from Type) {
 	if bad {
 		cannot(why)
 	}
+}
+
+// narrowsElems reports whether to and from are lists, and the elements of from can be of other types than the one of to, or nothing.
+func (c *checker) narrowsElems(to, from Type) bool {
+	a, b := elemOf(c.under(to)), elemOf(c.under(from))
+	if a == nil || b == nil || !known(a) || !known(b) || identical(c.under(a), c.under(b)) {
+		return false
+	}
+	if isOption(c.under(a)) != isOption(c.under(b)) {
+		return true
+	}
+	n := c.nature(a)
+	return (c.isSum(b) || c.isInterface(b)) && n != unclear && n != aSum && n != anInterface || (c.isSum(b) || c.isInterface(b)) && isAddress(c.under(a))
 }
 
 // castOption reports x, of type from, if it cannot be converted to the option to. V is less strict

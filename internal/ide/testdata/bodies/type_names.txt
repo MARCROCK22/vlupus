@@ -1,0 +1,73 @@
+module main
+
+interface Aa { h() }
+struct Bb { s string }
+fn (b Bb) h() {}
+type Su = Bb | string
+type Al = Su
+type An = Aa
+type Fa = fn ()
+struct Cb { mut: a Fa = ff
+ v voidptr
+ n Su
+ i Aa
+ l []Su
+ b fn () = ff }
+fn ff() {}
+const ca = [1]
+const cb = Bb{}
+const cf = ff
+const cv = unsafe { nil }
+fn m9(mut c Cb) { c.a() }
+fn m10(mut c Cb) { c.b() }
+fn m11(c &Cb) { c.b() }
+fn m13(c []Fa) { for f in c { f() } }
+fn m14(mut c []Fa) { for mut f in c { f() } }
+fn m15(c shared Cb) { rlock c { c.b() } }
+struct Ge[T] { f fn (T) T = unsafe { nil } 
+ g T }
+fn (g Ge[T]) a(x T) T { return g.f(x) }
+fn (g Ge[T]) b(x T) { g.g() }
+===
+2:28 only sum types and interfaces have a method `type_name`, and this is always `Bb`: use `typeof(c.n).name`	mut c := Cb{}⏎if c.n is Bb { println(c.n.type_name()) }
+2:28 only sum types and interfaces have a method `type_name`, and this is always `Bb`: use `typeof(c.i).name`	mut c := Cb{}⏎if c.i is Bb { println(c.i.type_name()) }
+2:32 only sum types and interfaces have a method `type_name`, and this is always `Bb`: use `typeof(c.i).name`	mut c := Cb{}⏎if mut c.i is Bb { println(c.i.type_name()) }
+2:30 only sum types and interfaces have a method `type_name`, and this is always `Bb`: use `typeof(c.n).name`	mut c := Cb{}⏎match c.n { Bb { println(c.n.type_name()) } string { println(c.n.type_idx()) } }
+3:24 only sum types and interfaces have a method `type_name`, and this is always `Bb`: use `typeof(n).name`	mut c := Cb{}⏎n := c.n⏎if n is Bb { println(n.type_name()) }
+-	mut c := Cb{}⏎for n in c.l { println(n.type_name()) }
+-	mut c := Cb{}⏎println(c.l[0].type_name())
+-	mut c := Cb{}⏎println(c.l.first().type_name())
+1:9 undefined name `tn`	println(tn(1))
+1:9 undefined name `tn`	println(tn(Bb{}))
+1:9 undefined name `tn`	println(tn(Su(Bb{})))
+1:9 undefined name `ti`	println(ti(1))
+1:9 undefined name `ti`	println(ti(Aa(Bb{})))
+-	println(Al(Su(Bb{})).type_name())
+-	println(An(Aa(Bb{})).type_name())
+1:11 only sum types and interfaces have a method `type_name`, and this is always `int`: use `typeof(1).name`	println(1.type_name())
+1:13 only sum types and interfaces have a method `type_name`, and this is always `string`: use `typeof('a').name`	println('a'.type_name())
+1:14 only sum types and interfaces have a method `type_name`, and this is always `Bb`: use `typeof(Bb{}).name`	println(Bb{}.type_name())
+1:16 only sum types and interfaces have a method `type_name`, and this is always `Bb`: use `typeof((Bb{})).name`	println((Bb{}).type_name())
+1:12 only sum types and interfaces have a method `type_name`, and this is always `[]int`: use `typeof(ca).name`	println(ca.type_name())
+1:1 `[]int` is not a function	ca()
+1:1 `Bb` is not a function	cb()
+-	cf()
+1:1 `voidptr` is not a function	cv()
+2:1 `Bb` is not a function	y := [Bb{}]⏎y[0]()
+2:1 `&fn ()` is a pointer to a function: follow it first, as in `(*y)(...)`	y := &ff⏎y()
+-	y := &ff⏎(*y)()
+1:1 undefined name `m7`	m7(1)
+2:1 `voidptr` is not a function	y := Cb{}⏎y.v()
+-	y := &Cb{}⏎y.b()
+-	y := Cb{}⏎(y.b)()
+2:1 `voidptr` is not a function	y := Cb{}⏎(y.v)()
+-	unsafe { ff() }()
+1:1 `ff()` does not return a value	ff()()
+1:1 `voidptr` is not a function	unsafe { nil }()
+1:1 `voidptr` is not a function	(unsafe { nil })()
+-	.a()
+2:1 `[]int` is not a function	y := [1]⏎y[..]()
+2:1 `y.h()` does not return a value	y := Aa(Bb{})⏎y.h()()
+2:1 `chan int` is not a function	y := chan int{}⏎y()
+2:1 `thread` is not a function	y := spawn ff()⏎y()
+2:1 `y.wait()` does not return a value	y := spawn ff()⏎y.wait()()

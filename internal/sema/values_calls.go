@@ -52,8 +52,10 @@ func (c *checker) callback(name string, arg syntax.Expr, at, elem Type) {
 		return
 	}
 	if !ok || !isFunction(arg) {
-		if id := readsIt(arg); ok && name == "filter" && id != nil && isA[*syntax.Call](bare(arg)) {
-			c.mistake(id, "misplaced", "what gives the function for `filter` is called once, before there is an `it`")
+		if ok && name != "map" && isA[*syntax.Call](bare(arg)) {
+			if id := readsIt(arg); id != nil {
+				c.mistake(id, "misplaced", "what gives the function for `"+name+"` is called once, before there is an `it`")
+			}
 			return
 		}
 		c.perElement(name, arg, at)
@@ -148,6 +150,10 @@ func (c *checker) perElement(name string, arg syntax.Expr, at Type) {
 		if name == "count" {
 			c.mistake(arg, "condition", "`count` needs a condition for each element, such as `it > 2`")
 		}
+		return
+	}
+	if n := c.natureOf(arg, at); known(at) && !c.isStruct(at) && (n > aString || n == unclear && c.plain() && (isAddress(c.under(at)) || at == Nil)) {
+		c.mistake(arg, "condition", "`"+name+"` needs a `bool` for each element, not `"+c.fmt(settle(at))+"`")
 	}
 }
 

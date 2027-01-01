@@ -1,0 +1,241 @@
+module main
+
+interface Aa { h() }
+struct Bb { s string }
+struct Dd {}
+fn (b Bb) h() {}
+enum Ee { a b }
+@[flag]
+enum Fl { p q }
+type Su = Bb | string
+type In = int
+type St = string
+fn ff() {}
+fn fi(i int) int { return i }
+fn fo() ?int { return 1 }
+fn fr() !int { return 1 }
+fn fv() {}
+struct Ho {
+mut:
+	i int
+	u u8
+	j i64
+	w u64
+	s string
+	f f64
+	g f32
+	r rune
+	z bool
+	b Bb
+	d Dd
+	l []int
+	ls []string
+	lb []Bb
+	m map[string]int
+	o ?int
+	p &Bb = unsafe { nil }
+	pi &int = unsafe { nil }
+	v voidptr
+	n Su
+	a Aa
+	e Ee
+	fl Fl
+	t In
+	st St
+	c [3]int
+	ch chan int
+	fu fn () = ff
+	er IError
+	us usize
+	lp []&Bb
+	la []Aa
+	lv []voidptr
+	ln []Su
+	pl &map[string]int = unsafe { nil }
+	pb &u8 = unsafe { nil }
+	pc &char = unsafe { nil }
+	le []Ee
+	me map[Ee]int
+	un Un
+	th thread int
+	im i8
+	oa ?Bb
+}
+union Un { x int
+y f64 }
+===
+-	mut h := Ho{}⏎y := -h.u⏎println(y)
+-	mut h := Ho{}⏎y := -h.w⏎println(y)
+-	mut h := Ho{}⏎y := -h.g⏎println(y)
+-	mut h := Ho{}⏎y := -h.t⏎println(y)
+2:7 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎y := -h.fu⏎println(y)
+-	mut h := Ho{}⏎y := -h.im⏎println(y)
+2:7 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := -h.oa⏎println(y)
+-	mut h := Ho{}⏎y := -300⏎println(y)
+-	mut h := Ho{}⏎y := -1.0⏎println(y)
+-	mut h := Ho{}⏎y := -.a⏎println(y)
+2:7 this is a function, not what it returns: call it with `ff()`	mut h := Ho{}⏎y := -ff⏎println(y)
+2:7 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	mut h := Ho{}⏎y := -fr()⏎println(y)
+2:7 this is a function, not what it returns: call it, as in `f()`	mut h := Ho{}⏎y := -fn () {}⏎println(y)
+2:6 `-` needs a number, not `&u8`: follow it first, as in `-*c"a"`	mut h := Ho{}⏎y := -c"a"⏎println(y)
+-	mut h := Ho{}⏎y := -if h.z { 1 } else { 2 }⏎println(y)
+2:7 `-` cannot be applied to a lambda, which can only be an argument: write `fn (...) ... {}` for a function that is a value	mut h := Ho{}⏎y := -|x| x⏎println(y)
+2:7 `h.fu()` does not return a value	mut h := Ho{}⏎y := -h.fu()⏎println(y)
+2:6 `-` needs a number, not `IError`	mut h := Ho{}⏎y := -error("a")⏎println(y)
+2:7 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := !h.o⏎println(y)
+2:7 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎y := !h.fu⏎println(y)
+2:7 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := !h.oa⏎println(y)
+2:6 `!` needs a `bool`, not `int`	mut h := Ho{}⏎y := !1⏎println(y)
+-	mut h := Ho{}⏎y := !true⏎println(y)
+2:7 `.a` is a value of an enum, and this has to be `bool`	mut h := Ho{}⏎y := !.a⏎println(y)
+2:7 this is a function, not what it returns: call it with `ff()`	mut h := Ho{}⏎y := !ff⏎println(y)
+2:7 `fo()` returns `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := !fo()⏎println(y)
+2:7 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	mut h := Ho{}⏎y := !fr()⏎println(y)
+2:7 `fv()` does not return a value	mut h := Ho{}⏎y := !fv()⏎println(y)
+2:7 this is a function, not what it returns: call it, as in `f()`	mut h := Ho{}⏎y := !fn () {}⏎println(y)
+2:7 `!` cannot be applied to a lambda, which can only be an argument: write `fn (...) ... {}` for a function that is a value	mut h := Ho{}⏎y := !|x| x⏎println(y)
+2:7 `h.fu()` does not return a value	mut h := Ho{}⏎y := !h.fu()⏎println(y)
+-	mut h := Ho{}⏎y := ~h.u⏎println(y)
+-	mut h := Ho{}⏎y := ~h.w⏎println(y)
+2:6 `~` needs an integer, not `f64`	mut h := Ho{}⏎y := ~h.f⏎println(y)
+2:6 `~` needs an integer, not `f32`	mut h := Ho{}⏎y := ~h.g⏎println(y)
+2:7 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := ~h.o⏎println(y)
+2:6 `~` needs a number, not `&int`: follow it first, as in `~*h.pi`	mut h := Ho{}⏎y := ~h.pi⏎println(y)
+2:6 `~` needs a number, not `Aa`	mut h := Ho{}⏎y := ~h.a⏎println(y)
+2:6 `~` needs a number, not `Ee`	mut h := Ho{}⏎y := ~h.e⏎println(y)
+-	mut h := Ho{}⏎y := ~h.fl⏎println(y)
+2:7 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎y := ~h.fu⏎println(y)
+-	mut h := Ho{}⏎y := ~h.us⏎println(y)
+2:6 `~` needs a number, not `&u8`: follow it first, as in `~*h.pb`	mut h := Ho{}⏎y := ~h.pb⏎println(y)
+2:6 `~` needs a number, not `&char`: follow it first, as in `~*h.pc`	mut h := Ho{}⏎y := ~h.pc⏎println(y)
+2:6 `~` needs a number, not `Un`	mut h := Ho{}⏎y := ~h.un⏎println(y)
+2:7 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := ~h.oa⏎println(y)
+-	mut h := Ho{}⏎y := ~1⏎println(y)
+-	mut h := Ho{}⏎y := ~300⏎println(y)
+2:6 `~` needs an integer, not `f64`	mut h := Ho{}⏎y := ~1.5⏎println(y)
+-	mut h := Ho{}⏎y := ~.a⏎println(y)
+2:7 this is a function, not what it returns: call it with `ff()`	mut h := Ho{}⏎y := ~ff⏎println(y)
+2:7 `fo()` returns `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := ~fo()⏎println(y)
+2:7 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	mut h := Ho{}⏎y := ~fr()⏎println(y)
+2:7 `fv()` does not return a value	mut h := Ho{}⏎y := ~fv()⏎println(y)
+2:7 `int` is a type, not a value	mut h := Ho{}⏎y := ~int⏎println(y)
+2:7 this is a function, not what it returns: call it, as in `f()`	mut h := Ho{}⏎y := ~fn () {}⏎println(y)
+2:6 `~` needs a number, not `string`	mut h := Ho{}⏎y := ~"${h.i}"⏎println(y)
+-	mut h := Ho{}⏎y := ~if h.z { 1 } else { 2 }⏎println(y)
+2:7 `~` cannot be applied to a lambda, which can only be an argument: write `fn (...) ... {}` for a function that is a value	mut h := Ho{}⏎y := ~|x| x⏎println(y)
+2:7 `h.fu()` does not return a value	mut h := Ho{}⏎y := ~h.fu()⏎println(y)
+-	mut h := Ho{}⏎y := &h.u⏎println(y)
+-	mut h := Ho{}⏎y := &h.w⏎println(y)
+-	mut h := Ho{}⏎y := &h.f⏎println(y)
+-	mut h := Ho{}⏎y := &h.r⏎println(y)
+-	mut h := Ho{}⏎y := &h.b⏎println(y)
+-	mut h := Ho{}⏎y := &h.l⏎println(y)
+-	mut h := Ho{}⏎y := &h.lb⏎println(y)
+-	mut h := Ho{}⏎y := &h.o⏎println(y)
+-	mut h := Ho{}⏎y := &h.pi⏎println(y)
+-	mut h := Ho{}⏎y := &h.n⏎println(y)
+-	mut h := Ho{}⏎y := &h.e⏎println(y)
+-	mut h := Ho{}⏎y := &h.t⏎println(y)
+-	mut h := Ho{}⏎y := &h.c⏎println(y)
+-	mut h := Ho{}⏎y := &h.fu⏎println(y)
+-	mut h := Ho{}⏎y := &h.us⏎println(y)
+-	mut h := Ho{}⏎y := &h.la⏎println(y)
+-	mut h := Ho{}⏎y := &h.ln⏎println(y)
+-	mut h := Ho{}⏎y := &h.pb⏎println(y)
+-	mut h := Ho{}⏎y := &h.le⏎println(y)
+-	mut h := Ho{}⏎y := &h.un⏎println(y)
+-	mut h := Ho{}⏎y := &h.im⏎println(y)
+2:6 `1` has no address: keep it in a variable first	mut h := Ho{}⏎y := &1⏎println(y)
+2:6 `-1` has no address: keep it in a variable first	mut h := Ho{}⏎y := &-1⏎println(y)
+2:6 `300` has no address: keep it in a variable first	mut h := Ho{}⏎y := &300⏎println(y)
+2:6 `1.5` has no address: keep it in a variable first	mut h := Ho{}⏎y := &1.5⏎println(y)
+2:6 `1.0` has no address: keep it in a variable first	mut h := Ho{}⏎y := &1.0⏎println(y)
+2:6 `'a'` has no address: keep it in a variable first	mut h := Ho{}⏎y := &'a'⏎println(y)
+2:6 ``a`` has no address: keep it in a variable first	mut h := Ho{}⏎y := &`a`⏎println(y)
+2:6 `true` has no address: keep it in a variable first	mut h := Ho{}⏎y := &true⏎println(y)
+-	mut h := Ho{}⏎y := &[1]⏎println(y)
+2:6 `nil` has no address	mut h := Ho{}⏎y := &nil⏎println(y)
+2:6 `none` has no address: keep it in a variable first	mut h := Ho{}⏎y := &none⏎println(y)
+2:6 `.a` has no address: it is a value of an enum	mut h := Ho{}⏎y := &.a⏎println(y)
+-	mut h := Ho{}⏎y := &ff⏎println(y)
+2:6 `fo()` has no address: keep it in a variable first	mut h := Ho{}⏎y := &fo()⏎println(y)
+2:6 `fr()` has no address: keep it in a variable first	mut h := Ho{}⏎y := &fr()⏎println(y)
+2:7 `fv()` does not return a value	mut h := Ho{}⏎y := &fv()⏎println(y)
+-	mut h := Ho{}⏎y := &{"a": 1}⏎println(y)
+2:6 `fn () {}` has no address: keep it in a variable first	mut h := Ho{}⏎y := &fn () {}⏎println(y)
+2:6 `unsafe { nil }` has no address: keep it in a variable first	mut h := Ho{}⏎y := &unsafe { nil }⏎println(y)
+2:6 `1` has no address: keep it in a variable first	mut h := Ho{}⏎y := &1 + 2⏎println(y)
+2:6 `c"a"` has no address: keep it in a variable first	mut h := Ho{}⏎y := &c"a"⏎println(y)
+2:6 `"${h.i}"` has no address: keep it in a variable first	mut h := Ho{}⏎y := &"${h.i}"⏎println(y)
+2:6 `if h.z { 1 } else { 2 }` has no address: keep it in a variable first	mut h := Ho{}⏎y := &if h.z { 1 } else { 2 }⏎println(y)
+2:7 `&` cannot be applied to a lambda, which can only be an argument: write `fn (...) ... {}` for a function that is a value	mut h := Ho{}⏎y := &|x| x⏎println(y)
+2:7 `h.fu()` does not return a value	mut h := Ho{}⏎y := &h.fu()⏎println(y)
+2:6 `error("a")` has no address: keep it in a variable first	mut h := Ho{}⏎y := &error("a")⏎println(y)
+2:7 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := *h.o⏎println(y)
+-	mut h := Ho{}⏎y := *h.p⏎println(y)
+2:6 `*` cannot follow a `voidptr`: cast it to a reference first, for example to `&int`	mut h := Ho{}⏎y := *h.v⏎println(y)
+2:6 `*` needs a pointer, not `Ee`	mut h := Ho{}⏎y := *h.e⏎println(y)
+-	mut h := Ho{}⏎y := *h.pl⏎println(y)
+3:9 `println` does not take a `char`: convert it, as in `u8(y)`	mut h := Ho{}⏎y := *h.pc⏎println(y)
+2:7 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := *h.oa⏎println(y)
+2:6 `*` needs a pointer, not `int`	mut h := Ho{}⏎y := *1⏎println(y)
+2:6 there is nothing to follow: this is nil	mut h := Ho{}⏎y := *nil⏎println(y)
+-	mut h := Ho{}⏎y := *none⏎println(y)
+2:7 `fo()` returns `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := *fo()⏎println(y)
+2:7 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	mut h := Ho{}⏎y := *fr()⏎println(y)
+2:7 `fv()` does not return a value	mut h := Ho{}⏎y := *fv()⏎println(y)
+2:6 there is nothing to follow: this is nil	mut h := Ho{}⏎y := *unsafe { nil }⏎println(y)
+2:6 `*` needs a pointer, not `int`	mut h := Ho{}⏎y := *if h.z { 1 } else { 2 }⏎println(y)
+2:7 `*` cannot be applied to a lambda, which can only be an argument: write `fn (...) ... {}` for a function that is a value	mut h := Ho{}⏎y := *|x| x⏎println(y)
+-	mut h := Ho{}⏎y := *&h.b⏎println(y)
+2:7 `h.fu()` does not return a value	mut h := Ho{}⏎y := *h.fu()⏎println(y)
+2:8 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := <-h.o⏎println(y)
+2:6 `<-` receives from a channel, and `Ee` is not one	mut h := Ho{}⏎y := <-h.e⏎println(y)
+2:8 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := <-h.oa⏎println(y)
+2:6 `<-` receives from a channel, and `int` is not one	mut h := Ho{}⏎y := <--1⏎println(y)
+2:8 `fo()` returns `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := <-fo()⏎println(y)
+2:8 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	mut h := Ho{}⏎y := <-fr()⏎println(y)
+2:8 `fv()` does not return a value	mut h := Ho{}⏎y := <-fv()⏎println(y)
+2:8 `int` is a type, not a value	mut h := Ho{}⏎y := <-int⏎println(y)
+2:6 `<-` receives from a channel, and `int` is not one	mut h := Ho{}⏎y := <-if h.z { 1 } else { 2 }⏎println(y)
+2:8 `<-` cannot be applied to a lambda, which can only be an argument: write `fn (...) ... {}` for a function that is a value	mut h := Ho{}⏎y := <-|x| x⏎println(y)
+2:8 `h.fu()` does not return a value	mut h := Ho{}⏎y := <-h.fu()⏎println(y)
+-	mut h := Ho{}⏎y := +h.i⏎println(y)
+-	mut h := Ho{}⏎y := +h.j⏎println(y)
+-	mut h := Ho{}⏎y := +h.f⏎println(y)
+-	mut h := Ho{}⏎y := +h.r⏎println(y)
+2:7 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎y := +h.fu⏎println(y)
+-	mut h := Ho{}⏎y := +h.us⏎println(y)
+2:7 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := +h.oa⏎println(y)
+-	mut h := Ho{}⏎y := +1⏎println(y)
+-	mut h := Ho{}⏎y := +300⏎println(y)
+-	mut h := Ho{}⏎y := +1.0⏎println(y)
+-	mut h := Ho{}⏎y := +.a⏎println(y)
+2:7 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	mut h := Ho{}⏎y := +fr()⏎println(y)
+2:7 this is a function, not what it returns: call it, as in `f()`	mut h := Ho{}⏎y := +fn () {}⏎println(y)
+2:6 `+` needs a number, not `&u8`: follow it first, as in `+*c"a"`	mut h := Ho{}⏎y := +c"a"⏎println(y)
+-	mut h := Ho{}⏎y := +if h.z { 1 } else { 2 }⏎println(y)
+2:7 `+` cannot be applied to a lambda, which can only be an argument: write `fn (...) ... {}` for a function that is a value	mut h := Ho{}⏎y := +|x| x⏎println(y)
+2:7 `h.fu()` does not return a value	mut h := Ho{}⏎y := +h.fu()⏎println(y)
+2:6 `+` needs a number, not `IError`	mut h := Ho{}⏎y := +error("a")⏎println(y)
+-	mut h := Ho{}⏎y := -(h.u)⏎println(y)
+-	mut h := Ho{}⏎y := -(h.w)⏎println(y)
+-	mut h := Ho{}⏎y := -(h.g)⏎println(y)
+-	mut h := Ho{}⏎y := -(h.t)⏎println(y)
+2:7 this is a function, not what it returns: call it, as in `f()`	mut h := Ho{}⏎y := -(h.fu)⏎println(y)
+2:8 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := -(h.oa)⏎println(y)
+2:8 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	mut h := Ho{}⏎y := -(fr())⏎println(y)
+2:6 `-` needs a number, not `&u8`: follow it first, as in `-*(c"a")`	mut h := Ho{}⏎y := -(c"a")⏎println(y)
+2:7 `-` cannot be applied to a lambda, which can only be an argument: write `fn (...) ... {}` for a function that is a value	mut h := Ho{}⏎y := -(|x| x)⏎println(y)
+2:8 `h.fu()` does not return a value	mut h := Ho{}⏎y := -(h.fu())⏎println(y)
+2:6 `-` needs a number, not `IError`	mut h := Ho{}⏎y := -(error("a"))⏎println(y)
+2:8 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := !(h.o)⏎println(y)
+2:6 `!` needs a `bool`, not `Ee`	mut h := Ho{}⏎y := !(h.e)⏎println(y)
+2:7 this is a function, not what it returns: call it, as in `f()`	mut h := Ho{}⏎y := !(h.fu)⏎println(y)
+2:8 `.a` is a value of an enum, and this has to be `bool`	mut h := Ho{}⏎y := !(.a)⏎println(y)
+2:7 this is a function, not what it returns: call it, as in `f()`	mut h := Ho{}⏎y := !(ff)⏎println(y)
+2:8 `fo()` returns `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := !(fo())⏎println(y)
+2:8 `fv()` does not return a value	mut h := Ho{}⏎y := !(fv())⏎println(y)
+2:7 `(int)` is a type, not a value	mut h := Ho{}⏎y := !(int)⏎println(y)
+2:7 `!` cannot be applied to a lambda, which can only be an argument: write `fn (...) ... {}` for a function that is a value	mut h := Ho{}⏎y := !(|x| x)⏎println(y)
+2:6 `!` needs a `bool`, not `IError`	mut h := Ho{}⏎y := !(error("a"))⏎println(y)

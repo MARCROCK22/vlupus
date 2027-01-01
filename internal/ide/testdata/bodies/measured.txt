@@ -1,0 +1,64 @@
+module main
+
+import os
+
+struct Bb { s string }
+fn (b Bb) me() int { return 1 }
+fn gg() int { return 1 }
+fn gb() Bb { return Bb{} }
+const ck = [1]
+const cb = Bb{}
+fn idt[T](x T) T { return x }
+===
+1:16 `sizeof` takes `gg()` for the name of a type here: measure its type, as in `sizeof(int)`, or a variable that holds it	println(sizeof(gg()))
+-	println(isreftype(gg()))
+1:16 `sizeof` takes `gb().s` for the name of a type here: measure its type, as in `sizeof(int)`, or a variable that holds it	println(sizeof(gb().s))
+1:16 `sizeof` takes `os.args` for the name of a type here: measure its type, as in `sizeof(int)`, or a variable that holds it	println(sizeof(os.args))
+-	println(isreftype(os.args))
+1:16 `sizeof` takes `os.getwd()` for the name of a type here: measure its type, as in `sizeof(int)`, or a variable that holds it	println(sizeof(os.getwd()))
+-	println(isreftype(os.getwd()))
+-	println(sizeof(ck[0]))
+-	println(isreftype(ck[0]))
+-	println(sizeof(ck.len))
+-	println(sizeof(cb.me()))
+-	println(sizeof(cb.s))
+1:16 `sizeof` takes `Bb{}` for the name of a type here: measure its type, as in `sizeof(int)`, or a variable that holds it	println(sizeof(Bb{}))
+1:19 `isreftype` takes `Bb{}` for the name of a type here: measure its type, as in `isreftype(int)`, or a variable that holds it	println(isreftype(Bb{}))
+1:16 `sizeof` takes `idt(1)` for the name of a type here: measure its type, as in `sizeof(int)`, or a variable that holds it	println(sizeof(idt(1)))
+1:16 `sizeof` takes `idt[int](1)` for the name of a type here: measure its type, as in `sizeof(int)`, or a variable that holds it	println(sizeof(idt[int](1)))
+-	println(isreftype(idt(1)))
+-	println(sizeof([3]int{}))
+1:19 `isreftype` takes `[3]int{}` for the name of a type here: measure its type, as in `isreftype(int)`, or a variable that holds it	println(isreftype([3]int{}))
+1:16 `sizeof` takes `[]int{}` for the name of a type here: measure its type, as in `sizeof(int)`, or a variable that holds it	println(sizeof([]int{}))
+1:16 `sizeof` takes `map[string]int{}` for the name of a type here: measure its type, as in `sizeof(int)`, or a variable that holds it	println(sizeof(map[string]int{}))
+1:19 `isreftype` takes `map[string]int{}` for the name of a type here: measure its type, as in `isreftype(int)`, or a variable that holds it	println(isreftype(map[string]int{}))
+1:16 `sizeof` takes `chan int{}` for the name of a type here: measure its type, as in `sizeof(int)`, or a variable that holds it	println(sizeof(chan int{}))
+1:16 `sizeof` takes `fn () {}` for the name of a type here: measure its type, as in `sizeof(int)`, or a variable that holds it	println(sizeof(fn () {}))
+1:19 `isreftype` takes `fn () {}` for the name of a type here: measure its type, as in `isreftype(int)`, or a variable that holds it	println(isreftype(fn () {}))
+1:16 `sizeof` takes `(1 + 2)` for the name of a type here: measure its type, as in `sizeof(int)`, or a variable that holds it	println(sizeof((1 + 2)))
+-	println(isreftype((1 + 2)))
+-	a := [1]⏎println(sizeof((a)))
+2:16 `sizeof` takes `(a[0])` for the name of a type here: measure its type, as in `sizeof(int)`, or a variable that holds it	a := [1]⏎println(sizeof((a[0])))
+2:16 `sizeof` takes `(a[0] + 1)` for the name of a type here: measure its type, as in `sizeof(int)`, or a variable that holds it	a := [1]⏎println(sizeof((a[0] + 1)))
+-	a := [1]⏎println(sizeof(a[0]))
+-	a := [1]⏎println(sizeof(a[0] + 1))
+-	a := [1]⏎println(sizeof(&a))
+-	a := [1]⏎println(isreftype(&a))
+2:16 `sizeof` takes `&a[0]` for the name of a type here: measure its type, as in `sizeof(int)`, or a variable that holds it	a := [1]⏎println(sizeof(&a[0]))
+-	a := [1]⏎println(isreftype(&a[0]))
+-	b := Bb{}⏎println(sizeof(&b.s))
+-	b := Bb{}⏎println(sizeof(b.me()))
+-	b := Bb{}⏎println(isreftype(b.me()))
+-	println(sizeof(1 + 2))
+-	println(sizeof('a' + 'b'))
+-	println(sizeof(-1))
+1:16 `sizeof` takes `!true` for the name of a type here: measure its type, as in `sizeof(int)`, or a variable that holds it	println(sizeof(!true))
+1:16 `sizeof` takes `gg() + 1` for the name of a type here: measure its type, as in `sizeof(int)`, or a variable that holds it	println(sizeof(gg() + 1))
+1:16 `sizeof` takes `gg` for the name of a type here: measure its type, as in `sizeof(int)`, or a variable that holds it	println(sizeof(gg))
+-	println(isreftype(gg))
+1:16 `sizeof` takes `os.getwd` for the name of a type here: measure its type, as in `sizeof(int)`, or a variable that holds it	println(sizeof(os.getwd))
+-	println(sizeof(C.int))
+-	println(sizeof(unsafe { nil }))
+-	println(sizeof(if true { 1 } else { 2 }))
+-	println(sizeof(?int(1)))
+1:16 `*` needs a pointer, not `fn () Bb`	println(sizeof(*gb))

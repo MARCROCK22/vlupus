@@ -1,0 +1,63 @@
+module main
+
+struct Bb { s string }
+type S1 = voidptr | int
+type S2 = &Bb | int
+type S3 = Bb | int
+struct Ho { mut:
+a S1
+b S2
+c S3
+d ?S3
+v voidptr
+u u8
+bp byteptr
+cp charptr
+r rune
+ch char
+i int
+us usize
+}
+fn f1(x S1) {}
+fn f2(x S2) {}
+fn f3(x S3) {}
+===
+-	mut h := Ho{}⏎h.a = nil
+-	mut h := Ho{}⏎h.b = nil
+2:7 assignment: expected `S3`, not `voidptr`	mut h := Ho{}⏎h.c = nil
+2:7 assignment: expected `?S3`, not `voidptr`	mut h := Ho{}⏎h.d = nil
+-	mut h := Ho{}⏎h.a = unsafe { nil }
+-	mut h := Ho{}⏎h.b = unsafe { nil }
+2:7 assignment: expected `S3`, not `voidptr`	mut h := Ho{}⏎h.c = unsafe { nil }
+-	mut h := Ho{}⏎h.a = h.v
+2:7 assignment: expected `S3`, not `voidptr`	mut h := Ho{}⏎h.c = h.v
+-	f1(nil)
+-	f2(nil)
+1:4 `f3` expects `S3` for `x`, not `voidptr`	f3(nil)
+-	f1(unsafe { nil })
+-	f2(unsafe { nil })
+1:4 `f3` expects `S3` for `x`, not `voidptr`	f3(unsafe { nil })
+1:14 this array holds `S3`, not `voidptr`	x := [S3(1), nil]⏎println(x)
+-	x := [S1(1), nil]⏎println(x)
+1:12 field `c`: expected `S3`, not `voidptr`	x := Ho{c: nil}⏎println(x)
+-	x := Ho{a: nil}⏎println(x)
+1:24 value: expected `S3`, not `voidptr`	x := {'a': S3(1), 'b': nil}⏎println(x)
+-	mut h := Ho{}⏎h.u = h.bp
+2:7 assignment: expected `rune`, not `byteptr`	mut h := Ho{}⏎h.r = h.bp
+2:8 assignment: expected `char`, not `byteptr`	mut h := Ho{}⏎h.ch = h.bp
+-	mut h := Ho{}⏎h.ch = h.cp
+2:8 assignment: expected `usize`, not `byteptr`	mut h := Ho{}⏎h.us = h.bp
+2:7 assignment: expected `int`, not `byteptr`	mut h := Ho{}⏎h.i = h.bp
+2:7 assignment: expected `u8`, not `charptr`	mut h := Ho{}⏎h.u = h.cp
+2:7 assignment: expected `rune`, not `charptr`	mut h := Ho{}⏎h.r = h.cp
+-	@S1@return nil
+-	@S2@return nil
+1:8 return value: expected `S3`, not `voidptr`	@S3@return nil
+-	@S1@return unsafe { nil }
+-	@S2@return unsafe { nil }
+1:8 return value: expected `S3`, not `voidptr`	@S3@return unsafe { nil }
+-	x := if true { S3(1) } else { nil }⏎println(x)
+-	x := S3(nil)⏎println(x)
+-	x := S1(nil)⏎println(x)
+-	x := S1(unsafe { nil })⏎println(x)
+-	x := S2(unsafe { nil })⏎println(x)

@@ -1,0 +1,1268 @@
+module main
+
+interface Aa { h() }
+struct Bb { s string }
+struct Dd {}
+fn (b Bb) h() {}
+enum Ee { a b }
+@[flag]
+enum Fl { p q }
+type Su = Bb | string
+type In = int
+type St = string
+fn ff() {}
+fn fi(i int) int { return i }
+fn fo() ?int { return 1 }
+fn fr() !int { return 1 }
+fn fv() {}
+struct Ho {
+mut:
+	i int
+	u u8
+	j i64
+	w u64
+	s string
+	f f64
+	g f32
+	r rune
+	z bool
+	b Bb
+	d Dd
+	l []int
+	ls []string
+	lb []Bb
+	m map[string]int
+	o ?int
+	p &Bb = unsafe { nil }
+	pi &int = unsafe { nil }
+	v voidptr
+	n Su
+	a Aa
+	e Ee
+	fl Fl
+	t In
+	st St
+	c [3]int
+	ch chan int
+	fu fn () = ff
+	er IError
+	us usize
+	lp []&Bb
+	la []Aa
+	lv []voidptr
+	ln []Su
+	pl &map[string]int = unsafe { nil }
+	pb &u8 = unsafe { nil }
+	pc &char = unsafe { nil }
+	le []Ee
+	me map[Ee]int
+	un Un
+	th thread int
+	im i8
+	oa ?Bb
+}
+union Un { x int
+y f64 }
+===
+-	mut h := Ho{}⏎h.i <<= h.u
+-	mut h := Ho{}⏎h.i += h.w
+2:8 `+` cannot be applied to `int` and `string`	mut h := Ho{}⏎h.i += h.s
+2:8 `-` cannot be applied to `int` and `string`	mut h := Ho{}⏎h.i -= h.s
+-	mut h := Ho{}⏎h.i >>= h.r
+2:8 `+` cannot be applied to `int` and `bool`	mut h := Ho{}⏎h.i += h.z
+2:8 `-` cannot be applied to `int` and `bool`	mut h := Ho{}⏎h.i -= h.z
+2:8 `+` cannot be applied to `int` and `Bb`	mut h := Ho{}⏎h.i += h.b
+2:8 `-` cannot be applied to `int` and `Bb`	mut h := Ho{}⏎h.i -= h.b
+2:8 `+` cannot be applied to `int` and `Dd`	mut h := Ho{}⏎h.i += h.d
+2:8 `-` cannot be applied to `int` and `Dd`	mut h := Ho{}⏎h.i -= h.d
+2:8 `+=` cannot be applied to `int` and `[]int`	mut h := Ho{}⏎h.i += h.l
+2:8 `-=` cannot be applied to `int` and `[]int`	mut h := Ho{}⏎h.i -= h.l
+2:8 `+=` cannot be applied to `int` and `[]string`	mut h := Ho{}⏎h.i += h.ls
+2:8 `-=` cannot be applied to `int` and `[]string`	mut h := Ho{}⏎h.i -= h.ls
+2:8 `+=` cannot be applied to `int` and `[]Bb`	mut h := Ho{}⏎h.i += h.lb
+2:8 `-=` cannot be applied to `int` and `[]Bb`	mut h := Ho{}⏎h.i -= h.lb
+2:8 `+=` cannot be applied to `int` and `map[string]int`	mut h := Ho{}⏎h.i += h.m
+2:8 `-=` cannot be applied to `int` and `map[string]int`	mut h := Ho{}⏎h.i -= h.m
+2:8 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.i += h.o
+2:8 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.i -= h.o
+2:1 `+` cannot be applied to `int` and `&Bb`	mut h := Ho{}⏎h.i += h.p
+2:1 `-` cannot be applied to `int` and `&Bb`	mut h := Ho{}⏎h.i -= h.p
+2:1 `+` cannot be applied to `int` and `&int`	mut h := Ho{}⏎h.i += h.pi
+2:1 `-` cannot be applied to `int` and `&int`	mut h := Ho{}⏎h.i -= h.pi
+2:1 `+` cannot be applied to `int` and `voidptr`	mut h := Ho{}⏎h.i += h.v
+2:1 `-` cannot be applied to `int` and `voidptr`	mut h := Ho{}⏎h.i -= h.v
+2:8 `+=` cannot be applied to `int` and `Su`	mut h := Ho{}⏎h.i += h.n
+2:8 `-=` cannot be applied to `int` and `Su`	mut h := Ho{}⏎h.i -= h.n
+2:8 `+=` cannot be applied to `int` and `Aa`	mut h := Ho{}⏎h.i += h.a
+2:8 `-=` cannot be applied to `int` and `Aa`	mut h := Ho{}⏎h.i -= h.a
+2:8 `+=` cannot be applied to `int` and `Ee`	mut h := Ho{}⏎h.i += h.e
+2:8 `-=` cannot be applied to `int` and `Ee`	mut h := Ho{}⏎h.i -= h.e
+2:8 `+=` cannot be applied to `int` and `Fl`	mut h := Ho{}⏎h.i += h.fl
+2:8 `-=` cannot be applied to `int` and `Fl`	mut h := Ho{}⏎h.i -= h.fl
+2:8 `+=` cannot be applied to `int` and `[3]int`	mut h := Ho{}⏎h.i += h.c
+2:8 `-=` cannot be applied to `int` and `[3]int`	mut h := Ho{}⏎h.i -= h.c
+2:8 `+` cannot be applied to `int` and `chan int`	mut h := Ho{}⏎h.i += h.ch
+2:8 `-` cannot be applied to `int` and `chan int`	mut h := Ho{}⏎h.i -= h.ch
+2:8 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.i += h.fu
+2:8 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.i -= h.fu
+2:8 `+=` cannot be applied to `int` and `IError`	mut h := Ho{}⏎h.i += h.er
+2:8 `-=` cannot be applied to `int` and `IError`	mut h := Ho{}⏎h.i -= h.er
+-	mut h := Ho{}⏎h.i -= h.us
+2:8 `+=` cannot be applied to `int` and `[]&Bb`	mut h := Ho{}⏎h.i += h.lp
+2:8 `-=` cannot be applied to `int` and `[]&Bb`	mut h := Ho{}⏎h.i -= h.lp
+2:8 `+=` cannot be applied to `int` and `[]Aa`	mut h := Ho{}⏎h.i += h.la
+2:8 `-=` cannot be applied to `int` and `[]Aa`	mut h := Ho{}⏎h.i -= h.la
+2:8 `+=` cannot be applied to `int` and `[]voidptr`	mut h := Ho{}⏎h.i += h.lv
+2:8 `-=` cannot be applied to `int` and `[]voidptr`	mut h := Ho{}⏎h.i -= h.lv
+2:8 `+=` cannot be applied to `int` and `[]Su`	mut h := Ho{}⏎h.i += h.ln
+2:8 `-=` cannot be applied to `int` and `[]Su`	mut h := Ho{}⏎h.i -= h.ln
+2:1 `+` cannot be applied to `int` and `&map[string]int`	mut h := Ho{}⏎h.i += h.pl
+2:1 `-` cannot be applied to `int` and `&map[string]int`	mut h := Ho{}⏎h.i -= h.pl
+2:1 `+` cannot be applied to `int` and `&u8`	mut h := Ho{}⏎h.i += h.pb
+2:1 `-` cannot be applied to `int` and `&u8`	mut h := Ho{}⏎h.i -= h.pb
+2:1 `+` cannot be applied to `int` and `&char`	mut h := Ho{}⏎h.i += h.pc
+2:1 `-` cannot be applied to `int` and `&char`	mut h := Ho{}⏎h.i -= h.pc
+2:8 `+=` cannot be applied to `int` and `[]Ee`	mut h := Ho{}⏎h.i += h.le
+2:8 `-=` cannot be applied to `int` and `[]Ee`	mut h := Ho{}⏎h.i -= h.le
+2:8 `+=` cannot be applied to `int` and `map[Ee]int`	mut h := Ho{}⏎h.i += h.me
+2:8 `-=` cannot be applied to `int` and `map[Ee]int`	mut h := Ho{}⏎h.i -= h.me
+2:8 `+` cannot be applied to `int` and `Un`	mut h := Ho{}⏎h.i += h.un
+2:8 `-` cannot be applied to `int` and `Un`	mut h := Ho{}⏎h.i -= h.un
+2:8 `+` cannot be applied to `int` and `thread int`	mut h := Ho{}⏎h.i += h.th
+2:8 `-` cannot be applied to `int` and `thread int`	mut h := Ho{}⏎h.i -= h.th
+-	mut h := Ho{}⏎h.i >>>= h.im
+2:8 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.i += h.oa
+2:8 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.i -= h.oa
+2:8 `+` cannot be applied to `int` and `string`	mut h := Ho{}⏎h.i += 'a'
+2:8 `-` cannot be applied to `int` and `string`	mut h := Ho{}⏎h.i -= 'a'
+-	mut h := Ho{}⏎h.i *= `a`
+2:8 `+` cannot be applied to `int` and `bool`	mut h := Ho{}⏎h.i += true
+2:8 `-` cannot be applied to `int` and `bool`	mut h := Ho{}⏎h.i -= true
+2:8 `+=` cannot be applied to `int` and `[]int`	mut h := Ho{}⏎h.i += [1]
+2:8 `-=` cannot be applied to `int` and `[]int`	mut h := Ho{}⏎h.i -= [1]
+2:1 `+` cannot be applied to `int` and `none`	mut h := Ho{}⏎h.i += none
+2:1 `-` cannot be applied to `int` and `none`	mut h := Ho{}⏎h.i -= none
+-	mut h := Ho{}⏎h.u &= h.i
+-	mut h := Ho{}⏎h.u /= h.j
+-	mut h := Ho{}⏎h.u |= h.w
+2:8 `+` cannot be applied to `u8` and `string`	mut h := Ho{}⏎h.u += h.s
+2:8 `-` cannot be applied to `u8` and `string`	mut h := Ho{}⏎h.u -= h.s
+2:8 `+` cannot be applied to `u8` and `bool`	mut h := Ho{}⏎h.u += h.z
+2:8 `-` cannot be applied to `u8` and `bool`	mut h := Ho{}⏎h.u -= h.z
+2:8 `+` cannot be applied to `u8` and `Bb`	mut h := Ho{}⏎h.u += h.b
+2:8 `-` cannot be applied to `u8` and `Bb`	mut h := Ho{}⏎h.u -= h.b
+2:8 `+` cannot be applied to `u8` and `Dd`	mut h := Ho{}⏎h.u += h.d
+2:8 `-` cannot be applied to `u8` and `Dd`	mut h := Ho{}⏎h.u -= h.d
+2:8 `+=` cannot be applied to `u8` and `[]int`	mut h := Ho{}⏎h.u += h.l
+2:8 `-=` cannot be applied to `u8` and `[]int`	mut h := Ho{}⏎h.u -= h.l
+2:8 `+=` cannot be applied to `u8` and `[]string`	mut h := Ho{}⏎h.u += h.ls
+2:8 `-=` cannot be applied to `u8` and `[]string`	mut h := Ho{}⏎h.u -= h.ls
+2:8 `+=` cannot be applied to `u8` and `[]Bb`	mut h := Ho{}⏎h.u += h.lb
+2:8 `-=` cannot be applied to `u8` and `[]Bb`	mut h := Ho{}⏎h.u -= h.lb
+2:8 `+=` cannot be applied to `u8` and `map[string]int`	mut h := Ho{}⏎h.u += h.m
+2:8 `-=` cannot be applied to `u8` and `map[string]int`	mut h := Ho{}⏎h.u -= h.m
+2:8 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.u += h.o
+2:8 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.u -= h.o
+2:1 `+` cannot be applied to `u8` and `&Bb`	mut h := Ho{}⏎h.u += h.p
+2:1 `-` cannot be applied to `u8` and `&Bb`	mut h := Ho{}⏎h.u -= h.p
+2:1 `+` cannot be applied to `u8` and `&int`	mut h := Ho{}⏎h.u += h.pi
+2:1 `-` cannot be applied to `u8` and `&int`	mut h := Ho{}⏎h.u -= h.pi
+2:1 `+` cannot be applied to `u8` and `voidptr`	mut h := Ho{}⏎h.u += h.v
+2:1 `-` cannot be applied to `u8` and `voidptr`	mut h := Ho{}⏎h.u -= h.v
+2:8 `+=` cannot be applied to `u8` and `Su`	mut h := Ho{}⏎h.u += h.n
+2:8 `-=` cannot be applied to `u8` and `Su`	mut h := Ho{}⏎h.u -= h.n
+2:8 `+=` cannot be applied to `u8` and `Aa`	mut h := Ho{}⏎h.u += h.a
+2:8 `-=` cannot be applied to `u8` and `Aa`	mut h := Ho{}⏎h.u -= h.a
+2:8 `+=` cannot be applied to `u8` and `Ee`	mut h := Ho{}⏎h.u += h.e
+2:8 `-=` cannot be applied to `u8` and `Ee`	mut h := Ho{}⏎h.u -= h.e
+2:8 `+=` cannot be applied to `u8` and `Fl`	mut h := Ho{}⏎h.u += h.fl
+2:8 `-=` cannot be applied to `u8` and `Fl`	mut h := Ho{}⏎h.u -= h.fl
+-	mut h := Ho{}⏎h.u %= h.t
+2:8 `+=` cannot be applied to `u8` and `[3]int`	mut h := Ho{}⏎h.u += h.c
+2:8 `-=` cannot be applied to `u8` and `[3]int`	mut h := Ho{}⏎h.u -= h.c
+2:8 `+` cannot be applied to `u8` and `chan int`	mut h := Ho{}⏎h.u += h.ch
+2:8 `-` cannot be applied to `u8` and `chan int`	mut h := Ho{}⏎h.u -= h.ch
+2:8 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.u += h.fu
+2:8 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.u -= h.fu
+2:8 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.u << h.fu
+2:8 `+=` cannot be applied to `u8` and `IError`	mut h := Ho{}⏎h.u += h.er
+2:8 `-=` cannot be applied to `u8` and `IError`	mut h := Ho{}⏎h.u -= h.er
+-	mut h := Ho{}⏎h.u ^= h.us
+2:8 `+=` cannot be applied to `u8` and `[]&Bb`	mut h := Ho{}⏎h.u += h.lp
+2:8 `-=` cannot be applied to `u8` and `[]&Bb`	mut h := Ho{}⏎h.u -= h.lp
+2:8 `+=` cannot be applied to `u8` and `[]Aa`	mut h := Ho{}⏎h.u += h.la
+2:8 `-=` cannot be applied to `u8` and `[]Aa`	mut h := Ho{}⏎h.u -= h.la
+2:8 `+=` cannot be applied to `u8` and `[]voidptr`	mut h := Ho{}⏎h.u += h.lv
+2:8 `-=` cannot be applied to `u8` and `[]voidptr`	mut h := Ho{}⏎h.u -= h.lv
+2:8 `+=` cannot be applied to `u8` and `[]Su`	mut h := Ho{}⏎h.u += h.ln
+2:8 `-=` cannot be applied to `u8` and `[]Su`	mut h := Ho{}⏎h.u -= h.ln
+2:1 `+` cannot be applied to `u8` and `&map[string]int`	mut h := Ho{}⏎h.u += h.pl
+2:1 `-` cannot be applied to `u8` and `&map[string]int`	mut h := Ho{}⏎h.u -= h.pl
+2:1 `+` cannot be applied to `u8` and `&u8`	mut h := Ho{}⏎h.u += h.pb
+2:1 `-` cannot be applied to `u8` and `&u8`	mut h := Ho{}⏎h.u -= h.pb
+2:1 `+` cannot be applied to `u8` and `&char`	mut h := Ho{}⏎h.u += h.pc
+2:1 `-` cannot be applied to `u8` and `&char`	mut h := Ho{}⏎h.u -= h.pc
+2:8 `+=` cannot be applied to `u8` and `[]Ee`	mut h := Ho{}⏎h.u += h.le
+2:8 `-=` cannot be applied to `u8` and `[]Ee`	mut h := Ho{}⏎h.u -= h.le
+2:8 `+=` cannot be applied to `u8` and `map[Ee]int`	mut h := Ho{}⏎h.u += h.me
+2:8 `-=` cannot be applied to `u8` and `map[Ee]int`	mut h := Ho{}⏎h.u -= h.me
+2:8 `+` cannot be applied to `u8` and `Un`	mut h := Ho{}⏎h.u += h.un
+2:8 `-` cannot be applied to `u8` and `Un`	mut h := Ho{}⏎h.u -= h.un
+2:8 `+` cannot be applied to `u8` and `thread int`	mut h := Ho{}⏎h.u += h.th
+2:8 `-` cannot be applied to `u8` and `thread int`	mut h := Ho{}⏎h.u -= h.th
+2:8 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.u += h.oa
+2:8 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.u -= h.oa
+-	mut h := Ho{}⏎h.u <<= 1
+2:8 `+` cannot be applied to `u8` and `string`	mut h := Ho{}⏎h.u += 'a'
+2:8 `-` cannot be applied to `u8` and `string`	mut h := Ho{}⏎h.u -= 'a'
+2:8 `+` cannot be applied to `u8` and `bool`	mut h := Ho{}⏎h.u += true
+2:8 `-` cannot be applied to `u8` and `bool`	mut h := Ho{}⏎h.u -= true
+2:8 `+=` cannot be applied to `u8` and `[]int`	mut h := Ho{}⏎h.u += [1]
+2:8 `-=` cannot be applied to `u8` and `[]int`	mut h := Ho{}⏎h.u -= [1]
+2:1 `+` cannot be applied to `u8` and `none`	mut h := Ho{}⏎h.u += none
+2:1 `-` cannot be applied to `u8` and `none`	mut h := Ho{}⏎h.u -= none
+-	mut h := Ho{}⏎h.j += h.i
+-	mut h := Ho{}⏎h.j >>= h.u
+-	mut h := Ho{}⏎h.j -= h.w
+2:8 `+` cannot be applied to `i64` and `string`	mut h := Ho{}⏎h.j += h.s
+2:8 `-` cannot be applied to `i64` and `string`	mut h := Ho{}⏎h.j -= h.s
+-	mut h := Ho{}⏎h.j >>>= h.r
+2:8 `+` cannot be applied to `i64` and `bool`	mut h := Ho{}⏎h.j += h.z
+2:8 `-` cannot be applied to `i64` and `bool`	mut h := Ho{}⏎h.j -= h.z
+2:8 `+` cannot be applied to `i64` and `Bb`	mut h := Ho{}⏎h.j += h.b
+2:8 `-` cannot be applied to `i64` and `Bb`	mut h := Ho{}⏎h.j -= h.b
+2:8 `+` cannot be applied to `i64` and `Dd`	mut h := Ho{}⏎h.j += h.d
+2:8 `-` cannot be applied to `i64` and `Dd`	mut h := Ho{}⏎h.j -= h.d
+2:8 `+=` cannot be applied to `i64` and `[]int`	mut h := Ho{}⏎h.j += h.l
+2:8 `-=` cannot be applied to `i64` and `[]int`	mut h := Ho{}⏎h.j -= h.l
+2:8 `+=` cannot be applied to `i64` and `[]string`	mut h := Ho{}⏎h.j += h.ls
+2:8 `-=` cannot be applied to `i64` and `[]string`	mut h := Ho{}⏎h.j -= h.ls
+2:8 `+=` cannot be applied to `i64` and `[]Bb`	mut h := Ho{}⏎h.j += h.lb
+2:8 `-=` cannot be applied to `i64` and `[]Bb`	mut h := Ho{}⏎h.j -= h.lb
+2:8 `+=` cannot be applied to `i64` and `map[string]int`	mut h := Ho{}⏎h.j += h.m
+2:8 `-=` cannot be applied to `i64` and `map[string]int`	mut h := Ho{}⏎h.j -= h.m
+2:8 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.j += h.o
+2:8 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.j -= h.o
+2:1 `+` cannot be applied to `i64` and `&Bb`	mut h := Ho{}⏎h.j += h.p
+2:1 `-` cannot be applied to `i64` and `&Bb`	mut h := Ho{}⏎h.j -= h.p
+2:1 `+` cannot be applied to `i64` and `&int`	mut h := Ho{}⏎h.j += h.pi
+2:1 `-` cannot be applied to `i64` and `&int`	mut h := Ho{}⏎h.j -= h.pi
+2:1 `+` cannot be applied to `i64` and `voidptr`	mut h := Ho{}⏎h.j += h.v
+2:1 `-` cannot be applied to `i64` and `voidptr`	mut h := Ho{}⏎h.j -= h.v
+2:8 `+=` cannot be applied to `i64` and `Su`	mut h := Ho{}⏎h.j += h.n
+2:8 `-=` cannot be applied to `i64` and `Su`	mut h := Ho{}⏎h.j -= h.n
+2:8 `+=` cannot be applied to `i64` and `Aa`	mut h := Ho{}⏎h.j += h.a
+2:8 `-=` cannot be applied to `i64` and `Aa`	mut h := Ho{}⏎h.j -= h.a
+2:8 `+=` cannot be applied to `i64` and `Ee`	mut h := Ho{}⏎h.j += h.e
+2:8 `-=` cannot be applied to `i64` and `Ee`	mut h := Ho{}⏎h.j -= h.e
+2:8 `+=` cannot be applied to `i64` and `Fl`	mut h := Ho{}⏎h.j += h.fl
+2:8 `-=` cannot be applied to `i64` and `Fl`	mut h := Ho{}⏎h.j -= h.fl
+2:1 the value of this is not used: `<<` only adds to a list	mut h := Ho{}⏎h.j << h.t
+2:8 `+=` cannot be applied to `i64` and `[3]int`	mut h := Ho{}⏎h.j += h.c
+2:8 `-=` cannot be applied to `i64` and `[3]int`	mut h := Ho{}⏎h.j -= h.c
+2:8 `+` cannot be applied to `i64` and `chan int`	mut h := Ho{}⏎h.j += h.ch
+2:8 `-` cannot be applied to `i64` and `chan int`	mut h := Ho{}⏎h.j -= h.ch
+2:8 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.j += h.fu
+2:8 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.j -= h.fu
+2:8 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.j *= h.fu
+2:8 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.j /= h.fu
+2:8 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.j %= h.fu
+2:9 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.j <<= h.fu
+2:9 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.j >>= h.fu
+2:10 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.j >>>= h.fu
+2:8 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.j &= h.fu
+2:8 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.j |= h.fu
+2:8 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.j ^= h.fu
+2:8 `+=` cannot be applied to `i64` and `IError`	mut h := Ho{}⏎h.j += h.er
+2:8 `-=` cannot be applied to `i64` and `IError`	mut h := Ho{}⏎h.j -= h.er
+-	mut h := Ho{}⏎h.j *= h.us
+2:8 `+=` cannot be applied to `i64` and `[]&Bb`	mut h := Ho{}⏎h.j += h.lp
+2:8 `-=` cannot be applied to `i64` and `[]&Bb`	mut h := Ho{}⏎h.j -= h.lp
+2:8 `+=` cannot be applied to `i64` and `[]Aa`	mut h := Ho{}⏎h.j += h.la
+2:8 `-=` cannot be applied to `i64` and `[]Aa`	mut h := Ho{}⏎h.j -= h.la
+2:8 `<<` needs integers, not `[]Aa`	mut h := Ho{}⏎h.j << h.la
+2:8 `+=` cannot be applied to `i64` and `[]voidptr`	mut h := Ho{}⏎h.j += h.lv
+2:8 `-=` cannot be applied to `i64` and `[]voidptr`	mut h := Ho{}⏎h.j -= h.lv
+2:8 `+=` cannot be applied to `i64` and `[]Su`	mut h := Ho{}⏎h.j += h.ln
+2:8 `-=` cannot be applied to `i64` and `[]Su`	mut h := Ho{}⏎h.j -= h.ln
+2:1 `+` cannot be applied to `i64` and `&map[string]int`	mut h := Ho{}⏎h.j += h.pl
+2:1 `-` cannot be applied to `i64` and `&map[string]int`	mut h := Ho{}⏎h.j -= h.pl
+2:1 `<<` cannot be applied to `i64` and `&map[string]int`	mut h := Ho{}⏎h.j << h.pl
+2:1 `+` cannot be applied to `i64` and `&u8`	mut h := Ho{}⏎h.j += h.pb
+2:1 `-` cannot be applied to `i64` and `&u8`	mut h := Ho{}⏎h.j -= h.pb
+2:1 `+` cannot be applied to `i64` and `&char`	mut h := Ho{}⏎h.j += h.pc
+2:1 `-` cannot be applied to `i64` and `&char`	mut h := Ho{}⏎h.j -= h.pc
+2:8 `+=` cannot be applied to `i64` and `[]Ee`	mut h := Ho{}⏎h.j += h.le
+2:8 `-=` cannot be applied to `i64` and `[]Ee`	mut h := Ho{}⏎h.j -= h.le
+2:8 `+=` cannot be applied to `i64` and `map[Ee]int`	mut h := Ho{}⏎h.j += h.me
+2:8 `-=` cannot be applied to `i64` and `map[Ee]int`	mut h := Ho{}⏎h.j -= h.me
+2:8 `+` cannot be applied to `i64` and `Un`	mut h := Ho{}⏎h.j += h.un
+2:8 `-` cannot be applied to `i64` and `Un`	mut h := Ho{}⏎h.j -= h.un
+2:8 `+` cannot be applied to `i64` and `thread int`	mut h := Ho{}⏎h.j += h.th
+2:8 `-` cannot be applied to `i64` and `thread int`	mut h := Ho{}⏎h.j -= h.th
+-	mut h := Ho{}⏎h.j &= h.im
+2:8 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.j += h.oa
+2:8 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.j -= h.oa
+2:9 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.j <<= h.oa
+2:9 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.j >>= h.oa
+2:10 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.j >>>= h.oa
+2:8 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.j &= h.oa
+2:8 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.j |= h.oa
+2:8 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.j ^= h.oa
+2:8 `+` cannot be applied to `i64` and `string`	mut h := Ho{}⏎h.j += 'a'
+2:8 `-` cannot be applied to `i64` and `string`	mut h := Ho{}⏎h.j -= 'a'
+-	mut h := Ho{}⏎h.j /= `a`
+2:8 `+` cannot be applied to `i64` and `bool`	mut h := Ho{}⏎h.j += true
+2:8 `-` cannot be applied to `i64` and `bool`	mut h := Ho{}⏎h.j -= true
+2:8 `+=` cannot be applied to `i64` and `[]int`	mut h := Ho{}⏎h.j += [1]
+2:8 `-=` cannot be applied to `i64` and `[]int`	mut h := Ho{}⏎h.j -= [1]
+2:1 `+` cannot be applied to `i64` and `none`	mut h := Ho{}⏎h.j += none
+2:1 `-` cannot be applied to `i64` and `none`	mut h := Ho{}⏎h.j -= none
+2:1 `<<` cannot be applied to `i64` and `none`	mut h := Ho{}⏎h.j <<= none
+2:1 `>>` cannot be applied to `i64` and `none`	mut h := Ho{}⏎h.j >>= none
+2:1 `>>>` cannot be applied to `i64` and `none`	mut h := Ho{}⏎h.j >>>= none
+2:1 `&` cannot be applied to `i64` and `none`	mut h := Ho{}⏎h.j &= none
+2:1 `|` cannot be applied to `i64` and `none`	mut h := Ho{}⏎h.j |= none
+2:1 `^` cannot be applied to `i64` and `none`	mut h := Ho{}⏎h.j ^= none
+-	mut h := Ho{}⏎h.w |= h.i
+-	mut h := Ho{}⏎h.w %= h.j
+-	mut h := Ho{}⏎h.w ^= h.w
+2:8 `+` cannot be applied to `u64` and `string`	mut h := Ho{}⏎h.w += h.s
+2:8 `-` cannot be applied to `u64` and `string`	mut h := Ho{}⏎h.w -= h.s
+2:8 `+` cannot be applied to `u64` and `bool`	mut h := Ho{}⏎h.w += h.z
+2:8 `-` cannot be applied to `u64` and `bool`	mut h := Ho{}⏎h.w -= h.z
+2:8 `+` cannot be applied to `u64` and `Bb`	mut h := Ho{}⏎h.w += h.b
+2:8 `-` cannot be applied to `u64` and `Bb`	mut h := Ho{}⏎h.w -= h.b
+2:8 `+` cannot be applied to `u64` and `Dd`	mut h := Ho{}⏎h.w += h.d
+2:8 `-` cannot be applied to `u64` and `Dd`	mut h := Ho{}⏎h.w -= h.d
+2:8 `+=` cannot be applied to `u64` and `[]int`	mut h := Ho{}⏎h.w += h.l
+2:8 `-=` cannot be applied to `u64` and `[]int`	mut h := Ho{}⏎h.w -= h.l
+2:8 `+=` cannot be applied to `u64` and `[]string`	mut h := Ho{}⏎h.w += h.ls
+2:8 `-=` cannot be applied to `u64` and `[]string`	mut h := Ho{}⏎h.w -= h.ls
+2:8 `+=` cannot be applied to `u64` and `[]Bb`	mut h := Ho{}⏎h.w += h.lb
+2:8 `-=` cannot be applied to `u64` and `[]Bb`	mut h := Ho{}⏎h.w -= h.lb
+2:8 `+=` cannot be applied to `u64` and `map[string]int`	mut h := Ho{}⏎h.w += h.m
+2:8 `-=` cannot be applied to `u64` and `map[string]int`	mut h := Ho{}⏎h.w -= h.m
+2:8 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.w += h.o
+2:8 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.w -= h.o
+2:8 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.w *= h.o
+2:8 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.w /= h.o
+2:8 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.w %= h.o
+2:1 `+` cannot be applied to `u64` and `&Bb`	mut h := Ho{}⏎h.w += h.p
+2:1 `-` cannot be applied to `u64` and `&Bb`	mut h := Ho{}⏎h.w -= h.p
+2:1 `+` cannot be applied to `u64` and `&int`	mut h := Ho{}⏎h.w += h.pi
+2:1 `-` cannot be applied to `u64` and `&int`	mut h := Ho{}⏎h.w -= h.pi
+2:1 `+` cannot be applied to `u64` and `voidptr`	mut h := Ho{}⏎h.w += h.v
+2:1 `-` cannot be applied to `u64` and `voidptr`	mut h := Ho{}⏎h.w -= h.v
+2:8 `+=` cannot be applied to `u64` and `Su`	mut h := Ho{}⏎h.w += h.n
+2:8 `-=` cannot be applied to `u64` and `Su`	mut h := Ho{}⏎h.w -= h.n
+2:8 `+=` cannot be applied to `u64` and `Aa`	mut h := Ho{}⏎h.w += h.a
+2:8 `-=` cannot be applied to `u64` and `Aa`	mut h := Ho{}⏎h.w -= h.a
+2:8 `+=` cannot be applied to `u64` and `Ee`	mut h := Ho{}⏎h.w += h.e
+2:8 `-=` cannot be applied to `u64` and `Ee`	mut h := Ho{}⏎h.w -= h.e
+2:8 `+=` cannot be applied to `u64` and `Fl`	mut h := Ho{}⏎h.w += h.fl
+2:8 `-=` cannot be applied to `u64` and `Fl`	mut h := Ho{}⏎h.w -= h.fl
+-	mut h := Ho{}⏎h.w <<= h.t
+2:8 `+=` cannot be applied to `u64` and `[3]int`	mut h := Ho{}⏎h.w += h.c
+2:8 `-=` cannot be applied to `u64` and `[3]int`	mut h := Ho{}⏎h.w -= h.c
+2:8 `+` cannot be applied to `u64` and `chan int`	mut h := Ho{}⏎h.w += h.ch
+2:8 `-` cannot be applied to `u64` and `chan int`	mut h := Ho{}⏎h.w -= h.ch
+2:8 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.w += h.fu
+2:8 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.w -= h.fu
+2:8 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.w << h.fu
+2:8 `+=` cannot be applied to `u64` and `IError`	mut h := Ho{}⏎h.w += h.er
+2:8 `-=` cannot be applied to `u64` and `IError`	mut h := Ho{}⏎h.w -= h.er
+2:8 `+=` cannot be applied to `u64` and `[]&Bb`	mut h := Ho{}⏎h.w += h.lp
+2:8 `-=` cannot be applied to `u64` and `[]&Bb`	mut h := Ho{}⏎h.w -= h.lp
+2:8 `+=` cannot be applied to `u64` and `[]Aa`	mut h := Ho{}⏎h.w += h.la
+2:8 `-=` cannot be applied to `u64` and `[]Aa`	mut h := Ho{}⏎h.w -= h.la
+2:8 `+=` cannot be applied to `u64` and `[]voidptr`	mut h := Ho{}⏎h.w += h.lv
+2:8 `-=` cannot be applied to `u64` and `[]voidptr`	mut h := Ho{}⏎h.w -= h.lv
+2:8 `+=` cannot be applied to `u64` and `[]Su`	mut h := Ho{}⏎h.w += h.ln
+2:8 `-=` cannot be applied to `u64` and `[]Su`	mut h := Ho{}⏎h.w -= h.ln
+2:8 `*=` cannot be applied to `u64` and `[]Su`	mut h := Ho{}⏎h.w *= h.ln
+2:8 `/=` cannot be applied to `u64` and `[]Su`	mut h := Ho{}⏎h.w /= h.ln
+2:8 `%=` cannot be applied to `u64` and `[]Su`	mut h := Ho{}⏎h.w %= h.ln
+2:1 `+` cannot be applied to `u64` and `&map[string]int`	mut h := Ho{}⏎h.w += h.pl
+2:1 `-` cannot be applied to `u64` and `&map[string]int`	mut h := Ho{}⏎h.w -= h.pl
+2:1 `+` cannot be applied to `u64` and `&u8`	mut h := Ho{}⏎h.w += h.pb
+2:1 `-` cannot be applied to `u64` and `&u8`	mut h := Ho{}⏎h.w -= h.pb
+2:1 `+` cannot be applied to `u64` and `&char`	mut h := Ho{}⏎h.w += h.pc
+2:1 `-` cannot be applied to `u64` and `&char`	mut h := Ho{}⏎h.w -= h.pc
+2:8 `+=` cannot be applied to `u64` and `[]Ee`	mut h := Ho{}⏎h.w += h.le
+2:8 `-=` cannot be applied to `u64` and `[]Ee`	mut h := Ho{}⏎h.w -= h.le
+2:8 `+=` cannot be applied to `u64` and `map[Ee]int`	mut h := Ho{}⏎h.w += h.me
+2:8 `-=` cannot be applied to `u64` and `map[Ee]int`	mut h := Ho{}⏎h.w -= h.me
+2:8 `+` cannot be applied to `u64` and `Un`	mut h := Ho{}⏎h.w += h.un
+2:8 `-` cannot be applied to `u64` and `Un`	mut h := Ho{}⏎h.w -= h.un
+2:8 `+` cannot be applied to `u64` and `thread int`	mut h := Ho{}⏎h.w += h.th
+2:8 `-` cannot be applied to `u64` and `thread int`	mut h := Ho{}⏎h.w -= h.th
+-	mut h := Ho{}⏎h.w += h.im
+2:8 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.w += h.oa
+2:8 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.w -= h.oa
+-	mut h := Ho{}⏎h.w >>= 1
+2:1 `+` cannot be applied to `u64` and `none`	mut h := Ho{}⏎h.w += none
+2:1 `-` cannot be applied to `u64` and `none`	mut h := Ho{}⏎h.w -= none
+2:8 `+` cannot be applied to `string` and `int`	mut h := Ho{}⏎h.s += h.i
+2:8 `+` cannot be applied to `string` and `u8`	mut h := Ho{}⏎h.s += h.u
+2:8 `+` cannot be applied to `string` and `i64`	mut h := Ho{}⏎h.s += h.j
+2:8 `+` cannot be applied to `string` and `u64`	mut h := Ho{}⏎h.s += h.w
+2:8 `+` cannot be applied to `string` and `f64`	mut h := Ho{}⏎h.s += h.f
+2:8 `+` cannot be applied to `string` and `f32`	mut h := Ho{}⏎h.s += h.g
+-	mut h := Ho{}⏎h.s += h.r
+2:8 `+` cannot be applied to `string` and `bool`	mut h := Ho{}⏎h.s += h.z
+2:8 `+` cannot be applied to `string` and `Bb`	mut h := Ho{}⏎h.s += h.b
+2:8 `+` cannot be applied to `string` and `Dd`	mut h := Ho{}⏎h.s += h.d
+2:8 `+=` cannot be applied to `string` and `[]int`	mut h := Ho{}⏎h.s += h.l
+2:8 `+=` cannot be applied to `string` and `[]string`	mut h := Ho{}⏎h.s += h.ls
+2:8 `+=` cannot be applied to `string` and `[]Bb`	mut h := Ho{}⏎h.s += h.lb
+2:8 `+=` cannot be applied to `string` and `map[string]int`	mut h := Ho{}⏎h.s += h.m
+2:8 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.s += h.o
+2:1 `+` cannot be applied to `string` and `&Bb`	mut h := Ho{}⏎h.s += h.p
+2:1 `+` cannot be applied to `string` and `&int`	mut h := Ho{}⏎h.s += h.pi
+2:1 `+` cannot be applied to `string` and `voidptr`	mut h := Ho{}⏎h.s += h.v
+2:8 `+=` cannot be applied to `string` and `Su`	mut h := Ho{}⏎h.s += h.n
+2:8 `+=` cannot be applied to `string` and `Aa`	mut h := Ho{}⏎h.s += h.a
+2:8 `+=` cannot be applied to `string` and `Ee`	mut h := Ho{}⏎h.s += h.e
+2:8 `+=` cannot be applied to `string` and `Fl`	mut h := Ho{}⏎h.s += h.fl
+2:8 `+` cannot be applied to `string` and `In`	mut h := Ho{}⏎h.s += h.t
+2:8 `+=` cannot be applied to `string` and `[3]int`	mut h := Ho{}⏎h.s += h.c
+2:8 `+` cannot be applied to `string` and `chan int`	mut h := Ho{}⏎h.s += h.ch
+2:8 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.s += h.fu
+2:8 `+=` cannot be applied to `string` and `IError`	mut h := Ho{}⏎h.s += h.er
+2:8 `+` cannot be applied to `string` and `usize`	mut h := Ho{}⏎h.s += h.us
+2:8 `+=` cannot be applied to `string` and `[]&Bb`	mut h := Ho{}⏎h.s += h.lp
+2:8 `+=` cannot be applied to `string` and `[]Aa`	mut h := Ho{}⏎h.s += h.la
+2:8 `+=` cannot be applied to `string` and `[]voidptr`	mut h := Ho{}⏎h.s += h.lv
+2:8 `+=` cannot be applied to `string` and `[]Su`	mut h := Ho{}⏎h.s += h.ln
+2:1 `+` cannot be applied to `string` and `&map[string]int`	mut h := Ho{}⏎h.s += h.pl
+2:1 `+` cannot be applied to `string` and `&u8`	mut h := Ho{}⏎h.s += h.pb
+2:1 `+` cannot be applied to `string` and `&char`	mut h := Ho{}⏎h.s += h.pc
+2:8 `+=` cannot be applied to `string` and `[]Ee`	mut h := Ho{}⏎h.s += h.le
+2:8 `+=` cannot be applied to `string` and `map[Ee]int`	mut h := Ho{}⏎h.s += h.me
+2:8 `+` cannot be applied to `string` and `Un`	mut h := Ho{}⏎h.s += h.un
+2:8 `+` cannot be applied to `string` and `thread int`	mut h := Ho{}⏎h.s += h.th
+2:8 `+` cannot be applied to `string` and `i8`	mut h := Ho{}⏎h.s += h.im
+2:8 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.s += h.oa
+2:8 `+` cannot be applied to `string` and `int`	mut h := Ho{}⏎h.s += 1
+2:8 `+` cannot be applied to `string` and `f64`	mut h := Ho{}⏎h.s += 1.5
+2:8 `+` cannot be applied to `string` and `bool`	mut h := Ho{}⏎h.s += true
+2:8 `+=` cannot be applied to `string` and `[]int`	mut h := Ho{}⏎h.s += [1]
+2:1 `+` cannot be applied to `string` and `none`	mut h := Ho{}⏎h.s += none
+-	mut h := Ho{}⏎h.f -= h.w
+2:8 `+` cannot be applied to `f64` and `string`	mut h := Ho{}⏎h.f += h.s
+2:8 `-` cannot be applied to `f64` and `string`	mut h := Ho{}⏎h.f -= h.s
+2:1 `%=` only takes integers: use `math.fmod()`	mut h := Ho{}⏎h.f %= h.g
+2:8 `*=` cannot be applied to `f64` and `rune`	mut h := Ho{}⏎h.f *= h.r
+2:8 `+` cannot be applied to `f64` and `bool`	mut h := Ho{}⏎h.f += h.z
+2:8 `-` cannot be applied to `f64` and `bool`	mut h := Ho{}⏎h.f -= h.z
+2:8 `+` cannot be applied to `f64` and `Bb`	mut h := Ho{}⏎h.f += h.b
+2:8 `-` cannot be applied to `f64` and `Bb`	mut h := Ho{}⏎h.f -= h.b
+2:8 `+` cannot be applied to `f64` and `Dd`	mut h := Ho{}⏎h.f += h.d
+2:8 `-` cannot be applied to `f64` and `Dd`	mut h := Ho{}⏎h.f -= h.d
+2:8 `+=` cannot be applied to `f64` and `[]int`	mut h := Ho{}⏎h.f += h.l
+2:8 `-=` cannot be applied to `f64` and `[]int`	mut h := Ho{}⏎h.f -= h.l
+2:8 `+=` cannot be applied to `f64` and `[]string`	mut h := Ho{}⏎h.f += h.ls
+2:8 `-=` cannot be applied to `f64` and `[]string`	mut h := Ho{}⏎h.f -= h.ls
+2:8 `+=` cannot be applied to `f64` and `[]Bb`	mut h := Ho{}⏎h.f += h.lb
+2:8 `-=` cannot be applied to `f64` and `[]Bb`	mut h := Ho{}⏎h.f -= h.lb
+2:8 `+=` cannot be applied to `f64` and `map[string]int`	mut h := Ho{}⏎h.f += h.m
+2:8 `-=` cannot be applied to `f64` and `map[string]int`	mut h := Ho{}⏎h.f -= h.m
+2:8 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.f += h.o
+2:8 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.f -= h.o
+2:1 `+` cannot be applied to `f64` and `&Bb`	mut h := Ho{}⏎h.f += h.p
+2:1 `-` cannot be applied to `f64` and `&Bb`	mut h := Ho{}⏎h.f -= h.p
+2:1 `+` cannot be applied to `f64` and `&int`	mut h := Ho{}⏎h.f += h.pi
+2:1 `-` cannot be applied to `f64` and `&int`	mut h := Ho{}⏎h.f -= h.pi
+2:1 `+` cannot be applied to `f64` and `voidptr`	mut h := Ho{}⏎h.f += h.v
+2:1 `-` cannot be applied to `f64` and `voidptr`	mut h := Ho{}⏎h.f -= h.v
+2:8 `+=` cannot be applied to `f64` and `Su`	mut h := Ho{}⏎h.f += h.n
+2:8 `-=` cannot be applied to `f64` and `Su`	mut h := Ho{}⏎h.f -= h.n
+2:8 `+=` cannot be applied to `f64` and `Aa`	mut h := Ho{}⏎h.f += h.a
+2:8 `-=` cannot be applied to `f64` and `Aa`	mut h := Ho{}⏎h.f -= h.a
+2:8 `+=` cannot be applied to `f64` and `Ee`	mut h := Ho{}⏎h.f += h.e
+2:8 `-=` cannot be applied to `f64` and `Ee`	mut h := Ho{}⏎h.f -= h.e
+2:8 `+=` cannot be applied to `f64` and `Fl`	mut h := Ho{}⏎h.f += h.fl
+2:8 `-=` cannot be applied to `f64` and `Fl`	mut h := Ho{}⏎h.f -= h.fl
+2:8 `+=` cannot be applied to `f64` and `[3]int`	mut h := Ho{}⏎h.f += h.c
+2:8 `-=` cannot be applied to `f64` and `[3]int`	mut h := Ho{}⏎h.f -= h.c
+2:8 `+` cannot be applied to `f64` and `chan int`	mut h := Ho{}⏎h.f += h.ch
+2:8 `-` cannot be applied to `f64` and `chan int`	mut h := Ho{}⏎h.f -= h.ch
+2:8 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.f += h.fu
+2:8 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.f -= h.fu
+2:8 `+=` cannot be applied to `f64` and `IError`	mut h := Ho{}⏎h.f += h.er
+2:8 `-=` cannot be applied to `f64` and `IError`	mut h := Ho{}⏎h.f -= h.er
+2:1 `%=` only takes integers: use `math.fmod()`	mut h := Ho{}⏎h.f %= h.us
+2:8 `+=` cannot be applied to `f64` and `[]&Bb`	mut h := Ho{}⏎h.f += h.lp
+2:8 `-=` cannot be applied to `f64` and `[]&Bb`	mut h := Ho{}⏎h.f -= h.lp
+2:8 `+=` cannot be applied to `f64` and `[]Aa`	mut h := Ho{}⏎h.f += h.la
+2:8 `-=` cannot be applied to `f64` and `[]Aa`	mut h := Ho{}⏎h.f -= h.la
+2:8 `+=` cannot be applied to `f64` and `[]voidptr`	mut h := Ho{}⏎h.f += h.lv
+2:8 `-=` cannot be applied to `f64` and `[]voidptr`	mut h := Ho{}⏎h.f -= h.lv
+2:8 `+=` cannot be applied to `f64` and `[]Su`	mut h := Ho{}⏎h.f += h.ln
+2:8 `-=` cannot be applied to `f64` and `[]Su`	mut h := Ho{}⏎h.f -= h.ln
+2:1 `+` cannot be applied to `f64` and `&map[string]int`	mut h := Ho{}⏎h.f += h.pl
+2:1 `-` cannot be applied to `f64` and `&map[string]int`	mut h := Ho{}⏎h.f -= h.pl
+2:1 `+` cannot be applied to `f64` and `&u8`	mut h := Ho{}⏎h.f += h.pb
+2:1 `-` cannot be applied to `f64` and `&u8`	mut h := Ho{}⏎h.f -= h.pb
+2:1 `+` cannot be applied to `f64` and `&char`	mut h := Ho{}⏎h.f += h.pc
+2:1 `-` cannot be applied to `f64` and `&char`	mut h := Ho{}⏎h.f -= h.pc
+2:8 `+=` cannot be applied to `f64` and `[]Ee`	mut h := Ho{}⏎h.f += h.le
+2:8 `-=` cannot be applied to `f64` and `[]Ee`	mut h := Ho{}⏎h.f -= h.le
+2:8 `+=` cannot be applied to `f64` and `map[Ee]int`	mut h := Ho{}⏎h.f += h.me
+2:8 `-=` cannot be applied to `f64` and `map[Ee]int`	mut h := Ho{}⏎h.f -= h.me
+2:8 `+` cannot be applied to `f64` and `Un`	mut h := Ho{}⏎h.f += h.un
+2:8 `-` cannot be applied to `f64` and `Un`	mut h := Ho{}⏎h.f -= h.un
+2:8 `+` cannot be applied to `f64` and `thread int`	mut h := Ho{}⏎h.f += h.th
+2:8 `-` cannot be applied to `f64` and `thread int`	mut h := Ho{}⏎h.f -= h.th
+-	mut h := Ho{}⏎h.f *= h.im
+2:8 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.f += h.oa
+2:8 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.f -= h.oa
+2:8 `+` cannot be applied to `f64` and `string`	mut h := Ho{}⏎h.f += 'a'
+2:8 `-` cannot be applied to `f64` and `string`	mut h := Ho{}⏎h.f -= 'a'
+2:8 `+` cannot be applied to `f64` and `bool`	mut h := Ho{}⏎h.f += true
+2:8 `-` cannot be applied to `f64` and `bool`	mut h := Ho{}⏎h.f -= true
+2:8 `+=` cannot be applied to `f64` and `[]int`	mut h := Ho{}⏎h.f += [1]
+2:8 `-=` cannot be applied to `f64` and `[]int`	mut h := Ho{}⏎h.f -= [1]
+2:1 `+` cannot be applied to `f64` and `none`	mut h := Ho{}⏎h.f += none
+2:1 `-` cannot be applied to `f64` and `none`	mut h := Ho{}⏎h.f -= none
+-	mut h := Ho{}⏎h.g /= h.u
+2:1 `%=` only takes integers: use `math.fmod()`	mut h := Ho{}⏎h.g %= h.u
+2:8 `+` cannot be applied to `f32` and `string`	mut h := Ho{}⏎h.g += h.s
+2:8 `-` cannot be applied to `f32` and `string`	mut h := Ho{}⏎h.g -= h.s
+2:1 `%=` only takes integers: use `math.fmod()`	mut h := Ho{}⏎h.g %= h.r
+2:8 `+` cannot be applied to `f32` and `bool`	mut h := Ho{}⏎h.g += h.z
+2:8 `-` cannot be applied to `f32` and `bool`	mut h := Ho{}⏎h.g -= h.z
+2:8 `+` cannot be applied to `f32` and `Bb`	mut h := Ho{}⏎h.g += h.b
+2:8 `-` cannot be applied to `f32` and `Bb`	mut h := Ho{}⏎h.g -= h.b
+2:8 `+` cannot be applied to `f32` and `Dd`	mut h := Ho{}⏎h.g += h.d
+2:8 `-` cannot be applied to `f32` and `Dd`	mut h := Ho{}⏎h.g -= h.d
+2:8 `+=` cannot be applied to `f32` and `[]int`	mut h := Ho{}⏎h.g += h.l
+2:8 `-=` cannot be applied to `f32` and `[]int`	mut h := Ho{}⏎h.g -= h.l
+2:8 `+=` cannot be applied to `f32` and `[]string`	mut h := Ho{}⏎h.g += h.ls
+2:8 `-=` cannot be applied to `f32` and `[]string`	mut h := Ho{}⏎h.g -= h.ls
+2:8 `+=` cannot be applied to `f32` and `[]Bb`	mut h := Ho{}⏎h.g += h.lb
+2:8 `-=` cannot be applied to `f32` and `[]Bb`	mut h := Ho{}⏎h.g -= h.lb
+2:8 `+=` cannot be applied to `f32` and `map[string]int`	mut h := Ho{}⏎h.g += h.m
+2:8 `-=` cannot be applied to `f32` and `map[string]int`	mut h := Ho{}⏎h.g -= h.m
+2:8 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.g += h.o
+2:8 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.g -= h.o
+2:1 `+` cannot be applied to `f32` and `&Bb`	mut h := Ho{}⏎h.g += h.p
+2:1 `-` cannot be applied to `f32` and `&Bb`	mut h := Ho{}⏎h.g -= h.p
+2:1 `+` cannot be applied to `f32` and `&int`	mut h := Ho{}⏎h.g += h.pi
+2:1 `-` cannot be applied to `f32` and `&int`	mut h := Ho{}⏎h.g -= h.pi
+2:1 `+` cannot be applied to `f32` and `voidptr`	mut h := Ho{}⏎h.g += h.v
+2:1 `-` cannot be applied to `f32` and `voidptr`	mut h := Ho{}⏎h.g -= h.v
+2:8 `+=` cannot be applied to `f32` and `Su`	mut h := Ho{}⏎h.g += h.n
+2:8 `-=` cannot be applied to `f32` and `Su`	mut h := Ho{}⏎h.g -= h.n
+2:8 `+=` cannot be applied to `f32` and `Aa`	mut h := Ho{}⏎h.g += h.a
+2:8 `-=` cannot be applied to `f32` and `Aa`	mut h := Ho{}⏎h.g -= h.a
+2:8 `+=` cannot be applied to `f32` and `Ee`	mut h := Ho{}⏎h.g += h.e
+2:8 `-=` cannot be applied to `f32` and `Ee`	mut h := Ho{}⏎h.g -= h.e
+2:8 `+=` cannot be applied to `f32` and `Fl`	mut h := Ho{}⏎h.g += h.fl
+2:8 `-=` cannot be applied to `f32` and `Fl`	mut h := Ho{}⏎h.g -= h.fl
+-	mut h := Ho{}⏎h.g += h.t
+2:8 `+=` cannot be applied to `f32` and `[3]int`	mut h := Ho{}⏎h.g += h.c
+2:8 `-=` cannot be applied to `f32` and `[3]int`	mut h := Ho{}⏎h.g -= h.c
+2:8 `+` cannot be applied to `f32` and `chan int`	mut h := Ho{}⏎h.g += h.ch
+2:8 `-` cannot be applied to `f32` and `chan int`	mut h := Ho{}⏎h.g -= h.ch
+2:8 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.g += h.fu
+2:8 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.g -= h.fu
+2:8 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.g *= h.fu
+2:8 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.g /= h.fu
+2:8 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.g %= h.fu
+2:8 `+=` cannot be applied to `f32` and `IError`	mut h := Ho{}⏎h.g += h.er
+2:8 `-=` cannot be applied to `f32` and `IError`	mut h := Ho{}⏎h.g -= h.er
+2:8 `+=` cannot be applied to `f32` and `[]&Bb`	mut h := Ho{}⏎h.g += h.lp
+2:8 `-=` cannot be applied to `f32` and `[]&Bb`	mut h := Ho{}⏎h.g -= h.lp
+2:8 `+=` cannot be applied to `f32` and `[]Aa`	mut h := Ho{}⏎h.g += h.la
+2:8 `-=` cannot be applied to `f32` and `[]Aa`	mut h := Ho{}⏎h.g -= h.la
+2:8 `+=` cannot be applied to `f32` and `[]voidptr`	mut h := Ho{}⏎h.g += h.lv
+2:8 `-=` cannot be applied to `f32` and `[]voidptr`	mut h := Ho{}⏎h.g -= h.lv
+2:8 `+=` cannot be applied to `f32` and `[]Su`	mut h := Ho{}⏎h.g += h.ln
+2:8 `-=` cannot be applied to `f32` and `[]Su`	mut h := Ho{}⏎h.g -= h.ln
+2:1 `+` cannot be applied to `f32` and `&map[string]int`	mut h := Ho{}⏎h.g += h.pl
+2:1 `-` cannot be applied to `f32` and `&map[string]int`	mut h := Ho{}⏎h.g -= h.pl
+2:1 `+` cannot be applied to `f32` and `&u8`	mut h := Ho{}⏎h.g += h.pb
+2:1 `-` cannot be applied to `f32` and `&u8`	mut h := Ho{}⏎h.g -= h.pb
+2:1 `+` cannot be applied to `f32` and `&char`	mut h := Ho{}⏎h.g += h.pc
+2:1 `-` cannot be applied to `f32` and `&char`	mut h := Ho{}⏎h.g -= h.pc
+2:8 `+=` cannot be applied to `f32` and `[]Ee`	mut h := Ho{}⏎h.g += h.le
+2:8 `-=` cannot be applied to `f32` and `[]Ee`	mut h := Ho{}⏎h.g -= h.le
+2:8 `+=` cannot be applied to `f32` and `map[Ee]int`	mut h := Ho{}⏎h.g += h.me
+2:8 `-=` cannot be applied to `f32` and `map[Ee]int`	mut h := Ho{}⏎h.g -= h.me
+2:8 `+` cannot be applied to `f32` and `Un`	mut h := Ho{}⏎h.g += h.un
+2:8 `-` cannot be applied to `f32` and `Un`	mut h := Ho{}⏎h.g -= h.un
+2:8 `+` cannot be applied to `f32` and `thread int`	mut h := Ho{}⏎h.g += h.th
+2:8 `-` cannot be applied to `f32` and `thread int`	mut h := Ho{}⏎h.g -= h.th
+2:1 `%=` only takes integers: use `math.fmod()`	mut h := Ho{}⏎h.g %= h.im
+2:8 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.g += h.oa
+2:8 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.g -= h.oa
+2:1 `%=` only takes integers: use `math.fmod()`	mut h := Ho{}⏎h.g %= `a`
+2:1 `+` cannot be applied to `f32` and `none`	mut h := Ho{}⏎h.g += none
+2:1 `-` cannot be applied to `f32` and `none`	mut h := Ho{}⏎h.g -= none
+-	mut h := Ho{}⏎h.r -= h.i
+-	mut h := Ho{}⏎h.r >>>= h.u
+-	mut h := Ho{}⏎h.r *= h.w
+2:8 `+` cannot be applied to `rune` and `string`	mut h := Ho{}⏎h.r += h.s
+2:8 `-` cannot be applied to `rune` and `string`	mut h := Ho{}⏎h.r -= h.s
+-	mut h := Ho{}⏎h.r &= h.r
+2:8 `+` cannot be applied to `rune` and `bool`	mut h := Ho{}⏎h.r += h.z
+2:8 `-` cannot be applied to `rune` and `bool`	mut h := Ho{}⏎h.r -= h.z
+2:8 `+` cannot be applied to `rune` and `Bb`	mut h := Ho{}⏎h.r += h.b
+2:8 `-` cannot be applied to `rune` and `Bb`	mut h := Ho{}⏎h.r -= h.b
+2:8 `+` cannot be applied to `rune` and `Dd`	mut h := Ho{}⏎h.r += h.d
+2:8 `-` cannot be applied to `rune` and `Dd`	mut h := Ho{}⏎h.r -= h.d
+2:8 `+=` cannot be applied to `rune` and `[]int`	mut h := Ho{}⏎h.r += h.l
+2:8 `-=` cannot be applied to `rune` and `[]int`	mut h := Ho{}⏎h.r -= h.l
+2:8 `+=` cannot be applied to `rune` and `[]string`	mut h := Ho{}⏎h.r += h.ls
+2:8 `-=` cannot be applied to `rune` and `[]string`	mut h := Ho{}⏎h.r -= h.ls
+2:8 `+=` cannot be applied to `rune` and `[]Bb`	mut h := Ho{}⏎h.r += h.lb
+2:8 `-=` cannot be applied to `rune` and `[]Bb`	mut h := Ho{}⏎h.r -= h.lb
+2:8 `+=` cannot be applied to `rune` and `map[string]int`	mut h := Ho{}⏎h.r += h.m
+2:8 `-=` cannot be applied to `rune` and `map[string]int`	mut h := Ho{}⏎h.r -= h.m
+2:8 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.r += h.o
+2:8 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.r -= h.o
+2:1 `+` cannot be applied to `rune` and `&Bb`	mut h := Ho{}⏎h.r += h.p
+2:1 `-` cannot be applied to `rune` and `&Bb`	mut h := Ho{}⏎h.r -= h.p
+2:1 `+` cannot be applied to `rune` and `&int`	mut h := Ho{}⏎h.r += h.pi
+2:1 `-` cannot be applied to `rune` and `&int`	mut h := Ho{}⏎h.r -= h.pi
+2:1 `+` cannot be applied to `rune` and `voidptr`	mut h := Ho{}⏎h.r += h.v
+2:1 `-` cannot be applied to `rune` and `voidptr`	mut h := Ho{}⏎h.r -= h.v
+2:8 `+=` cannot be applied to `rune` and `Su`	mut h := Ho{}⏎h.r += h.n
+2:8 `-=` cannot be applied to `rune` and `Su`	mut h := Ho{}⏎h.r -= h.n
+2:8 `+=` cannot be applied to `rune` and `Aa`	mut h := Ho{}⏎h.r += h.a
+2:8 `-=` cannot be applied to `rune` and `Aa`	mut h := Ho{}⏎h.r -= h.a
+2:8 `+=` cannot be applied to `rune` and `Ee`	mut h := Ho{}⏎h.r += h.e
+2:8 `-=` cannot be applied to `rune` and `Ee`	mut h := Ho{}⏎h.r -= h.e
+2:8 `+=` cannot be applied to `rune` and `Fl`	mut h := Ho{}⏎h.r += h.fl
+2:8 `-=` cannot be applied to `rune` and `Fl`	mut h := Ho{}⏎h.r -= h.fl
+2:8 `+=` cannot be applied to `rune` and `[3]int`	mut h := Ho{}⏎h.r += h.c
+2:8 `-=` cannot be applied to `rune` and `[3]int`	mut h := Ho{}⏎h.r -= h.c
+2:8 `+` cannot be applied to `rune` and `chan int`	mut h := Ho{}⏎h.r += h.ch
+2:8 `-` cannot be applied to `rune` and `chan int`	mut h := Ho{}⏎h.r -= h.ch
+2:8 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.r += h.fu
+2:8 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.r -= h.fu
+2:8 `+=` cannot be applied to `rune` and `IError`	mut h := Ho{}⏎h.r += h.er
+2:8 `-=` cannot be applied to `rune` and `IError`	mut h := Ho{}⏎h.r -= h.er
+-	mut h := Ho{}⏎h.r /= h.us
+2:8 `+=` cannot be applied to `rune` and `[]&Bb`	mut h := Ho{}⏎h.r += h.lp
+2:8 `-=` cannot be applied to `rune` and `[]&Bb`	mut h := Ho{}⏎h.r -= h.lp
+2:8 `+=` cannot be applied to `rune` and `[]Aa`	mut h := Ho{}⏎h.r += h.la
+2:8 `-=` cannot be applied to `rune` and `[]Aa`	mut h := Ho{}⏎h.r -= h.la
+2:8 `+=` cannot be applied to `rune` and `[]voidptr`	mut h := Ho{}⏎h.r += h.lv
+2:8 `-=` cannot be applied to `rune` and `[]voidptr`	mut h := Ho{}⏎h.r -= h.lv
+2:8 `+=` cannot be applied to `rune` and `[]Su`	mut h := Ho{}⏎h.r += h.ln
+2:8 `-=` cannot be applied to `rune` and `[]Su`	mut h := Ho{}⏎h.r -= h.ln
+2:1 `+` cannot be applied to `rune` and `&map[string]int`	mut h := Ho{}⏎h.r += h.pl
+2:1 `-` cannot be applied to `rune` and `&map[string]int`	mut h := Ho{}⏎h.r -= h.pl
+2:1 `+` cannot be applied to `rune` and `&u8`	mut h := Ho{}⏎h.r += h.pb
+2:1 `-` cannot be applied to `rune` and `&u8`	mut h := Ho{}⏎h.r -= h.pb
+2:1 `+` cannot be applied to `rune` and `&char`	mut h := Ho{}⏎h.r += h.pc
+2:1 `-` cannot be applied to `rune` and `&char`	mut h := Ho{}⏎h.r -= h.pc
+2:8 `+=` cannot be applied to `rune` and `[]Ee`	mut h := Ho{}⏎h.r += h.le
+2:8 `-=` cannot be applied to `rune` and `[]Ee`	mut h := Ho{}⏎h.r -= h.le
+2:8 `+=` cannot be applied to `rune` and `map[Ee]int`	mut h := Ho{}⏎h.r += h.me
+2:8 `-=` cannot be applied to `rune` and `map[Ee]int`	mut h := Ho{}⏎h.r -= h.me
+2:8 `+` cannot be applied to `rune` and `Un`	mut h := Ho{}⏎h.r += h.un
+2:8 `-` cannot be applied to `rune` and `Un`	mut h := Ho{}⏎h.r -= h.un
+2:8 `+` cannot be applied to `rune` and `thread int`	mut h := Ho{}⏎h.r += h.th
+2:8 `-` cannot be applied to `rune` and `thread int`	mut h := Ho{}⏎h.r -= h.th
+-	mut h := Ho{}⏎h.r |= h.im
+2:8 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.r += h.oa
+2:8 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.r -= h.oa
+2:8 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.r *= h.oa
+2:8 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.r /= h.oa
+2:8 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.r %= h.oa
+2:8 `+` cannot be applied to `rune` and `string`	mut h := Ho{}⏎h.r += 'a'
+2:8 `-` cannot be applied to `rune` and `string`	mut h := Ho{}⏎h.r -= 'a'
+-	mut h := Ho{}⏎h.r %= `a`
+2:8 `+` cannot be applied to `rune` and `bool`	mut h := Ho{}⏎h.r += true
+2:8 `-` cannot be applied to `rune` and `bool`	mut h := Ho{}⏎h.r -= true
+2:8 `+=` cannot be applied to `rune` and `[]int`	mut h := Ho{}⏎h.r += [1]
+2:8 `-=` cannot be applied to `rune` and `[]int`	mut h := Ho{}⏎h.r -= [1]
+2:1 `+` cannot be applied to `rune` and `none`	mut h := Ho{}⏎h.r += none
+2:1 `-` cannot be applied to `rune` and `none`	mut h := Ho{}⏎h.r -= none
+2:1 `<<` needs integers, not `Dd`	mut h := Ho{}⏎h.d << `a`
+2:1 `<<` cannot be applied to `none`: an option is only compared with it by `==` and `!=`	mut h := Ho{}⏎h.d << none
+2:8 cannot append `&u8` to `[]int`	mut h := Ho{}⏎h.l << h.pb
+-	mut h := Ho{}⏎h.l << 1
+2:9 cannot append `IError` to `[]string`	mut h := Ho{}⏎h.ls << h.er
+2:10 element: expected `string`, not `int`	mut h := Ho{}⏎h.ls << [1]
+2:9 cannot append `u8` to `[]Bb`	mut h := Ho{}⏎h.lb << h.u
+2:9 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.lb -= h.fu
+2:9 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.lb -= h.oa
+2:9 cannot append `?Bb` to `[]Bb`	mut h := Ho{}⏎h.lb << h.oa
+2:10 `<<=` cannot be applied to `[]Bb` and `f64`	mut h := Ho{}⏎h.lb <<= 1.5
+2:10 `>>=` cannot be applied to `[]Bb` and `f64`	mut h := Ho{}⏎h.lb >>= 1.5
+2:11 `>>>=` cannot be applied to `[]Bb` and `f64`	mut h := Ho{}⏎h.lb >>>= 1.5
+2:9 `&=` cannot be applied to `[]Bb` and `f64`	mut h := Ho{}⏎h.lb &= 1.5
+2:9 `|=` cannot be applied to `[]Bb` and `f64`	mut h := Ho{}⏎h.lb |= 1.5
+2:9 `^=` cannot be applied to `[]Bb` and `f64`	mut h := Ho{}⏎h.lb ^= 1.5
+2:10 element: expected `Bb`, not `int`	mut h := Ho{}⏎h.lb << [1]
+2:8 `-=` cannot be applied to `map[string]int` and `map[string]int`	mut h := Ho{}⏎h.m -= h.m
+2:9 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.o <<= h.fu
+2:9 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.o >>= h.fu
+2:10 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.o >>>= h.fu
+2:8 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.o &= h.fu
+2:8 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.o |= h.fu
+2:8 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.o ^= h.fu
+2:8 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.o << h.fu
+2:1 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.o << h.us
+2:1 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.o <<= h.lp
+2:1 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.o >>= h.lp
+2:1 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.o >>>= h.lp
+2:1 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.o &= h.lp
+2:1 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.o |= h.lp
+2:1 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.o ^= h.lp
+2:1 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.o *= h.ln
+2:1 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.o /= h.ln
+2:1 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.o %= h.ln
+2:1 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.o -= h.pl
+2:1 `<<` cannot be applied to `none`: an option is only compared with it by `==` and `!=`	mut h := Ho{}⏎h.o << none
+2:1 `*` cannot be applied to `&Bb` and `&int`	mut h := Ho{}⏎h.p *= h.pi
+2:1 `/` cannot be applied to `&Bb` and `&int`	mut h := Ho{}⏎h.p /= h.pi
+2:1 `%` cannot be applied to `&Bb` and `&int`	mut h := Ho{}⏎h.p %= h.pi
+2:8 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.p *= h.fu
+2:8 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.p /= h.fu
+2:8 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.p %= h.fu
+2:1 a pointer can only be moved in an `unsafe` block	mut h := Ho{}⏎h.pi += h.t
+2:9 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.pi -= h.fu
+2:1 a pointer can only be moved in an `unsafe` block	mut h := Ho{}⏎h.pi -= h.us
+2:1 `<<` cannot be applied to `&int` and `[]int`	mut h := Ho{}⏎h.pi << [1]
+2:1 `-=` cannot be used with a `voidptr`: convert it first, for example to `&u8`	mut h := Ho{}⏎h.v -= h.o
+2:1 `*=` cannot be used with a `voidptr`: convert it first, for example to `&u8`	mut h := Ho{}⏎h.v *= h.o
+2:1 `/=` cannot be used with a `voidptr`: convert it first, for example to `&u8`	mut h := Ho{}⏎h.v /= h.o
+2:1 `%=` cannot be used with a `voidptr`: convert it first, for example to `&u8`	mut h := Ho{}⏎h.v %= h.o
+2:1 `<<=` cannot be used with a `voidptr`: convert it first, for example to `&u8`	mut h := Ho{}⏎h.v <<= h.o
+2:1 `>>=` cannot be used with a `voidptr`: convert it first, for example to `&u8`	mut h := Ho{}⏎h.v >>= h.o
+2:1 `>>>=` cannot be used with a `voidptr`: convert it first, for example to `&u8`	mut h := Ho{}⏎h.v >>>= h.o
+2:1 `&=` cannot be used with a `voidptr`: convert it first, for example to `&u8`	mut h := Ho{}⏎h.v &= h.o
+2:1 `|=` cannot be used with a `voidptr`: convert it first, for example to `&u8`	mut h := Ho{}⏎h.v |= h.o
+2:1 `^=` cannot be used with a `voidptr`: convert it first, for example to `&u8`	mut h := Ho{}⏎h.v ^= h.o
+2:1 `-=` cannot be used with a `voidptr`: convert it first, for example to `&u8`	mut h := Ho{}⏎h.v -= h.lv
+2:1 `*=` cannot be used with a `voidptr`: convert it first, for example to `&u8`	mut h := Ho{}⏎h.v *= h.lv
+2:1 `/=` cannot be used with a `voidptr`: convert it first, for example to `&u8`	mut h := Ho{}⏎h.v /= h.lv
+2:1 `%=` cannot be used with a `voidptr`: convert it first, for example to `&u8`	mut h := Ho{}⏎h.v %= h.lv
+2:1 `<<=` cannot be used with a `voidptr`: convert it first, for example to `&u8`	mut h := Ho{}⏎h.v <<= h.lv
+2:1 `>>=` cannot be used with a `voidptr`: convert it first, for example to `&u8`	mut h := Ho{}⏎h.v >>= h.lv
+2:1 `>>>=` cannot be used with a `voidptr`: convert it first, for example to `&u8`	mut h := Ho{}⏎h.v >>>= h.lv
+2:1 `&=` cannot be used with a `voidptr`: convert it first, for example to `&u8`	mut h := Ho{}⏎h.v &= h.lv
+2:1 `|=` cannot be used with a `voidptr`: convert it first, for example to `&u8`	mut h := Ho{}⏎h.v |= h.lv
+2:1 `^=` cannot be used with a `voidptr`: convert it first, for example to `&u8`	mut h := Ho{}⏎h.v ^= h.lv
+2:1 `-=` cannot be used with a `voidptr`: convert it first, for example to `&u8`	mut h := Ho{}⏎h.v -= [1]
+2:1 `*=` cannot be used with a `voidptr`: convert it first, for example to `&u8`	mut h := Ho{}⏎h.v *= [1]
+2:1 `/=` cannot be used with a `voidptr`: convert it first, for example to `&u8`	mut h := Ho{}⏎h.v /= [1]
+2:1 `%=` cannot be used with a `voidptr`: convert it first, for example to `&u8`	mut h := Ho{}⏎h.v %= [1]
+2:1 `<<=` cannot be used with a `voidptr`: convert it first, for example to `&u8`	mut h := Ho{}⏎h.v <<= [1]
+2:1 `>>=` cannot be used with a `voidptr`: convert it first, for example to `&u8`	mut h := Ho{}⏎h.v >>= [1]
+2:1 `>>>=` cannot be used with a `voidptr`: convert it first, for example to `&u8`	mut h := Ho{}⏎h.v >>>= [1]
+2:1 `&=` cannot be used with a `voidptr`: convert it first, for example to `&u8`	mut h := Ho{}⏎h.v &= [1]
+2:1 `|=` cannot be used with a `voidptr`: convert it first, for example to `&u8`	mut h := Ho{}⏎h.v |= [1]
+2:1 `^=` cannot be used with a `voidptr`: convert it first, for example to `&u8`	mut h := Ho{}⏎h.v ^= [1]
+2:8 `+=` cannot be applied to `Su` and `rune`	mut h := Ho{}⏎h.n += h.r
+2:1 `<<` needs integers, not `Ee`	mut h := Ho{}⏎h.e << h.e
+2:1 `<<` needs integers, not `Ee`	mut h := Ho{}⏎h.e << h.fl
+-	mut h := Ho{}⏎h.fl >>= h.u
+2:1 `<<` needs integers, not `Fl`	mut h := Ho{}⏎h.fl << h.e
+-	mut h := Ho{}⏎h.fl <<= h.fl
+2:1 `<<` needs integers, not `Fl`	mut h := Ho{}⏎h.fl << h.fl
+2:10 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.fl <<= h.fu
+2:10 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.fl >>= h.fu
+2:11 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.fl >>>= h.fu
+2:9 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.fl &= h.fu
+2:9 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.fl |= h.fu
+2:9 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.fl ^= h.fu
+-	mut h := Ho{}⏎h.fl ^= h.im
+2:10 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.fl <<= h.oa
+2:10 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.fl >>= h.oa
+2:11 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.fl >>>= h.oa
+2:9 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.fl &= h.oa
+2:9 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.fl |= h.oa
+2:9 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.fl ^= h.oa
+2:1 `<<` cannot be applied to `Fl` and `none`	mut h := Ho{}⏎h.fl <<= none
+2:1 `>>` cannot be applied to `Fl` and `none`	mut h := Ho{}⏎h.fl >>= none
+2:1 `>>>` cannot be applied to `Fl` and `none`	mut h := Ho{}⏎h.fl >>>= none
+2:1 `&` cannot be applied to `Fl` and `none`	mut h := Ho{}⏎h.fl &= none
+2:1 `|` cannot be applied to `Fl` and `none`	mut h := Ho{}⏎h.fl |= none
+2:1 `^` cannot be applied to `Fl` and `none`	mut h := Ho{}⏎h.fl ^= none
+-	mut h := Ho{}⏎h.t ^= h.i
+2:1 the value of this is not used: `<<` only adds to a list	mut h := Ho{}⏎h.t << h.u
+-	mut h := Ho{}⏎h.t <<= h.j
+2:8 `+` cannot be applied to `In` and `string`	mut h := Ho{}⏎h.t += h.s
+2:8 `-` cannot be applied to `In` and `string`	mut h := Ho{}⏎h.t -= h.s
+-	mut h := Ho{}⏎h.t += h.r
+2:8 `+` cannot be applied to `In` and `bool`	mut h := Ho{}⏎h.t += h.z
+2:8 `-` cannot be applied to `In` and `bool`	mut h := Ho{}⏎h.t -= h.z
+2:8 `+` cannot be applied to `In` and `Bb`	mut h := Ho{}⏎h.t += h.b
+2:8 `-` cannot be applied to `In` and `Bb`	mut h := Ho{}⏎h.t -= h.b
+2:8 `+` cannot be applied to `In` and `Dd`	mut h := Ho{}⏎h.t += h.d
+2:8 `-` cannot be applied to `In` and `Dd`	mut h := Ho{}⏎h.t -= h.d
+2:8 `+=` cannot be applied to `In` and `[]int`	mut h := Ho{}⏎h.t += h.l
+2:8 `-=` cannot be applied to `In` and `[]int`	mut h := Ho{}⏎h.t -= h.l
+2:8 `+=` cannot be applied to `In` and `[]string`	mut h := Ho{}⏎h.t += h.ls
+2:8 `-=` cannot be applied to `In` and `[]string`	mut h := Ho{}⏎h.t -= h.ls
+2:8 `+=` cannot be applied to `In` and `[]Bb`	mut h := Ho{}⏎h.t += h.lb
+2:8 `-=` cannot be applied to `In` and `[]Bb`	mut h := Ho{}⏎h.t -= h.lb
+2:8 `+=` cannot be applied to `In` and `map[string]int`	mut h := Ho{}⏎h.t += h.m
+2:8 `-=` cannot be applied to `In` and `map[string]int`	mut h := Ho{}⏎h.t -= h.m
+2:8 `<<` needs integers, not `map[string]int`	mut h := Ho{}⏎h.t << h.m
+2:8 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.t += h.o
+2:8 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.t -= h.o
+2:1 `+` cannot be applied to `In` and `&Bb`	mut h := Ho{}⏎h.t += h.p
+2:1 `-` cannot be applied to `In` and `&Bb`	mut h := Ho{}⏎h.t -= h.p
+2:1 `+` cannot be applied to `In` and `&int`	mut h := Ho{}⏎h.t += h.pi
+2:1 `-` cannot be applied to `In` and `&int`	mut h := Ho{}⏎h.t -= h.pi
+2:1 `<<` cannot be applied to `In` and `&int`	mut h := Ho{}⏎h.t << h.pi
+2:1 `+` cannot be applied to `In` and `voidptr`	mut h := Ho{}⏎h.t += h.v
+2:1 `-` cannot be applied to `In` and `voidptr`	mut h := Ho{}⏎h.t -= h.v
+2:1 `*` cannot be applied to `In` and `voidptr`	mut h := Ho{}⏎h.t *= h.v
+2:1 `/` cannot be applied to `In` and `voidptr`	mut h := Ho{}⏎h.t /= h.v
+2:1 `%` cannot be applied to `In` and `voidptr`	mut h := Ho{}⏎h.t %= h.v
+2:8 `+=` cannot be applied to `In` and `Su`	mut h := Ho{}⏎h.t += h.n
+2:8 `-=` cannot be applied to `In` and `Su`	mut h := Ho{}⏎h.t -= h.n
+2:8 `+=` cannot be applied to `In` and `Aa`	mut h := Ho{}⏎h.t += h.a
+2:8 `-=` cannot be applied to `In` and `Aa`	mut h := Ho{}⏎h.t -= h.a
+2:8 `+=` cannot be applied to `In` and `Ee`	mut h := Ho{}⏎h.t += h.e
+2:8 `-=` cannot be applied to `In` and `Ee`	mut h := Ho{}⏎h.t -= h.e
+2:8 `+=` cannot be applied to `In` and `Fl`	mut h := Ho{}⏎h.t += h.fl
+2:8 `-=` cannot be applied to `In` and `Fl`	mut h := Ho{}⏎h.t -= h.fl
+-	mut h := Ho{}⏎h.t >>= h.t
+2:8 `+=` cannot be applied to `In` and `[3]int`	mut h := Ho{}⏎h.t += h.c
+2:8 `-=` cannot be applied to `In` and `[3]int`	mut h := Ho{}⏎h.t -= h.c
+2:8 `+` cannot be applied to `In` and `chan int`	mut h := Ho{}⏎h.t += h.ch
+2:8 `-` cannot be applied to `In` and `chan int`	mut h := Ho{}⏎h.t -= h.ch
+2:8 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.t += h.fu
+2:8 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.t -= h.fu
+2:8 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.t << h.fu
+2:8 `+=` cannot be applied to `In` and `IError`	mut h := Ho{}⏎h.t += h.er
+2:8 `-=` cannot be applied to `In` and `IError`	mut h := Ho{}⏎h.t -= h.er
+2:8 `+=` cannot be applied to `In` and `[]&Bb`	mut h := Ho{}⏎h.t += h.lp
+2:8 `-=` cannot be applied to `In` and `[]&Bb`	mut h := Ho{}⏎h.t -= h.lp
+2:8 `+=` cannot be applied to `In` and `[]Aa`	mut h := Ho{}⏎h.t += h.la
+2:8 `-=` cannot be applied to `In` and `[]Aa`	mut h := Ho{}⏎h.t -= h.la
+2:8 `+=` cannot be applied to `In` and `[]voidptr`	mut h := Ho{}⏎h.t += h.lv
+2:8 `-=` cannot be applied to `In` and `[]voidptr`	mut h := Ho{}⏎h.t -= h.lv
+2:8 `+=` cannot be applied to `In` and `[]Su`	mut h := Ho{}⏎h.t += h.ln
+2:8 `-=` cannot be applied to `In` and `[]Su`	mut h := Ho{}⏎h.t -= h.ln
+2:1 `+` cannot be applied to `In` and `&map[string]int`	mut h := Ho{}⏎h.t += h.pl
+2:1 `-` cannot be applied to `In` and `&map[string]int`	mut h := Ho{}⏎h.t -= h.pl
+2:1 `+` cannot be applied to `In` and `&u8`	mut h := Ho{}⏎h.t += h.pb
+2:1 `-` cannot be applied to `In` and `&u8`	mut h := Ho{}⏎h.t -= h.pb
+2:1 `+` cannot be applied to `In` and `&char`	mut h := Ho{}⏎h.t += h.pc
+2:1 `-` cannot be applied to `In` and `&char`	mut h := Ho{}⏎h.t -= h.pc
+2:8 `+=` cannot be applied to `In` and `[]Ee`	mut h := Ho{}⏎h.t += h.le
+2:8 `-=` cannot be applied to `In` and `[]Ee`	mut h := Ho{}⏎h.t -= h.le
+2:8 `+=` cannot be applied to `In` and `map[Ee]int`	mut h := Ho{}⏎h.t += h.me
+2:8 `-=` cannot be applied to `In` and `map[Ee]int`	mut h := Ho{}⏎h.t -= h.me
+2:8 `+` cannot be applied to `In` and `Un`	mut h := Ho{}⏎h.t += h.un
+2:8 `-` cannot be applied to `In` and `Un`	mut h := Ho{}⏎h.t -= h.un
+2:8 `+` cannot be applied to `In` and `thread int`	mut h := Ho{}⏎h.t += h.th
+2:8 `-` cannot be applied to `In` and `thread int`	mut h := Ho{}⏎h.t -= h.th
+-	mut h := Ho{}⏎h.t -= h.im
+2:8 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.t += h.oa
+2:8 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.t -= h.oa
+-	mut h := Ho{}⏎h.t >>>= 1
+2:8 `+` cannot be applied to `In` and `string`	mut h := Ho{}⏎h.t += 'a'
+2:8 `-` cannot be applied to `In` and `string`	mut h := Ho{}⏎h.t -= 'a'
+2:8 `+` cannot be applied to `In` and `bool`	mut h := Ho{}⏎h.t += true
+2:8 `-` cannot be applied to `In` and `bool`	mut h := Ho{}⏎h.t -= true
+2:8 `+=` cannot be applied to `In` and `[]int`	mut h := Ho{}⏎h.t += [1]
+2:8 `-=` cannot be applied to `In` and `[]int`	mut h := Ho{}⏎h.t -= [1]
+2:1 `+` cannot be applied to `In` and `none`	mut h := Ho{}⏎h.t += none
+2:1 `-` cannot be applied to `In` and `none`	mut h := Ho{}⏎h.t -= none
+2:9 `+` cannot be applied to `St` and `int`	mut h := Ho{}⏎h.st += h.i
+2:9 `+` cannot be applied to `St` and `u8`	mut h := Ho{}⏎h.st += h.u
+2:9 `*` cannot be applied to `St` and `u8`	mut h := Ho{}⏎h.st *= h.u
+2:9 `+` cannot be applied to `St` and `i64`	mut h := Ho{}⏎h.st += h.j
+2:9 `+` cannot be applied to `St` and `u64`	mut h := Ho{}⏎h.st += h.w
+2:9 `-` cannot be applied to `St` and `string`	mut h := Ho{}⏎h.st -= h.s
+2:9 `+` cannot be applied to `St` and `f64`	mut h := Ho{}⏎h.st += h.f
+2:9 `+` cannot be applied to `St` and `f32`	mut h := Ho{}⏎h.st += h.g
+2:9 `+` cannot be applied to `St` and `bool`	mut h := Ho{}⏎h.st += h.z
+2:9 `-` cannot be applied to `St` and `bool`	mut h := Ho{}⏎h.st -= h.z
+2:9 `+` cannot be applied to `St` and `Bb`	mut h := Ho{}⏎h.st += h.b
+2:9 `-` cannot be applied to `St` and `Bb`	mut h := Ho{}⏎h.st -= h.b
+2:9 `+` cannot be applied to `St` and `Dd`	mut h := Ho{}⏎h.st += h.d
+2:9 `-` cannot be applied to `St` and `Dd`	mut h := Ho{}⏎h.st -= h.d
+2:9 `+=` cannot be applied to `St` and `[]int`	mut h := Ho{}⏎h.st += h.l
+2:9 `-=` cannot be applied to `St` and `[]int`	mut h := Ho{}⏎h.st -= h.l
+2:9 `+=` cannot be applied to `St` and `[]string`	mut h := Ho{}⏎h.st += h.ls
+2:9 `-=` cannot be applied to `St` and `[]string`	mut h := Ho{}⏎h.st -= h.ls
+2:9 `+=` cannot be applied to `St` and `[]Bb`	mut h := Ho{}⏎h.st += h.lb
+2:9 `-=` cannot be applied to `St` and `[]Bb`	mut h := Ho{}⏎h.st -= h.lb
+2:9 `+=` cannot be applied to `St` and `map[string]int`	mut h := Ho{}⏎h.st += h.m
+2:9 `-=` cannot be applied to `St` and `map[string]int`	mut h := Ho{}⏎h.st -= h.m
+2:9 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.st += h.o
+2:9 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.st -= h.o
+2:1 `+` cannot be applied to `St` and `&Bb`	mut h := Ho{}⏎h.st += h.p
+2:1 `-` cannot be applied to `St` and `&Bb`	mut h := Ho{}⏎h.st -= h.p
+2:1 `+` cannot be applied to `St` and `&int`	mut h := Ho{}⏎h.st += h.pi
+2:1 `-` cannot be applied to `St` and `&int`	mut h := Ho{}⏎h.st -= h.pi
+2:1 `+` cannot be applied to `St` and `voidptr`	mut h := Ho{}⏎h.st += h.v
+2:9 `-` cannot be applied to `St` and `voidptr`	mut h := Ho{}⏎h.st -= h.v
+2:9 `+=` cannot be applied to `St` and `Su`	mut h := Ho{}⏎h.st += h.n
+2:9 `-=` cannot be applied to `St` and `Su`	mut h := Ho{}⏎h.st -= h.n
+2:9 `+=` cannot be applied to `St` and `Aa`	mut h := Ho{}⏎h.st += h.a
+2:9 `-=` cannot be applied to `St` and `Aa`	mut h := Ho{}⏎h.st -= h.a
+2:9 `+=` cannot be applied to `St` and `Ee`	mut h := Ho{}⏎h.st += h.e
+2:9 `-=` cannot be applied to `St` and `Ee`	mut h := Ho{}⏎h.st -= h.e
+2:9 `+=` cannot be applied to `St` and `Fl`	mut h := Ho{}⏎h.st += h.fl
+2:9 `-=` cannot be applied to `St` and `Fl`	mut h := Ho{}⏎h.st -= h.fl
+2:9 `+` cannot be applied to `St` and `In`	mut h := Ho{}⏎h.st += h.t
+-	mut h := Ho{}⏎h.st += h.st
+2:9 `+=` cannot be applied to `St` and `[3]int`	mut h := Ho{}⏎h.st += h.c
+2:9 `-=` cannot be applied to `St` and `[3]int`	mut h := Ho{}⏎h.st -= h.c
+2:9 `+` cannot be applied to `St` and `chan int`	mut h := Ho{}⏎h.st += h.ch
+2:9 `-` cannot be applied to `St` and `chan int`	mut h := Ho{}⏎h.st -= h.ch
+2:9 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.st += h.fu
+2:9 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.st -= h.fu
+2:9 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.st *= h.fu
+2:9 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.st /= h.fu
+2:9 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.st %= h.fu
+2:9 `+=` cannot be applied to `St` and `IError`	mut h := Ho{}⏎h.st += h.er
+2:9 `-=` cannot be applied to `St` and `IError`	mut h := Ho{}⏎h.st -= h.er
+2:9 `+` cannot be applied to `St` and `usize`	mut h := Ho{}⏎h.st += h.us
+2:9 `+=` cannot be applied to `St` and `[]&Bb`	mut h := Ho{}⏎h.st += h.lp
+2:9 `-=` cannot be applied to `St` and `[]&Bb`	mut h := Ho{}⏎h.st -= h.lp
+2:9 `+=` cannot be applied to `St` and `[]Aa`	mut h := Ho{}⏎h.st += h.la
+2:9 `-=` cannot be applied to `St` and `[]Aa`	mut h := Ho{}⏎h.st -= h.la
+2:9 `+=` cannot be applied to `St` and `[]voidptr`	mut h := Ho{}⏎h.st += h.lv
+2:9 `-=` cannot be applied to `St` and `[]voidptr`	mut h := Ho{}⏎h.st -= h.lv
+2:9 `+=` cannot be applied to `St` and `[]Su`	mut h := Ho{}⏎h.st += h.ln
+2:9 `-=` cannot be applied to `St` and `[]Su`	mut h := Ho{}⏎h.st -= h.ln
+2:1 `+` cannot be applied to `St` and `&map[string]int`	mut h := Ho{}⏎h.st += h.pl
+2:1 `-` cannot be applied to `St` and `&map[string]int`	mut h := Ho{}⏎h.st -= h.pl
+2:1 `+` cannot be applied to `St` and `&u8`	mut h := Ho{}⏎h.st += h.pb
+2:1 `-` cannot be applied to `St` and `&u8`	mut h := Ho{}⏎h.st -= h.pb
+2:1 `+` cannot be applied to `St` and `&char`	mut h := Ho{}⏎h.st += h.pc
+2:1 `-` cannot be applied to `St` and `&char`	mut h := Ho{}⏎h.st -= h.pc
+2:9 `+=` cannot be applied to `St` and `[]Ee`	mut h := Ho{}⏎h.st += h.le
+2:9 `-=` cannot be applied to `St` and `[]Ee`	mut h := Ho{}⏎h.st -= h.le
+2:9 `+=` cannot be applied to `St` and `map[Ee]int`	mut h := Ho{}⏎h.st += h.me
+2:9 `-=` cannot be applied to `St` and `map[Ee]int`	mut h := Ho{}⏎h.st -= h.me
+2:9 `+` cannot be applied to `St` and `Un`	mut h := Ho{}⏎h.st += h.un
+2:9 `-` cannot be applied to `St` and `Un`	mut h := Ho{}⏎h.st -= h.un
+2:9 `+` cannot be applied to `St` and `thread int`	mut h := Ho{}⏎h.st += h.th
+2:9 `-` cannot be applied to `St` and `thread int`	mut h := Ho{}⏎h.st -= h.th
+2:9 `+` cannot be applied to `St` and `i8`	mut h := Ho{}⏎h.st += h.im
+2:9 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.st += h.oa
+2:9 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.st -= h.oa
+2:9 `+` cannot be applied to `St` and `int`	mut h := Ho{}⏎h.st += 1
+2:9 `+` cannot be applied to `St` and `f64`	mut h := Ho{}⏎h.st += 1.5
+2:9 `-` cannot be applied to `St` and `string`	mut h := Ho{}⏎h.st -= 'a'
+2:9 `+` cannot be applied to `St` and `bool`	mut h := Ho{}⏎h.st += true
+2:9 `-` cannot be applied to `St` and `bool`	mut h := Ho{}⏎h.st -= true
+2:9 `+=` cannot be applied to `St` and `[]int`	mut h := Ho{}⏎h.st += [1]
+2:9 `-=` cannot be applied to `St` and `[]int`	mut h := Ho{}⏎h.st -= [1]
+2:1 `<<` needs integers, not `St`	mut h := Ho{}⏎h.st << [1]
+2:1 `+` cannot be applied to `St` and `none`	mut h := Ho{}⏎h.st += none
+2:9 `-` cannot be applied to `St` and `none`	mut h := Ho{}⏎h.st -= none
+2:1 `<<` cannot be applied to `none`: an option is only compared with it by `==` and `!=`	mut h := Ho{}⏎h.c << none
+2:1 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.fu << h.f
+2:1 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.fu << h.o
+2:1 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.fu << h.us
+2:9 `+=` cannot be applied to `fn ()` and `[]&Bb`	mut h := Ho{}⏎h.fu += h.lp
+2:1 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.fu << h.oa
+2:10 `<<=` cannot be applied to `IError` and `u64`	mut h := Ho{}⏎h.er <<= h.w
+2:10 `>>=` cannot be applied to `IError` and `u64`	mut h := Ho{}⏎h.er >>= h.w
+2:11 `>>>=` cannot be applied to `IError` and `u64`	mut h := Ho{}⏎h.er >>>= h.w
+2:9 `&=` cannot be applied to `IError` and `u64`	mut h := Ho{}⏎h.er &= h.w
+2:9 `|=` cannot be applied to `IError` and `u64`	mut h := Ho{}⏎h.er |= h.w
+2:9 `^=` cannot be applied to `IError` and `u64`	mut h := Ho{}⏎h.er ^= h.w
+2:9 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.er += h.fu
+2:9 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.er *= h.fu
+2:9 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.er /= h.fu
+2:9 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.er %= h.fu
+2:10 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.er <<= h.fu
+2:10 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.er >>= h.fu
+2:11 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.er >>>= h.fu
+2:9 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.er &= h.fu
+2:9 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.er |= h.fu
+2:9 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.er ^= h.fu
+2:9 `*=` cannot be applied to `IError` and `[]Ee`	mut h := Ho{}⏎h.er *= h.le
+2:9 `/=` cannot be applied to `IError` and `[]Ee`	mut h := Ho{}⏎h.er /= h.le
+2:9 `%=` cannot be applied to `IError` and `[]Ee`	mut h := Ho{}⏎h.er %= h.le
+-	mut h := Ho{}⏎h.us ^= h.i
+-	mut h := Ho{}⏎h.us <<= h.j
+2:9 `+` cannot be applied to `usize` and `string`	mut h := Ho{}⏎h.us += h.s
+2:9 `-` cannot be applied to `usize` and `string`	mut h := Ho{}⏎h.us -= h.s
+-	mut h := Ho{}⏎h.us += h.r
+2:9 `+` cannot be applied to `usize` and `bool`	mut h := Ho{}⏎h.us += h.z
+2:9 `-` cannot be applied to `usize` and `bool`	mut h := Ho{}⏎h.us -= h.z
+2:9 `+` cannot be applied to `usize` and `Bb`	mut h := Ho{}⏎h.us += h.b
+2:9 `-` cannot be applied to `usize` and `Bb`	mut h := Ho{}⏎h.us -= h.b
+2:9 `+` cannot be applied to `usize` and `Dd`	mut h := Ho{}⏎h.us += h.d
+2:9 `-` cannot be applied to `usize` and `Dd`	mut h := Ho{}⏎h.us -= h.d
+2:9 `+=` cannot be applied to `usize` and `[]int`	mut h := Ho{}⏎h.us += h.l
+2:9 `-=` cannot be applied to `usize` and `[]int`	mut h := Ho{}⏎h.us -= h.l
+2:9 `+=` cannot be applied to `usize` and `[]string`	mut h := Ho{}⏎h.us += h.ls
+2:9 `-=` cannot be applied to `usize` and `[]string`	mut h := Ho{}⏎h.us -= h.ls
+2:9 `+=` cannot be applied to `usize` and `[]Bb`	mut h := Ho{}⏎h.us += h.lb
+2:9 `-=` cannot be applied to `usize` and `[]Bb`	mut h := Ho{}⏎h.us -= h.lb
+2:9 `+=` cannot be applied to `usize` and `map[string]int`	mut h := Ho{}⏎h.us += h.m
+2:9 `-=` cannot be applied to `usize` and `map[string]int`	mut h := Ho{}⏎h.us -= h.m
+2:9 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.us += h.o
+2:9 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.us -= h.o
+2:1 `+` cannot be applied to `usize` and `&Bb`	mut h := Ho{}⏎h.us += h.p
+2:1 `-` cannot be applied to `usize` and `&Bb`	mut h := Ho{}⏎h.us -= h.p
+2:1 `+` cannot be applied to `usize` and `&int`	mut h := Ho{}⏎h.us += h.pi
+2:1 `-` cannot be applied to `usize` and `&int`	mut h := Ho{}⏎h.us -= h.pi
+2:1 `+` cannot be applied to `usize` and `voidptr`	mut h := Ho{}⏎h.us += h.v
+2:1 `-` cannot be applied to `usize` and `voidptr`	mut h := Ho{}⏎h.us -= h.v
+2:9 `+=` cannot be applied to `usize` and `Su`	mut h := Ho{}⏎h.us += h.n
+2:9 `-=` cannot be applied to `usize` and `Su`	mut h := Ho{}⏎h.us -= h.n
+2:9 `+=` cannot be applied to `usize` and `Aa`	mut h := Ho{}⏎h.us += h.a
+2:9 `-=` cannot be applied to `usize` and `Aa`	mut h := Ho{}⏎h.us -= h.a
+2:9 `+=` cannot be applied to `usize` and `Ee`	mut h := Ho{}⏎h.us += h.e
+2:9 `-=` cannot be applied to `usize` and `Ee`	mut h := Ho{}⏎h.us -= h.e
+2:9 `+=` cannot be applied to `usize` and `Fl`	mut h := Ho{}⏎h.us += h.fl
+2:9 `-=` cannot be applied to `usize` and `Fl`	mut h := Ho{}⏎h.us -= h.fl
+-	mut h := Ho{}⏎h.us >>= h.t
+2:9 `+=` cannot be applied to `usize` and `[3]int`	mut h := Ho{}⏎h.us += h.c
+2:9 `-=` cannot be applied to `usize` and `[3]int`	mut h := Ho{}⏎h.us -= h.c
+2:9 `+` cannot be applied to `usize` and `chan int`	mut h := Ho{}⏎h.us += h.ch
+2:9 `-` cannot be applied to `usize` and `chan int`	mut h := Ho{}⏎h.us -= h.ch
+2:9 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.us += h.fu
+2:9 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.us -= h.fu
+2:9 `+=` cannot be applied to `usize` and `IError`	mut h := Ho{}⏎h.us += h.er
+2:9 `-=` cannot be applied to `usize` and `IError`	mut h := Ho{}⏎h.us -= h.er
+2:9 `+=` cannot be applied to `usize` and `[]&Bb`	mut h := Ho{}⏎h.us += h.lp
+2:9 `-=` cannot be applied to `usize` and `[]&Bb`	mut h := Ho{}⏎h.us -= h.lp
+2:9 `+=` cannot be applied to `usize` and `[]Aa`	mut h := Ho{}⏎h.us += h.la
+2:9 `-=` cannot be applied to `usize` and `[]Aa`	mut h := Ho{}⏎h.us -= h.la
+2:9 `+=` cannot be applied to `usize` and `[]voidptr`	mut h := Ho{}⏎h.us += h.lv
+2:9 `-=` cannot be applied to `usize` and `[]voidptr`	mut h := Ho{}⏎h.us -= h.lv
+2:9 `+=` cannot be applied to `usize` and `[]Su`	mut h := Ho{}⏎h.us += h.ln
+2:9 `-=` cannot be applied to `usize` and `[]Su`	mut h := Ho{}⏎h.us -= h.ln
+2:1 `+` cannot be applied to `usize` and `&map[string]int`	mut h := Ho{}⏎h.us += h.pl
+2:1 `-` cannot be applied to `usize` and `&map[string]int`	mut h := Ho{}⏎h.us -= h.pl
+2:1 `+` cannot be applied to `usize` and `&u8`	mut h := Ho{}⏎h.us += h.pb
+2:1 `-` cannot be applied to `usize` and `&u8`	mut h := Ho{}⏎h.us -= h.pb
+2:1 `+` cannot be applied to `usize` and `&char`	mut h := Ho{}⏎h.us += h.pc
+2:1 `-` cannot be applied to `usize` and `&char`	mut h := Ho{}⏎h.us -= h.pc
+2:9 `+=` cannot be applied to `usize` and `[]Ee`	mut h := Ho{}⏎h.us += h.le
+2:9 `-=` cannot be applied to `usize` and `[]Ee`	mut h := Ho{}⏎h.us -= h.le
+2:9 `+=` cannot be applied to `usize` and `map[Ee]int`	mut h := Ho{}⏎h.us += h.me
+2:9 `-=` cannot be applied to `usize` and `map[Ee]int`	mut h := Ho{}⏎h.us -= h.me
+2:9 `+` cannot be applied to `usize` and `Un`	mut h := Ho{}⏎h.us += h.un
+2:9 `-` cannot be applied to `usize` and `Un`	mut h := Ho{}⏎h.us -= h.un
+2:9 `+` cannot be applied to `usize` and `thread int`	mut h := Ho{}⏎h.us += h.th
+2:9 `-` cannot be applied to `usize` and `thread int`	mut h := Ho{}⏎h.us -= h.th
+-	mut h := Ho{}⏎h.us -= h.im
+2:9 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.us += h.oa
+2:9 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.us -= h.oa
+-	mut h := Ho{}⏎h.us >>>= 1
+2:9 `+` cannot be applied to `usize` and `string`	mut h := Ho{}⏎h.us += 'a'
+2:9 `-` cannot be applied to `usize` and `string`	mut h := Ho{}⏎h.us -= 'a'
+2:9 `+` cannot be applied to `usize` and `bool`	mut h := Ho{}⏎h.us += true
+2:9 `-` cannot be applied to `usize` and `bool`	mut h := Ho{}⏎h.us -= true
+2:9 `+=` cannot be applied to `usize` and `[]int`	mut h := Ho{}⏎h.us += [1]
+2:9 `-=` cannot be applied to `usize` and `[]int`	mut h := Ho{}⏎h.us -= [1]
+2:1 `+` cannot be applied to `usize` and `none`	mut h := Ho{}⏎h.us += none
+2:1 `-` cannot be applied to `usize` and `none`	mut h := Ho{}⏎h.us -= none
+2:9 cannot append `In` to `[]&Bb`: it holds references	mut h := Ho{}⏎h.lp << h.t
+-	mut h := Ho{}⏎h.lp << h.lp
+2:9 element: expected `&Bb`, not `int`	mut h := Ho{}⏎h.lp << 1
+2:10 element: expected `&Bb`, not `int`	mut h := Ho{}⏎h.lp << [1]
+2:9 cannot append `map[string]int` to `[]Aa`	mut h := Ho{}⏎h.la << h.m
+2:9 cannot append `[3]int` to `[]Aa`: convert it, as in `Aa(h.c)`	mut h := Ho{}⏎h.la << h.c
+2:9 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.la -= h.fu
+2:9 cannot append `[]Su` to `[]Aa`	mut h := Ho{}⏎h.la << h.ln
+2:9 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.la -= h.oa
+2:9 cannot append `bool` to `[]Aa`	mut h := Ho{}⏎h.la << true
+2:10 element: expected `Aa`, not `int`: it has no method `h`	mut h := Ho{}⏎h.la << [1]
+2:9 cannot append `f32` to `[]voidptr`: it holds references	mut h := Ho{}⏎h.lv << h.g
+2:9 cannot append `?int` to `[]voidptr`	mut h := Ho{}⏎h.lv << h.o
+2:9 `-=` cannot be applied to `[]voidptr` and `[]Aa`	mut h := Ho{}⏎h.lv -= h.la
+2:9 cannot append `string` to `[]voidptr`: it holds references	mut h := Ho{}⏎h.lv << 'a'
+2:9 cannot append `[]int` to `[]voidptr`	mut h := Ho{}⏎h.lv << [1]
+2:9 cannot append `u64` to `[]Su`	mut h := Ho{}⏎h.ln << h.w
+-	mut h := Ho{}⏎h.ln << h.s
+2:9 cannot append `IError` to `[]Su`	mut h := Ho{}⏎h.ln << h.er
+2:10 element: expected `Su`, not `int`	mut h := Ho{}⏎h.ln << [1]
+2:1 `*=` cannot be used with a pointer	mut h := Ho{}⏎h.pl *= h.g
+2:1 `/=` cannot be used with a pointer	mut h := Ho{}⏎h.pl /= h.g
+2:1 `%=` cannot be used with a pointer	mut h := Ho{}⏎h.pl %= h.g
+2:1 `<<=` cannot be used with a pointer	mut h := Ho{}⏎h.pl <<= h.g
+2:1 `>>=` cannot be used with a pointer	mut h := Ho{}⏎h.pl >>= h.g
+2:1 `>>>=` cannot be used with a pointer	mut h := Ho{}⏎h.pl >>>= h.g
+2:1 `&=` cannot be used with a pointer	mut h := Ho{}⏎h.pl &= h.g
+2:1 `|=` cannot be used with a pointer	mut h := Ho{}⏎h.pl |= h.g
+2:1 `^=` cannot be used with a pointer	mut h := Ho{}⏎h.pl ^= h.g
+2:1 `-=` cannot be used with a pointer	mut h := Ho{}⏎h.pl -= h.o
+2:1 a pointer can only be moved in an `unsafe` block	mut h := Ho{}⏎h.pl -= h.t
+2:1 `<<` cannot be applied to `&map[string]int` and `[]int`	mut h := Ho{}⏎h.pl << [1]
+2:1 a pointer can only be moved in an `unsafe` block	mut h := Ho{}⏎h.pb -= h.j
+2:1 `*=` cannot be used with a pointer	mut h := Ho{}⏎h.pb *= h.ch
+2:1 `/=` cannot be used with a pointer	mut h := Ho{}⏎h.pb /= h.ch
+2:1 `%=` cannot be used with a pointer	mut h := Ho{}⏎h.pb %= h.ch
+2:1 `<<=` cannot be used with a pointer	mut h := Ho{}⏎h.pb <<= h.ch
+2:1 `>>=` cannot be used with a pointer	mut h := Ho{}⏎h.pb >>= h.ch
+2:1 `>>>=` cannot be used with a pointer	mut h := Ho{}⏎h.pb >>>= h.ch
+2:1 `&=` cannot be used with a pointer	mut h := Ho{}⏎h.pb &= h.ch
+2:1 `|=` cannot be used with a pointer	mut h := Ho{}⏎h.pb |= h.ch
+2:1 `^=` cannot be used with a pointer	mut h := Ho{}⏎h.pb ^= h.ch
+2:1 `-=` cannot be used with a pointer	mut h := Ho{}⏎h.pb -= h.lv
+2:1 a pointer can only be moved in an `unsafe` block	mut h := Ho{}⏎h.pc += h.t
+2:1 a pointer can only be moved in an `unsafe` block	mut h := Ho{}⏎h.pc -= `a`
+2:1 `*=` cannot be used with a pointer	mut h := Ho{}⏎h.pc *= true
+2:1 `/=` cannot be used with a pointer	mut h := Ho{}⏎h.pc /= true
+2:1 `%=` cannot be used with a pointer	mut h := Ho{}⏎h.pc %= true
+2:1 `<<=` cannot be used with a pointer	mut h := Ho{}⏎h.pc <<= true
+2:1 `>>=` cannot be used with a pointer	mut h := Ho{}⏎h.pc >>= true
+2:1 `>>>=` cannot be used with a pointer	mut h := Ho{}⏎h.pc >>>= true
+2:1 `&=` cannot be used with a pointer	mut h := Ho{}⏎h.pc &= true
+2:1 `|=` cannot be used with a pointer	mut h := Ho{}⏎h.pc |= true
+2:1 `^=` cannot be used with a pointer	mut h := Ho{}⏎h.pc ^= true
+2:1 `<<` cannot be applied to `&char` and `[]int`	mut h := Ho{}⏎h.pc << [1]
+2:1 `-=` cannot be used with a pointer	mut h := Ho{}⏎h.pc -= none
+2:9 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.le -= h.fu
+2:9 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.le -= h.oa
+2:9 cannot append `bool` to `[]Ee`	mut h := Ho{}⏎h.le << true
+2:9 cannot append `none` to `[]Ee`	mut h := Ho{}⏎h.le << none
+2:9 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.me << h.fu
+2:9 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.me << h.oa
+2:9 `-=` cannot be applied to `map[Ee]int` and `bool`	mut h := Ho{}⏎h.me -= true
+2:10 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.un <<= h.o
+2:10 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.un >>= h.o
+2:11 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.un >>>= h.o
+2:9 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.un &= h.o
+2:9 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.un |= h.o
+2:9 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.un ^= h.o
+2:9 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.un *= h.fu
+2:9 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.un /= h.fu
+2:9 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.un %= h.fu
+2:9 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.th *= h.o
+2:9 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.th /= h.o
+2:9 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.th %= h.o
+2:9 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.th -= h.fu
+2:10 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.th <<= h.fu
+2:10 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.th >>= h.fu
+2:11 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.th >>>= h.fu
+2:9 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.th &= h.fu
+2:9 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.th |= h.fu
+2:9 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.th ^= h.fu
+2:1 `<<` needs integers, not `thread int`	mut h := Ho{}⏎h.th << `a`
+2:10 `<<=` cannot be applied to `thread int` and `[]int`	mut h := Ho{}⏎h.th <<= [1]
+2:10 `>>=` cannot be applied to `thread int` and `[]int`	mut h := Ho{}⏎h.th >>= [1]
+2:11 `>>>=` cannot be applied to `thread int` and `[]int`	mut h := Ho{}⏎h.th >>>= [1]
+2:9 `&=` cannot be applied to `thread int` and `[]int`	mut h := Ho{}⏎h.th &= [1]
+2:9 `|=` cannot be applied to `thread int` and `[]int`	mut h := Ho{}⏎h.th |= [1]
+2:9 `^=` cannot be applied to `thread int` and `[]int`	mut h := Ho{}⏎h.th ^= [1]
+-	mut h := Ho{}⏎h.im >>= h.i
+-	mut h := Ho{}⏎h.im -= h.j
+-	mut h := Ho{}⏎h.im >>>= h.w
+2:9 `+` cannot be applied to `i8` and `string`	mut h := Ho{}⏎h.im += h.s
+2:9 `-` cannot be applied to `i8` and `string`	mut h := Ho{}⏎h.im -= h.s
+2:9 `+` cannot be applied to `i8` and `bool`	mut h := Ho{}⏎h.im += h.z
+2:9 `-` cannot be applied to `i8` and `bool`	mut h := Ho{}⏎h.im -= h.z
+2:9 `+` cannot be applied to `i8` and `Bb`	mut h := Ho{}⏎h.im += h.b
+2:9 `-` cannot be applied to `i8` and `Bb`	mut h := Ho{}⏎h.im -= h.b
+2:9 `+` cannot be applied to `i8` and `Dd`	mut h := Ho{}⏎h.im += h.d
+2:9 `-` cannot be applied to `i8` and `Dd`	mut h := Ho{}⏎h.im -= h.d
+2:9 `+=` cannot be applied to `i8` and `[]int`	mut h := Ho{}⏎h.im += h.l
+2:9 `-=` cannot be applied to `i8` and `[]int`	mut h := Ho{}⏎h.im -= h.l
+2:9 `+=` cannot be applied to `i8` and `[]string`	mut h := Ho{}⏎h.im += h.ls
+2:9 `-=` cannot be applied to `i8` and `[]string`	mut h := Ho{}⏎h.im -= h.ls
+2:9 `+=` cannot be applied to `i8` and `[]Bb`	mut h := Ho{}⏎h.im += h.lb
+2:9 `-=` cannot be applied to `i8` and `[]Bb`	mut h := Ho{}⏎h.im -= h.lb
+2:9 `+=` cannot be applied to `i8` and `map[string]int`	mut h := Ho{}⏎h.im += h.m
+2:9 `-=` cannot be applied to `i8` and `map[string]int`	mut h := Ho{}⏎h.im -= h.m
+2:9 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.im += h.o
+2:9 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.im -= h.o
+2:9 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.im *= h.o
+2:9 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.im /= h.o
+2:9 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.im %= h.o
+2:1 `+` cannot be applied to `i8` and `&Bb`	mut h := Ho{}⏎h.im += h.p
+2:1 `-` cannot be applied to `i8` and `&Bb`	mut h := Ho{}⏎h.im -= h.p
+2:1 `+` cannot be applied to `i8` and `&int`	mut h := Ho{}⏎h.im += h.pi
+2:1 `-` cannot be applied to `i8` and `&int`	mut h := Ho{}⏎h.im -= h.pi
+2:1 `+` cannot be applied to `i8` and `voidptr`	mut h := Ho{}⏎h.im += h.v
+2:1 `-` cannot be applied to `i8` and `voidptr`	mut h := Ho{}⏎h.im -= h.v
+2:9 `+=` cannot be applied to `i8` and `Su`	mut h := Ho{}⏎h.im += h.n
+2:9 `-=` cannot be applied to `i8` and `Su`	mut h := Ho{}⏎h.im -= h.n
+2:9 `+=` cannot be applied to `i8` and `Aa`	mut h := Ho{}⏎h.im += h.a
+2:9 `-=` cannot be applied to `i8` and `Aa`	mut h := Ho{}⏎h.im -= h.a
+2:9 `+=` cannot be applied to `i8` and `Ee`	mut h := Ho{}⏎h.im += h.e
+2:9 `-=` cannot be applied to `i8` and `Ee`	mut h := Ho{}⏎h.im -= h.e
+2:9 `+=` cannot be applied to `i8` and `Fl`	mut h := Ho{}⏎h.im += h.fl
+2:9 `-=` cannot be applied to `i8` and `Fl`	mut h := Ho{}⏎h.im -= h.fl
+-	mut h := Ho{}⏎h.im *= h.t
+2:9 `+=` cannot be applied to `i8` and `[3]int`	mut h := Ho{}⏎h.im += h.c
+2:9 `-=` cannot be applied to `i8` and `[3]int`	mut h := Ho{}⏎h.im -= h.c
+2:9 `+` cannot be applied to `i8` and `chan int`	mut h := Ho{}⏎h.im += h.ch
+2:9 `-` cannot be applied to `i8` and `chan int`	mut h := Ho{}⏎h.im -= h.ch
+2:9 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.im += h.fu
+2:9 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.im -= h.fu
+2:10 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.im <<= h.fu
+2:10 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.im >>= h.fu
+2:11 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.im >>>= h.fu
+2:9 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.im &= h.fu
+2:9 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.im |= h.fu
+2:9 this is a function, not what it returns: call it with `h.fu()`	mut h := Ho{}⏎h.im ^= h.fu
+2:9 `+=` cannot be applied to `i8` and `IError`	mut h := Ho{}⏎h.im += h.er
+2:9 `-=` cannot be applied to `i8` and `IError`	mut h := Ho{}⏎h.im -= h.er
+2:9 `+=` cannot be applied to `i8` and `[]&Bb`	mut h := Ho{}⏎h.im += h.lp
+2:9 `-=` cannot be applied to `i8` and `[]&Bb`	mut h := Ho{}⏎h.im -= h.lp
+2:9 `+=` cannot be applied to `i8` and `[]Aa`	mut h := Ho{}⏎h.im += h.la
+2:9 `-=` cannot be applied to `i8` and `[]Aa`	mut h := Ho{}⏎h.im -= h.la
+2:9 `+=` cannot be applied to `i8` and `[]voidptr`	mut h := Ho{}⏎h.im += h.lv
+2:9 `-=` cannot be applied to `i8` and `[]voidptr`	mut h := Ho{}⏎h.im -= h.lv
+2:9 `+=` cannot be applied to `i8` and `[]Su`	mut h := Ho{}⏎h.im += h.ln
+2:9 `-=` cannot be applied to `i8` and `[]Su`	mut h := Ho{}⏎h.im -= h.ln
+2:1 `+` cannot be applied to `i8` and `&map[string]int`	mut h := Ho{}⏎h.im += h.pl
+2:1 `-` cannot be applied to `i8` and `&map[string]int`	mut h := Ho{}⏎h.im -= h.pl
+2:1 `+` cannot be applied to `i8` and `&u8`	mut h := Ho{}⏎h.im += h.pb
+2:1 `-` cannot be applied to `i8` and `&u8`	mut h := Ho{}⏎h.im -= h.pb
+2:1 `+` cannot be applied to `i8` and `&char`	mut h := Ho{}⏎h.im += h.pc
+2:1 `-` cannot be applied to `i8` and `&char`	mut h := Ho{}⏎h.im -= h.pc
+2:1 `<<` cannot be applied to `i8` and `&char`	mut h := Ho{}⏎h.im << h.pc
+2:9 `+=` cannot be applied to `i8` and `[]Ee`	mut h := Ho{}⏎h.im += h.le
+2:9 `-=` cannot be applied to `i8` and `[]Ee`	mut h := Ho{}⏎h.im -= h.le
+2:9 `+=` cannot be applied to `i8` and `map[Ee]int`	mut h := Ho{}⏎h.im += h.me
+2:9 `-=` cannot be applied to `i8` and `map[Ee]int`	mut h := Ho{}⏎h.im -= h.me
+2:9 `+` cannot be applied to `i8` and `Un`	mut h := Ho{}⏎h.im += h.un
+2:9 `-` cannot be applied to `i8` and `Un`	mut h := Ho{}⏎h.im -= h.un
+2:9 `+` cannot be applied to `i8` and `thread int`	mut h := Ho{}⏎h.im += h.th
+2:9 `-` cannot be applied to `i8` and `thread int`	mut h := Ho{}⏎h.im -= h.th
+2:1 the value of this is not used: `<<` only adds to a list	mut h := Ho{}⏎h.im << h.im
+2:9 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.im += h.oa
+2:9 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.im -= h.oa
+2:10 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.im <<= h.oa
+2:10 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.im >>= h.oa
+2:11 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.im >>>= h.oa
+2:9 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.im &= h.oa
+2:9 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.im |= h.oa
+2:9 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.im ^= h.oa
+2:9 `*=` cannot be applied to `i8` and `f64`	mut h := Ho{}⏎h.im *= 1.5
+2:9 `<<` needs integers, not `[]int`	mut h := Ho{}⏎h.im << [1]
+2:1 `+` cannot be applied to `i8` and `none`	mut h := Ho{}⏎h.im += none
+2:1 `-` cannot be applied to `i8` and `none`	mut h := Ho{}⏎h.im -= none
+2:1 `*` cannot be applied to `i8` and `none`	mut h := Ho{}⏎h.im *= none
+2:1 `/` cannot be applied to `i8` and `none`	mut h := Ho{}⏎h.im /= none
+2:1 `%` cannot be applied to `i8` and `none`	mut h := Ho{}⏎h.im %= none
+2:1 `<<` cannot be applied to `i8` and `none`	mut h := Ho{}⏎h.im <<= none
+2:1 `>>` cannot be applied to `i8` and `none`	mut h := Ho{}⏎h.im >>= none
+2:1 `>>>` cannot be applied to `i8` and `none`	mut h := Ho{}⏎h.im >>>= none
+2:1 `&` cannot be applied to `i8` and `none`	mut h := Ho{}⏎h.im &= none
+2:1 `|` cannot be applied to `i8` and `none`	mut h := Ho{}⏎h.im |= none
+2:1 `^` cannot be applied to `i8` and `none`	mut h := Ho{}⏎h.im ^= none
+2:1 `<<` cannot be applied to `none`: an option is only compared with it by `==` and `!=`	mut h := Ho{}⏎h.im << none
+2:1 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.oa -= h.u
+2:9 `*` cannot be applied to `?Bb` and `chan int`	mut h := Ho{}⏎h.oa *= h.ch
+2:9 `/` cannot be applied to `?Bb` and `chan int`	mut h := Ho{}⏎h.oa /= h.ch
+2:9 `%` cannot be applied to `?Bb` and `chan int`	mut h := Ho{}⏎h.oa %= h.ch
+2:9 `+` cannot be applied to `?Bb` and `thread int`	mut h := Ho{}⏎h.oa += h.th
+2:1 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.oa <<= true
+2:1 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.oa >>= true
+2:1 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.oa >>>= true
+2:1 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.oa &= true
+2:1 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.oa |= true
+2:1 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.oa ^= true
+2:1 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.oa << true
+2:1 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.oa -= [1]
+2:1 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.oa *= none
+2:1 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.oa /= none
+2:1 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.oa %= none
+2:1 `<<` cannot be applied to `none`: an option is only compared with it by `==` and `!=`	mut h := Ho{}⏎h.oa << none

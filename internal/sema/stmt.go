@@ -798,6 +798,16 @@ func (c *checker) spread(s syntax.Stmt, n int, x syntax.Expr, t Type) []Type {
 		c.errorf(s, "count", "assignment mismatch: "+count(n, "variable")+" but `"+c.fmt(t)+"` has "+count(len(tup.Elems), "value"))
 	} else if single(x, t) {
 		c.errorf(s, "count", "assignment mismatch: "+count(n, "variable")+" but 1 value")
+	} else if t == Void && c.plain() {
+		c.noValue(x)
+	} else if o, ok := c.option(t).(*Option); ok && known(o) && c.plain() {
+		if _, several := o.Elem.(*Tuple); several {
+			c.mustUnwrap(x, o)
+		} else {
+			c.errorf(s, "count", "assignment mismatch: "+count(n, "variable")+" but 1 value")
+		}
+	} else {
+		c.unplacedLambda(x)
 	}
 	return nil
 }
@@ -1321,9 +1331,13 @@ func (c *checker) returnStmt(s *syntax.Return) {
 	if tup, ok := inner.(*Tuple); ok {
 		if len(s.Results) == 1 {
 			c.handed = s.Results[0]
+			told := c.told()
 			t := c.exprValued(s.Results[0], ret)
+			if c.told() == told {
+				c.notType(s.Results[0], t)
+			}
 			c.returned(s.Results[0], ret)
-			if !c.failsOtherwise(s.Results[0], ret, t) {
+			if !c.failsOtherwise(s.Results[0], ret, t) && !c.saidOfReturn(told) {
 				c.assignReturn(s.Results[0], ret, t)
 			}
 			return
@@ -1349,12 +1363,13 @@ func (c *checker) returnStmt(s *syntax.Return) {
 		if len(s.Results) == 1 {
 			c.handed = r
 		}
+		told := c.told()
 		t := c.valued(r, ret)
 		c.returned(r, ret)
 		if len(s.Results) == 1 {
 			c.unsafeNone(r)
 			c.outlives(r, ret)
-			if c.failsOtherwise(r, ret, t) || c.returnsReference(r, ret, t) {
+			if c.failsOtherwise(r, ret, t) || c.saidOfReturn(told) || c.returnsReference(r, ret, t) {
 				break
 			}
 			c.assignReturn(r, ret, t)
@@ -1373,6 +1388,11 @@ func (c *checker) returnStmt(s *syntax.Return) {
 			c.doubt = doubt
 		}
 	}
+}
+
+// saidOfReturn reports whether a branch of what is returned was reported for the function, since there were told reports.
+func (c *checker) saidOfReturn(told int) bool {
+	return c.info != nil && slices.ContainsFunc(c.info.diags[told:], func(d Diag) bool { return d.Code == "return" })
 }
 
 // failsOtherwise reports `return error('a')` in a function that returns an option, and `return none`
@@ -1420,7 +1440,7 @@ func (c *checker) returned(x syntax.Expr, ret Type) {
 
 func (c *checker) assignReturn(x syntax.Expr, want, got Type) {
 	if want == Void {
-		if got != nil && got != Void && known(got) {
+		if got != nil && known(got) || isA[*syntax.Lambda](bare(x)) && c.plain() {
 			c.errorf(x, "return", "`"+c.fn.name+"` does not return a value")
 		}
 		return
@@ -1502,6 +1522,9 @@ func (c *checker) forIn(s *syntax.ForIn) {
 		}
 	}
 	t := c.gives(s.X, nil)
+	if isA[*syntax.Lambda](bare(s.X)) {
+		c.rule(s.X, Error, "for", "cannot iterate over a function")
+	}
 	failed = c.failed(told)
 	var key, val Type // nil when it is not known what is iterated over
 	byRef := false
@@ -1553,6 +1576,8 @@ func (c *checker) forIn(s *syntax.ForIn) {
 				c.errorf(s.X, "for", "cannot iterate over `"+c.fmt(t)+"`, use a range such as `0 .. n`")
 			case u == Bool:
 				c.errorf(s.X, "for", "cannot iterate over `bool`")
+			case u == Voidptr || u == Nil || u == None:
+				c.rule(s.X, Error, "for", "cannot iterate over `"+c.fmt(t)+"`")
 			}
 		case *Fn:
 			c.uncalled(s.X, u)
@@ -2931,6 +2956,9 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 				default:
 					complete = false
 				}
+				if b, ok := c.under(st).(*Basic); ok && b.num == unsigned && ct == IntLit {
+					c.inRange(cond, st, toOperate)
+				}
 				if r, ok := cond.(*syntax.Range); ok && !odd && !x.Comptime && c.info != nil {
 					c.rangeCase(r, st)
 				}
@@ -2944,7 +2972,7 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 							casts = append(casts, cast{path: p})
 						}
 					}
-				} else if _, isRange := cond.(*syntax.Range); !isRange && !odd && st != nil && (!c.comparable(st, ct) || ct == None && c.neverNone(st)) {
+				} else if _, isRange := cond.(*syntax.Range); !isRange && !odd && st != nil && (!c.comparable(st, ct) || ct == None && c.neverNone(st) || c.neverMatches(x.Subject, cond, st, ct)) {
 					c.errorf(cond, "mismatch", "cannot match `"+c.fmt(settle(ct))+"` against `"+c.fmt(settle(st))+"`")
 				}
 			}
@@ -3013,6 +3041,8 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 		if len(x.Branches) == 0 && !c.failed(told) {
 			c.errorf(syntax.Span{P: x.P, E: x.P + int32(len("match"))}, "exhaustive", "this match has no branches")
 		}
+	} else if hasElse && !onType && !x.Comptime && complete {
+		c.idleElse(x, subject, tested)
 	}
 	if !valued {
 		return Void
@@ -3196,37 +3226,72 @@ func (c *checker) exhaustive(x *syntax.Match, subject Type, seen map[string]bool
 			}
 			break
 		}
-		args := typeArgs(o.TypeParams(), n.Args)
-		done := map[*Object]bool{o: true}
-		var walk func(vs []Type)
-		walk = func(vs []Type) {
-			for _, v := range vs {
-				v = subst(v, args)
-				if v == nil {
-					missing = nil
-					return
-				}
-				same := func(t Type) bool { return c.sameType(t, v) }
-				if slices.ContainsFunc(tested, same) {
-					continue
-				}
-				if inner, ok := v.(*Named); ok {
-					if io := c.w.decl(c.pkg, inner); io != nil && io.Kind == SumObj {
-						if !done[io] {
-							done[io] = true
-							walk(c.w.info(io).variants)
-						}
-						continue
-					}
-				}
-				missing = append(missing, c.fmt(v))
-			}
-		}
-		walk(c.w.info(o).variants)
+		missing, _ = c.untested(o, n, tested)
 	default:
 		return
 	}
 	c.gap(severity, x, missing, valued)
+}
+
+// untested returns the variants of n, a sum type declared as o, that are not in tested, unless some of them is not known.
+func (c *checker) untested(o *Object, n *Named, tested []Type) (missing []string, ok bool) {
+	args := typeArgs(o.TypeParams(), n.Args)
+	done := map[*Object]bool{o: true}
+	ok = true
+	var walk func(vs []Type)
+	walk = func(vs []Type) {
+		for _, v := range vs {
+			v = subst(v, args)
+			if v == nil {
+				missing, ok = nil, false
+				return
+			}
+			same := func(t Type) bool { return c.sameType(t, v) }
+			if slices.ContainsFunc(tested, same) {
+				continue
+			}
+			if inner, isNamed := v.(*Named); isNamed {
+				if io := c.w.decl(c.pkg, inner); io != nil && io.Kind == SumObj {
+					if !done[io] {
+						done[io] = true
+						walk(c.w.info(io).variants)
+					}
+					continue
+				}
+			}
+			missing = append(missing, c.fmt(v))
+		}
+	}
+	walk(c.w.info(o).variants)
+	return missing, ok
+}
+
+// idleElse reports the `else` of a match over a sum type whose other branches are for all its variants, tested.
+func (c *checker) idleElse(x *syntax.Match, subject Type, tested []Type) {
+	n, ok := subject.(*Named)
+	if !ok || !c.plain() || !known(n) || c.isCast(x.Subject) {
+		return
+	}
+	o := c.w.decl(c.pkg, n)
+	if o == nil || o.Kind != SumObj || o.Unsure || len(c.w.info(o).names) > 0 || o.HasAttr("non_exhaustive") && o.Pkg != c.pkg {
+		return
+	}
+	for _, t := range tested {
+		if n, ok := t.(*Named); ok && c.isAlias(n) || !known(t) { // V does not count with those
+			return
+		}
+	}
+	if !slices.ContainsFunc(tested, func(t Type) bool { return c.sameType(t, subject) }) {
+		if missing, sure := c.untested(o, n, tested); !sure || len(missing) > 0 {
+			return
+		}
+	}
+	for _, b := range x.Branches {
+		if b.Else {
+			c.rule(syntax.Span{P: b.P, E: b.P + int32(len("else"))}, Error, "exhaustive", "this `else` is never used: the other branches are for everything that a `"+c.fmt(n)+"` holds")
+			return
+		}
+	}
 }
 
 // gap reports what a match lacks, and why if that is an `else`.

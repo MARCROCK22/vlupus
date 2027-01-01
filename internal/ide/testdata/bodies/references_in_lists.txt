@@ -1,0 +1,17 @@
+module main
+
+struct Bb { mut: s string l []int }
+type Su = Bb | int
+fn (mut b Bb) mut6() []Bb { return []Bb{len: 1, init: b} }
+fn (b Bb) mut8() []Bb { return []Bb{len: 1, init: b} }
+===
+-	x := 1⏎println(x)
+-	mut x := [Bb{}]⏎for mut y in x { z := [][]int{len: 1, init: y.l}⏎println(z) }
+-	mut x := [Bb{}]⏎for mut y in x { z := []Bb{len: 1, init: *y}⏎println(z) }
+-	mut x := [Bb{}]⏎for mut y in x { z := []&Bb{len: 1, init: y}⏎println(z) }
+2:35 initial value: expected `Bb`, not `&Bb`: follow it with `*`	mut x := [Bb{}]⏎for mut y in x { z := [1]Bb{init: y}⏎println(z) }
+-	mut x := Bb{}⏎z := [1]Bb{init: x}⏎println(z)
+-	mut x := [1, 2]⏎for mut y in x { z := [1]int{init: *y}⏎println(z) }
+-	x := [1, 2]⏎for y in x { z := [1]int{init: y}⏎println(z) }
+-	x := Su(Bb{})⏎if x is Bb { z := [1]Bb{init: x}⏎println(z) }
+-	mut x := Su(Bb{})⏎if mut x is Bb { z := [1]Bb{init: x}⏎println(z) }

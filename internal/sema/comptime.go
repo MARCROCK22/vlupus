@@ -503,9 +503,10 @@ func (c *checker) decidable(x syntax.Expr) bool {
 		case syntax.Eq, syntax.Ne, syntax.Lt, syntax.Gt, syntax.Le, syntax.Ge, syntax.KwIn, syntax.NotIn:
 			in := y.Op == syntax.KwIn || y.Op == syntax.NotIn
 			is := ""
-			if y.Op == syntax.Ne {
+			switch y.Op {
+			case syntax.Ne:
 				is = "!is "
-			} else if y.Op == syntax.Eq {
+			case syntax.Eq:
 				is = "is "
 			}
 			return c.knownNow(y.X, in, is, y.Y) && (isA[*syntax.ArrayLit](y.Y) || c.knownNow(y.Y, false, "", nil))

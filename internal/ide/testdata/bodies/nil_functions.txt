@@ -1,0 +1,46 @@
+module main
+
+struct Bb { s string }
+struct Ho { mut:
+ f fn () = ff
+ g ?fn ()
+ v voidptr
+ p ?&Bb
+ q &Bb = unsafe { nil }
+ r ?voidptr
+}
+fn ff() {}
+struct H7 { f voidptr = nil }
+===
+1:12 `nil` needs an `unsafe` block: `unsafe { nil }`	h := Ho{f: nil}⏎println(h)
+-	h := Ho{f: unsafe { nil }}⏎println(h)
+1:12 `nil` is not a value for `?fn ()`: use `none`	h := Ho{g: nil}⏎println(h)
+-	h := Ho{g: unsafe { nil }}⏎println(h)
+-	h := Ho{p: nil}⏎println(h)
+-	h := Ho{p: unsafe { nil }}⏎println(h)
+-	b := Bb{}⏎h := Ho{p: &b}⏎println(h)
+-	b := &Bb{}⏎h := Ho{p: b}⏎println(h)
+-	h := Ho{p: &Bb{}}⏎println(h)
+-	h := Ho{r: nil}⏎println(h)
+-	h := Ho{r: unsafe { nil }}⏎println(h)
+-	h := Ho{v: nil}⏎println(h)
+1:12 `nil` needs an `unsafe` block: `unsafe { nil }`	h := Ho{q: nil}⏎println(h)
+2:7 `nil` is not a value for `?voidptr`: use `none`	mut h := Ho{}⏎h.r = nil
+2:7 `nil` is not a value for `?voidptr`: use `none`	mut h := Ho{}⏎h.r = unsafe { nil }
+2:7 `nil` is not a value for `?&Bb`: use `none`	mut h := Ho{}⏎h.p = nil
+2:7 `nil` is not a value for `?&Bb`: use `none`	mut h := Ho{}⏎h.p = unsafe { nil }
+2:7 `nil` needs an `unsafe` block: `unsafe { nil }`	mut h := Ho{}⏎h.q = nil
+-	mut h := Ho{}⏎h.v = nil
+-	mut h := Ho{}⏎unsafe { h.v = nil }
+-	mut h := Ho{}⏎unsafe { h.f = nil }
+2:16 `nil` is not a value for `?fn ()`: use `none`	mut h := Ho{}⏎unsafe { h.g = nil }
+-	mut h := Ho{}⏎unsafe { h.p = nil }
+-	h := unsafe { Ho{f: nil} }⏎println(h)
+1:21 `nil` is not a value for `?fn ()`: use `none`	h := unsafe { Ho{g: nil} }⏎println(h)
+2:17 `nil` needs an `unsafe` block: `unsafe { nil }`	mut h := Ho{}⏎h = Ho{...h, f: nil}
+2:1 `<<` cannot be used with `nil`: it can only be compared with `==` and `!=`	mut l := []fn (){}⏎l << nil
+1:10 a function has no value of its own: give one with `init:`	mut l := []fn (){len: 1}⏎l[0] = nil
+2:10 `nil` needs an `unsafe` block: `unsafe { nil }`	mut l := map[string]fn (){}⏎l['a'] = nil
+-	l := {'a': ff, 'b': nil}⏎println(l)
+-	l := [ff]⏎println(nil in l)
+-	l := ff⏎println(l == nil)

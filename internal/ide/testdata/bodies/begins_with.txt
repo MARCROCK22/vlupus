@@ -1,0 +1,41 @@
+module main
+
+struct Bb { s string }
+interface Ii { s string }
+type Su = Bb | int
+fn (b &Bb) me() {}
+===
+2:25 initial value: expected `Bb`, not `&Bb`: follow it with `*`	b := &Bb{}⏎x := []Bb{len: 1, init: b}⏎println(x)
+2:25 initial value: expected `Bb`, not `&Bb`: follow it with `*`	b := Bb{}⏎x := []Bb{len: 1, init: &b}⏎println(x)
+2:26 initial value: expected `&Bb`, not `Bb`	b := Bb{}⏎x := []&Bb{len: 1, init: b}⏎println(x)
+-	b := Bb{}⏎x := []&Bb{len: 1, init: &b}⏎println(x)
+-	b := Bb{}⏎x := []Ii{len: 1, init: &b}⏎println(x)
+2:25 initial value: expected `Su`, not `&Bb`: follow it with `*`	b := Bb{}⏎x := []Su{len: 1, init: &b}⏎println(x)
+-	b := Bb{}⏎x := []Su{len: 1, init: b}⏎println(x)
+2:29 initial value: expected `string`, not `&string`: follow it with `*`	b := 'a'⏎x := []string{len: 1, init: &b}⏎println(x)
+2:28 initial value: expected `[]int`, not `&[]int`: follow it with `*`	b := [1]⏎x := [][]int{len: 1, init: &b}⏎println(x)
+2:27 initial value: expected `?int`, not `&int`: follow it with `*`	b := 1⏎x := []?int{len: 1, init: &b}⏎println(x)
+2:19 initial value: expected `int`, not `&int`: follow it with `*`	b := 1⏎x := [3]int{init: &b}⏎println(x)
+-	b := 1⏎x := [3]&int{init: &b}⏎println(x)
+2:43 initial value: expected `int`, not `&int`: follow it with `*`	mut x := []int{}⏎for mut y in x { z := []int{len: 1, init: y}⏎println(z) }
+2:42 initial value: expected `Bb`, not `&Bb`: follow it with `*`	mut x := [Bb{}]⏎for mut y in x { z := []Bb{len: 1, init: y}⏎println(z) }
+-	x := []&Bb{len: 1, init: nil}⏎println(x.len)
+-	x := []&Bb{len: 1, init: unsafe { nil }}⏎println(x.len)
+1:26 initial value: expected `int`, not `voidptr`	x := []int{len: 1, init: nil}⏎println(x)
+1:26 initial value: expected `int`, not `none`	x := []int{len: 1, init: none}⏎println(x)
+-	x := []?int{len: 1, init: none}⏎println(x)
+1:29 initial value: expected `string`, not `int`	x := []string{len: 1, init: 1}⏎println(x)
+1:29 initial value: expected `string`, not `voidptr`	x := []string{len: 1, init: nil}⏎println(x)
+1:25 initial value: expected `Bb`, not `voidptr`	x := []Bb{len: 1, init: nil}⏎println(x)
+1:9 `Bb` is a type, not a value	defer { Bb }
+-	defer { []int }
+1:11 the value of `Bb` is not used	if true { Bb }
+1:11 the value of `Bb` is not used	if true { Bb } else { int }
+1:16 `Bb` is a type, not a value	x := if true { Bb } else { Bb }⏎println(x)
+1:26 `Bb` is a type, not a value	x := match true { true { Bb } else { Bb } }⏎println(x)
+1:15 `Bb` is a type, not a value	x := unsafe { Bb }⏎println(x)
+1:7 `Bb` is a type, not a value	for { Bb }
+1:7 `Bb` is a type, not a value	for { Bb⏎break }
+1:10 the value of `Bb` is not used	unsafe { Bb }
+1:9 `Bb` is a type, not a value	fn () { Bb }()
+1:15 `Bb` is a type, not a value	spawn fn () { Bb }()

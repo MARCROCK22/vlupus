@@ -109,7 +109,7 @@ func (c *checker) idle(x syntax.Expr, t Type) {
 	}
 	bare := bare(x)
 	if b, ok := bare.(*syntax.Binary); ok && b.Op == syntax.Shl {
-		if len(c.tparams) == 0 && ranks[t] != 0 {
+		if len(c.tparams) == 0 && isNumber(c.under(t)) {
 			c.soft(func() { c.errorf(x, "no-effect", "the value of this is not used: `<<` only adds to a list") })
 		}
 		return
@@ -118,6 +118,9 @@ func (c *checker) idle(x syntax.Expr, t Type) {
 		return // there may be something else wrong with it, which is told later
 	}
 	if p := c.place; p.loop || p.value || p.direct || p.unseen {
+		if c.plain() && !p.unseen {
+			c.notType(x, t)
+		}
 		return
 	}
 	if call, ok := bare.(*syntax.Call); ok {

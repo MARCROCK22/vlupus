@@ -1,0 +1,63 @@
+module main
+
+struct Bb { s string }
+struct Ho { mut: n Nu e Ee }
+enum Ee { a b }
+type Nu = Bb | int
+fn fr() !int { return 1 }
+fn h() ?int { return 1 }
+fn vr() ! { }
+fn two() (int, int) { return 1, 2 }
+fn tr() !(int, int) { return 1, 2 }
+===
+1:18 a result needs an error, as in `error('...')`, and this branch gives `none`	@!int@return if true { none } else { none }
+2:31 this branch must give `int`, not `?int`	@!int@n := 1⏎return if n == 1 { 1 } else { h() }
+2:31 this branch must give `int`, not `!int`	@?int@n := 1⏎return if n == 1 { 1 } else { fr() }
+2:34 `x3` must return `?` to propagate an option	@!int@n := 1⏎return if n == 1 { 1 } else { h()? }
+-	@!int@n := 1⏎return if n == 1 { 1 } else { fr() }
+-	@!int@n := 1⏎return if n == 1 { 1 } else { fr()! }
+-	@!int@n := 1⏎return if n == 1 { 1 } else { error('a') }
+-	@!int@n := 1⏎return if n == 1 { 1 } else { return error('a') }
+-	@!int@n := 1⏎return if n == 1 { fr() } else { fr() }
+2:34 a result needs an error, as in `error('...')`, and this branch gives `none`	@!(int, int)@n := 1⏎return if n == 1 { 1, 2 } else { none }
+-	@!(int, int)@n := 1⏎return if n == 1 { 1, 2 } else { tr()! }
+-	@!(int, int)@n := 1⏎return if n == 1 { 1, 2 } else { two() }
+-	@(int, int)@n := 1⏎return if n == 1 { 1, 2 } else { two() }
+-	@(int, int)@n := 1⏎return if n == 1 { two() } else { 1, 2 }
+2:20 this branch must give `(int, int)`, not `int`	@(int, int)@n := 1⏎return if n == 1 { 1 } else { 1, 2 }
+2:20 this branch must give `(int, int)`, not `(int, string)`	@(int, int)@n := 1⏎return if n == 1 { 1, 'a' } else { 1, 2 }
+2:20 this branch must give `(int, int)`, not `(int, int, int)`	@(int, int)@n := 1⏎return if n == 1 { 1, 2, 3 } else { 1, 2 }
+1:22 this branch must give nothing, not `!int`	@!@return match 1 { 1 { fr() } else { vr() } }
+-	@!@return match 1 { 1 { vr() } else { vr() } }
+1:32 this branch must give nothing, not `!int`	@!@return if true { vr() } else { fr() }
+-	@!@return vr()
+1:8 return value: expected `!`, not `!int`: call it first, and `return` after it	@!@return fr()
+1:8 `vr()` does not return a value	@!@return vr()!
+-	@!@vr()!⏎return
+-	@?int@return match 1 { 1 { 1 } else { none } }
+-	@?int@return match 1 { 1 { h() } else { none } }
+-	@?int@return match 1 { 1 { h() } else { h() } }
+-	@?int@return match 1 { 1 { h()? } else { 1 } }
+1:22 this branch must give `int`, not `string`	@?int@return match 1 { 1 { 'a' } else { 1 } }
+1:22 this branch must give `int`, not `string`	@!int@return match 1 { 1 { 'a' } else { 1 } }
+1:22 this branch must give `int`, not `string`	@int@return match 1 { 1 { 'a' } else { 1 } }
+1:8 return value: `?int` must be unwrapped first, for example with `or {}`	@int@return match 1 { 1 { h() } else { 1 } }
+1:8 return value: `?int` must be unwrapped first, for example with `or {}`	@int@return match 1 { 1 { none } else { 1 } }
+1:20 this branch must end with a value, or leave with `return`, `continue`, `break` or `panic()`	@int@return match 1 { 1 { } else { 1 } }
+1:22 `println()` does not return a value	@int@return match 1 { 1 { println(1) } else { 1 } }
+2:50 this `else` is never used: the other branches are for everything that a `Nu` holds	mut h := Ho{}⏎match h.n { Bb { println(1) } int { println(2) } else { } }
+-	mut h := Ho{}⏎match h.n { Bb { println(1) } else { } }
+-	mut h := Ho{}⏎match h.n { Bb { println(1) } int { println(2) } }
+2:31 this `else` is never used: the other branches are for everything that a `Nu` holds	mut h := Ho{}⏎match h.n { Nu { println(1) } else { } }
+2:1 this match does not cover `int`. Add it or an `else {}` branch	mut h := Ho{}⏎match h.n { Bb { println(1) } }
+-	mut h := Ho{}⏎match h.e { .a { println(1) } .b { println(2) } else { } }
+2:1 this match does not cover `.b`. Add it or an `else {}` branch	mut h := Ho{}⏎match h.e { .a { println(1) } }
+2:31 `.a` is already handled above	mut h := Ho{}⏎match h.e { .a { println(1) } .a { println(2) } else { } }
+2:31 `Bb` is already handled above	mut h := Ho{}⏎match h.n { Bb { println(1) } Bb { println(2) } else { } }
+2:17 `1` is already handled above	x := 1⏎match x { 1 { } 1 { } else { } }
+2:19 `'a'` is already handled above	x := 'a'⏎match x { 'a' { } 'a' { } else { } }
+-	x := 1⏎match x { 1 { } }
+-	x := true⏎match x { true { } false { } else { } }
+2:1 this match does not cover `false`. Add it or an `else {}` branch	x := true⏎match x { true { } }
+-	x := true⏎match x { true { } false { } }
+2:20 `true` is already handled above	x := true⏎match x { true { } true { } else { } }

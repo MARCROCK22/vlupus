@@ -57,7 +57,7 @@ func (c *checker) lockable(x syntax.Expr, p string) {
 	case *syntax.Ident:
 		o, _ := c.local(Plain(y.Name))
 		if o == nil {
-			if g := c.lookupQuiet(Plain(y.Name)); g == nil || g.Kind != ConstObj {
+			if g := c.lookupQuiet(Plain(y.Name)); g == nil || g.Kind != ConstObj && g.Kind != FnObj {
 				return
 			}
 		} else if o.Shared() || o.Magic {
@@ -68,6 +68,9 @@ func (c *checker) lockable(x syntax.Expr, p string) {
 	case *syntax.Selector:
 		f := c.fieldAt(y)
 		if f == nil {
+			if n, ok := c.info.typeOf(y).(*Named); ok && isEnum(c.w.decl(c.pkg, n)) {
+				c.rule(x, Error, "lock", "only a variable or a field that is `shared` can have a `lock`, not `"+c.text(x)+"`")
+			}
 			return
 		}
 		if !f.Shared() {
@@ -89,6 +92,7 @@ func (c *checker) lockable(x syntax.Expr, p string) {
 			break
 		}
 	default:
+		c.rule(x, Error, "lock", "only a variable or a field that is `shared` can have a `lock`, not `"+c.text(x)+"`")
 		return
 	}
 	if slices.Contains(c.locked, p) {

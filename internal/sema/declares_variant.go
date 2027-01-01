@@ -47,27 +47,49 @@ func (c *checker) methodOfSum(x *syntax.Selector, t Type, name string) {
 	}
 }
 
-// notCallable reports the variable x, of type t, which is called and holds no function.
+// notCallable reports x, of type t, which is called and is no function.
 func (c *checker) notCallable(x syntax.Expr, t Type) {
 	if isA[*syntax.ArrayLit](x) || isA[*syntax.MapLit](x) || isA[*syntax.StructLit](x) {
 		c.rule(x, Error, "not-callable", "`"+c.fmt(settle(t))+"` is not a function")
 		return
 	}
-	id, ok := x.(*syntax.Ident)
-	if !ok || len(c.tparams) > 0 || !c.ruled() || c.pkg.Function(Plain(id.Name)) != nil {
+	if len(c.tparams) > 0 || !c.ruled() {
 		return
 	}
-	if o, _ := c.local(Plain(id.Name)); o == nil || o.Kind != VarObj && o.Kind != ParamObj {
+	if n, ok := c.base(t).(*Named); ok {
+		if o := c.w.decl(c.pkg, n); o == nil || o.Lang != "" || o.Unsure {
+			return
+		}
+	}
+	if id, ok := x.(*syntax.Ident); ok {
+		if c.pkg.Function(Plain(id.Name)) != nil {
+			return
+		}
+		if o, _ := c.local(Plain(id.Name)); o == nil && c.pkg.Lookup(Plain(id.Name)) == nil {
+			return
+		}
+	}
+	c.errorf(x, "not-callable", "`"+c.fmt(settle(t))+"` is not a function")
+}
+
+// unlabeled reports x, which asks a value of type t which type it is: only the ones that can be of several know it.
+func (c *checker) unlabeled(x *syntax.Selector, t Type) {
+	t = deref(settle(t))
+	if !known(t) || c.isSum(t) {
 		return
 	}
 	switch u := c.base(t).(type) {
+	case *TypeParam:
+		return
 	case *Named:
-		if o := c.w.decl(c.pkg, u); o == nil || o.Lang != "" || o.Unsure {
+		if o := c.w.decl(c.pkg, u); o == nil || o.Lang != "" || o.Unsure || o.Kind == InterfaceObj || o.Kind == SumObj {
 			return
 		}
-	case *Array, *Fixed, *Map:
-	default:
-		return
 	}
-	c.errorf(x, "not-callable", "`"+c.fmt(settle(t))+"` is not a function")
+	of := "typeof(" + c.text(x.X) + ")"
+	use := of + ".name"
+	if x.Sel.Name == "type_idx" {
+		use = of + ".idx"
+	}
+	c.errorf(x.Sel, "no-member", "only sum types and interfaces have a method `"+x.Sel.Name+"`, and this is always `"+c.fmt(t)+"`: use `"+use+"`")
 }

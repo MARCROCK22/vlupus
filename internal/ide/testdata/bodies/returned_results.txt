@@ -1,0 +1,47 @@
+module main
+
+struct Bb { s string }
+fn fo() ?int { return 1 }
+fn fr() !int { return 1 }
+fn vo() ? {}
+fn vr() ! {}
+fn fs() !string { return 'a' }
+fn fb() !Bb { return Bb{} }
+fn ft() !(int, string) { return 1, 'a' }
+fn gg[T](x T) !T { return x }
+fn g2[T](x T) ! { return gg(x) }
+===
+1:8 return value: expected `?`, not `?int`: call it first, and `return` after it	@?@return fo()
+1:8 return value: expected `!`, not `!int`: call it first, and `return` after it	@!@return fr()
+1:8 return value: expected `!`, not `!string`: call it first, and `return` after it	@!@return fs()
+1:8 return value: expected `!`, not `!Bb`: call it first, and `return` after it	@!@return fb()
+1:8 return value: expected `!`, not `!(int, string)`: call it first, and `return` after it	@!@return ft()
+-	@!@return vr()
+-	@?@return vo()
+1:8 return value: expected `!`, not `?`: call it first, and `return` after it	@!@return vo()
+1:8 return value: expected `?`, not `!`: call it first, and `return` after it	@?@return vr()
+1:8 return value: expected `!`, not `?int`: call it first, and `return` after it	@!@return fo()
+1:8 return value: expected `?`, not `!int`: call it first, and `return` after it	@?@return fr()
+1:8 return value: expected `!`, not `int`	@!@return fr()!
+1:8 return value: expected `!`, not `int`	@!@return fr() or { 1 }
+1:8 return value: expected `!`, not `int`	@!@return fr() or { return err }
+1:8 return value: expected `!`, not `!int`: call it first, and `return` after it	@!@return if true { fr() } else { fr() }
+-	@!@return if true { vr() } else { vr() }
+1:22 this branch must give nothing, not `!int`	@!@return match 1 { 1 { fr() } else { vr() } }
+1:6 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	@!@x := fr()⏎return x
+1:8 return value: expected `!int`, not `!`	@!int@return vr()
+1:8 return value: expected `!int`, not `!string`	@!int@return fs()
+1:8 `fo()` returns `?int`: handle the error with an `or {}` block, or propagate it with `?`	@!int@return fo()
+1:8 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	@?int@return fr()
+1:8 return value: expected `?int`, not `?`	@?int@return vo()
+1:8 return value: expected `!string`, not `!int`	@!string@return fr()
+1:8 return value: expected `!`, not `!int`: call it first, and `return` after it	@!@return gg(1)
+1:8 `Bb` is a type, not a value	@!(int, string)@return Bb
+1:8 `int` is a type, not a value	@!(int, string)@return int
+1:8 return value: expected `(int, string)`, not `Bb`	@(int, string)@return Bb{}
+1:8 return value: expected `(int, string)`, not `!int`	@(int, string)@return fr()
+1:8 return value: expected `!(int, string)`, not `!int`	@!(int, string)@return fr()
+-	@!(int, string)@return ft()
+-	@(int, string)@return ft()
+1:8 `ft()` returns `!(int, string)`: handle the error with an `or {}` block, or propagate it with `!`	@?(int, string)@return ft()
+1:8 return value: expected `!int`, not `!(int, string)`	@!int@return ft()

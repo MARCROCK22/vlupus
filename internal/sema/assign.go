@@ -49,7 +49,7 @@ func (c *checker) assign(x syntax.Expr, to, from Type, what string) {
 		if what != "element" && what != "initial value" && what != "value sent" && c.nullFor(x, to) {
 			return
 		}
-		if from == Nil && (what == "assignment" || what == "field default") && c.nilOption(x, to) {
+		if from == Nil && (what == "assignment" || what == "field default") && c.nilOption(x, to) || c.nilFn(x, to, what) {
 			return
 		}
 	}
@@ -93,7 +93,64 @@ func (c *checker) assign(x syntax.Expr, to, from Type, what string) {
 			return
 		}
 	}
+	if what == "assignment" && c.infersFrom(x, to, from) {
+		return
+	}
 	c.errorf(x, "mismatch", what+": expected `"+c.fmt(to)+"`, not `"+c.fmt(settle(from))+"`"+c.whyNot(to, from))
+}
+
+// infersFrom reports whether x, of type from, calls a generic function without its types: where it is assigned,
+// V takes them from to, and converts the numbers that are given.
+func (c *checker) infersFrom(x syntax.Expr, to, from Type) bool {
+	switch y := x.(type) {
+	case *syntax.Paren:
+		return c.given != nil && c.infersFrom(y.X, to, from)
+	case *syntax.If:
+		for _, b := range y.Branches {
+			if len(b.Body.Stmts) == 0 {
+				return false
+			}
+			last, ok := b.Body.Stmts[len(b.Body.Stmts)-1].(*syntax.ExprStmt)
+			if !ok || !c.infersFrom(last.X, to, from) {
+				return false
+			}
+		}
+		return true
+	case *syntax.Call:
+		if isA[*syntax.Index](y.Fn) {
+			return false
+		}
+		if o, ok := to.(*Option); ok {
+			to = o.Elem
+		}
+		return !isNumber(from) && identical(c.numberless(to), c.numberless(from))
+	}
+	return false
+}
+
+// numberless is t with int in the place of the numbers that it holds.
+func (c *checker) numberless(t Type) Type {
+	switch t := t.(type) {
+	case *Basic:
+		if isNumber(t) {
+			return Int
+		}
+	case *Named:
+		args := make([]Type, len(t.Args))
+		for i, a := range t.Args {
+			args[i] = c.numberless(a)
+		}
+		return t.with(args)
+	case *Array:
+		return &Array{c.numberless(t.Elem)}
+	case *Map:
+		return &Map{c.numberless(t.Key), c.numberless(t.Val)}
+	case *Option:
+		return &Option{c.numberless(t.Elem)}
+	case *Pointer:
+		return &Pointer{c.numberless(t.Elem)}
+	}
+	return t
 }
 
 // lets reports whether V does not mind the error that r may be where a value of type to is
@@ -347,7 +404,8 @@ func (c *checker) assignableArg(to, from Type) bool {
 		return true
 	}
 	if both && (!isPtr || c.isPtr(f.Elem)) && c.assignable(to, f.Elem) {
-		return true
+		a, b := c.under(to), c.under(f.Elem)
+		return !isCount(a) || !isCount(b) || a == b
 	}
 	if raw, u := c.under(to), c.under(from); raw == Byteptr && (u == U8 || u == I8) || raw == Charptr && (u == U8 || u == Char) {
 		return true
@@ -355,9 +413,6 @@ func (c *checker) assignableArg(to, from Type) bool {
 	if c.under(from) == Voidptr {
 		n, ok := c.under(to).(*Named)
 		return ok && n.foreign()
-	}
-	if p, ok := c.under(to).(*Pointer); ok && c.under(from) == String && byteLike(c.under(p.Elem)) {
-		return true
 	}
 	if both && !isPtr && c.plain() {
 		return false // V does not look for what the struct embeds
@@ -408,13 +463,21 @@ func (c *checker) assignableDepth(to, from Type, depth int) bool {
 			return true
 		}
 		if f, ok := from.(*Option); ok {
+			if c.dropsValue(t.Elem, f.Elem) {
+				return false
+			}
 			if _, twice := c.under(f.Elem).(*Option); twice && next(to, f.Elem) {
 				return true // ?A where A is already an option
 			}
 			return next(t.Elem, f.Elem) || !isVoid(t.Elem) && next(t.Elem, from) // a sum type may hold options
 		}
-		if isVoid(t.Elem) || c.isError(from) {
+		if isVoid(t.Elem) {
 			return c.isError(from)
+		}
+		if n, ok := from.(*Named); ok { // another name of an option
+			if f, ok := c.under(n).(*Option); ok && next(to, f) {
+				return true
+			}
 		}
 		if p, ok := from.(*Pointer); ok && !c.plainlyOrUnsafe() { // V does not tell &?T from ?&T in generic code
 			if f, ok := c.under(p.Elem).(*Option); ok && next(deref(t.Elem), f.Elem) {
@@ -424,7 +487,7 @@ func (c *checker) assignableDepth(to, from Type, depth int) bool {
 		return next(t.Elem, from)
 	case *Result:
 		if f, ok := from.(*Result); ok {
-			return next(t.Elem, f.Elem)
+			return !c.dropsValue(t.Elem, f.Elem) && next(t.Elem, f.Elem)
 		}
 		if c.isError(from) || from == None {
 			return true
@@ -482,8 +545,11 @@ func (c *checker) assignableDepth(to, from Type, depth int) bool {
 		case InterfaceObj:
 			return c.implements(n, o, from)
 		case SumObj:
-			if p, ok := fu.(*Pointer); ok && next(to, p.Elem) || fu == Nil {
+			if p, ok := fu.(*Pointer); ok && next(to, p.Elem) {
 				return true
+			}
+			if fu == Nil {
+				return slices.ContainsFunc(c.w.info(o).variants, func(v Type) bool { return !known(v) || isAddress(c.under(v)) || isA[*Fn](c.under(v)) })
 			}
 			if f, ok := fu.(*Named); ok && c.w.decl(c.pkg, f) == o && c.otherArgs(n, f) {
 				args := typeArgs(o.TypeParams(), n.Args)
@@ -492,13 +558,16 @@ func (c *checker) assignableDepth(to, from Type, depth int) bool {
 			return c.sumHolds(n, from)
 		case EnumObj:
 			p, ok := fu.(*Pointer)
-			return ok && next(to, p.Elem) || o.HasAttr("flag") && isNumber(c.under(deref(fu)))
+			return ok && identical(c.under(p.Elem), tu) || o.HasAttr("flag") && isNumber(c.under(fu))
 		}
 	}
 	if n, ok := fu.(*Named); ok && n.foreign() && (n.Mod == "JS" || c.w.decl(c.pkg, n) == nil) {
 		return true
 	}
 	if f, ok := fu.(*Pointer); ok { // V reads through a pointer by itself
+		if a, b := c.under(tu), c.under(f.Elem); isCount(a) && isCount(b) {
+			return a == b // it puts the address in any other
+		}
 		if _, both := tu.(*Pointer); !both && !isVoid(f.Elem) && tu != Voidptr && next(to, f.Elem) {
 			return true
 		}
@@ -589,9 +658,6 @@ func byteLike(t Type) bool { return t == U8 || t == Char || t == I8 }
 
 func (c *checker) basicAssignable(to *Basic, from Type) bool {
 	f, ok := from.(*Basic)
-	if to == String && c.isIError(from) {
-		return true
-	}
 	if !ok {
 		if to == Voidptr {
 			return true
@@ -623,7 +689,7 @@ func (c *checker) basicAssignable(to *Basic, from Type) bool {
 		return true
 	}
 	if f == Byteptr || f == Charptr { // V reads through them
-		return to == Char || f == Byteptr && (to == U8 || to == Rune || to == Uint || to == Usize || to == Isize)
+		return f == Byteptr && to == U8 || f == Charptr && to == Char
 	}
 	kt, _ := numeric(to)
 	kf, _ := numeric(f)
@@ -631,6 +697,17 @@ func (c *checker) basicAssignable(to *Basic, from Type) bool {
 		return false
 	}
 	return kt == float || kf != float // numbers convert, except from float to integer
+}
+
+// dropsValue reports whether to is nothing and from is the type of a value.
+func (c *checker) dropsValue(to, from Type) bool {
+	return to != nil && isVoid(to) && known(from) && !isVoid(from) && c.plain()
+}
+
+// isCount reports whether t is one of the numbers of V, or a `char`.
+func isCount(t Type) bool {
+	b, ok := t.(*Basic)
+	return ok && (b == Char || isNumber(b)) && b != IntLit && b != FloatLit
 }
 
 func (e *env) isIError(t Type) bool {

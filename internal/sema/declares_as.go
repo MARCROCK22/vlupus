@@ -34,7 +34,7 @@ func (c *checker) cannotBe(at syntax.Node, n *Named, v Type, as bool) {
 			}
 			return
 		}
-		if _, other := c.iface(deref(v)); other != nil || as && o.Name == "IError" && o.Pkg == c.w.Builtin {
+		if _, other := c.iface(deref(v)); other != nil {
 			return
 		}
 		if why := c.failing(v, n, o); why != "" {

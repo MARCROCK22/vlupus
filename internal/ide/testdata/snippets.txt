@@ -1160,7 +1160,7 @@
 25:8 value sent: expected `?&Foo`, not `&Sum`	@@struct Foo { a int⏎ b ?int }⏎type Sum = Foo | int⏎interface Ifa { a int }⏎struct H { m map[string]int⏎ l []int }⏎fn main() { mut f := Foo{}⏎ mut m := [Foo{}]⏎ mut mp := {'a': Foo{}}⏎ xs := [1]⏎ mi := {'a': 1}⏎ p := &f⏎ h := H{}⏎ ci := chan int{cap: 1}⏎ cf := chan Foo{cap: 1}⏎ cp := chan &Foo{cap: 1}⏎ cs := chan Sum{cap: 1}⏎ cps := chan &Sum{cap: 1}⏎ cof := chan ?Foo{cap: 1}⏎ coi := chan ?int{cap: 1}⏎ cif := chan Ifa{cap: 1}⏎ cop := chan ?&Foo{cap: 1}⏎ cl := chan []int{cap: 1}⏎ _ = [voidptr(&mp), &m, &xs, &mi, &p, &ci, &cf, &cp, &cs, &cps, &cof, &coi, &cif, &cop, &h, &cl]⏎cop <- &Sum(f)⏎}
 10:8 value sent: expected `&Sum`, not `Foo`	@@struct Foo { mut: a int }⏎type Sum = Foo | int⏎interface Ifa { mut: a int }⏎type Ali = Foo⏎fn main() {⏎ f := Foo{}⏎ p := &f⏎ _ = p⏎ ch := chan &Sum{cap: 1}⏎ ch <- f or { println(1) }⏎}
 -	@@struct Foo { mut: a int }⏎type Fm = fn (mut Foo)⏎struct H { f []Fm }⏎fn foo(f &Foo) {}⏎fn main() { h := H{ f: [foo] }⏎ println(h) }
-41:19 `a.repeat` expects `int` for `count`, not `&int`	@@struct Foo { a int }⏎struct Ob { Foo }⏎type Sum = Foo | int⏎interface Ifa { a int }⏎type Ali = int⏎type Alf = &Foo⏎fn (f Foo) m(a Foo) {}⏎fn (f Foo) s(a ...int) {}⏎fn va(a ...int) {}⏎fn vf(a ...Foo) {}⏎fn vi(a ...Ifa) {}⏎fn gen[T](a T) {}⏎fn gar[T](a []T) {}⏎fn gp[T](a &T) {}⏎fn of(a ?Foo) {}⏎fn op(a ?&Foo) {}⏎fn ff(a Foo) {}⏎fn fp(a &Foo) {}⏎fn fpp(a &&Foo) {}⏎fn su(a Sum) {}⏎fn su2(a &Sum) {}⏎fn ii(a Ifa) {}⏎fn ip(a &Ifa) {}⏎fn vo(a voidptr) {}⏎fn by(a byteptr) {}⏎fn i(a int) {}⏎fn af(a Alf) {}⏎fn mu(mut a Foo) {}⏎fn two(a int, b Foo) {}⏎fn tu() (int, int) { return 1, 2 }⏎fn main() {⏎ v := 1⏎ f := Foo{}⏎ p := &f⏎ a := [1]⏎ s := Sum(1)⏎ _ = v⏎ _ = p⏎ _ = a⏎ _ = s⏎ println(a.repeat(&v))⏎}
+41:19 `a.repeat` expects `int` for `count`, not `&int`: follow it with `*`, and convert what it points to	@@struct Foo { a int }⏎struct Ob { Foo }⏎type Sum = Foo | int⏎interface Ifa { a int }⏎type Ali = int⏎type Alf = &Foo⏎fn (f Foo) m(a Foo) {}⏎fn (f Foo) s(a ...int) {}⏎fn va(a ...int) {}⏎fn vf(a ...Foo) {}⏎fn vi(a ...Ifa) {}⏎fn gen[T](a T) {}⏎fn gar[T](a []T) {}⏎fn gp[T](a &T) {}⏎fn of(a ?Foo) {}⏎fn op(a ?&Foo) {}⏎fn ff(a Foo) {}⏎fn fp(a &Foo) {}⏎fn fpp(a &&Foo) {}⏎fn su(a Sum) {}⏎fn su2(a &Sum) {}⏎fn ii(a Ifa) {}⏎fn ip(a &Ifa) {}⏎fn vo(a voidptr) {}⏎fn by(a byteptr) {}⏎fn i(a int) {}⏎fn af(a Alf) {}⏎fn mu(mut a Foo) {}⏎fn two(a int, b Foo) {}⏎fn tu() (int, int) { return 1, 2 }⏎fn main() {⏎ v := 1⏎ f := Foo{}⏎ p := &f⏎ a := [1]⏎ s := Sum(1)⏎ _ = v⏎ _ = p⏎ _ = a⏎ _ = s⏎ println(a.repeat(&v))⏎}
 3:12 `Ty` has `int`, not a reference to one	@@type Ty = int | string⏎fn main() { t := Ty(1)⏎ v := t as &int⏎ println(v) }
 10:8 value sent: expected `Sum`, not `&Foo`	@@struct Foo { mut: a int }⏎type Sum = Foo | int⏎interface Ifa { mut: a int }⏎type Ali = Foo⏎fn main() {⏎ f := Foo{}⏎ p := &f⏎ _ = p⏎ ch := chan Sum{cap: 1}⏎ ch <- p or { println(1) }⏎}
 3:18 this `or` block must end with a value of type `string`, or leave with `return`, `continue`, `break` or `panic()`	@@fn main() { ch := chan string{cap: 1}⏎ s := ['a']⏎ ch <- s[0] or { println(2) }⏎ }
@@ -1264,7 +1264,7 @@
 5:8 `f` changes this where it is, as a `Su`: it needs a variable of that type, and this is `Ba`	@@struct Ba { a int }⏎type Su = Ba | string⏎fn f(mut a Su) {}⏎fn main() { mut x := Ba{}⏎ f(mut x) }
 2:42 V cannot return several values from a branch if the last one is an option: write `return` before them, and not before the `if` or the `match`	@@fn h() ?int { return 1 }⏎fn g(b bool) (int, ?int) { return if b { 1, ?int(2) } else { 1, none } }⏎fn main() { println(g(true)) }
 10:8 value sent: expected a pointer, not `Foo`	@@struct Foo { mut: a int }⏎type Sum = Foo | int⏎interface Ifa { mut: a int }⏎type Ali = Foo⏎fn main() {⏎ f := Foo{}⏎ p := &f⏎ _ = p⏎ ch := chan voidptr{cap: 1}⏎ ch <- f or { println(1) }⏎}
--	@@fn f() ?int { return if true { 1 } else { 'a' } }⏎fn main() { println(f()) }
+1:43 this branch must give `int`, not `string`	@@fn f() ?int { return if true { 1 } else { 'a' } }⏎fn main() { println(f()) }
 3:17 the `or` after a reference gives no value: leave with `return`, `continue`, `break` or `panic()`	@@struct Foo { a ?int }⏎fn main() { f := Foo{}⏎ x := &f.a or { 1 }⏎ println(x) }
 3:16 V does not know which enum `.a` is of at the end of an `or`: write `Co.a`	@@enum Co { a }⏎fn main() { m := {1: Co.a}⏎x := m[1] or { .a }⏎println(x) }
 4:11 the ends of this range have to be known while the code is compiled: write a number, a constant or a value of an enum	start := 1⏎x := 5⏎match x { start...10 { println(1) } else {} }
@@ -1538,7 +1538,7 @@
 3:10 this `or` is never used: `int` is neither an option nor a result	@@fn main() { f := 1⏎ ch := chan int{cap: 1}⏎ ch <- -f or { println(1) }⏎ }
 -	@@type Abc = u8⏎fn by(a byteptr) {}⏎fn cp(a charptr) {}⏎fn b8(a &u8) {}⏎fn c8(a &char) {}⏎struct Hh { b byteptr c charptr }⏎fn gm[T](a map[string]T) {}⏎fn ga[T](a []T) {}⏎fn go_[T](a ?T) {}⏎fn gf[T](a fn (T)) {}⏎fn gar[T](a []T, b T) {}⏎struct Mm[T] { x []T }⏎fn (g Mm[T]) m(a []T) {}⏎fn (g Mm[T]) k[U](a []U, b T) {}⏎fn main() {⏎ u := u8(1)⏎ i := i8(1)⏎ c := char(1)⏎ b := true⏎ l := [1]⏎ ab := Abc(1)⏎ s := "a"⏎ m := {"a": 1}⏎ _ = u⏎ _ = i⏎ _ = c⏎ _ = b⏎ _ = l⏎ _ = ab⏎ _ = s⏎ _ = m⏎ cp(unsafe { nil })⏎}
 -	@@struct Foo { mut: a int }⏎struct H { f fn (&Foo) = foo }⏎fn foo(mut f Foo) {}⏎fn main() { h := H{}⏎ println(h) }
-2:18 this gives 2 values, and only one is expected: take them first, as in `a, b := f()`	@@fn g(b bool) !(int, string) { return if b { 1, 'a' } else { 2, 'b', 3 } }⏎fn main() { _ := g(true) or { panic('') } }
+1:61 this branch must give `(int, string)`, not `(int, string, int)`	@@fn g(b bool) !(int, string) { return if b { 1, 'a' } else { 2, 'b', 3 } }⏎fn main() { _ := g(true) or { panic('') } }
 -	@@@[_allow_multiple_values]⏎enum Ki { a b = 3 c = 3 }⏎fn main() { k := Ki.a⏎ x := match k { .a { 1 } .b { 2 } }⏎ println(x) }
 -	@@struct Foo { a int }⏎struct Ob { Foo }⏎type Sum = Foo | int⏎interface Ifa { a int }⏎type Ali = int⏎type Alf = &Foo⏎fn (f Foo) m(a Foo) {}⏎fn (f Foo) s(a ...int) {}⏎fn va(a ...int) {}⏎fn vf(a ...Foo) {}⏎fn vi(a ...Ifa) {}⏎fn gen[T](a T) {}⏎fn gar[T](a []T) {}⏎fn gp[T](a &T) {}⏎fn of(a ?Foo) {}⏎fn op(a ?&Foo) {}⏎fn ff(a Foo) {}⏎fn fp(a &Foo) {}⏎fn fpp(a &&Foo) {}⏎fn su(a Sum) {}⏎fn su2(a &Sum) {}⏎fn ii(a Ifa) {}⏎fn ip(a &Ifa) {}⏎fn vo(a voidptr) {}⏎fn by(a byteptr) {}⏎fn i(a int) {}⏎fn af(a Alf) {}⏎fn mu(mut a Foo) {}⏎fn two(a int, b Foo) {}⏎fn tu() (int, int) { return 1, 2 }⏎fn main() {⏎ v := 1⏎ f := Foo{}⏎ p := &f⏎ a := [1]⏎ s := Sum(1)⏎ _ = v⏎ _ = p⏎ _ = a⏎ _ = s⏎ ff(unsafe { &f })⏎}
 -	@@struct Foo { mut: a int }⏎type Sum = Foo | int⏎interface Ifa { mut: a int }⏎type Ali = Foo⏎fn main() {⏎ f := Foo{}⏎ p := &f⏎ _ = p⏎ ch := chan Foo{cap: 1}⏎ ch <- f or { println(1) }⏎}
@@ -1594,7 +1594,7 @@
 2:10 a range goes from an integer to another, and this is `f64`	for b in 1.5 .. 2.5 { println(b) }
 2:10 a variable cannot be just `none`: give it a type, as in `?int(none)`	mut x := none⏎println(x)
 3:29 this branch must end with a value, or leave with `return`, `continue`, `break` or `panic()`	x := 1⏎y := match x { 1 { 1 } else {} }⏎println(y)
-2:18 this gives 2 values, and only one is expected: take them first, as in `a, b := f()`	@@fn g(b bool) ?(int, string) { return if b { 1, 'a' } else { 2, 'b', 3 } }⏎fn main() { _ := g(true) or { panic('') } }
+1:61 this branch must give `(int, string)`, not `(int, string, int)`	@@fn g(b bool) ?(int, string) { return if b { 1, 'a' } else { 2, 'b', 3 } }⏎fn main() { _ := g(true) or { panic('') } }
 2:13 cannot match `none` against `[]int`	match [1] { none { println(1) } else {} }
 2:21 `+` cannot be applied to `?int`: unwrap it first, for example with `or {}`	@@fn main() { s := ?int(1)⏎ y := match s { 1 { s + 1 } else { 1 } } or { 2 }⏎ println(y) }
 13:25 undefined name `err`: an option says nothing about why it is empty, only a result `!T` does	@@struct Foo { a int⏎ b ?int⏎ c ?Foo2 }⏎struct Foo2 { z int }⏎fn g() ?Foo { return Foo{} }⏎fn r() !Foo { return Foo{} }⏎fn main() { mut f := Foo{}⏎ mut m := [Foo{}]⏎ mut mp := {'a': Foo{}}⏎ _ = mp⏎ _ = m⏎ _ = f⏎x := &m[0] or { println(err)⏎ return }⏎ println(x)⏎}
@@ -1871,7 +1871,7 @@
 -	@@fn fa(n int) fn (int) bool { return fn [n] (v int) bool { return v > n } }⏎fn main() { println([1, 2].filter(fa(1))) }
 2:39 what gives the function for `filter` is called once, before there is an `it`	@@fn fa(n int) fn (int) bool { return fn [n] (v int) bool { return v > n } }⏎fn main() { println([1, 2].filter(fa([it].len))) }
 -	@@fn fa(n int) fn (int) bool { return fn [n] (v int) bool { return v > n } }⏎fn main() { println([1, 2].filter(fa([1].filter(it > 1).len))) }
--	@@fn fa(n int) fn (int) bool { return fn [n] (v int) bool { return v > n } }⏎fn main() { println([1, 2].any(fa(it))) }
+2:35 what gives the function for `any` is called once, before there is an `it`	@@fn fa(n int) fn (int) bool { return fn [n] (v int) bool { return v > n } }⏎fn main() { println([1, 2].any(fa(it))) }
 -	@@fn fa(n int) fn (int) bool { return fn [n] (v int) bool { return v > n } }⏎fn main() { println([1, 2].map(fa(it))) }
 -	@@fn p3(a string, b string, c string) {}⏎fn main() { p3(...['1', '2', '3']) }
 -	@@fn p3(a string, b string, c string) {}⏎fn main() { p3(...['1', '2', '3', '4']) }
@@ -2016,8 +2016,8 @@
 1:6 an enum cannot have a name of one letter: they are for type parameters	@@enum W as i64 { a = 9223372036854775807⏎ b }⏎fn main() { println(W.a) }
 1:6 an enum cannot have a name of one letter: they are for type parameters	@@enum W as u64 { a = 18446744073709551615⏎ b }⏎fn main() { println(W.a) }
 2:38 what gives the function for `filter` is called once, before there is an `it`	@@fn fa(n int) fn (int) bool { return fn [n] (v int) bool { return v > n } }⏎fn main() { println([1, 2].filter(fa(it))) }
--	@@fn fa(n int) fn (int) bool { return fn [n] (v int) bool { return v > n } }⏎fn main() { println([1, 2].all(fa(it))) }
--	@@fn fa(n int) fn (int) bool { return fn [n] (v int) bool { return v > n } }⏎fn main() { println([1, 2].count(fa(it))) }
+2:35 what gives the function for `all` is called once, before there is an `it`	@@fn fa(n int) fn (int) bool { return fn [n] (v int) bool { return v > n } }⏎fn main() { println([1, 2].all(fa(it))) }
+2:37 what gives the function for `count` is called once, before there is an `it`	@@fn fa(n int) fn (int) bool { return fn [n] (v int) bool { return v > n } }⏎fn main() { println([1, 2].count(fa(it))) }
 -	@@type Tks = []string⏎type Rt = fn () Tks⏎fn ra() []string { return ['a'] }⏎fn main() { _ := Rt(ra) }
 -	@@type Tks = []string⏎type Rt = fn () !Tks⏎fn ra() ![]string { return ['a'] }⏎fn use(f Rt) {}⏎fn main() { use(ra) }
 -	@@type Tk = int⏎type Rt = fn () !Tk⏎fn ra() !int { return 1 }⏎fn use(f Rt) {}⏎fn main() { use(ra) }
@@ -2185,7 +2185,7 @@
 -	@@type Ti = ?string⏎fn f(t Ti) {}⏎fn main() { f('a') }
 2:20 return value: V does not take this for a `Ti`, only what the option is of: write `?string` in place of that name	@@type Ti = ?string⏎fn f() Ti { return none }⏎fn main() { println(f()) }
 -	@@type Ti = ?string⏎fn f() Ti { return 'a' }⏎fn main() { println(f()) }
-2:20 return value: V does not take this for a `Ti`, only what the option is of: write `?string` in place of that name	@@type Ti = ?string⏎fn f() Ti { return error('a') }⏎fn main() { println(f()) }
+2:20 `f` returns an option, which has no error: return `none`, or declare it with `!string`	@@type Ti = ?string⏎fn f() Ti { return error('a') }⏎fn main() { println(f()) }
 3:6 assignment: V does not take this for a `Ti`, only what the option is of: write `?string` in place of that name	@@type Ti = ?string⏎fn main() { mut a := ?Ti('b')⏎ a = none⏎ println(a) }
 -	@@type Ti = ?string⏎fn main() { mut a := []Ti{}⏎ a << none⏎ println(a) }
 3:11 assignment: V does not take this for a `Ti`, only what the option is of: write `?string` in place of that name	@@type Ti = ?string⏎fn main() { mut a := map[string]Ti{}⏎ a['a'] = none⏎ println(a) }
@@ -2565,21 +2565,21 @@
 3:43 field `b`: expected `int`, not `string`, when `T` is `Am`	@@struct Am { a int⏎ b int }⏎fn cv[T](num int) T { return T{a: num, b: 'a'} }⏎fn main() { println(cv[Am](3)) }
 3:32 field `a`: expected `string`, not `int`, when `T` is `Am`	@@struct Am { a string⏎ b int }⏎fn cv[T](num int) T { return T{num, 1} }⏎fn main() { println(cv[Am](3)) }
 3:35 field `a`: expected `string`, not `int`, when `T` is `Am`	@@struct Am { a string⏎ b int }⏎fn cv[T](num int) T { return T{a: num, b: 1} }⏎fn main() { println(cv[Am](3)) }
--	@@struct Am { a string⏎ b int }⏎fn cv[T](num T) Am { return Am{num, 1} }⏎fn main() { println(cv(3)) }
--	@@struct Am { a string⏎ b int }⏎fn cv[T](num T) Am { return Am{a: num, b: 1} }⏎fn main() { println(cv(3)) }
+3:32 field `a`: expected `string`, not `int`, when `T` is `int`	@@struct Am { a string⏎ b int }⏎fn cv[T](num T) Am { return Am{num, 1} }⏎fn main() { println(cv(3)) }
+3:35 field `a`: expected `string`, not `int`, when `T` is `int`	@@struct Am { a string⏎ b int }⏎fn cv[T](num T) Am { return Am{a: num, b: 1} }⏎fn main() { println(cv(3)) }
 -	@@struct Am { a int⏎ b int }⏎fn cv[T](num T) Am { return Am{num, 1} }⏎fn main() { println(cv(3)) }
 -	@@struct Am { a i64⏎ b u8 }⏎fn cv[T](num int) T { return T{1, 2} }⏎fn main() { println(cv[Am](3)) }
 3:35 field `b`: expected `u8`, not `f64`, when `T` is `Am`	@@struct Am { a i64⏎ b u8 }⏎fn cv[T](num int) T { return T{1, 2.5} }⏎fn main() { println(cv[Am](3)) }
 -	@@struct Am { a i64⏎ b u8 }⏎fn cv[T](num int) T { return T{1, 300} }⏎fn main() { println(cv[Am](3)) }
 -	@@struct Am { a ?int⏎ b f32 }⏎fn cv[T](num int) T { return T{1, 2} }⏎fn main() { println(cv[Am](3)) }
 -	@@type Su = int | string⏎struct Am { a Su⏎ b f32 }⏎fn cv[T](num int) T { return T{1, 2} }⏎fn main() { println(cv[Am](3)) }
--	@@struct Am { a string⏎ b int }⏎fn cv[T](num T) []Am { return [Am{num, 1}] }⏎fn main() { println(cv(3)) }
+3:35 field `a`: expected `string`, not `int`, when `T` is `int`	@@struct Am { a string⏎ b int }⏎fn cv[T](num T) []Am { return [Am{num, 1}] }⏎fn main() { println(cv(3)) }
 4:39 `g` expects `string` for `s`, not `int`, when `T` is `int`	@@struct Am { a string⏎ b int }⏎fn g(s string) int { return 1 }⏎fn cv[T](num T) Am { return Am{'a', g(num)} }⏎fn main() { println(cv(3)) }
 3:37 `+` cannot be applied to `int` and `string`, when `T` is `int`	@@struct Am { a string⏎ b int }⏎fn cv[T](num T) Am { return Am{'a', num + 'a'} }⏎fn main() { println(cv(3)) }
 3:43 `+` cannot be applied to `int` and `string`, when `T` is `int`	@@struct Am { a string⏎ b int }⏎fn cv[T](num T) Am { return Am{a: 'a', b: num + 'a'} }⏎fn main() { println(cv(3)) }
 3:41 `+` cannot be applied to `int` and `string`, when `T` is `Am`	@@struct Am { a string⏎ b int }⏎fn cv[T](num T) T { return T{a: 'a', b: 1 + 'a'} }⏎fn main() { println(cv(Am{})) }
 3:41 `+` cannot be applied to `int` and `string`, when `T` is `Am`	@@struct Am { a string⏎ b int }⏎fn cv[T](num T) T { return T{a: 'a', b: 1 + num.a} }⏎fn main() { println(cv(Am{})) }
--	@@struct Am { a string⏎ b int }⏎fn f(a Am) {}⏎fn cv[T](num T) { f(a: num) }⏎fn main() { cv(1) }
+4:24 field `a`: expected `string`, not `int`, when `T` is `int`	@@struct Am { a string⏎ b int }⏎fn f(a Am) {}⏎fn cv[T](num T) { f(a: num) }⏎fn main() { cv(1) }
 4:24 `+` cannot be applied to `string` and `int`, when `T` is `string`	@@struct Am { a string⏎ b int }⏎fn f(a Am) {}⏎fn cv[T](num T) { f(a: num + 1) }⏎fn main() { cv('a') }
 4:37 `g` expects `string` for `s`, not `int`, when `T` is `int`	@@struct Am { a string⏎ b int }⏎fn g(s string) int { return 1 }⏎fn cv[T](num T) Am { return Am{b: g(num)} }⏎fn main() { println(cv(3)) }
 3:35 `-` needs a number, not `string`, when `T` is `string`	@@struct Am { a string⏎ b int }⏎fn cv[T](num T) Am { return Am{b: -num} }⏎fn main() { println(cv('a')) }
@@ -2829,8 +2829,8 @@
 2:23 `f()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	@@fn f() !int { return 1 }⏎fn main() { a := ?int(f())⏎ println(a) }
 2:23 `f()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	@@fn f() !int { return 1 }⏎fn main() { a := !int(f())⏎ println(a) }
 2:26 `f()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	@@fn f() !int { return 1 }⏎fn main() { a := voidptr(f())⏎ println(a) }
--	@@fn f() !int { return 1 }⏎fn g[T]() { a := f64(f())⏎ println(a) }⏎fn main() { g[int]() }
--	@@fn f() !int { return 1 }⏎fn g[T]() { a := T(f())⏎ println(a) }⏎fn main() { g[int]() }
+2:22 `f()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`, when `T` is `int`	@@fn f() !int { return 1 }⏎fn g[T]() { a := f64(f())⏎ println(a) }⏎fn main() { g[int]() }
+2:20 `f()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`, when `T` is `int`	@@fn f() !int { return 1 }⏎fn g[T]() { a := T(f())⏎ println(a) }⏎fn main() { g[int]() }
 2:25 `f()` returns `!string`: handle the error with an `or {}` block, or propagate it with `!`	@@fn f() !string { return '' }⏎fn main() { a := string(f())⏎ println(a) }
 2:18 undefined name `Nope`	@@fn f() !int { return 1 }⏎fn main() { a := Nope(f())⏎ println(a) }
 -	@@fn f() !int { return 1 }⏎fn main() { a := f64(f()!)⏎ println(a) }
@@ -3090,7 +3090,7 @@
 -	@@struct St { b string }⏎fn (s St) a(x int) {}⏎fn main() { s := St{}⏎ m := 'a'⏎ s.$m(1) }
 -	@@type Su = int | string⏎fn main() { s := Su(1)⏎ $for v in Su.variants { if s is v { println(s) } } }
 -	@@type Su = int | string⏎fn g[T](s T) { $for v in T.variants { if s is v { println(s) } } }⏎fn main() { g(Su(1)) }
--	@@type Su = int | string⏎fn g[T](s T) { $for v in T.variants { if s is w { println(s) } } }⏎fn main() { g(Su(1)) }
+2:47 unknown type `w`, when `T` is `Su`	@@type Su = int | string⏎fn g[T](s T) { $for v in T.variants { if s is w { println(s) } } }⏎fn main() { g(Su(1)) }
 -	@@struct St { b string }⏎fn (s St) a(x int) {}⏎fn (s St) b() {}⏎fn main() { s := St{}⏎ $for m in St.methods { $if m.name == 'a' { s.$m(1) } $else { s.$m() } } }
 -	@@struct St { b string }⏎fn (s St) a(x ...int) {}⏎fn main() { s := St{}⏎ $for m in St.methods { s.$m(1, 2) } }
 5:25 this calls all the methods, and `a` expects 2 arguments, not 1	@@struct St { b string }⏎struct Op { z int }⏎fn (s St) a(x int, o Op) {}⏎fn main() { s := St{}⏎ $for m in St.methods { s.$m(1) } }
@@ -3437,3 +3437,373 @@
 17:1 bad	@@fn son[T](val T) {⏎$for f in T.methods {⏎$if f.name == 'a' {⏎$compile_error('bad')⏎}⏎}⏎}⏎struct Aa {⏎a int⏎}⏎struct Bb {⏎a ?string⏎}⏎fn (b Bb) a() {}⏎fn main() {⏎son(Aa{})⏎son(Bb{})⏎}
 -	@@fn son[T](val T) {⏎$for f in T.fields {⏎$if !f.is_option {⏎$compile_error('bad')⏎}⏎}⏎}⏎struct Aa {⏎a int⏎}⏎struct Bb {⏎a ?string⏎}⏎fn main() {⏎son(Bb{})⏎}
 8:1 bad	@@type Oi = ?int⏎struct Bb {⏎a Oi⏎}⏎fn main() {⏎$for f in Bb.fields {⏎$if f.is_option {⏎$compile_error('bad')⏎}⏎}⏎}
+4:9 `+` cannot be applied to `map[string]int` and `map[string]int`	a := {'a': 1}⏎b := {'b': 2}⏎println(a + b)
+-	a := {'a': 1}⏎b := {'b': 2}⏎println(a == b)
+4:9 `<` cannot be applied to `map[string]int`: only `==` and `!=` can	a := {'a': 1}⏎b := {'b': 2}⏎println(a < b)
+3:9 `+` cannot be applied to `[]int` and `[]int`	a := [1]⏎println(a + a)
+3:9 `-` cannot be applied to `[]int` and `[]int`	a := [1]⏎println(a - a)
+3:9 `<` cannot be applied to `[]int`: only `==` and `!=` can	a := [1]⏎println(a < a)
+2:14 `int` cannot be cast to `[]u8`	println([]u8(0))
+2:14 `int` cannot be cast to `[]u8`	println([]u8(1))
+2:15 `int` cannot be cast to `[2]u8`	println([2]u8(0))
+2:20 `int` cannot be cast to `map[int]u8`	println(map[int]u8(0))
+2:14 the elements of an array go in brackets, and only `len`, `cap` and `init` in braces	println([]u8{''})
+2:8 `+` cannot be applied to `map[string]int` and `map[string]int`, when `T` is `map[string]int`	@@fn g[T](a T, b T) T {⏎return a + b⏎}⏎fn main() {⏎println(g(1, 2))⏎println(g({'a': 1}, {'a': 1}))⏎}
+2:8 `+` cannot be applied to `[]int` and `[]int`, when `T` is `[]int`	@@fn g[T](a T, b T) T {⏎return a + b⏎}⏎fn main() {⏎println(g([1], [1]))⏎}
+2:8 `+` cannot be applied to `bool` and `bool`, when `T` is `bool`	@@fn g[T](a T, b T) T {⏎return a + b⏎}⏎fn main() {⏎println(g(true, false))⏎}
+3:8 `Aa` does not define `+`, when `T` is `Aa`	@@struct Aa {}⏎fn g[T](a T, b T) T {⏎return a + b⏎}⏎fn main() {⏎println(g(Aa{}, Aa{}))⏎}
+3:8 `-` cannot be applied to `string` and `string`, when `T` is `string`	@@struct Aa {}⏎fn g[T](a T, b T) T {⏎return a - b⏎}⏎fn main() {⏎println(g('a', 'b'))⏎}
+-	@@fn g[T]() {⏎println(T(0))⏎}⏎struct Aa {}⏎fn main() {⏎g[Aa]()⏎}
+-	@@fn g[T]() {⏎println(T{''})⏎}⏎fn main() {⏎g[[]u8]()⏎}
+2:11 `f` expects `string` for argument 1, not `int`, when `T` is `string`	@@fn g[T](f fn (T) int) {⏎println(f(1))⏎}⏎fn main() {⏎g(fn (x string) int { return 1 })⏎}
+-	@@fn g[T](f fn (T) int, x T) {⏎println(f(x))⏎}⏎fn main() {⏎g(fn (x string) int { return 1 }, 'a')⏎}
+3:3 `h` expects `string` for `s`, not `int`, when `T` is `int`	@@fn h(s string) {}⏎fn g[T](x T) {⏎h(x)⏎}⏎fn main() {⏎g('a')⏎g(1)⏎}
+3:3 `h` expects `string` for `s`, not `int`, when `T` is `int`	@@fn h(s string) {}⏎fn g[T](x T) {⏎h(x)⏎}⏎fn main() {⏎g(1)⏎}
+2:8 return value: expected `int`, not `string`, when `T` is `string`	@@fn g[T](x T) int {⏎return x⏎}⏎fn main() {⏎g(1)⏎g('a')⏎}
+3:5 assignment: expected `int`, not `string`, when `T` is `string`	@@fn g[T](x T) {⏎mut y := 1⏎y = x⏎println(y)⏎}⏎fn main() {⏎g(1)⏎g('a')⏎}
+2:11 `int` has no field or method `len`, when `T` is `int`	@@fn g[T](x T) {⏎println(x.len)⏎}⏎fn main() {⏎g('a')⏎g(1)⏎}
+2:11 `int` has no field or method `foo`, when `T` is `int`	@@fn g[T](x T) {⏎println(x.foo())⏎}⏎fn main() {⏎g(1)⏎}
+2:9 `int` cannot be indexed, when `T` is `int`	@@fn g[T](x T) {⏎println(x[0])⏎}⏎fn main() {⏎g('a')⏎g(1)⏎}
+-	@@fn g[T](x T) {⏎if x {⏎println(1)⏎}⏎}⏎fn main() {⏎g(true)⏎g(1)⏎}
+-	@@fn g[T](x T) {⏎y := x or { return }⏎println(y)⏎}⏎fn main() {⏎g(1)⏎}
+2:9 `-` needs a number, not `string`, when `T` is `string`	@@fn g[T](x T) {⏎println(-x)⏎}⏎fn main() {⏎g(1)⏎g('a')⏎}
+2:9 `!` needs a `bool`, not `int`, when `T` is `int`	@@fn g[T](x T) {⏎println(!x)⏎}⏎fn main() {⏎g(1)⏎}
+2:8 `+` cannot be applied to `string` and `int`, when `T` is `int`	@@fn g[T](x T) string {⏎return 'a' + x⏎}⏎fn main() {⏎g('a')⏎g(1)⏎}
+2:8 return value: expected `[]string`, not `string`, when `T` is `string`	@@fn g[T](x T) []T {⏎return x⏎}⏎fn main() {⏎g('a')⏎}
+2:8 return value: expected `string`, not `int`, when `T` is `string`	@@fn g[T](x T) T {⏎return 1⏎}⏎fn main() {⏎g('a')⏎}
+2:8 return value: expected `int`, not `string`, when `T` is `int`	@@fn g[T](x T) T {⏎return 'b'⏎}⏎fn main() {⏎g(1)⏎}
+5:11 `Aa` has no field or method `b`, when `T` is `Aa`	@@struct Aa {⏎a int⏎}⏎fn g[T](x T) {⏎println(x.b)⏎}⏎fn main() {⏎g(Aa{})⏎}
+6:1 `Aa` has no field `b`, when `T` is `Aa`	@@struct Aa {⏎a int⏎}⏎fn g[T]() T {⏎return T{⏎b: 1⏎}⏎}⏎fn main() {⏎g[Aa]()⏎}
+6:4 field `a`: expected `int`, not `string`, when `T` is `Aa`	@@struct Aa {⏎a int⏎}⏎fn g[T]() T {⏎return T{⏎a: 'a'⏎}⏎}⏎fn main() {⏎g[Aa]()⏎}
+-	@@fn g[T](x T) {⏎if x {⏎println(1)⏎}⏎}⏎fn main() {⏎g(1)⏎}
+-	@@fn g[T](x T) {⏎if x {⏎println(1)⏎}⏎}⏎fn main() {⏎g('a')⏎}
+3:5 assignment: expected `int`, not `string`, when `T` is `int`	@@fn g[T](x T) {⏎mut y := x⏎y = 'a'⏎println(y)⏎}⏎fn main() {⏎g(1)⏎}
+2:9 cannot compare `int` with `string`, when `T` is `int`	@@fn g[T](x T) {⏎println(x == 'a')⏎}⏎fn main() {⏎g(1)⏎}
+2:9 `+` cannot be applied to `string` and `int`, when `T` is `string`	@@fn g[T](x T) {⏎println(x + 1)⏎}⏎fn main() {⏎g('a')⏎}
+2:10 this array holds `int`, not `string`, when `T` is `int`	@@fn g[T](x T) {⏎y := [x, 'a']⏎println(y)⏎}⏎fn main() {⏎g(1)⏎}
+-	@@fn g[T](x T) {⏎assert x⏎}⏎fn main() {⏎g(1)⏎}
+3:11 key: expected `string`, not `int`, when `T` is `int`	@@fn g[T](x T) {⏎m := {'a': 1}⏎println(m[x])⏎}⏎fn main() {⏎g(1)⏎}
+3:11 an index must be an integer, not `string`, when `T` is `string`	@@fn g[T](x T) {⏎m := [1]⏎println(m[x])⏎}⏎fn main() {⏎g('a')⏎}
+2:1 `x` is immutable: declare it with `mut` to assign to it	@@fn g[T](x T) {⏎x.foo = 1⏎}⏎fn main() {⏎g(1)⏎}
+2:15 cannot compare `string` with `int`, when `T` is `string`	@@fn g[T](x T) {⏎println(x in [1])⏎}⏎fn main() {⏎g('a')⏎}
+1:8 `map` alone is a type of the runtime: write what it holds, such as `map[string]int`	@@fn f(m map) {}⏎fn main() { f({'a': 1}) }
+1:9 `map` alone is a type of the runtime: write what it holds, such as `map[string]int`	@@fn f(m &map) {}⏎fn main() {}
+1:8 `map` alone is a type of the runtime: write what it holds, such as `map[string]int`	@@fn f() map { return {} }⏎fn main() { f() }
+1:14 `map` alone is a type of the runtime: write what it holds, such as `map[string]int`	@@struct A { m map }⏎fn main() { println(A{}) }
+1:15 `map` alone is a type of the runtime: write what it holds, such as `map[string]int`	@@struct A { m ?map }⏎fn main() { println(A{}) }
+1:16 `map` alone is a type of the runtime: write what it holds, such as `map[string]int`	@@struct A { m []map }⏎fn main() { println(A{}) }
+1:10 `map` alone is a type of the runtime: write what it holds, such as `map[string]int`	@@type M = map⏎fn main() { }
+1:6 names of only one capital letter are for type parameters	@@type M = int | map⏎fn main() { }
+1:18 write the type of the map, as in `map[string]int{}`	@@fn main() { x := map{}⏎println(x) }
+1:18 `map` is a type, not a value	@@fn main() { x := map⏎println(x) }
+1:20 `map` alone is a type of the runtime: write what it holds, such as `map[string]int`	@@fn main() { x := []map{}⏎println(x) }
+2:6 `as` takes a value out of a sum type or an interface, and `int` is neither	@@fn main() { x := 1⏎y := x as map⏎println(y) }
+1:11 names of only one capital letter are for type parameters	@@interface I { m map }⏎fn main() {}
+-	@@fn f[T](x T) { $if T is $map { println(1) } }⏎fn main() { f(1) }
+1:26 unexpected `}`, expected a type	@@struct A { m map[string] }⏎fn main() { println(A{}) }
+1:18 unexpected `]`, expected a type	@@struct A { m map[] }⏎fn main() { println(A{}) }
+1:18 unexpected `]`, expected a type	@@struct A { m map[]int }⏎fn main() { println(A{}) }
+1:29 unexpected `{`, expected a type	@@fn main() { x := map[string]{}⏎println(x) }
+-	@@fn main() { x := map[string]int⏎println(x) }
+1:8 expected what goes through the channel: `chan int`	@@fn f(x chan) {}⏎fn main() {}
+-	@@fn f(x thread) {}⏎fn main() {}
+1:10 unexpected `)`, expected `(`	@@fn f(x fn) {}⏎fn main() {}
+1:14 unexpected `)`, expected a type	@@fn f(x shared) {}⏎fn main() {}
+4:13 undefined name `h`	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof(h.f())⏎println(x)⏎}
+4:16 undefined name `h`	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype(h.f())⏎println(x)⏎}
+4:13 undefined name `h`	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof(h.f())⏎println(x)⏎}
+4:13 undefined name `a`	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof(a[0])⏎println(x)⏎}
+4:16 undefined name `a`	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype(a[0])⏎println(x)⏎}
+4:13 undefined name `a`	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof(a[0])⏎println(x)⏎}
+4:13 undefined name `a`	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof(a + 1)⏎println(x)⏎}
+4:16 undefined name `a`	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype(a + 1)⏎println(x)⏎}
+4:13 `sizeof` takes `(1 + 2)` for the name of a type here: measure its type, as in `sizeof(int)`, or a variable that holds it	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof((1 + 2))⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype((1 + 2))⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof((1 + 2))⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof(1)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype(1)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof(1)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof('a')⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype('a')⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof('a')⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof(`a`)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype(`a`)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof(`a`)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof(true)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype(true)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof(true)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof(none)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype(none)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof(none)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof(nil)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype(nil)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof(nil)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof([1])⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof([]int)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype([]int)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof([]int)⏎println(x)⏎}
+4:13 `sizeof` takes `[]int{}` for the name of a type here: measure its type, as in `sizeof(int)`, or a variable that holds it	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof([]int{})⏎println(x)⏎}
+4:16 `isreftype` takes `[]int{}` for the name of a type here: measure its type, as in `isreftype(int)`, or a variable that holds it	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype([]int{})⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof([]int{})⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof([3]int)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype([3]int)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof([3]int)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof(map[string]int)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype(map[string]int)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof(map[string]int)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof({'a': 1})⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype({'a': 1})⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof({'a': 1})⏎println(x)⏎}
+4:13 `sizeof` takes `Bb{}` for the name of a type here: measure its type, as in `sizeof(int)`, or a variable that holds it	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof(Bb{})⏎println(x)⏎}
+4:16 `isreftype` takes `Bb{}` for the name of a type here: measure its type, as in `isreftype(int)`, or a variable that holds it	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype(Bb{})⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof(Bb{})⏎println(x)⏎}
+4:13 `sizeof` takes `&Bb{}` for the name of a type here: measure its type, as in `sizeof(int)`, or a variable that holds it	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof(&Bb{})⏎println(x)⏎}
+4:16 `isreftype` takes `&Bb{}` for the name of a type here: measure its type, as in `isreftype(int)`, or a variable that holds it	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype(&Bb{})⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof(&Bb{})⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof(&Bb)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype(&Bb)⏎println(x)⏎}
+4:13 `&Bb` is a type, not a value: write `typeof[&Bb]()`	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof(&Bb)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof(Bb)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype(Bb)⏎println(x)⏎}
+4:13 `Bb` is a type, not a value: write `typeof[Bb]()`	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof(Bb)⏎println(x)⏎}
+4:14 unexpected `&`, expected an expression	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof(&&Bb)⏎println(x)⏎}
+4:15 unexpected `(`, expected `)`	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof(u8(1))⏎println(x)⏎}
+4:18 unexpected `(`, expected `)`	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype(u8(1))⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof(u8(1))⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof(u8)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype(u8)⏎println(x)⏎}
+4:13 `u8` is a type, not a value: write `typeof[u8]()`	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof(u8)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof(if true { 1 } else { 2 })⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype(if true { 1 } else { 2 })⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof(if true { 1 } else { 2 })⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof(-1)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype(-1)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof(-1)⏎println(x)⏎}
+4:13 `sizeof` takes `fn () {}` for the name of a type here: measure its type, as in `sizeof(int)`, or a variable that holds it	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof(fn () {})⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof(fn () {})⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof(fn ())⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype(fn ())⏎println(x)⏎}
+4:13 this function has no body: add one, as in `fn () { ... }`	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof(fn ())⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof(fn () int)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype(fn () int)⏎println(x)⏎}
+4:13 this function has no body: add one, as in `fn () { ... }`	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof(fn () int)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof(C.foo)⏎println(x)⏎}
+4:13 undefined name of C `C.foo`: declare it, as in `__global C.foo int`	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof(C.foo)⏎println(x)⏎}
+4:18 unexpected `(`, expected `)`	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof(C.foo())⏎println(x)⏎}
+4:21 unexpected `(`, expected `)`	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype(C.foo())⏎println(x)⏎}
+4:13 unknown function of C `C.foo`: declare it, as in `fn C.foo(a int) int`	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof(C.foo())⏎println(x)⏎}
+4:13 unexpected `struct`, expected an expression	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof(struct C.foo)⏎println(x)⏎}
+4:16 unexpected `struct`, expected an expression	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype(struct C.foo)⏎println(x)⏎}
+4:13 unexpected `struct`, expected an expression	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof(struct C.foo)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof(main.Bb)⏎println(x)⏎}
+4:13 `main.Bb` is a type, not a value: write `typeof[main.Bb]()`	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof(main.Bb)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof(time.Time)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype(time.Time)⏎println(x)⏎}
+4:13 `time.Time` is a type, not a value: write `typeof[time.Time]()`	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof(time.Time)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype(time.now())⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof(time.now())⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof(c'a')⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype(c'a')⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof(c'a')⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof([1]!)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof([3]int{})⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof([3]int{})⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof(chan int)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype(chan int)⏎println(x)⏎}
+4:13 `chan int` is a type, not a value: write `typeof[chan int]()`	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof(chan int)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof(chan int{})⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof(?int)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype(?int)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof(?int)⏎println(x)⏎}
+4:14 `int` is a type, not a value	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof(!int)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype(thread)⏎println(x)⏎}
+4:13 `thread` is a type, not a value: write `typeof[thread]()`	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof(thread)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof(thread int)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype(thread int)⏎println(x)⏎}
+4:13 `thread int` is a type, not a value: write `typeof[thread int]()`	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof(thread int)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof(unsafe { 1 })⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype(unsafe { 1 })⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof(unsafe { 1 })⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof(@FN)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype(@FN)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof(@FN)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof($env('A'))⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype($env('A'))⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof($env('A'))⏎println(x)⏎}
+4:15 unexpected `=`, expected `)`	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof(a = 1)⏎println(x)⏎}
+4:18 unexpected `=`, expected `)`	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype(a = 1)⏎println(x)⏎}
+4:15 unexpected `=`, expected `)`	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof(a = 1)⏎println(x)⏎}
+4:6 `sizeof` needs something between the parentheses	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof( )⏎println(x)⏎}
+4:6 `isreftype` needs something between the parentheses	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype( )⏎println(x)⏎}
+4:6 `typeof` needs something between the parentheses	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof( )⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof(.a)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype(.a)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof(.a)⏎println(x)⏎}
+4:23 unknown type `a`	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype(shared a)⏎println(x)⏎}
+4:20 unknown type `a`	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof(shared a)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof("a")⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype("a")⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof("a")⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof(r'a')⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype(r'a')⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof(r'a')⏎println(x)⏎}
+4:13 unexpected `@[`, expected an expression	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof(@[a])⏎println(x)⏎}
+4:16 unexpected `@[`, expected an expression	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype(@[a])⏎println(x)⏎}
+4:13 unexpected `@[`, expected an expression	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof(@[a])⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof(1.5)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype(1.5)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof(1.5)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof(0x1)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype(0x1)⏎println(x)⏎}
+-	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof(0x1)⏎println(x)⏎}
+4:13 `_` holds nothing: it can only be assigned to	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof(_)⏎println(x)⏎}
+4:16 `_` holds nothing: it can only be assigned to	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype(_)⏎println(x)⏎}
+4:13 `_` holds nothing: it can only be assigned to	@@import time⏎struct Bb {}⏎fn main() {⏎x := typeof(_)⏎println(x)⏎}
+2:9 this is neither an option nor a result, so it cannot be tested with `:=`	if y := 1 { println(y) }
+2:9 this is neither an option nor a result, so it cannot be tested with `:=`	if y := 'a' { println(y) }
+2:9 this is neither an option nor a result, so it cannot be tested with `:=`	if y := true { println(y) }
+2:9 this is neither an option nor a result, so it cannot be tested with `:=`	if y := [1] { println(y) }
+2:9 this is neither an option nor a result, so it cannot be tested with `:=`	if y := none { println(y) }
+2:9 this is neither an option nor a result, so it cannot be tested with `:=`	if y := nil { println(y) }
+2:9 this is neither an option nor a result, so it cannot be tested with `:=`	if y := .a { println(y) }
+2:9 this is neither an option nor a result, so it cannot be tested with `:=`	if y := []int{} { println(y) }
+-	@@struct Bb { s string }⏎fn tk(f fn (int) int) int { return f(1) }⏎fn t2(f fn (int, int) int) int { return f(1, 2) }⏎fn t0(f fn () int) int { return f() }⏎fn tu(f fn (int)) { f(1) }⏎fn ts(f fn (int) string) string { return f(1) }⏎fn ti(f fn (int) i64) i64 { return f(1) }⏎fn tf(f fn (int) f64) f64 { return f(1) }⏎fn to(f fn (int) ?int) ?int { return f(1) }⏎fn tr(f fn (int) !int) !int { return f(1) }⏎fn tb(f fn (int) bool) bool { return f(1) }⏎fn tv(x int) int { return x }⏎fn vo() {}⏎fn main() {⏎println(tk(|x| x > 1))⏎}
+-	@@struct Bb { s string }⏎fn tk(f fn (int) int) int { return f(1) }⏎fn t2(f fn (int, int) int) int { return f(1, 2) }⏎fn t0(f fn () int) int { return f() }⏎fn tu(f fn (int)) { f(1) }⏎fn ts(f fn (int) string) string { return f(1) }⏎fn ti(f fn (int) i64) i64 { return f(1) }⏎fn tf(f fn (int) f64) f64 { return f(1) }⏎fn to(f fn (int) ?int) ?int { return f(1) }⏎fn tr(f fn (int) !int) !int { return f(1) }⏎fn tb(f fn (int) bool) bool { return f(1) }⏎fn tv(x int) int { return x }⏎fn vo() {}⏎fn main() {⏎println(tk(|| 1))⏎}
+-	@@struct Bb { s string }⏎fn tk(f fn (int) int) int { return f(1) }⏎fn t2(f fn (int, int) int) int { return f(1, 2) }⏎fn t0(f fn () int) int { return f() }⏎fn tu(f fn (int)) { f(1) }⏎fn ts(f fn (int) string) string { return f(1) }⏎fn ti(f fn (int) i64) i64 { return f(1) }⏎fn tf(f fn (int) f64) f64 { return f(1) }⏎fn to(f fn (int) ?int) ?int { return f(1) }⏎fn tr(f fn (int) !int) !int { return f(1) }⏎fn tb(f fn (int) bool) bool { return f(1) }⏎fn tv(x int) int { return x }⏎fn vo() {}⏎fn main() {⏎println(t2(|x| x))⏎}
+-	@@struct Bb { s string }⏎fn tk(f fn (int) int) int { return f(1) }⏎fn t2(f fn (int, int) int) int { return f(1, 2) }⏎fn t0(f fn () int) int { return f() }⏎fn tu(f fn (int)) { f(1) }⏎fn ts(f fn (int) string) string { return f(1) }⏎fn ti(f fn (int) i64) i64 { return f(1) }⏎fn tf(f fn (int) f64) f64 { return f(1) }⏎fn to(f fn (int) ?int) ?int { return f(1) }⏎fn tr(f fn (int) !int) !int { return f(1) }⏎fn tb(f fn (int) bool) bool { return f(1) }⏎fn tv(x int) int { return x }⏎fn vo() {}⏎fn main() {⏎println(t0(|| 1))⏎}
+-	@@struct Bb { s string }⏎fn tk(f fn (int) int) int { return f(1) }⏎fn t2(f fn (int, int) int) int { return f(1, 2) }⏎fn t0(f fn () int) int { return f() }⏎fn tu(f fn (int)) { f(1) }⏎fn ts(f fn (int) string) string { return f(1) }⏎fn ti(f fn (int) i64) i64 { return f(1) }⏎fn tf(f fn (int) f64) f64 { return f(1) }⏎fn to(f fn (int) ?int) ?int { return f(1) }⏎fn tr(f fn (int) !int) !int { return f(1) }⏎fn tb(f fn (int) bool) bool { return f(1) }⏎fn tv(x int) int { return x }⏎fn vo() {}⏎fn main() {⏎tu(|x| x)⏎}
+-	@@struct Bb { s string }⏎fn tk(f fn (int) int) int { return f(1) }⏎fn t2(f fn (int, int) int) int { return f(1, 2) }⏎fn t0(f fn () int) int { return f() }⏎fn tu(f fn (int)) { f(1) }⏎fn ts(f fn (int) string) string { return f(1) }⏎fn ti(f fn (int) i64) i64 { return f(1) }⏎fn tf(f fn (int) f64) f64 { return f(1) }⏎fn to(f fn (int) ?int) ?int { return f(1) }⏎fn tr(f fn (int) !int) !int { return f(1) }⏎fn tb(f fn (int) bool) bool { return f(1) }⏎fn tv(x int) int { return x }⏎fn vo() {}⏎fn main() {⏎tu(|x| println(x))⏎}
+-	@@struct Bb { s string }⏎fn tk(f fn (int) int) int { return f(1) }⏎fn t2(f fn (int, int) int) int { return f(1, 2) }⏎fn t0(f fn () int) int { return f() }⏎fn tu(f fn (int)) { f(1) }⏎fn ts(f fn (int) string) string { return f(1) }⏎fn ti(f fn (int) i64) i64 { return f(1) }⏎fn tf(f fn (int) f64) f64 { return f(1) }⏎fn to(f fn (int) ?int) ?int { return f(1) }⏎fn tr(f fn (int) !int) !int { return f(1) }⏎fn tb(f fn (int) bool) bool { return f(1) }⏎fn tv(x int) int { return x }⏎fn vo() {}⏎fn main() {⏎tu(|x| 'a')⏎}
+-	@@struct Bb { s string }⏎fn tk(f fn (int) int) int { return f(1) }⏎fn t2(f fn (int, int) int) int { return f(1, 2) }⏎fn t0(f fn () int) int { return f() }⏎fn tu(f fn (int)) { f(1) }⏎fn ts(f fn (int) string) string { return f(1) }⏎fn ti(f fn (int) i64) i64 { return f(1) }⏎fn tf(f fn (int) f64) f64 { return f(1) }⏎fn to(f fn (int) ?int) ?int { return f(1) }⏎fn tr(f fn (int) !int) !int { return f(1) }⏎fn tb(f fn (int) bool) bool { return f(1) }⏎fn tv(x int) int { return x }⏎fn vo() {}⏎fn main() {⏎println(ts(|x| x.str()))⏎}
+-	@@struct Bb { s string }⏎fn tk(f fn (int) int) int { return f(1) }⏎fn t2(f fn (int, int) int) int { return f(1, 2) }⏎fn t0(f fn () int) int { return f() }⏎fn tu(f fn (int)) { f(1) }⏎fn ts(f fn (int) string) string { return f(1) }⏎fn ti(f fn (int) i64) i64 { return f(1) }⏎fn tf(f fn (int) f64) f64 { return f(1) }⏎fn to(f fn (int) ?int) ?int { return f(1) }⏎fn tr(f fn (int) !int) !int { return f(1) }⏎fn tb(f fn (int) bool) bool { return f(1) }⏎fn tv(x int) int { return x }⏎fn vo() {}⏎fn main() {⏎println(ti(|x| x))⏎}
+-	@@struct Bb { s string }⏎fn tk(f fn (int) int) int { return f(1) }⏎fn t2(f fn (int, int) int) int { return f(1, 2) }⏎fn t0(f fn () int) int { return f() }⏎fn tu(f fn (int)) { f(1) }⏎fn ts(f fn (int) string) string { return f(1) }⏎fn ti(f fn (int) i64) i64 { return f(1) }⏎fn tf(f fn (int) f64) f64 { return f(1) }⏎fn to(f fn (int) ?int) ?int { return f(1) }⏎fn tr(f fn (int) !int) !int { return f(1) }⏎fn tb(f fn (int) bool) bool { return f(1) }⏎fn tv(x int) int { return x }⏎fn vo() {}⏎fn main() {⏎println(tf(|x| x))⏎}
+-	@@struct Bb { s string }⏎fn tk(f fn (int) int) int { return f(1) }⏎fn t2(f fn (int, int) int) int { return f(1, 2) }⏎fn t0(f fn () int) int { return f() }⏎fn tu(f fn (int)) { f(1) }⏎fn ts(f fn (int) string) string { return f(1) }⏎fn ti(f fn (int) i64) i64 { return f(1) }⏎fn tf(f fn (int) f64) f64 { return f(1) }⏎fn to(f fn (int) ?int) ?int { return f(1) }⏎fn tr(f fn (int) !int) !int { return f(1) }⏎fn tb(f fn (int) bool) bool { return f(1) }⏎fn tv(x int) int { return x }⏎fn vo() {}⏎fn main() {⏎println(tk(|x| i64(x)))⏎}
+-	@@struct Bb { s string }⏎fn tk(f fn (int) int) int { return f(1) }⏎fn t2(f fn (int, int) int) int { return f(1, 2) }⏎fn t0(f fn () int) int { return f() }⏎fn tu(f fn (int)) { f(1) }⏎fn ts(f fn (int) string) string { return f(1) }⏎fn ti(f fn (int) i64) i64 { return f(1) }⏎fn tf(f fn (int) f64) f64 { return f(1) }⏎fn to(f fn (int) ?int) ?int { return f(1) }⏎fn tr(f fn (int) !int) !int { return f(1) }⏎fn tb(f fn (int) bool) bool { return f(1) }⏎fn tv(x int) int { return x }⏎fn vo() {}⏎fn main() {⏎println(tk(|x| 1.5))⏎}
+-	@@struct Bb { s string }⏎fn tk(f fn (int) int) int { return f(1) }⏎fn t2(f fn (int, int) int) int { return f(1, 2) }⏎fn t0(f fn () int) int { return f() }⏎fn tu(f fn (int)) { f(1) }⏎fn ts(f fn (int) string) string { return f(1) }⏎fn ti(f fn (int) i64) i64 { return f(1) }⏎fn tf(f fn (int) f64) f64 { return f(1) }⏎fn to(f fn (int) ?int) ?int { return f(1) }⏎fn tr(f fn (int) !int) !int { return f(1) }⏎fn tb(f fn (int) bool) bool { return f(1) }⏎fn tv(x int) int { return x }⏎fn vo() {}⏎fn main() {⏎println(tk(|x| f64(x)))⏎}
+-	@@struct Bb { s string }⏎fn tk(f fn (int) int) int { return f(1) }⏎fn t2(f fn (int, int) int) int { return f(1, 2) }⏎fn t0(f fn () int) int { return f() }⏎fn tu(f fn (int)) { f(1) }⏎fn ts(f fn (int) string) string { return f(1) }⏎fn ti(f fn (int) i64) i64 { return f(1) }⏎fn tf(f fn (int) f64) f64 { return f(1) }⏎fn to(f fn (int) ?int) ?int { return f(1) }⏎fn tr(f fn (int) !int) !int { return f(1) }⏎fn tb(f fn (int) bool) bool { return f(1) }⏎fn tv(x int) int { return x }⏎fn vo() {}⏎fn main() {⏎println(to(|x| x) or { 3 })⏎}
+-	@@struct Bb { s string }⏎fn tk(f fn (int) int) int { return f(1) }⏎fn t2(f fn (int, int) int) int { return f(1, 2) }⏎fn t0(f fn () int) int { return f() }⏎fn tu(f fn (int)) { f(1) }⏎fn ts(f fn (int) string) string { return f(1) }⏎fn ti(f fn (int) i64) i64 { return f(1) }⏎fn tf(f fn (int) f64) f64 { return f(1) }⏎fn to(f fn (int) ?int) ?int { return f(1) }⏎fn tr(f fn (int) !int) !int { return f(1) }⏎fn tb(f fn (int) bool) bool { return f(1) }⏎fn tv(x int) int { return x }⏎fn vo() {}⏎fn main() {⏎println(to(|x| none) or { 3 })⏎}
+-	@@struct Bb { s string }⏎fn tk(f fn (int) int) int { return f(1) }⏎fn t2(f fn (int, int) int) int { return f(1, 2) }⏎fn t0(f fn () int) int { return f() }⏎fn tu(f fn (int)) { f(1) }⏎fn ts(f fn (int) string) string { return f(1) }⏎fn ti(f fn (int) i64) i64 { return f(1) }⏎fn tf(f fn (int) f64) f64 { return f(1) }⏎fn to(f fn (int) ?int) ?int { return f(1) }⏎fn tr(f fn (int) !int) !int { return f(1) }⏎fn tb(f fn (int) bool) bool { return f(1) }⏎fn tv(x int) int { return x }⏎fn vo() {}⏎fn main() {⏎println(tr(|x| x) or { 3 })⏎}
+-	@@struct Bb { s string }⏎fn tk(f fn (int) int) int { return f(1) }⏎fn t2(f fn (int, int) int) int { return f(1, 2) }⏎fn t0(f fn () int) int { return f() }⏎fn tu(f fn (int)) { f(1) }⏎fn ts(f fn (int) string) string { return f(1) }⏎fn ti(f fn (int) i64) i64 { return f(1) }⏎fn tf(f fn (int) f64) f64 { return f(1) }⏎fn to(f fn (int) ?int) ?int { return f(1) }⏎fn tr(f fn (int) !int) !int { return f(1) }⏎fn tb(f fn (int) bool) bool { return f(1) }⏎fn tv(x int) int { return x }⏎fn vo() {}⏎fn main() {⏎println(tr(|x| error('a')) or { 3 })⏎}
+-	@@struct Bb { s string }⏎fn tk(f fn (int) int) int { return f(1) }⏎fn t2(f fn (int, int) int) int { return f(1, 2) }⏎fn t0(f fn () int) int { return f() }⏎fn tu(f fn (int)) { f(1) }⏎fn ts(f fn (int) string) string { return f(1) }⏎fn ti(f fn (int) i64) i64 { return f(1) }⏎fn tf(f fn (int) f64) f64 { return f(1) }⏎fn to(f fn (int) ?int) ?int { return f(1) }⏎fn tr(f fn (int) !int) !int { return f(1) }⏎fn tb(f fn (int) bool) bool { return f(1) }⏎fn tv(x int) int { return x }⏎fn vo() {}⏎fn main() {⏎println(tb(|x| x))⏎}
+15:16 the lambda has to give a `int`, not `none`	@@struct Bb { s string }⏎fn tk(f fn (int) int) int { return f(1) }⏎fn t2(f fn (int, int) int) int { return f(1, 2) }⏎fn t0(f fn () int) int { return f() }⏎fn tu(f fn (int)) { f(1) }⏎fn ts(f fn (int) string) string { return f(1) }⏎fn ti(f fn (int) i64) i64 { return f(1) }⏎fn tf(f fn (int) f64) f64 { return f(1) }⏎fn to(f fn (int) ?int) ?int { return f(1) }⏎fn tr(f fn (int) !int) !int { return f(1) }⏎fn tb(f fn (int) bool) bool { return f(1) }⏎fn tv(x int) int { return x }⏎fn vo() {}⏎fn main() {⏎println(tk(|x| none))⏎}
+-	@@struct Bb { s string }⏎fn tk(f fn (int) int) int { return f(1) }⏎fn t2(f fn (int, int) int) int { return f(1, 2) }⏎fn t0(f fn () int) int { return f() }⏎fn tu(f fn (int)) { f(1) }⏎fn ts(f fn (int) string) string { return f(1) }⏎fn ti(f fn (int) i64) i64 { return f(1) }⏎fn tf(f fn (int) f64) f64 { return f(1) }⏎fn to(f fn (int) ?int) ?int { return f(1) }⏎fn tr(f fn (int) !int) !int { return f(1) }⏎fn tb(f fn (int) bool) bool { return f(1) }⏎fn tv(x int) int { return x }⏎fn vo() {}⏎fn main() {⏎println(tk(|x| nil))⏎}
+-	@@struct Bb { s string }⏎fn tk(f fn (int) int) int { return f(1) }⏎fn t2(f fn (int, int) int) int { return f(1, 2) }⏎fn t0(f fn () int) int { return f() }⏎fn tu(f fn (int)) { f(1) }⏎fn ts(f fn (int) string) string { return f(1) }⏎fn ti(f fn (int) i64) i64 { return f(1) }⏎fn tf(f fn (int) f64) f64 { return f(1) }⏎fn to(f fn (int) ?int) ?int { return f(1) }⏎fn tr(f fn (int) !int) !int { return f(1) }⏎fn tb(f fn (int) bool) bool { return f(1) }⏎fn tv(x int) int { return x }⏎fn vo() {}⏎fn main() {⏎mut y := tv⏎y = |x| x + 1⏎println(y(1))⏎}
+-	@@struct Bb { s string }⏎fn tk(f fn (int) int) int { return f(1) }⏎fn t2(f fn (int, int) int) int { return f(1, 2) }⏎fn t0(f fn () int) int { return f() }⏎fn tu(f fn (int)) { f(1) }⏎fn ts(f fn (int) string) string { return f(1) }⏎fn ti(f fn (int) i64) i64 { return f(1) }⏎fn tf(f fn (int) f64) f64 { return f(1) }⏎fn to(f fn (int) ?int) ?int { return f(1) }⏎fn tr(f fn (int) !int) !int { return f(1) }⏎fn tb(f fn (int) bool) bool { return f(1) }⏎fn tv(x int) int { return x }⏎fn vo() {}⏎fn main() {⏎mut y := [tv]⏎y << |x| x + 1⏎println(y[1](1))⏎}
+-	@@struct Bb { s string }⏎fn tk(f fn (int) int) int { return f(1) }⏎fn t2(f fn (int, int) int) int { return f(1, 2) }⏎fn t0(f fn () int) int { return f() }⏎fn tu(f fn (int)) { f(1) }⏎fn ts(f fn (int) string) string { return f(1) }⏎fn ti(f fn (int) i64) i64 { return f(1) }⏎fn tf(f fn (int) f64) f64 { return f(1) }⏎fn to(f fn (int) ?int) ?int { return f(1) }⏎fn tr(f fn (int) !int) !int { return f(1) }⏎fn tb(f fn (int) bool) bool { return f(1) }⏎fn tv(x int) int { return x }⏎fn vo() {}⏎fn main() {⏎println(|x| x)⏎}
+-	@@struct Bb { s string }⏎fn tk(f fn (int) int) int { return f(1) }⏎fn t2(f fn (int, int) int) int { return f(1, 2) }⏎fn t0(f fn () int) int { return f() }⏎fn tu(f fn (int)) { f(1) }⏎fn ts(f fn (int) string) string { return f(1) }⏎fn ti(f fn (int) i64) i64 { return f(1) }⏎fn tf(f fn (int) f64) f64 { return f(1) }⏎fn to(f fn (int) ?int) ?int { return f(1) }⏎fn tr(f fn (int) !int) !int { return f(1) }⏎fn tb(f fn (int) bool) bool { return f(1) }⏎fn tv(x int) int { return x }⏎fn vo() {}⏎fn main() {⏎println('${|x| x}')⏎}
+-	@@struct Bb { s string }⏎fn tk(f fn (int) int) int { return f(1) }⏎fn t2(f fn (int, int) int) int { return f(1, 2) }⏎fn t0(f fn () int) int { return f() }⏎fn tu(f fn (int)) { f(1) }⏎fn ts(f fn (int) string) string { return f(1) }⏎fn ti(f fn (int) i64) i64 { return f(1) }⏎fn tf(f fn (int) f64) f64 { return f(1) }⏎fn to(f fn (int) ?int) ?int { return f(1) }⏎fn tr(f fn (int) !int) !int { return f(1) }⏎fn tb(f fn (int) bool) bool { return f(1) }⏎fn tv(x int) int { return x }⏎fn vo() {}⏎fn main() {⏎x := [1].map(|x| |y| y)⏎println(x)⏎}
+-	@@struct Bb { s string }⏎fn tk(f fn (int) int) int { return f(1) }⏎fn t2(f fn (int, int) int) int { return f(1, 2) }⏎fn t0(f fn () int) int { return f() }⏎fn tu(f fn (int)) { f(1) }⏎fn ts(f fn (int) string) string { return f(1) }⏎fn ti(f fn (int) i64) i64 { return f(1) }⏎fn tf(f fn (int) f64) f64 { return f(1) }⏎fn to(f fn (int) ?int) ?int { return f(1) }⏎fn tr(f fn (int) !int) !int { return f(1) }⏎fn tb(f fn (int) bool) bool { return f(1) }⏎fn tv(x int) int { return x }⏎fn vo() {}⏎fn main() {⏎x := [1].map(|x| 'a')⏎println(x)⏎}
+15:14 this lambda takes 2 values, but `fn (int) unknown` is given 1	@@struct Bb { s string }⏎fn tk(f fn (int) int) int { return f(1) }⏎fn t2(f fn (int, int) int) int { return f(1, 2) }⏎fn t0(f fn () int) int { return f() }⏎fn tu(f fn (int)) { f(1) }⏎fn ts(f fn (int) string) string { return f(1) }⏎fn ti(f fn (int) i64) i64 { return f(1) }⏎fn tf(f fn (int) f64) f64 { return f(1) }⏎fn to(f fn (int) ?int) ?int { return f(1) }⏎fn tr(f fn (int) !int) !int { return f(1) }⏎fn tb(f fn (int) bool) bool { return f(1) }⏎fn tv(x int) int { return x }⏎fn vo() {}⏎fn main() {⏎x := [1].map(|x, y| x)⏎println(x)⏎}
+-	@@struct Bb { s string }⏎fn tk(f fn (int) int) int { return f(1) }⏎fn t2(f fn (int, int) int) int { return f(1, 2) }⏎fn t0(f fn () int) int { return f() }⏎fn tu(f fn (int)) { f(1) }⏎fn ts(f fn (int) string) string { return f(1) }⏎fn ti(f fn (int) i64) i64 { return f(1) }⏎fn tf(f fn (int) f64) f64 { return f(1) }⏎fn to(f fn (int) ?int) ?int { return f(1) }⏎fn tr(f fn (int) !int) !int { return f(1) }⏎fn tb(f fn (int) bool) bool { return f(1) }⏎fn tv(x int) int { return x }⏎fn vo() {}⏎fn main() {⏎x := [|x| x]⏎println(x.len)⏎}
+3:2 this is never reached	@@fn f() {⏎	return⏎	println(1)⏎}⏎fn main() { f() }
+3:3 `f` does not return a value	@@fn f() {⏎	return⏎		println(1)⏎}⏎fn main() { f() }
+-	@@fn f() int {⏎	return⏎		1⏎}⏎fn main() { f() }
+2:2 expected a value of type `int`	@@fn f() int {⏎	return⏎	1⏎}⏎fn main() { f() }
+2:2 expected a value of type `int`	@@fn f() int {⏎	return⏎1⏎}⏎fn main() { f() }
+-	@@struct St { b string }⏎fn main() {⏎	$for f in St.fields {⏎		return⏎		println(1)⏎	}⏎}
+-	@@struct St { b string }⏎fn main() {⏎	$for f in St.fields {⏎		return⏎	println(1)⏎	}⏎}
+5:4 `main` does not return a value	@@struct St { b string }⏎fn main() {⏎	$for f in St.fields {⏎		return⏎			println(1)⏎	}⏎}
+4:10 `main` does not return a value	@@struct St { b string }⏎fn main() {⏎	$for f in St.fields {⏎		return println(1)⏎	}⏎}
+3:10 `main` does not return a value	@@fn main() {⏎	$if linux {⏎		return println(1)⏎	}⏎}
+-	@@fn main() {⏎	$if windows {⏎		return println(1)⏎	}⏎}
+2:10 `f` does not return a value	@@fn f[T](x T) {⏎		return println(1)⏎	}⏎fn main() { f(1) }
+2:10 `f` does not return a value	@@fn f[T](x T) {⏎		return 1⏎	}⏎fn main() { f(1) }
+-	@@fn fa(n int) fn (int) bool { return fn [n] (v int) bool { return v > n } }⏎fn main() { println([1, 2].any(fa(1))) }
+-	@@fn fa(n int) fn (int) bool { return fn [n] (v int) bool { return v > n } }⏎fn main() { println([1, 2].all(fa(1))) }
+-	@@fn fa(n int) fn (int) bool { return fn [n] (v int) bool { return v > n } }⏎fn main() { println([1, 2].count(fa(1))) }
+-	@@fn fa(n int) fn (int) bool { return fn [n] (v int) bool { return v > n } }⏎fn main() { println([1, 2].map(fa(1))) }
+-	@@fn fa(n int) fn (int) bool { return fn [n] (v int) bool { return v > n } }⏎fn main() { g := fa(1)⏎println([1, 2].filter(g)) }
+3:15 `Ti` is an option: write `?Ti('a')`	@@type Ti = ?string⏎fn f(t ?string) {}⏎fn main() { f(Ti('a')) }
+-	@@type Ti = ?string⏎fn f(t Ti) {}⏎fn main() { f(?string('a')) }
+-	@@type Ti = ?string⏎fn f(t ?Ti) {}⏎fn main() { f('a') }
+-	@@type Ti = ?string⏎fn f(t ?Ti) {}⏎fn main() { f(?Ti('a')) }
+3:35 field `b`: expected `u8`, not `f64`, when `T` is `f64`	@@struct Am { a i64⏎ b u8 }⏎fn cv[T](num T) Am { return Am{1, num} }⏎fn main() { println(cv(2.5)) }
+-	@@struct Am { a i64⏎ b u8 }⏎fn cv[T](num T) Am { return Am{1, num} }⏎fn main() { println(cv(2)) }
+2:5 assignment: expected `int`, not `f64`, when `T` is `f64`	@@fn cv[T](num T) int { mut x := 1⏎x = num⏎return x }⏎fn main() { println(cv(2.5)) }
+-	@@fn cv[T](num T) int { mut x := 1⏎x = num⏎return x }⏎fn main() { println(cv(u64(2))) }
+-	@@fn cv[T](num T) u8 { return num }⏎fn main() { println(cv(u64(2))) }
+1:29 return value: expected `u8`, not `f64`, when `T` is `f64`	@@fn cv[T](num T) u8 { return num }⏎fn main() { println(cv(2.5)) }
+-	@@fn cv[T](num T) []u8 { return [u8(1), num] }⏎fn main() { println(cv(2.5)) }
+-	@@fn cv[T](num T) []u8 { mut a := [u8(1)]⏎a << num⏎return a }⏎fn main() { println(cv(2.5)) }
+2:21 `h` expects `u8` for `x`, not `f64`, when `T` is `f64`	@@fn h(x u8) {}⏎fn cv[T](num T) { h(num) }⏎fn main() { cv(2.5) }
+2:21 `h` expects `u8` for `x`, not `u64`, when `T` is `u64`	@@fn h(x u8) {}⏎fn cv[T](num T) { h(num) }⏎fn main() { cv(u64(2)) }
+-	@@fn h(x u8) {}⏎fn cv[T](num T) { h(num + 2.5) }⏎fn main() { cv(1) }
+2:18 `println()` does not return a value	@@fn ff() int {⏎return if true { println(1) } else { 1 }⏎}⏎fn main() { println(ff()) }
+-	@@fn vr() ! {}⏎fn ff() ! {⏎return match 1 { 1 { vr() } else { vr() } }⏎}⏎fn main() { ff()! }
+-	@@fn g[T](a T, b T) bool {⏎return a < b⏎}⏎fn main() {⏎println(g(true, false))⏎}
+-	@@fn g[T](a T, b T) T {⏎return a & b⏎}⏎fn main() {⏎println(g(true, false))⏎}
+2:8 `*` cannot be applied to `bool` and `bool`, when `T` is `bool`	@@fn g[T](a T, b T) T {⏎return a * b⏎}⏎fn main() {⏎println(g(true, false))⏎}
+-	@@fn g[T](a T, b T) T {⏎return a ^ b⏎}⏎fn main() {⏎println(g(true, false))⏎}
+-	@@fn g[T](a T, b T) T {⏎return a || b⏎}⏎fn main() {⏎println(g(true, false))⏎}
+2:8 `-` needs a number, not `bool`, when `T` is `bool`	@@fn g[T](a T) T {⏎return -a⏎}⏎fn main() {⏎println(g(true))⏎}
+2:8 `-` needs a number, not `string`, when `T` is `string`	@@fn g[T](a T) T {⏎return -a⏎}⏎fn main() {⏎println(g('a'))⏎}
+2:8 `~` needs an integer, not `f64`, when `T` is `f64`	@@fn g[T](a T) T {⏎return ~a⏎}⏎fn main() {⏎println(g(1.5))⏎}
+2:8 `!` needs a `bool`, not `int`, when `T` is `int`	@@fn g[T](a T) bool {⏎return !a⏎}⏎fn main() {⏎println(g(1))⏎}
+-	@@fn g[T](a T) {⏎if a { println(1) }⏎}⏎fn main() {⏎g(1)⏎}
+3:6 `+` cannot be applied to `string` and `int`, when `T` is `string`	@@fn g[T](a T) {⏎mut b := a⏎b += 1⏎println(b)⏎}⏎fn main() {⏎g('a')⏎}
+2:9 `int` cannot be indexed, when `T` is `int`	@@fn g[T](a T) {⏎println(a[0])⏎}⏎fn main() {⏎g(1)⏎}
+2:11 `int` has no field or method `len`, when `T` is `int`	@@fn g[T](a T) {⏎println(a.len)⏎}⏎fn main() {⏎g(1)⏎}
+2:11 `int` has no field or method `foo`, when `T` is `int`	@@fn g[T](a T) {⏎println(a.foo())⏎}⏎fn main() {⏎g(1)⏎}
+-	@@fn g[T](a T) {⏎for i in 0 .. a { println(i) }⏎}⏎fn main() {⏎g('a')⏎}
+-	@@fn g[T](a T) {⏎println(*a)⏎}⏎fn main() {⏎g(1)⏎}
+-	@@fn g[T](a T) {⏎println(a or { 1 })⏎}⏎fn main() {⏎g(1)⏎}
+-	@@fn g[T](a T) {⏎println(a is int)⏎}⏎fn main() {⏎g(1)⏎}
+-	@@fn g[T](a T) {⏎println(a as int)⏎}⏎fn main() {⏎g(1)⏎}
+2:9 cannot compare `int` with `string`, when `T` is `int`	@@fn g[T](a T) {⏎println(a == 'a')⏎}⏎fn main() {⏎g(1)⏎}
+2:9 cannot compare `int` with `string`, when `T` is `int`	@@fn g[T](a T) {⏎println(a > 'a')⏎}⏎fn main() {⏎g(1)⏎}
+-	@@fn g[T](a T) {⏎lock a { }⏎}⏎fn main() {⏎g(1)⏎}
+-	@@fn g[T](a T) {⏎a <- 1⏎}⏎fn main() {⏎g(1)⏎}
+2:9 `<-` receives from a channel, and `int` is not one, when `T` is `int`	@@fn g[T](a T) {⏎println(<-a)⏎}⏎fn main() {⏎g(1)⏎}
+2:8 return value: expected `int`, not `string`, when `T` is `string`	@@fn g[T](a T) int {⏎return a⏎}⏎fn main() {⏎println(g('a'))⏎}
+2:8 return value: expected `int`, not `string`, when `T` is `int`	@@fn g[T](a T) T {⏎return 'a'⏎}⏎fn main() {⏎println(g(1))⏎}
+2:12 element: expected `int`, not `string`, when `T` is `int`	@@fn g[T](a T) []T {⏎return [a, 'b']⏎}⏎fn main() {⏎println(g(1))⏎}
+2:14 `<<` needs integers, not `string`, when `T` is `int`	@@fn g[T](a T) {⏎println(a << 'b')⏎}⏎fn main() {⏎g(1)⏎}
+3:3 `h` expects `int` for `a`, not `string`, when `T` is `string`	@@fn h(a int) {}⏎fn g[T](a T) {⏎h(a)⏎}⏎fn main() {⏎g('a')⏎}
+3:3 `h` expects `string` for `a`, not `int`, when `T` is `int`	@@fn h(a string) {}⏎fn g[T](a T) {⏎h(a)⏎}⏎fn main() {⏎g(1)⏎}
+-	@@fn h(a &int) {}⏎fn g[T](a T) {⏎h(a)⏎}⏎fn main() {⏎g(1)⏎}
+4:7 `h` expects `[]int` for `a`, not `int`, when `T` is `int`	@@fn h(mut a []int) {}⏎fn g[T](a T) {⏎mut b := a⏎h(mut b)⏎}⏎fn main() {⏎g(1)⏎}
+3:11 an index must be an integer, not `string`, when `T` is `string`	@@fn g[T](a T) {⏎x := [1, 2]⏎println(x[a])⏎}⏎fn main() {⏎g('a')⏎}
+3:11 key: expected `int`, not `string`, when `T` is `string`	@@fn g[T](a T) {⏎x := {1: 2}⏎println(x[a])⏎}⏎fn main() {⏎g('a')⏎}
+-	@@fn g[T](a T) {⏎x := 'a${a:d}'⏎println(x)⏎}⏎fn main() {⏎g('a')⏎}
+-	@@fn g[T](a T) {⏎x := T{}⏎println(x)⏎}⏎fn main() {⏎g(1)⏎}
+-	@@fn g[T](a T) {⏎x := T{a: 1}⏎println(x)⏎}⏎fn main() {⏎g(1)⏎}
+-	@@fn g[T](a T) {⏎x := &T{}⏎println(x)⏎}⏎fn main() {⏎g(1)⏎}
+2:11 `int` cannot be cast to `string`: use `.str()`, when `T` is `string`	@@fn g[T]() {⏎println(T(0))⏎}⏎fn main() {⏎g[int]()⏎g[string]()⏎}
+2:11 `int` cannot be cast to `[]u8`, when `T` is `[]u8`	@@fn g[T]() {⏎println(T(0))⏎}⏎fn main() {⏎g[[]u8]()⏎}
+2:10 cannot iterate over `f64`, use a range such as `0 .. n`, when `T` is `f64`	@@fn g[T](x T) {⏎for y in x {⏎println(y)⏎}⏎}⏎fn main() {⏎g('a')⏎g(1.5)⏎}
+2:1 `int` is not a function, when `T` is `int`	@@fn g[T](x T) {⏎x()⏎}⏎fn main() {⏎g(1)⏎}
+3:6 cannot append `string` to `[]int`, when `T` is `string`	@@fn g[T](x T) {⏎mut l := [1]⏎l << x⏎println(l)⏎}⏎fn main() {⏎g(1)⏎g('a')⏎}
+3:6 cannot append `string` to `[]int`, when `T` is `int`	@@fn g[T](x []T) {⏎mut y := x.clone()⏎y << 'a'⏎println(y)⏎}⏎fn main() {⏎g([1])⏎}
+3:1 cannot match `int` against `string`, when `T` is `string`	@@fn g[T](x T) {⏎match x {⏎1 { println(1) }⏎else {}⏎}⏎}⏎fn main() {⏎g('a')⏎}
+6:7 assignment: expected `int`, not `string`, when `T` is `Aa`	@@struct Aa {⏎a int⏎}⏎fn g[T](v T) {⏎mut x := v⏎x.a = 'b'⏎println(x)⏎}⏎fn main() {⏎g(Aa{})⏎}
+2:11 `int` cannot be cast to `string`: use `.str()`, when `T` is `string`	@@fn g[T]() {⏎println(T(0))⏎}⏎fn main() {⏎g[string]()⏎}
+2:10 cannot iterate over `f64`, use a range such as `0 .. n`, when `T` is `f64`	@@fn g[T](x T) {⏎for y in x {⏎println(y)⏎}⏎}⏎fn main() {⏎g(1.5)⏎}
+3:6 cannot append `string` to `[]int`, when `T` is `string`	@@fn g[T](x T) {⏎mut l := [1]⏎l << x⏎println(l)⏎}⏎fn main() {⏎g('a')⏎}
+7:7 assignment: expected `int`, not `string`, when `T` is `Aa`	@@struct Aa {⏎mut:⏎a int⏎}⏎fn g[T](v T) {⏎mut x := v⏎x.a = 'b'⏎println(x)⏎}⏎fn main() {⏎g(Aa{})⏎}
+2:27 this branch gives `string`, and the first one `int`, when `T` is `int`	@@fn g[T](x T) {⏎y := if true { x } else { 'a' }⏎println(y)⏎}⏎fn main() {⏎g(1)⏎}
+3:10 assignment: expected `int`, not `string`, when `T` is `string`	@@fn g[T](x T) {⏎mut m := map[string]int{}⏎m['a'] = x⏎println(m)⏎}⏎fn main() {⏎g('a')⏎}
+2:16 `in` needs a list, a map or a range, not `int`, when `T` is `int`	@@fn g[T](x T) {⏎println('a' in x)⏎}⏎fn main() {⏎g(1)⏎}
+2:13 a string cannot be cast to `int`: use `.int()`, when `T` is `string`	@@fn g[T](x T) {⏎println(int(x))⏎}⏎fn main() {⏎g('a')⏎}
+2:16 `int` cannot be cast to `string`: use `.str()`, when `T` is `int`	@@fn g[T](x T) {⏎println(string(x))⏎}⏎fn main() {⏎g(1)⏎}
+1:10 unexpected `)`, expected a type	@@fn f(x []) {}⏎fn main() {}
+1:11 unexpected `)`, expected a type	@@fn f(x [3]) {}⏎fn main() {}
+1:9 unexpected `)`, expected a type	@@fn f(x ?) {}⏎fn main() {}
+4:16 undefined name of C `C.foo`: declare it, as in `__global C.foo int`	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype(C.foo)⏎println(x)⏎}
+4:17 `int` is a type, not a value	@@import time⏎struct Bb {}⏎fn main() {⏎x := isreftype(!int)⏎println(x)⏎}
+4:20 unknown type `a`	@@import time⏎struct Bb {}⏎fn main() {⏎x := sizeof(shared a)⏎println(x)⏎}
+15:16 the lambda has to give a `int`, not a `string`	@@struct Bb { s string }⏎fn tk(f fn (int) int) int { return f(1) }⏎fn t2(f fn (int, int) int) int { return f(1, 2) }⏎fn t0(f fn () int) int { return f() }⏎fn tu(f fn (int)) { f(1) }⏎fn ts(f fn (int) string) string { return f(1) }⏎fn ti(f fn (int) i64) i64 { return f(1) }⏎fn tf(f fn (int) f64) f64 { return f(1) }⏎fn to(f fn (int) ?int) ?int { return f(1) }⏎fn tr(f fn (int) !int) !int { return f(1) }⏎fn tb(f fn (int) bool) bool { return f(1) }⏎fn tv(x int) int { return x }⏎fn vo() {}⏎fn main() {⏎println(tk(|x| 'a'))⏎}
+15:16 a lambda can only be given for a function, and `int` is expected here	@@struct Bb { s string }⏎fn tk(f fn (int) int) int { return f(1) }⏎fn t2(f fn (int, int) int) int { return f(1, 2) }⏎fn t0(f fn () int) int { return f() }⏎fn tu(f fn (int)) { f(1) }⏎fn ts(f fn (int) string) string { return f(1) }⏎fn ti(f fn (int) i64) i64 { return f(1) }⏎fn tf(f fn (int) f64) f64 { return f(1) }⏎fn to(f fn (int) ?int) ?int { return f(1) }⏎fn tr(f fn (int) !int) !int { return f(1) }⏎fn tb(f fn (int) bool) bool { return f(1) }⏎fn tv(x int) int { return x }⏎fn vo() {}⏎fn main() {⏎println(tk(|x| |y| y))⏎}
+15:12 this lambda takes 2 values, but `fn (int) int` is given 1	@@struct Bb { s string }⏎fn tk(f fn (int) int) int { return f(1) }⏎fn t2(f fn (int, int) int) int { return f(1, 2) }⏎fn t0(f fn () int) int { return f() }⏎fn tu(f fn (int)) { f(1) }⏎fn ts(f fn (int) string) string { return f(1) }⏎fn ti(f fn (int) i64) i64 { return f(1) }⏎fn tf(f fn (int) f64) f64 { return f(1) }⏎fn to(f fn (int) ?int) ?int { return f(1) }⏎fn tr(f fn (int) !int) !int { return f(1) }⏎fn tb(f fn (int) bool) bool { return f(1) }⏎fn tv(x int) int { return x }⏎fn vo() {}⏎fn main() {⏎println(tk(|x, y| x))⏎}
+15:12 this lambda takes 1 value, but `fn () int` is given 0	@@struct Bb { s string }⏎fn tk(f fn (int) int) int { return f(1) }⏎fn t2(f fn (int, int) int) int { return f(1, 2) }⏎fn t0(f fn () int) int { return f() }⏎fn tu(f fn (int)) { f(1) }⏎fn ts(f fn (int) string) string { return f(1) }⏎fn ti(f fn (int) i64) i64 { return f(1) }⏎fn tf(f fn (int) f64) f64 { return f(1) }⏎fn to(f fn (int) ?int) ?int { return f(1) }⏎fn tr(f fn (int) !int) !int { return f(1) }⏎fn tb(f fn (int) bool) bool { return f(1) }⏎fn tv(x int) int { return x }⏎fn vo() {}⏎fn main() {⏎println(t0(|x| 1))⏎}
+15:16 the lambda has to give a `string`, not a `int`	@@struct Bb { s string }⏎fn tk(f fn (int) int) int { return f(1) }⏎fn t2(f fn (int, int) int) int { return f(1, 2) }⏎fn t0(f fn () int) int { return f() }⏎fn tu(f fn (int)) { f(1) }⏎fn ts(f fn (int) string) string { return f(1) }⏎fn ti(f fn (int) i64) i64 { return f(1) }⏎fn tf(f fn (int) f64) f64 { return f(1) }⏎fn to(f fn (int) ?int) ?int { return f(1) }⏎fn tr(f fn (int) !int) !int { return f(1) }⏎fn tb(f fn (int) bool) bool { return f(1) }⏎fn tv(x int) int { return x }⏎fn vo() {}⏎fn main() {⏎println(ts(|x| x))⏎}
+15:16 `vo()` does not return a value	@@struct Bb { s string }⏎fn tk(f fn (int) int) int { return f(1) }⏎fn t2(f fn (int, int) int) int { return f(1, 2) }⏎fn t0(f fn () int) int { return f() }⏎fn tu(f fn (int)) { f(1) }⏎fn ts(f fn (int) string) string { return f(1) }⏎fn ti(f fn (int) i64) i64 { return f(1) }⏎fn tf(f fn (int) f64) f64 { return f(1) }⏎fn to(f fn (int) ?int) ?int { return f(1) }⏎fn tr(f fn (int) !int) !int { return f(1) }⏎fn tb(f fn (int) bool) bool { return f(1) }⏎fn tv(x int) int { return x }⏎fn vo() {}⏎fn main() {⏎println(tk(|x| vo()))⏎}
+15:12 a lambda can only be given for a function, and `int` is expected here	@@struct Bb { s string }⏎fn tk(f fn (int) int) int { return f(1) }⏎fn t2(f fn (int, int) int) int { return f(1, 2) }⏎fn t0(f fn () int) int { return f() }⏎fn tu(f fn (int)) { f(1) }⏎fn ts(f fn (int) string) string { return f(1) }⏎fn ti(f fn (int) i64) i64 { return f(1) }⏎fn tf(f fn (int) f64) f64 { return f(1) }⏎fn to(f fn (int) ?int) ?int { return f(1) }⏎fn tr(f fn (int) !int) !int { return f(1) }⏎fn tb(f fn (int) bool) bool { return f(1) }⏎fn tv(x int) int { return x }⏎fn vo() {}⏎fn main() {⏎println(tv(|x| x))⏎}
+16:5 a lambda can only be given for a function, and `int` is expected here	@@struct Bb { s string }⏎fn tk(f fn (int) int) int { return f(1) }⏎fn t2(f fn (int, int) int) int { return f(1, 2) }⏎fn t0(f fn () int) int { return f() }⏎fn tu(f fn (int)) { f(1) }⏎fn ts(f fn (int) string) string { return f(1) }⏎fn ti(f fn (int) i64) i64 { return f(1) }⏎fn tf(f fn (int) f64) f64 { return f(1) }⏎fn to(f fn (int) ?int) ?int { return f(1) }⏎fn tr(f fn (int) !int) !int { return f(1) }⏎fn tb(f fn (int) bool) bool { return f(1) }⏎fn tv(x int) int { return x }⏎fn vo() {}⏎fn main() {⏎mut y := 1⏎y = |x| x⏎println(y)⏎}
+15:9 a lambda can only be given for a function, and `string` is expected here	@@struct Bb { s string }⏎fn tk(f fn (int) int) int { return f(1) }⏎fn t2(f fn (int, int) int) int { return f(1, 2) }⏎fn t0(f fn () int) int { return f() }⏎fn tu(f fn (int)) { f(1) }⏎fn ts(f fn (int) string) string { return f(1) }⏎fn ti(f fn (int) i64) i64 { return f(1) }⏎fn tf(f fn (int) f64) f64 { return f(1) }⏎fn to(f fn (int) ?int) ?int { return f(1) }⏎fn tr(f fn (int) !int) !int { return f(1) }⏎fn tb(f fn (int) bool) bool { return f(1) }⏎fn tv(x int) int { return x }⏎fn vo() {}⏎fn main() {⏎x := Bb{|x| x}⏎println(x)⏎}
+15:17 `filter` needs a `bool` for each element, not `int`	@@struct Bb { s string }⏎fn tk(f fn (int) int) int { return f(1) }⏎fn t2(f fn (int, int) int) int { return f(1, 2) }⏎fn t0(f fn () int) int { return f() }⏎fn tu(f fn (int)) { f(1) }⏎fn ts(f fn (int) string) string { return f(1) }⏎fn ti(f fn (int) i64) i64 { return f(1) }⏎fn tf(f fn (int) f64) f64 { return f(1) }⏎fn to(f fn (int) ?int) ?int { return f(1) }⏎fn tr(f fn (int) !int) !int { return f(1) }⏎fn tb(f fn (int) bool) bool { return f(1) }⏎fn tv(x int) int { return x }⏎fn vo() {}⏎fn main() {⏎x := [1].filter(|x| x)⏎println(x)⏎}
+15:4 a lambda can only be given for a function, and `bool` is expected here	@@struct Bb { s string }⏎fn tk(f fn (int) int) int { return f(1) }⏎fn t2(f fn (int, int) int) int { return f(1, 2) }⏎fn t0(f fn () int) int { return f() }⏎fn tu(f fn (int)) { f(1) }⏎fn ts(f fn (int) string) string { return f(1) }⏎fn ti(f fn (int) i64) i64 { return f(1) }⏎fn tf(f fn (int) f64) f64 { return f(1) }⏎fn to(f fn (int) ?int) ?int { return f(1) }⏎fn tr(f fn (int) !int) !int { return f(1) }⏎fn tb(f fn (int) bool) bool { return f(1) }⏎fn tv(x int) int { return x }⏎fn vo() {}⏎fn main() {⏎if |x| x { println(1) }⏎}
+2:18 a result needs an error, as in `error('...')`, and this branch gives `none`	@@fn ff() !int {⏎return if true { none } else { none }⏎}⏎fn main() { println(ff()!) }
+3:1 `++` needs a number, not `string`, when `T` is `string`	@@fn g[T](a T) {⏎mut b := a⏎b++⏎println(b)⏎}⏎fn main() {⏎g('a')⏎}
+2:9 `int` is not an option, so it is never `none`, when `T` is `int`	@@fn g[T](a T) {⏎println(a == none)⏎}⏎fn main() {⏎g(1)⏎}
+2:7 `int` is not a function, when `T` is `int`	@@fn g[T](a T) {⏎spawn a()⏎}⏎fn main() {⏎g(1)⏎}
+2:24 initial value: expected `int`, not `string`, when `T` is `int`	@@fn g[T](a T) {⏎x := []T{len: 2, init: 'a'}⏎println(x)⏎}⏎fn main() {⏎g(1)⏎}

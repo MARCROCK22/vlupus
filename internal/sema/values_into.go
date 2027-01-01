@@ -93,6 +93,10 @@ func (c *checker) laidOut(to, from Type, boxes bool, depth int) bool {
 // appends reports whether V takes a value of type from, which assignable lets go into a list of
 // elem, alone or as more elements of it: those are not converted from one integer to another.
 func (c *checker) appends(elem, from Type) bool {
+	if c.under(elem) == Voidptr && known(from) && c.plain() {
+		list, ok := c.under(from).(*Array)
+		return c.mayHold(elem, from) || ok && c.mayHold(elem, list.Elem)
+	}
 	if c.assignable(elem, from) {
 		return !c.strays(elem, from)
 	}

@@ -1,0 +1,186 @@
+module main
+
+interface Aa { h() }
+struct Bb { s string }
+struct Dd {}
+fn (b Bb) h() {}
+enum Ee { a b }
+@[flag]
+enum Fl { p q }
+type Su = Bb | string
+type In = int
+type St = string
+fn ff() {}
+fn fi(i int) int { return i }
+fn fo() ?int { return 1 }
+fn fr() !int { return 1 }
+fn fv() {}
+struct Ho {
+mut:
+	i int
+	u u8
+	j i64
+	w u64
+	s string
+	f f64
+	g f32
+	r rune
+	z bool
+	b Bb
+	d Dd
+	l []int
+	ls []string
+	lb []Bb
+	m map[string]int
+	o ?int
+	p &Bb = unsafe { nil }
+	pi &int = unsafe { nil }
+	v voidptr
+	n Su
+	a Aa
+	e Ee
+	fl Fl
+	t In
+	st St
+	c [3]int
+	ch chan int
+	fu fn () = ff
+	er IError
+	us usize
+	lp []&Bb
+	la []Aa
+	lv []voidptr
+	ln []Su
+	pl &map[string]int = unsafe { nil }
+	pb &u8 = unsafe { nil }
+	pc &char = unsafe { nil }
+	le []Ee
+	me map[Ee]int
+	un Un
+	th thread int
+	im i8
+	oa ?Bb
+}
+union Un { x int
+y f64 }
+===
+-	mut h := Ho{}⏎y := h.i as int⏎println(y)
+-	mut h := Ho{}⏎y := h.i as In⏎println(y)
+-	mut h := Ho{}⏎y := h.u as u8⏎println(y)
+-	mut h := Ho{}⏎y := h.j as i64⏎println(y)
+-	mut h := Ho{}⏎y := h.w as u64⏎println(y)
+-	mut h := Ho{}⏎y := h.s as string⏎println(y)
+-	mut h := Ho{}⏎y := h.s as St⏎println(y)
+-	mut h := Ho{}⏎y := h.f as f64⏎println(y)
+-	mut h := Ho{}⏎y := h.g as f32⏎println(y)
+-	mut h := Ho{}⏎y := h.r as rune⏎println(y)
+-	mut h := Ho{}⏎y := h.z as bool⏎println(y)
+-	mut h := Ho{}⏎y := h.b as Bb⏎println(y)
+-	mut h := Ho{}⏎y := h.d as Dd⏎println(y)
+-	mut h := Ho{}⏎y := h.l as []int⏎println(y)
+-	mut h := Ho{}⏎y := h.ls as []string⏎println(y)
+-	mut h := Ho{}⏎y := h.lb as []Bb⏎println(y)
+-	mut h := Ho{}⏎y := h.m as map[string]int⏎println(y)
+-	mut h := Ho{}⏎y := h.o as int⏎println(y)
+-	mut h := Ho{}⏎y := h.o as ?int⏎println(y)
+-	mut h := Ho{}⏎y := h.o as In⏎println(y)
+-	mut h := Ho{}⏎y := h.p as &Bb⏎println(y)
+-	mut h := Ho{}⏎y := h.pi as &int⏎println(y)
+-	mut h := Ho{}⏎y := h.v as voidptr⏎println(y)
+-	mut h := Ho{}⏎y := h.n as string⏎println(y)
+-	mut h := Ho{}⏎y := h.n as Bb⏎println(y)
+2:13 `[]Bb` is not a variant of `Su`	mut h := Ho{}⏎y := h.n as []Bb⏎println(y)
+2:13 `Su` has `Bb`, not a reference to one	mut h := Ho{}⏎y := h.n as &Bb⏎println(y)
+-	mut h := Ho{}⏎y := h.n as Su⏎println(y)
+-	mut h := Ho{}⏎y := h.n as St⏎println(y)
+2:13 `IError` is not a variant of `Su`	mut h := Ho{}⏎y := h.n as IError⏎println(y)
+2:13 `i8` is not a variant of `Su`	mut h := Ho{}⏎y := h.n as i8⏎println(y)
+2:13 `f32` does not implement `Aa`: it has no method `h`	mut h := Ho{}⏎y := h.a as f32⏎println(y)
+-	mut h := Ho{}⏎y := h.a as Bb⏎println(y)
+-	mut h := Ho{}⏎y := h.a as ?int⏎println(y)
+-	mut h := Ho{}⏎y := h.a as &Bb⏎println(y)
+2:13 `voidptr` does not implement `Aa`: nobody knows what it points to	mut h := Ho{}⏎y := h.a as voidptr⏎println(y)
+-	mut h := Ho{}⏎y := h.a as Aa⏎println(y)
+2:13 `Fl` does not implement `Aa`: it has no method `h`	mut h := Ho{}⏎y := h.a as Fl⏎println(y)
+2:13 `[3]int` does not implement `Aa`: for an interface, it has no method `h`	mut h := Ho{}⏎y := h.a as [3]int⏎println(y)
+-	mut h := Ho{}⏎y := h.a as chan int⏎println(y)
+-	mut h := Ho{}⏎y := h.a as IError⏎println(y)
+2:13 `map[Ee]int` does not implement `Aa`: for an interface, it has no method `h`	mut h := Ho{}⏎y := h.a as map[Ee]int⏎println(y)
+2:13 `Un` does not implement `Aa`: it has no method `h`	mut h := Ho{}⏎y := h.a as Un⏎println(y)
+-	mut h := Ho{}⏎y := h.a as thread int⏎println(y)
+-	mut h := Ho{}⏎y := h.a as ?Bb⏎println(y)
+-	mut h := Ho{}⏎y := h.e as Ee⏎println(y)
+2:13 unknown type `Foo`	mut h := Ho{}⏎y := h.e as Foo⏎println(y)
+2:6 `as` takes a value out of a sum type or an interface, and `Fl` is neither	mut h := Ho{}⏎y := h.fl as Su⏎println(y)
+-	mut h := Ho{}⏎y := h.fl as Fl⏎println(y)
+-	mut h := Ho{}⏎y := h.t as int⏎println(y)
+2:6 `as` takes a value out of a sum type or an interface, and `In` is neither	mut h := Ho{}⏎y := h.t as &int⏎println(y)
+-	mut h := Ho{}⏎y := h.t as In⏎println(y)
+-	mut h := Ho{}⏎y := h.st as string⏎println(y)
+-	mut h := Ho{}⏎y := h.st as St⏎println(y)
+-	mut h := Ho{}⏎y := h.c as [3]int⏎println(y)
+-	mut h := Ho{}⏎y := h.ch as chan int⏎println(y)
+-	mut h := Ho{}⏎y := h.fu as fn ()⏎println(y)
+-	mut h := Ho{}⏎y := h.er as ?int⏎println(y)
+2:14 `voidptr` does not implement `IError`: nobody knows what it points to	mut h := Ho{}⏎y := h.er as voidptr⏎println(y)
+-	mut h := Ho{}⏎y := h.er as Aa⏎println(y)
+2:14 `Fl` does not implement `IError`: it has no method `msg`	mut h := Ho{}⏎y := h.er as Fl⏎println(y)
+2:14 `[3]int` does not implement `IError`: for an interface, it has no method `msg`	mut h := Ho{}⏎y := h.er as [3]int⏎println(y)
+-	mut h := Ho{}⏎y := h.er as chan int⏎println(y)
+-	mut h := Ho{}⏎y := h.er as IError⏎println(y)
+2:14 `map[Ee]int` does not implement `IError`: for an interface, it has no method `msg`	mut h := Ho{}⏎y := h.er as map[Ee]int⏎println(y)
+-	mut h := Ho{}⏎y := h.er as thread int⏎println(y)
+-	mut h := Ho{}⏎y := h.er as ?Bb⏎println(y)
+-	mut h := Ho{}⏎y := h.us as usize⏎println(y)
+-	mut h := Ho{}⏎y := h.lp as []&Bb⏎println(y)
+-	mut h := Ho{}⏎y := h.la as []Aa⏎println(y)
+-	mut h := Ho{}⏎y := h.lv as []voidptr⏎println(y)
+-	mut h := Ho{}⏎y := h.ln as []Su⏎println(y)
+-	mut h := Ho{}⏎y := h.pb as &u8⏎println(y)
+-	mut h := Ho{}⏎y := h.pc as &char⏎println(y)
+-	mut h := Ho{}⏎y := h.le as []Ee⏎println(y)
+-	mut h := Ho{}⏎y := h.me as map[Ee]int⏎println(y)
+-	mut h := Ho{}⏎y := h.un as Un⏎println(y)
+2:11 unknown type `Foo`	mut h := Ho{}⏎y := 1 as Foo⏎println(y)
+2:6 `as` takes a value out of a sum type or an interface, and `int` is neither	mut h := Ho{}⏎y := -1 as Su⏎println(y)
+2:6 `as` takes a value out of a sum type or an interface, and `int` is neither	mut h := Ho{}⏎y := 300 as []Ee⏎println(y)
+2:6 `as` takes a value out of a sum type or an interface, and `voidptr` is neither	mut h := Ho{}⏎y := nil as voidptr⏎println(y)
+2:6 `as` takes a value out of a sum type or an interface, and `.a` is neither	mut h := Ho{}⏎y := .a as int⏎println(y)
+2:6 `as` takes a value out of a sum type or an interface, and `.a` is neither	mut h := Ho{}⏎y := .a as In⏎println(y)
+2:6 `as` takes a value out of a sum type or an interface, and `.a` is neither	mut h := Ho{}⏎y := .a as Foo⏎println(y)
+2:6 `as` takes a value out of a sum type or an interface, and `!int` is neither	mut h := Ho{}⏎y := fr() as []Bb⏎println(y)
+2:6 `as` takes a value out of a sum type or an interface, and `!int` is neither	mut h := Ho{}⏎y := fr() as fn ()⏎println(y)
+2:6 `as` takes a value out of a sum type or an interface, and `!int` is neither	mut h := Ho{}⏎y := fr() as ?Bb⏎println(y)
+2:14 unknown type `Foo`	mut h := Ho{}⏎y := fr() as Foo⏎println(y)
+2:6 `fv()` does not return a value	mut h := Ho{}⏎y := fv() as Su⏎println(y)
+2:6 `fv()` does not return a value	mut h := Ho{}⏎y := fv() as fn ()⏎println(y)
+2:6 `fv()` does not return a value	mut h := Ho{}⏎y := fv() as Foo⏎println(y)
+2:6 `Bb` is a type, not a value	mut h := Ho{}⏎y := Bb as IError⏎println(y)
+2:6 `int` is a type, not a value	mut h := Ho{}⏎y := int as []Bb⏎println(y)
+2:6 `int` is a type, not a value	mut h := Ho{}⏎y := int as Foo⏎println(y)
+2:6 `+` cannot be applied to `int` and `map[string]int`	mut h := Ho{}⏎y := 1 + 2 as map[string]int⏎println(y)
+2:10 `+` cannot be applied to `?int`: unwrap it first, for example with `or {}`	mut h := Ho{}⏎y := 1 + 2 as ?int⏎println(y)
+2:6 a pointer can only be moved in an `unsafe` block	mut h := Ho{}⏎y := 1 + 2 as &Bb⏎println(y)
+2:6 a pointer can only be moved in an `unsafe` block	mut h := Ho{}⏎y := 1 + 2 as &int⏎println(y)
+2:6 `+` cannot be applied to `int` and `chan int`	mut h := Ho{}⏎y := 1 + 2 as chan int⏎println(y)
+2:6 a pointer can only be moved in an `unsafe` block	mut h := Ho{}⏎y := 1 + 2 as &u8⏎println(y)
+2:6 `+` cannot be applied to `int` and `[]Ee`	mut h := Ho{}⏎y := 1 + 2 as []Ee⏎println(y)
+2:10 `+` cannot be applied to `?Bb`: unwrap it first, for example with `or {}`	mut h := Ho{}⏎y := 1 + 2 as ?Bb⏎println(y)
+2:6 `as` takes a value out of a sum type or an interface, and `string` is neither	mut h := Ho{}⏎y := "${h.i}" as Su⏎println(y)
+2:33 unknown type `Foo`	mut h := Ho{}⏎y := if h.z { 1 } else { 2 } as Foo⏎println(y)
+2:6 nothing tells the types of what `|...|` takes here: write a function, as in `fn (a int) int { ... }`	mut h := Ho{}⏎y := |x| x as []string⏎println(y)
+2:6 nothing tells the types of what `|...|` takes here: write a function, as in `fn (a int) int { ... }`	mut h := Ho{}⏎y := |x| x as Su⏎println(y)
+2:6 nothing tells the types of what `|...|` takes here: write a function, as in `fn (a int) int { ... }`	mut h := Ho{}⏎y := |x| x as chan int⏎println(y)
+2:6 nothing tells the types of what `|...|` takes here: write a function, as in `fn (a int) int { ... }`	mut h := Ho{}⏎y := |x| x as thread int⏎println(y)
+2:6 nothing tells the types of what `|...|` takes here: write a function, as in `fn (a int) int { ... }`	mut h := Ho{}⏎y := |x| x as Foo⏎println(y)
+2:6 nothing tells the types of what `|...|` takes here: write a function, as in `fn (a int) int { ... }`	mut h := Ho{}⏎y := |x| x as Xx.y⏎println(y)
+2:7 `as` takes a value out of a sum type or an interface, and `Bb` is neither	mut h := Ho{}⏎y := &h.b as ?Bb⏎println(y)
+2:6 `h.fu()` does not return a value	mut h := Ho{}⏎y := h.fu() as []string⏎println(y)
+2:6 `h.fu()` does not return a value	mut h := Ho{}⏎y := h.fu() as Su⏎println(y)
+2:6 `h.fu()` does not return a value	mut h := Ho{}⏎y := h.fu() as i8⏎println(y)
+2:6 `h.fu()` does not return a value	mut h := Ho{}⏎y := h.fu() as Foo⏎println(y)
+2:20 `rune` does not implement `IError`: it has no method `msg`	mut h := Ho{}⏎y := error("a") as rune⏎println(y)
+2:20 `voidptr` does not implement `IError`: nobody knows what it points to	mut h := Ho{}⏎y := error("a") as voidptr⏎println(y)
+2:20 `[3]int` does not implement `IError`: for an interface, it has no method `msg`	mut h := Ho{}⏎y := error("a") as [3]int⏎println(y)
+2:20 `map[Ee]int` does not implement `IError`: for an interface, it has no method `msg`	mut h := Ho{}⏎y := error("a") as map[Ee]int⏎println(y)
+2:20 `i8` does not implement `IError`: it has no method `msg`	mut h := Ho{}⏎y := error("a") as i8⏎println(y)

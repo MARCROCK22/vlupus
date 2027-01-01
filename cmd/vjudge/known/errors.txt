@@ -42,3 +42,4 @@
 ^false: no-member: .*\tvlib/v/tests/comptime/comptime_match_type_test\.v:(11|35):	`f.$(f.name)` asks the data of a field for what the struct has: V takes anything inside of a `typeof`
 ^false: undefined: .*\tvlib/v/tests/generics/generic_return_operand_scope_test\.v:3:	the file is for a name that does not exist in the branch of a `$if` that no call of it compiles
 ^false: undefined: .*\tvlib/v/legacy_tests/util/check_dflags_test\.vv:(77|78|79|80):	V says it of the first name of C only
+^false: comptime: V does not know this while it compiles.*\tvlib/v/checker/tests/comptime_if_unevaluable_cond_err\.vv:30:4	vlupus says it where the part is that V does not know, and V where the condition begins, a line before

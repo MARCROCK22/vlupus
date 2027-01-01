@@ -1,0 +1,95 @@
+module main
+
+struct Bb { s string }
+enum Ee { a b }
+fn ff() {}
+fn fv() {}
+fn fo() ?int { return 1 }
+fn fr() !int { return 1 }
+fn ft() (int, int) { return 1, 2 }
+fn mut2[T](x T) { println(typeof(T).name) }
+const ck = 5
+===
+1:8 `x0` does not return a value	return fv()
+1:8 `x1` does not return a value	return ff()
+1:8 `x2` does not return a value	return fr()
+1:8 `fv()` does not return a value	@!@return fv()
+1:8 `fv()` does not return a value	@?@return fv()
+1:8 `fv()` does not return a value	@int@return fv()
+1:8 `x6` does not return a value	return fr()!
+1:8 `x7` does not return a value	return 1
+1:8 `x8` does not return a value	return ft()
+1:8 `x9` does not return a value	return none
+1:8 `x10` does not return a value	return nil
+1:8 `x11` does not return a value	return println('a')
+1:8 `x12` does not return a value	return |x| x
+1:10 this array holds `int`, not `voidptr`	x := [1, nil]⏎println(x)
+1:10 this array holds `int`, not `voidptr`	x := [1, unsafe { nil }]⏎println(x)
+1:10 this array holds `int`, not `none`	x := [1, none]⏎println(x)
+1:12 this array holds `string`, not `voidptr`	x := ['a', nil]⏎println(x)
+1:12 this array holds `string`, not `none`	x := ['a', none]⏎println(x)
+1:13 this array holds `Bb`, not `voidptr`	x := [Bb{}, nil]⏎println(x)
+1:13 this array holds `Bb`, not `none`	x := [Bb{}, none]⏎println(x)
+1:7 an array cannot begin with `none`: write its type, as in `?int(none)`	x := [none, 1]⏎println(x)
+1:12 this array holds `voidptr`, not `int`	x := [nil, 1]⏎println(x)
+-	x := [nil, &Bb{}]⏎println(x)
+-	x := [&Bb{}, nil]⏎println(x)
+1:7 an array cannot begin with `none`: write its type, as in `?int(none)`	x := [none]⏎println(x)
+-	x := [nil]⏎println(x)
+-	x := [?int(1), none]⏎println(x)
+1:10 `fv()` does not return a value	x := [...fv()]⏎println(x)
+1:10 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	x := [...fr()]⏎println(x)
+1:18 `fv()` does not return a value	x := [...[1], ...fv()]⏎println(x)
+1:13 `fv()` does not return a value	x := [1, ...fv()]⏎println(x)
+3:26 initial value: expected `int`, not `&int`: follow it with `*`	i := 1⏎p := &i⏎x := []int{len: 1, init: p}⏎println(x)
+3:17 the `len` of an array must be an integer, not `&int`	i := 1⏎p := &i⏎x := []int{len: p}⏎println(x)
+3:26 initial value: expected `i64`, not `&int`: follow it with `*`	i := 1⏎p := &i⏎x := []i64{len: 1, init: p}⏎println(x)
+1:16 `sizeof` takes `ff` for the name of a type here: measure its type, as in `sizeof(int)`, or a variable that holds it	println(sizeof(ff))
+-	println(typeof(ff).name)
+-	println(sizeof(ck))
+-	println(fn () {}.str())
+-	println(ff.str())
+1:9 `Bb` is a type, not a value	defer { Bb }
+1:9 `int` is a type, not a value	defer { int }
+1:1 the value of `Bb` is not used	Bb
+1:1 the value of `int` is not used	int
+1:13 `Bb` is a type, not a value: write `typeof[Bb]()`	x := typeof(Bb).name⏎println(x)
+1:13 `Bb` is a type, not a value: write `typeof[Bb]()`	x := typeof(Bb).idx⏎println(x)
+1:13 `int` is a type, not a value: write `typeof[int]()`	x := typeof(int).name⏎println(x)
+-	x := typeof([]int).name⏎println(x)
+1:13 `&Bb` is a type, not a value: write `typeof[&Bb]()`	x := typeof(&Bb).name⏎println(x)
+-	x := typeof(?int).name⏎println(x)
+-	x := typeof(map[string]int).name⏎println(x)
+1:13 `chan int` is a type, not a value: write `typeof[chan int]()`	x := typeof(chan int).name⏎println(x)
+1:13 this function has no body: add one, as in `fn () { ... }`	x := typeof(fn () int).name⏎println(x)
+-	x := typeof[Bb]().name⏎println(x)
+1:11 `Bb` is a type, not a value	x := dump(Bb)⏎println(x)
+1:11 `int` is a type, not a value	x := dump(int)⏎println(x)
+-	x := dump([]int)⏎println(x)
+1:1 assignment mismatch: 2 variables but 1 value	y, z := fo()⏎println(z)⏎println(y)
+1:9 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	y, z := fr()⏎println(z)⏎println(y)
+1:9 `fv()` does not return a value	y, z := fv()⏎println(z)⏎println(y)
+1:1 assignment mismatch: 2 variables but 1 value	y, z := Ee.a⏎println(z)⏎println(y)
+1:1 assignment mismatch: 2 variables but 1 value	y, z := ?int(1)⏎println(z)⏎println(y)
+-	y, z := ?(int, int)(1)⏎println(z)⏎println(y)
+1:1 assignment mismatch: 2 variables but 1 value	y, z := fo() or { 1 }⏎println(z)⏎println(y)
+1:1 assignment mismatch: 2 variables but 1 value	y, z := fr() or { 1, 2 }⏎println(z)⏎println(y)
+1:1 assignment mismatch: 2 variables but 1 value	y, z := nil⏎println(z)⏎println(y)
+1:1 assignment mismatch: 2 variables but 1 value	y, z := none⏎println(z)⏎println(y)
+1:10 this `or` is never used: `none` cannot fail	x := none or { 1 }⏎println(x)
+1:9 this `or` is never used: `voidptr` is neither an option nor a result	x := nil or { 1 }⏎println(x)
+1:20 `or` value: expected `fn ()`, not `int`	x := fn () {} or { 1 }⏎println(x)
+1:10 this `or` is never used: `Ee` is neither an option nor a result	x := Ee.a or { 1 }⏎println(x)
+1:7 this `or` is never used: `int` is neither an option nor a result	x := 1 or { 1 }⏎println(x)
+1:9 this `or` is never used: `[]int` is neither an option nor a result	x := [1] or { [2] }⏎println(x)
+1:6 nothing tells the types of what `|...|` takes here: write a function, as in `fn (a int) int { ... }`	x := |a| a or { 1 }⏎println(x)
+1:5 this `or` is never used: `none` cannot fail	none or { return }
+1:10 a `select` waits for a channel or for a time in nanoseconds, such as `time.second`, not for `voidptr`	select { nil { } }
+-	select { 1 { } }
+1:10 `Bb` is a type, not a value	select { Bb { } }
+1:10 a `select` waits for a channel or for a time in nanoseconds, such as `time.second`, not for `Bb`	select { Bb{} { } }
+1:10 a `select` waits for a channel or for a time in nanoseconds, such as `time.second`, not for `string`	select { 'a' { } }
+1:10 a `select` waits for a channel or for a time in nanoseconds, such as `time.second`, not for nothing	select { ff() { } }
+1:10 a `select` waits for a channel or for a time in nanoseconds, such as `time.second`, not for `f64`	select { 1.5 { } }
+1:10 a `select` waits for a channel or for a time in nanoseconds, such as `time.second`, not for `none`	select { none { } }
+1:10 a `select` waits for a channel or for a time in nanoseconds, such as `time.second`, not for `bool`	select { true { } }

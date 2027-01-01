@@ -306,3 +306,34 @@ func (c *checker) counted(g *syntax.Guard, t Type, wrapped bool) {
 		c.errorf(g.Vars[0], "count", "`"+c.text(g.X)+"` gives "+count(n, "value")+", and there is "+count(len(g.Vars), "variable"))
 	}
 }
+
+// neverMatches reports whether subject, of type t, can never be what a branch of its `match` asks for: cond, of type of.
+func (c *checker) neverMatches(subject, cond syntax.Expr, t, of Type) bool {
+	if p, ok := c.under(t).(*Pointer); ok && !isA[*syntax.Ident](bare(subject)) { // V looks at what it refers to
+		if t = p.Elem; t != nil && of == IntLit {
+			of = Int
+		}
+	}
+	if !known(t) || !known(of) || c.unit.File.Translated {
+		return false
+	}
+	a, b := c.under(t), c.under(of)
+	switch {
+	case of == None:
+		return !isOption(c.option(t)) && !isAddress(a) && !c.isIError(t)
+	case a == Voidptr || b == Voidptr || b == Nil:
+		return !isAddress(a) && !isA[*Fn](a)
+	case isAddress(b) && !isAddress(a) && !c.isInterface(t):
+		return true
+	case a == Rune && isFloat(b) || b == Rune && isFloat(a):
+		return true
+	}
+	if list, ok := bare(cond).(*syntax.ArrayLit); ok && elemOf(a) != nil { // V reads it without a thought for the other
+		if len(list.Elems) == 0 || c.info == nil {
+			return false
+		}
+		e := settle(c.info.typeOf(list.Elems[0]))
+		return known(e) && known(elemOf(a)) && !identical(c.under(e), c.under(elemOf(a)))
+	}
+	return !c.assignable(t, of) && !c.assignable(of, t)
+}

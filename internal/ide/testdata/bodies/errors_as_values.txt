@@ -1,0 +1,66 @@
+module main
+
+struct Bb { s string }
+struct Er { Error }
+struct Ho { mut:
+ o ?int
+ p ?Bb
+ q ?IError
+ f fn () = ff
+ g ?fn ()
+ v voidptr
+}
+fn ff() {}
+fn f1(x ?int) {}
+fn f2(x fn ()) {}
+fn f3(x ?IError) {}
+fn f4(x voidptr) {}
+===
+2:7 assignment: expected `?int`, not `IError`	mut h := Ho{}⏎h.o = error('a')
+2:7 assignment: expected `?Bb`, not `IError`	mut h := Ho{}⏎h.p = error('a')
+-	mut h := Ho{}⏎h.q = error('a')
+2:7 assignment: expected `?int`, not `IError`	mut h := Ho{}⏎h.o = IError(Er{})
+2:7 assignment: expected `?int`, not `Er`	mut h := Ho{}⏎h.o = Er{}
+2:7 assignment: expected `?int`, not `&Er`	mut h := Ho{}⏎h.o = &Er{}
+-	mut h := Ho{}⏎h.q = Er{}
+1:12 field `o`: expected `?int`, not `IError`	h := Ho{o: error('a')}⏎println(h)
+-	h := Ho{q: error('a')}⏎println(h)
+1:4 `f1` expects `?int` for `x`, not `IError`	f1(error('a'))
+1:4 `f1` expects `?int` for `x`, not `Er`	f1(Er{})
+-	f3(error('a'))
+-	f3(Er{})
+1:8 `x13` returns an option, which has no error: return `none`, or declare it with `!int`	@?int@return error('a')
+1:8 `x14` returns an option, which has no error: return `none`, or declare it with `!int`	@?int@return Er{}
+1:8 `x15` returns an option, which has no error: return `none`, or declare it with `!int`	@?int@return IError(Er{})
+-	@!int@return Er{}
+2:5 assignment: expected `?int`, not `IError`	mut o := ?int(1)⏎o = error('a')⏎println(o)
+-	o := ?int(error('a'))⏎println(o)
+1:16 this array holds `?int`, not `IError`	o := [?int(1), error('a')]⏎println(o)
+1:26 value: expected `?int`, not `IError`	o := {'a': ?int(1), 'b': error('a')}⏎println(o)
+2:6 cannot append `IError` to `[]?int`	mut o := []?int{}⏎o << error('a')⏎println(o)
+2:8 assignment: expected `?int`, not `IError`	mut o := []?int{len: 1}⏎o[0] = error('a')⏎println(o)
+1:33 this branch gives `IError`, and the first one `?int`	o := if true { ?int(1) } else { error('a') }⏎println(o)
+2:7 value sent: expected `?int`, not `IError`	ch := chan ?int{}⏎ch <- error('a')
+2:7 `nil` needs an `unsafe` block: `unsafe { nil }`	mut h := Ho{}⏎h.f = nil
+-	mut h := Ho{}⏎h.f = unsafe { nil }
+2:7 `nil` is not a value for `?fn ()`: use `none`	mut h := Ho{}⏎h.g = nil
+2:7 `nil` is not a value for `?fn ()`: use `none`	mut h := Ho{}⏎h.g = unsafe { nil }
+-	mut h := Ho{}⏎h.g = none
+2:7 assignment: expected `fn ()`, not `voidptr`: convert it to the type of the function	mut h := Ho{}⏎h.f = h.v
+2:7 assignment: expected `fn ()`, not `none`	mut h := Ho{}⏎h.f = none
+1:12 `nil` needs an `unsafe` block: `unsafe { nil }`	h := Ho{f: nil}⏎println(h)
+1:12 `nil` is not a value for `?fn ()`: use `none`	h := Ho{g: nil}⏎println(h)
+1:12 undefined name `h`	h := Ho{f: h.v}⏎println(h)
+2:5 `nil` needs an `unsafe` block: `unsafe { nil }`	mut f := ff⏎f = nil⏎f()
+-	mut f := ff⏎f = unsafe { nil }⏎f()
+-	f2(nil)
+-	f2(unsafe { nil })
+1:4 `f2` expects `fn ()` for `x`, not `none`	f2(none)
+-	@fn ()@return nil
+-	@fn ()@return unsafe { nil }
+-	o := [ff, nil]⏎println(o)
+-	o := if true { ff } else { nil }⏎o()
+3:7 assignment: expected a pointer, not `thread`	t := spawn ff()⏎mut h := Ho{}⏎h.v = t
+2:16 field `v`: expected a pointer, not `thread`	t := spawn ff()⏎mut h := Ho{v: t}⏎println(h)
+-	t := spawn ff()⏎f4(t)
+3:5 assignment: expected a pointer, not `thread`	t := spawn ff()⏎mut v := voidptr(0)⏎v = t⏎println(v)

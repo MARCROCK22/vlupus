@@ -1,0 +1,74 @@
+module main
+
+interface Aa { h() }
+struct Bb { s string }
+fn (b Bb) h() {}
+type Su = Bb | string
+type Li = []Bb
+type Si = int | Bb
+enum Ee { a b }
+struct Ho { la []Aa
+ ls []string
+ lb []Bb
+ lp []&Bb
+ lu []Su
+ li []int
+ lf []f64
+ l8 []u8
+ le []Ee
+ ll [][]int
+ l6 []i64
+ l2 [][]Bb
+ lx Li
+ lz []Si
+ lo []?int
+ lv []voidptr
+}
+===
+-	h := Ho{}⏎y := []Aa(h.la)⏎println(y)
+2:9 `[]Aa` cannot be cast to `Li`	h := Ho{}⏎y := Li(h.la)⏎println(y)
+-	h := Ho{}⏎y := []string(h.ls)⏎println(y)
+-	h := Ho{}⏎y := []Su(h.ls)⏎println(y)
+2:9 `[]string` cannot be cast to `Li`	h := Ho{}⏎y := Li(h.ls)⏎println(y)
+2:13 `[]string` cannot be cast to `[]?int`	h := Ho{}⏎y := []?int(h.ls)⏎println(y)
+-	h := Ho{}⏎y := []Aa(h.lb)⏎println(y)
+-	h := Ho{}⏎y := []Bb(h.lb)⏎println(y)
+-	h := Ho{}⏎y := []Su(h.lb)⏎println(y)
+-	h := Ho{}⏎y := Li(h.lb)⏎println(y)
+-	h := Ho{}⏎y := []Si(h.lb)⏎println(y)
+-	h := Ho{}⏎y := []Aa(h.lp)⏎println(y)
+-	h := Ho{}⏎y := []&Bb(h.lp)⏎println(y)
+2:9 `[]&Bb` cannot be cast to `Li`	h := Ho{}⏎y := Li(h.lp)⏎println(y)
+-	h := Ho{}⏎y := []voidptr(h.lp)⏎println(y)
+2:15 `[]Su` cannot be cast to `[]string`	h := Ho{}⏎y := []string(h.lu)⏎println(y)
+-	h := Ho{}⏎y := []Su(h.lu)⏎println(y)
+2:9 `[]Su` cannot be cast to `Li`	h := Ho{}⏎y := Li(h.lu)⏎println(y)
+-	h := Ho{}⏎y := []int(h.li)⏎println(y)
+2:9 `[]int` cannot be cast to `Li`	h := Ho{}⏎y := Li(h.li)⏎println(y)
+-	h := Ho{}⏎y := []Si(h.li)⏎println(y)
+2:11 `[]f64` cannot be cast to `[]Aa`	h := Ho{}⏎y := []Aa(h.lf)⏎println(y)
+-	h := Ho{}⏎y := []f64(h.lf)⏎println(y)
+2:9 `[]f64` cannot be cast to `Li`	h := Ho{}⏎y := Li(h.lf)⏎println(y)
+-	h := Ho{}⏎y := []u8(h.l8)⏎println(y)
+2:9 `[]u8` cannot be cast to `Li`	h := Ho{}⏎y := Li(h.l8)⏎println(y)
+-	h := Ho{}⏎y := []Si(h.l8)⏎println(y)
+2:16 `[]u8` cannot be cast to `[]voidptr`	h := Ho{}⏎y := []voidptr(h.l8)⏎println(y)
+-	h := Ho{}⏎y := []Ee(h.le)⏎println(y)
+2:9 `[]Ee` cannot be cast to `Li`	h := Ho{}⏎y := Li(h.le)⏎println(y)
+-	h := Ho{}⏎y := [][]int(h.ll)⏎println(y)
+2:11 `[][]int` cannot be cast to `[]Si`	h := Ho{}⏎y := []Si(h.ll)⏎println(y)
+-	h := Ho{}⏎y := []i64(h.l6)⏎println(y)
+-	h := Ho{}⏎y := []Si(h.l6)⏎println(y)
+2:12 `[][]Bb` cannot be cast to `[]i64`	h := Ho{}⏎y := []i64(h.l2)⏎println(y)
+-	h := Ho{}⏎y := [][]Bb(h.l2)⏎println(y)
+-	h := Ho{}⏎y := []Aa(h.lx)⏎println(y)
+-	h := Ho{}⏎y := []Bb(h.lx)⏎println(y)
+-	h := Ho{}⏎y := []Su(h.lx)⏎println(y)
+-	h := Ho{}⏎y := Li(h.lx)⏎println(y)
+-	h := Ho{}⏎y := []Si(h.lx)⏎println(y)
+2:13 `[]Si` cannot be cast to `[][]Bb`	h := Ho{}⏎y := [][]Bb(h.lz)⏎println(y)
+-	h := Ho{}⏎y := []Si(h.lz)⏎println(y)
+-	h := Ho{}⏎y := []?int(h.lo)⏎println(y)
+-	h := Ho{}⏎y := []&Bb(h.lv)⏎println(y)
+2:12 `[]voidptr` cannot be cast to `[]i64`	h := Ho{}⏎y := []i64(h.lv)⏎println(y)
+-	h := Ho{}⏎y := []voidptr(h.lv)⏎println(y)

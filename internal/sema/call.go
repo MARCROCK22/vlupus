@@ -69,6 +69,9 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		if m != nil && m.Obj == nil && sel.Sel.Name == "str" {
 			c.noText(sel, recv)
 		}
+		if name := sel.Sel.Name; m != nil && m.Obj == nil && (name == "type_name" || name == "type_idx") {
+			c.unlabeled(sel, recv)
+		}
 		if sel.Sel.Name == "str" && recv != nil && c.under(recv) == Char {
 			c.mistake(sel.Sel, "argument", noChar("str", c.text(sel.X)))
 		}
@@ -236,15 +239,20 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		return gives
 	}
 	if u, ok := c.base(ft).(*Fn); ok && u != nil {
+		if isA[*syntax.Ident](x.Fn) && !c.isReference(x.Fn) && c.plain() && isA[*Pointer](c.under(ft)) {
+			c.rule(x.Fn, Error, "not-callable", "`"+c.fmt(ft)+"` is a pointer to a function: follow it first, as in `(*"+c.text(x.Fn)+")(...)`")
+		}
 		return c.callFn(x, u, obj, nil)
 	}
-	if known(ft) && ft != Void {
+	if ft == Void && isA[*syntax.Call](bare(x.Fn)) { // f()()
+		c.noValue(x.Fn)
+	} else if known(ft) && ft != Void {
 		if b, ok := c.base(ft).(*Basic); ok && b != Voidptr && b != Nil && b != None {
 			c.errorf(x.Fn, "not-callable", "`"+c.fmt(settle(ft))+"` is not a function")
-		} else if b == nil {
-			c.notCallable(x.Fn, ft)
 		} else if isA[*syntax.Lit](x.Fn) { // nil, none
 			c.rule(x.Fn, Error, "not-callable", "`"+c.fmt(ft)+"` is not a function")
+		} else {
+			c.notCallable(x.Fn, ft)
 		}
 	}
 	if isA[*syntax.Ident](x.Fn) || isA[*syntax.ComptimeSelector](x.Fn) { // V looks at what is given to a method only if there is one
@@ -796,14 +804,26 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 			continue
 		}
 		if p == nil || foreign {
+			surely := foreign && !variadic && obj != nil && obj.Lang == "C" && c.decides(obj)
 			if r, ok := at.(*Result); ok && foreign {
 				c.mustUnwrap(a.X, r)
-			} else if foreign && !variadic && obj != nil && obj.Lang == "C" && c.misfits(pt, at) && c.decides(obj) {
+			} else if surely && at == Void {
+				c.noValue(a.X)
+			} else if surely && c.misfits(pt, at) {
 				c.misfit(a.X, pt, at, name, p, pos)
-			} else if foreign && !variadic && at == IntLit && pt != Voidptr && obj != nil && obj.Lang == "C" && c.decides(obj) {
+			} else if surely && at == IntLit && isNumber(c.under(pt)) {
 				c.inRange(a.X, pt, toPass)
-			} else if pt == Voidptr && foreign && !variadic && obj != nil && obj.Lang == "C" && c.decides(obj) && !strings.HasPrefix(obj.Name, "C.va_") && !strings.HasPrefix(obj.Name, "va_") {
-				c.withoutPlace(a, at, true)
+			} else if _, wrapped := unwrap(c.option(at)); surely && (wrapped || at == None) && !isOption(c.option(pt)) && !c.isIError(pt) {
+				if at == None {
+					c.misfit(a.X, pt, at, name, p, pos)
+				}
+				c.mustUnwrap(a.X, c.option(at))
+			} else if surely && pt == Voidptr {
+				if !strings.HasPrefix(obj.Name, "C.va_") && !strings.HasPrefix(obj.Name, "va_") {
+					c.withoutPlace(a, at, true)
+				}
+			} else if surely && c.plainlyOrUnsafe() && !c.failed(told) && !c.passesToC(a.X, pt, at) {
+				c.misfit(a.X, pt, at, name, p, pos)
 			}
 			continue
 		}
@@ -978,6 +998,10 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 			c.errorf(a.X, "mismatch", "`"+name+"` expects `"+c.fmt(pt)+"`, not `"+c.fmt(at)+"`: "+why)
 			return
 		}
+	}
+	if to, ok := c.under(pt).(*Pointer); ok && at == IntLit && c.plain() && isA[*syntax.If](bare(a.X)) && !isNumber(c.under(to.Elem)) { // which has no address
+		c.misfit(a.X, pt, Int, name, p, pos)
+		return
 	}
 	if c.asReference(a.X, pt, at) || !a.Mut && c.behind(a.X, pt, at, false) {
 		return
@@ -1297,8 +1321,15 @@ func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Me
 		out := &Array{settle(at)}
 		c.retype(sel.Sel, &Fn{Params: []Param{{Name: "callback", Type: &Fn{Params: []Param{{Type: elem}}, Ret: out.Elem}}}, Ret: out})
 		return out
-	case "filter", "any", "all":
-		if isLambda { // V does not look at what it gives
+	case "filter", "any", "all", "count":
+		if f, ok := at.(*Fn); ok && isLambda && f != nil {
+			at = f.Ret
+		}
+		if isLambda && known(at) && at != Void && c.told() == told && c.under(at) != Bool && c.natureOf(nil, at) != unclear {
+			c.mistake(arg, "condition", "`"+name+"` needs a `bool` for each element, not `"+c.fmt(settle(at))+"`")
+			break
+		}
+		if name == "count" || isLambda {
 			break
 		}
 		if b, ok := c.under(at).(*Basic); ok && b != Bool && b != Nil && b != Void || c.isStruct(at) {

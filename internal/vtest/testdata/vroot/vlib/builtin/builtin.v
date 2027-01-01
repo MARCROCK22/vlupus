@@ -94,6 +94,8 @@ pub:
 // EnumData is what `$for` goes over in the values of an enum.
 pub struct EnumData {
 pub:
-	name  string
-	value i64
+	name       string
+	value      i64
+	attrs      []string
+	attributes []VAttribute
 }

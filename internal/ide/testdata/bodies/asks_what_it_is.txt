@@ -1,0 +1,82 @@
+module main
+
+struct Bb { s string }
+interface Ii { s string }
+type Su = Bb | int
+type Al = Su
+type Ai = Ii
+type Ab = Bb
+type Os = ?Su
+enum Ee { a b }
+fn fo() ?Su { return Su(1) }
+fn fr() !Su { return Su(1) }
+fn fi(x Ii) {}
+fn fg[T](x T) { if x is int { println('a') } }
+fn fk[T](x T) { if x is T { println('a') } }
+struct Gg[T] { x T }
+struct Hh { mut: su Su ii Ii os ?Su n int p &Su = unsafe { nil } l []Su m map[string]Su }
+===
+2:4 `is` asks what a sum type or an interface holds, and `int` is neither	x := 1⏎if x is int { println(1) }
+2:9 `is` asks what a sum type or an interface holds, and `int` is neither	x := 1⏎println(x is int)
+2:9 `is` asks what a sum type or an interface holds, and `int` is neither	x := 1⏎println(x !is int)
+2:6 `is` asks what a sum type or an interface holds, and `int` is neither	x := 1⏎y := x is int⏎println(y)
+2:8 `is` asks what a sum type or an interface holds, and `int` is neither	x := 1⏎assert x is int
+2:5 `is` asks what a sum type or an interface holds, and `int` is neither	x := 1⏎for x is int { }
+2:4 `is` asks what a sum type or an interface holds, and `int` is neither	x := 1⏎if x is int && x > 2 { }
+2:13 `is` asks what a sum type or an interface holds, and `int` is neither	x := 1⏎if x > 2 || x is int { }
+2:6 `is` asks what a sum type or an interface holds, and `int` is neither	x := 1⏎if !(x is int) { }
+2:4 `is` asks what a sum type or an interface holds, and `Bb` is neither	x := Bb{}⏎if x is Bb { }
+2:4 `is` asks what a sum type or an interface holds, and `&Bb` is neither	x := &Bb{}⏎if x is Bb { }
+2:4 `is` asks what a sum type or an interface holds, and `Ab` is neither	x := Ab(Bb{})⏎if x is Bb { }
+-	x := Al(Su(1))⏎if x is Bb { }
+-	x := Ai(Bb{})⏎if x is Bb { }
+-	x := Su(1)⏎if x is int { if x is int { println(x) } }
+-	x := Su(1)⏎if x is int { if x is Bb { println(x) } }
+2:23 `f64` is not a variant of `Su`	x := Su(1)⏎if x is int { if x is f64 { println(x) } }
+-	mut x := Su(1)⏎if mut x is int { if x is int { println(x) } }
+-	x := Su(1)⏎if x is int && x is Bb { println(x) }
+-	x := Su(1)⏎if x is int || x is Bb { println(x) }
+-	x := Su(1)⏎if x !is int || x is int { println(x) }
+-	x := Su(1)⏎if x !is int { return }⏎if x is int { println(x) }
+-	x := Su(1)⏎match x { int { if x is int { println(x) } } else { } }
+-	x := Su(1)⏎match x { int { if x is Bb { println(x) } } else { } }
+-	x := Ii(Bb{})⏎if x is Bb { if x is Bb { println(x) } }
+-	x := Ii(Bb{})⏎if x is Bb { if x is Ii { println(x) } }
+-	x := Ii(Bb{})⏎if x is Ii { println(x) }
+-	x := fo() or { return }⏎if x is int { println(x) }
+2:4 `x` is `?Su`: handle the error with an `or {}` block, or propagate it with `?`	x := fo()⏎if x is int { println(x) }
+-	x := fo()⏎if x != none { if x is int { println(x) } }
+-	x := fo()⏎if x != none && x is int { println(x) }
+-	if x := fo() { if x is int { println(x) } }
+-	h := Hh{}⏎if h.su is int { println(h.su) }
+-	h := Hh{}⏎if h.su is int { if h.su is int { println(h.su) } }
+2:4 `is` asks what a sum type or an interface holds, and `int` is neither	h := Hh{}⏎if h.n is int { println(h.n) }
+-	h := Hh{}⏎if h.p is int { println(h.n) }
+-	h := Hh{}⏎if h.l[0] is int { println(h.n) }
+2:4 `is` asks what a sum type or an interface holds, and `[]Su` is neither	h := Hh{}⏎if h.l is int { println(h.n) }
+2:4 there is no `Su` for a key that is missing: say what to do then, as in `m[key] or { ... }`	h := Hh{}⏎if h.m['a'] is int { println(h.n) }
+2:4 `h.os` is `?Su`: handle the error with an `or {}` block, or propagate it with `?`	h := Hh{}⏎if h.os is int { println(h.n) }
+-	h := Hh{}⏎if *h.p is int { println(h.n) }
+-	h := Hh{}⏎p := &h.su⏎if p is int { println(h.n) }
+-	fg(1)
+-	fk(1)
+-	fg(Su(1))
+2:4 `is` asks what a sum type or an interface holds, and `int` is neither	x := Gg[int]{}⏎if x.x is int { }
+2:4 `is` asks what a sum type or an interface holds, and `Gg[int]` is neither	x := Gg[int]{}⏎if x is Gg[int] { }
+2:4 `is` asks what a sum type or an interface holds, and `Ee` is neither	x := Ee.a⏎if x is Ee { }
+2:4 `is` asks what a sum type or an interface holds, and `[]int` is neither	x := [1]⏎if x is []int { }
+2:9 unknown type `Foo`	x := 1⏎if x is Foo { }
+2:4 `is` asks what a sum type or an interface holds, and `voidptr` is neither	x := voidptr(0)⏎if x is int { }
+2:4 `is` asks what a sum type or an interface holds, and `voidptr` is neither	x := voidptr(0)⏎if x is voidptr { }
+2:4 `is` asks what a sum type or an interface holds, and `voidptr` is neither	x := voidptr(0)⏎if x is Bb { }
+1:6 unknown function of C `C.foo`: declare it, as in `fn C.foo(a int) int`	x := C.foo()⏎if x is int { }
+-	x := [Su(1)]⏎for y in x { if y is int { } }
+-	x := [Su(1)]⏎println(x.filter(it is int))
+2:18 `is` asks what a sum type or an interface holds, and `int` is neither	x := [1]⏎println(x.filter(it is int))
+2:15 `is` asks what a sum type or an interface holds, and `int` is neither	x := [1]⏎println(x.any(it is int))
+2:15 `is` asks what a sum type or an interface holds, and `int` is neither	x := [1]⏎println(x.map(it is int))
+2:4 `is` asks what a sum type or an interface holds, and `fn ()` is neither	x := fn () {}⏎if x is fn () { }
+1:14 undefined name `err`: an option says nothing about why it is empty, only a result `!T` does	fo() or { if err is Error { } }
+-	fr() or { if err is Error { } }
+1:21 `int` does not implement `IError`: it has no method `msg`	fr() or { if err is int { } }
+1:21 `Bb` does not implement `IError`: it has no method `msg`	fr() or { if err is Bb { } }

@@ -1,0 +1,263 @@
+module main
+
+interface Aa { h() }
+struct Bb { s string }
+struct Dd {}
+fn (b Bb) h() {}
+enum Ee { a b }
+@[flag]
+enum Fl { p q }
+type Su = Bb | string
+type In = int
+type St = string
+fn ff() {}
+fn fi(i int) int { return i }
+fn fo() ?int { return 1 }
+fn fr() !int { return 1 }
+fn fv() {}
+struct Ho {
+mut:
+	i int
+	u u8
+	j i64
+	w u64
+	s string
+	f f64
+	g f32
+	r rune
+	z bool
+	b Bb
+	d Dd
+	l []int
+	ls []string
+	lb []Bb
+	m map[string]int
+	o ?int
+	p &Bb = unsafe { nil }
+	pi &int = unsafe { nil }
+	v voidptr
+	n Su
+	a Aa
+	e Ee
+	fl Fl
+	t In
+	st St
+	c [3]int
+	ch chan int
+	fu fn () = ff
+	er IError
+	us usize
+	lp []&Bb
+	la []Aa
+	lv []voidptr
+	ln []Su
+	pl &map[string]int = unsafe { nil }
+	pb &u8 = unsafe { nil }
+	pc &char = unsafe { nil }
+	le []Ee
+	me map[Ee]int
+	un Un
+	th thread int
+	im i8
+	oa ?Bb
+}
+union Un { x int
+y f64 }
+fn g0(x int) {}
+fn g1(x u8) {}
+fn g2(x i64) {}
+fn g3(x u64) {}
+fn g4(x string) {}
+fn g5(x f64) {}
+fn g6(x f32) {}
+fn g7(x rune) {}
+fn g8(x bool) {}
+fn g9(x Bb) {}
+fn g10(x Dd) {}
+fn g11(x []int) {}
+fn g12(x []string) {}
+fn g13(x []Bb) {}
+fn g14(x map[string]int) {}
+fn g15(x ?int) {}
+fn g16(x &Bb) {}
+fn g17(x &int) {}
+fn g18(x voidptr) {}
+fn g19(x Su) {}
+fn g20(x Aa) {}
+fn g21(x Ee) {}
+fn g22(x Fl) {}
+fn g23(x In) {}
+fn g24(x St) {}
+fn g25(x [3]int) {}
+fn g26(x chan int) {}
+fn g27(x fn ()) {}
+fn g28(x IError) {}
+fn g29(x usize) {}
+fn g30(x []&Bb) {}
+fn g31(x []Aa) {}
+fn g32(x []voidptr) {}
+fn g33(x []Su) {}
+fn g34(x &map[string]int) {}
+fn g35(x &u8) {}
+fn g36(x &char) {}
+fn g37(x []Ee) {}
+fn g38(x map[Ee]int) {}
+fn g39(x Un) {}
+fn g40(x thread int) {}
+fn g41(x i8) {}
+fn g42(x ?Bb) {}
+===
+-	mut h := Ho{}⏎g0(h.t)
+-	mut h := Ho{}⏎g0(300)
+-	mut h := Ho{}⏎g1(h.u)
+2:4 a `u8` cannot be negative	mut h := Ho{}⏎g1(-1)
+-	mut h := Ho{}⏎g1(300)
+-	mut h := Ho{}⏎g1(if h.z { 1 } else { 2 })
+-	mut h := Ho{}⏎g2(h.w)
+-	mut h := Ho{}⏎g2(1)
+2:4 `.a` is a value of an enum, and this has to be `i64`	mut h := Ho{}⏎g2(.a)
+-	mut h := Ho{}⏎g2(1 + 2)
+2:4 `g3` expects `u64` for `x`, not `&int`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎g3(h.pi)
+-	mut h := Ho{}⏎g3(1)
+2:4 a `u64` cannot be negative	mut h := Ho{}⏎g3(-1)
+2:4 `g3` expects `u64` for `x`, not `&u8`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎g3(c"a")
+-	mut h := Ho{}⏎g3(if h.z { 1 } else { 2 })
+2:4 `g4` expects `string` for `x`, not `IError`: its text is `.msg()`	mut h := Ho{}⏎g4(h.er)
+-	mut h := Ho{}⏎g4("${h.i}")
+2:4 `g4` expects `string` for `x`, not `IError`: its text is `.msg()`	mut h := Ho{}⏎g4(error("a"))
+-	mut h := Ho{}⏎g5(h.g)
+-	mut h := Ho{}⏎g5(-1)
+-	mut h := Ho{}⏎g5(1 + 2)
+-	mut h := Ho{}⏎g6(h.g)
+2:4 `g6` expects `f32` for `x`, not `&u8`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎g6(h.pb)
+-	mut h := Ho{}⏎g6(-1)
+2:4 `.a` is a value of an enum, and this has to be `f32`	mut h := Ho{}⏎g6(.a)
+-	mut h := Ho{}⏎g6(1 + 2)
+-	mut h := Ho{}⏎g7(h.w)
+-	mut h := Ho{}⏎g7(h.im)
+-	mut h := Ho{}⏎g7(`a`)
+2:4 `g7` expects `rune` for `x`, not `&u8`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎g7(c"a")
+-	mut h := Ho{}⏎g8(true)
+-	mut h := Ho{}⏎g10(h.d)
+2:5 `g10` expects `Dd` for `x`, not `?int`	mut h := Ho{}⏎g10(fo())
+-	mut h := Ho{}⏎g11([]int{})
+2:6 element: expected `string`, not `int`	mut h := Ho{}⏎g12([1])
+2:5 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	mut h := Ho{}⏎g12(fr())
+2:5 a lambda can only be given for a function, and `[]string` is expected here	mut h := Ho{}⏎g12(|x| x)
+2:5 `g13` expects `[]Bb` for `x`, not `&char`	mut h := Ho{}⏎g13(h.pc)
+2:6 element: expected `Bb`, not `string`	mut h := Ho{}⏎g13(['a'])
+2:5 `int` is a type, not a value	mut h := Ho{}⏎g13(int)
+2:5 `h.fu()` does not return a value	mut h := Ho{}⏎g13(h.fu())
+-	mut h := Ho{}⏎g14(h.m)
+2:5 `.a` is a value of an enum, and this has to be `map[string]int`	mut h := Ho{}⏎g14(.a)
+-	mut h := Ho{}⏎g15(h.u)
+-	mut h := Ho{}⏎g15(h.o)
+2:5 expected `?int`, not `&u8`: give the value, with `*`	mut h := Ho{}⏎g15(h.pb)
+-	mut h := Ho{}⏎g15(1)
+-	mut h := Ho{}⏎g15(none)
+2:5 `.a` is a value of an enum, and this has to be `int`	mut h := Ho{}⏎g15(.a)
+2:5 expected `?int`, not `&u8`: give the value, with `*`	mut h := Ho{}⏎g15(c"a")
+-	mut h := Ho{}⏎g16(h.b)
+2:5 `nil` needs an `unsafe` block: `unsafe { nil }`	mut h := Ho{}⏎g16(nil)
+-	mut h := Ho{}⏎g16(unsafe { nil })
+-	mut h := Ho{}⏎g17(h.v)
+2:5 the result of an operation has no reference: keep it in a variable, and pass that	mut h := Ho{}⏎g17(-1)
+2:5 a value that is written in the call has no reference: keep it in a variable, and pass that	mut h := Ho{}⏎g17('a')
+2:5 `nil` needs an `unsafe` block: `unsafe { nil }`	mut h := Ho{}⏎g17(nil)
+-	mut h := Ho{}⏎g17(if h.z { 1 } else { 2 })
+-	mut h := Ho{}⏎g18(h.w)
+-	mut h := Ho{}⏎g18(h.r)
+-	mut h := Ho{}⏎g18(h.l)
+-	mut h := Ho{}⏎g18(h.o)
+-	mut h := Ho{}⏎g18(h.n)
+-	mut h := Ho{}⏎g18(h.t)
+-	mut h := Ho{}⏎g18(h.fu)
+-	mut h := Ho{}⏎g18(h.la)
+-	mut h := Ho{}⏎g18(h.pb)
+-	mut h := Ho{}⏎g18(h.un)
+2:5 `g18` expects a pointer, which a value written in the call does not have	mut h := Ho{}⏎g18(300)
+2:5 `g18` expects a pointer, which a value written in the call does not have	mut h := Ho{}⏎g18(1.0)
+2:5 `g18` expects a pointer, which a value written in the call does not have	mut h := Ho{}⏎g18(`a`)
+-	mut h := Ho{}⏎g18([1])
+-	mut h := Ho{}⏎g18([]int{})
+2:5 a `voidptr` refers to something, and this is in no variable: keep it in one, and pass `&` and its name	mut h := Ho{}⏎g18({"a": 1})
+2:5 a `voidptr` refers to something, and this is in no variable: keep it in one, and pass `&` and its name	mut h := Ho{}⏎g18(1 + 2)
+-	mut h := Ho{}⏎g18(|x| x)
+2:5 a `voidptr` refers to something, and this is in no variable: keep it in one, and pass `&` and its name	mut h := Ho{}⏎g18(error("a"))
+-	mut h := Ho{}⏎g19(h.p)
+2:5 `g19` expects `Su` for `x`, not `IError`	mut h := Ho{}⏎g19(h.er)
+-	mut h := Ho{}⏎g19(Bb{})
+2:5 `g19` expects `Su` for `x`, not `IError`	mut h := Ho{}⏎g19(error("a"))
+2:5 `g20` expects `Aa` for `x`, not `voidptr`: nobody knows what it points to	mut h := Ho{}⏎g20(h.v)
+-	mut h := Ho{}⏎g20(h.a)
+2:5 `g20` expects `Aa` for `x`, not `&map[string]int`: for an interface, it has no method `h`	mut h := Ho{}⏎g20(h.pl)
+2:5 `g20` expects `Aa` for `x`, not `?Bb`	mut h := Ho{}⏎g20(h.oa)
+2:5 `g20` expects `Aa` for `x`, not `int`: it has no method `h`	mut h := Ho{}⏎g20(-1)
+2:5 `g20` expects `Aa` for `x`, not `voidptr`: only a reference, as `&Aa`, can be `nil`	mut h := Ho{}⏎g20(nil)
+2:5 `.a` is a value of an enum, and this has to be `Aa`	mut h := Ho{}⏎g20(.a)
+2:5 `g20` expects `Aa`, not `fn ()`: a function implements no interface	mut h := Ho{}⏎g20(ff)
+2:5 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	mut h := Ho{}⏎g20(fr())
+2:5 `g20` expects `Aa` for `x`, not `voidptr`: only a reference, as `&Aa`, can be `nil`	mut h := Ho{}⏎g20(unsafe { nil })
+2:5 a lambda can only be given for a function, and `Aa` is expected here	mut h := Ho{}⏎g20(|x| x)
+2:5 `g20` expects `Aa` for `x`, not `IError`	mut h := Ho{}⏎g20(error("a"))
+-	mut h := Ho{}⏎g21(.a)
+-	mut h := Ho{}⏎g22(h.w)
+-	mut h := Ho{}⏎g22(h.pb)
+-	mut h := Ho{}⏎g22(300)
+2:6 enum `Fl` has no value `a`	mut h := Ho{}⏎g22(.a)
+-	mut h := Ho{}⏎g23(h.i)
+-	mut h := Ho{}⏎g23(h.im)
+-	mut h := Ho{}⏎g23(`a`)
+-	mut h := Ho{}⏎g24(h.st)
+2:5 `g24` expects `St` for `x`, not `IError`	mut h := Ho{}⏎g24(h.er)
+2:5 argument: expected `[3]int`, and this has 1 element	mut h := Ho{}⏎g25([1])
+2:5 argument: expected `[3]int`, and this has 1 element	mut h := Ho{}⏎g25(['a'])
+-	mut h := Ho{}⏎g26(h.ch)
+2:5 `g26` expects `chan int` for `x`, not `?Bb`	mut h := Ho{}⏎g26(h.oa)
+2:5 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	mut h := Ho{}⏎g26(fr())
+-	mut h := Ho{}⏎g27(ff)
+2:5 `int` is a type, not a value	mut h := Ho{}⏎g27(int)
+2:5 this lambda takes 1 value, but `fn ()` is given 0	mut h := Ho{}⏎g27(|x| x)
+2:5 `h.fu()` does not return a value	mut h := Ho{}⏎g27(h.fu())
+2:5 `g28` expects `IError` for `x`, not `voidptr`: nobody knows what it points to	mut h := Ho{}⏎g28(h.v)
+2:5 `g28` expects `IError` for `x`, not `Su`: it has no method `msg`	mut h := Ho{}⏎g28(h.n)
+2:5 `g28` expects `IError` for `x`, not `[3]int`: for an interface, it has no method `msg`	mut h := Ho{}⏎g28(h.c)
+2:5 `g28` expects `IError`, not `fn ()`: a function implements no interface	mut h := Ho{}⏎g28(h.fu)
+2:5 `g28` expects `IError` for `x`, not `?Bb`	mut h := Ho{}⏎g28(h.oa)
+2:5 `g28` expects `IError` for `x`, not `voidptr`: only a reference, as `&IError`, can be `nil`	mut h := Ho{}⏎g28(nil)
+-	mut h := Ho{}⏎g28(none)
+2:5 `.a` is a value of an enum, and this has to be `IError`	mut h := Ho{}⏎g28(.a)
+2:5 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	mut h := Ho{}⏎g28(fr())
+2:5 `g28` expects `IError` for `x`, not `[]int`: for an interface, it has no method `msg`	mut h := Ho{}⏎g28([]int{})
+2:5 `g28` expects `IError`, not `fn ()`: a function implements no interface	mut h := Ho{}⏎g28(fn () {})
+2:5 a lambda can only be given for a function, and `IError` is expected here	mut h := Ho{}⏎g28(|x| x)
+2:5 `g28` expects `IError` for `x`, not `&Bb`: it has no method `msg`	mut h := Ho{}⏎g28(&h.b)
+-	mut h := Ho{}⏎g29(h.us)
+2:5 `g29` expects `usize` for `x`, not `&u8`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎g29(h.pb)
+2:5 a `usize` cannot be negative	mut h := Ho{}⏎g29(-1)
+2:5 a lambda can only be given for a function, and `usize` is expected here	mut h := Ho{}⏎g29(|x| x)
+2:5 `g30` expects `[]&Bb` for `x`, not `u64`	mut h := Ho{}⏎g30(h.w)
+2:6 element: expected `&Bb`, not `int`	mut h := Ho{}⏎g30([1])
+2:6 element: expected `&Bb`, not `string`	mut h := Ho{}⏎g30(['a'])
+2:5 `.a` is a value of an enum, and this has to be `[]&Bb`	mut h := Ho{}⏎g30(.a)
+2:6 element: expected `Aa`, not `int`: it has no method `h`	mut h := Ho{}⏎g31([1])
+2:6 element: expected `Aa`, not `string`: it has no method `h`	mut h := Ho{}⏎g31(['a'])
+2:6 this array holds `voidptr`, not `int`	mut h := Ho{}⏎g32([1])
+2:6 this array holds `voidptr`, not `string`	mut h := Ho{}⏎g32(['a'])
+2:5 `nil` needs an `unsafe` block: `unsafe { nil }`	mut h := Ho{}⏎g34(nil)
+2:5 the result of an operation has no reference: keep it in a variable, and pass that	mut h := Ho{}⏎g34(1 + 2)
+2:5 a value that is written in the call has no reference: keep it in a variable, and pass that	mut h := Ho{}⏎g35(300)
+2:5 the result of an operation has no reference: keep it in a variable, and pass that	mut h := Ho{}⏎g36(-1)
+2:5 a value that is written in the call has no reference: keep it in a variable, and pass that	mut h := Ho{}⏎g36(true)
+2:6 element: expected `Ee`, not `int`	mut h := Ho{}⏎g37([1])
+2:6 key: expected `Ee`, not `string`	mut h := Ho{}⏎g38({"a": 1})
+2:5 `.a` is a value of an enum, and this has to be `thread int`	mut h := Ho{}⏎g40(.a)
+2:5 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	mut h := Ho{}⏎g40(fr())
+2:5 `g41` expects `i8` for `x`, not `&u8`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎g41(h.pb)
+2:5 `g41` expects `i8` for `x`, not `?Bb`	mut h := Ho{}⏎g41(h.oa)
+2:5 `int` is a type, not a value	mut h := Ho{}⏎g41(int)
+2:5 `h.fu()` does not return a value	mut h := Ho{}⏎g41(h.fu())
+2:5 expected `?Bb`, not `&int`: give the value, with `*`	mut h := Ho{}⏎g42(h.pi)
+2:5 expected `?Bb`, not `&u8`: give the value, with `*`	mut h := Ho{}⏎g42(c"a")
+2:5 `g42` expects `?Bb` for `x`, not `int`	mut h := Ho{}⏎g42(if h.z { 1 } else { 2 })
+2:5 a lambda can only be given for a function, and `?Bb` is expected here	mut h := Ho{}⏎g42(|x| x)

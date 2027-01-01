@@ -1,0 +1,222 @@
+module main
+
+interface Aa { h() }
+struct Bb { s string }
+struct Dd {}
+fn (b Bb) h() {}
+enum Ee { a b }
+@[flag]
+enum Fl { p q }
+type Su = Bb | string
+type In = int
+type St = string
+fn ff() {}
+fn fi(i int) int { return i }
+fn fo() ?int { return 1 }
+fn fr() !int { return 1 }
+fn fv() {}
+struct Ho {
+mut:
+	i int
+	u u8
+	j i64
+	w u64
+	s string
+	f f64
+	g f32
+	r rune
+	z bool
+	b Bb
+	d Dd
+	l []int
+	ls []string
+	lb []Bb
+	m map[string]int
+	o ?int
+	p &Bb = unsafe { nil }
+	pi &int = unsafe { nil }
+	v voidptr
+	n Su
+	a Aa
+	e Ee
+	fl Fl
+	t In
+	st St
+	c [3]int
+	ch chan int
+	fu fn () = ff
+	er IError
+	us usize
+	lp []&Bb
+	la []Aa
+	lv []voidptr
+	ln []Su
+	pl &map[string]int = unsafe { nil }
+	pb &u8 = unsafe { nil }
+	pc &char = unsafe { nil }
+	le []Ee
+	me map[Ee]int
+	un Un
+	th thread int
+	im i8
+	oa ?Bb
+}
+union Un { x int
+y f64 }
+===
+-	mut h := Ho{}⏎y := h.s[h.j]⏎println(y)
+-	mut h := Ho{}⏎y := h.s[h.e]⏎println(y)
+-	mut h := Ho{}⏎y := h.s[h.us]⏎println(y)
+-	mut h := Ho{}⏎y := h.s[300]⏎println(y)
+2:10 this is a function, not what it returns: call it with `ff()`	mut h := Ho{}⏎y := h.s[ff]⏎println(y)
+-	mut h := Ho{}⏎y := h.s[if h.z { 1 } else { 2 }]⏎println(y)
+2:10 an index must be an integer, not a lambda	mut h := Ho{}⏎y := h.s[|x| x]⏎println(y)
+2:10 `h.fu()` does not return a value	mut h := Ho{}⏎y := h.s[h.fu()]⏎println(y)
+2:10 an index must be an integer, not `IError`	mut h := Ho{}⏎y := h.s[error("a")]⏎println(y)
+2:6 `rune` cannot be indexed	mut h := Ho{}⏎y := h.r[-1]⏎println(y)
+2:6 `rune` cannot be indexed	mut h := Ho{}⏎y := h.r[fr()]⏎println(y)
+2:6 `rune` cannot be indexed	mut h := Ho{}⏎y := h.r[int]⏎println(y)
+2:6 `rune` cannot be indexed	mut h := Ho{}⏎y := h.r[if h.z { 1 } else { 2 }]⏎println(y)
+2:6 `rune` cannot be indexed	mut h := Ho{}⏎y := h.r[error("a")]⏎println(y)
+-	mut h := Ho{}⏎y := h.l[h.j]⏎println(y)
+-	mut h := Ho{}⏎y := h.l[h.e]⏎println(y)
+-	mut h := Ho{}⏎y := h.l[h.us]⏎println(y)
+-	mut h := Ho{}⏎y := h.l[300]⏎println(y)
+-	mut h := Ho{}⏎y := h.l[if h.z { 1 } else { 2 }]⏎println(y)
+-	mut h := Ho{}⏎y := h.ls[h.j]⏎println(y)
+-	mut h := Ho{}⏎y := h.ls[h.e]⏎println(y)
+-	mut h := Ho{}⏎y := h.ls[h.us]⏎println(y)
+-	mut h := Ho{}⏎y := h.ls[300]⏎println(y)
+-	mut h := Ho{}⏎y := h.ls[if h.z { 1 } else { 2 }]⏎println(y)
+-	mut h := Ho{}⏎y := h.lb[h.j]⏎println(y)
+-	mut h := Ho{}⏎y := h.lb[h.e]⏎println(y)
+-	mut h := Ho{}⏎y := h.lb[h.us]⏎println(y)
+2:11 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := h.lb[h.oa]⏎println(y)
+2:11 an index cannot be negative: `#[]` counts from the end	mut h := Ho{}⏎y := h.lb[-1]⏎println(y)
+-	mut h := Ho{}⏎y := h.lb[300]⏎println(y)
+2:11 an index must be an integer, not `none`	mut h := Ho{}⏎y := h.lb[none]⏎println(y)
+2:11 `.a` is a value of an enum, and this has to be `int`	mut h := Ho{}⏎y := h.lb[.a]⏎println(y)
+2:11 this is a function, not what it returns: call it with `ff()`	mut h := Ho{}⏎y := h.lb[ff]⏎println(y)
+2:11 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	mut h := Ho{}⏎y := h.lb[fr()]⏎println(y)
+-	mut h := Ho{}⏎y := h.lb[if h.z { 1 } else { 2 }]⏎println(y)
+2:11 an index must be an integer, not a lambda	mut h := Ho{}⏎y := h.lb[|x| x]⏎println(y)
+2:11 `h.fu()` does not return a value	mut h := Ho{}⏎y := h.lb[h.fu()]⏎println(y)
+2:10 key: expected `string`, not `IError`: its text is `.msg()`	mut h := Ho{}⏎y := h.m[h.er]⏎println(y)
+-	mut h := Ho{}⏎y := h.m['a']⏎println(y)
+2:10 `.a` is a value of an enum, and this has to be `string`	mut h := Ho{}⏎y := h.m[.a]⏎println(y)
+2:10 key: expected `string`, not `?int`	mut h := Ho{}⏎y := h.m[fo()]⏎println(y)
+2:10 `int` is a type, not a value	mut h := Ho{}⏎y := h.m[int]⏎println(y)
+2:10 a lambda can only be given for a function, and `string` is expected here	mut h := Ho{}⏎y := h.m[|x| x]⏎println(y)
+2:10 `h.fu()` does not return a value	mut h := Ho{}⏎y := h.m[h.fu()]⏎println(y)
+2:10 key: expected `string`, not `IError`: its text is `.msg()`	mut h := Ho{}⏎y := h.m[error("a")]⏎println(y)
+2:6 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := h.o['a']⏎println(y)
+2:10 a pointer can only be indexed in an `unsafe` block	mut h := Ho{}⏎y := h.pi['a']⏎println(y)
+2:9 `voidptr` cannot be indexed: convert it first, for example to `&u8`	mut h := Ho{}⏎y := h.v[h.t]⏎println(y)
+2:9 `voidptr` cannot be indexed: convert it first, for example to `&u8`	mut h := Ho{}⏎y := h.v[1.0]⏎println(y)
+2:9 `voidptr` cannot be indexed: convert it first, for example to `&u8`	mut h := Ho{}⏎y := h.v[&h.b]⏎println(y)
+2:6 `Fl` cannot be indexed	mut h := Ho{}⏎y := h.fl[-1]⏎println(y)
+2:6 `Fl` cannot be indexed	mut h := Ho{}⏎y := h.fl[fr()]⏎println(y)
+2:6 `Fl` cannot be indexed	mut h := Ho{}⏎y := h.fl[int]⏎println(y)
+2:6 `Fl` cannot be indexed	mut h := Ho{}⏎y := h.fl[if h.z { 1 } else { 2 }]⏎println(y)
+2:6 `Fl` cannot be indexed	mut h := Ho{}⏎y := h.fl[error("a")]⏎println(y)
+-	mut h := Ho{}⏎y := h.st[h.u]⏎println(y)
+-	mut h := Ho{}⏎y := h.st[h.r]⏎println(y)
+-	mut h := Ho{}⏎y := h.st[h.t]⏎println(y)
+-	mut h := Ho{}⏎y := h.st[1]⏎println(y)
+2:11 this is a function, not what it returns: call it with `ff()`	mut h := Ho{}⏎y := h.st[ff]⏎println(y)
+-	mut h := Ho{}⏎y := h.st[1 + 2]⏎println(y)
+2:11 an index must be an integer, not a lambda	mut h := Ho{}⏎y := h.st[|x| x]⏎println(y)
+2:11 `h.fu()` does not return a value	mut h := Ho{}⏎y := h.st[h.fu()]⏎println(y)
+2:11 an index must be an integer, not `IError`	mut h := Ho{}⏎y := h.st[error("a")]⏎println(y)
+-	mut h := Ho{}⏎y := h.c[h.u]⏎println(y)
+-	mut h := Ho{}⏎y := h.c[h.r]⏎println(y)
+2:10 an index must be an integer, not `Aa`	mut h := Ho{}⏎y := h.c[h.a]⏎println(y)
+-	mut h := Ho{}⏎y := h.c[h.t]⏎println(y)
+-	mut h := Ho{}⏎y := h.c[1]⏎println(y)
+2:10 this array has 3 elements, and the first one is at 0	mut h := Ho{}⏎y := h.c[300]⏎println(y)
+-	mut h := Ho{}⏎y := h.c[if h.z { 1 } else { 2 }]⏎println(y)
+2:10 a function value cannot be indexed, and it takes no types	mut h := Ho{}⏎y := h.fu[h.r]⏎println(y)
+2:10 a function value cannot be indexed, and it takes no types	mut h := Ho{}⏎y := h.fu[h.o]⏎println(y)
+2:10 a function value cannot be indexed, and it takes no types	mut h := Ho{}⏎y := h.fu[h.st]⏎println(y)
+2:10 a function value cannot be indexed, and it takes no types	mut h := Ho{}⏎y := h.fu[h.im]⏎println(y)
+2:10 a function value cannot be indexed, and it takes no types	mut h := Ho{}⏎y := h.fu[h.oa]⏎println(y)
+2:10 a function value cannot be indexed, and it takes no types	mut h := Ho{}⏎y := h.fu[-1]⏎println(y)
+2:10 a function value cannot be indexed, and it takes no types	mut h := Ho{}⏎y := h.fu[1.5]⏎println(y)
+2:10 a function value cannot be indexed, and it takes no types	mut h := Ho{}⏎y := h.fu[none]⏎println(y)
+2:10 a function value cannot be indexed, and it takes no types	mut h := Ho{}⏎y := h.fu[Bb]⏎println(y)
+2:10 a function value cannot be indexed, and it takes no types	mut h := Ho{}⏎y := h.fu[int]⏎println(y)
+2:10 a function value cannot be indexed, and it takes no types	mut h := Ho{}⏎y := h.fu[1 + 2]⏎println(y)
+2:10 a function value cannot be indexed, and it takes no types	mut h := Ho{}⏎y := h.fu[&h.b]⏎println(y)
+-	mut h := Ho{}⏎y := h.lp[h.j]⏎println(y)
+-	mut h := Ho{}⏎y := h.lp[h.e]⏎println(y)
+-	mut h := Ho{}⏎y := h.lp[h.us]⏎println(y)
+-	mut h := Ho{}⏎y := h.lp[300]⏎println(y)
+-	mut h := Ho{}⏎y := h.lp[if h.z { 1 } else { 2 }]⏎println(y)
+-	mut h := Ho{}⏎y := h.la[h.j]⏎println(y)
+-	mut h := Ho{}⏎y := h.la[h.e]⏎println(y)
+-	mut h := Ho{}⏎y := h.la[h.us]⏎println(y)
+2:11 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := h.la[h.oa]⏎println(y)
+2:11 an index cannot be negative: `#[]` counts from the end	mut h := Ho{}⏎y := h.la[-1]⏎println(y)
+-	mut h := Ho{}⏎y := h.la[300]⏎println(y)
+2:11 an index must be an integer, not `none`	mut h := Ho{}⏎y := h.la[none]⏎println(y)
+2:11 `.a` is a value of an enum, and this has to be `int`	mut h := Ho{}⏎y := h.la[.a]⏎println(y)
+2:11 this is a function, not what it returns: call it with `ff()`	mut h := Ho{}⏎y := h.la[ff]⏎println(y)
+2:11 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	mut h := Ho{}⏎y := h.la[fr()]⏎println(y)
+-	mut h := Ho{}⏎y := h.la[if h.z { 1 } else { 2 }]⏎println(y)
+2:11 an index must be an integer, not a lambda	mut h := Ho{}⏎y := h.la[|x| x]⏎println(y)
+2:11 `h.fu()` does not return a value	mut h := Ho{}⏎y := h.la[h.fu()]⏎println(y)
+-	mut h := Ho{}⏎y := h.lv[h.j]⏎println(y)
+-	mut h := Ho{}⏎y := h.lv[h.e]⏎println(y)
+-	mut h := Ho{}⏎y := h.lv[h.us]⏎println(y)
+2:11 an index must be an integer, not `thread int`	mut h := Ho{}⏎y := h.lv[h.th]⏎println(y)
+-	mut h := Ho{}⏎y := h.lv[300]⏎println(y)
+2:11 `int` is a type, not a value	mut h := Ho{}⏎y := h.lv[int]⏎println(y)
+-	mut h := Ho{}⏎y := h.lv[if h.z { 1 } else { 2 }]⏎println(y)
+-	mut h := Ho{}⏎y := h.ln[h.j]⏎println(y)
+-	mut h := Ho{}⏎y := h.ln[h.e]⏎println(y)
+-	mut h := Ho{}⏎y := h.ln[h.us]⏎println(y)
+-	mut h := Ho{}⏎y := h.ln[300]⏎println(y)
+-	mut h := Ho{}⏎y := h.ln[if h.z { 1 } else { 2 }]⏎println(y)
+2:10 a pointer can only be indexed in an `unsafe` block	mut h := Ho{}⏎y := h.pb[h.t]⏎println(y)
+2:10 a pointer can only be indexed in an `unsafe` block	mut h := Ho{}⏎y := h.pc[h.fu()]⏎println(y)
+-	mut h := Ho{}⏎y := h.le[h.j]⏎println(y)
+-	mut h := Ho{}⏎y := h.le[h.e]⏎println(y)
+-	mut h := Ho{}⏎y := h.le[h.us]⏎println(y)
+-	mut h := Ho{}⏎y := h.le[300]⏎println(y)
+2:11 this is a function, not what it returns: call it with `ff()`	mut h := Ho{}⏎y := h.le[ff]⏎println(y)
+-	mut h := Ho{}⏎y := h.le[if h.z { 1 } else { 2 }]⏎println(y)
+2:11 an index must be an integer, not a lambda	mut h := Ho{}⏎y := h.le[|x| x]⏎println(y)
+2:11 `h.fu()` does not return a value	mut h := Ho{}⏎y := h.le[h.fu()]⏎println(y)
+2:11 key: expected `Ee`, not `int`	mut h := Ho{}⏎y := h.me[h.i]⏎println(y)
+2:11 key: expected `Ee`, not `?int`	mut h := Ho{}⏎y := h.me[fo()]⏎println(y)
+2:11 key: expected `Ee`, not `string`	mut h := Ho{}⏎y := h.me["${h.i}"]⏎println(y)
+2:11 a lambda can only be given for a function, and `Ee` is expected here	mut h := Ho{}⏎y := h.me[|x| x]⏎println(y)
+2:11 `h.fu()` does not return a value	mut h := Ho{}⏎y := h.me[h.fu()]⏎println(y)
+2:6 `i8` cannot be indexed	mut h := Ho{}⏎y := h.im[-1]⏎println(y)
+2:6 `i8` cannot be indexed	mut h := Ho{}⏎y := h.im[fr()]⏎println(y)
+2:6 `i8` cannot be indexed	mut h := Ho{}⏎y := h.im[int]⏎println(y)
+2:6 `i8` cannot be indexed	mut h := Ho{}⏎y := h.im[if h.z { 1 } else { 2 }]⏎println(y)
+2:6 `i8` cannot be indexed	mut h := Ho{}⏎y := h.im[error("a")]⏎println(y)
+2:6 `Bb` cannot be indexed	mut h := Ho{}⏎y := h.oa[h.t]⏎println(y)
+2:6 `Bb` cannot be indexed	mut h := Ho{}⏎y := h.oa[h.fu()]⏎println(y)
+-	mut h := Ho{}⏎y := 'abc'[h.i]⏎println(y)
+-	mut h := Ho{}⏎y := 'abc'[h.w]⏎println(y)
+-	mut h := Ho{}⏎y := 'abc'[h.fl]⏎println(y)
+-	mut h := Ho{}⏎y := 'abc'[h.im]⏎println(y)
+2:12 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := 'abc'[h.oa]⏎println(y)
+2:12 an index cannot be negative: `#[]` counts from the end	mut h := Ho{}⏎y := 'abc'[-1]⏎println(y)
+2:12 an index must be an integer, not `none`	mut h := Ho{}⏎y := 'abc'[none]⏎println(y)
+2:12 `.a` is a value of an enum, and this has to be `int`	mut h := Ho{}⏎y := 'abc'[.a]⏎println(y)
+2:12 this is a function, not what it returns: call it with `ff()`	mut h := Ho{}⏎y := 'abc'[ff]⏎println(y)
+2:12 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	mut h := Ho{}⏎y := 'abc'[fr()]⏎println(y)
+2:12 an index must be an integer, not a lambda	mut h := Ho{}⏎y := 'abc'[|x| x]⏎println(y)
+2:12 `h.fu()` does not return a value	mut h := Ho{}⏎y := 'abc'[h.fu()]⏎println(y)
+2:12 an index must be an integer, not `IError`	mut h := Ho{}⏎y := 'abc'[error("a")]⏎println(y)
+2:10 `int` is a type, not a value	mut h := Ho{}⏎y := [1][int]⏎println(y)
+2:10 an index must be an integer, not `IError`	mut h := Ho{}⏎y := [1][error("a")]⏎println(y)
+2:15 key: expected `string`, not `IError`: its text is `.msg()`	mut h := Ho{}⏎y := {"a": 1}[h.er]⏎println(y)
+2:15 `.a` is a value of an enum, and this has to be `string`	mut h := Ho{}⏎y := {"a": 1}[.a]⏎println(y)
+2:15 key: expected `string`, not `?int`	mut h := Ho{}⏎y := {"a": 1}[fo()]⏎println(y)
+2:15 key: expected `string`, not `&u8`	mut h := Ho{}⏎y := {"a": 1}[c"a"]⏎println(y)
+2:15 a lambda can only be given for a function, and `string` is expected here	mut h := Ho{}⏎y := {"a": 1}[|x| x]⏎println(y)
+2:15 `h.fu()` does not return a value	mut h := Ho{}⏎y := {"a": 1}[h.fu()]⏎println(y)

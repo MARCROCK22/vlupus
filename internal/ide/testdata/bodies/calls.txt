@@ -1,0 +1,202 @@
+module main
+
+interface Aa { h() }
+struct Bb { s string }
+struct Dd {}
+fn (b Bb) h() {}
+enum Ee { a b }
+@[flag]
+enum Fl { p q }
+type Su = Bb | string
+type In = int
+type St = string
+fn ff() {}
+fn fi(i int) int { return i }
+fn fo() ?int { return 1 }
+fn fr() !int { return 1 }
+fn fv() {}
+struct Ho {
+mut:
+	i int
+	u u8
+	j i64
+	w u64
+	s string
+	f f64
+	g f32
+	r rune
+	z bool
+	b Bb
+	d Dd
+	l []int
+	ls []string
+	lb []Bb
+	m map[string]int
+	o ?int
+	p &Bb = unsafe { nil }
+	pi &int = unsafe { nil }
+	v voidptr
+	n Su
+	a Aa
+	e Ee
+	fl Fl
+	t In
+	st St
+	c [3]int
+	ch chan int
+	fu fn () = ff
+	er IError
+	us usize
+	lp []&Bb
+	la []Aa
+	lv []voidptr
+	ln []Su
+	pl &map[string]int = unsafe { nil }
+	pb &u8 = unsafe { nil }
+	pc &char = unsafe { nil }
+	le []Ee
+	me map[Ee]int
+	un Un
+	th thread int
+	im i8
+	oa ?Bb
+}
+type Vp = voidptr
+type Fa = fn ()
+struct Cb {
+	a ?fn ()
+	b &fn () = unsafe { nil }
+	c []fn ()
+	d map[string]fn ()
+	e Fa = ff
+	f ?Fa
+	g [2]fn ()
+	h []?fn ()
+	i map[string]?fn ()
+	j Vp
+	k chan int
+	l []int
+}
+fn (b &Bb) ptr() {}
+fn gen[T](x T) { println(x) }
+union Un { x int
+y f64 }
+===
+3:1 `c.a` is `?fn ()`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎mut c := Cb{}⏎c.a()
+-	mut h := Ho{}⏎mut c := Cb{}⏎c.b()
+3:1 `[]fn ()` is not a function	mut h := Ho{}⏎mut c := Cb{}⏎c.c()
+3:1 `map[string]fn ()` is not a function	mut h := Ho{}⏎mut c := Cb{}⏎c.d()
+-	mut h := Ho{}⏎mut c := Cb{}⏎c.e()
+3:1 `c.f` is `?Fa`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎mut c := Cb{}⏎c.f()
+3:1 `[2]fn ()` is not a function	mut h := Ho{}⏎mut c := Cb{}⏎c.g()
+3:1 `c.h[0]` is `?fn ()`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎mut c := Cb{}⏎c.h[0]()
+3:1 this is `?fn ()`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎mut c := Cb{}⏎c.i['a']()
+-	mut h := Ho{}⏎mut c := Cb{}⏎c.c[0]()
+3:1 there is no `fn ()` for a key that is missing: say what to do then, as in `m[key] or { ... }`	mut h := Ho{}⏎mut c := Cb{}⏎c.d['a']()
+3:1 `Vp` is not a function	mut h := Ho{}⏎mut c := Cb{}⏎c.j()
+3:1 `chan int` is not a function	mut h := Ho{}⏎mut c := Cb{}⏎c.k()
+3:1 `int` is not a function	mut h := Ho{}⏎mut c := Cb{}⏎c.l[0]()
+3:1 `int` is not a function	mut h := Ho{}⏎mut c := Cb{}⏎h.m['a']()
+3:1 `int` is not a function	mut h := Ho{}⏎mut c := Cb{}⏎h.l[0]()
+3:1 `string` is not a function	mut h := Ho{}⏎mut c := Cb{}⏎h.b.s()
+3:1 `voidptr` is not a function	mut h := Ho{}⏎mut c := Cb{}⏎h.v()
+4:1 `voidptr` is not a function	mut h := Ho{}⏎mut c := Cb{}⏎v := h.v⏎v()
+4:1 `Bb` is not a function	mut h := Ho{}⏎mut c := Cb{}⏎v := h.b⏎v()
+4:1 `int` is not a function	mut h := Ho{}⏎mut c := Cb{}⏎v := h.o⏎v()
+4:1 `&int` is not a function	mut h := Ho{}⏎mut c := Cb{}⏎v := h.pi⏎v()
+4:1 `Ee` is not a function	mut h := Ho{}⏎mut c := Cb{}⏎v := h.e⏎v()
+4:1 `Su` is not a function	mut h := Ho{}⏎mut c := Cb{}⏎v := h.n⏎v()
+4:1 `Aa` is not a function	mut h := Ho{}⏎mut c := Cb{}⏎v := h.a⏎v()
+4:1 `IError` is not a function	mut h := Ho{}⏎mut c := Cb{}⏎v := h.er⏎v()
+4:1 `chan int` is not a function	mut h := Ho{}⏎mut c := Cb{}⏎v := h.ch⏎v()
+4:1 `thread int` is not a function	mut h := Ho{}⏎mut c := Cb{}⏎v := h.th⏎v()
+4:1 `[]&Bb` is not a function	mut h := Ho{}⏎mut c := Cb{}⏎v := h.lp⏎v()
+4:1 `v` is `?fn ()`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎mut c := Cb{}⏎v := c.a⏎v()
+4:1 `&fn ()` is a pointer to a function: follow it first, as in `(*v)(...)`	mut h := Ho{}⏎mut c := Cb{}⏎v := c.b⏎v()
+4:1 `Vp` is not a function	mut h := Ho{}⏎mut c := Cb{}⏎v := c.j⏎v()
+3:1 `Bb` is not a function	mut h := Ho{}⏎mut c := Cb{}⏎(h.b)()
+-	mut h := Ho{}⏎mut c := Cb{}⏎(c.e)()
+-	mut h := Ho{}⏎mut c := Cb{}⏎(h.fu)()
+3:3 `Cb` has no field or method `Dd`	mut h := Ho{}⏎mut c := Cb{}⏎c.Dd()
+3:5 a function value cannot be indexed, and it takes no types	mut h := Ho{}⏎mut c := Cb{}⏎h.fu[int]()
+3:1 `ff` has no type parameters	mut h := Ho{}⏎mut c := Cb{}⏎ff[int]()
+-	mut h := Ho{}⏎mut c := Cb{}⏎gen[int](1)
+-	mut h := Ho{}⏎mut c := Cb{}⏎y := gen[int]⏎y(1)
+3:10 undefined module `h`	mut h := Ho{}⏎mut c := Cb{}⏎y := gen[h.i]⏎y(1)
+-	mut h := Ho{}⏎mut c := Cb{}⏎y := gen[1]⏎println(y)
+3:6 `ff` has no type parameters	mut h := Ho{}⏎mut c := Cb{}⏎y := ff[0]⏎println(y)
+3:6 `ff` has no type parameters	mut h := Ho{}⏎mut c := Cb{}⏎y := ff[int]⏎println(y)
+3:6 `ff` has no type parameters	mut h := Ho{}⏎mut c := Cb{}⏎y := ff[h.i]⏎println(y)
+3:3 `Ho` has no field or method `ff`	mut h := Ho{}⏎mut c := Cb{}⏎h.ff()[1]
+-	mut h := Ho{}⏎mut c := Cb{}⏎h.pb.is_letter()
+-	mut h := Ho{}⏎mut c := Cb{}⏎h.pb.ascii_str()
+3:1 `h.pb.vstring` can only be called in an `unsafe` block	mut h := Ho{}⏎mut c := Cb{}⏎h.pb.vstring()
+-	mut h := Ho{}⏎mut c := Cb{}⏎h.pi.hex2()
+-	mut h := Ho{}⏎mut c := Cb{}⏎h.pi.str()
+-	mut h := Ho{}⏎mut c := Cb{}⏎h.pi.hex_full()
+3:1 `h.pc.vstring` can only be called in an `unsafe` block	mut h := Ho{}⏎mut c := Cb{}⏎h.pc.vstring()
+-	mut h := Ho{}⏎mut c := Cb{}⏎h.p.ptr()
+-	mut h := Ho{}⏎mut c := Cb{}⏎h.p.h()
+3:1 the value of this is not used	mut h := Ho{}⏎mut c := Cb{}⏎h.pl.len
+-	mut h := Ho{}⏎mut c := Cb{}⏎h.pl.keys()
+-	mut h := Ho{}⏎mut c := Cb{}⏎h.pl.clone()
+-	mut h := Ho{}⏎mut c := Cb{}⏎h.v.str()
+3:5 `voidptr` has no field or method `hex`	mut h := Ho{}⏎mut c := Cb{}⏎h.v.hex()
+-	mut h := Ho{}⏎mut c := Cb{}⏎h.v.hex_full()
+3:1 `h.v.vbytes` can only be called in an `unsafe` block	mut h := Ho{}⏎mut c := Cb{}⏎h.v.vbytes(1)
+3:5 only sum types and interfaces have a method `type_idx`, and this is always `voidptr`: use `typeof(h.v).idx`	mut h := Ho{}⏎mut c := Cb{}⏎h.v.type_idx()
+3:5 only sum types and interfaces have a method `type_idx`, and this is always `int`: use `typeof(h.i).idx`	mut h := Ho{}⏎mut c := Cb{}⏎h.i.type_idx()
+-	mut h := Ho{}⏎mut c := Cb{}⏎h.n.type_idx()
+-	mut h := Ho{}⏎mut c := Cb{}⏎h.a.type_idx()
+-	mut h := Ho{}⏎mut c := Cb{}⏎h.er.type_name()
+-	mut h := Ho{}⏎mut c := Cb{}⏎h.er.type_idx()
+-	mut h := Ho{}⏎mut c := Cb{}⏎h.a.type_name()
+-	mut h := Ho{}⏎mut c := Cb{}⏎h.n.type_name()
+3:5 only sum types and interfaces have a method `type_idx`, and this is always `Bb`: use `typeof(h.p).idx`	mut h := Ho{}⏎mut c := Cb{}⏎h.p.type_idx()
+3:6 only sum types and interfaces have a method `type_idx`, and this is always `fn ()`: use `typeof(h.fu).idx`	mut h := Ho{}⏎mut c := Cb{}⏎h.fu.type_idx()
+-	mut h := Ho{}⏎mut c := Cb{}⏎h.i.free()
+3:1 `h.s.free` can only be called in an `unsafe` block	mut h := Ho{}⏎mut c := Cb{}⏎h.s.free()
+-	mut h := Ho{}⏎mut c := Cb{}⏎h.fu.free()
+-	mut h := Ho{}⏎mut c := Cb{}⏎h.b.free()
+-	mut h := Ho{}⏎mut c := Cb{}⏎h.p.free()
+-	mut h := Ho{}⏎mut c := Cb{}⏎h.e.free()
+-	mut h := Ho{}⏎mut c := Cb{}⏎h.n.free()
+-	mut h := Ho{}⏎mut c := Cb{}⏎h.a.free()
+-	mut h := Ho{}⏎mut c := Cb{}⏎h.z.free()
+-	mut h := Ho{}⏎mut c := Cb{}⏎h.pi.free()
+-	mut h := Ho{}⏎mut c := Cb{}⏎h.ch.free()
+-	mut h := Ho{}⏎mut c := Cb{}⏎h.th.free()
+3:1 `h.l.free` can only be called in an `unsafe` block	mut h := Ho{}⏎mut c := Cb{}⏎h.l.free()
+3:1 `h.m.free` can only be called in an `unsafe` block	mut h := Ho{}⏎mut c := Cb{}⏎h.m.free()
+3:1 `h.pl.free` can only be called in an `unsafe` block	mut h := Ho{}⏎mut c := Cb{}⏎h.pl.free()
+3:5 `[3]int` has no field or method `free`	mut h := Ho{}⏎mut c := Cb{}⏎h.c.free()
+3:1 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎mut c := Cb{}⏎h.o.free()
+-	mut h := Ho{}⏎mut c := Cb{}⏎h.un.free()
+-	mut h := Ho{}⏎mut c := Cb{}⏎h.f.free()
+-	mut h := Ho{}⏎mut c := Cb{}⏎mut x := 1⏎x.free()
+-	mut h := Ho{}⏎mut c := Cb{}⏎h.fu.str()
+-	mut h := Ho{}⏎mut c := Cb{}⏎h.ch.str()
+-	mut h := Ho{}⏎mut c := Cb{}⏎h.th.str()
+-	mut h := Ho{}⏎mut c := Cb{}⏎h.un.str()
+-	mut h := Ho{}⏎mut c := Cb{}⏎h.pc.str()
+3:1 a pointer can only be moved in an `unsafe` block	mut h := Ho{}⏎mut c := Cb{}⏎h.p++
+3:1 a pointer can only be moved in an `unsafe` block	mut h := Ho{}⏎mut c := Cb{}⏎h.pi++
+-	mut h := Ho{}⏎mut c := Cb{}⏎unsafe { h.p++ }
+-	mut h := Ho{}⏎mut c := Cb{}⏎unsafe { h.pi++ }
+3:1 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎mut c := Cb{}⏎h.o++
+3:4 `x102` must return `?` to propagate an option	mut h := Ho{}⏎mut c := Cb{}⏎h.o?++
+-	mut h := Ho{}⏎mut c := Cb{}⏎if h.o != none { h.o++ }
+4:1 `o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎mut c := Cb{}⏎mut o := ?int(1)⏎o++
+-	mut h := Ho{}⏎mut c := Cb{}⏎mut o := ?int(1)⏎if o != none { o++ }
+4:1 `o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎mut c := Cb{}⏎mut o := ?int(1)⏎o += 1
+3:1 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎mut c := Cb{}⏎h.o += 1
+4:1 a pointer can only be moved in an `unsafe` block	mut h := Ho{}⏎mut c := Cb{}⏎mut p := &h.b⏎p++
+4:1 a pointer can only be moved in an `unsafe` block	mut h := Ho{}⏎mut c := Cb{}⏎mut p := &h.b⏎p--
+-	mut h := Ho{}⏎mut c := Cb{}⏎mut p := &h.b⏎unsafe { p-- }
+4:1 a pointer can only be moved in an `unsafe` block	mut h := Ho{}⏎mut c := Cb{}⏎mut p := &h.b⏎p += 1
+4:1 a pointer can only be moved in an `unsafe` block	mut h := Ho{}⏎mut c := Cb{}⏎mut p := &h.b⏎p -= 1
+4:1 a pointer can only be moved in an `unsafe` block	mut h := Ho{}⏎mut c := Cb{}⏎mut p := &h.pi⏎p++
+3:21 `++` needs a number, not `Bb`	mut h := Ho{}⏎mut c := Cb{}⏎for mut b in h.lb { b++ }
+-	mut h := Ho{}⏎mut c := Cb{}⏎for mut b in h.l { b++ }
+-	mut h := Ho{}⏎mut c := Cb{}⏎for mut b in h.lp { b++ }
+3:17 `b` is immutable: declare it with `mut` to change it	mut h := Ho{}⏎mut c := Cb{}⏎for b in h.lp { b++ }

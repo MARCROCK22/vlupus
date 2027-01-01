@@ -172,7 +172,7 @@ func (c *checker) gathered(x syntax.Expr, y *tails, want Type) {
 		return
 	}
 	_, isMatch := x.(*syntax.Match)
-	if len(y.list) > 0 && !isMatch {
+	if len(y.list) > 0 {
 		for _, b := range y.blank {
 			c.noLast(b)
 		}
@@ -306,18 +306,26 @@ func (c *checker) misfitsIn(x syntax.Expr, y *tails, want Type, isMatch bool) bo
 			}
 		}
 	}
+	inner, wrapped := unwrap(c.option(want))
+	_, result := c.option(want).(*Result)
+	for _, e := range y.list {
+		if result && e.t == None && c.handed == x && !c.assignable(inner, None) && c.plain() {
+			c.errorf(e.n, "return", "a result needs an error, as in `error('...')`, and this branch gives `none`")
+			return true
+		}
+	}
 	if y.clash == 0 {
 		return true
 	}
-	inner, wrapped := unwrap(c.option(want))
-	if wrapped && !isMatch { // V says nothing of an `if` there
-		return true
-	}
 	for _, e := range y.list {
-		if e.t == Nil || e.t == None && wrapped || c.isError(e.t) && wrapped || c.assignable(want, e.t) || e.x != nil && c.byReference(e.x, want, e.t, "return value") {
+		if e.t == Nil || e.t == None && wrapped || c.isError(e.t) && result || c.assignable(want, e.t) || e.x != nil && c.byReference(e.x, want, e.t, "return value") {
 			continue
 		}
-		c.mistake(e.n, "mismatch", "this branch must give `"+c.fmt(inner)+"`, not `"+c.fmt(settled(e.t))+"`"+c.whyNot(inner, e.t))
+		what := "`" + c.fmt(inner) + "`"
+		if isVoid(inner) {
+			what = "nothing"
+		}
+		c.mistake(e.n, "mismatch", "this branch must give "+what+", not `"+c.fmt(settled(e.t))+"`"+c.whyNot(inner, e.t))
 		break
 	}
 	return true
@@ -383,12 +391,33 @@ func (c *checker) orUnused(x *syntax.OrExpr, inner Type) {
 		return
 	}
 	t := c.info.typeOf(s.X)
+	if or := emptyOr(s.X); or != nil && c.plain() {
+		if of, fails := unwrap(c.option(c.info.typeOf(or.X))); fails && known(of) && !isVoid(of) {
+			c.lacksOr(or.Body, of)
+			return
+		}
+	}
 	if call, ok := s.X.(*syntax.Call); ok && (c.neverReturns(call.Fn) || !known(t)) || c.orValue(x, tail{n: s.X, x: s.X, t: t}, inner, nil) {
 		return
 	}
 	if value, _ := unwrap(t); known(t) && t != Void && t != None && t != Nil && !c.isError(t) && !c.assignable(inner, value) && !c.unlimitedBody() {
 		c.errorf(s.X, "or-value", "this `or` must give `"+c.fmt(inner)+"`, as what is before it, not `"+c.fmt(settle(t))+"`")
 	}
+}
+
+// emptyOr returns the `or {}` without a value that x is, or that an `unsafe` block which is x ends with.
+func emptyOr(x syntax.Expr) *syntax.OrExpr {
+	if u, ok := x.(*syntax.Unsafe); ok {
+		s, ok := last(u.Body).(*syntax.ExprStmt)
+		if !ok {
+			return nil
+		}
+		x = s.X
+	}
+	if or, ok := x.(*syntax.OrExpr); ok && len(or.Body.Stmts) == 0 {
+		return or
+	}
+	return nil
 }
 
 func (c *checker) isNegative(x syntax.Expr) bool {

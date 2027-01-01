@@ -1,0 +1,50 @@
+module main
+
+type Su = string | int
+type Sl = []int | string
+struct Bb { s string }
+struct Ho { mut: n Su
+ l Sl
+ v voidptr
+ p &int = unsafe { nil }
+ q &u8 = unsafe { nil }
+ b &Bb = unsafe { nil }
+ i int
+}
+fn it[T](x T) { for y in x { println(y) } }
+fn r3(n &int) { for y in 0 .. *n { println(y) } }
+===
+2:10 `Su` has no elements to iterate over: ask first which of its types it is	h := Ho{}⏎for y in h.n { println(y) }
+2:10 `Sl` has no elements to iterate over: ask first which of its types it is	h := Ho{}⏎for y in h.l { println(y) }
+3:10 `Su` has no elements to iterate over: ask first which of its types it is	h := Ho{}⏎n := h.n⏎for y in n { println(y) }
+-	h := Ho{}⏎n := h.n⏎if n is string { for y in n { println(y) } }
+3:10 `Sl` has no elements to iterate over: ask first which of its types it is	h := Ho{}⏎n := h.l⏎for y in n { println(y) }
+-	h := Ho{}⏎if h.l is []int { for y in h.l { println(y) } }
+-	h := Ho{}⏎match h.l { []int, string { for y in h.l { println(y) } } }
+-	h := Ho{}⏎n := h.l⏎match n { []int, string { for y in n { println(y) } } }
+-	h := Ho{}⏎n := h.l⏎match n { []int, string { for i, y in n { println(y) } } }
+2:10 cannot iterate over `voidptr`	h := Ho{}⏎for y in h.v { println(y) }
+2:10 cannot iterate over `&int`, use a range such as `0 .. n`	h := Ho{}⏎for y in h.p { println(y) }
+2:10 cannot iterate over `&u8`, use a range such as `0 .. n`	h := Ho{}⏎for y in h.q { println(y) }
+2:10 `&Bb` has no elements, and no method `next`, to iterate over	h := Ho{}⏎for y in h.b { println(y) }
+2:15 a range goes from an integer to another, and this is `&int`	h := Ho{}⏎for y in 0 .. h.p { println(y) }
+2:10 a range goes from an integer to another, and this is `&int`	h := Ho{}⏎for y in h.p .. 5 { println(y) }
+2:15 a range goes from an integer to another, and this is `&u8`	h := Ho{}⏎for y in 0 .. h.q { println(y) }
+3:15 a range goes from an integer to another, and this is `&int`	h := Ho{}⏎p := &h.i⏎for y in 0 .. p { println(y) }
+-	h := Ho{}⏎p := &h.i⏎for y in 0 .. *p { println(y) }
+3:19 an index must be an integer, not `&int`	h := Ho{}⏎p := &h.i⏎println([1, 2, 3][p..])
+3:21 an index must be an integer, not `&int`	h := Ho{}⏎p := &h.i⏎println([1, 2, 3][..p])
+3:19 an index must be an integer, not `&int`	h := Ho{}⏎p := &h.i⏎println([1, 2, 3][p])
+2:19 an index must be an integer, not `&int`	h := Ho{}⏎println([1, 2, 3][h.p])
+2:15 an index must be an integer, not `&int`	h := Ho{}⏎println('abc'[h.p])
+-	h := Ho{}⏎println(h.i in [1, 2, 3])
+-	h := Ho{}⏎match h.i { 1...5 { } else {} }
+2:10 a range goes from an integer to another, and this is `voidptr`	h := Ho{}⏎for y in h.v..1 { println(y) }
+2:10 cannot iterate over `none`	h := Ho{}⏎for y in none { println(y) }
+2:10 cannot iterate over `voidptr`	h := Ho{}⏎for y in nil { println(y) }
+2:10 cannot iterate over `voidptr`	h := Ho{}⏎for _ in nil { }
+2:10 cannot iterate over a function	h := Ho{}⏎for y in |x| x { println(y) }
+-	h := Ho{}⏎for y in &[1, 2] { println(y) }
+2:10 `int` is a type, not a value	h := Ho{}⏎for y in int { println(y) }
+-	h := Ho{}⏎for y in [1, 2]! { println(y) }
+-	h := Ho{}⏎for y in [1, 2].map(it) { println(y) }

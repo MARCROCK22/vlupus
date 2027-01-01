@@ -415,6 +415,8 @@ func (c *checker) moves(x *syntax.Binary, lt, rt Type) {
 			}
 		case left && right, left && c.isValue(r), right && c.isValue(l) && r != Voidptr:
 			c.cannotApply(x, x.Op, lt, rt)
+		case known(lt) && known(rt) && !(x.Op == syntax.Plus && isWhole(l)) && lt != Nil && rt != Nil && !isOption(lt) && !isOption(rt) && !c.overloads(lt, x.Op) && !c.overloads(rt, x.Op):
+			c.cannotApply(x, x.Op, lt, rt)
 		}
 	case syntax.Star, syntax.Slash, syntax.Percent, syntax.Amp, syntax.Pipe, syntax.Caret, syntax.Shl, syntax.Shr, syntax.UShr:
 		c.cannotApply(x, x.Op, lt, rt)
@@ -442,6 +444,11 @@ func (c *checker) unfollowed(x syntax.Expr, t Type, changed bool) bool {
 
 // comparesReference reports the match x if what it looks at, of type t, is a reference, which is never one of its values.
 func (c *checker) comparesReference(x *syntax.Match, t Type) {
+	if t == Voidptr && !x.Comptime {
+		of := c.text(x.Subject)
+		c.rule(x.Subject, Error, "operand", "nobody knows what `"+of+"` points to: cast it first, as in `*(&int("+of+"))`")
+		return
+	}
 	id, ok := x.Subject.(*syntax.Ident)
 	if !ok || x.Comptime || !c.plainlyOrUnsafe() {
 		return
@@ -492,7 +499,8 @@ func (c *checker) movesBy(at syntax.Node, x syntax.Expr, op syntax.Kind, t, by T
 		return false
 	}
 	if p, ok := u.(*Pointer); ok {
-		if _, o := c.declOf(p.Elem); o != nil && by != IntLit && !isNumber(c.under(by)) { // it can have an operator
+		steps := op == syntax.Inc || op == syntax.Dec
+		if _, o := c.declOf(p.Elem); o != nil && !steps && by != IntLit && !isNumber(c.under(by)) { // it can have an operator
 			return false
 		}
 	}
@@ -666,10 +674,26 @@ func (c *checker) nilOption(x syntax.Expr, to Type) bool {
 	if c.unsafe > 0 || !c.plain() || !isNil(x) {
 		return false
 	}
-	if opt, ok := c.under(to).(*Option); !ok || !isAddress(c.under(opt.Elem)) {
+	if opt, ok := c.under(to).(*Option); !ok || !isAddress(c.under(opt.Elem)) && !isA[*Fn](c.under(opt.Elem)) {
 		return false
 	}
 	c.rule(x, Error, "mismatch", "`nil` is not a value for `"+c.fmt(to)+"`: use `none`")
+	return true
+}
+
+// nilFn reports x if it is a `nil` that is given to a function value, or to an option of one: V takes `unsafe { nil }`.
+func (c *checker) nilFn(x syntax.Expr, to Type, what string) bool {
+	if !isA[*syntax.Lit](bare(x)) || !isNil(x) || !c.plain() || what != "assignment" && !strings.HasPrefix(what, "field") {
+		return false
+	}
+	if opt, ok := c.under(to).(*Option); ok && isA[*Fn](c.under(opt.Elem)) {
+		c.rule(x, Error, "mismatch", "`nil` is not a value for `"+c.fmt(to)+"`: use `none`")
+		return true
+	}
+	if c.unsafe > 0 || !isA[*Fn](c.under(to)) {
+		return false
+	}
+	c.rule(x, Error, "unsafe", "`nil` needs an `unsafe` block: `unsafe { nil }`")
 	return true
 }
 

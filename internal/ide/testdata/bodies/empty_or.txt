@@ -1,0 +1,34 @@
+module main
+
+fn fr() !int { return 1 }
+fn h() ?int { return 1 }
+fn vr() ! { }
+===
+1:39 this `or` block must end with a value of type `int`, or leave with `return`, `continue`, `break` or `panic()`	x := match 1 { 1 { 1 } else { fr() or { } } }⏎println(x)
+1:35 this `or` block must end with a value of type `int`, or leave with `return`, `continue`, `break` or `panic()`	x := if true { 1 } else { fr() or { } }⏎println(x)
+1:24 this `or` block must end with a value of type `int`, or leave with `return`, `continue`, `break` or `panic()`	x := if true { fr() or { } } else { 1 }⏎println(x)
+1:23 this `or` block must end with a value of type `int`, or leave with `return`, `continue`, `break` or `panic()`	x := unsafe { fr() or { } }⏎println(x)
+1:24 this `or` block must end with a value of type `int`, or leave with `return`, `continue`, `break` or `panic()`	x := fr() or { fr() or { } }⏎println(x)
+1:37 this `or` block must end with a value of type `int`, or leave with `return`, `continue`, `break` or `panic()`	@int@return if true { 1 } else { fr() or { } }
+1:16 this `or` block must end with a value of type `int`, or leave with `return`, `continue`, `break` or `panic()`	@int@return fr() or { }
+1:26 this `or` block must end with a value of type `int`, or leave with `return`, `continue`, `break` or `panic()`	@int@return fr() or { fr() or { } }
+-	if true { fr() or { } } else { fr() or { } }
+1:19 this `or` block must end with a value of type `int`, or leave with `return`, `continue`, `break` or `panic()`	fr() or { fr() or { } }
+-	fr() or { }
+-	match 1 { 1 { fr() or { } } else { fr() or { } } }
+1:38 this `or` block must end with a value of type `int`, or leave with `return`, `continue`, `break` or `panic()`	println(if true { 1 } else { fr() or { } })
+-	unsafe { fr() or { } }
+-	fn () { fr() or { } }()
+-	vr() or { fr() or { } }
+2:34 this `or` block must end with a value of type `int`, or leave with `return`, `continue`, `break` or `panic()`	mut x := 1⏎x = if true { 1 } else { fr() or { } }⏎println(x)
+-	fr() or { if true { fr() or { } } else { println(1) } }
+-	fr() or { if true { fr() or { } } }
+-	fr() or { match 1 { 1 { fr() or { } } else { } } }
+1:28 this `or` block must end with a value of type `int`, or leave with `return`, `continue`, `break` or `panic()`	fr() or { unsafe { fr() or { } } }
+-	vr() or { if true { fr() or { } } else { println(1) } }
+-	x := fr() or { if true { fr() or { } }⏎1 }⏎println(x)
+1:22 this `or` block must end with a value of type `int`, or leave with `return`, `continue`, `break` or `panic()`	x := [1].map(fr() or { })⏎println(x)
+1:13 this `or` block must end with a value of type `int`, or leave with `return`, `continue`, `break` or `panic()`	if (fr() or { }) == 1 { }
+-	spawn fn () { fr() or { } }()
+-	defer { fr() or { } }
+-	for { fr() or { } }

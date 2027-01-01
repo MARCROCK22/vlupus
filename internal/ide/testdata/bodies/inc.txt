@@ -1,0 +1,551 @@
+module main
+
+interface Aa { h() }
+struct Bb { s string }
+struct Dd {}
+fn (b Bb) h() {}
+enum Ee { a b }
+@[flag]
+enum Fl { p q }
+type Su = Bb | string
+type In = int
+type St = string
+fn ff() {}
+fn fi(i int) int { return i }
+fn fo() ?int { return 1 }
+fn fr() !int { return 1 }
+fn fv() {}
+struct Ho {
+mut:
+	i int
+	u u8
+	j i64
+	w u64
+	s string
+	f f64
+	g f32
+	r rune
+	z bool
+	b Bb
+	d Dd
+	l []int
+	ls []string
+	lb []Bb
+	m map[string]int
+	o ?int
+	p &Bb = unsafe { nil }
+	pi &int = unsafe { nil }
+	v voidptr
+	n Su
+	a Aa
+	e Ee
+	fl Fl
+	t In
+	st St
+	c [3]int
+	ch chan int
+	fu fn () = ff
+	er IError
+	us usize
+	lp []&Bb
+	la []Aa
+	lv []voidptr
+	ln []Su
+	pl &map[string]int = unsafe { nil }
+	pb &u8 = unsafe { nil }
+	pc &char = unsafe { nil }
+	le []Ee
+	me map[Ee]int
+	un Un
+	th thread int
+	im i8
+	oa ?Bb
+}
+union Un { x int
+y f64 }
+===
+-	mut h := Ho{}⏎h.j++
+-	mut h := Ho{}⏎h.g++
+2:1 `++` needs a number, not `map[string]int`	mut h := Ho{}⏎h.m++
+2:1 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.o++
+2:1 `++` cannot be used with a `voidptr`: convert it first, for example to `&u8`	mut h := Ho{}⏎h.v++
+2:1 `++` needs a number, not `fn ()`	mut h := Ho{}⏎h.fu++
+-	mut h := Ho{}⏎h.us++
+2:1 a pointer can only be moved in an `unsafe` block	mut h := Ho{}⏎h.pl++
+2:1 `++` needs a number, not `Un`	mut h := Ho{}⏎h.un++
+2:1 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.oa++
+-	mut h := Ho{}⏎h.u--
+-	mut h := Ho{}⏎h.f--
+2:1 `--` needs a number, not `map[string]int`	mut h := Ho{}⏎h.m--
+2:1 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.o--
+2:1 a pointer can only be moved in an `unsafe` block	mut h := Ho{}⏎h.p--
+2:1 `--` cannot be used with a `voidptr`: convert it first, for example to `&u8`	mut h := Ho{}⏎h.v--
+-	mut h := Ho{}⏎h.t--
+2:1 `--` needs a number, not `fn ()`	mut h := Ho{}⏎h.fu--
+2:1 a pointer can only be moved in an `unsafe` block	mut h := Ho{}⏎h.pb--
+2:1 `--` needs a number, not `Un`	mut h := Ho{}⏎h.un--
+2:1 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.oa--
+2:5 this `?` is never used: `[]string` is neither an option nor a result	mut h := Ho{}⏎h.ls?
+2:4 `x22` must return `?` to propagate an option	mut h := Ho{}⏎h.o?
+2:5 this `?` is never used: `chan int` is neither an option nor a result	mut h := Ho{}⏎h.ch?
+2:5 this `?` is never used: `Un` is neither an option nor a result	mut h := Ho{}⏎h.un?
+2:5 `x25` must return `?` to propagate an option	mut h := Ho{}⏎h.oa?
+-	mut h := Ho{}⏎h.i!
+-	mut h := Ho{}⏎h.w!
+-	mut h := Ho{}⏎h.g!
+-	mut h := Ho{}⏎h.b!
+-	mut h := Ho{}⏎h.ls!
+2:4 this is an option: propagate it with `?`	mut h := Ho{}⏎h.o!
+-	mut h := Ho{}⏎h.p!
+-	mut h := Ho{}⏎h.n!
+-	mut h := Ho{}⏎h.fl!
+-	mut h := Ho{}⏎h.c!
+-	mut h := Ho{}⏎h.er!
+-	mut h := Ho{}⏎h.la!
+-	mut h := Ho{}⏎h.pl!
+-	mut h := Ho{}⏎h.le!
+-	mut h := Ho{}⏎h.th!
+2:5 this is an option: propagate it with `?`	mut h := Ho{}⏎h.oa!
+2:1 `int` is not a function	mut h := Ho{}⏎h.i()
+2:1 `u8` is not a function	mut h := Ho{}⏎h.u()
+2:1 `i64` is not a function	mut h := Ho{}⏎h.j()
+2:1 `u64` is not a function	mut h := Ho{}⏎h.w()
+2:1 `string` is not a function	mut h := Ho{}⏎h.s()
+2:1 `f64` is not a function	mut h := Ho{}⏎h.f()
+2:1 `f32` is not a function	mut h := Ho{}⏎h.g()
+2:1 `rune` is not a function	mut h := Ho{}⏎h.r()
+2:1 `bool` is not a function	mut h := Ho{}⏎h.z()
+2:1 `Bb` is not a function	mut h := Ho{}⏎h.b()
+2:1 `Dd` is not a function	mut h := Ho{}⏎h.d()
+2:1 `[]int` is not a function	mut h := Ho{}⏎h.l()
+2:1 `[]string` is not a function	mut h := Ho{}⏎h.ls()
+2:1 `[]Bb` is not a function	mut h := Ho{}⏎h.lb()
+2:1 `map[string]int` is not a function	mut h := Ho{}⏎h.m()
+2:1 `int` is not a function	mut h := Ho{}⏎h.o()
+2:1 `&Bb` is not a function	mut h := Ho{}⏎h.p()
+2:1 `&int` is not a function	mut h := Ho{}⏎h.pi()
+2:1 `voidptr` is not a function	mut h := Ho{}⏎h.v()
+2:1 `Su` is not a function	mut h := Ho{}⏎h.n()
+2:1 `Aa` is not a function	mut h := Ho{}⏎h.a()
+2:1 `Ee` is not a function	mut h := Ho{}⏎h.e()
+2:1 `Fl` is not a function	mut h := Ho{}⏎h.fl()
+2:1 `In` is not a function	mut h := Ho{}⏎h.t()
+2:1 `St` is not a function	mut h := Ho{}⏎h.st()
+2:1 `[3]int` is not a function	mut h := Ho{}⏎h.c()
+2:1 `chan int` is not a function	mut h := Ho{}⏎h.ch()
+2:1 `IError` is not a function	mut h := Ho{}⏎h.er()
+2:1 `usize` is not a function	mut h := Ho{}⏎h.us()
+2:1 `[]&Bb` is not a function	mut h := Ho{}⏎h.lp()
+2:1 `[]Aa` is not a function	mut h := Ho{}⏎h.la()
+2:1 `[]voidptr` is not a function	mut h := Ho{}⏎h.lv()
+2:1 `[]Su` is not a function	mut h := Ho{}⏎h.ln()
+2:1 `&map[string]int` is not a function	mut h := Ho{}⏎h.pl()
+2:1 `&u8` is not a function	mut h := Ho{}⏎h.pb()
+2:1 `&char` is not a function	mut h := Ho{}⏎h.pc()
+2:1 `[]Ee` is not a function	mut h := Ho{}⏎h.le()
+2:1 `map[Ee]int` is not a function	mut h := Ho{}⏎h.me()
+2:1 `Un` is not a function	mut h := Ho{}⏎h.un()
+2:1 `thread int` is not a function	mut h := Ho{}⏎h.th()
+2:1 `i8` is not a function	mut h := Ho{}⏎h.im()
+2:1 `Bb` is not a function	mut h := Ho{}⏎h.oa()
+2:5 `Bb`, one of the types of `Su`, has no field `len`: find out first which one it is, with `is` or `match`	mut h := Ho{}⏎h.n.len
+-	mut h := Ho{}⏎h.i.str()
+-	mut h := Ho{}⏎h.w.str()
+-	mut h := Ho{}⏎h.g.str()
+-	mut h := Ho{}⏎h.b.str()
+-	mut h := Ho{}⏎h.ls.str()
+-	mut h := Ho{}⏎h.p.str()
+-	mut h := Ho{}⏎h.n.str()
+2:5 `Aa` does not ask for a method `str`: add it to the interface, or use `'${h.a}'`	mut h := Ho{}⏎h.a.str()
+-	mut h := Ho{}⏎h.t.str()
+-	mut h := Ho{}⏎h.ch.str()
+-	mut h := Ho{}⏎h.us.str()
+-	mut h := Ho{}⏎h.lv.str()
+-	mut h := Ho{}⏎h.pb.str()
+-	mut h := Ho{}⏎h.me.str()
+-	mut h := Ho{}⏎h.im.str()
+2:1 the value of this is not used	mut h := Ho{}⏎h.l[0]
+2:5 key: expected `string`, not `int`	mut h := Ho{}⏎h.m[0]
+2:4 `voidptr` cannot be indexed: convert it first, for example to `&u8`	mut h := Ho{}⏎h.v[0]
+2:5 a function value cannot be indexed, and it takes no types	mut h := Ho{}⏎h.fu[0]
+2:5 a pointer can only be indexed in an `unsafe` block	mut h := Ho{}⏎h.pl[0]
+2:6 key: expected `Ee`, not `int`	mut h := Ho{}⏎h.me[0]
+2:1 `i8` cannot be indexed	mut h := Ho{}⏎h.im[0]
+2:1 `Bb` cannot be indexed	mut h := Ho{}⏎h.oa[0]
+2:5 an index must be an integer, not `string`	mut h := Ho{}⏎h.s['a']
+2:1 `rune` cannot be indexed	mut h := Ho{}⏎h.r['a']
+2:6 an index must be an integer, not `string`	mut h := Ho{}⏎h.lb['a']
+2:4 a pointer can only be indexed in an `unsafe` block	mut h := Ho{}⏎h.p['a']
+2:4 `voidptr` cannot be indexed: convert it first, for example to `&u8`	mut h := Ho{}⏎h.v['a']
+2:1 `Fl` cannot be indexed	mut h := Ho{}⏎h.fl['a']
+2:6 an index must be an integer, not `string`	mut h := Ho{}⏎h.st['a']
+2:5 a function value cannot be indexed, and it takes no types	mut h := Ho{}⏎h.fu['a']
+2:6 an index must be an integer, not `string`	mut h := Ho{}⏎h.la['a']
+2:5 a pointer can only be indexed in an `unsafe` block	mut h := Ho{}⏎h.pb['a']
+2:6 an index must be an integer, not `string`	mut h := Ho{}⏎h.le['a']
+2:6 key: expected `Ee`, not `string`	mut h := Ho{}⏎h.me['a']
+2:1 `i8` cannot be indexed	mut h := Ho{}⏎h.im['a']
+2:1 `Bb` cannot be indexed	mut h := Ho{}⏎h.oa['a']
+2:1 a map has no order: it cannot be cut with `..`	mut h := Ho{}⏎h.m[0..1]
+2:4 `voidptr` cannot be indexed: convert it first, for example to `&u8`	mut h := Ho{}⏎h.v[0..1]
+2:5 a function value cannot be indexed, and it takes no types	mut h := Ho{}⏎h.fu[0..1]
+2:1 the value of this is not used	mut h := Ho{}⏎h.lp[0..1]
+2:1 `&map[string]int` cannot be cut with `..`: a pointer does not know how much there is	mut h := Ho{}⏎h.pl[0..1]
+2:1 a map has no order: it cannot be cut with `..`	mut h := Ho{}⏎h.me[0..1]
+2:1 `i8` cannot be indexed	mut h := Ho{}⏎h.im[0..1]
+2:1 `Bb` cannot be indexed	mut h := Ho{}⏎h.oa[0..1]
+2:1 a map has no order: it cannot be cut with `..`	mut h := Ho{}⏎h.m[..]
+2:1 `&Bb` cannot be cut with `..`: a pointer does not know how much there is	mut h := Ho{}⏎h.p[..]
+2:5 a function value cannot be indexed, and it takes no types	mut h := Ho{}⏎h.fu[..]
+2:1 `&u8` cannot be cut with `..`: a pointer does not know how much there is	mut h := Ho{}⏎h.pb[..]
+2:1 `i8` cannot be indexed	mut h := Ho{}⏎h.im[..]
+2:5 `Bb` has no field or method `a`	mut h := Ho{}⏎h.b.a
+2:1 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.o.a
+2:5 `Su` has no field or method `a`	mut h := Ho{}⏎h.n.a
+2:5 `Aa` has no field or method `a`	mut h := Ho{}⏎h.a.a
+2:1 the value of this is not used	mut h := Ho{}⏎h.e.a
+2:6 `map[Ee]int` has no field or method `a`	mut h := Ho{}⏎h.me.a
+2:5 `Bb` has no field or method `b`	mut h := Ho{}⏎h.p.b
+2:5 `Su` has no field or method `b`	mut h := Ho{}⏎h.n.b
+2:1 the value of this is not used	mut h := Ho{}⏎h.e.b
+2:6 `thread int` has no field or method `b`	mut h := Ho{}⏎h.th.b
+2:1 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.oa.b
+2:5 `Su` has no field or method `foo`	mut h := Ho{}⏎h.n.foo
+2:5 `Ee` has no field or method `foo`	mut h := Ho{}⏎h.e.foo
+2:6 `Un` has no field or method `foo`	mut h := Ho{}⏎h.un.foo
+2:5 `rune` has no field or method `foo`	mut h := Ho{}⏎h.r.foo()
+2:5 `[]int` has no field or method `foo`	mut h := Ho{}⏎h.l.foo()
+2:6 `[]string` has no field or method `foo`	mut h := Ho{}⏎h.ls.foo()
+2:6 `[]Bb` has no field or method `foo`	mut h := Ho{}⏎h.lb.foo()
+2:5 `map[string]int` has no field or method `foo`	mut h := Ho{}⏎h.m.foo()
+2:5 `voidptr` has no field or method `foo`	mut h := Ho{}⏎h.v.foo()
+2:5 `Su` has no field or method `foo`	mut h := Ho{}⏎h.n.foo()
+2:5 `Ee` has no field or method `foo`	mut h := Ho{}⏎h.e.foo()
+2:6 `Fl` has no field or method `foo`	mut h := Ho{}⏎h.fl.foo()
+2:5 `[3]int` has no field or method `foo`	mut h := Ho{}⏎h.c.foo()
+2:6 `chan int` has no field or method `foo`	mut h := Ho{}⏎h.ch.foo()
+2:6 `fn ()` has no field or method `foo`	mut h := Ho{}⏎h.fu.foo()
+2:6 `usize` has no field or method `foo`	mut h := Ho{}⏎h.us.foo()
+2:6 `[]&Bb` has no field or method `foo`	mut h := Ho{}⏎h.lp.foo()
+2:6 `[]Aa` has no field or method `foo`	mut h := Ho{}⏎h.la.foo()
+2:6 `[]voidptr` has no field or method `foo`	mut h := Ho{}⏎h.lv.foo()
+2:6 `[]Su` has no field or method `foo`	mut h := Ho{}⏎h.ln.foo()
+2:6 `map[string]int` has no field or method `foo`	mut h := Ho{}⏎h.pl.foo()
+2:6 `char` has no field or method `foo`	mut h := Ho{}⏎h.pc.foo()
+2:6 `[]Ee` has no field or method `foo`	mut h := Ho{}⏎h.le.foo()
+2:6 `map[Ee]int` has no field or method `foo`	mut h := Ho{}⏎h.me.foo()
+2:5 `rune` has no field or method `h`	mut h := Ho{}⏎h.r.h()
+2:5 `[]int` has no field or method `h`	mut h := Ho{}⏎h.l.h()
+2:6 `[]string` has no field or method `h`	mut h := Ho{}⏎h.ls.h()
+2:6 `[]Bb` has no field or method `h`	mut h := Ho{}⏎h.lb.h()
+2:5 `map[string]int` has no field or method `h`	mut h := Ho{}⏎h.m.h()
+2:5 `voidptr` has no field or method `h`	mut h := Ho{}⏎h.v.h()
+2:5 `Su` has no field or method `h`	mut h := Ho{}⏎h.n.h()
+-	mut h := Ho{}⏎h.a.h()
+2:5 `Ee` has no field or method `h`	mut h := Ho{}⏎h.e.h()
+2:6 `Fl` has no field or method `h`	mut h := Ho{}⏎h.fl.h()
+2:5 `[3]int` has no field or method `h`	mut h := Ho{}⏎h.c.h()
+2:6 `chan int` has no field or method `h`	mut h := Ho{}⏎h.ch.h()
+2:6 `fn ()` has no field or method `h`	mut h := Ho{}⏎h.fu.h()
+2:6 `usize` has no field or method `h`	mut h := Ho{}⏎h.us.h()
+2:6 `[]&Bb` has no field or method `h`	mut h := Ho{}⏎h.lp.h()
+2:6 `[]Aa` has no field or method `h`	mut h := Ho{}⏎h.la.h()
+2:6 `[]voidptr` has no field or method `h`	mut h := Ho{}⏎h.lv.h()
+2:6 `[]Su` has no field or method `h`	mut h := Ho{}⏎h.ln.h()
+2:6 `map[string]int` has no field or method `h`	mut h := Ho{}⏎h.pl.h()
+2:6 `char` has no field or method `h`	mut h := Ho{}⏎h.pc.h()
+2:6 `[]Ee` has no field or method `h`	mut h := Ho{}⏎h.le.h()
+2:6 `map[Ee]int` has no field or method `h`	mut h := Ho{}⏎h.me.h()
+2:1 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.o.s
+2:1 the value of this is not used	mut h := Ho{}⏎h.p.s
+2:5 `string`, one of the types of `Su`, has no field `s`: find out first which one it is, with `is` or `match`	mut h := Ho{}⏎h.n.s
+2:5 `Aa` has no field or method `s`	mut h := Ho{}⏎h.a.s
+2:6 `map[Ee]int` has no field or method `s`	mut h := Ho{}⏎h.me.s
+2:5 `rune` has no field or method `clone`	mut h := Ho{}⏎h.r.clone()
+-	mut h := Ho{}⏎h.ls.clone()
+2:5 `voidptr` has no field or method `clone`	mut h := Ho{}⏎h.v.clone()
+2:5 `Su` has no field or method `clone`	mut h := Ho{}⏎h.n.clone()
+2:5 `Ee` has no field or method `clone`	mut h := Ho{}⏎h.e.clone()
+2:6 `Fl` has no field or method `clone`	mut h := Ho{}⏎h.fl.clone()
+-	mut h := Ho{}⏎h.st.clone()
+2:6 `chan int` has no field or method `clone`	mut h := Ho{}⏎h.ch.clone()
+2:6 `fn ()` has no field or method `clone`	mut h := Ho{}⏎h.fu.clone()
+2:6 `usize` has no field or method `clone`	mut h := Ho{}⏎h.us.clone()
+-	mut h := Ho{}⏎h.la.clone()
+-	mut h := Ho{}⏎h.pl.clone()
+2:6 `char` has no field or method `clone`	mut h := Ho{}⏎h.pc.clone()
+-	mut h := Ho{}⏎h.l.map(it)
+-	mut h := Ho{}⏎h.c.map(it)
+2:6 `fn ()` has no field or method `map`	mut h := Ho{}⏎h.fu.map(it)
+-	mut h := Ho{}⏎h.lv.map(it)
+2:13 `filter` needs a `bool` for each element, not `Bb`	mut h := Ho{}⏎h.lb.filter(it)
+2:5 `Su` has no field or method `filter`	mut h := Ho{}⏎h.n.filter(it)
+2:13 `filter` needs a `bool` for each element, not `Aa`	mut h := Ho{}⏎h.la.filter(it)
+2:13 `filter` needs a `bool` for each element, not `Ee`	mut h := Ho{}⏎h.le.filter(it)
+2:6 `map[Ee]int` has no field or method `filter`	mut h := Ho{}⏎h.me.filter(it)
+2:6 `Un` has no field or method `filter`	mut h := Ho{}⏎h.un.filter(it)
+2:1 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.oa.filter(it)
+2:5 `u8` has no field or method `keys`	mut h := Ho{}⏎h.u.keys()
+2:5 `rune` has no field or method `keys`	mut h := Ho{}⏎h.r.keys()
+2:5 `[]int` has no field or method `keys`	mut h := Ho{}⏎h.l.keys()
+2:6 `[]string` has no field or method `keys`	mut h := Ho{}⏎h.ls.keys()
+2:6 `[]Bb` has no field or method `keys`	mut h := Ho{}⏎h.lb.keys()
+-	mut h := Ho{}⏎h.m.keys()
+2:5 `voidptr` has no field or method `keys`	mut h := Ho{}⏎h.v.keys()
+2:5 `Su` has no field or method `keys`	mut h := Ho{}⏎h.n.keys()
+2:5 `Ee` has no field or method `keys`	mut h := Ho{}⏎h.e.keys()
+2:6 `Fl` has no field or method `keys`	mut h := Ho{}⏎h.fl.keys()
+2:5 `[3]int` has no field or method `keys`	mut h := Ho{}⏎h.c.keys()
+2:6 `chan int` has no field or method `keys`	mut h := Ho{}⏎h.ch.keys()
+2:6 `fn ()` has no field or method `keys`	mut h := Ho{}⏎h.fu.keys()
+2:6 `usize` has no field or method `keys`	mut h := Ho{}⏎h.us.keys()
+2:6 `[]&Bb` has no field or method `keys`	mut h := Ho{}⏎h.lp.keys()
+2:6 `[]Aa` has no field or method `keys`	mut h := Ho{}⏎h.la.keys()
+2:6 `[]voidptr` has no field or method `keys`	mut h := Ho{}⏎h.lv.keys()
+2:6 `[]Su` has no field or method `keys`	mut h := Ho{}⏎h.ln.keys()
+2:6 `char` has no field or method `keys`	mut h := Ho{}⏎h.pc.keys()
+2:6 `[]Ee` has no field or method `keys`	mut h := Ho{}⏎h.le.keys()
+2:5 `rune` has no field or method `contains`	mut h := Ho{}⏎h.r.contains(1)
+-	mut h := Ho{}⏎h.l.contains(1)
+2:15 `h.ls.contains` expects `string` for `value`, not `int`	mut h := Ho{}⏎h.ls.contains(1)
+2:5 `map[string]int` has no field or method `contains`	mut h := Ho{}⏎h.m.contains(1)
+2:5 `voidptr` has no field or method `contains`	mut h := Ho{}⏎h.v.contains(1)
+2:5 `Su` has no field or method `contains`	mut h := Ho{}⏎h.n.contains(1)
+2:5 `Ee` has no field or method `contains`	mut h := Ho{}⏎h.e.contains(1)
+2:6 `Fl` has no field or method `contains`	mut h := Ho{}⏎h.fl.contains(1)
+2:15 `h.st.contains` expects `string` for `substr`, not `int`	mut h := Ho{}⏎h.st.contains(1)
+2:6 `chan int` has no field or method `contains`	mut h := Ho{}⏎h.ch.contains(1)
+2:6 `fn ()` has no field or method `contains`	mut h := Ho{}⏎h.fu.contains(1)
+2:6 `usize` has no field or method `contains`	mut h := Ho{}⏎h.us.contains(1)
+2:15 a value that is written in the call has no reference: keep it in a variable, and pass that	mut h := Ho{}⏎h.lp.contains(1)
+2:15 `h.la.contains` expects `Aa` for `value`, not `int`: it has no method `h`	mut h := Ho{}⏎h.la.contains(1)
+2:6 `map[string]int` has no field or method `contains`	mut h := Ho{}⏎h.pl.contains(1)
+2:6 `char` has no field or method `contains`	mut h := Ho{}⏎h.pc.contains(1)
+2:15 `h.le.contains` expects `Ee` for `value`, not `int`	mut h := Ho{}⏎h.le.contains(1)
+2:6 `map[Ee]int` has no field or method `contains`	mut h := Ho{}⏎h.me.contains(1)
+-	mut h := Ho{}⏎h.u.hex()
+-	mut h := Ho{}⏎h.s.hex()
+2:5 `f64` has no field or method `hex`	mut h := Ho{}⏎h.f.hex()
+2:5 `f32` has no field or method `hex`	mut h := Ho{}⏎h.g.hex()
+2:5 `bool` has no field or method `hex`	mut h := Ho{}⏎h.z.hex()
+2:5 `Bb` has no field or method `hex`	mut h := Ho{}⏎h.b.hex()
+2:5 `Dd` has no field or method `hex`	mut h := Ho{}⏎h.d.hex()
+2:5 `[]int` has no field or method `hex`	mut h := Ho{}⏎h.l.hex()
+2:6 `[]string` has no field or method `hex`	mut h := Ho{}⏎h.ls.hex()
+2:6 `[]Bb` has no field or method `hex`	mut h := Ho{}⏎h.lb.hex()
+2:5 `map[string]int` has no field or method `hex`	mut h := Ho{}⏎h.m.hex()
+2:5 `Bb` has no field or method `hex`	mut h := Ho{}⏎h.p.hex()
+2:5 `voidptr` has no field or method `hex`	mut h := Ho{}⏎h.v.hex()
+2:5 `Su` has no field or method `hex`	mut h := Ho{}⏎h.n.hex()
+2:5 `Aa` has no field or method `hex`	mut h := Ho{}⏎h.a.hex()
+2:5 `Ee` has no field or method `hex`	mut h := Ho{}⏎h.e.hex()
+2:6 `Fl` has no field or method `hex`	mut h := Ho{}⏎h.fl.hex()
+-	mut h := Ho{}⏎h.st.hex()
+2:5 `[3]int` has no field or method `hex`	mut h := Ho{}⏎h.c.hex()
+2:6 `chan int` has no field or method `hex`	mut h := Ho{}⏎h.ch.hex()
+2:6 `fn ()` has no field or method `hex`	mut h := Ho{}⏎h.fu.hex()
+2:6 `IError` has no field or method `hex`	mut h := Ho{}⏎h.er.hex()
+2:6 `usize` has no field or method `hex`	mut h := Ho{}⏎h.us.hex()
+2:6 `[]&Bb` has no field or method `hex`	mut h := Ho{}⏎h.lp.hex()
+2:6 `[]Aa` has no field or method `hex`	mut h := Ho{}⏎h.la.hex()
+2:6 `[]voidptr` has no field or method `hex`	mut h := Ho{}⏎h.lv.hex()
+2:6 `[]Su` has no field or method `hex`	mut h := Ho{}⏎h.ln.hex()
+2:6 `map[string]int` has no field or method `hex`	mut h := Ho{}⏎h.pl.hex()
+2:6 `[]Ee` has no field or method `hex`	mut h := Ho{}⏎h.le.hex()
+2:6 `map[Ee]int` has no field or method `hex`	mut h := Ho{}⏎h.me.hex()
+2:6 `Un` has no field or method `hex`	mut h := Ho{}⏎h.un.hex()
+2:6 `thread int` has no field or method `hex`	mut h := Ho{}⏎h.th.hex()
+-	mut h := Ho{}⏎h.j.free()
+-	mut h := Ho{}⏎h.g.free()
+-	mut h := Ho{}⏎h.b.free()
+2:1 `h.lb.free` can only be called in an `unsafe` block	mut h := Ho{}⏎h.lb.free()
+-	mut h := Ho{}⏎h.pi.free()
+-	mut h := Ho{}⏎h.e.free()
+2:5 `[3]int` has no field or method `free`	mut h := Ho{}⏎h.c.free()
+-	mut h := Ho{}⏎h.ch.free()
+2:1 `h.la.free` can only be called in an `unsafe` block	mut h := Ho{}⏎h.la.free()
+-	mut h := Ho{}⏎h.pc.free()
+2:1 `h.le.free` can only be called in an `unsafe` block	mut h := Ho{}⏎h.le.free()
+-	mut h := Ho{}⏎h.im.free()
+2:5 only sum types and interfaces have a method `type_name`, and this is always `u64`: use `typeof(h.w).name`	mut h := Ho{}⏎h.w.type_name()
+2:5 only sum types and interfaces have a method `type_name`, and this is always `rune`: use `typeof(h.r).name`	mut h := Ho{}⏎h.r.type_name()
+2:5 only sum types and interfaces have a method `type_name`, and this is always `Bb`: use `typeof(h.b).name`	mut h := Ho{}⏎h.b.type_name()
+2:5 only sum types and interfaces have a method `type_name`, and this is always `Dd`: use `typeof(h.d).name`	mut h := Ho{}⏎h.d.type_name()
+2:5 only sum types and interfaces have a method `type_name`, and this is always `[]int`: use `typeof(h.l).name`	mut h := Ho{}⏎h.l.type_name()
+2:6 only sum types and interfaces have a method `type_name`, and this is always `[]string`: use `typeof(h.ls).name`	mut h := Ho{}⏎h.ls.type_name()
+2:6 only sum types and interfaces have a method `type_name`, and this is always `[]Bb`: use `typeof(h.lb).name`	mut h := Ho{}⏎h.lb.type_name()
+2:5 only sum types and interfaces have a method `type_name`, and this is always `map[string]int`: use `typeof(h.m).name`	mut h := Ho{}⏎h.m.type_name()
+2:5 only sum types and interfaces have a method `type_name`, and this is always `voidptr`: use `typeof(h.v).name`	mut h := Ho{}⏎h.v.type_name()
+2:5 only sum types and interfaces have a method `type_name`, and this is always `Ee`: use `typeof(h.e).name`	mut h := Ho{}⏎h.e.type_name()
+2:6 only sum types and interfaces have a method `type_name`, and this is always `Fl`: use `typeof(h.fl).name`	mut h := Ho{}⏎h.fl.type_name()
+2:6 only sum types and interfaces have a method `type_name`, and this is always `St`: use `typeof(h.st).name`	mut h := Ho{}⏎h.st.type_name()
+2:5 only sum types and interfaces have a method `type_name`, and this is always `[3]int`: use `typeof(h.c).name`	mut h := Ho{}⏎h.c.type_name()
+2:6 only sum types and interfaces have a method `type_name`, and this is always `chan int`: use `typeof(h.ch).name`	mut h := Ho{}⏎h.ch.type_name()
+2:6 only sum types and interfaces have a method `type_name`, and this is always `fn ()`: use `typeof(h.fu).name`	mut h := Ho{}⏎h.fu.type_name()
+-	mut h := Ho{}⏎h.er.type_name()
+2:6 only sum types and interfaces have a method `type_name`, and this is always `usize`: use `typeof(h.us).name`	mut h := Ho{}⏎h.us.type_name()
+2:6 only sum types and interfaces have a method `type_name`, and this is always `[]&Bb`: use `typeof(h.lp).name`	mut h := Ho{}⏎h.lp.type_name()
+2:6 only sum types and interfaces have a method `type_name`, and this is always `[]Aa`: use `typeof(h.la).name`	mut h := Ho{}⏎h.la.type_name()
+2:6 only sum types and interfaces have a method `type_name`, and this is always `[]voidptr`: use `typeof(h.lv).name`	mut h := Ho{}⏎h.lv.type_name()
+2:6 only sum types and interfaces have a method `type_name`, and this is always `[]Su`: use `typeof(h.ln).name`	mut h := Ho{}⏎h.ln.type_name()
+2:6 only sum types and interfaces have a method `type_name`, and this is always `map[string]int`: use `typeof(h.pl).name`	mut h := Ho{}⏎h.pl.type_name()
+2:6 only sum types and interfaces have a method `type_name`, and this is always `char`: use `typeof(h.pc).name`	mut h := Ho{}⏎h.pc.type_name()
+2:6 only sum types and interfaces have a method `type_name`, and this is always `[]Ee`: use `typeof(h.le).name`	mut h := Ho{}⏎h.le.type_name()
+2:6 only sum types and interfaces have a method `type_name`, and this is always `map[Ee]int`: use `typeof(h.me).name`	mut h := Ho{}⏎h.me.type_name()
+2:6 only sum types and interfaces have a method `type_name`, and this is always `thread int`: use `typeof(h.th).name`	mut h := Ho{}⏎h.th.type_name()
+2:6 only sum types and interfaces have a method `type_name`, and this is always `i8`: use `typeof(h.im).name`	mut h := Ho{}⏎h.im.type_name()
+2:5 `rune` has no field or method `close`	mut h := Ho{}⏎h.r.close()
+2:5 `[]int` has no field or method `close`	mut h := Ho{}⏎h.l.close()
+2:6 `[]string` has no field or method `close`	mut h := Ho{}⏎h.ls.close()
+2:6 `[]Bb` has no field or method `close`	mut h := Ho{}⏎h.lb.close()
+2:5 `map[string]int` has no field or method `close`	mut h := Ho{}⏎h.m.close()
+2:5 `voidptr` has no field or method `close`	mut h := Ho{}⏎h.v.close()
+2:5 `Su` has no field or method `close`	mut h := Ho{}⏎h.n.close()
+2:5 `Ee` has no field or method `close`	mut h := Ho{}⏎h.e.close()
+2:6 `Fl` has no field or method `close`	mut h := Ho{}⏎h.fl.close()
+2:5 `[3]int` has no field or method `close`	mut h := Ho{}⏎h.c.close()
+2:6 `fn ()` has no field or method `close`	mut h := Ho{}⏎h.fu.close()
+2:6 `usize` has no field or method `close`	mut h := Ho{}⏎h.us.close()
+2:6 `[]&Bb` has no field or method `close`	mut h := Ho{}⏎h.lp.close()
+2:6 `[]Aa` has no field or method `close`	mut h := Ho{}⏎h.la.close()
+2:6 `[]voidptr` has no field or method `close`	mut h := Ho{}⏎h.lv.close()
+2:6 `[]Su` has no field or method `close`	mut h := Ho{}⏎h.ln.close()
+2:6 `map[string]int` has no field or method `close`	mut h := Ho{}⏎h.pl.close()
+2:6 `char` has no field or method `close`	mut h := Ho{}⏎h.pc.close()
+2:6 `[]Ee` has no field or method `close`	mut h := Ho{}⏎h.le.close()
+2:6 `map[Ee]int` has no field or method `close`	mut h := Ho{}⏎h.me.close()
+2:1 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.oa.close()
+2:5 `rune` has no field or method `msg`	mut h := Ho{}⏎h.r.msg()
+2:5 `[]int` has no field or method `msg`	mut h := Ho{}⏎h.l.msg()
+2:6 `[]string` has no field or method `msg`	mut h := Ho{}⏎h.ls.msg()
+2:6 `[]Bb` has no field or method `msg`	mut h := Ho{}⏎h.lb.msg()
+2:5 `map[string]int` has no field or method `msg`	mut h := Ho{}⏎h.m.msg()
+2:5 `voidptr` has no field or method `msg`	mut h := Ho{}⏎h.v.msg()
+2:5 `Su` has no field or method `msg`	mut h := Ho{}⏎h.n.msg()
+2:5 `Ee` has no field or method `msg`	mut h := Ho{}⏎h.e.msg()
+2:6 `Fl` has no field or method `msg`	mut h := Ho{}⏎h.fl.msg()
+2:5 `[3]int` has no field or method `msg`	mut h := Ho{}⏎h.c.msg()
+2:6 `chan int` has no field or method `msg`	mut h := Ho{}⏎h.ch.msg()
+2:6 `fn ()` has no field or method `msg`	mut h := Ho{}⏎h.fu.msg()
+2:6 `usize` has no field or method `msg`	mut h := Ho{}⏎h.us.msg()
+2:6 `[]&Bb` has no field or method `msg`	mut h := Ho{}⏎h.lp.msg()
+2:6 `[]Aa` has no field or method `msg`	mut h := Ho{}⏎h.la.msg()
+2:6 `[]voidptr` has no field or method `msg`	mut h := Ho{}⏎h.lv.msg()
+2:6 `[]Su` has no field or method `msg`	mut h := Ho{}⏎h.ln.msg()
+2:6 `map[string]int` has no field or method `msg`	mut h := Ho{}⏎h.pl.msg()
+2:6 `char` has no field or method `msg`	mut h := Ho{}⏎h.pc.msg()
+2:6 `[]Ee` has no field or method `msg`	mut h := Ho{}⏎h.le.msg()
+2:6 `map[Ee]int` has no field or method `msg`	mut h := Ho{}⏎h.me.msg()
+2:5 `rune` has no field or method `has`	mut h := Ho{}⏎h.r.has(.p)
+2:5 `[]int` has no field or method `has`	mut h := Ho{}⏎h.l.has(.p)
+2:6 `[]string` has no field or method `has`	mut h := Ho{}⏎h.ls.has(.p)
+2:6 `[]Bb` has no field or method `has`	mut h := Ho{}⏎h.lb.has(.p)
+2:5 `map[string]int` has no field or method `has`	mut h := Ho{}⏎h.m.has(.p)
+2:5 `voidptr` has no field or method `has`	mut h := Ho{}⏎h.v.has(.p)
+2:5 `Su` has no field or method `has`	mut h := Ho{}⏎h.n.has(.p)
+2:5 `Ee` has no field or method `has`	mut h := Ho{}⏎h.e.has(.p)
+-	mut h := Ho{}⏎h.fl.has(.p)
+2:5 `[3]int` has no field or method `has`	mut h := Ho{}⏎h.c.has(.p)
+2:6 `chan int` has no field or method `has`	mut h := Ho{}⏎h.ch.has(.p)
+2:6 `fn ()` has no field or method `has`	mut h := Ho{}⏎h.fu.has(.p)
+2:6 `usize` has no field or method `has`	mut h := Ho{}⏎h.us.has(.p)
+2:6 `[]&Bb` has no field or method `has`	mut h := Ho{}⏎h.lp.has(.p)
+2:6 `[]Aa` has no field or method `has`	mut h := Ho{}⏎h.la.has(.p)
+2:6 `[]voidptr` has no field or method `has`	mut h := Ho{}⏎h.lv.has(.p)
+2:6 `[]Su` has no field or method `has`	mut h := Ho{}⏎h.ln.has(.p)
+2:6 `map[string]int` has no field or method `has`	mut h := Ho{}⏎h.pl.has(.p)
+2:6 `char` has no field or method `has`	mut h := Ho{}⏎h.pc.has(.p)
+2:6 `[]Ee` has no field or method `has`	mut h := Ho{}⏎h.le.has(.p)
+2:6 `map[Ee]int` has no field or method `has`	mut h := Ho{}⏎h.me.has(.p)
+2:6 `Un` has no field or method `has`	mut h := Ho{}⏎h.un.has(.p)
+2:5 `int` has no field or method `join`	mut h := Ho{}⏎h.i.join(",")
+2:5 `rune` has no field or method `join`	mut h := Ho{}⏎h.r.join(",")
+2:5 `[]int` has no field or method `join`	mut h := Ho{}⏎h.l.join(",")
+2:6 `[]Bb` has no field or method `join`	mut h := Ho{}⏎h.lb.join(",")
+2:5 `map[string]int` has no field or method `join`	mut h := Ho{}⏎h.m.join(",")
+2:5 `voidptr` has no field or method `join`	mut h := Ho{}⏎h.v.join(",")
+2:5 `Su` has no field or method `join`	mut h := Ho{}⏎h.n.join(",")
+2:5 `Ee` has no field or method `join`	mut h := Ho{}⏎h.e.join(",")
+2:6 `Fl` has no field or method `join`	mut h := Ho{}⏎h.fl.join(",")
+2:5 `[3]int` has no field or method `join`	mut h := Ho{}⏎h.c.join(",")
+2:6 `chan int` has no field or method `join`	mut h := Ho{}⏎h.ch.join(",")
+2:6 `fn ()` has no field or method `join`	mut h := Ho{}⏎h.fu.join(",")
+2:6 `usize` has no field or method `join`	mut h := Ho{}⏎h.us.join(",")
+2:6 `[]&Bb` has no field or method `join`	mut h := Ho{}⏎h.lp.join(",")
+2:6 `[]Aa` has no field or method `join`	mut h := Ho{}⏎h.la.join(",")
+2:6 `[]voidptr` has no field or method `join`	mut h := Ho{}⏎h.lv.join(",")
+2:6 `[]Su` has no field or method `join`	mut h := Ho{}⏎h.ln.join(",")
+2:6 `map[string]int` has no field or method `join`	mut h := Ho{}⏎h.pl.join(",")
+2:6 `char` has no field or method `join`	mut h := Ho{}⏎h.pc.join(",")
+2:6 `[]Ee` has no field or method `join`	mut h := Ho{}⏎h.le.join(",")
+2:6 `map[Ee]int` has no field or method `join`	mut h := Ho{}⏎h.me.join(",")
+2:5 `rune` has no field or method `sort`	mut h := Ho{}⏎h.r.sort()
+-	mut h := Ho{}⏎h.ls.sort()
+2:6 `Bb` does not define `<`, so `sort` needs a condition, such as `a.x < b.x`	mut h := Ho{}⏎h.lb.sort()
+2:5 `map[string]int` has no field or method `sort`	mut h := Ho{}⏎h.m.sort()
+2:5 `voidptr` has no field or method `sort`	mut h := Ho{}⏎h.v.sort()
+2:5 `Su` has no field or method `sort`	mut h := Ho{}⏎h.n.sort()
+2:5 `Ee` has no field or method `sort`	mut h := Ho{}⏎h.e.sort()
+2:6 `Fl` has no field or method `sort`	mut h := Ho{}⏎h.fl.sort()
+2:6 `chan int` has no field or method `sort`	mut h := Ho{}⏎h.ch.sort()
+2:6 `fn ()` has no field or method `sort`	mut h := Ho{}⏎h.fu.sort()
+2:6 `usize` has no field or method `sort`	mut h := Ho{}⏎h.us.sort()
+2:6 `Aa` does not define `<`, so `sort` needs a condition, such as `a.x < b.x`	mut h := Ho{}⏎h.la.sort()
+-	mut h := Ho{}⏎h.lv.sort()
+2:6 `Su` does not define `<`, so `sort` needs a condition, such as `a.x < b.x`	mut h := Ho{}⏎h.ln.sort()
+2:6 `map[string]int` has no field or method `sort`	mut h := Ho{}⏎h.pl.sort()
+2:6 `char` has no field or method `sort`	mut h := Ho{}⏎h.pc.sort()
+2:6 `map[Ee]int` has no field or method `sort`	mut h := Ho{}⏎h.me.sort()
+2:5 `rune` has no field or method `first`	mut h := Ho{}⏎h.r.first()
+-	mut h := Ho{}⏎h.ls.first()
+2:5 `map[string]int` has no field or method `first`	mut h := Ho{}⏎h.m.first()
+2:5 `voidptr` has no field or method `first`	mut h := Ho{}⏎h.v.first()
+2:5 `Su` has no field or method `first`	mut h := Ho{}⏎h.n.first()
+2:5 `Ee` has no field or method `first`	mut h := Ho{}⏎h.e.first()
+2:6 `Fl` has no field or method `first`	mut h := Ho{}⏎h.fl.first()
+2:6 `chan int` has no field or method `first`	mut h := Ho{}⏎h.ch.first()
+2:6 `fn ()` has no field or method `first`	mut h := Ho{}⏎h.fu.first()
+2:6 `usize` has no field or method `first`	mut h := Ho{}⏎h.us.first()
+2:6 `map[string]int` has no field or method `first`	mut h := Ho{}⏎h.pl.first()
+2:6 `char` has no field or method `first`	mut h := Ho{}⏎h.pc.first()
+2:6 `map[Ee]int` has no field or method `first`	mut h := Ho{}⏎h.me.first()
+2:5 `rune` has no field or method `int`	mut h := Ho{}⏎h.r.int()
+2:5 `[]int` has no field or method `int`	mut h := Ho{}⏎h.l.int()
+2:6 `[]string` has no field or method `int`	mut h := Ho{}⏎h.ls.int()
+2:6 `[]Bb` has no field or method `int`	mut h := Ho{}⏎h.lb.int()
+2:5 `map[string]int` has no field or method `int`	mut h := Ho{}⏎h.m.int()
+2:5 `voidptr` has no field or method `int`	mut h := Ho{}⏎h.v.int()
+2:5 `Su` has no field or method `int`	mut h := Ho{}⏎h.n.int()
+2:5 `Ee` has no field or method `int`	mut h := Ho{}⏎h.e.int()
+2:6 `Fl` has no field or method `int`	mut h := Ho{}⏎h.fl.int()
+2:5 `[3]int` has no field or method `int`	mut h := Ho{}⏎h.c.int()
+2:6 `chan int` has no field or method `int`	mut h := Ho{}⏎h.ch.int()
+2:6 `fn ()` has no field or method `int`	mut h := Ho{}⏎h.fu.int()
+2:6 `usize` has no field or method `int`	mut h := Ho{}⏎h.us.int()
+2:6 `[]&Bb` has no field or method `int`	mut h := Ho{}⏎h.lp.int()
+2:6 `[]Aa` has no field or method `int`	mut h := Ho{}⏎h.la.int()
+2:6 `[]voidptr` has no field or method `int`	mut h := Ho{}⏎h.lv.int()
+2:6 `[]Su` has no field or method `int`	mut h := Ho{}⏎h.ln.int()
+2:6 `map[string]int` has no field or method `int`	mut h := Ho{}⏎h.pl.int()
+2:6 `char` has no field or method `int`	mut h := Ho{}⏎h.pc.int()
+2:6 `[]Ee` has no field or method `int`	mut h := Ho{}⏎h.le.int()
+2:6 `map[Ee]int` has no field or method `int`	mut h := Ho{}⏎h.me.int()
+2:1 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.oa.int()
+2:5 `rune` has no field or method `wait`	mut h := Ho{}⏎h.r.wait()
+2:6 `[]string` has no field or method `wait`	mut h := Ho{}⏎h.ls.wait()
+2:5 `map[string]int` has no field or method `wait`	mut h := Ho{}⏎h.m.wait()
+2:5 `voidptr` has no field or method `wait`	mut h := Ho{}⏎h.v.wait()
+2:5 `Su` has no field or method `wait`	mut h := Ho{}⏎h.n.wait()
+2:5 `Ee` has no field or method `wait`	mut h := Ho{}⏎h.e.wait()
+2:6 `Fl` has no field or method `wait`	mut h := Ho{}⏎h.fl.wait()
+2:6 `St` has no field or method `wait`	mut h := Ho{}⏎h.st.wait()
+2:5 `[3]int` has no field or method `wait`	mut h := Ho{}⏎h.c.wait()
+2:6 `chan int` has no field or method `wait`	mut h := Ho{}⏎h.ch.wait()
+2:6 `fn ()` has no field or method `wait`	mut h := Ho{}⏎h.fu.wait()
+2:6 `usize` has no field or method `wait`	mut h := Ho{}⏎h.us.wait()
+2:6 `[]&Bb` has no field or method `wait`	mut h := Ho{}⏎h.lp.wait()
+2:6 `[]voidptr` has no field or method `wait`	mut h := Ho{}⏎h.lv.wait()
+2:6 `map[string]int` has no field or method `wait`	mut h := Ho{}⏎h.pl.wait()
+2:6 `char` has no field or method `wait`	mut h := Ho{}⏎h.pc.wait()
+2:6 `map[Ee]int` has no field or method `wait`	mut h := Ho{}⏎h.me.wait()
+2:6 `i8` has no field or method `wait`	mut h := Ho{}⏎h.im.wait()

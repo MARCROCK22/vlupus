@@ -767,6 +767,17 @@ func isContainer(t Type) bool {
 // whyNot is what a report of a value of type from, where one of type to is expected, adds when to is an
 // interface: what is missing.
 func (c *checker) whyNot(to, from Type) string {
+	if in, wrapped := unwrap(to); wrapped && in != nil && isVoid(in) {
+		if _, both := unwrap(from); both && !isVoid(from) {
+			return ": call it first, and `return` after it"
+		}
+	}
+	if to == String && c.isIError(from) {
+		return ": its text is `.msg()`"
+	}
+	if p, ok := c.under(from).(*Pointer); ok && isCount(c.under(to)) && isCount(c.under(p.Elem)) {
+		return ": follow it with `*`, and convert what it points to"
+	}
 	n, o := c.iface(deref(to))
 	if o == nil {
 		return ""

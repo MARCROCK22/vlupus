@@ -1,0 +1,141 @@
+module main
+
+interface Aa { h() }
+struct Bb { s string }
+struct Dd {}
+fn (b Bb) h() {}
+enum Ee { a b }
+@[flag]
+enum Fl { p q }
+type Su = Bb | string
+type In = int
+type St = string
+fn ff() {}
+fn fi(i int) int { return i }
+fn fo() ?int { return 1 }
+fn fr() !int { return 1 }
+fn fv() {}
+struct Ho {
+mut:
+	i int
+	u u8
+	j i64
+	w u64
+	s string
+	f f64
+	g f32
+	r rune
+	z bool
+	b Bb
+	d Dd
+	l []int
+	ls []string
+	lb []Bb
+	m map[string]int
+	o ?int
+	p &Bb = unsafe { nil }
+	pi &int = unsafe { nil }
+	v voidptr
+	n Su
+	a Aa
+	e Ee
+	fl Fl
+	t In
+	st St
+	c [3]int
+	ch chan int
+	fu fn () = ff
+	er IError
+	us usize
+	lp []&Bb
+	la []Aa
+	lv []voidptr
+	ln []Su
+	pl &map[string]int = unsafe { nil }
+	pb &u8 = unsafe { nil }
+	pc &char = unsafe { nil }
+	le []Ee
+	me map[Ee]int
+	un Un
+	th thread int
+	im i8
+	oa ?Bb
+}
+union Un { x int
+y f64 }
+===
+2:4 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎if h.o is []Bb { println("a") }
+2:4 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎if h.o is fn () { println("a") }
+2:4 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎if h.o is ?Bb { println("a") }
+-	mut h := Ho{}⏎if h.n is string { println("a") }
+2:11 `rune` is not a variant of `Su`	mut h := Ho{}⏎if h.n is rune { println("a") }
+-	mut h := Ho{}⏎if h.n is Bb { println("a") }
+2:11 `Su` has `Bb`, not a reference to one	mut h := Ho{}⏎if h.n is &Bb { println("a") }
+2:11 `&int` is not a variant of `Su`	mut h := Ho{}⏎if h.n is &int { println("a") }
+-	mut h := Ho{}⏎if h.n is Su { println("a") }
+2:11 `Fl` is not a variant of `Su`	mut h := Ho{}⏎if h.n is Fl { println("a") }
+-	mut h := Ho{}⏎if h.n is St { println("a") }
+2:11 `[]Aa` is not a variant of `Su`	mut h := Ho{}⏎if h.n is []Aa { println("a") }
+2:11 `[]Ee` is not a variant of `Su`	mut h := Ho{}⏎if h.n is []Ee { println("a") }
+2:11 `none` is not a variant of `Su`	mut h := Ho{}⏎if h.n is none { println("a") }
+2:11 unknown type `Foo`	mut h := Ho{}⏎if h.n is Foo { println("a") }
+-	mut h := Ho{}⏎if h.a is Bb { println("a") }
+2:11 `[]Bb` does not implement `Aa`: for an interface, it has no method `h`	mut h := Ho{}⏎if h.a is []Bb { println("a") }
+2:11 `Aa` never holds an option: ask for `int`	mut h := Ho{}⏎if h.a is ?int { println("a") }
+-	mut h := Ho{}⏎if h.a is &Bb { println("a") }
+2:11 `voidptr` does not implement `Aa`: nobody knows what it points to	mut h := Ho{}⏎if h.a is voidptr { println("a") }
+-	mut h := Ho{}⏎if h.a is Aa { println("a") }
+2:11 `chan int` does not implement `Aa`: for an interface, it has no method `h`	mut h := Ho{}⏎if h.a is chan int { println("a") }
+-	mut h := Ho{}⏎if h.a is IError { println("a") }
+2:11 `[]Aa` does not implement `Aa`: for an interface, it has no method `h`	mut h := Ho{}⏎if h.a is []Aa { println("a") }
+2:11 `[]Ee` does not implement `Aa`: for an interface, it has no method `h`	mut h := Ho{}⏎if h.a is []Ee { println("a") }
+2:11 `Aa` never holds an option: ask for `Bb`	mut h := Ho{}⏎if h.a is ?Bb { println("a") }
+2:11 unknown type `Foo`	mut h := Ho{}⏎if h.a is Foo { println("a") }
+2:4 `is` asks what a sum type or an interface holds, and `Fl` is neither	mut h := Ho{}⏎if h.fl is none { println("a") }
+2:12 unknown type `Foo`	mut h := Ho{}⏎if h.fl is Foo { println("a") }
+2:12 `int` does not implement `IError`: it has no method `msg`	mut h := Ho{}⏎if h.er is int { println("a") }
+2:12 `IError` never holds an option: ask for `int`	mut h := Ho{}⏎if h.er is ?int { println("a") }
+2:12 `voidptr` does not implement `IError`: nobody knows what it points to	mut h := Ho{}⏎if h.er is voidptr { println("a") }
+-	mut h := Ho{}⏎if h.er is Aa { println("a") }
+2:12 `chan int` does not implement `IError`: for an interface, it has no method `msg`	mut h := Ho{}⏎if h.er is chan int { println("a") }
+-	mut h := Ho{}⏎if h.er is IError { println("a") }
+2:12 `[]&Bb` does not implement `IError`: for an interface, it has no method `msg`	mut h := Ho{}⏎if h.er is []&Bb { println("a") }
+2:12 `i8` does not implement `IError`: it has no method `msg`	mut h := Ho{}⏎if h.er is i8 { println("a") }
+2:12 `IError` never holds an option: ask for `Bb`	mut h := Ho{}⏎if h.er is ?Bb { println("a") }
+-	mut h := Ho{}⏎if h.er is none { println("a") }
+2:12 unknown type `Foo`	mut h := Ho{}⏎if h.er is Foo { println("a") }
+2:4 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎if h.oa is []Bb { println("a") }
+2:4 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎if h.oa is fn () { println("a") }
+2:4 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎if h.oa is ?Bb { println("a") }
+2:4 `is` asks what a sum type or an interface holds, and `int` is neither	mut h := Ho{}⏎if -1 is none { println("a") }
+2:10 unknown type `Foo`	mut h := Ho{}⏎if -1 is Foo { println("a") }
+2:4 `is` asks what a sum type or an interface holds, and `none` is neither	mut h := Ho{}⏎if none is []Bb { println("a") }
+2:4 `is` asks what a sum type or an interface holds, and `none` is neither	mut h := Ho{}⏎if none is fn () { println("a") }
+2:4 `is` asks what a sum type or an interface holds, and `none` is neither	mut h := Ho{}⏎if none is ?Bb { println("a") }
+2:4 `is` asks what a sum type or an interface holds, and `none` is neither	mut h := Ho{}⏎if none is none { println("a") }
+2:12 unknown type `Foo`	mut h := Ho{}⏎if none is Foo { println("a") }
+2:4 `fo()` returns `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎if fo() is []Bb { println("a") }
+2:4 `fo()` returns `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎if fo() is fn () { println("a") }
+2:4 `fo()` returns `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎if fo() is ?Bb { println("a") }
+2:4 `fv()` does not return a value	mut h := Ho{}⏎if fv() is IError { println("a") }
+2:4 `Bb` is a type, not a value	mut h := Ho{}⏎if Bb is IError { println("a") }
+2:4 `int` is a type, not a value	mut h := Ho{}⏎if int is []Bb { println("a") }
+2:4 `int` is a type, not a value	mut h := Ho{}⏎if int is none { println("a") }
+2:16 unknown type `Foo`	mut h := Ho{}⏎if "${h.i}" is Foo { println("a") }
+2:4 a lambda can only be given for a function, and `bool` is expected here	mut h := Ho{}⏎if |x| x is []Bb { println("a") }
+2:4 a lambda can only be given for a function, and `bool` is expected here	mut h := Ho{}⏎if |x| x is fn () { println("a") }
+2:4 a lambda can only be given for a function, and `bool` is expected here	mut h := Ho{}⏎if |x| x is ?Bb { println("a") }
+2:4 `is` asks what a sum type or an interface holds, and `&Bb` is neither	mut h := Ho{}⏎if &h.b is none { println("a") }
+2:4 `h.fu()` does not return a value	mut h := Ho{}⏎if h.fu() is []Bb { println("a") }
+2:4 `h.fu()` does not return a value	mut h := Ho{}⏎if h.fu() is none { println("a") }
+2:18 `[]string` does not implement `IError`: for an interface, it has no method `msg`	mut h := Ho{}⏎if error("a") is []string { println("a") }
+2:18 `map[string]int` does not implement `IError`: for an interface, it has no method `msg`	mut h := Ho{}⏎if error("a") is map[string]int { println("a") }
+2:18 `IError` never holds an option: ask for `int`	mut h := Ho{}⏎if error("a") is ?int { println("a") }
+2:18 `voidptr` does not implement `IError`: nobody knows what it points to	mut h := Ho{}⏎if error("a") is voidptr { println("a") }
+-	mut h := Ho{}⏎if error("a") is Aa { println("a") }
+-	mut h := Ho{}⏎if error("a") is IError { println("a") }
+2:18 `[]Su` does not implement `IError`: for an interface, it has no method `msg`	mut h := Ho{}⏎if error("a") is []Su { println("a") }
+2:18 `map[Ee]int` does not implement `IError`: for an interface, it has no method `msg`	mut h := Ho{}⏎if error("a") is map[Ee]int { println("a") }
+2:18 `Un` does not implement `IError`: it has no method `msg`	mut h := Ho{}⏎if error("a") is Un { println("a") }
+-	mut h := Ho{}⏎if error("a") is none { println("a") }
+2:18 unknown type `Foo`	mut h := Ho{}⏎if error("a") is Foo { println("a") }

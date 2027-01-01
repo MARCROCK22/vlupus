@@ -2640,7 +2640,7 @@ func (p *parser) anyStmt() Stmt {
 		}
 		p.next()
 		r := &Return{}
-		if k := p.k(); k != RBrace && k != Semi && (!p.nl() || k != EOF && p.indent(p.pos()) > p.indent(start)) {
+		if k := p.k(); k != RBrace && k != Semi && (!p.nl() || k != EOF && p.indent(p.pos()) > int(start)-strings.LastIndexByte(p.src[:start], '\n')-1) {
 			r.Results = p.exprList()
 		}
 		r.Span = p.span(start)

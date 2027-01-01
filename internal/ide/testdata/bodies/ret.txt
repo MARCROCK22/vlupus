@@ -1,0 +1,247 @@
+module main
+
+interface Aa { h() }
+struct Bb { s string }
+struct Dd {}
+fn (b Bb) h() {}
+enum Ee { a b }
+@[flag]
+enum Fl { p q }
+type Su = Bb | string
+type In = int
+type St = string
+fn ff() {}
+fn fi(i int) int { return i }
+fn fo() ?int { return 1 }
+fn fr() !int { return 1 }
+fn fv() {}
+struct Ho {
+mut:
+	i int
+	u u8
+	j i64
+	w u64
+	s string
+	f f64
+	g f32
+	r rune
+	z bool
+	b Bb
+	d Dd
+	l []int
+	ls []string
+	lb []Bb
+	m map[string]int
+	o ?int
+	p &Bb = unsafe { nil }
+	pi &int = unsafe { nil }
+	v voidptr
+	n Su
+	a Aa
+	e Ee
+	fl Fl
+	t In
+	st St
+	c [3]int
+	ch chan int
+	fu fn () = ff
+	er IError
+	us usize
+	lp []&Bb
+	la []Aa
+	lv []voidptr
+	ln []Su
+	pl &map[string]int = unsafe { nil }
+	pb &u8 = unsafe { nil }
+	pc &char = unsafe { nil }
+	le []Ee
+	me map[Ee]int
+	un Un
+	th thread int
+	im i8
+	oa ?Bb
+}
+union Un { x int
+y f64 }
+===
+-	@int@mut h := Ho{}⏎return h.r
+-	@int@mut h := Ho{}⏎return -1
+-	@u8@mut h := Ho{}⏎return h.i
+-	@u8@mut h := Ho{}⏎return h.t
+2:8 `300` does not fit in `u8`, which goes from 0 to 255	@u8@mut h := Ho{}⏎return 300
+-	@u8@mut h := Ho{}⏎return `a`
+-	@i64@mut h := Ho{}⏎return h.j
+2:8 return value: expected `i64`, not `&char`: follow it with `*`, and convert what it points to	@i64@mut h := Ho{}⏎return h.pc
+-	@i64@mut h := Ho{}⏎return h.im
+-	@i64@mut h := Ho{}⏎return 1 + 2
+-	@u64@mut h := Ho{}⏎return h.w
+2:8 return value: expected `u64`, not `&u8`: follow it with `*`, and convert what it points to	@u64@mut h := Ho{}⏎return h.pb
+-	@u64@mut h := Ho{}⏎return 1
+2:8 `.a` is a value of an enum, and this has to be `u64`	@u64@mut h := Ho{}⏎return .a
+2:8 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	@u64@mut h := Ho{}⏎return fr()
+-	@u64@mut h := Ho{}⏎return if h.z { 1 } else { 2 }
+2:8 return value: expected `string`, not `IError`: its text is `.msg()`	@string@mut h := Ho{}⏎return h.er
+2:8 return value: expected `string`, not `IError`: its text is `.msg()`	@string@mut h := Ho{}⏎return error("a")
+2:8 return value: expected `string`, not `IError`: its text is `.msg()`	@string@mut h := Ho{}⏎return error("a")
+-	@f64@mut h := Ho{}⏎return h.i
+-	@f64@mut h := Ho{}⏎return h.t
+-	@f64@mut h := Ho{}⏎return 300
+-	@f64@mut h := Ho{}⏎return if h.z { 1 } else { 2 }
+-	@f32@mut h := Ho{}⏎return h.r
+2:8 return value: `?int` must be unwrapped first, for example with `or {}`	@f32@mut h := Ho{}⏎return h.o
+2:8 return value: expected `f32`, not `&char`: follow it with `*`, and convert what it points to	@f32@mut h := Ho{}⏎return h.pc
+-	@f32@mut h := Ho{}⏎return -1
+-	@f32@mut h := Ho{}⏎return 1 + 2
+-	@rune@mut h := Ho{}⏎return h.w
+2:8 return value: expected `rune`, not `&int`: follow it with `*`, and convert what it points to	@rune@mut h := Ho{}⏎return h.pi
+-	@rune@mut h := Ho{}⏎return 1
+-	@rune@mut h := Ho{}⏎return if h.z { 1 } else { 2 }
+2:8 return value: expected `Bb`, not `&Bb`: return the value, with `*`	@Bb@mut h := Ho{}⏎return h.p
+-	@Dd@mut h := Ho{}⏎return h.d
+-	@[]string@mut h := Ho{}⏎return h.ls
+2:9 element: expected `string`, not `int`	@[]string@mut h := Ho{}⏎return [1]
+2:9 element: expected `Bb`, not `string`	@[]Bb@mut h := Ho{}⏎return ['a']
+2:8 return value: expected `map[string]int`, not `string`	@map[string]int@mut h := Ho{}⏎return 'a'
+-	@?int@mut h := Ho{}⏎return h.i
+-	@?int@mut h := Ho{}⏎return h.o
+2:8 return value: expected `?int`, not `&u8`	@?int@mut h := Ho{}⏎return h.pb
+-	@?int@mut h := Ho{}⏎return -1
+2:8 `.a` is a value of an enum, and this has to be `int`	@?int@mut h := Ho{}⏎return .a
+-	@?int@mut h := Ho{}⏎return 1 + 2
+2:8 return value: expected `?int`, not `&u8`	@?int@mut h := Ho{}⏎return c"a"
+2:8 a lambda can only be given for a function, and `?int` is expected here	@?int@mut h := Ho{}⏎return |x| x
+2:13 expected 1 value, got 2	@?int@mut h := Ho{}⏎return h.i, h.s
+2:8 `nil` needs an `unsafe` block: `unsafe { nil }`	@&Bb@mut h := Ho{}⏎return nil
+2:8 `.a` is a value of an enum, and this has to be `&Bb`	@&Bb@mut h := Ho{}⏎return .a
+2:8 `int` is a type, not a value	@&Bb@mut h := Ho{}⏎return int
+2:8 a function that is not `@[unsafe]` cannot return a reference to nothing: return `?&Bb` and `none`	@&Bb@mut h := Ho{}⏎return unsafe { nil }
+-	@&Bb@mut h := Ho{}⏎return &h.b
+2:8 `h.fu()` does not return a value	@&Bb@mut h := Ho{}⏎return h.fu()
+2:8 return value: expected `&int`, not `[]&Bb`	@&int@mut h := Ho{}⏎return h.lp
+2:8 `nil` needs an `unsafe` block: `unsafe { nil }`	@&int@mut h := Ho{}⏎return nil
+2:8 `.a` is a value of an enum, and this has to be `&int`	@&int@mut h := Ho{}⏎return .a
+2:8 a function that is not `@[unsafe]` cannot return a reference to nothing: return `?&int` and `none`	@&int@mut h := Ho{}⏎return unsafe { nil }
+-	@voidptr@mut h := Ho{}⏎return h.v
+2:8 return value: expected a pointer, not `Ee`	@voidptr@mut h := Ho{}⏎return h.e
+2:8 return value: expected a pointer, not `map[Ee]int`	@voidptr@mut h := Ho{}⏎return h.me
+-	@voidptr@mut h := Ho{}⏎return nil
+2:8 `.a` is a value of an enum, and this has to be `voidptr`	@voidptr@mut h := Ho{}⏎return .a
+2:8 `fo()` returns `?int`: handle the error with an `or {}` block, or propagate it with `?`	@voidptr@mut h := Ho{}⏎return fo()
+2:8 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	@voidptr@mut h := Ho{}⏎return fr()
+-	@voidptr@mut h := Ho{}⏎return |x| x
+2:8 return value: expected a pointer, not `IError`	@voidptr@mut h := Ho{}⏎return error("a")
+2:8 return value: expected `Su`, not `&Bb`: return the value, with `*`	@Su@mut h := Ho{}⏎return h.p
+-	@Su@mut h := Ho{}⏎return h.st
+2:8 return value: expected `Su`, not `IError`	@Su@mut h := Ho{}⏎return h.er
+-	@Aa@mut h := Ho{}⏎return h.p
+2:8 return value: expected `Aa`, not `voidptr`: nobody knows what it points to	@Aa@mut h := Ho{}⏎return h.v
+2:8 return value: expected `Aa`, not `&map[string]int`: for an interface, it has no method `h`	@Aa@mut h := Ho{}⏎return h.pl
+2:8 return value: `?Bb` must be unwrapped first, for example with `or {}`	@Aa@mut h := Ho{}⏎return h.oa
+2:8 return value: expected `Aa`, not `int`: it has no method `h`	@Aa@mut h := Ho{}⏎return 300
+2:8 return value: expected `Aa`, not `voidptr`: only a reference, as `&Aa`, can be `nil`	@Aa@mut h := Ho{}⏎return nil
+2:8 `.a` is a value of an enum, and this has to be `Aa`	@Aa@mut h := Ho{}⏎return .a
+2:8 return value: expected `Aa`, not `voidptr`: only a reference, as `&Aa`, can be `nil`	@Aa@mut h := Ho{}⏎return unsafe { nil }
+-	@Ee@mut h := Ho{}⏎return .a
+2:8 return value: expected `Fl`, not `&int`	@Fl@mut h := Ho{}⏎return h.pi
+-	@Fl@mut h := Ho{}⏎return h.fl
+-	@Fl@mut h := Ho{}⏎return 300
+2:9 enum `Fl` has no value `a`	@Fl@mut h := Ho{}⏎return .a
+-	@In@mut h := Ho{}⏎return h.j
+-	@In@mut h := Ho{}⏎return h.im
+-	@In@mut h := Ho{}⏎return 1 + 2
+2:8 return value: expected `St`, not `IError`	@St@mut h := Ho{}⏎return h.er
+-	@St@mut h := Ho{}⏎return "${h.i}"
+2:8 return value: expected `[3]int`, and this has 1 element	@[3]int@mut h := Ho{}⏎return [1]
+2:8 return value: expected `[3]int`, and this has 1 element	@[3]int@mut h := Ho{}⏎return ['a']
+-	@fn ()@mut h := Ho{}⏎return nil
+2:8 this lambda takes 1 value, but `fn ()` is given 0	@fn ()@mut h := Ho{}⏎return |x| x
+2:8 return value: expected `IError`, not `voidptr`: nobody knows what it points to	@IError@mut h := Ho{}⏎return h.v
+2:8 return value: expected `IError`, not `Ee`: it has no method `msg`	@IError@mut h := Ho{}⏎return h.e
+2:8 return value: expected `IError`, not `[3]int`: for an interface, it has no method `msg`	@IError@mut h := Ho{}⏎return h.c
+2:8 return value: expected `IError`, not `voidptr`: only a reference, as `&IError`, can be `nil`	@IError@mut h := Ho{}⏎return nil
+-	@IError@mut h := Ho{}⏎return none
+2:8 return value: expected `IError`, not `[]int`: for an interface, it has no method `msg`	@IError@mut h := Ho{}⏎return []int{}
+2:8 return value: expected `IError`, not `&Bb`: it has no method `msg`	@IError@mut h := Ho{}⏎return &h.b
+-	@usize@mut h := Ho{}⏎return h.u
+-	@usize@mut h := Ho{}⏎return h.us
+2:8 return value: expected `usize`, not `&char`: follow it with `*`, and convert what it points to	@usize@mut h := Ho{}⏎return h.pc
+-	@usize@mut h := Ho{}⏎return `a`
+2:9 element: expected `&Bb`, not `int`	@[]&Bb@mut h := Ho{}⏎return [1]
+2:9 element: expected `&Bb`, not `string`	@[]&Bb@mut h := Ho{}⏎return ['a']
+-	@[]Aa@mut h := Ho{}⏎return h.lb
+2:9 element: expected `Aa`, not `int`: it has no method `h`	@[]Aa@mut h := Ho{}⏎return [1]
+2:9 element: expected `Aa`, not `string`: it has no method `h`	@[]Aa@mut h := Ho{}⏎return ['a']
+2:13 expected 1 value, got 2	@[]Aa@mut h := Ho{}⏎return h.i, h.s
+2:9 this array holds `voidptr`, not `int`	@[]voidptr@mut h := Ho{}⏎return [1]
+2:9 this array holds `voidptr`, not `string`	@[]voidptr@mut h := Ho{}⏎return ['a']
+-	@[]Su@mut h := Ho{}⏎return h.ls
+2:8 return value: expected `[]Su`, not `voidptr`	@[]Su@mut h := Ho{}⏎return h.v
+2:8 `int` is a type, not a value	@[]Su@mut h := Ho{}⏎return int
+2:8 a lambda can only be given for a function, and `[]Su` is expected here	@[]Su@mut h := Ho{}⏎return |x| x
+2:8 `h.fu()` does not return a value	@[]Su@mut h := Ho{}⏎return h.fu()
+2:8 return value: expected `&u8`, not `u8`	@&u8@mut h := Ho{}⏎return h.u
+-	@&u8@mut h := Ho{}⏎return h.pb
+2:8 return value: expected `&u8`, not `Un`	@&u8@mut h := Ho{}⏎return h.un
+2:8 `nil` needs an `unsafe` block: `unsafe { nil }`	@&u8@mut h := Ho{}⏎return nil
+-	@&char@mut h := Ho{}⏎return h.pb
+2:8 return value: expected `&char`, not `IError`	@&char@mut h := Ho{}⏎return error("a")
+2:9 element: expected `Ee`, not `int`	@[]Ee@mut h := Ho{}⏎return [1]
+2:8 `.a` is a value of an enum, and this has to be `[]Ee`	@[]Ee@mut h := Ho{}⏎return .a
+-	@map[Ee]int@mut h := Ho{}⏎return h.me
+2:9 key: expected `Ee`, not `string`	@map[Ee]int@mut h := Ho{}⏎return {"a": 1}
+-	@i8@mut h := Ho{}⏎return h.j
+2:8 return value: expected `i8`, not `&int`: follow it with `*`, and convert what it points to	@i8@mut h := Ho{}⏎return h.pi
+-	@i8@mut h := Ho{}⏎return h.im
+2:8 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	@i8@mut h := Ho{}⏎return fr()
+-	@i8@mut h := Ho{}⏎return 1 + 2
+-	@?Bb@mut h := Ho{}⏎return Bb{}
+2:8 return value: expected `?Bb`, not `&Bb`: return the value, with `*`	@?Bb@mut h := Ho{}⏎return &h.b
+2:8 `x132` returns an option, which has no error: return `none`, or declare it with `!Bb`	@?Bb@mut h := Ho{}⏎return error("a")
+-	@!int@mut h := Ho{}⏎return h.r
+-	@!int@mut h := Ho{}⏎return h.im
+2:8 `x135` returns a result, which needs an error: return `error('...')`, or declare it with `?int`	@!int@mut h := Ho{}⏎return none
+2:8 `.a` is a value of an enum, and this has to be `int`	@!int@mut h := Ho{}⏎return .a
+-	@!int@mut h := Ho{}⏎return fr()
+-	@!int@mut h := Ho{}⏎return h.er
+2:8 return value: expected `!`, not `?int`: call it first, and `return` after it	@!@mut h := Ho{}⏎return h.o
+2:8 return value: expected `!`, not `Aa`	@!@mut h := Ho{}⏎return h.a
+2:8 return value: expected `!`, not `i8`	@!@mut h := Ho{}⏎return h.im
+2:8 return value: expected `!`, not `?Bb`: call it first, and `return` after it	@!@mut h := Ho{}⏎return h.oa
+2:8 `x143` returns a result, which needs an error: return `error('...')`, or declare it with `?`	@!@mut h := Ho{}⏎return none
+2:8 `.a` is a value of an enum, and this has to be `void`	@!@mut h := Ho{}⏎return .a
+2:8 return value: expected `!`, not `?int`: call it first, and `return` after it	@!@mut h := Ho{}⏎return fo()
+2:8 `fv()` does not return a value	@!@mut h := Ho{}⏎return fv()
+2:8 return value: expected `!`, not `string`	@!@mut h := Ho{}⏎return "${h.i}"
+2:8 `h.fu()` does not return a value	@!@mut h := Ho{}⏎return h.fu()
+2:11 expected 1 value, got 2	@!@mut h := Ho{}⏎return 1, "a"
+2:13 expected 1 value, got 2	@!@mut h := Ho{}⏎return h.i, h.s
+2:8 return value: expected `?`, not `?int`: call it first, and `return` after it	@?@mut h := Ho{}⏎return h.o
+2:8 return value: expected `?`, not `Aa`	@?@mut h := Ho{}⏎return h.a
+2:8 `x153` returns an option, which has no error: return `none`, or declare it with `!`	@?@mut h := Ho{}⏎return h.er
+2:8 return value: expected `?`, not `i8`	@?@mut h := Ho{}⏎return h.im
+2:8 return value: expected `?`, not `?Bb`: call it first, and `return` after it	@?@mut h := Ho{}⏎return h.oa
+-	@?@mut h := Ho{}⏎return none
+2:8 `.a` is a value of an enum, and this has to be `void`	@?@mut h := Ho{}⏎return .a
+2:8 return value: expected `?`, not `?int`: call it first, and `return` after it	@?@mut h := Ho{}⏎return fo()
+2:8 return value: expected `?`, not `string`	@?@mut h := Ho{}⏎return "${h.i}"
+2:8 `x160` returns an option, which has no error: return `none`, or declare it with `!`	@?@mut h := Ho{}⏎return error("a")
+2:11 expected 1 value, got 2	@?@mut h := Ho{}⏎return 1, "a"
+2:13 expected 1 value, got 2	@?@mut h := Ho{}⏎return h.i, h.s
+2:8 `x163` returns an option, which has no error: return `none`, or declare it with `!`	@?@mut h := Ho{}⏎return error("a")
+2:8 return value: expected `(int, string)`, not `Fl`	@(int, string)@mut h := Ho{}⏎return h.fl
+2:8 return value: expected `(int, string)`, not `int`	@(int, string)@mut h := Ho{}⏎return 300
+2:8 `.a` is a value of an enum, and this has to be `(int, string)`	@(int, string)@mut h := Ho{}⏎return .a
+2:8 return value: expected `(int, string)`, not `IError`	@(int, string)@mut h := Ho{}⏎return error("a")
+-	@?Bb@mut h := Ho{}⏎return none
+2:8 `x169` returns an option, which has no error: return `none`, or declare it with `!Bb`	@?Bb@mut h := Ho{}⏎return h.er
+2:8 `x170` returns a result, which needs an error: return `error('...')`, or declare it with `?[]int`	@![]int@mut h := Ho{}⏎return none
+2:8 return value: expected `?Aa`, not `int`	@?Aa@mut h := Ho{}⏎return if h.z { 1 } else { 2 }
+2:8 return value: `?Bb` must be unwrapped first, for example with `or {}`	@!Su@mut h := Ho{}⏎return h.oa
+2:8 `x173` returns a result, which needs an error: return `error('...')`, or declare it with `?Su`	@!Su@mut h := Ho{}⏎return none
+2:8 `int` is a type, not a value	@?string@mut h := Ho{}⏎return int
+2:8 `x175` returns an option, which has no error: return `none`, or declare it with `!string`	@?string@mut h := Ho{}⏎return error("a")
+2:13 expected 1 value, got 2	@?string@mut h := Ho{}⏎return h.i, h.s
+2:8 `.a` is a value of an enum, and this has to be `string`	@!string@mut h := Ho{}⏎return .a
+2:8 return value: expected `!string`, not `&u8`	@!string@mut h := Ho{}⏎return c"a"
+2:8 a lambda can only be given for a function, and `!string` is expected here	@!string@mut h := Ho{}⏎return |x| x
+2:8 `h.fu()` does not return a value	@!string@mut h := Ho{}⏎return h.fu()

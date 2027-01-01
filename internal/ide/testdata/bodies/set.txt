@@ -1,0 +1,207 @@
+module main
+
+interface Aa { h() }
+struct Bb { s string }
+struct Dd {}
+fn (b Bb) h() {}
+enum Ee { a b }
+@[flag]
+enum Fl { p q }
+type Su = Bb | string
+type In = int
+type St = string
+fn ff() {}
+fn fi(i int) int { return i }
+fn fo() ?int { return 1 }
+fn fr() !int { return 1 }
+fn fv() {}
+struct Ho {
+mut:
+	i int
+	u u8
+	j i64
+	w u64
+	s string
+	f f64
+	g f32
+	r rune
+	z bool
+	b Bb
+	d Dd
+	l []int
+	ls []string
+	lb []Bb
+	m map[string]int
+	o ?int
+	p &Bb = unsafe { nil }
+	pi &int = unsafe { nil }
+	v voidptr
+	n Su
+	a Aa
+	e Ee
+	fl Fl
+	t In
+	st St
+	c [3]int
+	ch chan int
+	fu fn () = ff
+	er IError
+	us usize
+	lp []&Bb
+	la []Aa
+	lv []voidptr
+	ln []Su
+	pl &map[string]int = unsafe { nil }
+	pb &u8 = unsafe { nil }
+	pc &char = unsafe { nil }
+	le []Ee
+	me map[Ee]int
+	un Un
+	th thread int
+	im i8
+	oa ?Bb
+}
+union Un { x int
+y f64 }
+===
+-	mut h := Ho{}⏎h.i = h.w
+-	mut h := Ho{}⏎h.i = h.us
+-	mut h := Ho{}⏎h.i = 300
+-	mut h := Ho{}⏎h.u = h.i
+-	mut h := Ho{}⏎h.u = h.r
+-	mut h := Ho{}⏎h.u = h.im
+2:7 a `u8` cannot be negative	mut h := Ho{}⏎h.u = -1
+2:7 `300` does not fit in `u8`, which goes from 0 to 255	mut h := Ho{}⏎h.u = 300
+-	mut h := Ho{}⏎h.u = c"a"
+-	mut h := Ho{}⏎h.j = h.j
+-	mut h := Ho{}⏎h.j = h.us
+-	mut h := Ho{}⏎h.j = 300
+2:7 `.a` is a value of an enum, and this has to be `i64`	mut h := Ho{}⏎h.j = .a
+-	mut h := Ho{}⏎h.w = h.i
+-	mut h := Ho{}⏎h.w = h.r
+2:7 assignment: expected `u64`, not `&int`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎h.w = h.pi
+-	mut h := Ho{}⏎h.w = 1
+2:7 a `u64` cannot be negative	mut h := Ho{}⏎h.w = -1
+2:7 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	mut h := Ho{}⏎h.w = fr()
+2:7 assignment: expected `u64`, not `&u8`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎h.w = c"a"
+-	mut h := Ho{}⏎h.w = if h.z { 1 } else { 2 }
+2:7 assignment: expected `string`, not `IError`: its text is `.msg()`	mut h := Ho{}⏎h.s = h.er
+-	mut h := Ho{}⏎h.s = "${h.i}"
+2:7 assignment: expected `string`, not `IError`: its text is `.msg()`	mut h := Ho{}⏎h.s = error("a")
+2:7 assignment: `?int` must be unwrapped first, for example with `or {}`	mut h := Ho{}⏎h.f = h.o
+-	mut h := Ho{}⏎h.f = h.t
+-	mut h := Ho{}⏎h.f = 1.5
+-	mut h := Ho{}⏎h.g = h.f
+2:7 assignment: expected `f32`, not `&u8`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎h.g = h.pb
+-	mut h := Ho{}⏎h.g = 300
+-	mut h := Ho{}⏎h.g = if h.z { 1 } else { 2 }
+-	mut h := Ho{}⏎h.r = h.w
+-	mut h := Ho{}⏎h.r = h.im
+-	mut h := Ho{}⏎h.r = `a`
+2:7 `.a` is a value of an enum, and this has to be `rune`	mut h := Ho{}⏎h.r = .a
+2:7 assignment: expected `rune`, not `&u8`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎h.r = c"a"
+-	mut h := Ho{}⏎h.z = true
+-	mut h := Ho{}⏎h.b = &h.b
+-	mut h := Ho{}⏎h.l = [1]
+2:9 element: expected `string`, not `int`	mut h := Ho{}⏎h.ls = [1]
+2:8 a lambda can only be given for a function, and `[]string` is expected here	mut h := Ho{}⏎h.ls = |x| x
+-	mut h := Ho{}⏎h.lb = h.lb
+2:9 element: expected `Bb`, not `string`	mut h := Ho{}⏎h.lb = ['a']
+2:8 `int` is a type, not a value	mut h := Ho{}⏎h.lb = int
+2:8 assignment: expected `[]Bb`, not `int`	mut h := Ho{}⏎h.lb = if h.z { 1 } else { 2 }
+2:8 `h.fu()` does not return a value	mut h := Ho{}⏎h.lb = h.fu()
+-	mut h := Ho{}⏎h.o = h.i
+-	mut h := Ho{}⏎h.o = h.r
+-	mut h := Ho{}⏎h.o = h.us
+-	mut h := Ho{}⏎h.o = 300
+2:7 assignment: expected `?int`, not `voidptr`	mut h := Ho{}⏎h.o = nil
+2:7 assignment: expected `?int`, not `voidptr`	mut h := Ho{}⏎h.o = unsafe { nil }
+-	mut h := Ho{}⏎h.o = 1 + 2
+2:7 `nil` needs an `unsafe` block: `unsafe { nil }`	mut h := Ho{}⏎h.p = nil
+2:7 `.a` is a value of an enum, and this has to be `&Bb`	mut h := Ho{}⏎h.p = .a
+-	mut h := Ho{}⏎h.p = unsafe { nil }
+2:8 assignment: expected `&int`, not `Un`	mut h := Ho{}⏎h.pi = h.un
+2:8 `nil` needs an `unsafe` block: `unsafe { nil }`	mut h := Ho{}⏎h.pi = nil
+-	mut h := Ho{}⏎h.pi = unsafe { nil }
+2:7 assignment: expected a pointer, not `Dd`	mut h := Ho{}⏎h.v = h.d
+2:7 assignment: expected a pointer, not `Ee`	mut h := Ho{}⏎h.v = h.e
+-	mut h := Ho{}⏎h.v = h.fu
+2:7 assignment: expected a pointer, not `[]Ee`	mut h := Ho{}⏎h.v = h.le
+2:7 assignment: expected a pointer, not `Un`	mut h := Ho{}⏎h.v = h.un
+2:7 assignment: `?Bb` must be unwrapped first, for example with `or {}`	mut h := Ho{}⏎h.v = h.oa
+-	mut h := Ho{}⏎h.v = nil
+2:7 `fo()` returns `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.v = fo()
+2:7 assignment: expected a pointer, not `Bb`	mut h := Ho{}⏎h.v = Bb{}
+-	mut h := Ho{}⏎h.v = c"a"
+2:7 assignment: expected a pointer, not `IError`	mut h := Ho{}⏎h.v = error("a")
+-	mut h := Ho{}⏎h.n = h.b
+2:7 assignment: expected `Su`, not `IError`	mut h := Ho{}⏎h.n = h.er
+-	mut h := Ho{}⏎h.n = 'a'
+-	mut h := Ho{}⏎h.a = h.b
+2:7 assignment: expected `Aa`, not `voidptr`: nobody knows what it points to	mut h := Ho{}⏎h.a = h.v
+2:7 assignment: expected `Aa`, not `&map[string]int`: for an interface, it has no method `h`	mut h := Ho{}⏎h.a = h.pl
+2:7 assignment: expected `Aa`, not `int`: it has no method `h`	mut h := Ho{}⏎h.a = 300
+2:7 assignment: expected `Aa`, not `voidptr`: only a reference, as `&Aa`, can be `nil`	mut h := Ho{}⏎h.a = nil
+2:7 assignment: expected `Aa`, not `voidptr`: only a reference, as `&Aa`, can be `nil`	mut h := Ho{}⏎h.a = unsafe { nil }
+-	mut h := Ho{}⏎h.a = &h.b
+-	mut h := Ho{}⏎h.fl = h.u
+-	mut h := Ho{}⏎h.fl = h.t
+2:8 assignment: expected `Fl`, not `&u8`	mut h := Ho{}⏎h.fl = h.pb
+-	mut h := Ho{}⏎h.fl = 300
+2:9 enum `Fl` has no value `a`	mut h := Ho{}⏎h.fl = .a
+-	mut h := Ho{}⏎h.t = h.u
+-	mut h := Ho{}⏎h.t = h.pi
+-	mut h := Ho{}⏎h.t = 1
+-	mut h := Ho{}⏎h.t = 1 + 2
+-	mut h := Ho{}⏎h.st = 'a'
+2:8 assignment: expected `St`, not `IError`	mut h := Ho{}⏎h.st = error("a")
+2:7 assignment: expected `[3]int`, and this has 1 element	mut h := Ho{}⏎h.c = [1]
+2:7 assignment: expected `[3]int`, and this has 1 element	mut h := Ho{}⏎h.c = ['a']
+2:8 a lambda can only be given for a function, and `chan int` is expected here	mut h := Ho{}⏎h.ch = |x| x
+2:8 assignment: expected `fn ()`, not `voidptr`: convert it to the type of the function	mut h := Ho{}⏎h.fu = h.v
+-	mut h := Ho{}⏎h.fu = h.fu
+2:8 `nil` needs an `unsafe` block: `unsafe { nil }`	mut h := Ho{}⏎h.fu = nil
+2:8 `int` is a type, not a value	mut h := Ho{}⏎h.fu = int
+2:8 this lambda takes 1 value, but `fn ()` is given 0	mut h := Ho{}⏎h.fu = |x| x
+2:8 `h.fu()` does not return a value	mut h := Ho{}⏎h.fu = h.fu()
+2:8 assignment: expected `IError`, not `voidptr`: nobody knows what it points to	mut h := Ho{}⏎h.er = h.v
+2:8 assignment: expected `IError`, not `Ee`: it has no method `msg`	mut h := Ho{}⏎h.er = h.e
+2:8 assignment: expected `IError`, not `[3]int`: for an interface, it has no method `msg`	mut h := Ho{}⏎h.er = h.c
+-	mut h := Ho{}⏎h.er = h.er
+2:8 assignment: expected `IError`, not `voidptr`: only a reference, as `&IError`, can be `nil`	mut h := Ho{}⏎h.er = nil
+2:8 assignment: expected `IError`, not `[]int`: for an interface, it has no method `msg`	mut h := Ho{}⏎h.er = []int{}
+2:8 assignment: expected `IError`, not `&Bb`: it has no method `msg`	mut h := Ho{}⏎h.er = &h.b
+-	mut h := Ho{}⏎h.us = h.u
+2:8 assignment: `?int` must be unwrapped first, for example with `or {}`	mut h := Ho{}⏎h.us = h.o
+-	mut h := Ho{}⏎h.us = h.t
+2:8 assignment: expected `usize`, not `&u8`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎h.us = h.pb
+2:8 a `usize` cannot be negative	mut h := Ho{}⏎h.us = -1
+-	mut h := Ho{}⏎h.us = 300
+2:8 `.a` is a value of an enum, and this has to be `usize`	mut h := Ho{}⏎h.us = .a
+2:8 assignment: expected `[]&Bb`, not `f32`	mut h := Ho{}⏎h.lp = h.g
+-	mut h := Ho{}⏎h.lp = h.lp
+2:9 element: expected `&Bb`, not `int`	mut h := Ho{}⏎h.lp = [1]
+2:9 element: expected `&Bb`, not `string`	mut h := Ho{}⏎h.lp = ['a']
+2:8 `.a` is a value of an enum, and this has to be `[]&Bb`	mut h := Ho{}⏎h.lp = .a
+-	mut h := Ho{}⏎h.la = h.la
+2:9 element: expected `Aa`, not `int`: it has no method `h`	mut h := Ho{}⏎h.la = [1]
+2:9 element: expected `Aa`, not `string`: it has no method `h`	mut h := Ho{}⏎h.la = ['a']
+2:9 this array holds `voidptr`, not `int`	mut h := Ho{}⏎h.lv = [1]
+2:9 this array holds `voidptr`, not `string`	mut h := Ho{}⏎h.lv = ['a']
+-	mut h := Ho{}⏎h.ln = h.lb
+-	mut h := Ho{}⏎h.pl = h.pl
+2:8 `nil` needs an `unsafe` block: `unsafe { nil }`	mut h := Ho{}⏎h.pl = nil
+2:8 assignment: expected `&u8`, not `Dd`	mut h := Ho{}⏎h.pb = h.d
+-	mut h := Ho{}⏎h.pb = h.pc
+-	mut h := Ho{}⏎h.pc = h.pb
+2:8 assignment: expected `&char`, not `Bb`	mut h := Ho{}⏎h.pc = Bb{}
+2:9 element: expected `Ee`, not `int`	mut h := Ho{}⏎h.le = [1]
+2:9 key: expected `Ee`, not `string`	mut h := Ho{}⏎h.me = {"a": 1}
+2:8 `.a` is a value of an enum, and this has to be `thread int`	mut h := Ho{}⏎h.th = .a
+2:8 a lambda can only be given for a function, and `thread int` is expected here	mut h := Ho{}⏎h.th = |x| x
+2:8 assignment: expected `i8`, not `&u8`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎h.im = h.pb
+2:8 `fo()` returns `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.im = fo()
+2:8 `int` is a type, not a value	mut h := Ho{}⏎h.im = int
+2:8 `h.fu()` does not return a value	mut h := Ho{}⏎h.im = h.fu()
+2:8 assignment: expected `?Bb`, not `voidptr`	mut h := Ho{}⏎h.oa = nil
+2:8 assignment: expected `?Bb`, not `string`	mut h := Ho{}⏎h.oa = "${h.i}"

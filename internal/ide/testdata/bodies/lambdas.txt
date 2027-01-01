@@ -1,0 +1,144 @@
+module main
+
+struct Bb { s string }
+struct Hs { mut: s shared Bb  l []int }
+interface Ii { s string }
+fn ff() {}
+fn gs() Bb { return Bb{} }
+fn fo() ?int { return 1 }
+type Fv = fn () int
+const ck = [1]
+enum Ee { a b }
+fn tk(f fn (int) int) int { return f(1) }
+fn tv(x int) int { return x }
+fn ti(x Ii) {}
+fn tvar(x ...int) {}
+fn tm(mut x []int) {}
+===
+1:6 only a variable or a field that is `shared` can have a `lock`, not `1`	lock 1 { }
+1:6 only a variable or a field that is `shared` can have a `lock`, not `'a'`	lock 'a' { }
+1:6 `ff` is not `shared`: only that needs a `lock`, and can have one	lock ff { }
+1:6 only a variable or a field that is `shared` can have a `lock`, not `ff()`	lock ff() { }
+1:6 only a variable or a field that is `shared` can have a `lock`, not `fo()`	lock fo() { }
+1:6 only a variable or a field that is `shared` can have a `lock`, not `gs()`	lock gs() { }
+1:6 only a variable or a field that is `shared` can have a `lock`, not `fn () {}`	lock fn () {} { }
+1:6 only a variable or a field that is `shared` can have a `lock`, not `nil`	lock nil { }
+1:6 only a variable or a field that is `shared` can have a `lock`, not `none`	lock none { }
+1:6 `ck` is not `shared`: only that needs a `lock`, and can have one	lock ck { }
+1:6 only a variable or a field that is `shared` can have a `lock`, not `Bb{}`	lock Bb{} { }
+1:6 `Bb` is a type, not a value	lock Bb { }
+1:6 only a variable or a field that is `shared` can have a `lock`, not `Ee.a`	lock Ee.a { }
+1:6 only a variable or a field that is `shared` can have a `lock`, not `true`	lock true { }
+1:6 only a variable or a field that is `shared` can have a `lock`, not `1 + 2`	lock 1 + 2 { }
+1:6 only a variable or a field that is `shared` can have a `lock`, not `-1`	lock -1 { }
+2:6 only a variable or a field that is `shared` can have a `lock`, not `a[0]`	a := [1]⏎lock a[0] { }
+2:6 `a` is not `shared`: only that needs a `lock`, and can have one	a := [1]⏎lock a { }
+2:6 `a` is not `shared`: only that needs a `lock`, and can have one	mut a := [1]⏎lock a { }
+-	mut h := Hs{}⏎lock h.s { }
+2:6 the field `l` is not `shared`: only that needs a `lock`, and can have one	mut h := Hs{}⏎lock h.l { }
+2:6 only a variable or a field that is `shared` can have a `lock`, not `h.l[0]`	mut h := Hs{}⏎lock h.l[0] { }
+2:6 the field `l` is not `shared`: only that needs a `lock`, and can have one	shared h := Hs{}⏎lock h.l { }
+-	shared h := Hs{}⏎lock h { }
+2:6 only a variable or a field that is `shared` can have a `lock`, not `h[0]`	shared h := [1]⏎lock h[0] { }
+2:7 only a variable or a field that is `shared` can have a `lock`, not `h[0]`	shared h := [1]⏎rlock h[0] { }
+-	shared h := [1]⏎rlock h { println(h[0]) }
+2:6 `p` is not `shared`: only that needs a `lock`, and can have one	p := &Bb{}⏎lock p { }
+2:6 only a variable or a field that is `shared` can have a `lock`, not `*p`	p := &Bb{}⏎lock *p { }
+1:6 only a variable or a field that is `shared` can have a `lock`, not `unsafe { nil }`	lock unsafe { nil } { }
+1:6 `println` is not `shared`: only that needs a `lock`, and can have one	lock println { }
+1:6 undefined name `a`	lock a.b { }
+1:11 only a variable or a field that is `shared` can have a `lock`, not `1`	x := lock 1 { 2 }⏎println(x)
+-	x := [ff, nil]⏎println(x)
+-	x := [ff, unsafe { nil }]⏎println(x)
+1:11 this array holds `fn ()`, not `none`	x := [ff, none]⏎println(x)
+1:13 this array holds `Ee`, not `voidptr`	x := [Ee.a, nil]⏎println(x)
+1:13 this array holds `Ee`, not `none`	x := [Ee.a, none]⏎println(x)
+1:13 this array holds `bool`, not `voidptr`	x := [true, nil]⏎println(x)
+1:13 this array holds `bool`, not `none`	x := [true, none]⏎println(x)
+1:12 this array holds `f64`, not `voidptr`	x := [1.5, nil]⏎println(x)
+1:12 this array holds `f64`, not `none`	x := [1.5, none]⏎println(x)
+1:12 this array holds `[]int`, not `voidptr`	x := [[1], nil]⏎println(x)
+1:12 this array holds `[]int`, not `none`	x := [[1], none]⏎println(x)
+1:17 this array holds `map[string]int`, not `voidptr`	x := [{'a': 1}, nil]⏎println(x)
+1:17 this array holds `map[string]int`, not `none`	x := [{'a': 1}, none]⏎println(x)
+1:14 this array holds `u8`, not `voidptr`	x := [u8(1), nil]⏎println(x)
+1:12 this array holds `rune`, not `voidptr`	x := [`a`, nil]⏎println(x)
+1:12 this array holds `rune`, not `none`	x := [`a`, none]⏎println(x)
+-	x := [fo(), none]⏎println(x)
+1:13 this array holds `?int`, not `voidptr`	x := [fo(), nil]⏎println(x)
+1:20 value: expected `int`, not `voidptr`	x := {'a': 1, 'b': nil}⏎println(x)
+1:20 value: expected `int`, not `none`	x := {'a': 1, 'b': none}⏎println(x)
+1:22 value: expected `string`, not `voidptr`	x := {'a': 'c', 'b': nil}⏎println(x)
+1:22 value: expected `string`, not `none`	x := {'a': 'c', 'b': none}⏎println(x)
+-	x := {'a': c'a'}⏎println(x)
+-	x := {c'a': 1}⏎println(x)
+-	x := [c'a']⏎println(x)
+-	x := {nil: 1}⏎println(x)
+-	x := {none: 1}⏎println(x)
+1:15 key: expected `string`, not `voidptr`	x := {'a': 1, nil: 2}⏎println(x)
+1:15 key: expected `string`, not `none`	x := {'a': 1, none: 2}⏎println(x)
+1:13 key: expected `int`, not `voidptr`	x := {1: 1, nil: 2}⏎println(x)
+1:8 a lambda can only be given for a function, and `bool` is expected here	assert |x| x
+1:4 a lambda can only be given for a function, and `bool` is expected here	if |x| x { }
+1:5 a lambda can only be given for a function, and `bool` is expected here	for |x| x { }
+1:17 a lambda can only be given for a function, and `int` is expected here	x := []int{len: |x| x}⏎println(x)
+1:17 a lambda can only be given for a function, and `int` is expected here	x := []int{cap: |x| x}⏎println(x)
+1:10 an index must be an integer, not a lambda	x := [1][|x| x]⏎println(x)
+1:12 a lambda can only be given for a function, and `int` is expected here	x := [1][..|x| x]⏎println(x)
+1:10 an index must be an integer, not a lambda	x := [1][|x| x..]⏎println(x)
+1:10 `...` cannot be applied to a lambda, which can only be an argument: write `fn (...) ... {}` for a function that is a value	x := [...|x| x]⏎println(x)
+-	x := [|x| x]⏎println(x)
+1:10 a lambda can only be given for a function, and `int literal` is expected here	x := [1, |x| x]⏎println(x)
+-	x := {'a': |x| x}⏎println(x)
+1:12 a lambda can only be given for a function, and `Bb` is expected here	x := Bb{...|x| x}⏎println(x)
+1:12 a lambda can only be given for a function, and `string` is expected here	x := Bb{s: |x| x}⏎println(x)
+1:9 a lambda can only be given for a function, and `string` is expected here	x := Bb{|x| x}⏎println(x)
+1:9 a lambda can only be given for a function, and `int` is expected here	x := tv(|x| x)⏎println(x)
+-	x := tk(|x| x)⏎println(x)
+1:4 a lambda can only be given for a function, and `Ii` is expected here	ti(|x| x)
+1:6 a lambda can only be given for a function, and `int` is expected here	tvar(|x| x)
+1:9 a lambda can only be given for a function, and `[]int` is expected here	tvar(...|x| x)
+1:8 a lambda can only be given for a function, and `[]int` is expected here	tm(mut |x| x)
+-	println(|x| x)
+-	println('${|x| x}')
+1:9 a lambda can only be given for a function: write `fn (...) ... {}` for a function that is a value	y, z := |x| x⏎println(y)⏎println(z)
+1:12 nothing tells the types of what `|...|` takes here: write a function, as in `fn (a int) int { ... }`	y, z := 1, |x| x⏎println(y)⏎println(z)
+2:5 a lambda can only be given for a function, and `int` is expected here	mut y := 1⏎y = |x| x⏎println(y)
+2:6 a lambda can only be given for a function, and `int` is expected here	mut y := [1]⏎y << |x| x⏎println(y)
+-	mut y := tv⏎y = |x| x⏎println(y)
+-	mut y := [tv]⏎y << |x| x⏎println(y)
+2:8 a lambda can only be given for a function, and `int` is expected here	mut y := [1]⏎y[0] = |x| x⏎println(y)
+2:6 a lambda can only be given for a function, and `int` is expected here	mut y := 1⏎y += |x| x⏎println(y)
+1:8 a lambda can only be given for a function, and `int` is expected here	@int@return |x| x
+1:8 a lambda can only be given for a function, and `!int` is expected here	@!int@return |x| x
+1:8 a lambda can only be given for a function, and `?int` is expected here	@?int@return |x| x
+-	@fn (int) int@return |x| x
+-	@Fv@return || 1
+1:8 a lambda can only be given for a function, and `int` is expected here	@int@return || 1
+1:11 a lambda can only be given for a function, and `int` is expected here	@(int, int)@return 1, |x| x
+1:8 a lambda can only be given for a function, and `string` is expected here	@string@return |x| x
+-	|x| x
+1:4 only a call of a function runs in another thread, as in `spawn work()`	go |x| x
+1:7 only a call of a function runs in another thread, as in `spawn work()`	spawn |x| x
+-	defer { |x| x }
+1:6 nothing tells the types of what `|...|` takes here: write a function, as in `fn (a int) int { ... }`	x := |x| x⏎println(x)
+1:10 a lambda can only be given for a function, and `int` is expected here	x := int(|x| x)⏎println(x)
+1:16 V does not know what a function written like this takes in a branch of an `if`: write it as in `fn (a int) int { ... }`	x := if true { |x| x } else { |x| x }⏎println(x)
+-	x := match true { true { |x| x } else { |x| x } }⏎println(x)
+1:10 `+` cannot be applied to a lambda, which can only be an argument: write `fn (...) ... {}` for a function that is a value	x := 1 + |x| x⏎println(x)
+1:16 a lambda can only be given for a function, and `int` is expected here	x := fo() or { |x| x }⏎println(x)
+-	x := dump(|x| x)⏎println(x)
+-	x := typeof(|x| x)⏎println(x)
+-	x := sizeof(|x| x)⏎println(x)
+-	panic(|x| x)
+2:7 a lambda can only be given for a function, and `int` is expected here	ch := chan int{}⏎ch <- |x| x
+2:10 a lambda can only be given for a function, and `int` is expected here	mut m := map[string]int{}⏎m['a'] = |x| x
+2:3 a lambda can only be given for a function, and `string` is expected here	mut m := map[string]int{}⏎m[|x| x] = 1
+1:9 a lambda can only be given for a function, and `Ee` is expected here	x := Ee(|x| x)⏎println(x)
+1:19 a lambda can only be given for a function, and `int` is expected here	x := [1].contains(|x| x)⏎println(x)
+-	x := [1].map(|x| |y| y)⏎println(x)
+1:17 a lambda can only be given for a function, and `int` is expected here	x := 'a'.repeat(|x| x)⏎println(x)
+1:13 the lambda has to give a `int`, not a `string`	x := tk(|x| 'a')⏎println(x)
+1:13 a lambda can only be given for a function, and `int` is expected here	x := tk(|x| |y| y)⏎println(x)
+1:9 this lambda takes 2 values, but `fn (int) int` is given 1	x := tk(|x, y| y)⏎println(x)
+-	x := tk(|| 1)⏎println(x)

@@ -1,0 +1,87 @@
+module main
+
+interface Aa { h() }
+struct Bb { s string }
+fn (b Bb) h() {}
+type Fa = fn ()
+struct Cb { mut: a Fa = ff
+ v voidptr
+ b fn () = ff }
+fn ff() {}
+const ca = [1]
+const cb = Bb{}
+const cf = ff
+const cv = unsafe { nil }
+fn m1(mut f Fa) { f() }
+fn m9(mut c Cb) { c.a() }
+fn m10(mut c Cb) { c.b() }
+fn m11(c &Cb) { c.b() }
+fn m13(c []Fa) { for f in c { f() } }
+fn m14(mut c []Fa) { for mut f in c { f() } }
+fn m15(c shared Cb) { rlock c { c.b() } }
+struct Ge[T] { f fn (T) T = unsafe { nil } 
+ g T }
+fn (g Ge[T]) a(x T) T { return g.f(x) }
+===
+1:1 `[]int` is not a function	ca()
+1:1 `Bb` is not a function	cb()
+-	cf()
+1:1 `voidptr` is not a function	cv()
+2:1 `[]int` is not a function	y := ca⏎y()
+2:1 `int` is not a function	y := 1⏎y()
+2:1 `[]fn ()` is not a function	y := [ff]⏎y()
+-	y := [ff]⏎y[0]()
+2:1 `Bb` is not a function	y := [Bb{}]⏎y[0]()
+2:1 `&fn ()` is a pointer to a function: follow it first, as in `(*y)(...)`	y := &ff⏎y()
+-	y := &ff⏎(*y)()
+2:3 `Ge[int]` has no field or method `b`	y := Ge[int]{}⏎y.b(1)
+2:3 `Ge[fn ()]` has no field or method `b`	y := Ge[fn ()]{f: fn (x fn ()) fn () { return x }, g: ff}⏎y.b(ff)
+1:1 undefined name `m7`	m7(1)
+1:1 undefined name `m7`	m7(ff)
+1:1 undefined name `m7`	m7(Bb{})
+2:1 `voidptr` is not a function	y := Cb{}⏎y.v()
+-	y := &Cb{}⏎y.b()
+-	y := Cb{}⏎y.b()
+-	y := Cb{}⏎(y.b)()
+2:1 `voidptr` is not a function	y := Cb{}⏎(y.v)()
+1:1 `Bb` is not a function	Bb{}()
+1:1 `[]int` is not a function	[1]()
+-	[ff][0]()
+1:1 `map[string]int` is not a function	{'a': 1}()
+1:1 there is no `fn ()` for a key that is missing: say what to do then, as in `m[key] or { ... }`	{'a': ff}['a']()
+-	{'a': ff}['a'] or { ff }()
+1:1 `string` is not a function	'abc'()
+1:1 `int` is not a function	1()
+1:1 `int` is not a function	(1 + 2)()
+-	(|x| x)()
+-	(fn () {})()
+-	fn () {}()
+-	(if true { ff } else { ff })()
+-	unsafe { ff }()
+-	unsafe { ff() }()
+1:1 `ff()` does not return a value	ff()()
+1:1 `none` is not a function	none()
+1:1 `voidptr` is not a function	nil()
+1:1 `voidptr` is not a function	unsafe { nil }()
+1:1 `voidptr` is not a function	(unsafe { nil })()
+-	.a()
+1:1 `rune` is not a function	`a`()
+1:1 `bool` is not a function	true()
+2:1 `int` is not a function	y := 1⏎(y as int)()
+2:1 `int` is not a function	y := [1]⏎y[0]()
+2:1 `[]int` is not a function	y := [1]⏎y[..]()
+-	y := Aa(Bb{})⏎y.h()
+2:1 `y.h()` does not return a value	y := Aa(Bb{})⏎y.h()()
+2:1 `Aa` is not a function	y := Aa(Bb{})⏎y()
+2:1 `chan int` is not a function	y := chan int{}⏎y()
+2:1 `thread` is not a function	y := spawn ff()⏎y()
+2:1 `y.wait()` does not return a value	y := spawn ff()⏎y.wait()()
+2:1 `struct` is not a function	y := struct { a int }{1}⏎y()
+-	y := struct { a fn () = ff }{}⏎y.a()
+2:1 `int` is not a function	y := struct { a int }{1}⏎y.a()
+1:1 `u32` is not a function	sizeof(int)()
+1:1 V converts nothing to the type of a value: write the type	typeof(1)()
+1:1 `string` is not a function	typeof(1).name()
+1:1 `string` is not a function	typeof(1).name()()
+1:1 `string` is not a function	$env('A')()
+-	$if true { ff }()

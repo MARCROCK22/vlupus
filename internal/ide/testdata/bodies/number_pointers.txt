@@ -1,0 +1,298 @@
+module main
+
+type In = int
+enum Ee { a b }
+@[flag]
+enum Fl { p q }
+struct Ho { mut:
+v0 int
+p0 &int = unsafe { nil }
+o0 ?int
+v1 i8
+p1 &i8 = unsafe { nil }
+o1 ?i8
+v2 i16
+p2 &i16 = unsafe { nil }
+o2 ?i16
+v3 i64
+p3 &i64 = unsafe { nil }
+o3 ?i64
+v4 u8
+p4 &u8 = unsafe { nil }
+o4 ?u8
+v5 u16
+p5 &u16 = unsafe { nil }
+o5 ?u16
+v6 u32
+p6 &u32 = unsafe { nil }
+o6 ?u32
+v7 u64
+p7 &u64 = unsafe { nil }
+o7 ?u64
+v8 f32
+p8 &f32 = unsafe { nil }
+o8 ?f32
+v9 f64
+p9 &f64 = unsafe { nil }
+o9 ?f64
+v10 rune
+p10 &rune = unsafe { nil }
+o10 ?rune
+v11 isize
+p11 &isize = unsafe { nil }
+o11 ?isize
+v12 char
+p12 &char = unsafe { nil }
+o12 ?char
+v13 In
+p13 &In = unsafe { nil }
+o13 ?In
+v14 Ee
+p14 &Ee = unsafe { nil }
+o14 ?Ee
+v15 Fl
+p15 &Fl = unsafe { nil }
+o15 ?Fl
+v16 bool
+p16 &bool = unsafe { nil }
+o16 ?bool
+v17 string
+p17 &string = unsafe { nil }
+o17 ?string
+}
+fn g0(x int) {}
+fn g1(x i8) {}
+fn g2(x i16) {}
+fn g3(x i64) {}
+fn g4(x u8) {}
+fn g5(x u16) {}
+fn g6(x u32) {}
+fn g7(x u64) {}
+fn g8(x f32) {}
+fn g9(x f64) {}
+fn g10(x rune) {}
+fn g11(x isize) {}
+fn g12(x char) {}
+fn g13(x In) {}
+fn g14(x Ee) {}
+fn g15(x Fl) {}
+fn g16(x bool) {}
+fn g17(x string) {}
+===
+-	mut h := Ho{}⏎h.v0 = h.p0
+-	mut h := Ho{}⏎g0(h.p0)
+-	mut h := Ho{}⏎h.o0 = h.p0
+-	mut h := Ho{}⏎y := Ho{v0: h.p0}⏎println(y)
+-	mut h := Ho{}⏎h.v0 = h.p13
+-	mut h := Ho{}⏎g0(h.p13)
+2:8 return value: expected `int`, not `&In`: return the value, with `*`	@int@mut h := Ho{}⏎return h.p13
+-	mut h := Ho{}⏎h.o0 = h.p13
+-	mut h := Ho{}⏎y := Ho{v0: h.p13}⏎println(y)
+-	mut h := Ho{}⏎h.v1 = h.p1
+-	mut h := Ho{}⏎g1(h.p1)
+-	mut h := Ho{}⏎h.o1 = h.p1
+-	mut h := Ho{}⏎y := Ho{v1: h.p1}⏎println(y)
+2:8 assignment: expected `i8`, not `&u64`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎h.v1 = h.p7
+2:4 `g1` expects `i8` for `x`, not `&u64`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎g1(h.p7)
+2:8 return value: expected `i8`, not `&u64`: follow it with `*`, and convert what it points to	@i8@mut h := Ho{}⏎return h.p7
+2:13 field `v1`: expected `i8`, not `&u64`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎y := Ho{v1: h.p7}⏎println(y)
+2:8 assignment: expected `i8`, not `&isize`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎h.v1 = h.p11
+2:4 `g1` expects `i8` for `x`, not `&isize`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎g1(h.p11)
+2:8 assignment: expected `?i8`, not `&isize`	mut h := Ho{}⏎h.o1 = h.p11
+2:13 field `v1`: expected `i8`, not `&isize`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎y := Ho{v1: h.p11}⏎println(y)
+2:8 return value: expected `i8`, not `&char`: follow it with `*`, and convert what it points to	@i8@mut h := Ho{}⏎return h.p12
+2:13 this array holds `i8`, not `&Fl`	mut h := Ho{}⏎y := [h.v1, h.p15]⏎println(y)
+-	mut h := Ho{}⏎h.v2 = h.p2
+-	mut h := Ho{}⏎g2(h.p2)
+2:8 return value: expected `i16`, not `&i16`: return the value, with `*`	@i16@mut h := Ho{}⏎return h.p2
+-	mut h := Ho{}⏎h.o2 = h.p2
+-	mut h := Ho{}⏎y := Ho{v2: h.p2}⏎println(y)
+2:8 assignment: expected `i16`, not `&Ee`	mut h := Ho{}⏎h.v2 = h.p14
+2:4 `g2` expects `i16` for `x`, not `&Ee`	mut h := Ho{}⏎g2(h.p14)
+2:8 return value: expected `i16`, not `&Fl`	@i16@mut h := Ho{}⏎return h.p15
+2:13 field `v2`: expected `i16`, not `&Fl`	mut h := Ho{}⏎y := Ho{v2: h.p15}⏎println(y)
+2:8 assignment: expected `i64`, not `&i8`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎h.v3 = h.p1
+2:4 `g3` expects `i64` for `x`, not `&i8`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎g3(h.p1)
+2:13 field `v3`: expected `i64`, not `&i8`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎y := Ho{v3: h.p1}⏎println(y)
+2:8 return value: expected `i64`, not `&i16`: follow it with `*`, and convert what it points to	@i64@mut h := Ho{}⏎return h.p2
+-	mut h := Ho{}⏎h.v3 = h.p3
+-	mut h := Ho{}⏎g3(h.p3)
+-	mut h := Ho{}⏎h.o3 = h.p3
+-	mut h := Ho{}⏎y := Ho{v3: h.p3}⏎println(y)
+2:8 assignment: expected `?i64`, not `&u64`	mut h := Ho{}⏎h.o3 = h.p7
+2:8 assignment: expected `i64`, not `&isize`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎h.v3 = h.p11
+2:4 `g3` expects `i64` for `x`, not `&isize`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎g3(h.p11)
+2:13 field `v3`: expected `i64`, not `&isize`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎y := Ho{v3: h.p11}⏎println(y)
+2:8 return value: expected `i64`, not `&char`: follow it with `*`, and convert what it points to	@i64@mut h := Ho{}⏎return h.p12
+2:13 this array holds `i64`, not `&Fl`	mut h := Ho{}⏎y := [h.v3, h.p15]⏎println(y)
+-	mut h := Ho{}⏎h.v4 = h.p4
+-	mut h := Ho{}⏎g4(h.p4)
+2:8 return value: expected `u8`, not `&u8`: return the value, with `*`	@u8@mut h := Ho{}⏎return h.p4
+-	mut h := Ho{}⏎h.o4 = h.p4
+-	mut h := Ho{}⏎y := Ho{v4: h.p4}⏎println(y)
+2:8 assignment: expected `u8`, not `&f32`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎h.v4 = h.p8
+2:4 `g4` expects `u8` for `x`, not `&f32`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎g4(h.p8)
+2:13 field `v4`: expected `u8`, not `&f32`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎y := Ho{v4: h.p8}⏎println(y)
+2:8 return value: expected `u8`, not `&isize`: follow it with `*`, and convert what it points to	@u8@mut h := Ho{}⏎return h.p11
+2:4 `g4` expects `u8` for `x`, not `&Fl`	mut h := Ho{}⏎g4(h.p15)
+2:8 assignment: expected `?u16`, not `&u8`	mut h := Ho{}⏎h.o5 = h.p4
+-	mut h := Ho{}⏎h.v5 = h.p5
+-	mut h := Ho{}⏎g5(h.p5)
+-	mut h := Ho{}⏎h.o5 = h.p5
+-	mut h := Ho{}⏎y := Ho{v5: h.p5}⏎println(y)
+2:8 assignment: expected `?u16`, not `&f32`	mut h := Ho{}⏎h.o5 = h.p8
+2:8 assignment: expected `u16`, not `&isize`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎h.v5 = h.p11
+2:4 `g5` expects `u16` for `x`, not `&isize`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎g5(h.p11)
+2:13 field `v5`: expected `u16`, not `&isize`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎y := Ho{v5: h.p11}⏎println(y)
+2:8 return value: expected `u16`, not `&char`: follow it with `*`, and convert what it points to	@u16@mut h := Ho{}⏎return h.p12
+2:8 return value: expected `u16`, not `&Fl`	@u16@mut h := Ho{}⏎return h.p15
+2:13 this array holds `u16`, not `&Fl`	mut h := Ho{}⏎y := [h.v5, h.p15]⏎println(y)
+2:13 field `v5`: expected `u16`, not `&Fl`	mut h := Ho{}⏎y := Ho{v5: h.p15}⏎println(y)
+2:8 assignment: expected `u32`, not `&i16`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎h.v6 = h.p2
+2:4 `g6` expects `u32` for `x`, not `&i16`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎g6(h.p2)
+2:13 field `v6`: expected `u32`, not `&i16`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎y := Ho{v6: h.p2}⏎println(y)
+2:8 return value: expected `u32`, not `&u8`: follow it with `*`, and convert what it points to	@u32@mut h := Ho{}⏎return h.p4
+-	mut h := Ho{}⏎h.v6 = h.p6
+-	mut h := Ho{}⏎g6(h.p6)
+2:8 return value: expected `u32`, not `&u32`: return the value, with `*`	@u32@mut h := Ho{}⏎return h.p6
+-	mut h := Ho{}⏎h.o6 = h.p6
+-	mut h := Ho{}⏎y := Ho{v6: h.p6}⏎println(y)
+2:8 assignment: expected `?u64`, not `&i16`	mut h := Ho{}⏎h.o7 = h.p2
+-	mut h := Ho{}⏎h.v7 = h.p7
+-	mut h := Ho{}⏎g7(h.p7)
+-	mut h := Ho{}⏎h.o7 = h.p7
+-	mut h := Ho{}⏎y := Ho{v7: h.p7}⏎println(y)
+2:8 assignment: expected `u64`, not `&f64`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎h.v7 = h.p9
+2:4 `g7` expects `u64` for `x`, not `&f64`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎g7(h.p9)
+2:13 field `v7`: expected `u64`, not `&f64`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎y := Ho{v7: h.p9}⏎println(y)
+2:8 assignment: expected `u64`, not `&isize`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎h.v7 = h.p11
+2:4 `g7` expects `u64` for `x`, not `&isize`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎g7(h.p11)
+2:13 field `v7`: expected `u64`, not `&isize`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎y := Ho{v7: h.p11}⏎println(y)
+2:8 return value: expected `u64`, not `&char`: follow it with `*`, and convert what it points to	@u64@mut h := Ho{}⏎return h.p12
+2:4 `g7` expects `u64` for `x`, not `&Ee`	mut h := Ho{}⏎g7(h.p14)
+2:8 assignment: expected `?u64`, not `&Ee`	mut h := Ho{}⏎h.o7 = h.p14
+2:13 this array holds `u64`, not `&Fl`	mut h := Ho{}⏎y := [h.v7, h.p15]⏎println(y)
+2:8 return value: expected `f32`, not `&int`: follow it with `*`, and convert what it points to	@f32@mut h := Ho{}⏎return h.p0
+-	mut h := Ho{}⏎h.v8 = h.p8
+-	mut h := Ho{}⏎g8(h.p8)
+2:8 return value: expected `f32`, not `&f32`: return the value, with `*`	@f32@mut h := Ho{}⏎return h.p8
+-	mut h := Ho{}⏎h.o8 = h.p8
+-	mut h := Ho{}⏎y := Ho{v8: h.p8}⏎println(y)
+2:8 return value: expected `f32`, not `&Fl`	@f32@mut h := Ho{}⏎return h.p15
+2:13 field `v8`: expected `f32`, not `&Fl`	mut h := Ho{}⏎y := Ho{v8: h.p15}⏎println(y)
+2:8 assignment: expected `?f64`, not `&int`	mut h := Ho{}⏎h.o9 = h.p0
+2:8 assignment: expected `f64`, not `&i8`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎h.v9 = h.p1
+2:4 `g9` expects `f64` for `x`, not `&i8`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎g9(h.p1)
+2:13 field `v9`: expected `f64`, not `&i8`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎y := Ho{v9: h.p1}⏎println(y)
+2:8 return value: expected `f64`, not `&u32`: follow it with `*`, and convert what it points to	@f64@mut h := Ho{}⏎return h.p6
+-	mut h := Ho{}⏎h.v9 = h.p9
+-	mut h := Ho{}⏎g9(h.p9)
+-	mut h := Ho{}⏎h.o9 = h.p9
+-	mut h := Ho{}⏎y := Ho{v9: h.p9}⏎println(y)
+2:8 return value: expected `f64`, not `&char`: follow it with `*`, and convert what it points to	@f64@mut h := Ho{}⏎return h.p12
+2:4 `g9` expects `f64` for `x`, not `&Fl`	mut h := Ho{}⏎g9(h.p15)
+2:13 this array holds `f64`, not `&Fl`	mut h := Ho{}⏎y := [h.v9, h.p15]⏎println(y)
+2:9 assignment: expected `rune`, not `&i64`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎h.v10 = h.p3
+2:5 `g10` expects `rune` for `x`, not `&i64`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎g10(h.p3)
+2:14 field `v10`: expected `rune`, not `&i64`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎y := Ho{v10: h.p3}⏎println(y)
+2:9 assignment: expected `rune`, not `&u64`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎h.v10 = h.p7
+2:5 `g10` expects `rune` for `x`, not `&u64`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎g10(h.p7)
+2:14 field `v10`: expected `rune`, not `&u64`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎y := Ho{v10: h.p7}⏎println(y)
+2:9 assignment: expected `?rune`, not `&f64`	mut h := Ho{}⏎h.o10 = h.p9
+-	mut h := Ho{}⏎h.v10 = h.p10
+-	mut h := Ho{}⏎g10(h.p10)
+2:8 return value: expected `rune`, not `&rune`: return the value, with `*`	@rune@mut h := Ho{}⏎return h.p10
+-	mut h := Ho{}⏎h.o10 = h.p10
+-	mut h := Ho{}⏎y := Ho{v10: h.p10}⏎println(y)
+2:9 assignment: expected `?rune`, not `&isize`	mut h := Ho{}⏎h.o10 = h.p11
+2:9 assignment: expected `isize`, not `&i8`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎h.v11 = h.p1
+2:5 `g11` expects `isize` for `x`, not `&i8`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎g11(h.p1)
+2:14 field `v11`: expected `isize`, not `&i8`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎y := Ho{v11: h.p1}⏎println(y)
+2:8 return value: expected `isize`, not `&i16`: follow it with `*`, and convert what it points to	@isize@mut h := Ho{}⏎return h.p2
+2:9 assignment: expected `isize`, not `&u16`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎h.v11 = h.p5
+2:5 `g11` expects `isize` for `x`, not `&u16`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎g11(h.p5)
+2:14 field `v11`: expected `isize`, not `&u16`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎y := Ho{v11: h.p5}⏎println(y)
+-	mut h := Ho{}⏎h.v11 = h.p11
+-	mut h := Ho{}⏎g11(h.p11)
+-	mut h := Ho{}⏎h.o11 = h.p11
+-	mut h := Ho{}⏎y := Ho{v11: h.p11}⏎println(y)
+2:9 assignment: expected `isize`, not `&char`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎h.v11 = h.p12
+2:5 `g11` expects `isize` for `x`, not `&char`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎g11(h.p12)
+2:8 return value: expected `isize`, not `&char`: follow it with `*`, and convert what it points to	@isize@mut h := Ho{}⏎return h.p12
+2:14 field `v11`: expected `isize`, not `&char`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎y := Ho{v11: h.p12}⏎println(y)
+2:8 return value: expected `isize`, not `&Fl`	@isize@mut h := Ho{}⏎return h.p15
+2:14 this array holds `isize`, not `&Fl`	mut h := Ho{}⏎y := [h.v11, h.p15]⏎println(y)
+2:14 field `v11`: expected `isize`, not `&Fl`	mut h := Ho{}⏎y := Ho{v11: h.p15}⏎println(y)
+2:8 return value: expected `char`, not `&u32`: follow it with `*`, and convert what it points to	@char@mut h := Ho{}⏎return h.p6
+2:9 assignment: expected `?char`, not `&u32`	mut h := Ho{}⏎h.o12 = h.p6
+-	mut h := Ho{}⏎h.v12 = h.p12
+-	mut h := Ho{}⏎g12(h.p12)
+2:8 return value: expected `char`, not `&char`: return the value, with `*`	@char@mut h := Ho{}⏎return h.p12
+-	mut h := Ho{}⏎h.o12 = h.p12
+-	mut h := Ho{}⏎y := Ho{v12: h.p12}⏎println(y)
+2:8 return value: expected `char`, not `&In`: follow it with `*`, and convert what it points to	@char@mut h := Ho{}⏎return h.p13
+2:5 `g12` expects `char` for `x`, not `&Ee`	mut h := Ho{}⏎g12(h.p14)
+-	mut h := Ho{}⏎h.v13 = h.p0
+-	mut h := Ho{}⏎g13(h.p0)
+-	mut h := Ho{}⏎h.o13 = h.p0
+-	mut h := Ho{}⏎y := Ho{v13: h.p0}⏎println(y)
+2:9 assignment: expected `In`, not `&u16`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎h.v13 = h.p5
+2:5 `g13` expects `In` for `x`, not `&u16`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎g13(h.p5)
+2:14 field `v13`: expected `In`, not `&u16`: follow it with `*`, and convert what it points to	mut h := Ho{}⏎y := Ho{v13: h.p5}⏎println(y)
+2:9 assignment: expected `?In`, not `&u32`	mut h := Ho{}⏎h.o13 = h.p6
+2:8 return value: expected `In`, not `&rune`: follow it with `*`, and convert what it points to	@In@mut h := Ho{}⏎return h.p10
+-	mut h := Ho{}⏎h.v13 = h.p13
+-	mut h := Ho{}⏎g13(h.p13)
+2:8 return value: expected `In`, not `&In`: return the value, with `*`	@In@mut h := Ho{}⏎return h.p13
+-	mut h := Ho{}⏎h.o13 = h.p13
+-	mut h := Ho{}⏎y := Ho{v13: h.p13}⏎println(y)
+2:14 this array holds `In`, not `&Fl`	mut h := Ho{}⏎y := [h.v13, h.p15]⏎println(y)
+2:9 assignment: expected `Ee`, not `&int`	mut h := Ho{}⏎h.v14 = h.p0
+2:5 `g14` expects `Ee` for `x`, not `&i8`	mut h := Ho{}⏎g14(h.p1)
+2:8 return value: expected `Ee`, not `&i8`	@Ee@mut h := Ho{}⏎return h.p1
+2:14 field `v14`: expected `Ee`, not `&i8`	mut h := Ho{}⏎y := Ho{v14: h.p1}⏎println(y)
+2:5 `g14` expects `Ee` for `x`, not `&u32`	mut h := Ho{}⏎g14(h.p6)
+2:8 return value: expected `Ee`, not `&u64`	@Ee@mut h := Ho{}⏎return h.p7
+2:14 field `v14`: expected `Ee`, not `&u64`	mut h := Ho{}⏎y := Ho{v14: h.p7}⏎println(y)
+2:9 assignment: expected `Ee`, not `&f64`	mut h := Ho{}⏎h.v14 = h.p9
+2:5 `g14` expects `Ee` for `x`, not `&isize`	mut h := Ho{}⏎g14(h.p11)
+2:8 return value: expected `Ee`, not `&In`	@Ee@mut h := Ho{}⏎return h.p13
+2:14 field `v14`: expected `Ee`, not `&In`	mut h := Ho{}⏎y := Ho{v14: h.p13}⏎println(y)
+-	mut h := Ho{}⏎h.v14 = h.p14
+-	mut h := Ho{}⏎g14(h.p14)
+-	mut h := Ho{}⏎h.o14 = h.p14
+-	mut h := Ho{}⏎y := Ho{v14: h.p14}⏎println(y)
+-	mut h := Ho{}⏎g15(h.p0)
+2:8 return value: expected `Fl`, not `&int`	@Fl@mut h := Ho{}⏎return h.p0
+2:14 field `v15`: expected `Fl`, not `&int`	mut h := Ho{}⏎y := Ho{v15: h.p0}⏎println(y)
+-	mut h := Ho{}⏎g15(h.p1)
+2:8 return value: expected `Fl`, not `&i8`	@Fl@mut h := Ho{}⏎return h.p1
+2:14 field `v15`: expected `Fl`, not `&i8`	mut h := Ho{}⏎y := Ho{v15: h.p1}⏎println(y)
+-	mut h := Ho{}⏎g15(h.p2)
+2:8 return value: expected `Fl`, not `&i16`	@Fl@mut h := Ho{}⏎return h.p2
+2:14 field `v15`: expected `Fl`, not `&i16`	mut h := Ho{}⏎y := Ho{v15: h.p2}⏎println(y)
+-	mut h := Ho{}⏎g15(h.p3)
+2:8 return value: expected `Fl`, not `&i64`	@Fl@mut h := Ho{}⏎return h.p3
+2:14 field `v15`: expected `Fl`, not `&i64`	mut h := Ho{}⏎y := Ho{v15: h.p3}⏎println(y)
+-	mut h := Ho{}⏎g15(h.p4)
+2:8 return value: expected `Fl`, not `&u8`	@Fl@mut h := Ho{}⏎return h.p4
+2:14 field `v15`: expected `Fl`, not `&u8`	mut h := Ho{}⏎y := Ho{v15: h.p4}⏎println(y)
+-	mut h := Ho{}⏎g15(h.p5)
+2:8 return value: expected `Fl`, not `&u16`	@Fl@mut h := Ho{}⏎return h.p5
+2:14 field `v15`: expected `Fl`, not `&u16`	mut h := Ho{}⏎y := Ho{v15: h.p5}⏎println(y)
+-	mut h := Ho{}⏎g15(h.p6)
+2:8 return value: expected `Fl`, not `&u32`	@Fl@mut h := Ho{}⏎return h.p6
+2:14 field `v15`: expected `Fl`, not `&u32`	mut h := Ho{}⏎y := Ho{v15: h.p6}⏎println(y)
+2:9 assignment: expected `Fl`, not `&u64`	mut h := Ho{}⏎h.v15 = h.p7
+-	mut h := Ho{}⏎g15(h.p7)
+2:8 return value: expected `Fl`, not `&u64`	@Fl@mut h := Ho{}⏎return h.p7
+2:14 field `v15`: expected `Fl`, not `&u64`	mut h := Ho{}⏎y := Ho{v15: h.p7}⏎println(y)
+2:9 assignment: expected `Fl`, not `&isize`	mut h := Ho{}⏎h.v15 = h.p11
+2:8 return value: expected `Fl`, not `&char`	@Fl@mut h := Ho{}⏎return h.p12
+2:14 field `v15`: expected `Fl`, not `&char`	mut h := Ho{}⏎y := Ho{v15: h.p12}⏎println(y)
+-	mut h := Ho{}⏎g15(h.p13)
+-	mut h := Ho{}⏎h.v15 = h.p15
+-	mut h := Ho{}⏎g15(h.p15)
+-	mut h := Ho{}⏎h.o15 = h.p15
+2:14 this array holds `Fl`, not `&Fl`	mut h := Ho{}⏎y := [h.v15, h.p15]⏎println(y)
+-	mut h := Ho{}⏎y := Ho{v15: h.p15}⏎println(y)
