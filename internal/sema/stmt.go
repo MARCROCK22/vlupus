@@ -1027,6 +1027,7 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 		if s.Op != syntax.Assign && c.uncalled(r, rt) {
 			continue
 		}
+		c.givesOther(s, s.Lhs[i], lt, rt)
 		switch s.Op {
 		case syntax.Assign:
 			id, _ := s.Lhs[i].(*syntax.Ident)

@@ -194,14 +194,6 @@ func (c *checker) hidesDeclared(id *syntax.Ident) {
 	}
 }
 
-// ownModule reports a variable with the name of the module that it is in. V allows it in a
-// module that is inside another folder.
-func (c *checker) ownModule(id *syntax.Ident) {
-	if name := Plain(id.Name); name == c.pkg.Name && c.ruled() && c.w.Top(c.unit) {
-		c.rule(id, Error, "redefined", "`"+name+"` is the name of this module: use another one")
-	}
-}
-
 // unread reports the parameters of d that nothing reads. Those of a public function are for others.
 func (c *checker) unread(d *syntax.FnDecl, s *Scope) {
 	if d.Pub || !c.ruled() || c.unit.File.Translated {
@@ -216,15 +208,15 @@ func (c *checker) unread(d *syntax.FnDecl, s *Scope) {
 			return
 		}
 		i := slices.IndexFunc(d.Params, func(p *syntax.Param) bool { return p.Name != nil && p.Name.Span == o.Span })
-		if i >= 0 && !c.mentions(d.Body, d.Params[i]) {
+		if i >= 0 && !c.mentions(d, d.Params[i]) {
 			c.note(o.Span, Notice, "unused-parameter", "unused parameter `"+o.Name+"`: call it `_` or `_"+o.Name+"` if it has to be there")
 		}
 	}
 }
 
-// mentions reports whether the name of p is somewhere in the body of its function, whatever it is
-// there, or what runs while compiling asks about its type.
-func (c *checker) mentions(body *syntax.Block, p *syntax.Param) bool {
+// mentions reports whether the name of p is somewhere in its function d, whatever it is there, or
+// what runs while compiling asks about its type.
+func (c *checker) mentions(d *syntax.FnDecl, p *syntax.Param) bool {
 	name, of := Plain(p.Name.Name), ""
 	if id, ok := p.Type.(*syntax.Ident); ok {
 		of = id.Name
@@ -255,7 +247,10 @@ func (c *checker) mentions(body *syntax.Block, p *syntax.Param) bool {
 		}
 		return !found
 	}
-	syntax.Walk(body, look)
+	syntax.Walk(d.Body, look)
+	for _, x := range d.Contracts {
+		syntax.Walk(x, look)
+	}
 	return found
 }
 
@@ -304,7 +299,7 @@ func (c *checker) fieldNotes(d *syntax.StructDecl, fields []*Object) {
 }
 
 // emptyInterfaces reports the fields of a literal of the struct o that are interfaces and get no
-// value. V does not look at one that is going to be an interface itself.
+// value. V does not look at one that is going to be an interface itself, or a part of it.
 func (c *checker) emptyInterfaces(x *syntax.StructLit, o *Object, want Type) {
 	if x.Type == nil || len(c.tparams) > 0 || !c.ruled() || o.Unsure {
 		return
@@ -323,7 +318,7 @@ func (c *checker) emptyInterfaces(x *syntax.StructLit, o *Object, want Type) {
 			slices.ContainsFunc(x.Fields, func(a *syntax.Arg) bool { return Plain(a.Name.Name) == f.Name }) {
 			continue
 		}
-		if want != nil && c.isKind(deref(c.under(want)), InterfaceObj) {
+		if want != nil && c.isKind(deref(c.under(want)), InterfaceObj) || strings.HasPrefix(c.unit.File.Src[x.End():], ".") {
 			return
 		}
 		c.note(x.Type, Notice, "uninitialized", "the interface `"+f.Name+"` of `"+o.Name+"` has no value here, and using it crashes")

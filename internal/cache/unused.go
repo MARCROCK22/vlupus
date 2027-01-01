@@ -39,7 +39,7 @@ type worded struct {
 // It goes by the words, in any file of the module: V compiles only some of them, and only a part
 // of each. Like V, it does not look at tests and scripts.
 func (s *Snapshot) unused(path string, in *sema.Info) []sema.Diag {
-	if in.Silent() || in.Pkg == in.World.Builtin || project.IsTest(filepath.Base(path)) || filepath.Ext(path) != ".v" {
+	if in.Silent() || in.Pkg.Name == "builtin" || project.IsTest(filepath.Base(path)) || filepath.Ext(path) != ".v" {
 		return nil
 	}
 	f := s.File(path)
@@ -142,7 +142,7 @@ func (p *privates) add(file *syntax.File, d syntax.Stmt) {
 		}
 		switch name := d.Name.Name; {
 		case name == "main", name == "init", name == "cleanup", strings.HasPrefix(name, "test_"), strings.HasPrefix(name, "testsuite_"),
-			strings.HasPrefix(name, "before_"), strings.HasPrefix(name, "after_"): // V calls these
+			strings.HasPrefix(name, "before_"), strings.HasPrefix(name, "after_"), strings.HasPrefix(name, "bare_"): // V calls these
 			return
 		}
 		if slices.ContainsFunc(d.Attrs, func(a *syntax.Attr) bool { // and C, or who reads it, these
@@ -190,7 +190,8 @@ func (f *File) worded() *worded {
 	}
 	b := outliners.Get().(*outliner)
 	defer outliners.Put(b)
-	w := &worded{Outline: Outline{words: slices.Clone(b.words.of(f.src))}}
+	w := &worded{}
+	w.words = slices.Clone(b.words.of(f.src))
 	for _, name := range []string{"$tmpl", "$veb", "$vweb"} {
 		w.templates = w.templates || strings.Contains(f.src, name)
 	}

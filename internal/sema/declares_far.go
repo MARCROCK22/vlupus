@@ -31,11 +31,11 @@ func (c *checker) unknownC(name string) bool {
 }
 
 // notInAll reports the field x, called name, of a value of the sum type t, if some of its variants
-// lack it or have it of another type. V gives that of the only one that has it for what has no name,
-// as in `list[0].field`.
+// lack it or have it of another type. V gives that of the only one that has it for what is no
+// variable, as in `list[0].field`.
 func (c *checker) notInAll(x *syntax.Selector, t Type, name string) {
 	o := c.below(deref(t))
-	if o == nil || o.Kind != SumObj || o.Unsure || capitalized(name) || !isNamed(x.X) || !c.ruled() || len(c.tparams) > 0 {
+	if o == nil || o.Kind != SumObj || o.Unsure || capitalized(name) || !c.ruled() || len(c.tparams) > 0 {
 		return
 	}
 	n, ok := c.under(deref(t)).(*Named)
@@ -43,22 +43,35 @@ func (c *checker) notInAll(x *syntax.Selector, t Type, name string) {
 		return
 	}
 	args := typeArgs(o.TypeParams(), n.Args)
-	var first, in Type // that of the field, and the variant where it is
+	var first, in, lacks Type // that of the field, the variant where it is, and another one without it
+	have, named := 0, isNamed(x.X)
+	missing := func(v Type) {
+		c.errorf(x.Sel, "no-member", "`"+c.fmt(v)+"`, one of the types of `"+c.fmt(deref(t))+"`, has no field `"+name+"`: find out first which one it is, with `is` or `match`")
+	}
 	for _, v := range c.w.info(o).variants {
 		v = subst(v, args)
 		m, f := c.memberDepth(v, name, false, 1)
 		switch {
 		case f == unsure && !m.part, f == absent && c.memberElsewhere(v, name):
 			return
-		case f == absent || m.Method || m.part || !c.shares(v):
-			c.errorf(x.Sel, "no-member", "`"+c.fmt(v)+"`, one of the types of `"+c.fmt(deref(t))+"`, has no field `"+name+"`: find out first which one it is, with `is` or `match`")
+		case named && (f == absent || m.Method || m.part || !c.shares(v)):
+			missing(v)
 			return
-		case first == nil:
+		case f == absent:
+			lacks = v
+			continue
+		case m.Method || m.part || !c.shares(v):
+			return
+		case have == 0:
 			first, in = m.Type, v
 		case known(first) && known(m.Type) && !identical(first, m.Type):
 			c.errorf(x.Sel, "no-member", "`"+name+"` is `"+c.fmt(first)+"` in `"+c.fmt(in)+"` and `"+c.fmt(m.Type)+"` in `"+c.fmt(v)+"`: find out first which one it is, with `is` or `match`")
 			return
 		}
+		have++
+	}
+	if lacks != nil && have > 1 {
+		missing(lacks)
 	}
 }
 

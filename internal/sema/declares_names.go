@@ -1,6 +1,8 @@
 package sema
 
 import (
+	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/MARCROCK22/vlupus/internal/syntax"
@@ -100,5 +102,51 @@ func (c *checker) memberRules(d *syntax.InterfaceDecl) {
 func (c *checker) withoutBody(x syntax.Expr) {
 	if _, ok := x.(*syntax.FnType); ok && c.ruled() {
 		c.errorf(x, "body", "this function has no body: add one, as in `fn () { ... }`")
+	}
+}
+
+// isOwnName reports whether name is that of this module, and it says so.
+func (c *checker) isOwnName(name string) bool { return name == c.pkg.Name && c.unit.File.Module != nil }
+
+// reserves reports whether V keeps for itself the name of this module in its files: it does not in
+// those of a module that is inside of others.
+func (c *checker) reserves() bool {
+	return filepath.Base(filepath.Dir(c.unit.Path)) != c.pkg.Name || c.w.Top(c.unit)
+}
+
+// ownModule reports a variable with a name that modules have.
+func (c *checker) ownModule(id *syntax.Ident) {
+	c.notPrefixed(id)
+	if name := Plain(id.Name); c.isOwnName(name) && c.ruled() && c.reserves() {
+		c.rule(id, Error, "redefined", "`"+name+"` is the name of this module: use another one")
+	}
+}
+
+// notPrefixed reports a name such as `os__x` where `os` is imported: V makes them for what modules
+// have.
+func (c *checker) notPrefixed(id *syntax.Ident) {
+	prefix, _, ok := strings.Cut(Plain(id.Name), "__")
+	if !ok || prefix == "" || !c.ruled() {
+		return
+	}
+	if prefix == "builtin" || slices.ContainsFunc(c.unit.Imports, func(im Import) bool {
+		return len(im.guards) == 0 && (im.Name == prefix || im.Path[strings.LastIndexByte(im.Path, '.')+1:] == prefix)
+	}) {
+		c.rule(id, Error, "name", "the names that begin with `"+prefix+"__` are for V, as `"+prefix+"` is a module")
+	}
+}
+
+// notItself reports the import d of the same module, or of another with the name that it has.
+func (c *checker) notItself(d *syntax.ImportDecl, im *Import) {
+	switch {
+	case im.Path != c.pkg.Name && im.Name != c.pkg.Name, c.unit.File.Module == nil, !c.ruled(), !c.reserves():
+	case im.Path == c.pkg.Name:
+		c.rule(im.span(), Error, "import", "a module does not import another with its own name")
+	default:
+		at := d.Path[len(d.Path)-1]
+		if d.Alias != nil {
+			at = d.Alias
+		}
+		c.rule(at, Error, "import", "`"+im.Name+"` is the name of this module: give another one to what is imported, with `as`")
 	}
 }

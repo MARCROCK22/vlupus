@@ -5815,3 +5815,206 @@ fn unsafes(u Unsafes) {
 fn use_unsafes() {
 	unsafes(Safe{})
 }
+
+-- operator_results.v --
+struct Summed {
+	a int
+}
+
+struct Result {
+	a int
+}
+
+fn (u Summed) + (o Summed) Result {
+	return Result{u.a + o.a}
+}
+
+fn (u Summed) - (o Summed) Summed {
+	return Summed{u.a - o.a}
+}
+
+fn (u Summed) * (o Summed) int {
+	return u.a * o.a
+}
+
+struct Boxed[T] {
+	t T
+}
+
+fn (b Boxed[T]) + (o Boxed[T]) Boxed[T] {
+	return Boxed[T]{b.t + o.t}
+}
+
+fn (b Boxed[T]) - (o Boxed[T]) int {
+	return 1
+}
+
+struct HasSummed {
+mut:
+	u Summed
+}
+
+fn add_summed(mut u Summed) {
+	u -= Summed{}
+	u += Summed{} // ERROR `+` of `Summed` returns `Result`: `+=` needs that it returns `Summed`
+}
+
+fn operator_results() {
+	mut u := Summed{}
+	u -= Summed{}
+	u += Summed{} // ERROR `+` of `Summed` returns `Result`: `+=` needs that it returns `Summed`
+	u *= Summed{} // ERROR `*` of `Summed` returns `int`: `*=` needs that it returns `Summed`
+	mut b := Boxed[int]{}
+	b += Boxed[int]{}
+	b -= Boxed[int]{} // ERROR `-` of `Boxed[int]` returns `int`: `-=` needs that it returns `Boxed[int]`
+	mut h := HasSummed{}
+	h.u -= Summed{}
+	h.u += Summed{} // ERROR `+` of `Summed` returns `Result`: `+=` needs that it returns `Summed`
+	mut list := [u]
+	for mut x in list {
+		x -= Summed{}
+		x += Summed{} // ERROR `+` of `Summed` returns `Result`: `+=` needs that it returns `Summed`
+	}
+}
+
+-- generic_function_values.v --
+fn valued[T](arg string, val T) int {
+	return 2
+}
+
+fn untyped_value[T]() int {
+	return 2
+}
+
+fn takes_valued(f fn (string, int) int) {
+}
+
+fn values_inside[T](x T) {
+	f := valued[T]
+	_ = f
+}
+
+fn function_values() {
+	a := valued[int]
+	_ = a
+	b := valued[T] // ERROR unknown type `T`: this function has no type parameters
+	_ = b
+	c := untyped_value[T] // ERROR unknown type `T`: this function has no type parameters
+	_ = c
+	_ = {
+		'a': valued[T] // ERROR unknown type `T`: this function has no type parameters
+	}
+	takes_valued(valued[int])
+	takes_valued(valued[T]) // ERROR unknown type `T`: this function has no type parameters
+	_ = valued[T]('a', 1) // ERROR unknown type `T`: this function has no type parameters
+	d := fn () {
+		e := valued[T] // ERROR unknown type `T`: this function has no type parameters
+		_ = e
+	}
+	d()
+	values_inside(1)
+}
+
+-- fields_of_elements.v --
+type Sized2 = Sizes1 | Sizes2 | Sizes3
+
+type Sized3 = Sizes1 | Sizes2
+
+struct Sizes1 {
+	only   int
+	two    int
+	all    int
+	unlike int
+}
+
+struct Sizes2 {
+	two    int
+	all    int
+	unlike f64
+}
+
+struct Sizes3 {
+	all int
+}
+
+fn sized() Sized2 {
+	return Sizes1{}
+}
+
+fn fields_of_elements() {
+	_ = sized().only
+	_ = sized().two // ERROR `Sizes3`, one of the types of `Sized2`, has no field `two`: find out first which one it is, with `is` or `match`
+	_ = sized().all
+	_ = sized().unlike // ERROR `unlike` is `int` in `Sizes1` and `f64` in `Sizes2`: find out first which one it is, with `is` or `match`
+	mut list := [Sized2(Sizes1{})]
+	_ = list[0].only
+	_ = list[0].two // ERROR `Sizes3`, one of the types of `Sized2`, has no field `two`: find out first which one it is, with `is` or `match`
+	_ = list[0].all
+	_ = list[0].unlike // ERROR `unlike` is `int` in `Sizes1` and `f64` in `Sizes2`: find out first which one it is, with `is` or `match`
+	list[0].all = 1
+	list[0].two = 1 // ERROR `Sizes3`, one of the types of `Sized2`, has no field `two`: find out first which one it is, with `is` or `match`
+	_ = Sized3(Sizes1{}).two
+	_ = Sized3(Sizes1{}).unlike // ERROR `unlike` is `int` in `Sizes1` and `f64` in `Sizes2`: find out first which one it is, with `is` or `match`
+	if list[0] is Sizes1 {
+		_ = list[0].unlike
+	}
+}
+
+-- prefixed_names.v --
+import os
+import net.http as web
+import rand { intn }
+
+fn os__f() { // ERROR the names that begin with `os__` are for V, as `os` is a module
+}
+
+fn web__f() { // ERROR the names that begin with `web__` are for V, as `web` is a module
+}
+
+fn intn__f() {
+}
+
+fn builtin__f() { // ERROR the names that begin with `builtin__` are for V, as `builtin` is a module
+}
+
+struct Prefixed {
+	os__x int
+}
+
+fn (p Prefixed) os__m() {
+}
+
+fn Prefixed.os__n() {
+}
+
+fn prefixed_parameter(os__x int) { // ERROR the names that begin with `os__` are for V, as `os` is a module
+	println(os__x)
+}
+
+fn prefixed_names() {
+	os__x := 1 // ERROR the names that begin with `os__` are for V, as `os` is a module
+	println(os__x)
+	web__x := 1 // ERROR the names that begin with `web__` are for V, as `web` is a module
+	println(web__x)
+	http__x := 1 // ERROR the names that begin with `http__` are for V, as `http` is a module
+	println(http__x)
+	net__x := 1
+	println(net__x)
+	os___ := 1 // ERROR the names that begin with `os__` are for V, as `os` is a module
+	println(os___)
+	x__os__ := 1
+	println(x__os__)
+	a, builtin__x := 1, 2 // ERROR the names that begin with `builtin__` are for V, as `builtin` is a module
+	println(a + builtin__x)
+	for os__i in [1] {
+		println(os__i)
+	}
+	for os__i := 0; os__i < 2; os__i++ { // ERROR the names that begin with `os__` are for V, as `os` is a module
+	}
+	f := fn (os__y int) {
+		println(os__y)
+	}
+	f(1)
+	println(os.args)
+	println(intn(2) or { 1 })
+}

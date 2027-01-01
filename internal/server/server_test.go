@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/MARCROCK22/vlupus/internal/lsp"
+	"github.com/MARCROCK22/vlupus/internal/sema"
 	"github.com/MARCROCK22/vlupus/internal/text"
 	"github.com/MARCROCK22/vlupus/internal/vtest"
 )
@@ -300,7 +301,9 @@ func (c *client) problems(name string, want ...string) {
 		p, there := c.diags[c.uri(name)]
 		got = got[:0]
 		for _, d := range p.Diagnostics {
-			got = append(got, fmt.Sprintf("%d: %s", d.Range.Start.Line+1, d.Message))
+			if d.Severity != int(sema.Notice) { // these do not matter for most tests
+				got = append(got, fmt.Sprintf("%d: %s", d.Range.Start.Line+1, d.Message))
+			}
 		}
 		ok = there && slices.Equal(got, want)
 		return ok
@@ -380,9 +383,9 @@ pub fn (s Square) area() int {
 	return s.size * s.size
 }
 
-pub fn biggest(shapes []Shape) int {
+pub fn biggest(pieces []Shape) int {
 	mut max := 0
-	for s in shapes {
+	for s in pieces {
 		if s.area() > max {
 			max = s.area()
 		}
@@ -433,6 +436,47 @@ func TestLifecycle(t *testing.T) {
 		c.done <- err
 	case <-time.After(patience):
 		t.Error("the server did not stop")
+	}
+}
+
+// TestNotes expects what is no error to be told as what it is, also when it depends on what
+// changes inside of a function of another file.
+func TestNotes(t *testing.T) {
+	c := start(t, `-- main.v --
+module main
+
+fn main() {
+	used()
+}
+-- other.v --
+module main
+
+@[deprecated]
+fn used() {
+}
+`, nil)
+	c.open("main.v")
+	c.open("other.v")
+	expect := func(name string, want ...string) {
+		t.Helper()
+		c.wait(fmt.Sprintf("%q in %s", want, name), func() bool {
+			p, there := c.diags[c.uri(name)]
+			var got []string
+			for _, d := range p.Diagnostics {
+				got = append(got, fmt.Sprintf("%d %s %d %v", d.Range.Start.Line+1, d.Code, d.Severity, d.Tags))
+			}
+			return there && slices.Equal(got, want)
+		})
+	}
+	expect("main.v", "4 deprecated 2 [2]")
+	expect("other.v")
+	for range 2 {
+		c.edit("main.v", "used()", "println(1)")
+		expect("main.v")
+		expect("other.v", "4 unused-function 3 [1]")
+		c.edit("main.v", "println(1)", "used()")
+		expect("main.v", "4 deprecated 2 [2]")
+		expect("other.v")
 	}
 }
 

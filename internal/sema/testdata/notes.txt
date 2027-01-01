@@ -795,3 +795,35 @@ fn test_a() {
 	limit := 1 // WARNING `limit` is already the name of a constant
 	println(limit)
 }
+-- named/v.mod --
+Module {
+	name: 'named'
+}
+-- named/main.v --
+module main
+
+import mm
+import mm.deep
+
+fn main() {
+	mm.hi()
+	deep.hi()
+}
+-- named/mm/mm.v --
+module mm
+
+import rand as mm // ERROR `mm` is the name of this module: give another one to what is imported, with `as`
+import mm.deep as other
+
+pub fn hi() {
+	println(mm.intn(2) or { 1 })
+	other.hi()
+}
+-- named/mm/deep/deep.v --
+module deep
+
+import rand as deep
+
+pub fn hi() {
+	println(deep.intn(2) or { 1 })
+}

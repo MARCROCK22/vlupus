@@ -697,7 +697,7 @@ func TestApartReturn(t *testing.T) {
 // TestApartCalls edits the first of two functions that call a generic one with types that lack the
 // same: those of the first call are told.
 func TestApartCalls(t *testing.T) {
-	const src = "fn name[T](x T) string {\n\treturn x.name\n}\n\nfn main() {\n\tprintln(name('a'))\n}\n\nfn other() {\n\tprintln(name(1))\n}\n"
+	const src = "fn name[T](x T) string {\n\treturn x.name\n}\n\nfn main() {\n\tprintln(name('a'))\n}\n\npub fn other() {\n\tprintln(name(1))\n}\n"
 	path := filepath.Join(vtest.Write(t, "-- main.v --\n"+src), "main.v")
 	s := cache.New(vtest.Config()).WithOpen(path, src, 1)
 	ide.Diagnostics(s, path)

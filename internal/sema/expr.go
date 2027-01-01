@@ -1358,6 +1358,7 @@ func (c *checker) index(x *syntax.Index) Type {
 			}
 			return t // of a variable, or the parameters are those of the receiver
 		}
+		c.paramsOf(x, o)
 		m, params := map[string]Type{}, o.TypeParams()
 		at := 0
 		if o.Kind == MethodObj { // those of the receiver may come before
