@@ -116,8 +116,8 @@ func (c *checker) notInAll(x *syntax.Selector, t Type, name string) {
 		return
 	}
 	args := typeArgs(o.TypeParams(), n.Args)
-	var first, in, lacks Type                                                                  // that of the field, the variant where it is, and another one without it
-	have, named := 0, isNamed(x.X) || isA[*syntax.Paren](x.X) && isA[*syntax.Index](bare(x.X)) // V takes `(list[0])` for a variable
+	var first, in, lacks Type                                                                                     // that of the field, the variant where it is, and another one without it
+	have, named := 0, isNamed(x.X) || behindStar(x.X) || isA[*syntax.Paren](x.X) && isA[*syntax.Index](bare(x.X)) // V takes `(list[0])` for a variable
 	star, ok := bare(x.X).(*syntax.Unary)
 	ok = ok && star.Op == syntax.Star
 	missing := func(v Type) {

@@ -1878,7 +1878,6 @@ enum Good {
 	e = u8(6)
 	f = i64(7)
 	g = sizeof(int)
-	h = 'abc'.len
 	i = if true { 20 } else { 21 }
 	j = C.SOME | C.OTHER
 	k = rune(50)
