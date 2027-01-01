@@ -1485,9 +1485,10 @@ func (w *World) decl(from *Package, n *Named) *Object {
 type typeInfo struct {
 	fields   []*Object
 	embeds   []Type
-	methods  []*Object // of an interface
-	variants []Type    // of a sum type; the target of an alias
-	names    []*Object // the variants of a sum type that names them
+	methods  []*Object    // of an interface
+	variants []Type       // of a sum type; the target of an alias
+	names    []*Object    // the variants of a sum type that names them
+	refers   atomic.Int32 // of a struct: 2 if a reference in it has no value, 1 if none, 0 if it is not known yet
 }
 
 func (w *World) info(o *Object) *typeInfo {

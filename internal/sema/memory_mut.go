@@ -74,6 +74,34 @@ func (c *checker) givenAsMut(a *syntax.Arg, t Type, f *Object) {
 	}
 }
 
+// withoutSlot reports the argument a, of type at, for a parameter declared as `mut p &T`, t, which changes what reference the
+// caller has, if it is no reference.
+func (c *checker) withoutSlot(a *syntax.Arg, t, at Type, f *Object) bool {
+	p, ok := t.(*Pointer)
+	if !ok || !a.Mut || f == nil || !known(at) || !known(p.Elem) || !c.plainlyOrUnsafe() {
+		return false
+	}
+	d, ok := f.Node.(*syntax.FnDecl)
+	if !ok || len(d.TypeParams) > 0 || d.Receiver != nil && len(receiverIdents(d)) > 0 || at == Nil || at == None || isAddress(c.under(at)) {
+		return false
+	}
+	switch a.X.(type) {
+	case *syntax.Ident, *syntax.Selector, *syntax.Index:
+	default:
+		return false
+	}
+	if _, isMap := c.under(at).(*Map); !isMap && c.under(at) != String { // V takes a number, and refers to it
+		if _, o := c.declOf(at); o == nil || o.Kind != StructObj && o.Kind != InterfaceObj && o.Kind != EnumObj {
+			return false
+		}
+	}
+	if !c.assignable(p.Elem, at) {
+		return false
+	}
+	c.rule(a, Error, "mut-argument", "`"+f.Name+"` changes which `"+c.fmt(t)+"` this is, and this is no reference: keep `&"+c.text(a.X)+"` in a `mut` variable, and pass that")
+	return true
+}
+
 // plainlyOrUnsafe is plainly for what an `unsafe` block does not change.
 func (c *checker) plainlyOrUnsafe() bool { return len(c.tparams) == 0 && !c.silent() }
 
@@ -335,6 +363,24 @@ func (c *checker) interfaceOf(t Type) *Object {
 		return o
 	}
 	return nil
+}
+
+// lendsBelow is lends for the literals that x, the value of a `mut` variable, is in the end.
+func (c *checker) lendsBelow(x syntax.Expr) {
+	switch y := x.(type) {
+	case *syntax.Paren:
+		c.lendsBelow(y.X)
+	case *syntax.If:
+		for _, b := range y.Branches {
+			if n := len(b.Body.Stmts); n > 0 {
+				if s, ok := b.Body.Stmts[n-1].(*syntax.ExprStmt); ok {
+					c.lendsBelow(s.X)
+				}
+			}
+		}
+	case *syntax.StructLit:
+		c.lends(y, true)
+	}
 }
 
 // holdsConstant reports x, a constant with a list or a map, that is given to a field that can change it.

@@ -2582,7 +2582,7 @@ struct Shares {
 fn main() {
 	s := Shares{}
 	s.list << Shown{} // ERROR `s` is immutable: declare it with `mut` to append to it // ERROR field `list` is immutable: declare it after `mut:` in `Shares`
-	list := []shared Shown{len: 1}
+	list := []shared Shown{len: 1} // ERROR a reference has no value of its own: give one with `init:`
 	list[0] = Shown{} // ERROR `list` is immutable: declare it with `mut` to assign to it
 	other := []Shown{}
 	other << Shown{} // ERROR `other` is immutable: declare it with `mut` to append to it

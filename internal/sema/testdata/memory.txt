@@ -1595,3 +1595,354 @@ fn main() {
 	println(all(1, 2))
 	println(all('a', 2))
 }
+-- references_unset.v --
+struct Point {
+	x int
+}
+
+struct Node {
+	data int
+	next &Node
+}
+
+struct Safe {
+	next &Node = unsafe { nil }
+	some ?&Node
+	list []&Node
+	raw  voidptr
+}
+
+struct Tree {
+	root Node
+	n    int
+}
+
+struct Branch {
+	Node
+	n int
+}
+
+struct Box[T] {
+	value &T
+}
+
+@[params]
+struct Options {
+	at &Point
+}
+
+type Item = Node | int
+
+type Other = int | Node
+
+interface Shape {
+	x int
+}
+
+fn draw(o Options) {}
+
+fn made[T](n T) Node {
+	println(n)
+	return Node{}
+}
+
+fn main() {
+	_ := Node{} // ERROR `next` must be given: a reference has no value of its own
+	_ := Node{ // ERROR `next` must be given: a reference has no value of its own
+		data: 1
+	}
+	_ := &Node{} // ERROR `next` must be given: a reference has no value of its own
+	_ := Node{1, unsafe { nil }}
+	_ := Safe{}
+	_ := Tree{ // ERROR `root.next` must be given: a reference has no value of its own
+		n: 1
+	}
+	_ := Branch{} // ERROR `next` must be given: a reference has no value of its own
+	_ := Branch{
+		next: unsafe { nil }
+	}
+	_ := Box[int]{}
+	draw()
+	draw(Options{}) // ERROR `at` must be given: a reference has no value of its own
+	_ := Item{} // ERROR `next` must be given: a reference has no value of its own
+	_ := Other{}
+	node := Node{1, unsafe { nil }}
+	_ := Node{
+		...node
+		data: 2
+	}
+	_ := unsafe { Node{} } // ERROR `next` must be given: a reference has no value of its own
+	_ := []&Node{len: 2} // ERROR a reference has no value of its own: give one with `init:`
+	_ := []&Node{cap: 2}
+	_ := []&Node{len: 2, init: &node}
+	_ := unsafe { []&Node{len: 2} }
+	_ := [2]&Node{} // ERROR a reference has no value of its own: give one with `init:`
+	_ := [2][2]&Node{} // ERROR a reference has no value of its own: give one with `init:`
+	_ := []Shape{len: 2} // ERROR an interface has no value of its own: give one with `init:`
+	_ := []Item{len: 2} // ERROR a sum type has no value of its own: give one with `init:`
+	_ := []fn (){len: 2} // ERROR a function has no value of its own: give one with `init:`
+	_ := []?&Node{len: 2}
+	_ := [][]&Node{len: 2}
+}
+-- reference_generic.v --
+struct Node {
+	data int
+	next &Node
+}
+
+fn made[T](n T) Node {
+	println(n)
+	list := []&Node{len: 2}
+	m := map[string]&Node{}
+	println(list)
+	println(m['a'])
+	return Node{}
+}
+
+fn main() {
+	println(made(1))
+}
+-- missing_keys.v --
+struct Point {
+	x int
+}
+
+struct Node {
+	next &Point
+}
+
+struct Plain {
+	some ?&Point
+	call fn () = unsafe { nil }
+}
+
+type Item = Point | int
+
+fn use(p &Point) {}
+
+fn main() {
+	mut points := map[string]&Point{}
+	mut nodes := map[string]Node{}
+	lists := map[string][]&Point{}
+	plain := map[string]Plain{}
+	items := map[string]Item{}
+	calls := map[string]fn (){}
+	names := map[string]string{}
+	mut inner := map[string]map[string]&Point{}
+	_ := points['a'] // ERROR a reference has no value for a key that is missing: handle that with an `or {}` block
+	_ := points['a'].x // ERROR a reference has no value for a key that is missing: handle that with an `or {}` block
+	use(points['a']) // ERROR a reference has no value for a key that is missing: handle that with an `or {}` block
+	println(points['a']) // ERROR a reference has no value for a key that is missing: handle that with an `or {}` block
+	_ := nodes['a'] // ERROR a reference has no value for a key that is missing: handle that with an `or {}` block
+	_ := lists['a'] // ERROR a reference has no value for a key that is missing: handle that with an `or {}` block
+	_ := items['a'] // ERROR a sum type has no value for a key that is missing: handle that with an `or {}` block
+	_ := inner['a'] // ERROR a reference has no value for a key that is missing: handle that with an `or {}` block
+	calls['a']() // ERROR a function has no value for a key that is missing: handle that with an `or {}` block
+	_ := plain['a']
+	_ := names['a']
+	_ := points['a'] or { &Point{} }
+	if p := points['a'] {
+		use(p)
+	}
+	unsafe {
+		_ := points['a']
+	}
+	points['a'] = &Point{}
+	nodes['a'] = Node{&Point{}}
+	inner['a'] = {
+		'b': &Point{}
+	}
+	println('a' in points)
+}
+-- odd_references.v --
+union Number {
+	whole int
+	part  f64
+}
+
+struct Tagged {
+	Number
+	tag int
+}
+
+@[nocopy]
+struct Handle {
+	id int
+}
+
+struct Owner {
+	handle Handle
+}
+
+struct Point {
+mut:
+	x int
+}
+
+struct Line {
+	still &Point = unsafe { nil }
+mut:
+	from &Point = unsafe { nil }
+	to   ?&Point
+}
+
+enum Color {
+	red
+	blue
+}
+
+type Sum = Point | int
+
+type Ints = fn (int) int
+
+type Texts = fn (string) int
+
+fn double(n int) int {
+	return n * 2
+}
+
+fn open() Handle {
+	return Handle{}
+}
+
+fn take(h Handle) {}
+
+fn look(h &Handle) {}
+
+fn refer(n &int) {}
+
+fn refer_text(s &string) {}
+
+fn refer_color(c &Color) {}
+
+fn maybe(n ?&int) {}
+
+fn slot(mut p &Point) {
+	p = &Point{}
+}
+
+fn slot_number(mut n &int) {}
+
+fn pass(mut p Point) {
+	slot(mut p) // ERROR `slot` changes which `&Point` this is, and this is no reference: keep `&p` in a `mut` variable, and pass that
+}
+
+fn colors(c &Color, mut d Color) {
+	match c { // ERROR `c` is a reference here: use `match *c`
+		.red {}
+		.blue {}
+	}
+	match *c {
+		.red {}
+		.blue {}
+	}
+	match d {
+		.red {}
+		.blue {}
+	}
+}
+
+fn main() {
+	_ := Number{
+		whole: 1
+	}
+	_ := Number{ // ERROR the fields of a union share their memory: give only one of them
+		whole: 1
+		part: 2
+	}
+	_ := Tagged{ // ERROR the fields of a union share their memory: give only one of them
+		whole: 1
+		part: 2
+	}
+	_ := Tagged{
+		whole: 1
+		tag: 2
+	}
+	handle := open()
+	copied := handle // ERROR `Handle` is `@[nocopy]`, so it cannot be copied: use a reference
+	borrowed := &handle
+	take(handle) // ERROR `Handle` is `@[nocopy]`, so it cannot be passed by value: use a reference
+	take(Handle{})
+	look(handle)
+	_ := Owner{
+		handle: handle // ERROR `Handle` is `@[nocopy]`, so it cannot be copied: use a reference
+	}
+	_ := fn [handle] () {} // ERROR `Handle` is `@[nocopy]`, so it cannot be captured by value: use a reference
+	mut n := 1
+	_ := Ints(double)
+	_ := Texts(double) // ERROR a function can only be cast to one with other parameters in an `unsafe` block
+	_ := unsafe { Texts(double) }
+	raw := voidptr(0)
+	_ := []int(raw) // ERROR a pointer cannot be cast to `[]int`, which has more than the elements
+	_ := &[]int(raw)
+	_ := Point(raw) // ERROR a `voidptr` cannot be cast to `Point`: cast it to `&Point`, and follow that with `*`
+	_ := Sum(raw) // ERROR a `voidptr` cannot be cast to `Sum`: cast it to `&Sum`, and follow that with `*`
+	_ := string(raw) // ERROR a pointer cannot be cast to a string: use `cstring_to_vstring` in an `unsafe` block
+	_ := *raw // ERROR `*` cannot follow a `voidptr`: cast it to a reference first, for example to `&int`
+	nothing := unsafe { nil }
+	_ := *nothing // ERROR `*` cannot follow a `voidptr`: cast it to a reference first, for example to `&int`
+	refer(n)
+	refer(1) // ERROR a value that is written in the call has no reference: keep it in a variable, and pass that
+	refer(n + 1) // ERROR the result of an operation has no reference: keep it in a variable, and pass that
+	refer(-n) // ERROR the result of an operation has no reference: keep it in a variable, and pass that
+	refer_text('a' + 'b') // ERROR the result of an operation has no reference: keep it in a variable, and pass that
+	refer_color(.red) // ERROR the result of an operation has no reference: keep it in a variable, and pass that
+	maybe(n)
+	maybe(n + 1) // ERROR the result of an operation has no reference: keep it in a variable, and pass that
+	mut point := Point{}
+	mut near := &Point{}
+	slot(mut point) // ERROR `slot` changes which `&Point` this is, and this is no reference: keep `&point` in a `mut` variable, and pass that
+	slot(mut near)
+	slot_number(mut n)
+	fixed := Point{}
+	mut line := Line{
+		from: &fixed // ERROR `fixed` is immutable: declare it with `mut` to have a `mut` reference to it
+		to: &fixed // ERROR `fixed` is immutable: declare it with `mut` to have a `mut` reference to it
+		still: &fixed
+	}
+	line = Line{
+		from: &fixed // ERROR `fixed` is immutable: declare it with `mut` to have a `mut` reference to it
+	}
+	still := Line{
+		from: &fixed
+	}
+	mut other := if n == 1 {
+		Line{
+			from: &fixed // ERROR `fixed` is immutable: declare it with `mut` to have a `mut` reference to it
+		}
+	} else {
+		still
+	}
+	text := 'a'
+	words := &text
+	match words { // ERROR `words` is a reference here: use `match *words`
+		'a' {}
+		else {}
+	}
+	shared first := map[string]int{}
+	shared second := map[string]int{}
+	first['a'] = second['a'] // ERROR V locks only one map by itself for a statement: use `lock first, second { ... }`
+	first['a'] = first['b']
+	first['a'] += second.len // ERROR V locks only one map by itself for a statement: use `lock first, second { ... }`
+	lock first, second {
+		first['a'] = second['a']
+	}
+	mut color := Color.red
+	colors(color, mut color)
+}
+-- captured_twice.v --
+fn main() {
+	mut n := 1
+	a := fn [n, n] () { // ERROR `n` is captured twice
+		println(n)
+	}
+	b := fn [n, mut n] () { // ERROR `n` is captured twice, with `mut` and without it
+		n++
+	}
+	c := fn [mut n, mut n] () { // ERROR `n` is captured twice
+		n++
+	}
+	a()
+	b()
+	c()
+}

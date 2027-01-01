@@ -267,10 +267,6 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 			if m.Method && m.Obj == nil && (name == "equals" || name == "wait") {
 				return Member{}, unsure
 			}
-		case *Named:
-			if m.Method && m.Obj == nil && slices.Contains(flagMethods, name) {
-				return Member{}, unsure
-			}
 		}
 		if _, ptr := in.variants[0].(*Pointer); ptr && m.Method && m.Obj != nil && name != "str" && name != "free" {
 			if n, ok := e.w.Under(e.pkg, of).(*Named); !ok || n.Mod != "C" {

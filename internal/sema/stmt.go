@@ -539,6 +539,9 @@ func (c *checker) define(s *syntax.DefineStmt) {
 			t := c.exprValued(r, nil)
 			c.notType(r, t)
 			c.lends(r, s.Vars[i].Mut)
+			if _, isLit := r.(*syntax.StructLit); !isLit && s.Vars[i].Mut && len(s.Vars) == 1 && c.safely() {
+				c.lendsBelow(r)
+			}
 			if p, ok := r.(*syntax.Postfix); ok && (p.Op == syntax.Inc || p.Op == syntax.Dec) && c.info != nil {
 				t = c.record(p, c.info.typeOf(p.X)) // x := i++
 			}
@@ -549,6 +552,7 @@ func (c *checker) define(s *syntax.DefineStmt) {
 				continue
 			}
 			types[i] = c.initial(r, c.copied(r, t))
+			c.uncopied(r, t, "copied")
 			if types[i] == nil && c.choices(r) != nil { // a new variable can have any of them
 				types[i] = c.whole(r)
 			}
@@ -633,11 +637,19 @@ func isTemplate(x syntax.Expr) bool {
 // what it refers to, x has to be `mut`.
 func (c *checker) lends(x syntax.Expr, mut bool) {
 	if lit, ok := x.(*syntax.StructLit); ok && mut && !c.silent() {
-		for _, f := range lit.Fields { // and so in the fields that can change
-			if u, ok := f.X.(*syntax.Unary); !ok || f.Name == nil || c.isPointer(u.X) {
+		for i, f := range lit.Fields { // and so in the fields that can change
+			if u, ok := f.X.(*syntax.Unary); !ok || c.isPointer(u.X) {
 				continue
 			}
-			if m, found := c.member(c.info.typeOf(lit), Plain(f.Name.Name)); found == present && m.Obj != nil && m.Obj.Mut {
+			if f.Name == nil {
+				if n, ok := c.under(c.info.typeOf(lit)).(*Named); ok {
+					if o := c.w.decl(c.pkg, n); o != nil && o.Kind == StructObj {
+						if in := c.w.info(o); i < len(in.fields) && len(in.embeds) == 0 && in.fields[i].Mut {
+							c.lends(f.X, true)
+						}
+					}
+				}
+			} else if m, found := c.member(c.info.typeOf(lit), Plain(f.Name.Name)); found == present && m.Obj != nil && m.Obj.Mut {
 				c.lends(f.X, true)
 			}
 		}
@@ -974,6 +986,7 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 		if id, ok := l.(*syntax.Ident); ok && s.Op == syntax.Assign {
 			c.assigned = id
 		}
+		c.sure = l
 		lts[i] = c.lhs(l, s.Op)
 		if s.Op != syntax.Define && !c.receiving { // nor does V look at what a select changes
 			c.target(l, s.Op)
@@ -981,6 +994,9 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 			c.mutable(l, "assign to it")
 			if c.shares() {
 				c.changesUnlocked(l, assigned)
+				if len(s.Lhs) == 1 && len(s.Rhs) == 1 {
+					c.locksBoth(l, s.Rhs[0])
+				}
 			}
 			c.fixedFields(l)
 			if len(s.Lhs) == len(s.Rhs) {
@@ -2314,6 +2330,7 @@ func hasError(x syntax.Expr, t Type) bool {
 
 // guard types `a := x` in the condition of an if. It returns the type of x.
 func (c *checker) guard(g *syntax.Guard) Type {
+	c.sure = g.X
 	t := c.gives(g.X, nil)
 	if _, wrapped := unwrap(c.option(t)); !wrapped && c.casts > 0 && path(g.X) != "" { // tested against none before
 		casts := c.casts
@@ -2423,6 +2440,7 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 		defer c.close(c.open(x))
 		c.letChange(x.Subject)
 	}
+	c.comparesReference(x, st)
 	param, onType := st.(*typeValue)
 	if x.Comptime && !onType && !ofTypes(c.unit.File.Src[x.Subject.Pos():x.Subject.End()]) {
 		c.dormant = true

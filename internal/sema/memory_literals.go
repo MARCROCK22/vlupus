@@ -1,0 +1,363 @@
+package sema
+
+import (
+	"slices"
+	"strings"
+
+	"github.com/MARCROCK22/vlupus/internal/syntax"
+)
+
+// This file has what V asks of the references in what is written as a literal: they have no value by themselves.
+
+// unset reports the references that the literal x of a struct n, which is o, leaves without a value. given has the names
+// of the fields that it gives.
+func (c *checker) unset(x *syntax.StructLit, n *Named, o *Object, given map[string]bool) {
+	if x.Type == nil || len(n.Args) > 0 || !c.w.refers(o) || !c.plainly() {
+		return
+	}
+	c.withoutValue(x.Type, c.w.missing(o, given, nil, "", nil))
+}
+
+func (c *checker) withoutValue(at syntax.Node, paths []string) {
+	if len(paths) == 0 {
+		return
+	}
+	c.rule(at, Error, "reference-field", "`"+strings.Join(paths[:min(len(paths), 5)], "`, `")+"` must be given: a reference has no value of its own")
+}
+
+// refers reports whether a literal of the struct o that gives nothing lacks a reference.
+func (w *World) refers(o *Object) bool {
+	in := w.info(o)
+	known := in.refers.Load()
+	if known == 0 {
+		known = 1
+		if len(w.missing(o, nil, nil, "", nil)) > 0 {
+			known = 2
+		}
+		in.refers.Store(known)
+	}
+	return known == 2
+}
+
+// missing adds to out the references of the struct o that have no value when those in given have one, and those of the
+// structs in it. prefix is how the code gets to o.
+func (w *World) missing(o *Object, given map[string]bool, inside []*Object, prefix string, out []string) []string {
+	if o == nil || o.Kind != StructObj || o.Lang != "" || o.inline() || slices.Contains(inside, o) || len(inside) > 15 {
+		return out
+	}
+	inside = append(slices.Clip(inside), o)
+	in := w.info(o)
+	for _, t := range in.embeds {
+		if n, ok := w.Under(o.Pkg, t).(*Named); ok {
+			if e, ok := t.(*Named); !ok || !given[e.Name] {
+				out = w.missing(w.decl(o.Pkg, n), given, inside, prefix, out)
+			}
+		}
+	}
+	for _, f := range in.fields {
+		d, ok := f.Node.(*syntax.Field)
+		if !ok || given[f.Name] || d.Default != nil || f.HasAttr("required") {
+			continue
+		}
+		switch t := w.Under(o.Pkg, f.Type).(type) {
+		case *Pointer:
+			if w.Under(o.Pkg, t.Elem) != Void && !isShared(d.Type) {
+				if name := prefix + f.Name; !slices.Contains(out, name) {
+					out = append(out, name)
+				}
+			}
+		case *Named:
+			out = w.missing(w.decl(o.Pkg, t), nil, inside, prefix+f.Name+".", out)
+		}
+	}
+	return out
+}
+
+// unfilled reports a list of a fixed length, or with a `len`, whose elements have no value by themselves, and were given none.
+func (c *checker) unfilled(x *syntax.StructLit, t Type) {
+	_, fixed := t.(*Fixed)
+	long := fixed
+	for _, f := range x.Fields {
+		if f.Name == nil || f.Name.Name == "init" {
+			return
+		}
+		long = long || f.Name.Name == "len"
+	}
+	if !long || !c.safely() {
+		return
+	}
+	what := c.valueless(elemOf(t), 0)
+	if a, ok := x.Type.(*syntax.ArrayType); ok && what == "" && isShared(a.Elem) {
+		what = "a reference"
+	}
+	if what != "" {
+		c.rule(x.Type, Error, "reference-field", what+" has no value of its own: give one with `init:`")
+	}
+}
+
+// valueless tells what t is, or holds, if V has no value for it.
+func (c *checker) valueless(t Type, depth int) string {
+	if depth > 8 {
+		return ""
+	}
+	switch u := c.under(t).(type) {
+	case *Pointer:
+		return "a reference"
+	case *Fn:
+		return "a function"
+	case *Fixed:
+		return c.valueless(u.Elem, depth+1)
+	case *Map:
+		if what := c.valueless(u.Key, depth+1); what != "" {
+			return what
+		}
+		return c.valueless(u.Val, depth+1)
+	case *Basic:
+		if isRawPointer(u) || u == Voidptr {
+			return "a reference"
+		}
+	case *Named:
+		if o := c.w.decl(c.pkg, u); o != nil {
+			switch o.Kind {
+			case InterfaceObj:
+				return "an interface"
+			case SumObj:
+				return "a sum type"
+			}
+		}
+	}
+	return ""
+}
+
+// firstVariant reports the empty literal x of the sum type o if what V makes of it, which is the first type of it, lacks
+// a reference.
+func (c *checker) firstVariant(x *syntax.StructLit, o *Object) {
+	if len(x.Fields) > 0 || x.Type == nil || !c.plainly() {
+		return
+	}
+	in := c.w.info(o)
+	if len(in.variants) == 0 {
+		return
+	}
+	if n, ok := c.w.Under(o.Pkg, in.variants[0]).(*Named); ok && len(n.Args) == 0 {
+		if s := c.w.decl(o.Pkg, n); s != nil && s.Kind == StructObj && c.w.refers(s) {
+			c.withoutValue(x.Type, c.w.missing(s, nil, nil, "", nil))
+		}
+	}
+}
+
+// absent reports x, an element of type t of a map, if it is read as if it was there and there is no value of its type for when
+// it is not.
+func (c *checker) absent(x *syntax.Index, t Type) {
+	u := c.under(t)
+	if b, ok := u.(*Basic); ok && !isRawPointer(b) || !c.safely() {
+		return
+	}
+	what := ""
+	switch u := u.(type) {
+	case *Fn:
+		what = "a function"
+	case *Named:
+		if o := c.w.decl(c.pkg, u); o != nil && o.Kind == SumObj {
+			what = "a sum type"
+		}
+	}
+	if what == "" && c.points(t, 0) {
+		what = "a reference"
+	}
+	if what != "" {
+		c.rule(syntax.Span{P: int32(x.X.End()), E: int32(x.End())}, Error, "map-value", what+" has no value for a key that is missing: handle that with an `or {}` block")
+	}
+}
+
+// points reports whether a value of type t has references in it that the code here can get to.
+func (c *checker) points(t Type, depth int) bool {
+	if depth > 15 {
+		return false
+	}
+	switch u := c.under(t).(type) {
+	case *Pointer:
+		return true
+	case *Basic:
+		return isRawPointer(u)
+	case *Array:
+		return c.points(u.Elem, depth+1)
+	case *Fixed:
+		return c.points(u.Elem, depth+1)
+	case *Map:
+		return c.points(u.Key, depth+1) || c.points(u.Val, depth+1)
+	case *Named:
+		o := c.w.decl(c.pkg, u)
+		if o == nil || o.Kind != StructObj || o.Lang != "" {
+			return false
+		}
+		known, ok := c.pointing[o]
+		if ok && len(u.Args) == 0 {
+			return known
+		}
+		if c.pointing == nil {
+			c.pointing = map[*Object]bool{}
+		}
+		c.pointing[o] = false // while its own fields are looked at
+		in, args := c.w.info(o), typeArgs(o.TypeParams(), u.Args)
+		has := slices.ContainsFunc(in.fields, func(f *Object) bool {
+			return (f.Pub || o.Pkg == c.pkg) && c.points(subst(f.Type, args), depth+1)
+		}) || slices.ContainsFunc(in.embeds, func(t Type) bool { return c.points(subst(t, args), depth+1) })
+		c.pointing[o] = has
+		return has
+	}
+	return false
+}
+
+// severalOf reports the literal x of the union o if it gives a value to more than one of its fields.
+func (c *checker) severalOf(x *syntax.StructLit, o *Object, count int) {
+	if count < 2 || o.Lang != "" || x.Type == nil || !c.plainlyOrUnsafe() {
+		return
+	}
+	const one = "the fields of a union share their memory: give only one of them"
+	if o.union() {
+		c.rule(x.Type, Error, "count", one)
+		return
+	}
+	for _, t := range c.w.info(o).embeds {
+		n, ok := c.w.Under(o.Pkg, t).(*Named)
+		if !ok {
+			continue
+		}
+		if u := c.w.decl(o.Pkg, n); u != nil && u.Lang == "" && u.union() {
+			both := 0
+			for _, f := range x.Fields {
+				if f.Name != nil && slices.ContainsFunc(c.w.info(u).fields, func(o *Object) bool { return o.Name == Plain(f.Name.Name) }) {
+					both++
+				}
+			}
+			if both > 1 {
+				c.rule(x.Type, Error, "count", one)
+				return
+			}
+		}
+	}
+}
+
+// uncopied reports x, a variable of type t that is copied, if its struct is `@[nocopy]`. done tells what is done with it.
+func (c *checker) uncopied(x syntax.Expr, t Type, done string) {
+	id, ok := x.(*syntax.Ident)
+	if !ok {
+		return
+	}
+	n, ok := t.(*Named)
+	if !ok || !c.plainlyOrUnsafe() {
+		return
+	}
+	o := c.w.decl(c.pkg, n)
+	if o == nil || o.Kind != StructObj || !o.HasAttr("nocopy") {
+		return
+	}
+	if v, _ := c.local(Plain(id.Name)); v != nil && v.Refers() {
+		return
+	}
+	c.rule(x, Error, "copy", "`"+o.Name+"` is `@[nocopy]`, so it cannot be "+done+": use a reference")
+}
+
+// recast reports the cast x of a value of type from to another type of functions or of lists, where that is no conversion.
+func (c *checker) recast(x *syntax.Call, to, from Type) {
+	switch t := c.under(to).(type) {
+	case *Fn:
+		f, ok := c.under(from).(*Fn)
+		if !ok || f == nil || !c.safely() {
+			return
+		}
+		differ := len(t.Params) != len(f.Params)
+		for i := 0; !differ && i < len(t.Params); i++ {
+			differ = t.Params[i].Mut == f.Params[i].Mut && c.apartFrom(t.Params[i].Type, f.Params[i].Type)
+		}
+		if differ {
+			c.rule(x, Error, "unsafe", "a function can only be cast to one with other parameters in an `unsafe` block")
+		}
+	case *Basic:
+		if t == String && isAddress(c.under(from)) && c.plainlyOrUnsafe() {
+			c.rule(x, Error, "cast", "a pointer cannot be cast to a string: use `cstring_to_vstring` in an `unsafe` block")
+		}
+	case *Array, *Fixed:
+		f := c.under(from)
+		if !isAddress(f) && f != Nil || !c.plainlyOrUnsafe() || strings.HasSuffix(c.unit.File.Src[:x.Pos()], "&") {
+			return
+		}
+		if p, ok := f.(*Pointer); ok {
+			switch u := c.under(p.Elem); u.(type) {
+			case *Array, *Fixed:
+				return
+			default:
+				if !known(u) {
+					return
+				}
+			}
+		}
+		c.rule(x, Error, "cast", "a pointer cannot be cast to `"+c.fmt(to)+"`, which has more than the elements")
+	case *Named:
+		f := c.under(from)
+		if !isAddress(f) && f != Nil || !c.plainlyOrUnsafe() || strings.HasSuffix(c.unit.File.Src[:x.Pos()], "&") {
+			return
+		}
+		o := c.w.decl(c.pkg, t)
+		switch {
+		case o == nil || o.Lang != "" || o.Kind != StructObj && o.Kind != SumObj:
+		case f == Voidptr:
+			if !slices.ContainsFunc(c.w.info(o).variants, func(t Type) bool { return isAddress(c.under(t)) }) {
+				c.rule(x, Error, "cast", "a `voidptr` cannot be cast to `"+c.fmt(to)+"`: cast it to `&"+c.fmt(to)+"`, and follow that with `*`")
+			}
+		case o.Kind == StructObj && to == Type(t):
+			if p, ok := f.(*Pointer); ok && known(p.Elem) {
+				c.rule(x, Error, "cast", "a reference cannot be cast to `"+c.fmt(to)+"`: follow it with `*` first")
+			}
+		}
+	}
+}
+
+// apartFrom reports whether a and b are surely different types.
+func (c *checker) apartFrom(a, b Type) bool {
+	a, b = c.under(a), c.under(b)
+	if !known(a) || !known(b) {
+		return false
+	}
+	plain := func(t Type) bool {
+		switch t := t.(type) {
+		case *Basic:
+			return t != Nil && t != None && t != IntLit && t != FloatLit
+		case *Pointer, *Array:
+			return true
+		case *Named:
+			o := c.w.decl(c.pkg, t)
+			return o != nil && o.Lang == "" && len(t.Args) == 0 && !o.inline()
+		}
+		return false
+	}
+	if !plain(a) || !plain(b) {
+		return false
+	}
+	switch x := a.(type) {
+	case *Basic:
+		switch y := b.(type) {
+		case *Basic:
+			return x != y && !(isRawPointer(x) && isRawPointer(y)) && !(isWhole(x) && isWhole(y) && (x == Int || y == Int))
+		case *Pointer:
+			return !isRawPointer(x) || x == Voidptr
+		}
+	case *Pointer:
+		switch y := b.(type) {
+		case *Basic:
+			return !isRawPointer(y) || y == Voidptr
+		case *Pointer:
+			return c.apartFrom(x.Elem, y.Elem)
+		}
+	case *Array:
+		if y, ok := b.(*Array); ok {
+			return c.apartFrom(x.Elem, y.Elem)
+		}
+	case *Named:
+		if y, ok := b.(*Named); ok {
+			return x.Name != y.Name
+		}
+	}
+	return true
+}

@@ -216,9 +216,12 @@ func isNull(x syntax.Expr) bool {
 	return b != nil && isNumber(b) && null(call.Args[0].X) == "0"
 }
 
-// asReference reports x, an argument for a parameter of type to, if it is a value that is written
-// there or nothing. `unsafe` does not help with the former.
-func (c *checker) asReference(x syntax.Expr, to Type) bool {
+// asReference reports x, an argument of type t for a parameter of type to, if it is a value that is written
+// there, the result of an operation or nothing. `unsafe` does not help with the former.
+func (c *checker) asReference(x syntax.Expr, to, t Type) bool {
+	if opt, ok := to.(*Option); ok && t != None {
+		to = opt.Elem
+	}
 	u := c.under(to)
 	if !isAddress(u) || u == Voidptr || !c.plainly() {
 		return false
@@ -227,7 +230,33 @@ func (c *checker) asReference(x syntax.Expr, to Type) bool {
 		c.rule(x, Error, "mismatch", "a value that is written in the call has no reference: keep it in a variable, and pass that")
 		return true
 	}
+	if p, ok := to.(*Pointer); ok && !c.opaque(p) && c.results(bare(x), t) {
+		c.rule(x, Error, "mismatch", "the result of an operation has no reference: keep it in a variable, and pass that")
+		return true
+	}
 	return c.nullFor(x, to)
+}
+
+// results reports whether x, of type t, is a value that an operation makes, or that of an enum.
+func (c *checker) results(x syntax.Expr, t Type) bool {
+	switch y := x.(type) {
+	case *syntax.EnumVal:
+		return true
+	case *syntax.Unary:
+		if y.Op != syntax.Minus && y.Op != syntax.Not && y.Op != syntax.Tilde {
+			return false
+		}
+	case *syntax.Binary:
+	default:
+		return false
+	}
+	switch u := c.under(t).(type) {
+	case *Basic:
+		return isNumber(u) || u == String || u == Bool
+	case *Named:
+		return c.isStruct(u)
+	}
+	return false
 }
 
 // isLiteral reports whether x is a number, a text or the like, and not one of C.
@@ -326,6 +355,30 @@ func (c *checker) unfollowed(x syntax.Expr, t Type, changed bool) bool {
 	}
 	c.rule(x, Error, "unsafe", "`"+o.Name+"` is a reference to the element here: write `*"+o.Name+"`")
 	return true
+}
+
+// comparesReference reports the match x if what it looks at, of type t, is a reference, which is never one of its values.
+func (c *checker) comparesReference(x *syntax.Match, t Type) {
+	id, ok := x.Subject.(*syntax.Ident)
+	if !ok || x.Comptime || !c.plainlyOrUnsafe() {
+		return
+	}
+	o, _ := c.local(Plain(id.Name))
+	if o == nil || o.Magic {
+		return
+	}
+	if o.Shared() {
+		c.rule(id, Error, "operand", "`"+o.Name+"` is `shared`, which cannot be matched: keep a copy of it in the lock, and match that")
+		return
+	}
+	p, ok := c.under(t).(*Pointer)
+	if !ok || !known(p.Elem) || o.Refers() || o.Node == c.self || c.holdsOthers(p.Elem) {
+		return
+	}
+	if _, same := c.under(o.Type).(*Pointer); !same {
+		return
+	}
+	c.rule(id, Error, "operand", "`"+o.Name+"` is a reference here: use `match *"+o.Name+"`")
 }
 
 // isValue reports whether t is a value that is no reference, and that has no operators of its own.

@@ -1272,6 +1272,7 @@ func (c *checker) moduleMember(x *syntax.Selector, m *moduleRef, name string) Ty
 
 func (c *checker) index(x *syntax.Index) Type {
 	c.typeArgs, c.recvArgs = x, nil
+	sure := c.sure == x || c.asked == x
 	xt := c.expr(x.X, nil)
 	fixed := c.recvArgs
 	c.typeArgs, c.recvArgs = nil, nil
@@ -1377,6 +1378,9 @@ func (c *checker) index(x *syntax.Index) Type {
 		}
 	case *Map:
 		key, elem = t.Key, t.Val
+		if !sure {
+			c.absent(x, elem)
+		}
 	case *Pointer:
 		elem = c.w.unaliased(c.pkg, t.Elem)
 		if isRange {
@@ -1869,6 +1873,7 @@ func (c *checker) fieldValues(x *syntax.StructLit, t, want Type) Type {
 			c.value(f.X, u)
 			t = counted(t, f.X)
 		}
+		c.unfilled(x, u)
 		return t
 	case *Map:
 		for _, f := range x.Fields {
@@ -1920,6 +1925,9 @@ func (c *checker) fieldValues(x *syntax.StructLit, t, want Type) Type {
 				c.allowedType(x.Type, n)
 			}
 			return n
+		}
+		if o != nil && o.Kind == SumObj {
+			c.firstVariant(x, o)
 		}
 	}
 	for _, f := range x.Fields {
@@ -2062,6 +2070,7 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer *
 					unify(field.Type, got, infer.from)
 				}
 				c.assign(f.X, ft, got, "field `"+field.Name+"`")
+				c.uncopied(f.X, ft, "copied")
 			}
 			placed++
 		default:
@@ -2088,6 +2097,10 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer *
 			c.errorf(x.Type, "required", "field `"+f.Name+"` of `"+c.fmt(n)+"` must be given")
 		}
 	}
+	if placed == 0 {
+		c.unset(x, n, o, given)
+	}
+	c.severalOf(x, o, len(given)+placed)
 }
 
 // inOrder returns the type of what comes i-th in a struct, with those that it embeds.
@@ -2134,6 +2147,7 @@ func (c *checker) fieldValue(f *syntax.Arg, n *Named, infer *inferred, arg bool)
 			c.assign(f.X, m.Type, got, "field `"+m.Name+"`")
 		}
 		c.holdsConstant(f.X, m.Obj)
+		c.uncopied(f.X, m.Type, "copied")
 		return got, m.Obj
 	}
 	c.value(f.X, nil)
@@ -2345,6 +2359,16 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 		} else if v.Mut && !o.Mut && !o.Magic && c.given == nil && c.raw == nil {
 			c.errorf(v.Name, "immutable", "`"+o.Name+"` is immutable: declare it with `mut` to capture it as `mut`")
 		}
+		for _, other := range x.Captures[:i] {
+			if other.Name.Name == v.Name.Name && other.Mut == v.Mut {
+				c.rule(v.Name, Error, "capture", "`"+o.Name+"` is captured twice")
+				break
+			} else if other.Name.Name == v.Name.Name {
+				c.rule(v.Name, Error, "capture", "`"+o.Name+"` is captured twice, with `mut` and without it")
+				break
+			}
+		}
+		c.uncopied(v.Name, t, "captured by value")
 		inner := *o
 		inner.Type, inner.used, inner.captured = t, true, true
 		inner.Mut = v.Mut || v.Kind == syntax.KwShared || v.Kind == syntax.KwAtomic ||
@@ -2551,6 +2575,11 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 		t := c.gives(x.X, nil)
 		if p, ok := c.under(t).(*Pointer); ok {
 			return p.Elem
+		}
+		if c.under(t) == Voidptr && c.plainlyOrUnsafe() {
+			c.rule(x, Error, "operand", "`*` cannot follow a `voidptr`: cast it to a reference first, for example to `&int`")
+		} else if t == Nil && c.plainlyOrUnsafe() {
+			c.rule(x, Error, "operand", "there is nothing to follow: this is nil")
 		}
 		if inner, wrapped := unwrap(t); wrapped {
 			c.mustUnwrap(x.X, t)

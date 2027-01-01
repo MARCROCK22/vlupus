@@ -62,6 +62,9 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 	} else {
 		ft = c.expr(x.Fn, nil)
 		if ft == nil && calleeName(x) == "__addr" && len(x.Args) == 1 {
+			if c.safely() {
+				c.rule(x, Error, "unsafe", "`__addr` can only be called in an `unsafe` block: use `&` to refer to something")
+			}
 			if t := c.value(x.Args[0].X, nil); t != nil {
 				return &Pointer{settle(t)}
 			}
@@ -140,6 +143,7 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 			at := c.gives(a.X, w)
 			if n == 1 {
 				c.madeReference(x, t.T, at)
+				c.recast(x, t.T, at)
 			}
 			if b, ok := c.under(at).(*Basic); ok && b == String && known(t.T) && isNumber(c.under(t.T)) && c.under(t.T) != Isize {
 				c.errorf(a.X, "cast", "a string cannot be cast to `"+c.fmt(t.T)+"`: use `."+c.fmt(c.under(t.T))+"()`")
@@ -597,9 +601,15 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 			pt = hint(p.Type, false)
 		}
 		pos++
+		if p != nil && !p.Mut && !foreign {
+			c.uncopied(a.X, pt, "passed by value")
+		}
 		if a.Mut && p != nil && !foreign {
 			if p.Mut {
 				c.givenAsMut(a, pt, obj)
+				if c.withoutSlot(a, pt, at, obj) {
+					continue
+				}
 			} else if (!f.Variadic || p != &f.Params[len(f.Params)-1]) && (obj == nil || !c.ofArray(obj) && obj.Name != "try_pop") { // V changes this one
 				c.notMut(a, name, p)
 			}
@@ -745,7 +755,7 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 		c.assign(a.X, pt, at, "argument")
 		return
 	}
-	if c.asReference(a.X, pt) {
+	if c.asReference(a.X, pt, at) {
 		return
 	}
 	if !c.assignableArg(pt, at) && !c.byReference(a.X, pt, at, "argument") {

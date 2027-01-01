@@ -319,6 +319,57 @@ func (c *checker) changesUnlocked(x syntax.Expr, how change) {
 	}
 }
 
+// locksBoth reports another map in value that V would have to lock while it changes x, an element of a `shared` one.
+func (c *checker) locksBoth(x, value syntax.Expr) {
+	if c.locks > 0 || !c.valueOfShared(x) {
+		return
+	}
+	of := x
+	for {
+		ix, ok := of.(*syntax.Index)
+		if !ok {
+			break
+		}
+		of = ix.X
+	}
+	first, done := path(of), false
+	syntax.Walk(value, func(n syntax.Node) bool {
+		var other syntax.Expr
+		switch y := n.(type) {
+		case *syntax.FnLit:
+			return false
+		case *syntax.Index:
+			other = y.X
+		case *syntax.Selector:
+			if y.Sel.Name == "len" {
+				other = y.X
+			}
+		}
+		if other == nil || done {
+			return !done
+		}
+		if p := path(other); p != "" && p != first && c.sharedVariable(other) {
+			c.rule(n, Error, "lock", "V locks only one map by itself for a statement: use `lock "+first+", "+p+" { ... }`")
+			done = true
+		}
+		return !done
+	})
+}
+
+// sharedVariable reports whether x is a variable with a map that is `shared`.
+func (c *checker) sharedVariable(x syntax.Expr) bool {
+	id, ok := x.(*syntax.Ident)
+	if !ok {
+		return false
+	}
+	o, _ := c.local(Plain(id.Name))
+	if o == nil || !o.Shared() {
+		return false
+	}
+	_, ok = c.base(o.Type).(*Map)
+	return ok
+}
+
 // calledUnlocked reports a call of the method m of x, if x is `shared` and not locked.
 func (c *checker) calledUnlocked(x syntax.Expr, m *Member) {
 	var raw bool

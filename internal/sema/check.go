@@ -199,6 +199,8 @@ type checker struct {
 	callee   syntax.Expr          // what the call being typed calls
 	typed    syntax.Expr          // what is a type, although it is written like a value
 	asked    syntax.Expr          // what an `or`, a `!` or a `?` is for
+	sure     syntax.Expr          // an element of a map that is assigned to, or only used if it is there
+	pointing map[*Object]bool     // whether a struct has references in it
 	made     syntax.Expr          // the type of a literal, or its name
 	nameOnly bool                 // V finds the types of the modules that are imported without their module
 	ending   *syntax.OrExpr       // that ends the block being typed, and need not have a value
