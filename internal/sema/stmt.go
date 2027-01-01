@@ -822,6 +822,9 @@ func (c *checker) initial(x syntax.Expr, t Type) Type {
 	case *Result:
 		c.mustHandle(x, t)
 		return nil
+	case *Tuple:
+		c.severalValues(x, t)
+		return nil
 	case *Basic:
 		if t == Void {
 			c.noValue(x)
@@ -1299,6 +1302,8 @@ func (c *checker) forIn(s *syntax.ForIn) {
 			case u == Bool:
 				c.errorf(s.X, "for", "cannot iterate over `bool`")
 			}
+		case *Fn:
+			c.uncalled(s.X, u)
 		case *Named:
 			if m, f := c.member(u, "next"); f == present {
 				key, made = Int, true
@@ -2338,6 +2343,8 @@ func (c *checker) condition(x syntax.Expr, where string) {
 		c.errorf(x, "condition", "the condition of `"+where+"` must be a `bool`, not `"+c.fmt(settle(t))+"`")
 	} else if _, wrapped := unwrap(t); wrapped {
 		c.mustUnwrap(x, t)
+	} else if !ok {
+		c.uncalled(x, t)
 	}
 }
 

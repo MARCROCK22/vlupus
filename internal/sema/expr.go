@@ -38,6 +38,10 @@ func (c *checker) gives(x syntax.Expr, want Type) Type {
 		c.noValue(x)
 		return nil
 	}
+	if s, ok := t.(*Tuple); ok {
+		c.severalValues(x, s)
+		return nil
+	}
 	return t
 }
 
@@ -678,6 +682,10 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 	}
 	if xt == Void {
 		c.noValue(x.X)
+		return nil, nil
+	}
+	if s, ok := xt.(*Tuple); ok && !call {
+		c.severalValues(x.X, s)
 		return nil, nil
 	}
 	switch t := xt.(type) {
@@ -1357,6 +1365,10 @@ func (c *checker) index(x *syntax.Index) Type {
 		c.noValue(x.X)
 		xt = nil
 	}
+	if s, ok := xt.(*Tuple); ok {
+		c.severalValues(x.X, s)
+		xt = nil
+	}
 	isRange := cuts(x)
 	if inner, wrapped := unwrap(xt); wrapped {
 		c.mustUnwrap(x.X, xt)
@@ -1932,6 +1944,9 @@ func (c *checker) fieldValues(x *syntax.StructLit, t, want Type) Type {
 			}
 			return n
 		}
+		if o != nil {
+			c.cannotMake(x, t, o)
+		}
 	}
 	for _, f := range x.Fields {
 		c.value(f.X, nil)
@@ -2048,12 +2063,13 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer *
 	in := c.w.info(o)
 	named, spread, placed := false, false, 0
 	var other Type // the one that gives the rest
+	var rest syntax.Expr
 	given := map[string]bool{}
 	for i, f := range x.Fields {
 		switch {
 		case f.Spread:
 			other = c.gives(f.X, n)
-			spread = true
+			spread, rest = true, f.X
 		case f.Name != nil:
 			if name := Plain(f.Name.Name); given[name] {
 				c.errorf(f.Name, "duplicate", "field `"+name+"` is given twice")
@@ -2086,6 +2102,7 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer *
 	}
 	if spread {
 		c.tie(n, other, given)
+		c.spreads(rest, other, n, o, given)
 	}
 	if spread || placed > 0 && len(in.embeds) > 0 {
 		return
@@ -2097,6 +2114,11 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer *
 		// The value in the place of a field also gives it, whatever the names of others.
 		if !given[f.Name] && f.HasAttr("required") && (i >= len(x.Fields) || x.Fields[i].Name != nil) {
 			c.errorf(x.Type, "required", "field `"+f.Name+"` of `"+c.fmt(n)+"` must be given")
+		}
+	}
+	if placed == 0 && (len(n.Args) > 0 || c.requires(o, nil)) && len(c.tparams) == 0 && !o.Unsure && c.ruled() {
+		for _, why := range c.unset(n, o, given, true, nil) {
+			c.errorf(x, "required", why)
 		}
 	}
 }
@@ -2831,7 +2853,7 @@ func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type, asked bool) Type {
 				}
 			}
 		}
-		if !c.comparable(lt, rt) {
+		if !c.comparable(lt, rt) || c.neverEqual(x, lt, rt) {
 			c.errorf(x, "mismatch", "cannot compare `"+c.fmt(settle(lt))+"` with `"+c.fmt(settle(rt))+"`")
 		} else if x.Op > syntax.Ne && c.isStruct(deref(c.under(rt))) && c.isStruct(deref(c.under(lt))) && !c.ordered(deref(lt)) {
 			c.errorf(x, "mismatch", "`"+c.fmt(deref(lt))+"` does not define `<`")

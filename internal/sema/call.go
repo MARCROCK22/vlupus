@@ -513,6 +513,9 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 		}
 		at := c.value(a.X, want)
 		if tup, ok := at.(*Tuple); ok { // f(g()) with several results
+			if variadic && !foreign {
+				c.severalValues(a.X, tup)
+			}
 			pos += len(tup.Elems)
 			continue
 		}
@@ -555,6 +558,9 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 	}
 	if counts && !spread && !doubt {
 		c.argCount(x, f, name, pos, options != nil && !filled)
+		if !foreign && pos < len(f.Params) {
+			c.leftOut(x, f, pos, fills)
+		}
 	}
 	c.genericCall(x, obj, infer, miscounted)
 	ret := f.Ret

@@ -516,7 +516,9 @@ func (c *checker) topLevel(stmts []syntax.Stmt) {
 					}
 					if spec.Value != nil {
 						used := len(c.info.uses)
-						c.value(spec.Value, nil)
+						if s, ok := c.value(spec.Value, nil).(*Tuple); ok {
+							c.severalValues(spec.Value, s)
+						}
 						c.circular(spec, c.info.uses[used:])
 					}
 				})

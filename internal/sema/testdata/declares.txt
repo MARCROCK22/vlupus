@@ -3203,3 +3203,819 @@ fn main() {
 	takes_others()
 	generic(Cat{})
 }
+
+-- struct_literals.v --
+interface Speaker { speak() string }
+interface Named { name string }
+interface Empty {}
+type AliS = Speaker
+struct Dog {
+	name string
+	n int
+}
+fn (d Dog) speak() string { return '' }
+struct Cat {
+	name string
+	n int
+}
+struct Cow {
+	name string
+	n int
+	extra f64
+}
+struct Bird {
+	name int
+	n int
+}
+struct None0 {}
+struct Base {
+	a int
+	b string
+}
+struct Outer {
+	Base
+	c int
+}
+struct Other {
+	Base
+	d int
+}
+type AliD = Dog
+type Sum = Dog | Cat
+struct Gen[T] {
+	v T
+	w int
+}
+struct Req {
+	a int @[required]
+	b int
+}
+struct HasReq {
+	Req
+	c int
+}
+struct InReq {
+	r Req
+	c int
+}
+struct InReqDef {
+	r Req = Req{ a: 1 }
+	c int
+}
+struct PtrReq {
+	r ?&Req
+	c int
+}
+struct OptReq {
+	r ?Req
+	c int
+}
+struct ArrReq {
+	r []Req
+	c int
+}
+struct FixReq {
+	r [2]Req
+	c int
+}
+struct MapReq {
+	r map[string]Req
+	c int
+}
+struct Deep {
+	i InReq
+	c int
+}
+struct ReqS {
+	r Req @[required]
+}
+type AliReq = Req
+struct InAli {
+	r AliReq
+}
+struct GenReq[T] {
+	v T @[required]
+}
+@[params]
+struct Par {
+	a int @[required]
+	b int
+}
+@[params]
+struct Par2 {
+	a int
+	b int
+}
+@[params]
+struct Par3 {
+	r Req
+}
+fn par(p Par) {}
+fn par2(p Par2) {}
+fn par3(p Par3) {}
+fn par4(a int, p Par) {}
+fn (d Dog) par5(p Par) {}
+union Uni {
+	a int
+	b f32
+}
+enum En { a b }
+@[noinit]
+struct Noi {
+	a int
+}
+
+fn uses_0() {
+	x := fn () Speaker { return Speaker{} } // ERROR `Speaker` is an interface: give a value of a type that implements it, as `Speaker(value)`
+}
+fn uses_1() {
+	a := Cat{}
+	_ = Dog{ ...a }
+}
+fn uses_2() {
+	a := Cat{}
+	_ = Dog{ ...a n: 1 }
+}
+fn uses_3() {
+	a := Cow{}
+	_ = Dog{ ...a }
+}
+fn uses_4() {
+	a := Dog{}
+	_ = Cow{ ...a } // ERROR a `Dog` cannot give the rest of `Cow`: it has no field `extra`
+}
+fn uses_5() {
+	a := Bird{}
+	_ = Dog{ ...a } // ERROR a `Bird` cannot give the rest of `Dog`: its field `name` is a `int`, not a `string`
+}
+fn uses_6() {
+	a := None0{}
+	_ = Dog{ ...a } // ERROR a `None0` cannot give the rest of `Dog`: it has no field `name`
+}
+fn uses_7() {
+	a := Dog{}
+	_ = None0{ ...a }
+}
+fn uses_8() {
+	a := Base{}
+	_ = Outer{ ...a } // ERROR a `Base` cannot give the rest of `Outer`: it has no field `c`
+}
+fn uses_9() {
+	a := Outer{}
+	_ = Base{ ...a } // ERROR a `Outer` cannot give the rest of `Base`: it has no field `a`
+}
+fn uses_10() {
+	a := Outer{}
+	_ = Other{ ...a } // ERROR a `Outer` cannot give the rest of `Other`: it has no field `d`
+}
+fn uses_11() {
+	a := AliD{}
+	_ = Dog{ ...a }
+}
+fn uses_12() {
+	a := Dog{}
+	_ = AliD{ ...a }
+}
+fn uses_13() {
+	a := &Dog{}
+	_ = Dog{ ...a }
+}
+fn uses_14() {
+	a := &Dog{}
+	_ = Dog{ ...*a }
+}
+fn uses_15() {
+	a := &Dog{}
+	_ = &Dog{ ...a }
+}
+fn uses_16() {
+	a := Dog{}
+	_ = &Dog{ ...a }
+}
+fn uses_17() {
+	a := &Cat{}
+	_ = Dog{ ...a }
+}
+fn uses_18() {
+	a := ?Dog(Dog{})
+	_ = Dog{ ...a } // ERROR `...` takes the fields of a struct, and `?Dog` is not one
+}
+fn uses_19() {
+	a := Gen[int]{}
+	_ = Gen[int]{ ...a }
+}
+fn uses_20() {
+	a := Gen[string]{}
+	_ = Gen[int]{ ...a } // ERROR a `Gen[string]` cannot give the rest of `Gen[int]`: its field `v` is a `string`, not a `int`
+}
+fn uses_21() {
+	a := Dog{}
+	_ = Gen[int]{ ...a } // ERROR a `Dog` cannot give the rest of `Gen[int]`: it has no field `v`
+}
+fn uses_22() {
+	a := 1
+	_ = Dog{ ...a } // ERROR `...` takes the fields of a struct, and `int` is not one
+}
+fn uses_23() {
+	a := 'a'
+	_ = Dog{ ...a } // ERROR `...` takes the fields of a struct, and `string` is not one
+}
+fn uses_24() {
+	a := [Dog{}]
+	_ = Dog{ ...a } // ERROR `...` takes the fields of a struct, and `[]Dog` is not one
+}
+fn uses_25() {
+	a := {'a': 1}
+	_ = Dog{ ...a } // ERROR `...` takes the fields of a struct, and `map[string]int` is not one
+}
+fn uses_26() {
+	a := Sum(Dog{})
+	_ = Dog{ ...a } // ERROR `...` takes the fields of a struct, and `Sum` is not one
+}
+fn uses_27() {
+	a := Sum(Dog{})
+	if a is Dog { _ = Dog{ ...a } }
+}
+fn uses_28() {
+	a := Sum(Dog{})
+	if a is Cat { _ = Dog{ ...a } }
+}
+fn uses_29() {
+	a := Speaker(Dog{})
+	_ = Dog{ ...a } // ERROR `...` takes the fields of a struct, and `Speaker` is not one
+}
+fn uses_30() {
+	a := En.a
+	_ = Dog{ ...a } // ERROR `...` takes the fields of a struct, and `En` is not one
+}
+fn uses_31() {
+	a := fn () {}
+	_ = Dog{ ...a } // ERROR `...` takes the fields of a struct, and `fn ()` is not one
+}
+fn uses_32() {
+	a := voidptr(0)
+	_ = Dog{ ...a } // ERROR `...` takes the fields of a struct, and `voidptr` is not one
+}
+fn uses_33() {
+	a := Uni{}
+	_ = Uni{ ...a }
+}
+fn uses_34() {
+	a := Uni{}
+	_ = Dog{ ...a } // ERROR a `Uni` cannot give the rest of `Dog`: it has no field `name`
+}
+fn uses_35() {
+	a := HasReq{ a: 1 }
+	_ = HasReq{ ...a }
+}
+fn uses_36() {
+	mut a := InReq{ r: Req{ a: 1 } }
+	a = InReq{} // ERROR field `r` of `InReq` must be given: a `Req` has fields that are required
+}
+fn uses_37() {
+	a := InReq{ r: Req{ a: 1 } }
+	_ = InReq{ ...a }
+}
+fn main() {
+	_ = Speaker{} // ERROR `Speaker` is an interface: give a value of a type that implements it, as `Speaker(value)`
+	_ = Named{} // ERROR `Named` is an interface: give a value of a type that implements it, as `Named(value)`
+	_ = Named{ name: 'a' } // ERROR `Named` is an interface: give a value of a type that implements it, as `Named(value)`
+	_ = Empty{} // ERROR `Empty` is an interface: give a value of a type that implements it, as `Empty(value)`
+	_ = &Speaker{} // ERROR `Speaker` is an interface: give a value of a type that implements it, as `Speaker(value)`
+	_ = AliS{} // ERROR `AliS` is an interface: give a value of a type that implements it, as `AliS(value)`
+	_ = []Speaker{}
+	_ = map[string]Speaker{}
+	_ = ?Speaker{} // ERROR `Speaker` is an interface: give a value of a type that implements it, as `Speaker(value)`
+	_ = IError{} // ERROR `IError` is an interface: give a value of a type that implements it, as `IError(value)`
+	_ = Sum{}
+	_ = &Sum{}
+	_ = En{} // ERROR `En` is an enum: give one of its values, as `En.value`
+	_ = string{}
+	_ = AliD{}
+	_ = Uni{}
+	_ = Dog{ ...Dog{} }
+	_ = Dog{ ...Cat{} }
+	_ = Dog{ ...1 } // ERROR `...` takes the fields of a struct, and `int` is not one
+	_ = Dog{ ...none } // ERROR `...` takes the fields of a struct, and `none` is not one
+	_ = Dog{ ...unsafe { nil } } // ERROR `...` takes the fields of a struct, and `voidptr` is not one
+	_ = Req{} // ERROR field `a` of `Req` must be given
+	_ = Req{ b: 1 } // ERROR field `a` of `Req` must be given
+	_ = Req{ a: 1 }
+	_ = HasReq{} // ERROR field `a` of `Req` must be given
+	_ = HasReq{ c: 1 } // ERROR field `a` of `Req` must be given
+	_ = HasReq{ a: 1 }
+	_ = HasReq{ Req: Req{ a: 1 } }
+	_ = HasReq{ b: 1 } // ERROR field `a` of `Req` must be given
+	_ = InReq{} // ERROR field `r` of `InReq` must be given: a `Req` has fields that are required
+	_ = InReq{ c: 1 } // ERROR field `r` of `InReq` must be given: a `Req` has fields that are required
+	_ = InReq{ r: Req{ a: 1 } }
+	_ = InReqDef{}
+	_ = PtrReq{}
+	_ = OptReq{}
+	_ = ArrReq{}
+	_ = FixReq{}
+	_ = MapReq{}
+	_ = Deep{} // ERROR field `i` of `Deep` must be given: a `InReq` has fields that are required
+	_ = Deep{ i: InReq{ r: Req{ a: 1 } } }
+	_ = ReqS{} // ERROR field `r` of `ReqS` must be given
+	_ = AliReq{} // ERROR field `a` of `Req` must be given
+	_ = InAli{} // ERROR field `r` of `InAli` must be given: a `Req` has fields that are required
+	_ = []Req{}
+	_ = []Req{len: 1}
+	_ = []InReq{len: 1}
+	_ = [2]Req{}
+	_ = [2]Req{init: Req{ a: 1 }}
+	_ = []Req{len: 1, init: Req{ a: 1 }}
+	_ = map[string]Req{}
+	_ = &InReq{} // ERROR field `r` of `InReq` must be given: a `Req` has fields that are required
+	_ = &Req{} // ERROR field `a` of `Req` must be given
+	_ = ?InReq{} // ERROR field `r` of `InReq` must be given: a `Req` has fields that are required
+	_ = GenReq[int]{} // ERROR field `v` of `GenReq[int]` must be given
+	_ = GenReq[Req]{} // ERROR field `v` of `GenReq[Req]` must be given
+	_ = Gen[Req]{} // ERROR field `v` of `Gen[Req]` must be given: a `Req` has fields that are required
+	_ = Gen[InReq]{ w: 1 } // ERROR field `v` of `Gen[InReq]` must be given: a `InReq` has fields that are required
+	_ = Req{1, 2}
+	_ = Req{1} // ERROR `Req` has 2 fields, got 1 value
+}
+
+-- params_literals.v --
+interface Speaker { speak() string }
+interface Named { name string }
+interface Empty {}
+type AliS = Speaker
+struct Dog {
+	name string
+	n int
+}
+fn (d Dog) speak() string { return '' }
+struct Cat {
+	name string
+	n int
+}
+struct Cow {
+	name string
+	n int
+	extra f64
+}
+struct Bird {
+	name int
+	n int
+}
+struct None0 {}
+struct Base {
+	a int
+	b string
+}
+struct Outer {
+	Base
+	c int
+}
+struct Other {
+	Base
+	d int
+}
+type AliD = Dog
+type Sum = Dog | Cat
+struct Gen[T] {
+	v T
+	w int
+}
+struct Req {
+	a int @[required]
+	b int
+}
+struct HasReq {
+	Req
+	c int
+}
+struct InReq {
+	r Req
+	c int
+}
+struct InReqDef {
+	r Req = Req{ a: 1 }
+	c int
+}
+struct PtrReq {
+	r ?&Req
+	c int
+}
+struct OptReq {
+	r ?Req
+	c int
+}
+struct ArrReq {
+	r []Req
+	c int
+}
+struct FixReq {
+	r [2]Req
+	c int
+}
+struct MapReq {
+	r map[string]Req
+	c int
+}
+struct Deep {
+	i InReq
+	c int
+}
+struct ReqS {
+	r Req @[required]
+}
+type AliReq = Req
+struct InAli {
+	r AliReq
+}
+struct GenReq[T] {
+	v T @[required]
+}
+@[params]
+struct Par {
+	a int @[required]
+	b int
+}
+@[params]
+struct Par2 {
+	a int
+	b int
+}
+@[params]
+struct Par3 {
+	r Req
+}
+fn par(p Par) {}
+fn par2(p Par2) {}
+fn par3(p Par3) {}
+fn par4(a int, p Par) {}
+fn (d Dog) par5(p Par) {}
+union Uni {
+	a int
+	b f32
+}
+enum En { a b }
+@[noinit]
+struct Noi {
+	a int
+}
+
+fn main() {
+	par() // ERROR `par` needs more: field `a` of `Par` must be given
+	par(a: 1)
+	par(b: 1) // ERROR field `a` of `Par` must be given
+	par(Par{}) // ERROR field `a` of `Par` must be given
+	par(Par{ a: 1 })
+	par2()
+	par3() // ERROR `par3` needs more: field `r` of `Par3` must be given: a `Req` has fields that are required
+	par3(r: Req{ a: 1 })
+	par4(1) // ERROR `par4` needs more: field `a` of `Par` must be given
+	par4(1, a: 2)
+	Dog{}.par5() // ERROR `par5` needs more: field `a` of `Par` must be given
+	Dog{}.par5(a: 1)
+}
+
+-- several_values.v --
+fn two() (int, int) { return 1, 2 }
+fn twos() (int, string) { return 1, '' }
+fn twoo() ?(int, int) { return 1, 2 }
+fn twor() !(int, int) { return 1, 2 }
+fn one(a int) {}
+fn pair(a int, b int) {}
+fn three(a int, b int, c int) {}
+fn vari(a ...int) {}
+fn varis(a int, b ...string) {}
+fn anyv(a voidptr) {}
+fn gen[T](a T) {}
+struct P { a int }
+struct Meth { n int }
+fn (m Meth) two() (int, int) { return 1, 2 }
+fn (m Meth) one(a int) int { return 1 }
+fn (m Meth) no() int { return 1 }
+interface Ii { a int }
+
+fn uses_0() {
+	a := two() // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()`
+}
+fn uses_1() {
+	mut a := 1
+	a = two() // ERROR assignment: expected `int`, not `(int, int)`
+}
+fn uses_2() {
+	a, b := two()
+}
+fn uses_3() {
+	a, b, c := two() // ERROR assignment mismatch: 3 variables but `(int, int)` has 2 values
+}
+fn uses_4() {
+	a, b := 0, two() // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()`
+}
+fn uses_5() {
+	a, b := two(), 0 // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()`
+}
+fn uses_6() {
+	a, b := two(), two() // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()` // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()`
+}
+fn uses_7() {
+	_, _ := 0, if true { two() } else { two() } // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()`
+}
+fn uses_8() {
+	a := (two()) // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()`
+}
+fn uses_9() {
+	mut a := [1]
+	a << two() // ERROR cannot append `(int, int)` to `[]int`
+}
+fn uses_10() {
+	a := [1, 2]
+	_ = a[two()] // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()`
+}
+fn uses_11() {
+	a := twoo()
+}
+fn uses_12() {
+	a := twoo() or { return } // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()`
+}
+fn uses_13() {
+	a, b := twoo() or { return }
+}
+fn uses_14() {
+	a := twor() or { return } // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()`
+}
+fn uses_15() {
+	a := twor()! // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()` // ERROR `uses_15` must return `!` to propagate an error
+}
+fn uses_16() {
+	a := if true { two() } else { two() } // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()`
+}
+fn uses_17() {
+	a := unsafe { two() } // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()`
+}
+fn uses_18() {
+	x := fn () int { return two() } // ERROR return value: expected `int`, not `(int, int)`
+}
+fn uses_19() {
+	x := fn () (int, int) { return two() }
+}
+fn uses_20() {
+	x := fn () (int, int, int) { return 1, two() } // ERROR expected 3 values, got 2
+}
+fn uses_21() {
+	x := fn () (int, int) { return two(), 1 } // ERROR return value: expected `int`, not `(int, int)`
+}
+fn uses_22() {
+	m := Meth{}
+	_ = m.two()
+}
+fn uses_23() {
+	m := Meth{}
+	a := m.two() // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()`
+}
+fn uses_24() {
+	m := Meth{}
+	println(m.two())
+}
+fn uses_25() {
+	m := Meth{}
+	_ = m.no
+}
+fn uses_26() {
+	m := Meth{}
+	a := m.no
+}
+fn uses_27() {
+	m := Meth{}
+	println(m.no)
+}
+fn uses_28() {
+	m := Meth{}
+	m.no // ERROR the value of this is not used
+}
+fn uses_29() {
+	m := Meth{}
+	if m.no == 1 {} // ERROR cannot compare `fn () int` with `int`
+}
+fn uses_30() {
+	m := Meth{}
+}
+fn uses_31() {
+	m := Meth{}
+	_ = '${m.no}'
+}
+fn uses_32() {
+	m := Meth{}
+	_ = m.one
+}
+fn uses_33() {
+	m := Meth{}
+	one(m.no) // ERROR `one` expects `int` for `a`, not `fn () int`
+}
+fn uses_34() {
+	m := Meth{}
+	x := [m.no]
+}
+fn uses_35() {
+	m := Meth{}
+	mut a := 1
+	a = m.no // ERROR assignment: expected `int`, not `fn () int`
+}
+fn uses_36() {
+	m := Meth{}
+	_ = Meth.no
+}
+fn uses_37() {
+	m := Meth{}
+	_ = m.n() // ERROR `int` is not a function
+}
+fn uses_38() {
+	_ := two() // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()`
+}
+fn uses_39() {
+	ch := chan int{}
+	ch <- two() // ERROR value sent: expected `int`, not `(int, int)`
+}
+fn uses_40() {
+	a := two() or { return } // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()` // ERROR this `or` is never used: the call returns `(int, int)`, not an option or a result
+}
+fn uses_41() {
+	mut a := [1]
+	a[0] = two() // ERROR assignment: expected `int`, not `(int, int)`
+}
+fn uses_42() {
+	mut a := [1]
+	a[two()] = 1 // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()`
+}
+fn uses_43() {
+	mut p := P{}
+	p.a = two() // ERROR field `a` is immutable: declare it after `mut:` in `P` // ERROR assignment: expected `int`, not `(int, int)`
+}
+fn uses_44() {
+	a := fn () (int, int) { return 1, 2 }() // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()`
+}
+fn uses_45() {
+	a, b := fn () (int, int) { return 1, 2 }()
+}
+fn uses_46() {
+	f := two
+	a := f() // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()`
+}
+fn uses_47() {
+	a, b := if true { two() } else { two() }
+}
+fn uses_48() {
+	a, b := if true { 1, 2 } else { two() }
+}
+fn uses_49() {
+	a := match 1 { 1 { two() } else { two() } } // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()`
+}
+fn uses_50() {
+	a := [two]
+	b := a[0]() // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()`
+}
+fn uses_51() {
+	for i := two(); i < 2; i++ {} // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()`
+}
+fn uses_52() {
+	a, b := twoo()? // ERROR `uses_52` must return `?` to propagate an option
+}
+fn main() {
+	_ = two()
+	one(two()) // ERROR `one` expects 1 argument, got 2
+	pair(two())
+	three(two(), 1)
+	three(1, two())
+	vari(two()) // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()`
+	anyv(two()) // ERROR `anyv` expects 1 argument, got 2
+	gen(two()) // ERROR `gen` expects 1 argument, got 2
+	println(two())
+	print(two())
+	println('${two()}')
+	println(int(two())) // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()`
+	_ = i64(two()) // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()`
+	_ = two() + 1 // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()`
+	_ = 1 + two() // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()`
+	_ = two() == two() // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()` // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()`
+	_ = two() == 1 // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()`
+	_ = -two() // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()`
+	_ = !two() // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()`
+	_ = (two())
+	_ = [two()]
+	_ = [1, two()] // ERROR this array holds `int`, not `(int, int)`
+	_ = {'a': two()}
+	_ = P{ a: two() } // ERROR field `a`: expected `int`, not `(int, int)`
+	_ = P{two()} // ERROR field `a`: expected `int`, not `(int, int)`
+	_ = two().str()
+	_ = two().a // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()`
+	_ = two()[0] // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()`
+	if two() {} // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()`
+	for two() {} // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()`
+	for x in two() {} // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()`
+	for x in 0 .. two() {} // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()`
+	match two() { else {} } // ERROR this match has nothing but an `else`
+	assert two() // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()`
+	defer { two() }
+	two()
+	dump(two())
+	_ = two() in [1] // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()`
+	_ = 1 in two() // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()`
+	_ = (two()).str()
+	_ = [1].map(two())
+	_ = int(two() or { return }) // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()` // ERROR this `or` is never used: the call returns `(int, int)`, not an option or a result
+}
+
+-- compared_apart.v --
+struct Dog {
+	n int
+}
+fn (d Dog) no() int { return 1 }
+fn (d Dog) speak() {}
+struct Cat {
+	n int
+}
+struct Eq {
+	n int
+}
+fn (a Eq) == (b Eq) bool { return true }
+struct Emb {
+	Dog
+}
+struct Gen[T] { v T }
+interface Spk { speak() }
+type AlD = Dog
+type Ali = int
+type Sum = Dog | int
+enum En { a b }
+fn gdog() Dog { return Dog{} }
+
+fn uses_0() {
+	mut d := Dog{}
+	unsafe {
+		_ = d == Dog{}
+	}
+}
+fn uses_1() {
+	p := &Dog{}
+	_ = p == 0
+	_ = unsafe { p == 0 }
+}
+fn uses_2() {
+	s := Sum(1)
+	if s is int {
+		_ = s == 1
+	}
+	match s {
+		int { _ = s == 1 }
+		Dog { _ = s == 1 } // ERROR cannot compare `Dog` with `int`
+	}
+}
+fn uses_3() {
+	d := Dog{}
+	if d.no { // ERROR this is a function, not what it returns: call it with `d.no()`
+	}
+}
+fn uses_4() {
+	d := Dog{}
+	if d.no() == 1 {
+	}
+}
+fn uses_5() {
+	d := Dog{}
+	for d.no { // ERROR this is a function, not what it returns: call it with `d.no()`
+	}
+}
+fn uses_6() {
+	d := Dog{}
+	for x in d.no { // ERROR this is a function, not what it returns: call it with `d.no()`
+	}
+}
+fn main() {
+	_ = Dog{} == 1 // ERROR cannot compare `Dog` with `int`
+	_ = 1+1 == Dog{} // ERROR cannot compare `int` with `Dog`
+	_ = Dog{} == 'a' // ERROR cannot compare `Dog` with `string`
+	_ = Dog{} == Cat{} // ERROR cannot compare `Dog` with `Cat`
+	_ = Dog{} == &Dog{}
+	_ = Dog{} == AlD(Dog{})
+	_ = Dog{} == Spk(Dog{})
+	_ = Dog{} == Emb{} // ERROR cannot compare `Dog` with `Emb`
+	_ = Dog{} == Dog{}
+	_ = &Dog{} == Dog{}
+	_ = &Dog{} == unsafe { nil }
+	_ = Eq{} == Eq{}
+	_ = Eq{} == 1 // ERROR cannot compare `Eq` with `int`
+	_ = gdog == Dog{} // ERROR cannot compare `fn () Dog` with `Dog`
+	_ = gdog() == Dog{}
+	_ = gdog == unsafe { nil }
+	_ = Dog{}.no == 1 // ERROR cannot compare `fn () int` with `int`
+	_ = 1 == Dog{}.no // ERROR cannot compare `int` with `fn () int`
+	_ = Dog{}.no == fn () int { return 1 }
+	_ = Sum(1) == 1 // ERROR cannot compare `Sum` with `int`
+	_ = Sum(1) == Dog{} // ERROR cannot compare `Sum` with `Dog`
+	_ = Sum(1) == Sum(1)
+	_ = Spk(Dog{}) == 1 // ERROR cannot compare `Spk` with `int`
+	_ = Spk(Dog{}) == Dog{}
+	_ = Gen[int]{} == 1 // ERROR cannot compare `Gen[int]` with `int`
+	_ = Gen[int]{} == Gen[int]{}
+	_ = [1] == Dog{} // ERROR cannot compare `[]int` with `Dog`
+	_ = {'a': 1} == Dog{} // ERROR cannot compare `map[string]int` with `Dog`
+	_ = En.a == Dog{} // ERROR cannot compare `En` with `Dog`
+	_ = Emb{} == Dog{} // ERROR cannot compare `Emb` with `Dog`
+}

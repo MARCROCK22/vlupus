@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/MARCROCK22/vlupus/internal/project"
 	"github.com/MARCROCK22/vlupus/internal/syntax"
@@ -1498,9 +1499,10 @@ func (w *World) decl(from *Package, n *Named) *Object {
 type typeInfo struct {
 	fields   []*Object
 	embeds   []Type
-	methods  []*Object // of an interface
-	variants []Type    // of a sum type; the target of an alias
-	names    []*Object // the variants of a sum type that names them
+	methods  []*Object    // of an interface
+	variants []Type       // of a sum type; the target of an alias
+	names    []*Object    // the variants of a sum type that names them
+	requires atomic.Int32 // see checker.requires
 }
 
 func (w *World) info(o *Object) *typeInfo {
