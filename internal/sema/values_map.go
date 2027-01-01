@@ -77,6 +77,20 @@ func (c *checker) slot(x syntax.Expr, to, from Type, what string) {
 	}
 }
 
+// follows reports whether the list x, of type t, can be in a map after first, of type is: one that
+// is written there, as `[1]`, lets the others be of anything that its elements convert to.
+func (c *checker) follows(first, x syntax.Expr, is, t Type) bool {
+	if _, ok := first.(*syntax.ArrayLit); !ok {
+		return false
+	}
+	a, b := elemOf(c.under(is)), elemOf(c.under(t))
+	if a == nil || b == nil {
+		return false
+	}
+	_, written := x.(*syntax.ArrayLit)
+	return c.assignable(b, a) || written && isNumber(a) && isNumber(b)
+}
+
 // hashable reports the map in t whose key V cannot look for: a struct, a list or a map. at is
 // what t is written in.
 func (c *checker) hashable(at syntax.Node, t Type) {

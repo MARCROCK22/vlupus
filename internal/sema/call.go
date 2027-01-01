@@ -30,8 +30,17 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		if elem, ok := takesElements(sel, x, c.base(recv)); ok {
 			return c.arrayCall(x, sel, ft, m, elem, want)
 		}
-		if list, ok := c.base(recv).(*Array); ok && sel.Sel.Name == "sort" && len(x.Args) == 0 && !c.ordered(list.Elem) {
-			c.errorf(sel.Sel, "condition", "`"+c.fmt(list.Elem)+"` does not define `<`, so `sort` needs a condition, such as `a.x < b.x`")
+		if list, ok := c.base(recv).(*Array); ok {
+			switch name := sel.Sel.Name; name {
+			case "sort", "sorted":
+				if len(x.Args) == 0 && !c.ordered(list.Elem) {
+					c.errorf(sel.Sel, "condition", "`"+c.fmt(list.Elem)+"` does not define `<`, so `"+name+"` needs a condition, such as `a.x < b.x`")
+				}
+			case "insert", "prepend":
+				defer c.inserts(x, name, recv)
+			case "sort_with_compare", "sorted_with_compare":
+				defer c.comparator(x, name, recv, c.told())
+			}
 		}
 		if list, ok := sel.X.(*syntax.ArrayLit); ok && sel.Sel.Name == "to_fixed_size" {
 			if elem := elemOf(c.under(recv)); elem != nil {
@@ -958,6 +967,9 @@ func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Me
 			c.errorf(arg, "condition", "`"+name+"` needs a `bool` for each pair of elements, not `"+c.fmt(settle(gives))+"`")
 		}
 	}
+	if c.told() == told {
+		c.callback(name, arg, at, elem)
+	}
 	for _, a := range x.Args[1:] {
 		c.value(a.X, nil)
 	}
@@ -983,6 +995,9 @@ func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Me
 		c.retype(sel.Sel, &Fn{Params: []Param{{Name: "callback", Type: &Fn{Params: []Param{{Type: elem}}, Ret: out.Elem}}}, Ret: out})
 		return out
 	case "filter", "any", "all":
+		if isLambda { // V does not look at what it gives
+			break
+		}
 		if b, ok := c.under(at).(*Basic); ok && b != Bool && b != Nil && b != Void || c.isStruct(at) {
 			c.errorf(arg, "condition", "`"+name+"` needs a `bool` for each element, not `"+c.fmt(settle(at))+"`")
 		}
@@ -993,13 +1008,25 @@ func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Me
 	return nil
 }
 
-// ordered reports whether there is an order for the values of t: a struct needs its own.
+// ordered reports whether there is an order for the values of t: a struct needs its own, as
+// all that is not a number or a text.
 func (c *checker) ordered(t Type) bool {
-	u, ok := c.under(t).(*Named)
-	if !ok || len(c.tparams) > 0 {
+	if len(c.tparams) > 0 {
 		return true
 	}
-	if o := c.w.decl(c.pkg, u); o == nil || o.Kind != StructObj {
+	u, ok := c.under(t).(*Named)
+	if !ok {
+		n, isAlias := t.(*Named)
+		switch c.under(t).(type) {
+		case *Array, *Fixed, *Map:
+			if isAlias {
+				_, isAlias = c.ownMethod(n, "<")
+			}
+			return isAlias
+		}
+		return true
+	}
+	if o := c.w.decl(c.pkg, u); o == nil || o.Kind != StructObj && o.Kind != SumObj && o.Kind != InterfaceObj {
 		return true
 	}
 	for _, n := range []Type{t, u} { // t may be an alias

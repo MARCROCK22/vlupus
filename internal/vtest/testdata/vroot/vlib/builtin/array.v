@@ -90,3 +90,8 @@ pub fn (b []u8) hex() string {
 pub fn (a []string) join(sep string) string {
 	return ''
 }
+
+pub fn (a array) count(predicate fn (voidptr) bool) int
+
+pub fn (mut a array) prepend(val voidptr) {
+}

@@ -1507,3 +1507,170 @@ fn main() {
 	println(b)
 	println(c)
 }
+-- calls.v --
+module main
+
+struct Point {
+	x int
+}
+
+struct Ordered {
+	x int
+}
+
+fn (a Ordered) < (b Ordered) bool {
+	return a.x < b.x
+}
+
+enum Color {
+	red
+	green
+}
+
+fn is_big(n int) bool {
+	return n > 1
+}
+
+fn is_text(s string) bool {
+	return s != ''
+}
+
+fn is_both(n int, m int) bool {
+	return n == m
+}
+
+fn twice(n int) int {
+	return n * 2
+}
+
+fn nothing(n int) {}
+
+fn maybe(n int) ?int {
+	return n
+}
+
+fn sure(n int) ?bool {
+	return n > 1
+}
+
+fn pair(n int) (int, int) {
+	return n, n
+}
+
+fn by_ref(n &int) bool {
+	return *n > 1
+}
+
+fn filters(l []int) {
+	_ = l.filter(it > 1)
+	_ = l.filter(is_big)
+	_ = l.filter(is_big(it))
+	_ = l.filter(|x| x > 1)
+	_ = l.filter(fn (n int) bool {
+		return n > 1
+	})
+	_ = l.filter(is_text) // ERROR `filter` gives `int` to its function, which takes `string`
+	_ = l.filter(is_both) // ERROR `filter` gives one value to its function, which takes 2
+	_ = l.filter(nothing) // ERROR `filter` needs a function that gives a value
+	_ = l.filter(nothing(it)) // ERROR `filter` needs a `bool` for each element, and this gives nothing
+	_ = l.filter(twice) // ERROR `filter` needs a `bool` for each element, not `int`
+	_ = l.filter(sure(it)) // ERROR `filter` needs a `bool` for each element, not `?bool`: unwrap it with `or { ... }`
+	_ = l.filter(by_ref) // ERROR `filter` gives `int` to its function, which takes `&int`
+	_ = l.filter(|x, y| x > y) // ERROR `filter` gives one value to its function, which takes 2
+	_ = l.any(is_text) // ERROR `any` gives `int` to its function, which takes `string`
+	_ = l.all(nothing(it)) // ERROR `all` needs a `bool` for each element, and this gives nothing
+	_ = l.count(it > 1)
+	_ = l.count(twice) // ERROR `count` needs a `bool` for each element, not `int`
+	_ = l.count(1) // ERROR `count` needs a condition for each element, such as `it > 2`
+}
+
+fn maps(l []int) {
+	_ = l.map(it + 1)
+	_ = l.map(twice)
+	_ = l.map(|x| x + 1)
+	_ = l.map(maybe(it) or { 0 })
+	_ = l.map(is_text) // ERROR `map` gives `int` to its function, which takes `string`
+	_ = l.map(is_both) // ERROR `map` gives one value to its function, which takes 2
+	_ = l.map(nothing) // ERROR `map` needs a function that gives a value
+	_ = l.map(nothing(it)) // ERROR `map` needs a value for each element, and this gives nothing
+	_ = l.map(maybe) // ERROR `map` cannot unwrap what its function gives: do it there, as in `map(f(it) or { ... })`
+	_ = l.map(pair) // ERROR `map` needs a function that gives one value, not several
+	_ = l.map(|x, y| x) // ERROR `map` gives one value to its function, which takes 2
+}
+
+fn up(a &int, b &int) int {
+	return *a - *b
+}
+
+fn texts(a &string, b &string) int { // ERROR `sort_with_compare` gives `&int` to its function, and this takes `&string` // ERROR `sort_with_compare` gives `&int` to its function, and this takes `&string`
+	return 0
+}
+
+fn is_less(a &int, b &int) bool {
+	return *a < *b
+}
+
+fn sorts() {
+	mut a := [1, 2]
+	a.sort()
+	a.sort(a > b)
+	a.sort_with_compare(up)
+	a.sort_with_compare(texts)
+	a.sort_with_compare(is_less) // ERROR `sort_with_compare` needs a function such as `fn (a &int, b &int) int`, not `fn (a &int, b &int) bool`
+	a.sort_with_compare(fn (a &int, b &int) int {
+		return 0
+	})
+	a.sort_with_compare(fn (a &Point, b &int) int { // ERROR `sort_with_compare` gives `&int` to its function, and this takes `&Point`
+		return 0
+	})
+	mut b := [Point{}]
+	b.sort() // ERROR `Point` does not define `<`, so `sort` needs a condition, such as `a.x < b.x`
+	b.sort(a.x < b.x)
+	mut c := [Ordered{}]
+	c.sort()
+	mut d := [[1]]
+	d.sort() // ERROR `[]int` does not define `<`, so `sort` needs a condition, such as `a.x < b.x`
+	d.sort(a.len < b.len)
+	mut e := [{
+		'a': 1
+	}]
+	e.sort() // ERROR `map[string]int` does not define `<`, so `sort` needs a condition, such as `a.x < b.x`
+	mut f := [Color.red]
+	f.sort()
+	mut g := [&Point{}]
+	g.sort_with_compare(fn (a &&Point, b &&Point) int {
+		return 0
+	})
+	g.sort_with_compare(fn (a &Point, b &Point) int { // ERROR `sort_with_compare` gives `&&Point` to its function, and this takes `&Point` // ERROR `sort_with_compare` gives `&&Point` to its function, and this takes `&Point`
+		return 0
+	})
+}
+
+fn inserts(n int) {
+	mut a := [1, 2]
+	a.insert(0, 3)
+	a.insert(0, [3, 4])
+	a.insert(0, 'a') // ERROR cannot insert `string` to `[]int`
+	a.insert(0, ['a']) // ERROR cannot insert `[]string` to `[]int`
+	a.insert(0, 1.5) // ERROR cannot insert `f64` to `[]int`
+	a.insert('a', 1) // ERROR `a.insert` expects `int` for `i`, not `string`
+	a.prepend(3)
+	a.prepend([3])
+	a.prepend('a') // ERROR cannot prepend `string` to `[]int`
+	a.prepend(maybe(1)) // ERROR `?int` must be unwrapped first, for example with `or { ... }`
+	a.prepend(true) // ERROR cannot prepend `bool` to `[]int`
+	mut b := [u8(1)]
+	b.insert(0, n)
+	b.insert(0, [3, 4]) // ERROR cannot insert `[]int` to `[]u8`
+	mut c := [Point{}]
+	c.insert(0, Point{})
+	c.insert(0, Ordered{}) // ERROR cannot insert `Ordered` to `[]Point`
+	c.prepend(1) // ERROR cannot prepend `int` to `[]Point`
+}
+
+fn main() {
+	filters([1])
+	maps([1])
+	sorts()
+	inserts(1)
+}

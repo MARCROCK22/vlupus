@@ -70,7 +70,7 @@ func (c *checker) laidOut(to, from Type, boxes bool, depth int) bool {
 		return true
 	}
 	if isNumber(t) && isNumber(f) {
-		return t != IntLit && t != FloatLit && f != IntLit && f != FloatLit
+		return t != IntLit && t != FloatLit && f != IntLit && f != FloatLit && !(t == Char && f == U8)
 	}
 	switch t := t.(type) {
 	case *Option:

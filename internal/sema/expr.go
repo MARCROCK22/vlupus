@@ -2334,7 +2334,13 @@ func (c *checker) mapLit(x *syntax.MapLit, want Type) Type {
 			c.typeless(x.Vals[i])
 		}
 		kt := c.value(x.Keys[i], key)
-		vt := c.value(x.Vals[i], val)
+		want := val
+		if _, isList := x.Vals[i].(*syntax.ArrayLit); isList && m == nil {
+			if _, isList := x.Vals[0].(*syntax.ArrayLit); isList {
+				want = nil // it need not be as the first one
+			}
+		}
+		vt := c.value(x.Vals[i], want)
 		if m != nil && known(m) { // or else what is wanted depends on it
 			c.slot(x.Keys[i], key, kt, "key")
 			c.slot(x.Vals[i], val, vt, "value")
@@ -2347,7 +2353,7 @@ func (c *checker) mapLit(x *syntax.MapLit, want Type) Type {
 			if c.isPlain(key) {
 				c.slot(x.Keys[i], key, kt, "key")
 			}
-			if c.isPlain(val) {
+			if c.isPlain(val) && !c.follows(x.Vals[0], x.Vals[i], val, vt) {
 				c.slot(x.Vals[i], val, vt, "value")
 			}
 		}

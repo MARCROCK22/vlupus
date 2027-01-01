@@ -1,0 +1,155 @@
+package sema
+
+import (
+	"strconv"
+	"strings"
+
+	"github.com/MARCROCK22/vlupus/internal/syntax"
+)
+
+// inserts looks at the value of `list.insert(i, value)` and `list.prepend(value)`, once its type is
+// known: an element, or more of them in a list. recv is the type of the list.
+func (c *checker) inserts(x *syntax.Call, name string, recv Type) {
+	n := map[string]int{"insert": 2, "prepend": 1}[name]
+	arr, ok := c.base(recv).(*Array)
+	if !ok || len(x.Args) != n || c.info == nil || c.silent() || !known(arr.Elem) || x.Args[n-1].Name != nil {
+		return
+	}
+	value := x.Args[n-1].X
+	t := c.info.typeOf(value)
+	if t == nil || !known(t) || t == Void || isTypeless(value) && elemOf(c.under(t)) == nil {
+		return
+	}
+	if _, wrapped := unwrap(t); wrapped && !isOption(c.under(arr.Elem)) {
+		c.mistake(value, "unhandled", "`"+c.fmt(t)+"` must be unwrapped first, for example with `or { ... }`")
+		return
+	}
+	switch {
+	case c.assignable(arr.Elem, t):
+		if !c.strays(arr.Elem, t) || isTypeless(value) {
+			return
+		}
+	case c.assignable(recv, t) && !c.strays(recv, t):
+		return
+	}
+	c.mistake(value, "mismatch", "cannot "+name+" `"+c.fmt(settle(t))+"` to `"+c.fmt(recv)+"`")
+}
+
+// callback looks at arg, of type at, which the method called name of a list takes to look at each
+// of its elements, of type elem: a function, or an expression with `it`.
+func (c *checker) callback(name string, arg syntax.Expr, at, elem Type) {
+	if strings.HasPrefix(name, "sort") || !known(elem) {
+		return
+	}
+	f, ok := c.base(at).(*Fn)
+	if l, isLambda := arg.(*syntax.Lambda); isLambda {
+		if n := len(l.Params); n != 1 {
+			c.mistake(arg, "count", "`"+name+"` gives one value to its function, which takes "+strconv.Itoa(n))
+		} else if ok && name == "map" && f.Ret == Void {
+			c.mistake(arg, "no-value", "this gives nothing for `map` to put in the list")
+		}
+		return
+	}
+	if !ok || !isFunction(arg) {
+		c.perElement(name, arg, at)
+		return
+	}
+	if len(f.Params) != 1 {
+		c.mistake(arg, "count", "`"+name+"` gives one value to its function, which takes "+strconv.Itoa(len(f.Params)))
+		return
+	}
+	if p := f.Params[0].Type; known(p) && (!c.assignable(elem, p) || c.strays(elem, p) || isPointer(p) && !isPointer(c.under(elem)) && p != Voidptr) {
+		c.mistake(arg, "mismatch", "`"+name+"` gives `"+c.fmt(elem)+"` to its function, which takes `"+c.fmt(p)+"`")
+		return
+	}
+	_, wrapped := unwrap(f.Ret)
+	_, several := f.Ret.(*Tuple)
+	switch {
+	case f.Ret == Void:
+		c.mistake(arg, "no-value", "`"+name+"` needs a function that gives a value")
+	case wrapped:
+		c.mistake(arg, "unhandled", "`"+name+"` cannot unwrap what its function gives: do it there, as in `"+name+"(f(it) or { ... })`")
+	case name == "count" && known(f.Ret) && c.under(f.Ret) != Bool:
+		c.mistake(arg, "condition", "`count` needs a `bool` for each element, not `"+c.fmt(f.Ret)+"`")
+	case several:
+		c.mistake(arg, "mismatch", "`"+name+"` needs a function that gives one value, not several")
+	}
+}
+
+// perElement looks at an expression, of type at, that is done with every element of a list.
+func (c *checker) perElement(name string, arg syntax.Expr, at Type) {
+	what := "a `bool`"
+	switch name {
+	case "map":
+		what = "a value"
+	case "filter", "any", "all", "count":
+	default:
+		return
+	}
+	if at == Void {
+		c.mistake(arg, "no-value", "`"+name+"` needs "+what+" for each element, and this gives nothing")
+		return
+	}
+	if name == "map" {
+		return
+	}
+	if _, wrapped := unwrap(at); wrapped {
+		c.mistake(arg, "unhandled", "`"+name+"` needs a `bool` for each element, not `"+c.fmt(at)+"`: unwrap it with `or { ... }`")
+		return
+	}
+	switch arg.(type) {
+	case *syntax.Lit, *syntax.StringLit:
+		if name == "count" {
+			c.mistake(arg, "condition", "`count` needs a condition for each element, such as `it > 2`")
+		}
+	}
+}
+
+// comparator looks at the function that the method called name, `sort_with_compare` or the like,
+// takes for a list of type recv, once its type is known: V gives it two references to elements.
+// told is how much was reported before.
+func (c *checker) comparator(call *syntax.Call, name string, recv Type, told int) {
+	list, ok := c.base(recv).(*Array)
+	if !ok || len(call.Args) != 1 || c.silent() || c.told() > told || !known(list.Elem) {
+		return
+	}
+	x, elem := call.Args[0].X, list.Elem
+	f, ok := c.base(c.info.typeOf(x)).(*Fn)
+	if _, isLambda := x.(*syntax.Lambda); isLambda || !ok || !isFunction(x) {
+		return
+	}
+	var params []*syntax.Param
+	here := false
+	switch x := x.(type) {
+	case *syntax.FnLit:
+		params, here = x.Params, true
+	case *syntax.Ident:
+		if o := c.lookup(Plain(x.Name)); o != nil {
+			if d, ok := o.Node.(*syntax.FnDecl); ok {
+				params, here = d.Params, o.Unit == c.unit
+			}
+		}
+	}
+	bad := false
+	for i, p := range params {
+		if i == 2 || i == len(f.Params) {
+			break
+		}
+		t := f.Params[i].Type
+		if f.Params[i].Mut || !known(t) || c.nature(deref(t)) == unclear || c.nature(deref(elem)) == unclear {
+			continue
+		}
+		if to, ok := c.under(t).(*Pointer); ok && identical(c.w.unaliased(c.pkg, to.Elem), c.w.unaliased(c.pkg, elem)) {
+			continue
+		}
+		at := syntax.Node(x)
+		if here { // as V, which reports it where the function is
+			at = p
+		}
+		bad = true
+		c.mistake(at, "mismatch", "`"+name+"` gives `&"+c.fmt(elem)+"` to its function, and this takes `"+c.fmt(t)+"`")
+	}
+	if !bad && !isPointer(elem) && (len(f.Params) != 2 || known(f.Ret) && !isNumber(c.under(f.Ret))) {
+		c.mistake(x, "mismatch", "`"+name+"` needs a function such as `fn (a &"+c.fmt(elem)+", b &"+c.fmt(elem)+") int`, not `"+c.fmt(f)+"`")
+	}
+}
