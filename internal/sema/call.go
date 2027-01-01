@@ -165,7 +165,9 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 			} else if len(x.Args) == 1 {
 				told := c.told()
 				c.convert(a.X, t.T, at)
-				if c.told() == told {
+				if o, ok := t.T.(*Option); c.told() == told && ok {
+					c.castOption(a.X, o, at)
+				} else if c.told() == told {
 					c.cast(a.X, t.T, at)
 				}
 			}

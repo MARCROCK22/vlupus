@@ -644,12 +644,13 @@ func (c *checker) withNone(x *syntax.Binary, lt, rt Type) {
 		return
 	}
 	switch other := other.(type) {
-	case *syntax.Selector, *syntax.Index: // V does not look at these
-		return
 	case *syntax.Ident:
-		if other.Name == "err" || c.wasOption(other) {
+		if o, _ := c.local(Plain(other.Name)); other.Name == "err" || o != nil && o.captured || c.wasOption(other) {
 			return
 		}
+	case *syntax.Call, *syntax.Lit, *syntax.StringLit, *syntax.StructLit, *syntax.Binary:
+	default: // V does not look at a field or an element
+		return
 	}
 	switch t.(type) {
 	case *Option, *Result, *typeValue, *moduleRef, nil:
@@ -679,8 +680,12 @@ func (c *checker) negates(x *syntax.Unary, t Type) bool {
 	return true
 }
 
-// steps reports `++` and `--` after what is not a number.
+// steps reports `++` and `--` after what is not a number, and at the end of an argument or an
+// index.
 func (c *checker) steps(x *syntax.Postfix, t Type) {
+	if x != c.enclosed && c.closes(x) { // V lets a `(x++)` be
+		c.rule(x, Warning, "operand", "`"+x.Op.String()+"` is a statement: write it in a line of its own")
+	}
 	if n := c.natureOf(x.X, t); n > aString || n == aChar {
 		c.reject(x, "operand", "`"+x.Op.String()+"` needs a number, not `"+c.fmt(settle(t))+"`")
 	}
@@ -907,6 +912,12 @@ func (c *checker) cast(x syntax.Expr, to, from Type) {
 	if to == nil || from == nil || c.unit.File.Translated {
 		return
 	}
+	if from == None {
+		if n, ok := to.(*Named); known(to) && !isOption(c.under(to)) && !(ok && (n.foreign() || c.isAlias(n) && x != bare(x))) {
+			c.reject(x, "cast", "only an option can be `none`: use `?"+c.fmt(to)+"(none)`")
+		}
+		return
+	}
 	cannot := func(why string) {
 		c.reject(x, "cast", "`"+c.fmt(settle(from))+"` cannot be cast to `"+c.fmt(to)+"`"+why)
 	}
@@ -1003,6 +1014,50 @@ func (c *checker) cast(x syntax.Expr, to, from Type) {
 	if bad {
 		cannot(why)
 	}
+}
+
+// castOption reports x, of type from, if it cannot be converted to the option to. V is less strict
+// here than with what the option has.
+func (c *checker) castOption(x syntax.Expr, to *Option, from Type) {
+	if from == nil || from == None || !known(to.Elem) || !known(from) || c.unit.File.Translated {
+		return
+	}
+	a, b, bad := c.natureOf(x, from), c.nature(to.Elem), false
+	if o, ok := from.(*Option); ok {
+		a = c.nature(o.Elem)
+		bad = b != unclear && a != unclear && !identical(c.under(to.Elem), c.under(o.Elem)) && !(a == aNumber && (b == aNumber || b == aBool || b == aFlag))
+	} else {
+		switch b {
+		case aNumber:
+			bad = a == aString
+		case aString, aStruct:
+			bad = a == aNumber
+		case aSum:
+			c.cast(x, to.Elem, from)
+		case aList, aMap:
+			if a == aList || a == aMap {
+				c.cast(x, to.Elem, from)
+			}
+		}
+	}
+	if bad {
+		c.reject(x, "cast", "`"+c.fmt(settle(from))+"` cannot be cast to `"+c.fmt(to)+"`")
+	}
+}
+
+// closes reports whether the next thing in the code after x is the end of a pair of brackets.
+func (c *checker) closes(x syntax.Expr) bool {
+	src := c.unit.File.Src
+	for i := x.End(); i < len(src); i++ {
+		switch src[i] {
+		case ' ', '\t', '\n', '\r':
+		case ')', ']':
+			return true
+		default:
+			return false
+		}
+	}
+	return false
 }
 
 // fills reports whether V copies a list of type from into one of the fixed length of to.

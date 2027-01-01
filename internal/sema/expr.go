@@ -159,6 +159,7 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		}
 		return String
 	case *syntax.Paren:
+		c.enclosed = x.X
 		return c.exprValued(x.X, want)
 	case *syntax.Selector:
 		t, _ := c.selector(x, false)
@@ -2330,15 +2331,17 @@ func (c *checker) mapLit(x *syntax.MapLit, want Type) Type {
 		}
 	}
 	c.entries(x)
-	if x.Spread != nil {
-		spread := c.gives(x.Spread, want)
+	for i, other := range x.Spread {
+		spread := c.gives(other, want)
 		if s, ok := c.base(spread).(*Map); !ok {
-			if n := c.nature(spread); n != unclear || spread == IntLit {
-				c.mistake(x.Spread, "mismatch", "only a map can be spread in a map, not `"+c.fmt(settle(spread))+"`")
+			if n := c.nature(spread); n != unclear || spread == IntLit || isOption(spread) && known(spread) {
+				c.mistake(other, "mismatch", "only a map can be spread in a map, not `"+c.fmt(settle(spread))+"`")
 			}
-		} else if m == nil {
+		} else if i == 0 && m == nil {
 			key, val = s.Key, s.Val
 			m = s
+		} else if m != nil && known(m) && known(s) && (c.cannotMix(other, m.Key, s.Key) || c.cannotMix(other, m.Val, s.Val)) {
+			c.reject(other, "mismatch", "a `"+c.fmt(s)+"` cannot be spread in a `"+c.fmt(m)+"`")
 		}
 	}
 	for i := range x.Keys {

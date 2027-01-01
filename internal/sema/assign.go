@@ -519,6 +519,9 @@ func (c *checker) basicAssignable(to *Basic, from Type) bool {
 	case Nil, None, Void:
 		return true
 	}
+	if f == Byteptr || f == Charptr { // V reads through them
+		return to == Char || f == Byteptr && (to == U8 || to == Rune || to == Uint || to == Usize || to == Isize)
+	}
 	kt, _ := numeric(to)
 	kf, _ := numeric(f)
 	if kt == notNumber || kf == notNumber {

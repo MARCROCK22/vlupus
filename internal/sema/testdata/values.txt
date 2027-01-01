@@ -808,6 +808,58 @@ fn to_functions(s string, i int, f fn (string) int, g fn (int) int) {
 	}
 }
 
+fn of_none(maybe ?int) {
+	_ = int(none) // ERROR only an option can be `none`: use `?int(none)`
+	_ = string(none) // ERROR only an option can be `none`: use `?string(none)`
+	_ = Point(none) // ERROR only an option can be `none`: use `?Point(none)`
+	_ = []int(none) // ERROR only an option can be `none`: use `?[]int(none)`
+	_ = Num(none) // ERROR only an option can be `none`: use `?Num(none)`
+	_ = Num((none)) // ERROR only an option can be `none`: use `?Num(none)`
+	_ = ?int(none)
+	_ = ?Point(none)
+	_ = unsafe { Color(none) } // ERROR only an option can be `none`: use `?Color(none)`
+}
+
+fn to_options(i int, s string, lb []u8, p Point, c Color, n Num, m map[string]int, oi ?int, os ?string, op ?Point) {
+	_ = ?int(s) // ERROR `string` cannot be cast to `?int`
+	_ = ?int('a') // ERROR `string` cannot be cast to `?int`
+	_ = ?int(i)
+	_ = ?int(c)
+	_ = ?bool(i)
+	_ = ?string(i) // ERROR `int` cannot be cast to `?string`
+	_ = ?string(`a`) // ERROR `rune` cannot be cast to `?string`
+	_ = ?string(1.5) // ERROR `f64` cannot be cast to `?string`
+	_ = ?string(true)
+	_ = ?string(s)
+	_ = ?Point(i) // ERROR `int` cannot be cast to `?Point`
+	_ = ?Point(1) // ERROR `int` cannot be cast to `?Point`
+	_ = ?Point(p)
+	_ = ?Color(1)
+	_ = ?Num(s)
+	_ = ?Num(i)
+	_ = ?[]int(lb) // ERROR `[]u8` cannot be cast to `[]int`
+	_ = ?[]int([u8(1)])
+	_ = ?[]int(m) // ERROR `map[string]int` cannot be cast to `[]int`
+	_ = ?Value(p)
+	_ = ?u8(oi)
+	_ = ?int(oi)
+	_ = ?int(os) // ERROR `?string` cannot be cast to `?int`
+	_ = ?string(oi) // ERROR `?int` cannot be cast to `?string`
+	_ = ?Point(op)
+	_ = ?Point(oi) // ERROR `?int` cannot be cast to `?Point`
+}
+
+fn read_through(p byteptr, q charptr) {
+	mut a := u8(1)
+	a = p
+	mut b := 1
+	b = p // ERROR assignment: expected `int`, not `byteptr`
+	mut c := char(1)
+	c = q
+	a = q // ERROR assignment: expected `u8`, not `charptr`
+	println('${a}${b}${c}') // ERROR a `char` cannot go in a string: convert it, as in `u8(c).ascii_str()`
+}
+
 fn generic[T](x T, i int, s string, li []int) {
 	_ = bool(i)
 	_ = string(i)
@@ -1167,6 +1219,39 @@ fn missing(p map[string]&Point, f map[string]fn () int, s map[string]Num, n Ints
 	_ = f['a'] // ERROR there is no `fn () int` for a key that is missing: say what to do then, as in `m[key] or { ... }`
 	_ = s['a'] // ERROR there is no `Num` for a key that is missing: say what to do then, as in `m[key] or { ... }`
 	_ = n['a']
+}
+
+fn spread(a map[string]int, b map[string]int, c map[string]string, o ?map[string]int) {
+	_ = {
+		...a
+		...b
+	}
+	_ = {
+		...a
+		...b
+		'x': 1
+		...c // ERROR a `map[string]string` cannot be spread in a `map[string]int`
+	}
+	_ = map[string]int{
+		...a
+	}
+	_ = map[string]string{
+		...a // ERROR a `map[string]int` cannot be spread in a `map[string]string`
+		'x': 'y'
+	}
+	_ = {
+		...o // ERROR only a map can be spread in a map, not `?map[string]int`
+		'x': 1
+	}
+	mut d := map[string]string{}
+	d = {...a, 'x': 'y'} // ERROR a `map[string]int` cannot be spread in a `map[string]string`
+}
+
+fn spread_nothing(a map[string]int) {
+	_ = {
+		...elsewhere // ERROR undefined name `elsewhere`
+		...a
+	}
 }
 
 fn main() {
@@ -2104,7 +2189,34 @@ fn sizes_old(a usize, b []isize, c &usize) usize { // WARNING `usize` is an old 
 	return a + d
 }
 
+fn steps(n u8, all []int) u8 {
+	mut i := n
+	drive(i++) // ERROR `++` is a statement: write it in a line of its own
+	drive(i--) // ERROR `--` is a statement: write it in a line of its own
+	drive(1 + i++) // ERROR `++` is a statement: write it in a line of its own
+	println(all[i++]) // ERROR `++` is a statement: write it in a line of its own
+	println(i++ + 1)
+	j := i++
+	(i++)
+	println({
+		'a': i++
+	})
+	unsafe {
+		i++
+	}
+	return i++ + j
+}
+
 fn lent_or(maybe ?int, c Car) {
+	mut kept := maybe
+	if kept != none {
+		later := fn [mut kept] () {
+			if kept == none {
+				return
+			}
+		}
+		later()
+	}
 	if maybe == none {
 	}
 	if none != maybe {

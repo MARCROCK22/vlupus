@@ -111,7 +111,7 @@ type (
 	}
 	MapLit struct {
 		exprNode
-		Spread     Expr
+		Spread     []Expr // each ...x
 		Keys, Vals []Expr
 		Orm        bool // { name == x, if c { email == y } }, conditions for the ORM
 	}

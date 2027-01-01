@@ -200,6 +200,7 @@ type checker struct {
 	converted *syntax.Lit          // the number that is given to a conversion
 	typed     syntax.Expr          // what is a type, although it is written like a value
 	asked     syntax.Expr          // what an `or`, a `!` or a `?` is for
+	enclosed  syntax.Expr          // what the last parentheses that were read have
 	made      syntax.Expr          // the type of a literal, or its name
 	nameOnly  bool                 // V finds the types of the modules that are imported without their module
 	ending    *syntax.OrExpr       // that ends the block being typed, and need not have a value
