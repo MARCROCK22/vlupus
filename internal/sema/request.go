@@ -255,6 +255,9 @@ func (in *Info) called(again []*Info, f func(*Unit, Diag)) {
 // It leaves out what comes from something else than names, fields and literals, whose types it does
 // not know well there.
 func (c *checker) certain(d *syntax.FnDecl, g Diag) bool {
+	if g.Code != "guard" && g.Code != "immutable" {
+		return true
+	}
 	var at syntax.Node
 	param := false // it is in a `T{}`
 	is := func(n syntax.Node) bool { return int32(n.Pos()) == g.Span.P && int32(n.End()) == g.Span.E }
