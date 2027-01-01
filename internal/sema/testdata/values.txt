@@ -829,6 +829,9 @@ fn of_none(maybe ?int) {
 	_ = Num((none)) // ERROR only an option can be `none`: use `?Num(none)`
 	_ = ?int(none)
 	_ = ?Point(none)
+	_ = IError(none)
+	_ = &IError(none)
+	_ = Many(none) // ERROR only an option can be `none`: use `?Many(none)`
 	_ = unsafe { Color(none) } // ERROR only an option can be `none`: use `?Color(none)`
 }
 
@@ -854,7 +857,7 @@ fn to_options(i int, s string, lb []u8, p Point, c Color, n Num, m map[string]in
 	_ = ?[]int(lb) // ERROR `[]u8` cannot be cast to `[]int`
 	_ = ?[]int([u8(1)])
 	_ = ?[]int(m) // ERROR `map[string]int` cannot be cast to `[]int`
-	_ = ?Value(p)
+	_ = ?Many(p) // ERROR `Point` cannot be cast to `Many`
 	_ = ?u8(oi)
 	_ = ?int(oi)
 	_ = ?int(os) // ERROR `?string` cannot be cast to `?int`

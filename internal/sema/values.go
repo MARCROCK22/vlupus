@@ -916,7 +916,7 @@ func (c *checker) cast(x syntax.Expr, to, from Type) {
 		return
 	}
 	if from == None {
-		if n, ok := to.(*Named); known(to) && !isOption(c.under(to)) && !(ok && (n.foreign() || c.isAlias(n) && x != bare(x))) {
+		if n, ok := to.(*Named); known(to) && !isOption(c.under(to)) && !c.isIError(c.under(deref(to))) && !(ok && (n.foreign() || c.isAlias(n) && x != bare(x))) {
 			c.reject(x, "cast", "only an option can be `none`: use `?"+c.fmt(to)+"(none)`")
 		}
 		return
