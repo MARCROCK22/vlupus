@@ -280,7 +280,7 @@ func (c *checker) gathered(x syntax.Expr, y *tails, want Type) {
 		c.rule(at, Error, "branch-value", "this branch must end with a value, or leave with `return`, `continue`, `break` or `panic()`")
 	}
 	if want != nil && known(want) && !isVoid(want) {
-		if c.handed == x && c.unconverted(y, want) {
+		if c.handed == x && c.unconverted(y, want) || c.nullBranch(x, y, want, isMatch) {
 			return
 		}
 		if c.misfitsIn(x, y, want, isMatch) {

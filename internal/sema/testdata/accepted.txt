@@ -4319,9 +4319,33 @@ fn asks_what_it_is(x HoldsAny) bool {
 	}
 }
 
+fn takes_whole(x HoldsAny) {}
+
+fn takes_with_n(x OfN) {}
+
+fn gives_whole(x HoldsAny) {
+	match x {
+		int, string {
+			match x {
+				int { takes_whole(x) }
+				else { takes_whole(x) }
+			}
+		}
+		else {}
+	}
+}
+
 fn asks_what_has_n(x OfN) bool {
 	match x {
-		HoldsA, HoldsB { return x is HoldsA }
+		HoldsA, HoldsB {
+			match x {
+				HoldsA { takes_with_n(x) }
+				else {}
+			}
+			println((x as HoldsA).n)
+			_ = x as HoldsB
+			return x is HoldsA
+		}
 		else { return false }
 	}
 }

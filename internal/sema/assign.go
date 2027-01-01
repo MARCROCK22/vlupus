@@ -44,7 +44,7 @@ func (c *checker) assign(x syntax.Expr, to, from Type, what string) {
 		c.noValue(x)
 		return
 	}
-	if c.noneForName(x, to, from, what) {
+	if c.noneForName(x, to, from, what) || c.lambdaFor(x, to, what) {
 		return
 	}
 	switch from {
@@ -56,7 +56,11 @@ func (c *checker) assign(x syntax.Expr, to, from Type, what string) {
 			return
 		}
 	}
-	if (from == IntLit || isNumber(c.under(from))) && c.notReference(x, to, from, what) {
+	if (from == IntLit || isNumber(c.under(from))) && c.notReference(x, to, from, what) || c.noPointer(x, to, from, what) {
+		return
+	}
+	if from == Nil && c.isInterface(to) && strings.HasPrefix(what, "field `") && !isA[*syntax.Unsafe](bare(x)) && c.safely() {
+		c.noNull(x, "nil")
 		return
 	}
 	if from == Nil && c.isInterface(to) && (strings.HasPrefix(what, "field `") || what == "field default" && c.plainlyOrUnsafe()) { // V leaves it without a value, and defaults has the other

@@ -294,12 +294,23 @@ func (o *Object) local() bool { return o.near != nil }
 
 // embedded reports what a struct cannot have embedded.
 func (c *checker) embedded(f *syntax.Field, t Type) {
+	const nameless = "only a struct or an interface can be here without the name of a field before it"
 	n, ok := t.(*Named)
 	if !ok {
+		switch t.(type) { // V says nothing, and there is no way to ask for it
+		case *Basic, *Array, *Fixed, *Map, *Chan, *Option, *Fn:
+			if known(t) {
+				c.rule(f.Type, Error, "type", nameless)
+			}
+		}
 		return
 	}
 	o := c.w.decl(c.pkg, n)
 	if o == nil {
+		return
+	}
+	if (o.Kind == EnumObj || o.Kind == SumObj) && o.Lang == "" {
+		c.rule(f.Type, Error, "type", nameless)
 		return
 	}
 	if o.Kind == StructObj && len(o.Attrs()) > 0 && o.HasAttr("attribute") {
