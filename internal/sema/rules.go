@@ -384,6 +384,17 @@ func (c *checker) target(x syntax.Expr, op syntax.Kind) {
 	c.rule(x, Error, "assign", "`"+op.String()+"` needs a variable, and this is only a value")
 }
 
+// noVariable reports `f()[0]++`, that changes what only the result of a call has.
+func (c *checker) noVariable(x syntax.Expr, op syntax.Kind) {
+	i, ok := bare(x).(*syntax.Index)
+	if !ok || len(c.tparams) > 0 {
+		return
+	}
+	if call, ok := bare(i.X).(*syntax.Call); ok && !isCast(call) {
+		c.rule(x, Error, "assign", "`"+op.String()+"` needs a variable, and this is in the result of `"+calleeName(call)+"()`: keep that in a variable before")
+	}
+}
+
 // overwritten reports x, which op writes to, if it names a place that V does not let be written.
 // V does not look at that in generic code.
 func (c *checker) overwritten(x syntax.Expr, op syntax.Kind) {

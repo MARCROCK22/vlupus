@@ -581,7 +581,6 @@ func (c *checker) define(s *syntax.DefineStmt) {
 			if p, ok := r.(*syntax.Postfix); ok && (p.Op == syntax.Inc || p.Op == syntax.Dec) && c.info != nil {
 				t = c.record(p, c.info.typeOf(p.X)) // x := i++
 			}
-			c.elseless(r)
 			c.mixed(r)
 			c.loneLambda(r)
 			if _, ok := t.(*Result); ok && c.handledLater(s.Vars[i].Name) {
@@ -814,13 +813,6 @@ func (c *checker) handledLater(name *syntax.Ident) bool {
 	return handled
 }
 
-// elseless reports an `if` that gives a value on one path only.
-func (c *checker) elseless(x syntax.Expr) {
-	if f, ok := x.(*syntax.If); ok && !f.Comptime && f.Branches[len(f.Branches)-1].Cond != nil {
-		c.errorf(syntax.Span{P: int32(f.Pos()), E: int32(f.Pos()) + 2}, "else", "an `if` used as a value needs an `else`")
-	}
-}
-
 // mixed reports the results that some branches of an `if` give where others give a value.
 func (c *checker) mixed(x syntax.Expr) {
 	f, ok := x.(*syntax.If)
@@ -990,30 +982,6 @@ func (c *checker) noLast(b *syntax.Block) {
 	}
 }
 
-// yields follows what the branches of an `if` give. V lets those of a `match` give nothing.
-type yields struct {
-	some  bool            // one gives a value
-	blank []*syntax.Block // the ones that give nothing
-}
-
-func (y *yields) add(b *syntax.Block, t Type) {
-	if t == Void {
-		y.blank = append(y.blank, b)
-	} else if t != nil {
-		y.some = true
-	}
-}
-
-// fill reports the branches that give nothing if there is one that does. When there is none,
-// it is up to what the whole is for.
-func (c *checker) fill(y *yields) {
-	if y.some {
-		for _, b := range y.blank {
-			c.noLast(b)
-		}
-	}
-}
-
 func isEnum(o *Object) bool { return o != nil && o.Kind == EnumObj }
 
 func (c *checker) mustHandle(x syntax.Expr, t Type) {
@@ -1105,7 +1073,6 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 			lt = lts[i]
 		}
 		rt := c.valued(r, lt)
-		c.elseless(r)
 		if _, isType := rt.(*typeValue); isType {
 			rt = nil
 		}
@@ -1119,6 +1086,9 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 			continue
 		}
 		if blank {
+			if rt == None && len(c.tparams) == 0 {
+				c.rule(r, Error, "none", "`none` is nothing that could be left out: this line does nothing")
+			}
 			c.typeless(r)
 			if t, ok := rt.(*Result); ok { // V lets it be
 				c.dropped(r, t)
@@ -1262,7 +1232,9 @@ func (c *checker) returnStmt(s *syntax.Return) {
 		if len(s.Results) == 1 {
 			t := c.exprValued(s.Results[0], ret)
 			c.returned(s.Results[0], ret)
-			c.assignReturn(s.Results[0], ret, t)
+			if !c.failsOtherwise(s.Results[0], ret, t) {
+				c.assignReturn(s.Results[0], ret, t)
+			}
 			return
 		}
 		for i, r := range s.Results {
@@ -1283,11 +1255,14 @@ func (c *checker) returnStmt(s *syntax.Return) {
 		return
 	}
 	for _, r := range s.Results {
+		if len(s.Results) == 1 {
+			c.handed, _ = r.(*syntax.OrExpr)
+		}
 		t := c.valued(r, ret)
 		c.returned(r, ret)
 		if len(s.Results) == 1 {
 			c.outlives(r, ret)
-			if c.returnsReference(r, ret, t) {
+			if c.failsOtherwise(r, ret, t) || c.returnsReference(r, ret, t) {
 				break
 			}
 			c.assignReturn(r, ret, t)
@@ -1306,6 +1281,27 @@ func (c *checker) returnStmt(s *syntax.Return) {
 			c.doubt = doubt
 		}
 	}
+}
+
+// failsOtherwise reports `return error('a')` in a function that returns an option, and `return none`
+// in one that returns a result.
+func (c *checker) failsOtherwise(x syntax.Expr, ret, t Type) bool {
+	if !c.ruled() || len(c.tparams) > 0 || !known(ret) {
+		return false
+	}
+	switch ret := c.option(ret).(type) {
+	case *Option:
+		if n, ok := deref(t).(*Named); ok && c.isError(t) && !n.foreign() && known(t) && (isVoid(ret.Elem) || !c.isError(ret.Elem) && !c.assignable(ret.Elem, t)) {
+			c.errorf(x, "return", "`"+c.fn.name+"` returns an option, which has no error: return `none`, or declare it with `!"+strings.TrimPrefix(c.fmt(ret), "?")+"`")
+			return true
+		}
+	case *Result:
+		if isNone(bare(x)) && !(isOption(c.option(ret.Elem)) || c.isError(ret.Elem)) {
+			c.errorf(x, "return", "`"+c.fn.name+"` returns a result, which needs an error: return `error('...')`, or declare it with `?"+strings.TrimPrefix(c.fmt(ret), "!")+"`")
+			return true
+		}
+	}
+	return false
 }
 
 // returned reports a `?` that V refuses right after a `return`.
@@ -1417,6 +1413,7 @@ func (c *checker) forIn(s *syntax.ForIn) {
 	if r, isRange := s.X.(*syntax.Range); isRange {
 		if !failed {
 			c.integers(r, c.info.typeOf(r.Lo), c.info.typeOf(r.Hi))
+			c.countsOver(r, c.info.typeOf(r.Lo), c.info.typeOf(r.Hi))
 		}
 		val = settle(t)
 		if a, ok := t.(*Array); ok {
@@ -2024,7 +2021,7 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 	var result Type
 	typed := false
 	several := c.several == x
-	var yields yields
+	var values tails
 	outer := c.instance
 	var first *syntax.Block // the one that says the type, if nothing else does
 	letters := true         // the characters that the branches give are written there
@@ -2038,6 +2035,7 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 		}
 		if len(b.Stmts) == 0 && len(x.Branches) > 1 && !x.Comptime {
 			c.block(b)
+			values.add(b, Void)
 			return
 		}
 		wanted := c.wanted(b, want, result)
@@ -2047,7 +2045,7 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 		if ends || x.Comptime && t == nil { // the files for a flag may be the ones that tell
 			return
 		}
-		yields.add(b, t)
+		values.add(b, t)
 		letters = letters && (t != Rune || endsInRune(b))
 		both, plain := c.unlike(first, b, t)
 		switch {
@@ -2062,7 +2060,7 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 		case result == IntLit && ranks[t] != 0: // the first number counts, although it is only written
 			result = Int
 		default:
-			result = c.merge(earlier(result, want, t), t)
+			result = c.join(&values, earlier(result, want, t), t, want == nil)
 		}
 	}
 	fails := false    // the branch before leaves an error
@@ -2173,7 +2171,7 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 		return Void
 	}
 	if !x.Comptime {
-		c.fill(&yields)
+		c.gathered(x, &values, want)
 	}
 	return result
 }
@@ -2527,6 +2525,7 @@ func (c *checker) guard(g *syntax.Guard) Type {
 		}
 	}
 	tup, _ := inner.(*Tuple)
+	c.counted(g, inner, wrapped)
 	for i, v := range g.Vars {
 		vt := inner
 		if len(g.Vars) > 1 {
@@ -2644,11 +2643,18 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 	var result Type
 	typed, hasElse := false, false
 	var first *syntax.Block // the one that says the type, if nothing else does
+	var values tails
 	seen := map[string]bool{}
 	_, byName := x.Subject.(*syntax.Ident)
 	byName = byName && c.namesVariants(subject)
 	var tested []Type
 	complete := true // every branch was understood
+	var taken cases
+	odd := false // what the branches are for is not compared with the subject
+	if !x.Comptime && !onType {
+		odd = c.cannotMatch(x, st)
+		c.afterElse(x)
+	}
 	if len(x.Branches) == 1 && x.Branches[0].Else && !x.Comptime {
 		at := x.Branches[0].P
 		c.errorf(syntax.Span{P: at, E: at + int32(len("else"))}, "exhaustive", "this match has nothing but an `else`")
@@ -2696,22 +2702,26 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 					c.checkVariant(cond, sum, v.T)
 					c.cannotBe(cond, sum, v.T, false)
 				}
+				if !x.Comptime && !onType {
+					c.notByType(cond, x.Subject, st, v.T)
+					c.takenCase(cond, subject, v.T, &taken)
+				}
 			default:
 				switch e := cond.(type) {
 				case *syntax.EnumVal:
-					if seen["."+Plain(e.Name.Name)] && !x.Comptime {
-						c.errorf(e, "duplicate", "`."+e.Name.Name+"` is already handled above")
-					}
 					seen[Plain(e.Name.Name)], seen["."+Plain(e.Name.Name)] = true, true
 				case *syntax.Selector:
 					seen[Plain(e.Sel.Name)] = true
 				case *syntax.Lit:
-					if seen[e.Text] && !x.Comptime {
-						c.errorf(e, "duplicate", "`"+e.Text+"` is already handled above")
-					}
 					seen[e.Text] = true
 				default:
 					complete = false
+				}
+				if r, ok := cond.(*syntax.Range); ok && !odd && !x.Comptime && c.info != nil {
+					c.rangeCase(r, st)
+				}
+				if !x.Comptime {
+					c.takenCase(cond, subject, nil, &taken)
 				}
 				if ct == nil {
 					if !isEnumVal(cond) { // it may be a type
@@ -2720,7 +2730,7 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 							casts = append(casts, cast{path: p})
 						}
 					}
-				} else if _, isRange := cond.(*syntax.Range); !isRange && st != nil && !c.comparable(st, ct) {
+				} else if _, isRange := cond.(*syntax.Range); !isRange && !odd && st != nil && !c.comparable(st, ct) {
 					c.errorf(cond, "mismatch", "cannot match `"+c.fmt(settle(ct))+"` against `"+c.fmt(settle(st))+"`")
 				}
 			}
@@ -2754,7 +2764,10 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 		if valued {
 			t, ends := c.blockValue(b.Body, c.wanted(b.Body, want, result))
 			t = c.leaving(t, instance)
-			if !ends && !(len(b.Body.Stmts) == 0) {
+			if !ends {
+				values.add(b.Body, t)
+			}
+			if !ends && len(b.Body.Stmts) > 0 {
 				if !typed {
 					if result, typed = t, true; want == nil && !x.Comptime {
 						first = b.Body
@@ -2762,7 +2775,7 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 				} else if both, plain := c.unlike(first, b.Body, t); both != nil {
 					result, first = both, plain
 				} else {
-					result = c.merge(earlier(result, want, t), t)
+					result = c.join(&values, earlier(result, want, t), t, want == nil)
 				}
 			}
 		} else {
@@ -2783,6 +2796,9 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 	}
 	if !valued {
 		return Void
+	}
+	if !x.Comptime {
+		c.gathered(x, &values, want)
 	}
 	return result
 }

@@ -229,6 +229,8 @@ type checker struct {
 	assigned  *syntax.Ident     // the name that `=` is about to change
 	defining  []*syntax.Binding // the names that `a, b :=` is about to declare
 	ranging   *syntax.Range     // the one that is about to be read where V takes one
+	handed    *syntax.OrExpr    // the one that a `return` gives as it is
+	arrow     syntax.Expr       // what a lambda gives, which may be for what it does
 	heading   headed            // what is being declared, while its types are read
 	bare      []bareFn          // the functions with type parameters that are named as values
 	holding   int               // nesting of what is compared by held

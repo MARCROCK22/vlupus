@@ -1603,6 +1603,9 @@ func (c *checker) index(x *syntax.Index) Type {
 		told := c.told()
 		c.takesRange(a)
 		at := c.gives(a, key)
+		if _, isMap := u.(*Map); isMap && c.byAddress(a, key, at) {
+			continue
+		}
 		if r, ok := a.(*syntax.Range); ok && isRange && c.info != nil && c.told() == told {
 			c.integers(r, c.info.typeOf(r.Lo), c.info.typeOf(r.Hi))
 		}
@@ -1703,6 +1706,7 @@ func (c *checker) postfix(x *syntax.Postfix) Type {
 	switch x.Op {
 	case syntax.Inc, syntax.Dec:
 		c.target(x.X, x.Op)
+		c.noVariable(x.X, x.Op)
 		c.mutable(x.X, "change it")
 		c.fixedFields(x.X)
 		if c.shares() {
@@ -1803,6 +1807,7 @@ func (c *checker) despite(told int, x syntax.Expr, t Type) Type {
 // orExpr types `x or { ... }`. used is false when the value is dropped, and then
 // the block need not have one.
 func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
+	outer := want
 	if _, isMatch := x.X.(*syntax.Match); !isMatch {
 		want = nil
 	}
@@ -1840,7 +1845,14 @@ func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
 		c.magic("err", c.ierror(), x.Body)
 	}
 	if !used {
-		c.blockIn(x.Body, place{value: true})
+		if inner == nil || !wrapped || !isVoid(inner) {
+			c.blockIn(x.Body, place{value: true})
+			c.orUnused(x, inner)
+			return inner
+		}
+		p := c.place.inner()
+		p.value = false
+		c.blockIn(x.Body, p)
 		return inner
 	}
 	told = c.told()
@@ -1883,6 +1895,9 @@ func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
 		if _, isMap := c.base(c.typeQuietly(ix.X)).(*Map); isMap {
 			return t // what the map holds is an option already
 		}
+	}
+	if !ends && c.orValue(x, endOf(x.Body, bt), inner, outer) {
+		return inner
 	}
 	if !ends && inner != nil && inner != Void && bt != nil && len(x.Body.Stmts) > 0 {
 		last := x.Body.Stmts[len(x.Body.Stmts)-1]
@@ -2795,6 +2810,7 @@ func (c *checker) lambda(x *syntax.Lambda, want Type) Type {
 	if w != nil && known(w.Ret) && w.Ret != Void {
 		ret = w.Ret
 	}
+	c.arrow = x.Body
 	f.Ret = c.valued(x.Body, ret)
 	c.fn = old
 	if w != nil && w.Ret == Void {
@@ -3098,6 +3114,9 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 			elem = elemOf(u)
 		case *Map:
 			elem = u.Key
+		}
+		if _, isMap := c.base(rt).(*Map); isMap && c.byAddress(x.X, elem, lt) {
+			return Bool
 		}
 		if elem != nil && !c.comparable(lt, elem) {
 			c.mistake(x.X, "mismatch", "cannot look for `"+c.fmt(settle(lt))+"` in `"+c.fmt(rt)+"`")
