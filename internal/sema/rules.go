@@ -34,8 +34,20 @@ func (c *checker) lower(id *syntax.Ident, what string) {
 		return
 	}
 	if c.unit.File.Generated { // what writes code has names of its own
-		if isCapital(name[0]) {
-			c.rule(id, Error, "name", "the name of a "+what+" cannot begin with a capital letter: only those of types do")
+		why := ""
+		switch {
+		case what == "module" || name == "_":
+		case isCapital(name[0]):
+			why = "begin with a capital letter: only those of types do"
+		case strings.Contains(name, "__"):
+			why = "have `__`, which V joins names with in C"
+		case len(name) > 1 && name[0] == '_' && isCapital(name[1]):
+			why = "begin with `_` and a capital letter: C keeps those names for itself"
+		case temporary(name):
+			why = "be `" + name + "`: V gives such names to what it needs in C"
+		}
+		if why != "" {
+			c.rule(id, Error, "name", "the name of a "+what+" cannot "+why)
 		}
 		return
 	}
@@ -45,6 +57,12 @@ func (c *checker) lower(id *syntax.Ident, what string) {
 	case len(name) > 1 && name[0] == '_':
 		c.rule(id, Error, "name", "the name of a "+what+" cannot begin with `_`")
 	}
+}
+
+// temporary reports whether name is as those that V gives to variables in C, such as `_t1`.
+func temporary(name string) bool {
+	rest := strings.TrimLeft(strings.TrimPrefix(name, "_"), "abcdefghijklmnopqrstuvwxyz")
+	return name[0] == '_' && rest != "" && strings.Trim(rest, "0123456789") == ""
 }
 
 func hasCapital(name string) bool {
@@ -70,7 +88,17 @@ func capitalized(name string) bool { return name != "" && isCapital(name[0]) }
 
 // capital reports the name of a type that does not begin with a capital letter.
 func (c *checker) capital(id *syntax.Ident, what string) {
-	if f := c.unit.File; f.Generated || f.Translated || id == nil {
+	if f := c.unit.File; f.Generated && !f.Translated && id != nil {
+		switch name := Plain(id.Name); {
+		case strings.Contains(name, "__"):
+			c.rule(id, Error, "name", "the name of "+what+" cannot have `__`, which V joins names with in C")
+		case strings.HasSuffix(name, "_"):
+			c.rule(id, Error, "name", "the name of "+what+" cannot end with `_`: V adds `__` to it in C")
+		case c.w.Builtin.Function(name) != nil:
+			c.rule(id, Error, "name", "`"+name+"` is a function of V: give "+what+" another name")
+		}
+		return
+	} else if f.Generated || f.Translated || id == nil {
 		return
 	}
 	if name := Plain(id.Name); name != "" && !isCapital(name[0]) && basicType(name) == nil {

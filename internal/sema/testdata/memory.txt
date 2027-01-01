@@ -2905,6 +2905,23 @@ fn casts(v voidptr, n &int, p &Point, s &Shape) {
 	println(&Shape(s))
 	println(&Shape(v)) // ERROR only an `unsafe` block can make a `&Shape` of a `voidptr`
 	println(unsafe { &Shape(v) })
+	println(&Point(unsafe { v })) // WARNING nothing tells what a `voidptr` refers to: the whole `&Point(...)` goes in the `unsafe` block
+	println(unsafe { &Point(v) })
+	println(&Point(unsafe { nil }))
+}
+
+interface Drawn {
+	x int
+}
+
+fn narrowed(s Drawn, mut points []Point) {
+	if s is Point {
+		println(&Other(s)) // WARNING a `&Point` is not a `&Other`: cast it in an `unsafe` block
+	}
+	for mut p in points {
+		println(&Other(p)) // WARNING a `&Point` is not a `&Other`: cast it in an `unsafe` block
+		println(&Point(p))
+	}
 }
 
 fn casts_of[T](v voidptr, t T) {

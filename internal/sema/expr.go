@@ -21,6 +21,15 @@ func (c *checker) value(x syntax.Expr, want Type) Type {
 	switch t := t.(type) {
 	case *typeValue:
 		c.notType(x, t)
+		switch bare(x).(type) {
+		case *syntax.ArrayType, *syntax.MapType: // V takes them as empty ones
+			if src := c.unit.File.Src[:x.Pos()]; !strings.HasSuffix(src, "typeof(") && !strings.HasSuffix(src, "sizeof(") {
+				c.rule(x, Warning, "braces", "`"+c.text(x)+"` is the type, and only counts as an empty one: write `"+c.text(x)+"{}`")
+			}
+			if known(t.T) {
+				return t.T
+			}
+		}
 		return nil
 	case *moduleRef:
 		c.notModule(x, t)
@@ -81,8 +90,8 @@ func foreign(name string) bool {
 	return name == "C" || name == "JS" || name == "WASM" || name == "WASI"
 }
 
-// notType reports x, of type t, if it is a type. V takes the types that it writes itself as a struct. It lets lists, maps and
-// options be.
+// notType reports x, of type t, if it is a type. V takes the types that it writes itself as a struct. Lists and maps are
+// empty ones, and of an option it makes a number that nothing gave.
 func (c *checker) notType(x syntax.Expr, t Type) {
 	v, ok := t.(*typeValue)
 	if !ok {
@@ -91,6 +100,9 @@ func (c *checker) notType(x syntax.Expr, t Type) {
 	at := bare(x)
 	if _, isFn := at.(*syntax.FnType); isFn {
 		c.withoutBody(at)
+		return
+	} else if p, ok := at.(*syntax.PrefixType); ok && p.Op == syntax.Question {
+		c.notOption(x, p)
 		return
 	} else if !Known(v.T, c.tparams...) {
 		return
@@ -130,6 +142,25 @@ func (c *checker) notType(x syntax.Expr, t Type) {
 		msg += ": write `typeof[" + c.text(x) + "]()`"
 	}
 	c.errorf(x, "undefined", msg)
+}
+
+// notOption reports x, which is the type of an option where a value goes.
+func (c *checker) notOption(x syntax.Expr, p *syntax.PrefixType) {
+	if src := c.unit.File.Src[:x.Pos()]; !c.ruled() || strings.HasSuffix(src, "typeof(") || strings.HasSuffix(src, "sizeof(") {
+		return
+	}
+	if p.X == nil {
+		c.errorf(x, "undefined", "`?` alone is the type of what may give nothing, not a value")
+		return
+	}
+	of := c.text(p.X)
+	if id, ok := p.X.(*syntax.Ident); ok {
+		if o, _ := c.local(Plain(id.Name)); o != nil {
+			c.errorf(x, "undefined", "`?"+of+"` is read as a type, and `"+of+"` is a variable: leave the `?` out")
+			return
+		}
+	}
+	c.errorf(x, "undefined", "`?"+of+"` is a type, not a value: `?"+of+"(x)` makes one of `x`, and `?"+of+"(none)` an empty one")
 }
 
 func (e *env) under(t Type) Type { return e.w.Under(e.pkg, t) }
@@ -248,6 +279,11 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 	case *syntax.Selector:
 		typed := c.typeArgs != nil && c.typeArgs.X == syntax.Expr(x)
 		t, m := c.selector(x, false)
+		if t == nil {
+			if t = c.constantOfC(x, want); t != nil {
+				return t
+			}
+		}
 		if t == nil && want == nil {
 			if c.nameOfC(x) {
 				return Int // as V goes on
@@ -598,7 +634,7 @@ func (c *checker) ident(x *syntax.Ident) Type {
 			}
 		}
 		c.useAs(x, o, t)
-		if !captured && !o.Magic {
+		if !captured && (!o.Magic || name == "index") {
 			sev := Error
 			if _, isFn := c.under(t).(*Fn); isFn && x == c.callee { // V does not see that it is wrong
 				sev = Warning
@@ -637,6 +673,7 @@ func (c *checker) ident(x *syntax.Ident) Type {
 		if x == c.callee { // V says nothing of `usize.max`
 			c.oldInteger(x, b)
 		}
+		c.ofWidth(x, b)
 		return &typeValue{b}
 	}
 	o := c.lookup(name)
@@ -685,7 +722,10 @@ func (c *checker) ident(x *syntax.Ident) Type {
 			c.noAny(x)
 		}
 		return nil
-	case "implicit", "__addr", "bitsof":
+	case "implicit", "__addr":
+		return nil
+	case "bitsof": // with such a name the parser makes a number of it
+		c.rule(x, Error, "undefined", "`bitsof` is only for the name of an integer that tells how many bits it has: `bitsof(u24)`")
 		return nil
 	}
 	if looksGeneric(name) && (len(c.tparams) > 0 || c.typed == x) {
@@ -1079,7 +1119,7 @@ func (c *checker) uncast(x *syntax.Selector, name string, call bool) (Type, *Mem
 	}
 	if has == present && whole.part && !whole.Method { // only one of them has it
 		c.lacking(x, list, name, call)
-	} else if c.isSum(c.whole(x.X)) && call && (name == "type_name" || name == "type_idx") && len(list) > 0 && !c.isSum(list[0]) && !c.isInterface(list[0]) {
+	} else if call && (name == "type_name" || name == "type_idx") && len(list) > 0 && !c.isSum(list[0]) && !c.isInterface(list[0]) && c.isSum(c.whole(x.X)) {
 		c.rule(x.Sel, Error, "no-member", "V only gives `"+name+"` of `"+c.text(x.X)+"` where nothing is known of its type: keep it in a variable before")
 	}
 	if t, f := c.ofAll(x, list, name, call, whole, has); f == present {
@@ -1166,6 +1206,9 @@ func (c *checker) choices(x syntax.Expr) (list []Type) {
 	}
 	if p := path(x); p != "" {
 		if k, ok := c.findCast(p); ok {
+			if k.each {
+				return []Type{k.t}
+			}
 			return k.any
 		}
 	}
@@ -1364,6 +1407,7 @@ func (c *checker) asExpr(x *syntax.AsExpr) Type {
 	default:
 		c.cannotBe(x.Type, n, to, true)
 		c.farVariant(x.Type, held, to)
+		c.asksAgain(x.X, true)
 	}
 	return to
 }
@@ -1689,7 +1733,9 @@ func (c *checker) index(x *syntax.Index) Type {
 			elem = U8
 		case t == Voidptr || t == Byteptr || t == Charptr:
 			elem = nil
-			if t != Voidptr {
+			if t != Voidptr && isRange {
+				c.mistake(x, "index", "`"+c.fmt(xt)+"` cannot be cut with `..`: a pointer does not know how much there is")
+			} else if t != Voidptr {
 				elem = U8
 			}
 		case isNumber(t) || t == Bool:
@@ -1937,6 +1983,10 @@ func (c *checker) postfix(x *syntax.Postfix) Type {
 			what, op = "an option", "?"
 		}
 		c.errorf(syntax.Span{P: int32(x.End() - 1), E: int32(x.End())}, "propagate", "`"+calleeName(call)+"()` returns "+what+": propagate it with `"+op+"`")
+		return inner
+	}
+	if _, isQuery := x.X.(*syntax.Sql); isQuery && x.Op == syntax.Question && !isOption(t) {
+		c.rule(syntax.Span{P: int32(x.End() - 1), E: int32(x.End())}, Error, "propagate", "a query gives a result: propagate it with `!`")
 		return inner
 	}
 	if _, isCall := x.X.(*syntax.Call); !isCall && x.Op == syntax.Not && isOption(t) && len(c.tparams) == 0 {
@@ -2267,7 +2317,12 @@ func (c *checker) inlineOf(x *syntax.StructLit) Type {
 func (c *checker) fieldValues(x *syntax.StructLit, t, want Type) Type {
 	u := c.base(t)
 	switch u := u.(type) {
+	case *Thread:
+		if isA[*syntax.ChanType](x.Type) {
+			c.errorf(x, "misplaced", "nothing makes a thread but `spawn`, as in `spawn work()`")
+		}
 	case *Basic:
+		c.noEmpty(x, t)
 		for _, f := range x.Fields {
 			var ft Type
 			if f.Name != nil && u == String { // string{str: p, len: n}
@@ -2290,13 +2345,21 @@ func (c *checker) fieldValues(x *syntax.StructLit, t, want Type) Type {
 				m, _ := c.builtinField("array", f.Name.Name)
 				c.useMember(f.Name, &m)
 				c.byItself(f.X)
+				_, fixed := u.(*Fixed)
+				_, direct := x.Type.(*syntax.ArrayType)
 				switch f.Name.Name {
 				case "len", "cap":
-					ft = Int
+					if ft = Int; fixed && !direct {
+						c.rule(f.Name, Error, "no-member", "the length of this array is in its type, so it has no `"+f.Name.Name+"`")
+					}
 				case "init":
 					s := c.open(f)
-					c.magic("index", Int, f.Name)
-					c.magic("it", Int, f.Name)
+					if direct { // V only has them where the type is written like this
+						c.magic("index", Int, f.Name)
+						if !fixed {
+							c.magic("it", Int, f.Name)
+						}
+					}
 					got := c.value(f.X, elemOf(u))
 					c.outlasts(f.X)
 					c.close(s)
@@ -2708,6 +2771,9 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 	}
 	wanted, slice := elem, false
 	var first Type
+	if wanted == nil && c.casts > 0 {
+		c.holdsAny(x)
+	}
 	for i, e := range x.Elems {
 		if wanted == nil {
 			c.holdsWhat(e)
@@ -2839,7 +2905,9 @@ func (c *checker) mapLit(x *syntax.MapLit, want Type) Type {
 		for _, k := range x.Keys {
 			c.dynamic(k, func(b *syntax.Binary) { c.value(b.Y, nil) })
 		}
+		c.filtered(x, filter{})
 		c.mute--
+		c.noFilter(x)
 		return c.library("orm", "QueryData")
 	}
 	var key, val Type
@@ -2888,6 +2956,11 @@ func (c *checker) mapLit(x *syntax.MapLit, want Type) Type {
 				c.slot(x.Vals[i], val, vt, "value")
 			}
 			continue
+		}
+		for _, e := range []syntax.Expr{x.Keys[i], x.Vals[i]} {
+			if c.isAny(e) && c.plain() {
+				c.errorf(e, "mismatch", "V cannot give the map a type: `"+c.text(e)+"` can have several in this branch")
+			}
 		}
 		kt, vt = c.entry(x.Keys[i], kt), c.entry(x.Vals[i], vt)
 		if i == 0 { // the first entry tells the types of all
@@ -3292,7 +3365,7 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 			return t
 		}
 		if n, ok := t.(*Named); ok { // an interface holds a reference to what it is cast to
-			if _, cast := c.castOf(path(x.X)); cast {
+			if _, cast := c.castOf(path(x.X)); cast && !c.isSum(c.whole(x.X)) {
 				return n
 			}
 		}
@@ -3405,6 +3478,7 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 			c.mustUnwrap(x.X, t)
 		}
 		c.unlessSum(x.X, t)
+		c.asksAgain(x.X, true)
 		told := c.told()
 		if id, ok := x.Y.(*syntax.Ident); ok && (c.mute > 0 || c.unrolled > 0) { // $for variant in T.variants
 			if o, _ := c.local(Plain(id.Name)); o != nil {
@@ -3653,12 +3727,22 @@ func (c *checker) binaryWith(x *syntax.Binary, lt, want Type, asked bool) Type {
 	if v, ok := bare(x.Y).(*syntax.EnumVal); ok && w == nil && rt == nil {
 		c.noEnum(v, lt)
 	}
-	return c.binaryResult(x, lt, rt, asked)
+	t := c.binaryResult(x, lt, rt, asked)
+	c.overflows(x, t)
+	return t
 }
 
 // binaryResult returns the type of an operation. asked tells that a `?`, a `!` or an `or` is
 // for its operands.
 func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type, asked bool) Type {
+	if c.casts > 0 && x.Op != syntax.Eq && x.Op != syntax.Ne { // what several types give is looked at for each: see asEach
+		if c.isAny(x.X) {
+			lt = nil
+		}
+		if c.isAny(x.Y) {
+			rt = nil
+		}
+	}
 	if c.lambdaBeside(x) {
 		return nil
 	}
@@ -3688,6 +3772,13 @@ func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type, asked bool) Type {
 	}
 	if c.farther && !c.unfollowed(x.X, lt, false) {
 		c.unfollowed(x.Y, rt, false)
+	}
+	if x.Op != syntax.Shl && x.Op != syntax.Shr {
+		if b, ok := c.under(lt).(*Basic); ok && rt == IntLit && b.ofWidth() {
+			c.inRange(x.Y, lt, toConvert)
+		} else if b, ok := c.under(rt).(*Basic); ok && lt == IntLit && b.ofWidth() {
+			c.inRange(x.X, rt, toConvert)
+		}
 	}
 	if c.mixedNumbers(x, lt, rt) {
 		if x.Op >= syntax.Eq && x.Op <= syntax.Ge {
@@ -3811,6 +3902,12 @@ func (c *checker) promote(x *syntax.Binary, a, b Type) Type {
 	if a == nil || b == nil {
 		return nil
 	}
+	if a == Usize { // V computes with a uint then
+		a = Uint
+	}
+	if b == Usize {
+		b = Uint
+	}
 	ua, ub := c.under(a), c.under(b)
 	switch pa, pb := isAddress(ua), isAddress(ub); {
 	case pa && pb && x.Op == syntax.Minus:
@@ -3830,6 +3927,9 @@ func (c *checker) promote(x *syntax.Binary, a, b Type) Type {
 		return t
 	}
 	if t := c.adopt(x.Y, b, a, ua); t != nil {
+		return t
+	}
+	if t := byWidth(a, ua, ub); t != nil {
 		return t
 	}
 	if isFloat(a) || isFloat(b) { // an alias of a float does not count
@@ -3861,6 +3961,26 @@ func (c *checker) promote(x *syntax.Binary, a, b Type) Type {
 		return nil
 	}
 	return settle(a)
+}
+
+// byWidth is what an operation of integers of the types ua and ub gives, if one of them is named by its width, like u24. The
+// name of the first one is a.
+func byWidth(a, ua, ub Type) Type {
+	x, ok := settle(ua).(*Basic)
+	y, isBasic := settle(ub).(*Basic)
+	if !ok || !isBasic || !x.ofWidth() && !y.ofWidth() || x.num == float || y.num == float {
+		return nil
+	}
+	plus := func(b *Basic) bool { return b.num != signed && b != Rune } // V takes a rune for an i32
+	wide := x
+	switch {
+	case plus(x) == plus(y) && y.bits <= x.bits, !plus(x) && plus(y) && x.bits > y.bits:
+	case plus(x) == plus(y), plus(x) && !plus(y) && y.bits > x.bits:
+		wide = y
+	default:
+		return a // V keeps its name then
+	}
+	return wide
 }
 
 // unsignedOf is the type of `x >>> n` for an x of type t.
@@ -3909,15 +4029,26 @@ func (c *checker) adopt(lit syntax.Expr, t, other, under Type) Type {
 	n, known := c.constInt(lit)
 	kind, bits := numeric(under)
 	switch {
-	case !known && t == Int:
+	case t == Int && (!known || converts(lit)):
 		return nil
 	case kind == float:
 		return other
-	case known && kind == signed && bits <= 16 && n != n<<(64-bits)>>(64-bits),
-		known && kind == unsigned && bits <= 16 && n>>bits != 0:
+	case bits > 16 || under.(*Basic).ofWidth():
+	case known && kind == signed && n != n<<(64-bits)>>(64-bits),
+		known && kind == unsigned && n>>bits != 0:
 		return Int
 	}
 	return under
+}
+
+// converts reports whether something of x is written as a conversion, such as `int(3)`.
+func converts(x syntax.Expr) bool {
+	found := false
+	syntax.Walk(x, func(n syntax.Node) bool {
+		found = found || isA[*syntax.Call](n)
+		return !found
+	})
+	return found
 }
 
 // constInt returns the value of a number that is written, or that of a constant.

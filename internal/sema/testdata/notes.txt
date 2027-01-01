@@ -827,3 +827,95 @@ import rand as deep
 pub fn hi() {
 	println(deep.intn(2) or { 1 })
 }
+-- constant/main.v --
+module main
+
+const limit = i8(100)
+
+enum Color {
+	red
+	green
+}
+
+struct Point {
+	x int
+	f f64
+}
+
+fn conditions(n int, p Point, b bool) {
+	if (n == 1) { // WARNING the `()` around what the `if` asks are not needed
+		println(n)
+	} else if (n == 2 || b) { // WARNING the `()` around what the `if` asks are not needed
+		println(n)
+	}
+	if (n == 1) || b {
+		println(n)
+	}
+	match (n) { // WARNING the `()` around what the `match` asks are not needed
+		1 { println(n) }
+		else {}
+	}
+	if true { // NOTICE this is always true
+		println(n)
+	}
+	if 1 > 2 { // NOTICE this is always false
+		println(n)
+	}
+	if false && b {
+		println(n)
+	}
+	if n == n { // WARNING this compares `n` with itself, which is always true
+		println(n)
+	}
+	if p.x != p.x { // NOTICE this is always false
+		println(n)
+	}
+	if p.f != p.f { // as `is_nan` does
+		println(n)
+	}
+	if n == 1 || limit == 100 {
+		println(n)
+	}
+	for true {
+		break
+	}
+	match true {
+		n == 1 { println(n) }
+		true { println(n) } // NOTICE this is always what the `match` is about
+		else {}
+	}
+}
+
+fn values() {
+	mut a := 1
+	mut b := 2
+	a, b = b, a
+	a, a = 1, 2 // WARNING `a` gets a value twice here, and only the last one stays
+	_, _ = a, b
+	println(i8(100) + i8(100)) // WARNING this does not fit in `i8`, and gives another number
+	println(limit * 2) // WARNING this does not fit in `i8`, and gives another number
+	println(i64(9223372036854775807) + 1) // WARNING this does not fit in `i64`, and gives another number
+	println(limit + 27)
+	println(u8(200) + u8(100))
+	println(2147483647 + 1)
+}
+
+fn types() {
+	a := []int // WARNING `[]int` is the type, and only counts as an empty one: write `[]int{}`
+	b := map[string]int // WARNING `map[string]int` is the type, and only counts as an empty one: write `map[string]int{}`
+	println(a.len + b.len)
+	println(typeof[[]int]().name)
+	println(sizeof([]int))
+}
+-- constant/a_test.v --
+module main
+
+fn test_a() {
+	if true {
+		println('on purpose')
+	}
+	n := 1
+	if n == n { // WARNING this compares `n` with itself, which is always true
+		println(n)
+	}
+}

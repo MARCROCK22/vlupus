@@ -324,6 +324,10 @@ func (c *checker) comptimeBlock(x *syntax.Unsafe) {
 var platforms = strings.Fields(`windows linux macos darwin mac android termux ios freebsd openbsd netbsd dragonfly solaris qnx haiku serenity vinix
 	bsd x64 x32 amd64 arm64 aarch64 i386 arm32 rv64 rv32 little_endian big_endian gcc tinyc clang mingw msvc cplusplus`)
 
+// cStandard is the name that only a `$if` knows, for the standard of C that the program is compiled with: 'gnu11' if
+// nobody asks for another one.
+const cStandard = "c_std"
+
 // flag reports what cond, a condition of a `$if` that V gets to, has where only a flag, a type or a comparison can be.
 func (c *checker) flag(cond syntax.Expr) {
 	other := func(x syntax.Expr) {
@@ -366,6 +370,8 @@ func (c *checker) flag(cond syntax.Expr) {
 			o = c.lookupQuiet(Plain(x.Name))
 		}
 		switch {
+		case o == nil && x.Name == cStandard:
+			c.rule(x, Error, "condition", "`"+x.Name+"` is a text: compare it with one, such as `"+x.Name+" == 'gnu11'`")
 		case slices.Contains(c.tparams, x.Name) || o == nil && basics[x.Name] == nil || project.Knows(x.Name):
 		case o == nil || o.Kind != VarObj && o.Kind != ParamObj && o.Kind != ConstObj:
 			other(x)
@@ -488,7 +494,7 @@ func (c *checker) asksNow(x syntax.Expr) {
 	switch y := x.(type) {
 	case *syntax.Ident:
 		name := Plain(y.Name)
-		if o, _ := c.local(name); o == nil && c.pkg.Lookup(name) == nil && !project.Knows(name) && c.w.Target.Flag(name) == project.Maybe && !slices.Contains(c.tparams, name) {
+		if o, _ := c.local(name); o == nil && name != cStandard && c.pkg.Lookup(name) == nil && !project.Knows(name) && c.w.Target.Flag(name) == project.Maybe && !slices.Contains(c.tparams, name) {
 			c.rule(y, Warning, "undefined", "V knows no flag `"+y.Name+"`, so this compiles only with `-d "+y.Name+"`: a `?` after it takes it as false without that, as in `$if "+y.Name+" ?`")
 		}
 	case *syntax.Binary:
@@ -586,7 +592,13 @@ func (c *checker) neverAlike(x, y syntax.Expr) bool {
 	if a <= aLiteral || b <= aLiteral || a == b {
 		return false
 	}
-	c.rule(y, Error, "mismatch", "this is a `"+c.fmt(settle(c.typeQuietly(y)))+"`, and `"+c.text(x)+"` is a `"+c.fmt(settle(c.typeQuietly(x)))+"`")
+	shown := func(x syntax.Expr, is scalar) string {
+		if t := c.typeQuietly(x); known(t) || is != aText {
+			return c.fmt(settle(t))
+		}
+		return "string"
+	}
+	c.rule(y, Error, "mismatch", "this is a `"+shown(y, b)+"`, and `"+c.text(x)+"` is a `"+shown(x, a)+"`")
 	return true
 }
 
@@ -712,6 +724,12 @@ func (c *checker) unfixed(x syntax.Expr, in string) bool {
 		}
 		o = c.lookupQuiet(Plain(id.Name))
 		constant = o != nil && o.Kind == ConstObj
+		if o == nil && id.Name == cStandard {
+			if in == aMatch {
+				return no(x, "a `$match` does not know `"+id.Name+"`: use a `$if`")
+			}
+			return false
+		}
 		if o == nil && root == x && !project.Knows(id.Name) && c.w.Target.Flag(id.Name) == project.Maybe {
 			c.errorf(id, "undefined", "undefined name `"+id.Name+"`")
 			return true
@@ -1131,7 +1149,10 @@ func (c *checker) scalarOf(x syntax.Expr, depth int) scalar {
 		if o == nil {
 			o = c.lookupQuiet(Plain(x.Name))
 		}
-		if o == nil {
+		switch {
+		case o == nil && x.Name == cStandard:
+			return aText
+		case o == nil:
 			return either
 		}
 		init := c.madeOf(o)
@@ -1474,11 +1495,8 @@ func (c *checker) callsEach(x *syntax.Call, in *Named, told map[syntax.Node]Type
 		told[x] = nil
 		c.rule(x, Error, "no-value", "this calls all the methods, and `"+c.field.of.Name+"` returns nothing: ask first, as in `$if "+c.field.name+".return_type is string`")
 	}
-	if fn.Variadic {
-		want--
-	}
-	for i, a := range x.Args[:min(want, got)] {
-		if p := &fn.Params[i]; c.unlikeEach(a, p, i+1) {
+	for i, a := range x.Args {
+		if p := &fn.Params[min(i, want-1)]; c.unlikeEach(a, p, i+1) {
 			told[x] = nil
 		}
 	}
@@ -1489,11 +1507,18 @@ func (c *checker) callsEach(x *syntax.Call, in *Named, told map[syntax.Node]Type
 func (c *checker) unlikeEach(a *syntax.Arg, p *Param, pos int) bool {
 	at, name := c.info.typeOf(a.X), c.field.of.Name
 	if ptr, ok := p.Type.(*Pointer); ok && p.Mut && known(ptr) {
-		if !a.Mut && !isAddress(c.under(at)) || isA[*syntax.Unary](bare(a.X)) {
+		if !a.Mut || isA[*syntax.Unary](bare(a.X)) {
 			c.needsMut(a.X, at, name, p)
 			return true
 		}
-		return c.withoutSlot(a, ptr, at, c.field.of)
+		if c.withoutSlot(a, ptr, at, c.field.of) {
+			return true
+		}
+		if isAddress(c.under(at)) || c.shape(at) == 0 || c.assignable(ptr.Elem, at) {
+			return false
+		}
+		c.misfit(a.X, p.Type, at, name, p, pos)
+		return true
 	}
 	if l, ok := c.under(at).(*Array); ok && c.under(l.Elem) == String && !isA[*syntax.ArrayLit](bare(a.X)) && !c.assignable(p.Type, at) {
 		c.rule(a, Error, "mismatch", "`"+name+"` expects `"+c.fmt(p.Type)+"`: to give each element as an argument, write `..."+c.text(a.X)+"`")
@@ -1503,6 +1528,14 @@ func (c *checker) unlikeEach(a *syntax.Arg, p *Param, pos int) bool {
 		return false
 	}
 	to, from := c.shape(p.Type), c.shape(at)
+	if ptr, ok := p.Type.(*Pointer); ok && c.isStruct(ptr.Elem) && from != 0 && !c.isStruct(at) { // V gives the address of anything
+		c.misfit(a.X, p.Type, at, name, p, pos)
+		return true
+	}
+	if _, points := c.under(at).(*Pointer); points && c.under(p.Type) == String && at != Type(Nil) && known(at) && !c.assignable(p.Type, at) {
+		c.misfit(a.X, p.Type, at, name, p, pos)
+		return true
+	}
 	if to == 0 || from == 0 || to == from && (!a.Mut || c.assignable(p.Type, at)) || c.assignable(p.Type, at) {
 		return false
 	}
