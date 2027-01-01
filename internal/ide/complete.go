@@ -1446,8 +1446,8 @@ func (c *completer) settable(t sema.Type, fields []sema.Member, have map[string]
 		if have[m.Name] {
 			continue
 		}
+		have[m.Name] = true // of an embedded struct too, although this one is private
 		if m.Obj == nil || all || c.in.Unit.Sets(c.in.World, c.in.Pkg, t, m.Obj) {
-			have[m.Name] = true
 			if _, ok := c.fits(m.Name, strings.ToLower(m.Name)); ok { // values take long to write
 				it := &Item{Label: m.Name, Kind: KindField, obj: m.Obj}
 				c.typed(it, m.Type)

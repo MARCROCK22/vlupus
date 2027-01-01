@@ -367,6 +367,9 @@ func branched(f *listed, path []syntax.Node, of string) bool {
 // before tells what vlupus knows of the value that the name at off is a member of.
 func (j *uses) before(f *listed, off int) string {
 	in, path := j.snap.Check(f.path), j.snap.File(f.path).Unit().File.PathTo(off)
+	if len(path) < 2 {
+		return "no code"
+	}
 	sel, ok := path[len(path)-2].(*syntax.Selector)
 	if !ok || sel.Sel.Pos() != off {
 		return "a name"

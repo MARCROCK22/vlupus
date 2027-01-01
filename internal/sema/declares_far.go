@@ -13,7 +13,7 @@ import (
 // unknownC reports whether nothing in the program declares the name of C. What a module lacks, the
 // program that imports it can declare.
 func (c *checker) unknownC(name string) bool {
-	if !c.inMain() || !c.ruled() || c.dormant || c.unit.File.Translated || len(c.tparams) > 0 {
+	if !c.inMain() || c.given != nil || c.raw != nil || c.pkg.Name == "builtin" || c.dormant || c.unit.File.Translated || len(c.tparams) > 0 {
 		return false
 	}
 	for _, from := range []*Package{c.pkg, c.w.Builtin, c.w.Package("sync")} { // V brings these by itself
@@ -36,13 +36,18 @@ func (c *checker) unknownC(name string) bool {
 // nameOfC reports x, if it is a name of C that no code declares, where nothing tells its type. V takes
 // those that are not all in lowercase for constants.
 func (c *checker) nameOfC(x *syntax.Selector) bool {
+	if c.nameless == x {
+		return true
+	}
 	of, ok := x.X.(*syntax.Ident)
 	name := x.Sel.Name
 	if !ok || c.anyC || of.Name != "C" || name == "" || name[0] < 'a' || name[0] > 'z' || name != strings.ToLower(name) ||
-		c.typed == x || c.nameless == x || slices.Contains(c.namesC, name) || !c.unknownC(name) {
+		c.typed == x || slices.Contains(c.namesC, name) || !c.unknownC(name) {
 		return false
 	}
-	c.nameless = x
+	if !c.silent() { // what it is does not depend on that
+		c.nameless = x
+	}
 	c.errorf(x, "undefined", "undefined name of C `C."+name+"`: declare it, as in `__global C."+name+" int`")
 	return true
 }
@@ -100,7 +105,7 @@ func (c *checker) byItself(x syntax.Expr) {
 
 // notInAll reports the field x, called name, of a value of the sum type t, if some of its variants
 // lack it or have it of another type. V gives that of the only one that has it for what is no
-// variable, as in `list[0].field`.
+// variable, as in `list[0].field`, and through a reference if that one is a struct, as in `(*p).field`.
 func (c *checker) notInAll(x *syntax.Selector, t Type, name string) {
 	o := c.below(deref(t))
 	if o == nil || o.Kind != SumObj || o.Unsure || capitalized(name) || !c.ruled() || len(c.tparams) > 0 {
@@ -111,8 +116,10 @@ func (c *checker) notInAll(x *syntax.Selector, t Type, name string) {
 		return
 	}
 	args := typeArgs(o.TypeParams(), n.Args)
-	var first, in, lacks Type // that of the field, the variant where it is, and another one without it
-	have, named := 0, isNamed(x.X)
+	var first, in, lacks Type                                                                  // that of the field, the variant where it is, and another one without it
+	have, named := 0, isNamed(x.X) || isA[*syntax.Paren](x.X) && isA[*syntax.Index](bare(x.X)) // V takes `(list[0])` for a variable
+	star, ok := bare(x.X).(*syntax.Unary)
+	ok = ok && star.Op == syntax.Star
 	missing := func(v Type) {
 		c.errorf(x.Sel, "no-member", "`"+c.fmt(v)+"`, one of the types of `"+c.fmt(deref(t))+"`, has no field `"+name+"`: find out first which one it is, with `is` or `match`")
 	}
@@ -129,7 +136,10 @@ func (c *checker) notInAll(x *syntax.Selector, t Type, name string) {
 			lacks = v
 			continue
 		case m.Method || m.part || !c.sharesFields(v):
-			return
+			if !ok || m.Method {
+				return
+			}
+			have++ // V does not look for it there
 		case have == 0:
 			first, in = m.Type, v
 		case known(first) && known(m.Type) && !identical(first, m.Type):
