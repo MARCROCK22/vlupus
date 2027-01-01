@@ -341,7 +341,7 @@ func (c *checker) assignableDepth(to, from Type, depth int) bool {
 		return next(t.Elem, from)
 	}
 	tu, fu := c.under(to), c.under(from)
-	if tu == nil || fu == nil || identical(tu, fu) || isInline(tu) || isInline(fu) {
+	if tu == nil || fu == nil || identical(tu, fu) || isInline(tu) && isInline(fu) {
 		return true
 	}
 	if from == None {

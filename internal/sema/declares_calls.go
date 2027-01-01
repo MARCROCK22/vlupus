@@ -2,7 +2,6 @@ package sema
 
 import (
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/MARCROCK22/vlupus/internal/syntax"
@@ -115,7 +114,7 @@ func (c *checker) saysMut(x syntax.Expr, truth bool) {
 			if _, known := c.castOf(path(y.X)); known || !c.saidMut(y.X) {
 				return
 			}
-			if t := c.typeWritten(y.Y); known(t) && !c.isInterface(t) {
+			if t := c.typeWritten(y.Y); known(t) && t != None && !c.isInterface(t) {
 				src := c.unit.File.Src
 				c.errorf(y.X, "mut", "`"+src[y.X.Pos():y.X.End()]+"` can change, so the test has to say it: `mut "+src[y.Pos():y.End()]+"`")
 			}
@@ -188,7 +187,7 @@ func isTest(name string) bool {
 }
 
 // untested calls f for a file for tests that has none.
-func (in *Info) untested(again []*Info, f func(*Unit, Diag)) {
+func (in *Info) untested(f func(*Unit, Diag)) {
 	if !isTestFile(filepath.Base(in.Unit.Path)) {
 		return
 	}
@@ -198,9 +197,6 @@ func (in *Info) untested(again []*Info, f func(*Unit, Diag)) {
 		case *syntax.ComptimeIfDecl:
 			return // it may have them
 		case *syntax.FnDecl:
-			if slices.ContainsFunc(again, func(a *Info) bool { return a.was == d }) {
-				return // what it is called now is not known
-			}
 			if d.Receiver == nil && d.Static == nil && isTest(d.Name.Name) {
 				return
 			}

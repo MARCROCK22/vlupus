@@ -535,6 +535,12 @@ func (c *checker) define(s *syntax.DefineStmt) {
 	switch {
 	case len(s.Rhs) == len(s.Vars):
 		for i, r := range s.Rhs {
+			if len(s.Vars) > 1 {
+				c.defining = s.Vars[:i]
+				if len(defining) > 0 { // in a block that is the value of another one
+					c.defining = slices.Concat(defining, c.defining)
+				}
+			}
 			t := c.exprValued(r, nil)
 			c.notType(r, t)
 			c.lends(r, s.Vars[i].Mut)
@@ -564,6 +570,7 @@ func (c *checker) define(s *syntax.DefineStmt) {
 	case len(s.Rhs) == 1:
 		if len(s.Vars) > 1 {
 			c.several, _ = s.Rhs[0].(*syntax.If)
+			c.defining = defining // one call gives them all
 		}
 		t := c.exprValued(s.Rhs[0], nil)
 		c.mustHandleAll(s.Rhs[0], t)
@@ -827,7 +834,6 @@ func bare(x syntax.Expr) syntax.Expr {
 func (c *checker) initial(x syntax.Expr, t Type) Type {
 	switch t := t.(type) {
 	case *typeValue, *moduleRef:
-		c.withoutBody(x)
 		return nil
 	case *Result:
 		c.mustHandle(x, t)
@@ -1008,6 +1014,7 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 		rt := c.exprValued(r, lt)
 		c.elseless(r)
 		if _, isType := rt.(*typeValue); isType {
+			c.withoutBody(r)
 			rt = nil
 		}
 		if i >= len(s.Lhs) || len(s.Rhs) != len(s.Lhs) {
@@ -1161,6 +1168,9 @@ func (c *checker) returnStmt(s *syntax.Return) {
 	}
 	for _, r := range s.Results {
 		t := c.exprValued(r, ret)
+		if _, isType := t.(*typeValue); isType {
+			c.withoutBody(r)
+		}
 		c.returned(r, ret)
 		if len(s.Results) == 1 {
 			c.assignReturn(r, ret, t)

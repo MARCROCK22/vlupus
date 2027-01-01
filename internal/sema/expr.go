@@ -49,6 +49,9 @@ func (c *checker) gives(x syntax.Expr, want Type) Type {
 // functions, and takes the ones that it writes as a struct.
 func (c *checker) notType(x syntax.Expr, t Type) {
 	v, ok := t.(*typeValue)
+	if ok {
+		c.withoutBody(x)
+	}
 	id, isName := x.(*syntax.Ident)
 	if !ok || !isName || len(c.tparams) > 0 || !known(v.T) {
 		return
@@ -1778,7 +1781,7 @@ func (c *checker) structLit(x *syntax.StructLit, want Type) Type {
 		inner, _ := unwrap(want)
 		if n, ok := c.under(inner).(*Named); ok && n.Name == inlineStruct {
 			t = n
-		} else if n == nil {
+		} else {
 			return c.inlineOf(x)
 		}
 	} else if x.Type != nil {
@@ -1944,6 +1947,10 @@ func (c *checker) fieldValues(x *syntax.StructLit, t, want Type) Type {
 			}
 		}
 		return t
+	case *Fn:
+		if c.under(t) == Type(u) { // and not a reference to it
+			c.noFnLit(x, t)
+		}
 	case *Named:
 		o := c.w.decl(c.pkg, u)
 		if o != nil && (o.Kind == StructObj) {
@@ -2558,6 +2565,10 @@ func (c *checker) builtin(x *syntax.Builtin, want Type) Type {
 		v := c.expr(a, want)
 		if i == 0 {
 			t = v
+		}
+		if x.Kind == syntax.KwDump && v == Void && len(c.tparams) == 0 && c.ruled() {
+			c.noValue(a)
+			return nil
 		}
 	}
 	switch x.Kind {

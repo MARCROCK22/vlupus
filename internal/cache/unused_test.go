@@ -125,3 +125,23 @@ pub fn show() string {
 	check("in a comment", edit(gone, "a.v", "println(3)", "// own()"), "a.v", "unused-constant limit", "unused-function helper", "unused-function own")
 	check("back", edit(gone, "a.v", "println(3)", "own()"), "a.v", "unused-constant limit", "unused-function helper")
 }
+
+// TestUntested edits a function of a file for tests that has none.
+func TestUntested(t *testing.T) {
+	dir := vtest.Write(t, "-- a_test.v --\nmodule main\n\nfn helper() {\n\tprintln(1)\n}\n")
+	path := filepath.Join(dir, "a_test.v")
+	s := cache.New(vtest.Config())
+	text := s.File(path).Text()
+	s = s.WithOpen(path, text, 1)
+	s.Problems(path)
+	i := strings.Index(text, "1)")
+	edited := s.WithEdited(s.File(path).Edited(i, i+1, "22"), 2)
+	if edited.Exact() == edited {
+		t.Fatal("all of the file was read again")
+	}
+	for _, s := range []*cache.Snapshot{s, edited, edited.Exact()} {
+		if got := s.Problems(path); len(got) != 1 || got[0].Code != "test" {
+			t.Errorf("got %v, want the error about a file with nothing to test", got)
+		}
+	}
+}

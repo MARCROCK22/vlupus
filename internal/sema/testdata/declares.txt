@@ -6475,6 +6475,36 @@ fn tests_that_say_mut(fixed Shifts, mut a Shifts, mut s ShiftSum, mut h ShiftHol
 	_ = a.n
 }
 
+struct Failed {
+	Error
+}
+
+fn run() ! {
+}
+
+fn errors_that_change() {
+	mut first := IError(none)
+	for _ in 0 .. 2 {
+		run() or {
+			if first is none {
+				first = err
+			}
+		}
+	}
+	if first !is none {
+		println(first.msg())
+	}
+	if first is none || first.code() == 1 {
+		return
+	}
+	if !(first !is none) {
+		return
+	}
+	if first is Failed { // ERROR `first` can change, so the test has to say it: `mut first is Failed`
+		println(first.msg())
+	}
+}
+
 -- interfaces_of_themselves.v --
 interface Selfish {
 	direct  Selfish // ERROR `Selfish` cannot have itself inside, as no value could be the first: use `?Selfish`
@@ -6594,4 +6624,321 @@ fn helps_to_test() int {
 }
 
 fn more_help() {
+}
+
+-- main_without_body.v --
+module main
+
+fn main() // ERROR `main` has no body: add what the program does, as in `fn main() { ... }`
+
+-- other_names_of_functions.v --
+module main
+
+type Step = fn ()
+
+type Walk = Step // ERROR `Step` is already another name for a function type: write the function type itself
+
+type Run = Walk
+
+type Maybe = ?Step
+
+type Steps = []Step
+
+type Ref = &Step
+
+type Keep[T] = fn (T) T
+
+type KeepInt = Keep[int] // ERROR `Keep[int]` is already another name for a function type: write the function type itself
+
+type Id = int
+
+type Other = Id
+
+type Mixed = Step | int
+
+fn main() {
+	_ := Step{} // ERROR `Step` is a function type: give a function, as in `fn () { ... }`
+	_ := &Step{} // ERROR `Step` is a function type: give a function, as in `fn () { ... }`
+	a := [Step{}] // ERROR `Step` is a function type: give a function, as in `fn () { ... }`
+	_ = a
+	_ := Id{}
+	_ := []Step{}
+	_ := map[string]Step{}
+	step := Step(fn () {})
+	step()
+}
+
+-- values_without_body.v --
+module main
+
+struct Button {
+	click  fn (x int) int = fn (x int) int // ERROR this function has no body: add one, as in `fn () { ... }`
+	press  fn (x int) int = fn (x int) int {
+		return x
+	}
+	others ?fn (int)
+}
+
+const plain = fn (x int) int // ERROR this function has no body: add one, as in `fn () { ... }`
+const whole = fn (x int) int {
+	return x
+}
+
+fn twice() fn (int) int {
+	return fn (x int) int // ERROR this function has no body: add one, as in `fn () { ... }`
+}
+
+fn takes(f fn (int) int) int {
+	return f(1)
+}
+
+fn same[T](x T) T {
+	return x
+}
+
+fn main() {
+	_ := Button{
+		click: fn (x int) int // ERROR this function has no body: add one, as in `fn () { ... }`
+	}
+	takes(fn (x int) int) // ERROR this function has no body: add one, as in `fn () { ... }`
+	mut f := fn (x int) int {
+		return x
+	}
+	f = fn (x int) int // ERROR this function has no body: add one, as in `fn () { ... }`
+	_ = f(1)
+	_ = fn (x int) int // ERROR this function has no body: add one, as in `fn () { ... }`
+	list := {
+		'a': fn (x int) int // ERROR this function has no body: add one, as in `fn () { ... }`
+	}
+	_ = list
+	_ := [1].map(fn (x int) int) // ERROR this function has no body: add one, as in `fn () { ... }`
+	_ = typeof[fn (x int) int]().name
+	_ = sizeof(fn (x int) int)
+	_ := []fn (x int) int{}
+	_ = same[fn (x int) int](f)
+}
+
+-- parameters_of_interface_methods.v --
+module main
+
+interface Par {
+	put(char u8) ! // ERROR `char` is a type, and nothing else can have its name
+	other(string u8, int int) ! // ERROR `string` is a type, and nothing else can have its name // ERROR `int` is a type, and nothing else can have its name
+	third(rune rune) // ERROR `rune` is a type, and nothing else can have its name
+	fourth(string)
+	fifth(a int, b int)
+	sixth(f fn (int u8))
+mut:
+	seventh(mut u8 Par) // ERROR `u8` is a type, and nothing else can have its name
+	eighth(mut par Par)
+}
+
+interface Box[T] {
+	set(map T) // ERROR `map` is a type, and nothing else can have its name
+	get(key string) T
+}
+
+fn C.takes(int u8, string int)
+
+fn main() {
+}
+
+-- dumps_of_nothing.v --
+module main
+
+fn nothing() {
+}
+
+fn fails() ! {
+}
+
+fn one() int {
+	return 1
+}
+
+fn any_of[T](x T) {
+	_ = x
+	dump(nothing())
+}
+
+fn main() {
+	dump(nothing()) // ERROR `nothing()` does not return a value
+	_ = dump(nothing()) // ERROR `nothing()` does not return a value
+	dump(fails() or { return }) // ERROR `fails()` does not return a value
+	dump(println('a')) // ERROR `println()` does not return a value
+	dump(nothing)
+	_ = dump(one()) + 1
+	any_of(1)
+}
+
+-- structs_without_name.v --
+module main
+
+struct Point {
+	x int
+}
+
+type Place = Point
+
+type Shape = Point | int
+
+interface Any {
+}
+
+interface Moves {
+	move()
+}
+
+struct Box {
+mut:
+	at    Point
+	place Place
+	maybe ?Point
+	list  []Point
+	ref   &Point = unsafe { nil }
+	shape Shape
+	any   Any
+	in    struct {
+		x int
+	}
+	deep  struct {
+		x struct {
+			y int
+		}
+	} = struct {
+		x: struct {
+			y: 1
+		}
+	}
+	few   []struct {
+		x int
+	}
+	names map[string]struct {
+		x int
+	}
+	maybe2 ?struct {
+		x int
+	}
+}
+
+fn takes(p Point) {
+	_ = p
+}
+
+fn many(p ...Point) {
+	_ = p
+}
+
+fn takes_any(a Any) {
+	_ = a
+}
+
+fn same[T](x T) T {
+	return x
+}
+
+fn gives() Point {
+	return struct { x: 1 } // ERROR return value: expected `Point`, not `struct`
+}
+
+fn may_give() ?Point {
+	return struct { x: 1 } // ERROR return value: expected `?Point`, not `struct`
+}
+
+fn gives_two() (int, Point) {
+	return 1, struct { x: 1 } // ERROR return value: expected `Point`, not `struct`
+}
+
+fn gives_any() Any {
+	return struct { x: 1 }
+}
+
+fn gives_same() struct { x int } {
+	return struct { x: 1 }
+}
+
+fn main() {
+	takes(struct { x: 1 }) // ERROR `takes` expects `Point` for `p`, not `struct`
+	many(struct { x: 1 }) // ERROR `many` expects `Point` for `p`, not `struct`
+	takes_any(struct { x: 1 })
+	_ = same(struct { x: 1 })
+	_ = same[Point](struct { x: 1 }) // ERROR `same[Point]` expects `Point` for `x`, not `struct`
+	_ := Box{ at: struct { x: 1 } } // ERROR field `at`: expected `Point`, not `struct`
+	_ := Box{ place: struct { x: 1 } } // ERROR field `place`: expected `Place`, not `struct`
+	_ := Box{ maybe: struct { x: 1 } } // ERROR field `maybe`: expected `?Point`, not `struct`
+	_ := Box{ list: [struct { x: 1 }] } // ERROR element: expected `Point`, not `struct`
+	_ := Box{ ref: &struct { x: 1 } } // ERROR field `ref`: expected `&Point`, not `&struct`
+	_ := Box{ shape: struct { x: 1 } } // ERROR field `shape`: expected `Shape`, not `struct`
+	_ := Box{ any: struct { x: 1 } }
+	_ := Box{ in: struct { x: 1 } }
+	_ := Box{ in: Point{ x: 1 } } // ERROR field `in`: expected `struct`, not `Point`
+	_ := Box{ deep: struct { x: struct { y: 1 } } }
+	_ := Box{ few: [struct { x: 1 }] }
+	_ := Box{ few: [Point{ x: 1 }] } // ERROR element: expected `struct`, not `Point`
+	_ := Box{ names: { 'a': struct { x: 1 } } }
+	_ := Box{ names: { 'a': Point{ x: 1 } } } // ERROR value: expected `struct`, not `Point`
+	_ := Box{ maybe2: struct { x: 1 } }
+	_ := Box{ maybe2: Point{ x: 1 } } // ERROR field `maybe2`: expected `?struct`, not `Point`
+	mut b := Box{}
+	b.at = struct { x: 2 } // ERROR assignment: expected `Point`, not `struct`
+	b.in = struct { x: 2 }
+	b.in = Point{} // ERROR assignment: expected `struct`, not `Point`
+	b.at = b.in // ERROR assignment: expected `Point`, not `struct`
+	b.in = b.in
+	b.any = b.in
+	mut alone := struct { x: 1 }
+	alone = struct { x: 2 }
+	alone = Point{} // ERROR assignment: expected `struct`, not `Point`
+	alone.x = 3
+	alone.y = 3 // ERROR `struct` has no field or method `y`
+	takes(alone) // ERROR `takes` expects `Point` for `p`, not `struct`
+	takes(Point{ x: alone.x })
+	mut points := []Point{}
+	points << struct { x: 1 } // ERROR cannot append `struct` to `[]Point`
+	points << Point{}
+	_ := Point(struct { x: 1 }) // ERROR `struct` cannot be cast to the struct `Point`
+	_ := Any(struct { x: 1 })
+	_ := Moves(struct { x: 1 }) // ERROR `struct` does not implement `Moves`: it has no method `move`
+	_ := [Point{}, struct { x: 1 }] // ERROR this array holds `Point`, not `struct`
+	_ := [struct { x: 1 }, struct { x: 2 }]
+	_ := same(alone) == alone
+}
+
+-- several_at_once.v --
+module main
+
+fn two(a int) (int, int) {
+	return a, 1
+}
+
+fn first() {
+	a, b := b, 1 // ERROR undefined name `b`
+	_, _ = a, b
+}
+
+fn second() {
+	c, d := c, 1 // ERROR undefined name `c`
+	_, _ = c, d
+}
+
+fn third() {
+	e, f := two(e) // ERROR undefined name `e`
+	_, _ = e, f
+}
+
+fn fourth() {
+	g, h := 1, h // ERROR undefined name `h`
+	_, _ = g, h
+}
+
+fn fifth() {
+	i, j, k := 1, k, i // ERROR undefined name `k`
+	_, _, _ = i, j, k
+}
+
+fn main() {
+	a, b := 1, a
+	c, d := two(a)
+	e, f, g := 1, e + 1, e + f
+	_, _, _, _, _, _, _ = a, b, c, d, e, f, g
 }

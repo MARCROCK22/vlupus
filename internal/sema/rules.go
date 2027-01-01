@@ -164,6 +164,9 @@ func (c *checker) special(d *syntax.FnDecl, ret Type) {
 		if gives {
 			c.rule(d.Name, Error, "signature", "`main` returns nothing: `exit` gives the code of the program")
 		}
+		if d.Body == nil {
+			c.rule(d.Name, Error, "body", "`main` has no body: add what the program does, as in `fn main() { ... }`")
+		}
 	case "init":
 		if len(d.Params) > 0 {
 			return

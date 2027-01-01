@@ -28,7 +28,7 @@ func (c *checker) held(to, from Type, how holder) bool {
 		return true
 	}
 	a, b := c.under(to), c.under(from)
-	if a == nil || b == nil || isInline(a) || isInline(b) || identical(a, b) {
+	if a == nil || b == nil || isInline(a) && isInline(b) || identical(a, b) {
 		return true
 	}
 	if isForeign(a) || isForeign(b) {

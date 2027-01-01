@@ -51,7 +51,9 @@ type Object struct {
 	loose bool // it is assigned to, and nobody declared it
 	far   bool // V has it for a reference to its type, as in `for mut x in &list`
 	locks bool // its elements are `shared`
-	Type  Type // of locals and fields; use World.TypeOf otherwise
+	// received marks a variable that a select gives its value: V does not mind that it can change.
+	received bool
+	Type     Type // of locals and fields; use World.TypeOf otherwise
 	// Import is the key of the package a ModuleObj stands for, "" if not found.
 	Import string
 	// Magic marks names that exist without being written, such as `it` or `err`.
@@ -67,7 +69,6 @@ type Object struct {
 	ref      bool
 	inner    bool      // that reference holds another one, as for a list of pointers
 	captured bool      // the copy that a closure has of a variable
-	received bool      // a select gives it its value, and V does not mind that it can change
 	near     []*Object // the types declared inside the same function, for a local type
 }
 

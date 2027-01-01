@@ -457,6 +457,10 @@ func (c *checker) aliasRules(d *syntax.TypeDecl, o *Object) {
 			if len(v) != 1 {
 				return
 			}
+			if _, isFn := v[0].(*Fn); isFn && i == 0 {
+				c.rule(x, Error, "type", "`"+c.fmt(t)+"` is already another name for a function type: write the function type itself")
+				return
+			}
 			u = v[0]
 		}
 	}
@@ -503,6 +507,13 @@ func (c *checker) interfaceRules(d *syntax.InterfaceDecl, o *Object) {
 			return isFn && f.Name == name
 		}) {
 			c.rule(m.Name, Error, "redefined", "there is already a field `"+name+"` that can be called")
+		}
+	}
+	for _, m := range d.Methods {
+		for _, p := range m.Params {
+			if p.Name != nil {
+				c.notReserved(p.Name)
+			}
 		}
 	}
 	for i, f := range d.Fields {
