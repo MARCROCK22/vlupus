@@ -79,7 +79,7 @@ func (c *checker) ofLiteral(x *syntax.Unary, at syntax.Expr) bool {
 	}
 	p, inside := x.X.(*syntax.Paren)
 	if inside {
-		if _, ok := p.X.(*syntax.StructLit); ok {
+		if l, ok := p.X.(*syntax.StructLit); ok && !holdsMany(l.Type) {
 			c.rule(p, Warning, "parentheses", "`&` needs no parentheses here: write `&"+c.text(p.X)+"`")
 		}
 	}
@@ -107,7 +107,7 @@ func (c *checker) ofLiteral(x *syntax.Unary, at syntax.Expr) bool {
 			if of == at || c.inMap(at) {
 				return false
 			}
-			if _, isList := y.Type.(*syntax.ArrayType); !called && !isList && !c.unread() {
+			if !called && !holdsMany(y.Type) && !c.unread() {
 				c.rule(x, Error, "address", "`"+c.text(at)+"` makes a value only to read a part of it: write what that has")
 				return true
 			}
@@ -115,6 +115,15 @@ func (c *checker) ofLiteral(x *syntax.Unary, at syntax.Expr) bool {
 		}
 		return false
 	}
+}
+
+// holdsMany reports whether x is the type of a list, a map or a channel, as it is written in a literal.
+func holdsMany(x syntax.Expr) bool {
+	switch x.(type) {
+	case *syntax.ArrayType, *syntax.MapType, *syntax.ChanType:
+		return true
+	}
+	return false
 }
 
 // optionalField reports x, a reference to at, a field with an option, if it is in an element of a list that can move.

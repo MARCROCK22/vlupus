@@ -129,7 +129,9 @@ func (c *checker) withoutSlot(a *syntax.Arg, t, at Type, f *Object) bool {
 }
 
 // plainlyOrUnsafe is plain for what an `unsafe` block does not change.
-func (c *checker) plainlyOrUnsafe() bool { return len(c.tparams) == 0 && !c.silent() && !c.unread() }
+func (c *checker) plainlyOrUnsafe() bool {
+	return len(c.tparams) == 0 && c.given == nil && !c.silent() && !c.unread()
+}
 
 // unchangeable reports x, that a method called name changes, if it is a value that is in no variable.
 func (c *checker) unchangeable(x syntax.Expr, name string) {

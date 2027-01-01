@@ -353,6 +353,9 @@ func (c *checker) push(x *syntax.Binary, lt Type, arr *Array) {
 	if rt == Nil && c.besideNil(x, lt, rt) || arr.Elem != nil && isAddress(c.under(arr.Elem)) && c.notReference(x.Y, arr.Elem, rt, "element") {
 		return
 	}
+	if c.notFar(x.Y, arr.Elem, rt, arr) {
+		return
+	}
 	if !c.locksItself(x.X) {
 		c.mutable(x.X, "append to it")
 		c.fixedFields(x.X)
@@ -552,6 +555,7 @@ func (c *checker) define(s *syntax.DefineStmt) {
 			t := c.exprValued(r, nil)
 			c.notType(r, t)
 			c.unsafeNone(r)
+			c.assignsGeneric(r)
 			c.lends(r, s.Vars[i].Mut)
 			if _, isLit := r.(*syntax.StructLit); !isLit && s.Vars[i].Mut && len(s.Vars) == 1 && c.safely() {
 				c.lendsBelow(r)
@@ -1061,6 +1065,9 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 		if _, isType := rt.(*typeValue); isType {
 			rt = nil
 		}
+		if l, ok := r.(*syntax.FnLit); ok && len(l.TypeParams) > 0 { // V does not compare it
+			rt = nil
+		}
 		if i >= len(s.Lhs) || len(s.Rhs) != len(s.Lhs) {
 			continue
 		}
@@ -1086,6 +1093,9 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 			var o *Object
 			if id != nil {
 				o, _ = c.local(Plain(id.Name))
+			}
+			if c.storesReference(s.Lhs[i], r, lt, rt) {
+				continue
 			}
 			if o == nil || !o.far || rt != Nil {
 				c.assign(r, lt, rt, "assignment")
@@ -1164,6 +1174,9 @@ func (c *checker) lhs(x syntax.Expr, op syntax.Kind) Type {
 			return c.record(x, t.Elem)
 		}
 		return nil
+	}
+	if m, ok := x.(*syntax.MutExpr); ok { // V takes a, mut b = 1, 2
+		c.mayMut = m
 	}
 	if c.casts == 0 {
 		return c.value(x, nil)

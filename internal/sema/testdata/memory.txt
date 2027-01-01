@@ -3035,10 +3035,14 @@ fn allowed() {
 	}
 	mut other := mut list
 	other << 1
+	mut i := 1
+	mut j := 1
+	i, mut j = 2, 3
+	println('${i} ${j}')
 	a := mut place()
 	mut b := if list.len > 1 { mut list } else { [2] }
 	b << 1
-	for i := mut list[0]; i < 1; i++ {
+	for i := mut list[0]; i < 1; i++ { // ERROR `i` is already defined, use `=` to assign to it
 		println(i)
 	}
 	println(a)
@@ -3094,6 +3098,11 @@ fn main() {
 module main
 
 fn C.keep(p voidptr)
+
+fn C.va_start(voidptr, voidptr)
+
+@[typedef]
+struct C.va_list {}
 
 struct Point {
 	x    int
@@ -3236,6 +3245,8 @@ fn in_c() {
 	C.keep(far())
 	C.keep(number)
 	C.keep(unsafe { nil })
+	list_of := C.va_list{}
+	C.va_start(list_of, n)
 	C.keep(n) // ERROR a `voidptr` refers to something: pass `&n`
 	C.keep(text) // ERROR a `voidptr` refers to something: pass `&text`
 	C.keep(list) // ERROR a `voidptr` refers to something: pass `&list`
@@ -3313,6 +3324,8 @@ fn methods() {
 	println(takes(a) + takes(b) + takes(c.x) + takes(d))
 	e := &(Outer{}) // WARNING `&` needs no parentheses here: write `&Outer{}`
 	println(e)
+	g := &([2]int{})
+	println(g)
 }
 
 fn elements(list []Outer) {
@@ -3456,7 +3469,7 @@ interface Named {
 	x int
 }
 
-type Shape = Point | int
+type Shape = Point | int | string
 type Names = map[string]int
 type Text = string
 
@@ -3477,6 +3490,7 @@ struct Given {
 	d ?&Point        = &Point{} // ERROR a reference alone is no value for the option of a field: write `?&Point(&Point{})`
 	e Named          = &Point{}
 	f &Point         = unsafe { nil }
+	k &Named         = unsafe { nil }
 	g map[string]int = names.clone()
 mut:
 	h []int          = numbers
@@ -3499,6 +3513,8 @@ fn casts(s string, t Text) {
 	println(byteptr(t)) // ERROR a string cannot be cast to `byteptr`: what it has is in its field `str`
 	println(&int(s)) // ERROR a string cannot be cast to `&int`: what it has is in its field `str`
 	println(&Text(s))
+	println(&Shape('a'))
+	println(&Shape(s))
 	println(&Names({ // ERROR a map is a value, and `&Names` a reference: use `Names(...)`, and `&` on the variable that keeps it
 		'a': 1
 	}))
@@ -3535,4 +3551,188 @@ fn main() {
 	lists(&Point{})
 	println(nones())
 	println(compared(1))
+}
+-- values_for_references.v --
+module main
+
+struct Point {
+mut:
+	x int
+}
+
+struct Board {
+	points []&Point
+	raw    []voidptr
+	named  []&Named
+}
+
+interface Named {
+	x int
+}
+
+fn point() Point {
+	return Point{}
+}
+
+fn far() &Point {
+	return &Point{}
+}
+
+fn (p Point) keep(mut list []&Point) {
+	list << p // ERROR cannot append `Point` to `[]&Point`: it holds references
+}
+
+fn (p &Point) keep_far(mut list []&Point) {
+	list << p
+}
+
+fn lends(mut list []&Point, mut p Point) {
+	list << p
+}
+
+fn of_any[T](mut list []&T, t T) {
+	list << t
+}
+
+fn appends() {
+	mut list := []&Point{}
+	mut numbers := []&int{}
+	mut raw := []voidptr{}
+	mut named := []&Named{}
+	p := Point{}
+	n := 1
+	list << &p
+	list << far()
+	list << [far()]
+	named << p
+	raw << &p
+	raw << point
+	numbers << &n
+	list << p // ERROR cannot append `Point` to `[]&Point`: it holds references
+	list << Point{} // ERROR cannot append `Point` to `[]&Point`: it holds references
+	list << point() // ERROR cannot append `Point` to `[]&Point`: it holds references
+	list << [Point{}] // ERROR cannot append `[]&Point` to `[]&Point`: it holds references
+	list << unsafe { Point{} } // ERROR cannot append `Point` to `[]&Point`: it holds references
+	list << *far() // ERROR cannot append `Point` to `[]&Point`: it holds references
+	numbers << n // ERROR cannot append `int` to `[]&int`: it holds references
+	raw << p // ERROR cannot append `Point` to `[]voidptr`: it holds references
+	raw << 'a' // ERROR cannot append `string` to `[]voidptr`: it holds references
+	raw << n // ERROR cannot append `int` to `[]voidptr`: it holds references
+	p.keep(mut list)
+	p.keep_far(mut list)
+	mut q := Point{}
+	lends(mut list, mut q)
+	of_any(mut list, p)
+	println('${list.len} ${raw.len} ${named.len} ${numbers.len}')
+}
+
+fn literals() {
+	p := Point{}
+	println(Board{
+		points: [p]
+		named:  [&Point{}, p]
+	})
+	println(Board{
+		points: [&Point{}, p] // ERROR this array holds `&Point`, not `Point`
+	})
+	println(Board{
+		raw: [voidptr(0), &p]
+	})
+	println(Board{
+		raw: [p] // ERROR this array holds `voidptr`, not `Point`
+	})
+	println(Board{
+		raw: [0] // ERROR this array holds `voidptr`, not `int`
+	})
+}
+
+fn stored(mut kept Point, from &Point) {
+	mut to := &Point{}
+	mut text := &u8(unsafe { nil })
+	mut inner := &to
+	unsafe {
+		*to = *from
+		*to = kept
+		*inner = from
+		*text = c'a'
+		*to = from // ERROR this is a reference, and `*to` takes the value: use `*from`
+		*to = &Point{} // ERROR this is a reference, and `*to` takes the value: use `Point{}`
+		*to = far() // ERROR this is a reference, and `*to` takes the value: use `*far()`
+	}
+	println('${to} ${text} ${inner}')
+}
+
+fn main() {
+	appends()
+	literals()
+	mut p := Point{}
+	stored(mut p, &Point{})
+}
+-- generic_closures.v --
+module main
+
+struct Box[T] {
+	value T
+}
+
+fn run(f fn ()) {
+	f()
+}
+
+fn captures[T](t T, list []T, n int, more ...T) {
+	a := t
+	run(fn [t] () { // ERROR the type of `t` depends on `T`, so the closure needs it too: `fn [...] [T] (...)`
+		println(t)
+	})
+	run(fn [list, n] () { // ERROR the type of `list` depends on `T`, so the closure needs it too: `fn [...] [T] (...)`
+		println('${list} ${n}')
+	})
+	f := fn [n, t] () { // ERROR the type of `t` depends on `T`, so the closure needs it too: `fn [...] [T] (...)`
+		println('${n} ${t}')
+	}
+	f()
+	run(fn [t] [T]() {
+		println(t)
+	})
+	run(fn [a, n] () {
+		println('${a} ${n}')
+	})
+	run(fn [more] () {
+		println(more)
+	})
+}
+
+fn (b Box[T]) show() {
+	run(fn [b] () { // ERROR the type of `b` depends on `T`, so the closure needs it too: `fn [...] [T] (...)`
+		println(b.value)
+	})
+}
+
+fn twice(n int) int {
+	return n * 2
+}
+
+fn held() {
+	n := 1
+	mut g := twice
+	f := fn [T](t T) T { // ERROR a variable cannot hold a function with type parameters: declare it with a name
+		return t
+	}
+	h := fn [n] [T](t T) int { // ERROR a variable cannot hold a function with type parameters: declare it with a name
+		println(t)
+		return n
+	}
+	g = fn (x int) int {
+		return x
+	}
+	println('${f(1)} ${h(1)} ${g(1)}')
+	fn [T](t T) {
+		println(t)
+	}(1)
+}
+
+fn main() {
+	captures(1, [1], 1, 2)
+	Box[int]{}.show()
+	held()
 }

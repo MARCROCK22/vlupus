@@ -2254,7 +2254,8 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 		}
 		switch {
 		case c.shorter(e, elem, t):
-		case i > 0 && wanted == nil && c.mixesReferences(e, first, t):
+		case i > 0 && (wanted == nil || isFar(first) && identical(wanted, first)) && c.mixesReferences(e, first, t):
+		case wanted == Voidptr && c.notAddress(e, t):
 		case wanted != nil:
 			c.assign(e, wanted, t, "element")
 		case i == 0:
@@ -2456,6 +2457,7 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 			c.in(place{direct: true}, func() { c.stmts(x.Body.Stmts) })
 			c.missingReturn(syntax.Span{P: int32(x.Pos()), E: int32(x.Pos()) + 2}, x.Body, ret, false)
 			c.uncaptured(x, captures)
+			c.genericCapture(x, captures)
 		}
 		c.fn, c.loops, c.labels = old, loops, labels
 		c.close(s)

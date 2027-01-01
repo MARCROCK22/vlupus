@@ -627,7 +627,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 				c.mustUnwrap(a.X, r)
 			} else if foreign && !variadic && obj != nil && obj.Lang == "C" && c.misfits(pt, at) && c.decides(obj) {
 				c.misfit(a.X, pt, at, name, p, pos)
-			} else if pt == Voidptr && foreign && !variadic && obj != nil && obj.Lang == "C" && c.decides(obj) {
+			} else if pt == Voidptr && foreign && !variadic && obj != nil && obj.Lang == "C" && c.decides(obj) && !strings.HasPrefix(obj.Name, "C.va_") && !strings.HasPrefix(obj.Name, "va_") {
 				c.withoutPlace(a, at, true)
 			}
 			continue
