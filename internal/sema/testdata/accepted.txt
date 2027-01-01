@@ -4263,3 +4263,138 @@ fn main() {
 	present := 6
 	println([shared present])
 }
+-- asked_in_a_branch_for_several.v --
+struct HoldsA {
+	n    int
+	base Held
+}
+
+struct HoldsB {
+	n    int
+	s    string
+	base Held
+}
+
+type Held = bool | int | string
+type HoldsAny = HoldsA | HoldsB | int | string
+type NumberOrText = f64 | i16 | string | u8
+
+interface OfN {
+	n int
+}
+
+fn asks_what_it_is(x HoldsAny) bool {
+	match x {
+		int, string {
+			if x is int {
+				println('a number')
+			} else if x !is string {
+				return false
+			}
+			match x {
+				int { println(1) }
+				else { println(2) }
+			}
+			return x is string
+		}
+		HoldsA, HoldsB {
+			if x is HoldsA || x.n == 1 {
+				println(x.n)
+			}
+			if x.base is int {
+				println(x.base - 4)
+			}
+			match x.base {
+				int { println(x.base - 4) }
+				string { println(x.base.len) }
+				else {}
+			}
+			y := x.base
+			if y is int {
+				println(y + 1)
+			}
+			println((x.base as int) + 1)
+			return x is HoldsA
+		}
+	}
+}
+
+fn asks_what_has_n(x OfN) bool {
+	match x {
+		HoldsA, HoldsB { return x is HoldsA }
+		else { return false }
+	}
+}
+
+fn casts_each(x NumberOrText) int {
+	match x {
+		f64, i16, u8 {
+			println(isize(x))
+			println(usize(x))
+			println(u8(u16(x)))
+			return int(x)
+		}
+		string { return x.int() }
+	}
+}
+
+fn takes_addresses(text string, maybe ?int, list []int) ?int {
+	a := ?&string(text)
+	b := ?&int(maybe)
+	c := ?&[]int(list)
+	println(*(a?))
+	println((c?).len)
+	return *(b?)
+}
+-- takes_the_address_of_what_it_casts.v --
+struct HasPlace {
+	n int
+}
+
+type PlaceToo = HasPlace
+
+struct KeepsPlace {
+	at &PlaceToo
+}
+
+interface SomePlace {
+	n int
+}
+
+fn place_of(h HasPlace) &PlaceToo {
+	return &PlaceToo(h)
+}
+
+fn place_or(h HasPlace, c bool) ?&HasPlace {
+	if c {
+		return none
+	}
+	return ?&HasPlace(h)
+}
+
+fn either_place(h &HasPlace, c bool) int {
+	p := if c { place_or(*h, c) } else { h }
+	return (p or { h }).n
+}
+
+fn either_interface(h &SomePlace, c bool) int {
+	p := if c { h } else { *h }
+	return p.n
+}
+
+fn list_of(a array) []int {
+	return unsafe { []int(a) }
+}
+
+fn main() {
+	h := HasPlace{1}
+	mut at := &PlaceToo(h)
+	at = &PlaceToo(HasPlace{2})
+	k := KeepsPlace{
+		at: &PlaceToo(h)
+	}
+	all := [&PlaceToo(h)]
+	println('${at.n} ${k.at.n} ${all.len} ${place_of(h).n}')
+	println(either_place(&h, true) + either_interface(&SomePlace(h), false))
+	println(list_of(unsafe { []int(array{}) }).len)
+}
