@@ -214,6 +214,9 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 			} else if c.fn != nil && c.fn.self != nil {
 				c.again(p)
 			}
+			if c.shares() {
+				c.needsLock(p)
+			}
 		}
 		for _, w := range x.Formats { // V only looks at a name, and goes without the rest
 			name := w
@@ -240,6 +243,8 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		if m != nil && m.Method && !typed {
 			c.bareMethod(x, m.Obj)
 		}
+		c.boundMethod(x, m, c.recv)
+		c.readsUnion(x, m, c.recv)
 		t = c.wider(x, t, want)
 		return t
 	case *syntax.Call:
@@ -287,6 +292,7 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 				c.receiving = true
 				c.stmt(b.Comm)
 				c.receiving = false
+				c.waitsFor(b.Comm)
 			}
 			c.blockIn(b.Body, place{loop: c.place.loop, value: c.place.value, unseen: c.place.unseen, direct: true})
 			c.close(s)
@@ -305,15 +311,20 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		}
 		return t
 	case *syntax.Lock:
-		n := c.lock(x)
+		unlock := c.locking(x)
 		t, ends := c.blockValue(x.Body, want)
-		c.locked = c.locked[:n]
+		unlock()
 		if ends {
 			return nil
 		}
 		return t
 	case *syntax.Spawn:
+		calls := 0
+		if c.info != nil {
+			calls = len(c.info.calls)
+		}
 		t := c.value(x.X, nil)
+		c.spawned(x, calls)
 		return &Thread{t}
 	case *syntax.Builtin:
 		return c.builtin(x, want)
@@ -564,8 +575,10 @@ func (c *checker) ident(x *syntax.Ident) Type {
 		return &typeValue{b}
 	}
 	o := c.lookup(name)
-	if script := strings.HasSuffix(c.unit.Path, ".vsh"); o != nil && c.pkg != o.Pkg && (o.Pkg == c.w.Builtin || script && x != c.callee) {
-		if m, im := c.module(name); im != nil { // an import comes before what builtin has, or os in a script
+	if script := strings.HasSuffix(c.unit.Path, ".vsh"); o != nil && (c.pkg != o.Pkg && (o.Pkg == c.w.Builtin || script && x != c.callee) ||
+		c.pkg == o.Pkg && o.Unit != c.unit && strings.HasPrefix(c.unit.File.Src[x.End():], ".")) {
+		// an import comes before what builtin has, or os in a script, and before the names of other files if a dot follows
+		if m, im := c.module(name); im != nil {
 			c.useModule(x, m, im)
 			return m
 		}
@@ -656,18 +669,6 @@ func (c *checker) ident(x *syntax.Ident) Type {
 	}
 	c.errorf(x, "undefined", "undefined name `"+name+"`")
 	return nil
-}
-
-// lock reads what a lock is taken on. It returns how many there were before.
-func (c *checker) lock(x *syntax.Lock) int {
-	n := len(c.locked)
-	for _, e := range x.Exprs {
-		c.value(e, nil)
-		if p := path(e); p != "" {
-			c.locked = append(c.locked, p)
-		}
-	}
-	return n
 }
 
 // global finds a `__global` of an imported module, which needs no qualifier.
@@ -1395,6 +1396,7 @@ func (c *checker) moduleMember(x *syntax.Selector, m *moduleRef, name string) Ty
 
 func (c *checker) index(x *syntax.Index) Type {
 	c.typeArgs, c.recvArgs = x, nil
+	sure := c.sure == x || c.asked == x
 	xt := c.expr(x.X, nil)
 	fixed := c.recvArgs
 	c.typeArgs, c.recvArgs = nil, nil
@@ -1467,6 +1469,7 @@ func (c *checker) index(x *syntax.Index) Type {
 		xt = inner
 	}
 	u := c.under(xt)
+	c.indexed(x, u)
 	if _, ok := u.(*Fn); ok { // cb[T], where the type of cb has a name
 		for _, a := range x.Args {
 			c.mute++
@@ -1493,6 +1496,9 @@ func (c *checker) index(x *syntax.Index) Type {
 		elem = t.Elem
 		if isRange {
 			elem = xt
+			if _, ok := c.under(xt).(*Pointer); ok { // part of what it refers to
+				elem = u
+			}
 		}
 	case *Fixed:
 		elem = t.Elem
@@ -1501,6 +1507,9 @@ func (c *checker) index(x *syntax.Index) Type {
 		}
 	case *Map:
 		key, elem = t.Key, t.Val
+		if !sure {
+			c.absent(x, elem)
+		}
 	case *Pointer:
 		elem = c.w.unaliased(c.pkg, t.Elem)
 		if isRange {
@@ -1520,6 +1529,8 @@ func (c *checker) index(x *syntax.Index) Type {
 		case isNumber(t) || t == Bool:
 			c.errorf(x, "index", "`"+c.fmt(settle(xt))+"` cannot be indexed")
 		}
+	case *Chan, *Thread:
+		c.errorf(x, "index", "`"+c.fmt(settle(xt))+"` cannot be indexed")
 	case *Fn: // of a variable: f[int]
 		for _, a := range x.Args {
 			c.mute++
@@ -1640,7 +1651,14 @@ func (c *checker) postfix(x *syntax.Postfix) Type {
 	case syntax.Inc, syntax.Dec:
 		c.target(x.X, x.Op)
 		c.mutable(x.X, "change it")
-		if b, ok := c.under(t).(*Basic); ok && (b == String || b == Bool) {
+		c.fixedFields(x.X)
+		if c.shares() {
+			c.changesUnlocked(x.X, stepped)
+		}
+		if !c.unfollowed(x.X, t, true) {
+			c.movesBy(x, x.X, x.Op, t, nil)
+		}
+		if u := c.under(t); u == String || u == Bool || waited(u) {
 			c.errorf(x, "operand", "`"+x.Op.String()+"` needs a number, not `"+c.fmt(t)+"`")
 		}
 		return Void
@@ -1771,10 +1789,6 @@ func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
 	switch y := x.X.(type) {
 	case *syntax.Match:
 		return inner // the block handles the value that is matched
-	case *syntax.Unary:
-		if y.Op == syntax.Arrow { // V does not look at the value for a closed channel
-			return inner
-		}
 	case *syntax.Ident, *syntax.Selector:
 		if !wrapped { // it is known not to be `none`
 			return inner
@@ -1790,6 +1804,10 @@ func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
 			at = x.Body.Stmts[n-1]
 		}
 		c.errorf(at, "or-value", "this `or` block must end with a value of type `"+c.fmt(settle(inner))+"`, or leave with `return`, `continue`, `break` or `panic()`")
+	}
+	if y, ok := x.X.(*syntax.Unary); ok && !wrapped && y.Op == syntax.Arrow && (bt == None || isOption(bt) && !isOption(inner)) && known(inner) && len(c.tparams) == 0 {
+		c.rule(x.Body.Stmts[len(x.Body.Stmts)-1], Error, "or-value", "this `or` block must give a `"+c.fmt(settle(inner))+"`, not an option")
+		return inner
 	}
 	if ix, ok := x.X.(*syntax.Index); ok && bt == None && isOption(t) {
 		if _, isMap := c.base(c.typeQuietly(ix.X)).(*Map); isMap {
@@ -1994,6 +2012,7 @@ func (c *checker) fieldValues(x *syntax.StructLit, t, want Type) Type {
 			c.value(f.X, u)
 			t = counted(t, f.X)
 		}
+		c.unfilled(x, u)
 		return t
 	case *Map:
 		for _, f := range x.Fields {
@@ -2009,6 +2028,7 @@ func (c *checker) fieldValues(x *syntax.StructLit, t, want Type) Type {
 			case f.Name.Name == "cap":
 				c.useMember(f.Name, &Member{})
 				c.integer(f.X, got, "the `cap` of a channel")
+				c.negative(f.X)
 			default:
 				c.useMember(f.Name, &Member{})
 				c.errorf(f.Name, "no-member", "a channel has no `"+f.Name.Name+"` to give, only `cap`")
@@ -2048,7 +2068,9 @@ func (c *checker) fieldValues(x *syntax.StructLit, t, want Type) Type {
 			}
 			return n
 		}
-		if o != nil {
+		if o != nil && o.Kind == SumObj {
+			c.firstVariant(x, o)
+		} else if o != nil {
 			c.cannotMake(x, t, o)
 		} else if u.Mod == "C" && x.Type != nil && c.unknownC(u.Name) {
 			c.errorf(x.Type, "unknown-type", "unknown type `C."+u.Name+"`: declare it, as in `struct C."+u.Name+" {}`")
@@ -2183,7 +2205,7 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer *
 				given[name] = true
 			}
 			named = true
-			if got, field := c.fieldValue(f, n, infer); infer != nil && field != nil && field.Owner == o {
+			if got, field := c.fieldValue(f, n, infer, false); infer != nil && field != nil && field.Owner == o {
 				unify(field.Type, got, infer.from)
 			}
 		case i < len(in.fields) && len(in.embeds) == 0:
@@ -2194,7 +2216,13 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer *
 				if infer != nil {
 					unify(field.Type, got, infer.from)
 				}
-				c.assign(f.X, ft, got, "field `"+field.Name+"`")
+				if !c.behind(f.X, ft, got, true) {
+					c.assign(f.X, ft, got, "field `"+field.Name+"`")
+				}
+				c.uncopied(f.X, ft, "copied")
+				c.clonesSlice(f.X, ft, field.Mut)
+				c.numberForPointer(f.X, ft, got)
+				c.staysInside(f.X, ft, o)
 			}
 			placed++
 		default:
@@ -2222,11 +2250,15 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer *
 			c.errorf(x.Type, "required", "field `"+f.Name+"` of `"+c.fmt(n)+"` must be given")
 		}
 	}
-	if placed == 0 && (len(n.Args) > 0 || c.requires(o, nil)) && len(c.tparams) == 0 && !o.Unsure && c.ruled() {
-		for _, why := range c.unset(n, o, given, true, nil) {
-			c.errorf(x, "required", why)
+	if placed == 0 {
+		c.unsetReferences(x, n, o, given)
+		if (len(n.Args) > 0 || c.requires(o, nil)) && len(c.tparams) == 0 && !o.Unsure && c.ruled() {
+			for _, why := range c.unset(n, o, given, true, nil) {
+				c.errorf(x, "required", why)
+			}
 		}
 	}
+	c.severalOf(x, o, len(given)+placed)
 }
 
 // inOrder returns the type of what comes i-th in a struct, with those that it embeds.
@@ -2259,8 +2291,9 @@ func (c *checker) wantedValue(x syntax.Expr, t Type, field *Object, infer *infer
 }
 
 // fieldValue checks `name: value` against a struct, whose arguments may be still to be known. It
-// returns the type of the value, and the field.
-func (c *checker) fieldValue(f *syntax.Arg, n *Named, infer *inferred) (Type, *Object) {
+// returns the type of the value, and the field. V lets a reference be 0 where the struct is an
+// argument.
+func (c *checker) fieldValue(f *syntax.Arg, n *Named, infer *inferred, arg bool) (Type, *Object) {
 	m, found := c.written(n, f.Name.Name, false)
 	if found == present && !m.Method {
 		c.useMember(f.Name, &m)
@@ -2268,7 +2301,21 @@ func (c *checker) fieldValue(f *syntax.Arg, n *Named, infer *inferred) (Type, *O
 			c.checkField(f.Name, n, m.Obj)
 		}
 		got := c.wantedValue(f.X, m.Type, m.Obj, infer)
-		c.assign(f.X, m.Type, got, "field `"+m.Name+"`")
+		if !arg && c.behind(f.X, m.Type, got, true) {
+			return got, m.Obj
+		}
+		if !arg || null(f.X) == "" || !isAddress(c.under(m.Type)) {
+			c.assign(f.X, m.Type, got, "field `"+m.Name+"`")
+		}
+		c.holdsConstant(f.X, m.Obj)
+		c.uncopied(f.X, m.Type, "copied")
+		if o := c.w.decl(c.pkg, n); o != nil && !arg { // V does not look at those of a call
+			c.staysInside(f.X, m.Type, o)
+			c.clonesSlice(f.X, m.Type, m.Obj != nil && m.Obj.Mut)
+			if null(f.X) == "" {
+				c.numberForPointer(f.X, m.Type, got)
+			}
+		}
 		return got, m.Obj
 	}
 	c.value(f.X, nil)
@@ -2481,11 +2528,21 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 		c.useAs(v.Name, o, t)
 		if !near && !o.Magic {
 			c.errorf(v.Name, "capture", "`"+o.Name+"` is not visible in this function: capture it with `fn ["+o.Name+"] (...)`")
-		} else if v.Mut && !o.Mut && !o.Magic && len(c.tparams) == 0 {
+		} else if v.Mut && !o.Mut && !o.Magic && c.given == nil && c.raw == nil {
 			c.errorf(v.Name, "immutable", "`"+o.Name+"` is immutable: declare it with `mut` to capture it as `mut`")
 		}
+		for _, other := range x.Captures[:i] {
+			if other.Name.Name == v.Name.Name && other.Mut == v.Mut {
+				c.rule(v.Name, Error, "capture", "`"+o.Name+"` is captured twice")
+				break
+			} else if other.Name.Name == v.Name.Name {
+				c.rule(v.Name, Error, "capture", "`"+o.Name+"` is captured twice, with `mut` and without it")
+				break
+			}
+		}
+		c.uncopied(v.Name, t, "captured by value")
 		inner := *o
-		inner.Type, inner.used, inner.captured = t, true, true
+		inner.Type, inner.used, inner.captured = t, false, true
 		inner.Mut = v.Mut || v.Kind == syntax.KwShared || v.Kind == syntax.KwAtomic ||
 			slices.ContainsFunc(captures[:i], func(o *Object) bool { return o != nil && o.Name == inner.Name && o.Mut })
 		inner.ref = c.isReference(v.Name)
@@ -2534,6 +2591,7 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 			c.fn.body = x.Body.Stmts
 			c.in(place{direct: true}, func() { c.stmts(x.Body.Stmts) })
 			c.missingReturn(syntax.Span{P: int32(x.Pos()), E: int32(x.Pos()) + 2}, x.Body, ret, false)
+			c.uncaptured(x, captures)
 		}
 		c.fn, c.loops, c.labels = old, loops, labels
 		c.close(s)
@@ -2684,6 +2742,7 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 		if _, ok := t.(*moduleRef); ok || t == nil {
 			return nil
 		}
+		c.addressed(x, t)
 		if in, wrapped := unwrap(t); wrapped && !toOption && !c.isReference(x.X) {
 			if isOption(t) { // of a reference to what it has
 				return &Option{&Pointer{in}}
@@ -2696,6 +2755,11 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 		if p, ok := c.under(t).(*Pointer); ok {
 			return p.Elem
 		}
+		if c.under(t) == Voidptr && c.plainlyOrUnsafe() {
+			c.rule(x, Error, "operand", "`*` cannot follow a `voidptr`: cast it to a reference first, for example to `&int`")
+		} else if t == Nil && c.plainlyOrUnsafe() {
+			c.rule(x, Error, "operand", "there is nothing to follow: this is nil")
+		}
 		if inner, wrapped := unwrap(t); wrapped {
 			c.mustUnwrap(x.X, t)
 			if p, ok := c.under(inner).(*Pointer); ok {
@@ -2704,6 +2768,8 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 			return nil
 		}
 		if b, ok := c.under(t).(*Basic); ok && (isNumber(b) || b == String || b == Bool) && !c.isReference(x.X) {
+			c.errorf(x, "operand", "`*` needs a pointer, not `"+c.fmt(settle(t))+"`")
+		} else if waited(c.under(t)) && !c.isReference(x.X) {
 			c.errorf(x, "operand", "`*` needs a pointer, not `"+c.fmt(settle(t))+"`")
 		}
 		if c.isReference(x.X) {
@@ -2741,14 +2807,15 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 		if ch, ok := c.base(t).(*Chan); ok {
 			return ch.Elem
 		}
+		c.received(x, t)
 		return nil
 	case syntax.Ellipsis:
 		return c.value(x.X, want)
 	}
 	t := c.gives(x.X, want)
-	if b, ok := c.under(t).(*Basic); ok && (b == String || b == Bool) {
+	if u := c.under(t); u == String || u == Bool || waited(u) {
 		c.errorf(x, "operand", "`"+x.Op.String()+"` needs a number, not `"+c.fmt(t)+"`")
-	} else if b == nil && c.uncalled(x.X, t) {
+	} else if c.uncalled(x.X, t) {
 		return nil
 	}
 	if inner, wrapped := unwrap(t); wrapped {
@@ -2777,6 +2844,7 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 		c.operandBool(last, x.Op, asked && last == x.X)
 		s := c.open(syntax.Span{P: int32(chain[0].Y.Pos()), E: int32(x.End())})
 		for _, b := range chain {
+			c.castsAsMut(last, x.Op == syntax.AndAnd, x.Op == syntax.OrOr)
 			c.narrow(c.casting(last, x.Op == syntax.AndAnd), last.End())
 			last = b.Y
 			c.operandBool(last, x.Op, asked && b == x)
@@ -2855,16 +2923,33 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 		var elem Type
 		if ch, ok := c.base(t).(*Chan); ok {
 			elem = ch.Elem
+		} else {
+			c.sends(x.X, t)
 		}
 		y := x.Y
 		if or, ok := y.(*syntax.OrExpr); ok { // ch <- v or { ... } handles a closed channel
 			if _, wrapped := unwrap(c.typeQuietly(or.X)); !wrapped {
 				y = or.X
-				defer c.block(or.Body)
+				defer func() {
+					s := c.open(or.Body)
+					c.magic("err", c.ierror(), or.Body)
+					c.blockIn(or.Body, place{value: true})
+					c.close(s)
+				}()
 			}
 		}
+		if y != x.Y {
+			c.sure = y
+		}
 		got := c.value(y, alone(y, elem))
-		c.assign(y, elem, got, "value sent")
+		if ch, ok := c.base(t).(*Chan); ok && ch.Mut && y == x.Y && isAddress(c.under(got)) && c.safely() {
+			if id, ok := partOf(y).(*syntax.Ident); ok {
+				c.immutable(id, "send it to who can change it")
+			}
+		}
+		if (got != Nil || !c.besideNil(x, t, got)) && len(c.tparams) == 0 { // V does not look at it in generic code
+			c.assign(y, elem, got, "value sent")
+		}
 		return Void
 	}
 	compare := x.Op >= syntax.Eq && x.Op <= syntax.Ge
@@ -2947,6 +3032,9 @@ func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type, asked bool) Type {
 	if lt == None || rt == None {
 		return Bool
 	}
+	if (lt == Nil || rt == Nil) && c.besideNil(x, lt, rt) {
+		return Bool
+	}
 	l, left := lt.(*Result)
 	r, right := rt.(*Result)
 	if left && right { // V compares two variables with one
@@ -2959,6 +3047,9 @@ func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type, asked bool) Type {
 	} else if right {
 		c.mustUnwrap(x.Y, r)
 		rt = r.Elem
+	}
+	if c.farther && !c.unfollowed(x.X, lt, false) {
+		c.unfollowed(x.Y, rt, false)
 	}
 	if x.Op >= syntax.Eq && x.Op <= syntax.Ge {
 		l, r := isOption(lt), isOption(rt)
@@ -2979,6 +3070,8 @@ func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type, asked bool) Type {
 			c.errorf(x, "mismatch", "cannot compare `"+c.fmt(settle(lt))+"` with `"+c.fmt(settle(rt))+"`")
 		} else if x.Op > syntax.Ne && c.isStruct(deref(c.under(rt))) && c.isStruct(deref(c.under(lt))) && !c.ordered(deref(lt)) {
 			c.errorf(x, "mismatch", "`"+c.fmt(deref(lt))+"` does not define `<`")
+		} else {
+			c.numbered(x, lt, rt)
 		}
 		return Bool
 	}
@@ -2986,6 +3079,7 @@ func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type, asked bool) Type {
 		return nil
 	}
 	if x.Op == syntax.UShr {
+		c.moves(x, lt, rt)
 		switch t := c.translated(lt, lt); t {
 		case nil:
 			return unsignedOf(c.under(lt))
@@ -2996,11 +3090,13 @@ func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type, asked bool) Type {
 		}
 	}
 	if x.Op == syntax.Shl || x.Op == syntax.Shr {
+		c.moves(x, lt, rt)
 		if lt == IntLit && rt != IntLit {
 			return Int
 		}
 		return lt
 	}
+	c.moves(x, lt, rt)
 	// Operator overloading.
 	for _, t := range []Type{lt, rt} {
 		if n, ok := deref(t).(*Named); ok {

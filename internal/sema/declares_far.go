@@ -50,7 +50,7 @@ func (c *checker) notInAll(x *syntax.Selector, t Type, name string) {
 		switch {
 		case f == unsure && !m.part, f == absent && c.memberElsewhere(v, name):
 			return
-		case f == absent || m.Method || m.part || !c.shares(v):
+		case f == absent || m.Method || m.part || !c.sharesFields(v):
 			c.errorf(x.Sel, "no-member", "`"+c.fmt(v)+"`, one of the types of `"+c.fmt(deref(t))+"`, has no field `"+name+"`: find out first which one it is, with `is` or `match`")
 			return
 		case first == nil:

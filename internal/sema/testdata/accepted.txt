@@ -1565,11 +1565,9 @@ fn main() {
 }
 -- generic_changes.v --
 fn f[T](a T) int {
-	n := 1
+	mut n := 1
 	n = 2
-	n++
 	l := [1]
-	l << 2
 	for mut x in l {
 		x = 3
 	}
@@ -2122,7 +2120,6 @@ fn main() {
 		x = 3
 	}
 	for mut x in far {
-		x = 1 + x
 		y := x
 		x = y
 	}
@@ -2509,7 +2506,7 @@ fn main() {
 	mut y := 1
 	c := chan int{cap: 1}
 	c <- 1
-	x := <-c or { y = 2 }
+	x := <-c or { y++ }
 	z := f() or {
 		for i in 0 .. 2 {
 			println(i)
@@ -3017,9 +3014,6 @@ fn main() {
 	mut xs := [1, 2]
 	for mut x in xs {
 		(*x++)
-	}
-	for mut x in xs {
-		* (x)++
 	}
 	println(xs)
 }

@@ -44,9 +44,15 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		if m != nil && m.Mut {
 			c.mutableReceiver(sel.X, m)
 		}
+		if m != nil && m.Obj != nil && m.Obj.Kind == MethodObj && c.shares() {
+			c.calledUnlocked(sel.X, m)
+		}
 		if sel.Sel.Name == "str" && len(x.Args) == 0 && (m == nil || m.Obj != nil && m.Obj.Kind == FieldObj) {
 			_, module := recv.(*moduleRef)
 			if _, ok := c.base(ft).(*Fn); !ok && !module {
+				if c.shares() {
+					c.needsLock(sel.X)
+				}
 				if c.lastUse(sel) == nil {
 					c.role(sel.Sel, OwnMethod, nil)
 				}
@@ -56,6 +62,9 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 	} else {
 		ft = c.expr(x.Fn, nil)
 		if ft == nil && calleeName(x) == "__addr" && len(x.Args) == 1 {
+			if c.safely() {
+				c.rule(x, Error, "unsafe", "`__addr` can only be called in an `unsafe` block: use `&` to refer to something")
+			}
 			if t := c.value(x.Args[0].X, nil); t != nil {
 				return &Pointer{settle(t)}
 			}
@@ -132,6 +141,11 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 				w = c.under(t.T)
 			}
 			at := c.gives(a.X, w)
+			if n == 1 {
+				c.madeReference(x, t.T, at)
+				c.recast(x, t.T, at)
+				c.castsPointer(x, t.T, at)
+			}
 			if b, ok := c.under(at).(*Basic); ok && b == String && known(t.T) && isNumber(c.under(t.T)) && c.under(t.T) != Isize {
 				c.errorf(a.X, "cast", "a string cannot be cast to `"+c.fmt(t.T)+"`: use `."+c.fmt(c.under(t.T))+"()`")
 			} else if len(x.Args) == 1 && !c.badCast(a.X, t.T, at) {
@@ -146,7 +160,11 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		if c.fn != nil && c.fn.self != nil {
 			c.printsAgain(x, obj)
 		}
-		return c.callFn(x, t, obj, as)
+		gives := c.callFn(x, t, obj, as)
+		if obj != nil && obj.Pkg == c.w.Builtin && (obj.Name == "try_push" || obj.Name == "try_pop") {
+			c.exchanged(x, obj)
+		}
+		return gives
 	}
 	if u, ok := c.base(ft).(*Fn); ok && u != nil {
 		return c.callFn(x, u, obj, nil)
@@ -183,6 +201,12 @@ func (c *checker) convert(x syntax.Expr, to, from Type) {
 	fits := true
 	if n, o := c.iface(to); o != nil {
 		fits = c.assignable(n, from) // which also tells what goes together
+	}
+	if _, isThread := c.under(from).(*Thread); isThread {
+		if u, ok := c.under(to).(*Basic); ok && (isNumber(u) && u != Usize && u != Isize || u == String || u == Bool) {
+			c.errorf(x, "cast", "a thread cannot be cast to `"+c.fmt(to)+"`: `.wait()` gives its value")
+		}
+		return
 	}
 	if !c.isStruct(from) {
 		return
@@ -261,22 +285,32 @@ func (c *checker) isContext(p *syntax.Param, page *Named) bool {
 
 // mutableReceiver reports a call that changes a variable declared without `mut`.
 func (c *checker) mutableReceiver(x syntax.Expr, m *Member) {
-	if c.silent() || len(c.tparams) > 0 {
+	if c.silent() {
 		return
+	}
+	if len(c.tparams) > 0 { // V only looks at variables there
+		if _, ok := x.(*syntax.Ident); !ok || m.Obj != nil && (len(m.Obj.TypeParams()) > 0 || m.Obj.Owner != nil && m.Obj.Owner.Kind == InterfaceObj) {
+			return
+		}
+		if n, ok := deref(c.under(c.info.typeOf(x))).(*Named); ok && (m.Obj == nil || len(n.Args) > 0) {
+			return // the methods of flags have no declaration
+		}
 	}
 	if (m.Name == "delete" || m.Name == "clear") && c.locksMap(x) {
 		return
 	}
 	unsafe := c.unsafe > 0
+	written := !unsafe // whether V looks at a value that is in no variable
 	if m.Obj != nil {
-		if n, ok := c.w.OwnerOf(m.Obj).(*Named); ok && n.Name == "array" { // and not one such as strings.Builder
+		if c.ofArray(m.Obj) { // and not one such as strings.Builder
+			written = true
 			if _, raw := c.under(c.info.typeOf(x)).(*Named); raw || !changesArray[m.Name] {
 				return // builtin has the struct itself
 			}
 			unsafe = unsafe && m.Name == "sort" // V only lets this one change it then
 		}
 	}
-	for !unsafe && !slices.Contains(c.locked, path(x)) {
+	for !slices.Contains(c.locked, path(x)) {
 		switch t := x.(type) { // V changes what they have in its place
 		case *syntax.Paren:
 			x = t.X
@@ -287,8 +321,17 @@ func (c *checker) mutableReceiver(x syntax.Expr, m *Member) {
 		case *syntax.OrExpr:
 			x = t.X
 			continue
+		case *syntax.Unary:
+			if t.Op == syntax.Amp {
+				x = t.X
+				continue
+			}
 		}
-		if _, ok := c.under(c.info.typeOf(x)).(*Pointer); ok && m.Obj != nil { // and not a method of the flags
+		t := c.under(c.info.typeOf(x))
+		if in, wrapped := unwrap(t); wrapped {
+			t = c.under(in)
+		}
+		if _, ok := t.(*Pointer); ok && m.Obj != nil { // and not a method of the flags
 			return // a method can change what it refers to, but an assignment cannot
 		}
 		switch t := x.(type) {
@@ -297,14 +340,42 @@ func (c *checker) mutableReceiver(x syntax.Expr, m *Member) {
 				return
 			}
 		case *syntax.Selector:
+			switch c.info.typeOf(t.X).(type) {
+			case *moduleRef:
+				if !unsafe {
+					c.constantOf(t, "call `"+m.Name+"` on it")
+				}
+				return
+			case *typeValue: // a value of an enum
+				if written {
+					c.unchangeable(x, m.Name)
+				}
+				return
+			}
 			x = t.X
 		case *syntax.Ident:
-			c.immutable(t, "call `"+m.Name+"` on it")
+			if !unsafe {
+				c.immutable(t, "call `"+m.Name+"` on it")
+			}
 			return
+		case *syntax.Unary:
+			if t.Op != syntax.Star {
+				return
+			}
+			x = t.X
 		default:
+			if written {
+				c.unchangeable(x, m.Name)
+			}
 			return
 		}
 	}
+}
+
+// ofArray reports whether m is a method of all arrays.
+func (c *checker) ofArray(m *Object) bool {
+	n, ok := c.w.OwnerOf(m).(*Named)
+	return ok && n.Name == "array"
 }
 
 // changesArray has the methods of arrays that V refuses to call on an array
@@ -335,6 +406,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 		f = &Fn{Params: append([]Param{{Name: "ctx", Mut: true}}, f.Params...), Variadic: f.Variadic, Ret: f.Ret}
 	}
 	if obj != nil && (obj.Kind == FnObj || obj.Kind == MethodObj) {
+		c.dangerous(x, obj, name)
 		if obj.HasAttr("noreturn") || obj.Pkg == c.w.Builtin && (obj.Name == "panic" || obj.Name == "exit") {
 			c.ends = x
 		}
@@ -355,6 +427,11 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 				}
 				if i < len(f.Params) && f.Params[i].Mut && !a.Mut {
 					c.needsMut(a.X, t, name, &f.Params[i])
+				} else if i < len(f.Params) && (!f.Variadic || i < len(f.Params)-1) {
+					c.notMut(a, name, &f.Params[i])
+				}
+				if c.shares() && (obj.Name != "copy" || i > 0) {
+					c.printed(a.X)
 				}
 				if a.Spread && strings.HasSuffix(strings.TrimSuffix(name, "ln"), "print") && c.ruled() {
 					c.errorf(a, "misplaced", "`"+name+"` takes one value, not those of a list: give it the list without `...`")
@@ -470,7 +547,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 			}
 			if n := optionsAt(pos); n != nil && a.Name != nil {
 				fills = n
-				got, field := c.fieldValue(a, hint(n, false).(*Named), nil)
+				got, field := c.fieldValue(a, hint(n, false).(*Named), nil, true)
 				if o := c.w.decl(c.pkg, n); field != nil && field.Owner == o && len(generic) > 0 {
 					unify(subst(field.Type, typeArgs(o.TypeParams(), n.Args)), got, infer)
 				}
@@ -544,6 +621,22 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 			pt = hint(p.Type, false)
 		}
 		pos++
+		if p != nil && !p.Mut && !foreign {
+			c.uncopied(a.X, pt, "passed by value")
+		}
+		if a.Mut && p != nil && !foreign {
+			if p.Mut {
+				c.givenAsMut(a, pt, obj)
+				if c.withoutSlot(a, pt, at, obj) {
+					continue
+				}
+			} else if (!f.Variadic || p != &f.Params[len(f.Params)-1]) && (obj == nil || !c.ofArray(obj) && obj.Name != "try_pop") { // V changes this one
+				c.notMut(a, name, p)
+			}
+		}
+		if p != nil && obj != nil && c.shares() && c.passedUnlocked(a, p, obj) {
+			continue
+		}
 		if p == nil || foreign {
 			if r, ok := at.(*Result); ok && foreign {
 				c.mustUnwrap(a.X, r)
@@ -690,9 +783,12 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 		c.assign(a.X, pt, at, "argument")
 		return
 	}
-	c.lent = p.Mut && a.Mut
+	if c.asReference(a.X, pt, at) || !a.Mut && c.behind(a.X, pt, at, false) {
+		return
+	}
+	c.lending = p.Mut && a.Mut
 	fits := c.assignableArg(pt, at) || c.byReference(a.X, pt, at, "argument") || p.Mut && c.under(at) == Voidptr && !c.isSum(pt)
-	c.lent = false
+	c.lending = false
 	if !fits {
 		c.misfit(a.X, pt, at, name, p, pos)
 		return
@@ -700,7 +796,7 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 	if p.Mut && !a.Mut {
 		c.needsMut(a.X, at, name, p)
 	} else if id, ok := a.X.(*syntax.Ident); a.Mut && ok { // V does not mind what a field or an element is of
-		if len(c.tparams) == 0 && !slices.Contains(c.locked, path(id)) { // `unsafe` does not help
+		if (p.Mut || len(c.tparams) == 0) && !slices.Contains(c.locked, path(id)) { // `unsafe` does not help
 			c.immutable(id, "pass it as `mut`")
 		}
 	}
@@ -903,6 +999,9 @@ func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Me
 	}
 	if m != nil && m.Mut {
 		c.mutableReceiver(sel.X, m)
+	}
+	if m != nil && m.Obj != nil && c.shares() {
+		c.calledUnlocked(sel.X, m)
 	}
 	name, arg := sel.Sel.Name, x.Args[0].X
 	s := c.open(syntax.Span{P: x.LParen, E: int32(x.End())})

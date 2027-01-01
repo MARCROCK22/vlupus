@@ -615,7 +615,7 @@ func (c *checker) failing(t Type, n *Named, o *Object) string {
 			if !p.signature(w, g) {
 				return "its method `" + want.Name + "` should be `" + c.fmt(w) + "`"
 			}
-			if got.Mut && !want.Mut && from == nil && !c.lent {
+			if got.Mut && !want.Mut && from == nil && !c.lending {
 				return "its method `" + want.Name + "` needs a `mut` receiver: declare it after `mut:` in the interface"
 			}
 			if d, ok := got.Obj.Node.(*syntax.FnDecl); ok && len(d.Attrs) > 0 && hasAttr(d.Attrs, got.Obj.Unit.File.Src, "unsafe") && from == nil {

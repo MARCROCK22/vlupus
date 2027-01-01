@@ -2130,7 +2130,6 @@ func (p *parser) param(isType, decl bool) *Param {
 			if k != KwMut {
 				q.Kind = k
 			}
-			p.forgive()
 			p.next()
 		}
 	}

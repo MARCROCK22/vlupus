@@ -9,9 +9,9 @@ import (
 // This file has what V asks of a value for the place where it is: a `bool` in a condition, an
 // integer in an index or in a range, something with elements in a loop.
 
-// plainly returns what t is without its aliases, nor the reference that it may be. It is nil if
+// certainly returns what t is without its aliases, nor the reference that it may be. It is nil if
 // that is not certain, or where V does not look at it: in generic code and in what c2v writes.
-func (c *checker) plainly(t Type) Type {
+func (c *checker) certainly(t Type) Type {
 	if t == nil || len(c.tparams) > 0 || c.given != nil || c.silent() || c.unit.File.Translated {
 		return nil
 	}
@@ -38,14 +38,14 @@ func (c *checker) plainly(t Type) Type {
 // notBool reports whether x, of type t, is certainly something else than a `bool`, as a
 // reference to one: what `for mut x in list` gives is one too.
 func (c *checker) notBool(x syntax.Expr, t Type) bool {
-	if id, ok := bare(x).(*syntax.Ident); ok && c.under(t) == Bool && c.plainly(t) != nil {
+	if id, ok := bare(x).(*syntax.Ident); ok && c.under(t) == Bool && c.certainly(t) != nil {
 		o, _ := c.local(Plain(id.Name))
 		return o != nil && o.inner
 	}
 	if b, ok := c.under(t).(*Basic); ok {
 		return b != Bool && b != Void
 	}
-	return c.plainly(t) != nil
+	return c.certainly(t) != nil
 }
 
 // isReferenceType reports whether t is a pointer, of any kind.
@@ -61,7 +61,7 @@ func (c *checker) isReferenceType(t Type) bool {
 
 // notInteger reports whether t is certainly something else than an integer, or a rune.
 func (c *checker) notInteger(t Type) bool {
-	u := c.plainly(t)
+	u := c.certainly(t)
 	return u != nil && (!isNumber(u) || isFloat(u))
 }
 
@@ -70,7 +70,7 @@ func (c *checker) notIndex(t Type) bool {
 	if !c.notInteger(t) {
 		return false
 	}
-	n, ok := c.plainly(t).(*Named)
+	n, ok := c.certainly(t).(*Named)
 	return !ok || c.w.decl(c.pkg, n).Kind != EnumObj
 }
 
@@ -96,7 +96,7 @@ func (c *checker) integers(x *syntax.Range, lo, hi Type) {
 
 // notIterable reports x, of type t, which has no elements to go through.
 func (c *checker) notIterable(x syntax.Expr, t Type) {
-	n, ok := c.plainly(t).(*Named)
+	n, ok := c.certainly(t).(*Named)
 	if ok && c.w.decl(c.pkg, n).Kind == SumObj && slices.ContainsFunc(c.w.info(c.w.decl(c.pkg, n)).variants, func(v Type) bool {
 		switch u := c.under(v).(type) {
 		case *Array, *Fixed, *Map:
@@ -107,7 +107,7 @@ func (c *checker) notIterable(x syntax.Expr, t Type) {
 	}) {
 		return // it can be one of its lists, in the branch of a `match` for several of them
 	}
-	if ok || c.plainly(t) != nil {
+	if ok || c.certainly(t) != nil {
 		c.errorf(x, "for", "`"+c.fmt(t)+"` has no elements, and no method `next`, to iterate over")
 	}
 }

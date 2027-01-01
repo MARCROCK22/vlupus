@@ -200,6 +200,8 @@ type checker struct {
 	callee   syntax.Expr          // what the call being typed calls
 	typed    syntax.Expr          // what is a type, although it is written like a value
 	asked    syntax.Expr          // what an `or`, a `!` or a `?` is for
+	sure     syntax.Expr          // an element of a map that is assigned to, or only used if it is there
+	pointing map[*Object]bool     // whether a struct has references in it
 	made     syntax.Expr          // the type of a literal, or its name
 	nameOnly bool                 // V finds the types of the modules that are imported without their module
 	ending   *syntax.OrExpr       // that ends the block being typed, and need not have a value
@@ -207,8 +209,13 @@ type checker struct {
 	// ends is the last call to a function that never returns.
 	ends      *syntax.Call
 	self      *syntax.Param     // the receiver of the method being read
+	decl      *syntax.FnDecl    // the function being read
 	recv      Type              // what the last selector was applied to
 	locked    []string          // the paths that `lock` statements around have made mutable
+	reading   []bool            // which of them can only be read
+	locks     int               // how many of those statements there are
+	sharing   bool              // a variable that is `shared` was seen
+	farther   bool              // a variable of a loop that is `far` was seen
 	loops     int               // nesting of loops inside the function
 	labels    []*Object         // those of the loops around, the innermost last
 	unsafe    int               // nesting of unsafe blocks, where anything can be changed
@@ -218,7 +225,7 @@ type checker struct {
 	heading   headed            // what is being declared, while its types are read
 	bare      []bareFn          // the functions with type parameters that are named as values
 	holding   int               // nesting of what is compared by held
-	lent      bool              // checking a `mut` argument, which can have all its methods
+	lending   bool              // checking a `mut` argument, which can have all its methods
 	receiving bool              // checking what a branch of a select waits for
 	matched   *matched
 	instance  map[string]Type // what the type parameters are in a branch of $if T is string
@@ -392,7 +399,7 @@ func (c *checker) retype(x syntax.Expr, t Type) {
 
 // markUsed only touches locals, which belong to a single checker.
 func (o *Object) markUsed() {
-	if o.Kind == VarObj {
+	if o.Kind == VarObj || o.captured {
 		o.used = true
 	}
 }
@@ -822,6 +829,7 @@ func (c *checker) fields(fields []*syntax.Field, objs []*Object, asked bool) {
 			c.heading = headed{}
 			if got := c.value(f.Default, t); got != None { // V says nothing of `none`, whatever the type
 				c.assign(f.Default, t, got, "field default")
+				c.numberForPointer(f.Default, t, got)
 			}
 			c.heading = in
 		}
@@ -929,7 +937,7 @@ func (c *checker) close(s *Scope) {
 
 func (c *checker) unused(s *Scope) {
 	for _, o := range s.Vars {
-		if o.Kind == VarObj && !o.used && !o.Magic && o.Name[0] != '_' && !c.silent() && !project.IsTest(filepath.Base(c.unit.Path)) && !c.readByName(o, s) {
+		if o.Kind == VarObj && !o.used && !o.captured && !o.Magic && o.Name[0] != '_' && !c.silent() && !project.IsTest(filepath.Base(c.unit.Path)) && !c.readByName(o, s) {
 			c.soft(func() { c.report(o.Span, Warning, "unused-variable", "unused variable `"+o.Name+"`") })
 		}
 	}
@@ -1301,6 +1309,8 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 		}
 		s := c.open(d)
 		defer c.close(s)
+		defer func(old *syntax.FnDecl) { c.decl = old }(c.decl)
+		c.decl = d
 		if d.Static != nil {
 			if o := c.pkg.Lookup(d.Static.Name); o != nil {
 				c.use(d.Static, o)
@@ -1316,8 +1326,10 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 			if d.Receiver.Name != nil {
 				o := c.bind(d.Receiver.Name, ParamObj, t, d.Receiver.Mut)
 				o.Node = d.Receiver
+				c.sharing = c.sharing || d.Receiver.Kind == syntax.KwShared
 				defer func(old *syntax.Param) { c.self = old }(c.self)
 				c.self = d.Receiver
+				c.lateMut(d.Receiver)
 			}
 		}
 		if recvObj != nil && c.info != nil {
@@ -1325,6 +1337,7 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 		}
 		ret := c.params(d.Params, d.Ret)
 		c.signature(d, ret)
+		c.mutParams(d)
 		if d.Receiver != nil && GivesPage(ret) {
 			has := func(p *syntax.Param) bool { return c.isContext(p, ret.(*Named)) }
 			if o, _ := c.local("ctx"); o == nil && !has(d.Receiver) && !slices.ContainsFunc(d.Params, has) {
@@ -1541,6 +1554,8 @@ func (c *checker) params(params []*syntax.Param, ret syntax.Expr) Type {
 		if p.Name != nil {
 			o := c.bind(p.Name, ParamObj, t, p.Mut)
 			o.Node = p
+			c.sharing = c.sharing || p.Kind == syntax.KwShared
+			c.lateMut(p)
 		}
 	}
 	if ret == nil {

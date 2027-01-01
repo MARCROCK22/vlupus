@@ -51,6 +51,8 @@ type Object struct {
 	loose bool // it is assigned to, and nobody declared it
 	far   bool // V has it for a reference to its type, as in `for mut x in &list`
 	locks bool // its elements are `shared`
+	turns bool // the variable of a loop over something
+	made  bool // what it refers to was written in its definition, or in that of another one
 	Type  Type // of locals and fields; use World.TypeOf otherwise
 	// Import is the key of the package a ModuleObj stands for, "" if not found.
 	Import string

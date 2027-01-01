@@ -627,7 +627,7 @@ module checks
 		{"fn f() {\n\tnames := [1, 2]!.map('a')\n\tnames[0].¦\n}", "trim_space", ""},
 		{"@[flag]\nenum Bits {\n\ta\n}\n\nfn f() {\n\tBits.¦\n}", "a, from, zero", "values"},
 		{"enum Bits {\n\ta\n}\n\nfn f() {\n\tBits.¦\n}", "a, from", "values zero"},
-		{"@[flag]\nenum Bits {\n\ta\n}\n\ntype Same = Bits\n\nfn f(b Same) {\n\tb.¦\n}", "str", "has set clear_all"},
+		{"@[flag]\nenum Bits {\n\ta\n}\n\ntype Same = Bits\n\nfn f(b Same) {\n\tb.¦\n}", "str, has, set, clear_all", ""},
 		{"interface Any {}\n\nfn f(x Any) {\n\tx.¦\n}", "free, type_name", "str"},
 		{"interface Any {}\n\nfn f(x &Any) {\n\tx.¦\n}", "free, type_name, str", ""},
 		{"interface Any {\n\tstr() string\n}\n\nfn f(x Any) {\n\tx.¦\n}", "str, type_name", ""},

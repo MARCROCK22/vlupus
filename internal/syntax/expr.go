@@ -1779,7 +1779,7 @@ func (p *parser) checkSelect(s *Select, b *SelectBranch, from int32) {
 		rhs = c.Rhs
 	}
 	if len(rhs) > 0 {
-		if !strings.Contains(p.src[rhs[0].Pos():rhs[0].End()], "<-") {
+		if x, ok := rhs[0].(*Unary); !ok || x.Op != Arrow {
 			p.errorAt(int32(rhs[0].Pos()), int32(rhs[0].End()), "a branch of a `select` receives from a channel: `x := <-ch`")
 		}
 		return

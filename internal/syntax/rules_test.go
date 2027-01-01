@@ -139,6 +139,8 @@ var (
 		"a\nselect {\nelse {}\n«else» {}\n}",
 		"a\nselect {\n5 * ms {}\n«else» {}\n}",
 		"a\nselect {\nb := «17» {}\n}",
+		"a\nselect {\nb := «<-c or { 0 }» {}\n}",
+		"a\nselect {\nb = «(<-c)» {}\n}",
 		"a\nfor b in 1«...»10 {\n}",
 		"a\nfor «mut i», _ in b {\n}",
 		"a\nfor «mut i» in 0..5 {\n}",

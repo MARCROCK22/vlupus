@@ -23,17 +23,6 @@ func (c *checker) fnSignature(d *syntax.FnDecl, ret Type) {
 	if d.Lang != "" || d.Comptime || !c.ruled() {
 		return
 	}
-	for _, o := range c.scope.Vars {
-		p, ok := o.Node.(*syntax.Param)
-		if !ok || !p.Mut || p.Kind != 0 || o.Type == nil {
-			continue
-		}
-		if x := c.structOf(deref(o.Type)); x != nil && x.HasAttr("params") {
-			c.rule(p.Type, Error, "mut", "a parameter with `@[params]` cannot be `mut`: whoever calls can leave it out")
-		} else if p != d.Receiver && !c.canChange(o.Type) {
-			c.rule(p.Type, Error, "mut", "a parameter of type `"+c.fmt(o.Type)+"` cannot be `mut`: return the new value, or take a reference to it")
-		}
-	}
 	c.resultRules(d, ret)
 	if len(d.TypeParams) > 0 {
 		if o, _ := c.bareGeneric(ret); o != nil {
@@ -74,19 +63,6 @@ func uses(t Type, param string) bool {
 		p, ok := t.(*TypeParam)
 		return ok && p.Name == param
 	})
-}
-
-// canChange reports whether V lets a parameter of type t be `mut`.
-func (c *checker) canChange(t Type) bool {
-	switch t := t.(type) {
-	case *Basic:
-		return t == Voidptr || t == Byteptr || t == Charptr
-	case *Option:
-		return c.canChange(t.Elem)
-	case *Result, *Fn, *Chan, *Tuple:
-		return false
-	}
-	return true
 }
 
 // resultRules reports what a function cannot give.

@@ -36,11 +36,12 @@ type World struct {
 	Builtin *Package
 	memo
 
-	sigs    sync.Map // *Object -> *Fn
-	infos   sync.Map // *Object -> *typeInfo
-	values  sync.Map // *Object -> Type of a const or global
-	inlines sync.Map // *syntax.StructDecl or *syntax.StructLit -> *Object of a struct without a name
-	enums   sync.Map // *Object of an enum -> its enumNumbers
+	sigs    sync.Map    // *Object -> *Fn
+	infos   sync.Map    // *Object -> *typeInfo
+	values  sync.Map    // *Object -> Type of a const or global
+	inlines sync.Map    // *syntax.StructDecl or *syntax.StructLit -> *Object of a struct without a name
+	enums   sync.Map    // *Object of an enum -> its enumNumbers
+	shares  atomic.Bool // a field that is `shared` was seen
 }
 
 // NewWorld returns a World over l. builtin is the key of the builtin module.
@@ -1505,6 +1506,7 @@ type typeInfo struct {
 	variants []Type       // of a sum type; the target of an alias
 	names    []*Object    // the variants of a sum type that names them
 	requires atomic.Int32 // see checker.requires
+	refers   atomic.Int32 // of a struct: 2 if a reference in it has no value, 1 if none, 0 if it is not known yet
 }
 
 func (w *World) info(o *Object) *typeInfo {
@@ -1519,6 +1521,9 @@ func (w *World) info(o *Object) *typeInfo {
 			t := e.typ(f.Type)
 			in.embeds = append(in.embeds, t)
 			return
+		}
+		if isShared(f.Type) {
+			w.shares.Store(true)
 		}
 		in.fields = append(in.fields, &Object{Kind: FieldObj, Name: Plain(f.Name.Name), Pkg: o.Pkg, Unit: o.Unit,
 			Span: f.Name.Span, Node: f, Owner: o, Pub: f.Pub, Mut: f.Mut, Type: e.typ(f.Type)})

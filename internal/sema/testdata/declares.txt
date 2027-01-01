@@ -797,15 +797,15 @@ fn (c Cb) n() int { return 1 }
 fn (c Em) go() int { return 1 }
 fn (c Pt) str() Str { return Str('') }
 fn m1(mut a charptr) {}
-fn m3(mut a (int, string)) {} // ERROR a parameter of type `(int, string)` cannot be `mut`: return the new value, or take a reference to it
-fn m4(mut a !int) {} // ERROR a parameter of type `!int` cannot be `mut`: return the new value, or take a reference to it
+fn m3(mut a (int, string)) {} // ERROR a `(int, string)` is copied, so this parameter cannot be `mut`: return the new value instead
+fn m4(mut a !int) {} // ERROR a `!int` is copied, so this parameter cannot be `mut`: return the new value instead
 fn m5(mut a [3]int) {}
 fn m6() (int, IError) { return 1, error('') } // ERROR `IError` cannot be one of several values: give a result, `!`
 fn m7() ![]IError { return [] }
 fn m8() ?void { return } // ERROR write `?` alone for an option without a value
 fn m9() !void { return }
-fn n1(mut a, b int) {} // ERROR a parameter of type `int` cannot be `mut`: return the new value, or take a reference to it
-fn n2(a int, mut b []int, mut c string) {} // ERROR a parameter of type `string` cannot be `mut`: return the new value, or take a reference to it
+fn n1(mut a, b int) {} // ERROR a `int` is copied, so this parameter cannot be `mut`: return the new value instead
+fn n2(a int, mut b []int, mut c string) {} // ERROR a `string` is copied, so this parameter cannot be `mut`: return the new value instead
 type Op = ?int
 fn n3() !Op { return error('') } // ERROR `Op` is an option already, and it cannot be a result too
 
@@ -920,8 +920,8 @@ fn main() {
 struct Aa {
 	x int
 }
-fn (a Aa) grown(m []string, mut n int) {} // ERROR a parameter of type `int` cannot be `mut`: return the new value, or take a reference to it
-fn (mut a Aa) count(mut n int) bool { // ERROR a parameter of type `int` cannot be `mut`: return the new value, or take a reference to it
+fn (a Aa) grown(m []string, mut n int) {} // ERROR a `int` is copied, so this parameter cannot be `mut`: return the new value instead
+fn (mut a Aa) count(mut n int) bool { // ERROR a `int` is copied, so this parameter cannot be `mut`: return the new value instead
 	n++
 	return true
 }

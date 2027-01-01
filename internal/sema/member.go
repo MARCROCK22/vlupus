@@ -267,10 +267,6 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 			if m.Method && m.Obj == nil && (name == "equals" || name == "wait") {
 				return Member{}, unsure
 			}
-		case *Named:
-			if m.Method && m.Obj == nil && slices.Contains(flagMethods, name) {
-				return Member{}, unsure
-			}
 		}
 		if _, ptr := in.variants[0].(*Pointer); ptr && m.Method && m.Obj != nil && name != "str" && name != "free" {
 			if n, ok := e.w.Under(e.pkg, of).(*Named); !ok || n.Mod != "C" {
@@ -458,7 +454,7 @@ func (e *env) fieldBelow(o *Object, args map[string]Type, name string, depth int
 	for _, v := range variants {
 		v = subst(v, args)
 		m, f := e.memberDepth(v, name, false, depth+1)
-		if f == unsure || f == present && !m.Method && o.Kind == SumObj && !e.shares(v) {
+		if f == unsure || f == present && !m.Method && o.Kind == SumObj && !e.sharesFields(v) {
 			return Member{}, unsure
 		}
 		if f == present && !m.Method {
@@ -491,8 +487,8 @@ func (e *env) isSum(t Type) bool {
 	return o != nil && o.Kind == SumObj
 }
 
-// shares reports whether the fields of the variant v of a sum type can be those of the sum type.
-func (e *env) shares(v Type) bool {
+// sharesFields reports whether the fields of the variant v of a sum type can be those of the sum type.
+func (e *env) sharesFields(v Type) bool {
 	o := e.below(v)
 	return o != nil && (o.Kind == StructObj || o.Kind == SumObj)
 }
