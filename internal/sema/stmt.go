@@ -107,6 +107,7 @@ func (c *checker) stmt(s syntax.Stmt) {
 			}
 		}
 	case *syntax.ConstDecl:
+		c.inner(s)
 		for _, spec := range s.Specs {
 			if spec.Value != nil {
 				c.bind(spec.Name, VarObj, c.value(spec.Value, nil), false).used = true
@@ -357,6 +358,9 @@ func (c *checker) push(x *syntax.Binary, lt Type, arr *Array) {
 		if f, isFixed := c.under(rt).(*Fixed); isFixed && c.assignable(arr.Elem, f.Elem) {
 			return
 		}
+		if rows, isList := c.under(rt).(*Array); isList && c.copiesRows(arr, rows) {
+			return
+		}
 		if _, isLit := x.Y.(*syntax.StructLit); !isLit {
 			if p, ok := c.under(arr.Elem).(*Pointer); ok && c.assignable(p.Elem, rt) {
 				return // V may have moved the variable to the heap
@@ -539,6 +543,7 @@ func (c *checker) define(s *syntax.DefineStmt) {
 			}
 			c.elseless(r)
 			c.mixed(r)
+			c.loneLambda(r)
 			if _, ok := t.(*Result); ok && c.handledLater(s.Vars[i].Name) {
 				types[i] = t
 				continue
@@ -818,9 +823,13 @@ func bare(x syntax.Expr) syntax.Expr {
 func (c *checker) initial(x syntax.Expr, t Type) Type {
 	switch t := t.(type) {
 	case *typeValue, *moduleRef:
+		c.withoutBody(x)
 		return nil
 	case *Result:
 		c.mustHandle(x, t)
+		return nil
+	case *Tuple:
+		c.severalValues(x, t)
 		return nil
 	case *Basic:
 		if t == Void {
@@ -1015,6 +1024,9 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 			if o, _ := c.local(Plain(id.Name)); o != nil && o.ref { // it changes the element of the list
 				lt = p.Elem
 			}
+		}
+		if s.Op != syntax.Assign && c.uncalled(r, rt) {
+			continue
 		}
 		switch s.Op {
 		case syntax.Assign:
@@ -1305,7 +1317,9 @@ func (c *checker) forIn(s *syntax.ForIn) {
 			case u == Bool:
 				c.errorf(s.X, "for", "cannot iterate over `bool`")
 			}
-		case *Fn, *Chan, *Thread:
+		case *Fn:
+			c.uncalled(s.X, u)
+		case *Chan, *Thread:
 			c.notIterable(s.X, t)
 		case *Named:
 			if m, f := c.member(u, "next"); f == present {
@@ -2366,6 +2380,9 @@ func (c *checker) condition(x syntax.Expr, where string) {
 
 // isBool reports x, of type t, the condition of a statement, if it is not a `bool`.
 func (c *checker) isBool(x syntax.Expr, t Type, where string) {
+	if c.uncalled(x, t) {
+		return
+	}
 	if c.notBool(x, t) {
 		c.errorf(x, "condition", "the condition of `"+where+"` must be a `bool`, not `"+c.fmt(settle(t))+"`")
 	} else if _, wrapped := unwrap(t); wrapped {
@@ -2470,6 +2487,9 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 				continue
 			}
 			c.takesRange(cond)
+			if _, ok := cond.(*syntax.Selector); ok && c.namesVariants(c.under(subject)) {
+				c.typed = cond
+			}
 			ct := c.expr(cond, st)
 			if ct == Void {
 				c.noValue(cond)
@@ -2486,6 +2506,7 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 				}
 				if sum, ok := subject.(*Named); ok && !onType {
 					c.checkVariant(cond, sum, v.T)
+					c.cannotBe(cond, sum, v.T, false)
 				}
 			default:
 				switch e := cond.(type) {
@@ -2598,8 +2619,12 @@ func (c *checker) pattern(x syntax.Expr, subject Type) *Object {
 	if m == nil || m.Obj == nil || m.Obj.Kind != VariantObj {
 		return nil
 	}
+	c.typed = sel // it is no value
 	c.expr(sel, nil)
 	f, _ := m.Type.(*Fn)
+	if f == nil && len(call.Args) > 0 && c.ruled() {
+		c.errorf(call.Args[0], "count", "`"+c.fmt(named(m.Obj.Owner, nil))+"."+m.Name+"` holds nothing that could be taken here")
+	}
 	if n, ok := subject.(*Named); ok && len(n.Args) > 0 { // Option.Some(x) of an Option[int]
 		if own, found := c.static(n, sel.Sel.Name, false); found == present && own.Obj == m.Obj {
 			f, _ = own.Type.(*Fn)

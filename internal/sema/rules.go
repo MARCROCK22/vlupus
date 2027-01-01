@@ -63,6 +63,9 @@ func snake(name string) string {
 
 func isCapital(b byte) bool { return b >= 'A' && b <= 'Z' }
 
+// capitalized is for names that may not be written yet.
+func capitalized(name string) bool { return name != "" && isCapital(name[0]) }
+
 // capital reports the name of a type that does not begin with a capital letter.
 func (c *checker) capital(id *syntax.Ident, what string) {
 	if f := c.unit.File; f.Generated || f.Translated || id == nil {
@@ -183,6 +186,7 @@ func (c *checker) flagged(d *syntax.FnDecl, ret Type) {
 
 // fnRules reports what is wrong with the name of a function.
 func (c *checker) fnRules(d *syntax.FnDecl) {
+	c.headFn(d)
 	if name := Plain(d.Name.Name); d.Lang != "" || name == "" || !isWord(name[0]) { // or it is an operator
 		return
 	}
@@ -201,6 +205,7 @@ func (c *checker) signature(d *syntax.FnDecl, ret Type) {
 	c.paramRules(d.Receiver, d.Params, false)
 	c.special(d, ret)
 	c.flagged(d, ret)
+	c.fnSignature(d, ret)
 }
 
 // paramRules reports the names of parameters that cannot be. own is the receiver, nil if none.

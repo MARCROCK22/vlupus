@@ -44,6 +44,10 @@ func (c *checker) gives(x syntax.Expr, want Type) Type {
 		c.noValue(x)
 		return nil
 	}
+	if s, ok := t.(*Tuple); ok {
+		c.severalValues(x, s)
+		return nil
+	}
 	return t
 }
 
@@ -207,6 +211,8 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 				c.dropped(p, r)
 			} else if t == Void {
 				c.noValue(p)
+			} else if c.fn != nil && c.fn.self != nil {
+				c.again(p)
 			}
 		}
 		for _, w := range x.Formats { // V only looks at a name, and goes without the rest
@@ -229,11 +235,19 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 	case *syntax.Paren:
 		return c.exprValued(x.X, want)
 	case *syntax.Selector:
-		t, _ := c.selector(x, false)
+		typed := c.typeArgs != nil && c.typeArgs.X == syntax.Expr(x)
+		t, m := c.selector(x, false)
+		if m != nil && m.Method && !typed {
+			c.bareMethod(x, m.Obj)
+		}
 		t = c.wider(x, t, want)
 		return t
 	case *syntax.Call:
-		return c.call(x, want)
+		t := c.call(x, want)
+		if len(c.bare) > 0 {
+			c.passed(x)
+		}
+		return t
 	case *syntax.Index:
 		t := c.index(x)
 		if c.casts > 0 {
@@ -305,6 +319,7 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		return c.builtin(x, want)
 	case *syntax.ComptimeCall:
 		if x.Runs() {
+			c.callee = x.Name
 			return c.expr(x.Name, want)
 		}
 		var last Type
@@ -429,6 +444,7 @@ func (c *checker) bound(x syntax.Expr, want Type) Type {
 	t := c.gives(x, want)
 	inner, wrapped := unwrap(t)
 	if !wrapped {
+		c.uncalled(x, t)
 		return t
 	}
 	c.unhandled(x, t)
@@ -567,6 +583,9 @@ func (c *checker) ident(x *syntax.Ident) Type {
 			}
 		}
 		if f, ok := t.(*Fn); ok && len(o.TypeParams()) > 0 {
+			if x != c.callee {
+				c.bareFn(x, o)
+			}
 			return f // type arguments are inferred by the call
 		}
 		return t
@@ -580,10 +599,15 @@ func (c *checker) ident(x *syntax.Ident) Type {
 		return &typeValue{&Chan{}}
 	case "thread":
 		return &typeValue{&Thread{Void}}
-	case "any", "implicit", "__addr", "bitsof":
+	case "any":
+		if x == c.callee || x == c.typed {
+			c.noAny(x)
+		}
+		return nil
+	case "implicit", "__addr", "bitsof":
 		return nil
 	}
-	if looksGeneric(name) && len(c.tparams) > 0 {
+	if looksGeneric(name) && (len(c.tparams) > 0 || c.typed == x) {
 		return &typeValue{&TypeParam{name}}
 	}
 	if o := c.global(name); o != nil {
@@ -735,6 +759,10 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 		c.noValue(x.X)
 		return nil, nil
 	}
+	if s, ok := xt.(*Tuple); ok && !call {
+		c.severalValues(x.X, s)
+		return nil, nil
+	}
 	switch t := xt.(type) {
 	case nil:
 		return c.uncast(x, name, call)
@@ -761,6 +789,9 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 		m, f := c.static(t.T, x.Sel.Name, call)
 		if f == present {
 			c.useMember(x.Sel, &m)
+			if m.Obj != nil && m.Obj.Kind == VariantObj {
+				c.payload(x, &m, call)
+			}
 			if mod, ok := x.X.(*syntax.Selector); ok {
 				if n, ok := t.T.(*Named); ok {
 					if o := c.w.decl(c.pkg, n); m.Obj != nil && m.Obj.Kind == FnObj {
@@ -781,6 +812,8 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 				c.noMember(x, x.Sel, "no-member", "`"+c.fmt(t.T)+"` has no variant `"+name+"`")
 			case call:
 				c.noMember(x, x.Sel, "no-member", "`"+c.fmt(t.T)+"` has no static function `"+name+"`")
+			case capitalized(name) && c.ruled() && !o.Unsure:
+				c.unnamed(x, t.T, o, name)
 			}
 		}
 		if _, generic := t.T.(*TypeParam); generic && !call {
@@ -835,6 +868,12 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 			}
 		}
 	}
+	if !call && (f == unsure || m.part) {
+		c.notInAll(x, xt, name)
+	}
+	if !call && f == present && m.Method && !indexed {
+		c.methodOfSum(x, xt, name)
+	}
 	switch f {
 	case present:
 		c.useMember(x.Sel, &m)
@@ -860,6 +899,9 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 	case absent:
 		if m, f := c.beforeCasts(x.X, name, call); f == present {
 			c.useMember(x.Sel, &m)
+			if !call {
+				c.ofOther(x, xt, &m, name)
+			}
 			return m.Type, &m
 		} else if f == unsure {
 			return nil, nil
@@ -877,7 +919,7 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 			c.useMember(x.Sel, &m)
 			return m.Type, &m
 		}
-		if known(deref(xt)) && !c.memberElsewhere(xt, name) {
+		if known(deref(xt)) && !c.memberElsewhere(xt, name) && (call || !c.lowered(xt, name)) {
 			c.noMember(x, x.Sel, "no-member", "`"+c.fmt(deref(settle(xt)))+"` has no field or method `"+name+"`")
 		}
 	case unsure:
@@ -1170,10 +1212,13 @@ func (c *checker) asExpr(x *syntax.AsExpr) Type {
 			c.errorf(x, "variant", "`as` takes a value out of a sum type or an interface, and `"+c.fmt(t)+"` is neither")
 		}
 	case c.w.decl(c.pkg, n).Kind != SumObj:
+		c.cannotBe(x.Type, n, to, true)
 	case missing: // V says nothing of this for an interface
 		c.errorf(x, "variant", "expected a variant of `"+c.fmt(n)+"` after `as`")
 	case known(to) && !identical(c.under(to), n) && !c.isVariant(n, to, map[*Object]bool{}):
 		c.errorf(x.Type, "variant", "`"+c.fmt(to)+"` is not a variant of `"+c.fmt(n)+"`")
+	default:
+		c.cannotBe(x.Type, n, to, true)
 	}
 	return to
 }
@@ -1305,6 +1350,9 @@ func (c *checker) moduleMember(x *syntax.Selector, m *moduleRef, name string) Ty
 			}
 		}
 		if o == nil || !o.speaks(m.Lang) {
+			if called && o == nil && m.Lang == "C" && c.unknownC(name) {
+				c.errorf(x, "undefined", "unknown function of C `C."+name+"`: declare it, as in `fn C."+name+"(a int) int`")
+			}
 			return nil
 		}
 		c.useAs(x.Sel, o, nil)
@@ -1373,6 +1421,7 @@ func (c *checker) index(x *syntax.Index) Type {
 				c.expr(a, nil)
 				c.mute--
 			}
+			c.noTypeArgs(x, o)
 			if o == nil || o.Kind == FnObj {
 				return nil
 			}
@@ -1406,6 +1455,10 @@ func (c *checker) index(x *syntax.Index) Type {
 	}
 	if xt == Void {
 		c.noValue(x.X)
+		xt = nil
+	}
+	if s, ok := xt.(*Tuple); ok {
+		c.severalValues(x.X, s)
 		xt = nil
 	}
 	isRange := cuts(x)
@@ -1504,6 +1557,8 @@ func (c *checker) index(x *syntax.Index) Type {
 				c.unhandled(a, at)
 			} else if b, ok := c.under(at).(*Basic); ok && (b == String || b == Bool || isFloat(b)) || !ok && c.notIndex(at) {
 				c.errorf(a, "index", "an index must be an integer, not `"+c.fmt(settle(at))+"`")
+			} else if !ok {
+				c.uncalled(a, at)
 			}
 		}
 	}
@@ -1536,7 +1591,9 @@ func (c *checker) typeArg(x syntax.Expr) Type {
 	if isEmpty(x) {
 		x = x.(*syntax.StructLit).Type
 	}
-	return c.typ(x)
+	t := c.typ(x)
+	c.noSchema(x, t)
+	return t
 }
 
 // isEmpty reports whether x is T{}.
@@ -1816,6 +1873,7 @@ func (c *checker) structLit(x *syntax.StructLit, want Type) Type {
 	} else {
 		t = want
 	}
+	c.litRules(x, t)
 	if o, ok := t.(*Option); ok {
 		c.fieldValues(x, o.Elem, nil)
 		return t
@@ -1960,6 +2018,9 @@ func (c *checker) fieldValues(x *syntax.StructLit, t, want Type) Type {
 	case *Named:
 		o := c.w.decl(c.pkg, u)
 		if o != nil && (o.Kind == StructObj) {
+			if o.HasAttr("attribute") {
+				c.cannotMake(x, t, o)
+			}
 			params := o.TypeParams()
 			if len(params) == 0 || len(u.Args) > 0 || t != Type(u) {
 				c.structFields(x, u, o, nil)
@@ -1986,6 +2047,11 @@ func (c *checker) fieldValues(x *syntax.StructLit, t, want Type) Type {
 				c.allowedType(x.Type, n)
 			}
 			return n
+		}
+		if o != nil {
+			c.cannotMake(x, t, o)
+		} else if u.Mod == "C" && x.Type != nil && c.unknownC(u.Name) {
+			c.errorf(x.Type, "unknown-type", "unknown type `C."+u.Name+"`: declare it, as in `struct C."+u.Name+" {}`")
 		}
 	}
 	for _, f := range x.Fields {
@@ -2103,12 +2169,13 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer *
 	in := c.w.info(o)
 	named, spread, placed := false, false, 0
 	var other Type // the one that gives the rest
+	var rest syntax.Expr
 	given := map[string]bool{}
 	for i, f := range x.Fields {
 		switch {
 		case f.Spread:
 			other = c.gives(f.X, n)
-			spread = true
+			spread, rest = true, f.X
 		case f.Name != nil:
 			if name := Plain(f.Name.Name); given[name] {
 				c.errorf(f.Name, "duplicate", "field `"+name+"` is given twice")
@@ -2141,6 +2208,7 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer *
 	}
 	if spread {
 		c.tie(n, other, given)
+		c.spreads(rest, other, n, o, given)
 	}
 	if spread || placed > 0 && len(in.embeds) > 0 {
 		return
@@ -2152,6 +2220,11 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer *
 		// The value in the place of a field also gives it, whatever the names of others.
 		if !given[f.Name] && f.HasAttr("required") && (i >= len(x.Fields) || x.Fields[i].Name != nil) {
 			c.errorf(x.Type, "required", "field `"+f.Name+"` of `"+c.fmt(n)+"` must be given")
+		}
+	}
+	if placed == 0 && (len(n.Args) > 0 || c.requires(o, nil)) && len(c.tparams) == 0 && !o.Unsure && c.ruled() {
+		for _, why := range c.unset(n, o, given, true, nil) {
+			c.errorf(x, "required", why)
 		}
 	}
 }
@@ -2319,6 +2392,7 @@ func (c *checker) mapLit(x *syntax.MapLit, want Type) Type {
 		return c.library("orm", "QueryData")
 	}
 	var key, val Type
+	want, _ = unwrap(want)
 	m, _ := c.base(want).(*Map)
 	if m != nil {
 		key, val = m.Key, m.Val
@@ -2392,6 +2466,9 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 	for i, v := range x.Captures {
 		o, near := c.local(Plain(v.Name.Name))
 		if o == nil {
+			if c.needless(v.Name) {
+				continue
+			}
 			if g := c.lookup(Plain(v.Name.Name)); g == nil {
 				c.errorf(v.Name, "undefined", "undefined name `"+v.Name.Name+"`")
 			}
@@ -2541,7 +2618,7 @@ func (c *checker) builtin(x *syntax.Builtin, want Type) Type {
 		if x.Kind != syntax.KwDump {
 			want = nil
 		}
-		if x.Kind == syntax.KwSizeOf {
+		if x.Kind == syntax.KwSizeOf || x.Kind == syntax.KwTypeOf && strings.HasPrefix(c.unit.File.Src[x.P:], "typeof[") {
 			c.typed = a
 		}
 		v := c.expr(a, want)
@@ -2566,8 +2643,14 @@ func (c *checker) builtin(x *syntax.Builtin, want Type) Type {
 func (c *checker) offsetField(of Type, x syntax.Expr) {
 	id, ok := x.(*syntax.Ident)
 	if t, isType := of.(*typeValue); ok && isType {
-		if m, f := c.find(t.T, Plain(id.Name), false); f == present && m.Obj != nil {
+		m, f := c.find(t.T, Plain(id.Name), false)
+		if f == present && m.Obj != nil {
 			c.use(id, m.Obj)
+		}
+		if n, ok := c.under(t.T).(*Named); ok && (f == absent || f == present && m.Method) && known(n) && c.ruled() {
+			if o := c.w.decl(c.pkg, n); o != nil && o.Kind == StructObj && o.Lang == "" && !c.memberElsewhere(n, Plain(id.Name)) {
+				c.errorf(id, "no-member", "`"+c.fmt(t.T)+"` has no field `"+id.Name+"`")
+			}
 		}
 	}
 }
@@ -2644,6 +2727,9 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 		return t
 	case syntax.Not:
 		t := c.gives(x.X, Bool)
+		if c.uncalled(x.X, t) {
+			return Bool
+		}
 		if c.under(deref(t)) != Bool && c.notBool(x.X, t) {
 			c.errorf(x, "operand", "`!` needs a `bool`, not `"+c.fmt(settle(t))+"`")
 		} else if _, wrapped := unwrap(t); wrapped {
@@ -2662,6 +2748,8 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 	t := c.gives(x.X, want)
 	if b, ok := c.under(t).(*Basic); ok && (b == String || b == Bool) {
 		c.errorf(x, "operand", "`"+x.Op.String()+"` needs a number, not `"+c.fmt(t)+"`")
+	} else if b == nil && c.uncalled(x.X, t) {
+		return nil
 	}
 	if inner, wrapped := unwrap(t); wrapped {
 		c.mustUnwrap(x.X, t)
@@ -2721,6 +2809,7 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 		}
 		if n, ok := c.base(t).(*Named); ok && v != nil {
 			c.checkVariant(x.Y, n, v)
+			c.cannotBe(x.Y, n, v, false)
 		}
 		return Bool
 	case syntax.KwIn, syntax.NotIn:
@@ -2828,6 +2917,9 @@ func (c *checker) operandBool(x syntax.Expr, op syntax.Kind, asked bool) {
 	if asked {
 		t, _ = unwrap(t)
 	}
+	if c.uncalled(x, t) {
+		return
+	}
 	if c.notBool(x, t) {
 		c.errorf(x, "operand", "`"+op.String()+"` needs a `bool`, not `"+c.fmt(settle(t))+"`")
 	} else if _, wrapped := unwrap(t); wrapped {
@@ -2883,12 +2975,15 @@ func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type, asked bool) Type {
 				}
 			}
 		}
-		if !c.comparable(lt, rt) {
+		if !c.comparable(lt, rt) || c.neverEqual(x, lt, rt) {
 			c.errorf(x, "mismatch", "cannot compare `"+c.fmt(settle(lt))+"` with `"+c.fmt(settle(rt))+"`")
 		} else if x.Op > syntax.Ne && c.isStruct(deref(c.under(rt))) && c.isStruct(deref(c.under(lt))) && !c.ordered(deref(lt)) {
 			c.errorf(x, "mismatch", "`"+c.fmt(deref(lt))+"` does not define `<`")
 		}
 		return Bool
+	}
+	if c.uncalled(x.X, lt) || c.uncalled(x.Y, rt) {
+		return nil
 	}
 	if x.Op == syntax.UShr {
 		switch t := c.translated(lt, lt); t {

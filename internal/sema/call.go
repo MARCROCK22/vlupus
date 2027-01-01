@@ -134,12 +134,18 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 			at := c.gives(a.X, w)
 			if b, ok := c.under(at).(*Basic); ok && b == String && known(t.T) && isNumber(c.under(t.T)) && c.under(t.T) != Isize {
 				c.errorf(a.X, "cast", "a string cannot be cast to `"+c.fmt(t.T)+"`: use `."+c.fmt(c.under(t.T))+"()`")
-			} else if len(x.Args) == 1 {
+			} else if len(x.Args) == 1 && !c.badCast(a.X, t.T, at) {
 				c.convert(a.X, t.T, at)
 			}
 		}
+		if len(c.bare) > 0 {
+			c.bareFns()
+		}
 		return t.T
 	case *Fn:
+		if c.fn != nil && c.fn.self != nil {
+			c.printsAgain(x, obj)
+		}
 		return c.callFn(x, t, obj, as)
 	}
 	if u, ok := c.base(ft).(*Fn); ok && u != nil {
@@ -148,6 +154,8 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 	if known(ft) && ft != Void {
 		if b, ok := c.base(ft).(*Basic); ok && b != Voidptr && b != Nil && b != None {
 			c.errorf(x.Fn, "not-callable", "`"+c.fmt(settle(ft))+"` is not a function")
+		} else if b == nil {
+			c.notCallable(x.Fn, ft)
 		}
 	}
 	if _, isName := x.Fn.(*syntax.Ident); isName { // V looks at what is given to a method only if there is one
@@ -348,6 +356,9 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 				if i < len(f.Params) && f.Params[i].Mut && !a.Mut {
 					c.needsMut(a.X, t, name, &f.Params[i])
 				}
+				if a.Spread && strings.HasSuffix(strings.TrimSuffix(name, "ln"), "print") && c.ruled() {
+					c.errorf(a, "misplaced", "`"+name+"` takes one value, not those of a list: give it the list without `...`")
+				}
 			}
 			return f.Ret
 		}
@@ -494,9 +505,14 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 				for _, e := range list.Elems {
 					c.value(e, nil)
 				}
+				if !foreign {
+					c.spreadArg(x, f, name, i, pos-1, &Array{})
+				}
 				continue
 			}
-			c.value(a.X, &Array{pt})
+			if at := c.value(a.X, &Array{pt}); !foreign {
+				c.spreadArg(x, f, name, i, pos-1, at)
+			}
 			continue
 		}
 		want := pt
@@ -507,6 +523,9 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 		}
 		at := c.value(a.X, want)
 		if tup, ok := at.(*Tuple); ok { // f(g()) with several results
+			if variadic && !foreign {
+				c.severalValues(a.X, tup)
+			}
 			pos += len(tup.Elems)
 			continue
 		}
@@ -535,6 +554,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 		}
 		if variadic {
 			if _, isList := c.under(at).(*Array); isList && c.assignable(&Array{pt}, at) {
+				c.packed(x, a, pt, at)
 				continue
 			}
 		}
@@ -549,7 +569,11 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 	}
 	if counts && !spread && !doubt {
 		c.argCount(x, f, name, pos, options != nil && !filled)
+		if !foreign && pos < len(f.Params) {
+			c.leftOut(x, f, pos, fills)
+		}
 	}
+	c.genericCall(x, obj, infer, miscounted)
 	ret := f.Ret
 	if len(generic) > 0 {
 		for _, a := range rest {
@@ -651,6 +675,9 @@ func (c *checker) implement(param, t Type, m map[string]Type) {
 var anyArgument = map[string]bool{"print": true, "println": true, "eprint": true, "eprintln": true, "panic": true, "copy": true}
 
 func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, pos int) {
+	if _, wrapped := unwrap(at); wrapped && (c.takesAll(pt) || pt == Voidptr && isPlace(a.X)) {
+		return
+	}
 	if r, ok := at.(*Result); ok && !c.assignable(pt, at) {
 		if c.lets(pt, r, "argument") {
 			c.dropped(a.X, r)
@@ -663,7 +690,10 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 		c.assign(a.X, pt, at, "argument")
 		return
 	}
-	if !c.assignableArg(pt, at) && !c.byReference(a.X, pt, at, "argument") {
+	c.lent = p.Mut && a.Mut
+	fits := c.assignableArg(pt, at) || c.byReference(a.X, pt, at, "argument") || p.Mut && c.under(at) == Voidptr && !c.isSum(pt)
+	c.lent = false
+	if !fits {
 		c.misfit(a.X, pt, at, name, p, pos)
 		return
 	}
@@ -685,7 +715,7 @@ func (c *checker) misfit(x syntax.Expr, param, t Type, name string, p *Param, po
 	if !known(param) {
 		param = p.Type // rather `[]T` than `[]unknown`
 	}
-	c.errorf(x, "mismatch", "`"+name+"` expects `"+c.fmt(param)+"` for "+what+", not `"+c.fmt(settle(t))+"`")
+	c.errorf(x, "mismatch", "`"+name+"` expects `"+c.fmt(param)+"` for "+what+", not `"+c.fmt(settle(t))+"`"+c.whyNot(param, t))
 }
 
 // isWritten reports whether x is a number, a text or the like, that V does not take for a pointer.

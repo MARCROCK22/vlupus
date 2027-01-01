@@ -2967,26 +2967,6 @@ fn main() {
 	app.service.entries.clear()
 	count(app.service, 'a')
 }
--- generic_without_return.v --
-struct Crate[T] {
-	v T
-}
-
-fn (c Crate[T]) opened() T {
-	println(c.v)
-}
-
-fn crated[T](v T) Crate[T] {
-	println(v)
-}
-
-fn nothing_returned[T](v T) T {
-	println(v)
-}
-
-fn main() {
-	println(nothing_returned(1))
-}
 -- asm_outputs.v --
 fn twice(scn u64) u64 {
 	res := u64(0)

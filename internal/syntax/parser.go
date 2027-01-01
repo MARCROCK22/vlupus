@@ -477,7 +477,7 @@ func (p *parser) attr(names int) (a *Attr, closed bool) {
 			continue
 		}
 		name := p.attrName()
-		if names >= 0 && slices.Contains(p.names[names:], name) {
+		if names >= 0 && !p.customAttr() && slices.Contains(p.names[names:], name) { // one that a struct declares can be there twice
 			p.errorAt(p.pos(), p.pos()+int32(len(name)), "the attribute `"+name+"` is already there")
 		} else if name != "" {
 			p.names = append(p.names, name)
@@ -1427,6 +1427,10 @@ func (p *parser) fields(isInterface, loose bool) (fields []*Field, methods []*Fn
 		}
 		old := len(f.Attrs)
 		if isInterface { // they have no attributes
+			if p.k() == Assign && !p.nl() { // nor a value, which is reported later
+				p.next()
+				f.Default = p.initExpr()
+			}
 			f.Span = p.span(from)
 			fields = append(fields, f)
 			return

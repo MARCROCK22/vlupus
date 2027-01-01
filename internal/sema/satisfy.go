@@ -305,6 +305,11 @@ func (p *proof) result(want, got Type) bool {
 	if identical(w, g) {
 		return true
 	}
+	if _, several := g.(*Tuple); isVoid(w) != isVoid(g) || several && g != Type(w) {
+		if _, both := w.(*Tuple); !both {
+			return false
+		}
+	}
 	switch w := w.(type) {
 	case *Tuple:
 		g, ok := g.(*Tuple)

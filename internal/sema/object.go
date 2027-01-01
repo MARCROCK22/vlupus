@@ -271,6 +271,7 @@ type Package struct {
 	again   []*Object    // further declarations of a name, for other flags or platforms
 	others  []*Object    // the same for methods
 	dups    [][2]*Object // a declaration, and an earlier one of the same thing
+	globals []*Object
 }
 
 // NewPackage merges units into a package. With no target, both sides of every
@@ -446,6 +447,7 @@ func (p *Package) declare(u *Unit, s syntax.Stmt) {
 			o := obj(GlobalObj, g.Name, g, d.Pub, g.Lang)
 			o.Mut = true
 			p.add(o)
+			p.globals = append(p.globals, o)
 		}
 	}
 }

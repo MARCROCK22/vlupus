@@ -14,6 +14,9 @@ func (c *checker) assign(x syntax.Expr, to, from Type, what string) {
 		return
 	}
 	if c.assignable(to, from) {
+		if to == Voidptr && c.noAddress(x, from, what) {
+			c.errorf(x, "mismatch", what+": expected a pointer, not `"+c.fmt(settle(from))+"`")
+		}
 		return
 	}
 	if c.byReference(x, to, from, what) {
@@ -34,7 +37,7 @@ func (c *checker) assign(x syntax.Expr, to, from Type, what string) {
 			return
 		}
 	}
-	c.errorf(x, "mismatch", what+": expected `"+c.fmt(to)+"`, not `"+c.fmt(settle(from))+"`")
+	c.errorf(x, "mismatch", what+": expected `"+c.fmt(to)+"`, not `"+c.fmt(settle(from))+"`"+c.whyNot(to, from))
 }
 
 // lets reports whether V does not mind the error that r may be where a value of type to is
@@ -62,10 +65,14 @@ func (c *checker) byReference(x syntax.Expr, to, from Type, what string) bool {
 	}
 	p, ok := c.under(to).(*Pointer)
 	if !ok {
-		return false
+		t, ok := c.under(to).(*Fn)
+		return ok && !wrapped && c.adapts(x, t, from, what)
 	}
 	if u, ok := x.(*syntax.Unary); ok && u.Op == syntax.Amp && c.isReference(u.X) && c.assignable(p.Elem, from) {
 		return true // that of a `mut` parameter is a pointer to a pointer
+	}
+	if f, both := c.under(from).(*Pointer); both && !c.isPtr(p.Elem) && !c.isPtr(f.Elem) && !c.refers(p, f) {
+		return c.unsafe > 0 && what == "assignment" && isNumber(c.under(p.Elem)) && isNumber(c.under(f.Elem))
 	}
 	elem := deref(p)
 	if inner, wrapped := unwrap(elem); wrapped {
@@ -241,14 +248,17 @@ func (c *checker) assignableArg(to, from Type) bool {
 	if c.assignable(to, from) {
 		return true
 	}
-	if p, ok := c.under(to).(*Pointer); ok && c.assignable(p.Elem, from) {
+	p, isPtr := c.under(to).(*Pointer)
+	f, both := c.under(from).(*Pointer)
+	if isPtr && (!both || c.isPtr(p.Elem)) && c.assignable(p.Elem, from) {
 		return true
 	}
-	if p, ok := c.under(from).(*Pointer); ok && c.assignable(to, p.Elem) {
+	if both && (!isPtr || c.isPtr(f.Elem)) && c.assignable(to, f.Elem) {
 		return true
 	}
 	if c.under(from) == Voidptr {
-		return true
+		n, ok := c.under(to).(*Named)
+		return ok && n.foreign()
 	}
 	if p, ok := c.under(to).(*Pointer); ok && c.under(from) == String && byteLike(c.under(p.Elem)) {
 		return true
@@ -402,7 +412,7 @@ func (c *checker) assignableDepth(to, from Type, depth int) bool {
 			if isVoid(t.Elem) || isVoid(f.Elem) || c.under(f.Elem) == Voidptr {
 				return true
 			}
-			return next(t.Elem, f.Elem) || byteLike(c.under(t.Elem)) && byteLike(c.under(f.Elem))
+			return c.refers(t, f)
 		case *Basic:
 			return f == Nil || f == Voidptr || f == Byteptr || f == Charptr || f == IntLit
 		}
@@ -410,28 +420,28 @@ func (c *checker) assignableDepth(to, from Type, depth int) bool {
 		return false
 	case *Array:
 		if f := elemOf(fu); f != nil {
-			return next(t.Elem, f)
+			return c.held(t.Elem, f, inList)
 		}
 		return false
 	case *Fixed:
 		switch f := fu.(type) {
 		case *Fixed:
-			return next(t.Elem, f.Elem) && (t.Len == f.Len || t.Len < 0 || f.Len < 0)
+			return c.held(t.Elem, f.Elem, inside) && (t.Len == f.Len || t.Len < 0 || f.Len < 0)
 		case *Array: // V does not know it either in generic code
 			return !known(t.Elem)
 		}
 		return false
 	case *Map:
 		if f, ok := fu.(*Map); ok {
-			return next(t.Key, f.Key) && next(t.Val, f.Val)
+			return c.held(t.Key, f.Key, inside) && c.held(t.Val, f.Val, inside)
 		}
 		return false
 	case *Chan:
 		f, ok := fu.(*Chan)
-		return ok && next(t.Elem, f.Elem)
+		return ok && c.held(t.Elem, f.Elem, inside)
 	case *Thread:
 		f, ok := fu.(*Thread)
-		return ok && next(t.Elem, f.Elem)
+		return ok && c.held(t.Elem, f.Elem, inside)
 	case *Tuple:
 		f, ok := fu.(*Tuple)
 		if !ok || len(f.Elems) != len(t.Elems) {
@@ -451,12 +461,7 @@ func (c *checker) assignableDepth(to, from Type, depth int) bool {
 		if t.by != nil {
 			t = t.by
 		}
-		for i, p := range f.Params[:min(len(f.Params), len(t.Params))] {
-			if c.takesOther(p, t.Params[i]) {
-				return false
-			}
-		}
-		return len(f.Params) <= len(t.Params) // the rest are ignored
+		return c.serves(t, f)
 	case *Named:
 		if f, ok := fu.(*Named); ok && t.Name == f.Name && (t.Pkg == f.Pkg || t.foreign() && f.foreign()) {
 			return !c.otherArgs(t, f)
@@ -492,9 +497,8 @@ func (c *checker) basicAssignable(to *Basic, from Type) bool {
 			return true
 		}
 		if n, isNamed := from.(*Named); isNamed {
-			if o := c.w.decl(c.pkg, n); o != nil && o.Kind == EnumObj {
-				k, _ := numeric(to)
-				return k == signed || k == unsigned
+			if o := c.w.decl(c.pkg, n); o != nil && o.Kind == EnumObj && o.Lang == "" {
+				return false
 			}
 		}
 		switch to {
@@ -554,8 +558,8 @@ func (c *checker) implements(n *Named, o *Object, t Type) bool {
 	if c.info == nil {
 		return c.missingMember(n, o, t, map[*Object]bool{}) == ""
 	}
-	before := len(c.info.ties)
-	ok := c.missingMember(n, o, t, map[*Object]bool{}) == ""
+	before, asked := len(c.info.ties), len(c.comparing) == 1 && c.ruled() && len(c.tparams) == 0
+	ok := c.missingMember(n, o, t, map[*Object]bool{}) == "" && !(asked && c.failing(t, n, o) != "")
 	if !ok {
 		c.info.ties = c.info.ties[:before]
 	}
@@ -592,10 +596,13 @@ func (c *checker) missingMember(n *Named, o *Object, t Type, done map[*Object]bo
 	}
 	done[o] = true
 	t = settle(deref(t))
-	if t == Nil || t == Voidptr {
+	if t == Nil {
 		return ""
 	}
 	in := c.w.info(o)
+	if len(in.fields) > 0 && c.isSum(t) { // not even if all its variants have them
+		return in.fields[0].Name
+	}
 	args := typeArgs(o.TypeParams(), n.Args)
 	for _, m := range in.methods {
 		got, f := c.member(t, m.Name)
@@ -645,10 +652,10 @@ func (c *checker) sumHolds(n *Named, t Type) bool {
 	if !known(t) {
 		return true
 	}
-	if t == IntLit || t == FloatLit {
+	if u := c.under(t); t == IntLit || t == FloatLit || isNumber(u) && !isFloat(u) {
 		return c.sumHasNumber(n, map[*Object]bool{})
 	}
-	return c.hasVariant(n, t)
+	return c.isVariant(n, t, map[*Object]bool{})
 }
 
 func (c *checker) sumHasNumber(n *Named, done map[*Object]bool) bool {

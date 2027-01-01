@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/MARCROCK22/vlupus/internal/project"
 	"github.com/MARCROCK22/vlupus/internal/syntax"
@@ -521,6 +522,9 @@ func (e *env) fnType(params []*syntax.Param, ret syntax.Expr) *Fn {
 		f.Params = append(f.Params, q)
 	}
 	if ret != nil {
+		if e.c != nil && e.c.heading.what == "interface" {
+			e.c.heading.noAny = true
+		}
 		f.Ret = e.typ(ret)
 	}
 	return f
@@ -541,11 +545,20 @@ func (e *env) typeName(id *syntax.Ident, args []Type) Type {
 		return b
 	}
 	switch name {
-	case "", "any", "it", "type":
+	case "any":
+		if e.c != nil {
+			e.c.ofLanguage(id)
+		}
 		return nil
-	case "int_literal": // of methods that numbers have as they are written
-		return IntLit
-	case "float_literal":
+	case "", "it", "type":
+		return nil
+	case "int_literal", "float_literal": // of methods that numbers have as they are written
+		if e.c != nil {
+			e.c.ofLanguage(id)
+		}
+		if name == "int_literal" {
+			return IntLit
+		}
 		return FloatLit
 	case "void":
 		return Void
@@ -564,6 +577,9 @@ func (e *env) typeName(id *syntax.Ident, args []Type) Type {
 		return named(declared, args)
 	}
 	if looksGeneric(name) {
+		if e.c != nil {
+			e.c.letter(id)
+		}
 		return &TypeParam{name}
 	}
 	if name == "IClone" || name == "Drop" { // known to the compiler
@@ -648,8 +664,11 @@ func (e *env) variant(x *syntax.Selector) bool {
 	if e.c == nil { // only a check notes names, and what the type is can depend on this very name
 		return true
 	}
-	if m, f := e.static(e.typ(x.X), x.Sel.Name, false); f == present && m.Obj != nil {
+	t := e.typ(x.X)
+	if m, f := e.static(t, x.Sel.Name, false); f == present && m.Obj != nil {
 		e.use(x.Sel, m.Obj)
+	} else if f == absent && e.c.namesVariants(e.w.Under(e.pkg, t)) && e.c.ruled() {
+		e.errorf(x.Sel, "no-member", "`"+e.c.fmt(t)+"` has no variant `"+x.Sel.Name+"`")
 	}
 	return true
 }
@@ -1482,9 +1501,10 @@ func (w *World) decl(from *Package, n *Named) *Object {
 type typeInfo struct {
 	fields   []*Object
 	embeds   []Type
-	methods  []*Object // of an interface
-	variants []Type    // of a sum type; the target of an alias
-	names    []*Object // the variants of a sum type that names them
+	methods  []*Object    // of an interface
+	variants []Type       // of a sum type; the target of an alias
+	names    []*Object    // the variants of a sum type that names them
+	requires atomic.Int32 // see checker.requires
 }
 
 func (w *World) info(o *Object) *typeInfo {
