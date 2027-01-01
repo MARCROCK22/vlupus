@@ -3660,6 +3660,7 @@ fn uses_29() {
 }
 fn uses_30() {
 	m := Meth{}
+	_ = m.no + 1 // ERROR this is a function, not what it returns: call it with `m.no()`
 }
 fn uses_31() {
 	m := Meth{}
@@ -5424,4 +5425,262 @@ fn main() {
 		Shape.Circle(n), Shape.Square(n) { println(n) } // ERROR a branch for several variants cannot name what they hold // ERROR a branch for several variants cannot name what they hold
 		else {}
 	}
+}
+
+-- uncalled_operands.v --
+struct Pt { x int }
+fn (p Pt) f() int { return 1 }
+fn (p Pt) s() string { return 'a' }
+fn (p Pt) b() bool { return true }
+fn f1() int { return 1 }
+fn f2(a int) int { return a }
+fn fs() string { return 'a' }
+fn fb() bool { return true }
+fn takes(a int) {}
+fn taken(f fn () int) {}
+fn vari(a ...int) {}
+fn gent[T](a T) {}
+struct Hf { f fn () int = unsafe { nil } n int s string }
+interface Nm { f() int }
+enum En { a b }
+
+fn r1() int { return f1 } // ERROR return value: expected `int`, not `fn () int`
+fn r2(p Pt) int { return p.f } // ERROR return value: expected `int`, not `fn () int`
+fn r3(p Pt) int { return p.f + 1 } // ERROR this is a function, not what it returns: call it with `p.f()`
+fn r4() string { return fs } // ERROR return value: expected `string`, not `fn () string`
+const k1 = f1 + 1 // ERROR this is a function, not what it returns: call it with `f1()`
+const k2 = f1
+struct Kx { a int = f1 } // ERROR field default: expected `int`, not `fn () int`
+fn r5[T](a T) int { return f1 + 1 }
+fn uses_0() {
+	p := Pt{}
+	_ = p.f + 1 // ERROR this is a function, not what it returns: call it with `p.f()`
+}
+fn uses_1() {
+	p := Pt{}
+	_ = 1 + p.f // ERROR this is a function, not what it returns: call it with `p.f()`
+}
+fn uses_2() {
+	p := Pt{}
+	_ = p.f + p.f // ERROR this is a function, not what it returns: call it with `p.f()`
+}
+fn uses_3() {
+	p := Pt{}
+	_ = p.f - 1 // ERROR this is a function, not what it returns: call it with `p.f()`
+}
+fn uses_4() {
+	p := Pt{}
+	_ = p.f * 2 // ERROR this is a function, not what it returns: call it with `p.f()`
+}
+fn uses_5() {
+	p := Pt{}
+	_ = p.f / 2 // ERROR this is a function, not what it returns: call it with `p.f()`
+}
+fn uses_6() {
+	p := Pt{}
+	_ = p.f % 2 // ERROR this is a function, not what it returns: call it with `p.f()`
+}
+fn uses_7() {
+	p := Pt{}
+	_ = p.f << 2 // ERROR this is a function, not what it returns: call it with `p.f()`
+}
+fn uses_8() {
+	p := Pt{}
+	_ = p.f & 2 // ERROR this is a function, not what it returns: call it with `p.f()`
+}
+fn uses_9() {
+	p := Pt{}
+	_ = 2 | p.f // ERROR this is a function, not what it returns: call it with `p.f()`
+}
+fn uses_10() {
+	p := Pt{}
+	_ = p.s + 'a' // ERROR this is a function, not what it returns: call it with `p.s()`
+}
+fn uses_11() {
+	p := Pt{}
+	_ = 'a' + p.s // ERROR this is a function, not what it returns: call it with `p.s()`
+}
+fn uses_12() {
+	p := Pt{}
+	_ = p.b && true // ERROR this is a function, not what it returns: call it with `p.b()`
+}
+fn uses_13() {
+	p := Pt{}
+	_ = true || p.b // ERROR this is a function, not what it returns: call it with `p.b()`
+}
+fn uses_14() {
+	p := Pt{}
+	_ = !p.b // ERROR this is a function, not what it returns: call it with `p.b()`
+}
+fn uses_15() {
+	p := Pt{}
+	_ = -p.f // ERROR this is a function, not what it returns: call it with `p.f()`
+}
+fn uses_16() {
+	p := Pt{}
+	_ = ~p.f // ERROR this is a function, not what it returns: call it with `p.f()`
+}
+fn uses_17() {
+	p := Pt{}
+	mut a := 1
+	a += p.f // ERROR this is a function, not what it returns: call it with `p.f()`
+}
+fn uses_18() {
+	p := Pt{}
+	mut a := 1
+	a = p.f // ERROR assignment: expected `int`, not `fn () int`
+}
+fn uses_19() {
+	mut a := 1
+	a += f1 // ERROR this is a function, not what it returns: call it with `f1()`
+}
+fn uses_20() {
+	mut a := [f1]
+	a << f1
+}
+fn uses_21() {
+	mut a := [1]
+	a << f1 // ERROR cannot append `fn () int` to `[]int`
+}
+fn uses_22() {
+	mut a := ''
+	a += fs // ERROR this is a function, not what it returns: call it with `fs()`
+}
+fn uses_23() {
+	h := Hf{}
+	_ = h.f + 1 // ERROR this is a function, not what it returns: call it with `h.f()`
+}
+fn uses_24() {
+	h := Hf{}
+	_ = h.n + h.f // ERROR this is a function, not what it returns: call it with `h.f()`
+}
+fn uses_25() {
+	i := Nm(Pt{})
+	_ = i.f + 1 // ERROR this is a function, not what it returns: call it with `i.f()`
+}
+fn uses_26() {
+	i := Nm(Pt{})
+	_ = i.f == 1 // ERROR cannot compare `fn () int` with `int`
+}
+fn uses_27() {
+	p := Pt{}
+	println(p.f)
+}
+fn uses_28() {
+	p := Pt{}
+	_ = '${p.f}'
+}
+fn uses_29() {
+	p := Pt{}
+	_ = '${f1}'
+}
+fn uses_30() {
+	p := Pt{}
+	takes(p.f) // ERROR `takes` expects `int` for `a`, not `fn () int`
+}
+fn uses_31() {
+	p := Pt{}
+	taken(p.f)
+}
+fn uses_32() {
+	p := Pt{}
+	_ = Hf{ f: p.f }
+}
+fn uses_33() {
+	p := Pt{}
+	for i in 0 .. p.f {} // ERROR this is a function, not what it returns: call it with `p.f()`
+}
+fn uses_34() {
+	p := Pt{}
+	_ = [1, 2][p.f] // ERROR this is a function, not what it returns: call it with `p.f()`
+}
+fn uses_35() {
+	p := Pt{}
+	_ = int(p.f) // ERROR a function cannot be cast to `int`
+}
+fn uses_36() {
+	p := Pt{}
+}
+fn uses_37() {
+	p := Pt{}
+	_ = p.f.x // ERROR `fn () int` has no field or method `x`
+}
+fn uses_38() {
+	p := Pt{}
+	_ = p.s.len // ERROR `fn () string` has no field or method `len`
+}
+fn uses_39() {
+	p := Pt{}
+	x := p.f
+	_ = x + 1 // ERROR this is a function, not what it returns: call it with `x()`
+}
+fn uses_40() {
+	x := f1
+	_ = x + 1 // ERROR this is a function, not what it returns: call it with `x()`
+}
+fn uses_41() {
+	x := fn () int { return 1 }
+	_ = x + 1 // ERROR this is a function, not what it returns: call it with `x()`
+}
+fn uses_42() {
+	p := Pt{}
+	assert p.b // ERROR this is a function, not what it returns: call it with `p.b()`
+}
+fn uses_43() {
+	p := Pt{}
+	if p.b && true {} // ERROR this is a function, not what it returns: call it with `p.b()`
+}
+fn main() {
+	_ = f1 + 1 // ERROR this is a function, not what it returns: call it with `f1()`
+	_ = f2 + 1 // ERROR this is a function, not what it returns: call it with `f2(...)`
+	_ = fs + 'a' // ERROR this is a function, not what it returns: call it with `fs()`
+	_ = 'a' + fs // ERROR this is a function, not what it returns: call it with `fs()`
+	_ = fb && true // ERROR this is a function, not what it returns: call it with `fb()`
+	_ = !fb // ERROR this is a function, not what it returns: call it with `fb()`
+	_ = -f1 // ERROR this is a function, not what it returns: call it with `f1()`
+	_ = f1 > 1 // ERROR cannot compare `fn () int` with `int`
+	println(f1)
+	takes(f1) // ERROR `takes` expects `int` for `a`, not `fn () int`
+	taken(f1)
+	vari(f1) // ERROR `vari` expects `int` for `a`, not `fn () int`
+	_ = [1, f1] // ERROR this array holds `int`, not `fn () int`
+	_ = [f1, 1] // ERROR this array holds `fn () int`, not `int`
+	_ = { 'a': 1, 'b': f1 } // ERROR value: expected `int`, not `fn () int`
+	_ = Hf{ n: f1 } // ERROR field `n`: expected `int`, not `fn () int`
+	_ = Hf{ s: fs } // ERROR field `s`: expected `string`, not `fn () string`
+	_ = Hf{ f: f1 }
+	for i in 0 .. f1 {} // ERROR this is a function, not what it returns: call it with `f1()`
+	_ = [1, 2][f1] // ERROR this is a function, not what it returns: call it with `f1()`
+	_ = int(f1) // ERROR a function cannot be cast to `int`
+	_ = f64(f1) // ERROR a function cannot be cast to `f64`
+	_ = f1 as int // ERROR `as` takes a value out of a sum type or an interface, and `fn () int` is neither
+	_ = f1.str()
+	_ = f1.x // ERROR `fn () int` has no field or method `x`
+	_ = fs.len // ERROR `fn () string` has no field or method `len`
+	_ = fn () int { return 1 } + 1 // ERROR this is a function, not what it returns: call it, as in `f()`
+	assert fb // ERROR this is a function, not what it returns: call it with `fb()`
+}
+
+-- methods_on_a_line.v --
+struct Zz {}
+
+interface Sa { a() a() } // ERROR each method of an interface goes in its own line: V takes `a` for what the one before returns
+interface Sb { a() b() } // ERROR each method of an interface goes in its own line: V takes `b` for what the one before returns
+interface Sc { a() int b() }
+interface Sd { a(); b() }
+interface Se { a() b() int } // ERROR each method of an interface goes in its own line: V takes `b` for what the one before returns
+interface Sf { a(x int) b(y int) } // ERROR each method of an interface goes in its own line: V takes `b` for what the one before returns
+interface Sg {
+	a()
+	b()
+}
+interface Sh { a() int b() int }
+interface Si { a int b() }
+interface Sk { a() /* x */ b() } // ERROR each method of an interface goes in its own line: V takes `b` for what the one before returns
+interface Sl { a() Zz b() }
+interface Sm { mut: a() b() } // ERROR each method of an interface goes in its own line: V takes `b` for what the one before returns
+interface Sn { a()
+b() c() } // ERROR each method of an interface goes in its own line: V takes `c` for what the one before returns
+fn main() {
+
 }

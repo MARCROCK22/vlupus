@@ -370,6 +370,7 @@ func (c *checker) bound(x syntax.Expr, want Type) Type {
 	t := c.gives(x, want)
 	inner, wrapped := unwrap(t)
 	if !wrapped {
+		c.uncalled(x, t)
 		return t
 	}
 	c.unhandled(x, t)
@@ -1477,6 +1478,8 @@ func (c *checker) index(x *syntax.Index) Type {
 				c.unhandled(a, at)
 			} else if b, ok := c.under(at).(*Basic); ok && (b == String || b == Bool || isFloat(b)) {
 				c.errorf(a, "index", "an index must be an integer, not `"+c.fmt(settle(at))+"`")
+			} else if !ok {
+				c.uncalled(a, at)
 			}
 		}
 	}
@@ -2649,6 +2652,8 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 			c.errorf(x, "operand", "`!` needs a `bool`, not `"+c.fmt(settle(t))+"`")
 		} else if _, wrapped := unwrap(t); wrapped {
 			c.mustUnwrap(x.X, t)
+		} else if b == nil {
+			c.uncalled(x.X, t)
 		}
 		return Bool
 	case syntax.Arrow:
@@ -2663,6 +2668,8 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 	t := c.gives(x.X, want)
 	if b, ok := c.under(t).(*Basic); ok && (b == String || b == Bool) {
 		c.errorf(x, "operand", "`"+x.Op.String()+"` needs a number, not `"+c.fmt(t)+"`")
+	} else if b == nil && c.uncalled(x.X, t) {
+		return nil
 	}
 	if inner, wrapped := unwrap(t); wrapped {
 		c.mustUnwrap(x.X, t)
@@ -2832,6 +2839,8 @@ func (c *checker) operandBool(x syntax.Expr, op syntax.Kind, asked bool) {
 		c.errorf(x, "operand", "`"+op.String()+"` needs a `bool`, not `"+c.fmt(settle(t))+"`")
 	} else if _, wrapped := unwrap(t); wrapped {
 		c.mustUnwrap(x, t)
+	} else if b == nil {
+		c.uncalled(x, t)
 	}
 }
 
@@ -2889,6 +2898,9 @@ func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type, asked bool) Type {
 			c.errorf(x, "mismatch", "`"+c.fmt(deref(lt))+"` does not define `<`")
 		}
 		return Bool
+	}
+	if c.uncalled(x.X, lt) || c.uncalled(x.Y, rt) {
+		return nil
 	}
 	if x.Op == syntax.UShr {
 		switch t := c.translated(lt, lt); t {

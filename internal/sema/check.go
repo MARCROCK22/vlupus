@@ -832,7 +832,7 @@ func (c *checker) interfaceDecl(d *syntax.InterfaceDecl) {
 	c.attrRules(d.Attrs, "interface", d.Name)
 	c.defTop(d.Name)
 	c.takenType(d.Name, d.Lang, nil)
-	c.memberRules(d.Fields)
+	c.memberRules(d)
 	if d.Lang == "" {
 		c.capital(d.Name, "an interface")
 		for _, f := range d.Fields { // V says nothing of those that are repeated
