@@ -4051,6 +4051,8 @@ module main
 
 type Check = fn () bool
 
+type Shape = [3]int | int
+
 struct Board {
 	cells [3]int
 }
@@ -4067,6 +4069,11 @@ fn main() {
 	_ := voidptr(board.cells) // WARNING an array of a fixed length is no pointer: cast the address of its first element
 	_ := unsafe { &int(cells) }
 	_ := unsafe { &int(&cells[0]) }
+	mut rows := [cells]
+	for mut row in rows {
+		_ := voidptr(row)
+	}
+	_ := &Shape(cells)
 	mut last := [1, 2]!
 	unsafe { last.free() } // ERROR `[2]int` has no field or method `free`
 	println(last.len)

@@ -541,6 +541,9 @@ func (c *checker) unsafeNone(x syntax.Expr) {
 // recast reports the cast x of a value of type from to another type of functions or of lists, where that is no conversion.
 func (c *checker) recast(x *syntax.Call, to, from Type) {
 	if _, ok := c.under(from).(*Fixed); ok && isAddress(c.under(to)) && c.safely() {
+		if p, ok := c.under(to).(*Pointer); ok && (c.isSum(p.Elem) || c.interfaceOf(p.Elem) != nil) || c.isHeld(x.Args[0].X) {
+			return // it makes one that holds the array, or there is a reference already
+		}
 		c.rule(x, Warning, "cast", "an array of a fixed length is no pointer: cast the address of its first element")
 		return
 	}
