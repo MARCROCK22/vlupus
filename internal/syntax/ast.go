@@ -451,6 +451,7 @@ type (
 		Attrs []*Attr
 		Name  *Ident
 		Value Expr
+		Comma int32 // where the one after it is, 0 if there is none
 	}
 	EnumDecl struct {
 		stmtNode
@@ -460,6 +461,7 @@ type (
 		Base   Expr
 		LBrace int32
 		Fields []*EnumField
+		Choice bool // some of the fields are in a `$if`, and only those of one of its branches are there
 	}
 	Field struct {
 		Span

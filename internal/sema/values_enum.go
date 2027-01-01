@@ -1,0 +1,275 @@
+package sema
+
+import (
+	"math"
+	"slices"
+	"strconv"
+
+	"github.com/MARCROCK22/vlupus/internal/syntax"
+)
+
+// enumValues checks what the values of an enum are given. Their objects are objs.
+func (c *checker) enumValues(d *syntax.EnumDecl, own Type, objs []*Object) {
+	var base *Basic
+	if d.Base != nil {
+		base = c.storage(d.Base)
+	}
+	if d.Choice {
+		base = nil
+	}
+	flag := hasAttr(d.Attrs, c.unit.File.Src, "flag")
+	full := false // the value before has the highest number that there is
+	sure := true  // the last number that is given is the one that V counts, which knows of its type
+	bit, known := int64(-1), true
+	for i, f := range d.Fields {
+		c.attributes(f.Attrs)
+		if i < len(objs) {
+			c.def(f.Name, objs[i], nil)
+		}
+		var t Type
+		if f.Value != nil {
+			t = c.enumValue(d, i, own)
+		}
+		switch {
+		case base == nil:
+		case flag:
+			if bit++; f.Value != nil {
+				bit, known = c.constInt(f.Value)
+			}
+			room := int64(base.bits)
+			if base == Int {
+				room = 32
+			}
+			if base.num == signed && room < 64 {
+				room--
+			}
+			if known && (bit < 0 || bit >= room) {
+				c.rule(f, Error, "overflow", "`"+f.Name.Name+"` is the bit "+strconv.FormatInt(bit, 10)+", and the last one of `"+c.source(d.Base)+"` is "+strconv.FormatInt(room-1, 10))
+			}
+		case f.Value == nil && full:
+			c.rule(f.Name, Error, "overflow", "there is no number for `"+f.Name.Name+"`: the value before has the highest one of `"+c.source(d.Base)+"`")
+			full = false
+		default:
+			if f.Value != nil {
+				sure = c.isPlainSum(f.Value)
+			}
+			var n enumNumber
+			if sure && i < len(objs) {
+				n = c.env.number(objs[i])
+			}
+			full = c.stores(d.Base, base, f.Value, t, n)
+		}
+	}
+}
+
+// isPlainSum reports whether all that x has is of type int, so that no part of it wraps around
+// before the whole.
+func (c *checker) isPlainSum(x syntax.Expr) bool {
+	plain := c.info != nil
+	syntax.Walk(x, func(n syntax.Node) bool {
+		switch n := n.(type) {
+		case *syntax.Lit, *syntax.Paren, *syntax.Unary, *syntax.Binary:
+		case *syntax.Ident, *syntax.Selector:
+			plain = plain && settle(c.info.typeOf(n.(syntax.Expr))) == Int
+			return false
+		default:
+			plain = false
+		}
+		return plain
+	})
+	return plain
+}
+
+// storage returns the integer that an enum which is stored as an x takes, nil if it cannot be
+// stored so.
+func (c *checker) storage(x syntax.Expr) *Basic {
+	t := c.typ(x)
+	if !known(t) {
+		return nil
+	}
+	b, _ := c.under(t).(*Basic)
+	id, _ := x.(*syntax.Ident)
+	if b != nil && b.bits > 64 {
+		return nil
+	}
+	if b == nil || b.num != signed && b.num != unsigned || b == Char || id != nil && id.Name == "byte" {
+		c.rule(x, Error, "mismatch", "an enum is stored as an integer, such as `u8` or `int`, not as `"+c.source(x)+"`")
+		return nil
+	}
+	return b
+}
+
+// stores reports the number n of a value of an enum if base, which is written as by, cannot hold
+// it. It tells whether no other number goes after it. x, of type t, gives the number, or is nil
+// if it is the one after the last.
+func (c *checker) stores(by syntax.Expr, base *Basic, x syntax.Expr, t Type, n enumNumber) (full bool) {
+	bits, minus := base.bits, base.num == signed || base == Rune
+	if base == Int {
+		bits = 32
+	}
+	high, low := uint64(math.MaxUint64)>>(64-bits), uint64(0)
+	if minus {
+		high >>= 1
+		low = high + 1
+	}
+	fits := true
+	if w, ok := writtenIn(x); ok {
+		switch {
+		case w.huge:
+			full = !w.minus && minus && bits == 64 // it was told that it needs more bits
+		case w.minus:
+			fits = minus && w.n <= low
+		case minus && w.n == high: // V does not take it when it is written
+			c.rule(x, Error, "overflow", "the highest number that can be written for an enum of `"+c.source(by)+"` is "+strconv.FormatUint(high-1, 10))
+			return true
+		default:
+			fits, full = w.n <= high, w.n == high || minus && bits == 64 && w.n > high
+		}
+	} else if num, _ := numeric(c.under(settle(t))); n.ok || n.big {
+		whole := !minus && bits == 64 && (x == nil || num == unsigned) // n has its bits
+		switch {
+		case whole:
+			full = n.n == -1
+		case n.n < 0:
+			fits = minus && (bits == 64 || uint64(-n.n) <= low)
+		case bits <= 16 || minus && bits == 32: // V does not look at the others
+			fits, full = uint64(n.n) <= high, uint64(n.n) == high
+		}
+	}
+	if x == nil || fits {
+		return full
+	}
+	text := "`" + c.source(x) + "` "
+	if _, ok := writtenIn(x); !ok {
+		text += "is " + strconv.FormatInt(n.n, 10) + ", which "
+	}
+	c.rule(x, Error, "overflow", text+"does not fit in `"+c.source(by)+"`, which goes "+reach(bits, minus))
+	return full
+}
+
+// reach tells how far the integers of some bits go.
+func reach(bits int, minus bool) string {
+	if minus {
+		return "from -" + strconv.FormatUint(1<<(bits-1), 10) + " to " + strconv.FormatUint(1<<(bits-1)-1, 10)
+	}
+	return "from 0 to " + strconv.FormatUint(uint64(1)<<(bits-1)<<1-1, 10)
+}
+
+// enumValue types what the value i of an enum is given, which has to be an integer that is known
+// while the code is compiled. It can be counted from the values before it, as `.a` or `E.a`.
+func (c *checker) enumValue(d *syntax.EnumDecl, i int, own Type) Type {
+	f := d.Fields[i]
+	short, seen := false, false // V only looks at where the first one is
+	syntax.Walk(f.Value, func(n syntax.Node) bool {
+		switch n := n.(type) {
+		case *syntax.EnumVal:
+			if short = true; !seen {
+				seen = true
+				c.isLate(d, i, n, n.Name)
+			}
+		case *syntax.Selector:
+			if id, ok := n.X.(*syntax.Ident); ok && id.Name == d.Name.Name && !seen {
+				seen = true
+				c.isLate(d, i, n, n.Sel)
+			}
+		}
+		return true
+	})
+	told := c.told()
+	if short { // the operators of numbers are good for the values
+		c.mute++
+	}
+	t := c.value(f.Value, own)
+	if short {
+		c.mute--
+	}
+	if c.told() != told {
+		return t
+	}
+	calls := false
+	syntax.Walk(f.Value, func(n syntax.Node) bool {
+		call, ok := n.(*syntax.Call)
+		calls = calls || ok && !isCast(call) && !c.isTypeExpr(call.Fn) && !c.whileCompiling(call.Fn)
+		return !calls
+	})
+	if calls {
+		c.rule(f.Value, Error, "mismatch", "`"+f.Name.Name+"` needs an integer that is known while the code is compiled, not the result of a call")
+		return nil
+	}
+	if short || !known(t) {
+		return t
+	}
+	if b, ok := t.(*Basic); !ok || b != IntLit && b.num != signed && b.num != unsigned || b == Char {
+		c.rule(f.Value, Error, "mismatch", "`"+f.Name.Name+"` needs an integer, not `"+c.fmt(settle(t))+"`")
+	}
+	return t
+}
+
+// isLate reports n, which takes the value called name to give the number of the value i of the same
+// enum, if it does not come before it.
+func (c *checker) isLate(d *syntax.EnumDecl, i int, n syntax.Node, name *syntax.Ident) {
+	if d.Choice {
+		return
+	}
+	f := d.Fields[i]
+	_, short := n.(*syntax.EnumVal)
+	switch at := slices.IndexFunc(d.Fields, func(f *syntax.EnumField) bool { return Plain(f.Name.Name) == Plain(name.Name) }); {
+	case at > i:
+		c.rule(n, Error, "undefined", "`"+name.Name+"` is after `"+f.Name.Name+"`, which can only be given the values before it")
+	case at == i && short && syntax.Node(bare(f.Value)) == n && !c.repeats(d):
+		c.rule(n, Error, "undefined", "`"+name.Name+"` cannot be given itself")
+	case at < 0 && short:
+		c.rule(n, Error, "no-member", "`"+d.Name.Name+"` has no value `"+name.Name+"`")
+	}
+}
+
+// whileCompiling reports whether fn is a function that the compiler can call.
+func (c *checker) whileCompiling(fn syntax.Expr) bool {
+	var o *Object
+	switch fn := fn.(type) {
+	case *syntax.Ident:
+		o = c.lookupQuiet(Plain(fn.Name))
+	case *syntax.Selector:
+		if id, ok := fn.X.(*syntax.Ident); ok && id.Name != "C" && id.Name != "JS" {
+			if m, _ := c.env.module(Plain(id.Name)); m != nil {
+				if p := c.at(m.Key); p != nil {
+					o = p.Function(Plain(fn.Sel.Name))
+				} else {
+					return true // nobody knows
+				}
+			}
+		}
+	}
+	if o == nil {
+		return false
+	}
+	d, ok := o.Node.(*syntax.FnDecl)
+	return ok && (d.Comptime || o.HasAttr("comptime"))
+}
+
+// repeats reports whether two values of an enum can have the same number.
+func (c *checker) repeats(d *syntax.EnumDecl) bool {
+	return c.unit.File.Translated || hasAttr(d.Attrs, c.unit.File.Src, "_allow_multiple_values")
+}
+
+// fromWhat reports what `E.from()` cannot look for in the enum E.
+func (c *checker) fromWhat(x *syntax.Call) {
+	if c.info == nil {
+		return
+	}
+	a := x.Args[0].X
+	t := c.info.typeOf(a)
+	n := c.natureOf(a, t)
+	switch t := t.(type) {
+	case *Option, *Pointer:
+		n = aStruct
+	case *Basic:
+		if t == None || t == Nil {
+			n = aStruct
+		}
+	}
+	if _, short := bare(a).(*syntax.EnumVal); short || n == unclear || n == aString || n == aNumber && !isFloat(c.under(t)) || c.under(t) == Rune || !known(t) {
+		return
+	}
+	c.reject(a, "mismatch", "`"+calleeName(x)+"` takes the name or the number of a value, not `"+c.fmt(settle(t))+"`")
+}

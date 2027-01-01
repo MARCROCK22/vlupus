@@ -868,6 +868,9 @@ func (c *checker) noValue(x syntax.Expr) {
 	}
 	switch x := x.(type) {
 	case *syntax.Call:
+		if s, ok := x.Fn.(*syntax.Selector); ok && c.info != nil && c.nature(deref(c.info.typeOf(s.X))) == aFlag {
+			return // V says nothing of `x := flags.set(.a)`
+		}
 		c.errorf(x, "no-value", "`"+calleeName(x)+"()` does not return a value")
 	case *syntax.Binary:
 		if x.Op == syntax.Shl || x.Op == syntax.Arrow {

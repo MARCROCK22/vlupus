@@ -109,6 +109,34 @@ func (c *checker) natureOf(x syntax.Expr, t Type) nature {
 	return n
 }
 
+// asFlags reports whether x is an operation that V takes for a flag where one is wanted: between
+// a flag and an integer, or between two values of it that are written without its name.
+func (c *checker) asFlags(x *syntax.Binary, lt, rt, want Type) bool {
+	if c.nature(want) != aFlag {
+		return false
+	}
+	if !identical(lt, want) {
+		lt, rt = rt, lt
+	}
+	if !identical(lt, want) {
+		return false
+	}
+	_, l := bare(x.X).(*syntax.EnumVal)
+	_, r := bare(x.Y).(*syntax.EnumVal)
+	return l && r || (x.Op == syntax.Pipe || x.Op == syntax.Amp || x.Op == syntax.Caret) && c.nature(rt) == aNumber && !isFloat(c.under(rt)) && c.under(rt) != Rune
+}
+
+// onlyShort reports whether x has only values of an enum without its name: they are integers for V.
+func onlyShort(x syntax.Expr) bool {
+	switch x := bare(x).(type) {
+	case *syntax.EnumVal:
+		return true
+	case *syntax.Binary:
+		return onlyShort(x.X) && onlyShort(x.Y)
+	}
+	return false
+}
+
 // operate reports an operation, other than a comparison, between types that do not have it, and
 // tells whether it did.
 func (c *checker) operate(x *syntax.Binary, lt, rt Type) bool {
@@ -702,11 +730,7 @@ func (c *checker) inRange(x syntax.Expr, t Type, as use) {
 	if !w.huge && (w.minus && w.n <= low || !w.minus && w.n <= high) {
 		return
 	}
-	limits := "from 0 to " + strconv.FormatUint(uint64(1)<<(b.bits-1)<<1-1, 10)
-	if b.num == signed {
-		limits = "from -" + strconv.FormatUint(1<<(b.bits-1), 10) + " to " + strconv.FormatUint(1<<(b.bits-1)-1, 10)
-	}
-	c.reject(x, "overflow", "`"+c.source(x)+"` does not fit in `"+c.fmt(t)+"`, which goes "+limits)
+	c.reject(x, "overflow", "`"+c.source(x)+"` does not fit in `"+c.fmt(t)+"`, which goes "+reach(b.bits, b.num == signed))
 }
 
 // fitsIn reports the number x that is assigned, as assign says it, if it does not fit in t.

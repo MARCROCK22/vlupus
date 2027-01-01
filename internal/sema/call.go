@@ -41,6 +41,8 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 			case "sort_with_compare", "sorted_with_compare":
 				defer c.comparator(x, name, recv, c.told())
 			}
+		} else if sel.Sel.Name == "from" && len(x.Args) == 1 && m != nil && m.Obj == nil {
+			defer c.fromWhat(x)
 		}
 		if list, ok := sel.X.(*syntax.ArrayLit); ok && sel.Sel.Name == "to_fixed_size" {
 			if elem := elemOf(c.under(recv)); elem != nil {

@@ -2684,7 +2684,7 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 		}
 		return t
 	}
-	if c.negates(x, t) {
+	if !onlyShort(x.X) && c.negates(x, t) {
 		return nil
 	}
 	return t
@@ -2873,7 +2873,11 @@ func (c *checker) binaryWith(x *syntax.Binary, lt, want Type, asked bool) Type {
 	} else if isNumber(lt) && isNumber(want) && c.under(lt) != c.under(want) { // two of these do not give what is expected
 		w = nil
 	}
-	return c.binaryResult(x, lt, c.gives(x.Y, w), asked)
+	rt := c.gives(x.Y, w)
+	if want != nil && c.asFlags(x, lt, rt, want) {
+		return want
+	}
+	return c.binaryResult(x, lt, rt, asked)
 }
 
 // binaryResult returns the type of an operation. asked tells that a `?`, a `!` or an `or` is
