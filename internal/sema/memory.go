@@ -46,6 +46,23 @@ func null(x syntax.Expr) string {
 	return ""
 }
 
+// noFunction reports x, an address of type from that is given for a function to keep, of type to: V does
+// not know that there is a function there. at is what is assigned, if it is not a field that is filled.
+func (c *checker) noFunction(at, x syntax.Expr, to, from Type, what string) bool {
+	if from == Nil || from == nil || to == nil || c.under(from) != Voidptr || !c.plain() {
+		return false
+	}
+	inner, wrapped := unwrap(c.option(to))
+	if wrapped && at != nil && !isA[*syntax.Selector](at) {
+		return false
+	}
+	if _, ok := c.under(inner).(*Fn); !ok {
+		return false
+	}
+	c.errorf(x, "mismatch", what+": expected `"+c.fmt(to)+"`, not `"+c.fmt(from)+"`: convert it to the type of the function")
+	return true
+}
+
 // isZero reports whether a number that is written is 0, as 0x0 and 0_0 are.
 func isZero(text string) bool {
 	if len(text) > 2 && text[0] == '0' && strings.IndexByte("xXbBoO", text[1]) >= 0 {

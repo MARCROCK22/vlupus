@@ -1,6 +1,7 @@
 package sema
 
 import (
+	"math"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -271,6 +272,10 @@ func (c *checker) countsOver(x *syntax.Range, lo, hi Type) {
 			c.errorf(e, "range", "a range goes from an integer to another, and this is `none`")
 			return
 		}
+	}
+	if w, ok := writtenIn(x.Hi); ok && !w.minus && (w.huge || w.n > math.MaxInt64) {
+		c.errorf(x.Hi, "range", "a range does not get to this number: the last one is "+strconv.Itoa(math.MaxInt64))
+		return
 	}
 	u := c.under(lo)
 	num, size := numeric(u)

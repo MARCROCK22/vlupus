@@ -551,6 +551,15 @@ func (c *checker) lookFor(x *syntax.Binary, t, in Type) {
 	}
 	var elem Type
 	if _, ok := bare(x.Y).(*syntax.Range); ok {
+		switch c.natureOf(x.X, t) {
+		case aNumber, aChar, aFlag, anEnum:
+		case unclear:
+			if known(t) && t != Nil && isAddress(c.under(t)) {
+				c.reject(x.X, "operand", "a range has numbers, and this is `"+c.fmt(t)+"`")
+			}
+		default:
+			c.reject(x.X, "operand", "a range has numbers, and this is `"+c.fmt(settle(t))+"`")
+		}
 		return
 	}
 	switch c.nature(in) {

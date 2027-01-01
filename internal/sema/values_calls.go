@@ -1,6 +1,7 @@
 package sema
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -51,6 +52,10 @@ func (c *checker) callback(name string, arg syntax.Expr, at, elem Type) {
 		return
 	}
 	if !ok || !isFunction(arg) {
+		if id := readsIt(arg); ok && name == "filter" && id != nil && isA[*syntax.Call](bare(arg)) {
+			c.mistake(id, "misplaced", "what gives the function for `filter` is called once, before there is an `it`")
+			return
+		}
 		c.perElement(name, arg, at)
 		return
 	}
@@ -74,6 +79,47 @@ func (c *checker) callback(name string, arg syntax.Expr, at, elem Type) {
 	case several:
 		c.mistake(arg, "mismatch", "`"+name+"` needs a function that gives one value, not several")
 	}
+}
+
+// readsIt returns an `it` of x that is not of a list inside of it.
+func readsIt(x syntax.Expr) (found *syntax.Ident) {
+	var look func(n syntax.Node) bool
+	look = func(n syntax.Node) bool {
+		switch n := n.(type) {
+		case *syntax.FnLit, *syntax.Lambda:
+			return false
+		case *syntax.Call:
+			if sel, ok := n.Fn.(*syntax.Selector); ok && slices.Contains([]string{"all", "any", "count", "filter", "map"}, sel.Sel.Name) {
+				syntax.Walk(sel.X, look)
+				return false
+			}
+		case *syntax.Selector:
+			syntax.Walk(n.X, look)
+			return false
+		case *syntax.Ident:
+			if n.Name == "it" && found == nil {
+				found = n
+			}
+		}
+		return found == nil
+	}
+	syntax.Walk(x, look)
+	return found
+}
+
+// printsChar reports the call x of o, of V, if it prints a `char`, for which there is no text.
+func (c *checker) printsChar(x *syntax.Call, o *Object) {
+	if o == nil || o.Pkg != c.w.Builtin || len(x.Args) != 1 || c.info == nil || !slices.Contains([]string{"print", "println", "eprint", "eprintln"}, o.Name) {
+		return
+	}
+	if a := x.Args[0].X; c.info.typeOf(a) == Char {
+		c.mistake(a, "argument", noChar(o.Name, c.text(a)))
+	}
+}
+
+// noChar tells that what does not take x, a `char`.
+func noChar(what, x string) string {
+	return "`" + what + "` does not take a `char`: convert it, as in `u8(" + x + ")`"
 }
 
 // perElement looks at an expression, of type at, that is done with every element of a list.

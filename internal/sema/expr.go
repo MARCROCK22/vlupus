@@ -868,10 +868,8 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 		}
 		return nil, nil
 	}
-	if inner, wrapped := unwrap(xt); wrapped {
-		if call || name != "ok" && name != "value" { // V reads these of the option itself
-			c.mustUnwrap(x.X, xt)
-		}
+	if inner, wrapped := unwrap(c.option(xt)); wrapped {
+		c.mustUnwrap(x.X, xt)
 		// Keep resolving, so completion and definition work before the `or`.
 		c.mute++
 		defer func() { c.mute-- }()
@@ -1180,6 +1178,9 @@ func (c *checker) beforeCasts(x syntax.Expr, name string, call bool) (Member, fo
 		return Member{}, absent
 	}
 	t := c.whole(x)
+	if isOption(c.option(t)) { // nothing of it is at hand before it is unwrapped
+		return Member{}, absent
+	}
 	m, f := c.find(t, name, call)
 	if f == present && m.Method {
 		c.retype(x, t)
@@ -1234,6 +1235,12 @@ func (c *checker) unopened(x syntax.Expr) bool {
 
 // asExpr is `x as T`, which takes a T out of a sum type or an interface.
 func (c *checker) asExpr(x *syntax.AsExpr) Type {
+	if sel, ok := x.Type.(*syntax.Selector); ok && isA[*syntax.Ident](sel.X) && isCapital(sel.X.(*syntax.Ident).Name[0]) {
+		c.gives(x.X, nil)
+		c.typ(sel.X)
+		c.errorf(x, "syntax", "`."+sel.Sel.Name+"` is taken for a part of the type: write `("+c.text(x.X)+" as "+c.text(sel.X)+")."+sel.Sel.Name+"`")
+		return nil
+	}
 	t := c.gives(x.X, nil)
 	c.unlessSum(x.X, t)
 	to := c.typ(x.Type)
@@ -2115,6 +2122,7 @@ func (c *checker) fieldValues(x *syntax.StructLit, t, want Type) Type {
 	case *Array, *Fixed:
 		if l, ok := x.Type.(*syntax.ArrayType); ok {
 			c.madeList(x, l, t)
+			c.typedElements(x, l, u)
 		}
 		for _, f := range x.Fields {
 			var ft Type
@@ -2141,6 +2149,9 @@ func (c *checker) fieldValues(x *syntax.StructLit, t, want Type) Type {
 				if got := c.gives(f.X, ft); ft == Int {
 					c.integer(f.X, got, "the `"+f.Name.Name+"` of an array")
 				}
+				continue
+			}
+			if l, ok := f.X.(*syntax.ArrayLit); ok && len(l.Elems) == 0 && x.Type != nil { // `[2]int[]`
 				continue
 			}
 			c.value(f.X, u)
@@ -2463,6 +2474,9 @@ func (c *checker) fieldValue(f *syntax.Arg, n *Named, infer *inferred, arg bool)
 		}
 		if !arg && c.lendsOther(f.X, m.Type, got) {
 			c.errorf(f.X, "mismatch", "field `"+m.Name+"`: expected `"+c.fmt(m.Type)+"`, not `"+c.fmt(got)+"`: `mut` is part of what it is")
+			return got, m.Obj
+		}
+		if !arg && c.noFunction(nil, f.X, m.Type, got, "field `"+m.Name+"`") {
 			return got, m.Obj
 		}
 		_, alias := got.(*Named)
@@ -2914,6 +2928,9 @@ func (c *checker) builtin(x *syntax.Builtin, want Type) Type {
 			c.noValue(a)
 			return nil
 		}
+		if x.Kind == syntax.KwDump && v != nil && c.under(v) == Char {
+			c.mistake(a, "argument", noChar("dump", c.text(a)))
+		}
 	}
 	switch x.Kind {
 	case syntax.KwSizeOf, syntax.KwOffsetOf:
@@ -3150,6 +3167,10 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 			return Bool
 		}
 		lt := c.gives(x.X, nil)
+		if _, wrapped := unwrap(c.option(lt)); wrapped { // V does not look for an option, not even among others
+			c.mustUnwrap(x.X, lt)
+			lt = nil
+		}
 		if a, isList := x.Y.(*syntax.ArrayLit); isList {
 			// Elements may also be types, when the left side is a sum type.
 			for _, e := range a.Elems {
@@ -3173,6 +3194,10 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 		}
 		c.takesRange(x.Y)
 		rt := c.gives(x.Y, nil)
+		if _, wrapped := unwrap(c.option(rt)); wrapped {
+			c.mustUnwrap(x.Y, rt)
+			return Bool
+		}
 		var elem Type
 		switch u := c.base(rt).(type) {
 		case *Array, *Fixed:

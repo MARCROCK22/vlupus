@@ -385,6 +385,10 @@ func (c *checker) push(x *syntax.Binary, lt Type, arr *Array) {
 		c.mustUnwrap(x.Y, inner)
 		return
 	}
+	if _, ok := c.under(rt).(*Fixed); ok && c.isInterface(arr.Elem) && !identical(c.under(arr.Elem), rt) {
+		c.mistake(x.Y, "mismatch", "cannot append `"+c.fmt(rt)+"` to `"+c.fmt(lt)+"`: convert it, as in `"+c.fmt(arr.Elem)+"("+c.text(x.Y)+")`")
+		return
+	}
 	if !c.assignable(arr.Elem, rt) && !c.assignable(arr, rt) {
 		if rows, isList := c.under(rt).(*Array); isList && (c.copiesRows(arr, rows) || c.copiesDecimals(arr, rows)) {
 			return
@@ -1147,6 +1151,9 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 			if c.storesReference(s.Lhs[i], r, lt, rt) {
 				continue
 			}
+			if c.noFunction(s.Lhs[i], r, lt, rt, "assignment") {
+				continue
+			}
 			if o == nil || !o.far || rt != Nil {
 				c.assign(r, lt, rt, "assignment")
 			}
@@ -1572,6 +1579,9 @@ func comptimeKind(name string) bool {
 
 func (c *checker) comptimeFor(s *syntax.ForIn, bind func(int, Type)) {
 	c.goesThrough(s)
+	if s.Body != nil && c.mute == 0 && c.onlyNames == 0 {
+		c.stuck(s.Body, "` is not for a `$for`, which is no loop once the program is compiled")
+	}
 	var t Type
 	some := false
 	if sel, ok := s.X.(*syntax.Selector); ok {

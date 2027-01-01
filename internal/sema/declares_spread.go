@@ -1,6 +1,7 @@
 package sema
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/MARCROCK22/vlupus/internal/syntax"
@@ -29,6 +30,15 @@ func (c *checker) spreadArg(x *syntax.Call, f *Fn, name string, i, pos int, t Ty
 		c.errorf(a, "count", "`"+name+"` expects "+count(len(f.Params), "argument")+", and there is no place left for `...`")
 		return
 	}
+	lit, written := a.X.(*syntax.ArrayLit)
+	if written && !f.Variadic && !lit.Fixed && len(lit.Elems) <= last-pos {
+		c.errorf(a, "count", "`"+name+"` expects "+count(len(f.Params), "argument")+", got "+count(pos+len(lit.Elems), "value"))
+		return
+	}
+	if p, ok := f.Params[pos].Type.(*TypeParam); ok && pos < last && !f.Variadic && !slices.Contains(c.tparams, p.Name) && known(t) {
+		c.errorf(a, "mismatch", "V takes the type of the whole list for `"+p.Name+"`: say what it is, as in `"+name+"["+c.fmt(settle(elemOf(c.under(t))))+"]("+c.text(a)+")`")
+		return
+	}
 	if !known(t) {
 		return
 	}
@@ -40,17 +50,9 @@ func (c *checker) spreadArg(x *syntax.Call, f *Fn, name string, i, pos int, t Ty
 		}
 		return
 	}
-	lit, written := a.X.(*syntax.ArrayLit)
 	if _, fixed := list.(*Fixed); fixed && f.Variadic && pos == last {
 		c.errorf(a, "mismatch", "`...` needs a list that can grow, not one of fixed size: take a slice of it, as in `...list[..]`")
 		return
-	}
-	if written && !f.Variadic && len(lit.Elems) <= last-pos {
-		c.errorf(a, "count", "`"+name+"` expects "+count(len(f.Params), "argument")+", got "+count(pos+len(lit.Elems), "value"))
-		return
-	}
-	if written {
-		return // each value is compared
 	}
 	for i, p := range f.Params[pos:] {
 		if !known(p.Type) || f.Variadic && i > 0 && pos+i == last && c.fitsSpread(&Array{p.Type}, elem, false) {

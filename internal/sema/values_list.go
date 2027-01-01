@@ -152,6 +152,35 @@ func (c *checker) madeList(x *syntax.StructLit, l *syntax.ArrayType, t Type) {
 	}
 }
 
+// typedElements checks the elements of x, which are written after the type of the list, l: `[2]int[1, 2]`.
+func (c *checker) typedElements(x *syntax.StructLit, l *syntax.ArrayType, t Type) {
+	if len(x.Fields) != 1 || x.Fields[0].Name != nil {
+		return
+	}
+	list, ok := x.Fields[0].X.(*syntax.ArrayLit)
+	if !ok {
+		return
+	}
+	n := len(list.Elems)
+	if f, fixed := t.(*Fixed); fixed {
+		if f.Len >= 0 && n > 0 && int(f.Len) != n {
+			c.mistake(list, "count", "`"+c.fmt(t)+"` has "+count(int(f.Len), "element")+", and here "+are(n))
+		}
+		return
+	}
+	if l.Len == nil && n > 0 {
+		c.mistake(list, "syntax", "only a list of fixed size has its type before its elements: write `"+c.text(list)+"`")
+	}
+}
+
+// are says how many there are.
+func are(n int) string {
+	if n == 1 {
+		return "there is 1"
+	}
+	return "there are " + strconv.Itoa(n)
+}
+
 // inParens reports whether x is in parentheses, or what is after its sign.
 func inParens(x syntax.Expr) bool {
 	if s, ok := x.(*syntax.Unary); ok {

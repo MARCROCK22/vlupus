@@ -614,16 +614,126 @@ func (c *checker) otherSignature(to, from *Fn, depth int) bool {
 		return true
 	}
 	for i := range to.Params {
-		if c.apartFrom(asPassed(to, i), asPassed(from, i), depth) {
+		a, b := asPassed(to, i), asPassed(from, i)
+		if c.apartFrom(a, b, depth) || depth == 0 && c.aliasWithin(a, b, 0) {
 			return true
 		}
 	}
 	a, b := c.under(to.Ret), c.under(from.Ret)
+	if depth == 0 && c.aliasGiven(a, b) {
+		return true
+	}
 	switch {
 	case a == Voidptr && isAddress(b), a == Int && b == I64, a == I64 && b == Int, a == U32 && b == Rune, a == Rune && b == U32:
 		return false // they are the same in C
 	}
 	return c.apartFrom(a, b, depth)
+}
+
+// aliasWithin reports whether a and b, the types of a parameter in two functions, hold something that is an
+// alias in only one of them: V sees another type there. It looks through the alias that all of it is, and
+// at what an option has or a reference is to.
+func (c *checker) aliasWithin(a, b Type, depth int) bool {
+	a, b = c.under(a), c.under(b)
+	if depth++; depth > maxLevels {
+		return false
+	}
+	switch x := a.(type) {
+	case *Pointer:
+		y, ok := b.(*Pointer)
+		return ok && c.aliasWithin(x.Elem, y.Elem, depth)
+	case *Option:
+		y, ok := b.(*Option)
+		return ok && c.aliasWithin(x.Elem, y.Elem, depth)
+	}
+	return c.partsAliased(a, b, depth)
+}
+
+// aliasGiven is aliasWithin for what two functions give, where V only compares the value of an option or a
+// result, or each of several.
+func (c *checker) aliasGiven(a, b Type) bool {
+	if _, several := a.(*Tuple); several {
+		return c.partsAliased(a, b, 0)
+	}
+	x, wrapped := unwrap(a)
+	y, both := unwrap(b)
+	return wrapped && both && c.aliasApart(x, y, 0)
+}
+
+// aliasApart reports whether a and b are the same, but for an alias somewhere.
+func (c *checker) aliasApart(a, b Type, depth int) bool {
+	if depth++; depth > maxLevels || !known(a) || !known(b) || identical(a, b) {
+		return false
+	}
+	x, y := c.aliasOf(a), c.aliasOf(b)
+	if x != nil && y != nil && x.Name == y.Name {
+		return false
+	}
+	if x != nil || y != nil {
+		return !isRawPointer(c.under(a)) && !isRawPointer(c.under(b))
+	}
+	return c.partsAliased(a, b, depth)
+}
+
+// aliasOf returns the alias that t is, nil if it is none.
+func (c *checker) aliasOf(t Type) *Object {
+	n, ok := t.(*Named)
+	if !ok {
+		return nil
+	}
+	if o := c.w.decl(c.pkg, n); o != nil && o.Kind == AliasObj && o.Lang == "" {
+		return o
+	}
+	return nil
+}
+
+// partsAliased is aliasApart for what a and b are made of.
+func (c *checker) partsAliased(a, b Type, depth int) bool {
+	switch x := a.(type) {
+	case *Pointer:
+		y, ok := b.(*Pointer)
+		return ok && c.aliasApart(x.Elem, y.Elem, depth)
+	case *Option:
+		y, ok := b.(*Option)
+		return ok && c.aliasApart(x.Elem, y.Elem, depth)
+	case *Result:
+		y, ok := b.(*Result)
+		return ok && c.aliasApart(x.Elem, y.Elem, depth)
+	case *Array:
+		y, ok := b.(*Array)
+		return ok && c.aliasApart(x.Elem, y.Elem, depth)
+	case *Fixed:
+		y, ok := b.(*Fixed)
+		return ok && c.aliasApart(x.Elem, y.Elem, depth)
+	case *Chan:
+		y, ok := b.(*Chan)
+		return ok && c.aliasApart(x.Elem, y.Elem, depth)
+	case *Map:
+		y, ok := b.(*Map)
+		return ok && (c.aliasApart(x.Key, y.Key, depth) || c.aliasApart(x.Val, y.Val, depth))
+	case *Tuple:
+		y, ok := b.(*Tuple)
+		if !ok || len(x.Elems) != len(y.Elems) {
+			return false
+		}
+		for i, e := range x.Elems {
+			if c.aliasApart(e, y.Elems[i], depth) {
+				return true
+			}
+		}
+	case *Fn:
+		y, ok := b.(*Fn)
+		if !ok || len(x.Params) != len(y.Params) {
+			return false
+		}
+		for i, p := range x.Params {
+			if c.aliasApart(p.Type, y.Params[i].Type, depth) {
+				return true
+			}
+		}
+		return c.aliasApart(x.Ret, y.Ret, depth)
+	}
+	return false
 }
 
 // asPassed returns the type of a parameter of f as V compares it.

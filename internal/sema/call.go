@@ -66,6 +66,9 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		if m != nil && m.Obj == nil && sel.Sel.Name == "str" {
 			c.noText(sel, recv)
 		}
+		if sel.Sel.Name == "str" && recv != nil && c.under(recv) == Char {
+			c.mistake(sel.Sel, "argument", noChar("str", c.text(sel.X)))
+		}
 		if sel.Sel.Name == "str" && len(x.Args) == 0 && (m == nil || m.Obj != nil && m.Obj.Kind == FieldObj) {
 			_, module := recv.(*moduleRef)
 			if _, ok := c.base(ft).(*Fn); !ok && !module {
@@ -113,7 +116,10 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 	if sel, ok := fn.(*syntax.Selector); ok && fn != x.Fn && obj != nil && obj.Kind == MethodObj && obj.Mut { // x.f[int]()
 		c.mutableReceiver(sel.X, &Member{Obj: obj, Name: obj.Name})
 	}
-	if inner, wrapped := unwrap(ft); wrapped {
+	if inner, wrapped := unwrap(c.option(ft)); wrapped {
+		if _, ok := c.base(inner).(*Fn); ok {
+			c.mustUnwrap(x.Fn, ft)
+		}
 		ft = inner
 	}
 	if c.reported(told, "private", x.Fn) {
@@ -185,6 +191,8 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 					use = "[0]"
 				}
 				c.mistake(a.X, "cast", "a string cannot be cast to `"+c.fmt(t.T)+"`: use `"+use+"`")
+			} else if r, fails := at.(*Result); fails && n == 1 && isA[*Fn](c.under(t.T)) {
+				c.mustUnwrap(a.X, r)
 			} else if told := c.told(); n == 1 && !c.badCast(a.X, t.T, at) {
 				c.convert(a.X, t.T, at)
 				if o, ok := t.T.(*Option); c.told() == told && ok {
@@ -206,7 +214,11 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		if c.fn != nil && c.fn.self != nil {
 			c.printsAgain(x, obj)
 		}
+		told := c.told()
 		gives := c.callFn(x, t, obj, as)
+		if c.told() == told {
+			c.printsChar(x, obj)
+		}
 		if obj != nil && obj.Pkg == c.w.Builtin && (obj.Name == "try_push" || obj.Name == "try_pop") {
 			c.exchanged(x, obj)
 		}
@@ -639,12 +651,20 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 				for _, e := range list.Elems {
 					c.value(e, nil)
 				}
+				if len(list.Elems) > 0 && isA[*syntax.EnumVal](list.Elems[0]) {
+					c.mistake(list.Elems[0], "no-type", "nothing tells here which enum this is of: write its name before the dot")
+				}
 				if !foreign {
-					c.spreadArg(x, f, name, i, pos-1, &Array{})
+					c.spreadArg(x, f, name, i, pos-1, c.typeQuietly(list))
 				}
 				continue
 			}
-			if at := c.value(a.X, &Array{pt}); !foreign {
+			told := c.told()
+			at := c.value(a.X, &Array{pt})
+			if isA[*syntax.ArrayLit](a.X) && c.told() == told {
+				at = c.typeQuietly(a.X)
+			}
+			if !foreign && c.told() == told {
 				c.spreadArg(x, f, name, i, pos-1, at)
 			}
 			continue

@@ -87,25 +87,31 @@ func (c *checker) join(y *tails, was, t Type, alike bool) Type {
 	if _, too := t.(*Tuple); y.free || several != too && (!y.several || y.lines) { // V takes values that are each in a line
 		return all
 	}
-	if all == nil && t != Void && was != Void || alike && c.optionBeside(was, t) || alike && (c.onlyOneRefers(y, was, t) || c.besideRune(was, t) || y.strict && c.isSum(t) && !c.isSum(was) && !c.isInterface(was) && known(was)) {
+	if all == nil && t != Void && was != Void || alike && c.optionBeside(y) || alike && (c.onlyOneRefers(y, was, t) || c.besideRune(was, t) || y.strict && c.isSum(t) && !c.isSum(was) && !c.isInterface(was) && known(was)) {
 		y.clash, y.was = len(y.list)-1, was
 		return nil
 	}
 	return all
 }
 
-// optionBeside reports whether one of several values of type was and one of those of type t, at the same
+// optionBeside reports whether the last of several values of y and some of those before it, at the same
 // place, are an option and what that can have.
-func (c *checker) optionBeside(was, t Type) bool {
-	a, ok := was.(*Tuple)
-	b, too := t.(*Tuple)
-	if !ok || !too || len(a.Elems) != len(b.Elems) {
+func (c *checker) optionBeside(y *tails) bool {
+	n := len(y.list) - 1
+	last, ok := y.list[n].t.(*Tuple)
+	if !ok {
 		return false
 	}
-	for i, e := range a.Elems {
-		o := b.Elems[i]
-		if known(e) && known(o) && isOption(e) != isOption(o) && e != None && o != None {
-			return true
+	for _, e := range y.list[:n] {
+		one, too := e.t.(*Tuple)
+		if !too || len(one.Elems) != len(last.Elems) {
+			continue
+		}
+		for i, a := range one.Elems {
+			b := last.Elems[i]
+			if known(a) && known(b) && isOption(a) != isOption(b) && a != None && b != None {
+				return true
+			}
 		}
 	}
 	return false
@@ -176,6 +182,13 @@ func (c *checker) gathered(x syntax.Expr, y *tails, want Type) {
 	}
 	if f, ok := x.(*syntax.If); ok && f.Branches[len(f.Branches)-1].Cond != nil {
 		c.errorf(syntax.Span{P: int32(f.Pos()), E: int32(f.Pos()) + 2}, "else", "an `if` used as a value needs an `else`")
+	}
+	if f, ok := x.(*syntax.If); ok {
+		for _, b := range f.Branches {
+			if s, ok := last(b.Body).(*syntax.ExprStmt); ok && b.Cond != nil && isA[*syntax.Lambda](bare(s.X)) {
+				c.mistake(s.X, "misplaced", "V does not know what a function written like this takes in a branch of an `if`: write it as in `fn (a int) int { ... }`")
+			}
+		}
 	}
 	for _, b := range y.lacking {
 		s := last(b)

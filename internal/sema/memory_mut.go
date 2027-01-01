@@ -613,6 +613,9 @@ func (c *checker) lendsOther(x syntax.Expr, field, t Type) bool {
 	}
 	for i, p := range to.Params {
 		q := from.Params[i]
+		if c.under(p.Type) == Voidptr || c.under(q.Type) == Voidptr { // any address is one
+			continue
+		}
 		if p.Mut != q.Mut && known(p.Type) && known(q.Type) && (p.Mut && isAddress(c.under(q.Type)) || q.Mut && isAddress(c.under(p.Type))) {
 			return true
 		}

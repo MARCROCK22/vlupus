@@ -864,7 +864,7 @@ func (c *checker) fields(fields []*syntax.Field, objs []*Object, asked bool) {
 		if f.Default != nil {
 			in := c.heading
 			c.heading = headed{}
-			if got := c.value(f.Default, t); got != None { // V says nothing of `none`, whatever the type
+			if got := c.value(f.Default, t); got != None && !c.noFunction(nil, f.Default, t, got, "field default") { // V says nothing of `none`, whatever the type
 				c.assign(f.Default, t, got, "field default")
 				c.numberForPointer(f.Default, t, got)
 				if i := slices.IndexFunc(objs, func(o *Object) bool { return f.Name != nil && o.Span == f.Name.Span }); i >= 0 {

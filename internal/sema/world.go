@@ -1,6 +1,7 @@
 package sema
 
 import (
+	"math"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -1090,6 +1091,14 @@ func (e *env) evalInt(x syntax.Expr, depth int) (int64, bool) {
 	constant := func(o *Object) (int64, bool) {
 		if o == nil || o.Kind != ConstObj {
 			return 0, false
+		}
+		if o.Pkg == e.w.Builtin { // they are in an `$if` of flags that nearly nobody gives
+			switch o.Name {
+			case "max_int":
+				return math.MaxInt32, true
+			case "min_int":
+				return math.MinInt32, true
+			}
 		}
 		in := e.w.envOf(o)
 		in.enums, in.runes = e.enums, e.runes

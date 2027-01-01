@@ -27,12 +27,35 @@ func (c *checker) deferred(s *syntax.Defer) {
 	if own && s.Fn && !c.silent() {
 		c.rule(syntax.Span{P: int32(s.Pos()), E: int32(s.Body.Pos())}, Warning, "defer", "this `defer` is of the function already: `(fn)` is for one in a block inside of it")
 	}
+	if s.Fn && c.locks > 0 && !c.silent() {
+		c.errorf(syntax.Span{P: int32(s.Pos()), E: int32(s.Body.Pos())}, "defer", "`defer(fn)` cannot be in a `lock`, which ends before the function does")
+	}
+	if c.loops > 0 {
+		c.stuck(s.Body, "` cannot leave a `defer`")
+	}
 	old := c.defers
 	if c.defers = atBlockEnd; own || s.Fn {
 		c.defers = atFnEnd
 	}
 	c.blockIn(s.Body, place{loop: c.place.loop, value: true, stays: true, unseen: c.place.unseen})
 	c.defers = old
+}
+
+// stuck reports each `break` and `continue` in b that is for a loop outside of it. why tells what b is.
+func (c *checker) stuck(b *syntax.Block, why string) {
+	syntax.Walk(b, func(n syntax.Node) bool {
+		switch n := n.(type) {
+		case *syntax.Branch:
+			if n.Kind != syntax.KwGoto && n.Label == nil {
+				c.errorf(n, "loop", "`"+n.Kind.String()+why)
+			}
+		case *syntax.ForIn:
+			return n.Comptime
+		case *syntax.For, *syntax.FnLit, *syntax.Lambda, *syntax.Defer:
+			return false
+		}
+		return true
+	})
 }
 
 // deferredResult checks x, `$res()` or `$res(i)`, which is what the function returns.
@@ -378,7 +401,7 @@ func (c *checker) reflected(x *syntax.ComptimeSelector, called bool) {
 	c.rule(x.Name, Error, "comptime", "the name of a field comes from a `$for`, as in `x.$(field.name)`")
 }
 
-func isA[T syntax.Node](x syntax.Node) bool { _, ok := x.(T); return ok }
+func isA[T any](x any) bool { _, ok := x.(T); return ok }
 
 // computesTypes reports whether d, a function that runs while the code is compiled, makes a type or
 // code.
