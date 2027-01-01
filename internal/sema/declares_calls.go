@@ -213,29 +213,3 @@ func (in *Info) untested(f func(*Unit, Diag)) {
 		f(in.Unit, Diag{Span: at.Span, Severity: Error, Code: "test", Msg: "this file has nothing to test: a function for it has a name that begins with `test_`"})
 	}
 }
-
-// unfinished reports a list whose elements are of a generic struct with a parameter that nobody has
-// declared, as `[]Box[T]{}` outside of generic functions.
-func (c *checker) unfinished(x syntax.Expr) {
-	var at syntax.Node
-	syntax.Walk(x, func(n syntax.Node) bool {
-		ix, ok := n.(*syntax.Index)
-		if !ok || at != nil {
-			return at == nil
-		}
-		for _, a := range ix.Args {
-			syntax.Walk(a, func(n syntax.Node) bool {
-				if id, ok := n.(*syntax.Ident); ok && at == nil && looksGeneric(id.Name) {
-					if _, unknown := c.typeWritten(id).(*TypeParam); unknown {
-						at = id
-					}
-				}
-				return at == nil
-			})
-		}
-		return at == nil
-	})
-	if at != nil {
-		c.rule(at, Error, "unknown-type", "unknown type `"+at.(*syntax.Ident).Name+"`: only a function that declares it, as `fn name["+at.(*syntax.Ident).Name+"]()`, can use it")
-	}
-}

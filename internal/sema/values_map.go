@@ -48,6 +48,8 @@ func (c *checker) entries(x *syntax.MapLit) {
 			key = k.Text
 			if n, huge, ok := integerOf(key); ok && !huge {
 				key = strconv.FormatUint(n, 10)
+			} else if f, err := strconv.ParseFloat(key, 64); err == nil && !ok {
+				key = strconv.FormatFloat(f, 'e', -1, 64)
 			}
 		default:
 			continue

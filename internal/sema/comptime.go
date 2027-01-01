@@ -37,8 +37,10 @@ func (c *checker) deferred(s *syntax.Defer) {
 	if c.defers = atBlockEnd; own || s.Fn {
 		c.defers = atFnEnd
 	}
+	around := c.around
+	c.around = c.unsafe
 	c.blockIn(s.Body, place{loop: c.place.loop, value: true, stays: true, unseen: c.place.unseen})
-	c.defers = old
+	c.defers, c.around = old, around
 }
 
 // stuck reports each `break` and `continue` in b that is for a loop outside of it. why tells what b is.
@@ -350,7 +352,7 @@ func (c *checker) goesThrough(s *syntax.ForIn) {
 	case *syntax.Ident:
 		bad("write what of `" + x.Name + "` the `$for` goes through, such as `" + x.Name + ".fields`")
 	case *syntax.Selector:
-		if id, ok := x.X.(*syntax.Ident); ok && isCapital(id.Name[0]) && !looksGeneric(id.Name) && !c.silent() && c.given == nil && c.raw == nil {
+		if id, ok := x.X.(*syntax.Ident); ok && isCapital(id.Name[0]) && (!looksGeneric(id.Name) || len(c.tparams) == 0) && !c.silent() && c.given == nil && c.raw == nil {
 			c.anew(func() { c.typ(id) })
 		}
 		c.mute++
@@ -444,12 +446,29 @@ func (c *checker) asksType(x syntax.Expr) {
 	if sel, isSel := named.(*syntax.Selector); isSel {
 		id, ok = sel.X.(*syntax.Ident)
 	}
-	if ok && !slices.Contains(c.tparams, id.Name) {
+	if ok && slices.Contains(c.tparams, id.Name) {
+		if sel, isSel := named.(*syntax.Selector); isSel && sel.Sel.Name != "" && !capitalized(sel.Sel.Name) && (sel.Sel.Name == "name" || !slices.Contains(typeParts, sel.Sel.Name)) {
+			c.rule(sel.Sel, Error, "unknown-type", "`"+c.text(sel)+"` is not a type: of `"+id.Name+"` there are `"+id.Name+".unaliased_typ`, `"+id.Name+".element_type`, `"+id.Name+".pointee_type` and the like")
+		}
+	} else if ok {
 		c.anew(func() {
 			defer func(old syntax.Expr) { c.branch = old }(c.branch)
 			c.branch = id
 			c.typ(x)
 		})
+	}
+}
+
+// asksWhole is asksType for the type of a field or a method that a `$for` goes through, where no letter stands
+// for a part of it.
+func (c *checker) asksWhole(x syntax.Expr) {
+	switch x := x.(type) {
+	case *syntax.ArrayType, *syntax.MapType, *syntax.ChanType, *syntax.FnType, *syntax.PrefixType:
+		defer func(old bool) { c.exact = old }(c.exact)
+		c.exact = true
+		c.anew(func() { c.typ(x) })
+	default:
+		c.asksType(x)
 	}
 }
 
@@ -790,14 +809,14 @@ func (c *checker) inFor(s *syntax.ForIn) {
 		case *syntax.If:
 			for _, b := range n.Branches {
 				if y, ok := b.Cond.(*syntax.Binary); ok && n.Comptime && (y.Op == syntax.KwIs || y.Op == syntax.NotIs) && ofIt(y.X) {
-					c.asksType(y.Y)
+					c.asksWhole(y.Y)
 				}
 			}
 		case *syntax.Match:
 			if n.Comptime && ofIt(n.Subject) {
 				for _, b := range n.Branches {
 					for _, e := range b.Conds {
-						c.asksType(e)
+						c.asksWhole(e)
 					}
 				}
 			}

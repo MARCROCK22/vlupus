@@ -656,6 +656,14 @@ func (e *env) typeSelector(x *syntax.Selector, args []Type) Type {
 		e.variant(x)
 		return nil
 	}
+	if e.c != nil && slices.Contains(e.tparams, id.Name) && x.Sel.Name != "" && !isCapital(x.Sel.Name[0]) { // is T.pointee_type
+		if slices.Contains(typeParts, x.Sel.Name) && x.Sel.Name != "name" {
+			if v, ok := e.c.expr(x, nil).(*typeValue); ok {
+				return v.T
+			}
+		}
+		return nil
+	}
 	m, im := e.module(Plain(id.Name))
 	if m == nil {
 		if x.Sel.Name == "" {

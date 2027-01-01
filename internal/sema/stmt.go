@@ -649,9 +649,13 @@ func (c *checker) define(s *syntax.DefineStmt) {
 			c.several = s.Rhs[0]
 			c.defining = defining // one call gives them all
 		}
+		told := c.told()
 		t := c.valued(s.Rhs[0], nil)
 		c.mustHandleAll(s.Rhs[0], t)
 		copy(types, c.spread(s, len(s.Vars), s.Rhs[0], t))
+		if len(s.Vars) > 1 && c.told() == told {
+			c.lastsAgree(s.Rhs[0])
+		}
 		if slices.Contains(types, Type(None)) { // each branch gives it
 			c.onlyNone(s.Rhs[0])
 		}
@@ -1157,8 +1161,12 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 	}
 	if len(s.Rhs) == 1 && len(s.Lhs) > 1 {
 		c.several = s.Rhs[0]
+		told := c.told()
 		t := c.valued(s.Rhs[0], &Tuple{lts})
 		c.mustHandleAll(s.Rhs[0], t)
+		if c.told() == told {
+			c.lastsAgree(s.Rhs[0])
+		}
 		for i, et := range c.spread(s, len(s.Lhs), s.Rhs[0], t) {
 			if c.strays(lts[i], et) || !c.assignable(lts[i], et) { // V converts any number here
 				c.assign(s.Lhs[i], lts[i], et, "assignment")
@@ -1345,6 +1353,8 @@ func (c *checker) lhs(x syntax.Expr, op syntax.Kind) Type {
 func (c *checker) returnStmt(s *syntax.Return) {
 	if c.fn.noreturn {
 		c.errorf(s, "return", "`"+c.fn.name+"` is `@[noreturn]`: it cannot use `return`")
+	} else if c.fn.never {
+		c.rule(s, Error, "return", "V takes no `return` in a function that is `@[noreturn]`, not even in another one inside of it")
 	}
 	ret := c.fn.ret
 	inner, wrapped := unwrap(ret)
@@ -2007,16 +2017,9 @@ func (c *checker) casting(cond syntax.Expr, truth bool) []cast {
 				return append(a, b...)
 			}
 		case syntax.OrOr:
-			a, b := c.casting(x.X, truth), c.casting(x.Y, truth)
-			if !truth {
-				return append(a, b...)
+			if !truth { // otherwise it is one or the other, which tells nothing
+				return append(c.casting(x.X, truth), c.casting(x.Y, truth)...)
 			}
-			// One or the other: nothing is known, but an option is still one.
-			a = slices.DeleteFunc(append(a, b...), func(k cast) bool { return k.opened })
-			for i := range a {
-				a[i].t = nil
-			}
-			return a
 		case syntax.KwIs, syntax.NotIs:
 			p := path(x.X)
 			if p == "" || (x.Op == syntax.KwIs) != truth {

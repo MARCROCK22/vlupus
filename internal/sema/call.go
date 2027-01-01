@@ -16,6 +16,7 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 	c.callee = x.Fn
 	if ix, ok := x.Fn.(*syntax.Index); ok { // name[T]()
 		c.callee = ix.X
+		c.optionFor(ix.Args)
 	}
 	if ofValue(x.Fn) {
 		c.rule(x.Fn, Error, "comptime", "V converts nothing to the type of a value: write the type")

@@ -64,3 +64,37 @@
 \tvlib/builtin/js/(array|string)_test\.js\.v:.*\tsort: vlib/builtin/js/string\.js\.v:\d+, V says vlib/builtin/js/array\.js\.v:	a list of texts has a method sort of its own
 ^V leads to another name: .*\tvlib/v/tests/builtin_arrays/array_nested_method_it_global_test\.v:14:45\tit: 	the `it` of a function literal is the global, as that test proves when it runs, though V leads to that of the call around
 ^another, and V is silent: .*\tvlib/v/tests/generics/(generic_function_callable_shadow_test\.v:.*\tdescribe|generic_mut_pointer_param_test\.v:.*\tdecode_value): 	a generic method calls another of its receiver without naming it, which the tests prove, and V says nothing in generic code
+\tvlib/v/tests/const_named_like_imported_module/a/(sites/sites|other/reader)\.v:	a constant of the module is called like a module that the file imports, and the import wins, which the test proves: V leads to the constant
+\tvlib/v/tests/(array_init_index_local|builtin_arrays/array_lambda_local_scope)_test\.v:.*\t(index|it): 	inside of `init:` `index` and `it` are the number of the element, also in a lambda that calls a parameter so, which the test proves
+\tvlib/v/tests/field_default_named_like_import/bindings/bindings\.v:.*\t(index|it): 	inside of `init:` `index` and `it` are the number of the element, also in a lambda that calls a parameter so, which the test proves
+\tvlib/v/tests/builtin_arrays/array_sort_nested_scope_test\.v:.*\t[ab]: 	the `a` and `b` of the inner `sort`, which the test proves, and V leads to those of the one around
+\tvlib/v/tests/enums/enum_imported_constant_test\.v:.*\t(enumlimits|size): 	of two modules with the same last name, the one that the file imports, which the test proves
+\tvlib/v/tests/field_default_named_like_import/field_default_named_like_import_test\.v:.*\t(part|size|Kind): 	of two modules with the same last name, the one that the file imports, which the test proves
+\tvlib/v/tests/c_enums/symbolic_c_enums_test\.c\.v:.*\t(own|Word): 	the module imported as own, and V leads to another one that has a type Word
+\tvlib/db/driver\.v:.*\tPreparedStmt: 	a type of the module that the $if imports, and V leads to one of this module
+\tvlib/v/tests/comptime/comptime_type_return_test\.v:.*\t(x|label|left|right|count|data|item): 	a field of a type that a function makes while V compiles, which vlupus does not run
+\tvlib/v/tests/builtin_arrays/generic_array_map_chain_test\.v:.*\tstr: 	`it.str()` of a T, which each call says: V leads to the one of string
+\tvlib/v/transform/range_index_bounds_test\.v:.*\t(types|TypeChecker|new): 	the file does not import v.types, which V only finds because it is a part of itself
+\tvlib/v/compiler_tests/testdata/foreign_global_shadow/app/main\.v:	the module consumer is in a folder that the test gives with -path
+\tvlib/(builtin|sync|time)/\w+_d_freestanding\.c\.v:.*\t(bf_\w+|sys_call\d|lock|unlock): 	code for -freestanding, for which V adds the folder linux_bare to builtin
+\tvlib/builtin/(linux|macos)_bare/\w+(\.c)?\.v:.*\t(pow|mapping|pointer|mapping_size): 	code for -freestanding, which V builds with other files: it does not say where these are
+\tvlib/log/log_test\.v:.*\terror: vlib/log/default\.v:\d+, V says vlib/builtin/	the file is of the module log, which has a function error: V leads to the one of builtin
+\tvlib/(crypto/sha\d+/sha\d+_test|hash/hash)\.v:.*\tfree: vlib/hash/hash\.v:\d+, V says vlib/hash/hash\.v:	the method of an interface with a line of attributes before it: V leads to that line
+\tvlib/os/process_freestanding\.c\.v:.*\tfree: vlib/builtin/array\.v:\d+, V says vlib/builtin/array\.v:	a list of strings has a method free of its own, but V does not look at the code for another system
+\tvlib/datatypes/(bimap|crdt/\w*map)\.v:.*\t[KV]: 	the K and the V of an operator in its second parameter: those of its receiver declare them, and V leads to each one itself
+\tvlib/v/tests/operators/alias_eq_operator_overload_test\.v:.*\tint: 	`fn (a SizedOf[int]) == (b SizedOf[int])` gives a type and not a name: V takes it for a type parameter called int
+\tvlib/builtin/cfns\.c\.v:.*\t(stat|statvfs): 	the type of C, and V leads to the one of the module os with its name
+\tvlib/v/tests/tmpl_html_directive_test\.v:	what `$html` gives and the names in its template: V leads into the code that it makes of it
+\tvlib/v/tests/comptime/comptime_runtime_method_arity_test\.v:.*\tparams: 	`method.params` is the list of args, as the test proves, and V does not say where it is
+\tvlib/v/tests/const_named_like_integer_type/(consts/consts|main_test)\.v:.*\t[iu]\d: 	a cast to a type called like a constant: V leads to nothing, as vlupus
+^another, and V is silent: .*SqlStmt.*\tvlib/(db/sqlite/sqlite_full_sql|orm/orm_preload)_test\.v:	columns of a `select` in another one: V does not say where they are
+^not a declaration of that name, and V is silent: .*Sql\tvlib/db/sqlite/sqlite_full_sql_test\.v:	a column of what a `with` selects, which is the field of its struct: V does not say where it is
+^another, and V does not check the file: .*\tvlib/v/tests/selective_import_generic_global_28881/selective_import_generic_global_28881_test\.v:.*\tbar_\w+: 	a global that the file imports by its name: V does not say where it is
+^another, and V does not check the file: .*\tvlib/v/compiler_tests/testdata/raw_trace/main\.c\.v:.*\tg_trace_in_hook: 	a global of C that the file declares itself: V needs a flag for it
+\tvlib/v/tests/recover/testdata/map_failure/main\.c\.v:.*\tcheck_zero_denial: 	two programs in a folder, which the test builds one by one, and only one of them has it
+\tcmd/tools/vbug-report\.v:.*\trand: 	the module that the file imports, and V leads to the function rand of C
+^not a declaration of that name, and V does not check the file: .*\t(examples/browser/container/\w+|vlib/crypto/rand/internal/rand\.wasm)\.v:.*\t(path_open|fd_read|host_seed|random_get): 	functions of WASM and WASI, whose declaration says another name too
+\tvlib/v/tests/c_struct_capitalized_fn_field_test\.c\.v:.*\tDuration: 	`(time).Duration(7)` is the type of the module, which V does not say
+^another, and V is silent: .*\tvlib/net/ssl/duplex\.c\.v:.*\t(read|write): 	a value of an enum in one of several values that are returned: V does not say where it is
+^nothing, and V does not check the file: .*\tvlib/v/verify/policies_test\.v:.*\tstr: 	the method `str` that V writes, which is in no file
+^nothing, and V does not check the file: .*\tvlib/v/tests/generics/generic_different_type_test\.v:.*\tclose: 	a method of a T, which each call says

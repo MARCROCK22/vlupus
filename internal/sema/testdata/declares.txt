@@ -670,11 +670,11 @@ interface I8 { f(x Box) Box }
 type A1 = []T // ERROR `A1` uses the type parameter `T`, and has to declare it: `A1[T]`
 type A2 = Box // ERROR `Box` needs its type parameters: `Box[T]`, or types in their place
 type A3 = Box[T] // ERROR `A3` uses the type parameter `T`, and has to declare it: `A3[T]`
-type A4 = int | T
+type A4 = int | T // ERROR `A4` uses the type parameter `T`, and has to declare it: `A4[T]`
 type A5 = int | Box // ERROR `Box` needs its type parameters: `Box[T]`, or types in their place
 type A6 = int | Box[T] // ERROR `A6` uses the type parameter `T`, and has to declare it: `A6[T]`
 type A7[T] = int | Box[T]
-type A8[T] = Box[T] | []A
+type A8[T] = Box[T] | []A // ERROR `A` is not a type parameter of this type
 type B1[T] = fn (T) A // ERROR `A` is not a type parameter of this type
 type B2 = map[string]Box
 type B3[T] = Box // ERROR `Box` needs its type parameters: `Box[T]`, or types in their place
@@ -767,16 +767,16 @@ fn main() {
 	f := &Box{x: 1}
 	g := Box{x: 1}
 	h := Box{} // ERROR nothing here tells what `T` is: write it, as in `Box[int]{}`
-	i := []T{} // ERROR unknown type `T`
+	i := []T{} // ERROR unknown type `T`: only a function that declares it, as `fn name[T]()`, can use it
 	j := T(1) // ERROR undefined name `T`
-	k := Box[T]{}
-	l := []X{} // ERROR unknown type `X`
-	m := map[string]X{}
-	n := sizeof(T)
+	k := Box[T]{} // ERROR unknown type `T`: only a function that declares it, as `fn name[T]()`, can use it
+	l := []X{} // ERROR unknown type `X`: only a function that declares it, as `fn name[X]()`, can use it
+	m := map[string]X{} // ERROR unknown type `X`: only a function that declares it, as `fn name[X]()`, can use it
+	n := sizeof(T) // ERROR unknown type `T`: only a function that declares it, as `fn name[T]()`, can use it
 	o := Al{}
 	p := []Has{} // ERROR `Has` needs its type parameters: `Has[T]`, or types in their place
 	q := Two[int]{} // ERROR `Two` has 2 type parameters, got 1 type
-	r := fn (x T) {}
+	r := fn (x T) {} // ERROR unknown type `T`: only a function that declares it, as `fn name[T]()`, can use it
 	s := Two{a: 1, b: 2}
 	t := Two{a: 1} // ERROR nothing here tells what `B` is: write it, as in `Two[int]{}`
 	u := Two{1, 'a'}
@@ -823,9 +823,9 @@ fn (b Box[T]) < (c Box[T]) int { return 1 } // ERROR `<` returns a `bool`
 fn (b Box[T]) * (c T) Box[T] { return b } // ERROR both sides of an operator have the same type: `Box[T]`, not `T`
 
 fn main() {
-	n := sizeof(T)
+	n := sizeof(T) // ERROR unknown type `T`: only a function that declares it, as `fn name[T]()`, can use it
 	b := T{} // ERROR undefined name `T`
-	println(typeof[T]().name)
+	println(typeof[T]().name) // ERROR unknown type `T`: only a function that declares it, as `fn name[T]()`, can use it
 	x := 5
 }
 
@@ -948,7 +948,7 @@ fn C.r4(x T)
 
 fn main() {
 	b := T{} // ERROR undefined name `T`
-	println(typeof[T]().name)
+	println(typeof[T]().name) // ERROR unknown type `T`: only a function that declares it, as `fn name[T]()`, can use it
 	x := 5
 }
 
@@ -1009,12 +1009,12 @@ fn main() {
 	af := Box[Box[int]]{}
 	ag := sizeof(Box)
 	ah := map[string]Has{}
-	ai := map[string]T{}
-	ak := [][]T{} // ERROR unknown type `T`
-	al := []&T{} // ERROR unknown type `T`
-	am := []?T{} // ERROR unknown type `T`
-	an := [2]T{} // ERROR unknown type `T`
-	ap := map[T]int{}
+	ai := map[string]T{} // ERROR unknown type `T`: only a function that declares it, as `fn name[T]()`, can use it
+	ak := [][]T{} // ERROR unknown type `T`: only a function that declares it, as `fn name[T]()`, can use it
+	al := []&T{} // ERROR unknown type `T`: only a function that declares it, as `fn name[T]()`, can use it
+	am := []?T{} // ERROR unknown type `T`: only a function that declares it, as `fn name[T]()`, can use it
+	an := [2]T{} // ERROR unknown type `T`: only a function that declares it, as `fn name[T]()`, can use it
+	ap := map[T]int{} // ERROR unknown type `T`: only a function that declares it, as `fn name[T]()`, can use it
 	aq := &T{} // ERROR undefined name `T`
 	ar := Pt[int]{x: 1} // ERROR `Pt` has no type parameters
 	at := Two{1, 'a'}
@@ -1092,7 +1092,7 @@ fn main() {
 	ga(none) // ERROR `none` does not tell what the type of `ga` is
 	ga(unsafe { nil })
 	ga[Nope](1) // ERROR unknown type `Nope`
-	ga[T](1) // ERROR unknown type `T`: this function has no type parameters
+	ga[T](1) // ERROR unknown type `T`: only a function that declares it, as `fn name[T]()`, can use it
 	f1 := ga // ERROR `ga` has type parameters: say which types it takes, as in `ga[int]`
 	f2 := ga[int]
 	gj(ga)
@@ -5890,18 +5890,18 @@ fn values_inside[T](x T) {
 fn function_values() {
 	a := valued[int]
 	_ = a
-	b := valued[T] // ERROR unknown type `T`: this function has no type parameters
+	b := valued[T] // ERROR unknown type `T`: only a function that declares it, as `fn name[T]()`, can use it
 	_ = b
-	c := untyped_value[T] // ERROR unknown type `T`: this function has no type parameters
+	c := untyped_value[T] // ERROR unknown type `T`: only a function that declares it, as `fn name[T]()`, can use it
 	_ = c
 	_ = {
-		'a': valued[T] // ERROR unknown type `T`: this function has no type parameters
+		'a': valued[T] // ERROR unknown type `T`: only a function that declares it, as `fn name[T]()`, can use it
 	}
 	takes_valued(valued[int])
-	takes_valued(valued[T]) // ERROR unknown type `T`: this function has no type parameters
-	_ = valued[T]('a', 1) // ERROR unknown type `T`: this function has no type parameters
+	takes_valued(valued[T]) // ERROR unknown type `T`: only a function that declares it, as `fn name[T]()`, can use it
+	_ = valued[T]('a', 1) // ERROR unknown type `T`: only a function that declares it, as `fn name[T]()`, can use it
 	d := fn () {
-		e := valued[T] // ERROR unknown type `T`: this function has no type parameters
+		e := valued[T] // ERROR unknown type `T`: only a function that declares it, as `fn name[T]()`, can use it
 		_ = e
 	}
 	d()

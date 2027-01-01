@@ -177,7 +177,8 @@ type fnInfo struct {
 	unsafe, noreturn bool
 	// optional is of one that V leaves out without a flag, whose code it does not read then: @[if flag].
 	optional bool
-	within   int // how many `unsafe` blocks there are around a closure
+	within   int  // how many `unsafe` blocks there are around a closure
+	never    bool // it is a closure in a function that is `@[noreturn]`
 	// lost tells that what follows depends on a mistake before, such as a name that does not
 	// exist in `x != none`. Only names that do not exist are reported there.
 	lost   bool
@@ -242,6 +243,8 @@ type checker struct {
 	loops     int               // nesting of loops inside the function
 	labels    []*Object         // those of the loops around, the innermost last
 	unsafe    int               // nesting of unsafe blocks, where anything can be changed
+	exact     bool              // no letter stands for a part of the type that is being read
+	around    int               // those of them that are around the `defer` that is being checked
 	assigned  *syntax.Ident     // the name that `=` is about to change
 	writes    syntax.Expr       // the same of anything else
 	defining  []*syntax.Binding // the names that `a, b :=` is about to declare
@@ -1221,7 +1224,7 @@ func (c *checker) hidden(name string) *Object {
 // closure captures, nor in an unsafe block inside another one, nor in the blocks of a generic function.
 func (c *checker) redefines(name string) bool {
 	old := c.hidden(name)
-	return old != nil && !old.captured && (c.unsafe < 2 && len(c.tparams) == 0 || slices.Contains(c.scope.Vars, old))
+	return old != nil && !old.captured && (c.unsafe-c.around < 2 && len(c.tparams) == 0 || slices.Contains(c.scope.Vars, old))
 }
 
 // loopRedefines is redefines for `for key, value in`, where V only looks at the

@@ -47,4 +47,4 @@
 ^false: mismatch: this branch must give .*\tvlib/v/compiler_tests/testdata/generic_value_errors\.vv:14:	V says it of the other branch, a line after
 ^false: index: a function value cannot be indexed.*\tvlib/v/checker/tests/assign_generic_fn_err\.vv:6:	V stops at the function with type parameters in the variable, four lines before
 ^false: unused-(function|variable): .*\texamples_in_documents/\d+/a\.v:	V does not say what nobody uses in a file without a `main`
-^false: syntax: unexpected `_`, expected a type after the comma	vlib/v/fmt/tests/fn_types_list_ending_with_comma_input\.vv:1:	V only says that there is one value less, a line after: it takes what follows the comma for another one
+^false: syntax: unexpected `_`, expected a type after the comma.*vlib/v/fmt/tests/fn_types_list_ending_with_comma_input\.vv:1:	V only says that there is one value less, a line after: it takes what follows the comma for another one

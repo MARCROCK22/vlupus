@@ -234,6 +234,9 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 			m.Mut = m.Mut && o.Kind != InterfaceObj // V forgets it in an interface inside of another
 			if f == present && !(m.Obj == nil && name != "str") {
 				if promoted.Name != "" && promoted.Obj != m.Obj {
+					if o.Kind == InterfaceObj && m.Method && promoted.Method && identical(m.Type, promoted.Type) {
+						continue // both ask for the same
+					}
 					if m = e.nearer(promoted, m); m.Name == "" { // V calls it ambiguous
 						return Member{}, unsure
 					}
@@ -269,7 +272,7 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 		switch of.(type) { // V does without some of what it provides for the type itself
 		case *Fixed:
 			if m.Obj != nil && m.Obj == e.w.Builtin.method("array", name) && slices.Contains(ownFixedMethods, name) {
-				return Member{}, unsure
+				return Member{}, absent
 			}
 		case *Array:
 			if m.Method && m.Obj == nil && (name == "equals" || name == "wait") {
@@ -721,9 +724,9 @@ func elemOf(t Type) Type {
 // fixedMethods are the methods of arrays that work with those of a fixed length. Of them,
 // another name for such an array does not have ownFixedMethods.
 var (
-	fixedMethods = append([]string{"all", "any", "clone", "contains", "count", "filter", "index", "last_index", "map", "pointers", "sort", "str", "wait"},
+	fixedMethods = append([]string{"all", "any", "clone", "contains", "count", "filter", "first", "index", "last", "last_index", "map", "pointers", "sort", "sorted", "sorted_with_compare", "str", "wait"},
 		ownFixedMethods...)
-	ownFixedMethods = []string{"reverse", "reverse_in_place", "sort_with_compare", "sorted", "sorted_with_compare"}
+	ownFixedMethods = []string{"reverse", "reverse_in_place", "sort_with_compare"}
 	flagMethods     = []string{"has", "all", "is_empty", "set", "set_all", "clear", "clear_all", "toggle"}
 )
 
@@ -731,6 +734,19 @@ var (
 func (e *env) onlyDynamic(name string) bool {
 	_, field := e.builtinField("array", name)
 	return field && name != "len"
+}
+
+// notOfFixed reports whether t is an array of a fixed length, or another name for one, for which there is
+// nothing of what the others have with that name.
+func (e *env) notOfFixed(t Type, name string) bool {
+	if _, fixed := deref(e.under(t)).(*Fixed); !fixed {
+		return false
+	}
+	if name == "free" || e.onlyDynamic(name) {
+		return true
+	}
+	_, alias := deref(t).(*Named)
+	return e.w.Builtin.method("array", name) != nil && (!slices.Contains(fixedMethods, name) || alias && slices.Contains(ownFixedMethods, name))
 }
 
 func isList(t Type) bool {
@@ -779,7 +795,7 @@ func (e *env) arrayMember(t Type, name string) (Member, found) {
 		return f, present
 	}
 	if fixed && !slices.Contains(fixedMethods, name) && e.w.Builtin.method("array", name) != nil {
-		return Member{}, unsure // it does not work, but V does not say so
+		return Member{}, absent // for some of them V only says it once it compiles the code for C, or never
 	}
 	switch name {
 	case "to_fixed_size": // V only has it for literals, whose length it can see
@@ -829,7 +845,6 @@ func (e *env) arrayMember(t Type, name string) (Member, found) {
 		}
 		f.Params = append(f.Params, p)
 	}
-	same := false // gives a fixed array of the same length
 	switch r := sig.Ret.(type) {
 	case *Basic:
 		if r == Voidptr {
@@ -838,8 +853,8 @@ func (e *env) arrayMember(t Type, name string) (Member, found) {
 	case *Named:
 		if r.Name == "array" {
 			f.Ret = &Array{elem}
-			if fixed && (name == "reverse" || name == "sorted" || name == "sorted_with_compare" || name == "clone") {
-				f.Ret, same = &Fixed{Elem: elem, Len: -1}, true // or an array
+			if fixed && name == "reverse" {
+				f.Ret = &Fixed{Elem: elem, Len: -1} // or the other, since V does not say which one
 			}
 		}
 	}
@@ -861,12 +876,7 @@ func (e *env) arrayMember(t Type, name string) (Member, found) {
 		f.Variadic = true
 		f.Params = []Param{{Name: "callback"}}
 	}
-	f.shown = func() *Fn {
-		if same {
-			return overElements(sig, t, elem)
-		}
-		return overElements(sig, f.Ret, elem)
-	}
+	f.shown = func() *Fn { return overElements(sig, f.Ret, elem) }
 	return Member{Obj: o, Name: name, Method: true, Type: f, Mut: o.Mut}, present
 }
 

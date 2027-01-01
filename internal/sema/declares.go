@@ -22,7 +22,6 @@ type headed struct {
 	what  string // "function", "struct", "interface" or "type"; nothing outside of one
 	name  *syntax.Ident
 	own   bool // it has type parameters
-	lax   bool // V says nothing of those that it does not have
 	told  bool // that it lacks them
 	noAny bool // it is not the type of a parameter
 }
@@ -32,11 +31,13 @@ func (c *checker) letter(id *syntax.Ident) {
 	h := &c.heading
 	switch {
 	case h.what == "" && len(c.tparams) > 0 && c.fn != nil: // V sees it only in some places
-		if slices.Contains(c.strange, id.Name) || c.matches(id.Name) {
+		if slices.Contains(c.strange, id.Name) || !c.exact && c.matches(id.Name) {
 			return
 		}
 		c.rule(id, Error, "unknown-type", "unknown type `"+id.Name+"`: this function has no type parameter with that name")
-	case h.what == "" || h.told || h.lax:
+	case h.what == "" && c.fn != nil:
+		c.rule(id, Error, "unknown-type", "unknown type `"+id.Name+"`: only a function that declares it, as `fn name["+id.Name+"]()`, can use it")
+	case h.what == "" || h.told:
 	case h.what == "function" || h.own:
 		c.strange = append(c.strange, id.Name)
 		c.rule(id, Error, "type-parameter", "`"+id.Name+"` is not a type parameter of this "+h.what)
@@ -49,6 +50,9 @@ func (c *checker) letter(id *syntax.Ident) {
 // matches reports whether a `$if` of this declaration gives a meaning to the letter name, as V in `$if T is &V`.
 func (c *checker) matches(name string) (found bool) {
 	in := func(x syntax.Expr) {
+		if p, ok := x.(*syntax.PrefixType); ok && (p.Op == syntax.Question || p.Op == syntax.Not) {
+			x = p.X // V knows none there
+		}
 		if isA[*syntax.Ident](x) {
 			return
 		}
@@ -373,8 +377,7 @@ func (c *checker) typeRules(d *syntax.TypeDecl, o *Object) {
 		return
 	}
 	if d.Lang == "" {
-		x, _ := d.Variants[0].(*syntax.ArrayType)
-		c.heading = headed{what: "type", name: d.Name, own: len(d.TypeParams) > 0, noAny: true, lax: len(d.Variants) > 1 || x != nil && x.Len != nil}
+		c.heading = headed{what: "type", name: d.Name, own: len(d.TypeParams) > 0, noAny: true}
 	}
 	if len(d.Variants) > 1 {
 		c.sumRules(d, o)
@@ -416,13 +419,7 @@ func (c *checker) sumRules(d *syntax.TypeDecl, o *Object) {
 				p, ok := a.(*TypeParam)
 				return ok && !slices.ContainsFunc(d.TypeParams, func(own *syntax.Ident) bool { return own.Name == p.Name })
 			})
-			if i >= 0 {
-				p := n.Args[i].(*TypeParam).Name
-				if len(d.TypeParams) == 0 {
-					c.rule(d.Name, Error, "type-parameter", "`"+o.Name+"` uses the type parameter `"+p+"`, and has to declare it: `"+o.Name+"["+p+"]`")
-				} else if g := c.w.decl(c.pkg, n); g != nil && g.Kind == StructObj {
-					c.rule(x, Error, "type-parameter", "`"+p+"` is not a type parameter of this type")
-				}
+			if i >= 0 { // it has been told
 				continue
 			}
 		}

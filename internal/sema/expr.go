@@ -397,8 +397,11 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 			for _, im := range c.unit.Imports {
 				c.usedImport(im)
 			}
-			if x.Name.Name == "tmpl" {
+			switch x.Name.Name {
+			case "tmpl":
 				return String
+			case "html":
+				return c.library("x.templating.html", "Html")
 			}
 		case "env":
 			return String
@@ -686,9 +689,7 @@ func (c *checker) ident(x *syntax.Ident) Type {
 		return nil
 	}
 	if looksGeneric(name) && (len(c.tparams) > 0 || c.typed == x) {
-		if len(c.tparams) > 0 {
-			c.letter(x)
-		}
+		c.letter(x)
 		return &typeValue{&TypeParam{name}}
 	}
 	if o := c.global(name); o != nil {
@@ -1388,7 +1389,7 @@ func (c *checker) isCast(x syntax.Expr) bool {
 // memberElsewhere reports whether a file that is not compiled here gives t the
 // method name.
 func (c *checker) memberElsewhere(t Type, name string) bool {
-	if _, fixed := deref(c.under(t)).(*Fixed); fixed && (name == "free" || c.onlyDynamic(name)) {
+	if c.notOfFixed(t, name) {
 		return c.silent()
 	}
 	return c.silent() || c.anywhere(t, func(h *Package, recv string) bool { return h.declares(recv, name) })
@@ -3006,7 +3007,7 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 		f.Ret = ret // it can name a parameter: fn (x int) typeof(x)
 		s.fn = true // while the types of its parameters can name what is around it
 		old, loops, labels := c.fn, c.loops, c.labels
-		c.fn, c.loops, c.labels = &fnInfo{name: "fn", ret: ret, main: old == nil || old.main, unsafe: old != nil && old.unsafe, lost: old != nil && old.lost, optional: old != nil && old.optional, within: c.unsafe}, 0, nil
+		c.fn, c.loops, c.labels = &fnInfo{name: "fn", ret: ret, main: old == nil || old.main, unsafe: old != nil && old.unsafe, lost: old != nil && old.lost, optional: old != nil && old.optional, within: c.unsafe, never: old != nil && (old.noreturn || old.never)}, 0, nil
 		if x.Body != nil && !c.apart(x.Body) {
 			c.fn.body = x.Body.Stmts
 			c.in(place{direct: true}, func() { c.stmts(x.Body.Stmts) })
@@ -3611,6 +3612,9 @@ func (c *checker) binaryWith(x *syntax.Binary, lt, want Type, asked bool) Type {
 	} else if isNumber(lt) && isNumber(want) && c.under(lt) != c.under(want) { // two of these do not give what is expected
 		w = nil
 	}
+	if isA[*syntax.ArrayLit](bare(x.Y)) && (x.Op == syntax.Eq || x.Op == syntax.Ne) && lt != nil && c.isSum(deref(c.option(lt))) {
+		w = nil // it is not one of them without a cast
+	}
 	if _, ok := bare(x.Y).(*syntax.Match); ok && isNumber(c.under(w)) {
 		w = nil // its branches have to agree by themselves
 	}
@@ -3807,6 +3811,12 @@ func (c *checker) promote(x *syntax.Binary, a, b Type) Type {
 			return F32
 		}
 		return F64
+	}
+	switch { // another name for a float stays if it is the first one
+	case isFloat(ua):
+		return a
+	case isFloat(ub):
+		return ub
 	}
 	if t := widened(settle(ua), settle(ub)); t != nil {
 		return t

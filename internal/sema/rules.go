@@ -262,6 +262,9 @@ func (c *checker) paramRules(own *syntax.Param, list []*syntax.Param, literal bo
 		return
 	}
 	for _, p := range list {
+		if t, ok := p.Type.(*syntax.PrefixType); ok && t.Op == syntax.Not && !literal && !p.Mut && p != own && t.X != nil && !isA[*syntax.FnType](t.X) && !isA[*Fn](c.under(c.typeWritten(t.X))) {
+			c.rule(t, Error, "type", "a parameter cannot be a result: take the value itself, or an option, `?`")
+		}
 		if p.Name == nil || Plain(p.Name.Name) == "_" || p.Name.Name == "" {
 			continue
 		}

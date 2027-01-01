@@ -21,7 +21,6 @@ func (c *checker) litRules(x *syntax.StructLit, t Type) {
 	switch typ := x.Type.(type) {
 	case *syntax.ArrayType:
 		c.heldRules(typ, false)
-		c.unfinished(typ.Elem)
 	case *syntax.MapType, *syntax.ChanType:
 		c.heldRules(typ, false)
 	case *syntax.Ident, *syntax.Selector:
@@ -100,10 +99,7 @@ func (c *checker) heldRules(x syntax.Expr, deep bool) {
 			case y.Name == "void" && direct && !key && !deep:
 				c.rule(y, Error, "type", "a list cannot hold `void`")
 				return
-			case looksGeneric(y.Name) && !key && !deep && c.fn != nil: // V does not look at constants
-				if _, unknown := c.typeWritten(y).(*TypeParam); unknown {
-					c.rule(y, Error, "unknown-type", "unknown type `"+y.Name+"`")
-				}
+			case looksGeneric(y.Name) && !key && !deep && c.fn != nil: // it has been told
 				return
 			}
 		case *syntax.Selector:
@@ -269,14 +265,6 @@ func (c *checker) paramsOf(x *syntax.Index, o *Object) {
 				continue
 			}
 		}
-		if len(c.tparams) > 0 || o.Kind != FnObj {
-			continue
-		}
-		if id, ok := a.(*syntax.Ident); ok && looksGeneric(id.Name) && c.ruled() {
-			if _, unknown := c.typeWritten(id).(*TypeParam); unknown {
-				c.rule(id, Error, "unknown-type", "unknown type `"+id.Name+"`: this function has no type parameters")
-			}
-		}
 	}
 }
 
@@ -361,4 +349,20 @@ func (c *checker) noTypeArgs(x *syntax.Index, o *Object) {
 		return
 	}
 	c.rule(x, Error, "type-parameter", "`"+o.Name+"` has no type parameters")
+}
+
+// optionFor reports the options in args, the types that a generic function is called for. V takes them only
+// if they are of a type parameter.
+func (c *checker) optionFor(args []syntax.Expr) {
+	for _, a := range args {
+		p, ok := a.(*syntax.PrefixType)
+		if !ok || p.Op != syntax.Question && p.Op != syntax.Not || p.X == nil || isA[*syntax.FnType](p.X) {
+			continue
+		}
+		if id, ok := p.X.(*syntax.Ident); ok && slices.Contains(c.tparams, id.Name) {
+			continue
+		}
+		of := c.text(p.X)
+		c.rule(p, Error, "type", "V takes no option or result as the type that a function is for: write `"+of+"`, and the `"+p.Op.String()+"` where the function takes or gives it")
+	}
 }

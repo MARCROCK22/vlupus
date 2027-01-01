@@ -93,3 +93,41 @@
 ^(variable: [si] for any|function: fn for fn(, by its uses)?)\tvlib/builtin/js/(builtin|int)\.js\.v:.*\bany\)?$	a type `any`, which only the builtin for JavaScript names and nothing declares
 ^(nothing: struct in .*|variable: p for Name.*)\tvlib/js/js\.js\.v:	a type of the module js.promise, which is not there
 ^type: type Name = unknown for type Name = Name\tvlib/rand/sys/system_rng\.js\.v:	a type of another module that the file does not import
+\tvlib/net/http/h3_server_test\.v:	code for -d http3, which V defines for this test alone: the file that declares the server is not built without it
+\tvlib/builtin/gc_greentea_spanqueue_vgc_test\.v:	code for -gc vgc, which V defines for this test alone: the file that declares the functions is not built without it
+\tvlib/(builtin|sync|time)/\w+_d_freestanding\.c\.v:|\tvlib/builtin/(linux|macos)_bare/\w+(\.c)?\.v:	code for -freestanding, for which V adds the folder linux_bare to builtin
+\tvlib/builtin/testdata/(macos_vlibc_threads|runtime_selection)/main(\.c)?\.v:|^nothing: .*\tvlib/(time/time|time/time_nix|builtin/closure/closure)\.c\.v:.*\t(vlibc_\w+|cu_call_target_register_page): 	code for -d vlibc or another runtime, which this system does not build
+\tvlib/(browser/gpu/web\w+|builtin/js/\w+|strconv/format_mem)\.js\.v:	code for JavaScript, which has a builtin of its own: V reads the one for C
+^nothing: value in [^\t]*\t(cmd/v/toolcache_test|vlib/net/interfaces_(nix\.c|sockaddr_test\.c)|vlib/net/ssl/duplex\.c|vlib/v/driver/(c_debug_dir_signal|instance_check_nix|native_object_cache_test)\.c)\.v:.*\t(C|E[A-Z]+|AF_INET|SIG_IGN|ERR_clear_error|SSL_\w+): V says |^variable: (n|code) for i32.*\tvlib/net/ssl/duplex\.c\.v:	a name of C that no code of the module declares: V takes it for an int
+\tvlib/v/tests/tmpl_html_directive_test\.v:	`$html`: V shows the function that it makes of the template
+^enum value: Name\.\w+ = .* for Name\.\w+ = .*\tvlib/v/tests/(enums/enum_imported_constant|c_enums/symbolic_c_enums|enums/enum_backing_type_fn_value)_test(\.c)?\.v:	a value of a flag that is a constant, or a u32 in an enum of int: V shows the value that it has with no number written, and the tests the one of vlupus, and the 32 bits with a sign
+^enum value: Name\.\w+ for Name\.\w+ = -?\d+\tvlib/v/tests/enums/enum_imported_constant_test\.v:	a constant that is a u64 or comes from a function, which vlupus does not compute
+^(constant: const symbolic_const for|type: type Name = \S+ for type Name = \S+)[^\t]*\tvlib/v/tests/c_enums/symbolic_c_enums_test\.c\.v:	a value of C that vlupus does not compute, and a type of the module imported as own, where V names another one
+^enum value: .*\tvlib/v/tests/c_enums/symbolic_c_enums_test\.c\.v:	a value that V computes by calling functions while it compiles
+^variable: .*\tvlib/v/tests/comptime/comptime_for_runtime_smartcast_test\.v:|^variable: .*\tvlib/(viltrum|veb)/mcp\.v:.* V says \w+ McpArgument	a smart cast in generic code: V shows what is declared, since it only checks the code of each use
+^variable: .*\tvlib/(config/config|toml/any)\.v:.* V says \w+ (\[\])?(toml\.)?(Any|\?string)$|^variable: .*\tvlib/v/tests/generics/generic_method_mut_capture_test\.v:	a smart cast in generic code, or one that ends when the variable gets another value: V shows the other type, and typeof the one of vlupus
+^variable: .*\tvlib/toml/toml\.v:.* V says ast_value \[\]ast\.Value	after a loop that gives the variable another value V keeps the smart cast of the loop
+^variable: (\S+) for \?\S+\tvlib/viltrum/(http1/read|jsondoc/decode)\.v:	`if v := x` in generic code: V shows the option, and what the variable has is its value
+^nothing[^\t]*: value in [^\t]*\tvlib/(viltrum|veb)/mcp\.v:.*\targs: 	`method.args` in a `$if`: V says what the method of each use has
+^field: .*\tvlib/mcp/mcp\.v:.* V says transport Transport$|^field: .*\tvlib/orm/orm_func\.v:.* V says conn Connection$|^variable: .*\tvlib/orm/orm_func\.v:.* V says conn Connection$	the value has been tested with `is` or is read with `as`, and V shows what is declared
+^variable: Name for Name.*\tvlib/encoding/xml/validation\.v:.* V says item DTDListItem$	in a branch of a `match` by types: V shows what is declared
+^(variable|field): .*\tvlib/v/tests/(interfaces/nested_sum_interface_is|sumtypes/(if_value_smartcast_clone_type|sumtype_not_is_or_embedded_field))_test\.v:	two smart casts of one value, or one in the branch of an `if`: V shows the reference that it makes or what is declared, and typeof the type of vlupus
+^variable: .*\tvlib/v/tests/builtin_arrays/array_sort_nested_scope_test\.v:	the `a` and `b` of the inner `sort`, where V shows those of the one around
+^nothing[^\t]*: fn in [^\t]*\tvlib/v/tests/builtin_arrays/generic_array_map_chain_test\.v:.*\tstr: 	`it.str()` of a T, which each call says
+^nothing[^\t]*: type parameter in [^\t]*\tvlib/v/tests/comptime_pointee_type_condition_test\.v:	the T of `$if int is T.pointee_type`
+^variable: .*\tvlib/v/tests/generics/generic_local_closure_returning_alias_test\.v:	two functions with one name, each in its block, which the test proves: V shows the type of the outer one
+^variable: .*\tvlib/v/tests/arbitrary_width_integer_test\.v:.*\{packed: true\}$	V writes that a list is packed, and vlupus the list alone
+^nothing: (fn|value) in [^\t]*\tvlib/v/tests/arbitrary_width_integer_test\.v:.*\t(bin|hex|str): 	a method that V writes for numbers of any width, which is in no file
+^variable: \[10\]int for \[leading_zero_size\]int	a length that V writes with its name
+^variable: \[\]voidptr for \[\]fn .*\tvlib/veb/middleware_response_lifetime_test\.v:	V gives a list of `voidptr(f)` the type of the functions, and vlupus the voidptr that they
+^function(| as a value): fn for fn[^\t]*\t(vlib/viltrum/engine/driver_linux_test|examples/backend/inprocess_demo/demo_backend)\.v:	one type with the name of another module that has it too, or without that of its own
+^function: fn for fn\tvlib/log/log_test\.v:.*\tfn error\(	the file is of the module log, which has a function error: V shows the one of builtin
+^method of arrays and maps: fn for fn\tvlib/builtin/(array_methods_extra_test|map_test|array_copy_flags_and_push_test)\.v:	a method of the lists or the maps, where V shows the types of another call of it
+^field: i64 for \w+[^\t]*\tvlib/(sokol/sapp/sapp_wayland_linux|x/can/can_linux\.c)\.v:	a struct of C that is declared in several files, each with other types
+^variable: &C\.timespec for voidptr.*\tvlib/os/notify/backend_darwin\.c\.v:	a nil in a branch and a reference in the other one, in code for another system: V takes the first one
+^variable: (u64 for u32|u32 for int).*\tvlib/builtin/map_d_v3_backend\.v:	typeof says that `u64 & u32` is a u64, and that `(u32 - 1) << 1` is a u32
+^variable: callback for|^variable: Name for fn.*\tvlib/builtin/closure/closure_allocator_ownership_test\.c\.v:	a cast to a type that is another name for a function: V shows the function
+^type: interface Name for struct Name|^type: struct Name for interface Name\tvlib/db/driver\.v:	a type of the module that the $if imports, and V shows the one of this module
+^field: \[256\]Name for \[320\]Name	a length that a flag decides
+\tcmd/tools/vgpu/main_test\.v:10432:	code inside of a text
+\tvlib/builtin/cfns\.c\.v:.*\b(stat|statvfs)\b	the type of C, and V shows the one of the module os with its name

@@ -860,7 +860,7 @@ func (p *parser) anyUnary() Expr {
 			p.forgive()
 			p.next()
 			return p.unary()
-		} else if k == KwShared && (n.Kind == Name || n.Kind == Amp || n.Kind == LBrack && n.Pos > p.tok().End) && !n.NL {
+		} else if k == KwShared && (n.Kind == Name || n.Kind == LBrack && n.Pos > p.tok().End) && !n.NL {
 			return p.typeExpr(p.typ())
 		}
 		if k != KwShared {
@@ -1732,8 +1732,12 @@ func (p *parser) matchExpr(comptime bool, body func() *Block) *Match {
 
 func (p *parser) matchCond() Expr {
 	switch p.k() {
-	case Amp, KwFn, Question, KwShared:
+	case Amp, KwFn, Question:
 		return p.typ()
+	case KwShared:
+		if p.peek(1).Kind != Amp { // `shared & 1` asks it of a variable
+			return p.typ()
+		}
 	case AndAnd:
 		if p.namesTypeAt(1) {
 			return p.typ()

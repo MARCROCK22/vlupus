@@ -192,6 +192,37 @@ func (c *checker) besideRune(s, t Type) bool {
 	return s == Rune && isFloat(t) || t == Rune && isFloat(s)
 }
 
+// lastsAgree reports the branches of x, a `match` that gives several values, whose last ones are
+// numbers of different types. V only compares those, and only if they are written with their types.
+func (c *checker) lastsAgree(x syntax.Expr) {
+	m, ok := bare(x).(*syntax.Match)
+	if !ok || c.silent() || c.info == nil {
+		return
+	}
+	var of Type
+	for i, b := range m.Branches {
+		all := severalOf(b.Body)
+		if len(all) == 0 {
+			return
+		}
+		v := bare(all[len(all)-1])
+		call, isCall := v.(*syntax.Call)
+		t := c.info.typeOf(v)
+		cast := isCall && c.mayConvert(call) && isNumber(c.under(t))
+		switch l, isLit := v.(*syntax.Lit); {
+		case i == 0 && (cast || isLit && l.Kind == syntax.Number && t == IntLit):
+			of = t
+		case i == 0:
+			return
+		case cast && (of == IntLit && c.under(t) != Int && c.under(t) != I32 || of != IntLit && !identical(of, t)):
+			c.rule(v, Error, "branch-value", "the last value of this branch is `"+c.fmt(t)+"`, and that of the first one is `"+c.fmt(settle(of))+"`")
+			return
+		case cast && of == IntLit:
+			return
+		}
+	}
+}
+
 // gathered reports what is wrong with the values that the branches of x give, for something that
 // expects one of type want, if it is known.
 func (c *checker) gathered(x syntax.Expr, y *tails, want Type) {
@@ -217,7 +248,7 @@ func (c *checker) gathered(x syntax.Expr, y *tails, want Type) {
 			}
 		}
 	}
-	if isMatch && len(y.list) == 0 && len(y.lacking) > 0 && !slices.ContainsFunc(y.lacking, func(b *syntax.Block) bool { return last(b) != nil }) {
+	if isMatch && len(y.list) == 0 && len(y.blank) == 0 && len(y.lacking) > 0 && !slices.ContainsFunc(y.lacking, func(b *syntax.Block) bool { return last(b) != nil }) {
 		c.rule(syntax.Span{P: int32(x.Pos()), E: int32(x.Pos()) + 5}, Error, "branch-value", "no branch of this `match` gives a value")
 		return
 	}

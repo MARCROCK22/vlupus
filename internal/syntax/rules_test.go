@@ -287,6 +287,7 @@ func TestTaken(t *testing.T) {
 		in("a := '\\x41\\101\\u2605\\U0001F600\\n\\0 ${b['\\t']} \\\n\\${'\nc := `\\xe2\\x98\\x85`\nd := `★`"),
 		in("a := c'${b} \\j'\nd := r'${ \\j'\ne := js'${f}'"),
 		in("a - -5\nb := a - -(c)"),
+		in("shared := 1\na := shared & 1\nb := shared == a\nshared << 2"),
 		in("a := b.\n\t\tc +\n\td.\n\t\te()"),
 		in("a.\nb()\na.\nb.c = c.\n\ttype\nd := .\ne\nf := a.\nB{}\nfor g in a.\nh {\n}\ni := []a.\nB{}"),
 		in("defer {\na := fn () ! {\nreturn b()!\n}\n$res()\n}\ndefer\n(fn) {\n}"),

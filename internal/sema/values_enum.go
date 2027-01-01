@@ -124,7 +124,12 @@ func (c *checker) isPlainSum(x syntax.Expr) bool {
 		switch n := n.(type) {
 		case *syntax.Lit, *syntax.Paren, *syntax.Unary, *syntax.Binary:
 		case *syntax.Ident, *syntax.Selector:
-			plain = plain && settle(c.info.typeOf(n.(syntax.Expr))) == Int
+			t := settle(c.info.typeOf(n.(syntax.Expr)))
+			plain = plain && (t == Int || n == x && known(t) && (isWhole(c.under(t)) || c.nature(t) == anEnum))
+			return false
+		case *syntax.Call:
+			id, ok := n.Fn.(*syntax.Ident)
+			plain = plain && ok && len(n.Args) == 1 && IsBasic(id.Name) && c.isPlainSum(n.Args[0].X)
 			return false
 		default:
 			plain = false

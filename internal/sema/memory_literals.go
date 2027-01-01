@@ -224,7 +224,10 @@ func (c *checker) severalOf(x *syntax.StructLit, o *Object, count int) {
 		if u := c.w.decl(o.Pkg, n); u != nil && u.Lang == "" && u.union() {
 			both := 0
 			for _, f := range x.Fields {
-				if f.Name != nil && slices.ContainsFunc(c.w.info(u).fields, func(o *Object) bool { return o.Name == Plain(f.Name.Name) }) {
+				if f.Name == nil {
+					continue
+				}
+				if _, has := c.find(n, Plain(f.Name.Name), false); has == present {
 					both++
 				}
 			}

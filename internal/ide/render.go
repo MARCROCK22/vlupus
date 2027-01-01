@@ -124,7 +124,7 @@ func (v *view) enumValue(o *sema.Object, d *syntax.EnumField) string {
 	if unsigned {
 		number = strconv.FormatUint(uint64(n), 10)
 	}
-	if e, ok := o.Owner.Node.(*syntax.EnumDecl); ok && o.Owner.HasAttr("flag") {
+	if e, ok := o.Owner.Node.(*syntax.EnumDecl); ok && known && o.Owner.HasAttr("flag") {
 		value = fmt.Sprintf("0b%0*b", len(e.Fields), uint64(n))
 	}
 	switch {
