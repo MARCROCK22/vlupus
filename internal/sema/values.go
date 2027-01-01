@@ -10,7 +10,11 @@ import (
 // reject reports a value or an operator that V refuses. V leaves the body of a generic
 // function without constraints to its calls.
 func (c *checker) reject(n syntax.Node, code, msg string) {
-	if !c.unlimitedBody() {
+	switch {
+	case c.unlimitedBody():
+	case c.given != nil && (code == "mismatch" || code == "operand" || code == "cast"): // the C that V writes is wrong then
+		c.errorf(n, code, msg)
+	default:
 		c.rule(n, Error, code, msg)
 	}
 }
