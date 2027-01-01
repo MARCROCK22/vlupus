@@ -336,6 +336,7 @@ var (
 		"native", "netbsd", "no_backtrace", "no_bounds_checking", "no_main", "no_segfault_handler", "openbsd", "plan9", "posix", "ppc", "ppc64",
 		"ppc64le", "prealloc", "prod", "profile", "qnx", "rv32", "rv64", "s390x", "serenity", "solaris", "sparc64", "syscalls", "termux", "test",
 		"threads", "tinyc", "unix", "vinix", "wasm32", "wasm32_emscripten", "wasm32_wasi", "windows", "x32", "x64")
+	flagTexts = fixed(KindConstant, "string", "c_std") // that only `$if` knows, and compares
 	// Of a type, `$for` goes over what the first ones say, and the others tell something.
 	parts     = fixed(KindField, "", "attributes", "fields", "methods", "params", "values", "variants")
 	typeName  = fixed(KindField, "string", "name")
@@ -1132,7 +1133,9 @@ func (c *completer) imports(typed string) {
 	if p := c.in.World.Package(dir); parent == "" && p != nil && p.Name != c.in.Unit.Module && p.Name != "main" { // that of the folder of a program
 		c.add(&Item{Label: p.Name, Kind: KindModule, Detail: "module"}, 0)
 	}
-	r := &project.Resolver{Config: c.s.Config, FS: c.s}
+	cfg := c.s.Config
+	cfg.Target = c.in.World.Target
+	r := &project.Resolver{Config: cfg, FS: c.s}
 	for _, m := range r.Folders(dir, parent) {
 		if !c.own(m) || len(r.Folders(dir, m.Path+".")) > 0 { // a module can import what is below it
 			c.add(&Item{Label: m.Name(), Kind: KindModule, Detail: "module"}, 1)
@@ -1664,6 +1667,7 @@ func (c *completer) general() {
 	c.add(&Item{Label: lang, Kind: KindModule, Detail: "module"}, 5)
 	if c.compiled() {
 		c.offer(flags, 1, nil)
+		c.offer(flagTexts, 1, nil)
 	}
 	if strings.HasSuffix(in.Unit.Path, ".vsh") && !types { // scripts have the names of os, but not its types
 		if p := in.World.Package(in.World.Resolve(in.Unit, "os")); p != nil {

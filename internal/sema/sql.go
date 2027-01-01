@@ -21,7 +21,7 @@ type sqlName struct {
 	row  Type
 }
 
-const unsaid = "V leaves out this whole block of `sql`, and may not tell: "
+const unsaid = "V leaves out this whole block of `sql`, and does not tell: "
 
 // drop takes note of why V leaves out the whole block, which is because of x.
 func (b *sqlBlock) drop(x syntax.Node, why string) {
@@ -33,7 +33,7 @@ func (b *sqlBlock) drop(x syntax.Node, why string) {
 
 // query types what a sql block gives: what its last statement does.
 func (c *checker) query(x *syntax.Sql) Type {
-	c.value(x.DB, nil)
+	c.connects(x.DB, c.value(x.DB, nil))
 	c.textUses(x.Body)
 	told := c.told()
 	c.mute++ // V says nothing of most of what is wrong in there
@@ -58,7 +58,7 @@ func (c *checker) query(x *syntax.Sql) Type {
 		types[s] = c.sqlStmt(s, b, tables[s], i == 0)
 	}
 	c.mute--
-	c.warn(x, b, told)
+	c.skipped(x, b, told)
 	if n := len(x.Stmts); n == 0 {
 		return &Result{Void}
 	} else if t := types[x.Stmts[n-1]]; t != nil {
@@ -67,24 +67,27 @@ func (c *checker) query(x *syntax.Sql) Type {
 	return nil
 }
 
-// warn warns about what V does not read in a block, for it does not tell. told is how much was
-// reported before the block.
-func (c *checker) warn(x *syntax.Sql, b *sqlBlock, told int) {
+// skipped reports what V does not read in a block, for it does not tell, and the queries that
+// always fail. told is how much was reported before the block.
+func (c *checker) skipped(x *syntax.Sql, b *sqlBlock, told int) {
 	if c.info == nil || slices.ContainsFunc(c.info.diags[told:], func(d Diag) bool { return d.Severity == Error }) {
-		return // V tells about this
-	}
-	if b.why.Why == "" && x.Dropped == nil && len(x.Unread) == 0 || x.Full {
 		return
 	}
 	switch {
+	case x.Refused != nil:
+		c.report(x.Refused.Span, Error, "sql", x.Refused.Why)
+	case x.Full:
 	case b.why.Why != "" && (x.Dropped != nil || x.Same):
-		c.report(b.why.Span, Warning, "sql", b.why.Why)
+		c.report(b.why.Span, Error, "sql", b.why.Why)
 	case x.Dropped != nil:
-		c.report(x.Dropped.Span, Warning, "sql", unsaid+x.Dropped.Why)
+		c.report(x.Dropped.Span, Error, "sql", unsaid+x.Dropped.Why)
 	default:
 		for _, at := range x.Unread {
 			sign := at.Text(c.unit.File.Src)
-			c.report(at, Warning, "sql", "V does not read `"+sign+"` in a query, and does not tell: it takes what follows as it is")
+			c.report(at, Error, "sql", "V does not read `"+sign+"` in a query, and does not tell: it takes what follows as it is")
+		}
+		for _, f := range x.Fails {
+			c.report(f.Span, Error, "sql", f.Why)
 		}
 	}
 }
@@ -117,12 +120,12 @@ func (c *checker) table(b *sqlBlock, x syntax.Expr) Type {
 		// V does not look at what a generic struct is given, and takes one with that name from any
 		// module.
 		if of, ok := x.(*syntax.Index); !ok {
-			b.drop(x, "there is no struct `"+name+"`: V leaves out the queries about it, and may not tell")
+			b.drop(x, "there is no struct `"+name+"`: V leaves out the queries about it, and does not tell")
 		} else if d.Span.Pos() < of.X.End() {
-			b.drop(x, "there is no struct `"+name+"`: V may leave out the queries about it, and may not tell")
+			b.drop(x, "there is no struct `"+name+"`: V may leave out the queries about it, and does not tell")
 		}
 	} else if n, ok := t.(*Named); ok && c.isAlias(n) {
-		b.drop(x, "V only takes a struct for a table: it leaves out the queries about `"+name+"`, which is another name of `"+c.fmt(c.under(n))+"`, and may not tell")
+		b.drop(x, "V only takes a struct for a table: it leaves out the queries about `"+name+"`, which is another name of `"+c.fmt(c.under(n))+"`, and does not tell")
 	}
 	if of, ok := x.(*syntax.Index); ok {
 		x = of.X
@@ -131,14 +134,14 @@ func (c *checker) table(b *sqlBlock, x syntax.Expr) Type {
 		if id, ok := in.X.(*syntax.Ident); ok {
 			if o := c.lookupQuiet(id.Name); o != nil && o.Kind == StructObj {
 				if m, _ := c.module(id.Name); m == nil {
-					b.drop(x, "there is no struct `"+name+"`: V leaves out the queries about it, and may not tell")
+					b.drop(x, "there is no struct `"+name+"`: V leaves out the queries about it, and does not tell")
 				}
 			}
 		}
 	}
 	if id, ok := x.(*syntax.Ident); ok && t == nil {
 		if o := c.lookupQuiet(id.Name); o != nil && !o.Kind.IsType() {
-			b.drop(x, "`"+name+"` is not a struct: V leaves out the queries about it, and may not tell")
+			b.drop(x, "`"+name+"` is not a struct: V leaves out the queries about it, and does not tell")
 		}
 	}
 	b.lost = b.lost || t == nil
@@ -154,6 +157,7 @@ func (c *checker) sqlStmt(s *syntax.SqlStmt, block *sqlBlock, tables []Type, fir
 			of = m.Type
 		}
 	}
+	c.stmtRules(s, block, tables, of)
 	for _, x := range s.By {
 		if c.column(x, tables); seen != nil {
 			c.order(x, tables, seen)
@@ -194,7 +198,9 @@ func (c *checker) sqlStmt(s *syntax.SqlStmt, block *sqlBlock, tables []Type, fir
 			c.mute--
 			t := c.value(x, nil)
 			c.mute++
-			c.fits(s, block, x, t, table)
+			if c.fits(s, block, x, t, table); !lost {
+				c.insertsRow(x, t, table)
+			}
 			continue
 		}
 		var t Type
@@ -355,7 +361,11 @@ func (c *checker) order(x syntax.Expr, tables []Type, seen Type) {
 		}
 	case *syntax.Selector: // Person.age, or what the table embeds before the dot
 		q, _ := x.X.(*syntax.Ident)
-		if t := c.among(tables, x.X); q != nil && t != nil && !c.lists(t, Plain(x.Sel.Name)) && !c.lists(seen, Plain(q.Name)) {
+		t := c.among(tables, x.X)
+		if q != nil && t == nil && !c.lists(seen, Plain(q.Name)) {
+			c.owns(x, tables)
+		}
+		if q != nil && t != nil && !c.lists(t, Plain(x.Sel.Name)) && !c.lists(seen, Plain(q.Name)) {
 			c.notColumn(x.Sel, t)
 		}
 	}
@@ -386,15 +396,21 @@ func (c *checker) compared(block *sqlBlock, b *syntax.Binary, tables []Type, dyn
 			c.looksLike(b, op, table)
 		}
 	}
+	if x, ok := b.X.(*syntax.Selector); ok && !dynamic && !block.lost && c.owns(x, tables) != nil && len(tables) == 1 {
+		c.sqlError(x, "sql", "the query is about one table, so V only takes the name of the column here: write `"+x.Sel.Name+"`")
+	}
 	if x, ok := b.X.(*syntax.Ident); ok && c.lacks(table, Plain(x.Name)) {
 		before := strings.TrimRight(src[:x.Pos()], " \t\r\n")
 		after := func(s string) bool { return strings.HasSuffix(before, s) }
 		if c.lacks(block.seen, Plain(x.Name)) && (b.P == block.where || slices.ContainsFunc([]string{"&&", "||", "("}, after)) {
 			c.notColumn(x, table)
-		} else if !dynamic && !block.lost && !slices.ContainsFunc(tables, func(t Type) bool { return !c.lacks(t, Plain(x.Name)) }) {
-			c.mute--
-			c.report(x, Warning, "no-member", "the table `"+c.fmt(table)+"` has no column `"+x.Name+"`: V does not tell, and the query fails")
-			c.mute++
+		} else if !dynamic && !block.lost {
+			i := slices.IndexFunc(tables, func(t Type) bool { return !c.lacks(t, Plain(x.Name)) })
+			if i < 0 {
+				c.notColumn(x, table)
+			} else {
+				c.sqlError(x, "sql", "V only looks for a column alone in `"+c.fmt(table)+"`: write `"+c.fmt(tables[i])+"."+x.Name+"`")
+			}
 		}
 	}
 	id := leading(b.Y)
@@ -423,20 +439,41 @@ func (c *checker) compared(block *sqlBlock, b *syntax.Binary, tables []Type, dyn
 // looksLike reports what is not a text on the sides of a `like`, in a query about table.
 func (c *checker) looksLike(b *syntax.Binary, op string, table Type) {
 	bad := func(x syntax.Expr, t Type) {
-		if u, _ := unwrap(t); !known(u) || c.under(u) == String {
-			return
+		if u, _ := unwrap(t); known(u) && c.under(u) != String {
+			c.sqlError(x, "operand", "`"+op+"` compares texts, and this is a `"+c.fmt(settle(t))+"`")
 		}
-		c.mute--
-		c.rule(x, Error, "operand", "`"+op+"` compares texts, and this is a `"+c.fmt(settle(t))+"`")
-		c.mute++
 	}
 	if id, ok := b.X.(*syntax.Ident); !ok {
 		bad(b.X, c.typeQuietly(b.X))
 	} else if m := c.columnOf(table, Plain(id.Name)); m.Type != nil {
 		bad(b.X, m.Type)
 	}
-	if isA[*syntax.Lit](b.Y) || c.variable(b.Y) != nil {
-		bad(b.Y, c.typeQuietly(b.Y))
+	y := b.Y
+	for y != nil { // V only looks at the first word
+		switch x := y.(type) {
+		case *syntax.Binary:
+			y = x.X
+			continue
+		case *syntax.Index:
+			y = x.X
+			continue
+		case *syntax.OrExpr:
+			y = x.X
+			continue
+		case *syntax.Selector, *syntax.Call:
+			c.sqlError(y, "sql", "`"+op+"` only takes a text or a variable that holds one: put this in one first")
+		case *syntax.Ident:
+			if o, _ := c.local(Plain(x.Name)); o != nil {
+				bad(y, o.Type)
+			} else if c.columnOf(table, Plain(x.Name)).Obj != nil {
+				c.sqlError(y, "undefined", "V does not compare a column with another one, as `"+x.Name+"`")
+			} else if d := c.reads(func() { c.value(x, nil) }); d.Msg != "" {
+				c.sqlError(d.Span, d.Code, d.Msg)
+			}
+		case *syntax.Lit:
+			bad(y, c.typeQuietly(y))
+		}
+		return
 	}
 }
 

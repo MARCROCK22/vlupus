@@ -1,6 +1,7 @@
 package sema
 
 import (
+	"math/big"
 	"strconv"
 	"strings"
 
@@ -830,9 +831,17 @@ func (c *checker) inRange(x syntax.Expr, t Type, as use) {
 		c.reject(x, "overflow", "a `"+c.fmt(t)+"` cannot be negative")
 		return
 	}
-	if as == toPass {
+	strict := b.ofWidth() // V looks at these everywhere
+	if as == toPass && !strict {
 		c.passedOver(x, t, w)
 		return
+	}
+	if b.bits > 64 && as == toConvert {
+		c.wide(x, t, b, w)
+		return
+	}
+	if strict {
+		as = toConvert
 	}
 	if w.huge && as != toConvert || b.bits > 64 || (as == toAssign || as == toReturn) && b.num == signed || as == toShift || b == Rune || b == Char || b == Usize || b == Isize {
 		return
@@ -852,6 +861,22 @@ func (c *checker) inRange(x syntax.Expr, t Type, as use) {
 		return
 	}
 	c.reject(x, "overflow", "`"+c.source(x)+"` does not fit in `"+c.fmt(t)+"`, which goes "+reach(b.bits, b.num == signed))
+}
+
+// wide reports the number x, whose digits are in w, if it does not fit in t, which is b and has more than 64 bits.
+func (c *checker) wide(x syntax.Expr, t Type, b *Basic, w written) {
+	n, ok := new(big.Int).SetString(strings.ReplaceAll(w.lit.Text, "_", ""), 0)
+	if !ok {
+		return
+	}
+	bits := uint(b.bits)
+	if b.num == signed {
+		bits--
+	}
+	high := new(big.Int).Lsh(big.NewInt(1), bits)
+	if w.minus && n.Cmp(high) > 0 || !w.minus && n.Cmp(high) >= 0 {
+		c.reject(x, "overflow", "`"+c.source(x)+"` does not fit in `"+c.fmt(t)+"`, which has "+strconv.Itoa(b.bits)+" bits")
+	}
 }
 
 // passedOver warns of the number x, whose digits are in w, if it is given to a parameter or a field

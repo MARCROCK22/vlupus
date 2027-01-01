@@ -1,0 +1,436 @@
+1 sql db { select sum(age) from User }! _ = x } || V ran 1 no such table: user (1) (SELECT SUM(`age`) FROM `user` || we -
+2 sql db { select sum(name) from User }! _ = x } || V 44:6 ORM: `sum` aggregate requires a numeric field || we 44:26 `sum` needs a column of numbers, and this is
+3 sql db { select sum(w) from User }! _ = x } || V ran 1 no such table: user (1) (SELECT SUM(`w`) FROM `user`;) || we -
+4 sql db { select sum(ok) from User }! _ = x } || V 44:6 ORM: `sum` aggregate requires a numeric field || we 44:26 `sum` needs a column of numbers, and this is
+5 sql db { select sum(at) from User }! _ = x } || V 44:6 ORM: `sum` aggregate requires a numeric field || we 44:26 `sum` needs a column of numbers, and this is
+6 sql db { select sum(nick) from User }! _ = x } || V 44:6 ORM: `sum` aggregate requires a numeric field || we 44:26 `sum` needs a column of numbers, and this is
+7 sql db { select sum(age + 1) from User }! _ = x } || V 44:30 ORM aggregate functions only support a single field na || we -
+8 sql db { select sum(id) from User }! _ = x } || V ran 1 no such table: user (1) (SELECT SUM(`id`) FROM `user`; || we -
+9 sql db { select sum() from User }! _ = x } || V 44:6 ORM aggregate functions only support a single field nam || we -
+10 sql db { select avg(age) from User }! _ = x } || V ran 1 no such table: user (1) (SELECT AVG(`age`) FROM `user` || we -
+11 sql db { select avg(name) from User }! _ = x } || V 44:6 ORM: `avg` aggregate requires a numeric field || we 44:26 `avg` needs a column of numbers, and this is
+12 sql db { select avg(w) from User }! _ = x } || V ran 1 no such table: user (1) (SELECT AVG(`w`) FROM `user`;) || we -
+13 sql db { select avg(ok) from User }! _ = x } || V 44:6 ORM: `avg` aggregate requires a numeric field || we 44:26 `avg` needs a column of numbers, and this is
+14 sql db { select avg(at) from User }! _ = x } || V 44:6 ORM: `avg` aggregate requires a numeric field || we 44:26 `avg` needs a column of numbers, and this is
+15 sql db { select avg(nick) from User }! _ = x } || V 44:6 ORM: `avg` aggregate requires a numeric field || we 44:26 `avg` needs a column of numbers, and this is
+16 sql db { select avg(age + 1) from User }! _ = x } || V 44:30 ORM aggregate functions only support a single field na || we -
+17 sql db { select avg(id) from User }! _ = x } || V ran 1 no such table: user (1) (SELECT AVG(`id`) FROM `user`; || we -
+18 sql db { select avg() from User }! _ = x } || V 44:6 ORM aggregate functions only support a single field nam || we -
+19 sql db { select min(age) from User }! _ = x } || V ran 1 no such table: user (1) (SELECT MIN(`age`) FROM `user` || we -
+20 sql db { select min(name) from User }! _ = x } || V ran 1 no such table: user (1) (SELECT MIN(`name`) FROM `user || we -
+21 sql db { select min(w) from User }! _ = x } || V ran 1 no such table: user (1) (SELECT MIN(`w`) FROM `user`;) || we -
+22 sql db { select min(ok) from User }! _ = x } || V ran 1 no such table: user (1) (SELECT MIN(`ok`) FROM `user`; || we -
+23 sql db { select min(at) from User }! _ = x } || V ran 1 no such table: user (1) (SELECT MIN(`at`) FROM `user`; || we -
+24 sql db { select min(nick) from User }! _ = x } || V ran 1 no such table: user (1) (SELECT MIN(`nick`) FROM `user || we -
+25 sql db { select min(age + 1) from User }! _ = x } || V ok || we -
+26 sql db { select min(id) from User }! _ = x } || V ran 1 no such table: user (1) (SELECT MIN(`id`) FROM `user`; || we -
+27 sql db { select min() from User }! _ = x } || V ok || we -
+28 sql db { select max(age) from User }! _ = x } || V ran 1 no such table: user (1) (SELECT MAX(`age`) FROM `user` || we -
+29 sql db { select max(name) from User }! _ = x } || V ran 1 no such table: user (1) (SELECT MAX(`name`) FROM `user || we -
+30 sql db { select max(w) from User }! _ = x } || V ran 1 no such table: user (1) (SELECT MAX(`w`) FROM `user`;) || we -
+31 sql db { select max(ok) from User }! _ = x } || V ran 1 no such table: user (1) (SELECT MAX(`ok`) FROM `user`; || we -
+32 sql db { select max(at) from User }! _ = x } || V ran 1 no such table: user (1) (SELECT MAX(`at`) FROM `user`; || we -
+33 sql db { select max(nick) from User }! _ = x } || V ran 1 no such table: user (1) (SELECT MAX(`nick`) FROM `user || we -
+34 sql db { select max(age + 1) from User }! _ = x } || V ok || we -
+35 sql db { select max(id) from User }! _ = x } || V ran 1 no such table: user (1) (SELECT MAX(`id`) FROM `user`; || we -
+36 sql db { select max() from User }! _ = x } || V ok || we -
+37 sql db { select count(age) from User }! _ = x } || V ok || we -
+38 sql db { select count(name) from User }! _ = x } || V ok || we -
+39 sql db { select count(w) from User }! _ = x } || V ok || we -
+40 sql db { select count(ok) from User }! _ = x } || V ok || we -
+41 sql db { select count(at) from User }! _ = x } || V ok || we -
+42 sql db { select count(nick) from User }! _ = x } || V ok || we -
+43 sql db { select count(age + 1) from User }! _ = x } || V ok || we -
+44 sql db { select count(id) from User }! _ = x } || V ok || we -
+45 sql db { select count() from User }! _ = x } || V ok || we -
+46 sql db { select distinct age from User }! _ = x } || V ran 1 no such table: user (1) (SELECT DISTINCT `age` FROM `u || we -
+47 sql db { select distinct name from User }! _ = x } || V ran 1 no such table: user (1) (SELECT DISTINCT `name` FROM ` || we -
+48 sql db { insert u into User }! } || V ran 1 no such table: user (1) (INSERT INTO `user` (`name`, ` || we -
+49 sql db { insert o into User }! } || V 44:17 cannot use `Other` as `User` || we 44:17 a `Other` cannot be inserted in the table of
+50 sql db { insert us into User }! } || V ran 1 no such table: user (1) (INSERT INTO `user` (`name`, ` || we -
+51 sql db { insert ups into User }! } || V 44:17 ORM: bulk insert currently supports only arrays of `Us || we 44:17 only a list of the rows themselves can be in
+52 sql db { insert os into User }! } || V 44:17 cannot use `Other` as `User` || we 44:17 a `[]Other` cannot be inserted in the table 
+53 sql db { insert nn into User }! } || V 44:17 cannot use `int` as `User` || we 44:17 a `int` cannot be inserted in the table of `
+54 sql db { insert ss into User }! } || V 44:17 cannot use `string` as `User` || we 44:17 a `string` cannot be inserted in the table o
+55 sql db { insert nope into User }! } || V 44:17 undefined ident: `nope` || we 44:17 undefined name `nope`
+56 sql db { insert User{} into User }! } || V 44:17 ORM insert requires a variable; assign the struct lite || we -
+57 sql db { insert [User{}] into User }! } || V 44:17 ORM insert requires a variable; assign the struct lite || we -
+58 sql db { insert &u into User }! } || V 44:17 unexpected `&` in SQL expression; use `&&` for logical || we 44:17 in `sql` the conditions are joined with `&&`
+59 sql db { select from User where go() == 1 }! _ = x } || V 44:38 ORM: function calls must return only primitive types a || we 44:38 a `where` has to compare a column with somet
+60 sql db { select from User where name == go() }! _ = x } || V 44:46 ORM: function calls must return only primitive types a || we -
+61 sql db { select from User where name == gs() }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+62 sql db { select from User where age == ge() }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+63 sql db { select from User where age == gop() }! _ = x } || V 44:45 ORM: function calls must return only primitive types a || we 44:45 a column can only be compared with a number,
+64 sql db { select from User where age == gop() or { 1 } }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+65 sql db { select from User where name == gr() }! _ = x } || V 44:46 ORM: function calls must return only primitive types a || we 44:46 a column can only be compared with a number,
+66 sql db { select from User where name == gr() or { ss } }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+67 sql db { select from User where name == gl() }! _ = x } || V 44:46 ORM: function calls must return only primitive types a || we 44:46 a column can only be compared with a number,
+68 sql db { select from User where name == gl()[0] }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+69 sql db { select from User where age == gp() }! _ = x } || V 44:45 ORM: function calls must return only primitive types a || we 44:45 a column can only be compared with a number,
+70 sql db { select from User where at == gt() }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+71 sql db { select from User where name == go().name }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+72 sql db { select from User where name == o.name }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+73 sql db { select from User where name == o }! _ = x } || V 44:46 ORM: value expressions must produce only primitive typ || we 44:46 a column can only be compared with a number,
+74 sql db { select from User where name == os[0].name }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+75 sql db { select from User where name == os[0] }! _ = x } || V 44:46 ORM: value expressions must produce only primitive typ || we 44:46 a column can only be compared with a number,
+76 sql db { select from User where name == us[0].nick }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+77 sql db { select from User where 3 }! _ = x } || V 44:38 ORM: `where` expression must have at least one compari || we 44:38 a `where` has to compare a column with somet
+78 sql db { select from User where true }! _ = x } || V 44:38 ORM: `where` expression must have at least one compari || we 44:38 a `where` has to compare a column with somet
+79 sql db { select from User where age }! _ = x } || V 44:38 ORM: `where` expression must have at least one compari || we 44:38 a `where` has to compare a column with somet
+80 sql db { select from User where age == 1 }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+81 sql db { select from User where !ok }! _ = x } || V 44:6 ORM: `where` expression must have at least one comparis || we 44:38 a `where` has to compare a column with somet
+82 sql db { select from User where ok }! _ = x } || V 44:38 ORM: `where` expression must have at least one compari || we 44:38 a `where` has to compare a column with somet
+83 sql db { select from User where age > 1 && ok }! _ = x } || V ok || we -
+84 sql db { select from User where ok == true }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+85 sql db { select from User where name like true }! _ = x } || V 44:48 the right operand of the `like` operator must be a str || we 44:48 `like` compares texts, and this is a `bool`
+86 sql db { select from User where name like 1 }! _ = x } || V 44:48 the right operand of the `like` operator must be a str || we 44:48 `like` compares texts, and this is a `int`
+87 sql db { select from User where name like ss }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+88 sql db { select from User where name like nn }! _ = x } || V 44:48 the right operand of the `like` operator must be a str || we 44:48 `like` compares texts, and this is a `int`
+89 sql db { select from User where age like ss }! _ = x } || V 44:38 the left operand of the `like` operator must be an ide || we 44:38 `like` compares texts, and this is a `int`
+90 sql db { select from User where age like "a" }! _ = x } || V 44:38 the left operand of the `like` operator must be an ide || we 44:38 `like` compares texts, and this is a `int`
+91 sql db { select from User where 10 like "a" }! _ = x } || V 44:38 the left operand of the `like` operator must be an ide || we 44:38 a `where` has to compare a column with somet
+92 sql db { select from User where nope like "a" }! _ = x } || V 44:38 the left operand of the `like` operator must be an ide || we 44:38 the table `User` has no column `nope`
+93 sql db { select from User where nick like "a" }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+94 sql db { select from User where name like gs() }! _ = x } || V 44:48 the right operand of the `like` operator must be a str || we -
+95 sql db { select from User where name like nope }! _ = x } || V 44:48 the right operand of the `like` operator must be a str || we -
+96 sql db { select from User where name ilike "a" }! _ = x } || V ran 1 near "ILIKE": syntax error (1) (SELECT `id`, `name`, ` || we -
+97 sql db { select from User where age == nick }! _ = x } || V 44:45 ORM: right side of the `==` expression cannot referenc || we 44:45 V does not compare a column with another one
+98 sql db { select from User where age == age }! _ = x } || V 44:45 undefined variable: `age` || we 44:45 undefined name `age`
+99 sql db { select from User where age == id }! _ = x } || V 44:45 ORM: right side of the `==` expression cannot referenc || we 44:45 V does not compare a column with another one
+100 sql db { select from User where age == nope }! _ = x } || V 44:45 undefined variable: `nope` || we 44:45 undefined name `nope`
+101 sql db { select from User where nope == 1 }! _ = x } || V 44:38 ORM: left side of the `==` expression must be one of t || we 44:38 the table `User` has no column `nope`
+102 sql db { select from User where age == nn }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+103 sql db { select from User where nope == nope }! _ = x } || V 44:46 undefined variable: `nope` || we 44:38 the table `User` has no column `nope`
+104 sql db { select from User where age == none }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+105 sql db { select from User where nick == none }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+106 sql db { select from User where nick is none }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+107 sql db { select from User where age == op }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+108 sql db { select from User where nick == ss }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+109 sql db { select from User where age in [1, 2] }! _ = x } || V ran 1 unsupported static SQL WHERE value expression `[ 1 , 2 || we -
+110 sql db { select from User where age in us }! _ = x } || V C! || we -
+111 sql db { select from User where name in gl() }! _ = x } || V 44:46 ORM: function calls must return only primitive types a || we -
+112 sql db { select from User where name in ["a"] }! _ = x } || V ran 1 unsupported static SQL WHERE value expression `[ "a" ] || we -
+113 sql db { select from User where age in nn }! _ = x } || V ran 1 near "?1": syntax error (1) (SELECT `id`, `name`, `age || we -
+114 sql db { select from User where age == "a" }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+115 sql db { select from User where name == 1 }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+116 sql db { select from User where age == ss }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+117 sql db { select from User where ok == 1 }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+118 sql db { select from User where w == 1 }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+119 sql db { select from User where at == 1 }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+120 sql db { select from User where age == Co.red }! _ = x } || V C! || we -
+121 sql db { select from User where name == Nm("a") }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+122 sql db { select from User where (age == 1) }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+123 sql db { select from User where (age == 1 || nope == 2) }! _ = x } || V 44:51 ORM: left side of the `==` expression must be one of t || we 44:51 the table `User` has no column `nope`
+124 sql db { select from User where age == 1 || nope == 2 }! _ = x } || V 44:50 ORM: left side of the `==` expression must be one of t || we 44:50 the table `User` has no column `nope`
+125 sql db { select from User where age == 1 and nope == 2 }! _ = x } || V ran 1 parse_conditions: table `orm.Table{?⏎	            ^⏎   || we -
+126 sql db { select from User where age == (1 + 2) }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+127 sql db { select from User where age == 1 + 2 }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+128 sql db { select from User where age == nn + 1 }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+129 sql db { select from User where age == -1 }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+130 sql db { select from User where name == "a" + "b" }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+131 sql db { select from User where User.age == 1 }! _ = x } || V ran 1 parse_conditions: table `orm.Table{	User.age = ?⏎	^⏎   || we -
+132 sql db { select from User where Other.age == 1 }! _ = x } || V ran 1 parse_conditions: table `orm.Table{Other.age = ?⏎	^⏎   || we -
+133 sql db { select from User where u.age == 1 }! _ = x } || V ran 1 parse_conditions: table `orm.Table{e`⏎	u.age = ?⏎	^⏎   || we -
+134 sql db { select from User where 1 == age }! _ = x } || V 44:43 ORM: right side of the `==` expression cannot referenc || we 44:38 a `where` has to compare a column with somet
+135 sql db { select from User where nn == age }! _ = x } || V 44:38 ORM: left side of the `==` expression must be one of t || we 44:38 the table `User` has no column `nn`
+136 sql db { select from User where age == u.age }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+137 sql db { select from User where age == u.nope }! _ = x } || V C! || we -
+138 sql db { select from User where name == u.nick }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+139 sql db { select from User where nick == u.nick }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+140 sql db { select from User where age == us.len }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+141 sql db { select from User where name == ss[0..1] }! _ = x } || V C! || we -
+142 sql db { select from User where name == ss.to_upper() }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+143 sql db { select from User where name == ss.nope() }! _ = x } || V C! || we -
+144 sql db { select from User where name == ss.len }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+145 sql db { select from User where name == ss.str() }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+146 sql db { select from User where age == ss.int() }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+147 sql db { select from User where age == ss.split("") }! _ = x } || V 44:48 ORM: function calls must return only primitive types a || we 44:45 a column can only be compared with a number,
+148 sql db { select from User where name == ss.split("") }! _ = x } || V 44:49 ORM: function calls must return only primitive types a || we 44:46 a column can only be compared with a number,
+149 sql db { select from User where name == [ss] }! _ = x } || V ran 1 unsupported static SQL WHERE value expression `[ ss ]` || we 44:46 a column can only be compared with a number,
+150 sql db { select from User where name == {"a": 1} }! _ = x } || V ran 1 unsupported static SQL WHERE value expression `{ "a" 1 || we 44:46 a column can only be compared with a number,
+151 sql db { select from User where age == int(1) }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+152 sql db { select from User where age == u8(1) }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+153 sql db { select from User where age == if nn > 1 { 1 } else { 2 } }! _ = x } || V 44:45 undefined variable: `if` || we -
+154 sql db { select from User where age == Other{} }! _ = x } || V 44:45 undefined variable: `Other` || we 44:45 a column can only be compared with a number,
+155 sql db { select from User where name == "${ss}" }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+156 sql db { select from User where name == r'a' }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+157 sql db { select from User where age == `a` }! _ = x } || V 44:46 undefined variable: `a` || we -
+158 sql db { select from User where age == 1.5 }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+159 sql db { select from User where age == true }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+160 sql db { select from User where age == nil }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+161 sql db { select from User where age == time.now() }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+162 sql db { select from User where at == time.now() }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+163 sql db { select from User where at > time.now().add_days(1) }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+164 sql db { select from User limit 1 }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+165 sql db { select from User limit -1 }! _ = x } || V ran 1 v_sql_limit(): `limit` should be a non-negative intege || we 44:38 the `limit` of a query cannot be negative
+166 sql db { select from User limit nn }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+167 sql db { select from User limit mm }! _ = x } || V ran 1 v_sql_limit(): `limit` should be a non-negative intege || we -
+168 sql db { select from User limit ss }! _ = x } || V C! || we -
+169 sql db { select from User limit "a" }! _ = x } || V C! || we -
+170 sql db { select from User limit nope }! _ = x } || V C! || we -
+171 sql db { select from User limit ge() }! _ = x } || V C! || we -
+172 sql db { select from User limit nn + 1 }! _ = x } || V ok || we -
+173 sql db { select from User limit 1.5 }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+174 sql db { select from User offset 1 }! _ = x } || V ran 1 SQL OFFSET requires LIMITT requires LIMIT⏎     at: a.v || we -
+175 sql db { select from User offset -1 }! _ = x } || V ran 1 SQL OFFSET requires LIMITT requires LIMIT⏎     at: a.v || we -
+176 sql db { select from User limit 1 offset mm }! _ = x } || V ran 1 v_sql_offset(): `offset` should be a non-negative inte || we -
+177 sql db { select from User offset ss }! _ = x } || V ran 1 SQL OFFSET requires LIMITT requires LIMIT⏎     at: a.v || we -
+178 sql db { select from User offset nope }! _ = x } || V ran 1 SQL OFFSET requires LIMITT requires LIMIT⏎     at: a.v || we -
+179 sql db { select from User limit }! _ = x } || V ok || we -
+180 sql db { select from User offset }! _ = x } || V ok || we -
+181 sql db { select from User order by }! _ = x } || V ok || we -
+182 sql db { select from User order by age }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+183 sql db { select from User order by nope }! _ = x } || V 44:41 ORM: `User` structure has no field with name `nope`. || we 44:41 the table `User` has no column `nope`
+184 sql db { select from User order by age desc }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+185 sql db { select from User order by age asc }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+186 sql db { select from User order by age up }! _ = x } || V ok || we -
+187 sql db { select from User order by lower(name) }! _ = x } || V 44:41 ORM: `User` structure has no field with name `lower`. || we -
+188 sql db { select from User order by random() }! _ = x } || V ran 1 no such table: user (1) (SELECT * FROM `user` ORDER BY || we -
+189 sql db { select from User order by nn }! _ = x } || V 44:41 ORM: `User` structure has no field with name `nn`. || we 44:41 the table `User` has no column `nn`
+190 sql db { select from User order by 1 }! _ = x } || V 44:41 ORM: `User` structure has no field with name `1`. || we -
+191 sql db { select from User order by User.age }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+192 sql db { select from User order by Other.age }! _ = x } || V 44:41 ORM: `User` structure has no field with name `Other`. || we -
+193 sql db { select from User order by nick }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+194 sql db { select from User order by age, name }! _ = x } || V ok || we -
+195 sql db { select from User order by age, nope }! _ = x } || V ok || we -
+196 sql db { select from User order by age desc, name asc }! _ = x } || V ok || we -
+197 sql db { select from User limit 1 limit 2 }! _ = x } || V ok || we -
+198 sql db { select from User order by age limit 1 }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+199 sql db { select from User limit 1 order by age }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+200 sql db { select from User where age == 1 limit 1 order by age }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+201 sql db { select from User limit op }! _ = x } || V C! || we -
+202 sql db { select from User limit us }! _ = x } || V C! || we -
+203 sql db { select from User limit u.age }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+204 sql db { select from User limit u }! _ = x } || V C! || we -
+205 sql db { select from User limit true }! _ = x } || V C! || we -
+206 sql db { update User set name = "a" where id == 1 }! } || V ran 1 no such table: user (1) (UPDATE `user` SET `name` = ?1 || we -
+207 sql db { update User set name = 1 where id == 1 }! } || V ran 1 no such table: user (1) (UPDATE `user` SET `name` = ?1 || we -
+208 sql db { update User set age = "a" where id == 1 }! } || V ran 1 no such table: user (1) (UPDATE `user` SET `age` = ?1  || we -
+209 sql db { update User set nope = 1 where id == 1 }! } || V ran 1 no such table: user (1) (UPDATE `user` SET `nope` = ?1 || we -
+210 sql db { update User set id = 1 where id == 1 }! } || V ran 1 no such table: user (1) (UPDATE `user` SET `id` = ?1 W || we -
+211 sql db { update User set name = o where id == 1 }! } || V C! || we -
+212 sql db { update User set name = go() where id == 1 }! } || V C! || we -
+213 sql db { update User set age = age + 1 where id == 1 }! } || V ran 1 no such table: user (1) (UPDATE `user` SET `age` = age || we -
+214 sql db { update User set age = nope where id == 1 }! } || V C! || we -
+215 sql db { update User set age = id where id == 1 }! } || V C! || we -
+216 sql db { update User set age = age + nope where id == 1 }! } || V C! || we -
+217 sql db { update User set name = ss where id == 1 }! } || V ran 1 no such table: user (1) (UPDATE `user` SET `name` = ?1 || we -
+218 sql db { update User set age = ss where id == 1 }! } || V ran 1 no such table: user (1) (UPDATE `user` SET `age` = ?1  || we -
+219 sql db { update User set name = o.name where id == 1 }! } || V ran 1 no such table: user (1) (UPDATE `user` SET `name` = ?1 || we -
+220 sql db { update User set ok = 1 where id == 1 }! } || V ran 1 no such table: user (1) (UPDATE `user` SET `ok` = ?1 W || we -
+221 sql db { update User set ok = true where id == 1 }! } || V ran 1 no such table: user (1) (UPDATE `user` SET `ok` = ?1 W || we -
+222 sql db { update User set nick = none where id == 1 }! } || V ran 1 no such table: user (1) (UPDATE `user` SET `nick` = ?1 || we -
+223 sql db { update User set nick = "a" where id == 1 }! } || V ran 1 no such table: user (1) (UPDATE `user` SET `nick` = ?1 || we -
+224 sql db { update User set name = none where id == 1 }! } || V ran 1 no such table: user (1) (UPDATE `user` SET `name` = ?1 || we -
+225 sql db { update User set at = time.now() where id == 1 }! } || V ran 1 no such table: user (1) (UPDATE `user` SET `at` = ?1 W || we -
+226 sql db { update User set age = op where id == 1 }! } || V ran 1 no such table: user (1) (UPDATE `user` SET `age` = ?1  || we -
+227 sql db { update User set age = ge() where id == 1 }! } || V ran 1 no such table: user (1) (UPDATE `user` SET `age` = ?1  || we -
+228 sql db { update User set age = gop() where id == 1 }! } || V ran 1 no such table: user (1) (UPDATE `user` SET `age` = ?1  || we -
+229 sql db { update User set w = 1 where id == 1 }! } || V ran 1 no such table: user (1) (UPDATE `user` SET `w` = ?1 WH || we -
+230 sql db { update User set age = 1.5 where id == 1 }! } || V ran 1 no such table: user (1) (UPDATE `user` SET `age` = ?1  || we -
+231 sql db { update User set name = "a", age = 1 where id == 1 }! } || V ran 1 no such table: user (1) (UPDATE `user` SET `name` = ?1 || we -
+232 sql db { update User set name = "a", nope = 1 where id == 1 }! } || V ran 1 no such table: user (1) (UPDATE `user` SET `name` = ?1 || we -
+233 sql db { update User set name == "a" where id == 1 }! } || V ok || we -
+234 sql db { update User set name where id == 1 }! } || V ok || we -
+235 sql db { update User set name = where id == 1 }! } || V ok || we -
+236 sql db { update User set name = us.name where id == 1 }! } || V C! || we -
+237 sql db { update User set name = ups.name where id == 1 }! } || V 44:33 ORM: bulk update currently supports only arrays of `Us || we -
+238 sql db { update User set name = os.name where id == 1 }! } || V C! || we -
+239 sql db { update User set name = gs().to_upper() where id == 1 }! } || V ran 1 no such table: user (1) (UPDATE `user` SET `name` = ?1 || we -
+240 sql db { update User set name = gl()[0] where id == 1 }! } || V ran 1 no such table: user (1) (UPDATE `user` SET `name` = ?1 || we -
+241 sql db { update User set name = gl() where id == 1 }! } || V ran 1 no such table: user (1) (UPDATE `user` SET `name` = ?1 || we -
+242 sql db { update User set name = 'a' }! } || V ran 1 SQL UPDATE requires a WHERE clauses a WHERE clause⏎    || we -
+243 sql db { delete from User }! } || V ran 1 SQL DELETE requires a WHERE clauses a WHERE clause⏎    || we -
+244 sql db { delete from User where age == 1 }! } || V ran 1 no such table: user (1) (DELETE FROM `user` WHERE `age || we -
+245 sql db { delete from User where nope == 1 }! } || V 44:33 ORM: left side of the `==` expression must be one of t || we 44:33 the table `User` has no column `nope`
+246 sql db { delete from User where 3 }! } || V 44:33 ORM: `where` expression must have at least one compari || we 44:33 a `where` has to compare a column with somet
+247 sql db { delete from User where age }! } || V 44:33 ORM: `where` expression must have at least one compari || we 44:33 a `where` has to compare a column with somet
+248 sql db { create table User }! } || V ok || we -
+249 sql db { create table Nope }! } || V ok || we -
+250 sql db { create table Co }! } || V 44:23 ORM: the table symbol `Co` has to be a struct || we -
+251 sql db { create table Nm }! } || V 44:23 ORM: the table symbol `Nm` has to be a struct || we -
+252 sql db { create table Em }! } || V ran 1 near ")": syntax error (1) (CREATE TABLE IF NOT EXISTS || we -
+253 sql db { drop table User }! } || V ran 1 no such table: user (1) (DROP TABLE `user`;)P TABLE `u || we -
+254 sql db { drop table Nope }! } || V ok || we -
+255 sql db { select from Em }! _ = x } || V 44:27 ORM: select: empty fields in `Em` || we -
+256 sql db { select from Nope }! _ = x } || V C! || we -
+257 sql db { select from Co }! _ = x } || V 44:27 ORM: the table symbol `Co` has to be a struct || we -
+258 sql db { select from Nm }! _ = x } || V 44:27 ORM: the table symbol `Nm` has to be a struct || we -
+259 sql db { select from User } _ = x } || V 44:6 ORM returns a result, so it should have either an `or { || we 44:6 the query may fail: handle the error with an 
+260 sql db { create table User } } || V 44:1 ORM returns a result, so it should have either an `or { || we 44:1 the query may fail: handle the error with an 
+261 sql db { select count from User }! _ = x } || V ran 1 no such table: user (1) (SELECT COUNT(*) FROM `user`;) || we -
+262 sql db { select count from User where age == 1 }! _ = x } || V ran 1 no such table: user (1) (SELECT COUNT(*) FROM `user` W || we -
+263 sql db { select age from User }! _ = x } || V ran 1 no such table: user (1) (SELECT `age` FROM `user`;)e`  || we -
+264 sql db { select nope from User }! _ = x } || V ran 1 no such table: user (1) (SELECT `nope` FROM `user`;)e` || we -
+265 sql db { select age, name from User }! _ = x } || V ran 1 no such table: user (1) (SELECT `age`, `name` FROM `us || we -
+266 sql u { select from User }! _ = x } || V 44:10 `User` doesn't implement method `select` of interface  || we 44:10 `User` is no database, for it does not imple
+267 sql nn { select from User }! _ = x } || V 44:10 `int` doesn't implement method `select` of interface ` || we 44:10 `int` is no database, for it does not implem
+268 sql ss { select from User }! _ = x } || V 44:10 `string` doesn't implement method `select` of interfac || we 44:10 `string` is no database, for it does not imp
+269 sql op { select from User }! _ = x } || V 44:10 expected `int`, not `?int` || we 44:10 a query needs the database itself, not `?int
+270 sql nope { select from User }! _ = x } || V 44:10 undefined variable: `nope` || we 44:10 undefined name `nope`
+271 sql ge() { select from User }! _ = x } || V 44:29 at most one timeout branch allowed in `select` block || we 44:10 `int` is no database, for it does not implem
+272 sql sqlite.connect('a')! { select from User }! _ = x } || V 44:45 at most one timeout branch allowed in `select` block || we -
+273 sql sqlite.connect('a') { select from User }! _ = x } || V 44:44 at most one timeout branch allowed in `select` block || we 44:10 a query needs the database itself, not `!sql
+274 sql ob { select from User }! _ = x } || V 45:10 expected `sqlite.DB`, not `?sqlite.DB` || we 45:10 a query needs the database itself, not `?sql
+275 sql pp { select from User }! _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+276 sql db { create table User } } } || V 44:9 ORM returns a result, so it should have an `or {}` bloc || we 44:9 the query may fail: handle the error with an 
+277 sql db { create table User } or {} } } || V ok || we -
+278 sql db { create table User }! } } || V 44:37 error propagation not allowed inside `defer` blocks || we 44:37 `defer` runs when the function has already r
+279 sql db { select from User } or { [] } _ = x } || V ok || we -
+280 sql db { select from User } or { panic(err) } _ = x } || V ran 1 no such table: user (1) (SELECT `id`, `name`, `age`, ` || we -
+281 sql db { }! } || V ok || we -
+282 sql db { select }! } || V ok || we -
+283 sql db { select from }! } || V ok || we -
+284 sql db { select from User where }! } || V ok || we -
+285 sql db { insert into User }! } || V ok || we -
+286 sql db { insert u }! } || V ok || we -
+287 sql db { insert u into }! } || V ok || we -
+288 sql db { update }! } || V ok || we -
+289 sql db { update User }! } || V ok || we -
+290 sql db { update User set }! } || V ok || we -
+291 sql db { delete }! } || V ok || we -
+292 sql db { delete from }! } || V ok || we -
+293 sql db { create }! } || V ok || we -
+294 sql db { create table }! } || V ok || we -
+295 sql db { drop }! } || V ok || we -
+296 sql db { nope }! } || V ok || we -
+297 sql { select from User }! } || V 44:19 at most one timeout branch allowed in `select` block || we 44:5 unexpected `{`, expected the end of the line
+298 sql db } || V 44:1 unexpected name `sql` || we 44:5 unexpected `db`, expected the end of the line
+299 } || V 44:1 unexpected name `sql` || we 44:1 undefined name `sql`
+300 sql db { select from User where name == 'a' } || V 46:1 unexpected eof, expecting `}` || we 24:11 this `{` is never closed
+301 sql db { upsert u into User }! } || V ran 1 upsert(): table `user` needs at least one primary or u || we -
+302 sql db { upsert o into User }! } || V ok || we -
+303 sql db { upsert User{} into User }! } || V ok || we -
+304 sql db { create table Tb }! } || V 13:2 ORM: array fields must have an fkey attribute || we 17:23 `Tb` cannot be a table: the list `bad` needs
+305 sql db { select from Tb }! _ = x } || V 13:2 ORM: array fields must have an fkey attribute || we 17:27 `Tb` cannot be a table: the list `bad` needs
+306 sql db { insert x into Tb }! } || V 13:2 ORM: array fields must have an fkey attribute || we 18:24 `Tb` cannot be a table: the list `bad` needs
+307 sql db { create table Tb }! } || V 13:2 ORM: array fields must have an fkey attribute || we 17:23 `Tb` cannot be a table: the list `bad` needs
+308 sql db { select from Tb }! _ = x } || V 13:2 ORM: array fields must have an fkey attribute || we 17:27 `Tb` cannot be a table: the list `bad` needs
+309 sql db { insert x into Tb }! } || V 13:2 ORM: array fields must have an fkey attribute || we 18:24 `Tb` cannot be a table: the list `bad` needs
+310 sql db { create table Tb }! } || V ok || we -
+311 sql db { select from Tb }! _ = x } || V ran 1 no such table: tb (1) (SELECT `id` FROM `tb`;)`id` FRO || we -
+312 sql db { create table Tb }! } || V 13:2 ORM: a struct that has a field that holds an array must || we 17:23 `Tb` cannot be a table: it has a list, `bad`
+313 sql db { select from Tb }! _ = x } || V 13:2 ORM: a struct that has a field that holds an array must || we 17:27 `Tb` cannot be a table: it has a list, `bad`
+314 sql db { insert x into Tb }! } || V 13:2 ORM: a struct that has a field that holds an array must || we 18:24 `Tb` cannot be a table: it has a list, `bad`
+315 sql db { create table Tb }! } || V 13:2 ORM: multi-dimension array fields are not supported || we 17:23 `Tb` cannot be a table: `bad` is a list of l
+316 sql db { select from Tb }! _ = x } || V 13:2 ORM: multi-dimension array fields are not supported || we 17:27 `Tb` cannot be a table: `bad` is a list of l
+317 sql db { create table Tb }! } || V 13:2 ORM: array fields must have an fkey attribute || we 17:23 `Tb` cannot be a table: the list `bad` needs
+318 sql db { select from Tb }! _ = x } || V 13:2 ORM: array fields must have an fkey attribute || we 17:27 `Tb` cannot be a table: the list `bad` needs
+319 sql db { insert x into Tb }! } || V 13:2 ORM: array fields must have an fkey attribute || we 18:24 `Tb` cannot be a table: the list `bad` needs
+320 sql db { create table Tb }! } || V ok || we -
+321 sql db { select from Tb }! _ = x } || V ran 1 no such table: tb (1) (SELECT `id` FROM `tb`;)`id` FRO || we -
+322 sql db { insert x into Tb }! } || V ran 1 no such table: tb (1) (INSERT INTO `tb` (`id`) VALUES  || we -
+323 sql db { create table Tb }! } || V ok || we -
+324 sql db { select from Tb }! _ = x } || V ran 1 no such table: tb (1) (SELECT `id` FROM `tb`;)`id` FRO || we -
+325 sql db { insert x into Tb }! } || V ran 1 no such table: tb (1) (INSERT INTO `tb` (`id`) VALUES  || we -
+326 sql db { create table Tb }! } || V ok || we -
+327 sql db { select from Tb }! _ = x } || V ran 1 no such table: tb (1) (SELECT `tb`.`id`, `tb`.`bad`, ` || we -
+328 sql db { insert x into Tb }! } || V ran 1 no such table: other (1) (INSERT INTO `other` (`id`, ` || we -
+329 sql db { create table Tb }! } || V 13:2 ORM: struct `Nk` used as ORM sub-struct field `bad` mus || we 17:23 `Tb` cannot be a table: `Nk`, which `bad` ho
+330 sql db { select from Tb }! _ = x } || V 13:2 ORM: struct `Nk` used as ORM sub-struct field `bad` mus || we 17:27 `Tb` cannot be a table: `Nk`, which `bad` ho
+331 sql db { insert x into Tb }! } || V 13:2 ORM: struct `Nk` used as ORM sub-struct field `bad` mus || we 18:24 `Tb` cannot be a table: `Nk`, which `bad` ho
+332 sql db { create table Tb }! } || V 13:2 ORM: struct `Nk` used as ORM sub-struct field `bad` mus || we 17:23 `Tb` cannot be a table: `Nk`, which `bad` ho
+333 sql db { select from Tb }! _ = x } || V 13:2 ORM: struct `Nk` used as ORM sub-struct field `bad` mus || we 17:27 `Tb` cannot be a table: `Nk`, which `bad` ho
+334 sql db { insert x into Tb }! } || V 13:2 ORM: struct `Nk` used as ORM sub-struct field `bad` mus || we 18:24 `Tb` cannot be a table: `Nk`, which `bad` ho
+335 sql db { create table Tb }! } || V 13:9 ORM: the `fkey` attribute must have an argument || we 17:23 `Tb` cannot be a table: the attribute `fkey`
+336 sql db { select from Tb }! _ = x } || V 13:9 ORM: the `fkey` attribute must have an argument || we 17:27 `Tb` cannot be a table: the attribute `fkey`
+337 sql db { insert x into Tb }! } || V 13:9 ORM: the `fkey` attribute must have an argument || we 18:24 `Tb` cannot be a table: the attribute `fkey`
+338 sql db { create table Tb }! } || V 13:12 ORM: the `fkey` attribute must have an argument || we 17:23 `Tb` cannot be a table: the attribute `fkey`
+339 sql db { select from Tb }! _ = x } || V 13:12 ORM: the `fkey` attribute must have an argument || we 17:27 `Tb` cannot be a table: the attribute `fkey`
+340 sql db { insert x into Tb }! } || V 13:12 ORM: the `fkey` attribute must have an argument || we 18:24 `Tb` cannot be a table: the attribute `fkey`
+341 sql db { create table Tb }! } || V ok || we -
+342 sql db { select from Tb }! _ = x } || V ran 1 no such table: tb (1) (SELECT `tb`.`id`, `tb`.`bad`, ` || we -
+343 sql db { create table Tb }! } || V ok || we -
+344 sql db { select from Tb }! _ = x } || V ran 1 no such table: tb (1) (SELECT `tb`.`id`, `tb`.`bad`, ` || we -
+345 sql db { create table Tb }! } || V ok || we -
+346 sql db { select from Tb }! _ = x } || V ran 1 no such table: tb (1) (SELECT `id` FROM `tb`;)`id` FRO || we -
+347 sql db { create table Tb }! } || V 13:2 ORM: a struct can only have one primary key || we 17:23 `Tb` cannot be a table: it has two keys that
+348 sql db { select from Tb }! _ = x } || V 13:2 ORM: a struct can only have one primary key || we 17:27 `Tb` cannot be a table: it has two keys that
+349 sql db { insert x into Tb }! } || V 13:2 ORM: a struct can only have one primary key || we 18:24 `Tb` cannot be a table: it has two keys that
+350 sql db { create table Tb }! } || V 13:2 ORM: invalid recursive struct `Tb` || we 17:23 `Tb` cannot be a table: `bad` holds a `Tb`, 
+351 sql db { select from Tb }! _ = x } || V 13:2 ORM: invalid recursive struct `Tb` || we 17:27 `Tb` cannot be a table: `bad` holds a `Tb`, 
+352 sql db { insert x into Tb }! } || V 13:2 ORM: invalid recursive struct `Tb` || we 18:24 `Tb` cannot be a table: `bad` holds a `Tb`, 
+353 sql db { create table Tb }! } || V 13:2 ORM: invalid recursive struct `Tb` || we 17:23 `Tb` cannot be a table: `bad` holds a `Tb`, 
+354 sql db { select from Tb }! _ = x } || V 13:2 ORM: invalid recursive struct `Tb` || we 17:27 `Tb` cannot be a table: `bad` holds a `Tb`, 
+355 sql db { create table Tb }! } || V 13:2 ORM: invalid recursive struct `Ch` || we 17:23 `Tb` cannot be a table: `bad` holds a `Ch`, 
+356 sql db { select from Tb }! _ = x } || V 13:2 ORM: invalid recursive struct `Ch` || we 17:27 `Tb` cannot be a table: `bad` holds a `Ch`, 
+357 sql db { create table Tb }! } || V 13:2 ORM: field `bad` uses an anonymous struct type, which O || we 17:23 `Tb` cannot be a table: the type of `bad` ha
+358 sql db { select from Tb }! _ = x } || V 13:2 ORM: field `bad` uses an anonymous struct type, which O || we 17:27 `Tb` cannot be a table: the type of `bad` ha
+359 sql db { insert x into Tb }! } || V 13:2 ORM: field `bad` uses an anonymous struct type, which O || we 18:24 `Tb` cannot be a table: the type of `bad` ha
+360 sql db { create table Tb }! } || V ok || we -
+361 sql db { select from Tb }! _ = x } || V ran 1 no such table: tb (1) (SELECT `id`, `bad` FROM `tb`;)b || we -
+362 sql db { insert x into Tb }! } || V ran 1 no such table: tb (1) (INSERT INTO `tb` (`id`, `bad`)  || we -
+363 sql db { create table Tb }! } || V ok || we -
+364 sql db { select from Tb }! _ = x } || V ran 1 no such table: tb (1) (SELECT `id`, `bad` FROM `tb`;)b || we -
+365 sql db { insert x into Tb }! } || V ran 1 no such table: tb (1) (INSERT INTO `tb` (`id`, `bad`)  || we -
+366 sql db { create table Tb }! } || V ok || we -
+367 sql db { select from Tb }! _ = x } || V ran 1 no such table: tb (1) (SELECT `id`, `bad` FROM `tb`;)b || we -
+368 sql db { insert x into Tb }! } || V ran 1 no such table: tb (1) (INSERT INTO `tb` (`id`, `bad`)  || we -
+369 sql db { create table Tb }! } || V ok || we -
+370 sql db { select from Tb }! _ = x } || V ran 1 no such table: tb (1) (SELECT `id`, `bad` FROM `tb`;)b || we -
+371 sql db { insert x into Tb }! } || V ran 1 no such table: tb (1) (INSERT INTO `tb` (`id`, `bad`)  || we -
+372 sql db { create table Tb }! } || V ok || we -
+373 sql db { select from Tb }! _ = x } || V ran 1 no such table: tb (1) (SELECT `id`, `bad` FROM `tb`;)b || we -
+374 sql db { insert x into Tb }! } || V ran 1 no such table: tb (1) (INSERT INTO `tb` (`id`, `bad`)  || we -
+375 sql db { create table Tb }! } || V ok || we -
+376 sql db { select from Tb }! _ = x } || V ran 1 no such table: tb (1) (SELECT `id`, `bad` FROM `tb`;)b || we -
+377 sql db { insert x into Tb }! } || V ran 1 no such table: tb (1) (INSERT INTO `tb` (`id`, `bad`)  || we -
+378 sql db { create table Tb }! } || V ok || we -
+379 sql db { select from Tb }! _ = x } || V ran 1 no such table: tb (1) (SELECT `id`, `bad` FROM `tb`;)b || we -
+380 sql db { insert x into Tb }! } || V ran 1 no such table: tb (1) (INSERT INTO `tb` (`id`, `bad`)  || we -
+381 sql db { create table Tb }! } || V ok || we -
+382 sql db { select from Tb }! _ = x } || V ran 1 no such table: tb (1) (SELECT `id` FROM `tb`;)`id` FRO || we -
+383 sql db { insert x into Tb }! } || V ran 1 no such table: tb (1) (INSERT INTO `tb` (`id`) VALUES  || we -
+384 sql db { create table Tb }! } || V ok || we -
+385 sql db { select from Tb }! _ = x } || V ran 1 no such table: tb (1) (SELECT `id`, `bad` FROM `tb`;)b || we -
+386 sql db { insert x into Tb }! } || V ran 1 no such table: tb (1) (INSERT INTO `tb` (`id`, `bad`)  || we -
+387 sql db { create table Tb }! } || V 13:6 struct field does not support storing Result || we 13:6 a field cannot hold a result: use an option, 
+388 sql db { select from Tb }! _ = x } || V 13:6 struct field does not support storing Result || we 13:6 a field cannot hold a result: use an option, 
+389 sql db { insert x into Tb }! } || V 13:6 struct field does not support storing Result || we 13:6 a field cannot hold a result: use an option, 
+390 sql db { create table Tb }! } || V ok || we -
+391 sql db { select from Tb }! _ = x } || V ran 1 no such table: tb (1) (SELECT `tb`.`id`, `tb`.`bad`, ` || we -
+392 sql db { insert x into Tb }! } || V 17:7 reference field `Tb.bad` must be initialized || we 17:7 `bad` must be given: a reference has no value
+393 sql db { create table Tb }! } || V 13:2 struct embedding must be declared at the beginning of t || we 13:2 embedded types go at the beginning of a struc
+394 sql db { select from Tb }! _ = x } || V 13:2 struct embedding must be declared at the beginning of t || we 13:2 embedded types go at the beginning of a struc
+395 sql db { insert x into Tb }! } || V 13:2 struct embedding must be declared at the beginning of t || we 13:2 embedded types go at the beginning of a struc
+396 sql db { create table Tb }! } || V 13:2 struct embedding must be declared at the beginning of t || we 13:2 embedded types go at the beginning of a struc
+397 sql db { select from Tb }! _ = x } || V 13:2 struct embedding must be declared at the beginning of t || we 13:2 embedded types go at the beginning of a struc
+398 sql db { insert x into Tb }! } || V 13:2 struct embedding must be declared at the beginning of t || we 13:2 embedded types go at the beginning of a struc
+399 sql db { create table Tb }! } || V ok || we -
+400 sql db { select from Tb }! _ = x } || V ran 1 no such table: tb (1) (SELECT `id` FROM `tb`;)`id` FRO || we -
+401 sql db { insert x into Tb }! } || V ran 1 no such table: tb (1) (INSERT INTO `tb` (`id`) VALUES  || we -
+402 sql db { create table Tb }! } || V ok || we -
+403 sql db { select from Tb }! _ = x } || V ran 1 no such table: tb (1) (SELECT `id`, `name` FROM `tb`;) || we -
+404 sql db { create table Tb }! } || V ok || we -
+405 sql db { select from Tb }! _ = x } || V ran 1 no such table: tb (1) (SELECT `id`, `name` FROM `tb`;) || we -
+406 sql db { create table Tb }! } || V ok || we -
+407 sql db { select from Tb }! _ = x } || V ran 1 no such table: tb (1) (SELECT `id`, `name` FROM `tb`;) || we -
+408 sql db { insert x into Tb }! } || V ran 1 no such table: tb (1) (INSERT INTO `tb` (`id`, `name`) || we -
+409 sql db { create table Tb }! } || V ok || we -
+410 sql db { select from Tb }! _ = x } || V ran 1 no such table: tb (1) (SELECT `id`, `name` FROM `tb`;) || we -
+411 sql db { create table Tb }! } || V ok || we -
+412 sql db { select from Tb }! _ = x } || V ran 1 no such table: tb (1) (SELECT `id`, `` FROM `tb`;), `` || we -
+413 sql db { create table Tb }! } || V ran 1 duplicate column name: id (1) (CREATE TABLE IF NOT EXI || we -
+414 sql db { select from Tb }! _ = x } || V ran 1 no such table: tb (1) (SELECT `id`, `id` FROM `tb`;)`i || we -
+415 sql db { create table Tb }! } || V ok || we -
+416 sql db { select from Tb }! _ = x } || V ran 1 no such table: tb (1) (SELECT `id`, `name` FROM `tb`;) || we -
+417 sql db { create table Tb }! } || V ok || we -
+418 sql db { select from Tb }! _ = x } || V ran 1 no such table: tb (1) (SELECT `id`, `name` FROM `tb`;) || we -
+419 sql db { insert x into Tb }! } || V ran 1 no such table: tb (1) (INSERT INTO `tb` (`id`, `name`) || we -
+420 sql db { create table Tb }! } || V ran 1 references attribute can only be implicit if the field || we -
+421 sql db { select from Tb }! _ = x } || V ran 1 no such table: tb (1) (SELECT `id`, `name` FROM `tb`;) || we -
+422 sql db { create table Tb }! } || V ok || we -
+423 sql db { select from Tb }! _ = x } || V ran 1 no such table: tb (1) (SELECT `id`, `name` FROM `tb`;) || we -
+424 sql db { create table Tb }! } || V 13:13 unknown attribute `nonull`. Did you mean `nonnull`? Un || we 13:13 unknown attribute `nonull`: did you mean `no
+425 sql db { select from Tb }! _ = x } || V 13:13 unknown attribute `nonull`. Did you mean `nonnull`? Un || we 13:13 unknown attribute `nonull`: did you mean `no
+426 sql db { insert x into Tb }! } || V 13:13 unknown attribute `nonull`. Did you mean `nonnull`? Un || we 13:13 unknown attribute `nonull`: did you mean `no
+427 sql db { create table Tb }! } || V ok || we -
+428 sql db { select from Tb }! _ = x } || V ran 1 no such table: x (1) (SELECT `id` FROM `x`;) `id` FROM || we -
+429 sql db { create table Tb }! } || V 11:1 ORM: table attribute must have an argument || we 17:23 `Tb` cannot be a table: its attribute `table
+430 sql db { select from Tb }! _ = x } || V 11:1 ORM: table attribute must have an argument || we 17:27 `Tb` cannot be a table: its attribute `table
+431 sql db { create table Tb }! } || V ok || we -
+432 sql db { select from Tb }! _ = x } || V ran 1 no such table:  (1) (SELECT `id` FROM ``;)T `id` FROM  || we -
+433 sql db { create table Tb }! } || V ok || we -
+434 sql db { select from Tb }! _ = x } || V ran 1 no such table: 3 (1) (SELECT `id` FROM `3`;) `id` FROM || we -
+435 sql db { create table Tb }! } || V ok || we -
+436 sql db { select from Tb }! _ = x } || V ran 1 no such table: tb (1) (SELECT `id` FROM `tb`;)`id` FRO || we -

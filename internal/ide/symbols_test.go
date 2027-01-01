@@ -393,6 +393,8 @@ fn show(any Any) {
 		One, Two { println(any.name) }
 	}
 	list := chan int{cap: 2}
+	i1, n := 1, u24(2)
+	println(i24(n) + i1)
 	sql list {
 		select from Two where name == list order by name
 	} or {}
@@ -402,12 +404,13 @@ fn show(any Any) {
 	var got []string
 	for _, tok := range Tokens(cache.New(vtest.Config()), path) {
 		switch word := tok.Span.Text(src); word {
-		case "Base", "linux", "never", "name", "cap":
+		case "Base", "linux", "never", "name", "cap", "i1", "u24", "i24":
 			got = append(got, fmt.Sprintf("%s %s %b", word, TokenTypes[tok.Type], tok.Mods))
 		}
 	}
 	want := []string{"Base struct 1", "Base struct 0", "name property 1", "name property 1", "linux variable 110", "never variable 110",
-		"Base property 0", "Base struct 0", "Base property 0", "name property 0", "cap property 100", "name property 0", "name property 0"}
+		"Base property 0", "Base struct 0", "Base property 0", "name property 0", "cap property 100",
+		"i1 variable 1", "u24 type 100", "i24 type 100", "i1 variable 0", "name property 0", "name property 0"}
 	if !slices.Equal(got, want) {
 		t.Errorf("got %q\nwant %q", got, want)
 	}

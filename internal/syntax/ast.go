@@ -238,12 +238,14 @@ type (
 		// Lost tells that V may not understand all of it. Then it leaves the whole block out
 		// without a word, and does not look for the columns that it needs to write C.
 		Lost    bool
-		Dropped *SqlDrop // where V does so, nil if it does not or it is not certain
-		Full    bool     // it has something of what V reads in another way: groups, unions or queries inside of others
-		Unread  []Span   // the ! and ~ before a value, which V leaves out
-		From    int32    // where the table of its first from begins, -1 if it has none
-		Where   int32    // where its first condition begins, -1 if it has none
-		Same    bool     // V reads the same statements, and leaves out none for how it is written
+		Dropped *SqlDrop  // where V does so, nil if it does not or it is not certain
+		Refused *SqlDrop  // where V reports how it is written instead
+		Fails   []SqlDrop // where it writes a query that always fails, once for each statement
+		Full    bool      // it has something of what V reads in another way: groups, unions or queries inside of others
+		Unread  []Span    // the ! and ~ before a value, which V leaves out
+		From    int32     // where the table of its first from begins, -1 if it has none
+		Where   int32     // where its first condition begins, -1 if it has none
+		Same    bool      // V reads the same statements, and leaves out none for how it is written
 	}
 	// SqlStmt is one of the statements in the braces of sql. A column is an Ident, or a Selector
 	// if it says of which table it is.
@@ -260,6 +262,7 @@ type (
 		Tests   []*Binary  // of where: `column == value`. Op is Name for like and ilike
 		Data    []Expr     // where they are from if it is dynamic: a MapLit, which may have no braces, or a variable that has it
 		Values  []Expr     // what it inserts, the limit and the offset
+		Bare    Span       // what goes after a `where` that compares nothing
 		Inner   []*SqlStmt // the queries inside of it, and the right side of a union
 		Name    *Ident     // what `with` calls it, if it is one of the queries before another one
 	}

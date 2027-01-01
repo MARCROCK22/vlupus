@@ -369,7 +369,7 @@ func settled(t Type) Type {
 func (c *checker) misfitsIn(x syntax.Expr, y *tails, want Type, isMatch bool) bool {
 	if n, ok := c.under(want).(*Named); ok && isMatch && c.handed == x && c.isSum(want) {
 		for _, e := range y.list {
-			if isNumber(c.under(e.t)) && e.t != IntLit && !c.listsType(n, e.t, map[*Object]bool{}) {
+			if isNumber(c.under(e.t)) && e.t != IntLit && !c.listsType(n, settle(e.t), map[*Object]bool{}) {
 				c.mistake(e.n, "mismatch", "this branch must give a variant of `"+c.fmt(want)+"`, which `"+c.fmt(settle(e.t))+"` is not")
 				return true
 			}
