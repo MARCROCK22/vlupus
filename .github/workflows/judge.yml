@@ -2,7 +2,8 @@ name: Judge
 
 # Checks a feature of the server on every file of the V repository: that of the branch,
 # judge/<track>, or of the tracks that begin with a word on judge/<word>-all. All of them have more
-# parts than a run can.
+# parts than a run can. What follows a +, as in judge/errors+lists, is only for several branches to
+# have the same track at once.
 #
 # V is the last commit of its master. A branch that ends in @0.5.3, as judge/errors@0.5.3, judges
 # with that release, which is what most people have. The tracks with a version in tracks.txt always
@@ -34,6 +35,7 @@ jobs:
           track=${GITHUB_REF_NAME#judge/}
           v=master
           case $track in *@0.5.3) v=0.5.3 track=${track%@*} ;; esac
+          track=${track%+*}
           awk -v t="$track" -v v="$v" 'BEGIN { all = sub(/-?all$/, "", t) } t == $1 || all && index($1, t) == 1 { for (i = 1; i <= $2; i++) printf "%s{\"track\":\"%s\",\"shard\":\"%d/%d\",\"v\":\"%s\"}", n++ ? "," : "parts=[", $1, i, $2, $3 ? $3 : v } END { if (!n) exit 1; print "]" }' cmd/vjudge/tracks.txt >>"$GITHUB_OUTPUT"
           echo "master=$(grep -q '"v":"master"' "$GITHUB_OUTPUT" && echo true)" >>"$GITHUB_OUTPUT"
 
