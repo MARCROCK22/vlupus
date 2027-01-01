@@ -502,6 +502,7 @@ func (c *checker) topLevel(stmts []syntax.Stmt) {
 				if d.Lang == "" {
 					c.capital(d.Name, "a type")
 				}
+				c.takenType(d.Name, d.Lang, d.TypeParams)
 				c.typeDecl(d, c.declared(d.Name))
 			})
 		case *syntax.ConstDecl:
@@ -725,6 +726,7 @@ func (c *checker) structDecl(d *syntax.StructDecl) {
 	c.attributes(d.Attrs)
 	c.attrRules(d.Attrs, "struct", d.Name)
 	c.defTop(d.Name)
+	c.takenType(d.Name, d.Lang, d.TypeParams)
 	if d.Lang == "" {
 		c.capital(d.Name, "a struct")
 	}
@@ -829,6 +831,8 @@ func (c *checker) interfaceDecl(d *syntax.InterfaceDecl) {
 	c.attributes(d.Attrs)
 	c.attrRules(d.Attrs, "interface", d.Name)
 	c.defTop(d.Name)
+	c.takenType(d.Name, d.Lang, nil)
+	c.memberRules(d.Fields)
 	if d.Lang == "" {
 		c.capital(d.Name, "an interface")
 		for _, f := range d.Fields { // V says nothing of those that are repeated
@@ -875,6 +879,7 @@ func (c *checker) enumDecl(d *syntax.EnumDecl) {
 	c.attributes(d.Attrs)
 	c.attrRules(d.Attrs, "enum", d.Name)
 	c.defTop(d.Name)
+	c.takenType(d.Name, "", nil)
 	c.capital(d.Name, "an enum")
 	c.enumBody(d, c.declared(d.Name))
 }

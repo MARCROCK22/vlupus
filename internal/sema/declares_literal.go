@@ -14,6 +14,10 @@ func (c *checker) cannotMake(x *syntax.StructLit, t Type, o *Object) {
 		return
 	}
 	switch o.Kind {
+	case StructObj:
+		if c.isSchema(o) {
+			c.errorf(x, "literal", "`"+c.fmt(t)+"` only describes an attribute, as in `@["+c.fmt(t)+"]`: it has no values")
+		}
 	case InterfaceObj:
 		c.errorf(x, "literal", "`"+c.fmt(t)+"` is an interface: give a value of a type that implements it, as `"+c.fmt(t)+"(value)`")
 	case EnumObj:

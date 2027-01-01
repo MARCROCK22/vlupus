@@ -1492,7 +1492,9 @@ func (c *checker) typeArg(x syntax.Expr) Type {
 	if isEmpty(x) {
 		x = x.(*syntax.StructLit).Type
 	}
-	return c.typ(x)
+	t := c.typ(x)
+	c.noSchema(x, t)
+	return t
 }
 
 // isEmpty reports whether x is T{}.
@@ -1917,6 +1919,9 @@ func (c *checker) fieldValues(x *syntax.StructLit, t, want Type) Type {
 	case *Named:
 		o := c.w.decl(c.pkg, u)
 		if o != nil && (o.Kind == StructObj) {
+			if o.HasAttr("attribute") {
+				c.cannotMake(x, t, o)
+			}
 			params := o.TypeParams()
 			if len(params) == 0 || len(u.Args) > 0 || t != Type(u) {
 				c.structFields(x, u, o, nil)

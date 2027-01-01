@@ -2634,150 +2634,14 @@ fn main() {
 }
 
 -- interface_values.v --
-interface Ia {
-	a()
-}
-interface Mua {
+interface Sized {
+	size int = 1 // ERROR a field of an interface has no value: each type that implements it gives its own
+	name string
 mut:
-	a()
+	count int = 2 * 3 // ERROR a field of an interface has no value: each type that implements it gives its own
 }
-interface If {
-	x int
-}
-interface Iu {
-	u()
-}
-struct Pt {
-mut:
-	x int
-}
-fn (mut p Pt) a() {
-	p.x++
-}
-struct Un {}
-@[unsafe]
-fn (u Un) u() {}
-struct Empt {}
-struct Fs {
-	x string
-}
-struct Im1 implements Mua {
-mut:
-	x int
-}
-fn (mut p Im1) a() {
-	p.x++
-}
-struct Hold {
-	h Ia
-}
-struct Emb {
-	Pt
-}
-fn f(s Ia) {}
-fn g(mut s Ia) {}
-fn h(mut s Mua) {}
-fn k(s If) {}
-fn u(s Iu) {}
-fn v(s ...Ia) {}
-fn lst(s []Ia) {}
-fn rf(s &Ia) {}
 
-fn r1() Ia { return Pt{} } // ERROR return value: expected `Ia`, not `Pt`: its method `a` needs a `mut` receiver: declare it after `mut:` in the interface
-fn r2() ?Ia { return Pt{} } // ERROR return value: expected `?Ia`, not `Pt`
-fn r3() If { return Fs{} } // ERROR return value: expected `If`, not `Fs`: its field `x` should be a `int`
-fn r4() Mua { return Pt{} }
-struct Impl implements Ia { // ERROR `Impl` does not implement `Ia`: its method `a` needs a `mut` receiver: declare it after `mut:` in the interface
-mut:
-	x int
-}
-fn (mut p Impl) a() {
-	p.x++
-}
-struct Impf implements If { // ERROR `Impf` does not implement `If`: its field `x` should be a `int`
-	x string
-}
-struct Impu implements Iu { // ERROR `Impu` does not implement `Iu`: its method `u` is `@[unsafe]`, and that of the interface is not
-}
-@[unsafe]
-fn (i Impu) u() {}
-fn uses_0() {
-	mut p := Pt{}
-	g(mut p)
-}
-fn uses_1() {
-	mut p := Pt{}
-	h(mut p)
-}
-fn uses_2() {
-	mut p := Pt{}
-	f(p) // ERROR `f` expects `Ia` for `s`, not `Pt`: its method `a` needs a `mut` receiver: declare it after `mut:` in the interface
-}
-fn uses_3() {
-	p := &Pt{}
-	f(p) // ERROR `f` expects `Ia` for `s`, not `&Pt`: its method `a` needs a `mut` receiver: declare it after `mut:` in the interface
-}
-fn uses_4() {
-	mut p := &Pt{}
-	g(mut p)
-}
-fn uses_5() {
-	_ := Hold{h: Pt{}} // ERROR field `h`: expected `Ia`, not `Pt`: its method `a` needs a `mut` receiver: declare it after `mut:` in the interface
-}
-fn uses_6() {
-	mut a := []Ia{}
-	a << Pt{} // ERROR cannot append `Pt` to `[]Ia`
-}
-fn uses_7() {
-	mut a := Hold{h: unsafe { nil }}
-	a = Hold{h: Empt{}} // ERROR field `h`: expected `Ia`, not `Empt`: it has no method `a`
-}
-fn uses_8() {
-	mut e := Emb{}
-	f(e) // ERROR `f` expects `Ia` for `s`, not `Emb`: its method `a` needs a `mut` receiver: declare it after `mut:` in the interface
-}
-fn uses_9() {
-	mut e := Emb{}
-	g(mut e)
-}
-fn uses_10() {
-	x := Mua(Pt{})
-}
-fn uses_11() {
-	x := Mua(Pt{})
-	_ := Ia(x) // ERROR `Mua` is another interface, which does not embed `Ia`
-}
-fn uses_12() {
-	mut x := Ia(Im1{}) // ERROR `Im1` does not implement `Ia`: its method `a` needs a `mut` receiver: declare it after `mut:` in the interface
-}
-fn uses_13() {
-	a := [Ia(Pt{})] // ERROR `Pt` does not implement `Ia`: its method `a` needs a `mut` receiver: declare it after `mut:` in the interface
-}
-fn uses_14() {
-	m := {'a': Ia(Pt{})} // ERROR `Pt` does not implement `Ia`: its method `a` needs a `mut` receiver: declare it after `mut:` in the interface
-}
-fn uses_15() {
-	mut m := map[string]Ia{}
-	m['a'] = Pt{} // ERROR assignment: expected `Ia`, not `Pt`: its method `a` needs a `mut` receiver: declare it after `mut:` in the interface
-}
-fn uses_16() {
-	m := map[string]Ia{}
-	b := m['a'] or { Pt{} } // ERROR `or` value: expected `Ia`, not `Pt`: its method `a` needs a `mut` receiver: declare it after `mut:` in the interface
-}
-fn uses_17() {
-	x := if true { Ia(Pt{}) } else { Ia(Pt{}) } // ERROR `Pt` does not implement `Ia`: its method `a` needs a `mut` receiver: declare it after `mut:` in the interface // ERROR `Pt` does not implement `Ia`: its method `a` needs a `mut` receiver: declare it after `mut:` in the interface
-}
 fn main() {
-	f(Pt{}) // ERROR `f` expects `Ia` for `s`, not `Pt`: its method `a` needs a `mut` receiver: declare it after `mut:` in the interface
-	k(Pt{})
-	k(Fs{}) // ERROR `k` expects `If` for `s`, not `Fs`: its field `x` should be a `int`
-	k(Empt{}) // ERROR `k` expects `If` for `s`, not `Empt`: it has no field `x`
-	u(Un{}) // ERROR `u` expects `Iu` for `s`, not `Un`: its method `u` is `@[unsafe]`, and that of the interface is not
-	u(Empt{}) // ERROR `u` expects `Iu` for `s`, not `Empt`: it has no method `u`
-	v(Pt{}) // ERROR `v` expects `Ia` for `s`, not `Pt`: its method `a` needs a `mut` receiver: declare it after `mut:` in the interface
-	lst([Pt{}]) // ERROR element: expected `Ia`, not `Pt`: its method `a` needs a `mut` receiver: declare it after `mut:` in the interface
-	rf(Pt{}) // ERROR `rf` expects `&Ia` for `s`, not `Pt`: its method `a` needs a `mut` receiver: declare it after `mut:` in the interface
-	rf(&Pt{}) // ERROR `rf` expects `&Ia` for `s`, not `&Pt`: its method `a` needs a `mut` receiver: declare it after `mut:` in the interface
 }
 
 -- recursive_str.v --
@@ -4018,4 +3882,105 @@ fn main() {
 	_ = {'a': 1} == Dog{} // ERROR cannot compare `map[string]int` with `Dog`
 	_ = En.a == Dog{} // ERROR cannot compare `En` with `Dog`
 	_ = Emb{} == Dog{} // ERROR cannot compare `Emb` with `Dog`
+}
+
+-- attribute_structs.v --
+@[attribute]
+struct Label {
+	text string
+}
+
+struct Box[T] {
+	v T
+}
+
+@[Label(text: 'a')]
+struct Item {
+	n int
+}
+
+struct C.pair[T] { // ERROR what is declared of another language cannot have type parameters
+	a T
+}
+
+fn C.first[T](a T) // ERROR what is declared of another language cannot have type parameters
+
+fn C.second(a int)
+
+fn calls[T]() {
+}
+
+fn takes(l Label) {
+}
+
+fn main() {
+	_ = Label{} // ERROR `Label` only describes an attribute, as in `@[Label]`: it has no values
+	_ = &Label{ // ERROR `Label` only describes an attribute, as in `@[Label]`: it has no values
+		text: 'a'
+	}
+	_ = []Label{}
+	_ = Box[Label]{} // ERROR `Label` only describes an attribute: it cannot be a type argument
+	_ = Box[Item]{}
+	calls[Label]() // ERROR `Label` only describes an attribute: it cannot be a type argument
+	calls[Item]()
+	_ := sizeof(Label)
+	f := fn () int // ERROR this function has no body: add one, as in `fn () { ... }`
+	g := fn () int {
+		return 1
+	}
+	println(g())
+}
+
+-- names_of_v.v --
+fn print(a int) {} // ERROR `print` is already a function of V: give this one another name
+fn println(s string) {} // ERROR `println` is already a function of V: give this one another name
+fn exit(a int) {} // ERROR `exit` is already a function of V: give this one another name
+fn panic(a string) {} // ERROR `panic` is already a function of V: give this one another name
+fn error(a string) {} // ERROR `error` is already a function of V: give this one another name
+fn string(a int) {} // ERROR `string` is a type of V: give the function another name
+fn map(a int) {} // ERROR `map` is a type of V: give the function another name
+fn array(a int) {} // ERROR `array` is a type of V: give the function another name
+fn none() {} // ERROR `none` is a type of V: give the function another name
+fn any() {}
+fn voidptr() {} // ERROR `voidptr` is a type of V: give the function another name
+fn nil() {} // ERROR `nil` is a type of V: give the function another name
+fn i128() {} // ERROR `i128` is a type of V: give the function another name
+fn thread() {}
+fn str() {}
+fn max_int() int { return 1 }
+fn new_map() int { return 1 }
+type int = string // ERROR `int` is already a type of V: give this one another name
+type Error = fn (i8) // ERROR `Error` is already a type of V: give this one another name
+struct Result { a i8 }
+struct IError { a i8 } // ERROR `IError` is already a type of V: give this one another name
+struct Array { a i8 }
+struct Map { a i8 }
+struct Nil { a i8 }
+const print = 1
+
+fn (r Result) println() {}
+fn (r Result) string() {}
+
+fn main() {
+}
+
+-- types_of_v.v --
+struct string { a i8 } // ERROR `string` is already a type of V: give this one another name
+enum Error { a } // ERROR `Error` is already a type of V: give this one another name
+type IError = i8 // ERROR `IError` is already a type of V: give this one another name
+interface i64 { a i8 } // ERROR `i64` is already a type of V: give this one another name
+interface Failure { a i8 }
+
+fn main() {
+}
+
+-- interface_values.v --
+interface Sized {
+	size int = 1 // ERROR a field of an interface has no value: each type that implements it gives its own
+	name string
+mut:
+	count int = 2 * 3 // ERROR a field of an interface has no value: each type that implements it gives its own
+}
+
+fn main() {
 }

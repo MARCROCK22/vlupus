@@ -1525,6 +1525,10 @@ func (p *parser) fields(isInterface, loose bool) (fields []*Field, methods []*Fn
 		}
 		old := len(f.Attrs)
 		if isInterface { // they have no attributes
+			if p.k() == Assign && !p.nl() { // nor a value, which is reported later
+				p.next()
+				f.Default = p.initExpr()
+			}
 			f.Span = p.span(from)
 			fields = append(fields, f)
 			return

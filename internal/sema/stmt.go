@@ -818,6 +818,7 @@ func bare(x syntax.Expr) syntax.Expr {
 func (c *checker) initial(x syntax.Expr, t Type) Type {
 	switch t := t.(type) {
 	case *typeValue, *moduleRef:
+		c.withoutBody(x)
 		return nil
 	case *Result:
 		c.mustHandle(x, t)

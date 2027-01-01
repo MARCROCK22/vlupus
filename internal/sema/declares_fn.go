@@ -14,6 +14,7 @@ func (c *checker) headFn(d *syntax.FnDecl) {
 	if d.Lang == "" && !d.Comptime {
 		c.heading = headed{what: "function", name: d.Name}
 	}
+	c.takenFn(d)
 }
 
 // fnSignature reports what is wrong with the types that a function takes and gives.
