@@ -225,6 +225,7 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		}
 		return String
 	case *syntax.Paren:
+		c.enclosed = x.X
 		return c.exprValued(x.X, want)
 	case *syntax.Selector:
 		typed := c.typeArgs != nil && c.typeArgs.X == syntax.Expr(x)
@@ -586,7 +587,9 @@ func (c *checker) ident(x *syntax.Ident) Type {
 		own = o != nil && (o.Kind != ConstObj || x != c.callee || isFn(c.w.typeOf(o, c.busy))) // V still converts with u1(x)
 	}
 	if b != nil && !own { // builtin also declares a struct `string`
-		c.oldInteger(x, b)
+		if x == c.callee { // V says nothing of `usize.max`
+			c.oldInteger(x, b)
+		}
 		return &typeValue{b}
 	}
 	o := c.lookup(name)
@@ -2291,7 +2294,11 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer *
 				given[name] = true
 			}
 			named = true
-			if got, field := c.fieldValue(f, n, infer, false); infer != nil && field != nil && field.Owner == o {
+			got, field := c.fieldValue(f, n, infer, false)
+			if got == IntLit && field != nil { // V does not look at the options of a call
+				c.inRange(f.X, subst(field.Type, args), toPass)
+			}
+			if infer != nil && field != nil && field.Owner == o {
 				unify(field.Type, got, infer.from)
 			}
 		case i < len(in.fields) && len(in.embeds) == 0:
@@ -2304,6 +2311,9 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer *
 				}
 				if !c.behind(f.X, ft, got, true) {
 					c.assign(f.X, ft, got, "field `"+field.Name+"`")
+				}
+				if got == IntLit {
+					c.inRange(f.X, ft, toPass)
 				}
 				c.uncopied(f.X, ft, "copied")
 				c.clonesSlice(f.X, ft, field.Mut)
@@ -2378,7 +2388,7 @@ func (c *checker) wantedValue(x syntax.Expr, t Type, field *Object, infer *infer
 
 // fieldValue checks `name: value` against a struct, whose arguments may be still to be known. It
 // returns the type of the value, and the field. V lets a reference be 0 where the struct is an
-// argument.
+// argument, and a number be an alias of another one.
 func (c *checker) fieldValue(f *syntax.Arg, n *Named, infer *inferred, arg bool) (Type, *Object) {
 	m, found := c.written(n, f.Name.Name, false)
 	if found == present && !m.Method {
@@ -2391,7 +2401,9 @@ func (c *checker) fieldValue(f *syntax.Arg, n *Named, infer *inferred, arg bool)
 		if !arg && c.behind(f.X, m.Type, got, true) {
 			return got, m.Obj
 		}
-		if !arg || null(f.X) == "" || !isAddress(c.under(m.Type)) {
+		_, alias := got.(*Named)
+		alias = alias && isNumber(c.under(got)) && isNumber(c.under(m.Type)) && c.assignable(m.Type, got)
+		if !arg || !alias && (null(f.X) == "" || !isAddress(c.under(m.Type))) {
 			c.assign(f.X, m.Type, got, "field `"+m.Name+"`")
 		}
 		c.holdsConstant(f.X, m.Obj)
@@ -2543,8 +2555,8 @@ func (c *checker) mapLit(x *syntax.MapLit, want Type) Type {
 		return c.library("orm", "QueryData")
 	}
 	var key, val Type
-	want, _ = unwrap(want)
-	m, _ := c.base(want).(*Map)
+	inner, _ := unwrap(want) // what an option or a result of a map has
+	m, _ := c.base(inner).(*Map)
 	if m != nil {
 		key, val = m.Key, m.Val
 		if val == nil || key == nil { // what a generic function takes: the literal tells
@@ -2552,15 +2564,17 @@ func (c *checker) mapLit(x *syntax.MapLit, want Type) Type {
 		}
 	}
 	c.entries(x)
-	if x.Spread != nil {
-		spread := c.gives(x.Spread, want)
+	for i, other := range x.Spread {
+		spread := c.gives(other, want)
 		if s, ok := c.base(spread).(*Map); !ok {
-			if n := c.nature(spread); n != unclear || spread == IntLit {
-				c.mistake(x.Spread, "mismatch", "only a map can be spread in a map, not `"+c.fmt(settle(spread))+"`")
+			if n := c.nature(spread); n != unclear || spread == IntLit || isOption(spread) && known(spread) {
+				c.mistake(other, "mismatch", "only a map can be spread in a map, not `"+c.fmt(settle(spread))+"`")
 			}
-		} else if m == nil {
+		} else if i == 0 && m == nil {
 			key, val = s.Key, s.Val
 			m = s
+		} else if m != nil && known(m) && known(s) && (c.cannotMix(other, m.Key, s.Key) || c.cannotMix(other, m.Val, s.Val)) {
+			c.reject(other, "mismatch", "a `"+c.fmt(s)+"` cannot be spread in a `"+c.fmt(m)+"`")
 		}
 	}
 	for i := range x.Keys {
@@ -3190,8 +3204,8 @@ func (c *checker) operandBool(x syntax.Expr, op syntax.Kind, asked bool) {
 
 func (c *checker) binaryWith(x *syntax.Binary, lt, want Type, asked bool) Type {
 	w := lt
-	if list, ok := lt.(*Array); ok && isWrittenList(x.X) && isWrittenList(x.Y) {
-		w = nil // V does not look at the other one
+	if list, ok := lt.(*Array); ok && c.comparesAlone(x, lt) {
+		w = nil
 		if lit, ok := bare(x.Y).(*syntax.ArrayLit); ok {
 			for _, e := range lit.Elems {
 				c.wants(e, list.Elem)
@@ -3218,7 +3232,7 @@ func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type, asked bool) Type {
 		rt, _ = unwrap(rt)
 	}
 	if lt == None || rt == None {
-		c.neverNone(x, lt, rt)
+		c.withNone(x, lt, rt)
 		return Bool
 	}
 	if (lt == Nil || rt == Nil) && c.besideNil(x, lt, rt) {

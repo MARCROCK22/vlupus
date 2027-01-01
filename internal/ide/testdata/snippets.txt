@@ -36,7 +36,7 @@
 8:3 `f` expects `&int` for `p`, not `&?int`	@@struct Aa {⏎mut:⏎a ?int⏎}⏎fn f(p &int) {}⏎fn main() {⏎mut t := Aa{}⏎f(&t.a)⏎}
 -	@@struct Aa {⏎mut:⏎a ?int⏎}⏎fn main() {⏎mut t := Aa{}⏎p := &t.a⏎println(*p == none)⏎if q := *p { println(q) }⏎}
 -	@@struct Aa {⏎mut:⏎a ?int⏎}⏎fn main() {⏎mut t := Aa{}⏎p := &t.a?⏎println(*p + 1)⏎}
-4:9 `int` is not an option: it is never `none`	@@fn main() {⏎mut t := ?int(1)⏎p := &t⏎println(*p == none)⏎if q := *p { println(q) }⏎}
+4:9 `int` is not an option, so it is never `none`	@@fn main() {⏎mut t := ?int(1)⏎p := &t⏎println(*p == none)⏎if q := *p { println(q) }⏎}
 -	@@fn main() {⏎mut t := ?int(1)⏎p := &t⏎println(p == none)⏎if q := p { println(q) }⏎}
 3:6 `f()` has no address: keep it in a variable first	@@fn f() ?int { return 1 }⏎fn main() {⏎p := &f()⏎println(*p == none)⏎}
 8:10 this `or` is never used: `&?int` is neither an option nor a result	@@struct Aa {⏎mut:⏎a ?int⏎}⏎fn main() {⏎t := Aa{}⏎p := &(t.a)⏎println(p or { 1 })⏎}
@@ -202,15 +202,15 @@
 2:28 `g` must return `?` to propagate an option	@@struct Aa { a ?int }⏎fn g(n Aa) int { return n.a? }⏎fn main() { g(Aa{}) }
 2:26 `g` must return `?` to propagate an option	@@struct Aa { a ?int }⏎fn g(n Aa) int { b := n.a?⏎return b }⏎fn main() { g(Aa{}) }
 -	@@struct Aa { a ?int }⏎fn g(n Aa) ?int { return n.a? }⏎fn main() { g(Aa{}) }
-2:17 `int` is not an option: it is never `none`	n := 1; println(n == none)
-2:17 `int` is not an option: it is never `none`	n := 1; println(n != none)
+2:17 `int` is not an option, so it is never `none`	n := 1; println(n == none)
+2:17 `int` is not an option, so it is never `none`	n := 1; println(n != none)
 -	n := [1]; println(n[0] == none)
 -	n := 'a'; println(n.len == none)
-2:21 `int` is not an option: it is never `none`	@@fn f() int { return 1 }⏎fn main() { println(f() == none) }
+2:21 `int` is not an option, so it is never `none`	@@fn f() int { return 1 }⏎fn main() { println(f() == none) }
 -	@@fn f() !int { return 1 }⏎fn main() { println(f() == none) }
-2:9 `int` is not an option: it is never `none`	println(1 == none)
-2:9 `int` is not an option: it is never `none`	println(none == 1)
-2:9 `none` cannot be compared with itself	println(none == none)
+2:9 `int` is not an option, so it is never `none`	println(1 == none)
+2:9 `int` is not an option, so it is never `none`	println(none == 1)
+2:9 `==` cannot be applied to `none`: an option is only compared with it by `==` and `!=`	println(none == none)
 -	m := {'a': 1}; println(m['a'] == none)
 2:14 `!` needs a result, and this is a map	a := {'x': 1}!; println(a)
 -	a := [1, 2]; b := a!; println(b)
@@ -243,7 +243,7 @@
 2:6 `+` cannot be applied to `string` and `int`, when `T` is `int`	@@fn w[T](a T) { println(a)⏎_ := 'a' + 1 }⏎fn main() { w(1) }
 3:6 `+` cannot be applied to `chan int` and `int`, when `T` is `int`	@@fn w[T](a T) { println(a)⏎c := chan int{}⏎_ := c + 1 }⏎fn main() { w(1) }
 2:20 cannot append `bool` to `[]int`	mut b := [1]; b << true
-2:34 `&int` is not an option: it is never `none`	p := unsafe { &int(0) }; println(p == none)
+2:34 `&int` is not an option, so it is never `none`	p := unsafe { &int(0) }; println(p == none)
 -	@@struct Aa {⏎mut:⏎a ?int⏎}⏎fn f(p &?int) { println(p) }⏎fn main() {⏎t := Aa{}⏎f(&t.a)⏎}
 10:12 field `p`: expected `?&int`, not `&?int`	@@struct Aa {⏎mut:⏎a ?int⏎}⏎struct Bb {⏎p ?&int⏎}⏎fn main() {⏎t := Aa{}⏎b := Bb{p: &t.a}⏎println(b)⏎}
 5:28 return value: expected `?&int`, not `&?int`	@@struct Aa {⏎mut:⏎a ?int⏎}⏎fn g(t &Aa) ?&int { return &t.a }⏎fn main() {⏎t := Aa{}⏎println(g(&t))⏎}
@@ -1083,3 +1083,54 @@
 -	@@interface Source { data voidptr }⏎fn main() { println(Source([1]).data) }
 2:28 `[]int` does not implement `Source`: its field `data` should be a `int`	@@interface Source { data int }⏎fn main() { println(Source([1]).data) }
 2:28 `map[string]int` does not implement `Source`: its field `len` should be a `bool`	@@interface Source { len bool }⏎fn main() { println(Source({'a': 1}).len) }
+2:9 cannot compare `[]int` with `[]string`	println([1] == ['a'])
+-	println([1] == [1.5])
+-	println([1]! == [1]!)
+-	@@enum Color { red }⏎fn main() { mut a := [Color.red]⏎a << [.red]⏎println(a) }
+-	println([[1]] == [[2]])
+2:20 element: expected `int`, not `string`	println([[1]] == [['a']])
+-	println([u8(1)] == [2])
+-	println([{'a': 1}] == [{'a': 2}])
+-	println([1, 2] == [])
+-	println(sizeof(usize))
+-	println(usize(1))
+-	x := usize(1)⏎match x { usize(1) { println(1) } else {} }
+2:6 undefined name `any_int`	x := any_int()
+-	@@fn f(a usize) usize { return a }⏎fn main() { println(f(1)) }
+-	p := unsafe { &usize(0) }⏎println(p)
+-	@@struct A { a usize }⏎fn main() { println(A{}) }
+-	@@fn g[T](a T) string { return match a { usize { 'x' } else { 'y' } } }⏎fn main() { println(g(1)) }
+-	println(isize(1))
+2:9 `<` cannot be applied to `none`: an option is only compared with it by `==` and `!=`	println(none < none)
+2:9 `string` is not an option, so it is never `none`	println('a' == none)
+2:9 `[]int` is not an option, so it is never `none`	println([1] == none)
+2:9 `int` is not an option, so it is never `none`	println((if true { 1 } else { 2 }) == none)
+3:9 `int` is not an option, so it is never `none`	x := 1⏎println(x == none)
+-	x := ?int(1)⏎println(x == none)
+3:9 `<` cannot be applied to `none`: an option is only compared with it by `==` and `!=`	x := ?int(1)⏎println(x < none)
+-	@@struct A { a int }⏎fn main() { a := A{}⏎println(a.a == none) }
+-	a := [1]⏎println(a[0] == none)
+2:30 `IError` is not an option, so it is never `none`	@@fn f() ! {}⏎fn main() { f() or { println(err == none) } }
+2:21 `f()` does not return a value	@@fn f() {}⏎fn main() { println(f() == none) }
+-	@@fn f(a &?int) bool { return a == none }⏎fn main() { println(1) }
+2:14 `string` cannot be cast to `?int`	println(?int('a'))
+2:17 `int` cannot be cast to `?string`	println(?string(1))
+2:24 `int` cannot be cast to the struct `A`	@@struct A { a int }⏎fn main() { println(?A(1)) }
+1:6 names of only one capital letter are for type parameters	@@type S = int | string⏎fn main() { println(?S(1.5)) }
+1:6 names of only one capital letter are for type parameters	@@type S = int | string⏎fn main() { println(?S(1)) }
+1:6 names of only one capital letter are for type parameters	@@type S = int | string⏎fn main() { println(S(1.5)) }
+2:14 `?string` cannot be cast to `?int`	println(?int(?string('a')))
+2:13 only an option can be `none`: use `?int(none)`	println(int(none))
+-	@@struct A { a u8 }⏎fn main() { println(A{a: 300}) }
+-	@@struct A { a u8 }⏎fn main() { println(A{300}) }
+-	@@struct A { a u8 }⏎fn f(a A) { println(a) }⏎fn main() { f(a: 300) }
+-	@@fn f(a u8) { println(a) }⏎fn main() { f(300) }
+2:26 a `u8` cannot be negative	@@struct A { a u8 }⏎fn main() { println(A{a: -1}) }
+3:9 `x` is immutable: declare it with `mut` to change it	x := 1⏎println(x++)
+-	mut x := 1⏎println((x++))
+2:55 `IError` is not an option, so it is never `none`	@@fn f() !int { return 1 }⏎fn main() { if x := f() { println(x) } else { println(err == none) } }
+2:30 `IError` is not an option, so it is never `none`	@@fn f() !int { return 1 }⏎fn main() { x := f() or { if err == none { 1 } else { 2 } }⏎println(x) }
+2:30 undefined name `err`: an option says nothing about why it is empty, only a result `!T` does	@@fn f() ?int { return 1 }⏎fn main() { x := f() or { if err == none { 1 } else { 2 } }⏎println(x) }
+2:30 undefined name `err`: an option says nothing about why it is empty, only a result `!T` does	@@fn f() ?int { return 1 }⏎fn main() { x := f() or { if err is none { 1 } else { 2 } }⏎println(x) }
+2:30 undefined name `err`: an option says nothing about why it is empty, only a result `!T` does	@@fn f() ?int { return 1 }⏎fn main() { x := f() or { if err is None__ { 1 } else { 2 } }⏎println(x) }
+2:30 undefined name `err`: an option says nothing about why it is empty, only a result `!T` does	@@fn f() ?int { return 1 }⏎fn main() { x := f() or { if err !is none { 1 } else { 2 } }⏎println(x) }

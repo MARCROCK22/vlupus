@@ -85,7 +85,6 @@ func (c *checker) mayFail(x syntax.Expr, t Type) bool {
 	return true
 }
 
-// neverNone reports the comparison x of an lt and an rt, one of which is `none`, if the other one
 // cannot be.
 func (c *checker) neverNone(x *syntax.Binary, lt, rt Type) {
 	if x.Op != syntax.Eq && x.Op != syntax.Ne || len(c.tparams) > 0 {

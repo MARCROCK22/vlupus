@@ -1026,7 +1026,7 @@ func (p *parser) typeExpr(t Expr) Expr {
 		if n := p.peek(1).Kind; n != RBrace {
 			lit := p.mapLit().(*MapLit)
 			all := &StructLit{exprNode: exprNode{p.span(int32(m.Pos()))}, Type: m, LBrace: lit.P}
-			if len(lit.Keys) > 0 || lit.Spread != nil {
+			if len(lit.Keys)+len(lit.Spread) > 0 {
 				all.Fields = []*Arg{{Span: lit.Span, X: lit}}
 			}
 			return all
@@ -1205,7 +1205,7 @@ func (p *parser) mapLit() Expr {
 			}
 			if p.k() == Ellipsis {
 				p.next()
-				m.Spread = p.expr(precLowest)
+				m.Spread = append(m.Spread, p.expr(precLowest))
 				p.got(Comma)
 				return
 			}

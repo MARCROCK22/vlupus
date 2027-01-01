@@ -282,3 +282,39 @@ func (c *checker) fromWhat(x *syntax.Call) {
 	}
 	c.reject(a, "mismatch", "`"+calleeName(x)+"` takes the name or the number of a value, not `"+c.fmt(settle(t))+"`")
 }
+
+// isNumberOf warns of the number x that is cast to the enum t, if none of its values has it.
+func (c *checker) isNumberOf(x syntax.Expr, t Type) {
+	n, ok := c.constInt(x)
+	if !ok || c.silent() || c.unlimitedBody() {
+		return
+	}
+	enum, ok := c.under(t).(*Named)
+	if !ok {
+		return
+	}
+	o := c.w.decl(c.pkg, enum)
+	if o == nil || o.Kind != EnumObj || o.Lang != "" {
+		return
+	}
+	flag, bits := o.HasAttr("flag"), int64(0)
+	values := c.w.info(o).fields
+	for _, v := range values {
+		of := c.env.number(v)
+		if !of.ok { // it may be this one
+			return
+		}
+		if !flag && of.n == n {
+			return
+		}
+		bits |= of.n
+	}
+	text := "`" + strconv.FormatInt(n, 10) + "`"
+	switch {
+	case len(values) == 0 || flag && n >= 0 && n&^bits == 0:
+	case flag:
+		c.rule(x, Warning, "range", text+" has bits that no value of `"+c.fmt(t)+"` has")
+	default:
+		c.rule(x, Warning, "range", text+" is not the number of any value of `"+c.fmt(t)+"`")
+	}
+}

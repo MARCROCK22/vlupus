@@ -47,16 +47,16 @@ func Children(n Node, f func(Node)) {
 	case *MapLit:
 		spread := n.Spread
 		for i, k := range n.Keys {
-			if spread != nil && spread.Pos() < k.Pos() {
-				f(spread)
-				spread = nil
+			for len(spread) > 0 && spread[0].Pos() < k.Pos() {
+				node(spread[0], f)
+				spread = spread[1:]
 			}
 			node(k, f)
 			if i < len(n.Vals) {
 				node(n.Vals[i], f)
 			}
 		}
-		node(spread, f)
+		each(spread, f)
 	case *Unary:
 		node(n.X, f)
 	case *Binary:

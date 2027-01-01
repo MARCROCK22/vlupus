@@ -527,6 +527,18 @@ fn limited[T Named](x T, a []int) {
 	println(x.name)
 }
 
+const eight_bits = i8(3)
+const any_bits = 3
+
+fn with_constants(a u16, b u64) {
+	_ = a == eight_bits // ERROR cannot compare `u16` with `i8`, which is smaller and has a sign: convert one of them
+	_ = a == any_bits
+	_ = i8(3) == a // ERROR cannot compare `u16` with `i8`, which is smaller and has a sign: convert one of them
+	_ = a != i8(any_bits) // ERROR cannot compare `u16` with `i8`, which is smaller and has a sign: convert one of them
+	_ = a > i8(3)
+	_ = b == int(3)
+}
+
 fn main() {
 	generic(1, [1])
 	limited(Person{}, [1])
@@ -806,6 +818,65 @@ fn to_functions(s string, i int, f fn (string) int, g fn (int) int) {
 	unsafe {
 		_ = Callback(f)
 	}
+}
+
+fn of_none(maybe ?int) {
+	_ = int(none) // ERROR only an option can be `none`: use `?int(none)`
+	_ = string(none) // ERROR only an option can be `none`: use `?string(none)`
+	_ = Point(none) // ERROR only an option can be `none`: use `?Point(none)`
+	_ = []int(none) // ERROR only an option can be `none`: use `?[]int(none)`
+	_ = Num(none) // ERROR only an option can be `none`: use `?Num(none)`
+	_ = Num((none)) // ERROR only an option can be `none`: use `?Num(none)`
+	_ = ?int(none)
+	_ = ?Point(none)
+	_ = IError(none)
+	_ = &IError(none)
+	_ = Many(none) // ERROR only an option can be `none`: use `?Many(none)`
+	_ = unsafe { Color(none) } // ERROR only an option can be `none`: use `?Color(none)`
+}
+
+type Perhaps = ?int | ?string
+
+fn to_options(i int, s string, lb []u8, p Point, c Color, n Num, m map[string]int, oi ?int, os ?string, op ?Point) {
+	_ = ?int(s) // ERROR `string` cannot be cast to `?int`
+	_ = ?int('a') // ERROR `string` cannot be cast to `?int`
+	_ = ?int(i)
+	_ = ?int(c)
+	_ = ?bool(i)
+	_ = ?string(i) // ERROR `int` cannot be cast to `?string`
+	_ = ?string(`a`) // ERROR `rune` cannot be cast to `?string`
+	_ = ?string(1.5) // ERROR `f64` cannot be cast to `?string`
+	_ = ?string(true)
+	_ = ?string(s)
+	_ = ?Point(i) // ERROR `int` cannot be cast to `?Point`
+	_ = ?Point(1) // ERROR `int` cannot be cast to `?Point`
+	_ = ?Point(p)
+	_ = ?Color(1)
+	_ = ?Num(s)
+	_ = ?Num(i)
+	_ = ?[]int(lb) // ERROR `[]u8` cannot be cast to `[]int`
+	_ = ?[]int([u8(1)])
+	_ = ?[]int(m) // ERROR `map[string]int` cannot be cast to `[]int`
+	_ = ?Many(p) // ERROR `Point` cannot be cast to `Many`
+	_ = ?u8(oi)
+	_ = ?int(oi)
+	_ = ?int(os) // ERROR `?string` cannot be cast to `?int`
+	_ = ?string(oi) // ERROR `?int` cannot be cast to `?string`
+	_ = ?Point(op)
+	_ = ?Point(oi) // ERROR `?int` cannot be cast to `?Point`
+	_ = ?Perhaps(os)
+	_ = ?Perhaps(op) // ERROR `?Point` cannot be cast to `?Perhaps`
+}
+
+fn read_through(p byteptr, q charptr) {
+	mut a := u8(1)
+	a = p
+	mut b := 1
+	b = p // ERROR assignment: expected `int`, not `byteptr`
+	mut c := char(1)
+	c = q
+	a = q // ERROR assignment: expected `u8`, not `charptr`
+	println('${a}${b}${c}') // ERROR a `char` cannot go in a string: convert it, as in `u8(c).ascii_str()`
 }
 
 fn generic[T](x T, i int, s string, li []int) {
@@ -1167,6 +1238,52 @@ fn missing(p map[string]&Point, f map[string]fn () int, s map[string]Num, n Ints
 	_ = f['a'] // ERROR there is no `fn () int` for a key that is missing: say what to do then, as in `m[key] or { ... }`
 	_ = s['a'] // ERROR there is no `Num` for a key that is missing: say what to do then, as in `m[key] or { ... }`
 	_ = n['a']
+}
+
+fn spread(a map[string]int, b map[string]int, c map[string]string, o ?map[string]int) {
+	_ = {
+		...a
+		...b
+	}
+	_ = {
+		...a
+		...b
+		'x': 1
+		...c // ERROR a `map[string]string` cannot be spread in a `map[string]int`
+	}
+	_ = map[string]int{
+		...a
+	}
+	_ = map[string]string{
+		...a // ERROR a `map[string]int` cannot be spread in a `map[string]string`
+		'x': 'y'
+	}
+	_ = {
+		...o // ERROR only a map can be spread in a map, not `?map[string]int`
+		'x': 1
+	}
+	mut d := map[string]string{}
+	d = {...a, 'x': 'y'} // ERROR a `map[string]int` cannot be spread in a `map[string]string`
+}
+
+type Cell = int | string
+
+fn wrapped(maybe ?map[string]Cell, numbers ?map[string]int) !map[string]Cell {
+	wrapped({
+		'a': 1
+		'b': 'c'
+	}, {'a': 'b'})! // ERROR value: expected `int`, not `string`
+	return {
+		'a': 1
+		'b': 'c'
+	}
+}
+
+fn spread_nothing(a map[string]int) {
+	_ = {
+		...elsewhere // ERROR undefined name `elsewhere`
+		...a
+	}
 }
 
 fn main() {
@@ -1969,4 +2086,208 @@ fn from(s string, n int, o ?int, e Zed) ! {
 
 fn main() {
 	println(Places.a)
+}
+-- warned.v --
+module main
+
+const limit = 7
+
+enum Gear {
+	low    = 1
+	high   = 1 + 1
+	behind = -2
+}
+
+@[flag]
+enum Doors {
+	front
+	back
+}
+
+enum FromC {
+	a = C.FIRST
+	b
+}
+
+enum Built {
+	a = $comptime(square(3))
+	b
+}
+
+type GearAlias = Gear
+type Tiny = u8
+type Count16 = i16
+
+struct Car {
+mut:
+	wheels u8
+	signed i8 = 1
+	letter rune
+	tiny   Tiny
+	seats  []int
+	spare  ?u8
+}
+
+@[params]
+struct Extras {
+	wheels u8
+	price  i16
+}
+
+fn C.honk(times u8, pitch ?int)
+
+fn square(n int) int {
+	return n * n
+}
+
+fn drive(speed u8) {}
+
+fn slide(n i8, m i16, o Tiny, p ?u8) {}
+
+fn spread(all ...u8) {}
+
+fn letters(a rune, b usize, c isize) {} // WARNING `usize` is an old name: use `uint` // WARNING `isize` is an old name: use `int`
+
+fn park(e Extras) {}
+
+fn (c Car) turn(by i8) {}
+
+fn ranges(c Car, n Count16) {
+	drive(255)
+	drive(256) // WARNING `256` is not in the range of `u8`, which goes from 0 to 255
+	drive((0x1ff)) // WARNING `(0x1ff)` is not in the range of `u8`, which goes from 0 to 255
+	drive(-1) // ERROR a `u8` cannot be negative
+	drive(200 + 100)
+	drive(limit)
+	slide(127, 32767, 300, 300)
+	slide(128, -32768, 1, 1) // WARNING `128` is not in the range of `i8`, which goes from -128 to 127
+	slide(-128, -32769, 1, 1) // WARNING `-32769` is not in the range of `i16`, which goes from -32768 to 32767
+	slide(-129, 40000, 1, 1) // WARNING `-129` is not in the range of `i8`, which goes from -128 to 127 // WARNING `40000` is not in the range of `i16`, which goes from -32768 to 32767
+	spread(1, 2)
+	spread(256) // WARNING `256` is not in the range of `u8`, which goes from 0 to 255
+	letters(0x7fffffff, 1, 1)
+	letters(0x80000000, 1, 1) // WARNING `0x80000000` is not in the range of `rune`, which goes from -2147483648 to 2147483647
+	letters(`a`, 18446744073709551615, 9223372036854775807)
+	c.turn(200) // WARNING `200` is not in the range of `i8`, which goes from -128 to 127
+	C.honk(256, 1) // WARNING `256` is not in the range of `u8`, which goes from 0 to 255
+	spawn drive(300) // WARNING `300` is not in the range of `u8`, which goes from 0 to 255
+	println(Car{
+		wheels: 300 // WARNING `300` is not in the range of `u8`, which goes from 0 to 255
+		signed: -129 // WARNING `-129` is not in the range of `i8`, which goes from -128 to 127
+	})
+	println(Car{
+		letter: 4294967296 // WARNING `4294967296` is not in the range of `rune`, which goes from -2147483648 to 2147483647
+		tiny:   300
+		spare:  300
+	})
+	println(Car{300, 128, `a`, 1, [], none}) // WARNING `300` is not in the range of `u8`, which goes from 0 to 255 // WARNING `128` is not in the range of `i8`, which goes from -128 to 127
+	park(wheels: 300, price: 40000)
+	park(wheels: -1)
+	park(wheels: n)
+	park(Extras{ wheels: 300 }) // WARNING `300` is not in the range of `u8`, which goes from 0 to 255
+	park(wheels: 'a') // ERROR field `wheels`: expected `u8`, not `string`
+}
+
+fn gears(n int) {
+	unsafe {
+		println(Gear(1))
+		println(Gear(2))
+		println(Gear(3)) // WARNING `3` is not the number of any value of `Gear`
+		println(Gear(-2))
+		println(Gear(-1)) // WARNING `-1` is not the number of any value of `Gear`
+		println(Gear(limit)) // WARNING `7` is not the number of any value of `Gear`
+		println(Gear(u8(7))) // WARNING `7` is not the number of any value of `Gear`
+		println(Gear(n))
+		println(GearAlias(7)) // WARNING `7` is not the number of any value of `GearAlias`
+		println(Doors(0))
+		println(Doors(3))
+		println(Doors(4)) // WARNING `4` has bits that no value of `Doors` has
+		println(Doors(-1)) // WARNING `-1` has bits that no value of `Doors` has
+		println(FromC(7))
+		println(Built(9))
+		println(Built(12))
+	}
+	println(Gear(7)) // ERROR a number can only be cast to `Gear` inside `unsafe {}`
+}
+
+fn gears_of[T](x T) Gear {
+	drive(300)
+	return unsafe { Gear(7) }
+}
+
+fn sizes_old(a usize, b []isize, c &usize) usize { // WARNING `usize` is an old name: use `uint` // WARNING `isize` is an old name: use `int` // WARNING `usize` is an old name: use `uint` // WARNING `usize` is an old name: use `uint`
+	d := usize(1) // WARNING `usize` is an old name: use `uint`
+	e := unsafe { &usize(c) }
+	f := map[string]usize{} // WARNING `usize` is an old name: use `uint`
+	println('${b}${e}${f}')
+	return a + d
+}
+
+fn steps(n u8, all []int) u8 {
+	mut i := n
+	drive(i++) // WARNING `++` is a statement: write it in a line of its own
+	drive(i--) // WARNING `--` is a statement: write it in a line of its own
+	drive(1 + i++) // WARNING `++` is a statement: write it in a line of its own
+	println(all[i++]) // WARNING `++` is a statement: write it in a line of its own
+	println(i++ + 1)
+	j := i++
+	(i++)
+	println({
+		'a': i++
+	})
+	unsafe {
+		i++
+	}
+	return i++ + j
+}
+
+fn lent_or(maybe ?int, c Car) ? {
+	if maybe? == none { // ERROR `int` is not an option, so it is never `none`
+	}
+	mut kept := maybe
+	if kept != none {
+		later := fn [mut kept] () {
+			if kept == none {
+				return
+			}
+		}
+		later()
+	}
+	if maybe == none {
+	}
+	if none != maybe {
+	}
+	if c.wheels == none {
+	}
+	n := 1
+	if n == none { // ERROR `int` is not an option, so it is never `none`
+	}
+	if square(1) == none { // ERROR `int` is not an option, so it is never `none`
+	}
+	if 'a' == none { // ERROR `string` is not an option, so it is never `none`
+	}
+}
+
+fn same(mut c Car, d Car, mut l []int) bool {
+	if [1, 2] == [3, 4] {
+	}
+	if [1, 2] == [u8(3)] {
+	}
+	if ['a'] == [1] { // ERROR cannot compare `[]string` with `[]int`
+	}
+	if [1.5] != ['a'] { // ERROR cannot compare `[]f64` with `[]string`
+	}
+	if unsafe { d == 0 } { // ERROR cannot compare `Car` with `int`
+	}
+	if unsafe { c == 1 } { // ERROR cannot compare `Car` with `int`
+	}
+	if unsafe { l == 0 } { // ERROR cannot compare `[]int` with `int`
+	}
+	if c == 0 { // ERROR cannot compare `Car` with `int`
+	}
+	return unsafe { c == 0 || 0 != c }
+}
+
+fn main() {
+	println(Gear.low)
 }

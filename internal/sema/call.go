@@ -179,7 +179,10 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 				}
 				c.mistake(a.X, "cast", "a string cannot be cast to `"+c.fmt(t.T)+"`: use `"+use+"`")
 			} else if told := c.told(); n == 1 && !c.badCast(a.X, t.T, at) {
-				if c.convert(a.X, t.T, at); c.told() == told {
+				c.convert(a.X, t.T, at)
+				if o, ok := t.T.(*Option); c.told() == told && ok {
+					c.castOption(a.X, o, at)
+				} else if c.told() == told {
 					c.cast(a.X, t.T, at)
 				}
 				if c.told() == told {
@@ -685,6 +688,8 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 				c.mustUnwrap(a.X, r)
 			} else if foreign && !variadic && obj != nil && obj.Lang == "C" && c.misfits(pt, at) && c.decides(obj) {
 				c.misfit(a.X, pt, at, name, p, pos)
+			} else if foreign && !variadic && at == IntLit && obj != nil && obj.Lang == "C" && c.decides(obj) {
+				c.inRange(a.X, pt, toPass)
 			}
 			continue
 		}

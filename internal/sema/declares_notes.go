@@ -144,13 +144,20 @@ func (c *checker) oldModule(im *Import, p *Package) {
 
 // oldInteger warns about n, the old name of a type of numbers. c can be nil.
 func (c *checker) oldInteger(n *syntax.Ident, b *Basic) {
-	switch {
-	case c == nil || n == c.branch:
-	case b == Usize:
-		c.note(n, Warning, "deprecated", "`usize` is the old name of a type: use `uint`")
-	case b == Isize && c.unit.Module != "strconv":
-		c.note(n, Warning, "deprecated", "`isize` is the old name of a type: use `int`")
+	if b != Usize && b != Isize || c == nil || n == c.branch {
+		return
 	}
+	src := c.unit.File.Src
+	if n.P > 0 && src[n.P-1] == '&' && int(n.E) < len(src) && src[n.E] == '(' { // V says nothing of `&usize(p)`
+		return
+	}
+	now := "uint"
+	if b == Isize {
+		if now = "int"; c.unit.Module == "strconv" { // it still needs it
+			return
+		}
+	}
+	c.note(n, Warning, "deprecated", "`"+n.Name+"` is the old name of a type: use `"+now+"`")
 }
 
 // mustUse reports the statement x if it drops the result of a function that asks to use it.

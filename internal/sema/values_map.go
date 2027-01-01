@@ -79,6 +79,17 @@ func (c *checker) slot(x syntax.Expr, to, from Type, what string) {
 	}
 }
 
+// cannotMix reports whether the keys or the values of the map x, which are of type u, cannot be in
+// one that has them of type t.
+func (c *checker) cannotMix(x syntax.Expr, t, u Type) bool {
+	if identical(c.under(t), c.under(u)) {
+		return false
+	}
+	a, b := c.nature(t), c.nature(u)
+	return isOption(t) != isOption(u) || c.elemsDiffer(x, x, t, u) ||
+		a != unclear && b != unclear && (a == aSum || a == anInterface || b == aSum || b == anInterface)
+}
+
 // follows reports whether the list x, of type t, can be in a map after first, of type is: one that
 // is written there, as `[1]`, lets the others be of anything that its elements convert to.
 func (c *checker) follows(first, x syntax.Expr, is, t Type) bool {
@@ -192,7 +203,7 @@ func (c *checker) oldMap(x syntax.Expr) {
 
 // without reports x if it is a `{}` where nothing tells what the map holds.
 func (c *checker) without(x syntax.Expr) {
-	if m, ok := x.(*syntax.MapLit); ok && len(m.Keys) == 0 && m.Spread == nil {
+	if m, ok := x.(*syntax.MapLit); ok && len(m.Keys)+len(m.Spread) == 0 {
 		c.mistake(m, "no-type", "nothing tells what `{}` holds: write its type, as in `map[string]int{}`")
 	}
 }
