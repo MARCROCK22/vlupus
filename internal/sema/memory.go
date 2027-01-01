@@ -64,6 +64,9 @@ func (c *checker) opaque(t Type) bool {
 // nullFor reports x, that is given where a reference of type to is expected, if it is none.
 func (c *checker) nullFor(x syntax.Expr, to Type) bool {
 	how := null(x)
+	if how == "" && c.noAddress(x) {
+		how = "voidptr(0)"
+	}
 	if how == "" || !c.safely() || c.inC() {
 		return false
 	}
@@ -177,7 +180,7 @@ func (c *checker) madeReference(x *syntax.Call, to, at Type) {
 		return
 	}
 	_, o := c.declOf(p.Elem)
-	if null(value) != "" || isNull(value) {
+	if null(value) != "" || isNull(value) || c.isZeroed(value) {
 		if o == nil || o.Kind != SumObj {
 			c.rule(x, Error, "unsafe", "a reference cannot be made of `"+c.text(value)+"`: the one to nothing is `unsafe { nil }`")
 		}
@@ -200,6 +203,59 @@ func (c *checker) madeReference(x *syntax.Call, to, at Type) {
 		}
 	}
 	c.rule(x, Error, "unsafe", "only an `unsafe` block can make a reference of a number")
+}
+
+// noAddress reports whether x is the address that a constant or an operation with the value 0 makes.
+func (c *checker) noAddress(x syntax.Expr) bool {
+	call, ok := bare(x).(*syntax.Call)
+	if !ok || len(call.Args) != 1 {
+		return false
+	}
+	id, ok := call.Fn.(*syntax.Ident)
+	return ok && id.Name == "voidptr" && c.isZeroed(call.Args[0].X)
+}
+
+// isZeroed reports whether x has the value 0 without being written as 0.
+func (c *checker) isZeroed(x syntax.Expr) bool {
+	switch y := bare(x).(type) {
+	case *syntax.Ident, *syntax.Binary:
+	case *syntax.Unary:
+		if y.Op != syntax.Minus {
+			return false
+		}
+	case *syntax.Call:
+		if len(y.Args) != 1 {
+			return false
+		}
+		id, ok := y.Fn.(*syntax.Ident)
+		if !ok || c.info == nil {
+			return false
+		}
+		if id.Name == "voidptr" {
+			return c.noAddress(y)
+		}
+		if b := basicType(id.Name); b == nil || !isWhole(b) {
+			return false
+		}
+		return isZeroValue(y.Args[0].X) || c.isZeroed(y.Args[0].X)
+	default:
+		return false
+	}
+	wraps := false // what fits depends on the types
+	syntax.Walk(x, func(n syntax.Node) bool {
+		switch y := n.(type) {
+		case *syntax.Call:
+			wraps = true
+		case *syntax.Unary:
+			wraps = wraps || y.Op == syntax.Tilde
+		}
+		return !wraps
+	})
+	if wraps {
+		return false
+	}
+	n, ok := c.constInt(x)
+	return ok && n == 0
 }
 
 // isNull reports whether x is 0 as another type of number, such as u64(0).

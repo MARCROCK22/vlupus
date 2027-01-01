@@ -755,7 +755,7 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 		c.assign(a.X, pt, at, "argument")
 		return
 	}
-	if c.asReference(a.X, pt, at) {
+	if c.asReference(a.X, pt, at) || !a.Mut && c.behind(a.X, pt, at, false) {
 		return
 	}
 	if !c.assignableArg(pt, at) && !c.byReference(a.X, pt, at, "argument") {

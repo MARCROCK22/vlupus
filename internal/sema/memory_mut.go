@@ -12,6 +12,11 @@ import (
 
 // mutParams reports the parameters of a function that are `mut` although what they get is a copy.
 func (c *checker) mutParams(d *syntax.FnDecl) {
+	if r := d.Receiver; r != nil && r.Mut && r.Name != nil && !c.silent() && !c.unit.File.Translated {
+		if o, _ := c.local(Plain(r.Name.Name)); o != nil {
+			c.ofParams(r, o.Type)
+		}
+	}
 	for i, p := range d.Params {
 		if !p.Mut || p.Kind == syntax.KwShared || c.silent() || c.unit.File.Translated {
 			continue
@@ -23,6 +28,9 @@ func (c *checker) mutParams(d *syntax.FnDecl) {
 			}
 		} else {
 			t = c.typQuietly(p.Type)
+		}
+		if c.ofParams(p, t) {
+			continue
 		}
 		in := t
 		for {
@@ -48,6 +56,21 @@ func (c *checker) mutParams(d *syntax.FnDecl) {
 			c.rule(p.Type, Error, "mut-parameter", "a `"+c.fmt(t)+"` is copied, so this parameter cannot be `mut`: return the new value instead")
 		}
 	}
+}
+
+// ofParams reports p, a parameter of type t that is `mut`, if it is of a `@[params]` struct: what is not given could not
+// be changed.
+func (c *checker) ofParams(p *syntax.Param, t Type) bool {
+	n, ok := c.under(deref(t)).(*Named)
+	if !ok {
+		return false
+	}
+	o := c.w.decl(c.pkg, n)
+	if o == nil || o.Kind != StructObj || !o.HasAttr("params") {
+		return false
+	}
+	c.rule(p.Type, Error, "mut-parameter", "`"+o.Name+"` is `@[params]`, so a parameter of it cannot be `mut`")
+	return true
 }
 
 // notMut reports the argument a if it is `mut` for a parameter that does not change it.

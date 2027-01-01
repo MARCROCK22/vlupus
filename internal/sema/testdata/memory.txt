@@ -1946,3 +1946,528 @@ fn main() {
 	b()
 	c()
 }
+-- stack_references.v --
+struct Point {
+mut:
+	x int
+}
+
+@[heap]
+struct Node {
+mut:
+	x int
+}
+
+struct Keeps {
+	at   &Point  = unsafe { nil }
+	node &Node   = unsafe { nil }
+	any  voidptr = unsafe { nil }
+}
+
+@[heap]
+struct Holds {
+	at &Point
+}
+
+fn keeps(p &Point, n &Node) {
+	a := p // ERROR `p` can refer to the stack of who calls, so only `unsafe` can keep it: make `Point` `@[heap]`, or use `unsafe { p }`
+	b := n
+	c := *p
+	d := unsafe { p }
+	println(a)
+	println(b)
+	println(c)
+	println(d)
+}
+
+fn stored(p &Point, n &Node) Keeps {
+	if p.x == 1 {
+		return Keeps{
+			any: p // ERROR `p` can refer to the stack of who calls, so only `unsafe` can keep it: make `Point` `@[heap]`, or use `unsafe { p }`
+		}
+	}
+	return Keeps{
+		at:   p // ERROR `p` can refer to the stack of who calls, so only `unsafe` can keep it: make `Point` `@[heap]`, or use `unsafe { p }`
+		node: n
+	}
+}
+
+fn held(p &Point) &Holds {
+	return &Holds{
+		at: p
+	}
+}
+
+fn (p &Point) own() {
+	q := p
+	println(q)
+}
+
+fn captured(p &Point) {
+	f := fn [p] () {
+		q := p // ERROR `p` can refer to the stack of who calls, so only `unsafe` can keep it: make `Point` `@[heap]`, or use `unsafe { p }`
+		println(q)
+	}
+	g := fn (p2 &Point) {
+		q := p2
+		println(q)
+	}
+	f()
+	g(p)
+}
+
+fn first(list []Node) &Node {
+	for n in list {
+		if n.x == 1 {
+			return &n // ERROR `n` goes away with the loop: declare it with `mut` to return a reference to the element
+		}
+	}
+	for mut n in list { // ERROR `list` is immutable: declare it with `mut` to change its elements
+		return &n
+	}
+	return &Node{}
+}
+
+fn count(list []Node) &int {
+	for i, n in list {
+		println(n)
+		return &i // ERROR `i` goes away with the loop: declare it with `mut` to return a reference to the element
+	}
+	a := 1
+	return &a
+}
+
+fn changed(mut p Point, mut n Node) &Point {
+	n.x++
+	return p // ERROR `p` can be in the stack of who calls: make `Point` `@[heap]` to return a reference to it
+}
+
+fn same(mut n Node) &Node {
+	n.x++
+	return n
+}
+
+fn given(mut p &Point) &Point {
+	p.x++
+	return p
+}
+
+fn in_generic[T](p &Point, t T) {
+	a := p
+	println(a)
+	println(t)
+}
+
+fn main() {
+	p := &Point{}
+	n := &Node{}
+	keeps(p, n)
+	println(stored(p, n))
+	println(held(p))
+	p.own()
+	captured(p)
+	println(first([]))
+	println(count([]))
+	mut q := Point{}
+	mut m := Node{}
+	println(changed(mut q, mut m))
+	println(same(mut m))
+	mut r := &Point{}
+	println(given(mut r))
+	in_generic(p, 1)
+}
+-- bound_methods.v --
+struct Point {
+	x int
+}
+
+@[heap]
+struct Node {
+	x int
+}
+
+struct Inside {
+	Point
+	at Point
+}
+
+fn (p &Point) by_reference() int {
+	return p.x
+}
+
+fn (p Point) by_value() int {
+	return p.x
+}
+
+fn (mut p Point) changing() int {
+	return p.x
+}
+
+fn (n &Node) of_heap() int {
+	return n.x
+}
+
+fn run(f fn () int) {
+	println(f())
+}
+
+fn make() &Point {
+	return &Point{}
+}
+
+fn of(p &Point) {
+	run(p.by_reference) // ERROR `by_reference` keeps a reference to a `Point` that can be in the stack: make it `@[heap]`, or use `unsafe { p.by_reference }`
+}
+
+fn main() {
+	p := Point{}
+	run(p.by_reference) // ERROR `by_reference` keeps a reference to a `Point` that can be in the stack: make it `@[heap]`, or use `unsafe { p.by_reference }`
+	run(p.by_value)
+	f := p.by_reference // ERROR `by_reference` keeps a reference to a `Point` that can be in the stack: make it `@[heap]`, or use `unsafe { p.by_reference }`
+	println(f())
+	println(p.by_reference())
+	g := unsafe { p.by_reference }
+	println(g())
+	mut q := Point{}
+	run(q.changing)
+	n := Node{}
+	run(n.of_heap)
+	a := &Point{}
+	run(a.by_reference)
+	b := a
+	run(b.by_reference)
+	c := make()
+	run(c.by_reference) // ERROR `by_reference` keeps a reference to a `Point` that can be in the stack: make it `@[heap]`, or use `unsafe { c.by_reference }`
+	run(Point{}.by_reference)
+	inside := Inside{}
+	run(inside.by_reference) // ERROR `by_reference` keeps a reference to a `Inside` that can be in the stack: make it `@[heap]`, or use `unsafe { inside.by_reference }`
+	run(inside.at.by_reference) // ERROR `by_reference` keeps a reference to a `Point` that can be in the stack: make it `@[heap]`, or use `unsafe { inside.at.by_reference }`
+	of(p)
+}
+-- option_references.v --
+interface Named {
+	x int
+}
+
+struct Point {
+	x int
+}
+
+type Place = Point
+type Any = Point | int
+
+struct Line {
+	from  ?Point
+	to    ?&Point
+	width ?int
+	named ?Named
+}
+
+@[params]
+struct Settings {
+	at ?Point
+}
+
+fn takes(p ?Point) {
+	println(p)
+}
+
+fn takes_reference(p ?&Point) {
+	println(p)
+}
+
+fn takes_named(n ?Named) {
+	println(n)
+}
+
+fn set(s Settings) {
+	println(s)
+}
+
+fn value(p &Point) Point {
+	if p.x == 1 {
+		return *p
+	}
+	return p // ERROR return value: expected `Point`, not `&Point`: return the value, with `*`
+}
+
+fn option(p &Point) ?Point {
+	return p // ERROR return value: expected `?Point`, not `&Point`: return the value, with `*`
+}
+
+fn result(p &Point) !Point {
+	return p
+}
+
+fn alias(p &Point) Place {
+	return p // ERROR return value: expected `Place`, not `&Point`: return the value, with `*`
+}
+
+fn sum(p &Point) Any {
+	return p // ERROR return value: expected `Any`, not `&Point`: return the value, with `*`
+}
+
+fn named(p &Point) ?Named {
+	return p
+}
+
+fn number(n &int) int {
+	return n // ERROR return value: expected `int`, not `&int`: return the value, with `*`
+}
+
+fn made() Point {
+	mut p := &Point{}
+	p = &Point{
+		x: 1
+	}
+	return p
+}
+
+fn main() {
+	p := Point{}
+	width := 1
+	o := ?Point(p)
+	println(Line{
+		from:  p
+		to:    &p
+		width: width
+	})
+	println(Line{
+		from:  &p // ERROR expected `?Point`, not `&Point`: give the value, with `*`
+		to:    o // ERROR expected `?&Point`, not `?Point`: that has no reference to what it holds
+		width: &width // ERROR expected `?int`, not `&int`: give the value, with `*`
+		named: &p // ERROR expected `?Named`, not `&Point`: give the value, with `*`
+	})
+	takes(p)
+	takes(&p) // ERROR expected `?Point`, not `&Point`: give the value, with `*`
+	takes_reference(&p)
+	takes_named(&p)
+	set(at: &p)
+	println(value(p))
+	println(option(p))
+	println(result(p)!)
+	println(alias(p))
+	println(sum(p))
+	println(named(p))
+	println(number(&width))
+	println(made())
+}
+-- unsafe_methods.v --
+interface Reader {
+	read() int
+}
+
+interface Raw {
+	@[unsafe]
+	read() int
+}
+
+struct Device {
+	x int
+}
+
+@[unsafe]
+fn (d Device) read() int {
+	return d.x
+}
+
+struct File {
+	x int
+}
+
+fn (f File) read() int {
+	return f.x
+}
+
+fn consume(r Reader) {
+	println(r.read())
+}
+
+fn consume_raw(r Raw) {
+	println(unsafe { r.read() })
+}
+
+fn counted() int {
+	mut static calls := 0 // ERROR only `unsafe` code can have `static` variables: put it in an `unsafe` block, or make the function `@[unsafe]`
+	calls++
+	return calls
+}
+
+@[unsafe]
+fn counted_unsafely() int {
+	mut static calls := 0
+	calls++
+	return calls
+}
+
+@[params]
+struct Settings {
+mut:
+	n int
+}
+
+fn change(mut s Settings) { // ERROR `Settings` is `@[params]`, so a parameter of it cannot be `mut`
+	s.n++
+}
+
+fn (mut s Settings) changed() { // ERROR `Settings` is `@[params]`, so a parameter of it cannot be `mut`
+	s.n++
+}
+
+fn main() {
+	consume(File{})
+	consume(Device{}) // ERROR `consume` expects `Reader` for `r`, not `Device`
+	consume_raw(Device{})
+	r := Raw(Device{})
+	consume(r) // ERROR `consume` expects `Reader` for `r`, not `Raw`
+	println(counted())
+	println(unsafe { counted_unsafely() })
+	unsafe {
+		static b := 2
+		println(b)
+	}
+	mut s := Settings{}
+	change(mut s)
+	s.changed()
+}
+
+fn change_generic[T](mut s Settings, t T) { // ERROR `Settings` is `@[params]`, so a parameter of it cannot be `mut`
+	s.n++
+	println(t)
+}
+-- zero_constants.v --
+struct Node {
+	x int
+}
+
+struct Holder {
+mut:
+	a &Node = unsafe { nil }
+}
+
+const zero = 0
+const one = 1
+
+fn take(n &Node) {
+	println(n.x)
+}
+
+fn give() &Node {
+	return voidptr(zero) // ERROR `voidptr(0)` is not a reference: the one to nothing is `unsafe { nil }`
+}
+
+fn main() {
+	println(&Node(voidptr(zero))) // ERROR a reference cannot be made of `voidptr(zero)`: the one to nothing is `unsafe { nil }`
+	println(&Node(one - 1)) // ERROR a reference cannot be made of `one - 1`: the one to nothing is `unsafe { nil }`
+	println(&Node(voidptr(one - one))) // ERROR a reference cannot be made of `voidptr(one - one)`: the one to nothing is `unsafe { nil }`
+	println(&int(voidptr(zero))) // ERROR a reference cannot be made of `voidptr(zero)`: the one to nothing is `unsafe { nil }`
+	println(&Node(voidptr(one)))
+	println(unsafe { &Node(voidptr(zero)) })
+	take(voidptr(zero)) // ERROR `voidptr(0)` is not a reference: the one to nothing is `unsafe { nil }`
+	take(voidptr(1 - 1)) // ERROR `voidptr(0)` is not a reference: the one to nothing is `unsafe { nil }`
+	mut h := Holder{
+		a: voidptr(zero) // ERROR `voidptr(0)` is not a reference: the one to nothing is `unsafe { nil }`
+	}
+	h.a = voidptr(zero) // ERROR `voidptr(0)` is not a reference: the one to nothing is `unsafe { nil }`
+	println(h)
+	println(give())
+}
+-- channel_places.v --
+struct Point {
+mut:
+	x int
+}
+
+struct Holder {
+mut:
+	at   &Point = unsafe { nil }
+	list []int
+	n    int
+}
+
+fn make() &Point {
+	return &Point{}
+}
+
+fn number() int {
+	return 1
+}
+
+fn send(ch chan mut Point, p &Point, h Holder, mut g Holder) {
+	a := &Point{}
+	ch <- a // ERROR `a` is immutable: declare it with `mut` to send it to who can change it
+	mut b := &Point{}
+	ch <- b
+	ch <- &Point{}
+	ch <- make()
+	ch <- p // ERROR `p` is immutable: declare it with `mut` to send it to who can change it
+	ch <- h.at // ERROR `h` is immutable: declare it with `mut` to send it to who can change it
+	ch <- g.at
+	ch <- a or { println(err) }
+}
+
+fn receive(ch chan int, refs chan &Point, h Holder, mut g Holder) {
+	mut n := 0
+	ch.try_pop(mut n)
+	ch.try_pop(mut g.n)
+	ch.try_pop(mut g.list[0])
+	ch.try_pop(mut h.n) // ERROR `try_pop` needs something that can change, to keep the value there: give it a `mut` variable
+	ch.try_pop(mut h.list[0]) // ERROR `try_pop` needs something that can change, to keep the value there: give it a `mut` variable
+	ch.try_pop(mut number()) // ERROR `try_pop` needs something that can change, to keep the value there: give it a `mut` variable
+	refs.try_pop(mut g.at)
+	refs.try_pop(mut make()) // ERROR `try_pop` needs something that can change, to keep the value there: give it a `mut` variable
+	mut m := map[string]int{}
+	ch.try_pop(mut m['a']) // ERROR `try_pop` needs something that can change, to keep the value there: give it a `mut` variable
+}
+
+fn elements(ch chan mut Point, m map[string]&Point) {
+	ch <- m['a'] or { return }
+}
+
+fn main() {
+	mut g := Holder{}
+	send(chan mut Point{cap: 9}, &Point{}, Holder{}, mut g)
+	receive(chan int{}, chan &Point{}, Holder{}, mut g)
+	elements(chan mut Point{}, map[string]&Point{})
+}
+-- elsewhere/elsewhere.v --
+module elsewhere
+
+pub struct Point {
+pub:
+	x int
+}
+
+pub type Any = Point | int
+
+pub fn sum(p &Point) Any {
+	return p
+}
+
+pub fn same(a &Any) Any {
+	return a
+}
+
+pub fn value(p &Point) Point {
+	return p // ERROR return value: expected `Point`, not `&Point`: return the value, with `*`
+}
+
+pub fn takes(a ?Any, p ?Point) {
+	println(a)
+	println(p)
+}
+-- sum_elsewhere.v --
+import elsewhere
+
+fn sum(p &elsewhere.Point) elsewhere.Any {
+	return p
+}
+
+fn main() {
+	p := &elsewhere.Point{}
+	println(sum(p))
+	println(elsewhere.sum(p))
+	println(elsewhere.same(elsewhere.sum(p)))
+	println(elsewhere.value(p))
+	elsewhere.takes(p, p) // ERROR expected `?elsewhere.Point`, not `&elsewhere.Point`: give the value, with `*`
+}

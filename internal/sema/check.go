@@ -208,6 +208,7 @@ type checker struct {
 	// ends is the last call to a function that never returns.
 	ends      *syntax.Call
 	self      *syntax.Param     // the receiver of the method being read
+	decl      *syntax.FnDecl    // the function being read
 	recv      Type              // what the last selector was applied to
 	locked    []string          // the paths that `lock` statements around have made mutable
 	reading   []bool            // which of them can only be read
@@ -1252,6 +1253,8 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 		}
 		s := c.open(d)
 		defer c.close(s)
+		defer func(old *syntax.FnDecl) { c.decl = old }(c.decl)
+		c.decl = d
 		if d.Static != nil {
 			if o := c.pkg.Lookup(d.Static.Name); o != nil {
 				c.use(d.Static, o)

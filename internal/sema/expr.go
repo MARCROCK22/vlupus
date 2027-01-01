@@ -161,7 +161,8 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 	case *syntax.Paren:
 		return c.exprValued(x.X, want)
 	case *syntax.Selector:
-		t, _ := c.selector(x, false)
+		t, m := c.selector(x, false)
+		c.boundMethod(x, m, c.recv)
 		t = c.wider(x, t, want)
 		return t
 	case *syntax.Call:
@@ -2069,8 +2070,11 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer *
 				if infer != nil {
 					unify(field.Type, got, infer.from)
 				}
-				c.assign(f.X, ft, got, "field `"+field.Name+"`")
+				if !c.behind(f.X, ft, got, true) {
+					c.assign(f.X, ft, got, "field `"+field.Name+"`")
+				}
 				c.uncopied(f.X, ft, "copied")
+				c.staysInside(f.X, ft, o)
 			}
 			placed++
 		default:
@@ -2143,11 +2147,17 @@ func (c *checker) fieldValue(f *syntax.Arg, n *Named, infer *inferred, arg bool)
 			c.checkField(f.Name, n, m.Obj)
 		}
 		got := c.wantedValue(f.X, m.Type, m.Obj, infer)
+		if !arg && c.behind(f.X, m.Type, got, true) {
+			return got, m.Obj
+		}
 		if !arg || null(f.X) == "" || !isAddress(c.under(m.Type)) {
 			c.assign(f.X, m.Type, got, "field `"+m.Name+"`")
 		}
 		c.holdsConstant(f.X, m.Obj)
 		c.uncopied(f.X, m.Type, "copied")
+		if o := c.w.decl(c.pkg, n); o != nil && !arg { // V does not look at those of a call
+			c.staysInside(f.X, m.Type, o)
+		}
 		return got, m.Obj
 	}
 	c.value(f.X, nil)
@@ -2751,7 +2761,15 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 				}()
 			}
 		}
+		if y != x.Y {
+			c.sure = y
+		}
 		got := c.value(y, alone(y, elem))
+		if ch, ok := c.base(t).(*Chan); ok && ch.Mut && y == x.Y && isAddress(c.under(got)) && c.safely() {
+			if id, ok := partOf(y).(*syntax.Ident); ok {
+				c.immutable(id, "send it to who can change it")
+			}
+		}
 		if (got != Nil || !c.besideNil(x, t, got)) && len(c.tparams) == 0 { // V does not look at it in generic code
 			c.assign(y, elem, got, "value sent")
 		}

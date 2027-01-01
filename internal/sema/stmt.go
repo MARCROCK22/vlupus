@@ -553,6 +553,7 @@ func (c *checker) define(s *syntax.DefineStmt) {
 			}
 			types[i] = c.initial(r, c.copied(r, t))
 			c.uncopied(r, t, "copied")
+			c.stays(r)
 			if types[i] == nil && c.choices(r) != nil { // a new variable can have any of them
 				types[i] = c.whole(r)
 			}
@@ -602,6 +603,9 @@ func (c *checker) define(s *syntax.DefineStmt) {
 		c.nameOf(v.Name)
 		o := c.bind(v.Name, VarObj, settle(types[i]), mut)
 		o.Node = v
+		if v.Kind == syntax.KwStatic && c.safely() && !c.fn.unsafe {
+			c.rule(v, Error, "unsafe", "only `unsafe` code can have `static` variables: put it in an `unsafe` block, or make the function `@[unsafe]`")
+		}
 		if c.shares() && len(s.Rhs) == len(s.Vars) {
 			c.takenUnlocked(s.Rhs[i])
 		}
@@ -611,6 +615,7 @@ func (c *checker) define(s *syntax.DefineStmt) {
 				c.share(o, s.Rhs[i])
 			}
 			c.aliased(o, s.Rhs[i])
+			o.made = c.isMade(s.Rhs[i])
 		}
 		o.used = failed || c.receiving // V does not look at what a select receives
 		o.locks = len(s.Rhs) == len(s.Vars) && holdsShared(s.Rhs[i])
@@ -1183,6 +1188,10 @@ func (c *checker) returnStmt(s *syntax.Return) {
 		t := c.exprValued(r, ret)
 		c.returned(r, ret)
 		if len(s.Results) == 1 {
+			c.outlives(r, ret)
+			if c.returnsReference(r, ret, t) {
+				break
+			}
 			c.assignReturn(r, ret, t)
 		}
 	}
@@ -1261,7 +1270,7 @@ func (c *checker) forIn(s *syntax.ForIn) {
 		c.loopRules(s, i)
 		o := c.bind(v.Name, VarObj, settle(t), v.Mut)
 		o.Node = v
-		o.ref = v.Mut && !made
+		o.ref, o.turns = v.Mut && !made, true
 		o.used = failed || s.Comptime
 	}
 	named := false // the type of the list has a name

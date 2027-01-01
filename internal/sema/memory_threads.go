@@ -72,6 +72,10 @@ func (c *checker) exchanged(x *syntax.Call, m *Object) {
 		}
 		return
 	}
+	if m.Name == "try_pop" && !c.isPlace(arg.X) && known(t) && (!isAddress(c.under(t)) || identical(t, ch.Elem)) {
+		c.rule(arg.X, Error, "mismatch", "`try_pop` needs something that can change, to keep the value there: give it a `mut` variable")
+		return
+	}
 	if !known(t) || t == Nil || t == None || t == IntLit && ch.Elem == Int || t == FloatLit && ch.Elem == F64 {
 		return
 	}
@@ -198,4 +202,24 @@ func (c *checker) staysIn(x syntax.Expr) bool {
 		return true
 	}
 	return !known(c.info.typeOf(x)) || c.isPointer(x) || c.isReference(x)
+}
+
+// isPlace reports whether a value can be kept in x, which is no name.
+func (c *checker) isPlace(x syntax.Expr) bool {
+	switch y := bare(x).(type) {
+	case *syntax.Unary, *syntax.Ident:
+		return true
+	case *syntax.Call, *syntax.StructLit:
+		return false
+	case *syntax.Index:
+		if _, ok := c.base(c.info.typeOf(y.X)).(*Map); ok {
+			return false
+		}
+	}
+	id, ok := partOf(x).(*syntax.Ident)
+	if !ok {
+		return true
+	}
+	o, _ := c.local(Plain(id.Name))
+	return o == nil || o.Mut || o.Magic
 }

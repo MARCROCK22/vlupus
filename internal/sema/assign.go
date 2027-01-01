@@ -617,6 +617,9 @@ func (c *checker) missingMember(n *Named, o *Object, t Type, done map[*Object]bo
 		if f == absent || !got.Method {
 			return m.Name
 		}
+		if got.Obj.Kind == MethodObj && got.Obj.HasAttr("unsafe") && !m.HasAttr("unsafe") {
+			return m.Name
+		}
 		want, have := subst(c.w.Signature(m), args), got.Type
 		if fw, ok := want.(*Fn); ok {
 			if fh, ok := have.(*Fn); ok && fh != nil {
