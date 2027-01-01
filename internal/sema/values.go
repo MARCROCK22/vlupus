@@ -687,7 +687,7 @@ func (c *checker) negates(x *syntax.Unary, t Type) bool {
 // index.
 func (c *checker) steps(x *syntax.Postfix, t Type) {
 	if x != c.enclosed && c.closes(x) { // V lets a `(x++)` be
-		c.rule(x, Warning, "operand", "`"+x.Op.String()+"` is a statement: write it in a line of its own")
+		c.rule(x, Warning, "statement", "`"+x.Op.String()+"` is a statement: write it in a line of its own")
 	}
 	if n := c.natureOf(x.X, t); n > aString || n == aChar {
 		c.reject(x, "operand", "`"+x.Op.String()+"` needs a number, not `"+c.fmt(settle(t))+"`")

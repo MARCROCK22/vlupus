@@ -2207,10 +2207,10 @@ fn sizes_old(a usize, b []isize, c &usize) usize { // WARNING `usize` is an old 
 
 fn steps(n u8, all []int) u8 {
 	mut i := n
-	drive(i++) // ERROR `++` is a statement: write it in a line of its own
-	drive(i--) // ERROR `--` is a statement: write it in a line of its own
-	drive(1 + i++) // ERROR `++` is a statement: write it in a line of its own
-	println(all[i++]) // ERROR `++` is a statement: write it in a line of its own
+	drive(i++) // WARNING `++` is a statement: write it in a line of its own
+	drive(i--) // WARNING `--` is a statement: write it in a line of its own
+	drive(1 + i++) // WARNING `++` is a statement: write it in a line of its own
+	println(all[i++]) // WARNING `++` is a statement: write it in a line of its own
 	println(i++ + 1)
 	j := i++
 	(i++)
