@@ -2254,7 +2254,7 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 		}
 		switch {
 		case c.shorter(e, elem, t):
-		case i > 0 && (wanted == nil || isFar(first) && identical(wanted, first)) && c.mixesReferences(e, first, t):
+		case i > 0 && (wanted == nil || isFar(first) && identical(wanted, first)) && c.mixesReferences(x.Elems[0], e, first, t):
 		case wanted == Voidptr && c.notAddress(e, t):
 		case wanted != nil:
 			c.assign(e, wanted, t, "element")
@@ -2545,6 +2545,9 @@ func (c *checker) builtin(x *syntax.Builtin, want Type) Type {
 		if x.Kind == syntax.KwSizeOf {
 			c.typed = a
 		}
+		if x.Kind == syntax.KwSizeOf || x.Kind == syntax.KwIsRefType { // V only wants the type of it
+			c.takesMut(a)
+		}
 		v := c.expr(a, want)
 		if i == 0 {
 			t = v
@@ -2812,7 +2815,7 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 	if compare {
 		want = nil
 	}
-	c.comparesMut(x)
+	c.beside = x
 	if want == nil && isShort(x.X) {
 		rt := c.gives(x.Y, nil)
 		lt := c.value(x.X, rt)

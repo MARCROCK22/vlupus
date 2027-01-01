@@ -3089,6 +3089,14 @@ fn allowed() {
 		println(i)
 	}
 	println(a)
+	mut point := Point{}
+	mut x := (mut point.x)
+	x++
+	mut whole := (mut shape as Point)
+	whole.x = x
+	mut again := ?Point(Point{})
+	same := mut maybe == mut again
+	println('${same} ${sizeof(mut x)}')
 }
 
 fn misplaced() {
@@ -3118,6 +3126,14 @@ fn misplaced() {
 		println('${mut n} ${b} ${c}') // ERROR `mut` means nothing here: leave it out
 	}
 	assert mut n == 1 // ERROR `mut` means nothing here: leave it out
+	mut point := Point{}
+	mut d := mut point.list // ERROR this list would share its elements with the field: use `clone()`
+	d << 1
+	mut table := {
+		'a': 1
+	}
+	mut e := mut table // ERROR a map is not copied by assigning it: use `clone()`, or a reference to it
+	e['b'] = 2
 }
 
 fn several(mut list []int) (int, []int) {
@@ -3705,7 +3721,25 @@ fn stored(mut kept Point, from &Point) {
 	println('${to} ${text} ${inner}')
 }
 
+fn held(n Named) {
+	mut list := []&Point{}
+	mut raw := []voidptr{}
+	if n is Point {
+		list << n
+		list << [n]
+		raw << n
+		println([&Point{}, n])
+		println([n, &Point{}])
+		println(Board{
+			points: [&Point{}, n]
+			raw:    [n]
+		})
+		println(raw.len)
+	}
+}
+
 fn main() {
+	held(Point{})
 	appends()
 	literals()
 	mut p := Point{}

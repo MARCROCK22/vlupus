@@ -442,26 +442,11 @@ func (c *checker) misplacedMut(x *syntax.MutExpr) bool {
 		return false
 	}
 	o, _ := c.local(Plain(id.Name))
-	if o == nil {
+	if o == nil || c.beside != nil && (c.beside.X == x || c.beside.Y == x) && isOption(c.option(o.Type)) { // mut o != none
 		return false
 	}
 	c.rule(syntax.Span{P: x.P, E: x.P + int32(len("mut"))}, Error, "mut", "`mut` means nothing here: leave it out")
 	return true
-}
-
-// comparesMut notes that V takes the `mut` of an option beside an operator.
-func (c *checker) comparesMut(x *syntax.Binary) {
-	for _, y := range [...]syntax.Expr{x.X, x.Y} {
-		m, ok := y.(*syntax.MutExpr)
-		if !ok {
-			continue
-		}
-		if id, ok := m.X.(*syntax.Ident); ok {
-			if o, _ := c.local(Plain(id.Name)); o != nil && isOption(c.option(o.Type)) {
-				c.mayMut = m
-			}
-		}
-	}
 }
 
 // givesMut reports the `mut` before the value of f, a field of a literal.

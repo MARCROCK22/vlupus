@@ -442,6 +442,9 @@ func (c *checker) copies(x syntax.Expr, t Type, mut bool) {
 	if _, ok := c.under(t).(*Map); !ok {
 		return
 	}
+	if m, ok := x.(*syntax.MutExpr); ok {
+		x = m.X
+	}
 	of := bare(x)
 	switch y := of.(type) {
 	case *syntax.Ident:
@@ -478,6 +481,8 @@ func (c *checker) ofLocal(x syntax.Expr) bool {
 	case *syntax.Index: // not what a map or a slice gives
 		return !cuts(x) && elemOf(c.under(c.info.typeOf(x.X))) != nil && c.ofLocal(x.X)
 	case *syntax.Paren:
+		return c.ofLocal(x.X)
+	case *syntax.MutExpr:
 		return c.ofLocal(x.X)
 	}
 	return false
@@ -549,8 +554,10 @@ func (c *checker) define(s *syntax.DefineStmt) {
 	switch {
 	case len(s.Rhs) == len(s.Vars):
 		for i, r := range s.Rhs {
-			if _, inside := r.(*syntax.Paren); s.Vars[i].Mut && !inside {
-				c.takesMut(r)
+			if s.Vars[i].Mut {
+				if _, alone := bare(r).(*syntax.MutExpr); !alone || r == bare(r) { // V refuses `mut a := (mut b)`
+					c.takesMut(r)
+				}
 			}
 			t := c.exprValued(r, nil)
 			c.notType(r, t)

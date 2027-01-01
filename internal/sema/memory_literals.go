@@ -285,9 +285,9 @@ func (c *checker) castsText(x *syntax.Call, to Type) {
 	c.rule(x, Error, "cast", "a string cannot be cast to `"+c.fmt(to)+"`: what it has is in its field `str`")
 }
 
-// mixesReferences reports e, an element of type t of a list, if the first one, of type first, is a reference and it is not, or
+// mixesReferences reports e, an element of type t of a list, if one, the first, of type first, is a reference and it is not, or
 // the other way around.
-func (c *checker) mixesReferences(e syntax.Expr, first, t Type) bool {
+func (c *checker) mixesReferences(one, e syntax.Expr, first, t Type) bool {
 	if !known(first) || !known(t) || !c.plainlyOrUnsafe() {
 		return false
 	}
@@ -300,7 +300,7 @@ func (c *checker) mixesReferences(e syntax.Expr, first, t Type) bool {
 	default:
 		return false
 	}
-	if v := c.variable(e); v != nil && v.Refers() { // V takes what it refers to
+	if v := c.variable(e); v != nil && v.Refers() || c.fromInterface(e) || c.fromInterface(one) { // V takes what it refers to
 		return false
 	}
 	c.errorf(e, "mismatch", "this array holds `"+c.fmt(settle(first))+"`, not `"+c.fmt(settle(t))+"`")
@@ -312,13 +312,13 @@ func (c *checker) notFar(x syntax.Expr, elem, t Type, list *Array) bool {
 	if elem == nil || !isAddress(c.under(elem)) || !known(t) || !c.plainlyOrUnsafe() {
 		return false
 	}
-	if v := c.variable(x); v != nil && v.Refers() {
+	if v := c.variable(x); v != nil && v.Refers() || c.fromInterface(x) {
 		return false
 	}
 	p, ok := c.under(elem).(*Pointer)
 	given := t
 	if l, isLit := bare(x).(*syntax.ArrayLit); isLit && !l.Fixed && len(l.Elems) > 0 { // the elements of a list go in one by one
-		if v := c.variable(l.Elems[0]); v != nil && v.Refers() {
+		if v := c.variable(l.Elems[0]); v != nil && v.Refers() || c.fromInterface(l.Elems[0]) {
 			return false
 		}
 		if one := c.info.typeOf(l.Elems[0]); ok && known(one) && identical(p.Elem, one) {
@@ -347,7 +347,7 @@ func (c *checker) notFar(x syntax.Expr, elem, t Type, list *Array) bool {
 
 // notAddress reports e, an element of type t of a list of `voidptr`, if it is something else. V makes no reference of it.
 func (c *checker) notAddress(e syntax.Expr, t Type) bool {
-	if !known(t) || !c.plainlyOrUnsafe() {
+	if !known(t) || !c.plainlyOrUnsafe() || c.fromInterface(e) {
 		return false
 	}
 	switch u := c.under(t).(type) {

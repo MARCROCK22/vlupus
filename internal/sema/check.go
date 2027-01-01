@@ -203,6 +203,7 @@ type checker struct {
 	typed    syntax.Expr          // what is a type, although it is written like a value
 	asked    syntax.Expr          // what an `or`, a `!` or a `?` is for
 	mayMut   syntax.Expr          // a `mut x` in a place where V takes one
+	beside   *syntax.Binary       // the last operator
 	spawning syntax.Expr          // the call that runs in another thread
 	sure     syntax.Expr          // an element of a map that is assigned to, or only used if it is there
 	pointing map[*Object]bool     // whether a struct has references in it
