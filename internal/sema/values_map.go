@@ -37,7 +37,9 @@ func (c *checker) entries(x *syntax.MapLit) {
 			if k.Prefix != 0 || len(k.Parts) > 0 {
 				continue
 			}
-			key = c.source(k)
+			if key = c.source(k); len(key) < 2 {
+				continue // one that is being written
+			}
 			key = key[1 : len(key)-1]
 		case *syntax.Lit:
 			if k.Kind != syntax.Number {

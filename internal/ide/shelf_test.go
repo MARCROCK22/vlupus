@@ -18,11 +18,11 @@ import (
 )
 
 // plainMatch says what fits must say.
-func plainMatch(typed, name string) (score int, ok bool) {
+func plainMatch(typed, name, lower string) (score int, ok bool) {
 	if strings.HasPrefix(name, typed) {
 		return 0, true
 	}
-	t, n := strings.ToLower(typed), strings.ToLower(name)
+	t, n := strings.ToLower(typed), lower
 	switch {
 	case strings.HasPrefix(n, t):
 		return 1, true
@@ -45,28 +45,28 @@ func plainMatch(typed, name string) (score int, ok bool) {
 func plainCollect(typed string, sources []source, looses []loose) (out []Choice, partial bool) {
 	type entry struct {
 		Choice
+		name        string // what it is found by, which may be less than the label
 		rank, score int
 	}
 	var all []entry
-	add := func(it Choice, rank int) {
-		if score, ok := plainMatch(typed, it.Label); ok {
-			all = append(all, entry{it, rank, score})
-		}
-	}
 	for _, s := range sources {
 		for i := range s.names {
 			if s.keep != nil && !s.keep(s.objs[i]) {
+				continue
+			}
+			score, ok := plainMatch(typed, s.names[i], s.lower[i])
+			if !ok {
 				continue
 			}
 			it := s.build(i)
 			if s.swap != nil {
 				it = s.swap(it)
 			}
-			add(Choice{it, s.edits}, s.rank)
+			all = append(all, entry{Choice{it, s.edits}, s.names[i], s.rank, score})
 		}
 	}
 	for _, l := range looses { // that of a.name may be the one of its name alone
-		all = append(all, entry{l.Choice, l.rank, l.score})
+		all = append(all, entry{l.Choice, l.Label, l.rank, l.score})
 	}
 	slices.SortStableFunc(all, func(a, b entry) int {
 		if a.score != b.score {
@@ -74,7 +74,7 @@ func plainCollect(typed string, sources []source, looses []loose) (out []Choice,
 		} else if a.rank != b.rank {
 			return a.rank - b.rank
 		}
-		return strings.Compare(a.Label, b.Label)
+		return strings.Compare(a.name, b.name)
 	})
 	type look struct {
 		label, detail string
@@ -163,7 +163,7 @@ func TestCollect(t *testing.T) {
 		for range r.IntN(20) {
 			it, have := &Item{Label: word(6), Detail: "xyz"[r.IntN(3):][:1]}, len(c.loose)
 			c.add(it, r.IntN(4))
-			if score, ok := plainMatch(c.prefix, it.Label); ok != (len(c.loose) > have) || ok && c.loose[have].score != score {
+			if score, ok := plainMatch(c.prefix, it.Label, strings.ToLower(it.Label)); ok != (len(c.loose) > have) || ok && c.loose[have].score != score {
 				t.Errorf("round %d: %q for %q is not %d, %v", round, it.Label, c.prefix, score, ok)
 			}
 		}
