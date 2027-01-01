@@ -4440,3 +4440,78 @@ fn main() {
 		println(4)
 	}
 }
+-- sizes_of_arrays_that_are_declared.v --
+const max = 4
+const name = 'four'
+const list = [1, 2]
+
+fn size() int {
+	return 2
+}
+
+struct Buffer {
+	a [max]int
+	b [max * 2][max]u8
+	c [name]int // ERROR the size of the array must be a constant integer: this is a `string`
+	d [list]int // ERROR the size of the array must be a constant integer: this is a `[]int`
+	e [list.len]int // ERROR the size of the array must be a constant integer: V does not count the elements of `list` for this
+	f [mxa]int // ERROR the size of the array must be a constant integer: `mxa` does not exist
+	g [size()]int // ERROR the size of the array must be a constant integer: a function gives it
+	h [-1]int // ERROR an array cannot have -1 elements
+	i [int]string // ERROR `int` is a type, and not a number of elements: a map is a `map[int]string`
+	j [sizeof(int)]u8
+}
+
+type Row = [widht]int // ERROR the size of the array must be a constant integer: `widht` does not exist
+
+fn first(row [widht]int) int { // ERROR the size of the array must be a constant integer: `widht` does not exist
+	return row[0]
+}
+
+fn main() {
+	println(Buffer{})
+	println(first([1, 2]!))
+}
+-- what_one_of_its_types_holds.v --
+type Exact = int | string
+type Loose = bool | f64
+type Any = Exact | Loose
+
+struct Holder {
+mut:
+	any Any
+}
+
+interface Counts {
+mut:
+	add()
+}
+
+struct Shared {
+mut:
+	n int
+}
+
+fn (shared s Shared) add() {
+	lock s {
+		s.n++
+	}
+}
+
+struct Empty[T] {
+	item T = T{} // ERROR a field cannot be a `T{}` by default: leave it out, which gives the same, or write it where the struct is made
+}
+
+fn main() {
+	mut h := Holder{
+		any: 1
+	}
+	h.any = Exact(2)
+	h.any = 'two' // ERROR assignment: `Any` holds a `string` only inside of `Exact`: convert it, as in `Exact('two')`
+	mut all := [Any(1), 'b', true]
+	all << 2.5
+	all[0] = 2 // ERROR assignment: `Any` holds a `int` only inside of `Exact`: convert it, as in `Exact(2)`
+	println('${h} ${all} ${Empty[int]{}}')
+	mut c := Counts(Shared{}) // ERROR `Shared` does not implement `Counts`: its method `add` has a `shared` receiver, which no interface asks for
+	c.add()
+}

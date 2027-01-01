@@ -1,6 +1,7 @@
 package sema
 
 import (
+	"math"
 	"strconv"
 
 	"github.com/MARCROCK22/vlupus/internal/syntax"
@@ -126,11 +127,11 @@ func (c *checker) position(x syntax.Expr, t, u Type, gated, end, told bool) bool
 func (c *checker) madeList(x *syntax.StructLit, l *syntax.ArrayType, t Type) {
 	c.hashable(x.Type, t)
 	if l.Len != nil {
-		c.size(l.Len, true)
+		c.size(l.Len, 1)
 	}
 	for in, ok := l.Elem.(*syntax.ArrayType); ok; in, ok = in.Elem.(*syntax.ArrayType) {
 		if in.Len != nil {
-			c.size(in.Len, false)
+			c.size(in.Len, math.MinInt64)
 		}
 	}
 	for i, f := range x.Fields {
@@ -190,9 +191,9 @@ func inParens(x syntax.Expr) bool {
 	return ok
 }
 
-// size looks at how many elements an array of a fixed size has. V only wants to know of those
-// inside of others that it is constant.
-func (c *checker) size(x syntax.Expr, outer bool) {
+// size looks at how many elements an array of a fixed size has, which are least or more. V only wants to
+// know of those inside of others that it is constant.
+func (c *checker) size(x syntax.Expr, least int64) {
 	why := ""
 	switch y := x.(type) {
 	case *syntax.Ident:
@@ -208,8 +209,10 @@ func (c *checker) size(x syntax.Expr, outer bool) {
 	}
 	if why == "" {
 		if n, ok := c.constInt(x); ok {
-			if n <= 0 && outer {
+			if n < least && least > 0 {
 				c.mistake(x, "size", "an array of a fixed size has one element at least, not "+strconv.FormatInt(n, 10))
+			} else if n < least {
+				c.mistake(x, "size", "an array cannot have "+strconv.FormatInt(n, 10)+" elements")
 			}
 			return
 		}
@@ -218,6 +221,15 @@ func (c *checker) size(x syntax.Expr, outer bool) {
 		}
 	}
 	c.mistake(x, "size", "the size of the array must be a constant integer: "+why)
+}
+
+// hasBuiltin reports whether x asks for a `sizeof` or the like.
+func hasBuiltin(x syntax.Expr) (found bool) {
+	syntax.Walk(x, func(n syntax.Node) bool {
+		found = found || isA[*syntax.Builtin](n)
+		return !found
+	})
+	return found
 }
 
 // unknownName reports whether nothing is called as x.
@@ -243,6 +255,13 @@ func (c *checker) varies(x syntax.Expr) (why string) {
 				if f, ok := call.Fn.(*syntax.Ident); ok && !IsBasic(f.Name) && c.lookup(f.Name) != nil && c.lookup(f.Name).Kind == FnObj {
 					return "a function gives `" + y.Name + "`"
 				}
+			}
+		}
+	}
+	if sel, ok := x.(*syntax.Selector); ok && sel.Sel.Name == "len" {
+		if id, ok := sel.X.(*syntax.Ident); ok {
+			if o := c.lookup(Plain(id.Name)); o != nil && o.Kind == ConstObj && isList(c.base(c.typeQuietly(id))) {
+				return "V does not count the elements of `" + id.Name + "` for this"
 			}
 		}
 	}

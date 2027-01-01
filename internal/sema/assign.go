@@ -56,9 +56,16 @@ func (c *checker) assign(x syntax.Expr, to, from Type, what string) {
 	if (from == IntLit || isNumber(c.under(from))) && c.notReference(x, to, from, what) {
 		return
 	}
+	if from == Nil && strings.HasPrefix(what, "field `") && c.isInterface(to) { // V leaves it without a value
+		return
+	}
 	if c.assignable(to, from) {
 		if to == Voidptr && c.noAddress(x, from, what) {
 			c.errorf(x, "mismatch", what+": expected a pointer, not `"+c.fmt(settle(from))+"`")
+			return
+		}
+		if in := c.heldDeeper(to, from); in != nil && what == "assignment" && c.plain() { // V looks deeper everywhere else
+			c.errorf(x, "mismatch", what+": `"+c.fmt(to)+"` holds a `"+c.fmt(settle(from))+"` only inside of `"+c.fmt(in)+"`: convert it, as in `"+c.fmt(in)+"("+c.text(x)+")`")
 			return
 		}
 		if !c.converts(x, to, from, what) {
@@ -762,6 +769,32 @@ func (c *checker) sumHolds(n *Named, t Type) bool {
 		return c.sumHoldsNumber(n, u, false, map[*Object]bool{})
 	}
 	return c.isVariant(n, t, map[*Object]bool{})
+}
+
+// heldDeeper returns the sum type that holds a value of type t and is one of those of the sum type to, if to
+// has no other place for it.
+func (c *checker) heldDeeper(to, t Type) (in Type) {
+	n, ok := c.under(to).(*Named)
+	if !ok || !c.isSum(n) || !known(t) || identical(n, c.under(t)) {
+		return nil
+	}
+	o := c.w.decl(c.pkg, n)
+	args, exact := typeArgs(o.TypeParams(), n.Args), false
+	for _, v := range c.w.info(o).variants {
+		v = subst(v, args)
+		u, sum := c.under(v).(*Named)
+		switch {
+		case !known(v) || identical(c.under(v), c.under(t)):
+			return nil
+		case sum && c.isSum(u):
+			if own := c.isVariant(u, settle(t), map[*Object]bool{}); own && !exact || in == nil && c.sumHolds(u, t) {
+				in, exact = v, own
+			}
+		case c.assignable(v, t):
+			return nil
+		}
+	}
+	return in
 }
 
 // sumHoldsList reports whether V lets a list of type t be assigned to one of the type to, a sum

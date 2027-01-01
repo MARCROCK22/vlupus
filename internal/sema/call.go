@@ -912,9 +912,17 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 	if c.noneForName(a.X, pt, at, "argument") {
 		return
 	}
-	if _, face := c.iface(pt); face != nil && c.plain() && !a.Mut { // V takes it only where it is kept
-		if _, isFn := c.under(at).(*Fn); isFn {
-			c.errorf(a.X, "mismatch", "`"+name+"` expects `"+c.fmt(pt)+"`, not `"+c.fmt(at)+"`: a function implements no interface")
+	if n, face := c.iface(deref(pt)); face != nil && c.plain() { // V takes these where they are kept
+		why := ""
+		if isA[*Fn](c.under(at)) && !isPointer(pt) && !a.Mut {
+			why = "a function implements no interface"
+		} else if isA[*Array](at) || isA[*Map](at) {
+			if in := (&proof{env: c.env, bound: map[string]Type{}}).demands(n, face); len(in) > 0 && !slices.ContainsFunc(in, func(m Member) bool { return m.Method }) {
+				why = "what a list or a map has does not count in a call: convert it, as in `" + c.fmt(pt) + "(" + c.text(a.X) + ")`"
+			}
+		}
+		if why != "" {
+			c.errorf(a.X, "mismatch", "`"+name+"` expects `"+c.fmt(pt)+"`, not `"+c.fmt(at)+"`: "+why)
 			return
 		}
 	}

@@ -1079,10 +1079,10 @@
 -	@@interface Source { len u8 }⏎fn main() { println(Source('test').len) }
 -	@@interface Source { str() string }⏎fn main() { println(Source('test').str()) }
 -	@@interface Source { len int }⏎fn main() { println(Source([1]).len) }
-2:28 `[]int` does not implement `Source`: for an interface, it has no field `len`	@@interface Source { len string }⏎fn main() { println(Source([1]).len) }
+2:28 `[]int` does not implement `Source`: its field `len` should be a `string`	@@interface Source { len string }⏎fn main() { println(Source([1]).len) }
 -	@@interface Source { data voidptr }⏎fn main() { println(Source([1]).data) }
-2:28 `[]int` does not implement `Source`: for an interface, it has no field `data`	@@interface Source { data int }⏎fn main() { println(Source([1]).data) }
-2:28 `map[string]int` does not implement `Source`: for an interface, it has no field `len`	@@interface Source { len bool }⏎fn main() { println(Source({'a': 1}).len) }
+2:28 `[]int` does not implement `Source`: its field `data` should be a `int`	@@interface Source { data int }⏎fn main() { println(Source([1]).data) }
+2:28 `map[string]int` does not implement `Source`: its field `len` should be a `bool`	@@interface Source { len bool }⏎fn main() { println(Source({'a': 1}).len) }
 2:9 cannot compare `[]int` with `[]string`	println([1] == ['a'])
 -	println([1] == [1.5])
 -	println([1]! == [1]!)
@@ -2441,9 +2441,9 @@
 11:7 cannot append `map[string]int` to `[]St`	@@interface St { str() string }⏎struct Aa {}⏎struct Ab {}⏎fn (a Ab) str() string { return '' }⏎enum En { a }⏎type Su = int | string⏎type Al = int⏎type Fa = fn ()⏎interface Ot {}⏎fn main() { mut a := []St{}⏎ a << map[string]int{} }
 10:20 return value: expected `St`, not `map[string]int`: for an interface, it has no method `str`	@@interface St { str() string }⏎struct Aa {}⏎struct Ab {}⏎fn (a Ab) str() string { return '' }⏎enum En { a }⏎type Su = int | string⏎type Al = int⏎type Fa = fn ()⏎interface Ot {}⏎fn f() St { return map[string]int{} }⏎fn main() { f() }
 11:25 field `s`: expected `St`, not `map[string]int`: for an interface, it has no method `str`	@@interface St { str() string }⏎struct Aa {}⏎struct Ab {}⏎fn (a Ab) str() string { return '' }⏎enum En { a }⏎type Su = int | string⏎type Al = int⏎type Fa = fn ()⏎interface Ot {}⏎struct Ho { s St }⏎fn main() { _ := Ho{ s: map[string]int{} } }
-3:18 `take` expects `Tr` for `v`, not `[]int`: for an interface, it has no field `len`	@@interface Tr { len int }⏎fn take(v Tr) { _ = v }⏎fn main() { take([1]) }
+3:18 `take` expects `Tr`, not `[]int`: what a list or a map has does not count in a call: convert it, as in `Tr([1])`	@@interface Tr { len int }⏎fn take(v Tr) { _ = v }⏎fn main() { take([1]) }
 -	@@interface Tr { len int }⏎fn take(v Tr) { _ = v }⏎fn main() { take('a') }
-3:18 `take` expects `Tr` for `v`, not `map[string]int`: for an interface, it has no field `len`	@@interface Tr { len int }⏎fn take(v Tr) { _ = v }⏎fn main() { take({'a': 1}) }
+3:18 `take` expects `Tr`, not `map[string]int`: what a list or a map has does not count in a call: convert it, as in `Tr({'a': 1})`	@@interface Tr { len int }⏎fn take(v Tr) { _ = v }⏎fn main() { take({'a': 1}) }
 -	@@interface Tr { to_upper() string }⏎fn take(v Tr) { _ = v }⏎fn main() { take('a') }
 -	@@type Ba = []int⏎fn (b Ba) hey() int { return 1 }⏎interface Tr { hey() int }⏎fn take(v Tr) { _ = v }⏎fn main() { take(Ba([1])) }
 -	@@type Ba = []int⏎fn (b Ba) str() string { return '' }⏎interface Tr { str() string }⏎fn take(v Tr) { _ = v }⏎fn main() { take(Ba([1])) }
@@ -2475,7 +2475,7 @@
 4:16 `take` expects `Tr` for `v`, not `voidptr`: nobody knows what it points to	@@interface Tr { str() string }⏎fn take(v Tr) { _ = v }⏎fn main() { p := voidptr(1)⏎ unsafe { take(p) } }
 2:20 field default: expected `Tr`, not `voidptr`: only a reference, as `&Tr`, can be `nil`	@@interface Tr { str() string }⏎struct Ho { t Tr = unsafe { nil } }⏎fn main() { println(Ho{}) }
 -	@@interface Tr { str() string }⏎struct Ho { t &Tr = unsafe { nil } }⏎fn main() { println(Ho{}) }
-3:29 field `t`: expected `Tr`, not `voidptr`: only a reference, as `&Tr`, can be `nil`	@@interface Tr { str() string }⏎struct Ho { mut: t Tr }⏎fn main() { mut h := Ho{ t: unsafe { nil } }⏎ h.t = unsafe { nil } }
+4:8 assignment: expected `Tr`, not `voidptr`: only a reference, as `&Tr`, can be `nil`	@@interface Tr { str() string }⏎struct Ho { mut: t Tr }⏎fn main() { mut h := Ho{ t: unsafe { nil } }⏎ h.t = unsafe { nil } }
 4:8 assignment: expected `Tr`, not `voidptr`: only a reference, as `&Tr`, can be `nil`	@@interface Tr { str() string }⏎struct Ho { mut: t Tr }⏎fn main() { mut h := Ho{ t: 1 }⏎ h.t = unsafe { nil } }
 5:8 assignment: expected `Tr`, not `voidptr`: nobody knows what it points to	@@interface Tr { str() string }⏎struct Ho { mut: t Tr }⏎fn main() { p := voidptr(1)⏎ mut h := Ho{ t: 1 }⏎ h.t = p }
 5:17 assignment: expected `Tr`, not `voidptr`: nobody knows what it points to	@@interface Tr { str() string }⏎struct Ho { mut: t Tr }⏎fn main() { p := voidptr(1)⏎ mut h := Ho{ t: 1 }⏎ unsafe { h.t = p } }
@@ -2584,3 +2584,146 @@
 4:37 `g` expects `string` for `s`, not `int`, when `T` is `int`	@@struct Am { a string⏎ b int }⏎fn g(s string) int { return 1 }⏎fn cv[T](num T) Am { return Am{b: g(num)} }⏎fn main() { println(cv(3)) }
 3:35 `-` needs a number, not `string`, when `T` is `string`	@@struct Am { a string⏎ b int }⏎fn cv[T](num T) Am { return Am{b: -num} }⏎fn main() { println(cv('a')) }
 3:39 `string` has no field or method `x`, when `T` is `string`	@@struct Am { a string⏎ b int }⏎fn cv[T](num T) Am { return Am{b: num.x} }⏎fn main() { println(cv('a')) }
+3:15 `f` expects `Source`, not `[]int`: what a list or a map has does not count in a call: convert it, as in `Source([1])`	@@interface Source { len int }⏎fn f(s Source) {}⏎fn main() { f([1]) }
+-	@@interface Source { len int }⏎fn f() Source { return [1] }⏎fn main() { f() }
+-	@@interface Source { len int }⏎fn main() { mut a := Source('a')⏎ a = [1]⏎ println(a) }
+2:25 `[]int` does not implement `Source`: for an interface, it has no method `str`	@@interface Source { str() string }⏎fn main() { a := Source([1])⏎ println(a) }
+2:25 `chan int` does not implement `Source`: for an interface, it has no field `len`	@@interface Source { len int }⏎fn main() { a := Source(chan int{})⏎ println(a) }
+2:25 `[1]int` does not implement `Source`: for an interface, it has no field `len`	@@interface Source { len int }⏎fn main() { a := Source([1]!)⏎ println(a) }
+2:25 `[1]int` does not implement `Source`: for an interface, it has no field `len`	@@interface Source { len string }⏎fn main() { a := Source([1]!)⏎ println(a) }
+3:25 `[]int` does not implement `Source`: for an interface, it has no method `str`	@@interface Source { len int⏎ str() string }⏎fn main() { a := Source([1])⏎ println(a) }
+3:15 `f` expects `Source`, not `map[string]int`: what a list or a map has does not count in a call: convert it, as in `Source({'a': 1})`	@@interface Source { len int }⏎fn f(s Source) {}⏎fn main() { f({'a': 1}) }
+-	@@interface Source { len int }⏎fn f(s Source) {}⏎fn main() { f(Source([1])) }
+3:15 `f` expects `&Source`, not `[]int`: what a list or a map has does not count in a call: convert it, as in `&Source([1])`	@@interface Source { len int }⏎fn f(s &Source) {}⏎fn main() { f([1]) }
+3:15 `f` expects `Source`, not `[]int`: what a list or a map has does not count in a call: convert it, as in `Source([1])`	@@interface Source { len int }⏎fn f(s ...Source) {}⏎fn main() { f([1]) }
+4:8 `f` expects `Source`, not `[]int`: what a list or a map has does not count in a call: convert it, as in `Source(a)`	@@interface Source { len int }⏎fn f(mut s Source) {}⏎fn main() { mut a := [1]⏎ f(mut a) }
+-	@@interface Source { mut: len int }⏎fn main() { println(Source([1]).len) }
+2:28 `[]int` does not implement `Source`: it has no field `size`	@@interface Source { size int }⏎fn main() { println(Source([1]).size) }
+2:24 return value: expected `Source`, not `[]int`: it has no field `size`	@@interface Source { size int }⏎fn f() Source { return [1] }⏎fn main() { f() }
+-	@@interface Tr { str() string }⏎struct Ho { t Tr }⏎fn main() { h := Ho{ t: unsafe { nil } }⏎ println(h) }
+4:14 field `t`: expected `Tr`, not `voidptr`: nobody knows what it points to	@@interface Tr { str() string }⏎struct Ho { t Tr }⏎fn main() { p := voidptr(1)⏎ h := Ho{ t: p }⏎ println(h) }
+4:14 field `t`: expected `Tr`, not `voidptr`: nobody knows what it points to	@@interface Tr { str() string }⏎struct Ho { t Tr }⏎fn main() { p := voidptr(1)⏎ h := Ho{ t: unsafe { p } }⏎ println(h) }
+-	@@interface Tr { str() string }⏎struct Ho { t Tr }⏎fn main() { h := Ho{ unsafe { nil } }⏎ println(h) }
+3:25 field `t`: expected `?Tr`, not `voidptr`	@@interface Tr { str() string }⏎struct Ho { t ?Tr }⏎fn main() { h := Ho{ t: unsafe { nil } }⏎ println(h) }
+-	@@interface Tr { str() string }⏎struct Ho { t Tr }⏎fn main() { h := unsafe { Ho{ t: nil } }⏎ println(h) }
+2:26 this array holds `Tr`, not `voidptr`	@@interface Tr { str() string }⏎fn main() { h := [Tr(1), unsafe { nil }]⏎ println(h) }
+3:11 assignment: expected `Tr`, not `voidptr`: only a reference, as `&Tr`, can be `nil`	@@interface Tr { str() string }⏎fn main() { mut h := {'a': Tr(1)}⏎ h['a'] = unsafe { nil }⏎ println(h) }
+3:9 assignment: expected `Tr`, not `voidptr`: only a reference, as `&Tr`, can be `nil`	@@interface Tr { str() string }⏎fn main() { mut h := [Tr(1)]⏎ h[0] = unsafe { nil }⏎ println(h) }
+-	@@interface Tr { str() string }⏎@[params]⏎struct Op { t Tr }⏎fn f(o Op) {}⏎fn main() { f(t: unsafe { nil }) }
+3:2 `<<` cannot be used with `nil`: it can only be compared with `==` and `!=`	@@interface Tr { str() string }⏎fn main() { mut h := [Tr(1)]⏎ h << unsafe { nil }⏎ println(h) }
+-	@@fn type_name_of[U]() string { return typeof[U]().name }⏎fn p[T](val T) string { $if T is &V { return type_name_of[V]() } $else { return '' } }⏎fn main() { println(p(&[1])) }
+-	@@fn type_name_of[U]() string { return typeof[U]().name }⏎fn p[T](val T) string { $if T is map[K]V { a := fn () { println(type_name_of[V]()) }⏎ a() } return '' }⏎fn main() { println(p({'a': 1})) }
+1:13 `P` is not a type parameter of this function	@@fn p[T](val P) string { a := P(1)⏎ return '' }⏎fn main() { println(p[int](1)) }
+-	@@fn p[T](val T) string { $match T { []V { println(typeof[V]().name) } $else {} } return '' }⏎fn main() { println(p([1])) }
+5:14 `Co` does not implement `Ta`: its method `incr` has a `shared` receiver, which no interface asks for	@@interface Ta { mut: incr() }⏎struct Co { mut: n int }⏎fn (shared c Co) incr() { lock c { c.n++ } }⏎fn main() { shared c := Co{}⏎ mut t := Ta(c)⏎ t.incr() }
+6:8 `u` expects `Ta` for `t`, not `Co`: its method `incr` has a `shared` receiver, which no interface asks for	@@interface Ta { mut: incr() }⏎struct Co { mut: n int }⏎fn (shared c Co) incr() { lock c { c.n++ } }⏎fn u(mut t Ta) { t.incr() }⏎fn main() { mut c := Co{}⏎ u(mut c) }
+-	@@struct St { mut: a int }⏎fn f() ?St { return St{} }⏎fn main() { shared s := f() or { St{} }⏎ rlock s { println(s.a) } }
+4:34 `or` value: expected `&St`, not `St`	@@struct St { mut: a int }⏎struct Ho { s shared St }⏎fn f() ?&St { return &St{} }⏎fn main() { shared s := f() or { St{} }⏎ rlock s { println(s.a) } }
+1:22 a field cannot be a `T{}` by default: leave it out, which gives the same, or write it where the struct is made	@@struct Ho[T] { a T = T{} }⏎fn main() { println(Ho[int]{}) }
+2:22 a field cannot be a `T{}` by default: leave it out, which gives the same, or write it where the struct is made	@@struct Aa {}⏎struct Ho[T] { a T = T{} }⏎fn main() { println(Ho[Aa]{}) }
+-	@@struct Ho[T] { a T = 1 }⏎fn main() { println(Ho[string]{}) }
+-	@@struct Ho[T] { a T = 1 }⏎fn main() { println(Ho[int]{}) }
+2:19 the size of the array must be a constant integer: this is a `string`	@@const size = 'a'⏎fn main() { a := [size]int{}⏎ println(a) }
+2:19 the size of the array must be a constant integer: this is a `f64`	@@const size = 2.5⏎fn main() { a := [size]int{}⏎ println(a) }
+-	@@const size = 2⏎fn main() { a := [size]int{}⏎ println(a) }
+2:8 the size of the array must be a constant integer: `size` is a variable	@@fn main() { size := 2⏎ a := [size]int{}⏎ println(a) }
+2:19 an array of a fixed size has one element at least, not -1	@@const size = -1⏎fn main() { a := [size]int{}⏎ println(a) }
+2:16 the size of the array must be a constant integer: this is a `string`	@@const size = 'a'⏎struct Ho { a [size]int }⏎fn main() { println(Ho{}) }
+3:19 the size of the array must be a constant integer: a function gives `size`	@@fn f() int { return 1 }⏎const size = f()⏎fn main() { a := [size]int{}⏎ println(a) }
+1:19 an array of a fixed size has one element at least, not 0	@@fn main() { a := [0]int{}⏎ println(a) }
+-	@@fn main() { a := [1 + 1]int{}⏎ println(a) }
+1:19 the size of the array must be a constant integer: this is a `string`	@@fn main() { a := ['a']int{}⏎ println(a) }
+1:19 the size of the array must be a constant integer: write a number	@@fn main() { a := [`a`]int{}⏎ println(a) }
+2:19 the size of the array must be a constant integer: convert it, as in `int(En.a)`	@@enum En { a = 3 }⏎fn main() { a := [En.a]int{}⏎ println(a) }
+-	@@enum En { a = 3 }⏎fn main() { a := [int(En.a)]int{}⏎ println(a) }
+2:19 the size of the array must be a constant integer: this is a `[]int`	@@const size = [1]⏎fn main() { a := [size]int{}⏎ println(a) }
+2:19 the size of the array must be a constant integer: V does not count the elements of `size` for this	@@const size = [1, 2]⏎fn main() { a := [size.len]int{}⏎ println(a) }
+5:6 assignment: `Su` holds a `int` only inside of `Ex`: convert it, as in `Ex(1)`	@@type Ex = int | string⏎type An = f64 | bool⏎type Su = Ex | An⏎fn main() { mut s := Su(Ex(1))⏎ s = 1⏎ println(s) }
+-	@@type Ex = int | string⏎type An = f64 | bool⏎type Su = Ex | An⏎fn main() { s := Su(1)⏎ println(s) }
+-	@@type Ex = int | string⏎type An = f64 | bool⏎type Su = Ex | An⏎fn f(s Su) {}⏎fn main() { f(1) }
+-	@@type Ex = int | string⏎type An = f64 | bool⏎type Su = Ex | An⏎fn f() Su { return 1 }⏎fn main() { f() }
+6:8 assignment: `Su` holds a `int` only inside of `Ex`: convert it, as in `Ex(2)`	@@type Ex = int | string⏎type An = f64 | bool⏎type Su = Ex | An⏎struct Ho { mut: s Su }⏎fn main() { mut h := Ho{ s: 1 }⏎ h.s = 2 }
+-	@@type Ex = int | string⏎type An = f64 | bool⏎type Su = Ex | An⏎fn main() { mut a := []Su{}⏎ a << 1 }
+-	@@type Ex = int | string⏎type An = f64 | bool⏎type Su = Ex | An⏎fn main() { s := Su(Ex(1))⏎ if s is int { println(1) } }
+-	@@type Ex = int | string⏎type An = f64 | bool⏎type Su = Ex | An⏎fn main() { s := Su(Ex(1))⏎ println(s as int) }
+-	@@type Ex = int | string⏎type An = f64 | bool⏎type Su = Ex | An⏎fn main() { s := Su(Ex(1))⏎ match s { int {} else {} } }
+-	@@type Ex = int | string⏎type An = f64 | bool⏎type Su = Ex | An⏎fn main() { s := Su(Ex(1))⏎ match s { Ex {} An {} } }
+5:14 `Co` does not implement `Ta`: its method `incr` has a `shared` receiver, which no interface asks for	@@interface Ta { incr() }⏎struct Co { mut: n int }⏎fn (shared c Co) incr() {}⏎fn main() { shared c := Co{}⏎ mut t := Ta(c)⏎ t.incr() }
+5:15 `f` expects `Ta` for `t`, not `Co`: its method `incr` has a `shared` receiver, which no interface asks for	@@interface Ta { incr() }⏎struct Co { mut: n int }⏎fn (shared c Co) incr() {}⏎fn f(t Ta) {}⏎fn main() { f(Co{}) }
+2:8 `Co` does not implement `Ta`: its method `incr` has a `shared` receiver, which no interface asks for	@@interface Ta { mut: incr() }⏎struct Co implements Ta { mut: n int }⏎fn (shared c Co) incr() {}⏎fn main() { println(Co{}) }
+1:22 a field cannot be a `T{}` by default: leave it out, which gives the same, or write it where the struct is made	@@struct Ho[T] { a T = T{} }⏎fn main() {}
+-	@@struct Ho[T] { a []T = []T{} }⏎fn main() { println(Ho[int]{}) }
+-	@@struct Ho[T] { a T = T(0) }⏎fn main() { println(Ho[int]{}) }
+-	@@struct Bo[T] { a int }⏎struct Ho[T] { a Bo[T] = Bo[T]{} }⏎fn main() { println(Ho[int]{}) }
+-	@@struct Ho[T] { a int = sizeof(T) }⏎fn main() { println(Ho[int]{}) }
+-	@@struct Ho[T] { a &T = &T{} }⏎fn main() { println(Ho[int]{}) }
+1:23 a field cannot be a `T{}` by default: leave it out, which gives the same, or write it where the struct is made	@@struct Ho[T] { a ?T = T{} }⏎fn main() { println(Ho[int]{}) }
+-	@@struct Ho[T] { a string = T.name }⏎fn main() { println(Ho[int]{}) }
+-	@@struct Ho[T] { a map[string]T = map[string]T{} }⏎fn main() { println(Ho[int]{}) }
+2:16 the size of the array must be a constant integer: this is a `f64`	@@const size = 2.5⏎struct Ho { a [size]int }⏎fn main() { println(Ho{}) }
+-	@@const size = 2⏎struct Ho { a [size]int }⏎fn main() { println(Ho{}) }
+-	@@struct Ho { a [0]int }⏎fn main() { println(Ho{}) }
+2:16 the size of the array must be a constant integer: convert it, as in `int(En.a)`	@@enum En { a = 2 }⏎struct Ho { a [En.a]int }⏎fn main() { println(Ho{}) }
+-	@@enum En { a = 2 }⏎struct Ho { a [int(En.a)]int }⏎fn main() { println(Ho{}) }
+2:16 the size of the array must be a constant integer: this is a `[]int`	@@const size = [1, 2]⏎struct Ho { a [size]int }⏎fn main() { println(Ho{}) }
+2:16 the size of the array must be a constant integer: this is a `bool`	@@const size = true⏎struct Ho { a [size]int }⏎fn main() { println(Ho{}) }
+-	@@const size = 'abc'.len⏎struct Ho { a [size]int }⏎fn main() { println(Ho{}) }
+-	@@const size = sizeof(int)⏎struct Ho { a [size]int }⏎fn main() { println(Ho{}) }
+-	@@const size = int(2)⏎struct Ho { a [size]int }⏎fn main() { println(Ho{}) }
+-	@@const size = 1 + 1⏎struct Ho { a [size * 2]int }⏎fn main() { println(Ho{}) }
+1:18 `int` is a type, and not a number of elements: a map is a `map[int]int`	@@fn main() { a := [int]int{}⏎ println(a) }
+-	@@struct Ho { a [string]int }⏎fn main() { println(Ho{}) }
+-	@@const max = 4⏎struct Ho { a [max - 2]int }⏎fn main() { println(Ho{}) }
+-	@@const max = 4⏎struct Ho { a [max][max]int }⏎fn main() { println(Ho{}) }
+-	@@const max = 4⏎struct Ho { a [max / 2]int }⏎fn main() { println(Ho{}) }
+-	@@const max = 4⏎struct Ho { a [max - sizeof(int)]int }⏎fn main() { println(Ho{}) }
+-	@@const max = u32(4)⏎struct Ho { a [max]int }⏎fn main() { println(Ho{}) }
+-	@@const max = `a`⏎struct Ho { a [max]int }⏎fn main() { println(Ho{}) }
+-	@@import math⏎struct Ho { a [math.max_u8]int }⏎fn main() { println(Ho{}.a.len) }
+1:8 cannot find module `maht`	@@import maht⏎struct Ho { a [maht.max_u8]int }⏎fn main() { println(Ho{}.a.len) }
+-	@@struct Ho { a [max_u8]int }⏎fn main() { println(Ho{}.a.len) }
+-	@@struct Ho { a [C.FOO]int }⏎fn main() { println(Ho{}.a.len) }
+-	@@struct Ho { a [$d('a', 3)]int }⏎fn main() { println(Ho{}.a.len) }
+-	@@struct Ho { a [1 << 3]int }⏎fn main() { println(Ho{}.a.len) }
+-	@@struct Ho { a [0x10]int }⏎fn main() { println(Ho{}.a.len) }
+1:19 the size of the array must be a constant integer: `siz` does not exist	@@interface Fo { a [siz]int }⏎fn main() { }
+-	@@struct Ho[T] { a [2]T }⏎fn main() { println(Ho[int]{}) }
+8:6 assignment: `Su` holds a `int` only inside of `Ex`: convert it, as in `Ex(1)`	@@type Ex = int | string⏎type An = f64 | bool⏎struct Aa {}⏎type Su = Ex | An | Aa⏎fn main() { i := 1⏎ s := 'a'⏎ mut x := Su(Ex(1))⏎ x = 1⏎ println('${x}${i}${s}') }
+8:6 assignment: `Su` holds a `string` only inside of `Ex`: convert it, as in `Ex('a')`	@@type Ex = int | string⏎type An = f64 | bool⏎struct Aa {}⏎type Su = Ex | An | Aa⏎fn main() { i := 1⏎ s := 'a'⏎ mut x := Su(Ex(1))⏎ x = 'a'⏎ println('${x}${i}${s}') }
+8:6 assignment: `Su` holds a `f64` only inside of `An`: convert it, as in `An(2.5)`	@@type Ex = int | string⏎type An = f64 | bool⏎struct Aa {}⏎type Su = Ex | An | Aa⏎fn main() { i := 1⏎ s := 'a'⏎ mut x := Su(Ex(1))⏎ x = 2.5⏎ println('${x}${i}${s}') }
+8:6 assignment: `Su` holds a `bool` only inside of `An`: convert it, as in `An(true)`	@@type Ex = int | string⏎type An = f64 | bool⏎struct Aa {}⏎type Su = Ex | An | Aa⏎fn main() { i := 1⏎ s := 'a'⏎ mut x := Su(Ex(1))⏎ x = true⏎ println('${x}${i}${s}') }
+-	@@type Ex = int | string⏎type An = f64 | bool⏎struct Aa {}⏎type Su = Ex | An | Aa⏎fn main() { i := 1⏎ s := 'a'⏎ mut x := Su(Ex(1))⏎ x = Aa{}⏎ println('${x}${i}${s}') }
+-	@@type Ex = int | string⏎type An = f64 | bool⏎struct Aa {}⏎type Su = Ex | An | Aa⏎fn main() { i := 1⏎ s := 'a'⏎ mut x := Su(Ex(1))⏎ x = Ex(1)⏎ println('${x}${i}${s}') }
+-	@@type Ex = int | string⏎type An = f64 | bool⏎struct Aa {}⏎type Su = Ex | An | Aa⏎fn main() { i := 1⏎ s := 'a'⏎ mut x := Su(Ex(1))⏎ x = An(true)⏎ println('${x}${i}${s}') }
+8:6 assignment: `Su` holds a `int` only inside of `Ex`: convert it, as in `Ex(i)`	@@type Ex = int | string⏎type An = f64 | bool⏎struct Aa {}⏎type Su = Ex | An | Aa⏎fn main() { i := 1⏎ s := 'a'⏎ mut x := Su(Ex(1))⏎ x = i⏎ println('${x}${i}${s}') }
+8:6 assignment: `Su` holds a `string` only inside of `Ex`: convert it, as in `Ex(s)`	@@type Ex = int | string⏎type An = f64 | bool⏎struct Aa {}⏎type Su = Ex | An | Aa⏎fn main() { i := 1⏎ s := 'a'⏎ mut x := Su(Ex(1))⏎ x = s⏎ println('${x}${i}${s}') }
+-	@@type Ex = int | string⏎type An = f64 | bool⏎struct Aa {}⏎type Su = Ex | An | Aa⏎fn main() { i := 1⏎ s := 'a'⏎ mut x := Su(Ex(1))⏎ x = Su(1)⏎ println('${x}${i}${s}') }
+-	@@type Ex = int | string⏎type An = f64 | bool⏎struct Aa {}⏎type Su = Ex | An | Aa⏎struct Ho { mut: s Su }⏎fn main() { i := 1⏎ h := Ho{ s: 1 }⏎ println('${h}${i}') }
+-	@@type Ex = int | string⏎type An = f64 | bool⏎struct Aa {}⏎type Su = Ex | An | Aa⏎fn f(s Su) {}⏎fn main() { i := 1⏎ f(1)⏎ println('${i}') }
+-	@@type Ex = int | string⏎type An = f64 | bool⏎struct Aa {}⏎type Su = Ex | An | Aa⏎fn main() { i := 1⏎ mut a := []Su{}⏎ a << 1⏎ println('${i}${a}') }
+-	@@type Ex = int | string⏎type An = f64 | bool⏎struct Aa {}⏎type Su = Ex | An | Aa⏎fn main() { i := 1⏎ a := [Su(Ex(1)), 1]⏎ println('${i}${a}') }
+-	@@type Ex = int | string⏎type An = f64 | bool⏎struct Aa {}⏎type Su = Ex | An | Aa⏎fn g(i int) Su { return 1 }⏎fn main() { println(g(1)) }
+-	@@type Ex = int | string⏎type An = f64 | bool⏎struct Aa {}⏎type Su = Ex | An | Aa⏎fn g(i int) ?Su { return 1 }⏎fn main() { println(g(1)?) }
+-	@@type Ex = int | string⏎type An = f64 | bool⏎struct Aa {}⏎type Su = Ex | An | Aa⏎fn main() { i := 1⏎ x := if i > 1 { Su(Ex(1)) } else { 1 }⏎ println(x) }
+-	@@type Ex = int | string⏎type An = f64 | bool⏎struct Aa {}⏎type Su = Ex | An | Aa⏎struct Ho { mut: s Su }⏎fn main() { i := 1⏎ h := Ho{ s: 'a' }⏎ println('${h}${i}') }
+-	@@type Ex = int | string⏎type An = f64 | bool⏎struct Aa {}⏎type Su = Ex | An | Aa⏎fn f(s Su) {}⏎fn main() { i := 1⏎ f('a')⏎ println('${i}') }
+-	@@type Ex = int | string⏎type An = f64 | bool⏎struct Aa {}⏎type Su = Ex | An | Aa⏎fn main() { i := 1⏎ mut a := []Su{}⏎ a << 'a'⏎ println('${i}${a}') }
+-	@@type Ex = int | string⏎type An = f64 | bool⏎struct Aa {}⏎type Su = Ex | An | Aa⏎fn main() { i := 1⏎ a := [Su(Ex(1)), 'a']⏎ println('${i}${a}') }
+-	@@type Ex = int | string⏎type An = f64 | bool⏎struct Aa {}⏎type Su = Ex | An | Aa⏎fn g(i int) Su { return 'a' }⏎fn main() { println(g(1)) }
+-	@@type Ex = int | string⏎type An = f64 | bool⏎struct Aa {}⏎type Su = Ex | An | Aa⏎fn g(i int) ?Su { return 'a' }⏎fn main() { println(g(1)?) }
+-	@@type Ex = int | string⏎type An = f64 | bool⏎struct Aa {}⏎type Su = Ex | An | Aa⏎fn main() { i := 1⏎ x := if i > 1 { Su(Ex(1)) } else { 'a' }⏎ println(x) }
+-	@@type Ex = int | string⏎type An = f64 | bool⏎struct Aa {}⏎type Su = Ex | An | Aa⏎struct Ho { mut: s Su }⏎fn main() { i := 1⏎ h := Ho{ s: Ex(1) }⏎ println('${h}${i}') }
+-	@@type Ex = int | string⏎type An = f64 | bool⏎struct Aa {}⏎type Su = Ex | An | Aa⏎fn f(s Su) {}⏎fn main() { i := 1⏎ f(Ex(1))⏎ println('${i}') }
+-	@@type Ex = int | string⏎type An = f64 | bool⏎struct Aa {}⏎type Su = Ex | An | Aa⏎fn main() { i := 1⏎ mut a := []Su{}⏎ a << Ex(1)⏎ println('${i}${a}') }
+-	@@type Ex = int | string⏎type An = f64 | bool⏎struct Aa {}⏎type Su = Ex | An | Aa⏎fn main() { i := 1⏎ a := [Su(Ex(1)), Ex(1)]⏎ println('${i}${a}') }
+-	@@type Ex = int | string⏎type An = f64 | bool⏎struct Aa {}⏎type Su = Ex | An | Aa⏎fn main() { i := 1⏎ mut a := map[string]Su{}⏎ a['a'] = Ex(1)⏎ println('${i}${a}') }
+-	@@type Ex = int | string⏎type An = f64 | bool⏎struct Aa {}⏎type Su = Ex | An | Aa⏎fn g(i int) Su { return Ex(1) }⏎fn main() { println(g(1)) }
+-	@@type Ex = int | string⏎type An = f64 | bool⏎struct Aa {}⏎type Su = Ex | An | Aa⏎fn g(i int) ?Su { return Ex(1) }⏎fn main() { println(g(1)?) }
+-	@@type Ex = int | string⏎type An = f64 | bool⏎struct Aa {}⏎type Su = Ex | An | Aa⏎fn main() { i := 1⏎ x := if i > 1 { Su(Ex(1)) } else { Ex(1) }⏎ println(x) }
+-	@@type Ex = int | string⏎type An = f64 | bool⏎struct Aa {}⏎type Su = Ex | An | Aa⏎struct Ho { mut: s Su }⏎fn main() { i := 1⏎ h := Ho{ s: i }⏎ println('${h}${i}') }
+-	@@type Ex = int | string⏎type An = f64 | bool⏎struct Aa {}⏎type Su = Ex | An | Aa⏎fn f(s Su) {}⏎fn main() { i := 1⏎ f(i)⏎ println('${i}') }
+-	@@type Ex = int | string⏎type An = f64 | bool⏎struct Aa {}⏎type Su = Ex | An | Aa⏎fn main() { i := 1⏎ mut a := []Su{}⏎ a << i⏎ println('${i}${a}') }
+-	@@type Ex = int | string⏎type An = f64 | bool⏎struct Aa {}⏎type Su = Ex | An | Aa⏎fn main() { i := 1⏎ a := [Su(Ex(1)), i]⏎ println('${i}${a}') }
+-	@@type Ex = int | string⏎type An = f64 | bool⏎struct Aa {}⏎type Su = Ex | An | Aa⏎fn g(i int) Su { return i }⏎fn main() { println(g(1)) }
+-	@@type Ex = int | string⏎type An = f64 | bool⏎struct Aa {}⏎type Su = Ex | An | Aa⏎fn g(i int) ?Su { return i }⏎fn main() { println(g(1)?) }
+-	@@type Ex = int | string⏎type An = f64 | bool⏎struct Aa {}⏎type Su = Ex | An | Aa⏎fn main() { i := 1⏎ x := if i > 1 { Su(Ex(1)) } else { i }⏎ println(x) }

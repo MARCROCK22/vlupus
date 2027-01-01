@@ -244,6 +244,7 @@ type checker struct {
 	rescues   *syntax.Match     // the one that an `or`, a `?` or a `!` comes after: it is for what is matched
 	rescued   Type              // what that is without its error
 	behindRef *syntax.OrExpr    // the one that `&` is before
+	strange   []string          // the letters that the head of the function has for types and nobody declares
 	heading   headed            // what is being declared, while its types are read
 	bare      []bareFn          // the functions with type parameters that are named as values
 	holding   int               // nesting of what is compared by held
@@ -864,6 +865,11 @@ func (c *checker) fields(fields []*syntax.Field, objs []*Object, asked bool) {
 		if f.Default != nil {
 			in := c.heading
 			c.heading = headed{}
+			if l, ok := f.Default.(*syntax.StructLit); ok {
+				if id, ok := l.Type.(*syntax.Ident); ok && slices.Contains(c.tparams, id.Name) {
+					c.rule(l, Error, "field-default", "a field cannot be a `"+id.Name+"{}` by default: leave it out, which gives the same, or write it where the struct is made")
+				}
+			}
 			if got := c.value(f.Default, t); got != None && !c.noFunction(nil, f.Default, t, got, "field default") { // V says nothing of `none`, whatever the type
 				c.assign(f.Default, t, got, "field default")
 				c.numberForPointer(f.Default, t, got)

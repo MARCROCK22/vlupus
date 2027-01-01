@@ -378,13 +378,19 @@ func (e *env) typ(x syntax.Expr) Type {
 		}
 		if v, ok := by.evalInt(x.Len, 0); ok {
 			n = v
-		} else if id, ok := x.Len.(*syntax.Ident); ok && basicType(Plain(id.Name)) != nil {
-			return nil // a map without its name, which V does not say anything of
+		} else if id, ok := x.Len.(*syntax.Ident); ok && basicType(Plain(id.Name)) != nil && e.lookup(Plain(id.Name)) == nil {
+			if e.c != nil { // V says nothing of most of these, and the C that it writes is wrong
+				e.c.rule(x, Error, "type", "`"+id.Name+"` is a type, and not a number of elements: a map is a `map["+id.Name+"]"+e.c.text(x.Elem)+"`")
+			}
+			return nil
 		}
 		if e.c != nil {
 			e.c.mute++
 			e.c.value(x.Len, Int)
 			e.c.mute--
+			if e.c.heading.what != "" && !e.c.silent() && !hasBuiltin(x.Len) {
+				e.c.size(x.Len, 0) // V finds most of this only when it compiles the C that it writes
+			}
 		}
 		return &Fixed{t, n}
 	case *syntax.MapType:

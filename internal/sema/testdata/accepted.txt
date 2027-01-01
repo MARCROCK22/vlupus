@@ -4011,3 +4011,55 @@ fn main() {
 	i, mut j = 2, 3
 	println('${i} ${j}')
 }
+-- what_an_if_finds_in_a_type.v --
+interface Reader {
+	read() int
+}
+
+struct Source {
+	reader Reader
+}
+
+fn name_of[U]() string {
+	return typeof[U]().name
+}
+
+fn inner_of[T](val T) string {
+	$if T is &V {
+		return name_of[V]()
+	} $else $if T is map[K]V {
+		show := fn () {
+			println(name_of[K]() + name_of[V]())
+		}
+		show()
+	}
+	$match T {
+		[]V { return name_of[V]() }
+		$else {}
+	}
+	return typeof(val).name
+}
+
+interface Sized {
+	len int
+}
+
+fn sized(n int) Sized {
+	return [n]
+}
+
+fn main() {
+	n := 1
+	println(inner_of(&n))
+	println(inner_of([1]))
+	println(inner_of({
+		'a': 1
+	}))
+	println(Source{
+		reader: unsafe { nil }
+	})
+	println(Sized([1]).len + sized(1).len)
+	println(Sized({
+		'a': 1
+	}).len)
+}

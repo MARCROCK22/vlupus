@@ -32,14 +32,59 @@ func (c *checker) letter(id *syntax.Ident) {
 	h := &c.heading
 	switch {
 	case h.what == "" && len(c.tparams) > 0 && c.fn != nil: // V sees it only in some places
+		if slices.Contains(c.strange, id.Name) || c.matches(id.Name) {
+			return
+		}
 		c.rule(id, Error, "unknown-type", "unknown type `"+id.Name+"`: this function has no type parameter with that name")
 	case h.what == "" || h.told || h.lax:
 	case h.what == "function" || h.own:
+		c.strange = append(c.strange, id.Name)
 		c.rule(id, Error, "type-parameter", "`"+id.Name+"` is not a type parameter of this "+h.what)
 	default:
 		h.told = true
 		c.rule(h.name, Error, "type-parameter", "`"+h.name.Name+"` uses the type parameter `"+id.Name+"`, and has to declare it: `"+h.name.Name+"["+id.Name+"]`")
 	}
+}
+
+// matches reports whether a `$if` of this declaration gives a meaning to the letter name, as V in `$if T is &V`.
+func (c *checker) matches(name string) (found bool) {
+	in := func(x syntax.Expr) {
+		if isA[*syntax.Ident](x) {
+			return
+		}
+		syntax.Walk(x, func(n syntax.Node) bool {
+			id, ok := n.(*syntax.Ident)
+			found = found || ok && id.Name == name
+			return !found
+		})
+	}
+	for _, s := range c.info.stmts {
+		syntax.Walk(s, func(n syntax.Node) bool {
+			switch n := n.(type) {
+			case *syntax.If:
+				for _, b := range n.Branches {
+					if n.Comptime && b.Cond != nil {
+						syntax.Walk(b.Cond, func(n syntax.Node) bool {
+							if y, ok := n.(*syntax.Binary); ok && (y.Op == syntax.KwIs || y.Op == syntax.NotIs) {
+								in(y.Y)
+							}
+							return !found
+						})
+					}
+				}
+			case *syntax.Match:
+				for _, b := range n.Branches {
+					for _, x := range b.Conds {
+						if n.Comptime {
+							in(x)
+						}
+					}
+				}
+			}
+			return !found
+		})
+	}
+	return found
 }
 
 // ofLanguage reports the names that only the runtime can write as types.
@@ -630,7 +675,11 @@ func (c *checker) failing(t Type, n *Named, o *Object) string {
 			case u == Voidptr:
 				return "nobody knows what it points to"
 			}
-		case *Array, *Map, *Fixed, *Chan: // not even what V declares for them
+		case *Array, *Map: // the methods that V declares for them do not count, and their fields do
+			if i := slices.IndexFunc(demands, func(m Member) bool { return m.Method }); i >= 0 {
+				return "for an interface, it has no method `" + demands[i].Name + "`"
+			}
+		case *Fixed, *Chan:
 			return "for an interface, it has no " + first
 		}
 	}
@@ -666,6 +715,9 @@ func (c *checker) failing(t Type, n *Named, o *Object) string {
 			g, _ := got.Type.(*Fn)
 			if !p.signature(w, g) {
 				return "its method `" + want.Name + "` should be `" + c.fmt(w) + "`"
+			}
+			if d, ok := got.Obj.Node.(*syntax.FnDecl); ok && from == nil && d.Receiver != nil && d.Receiver.Kind == syntax.KwShared {
+				return "its method `" + want.Name + "` has a `shared` receiver, which no interface asks for"
 			}
 			if got.Mut && !want.Mut && from == nil && !c.lending {
 				return "its method `" + want.Name + "` needs a `mut` receiver: declare it after `mut:` in the interface"

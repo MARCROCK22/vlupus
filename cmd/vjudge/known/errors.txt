@@ -37,3 +37,4 @@
 ^false: hides: .*\tvlib/v/compiler_tests/testdata/meta/runtime_local_shadow\.vv:6:	V stops at the `$comptime` that cannot be computed
 ^false: (branch-value|mismatch): .*\tvlib/v/checker/tests/(match_expr_assignment_tail_err|if_mismatch_muls_err|if_expr_option_void_branch_err|conditional_enum_comparison_branch_err)\.vv:	V says it too, where the `if` or the `match` begins
 ^false: return: .*\tvlib/v/(checker/tests/void_option_err|fmt/tests/chan_or_keep)\.vv:	V says it of what the function returns, where it is declared
+^false: unknown-type: .*comptime_for\.vv:7:16	V stops at the `$for` before it, which goes through something that does not exist

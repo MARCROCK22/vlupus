@@ -11,6 +11,7 @@ import (
 
 // headFn begins to read what a function takes and gives.
 func (c *checker) headFn(d *syntax.FnDecl) {
+	c.strange = nil
 	if d.Lang == "" && !d.Comptime {
 		c.heading = headed{what: "function", name: d.Name}
 	}
