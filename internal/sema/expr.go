@@ -827,7 +827,9 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 	case absent:
 		if m, f := c.beforeCasts(x.X, name, call); f == present {
 			c.useMember(x.Sel, &m)
-			if !call {
+			if call {
+				c.ofInterface(x, xt, &m)
+			} else {
 				c.ofOther(x, xt, &m, name)
 			}
 			return m.Type, &m
@@ -2708,6 +2710,7 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 		c.operandBool(last, x.Op, asked && last == x.X)
 		s := c.open(syntax.Span{P: int32(chain[0].Y.Pos()), E: int32(x.End())})
 		for _, b := range chain {
+			c.saysMut(last, x.Op == syntax.AndAnd)
 			c.narrow(c.casting(last, x.Op == syntax.AndAnd), last.End())
 			last = b.Y
 			c.operandBool(last, x.Op, asked && b == x)

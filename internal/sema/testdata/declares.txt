@@ -3749,6 +3749,8 @@ fn main() {
 	three(two(), 1)
 	three(1, two())
 	vari(two()) // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()`
+	varis(two()) // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()`
+	varis(twos()) // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()`
 	anyv(two()) // ERROR `anyv` expects 1 argument, got 2
 	gen(two()) // ERROR `gen` expects 1 argument, got 2
 	println(two())
@@ -6017,4 +6019,579 @@ fn prefixed_names() {
 	f(1)
 	println(os.args)
 	println(intn(2) or { 1 })
+}
+
+-- calls_without_body.v --
+struct Bodies {
+	n int
+}
+
+fn no_body()
+
+fn no_body_gives() int
+
+fn no_body_of[T](x T) T
+
+fn (b Bodies) no_body() int
+
+fn (b &Bodies) has_body() int {
+	return b.n
+}
+
+fn Bodies.no_body_static() int
+
+fn C.no_body_c()
+
+fn said_before()
+
+fn said_before() {
+}
+
+fn takes_body(f fn ()) {
+}
+
+interface Bodied {
+	has_body() int
+}
+
+fn calls_without_body(x Bodied) {
+	no_body() // ERROR `no_body` has no body, so there is nothing to call
+	_ = no_body_gives() // ERROR `no_body_gives` has no body, so there is nothing to call
+	_ = no_body_of(1) // ERROR `no_body_of` has no body, so there is nothing to call
+	_ = Bodies{}.no_body() // ERROR `no_body` has no body, so there is nothing to call
+	_ = Bodies{}.has_body()
+	_ = Bodies.no_body_static()
+	_ = x.has_body()
+	C.no_body_c()
+	takes_body(no_body)
+	f := no_body
+	f()
+	spawn no_body() // ERROR `no_body` has no body, so there is nothing to call
+	defer {
+		no_body() // ERROR `no_body` has no body, so there is nothing to call
+	}
+}
+
+-- calls_of_main.v --
+struct Mains {
+}
+
+fn (m Mains) main() {
+}
+
+fn again_from_the_top(again bool) {
+	if again {
+		main() // ERROR `main` cannot be called: it is where the program begins
+	}
+	Mains{}.main()
+	f := main
+	_ = f
+}
+
+fn main() {
+	again_from_the_top(false)
+}
+
+-- several_values_passed_on.v --
+struct Sever {
+	n int
+}
+
+interface Severs {
+	speak()
+}
+
+struct SeverCow {
+}
+
+fn (c SeverCow) speak() {
+}
+
+type SeverSum = int | string
+
+fn two_ints() (int, int) {
+	return 1, 2
+}
+
+fn int_text() (int, string) {
+	return 1, ''
+}
+
+fn int_cow() (int, SeverCow) {
+	return 1, SeverCow{}
+}
+
+fn int_opt() (int, ?int) {
+	return 1, 2
+}
+
+fn int_float() (int, f64) {
+	return 1, 2
+}
+
+fn int_list() (int, []int) {
+	return 1, [1]
+}
+
+fn two_or() !(int, int) {
+	return 1, 2
+}
+
+fn pass_ints(a int, b int) {
+}
+
+fn pass_text(a int, b string) {
+}
+
+fn pass_sum(a int, b SeverSum) {
+}
+
+fn pass_speaks(a int, b Severs) {
+}
+
+fn pass_opt(a int, b ?int) {
+}
+
+fn pass_floats(a f64, b f64) {
+}
+
+fn pass_three(a string, b int, c int) {
+}
+
+fn pass_all(a int, b ...int) {
+}
+
+fn pass_any[A, B](a A, b B) {
+}
+
+fn (s Sever) pass(a int, b int) {
+}
+
+fn several_values_passed_on() {
+	pass_ints(two_ints())
+	pass_ints(int_text()) // ERROR `pass_ints` expects `int` for `b`, not `string`
+	pass_ints(int_opt()) // ERROR `pass_ints` expects `int` for `b`, not `?int`
+	pass_ints(int_float()) // ERROR `pass_ints` expects `int` for `b`, not `f64`
+	pass_ints(int_list()) // ERROR `pass_ints` expects `int` for `b`, not `[]int`
+	pass_text(int_text())
+	pass_text(two_ints()) // ERROR `pass_text` expects `string` for `b`, not `int`
+	pass_sum(two_ints())
+	pass_sum(int_text())
+	pass_sum(int_list()) // ERROR `pass_sum` expects `SeverSum` for `b`, not `[]int`
+	pass_speaks(int_cow())
+	pass_speaks(two_ints()) // ERROR `pass_speaks` expects `Severs` for `b`, not `int`: it has no method `speak`
+	pass_opt(two_ints())
+	pass_opt(int_opt())
+	pass_opt(int_text()) // ERROR `pass_opt` expects `?int` for `b`, not `string`
+	pass_floats(two_ints())
+	pass_floats(int_float())
+	pass_three('', two_ints())
+	pass_three('', int_text()) // ERROR `pass_three` expects `int` for `c`, not `string`
+	pass_any(int_text())
+	Sever{}.pass(two_ints())
+	Sever{}.pass(int_text()) // ERROR `pass` expects `int` for `b`, not `string`
+	pass_ints((two_ints())) // ERROR only a call gives its values to another: take them first, as in `a, b := f()`
+	pass_ints(unsafe { two_ints() }) // ERROR only a call gives its values to another: take them first, as in `a, b := f()`
+	pass_ints(two_or() or { return }) // ERROR only a call gives its values to another: take them first, as in `a, b := f()`
+	pass_ints(two_or() or { 1, 2 }) // ERROR only a call gives its values to another: take them first, as in `a, b := f()`
+	pass_three('', two_or() or { return }) // ERROR only a call gives its values to another: take them first, as in `a, b := f()`
+	pass_all(two_ints()) // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()`
+	pass_all(1, two_ints()) // ERROR this gives 2 values, and only one is expected: take them first, as in `a, b := f()`
+	f := pass_ints
+	f(two_ints())
+	f(int_text()) // ERROR `f` expects `int` for `b`, not `string`
+	spawn pass_ints(int_text()) // ERROR `pass_ints` expects `int` for `b`, not `string`
+}
+
+-- text_of_interfaces.v --
+interface Mute {
+	n int
+}
+
+interface Talks {
+	str() string
+}
+
+interface Talking {
+	Talks
+}
+
+interface Taught {
+	n int
+}
+
+fn (t Taught) str() string {
+	return ''
+}
+
+interface MuteOf[T] {
+	get() T
+}
+
+struct Told {
+	n int
+}
+
+fn (t Told) str() string {
+	return ''
+}
+
+fn (t Told) get() int {
+	return 1
+}
+
+struct MuteHolder {
+mut:
+	a    Mute
+	ref  &Mute
+	list []Mute
+}
+
+fn (m Mute) own_text() string {
+	return m.str() // ERROR `Mute` does not ask for a method `str`: add it to the interface, or use `'${m}'`
+}
+
+fn (mut m Mute) own_text_mut() string {
+	return m.str()
+}
+
+fn text_of_any[T](x T) string {
+	return x.str()
+}
+
+fn text_of_interfaces(a Mute, b Talks, c Talking, d Taught, e MuteOf[int], f &Mute, mut g Mute, h IError) {
+	_ = a.str() // ERROR `Mute` does not ask for a method `str`: add it to the interface, or use `'${a}'`
+	_ = b.str()
+	_ = c.str()
+	_ = d.str()
+	_ = e.str() // ERROR `MuteOf[int]` does not ask for a method `str`: add it to the interface, or use `'${e}'`
+	_ = f.str()
+	_ = g.str()
+	_ = h.str()
+	_ = '${a}'
+	_ = text_of_any(a)
+	_ = typeof(a).name
+	mut i := MuteHolder{
+		a:   Told{}
+		ref: &Told{}
+	}
+	_ = i.a.str() // ERROR `Mute` does not ask for a method `str`: add it to the interface, or use `'${i.a}'`
+	_ = i.ref.str()
+	_ = i.list[0].str() // ERROR `Mute` does not ask for a method `str`: add it to the interface, or use `'${i.list[0]}'`
+	_ = i.list.str()
+	_ = i.list.map(it.str()) // ERROR `Mute` does not ask for a method `str`: add it to the interface, or use `'${it}'`
+	_ = i.list.map(|x| x.str()) // ERROR `Mute` does not ask for a method `str`: add it to the interface, or use `'${x}'`
+	for x in i.list {
+		_ = x.str() // ERROR `Mute` does not ask for a method `str`: add it to the interface, or use `'${x}'`
+	}
+	for mut x in i.list {
+		_ = x.str()
+	}
+	if a is Told {
+		_ = a.str()
+	}
+	mut j := Mute(Told{})
+	_ = j.str() // ERROR `Mute` does not ask for a method `str`: add it to the interface, or use `'${j}'`
+}
+
+-- methods_of_what_an_interface_holds.v --
+interface Beast {
+	n int
+}
+
+fn (b Beast) roar() {
+}
+
+fn (mut b Beast) grow() {
+}
+
+type BeastSum = Lion | int
+
+fn (b BeastSum) purr() {
+}
+
+struct Lion {
+mut:
+	n int
+}
+
+fn (l Lion) own() {
+}
+
+struct Zoo {
+	beast Beast
+}
+
+fn methods_of_what_an_interface_holds(a Beast, z Zoo, s BeastSum) {
+	a.roar()
+	if a is Lion {
+		a.own()
+		a.roar() // ERROR `Lion` has no method `roar`, and that is what `a` is here
+	}
+	if a is Lion && a.n == 1 {
+		a.roar() // ERROR `Lion` has no method `roar`, and that is what `a` is here
+	}
+	if a !is Lion {
+		a.roar()
+	}
+	if z.beast is Lion {
+		z.beast.own()
+		z.beast.roar() // ERROR `Lion` has no method `roar`, and that is what `z.beast` is here
+	}
+	match a {
+		Lion { a.roar() } // ERROR `Lion` has no method `roar`, and that is what `a` is here
+		else { a.roar() }
+	}
+	if s is Lion {
+		s.purr()
+	}
+	mut m := Beast(Lion{})
+	m.grow()
+	if mut m is Lion {
+		m.grow() // ERROR `Lion` has no method `grow`, and that is what `m` is here
+	}
+}
+
+-- tests_that_say_mut.v --
+interface Shifts {
+	n int
+}
+
+struct Shift1 {
+mut:
+	n int
+}
+
+struct Shift2 {
+	n int
+}
+
+type ShiftSum = Shifts | int
+
+struct ShiftHolder {
+mut:
+	a    Shifts
+	list []Shifts
+}
+
+fn shifted() !Shifts {
+	return Shift1{}
+}
+
+fn of_any[T](mut a Shifts, b T) {
+	if a is Shift1 {
+	}
+}
+
+fn gives_bool(mut a Shifts) bool {
+	return a is Shift1
+}
+
+fn tests_that_say_mut(fixed Shifts, mut a Shifts, mut s ShiftSum, mut h ShiftHolder, t bool) {
+	if fixed is Shift1 {
+		_ = fixed.n
+	}
+	if a is Shift1 { // ERROR `a` can change, so the test has to say it: `mut a is Shift1`
+		_ = a.n
+	}
+	if mut a is Shift1 {
+		a.n = 2
+		if a is Shift1 {
+		}
+	}
+	if a is Shift1 && t { // ERROR `a` can change, so the test has to say it: `mut a is Shift1`
+	}
+	if t && a is Shift1 { // ERROR `a` can change, so the test has to say it: `mut a is Shift1`
+	}
+	if mut a is Shift1 && a.n == 1 {
+	}
+	if a is Shift1 || t {
+	}
+	if (a is Shift1) && t { // ERROR `a` can change, so the test has to say it: `mut a is Shift1`
+	}
+	if a !is Shift1 {
+	}
+	if a !is Shift1 { // ERROR `a` can change, so the test has to say it: `mut a !is Shift1`
+		_ = t
+	} else {
+		_ = a.n
+	}
+	if a !is Shift1 || t { // ERROR `a` can change, so the test has to say it: `mut a !is Shift1`
+	}
+	if t && a !is Shift1 {
+	}
+	if !(a is Shift1) {
+	}
+	if t {
+	} else if a is Shift2 { // ERROR `a` can change, so the test has to say it: `mut a is Shift2`
+	}
+	_ = if a is Shift1 { 1 } else { 2 } // ERROR `a` can change, so the test has to say it: `mut a is Shift1`
+	_ = a is Shift1
+	_ = a is Shift1 && t // ERROR `a` can change, so the test has to say it: `mut a is Shift1`
+	for a is Shift1 { // ERROR `a` can change, so the test has to say it: `mut a is Shift1`
+		break
+	}
+	match a {
+		Shift1 { _ = a.n }
+		else {}
+	}
+	if s is Shifts {
+	}
+	if h.a is Shift1 {
+	}
+	for x in h.list {
+		if x is Shift1 {
+		}
+	}
+	for mut x in h.list {
+		if x is Shift1 { // ERROR `x` can change, so the test has to say it: `mut x is Shift1`
+		}
+		if mut x is Shift1 {
+			x.n = 1
+		}
+	}
+	mut b := shifted() or { return }
+	if b is Shift1 { // ERROR `b` can change, so the test has to say it: `mut b is Shift1`
+	}
+	mut list := [b]
+	if list[0] is Shift1 {
+	}
+	list.clear()
+	shared c := Shifts(Shift1{})
+	rlock c {
+		if c is Shift1 {
+		}
+	}
+	ch := chan Shifts{}
+	select {
+		mut w := <-ch {
+			if w is Shift1 {
+			}
+		}
+	}
+	if a !is Shift1 { // ERROR `a` can change, so the test has to say it: `mut a !is Shift1`
+		return
+	}
+	_ = a.n
+}
+
+-- interfaces_of_themselves.v --
+interface Selfish {
+	direct  Selfish // ERROR `Selfish` cannot have itself inside, as no value could be the first: use `?Selfish`
+	option  ?Selfish
+	list    []Selfish
+	ref     &Selfish
+	by_name map[string]Selfish
+	f       fn (Selfish) Selfish
+	me() Selfish
+}
+
+type Selfless = SelfAlias
+
+interface SelfAlias {
+	a Selfless // ERROR `SelfAlias` cannot have itself inside, as no value could be the first: use `?Selfless`
+}
+
+interface SelfOne {
+	a SelfTwo
+}
+
+interface SelfTwo {
+	a SelfOne
+}
+
+interface SelfOf[T] {
+	a T
+	b SelfOf[T] // ERROR `SelfOf` cannot have itself inside, as no value could be the first: use `?SelfOf[T]`
+}
+
+-- lists_of_what_nobody_declares.v --
+struct Filled[T] {
+	a T
+}
+
+struct A1 {
+}
+
+fn lists_of_what_nobody_declares() {
+	_ = []Filled[T]{} // ERROR unknown type `T`: only a function that declares it, as `fn name[T]()`, can use it
+	_ = [][]Filled[T]{} // ERROR unknown type `T`: only a function that declares it, as `fn name[T]()`, can use it
+	_ = [2]Filled[T]{} // ERROR unknown type `T`: only a function that declares it, as `fn name[T]()`, can use it
+	_ = []&Filled[T]{} // ERROR unknown type `T`: only a function that declares it, as `fn name[T]()`, can use it
+	_ = []Filled[[]T]{} // ERROR unknown type `T`: only a function that declares it, as `fn name[T]()`, can use it
+	_ = []Filled[Filled[T]]{} // ERROR unknown type `T`: only a function that declares it, as `fn name[T]()`, can use it
+	_ = []Filled[int]{}
+	_ = []Filled[A1]{}
+	_ = []Filled[Filled[int]]{}
+}
+
+fn lists_of_declared[T](x T) []Filled[T] {
+	return []Filled[T]{}
+}
+
+-- functions_to_test_test.v --
+module main
+
+struct TestFake {
+}
+
+fn test_plain() {
+}
+
+fn test_error() ! {
+}
+
+fn test_option() ? {
+}
+
+fn test_takes(a int) { // ERROR V calls `test_takes` without arguments: it cannot have parameters
+}
+
+fn test_gives() int { // ERROR `test_gives` can only return nothing, or an error with `!`
+	return 1
+}
+
+fn test_gives_or() !int { // ERROR `test_gives_or` can only return nothing, or an error with `!`
+	return 1
+}
+
+fn test_of_any[T](a T) { // ERROR V calls `test_of_any` without arguments: it cannot have parameters
+}
+
+fn testsuite_begin(a int) { // ERROR V calls `testsuite_begin` without arguments: it cannot have parameters
+}
+
+fn before_each(a int) { // ERROR V calls `before_each` without arguments: it cannot have parameters
+}
+
+fn after_each() int { // ERROR `after_each` can only return nothing, or an error with `!`
+	return 1
+}
+
+fn (t TestFake) test_method(a int) int {
+	return a
+}
+
+fn TestFake.test_static(a int) int {
+	return a
+}
+
+fn testing(a int) int {
+	return a
+}
+
+-- nothing_to_test_test.v --
+module main
+
+struct Untested {
+}
+
+fn (u Untested) test_method() { // ERROR this file has nothing to test: a function for it has a name that begins with `test_`
+}
+
+fn helps_to_test() int {
+	return 1
+}
+
+fn more_help() {
 }

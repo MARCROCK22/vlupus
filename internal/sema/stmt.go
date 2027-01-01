@@ -53,6 +53,7 @@ func (c *checker) stmt(s syntax.Stmt) {
 		}
 		if s.Cond != nil {
 			c.condition(s.Cond, "for")
+			c.saysMut(s.Cond, true)
 			c.narrow(c.casting(s.Cond, true), s.Cond.End())
 		}
 		if s.Post != nil {
@@ -198,6 +199,9 @@ func (c *checker) since(x *syntax.If) {
 	truth := !c.stops(first.Body.Stmts, false)
 	if truth && (len(rest) == 0 || rest[len(rest)-1].Cond != nil || slices.ContainsFunc(rest, func(b *syntax.IfBranch) bool { return !c.stops(b.Body.Stmts, false) })) {
 		return
+	}
+	if len(rest) == 0 {
+		c.saysMut(first.Cond, false)
 	}
 	cond, _ := bare(first.Cond).(*syntax.Binary)
 	for _, k := range late(c.casting(first.Cond, truth)) {
@@ -604,6 +608,7 @@ func (c *checker) define(s *syntax.DefineStmt) {
 			c.aliased(o, s.Rhs[i])
 		}
 		o.used = failed || c.receiving // V does not look at what a select receives
+		o.received = c.receiving
 		o.locks = len(s.Rhs) == len(s.Vars) && holdsShared(s.Rhs[i])
 		o.used = o.used || len(s.Rhs) == len(s.Vars) && isTemplate(s.Rhs[i]) // nor at what a template gives
 		if !o.Mut && len(s.Rhs) == len(s.Vars) && c.narrows(s.Rhs[i]) && c.lasting(s.Rhs[i]) {
@@ -1968,12 +1973,17 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 			}
 			fails = false
 			c.condition(cond, "if")
+			c.saysMut(cond, true)
 			c.narrow(c.casting(cond, true), cond.End())
 			c.narrow(c.emptied(cond, true), cond.End())
 			join(b.Body)
 		}
 		c.close(s)
+		if i+1 == len(x.Branches) && i > 0 && b.Cond != nil && c.stops(b.Body.Stmts, false) {
+			c.saysMut(b.Cond, false)
+		}
 		if b.Cond != nil && i+1 < len(x.Branches) {
+			c.saysMut(b.Cond, false)
 			before = append(append(before, c.casting(b.Cond, false)...), c.emptied(b.Cond, false)...)
 		}
 	}

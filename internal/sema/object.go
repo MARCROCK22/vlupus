@@ -67,6 +67,7 @@ type Object struct {
 	ref      bool
 	inner    bool      // that reference holds another one, as for a list of pointers
 	captured bool      // the copy that a closure has of a variable
+	received bool      // a select gives it its value, and V does not mind that it can change
 	near     []*Object // the types declared inside the same function, for a local type
 }
 
@@ -365,7 +366,11 @@ func (p *Package) twice(old, o *Object) {
 		return
 	}
 	for _, o := range []*Object{old, o} {
-		if d, ok := o.Node.(*syntax.FnDecl); ok && d.Receiver != nil {
+		d, ok := o.Node.(*syntax.FnDecl)
+		if ok && d.Body == nil {
+			return // it only says that there is one
+		}
+		if ok && d.Receiver != nil {
 			// Methods of List[T] and List[int] can live together, and those of C.List and List.
 			if t := string(o.Unit.File.Src[d.Receiver.Type.Pos():d.Receiver.Type.End()]); strings.ContainsAny(t, "[.") {
 				return

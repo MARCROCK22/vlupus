@@ -15,7 +15,10 @@ func (c *checker) litRules(x *syntax.StructLit, t Type) {
 		return
 	}
 	switch typ := x.Type.(type) {
-	case *syntax.ArrayType, *syntax.MapType, *syntax.ChanType:
+	case *syntax.ArrayType:
+		c.heldRules(typ, false)
+		c.unfinished(typ.Elem)
+	case *syntax.MapType, *syntax.ChanType:
 		c.heldRules(typ, false)
 	case *syntax.Ident, *syntax.Selector:
 		if n, ok := t.(*Named); ok && len(n.Args) == 0 {

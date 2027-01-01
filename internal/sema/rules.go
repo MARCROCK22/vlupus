@@ -174,6 +174,8 @@ func (c *checker) special(d *syntax.FnDecl, ret Type) {
 		if gives {
 			c.rule(d.Name, Error, "signature", "`init` returns nothing: V calls it before `main`")
 		}
+	default:
+		c.testFn(d, gives)
 	}
 }
 

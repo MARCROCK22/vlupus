@@ -661,6 +661,7 @@ func (in *Info) Problems(again []*Info, f func(*Unit, Diag)) {
 		return
 	}
 	in.called(again, f)
+	in.untested(again, f)
 	for i, im := range in.Unit.Imports {
 		users := sum.users[im.Decl]
 		for _, a := range again {

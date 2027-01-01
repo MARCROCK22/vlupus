@@ -44,6 +44,9 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		if m != nil && m.Mut {
 			c.mutableReceiver(sel.X, m)
 		}
+		if m != nil && m.Obj == nil && sel.Sel.Name == "str" {
+			c.noText(sel, recv)
+		}
 		if sel.Sel.Name == "str" && len(x.Args) == 0 && (m == nil || m.Obj != nil && m.Obj.Kind == FieldObj) {
 			_, module := recv.(*moduleRef)
 			if _, ok := c.base(ft).(*Fn); !ok && !module {
@@ -339,6 +342,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 			c.ends = x
 		}
 		c.oldCall(x, obj)
+		c.cannotCall(x, obj)
 		if obj.Unsure { // another declaration may be the one in use
 			defer c.namesOnly()()
 			if f.Ret == Void {
@@ -459,6 +463,9 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 				}
 			}
 			if tup, ok := c.value(a.X, nil).(*Tuple); ok {
+				if _, plain := a.X.(*syntax.Call); !plain && pos+len(tup.Elems) <= len(f.Params) {
+					c.passesOn(x, a.X, tup, f, name, pos)
+				}
 				pos += len(tup.Elems) - 1
 			}
 			pos++
@@ -524,8 +531,8 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 		}
 		at := c.value(a.X, want)
 		if tup, ok := at.(*Tuple); ok { // f(g()) with several results
-			if variadic && !foreign {
-				c.severalValues(a.X, tup)
+			if !foreign && len(generic) == 0 || variadic && !foreign {
+				c.passesOn(x, a.X, tup, f, name, pos)
 			}
 			pos += len(tup.Elems)
 			continue
