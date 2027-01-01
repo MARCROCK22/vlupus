@@ -148,8 +148,12 @@ func compareConstants(a, b syntax.Expr) (order int, ok bool) {
 	return cmp.Compare(m.n, n.n), ok && too
 }
 
-// overflows reports x, an operation with constants whose left side is of type t, if what it gives does not fit in that.
+// overflows reports x, an operation with constants whose left side is of type t, if what it gives does not fit in that. V
+// says nothing of the value of a constant, which is there to have the number that comes out.
 func (c *checker) overflows(x *syntax.Binary, t Type) {
+	if c.constant || c.fn == nil || c.fn.wraps || c.typing == syntax.Expr(x) || c.typed == syntax.Expr(x) || c.overloads(t, x.Op) {
+		return
+	}
 	if x.Op != syntax.Plus && x.Op != syntax.Minus && x.Op != syntax.Star || c.silent() || len(c.tparams) > 0 || !c.looksConstant(x.X) || !c.looksConstant(x.Y) {
 		return
 	}
@@ -177,8 +181,14 @@ func (c *checker) overflows(x *syntax.Binary, t Type) {
 		over = hi != 0 || lo > 1<<63 || lo == 1<<63 && (m < 0) == (n < 0)
 	}
 	if limit := int64(1) << (b.bits - 1); over || b.bits < 64 && (all >= limit || all < -limit) {
-		c.rule(x, Warning, "overflow", "this does not fit in `"+c.fmt(t)+"`, and gives another number")
+		c.rule(x, Notice, "overflow", "this does not fit in `"+c.fmt(t)+"`, and gives another number")
 	}
+}
+
+// wraps reports whether a function with these attributes wants the numbers that do not fit to go around.
+func wraps(attrs []*syntax.Attr, src string) bool {
+	policy, _ := attrAfter(attrs, src, "overflow")
+	return hasAttr(attrs, src, "ignore_overflow") || strings.Contains(policy, "wrap")
 }
 
 func magnitude(n int64) uint64 {

@@ -207,6 +207,8 @@ func (c *checker) sameAddress(a *Basic, p *Pointer, how holder) bool {
 	switch u := c.under(p.Elem); u {
 	case U8:
 		return a == Byteptr || how < asResult
+	case I8:
+		return a == Byteptr && how < asResult
 	case Char:
 		return a == Charptr || how < asResult
 	case Void:

@@ -892,12 +892,35 @@ fn values() {
 	a, b = b, a
 	a, a = 1, 2 // WARNING `a` gets a value twice here, and only the last one stays
 	_, _ = a, b
-	println(i8(100) + i8(100)) // WARNING this does not fit in `i8`, and gives another number
-	println(limit * 2) // WARNING this does not fit in `i8`, and gives another number
-	println(i64(9223372036854775807) + 1) // WARNING this does not fit in `i64`, and gives another number
+	println(i8(100) + i8(100)) // NOTICE this does not fit in `i8`, and gives another number
+	println(limit * 2) // NOTICE this does not fit in `i8`, and gives another number
+	println(i64(9223372036854775807) + 1) // NOTICE this does not fit in `i64`, and gives another number
 	println(limit + 27)
 	println(u8(200) + u8(100))
 	println(2147483647 + 1)
+	println(Full(100) + Full(100))
+	println(typeof(limit + limit).name)
+	println(sizeof(limit + limit))
+	println(around())
+	println(Around.low)
+}
+
+const comes_around = limit + limit
+
+enum Around as i64 {
+	low = i64(i8(100) + i8(100))
+}
+
+type Full = i8
+
+fn (a Full) + (b Full) Full {
+	n := int(a) + int(b)
+	return if n > 127 { Full(127) } else { Full(i8(n)) }
+}
+
+@[ignore_overflow]
+fn around() i8 {
+	return limit + limit + comes_around
 }
 
 fn types() {

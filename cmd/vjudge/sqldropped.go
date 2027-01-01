@@ -21,7 +21,8 @@ import (
 
 // V leaves out a block of sql that it does not understand and says nothing, but its C has no
 // query then. vlupus has to report these, and none that V writes, if it does not say that they always
-// fail. The queries are good ones with some of their words changed.
+// fail. The queries are good ones with some of their words changed. It also reports what is wrong in those that V
+// swallows or only finds in its C, so its errors only count against it where nothing was changed.
 func init() {
 	tracks["sql-dropped"] = func(c *corpus, r *report) error {
 		const programs, each = 1600, 60 // in all the parts
@@ -105,6 +106,14 @@ insert rec into Rec[City]
 create table Rec[City]
 select from Rec[Nobody] limit 1
 delete from Nobody[City] where id == 1`, "\n")
+
+// takenWrong are the good queries with something that V takes, and that does not work.
+var takenWrong = []string{
+	"select User . name , City . name from User left join City on User . town == City . id", // it only gives the columns of User
+	"select from User where name == wanted + 'x' limit one ( )",                             // its C does not call it
+	"dynamic select from User where where",                                                  // which is no variable
+	"select from Rec[Nobody] limit 1",                                                       // which is no type
+}
 
 var sqlPieces = strings.Fields(`select from where order by limit offset and or in not like ilike is none join left on asc desc distinct count sum
 	insert into update set delete create table drop upsert dynamic User City Nobody Color Rec[City] Rec[Nobody] Nobody[City] User[City] Rec[City,City] id name age type limit town nick active id wanted list flag
@@ -220,7 +229,7 @@ func judgeDropped(r *report, s *cache.Snapshot, v compiler, dir string, list []s
 	}
 	in := s.Check(path)
 	f := s.File(path)
-	wrong, left, fails := map[int]string{}, map[int]string{}, map[int]string{}
+	wrong, left, fails, other := map[int]string{}, map[int]string{}, map[int]string{}, map[int]bool{}
 	for _, e := range f.Unit().File.Errors() {
 		if e.Msg != "" { // V does not go on
 			line, _ := f.Lines().Position(int(e.Pos))
@@ -230,7 +239,9 @@ func judgeDropped(r *report, s *cache.Snapshot, v compiler, dir string, list []s
 	for _, d := range in.Diags() {
 		line, _ := f.Lines().Position(d.Span.Pos())
 		switch i := int(line) + 1 - first; {
-		case d.Severity != sema.Error || strings.HasPrefix(d.Msg, "V does not read `"):
+		case d.Severity != sema.Error:
+		case strings.HasPrefix(d.Msg, "V does not read `"):
+			other[i] = true
 		case strings.Contains(d.Msg, "V leaves out ") || strings.Contains(d.Msg, "V may leave out "):
 			left[i] = d.Msg
 		case strings.Contains(d.Msg, "always fails"):
@@ -267,8 +278,10 @@ func judgeDropped(r *report, s *cache.Snapshot, v compiler, dir string, list []s
 		switch {
 		case body == "":
 			r.bad("a function that is not in the C", at, "%s", q)
-		case wrong[i] != "":
+		case wrong[i] != "" && slices.Contains(goodQueries, q) && !slices.Contains(takenWrong, q):
 			r.bad("an error where V has none: "+general(wrong[i]), at, "%s", q)
+		case wrong[i] != "":
+			r.tell("errors about what V takes", 1)
 		case written && left[i] != "":
 			r.bad("a query that V writes, and vlupus says that it leaves it out", at, "%s: %s", q, left[i])
 		case written && fails[i] != "":
@@ -277,6 +290,8 @@ func judgeDropped(r *report, s *cache.Snapshot, v compiler, dir string, list []s
 			r.ok("queries that V writes", 1)
 		case full[i] && left[i] == "":
 			r.skip("queries that V leaves out, with something of a full query", 1)
+		case left[i] == "" && other[i]:
+			r.ok("queries that V leaves out, with a word that it does not read", 1)
 		case left[i] == "":
 			r.bad("nothing about a query that V leaves out", at, "%s", q)
 		default:

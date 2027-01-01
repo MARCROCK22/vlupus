@@ -52,3 +52,13 @@
 ^false: type-parameter: .*\tvlib/v/tests/aliases/fixed_array_alias_generic_map_issue_27897_test\.v:[12]:	an alias with a `T` that it does not declare: V takes it, and what the maps have is printed as `<map value>`
 ^false: [^\t]*\tvlib/v/fastcdriver/fastcdriver\.v:[^\t]*\t.*arm64	`$if arm64 ?` asks for a flag of the user and not for the processor: it is always false, which its author did not want
 ^false: [^\t]*\tvlib/v/checker/tests/(cmp_between_struct|generic_distinct_struct_no_lt)\.vv:	`<` of a struct that does not define it: V only says it after another error, or not at all, and the C that it writes does not build
+^false: overflow: [^\t]*\tvlib/v/tests/small_int_literal_infix_test\.v:5[12]:	V does not tell its own tests about the numbers that come around, and this one is about them
+^false: overflow: [^\t]*\tvlib/v/checker/tests/with_check_option/const_int_overflow_silent\.vv:(32|40|41|47):	the number does come around: V only mentions it where nothing else is done with the operation, and here it is an argument, the arm of an `if` or what follows a `false &&`
+^false: sql: [^\t]*\tvlib/v/checker/tests/orm_(where_clause_unsupported_field_types_err|fkey_attribute)\.vv:[^\t]*\t.*cannot be a table	V reports something else of the same query first, and stops there
+^false: operand: [^\t]*\tvlib/v/checker/tests/orm_aggregate_\w+_error\.vv:	the same error, which V places at the query and vlupus at the column
+^false: sql: [^\t]*\tvlib/v/checker/tests/orm_op_with_option_and_none\.vv:(33|37|41|45):	the fixture is about the errors at the lines before these: V says nothing of a `<` with `none`, and leaves out the query
+^false: cast: [^\t]*\tvlib/v/checker/tests/alias_type_cast_option_result_unhandled_err\.vv:16:	V stops at the cast of the line before, which is the same one of a result
+^false: constant-condition: [^\t]*\tvlib/v/compiler_tests/testdata/generic_value_errors\.vv:	a `match` of `true`: the warning is right, and the fixture is about the error at the next line
+^false: mismatch: every branch gives [^\t]*\tvlib/v/checker/tests/match_expr_with_none_only\.vv:	the same error, which V places at the value and vlupus at the first branch
+^false: condition: [^\t]*\texamples/browser/vm/qemu/qemu_boot\.v:[^\t]*\t.*`-d arm64`	`$if arm64 ?` asks for a flag of the user and not for the processor
+^false: comptime: this is a value, [^\t]*\tvlib/v/checker/tests/comptime_match_value_different_type\.vv:	V reports one branch with a value of another type, and vlupus each of them
