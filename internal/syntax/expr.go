@@ -69,7 +69,11 @@ func (p *parser) exprRest(x Expr, prec int, appends bool) Expr {
 				p.skip()
 				continue
 			}
+			alone := p.pos() > p.prevEnd()
 			sign := p.next()
+			if n := p.k(); alone && (k == Inc || k == Dec) && !p.nl() && (n == Name || n == Number || n == LParen) { // a ++ b
+				p.errorAt(sign.Pos, sign.End, "unexpected `"+p.describe(sign)+"` between two values")
+			}
 			if (k == Inc || k == Dec) && p.k() == Dollar && p.attached() { // `x++$` in translated C
 				p.next()
 			}
@@ -103,7 +107,8 @@ func (p *parser) exprRest(x Expr, prec int, appends bool) Expr {
 			}
 			p.next()
 			var hi Expr
-			if p.startsExpr() || p.inIndex && p.nl() && p.k() != RBrack && p.k() != RBrace && p.k() != EOF && !p.startsDecl() {
+			if p.startsExpr() || p.nl() && (p.inIndex && p.k() != RBrack && p.k() != RBrace && p.k() != EOF && !p.startsDecl() ||
+				!p.inIndex && startsNext(p.tok()) && p.indent(p.pos()) > p.indent(start)) {
 				hi = p.expr(precOr)
 			} else if !p.inIndex {
 				p.unexpected("where the range ends")
@@ -136,6 +141,9 @@ func (p *parser) exprRest(x Expr, prec int, appends bool) Expr {
 		var y Expr
 		switch k {
 		case KwIs, NotIs:
+			if e, ok := x.(*EnumVal); ok && e.Name.Name != "" {
+				p.errorAt(e.P, e.E, "nothing is before this `.`: write what has the field `"+e.Name.Name+"`")
+			}
 			y = p.isType()
 		case KwIn, NotIn:
 			y = p.expr(precSum)
@@ -240,12 +248,18 @@ func (p *parser) continues(x Expr, prec int) bool {
 		}
 		return false
 	case LBrace: // the fields may start on the next line
-		return p.hdr == noHeader && typeLike(x) && p.looksStructLit()
+		return p.hdr == noHeader && typeLike(x)
 	}
 	return k.precedence() != precLowest
 }
 
 func (p *parser) startsExpr() bool { return startsWith(p.tok()) }
+
+// startsNext is startsWith for a token that is the first of its line.
+func startsNext(t Token) bool {
+	t.NL = false
+	return startsWith(t)
+}
 
 // startsWith reports whether an expression may begin with the token, in the line of the one
 // before it.
@@ -379,6 +393,9 @@ func (p *parser) structLit(typ Expr) Expr {
 					p.expr(precLowest)
 				}
 			}
+			if p.k() == Comma && !s.Fields[len(s.Fields)-1].Spread {
+				p.joined()
+			}
 			p.comma()
 			if s.Fields[len(s.Fields)-1].Spread && p.k() == Comma {
 				p.skip()
@@ -396,6 +413,22 @@ func (p *parser) lacksColon() bool {
 	return (p.k() == Name || p.k().IsKeyword()) && (startsWith(n) || n.Kind == LBrace && !n.NL)
 }
 
+// checkMixed refuses the first value without the name of a field after `...`, or in a channel that gives names to others. In a
+// struct it is for the field in its place.
+func (p *parser) checkMixed(s *StructLit) {
+	_, named := s.Type.(*ChanType)
+	named = named && slices.ContainsFunc(s.Fields, func(a *Arg) bool { return a.Name != nil })
+	if !named && !slices.ContainsFunc(s.Fields, func(a *Arg) bool { return a.Spread }) {
+		return
+	}
+	for _, a := range s.Fields {
+		if _, isBad := a.X.(*BadExpr); a.Name == nil && !a.Spread && !isBad {
+			p.errorAt(a.P, a.E, "this value has no name before it, as the other fields have")
+			return
+		}
+	}
+}
+
 // checkLit looks at what arrays and channels do not have.
 func (p *parser) checkLit(s *StructLit) {
 	field := func(name string) *Ident {
@@ -405,6 +438,11 @@ func (p *parser) checkLit(s *StructLit) {
 			}
 		}
 		return nil
+	}
+	switch s.Type.(type) {
+	case *MapType, *ArrayType:
+	default:
+		p.checkMixed(s)
 	}
 	switch t := s.Type.(type) {
 	case *Ident:
@@ -452,10 +490,14 @@ func (p *parser) arg() *Arg {
 	if p.k() == Ellipsis {
 		p.next()
 		a.Spread = true
+		if p.k() == Ellipsis {
+			p.skip()
+		}
 	}
 	for k := p.k(); k == KwMut || k == KwShared && (p.peek(1).Kind == Name || p.peek(1).Kind == KwShared) && !p.peek(1).NL; k = p.k() {
 		if a.Mut {
-			p.forgive()
+			p.skip()
+			continue
 		}
 		p.next()
 		a.Mut = true
@@ -513,6 +555,9 @@ func Casts(fn Expr) bool {
 
 func (p *parser) callOf(fn Expr, cast bool) *Call {
 	c := &Call{Fn: fn, LParen: p.pos(), RParen: -1}
+	if id, ok := fn.(*Ident); ok && isBasic(id.Name) {
+		p.joined()
+	}
 	open := p.i
 	p.next()
 	p.within(func() {
@@ -866,6 +911,10 @@ func (p *parser) anyUnary() Expr {
 		return &MutExpr{exprNode{p.span(start)}, k, x}
 	case KwShared, KwAtomic, KwStatic, KwVolatile:
 		if n := p.peek(1); n.Kind == k && !n.NL {
+			if p.peek(2).Kind == Name && !p.peek(2).NL {
+				p.skip()
+				return p.unary()
+			}
 			p.forgive()
 			p.next()
 			return p.unary()
@@ -1288,7 +1337,9 @@ func (p *parser) mapLit() Expr {
 func (p *parser) lambda() Expr {
 	start := p.pos()
 	l := &Lambda{}
-	if p.next().Kind == Pipe {
+	if t := p.next(); t.Kind == OrOr && p.k() == Name && p.pos() == t.End && p.peek(1).Kind == Pipe && !p.nl() { // ||x| x
+		p.errorAt(t.Pos, t.End, "the parameters of a lambda go between two `|`, not after `||`")
+	} else if t.Kind == Pipe {
 		for p.k() != Pipe && p.k() != EOF && !p.nl() {
 			l.Params = append(l.Params, p.binding())
 			if !p.got(Comma) {
@@ -1298,7 +1349,7 @@ func (p *parser) lambda() Expr {
 				p.unexpected("another name after `,`")
 			}
 		}
-		p.want(Pipe)
+		p.wantHere(Pipe)
 	}
 	defers := p.defers
 	p.defers = 0
@@ -1341,7 +1392,10 @@ func (p *parser) fnLit() Expr {
 				}
 			}
 		})
-		p.want(RBrack)
+		p.wantHere(RBrack)
+		if p.k() == LParen {
+			p.joined()
+		}
 		types, _ := p.typeParams()
 		f.TypeParams = append(f.TypeParams, types...)
 	}
@@ -1641,6 +1695,7 @@ func (p *parser) condition(comptime bool) Expr {
 	}
 	if p.bindingsBefore(Define) {
 		g := &Guard{Vars: p.bindingList()}
+		p.joined()
 		p.next()
 		g.X = p.expr(precLowest)
 		g.Span = p.span(start)
@@ -1849,6 +1904,9 @@ func (p *parser) selectExpr() Expr {
 					p.withHeader(strictHeader, func() { b.Comm = p.simpleStmt(false) })
 				}
 				p.checkSelect(s, b, from)
+				if b.Comm != nil && p.k() == LBrace {
+					p.joined()
+				}
 				b.Body = p.block()
 				b.Span = p.span(from)
 				s.Branches = append(s.Branches, b)

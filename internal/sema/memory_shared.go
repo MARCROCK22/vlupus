@@ -38,6 +38,9 @@ func (c *checker) locking(x *syntax.Lock) func() {
 		}
 		c.leadsTo(e)
 	}
+	if len(x.Exprs) == 0 { // nothing is locked
+		return func() {}
+	}
 	c.locks++
 	return func() {
 		c.locks--

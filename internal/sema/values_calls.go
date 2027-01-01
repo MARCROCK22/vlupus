@@ -129,8 +129,11 @@ func (c *checker) printsChar(x *syntax.Call, o *Object) {
 	if o == nil || o.Pkg != c.w.Builtin || len(x.Args) != 1 || c.info == nil || !slices.Contains([]string{"print", "println", "eprint", "eprintln"}, o.Name) {
 		return
 	}
-	if a := x.Args[0].X; c.info.typeOf(a) == Char {
+	a := x.Args[0].X
+	if c.info.typeOf(a) == Char {
 		c.mistake(a, "argument", noChar(o.Name, c.text(a)))
+	} else if copied := c.copyOfSeveral(a); copied != nil && copied.ofField {
+		c.untold(a)
 	}
 }
 
