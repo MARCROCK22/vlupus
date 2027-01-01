@@ -84,6 +84,151 @@ func (c *checker) notMut(a *syntax.Arg, name string, p *Param) {
 	c.rule(a, Error, "mut-argument", "`"+name+"` does not change this argument, so it cannot be `mut`")
 }
 
+// followsMut reports whether V lets the variable o of a block change because one with its name could, in a block of the same
+// function that ended before: V takes two for the same when as many blocks are open and as many variables come before them in
+// theirs, unless the first was in an `if` or a `match` that ended, or of a `for mut`, which it forgets.
+func (c *checker) followsMut(o *Object) bool {
+	here := c.scope
+	for here != nil && !slices.Contains(here.Vars, o) {
+		here = here.Parent
+	}
+	if c.info == nil || here == nil {
+		return false
+	}
+	deep, before, root := here.stands(o)
+	for _, r := range slices.Backward(c.info.scopes) {
+		s := r.scope
+		if s.Span.P < root.Span.P {
+			break
+		}
+		if s.Span.E > o.Span.P {
+			continue
+		}
+		for _, v := range s.Vars {
+			if !v.Mut || v.turns || v.Name != o.Name {
+				continue
+			}
+			if d, b, r := s.stands(v); d != deep || b != before || r != root {
+				continue
+			}
+			in := s
+			for in != root && (in.branch == 0 || here.in(in.branch)) {
+				in = in.Parent
+			}
+			if in == root {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// in reports whether s is in that branch, or in one that sees what V knows of it.
+func (s *Scope) in(branch int32) bool {
+	for s != nil && s.branch != branch {
+		s = s.Parent
+	}
+	return s != nil
+}
+
+// stands returns how many blocks of V are around the variable o of s, how many variables come before it in its own, where all the
+// `_` are one, and the scope of the function.
+func (s *Scope) stands(o *Object) (deep, before int, root *Scope) {
+	blank := false
+	count := func(in *Scope, vars []*Object) {
+		for _, v := range vars {
+			if v.Name == "_" {
+				blank = true
+			} else if !v.Magic {
+				before++
+			}
+		}
+		blank = blank || in.blank > 0 && in.blank < o.Span.P
+	}
+	count(s, s.Vars[:slices.Index(s.Vars, o)])
+	if s.thin {
+		deep++
+	}
+	own := true // still in the block of o
+	for root = s; root.Parent != nil && !root.fn; root = root.Parent {
+		if !root.thin {
+			deep++
+		}
+		if own = own && root.Parent.thin; own {
+			count(root.Parent, root.Parent.Vars)
+		}
+	}
+	if blank {
+		before++
+	}
+	return deep, before, root
+}
+
+// copyCall reads the arguments of `copy`, which is o, of type f: it takes lists of any type, and a string for one of bytes.
+func (c *checker) copyCall(to, from *syntax.Arg, f *Fn, o *Object) {
+	t := c.value(to.X, nil)
+	if !to.Mut {
+		c.needsMut(to.X, t, "copy", &f.Params[0])
+	} else if id, ok := to.X.(*syntax.Ident); ok && !slices.Contains(c.locked, path(id)) {
+		c.immutable(id, "pass it as `mut`")
+	}
+	elem := elemOf(c.under(deref(c.under(t))))
+	var want Type
+	_, written := from.X.(*syntax.ArrayLit)
+	if written && known(elem) {
+		want = &Array{elem}
+	}
+	at := c.value(from.X, want)
+	c.notMut(from, "copy", &f.Params[1])
+	if c.shares() {
+		c.passedUnlocked(to, &f.Params[0], o)
+		c.printed(from.X)
+	}
+	for _, a := range []struct {
+		x syntax.Expr
+		t Type
+	}{{to.X, t}, {from.X, at}} {
+		if r, ok := a.t.(*Result); ok {
+			c.dropped(a.x, r)
+			return
+		} else if a.t == Void {
+			c.noValue(a.x)
+			return
+		}
+	}
+	if !known(t) || !known(at) && !written || !c.plainlyOrUnsafe() {
+		return
+	}
+	switch u := c.under(deref(c.under(at))); {
+	case elem == nil:
+		if c.holdsNothing(t) {
+			c.rule(to, Error, "mismatch", "`copy` writes into a list, not into `"+c.fmt(settle(t))+"`")
+		}
+	case written: // its elements were read for the other list
+	case u == String:
+		if e := c.under(elem); e != U8 && known(e) {
+			c.rule(from, Error, "mismatch", "a string can only be copied to a list of `u8`, not of `"+c.fmt(elem)+"`")
+		}
+	case elemOf(u) != nil:
+		if c.apartFrom(elem, elemOf(u), 0) {
+			c.rule(from, Error, "mismatch", "`copy` needs lists of the same type: this one holds `"+c.fmt(elemOf(u))+"`, and the other `"+c.fmt(elem)+"`")
+		}
+	case c.holdsNothing(at):
+		c.rule(from, Error, "mismatch", "`copy` takes a list or a string, not `"+c.fmt(settle(at))+"`")
+	}
+}
+
+// holdsNothing reports whether t is the type of a value that has no elements.
+func (c *checker) holdsNothing(t Type) bool {
+	u := c.under(deref(c.under(t)))
+	if n, ok := u.(*Named); ok {
+		o := c.w.decl(c.pkg, n)
+		return o != nil && o.Lang == "" && o.Pkg != c.w.Builtin
+	}
+	_, optional := u.(*Option)
+	return (optional || u == None || u == Voidptr || isValue(u)) && elemOf(u) == nil
+}
+
 // givenAsMut reports the argument a, for a parameter of type t that is `mut`, if it is a struct written there: what
 // the function f changes would be lost.
 func (c *checker) givenAsMut(a *syntax.Arg, t Type, f *Object) {
@@ -128,8 +273,10 @@ func (c *checker) withoutSlot(a *syntax.Arg, t, at Type, f *Object) bool {
 	return true
 }
 
-// plainlyOrUnsafe is plainly for what an `unsafe` block does not change.
-func (c *checker) plainlyOrUnsafe() bool { return len(c.tparams) == 0 && !c.silent() }
+// plainlyOrUnsafe is plain for what an `unsafe` block does not change.
+func (c *checker) plainlyOrUnsafe() bool {
+	return len(c.tparams) == 0 && c.given == nil && !c.silent() && !c.unseen()
+}
 
 // unchangeable reports x, that a method called name changes, if it is a value that is in no variable.
 func (c *checker) unchangeable(x syntax.Expr, name string) {
@@ -263,6 +410,9 @@ func (c *checker) changedInLoop(v *syntax.Binding, x syntax.Expr, t Type) {
 		}
 		break
 	}
+	if variable != nil && c.followsMut(variable) {
+		return
+	}
 	const lost = "the elements of a list that is written here are lost: keep it in a `mut` variable before"
 	switch y := x.(type) {
 	case *syntax.Ident:
@@ -353,6 +503,64 @@ func (c *checker) lendsBelow(x syntax.Expr) {
 	case *syntax.StructLit:
 		c.lends(y, true)
 	}
+}
+
+// takesMut notes that V takes a `mut` before the variable that x, or what x is a part of, begins with.
+func (c *checker) takesMut(x syntax.Expr) {
+	for {
+		switch y := x.(type) {
+		case *syntax.Paren:
+			x = y.X
+		case *syntax.Selector:
+			x = y.X
+		case *syntax.Index:
+			x = y.X
+		case *syntax.AsExpr:
+			x = y.X
+		case *syntax.MutExpr:
+			c.mayMut = y
+			return
+		default:
+			return
+		}
+	}
+}
+
+// misplacedMut reports the `mut` of x, where V takes none.
+func (c *checker) misplacedMut(x *syntax.MutExpr) bool {
+	if x.Kind != syntax.KwMut || !c.plainlyOrUnsafe() {
+		return false
+	}
+	id, ok := partOf(x.X).(*syntax.Ident)
+	if !ok {
+		return false
+	}
+	o, _ := c.local(Plain(id.Name))
+	if o == nil || c.beside != nil && (c.beside.X == x || c.beside.Y == x) && isOption(c.option(o.Type)) { // mut o != none
+		return false
+	}
+	c.rule(syntax.Span{P: x.P, E: x.P + int32(len("mut"))}, Error, "mut", "`mut` means nothing here: leave it out")
+	return true
+}
+
+// givesMut reports the `mut` before the value of f, a field of a literal.
+func (c *checker) givesMut(f *syntax.Arg) {
+	from := f.Pos()
+	if f.Name != nil {
+		from = f.Name.End()
+	}
+	at := strings.Index(c.unit.File.Src[from:f.X.Pos()], "mut")
+	if at < 0 || !c.plainlyOrUnsafe() {
+		return
+	}
+	id, ok := partOf(f.X).(*syntax.Ident)
+	if !ok {
+		return
+	}
+	if o, _ := c.local(Plain(id.Name)); o == nil {
+		return
+	}
+	c.rule(syntax.Span{P: int32(from + at), E: int32(from + at + len("mut"))}, Error, "mut", "`mut` means nothing here: leave it out")
 }
 
 // holdsConstant reports x, a constant with a list or a map, that is given to a field that can change it.

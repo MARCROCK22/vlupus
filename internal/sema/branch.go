@@ -175,6 +175,7 @@ func (c *checker) inBranch(b syntax.Node, limits map[string]*limit, f func()) {
 		c.limits, c.raw.limits[b] = limits, limits
 	}
 	s := c.open(b)
+	s.thin = true
 	f()
 	c.close(s)
 	c.limits, c.lax = old, lax

@@ -133,7 +133,7 @@ func (c *checker) byReference(x syntax.Expr, to, from Type, what string) bool {
 			return true
 		}
 	}
-	return c.isReference(x) || c.fromInterface(x)
+	return c.isReference(x) || c.isHeld(x)
 }
 
 // misread reports whether a value of type from, whose address V would give to a function that takes
@@ -305,6 +305,10 @@ func (c *checker) assignableArg(to, from Type) bool {
 	p, isPtr := c.under(to).(*Pointer)
 	f, both := c.under(from).(*Pointer)
 	if isPtr && (!both || c.isPtr(p.Elem)) && c.assignable(p.Elem, from) {
+		opt, ok := from.(*Option)
+		if in := c.optionBehind(p); ok && in != nil && isAddress(c.under(opt.Elem)) && !isAddress(c.under(in)) { // ?&T for &?T
+			return false
+		}
 		return true
 	}
 	if both && (!isPtr || c.isPtr(f.Elem)) && c.assignable(to, f.Elem) {
@@ -371,6 +375,11 @@ func (c *checker) assignableDepth(to, from Type, depth int) bool {
 		if isVoid(t.Elem) || c.isError(from) {
 			return c.isError(from)
 		}
+		if p, ok := from.(*Pointer); ok && !c.plainlyOrUnsafe() { // V does not tell &?T from ?&T in generic code
+			if f, ok := c.under(p.Elem).(*Option); ok && next(deref(t.Elem), f.Elem) {
+				return true
+			}
+		}
 		return next(t.Elem, from)
 	case *Result:
 		if f, ok := from.(*Result); ok {
@@ -402,6 +411,11 @@ func (c *checker) assignableDepth(to, from Type, depth int) bool {
 	}
 	switch fu := fu.(type) {
 	case *Option, *Result:
+		if p, ok := tu.(*Pointer); ok && !c.plainlyOrUnsafe() { // ?&T where &?T is expected
+			if t, isOption := c.under(p.Elem).(*Option); isOption && identical(fu, &Option{&Pointer{t.Elem}}) {
+				return true
+			}
+		}
 		if n, ok := tu.(*Named); ok {
 			if o := c.w.decl(c.pkg, n); o != nil && o.Kind == SumObj {
 				return c.hasVariant(n, fu)
@@ -930,7 +944,8 @@ func (c *checker) changesShared(x, value syntax.Expr) {
 	}
 	o, _ := c.local(Plain(id.Name))
 	if from := c.shared[o]; from != "" {
-		if _, pointer := c.under(o.Type).(*Pointer); pointer || element {
+		shared, _ := c.local(from)
+		if _, pointer := c.under(o.Type).(*Pointer); (pointer || element) && (shared == nil || !c.followsMut(shared)) {
 			c.errorf(x, "alias", "`"+o.Name+"` shares its data with the immutable `"+from+"`: declare that one with `mut`, or clone it")
 		}
 	}
@@ -1031,5 +1046,7 @@ func (c *checker) immutable(x *syntax.Ident, action string) {
 		c.errorf(x, "immutable", "`"+name+"` is immutable, as all that a `select` receives: copy it to a `mut` variable to "+action)
 		return
 	}
-	c.errorf(x, "immutable", "`"+name+"` is immutable: declare it with `mut` to "+action)
+	if !c.followsMut(o) {
+		c.errorf(x, "immutable", "`"+name+"` is immutable: declare it with `mut` to "+action)
+	}
 }

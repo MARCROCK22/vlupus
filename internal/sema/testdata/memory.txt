@@ -462,7 +462,7 @@ fn main() {
 	_ = &table['a'] // ERROR a map moves its values when it grows: a reference to one needs an `unsafe` block
 	_ = &[1, 2]
 	_ = &Point{}
-	_ = &Point{}.x // ERROR `Point{}.x` makes a value only to read a field of it: write what the field has
+	_ = &Point{}.x // ERROR `Point{}.x` makes a value only to read a part of it: write what that has
 	_ = &if p.x == 1 { p } else { p }
 	_ = &(if p.x == 1 { 1 } else { 2 }) // ERROR `if p.x == 1 { 1 } else { 2 }` has no address: keep it in a variable first
 	borrow(&fixed[0])
@@ -1626,6 +1626,15 @@ struct Box[T] {
 	value &T
 }
 
+struct Twig {
+	Branch
+}
+
+struct Forest {
+	Branch
+	Twig
+}
+
 @[params]
 struct Options {
 	at &Point
@@ -1646,7 +1655,27 @@ fn made[T](n T) Node {
 	return Node{}
 }
 
+fn shadowed() {
+	node := Node{1, unsafe { nil }}
+	branch := Branch{
+		Node: node
+	}
+	_ := Forest{ // ERROR `next` must be given: a reference has no value of its own
+		Branch: branch
+	}
+	_ := Forest{
+		Branch: branch
+		Twig:   Twig{
+			Branch: branch
+		}
+	}
+	_ := Twig{
+		Branch: branch
+	}
+}
+
 fn main() {
+	shadowed()
 	_ := Node{} // ERROR `next` must be given: a reference has no value of its own
 	_ := Node{ // ERROR `next` must be given: a reference has no value of its own
 		data: 1
@@ -1870,7 +1899,7 @@ fn main() {
 	_ := fn [handle] () {} // ERROR `Handle` is `@[nocopy]`, so it cannot be captured by value: use a reference
 	mut n := 1
 	_ := Ints(double)
-	_ := Texts(double) // ERROR `fn (n int) int` cannot be cast to `fn (string) int` outside `unsafe`
+	_ := Texts(double) // ERROR a function can only be cast to one of another type in an `unsafe` block
 	_ := unsafe { Texts(double) }
 	raw := voidptr(0)
 	_ := []int(raw) // ERROR a pointer cannot be cast to `[]int`, which has more than the elements
@@ -2812,6 +2841,20 @@ fn repeats() {
 	}
 }
 
+fn repeats_inside() {
+	unsafe {
+		f := fn () {
+			mut n := 0
+			again:
+			n++
+			if n < 3 {
+				goto again // WARNING `goto` needs an `unsafe` block: a loop with a label can often take its place
+			}
+		}
+		f()
+	}
+}
+
 fn repeats_of[T](t T) {
 	mut n := 0
 	again:
@@ -2993,4 +3036,1354 @@ fn main() {
 	mut f := Foo{}
 	f.right()
 	f.show()
+}
+-- misplaced_mut.v --
+module main
+
+struct Point {
+mut:
+	x    int
+	list []int
+}
+
+struct Other {
+	x int
+}
+
+type Shape = Other | Point
+
+fn grow(mut list []int) int {
+	list << 1
+	return list.len
+}
+
+fn place() Point {
+	return Point{}
+}
+
+fn allowed() {
+	mut list := [1]
+	mut shape := Shape(Point{})
+	mut maybe := ?Point(Point{})
+	println(grow(mut list))
+	if mut shape is Point {
+		shape.x = 1
+	}
+	match mut shape {
+		Point { shape.x = 2 }
+		else {}
+	}
+	if mut maybe != none {
+		maybe.x = 1
+	}
+	mut other := mut list
+	other << 1
+	mut i := 1
+	mut j := 1
+	i, mut j = 2, 3
+	println('${i} ${j}')
+	a := mut place()
+	mut b := if list.len > 1 { mut list } else { [2] }
+	b << 1
+	for i := mut list[0]; i < 1; i++ { // ERROR `i` is already defined, use `=` to assign to it
+		println(i)
+	}
+	println(a)
+	mut point := Point{}
+	mut x := (mut point.x)
+	x++
+	mut whole := (mut shape as Point)
+	whole.x = x
+	mut again := ?Point(Point{})
+	same := mut maybe == mut again
+	println('${same} ${sizeof(mut x)}')
+}
+
+fn misplaced() {
+	mut n := 1
+	mut list := [1]
+	mut maybe := ?int(1)
+	a := mut n // ERROR `mut` means nothing here: leave it out
+	n = mut a // ERROR `mut` means nothing here: leave it out
+	mut b := (mut n) // ERROR `mut` means nothing here: leave it out
+	b = [mut n][0] // ERROR `mut` means nothing here: leave it out
+	mut p := Point{
+		x:    mut n // ERROR `mut` means nothing here: leave it out
+		list: mut list // ERROR `mut` means nothing here: leave it out
+	}
+	p.x = mut list[0] // ERROR `mut` means nothing here: leave it out
+	for e in mut list { // ERROR `mut` means nothing here: leave it out
+		println(e)
+	}
+	for mut e in mut list { // ERROR `mut` means nothing here: leave it out
+		e = 1
+	}
+	if found := mut maybe { // ERROR `mut` means nothing here: leave it out
+		println(found)
+	}
+	c := mut maybe or { 1 } // ERROR `mut` means nothing here: leave it out
+	if mut n == 1 { // ERROR `mut` means nothing here: leave it out
+		println('${mut n} ${b} ${c}') // ERROR `mut` means nothing here: leave it out
+	}
+	assert mut n == 1 // ERROR `mut` means nothing here: leave it out
+	mut point := Point{}
+	mut d := mut point.list // ERROR this list would share its elements with the field: use `clone()`
+	d << 1
+	mut table := {
+		'a': 1
+	}
+	mut e := mut table // ERROR a map is not copied by assigning it: use `clone()`, or a reference to it
+	e['b'] = 2
+}
+
+fn several(mut list []int) (int, []int) {
+	list << 1
+	return 1, mut list // ERROR `mut` means nothing here: leave it out
+}
+
+fn of_any[T](mut x T) T {
+	a := mut x
+	return a
+}
+
+fn main() {
+	allowed()
+	misplaced()
+	mut list := [1]
+	println(several(mut list))
+	println(of_any(mut list))
+}
+-- voidptr_arguments.v --
+module main
+
+fn C.keep(p voidptr)
+
+fn C.va_start(voidptr, voidptr)
+
+@[typedef]
+struct C.va_list {}
+
+struct Point {
+	x    int
+	list []int
+}
+
+struct Handler {
+	call fn (voidptr) = take
+}
+
+type Number = int
+type Place = Point
+
+enum Color {
+	red
+}
+
+interface Named {
+	x int
+}
+
+const origin = Point{}
+
+fn take(p voidptr) {
+	println(p)
+}
+
+fn take_all(p ...voidptr) {
+	println(p)
+}
+
+fn (h Handler) put(p voidptr) {
+	println(p)
+}
+
+fn number() int {
+	return 1
+}
+
+fn point() Point {
+	return Point{}
+}
+
+fn far() &Point {
+	return &Point{}
+}
+
+fn maybe() ?int {
+	return 1
+}
+
+fn of_any[T](t T) {
+	take(t)
+	take(point())
+}
+
+fn in_a_variable(h Handler, mut m Point) {
+	n := 1
+	text := 'a'
+	list := [1]
+	opt := ?int(1)
+	color := Color.red
+	take(n)
+	take(text)
+	take(list)
+	take(list[0])
+	take([1])
+	take([]int{})
+	take(opt)
+	take(color)
+	take(far())
+	take(far().x)
+	take(*far()) // WARNING V will no longer make the reference by itself: pass `far()`
+	take(&n)
+	take(unsafe { n })
+	take(number)
+	take(mut m) // ERROR `take` does not change this argument, so it cannot be `mut`
+	take_all(1 + 2, point())
+	t := spawn take(point())
+	t.wait()
+	h.put(n)
+}
+
+fn structs(h Handler, p Point, mut m Point) {
+	a := Point{}
+	take(a) // WARNING V will no longer make the reference by itself: pass `&a`
+	take(p) // WARNING V will no longer make the reference by itself: pass `&p`
+	take(m)
+	take(origin) // WARNING V will no longer make the reference by itself: pass `&origin`
+	take([a][0]) // WARNING V will no longer make the reference by itself: pass `&[a][0]`
+	h.put(a) // WARNING V will no longer make the reference by itself: pass `&a`
+	C.keep(a) // WARNING V will no longer make the reference by itself: pass `&a`
+}
+
+fn nowhere(h Handler) {
+	n := 1
+	list := [1]
+	values := {
+		'a': Point{}
+	}
+	take(1 + 2) // ERROR a `voidptr` refers to something, and this is in no variable: keep it in one, and pass `&` and its name
+	take(-n) // ERROR a `voidptr` refers to something, and this is in no variable: keep it in one, and pass `&` and its name
+	take(number()) // ERROR a `voidptr` refers to something, and this is in no variable: keep it in one, and pass `&` and its name
+	take(int(n)) // ERROR a `voidptr` refers to something, and this is in no variable: keep it in one, and pass `&` and its name
+	take(Number(n)) // ERROR a `voidptr` refers to something, and this is in no variable: keep it in one, and pass `&` and its name
+	take('a' + 'b') // ERROR a `voidptr` refers to something, and this is in no variable: keep it in one, and pass `&` and its name
+	take(list[0..1]) // ERROR a `voidptr` refers to something, and this is in no variable: keep it in one, and pass `&` and its name
+	take({ // ERROR a `voidptr` refers to something, and this is in no variable: keep it in one, and pass `&` and its name
+		'a': 1
+	})
+	take([1, 2]!) // ERROR a `voidptr` refers to something, and this is in no variable: keep it in one, and pass `&` and its name
+	take(Point{}) // ERROR a `voidptr` refers to something, and this is in no variable: keep it in one, and pass `&` and its name
+	take(point()) // ERROR a `voidptr` refers to something, and this is in no variable: keep it in one, and pass `&` and its name
+	take(point().x) // ERROR a `voidptr` refers to something, and this is in no variable: keep it in one, and pass `&` and its name
+	take(Place(Point{})) // ERROR a `voidptr` refers to something, and this is in no variable: keep it in one, and pass `&` and its name
+	take(Named(Point{})) // ERROR a `voidptr` refers to something, and this is in no variable: keep it in one, and pass `&` and its name
+	take(values['a']) // ERROR a `voidptr` refers to something, and this is in no variable: keep it in one, and pass `&` and its name
+	take(values['a'].x) // ERROR a `voidptr` refers to something, and this is in no variable: keep it in one, and pass `&` and its name
+	take(Color.red) // ERROR a `voidptr` refers to something, and this is in no variable: keep it in one, and pass `&` and its name
+	take(maybe() or { 1 }) // ERROR a `voidptr` refers to something, and this is in no variable: keep it in one, and pass `&` and its name
+	take(if n == 1 { 2 } else { 3 }) // ERROR a `voidptr` refers to something, and this is in no variable: keep it in one, and pass `&` and its name
+	take(n == 1) // ERROR a `voidptr` refers to something, and this is in no variable: keep it in one, and pass `&` and its name
+	take(sizeof(int)) // ERROR a `voidptr` refers to something, and this is in no variable: keep it in one, and pass `&` and its name
+	take(unsafe { Point{} }) // ERROR a `voidptr` refers to something, and this is in no variable: keep it in one, and pass `&` and its name
+	take((n + 1)) // ERROR a `voidptr` refers to something, and this is in no variable: keep it in one, and pass `&` and its name
+	h.put(n + 1) // ERROR a `voidptr` refers to something, and this is in no variable: keep it in one, and pass `&` and its name
+	h.call(n + 1) // ERROR a `voidptr` refers to something, and this is in no variable: keep it in one, and pass `&` and its name
+}
+
+fn in_c() {
+	n := 1
+	text := 'a'
+	list := [1]
+	color := Color.red
+	C.keep(0)
+	C.keep(c'a')
+	C.keep(&n)
+	C.keep(text.str)
+	C.keep(list.data)
+	C.keep(far())
+	C.keep(number)
+	C.keep(unsafe { nil })
+	list_of := C.va_list{}
+	C.va_start(list_of, n)
+	C.keep(n) // ERROR a `voidptr` refers to something: pass `&n`
+	C.keep(text) // ERROR a `voidptr` refers to something: pass `&text`
+	C.keep(list) // ERROR a `voidptr` refers to something: pass `&list`
+	C.keep(color) // ERROR a `voidptr` refers to something: pass `&color`
+	C.keep(1) // ERROR a `voidptr` refers to something, and this is in no variable: keep it in one, and pass `&` and its name
+	C.keep('a') // ERROR a `voidptr` refers to something, and this is in no variable: keep it in one, and pass `&` and its name
+	C.keep(n + 1) // ERROR a `voidptr` refers to something, and this is in no variable: keep it in one, and pass `&` and its name
+	C.keep(Point{}) // ERROR a `voidptr` refers to something, and this is in no variable: keep it in one, and pass `&` and its name
+}
+
+fn main() {
+	mut p := Point{}
+	in_a_variable(Handler{}, mut p)
+	structs(Handler{}, p, mut p)
+	nowhere(Handler{})
+	in_c()
+	of_any(p)
+}
+-- literal_parts.v --
+module main
+
+struct Inner {
+mut:
+	z   int
+	opt ?int
+}
+
+struct Outer {
+mut:
+	x    int
+	in   Inner
+	list []int
+	far  &Inner = unsafe { nil }
+	opt  ?int
+}
+
+fn (o Outer) number() int {
+	return o.x
+}
+
+fn (o Outer) maybe() ?int {
+	return o.x
+}
+
+fn (o &Outer) itself() &Outer {
+	return o
+}
+
+fn takes(n int) int {
+	return n
+}
+
+fn of_any[T](t T) {
+	a := &Outer{}.x
+	println('${a} ${t}')
+}
+
+fn parts() {
+	a := &Outer{}.x // ERROR `Outer{}.x` makes a value only to read a part of it: write what that has
+	b := &Outer{ x: 1 }.in.z // ERROR `Outer{ x: 1 }.in.z` makes a value only to read a part of it: write what that has
+	c := &Outer{}.list[0] // ERROR `Outer{}.list[0]` makes a value only to read a part of it: write what that has
+	d := &(Outer{}.x) // ERROR `Outer{}.x` makes a value only to read a part of it: write what that has
+	if a == 1 {
+		println('${b} ${c} ${d}')
+	}
+	e := (&Outer{}).x
+	println(e)
+}
+
+fn methods() {
+	a := &Outer{}.number()
+	b := &Outer{}.maybe() or { 2 }
+	c := &Outer{}.itself()
+	d := &[]int{}.len
+	println(takes(a) + takes(b) + takes(c.x) + takes(d))
+	e := &(Outer{}) // WARNING `&` needs no parentheses here: write `&Outer{}`
+	println(e)
+	g := &([2]int{})
+	println(g)
+}
+
+fn elements(list []Outer) {
+	mut a := [Outer{}]
+	mut far := [&Outer{}]
+	a << Outer{}
+	far << &Outer{}
+	b := &a[0].opt // ERROR `a` can grow and move its elements: a reference to a part of one needs an `unsafe` block
+	c := &a[0].in.opt // ERROR `a` can grow and move its elements: a reference to a part of one needs an `unsafe` block
+	d := &far[0].opt
+	e := &a[0].far.opt
+	f := &list[0].opt
+	g := unsafe { &a[0].opt }
+	println('${b} ${c} ${d} ${e} ${f} ${g}')
+}
+
+fn main() {
+	of_any(1)
+	parts()
+	methods()
+	elements([Outer{}])
+}
+-- shared_calls.v --
+module main
+
+struct Counter {
+mut:
+	value int
+}
+
+struct Holder {
+	plain  Counter
+	shared_one shared Counter
+}
+
+fn (shared c Counter) inc() {
+	lock c {
+		c.value++
+	}
+}
+
+fn read(shared m map[string]int) int {
+	return rlock m {
+		m['a']
+	}
+}
+
+fn given(c Counter, r &Counter, shared s Counter) {
+	s.inc()
+	c.inc() // ERROR `inc` locks what it is called on, and `c` is not `shared`
+	r.inc() // ERROR `inc` locks what it is called on, and `r` is not `shared`
+}
+
+fn of_any[T](c Counter, t T) {
+	println(t)
+	c.inc()
+}
+
+fn called(h Holder) {
+	shared s := Counter{}
+	mut c := Counter{}
+	s.inc()
+	h.shared_one.inc()
+	c.inc() // ERROR `inc` locks what it is called on, and `c` is not `shared`
+	h.plain.inc() // ERROR `inc` locks what it is called on, and `h.plain` is not `shared`
+	c.value = 1
+}
+
+fn locked_by_v() {
+	shared m := map[string]int{}
+	n := read(shared m)
+	m['a'] = n
+	m['b'] = read(shared m) // ERROR V locks `m` by itself here, and `read` would wait for it: call it before, and keep what it gives in a variable
+	mut x := 1
+	m['c'], x = 1, 2 // ERROR `m` is `shared`: change it in `lock m { ... }`
+	lock m {
+		m['c'], x = 3, 4
+	}
+	a := m['d'] or { m['e'] }
+	b := m['d'] or {
+		m['e'] = 1 // ERROR an `rlock` only lets `m` be read: change it in a `lock`
+		2
+	}
+	println('${a} ${b} ${x}')
+}
+
+fn main() {
+	shared s := Counter{}
+	given(Counter{}, &Counter{}, shared s)
+	called(Holder{})
+	locked_by_v()
+	of_any(Counter{}, 1)
+}
+-- left_out.v --
+module main
+
+union Value {
+	a int
+	b f32
+}
+
+struct Point {
+mut:
+	x int
+}
+
+fn take(p voidptr) {
+	println(p)
+}
+
+// V reads nothing of it without the flag.
+@[if network ?]
+fn sent(c chan int, v voidptr, l []int, u Value) {
+	assert <-c == 1
+	a := 1
+	println(&int(v))
+	mut m := l
+	println(u.a)
+	f := fn [a] () {
+		*v = 1
+	}
+	mut part := l[0..1]
+	part << 1
+	*v = 1
+	take(Point{})
+	println('${m} ${f} ${&Point{}.x}')
+}
+
+fn main() {
+	println(1)
+}
+-- default_references.v --
+module main
+
+struct Point {
+mut:
+	x int
+}
+
+interface Named {
+	x int
+}
+
+type Shape = Point | int | string
+type Names = map[string]int
+type Text = string
+
+const names = {
+	'a': 1
+}
+const numbers = [1]
+const one = 1
+
+fn far() &Point {
+	return &Point{}
+}
+
+struct Given {
+	a map[string]int = names
+	b []int          = numbers
+	c &Point         = &Point{}
+	d ?&Point        = &Point{} // ERROR a reference alone is no value for the option of a field: write `?&Point(&Point{})`
+	e Named          = &Point{}
+	f &Point         = unsafe { nil }
+	k &Named         = unsafe { nil }
+	g map[string]int = names.clone()
+mut:
+	h []int          = numbers
+	i map[string]int = names.clone()
+	j ?map[string]int = names
+}
+
+struct Wrong {
+	a Named = unsafe { nil } // ERROR the field is no reference, so it cannot be `nil`: make it an option, `?Named`
+	b Point = &Point{} // ERROR the field is no reference, and its value is one: declare it as `&Point`, or give it the value
+	c Point = far() // ERROR the field is no reference, and its value is one: declare it as `&Point`, or give it the value
+	d int   = &one // ERROR the field is no reference, and its value is one: declare it as `&int`, or give it the value
+mut:
+	e map[string]int = names // ERROR the field can change the map of the constant `names`: use `names.clone()`
+}
+
+fn casts(s string, t Text) {
+	println(voidptr(s.str))
+	println(voidptr(s)) // ERROR a string cannot be cast to `voidptr`: what it has is in its field `str`
+	println(byteptr(t)) // ERROR a string cannot be cast to `byteptr`: what it has is in its field `str`
+	println(&int(s)) // ERROR a string cannot be cast to `&int`: what it has is in its field `str`
+	println(&Text(s))
+	println(&Shape('a'))
+	println(&Shape(s))
+	println(&Names({ // ERROR a map is a value, and `&Names` a reference: use `Names(...)`, and `&` on the variable that keeps it
+		'a': 1
+	}))
+}
+
+fn lists(p &Point) {
+	n := 1
+	a := [&n, &n]
+	b := [&n, 2] // ERROR this array holds `&int`, not `int`
+	c := [1, &n] // ERROR this array holds `int`, not `&int`
+	d := [&Point{}, Point{}] // ERROR this array holds `&Point`, not `Point`
+	println('${a} ${b} ${c} ${d} ${p}')
+}
+
+fn nones() ?int {
+	a := unsafe { none } // ERROR `none` cannot be in an `unsafe` block: leave the block out
+	mut b := ?int(1)
+	b = unsafe { none }
+	println('${a} ${b}')
+	if b == none {
+		return none
+	}
+	return unsafe { none } // ERROR `none` cannot be in an `unsafe` block: leave the block out
+}
+
+fn compared(n int) bool {
+	return n == unsafe { 0 }
+}
+
+fn main() {
+	println(Given{})
+	println(Wrong{})
+	casts('a', 'b')
+	lists(&Point{})
+	println(nones())
+	println(compared(1))
+}
+-- values_for_references.v --
+module main
+
+struct Point {
+mut:
+	x int
+}
+
+struct Board {
+	points []&Point
+	raw    []voidptr
+	named  []&Named
+}
+
+interface Named {
+	x int
+}
+
+fn point() Point {
+	return Point{}
+}
+
+fn far() &Point {
+	return &Point{}
+}
+
+fn (p Point) keep(mut list []&Point) {
+	list << p // ERROR cannot append `Point` to `[]&Point`: it holds references
+}
+
+fn (p &Point) keep_far(mut list []&Point) {
+	list << p
+}
+
+fn lends(mut list []&Point, mut p Point) {
+	list << p
+}
+
+fn of_any[T](mut list []&T, t T) {
+	list << t
+}
+
+fn appends() {
+	mut list := []&Point{}
+	mut numbers := []&int{}
+	mut raw := []voidptr{}
+	mut named := []&Named{}
+	p := Point{}
+	n := 1
+	list << &p
+	list << far()
+	list << [far()]
+	named << p
+	raw << &p
+	raw << point
+	numbers << &n
+	list << p // ERROR cannot append `Point` to `[]&Point`: it holds references
+	list << Point{} // ERROR cannot append `Point` to `[]&Point`: it holds references
+	list << point() // ERROR cannot append `Point` to `[]&Point`: it holds references
+	list << [Point{}] // ERROR cannot append `[]&Point` to `[]&Point`: it holds references
+	list << unsafe { Point{} } // ERROR cannot append `Point` to `[]&Point`: it holds references
+	list << *far() // ERROR cannot append `Point` to `[]&Point`: it holds references
+	numbers << n // ERROR cannot append `int` to `[]&int`: it holds references
+	raw << p // ERROR cannot append `Point` to `[]voidptr`: it holds references
+	raw << 'a' // ERROR cannot append `string` to `[]voidptr`: it holds references
+	raw << n // ERROR cannot append `int` to `[]voidptr`: it holds references
+	p.keep(mut list)
+	p.keep_far(mut list)
+	mut q := Point{}
+	lends(mut list, mut q)
+	of_any(mut list, p)
+	println('${list.len} ${raw.len} ${named.len} ${numbers.len}')
+}
+
+fn literals() {
+	p := Point{}
+	println(Board{
+		points: [p]
+		named:  [&Point{}, p]
+	})
+	println(Board{
+		points: [&Point{}, p] // ERROR this array holds `&Point`, not `Point`
+	})
+	println(Board{
+		raw: [voidptr(0), &p]
+	})
+	println(Board{
+		raw: [p] // ERROR this array holds `voidptr`, not `Point`
+	})
+	println(Board{
+		raw: [0] // ERROR this array holds `voidptr`, not `int`
+	})
+}
+
+fn stored(mut kept Point, from &Point) {
+	mut to := &Point{}
+	mut text := &u8(unsafe { nil })
+	mut inner := &to
+	unsafe {
+		*to = *from
+		*to = kept
+		*inner = from
+		*text = c'a'
+		*to = from // ERROR this is a reference, and `*to` takes the value: use `*from`
+		*to = &Point{} // ERROR this is a reference, and `*to` takes the value: use `Point{}`
+		*to = far() // ERROR this is a reference, and `*to` takes the value: use `*far()`
+	}
+	println('${to} ${text} ${inner}')
+}
+
+fn dumped(mut points []Point, mut one Point, n Named) {
+	mut list := []&Point{}
+	mut raw := []voidptr{}
+	for mut p in points {
+		mut last := &Point{}
+		last = dump(p)
+		list << dump(p)
+		raw << dump(p)
+		println([&Point{}, dump(p)])
+		println(last)
+		keep := fn [mut p] () {
+			mut inner := []&Point{}
+			inner << dump(p)
+		}
+		keep()
+	}
+	if n is Point {
+		list << dump(n)
+		println([&Point{}, dump(n)])
+	}
+	list << dump(one) // ERROR cannot append `Point` to `[]&Point`: it holds references
+	list << one
+	println(raw.len)
+}
+
+fn held(n Named) {
+	mut list := []&Point{}
+	mut raw := []voidptr{}
+	if n is Point {
+		list << n
+		list << [n]
+		raw << n
+		println([&Point{}, n])
+		println([n, &Point{}])
+		println(Board{
+			points: [&Point{}, n]
+			raw:    [n]
+		})
+		println(raw.len)
+	}
+}
+
+fn main() {
+	held(Point{})
+	appends()
+	literals()
+	mut p := Point{}
+	stored(mut p, &Point{})
+	mut points := [p]
+	dumped(mut points, mut p, p)
+}
+-- generic_closures.v --
+module main
+
+struct Box[T] {
+	value T
+}
+
+fn run(f fn ()) {
+	f()
+}
+
+fn captures[T](t T, list []T, n int, more ...T) {
+	a := t
+	run(fn [t] () { // ERROR the type of `t` depends on `T`, so the closure needs it too: `fn [...] [T] (...)`
+		println(t)
+	})
+	run(fn [list, n] () { // ERROR the type of `list` depends on `T`, so the closure needs it too: `fn [...] [T] (...)`
+		println('${list} ${n}')
+	})
+	f := fn [n, t] () { // ERROR the type of `t` depends on `T`, so the closure needs it too: `fn [...] [T] (...)`
+		println('${n} ${t}')
+	}
+	f()
+	run(fn [t] [T]() {
+		println(t)
+	})
+	run(fn [a, n] () {
+		println('${a} ${n}')
+	})
+	run(fn [more] () {
+		println(more)
+	})
+}
+
+fn (b Box[T]) show() {
+	run(fn [b] () { // ERROR the type of `b` depends on `T`, so the closure needs it too: `fn [...] [T] (...)`
+		println(b.value)
+	})
+}
+
+fn twice(n int) int {
+	return n * 2
+}
+
+fn held() {
+	n := 1
+	mut g := twice
+	f := fn [T](t T) T { // ERROR a variable cannot hold a function with type parameters: declare it with a name
+		return t
+	}
+	h := fn [n] [T](t T) int { // ERROR a variable cannot hold a function with type parameters: declare it with a name
+		println(t)
+		return n
+	}
+	g = fn (x int) int {
+		return x
+	}
+	println('${f(1)} ${h(1)} ${g(1)}')
+	fn [T](t T) {
+		println(t)
+	}(1)
+}
+
+fn main() {
+	captures(1, [1], 1, 2)
+	Box[int]{}.show()
+	held()
+}
+-- function_casts.v --
+module main
+
+import elsewhere
+
+type Check = fn () bool
+
+type Takes = fn (n int) int
+
+type Changes = fn (mut p Point) int
+
+type Keeps = fn (p &Point) int
+
+type Many = fn (list []int)
+
+type Raw = fn () voidptr
+
+type Elsewhere = fn (p elsewhere.Point)
+
+type Holds = fn (f fn (int) int)
+
+struct Point {
+mut:
+	x int
+}
+
+fn (p Point) plus(n int) int {
+	return p.x + n
+}
+
+fn yes() bool {
+	return true
+}
+
+fn number() int {
+	return 1
+}
+
+fn change(mut p Point) int {
+	p.x = 1
+	return 1
+}
+
+fn many(list ...int) {
+	println(list)
+}
+
+fn make() &Point {
+	return &Point{}
+}
+
+fn here(p Point) {
+	println(p)
+}
+
+fn holds(f fn (n int) int) {
+	println(f(1))
+}
+
+fn holds_other(f fn (n u8) int) {
+	println(f(1))
+}
+
+fn same[T](x T) T {
+	return x
+}
+
+fn main() {
+	n := 1
+	a := ?Check(yes)
+	b := ?Check(none)
+	c := unsafe { ?Check(0) }
+	d := ?Check(0) // ERROR a number is no function: give a function or `none`
+	e := ?Check(n) // ERROR a number is no function: give a function or `none`
+	println('${a} ${b} ${c} ${d} ${e}')
+	_ := Takes(Point{}.plus)
+	_ := Takes(same[int])
+	_ := Takes(same[u8]) // ERROR a function can only be cast to one of another type in an `unsafe` block
+	_ := Takes(|x| x) // ERROR a function can only be cast to one of another type in an `unsafe` block
+	_ := Changes(change)
+	_ := Keeps(change)
+	_ := Many(many)
+	_ := Raw(make)
+	_ := Elsewhere(here)
+	_ := Holds(holds)
+	_ := Holds(holds_other) // ERROR a function can only be cast to one of another type in an `unsafe` block
+	_ := Check(number) // ERROR a function can only be cast to one of another type in an `unsafe` block
+	_ := ?Check(number) // ERROR a function can only be cast to one of another type in an `unsafe` block
+	_ := Takes(change) // ERROR a function can only be cast to one of another type in an `unsafe` block
+	_ := unsafe { Check(number) }
+	_ := Check('yes') // ERROR a string is no function
+	_ := unsafe { Check('yes') } // ERROR a string is no function
+	_ := Check(none) // ERROR `none` is no function: cast it to `?Check`
+	_ := Check(voidptr(yes))
+}
+-- raw_elements.v --
+module main
+
+struct Point {
+	x int
+}
+
+struct Board {
+	raw   ?voidptr
+	point ?&Point
+}
+
+fn number() int {
+	return 1
+}
+
+fn raw() voidptr {
+	return unsafe { nil }
+}
+
+fn from(point &Point) Board {
+	return Board{
+		raw:   point
+		point: point
+	}
+}
+
+fn main() {
+	p := Point{}
+	println(from(&p))
+	println([raw(), &p])
+	println([raw(), voidptr(number)])
+	println([raw(), 'a']) // ERROR this array holds `voidptr`, not `string`
+	println([raw(), p]) // ERROR this array holds `voidptr`, not `Point`
+	println([raw(), number]) // ERROR this array holds `voidptr`, not `fn () int`
+	println([raw(), [1]]) // ERROR this array holds `voidptr`, not `[]int`
+	println([unsafe { nil }, true]) // ERROR this array holds `voidptr`, not `bool`
+	println({
+		'a': raw()
+		'b': &p
+		'c': number
+		'd': 0
+	})
+	println({
+		'a': raw()
+		'b': 1 // ERROR value: expected `voidptr`, not `int`
+		'c': p // ERROR value: expected `voidptr`, not `Point`
+		'd': 'a' // ERROR value: expected `voidptr`, not `string`
+		'e': number() // ERROR value: expected `voidptr`, not `int`
+	})
+	mut table := map[string]voidptr{}
+	table = {
+		'a': &p
+		'b': [1] // ERROR value: expected `voidptr`, not `[]int`
+	}
+	println(table)
+}
+-- copy_calls.v --
+module main
+
+struct Board {
+mut:
+	cells []int
+	names []string
+}
+
+
+fn into(mut list []int, other []int, text string) {
+	copy(mut list, other)
+	copy(mut list, text) // ERROR a string can only be copied to a list of `u8`, not of `int`
+}
+
+fn same[T](mut list []T, other []T) {
+	copy(mut list, other)
+}
+
+fn main() {
+	mut list := [1, 2, 3]
+	mut bytes := []u8{len: 3}
+	mut fixed := ['a', 'b']!
+	mut board := Board{}
+	mut number := 1
+	few := [1]
+	big := [i64(1)]
+	text := 'abc'
+	into(mut list, few, text)
+	same(mut list, few)
+	copy(mut list, few)
+	copy(mut list[1..], board.cells)
+	copy(mut list, [1, 2]!)
+	copy(mut bytes, text)
+	copy(mut bytes, [1, 2])
+	copy(mut fixed, ['c'])
+	copy(mut board.names, fixed)
+	copy(mut few, list) // ERROR `few` is immutable: declare it with `mut` to pass it as `mut`
+	copy(mut list, big) // ERROR `copy` needs lists of the same type: this one holds `i64`, and the other `int`
+	copy(mut list, text) // ERROR a string can only be copied to a list of `u8`, not of `int`
+	copy(mut list, ['a']) // ERROR element: expected `int`, not `string`
+	copy(mut list, number) // ERROR `copy` takes a list or a string, not `int`
+	copy(mut list, board) // ERROR `copy` takes a list or a string, not `Board`
+	copy(mut fixed, list) // ERROR `copy` needs lists of the same type: this one holds `int`, and the other `string`
+	copy(mut number, list) // ERROR `copy` writes into a list, not into `int`
+	copy(mut board, list) // ERROR `copy` writes into a list, not into `Board`
+	copy(list, few) // ERROR `copy` changes this argument, so pass it as `mut list`
+	shared common := [1]
+	copy(mut common, few) // ERROR `common` is `shared`: pass it as `mut` in `lock common { ... }`
+	lock common {
+		copy(mut common, few)
+	}
+	println(common) // ERROR `common` is `shared`: read it in `rlock common { ... }`
+}
+-- warned_casts.v --
+module main
+
+type Check = fn () bool
+
+type Shape = [3]int | int
+
+struct Board {
+	cells [3]int
+}
+
+fn main() {
+	n := 1
+	cells := [1, 2, 3]!
+	board := Board{}
+	_ := Check(0) // WARNING a number can only be cast to a function in an `unsafe` block
+	_ := Check(n) // WARNING a number can only be cast to a function in an `unsafe` block
+	_ := unsafe { Check(n) }
+	_ := Check(voidptr(n))
+	_ := &int(cells) // WARNING an array of a fixed length is no pointer: cast the address of its first element
+	_ := voidptr(board.cells) // WARNING an array of a fixed length is no pointer: cast the address of its first element
+	_ := unsafe { &int(cells) }
+	_ := unsafe { &int(&cells[0]) }
+	mut rows := [cells]
+	for mut row in rows {
+		_ := voidptr(row)
+	}
+	_ := &Shape(cells)
+	mut last := [1, 2]!
+	unsafe { last.free() } // ERROR `[2]int` has no field or method `free`
+	println(last.len)
+}
+-- same_names.v --
+module main
+
+// V tells two variables of one name apart by how deep they are and how many come before, so it lets these change.
+struct Point {
+mut:
+	x int
+}
+
+type Value = int | string
+
+fn change(mut list []int) {
+	list << 1
+}
+
+fn maybe() ?int {
+	return 1
+}
+
+fn pair() ([]int, int) {
+	return [1], 2
+}
+
+fn let_through() {
+	for _ in 0 .. 1 {
+		mut list := [1]
+		list << 1
+	}
+	for _ in 0 .. 1 {
+		list := [1]
+		list << 2
+		change(mut list)
+		for mut n in list {
+			n++
+		}
+		add := fn [mut list] () {
+			list << 3
+		}
+		add()
+		mut other := list
+		other << 1
+	}
+	{
+		_, size := pair()
+		mut point := &Point{}
+		point.x = size
+	}
+	for n in [1] {
+		_ := n
+		point := &Point{}
+		point.x = 2
+		mut other := point
+		other.x = 3
+	}
+	match maybe() or { 1 } {
+		1 {
+			mut text := 'a'
+			text += 'b'
+		}
+		else {
+			text := 'a'
+			text += 'b'
+		}
+	}
+	if maybe() == none {
+		mut size := 1
+		size++
+	} else {
+		{
+			size := 1
+			size++
+		}
+	}
+	for i := 0; i < 3; i++ {
+	}
+	for i in 0 .. 3 {
+		i++
+	}
+}
+
+fn not_let() {
+	for n in [1] {
+		mut list := [n]
+		list << 1
+	}
+	for _ in 0 .. 1 {
+		a := 1
+		b := a
+		list := [b]
+		list << 2 // ERROR `list` is immutable: declare it with `mut` to append to it
+	}
+	if maybe() != none {
+		mut point := Point{}
+		point.x = 1
+	}
+	if maybe() != none {
+		point := Point{}
+		point.x = 2 // ERROR `point` is immutable: declare it with `mut` to assign to it
+	}
+	match maybe() or { 1 } {
+		1 {
+			mut text := 'a'
+			text += 'b'
+		}
+		else {}
+	}
+	match maybe() or { 1 } {
+		1 {
+			text := 'a'
+			text += 'b' // ERROR `text` is immutable: declare it with `mut` to assign to it
+		}
+		else {}
+	}
+	if maybe() == none {
+		mut size := 1
+		size++
+	} else if maybe() != none {
+		size := 1
+		size++ // ERROR `size` is immutable: declare it with `mut` to change it
+	} else {
+		size := 1
+		size++ // ERROR `size` is immutable: declare it with `mut` to change it
+	}
+	{
+		mut deep := [1]
+		deep << 1
+	}
+	{
+		for {
+			deep := [1]
+			deep << 2 // ERROR `deep` is immutable: declare it with `mut` to append to it
+			for mut n in deep { // ERROR `deep` is immutable: declare it with `mut` to change its elements
+				n++
+			}
+			break
+		}
+	}
+	deep := [1]
+	deep << 3 // ERROR `deep` is immutable: declare it with `mut` to append to it
+	mut numbers := [1]
+	for mut n in numbers {
+		n++
+	}
+	for n in numbers {
+		n++ // ERROR `n` is immutable: declare it with `mut` to change it
+	}
+	for _ in 0 .. 1 {
+		mut count := 1
+		count++
+	}
+	f := fn () {
+		for _ in 0 .. 1 {
+			count := 1
+			count++ // ERROR `count` is immutable: declare it with `mut` to change it
+		}
+	}
+	f()
+}
+
+fn other_function() {
+	{
+		numbers := [1]
+		numbers << 1 // ERROR `numbers` is immutable: declare it with `mut` to append to it
+	}
+	mut value := Value(1)
+	match mut value {
+		int {
+			value = 2
+			_, size := pair()
+			list := [size]
+			list << 1 // ERROR `list` is immutable: declare it with `mut` to append to it
+		}
+		else {}
+	}
+}
+
+fn main() {
+	let_through()
+	not_let()
+	other_function()
+}
+-- option_addresses.v --
+module main
+
+struct Point {
+	x int
+}
+
+struct Shape {
+mut:
+	name  ?string
+	size  ?int
+	at    ?Point
+	next  ?&Point
+	count int
+	sizes []?int
+}
+
+struct Holder {
+	size ?&int
+}
+
+struct Box[T] {
+	value ?T
+}
+
+fn (b &Box[T]) get() ?&T {
+	return &b.value
+}
+
+fn of_option(p &?int) {
+	println(*p == none)
+}
+
+fn has_point(p &?Point) bool {
+	return *p != none
+}
+
+fn option_of(p ?&int) {
+	println(p)
+}
+
+fn (s &Shape) size_at() &?int {
+	return &s.size
+}
+
+fn (s &Shape) wrong_size() ?&int {
+	return &s.size // ERROR return value: expected `?&int`, not `&?int`
+}
+
+fn (s &Shape) tested() ?&Point {
+	if s.at == none {
+		return none
+	}
+	return unsafe { &s.at } // ERROR `s.at` is an option that was tested here: copy it to a variable to have a reference to its value
+}
+
+fn (s &Shape) opened() ?&Point {
+	return &(s.at?)
+}
+
+fn references(s Shape) {
+	size := &s.size
+	println(*size == none)
+	if n := *size {
+		println(n)
+	}
+	copy_ := *size
+	println(copy_ or { 1 })
+	println((*size) or { 2 })
+	of_option(size)
+	of_option(&s.size)
+	option_of(&s.size) // ERROR `option_of` expects `?&int` for `p`, not `&?int`
+	option_of(size) // ERROR `option_of` expects `?&int` for `p`, not `&?int`
+	println(Holder{ size: &s.size }) // ERROR field `size`: expected `?&int`, not `&?int`
+	if n := size { // ERROR `&?int` is neither an option nor a result, so it cannot be tested with `:=`
+		println(n)
+	}
+	if n := &s.count { // ERROR `&int` is neither an option nor a result, so it cannot be tested with `:=`
+		println(n)
+	}
+	at := &s.at
+	println(at.x) // ERROR `*at` is an option: unwrap it first, as in `(*at)?.x`
+	println((*at) or { Point{} })
+	if at != none {
+		println(at.x) // ERROR `*at` is an option: unwrap it first, as in `(*at)?.x`
+	}
+}
+
+fn with_or(s Shape) {
+	size := &s.size or { return }
+	println(*size == none)
+	first := &s.sizes[0] or { return }
+	println(first)
+	local := ?int(1)
+	number := &local or { return }
+	println(*number + 1)
+	of_option(&local) // ERROR `of_option` expects `&?int` for `p`, not `?&int`
+	if n := &local {
+		println(*n)
+	}
+	count := &s.count or { return } // ERROR `s.count or { return }` has no address: keep it in a variable first
+	println(count)
+	opened := &(s.size or { return }) // ERROR `s.size or { return }` has no address: keep it in a variable first
+	println(opened)
+}
+
+fn narrowed(s Shape) {
+	if s.size != none {
+		println(&s.size) // ERROR `s.size` is an option that was tested here: copy it to a variable to have a reference to its value
+		println(unsafe { &s.size }) // ERROR `s.size` is an option that was tested here: copy it to a variable to have a reference to its value
+		println(&s.name)
+	} else {
+		println(&s.size)
+	}
+	if s.at != none && has_point(&s.at) { // ERROR `s.at` is an option that was tested here: copy it to a variable to have a reference to its value
+		println(&s.at.x)
+	}
+	if s.at == none {
+		return
+	}
+	println(&s.at) // ERROR `s.at` is an option that was tested here: copy it to a variable to have a reference to its value
+}
+
+fn main() {
+	references(Shape{})
+	with_or(Shape{})
+	narrowed(Shape{})
 }

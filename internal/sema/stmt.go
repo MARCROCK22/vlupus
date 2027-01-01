@@ -44,8 +44,12 @@ func (c *checker) stmt(s syntax.Stmt) {
 	case *syntax.For:
 		defer c.labelled(s.Label, s)()
 		sc := c.open(s)
+		sc.thin = true
 		c.loops++ // `break` is also for the `or` of its header
 		if s.Init != nil {
+			if d, ok := s.Init.(*syntax.DefineStmt); ok && len(d.Rhs) == 1 { // V does not look at a `mut` here
+				c.takesMut(d.Rhs[0])
+			}
 			c.stmt(s.Init)
 			for _, o := range sc.Vars { // the counter of a loop needs no `mut`
 				o.Mut = true
@@ -363,6 +367,9 @@ func (c *checker) push(x *syntax.Binary, lt Type, arr *Array) {
 	if rt == Nil && c.besideNil(x, lt, rt) || arr.Elem != nil && isAddress(c.under(arr.Elem)) && c.notReference(x.Y, arr.Elem, rt, "element") {
 		return
 	}
+	if c.notFar(x.Y, arr.Elem, rt, arr) {
+		return
+	}
 	if !c.locksItself(x.X) {
 		c.mutable(x.X, "append to it")
 		c.fixedFields(x.X)
@@ -458,6 +465,9 @@ func (c *checker) copies(x syntax.Expr, t Type, mut bool) {
 	if _, ok := c.under(t).(*Map); !ok {
 		return
 	}
+	if m, ok := x.(*syntax.MutExpr); ok {
+		x = m.X
+	}
 	of := bare(x)
 	switch y := of.(type) {
 	case *syntax.Ident:
@@ -494,6 +504,8 @@ func (c *checker) ofLocal(x syntax.Expr) bool {
 	case *syntax.Index: // not what a map or a slice gives
 		return !cuts(x) && elemOf(c.under(c.info.typeOf(x.X))) != nil && c.ofLocal(x.X)
 	case *syntax.Paren:
+		return c.ofLocal(x.X)
+	case *syntax.MutExpr:
 		return c.ofLocal(x.X)
 	}
 	return false
@@ -573,7 +585,14 @@ func (c *checker) define(s *syntax.DefineStmt) {
 			}
 			c.typeless(r)
 			c.without(r)
+			if s.Vars[i].Mut {
+				if _, alone := bare(r).(*syntax.MutExpr); !alone || r == bare(r) { // V refuses `mut a := (mut b)`
+					c.takesMut(r)
+				}
+			}
 			t := c.valued(r, nil)
+			c.unsafeNone(r)
+			c.assignsGeneric(r)
 			c.lends(r, s.Vars[i].Mut)
 			if _, isLit := r.(*syntax.StructLit); !isLit && s.Vars[i].Mut && len(s.Vars) == 1 && c.safely() {
 				c.lendsBelow(r)
@@ -640,6 +659,9 @@ func (c *checker) define(s *syntax.DefineStmt) {
 	for i, v := range s.Vars {
 		name := Plain(v.Name.Name)
 		if name == "_" {
+			if c.scope.blank == 0 {
+				c.scope.blank = v.Name.P
+			}
 			continue
 		}
 		mut := (v.Mut || s.Vars[0].Mut) && !c.receiving || v.Kind == syntax.KwStatic || v.Kind == syntax.KwShared || v.Kind == syntax.KwAtomic
@@ -655,6 +677,11 @@ func (c *checker) define(s *syntax.DefineStmt) {
 		o.Node = v
 		if v.Kind == syntax.KwStatic && c.safely() && !c.fn.unsafe {
 			c.rule(v, Error, "unsafe", "only `unsafe` code can have `static` variables: put it in an `unsafe` block, or make the function `@[unsafe]`")
+		}
+		if v.Kind == syntax.KwStatic && c.plainlyOrUnsafe() {
+			if _, ok := c.under(o.Type).(*Map); ok {
+				c.rule(v, Error, "static", "a map cannot be `static`: keep it in a struct, and a reference to that")
+			}
 		}
 		if c.shares() && len(s.Rhs) == len(s.Vars) {
 			c.takenUnlocked(s.Rhs[i])
@@ -1042,7 +1069,11 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 			c.overwritten(l, s.Op)
 			c.mutable(l, "assign to it")
 			if c.shares() {
-				c.changesUnlocked(l, assigned)
+				if len(s.Lhs) > 1 {
+					c.changesUnlocked(l, together)
+				} else {
+					c.changesUnlocked(l, assigned)
+				}
 				if len(s.Lhs) == 1 && len(s.Rhs) == 1 {
 					c.locksBoth(l, s.Rhs[0])
 				}
@@ -1074,6 +1105,9 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 		}
 		rt := c.valued(r, lt)
 		if _, isType := rt.(*typeValue); isType {
+			rt = nil
+		}
+		if l, ok := r.(*syntax.FnLit); ok && len(l.TypeParams) > 0 { // V does not compare it
 			rt = nil
 		}
 		if i >= len(s.Lhs) || len(s.Rhs) != len(s.Lhs) {
@@ -1109,6 +1143,9 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 			var o *Object
 			if id != nil {
 				o, _ = c.local(Plain(id.Name))
+			}
+			if c.storesReference(s.Lhs[i], r, lt, rt) {
+				continue
 			}
 			if o == nil || !o.far || rt != Nil {
 				c.assign(r, lt, rt, "assignment")
@@ -1199,6 +1236,9 @@ func (c *checker) lhs(x syntax.Expr, op syntax.Kind) Type {
 		}
 		return nil
 	}
+	if m, ok := x.(*syntax.MutExpr); ok { // V takes a, mut b = 1, 2
+		c.mayMut = m
+	}
 	if c.casts == 0 {
 		return c.value(x, nil)
 	}
@@ -1261,6 +1301,7 @@ func (c *checker) returnStmt(s *syntax.Return) {
 		t := c.valued(r, ret)
 		c.returned(r, ret)
 		if len(s.Results) == 1 {
+			c.unsafeNone(r)
 			c.outlives(r, ret)
 			if c.failsOtherwise(r, ret, t) || c.returnsReference(r, ret, t) {
 				break
@@ -1333,7 +1374,7 @@ func (c *checker) assignReturn(x syntax.Expr, want, got Type) {
 		}
 		return
 	}
-	if to, wrapped := unwrap(want); to == Voidptr && c.isStruct(got) && !(wrapped && c.isError(got)) && !c.isReference(x) && !c.fromInterface(x) {
+	if to, wrapped := unwrap(want); to == Voidptr && c.isStruct(got) && !(wrapped && c.isError(got)) && !c.isReference(x) && !c.isHeld(x) {
 		c.errorf(x, "mismatch", "return value: expected a pointer, not `"+c.fmt(got)+"`")
 		return
 	}
@@ -1348,7 +1389,7 @@ func (c *checker) forIn(s *syntax.ForIn) {
 		c.lax = true
 	}
 	sc := c.open(s)
-	sc.loop = true
+	sc.loop, sc.thin = true, true
 	defer c.close(sc)
 	failed := false // about what it iterates over
 	made := false   // the values are not elements of a list, but what next() returns
@@ -2090,6 +2131,7 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 				truth := c.holds(b.Cond)
 				if truth == project.Yes {
 					s := c.open(b)
+					s.thin = true
 					join(b.Body)
 					c.close(s)
 				}
@@ -2107,6 +2149,7 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 			}
 			body := func() {
 				s, instance := c.open(b), c.instance
+				s.thin = true
 				if b.Cond != nil {
 					c.narrow(c.casting(b.Cond, true), b.Cond.End())
 					c.instantiate(b.Cond)
@@ -2133,6 +2176,10 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 			continue
 		}
 		s := c.open(b)
+		s.branch, s.thin = int32(b.Pos())+1, b.Cond == nil && !fails
+		if b.Cond == nil && i > 0 {
+			s.branch = int32(x.Branches[i-1].Pos()) + 1
+		}
 		c.narrow(before, b.Pos())
 		switch cond := b.Cond.(type) {
 		case nil:
@@ -2511,7 +2558,9 @@ func (c *checker) guard(g *syntax.Guard) Type {
 		c.casts = casts
 		c.retype(g.X, t)
 	}
-	t = c.option(t)
+	if c.optionBehind(t) == nil {
+		t = c.option(t)
+	}
 	inner, wrapped := unwrap(t)
 	if !canFail(g.X) {
 		c.errorf(g.X, "guard", "this is neither an option nor a result, so it cannot be tested with `:=`")
@@ -2618,13 +2667,16 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 		c.mute++
 		defer func(old bool) { c.dormant = old; c.mute-- }(c.dormant)
 	}
+	c.takesMut(x.Subject)
 	st := c.expr(x.Subject, nil)
 	if !x.Comptime {
 		c.notModule(x.Subject, st)
 	}
 	if x.Mut && !c.silent() {
 		c.mutable(x.Subject, "cast it as `mut`")
-		defer c.close(c.open(x))
+		s := c.open(x)
+		s.thin = true
+		defer c.close(s)
 		c.letChange(x.Subject)
 	}
 	c.comparesReference(x, st)
@@ -2665,6 +2717,7 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 			continue
 		}
 		s, instance := c.open(b), c.instance
+		s.branch, s.thin = int32(x.Pos())+1, true
 		hasElse = hasElse || b.Else
 		var casts []cast
 		for _, cond := range b.Conds {

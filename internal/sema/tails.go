@@ -69,16 +69,16 @@ func (c *checker) join(y *tails, was, t Type, alike bool) Type {
 	if y.clash > 0 || len(y.list) < 2 || was == nil || t == nil {
 		return all
 	}
-	if all == nil && t != Void && was != Void || alike && (c.refersAlone(y, was, t) || c.besideRune(was, t)) {
+	if all == nil && t != Void && was != Void || alike && (c.onlyOneRefers(y, was, t) || c.besideRune(was, t)) {
 		y.clash, y.was = len(y.list)-1, was
 		return nil
 	}
 	return all
 }
 
-// refersAlone reports whether only one of the last two values of y is a reference, to what the
+// onlyOneRefers reports whether only one of the last two values of y is a reference, to what the
 // other is.
-func (c *checker) refersAlone(y *tails, was, t Type) bool {
+func (c *checker) onlyOneRefers(y *tails, was, t Type) bool {
 	p, one := c.under(was).(*Pointer)
 	q, other := c.under(t).(*Pointer)
 	if one == other || one && !identical(p.Elem, t) || other && !identical(q.Elem, was) {
@@ -137,7 +137,7 @@ func (c *checker) gathered(x syntax.Expr, y *tails, want Type) {
 	}
 	if y.clash > 0 && (want == nil || isMatch) {
 		e := y.list[y.clash]
-		c.apartFrom(e, y.was, y.clash)
+		c.unlikeBefore(e, y.was, y.clash)
 	}
 }
 
@@ -159,8 +159,8 @@ func (c *checker) byAddress(x syntax.Expr, key, at Type) bool {
 	return true
 }
 
-// apartFrom reports e, the value of the branch i, which cannot be a was as the ones before it.
-func (c *checker) apartFrom(e tail, was Type, i int) {
+// unlikeBefore reports e, the value of the branch i, which cannot be a was as the ones before it.
+func (c *checker) unlikeBefore(e tail, was Type, i int) {
 	before := "the first one"
 	if i > 1 {
 		before = "the ones before it"
@@ -215,7 +215,7 @@ func (c *checker) numbersAfter(m *syntax.Match, y *tails) {
 			i+1 == converted && first.t == IntLit && e.t != Int && e.t != I32,
 			isFloat(c.under(e.t)) && !isFloat(c.under(first.t)),
 			isFloat(c.under(first.t)) && c.under(e.t) == Rune:
-			c.apartFrom(e, first.t, 1)
+			c.unlikeBefore(e, first.t, 1)
 			return
 		case converted == 0 && e.t == IntLit:
 			told := c.told()

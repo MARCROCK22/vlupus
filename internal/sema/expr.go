@@ -281,11 +281,13 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 			if b.Old {
 				c.rule(syntax.Span{P: int32(b.Pos()), E: int32(b.Pos()) + 1}, Warning, "deprecated", "the time that a `select` waits needs no `>` any more: write only the time")
 			}
+			s.thin = true
 			if b.Comm != nil {
 				c.receiving = true
 				c.stmt(b.Comm)
 				c.receiving = false
 				c.waitsFor(b.Comm)
+				c.waitsLonger(b)
 			}
 			c.blockIn(b.Body, place{loop: c.place.loop, value: c.place.value, unseen: c.place.unseen, direct: true})
 			c.close(s)
@@ -319,6 +321,7 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		if c.info != nil {
 			calls = len(c.info.calls)
 		}
+		c.spawning = x.X
 		t := c.value(x.X, nil)
 		c.spawned(x, calls)
 		return &Thread{t}
@@ -436,7 +439,17 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		}
 		return lo
 	case *syntax.MutExpr:
+		allowed, called := c.mayMut == x, c.callee == x
+		if called { // V does not look at the `mut` of a name that is called
+			c.callee = x.X
+		}
 		t := c.expr(x.X, want)
+		if called {
+			return t
+		}
+		if !allowed && c.misplacedMut(x) {
+			return t
+		}
 		if !c.silent() {
 			c.mutable(x.X, "cast it as `mut`")
 			c.letChange(x.X)
@@ -849,6 +862,12 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 			c.mustUnwrap(x.X, xt)
 		}
 		// Keep resolving, so completion and definition work before the `or`.
+		c.mute++
+		defer func() { c.mute-- }()
+		xt = inner
+	} else if inner := c.optionBehind(xt); inner != nil && !call {
+		at := "*" + c.text(x.X)
+		c.rule(x.X, Error, "unhandled", "`"+at+"` is an option: unwrap it first, as in `("+at+")?."+name+"`")
 		c.mute++
 		defer func() { c.mute-- }()
 		xt = inner
@@ -1277,7 +1296,7 @@ func (c *checker) isCast(x syntax.Expr) bool {
 // memberElsewhere reports whether a file that is not compiled here gives t the
 // method name.
 func (c *checker) memberElsewhere(t Type, name string) bool {
-	if _, fixed := deref(c.under(t)).(*Fixed); fixed && c.onlyDynamic(name) {
+	if _, fixed := deref(c.under(t)).(*Fixed); fixed && (name == "free" || c.onlyDynamic(name)) {
 		return c.silent()
 	}
 	return c.silent() || c.anywhere(t, func(h *Package, recv string) bool { return h.declares(recv, name) })
@@ -1839,6 +1858,9 @@ func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
 	} else if _, isSQL := bare(x.X).(*syntax.Sql); isSQL && isOption(inner) { // V does not unpack a sum here
 		inner = c.library("orm", "AggregateValue")
 	}
+	if unlock := c.keepsLocked(x.X); unlock != nil {
+		defer unlock()
+	}
 	s := c.open(x.Body)
 	defer c.close(s)
 	if callee == x || !opened && hasError(x.X, t) { // V does not look into what is called
@@ -2298,6 +2320,9 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer *
 	var rest syntax.Expr
 	given := map[string]bool{}
 	for i, f := range x.Fields {
+		if f.Mut {
+			c.givesMut(f)
+		}
 		switch {
 		case f.Spread:
 			other = c.gives(f.X, n)
@@ -2513,6 +2538,8 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 		}
 		switch {
 		case c.shorter(e, elem, t):
+		case i > 0 && (wanted == nil || isFar(first) && identical(wanted, first)) && c.mixesReferences(x.Elems[0], e, first, t):
+		case wanted == Voidptr && c.notAddress(e, t):
 		case wanted != nil:
 			c.assign(e, wanted, t, "element")
 		case i == 0:
@@ -2606,7 +2633,9 @@ func (c *checker) mapLit(x *syntax.MapLit, want Type) Type {
 		vt := c.value(x.Vals[i], want)
 		if m != nil && known(m) { // or else what is wanted depends on it
 			c.slot(x.Keys[i], key, kt, "key")
-			c.slot(x.Vals[i], val, vt, "value")
+			if val != Voidptr || !c.placeless(x.Vals[i], vt) {
+				c.slot(x.Vals[i], val, vt, "value")
+			}
 			continue
 		}
 		kt, vt = c.entry(x.Keys[i], kt), c.entry(x.Vals[i], vt)
@@ -2618,6 +2647,8 @@ func (c *checker) mapLit(x *syntax.MapLit, want Type) Type {
 			}
 			if c.isPlain(val) && !c.follows(x.Vals[0], x.Vals[i], val, vt) {
 				c.slot(x.Vals[i], val, vt, "value")
+			} else if val == Voidptr || val == Nil {
+				c.placeless(x.Vals[i], vt)
 			}
 		}
 	}
@@ -2679,7 +2710,7 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 		c.useAs(v.Name, o, t)
 		if !near && !o.Magic {
 			c.errorf(v.Name, "capture", "`"+o.Name+"` is not visible in this function: capture it with `fn ["+o.Name+"] (...)`")
-		} else if v.Mut && !o.Mut && !o.Magic && c.given == nil && c.raw == nil {
+		} else if v.Mut && !o.Mut && !o.Magic && c.given == nil && c.raw == nil && !c.followsMut(o) {
 			c.errorf(v.Name, "immutable", "`"+o.Name+"` is immutable: declare it with `mut` to capture it as `mut`")
 		}
 		for _, other := range x.Captures[:i] {
@@ -2742,12 +2773,13 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 		f.Ret = ret // it can name a parameter: fn (x int) typeof(x)
 		s.fn = true // while the types of its parameters can name what is around it
 		old, loops, labels := c.fn, c.loops, c.labels
-		c.fn, c.loops, c.labels = &fnInfo{name: "fn", ret: ret, main: old == nil || old.main, unsafe: old != nil && old.unsafe, lost: old != nil && old.lost}, 0, nil
+		c.fn, c.loops, c.labels = &fnInfo{name: "fn", ret: ret, main: old == nil || old.main, unsafe: old != nil && old.unsafe, lost: old != nil && old.lost, optional: old != nil && old.optional, within: c.unsafe}, 0, nil
 		if x.Body != nil && !c.apart(x.Body) {
 			c.fn.body = x.Body.Stmts
 			c.in(place{direct: true}, func() { c.stmts(x.Body.Stmts) })
 			c.missingReturn(syntax.Span{P: int32(x.Pos()), E: int32(x.Pos()) + 2}, x.Body, ret, false)
 			c.uncaptured(x, captures)
+			c.genericCapture(x, captures)
 		}
 		c.fn, c.loops, c.labels = old, loops, labels
 		c.close(s)
@@ -2805,7 +2837,7 @@ func (c *checker) lambda(x *syntax.Lambda, want Type) Type {
 		defer func() { c.mute-- }()
 	}
 	old := c.fn
-	c.fn = &fnInfo{name: "lambda", main: true, lost: old != nil && old.lost}
+	c.fn = &fnInfo{name: "lambda", main: true, lost: old != nil && old.lost, optional: old != nil && old.optional}
 	var ret Type
 	if w != nil && known(w.Ret) && w.Ret != Void {
 		ret = w.Ret
@@ -2843,6 +2875,9 @@ func (c *checker) builtin(x *syntax.Builtin, want Type) Type {
 				c.typ(a)
 				return U32
 			}
+		}
+		if x.Kind == syntax.KwSizeOf || x.Kind == syntax.KwIsRefType { // V only wants the type of it
+			c.takesMut(a)
 		}
 		v := c.expr(a, want)
 		if i == 0 {
@@ -2888,7 +2923,7 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 		toOption := false
 		if p, ok := c.under(want).(*Pointer); ok {
 			want = p.Elem
-			toOption = isOption(c.under(want))
+			toOption = isOption(c.under(want)) && !c.plainlyOrUnsafe()
 		}
 		var t Type
 		if or, ok := x.X.(*syntax.OrExpr); ok { // &m[key] or { nil }
@@ -2911,17 +2946,15 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 		if _, ok := t.(*moduleRef); ok || t == nil {
 			return nil
 		}
-		told := c.told()
-		if c.addressed(x, t); c.told() != told {
-			if s, ok := bare(x.X).(*syntax.Selector); ok && isA[*syntax.StructLit](bare(s.X)) {
-				return nil
-			}
+		if c.ofLiteral(x, bare(x.X)) {
+			return settle(t)
 		}
-		if isOption(t) && !c.isReference(x.X) { // of a field or an element, and not of a variable
-			switch bare(x.X).(type) {
-			case *syntax.Selector, *syntax.Index:
-				return &Pointer{t}
-			}
+		c.addressed(x, t)
+		if field := c.optionIn(x.X); field != nil {
+			return &Pointer{field}
+		}
+		if _, ok := bare(x.X).(*syntax.Index); ok && isOption(t) && !c.isReference(x.X) { // of an element, and not of a variable
+			return &Pointer{t}
 		}
 		if in, wrapped := unwrap(t); wrapped && !toOption && !c.isReference(x.X) {
 			if isOption(t) { // of a reference to what it has
@@ -3048,6 +3081,7 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 		c.close(s)
 		return Bool
 	case syntax.KwIs, syntax.NotIs:
+		c.takesMut(x.X)
 		t := c.expr(x.X, nil)
 		if _, onType := t.(*typeValue); onType {
 			t = nil
@@ -3163,6 +3197,7 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 	if compare {
 		want = nil
 	}
+	c.beside = x
 	if want == nil && isShort(x.X) {
 		rt := c.gives(x.Y, nil)
 		lt := c.value(x.X, rt)

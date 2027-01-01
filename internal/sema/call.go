@@ -54,7 +54,11 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 			return nil
 		}
 		if m != nil && m.Mut {
-			c.mutableReceiver(sel.X, m)
+			if m.Obj != nil && m.Obj.Kind == MethodObj && shares(m.Obj) {
+				c.sharedReceiver(sel.X, m)
+			} else {
+				c.mutableReceiver(sel.X, m)
+			}
 		}
 		if m != nil && m.Obj != nil && m.Obj.Kind == MethodObj && c.shares() {
 			c.calledUnlocked(sel.X, m)
@@ -461,6 +465,10 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 		}
 		if anyArgument[obj.Name] && obj.Pkg.Name == "builtin" {
 			c.argCount(x, f, name, len(x.Args), false)
+			if obj.Name == "copy" && len(x.Args) == 2 {
+				c.copyCall(x.Args[0], x.Args[1], f, obj)
+				return f.Ret
+			}
 			for i, a := range x.Args {
 				t := c.value(a.X, nil)
 				if r, ok := t.(*Result); ok {
@@ -473,7 +481,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 				} else if i < len(f.Params) && (!f.Variadic || i < len(f.Params)-1) {
 					c.notMut(a, name, &f.Params[i])
 				}
-				if c.shares() && (obj.Name != "copy" || i > 0) {
+				if c.shares() {
 					c.printed(a.X)
 				}
 				if a.Spread && strings.HasSuffix(strings.TrimSuffix(name, "ln"), "print") && c.ruled() {
@@ -690,6 +698,8 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 				c.misfit(a.X, pt, at, name, p, pos)
 			} else if foreign && !variadic && at == IntLit && obj != nil && obj.Lang == "C" && c.decides(obj) {
 				c.inRange(a.X, pt, toPass)
+			} else if pt == Voidptr && foreign && !variadic && obj != nil && obj.Lang == "C" && c.decides(obj) && !strings.HasPrefix(obj.Name, "C.va_") && !strings.HasPrefix(obj.Name, "va_") {
+				c.withoutPlace(a, at, true)
 			}
 			continue
 		}
@@ -710,6 +720,9 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 			c.inRange(a.X, pt, toPass)
 		}
 		c.unfilled(a.X, pt, "argument")
+		if pt == Voidptr && !variadic && c.spawning != x && obj != nil && c.wantsPointers(obj) && c.withoutPlace(a, at, false) {
+			continue
+		}
 		c.argument(a, pt, at, name, p, pos, pos > len(f.Params))
 	}
 	if counts && !spread && !doubt {
@@ -843,6 +856,9 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 		return
 	}
 	if c.asReference(a.X, pt, at) || !a.Mut && c.behind(a.X, pt, at, false) {
+		return
+	}
+	if pt == Voidptr && isOption(at) && c.lasts(a.X) {
 		return
 	}
 	c.lending = p.Mut && a.Mut

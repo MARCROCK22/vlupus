@@ -2988,9 +2988,6 @@ func (p *parser) forStmt(label *Ident) Stmt {
 		f.Vars = p.bindingList()
 		p.want(KwIn)
 		p.withHeader(strictHeader, func() {
-			if p.k() == KwMut {
-				p.next()
-			}
 			f.X = p.expr(precLowest)
 		})
 		p.checkForIn(f)

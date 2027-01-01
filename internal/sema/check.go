@@ -67,6 +67,9 @@ type Scope struct {
 	muted  []*Object // what `if mut x is T` lets change here although it was not declared `mut`
 	fn     bool      // a function literal, which only sees what it captures
 	loop   bool      // holds the variables of a `for ... in`
+	branch int32     // of an `if` or a `match`: the same for those that V lets see what it knows of the others
+	thin   bool      // V has none here: what it holds is of the block in it
+	blank  int32     // where it has the first `_ :=`
 }
 
 type cast struct {
@@ -172,6 +175,9 @@ type fnInfo struct {
 	own  []*syntax.Ident // its type parameters, without those of the receiver
 	// unsafe is of a function that is `@[unsafe]`, where anything can be changed too.
 	unsafe, noreturn bool
+	// optional is of one that V leaves out without a flag, whose code it does not read then: @[if flag].
+	optional bool
+	within   int // how many `unsafe` blocks there are around a closure
 	// lost tells that what follows depends on a mistake before, such as a name that does not
 	// exist in `x != none`. Only names that do not exist are reported there.
 	lost bool
@@ -205,6 +211,9 @@ type checker struct {
 	defers    deferral             // whether it is in a `defer`, and which
 	branch    syntax.Expr          // what the branch of a match that is being read asks for
 	asked     syntax.Expr          // what an `or`, a `!` or a `?` is for
+	mayMut    syntax.Expr          // a `mut x` in a place where V takes one
+	beside    *syntax.Binary       // the last operator
+	spawning  syntax.Expr          // the call that runs in another thread
 	sent      syntax.Expr          // what is sent to a channel: a `?` after it is for the channel
 	sure      syntax.Expr          // an element of a map that is assigned to, or only used if it is there
 	pointing  map[*Object]bool     // whether a struct has references in it
@@ -854,6 +863,9 @@ func (c *checker) fields(fields []*syntax.Field, objs []*Object, asked bool) {
 			if got := c.value(f.Default, t); got != None { // V says nothing of `none`, whatever the type
 				c.assign(f.Default, t, got, "field default")
 				c.numberForPointer(f.Default, t, got)
+				if i := slices.IndexFunc(objs, func(o *Object) bool { return f.Name != nil && o.Span == f.Name.Span }); i >= 0 {
+					c.defaults(f.Default, objs[i], t, got)
+				}
 			}
 			c.heading = in
 		}
@@ -1375,7 +1387,7 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 		}
 		old := c.fn
 		c.fn = &fnInfo{name: d.Name.Name, ret: ret, main: c.propagates(d.Name.Name), body: d.Body.Stmts,
-			own: d.TypeParams, unsafe: hasAttr(d.Attrs, c.unit.File.Src, "unsafe"), noreturn: hasAttr(d.Attrs, c.unit.File.Src, "noreturn")}
+			own: d.TypeParams, unsafe: hasAttr(d.Attrs, c.unit.File.Src, "unsafe"), noreturn: hasAttr(d.Attrs, c.unit.File.Src, "noreturn"), optional: hasAttr(d.Attrs, c.unit.File.Src, "if")}
 		if c.given != nil {
 			c.fn.own = nil
 		}
@@ -1643,6 +1655,9 @@ func (c *checker) blockValue(b *syntax.Block, want Type) (t Type, ends bool) {
 		case *syntax.ExprStmt:
 			if or, ok := st.X.(*syntax.OrExpr); ok {
 				c.ending = or
+			}
+			if m, ok := st.X.(*syntax.MutExpr); ok { // V reads it as it does `mut x := 1`
+				c.mayMut = m
 			}
 			t = c.valued(st.X, want)
 			if call, ok := st.X.(*syntax.Call); ok && c.ends == call || c.stopsAt(st.X, true) {

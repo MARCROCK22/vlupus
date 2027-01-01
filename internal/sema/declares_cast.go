@@ -86,19 +86,9 @@ func (c *checker) badNumber(x syntax.Expr, u *Basic, to, from Type) bool {
 	return true
 }
 
-// badFn reports a value that is converted to a function of another type.
+// badFn reports a text that is converted to a function.
 func (c *checker) badFn(x syntax.Expr, t *Fn, to, from Type) bool {
-	if from != None && c.unsafe > 0 {
-		return false
-	}
-	if f, ok := c.under(from).(*Fn); ok {
-		if _, isLambda := bare(x).(*syntax.Lambda); !isLambda && c.serves(t, f) {
-			return false
-		}
-		c.errorf(x, "cast", "`"+c.fmt(from)+"` cannot be cast to `"+c.fmt(t)+"` outside `unsafe`")
-		return true
-	}
-	if from != None && c.under(from) != String {
+	if c.unsafe > 0 || c.under(from) != String {
 		return false
 	}
 	c.errorf(x, "cast", "`"+c.fmt(from)+"` cannot be cast to the function `"+c.fmt(to)+"`")

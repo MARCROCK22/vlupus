@@ -34,7 +34,7 @@ func (c *checker) received(x *syntax.Unary, t Type) {
 
 // sends reports x, of type t, where a value is sent, if it is no channel.
 func (c *checker) sends(x syntax.Expr, t Type) {
-	if !known(t) || !c.plainly() {
+	if !known(t) || !c.plain() {
 		return
 	}
 	if n, ok := c.under(t).(*Named); ok && n.foreign() {
@@ -45,7 +45,7 @@ func (c *checker) sends(x syntax.Expr, t Type) {
 
 // negative reports x, the size of what a channel holds, if it is less than 0.
 func (c *checker) negative(x syntax.Expr) {
-	if lit, ok := x.(*syntax.Lit); ok && lit.Kind == syntax.Number || !c.plainly() {
+	if lit, ok := x.(*syntax.Lit); ok && lit.Kind == syntax.Number || !c.plain() {
 		return
 	}
 	if n, ok := c.constInt(x); ok && n < 0 {
@@ -57,7 +57,7 @@ func (c *checker) negative(x syntax.Expr) {
 // type of its values.
 func (c *checker) exchanged(x *syntax.Call, m *Object) {
 	s, ok := x.Fn.(*syntax.Selector)
-	if !ok || len(x.Args) != 1 || !c.plainly() {
+	if !ok || len(x.Args) != 1 || !c.plain() {
 		return
 	}
 	ch, ok := c.base(c.info.typeOf(s.X)).(*Chan)
@@ -124,7 +124,7 @@ func (c *checker) waitsFor(s syntax.Stmt) {
 			return
 		}
 		t := c.info.typeOf(s.X)
-		if t != Void && !known(t) || t == Nil || waited(c.under(t)) && !c.plainly() {
+		if t != Void && !known(t) || t == Nil || waited(c.under(t)) && !c.plain() {
 			return
 		}
 		if u, ok := c.under(t).(*Basic); ok && isNumber(u) && !isFloat(u) {
@@ -140,7 +140,7 @@ func (c *checker) waitsFor(s syntax.Stmt) {
 
 // spawned checks what runs in another thread. calls has how many calls there were before it.
 func (c *checker) spawned(x *syntax.Spawn, calls int) {
-	if !c.plainly() {
+	if !c.plain() {
 		return
 	}
 	y := x.X

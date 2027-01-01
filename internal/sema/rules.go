@@ -398,7 +398,7 @@ func (c *checker) noVariable(x syntax.Expr, op syntax.Kind) {
 // overwritten reports x, which op writes to, if it names a place that V does not let be written.
 // V does not look at that in generic code.
 func (c *checker) overwritten(x syntax.Expr, op syntax.Kind) {
-	if c.silent() || c.unit.File.Translated || len(c.tparams) > 0 || c.given != nil {
+	if c.silent() || c.unseen() || c.unit.File.Translated || len(c.tparams) > 0 || c.given != nil {
 		return
 	}
 	free := c.unsafe > 0

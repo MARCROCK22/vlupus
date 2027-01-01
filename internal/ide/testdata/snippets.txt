@@ -731,7 +731,7 @@
 2:2 `println()` does not return a value	@@x := if true {⏎ println('')⏎} else {⏎ exit(0)⏎}
 4:13 `os` is a module, not a value	@@import os⏎fn takes(b []u8) int { return b.len }⏎fn main() {⏎ y := takes(os)⏎ println(y)⏎}
 4:16 `os` is a module, not a value	@@import os⏎fn takes(b []u8) int { return b.len }⏎fn main() {⏎ z := '${takes(os)}'⏎ println(z)⏎}
-5:11 `Object{}.a` makes a value only to read a field of it: write what the field has	@@struct Object {⏎ a int = 123⏎}⏎fn main() {⏎ field := &Object{}.a⏎ println(field == 123)⏎}
+5:11 `Object{}.a` makes a value only to read a part of it: write what that has	@@struct Object {⏎ a int = 123⏎}⏎fn main() {⏎ field := &Object{}.a⏎ println(field == 123)⏎}
 -	@@fn (v JS.String) toString() JS.String⏎fn main() {}
 -	@@fn (v JS.String) toMultiRet() (JS.String, int)⏎fn main() {}
 1:3 unknown attribute `foo`: a struct with `@[attribute]` declares one	@@@[foo: bar]⏎fn keep() {}⏎fn main() { keep() }
@@ -741,7 +741,7 @@
 2:2 the value of this is not used	@@fn main() {⏎ (1)⏎}
 -	@@struct S { v int }⏎fn main() {⏎ shared s := S{}⏎ (rlock s { 5 })⏎}
 1:10 write `?` alone for an option without a value	@@fn ret() ?void { return error('e') }⏎fn main() { _ = ret() or { panic('x') } }
-2:17 `ret()` does not return a value	@@fn ret() ? { return error('e') }⏎fn main() { _ = ret() or { panic('x') } }
+1:21 `ret` returns an option, which has no error: return `none`, or declare it with `!`	@@fn ret() ? { return error('e') }⏎fn main() { _ = ret() or { panic('x') } }
 -	@@fn take(p &u64) { println(*p) }⏎fn main() {⏎ small := u8(1)⏎ unsafe { take(&small) }⏎}
 -	@@struct H {⏎ p &u64⏎}⏎fn main() {⏎ small := u8(1)⏎ h := unsafe { H{ p: &small } }⏎ println(*h.p)⏎}
 -	@@fn take(small &u8) &u64 {⏎ unsafe {⏎ return small⏎ }⏎}⏎fn main() {⏎ s := u8(1)⏎ println(*take(&s))⏎}

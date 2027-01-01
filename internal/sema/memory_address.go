@@ -10,7 +10,7 @@ import (
 // addressed reports x, a reference to a value of type t, if what it refers to has no place of its
 // own, or can move or go away while it is there.
 func (c *checker) addressed(x *syntax.Unary, t Type) {
-	if t == nil || c.info == nil || !c.plainly() {
+	if t == nil || c.info == nil || !c.plain() {
 		return
 	}
 	at := bare(x.X)
@@ -34,18 +34,30 @@ func (c *checker) addressed(x *syntax.Unary, t Type) {
 			return
 		}
 	case *syntax.Selector:
-		if _, ok := bare(v.X).(*syntax.StructLit); ok {
-			c.rule(x, Error, "address", "`"+c.text(v)+"` makes a value only to read a field of it: write what the field has")
-			return
-		}
 		if c.inMap(v) {
 			c.mapAddress(x)
+			return
+		}
+		if c.unsafe == 0 && isOption(c.option(t)) && c.optionalField(x, v) {
+			return
+		}
+		if c.casts > 0 && c.wasOption(v) {
+			c.rule(x, Error, "address", "`"+c.text(v)+"` is an option that was tested here: copy it to a variable to have a reference to its value")
 			return
 		}
 	case *syntax.OrExpr:
 		if c.inMap(v) {
 			c.mapAddress(x)
 			return
+		}
+		if at == x.X && c.hasPlace(v.X) { // the `or` is for what `&` gives
+			ix, element := bare(v.X).(*syntax.Index)
+			if element || isOption(c.option(c.info.typeOf(v.X))) {
+				if element && c.unsafe == 0 {
+					c.elementAddress(x, ix)
+				}
+				return
+			}
 		}
 	case *syntax.Postfix:
 		if v.Op != syntax.Inc && v.Op != syntax.Dec {
@@ -70,6 +82,136 @@ func (c *checker) addressed(x *syntax.Unary, t Type) {
 		return
 	}
 	c.rule(x, Error, "address", "`"+c.text(at)+"` has no address: keep it in a variable first")
+}
+
+// ofLiteral reports x, a reference to at, if that is a part of a struct that is written there. It returns whether V
+// takes the reference for one to the struct, as it does where a method of it is called.
+func (c *checker) ofLiteral(x *syntax.Unary, at syntax.Expr) bool {
+	if c.info == nil || len(c.tparams) > 0 || c.unit.File.Translated {
+		return false
+	}
+	p, inside := x.X.(*syntax.Paren)
+	if inside {
+		if l, ok := p.X.(*syntax.StructLit); ok && !holdsMany(l.Type) {
+			c.rule(p, Warning, "parentheses", "`&` needs no parentheses here: write `&"+c.text(p.X)+"`")
+		}
+	}
+	called := false
+	for of := at; ; {
+		switch y := of.(type) {
+		case *syntax.Selector:
+			of = bare(y.X)
+			continue
+		case *syntax.Index:
+			of = bare(y.X)
+			continue
+		case *syntax.Call:
+			if s, ok := y.Fn.(*syntax.Selector); ok {
+				of, called = s.X, true
+				continue
+			}
+		case *syntax.OrExpr:
+			of, called = bare(y.X), true
+			continue
+		case *syntax.Postfix:
+			of, called = bare(y.X), true
+			continue
+		case *syntax.StructLit:
+			if of == at || c.inMap(at) {
+				return false
+			}
+			if !called && !holdsMany(y.Type) && !c.unseen() {
+				c.rule(x, Error, "address", "`"+c.text(at)+"` makes a value only to read a part of it: write what that has")
+				return true
+			}
+			return !inside
+		}
+		return false
+	}
+}
+
+// holdsMany reports whether x is the type of a list, a map or a channel, as it is written in a literal.
+func holdsMany(x syntax.Expr) bool {
+	switch x.(type) {
+	case *syntax.ArrayType, *syntax.MapType, *syntax.ChanType:
+		return true
+	}
+	return false
+}
+
+// optionIn returns the type of the field that x is, if it is an option. V gives a reference to the option then, with an `or` or without
+// it; one to an option in a variable or in a list is an option with a reference.
+func (c *checker) optionIn(x syntax.Expr) Type {
+	if or, ok := x.(*syntax.OrExpr); ok {
+		x = or.X
+	}
+	field, ok := bare(x).(*syntax.Selector)
+	if !ok || c.info == nil {
+		return nil
+	}
+	switch c.info.typeOf(field.X).(type) {
+	case nil, *moduleRef, *typeValue:
+		return nil
+	}
+	if t := c.info.typeOf(field); isOption(c.option(t)) {
+		return t
+	}
+	return nil
+}
+
+// optionBehind returns what the option that t refers to has, nil if t is no reference to one. V does not look through such a reference,
+// but in generic code.
+func (c *checker) optionBehind(t Type) Type {
+	p, ok := t.(*Pointer)
+	if !ok || !c.plainlyOrUnsafe() {
+		return nil
+	}
+	if opt, ok := c.under(p.Elem).(*Option); ok {
+		return opt.Elem
+	}
+	return nil
+}
+
+// optionalField reports x, a reference to at, a field with an option, if it is in an element of a list that can move.
+func (c *checker) optionalField(x *syntax.Unary, at *syntax.Selector) bool {
+	of := bare(at.X)
+	for {
+		s, ok := of.(*syntax.Selector)
+		if !ok {
+			break
+		}
+		if isAddress(c.under(c.info.typeOf(s))) { // what it refers to does not move
+			return false
+		}
+		of = bare(s.X)
+	}
+	ix, ok := of.(*syntax.Index)
+	if !ok || len(ix.Args) != 1 || cuts(ix) {
+		return false
+	}
+	switch list := c.base(c.info.typeOf(ix.X)).(type) {
+	case *Array:
+		if isAddress(c.under(list.Elem)) {
+			return false
+		}
+	case *Fixed:
+		if root := fixedRoot(ix); root != nil && !isAddress(c.under(list.Elem)) {
+			return c.fixedAddress(x, root, c.info.typeOf(root))
+		}
+		return false
+	default:
+		return false
+	}
+	id, ok := partOf(ix).(*syntax.Ident)
+	if !ok {
+		return false
+	}
+	o, _ := c.local(Plain(id.Name))
+	if o == nil || !o.Mut && !isAddress(c.under(o.Type)) && !slices.Contains(c.locked, o.Name) {
+		return false
+	}
+	c.rule(x, Error, "unsafe", "`"+c.text(ix.X)+"` can grow and move its elements: a reference to a part of one needs an `unsafe` block")
+	return true
 }
 
 // mayConvert reports whether x is a conversion, or can be one.
