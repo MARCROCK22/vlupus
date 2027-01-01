@@ -2450,6 +2450,7 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 				}
 				if sum, ok := subject.(*Named); ok && !onType {
 					c.checkVariant(cond, sum, v.T)
+					c.cannotBe(cond, sum, v.T, false)
 				}
 			default:
 				switch e := cond.(type) {

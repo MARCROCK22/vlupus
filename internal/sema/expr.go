@@ -1115,10 +1115,13 @@ func (c *checker) asExpr(x *syntax.AsExpr) Type {
 			c.errorf(x, "variant", "`as` takes a value out of a sum type or an interface, and `"+c.fmt(t)+"` is neither")
 		}
 	case c.w.decl(c.pkg, n).Kind != SumObj:
+		c.cannotBe(x.Type, n, to, true)
 	case missing: // V says nothing of this for an interface
 		c.errorf(x, "variant", "expected a variant of `"+c.fmt(n)+"` after `as`")
 	case known(to) && !identical(c.under(to), n) && !c.isVariant(n, to, map[*Object]bool{}):
 		c.errorf(x.Type, "variant", "`"+c.fmt(to)+"` is not a variant of `"+c.fmt(n)+"`")
+	default:
+		c.cannotBe(x.Type, n, to, true)
 	}
 	return to
 }
@@ -2667,6 +2670,7 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 		}
 		if n, ok := c.base(t).(*Named); ok && v != nil {
 			c.checkVariant(x.Y, n, v)
+			c.cannotBe(x.Y, n, v, false)
 		}
 		return Bool
 	case syntax.KwIn, syntax.NotIn:

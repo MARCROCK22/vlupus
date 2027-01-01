@@ -3060,3 +3060,146 @@ fn main() {
 	}
 	println(inside + f())
 }
+
+-- never_held.v --
+interface Animal {
+	speak() string
+}
+
+interface Named {
+	name string
+}
+
+interface Empty {}
+
+struct Dog {
+	name string
+}
+
+fn (d Dog) speak() string {
+	return 'woof'
+}
+
+struct Cat {
+	name string
+}
+
+struct Loud {
+	n int
+}
+
+fn (mut l Loud) speak() string {
+	return 'HEY'
+}
+
+struct Count {
+	n int
+}
+
+fn (c Count) speak() int {
+	return 1
+}
+
+struct Puppy {
+	Dog
+}
+
+type Friend = Dog
+type Pet = Cat | Dog | int
+type Owned = Friend | u8
+type Either = Animal | string
+
+struct Failure {
+	Error
+}
+
+fn animal() Animal {
+	return Dog{}
+}
+
+fn named() Named {
+	return Dog{}
+}
+
+fn pet() Pet {
+	return 1
+}
+
+fn owned() Owned {
+	return u8(1)
+}
+
+fn either() Either {
+	return 'a'
+}
+
+fn fails() IError {
+	return Failure{}
+}
+
+fn takes(a Animal) {
+	_ = a as Dog
+	_ = a as Cat // ERROR `Cat` does not implement `Animal`: it has no method `speak`
+	_ = a as Loud // ERROR `Loud` does not implement `Animal`: its method `speak` needs a `mut` receiver: declare it after `mut:` in the interface
+	_ = a as Count // ERROR `Count` does not implement `Animal`: its method `speak` should be `fn () string`
+	_ = a as Puppy
+	_ = a as Friend
+	_ = a as Named
+	_ = a as Empty
+	_ = a as int // ERROR `int` does not implement `Animal`: it has no method `speak`
+	_ = a as &Dog
+	_ = a as ?Cat
+	_ = a is &Cat // ERROR `&Cat` does not implement `Animal`: it has no method `speak`
+	_ = a is ?Dog // ERROR `Animal` never holds an option: ask for `Dog`
+	_ = a !is Cat // ERROR `Cat` does not implement `Animal`: it has no method `speak`
+	_ = a !is Puppy
+	_ = [a].filter(it is Cat) // ERROR `Cat` does not implement `Animal`: it has no method `speak`
+	_ = (a) is []Dog // ERROR `[]Dog` does not implement `Animal`: it has no method `speak`
+	if a is Named {
+		_ = a as Cat
+		_ = a as int // ERROR `int` does not implement `Named`: it has no field `name`
+	}
+	if a is Cat { // ERROR `Cat` does not implement `Animal`: it has no method `speak`
+	}
+	match a {
+		Dog, Puppy {}
+		Cat {} // ERROR `Cat` does not implement `Animal`: it has no method `speak`
+		int {} // ERROR `int` does not implement `Animal`: it has no method `speak`
+		Named {}
+		else {}
+	}
+}
+
+fn takes_others() {
+	_ = named() as Cat
+	_ = named() as Loud // ERROR `Loud` does not implement `Named`: it has no field `name`
+	_ = named() is string // ERROR `string` does not implement `Named`: it has no field `name`
+	_ = Empty(1) as Cat
+	_ = Empty(1) is []int
+	_ = fails() as Count
+	_ = fails() is Cat // ERROR `Cat` does not implement `IError`: it has no method `msg`
+	_ = fails() is Failure
+	_ = fails() is Animal
+	_ = pet() is Friend
+	_ = pet() as Friend
+	_ = pet() is Dog
+	_ = pet() is Loud // ERROR `Loud` is not a variant of `Pet`
+	_ = owned() is Friend
+	_ = owned() is Dog // ERROR `Dog` is not a variant of `Owned`
+	_ = owned() as Dog // ERROR `Dog` is not a variant of `Owned`
+	_ = either() is Animal
+	_ = either() is Dog // ERROR `Dog` is not a variant of `Either`
+	_ = either() as Dog // ERROR `Dog` is not a variant of `Either`
+	_ = either() as string
+}
+
+fn generic[T](a T) bool {
+	x := animal()
+	return x is T || x is Cat
+}
+
+fn main() {
+	takes(Dog{})
+	takes_others()
+	generic(Cat{})
+}
