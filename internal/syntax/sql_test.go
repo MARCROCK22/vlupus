@@ -90,7 +90,7 @@ func TestSql(t *testing.T) {
 		{"dynamic select from User where {\nif a { b == c },\nd > 1\n} order by e", "dynamic select; table User; by e; data {\nif a { b == c },\nd > 1\n}"},
 		{"dynamic select from User where if a > 0 { b == c },\nd > 1 order by e", "dynamic select; table User; by e; test d > 1; data if a > 0 { b == c }"},
 		{"dynamic update User set if a { b = c } where if d { e == 1 }", "dynamic update; table User; data if a { b = c }; data if d { e == 1 }"},
-		{"dynamic select from User where if { a > 0 { b == c } }", "dynamic select; table User; data { a > 0 { b == c } }"},
+		{"dynamic select from User where if { a > 0 { b == c } }", "dynamic select; table User; data if; data { a > 0 { b == c } }"},
 		{"dynamic select from User { where if a > 0 { b == c }\n} order by e", "dynamic select; table User; by e; data if a > 0 { b == c }"},
 		{"dynamic select from User where where", "dynamic select; table User; data where"},
 		{"select from User where limit > 3 limit 5", "select; table User; test limit > 3; value 5"},
