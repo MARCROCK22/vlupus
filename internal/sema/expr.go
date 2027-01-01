@@ -1982,6 +1982,9 @@ func (c *checker) postfix(x *syntax.Postfix) Type {
 		if c.keepsRange(x, x.X, t) {
 			return Void
 		}
+		if u, ok := bare(x.X).(*syntax.Unary); ok && u.Op == syntax.Star && c.stepsReference(x, u.X, x.Op) {
+			return Void
+		}
 		c.noVariable(x.X, x.Op)
 		c.staysPut(x.X)
 		if i, ok := bare(x.X).(*syntax.Index); ok {
@@ -3409,6 +3412,9 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 	case syntax.Star:
 		told := c.told()
 		t := c.gives(x.X, nil)
+		if p, ok := bare(x.X).(*syntax.Postfix); ok && (p.Op == syntax.Inc || p.Op == syntax.Dec) && c.stepsReference(x, p.X, p.Op) {
+			return nil
+		}
 		if p, ok := c.under(t).(*Pointer); ok {
 			if to, ok := bare(x.X).(*syntax.Call); ok && len(to.Args) == 1 && isCast(to) && null(to.Args[0].X) != "" && c.plainlyOrUnsafe() {
 				c.rule(x, Error, "operand", "there is nothing to follow: this is nil")
