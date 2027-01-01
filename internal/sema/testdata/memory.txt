@@ -4253,6 +4253,12 @@ fn other_function() {
 		else {}
 	}
 }
+
+fn main() {
+	let_through()
+	not_let()
+	other_function()
+}
 -- option_addresses.v --
 module main
 
@@ -4374,4 +4380,10 @@ fn narrowed(s Shape) {
 		return
 	}
 	println(&s.at) // ERROR `s.at` is an option that was tested here: copy it to a variable to have a reference to its value
+}
+
+fn main() {
+	references(Shape{})
+	with_or(Shape{})
+	narrowed(Shape{})
 }
