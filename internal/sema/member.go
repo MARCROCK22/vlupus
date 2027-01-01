@@ -975,7 +975,9 @@ func (e *env) static(t Type, name string, call bool) (Member, found) {
 	}
 	switch t := t.(type) {
 	case *Named:
-		if m, _ = e.ownMethod(t, Plain(name)); m.Obj == nil && e.isAlias(t) {
+		if o := e.w.decl(e.pkg, t); o != nil && o.Kind == InterfaceObj {
+			m, _ = e.find(t, Plain(name), true)
+		} else if m, _ = e.ownMethod(t, Plain(name)); m.Obj == nil && e.isAlias(t) {
 			if m, of := e.static(e.w.Under(e.pkg, t), name, call); of == present && (m.Obj == nil || m.Obj.Kind != VariantObj) {
 				return m, of
 			}
@@ -989,6 +991,15 @@ func (e *env) static(t Type, name string, call bool) (Member, found) {
 	return Member{Obj: m.Obj, Name: m.Name, Method: true, Type: unbound(m, t)}, present
 }
 
+// ofValue reports whether m is a method, and not a static function.
+func (m *Member) ofValue() bool {
+	if !m.Method || m.Obj == nil {
+		return false
+	}
+	d, ok := m.Obj.Node.(*syntax.FnDecl)
+	return ok && d.Static == nil
+}
+
 func (e *env) isAlias(n *Named) bool {
 	o := e.w.decl(e.pkg, n)
 	return o != nil && o.Kind == AliasObj
@@ -998,8 +1009,11 @@ func (e *env) isAlias(n *Named) bool {
 func unbound(m Member, t Type) Type {
 	f, _ := m.Type.(*Fn)
 	d, _ := m.Obj.Node.(*syntax.FnDecl)
-	if f == nil || d == nil || d.Receiver == nil {
+	if f == nil || d == nil {
 		return nil
+	}
+	if d.Receiver == nil { // it is of an interface
+		return &Fn{Params: append([]Param{{Type: &Pointer{t}, Mut: m.Mut}}, f.Params...), Variadic: f.Variadic, Ret: f.Ret}
 	}
 	if p, ok := d.Receiver.Type.(*syntax.PrefixType); ok && p.Op == syntax.Amp {
 		t = &Pointer{t}

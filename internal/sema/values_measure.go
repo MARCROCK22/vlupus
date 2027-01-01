@@ -144,7 +144,13 @@ func (c *checker) fitsLambda(x *syntax.Lambda, w *Fn, got Type) {
 		c.rule(x, Error, "count", "this lambda takes "+count(n, "value")+", and is given "+strconv.Itoa(len(w.Params)))
 		return
 	}
-	if !known(w.Ret) || w.Ret == Void || got == nil {
+	if !known(w.Ret) || got == nil {
+		return
+	}
+	if w.Ret == Void {
+		if _, may := unwrap(c.option(got)); may && known(got) {
+			c.errorf(x.Body, "unhandled", "what this can give instead of a value is lost: say what to do then, with `or { ... }`")
+		}
 		return
 	}
 	if got == Void {
@@ -157,6 +163,11 @@ func (c *checker) fitsLambda(x *syntax.Lambda, w *Fn, got Type) {
 		if inner, wrapped := unwrap(c.option(w.Ret)); !wrapped && !c.assignable(inner, None) {
 			c.errorf(x.Body, "mismatch", "the lambda has to give a `"+c.fmt(w.Ret)+"`, not `none`")
 		}
+		return
+	}
+	_, wraps := unwrap(c.option(w.Ret))
+	if _, may := unwrap(c.option(got)); may && !wraps && known(got) {
+		c.errorf(x.Body, "mismatch", "the lambda has to give a `"+c.fmt(w.Ret)+"`, not a `"+c.fmt(got)+"`")
 		return
 	}
 	a, b := c.nature(w.Ret), c.natureOf(x.Body, got)

@@ -83,6 +83,9 @@ func (c *checker) keeps(a, b, from Type, how holder) bool {
 	case *Array:
 		switch b := b.(type) {
 		case *Array:
+			if how >= asResult {
+				return c.held(a.Elem, b.Elem, inside)
+			}
 			return c.held(a.Elem, b.Elem, inList)
 		case *Named: // the untyped one of builtin
 			return b.Pkg == c.w.Builtin.Key && b.Name == "array"

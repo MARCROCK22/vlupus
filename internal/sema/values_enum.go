@@ -33,6 +33,8 @@ func (c *checker) enumValues(d *syntax.EnumDecl, own Type, objs []*Object) {
 			t = c.enumValue(d, i, own)
 			if x := c.onlyRunning(f.Value, 0); flag && x != nil && c.told() == told {
 				c.rule(f.Value, Error, "mismatch", "V has to know the bit of `"+f.Name.Name+"` while it compiles, and it does not compute `"+c.text(x)+"`")
+			} else if c.told() == told {
+				c.powers(d, f.Value)
 			}
 		}
 		switch {
@@ -67,6 +69,35 @@ func (c *checker) enumValues(d *syntax.EnumDecl, own Type, objs []*Object) {
 	}
 }
 
+// powers reports the powers in x, the number of a value of the enum d, that V cannot compute while it compiles. It leaves the
+// other operations to the compiler of C, which has none for this one.
+func (c *checker) powers(d *syntax.EnumDecl, x syntax.Expr) {
+	syntax.Walk(x, func(n syntax.Node) bool {
+		p, ok := n.(*syntax.Binary)
+		if !ok || p.Op != syntax.Power {
+			return true
+		}
+		of := c.onlyRunning(p, 0)
+		syntax.Walk(p, func(n syntax.Node) bool {
+			switch n := n.(type) {
+			case *syntax.EnumVal:
+				if of == nil && c.givenByC(&syntax.Selector{X: d.Name, Sel: n.Name}, 0) {
+					of = n
+				}
+			case *syntax.Lit:
+				if of == nil && n.Kind == syntax.Number && isFloat(c.under(c.info.typeOf(n))) {
+					of = n
+				}
+			}
+			return of == nil
+		})
+		if of != nil {
+			c.rule(p, Error, "mismatch", "V has to know this power while it compiles, and it does not compute `"+c.text(of)+"`")
+		}
+		return false
+	})
+}
+
 // onlyRunning returns what V does not compute, while it compiles, of x, the value of a flag. nil means
 // that it does, or that it is not certain.
 func (c *checker) onlyRunning(x syntax.Expr, depth int) (found syntax.Expr) {
@@ -84,7 +115,7 @@ func (c *checker) onlyRunning(x syntax.Expr, depth int) (found syntax.Expr) {
 				found = n
 			}
 		case *syntax.Selector:
-			if id, ok := n.X.(*syntax.Ident); ok && id.Name == "C" || n.Sel.Name == "len" {
+			if id, ok := n.X.(*syntax.Ident); ok && id.Name == "C" || n.Sel.Name == "len" || c.givenByC(n, depth) {
 				found = n
 			}
 			return false
@@ -100,6 +131,22 @@ func (c *checker) onlyRunning(x syntax.Expr, depth int) (found syntax.Expr) {
 		return found == nil
 	})
 	return found
+}
+
+// givenByC reports whether x is a value of an enum, and its number is one that V does not compute.
+func (c *checker) givenByC(x *syntax.Selector, depth int) bool {
+	enum := c.env.enumAt(x.X)
+	if enum == nil || depth > 8 {
+		return false
+	}
+	for _, f := range c.w.info(enum).fields {
+		if f.Name != Plain(x.Sel.Name) {
+			continue
+		}
+		of, _ := f.Node.(*syntax.EnumField)
+		return of != nil && of.Value != nil && !c.env.number(f).ok && c.onlyRunning(of.Value, depth+1) != nil
+	}
+	return false
 }
 
 // givenByCall reports whether x is the result of a function.

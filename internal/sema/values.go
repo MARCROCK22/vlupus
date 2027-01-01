@@ -1043,7 +1043,7 @@ func (c *checker) cast(x syntax.Expr, to, from Type) {
 		}
 	case aList, aMap:
 		if a == aList && b == aList || a == aMap && b == aMap {
-			bad = !isWrittenList(x) && (c.differ(x, x, to, from) && !c.fills(to, from) || c.narrowsElems(to, from))
+			bad = !isWrittenList(x) && (c.differ(x, x, to, from) && !c.fills(to, from) || c.narrowsElems(to, from) || c.turnsFixed(to, from))
 			break
 		}
 		switch y := bare(x).(type) {
@@ -1076,6 +1076,25 @@ func (c *checker) narrowsElems(to, from Type) bool {
 	}
 	n := c.nature(a)
 	return (c.isSum(b) || c.isInterface(b)) && n != unclear && n != aSum && n != anInterface || (c.isSum(b) || c.isInterface(b)) && isAddress(c.under(a))
+}
+
+// turnsFixed reports whether the lists or the maps to and from have lists inside, and only one of them keeps those in its place,
+// with a fixed length. V goes from one to the other for a list alone.
+func (c *checker) turnsFixed(to, from Type) bool {
+	inside := func(t Type) Type {
+		if m, ok := c.under(t).(*Map); ok {
+			return m.Val
+		}
+		return elemOf(c.under(t))
+	}
+	for a, b := inside(to), inside(from); a != nil && b != nil; a, b = inside(a), inside(b) {
+		_, fixed := c.under(a).(*Fixed)
+		_, too := c.under(b).(*Fixed)
+		if fixed != too && c.nature(a) == aList && c.nature(b) == aList {
+			return true
+		}
+	}
+	return false
 }
 
 // castOption reports x, of type from, if it cannot be converted to the option to. V is less strict

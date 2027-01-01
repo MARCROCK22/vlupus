@@ -230,6 +230,13 @@ func (c *checker) gathered(x syntax.Expr, y *tails, want Type) {
 		return
 	}
 	_, isMatch := x.(*syntax.Match)
+	for _, b := range blocksOf(x) {
+		if all := severalOf(b); c.info != nil {
+			if i := slices.IndexFunc(all, func(x syntax.Expr) bool { return c.info.typeOf(x) == Void }); i >= 0 {
+				c.noValue(all[i])
+			}
+		}
+	}
 	if len(y.list) > 0 {
 		for _, b := range y.blank {
 			c.noLast(b)

@@ -82,7 +82,7 @@ fn main() {
 	println(list./*: fn map(callback fn (int) string) []string */map(it.str()))
 	println(list./*: fn pop() int */pop())
 	names := ['a']!
-	println(names./*: fn sorted(callback fn (string, string) int) [1]string */sorted())
+	println(names./*: fn sorted(callback fn (string, string) int) []string */sorted())
 }
 `,
 	"what the types of a constraint have": `

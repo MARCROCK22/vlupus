@@ -30,10 +30,22 @@ func (c *checker) stmt(s syntax.Stmt) {
 		c.assignStmt(s)
 	case *syntax.Return:
 		if s.Bare() { // a, b or i++, j++
-			for _, x := range s.Results {
+			var empty syntax.Expr // the first one without a value
+			for i, x := range s.Results {
 				told := c.told()
-				if t := c.expr(x, nil); !c.failed(told) {
-					c.idle(x, t)
+				t := c.expr(x, nil)
+				if c.failed(told) {
+					continue
+				}
+				c.idle(x, t)
+				if p, ok := x.(*syntax.Postfix); ok && p.Op != syntax.Not && p.Op != syntax.Question {
+					continue
+				}
+				if empty == nil && t == Void {
+					empty = x
+				}
+				if empty != nil && t == Void && i == len(s.Results)-1 && c.plainlyOrUnsafe() {
+					c.noValue(empty)
 				}
 			}
 			return
@@ -1361,6 +1373,8 @@ func (c *checker) returnStmt(s *syntax.Return) {
 	if len(s.Results) == 0 {
 		if ret != nil && !isVoid(ret) && !(wrapped && (inner == nil || isVoid(inner))) {
 			c.errorf(s, "return", "expected a value of type `"+c.fmt(ret)+"`")
+		} else if ret == nil && c.fn.gives {
+			c.rule(s, Error, "return", "this lambda has to give a value: say which one here")
 		}
 		return
 	}
@@ -1581,6 +1595,13 @@ func (c *checker) forIn(s *syntax.ForIn) {
 			c.mustUnwrap(s.X, r)
 		}
 		if inner, wrapped := unwrap(t); wrapped {
+			if _, may := t.(*Option); may && !failed && known(inner) {
+				switch c.under(deref(inner)).(type) {
+				case *Array, *Fixed: // none of it is an empty list
+				default:
+					c.rule(s.X, Error, "for", "cannot iterate over `"+c.fmt(t)+"`, which can be `none`: write what it is then with `or`")
+				}
+			}
 			t = inner
 		}
 		_, named = t.(*Named)

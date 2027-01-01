@@ -49,8 +49,20 @@ func (c *checker) callback(name string, arg syntax.Expr, at, elem Type) {
 	if l, isLambda := arg.(*syntax.Lambda); isLambda {
 		if n := len(l.Params); n != 1 {
 			c.mistake(arg, "count", "`"+name+"` gives one value to its function, which takes "+strconv.Itoa(n))
-		} else if ok && name == "map" && f.Ret == Void {
+			return
+		}
+		if !ok || name != "map" {
+			return
+		}
+		_, wrapped := unwrap(f.Ret)
+		_, several := f.Ret.(*Tuple)
+		switch {
+		case f.Ret == Void:
 			c.mistake(arg, "no-value", "this gives nothing for `map` to put in the list")
+		case wrapped:
+			c.mistake(l.Body, "unhandled", "`map` cannot unwrap this: do it here, with `or { ... }`")
+		case several:
+			c.mistake(l.Body, "mismatch", "`map` needs one value for each element, not several")
 		}
 		return
 	}

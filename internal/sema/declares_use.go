@@ -319,9 +319,22 @@ func (c *checker) bareMethod(x *syntax.Selector, o *Object) {
 	if o == nil || len(o.TypeParams()) == 0 || o.Unsure || len(c.tparams) > 0 || !c.ruled() {
 		return
 	}
-	if d, ok := o.Node.(*syntax.FnDecl); ok && len(d.TypeParams) > 0 && len(receiverArgs(d)) == 0 {
+	if ofType(o) {
+		c.noInstance(x, x)
+	} else if d, ok := o.Node.(*syntax.FnDecl); ok && len(d.TypeParams) > 0 && len(receiverArgs(d)) == 0 {
 		c.rule(x, Error, "type-parameter", "`"+o.Name+"` has type parameters: say which types it takes, as in `"+o.Name+"[int]`")
 	}
+}
+
+// ofType reports whether o is a function of a type, as in `fn Foo.new()`.
+func ofType(o *Object) bool {
+	d, ok := o.Node.(*syntax.FnDecl)
+	return ok && o.Kind == FnObj && d.Static != nil
+}
+
+// noInstance reports x, a value that is the function of a type that sel names and has type parameters: V does not write it in C.
+func (c *checker) noInstance(x syntax.Expr, sel *syntax.Selector) {
+	c.rule(x, Error, "type-parameter", "V only calls `"+c.text(sel)+"`, which has type parameters: it is no value")
 }
 
 // passed forgets those that are what a call is given.

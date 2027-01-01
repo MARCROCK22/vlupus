@@ -131,3 +131,5 @@
 ^field: \[256\]Name for \[320\]Name	a length that a flag decides
 \tcmd/tools/vgpu/main_test\.v:10432:	code inside of a text
 \tvlib/builtin/cfns\.c\.v:.*\b(stat|statvfs)\b	the type of C, and V shows the one of the module os with its name
+^variable: i32 for int\tvlib/v/tests/aliases/c_alias_returns_and_numeric_promotion_test\.c\.v:3(88|90|92):	a constant of C that says that it is an `i32`: V takes them all for an `int`
+^method of arrays and maps: .*\tvlib/v/tests/builtin_arrays/fixed_array_map_shape_test\.v:124:.*\tfn reverse\(\) \[\.\.\]rune	`reverse` of a fixed array that `map` gives: V shows the length that it has there

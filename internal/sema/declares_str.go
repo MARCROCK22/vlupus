@@ -55,11 +55,18 @@ func (c *checker) isSelf(x syntax.Expr) bool {
 		}
 	case *syntax.ArrayLit:
 		return slices.ContainsFunc(y.Elems, c.isSelf)
+	case *syntax.MapLit:
+		return slices.ContainsFunc(y.Vals, c.isSelf) || slices.ContainsFunc(y.Keys, c.isSelf)
+	case *syntax.StructLit:
+		return !c.hasOwnStr(c.info.typeOf(y)) && slices.ContainsFunc(y.Fields, func(f *syntax.Arg) bool { return c.isSelf(f.X) })
 	case *syntax.Call: // a cast to the same type, or to an interface, which calls the same method
 		if len(y.Args) != 1 || !c.isTypeExpr(y.Fn) || !c.isSelf(y.Args[0].X) {
 			return false
 		}
 		t := c.info.typeOf(y)
+		if o, ok := t.(*Option); ok {
+			t = o.Elem
+		}
 		return c.isInterface(t) || identical(t, c.info.typeOf(y.Args[0].X))
 	case *syntax.Ident:
 		o := c.variable(y)
@@ -72,11 +79,21 @@ func (c *checker) isSelf(x syntax.Expr) bool {
 	return false
 }
 
+// hasOwnStr reports whether a method `str` is declared for what t names.
+func (c *checker) hasOwnStr(t Type) bool {
+	n, ok := c.base(deref(t)).(*Named)
+	if !ok {
+		return false
+	}
+	p := c.at(n.Pkg)
+	return p != nil && p.method(n.Name, "str") != nil
+}
+
 // printsAgain reports the calls that do.
 func (c *checker) printsAgain(x *syntax.Call, o *Object) {
 	switch fn := x.Fn.(type) {
 	case *syntax.Selector:
-		if fn.Sel.Name == "str" {
+		if fn.Sel.Name == "str" && !(c.hasOwnStr(c.info.typeOf(fn.X)) && c.isInterface(c.info.typeOf(fn.X))) {
 			c.again(fn.X)
 		}
 	case *syntax.Ident:

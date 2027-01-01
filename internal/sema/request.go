@@ -3,6 +3,7 @@ package sema
 import (
 	"fmt"
 	"maps"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -52,12 +53,14 @@ const maxParts = 100
 // argsOf returns where to put the type arguments of a call of o if it is one to read as an
 // instance, or else nil. fixed are the arguments of the type that has the method o.
 func (c *checker) argsOf(o *Object, given map[string]Type, fixed []Type) map[string]Type {
-	if o == nil || o.Kind != FnObj && o.Kind != MethodObj || c.raw != nil || len(c.tparams) > 0 || o.Unsure || c.silent() ||
-		o.Unit != c.info.in.Unit && o.Unit != c.info.in.base {
+	if o == nil || o.Kind != FnObj && o.Kind != MethodObj || c.raw != nil || len(c.tparams) > 0 || o.Unsure || c.silent() {
 		return nil
 	}
 	d, ok := o.Node.(*syntax.FnDecl)
 	if !ok || d.Static != nil || d.Lang != "" || d.Comptime || len(d.TypeParams) == 0 && len(receiverIdents(d)) == 0 {
+		return nil
+	}
+	if !c.isHere(o) && (c.given != nil || d.Body == nil || !c.isLibrary(o)) { // one of them can call this one
 		return nil
 	}
 	as := make(map[string]Type, len(d.TypeParams)+len(fixed))
@@ -73,6 +76,112 @@ func (c *checker) argsOf(o *Object, given map[string]Type, fixed []Type) map[str
 	return as
 }
 
+// isHere reports whether o is declared in the file being read.
+func (c *checker) isHere(o *Object) bool { return o.Unit == c.info.in.Unit || o.Unit == c.info.in.base }
+
+// isLibrary reports whether o is of the library of V and not of the module being read. Nobody writes there while the rest is open.
+func (c *checker) isLibrary(o *Object) bool {
+	lib := filepath.Dir(c.w.Builtin.Dir)
+	return c.w.Builtin.Dir != "" && o.Pkg != nil && o.Pkg.Dir != c.pkg.Dir && strings.HasPrefix(o.Pkg.Dir, lib+string(filepath.Separator))
+}
+
+// worksWith reports x, a call of the function o of the library, if that has something wrong with the types as. V says it where
+// the function is.
+func (c *checker) worksWith(x *syntax.Call, o *Object, as map[string]Type) {
+	d := o.Node.(*syntax.FnDecl)
+	if o.Pkg.Name == "os" && receiverOf(o) == "File" && c.asBytes(x, o.Name, as["T"]) {
+		return
+	}
+	o.Unit.File.FillIn(syntax.Span{P: int32(d.Pos()), E: int32(d.End())})
+	in, ok := c.w.library.Load(o.Unit)
+	if !ok {
+		in, _ = c.w.library.LoadOrStore(o.Unit, c.w.Check(o.Pkg, o.Unit))
+	}
+	all := in.(*Info).instance(d, as).diags
+	if len(all) == 0 {
+		return
+	}
+	if i := slices.IndexFunc(all, func(g Diag) bool { return g.Code == refused }); i >= 0 {
+		c.errorf(x, refused, all[i].Msg)
+		return
+	}
+	var with []string
+	for _, id := range ParamsOf(d) {
+		with = append(with, "`"+id.Name+"` is `"+c.fmt(as[id.Name])+"`")
+	}
+	c.errorf(x.Fn, "generic-call", "`"+c.text(x.Fn)+"` does not work when "+strings.Join(with, " and ")+": "+all[0].Msg)
+}
+
+// asBytes reports x, a call of the method name of a file that reads or writes the bytes of a value, if one of type t has an
+// address in it, which is of no use in a file.
+func (c *checker) asBytes(x *syntax.Call, name string, t Type) bool {
+	if verb, what, _ := strings.Cut(name, "_"); verb != "read" && verb != "write" || !strings.HasPrefix(what, "raw") && !strings.HasPrefix(what, "struct") {
+		return false
+	}
+	t = deref(t)
+	if strings.Contains(name, "struct") && c.structOf(t) == nil {
+		c.errorf(x, "generic-call", "`"+name+"` takes a struct, not a `"+c.fmt(t)+"`")
+		return true
+	}
+	where, of := c.addressIn(t, nil)
+	switch {
+	case of == nil:
+		return false
+	case where == "":
+		c.errorf(x, "generic-call", "`"+name+"` takes the bytes of the value as they are, and a `"+c.fmt(of)+"` has its own somewhere else")
+	default:
+		c.errorf(x, "generic-call", "`"+name+"` takes the bytes of the value as they are, and the field `"+where+"` of `"+c.fmt(t)+"`, a `"+c.fmt(of)+"`, has its own somewhere else")
+	}
+	return true
+}
+
+// addressIn returns the field of a value of type t that is or has an address, and the type of it. The field is empty if it is
+// the value itself. seen are the structs that are being looked at.
+func (c *checker) addressIn(t Type, seen []*Object) (field string, of Type) {
+	u := c.under(t)
+	for {
+		inner, wrapped := unwrap(u)
+		if !wrapped {
+			break
+		}
+		u = c.under(inner)
+	}
+	switch u := u.(type) {
+	case *Pointer, *Array, *Map, *Chan, *Fn, *Tuple:
+		return "", t
+	case *Basic:
+		if u == String || u == Nil || u == None || isAddress(u) {
+			return "", t
+		}
+	case *Fixed:
+		if _, of := c.addressIn(u.Elem, seen); of != nil {
+			return "", t
+		}
+	case *Named:
+		o := c.w.decl(c.pkg, u)
+		switch {
+		case o == nil || slices.Contains(seen, o):
+		case o.Kind == InterfaceObj || o.Kind == SumObj:
+			return "", t
+		case o.Kind == StructObj:
+			seen = append(seen, o)
+			args := typeArgs(o.TypeParams(), u.Args)
+			in := c.w.info(o)
+			for _, f := range in.fields {
+				if inner, of := c.addressIn(subst(f.Type, args), seen); of != nil {
+					return strings.TrimSuffix(f.Name+"."+inner, "."), of
+				}
+			}
+			for _, e := range in.embeds {
+				if inner, of := c.addressIn(subst(e, args), seen); of != nil {
+					return inner, of
+				}
+			}
+		}
+	}
+	return "", nil
+}
+
 // request records x, a call of o with as for its type parameters, if all are known.
 func (c *checker) request(x *syntax.Call, o *Object, as map[string]Type) {
 	parts := 0
@@ -82,6 +191,10 @@ func (c *checker) request(x *syntax.Call, o *Object, as map[string]Type) {
 			return
 		}
 		as[id.Name] = t
+	}
+	if !c.isHere(o) {
+		c.worksWith(x, o, as)
+		return
 	}
 	c.info.asks = append(c.info.asks, request{o, as, syntax.Span{P: int32(x.Pos()), E: int32(x.End())}})
 }

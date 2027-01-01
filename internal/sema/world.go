@@ -45,6 +45,7 @@ type World struct {
 	values  sync.Map    // *Object -> Type of a const or global
 	inlines sync.Map    // *syntax.StructDecl or *syntax.StructLit -> *Object of a struct without a name
 	enums   sync.Map    // *Object of an enum -> its enumNumbers
+	library sync.Map    // *Unit of the library of V -> *Info, to read its generic functions
 	shares  atomic.Bool // a field that is `shared` was seen
 }
 

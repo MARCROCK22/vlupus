@@ -5034,7 +5034,7 @@ fn kind[T](x T) string {
 	$if T.name in ['f32', 'f64'] {
 		return 'h'
 	}
-	$if T is int && T.idx == 5 {
+	$if T is int && T.idx == 5 { // ERROR V does not know this while it compiles: use an `if` without the `$`
 		return 'i'
 	}
 	return ''

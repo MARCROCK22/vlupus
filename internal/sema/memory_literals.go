@@ -259,6 +259,41 @@ func (c *checker) uncopied(x syntax.Expr, t Type, done string) {
 	c.rule(x, Error, "copy", "`"+o.Name+"` is `@[nocopy]`, so it cannot be "+done+": use a reference")
 }
 
+// uncopiedField reports x, what a field of type t is given, if its struct is `@[nocopy]` and it is not a new one.
+func (c *checker) uncopiedField(x syntax.Expr, t Type) {
+	if o := c.structOf(t); o == nil || !o.HasAttr("nocopy") || !c.plainlyOrUnsafe() || c.makesNew(x) {
+		return
+	}
+	c.rule(x, Error, "copy", "`"+c.fmt(t)+"` is `@[nocopy]`, so a field only takes a new one, written here: use a reference")
+}
+
+// makesNew reports whether x is a struct written there, or a call of a function that only returns one.
+func (c *checker) makesNew(x syntax.Expr) bool {
+	switch x := bare(x).(type) {
+	case *syntax.StructLit:
+		return true
+	case *syntax.Call:
+		id, ok := x.Fn.(*syntax.Ident)
+		if !ok {
+			return false
+		}
+		o := c.lookupQuiet(Plain(id.Name))
+		if o == nil || o.Kind != FnObj {
+			return false
+		}
+		d, ok := o.Node.(*syntax.FnDecl)
+		if !ok || !c.isHere(o) { // what is in a function of another file can change, and nothing is told here
+			return ok
+		}
+		if d.Body == nil || len(d.Body.Stmts) != 1 {
+			return false
+		}
+		r, ok := d.Body.Stmts[0].(*syntax.Return)
+		return ok && len(r.Results) == 1 && isA[*syntax.StructLit](bare(r.Results[0]))
+	}
+	return false
+}
+
 // castsText reports the cast x of a string to a pointer of type to.
 func (c *checker) castsText(x *syntax.Call, to Type) {
 	c.rule(x, Error, "cast", "a string cannot be cast to `"+c.fmt(to)+"`: what it has is in its field `str`")

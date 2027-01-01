@@ -603,8 +603,8 @@ pub fn open(size struct { wide int }) {}
 module checks
 `
 	for _, c := range []offers{
-		{"fn f(list [3]int) {\n\tlist.¦\n}", "len, contains, sorted, clone", "cap data free first"},
-		{"type Row = [3]int\n\nfn f(row Row) {\n\trow.¦\n}", "len, contains, clone", "cap free first sorted"},
+		{"fn f(list [3]int) {\n\tlist.¦\n}", "len, contains, sorted, clone, first", "cap data free"},
+		{"type Row = [3]int\n\nfn f(row Row) {\n\trow.¦\n}", "len, contains, clone, first, sorted", "cap free"},
 		{"fn f(list [3]string) {\n\tlist.¦\n}", "join, join_lines, str", "free cap"},
 		{"type Word = string\n\nfn f(list [3]Word) {\n\tlist.¦\n}", "len, str", "free join join_lines"},
 		{"type Word = string\n\nfn f(list []Word) {\n\tlist.¦\n}", "join, free, equals", "join_lines"},

@@ -1894,7 +1894,7 @@ fn main() {
 	take(Handle{})
 	look(handle)
 	_ := Owner{
-		handle: handle // ERROR `Handle` is `@[nocopy]`, so it cannot be copied: use a reference
+		handle: handle // ERROR `Handle` is `@[nocopy]`, so a field only takes a new one, written here: use a reference
 	}
 	_ := fn [handle] () {} // ERROR `Handle` is `@[nocopy]`, so it cannot be captured by value: use a reference
 	mut n := 1

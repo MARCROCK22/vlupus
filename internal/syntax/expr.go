@@ -1666,6 +1666,22 @@ func (p *parser) flags() Expr {
 	return x
 }
 
+// isPlainSubject reports whether V reads x after `$match`: a name with its dots, a literal or a `$type`.
+func isPlainSubject(x Expr) bool {
+	switch x := x.(type) {
+	case *Ident, *Lit, *StringLit, *BadExpr:
+		return true
+	case *ComptimeType:
+		return len(x.Types) == 0 && len(x.Args) == 0
+	case *Selector:
+		switch x.X.(type) {
+		case *Ident, *Selector:
+			return isPlainSubject(x.X)
+		}
+	}
+	return false
+}
+
 func (p *parser) matchExpr(comptime bool, body func() *Block) *Match {
 	start := p.pos()
 	if comptime {
@@ -1680,8 +1696,13 @@ func (p *parser) matchExpr(comptime bool, body func() *Block) *Match {
 		}
 		if p.k() == LBrace && !p.looksMapLit() {
 			m.Subject = p.bad("a value to match")
+		} else if n := p.peek(1); comptime && p.k() == Dollar && n.Kind == Name && p.peek(2).Kind == LBrace {
+			m.Subject = p.typ()
 		} else {
 			m.Subject = p.expr(precLowest)
+			if comptime && !isPlainSubject(m.Subject) {
+				p.errorAt(int32(m.Subject.Pos()), int32(m.Subject.End()), "a `$match` takes a name, a type such as `$int` or what is written there, as in `$match 'a'`: give this to a constant, or use a `match` without the `$`")
+			}
 		}
 	})
 	if p.want(LBrace) {

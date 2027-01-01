@@ -58,7 +58,7 @@ func (c *checker) ofValues(x *syntax.Selector, t Type, name string) bool {
 		}
 		what = "method"
 	}
-	if c.plain() {
+	if c.plain() || c.given != nil && c.typed != x {
 		c.noMember(x, x.Sel, "no-member", "`"+name+"` is a "+what+" of the values of `"+c.fmt(t)+"`, not of the type: write it after one of them")
 	}
 	return true

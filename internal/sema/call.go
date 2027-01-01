@@ -229,13 +229,13 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		}
 		return t.T
 	case *Fn:
-		if c.fn != nil && c.fn.self != nil {
-			c.printsAgain(x, obj)
-		}
 		told := c.told()
 		gives := c.callFn(x, t, obj, as)
 		if c.told() == told {
 			c.printsChar(x, obj)
+		}
+		if c.fn != nil && c.fn.self != nil {
+			c.printsAgain(x, obj)
 		}
 		if obj != nil && obj.Pkg == c.w.Builtin && (obj.Name == "try_push" || obj.Name == "try_pop") {
 			c.exchanged(x, obj)
@@ -1323,6 +1323,9 @@ func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Me
 		}
 	}
 	told := c.told()
+	if name == "sort" && isLambda {
+		c.sorts = arg
+	}
 	at := c.value(arg, w)
 	if len(c.tparams) == 0 && !c.failed(told) {
 		gives := at
@@ -1454,6 +1457,8 @@ func stranger(x syntax.Expr) *syntax.Ident {
 			return x
 		}
 	case *syntax.Paren:
+		return stranger(x.X)
+	case *syntax.Postfix:
 		return stranger(x.X)
 	case *syntax.Unary:
 		return stranger(x.X)

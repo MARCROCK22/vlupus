@@ -167,12 +167,14 @@ func (s *Scope) Narrowed(path string, off int) bool {
 }
 
 type fnInfo struct {
-	name string
-	ret  Type
-	main bool // main and tests may propagate errors, and so may the functions in them
-	recv Type // the receiver of a generic method
-	body []syntax.Stmt
-	own  []*syntax.Ident // its type parameters, without those of the receiver
+	name   string
+	ret    Type
+	main   bool // main and tests may propagate errors, and so may the functions in them
+	lambda bool
+	gives  bool // it is a lambda that gives something, whatever it is
+	recv   Type // the receiver of a generic method
+	body   []syntax.Stmt
+	own    []*syntax.Ident // its type parameters, without those of the receiver
 	// unsafe is of a function that is `@[unsafe]`, where anything can be changed too.
 	unsafe, noreturn bool
 	// optional is of one that V leaves out without a flag, whose code it does not read then: @[if flag].
@@ -216,6 +218,7 @@ type checker struct {
 	branch    syntax.Expr          // what the branch of a match that is being read asks for
 	asked     syntax.Expr          // what an `or`, a `!` or a `?` is for
 	typing    syntax.Expr          // what `typeof` is for
+	sorts     syntax.Expr          // the lambda of a `sort`, which V writes where the call is
 	mayMut    syntax.Expr          // a `mut x` in a place where V takes one
 	beside    *syntax.Binary       // the last operator
 	spawning  syntax.Expr          // the call that runs in another thread
@@ -935,7 +938,13 @@ func (c *checker) fields(fields []*syntax.Field, objs []*Object, asked bool) {
 					c.rule(l, Error, "field-default", "a field cannot be a `"+id.Name+"{}` by default: leave it out, which gives the same, or write it where the struct is made")
 				}
 			}
-			if got := c.value(f.Default, t); got != None && !c.noFunction(nil, f.Default, t, got, "field default") { // V says nothing of `none`, whatever the type
+			got := c.value(f.Default, t)
+			if got != nil {
+				if o := c.structOf(t); o != nil && o.HasAttr("nocopy") {
+					c.rule(f.Default, Error, "copy", "`"+o.Name+"` is `@[nocopy]`, so a field cannot have one by default: use a reference, or write it where the struct is made")
+				}
+			}
+			if got != None && !c.noFunction(nil, f.Default, t, got, "field default") { // V says nothing of `none`, whatever the type
 				c.assign(f.Default, t, got, "field default")
 				c.numberForPointer(f.Default, t, got)
 				if i := slices.IndexFunc(objs, func(o *Object) bool { return f.Name != nil && o.Span == f.Name.Span }); i >= 0 {

@@ -37,7 +37,7 @@
 ^false: hides: .*\tvlib/v/compiler_tests/testdata/meta/runtime_local_shadow\.vv:6:	V stops at the `$comptime` that cannot be computed
 ^false: (branch-value|mismatch): .*\tvlib/v/checker/tests/(match_expr_assignment_tail_err|if_mismatch_muls_err|if_expr_option_void_branch_err|conditional_enum_comparison_branch_err)\.vv:	V says it too, where the `if` or the `match` begins
 ^false: return: .*\tvlib/v/(checker/tests/void_option_err|fmt/tests/chan_or_keep)\.vv:	V says it of what the function returns, where it is declared
-^false: unknown-type: .*comptime_for\.vv:7:16	V stops at the `$for` before it, which goes through something that does not exist
+^false: unknown-type: .*comptime_for\.vv:[79]:16	V stops at the `$for` before it, which goes through something that does not exist
 ^false: size: .*fmt/tests/fixed_size_array_type_keep\.vv:	the constants are missing on purpose in a file for vfmt; the C that V writes of it does not compile
 ^false: no-member: .*\tvlib/v/tests/comptime/comptime_match_type_test\.v:(11|35):	`f.$(f.name)` asks the data of a field for what the struct has: V takes anything inside of a `typeof`
 ^false: undefined: .*\tvlib/v/tests/generics/generic_return_operand_scope_test\.v:3:	the file is for a name that does not exist in the branch of a `$if` that no call of it compiles
@@ -48,3 +48,5 @@
 ^false: index: a function value cannot be indexed.*\tvlib/v/checker/tests/assign_generic_fn_err\.vv:6:	V stops at the function with type parameters in the variable, four lines before
 ^false: unused-(function|variable): .*\texamples_in_documents/\d+/a\.v:	V does not say what nobody uses in a file without a `main`
 ^false: syntax: unexpected `_`, expected a type after the comma.*vlib/v/fmt/tests/fn_types_list_ending_with_comma_input\.vv:1:	V only says that there is one value less, a line after: it takes what follows the comma for another one
+^false: type-parameter: .*\tvlib/v/checker/tests/any_type_err\.vv:8:	V stops at the declaration before, which has the same mistake
+^false: type-parameter: .*\tvlib/v/tests/aliases/fixed_array_alias_generic_map_issue_27897_test\.v:[12]:	an alias with a `T` that it does not declare: V takes it, and what the maps have is printed as `<map value>`

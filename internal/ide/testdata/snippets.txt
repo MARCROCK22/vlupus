@@ -380,7 +380,7 @@
 2:1 a	$compile_error('a')
 2:1 `$compile_error` needs a text that is written there	$compile_error(1)
 2:1 `$compile_error` needs a text that is written there	$compile_error()
-2:1 `$compile_error` needs a text that is written there	$compile_error('a${1}')
+2:1 `$compile_error` needs a text that is written there, without any `${}`	$compile_error('a${1}')
 2:1 `$compile_error` needs a text that is written there	$compile_error
 -	$compile_warn('a')
 -	$compile_warn(1)
@@ -408,7 +408,7 @@
 -	$if $pkgconfig(1) { println(1) }
 -	$if $pkgconfig() { println(1) }
 -	$if $d('a', true) { println(1) }
--	$if $env('a') == 'b' { println(1) }
+2:5 V does not compare what this gives: give it a name first, as in `const name = $env('a')`	$if $env('a') == 'b' { println(1) }
 2:5 the condition of a `$if` is a flag, a type or a comparison	$if 1 { println(1) }
 -	$if true { println(1) }
 -	$if 'a' == 'b' { println(1) }
@@ -468,13 +468,13 @@
 -	$if windows { $if nope { println(1) } }
 -	$if (nope) { println(1) }
 -	$if !(nope) { println(1) }
--	$if nope == true { println(1) }
--	$if nope() { println(1) }
+2:5 undefined name `nope`	$if nope == true { println(1) }
+2:5 V does not call `nope` while it compiles: use an `if` without the `$`	$if nope() { println(1) }
 -	$if nope.a { println(1) }
 -	$if nope? { println(1) }
 -	$if linux ? { println(1) }
 -	$if nope_ && linux { println(1) }
--	@@fn f(a int) { $if a { println(1) } }⏎fn main() { f(1) }
+1:19 a `$if` needs a `bool`, not `int`	@@fn f(a int) { $if a { println(1) } }⏎fn main() { f(1) }
 2:5 the condition of a `$if` is a flag, a type or a comparison	$if none { println(1) }
 -	$match 1 { 1 { println(1) } }
 -	$if $nope { println(1) }
@@ -2156,8 +2156,8 @@
 -	x := 1⏎$if x == 1 { println(1) }
 -	n := 1⏎$match n { 1 { println('1') } else { println('2') } }
 -	@@const n = 1⏎fn main() { $match n { 1 { println('1') } $else { println('2') } } }
--	$match zz { 1 { println('1') } $else { println('2') } }
--	$if zz == 1 { println(1) }
+2:8 undefined name `zz`	$match zz { 1 { println('1') } $else { println('2') } }
+2:5 undefined name `zz`	$if zz == 1 { println(1) }
 -	$if zz { println(1) }
 1:25 unknown type `Foo`	@@fn f[T](x T) { $if T is Foo { println(1) } $else { println(2) } }⏎fn main() { f(1) }
 -	@@fn f[T](x T) { $if T is $int { println(1) } $else { println(2) } }⏎fn main() { f(1) }
@@ -2216,25 +2216,25 @@
 -	@@struct So { x int }⏎fn f(mut h So) { println(voidptr(h)) }⏎fn main() { }
 2:26 `println` does not take a `char`: convert it, as in `u8(char(h))`	@@struct So { x int }⏎fn f(mut h So) { println(char(h)) }⏎fn main() { }
 -	@@fn f(x int) { $if x == 1 { println(1) } }⏎fn main() { f(1) }
-3:6 the value of `x` is not known while the program is compiled: use a constant, or `if` without the `$`	@@fn g() int { return 1 }⏎fn main() { x := g()⏎ $if x == 1 { println(1) } }
-2:6 the value of `x` is not known while the program is compiled: use a constant, or `if` without the `$`	@@fn main() { x := int(1)⏎ $if x == 1 { println(1) } }
--	@@fn main() { x := 1 + 2⏎ $if x == 3 { println(1) } }
-2:6 the value of `x` is not known while the program is compiled: use a constant, or `if` without the `$`	@@fn main() { x := 1 * 2⏎ $if x == 3 { println(1) } }
-2:6 the value of `x` is not known while the program is compiled: use a constant, or `if` without the `$`	@@fn main() { x := -1⏎ $if x == 3 { println(1) } }
--	@@fn main() { x := [1]⏎ $if x == [1] { println(1) } }
+3:6 the value of `x` is not known while the program is compiled: use a constant, or an `if` without the `$`	@@fn g() int { return 1 }⏎fn main() { x := g()⏎ $if x == 1 { println(1) } }
+2:6 the value of `x` is not known while the program is compiled: use a constant, or an `if` without the `$`	@@fn main() { x := int(1)⏎ $if x == 1 { println(1) } }
+2:6 the value of `x` is not known while the program is compiled: use a constant, or an `if` without the `$`	@@fn main() { x := 1 + 2⏎ $if x == 3 { println(1) } }
+2:6 the value of `x` is not known while the program is compiled: use a constant, or an `if` without the `$`	@@fn main() { x := 1 * 2⏎ $if x == 3 { println(1) } }
+2:6 the value of `x` is not known while the program is compiled: use a constant, or an `if` without the `$`	@@fn main() { x := -1⏎ $if x == 3 { println(1) } }
+2:6 the value of `x` is not known while the program is compiled: use a constant, or an `if` without the `$`	@@fn main() { x := [1]⏎ $if x == [1] { println(1) } }
 -	@@fn main() { x := 'a'⏎ $if x == 'a' { println(1) } }
 -	@@fn main() { x := 'a'⏎ $if x.len == 1 { println(1) } }
 2:6 `x` is `mut`, so its value is not known while the program is compiled	@@fn main() { mut x := 'a'⏎ $if x.len == 1 { println(1) } }
 2:6 `x` is `mut`, so its value is not known while the program is compiled	@@fn main() { mut x := 'a'⏎ $if x == 'a' { println(1) } }
 2:6 `x` is `mut`, so its value is not known while the program is compiled	@@fn main() { mut x := 1⏎ $if x < 1 { println(1) } }
--	@@fn main() { mut x := 1⏎ $if 1 == x { println(1) } }
+2:11 `x` is `mut`, so its value is not known while the program is compiled	@@fn main() { mut x := 1⏎ $if 1 == x { println(1) } }
 -	@@fn main() { mut x := 1⏎ $if x is int { println(1) } }
--	@@fn main() { mut x := true⏎ $if x { println(1) } }
+2:6 `x` is `mut`, so its value is not known while the program is compiled	@@fn main() { mut x := true⏎ $if x { println(1) } }
 -	@@fn main() { x := true⏎ $if x { println(1) } }
 -	@@fn main() { x := true⏎ $if !x { println(1) } }
 -	@@fn main() { x := 1⏎ $if x == 1 && linux { println(1) } }
 2:15 `x` is `mut`, so its value is not known while the program is compiled	@@fn main() { mut x := 1⏎ $if linux && x == 1 { println(1) } }
-3:6 the value of `x` is not known while the program is compiled: use a constant, or `if` without the `$`	@@struct So { a int }⏎fn main() { x := So{}⏎ $if x.a == 1 { println(1) } }
+3:6 the value of `x` is not known while the program is compiled: use a constant, or an `if` without the `$`	@@struct So { a int }⏎fn main() { x := So{}⏎ $if x.a == 1 { println(1) } }
 1:17 undefined name `zz`	@@fn main() { $if zz is int { println(1) } }
 1:17 undefined name `zz`	@@fn main() { $if zz.a is int { println(1) } }
 2:11 unexpected `1`, expected a type	@@fn main() { x := 1⏎ $if x is 1 { println(1) } }
@@ -2257,27 +2257,27 @@
 -	@@fn main() { $if linu ? { println(1) } }
 -	@@fn main() { $if (linu) { println(1) } }
 -	@@const cc = true⏎fn main() { $if cc { println(1) } }
--	@@const cc = 1⏎fn main() { $if cc { println(1) } }
--	@@fn main() { x := 1⏎ $if x { println(1) } }
+2:17 a `$if` needs a `bool`, not `int`	@@const cc = 1⏎fn main() { $if cc { println(1) } }
+2:6 a `$if` needs a `bool`, not `int`	@@fn main() { x := 1⏎ $if x { println(1) } }
 1:17 the condition of a `$if` is a flag, a type or a comparison	@@fn main() { $if 1 { println(1) } }
 -	@@fn main() { $if true { println(1) } }
 -	@@fn main() { $if 1 == 1 { println(1) } }
--	@@fn main() { $if 1 == 'a' { println(1) } }
--	@@fn f() bool { return true }⏎fn main() { $if f() { println(1) } }
+1:22 this is a `string`, and `1` is a `int`	@@fn main() { $if 1 == 'a' { println(1) } }
+2:17 V does not call `f` while it compiles: use an `if` without the `$`	@@fn f() bool { return true }⏎fn main() { $if f() { println(1) } }
 -	@@fn main() { $if $pkgconfig('zz') { println(1) } }
--	@@fn main() { $if $env('zz') == 'a' { println(1) } }
--	@@fn main() { $if $d('zz', 1) == 1 { println(1) } }
+1:17 V does not compare what this gives: give it a name first, as in `const name = $env('zz')`	@@fn main() { $if $env('zz') == 'a' { println(1) } }
+1:17 V does not compare what this gives: give it a name first, as in `const name = $d('zz', 1)`	@@fn main() { $if $d('zz', 1) == 1 { println(1) } }
 -	@@fn main() { $if @OS == 'linux' { println(1) } }
 -	@@fn main() { $if @ZZ == 'linux' { println(1) } }
 1:22 the value of `x` is not known while the program is compiled: use a constant, or `match` without the `$`	@@fn f(x int) { $match x { 1 { println(1) } $else {} } }⏎fn main() { f(1) }
 3:9 the value of `x` is not known while the program is compiled: use a constant, or `match` without the `$`	@@fn g() int { return 1 }⏎fn main() { x := g()⏎ $match x { 1 { println(1) } $else {} } }
 2:9 the value of `x` is not known while the program is compiled: use a constant, or `match` without the `$`	@@fn main() { x := int(1)⏎ $match x { 1 { println(1) } $else {} } }
-2:13 `x` is a number, and this is a string	@@fn main() { x := 1⏎ $match x { 'a' { println(1) } $else {} } }
+2:13 this is a `string`, and `x` is a `int`	@@fn main() { x := 1⏎ $match x { 'a' { println(1) } $else {} } }
 -	@@fn main() { x := 1⏎ $match x { int { println(1) } $else {} } }
 2:32 this is a value, and the `$match` is for a type	@@fn main() { x := 1⏎ $match x { int { println(1) } 2 { } $else {} } }
 2:30 this is a type, and the `$match` is for a value	@@fn main() { x := 1⏎ $match x { 1 { println(1) } int { } $else {} } }
 -	@@fn main() { x := 'a'⏎ $match x { 'a' { println(1) } 'b' { } $else {} } }
--	@@fn main() { x := 'a'⏎ $match x { 1 { println(1) } $else {} } }
+2:13 this is a `int`, and `x` is a `string`	@@fn main() { x := 'a'⏎ $match x { 1 { println(1) } $else {} } }
 -	@@fn f[T](x T) { $match U { int { println(1) } $else {} } }⏎fn main() { f(1) }
 -	@@fn f[T](x T) { $match T { int { println(1) } string { println(2) } } }⏎fn main() { f(1) }
 -	@@fn f[T](x T) { $match T { int { println(1) } string { println(2) } } }⏎fn main() { f(true) }
@@ -2294,7 +2294,7 @@
 -	@@fn main() { x := $match 1 { 1 { 'a' } $else { 2 } }⏎ println(x) }
 -	@@fn main() { x := $match 1 { 1 { } $else { 2 } }⏎ println(x) }
 -	@@const cc = 1⏎fn main() { $match cc { 1 { println(1) } $else {} } }
--	@@const cc = 1⏎fn main() { $match cc { 'a' { println(1) } $else {} } }
+2:25 this is a `string`, and `cc` is a `int`	@@const cc = 1⏎fn main() { $match cc { 'a' { println(1) } $else {} } }
 2:39 undefined name `g`	@@struct So { a int }⏎fn main() { $for f in So.fields { $if g.typ is int { println(1) } } }
 -	@@struct So { a int }⏎fn main() { $for f in So.fields { $match g.typ { int { println(1) } $else {} } } }
 2:41 `FieldData` has no field `tip`	@@struct So { a int }⏎fn main() { $for f in So.fields { $if f.tip is int { println(1) } } }
@@ -2509,13 +2509,13 @@
 1:17 unknown type `U`: only a function that declares it, as `fn name[U]()`, can use it	@@fn f() { a := []U{}⏎ println(a) }⏎fn main() { f() }
 -	@@const path = '/api/posts'⏎fn main() { s := path[1..].all_after('/')⏎ $if s == 'posts' { println(1) } }
 -	@@const path = '/api/posts'⏎fn main() { s := path[1..]⏎ $if s == 'posts' { println(1) } }
-3:6 the value of `s` is not known while the program is compiled: use a constant, or `if` without the `$`	@@const path = '/api/posts'⏎fn main() { s := path[1]⏎ $if s == `p` { println(1) } }
+3:6 the value of `s` is not known while the program is compiled: use a constant, or an `if` without the `$`	@@const path = '/api/posts'⏎fn main() { s := path[1]⏎ $if s == `p` { println(1) } }
 -	@@const path = '/api/posts'⏎fn main() { s := path.to_upper()⏎ $if s == 'posts' { println(1) } }
-3:6 the value of `s` is not known while the program is compiled: use a constant, or `if` without the `$`	@@const path = '/api/posts'⏎fn main() { s := path.title()⏎ $if s == 'posts' { println(1) } }
+3:6 the value of `s` is not known while the program is compiled: use a constant, or an `if` without the `$`	@@const path = '/api/posts'⏎fn main() { s := path.title()⏎ $if s == 'posts' { println(1) } }
 -	@@const path = '/api/posts'⏎fn main() { s := path.len⏎ $if s == 1 { println(1) } }
 -	@@const path = '/api/posts'⏎fn main() { s := path.replace('a', 'b')⏎ $if s == 'posts' { println(1) } }
-3:6 the value of `s` is not known while the program is compiled: use a constant, or `if` without the `$`	@@fn f() string { return '' }⏎fn main() { s := 'a'.replace('a', f())⏎ $if s == 'posts' { println(1) } }
-3:6 the value of `s` is not known while the program is compiled: use a constant, or `if` without the `$`	@@fn f() int { return 1 }⏎fn main() { s := 'abc'[f()..]⏎ $if s == 'posts' { println(1) } }
+3:6 the value of `s` is not known while the program is compiled: use a constant, or an `if` without the `$`	@@fn f() string { return '' }⏎fn main() { s := 'a'.replace('a', f())⏎ $if s == 'posts' { println(1) } }
+3:6 the value of `s` is not known while the program is compiled: use a constant, or an `if` without the `$`	@@fn f() int { return 1 }⏎fn main() { s := 'abc'[f()..]⏎ $if s == 'posts' { println(1) } }
 -	@@struct App {}⏎pub fn (a App) hi() {}⏎fn main() { $for m in App.methods { $if m.is_pub { println(m.name) } } }
 -	@@struct App {}⏎pub fn (a App) hi() {}⏎fn main() { $for m in App.methods { println(m.params) } }
 3:47 `FunctionData` has no field `is_pu`	@@struct App {}⏎pub fn (a App) hi() {}⏎fn main() { $for m in App.methods { println(m.is_pu) } }
@@ -3373,7 +3373,7 @@
 4:5 V does not know this while it compiles: use an `if` without the `$`	@@const c = 1⏎fn g[T](x T) {⏎y := 1⏎$if sizeof(int) > 2 {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎println(y)⏎}⏎fn main() {⏎g(1)⏎}
 -	@@const c = 1⏎fn g[T](x T) {⏎y := 1⏎$if isreftype(T) {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎println(y)⏎}⏎fn main() {⏎g(1)⏎}
 -	@@const c = 1⏎fn g[T](x T) {⏎y := 1⏎$if typeof(x).idx == 5 {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎println(y)⏎}⏎fn main() {⏎g(1)⏎}
--	@@const c = 1⏎fn g[T](x T) {⏎y := 1⏎$if T.idx == 1 {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎println(y)⏎}⏎fn main() {⏎g(1)⏎}
+4:5 V does not know this while it compiles: use an `if` without the `$`	@@const c = 1⏎fn g[T](x T) {⏎y := 1⏎$if T.idx == 1 {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎println(y)⏎}⏎fn main() {⏎g(1)⏎}
 -	@@const c = 1⏎fn g[T](x T) {⏎y := 1⏎$if T in [int, string] {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎println(y)⏎}⏎fn main() {⏎g(1)⏎}
 -	@@const c = 1⏎fn g[T](x T) {⏎y := 1⏎$if T is string && sizeof(T) == 4 {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎println(y)⏎}⏎fn main() {⏎g(1)⏎}
 4:5 a `$if` asks for the type of a value with its name alone, as in `$if x is int`	@@const c = 1⏎fn g[T](x T) {⏎y := 1⏎$if typeof(x) is int {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎println(y)⏎}⏎fn main() {⏎g(1)⏎}
@@ -3388,7 +3388,7 @@
 5:5 `x` is `mut`, so its value is not known while the program is compiled	@@const c = 1⏎fn main() {⏎mut x := 1⏎x = 2⏎$if x.str() == '1' {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎}
 -	@@const c = 1⏎fn main() {⏎mut x := 1⏎x = 2⏎$if c == 1 {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎}
 -	@@const c = 1⏎fn main() {⏎mut x := 1⏎x = 2⏎$if isreftype(int) {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎}
--	@@const c = 1⏎fn main() {⏎mut x := 1⏎x = 2⏎$if typeof(x).idx == 5 {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎}
+5:5 V does not compute this while it compiles: use an `if` without the `$`	@@const c = 1⏎fn main() {⏎mut x := 1⏎x = 2⏎$if typeof(x).idx == 5 {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎}
 -	@@const c = 1⏎fn main() {⏎mut x := 1⏎x = 2⏎$if int.name == 'int' {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎}
 5:5 `x` is `mut`, so its value is not known while the program is compiled	@@const c = 1⏎fn main() {⏎mut x := 1⏎x = 2⏎$if x == 2 {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎}
 -	@@const c = 1⏎fn main() {⏎mut x := 1⏎x = 2⏎$if c > 2 {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎}
@@ -3397,10 +3397,10 @@
 -	@@struct Aa {⏎a int @[skip]⏎}⏎fn main() {⏎s := Aa{1}⏎$for f in Aa.fields {⏎$if f.is_option {⏎}⏎}⏎println(s)⏎}
 -	@@struct Aa {⏎a int @[skip]⏎}⏎fn main() {⏎s := Aa{1}⏎$for f in Aa.fields {⏎$if f.name in ['a', 'b'] {⏎}⏎}⏎println(s)⏎}
 -	@@struct Aa {⏎a int @[skip]⏎}⏎fn main() {⏎s := Aa{1}⏎$for f in Aa.fields {⏎$if f.name.to_upper() == 'A' {⏎}⏎}⏎println(s)⏎}
--	@@struct Aa {⏎a int @[skip]⏎}⏎fn main() {⏎s := Aa{1}⏎$for f in Aa.fields {⏎$if f.typ.name == 'int' {⏎}⏎}⏎println(s)⏎}
+7:5 V does not know this while it compiles: ask for the type, as in `$if f.typ is int`	@@struct Aa {⏎a int @[skip]⏎}⏎fn main() {⏎s := Aa{1}⏎$for f in Aa.fields {⏎$if f.typ.name == 'int' {⏎}⏎}⏎println(s)⏎}
 2:5 V does not know this while it compiles: ask for the type, as in `$if T is int`	@@fn son[T](val T) {⏎$if T.name == 'int' {⏎}⏎}⏎fn main() {⏎son(1)⏎}
 2:5 V does not know this while it compiles: ask for the type, as in `$if T !is int`	@@fn son[T](val T) {⏎$if T.name != 'int' {⏎}⏎}⏎fn main() {⏎son(1)⏎}
--	@@fn son[T](val T) {⏎$if T.idx == 1 {⏎}⏎}⏎fn main() {⏎son(1)⏎}
+2:5 V does not know this while it compiles: use an `if` without the `$`	@@fn son[T](val T) {⏎$if T.idx == 1 {⏎}⏎}⏎fn main() {⏎son(1)⏎}
 -	@@fn son[T](val T) {⏎$if T.typ is int {⏎}⏎}⏎fn main() {⏎son(1)⏎}
 -	@@fn son[T](val T) {⏎$if T.unaliased_typ is int {⏎}⏎}⏎fn main() {⏎son(1)⏎}
 -	@@fn son[T](val T) {⏎$if T.indirections == 1 {⏎}⏎}⏎fn main() {⏎son(1)⏎}
@@ -3414,7 +3414,7 @@
 -	@@fn son[T](val T) {⏎$for f in T.fields {⏎$if f.name.len == 1 {⏎}⏎}⏎}⏎struct Aa {⏎a int⏎}⏎fn main() {⏎son(Aa{})⏎}
 -	@@struct Aa {⏎a int⏎}⏎fn main() {⏎$for f in Aa.fields {⏎$if f.name.len == 1 {⏎}⏎}⏎}
 -	@@struct Aa {⏎a int⏎}⏎fn main() {⏎$for f in Aa.fields {⏎$if f.name.contains('a') {⏎}⏎}⏎}
--	@@struct Aa {⏎a int⏎}⏎fn main() {⏎$for f in Aa.fields {⏎$if f.name[0] == `a` {⏎}⏎}⏎}
+6:5 V does not know this while it compiles: use an `if` without the `$`	@@struct Aa {⏎a int⏎}⏎fn main() {⏎$for f in Aa.fields {⏎$if f.name[0] == `a` {⏎}⏎}⏎}
 -	@@struct Aa {⏎a int⏎}⏎fn (a Aa) b() {}⏎fn main() {⏎$for f in Aa.methods {⏎$if f.args.len == 1 {⏎}⏎}⏎}
 -	@@struct Aa {⏎a int⏎}⏎fn (a Aa) b() {}⏎fn main() {⏎$for f in Aa.methods {⏎$if f.attrs.contains('a') {⏎}⏎}⏎}
 -	@@struct Aa {⏎a int⏎}⏎fn (a Aa) b() {}⏎fn main() {⏎$for f in Aa.methods {⏎$if f.name.starts_with('a') {⏎}⏎}⏎}
@@ -5039,7 +5039,7 @@
 -	@@[translated]⏎module main⏎fn main() { }
 -	@@$if nope { fn g() { } }⏎fn main() { }
 -	@@fn main() { $if nope ? { println(1) } }
--	@@fn main() { $if nope == 1 { println(1) } }
+1:17 undefined name `nope`	@@fn main() { $if nope == 1 { println(1) } }
 1:6 unexpected `^`, expected a type parameter	@@fn f[^a](x int) { }⏎fn main() { }
 1:6 unexpected `^`, expected a type parameter	@@fn f[^a, T](x &^a T) { }⏎fn main() { }
 1:8 `U` is not a type parameter of this function	@@fn f[T U](x T) { }⏎fn main() { }
@@ -5134,9 +5134,9 @@
 -	@@fn main() { x := 1⏎$match x { 1 { println(1) } $else { } } }
 -	@@const x = 1⏎fn main() { $match x { 1 { println(1) } $else { } } }
 2:24 a `$match` is decided while the program is compiled: leave the `mut` out	@@const x = 1⏎fn main() { $match mut x { 1 { println(1) } $else { } } }
--	@@const x = 1⏎fn main() { $match x { 'a' { println(1) } $else { } } }
+2:24 this is a `string`, and `x` is a `int`	@@const x = 1⏎fn main() { $match x { 'a' { println(1) } $else { } } }
 -	@@const x = 'a'⏎fn main() { $match x { 'a' { println(1) } $else { } } }
--	@@const x = 'a'⏎fn main() { $match x { int { println(1) } $else { } } }
+2:24 this is a type, and the `$match` is for a value	@@const x = 'a'⏎fn main() { $match x { int { println(1) } $else { } } }
 -	@@const x = 'a'⏎fn main() { $match x { 'a' { println(1) } } }
 -	@@const x = 'a'⏎fn main() { $match x { 'a' { println(1) } else { } } }
 -	@@fn f[T](a T) { $match T { int { println(1) } $else { } } }⏎fn main() { f(1) }
@@ -5892,7 +5892,7 @@
 -	@@import math⏎fn main() { println(math.max('a', 'b')) }
 1:8 cannot find module `json`	@@import json⏎fn main() { println(json.encode(1)) }
 -	@@import x.json2⏎fn main() { println(json2.encode(1)) }
--	@@import arrays⏎struct St { }⏎fn main() { println(arrays.sum([St{}])!) }
+3:21 `arrays.sum` does not work when `T` is `St`: `+=` cannot be applied to `main.St` and `main.St`	@@import arrays⏎struct St { }⏎fn main() { println(arrays.sum([St{}])!) }
 2:33 `arrays.uniq` expects `[]T` for `a`, not `int`	@@import arrays⏎fn main() { println(arrays.uniq(1)) }
 5:26 only sum types and interfaces have a method `type_name`, and this is always `Aa`: use `typeof(s).name`	@@struct Aa { c int }⏎struct Bb { c int }⏎type Su = Aa | Bb⏎fn main() { s := Su(Aa{})⏎match s { Aa { println(s.type_name()) } Bb { } } }
 5:24 only sum types and interfaces have a method `type_name`, and this is always `Aa`: use `typeof(s).name`	@@struct Aa { c int }⏎struct Bb { c int }⏎type Su = Aa | Bb⏎fn main() { s := Su(Aa{})⏎if s is Aa { println(s.type_name()) } }
@@ -6698,3 +6698,971 @@
 1:18 `U` is not a type parameter of this type	@@type Su[T] = T | U⏎fn main() { }
 1:20 `U` is not a type parameter of this type	@@type Su[T] = T | []U⏎fn main() { }
 1:20 `U` is not a type parameter of this type	@@type Su[T] = int | U⏎fn main() { s := Su[string](1)⏎println(s) }
+1:23 `$for` goes through what a type has, as in `Foo.fields`, or the parts of a text, as in `'a b'.fields()`	@@fn main() { $for n in [1, 2] { println(n) } }
+1:23 `$for` goes through what a type has, as in `Foo.fields`, or the parts of a text, as in `'a b'.fields()`	@@fn main() { $for n in ['a', 'b'] { println(n) } }
+-	@@fn main() { $for n in 'a b'.split(' ') { println(n) } }
+-	@@fn main() { $for n in 'a b'.fields() { println(n) } }
+1:23 of a call, `$for` only goes through what `split`, `split_any` and `fields` give of a text	@@fn main() { $for n in 'a b'.to_lower() { println(n) } }
+-	@@fn main() { s := 'a b'⏎$for n in s.split(' ') { println(n) } }
+-	@@const s = 'a b'⏎fn main() { $for n in s.split(' ') { println(n) } }
+1:23 `$for` goes through what a type has, as in `Foo.fields`, or the parts of a text, as in `'a b'.fields()`	@@fn main() { $for n in 1 { println(n) } }
+1:23 `$for` goes through what a type has, as in `Foo.fields`, or the parts of a text, as in `'a b'.fields()`	@@fn main() { $for n in 1 .. 3 { println(n) } }
+1:23 `$for` goes through what a type has, as in `Foo.fields`, or the parts of a text, as in `'a b'.fields()`	@@fn main() { $for n in 'abc' { println(n) } }
+1:23 `$for` goes through what a type has, as in `Foo.fields`, or the parts of a text, as in `'a b'.fields()`	@@fn main() { $for n in { 'a': 1 } { println(n) } }
+-	@@struct St { a int }⏎fn main() { s := St{}⏎$for n in s.fields { println(n.name) } }
+1:26 this is a value, and the `$match` is for a type	@@fn main() { $match int { '1' { println(1) } $else { } } }
+-	@@fn main() { $match 'a' { 1 { println(1) } $else { } } }
+-	@@fn main() { $match 'a' { 'a' { println(1) } $else { } } }
+-	@@fn main() { $match @OS { 'linux' { println(1) } $else { } } }
+-	@@fn main() { $match @OS { 1 { println(1) } $else { } } }
+-	@@fn main() { $match 1 { 1 { println(1) } $else { } } }
+-	@@fn main() { $match 1 { 'a' { println(1) } $else { } } }
+1:20 V does not know the value of this while it compiles: ask for the type, as in `$match T { int { ... } }`, or use a `match` without the `$`	@@fn f[T]() { $match T.name { 'int' { println(1) } $else { } } }⏎fn main() { f[int]() }
+1:20 V does not know the value of this while it compiles: ask for the type, as in `$match T { int { ... } }`, or use a `match` without the `$`	@@fn f[T]() { $match T.name { 1 { println(1) } $else { } } }⏎fn main() { f[int]() }
+1:24 this is a value, and the `$match` is for a type	@@fn f[T]() { $match T { 'a' { println(1) } $else { } } }⏎fn main() { f[int]() }
+2:14 `[][2]int` cannot be cast to `[][]int`	@@fn main() { a := [[1, 2]!]⏎_ := [][]int(a) }
+2:23 `map[string][2]int` cannot be cast to `map[string][]int`	@@fn main() { a := { 'a': [1, 2]! }⏎_ := map[string][]int(a) }
+2:15 `[][]int` cannot be cast to `[][2]int`	@@fn main() { a := [[1, 2]]⏎_ := [][2]int(a) }
+2:24 `map[string][]int` cannot be cast to `map[string][2]int`	@@fn main() { a := { 'a': [1, 2] }⏎_ := map[string][2]int(a) }
+2:21 `map[string]int` cannot be cast to `map[string]i64`	@@fn main() { a := { 'a': 1 }⏎_ := map[string]i64(a) }
+2:18 `map[string]int` cannot be cast to `map[int]int`	@@fn main() { a := { 'a': 1 }⏎_ := map[int]int(a) }
+2:12 `[]int` cannot be cast to `[]i64`	@@fn main() { a := [1]⏎_ := []i64(a) }
+2:15 `[]int` cannot be cast to `[]string`	@@fn main() { a := [1]⏎_ := []string(a) }
+2:22 value: expected `chan u64`, not `chan u8`	@@fn t(m map[string]chan u64) { }⏎fn main() { t({ 'a': chan u8{} }) }
+2:16 element: expected `chan u64`, not `chan u8`	@@fn t(m []chan u64) { }⏎fn main() { t([chan u8{}]) }
+2:15 `t` expects `chan u64` for `m`, not `chan u8`	@@fn t(m chan u64) { }⏎fn main() { t(chan u8{}) }
+-	@@fn t(m map[string]chan u64) { }⏎fn main() { t({ 'a': chan u64{} }) }
+-	@@fn t(m map[string][]u64) { }⏎fn main() { t({ 'a': [u8(1)] }) }
+-	@@fn t(m map[string][]u64) { }⏎fn main() { t({ 'a': [1] }) }
+-	@@fn t(m map[string]u64) { }⏎fn main() { t({ 'a': u8(1) }) }
+2:21 `~` needs a number, not `En`	@@enum En { aa bb }⏎fn main() { println(~En.aa) }
+3:9 `~` needs a number, not `En`	@@enum En { aa bb }⏎fn main() { e := En.aa⏎println(~e) }
+-	@@@[flag]⏎enum En { aa bb }⏎fn main() { e := En.aa⏎println(~e) }
+3:9 `-` needs a number, not `En`	@@enum En { aa bb }⏎fn main() { e := En.aa⏎println(-e) }
+3:9 `!` needs a `bool`, not `En`	@@enum En { aa bb }⏎fn main() { e := En.aa⏎println(!e) }
+3:6 `aa` is already 2	@@const y = 2⏎enum En { aa = 2⏎bb = y }⏎fn main() { println(En.aa) }
+3:6 `aa` is already 2	@@const y = 2⏎enum En { aa = y⏎bb = y }⏎fn main() { println(En.aa) }
+3:6 `aa` is already 2	@@const y = 2⏎enum En { aa = y⏎bb = 2 }⏎fn main() { println(En.aa) }
+4:6 `bb` is already 3	@@const y = 2⏎enum En { aa = y⏎bb⏎cc = 3 }⏎fn main() { println(En.aa) }
+2:1 there is no number for `bb`: the value before has the highest one of `u64`	@@enum En as u64 { aa = 18446744073709551615⏎bb }⏎fn main() { println(En.aa) }
+2:1 there is no number for `bb`: the value before has the highest one of `u8`	@@enum En as u8 { aa = 255⏎bb }⏎fn main() { println(En.aa) }
+1:12 an enum is stored as an integer, such as `u8` or `int`, not as `string`	@@enum En as string { aa⏎bb }⏎fn main() { println(En.aa) }
+1:12 an enum is stored as an integer, such as `u8` or `int`, not as `f64`	@@enum En as f64 { aa⏎bb }⏎fn main() { println(En.aa) }
+1:12 an enum is stored as an integer, such as `u8` or `int`, not as `bool`	@@enum En as bool { aa⏎bb }⏎fn main() { println(En.aa) }
+-	@@enum En { aa = 2 ** 3 }⏎fn main() { println(En.aa) }
+1:16 V has to know this power while it compiles, and it does not compute `C.X`	@@enum En { aa = C.X ** 3 }⏎fn main() { println(En.aa) }
+1:16 `aa` needs an integer that is known while the code is compiled, not the result of a call	@@enum En { aa = fo(1) }⏎fn fo(a int) int { return a }⏎fn main() { println(En.aa) }
+1:16 `aa` needs an integer that is known while the code is compiled, not the result of a call	@@enum En { aa = fo(1) }⏎fn fo(a int) int { println(a)⏎return a }⏎fn main() { println(En.aa) }
+1:16 `aa` needs an integer, not `string`	@@enum En { aa = 'a' }⏎fn main() { println(En.aa) }
+1:16 `aa` needs an integer, not `f64`	@@enum En { aa = 1.5 }⏎fn main() { println(En.aa) }
+1:16 `aa` needs an integer, not `bool`	@@enum En { aa = true }⏎fn main() { println(En.aa) }
+-	@@enum En { aa = `a` }⏎fn main() { println(En.aa) }
+-	@@enum En { aa = 1 << 40 }⏎fn main() { println(En.aa) }
+-	@@enum En { aa = int(En2.b) }⏎enum En2 { b = int(En.aa) }⏎fn main() { println(En.aa) }
+1:16 undefined name `bb`	@@enum En { aa = bb⏎bb = 1 }⏎fn main() { println(En.aa) }
+2:6 `aa` is already 1	@@enum En { aa = 1⏎bb = aa }⏎fn main() { println(En.aa) }
+-	@@enum En { aa = 1⏎bb = int(En.aa) + 1 }⏎fn main() { println(En.aa) }
+-	@@fn main() { a := [1, 2]!⏎_ := []int(a) }
+-	@@fn main() { a := [1, 2]⏎_ := [2]int(a) }
+-	@@fn main() { _ := [][]int([[1, 2]!]) }
+-	@@fn main() { _ := [][2]int([[1, 2]]) }
+-	@@fn main() { _ := map[string][2]int({ 'a': [1, 2] }) }
+-	@@fn main() { _ := map[string][]int({ 'a': [1, 2]! }) }
+-	@@enum En { aa = C.X + 3 }⏎fn main() { println(En.aa) }
+-	@@enum En { aa = C.X + 3 ** 2 }⏎fn main() { println(En.aa) }
+1:22 V has to know this power while it compiles, and it does not compute `C.Y`	@@enum En { aa = C.X + C.Y ** 2 }⏎fn main() { println(En.aa) }
+-	@@const y = 3⏎enum En { aa = y ** 2 }⏎fn main() { println(En.aa) }
+3:16 V has to know this power while it compiles, and it does not compute `y`	@@const y = fo()⏎fn fo() int { return 3 }⏎enum En { aa = y ** 2 }⏎fn main() { println(En.aa) }
+2:16 `aa` needs an integer that is known while the code is compiled, not the result of a call	@@fn fo() int { return 3 }⏎enum En { aa = fo() ** 2 }⏎fn main() { println(En.aa) }
+-	@@enum En { aa = 2⏎bb = int(En.aa) ** 2 }⏎fn main() { println(En.aa) }
+2:6 V has to know this power while it compiles, and it does not compute `En.aa`	@@enum En { aa = C.X⏎bb = int(En.aa) ** 2 }⏎fn main() { println(En.aa) }
+-	@@enum En { aa = 2 ** -1 }⏎fn main() { println(En.aa) }
+-	@@enum En { aa = 2 ** 70 }⏎fn main() { println(En.aa) }
+1:16 V has to know this power while it compiles, and it does not compute `sizeof(int)`	@@enum En { aa = sizeof(int) ** 2 }⏎fn main() { println(En.aa) }
+1:16 V has to know this power while it compiles, and it does not compute `C.X`	@@enum En { aa = (C.X) ** 2 }⏎fn main() { println(En.aa) }
+1:16 V has to know this power while it compiles, and it does not compute `C.X`	@@enum En { aa = 2 ** C.X }⏎fn main() { println(En.aa) }
+1:16 `aa` needs an integer that is known while the code is compiled, not the result of a call	@@enum En { aa = C.fo(1) }⏎fn C.fo(int) int⏎fn main() { println(En.aa) }
+1:16 `aa` needs an integer that is known while the code is compiled, not the result of a call	@@enum En { aa = C.X + C.fo(1) }⏎fn C.fo(int) int⏎fn main() { println(En.aa) }
+1:17 V does not know this while it compiles: ask for the type, as in `$if T is int`	@@fn f[T]() { $if T.name == 'int' { println(1) } }⏎fn main() { f[int]() }
+1:24 this is a value, and the `$match` is for a type	@@fn f[T]() { $match T { 'int' { println(1) } $else { } } }⏎fn main() { f[int]() }
+-	@@fn f[T]() { $match T { int { println(1) } $else { } } }⏎fn main() { f[int]() }
+1:24 this is a value, and the `$match` is for a type	@@fn f[T]() { $match T { 1 { println(1) } $else { } } }⏎fn main() { f[int]() }
+-	@@fn f[T](x T) { $match x { int { println(1) } $else { } } }⏎fn main() { f(1) }
+1:23 V does not know the value of this while it compiles: ask for the type, as in `$match T { int { ... } }`, or use a `match` without the `$`	@@fn f[T](x T) { $match x { 1 { println(1) } $else { } } }⏎fn main() { f(1) }
+1:23 V does not know the value of this while it compiles: ask for the type, as in `$match T { int { ... } }`, or use a `match` without the `$`	@@fn f[T](x T) { $match x { 'a' { println(1) } $else { } } }⏎fn main() { f('a') }
+1:23 a `$match` takes a name, a type such as `$int` or what is written there, as in `$match 'a'`: give this to a constant, or use a `match` without the `$`	@@fn f[T](x T) { $match typeof(x).name { 'int' { println(1) } $else { } } }⏎fn main() { f(1) }
+2:8 a `$match` takes a name, a type such as `$int` or what is written there, as in `$match 'a'`: give this to a constant, or use a `match` without the `$`	@@fn main() { x := 1⏎$match typeof(x).name { 'int' { println(1) } $else { } } }
+-	@@fn main() { x := 1⏎$match x { int { println(1) } $else { } } }
+-	@@fn main() { $match int { int { println(1) } $else { } } }
+-	@@fn main() { $match int { string { println(1) } } }
+-	@@fn main() { $match int { [1] { println(1) } $else { } } }
+1:20 a `$match` takes a name, a type such as `$int` or what is written there, as in `$match 'a'`: give this to a constant, or use a `match` without the `$`	@@fn main() { $match []int { 1 { println(1) } $else { } } }
+1:20 a `$match` takes a name, a type such as `$int` or what is written there, as in `$match 'a'`: give this to a constant, or use a `match` without the `$`	@@fn main() { $match []int { []int { println(1) } $else { } } }
+-	@@fn main() { $match int { $int { println(1) } $else { } } }
+-	@@fn main() { $match int { $nope { println(1) } $else { } } }
+-	@@struct St { a int }⏎fn f[T]() { $for x in T.fields { $match x.name { 'a' { println(1) } $else { } } } }⏎fn main() { f[St]() }
+-	@@struct St { a int }⏎fn f[T]() { $for x in T.fields { $match x.name { 1 { println(1) } $else { } } } }⏎fn main() { f[St]() }
+-	@@struct St { a int }⏎fn f[T]() { $for x in T.fields { $match x.typ { 'a' { println(1) } $else { } } } }⏎fn main() { f[St]() }
+-	@@struct St { a int }⏎fn f[T]() { $for x in T.fields { $match x.typ { int { println(1) } $else { } } } }⏎fn main() { f[St]() }
+-	@@struct St { a int }⏎fn f[T]() { $for x in T.fields { $match x.typ.name { 'int' { println(1) } $else { } } } }⏎fn main() { f[St]() }
+1:26 this is a value, and the `$match` is for a type	@@fn main() { $match int { 1 { println(1) } int { println(2) } $else { } } }
+2:25 this is a value, and the `$match` is for a type	@@struct St { a int }⏎fn main() { $match St { 'a' { println(1) } $else { } } }
+-	@@struct St { a int }⏎fn main() { $match St { int { println(1) } $else { } } }
+2:8 a `$match` takes a name, a type such as `$int` or what is written there, as in `$match 'a'`: give this to a constant, or use a `match` without the `$`	@@fn main() { x := 1⏎$match (x) { int { println(1) } $else { } } }
+2:20 a `$match` takes a name, a type such as `$int` or what is written there, as in `$match 'a'`: give this to a constant, or use a `match` without the `$`	@@const x = 1⏎fn main() { $match (x) { 1 { println(1) } $else { } } }
+2:20 a `$match` takes a name, a type such as `$int` or what is written there, as in `$match 'a'`: give this to a constant, or use a `match` without the `$`	@@const x = [1]⏎fn main() { $match x[0] { 1 { println(1) } $else { } } }
+-	@@const x = 'a'⏎fn main() { $match x.len { 1 { println(1) } $else { } } }
+2:20 a `$match` takes a name, a type such as `$int` or what is written there, as in `$match 'a'`: give this to a constant, or use a `match` without the `$`	@@const x = 'a'⏎fn main() { $match x.to_upper() { 'A' { println(1) } $else { } } }
+-	@@fn main() { $match true { true { println(1) } $else { } } }
+-	@@fn main() { $match none { true { println(1) } $else { } } }
+1:11 this `{` is never closed	@@fn main() { $match fn () { int { println(1) } $else { } } }
+-	@@fn main() { $match $int { int { println(1) } $else { } } }
+-	@@fn main() { $match `a` { `a` { println(1) } $else { } } }
+-	@@fn f[T](x T) { $match T { int { println(1) } $else { } } }⏎fn main() { f(1) }
+-	@@fn f[T](x T) { $match x.typ { int { println(1) } $else { } } }⏎fn main() { f(1) }
+-	@@struct St { a int }⏎fn f[T](x T) { $match x.a { int { println(1) } $else { } } }⏎fn main() { f(St{}) }
+-	@@struct St { a int }⏎fn f[T](x T) { $match T.a { int { println(1) } $else { } } }⏎fn main() { f(St{}) }
+1:23 V does not know the value of this while it compiles: ask for the type, as in `$match T { int { ... } }`, or use a `match` without the `$`	@@fn f[T](x T) { $match T.idx { 1 { println(1) } $else { } } }⏎fn main() { f(1) }
+-	@@fn f[T](x T) { $match T.unaliased_typ { int { println(1) } $else { } } }⏎fn main() { f(1) }
+-	@@fn f[T](x T) { $match T.element_type { int { println(1) } $else { } } }⏎fn main() { f([1]) }
+-	@@$match @OS { 'linux' { fn a() {} } $else { fn a() {} } }⏎fn main() { a() }
+-	@@const x = $match @OS { 'linux' { 1 } $else { 2 } }⏎fn main() { println(x) }
+-	@@fn main() { $match x.y { 1 { println(1) } $else { } } }
+1:20 V does not know the value of this while it compiles: ask for the type, as in `$match T { int { ... } }`, or use a `match` without the `$`	@@fn main() { $match int.name { 'int' { println(1) } $else { } } }
+-	@@fn main() { $match T { int { println(1) } $else { } } }
+1:20 undefined name `os`	@@fn main() { $match os { 'linux' { println(1) } $else { } } }
+1:16 V has to know this power while it compiles, and it does not compute ``a``	@@enum En { aa = `a` ** 2 }⏎fn main() { println(En.aa) }
+2:16 V has to know this power while it compiles, and it does not compute `y`	@@const y = sizeof(int)⏎enum En { aa = int(y) ** 2 }⏎fn main() { println(En.aa) }
+-	@@enum E2 { b = 3 }⏎enum En { aa = int(E2.b) ** 2 }⏎fn main() { println(En.aa) }
+-	@@enum En { aa = 2 ** 3 ** 2 }⏎fn main() { println(En.aa) }
+-	@@enum En { aa = 1 + 2 ** 3 }⏎fn main() { println(En.aa) }
+-	@@enum En { aa = -2 ** 3 }⏎fn main() { println(En.aa) }
+-	@@enum En { aa = 3⏎bb = .aa ** 2 }⏎fn main() { println(En.aa) }
+-	@@enum En { aa = $d('x', 1) ** 2 }⏎fn main() { println(En.aa) }
+-	@@@[flag]⏎enum En { aa = 2 ** 2 }⏎fn main() { println(En.aa) }
+-	@@const y = 2 ** 2⏎enum En { aa = y ** 2 }⏎fn main() { println(En.aa) }
+-	@@enum En { a b }⏎fn main() { f := true⏎println((if f { .a } else { .b }) == En.a) }
+-	@@enum En { a b }⏎fn main() { f := true⏎println(En.a == (if f { .a } else { .b })) }
+-	@@enum En { a b }⏎fn main() { f := true⏎println((if f { En.a } else { En.b }) == .a) }
+-	@@enum En { a b }⏎fn main() { f := true⏎println(if f { En.a } else { En.b } == .a) }
+-	@@const start = `1`⏎fn main() { match `2` { start...`9` { println(1) } else {} } }
+-	@@const start = 1⏎fn main() { match 2 { start...9 { println(1) } else {} } }
+2:23 a range of `rune` cannot have a `int` in it	@@const start = `1`⏎fn main() { match 2 { start...9 { println(1) } else {} } }
+3:23 the ends of this range have to be known while the code is compiled: write a number, a constant or a value of an enum	@@fn fo() int { return 1 }⏎const start = fo()⏎fn main() { match 2 { start...9 { println(1) } else {} } }
+2:11 the ends of this range have to be known while the code is compiled: write a number, a constant or a value of an enum	@@fn main() { x := 1⏎match 2 { x...9 { println(1) } else {} } }
+5:15 `t` expects `fn () []Na` for `f`, not `fn () []It`	@@interface Na { n int }⏎struct It { n int }⏎fn items() []It { return [It{}] }⏎fn t(f fn () []Na) { println(f().len) }⏎fn main() { t(items) }
+5:15 `t` expects `fn () Na` for `f`, not `fn () It`	@@interface Na { n int }⏎struct It { n int }⏎fn items() It { return It{} }⏎fn t(f fn () Na) { println(f().n) }⏎fn main() { t(items) }
+5:15 `t` expects `fn (Na)` for `f`, not `fn (a It)`	@@interface Na { n int }⏎struct It { n int }⏎fn items(a It) {}⏎fn t(f fn (Na)) { f(It{}) }⏎fn main() { t(items) }
+-	@@fn my_cmp(a &int, b &int) int { return 0 }⏎fn main() { mut a := [1]⏎a.sort_with_compare(my_cmp)⏎println(a) }
+1:11 `sort_with_compare` gives `&int` to its function, and this takes `&string`	@@fn my_cmp(a &string, b &string) int { return 0 }⏎fn main() { mut a := [1]⏎a.sort_with_compare(my_cmp)⏎println(a) }
+3:21 `a.sort_with_compare` expects `fn (&int, &int) int` for `callback`, not `fn (a int, b int) int`	@@fn my_cmp(a int, b int) int { return 0 }⏎fn main() { mut a := [1]⏎a.sort_with_compare(my_cmp)⏎println(a) }
+3:21 `sort_with_compare` needs a function such as `fn (a &int, b &int) int`, not `fn (a &int, b &int) bool`	@@fn my_cmp(a &int, b &int) bool { return true }⏎fn main() { mut a := [1]⏎a.sort_with_compare(my_cmp)⏎println(a) }
+3:21 `a.sort_with_compare` expects `fn (&int, &int) int` for `callback`, not `fn (a &int) int`	@@fn my_cmp(a &int) int { return 0 }⏎fn main() { mut a := [1]⏎a.sort_with_compare(my_cmp)⏎println(a) }
+1:11 `sorted_with_compare` gives `&int` to its function, and this takes `&string`	@@fn my_cmp(a &string, b &string) int { return 0 }⏎fn main() { a := [1]⏎println(a.sorted_with_compare(my_cmp)) }
+-	@@fn my_cmp(a &string, b &string) int { return 0 }⏎fn main() { mut a := [1]!⏎a.sort_with_compare(my_cmp)⏎println(a) }
+2:21 `a.sort_with_compare` expects `fn (&int, &int) int` for `callback`, not `int`	@@fn main() { mut a := [1]⏎a.sort_with_compare(1)⏎println(a) }
+2:20 `a.sort_with_compare` expects 1 argument, got 0	@@fn main() { mut a := [1]⏎a.sort_with_compare()⏎println(a) }
+2:21 `a.sort_with_compare` expects `fn (&int, &int) int` for `callback`, not `bool`	@@fn main() { mut a := [1]⏎a.sort_with_compare(a < b)⏎println(a) }
+3:20 `No` is `@[nocopy]`, so a field cannot have one by default: use a reference, or write it where the struct is made	@@@[nocopy]⏎struct No { a int }⏎struct St { b No = No{} }⏎fn main() { println(St{}.b.a) }
+4:6 `No` is `@[nocopy]`, so it cannot be copied: use a reference	@@@[nocopy]⏎struct No { a int }⏎fn main() { a := No{}⏎b := a⏎println(b.a) }
+-	@@struct No { a int }⏎fn main() { x := u64(1)⏎p := &No(x + 1)⏎println(isnil(p)) }
+3:6 only an `unsafe` block can make a reference of a number	@@struct No { a int }⏎fn main() { x := u64(1)⏎p := &No(x)⏎println(isnil(p)) }
+-	@@struct No { a int }⏎fn main() { x := u64(1)⏎p := unsafe { &No(x + 1) }⏎println(isnil(p)) }
+4:1 `write_struct` takes the bytes of the value as they are, and the field `a` of `St`, a `string`, has its own somewhere else	@@import os⏎struct St { a string }⏎fn main() { mut f := os.create('x')!⏎f.write_struct(St{})! }
+-	@@import os⏎struct St { a int }⏎fn main() { mut f := os.create('x')!⏎f.write_struct(St{})! }
+4:1 `write_struct` takes a struct, not a `int`	@@import os⏎struct St { a int }⏎fn main() { mut f := os.create('x')!⏎f.write_struct(1)! }
+-	@@import os⏎struct St { a int }⏎fn main() { mut f := os.create('x')!⏎f.write_raw(St{})! }
+4:1 `write_raw` takes the bytes of the value as they are, and the field `a` of `St`, a `string`, has its own somewhere else	@@import os⏎struct St { a string }⏎fn main() { mut f := os.create('x')!⏎f.write_raw(St{})! }
+3:1 `write_raw` takes the bytes of the value as they are, and a `string` has its own somewhere else	@@import os⏎fn main() { mut f := os.create('x')!⏎f.write_raw('a')! }
+3:1 `write_raw` takes the bytes of the value as they are, and a `[]int` has its own somewhere else	@@import os⏎fn main() { mut f := os.create('x')!⏎f.write_raw([1])! }
+3:13 a value that is written in the call has no reference: keep it in a variable, and pass that	@@import os⏎fn main() { mut f := os.create('x')!⏎f.write_raw(1)! }
+3:6 `read_raw` takes the bytes of the value as they are, and a `string` has its own somewhere else	@@import os⏎fn main() { mut f := os.open('x')!⏎x := f.read_raw[string]()!⏎println(x) }
+-	@@import os⏎fn main() { mut f := os.open('x')!⏎x := f.read_raw[int]()!⏎println(x) }
+5:1 `read_struct` takes the bytes of the value as they are, and the field `a` of `St`, a `string`, has its own somewhere else	@@import os⏎struct St { a string }⏎fn main() { mut f := os.open('x')!⏎mut s := St{}⏎f.read_struct(mut s)! }
+2:9 `&u8` cannot be cut with `..`: a pointer does not know how much there is	@@fn main() { p := 'ab'.str⏎println(p[0..1]) }
+2:18 `&u8` cannot be cut with `..`: a pointer does not know how much there is	@@fn main() { p := 'ab'.str⏎println(unsafe { p[0..1] }) }
+-	@@fn main() { a := { 'a': 1 }⏎b := { 'x': 1 }⏎println(a[b.keys()[0]]) }
+-	@@fn main() { shared a := { 'a': 1 }⏎b := { 'x': 1 }⏎println(a[b.keys()[0]]) }
+-	@@fn main() { shared a := { 'a': 1 }⏎println(a['a']) }
+-	@@fn main() { shared a := { 'a': 1 }⏎rlock a { println(a['a']) } }
+3:18 `or` value: expected `int`, not `string`	@@struct St { mut: a shared []int }⏎fn main() { s := St{}⏎x := s.a[0] or { 'a' }⏎println(x) }
+3:13 a `int` is copied, so this parameter cannot be `mut`: return the new value instead	@@type Cb = fn (mut a int)⏎type Su = Cb | int⏎fn ca(mut a int) {}⏎fn main() { s := Su(ca)⏎println(s is Cb) }
+3:13 a `int` is copied, so this parameter cannot be `mut`: return the new value instead	@@type Cb = fn (a int)⏎type Su = Cb | int⏎fn ca(mut a int) {}⏎fn main() { s := Su(ca)⏎println(s is Cb) }
+3:18 `fn (a int)` cannot be cast to `fn (a &int)` outside `unsafe`	@@type Cb = fn (a &int)⏎fn ca(a int) {}⏎fn main() { s := Cb(ca)⏎println(s == ca) }
+3:18 `fn (a int)` cannot be cast to `fn (mut a int)` outside `unsafe`	@@type Cb = fn (mut a int)⏎fn ca(a int) {}⏎fn main() { s := Cb(ca)⏎println(s == ca) }
+2:18 atomic: only support number, bool, and voidptr types	@@import sync.stdatomic⏎fn main() { a := stdatomic.new_atomic('a')⏎println(a.load()) }
+2:18 atomic: only support number, bool, and voidptr types	@@import sync.stdatomic⏎fn main() { a := stdatomic.new_atomic(1.5)⏎println(a.load()) }
+2:13 `In` is not a struct, but another name for `int`	@@type In = int⏎struct St { In }⏎fn main() { println(St{}) }
+2:13 `In` is not a struct, but another name for `[]int`	@@type In = []int⏎struct St { In }⏎fn main() { println(St{}) }
+-	@@struct St { int }⏎fn main() { println(St{}) }
+-	@@enum En { a }⏎struct St { En }⏎fn main() { println(St{}) }
+-	@@type Su = int | string⏎struct St { Su }⏎fn main() { println(1) }
+-	@@interface Na { n int }⏎struct St { Na }⏎fn main() { println(1) }
+2:21 `vo()` does not return a value	@@fn vo() {}⏎fn main() { a, b := vo(), 1⏎println(b) }
+2:28 `vo()` does not return a value	@@fn vo() {}⏎fn f() (int, int) { return vo(), 1 }⏎fn main() { println(f()) }
+3:18 the lambda has to give a `int`, not a `!int`	@@fn re() !int { return 1 }⏎fn t(f fn () int) { println(f()) }⏎fn main() { t(|| re()) }
+3:19 the lambda has to give a `int`, not a `!int`	@@fn re(a int) !int { return 1 }⏎fn t(f fn (int) int) { println(f(1)) }⏎fn main() { t(|x| re(x)) }
+3:19 the lambda has to give a `int`, not a `?int`	@@fn re(a int) ?int { return 1 }⏎fn t(f fn (int) int) { println(f(1)) }⏎fn main() { t(|x| re(x)) }
+4:26 this branch gives `?`, and the first one `?int`	@@fn a() ?int { return 1 }⏎fn b() ?{ }⏎fn main() { f := true⏎x := if f { a() } else { b() }⏎println(x) }
+-	@@fn f() (string, string) { return 'a', 'b' }⏎fn g() (string, ?string) { return f() }⏎fn main() { println(g()) }
+2:34 return value: expected `(string, string)`, not `(string, int)`	@@fn f() (string, int) { return 'a', 1 }⏎fn g() (string, string) { return f() }⏎fn main() { println(g()) }
+-	@@type Ar = []int⏎fn main() { a := Ar([0])⏎println(a == [0]) }
+3:15 element: expected `int`, not `string`	@@type Ar = []int⏎fn main() { a := Ar([0])⏎println(a == ['a']) }
+-	@@struct St {}⏎fn (s St) va[T](a ...T) { println(a.len) }⏎fn main() { St{}.va([1]) }
+-	@@struct St {}⏎fn (s St) va[T](a ...T) { println(a.len) }⏎fn main() { St{}.va(...[1]) }
+2:25 cannot iterate over `?map[string]int`, which can be `none`: write what it is then with `or`	@@fn m() ?map[string]int { return { 'a': 1 } }⏎fn main() { for _, v in m() { println(v) } }
+-	@@fn m() ?[]int { return [1] }⏎fn main() { for v in m() { println(v) } }
+-	@@fn m() ![]int { return [1] }⏎fn main() { for v in m()! { println(v) } }
+2:7 key: expected `string`, not `int`	@@fn main() { mut m := { 'a': 1 }⏎m = { 1: 1 }⏎println(m) }
+2:12 value: expected `int`, not `string`	@@fn main() { mut m := { 'a': 1 }⏎m = { 'a': 'b' }⏎println(m) }
+-	@@fn main() { mut m := { 'a': 1 }⏎m = {}⏎println(m) }
+2:5 assignment: expected `map[string]int`, not `[]int`	@@fn main() { mut m := { 'a': 1 }⏎m = [1]⏎println(m) }
+1:28 `println()` does not return a value	@@fn main() { _ = $if true { println(1) } $else { println(2) } }
+1:13 `println()` does not return a value	@@fn main() { println(1), println(2) }
+2:23 field default: expected `fn ()`, not `fn (&Na)`	@@interface Na { f() }⏎struct St { g fn () = Na.f }⏎fn main() { println(1) }
+-	@@fn main() { a := 1⏎println(dump(a)) }
+1:21 unknown attribute `nope`: a struct with `@[attribute]` declares one	@@struct Ab { a int @[nope: 1] }⏎fn main() { println(Ab{}) }
+2:13 only int	@@fn f[T]() { $if T is int { println(1) } $else { $compile_error('only int') } }⏎fn main() { f[string]() }
+-	@@fn f[T]() { $if T is int { println(1) } $else { $compile_error('only int') } }⏎fn main() { f[int]() }
+2:13 only int	@@fn f[T](a T) { $if T is int { println(1) } $else { $compile_error('only int') } }⏎fn main() { f('a') }
+1:16 only int, when `T` is `string`	@@fn g[T](a T) { f(a) }⏎fn f[T](a T) { $if T is int { println(1) } $else { $compile_error('only int') } }⏎fn main() { g('a') }
+3:13 only int	@@fn f[T](a T) { $if T !is int { $compile_error('only int') }⏎println(a) }⏎fn main() { f('a') }
+-	@@fn f[T](a T) { $if T is int { println(1) } $else { $compile_warn('only int') } }⏎fn main() { f('a') }
+3:13 only int	@@struct St[T] { a T }⏎fn (s St[T]) f() { $if T is int { println(1) } $else { $compile_error('only int') } }⏎fn main() { St[string]{}.f() }
+-	@@struct St[T] { a T }⏎fn (s St[T]) f() { $if T is int { println(1) } $else { $compile_error('only int') } }⏎fn main() { println(St[string]{}.a) }
+1:90 `$compile_error` needs a text that is written there, without any `${}`	@@fn f[T](a T) { $if T is $int { println(1) } $else $if T is $float { println(2) } $else { $compile_error('only ${T.name}') } }⏎fn main() { f('a') }
+2:13 no	@@fn f[T](a []T) { $if T is $int { println(1) } $else { $compile_error('no') } }⏎fn main() { f(['a']) }
+1:13 no	@@fn main() { $compile_error('no') }
+1:25 no	@@fn main() { $if linux { $compile_error('no') } }
+-	@@fn main() { $if windows { $compile_error('no') } }
+-	@@fn main() { $if nope ? { $compile_error('no') } }
+2:13 no	@@fn f[T](a T) { $if T is $int || T is bool || T is voidptr { println(1) } $else { $compile_error('no') } }⏎fn main() { f('a') }
+2:13 no	@@fn f[T](a T) { $if T is $int { println(1) } $else $if T is bool { println(1) } $else $if T is voidptr { println(1) } $else { $compile_error('no') } }⏎fn main() { f('a') }
+3:13 no	@@fn f[T](a T) &T { $if T is $int { return &a } $else { $compile_error('no') }⏎return unsafe { nil } }⏎fn main() { f('a') }
+2:13 atomic: only support number, bool, and voidptr types	@@import sync.stdatomic⏎fn main() { stdatomic.atomic_value('a') }
+2:18 atomic: only support number, bool, and voidptr types	@@import sync.stdatomic⏎fn main() { a := stdatomic.atomic_value('a')⏎println(a) }
+2:18 atomic: only support number, bool, and voidptr types	@@import sync.stdatomic⏎fn main() { a := stdatomic.new_atomic[string]('a')⏎println(a.load()) }
+-	@@import sync.stdatomic⏎fn main() { mut a := stdatomic.new_atomic(1)⏎a.store(2)⏎a.add(1)⏎println(a.load()) }
+-	@@import sync.stdatomic⏎fn main() { mut a := stdatomic.new_atomic(true)⏎a.add(true)⏎println(a.load()) }
+-	@@import sync.stdatomic⏎fn main() { mut a := stdatomic.new_atomic(true)⏎a.sub(true)⏎println(a.load()) }
+-	@@import x.json2⏎fn main() { println(json2.decode[fn ()]('1')!) }
+-	@@import arrays⏎fn main() { println(arrays.sum([true])!) }
+3:21 `arrays.max` does not work when `T` is `St`: `main.St` does not define `<`	@@import arrays⏎struct St {}⏎fn main() { println(arrays.max([St{}])!) }
+3:21 `math.max` does not work when `T` is `St`: `main.St` does not define `<`	@@import math⏎struct St {}⏎fn main() { println(math.max(St{}, St{})) }
+2:21 `math.abs` does not work when `T` is `bool`: cannot compare `bool` with `int`	@@import math⏎fn main() { println(math.abs(true)) }
+-	@@import encoding.binary⏎struct St { a string }⏎fn main() { println(binary.encode_binary(St{})!) }
+-	@@import encoding.binary⏎struct St { a voidptr }⏎fn main() { println(binary.encode_binary(St{})!) }
+-	@@import datatypes⏎fn main() { mut h := datatypes.MinHeap[string]{}⏎h.insert('a')⏎println(h.len()) }
+-	@@import rand⏎fn main() { println(rand.element([1])!) }
+-	@@import flag⏎struct Co { a map[string]int }⏎fn main() { a, _ := flag.to_struct[Co]([])!⏎println(a) }
+-	@@import toml⏎struct Co { a chan int }⏎fn main() { println(toml.decode[Co]('')!) }
+2:13 `vo()` does not return a value	@@fn vo() {}⏎fn main() { vo(), vo() }
+2:13 the value of this is not used	@@fn vo() {}⏎fn main() { 1, vo() }
+2:19 the value of this is not used	@@fn vo() {}⏎fn main() { vo(), 1 }
+3:1 the value of `a` is not used	@@fn vo() {}⏎fn main() { a := 1⏎a, vo() }
+-	@@fn vo() int { return 1 }⏎fn main() { vo(), vo() }
+-	@@fn vo() int { return 1 }⏎fn main() { _, _ := vo(), vo() }
+3:16 `vo()` does not return a value	@@fn vo() {}⏎fn main() { f := true⏎a, b := if f { vo(), 1 } else { 1, 2 }⏎println(a + b) }
+2:21 `vo()` does not return a value	@@fn vo() {}⏎fn main() { defer { vo(), vo() } }
+2:31 `vo()` does not return a value	@@fn vo() {}⏎fn f() (int, int) { return 1, vo() }⏎fn main() { println(f()) }
+-	@@interface Na { f() }⏎fn main() { a := Na.f⏎println(a) }
+-	@@interface Na { f() }⏎struct St {}⏎fn (s St) f() {}⏎fn t(a fn (St)) {}⏎fn main() { t(St.f) }
+4:28 field `g`: expected `fn ()`, not `fn (S2)`	@@struct St { g fn () }⏎struct S2 {}⏎fn (s S2) f() {}⏎fn main() { println(St{ g: S2.f }) }
+1:23 field default: expected `fn ()`, not `fn (S2)`	@@struct St { g fn () = S2.f }⏎struct S2 {}⏎fn (s S2) f() {}⏎fn main() { println(St{}) }
+-	@@struct St { g fn () = S2{}.f }⏎struct S2 {}⏎fn (s S2) f() {}⏎fn main() { println(St{}) }
+3:25 field `g`: expected `fn ()`, not `fn (&Na)`	@@interface Na { f() }⏎struct St { g fn () }⏎fn main() { s := St{ g: Na.f }⏎s.g() }
+6:5 assignment: expected `fn () []Na`, not `fn () []It`	@@interface Na { n int }⏎struct It { n int }⏎fn items() []It { return [It{}] }⏎fn main() { f := items⏎mut g := fn () []Na { return [] }⏎g = f⏎println(g()) }
+4:32 `t` must return `?` to propagate an option	@@interface Na { n int }⏎struct It { n int }⏎fn items() ?It { return It{} }⏎fn t(f fn () ?Na) { println(f()?.n) }⏎fn main() { t(items) }
+-	@@type Al = int⏎fn items() []int { return [1] }⏎fn t(f fn () []Al) { println(f().len) }⏎fn main() { t(items) }
+5:25 field `f`: expected `fn () []Na`, not `fn () []It`	@@interface Na { n int }⏎struct It { n int }⏎struct St { f fn () []Na }⏎fn items() []It { return [It{}] }⏎fn main() { s := St{ f: items }⏎println(s.f().len) }
+4:28 return value: expected `fn () []Na`, not `fn () []It`	@@interface Na { n int }⏎struct It { n int }⏎fn items() []It { return [It{}] }⏎fn g() fn () []Na { return items }⏎fn main() { println(g()().len) }
+2:25 cannot iterate over `?map[string]int`, which can be `none`: write what it is then with `or`	@@fn m() ?map[string]int { return none }⏎fn main() { for k, v in m() { println(k)⏎println(v) } }
+2:13 cannot iterate over `?map[string]int`, which can be `none`: write what it is then with `or`	@@fn main() { m := ?map[string]int(none)⏎for k, v in m { println(k)⏎println(v) } }
+3:13 cannot iterate over `?map[string]int`, which can be `none`: write what it is then with `or`	@@struct St { m ?map[string]int }⏎fn main() { s := St{}⏎for k, v in s.m { println(k)⏎println(v) } }
+2:22 cannot iterate over `?string`, which can be `none`: write what it is then with `or`	@@fn m() ?string { return 'a' }⏎fn main() { for v in m() { println(v) } }
+-	@@fn m() ?[2]int { return [1, 2]! }⏎fn main() { for v in m() { println(v) } }
+-	@@struct St { m ?[]int }⏎fn main() { s := St{}⏎for v in s.m { println(v) } }
+-	@@struct St { m ?[]int }⏎fn main() { s := St{}⏎for v in s.m? { println(v) } }
+-	@@@[nocopy]⏎struct No { a int }⏎struct St { b No }⏎fn main() { println(St{}.b.a) }
+-	@@@[nocopy]⏎struct No { a int }⏎struct St { b &No = &No{} }⏎fn main() { println(St{}.b.a) }
+-	@@@[nocopy]⏎struct No { a int }⏎struct St { b ?No = No{} }⏎fn main() { println(St{}) }
+4:20 `No` is `@[nocopy]`, so a field cannot have one by default: use a reference, or write it where the struct is made	@@@[nocopy]⏎struct No { a int }⏎fn f() No { return No{} }⏎struct St { b No = f() }⏎fn main() { println(St{}.b.a) }
+-	@@@[nocopy]⏎struct No { a int }⏎fn f() No { return No{} }⏎fn main() { a := f()⏎println(a.a) }
+-	@@@[nocopy]⏎struct No { a int }⏎fn f() No { a := No{}⏎return a }⏎fn main() { println(f().a) }
+-	@@@[nocopy]⏎struct No { a int }⏎fn main() { a := No{}⏎b := [a]⏎println(b.len) }
+-	@@@[nocopy]⏎struct No { a int }⏎fn main() { a := [No{}]⏎b := a[0]⏎println(b.a) }
+-	@@@[nocopy]⏎struct No { a int }⏎struct St { b No }⏎fn main() { s := St{}⏎b := s.b⏎println(b.a) }
+-	@@@[nocopy]⏎struct No { a int }⏎fn main() { a := No{}⏎p := &a⏎b := *p⏎println(b.a) }
+-	@@@[nocopy]⏎struct No { a int }⏎fn main() { a := No{}⏎b := { 'a': a }⏎println(b.len) }
+-	@@@[nocopy]⏎struct No { a int }⏎fn main() { a := No{}⏎mut l := []No{}⏎l << a⏎println(l.len) }
+-	@@@[nocopy]⏎struct No { a int }⏎fn main() { a := No{}⏎mut b := No{}⏎b = a⏎println(b.a) }
+-	@@@[nocopy]⏎struct No { a int }⏎type Su = No | int⏎fn main() { a := No{}⏎b := Su(a)⏎println(b is No) }
+-	@@@[nocopy]⏎struct No { a int }⏎fn main() { a := No{}⏎b := ?No(a)⏎println(b != none) }
+-	@@import os⏎struct St { a int⏎b [4]u8 }⏎fn main() { mut f := os.create('x')!⏎f.write_struct(St{})! }
+6:1 `write_struct` takes the bytes of the value as they are, and the field `b.c` of `St`, a `string`, has its own somewhere else	@@import os⏎struct In { c string }⏎struct St { a int⏎b In }⏎fn main() { mut f := os.create('x')!⏎f.write_struct(St{})! }
+6:1 `write_struct` takes the bytes of the value as they are, and the field `c` of `St`, a `string`, has its own somewhere else	@@import os⏎struct In { c string }⏎struct St { In⏎a int }⏎fn main() { mut f := os.create('x')!⏎f.write_struct(St{})! }
+-	@@import os⏎struct In { c int }⏎struct St { In⏎a int }⏎fn main() { mut f := os.create('x')!⏎f.write_struct(St{})! }
+5:1 `write_struct_at` takes the bytes of the value as they are, and the field `b` of `St`, a `[]u8`, has its own somewhere else	@@import os⏎struct St { a int⏎b []u8 }⏎fn main() { mut f := os.create('x')!⏎f.write_struct_at(St{}, 2)! }
+6:1 `write_raw_at` takes the bytes of the value as they are, and the field `b` of `St`, a `&int`, has its own somewhere else	@@import os⏎struct St { a int⏎b &int }⏎fn main() { mut f := os.create('x')!⏎n := 2⏎f.write_raw_at(St{1, &n}, 2)! }
+3:13 a value that is written in the call has no reference: keep it in a variable, and pass that	@@import os⏎fn main() { mut f := os.create('x')!⏎f.write_raw(2)! }
+-	@@import os⏎fn main() { mut f := os.create('x')!⏎n := 2⏎f.write_raw(n)!⏎f.write_raw(&n)! }
+4:1 `write_struct` takes a struct, not a `int`	@@import os⏎fn main() { mut f := os.create('x')!⏎n := 2⏎f.write_struct(&n)! }
+-	@@import os⏎fn main() { mut f := os.create('x')!⏎a := [3]int{}⏎f.write_raw(a)! }
+4:1 `write_raw` takes the bytes of the value as they are, and a `[3]string` has its own somewhere else	@@import os⏎fn main() { mut f := os.create('x')!⏎a := [3]string{}⏎f.write_raw(a)! }
+-	@@import os⏎enum En { a⏎b }⏎fn main() { mut f := os.create('x')!⏎f.write_raw(En.a)! }
+-	@@import os⏎struct St { a int⏎b ?int }⏎fn main() { mut f := os.create('x')!⏎f.write_struct(St{})! }
+5:1 `write_struct` takes the bytes of the value as they are, and the field `b` of `St`, a `?string`, has its own somewhere else	@@import os⏎struct St { a int⏎b ?string }⏎fn main() { mut f := os.create('x')!⏎f.write_struct(St{})! }
+3:6 `read_raw` takes the bytes of the value as they are, and a `[]int` has its own somewhere else	@@import os⏎fn main() { mut f := os.open('x')!⏎x := f.read_raw[[]int]()!⏎println(x) }
+-	@@import os⏎struct St { a int }⏎fn main() { mut f := os.open('x')!⏎x := f.read_raw[St]()!⏎println(x) }
+-	@@import os⏎struct St { a int }⏎fn main() { mut f := os.open('x')!⏎mut s := St{}⏎f.read_struct(mut s)!⏎println(s) }
+4:1 `read_struct` takes a struct, not a `int`	@@import os⏎fn main() { mut f := os.open('x')!⏎mut s := 1⏎f.read_struct(mut s)!⏎println(s) }
+4:1 `write_raw` takes the bytes of the value as they are, and a `Al` has its own somewhere else	@@import os⏎type Al = string⏎fn main() { mut f := os.create('x')!⏎f.write_raw(Al('a'))! }
+-	@@import os⏎struct St { a int }⏎type Al = St⏎fn main() { mut f := os.create('x')!⏎f.write_struct(Al(St{}))! }
+-	@@import os⏎struct St { a int }⏎fn w[T](mut f os.File, x T) ! { f.write_raw(x)! }⏎fn main() { mut f := os.create('x')!⏎w(mut f, St{})! }
+-	@@import os⏎struct St { a string }⏎fn w[T](mut f os.File, x T) ! { f.write_raw(x)! }⏎fn main() { mut f := os.create('x')!⏎w(mut f, St{})! }
+-	@@fn vo() {}⏎fn re() int { return 1 }⏎fn main() { vo(), re() }
+-	@@fn vo() {}⏎fn main() { mut a := 1⏎vo(), a++ }
+-	@@fn vo() {}⏎fn main() { mut a := 1⏎mut b := 2⏎a++, b++⏎println(a + b) }
+-	@@fn main() { for mut i, j := 0, 1; i < 3; i++, j++ { println(j) } }
+2:1 `<<` only puts a value there: it gives none	@@fn main() { mut a := []int{}⏎a << 1, a << 2⏎println(a) }
+-	@@fn m() ?[]int { return none }⏎fn main() { for v in m() { println(v) } }
+-	@@fn m() ?[2]int { return none }⏎fn main() { for v in m() { println(v) } }
+-	@@fn m() ?[]int { return none }⏎fn main() { a := m()⏎for v in a { println(v) } }
+-	@@fn m() ?[]int { return none }⏎fn main() { a := m()⏎if a != none { for v in a { println(v) } } }
+-	@@fn m() ?map[string]int { return none }⏎fn main() { a := m()⏎if a != none { for k, v in a { println(k)⏎println(v) } } }
+-	@@fn m() ?map[string]int { return none }⏎fn main() { if a := m() { for k, v in a { println(k)⏎println(v) } } }
+-	@@fn m() ?map[string]int { return none }⏎fn main() { for k, v in m() or { return } { println(k)⏎println(v) } }
+-	@@fn m() ?map[string]int { return none }⏎fn g() ? { for k, v in m()? { println(k)⏎println(v) } }⏎fn main() { g() }
+-	@@struct St { a ?map[string]int }⏎fn main() { s := St{}⏎if s.a != none { for k, v in s.a { println(k)⏎println(v) } } }
+4:22 cannot iterate over `?It`, which can be `none`: write what it is then with `or`	@@struct It { n int }⏎fn (mut i It) next() ?int { return none }⏎fn m() ?It { return none }⏎fn main() { for v in m() { println(v) } }
+-	@@struct It { n int }⏎fn (mut i It) next() ?int { return none }⏎fn m() !It { return It{} }⏎fn main() { for v in m()! { println(v) } }
+2:22 cannot iterate over `?int`, which can be `none`: write what it is then with `or`	@@fn m() ?int { return none }⏎fn main() { for v in m() { println(v) } }
+-	@@type Al = []int⏎fn m() ?Al { return none }⏎fn main() { for v in m() { println(v) } }
+3:25 cannot iterate over `?Al`, which can be `none`: write what it is then with `or`	@@type Al = map[string]int⏎fn m() ?Al { return none }⏎fn main() { for _, v in m() { println(v) } }
+-	@@fn g[T](x T) { for v in x { println(v) } }⏎fn m() ?string { return none }⏎fn main() { g(m()) }
+4:20 `No` is `@[nocopy]`, so a field cannot have one by default: use a reference, or write it where the struct is made	@@@[nocopy]⏎struct No { a int }⏎type Al = No⏎struct St { b Al = Al(No{}) }⏎fn main() { println(1) }
+-	@@@[nocopy]⏎struct No { a int }⏎struct St { b ?No = none }⏎fn main() { println(1) }
+-	@@@[nocopy]⏎struct No { a int }⏎fn f() No { return No{} }⏎struct St { b No }⏎fn main() { println(St{ b: f() }.b.a) }
+6:28 `No` is `@[nocopy]`, so a field only takes a new one, written here: use a reference	@@@[nocopy]⏎struct No { a int }⏎fn f() No { x := No{}⏎return x }⏎struct St { b No }⏎fn main() { println(St{ b: f() }.b.a) }
+5:16 `No` is `@[nocopy]`, so a field only takes a new one, written here: use a reference	@@@[nocopy]⏎struct No { a int }⏎struct St { b No }⏎fn main() { s := St{}⏎println(St{ b: s.b }.b.a) }
+5:16 `No` is `@[nocopy]`, so a field only takes a new one, written here: use a reference	@@@[nocopy]⏎struct No { a int }⏎struct St { b No }⏎fn main() { s := [No{}]⏎println(St{ b: s[0] }.b.a) }
+-	@@@[nocopy]⏎struct No { a int }⏎struct St { b No }⏎fn main() { s := [No{}]⏎x := s[0]⏎println(x.a) }
+4:28 `No` is `@[nocopy]`, so a field only takes a new one, written here: use a reference	@@@[nocopy]⏎struct No { a int }⏎struct St { b No }⏎fn main() { println(St{ b: if true { No{} } else { No{} } }.b.a) }
+6:16 `No` is `@[nocopy]`, so a field only takes a new one, written here: use a reference	@@@[nocopy]⏎struct No { a int }⏎struct St { b No }⏎fn (s St) f() No { return No{} }⏎fn main() { s := St{}⏎println(St{ b: s.f() }.b.a) }
+5:3 field `b` is immutable: declare it after `mut:` in `St`	@@@[nocopy]⏎struct No { a int }⏎struct St { b No }⏎fn main() { mut s := St{}⏎s.b = No{}⏎println(s) }
+6:3 field `b` is immutable: declare it after `mut:` in `St`	@@@[nocopy]⏎struct No { a int }⏎struct St { b No }⏎fn main() { mut s := St{}⏎n := No{}⏎s.b = n⏎println(s) }
+-	@@@[nocopy]⏎struct No { a int }⏎fn main() { n := No{}⏎a := [n]⏎println(a) }
+-	@@@[nocopy]⏎struct No { a int }⏎fn main() { n := No{}⏎m := { 'a': n }⏎println(m) }
+-	@@@[nocopy]⏎struct No { a int }⏎fn g() No { n := No{}⏎return n }⏎fn main() { println(g().a) }
+-	@@fn re(a int) !int { return 1 }⏎fn t(f fn (int) !int) { println(f(1) or { 0 }) }⏎fn main() { t(|x| re(x)) }
+-	@@fn re(a int) ?int { return 1 }⏎fn t(f fn (int) ?int) { println(f(1) or { 0 }) }⏎fn main() { t(|x| re(x)) }
+-	@@fn re(a int) ?int { return 1 }⏎fn t(f fn (int) !int) { println(f(1) or { 0 }) }⏎fn main() { t(|x| re(x)) }
+-	@@fn re(a int) !int { return 1 }⏎fn t(f fn (int) ?int) { println(f(1) or { 0 }) }⏎fn main() { t(|x| re(x)) }
+-	@@fn re(a int) !int { return 1 }⏎fn t(f fn (int) int) { println(f(1)) }⏎fn main() { t(|x| re(x) or { 0 }) }
+3:19 what this can give instead of a value is lost: say what to do then, with `or { ... }`	@@fn re(a int) ! { println(a) }⏎fn t(f fn (int)) { f(1) }⏎fn main() { t(|x| re(x)) }
+3:19 what this can give instead of a value is lost: say what to do then, with `or { ... }`	@@fn re(a int) !int { return 1 }⏎fn t(f fn (int)) { f(1) }⏎fn main() { t(|x| re(x)) }
+2:33 `map` cannot unwrap this: do it here, with `or { ... }`	@@fn re(a int) !int { return 1 }⏎fn main() { println([1].map(|x| re(x))) }
+2:36 the lambda has to give a `bool`, not a `!bool`	@@fn re(a int) !bool { return true }⏎fn main() { println([1].filter(|x| re(x))) }
+-	@@interface Na { f() }⏎struct It {}⏎fn (i It) f() {}⏎fn main() { g := Na.f⏎i := It{}⏎n := Na(i)⏎g(&n) }
+-	@@interface Na { f() }⏎fn t(a fn (&Na)) { println(1) }⏎fn main() { t(Na.f) }
+-	@@interface Na { mut: f() }⏎fn t(a fn (mut Na)) { println(1) }⏎fn main() { t(Na.f) }
+-	@@interface Na { f(a int) string }⏎fn t(a fn (&Na, int) string) { println(1) }⏎fn main() { t(Na.f) }
+2:16 `f` is a method of the values of `Na`: call it on one of them	@@interface Na { f() }⏎fn main() { Na.f() }
+2:29 `map` cannot unwrap what its function gives: do it there, as in `map(f(it) or { ... })`	@@fn re(a int) !int { return 1 }⏎fn main() { println([1].map(re)) }
+2:29 `map` cannot unwrap what its function gives: do it there, as in `map(f(it) or { ... })`	@@fn re(a int) ?int { return 1 }⏎fn main() { println([1].map(re)) }
+-	@@fn re(a int) !int { return 1 }⏎fn main() { println([1].map(re(it))) }
+-	@@fn re(a int) ?int { return 1 }⏎fn main() { println([1].map(re(it))) }
+2:33 `map` cannot unwrap this: do it here, with `or { ... }`	@@fn re(a int) ?int { return 1 }⏎fn main() { println([1].map(|x| re(x))) }
+2:29 `map` cannot unwrap what its function gives: do it there, as in `map(f(it) or { ... })`	@@fn re(a int) !int { return 1 }⏎fn main() { println([1].map(fn (x int) !int { return x })) }
+2:29 `map` cannot unwrap what its function gives: do it there, as in `map(f(it) or { ... })`	@@fn re(a int) ?int { return 1 }⏎fn main() { println([1].map(fn (x int) ?int { return x })) }
+-	@@fn re(a int) !int { return 1 }⏎fn main() { println([1].map(re(it) or { 0 })) }
+-	@@fn re(a int) !int { return 1 }⏎fn main() { println([1].map(|x| re(x) or { 0 })) }
+2:37 this lambda is for something that takes no error: say here what to do then, with `or { ... }`	@@fn re(a int) !int { return 1 }⏎fn f() ! { println([1].map(|x| re(x)!)) }⏎fn main() { f()! }
+-	@@fn re(a int) !int { return 1 }⏎fn f() ! { println([1].map(re(it)!)) }⏎fn main() { f()! }
+-	@@fn re(a int) ?int { return 1 }⏎fn f() ? { println([1].map(re(it)?)) }⏎fn main() { f() }
+2:30 `map` cannot unwrap this: do it here, with `or { ... }`	@@fn re(a int) ?int { return 1 }⏎fn main() { x := [1].map(|x| re(x))⏎println(x) }
+-	@@fn re(a int) ! { println(a) }⏎fn main() { [1].map(re(it)) }
+2:25 `map` cannot unwrap this: do it here, with `or { ... }`	@@fn re(a int) ! { println(a) }⏎fn main() { [1].map(|x| re(x)) }
+2:21 `map` cannot unwrap what its function gives: do it there, as in `map(f(it) or { ... })`	@@fn re(a int) ! { println(a) }⏎fn main() { [1].map(re) }
+2:32 `filter` cannot unwrap what its function gives: do it there, as in `filter(f(it) or { ... })`	@@fn re(a int) !bool { return true }⏎fn main() { println([1].filter(re)) }
+2:29 `any` needs a `bool` for each element, not `!bool`: unwrap it with `or { ... }`	@@fn re(a int) !bool { return true }⏎fn main() { println([1].any(re(it))) }
+2:29 `any` needs a `bool` for each element, not `?bool`: unwrap it with `or { ... }`	@@fn re(a int) ?bool { return true }⏎fn main() { println([1].any(re(it))) }
+2:36 the lambda has to give a `bool`, not a `?bool`	@@fn re(a int) ?bool { return true }⏎fn main() { println([1].filter(|x| re(x))) }
+2:32 `filter` cannot unwrap what its function gives: do it there, as in `filter(f(it) or { ... })`	@@fn re(a int) ?bool { return true }⏎fn main() { println([1].filter(re)) }
+-	@@fn re(a int) (int, int) { return 1, 2 }⏎fn main() { println([1].map(re(it))) }
+2:29 `map` needs a function that gives one value, not several	@@fn re(a int) (int, int) { return 1, 2 }⏎fn main() { println([1].map(re)) }
+2:33 `map` needs one value for each element, not several	@@fn re(a int) (int, int) { return 1, 2 }⏎fn main() { println([1].map(|x| re(x))) }
+2:29 `map` needs a function that gives a value	@@fn vo(a int) { println(a) }⏎fn main() { println([1].map(vo)) }
+2:29 `map` needs a value for each element, and this gives nothing	@@fn vo(a int) { println(a) }⏎fn main() { println([1].map(vo(it))) }
+2:29 this gives nothing for `map` to put in the list	@@fn vo(a int) { println(a) }⏎fn main() { println([1].map(|x| vo(x))) }
+2:29 `map` gives `int` to its function, which takes `string`	@@fn re(a string) int { return 1 }⏎fn main() { println([1].map(re)) }
+2:29 `map` gives one value to its function, which takes 0	@@fn re() int { return 1 }⏎fn main() { println([1].map(re)) }
+2:29 `map` gives one value to its function, which takes 0	@@fn re() int { return 1 }⏎fn main() { println([1].map(|| re())) }
+2:29 `map` gives one value to its function, which takes 2	@@fn re(a int, b int) int { return 1 }⏎fn main() { println([1].map(re)) }
+2:29 this lambda takes 2 values, and is given 1	@@fn re(a int, b int) int { return 1 }⏎fn main() { println([1].map(|x, y| re(x, y))) }
+-	@@fn re(a int) !int { return 1 }⏎fn t(f fn (int) !int) { println(f(1) or { 0 }) }⏎fn main() { t(|x| re(x)!) }
+-	@@fn re(a int) ?int { return 1 }⏎fn t(f fn (int) ?int) { println(f(1) or { 0 }) }⏎fn main() { t(|x| re(x)?) }
+-	@@fn re(a int) !int { return 1 }⏎fn t(f fn (int) int) { println(f(1)) }⏎fn main() { t(|x| re(x)!) }
+3:23 this lambda is for something that takes no error: say here what to do then, with `or { ... }`	@@fn re(a int) !int { return 1 }⏎fn t(f fn (int) int) { println(f(1)) }⏎fn g() ! { t(|x| re(x)!) }⏎fn main() { g()! }
+-	@@fn re(a int) !int { return 1 }⏎fn t(f fn (int) !int) { println(f(1) or { 0 }) }⏎fn g() ! { t(|x| re(x)!) }⏎fn main() { g()! }
+3:23 this lambda is for something that takes no option: say here what to do then, with `or { ... }`	@@fn re(a int) ?int { return 1 }⏎fn t(f fn (int) int) { println(f(1)) }⏎fn g() ? { t(|x| re(x)?) }⏎fn main() { g() }
+-	@@fn re(a int) ?int { return 1 }⏎fn t(f fn (int) ?int) { println(f(1) or { 0 }) }⏎fn g() ? { t(|x| re(x)?) }⏎fn main() { g() }
+2:40 this lambda is for something that takes no error: say here what to do then, with `or { ... }`	@@fn re(a int) !int { return 1 }⏎fn g() ! { println([1].filter(|x| re(x)! > 0)) }⏎fn main() { g()! }
+-	@@fn re(a int) !int { return 1 }⏎fn g() ! { mut a := [1]⏎a.sort(|x, y| re(x)! < re(y)!) }⏎fn main() { g()! }
+-	@@fn re(a int) !int { return 1 }⏎fn main() { println([1].filter(|x| re(x)! > 0)) }
+2:46 `fn` must return `!` to propagate an error	@@fn re(a int) !int { return 1 }⏎fn g() ! { f := fn (x int) int { return re(x)! }⏎println(f(1)) }⏎fn main() { g()! }
+3:23 this lambda is for something that takes no error: say here what to do then, with `or { ... }`	@@fn re(a int) ! { println(a) }⏎fn t(f fn (int)) { f(1) }⏎fn g() ! { t(|x| re(x)!) }⏎fn main() { g()! }
+3:30 expected a value of type `int`	@@fn re(a int) !int { return 1 }⏎fn t(f fn (int) int) { println(f(1)) }⏎fn main() { t(|x| re(x) or { return }) }
+-	@@fn re(a int) !int { return 1 }⏎fn t(f fn (int) int) { println(f(1)) }⏎fn main() { t(|x| re(x) or { return 2 }) }
+-	@@fn re(a int) !int { return 1 }⏎fn t(f fn (int) int) { println(f(1)) }⏎fn main() { t(|x| re(x) or { panic(err) }) }
+-	@@import arrays⏎fn re(a int) !int { return 1 }⏎fn main() { println(arrays.map_indexed([1], |i, x| re(x))) }
+3:56 this lambda is for something that takes no error: say here what to do then, with `or { ... }`	@@import arrays⏎fn re(a int) !int { return 1 }⏎fn g() ! { println(arrays.map_indexed([1], |i, x| re(x)!)) }⏎fn main() { g()! }
+-	@@fn t(f fn (int) ?int) { println(f(1) or { 0 }) }⏎fn main() { t(|x| none) }
+-	@@fn t(f fn (int) !int) { println(f(1) or { 0 }) }⏎fn main() { t(|x| error('a')) }
+-	@@fn t(f fn (int) !int) { println(f(1) or { 0 }) }⏎fn main() { t(|x| x) }
+-	@@fn t(f fn (int) ?int) { println(f(1) or { 0 }) }⏎fn main() { t(|x| x) }
+-	@@struct St { f fn (int) ?int = unsafe { nil } }⏎fn re(a int) ?int { return a }⏎fn main() { s := St{ f: |x| re(x) }⏎println(s) }
+3:29 the lambda has to give a `int`, not a `?int`	@@struct St { f fn (int) int = unsafe { nil } }⏎fn re(a int) ?int { return a }⏎fn main() { s := St{ f: |x| re(x) }⏎println(s) }
+-	@@type Cb = fn (int) ?int⏎fn re(a int) ?int { return a }⏎fn t(f Cb) { println(f(1) or { 0 }) }⏎fn main() { t(|x| re(x)) }
+4:19 what this can give instead of a value is lost: say what to do then, with `or { ... }`	@@type Cb = fn (int)⏎fn re(a int) ?int { return a }⏎fn t(f Cb) { f(1) }⏎fn main() { t(|x| re(x)) }
+-	@@fn re(a int) int { return a }⏎fn t(f fn (int)) { f(1) }⏎fn main() { t(|x| re(x)) }
+3:49 this branch gives `(int, )`, and the first one `(int, int)`	@@fn f() (int, int) { return 1, 2 }⏎fn vo() {}⏎fn main() { a, b := match 1 { 1 { 1, 2 } else { 3, vo() } }⏎println(a + b) }
+-	@@interface Na { f() }⏎interface Nb { Na }⏎fn t(a fn (&Nb)) { println(1) }⏎fn main() { t(Nb.f) }
+-	@@interface Na { f() }⏎fn (n Na) g() {}⏎fn t(a fn (Na)) { println(1) }⏎fn main() { t(Na.g) }
+-	@@interface Na { f() }⏎fn main() { a := Na.f⏎println(1) }
+-	@@interface Na { f() }⏎fn Na.g() int { return 1 }⏎fn main() { println(Na.g()) }
+4:16 `f` is a method of the values of `Na`: call it on one of them	@@interface Na { f() }⏎struct It {}⏎fn (i It) f() {}⏎fn main() { Na.f(It{}) }
+5:4 `f` is a method of the values of `Na`: call it on one of them	@@interface Na { f() }⏎struct It {}⏎fn (i It) f() {}⏎fn main() { n := Na(It{})⏎Na.f(&n) }
+-	@@interface Na { f() }⏎fn main() { for _ in [Na.f] {} }
+-	@@interface Na { mut: f() }⏎fn t(a fn (&Na)) { println(1) }⏎fn main() { t(Na.f) }
+-	@@interface Na { f() }⏎struct It {}⏎fn (i It) f() {}⏎fn main() { g := Na.f⏎n := Na(It{})⏎g(&n) }
+3:16 `f` is a method of the values of `St`: call it on one of them	@@struct St {}⏎fn (s St) f() {}⏎fn main() { St.f(St{}) }
+-	@@struct St {}⏎fn (s St) f() {}⏎fn main() { g := St.f⏎g(St{}) }
+3:16 `f` is a method of the values of `Na`: call it on one of them	@@type Na = int | string⏎fn (n Na) f() {}⏎fn main() { Na.f(Na(1)) }
+4:16 `f` is a method of the values of `En`: call it on one of them	@@enum En { a⏎b }⏎fn (n En) f() {}⏎fn main() { En.f(.a) }
+1:25 `str` is a method of the values of `int`: call it on one of them	@@fn main() { println(int.str(1)) }
+1:28 `len` is a field of the values of `string`, not of the type: write it after one of them	@@fn main() { println(string.len('a')) }
+1:28 `to_upper` is a method of the values of `string`: call it on one of them	@@fn main() { println(string.to_upper('a')) }
+2:27 `os.File.close` changes this argument, so it needs a variable passed as `mut`	@@import os⏎fn main() { os.File.close(os.File{}) }
+-	@@struct St {}⏎fn (s St) f() {}⏎fn St.f() {}⏎fn main() { St.f() }
+-	@@struct St {}⏎fn St.g() St { return St{} }⏎fn main() { println(St.g()) }
+-	@@import time⏎fn main() { println(time.Time.unix(time.now())) }
+2:16 `f` is a field of the values of `St`, not of the type: write it after one of them	@@struct St { f fn () = unsafe { nil } }⏎fn main() { St.f() }
+-	@@struct St[T] { a T }⏎fn St.new[T](a T) St[T] { return St[T]{a} }⏎fn main() { println(St.new(1)) }
+2:43 this lambda has to give a value: say which one here	@@fn re(a int) !int { return 1 }⏎fn f() ! { println([1].map(|x| re(x) or { return })) }⏎fn main() { f()! }
+-	@@fn re(a int) !int { return 1 }⏎fn f() ! { println([1].map(re(it) or { return })) }⏎fn main() { f()! }
+-	@@fn re(a int) !int { return 1 }⏎fn f() ! { println([1].map(re(it) or { return err })) }⏎fn main() { f()! }
+-	@@fn re(a int) !int { return 1 }⏎fn f() ! { println([1].map(|x| re(x) or { return err })) }⏎fn main() { f()! }
+-	@@fn re(a int) !int { return 1 }⏎fn t(f fn (int) !int) { println(f(1) or { 0 }) }⏎fn main() { t(|x| re(x) or { return err }) }
+3:30 expected a value of type `!int`	@@fn re(a int) !int { return 1 }⏎fn t(f fn (int) !int) { println(f(1) or { 0 }) }⏎fn main() { t(|x| re(x) or { return }) }
+-	@@fn re(a int) !int { return 1 }⏎fn t(f fn (int)) { f(1) }⏎fn main() { t(|x| println(re(x) or { return })) }
+3:37 return value: expected `string`, not `int`	@@fn re(a int) !int { return 1 }⏎fn t(f fn (int) string) { println(f(1)) }⏎fn main() { t(|x| re(x) or { return 1 }.str()) }
+-	@@fn re(a int) !int { return 1 }⏎fn g() ! { mut a := [1, 2]⏎a.sort(|x, y| re(x)! < re(y)!)⏎println(a) }⏎fn main() { g()! }
+-	@@fn re(a int) !int { return error('x') }⏎fn g() ! { mut a := [1, 2]⏎a.sort(|x, y| re(x)! < re(y)!)⏎println(a) }⏎fn main() { g() or { println('err') } }
+3:8 `sort` can only use `a` and `b` in its condition, not `re`	@@fn re(a int) !int { return 1 }⏎fn g() ! { mut a := [1, 2]⏎a.sort(re(a)! < re(b)!)⏎println(a) }⏎fn main() { g()! }
+3:30 this lambda is for something that takes no error: say here what to do then, with `or { ... }`	@@fn re(a int) !int { return 1 }⏎fn g() ! { a := [1, 2]⏎println(a.sorted(|x, y| re(x)! < re(y)!)) }⏎fn main() { g()! }
+-	@@import time⏎fn main() { a := time.Time.str(time.now())⏎println(a) }
+3:8 `sort` can only use `a` and `b` in its condition, not `re`	@@fn re(a int) int { return 1 }⏎fn main() { mut a := [1, 2]⏎a.sort(re(a) < re(b))⏎println(a) }
+-	@@fn re(a int) int { return 1 }⏎fn main() { mut a := [1, 2]⏎println(a.sorted(re(a) < re(b))) }
+3:8 `sort` can only use `a` and `b` in its condition, not `re`	@@fn re(a int) ?int { return 1 }⏎fn main() { mut a := [1, 2]⏎a.sort(re(a)? < re(b)?)⏎println(a) }
+3:8 `sort` can only compare `a` with `b`, or fields, elements and methods of them	@@fn re(a int) ?int { return 1 }⏎fn main() { mut a := [1, 2]⏎a.sort((re(a) or { 0 }) < (re(b) or { 0 }))⏎println(a) }
+3:8 `sort` can only compare `a` with `b`, or fields, elements and methods of them	@@fn re(a int) ?int { return 1 }⏎fn main() { mut a := [1, 2]⏎a.sort(re(a) or { 0 } < re(b) or { 0 })⏎println(a) }
+3:8 `sort` can only use `a` and `b` in its condition, not `math`	@@import math⏎fn main() { mut a := [1.0, 2]⏎a.sort(math.abs(a) < math.abs(b))⏎println(a) }
+3:12 `sort` can only use `a` and `b` in its condition, not `k`	@@const k = 2⏎fn main() { mut a := [1, 2]⏎a.sort(a * k < b * k)⏎println(a) }
+3:12 `sort` can only use `a` and `b` in its condition, not `k`	@@fn main() { k := 2⏎mut a := [1, 2]⏎a.sort(a * k < b * k)⏎println(a) }
+6:8 `sort` can only use `a` and `b` in its condition, not `s`	@@fn re(a int) int { return 1 }⏎struct St {}⏎fn (s St) re(a int) int { return 1 }⏎fn main() { s := St{}⏎mut a := [1, 2]⏎a.sort(s.re(a) < s.re(b))⏎println(a) }
+2:8 `sort` can only compare `a` with `b`, or fields, elements and methods of them	@@fn main() { mut a := [1, 2]⏎a.sort(int(a) < int(b))⏎println(a) }
+-	@@fn main() { mut a := ['1', '2']⏎a.sort(a.int() < b.int())⏎println(a) }
+3:12 `sort` can only use `a` and `b` in its condition, not `re`	@@fn re(a int) int { return 1 }⏎fn main() { mut a := [1, 2]⏎a.sort(a < re(b))⏎println(a) }
+2:8 `sort` can only compare `a` with `b`, or fields, elements and methods of them	@@fn main() { mut a := [1, 2]⏎a.sort(-a < -b)⏎println(a) }
+2:12 `sort` can only compare `a` with `b`, or fields, elements and methods of them	@@fn main() { mut a := [1, 2]⏎a.sort(a > 1)⏎println(a) }
+1:25 the type `int` has no `parse`	@@fn main() { println(int.parse('1')) }
+1:28 the type `string` has no `from`	@@fn main() { println(string.from(1)) }
+1:25 the type `f64` has no `max`	@@fn main() { println(f64.max) }
+1:25 the type `int` has no `max`	@@fn main() { println(int.max) }
+1:25 the type `f64` has no `max`	@@fn main() { println(f64.max()) }
+1:28 the type `string` has no `join`	@@fn main() { println(string.join(['a'], ',')) }
+1:17 the type `int` has no `parse`	@@fn main() { int.parse('1') }
+1:21 the type `u8` has no `from`	@@fn main() { x := u8.from('a')⏎println(x) }
+2:16 `a` is a field of the values of `St`, not of the type: write it after one of them	@@struct St { a int }⏎fn main() { St.a() }
+2:24 `a` is a field of the values of `St`, not of the type: write it after one of them	@@struct St { a int }⏎fn main() { println(St.a(1)) }
+2:24 `f` is a field of the values of `St`, not of the type: write it after one of them	@@struct St { f fn (int) int = unsafe { nil } }⏎fn main() { println(St.f(1)) }
+2:24 `St` has no static function `b`	@@struct St { a int }⏎fn main() { println(St.b(1)) }
+2:24 `Al` has no static function `parse`	@@type Al = int⏎fn main() { println(Al.parse(1)) }
+2:24 `a` is a field of the values of `Na`, not of the type: write it after one of them	@@interface Na { a int }⏎fn main() { println(Na.a(1)) }
+2:24 `Na` has no static function `b`	@@interface Na { a int }⏎fn main() { println(Na.b(1)) }
+-	@@struct St {}⏎fn St.parse(a string) int { return 1 }⏎fn g[T]() { println(T.parse('1')) }⏎fn main() { g[St]() }
+3:29 `T.parse` expects `string` for `a`, not `int`, when `T` is `St`	@@struct St {}⏎fn St.parse(a string) int { return 1 }⏎fn g[T]() { println(T.parse(1)) }⏎fn main() { g[St]() }
+-	@@fn main() { println(typeof[int]().len) }
+-	@@fn main() { println([]int{}.len) }
+-	@@struct St { a int }⏎fn g[T]() { println(T.name) }⏎fn main() { g[St]() }
+-	@@struct St { a int }⏎fn g[T]() { $if T is int { println(T.parse('a')) } }⏎fn main() { g[St]() }
+-	@@struct St { a int }⏎fn g[T]() { $if T is St { println(T.parse('a')) } }⏎fn main() { g[int]() }
+-	@@enum En { a⏎b }⏎fn g[T]() { println(T.from(1)!) }⏎fn main() { g[En]() }
+1:53 `$compile_error` needs a text that is written there, without any `${}`	@@fn f[T](a T) { $if T is $int { println(1) } $else { $compile_error('only ${T.name}') } }⏎fn main() { f('a') }
+1:53 `$compile_error` needs a text that is written there, without any `${}`	@@fn f[T](a T) { $if T is $int { println(1) } $else { $compile_error('only ${T.name}') } }⏎fn main() { f(1) }
+-	@@fn f[T](a T) { $if T is $int { println(1) } $else { $compile_error('only') } }⏎fn main() { f(1) }
+1:16 `$compile_error` needs a text that is written there, without any `${}`	@@fn f[T](a T) { $compile_error('only ${T.name}') }⏎fn main() { f(1) }
+1:16 `$compile_error` needs a text that is written there, without any `${}`	@@fn f[T](a T) { $compile_error('only ${T.name}') }⏎fn main() { println(1) }
+-	@@fn f[T](a T) { $if T is $int { println(1) } $else { $compile_warn('only ${T.name}') } }⏎fn main() { f('a') }
+1:90 `$compile_error` needs a text that is written there, without any `${}`	@@fn f[T](a T) { $if T is $int { println(1) } $else $if T is $float { println(2) } $else { $compile_error('only ${T.name}') } }⏎fn main() { f(1) }
+2:25 `$compile_error` needs a text that is written there	@@const k = 'a'⏎fn main() { $if linux { $compile_error(k) } }
+-	@@const k = 'a'⏎fn main() { $if windows { $compile_error(k) } }
+-	@@const k = 'a'⏎fn main() { $if windows { $compile_error('a' + k) } }
+-	@@const k = 'a'⏎fn main() { $if windows { $compile_error('a${k}') } }
+2:25 `$compile_error` needs a text that is written there, without any `${}`	@@const k = 'a'⏎fn main() { $if linux { $compile_error('a${k}') } }
+3:5 assignment: expected `string`, not `i128`	@@fn main() { a := i128(7)⏎mut s := 'a'⏎s = a * u64(2) }
+3:5 assignment: expected `string`, not `i128`	@@fn main() { a := i128(7)⏎mut s := 'a'⏎s = a * i128(2) }
+3:5 assignment: expected `string`, not `i128`	@@fn main() { a := i128(7)⏎mut s := 'a'⏎s = a }
+3:5 assignment: expected `string`, not `i64`	@@fn main() { a := i64(7)⏎mut s := 'a'⏎s = a * u64(2) }
+-	@@struct St {}⏎fn f(s St) {}⏎fn main() { f(C.foo) }
+2:11 `i128` has no field or method `foo`	@@fn main() { a := i128(7)⏎println(a.foo) }
+2:21 `i128` has no field or method `foo`	@@fn main() { a := i128(7)⏎println((a * i8(1)).foo) }
+2:4 the condition of `if` must be a `bool`, not `i128`	@@fn main() { a := i128(7)⏎if a * i8(1) {} }
+2:9 `%` only takes integers: use `math.fmod()`	@@fn main() { a := i128(7)⏎println((a + i128(1)) % 2.5) }
+2:9 `&&` needs a `bool`, not `i128`	@@fn main() { a := i128(7)⏎println((a + i128(1)) && true) }
+-	@@const path = '/api/posts'⏎fn main() { s := path[1..]⏎ $if s == 'api/posts' { println(1) } $else { println(2) } }
+-	@@const path = '/api/posts'⏎fn main() { s := path[1..]⏎ $if s == 'api/postsx' { println(1) } $else { println(2) } }
+1:24 a `$match` does not look for what is in a range: write all the values, with a comma between them	@@fn main() { $match 1 { 1...3 { println(1) } $else { println(2) } } }
+-	@@fn main() { $if 'abc'[1..] == 'bc' { println(1) } $else { println(2) } }
+-	@@fn main() { $if 'abc'[1..2] == 'b' { println(1) } $else { println(2) } }
+-	@@fn main() { $if 'abc'[1..].len == 2 { println(1) } $else { println(2) } }
+-	@@fn main() { $if 'abc'[1..].to_upper() == 'BC' { println(1) } $else { println(2) } }
+-	@@const n = 1⏎fn main() { $if 'abc'[n..] == 'bc' { println(1) } $else { println(2) } }
+-	@@fn main() { n := 1⏎$if 'abc'[n..] == 'bc' { println(1) } $else { println(2) } }
+-	@@fn main() { $if 'abc'['a'.len..] == 'bc' { println(1) } $else { println(2) } }
+-	@@const p = 'abc'⏎fn main() { $if p[1..] == 'bc' { println(1) } $else { println(2) } }
+-	@@const p = 'abc'[1..]⏎fn main() { $if p == 'bc' { println(1) } $else { println(2) } }
+-	@@fn main() { $if 'abc'[1..] + 'd' == 'bcd' { println(1) } $else { println(2) } }
+-	@@fn main() { $if 'a' in ['a', 'b'] { println(1) } $else { println(2) } }
+-	@@fn main() { $if 'abc'[5..] == '' { println(1) } $else { println(2) } }
+-	@@fn main() { $if 'abc'[1..].starts_with('b') { println(1) } $else { println(2) } }
+-	@@fn main() { s := 'abc'[1..]⏎$match s { 'bc' { println(1) } $else { println(2) } } }
+1:23 `$for` goes through what a type has, as in `Foo.fields`, or the parts of a text, as in `'a b'.fields()`	@@fn main() { $for x in 'a,b,c'.split(',')[1..] { println(x) } }
+1:23 `$for` goes through what a type has, as in `Foo.fields`, or the parts of a text, as in `'a b'.fields()`	@@fn main() { $for x in ['a', 'b', 'c'][1..] { println(x) } }
+-	@@fn main() { $for x in ('a b'[1..]).fields() { println(x) } }
+-	@@const l = 'abc'⏎fn main() { $if 'a' in l { println(1) } $else { println(2) } }
+-	@@fn main() { l := 'a'⏎$if l in ['a', 'b'] { println(1) } $else { println(2) } }
+-	@@fn main() { l := 'a'⏎$if l !in ['a', 'b'] { println(1) } $else { println(2) } }
+-	@@fn main() { l := 1⏎$if l in [1, 2] { println(1) } $else { println(2) } }
+-	@@fn main() { mut l := 1⏎$if l in [1, 2] { println(1) } $else { println(2) } }
+-	@@fn f(l int) { $if l in [1, 2] { println(1) } $else { println(2) } }⏎fn main() { f(1) }
+-	@@fn main() { $if 'a' in 'abc' { println(1) } $else { println(2) } }
+-	@@fn main() { $if 'a' in 'abc'.to_upper() { println(1) } $else { println(2) } }
+-	@@fn main() { $if 'a' !in 'abc' { println(1) } $else { println(2) } }
+-	@@fn main() { $if 'a' in 'abc' && true { println(1) } $else { println(2) } }
+-	@@fn main() { $if 1 in [1, 2] { println(1) } $else { println(2) } }
+-	@@struct St { a int⏎b string }⏎fn main() { $for f in St.fields { $if f.name in ['a'] { println(1) } $else { println(2) } } }
+-	@@struct St { a int⏎b string }⏎fn main() { $for f in St.fields { $if f.name.len == 1 { println(1) } $else { println(2) } } }
+-	@@struct St { a int⏎b string }⏎const l = ['a']⏎fn main() { $for f in St.fields { $if f.name in l { println(1) } $else { println(2) } } }
+-	@@fn f[T](x T) { $if T in [int, string] { println(1) } $else { println(2) } }⏎fn main() { f(1) }
+-	@@fn f[T](x T) { $if T.name in ['int'] { println(1) } $else { println(2) } }⏎fn main() { f(1) }
+1:20 V does not know this while it compiles: use an `if` without the `$`	@@fn f[T](x T) { $if T.name[0..1] == 'i' { println(1) } $else { println(2) } }⏎fn main() { f(1) }
+1:20 V does not know this while it compiles: use an `if` without the `$`	@@fn f[T](x T) { $if T.name.len == 3 { println(1) } $else { println(2) } }⏎fn main() { f(1) }
+1:20 V does not know this while it compiles: use an `if` without the `$`	@@fn f[T](x T) { $if T.name.starts_with('i') { println(1) } $else { println(2) } }⏎fn main() { f(1) }
+-	@@fn main() { $if 'abc'.len > 2 { println(1) } $else { println(2) } }
+-	@@fn main() { $if 'abc'[1..].len > 1 { println(1) } $else { println(2) } }
+-	@@fn main() { $if ('abc' == 'abc') && true { println(1) } $else { println(2) } }
+-	@@fn main() { $if ('abc'[1..]) == 'bc' { println(1) } $else { println(2) } }
+-	@@fn main() { $if 'abc'.reverse() == 'cba' { println(1) } $else { println(2) } }
+-	@@fn main() { $if 1.5 == 1.5 { println(1) } $else { println(2) } }
+-	@@const f = 1.5⏎fn main() { $if f == 1.5 { println(1) } $else { println(2) } }
+-	@@const f = `a`⏎fn main() { $if f == `a` { println(1) } $else { println(2) } }
+-	@@fn main() { $if `a` == `a` { println(1) } $else { println(2) } }
+-	@@const f = 'a' == 'a'⏎fn main() { $if f { println(1) } $else { println(2) } }
+-	@@const f = 1 < 2⏎fn main() { $if f { println(1) } $else { println(2) } }
+-	@@import os⏎fn main() { $if os.path_separator == '/' { println(1) } $else { println(2) } }
+-	@@import os⏎fn main() { $if os.path_delimiter == ':' { println(1) } $else { println(2) } }
+-	@@import math⏎fn main() { $if math.pi == 3.14 { println(1) } $else { println(2) } }
+-	@@import net.http⏎fn main() { $if http.content_type_default == 'text/plain' { println(1) } $else { println(2) } }
+-	@@import net.http⏎fn main() { $if http.content_type_default == 'text/plainx' { println(1) } $else { println(2) } }
+-	@@const k = 1⏎fn main() { $if k == -1 { println(1) } $else { println(2) } }
+-	@@const k = 1⏎fn main() { $if -1 == -1 { println(1) } $else { println(2) } }
+-	@@fn main() { $if $d('a', true) { println(1) } $else { println(2) } }
+-	@@const k = $d('a', 2)⏎fn main() { $if k == 2 { println(1) } $else { println(2) } }
+-	@@import os⏎const b = os.path_separator⏎fn main() { $if b == '/' { println(1) } $else { println(2) } }
+-	@@import os⏎const b = os.path_separator + 'a'⏎fn main() { $if b == '/a' { println(1) } $else { println(2) } }
+-	@@import time⏎fn main() { $if time.days_string == 'MonTueWedThuFriSatSun' { println(1) } $else { println(2) } }
+-	@@const f = 1.5⏎const g = f⏎fn main() { $if g == 1.5 { println(1) } $else { println(2) } }
+-	@@const f = 1.5⏎const g = f == 1.5⏎fn main() { $if g { println(1) } $else { println(2) } }
+-	@@const f = 2⏎const g = f > 1⏎fn main() { $if g { println(1) } $else { println(2) } }
+-	@@const f = 2⏎const g = 'a' !in ['b']⏎fn main() { $if g { println(1) } $else { println(2) } }
+-	@@const g = 1.5 < 2.5⏎fn main() { $if g { println(1) } $else { println(2) } }
+-	@@struct St {⏎mut:⏎a int⏎}⏎fn main() { $for f in St.fields { $if f.name.starts_with('a') { println(1) } $else { println(2) } } }
+-	@@struct St {⏎mut:⏎a int⏎}⏎fn main() { $for f in St.fields { $if f.name.contains('a') { println(1) } $else { println(2) } } }
+-	@@struct St {⏎mut:⏎a int⏎}⏎fn main() { $for f in St.fields { $if f.name.len == 1 { println(1) } $else { println(2) } } }
+-	@@struct St {⏎mut:⏎a int⏎}⏎fn main() { $for f in St.fields { $if f.name.to_upper() == 'A' { println(1) } $else { println(2) } } }
+-	@@struct St {⏎mut:⏎a int⏎}⏎fn main() { $for f in St.fields { $if f.typ is int { println(1) } $else { println(2) } } }
+-	@@struct St {⏎mut:⏎a int⏎}⏎fn main() { $for f in St.fields { $if f.name.all_before('b') == 'a' { println(1) } $else { println(2) } } }
+-	@@struct St {⏎mut:⏎a int⏎}⏎fn main() { $for f in St.fields { $if f.name.trim('b') == 'a' { println(1) } $else { println(2) } } }
+-	@@struct St {⏎mut:⏎a int⏎}⏎fn main() { $for f in St.fields { $if f.name.count('a') == 1 { println(1) } $else { println(2) } } }
+-	@@struct St {⏎mut:⏎a int⏎}⏎fn main() { $for f in St.fields { $if f.name in 'abc' { println(1) } $else { println(2) } } }
+-	@@struct St {⏎mut:⏎a int⏎}⏎fn main() { $for f in St.fields { $if 'a' in f.name { println(1) } $else { println(2) } } }
+-	@@struct St {⏎mut:⏎a int⏎}⏎fn main() { $for f in St.fields { $if f.is_pub { println(1) } $else { println(2) } } }
+-	@@struct St {⏎mut:⏎a int⏎}⏎fn main() { $for f in St.fields { $if !f.is_mut { println(1) } $else { println(2) } } }
+-	@@struct St {⏎mut:⏎a int⏎}⏎fn main() { $for f in St.fields { $if f.indirections == 0 { println(1) } $else { println(2) } } }
+-	@@struct St {⏎mut:⏎a int⏎}⏎fn main() { $for f in St.fields { $if f.name == 'a' && f.typ is int { println(1) } $else { println(2) } } }
+5:41 `FieldData` has no field `nope`	@@struct St {⏎mut:⏎a int⏎}⏎fn main() { $for f in St.fields { $if f.nope == 1 { println(1) } $else { println(2) } } }
+-	@@struct St {⏎mut:⏎a int⏎}⏎fn main() { $for f in St.fields { $if f.name.starts_with('a') && f.is_pub { println(1) } $else { println(2) } } }
+1:20 V does not know this while it compiles: use an `if` without the `$`	@@fn f[T](x T) { $if T.name.contains('a') { println(1) } $else { println(2) } }⏎fn main() { f(1) }
+1:20 V does not know this while it compiles: use an `if` without the `$`	@@fn f[T](x T) { $if T.name.len == 1 { println(1) } $else { println(2) } }⏎fn main() { f(1) }
+1:20 V does not know this while it compiles: ask for the type, as in `$if T is int`	@@fn f[T](x T) { $if T.name == 'int' { println(1) } $else { println(2) } }⏎fn main() { f(1) }
+1:20 V does not compute `T.name + 'x'` while it compiles: use an `if` without the `$`, or write what it gives	@@fn f[T](x T) { $if T.name + 'x' == 'ax' { println(1) } $else { println(2) } }⏎fn main() { f(1) }
+1:20 V does not know this while it compiles: use an `if` without the `$`	@@fn f[T](x T) { $if T.name in 'int' { println(1) } $else { println(2) } }⏎fn main() { f(1) }
+1:27 V does not know this while it compiles: use an `if` without the `$`	@@fn f[T](x T) { $if 'i' in T.name { println(1) } $else { println(2) } }⏎fn main() { f(1) }
+1:20 V does not know this while it compiles: use an `if` without the `$`	@@fn f[T](x T) { $if T.typ == 1 { println(1) } $else { println(2) } }⏎fn main() { f(1) }
+-	@@fn f[T](x T) { $if T.indirections == 0 { println(1) } $else { println(2) } }⏎fn main() { f(1) }
+1:20 V does not know this while it compiles: ask for the type, as in `$if T is int`	@@fn f[T](x T) { $if T == int { println(1) } $else { println(2) } }⏎fn main() { f(1) }
+1:20 V does not know this while it compiles: ask for the type, as in `$if x is int`	@@fn f[T](x T) { $if typeof(x).name == 'int' { println(1) } $else { println(2) } }⏎fn main() { f(1) }
+-	@@fn f[T](x T) { $if T.unaliased_typ is int { println(1) } $else { println(2) } }⏎fn main() { f(1) }
+-	@@fn f[T](x T) { $if T.typ in [int] { println(1) } $else { println(2) } }⏎fn main() { f(1) }
+-	@@fn f[T](x T) { $if T.unaliased_typ in [int] { println(1) } $else { println(2) } }⏎fn main() { f(1) }
+-	@@fn f[T](x T) { $if T.typ in ['int'] { println(1) } $else { println(2) } }⏎fn main() { f(1) }
+-	@@fn f[T](x T) { $if T.key_type is string { println(1) } $else { println(2) } }⏎fn main() { f({'a': 1}) }
+-	@@fn f[T](x T) { $if T.indirections == 1 { println(1) } $else { println(2) } }⏎fn main() { a := 1⏎f(&a) }
+-	@@fn f[T](x T) { $if T.indirections > 0 { println(1) } $else { println(2) } }⏎fn main() { a := 1⏎f(&a) }
+-	@@enum En { a⏎b }⏎fn main() { $for v in En.values { $if v.name == 'a' { println(1) } $else { println(2) } } }
+-	@@enum En { a⏎b }⏎fn main() { $for v in En.values { $if v.value == 0 { println(1) } $else { println(2) } } }
+-	@@struct St {}⏎fn (s St) ab() {}⏎fn main() { $for m in St.methods { $if m.name.starts_with('a') { println(1) } $else { println(2) } } }
+-	@@struct St {}⏎fn (s St) ab() {}⏎fn main() { $for m in St.methods { $if m.return_type is int { println(1) } $else { println(2) } } }
+-	@@struct St {}⏎fn (s St) ab() {}⏎fn main() { $for m in St.methods { $if m.args.len == 0 { println(1) } $else { println(2) } } }
+-	@@struct St {}⏎fn (s St) ab() {}⏎fn main() { $for m in St.methods { $if m.attrs.len == 0 { println(1) } $else { println(2) } } }
+-	@@struct St {}⏎fn (s St) ab() {}⏎fn main() { $for m in St.methods { $if 'a' in m.attrs { println(1) } $else { println(2) } } }
+1:3 unknown attribute `foo`: a struct with `@[attribute]` declares one	@@@[foo: 'bar']⏎struct St {}⏎fn main() { $for a in St.attributes { $if a.name == 'foo' { println(1) } $else { println(2) } } }
+1:3 unknown attribute `foo`: a struct with `@[attribute]` declares one	@@@[foo: 'bar']⏎struct St {}⏎fn main() { $for a in St.attributes { $if a.arg == 'bar' { println(1) } $else { println(2) } } }
+1:3 unknown attribute `foo`: a struct with `@[attribute]` declares one	@@@[foo: 'bar']⏎struct St {}⏎fn main() { $for a in St.attributes { $if a.has_arg { println(1) } $else { println(2) } } }
+-	@@type Su = int | string⏎fn main() { $for v in Su.variants { $if v.typ is int { println(1) } $else { println(2) } } }
+2:43 `VariantData` has no field `name`	@@type Su = int | string⏎fn main() { $for v in Su.variants { $if v.name == 'int' { println(1) } $else { println(2) } } }
+-	@@const x = 2⏎fn main() { $match x { 1, 2 { println(1) } $else { println(2) } } }
+-	@@const x = 2⏎const y = 2⏎fn main() { $match x { y { println(1) } $else { println(2) } } }
+-	@@const x = 2⏎fn main() { $match x { -2 { println(1) } $else { println(2) } } }
+-	@@const x = true⏎fn main() { $match x { true { println(1) } $else { println(2) } } }
+-	@@const x = 1.5⏎fn main() { $match x { 1.5 { println(1) } $else { println(2) } } }
+-	@@const x = 'a'.len⏎fn main() { $match x { 1 { println(1) } $else { println(2) } } }
+-	@@const x = 'abc'[1..]⏎fn main() { $match x { 'bc' { println(1) } $else { println(2) } } }
+-	@@fn f[T](x T) { $match T { int { println(1) } string { println(3) } $else { println(2) } } }⏎fn main() { f(1) }
+-	@@fn f[T](x T) { $match x { int { println(1) } string { println(3) } $else { println(2) } } }⏎fn main() { f(1) }
+-	@@fn main() { x := 1⏎$match x { int { println(1) } string { println(3) } $else { println(2) } } }
+-	@@fn main() { $match @OS { 'linux' { println(1) } 'windows' { println(3) } $else { println(2) } } }
+-	@@fn f[T](x T) { $match T { []int { println(1) } $map { println(3) } $else { println(2) } } }⏎fn main() { f([1]) }
+-	@@struct St { a int }⏎fn main() { $for f in St.fields { $match f.typ { int { println(1) } $else { println(2) } } } }
+-	@@struct St { a int }⏎fn main() { $for f in St.fields { $match f.name { 'a' { println(1) } $else { println(2) } } } }
+-	@@fn f[T]() { $if typeof[T]().idx == typeof[int]().idx { println(1) } $else { println(2) } }⏎fn main() { f[int]() }
+-	@@fn f[T]() { $if typeof[T]().idx == typeof[int]().idx { println(1) } $else { println(2) } }⏎fn main() { f[string]() }
+-	@@fn main() { $if typeof[int]().idx == typeof[int]().idx { println(1) } $else { println(2) } }
+-	@@fn main() { $if typeof[int]().idx != typeof[int]().idx { println(1) } $else { println(2) } }
+-	@@fn main() { $if typeof[int]().idx == typeof[string]().idx { println(1) } $else { println(2) } }
+-	@@fn f[T](x T) { $if (int(typeof(x).idx) >> 16) & 0xff == 0 { println(1) } $else { println(2) } }⏎fn main() { f(1) }
+-	@@fn f[T](x T) { $if (int(typeof(x).idx) >> 16) & 0xff == 1 { println(1) } $else { println(2) } }⏎fn main() { f(1) }
+1:17 V does not know this while it compiles: ask for the type, as in `$if T is int`	@@fn f[T]() { $if typeof[T]().name == 'int' { println(1) } $else { println(2) } }⏎fn main() { f[int]() }
+-	@@fn f[T](x T) { $if (int(typeof(x).idx) >> 16) & 0xff == 0 { println(1) } $else { println(2) } }⏎fn main() { a := 1⏎f(&a) }
+-	@@fn f[T](x T) { $if (int(typeof(x).idx) >> 16) & 0xff == 1 { println(1) } $else { println(2) } }⏎fn main() { a := 1⏎f(&a) }
+-	@@fn f[T](x T) { $if (int(typeof(x).idx) >> 16) &0xff == 0 { println(1) } $else { println(2) } }⏎fn main() { a := 1⏎f(&a) }
+-	@@fn f[T](x T) { $if (int(typeof(x).idx) >> 16) &0xff == 0 { println(1) } $else { println(2) } }⏎fn main() { a := 1⏎f(a) }
+-	@@fn f[T](x T) { $if int(typeof(x).idx) == 8 { println(1) } $else { println(2) } }⏎fn main() { println(typeof(1).idx)⏎a := 1⏎f(a) }
+-	@@fn f[T](x T) { $if typeof(x).idx == 8 { println(1) } $else { println(2) } }⏎fn main() { println(typeof(1).idx)⏎a := 1⏎f(a) }
+-	@@fn f[T](x T) { $if typeof(x).idx != 0 { println(1) } $else { println(2) } }⏎fn main() { println(typeof(1).idx)⏎a := 1⏎f(a) }
+-	@@fn f[T](x T) { $if typeof(x).idx == typeof[int]().idx { println(1) } $else { println(2) } }⏎fn main() { a := 1⏎f(a) }
+-	@@fn f[T](x T) { $if typeof[T]().idx == typeof[[]int]().idx { println(1) } $else { println(2) } }⏎fn main() { a := [1]⏎f(a) }
+-	@@fn f[T](x T) { $if typeof[T]().idx < typeof[int]().idx { println(1) } $else { println(2) } }⏎fn main() { a := [1]⏎f(a) }
+-	@@fn f[T](x T) { $if typeof[int]().idx == typeof[T]().idx && true { println(1) } $else { println(2) } }⏎fn main() { a := 1⏎f(a) }
+-	@@fn f[T](x T) { $if !(typeof[int]().idx == typeof[T]().idx) { println(1) } $else { println(2) } }⏎fn main() { a := 1⏎f(a) }
+1:20 V does not compute this while it compiles: use an `if` without the `$`	@@fn f[T](x T) { $if typeof[T]().indirections == 0 { println(1) } $else { println(2) } }⏎fn main() { a := 1⏎f(a) }
+-	@@struct St { a int⏎b string }⏎fn main() { $for f in St.fields { $if typeof[int]().idx == f.typ { println(1) } $else { println(2) } } }
+-	@@struct St { a int⏎b string }⏎fn main() { $for f in St.fields { $if f.typ.idx == typeof[int]().idx { println(1) } $else { println(2) } } }
+-	@@fn f[T](x T) { $if typeof[T]().idx == 1 { println(1) } $else { println(2) } }⏎fn main() { a := 1⏎f(a) }
+-	@@fn f[T](x T) { $if typeof[T]().idx != 1 { println(1) } $else { println(2) } }⏎fn main() { a := 1⏎f(a) }
+1:20 a `$if` needs a `bool`, not `int`	@@fn f[T](x T) { $if typeof[T]().idx { println(1) } $else { println(2) } }⏎fn main() { a := 1⏎f(a) }
+-	@@fn f[T](x T) { $if typeof[nope]().idx == typeof[T]().idx { println(1) } $else { println(2) } }⏎fn main() { a := 1⏎f(a) }
+-	@@const cc = 8⏎fn main() { $if 0x10 == 0x10 { println(1) } $else { println(2) } }
+-	@@const cc = 8⏎fn main() { $if typeof[int]().idx == 8 { println(1) } $else { println(2) } }
+-	@@const cc = 8⏎fn main() { $if typeof[int]().idx == typeof[int]().idx { println(1) } $else { println(2) } }
+-	@@const cc = 8⏎fn main() { $if typeof[int]().idx == cc { println(1) } $else { println(2) } }
+-	@@const cc = 8⏎fn main() { $if cc == 8 { println(1) } $else { println(2) } }
+-	@@const cc = 8⏎fn main() { $if -1 == -1 { println(1) } $else { println(2) } }
+-	@@const cc = 8⏎fn main() { $if typeof[int]().idx == typeof[zz]().idx { println(1) } $else { println(2) } }
+-	@@const cc = 8⏎fn main() { $if typeof[int]().idx == 8 && cc == 8 { println(1) } $else { println(2) } }
+-	@@const cc = 8⏎fn f[T](x T) { $if 0x10 == 0x10 { println(1) } $else { println(2) } }⏎fn main() { f(1) }
+-	@@const cc = 8⏎fn f[T](x T) { $if typeof[int]().idx == 8 { println(1) } $else { println(2) } }⏎fn main() { f(1) }
+-	@@const cc = 8⏎fn f[T](x T) { $if typeof[int]().idx == typeof[int]().idx { println(1) } $else { println(2) } }⏎fn main() { f(1) }
+2:20 V does not compute `typeof[int]().idx + 1` while it compiles: use an `if` without the `$`, or write what it gives	@@const cc = 8⏎fn f[T](x T) { $if typeof[int]().idx + 1 == 9 { println(1) } $else { println(2) } }⏎fn main() { f(1) }
+2:20 V does not call `int` while it compiles: use an `if` without the `$`	@@const cc = 8⏎fn f[T](x T) { $if int(typeof[int]().idx) == 8 { println(1) } $else { println(2) } }⏎fn main() { f(1) }
+2:20 V takes no parentheses around what a `$if` compares: leave them out	@@const cc = 8⏎fn f[T](x T) { $if (typeof[int]().idx) == 8 { println(1) } $else { println(2) } }⏎fn main() { f(1) }
+-	@@const cc = 8⏎fn f[T](x T) { $if typeof[int]().idx == cc { println(1) } $else { println(2) } }⏎fn main() { f(1) }
+-	@@const cc = 8⏎fn f[T](x T) { $if cc == 8 { println(1) } $else { println(2) } }⏎fn main() { f(1) }
+-	@@const cc = 8⏎fn f[T](x T) { $if -1 == -1 { println(1) } $else { println(2) } }⏎fn main() { f(1) }
+2:20 V does not compute this while it compiles: use an `if` without the `$`	@@const cc = 8⏎fn f[T](x T) { $if typeof[int]().typ == typeof[int]().idx { println(1) } $else { println(2) } }⏎fn main() { f(1) }
+2:41 V does not compute this while it compiles: use an `if` without the `$`	@@const cc = 8⏎fn f[T](x T) { $if typeof[int]().idx == typeof[int]().typ { println(1) } $else { println(2) } }⏎fn main() { f(1) }
+-	@@const cc = 8⏎fn f[T](x T) { $if typeof[int]().idx == typeof[zz]().idx { println(1) } $else { println(2) } }⏎fn main() { f(1) }
+-	@@const cc = 8⏎fn f[T](x T) { $if typeof[int]().idx == 8 && cc == 8 { println(1) } $else { println(2) } }⏎fn main() { f(1) }
+-	@@const cc = 8⏎const dd = typeof[int]().idx⏎fn f[T](x T, w []T) { y := x⏎z := 1⏎mut u := x⏎$if typeof(x).idx == 8 { println(1) } $else { println(2) } }⏎fn main() { f(1, [1]) }
+-	@@const cc = 8⏎const dd = typeof[int]().idx⏎fn f[T](x T, w []T) { y := x⏎z := 1⏎mut u := x⏎$if typeof(y).idx == 8 { println(1) } $else { println(2) } }⏎fn main() { f(1, [1]) }
+6:5 V does not compute this while it compiles: use an `if` without the `$`	@@const cc = 8⏎const dd = typeof[int]().idx⏎fn f[T](x T, w []T) { y := x⏎z := 1⏎mut u := x⏎$if typeof(z).idx == 8 { println(1) } $else { println(2) } }⏎fn main() { f(1, [1]) }
+-	@@const cc = 8⏎const dd = typeof[int]().idx⏎fn f[T](x T, w []T) { y := x⏎z := 1⏎mut u := x⏎$if typeof(x).idx + 1 == 9 { println(1) } $else { println(2) } }⏎fn main() { f(1, [1]) }
+6:5 V does not compute `typeof(z).idx + 1` while it compiles: use an `if` without the `$`, or write what it gives	@@const cc = 8⏎const dd = typeof[int]().idx⏎fn f[T](x T, w []T) { y := x⏎z := 1⏎mut u := x⏎$if typeof(z).idx + 1 == 9 { println(1) } $else { println(2) } }⏎fn main() { f(1, [1]) }
+-	@@const cc = 8⏎const dd = typeof[int]().idx⏎fn f[T](x T, w []T) { y := x⏎z := 1⏎mut u := x⏎$if typeof(y).idx + 1 == 9 { println(1) } $else { println(2) } }⏎fn main() { f(1, [1]) }
+6:5 V does not compute `typeof[T]().idx + 1` while it compiles: use an `if` without the `$`, or write what it gives	@@const cc = 8⏎const dd = typeof[int]().idx⏎fn f[T](x T, w []T) { y := x⏎z := 1⏎mut u := x⏎$if typeof[T]().idx + 1 == 9 { println(1) } $else { println(2) } }⏎fn main() { f(1, [1]) }
+6:5 V does not compute `typeof[[]T]().idx + 1` while it compiles: use an `if` without the `$`, or write what it gives	@@const cc = 8⏎const dd = typeof[int]().idx⏎fn f[T](x T, w []T) { y := x⏎z := 1⏎mut u := x⏎$if typeof[[]T]().idx + 1 > 9 { println(1) } $else { println(2) } }⏎fn main() { f(1, [1]) }
+6:5 V does not call `int` while it compiles: use an `if` without the `$`	@@const cc = 8⏎const dd = typeof[int]().idx⏎fn f[T](x T, w []T) { y := x⏎z := 1⏎mut u := x⏎$if int(typeof[T]().idx) == 8 { println(1) } $else { println(2) } }⏎fn main() { f(1, [1]) }
+6:5 V takes no parentheses around what a `$if` compares: leave them out	@@const cc = 8⏎const dd = typeof[int]().idx⏎fn f[T](x T, w []T) { y := x⏎z := 1⏎mut u := x⏎$if (int(typeof[T]().idx)) == 8 { println(1) } $else { println(2) } }⏎fn main() { f(1, [1]) }
+-	@@const cc = 8⏎const dd = typeof[int]().idx⏎fn f[T](x T, w []T) { y := x⏎z := 1⏎mut u := x⏎$if typeof[T]().idx == cc { println(1) } $else { println(2) } }⏎fn main() { f(1, [1]) }
+6:5 V does not compute `typeof[T]().idx - cc` while it compiles: use an `if` without the `$`, or write what it gives	@@const cc = 8⏎const dd = typeof[int]().idx⏎fn f[T](x T, w []T) { y := x⏎z := 1⏎mut u := x⏎$if typeof[T]().idx - cc == 0 { println(1) } $else { println(2) } }⏎fn main() { f(1, [1]) }
+-	@@const cc = 8⏎const dd = typeof[int]().idx⏎fn f[T](x T, w []T) { y := x⏎z := 1⏎mut u := x⏎$if typeof[T]().idx == 0x8 { println(1) } $else { println(2) } }⏎fn main() { f(1, [1]) }
+6:5 V does not call `i64` while it compiles: use an `if` without the `$`	@@const cc = 8⏎const dd = typeof[int]().idx⏎fn f[T](x T, w []T) { y := x⏎z := 1⏎mut u := x⏎$if i64(typeof[T]().idx) == 8 { println(1) } $else { println(2) } }⏎fn main() { f(1, [1]) }
+6:5 V does not call `u32` while it compiles: use an `if` without the `$`	@@const cc = 8⏎const dd = typeof[int]().idx⏎fn f[T](x T, w []T) { y := x⏎z := 1⏎mut u := x⏎$if u32(typeof[T]().idx) == 8 { println(1) } $else { println(2) } }⏎fn main() { f(1, [1]) }
+-	@@const cc = 8⏎const dd = typeof[int]().idx⏎fn f[T](x T, w []T) { y := x⏎z := 1⏎mut u := x⏎$if typeof(w).idx + 1 > 9 { println(1) } $else { println(2) } }⏎fn main() { f(1, [1]) }
+-	@@const cc = 8⏎const dd = typeof[int]().idx⏎fn f[T](x T, w []T) { y := x⏎z := 1⏎mut u := x⏎$if typeof(w).idx > 9 { println(1) } $else { println(2) } }⏎fn main() { f(1, [1]) }
+6:5 V does not compute this while it compiles: use an `if` without the `$`	@@const cc = 8⏎const dd = typeof[int]().idx⏎fn f[T](x T, w []T) { y := x⏎z := 1⏎mut u := x⏎$if typeof(w.len).idx == 8 { println(1) } $else { println(2) } }⏎fn main() { f(1, [1]) }
+6:5 V does not compute this while it compiles: use an `if` without the `$`	@@const cc = 8⏎const dd = typeof[int]().idx⏎fn f[T](x T, w []T) { y := x⏎z := 1⏎mut u := x⏎$if typeof(x + 1).idx == 8 { println(1) } $else { println(2) } }⏎fn main() { f(1, [1]) }
+-	@@const cc = 8⏎const dd = typeof[int]().idx⏎fn f[T](x T, w []T) { y := x⏎z := 1⏎mut u := x⏎$if typeof(x).idx + typeof(x).idx == 16 { println(1) } $else { println(2) } }⏎fn main() { f(1, [1]) }
+6:5 V does not compute `typeof[T]().idx + 1` while it compiles: use an `if` without the `$`, or write what it gives	@@const cc = 8⏎const dd = typeof[int]().idx⏎fn f[T](x T, w []T) { y := x⏎z := 1⏎mut u := x⏎$if typeof[T]().idx + 1 == cc { println(1) } $else { println(2) } }⏎fn main() { f(1, [1]) }
+-	@@const cc = 8⏎const dd = typeof[int]().idx⏎fn f[T](x T, w []T) { y := x⏎z := 1⏎mut u := x⏎$if typeof[T]().idx == 8.0 { println(1) } $else { println(2) } }⏎fn main() { f(1, [1]) }
+-	@@const cc = 8⏎const dd = typeof[int]().idx⏎fn f[T](x T, w []T) { y := x⏎z := 1⏎mut u := x⏎$if 1 in [1, 2] { println(1) } $else { println(2) } }⏎fn main() { f(1, [1]) }
+-	@@const cc = 8⏎const dd = typeof[int]().idx⏎fn f[T](x T, w []T) { y := x⏎z := 1⏎mut u := x⏎$if cc in [1, 8] { println(1) } $else { println(2) } }⏎fn main() { f(1, [1]) }
+-	@@const cc = 8⏎const dd = typeof[int]().idx⏎fn f[T](x T, w []T) { y := x⏎z := 1⏎mut u := x⏎$if typeof[T]().idx == `a` { println(1) } $else { println(2) } }⏎fn main() { f(1, [1]) }
+6:5 V does not compute `typeof[T]().idx >> 1` while it compiles: use an `if` without the `$`, or write what it gives	@@const cc = 8⏎const dd = typeof[int]().idx⏎fn f[T](x T, w []T) { y := x⏎z := 1⏎mut u := x⏎$if typeof[T]().idx >> 1 == 4 { println(1) } $else { println(2) } }⏎fn main() { f(1, [1]) }
+-	@@const cc = 8⏎const dd = typeof[int]().idx⏎fn f[T](x T, w []T) { y := x⏎z := 1⏎mut u := x⏎$if typeof(u).idx == 8 { println(1) } $else { println(2) } }⏎fn main() { f(1, [1]) }
+6:5 V does not compute this while it compiles: use an `if` without the `$`	@@const cc = 8⏎const dd = typeof[int]().idx⏎fn f[T](x T, w []T) { y := x⏎z := 1⏎mut u := x⏎$if typeof[T]().unaliased_typ == 8 { println(1) } $else { println(2) } }⏎fn main() { f(1, [1]) }
+6:5 V does not compute this while it compiles: use an `if` without the `$`	@@const cc = 8⏎const dd = typeof[int]().idx⏎fn f[T](x T, w []T) { y := x⏎z := 1⏎mut u := x⏎$if typeof(1).idx == 8 { println(1) } $else { println(2) } }⏎fn main() { f(1, [1]) }
+6:22 the value of `dd` is not known while the program is compiled: use an `if` without the `$`	@@const cc = 8⏎const dd = typeof[int]().idx⏎fn f[T](x T, w []T) { y := x⏎z := 1⏎mut u := x⏎$if typeof(x).idx == dd { println(1) } $else { println(2) } }⏎fn main() { f(1, [1]) }
+3:20 `g` must return `!` to propagate an error	@@fn re(a int) !int { return 1 }⏎fn g() { mut a := [1, 2]⏎a.sort(|x, y| re(x)! < re(y)!)⏎println(a) }⏎fn main() { g() }
+3:20 `g` must return `!` to propagate an error	@@fn re(a int) !int { return 1 }⏎fn g() int { mut a := [1, 2]⏎a.sort(|x, y| re(x)! < re(y)!)⏎return 1 }⏎fn main() { g() }
+3:20 `g` must return `?` to propagate an option	@@fn re(a int) ?int { return 1 }⏎fn g() ! { mut a := [1, 2]⏎a.sort(|x, y| re(x)? < re(y)?)⏎println(a) }⏎fn main() { g()! }
+3:34 this lambda is for something that takes no error: say here what to do then, with `or { ... }`	@@fn re(a int) !int { return 1 }⏎fn g() ! { mut a := [1, 2]⏎a.sort_with_compare(|x, y| re(*x)!)⏎println(a) }⏎fn main() { g()! }
+1:22 only an `unsafe` block can make a reference of a number	@@fn g() ! { mut a := [&int(1), &int(2)]⏎a.sort(|x, y| *x < *y)⏎println(a.len) }⏎fn main() { g()! }
+2:8 `sort` needs a `bool` for each pair of elements, not `int`	@@fn g() ! { mut a := [1, 2]⏎a.sort(|x, y| x)⏎println(a.len) }⏎fn main() { g()! }
+2:8 `sort` gives two elements to its function, which takes 1	@@fn g() ! { mut a := [1, 2]⏎a.sort(|x| x < 1)⏎println(a.len) }⏎fn main() { g()! }
+2:44 expected a value of type `bool`	@@fn re(a int) !int { return 1 }⏎fn f() { println([1].filter(|x| re(x) or { return } == 1)) }⏎fn main() { f() }
+3:27 expected a value of type `int`	@@fn re(a int) !int { return 1 }⏎fn t(a fn (int) int) { println(a(1)) }⏎fn f() { t(|x| re(x) or { return }) }⏎fn main() { f() }
+3:34 return value: expected `int`, not `string`	@@fn re(a int) !int { return 1 }⏎fn t(a fn (int) int) { println(a(1)) }⏎fn f() { t(|x| re(x) or { return 'a' }) }⏎fn main() { f() }
+2:59 `break` outside of a loop	@@fn re(a int) !int { return 1 }⏎fn f() { for a in [1, 2] { println([1].map(|x| re(x) or { break })) } }⏎fn main() { f() }
+2:59 `continue` outside of a loop	@@fn re(a int) !int { return 1 }⏎fn f() { for a in [1, 2] { println([1].map(|x| re(x) or { continue })) } }⏎fn main() { f() }
+3:13 V takes no type arguments before the name of a function of a type: write `St.g`	@@struct St[T] { a T }⏎fn St.g[T](a T) { println(a) }⏎fn main() { St[int].g(1) }
+2:9 unexpected `.`, expected `(`	@@struct St[T] { a T }⏎fn St[T].g(a T) { println(a) }⏎fn main() { St[int].g(1) }
+3:13 V takes no type arguments before the name of a function of a type: write `St.g`	@@struct St[T] { a T }⏎fn St.g(a int) { println(a) }⏎fn main() { St[int].g(1) }
+3:21 `St[int]` has no static function `nope`	@@struct St[T] { a T }⏎fn (s St[T]) g() {}⏎fn main() { St[int].nope(1) }
+3:26 `break` outside of a loop	@@fn re(a int) !int { return 1 }⏎fn f() { for a in [1, 2] { mut b := [1, 2]⏎b.sort(|x, y| re(x) or { break } < re(y) or { continue })⏎println(b) } }⏎fn main() { f() }
+3:53 `break` outside of a loop	@@fn re(a int) !int { return 1 }⏎fn t(a fn (int)) { a(1) }⏎fn f() { for a in [1, 2] { t(|x| println(re(x) or { break })) } }⏎fn main() { f() }
+3:57 `break` outside of a loop	@@fn re(a int) !int { return 1 }⏎fn t(a fn (int)) { a(1) }⏎fn f() { lo: for a in [1, 2] { t(|x| println(re(x) or { break lo })) } }⏎fn main() { f() }
+2:67 `break` outside of a loop	@@fn re(a int) !int { return 1 }⏎fn f() { for a in [1, 2] { println([1].map(|x| [1].map(re(x) or { break }))) } }⏎fn main() { f() }
+3:62 `break` outside of a loop	@@fn re(a int) !int { return 1 }⏎fn t(a fn (int)) { a(1) }⏎fn f() { for a in [1, 2] { t(fn (x int) { println(re(x) or { break }) }) } }⏎fn main() { f() }
+3:27 this lambda has to give a value: say which one here	@@fn re(a int) !int { return 1 }⏎fn t[T](a fn (int) T) { println(a(1)) }⏎fn f() { t(|x| re(x) or { return }) }⏎fn main() { f() }
+3:30 expected a value of type `int`	@@fn re(a int) !int { return 1 }⏎fn t[T](b T, a fn (T) T) { println(a(b)) }⏎fn f() { t(1, |x| re(x) or { return }) }⏎fn main() { f() }
+3:30 this lambda has to give a value: say which one here	@@fn re(a int) !int { return 1 }⏎fn t[T, U](b T, a fn (T) U) { println(a(b)) }⏎fn f() { t(1, |x| re(x) or { return }) }⏎fn main() { f() }
+3:60 this lambda has to give a value: say which one here	@@import arrays⏎fn re(a int) !int { return 1 }⏎fn f() { println(arrays.map_indexed([1], |i, x| re(x) or { return })) }⏎fn main() { f() }
+4:13 V takes no type arguments before the name of a function of a type: write `St.g`	@@import rand⏎struct St[T] { a T }⏎fn St.g[T](a T) { println(a) }⏎fn main() { St[int].g[int](1) }
+3:18 V takes no type arguments before the name of a function of a type: write `St.g`	@@struct St[T] { a T }⏎fn St.g[T](a T) St[T] { return St[T]{a} }⏎fn main() { x := St[int].g(1)⏎println(x) }
+3:21 V takes no type arguments before the name of a function of a type: write `St.g`, when `T` is `int`	@@struct St[T] { a T }⏎fn St.g[T](a T) St[T] { return St[T]{a} }⏎fn h[T](a T) { x := St[T].g(a)⏎println(x) }⏎fn main() { h(1) }
+3:18 V takes no type arguments before the name of a function of a type: write `Su.g`	@@type Su[T] = T | string⏎fn Su.g[T](a T) Su[T] { return Su[T](a) }⏎fn main() { x := Su[int].g(1)⏎println(x) }
+3:18 V only calls `St[int].g`, which has type parameters: it is no value	@@struct St[T] { a T }⏎fn St.g[T](a T) { println(a) }⏎fn main() { f := St[int].g⏎f(1) }
+3:18 V takes no type arguments before the name of a function of a type: write `St.g`	@@struct St[T] { a T }⏎fn St.g(a int) { println(a) }⏎fn main() { f := St[int].g⏎f(1) }
+3:21 V only calls `St.g`, which has type parameters: it is no value	@@struct St[T] { a T }⏎fn St.g[T](a T) { println(a) }⏎fn main() { [1].map(St.g[int]) }
+2:23 write what of `St` the `$for` goes through, such as `St.fields`	@@struct St { a int }⏎fn main() { $for n in St { println(n) } }
+3:11 write what of `s` the `$for` goes through, such as `s.fields`	@@struct St { a int }⏎fn main() { s := St{}⏎$for n in s { println(n) } }
+1:26 this is a value, and the `$match` is for a type	@@fn main() { $match int { 1 { println(1) } $else { } } }
+1:26 this is a value, and the `$match` is for a type	@@fn main() { $match int { `1` { println(1) } $else { } } }
+1:20 V does not know what this text has inside while it compiles: use a `match` without the `$`	@@fn main() { $match 'a${1}' { 'a1' { println(1) } $else { } } }
+1:20 undefined name `x`	@@fn main() { $match x { 1 { println(1) } $else { } } }
+2:25 a range of `int` cannot have a `rune` in it	@@const start = 1⏎fn main() { match `2` { start...`9` { println(1) } else {} } }
+1:33 `or` value: expected `int`, not `string`, when `T` is `int`	@@fn f[T](x ?T) T { return x or { 'a' } }⏎fn main() { println(f[int](1)) }
+3:21 `arrays.sum` does not work when `T` is `St`: `+=` cannot be applied to `main.St` and `main.St`	@@import arrays⏎struct St {}⏎fn main() { println(arrays.sum([St{}])!) }
+4:1 `h.insert` does not work when `T` is `St`: `main.St` does not define `<`	@@import datatypes⏎struct St {}⏎fn main() { mut h := datatypes.MinHeap[St]{}⏎h.insert(St{})⏎println(h.len()) }
+2:24 `a` is a field of the values of `Na`, not of the type: write it after one of them	@@interface Na { a int }⏎fn main() { println(Na.a) }
+3:18 `f` is a method of the values of `St`: call it on one of them, when `T` is `St`	@@struct St {}⏎fn (s St) f() {}⏎fn g[T](x T) { T.f(x) }⏎fn main() { g(St{}) }
+1:23 undefined module `int`	@@fn main() { println([]int.len) }
+1:32 undefined module `int`	@@fn main() { println(map[string]int.len) }
+1:23 the type `int` has no `parse`, when `T` is `int`	@@fn g[T]() { println(T.parse(1)) }⏎fn main() { g[int]() }
+1:23 `a` is a field of the values of `St`, not of the type: write it after one of them, when `T` is `St`	@@fn g[T]() { println(T.a(1)) }⏎struct St { a int }⏎fn main() { g[St]() }
+1:23 the type `string` has no `parse`, when `T` is `string`	@@fn g[T]() { println(T.parse('1')) }⏎fn main() { g[string]() }
+2:23 `St` has no static function `parse`, when `T` is `St`	@@struct St {}⏎fn g[T]() { println(T.parse('1')) }⏎fn main() { g[St]() }
+3:18 `h` is a method of the values of `St`: call it on one of them, when `T` is `St`	@@struct St {}⏎fn (s St) h() {}⏎fn g[T](x T) { T.h(x) }⏎fn main() { g(St{}) }
+2:23 a type has no `a`: it has `name`, `idx`, `typ` and `indirections`	@@struct St { a int }⏎fn g[T]() { println(T.a) }⏎fn main() { g[St]() }
+2:23 `a` is a field of the values of `St`, not of the type: write it after one of them, when `T` is `St`	@@struct St { a int }⏎fn g[T]() { println(T.a()) }⏎fn main() { g[St]() }
+3:20 a type has no `h`: it has `name`, `idx`, `typ` and `indirections`	@@struct St { a int }⏎fn (s St) h() {}⏎fn g[T]() { a := T.h⏎println(a) }⏎fn main() { g[St]() }
+3:23 a type has no `a`: it has `name`, `idx`, `typ` and `indirections`	@@enum En { a⏎b }⏎fn g[T]() { println(T.a) }⏎fn main() { g[En]() }
+2:6 the value of `x` is not known while the program is compiled: use a constant, or an `if` without the `$`	@@fn main() { x := 1 + 2⏎ $if x == 3 { println(1) } $else { println(2) } }
+1:17 V only takes a part of a text while it compiles if it says where it begins, as in `[0..n]`	@@fn main() { $if 'abc'[..1] == 'a' { println(1) } $else { println(2) } }
+1:17 V takes no element of anything while it compiles: use an `if` without the `$`	@@fn main() { $if 'abc'[1] == `b` { println(1) } $else { println(2) } }
+1:17 V only takes a part of a text while it compiles, and where it begins and ends has to be known: use an `if` without the `$`	@@fn main() { $if 'abc'[-1..] == 'c' { println(1) } $else { println(2) } }
+1:17 V only takes a part of a text while it compiles, and where it begins and ends has to be known: use an `if` without the `$`	@@fn main() { $if 'abc'#[-1..] == 'c' { println(1) } $else { println(2) } }
+1:17 V only takes a part of a text while it compiles, and where it begins and ends has to be known: use an `if` without the `$`	@@fn main() { $if 'abc'[0 + 1..] == 'bc' { println(1) } $else { println(2) } }
+1:17 V takes no element of anything while it compiles: use an `if` without the `$`	@@fn main() { $if 'a,b'.split(',')[0] == 'a' { println(1) } $else { println(2) } }
+1:17 V only takes a part of a text while it compiles, and where it begins and ends has to be known: use an `if` without the `$`	@@fn main() { $if 'a,b'.split(',')[1..] == ['b'] { println(1) } $else { println(2) } }
+1:17 V takes no element of anything while it compiles: use an `if` without the `$`	@@fn main() { $if ['a', 'b'][0] == 'a' { println(1) } $else { println(2) } }
+1:24 V only looks for a value while it compiles in a list that is written here, or in a text	@@fn main() { $if 'a' in 'a,b'.split(',') { println(1) } $else { println(2) } }
+1:17 V only takes a part of a text while it compiles, and where it begins and ends has to be known: use an `if` without the `$`	@@fn main() { $if 'abc'[1..2..3] == 'b' { println(1) } $else { println(2) } }
+2:24 V only looks for a value while it compiles in a list that is written here, or in a text	@@const l = ['a']⏎fn main() { $if 'a' in l { println(1) } $else { println(2) } }
+2:12 V only looks for a value while it compiles in a list that is written here, or in a text	@@fn main() { l := ['a']⏎$if 'a' in l { println(1) } $else { println(2) } }
+1:17 V takes no parentheses around what a `$if` compares: leave them out	@@fn main() { $if ('abc') == 'abc' { println(1) } $else { println(2) } }
+1:17 V compares numbers as they are written while it compiles: `1_000` and `1000` are not the same for it	@@fn main() { $if 1_000 == 1000 { println(1) } $else { println(2) } }
+1:17 V compares numbers as they are written while it compiles: `0x10` and `16` are not the same for it	@@fn main() { $if 0x10 == 16 { println(1) } $else { println(2) } }
+1:17 V does not compare what this gives: give it a name first, as in `const name = $env('HOME')`	@@fn main() { $if $env('HOME') == '' { println(1) } $else { println(2) } }
+1:17 V does not compare what this gives: give it a name first, as in `const name = $env('NOPE')`	@@fn main() { $if $env('NOPE') == '' { println(1) } $else { println(2) } }
+1:17 V does not compare what this gives: give it a name first, as in `const name = $d('a', 2)`	@@fn main() { $if $d('a', 2) == 2 { println(1) } $else { println(2) } }
+2:17 the value of `os.args` is not known while the program is compiled: use an `if` without the `$`	@@import os⏎fn main() { $if os.args == [] { println(1) } $else { println(2) } }
+2:17 module `os` has no `nope`	@@import os⏎fn main() { $if os.nope == 1 { println(1) } $else { println(2) } }
+2:17 of a module, V only knows the constants while it compiles: use an `if` without the `$`	@@import os⏎fn main() { $if os.getpid == 1 { println(1) } $else { println(2) } }
+2:17 the value of `os.wd_at_startup` is not known while the program is compiled: use an `if` without the `$`	@@import os⏎fn main() { $if os.wd_at_startup == 'a' { println(1) } $else { println(2) } }
+2:17 the value of `time.second` is not known while the program is compiled: use an `if` without the `$`	@@import time⏎fn main() { $if time.second == 1 { println(1) } $else { println(2) } }
+3:17 the value of `g` is not known while the program is compiled: use an `if` without the `$`	@@const f = 2⏎const g = 1 in [1]⏎fn main() { $if g { println(1) } $else { println(2) } }
+5:39 V does not know this while it compiles: ask for the type, as in `$if f.typ is int`	@@struct St {⏎mut:⏎a int⏎}⏎fn main() { $for f in St.fields { $if f.typ.name == 'int' { println(1) } $else { println(2) } } }
+5:48 undefined name `int`	@@struct St {⏎mut:⏎a int⏎}⏎fn main() { $for f in St.fields { $if f.typ == int { println(1) } $else { println(2) } } }
+1:20 V does not know this while it compiles: ask for the type, as in `$if T !is int`	@@fn f[T](x T) { $if T.name != 'int' || T is int { println(1) } $else { println(2) } }⏎fn main() { f(1) }
+2:50 undefined name `int`	@@type Su = int | string⏎fn main() { $for v in Su.variants { $if v.typ == int { println(1) } $else { println(2) } } }
+2:24 a `$match` does not look for what is in a range: write all the values, with a comma between them	@@const x = 2⏎fn main() { $match x { 1...3 { println(1) } $else { println(2) } } }
+2:24 a `$match` does not look for what is in a range: write all the values, with a comma between them	@@const x = 'b'⏎fn main() { $match x { 'a'...'c' { println(1) } $else { println(2) } } }
+2:24 a `$match` does not look for what is in a range: write all the values, with a comma between them	@@const x = `b`⏎fn main() { $match x { `a`...`c` { println(1) } $else { println(2) } } }
+1:24 a `$match` does not look for what is in a range: write all the values, with a comma between them	@@fn main() { $match 2 { 1...3 { println(1) } $else { println(2) } } }
+2:24 a `$match` only looks for what is written there as it is, or for a constant: write what `1 + 1` gives	@@const x = 2⏎fn main() { $match x { 1 + 1 { println(1) } $else { println(2) } } }
+2:24 a `$match` only looks for what is written there as it is, or for a constant: write what `!false` gives	@@const x = true⏎fn main() { $match x { !false { println(1) } $else { println(2) } } }
+2:24 this is a type, and the `$match` is for a value	@@const x = 2⏎fn main() { $match x { int { println(1) } $else { println(2) } } }
+2:24 V compares numbers as they are written while it compiles: `0x2` and `2` are not the same for it	@@const x = 0x2⏎fn main() { $match x { 2 { println(1) } $else { println(2) } } }
+2:24 this is a `string`, and `x` is a `int`	@@const x = 2⏎fn main() { $match x { 'a' { println(1) } $else { println(2) } } }
+2:24 a `$match` only looks for what is written there as it is, or for a constant: write what `(2)` gives	@@const x = 2⏎fn main() { $match x { (2) { println(1) } $else { println(2) } } }
+2:22 this is a `string`, and `x` is a `int`	@@const x = 2⏎fn main() { $if x == 'a' { println(1) } $else { println(2) } }
+2:22 this is a `int`, and `x` is a `string`	@@const x = 'a'⏎fn main() { $if x == 1 { println(1) } $else { println(2) } }
+2:22 this is a `bool`, and `x` is a `string`	@@const x = 'a'⏎fn main() { $if x == true { println(1) } $else { println(2) } }
+2:23 this is a `int`, and `x` is a `string`	@@const x = 'a'⏎fn main() { $if x in [1] { println(1) } $else { println(2) } }
+2:23 this is a `string`, and `x` is a `int`	@@const x = 1⏎fn main() { $if x in ['1'] { println(1) } $else { println(2) } }
+2:22 this is a `string`, and `x` is a `int`	@@const x = 2⏎fn main() { $if x == '2' { println(1) } $else { println(2) } }
+4:20 the value of `x` is not known while the program is compiled: use a `match` without the `$`	@@enum En { a⏎b }⏎const x = En.a⏎fn main() { $match x { .a { println(1) } $else { println(2) } } }
+1:17 V does not know this while it compiles: ask for the type, as in `$if int is int`	@@fn main() { $if typeof[int]().name == 'int' { println(1) } $else { println(2) } }
+2:17 V takes no parentheses around what a `$if` compares: leave them out	@@const cc = 8⏎fn main() { $if (1 + 2) == 3 { println(1) } $else { println(2) } }
+2:17 V takes no parentheses around what a `$if` compares: leave them out	@@const cc = 8⏎fn main() { $if (7 & 3) == 3 { println(1) } $else { println(2) } }
+2:17 V takes no parentheses around what a `$if` compares: leave them out	@@const cc = 8⏎fn main() { $if (7 &3) == 3 { println(1) } $else { println(2) } }
+2:17 V does not call `int` while it compiles: use an `if` without the `$`	@@const cc = 8⏎fn main() { $if int(3) == 3 { println(1) } $else { println(2) } }
+2:17 V does not call `i64` while it compiles: use an `if` without the `$`	@@const cc = 8⏎fn main() { $if i64(3) == 3 { println(1) } $else { println(2) } }
+2:17 V compares numbers as they are written while it compiles: `0x10` and `16` are not the same for it	@@const cc = 8⏎fn main() { $if 0x10 == 16 { println(1) } $else { println(2) } }
+2:17 V does not call `int` while it compiles: use an `if` without the `$`	@@const cc = 8⏎fn main() { $if int(typeof[int]().idx) == 8 { println(1) } $else { println(2) } }
+2:17 V takes no parentheses around what a `$if` compares: leave them out	@@const cc = 8⏎fn main() { $if (typeof[int]().idx) == 8 { println(1) } $else { println(2) } }
+2:17 V does not look for the number of a type in a list while it compiles: compare it with each one, with `==`	@@const cc = 8⏎fn main() { $if typeof[int]().idx in [8] { println(1) } $else { println(2) } }
+2:38 this is a `string`, and `typeof[int]().idx` is a `int`	@@const cc = 8⏎fn main() { $if typeof[int]().idx == 'a' { println(1) } $else { println(2) } }
+2:20 V takes no parentheses around what a `$if` compares: leave them out	@@const cc = 8⏎fn f[T](x T) { $if (1 + 2) == 3 { println(1) } $else { println(2) } }⏎fn main() { f(1) }
+2:20 V does not call `int` while it compiles: use an `if` without the `$`	@@const cc = 8⏎fn f[T](x T) { $if int(3) == 3 { println(1) } $else { println(2) } }⏎fn main() { f(1) }
+2:20 V compares numbers as they are written while it compiles: `0x10` and `16` are not the same for it	@@const cc = 8⏎fn f[T](x T) { $if 0x10 == 16 { println(1) } $else { println(2) } }⏎fn main() { f(1) }
+2:20 V does not look for the number of a type in a list while it compiles: compare it with each one, with `==`	@@const cc = 8⏎fn f[T](x T) { $if typeof[int]().idx in [8] { println(1) } $else { println(2) } }⏎fn main() { f(1) }
+6:5 V does not look for the number of a type in a list while it compiles: compare it with each one, with `==`	@@const cc = 8⏎const dd = typeof[int]().idx⏎fn f[T](x T, w []T) { y := x⏎z := 1⏎mut u := x⏎$if typeof[T]().idx in [8] { println(1) } $else { println(2) } }⏎fn main() { f(1, [1]) }
+5:5 the value of `dd` is not known while the program is compiled: use an `if` without the `$`	@@struct St {}⏎const cc = 8⏎const dd = typeof[int]().idx⏎fn main() { z := 8⏎$if dd == 8 { println(1) } $else { println(2) } }
+5:26 the value of `dd` is not known while the program is compiled: use an `if` without the `$`	@@struct St {}⏎const cc = 8⏎const dd = typeof[int]().idx⏎fn main() { z := 8⏎$if typeof[int]().idx == dd { println(1) } $else { println(2) } }
+3:18 V only calls `St.g`, which has type parameters: it is no value	@@struct St[T] { a T }⏎fn St.g[T](a T) { println(a) }⏎fn main() { f := St.g[int]⏎f(1) }
+3:18 V only calls `St.g`, which has type parameters: it is no value	@@struct St {}⏎fn St.g[T](a T) { println(a) }⏎fn main() { f := St.g[int]⏎f(1) }
+4:15 V only calls `St.g`, which has type parameters: it is no value	@@struct St {}⏎fn St.g[T](a T) int { return 1 }⏎fn t(a fn (int) int) { println(a(1)) }⏎fn main() { t(St.g[int]) }
+4:15 V only calls `St.g`, which has type parameters: it is no value	@@struct St {}⏎fn St.g[T](a T) int { return 1 }⏎fn t(a fn (int) int) { println(a(1)) }⏎fn main() { t(St.g) }
+1:30 V only calls `St.g`, which has type parameters: it is no value	@@struct St { a fn (int) int = St.g[int] }⏎fn St.g[T](a T) int { return 1 }⏎fn main() { println(St{}.a(1)) }
+3:22 V only calls `St.g`, which has type parameters: it is no value	@@struct St {}⏎fn St.g[T](a T) int { return 1 }⏎fn main() { println((St.g[int])(1)) }
+1:20 `linux` is a flag: ask for it with `$if linux`	@@fn main() { $match linux { 'linux' { println(1) } $else { } } }
+1:20 undefined name `time`	@@fn main() { $match time { 'linux' { println(1) } $else { } } }
+1:20 undefined name `nope`	@@fn main() { $match nope { 'linux' { println(1) } $else { } } }
+2:20 a `$match` only knows the constants of this module: use a `match` without the `$`	@@import os⏎fn main() { $match os.args { 'a' { println(os.args) } $else { } } }
+2:20 module `os` has no `nope`	@@import os⏎fn main() { $match os.nope { 'a' { println(os.args) } $else { } } }
+2:20 a `$match` only knows the constants of this module: use a `match` without the `$`	@@import os⏎fn main() { $match os.path_separator { '/' { println(1) } $else { } } }
+2:20 a `$match` only knows the constants of this module: use a `match` without the `$`	@@import os⏎fn main() { $match os.path_separator { '/' { println(os.args) } $else { println(2) } } }
+3:8 the value of `x` is not known while the program is compiled: use a constant, or `match` without the `$`	@@enum En { a }⏎fn main() { x := i64(1)⏎$match x { 1 { println(1) } $else { println(2) } } }
+3:8 the value of `x` is not known while the program is compiled: use a constant, or `match` without the `$`	@@enum En { a }⏎fn main() { x := u8(1)⏎$match x { 1 { println(1) } $else { println(2) } } }
+3:20 the value of `x` is not known while the program is compiled: use a `match` without the `$`	@@enum En { a }⏎const x = 'a b'.split(' ')[0]⏎fn main() { $match x { 'a' { println(1) } $else { println(2) } } }
+3:8 the value of `x` is not known while the program is compiled: use a constant, or `match` without the `$`	@@enum En { a }⏎fn main() { x := 'a b'.split(' ')[0]⏎$match x { 'a' { println(1) } $else { println(2) } } }
+3:8 the value of `x` is not known while the program is compiled: use a constant, or `match` without the `$`	@@enum En { a }⏎fn main() { x := 'ab'[0]⏎$match x { `a` { println(1) } $else { println(2) } } }
+3:20 the value of `x` is not known while the program is compiled: use a `match` without the `$`	@@enum En { a }⏎const x = 'ab'[..1]⏎fn main() { $match x { 'a' { println(1) } $else { println(2) } } }
+3:8 the value of `x` is not known while the program is compiled: use a constant, or `match` without the `$`	@@enum En { a }⏎fn main() { x := 'ab'[..1]⏎$match x { 'a' { println(1) } $else { println(2) } } }
+3:20 the value of `x` is not known while the program is compiled: use a `match` without the `$`	@@enum En { a }⏎const x = '${1}'⏎fn main() { $match x { '1' { println(1) } $else { println(2) } } }
+3:8 the value of `x` is not known while the program is compiled: use a constant, or `match` without the `$`	@@enum En { a }⏎fn main() { x := '${1}'⏎$match x { '1' { println(1) } $else { println(2) } } }
+3:20 the value of `x` is not known while the program is compiled: use a `match` without the `$`	@@enum En { a }⏎const x = 'a'.repeat(2)⏎fn main() { $match x { 'aa' { println(1) } $else { println(2) } } }
+3:8 the value of `x` is not known while the program is compiled: use a constant, or `match` without the `$`	@@enum En { a }⏎fn main() { x := 'a'.repeat(2)⏎$match x { 'aa' { println(1) } $else { println(2) } } }
+3:20 the value of `x` is not known while the program is compiled: use a `match` without the `$`	@@enum En { a }⏎const x = 'a'.str()⏎fn main() { $match x { 'a' { println(1) } $else { println(2) } } }
+3:8 the value of `x` is not known while the program is compiled: use a constant, or `match` without the `$`	@@enum En { a }⏎fn main() { x := 'a'.str()⏎$match x { 'a' { println(1) } $else { println(2) } } }
+3:20 the value of `x` is not known while the program is compiled: use a `match` without the `$`	@@enum En { a }⏎const x = 1.str()⏎fn main() { $match x { '1' { println(1) } $else { println(2) } } }
+3:20 the value of `x` is not known while the program is compiled: use a `match` without the `$`	@@enum En { a }⏎const x = string('a')⏎fn main() { $match x { 'a' { println(1) } $else { println(2) } } }
+3:5 the value of `x` is not known while the program is compiled: use a constant, or an `if` without the `$`	@@enum En { a }⏎fn main() { x := -1⏎$if x == -1 { println(1) } $else { println(2) } }
+3:5 the value of `x` is not known while the program is compiled: use a constant, or an `if` without the `$`	@@enum En { a }⏎fn main() { x := -1.5⏎$if x == -1.5 { println(1) } $else { println(2) } }
+3:5 the value of `x` is not known while the program is compiled: use a constant, or an `if` without the `$`	@@enum En { a }⏎fn main() { x := i64(1)⏎$if x == 1 { println(1) } $else { println(2) } }
+3:5 the value of `x` is not known while the program is compiled: use a constant, or an `if` without the `$`	@@enum En { a }⏎fn main() { x := u8(1)⏎$if x == 1 { println(1) } $else { println(2) } }
+3:5 the value of `x` is not known while the program is compiled: use a constant, or an `if` without the `$`	@@enum En { a }⏎fn main() { x := 'a b'.split(' ')[0]⏎$if x == 'a' { println(1) } $else { println(2) } }
+3:5 the value of `x` is not known while the program is compiled: use a constant, or an `if` without the `$`	@@enum En { a }⏎fn main() { x := 'ab'[0]⏎$if x == `a` { println(1) } $else { println(2) } }
+3:5 the value of `x` is not known while the program is compiled: use a constant, or an `if` without the `$`	@@enum En { a }⏎fn main() { x := 'ab'[..1]⏎$if x == 'a' { println(1) } $else { println(2) } }
+1:21 unknown attribute `nope`: a struct with `@[attribute]` declares one	@@struct St { a int @[nope] }⏎fn main() { $for x in St.fields { $if x.attrs.contains('nope') { println(1) } $else { println(2) } } }
+1:21 unknown attribute `nope`: a struct with `@[attribute]` declares one	@@struct St { a int @[nope] }⏎fn main() { $for x in St.fields { $if 'nope' in x.attrs { println(1) } $else { println(2) } } }
+1:21 unknown attribute `nope`: a struct with `@[attribute]` declares one	@@struct St { a int @[nope] }⏎fn main() { $for x in St.fields { $if x.attrs.len == 1 { println(1) } $else { println(2) } } }
+1:21 unknown attribute `nope`: a struct with `@[attribute]` declares one	@@struct St { a int @[nope] }⏎fn main() { $for x in St.fields { $if x.attrs[0] == 'nope' { println(1) } $else { println(2) } } }
+2:22 V does not know what this text has inside while it compiles: use an `if` without the `$`	@@const x = 'a'⏎fn main() { $if x == '${1}' { println(1) } $else { println(2) } }
+18:5 the condition of a `$if` is a flag, a type or a comparison	@@struct St { a bool }⏎fn fo() bool { return true }⏎const cb = true⏎const cn = 1⏎const cs = 'a'⏎const cf = fo()⏎const cst = St{ a: true }⏎const cl = [true]⏎fn main() { lb := true⏎ln := 1⏎lf := fo()⏎lst := St{ a: true }⏎ll := [true]⏎mut mb := true⏎mb = true⏎_ = [lb, lf, lst.a, ll[0], mb]⏎_ = ln⏎$if 1 { println(1) } $else { println(2) } }
+18:5 the condition of a `$if` is a flag, a type or a comparison	@@struct St { a bool }⏎fn fo() bool { return true }⏎const cb = true⏎const cn = 1⏎const cs = 'a'⏎const cf = fo()⏎const cst = St{ a: true }⏎const cl = [true]⏎fn main() { lb := true⏎ln := 1⏎lf := fo()⏎lst := St{ a: true }⏎ll := [true]⏎mut mb := true⏎mb = true⏎_ = [lb, lf, lst.a, ll[0], mb]⏎_ = ln⏎$if none { println(1) } $else { println(2) } }
+18:5 the condition of a `$if` is a flag, a type or a comparison	@@struct St { a bool }⏎fn fo() bool { return true }⏎const cb = true⏎const cn = 1⏎const cs = 'a'⏎const cf = fo()⏎const cst = St{ a: true }⏎const cl = [true]⏎fn main() { lb := true⏎ln := 1⏎lf := fo()⏎lst := St{ a: true }⏎ll := [true]⏎mut mb := true⏎mb = true⏎_ = [lb, lf, lst.a, ll[0], mb]⏎_ = ln⏎$if nil { println(1) } $else { println(2) } }
+18:5 the condition of a `$if` is a flag, a type or a comparison	@@struct St { a bool }⏎fn fo() bool { return true }⏎const cb = true⏎const cn = 1⏎const cs = 'a'⏎const cf = fo()⏎const cst = St{ a: true }⏎const cl = [true]⏎fn main() { lb := true⏎ln := 1⏎lf := fo()⏎lst := St{ a: true }⏎ll := [true]⏎mut mb := true⏎mb = true⏎_ = [lb, lf, lst.a, ll[0], mb]⏎_ = ln⏎$if St { println(1) } $else { println(2) } }
+18:5 the condition of a `$if` is a flag, a type or a comparison	@@struct St { a bool }⏎fn fo() bool { return true }⏎const cb = true⏎const cn = 1⏎const cs = 'a'⏎const cf = fo()⏎const cst = St{ a: true }⏎const cl = [true]⏎fn main() { lb := true⏎ln := 1⏎lf := fo()⏎lst := St{ a: true }⏎ll := [true]⏎mut mb := true⏎mb = true⏎_ = [lb, lf, lst.a, ll[0], mb]⏎_ = ln⏎$if int { println(1) } $else { println(2) } }
+18:5 the condition of a `$if` is a flag, a type or a comparison	@@struct St { a bool }⏎fn fo() bool { return true }⏎const cb = true⏎const cn = 1⏎const cs = 'a'⏎const cf = fo()⏎const cst = St{ a: true }⏎const cl = [true]⏎fn main() { lb := true⏎ln := 1⏎lf := fo()⏎lst := St{ a: true }⏎ll := [true]⏎mut mb := true⏎mb = true⏎_ = [lb, lf, lst.a, ll[0], mb]⏎_ = ln⏎$if bool { println(1) } $else { println(2) } }
+18:5 a `$if` asks for the type of a type parameter or a variable, not of a constant	@@struct St { a bool }⏎fn fo() bool { return true }⏎const cb = true⏎const cn = 1⏎const cs = 'a'⏎const cf = fo()⏎const cst = St{ a: true }⏎const cl = [true]⏎fn main() { lb := true⏎ln := 1⏎lf := fo()⏎lst := St{ a: true }⏎ll := [true]⏎mut mb := true⏎mb = true⏎_ = [lb, lf, lst.a, ll[0], mb]⏎_ = ln⏎$if cb is bool { println(1) } $else { println(2) } }
+18:5 a `$if` asks for the type of a type parameter or a variable, not of a constant	@@struct St { a bool }⏎fn fo() bool { return true }⏎const cb = true⏎const cn = 1⏎const cs = 'a'⏎const cf = fo()⏎const cst = St{ a: true }⏎const cl = [true]⏎fn main() { lb := true⏎ln := 1⏎lf := fo()⏎lst := St{ a: true }⏎ll := [true]⏎mut mb := true⏎mb = true⏎_ = [lb, lf, lst.a, ll[0], mb]⏎_ = ln⏎$if cn is int { println(1) } $else { println(2) } }
+18:5 a `$if` asks for the type of a type parameter or a variable: keep this in one first	@@struct St { a bool }⏎fn fo() bool { return true }⏎const cb = true⏎const cn = 1⏎const cs = 'a'⏎const cf = fo()⏎const cst = St{ a: true }⏎const cl = [true]⏎fn main() { lb := true⏎ln := 1⏎lf := fo()⏎lst := St{ a: true }⏎ll := [true]⏎mut mb := true⏎mb = true⏎_ = [lb, lf, lst.a, ll[0], mb]⏎_ = ln⏎$if fo() is bool { println(1) } $else { println(2) } }
+18:5 the condition of a `$if` is a flag, a type or a comparison	@@struct St { a bool }⏎fn fo() bool { return true }⏎const cb = true⏎const cn = 1⏎const cs = 'a'⏎const cf = fo()⏎const cst = St{ a: true }⏎const cl = [true]⏎fn main() { lb := true⏎ln := 1⏎lf := fo()⏎lst := St{ a: true }⏎ll := [true]⏎mut mb := true⏎mb = true⏎_ = [lb, lf, lst.a, ll[0], mb]⏎_ = ln⏎$if unsafe { true } { println(1) } $else { println(2) } }
+18:5 the condition of a `$if` is a flag, a type or a comparison	@@struct St { a bool }⏎fn fo() bool { return true }⏎const cb = true⏎const cn = 1⏎const cs = 'a'⏎const cf = fo()⏎const cst = St{ a: true }⏎const cl = [true]⏎fn main() { lb := true⏎ln := 1⏎lf := fo()⏎lst := St{ a: true }⏎ll := [true]⏎mut mb := true⏎mb = true⏎_ = [lb, lf, lst.a, ll[0], mb]⏎_ = ln⏎$if if true { true } else { false } { println(1) } $else { println(2) } }
+2:22 a `$if` asks for the type of a type parameter or a variable: keep this in one first	@@struct St { a int }⏎fn f[T](x []T) { $if x[0] is int { println(1) } $else { println(2) } }⏎fn main() { f([1]) }
+1:17 undefined name `os`	@@fn main() { $if os is string { println(1) } $else { println(2) } }
+1:17 a `$if` asks for the type of a type parameter or a variable: keep this in one first	@@fn main() { $if true is string { println(1) } $else { println(2) } }
+1:17 a `$if` asks for the type of a type parameter or a variable: keep this in one first	@@fn main() { $if 1 is int { println(1) } $else { println(2) } }
+1:17 a `$if` asks for the type of a type parameter or a variable: keep this in one first	@@fn main() { $if 'a' is string { println(1) } $else { println(2) } }
+2:17 a `$if` asks for the type of a type parameter or a variable, not of a constant	@@const x = 1⏎fn main() { $if x is int { println(1) } $else { println(2) } }
+2:17 a `$if` asks for the type of a type parameter or a variable, not of a constant	@@const x = 'a'⏎fn main() { $if x is string { println(1) } $else { println(2) } }
+3:33 this calls the method `str` that it is in, and never ends: use the fields of `f`	@@interface La { name string }⏎struct St { name string }⏎fn (f St) str() string { return La(f).str() }⏎fn main() { println(St{}) }
+3:33 this calls the method `str` that it is in, and never ends: use the fields of `f`	@@interface La { str() string }⏎struct St { name string }⏎fn (f St) str() string { return La(f).str() }⏎fn main() { println(St{}) }
+4:36 this calls the method `str` that it is in, and never ends: use the fields of `f`	@@interface La { name string }⏎fn (l La) str() string { return 'La(${l.name})' }⏎struct St { name string }⏎fn (f St) str() string { return '${La(f)}' }⏎fn main() { println(St{}) }
+4:34 this calls the method `str` that it is in, and never ends: use the fields of `f`	@@interface La { name string }⏎fn (l La) str() string { return 'La(${l.name})' }⏎struct St { name string }⏎fn (f St) str() string { println(La(f))⏎return '' }⏎fn main() { println(St{}) }
+3:34 this calls the method `str` that it is in, and never ends: use the fields of `f`	@@interface La { name string }⏎struct St { name string }⏎fn (f St) str() string { println(La(f))⏎return '' }⏎fn main() { println(St{}) }
+3:34 this calls the method `str` that it is in, and never ends: use the fields of `f`	@@interface La { name string }⏎struct St { name string }⏎fn (f St) str() string { println(f)⏎return '' }⏎fn main() { println(St{}) }
+4:9 this calls the method `str` that it is in, and never ends: use the fields of `f`	@@interface La { name string }⏎struct St { name string }⏎fn (f St) str() string { a := La(f)⏎println(a)⏎return '' }⏎fn main() { println(St{}) }
+3:35 this calls the method `str` that it is in, and never ends: use the fields of `f`	@@interface La { name string }⏎struct St { name string }⏎fn (f St) str() string { print('${La(f)}')⏎return '' }⏎fn main() { println(St{}) }
+1:6 `Al` uses the type parameter `T`, and has to declare it: `Al[T]`	@@type Al = map[string]T⏎fn main() { a := Al{}⏎println(a.len) }
+1:6 `Al` uses the type parameter `T`, and has to declare it: `Al[T]`	@@type Al = map[T]string⏎fn main() { a := Al{}⏎println(a.len) }
+1:6 `Al` uses the type parameter `T`, and has to declare it: `Al[T]`	@@type Al = []T⏎fn main() { a := Al{}⏎println(a.len) }
+1:6 `Al` uses the type parameter `T`, and has to declare it: `Al[T]`	@@type Al = [4]T⏎fn main() { a := Al{}⏎println(a.len) }
+1:6 `Al` uses the type parameter `T`, and has to declare it: `Al[T]`	@@type Al = T⏎fn main() { a := Al{}⏎println(a) }
+1:6 `Al` uses the type parameter `T`, and has to declare it: `Al[T]`	@@type Al = ?T⏎fn main() { println(1) }
+1:6 `Al` uses the type parameter `T`, and has to declare it: `Al[T]`	@@type Al = &T⏎fn main() { println(1) }
+1:6 `Al` uses the type parameter `T`, and has to declare it: `Al[T]`	@@type Al = chan T⏎fn main() { println(1) }
+1:6 this type needs its type parameters: `Al[T]`	@@type Al = fn (T)⏎fn main() { println(1) }
+1:25 unknown type `Nope`	@@type Al = [4]map[string]Nope⏎fn main() { a := Al{}⏎println(a.len) }
+1:22 unknown type `Nope`	@@type Al = map[string]Nope⏎fn main() { a := Al{}⏎println(a.len) }
+1:14 unknown type `Nope`	@@type Al = [4]Nope⏎fn main() { a := Al{}⏎println(a.len) }
+3:61 `datatypes.new_bloom_filter_fast[string]` expects 1 argument, got 0	@@import datatypes⏎fn h(s string) u32 { return 1 }⏎fn main() { mut b := datatypes.new_bloom_filter_fast[string]()⏎b.add('a')⏎println(b.exists('a')) }
+1:8 cannot find module `json`	@@import json⏎struct St { a int }⏎fn main() { s := json.decode(St, '{}')!⏎println(json.encode(s)) }
+11:9 `arrays.carray_to_varray[int]` can only be called in an `unsafe` block	@@import arrays⏎fn main() { a := [1.5]⏎println(arrays.sum(a)!)⏎println(arrays.binary_search(a, 1.5)!)⏎println(arrays.lower_bound(a, 1.0)!)⏎println(arrays.merge(a, a))⏎println(arrays.group[f64](a, a))⏎mut b := [1, 2]⏎arrays.rotate_left(mut b, 1)⏎println(b)⏎println(arrays.carray_to_varray[int](unsafe { b.data }, 2)) }
+2:27 module `sync` has no `new_pool_processor`	@@import sync⏎fn main() { mut p := sync.new_pool_processor(callback: fn (mut p sync.PoolProcessor, i int, w int) voidptr { x := p.get_item[string](i)⏎println(x)⏎return sync.no_result })⏎p.work_on_items(['a'])⏎println(p.get_results[int]()) }
+5:13 a value that is written in the call has no reference: keep it in a variable, and pass that	@@import benchmark⏎import os⏎fn main() { mut f := os.create('x')!⏎f.write_struct(Po{})!⏎f.write_raw(1)!⏎mut p := Po{}⏎f.read_struct(mut p)!⏎println(f.read_raw[Po]()!) }⏎struct Po { a int }
+2:21 `strconv.v_sprintf` can only be called in an `unsafe` block	@@import strconv⏎fn main() { println(strconv.v_sprintf('%d', 1)) }
+4:25 function `orm.struct_meta` is private	@@import orm⏎struct Us { id int @[primary; sql: serial]⏎n string }⏎fn main() { println(orm.struct_meta[Us]()) }
+1:26 unknown type `Nope`	@@fn main() { $match int { Nope { println(1) } $else { } } }
+3:8 the value of `x` is not known while the program is compiled: use a constant, or a `match` without the `$`	@@struct St { a int }⏎fn main() { x := St{}⏎$match x.a { 1 { println(1) } $else { } } }
+3:8 the value of `x` is not known while the program is compiled: use a constant, or a `match` without the `$`	@@struct St { a int }⏎fn main() { x := St{}⏎$match x.b { 1 { println(1) } $else { } } }
+3:8 the value of `x` is not known while the program is compiled: use a constant, or a `match` without the `$`	@@struct St { a int }⏎fn main() { x := St{ a: 1 }⏎$match x.a { 1 { println(1) } $else { println(2) } } }
+2:24 this is a type, and the `$match` is for a value	@@const x = 1⏎fn main() { $match x { int { println(1) } $else { println(2) } } }
+2:20 a `$match` only knows the constants of this module: use a `match` without the `$`	@@import time⏎fn main() { $match time.second { 1000000000 { println(1) } $else { println(2) } } }
+1:20 `linux` is a flag: ask for it with `$if linux`	@@fn main() { $match linux { true { println(1) } $else { println(2) } } }
+3:24 V compares numbers as they are written while it compiles: `0x10` and `16` are not the same for it	@@enum En { a }⏎const x = 0x10⏎fn main() { $match x { 16 { println(1) } $else { println(2) } } }
+3:12 V compares numbers as they are written while it compiles: `0x10` and `16` are not the same for it	@@enum En { a }⏎fn main() { x := 0x10⏎$match x { 16 { println(1) } $else { println(2) } } }
+3:24 V compares numbers as they are written while it compiles: `1_000` and `1000` are not the same for it	@@enum En { a }⏎const x = 1_000⏎fn main() { $match x { 1000 { println(1) } $else { println(2) } } }
+3:17 the value of `x` is not known while the program is compiled: use an `if` without the `$`	@@enum En { a }⏎const x = -1⏎fn main() { $if x == -1 { println(1) } $else { println(2) } }
+2:12 V only looks for a value while it compiles in a list that is written here, or in a text	@@fn main() { x := ['a']⏎$if 'a' in x { println(1) } $else { println(2) } }
+2:24 V only looks for a value while it compiles in a list that is written here, or in a text	@@const x = ['a']⏎fn main() { $if 'a' in x { println(1) } $else { println(2) } }
+3:10 V only looks for a value while it compiles in a list that is written here, or in a text	@@fn main() { x := ['a']⏎y := 'a'⏎$if y in x { println(1) } $else { println(2) } }
+2:17 V takes no element of anything while it compiles: use an `if` without the `$`	@@const x = 'ab'⏎fn main() { $if x[0] == `a` { println(1) } $else { println(2) } }
+2:17 V only takes a part of a text while it compiles if it says where it begins, as in `[0..n]`	@@const x = 'ab'⏎fn main() { $if x[..1] == 'a' { println(1) } $else { println(2) } }
+2:5 V only takes a part of a text while it compiles if it says where it begins, as in `[0..n]`	@@fn main() { x := 'ab'⏎$if x[..1] == 'a' { println(1) } $else { println(2) } }
+2:5 V takes no element of anything while it compiles: use an `if` without the `$`	@@fn main() { x := 'ab'⏎$if x[0] == `a` { println(1) } $else { println(2) } }
+1:17 V takes no element of anything while it compiles: use an `if` without the `$`	@@fn main() { $if @OS[0] == `l` { println(1) } $else { println(2) } }
+1:17 V does not compare what this gives: give it a name first, as in `const name = $env('A')`	@@fn main() { $if $env('A') == 'linux' { println(1) } $else { println(2) } }
+1:17 V does not compare what this gives: give it a name first, as in `const name = $d('A', 1)`	@@fn main() { $if $d('A', 1) == 1 { println(1) } $else { println(2) } }
+2:5 V takes no element of anything while it compiles: use an `if` without the `$`	@@fn main() { x := [true]⏎$if x[0] { println(1) } $else { println(2) } }
+2:5 a `$if` needs a `bool`, not `int`	@@fn main() { x := 1⏎$if x { println(1) } $else { println(2) } }
+2:17 a `$if` needs a `bool`, not `int`	@@const x = 1⏎fn main() { $if x { println(1) } $else { println(2) } }
+2:17 a `$if` needs a `bool`, not `string`	@@const x = 'a'⏎fn main() { $if x { println(1) } $else { println(2) } }
+2:17 V takes no element of anything while it compiles: use an `if` without the `$`	@@const x = [1]⏎fn main() { $if x[0] == 1 { println(1) } $else { println(2) } }
+18:5 a `$if` needs a `bool`, not `int`	@@struct St { a bool }⏎fn fo() bool { return true }⏎const cb = true⏎const cn = 1⏎const cs = 'a'⏎const cf = fo()⏎const cst = St{ a: true }⏎const cl = [true]⏎fn main() { lb := true⏎ln := 1⏎lf := fo()⏎lst := St{ a: true }⏎ll := [true]⏎mut mb := true⏎mb = true⏎_ = [lb, lf, lst.a, ll[0], mb]⏎_ = ln⏎$if cn { println(1) } $else { println(2) } }
+18:5 a `$if` needs a `bool`, not `string`	@@struct St { a bool }⏎fn fo() bool { return true }⏎const cb = true⏎const cn = 1⏎const cs = 'a'⏎const cf = fo()⏎const cst = St{ a: true }⏎const cl = [true]⏎fn main() { lb := true⏎ln := 1⏎lf := fo()⏎lst := St{ a: true }⏎ll := [true]⏎mut mb := true⏎mb = true⏎_ = [lb, lf, lst.a, ll[0], mb]⏎_ = ln⏎$if cs { println(1) } $else { println(2) } }
+18:5 a `$if` needs a `bool`, not `int`	@@struct St { a bool }⏎fn fo() bool { return true }⏎const cb = true⏎const cn = 1⏎const cs = 'a'⏎const cf = fo()⏎const cst = St{ a: true }⏎const cl = [true]⏎fn main() { lb := true⏎ln := 1⏎lf := fo()⏎lst := St{ a: true }⏎ll := [true]⏎mut mb := true⏎mb = true⏎_ = [lb, lf, lst.a, ll[0], mb]⏎_ = ln⏎$if ln { println(1) } $else { println(2) } }
+18:5 `mb` is `mut`, so its value is not known while the program is compiled	@@struct St { a bool }⏎fn fo() bool { return true }⏎const cb = true⏎const cn = 1⏎const cs = 'a'⏎const cf = fo()⏎const cst = St{ a: true }⏎const cl = [true]⏎fn main() { lb := true⏎ln := 1⏎lf := fo()⏎lst := St{ a: true }⏎ll := [true]⏎mut mb := true⏎mb = true⏎_ = [lb, lf, lst.a, ll[0], mb]⏎_ = ln⏎$if mb { println(1) } $else { println(2) } }
+18:6 a `$if` needs a `bool`, not `int`	@@struct St { a bool }⏎fn fo() bool { return true }⏎const cb = true⏎const cn = 1⏎const cs = 'a'⏎const cf = fo()⏎const cst = St{ a: true }⏎const cl = [true]⏎fn main() { lb := true⏎ln := 1⏎lf := fo()⏎lst := St{ a: true }⏎ll := [true]⏎mut mb := true⏎mb = true⏎_ = [lb, lf, lst.a, ll[0], mb]⏎_ = ln⏎$if !cn { println(1) } $else { println(2) } }
+18:6 unexpected `{`, expected a condition	@@struct St { a bool }⏎fn fo() bool { return true }⏎const cb = true⏎const cn = 1⏎const cs = 'a'⏎const cf = fo()⏎const cst = St{ a: true }⏎const cl = [true]⏎fn main() { lb := true⏎ln := 1⏎lf := fo()⏎lst := St{ a: true }⏎ll := [true]⏎mut mb := true⏎mb = true⏎_ = [lb, lf, lst.a, ll[0], mb]⏎_ = ln⏎$if  { println(1) } $else { println(2) } }
+18:5 a `$if` asks for the type of a type parameter or a variable, not of a constant	@@struct St { a bool }⏎fn fo() bool { return true }⏎const cb = true⏎const cn = 1⏎const cs = 'a'⏎const cf = fo()⏎const cst = St{ a: true }⏎const cl = [true]⏎fn main() { lb := true⏎ln := 1⏎lf := fo()⏎lst := St{ a: true }⏎ll := [true]⏎mut mb := true⏎mb = true⏎_ = [lb, lf, lst.a, ll[0], mb]⏎_ = ln⏎$if cl is []bool { println(1) } $else { println(2) } }
+18:5 a `$if` asks for the type of a type parameter or a variable, not of a constant	@@struct St { a bool }⏎fn fo() bool { return true }⏎const cb = true⏎const cn = 1⏎const cs = 'a'⏎const cf = fo()⏎const cst = St{ a: true }⏎const cl = [true]⏎fn main() { lb := true⏎ln := 1⏎lf := fo()⏎lst := St{ a: true }⏎ll := [true]⏎mut mb := true⏎mb = true⏎_ = [lb, lf, lst.a, ll[0], mb]⏎_ = ln⏎$if cs is string && cn { println(1) } $else { println(2) } }
+2:20 a `$if` asks for the type of a type parameter or a variable: keep this in one first	@@struct St { a int }⏎fn f(x []St) { $if x[0] is St { println(1) } $else { println(2) } }⏎fn main() { f([St{}]) }
+2:17 a `$if` asks for the type of a type parameter or a variable, not of a constant	@@const x = [1]⏎fn main() { $if x is []int { println(1) } $else { println(2) } }
+2:17 a `$if` asks for the type of a type parameter or a variable, not of a constant	@@const x = [1]⏎fn main() { $if x is $array { println(1) } $else { println(2) } }

@@ -874,6 +874,16 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 				}
 				c.payload(x, &m, call)
 			}
+			if _, near := x.X.(*syntax.Ident); near && call && m.ofValue() && (c.plain() || c.given != nil) { // V takes it with a module
+				c.errorf(x.Sel, "no-member", "`"+m.Name+"` is a method of the values of `"+c.fmt(t.T)+"`: call it on one of them")
+			}
+			if of, ok := x.X.(*syntax.Index); ok && m.Obj != nil && m.Obj.Kind != VariantObj && (c.plain() || c.given != nil) {
+				if m.ofValue() {
+					c.errorf(x.Sel, "no-member", "`"+m.Name+"` is a method of the values of `"+c.fmt(t.T)+"`: call it on one of them")
+				} else {
+					c.errorf(of, "no-member", "V takes no type arguments before the name of a function of a type: write `"+c.text(of.X)+"."+m.Name+"`")
+				}
+			}
 			if b, ok := t.T.(*Basic); ok && !call && b != String && m.Method && c.plain() {
 				c.errorf(x.Sel, "no-member", "a method of `"+c.fmt(b)+"` can only be called: write a function that does it")
 			}
@@ -888,7 +898,7 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 			}
 			return m.Type, &m
 		}
-		if !call && c.ofValues(x, t.T, name) {
+		if f != present && c.ofValues(x, t.T, name) {
 			return nil, nil
 		}
 		if n, ok := t.T.(*Named); ok && f == absent && !c.memberElsewhere(n, name) {
@@ -908,7 +918,7 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 			case o.Lang == "" && !o.Unsure && c.plain():
 				c.noMember(x, x.Sel, "no-member", "the type `"+c.fmt(t.T)+"` has no `"+name+"`")
 			}
-		} else if b, basic := t.T.(*Basic); basic && f != present && !call && c.plain() {
+		} else if b, basic := t.T.(*Basic); basic && f != present && (c.plain() || c.given != nil && call) {
 			c.noMember(x, x.Sel, "no-member", "the type `"+c.fmt(b)+"` has no `"+name+"`")
 		}
 		if _, generic := t.T.(*TypeParam); generic && !call {
@@ -1539,7 +1549,7 @@ func (c *checker) moduleMember(x *syntax.Selector, m *moduleRef, name string) Ty
 func (c *checker) index(x *syntax.Index) Type {
 	asked := c.asked == x
 	c.typeArgs, c.recvArgs = x, nil
-	sure := c.sure == x || asked
+	sure, called := c.sure == x || asked, c.callee == x.X
 	c.typeless(x.X)
 	xt := c.expr(x.X, nil)
 	fixed := c.recvArgs
@@ -1575,6 +1585,9 @@ func (c *checker) index(x *syntax.Index) Type {
 			return t // of a variable, or the parameters are those of the receiver
 		}
 		c.paramsOf(x, o)
+		if sel, ok := x.X.(*syntax.Selector); ok && !called && ofType(o) && len(c.tparams) == 0 { // in a generic function it does
+			c.noInstance(x, sel)
+		}
 		m, params := map[string]Type{}, o.TypeParams()
 		at := 0
 		if o.Kind == MethodObj { // those of the receiver may come before
@@ -1932,7 +1945,7 @@ func (c *checker) postfix(x *syntax.Postfix) Type {
 			return inner
 		}
 	}
-	if c.fn != nil && known(c.fn.ret) {
+	if c.fn != nil && (known(c.fn.ret) || c.fn.lambda) {
 		ret := c.option(c.fn.ret)
 		_, fallible := unwrap(ret)
 		other := isOption(ret) != isOption(t)
@@ -1962,6 +1975,10 @@ func (c *checker) mustReturn(x *syntax.Postfix, t Type) {
 	what := "`!` to propagate an error"
 	if isOption(t) {
 		what = "`?` to propagate an option"
+	}
+	if c.fn.lambda {
+		c.errorf(syntax.Span{P: int32(x.End() - 1), E: int32(x.End())}, "propagate", "this lambda is for something that takes no "+what[len("`!` to propagate an "):]+": say here what to do then, with `or { ... }`")
+		return
 	}
 	c.errorf(syntax.Span{P: int32(x.End() - 1), E: int32(x.End())}, "propagate", "`"+c.fn.name+"` must return "+what)
 }
@@ -2535,7 +2552,7 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer *
 				if got == IntLit {
 					c.inRange(f.X, ft, toPass)
 				}
-				c.uncopied(f.X, ft, "copied")
+				c.uncopiedField(f.X, ft)
 				c.clonesSlice(f.X, ft, field.Mut)
 				c.numberForPointer(f.X, ft, got)
 				c.staysInside(f.X, ft, o)
@@ -2645,7 +2662,7 @@ func (c *checker) fieldValue(f *syntax.Arg, n *Named, infer *inferred, arg bool)
 			c.assign(f.X, m.Type, got, "field `"+m.Name+"`")
 		}
 		c.holdsConstant(f.X, m.Obj)
-		c.uncopied(f.X, m.Type, "copied")
+		c.uncopiedField(f.X, m.Type)
 		if o := c.w.decl(c.pkg, n); o != nil && !arg { // V does not look at those of a call
 			c.staysInside(f.X, m.Type, o)
 			c.clonesSlice(f.X, m.Type, m.Obj != nil && m.Obj.Mut)
@@ -3073,8 +3090,18 @@ func (c *checker) lambda(x *syntax.Lambda, want Type) Type {
 		c.mute++
 		defer func() { c.mute-- }()
 	}
-	old := c.fn
-	c.fn = &fnInfo{name: "lambda", main: true, lost: old != nil && old.lost, optional: old != nil && old.optional}
+	loops, labels := c.loops, c.labels
+	defer func() { c.loops, c.labels = loops, labels }()
+	c.loops, c.labels = 0, nil
+	old, inside := c.fn, c.sorts == syntax.Expr(x) && c.fn != nil
+	c.fn = &fnInfo{name: "lambda", main: w == nil || old == nil || old.main, lambda: true, lost: old != nil && old.lost, optional: old != nil && old.optional}
+	if w != nil && known(w.Ret) {
+		c.fn.ret = w.Ret
+	}
+	c.fn.gives = w != nil && w.Ret != Void
+	if inside {
+		c.fn = old
+	}
 	var ret Type
 	if w != nil && known(w.Ret) && w.Ret != Void {
 		ret = w.Ret
@@ -3811,6 +3838,15 @@ func (c *checker) promote(x *syntax.Binary, a, b Type) Type {
 			return F32
 		}
 		return F64
+	}
+	for _, wide := range []Type{U128, I128} {
+		if ua != wide && ub != wide {
+			continue
+		}
+		if _, alias := a.(*Named); alias && (ua != U128 && ua != I128 || isFloat(ub)) {
+			return a
+		}
+		return wide
 	}
 	switch { // another name for a float stays if it is the first one
 	case isFloat(ua):
