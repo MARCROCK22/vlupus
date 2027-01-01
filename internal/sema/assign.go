@@ -77,6 +77,13 @@ func (c *checker) lets(to Type, r *Result, what string) bool {
 	return false
 }
 
+// readsAs reports whether the code is in an `unsafe` block, where a pointer to a number can be given
+// for one to another kind of number. All of them can if any is true.
+func (c *checker) readsAs(to, from *Pointer, any bool) bool {
+	t, f := c.under(to.Elem), c.under(from.Elem)
+	return c.unsafe > 0 && isNumber(t) && isNumber(f) && (any || t != Char && f != Char && (isFloat(t) || !isFloat(f)))
+}
+
 // byReference reports whether V takes the address of x by itself where a pointer
 // is expected.
 func (c *checker) byReference(x syntax.Expr, to, from Type, what string) bool {
@@ -93,7 +100,7 @@ func (c *checker) byReference(x syntax.Expr, to, from Type, what string) bool {
 		return true // that of a `mut` parameter is a pointer to a pointer
 	}
 	if f, both := c.under(from).(*Pointer); both && !c.isPtr(p.Elem) && !c.isPtr(f.Elem) && !c.refers(p, f) {
-		return c.unsafe > 0 && what == "assignment" && isNumber(c.under(p.Elem)) && isNumber(c.under(f.Elem))
+		return c.readsAs(p, f, what == "assignment")
 	}
 	elem := deref(p)
 	if inner, wrapped := unwrap(elem); wrapped {
@@ -127,6 +134,32 @@ func (c *checker) byReference(x syntax.Expr, to, from Type, what string) bool {
 		}
 	}
 	return c.isReference(x) || c.fromInterface(x)
+}
+
+// misread reports whether a value of type from, whose address V would give to a function that takes
+// a to, is a number that is not stored like the one that the function reads there.
+func (c *checker) misread(to, from Type) bool {
+	p, ok := c.under(to).(*Pointer)
+	if !ok || c.unsafe > 0 || c.unit.File.Translated {
+		return false
+	}
+	a, b := stored(c.under(p.Elem)), stored(c.under(from))
+	return a != 0 && b != 0 && a != b
+}
+
+// stored tells how a number is in memory: two that are the same there can be read through a pointer
+// to the other. It is 0 for what is not a number, or for one that is only written.
+func stored(t Type) int {
+	num, bits := numeric(t)
+	switch {
+	case num == notNumber || t == IntLit || t == FloatLit:
+		return 0
+	case t == Int || t == Isize || t == Usize:
+		return 1
+	case num == float:
+		return bits + 1
+	}
+	return bits
 }
 
 func isListType(x syntax.Expr) bool { _, ok := x.(*syntax.ArrayType); return ok }

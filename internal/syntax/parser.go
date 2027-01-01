@@ -459,6 +459,10 @@ func (p *parser) attr(names int) (a *Attr, closed bool) {
 	if p.k() == RBrack {
 		p.errorAt(start, p.tok().End, "there is no attribute between the brackets")
 	}
+	if t := p.tok(); t.Kind == Dollar && p.peek(1).Kind == KwIf {
+		p.errorAt(t.Pos, t.End, "the condition of an attribute has no `$`: `@[if linux]`")
+		p.next()
+	}
 	conditional := p.k() == KwIf // and all of it is the condition
 	for p.k() != RBrack && p.k() != EOF {
 		if p.nl() {
@@ -493,7 +497,14 @@ func (p *parser) attr(names int) (a *Attr, closed bool) {
 			p.i += 2
 		}
 		if p.k() == LParen {
+			var given []string // names of what is between the parentheses
 			for p.k() != RParen && p.k() != EOF && !p.startsDecl() {
+				if t := p.tok(); t.Kind == Name && p.peek(1).Kind == Colon {
+					if slices.Contains(given, p.text(t)) {
+						p.errorAt(t.Pos, t.End, "`"+p.text(t)+"` is already there")
+					}
+					given = append(given, p.text(t))
+				}
 				p.next()
 			}
 			p.got(RParen)
@@ -836,6 +847,9 @@ func (p *parser) topLevel() Stmt {
 				p.errorAt(t.Pos, t.End, "the name of a module goes in the line of `module`")
 			}
 			m.Name = p.name("module name")
+			if strings.HasPrefix(m.Name.Name, "@") {
+				p.errorAt(m.Name.P, m.Name.E, "the name of a module has no `@`")
+			}
 			if p.k() == Dot && !p.nl() {
 				p.unexpected("the end of the line: a module is declared without those that it is in")
 				for p.k() == Dot && !p.nl() {
@@ -1149,7 +1163,9 @@ func (p *parser) comptimeFields(field func()) {
 
 // isForeign reports whether a name is that of another language, which goes before the names
 // of it.
-func isForeign(name string) bool { return name == "C" || name == "JS" || name == "WASM" }
+func isForeign(name string) bool {
+	return name == "C" || name == "JS" || name == "WASM" || name == "WASI"
+}
 
 // lang returns the language that a name begins with, and what is between them: JS.Foo
 // for JS.Foo.bar. The name becomes the last one.
@@ -2607,7 +2623,9 @@ func (p *parser) anyStmt() Stmt {
 		d := &Defer{}
 		if p.k() == LParen { // defer(fn) { }
 			p.next()
-			if t := p.tok(); !p.got(KwFn) && p.k() != RParen {
+			if t := p.tok(); p.got(KwFn) {
+				d.Fn = true
+			} else if p.k() != RParen {
 				p.errorAt(t.Pos, t.End, "a `defer` runs at the end of its block, or of the function with `defer(fn)`")
 			}
 			for p.k() != RParen && p.k() != EOF && p.k() != LBrace {
@@ -2899,6 +2917,9 @@ func (p *parser) bindingList() (out []*Binding) {
 // checkForIn looks at what a loop goes through and at the names that it gives.
 func (p *parser) checkForIn(f *ForIn) {
 	if f.Comptime {
+		if len(f.Vars) > 1 {
+			p.errorAt(f.Vars[1].P, f.Vars[1].E, "a `$for` has only one variable")
+		}
 		if at := int32(f.X.Pos()); p.src[at:f.X.End()] != "" && p.src[at] == '$' {
 			p.errorAt(at, at+1, "the type that `$for` goes through is written without `$`")
 		} else if s, ok := f.X.(*Selector); ok {

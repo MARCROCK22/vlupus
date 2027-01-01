@@ -1,6 +1,10 @@
 package sema
 
-import "github.com/MARCROCK22/vlupus/internal/syntax"
+import (
+	"strings"
+
+	"github.com/MARCROCK22/vlupus/internal/syntax"
+)
 
 // This file has what V says of statements that do nothing, and of those that are never reached.
 
@@ -12,6 +16,8 @@ type place struct {
 	direct bool // V only looks into their blocks: a function without a name, a branch of a select
 	stays  bool // V does not look at what follows a return
 	unseen bool // not even into their blocks: a $for, a $if that may not be compiled
+	before bool // it is not the last one of the body of a function
+	early  bool // the last one of a block that is not the last statement of a function
 }
 
 // in checks f in another place.
@@ -24,7 +30,7 @@ func (c *checker) in(p place, f func()) {
 
 // inner is where the statements of a block are that is one of the statements of p.
 func (p place) inner() place {
-	p.top, p.direct, p.stays = false, false, false
+	p.top, p.direct, p.stays, p.before, p.early = false, false, false, false, false
 	return p
 }
 
@@ -38,8 +44,9 @@ type flow struct {
 // step goes on with the statement s of a block, which is its last one or not.
 func (c *checker) step(f *flow, s syntax.Stmt, last bool) {
 	if c.place = f.place; !last {
-		c.place.value = false
+		c.place.value, c.place.early = false, false
 	}
+	c.place.before = f.top && !last
 	if _, empty := s.(*syntax.EmptyStmt); empty {
 		return
 	}
@@ -117,7 +124,23 @@ func (c *checker) idle(x syntax.Expr, t Type) {
 	if id, ok := bare.(*syntax.Ident); ok {
 		what = "the value of `" + id.Name + "` is not used"
 	}
-	c.soft(func() { c.errorf(x, "no-effect", what) })
+	sev := Error
+	switch bare.(type) {
+	case *syntax.Lit, *syntax.StringLit:
+		if c.place.early && startsLine(c.unit.File.Src, x.Pos()) { // V only warns
+			sev = Warning
+		}
+	}
+	if c.fn == nil { // V says nothing in a script
+		sev = Warning
+	}
+	c.soft(func() { c.report(x, sev, "no-effect", what) })
+}
+
+// startsLine reports whether there is nothing before a place in its line.
+func startsLine(src string, at int) bool {
+	before := strings.TrimRight(src[:at], " \t\r")
+	return before == "" || before[len(before)-1] == '\n'
 }
 
 // isIdle reports whether to compute x changes nothing.
@@ -146,7 +169,10 @@ func isIdle(x syntax.Expr) bool {
 			return true
 		}
 	case *syntax.ComptimeCall:
-		return x.Name.Name == "env" || x.Name.Name == "embed_file"
+		switch x.Name.Name {
+		case "env", "embed_file", "embed_dir", "embed_files", "d":
+			return true
+		}
 	}
 	return false
 }

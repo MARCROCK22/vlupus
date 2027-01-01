@@ -206,7 +206,7 @@ func (c *checker) returnsReference(x syntax.Expr, want, t Type) bool {
 	} else if _, ok := c.under(want).(*Result); ok {
 		return false
 	}
-	if !known(to) || c.isCast(bare(x)) || c.interfaceOf(to) != nil {
+	if !known(to) || c.under(to) == Voidptr || c.isCast(bare(x)) || c.interfaceOf(to) != nil {
 		return false
 	}
 	if n, ok := to.(*Named); ok {

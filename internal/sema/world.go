@@ -159,7 +159,7 @@ func (e *env) module(name string) (*moduleRef, *Import) {
 		}
 	}
 	switch {
-	case name == "C" || name == "JS" || name == "WASM":
+	case foreign(name):
 		return &moduleRef{Lang: name}, nil
 	case name == e.pkg.Name:
 		return &moduleRef{Key: e.pkg.Key}, nil
@@ -300,7 +300,7 @@ func looksGeneric(name string) bool { return len(name) == 1 && name[0] >= 'A' &&
 func (e *env) typ(x syntax.Expr) Type {
 	switch x := x.(type) {
 	case *syntax.Ident:
-		if (x.Name == "map" || x.Name == "array") && !ofRuntime[e.pkg.Name] {
+		if ofNothing(x) && !ofRuntime[e.pkg.Name] {
 			e.errorf(x, "unknown-type", "`"+x.Name+"` alone is a type of the runtime: write what it holds, such as "+
 				map[string]string{"map": "`map[string]int`", "array": "`[]int`"}[x.Name])
 		}
@@ -384,6 +384,12 @@ func (e *env) typ(x syntax.Expr) Type {
 		return &Fixed{t, n}
 	case *syntax.MapType:
 		return &Map{e.typ(x.Key), e.typ(x.Val)}
+	case *syntax.ComptimeType: // $comptime(f(1)), which gives the type
+		if e.c != nil {
+			for _, a := range x.Args {
+				e.c.value(a, nil)
+			}
+		}
 	case *syntax.ChanType:
 		if x.Thread {
 			if x.Elem == nil {
@@ -1106,9 +1112,9 @@ func (e *env) evalInt(x syntax.Expr, depth int) (int64, bool) {
 		v, ok := e.evalInt(x.X, depth+1)
 		switch x.Op {
 		case syntax.Minus:
-			return -v, ok
+			return e.cutTo(x.X, -v), ok
 		case syntax.Tilde:
-			return ^v, ok
+			return e.cutTo(x.X, ^v), ok
 		}
 	case *syntax.If:
 		for i, b := range x.Branches {
@@ -1135,12 +1141,7 @@ func (e *env) evalInt(x syntax.Expr, depth int) (int64, bool) {
 		if num != signed && num != unsigned || bits > 64 {
 			return 0, false
 		}
-		if cut := 64 - bits; num == signed {
-			v = v << cut >> cut
-		} else {
-			v = int64(uint64(v) << cut >> cut)
-		}
-		return v, ok
+		return cutTo(v, num, bits), ok
 	case *syntax.Ident:
 		o := e.lookup(Plain(x.Name))
 		if o != nil {
@@ -1183,46 +1184,105 @@ func (e *env) evalInt(x syntax.Expr, depth int) (int64, bool) {
 		if !ok1 || !ok2 {
 			return 0, false
 		}
-		switch x.Op {
-		case syntax.Plus:
-			return a + b, true
-		case syntax.Minus:
-			return a - b, true
-		case syntax.Star:
-			return a * b, true
-		case syntax.Power:
-			if b >= 0 && b < 64 {
-				n := int64(1)
-				for range b {
-					n *= a
-				}
-				return n, true
+		v, ok := operate(x.Op, a, b)
+		return e.cutTo(x, v), ok
+	}
+	return 0, false
+}
+
+// operate returns what an operator of integers gives.
+func operate(op syntax.Kind, a, b int64) (int64, bool) {
+	switch op {
+	case syntax.Plus:
+		return a + b, true
+	case syntax.Minus:
+		return a - b, true
+	case syntax.Star:
+		return a * b, true
+	case syntax.Power:
+		if b >= 0 && b < 64 {
+			n := int64(1)
+			for range b {
+				n *= a
 			}
-		case syntax.Slash:
-			if b != 0 {
-				return a / b, true
-			}
-		case syntax.Percent:
-			if b != 0 {
-				return a % b, true
-			}
-		case syntax.Pipe:
-			return a | b, true
-		case syntax.Amp:
-			return a & b, true
-		case syntax.Caret:
-			return a ^ b, true
-		case syntax.Shl:
-			if b >= 0 && b < 63 {
-				return a << b, true
-			}
-		case syntax.Shr:
-			if b >= 0 && b < 63 {
-				return a >> b, true
-			}
+			return n, true
+		}
+	case syntax.Slash:
+		if b != 0 {
+			return a / b, true
+		}
+	case syntax.Percent:
+		if b != 0 {
+			return a % b, true
+		}
+	case syntax.Pipe:
+		return a | b, true
+	case syntax.Amp:
+		return a & b, true
+	case syntax.Caret:
+		return a ^ b, true
+	case syntax.Shl:
+		if b >= 0 && b < 63 {
+			return a << b, true
+		}
+	case syntax.Shr:
+		if b >= 0 && b < 63 {
+			return a >> b, true
 		}
 	}
 	return 0, false
+}
+
+// cutTo leaves of v, the number of x, what the type of x holds: V goes around when that of a
+// constant does not fit in it.
+func (e *env) cutTo(x syntax.Expr, v int64) int64 {
+	num, bits := e.width(x, 0)
+	return cutTo(v, num, bits)
+}
+
+func cutTo(v int64, num numClass, bits int) int64 {
+	switch cut := 64 - bits; {
+	case bits == 0 || cut <= 0:
+		return v
+	case num == signed:
+		return v << cut >> cut
+	default:
+		return int64(uint64(v) << cut >> cut)
+	}
+}
+
+// width returns the kind of the integer x and how many bits it has, 0 if nothing tells it.
+func (e *env) width(x syntax.Expr, depth int) (numClass, int) {
+	if depth > 20 {
+		e.cut = true
+		return 0, 0
+	}
+	switch x := x.(type) {
+	case *syntax.Paren:
+		return e.width(x.X, depth+1)
+	case *syntax.Unary:
+		return e.width(x.X, depth+1)
+	case *syntax.Binary:
+		num, bits := e.width(x.X, depth+1)
+		if bits == 0 && x.Op != syntax.Shl && x.Op != syntax.Shr {
+			return e.width(x.Y, depth+1)
+		}
+		return num, bits
+	case *syntax.Call:
+		if len(x.Args) == 1 {
+			if num, bits := numeric(e.numberType(x.Fn)); (num == signed || num == unsigned) && bits <= 64 {
+				return num, bits
+			}
+		}
+	case *syntax.Ident:
+		if o := e.lookup(Plain(x.Name)); o != nil && o.Kind == ConstObj {
+			in := e.w.envOf(o)
+			num, bits := in.width(o.Node.(*syntax.ConstSpec).Value, depth+1)
+			e.cut = e.cut || in.cut
+			return num, bits
+		}
+	}
+	return 0, 0
 }
 
 func identNames(ids []*syntax.Ident) []string {

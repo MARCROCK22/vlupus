@@ -19,7 +19,10 @@ func isOwnType(name string) bool {
 		return false
 	}
 	b := basics[name]
-	return b != nil && b.Name == name && b != IntLit && b != FloatLit
+	if b == nil {
+		return basicType(name) != nil // u3, which has its name from how many bits it has
+	}
+	return b.Name == name && b != IntLit && b != FloatLit
 }
 
 // takenFn reports a function with the name of one of V.

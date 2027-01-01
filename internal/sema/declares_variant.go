@@ -49,6 +49,10 @@ func (c *checker) methodOfSum(x *syntax.Selector, t Type, name string) {
 
 // notCallable reports the variable x, of type t, which is called and holds no function.
 func (c *checker) notCallable(x syntax.Expr, t Type) {
+	if isA[*syntax.ArrayLit](x) || isA[*syntax.MapLit](x) || isA[*syntax.StructLit](x) {
+		c.rule(x, Error, "not-callable", "`"+c.fmt(settle(t))+"` is not a function")
+		return
+	}
 	id, ok := x.(*syntax.Ident)
 	if !ok || len(c.tparams) > 0 || !c.ruled() || c.pkg.Function(Plain(id.Name)) != nil {
 		return

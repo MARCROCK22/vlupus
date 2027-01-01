@@ -663,7 +663,9 @@ func (e *env) basicMember(b *Basic, name string) (Member, found) {
 		recv = []string{"int_literal", "int", "u8", "i64", "u64", "f64"}
 	case FloatLit:
 		recv = []string{"float_literal", "f64"}
-	case Nil, None, Void:
+	case Nil:
+		b, recv = Voidptr, []string{Voidptr.Name}
+	case None, Void:
 		return Member{}, unsure
 	}
 	for _, r := range recv {
@@ -679,7 +681,7 @@ func (e *env) basicMember(b *Basic, name string) (Member, found) {
 			return f, present
 		}
 	}
-	if basics[b.Name] == nil || b == Voidptr && name == "free" { // u24 and the like
+	if basics[b.Name] == nil && b != IntLit && b != FloatLit || b == Voidptr && name == "free" { // u24 and the like
 		return Member{}, unsure
 	}
 	return universal(name)
@@ -1051,7 +1053,22 @@ func (e *env) staticOnly(t Type, written string, call bool) (Member, found) {
 	case AliasObj:
 		u := e.w.Under(e.pkg, n)
 		if _, same := u.(*Named); same {
-			return e.staticOnly(u, written, call)
+			m, f := e.staticOnly(u, written, call)
+			if fn, ok := m.Type.(*Fn); ok && f == present && m.Obj == nil { // from, from_string and zero give the alias
+				r := *fn
+				switch ret := r.Ret.(type) {
+				case *Result:
+					r.Ret = &Result{n}
+				case *Option:
+					r.Ret = &Option{n}
+				default:
+					if identical(ret, u) {
+						r.Ret = n
+					}
+				}
+				m.Type = &r
+			}
+			return m, f
 		}
 		if !known(u) {
 			return Member{}, unsure

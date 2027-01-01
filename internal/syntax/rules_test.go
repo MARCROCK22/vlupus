@@ -116,6 +116,7 @@ var (
 		"struct Aa {\n\tb «*»int\n}\n", "struct Aa {\n\tb «(»int)\n}\n", "struct Aa {\n\t«fn» (int)\n}\n", "struct Aa {\n\t«for»\n\tb int\n}\n",
 		"struct Aa {\n\t$«b»\n}\n", "struct Aa {\n\tb int «=» \n}\n", "struct Aa {\n\t«b» = 1\n}\n", "@[a\n«]»\nfn f() {}\n", "@[a.«(»'b')]\nfn f() {}\n",
 		"import a { «b»\n", "__global «1»\n", "__global «a»\n",
+		"module «@main»\n", "@[«$»if linux]\nfn f() {}\n", "@[deprecated(msg: 'a', «msg»: 'b')]\nfn f() {}\n",
 	}
 	refusedCode = []string{
 		"{'a' «1»}", "{a == b «c»}", "{'a': 1, 'b' «2»}",
@@ -186,9 +187,11 @@ var (
 		"a\n$if linux {\n} $else «if» windows {\n}", "a\n$if linux {\n} $else «b»()", "a\n$match @OS { 'linux', «{»} $else {} }",
 		"a\n$match @OS { «{»} $else {} }", "a\nmatch a «b» { 1 {} else {} }", "a\nmatch a «1» {} else {} }", "a\nmatch a { 1 «2» {} else {} }",
 		"a\nmatch a { 1 «b»() else {} }", "a\nmatch a { 1\n«,» 2 {} else {} }", "a\nmatch a { 1 {}«,» else {} }", "a\nmatch a { case «1» {} else {} }",
-		"a\nselect { a := <-b «}»", "a\nselect «a» := <-b {} }", "a\nselect { «>» 1 {} }", "a\nlock a\n«{»\n}", "a\nunsafe «b»()", "a\ndefer «b»()",
+		"a\nselect { a := <-b «}»", "a\nselect «a» := <-b {} }", "a\nselect { «> c <- 1» {} }", "a\nselect {\n> 5 {}\n«else» {}\n}", "a\nselect { > {} «}»\n}", "a\nlock a\n«{»\n}", "a\nunsafe «b»()", "a\ndefer «b»()",
 		"a\na() or «b»", "a\na() o«r»", "a\ngot«o»", "a\nasser«t»", "a\nmut «1» := 2", "a\na(1) «)»", "a\na(1) «]»",
 		"a\nb «c»", "a\nb «1»", "a\nb() «c»\nd", "a\nb := 1 «2»", "a\nvar «a» = 1", "a\nreturn 1, 2 «3»", "a\nb == 1 «c»()", "a\nmut b «int»",
+		"a\n$dbg«()»", "[1]!«!»", "a\n$for b, «c» in Foo.fields {\n}", "$embed_file('a', «1»)",
+		"'b' a«s»", "b as «1»", "b is «!»", "b i«n»", "b !i«n»",
 	}
 )
 
@@ -232,6 +235,7 @@ func TestTaken(t *testing.T) {
 		"struct Foo {\n\ta []u7{len: 8, packed: true}\n}\nfn f(a []u7{packed: true, len: 8}) [2]i9{packed: true} {\n\treturn [2]i9{packed: true}\n}\n",
 		in("a := []u7{\n\tlen: 8 // b\n\tpacked: true\n}"),
 		in("a := [1_000.5e-3, 0xFF_ff, 0b1, 0O17, 1., 2.]\nb := 1..2\nc := 1.str()"),
+		in("$dbg\na := [1]!\nb := select[0]\nselect {\n\t> 5 {}\n}\nc := $embed_file('a', zlib).len + $embed_file('a', .zlib).len"),
 		in("a := '\\x41\\101\\u2605\\U0001F600\\n\\0 ${b['\\t']} \\\n\\${'\nc := `\\xe2\\x98\\x85`\nd := `★`"),
 		in("a := c'${b} \\j'\nd := r'${ \\j'\ne := js'${f}'"),
 		in("a - -5\nb := a - -(c)"),

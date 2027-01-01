@@ -201,6 +201,7 @@ type checker struct {
 	callee    syntax.Expr          // what the call being typed calls
 	converted *syntax.Lit          // the number that is given to a conversion
 	typed     syntax.Expr          // what is a type, although it is written like a value
+	defers    deferral             // whether it is in a `defer`, and which
 	branch    syntax.Expr          // what the branch of a match that is being read asks for
 	asked     syntax.Expr          // what an `or`, a `!` or a `?` is for
 	sure      syntax.Expr          // an element of a map that is assigned to, or only used if it is there
@@ -1270,7 +1271,10 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 	names := e.tparams[len(c.tparams):]
 	c.language(d)
 	c.fnRules(d)
-	if d.Comptime || d.Lang != "" { // it computes types, which have no meaning here, or V does not look for them
+	if d.Lang != "" {
+		c.hollowTypes(d)
+	}
+	if d.Comptime && computesTypes(d) || d.Lang != "" { // types have no meaning here, and V does not look for those of C
 		c.mute++
 		defer func() { c.mute-- }()
 	}
@@ -1564,6 +1568,13 @@ func (c *checker) params(params []*syntax.Param, ret syntax.Expr) Type {
 }
 
 func (c *checker) block(b *syntax.Block) { c.blockIn(b, c.place.inner()) }
+
+// onlyBlock checks a block that is a statement by itself.
+func (c *checker) onlyBlock(b *syntax.Block) {
+	p := c.place.inner()
+	p.early = c.place.before
+	c.blockIn(b, p)
+}
 
 func (c *checker) blockIn(b *syntax.Block, p place) {
 	if b == nil || c.apart(b) {

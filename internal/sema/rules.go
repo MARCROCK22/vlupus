@@ -197,7 +197,7 @@ func (c *checker) fnRules(d *syntax.FnDecl) {
 		what = "function"
 		c.notImported(d.Name)
 	}
-	if mod := c.unit.Module; mod != "os" && mod != "strconv" {
+	if mod := c.unit.Module; d.Body != nil && mod != "os" && mod != "strconv" { // what has no body is of other code
 		c.lower(d.Name, what)
 	}
 }
@@ -314,7 +314,7 @@ func (c *checker) enumRules(d *syntax.EnumDecl, objs []*Object) {
 		if flag {
 			n.n = int64(bits.TrailingZeros64(uint64(n.n)))
 		}
-		if n.n += moved; d.Base == nil && !flag && n.n > math.MaxInt32 && n.n <= math.MaxUint32 {
+		if n.n += moved; d.Base == nil && !flag && n.n > math.MaxInt32 && (f.Value == nil || n.n <= math.MaxUint32) {
 			n.n = int64(int32(n.n)) // they are the same for an int
 		}
 		if names[name] && Plain(name) != "none" {

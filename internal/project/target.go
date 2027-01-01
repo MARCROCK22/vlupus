@@ -396,3 +396,12 @@ func (t Target) Defined(name string) Truth {
 	}
 	return Maybe
 }
+
+// known are the names that V knows without a flag, apart from those of systems and architectures.
+var known = strings.Fields(`hpux gnu mach plan9 js js_node js_browser js_freestanding interpreter es5 prod glibc apk syscalls
+	profile fast_math wasm32_wasi`)
+
+// Knows reports whether V knows a bare name of a `$if`, for any platform.
+func Knows(name string) bool {
+	return IsFlag(name) || archAliases[name] != "" || osSuffixes[name] != nil || slices.Contains(known, name)
+}

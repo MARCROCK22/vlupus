@@ -230,7 +230,12 @@ func (c *checker) whileCompiling(fn syntax.Expr) bool {
 	switch fn := fn.(type) {
 	case *syntax.Ident:
 		o = c.lookupQuiet(Plain(fn.Name))
+	case *syntax.ComptimeCall:
+		return true
 	case *syntax.Selector:
+		if isA[*syntax.ComptimeCall](fn.X) {
+			return true
+		}
 		if id, ok := fn.X.(*syntax.Ident); ok && id.Name != "C" && id.Name != "JS" {
 			if m, _ := c.env.module(Plain(id.Name)); m != nil {
 				if p := c.at(m.Key); p != nil {

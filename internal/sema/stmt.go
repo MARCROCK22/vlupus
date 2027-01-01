@@ -40,7 +40,7 @@ func (c *checker) stmt(s syntax.Stmt) {
 		}
 		c.returnStmt(s)
 	case *syntax.Block:
-		c.block(s)
+		c.onlyBlock(s)
 	case *syntax.For:
 		defer c.labelled(s.Label, s)()
 		sc := c.open(s)
@@ -84,7 +84,7 @@ func (c *checker) stmt(s syntax.Stmt) {
 	case *syntax.LabelStmt:
 		c.def(s.Name, c.label(s.Name, s), nil)
 	case *syntax.Defer:
-		c.blockIn(s.Body, place{loop: c.place.loop, value: true, stays: true, unseen: c.place.unseen})
+		c.deferred(s)
 	case *syntax.Assert:
 		told := c.told()
 		c.condition(s.X, "assert")
@@ -248,8 +248,11 @@ func (c *checker) exprStmt(x syntax.Expr) {
 		c.record(x, c.orExpr(x, nil, false))
 		return
 	case *syntax.Unsafe:
+		if x.Comptime {
+			c.comptimeBlock(x)
+		}
 		c.unsafe++
-		c.block(x.Body)
+		c.onlyBlock(x.Body)
 		c.unsafe--
 		c.record(x, Void)
 		return
@@ -859,9 +862,27 @@ func (c *checker) copied(x syntax.Expr, t Type) Type {
 	}
 	whole := c.whole(x)
 	if n, ok := whole.(*Named); k.late || ok && n.Pkg == c.w.Builtin.Key && comptimeKind(n.Name) {
+		if first := c.firstCast(k.path); first != nil {
+			return first
+		}
 		return whole
 	}
 	return t
+}
+
+// firstCast returns what an `if x is T { ... }` around the code says that path is, if there is one.
+func (c *checker) firstCast(path string) Type {
+	for s := c.scope; s != nil; s = s.Parent {
+		for _, k := range slices.Backward(s.casts) {
+			if k.path == path && !k.late {
+				return k.t
+			}
+		}
+		if slices.ContainsFunc(s.Vars, func(o *Object) bool { return o.Name == path }) {
+			return nil
+		}
+	}
+	return nil
 }
 
 // bare is x without the parentheses around it.
@@ -1496,6 +1517,7 @@ func comptimeKind(name string) bool {
 }
 
 func (c *checker) comptimeFor(s *syntax.ForIn, bind func(int, Type)) {
+	c.goesThrough(s)
 	var t Type
 	some := false
 	if sel, ok := s.X.(*syntax.Selector); ok {
@@ -1981,6 +2003,9 @@ func (c *checker) lasting(x syntax.Expr) bool {
 }
 
 func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
+	if valued && x.Comptime {
+		c.givesNothing(x)
+	}
 	var result Type
 	typed := false
 	several := c.several == x
@@ -2026,6 +2051,7 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 		}
 	}
 	fails := false    // the branch before leaves an error
+	gone := false     // V does not get to the next branches of a $if
 	forTypes := true  // no condition of a $if up to here asks about the platform or a flag
 	var before []cast // what follows from the earlier conditions being false
 	left := c.limits  // what the type parameters can be if no condition up to here is true
@@ -2041,6 +2067,10 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 			}
 			if b.Cond != nil {
 				c.comptimeCond(b.Cond)
+				if !gone {
+					c.flag(b.Cond)
+				}
+				gone = gone || live == project.Yes
 				forTypes = forTypes && ofTypes(c.unit.File.Src[b.Cond.Pos():b.Cond.End()])
 			}
 			if c.given != nil {

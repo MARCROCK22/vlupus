@@ -18,6 +18,7 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		c.callee = ix.X
 	}
 	told := c.told()
+	c.givenEarly(x)
 	c.recvArgs, c.explicit = nil, nil
 	if sel, ok := x.Fn.(*syntax.Selector); ok {
 		ft, m = c.selector(sel, true)
@@ -206,6 +207,8 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 			c.errorf(x.Fn, "not-callable", "`"+c.fmt(settle(ft))+"` is not a function")
 		} else if b == nil {
 			c.notCallable(x.Fn, ft)
+		} else if isA[*syntax.Lit](x.Fn) { // nil, none
+			c.rule(x.Fn, Error, "not-callable", "`"+c.fmt(ft)+"` is not a function")
 		}
 	}
 	if _, isName := x.Fn.(*syntax.Ident); isName { // V looks at what is given to a method only if there is one
@@ -748,6 +751,11 @@ func givenFor(x *syntax.Call, f *Fn, param string) syntax.Node {
 // misfits reports whether t is surely not what a parameter of a function of C asks for. V lets
 // numbers and pointers be nearly any other, but not a string nor a struct.
 func (c *checker) misfits(param, t Type) bool {
+	if to, ok := c.under(param).(*Pointer); ok {
+		if from, ok := c.under(t).(*Pointer); ok && c.misread(to, c.under(from.Elem)) && stored(c.under(to.Elem)) > 1 && stored(c.under(from.Elem)) > 1 {
+			return true // but V does not know how many bits an int of C has
+		}
+	}
 	if !known(param) || c.under(param) == Voidptr || c.assignable(param, t) || c.assignable(deref(param), t) {
 		return false
 	}
@@ -827,7 +835,7 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 	c.lending = p.Mut && a.Mut
 	fits := c.assignableArg(pt, at) || c.byReference(a.X, pt, at, "argument") || p.Mut && c.under(at) == Voidptr && !c.isSum(pt)
 	c.lending = false
-	if !fits {
+	if !fits || c.misread(pt, at) {
 		c.misfit(a.X, pt, at, name, p, pos)
 		return
 	}

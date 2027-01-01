@@ -178,6 +178,7 @@ type (
 		Span
 		Comm Stmt // nil for else
 		Body *Block
+		Old  bool // it begins with `>`, before how long to wait
 	}
 	Select struct {
 		exprNode
@@ -203,7 +204,8 @@ type (
 	}
 	Unsafe struct {
 		exprNode
-		Body *Block
+		Comptime bool // `$comptime { }`
+		Body     *Block
 	}
 	Lock struct {
 		exprNode
@@ -361,6 +363,7 @@ type (
 	}
 	Defer struct {
 		stmtNode
+		Fn   bool // `defer(fn)`, which runs when the function ends
 		Body *Block
 	}
 	Assert struct {

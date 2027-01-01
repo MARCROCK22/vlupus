@@ -43,9 +43,6 @@ jobs:
   # Against the code of V, with its compiler as the judge of the quick fixes.
   compiler:
     runs-on: ubuntu-latest
-    env:
-      V_VERSION: 0.5.3
-      V_SHA256: e4af4b5a14bba7c070e1a0fdf504b28e96ed9a040a7c6ffdbe7d4c9fed7501e7
     steps:
       - uses: actions/checkout@v7
         with:
@@ -54,12 +51,9 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - name: Download V
-        run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/v.zip" "https://github.com/vlang/v/releases/download/$V_VERSION/v_linux.zip"
-          echo "$V_SHA256  $RUNNER_TEMP/v.zip" | sha256sum -c
-          unzip -q "$RUNNER_TEMP/v.zip" -d "$RUNNER_TEMP"
-          echo "VROOT=$RUNNER_TEMP/v" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/v
+        with:
+          compile: true
       - run: go test ./internal/syntax ./internal/ide
 
   nix:

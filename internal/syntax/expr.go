@@ -784,7 +784,7 @@ func (p *parser) anyUnary() Expr {
 		}
 		return p.matchExpr(false, p.block)
 	case KwSelect:
-		if n := p.peek(1); n.Kind == LParen {
+		if n := p.peek(1); n.Kind == LParen || n.Kind == LBrack && n.Pos == p.tok().End { // what something is called
 			return p.ident()
 		}
 		return p.selectExpr()
@@ -798,7 +798,7 @@ func (p *parser) anyUnary() Expr {
 		if p.unsafes > 0 && !endsInNil(b) {
 			p.errorAt(start, start+6, "this is already inside of an `unsafe` block")
 		}
-		return &Unsafe{exprNode{p.span(start)}, b}
+		return &Unsafe{exprNode: exprNode{p.span(start)}, Body: b}
 	case KwLock, KwRLock:
 		if n := p.peek(1); n.Kind == Dot || n.Kind.IsAssign() || n.Kind == LBrack ||
 			n.Kind == LParen && n.Pos == p.tok().End { // a function called `lock`
@@ -1098,6 +1098,10 @@ func (p *parser) elements(start int32) Expr {
 	if p.k() == Not && p.attached() {
 		p.next()
 		a.Fixed = true
+		if p.k() == Not && p.attached() {
+			p.unexpected("the end of the list")
+			p.next()
+		}
 	}
 	a.Span = p.span(start)
 	return a
@@ -1252,7 +1256,7 @@ func (p *parser) lambda() Expr {
 	if p.k() == LBrace && !p.looksMapLit() {
 		from := p.pos()
 		b := p.block()
-		l.Body = &Unsafe{exprNode{p.span(from)}, b}
+		l.Body = &Unsafe{exprNode: exprNode{p.span(from)}, Body: b}
 	} else {
 		l.Body = p.expr(precLowest)
 	}
@@ -1418,7 +1422,7 @@ func (p *parser) comptimeExpr() Expr {
 	}
 	if p.k() == LBrace && c.Name.Name == "comptime" {
 		b := p.block()
-		return &Unsafe{exprNode{p.span(start)}, b}
+		return &Unsafe{exprNode{p.span(start)}, true, b}
 	}
 	if k := p.k(); (k == LParen || k == LBrack || k == Dot) && !p.nl() && c.Runs() {
 		c.Span = p.span(start)
@@ -1460,6 +1464,9 @@ func (p *parser) comptimeExpr() Expr {
 	} else if c.Takes() {
 		p.unexpected("`(`")
 	}
+	if at := p.prevEnd(); c.Name.Name == "dbg" && at > c.Name.E {
+		p.errorAt(c.Name.E, at, "`$dbg` takes nothing: write it alone")
+	}
 	c.Span = p.span(start)
 	return c
 }
@@ -1496,8 +1503,8 @@ func (p *parser) compression(c *ComptimeCall) {
 	if p.k() == RParen || p.nl() {
 		return
 	}
-	p.got(Comma) // V does not ask for it
-	if start := p.pos(); p.got(Dot) {
+	p.got(Comma)                                       // V does not ask for it
+	if start := p.pos(); p.got(Dot) || p.k() == Name { // V takes it without the dot too
 		id := p.name("how to compress the file")
 		c.Args = append(c.Args, &EnumVal{exprNode{p.span(start)}, id})
 	}
@@ -1760,6 +1767,9 @@ func (p *parser) selectExpr() Expr {
 				if p.k() == KwElse {
 					p.next()
 				} else {
+					if b.Old = p.k() == Gt; b.Old {
+						p.next()
+					}
 					p.withHeader(strictHeader, func() { b.Comm = p.simpleStmt(false) })
 				}
 				p.checkSelect(s, b, from)
@@ -1786,6 +1796,10 @@ func (p *parser) checkSelect(s *Select, b *SelectBranch, from int32) {
 		if x, ok := rhs[0].(*Unary); !ok || x.Op != Arrow {
 			p.errorAt(int32(rhs[0].Pos()), int32(rhs[0].End()), "a branch of a `select` receives from a channel: `x := <-ch`")
 		}
+		return
+	}
+	if b.Old && !b.waits() {
+		p.errorAt(from, p.prevEnd(), "`>` goes before how long a `select` waits")
 		return
 	}
 	// It has only one branch for when no channel is ready.

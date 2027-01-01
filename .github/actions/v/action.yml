@@ -1,0 +1,23 @@
+name: The code of V
+description: Gets the last commit of the master of V, and tells where it is in VROOT.
+
+inputs:
+  compile:
+    description: Whether the compiler is needed too, and not only what it compiles.
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        COMPILE: ${{ inputs.compile }}
+      run: |
+        git clone -q --depth 1 https://github.com/vlang/v "$RUNNER_TEMP/v"
+        cd "$RUNNER_TEMP/v"
+        git log -1 --format='%h of %cI'
+        if [ "$COMPILE" = true ]; then
+          make
+          ./v version
+        fi
+        echo "VROOT=$RUNNER_TEMP/v" >>"$GITHUB_ENV"

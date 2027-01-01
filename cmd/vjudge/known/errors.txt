@@ -21,3 +21,14 @@
 ^false: redefined: .*\tvlib/v/checker/tests/void_fn_multiple_ret_err\.vv:	V says it when there is nothing else wrong in the file
 ^false: unhandled: .*\tvlib/v/checker/tests/option_fn_err\.vv:16:	v -check does not look at the value of a field when it is an option, and C refuses it
 ^false: unhandled: .*\tvlib/v/checker/tests/multi_return_option_element_mismatch_err\.vv:.*V says at (10|20):25: mismatched types `	vlupus points at the option that a branch gives among other values, and V at the `if`
+^false: assert: .*\tvlib/net/openssl/openssl_sslconn_shutdown_does_not_panic_test\.v:62:	a warning of vlupus alone: what the `assert` does is lost with `-prod`
+^false: immutable: .*\tvlib/text/font/fea\.v:1202:	V takes the `mut group` of a block that has ended before for this `group`, which is not `mut`
+^false: (undefined|unused-import): .*\tvlib/v/transform/range_index_bounds_test\.v:(139|164|177):	the file does not import `types`: V only says so of the same code when it is alone
+^false: .*\tvlib/v/parser/tests/embed_file_evaluated_but_not_used_in_(lock_selector|or_block_selector_newline_call|unused_or_block_before_infix)\.vv:	V stops at the file that nobody uses, and what is around it has no value either
+^false: unused-import: .*\tvlib/v/compiler_tests/autofree_struct_compound_assign_test\.v:2:	V does not say that the module `x`, which only has other modules in it, is not used
+^false: syntax: .*\tvlib/v/checker/tests/dbg_outside_fn_err\.vv:2:	vlupus says it where the statement is, and V at the function
+^false: .*\tvlib/v/checker/tests/globals/global_var_redeclare\.vv:4:	V says only that globals need a flag
+^false: .*\tvlib/v/checker/tests/if_match_result\.vv:(12|13|18):	vlupus points at the call that gives nothing, and V at the whole
+^false: .*\tvlib/v/checker/tests/module_name_as_value\.vv:(9|10):	V says it once for the file, and vlupus wherever the module is used as a value
+^false: .*\tvlib/v/checker/tests/void_option_err\.vv:6:	V says it only of the type, and not of the use of what has no value
+^false: .*\tvlib/v/parser/tests/sql_undefined_variables_in_complex_exprs\.vv:12:	v -check takes `_` for a database, and C has no variable with that name

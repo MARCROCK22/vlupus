@@ -66,7 +66,9 @@ func (c *checker) notModule(x syntax.Expr, t Type) {
 }
 
 // foreign reports whether what is after `name.` is of another language.
-func foreign(name string) bool { return name == "C" || name == "JS" || name == "WASM" }
+func foreign(name string) bool {
+	return name == "C" || name == "JS" || name == "WASM" || name == "WASI"
+}
 
 // notType reports x, of type t, if it is a type. V does not look into generic functions, and
 // takes the types that it writes itself as a struct. It lets lists, maps and options be.
@@ -269,6 +271,9 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 	case *syntax.Select:
 		for _, b := range x.Branches {
 			s := c.open(b)
+			if b.Old {
+				c.rule(syntax.Span{P: int32(b.Pos()), E: int32(b.Pos()) + 1}, Warning, "deprecated", "the time that a `select` waits needs no `>` any more: write only the time")
+			}
 			if b.Comm != nil {
 				c.receiving = true
 				c.stmt(b.Comm)
@@ -284,6 +289,9 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 	case *syntax.Lambda:
 		return c.lambda(x, want)
 	case *syntax.Unsafe:
+		if x.Comptime {
+			c.comptimeBlock(x)
+		}
 		c.unsafe++
 		t, ends := c.blockValue(x.Body, want)
 		c.unsafe--
@@ -315,6 +323,7 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 			return c.expr(x.Name, want)
 		}
 		var last Type
+		types := make([]Type, 0, 2)
 		for i, a := range x.Args {
 			if i > 0 && x.Name.Name == "__offsetof" {
 				c.offsetField(last, a)
@@ -323,7 +332,9 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 			c.mute++
 			last = c.expr(a, nil) // it can be a type
 			c.mute--
+			types = append(types, last)
 		}
+		c.compiledCall(x, types)
 		switch x.Name.Name {
 		case "d": // $d('name', value) has the type of the value
 			return settle(last)
@@ -356,16 +367,22 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 			}
 		case "env":
 			return String
-		case "embed_file":
+		case "comptime":
+			return last
+		case "embed_file", "embed_dir", "embed_files":
 			for _, im := range c.unit.Imports {
 				if im.Path == "v.embed_file" { // what it gives is of that module
 					c.usedImport(im)
 				}
 			}
+			if x.Name.Name != "embed_file" {
+				return c.library("v.embed_file", "EmbeddedFS")
+			}
 			return c.library("v.embed_file", "EmbedFileData")
 		}
 		return nil
 	case *syntax.ComptimeSelector:
+		c.reflected(x, x == c.callee)
 		c.value(x.X, nil)
 		if _, bare := x.Name.(*syntax.Ident); !bare {
 			c.value(x.Name, nil)
@@ -512,7 +529,10 @@ func (c *checker) ident(x *syntax.Ident) Type {
 		return nil
 	}
 	if name[0] == '@' && len(name) > 1 && (name[1] >= 'A' && name[1] <= 'Z') {
-		return String // @FILE, @LINE, ...
+		if !slices.Contains(atNames, name) {
+			c.rule(x, Error, "undefined", "there is no `"+name+"`: a name with `@` is one such as `@FN` or `@FILE`")
+		}
+		return String
 	}
 	name = Plain(name)
 	// A function literal does not have the `it` of the call that it is for.
@@ -556,7 +576,8 @@ func (c *checker) ident(x *syntax.Ident) Type {
 	}
 	b := basicType(name)
 	if b != nil && basics[name] == nil { // such as u1
-		own = c.lookupQuiet(name) != nil
+		o := c.lookupQuiet(name)
+		own = o != nil && (o.Kind != ConstObj || x != c.callee || isFn(c.w.typeOf(o, c.busy))) // V still converts with u1(x)
 	}
 	if b != nil && !own { // builtin also declares a struct `string`
 		c.outdated(x, b)
@@ -2454,6 +2475,11 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 		case isPointer(elem) && c.isInterface(deref(elem)) && c.assignable(deref(elem), t):
 		case (elem == IntLit || elem == FloatLit) && isNumber(t): // the first one tells
 		case elem != nil && t != nil && !c.assignable(elem, t):
+			if p, ok := c.under(elem).(*Pointer); ok {
+				if f, ok := c.under(t).(*Pointer); ok && c.readsAs(p, f, false) {
+					continue
+				}
+			}
 			if c.assignable(t, elem) && c.under(t) != Voidptr && (elem == None || !isOption(t)) {
 				elem = t
 			} else {
@@ -2750,6 +2776,10 @@ func (c *checker) lambda(x *syntax.Lambda, want Type) Type {
 
 func (c *checker) builtin(x *syntax.Builtin, want Type) Type {
 	var t Type
+	if len(x.Args) == 0 {
+		name := strings.TrimRight(c.unit.File.Src[x.P:x.E], "() \t")
+		c.rule(x, Error, "argument", "`"+name+"` needs something between the parentheses")
+	}
 	for i, a := range x.Args {
 		if x.Kind == syntax.KwOffsetOf && i > 0 {
 			c.offsetField(t, a)
@@ -2760,11 +2790,19 @@ func (c *checker) builtin(x *syntax.Builtin, want Type) Type {
 		}
 		if x.Kind == syntax.KwSizeOf || x.Kind == syntax.KwTypeOf && strings.HasPrefix(c.unit.File.Src[x.P:], "typeof[") {
 			c.typed = a
+			if ofNothing(a) {
+				c.typ(a)
+				return U32
+			}
 		}
 		v := c.expr(a, want)
 		if i == 0 {
 			t = v
 		}
+	}
+	if x.Kind == syntax.KwDump && t == Void && len(x.Args) == 1 {
+		c.noValue(x.Args[0])
+		return nil
 	}
 	switch x.Kind {
 	case syntax.KwSizeOf, syntax.KwOffsetOf:
@@ -2824,7 +2862,12 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 		if _, ok := t.(*moduleRef); ok || t == nil {
 			return nil
 		}
-		c.addressed(x, t)
+		told := c.told()
+		if c.addressed(x, t); c.told() != told {
+			if s, ok := bare(x.X).(*syntax.Selector); ok && isA[*syntax.StructLit](bare(s.X)) {
+				return nil
+			}
+		}
 		if isOption(t) && !c.isReference(x.X) { // of a field or an element, and not of a variable
 			switch bare(x.X).(type) {
 			case *syntax.Selector, *syntax.Index:
@@ -3187,6 +3230,9 @@ func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type, asked bool) Type {
 				}
 			}
 		}
+		if c.unsafe > 0 && x.Op <= syntax.Ne && isZeroValue(x.Y) && c.isReference(x.X) {
+			return Bool // whether a `mut` parameter refers to something
+		}
 		if !c.comparable(lt, rt) || c.neverEqual(x, lt, rt) {
 			c.mistake(x, "mismatch", "cannot compare `"+c.fmt(settle(lt))+"` with `"+c.fmt(settle(rt))+"`")
 		} else if x.Op > syntax.Ne && c.isStruct(deref(c.under(rt))) && c.isStruct(deref(c.under(lt))) && !c.ordered(deref(lt)) {
@@ -3334,7 +3380,13 @@ func unsignedOf(t Type) Type {
 	return t
 }
 
+// atNames are those that V gives a value to, such as the file where they are written.
+var atNames = strings.Fields(`@BACKEND @BUILD_DATE @BUILD_TIME @BUILD_TIMESTAMP @CCOMPILER @COLUMN @DIR @FILE @FILE_LINE @FN @LINE
+	@LOCATION @METHOD @MOD @OS @PLATFORM @STRUCT @VCURRENTHASH @VEXE @VEXEROOT @VHASH @VMOD_FILE @VMODHASH @VMODROOT @VROOT`)
+
 func isParam(t Type) bool { _, ok := t.(*TypeParam); return ok }
+
+func isFn(t Type) bool { _, ok := t.(*Fn); return ok }
 
 func isAddress(t Type) bool {
 	_, ok := t.(*Pointer)

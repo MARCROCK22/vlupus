@@ -324,9 +324,9 @@ var (
 		"VMODHASH", "VMODROOT", "VMOD_FILE", "VROOT")
 	comptimeWords = fixed(KindKeyword, "", "__offsetof", "compile_error", "compile_notice", "compile_warn", "d", "dbg", "dump", "else", "embed_file",
 		"env", "for", "if", "isreftype", "match", "new", "pkgconfig", "res", "sizeof", "tmpl", "typeof", "veb", "zero")
-	comptimeCalled = fixed(KindKeyword, "", "method")  // x.$method(), in a $for over methods
-	templates      = fixed(KindFunction, "", "html")   // of $veb
-	compressions   = fixed(KindEnumMember, "", "zlib") // of $embed_file
+	comptimeCalled = fixed(KindKeyword, "", "method")                  // x.$method(), in a $for over methods
+	templates      = fixed(KindFunction, "", "html")                   // of $veb
+	compressions   = fixed(KindEnumMember, "", "gzip", "none", "zlib") // of $embed_file
 	comptimeTypes  = fixed(KindKeyword, "type", "alias", "array", "array_dynamic", "array_fixed", "enum", "float", "function", "int", "interface",
 		"map", "option", "pointer", "shared", "string", "struct", "sumtype", "voidptr")
 	// flags are what `$if` can ask without a `?`.
@@ -740,7 +740,7 @@ func (c *completer) enum(t sema.Type) {
 func (c *completer) membersOf(x syntax.Expr) {
 	id, isName := x.(*syntax.Ident)
 	if isName {
-		if id.Name == "C" || id.Name == "JS" || id.Name == "WASM" {
+		if id.Name == "C" || id.Name == "JS" || id.Name == "WASM" || id.Name == "WASI" {
 			c.foreignNames(id.Name)
 			return
 		}
