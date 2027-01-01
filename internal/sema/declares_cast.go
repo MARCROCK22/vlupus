@@ -19,7 +19,13 @@ func (c *checker) badCast(x syntax.Expr, to, from Type) bool {
 	case *Basic:
 		return isNumber(u) && c.badNumber(x, u, to, from)
 	case *Fn, *Named:
+	case *Pointer:
+		return c.badPointee(x, to, u.Elem, from)
 	case *Option:
+		if n, ok := u.Elem.(*Named); ok && n.foreign() && isNumber(c.under(from)) && c.isOfC(n) && c.ruled() && len(c.tparams) == 0 {
+			c.errorf(x, "cast", "`"+c.fmt(settle(from))+"` cannot be cast to the struct `"+c.fmt(n)+"`")
+			return true
+		}
 		if _, both := c.under(from).(*Option); both {
 			return false
 		}
@@ -38,7 +44,10 @@ func (c *checker) badCast(x syntax.Expr, to, from Type) bool {
 	}
 	n := u.(*Named)
 	o := c.w.decl(c.pkg, n)
-	if o == nil || o.Unsure || o.Lang != "" || n.foreign() || o.Kind == StructObj && o.Pkg == c.w.Builtin {
+	if o == nil || o.Unsure || o.Kind == StructObj && o.Pkg == c.w.Builtin {
+		return false
+	}
+	if (o.Lang != "" || n.foreign()) && (to == Type(n) || o.Kind != StructObj) { // the name of a struct of C may be one of a function too
 		return false
 	}
 	why := ""
@@ -54,6 +63,8 @@ func (c *checker) badCast(x syntax.Expr, to, from Type) bool {
 			if c.under(from) == Voidptr {
 				why += ": cast it to `&" + c.fmt(to) + "`, and follow that with `*`"
 			}
+		} else if from == Nil && known(n) && !slices.ContainsFunc(c.w.info(o).variants, func(t Type) bool { return !known(t) || isAddress(c.under(t)) || isA[*Named](c.under(t)) }) {
+			why = "`nil` is not a variant of `" + c.fmt(to) + "`"
 		}
 	case InterfaceObj:
 		why = c.notIface(n, o, to, from)
@@ -63,6 +74,71 @@ func (c *checker) badCast(x syntax.Expr, to, from Type) bool {
 	}
 	c.errorf(x, "cast", why)
 	return true
+}
+
+// isOfC reports whether n is a struct of C that the code declares.
+func (c *checker) isOfC(n *Named) bool {
+	o := c.w.decl(c.pkg, n)
+	return o != nil && o.Kind == StructObj && !o.Unsure
+}
+
+// badPointee reports x, a value of type from that is converted to a reference to elem, if that is an interface or a sum
+// type that the value is not for: V makes a new one with the value inside.
+func (c *checker) badPointee(x syntax.Expr, to, elem, from Type) bool {
+	n, ok := c.under(elem).(*Named)
+	if !ok || n.foreign() || from == nil || from == Void || !known(from) || !known(to) || !c.plainlyOrUnsafe() || c.isReference(x) && !isA[*syntax.Unsafe](x) {
+		return false
+	}
+	o := c.w.decl(c.pkg, n)
+	if o == nil || o.Unsure || o.Kind != SumObj && o.Kind != InterfaceObj {
+		return false
+	}
+	f := c.under(from)
+	switch of := c.under(deref(f)).(type) {
+	case *Basic:
+		if isRawPointer(of) || of == Nil || of == None || isVoid(of) {
+			return false
+		}
+		if isNumber(f) && c.unsafe == 0 { // madeReference says so
+			return false
+		}
+	case *Named:
+		if in := c.w.decl(c.pkg, of); isAddress(f) || in == nil || in.Kind != EnumObj && (in.Kind != StructObj || in.Lang != "" || o.Kind != SumObj) {
+			return false
+		}
+	default:
+		return false
+	}
+	why := ""
+	if o.Kind == InterfaceObj {
+		why = c.notIface(n, o, n, from)
+	} else if !c.listsType(n, settle(from), map[*Object]bool{}) && !c.listsNumber(n, from) && !c.fromInterface(x) {
+		why = "`" + c.fmt(settle(from)) + "` is not a variant of `" + c.fmt(elem) + "`"
+	}
+	if why == "" {
+		return false
+	}
+	c.errorf(x, "cast", why)
+	return true
+}
+
+// otherForm reports whether the functions a and b take one of their parameters in another way: as a reference, to change
+// it, or as one to anything.
+func (c *checker) otherForm(a, b *Fn) bool {
+	if a.by != nil {
+		a = a.by
+	}
+	for i, p := range a.Params[:min(len(a.Params), len(b.Params))] {
+		q := b.Params[i]
+		if !known(p.Type) || !known(q.Type) {
+			continue
+		}
+		t, u := c.under(p.Type), c.under(q.Type)
+		if p.Mut != q.Mut || p.Kind != q.Kind || isAddress(t) != isAddress(u) || (t == Voidptr) != (u == Voidptr) {
+			return true
+		}
+	}
+	return false
 }
 
 // badNumber reports a function or a sum type that is converted to the number u.
@@ -217,7 +293,7 @@ func (c *checker) listsType(n *Named, t Type, done map[*Object]bool) bool {
 		}
 		vu := c.under(v)
 		if f, ok := of.(*Fn); ok {
-			if want, both := vu.(*Fn); both && c.serves(want, f) {
+			if want, both := vu.(*Fn); both && c.serves(want, f) && !c.otherForm(want, f) {
 				return true
 			}
 		}

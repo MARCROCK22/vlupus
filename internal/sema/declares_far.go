@@ -47,6 +47,50 @@ func (c *checker) nameOfC(x *syntax.Selector) bool {
 	return true
 }
 
+// constantOfC returns the type of x if it is a constant of C that no code declares: V takes them all for integers, of
+// the type that is expected if that is one, and some for pointers. In an operation that is given to a function they are
+// of type int.
+func (c *checker) constantOfC(x *syntax.Selector, want Type) Type {
+	if of, ok := x.X.(*syntax.Ident); !ok || of.Name != "C" || c.typed == x || x == c.callee || c.unit.File.Translated {
+		return nil
+	}
+	t := c.macro(x)
+	if kind, _ := numeric(c.under(want)); t == Int && (kind == signed || kind == unsigned) && !computesWith(c.passing, x) {
+		return want
+	}
+	return t
+}
+
+// beginsWithC reports whether x is a list that begins with a constant of C, or an `if` that gives one of them: then V
+// takes it for one of elements of type elem.
+func (c *checker) beginsWithC(x syntax.Expr, elem Type) bool {
+	list, ok := x.(*syntax.ArrayLit)
+	if !ok || len(list.Elems) == 0 || elem == nil {
+		return false
+	}
+	kind, _ := numeric(c.under(elem))
+	switch y := list.Elems[0].(type) {
+	case *syntax.ArrayLit:
+		return c.beginsWithC(y, elemOf(c.under(elem)))
+	case *syntax.Selector:
+		return (kind == signed || kind == unsigned) && c.constantOfC(y, nil) == Int
+	case *syntax.If:
+		return (kind == signed || kind == unsigned) && c.macro(y) == Int
+	}
+	return false
+}
+
+// computesWith reports whether x is one of the values that the operation of computes with.
+func computesWith(of, x syntax.Expr) bool {
+	switch y := of.(type) {
+	case *syntax.Unary:
+		return y.X == x || computesWith(y.X, x)
+	case *syntax.Binary:
+		return y.X == x || y.Y == x || computesWith(y.X, x) || computesWith(y.Y, x)
+	}
+	return false
+}
+
 // byItself looks at x, which V reads by itself, although it has to be of some type.
 func (c *checker) byItself(x syntax.Expr) {
 	if sel, ok := x.(*syntax.Selector); ok {

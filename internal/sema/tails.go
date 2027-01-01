@@ -271,7 +271,7 @@ func (c *checker) gathered(x syntax.Expr, y *tails, want Type) {
 		c.rule(at, Error, "branch-value", "this branch must end with a value, or leave with `return`, `continue`, `break` or `panic()`")
 	}
 	if want != nil && known(want) && !isVoid(want) {
-		if c.handed == x && c.endsInOption(y, want) {
+		if c.handed == x && c.unconverted(y, want) {
 			return
 		}
 		if c.misfitsIn(x, y, want, isMatch) {
@@ -290,19 +290,18 @@ func (c *checker) gathered(x syntax.Expr, y *tails, want Type) {
 	}
 }
 
-// endsInOption reports the branches y of an `if` or a `match` that a function returns, if they give several
-// values and the last one is an option: V takes that one for all of them. want is what they have to be.
-func (c *checker) endsInOption(y *tails, want Type) bool {
-	if r, ok := c.option(want).(*Result); ok {
-		want = r.Elem
-	}
-	t, ok := want.(*Tuple)
-	if !ok || len(t.Elems) == 0 || !isOption(c.option(t.Elems[len(t.Elems)-1])) {
+// unconverted reports the branches y of an `if` or a `match` that a function returns, if one of them gives
+// several values with a call and those are not of the types that the function gives: V converts none.
+func (c *checker) unconverted(y *tails, want Type) bool {
+	if !c.plain() {
 		return false
 	}
 	for _, e := range y.list {
-		if _, several := e.t.(*Tuple); several {
-			c.mistake(e.n, "mismatch", "V cannot return several values from a branch if the last one is an option: write `return` before them, and not before the `if` or the `match`")
+		if e.x == nil {
+			continue
+		}
+		if w, g := c.mustConvert(want, e.t, true); w != nil {
+			c.mistake(e.x, "mismatch", "return value: expected `"+c.fmt(want)+"`, not `"+c.fmt(e.t)+"`: V does not convert `"+c.fmt(g)+"` to `"+c.fmt(w)+"` here")
 			return true
 		}
 	}
@@ -369,7 +368,7 @@ func settled(t Type) Type {
 func (c *checker) misfitsIn(x syntax.Expr, y *tails, want Type, isMatch bool) bool {
 	if n, ok := c.under(want).(*Named); ok && isMatch && c.handed == x && c.isSum(want) {
 		for _, e := range y.list {
-			if isNumber(c.under(e.t)) && e.t != IntLit && !c.listsType(n, e.t, map[*Object]bool{}) {
+			if isNumber(c.under(e.t)) && e.t != IntLit && !c.listsType(n, settle(e.t), map[*Object]bool{}) {
 				c.mistake(e.n, "mismatch", "this branch must give a variant of `"+c.fmt(want)+"`, which `"+c.fmt(settle(e.t))+"` is not")
 				return true
 			}

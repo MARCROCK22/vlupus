@@ -150,6 +150,14 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 				n = 0
 			}
 		}
+		if ch, ok := x.Fn.(*syntax.ChanType); ok && len(c.tparams) == 0 {
+			what := "a channel: make one with `" + c.text(ch) + "{}`"
+			if ch.Thread {
+				what = "a thread: `spawn` gives one"
+			}
+			c.errorf(x.Fn, "cast", "nothing can be converted to "+what)
+			return t.T
+		}
 		_, isParam := t.T.(*TypeParam)
 		if n == 0 {
 			if isParam || known(t.T) && len(c.tparams) == 0 { // V does not look at the others in the instances of a function
@@ -328,6 +336,14 @@ func (c *checker) convert(x syntax.Expr, to, from Type) {
 			return // it is a reference, which has a number
 		}
 	}
+	if c.isItself(x, from) && c.plainlyOrUnsafe() && c.refusesStructs(to) {
+		how := ""
+		if isAddress(c.under(to)) {
+			how = ": cast a reference to it, as in `" + c.fmt(to) + "(&x)`"
+		}
+		c.rule(x, Error, "cast", "a struct such as `"+c.fmt(from)+"` cannot be cast to `"+c.fmt(to)+"`"+how)
+		return
+	}
 	switch u := c.under(to).(type) {
 	case *Basic:
 		if u == Uint || u == Usize || u == Isize || u == Char { // V takes anything for them
@@ -349,6 +365,37 @@ func (c *checker) convert(x syntax.Expr, to, from Type) {
 			c.immutable(id, "convert it to `"+c.fmt(to)+"`") // which would have the variable itself
 		}
 	}
+}
+
+// isItself reports whether x, of the struct t, surely is the struct itself and no reference to it.
+func (c *checker) isItself(x syntax.Expr, t Type) bool {
+	switch y := x.(type) {
+	case *syntax.StructLit:
+		return true
+	case *syntax.Ident:
+		o, _ := c.local(Plain(y.Name))
+		return o != nil && !o.Refers() && o.Type != nil && identical(o.Type, t)
+	}
+	return false
+}
+
+// refusesStructs reports whether t is of numbers that stand for something: references, functions, values of an enum, or a list with
+// its elements in their place. C converts no struct to one.
+func (c *checker) refusesStructs(t Type) bool {
+	switch u := c.under(t).(type) {
+	case *Basic:
+		return isRawPointer(u)
+	case *Pointer:
+		return known(u.Elem) && !c.isSum(u.Elem) && c.interfaceOf(u.Elem) == nil
+	case *Option:
+		e := c.under(u.Elem)
+		return isNumber(e) || isA[*Fn](e)
+	case *Fn, *Fixed:
+		return true
+	case *Named:
+		return c.isKind(u, EnumObj)
+	}
+	return false
 }
 
 // withoutArgs reports x, the type t that something is cast to, if it lacks its type parameters.
@@ -743,6 +790,15 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 		}
 		variadic := f.Variadic && pos >= len(f.Params)-1
 		var pt Type
+		if p != nil && len(generic) > 0 {
+			if in, _ := unwrap(p.Type); !isA[*TypeParam](in) || p.Mut { // a number before it only takes the type of another one
+				for _, g := range generic {
+					if t := infer[g]; (t == IntLit || t == FloatLit) && uses(p.Type, g) {
+						infer[g] = settle(t)
+					}
+				}
+			}
+		}
 		if p != nil {
 			if _, isLambda := a.X.(*syntax.Lambda); isLambda && len(generic) > 0 {
 				others(x.Args[i+1:], pos+1)
@@ -781,6 +837,9 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 			}
 		}
 		told := c.told()
+		if !foreign && (isA[*syntax.Binary](a.X) || isA[*syntax.Unary](a.X)) {
+			c.passing = a.X
+		}
 		at := c.value(a.X, want)
 		if tup, ok := at.(*Tuple); ok { // f(g()) with several results
 			if !foreign && len(generic) == 0 || variadic && !foreign {
@@ -795,6 +854,9 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 				if ok && infer[tp.Name] == nil && len(rest) == 0 { // V does not wait for the next ones
 					c.whichEnum(a.X)
 				}
+				if ok && c.casts > 0 {
+					c.ofFirst(a.X, infer[tp.Name], name, tp)
+				}
 				rest = append(rest, untyped{p.Type, a.X})
 			}
 			if ok {
@@ -803,7 +865,11 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 					infer[tp.Name] = at // a number that was before it takes its type
 				}
 			}
-			unify(p.Type, at, infer)
+			if isA[*syntax.Lit](a.X) {
+				unify(p.Type, at, infer)
+			} else {
+				unify(p.Type, settle(at), infer) // only a number alone waits for what the next ones are
+			}
 			c.implement(p.Type, at, infer)
 			pt = hint(p.Type, false)
 		}
@@ -1065,7 +1131,7 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 	c.lending = p.Mut && a.Mut
 	fits := c.assignableArg(pt, at) || c.byReference(a.X, pt, at, "argument") || p.Mut && c.under(at) == Voidptr && !c.isSum(pt)
 	c.lending = false
-	if !fits || c.misread(pt, at) {
+	if to, from := c.under(pt), c.under(at); !fits || c.misread(pt, at) || p.Mut && a.Mut && isNumber(to) && isNumber(from) && to != from {
 		c.misfit(a.X, pt, at, name, p, pos)
 		return
 	}
@@ -1073,7 +1139,7 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 	if name == "malloc" {
 		holds = Isize // whatever its declaration says
 	}
-	if !c.converts(a.X, pt, at, "argument") || known(p.Type) && !c.unit.File.Translated && !anyInt(name) && !later && c.mayLose(a.X, holds, at) {
+	if !c.converts(a.X, pt, at, "argument") || (known(p.Type) || has(p.Type, isParam)) && !c.unit.File.Translated && !anyInt(name) && !later && c.mayLose(a.X, holds, at) {
 		if !c.unlimitedBody() {
 			c.misfit(a.X, pt, at, name, p, pos)
 		}
