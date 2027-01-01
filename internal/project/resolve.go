@@ -533,12 +533,13 @@ func (r *Resolver) hasSources(dir string) bool {
 }
 
 // Exists reports whether an import that Resolve does not find names a directory
-// with V files all the same: files for other platforms, or only tests.
+// with V files all the same: files for other platforms, or only tests. Those for JavaScript are none for a
+// program in C, and V says that there is no such module.
 func (r *Resolver) Exists(importerDir, mod string) bool {
 	sub := strings.ReplaceAll(mod, ".", string(filepath.Separator))
 	bases := []string{Root(r.FS, importerDir), importerDir, filepath.Dir(importerDir), filepath.Join(r.VRoot, "vlib")}
 	for _, base := range append(bases, r.VModules...) {
-		if base != "" && slices.ContainsFunc(r.FS.List(filepath.Join(base, sub)), func(n string) bool { return strings.HasSuffix(n, ".v") }) {
+		if base != "" && slices.ContainsFunc(r.FS.List(filepath.Join(base, sub)), func(n string) bool { return strings.HasSuffix(n, ".v") && r.Target.speaks(n) }) {
 			return true
 		}
 	}

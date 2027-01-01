@@ -50,3 +50,5 @@
 ^false: syntax: unexpected `_`, expected a type after the comma.*vlib/v/fmt/tests/fn_types_list_ending_with_comma_input\.vv:1:	V only says that there is one value less, a line after: it takes what follows the comma for another one
 ^false: type-parameter: .*\tvlib/v/checker/tests/any_type_err\.vv:8:	V stops at the declaration before, which has the same mistake
 ^false: type-parameter: .*\tvlib/v/tests/aliases/fixed_array_alias_generic_map_issue_27897_test\.v:[12]:	an alias with a `T` that it does not declare: V takes it, and what the maps have is printed as `<map value>`
+^false: [^\t]*\tvlib/v/fastcdriver/fastcdriver\.v:[^\t]*\t.*arm64	`$if arm64 ?` asks for a flag of the user and not for the processor: it is always false, which its author did not want
+^false: [^\t]*\tvlib/v/checker/tests/(cmp_between_struct|generic_distinct_struct_no_lt)\.vv:	`<` of a struct that does not define it: V only says it after another error, or not at all, and the C that it writes does not build

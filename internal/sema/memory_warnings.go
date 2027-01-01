@@ -78,7 +78,10 @@ func (c *checker) castsPointer(x *syntax.Call, to, from Type) {
 	_, o := c.declOf(c.under(p.Elem))
 	if from == Voidptr {
 		value := bare(x.Args[0].X)
-		if _, ok := value.(*syntax.Unsafe); ok || !isPrefixed(x.Fn) {
+		if _, ok := value.(*syntax.Unsafe); ok && o != nil && o.Kind == StructObj && !isNull(value) {
+			c.rule(x, Warning, "unsafe", "nothing tells what a `voidptr` refers to: the whole `"+c.fmt(to)+"(...)` goes in the `unsafe` block")
+			return
+		} else if ok || !isPrefixed(x.Fn) {
 			return
 		}
 		if o != nil && o.Kind == SumObj {
@@ -107,6 +110,12 @@ func (c *checker) castsPointer(x *syntax.Call, to, from Type) {
 		return
 	}
 	u := c.under(from)
+	if !isAddress(u) {
+		if c.isPlaceOf(x.Args[0].X) {
+			from = &Pointer{from}
+			u = from
+		}
+	}
 	if !isAddress(u) || from == Nil || o == nil || o.Kind != StructObj || identical(from, to) || !known(u) {
 		return
 	}
@@ -114,6 +123,21 @@ func (c *checker) castsPointer(x *syntax.Call, to, from Type) {
 		return
 	}
 	c.rule(x, Warning, "unsafe", "a `"+c.fmt(from)+"` is not a `"+c.fmt(to)+"`: cast it in an `unsafe` block")
+}
+
+// isPlaceOf reports whether x is the name of a value that V takes for a reference to it: what an interface has, or an element of a
+// list that a `for mut` goes through.
+func (c *checker) isPlaceOf(x syntax.Expr) bool {
+	x = bare(x)
+	if c.fromInterface(x) {
+		return true
+	}
+	id, ok := x.(*syntax.Ident)
+	if !ok {
+		return false
+	}
+	v, _ := c.local(Plain(id.Name))
+	return v != nil && v.Kind == VarObj && (v.inner || v.boxed || v.turns && v.ref)
 }
 
 // waitsLonger reports the `>` before the time that the branch b of a select waits.

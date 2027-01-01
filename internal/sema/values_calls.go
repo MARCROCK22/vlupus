@@ -195,7 +195,7 @@ func (c *checker) throughTwo(x *syntax.Selector, t Type) {
 // told is how much was reported before.
 func (c *checker) comparator(call *syntax.Call, name string, recv Type, told int) {
 	list, ok := c.base(recv).(*Array)
-	if !ok || len(call.Args) != 1 || c.silent() || c.told() > told || !known(list.Elem) {
+	if !ok || len(call.Args) != 1 || c.silent() || c.failed(told) || !known(list.Elem) {
 		return
 	}
 	x, elem := call.Args[0].X, list.Elem

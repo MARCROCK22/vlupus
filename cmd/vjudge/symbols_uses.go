@@ -321,6 +321,8 @@ func (j *uses) alone(f *listed, tree *syntax.File, a answer, painted map[lsp.Pos
 		} else {
 			j.bad("colors: a word of $if in "+around, j.at(f, at), "%s", a.name)
 		}
+	case unknown && ok && x.mods == library && ide.TokenTypes[x.kind] == "type" && sema.IsBasic(a.name):
+		j.r.ok("semanticTokens: integers such as u24, which have their name from how many bits they have", 1)
 	case unknown && ok && x.mods == library && d != nil && (d.said != "" || d.none != ""):
 		if called := strings.HasPrefix(f.src[a.off+len(a.name):], "("); called != (ide.TokenTypes[x.kind] == "method") {
 			j.bad("colors: "+ide.TokenTypes[x.kind]+" that is called or not", j.at(f, at), "%s", a.name)
