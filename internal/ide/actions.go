@@ -113,6 +113,8 @@ var fixes = map[string]func(*fixer){
 	"required":      (*fixer).required,
 	"capture":       (*fixer).capture,
 	"redefined":     (*fixer).redefined,
+	"parentheses":   (*fixer).needless,
+	"braces":        (*fixer).unmade,
 }
 
 // trial tells how a change is judged.
@@ -353,6 +355,12 @@ type surroundings struct {
 	ret      syntax.Expr
 	lambda   bool // in a |x| f(x)
 	deferred bool
+}
+
+// unsafe reports whether the function around is `@[unsafe]`.
+func (in surroundings) unsafe(src string) bool {
+	d, ok := in.fn.(*syntax.FnDecl)
+	return ok && sema.IsUnsafe(d, src)
 }
 
 // surroundingsOf returns those of what path leads to.
@@ -1126,6 +1134,22 @@ func (x *fixer) uselessOr() {
 			x.offer("Remove the `or` block", true, strict, changes{x.file.Path: {replace(or.X.End(), or.End(), "")}})
 		}
 	}
+}
+
+// needless takes the parentheses around a condition away.
+func (x *fixer) needless() {
+	at := x.target.Span
+	in := strings.TrimSpace(at.Text(x.file.Text()))
+	if len(in) < 2 {
+		return
+	}
+	x.offer("Remove the `()`", true, strict, changes{x.file.Path: {replace(at.Pos(), at.End(), strings.TrimSpace(in[1:len(in)-1]))}})
+}
+
+// unmade adds the braces that make a value of a type.
+func (x *fixer) unmade() {
+	at := x.target.Span.End()
+	x.offer("Add `{}`", true, strict, changes{x.file.Path: {replace(at, at, "{}")}})
 }
 
 // Variables.

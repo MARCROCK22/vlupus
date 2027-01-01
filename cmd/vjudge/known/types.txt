@@ -133,3 +133,10 @@
 \tvlib/builtin/cfns\.c\.v:.*\b(stat|statvfs)\b	the type of C, and V shows the one of the module os with its name
 ^variable: i32 for int\tvlib/v/tests/aliases/c_alias_returns_and_numeric_promotion_test\.c\.v:3(88|90|92):	a constant of C that says that it is an `i32`: V takes them all for an `int`
 ^method of arrays and maps: .*\tvlib/v/tests/builtin_arrays/fixed_array_map_shape_test\.v:124:.*\tfn reverse\(\) \[\.\.\]rune	`reverse` of a fixed array that `map` gives: V shows the length that it has there
+, by an error (in a use|made (there|beside))\tvlib/(os/(os|os_nix|os_stat_default|pipe|fd|file|process_nix|sleeping)\.c|os/realpath|sync/(sync_\w+|channels|waitgroup|testdata/freestanding/main)\.c)\.v:	code in `$if vlibc ?` or `$if vrace ?`: what it uses is only in files for those flags, which this system does not build
+\tvlib/v/tests/comptime/comptime_type_return_test\.v:|^(enum value: Name\.big for Name\.big = 1099511627776|field: Name for i64[^\t]*)\tvlib/v/tests/enums/enum_backing_type_test\.v:	a type that a function makes while the code is compiled: V runs it, and vlupus does not say which one it gives
+\tvlib/v/transform/range_index_bounds_test\.v:	the file does not import v.types, which V only finds because it is a part of itself
+^variable: &unknown for &Name.*\tvlib/builtin/testdata/macos_clocks/mock\.c\.v:	a type that only the files for macOS declare
+^function: fn for b &Name\tvlib/v/ssa/builder\.v:.*\tfn type_size\(	a method with the name of another one, in a call whose argument is a field with the name of a branch: V shows the receiver
+^variable: Name for \[\]Name[^\t]*\tvlib/yaml/path\.v:	a variable that a loop gives other values: V keeps the smart cast that there was before it
+^documentation: v doc has none\tvlib/sync/sync_darwin\.c\.v:	a comment of several lines before a declaration inside of a `$if`, which `v doc` does not give

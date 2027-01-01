@@ -367,3 +367,71 @@ fn main() {
 		t.Errorf("took %v", d)
 	}
 }
+
+// TestLongChains checks code whose parts are one inside of the other many times, of values that are
+// known and of some that are not. Reading a part twice at each step would never end.
+func TestLongChains(t *testing.T) {
+	const times = 60
+	around := func(before, x, after string) string {
+		return strings.Repeat(before, times) + x + strings.Repeat(after, times)
+	}
+	for _, head := range []string{"Ch{}", "v", "t", "some", "some()", "[v]"} {
+		for _, link := range []string{".n", ".add(1)", ".add[int](1)", ".add(1)!", ".add(1)?", ".add(1) or { v }", "[0]", "[1..]", ".map(it)", ".filter(|x| x.n > 1)", " as Ch", " is Ch", " + v", ".type_name()"} {
+			longChain(t, head+strings.Repeat(link, times))
+		}
+	}
+	for _, x := range []string{"1", "v", "some"} {
+		for _, part := range [][2]string{
+			{"id(", ")"}, {"some(", ")"}, {"some.add(", ")"}, {"[1].map(", ")"}, {"id(|x| ", ")"}, {"Ch{n: ", "}"}, {"Some{n: ", "}"}, {"[", "]"},
+			{"if v.ok { ", " } else { 2 }"}, {"match v { 1 { ", " } else { 2 } }"}, {"unsafe { ", " }"}, {"some() or { ", " }"}, {"fn () int { return ", " }()"},
+		} {
+			longChain(t, around(part[0], x, part[1]))
+		}
+	}
+}
+
+func longChain(t *testing.T, x string) {
+	path := filepath.Join(t.TempDir(), "main.v")
+	s := cache.New(vtest.Config()).WithOpen(path, `module main
+
+type Su = Ch | int
+
+struct Ch {
+	n  int
+	ok bool
+}
+
+fn (c Ch) add[T](a T) Ch {
+	return c
+}
+
+fn id[T](a T) T {
+	return a
+}
+
+fn g[T](t T, v Ch) {
+	r := `+x+`
+	println(r)
+}
+
+fn main() {
+	v := Ch{}
+	t := Su(v)
+	if t is Ch {
+		r := `+x+`
+		println(r)
+	}
+	g(1, v)
+}
+`, 1)
+	done := make(chan bool)
+	go func() {
+		s.Check(path)
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(20 * time.Second):
+		t.Fatalf("it does not end with %.60s", x)
+	}
+}

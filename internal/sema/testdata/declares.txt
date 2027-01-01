@@ -1559,7 +1559,7 @@ fn main() {
 	li([i64(1), 2])
 	li([u8(1), 2])
 	l8([`a`, `b`])
-	li([]int(unsafe { nil }))
+	li([]int(unsafe { nil })) // ERROR `voidptr` cannot be cast to `[]int`
 	li([1, 2].map(it))
 	li([1, 2].map(i64(it))) // ERROR `li` expects `[]int` for `x`, not `[]i64`
 	li([1, 2].map(it + 1))
@@ -2472,19 +2472,19 @@ fn uses_103() {
 	_ := f64(Su(1)) // ERROR the sum type `Su` cannot be cast to `f64`: use `as f64`
 }
 fn uses_104() {
-	_ := rune(Su(1))
+	_ := rune(Su(1)) // ERROR `Su` cannot be cast to `rune`
 }
 fn uses_105() {
 	_ := u64(Su(1)) // ERROR the sum type `Su` cannot be cast to `u64`: use `as u64`
 }
 fn uses_106() {
-	_ := isize(Su(1))
+	_ := isize(Su(1)) // ERROR `Su` cannot be cast to `isize`
 }
 fn uses_107() {
-	_ := usize(Su(1))
+	_ := usize(Su(1)) // ERROR `Su` cannot be cast to `usize`
 }
 fn uses_108() {
-	_ := voidptr(Su(1))
+	_ := voidptr(Su(1)) // ERROR `Su` cannot be cast to `voidptr`
 }
 fn uses_109() {
 	x := Su(1)
@@ -2519,16 +2519,16 @@ fn uses_117() {
 fn uses_118() {
 }
 fn uses_119() {
-	_ := int(Ii(Item{}))
+	_ := int(Ii(Item{})) // ERROR `Ii` cannot be cast to `int`
 }
 fn uses_120() {
-	_ := u8(Ii(Item{}))
+	_ := u8(Ii(Item{})) // ERROR `Ii` cannot be cast to `u8`
 }
 fn uses_121() {
-	_ := f64(Ii(Item{}))
+	_ := f64(Ii(Item{})) // ERROR `Ii` cannot be cast to `f64`
 }
 fn uses_122() {
-	_ := f64(Empty(1))
+	_ := f64(Empty(1)) // ERROR `Empty` cannot be cast to `f64`
 }
 fn uses_123() {
 	_ := Item(if true { Item{} } else { Item{a: 1} })
@@ -2585,7 +2585,7 @@ fn uses_140() {
 	_ := ?Ii(Item{})
 }
 fn uses_141() {
-	_ := ?Ii(5)
+	_ := ?Ii(5) // ERROR `int` does not implement `Ii`: it has no field `a`
 }
 fn uses_142() {
 	_ := ?Af(fs_) // ERROR `fn (a int) string` cannot be cast to `fn (int) int` outside `unsafe`
@@ -2594,7 +2594,7 @@ fn uses_143() {
 	_ := !Item(5) // ERROR `int` cannot be cast to the struct `Item`
 }
 fn uses_144() {
-	_ := &Item(Item2{})
+	_ := &Item(Item2{}) // ERROR a struct such as `Item2` cannot be cast to `&Item`: cast a reference to it, as in `&Item(&x)`
 }
 fn uses_145() {
 	_ := &Item(&Item2{})

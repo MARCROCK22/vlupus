@@ -410,7 +410,7 @@ func TokensOf(s *cache.Snapshot, path string, f func(n *cache.Names, tokens func
 
 // roles has the colors of the names whose declaration does not tell.
 var roles = [...]Token{sema.Declared: {}, sema.Field: {Type: 8}, sema.Method: {Type: 7}, sema.OwnField: {Type: 8, Mods: 4},
-	sema.OwnMethod: {Type: 7, Mods: 4}, sema.Flag: {Type: 9, Mods: 2 | 4}}
+	sema.OwnMethod: {Type: 7, Mods: 4}, sema.Flag: {Type: 9, Mods: 2 | 4}, sema.Integer: {Type: 1, Mods: 4}}
 
 // ofBuiltin reports whether p is the module builtin, or a file of it that is for another
 // platform or flag.

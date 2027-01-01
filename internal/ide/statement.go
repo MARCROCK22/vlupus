@@ -123,13 +123,13 @@ func (c *completer) results() {
 	if ret == sema.Void {
 		return
 	}
-	zeros := c.pen(c.off).returned(ret)
+	zeros := c.pen(c.off).returned(ret, in.unsafe(c.src))
 	if zeros == nil {
 		return
 	}
 	c.piece("return "+strings.Join(zeros, ", "), withWords, func(p *pen, d *draft) bool {
 		d.add("return ")
-		d.each(p.returned(ret))
+		d.each(p.returned(ret, in.unsafe(c.src)))
 		return true
 	})
 }
