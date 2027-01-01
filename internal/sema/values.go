@@ -835,10 +835,10 @@ func (c *checker) passedOver(x syntax.Expr, t Type, w written) {
 
 // fitsIn reports the number x that is assigned, as assign says it, if it does not fit in t.
 func (c *checker) fitsIn(x syntax.Expr, t Type, what string) {
-	switch {
-	case what == "assignment" || what == "field default":
+	switch what {
+	case "assignment", "field default":
 		c.inRange(x, t, toAssign)
-	case what == "element":
+	case "element":
 		c.inRange(x, t, toList)
 	}
 }
