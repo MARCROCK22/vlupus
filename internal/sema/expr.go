@@ -23,11 +23,17 @@ func (c *checker) value(x syntax.Expr, want Type) Type {
 		c.notType(x, t)
 		return nil
 	case *moduleRef:
-		if id, ok := x.(*syntax.Ident); ok && t.Key == c.pkg.Key { // V takes only the ones that are imported
-			c.errorf(id, "undefined", "undefined name `"+id.Name+"`")
-		}
+		c.notModule(x, t)
 		return nil
 	}
+	return t
+}
+
+// valued is exprValued for what cannot be the name of a type nor of a module.
+func (c *checker) valued(x syntax.Expr, want Type) Type {
+	t := c.exprValued(x, want)
+	c.notType(x, t)
+	c.notModule(x, t)
 	return t
 }
 
@@ -41,22 +47,87 @@ func (c *checker) gives(x syntax.Expr, want Type) Type {
 	return t
 }
 
-// notType reports x, of type t, if it is the name of a type. V does not look into generic
-// functions, and takes the ones that it writes as a struct.
-func (c *checker) notType(x syntax.Expr, t Type) {
-	v, ok := t.(*typeValue)
+// notModule reports x, of type t, if it is the name of a module.
+func (c *checker) notModule(x syntax.Expr, t Type) {
+	m, ok := t.(*moduleRef)
 	id, isName := x.(*syntax.Ident)
-	if !ok || !isName || len(c.tparams) > 0 || !known(v.T) {
+	if !ok || !isName || foreign(id.Name) {
 		return
 	}
-	switch id.Name {
-	case "string", "array", "map":
-	default:
-		if b, ok := v.T.(*Basic); ok && basics[id.Name] != b { // i1 is rather a variable that is not there
-			c.errorf(id, "undefined", "undefined name `"+id.Name+"`")
+	if m.Key == c.pkg.Key { // V takes only the ones that are imported
+		c.errorf(id, "undefined", "undefined name `"+id.Name+"`")
+	} else {
+		c.rule(id, Error, "undefined", "`"+id.Name+"` is a module, not a value")
+	}
+}
+
+// foreign reports whether what is after `name.` is of another language.
+func foreign(name string) bool { return name == "C" || name == "JS" || name == "WASM" }
+
+// notType reports x, of type t, if it is a type. V does not look into generic functions, and
+// takes the types that it writes itself as a struct. It lets lists, maps and options be.
+func (c *checker) notType(x syntax.Expr, t Type) {
+	v, ok := t.(*typeValue)
+	if !ok || len(c.tparams) > 0 {
+		return
+	}
+	at := bare(x)
+	if _, isFn := at.(*syntax.FnType); isFn {
+		c.errorf(x, "syntax", "this function has no body")
+		return
+	} else if !known(v.T) {
+		return
+	}
+	for ref := true; ref; {
+		if ref = false; at != nil {
+			if p, ok := at.(*syntax.PrefixType); ok && p.Op == syntax.Amp {
+				at, ref = bare(p.X), true
+			} else if u, ok := at.(*syntax.Unary); ok && u.Op == syntax.Amp {
+				at, ref = bare(u.X), true
+			}
+		}
+	}
+	switch y := at.(type) {
+	case *syntax.ChanType:
+	case *syntax.Ident:
+		if b, ok := v.T.(*Basic); ok && y == x && basics[y.Name] != b { // i1 is rather a variable that is not there
+			c.errorf(y, "undefined", "undefined name `"+y.Name+"`")
 			return
 		}
-		c.errorf(id, "undefined", "`"+id.Name+"` is a type, not a value")
+	case *syntax.Selector:
+		if id, ok := y.X.(*syntax.Ident); !ok || foreign(id.Name) {
+			return
+		}
+	case *syntax.Index, *syntax.PrefixType:
+		if _, wrapped := unwrap(v.T); wrapped {
+			return
+		}
+	default:
+		return
+	}
+	c.errorf(x, "undefined", "`"+c.text(x)+"` is a type, not a value")
+}
+
+// untyped reports the empty lists in x, the value of a new variable, that nothing gives a type.
+func (c *checker) untyped(x syntax.Expr) {
+	switch x := x.(type) {
+	case *syntax.ArrayLit:
+		if len(x.Elems) == 0 {
+			c.errorf(x, "type", "an empty list needs a type, as in `[]int{}`")
+			return
+		}
+		for _, e := range x.Elems {
+			c.untyped(e)
+		}
+	case *syntax.MapLit:
+		switch {
+		case len(x.Vals) > 0:
+			c.untyped(x.Vals[0])
+		case x.Spread == nil && !x.Orm:
+			c.errorf(x, "type", "an empty map needs a type, as in `map[string]int{}`")
+		}
+	case *syntax.Paren:
+		c.untyped(x.X)
 	}
 }
 
@@ -316,6 +387,9 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		}
 		return t
 	case *syntax.Range:
+		if c.ranging != x {
+			c.rule(x, Error, "range", "a range is not a value: it goes after `in`, in an index or in a branch of a `match`")
+		}
 		if c.holdsOthers(want) { // no range is one: what is known of its ends still holds
 			want = nil
 		}
@@ -1417,13 +1491,18 @@ func (c *checker) index(x *syntax.Index) Type {
 		c.errorf(x.Args[1], "count", "expected 1 index, got "+strconv.Itoa(len(x.Args)))
 	}
 	for _, a := range x.Args {
+		told := c.told()
+		c.takesRange(a)
 		at := c.gives(a, key)
+		if r, ok := a.(*syntax.Range); ok && isRange && c.info != nil && c.told() == told {
+			c.integers(r, c.info.typeOf(r.Lo), c.info.typeOf(r.Hi))
+		}
 		if _, isMap := u.(*Map); isMap && !isRange {
 			c.assign(a, key, at, "key")
 		} else if _, isBasic := key.(*Basic); isBasic && !isRange {
 			if _, wrapped := unwrap(at); wrapped {
 				c.unhandled(a, at)
-			} else if b, ok := c.under(at).(*Basic); ok && (b == String || b == Bool || isFloat(b)) {
+			} else if b, ok := c.under(at).(*Basic); ok && (b == String || b == Bool || isFloat(b)) || !ok && c.notIndex(at) {
 				c.errorf(a, "index", "an index must be an integer, not `"+c.fmt(settle(at))+"`")
 			}
 		}
@@ -2440,7 +2519,7 @@ func (c *checker) lambda(x *syntax.Lambda, want Type) Type {
 	if w != nil && known(w.Ret) && w.Ret != Void {
 		ret = w.Ret
 	}
-	f.Ret = c.exprValued(x.Body, ret)
+	f.Ret = c.valued(x.Body, ret)
 	c.fn = old
 	if w != nil && w.Ret == Void {
 		f.Ret = Void
@@ -2565,7 +2644,7 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 		return t
 	case syntax.Not:
 		t := c.gives(x.X, Bool)
-		if b, ok := c.under(t).(*Basic); ok && b != Bool && b != Nil {
+		if c.under(deref(t)) != Bool && c.notBool(x.X, t) {
 			c.errorf(x, "operand", "`!` needs a `bool`, not `"+c.fmt(settle(t))+"`")
 		} else if _, wrapped := unwrap(t); wrapped {
 			c.mustUnwrap(x.X, t)
@@ -2647,6 +2726,7 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 	case syntax.KwIn, syntax.NotIn:
 		// An enum value on the left takes its type from the right.
 		if isShort(x.X) {
+			c.takesRange(x.Y)
 			t := c.gives(x.Y, nil)
 			c.value(x.X, elemOf(c.base(t)))
 			return Bool
@@ -2668,6 +2748,7 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 			c.record(a, &Array{settle(lt)})
 			return Bool
 		}
+		c.takesRange(x.Y)
 		rt := c.gives(x.Y, nil)
 		var elem Type
 		switch u := c.base(rt).(type) {
@@ -2747,7 +2828,7 @@ func (c *checker) operandBool(x syntax.Expr, op syntax.Kind, asked bool) {
 	if asked {
 		t, _ = unwrap(t)
 	}
-	if b, ok := c.under(t).(*Basic); ok && b != Bool && b != Nil && b != Void {
+	if c.notBool(x, t) {
 		c.errorf(x, "operand", "`"+op.String()+"` needs a `bool`, not `"+c.fmt(settle(t))+"`")
 	} else if _, wrapped := unwrap(t); wrapped {
 		c.mustUnwrap(x, t)

@@ -52,7 +52,11 @@ func (c *checker) stmt(s syntax.Stmt) {
 			}
 		}
 		if s.Cond != nil {
-			c.condition(s.Cond, "for")
+			if told := c.told(); !s.Parts {
+				c.condition(s.Cond, "for")
+			} else if t := c.gives(s.Cond, Bool); c.told() == told && !c.isReferenceType(t) { // V takes `for p := first; p; p = p.next`
+				c.isBool(s.Cond, t, "for")
+			}
 			c.narrow(c.casting(s.Cond, true), s.Cond.End())
 		}
 		if s.Post != nil {
@@ -527,8 +531,8 @@ func (c *checker) define(s *syntax.DefineStmt) {
 	switch {
 	case len(s.Rhs) == len(s.Vars):
 		for i, r := range s.Rhs {
-			t := c.exprValued(r, nil)
-			c.notType(r, t)
+			t := c.valued(r, nil)
+			c.untyped(r)
 			c.lends(r, s.Vars[i].Mut)
 			if p, ok := r.(*syntax.Postfix); ok && (p.Op == syntax.Inc || p.Op == syntax.Dec) && c.info != nil {
 				t = c.record(p, c.info.typeOf(p.X)) // x := i++
@@ -556,7 +560,7 @@ func (c *checker) define(s *syntax.DefineStmt) {
 		if len(s.Vars) > 1 {
 			c.several, _ = s.Rhs[0].(*syntax.If)
 		}
-		t := c.exprValued(s.Rhs[0], nil)
+		t := c.valued(s.Rhs[0], nil)
 		c.mustHandleAll(s.Rhs[0], t)
 		copy(types, c.spread(s, len(s.Vars), s.Rhs[0], t))
 		if slices.Contains(types, Type(None)) { // each branch gives it
@@ -973,7 +977,7 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 	}
 	if len(s.Rhs) == 1 && len(s.Lhs) > 1 {
 		c.several, _ = s.Rhs[0].(*syntax.If)
-		t := c.exprValued(s.Rhs[0], &Tuple{lts})
+		t := c.valued(s.Rhs[0], &Tuple{lts})
 		c.mustHandleAll(s.Rhs[0], t)
 		for i, et := range c.spread(s, len(s.Lhs), s.Rhs[0], t) {
 			c.assign(s.Lhs[i], lts[i], et, "assignment")
@@ -988,7 +992,7 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 		if i < len(lts) && len(s.Rhs) == len(s.Lhs) {
 			lt = lts[i]
 		}
-		rt := c.exprValued(r, lt)
+		rt := c.valued(r, lt)
 		c.elseless(r)
 		if _, isType := rt.(*typeValue); isType {
 			rt = nil
@@ -1139,7 +1143,7 @@ func (c *checker) returnStmt(s *syntax.Return) {
 		return
 	}
 	for _, r := range s.Results {
-		t := c.exprValued(r, ret)
+		t := c.valued(r, ret)
 		c.returned(r, ret)
 		if len(s.Results) == 1 {
 			c.assignReturn(r, ret, t)
@@ -1252,11 +1256,17 @@ func (c *checker) forIn(s *syntax.ForIn) {
 		return
 	}
 	told := c.told()
+	if _, ok := s.X.(*syntax.Range); ok {
+		c.takesRange(s.X)
+	}
 	t := c.gives(s.X, nil)
 	failed = c.told() > told
 	var key, val Type // nil when it is not known what is iterated over
 	byRef := false
-	if _, isRange := s.X.(*syntax.Range); isRange {
+	if r, isRange := s.X.(*syntax.Range); isRange {
+		if !failed {
+			c.integers(r, c.info.typeOf(r.Lo), c.info.typeOf(r.Hi))
+		}
 		val = settle(t)
 		if a, ok := t.(*Array); ok {
 			val = settle(a.Elem)
@@ -1295,12 +1305,16 @@ func (c *checker) forIn(s *syntax.ForIn) {
 			case u == Bool:
 				c.errorf(s.X, "for", "cannot iterate over `bool`")
 			}
+		case *Fn, *Chan, *Thread:
+			c.notIterable(s.X, t)
 		case *Named:
 			if m, f := c.member(u, "next"); f == present {
 				key, made = Int, true
 				if fn, ok := m.Type.(*Fn); ok {
 					val, _ = unwrap(fn.Ret)
 				}
+			} else if f == absent {
+				c.notIterable(s.X, t)
 			}
 		}
 	}
@@ -2330,7 +2344,12 @@ func (c *checker) condition(x syntax.Expr, where string) {
 	if c.told() > told && c.fn != nil && slices.ContainsFunc(c.info.diags[told:], func(d Diag) bool { return d.Code == "undefined" && asks(x, d.Span.Pos()) }) {
 		c.fn.lost = true
 	}
-	if b, ok := c.under(t).(*Basic); ok && b != Bool && b != Void && b != Nil {
+	c.isBool(x, t, where)
+}
+
+// isBool reports x, of type t, the condition of a statement, if it is not a `bool`.
+func (c *checker) isBool(x syntax.Expr, t Type, where string) {
+	if c.notBool(x, t) {
 		c.errorf(x, "condition", "the condition of `"+where+"` must be a `bool`, not `"+c.fmt(settle(t))+"`")
 	} else if _, wrapped := unwrap(t); wrapped {
 		c.mustUnwrap(x, t)
@@ -2381,6 +2400,9 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 		defer func(old bool) { c.dormant = old; c.mute-- }(c.dormant)
 	}
 	st := c.expr(x.Subject, nil)
+	if !x.Comptime {
+		c.notModule(x.Subject, st)
+	}
 	if x.Mut && !c.silent() {
 		c.mutable(x.Subject, "cast it as `mut`")
 		defer c.close(c.open(x))
@@ -2430,6 +2452,7 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 				seen[Plain(id.Name)] = true
 				continue
 			}
+			c.takesRange(cond)
 			ct := c.expr(cond, st)
 			if ct == Void {
 				c.noValue(cond)

@@ -300,7 +300,7 @@ func (e *env) typ(x syntax.Expr) Type {
 	switch x := x.(type) {
 	case *syntax.Ident:
 		if (x.Name == "map" || x.Name == "array") && !ofRuntime[e.pkg.Name] {
-			e.errorf(x, "type", "`"+x.Name+"` alone is a type of the runtime: write what it holds, such as "+
+			e.errorf(x, "unknown-type", "`"+x.Name+"` alone is a type of the runtime: write what it holds, such as "+
 				map[string]string{"map": "`map[string]int`", "array": "`[]int`"}[x.Name])
 		}
 		return e.typeName(x, nil)
@@ -391,7 +391,7 @@ func (e *env) typ(x syntax.Expr) Type {
 			return &Thread{e.typ(x.Elem)}
 		}
 		if x.Elem == nil {
-			e.errorf(x, "type", "expected what goes through the channel: `chan int`")
+			e.errorf(x, "unknown-type", "expected what goes through the channel: `chan int`")
 			return &Chan{}
 		}
 		p, ok := x.Elem.(*syntax.PrefixType)

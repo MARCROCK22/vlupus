@@ -269,7 +269,7 @@ func TestAgainOthers(t *testing.T) {
 		{"fn a() {\n\tx := 1\n}\n", "1", "c(1"},
 		{"fn a() {\n\tx := (1))\n}\n", "))", ")"},
 		{"fn a() {\n\t$if linux {\n\t\tx := 1\n\t}\n}\n", "linux {", "\n"},
-		{"fn a() {\n\t$if \n\t\tx := 1\n\t}\n}\n", "$if \n", "$if linux {\n"},
+		{"fn a() {\n\t$if {\n\t\tx := 1\n\t}\n}\n", "$if {", "$if linux {"},
 		{"fn a() {\n\tif x {\n\t\tx := 1\n\t}\n}\n", "x {", "x"},
 	} {
 		src := tt.src + "\n" + doubtful

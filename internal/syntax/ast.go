@@ -348,6 +348,7 @@ type (
 		Init  Stmt
 		Cond  Expr
 		Post  Stmt
+		Parts bool // whether its header has `;`, as in `for i := 0; i < n; i++`
 		Body  *Block
 	}
 	ForIn struct {

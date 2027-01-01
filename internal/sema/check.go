@@ -213,6 +213,7 @@ type checker struct {
 	unsafe    int               // nesting of unsafe blocks, where anything can be changed
 	assigned  *syntax.Ident     // the name that `=` is about to change
 	defining  []*syntax.Binding // the names that `a, b :=` is about to declare
+	ranging   *syntax.Range     // the one that is about to be read where V takes one
 	receiving bool              // checking what a branch of a select waits for
 	matched   *matched
 	instance  map[string]Type // what the type parameters are in a branch of $if T is string
@@ -272,7 +273,7 @@ func (c *checker) silent() bool { return c.mute > 0 || c.only > 0 || c.info == n
 
 // certain are the kinds of report that hold in a statement where V goes on although something is
 // missing or left over: whatever it takes the statement for, this is in it.
-var certain = map[string]bool{"cast": true, "count": true, "index": true, "no-member": true, "no-value": true, "propagate": true, "undefined": true, "unhandled": true}
+var certain = map[string]bool{"cast": true, "count": true, "index": true, "no-member": true, "no-value": true, "propagate": true, "undefined": true, "unhandled": true, "unknown-type": true}
 
 func (c *checker) report(n syntax.Node, sev Severity, code, msg string) {
 	if c.mute > 0 || c.doubt && !certain[code] || c.info == nil || c.onlyNames > 0 && code != "undefined" { // when only a place matters, what follows depends on it too
@@ -1544,7 +1545,7 @@ func (c *checker) blockValue(b *syntax.Block, want Type) (t Type, ends bool) {
 			if or, ok := st.X.(*syntax.OrExpr); ok {
 				c.ending = or
 			}
-			t = c.exprValued(st.X, want)
+			t = c.valued(st.X, want)
 			if call, ok := st.X.(*syntax.Call); ok && c.ends == call || c.stopsAt(st.X, true) {
 				return nil, true
 			}
