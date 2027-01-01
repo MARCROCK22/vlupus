@@ -13,7 +13,7 @@ import (
 // unknownC reports whether nothing in the program declares the name of C. What a module lacks, the
 // program that imports it can declare.
 func (c *checker) unknownC(name string) bool {
-	if !c.inMain() || !c.ruled() || c.dormant || c.unit.File.Translated || len(c.tparams) > 0 {
+	if !c.inMain() || c.given != nil || c.raw != nil || c.pkg.Name == "builtin" || c.dormant || c.unit.File.Translated || len(c.tparams) > 0 {
 		return false
 	}
 	for _, from := range []*Package{c.pkg, c.w.Builtin, c.w.Package("sync")} { // V brings these by itself
@@ -36,13 +36,18 @@ func (c *checker) unknownC(name string) bool {
 // nameOfC reports x, if it is a name of C that no code declares, where nothing tells its type. V takes
 // those that are not all in lowercase for constants.
 func (c *checker) nameOfC(x *syntax.Selector) bool {
+	if c.nameless == x {
+		return true
+	}
 	of, ok := x.X.(*syntax.Ident)
 	name := x.Sel.Name
 	if !ok || c.anyC || of.Name != "C" || name == "" || name[0] < 'a' || name[0] > 'z' || name != strings.ToLower(name) ||
-		c.typed == x || c.nameless == x || slices.Contains(c.namesC, name) || !c.unknownC(name) {
+		c.typed == x || slices.Contains(c.namesC, name) || !c.unknownC(name) {
 		return false
 	}
-	c.nameless = x
+	if !c.silent() { // what it is does not depend on that
+		c.nameless = x
+	}
 	c.errorf(x, "undefined", "undefined name of C `C."+name+"`: declare it, as in `__global C."+name+" int`")
 	return true
 }
@@ -150,6 +155,11 @@ func isNamed(x syntax.Expr) bool {
 		case *syntax.Selector:
 			x = y.X
 		case *syntax.Paren:
+			x = y.X
+		case *syntax.Unary: // what it refers to
+			if y.Op != syntax.Star {
+				return false
+			}
 			x = y.X
 		case *syntax.Ident:
 			return true

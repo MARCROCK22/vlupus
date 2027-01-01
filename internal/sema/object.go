@@ -41,6 +41,8 @@ type Object struct {
 	count bool // it goes through a range from a number, and V takes it for any integer
 	// received marks a variable that a select gives its value: V does not mind that it can change.
 	received bool
+	// several marks a copy of what can have several types, in a branch of a `match` for them.
+	several bool
 	// boxed marks a variable that V takes for the struct that an element of the list refers to.
 	boxed bool
 	Name  string

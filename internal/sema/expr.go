@@ -315,7 +315,7 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		}
 		return String
 	case *syntax.Paren:
-		c.enclosed = x.X
+		c.enclosed, c.within = x.X, x.X
 		return c.exprValued(x.X, want)
 	case *syntax.Selector:
 		typed := c.typeArgs != nil && c.typeArgs.X == syntax.Expr(x)
@@ -404,6 +404,9 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 			c.comptimeBlock(x)
 		}
 		c.unsafe++
+		if s, ok := last(x.Body).(*syntax.ExprStmt); ok {
+			c.within = s.X
+		}
 		t, ends := c.blockValue(x.Body, want)
 		c.unsafe--
 		if ends {
@@ -670,8 +673,9 @@ func (c *checker) ident(x *syntax.Ident) Type {
 	if o, captured := c.local(name); o != nil && (captured || !o.Magic || c.pkg.Lookup(name) == nil) {
 		t := o.Type
 		if c.casts > 0 {
-			if s, ok := c.castOf(name); ok {
-				t = s
+			if k, ok := c.findCast(name); ok {
+				t = k.t
+				c.usesSplit(x, k)
 			}
 		}
 		c.useAs(x, o, t)
@@ -868,6 +872,7 @@ func (c *checker) enumVal(x *syntax.EnumVal, want Type) Type {
 // selector types x.name. The member is returned as well, for calls.
 func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 	var xt Type
+	c.within = x.X
 	indexed := c.typeArgs != nil && c.typeArgs.X == x
 	c.typeArgs = nil
 	c.recv = nil
@@ -1031,7 +1036,9 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 	}
 	if c.casts > 0 {
 		if p := path(x); p != "" {
-			if t, ok := c.castOf(p); ok {
+			if k, ok := c.findCast(p); ok {
+				t := k.t
+				c.usesSplit(x, k)
 				if m, f := c.written(xt, x.Sel.Name, call); f == present && m.Obj != nil {
 					c.useAs(x.Sel, m.Obj, t)
 				}
@@ -1447,6 +1454,7 @@ func (c *checker) asExpr(x *syntax.AsExpr) Type {
 		}
 	case c.w.decl(c.pkg, n).Kind != SumObj:
 		c.cannotBe(x.Type, n, to, true)
+		c.takesOne(x.X)
 	case missing: // V says nothing of this for an interface
 		c.errorf(x, "variant", "expected a variant of `"+c.fmt(n)+"` after `as`")
 	case known(to) && !identical(c.under(to), n) && !c.isVariant(n, to, map[*Object]bool{}):
@@ -1454,7 +1462,7 @@ func (c *checker) asExpr(x *syntax.AsExpr) Type {
 	default:
 		c.cannotBe(x.Type, n, to, true)
 		c.farVariant(x.Type, held, to)
-		c.asksAgain(x.X, true)
+		c.takesOne(x.X)
 	}
 	return to
 }
@@ -1980,6 +1988,9 @@ func (c *checker) postfix(x *syntax.Postfix) Type {
 	case syntax.Inc, syntax.Dec:
 		c.target(x.X, x.Op)
 		if c.keepsRange(x, x.X, t) {
+			return Void
+		}
+		if u, ok := bare(x.X).(*syntax.Unary); ok && u.Op == syntax.Star && c.stepsReference(x, u.X, x.Op) {
 			return Void
 		}
 		c.noVariable(x.X, x.Op)
@@ -2716,6 +2727,8 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer *
 			if t := c.zeroless(f.Type); t != nil {
 				c.reject(x.Type, "required", "field `"+f.Name+"` of `"+c.fmt(n)+"` must be given: 0 is not a `"+c.fmt(t)+"`")
 			}
+		} else if ok {
+			c.hidesDefault(x, o, f, d.Default)
 		}
 	}
 	if placed == 0 {
@@ -2727,6 +2740,41 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer *
 		}
 	}
 	c.severalOf(x, o, len(given)+placed)
+}
+
+// hidesDefault reports the struct x, of o, without the field f if what that has by itself names a function or a module, and a variable has the same
+// name here: V takes the variable.
+func (c *checker) hidesDefault(x *syntax.StructLit, o, f *Object, by syntax.Expr) {
+	if !c.plainlyOrUnsafe() || o.Unit == nil {
+		return
+	}
+	told := false
+	syntax.Walk(by, func(n syntax.Node) bool {
+		if told {
+			return false
+		}
+		id, what := (*syntax.Ident)(nil), "function"
+		switch n := n.(type) {
+		case *syntax.FnLit, *syntax.Lambda:
+			return false
+		case *syntax.Ident:
+			if d := o.Pkg.Lookup(Plain(n.Name)); o.Pkg == c.pkg && d != nil && d.Kind == FnObj {
+				id = n
+			}
+		case *syntax.Selector:
+			if of, ok := n.X.(*syntax.Ident); ok && slices.ContainsFunc(o.Unit.Imports, func(im Import) bool { return im.Name == of.Name }) {
+				id, what = of, "module"
+			}
+		}
+		if id == nil {
+			return true
+		}
+		if v, _ := c.local(Plain(id.Name)); v != nil {
+			told = true
+			c.rule(x, Error, "redefined", "`"+f.Name+"` has `"+o.Unit.File.Src[by.Pos():by.End()]+"` by itself, and V takes the variable `"+id.Name+"` for the "+what+" here: give the variable another name, or the field its value")
+		}
+		return true
+	})
 }
 
 // inOrder returns the type of what comes i-th in a struct, with those that it embeds.
@@ -3029,7 +3077,7 @@ func (c *checker) mapLit(x *syntax.MapLit, want Type) Type {
 			continue
 		}
 		for _, e := range []syntax.Expr{x.Keys[i], x.Vals[i]} {
-			if c.isAny(e) && c.plain() {
+			if c.isAny(e) && c.plain() && c.left != syntax.Expr(x) {
 				c.errorf(e, "mismatch", "V cannot give the map a type: `"+c.text(e)+"` can have several in this branch")
 			}
 		}
@@ -3408,7 +3456,17 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 		return &Pointer{settle(t)}
 	case syntax.Star:
 		told := c.told()
+		c.within = x.X
 		t := c.gives(x.X, nil)
+		if p, ok := bare(x.X).(*syntax.Postfix); ok && (p.Op == syntax.Inc || p.Op == syntax.Dec) && c.stepsReference(x, p.X, p.Op) {
+			return nil
+		}
+		if id, ok := bare(x.X).(*syntax.Ident); ok && c.casts > 0 && known(t) && !isAddress(c.under(t)) && c.isReference(id) && c.holdsOthers(c.whole(id)) && c.plainlyOrUnsafe() {
+			if _, cast := c.castOf(Plain(id.Name)); cast { // V follows it by itself, and only takes the `*` where its type is not known
+				c.rule(x, Error, "operand", "`"+id.Name+"` is a `"+c.fmt(settle(t))+"` here and not a reference to one: write it without `*`")
+				return t
+			}
+		}
 		if p, ok := c.under(t).(*Pointer); ok {
 			if to, ok := bare(x.X).(*syntax.Call); ok && len(to.Args) == 1 && isCast(to) && null(to.Args[0].X) != "" && c.plainlyOrUnsafe() {
 				c.rule(x, Error, "operand", "there is nothing to follow: this is nil")
@@ -3549,7 +3607,7 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 			c.mustUnwrap(x.X, t)
 		}
 		c.unlessSum(x.X, t)
-		c.asksAgain(x.X, true)
+		c.asksCopy(x.X, false)
 		told := c.told()
 		if id, ok := x.Y.(*syntax.Ident); ok && (c.mute > 0 || c.unrolled > 0) { // $for variant in T.variants
 			if o, _ := c.local(Plain(id.Name)); o != nil {
@@ -3847,7 +3905,7 @@ func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type, asked bool) Type {
 		c.unfollowed(x.Y, rt, false)
 	}
 	if x.Op != syntax.Shl && x.Op != syntax.Shr {
-		if b, ok := c.under(lt).(*Basic); ok && rt == IntLit && b.ofWidth() {
+		if b, ok := c.under(lt).(*Basic); ok && rt == IntLit && x.Op != syntax.Power && b.ofWidth() {
 			c.inRange(x.Y, lt, toConvert)
 		} else if b, ok := c.under(rt).(*Basic); ok && lt == IntLit && b.ofWidth() {
 			c.inRange(x.X, rt, toConvert)

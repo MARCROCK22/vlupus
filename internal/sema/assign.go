@@ -62,6 +62,10 @@ func (c *checker) assign(x syntax.Expr, to, from Type, what string) {
 	if from == Nil && c.isInterface(to) && (strings.HasPrefix(what, "field `") || what == "field default" && c.plainlyOrUnsafe()) { // V leaves it without a value, and defaults has the other
 		return
 	}
+	if from == Nil && c.isSum(to) && strings.HasPrefix(what, "field `") && c.plainlyOrUnsafe() { // V takes it everywhere else, if a variant is a reference
+		c.mistake(x, "mismatch", what+": expected `"+c.fmt(to)+"`, not `nil`")
+		return
+	}
 	if c.assignable(to, from) {
 		if to == Voidptr && c.noAddress(x, from, what) {
 			c.errorf(x, "mismatch", what+": expected a pointer, not `"+c.fmt(settle(from))+"`")
@@ -555,7 +559,7 @@ func (c *checker) assignableDepth(to, from Type, depth int) bool {
 				return true
 			}
 			if fu == Nil {
-				return slices.ContainsFunc(c.w.info(o).variants, func(v Type) bool { return !known(v) || isAddress(c.under(v)) || isA[*Fn](c.under(v)) })
+				return slices.ContainsFunc(c.w.info(o).variants, func(v Type) bool { return !known(v) || isAddress(c.under(v)) })
 			}
 			if f, ok := fu.(*Named); ok && c.w.decl(c.pkg, f) == o && c.otherArgs(n, f) {
 				args := typeArgs(o.TypeParams(), n.Args)
