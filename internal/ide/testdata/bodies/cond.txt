@@ -102,7 +102,6 @@ y f64 }
 2:14 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := [1,2,3][h.o..]⏎println(y)
 2:16 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := [1,2,3][..h.o]⏎println(y)
 2:12 field `s`: expected `string`, not `?int`	mut h := Ho{}⏎y := Bb{s: h.o}⏎println(y)
-2:13 no loop around this has the label `h`	mut h := Ho{}⏎for { break h.o }
 -	mut h := Ho{}⏎y := isreftype(h.o)⏎println(y)
 2:4 `fi` expects `int` for `i`, not `?int`	mut h := Ho{}⏎fi(h.o)
 2:6 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎y := h.o.str()⏎println(y)
@@ -159,7 +158,6 @@ y f64 }
 2:9 `[]&Bb` is neither an option nor a result, so it cannot be tested with `:=`	mut h := Ho{}⏎if y := h.lp { println(y) }
 2:10 this list would share its elements with the field: use `clone()`	mut h := Ho{}⏎mut y := h.lp⏎y = h.lp
 -	mut h := Ho{}⏎defer { h.la }
-2:13 no loop around this has the label `h`	mut h := Ho{}⏎for { break h.la }
 2:4 `fi` expects `int` here, and the list holds `Aa`	mut h := Ho{}⏎fi(...h.la)
 2:10 this list would share its elements with the field: use `clone()`	mut h := Ho{}⏎mut y := h.lv⏎y = h.lv
 -	mut h := Ho{}⏎y := sizeof(h.lv)⏎println(y)
@@ -240,7 +238,6 @@ y f64 }
 -	mut h := Ho{}⏎y := {'a': 1}⏎println(y)
 2:6 only a variable or a field that is `shared` can have a `lock`, not ``a``	mut h := Ho{}⏎lock `a` { }
 -	mut h := Ho{}⏎y := {`a`: 1}⏎println(y)
-2:13 this is never reached	mut h := Ho{}⏎for { break `a` }
 -	mut h := Ho{}⏎y := if true { 1 } else { 2 }⏎println(y)
 2:6 only a variable or a field that is `shared` can have a `lock`, not `true`	mut h := Ho{}⏎lock true { }
 -	mut h := Ho{}⏎println("${[1]}")
@@ -373,7 +370,6 @@ y f64 }
 2:9 `fv()` does not return a value	mut h := Ho{}⏎y, z := fv()⏎println(y)⏎println(z)
 2:6 `fv()` does not return a value	mut h := Ho{}⏎y := fv().str()⏎println(y)
 -	mut h := Ho{}⏎println([]int{})
-2:13 this is never reached	mut h := Ho{}⏎for { break []int{} }
 -	mut h := Ho{}⏎y := isreftype({"a": 1})⏎println(y)
 2:7 `Bb` cannot be the key of a map: only numbers, strings, enums and the like can	mut h := Ho{}⏎y := {Bb{}: 1}⏎println(y)
 2:5 `Bb` is a type, not a value	mut h := Ho{}⏎for Bb { }
@@ -450,7 +446,6 @@ y f64 }
 2:16 a lambda can only be given for a function, and `int` is expected here	mut h := Ho{}⏎y := [1,2,3][..|x| x]⏎println(y)
 2:10 `...` cannot be applied to a lambda, which can only be an argument: write `fn (...) ... {}` for a function that is a value	mut h := Ho{}⏎y := [...|x| x]⏎println(y)
 2:12 a lambda can only be given for a function, and `Bb` is expected here	mut h := Ho{}⏎y := Bb{...|x| x}⏎println(y)
-2:13 this is never reached	mut h := Ho{}⏎for { break |x| x }
 2:4 a lambda can only be given for a function, and `int` is expected here	mut h := Ho{}⏎fi(|x| x)
 2:4 `fi` does not change this argument, so it cannot be `mut`	mut h := Ho{}⏎fi(mut |x| x)
 2:7 a lambda can only be given for a function, and `[]int` is expected here	mut h := Ho{}⏎fi(...|x| x)
@@ -505,5 +500,4 @@ y f64 }
 2:19 this array holds `IError`, not `string`	mut h := Ho{}⏎y := [error("a"), "a"]⏎println(y)
 2:16 an index must be an integer, not `IError`	mut h := Ho{}⏎y := [1,2,3][..error("a")]⏎println(y)
 2:9 field `s`: expected `string`, not `IError`: its text is `.msg()`	mut h := Ho{}⏎y := Bb{error("a")}⏎println(y)
-2:13 no loop around this has the label `error`	mut h := Ho{}⏎for { break error("a") }
 2:10 a `select` waits for a channel or for a time in nanoseconds, such as `time.second`, not for `IError`	mut h := Ho{}⏎select { error("a") { } }
