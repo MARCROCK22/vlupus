@@ -212,7 +212,7 @@ func (c *checker) madeReference(x *syntax.Call, to, at Type) {
 	if _, named := c.under(p.Elem).(*Named); named && (o == nil || o.Kind != EnumObj) {
 		switch bare(value).(type) { // V takes the result of an operation for the address of a struct
 		case *syntax.Lit, *syntax.Ident:
-			if !isWhole(c.under(at)) || at == Rune {
+			if _, name := bare(value).(*syntax.Ident); !isNumber(c.under(at)) || !name && (!isWhole(c.under(at)) || at == Rune) {
 				return
 			}
 		default:

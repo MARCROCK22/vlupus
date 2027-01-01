@@ -153,7 +153,11 @@ func (c *checker) methodRules(d *syntax.FnDecl, ret Type) {
 			c.rule(d.Name, Error, "method", "V gives `"+name+"` to every sum type already")
 		}
 	case "has", "all", "set", "clear", "toggle", "set_all", "clear_all":
-		if o.Kind == EnumObj && o.HasAttr("flag") {
+		of := o
+		if n, ok := c.under(t).(*Named); ok {
+			of = c.w.decl(c.pkg, n)
+		}
+		if of != nil && of.Kind == EnumObj && of.HasAttr("flag") {
 			c.rule(d.Name, Error, "method", "an enum with `@[flag]` has a method `"+name+"` already")
 		}
 	}
@@ -332,7 +336,8 @@ func (c *checker) endless(d *syntax.FnDecl) {
 		case *syntax.EmptyStmt, *syntax.HashStmt, *syntax.FnDecl, *syntax.Defer:
 			continue
 		}
-		if at = s; c.terminates([]syntax.Stmt{s}) {
+		at = s
+		if loop, ok := s.(*syntax.For); c.terminates([]syntax.Stmt{s}) && !(ok && loop.Cond != nil) { // V does not take `for true {}`
 			return
 		}
 		break

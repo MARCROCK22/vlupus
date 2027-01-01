@@ -180,8 +180,9 @@ type fnInfo struct {
 	within   int // how many `unsafe` blocks there are around a closure
 	// lost tells that what follows depends on a mistake before, such as a name that does not
 	// exist in `x != none`. Only names that do not exist are reported there.
-	lost bool
-	self *syntax.Param // the receiver of a method `str`, see again
+	lost   bool
+	self   *syntax.Param // the receiver of a method `str`, see again
+	selves []*Object     // the variables that hold the same
 }
 
 type checker struct {

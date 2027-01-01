@@ -87,7 +87,7 @@ func (c *checker) join(y *tails, was, t Type, alike bool) Type {
 	if _, too := t.(*Tuple); y.free || several != too && (!y.several || y.lines) { // V takes values that are each in a line
 		return all
 	}
-	if all == nil && t != Void && was != Void || alike && c.optionBeside(y) || alike && (c.onlyOneRefers(y, was, t) || c.besideRune(was, t) || y.strict && c.isSum(t) && !c.isSum(was) && !c.isInterface(was) && known(was)) {
+	if all == nil && t != Void && was != Void || farther(was, t) || alike && c.optionBeside(y) || alike && (c.onlyOneRefers(y, was, t) || c.besideRune(was, t) || y.strict && c.isSum(t) && !c.isSum(was) && !c.isInterface(was) && known(was)) {
 		y.clash, y.was = len(y.list)-1, was
 		return nil
 	}
@@ -158,6 +158,33 @@ func (c *checker) onlyOneRefers(y *tails, was, t Type) bool {
 	return true
 }
 
+// farther reports whether s and t are references to the same, one of them through more of them:
+// &T and &&T, or T and &&T.
+func farther(s, t Type) bool {
+	n := 0
+	a, far := s.(*Pointer)
+	b, farToo := t.(*Pointer)
+	for ; far && farToo; n++ {
+		s, t = a.Elem, b.Elem
+		a, far = s.(*Pointer)
+		b, farToo = t.(*Pointer)
+	}
+	if far {
+		s, n = a.Elem, n+1
+		if a, far = s.(*Pointer); far {
+			s, n = a.Elem, n+1
+		}
+	} else if farToo {
+		t, n = b.Elem, n+1
+		if b, farToo = t.(*Pointer); farToo {
+			t, n = b.Elem, n+1
+		}
+	} else {
+		return false
+	}
+	return n > 1 && known(s) && identical(s, t)
+}
+
 // besideRune reports whether one of the types of two numbers is that of characters, and the other
 // has decimals.
 func (c *checker) besideRune(s, t Type) bool {
@@ -189,6 +216,10 @@ func (c *checker) gathered(x syntax.Expr, y *tails, want Type) {
 				c.mistake(s.X, "misplaced", "V does not know what a function written like this takes in a branch of an `if`: write it as in `fn (a int) int { ... }`")
 			}
 		}
+	}
+	if isMatch && len(y.list) == 0 && len(y.lacking) > 0 && !slices.ContainsFunc(y.lacking, func(b *syntax.Block) bool { return last(b) != nil }) {
+		c.rule(syntax.Span{P: int32(x.Pos()), E: int32(x.Pos()) + 5}, Error, "branch-value", "no branch of this `match` gives a value")
+		return
 	}
 	for _, b := range y.lacking {
 		s := last(b)

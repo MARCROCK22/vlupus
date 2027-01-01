@@ -272,6 +272,7 @@ func (c *checker) mixesReferences(one, e syntax.Expr, first, t Type) bool {
 	a, b := c.under(first), c.under(t)
 	switch {
 	case far && !farToo && (isNumber(b) || identical(p.Elem, t)), (first == Voidptr || first == Nil) && isValue(b):
+	case farther(first, t):
 	case farToo && !far && (isNumber(a) && first != Voidptr || identical(first, q.Elem) && !c.isSum(first) && c.interfaceOf(first) == nil):
 	default:
 		return false

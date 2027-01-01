@@ -75,6 +75,22 @@ func (c *checker) capital(id *syntax.Ident, what string) {
 	}
 	if name := Plain(id.Name); name != "" && !isCapital(name[0]) && basicType(name) == nil {
 		c.rule(id, Error, "name", "the name of "+what+" begins with a capital letter")
+		return
+	}
+	c.notBrought(id)
+}
+
+// notBrought reports the name of a declaration that an import of the file brings already, which
+// V only looks at in the main module.
+func (c *checker) notBrought(id *syntax.Ident) {
+	if c.unit.Module != "main" {
+		return
+	}
+	for _, im := range c.unit.Imports {
+		if len(im.guards) == 0 && im.Decl != nil && slices.ContainsFunc(im.Decl.Syms, func(s *syntax.Ident) bool { return s.Name == id.Name && s.Name != "" }) {
+			c.rule(id, Error, "redefined", "`"+id.Name+"` is brought by `import "+im.Path+"` already")
+			return
+		}
 	}
 }
 
@@ -144,7 +160,19 @@ func (c *checker) importRules(d *syntax.ImportDecl, im *Import) {
 		}
 		if other.Name == im.Name && len(other.guards) == 0 && len(im.guards) == 0 {
 			c.rule(im.span(), Error, "import", "`"+im.Name+"` is already imported")
-			break
+			return
+		}
+	}
+	for i, s := range d.Syms {
+		if slices.Contains(reserved, s.Name) {
+			c.rule(s, Error, "import", "`"+s.Name+"` is a type, and nothing else can have its name: call `"+im.Name+"."+s.Name+"`")
+			continue
+		}
+		named := func(x *syntax.Ident) bool { return x.Name == s.Name && s.Name != "" }
+		if slices.ContainsFunc(d.Syms[:i], named) || slices.ContainsFunc(c.unit.Imports, func(other Import) bool {
+			return other.Decl != nil && other.Decl.Pos() < d.Pos() && len(other.guards) == 0 && len(im.guards) == 0 && slices.ContainsFunc(other.Decl.Syms, named)
+		}) {
+			c.rule(s, Error, "import", "`"+s.Name+"` is already imported")
 		}
 	}
 }
@@ -207,6 +235,9 @@ func (c *checker) fnRules(d *syntax.FnDecl) {
 		what = "function"
 		c.notImported(d.Name)
 		c.notPrefixed(d.Name)
+		if !strings.HasSuffix(c.unit.Path, ".vsh") {
+			c.notBrought(d.Name)
+		}
 	}
 	if mod := c.unit.Module; d.Body != nil && mod != "os" && mod != "strconv" { // what has no body is of other code
 		c.lower(d.Name, what)

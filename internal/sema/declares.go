@@ -218,6 +218,10 @@ func (c *checker) structRules(d *syntax.StructDecl, o *Object) {
 			c.rule(f.Name, Error, "recursive", "`"+o.Name+"` cannot have itself inside: use `&"+o.Name+"`, or `[]"+o.Name+"`")
 			continue
 		}
+		if list, ok := c.under(t).(*Array); ok && f.Default != nil && o.Same(c.structOf(list.Elem)) {
+			c.rule(f.Default, Error, "recursive", "a list of `"+o.Name+"` cannot have a value here: it is empty without one")
+			continue
+		}
 		if c.reaches(t, o, nil) {
 			told = true
 			c.rule(d.Name, Error, "recursive", "`"+o.Name+"` has itself inside, through `"+fieldName(f, c.unit.File.Src)+"`: use a reference, `&`, or a list")

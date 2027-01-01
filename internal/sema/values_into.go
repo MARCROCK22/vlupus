@@ -216,8 +216,11 @@ func (c *checker) keepsNumber(x syntax.Expr, to, from Type, what string) bool {
 	switch {
 	case what == "assignment" && isFloat(t) && !isFloat(f) && (t != F64 || f != Int):
 		_, constant := c.constInt(x)
-		_, call := x.(*syntax.Call)
-		return constant && !call || isWrapped(x)
+		switch x.(type) {
+		case *syntax.Call, *syntax.Binary:
+			constant = false
+		}
+		return constant || isWrapped(x)
 	case what == "`or` value":
 		_, alias := from.(*Named)
 		return isFloat(f) || alias || to != F32 && to != F64

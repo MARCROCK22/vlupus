@@ -994,6 +994,9 @@ func (p *parser) importDecl() Stmt {
 	}
 	if p.k() == LBrace && !p.nl() {
 		p.next()
+		if p.k() == RBrace {
+			p.unexpected("the name of what to import")
+		}
 		for p.k() != RBrace && p.k() != EOF && !p.startsDecl() {
 			before := p.i
 			if p.k() == Name || p.k().IsKeyword() {
@@ -1878,7 +1881,8 @@ func (p *parser) fnDecl(start int32, attrs []*Attr, pub bool) *FnDecl {
 		switch k {
 		case Ne, Gt, Le, Ge:
 			p.errorAt(d.Name.P, d.Name.E, "V makes `!=`, `>`, `<=` and `>=` from `==` and `<`, so they cannot be declared")
-		case Pipe, Caret:
+		case Plus, Minus, Star, Slash, Percent, Power, Eq, Lt:
+		default:
 			p.errorAt(d.Name.P, d.Name.E, "`"+d.Name.Name+"` cannot be declared for a type")
 		}
 	} else if d.Receiver != nil && k == LBrack && p.peek(1).Kind == RBrack {

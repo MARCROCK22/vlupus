@@ -1066,6 +1066,11 @@ func (c *checker) uncast(x *syntax.Selector, name string, call bool) (Type, *Mem
 			whole, has = c.beforeCasts(x.X, name, call)
 		}
 	}
+	if has == present && whole.part && !whole.Method { // only one of them has it
+		c.lacking(x, list, name, call)
+	} else if c.isSum(c.whole(x.X)) && call && (name == "type_name" || name == "type_idx") && len(list) > 0 && !c.isSum(list[0]) && !c.isInterface(list[0]) {
+		c.rule(x.Sel, Error, "no-member", "V only gives `"+name+"` of `"+c.text(x.X)+"` where nothing is known of its type: keep it in a variable before")
+	}
 	if t, f := c.ofAll(x, list, name, call, whole, has); f == present {
 		return t, nil
 	}
@@ -1073,10 +1078,21 @@ func (c *checker) uncast(x *syntax.Selector, name string, call bool) (Type, *Mem
 		whole, has = c.pointed(x.X, name, call)
 	}
 	if has != present {
+		c.lacking(x, list, name, call)
 		return nil, nil
 	}
 	c.useMember(x.Sel, &whole)
 	return whole.Type, &whole
+}
+
+// lacking reports the member name of x if one of the types of list, which x.X can be, has none.
+func (c *checker) lacking(x *syntax.Selector, list []Type, name string, call bool) {
+	for _, of := range list {
+		if _, f := c.find(of, name, call); f == absent && !c.memberElsewhere(of, name) {
+			c.noMember(x, x.Sel, "no-member", "`"+c.fmt(deref(of))+"`, which this can be too, has no field or method `"+name+"`")
+			return
+		}
+	}
 }
 
 // ofAll finds the member that x.X has whichever of the types of list it is, and records it for
@@ -2143,6 +2159,11 @@ func (c *checker) structLit(x *syntax.StructLit, want Type) Type {
 				}
 			}
 		}
+		if n, ok := c.under(t).(*Named); ok && len(n.Args) > 0 && len(c.tparams) == 0 && c.given == nil {
+			if o := c.w.decl(c.pkg, t.(*Named)); isA[*syntax.Index](x.Type) || o != nil && len(o.TypeParams()) == 0 { // V does not look at `Box{}`
+				c.hashable(x.Type, t)
+			}
+		}
 	} else {
 		t = want
 	}
@@ -2726,6 +2747,7 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 		case c.shorter(e, elem, t):
 		case i > 0 && (wanted == nil || isFar(first) && identical(wanted, first)) && c.mixesReferences(x.Elems[0], e, first, t):
 		case wanted == Voidptr && c.notAddress(e, t):
+		case i > 0 && c.besideOption(e, elem, t):
 		case wanted != nil:
 			c.assign(e, wanted, t, "element")
 		case i == 0:
@@ -2760,6 +2782,25 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 		return nil
 	}
 	return &Array{settle(elem)}
+}
+
+// besideOption reports x, an element of type t of a list of options, if it is a value and no
+// literal: V only makes an option of the first one.
+func (c *checker) besideOption(x syntax.Expr, elem, t Type) bool {
+	o, ok := elem.(*Option)
+	if !ok || !known(o.Elem) || t == IntLit || t == FloatLit || !identical(o.Elem, t) {
+		return false
+	}
+	switch l := bare(x).(type) {
+	case *syntax.Lit:
+		return false
+	case *syntax.StringLit:
+		if len(l.Parts) == 0 {
+			return false
+		}
+	}
+	c.mistake(x, "mismatch", "this array holds `"+c.fmt(elem)+"`, not `"+c.fmt(t)+"`: convert it, as in `"+c.fmt(elem)+"("+c.text(x)+")`")
+	return true
 }
 
 // shorter reports whether x is a `[...]!` of type t that does not fill the type of the list that
@@ -3197,6 +3238,9 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 		told := c.told()
 		t := c.gives(x.X, nil)
 		if p, ok := c.under(t).(*Pointer); ok {
+			if to, ok := bare(x.X).(*syntax.Call); ok && len(to.Args) == 1 && isCast(to) && null(to.Args[0].X) != "" && c.plainlyOrUnsafe() {
+				c.rule(x, Error, "operand", "there is nothing to follow: this is nil")
+			}
 			return p.Elem
 		}
 		if c.under(t) == Voidptr && c.plainlyOrUnsafe() {

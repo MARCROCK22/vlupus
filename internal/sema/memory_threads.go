@@ -103,11 +103,16 @@ func (c *checker) exchanged(x *syntax.Call, m *Object) {
 		c.rule(arg.X, Error, "mismatch", "`try_pop` needs something that can change, to keep the value there: give it a `mut` variable")
 		return
 	}
-	if !known(t) || t == Nil || t == None || t == IntLit && ch.Elem == Int || t == FloatLit && ch.Elem == F64 {
+	if isShort(bare(arg.X)) { // V takes it for an `int`
+		c.rule(arg.X, Error, "mismatch", "`"+m.Name+"` does not know what `"+c.text(arg.X)+"` is of: write `"+c.fmt(ch.Elem)+c.text(arg.X)+"`")
+		return
+	}
+	if !known(t) || t == Nil || t == None || t == IntLit && ch.Elem == Int {
 		return
 	}
 	if t = settle(t); identical(c.under(t), c.under(ch.Elem)) || identical(c.under(deref(t)), c.under(ch.Elem)) {
-		if _, lit := bare(arg.X).(*syntax.Lit); !lit || identical(t, ch.Elem) {
+		// V does not take a literal of a number with decimals
+		if lit, ok := bare(arg.X).(*syntax.Lit); !ok || identical(t, ch.Elem) && ch.Elem != F64 || lit.Kind != syntax.Number && identical(t, ch.Elem) {
 			return
 		}
 	}

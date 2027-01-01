@@ -686,8 +686,12 @@ func (c *checker) define(s *syntax.DefineStmt) {
 		if len(s.Rhs) == len(s.Vars) && !c.receiving {
 			c.hidesDeclared(v.Name)
 		}
+		same := !mut && c.fn.self != nil && len(s.Rhs) == len(s.Vars) && c.isSelf(s.Rhs[i])
 		o := c.bind(v.Name, VarObj, settle(types[i]), mut)
 		o.Node = v
+		if same {
+			c.fn.selves = append(c.fn.selves, o)
+		}
 		if v.Kind == syntax.KwStatic && c.safely() && !c.fn.unsafe {
 			c.rule(v, Error, "unsafe", "only `unsafe` code can have `static` variables: put it in an `unsafe` block, or make the function `@[unsafe]`")
 		}

@@ -5781,3 +5781,471 @@
 1:12 the size of an array has no `$` before `sizeof`	@@type Ta = [$sizeof(int)]int⏎fn main() { }
 2:6 the size of an array has no `$` before `sizeof`	@@struct St {⏎a [][$sizeof(int)]int }⏎fn main() { }
 2:7 the size of an array has no `$` before `sizeof`	@@struct St {⏎a [2][$sizeof(int)]int }⏎fn main() { }
+-	@@struct Foo { a string⏎b ?string }⏎fn main() { foo := Foo{}⏎println([foo.b, ?string(foo.a)]) }
+2:24 this array holds `?int`, not `int`: convert it, as in `?int(int(1))`	@@fn g() ?int { return 1 }⏎fn main() { x := [g(), int(1)]⏎println(x) }
+2:24 this array holds `?[]int`, not `[]int`: convert it, as in `?[]int([1])`	@@fn g() ?[]int { return [1] }⏎fn main() { x := [g(), [1]]⏎println(x) }
+3:27 this array holds `?St`, not `St`: convert it, as in `?St(St{1})`	@@struct St { a int }⏎fn g() ?St { return St{} }⏎fn main() { println([g(), St{1}]) }
+2:27 this array holds `?bool`, not `bool`: convert it, as in `?bool(1 == 2)`	@@fn g() ?bool { return true }⏎fn main() { println([g(), 1 == 2]) }
+2:27 this array holds `?u8`, not `u8`: convert it, as in `?u8(u8(2))`	@@fn g() ?u8 { return 1 }⏎fn main() { println([g(), u8(2)]) }
+1:31 this array holds `?int`, not `int`: convert it, as in `?int(int(3))`	@@fn main() { a := [?int(1), 2, int(3)]⏎println(a) }
+-	@@fn main() { a := [?int(1), 2, none]⏎println(a) }
+-	@@fn g(a ...?int) { }⏎fn main() { b := 1⏎g(b, b) }
+-	@@fn g(a ?int, b ?int) { }⏎fn main() { b := 1⏎g(b, b) }
+3:16 this array holds `?int`, not `int`: convert it, as in `?int(b)`	@@struct St { a []?int }⏎fn main() { b := 1⏎println(St{[b, b]}) }
+2:12 this array holds `?int`, not `int`: convert it, as in `?int(b)`	@@fn g() []?int { b := 1⏎return [b, b] }⏎fn main() { g() }
+-	@@fn main() { b := 1⏎a := [?int(1)]⏎println(b in a) }
+4:13 this array holds `int`, not `&&int`	@@fn main() { a := 1⏎b := &a⏎c := &b⏎println([a, c]) }
+4:13 this array holds `&&int`, not `int`	@@fn main() { a := 1⏎b := &a⏎c := &b⏎println([c, a]) }
+4:13 this array holds `&&int`, not `&int`	@@fn main() { a := 1⏎b := &a⏎c := &b⏎println([c, b]) }
+-	@@fn main() { a := 1⏎b := &a⏎c := &b⏎println([c, &b]) }
+-	@@fn main() { a := 1⏎b := &a⏎c := &b⏎println([*c, b]) }
+3:21 `Pt` cannot be the key of a map: only numbers, strings, enums and the like can	@@struct Pt { a int }⏎struct Bx[T] { m map[T]int }⏎fn main() { println(Bx[Pt]{}) }
+-	@@struct Pt { a int }⏎struct Bx[T] { m map[T]int }⏎fn main() { println(Bx[string]{}) }
+3:15 `Pt` cannot be the key of a map: only numbers, strings, enums and the like can	@@struct Pt { a int }⏎struct Bx[T] { m map[T]int }⏎struct Ou { b Bx[Pt] }⏎fn main() { println(Ou{}) }
+4:21 `Pt` cannot be the key of a map: only numbers, strings, enums and the like can	@@struct Pt { a int }⏎struct Bx[T] { m map[T]int }⏎type Al = Bx[Pt]⏎fn main() { println(Al{}) }
+-	@@struct Pt { a int }⏎fn g[T](a T) { m := map[T]int{}⏎println(m) }⏎fn main() { g(Pt{}) }
+-	@@struct Pt { a int }⏎fn g[T](a T) { m := {a: 1}⏎println(m) }⏎fn main() { g(Pt{}) }
+3:21 `Pt` cannot be the key of a map: only numbers, strings, enums and the like can	@@import datatypes⏎struct Pt { a int }⏎fn main() { println(datatypes.Set[Pt]{}) }
+3:21 `time.Time` cannot be the key of a map: only numbers, strings, enums and the like can	@@import datatypes⏎import time⏎fn main() { println(datatypes.Set[time.Time]{}) }
+-	@@import datatypes⏎fn main() { println(datatypes.Set[string]{}) }
+2:21 `[]int` cannot be the key of a map: only numbers, strings, enums and the like can	@@import datatypes⏎fn main() { println(datatypes.Set[[]int]{}) }
+5:30 `Bb`, which this can be too, has no field or method `c`	@@struct Aa { c int }⏎struct Bb { d int }⏎type Su = Aa | Bb⏎fn main() { s := Su(Aa{})⏎match s { Aa, Bb { println(s.c) } } }
+-	@@struct Aa { c int }⏎struct Bb { c int }⏎type Su = Aa | Bb⏎fn main() { s := Su(Aa{})⏎match s { Aa, Bb { println(s.c) } } }
+-	@@struct Aa { c int }⏎struct Bb { c string }⏎type Su = Aa | Bb⏎fn main() { s := Su(Aa{})⏎match s { Aa, Bb { println(s.c) } } }
+5:29 `Bb`, which this can be too, has no field or method `c`	@@struct Aa { c int }⏎struct Bb { d int }⏎type Su = Aa | Bb⏎fn main() { s := Su(Aa{})⏎match s { Aa, Bb { assert s.c == 1 } } }
+6:30 `Bb`, which this can be too, has no field or method `m`	@@struct Aa { c int }⏎struct Bb { d int }⏎fn (a Aa) m() int { return 1 }⏎type Su = Aa | Bb⏎fn main() { s := Su(Aa{})⏎match s { Aa, Bb { println(s.m()) } } }
+1:38 return value: expected `voidptr`, not `u64`	@@fn g(x bool, n u64) voidptr { return if x { n } else { unsafe { nil } } }⏎fn main() { g(true, 1) }
+1:38 return value: expected `voidptr`, not `u64`	@@fn g(x bool, n u64) voidptr { return n }⏎fn main() { g(true, 1) }
+1:45 return value: expected `voidptr`, not `u64`	@@fn g(x bool, n u64) (voidptr, int) { return n, 1 }⏎fn main() { g(true, 1) }
+2:10 `g` is `@[noreturn]`: it cannot use `return`	@@@[noreturn]⏎fn g() { return }⏎fn main() { g() }
+2:4 a function with `@[noreturn]` ends with `exit()`, `panic()` or a `for {}` without end	@@@[noreturn]⏎fn g() { }⏎fn main() { g() }
+-	@@@[noreturn]⏎fn g() { exit(1) }⏎fn main() { g() }
+2:10 a function with `@[noreturn]` ends with `exit()`, `panic()` or a `for {}` without end	@@@[noreturn]⏎fn g() { println(1) }⏎fn main() { g() }
+-	@@@[noreturn]⏎fn g() { for { } }⏎fn main() { g() }
+2:10 a function with `@[noreturn]` ends with `exit()`, `panic()` or a `for {}` without end	@@@[noreturn]⏎fn g() { for true { } }⏎fn main() { g() }
+-	@@@[noreturn]⏎fn g() { panic('a') }⏎fn main() { g() }
+2:16 a function with `@[noreturn]` ends with `exit()`, `panic()` or a `for {}` without end	@@@[noreturn]⏎fn g(a bool) { if a { exit(1) } }⏎fn main() { g(true) }
+-	@@@[noreturn]⏎fn g(a bool) { if a { exit(1) } else { panic('') } }⏎fn main() { g(true) }
+-	@@@[noreturn]⏎fn g() int { exit(1) }⏎fn main() { g() }
+2:27 there is nothing to follow: this is nil	@@struct Nd { a int }⏎fn main() { _ := unsafe { *&Nd(0) } }
+2:27 there is nothing to follow: this is nil	@@struct Nd { a int }⏎fn main() { _ := unsafe { *&Nd(nil) } }
+2:18 a reference cannot be made of `0`: the one to nothing is `unsafe { nil }`	@@struct Nd { a int }⏎fn main() { _ := &Nd(0) }
+-	@@struct Nd { a int }⏎fn main() { _ := unsafe { &Nd(0) } }
+-	@@struct Nd { a int }⏎fn main() { _ := unsafe { &Nd(1) } }
+2:18 only an `unsafe` block can make a reference of a number	@@struct Nd { a int }⏎fn main() { _ := &Nd(1) }
+3:6 only an `unsafe` block can make a reference of a number	@@struct Nd { a int }⏎fn main() { x := u64(1)⏎_ := &Nd(x) }
+3:6 only an `unsafe` block can make a reference of a number	@@struct Nd { a int }⏎fn main() { x := 1.5⏎_ := &Nd(x) }
+2:18 a string cannot be cast to `&Nd`: what it has is in its field `str`	@@struct Nd { a int }⏎fn main() { _ := &Nd('a') }
+-	@@struct Nd { a int }⏎fn main() { x := 1⏎_ := &Nd(&x) }
+2:18 `try_push` of a `chan f64` takes a `f64`, not `f64`	@@fn main() { ch := chan f64{cap: 1}⏎_ := ch.try_push(2.5) }
+-	@@fn main() { ch := chan f64{cap: 1}⏎x := 2.5⏎_ := ch.try_push(x) }
+3:18 `try_push` of a `chan f64` takes a `f64`, not `int`	@@fn main() { ch := chan f64{cap: 1}⏎mut x := 2⏎_ := ch.try_push(x) }
+3:21 `try_pop` of a `chan f64` takes a `f64`, not `int`	@@fn main() { ch := chan f64{cap: 1}⏎mut x := 2⏎_ := ch.try_pop(mut x) }
+3:17 `try_pop` changes this argument, so pass it as `x`	@@fn main() { ch := chan f64{cap: 1}⏎mut x := 2.5⏎_ := ch.try_pop(x) }
+3:21 `x` is immutable: declare it with `mut` to pass it as `mut`	@@fn main() { ch := chan f64{cap: 1}⏎x := 2.5⏎_ := ch.try_pop(mut x) }
+2:16 `ch.try_pop` expects 1 argument, got 0	@@fn main() { ch := chan f64{cap: 1}⏎_ := ch.try_pop() }
+2:17 `ch.try_push` expects 1 argument, got 0	@@fn main() { ch := chan f64{cap: 1}⏎_ := ch.try_push() }
+2:23 `ch.try_push` expects 1 argument, got 2	@@fn main() { ch := chan f64{cap: 1}⏎_ := ch.try_push(1.5, 2.5) }
+2:10 `ch.close` expects `IError` for `err`, not `int`: it has no method `msg`	@@fn main() { ch := chan f64{cap: 1}⏎ch.close(1) }
+2:4 `chan f64` has no field or method `nope`	@@fn main() { ch := chan f64{cap: 1}⏎ch.nope() }
+2:12 `chan f64` has no field or method `nope`	@@fn main() { ch := chan f64{cap: 1}⏎println(ch.nope) }
+2:13 `try_push` of a `chan f64` takes a `f64`, not `f64`	@@fn main() { ch := chan f64{cap: 1}⏎ch.try_push(1.5) }
+-	@@import sync.stdatomic⏎fn main() { a := stdatomic.new_atomic(1)⏎println(a.load()) }
+5:21 the fields of a union share their memory: give only one of them	@@union Un { a int⏎b u8 }⏎struct St { Un⏎c int }⏎fn main() { println(St{a: 1, b: 2, c: 3}.c) }
+-	@@union Un { a int⏎b u8 }⏎struct St { Un⏎c int }⏎fn main() { println(St{a: 1, c: 3}.c) }
+3:21 the fields of a union share their memory: give only one of them	@@union Un { a int⏎b u8 }⏎fn main() { println(Un{a: 1, b: 2}) }
+-	@@struct Pt { a int }⏎struct Bx[T] { m map[T]int }⏎fn g(b Bx[Pt]) { }⏎fn main() { }
+3:15 `Pt` cannot be the key of a map: only numbers, strings, enums and the like can	@@struct Pt { a int }⏎struct Bx[T] { m map[T]int }⏎struct Ou { b Bx[Pt] }⏎fn main() { }
+4:21 `Pt` cannot be the key of a map: only numbers, strings, enums and the like can	@@struct Pt { a int }⏎struct Bx[T] { m map[T]int }⏎struct Ou[T] { b Bx[T] }⏎fn main() { println(Ou[Pt]{}) }
+-	@@struct Pt { a int }⏎struct Bx[T] { m fn (map[T]int) = unsafe { nil } }⏎fn main() { _ := Bx[Pt]{} }
+-	@@struct Pt { a int }⏎struct Bx[T] { m &map[T]int = unsafe { nil } }⏎fn main() { _ := Bx[Pt]{} }
+-	@@struct Pt { a int }⏎struct Bx[T] { m map[T]int }⏎fn g[T]() { _ := Bx[T]{} }⏎fn main() { g[Pt]() }
+-	@@struct Pt { a int }⏎struct Bx[T] { m map[T]int }⏎fn g[T]() { _ := Bx[T]{} }⏎fn main() { g[string]() }
+-	@@struct Pt { a int }⏎struct Bx[T] { m map[T]int }⏎fn g() ?Bx[Pt] { return none }⏎fn main() { g() }
+-	@@struct Bx[T] { m map[T]int }⏎fn main() { println(Bx[f64]{})⏎println(Bx[rune]{})⏎println(Bx[bool]{})⏎println(Bx[&int]{})⏎println(Bx[voidptr]{}) }
+-	@@struct Bx[T] { m map[T]int }⏎type Su = int | string⏎fn main() { println(Bx[Su]{}) }
+-	@@struct Bx[T] { m map[T]int }⏎enum En { a }⏎fn main() { println(Bx[En]{}) }
+-	@@struct Bx[T] { m map[T]int }⏎fn main() { println(Bx[?int]{}) }
+-	@@struct Bx[T] { m map[T]int }⏎fn main() { println(Bx[fn ()]{}) }
+-	@@struct Bx[T] { m map[string]T }⏎struct Pt { a int }⏎fn main() { println(Bx[Pt]{}) }
+-	@@struct Pt { a int }⏎struct Bx[T] { a T⏎m map[T]int }⏎fn main() { println(Bx{a: Pt{}}) }
+6:11 V only gives `type_name` of `s` where nothing is known of its type: keep it in a variable before	@@struct Aa { c int }⏎struct Bb { c int }⏎type Su = Aa | Bb⏎fn main() { s := Su(Aa{})⏎match s { Aa, Bb { println(s.c)⏎println(s.type_name()) } } }
+5:30 V only gives `type_idx` of `s` where nothing is known of its type: keep it in a variable before	@@struct Aa { c int }⏎struct Bb { c int }⏎type Su = Aa | Bb⏎fn main() { s := Su(Aa{})⏎match s { Aa, Bb { println(s.type_idx()) } } }
+-	@@struct Aa { c int }⏎struct Bb { c int }⏎type Su = Aa | Bb⏎fn main() { s := Su(Aa{})⏎match s { Aa, Bb { println(s.str()) } } }
+-	@@type Su = int | string⏎fn main() { s := Su(1)⏎match s { int, string { println(s.str()) } } }
+3:35 `int`, which this can be too, has no field or method `len`	@@type Su = int | string⏎fn main() { s := Su(1)⏎match s { int, string { println(s.len) } } }
+-	@@type Su = []int | string⏎fn main() { s := Su([1])⏎match s { []int, string { println(s.len) } } }
+-	@@type Su = []int | string | int⏎fn main() { s := Su([1])⏎match s { []int, string { println(s.len) } else { } } }
+-	@@struct Aa { c int }⏎struct Bb { c int }⏎type Su = Aa | Bb⏎fn (s Su) m() int { return 1 }⏎fn main() { s := Su(Aa{})⏎match s { Aa, Bb { println(s.m()) } } }
+-	@@interface In { m() int }⏎struct Aa { c int }⏎struct Bb { d int }⏎fn (a Aa) m() int { return 1 }⏎fn (a Bb) m() int { return 1 }⏎fn g(i In) { match i { Aa, Bb { println(i.m()) } else { } } }⏎fn main() { g(Aa{}) }
+6:43 `In`, which this can be too, has no field or method `c`	@@interface In { m() int }⏎struct Aa { c int }⏎struct Bb { d int }⏎fn (a Aa) m() int { return 1 }⏎fn (a Bb) m() int { return 1 }⏎fn g(i In) { match i { Aa, Bb { println(i.c) } else { } } }⏎fn main() { g(Aa{}) }
+5:26 `Bb`, which this can be too, has no field or method `c`	@@struct Aa { c int }⏎struct Bb { d int }⏎type Su = Aa | Bb⏎fn main() { mut s := Su(Aa{})⏎match mut s { Aa, Bb { s.c = 1 } } }
+-	@@struct Aa { c int }⏎struct Bb { d int }⏎struct Cc { c int }⏎type Su = Aa | Bb | Cc⏎fn main() { s := Su(Aa{})⏎match s { Aa, Cc { println(s.c) } Bb { println(s.d) } } }
+5:36 `Bb`, which this can be too, has no field or method `c`	@@struct Aa { c int }⏎struct Bb { d int }⏎type Su = Aa | Bb⏎fn main() { s := [Su(Aa{})]⏎match s[0] { Aa, Bb { println(s[0].c) } } }
+6:34 `Bb`, which this can be too, has no field or method `c`	@@struct Aa { c int }⏎struct Bb { d int }⏎type Su = Aa | Bb⏎struct St { s Su }⏎fn main() { s := St{Aa{}}⏎match s.s { Aa, Bb { println(s.s.c) } } }
+2:13 only int	@@fn g[T](a T) { $if T is int { println(a) } $else { $compile_error('only int') } }⏎fn main() { g('a') }
+-	@@fn g[T](a T) { $if T is int { println(a) } $else { $compile_error('only int') } }⏎fn main() { g(1) }
+2:13 only int	@@fn g[T](a T) { $if T is $int { println(a) } $else $if T is bool { } $else { $compile_error('only int') } }⏎fn main() { g(1.5) }
+-	@@fn g[T](a T) { $if T is $int { println(a) } $else $if T is bool { } $else { $compile_error('only int') } }⏎fn main() { g(true) }
+3:18 only int	@@fn g[T](a T) &T { $if T is $int { return &a } $else { $compile_error('only int') }⏎return unsafe { nil } }⏎fn main() { _ := g(1.5) }
+-	@@import arrays⏎fn main() { println(arrays.sum(['a'])!) }
+-	@@import math⏎fn main() { println(math.max('a', 'b')) }
+1:8 cannot find module `json`	@@import json⏎fn main() { println(json.encode(1)) }
+-	@@import x.json2⏎fn main() { println(json2.encode(1)) }
+-	@@import arrays⏎struct St { }⏎fn main() { println(arrays.sum([St{}])!) }
+2:33 `arrays.uniq` expects `[]T` for `a`, not `int`	@@import arrays⏎fn main() { println(arrays.uniq(1)) }
+5:26 only sum types and interfaces have a method `type_name`, and this is always `Aa`: use `typeof(s).name`	@@struct Aa { c int }⏎struct Bb { c int }⏎type Su = Aa | Bb⏎fn main() { s := Su(Aa{})⏎match s { Aa { println(s.type_name()) } Bb { } } }
+5:24 only sum types and interfaces have a method `type_name`, and this is always `Aa`: use `typeof(s).name`	@@struct Aa { c int }⏎struct Bb { c int }⏎type Su = Aa | Bb⏎fn main() { s := Su(Aa{})⏎if s is Aa { println(s.type_name()) } }
+-	@@struct Aa { c int }⏎struct Bb { c int }⏎type Su = Aa | Bb⏎fn main() { s := Su(Aa{})⏎match s { Aa { } else { println(s.type_name()) } } }
+-	@@interface In { c int }⏎struct Aa { c int }⏎struct Bb { c int }⏎fn g(s In) { match s { Aa, Bb { println(s.type_name()) } else { println(s.type_name()) } } }⏎fn main() { g(Aa{}) }
+3:6 only an `unsafe` block can make a reference of a number	@@struct Nd { a int }⏎fn main() { x := `a`⏎_ := &Nd(x) }
+-	@@struct Nd { a int }⏎fn main() { x := 1.5⏎_ := unsafe { &Nd(x) } }
+-	@@struct Nd { a int }⏎fn main() { x := true⏎_ := &Nd(x) }
+-	@@struct Nd { a int }⏎fn main() { _ := &Nd(1.5) }
+2:6 only an `unsafe` block can make a reference of a number	@@fn main() { x := 1.5⏎_ := &int(x) }
+2:6 only an `unsafe` block can make a reference of a number	@@fn main() { x := 1⏎_ := &int(x) }
+2:6 only an `unsafe` block can make a reference of a number	@@fn main() { x := 1⏎_ := &string(x) }
+-	@@struct Nd { a int }⏎fn main() { x := unsafe { (&Nd(0)).a }⏎println(x) }
+2:27 there is nothing to follow: this is nil	@@struct Nd { a int }⏎fn main() { _ := unsafe { *(&Nd(0)) } }
+1:27 there is nothing to follow: this is nil	@@fn main() { _ := unsafe { *&int(0) } }
+1:27 there is nothing to follow: this is nil	@@fn main() { _ := unsafe { *(nil) } }
+1:27 `*` cannot follow a `voidptr`: cast it to a reference first, for example to `&int`	@@fn main() { _ := unsafe { *voidptr(0) } }
+-	@@struct Nd { a int }⏎fn main() { n := 0⏎_ := unsafe { *&Nd(n) } }
+-	@@struct Nd { a int }⏎fn main() { _ := unsafe { *&Nd(1) } }
+-	@@struct Nd { a int }⏎fn main() { p := unsafe { &Nd(0) }⏎_ := *p }
+2:18 `try_push` of a `chan f64` takes a `f64`, not `int`	@@fn main() { ch := chan f64{cap: 1}⏎_ := ch.try_push(1) }
+2:18 `try_push` of a `chan f32` takes a `f32`, not `f64`	@@fn main() { ch := chan f32{cap: 1}⏎_ := ch.try_push(1.5) }
+-	@@fn main() { ch := chan int{cap: 1}⏎_ := ch.try_push(1) }
+-	@@fn main() { ch := chan int{cap: 1}⏎_ := ch.try_push(-1) }
+-	@@fn main() { ch := chan int{cap: 1}⏎_ := ch.try_push(1 + 2) }
+2:18 `try_push` of a `chan u8` takes a `u8`, not `int`	@@fn main() { ch := chan u8{cap: 1}⏎_ := ch.try_push(1) }
+-	@@fn main() { ch := chan string{cap: 1}⏎_ := ch.try_push('a') }
+-	@@fn main() { ch := chan bool{cap: 1}⏎_ := ch.try_push(true) }
+-	@@const cc = 1.5⏎fn main() { ch := chan f64{cap: 1}⏎_ := ch.try_push(cc) }
+-	@@fn main() { ch := chan f64{cap: 1}⏎_ := ch.try_push(1.5 + 2) }
+-	@@fn main() { ch := chan f64{cap: 1}⏎_ := ch.try_push(f64(1.5)) }
+-	@@fn g() f64 { return 1 }⏎fn main() { ch := chan f64{cap: 1}⏎_ := ch.try_push(g()) }
+-	@@fn g() int { return 1 }⏎fn main() { ch := chan int{cap: 1}⏎_ := ch.try_push(g()) }
+-	@@struct St { a int }⏎fn main() { ch := chan St{cap: 1}⏎_ := ch.try_push(St{}) }
+-	@@struct St { a int }⏎fn main() { ch := chan &St{cap: 1}⏎_ := ch.try_push(&St{}) }
+-	@@struct St { a int }⏎fn main() { ch := chan &St{cap: 1}⏎s := &St{}⏎_ := ch.try_push(s) }
+-	@@fn main() { ch := chan []int{cap: 1}⏎_ := ch.try_push([1]) }
+-	@@fn main() { ch := chan int{cap: 1}⏎a := [1]⏎_ := ch.try_push(a[0]) }
+3:18 `try_push` does not know what `.a` is of: write `En.a`	@@enum En { a b }⏎fn main() { ch := chan En{cap: 1}⏎_ := ch.try_push(.a) }
+-	@@enum En { a b }⏎fn main() { ch := chan En{cap: 1}⏎_ := ch.try_push(En.a) }
+2:33 this calls the method `str` that it is in, and never ends: use the fields of `s`	@@struct St { a int }⏎fn (s St) str() string { return s.str() }⏎fn main() { }
+2:34 this calls the method `str` that it is in, and never ends: use the fields of `s`	@@struct St { a int }⏎fn (s &St) str() string { return s.str() }⏎fn main() { }
+2:36 this calls the method `str` that it is in, and never ends: use the fields of `s`	@@struct St { a int }⏎fn (s St) str() string { return '${s}' }⏎fn main() { }
+-	@@struct St { a int }⏎fn (s St) str() string { return '${s.a}' }⏎fn main() { }
+-	@@struct St { a int }⏎fn (s St) str() string { return s.a.str() }⏎fn main() { }
+2:34 this calls the method `str` that it is in, and never ends: use the fields of `s`	@@struct St { a int }⏎fn (s St) str() string { println(s)⏎return 'a' }⏎fn main() { }
+3:8 this calls the method `str` that it is in, and never ends: use the fields of `s`	@@struct St { a int }⏎fn (s St) str() string { t := s⏎return t.str() }⏎fn main() { }
+-	@@struct St { a int }⏎fn (s St) str() string { t := St{}⏎return t.str() }⏎fn main() { }
+-	@@struct St { a int }⏎fn (s St) str() string { return St{}.str() }⏎fn main() { }
+2:33 this calls the method `str` that it is in, and never ends: use the fields of `s`	@@struct St { a int }⏎fn (s St) str() string { return (s).str() }⏎fn main() { }
+2:33 this calls the method `str` that it is in, and never ends: use the fields of `s`	@@struct St { a int }⏎fn (s St) str() string { return (*(&s)).str() }⏎fn main() { }
+2:33 this calls the method `str` that it is in, and never ends: use the fields of `s`	@@type Su = int | string⏎fn (s Su) str() string { return s.str() }⏎fn main() { }
+-	@@type Su = int | string⏎fn (s Su) str() string { return match s { int { s.str() } string { s } } }⏎fn main() { }
+-	@@type Su = int | string⏎fn (s Su) str() string { return if s is int { s.str() } else { 'a' } }⏎fn main() { }
+-	@@type Su = int | string⏎fn (s Su) str() string { return s.type_name() }⏎fn main() { }
+-	@@type Al = int⏎fn (e Al) str() string { return int(e).str() }⏎fn main() { }
+-	@@type Al = int⏎fn (e Al) str() string { return Al(1).str() }⏎fn main() { }
+-	@@struct St { a int }⏎fn (s St) to_s() string { return s.to_s() }⏎fn main() { }
+-	@@struct Bb { }⏎struct St { Bb }⏎fn (b Bb) str() string { return 'a' }⏎fn (s St) str() string { return s.Bb.str() }⏎fn main() { }
+3:18 this gives 2 values, and only one is expected: take them first, as in `a, b := f()`	@@fn f() (int, string) { return 1, 'a' }⏎fn g(a int) { }⏎fn main() { x := f()⏎g(x) }
+3:15 `g` expects 1 argument, got 2	@@fn f() (int, string) { return 1, 'a' }⏎fn g(a int) { }⏎fn main() { g(f()) }
+-	@@fn f() (int, string) { return 1, 'a' }⏎fn g(a int, b string) { }⏎fn main() { g(f()) }
+3:18 `g` expects 2 arguments, got 3	@@fn f() (int, string) { return 1, 'a' }⏎fn g(a int, b string) { }⏎fn main() { g(1, f()) }
+3:20 `g` expects 2 arguments, got 3	@@fn f() (int, string) { return 1, 'a' }⏎fn g(a int, b string) { }⏎fn main() { g(f(), 1) }
+3:15 `g` expects `string` for `a`, not `int`	@@fn f() (int, string) { return 1, 'a' }⏎fn g(a string, b string) { }⏎fn main() { g(f()) }
+-	@@fn f() (int, string) { return 1, 'a' }⏎fn g(a int, b int, c string) { }⏎fn main() { g(1, f()) }
+3:15 this gives 2 values, and only one is expected: take them first, as in `a, b := f()`	@@fn f() (int, int) { return 1, 2 }⏎fn g(a ...int) { }⏎fn main() { g(f()) }
+-	@@fn f() (int, int) { return 1, 2 }⏎fn main() { println(f()) }
+1:49 this branch gives `(string, int)`, and the first one `(string, string)`	@@fn main() { a, b := if true { 'a', 'b' } else { 'a', 1 }⏎println(a)⏎println(b) }
+2:54 `g()` returns `?string`: handle the error with an `or {}` block, or propagate it with `?`	@@fn g() ?string { return 'a' }⏎fn main() { a, b := if true { 'a', 'b' } else { 'a', g() }⏎println(a)⏎println(b) }
+2:36 `g()` returns `?string`: handle the error with an `or {}` block, or propagate it with `?`	@@fn g() ?string { return 'a' }⏎fn main() { a, b := if true { 'a', g() } else { 'a', 'b' }⏎println(a)⏎println(b) }
+2:64 `g()` returns `?string`: handle the error with an `or {}` block, or propagate it with `?`	@@fn g() ?string { return 'a' }⏎fn main() { a, b := match true { true { 'a', 'b' } else { 'a', g() } }⏎println(a)⏎println(b) }
+1:59 this branch gives `(string, int)`, and the first one `(string, string)`	@@fn main() { a, b := match true { true { 'a', 'b' } else { 'a', 1 } }⏎println(a)⏎println(b) }
+1:49 this branch gives `string`, and the first one `(string, string)`	@@fn main() { a, b := if true { 'a', 'b' } else { 'a' }⏎println(a)⏎println(b) }
+1:49 this branch gives `(string, string, string)`, and the first one `(string, string)`	@@fn main() { a, b := if true { 'a', 'b' } else { 'a', 'b', 'c' }⏎println(a)⏎println(b) }
+1:60 this branch must give `(int, string)`, not `(int, int)`	@@fn f(x bool) (int, string) { return if x { 1, 'a' } else { 2, 3 } }⏎fn main() { f(true) }
+2:37 return value: expected `(int, string)`, not `(!int, string)`	@@fn g() !int { return 1 }⏎fn f(x bool) (int, string) { return if x { g(), 'a' } else { 2, 'b' } }⏎fn main() { f(true) }
+2:36 return value: expected `(int, string)`, not `(!int, string)`	@@fn g() !int { return 1 }⏎fn f(x int) (int, string) { return match x { 1 { g(), 'a' } else { 2, 'b' } } }⏎fn main() { f(1) }
+2:31 `g()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	@@fn g() !int { return 1 }⏎fn f() (int, string) { return g(), 'a' }⏎fn main() { f() }
+2:50 this branch must give `string`, not `?string`	@@fn g() ?string { return 'a' }⏎fn f(x bool) string { return if x { 'a' } else { g() } }⏎fn main() { f(true) }
+-	@@struct St { a ?string }⏎fn f(s St) string { return if s.a != none { s.a } else { 'b' } }⏎fn main() { f(St{}) }
+2:58 this branch must give `string`, not `?string`	@@struct St { a ?string }⏎fn f(s St) string { return if s.a != none { 'b' } else { s.a } }⏎fn main() { f(St{}) }
+2:28 return value: `?string` must be unwrapped first, for example with `or {}`	@@struct St { a ?string }⏎fn f(s St) string { return match true { true { s.a } else { 'b' } } }⏎fn main() { f(St{}) }
+1:28 `println()` does not return a value	@@fn main() { a := if true { println(1) } else { println(2) } }
+1:27 `println()` does not return a value	@@fn main() { _ = if true { println(1) } else { println(2) } }
+1:31 `println()` does not return a value	@@fn main() { _ = match 4 { 4 { println(1) } else { println(2) } } }
+1:17 no branch of this `match` gives a value	@@fn main() { _ = match 4 { 4 { } else { } } }
+1:25 this branch must end with a value, or leave with `return`, `continue`, `break` or `panic()`	@@fn main() { _ = if true { } else { } }
+1:20 `main` does not return a value	@@fn main() { return if true { println(1) } else { println(2) } }
+1:17 `f` does not return a value	@@fn f() { return println(1) }⏎fn main() { f() }
+1:28 `println()` does not return a value	@@fn f() (int, int) { return println(1), 1 }⏎fn main() { f() }
+1:21 `println()` does not return a value	@@fn main() { a, b := println(1), 1⏎println(b) }
+1:10 `f` does not return a value	@@fn f() { return println(1), println(2) }⏎fn main() { f() }
+1:13 the value of this is not used	@@fn main() { 1, 2 }
+4:27 this branch gives `&&Dum`, and the first one `&Dum`	@@struct Dum { }⏎fn main() { a := &Dum{}⏎b := &a⏎c := if true { a } else { b }⏎println(c) }
+3:41 this branch gives `?`, and the first one `?int`	@@fn g() ?int { return 1 }⏎fn h() ? { }⏎fn main() { c := if true { g() } else { h() }⏎println(c) }
+3:3 field `a` is immutable: declare it after `mut:` in `St`	@@struct St { a int }⏎fn (s St) str() string { mut t := s⏎t.a = 1⏎return t.str() }⏎fn main() { }
+-	@@struct St { a int }⏎fn (s St) str() string { t := s⏎return '${t.a}' }⏎fn main() { }
+-	@@struct St { a int }⏎fn (s St) str() string { dump(s)⏎return 'a' }⏎fn main() { }
+-	@@struct St { a int }⏎fn (s St) str() string { return [1, 2].str() }⏎fn main() { }
+-	@@struct St { a int }⏎fn (s St) str() string { l := [s]⏎return l.len.str() }⏎fn main() { }
+-	@@struct St { a int }⏎fn (s St) str() string { l := [St{}]⏎return l.str() }⏎fn main() { }
+-	@@struct St { a []St }⏎fn (s St) str() string { return s.a.str() }⏎fn main() { }
+-	@@struct St { a []St }⏎fn (s St) str() string { return '${s.a}' }⏎fn main() { }
+-	@@struct St { a &St = unsafe { nil } }⏎fn (s St) str() string { return s.a.str() }⏎fn main() { }
+-	@@type Su = int | []Su⏎fn (s Su) str() string { t := s⏎return match t { int { t.str() } []Su { t.str() } } }⏎fn main() { }
+-	@@type Su = int | string⏎fn (s Su) str() string { if s is int { t := s⏎return t.str() }⏎return 'a' }⏎fn main() { }
+-	@@struct St[T] { a T }⏎fn (s St[T]) str() string { return s.str() }⏎fn main() { println(St[int]{}) }
+-	@@struct St[T] { a T }⏎fn (s St[T]) str() string { return '${s}' }⏎fn main() { println(St[int]{}) }
+3:5 `a` is already 2	@@const y = 2⏎enum En { a = 2⏎b = y }⏎fn main() { }
+-	@@const y = 3⏎enum En { a = 2⏎b = y }⏎fn main() { }
+-	@@const y = 1⏎enum En { a⏎b = y⏎c }⏎fn main() { }
+4:5 `c` is already 1	@@const y = 1⏎enum En { a⏎c⏎b = y }⏎fn main() { }
+4:5 `c` is already 1	@@const y = 1⏎enum En { a⏎c⏎b = y + 0 }⏎fn main() { }
+2:5 `a` is already 1	@@enum En { a = 1⏎b = 1 }⏎fn main() { }
+3:1 `a` is already 1	@@enum En { a = 1⏎b = 0⏎c }⏎fn main() { }
+2:1 there is no number for `b`: the value before has the highest one of `u64`	@@enum En as u64 { a = 18446744073709551615⏎b }⏎fn main() { }
+1:21 `256` does not fit in `u8`, which goes from 0 to 255	@@enum En as u8 { a = 256 }⏎fn main() { }
+1:12 an enum is stored as an integer, such as `u8` or `int`, not as `string`	@@enum En as string { a⏎b }⏎fn main() { }
+1:12 an enum is stored as an integer, such as `u8` or `int`, not as `f64`	@@enum En as f64 { a⏎b }⏎fn main() { }
+1:12 unknown type `Nope`	@@enum En as Nope { a⏎b }⏎fn main() { }
+1:12 an enum is stored as an integer, such as `u8` or `int`, not as `bool`	@@enum En as bool { a⏎b }⏎fn main() { }
+3:1 there is no number for `b`: the value before has the highest one of `Al`	@@type Al = u8⏎enum En as Al { a = 255⏎b }⏎fn main() { }
+-	@@enum En { a = 2147483647⏎b }⏎fn main() { }
+-	@@enum En { a = 2147483648 }⏎fn main() { }
+2:21 `~` needs a number, not `En`	@@enum En { a b }⏎fn main() { println(~En.a) }
+-	@@@[flag]⏎enum En { a b }⏎fn main() { println(~En.a) }
+2:21 `|` cannot be applied to `En` and `En`	@@enum En { a b }⏎fn main() { println(En.a | En.b) }
+2:21 `+` cannot be applied to `En` and `En`	@@enum En { a b }⏎fn main() { println(En.a + En.b) }
+2:21 `<` cannot be applied to `En`: only `==` and `!=` can	@@enum En { a b }⏎fn main() { println(En.a < En.b) }
+2:21 `-` needs a number, not `En`	@@enum En { a b }⏎fn main() { println(-En.a) }
+2:21 `!` needs a `bool`, not `En`	@@enum En { a b }⏎fn main() { println(!En.a) }
+4:11 an enum with `@[flag]` has a method `has` already	@@@[flag]⏎enum En { a b }⏎type Al = En⏎fn (e Al) has(o Al) bool { return true }⏎fn main() { }
+3:11 an enum with `@[flag]` has a method `has` already	@@@[flag]⏎enum En { a b }⏎fn (e En) has(o En) bool { return true }⏎fn main() { }
+-	@@@[flag]⏎enum En { a b }⏎type Al = En⏎fn main() { x := Al(En.a)⏎println(x.has(.a)) }
+-	@@type Li = []int⏎fn main() { a := Li([1])⏎println(a == [0]) }
+-	@@type Li = []int⏎fn main() { a := Li([1])⏎println(a == Li([0])) }
+-	@@type Li = []int⏎fn main() { a := Li([1])⏎b := [1]⏎println(a == b)⏎println(b == a) }
+2:18 a sum type has no value of its own: give one with `init:`	@@type Su = int | string⏎fn main() { a := []Su{len: 10}⏎println(a) }
+2:18 a sum type has no value of its own: give one with `init:`	@@type Su = int | string⏎fn main() { a := [10]Su{}⏎println(a) }
+-	@@type Su = int | string⏎fn main() { a := []Su{len: 10, init: Su(1)}⏎println(a) }
+-	@@type Su = int | string⏎fn main() { a := []Su{len: 10, init: 1}⏎println(a) }
+-	@@type Su = int | string⏎fn g[T]() { a := []T{len: 10}⏎println(a) }⏎fn main() { g[Su]() }
+-	@@interface In { a() }⏎fn g[T]() { a := []T{len: 10}⏎println(a.len) }⏎fn main() { g[In]() }
+2:18 an interface has no value of its own: give one with `init:`	@@interface In { a() }⏎fn main() { a := []In{len: 10}⏎println(a.len) }
+-	@@interface In { a() }⏎fn main() { a := []In{cap: 10}⏎println(a.len) }
+-	@@interface In { a() }⏎struct St { a [2]In }⏎fn main() { println(St{}.a.len) }
+-	@@type Su = int | string⏎struct St { a [2]Su }⏎fn main() { println(St{}.a.len) }
+2:22 a sum type has no value of its own: give one with `init:`	@@type Su = int | string⏎struct St { a []Su = []Su{len: 2} }⏎fn main() { println(St{}.a.len) }
+1:25 a list of `Nd` cannot have a value here: it is empty without one	@@struct Nd { next []Nd = []Nd{len: 1} }⏎fn main() { println(Nd{}) }
+1:25 a list of `Nd` cannot have a value here: it is empty without one	@@struct Nd { next []Nd = []Nd{} }⏎fn main() { println(Nd{}) }
+1:25 a list of `Nd` cannot have a value here: it is empty without one	@@struct Nd { next []Nd = [Nd{}] }⏎fn main() { println(Nd{}) }
+-	@@struct Nd { next &Nd = &Nd{} }⏎fn main() { println(Nd{}) }
+1:25 field default: expected `?&Nd`, not `Nd`	@@struct Nd { next ?&Nd = Nd{} }⏎fn main() { println(Nd{}) }
+1:18 `Nd` cannot have itself inside, not even as an option: use `?&Nd`	@@struct Nd { next ?Nd }⏎fn main() { println(Nd{}) }
+-	@@struct Nd { next map[string]Nd = {'a': Nd{}} }⏎fn main() { println(Nd{}) }
+-	@@struct Aa { b Bb = Bb{} }⏎struct Bb { a []Aa = [Aa{}] }⏎fn main() { println(Aa{}) }
+4:6 `+=` cannot be applied to `Foo` and `string`	@@struct Foo { a string }⏎fn (f Foo) + (o Foo) Foo { return f }⏎fn main() { mut f := Foo{}⏎f += 'fg' }
+3:12 `+` of `Foo` returns a `Foo`	@@type Foo = string⏎type Foo2 = string⏎fn (f Foo) + (o Foo) Foo2 { return Foo2(f) }⏎fn main() { mut f := Foo('a')⏎f += Foo('fg') }
+4:1 `+` of `Foo` returns `string`: `+=` needs that it returns `Foo`	@@struct Foo { a string }⏎fn (f Foo) + (o Foo) string { return 'a' }⏎fn main() { mut f := Foo{}⏎f += Foo{} }
+2:17 both sides of an operator have the same type: `Foo`, not `int`	@@struct Foo { a string }⏎fn (f Foo) + (o int) Foo { return f }⏎fn main() { mut f := Foo{}⏎f += 1 }
+2:12 `<` returns a `bool`	@@struct Foo { a string }⏎fn (f Foo) < (o Foo) int { return 1 }⏎fn main() { }
+2:12 `==` returns a `bool`	@@struct Foo { a string }⏎fn (f Foo) == (o Foo) int { return 1 }⏎fn main() { }
+2:12 V makes `!=`, `>`, `<=` and `>=` from `==` and `<`, so they cannot be declared	@@struct Foo { a string }⏎fn (f Foo) > (o Foo) bool { return true }⏎fn main() { }
+2:12 V makes `!=`, `>`, `<=` and `>=` from `==` and `<`, so they cannot be declared	@@struct Foo { a string }⏎fn (f Foo) != (o Foo) bool { return true }⏎fn main() { }
+2:12 an operator takes exactly one argument, which is what is on its right	@@struct Foo { a string }⏎fn (f Foo) + () Foo { return f }⏎fn main() { }
+2:12 an operator takes exactly one argument, which is what is on its right	@@struct Foo { a string }⏎fn (f Foo) + (o Foo, p Foo) Foo { return f }⏎fn main() { }
+-	@@struct Foo { a string }⏎fn (f Foo) + (o Foo) { }⏎fn main() { }
+2:12 `++` cannot be declared for a type	@@struct Foo { a string }⏎fn (f Foo) ++ () Foo { return f }⏎fn main() { }
+2:12 `&&` cannot be declared for a type	@@struct Foo { a string }⏎fn (f Foo) && (o Foo) bool { return true }⏎fn main() { }
+2:4 unexpected `+`, expected function name	@@struct Foo { a string }⏎fn + (o Foo) Foo { return o }⏎fn main() { }
+2:12 `||` cannot be declared for a type	@@struct Foo { a string }⏎fn (f Foo) || (o Foo) bool { return true }⏎fn main() { }
+2:12 `<<` cannot be declared for a type	@@struct Foo { a string }⏎fn (f Foo) << (o Foo) bool { return true }⏎fn main() { }
+2:12 `&` cannot be declared for a type	@@struct Foo { a string }⏎fn (f Foo) & (o Foo) Foo { return f }⏎fn main() { }
+2:12 `|` cannot be declared for a type	@@struct Foo { a string }⏎fn (f Foo) | (o Foo) Foo { return f }⏎fn main() { }
+2:12 `^` cannot be declared for a type	@@struct Foo { a string }⏎fn (f Foo) ^ (o Foo) Foo { return f }⏎fn main() { }
+2:12 `~` cannot be declared for a type	@@struct Foo { a string }⏎fn (f Foo) ~ () Foo { return f }⏎fn main() { }
+-	@@struct Foo { a string }⏎fn (f Foo) ** (o Foo) Foo { return f }⏎fn main() { }
+-	@@struct Foo { a string }⏎fn (f Foo) % (o Foo) Foo { return f }⏎fn main() { }
+2:12 unexpected `+=`, expected function name	@@struct Foo { a string }⏎fn (f Foo) += (o Foo) Foo { return f }⏎fn main() { }
+2:12 V makes `!=`, `>`, `<=` and `>=` from `==` and `<`, so they cannot be declared	@@struct Foo { a string }⏎fn (f Foo) <= (o Foo) bool { return true }⏎fn main() { }
+2:12 V makes `!=`, `>`, `<=` and `>=` from `==` and `<`, so they cannot be declared	@@struct Foo { a string }⏎fn (f Foo) >= (o Foo) bool { return true }⏎fn main() { }
+2:12 unexpected `=`, expected function name	@@struct Foo { a string }⏎fn (f Foo) = (o Foo) bool { return true }⏎fn main() { }
+2:12 unexpected `:=`, expected function name	@@struct Foo { a string }⏎fn (f Foo) := (o Foo) bool { return true }⏎fn main() { }
+2:12 unexpected `'a'`, expected function name	@@struct Foo { a string }⏎fn (f Foo) 'a' (o Foo) bool { return true }⏎fn main() { }
+2:12 unexpected `1`, expected function name	@@struct Foo { a string }⏎fn (f Foo) 1 (o Foo) bool { return true }⏎fn main() { }
+-	@@struct Foo { a string }⏎fn (f Foo) if() bool { return true }⏎fn main() { }
+2:12 unexpected `.`, expected function name	@@struct Foo { a string }⏎fn (f Foo) . () bool { return true }⏎fn main() { }
+-	@@struct Foo { a string }⏎fn (f Foo) in (o Foo) bool { return true }⏎fn main() { }
+-	@@struct Foo { a string }⏎fn (f Foo) is (o Foo) bool { return true }⏎fn main() { }
+2:12 unexpected `?`, expected function name	@@struct Foo { a string }⏎fn (f Foo) ? (o Foo) bool { return true }⏎fn main() { }
+2:12 a function that is called on a type has no receiver	@@struct Foo { a string }⏎fn (f Foo) a.b() bool { return true }⏎fn main() { }
+2:12 the name of a method has no capital letters: `abc`	@@struct Foo { a string }⏎fn (f Foo) Abc() bool { return true }⏎fn main() { }
+2:13 unexpected `>`, expected `(`	@@struct Foo { a string }⏎fn (f Foo) -> (o Foo) bool { return true }⏎fn main() { }
+2:1 the value of `a` is not used	@@fn main() { a := 1⏎a, 2 }
+1:18 no branch of this `match` gives a value	@@fn main() { a := match 4 { 4 { } else { } }⏎println(a) }
+1:26 this branch must end with a value, or leave with `return`, `continue`, `break` or `panic()`	@@fn main() { a := if true { } else { }⏎println(a) }
+4:27 this branch gives `&&Dum`, and the first one `&Dum`	@@struct Dum { a int }⏎fn main() { a := &Dum{}⏎b := &a⏎c := if true { a } else { b }⏎println(c) }
+4:27 this branch gives `&Dum`, and the first one `Dum`	@@struct Dum { a int }⏎fn main() { a := Dum{}⏎b := &a⏎c := if true { a } else { b }⏎println(c) }
+-	@@struct Dum { a int }⏎fn main() { a := Dum{}⏎b := &a⏎mut c := b⏎c = if true { b } else { a }⏎println(c) }
+1:15 `f64` is a type, and nothing else can have its name: call `rand.f64`	@@import rand { f64 }⏎type Dot = [3]f64⏎fn main() { println(Dot{}) }
+2:15 unknown type `intn`	@@import rand { intn }⏎type Dot = [3]intn⏎fn main() { println(Dot{}) }
+1:15 function `time.vpc_now` is private	@@import time { vpc_now }⏎fn main() { vpc_now() }
+1:15 module `time` has no `nope`	@@import time { nope }⏎fn main() { }
+1:15 module `time` has no `Nope`	@@import time { Nope }⏎fn main() { println(Nope{}) }
+1:20 `now` is already imported	@@import time { now, now }⏎fn main() { println(now()) }
+2:4 `now` is brought by `import time` already	@@import time { now }⏎fn now() int { return 1 }⏎fn main() { println(now()) }
+-	@@import time { now }⏎fn main() { now := now()⏎println(now) }
+-	@@import time { now }⏎fn main() { now := 1⏎println(now) }
+2:8 `Time` is brought by `import time` already	@@import time { Time }⏎struct Time { a int }⏎fn main() { println(Time{}) }
+2:8 `time` is already imported	@@import time { Time }⏎import time { now }⏎fn main() { println(Time{})⏎println(now()) }
+-	@@import time { now, }⏎fn main() { println(now()) }
+1:15 unexpected `}`, expected the name of what to import	@@import time { }⏎fn main() { println(time.now()) }
+-	@@import time { now⏎Time }⏎fn main() { println(now())⏎println(Time{}) }
+-	@@import time { now Time }⏎fn main() { println(now())⏎println(Time{}) }
+1:19 module `time` has no `as`	@@import time { now as n }⏎fn main() { println(n()) }
+-	@@import time as t { now }⏎fn main() { println(now()) }
+1:21 unexpected `as`, expected the end of the line: each `import` takes one module	@@import time { now } as t⏎fn main() { println(now()) }
+1:15 module `time` has no `time`	@@import time { time.now }⏎fn main() { println(now()) }
+1:15 unexpected `'now'`, expected name	@@import time { 'now' }⏎fn main() { }
+1:17 expected `}`	@@import time { now⏎fn main() { println(now()) }
+1:8 unexpected `{`, expected module name	@@import { now }⏎fn main() { }
+1:15 unexpected `*`, expected name	@@import time { * }⏎fn main() { }
+-	@@fn main() { mut f := 1.5⏎const2 := 2⏎f = const2 * 2⏎println(f) }
+-	@@const cc = 2⏎fn main() { mut f := f32(1.5)⏎f = cc * 2⏎println(f) }
+-	@@const cc = 2⏎fn main() { mut f := f32(1.5)⏎f = cc⏎println(f) }
+3:5 assignment: expected `f32`, not `int`	@@const cc = int(2)⏎fn main() { mut f := f32(1.5)⏎f = cc * 2⏎println(f) }
+-	@@const cc = int(2)⏎fn main() { mut f := 1.5⏎f = cc⏎println(f) }
+-	@@const cc = int(2)⏎fn g(f f32) { }⏎fn main() { g(cc * 2) }
+-	@@const cc = int(2)⏎struct St { f f32 }⏎fn main() { println(St{f: cc * 2}) }
+4:17 this array holds `string`, not `?string`	@@struct Foo { a string⏎b ?string }⏎fn main() { foo := Foo{}⏎println([foo.a, foo.b]) }
+-	@@fn main() { a := ?int(1)⏎println([a, 2]) }
+-	@@fn main() { a := ?int(1)⏎println([a, none]) }
+2:13 this array holds `int`, not `?int`	@@fn main() { a := ?int(1)⏎println([2, a]) }
+2:26 `func` expects `fn (int) int` for `i`, not `int`	@@fn func(i fn (int) int) int { return i(1) }⏎fn main() { println(func(1)) }
+3:38 `i` is not visible in this function: capture it with `fn [i] (...)`	@@fn func(i fn (int) int) int { return i(1) }⏎fn main() { i := 1⏎println(func(fn (a int) int { return i })) }
+2:18 a number is no function: give a function or `none`	@@type Fn = fn (int) int⏎fn main() { _ := ?Fn(1) }
+-	@@type Fn = fn (int) int⏎fn main() { _ := ?Fn(none) }
+-	@@type Fn = fn (int) int⏎fn main() { _ := ?Fn(unsafe { nil }) }
+-	@@type Fn = fn (int) int⏎fn main() { _ := Fn(unsafe { nil }) }
+-	@@type Fn = fn (int) int⏎fn main() { _ := Fn(1) }
+2:21 `string` cannot be cast to the function `Fn`	@@type Fn = fn (int) int⏎fn main() { _ := Fn('a') }
+3:18 `fn (a string)` cannot be cast to `fn (int) int` outside `unsafe`	@@type Fn = fn (int) int⏎fn g(a string) { }⏎fn main() { _ := Fn(g) }
+-	@@type Fn = fn (int) int⏎fn g(a int) int { return a }⏎fn main() { _ := ?Fn(g) }
+3:18 `fn (a string) int` cannot be cast to `fn (int) int` outside `unsafe`	@@type Fn = fn (int) int⏎fn g(a string) int { return 1 }⏎fn main() { _ := ?Fn(g) }
+2:31 `voidptr` cannot be cast to the struct `Foo`	@@struct Foo { a int }⏎fn main() { _ := unsafe { Foo(nil) } }
+3:30 `voidptr` cannot be cast to the struct `Al`	@@struct Foo { a int }⏎type Al = Foo⏎fn main() { _ := unsafe { Al(nil) } }
+3:19 `voidptr` cannot be cast to the struct `Foo`: cast it to `&Foo`, and follow that with `*`	@@struct Foo { a int }⏎fn main() { p := unsafe { voidptr(1) }⏎_ := unsafe { Foo(p) } }
+-	@@struct Foo { a int }⏎fn g[T](p voidptr) T { return T(p) }⏎fn main() { g[Foo](unsafe { nil }) }
+-	@@struct Foo { a int }⏎fn g[T](p voidptr) T { return T(p) }⏎fn main() { g[&Foo](unsafe { nil }) }
+-	@@struct Foo { a int }⏎fn g[T](p voidptr) T { return T(p) }⏎fn main() { g[int](unsafe { nil }) }
+2:8 the name of a struct begins with a capital letter	@@import time { now }⏎struct now { }⏎fn main() { }
+-	@@import time { now }⏎const now = 1⏎fn main() { println(now) }
+2:6 `Time` is brought by `import time` already	@@import time { Time }⏎type Time = int⏎fn main() { }
+2:6 `Time` is brought by `import time` already	@@import time { Time }⏎enum Time { a }⏎fn main() { }
+2:11 `Time` is brought by `import time` already	@@import time { Time }⏎interface Time { a int }⏎fn main() { }
+2:6 the name of a type parameter is only one letter	@@import time { Time }⏎fn g[Time]() { }⏎fn main() { }
+-	@@import time { now }⏎struct St { }⏎fn (s St) now() { }⏎fn main() { St{}.now() }
+-	@@import time { now }⏎fn g(now int) { println(now) }⏎fn main() { g(1) }
+1:15 a constant cannot be imported by its name: it is `time.days_in_year`	@@import time { days_in_year }⏎const days_in_year = 1⏎fn main() { println(days_in_year) }
+1:15 a constant cannot be imported by its name: it is `time.days_in_year`	@@import time { days_in_year }⏎fn days_in_year() int { return 1 }⏎fn main() { println(days_in_year()) }
+2:8 `time` is already imported	@@import time { now }⏎import time { now }⏎fn main() { println(now()) }
+2:15 `now` is already imported	@@import time { now }⏎import rand { now }⏎fn main() { println(now()) }
+2:4 `time` is already the name of a module that is imported	@@import time⏎fn time() int { return 1 }⏎fn main() { println(time()) }
+2:7 `time` is already the name of a module that is imported	@@import time⏎const time = 1⏎fn main() { println(time) }
+2:13 `time` is already the name of a module that is imported	@@import time⏎fn main() { time := 1⏎println(time) }
+2:8 `time` is already imported	@@import time⏎import time⏎fn main() { println(time.now()) }
+-	@@import time as t⏎import time⏎fn main() { println(t.now())⏎println(time.now()) }
+2:8 `t` is already imported	@@import time as t⏎import rand as t⏎fn main() { println(t.now()) }
+2:8 the name of a struct begins with a capital letter	@@import time⏎struct time { }⏎fn main() { }
+1:15 `f64` is a type, and nothing else can have its name: call `rand.f64`	@@import rand { f64 }⏎fn main() { a := f64(1)⏎println(a) }
+1:15 `f64` is a type, and nothing else can have its name: call `rand.f64`	@@import rand { f64 }⏎fn main() { a := f64()⏎println(a) }
+1:15 `f64` is a type, and nothing else can have its name: call `rand.f64`	@@import rand { f64 }⏎fn g(a f64) { }⏎fn main() { g(1) }
+1:15 `f64` is a type, and nothing else can have its name: call `rand.f64`	@@import rand { f64 }⏎struct St { a f64 }⏎fn main() { println(St{}) }
+1:15 `f64` is a type, and nothing else can have its name: call `rand.f64`	@@import rand { f64 }⏎fn main() { a := []f64{}⏎println(a) }
+1:15 `f64` is a type, and nothing else can have its name: call `rand.f64`	@@import rand { f64 }⏎fn main() { a := 1.5⏎if a is f64 { } }
+1:14 unexpected `}`, expected the name of what to import	@@import time {}⏎fn main() { println(time.now()) }
+3:4 `now` is brought by `import time` already	@@import time { now }⏎@[if x ?]⏎fn now() { }⏎fn main() { now() }
+-	@@import time { unix }⏎fn main() { println(unix(1)) }
+2:4 `new` is brought by `import time` already	@@import time { new }⏎fn new() int { return 1 }⏎fn main() { println(new()) }
+1:41 this branch must end with a value, or leave with `return`, `continue`, `break` or `panic()`	@@fn main() { a := match 4 { 4 { 1 } else { } }⏎println(a) }
+1:30 this branch must end with a value, or leave with `return`, `continue`, `break` or `panic()`	@@fn main() { a := match 4 { 4 { } else { 1 } }⏎println(a) }
+1:37 this branch must end with a value, or leave with `return`, `continue`, `break` or `panic()`	@@fn main() { a := if true { 1 } else { }⏎println(a) }
+-	@@fn g() int { return 1 }⏎fn main() { g(), g() }
+-	@@fn main() { mut a := 1⏎a++, a++ }
+2:15 no branch of this `match` gives a value	@@fn g(a int) {}⏎fn main() { g(match 4 { 4 { } else { } }) }
+2:23 this branch must end with a value, or leave with `return`, `continue`, `break` or `panic()`	@@fn g(a int) {}⏎fn main() { g(if true { } else { }) }
+1:21 no branch of this `match` gives a value	@@fn g() int { return match 4 { 4 { } else { } } }⏎fn main() { g() }
+1:29 this branch must end with a value, or leave with `return`, `continue`, `break` or `panic()`	@@fn g() int { return if true { } else { } }⏎fn main() { g() }
+2:27 no branch of this `match` gives a value	@@struct St { a int }⏎fn main() { println(St{a: match 4 { 4 { } else { } }}) }
+1:19 no branch of this `match` gives a value	@@fn main() { a := [match 4 { 4 { } else { } }]⏎println(a) }
+1:21 no branch of this `match` gives a value	@@fn main() { println(match 4 { 4 { } else { } }) }
+1:29 this branch must end with a value, or leave with `return`, `continue`, `break` or `panic()`	@@fn main() { println(if true { } else { }) }
+2:5 no branch of this `match` gives a value	@@fn main() { mut a := 1⏎a = match 4 { 4 { } else { } }⏎println(a) }
+3:5 assignment: expected `f32`, not `int`	@@const cc = int(2)⏎fn main() { mut f := f32(1.5)⏎f = cc + 2⏎println(f) }
+3:5 assignment: expected `f32`, not `int`	@@const cc = int(2)⏎fn main() { mut f := f32(1.5)⏎f = 2 * cc⏎println(f) }
+-	@@const cc = int(2)⏎fn main() { mut f := f64(1.5)⏎f = cc * 2⏎println(f) }
+3:5 assignment: expected `f32`, not `int`	@@const cc = int(2)⏎fn main() { mut f := f32(1.5)⏎f = cc * cc⏎println(f) }
+-	@@const cc = 2⏎fn main() { mut f := f32(1.5)⏎f = cc * cc⏎println(f) }
+3:5 assignment: expected `f32`, not `int`	@@fn main() { x := 2⏎mut f := f32(1.5)⏎f = x * 2⏎println(f) }
+3:5 assignment: expected `f32`, not `int`	@@fn main() { x := 2⏎mut f := f32(1.5)⏎f = x⏎println(f) }
+-	@@fn main() { x := 2⏎mut f := 1.5⏎f = x * 2⏎println(f) }
+3:5 assignment: expected `f64`, not `i64`	@@fn main() { x := i64(2)⏎mut f := 1.5⏎f = x * 2⏎println(f) }
+3:5 assignment: expected `f32`, not `i64`	@@fn main() { x := i64(2)⏎mut f := f32(1.5)⏎f = x⏎println(f) }
+-	@@const cc = int(2)⏎fn main() { mut f := f32(1.5)⏎f = -cc⏎println(f) }
+-	@@const cc = int(2)⏎fn main() { mut f := f32(1.5)⏎f = (cc * 2)⏎println(f) }
+-	@@const cc = int(2)⏎fn main() { mut f := f32(1.5)⏎f += cc * 2⏎println(f) }
+-	@@const cc = int(2)⏎fn g() f32 { return cc * 2 }⏎fn main() { println(g()) }
+-	@@const cc = int(2)⏎fn main() { mut f := [f32(1.5)]⏎f << cc * 2⏎println(f) }
+-	@@const cc = int(2)⏎fn main() { f := [f32(1.5), cc * 2]⏎println(f) }
+-	@@const cc = int(2)⏎fn main() { f := [f32(1.5), cc]⏎println(f) }
+-	@@fn g() ! { }⏎fn main() { g() or { match err { none { } else { } } } }
+-	@@fn g() ? { }⏎fn main() { g() or { match 1 { 1 { } else { } } } }
+-	@@fn g() ?int { return 1 }⏎fn main() { a := g() or { match 1 { 1 { return } else { return } } }⏎println(a) }
+-	@@fn main() { if true { match 1 { 1 { } else { } } } else { } }
+-	@@fn g(f fn ()) { f() }⏎fn main() { g(|| match 1 { 1 { } else { } }) }
+-	@@fn main() { match 1 { 1 { } else { } } }
+-	@@fn main() { f := fn () { match 1 { 1 { } else { } } }⏎f() }
+-	@@fn main() { for _ in 0 .. 2 { match 1 { 1 { } else { } } } }
+-	@@fn main() { defer { match 1 { 1 { } else { } } } }
+-	@@fn main() { unsafe { match 1 { 1 { } else { } } } }
+-	@@fn main() { spawn fn () { match 1 { 1 { } else { } } }() }
+-	@@struct Foo { a string⏎b ?string }⏎fn main() { foo := Foo{}⏎println([foo.b, 'x']) }
+-	@@struct Foo { a string⏎b ?string }⏎fn main() { foo := Foo{}⏎println([foo.b, foo.b]) }
+-	@@fn g() ?int { return 1 }⏎fn main() { println([g(), 1]) }
+2:27 this array holds `?int`, not `f64`	@@fn g() ?int { return 1 }⏎fn main() { println([g(), 1.5]) }
+-	@@fn g() ?f64 { return 1 }⏎fn main() { println([g(), 1]) }
+-	@@fn g() ?bool { return true }⏎fn main() { println([g(), true]) }
+-	@@struct Foo { a string⏎b ?string }⏎fn g(a []?string) { }⏎fn main() { foo := Foo{}⏎g([foo.a, foo.b]) }
+-	@@struct Foo { a string⏎b ?string }⏎fn g(a []?string) { }⏎fn main() { foo := Foo{}⏎g([foo.a]) }
+-	@@struct Foo { a string⏎b ?string }⏎fn g(a []?string) { }⏎fn main() { foo := Foo{}⏎g(['a', foo.b]) }
+-	@@struct Foo { a string⏎b ?string }⏎fn g(a []?string) { }⏎fn main() { foo := Foo{}⏎g([foo.b, 'a']) }
+-	@@struct Foo { a string⏎b ?string }⏎fn main() { foo := Foo{}⏎mut a := []?string{}⏎a = [foo.a, foo.b]⏎println(a) }
+-	@@struct Foo { a string⏎b ?string }⏎fn main() { foo := Foo{}⏎mut a := []?string{}⏎a << foo.a⏎println(a) }
+4:27 value: expected `?string`, not `string`	@@struct Foo { a string⏎b ?string }⏎fn main() { foo := Foo{}⏎println({'a': foo.b, 'b': foo.a}) }
+4:27 value: `?string` must be unwrapped first, for example with `or {}`	@@struct Foo { a string⏎b ?string }⏎fn main() { foo := Foo{}⏎println({'a': foo.a, 'b': foo.b}) }
+4:27 value: expected `?string`, not `string`	@@struct Foo { a string⏎b ?string }⏎fn main() { foo := Foo{}⏎println({'a': foo.b, 'b': 'c'}) }
+-	@@struct Foo { a string⏎b ?string }⏎fn main() { foo := Foo{}⏎a := if true { foo.b } else { foo.a }⏎println(a) }
+-	@@struct Foo { a string⏎b ?string }⏎fn main() { foo := Foo{}⏎a := match true { true { foo.b } else { foo.a } }⏎println(a) }
+-	@@struct Foo { a string⏎b ?string }⏎fn main() { foo := Foo{}⏎a := if true { foo.b } else { 'a' }⏎println(a) }
+4:13 this array holds `&Dum`, not `&&Dum`	@@struct Dum { a int }⏎fn main() { a := &Dum{}⏎b := &a⏎println([a, b]) }
+-	@@struct Dum { a int }⏎fn main() { a := &Dum{}⏎b := &a⏎mut c := a⏎c = b⏎println(c) }
+-	@@struct Dum { a int }⏎fn g(a &Dum) { }⏎fn main() { a := &Dum{}⏎b := &a⏎g(b) }
+-	@@struct Dum { a int }⏎fn g(a &&Dum) { }⏎fn main() { a := &Dum{}⏎g(a) }
+-	@@struct Dum { a int }⏎struct St { d &Dum }⏎fn main() { a := &Dum{}⏎b := &a⏎println(St{b}) }
+4:9 cannot compare `&Dum` with `&&Dum`	@@struct Dum { a int }⏎fn main() { a := &Dum{}⏎b := &a⏎println(a == b) }
+-	@@struct Dum { a int }⏎fn main() { a := &Dum{}⏎b := &a⏎println(b.a) }
+-	@@fn main() { a := 1⏎b := &a⏎c := &b⏎println(**c)⏎println(*c == b) }
+-	@@struct Aa { x int }⏎struct Cc { Aa⏎x int }⏎fn main() { c := Cc{}⏎println(c.x) }
+-	@@struct Aa { x int }⏎struct Bb { x int }⏎struct Cc { Aa⏎Bb⏎x int }⏎fn main() { c := Cc{x: 1}⏎println(c) }
+-	@@struct Aa { }⏎struct Bb { }⏎fn (a Aa) m() {}⏎fn (a Bb) m() {}⏎struct Cc { Aa⏎Bb }⏎fn (c Cc) m() {}⏎fn main() { c := Cc{}⏎c.m() }
+4:18 `try_push` of a `chan &St` takes a `&St`, not `&&St`	@@struct St { a int }⏎fn main() { ch := chan &St{cap: 1}⏎s := &St{}⏎_ := ch.try_push(&s) }
+2:12 invalid character `@`	@@struct Foo { a string }⏎fn (f Foo) @ (o Foo) bool { return true }⏎fn main() { }
+2:15 a lambda can only be given for a function, and `?int` is expected here	@@fn f(x ?int) ?int { return x }⏎fn main() { f(|i| i) }
+2:33 `voidptr` cannot be cast to `string`: use `cstring_to_vstring` in an `unsafe` block, when `T` is `string`	@@struct Foo { a int }⏎fn g[T](p voidptr) T { return T(p) }⏎fn main() { g[string](unsafe { nil }) }
+4:8 return value: expected `&Dum`, not `&&Dum`: return the value, with `*`	@@struct Dum { a int }⏎fn g() &Dum { a := &Dum{}⏎b := &a⏎return b }⏎fn main() { g() }
