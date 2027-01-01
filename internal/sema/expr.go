@@ -670,8 +670,9 @@ func (c *checker) ident(x *syntax.Ident) Type {
 	if o, captured := c.local(name); o != nil && (captured || !o.Magic || c.pkg.Lookup(name) == nil) {
 		t := o.Type
 		if c.casts > 0 {
-			if s, ok := c.castOf(name); ok {
-				t = s
+			if k, ok := c.findCast(name); ok {
+				t = k.t
+				c.usesSplit(x, k)
 			}
 		}
 		c.useAs(x, o, t)
@@ -1031,7 +1032,9 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 	}
 	if c.casts > 0 {
 		if p := path(x); p != "" {
-			if t, ok := c.castOf(p); ok {
+			if k, ok := c.findCast(p); ok {
+				t := k.t
+				c.usesSplit(x, k)
 				if m, f := c.written(xt, x.Sel.Name, call); f == present && m.Obj != nil {
 					c.useAs(x.Sel, m.Obj, t)
 				}
@@ -1454,7 +1457,7 @@ func (c *checker) asExpr(x *syntax.AsExpr) Type {
 	default:
 		c.cannotBe(x.Type, n, to, true)
 		c.farVariant(x.Type, held, to)
-		c.asksAgain(x.X, true)
+		c.takesOne(x.X)
 	}
 	return to
 }
@@ -1980,6 +1983,9 @@ func (c *checker) postfix(x *syntax.Postfix) Type {
 	case syntax.Inc, syntax.Dec:
 		c.target(x.X, x.Op)
 		if c.keepsRange(x, x.X, t) {
+			return Void
+		}
+		if u, ok := bare(x.X).(*syntax.Unary); ok && u.Op == syntax.Star && c.stepsReference(x, u.X, x.Op) {
 			return Void
 		}
 		c.noVariable(x.X, x.Op)
@@ -3409,6 +3415,9 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 	case syntax.Star:
 		told := c.told()
 		t := c.gives(x.X, nil)
+		if p, ok := bare(x.X).(*syntax.Postfix); ok && (p.Op == syntax.Inc || p.Op == syntax.Dec) && c.stepsReference(x, p.X, p.Op) {
+			return nil
+		}
 		if p, ok := c.under(t).(*Pointer); ok {
 			if to, ok := bare(x.X).(*syntax.Call); ok && len(to.Args) == 1 && isCast(to) && null(to.Args[0].X) != "" && c.plainlyOrUnsafe() {
 				c.rule(x, Error, "operand", "there is nothing to follow: this is nil")
@@ -3549,7 +3558,7 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 			c.mustUnwrap(x.X, t)
 		}
 		c.unlessSum(x.X, t)
-		c.asksAgain(x.X, true)
+		c.asksCopy(x.X)
 		told := c.told()
 		if id, ok := x.Y.(*syntax.Ident); ok && (c.mute > 0 || c.unrolled > 0) { // $for variant in T.variants
 			if o, _ := c.local(Plain(id.Name)); o != nil {

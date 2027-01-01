@@ -181,7 +181,7 @@ func (c *checker) badNumber(x syntax.Expr, u *Basic, to, from Type) bool {
 		c.errorf(x, "cast", "a function cannot be cast to `"+c.fmt(to)+"`")
 		return true
 	}
-	if !c.isKind(from, SumObj) {
+	if !c.isKind(from, SumObj) || c.isAny(x) {
 		return false
 	}
 	c.errorf(x, "cast", "the sum type `"+c.fmt(from)+"` cannot be cast to `"+c.fmt(to)+"`: use `as "+c.fmt(to)+"`")

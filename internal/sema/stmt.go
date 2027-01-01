@@ -284,6 +284,10 @@ func (c *checker) exprStmt(x syntax.Expr) {
 	}
 	told := c.told()
 	t := c.exprValued(x, nil)
+	if g, ok := x.(*syntax.ComptimeType); ok && g.Args == nil && g.Types == nil && !c.failed(told) && c.plain() {
+		c.rule(x, Error, "no-effect", "`"+c.text(x)+"` does nothing here: it is only a type")
+		return
+	}
 	if p, ok := x.(*syntax.PrefixType); ok && p.Op == syntax.KwShared && c.plain() {
 		c.errorf(x, "shared", "the name of a variable goes after `shared`, and then its value, as in `shared x := "+c.text(p.X)+"{}`")
 		return
@@ -709,6 +713,7 @@ func (c *checker) define(s *syntax.DefineStmt) {
 		same := !mut && c.fn.self != nil && len(s.Rhs) == len(s.Vars) && c.isSelf(s.Rhs[i])
 		o := c.bind(v.Name, VarObj, settle(types[i]), mut)
 		o.Node = v
+		o.several = c.casts > 0 && len(s.Rhs) == len(s.Vars) && isA[*syntax.Ident](s.Rhs[i]) && (c.isEach(s.Rhs[i]) || c.isAny(s.Rhs[i]))
 		if same {
 			c.fn.selves = append(c.fn.selves, o)
 		}
@@ -1231,6 +1236,9 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 		} else if p, isPtr := lt.(*Pointer); ok && isPtr && (s.Op != syntax.Assign || c.assignable(p.Elem, rt)) {
 			if o, _ := c.local(Plain(id.Name)); o != nil && o.ref { // it changes the element of the list
 				lt = p.Elem
+				if s.Op == syntax.Assign && o.turns && c.losesValue(s, id, r, p.Elem, rt) {
+					continue
+				}
 			}
 		}
 		if s.Op != syntax.Assign && c.uncalled(r, rt) {
@@ -1294,6 +1302,9 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 			if c.movesBy(s, s.Lhs[i], s.Op, lt, rt) {
 				continue
 			}
+			if u, ok := bare(s.Lhs[i]).(*syntax.Unary); ok && u.Op == syntax.Star && c.stepsReference(s, u.X, s.Op) || c.addsToOption(s.Lhs[i], r, s.Op, lt) {
+				continue
+			}
 			told := c.told()
 			if n, ok := lt.(*Named); !ok || !identical(n, rt) || !c.isAlias(n) {
 				c.operands(r, s.Op, lt, rt)
@@ -1304,7 +1315,7 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 			}
 		default:
 			c.mustHandle(r, rt)
-			if c.movesBy(s, s.Lhs[i], s.Op, lt, rt) {
+			if c.movesBy(s, s.Lhs[i], s.Op, lt, rt) || c.addsToOption(s.Lhs[i], r, s.Op, lt) {
 				continue
 			}
 			told := c.told()
@@ -1603,6 +1614,65 @@ func (c *checker) listsOthers(x syntax.Expr, want, got Type) bool {
 	return false
 }
 
+// stepsReference reports the operator op on `*x`, in at, if x goes through a list of references: V changes the reference there.
+func (c *checker) stepsReference(at syntax.Node, x syntax.Expr, op syntax.Kind) bool {
+	id, ok := bare(x).(*syntax.Ident)
+	if !ok || !c.plainlyOrUnsafe() {
+		return false
+	}
+	o, _ := c.local(Plain(id.Name))
+	if o == nil || !o.ref || !o.turns {
+		return false
+	}
+	p, ok := c.under(o.Type).(*Pointer)
+	if !ok || !isNumber(c.under(p.Elem)) && c.under(p.Elem) != String {
+		return false
+	}
+	instead := id.Name + op.String()
+	if op != syntax.Inc && op != syntax.Dec {
+		instead = id.Name + " " + op.String() + " ..."
+	}
+	c.rule(at, Error, "operand", "V follows `"+id.Name+"` already here, so `*"+id.Name+"` is not what it points to: write `"+instead+"`")
+	return true
+}
+
+// losesValue reports r, of type t, that x gets if it goes through a list of references to elem: V does not follow x then.
+func (c *checker) losesValue(at syntax.Node, x *syntax.Ident, r syntax.Expr, elem, t Type) bool {
+	if isAddress(c.under(t)) || !c.plainlyOrUnsafe() {
+		return false
+	}
+	instead := ", as in `unsafe { *" + x.Name + " = " + c.text(r) + " }`"
+	switch u := c.under(elem).(type) {
+	case *Basic, *Array:
+	case *Map: // V does not take this for one
+		instead = ""
+	case *Named:
+		if o := c.w.decl(c.pkg, u); o == nil || o.Kind != EnumObj && o.Kind != StructObj || isA[*syntax.StructLit](bare(r)) {
+			return false
+		}
+	default:
+		return false
+	}
+	c.rule(at, Error, "assign", "V loses this value, for the elements are references: give it to what `"+x.Name+"` points to"+instead)
+	return true
+}
+
+// addsToOption reports x, an option of type t that op changes with r. V looks at the type that it is declared with, also where it is known
+// to have a value.
+func (c *checker) addsToOption(x, r syntax.Expr, op syntax.Kind, t Type) bool {
+	of := c.option(t)
+	if !isOption(of) || len(c.tparams) > 0 {
+		return false
+	}
+	if isOption(c.option(c.typeQuietly(x))) {
+		c.mustUnwrap(x, of)
+		return true
+	}
+	name := strings.TrimSuffix(op.String(), "=")
+	c.rule(x, Error, "operand", "`"+op.String()+"` does not go with an option, also where it is known to have a value: write `"+c.text(x)+" = "+c.text(x)+" "+name+" "+c.text(r)+"`")
+	return true
+}
+
 // pointerInC returns the pointer that t is in C, nil if it is something else.
 func pointerInC(t Type) Type {
 	switch t {
@@ -1670,6 +1740,9 @@ func (c *checker) forIn(s *syntax.ForIn) {
 			return
 		}
 		o.inner, o.boxed = byRef && s.Vars[i].Mut, boxed
+		if byRef && ptr {
+			o.ref = false // it is the reference that is in the list
+		}
 		_, slice := bare(s.X).(*syntax.Index) // which is not what it is of
 		o.far = o.inner && !ptr && !opt && !slice
 		c.farther = c.farther || o.far
@@ -2189,7 +2262,7 @@ func (c *checker) casting(cond syntax.Expr, truth bool) []cast {
 					p = Plain(id.Name) + ".typ"
 				}
 			}
-			return []cast{{path: p, t: t}}
+			return []cast{{path: p, t: t, split: c.casts > 0 && c.isSeveral(x.X)}}
 		case syntax.Ne, syntax.Eq:
 			of, nothing := besideNothing(x)
 			if of != nil && (x.Op == syntax.Ne) == truth {
@@ -3015,6 +3088,9 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 		return nil
 	}
 	if x.Comptime {
+		if valued {
+			c.matchesNothing(x)
+		}
 		c.decidesNow(x)
 		c.mute++
 		defer func(old bool) { c.dormant = old; c.mute-- }(c.dormant)
@@ -3172,8 +3248,11 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 		if byName && !b.Else {
 			c.narrow([]cast{{path: p + oneVariant, t: subject}}, b.Body.Pos())
 		}
-		again := len(casts) > 0 && c.asksAgain(x.Subject, mentions(b.Body, x.Subject))
-		if !again && len(casts) == 1 {
+		if len(casts) > 0 && b == x.Branches[0] {
+			c.asksCopy(x.Subject)
+		}
+		if len(casts) == 1 {
+			casts[0].split = c.casts > 0 && c.isSeveral(x.Subject)
 			c.narrow(casts, b.Body.Pos())
 		}
 		if len(casts) > 1 {
@@ -3192,9 +3271,7 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 					}
 				}
 			}
-			if !again {
-				c.narrow([]cast{one}, b.Body.Pos())
-			}
+			c.narrow([]cast{one}, b.Body.Pos())
 		}
 		if onType && x.Comptime && len(casts) == 1 && len(b.Conds) == 1 {
 			c.instanceOf(param.T, casts[0].t)

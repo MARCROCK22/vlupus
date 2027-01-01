@@ -60,19 +60,50 @@ func (c *checker) isEach(x syntax.Expr) bool {
 	return false
 }
 
-// asksAgain reports whether x can have several types, in a branch for them, where V does not find out which one it has: what
-// it writes for that does not compile. It says so if used.
-func (c *checker) asksAgain(x syntax.Expr, used bool) bool {
-	if c.isEach(x) {
-		return true
-	}
-	if !c.isAny(x) {
+// isSeveral reports whether x can have several types, in a branch for them: V compiles that branch once for each.
+func (c *checker) isSeveral(x syntax.Expr) bool {
+	if _, ok := bare(x).(*syntax.Ident); !ok && path(bare(x)) == "" {
 		return false
 	}
-	if used && c.plain() {
+	return c.isEach(x) || c.isAny(x) || len(c.eachOne(x)) > 1
+}
+
+// takesOne reports x, which is asked for the one of its types that it has, if it can have several in a branch for them: what V
+// writes for that does not compile.
+func (c *checker) takesOne(x syntax.Expr) {
+	if c.isSeveral(x) || c.isCopy(x) {
+		c.untold(x)
+	}
+}
+
+// asksCopy reports x, which is asked for its type, if it is a copy of what can have several in a branch for them: V takes it for
+// a value of a sum type there, and the C that it writes does not.
+func (c *checker) asksCopy(x syntax.Expr) {
+	if c.isCopy(x) {
+		c.untold(x)
+	}
+}
+
+func (c *checker) isCopy(x syntax.Expr) bool {
+	id, ok := bare(x).(*syntax.Ident)
+	if !ok {
+		return false
+	}
+	o, _ := c.local(Plain(id.Name))
+	return o != nil && o.several
+}
+
+// usesSplit reports x, which k says the type of, if V only answers what type it is there, and cannot use it as that.
+func (c *checker) usesSplit(x syntax.Expr, k cast) {
+	if k.split {
+		c.untold(x)
+	}
+}
+
+func (c *checker) untold(x syntax.Expr) {
+	if c.plain() && !c.single {
 		c.rule(x, Error, "variant", "V cannot find out which type `"+c.text(x)+"` has in a branch for several of them: write a branch for each")
 	}
-	return true
 }
 
 // mentions reports whether the name that x begins with is in b.
@@ -92,7 +123,11 @@ func mentions(b *syntax.Block, x syntax.Expr) (found bool) {
 
 // isAny reports whether x can have several types, in a branch of a `match` for them.
 func (c *checker) isAny(x syntax.Expr) bool {
-	return !c.isEach(x) && len(c.choices(bare(x))) > 1
+	if c.isEach(x) {
+		return false
+	}
+	list := c.choices(bare(x))
+	return len(list) > 1 && slices.ContainsFunc(list[1:], func(t Type) bool { return !identical(t, list[0]) })
 }
 
 // holdsAny reports the elements of x that can have several types, if some of them is not what the first

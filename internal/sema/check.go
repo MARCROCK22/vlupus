@@ -87,6 +87,7 @@ type cast struct {
 	empty  bool  // an option that is none, until something is assigned to it
 	each   bool  // it is one of those that it can be: see asEach
 	plain  bool  // an `if` tells that it is not none, and V takes it for a plain value
+	split  bool  // it is asked in a branch for several types, where V does not use the answer: see splits
 	from   int32 // where it begins to hold
 }
 
