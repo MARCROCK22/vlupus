@@ -43,3 +43,7 @@
 ^false: undefined: .*\tvlib/v/tests/generics/generic_return_operand_scope_test\.v:3:	the file is for a name that does not exist in the branch of a `$if` that no call of it compiles
 ^false: undefined: .*\tvlib/v/legacy_tests/util/check_dflags_test\.vv:(77|78|79|80):	V says it of the first name of C only
 ^false: comptime: V does not know this while it compiles.*\tvlib/v/checker/tests/comptime_if_unevaluable_cond_err\.vv:30:4	vlupus says it where the part is that V does not know, and V where the condition begins, a line before
+^false: operand: `_` only takes integers.*\tvlib/v/tests/aliases/c_alias_returns_and_numeric_promotion_test\.c\.v:397:	V writes `%` of decimals in a generic function as it is, which C does not take: only an alias of an alias gets away with it
+^false: mismatch: this branch must give .*\tvlib/v/compiler_tests/testdata/generic_value_errors\.vv:14:	V says it of the other branch, a line after
+^false: index: a function value cannot be indexed.*\tvlib/v/checker/tests/assign_generic_fn_err\.vv:6:	V stops at the function with type parameters in the variable, four lines before
+^false: unused-(function|variable): .*\texamples_in_documents/\d+/a\.v:	V does not say what nobody uses in a file without a `main`

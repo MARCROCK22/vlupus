@@ -83,6 +83,8 @@ func (c *checker) mayFail(x syntax.Expr, t Type) bool {
 			return true
 		}
 		return false
+	case *syntax.Call:
+		return !c.isTypeExpr(x.Fn)
 	case *syntax.Lit, *syntax.StringLit, *syntax.ArrayLit, *syntax.MapLit, *syntax.StructLit, *syntax.AsExpr, *syntax.If:
 		return false
 	}

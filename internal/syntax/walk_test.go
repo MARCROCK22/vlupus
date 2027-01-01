@@ -61,6 +61,13 @@ interface I { J
 c int
 d(x int) string }
 type U = int | string
+type Pct = int in 0..100
+type Po = $pair[int]()
+fn half(n int) (lo int, hi int)
+requires n > 0 : 'small'
+ensures lo <= hi
+{ return 1, 2 }
+struct Span { lo int } invariant lo > 0
 $if linux { fn g() {} }
 fn (mut s S[T]) f[T](a int, ...b string) !(int, string) {
 	mut q, w := 1, 'a${b}c'

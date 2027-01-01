@@ -309,8 +309,9 @@ type (
 	}
 	ComptimeType struct { // $int, $struct, $name(args)
 		exprNode
-		Name *Ident
-		Args []Expr
+		Name  *Ident
+		Types []Expr // T of $name[T](args)
+		Args  []Expr
 	}
 )
 
@@ -487,6 +488,8 @@ type (
 		Implements  []Expr
 		LBrace      int32
 		Fields      []*Field
+		Invariant   Expr // what the fields always satisfy
+		Late        bool // it is only for when the program runs
 	}
 	InterfaceDecl struct {
 		stmtNode
@@ -500,6 +503,7 @@ type (
 		Embeds      []Expr
 		Fields      []*Field
 		Methods     []*FnDecl
+		Spec        bool // a `spec interface`, whose methods have contracts
 	}
 	TypeDecl struct {
 		stmtNode
@@ -509,7 +513,9 @@ type (
 		Name        *Ident
 		TypeParams  []*Ident
 		Constraints []Expr
+		Distinct    bool   // type Meters = distinct f64
 		Variants    []Expr // one for an alias, more for a sum type
+		Low, High   Expr   // type Percent = int in 0..100
 	}
 	Param struct {
 		Span
@@ -523,6 +529,7 @@ type (
 		Attrs       []*Attr
 		Pub         bool
 		Comptime    bool // runs while compiling
+		Spec        bool // only for contracts
 		Lang        string
 		Mut         bool // of an interface, after `mut:`
 		Receiver    *Param
@@ -532,9 +539,17 @@ type (
 		Constraints []Expr
 		Params      []*Param
 		Ret         Expr
-		Sig         Span   // from fn to the end of the signature
-		Contracts   []Expr // conditions after requires and ensures
+		Results     []*Ident // the names of what it returns, for its contracts
+		Sig         Span     // from fn to the end of the signature
+		Contracts   []*Contract
 		Body        *Block
+	}
+	// Contract is a condition that a function asks for or promises.
+	Contract struct {
+		Span
+		Word string // requires, ensures, decreases or modifies
+		X    Expr
+		Msg  Expr // what V says if it is false, or nil
 	}
 	// ComptimeIfDecl is a top-level $if, whose branches hold declarations.
 	ComptimeIfDecl struct {

@@ -657,6 +657,7 @@ func (in *Info) Problems(again []*Info, f func(*Unit, Diag)) {
 		return
 	}
 	in.twice(again, f)
+	in.exports(f)
 	if errs > 0 {
 		return
 	}
@@ -688,7 +689,7 @@ func (in *Info) Problems(again []*Info, f func(*Unit, Diag)) {
 func (in *Info) twice(again []*Info, f func(*Unit, Diag)) {
 	for _, d := range in.Pkg.dups {
 		o, old := d[0], d[1]
-		if o.Unit != in.Unit {
+		if o.Unit != in.Unit || o.Lang != "" && !in.World.otherView(o, old) {
 			continue
 		}
 		if i := slices.IndexFunc(again, func(a *Info) bool { return o.Node == syntax.Node(a.was) }); i >= 0 {
@@ -702,7 +703,11 @@ func (in *Info) twice(again []*Info, f func(*Unit, Diag)) {
 		if old.Unit != o.Unit {
 			where = " in " + filepath.Base(old.Unit.Path)
 		}
-		f(in.Unit, Diag{Span: o.Span, Severity: Error, Code: "redefined", Msg: "`" + o.Name + "` is already declared" + where})
+		msg := "`" + o.Name + "` is already declared" + where
+		if o.Lang != "" {
+			msg = "`" + o.Lang + "." + o.Name + "` is already declared" + where + " with other fields"
+		}
+		f(in.Unit, Diag{Span: o.Span, Severity: Error, Code: "redefined", Msg: msg})
 	}
 }
 

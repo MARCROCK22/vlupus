@@ -1,6 +1,7 @@
 package ide
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
@@ -116,6 +117,11 @@ func SignatureHelp(s *cache.Snapshot, path string, off int) *Signature {
 	// A line can end without a comma.
 	if last != nil && last.Name == nil && last.End() < off && strings.Contains(v.in.Unit.File.Src[last.End():off], ",") {
 		out.Active++
+	}
+	if at, are := call.ByName(v.in.World, v.in.Pkg); are && last != nil {
+		if i := slices.Index(call.Call.Args, last); at[i] >= 0 {
+			out.Active = at[i]
+		}
 	}
 	out.Active = min(out.Active, max(0, len(out.Params)-1)) // variadic
 	return out

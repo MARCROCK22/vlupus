@@ -1,6 +1,8 @@
 package sema
 
 import (
+	"strings"
+
 	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
@@ -21,6 +23,11 @@ func (c *checker) payload(x *syntax.Selector, m *Member, call bool) {
 	}
 }
 
+// variantAsType reports x, a variant with a name, where a type is expected.
+func (c *checker) variantAsType(x *syntax.Selector) {
+	c.rule(x, Error, "type", "`"+c.text(x)+"` is one of the values of `"+c.text(x.X)+"`, not a type: write `"+c.text(x.X)+"`")
+}
+
 // unnamed reports x, which asks the type t, declared by o, for a variant with the name name.
 func (c *checker) unnamed(x *syntax.Selector, t Type, o *Object, name string) {
 	msg := "`" + c.fmt(t) + "` has no variant `" + name + "`"
@@ -28,6 +35,33 @@ func (c *checker) unnamed(x *syntax.Selector, t Type, o *Object, name string) {
 		msg += ", as its variants have no names: convert a value to it, as in `" + c.fmt(t) + "(value)`"
 	}
 	c.noMember(x, x.Sel, "no-member", msg)
+}
+
+// typeParts are the members that V gives to the type parameters of a function.
+var typeParts = strings.Fields(`name idx typ unaliased_typ indirections key_type value_type element_type pointee_type payload_type
+	variant_types fields methods attributes attrs params return_type variants values`)
+
+// ofValues reports x, the member name of the type t itself, if only the values of t have it. V says
+// nothing of most of them, and the C that it writes is wrong.
+func (c *checker) ofValues(x *syntax.Selector, t Type, name string) bool {
+	if n, ok := t.(*Named); !ok && !isA[*syntax.Ident](x.X) || ok && c.w.decl(c.pkg, n).Kind == EnumObj || c.typing == x {
+		return false
+	}
+	m, f := c.find(t, name, false)
+	if f != present || m.Obj != nil && m.Obj.Kind == VariantObj {
+		return false
+	}
+	what := "field"
+	if m.Method {
+		if _, o := c.declOf(t); o != nil && o.Kind == InterfaceObj {
+			return true // V gives a function for it
+		}
+		what = "method"
+	}
+	if c.plain() {
+		c.noMember(x, x.Sel, "no-member", "`"+name+"` is a "+what+" of the values of `"+c.fmt(t)+"`, not of the type: write it after one of them")
+	}
+	return true
 }
 
 // lowered reports whether V gives the field name of a value of type t although it has none: in C, a

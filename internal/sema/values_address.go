@@ -1,6 +1,10 @@
 package sema
 
-import "github.com/MARCROCK22/vlupus/internal/syntax"
+import (
+	"slices"
+
+	"github.com/MARCROCK22/vlupus/internal/syntax"
+)
 
 // This file has what V refuses of a pointer, an interface or a lambda next to an operator.
 
@@ -94,7 +98,7 @@ func (c *checker) passesToC(x syntax.Expr, to, from Type) bool {
 		}
 	case *Pointer:
 		switch e, f := c.under(p.Elem), pointed(b); {
-		case b == Nil || b == Voidptr:
+		case b == Nil || b == Voidptr || null(x) == "0":
 			return true
 		case e == Char && whole(b) && b != U8 && b != I8 || isA[*syntax.MapLit](bare(x)):
 			return false
@@ -108,6 +112,9 @@ func (c *checker) passesToC(x syntax.Expr, to, from Type) bool {
 		if b == Nil || b == Voidptr {
 			return true
 		}
+		if at, ok := b.(*Pointer); ok { // where it begins: in C, an `int` has 32 bits
+			return identical(inC(p.Elem), at.Elem)
+		}
 	case *Named:
 		if c.nature(to) == aFlag && isNumber(b) {
 			return whole(b) && b != Rune && b != Usize && b != Isize
@@ -117,6 +124,26 @@ func (c *checker) passesToC(x syntax.Expr, to, from Type) bool {
 		return true
 	}
 	return c.assignableArg(to, from)
+}
+
+// inC returns what t is in C, where an `int` has 32 bits.
+func inC(t Type) Type {
+	switch t := t.(type) {
+	case *Basic:
+		if t == Int {
+			return I32
+		}
+	case *Pointer:
+		return &Pointer{inC(t.Elem)}
+	case *Fn:
+		f := *t
+		f.Ret, f.Params = inC(t.Ret), slices.Clone(t.Params)
+		for i := range f.Params {
+			f.Params[i].Type = inC(f.Params[i].Type)
+		}
+		return &f
+	}
+	return t
 }
 
 // isForeign reports whether t, or what it points to, is of C or nobody knows what it is.
@@ -151,6 +178,15 @@ func pointed(t Type) Type {
 		return p.Elem
 	}
 	return nil
+}
+
+// zeroCast reports whether x is a 0, or one that is cast to some number type.
+func (c *checker) zeroCast(x syntax.Expr) bool {
+	if isZeroValue(x) {
+		return true
+	}
+	call, ok := x.(*syntax.Call)
+	return ok && len(call.Args) == 1 && null(call.Args[0].X) == "0" && isA[*typeValue](c.info.typeOf(call.Fn))
 }
 
 // addresses reports the comparison x if one side is a pointer, of which V only compares some with the other side.
@@ -199,7 +235,7 @@ func (c *checker) addresses(x *syntax.Binary, lt, rt Type) {
 		to := pointed(address)
 		switch {
 		case isWhole(value):
-			good = !equal || isC(x.X) || isC(x.Y) || isZeroValue(x.X) || isZeroValue(x.Y)
+			good = !equal || isC(x.X) || isC(x.Y) || c.zeroCast(x.X) || c.zeroCast(x.Y)
 		case equal && address == Voidptr:
 			good = isA[*Fn](value)
 		case equal:

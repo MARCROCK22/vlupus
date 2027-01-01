@@ -71,6 +71,19 @@ struct Box[T] { item T }
 fn (b Box[T|]) get(other []T) T { return T(b.item) }
 fn first[T](list []T) T { return list[0] }
 `, "U", "main.v:1: struct Box[U] { item U }\nmain.v:2: fn (b Box[U]) get(other []U) U { return U(b.item) }"},
+		{"parameter that calls name", `
+-- main.v --
+import geo
+fn main() {
+	println(geo.move(y: 2, x: 1))
+	x := geo.move(1, 2)
+	println(x)
+}
+-- geo/geo.v --
+module geo
+pub fn move(x| int, y int) int { return x - y }
+fn back() int { return move(x: 1, y: 2) }
+`, "from", "geo/geo.v:2: pub fn move(from int, y int) int { return from - y }\ngeo/geo.v:3: fn back() int { return move(from: 1, y: 2) }\nmain.v:3: 	println(geo.move(y: 2, from: 1))"},
 		{"function called while compiling", `
 -- main.v --
 fn che|ck(n int) { assert n > 1 }

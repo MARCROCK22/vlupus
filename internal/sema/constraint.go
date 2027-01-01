@@ -402,12 +402,12 @@ func (c *checker) allowedType(n syntax.Node, t Type) {
 	}
 }
 
-// fixedArgs reports the type arguments of a call of the method o, m, that are not those of its
+// fixedArgs reports, and tells whether it has, the type arguments of a call of the method o, m, that are not those of its
 // receiver, args: in fn (b Box[T]) own[T]() the T is that of Box.
-func (c *checker) fixedArgs(o *Object, args []Type, m map[string]Type, where map[string]syntax.Node) {
+func (c *checker) fixedArgs(o *Object, args []Type, m map[string]Type, where map[string]syntax.Node) (bad bool) {
 	d, ok := o.Node.(*syntax.FnDecl)
 	if !ok {
-		return
+		return false
 	}
 	of, fixed := c.w.envOf(o).fnEnv(d), map[string]Type{}
 	for _, p := range o.TypeParams() {
@@ -422,8 +422,10 @@ func (c *checker) fixedArgs(o *Object, args []Type, m map[string]Type, where map
 		if want, is := fixed[p], m[p]; known(want) && known(is) && !identical(want, is) {
 			recv := deref(subst(of.typ(d.Receiver.Type), typeArgs(receiverParams(d), args)))
 			c.errorf(where[p], "constraint", "`"+p+"` of `"+o.Name+"` is that of its receiver, `"+c.fmt(subst(recv, fixed))+"`: it is `"+c.fmt(want)+"`, not `"+c.fmt(is)+"`")
+			bad = true
 		}
 	}
+	return bad
 }
 
 // learn adds to m the type parameters of o that nothing tells but the constraint of another one:

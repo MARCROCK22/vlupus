@@ -365,7 +365,7 @@ func (o *Object) forC() bool {
 
 func (p *Package) twice(old, o *Object) {
 	// x.c.v replaces what x.v declares, and so do files for a flag.
-	if o.Lang != "" || old.Lang != "" || o.Unsure || old.Unsure || (o.Kind == ConstObj) != (old.Kind == ConstObj) ||
+	if (o.Lang != "" || old.Lang != "") && !(o.Lang == "C" && old.Lang == "C" && o.Kind == StructObj && old.Kind == StructObj) || o.Unsure || old.Unsure || (o.Kind == ConstObj) != (old.Kind == ConstObj) ||
 		o.Unit != old.Unit && (special(o.Unit) || special(old.Unit)) {
 		return
 	}

@@ -37,6 +37,9 @@ func (c *checker) assign(x syntax.Expr, to, from Type, what string) {
 	if from == IntLit {
 		c.fitsIn(x, to, what)
 	}
+	if c.unmixed(x, to, from, what) {
+		return
+	}
 	if from == Void && to != nil && known(to) {
 		c.noValue(x)
 		return
@@ -49,7 +52,7 @@ func (c *checker) assign(x syntax.Expr, to, from Type, what string) {
 		if what != "element" && what != "initial value" && what != "value sent" && c.nullFor(x, to) {
 			return
 		}
-		if from == Nil && (what == "assignment" || what == "field default") && c.nilOption(x, to) || c.nilFn(x, to, what) {
+		if from == Nil && (what == "assignment" || what == "field default") && c.nilOption(x, to, false) || c.nilFn(x, to, what) {
 			return
 		}
 	}
@@ -503,6 +506,9 @@ func (c *checker) assignableDepth(to, from Type, depth int) bool {
 		return next(t.Elem, from)
 	}
 	tu, fu := c.under(to), c.under(from)
+	if from != IntLit && from != FloatLit && c.unmixable(to, from) && c.plain() {
+		return false
+	}
 	if tu == nil || fu == nil || identical(tu, fu) || isInline(tu) && isInline(fu) {
 		return true
 	}

@@ -495,5 +495,5 @@ func Diagnostics(s *cache.Snapshot, path string) []sema.Diag {
 	if s.Config.VRoot == "" || filepath.Ext(path) == ".vv" {
 		return out
 	}
-	return append(out, s.Problems(path)...)
+	return append(append(out, s.Problems(path)...), NotThere(s, f)...)
 }

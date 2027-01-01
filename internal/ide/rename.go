@@ -250,8 +250,11 @@ func (r *renamer) rename(objs []*sema.Object) (*Renaming, error) {
 	}
 	after, shifts := apply(r.s, out.Edits)
 	var within syntax.Span // of a local, whose name nobody has out of its function
-	if len(all) == 1 && isLocal(all[0]) && all[0].Kind != sema.ModuleObj {
-		within = v.function(all[0].Span.Pos())
+	if o := all[0]; len(all) == 1 && isLocal(o) && o.Kind != sema.ModuleObj && o.Unit.Path == r.path {
+		within = v.function(o.Span.Pos())
+		if slices.ContainsFunc(refs, func(x Reference) bool { return x.File.Path != r.path || !within.Contains(x.Span.Pos()) }) {
+			within = syntax.Span{} // a call says which parameter an argument is for
+		}
 	}
 	if err := r.verify(old, slices.Compact(affected), after, shifts, within, doubts); err != nil {
 		return nil, err

@@ -560,17 +560,6 @@ func (c *checker) recast(x *syntax.Call, to, from Type) {
 			if u := c.under(t.Elem); u != String && u != Voidptr && !c.isSum(u) && c.interfaceOf(u) == nil {
 				c.castsText(x, to)
 			}
-			return
-		}
-		if _, ok := from.(*Pointer); ok {
-			return
-		}
-		if _, ok := c.under(from).(*Map); ok {
-			if n, ok := t.Elem.(*Named); ok {
-				if o := c.w.decl(c.pkg, n); o != nil && o.Kind == AliasObj {
-					c.rule(x, Error, "cast", "a map is a value, and `"+c.fmt(to)+"` a reference: use `"+o.Name+"(...)`, and `&` on the variable that keeps it")
-				}
-			}
 		}
 	case *Array, *Fixed:
 		f := c.under(from)

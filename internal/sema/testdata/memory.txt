@@ -848,7 +848,7 @@ module main
 fn takes[T](a T, n int, ch chan T) {
 	_ := <-ch
 	ch <- a
-	_ := <-n // ERROR `<-` receives from a channel, and `int` is not one
+	_ := <-n // ERROR `<-` receives from a channel, and `int` is not one, when `T` is `int`
 	t := spawn takes(a, n, ch)
 	_ := t + 1 // ERROR `+` cannot be applied to `thread` and `int`, when `T` is `int`
 }

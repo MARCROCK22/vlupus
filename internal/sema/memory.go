@@ -614,7 +614,7 @@ func (c *checker) numbered(x *syntax.Binary, lt, rt Type) {
 		l, r = r, l
 	}
 	b, ok := r.(*Basic)
-	if !ok || !isNumber(b) && b != String && b != Bool || isNumber(b) && isZeroValue(unwrapUnsafe(value)) {
+	if !ok || !isNumber(b) && b != String && b != Bool || isNumber(b) && c.zeroCast(unwrapUnsafe(value)) {
 		return
 	}
 	if o := c.variable(pointer); o != nil && o.ref || isC(value) || isC(pointer) {
@@ -669,21 +669,23 @@ func (c *checker) notReference(x syntax.Expr, to, from Type, what string) bool {
 	return true
 }
 
-// nilOption reports x, that is given for an option of type to, if it is a reference to nothing.
-func (c *checker) nilOption(x syntax.Expr, to Type) bool {
+// nilOption reports x, that is given for an option of type to, if it is a reference to nothing. V takes that one for
+// an option of a function too, but not where stored says that it is for a field or an element.
+func (c *checker) nilOption(x syntax.Expr, to Type, stored bool) bool {
 	if c.unsafe > 0 || !c.plain() || !isNil(x) {
 		return false
 	}
-	if opt, ok := c.under(to).(*Option); !ok || !isAddress(c.under(opt.Elem)) && !isA[*Fn](c.under(opt.Elem)) {
+	if opt, ok := c.under(to).(*Option); !ok || !isAddress(c.under(opt.Elem)) && !(isA[*Fn](c.under(opt.Elem)) && (stored || isA[*syntax.Lit](bare(x)))) {
 		return false
 	}
 	c.rule(x, Error, "mismatch", "`nil` is not a value for `"+c.fmt(to)+"`: use `none`")
 	return true
 }
 
-// nilFn reports x if it is a `nil` that is given to a function value, or to an option of one: V takes `unsafe { nil }`.
+// nilFn reports x if it is a `nil` that is given to a function value, or to an option of one: V takes `unsafe { nil }`,
+// and that nothing is the value of a field unless another one is given.
 func (c *checker) nilFn(x syntax.Expr, to Type, what string) bool {
-	if !isA[*syntax.Lit](bare(x)) || !isNil(x) || !c.plain() || what != "assignment" && !strings.HasPrefix(what, "field") {
+	if !isA[*syntax.Lit](bare(x)) || !isNil(x) || !c.plain() || what != "assignment" && (!strings.HasPrefix(what, "field") || what == "field default") {
 		return false
 	}
 	if opt, ok := c.under(to).(*Option); ok && isA[*Fn](c.under(opt.Elem)) {

@@ -19,6 +19,10 @@ func (c *checker) measured(x *syntax.Builtin, a syntax.Expr) {
 		return
 	}
 	size := x.Kind == syntax.KwSizeOf
+	if sel, ok := a.(*syntax.Selector); ok && size && c.named(sel) != nil {
+		c.variantAsType(sel)
+		return
+	}
 	first := leftmost(a)
 	switch y := first.(type) {
 	case *syntax.Ident:
@@ -137,14 +141,16 @@ func (c *checker) fitsLambda(x *syntax.Lambda, w *Fn, got Type) {
 		return
 	}
 	if n := len(x.Params); n > len(w.Params) {
-		c.rule(x, Error, "count", "this lambda takes "+count(n, "value")+", but `"+c.fmt(w)+"` is given "+strconv.Itoa(len(w.Params)))
+		c.rule(x, Error, "count", "this lambda takes "+count(n, "value")+", and is given "+strconv.Itoa(len(w.Params)))
 		return
 	}
 	if !known(w.Ret) || w.Ret == Void || got == nil {
 		return
 	}
 	if got == Void {
-		c.noValue(x.Body)
+		if inner, _ := unwrap(w.Ret); inner != Void {
+			c.noValue(x.Body)
+		}
 		return
 	}
 	if got == None {

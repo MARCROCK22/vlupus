@@ -217,7 +217,7 @@ fn g42(x ?Bb) {}
 2:5 `fr()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`	mut h := Ho{}⏎g26(fr())
 -	mut h := Ho{}⏎g27(ff)
 2:5 `int` is a type, not a value	mut h := Ho{}⏎g27(int)
-2:5 this lambda takes 1 value, but `fn ()` is given 0	mut h := Ho{}⏎g27(|x| x)
+2:5 this lambda takes 1 value, and is given 0	mut h := Ho{}⏎g27(|x| x)
 2:5 `h.fu()` does not return a value	mut h := Ho{}⏎g27(h.fu())
 2:5 `g28` expects `IError` for `x`, not `voidptr`: nobody knows what it points to	mut h := Ho{}⏎g28(h.v)
 2:5 `g28` expects `IError` for `x`, not `Su`: it has no method `msg`	mut h := Ho{}⏎g28(h.n)

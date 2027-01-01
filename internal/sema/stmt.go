@@ -367,7 +367,7 @@ func (c *checker) push(x *syntax.Binary, lt Type, arr *Array) {
 	if rt == Nil && c.besideNil(x, lt, rt) || arr.Elem != nil && isAddress(c.under(arr.Elem)) && c.notReference(x.Y, arr.Elem, rt, "element") {
 		return
 	}
-	if c.notFar(x.Y, arr.Elem, rt, arr) {
+	if c.notFar(x.Y, arr.Elem, rt, arr) || c.unmixed(x.Y, arr.Elem, rt, "value to append") || rt == IntLit && c.outside(x.Y, arr.Elem) {
 		return
 	}
 	if !c.locksItself(x.X) {
@@ -414,7 +414,7 @@ func (c *checker) push(x *syntax.Binary, lt Type, arr *Array) {
 			return
 		}
 		rt = own
-	} else if c.appends(arr.Elem, rt) {
+	} else if c.appends(arr.Elem, rt) || c.under(arr.Elem) == Voidptr && c.isHeld(x.Y) {
 		return
 	}
 	c.mistake(x.Y, "mismatch", "cannot append `"+c.fmt(rt)+"` to `"+c.fmt(lt)+"`")
@@ -801,9 +801,7 @@ func (c *checker) spread(s syntax.Stmt, n int, x syntax.Expr, t Type) []Type {
 	} else if t == Void && c.plain() {
 		c.noValue(x)
 	} else if o, ok := c.option(t).(*Option); ok && known(o) && c.plain() {
-		if _, several := o.Elem.(*Tuple); several {
-			c.mustUnwrap(x, o)
-		} else {
+		if _, several := o.Elem.(*Tuple); !several { // mustHandleAll has told about that one
 			c.errorf(s, "count", "assignment mismatch: "+count(n, "variable")+" but 1 value")
 		}
 	} else {
@@ -1194,6 +1192,9 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 			continue
 		}
 		c.givesOther(s, s.Lhs[i], lt, rt)
+		if s.Op != syntax.Assign && (c.keepsRange(s, s.Lhs[i], lt) || c.unmixed(r, lt, rt, "assignment")) {
+			continue
+		}
 		switch s.Op {
 		case syntax.Assign:
 			id, _ := s.Lhs[i].(*syntax.Ident)
@@ -1204,7 +1205,7 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 			if c.storesReference(s.Lhs[i], r, lt, rt) {
 				continue
 			}
-			if c.noFunction(s.Lhs[i], r, lt, rt, "assignment") {
+			if c.noFunction(s.Lhs[i], r, lt, rt, "assignment") || id == nil && rt == Nil && c.nilOption(r, lt, true) {
 				continue
 			}
 			if o == nil || !o.far || rt != Nil {
@@ -1525,6 +1526,7 @@ func (c *checker) forIn(s *syntax.ForIn) {
 	if isA[*syntax.Lambda](bare(s.X)) {
 		c.rule(s.X, Error, "for", "cannot iterate over a function")
 	}
+	c.overRange(s)
 	failed = c.failed(told)
 	var key, val Type // nil when it is not known what is iterated over
 	byRef := false
@@ -2870,6 +2872,9 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 	}
 	if onType {
 		st = nil
+		if !x.Comptime {
+			c.matchesType(x)
+		}
 	}
 	if r, ok := st.(*Result); ok && slices.ContainsFunc(x.Branches, func(b *syntax.MatchBranch) bool { return slices.ContainsFunc(b.Conds, isEnumVal) }) {
 		c.mustUnwrap(x.Subject, r) // V does not know the type of `.x` then
@@ -2906,10 +2911,11 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 		hasElse = hasElse || b.Else
 		var casts []cast
 		for _, cond := range b.Conds {
-			if v := c.pattern(cond, subject); v != nil {
+			if v := c.pattern(cond, subject, len(b.Conds) == 1); v != nil {
 				if len(b.Conds) > 1 {
 					c.errorf(cond, "variant", "a branch for several variants cannot name what they hold")
 				}
+				c.takenCase(cond.(*syntax.Call).Fn, subject, nil, &taken)
 				seen[v.Name] = true
 				continue
 			}
@@ -2918,11 +2924,18 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 				continue
 			}
 			c.takesRange(cond)
-			if _, ok := cond.(*syntax.Selector); ok && c.namesVariants(c.under(subject)) {
+			of := c.variantOf(cond, subject)
+			if of != nil {
 				c.typed = cond
 			}
 			c.branch = cond
 			ct := c.expr(cond, st)
+			if of != nil {
+				c.ofAnotherSum(cond, of, subject)
+				seen[cond.(*syntax.Selector).Sel.Name] = true
+				c.takenCase(cond, subject, nil, &taken)
+				continue
+			}
 			if ct == Void {
 				c.noValue(cond)
 				ct = nil
@@ -2972,7 +2985,7 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 							casts = append(casts, cast{path: p})
 						}
 					}
-				} else if _, isRange := cond.(*syntax.Range); !isRange && !odd && st != nil && (!c.comparable(st, ct) || ct == None && c.neverNone(st) || c.neverMatches(x.Subject, cond, st, ct)) {
+				} else if _, isRange := cond.(*syntax.Range); !isRange && !odd && st != nil && (!c.comparable(st, ct) && !c.unmixable(st, ct) || ct == None && c.neverNone(st) || c.neverMatches(x.Subject, cond, st, ct)) {
 					c.errorf(cond, "mismatch", "cannot match `"+c.fmt(settle(ct))+"` against `"+c.fmt(settle(st))+"`")
 				}
 			}
@@ -3033,8 +3046,13 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 		c.close(s)
 	}
 	if !hasElse && !onType && !x.Comptime {
-		c.needsElse(x, c.under(st), seen, valued)
 		told := c.told()
+		if c.coversRange(x, st, valued) {
+			complete = false
+		} else {
+			c.needsElse(x, c.under(st), seen, valued)
+			told = c.told()
+		}
 		if complete {
 			c.exhaustive(x, subject, seen, tested, valued)
 		}
@@ -3042,7 +3060,7 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 			c.errorf(syntax.Span{P: x.P, E: x.P + int32(len("match"))}, "exhaustive", "this match has no branches")
 		}
 	} else if hasElse && !onType && !x.Comptime && complete {
-		c.idleElse(x, subject, tested)
+		c.idleElse(x, subject, tested, seen)
 	}
 	if !valued {
 		return Void
@@ -3053,9 +3071,57 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 	return result
 }
 
+// variantOf returns the sum type whose variant x names without what it holds, in a match of a value of type subject.
+func (c *checker) variantOf(x syntax.Expr, subject Type) Type {
+	sel, ok := x.(*syntax.Selector)
+	if n, named := subject.(*Named); !ok || !named || !c.isSum(n) {
+		return nil
+	}
+	m := c.named(sel)
+	if m == nil {
+		return nil
+	}
+	if f, ok := m.Type.(*Fn); ok {
+		return f.Ret
+	}
+	return m.Type
+}
+
+// named returns the variant that x names, nil if it is none.
+func (c *checker) named(x *syntax.Selector) *Member {
+	info, outer := c.info, c.env.c
+	c.info, c.env.c = nil, nil
+	c.mute++
+	_, m := c.selector(x, false)
+	c.mute--
+	c.info, c.env.c = info, outer
+	if m == nil || m.Obj == nil || m.Obj.Kind != VariantObj {
+		return nil
+	}
+	return m
+}
+
+// ofAnotherSum reports x, a variant of the type of, if no value of the type subject can be that.
+func (c *checker) ofAnotherSum(x syntax.Expr, of, subject Type) {
+	n, ok := of.(*Named)
+	s, isSum := c.base(subject).(*Named)
+	if c.isInterface(subject) || !known(subject) {
+		return
+	}
+	if !isSum && ok {
+		c.mistake(x, "mismatch", "cannot match `"+c.fmt(of)+"` against `"+c.fmt(settle(subject))+"`")
+	}
+	if !ok || !isSum || !c.isSum(s) || len(n.Args) == 0 && c.w.decl(c.pkg, n) == c.w.decl(c.pkg, s) {
+		return
+	}
+	if !c.assignable(subject, of) {
+		c.errorf(x, "variant", "`"+c.text(x)+"` is not a variant of `"+c.fmt(subject)+"`")
+	}
+}
+
 // pattern reads the branch `Shape.Circle(r)` of a match, which names what the
 // variant holds. It returns nil for anything else.
-func (c *checker) pattern(x syntax.Expr, subject Type) *Object {
+func (c *checker) pattern(x syntax.Expr, subject Type, alone bool) *Object {
 	call, ok := x.(*syntax.Call)
 	if !ok {
 		return nil
@@ -3064,28 +3130,38 @@ func (c *checker) pattern(x syntax.Expr, subject Type) *Object {
 	if !ok {
 		return nil
 	}
-	info, outer := c.info, c.env.c
-	c.info, c.env.c = nil, nil
-	c.mute++
-	_, m := c.selector(sel, false)
-	c.mute--
-	c.info, c.env.c = info, outer
-	if m == nil || m.Obj == nil || m.Obj.Kind != VariantObj {
+	m := c.named(sel)
+	if m == nil {
 		return nil
 	}
 	c.typed = sel // it is no value
 	c.expr(sel, nil)
+	if f, ok := m.Type.(*Fn); ok {
+		c.ofAnotherSum(sel, f.Ret, subject)
+	}
 	f, _ := m.Type.(*Fn)
-	if f == nil && len(call.Args) > 0 && c.ruled() {
-		c.errorf(call.Args[0], "count", "`"+c.fmt(named(m.Obj.Owner, nil))+"."+m.Name+"` holds nothing that could be taken here")
+	if f == nil && c.ruled() {
+		at := syntax.Node(call)
+		if len(call.Args) > 0 {
+			at = call.Args[0]
+		}
+		c.errorf(at, "count", "`"+c.fmt(named(m.Obj.Owner, nil))+"."+m.Name+"` holds nothing that could be taken here")
 	}
 	if n, ok := subject.(*Named); ok && len(n.Args) > 0 { // Option.Some(x) of an Option[int]
 		if own, found := c.static(n, sel.Sel.Name, false); found == present && own.Obj == m.Obj {
 			f, _ = own.Type.(*Fn)
 		}
 	}
+	if f != nil && c.ruled() {
+		if len(call.Args) != 1 || !isA[*syntax.Ident](call.Args[0].X) {
+			c.errorf(call, "count", "a branch gives one name to what the variant holds, as in `"+c.text(sel)+"(value)`")
+		}
+	}
 	for i, a := range call.Args {
 		if id, ok := a.X.(*syntax.Ident); ok {
+			if name := Plain(id.Name); alone && name != "_" && c.redefines(name) {
+				c.errorf(id, "redefined", "`"+name+"` is already defined: give another name to what the variant holds")
+			}
 			var t Type
 			if f != nil && i < len(f.Params) {
 				t = f.Params[i].Type
@@ -3226,15 +3302,16 @@ func (c *checker) exhaustive(x *syntax.Match, subject Type, seen map[string]bool
 			}
 			break
 		}
-		missing, _ = c.untested(o, n, tested)
+		missing, _ = c.untested(o, n, tested, seen)
 	default:
 		return
 	}
 	c.gap(severity, x, missing, valued)
 }
 
-// untested returns the variants of n, a sum type declared as o, that are not in tested, unless some of them is not known.
-func (c *checker) untested(o *Object, n *Named, tested []Type) (missing []string, ok bool) {
+// untested returns the variants of n, a sum type declared as o, that are not in tested, and the ones with a name that
+// are not in seen, unless some of them is not known.
+func (c *checker) untested(o *Object, n *Named, tested []Type, seen map[string]bool) (missing []string, ok bool) {
 	args := typeArgs(o.TypeParams(), n.Args)
 	done := map[*Object]bool{o: true}
 	ok = true
@@ -3255,6 +3332,11 @@ func (c *checker) untested(o *Object, n *Named, tested []Type) (missing []string
 					if !done[io] {
 						done[io] = true
 						walk(c.w.info(io).variants)
+						for _, v := range c.w.info(io).names {
+							if !seen[v.Name] {
+								missing = append(missing, c.fmt(inner)+"."+v.Name)
+							}
+						}
 					}
 					continue
 				}
@@ -3266,14 +3348,14 @@ func (c *checker) untested(o *Object, n *Named, tested []Type) (missing []string
 	return missing, ok
 }
 
-// idleElse reports the `else` of a match over a sum type whose other branches are for all its variants, tested.
-func (c *checker) idleElse(x *syntax.Match, subject Type, tested []Type) {
+// idleElse reports the `else` of a match over a sum type whose other branches are for all its variants: the types tested, or the names seen.
+func (c *checker) idleElse(x *syntax.Match, subject Type, tested []Type, seen map[string]bool) {
 	n, ok := subject.(*Named)
 	if !ok || !c.plain() || !known(n) || c.isCast(x.Subject) {
 		return
 	}
 	o := c.w.decl(c.pkg, n)
-	if o == nil || o.Kind != SumObj || o.Unsure || len(c.w.info(o).names) > 0 || o.HasAttr("non_exhaustive") && o.Pkg != c.pkg {
+	if o == nil || o.Kind != SumObj || o.Unsure || o.HasAttr("non_exhaustive") && o.Pkg != c.pkg {
 		return
 	}
 	for _, t := range tested {
@@ -3281,8 +3363,15 @@ func (c *checker) idleElse(x *syntax.Match, subject Type, tested []Type) {
 			return
 		}
 	}
-	if !slices.ContainsFunc(tested, func(t Type) bool { return c.sameType(t, subject) }) {
-		if missing, sure := c.untested(o, n, tested); !sure || len(missing) > 0 {
+	if slices.ContainsFunc(c.w.info(o).variants, func(t Type) bool { n, ok := t.(*Named); return ok && c.isAlias(n) }) {
+		return
+	}
+	if names := c.w.info(o).names; len(names) > 0 {
+		if slices.ContainsFunc(names, func(v *Object) bool { return !seen[v.Name] }) {
+			return
+		}
+	} else if !slices.ContainsFunc(tested, func(t Type) bool { return c.sameType(t, subject) }) {
+		if missing, sure := c.untested(o, n, tested, seen); !sure || len(missing) > 0 {
 			return
 		}
 	}

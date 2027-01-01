@@ -41,7 +41,8 @@ type (
 	Array   struct{ Elem Type }
 	Fixed   struct {
 		Elem Type
-		Len  int64 // -1 when it could not be computed
+		Len  int64  // -1 when it could not be computed
+		By   *Named // the enum whose values are the indexes, or nil
 	}
 	Map  struct{ Key, Val Type }
 	Chan struct {
@@ -419,7 +420,7 @@ func subst(t Type, m map[string]Type) Type {
 	case *Array:
 		return &Array{subst(t.Elem, m)}
 	case *Fixed:
-		return &Fixed{subst(t.Elem, m), t.Len}
+		return &Fixed{subst(t.Elem, m), t.Len, t.By}
 	case *Map:
 		return &Map{subst(t.Key, m), subst(t.Val, m)}
 	case *Chan:
@@ -642,7 +643,9 @@ func format(b *strings.Builder, t Type, from Speller) {
 		format(b, t.Elem, from)
 	case *Fixed:
 		b.WriteByte('[')
-		if t.Len >= 0 {
+		if t.By != nil {
+			format(b, t.By, from)
+		} else if t.Len >= 0 {
 			b.WriteString(strconv.FormatInt(t.Len, 10))
 		} else {
 			b.WriteString("..")

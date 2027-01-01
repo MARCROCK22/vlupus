@@ -158,6 +158,7 @@ func Children(n Node, f func(Node)) {
 		one(n.Decl, f)
 	case *ComptimeType:
 		one(n.Name, f)
+		each(n.Types, f)
 		each(n.Args, f)
 
 	// Statements.
@@ -256,6 +257,7 @@ func Children(n Node, f func(Node)) {
 		params(n.TypeParams, n.Constraints, f)
 		each(n.Implements, f)
 		each(n.Fields, f)
+		node(n.Invariant, f)
 	case *InterfaceDecl:
 		each(n.Attrs, f)
 		one(n.Name, f)
@@ -272,6 +274,11 @@ func Children(n Node, f func(Node)) {
 		one(n.Name, f)
 		params(n.TypeParams, n.Constraints, f)
 		each(n.Variants, f)
+		node(n.Low, f)
+		node(n.High, f)
+	case *Contract:
+		node(n.X, f)
+		node(n.Msg, f)
 	case *Attr:
 		each(n.Uses, f)
 	case *Param:
@@ -287,7 +294,14 @@ func Children(n Node, f func(Node)) {
 		one(n.Name, f)
 		params(n.TypeParams, n.Constraints, f)
 		each(n.Params, f)
-		node(n.Ret, f)
+		if t, ok := n.Ret.(*TupleType); ok && len(n.Results) == len(t.Elems) {
+			for i, x := range t.Elems {
+				one(n.Results[i], f)
+				f(x)
+			}
+		} else {
+			node(n.Ret, f)
+		}
 		each(after, f)
 		each(n.Contracts, f)
 		one(n.Body, f)

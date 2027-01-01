@@ -349,6 +349,10 @@ func (c *checker) implementsRules(d *syntax.StructDecl, o *Object) {
 			continue
 		}
 		seen = append(seen, in)
+		if i, ok := in.Node.(*syntax.InterfaceDecl); ok && i.Spec && len(d.TypeParams) > 0 {
+			c.rule(x, Error, "interface", "a struct with type parameters cannot implement a `spec interface`")
+			continue
+		}
 		if !known(n) || len(d.TypeParams) > 0 {
 			continue
 		}
@@ -418,17 +422,43 @@ func (c *checker) sumRules(d *syntax.TypeDecl, o *Object) {
 				continue
 			}
 		}
-		if by, whole := c.contains(t, o, nil, nil); whole {
-			at, msg := syntax.Node(x), "`"+o.Name+"` cannot hold itself: use `&"+o.Name+"`, or `[]"+o.Name+"`"
-			if by != nil && by.Unit == c.unit {
-				at = by.Span
-			}
-			if by != nil {
-				msg = "`" + o.Name + "` has itself inside, through `" + by.Owner.Name + "." + by.Name + "`: use `&" + o.Name + "`, or `[]" + o.Name + "`"
-			}
-			c.rule(at, Error, "recursive", msg)
+		c.holdsItself(x, t, o)
+	}
+}
+
+// namedRules reports what the variants of the sum type o cannot hold.
+func (c *checker) namedRules(d *syntax.TypeDecl, o *Object) {
+	if o == nil || !c.ruled() {
+		return
+	}
+	in := c.w.info(o)
+	for i, t := range in.payloads {
+		call, ok := in.names[i].Node.(*syntax.Call)
+		if !ok || len(call.Args) != 1 || t == nil {
+			continue
+		}
+		if x := call.Args[0].X; isA[*Result](t) {
+			c.rule(x, Error, "type", "a variant cannot hold a result: use an option, `?`")
+		} else {
+			c.holdsItself(x, t, o)
 		}
 	}
+}
+
+// holdsItself reports x, the type t that the sum type o has, if a value of it has one of o inside.
+func (c *checker) holdsItself(x syntax.Expr, t Type, o *Object) {
+	by, whole := c.contains(t, o, nil, nil)
+	if !whole {
+		return
+	}
+	at, msg := syntax.Node(x), "`"+o.Name+"` cannot hold itself: use `&"+o.Name+"`, or `[]"+o.Name+"`"
+	if by != nil && by.Unit == c.unit {
+		at = by.Span
+	}
+	if by != nil {
+		msg = "`" + o.Name + "` has itself inside, through `" + by.Owner.Name + "." + by.Name + "`: use `&" + o.Name + "`, or `[]" + o.Name + "`"
+	}
+	c.rule(at, Error, "recursive", msg)
 }
 
 // contains reports whether a value of type t has one of the sum type o in it. by is the field that
@@ -464,10 +494,7 @@ func (c *checker) contains(t Type, o, last *Object, seen []*Object) (by *Object,
 					}
 				}
 			case SumObj:
-				if len(in.names) > 0 {
-					return nil, false
-				}
-				for _, v := range in.variants {
+				for _, v := range slices.Concat(in.variants, in.payloads) {
 					if by, ok := c.contains(v, o, last, seen); ok {
 						return by, true
 					}
@@ -488,6 +515,7 @@ func (c *checker) aliasRules(d *syntax.TypeDecl, o *Object) {
 		return
 	}
 	x, t := d.Variants[0], list[0]
+	c.env.notInside(x)
 	switch t := t.(type) {
 	case *Result:
 		c.rule(x, Error, "type", "a result cannot have a name of its own: write `!` where it is used")
@@ -677,6 +705,13 @@ func (c *checker) failing(t Type, n *Named, o *Object) string {
 	if t = deref(t); !known(t) || !known(n) {
 		return ""
 	}
+	spec := false
+	if d, ok := o.Node.(*syntax.InterfaceDecl); ok && d.Spec {
+		if why := c.notDeclared(t, o); why != "" {
+			return why
+		}
+		spec = true
+	}
 	p := &proof{env: c.env, bound: map[string]Type{}, open: []comparison{{o, t}}}
 	_, from := p.iface(t)
 	demands := p.demands(n, o)
@@ -736,8 +771,11 @@ func (c *checker) failing(t Type, n *Named, o *Object) string {
 		if want.Method {
 			w, _ := want.Type.(*Fn)
 			g, _ := got.Type.(*Fn)
-			if !p.signature(w, g) {
+			if !p.signature(w, g) || spec && !identical(w, g) {
 				return "its method `" + want.Name + "` should be `" + c.fmt(w) + "`"
+			}
+			if d, ok := got.Obj.Node.(*syntax.FnDecl); ok && spec && d.Receiver != nil && (d.Receiver.Mut || !isA[*syntax.Ident](d.Receiver.Type)) {
+				return "its method `" + want.Name + "` needs a receiver that is a value, neither a reference nor `mut`, because it has contracts"
 			}
 			if d, ok := got.Obj.Node.(*syntax.FnDecl); ok && from == nil && d.Receiver != nil && d.Receiver.Kind == syntax.KwShared {
 				return "its method `" + want.Name + "` has a `shared` receiver, which no interface asks for"

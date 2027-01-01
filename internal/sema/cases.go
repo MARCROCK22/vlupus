@@ -53,6 +53,14 @@ func (c *checker) cannotMatch(x *syntax.Match, t Type) bool {
 	return false
 }
 
+// matchesType reports x, a match that is not decided while the program is compiled, if it is about a type.
+func (c *checker) matchesType(x *syntax.Match) {
+	switch at := bare(x.Subject).(type) {
+	case *syntax.Ident, *syntax.PrefixType, *syntax.ArrayType, *syntax.MapType:
+		c.errorf(at, "undefined", "`"+c.text(at)+"` is a type, not a value: only `$match` asks which one it is")
+	}
+}
+
 // notByType reports the type v that a branch is for where what is matched, of type t, can only be
 // of one.
 func (c *checker) notByType(x syntax.Expr, subject syntax.Expr, t, v Type) {
@@ -319,6 +327,8 @@ func (c *checker) neverMatches(subject, cond syntax.Expr, t, of Type) bool {
 	}
 	a, b := c.under(t), c.under(of)
 	switch {
+	case c.unmixable(t, of):
+		return false
 	case of == None:
 		return !isOption(c.option(t)) && !isAddress(a) && !c.isIError(t)
 	case a == Voidptr || b == Voidptr || b == Nil:

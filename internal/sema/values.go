@@ -166,7 +166,7 @@ func (c *checker) operate(x *syntax.Binary, lt, rt Type) bool {
 	if a == unclear || b == unclear {
 		return false
 	}
-	if numbers && !decimal {
+	if numbers && !decimal || (a == aList || b == aList) && !(known(lt) && known(rt)) {
 		return false
 	}
 	switch x.Op {
@@ -752,6 +752,8 @@ func (c *checker) neverIs(x, e syntax.Expr, t, u Type) bool {
 	}
 	a, b := c.natureOf(x, t), c.natureOf(e, u)
 	switch {
+	case (a == aSum || a == anInterface) && c.mayHold(t, settle(u)): // V converts each element to the type on the left
+		return false
 	case a == unclear || b == unclear || a == aSum || b == aSum || a == anInterface || b == anInterface || a == aList || a == aMap:
 		return c.neverIn(x, t, settle(u))
 	case a == aNumber && b == aNumber:
@@ -813,6 +815,9 @@ const (
 
 // inRange reports the number x, which is for something of type t, if it does not fit there.
 func (c *checker) inRange(x syntax.Expr, t Type, as use) {
+	if c.outside(x, t) {
+		return
+	}
 	b, ok := c.under(t).(*Basic)
 	if !ok || b.num != signed && b.num != unsigned || b.bits == 0 {
 		return
@@ -878,6 +883,8 @@ func (c *checker) fitsIn(x syntax.Expr, t Type, what string) {
 		c.inRange(x, t, toAssign)
 	case "element":
 		c.inRange(x, t, toList)
+	case "initial value", "value", "key":
+		c.outside(x, t)
 	}
 }
 
@@ -969,11 +976,17 @@ func (c *checker) cast(x syntax.Expr, to, from Type) {
 	}
 	a, b := c.natureOf(x, from), c.nature(to)
 	if c.plain() && known(from) && isAddress(c.under(to)) {
-		if isOption(from) {
+		if isOption(from) && !(alias && isOption(pointed(c.under(to)))) { // the address of an option
 			cannot(": unwrap it first, for example with `or {}`")
 			return
 		}
 		if a == aMap {
+			if p, ok := to.(*Pointer); ok {
+				if n, ok := p.Elem.(*Named); ok && c.isAlias(n) {
+					c.rule(x, Error, "cast", "a map is a value, and `"+c.fmt(to)+"` a reference: use `"+c.fmt(n)+"(...)`, and `&` on the variable that keeps it")
+					return
+				}
+			}
 			cannot("")
 			return
 		}

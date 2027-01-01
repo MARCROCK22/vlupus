@@ -152,6 +152,9 @@ func (c *checker) perElement(name string, arg syntax.Expr, at Type) {
 		}
 		return
 	}
+	if f, ok := c.under(at).(*Fn); ok && known(f.Ret) && c.under(f.Ret) == Bool { // an `if` that chooses a function
+		return
+	}
 	if n := c.natureOf(arg, at); known(at) && !c.isStruct(at) && (n > aString || n == unclear && c.plain() && (isAddress(c.under(at)) || at == Nil)) {
 		c.mistake(arg, "condition", "`"+name+"` needs a `bool` for each element, not `"+c.fmt(settle(at))+"`")
 	}

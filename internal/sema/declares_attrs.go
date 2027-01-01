@@ -286,6 +286,10 @@ func (c *checker) placed(n syntax.Span, name, rest, on string, id *syntax.Ident,
 		if !hasAttr(list, c.unit.File.Src, "deprecated") {
 			c.note(n, Warning, "attribute", "`deprecated_after` does nothing without `deprecated`")
 		}
+	case "overflow":
+		if msg := policy(rest); on == "fn" && msg != "" && id != nil {
+			c.rule(id, Error, "attribute", msg)
+		}
 	case "export":
 		if on == "fn" && alone {
 			bad("`export` needs the name for C: `@[export: 'name']`")

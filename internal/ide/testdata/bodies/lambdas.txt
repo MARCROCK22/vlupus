@@ -140,5 +140,5 @@ fn tm(mut x []int) {}
 1:17 a lambda can only be given for a function, and `int` is expected here	x := 'a'.repeat(|x| x)⏎println(x)
 1:13 the lambda has to give a `int`, not a `string`	x := tk(|x| 'a')⏎println(x)
 1:13 a lambda can only be given for a function, and `int` is expected here	x := tk(|x| |y| y)⏎println(x)
-1:9 this lambda takes 2 values, but `fn (int) int` is given 1	x := tk(|x, y| y)⏎println(x)
+1:9 this lambda takes 2 values, and is given 1	x := tk(|x, y| y)⏎println(x)
 -	x := tk(|| 1)⏎println(x)

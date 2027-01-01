@@ -208,9 +208,12 @@ type checker struct {
 	callee    syntax.Expr          // what the call being typed calls
 	converted *syntax.Lit          // the number that is given to a conversion
 	typed     syntax.Expr          // what is a type, although it is written like a value
+	which     syntax.Expr          // what `is` asks for, the only place for the name of a variant
+	promising bool                 // in the conditions of a function, or of a `spec fn`
 	defers    deferral             // whether it is in a `defer`, and which
 	branch    syntax.Expr          // what the branch of a match that is being read asks for
 	asked     syntax.Expr          // what an `or`, a `!` or a `?` is for
+	typing    syntax.Expr          // what `typeof` is for
 	mayMut    syntax.Expr          // a `mut x` in a place where V takes one
 	beside    *syntax.Binary       // the last operator
 	spawning  syntax.Expr          // the call that runs in another thread
@@ -622,6 +625,7 @@ func (c *checker) typeDecl(d *syntax.TypeDecl, o *Object) {
 	c.withParams(d.Span, identNames(d.TypeParams), d.TypeParams, func() {
 		c.constraints(d.TypeParams, d.Constraints)
 		if !d.Named() {
+			c.rangeRules(d)
 			c.typeRules(d, o)
 			for _, v := range d.Variants {
 				c.typ(v)
@@ -629,6 +633,7 @@ func (c *checker) typeDecl(d *syntax.TypeDecl, o *Object) {
 			c.heading = headed{}
 			return
 		}
+		c.namedRules(d, o)
 		for _, v := range d.Variants {
 			if call, ok := v.(*syntax.Call); ok {
 				for _, a := range call.Args {
@@ -792,6 +797,7 @@ func (c *checker) structDecl(d *syntax.StructDecl) {
 	if d.Lang == "" {
 		c.capital(d.Name, "a struct")
 	}
+	c.layout(d)
 	o := c.declared(d.Name)
 	if o != nil && len(d.Attrs) > 0 {
 		c.schemaDecl(d, c.w.info(o).fields)
@@ -820,6 +826,7 @@ func (c *checker) structBody(d *syntax.StructDecl, o *Object) {
 			c.heading = headed{what: "struct", name: d.Name, own: len(d.TypeParams) > 0, noAny: true}
 		}
 		c.fields(d.Fields, fields, false)
+		c.invariant(d, o)
 	})
 }
 
@@ -943,6 +950,12 @@ func (c *checker) interfaceDecl(d *syntax.InterfaceDecl) {
 				c.def(m.Name, in.methods[i], nil)
 			}
 			c.heading.noAny = false
+			if len(m.Contracts) > 0 {
+				s := c.open(m)
+				c.contracts(m, c.params(m.Params, m.Ret))
+				c.close(s)
+				continue
+			}
 			c.fnType(m.Params, m.Ret)
 		}
 	})
@@ -1407,15 +1420,9 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 				c.answers(d, has)
 			}
 		}
-		if len(d.Contracts) > 0 {
-			s := c.open(syntax.Span{P: d.Sig.E, E: int32(d.Contracts[len(d.Contracts)-1].End())})
-			c.magic("result", ret, nil)
-			c.magic("old", nil, nil)
-			for _, x := range d.Contracts {
-				c.value(x, nil)
-			}
-			c.close(s)
-		}
+		c.contracts(d, ret)
+		defer func(old bool) { c.promising = old }(c.promising)
+		c.promising = d.Spec
 		if d.Body == nil {
 			return
 		}

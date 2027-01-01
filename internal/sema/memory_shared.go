@@ -92,12 +92,33 @@ func (c *checker) lockable(x syntax.Expr, p string) {
 			break
 		}
 	default:
+		if i, ok := y.(*syntax.Index); ok && c.sharedElements(i.X) {
+			return
+		}
 		c.rule(x, Error, "lock", "only a variable or a field that is `shared` can have a `lock`, not `"+c.text(x)+"`")
 		return
 	}
 	if slices.Contains(c.locked, p) {
 		c.rule(x, Error, "lock", "`"+p+"` is already locked")
 	}
+}
+
+// sharedElements reports whether x is a field with a list of what is `shared`, as `[]shared User`.
+func (c *checker) sharedElements(x syntax.Expr) bool {
+	s, ok := bare(x).(*syntax.Selector)
+	if !ok {
+		return false
+	}
+	f := c.fieldAt(s)
+	if f == nil {
+		return false
+	}
+	d, ok := f.Node.(*syntax.Field)
+	if !ok {
+		return false
+	}
+	l, ok := d.Type.(*syntax.ArrayType)
+	return ok && isShared(l.Elem)
 }
 
 // fieldAt returns the field that s, which was read before, is.

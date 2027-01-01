@@ -28,6 +28,9 @@ func (c *checker) held(to, from Type, how holder) bool {
 		return true
 	}
 	a, b := c.under(to), c.under(from)
+	if from != IntLit && from != FloatLit && c.unmixable(to, from) {
+		return !c.plain()
+	}
 	if a == nil || b == nil || isInline(a) && isInline(b) || identical(a, b) {
 		return true
 	}
@@ -256,7 +259,7 @@ func (c *checker) stood(want, p Param) bool {
 	if p.Mut {
 		b = &Pointer{b}
 	}
-	return c.isKind(a, EnumObj) && c.isKind(b, EnumObj) || c.held(a, b, asParam)
+	return c.isKind(a, EnumObj) && c.isKind(b, EnumObj) || c.unmixable(a, b) || c.held(a, b, asParam)
 }
 
 func (c *checker) isKind(t Type, k Kind) bool {

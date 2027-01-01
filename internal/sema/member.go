@@ -839,7 +839,7 @@ func (e *env) arrayMember(t Type, name string) (Member, found) {
 		if r.Name == "array" {
 			f.Ret = &Array{elem}
 			if fixed && (name == "reverse" || name == "sorted" || name == "sorted_with_compare" || name == "clone") {
-				f.Ret, same = &Fixed{elem, -1}, true // or an array
+				f.Ret, same = &Fixed{Elem: elem, Len: -1}, true // or an array
 			}
 		}
 	}
@@ -966,7 +966,7 @@ func (e *env) static(t Type, name string, call bool) (Member, found) {
 	switch t := t.(type) {
 	case *Named:
 		if m, _ = e.ownMethod(t, Plain(name)); m.Obj == nil && e.isAlias(t) {
-			if m, of := e.static(e.w.Under(e.pkg, t), name, call); of == present {
+			if m, of := e.static(e.w.Under(e.pkg, t), name, call); of == present && (m.Obj == nil || m.Obj.Kind != VariantObj) {
 				return m, of
 			}
 		}
@@ -1052,16 +1052,27 @@ func (e *env) staticOnly(t Type, written string, call bool) (Member, found) {
 			if v.Name != name {
 				continue
 			}
-			payload := subst(e.w.info(o).variants[i], typeArgs(o.TypeParams(), n.Args))
+			payload := subst(e.w.info(o).payloads[i], typeArgs(o.TypeParams(), n.Args))
 			if payload == Void {
 				return Member{Obj: v, Name: name, Type: n}, present
 			}
 			return Member{Obj: v, Name: name, Type: &Fn{Params: []Param{{Type: payload}}, Ret: n}}, present
 		}
 	case AliasObj:
+		if _, _, ok := e.bounds(n); ok && !call {
+			switch name {
+			case "min", "max":
+				return Member{Name: name, Type: Int}, present
+			case "range":
+				return Member{Name: name, Type: &Array{Int}}, present
+			}
+		}
 		u := e.w.Under(e.pkg, n)
 		if _, same := u.(*Named); same {
 			m, f := e.staticOnly(u, written, call)
+			if m.Obj != nil && m.Obj.Kind == VariantObj { // they are only of the type that lists them
+				return Member{}, absent
+			}
 			if fn, ok := m.Type.(*Fn); ok && f == present && m.Obj == nil { // from, from_string and zero give the alias
 				r := *fn
 				switch ret := r.Ret.(type) {
@@ -1373,6 +1384,12 @@ func (w *World) Statics(pkg *Package, unit *Unit, t Type) []Member {
 			if m, f := e.static(n, name, true); f == present {
 				out = append(out, m)
 			}
+		}
+	}
+	if _, _, ok := e.bounds(n); ok {
+		for _, name := range []string{"min", "max", "range"} {
+			m, _ := e.static(n, name, false)
+			out = append(out, m)
 		}
 	}
 	if u, ok := w.Under(pkg, n).(*Named); ok && o.Kind == AliasObj {

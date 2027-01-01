@@ -399,12 +399,8 @@ func (w *World) embed(pkg *Package, t Type, o *Object, done map[*Object]bool) *O
 // VariantsOf returns the declared types among the variants of a sum type. A named variant
 // only holds a value of another type.
 func (w *World) VariantsOf(pkg *Package, sum *Object) []*Object {
-	in := w.info(sum)
-	if len(in.names) > 0 {
-		return nil
-	}
 	var out []*Object
-	for _, t := range in.variants {
+	for _, t := range w.info(sum).variants {
 		switch t := deref(t).(type) {
 		case *Named, *Basic: // string is a struct of builtin
 			if o := w.DeclOf(pkg, t); o != nil {

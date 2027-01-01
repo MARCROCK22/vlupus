@@ -80,6 +80,7 @@ type parser struct {
 	defers, unsafes int
 	left            int32    // where the last operand on the left of a statement begins
 	inField         bool     // the type of a field
+	inSpec          bool     // the methods of a `spec interface`, which have contracts
 	names           []string // of the attributes that are being parsed
 	// noCasts has the tokens after an `&` where pointerCast found none. To look again, once
 	// for each level of `&A[[&A[[`, would take twice as long with each of them.
@@ -850,9 +851,12 @@ func (p *parser) topLevel() Stmt {
 		p.next()
 		pub = true
 	}
-	comptime := p.k() == Name && p.peek(1).Kind == KwFn && !p.peek(1).NL && p.text(p.tok()) == "comptime"
-	if comptime {
-		p.next()
+	comptime := p.peek(1).Kind == KwFn && !p.peek(1).NL && p.atWord("comptime")
+	spec := (p.peek(1).Kind == KwFn || p.peek(1).Kind == KwInterface) && p.atWord("spec")
+	if comptime || spec {
+		if t := p.next(); spec && pub {
+			p.errorAt(t.Pos, t.End, "what is only for contracts is never `pub`")
+		}
 	}
 	switch p.k() {
 	case LBrack: // for V it is an attribute
@@ -900,11 +904,20 @@ func (p *parser) topLevel() Stmt {
 	case KwStruct, KwUnion:
 		return p.structDecl(start, attrs, pub, false)
 	case KwInterface:
-		return p.interfaceDecl(start, attrs, pub)
+		p.inSpec = spec
+		d := p.interfaceDecl(start, attrs, pub)
+		d.Spec, p.inSpec = spec, false
+		if spec && (len(attrs) > 0 || len(d.TypeParams) > 0) {
+			p.errorAt(d.Name.P, d.Name.E, "a `spec interface` has no attributes nor type parameters")
+		}
+		return d
 	case KwType:
 		return p.typeDecl(start, attrs, pub)
 	case KwFn:
 		d := p.fnDecl(start, attrs, pub)
+		if d.Spec = spec; spec {
+			p.spec(d)
+		}
 		if d.Comptime = comptime; !comptime && d.Ret != nil && p.src[d.Ret.Pos():d.Ret.End()] == "type" {
 			p.errorAt(int32(d.Ret.Pos()), int32(d.Ret.End()), "only a `comptime fn` gives back a type")
 		}
@@ -1294,6 +1307,9 @@ func (p *parser) structDecl(start int32, attrs []*Attr, pub, isType bool) *Struc
 	} else if d.Lang == "" {
 		p.unexpected("`{`")
 	}
+	if !isType {
+		d.Invariant, d.Late = p.invariant()
+	}
 	d.Span = p.span(start)
 	return d
 }
@@ -1393,7 +1409,16 @@ func (p *parser) fields(isInterface, loose bool) (fields []*Field, methods []*Fn
 				p.signature(m, true)
 			}
 			m.Sig = p.span(from)
-			m.Span = m.Sig // the attributes that follow are of the next one
+			if p.inSpec && (p.k() != LBrace || p.nl()) {
+				p.errorAt(m.Name.P, m.Name.E, "each method of a `spec interface` says what it promises: `"+m.Name.Name+"(...) { requires ... }`")
+			} else if p.inSpec {
+				p.next()
+				if m.Contracts = p.contracts(RBrace); m.Contracts == nil {
+					p.unexpected("`requires` or `ensures`")
+				}
+				p.want(RBrace)
+			}
+			m.Span = p.span(from) // the attributes that follow are of the next one
 			methods = append(methods, m)
 			return
 		case named && n.Kind == Comma && !n.NL && !isInterface: // a, b int
@@ -1639,7 +1664,7 @@ func (p *parser) checkEmbed(f *Field, before []*Field, late bool) {
 	}
 }
 
-func (p *parser) interfaceDecl(start int32, attrs []*Attr, pub bool) Stmt {
+func (p *parser) interfaceDecl(start int32, attrs []*Attr, pub bool) *InterfaceDecl {
 	p.next()
 	d := &InterfaceDecl{Attrs: attrs, Pub: pub, Name: p.newName("interface name")}
 	d.Lang = p.lang(&d.Name)
@@ -1691,6 +1716,9 @@ func (p *parser) typeDecl(start int32, attrs []*Attr, pub bool) Stmt {
 	p.joined()
 	if p.want(Assign) {
 		p.got(Pipe)
+		if d.Distinct = p.atWord("distinct") && p.peek(1).Kind == Name; d.Distinct {
+			p.next()
+		}
 		for {
 			v := p.typ()
 			if p.k() == LParen && !p.nl() { // named variant: Circle(f64)
@@ -1716,6 +1744,12 @@ func (p *parser) typeDecl(start int32, attrs []*Attr, pub bool) Stmt {
 				break
 			}
 		}
+		if p.got(KwIn) {
+			d.Low = p.bound()
+			if p.want(DotDot) {
+				d.High = p.bound()
+			}
+		}
 		p.variants(d)
 	}
 	d.Span = p.span(start)
@@ -1725,6 +1759,15 @@ func (p *parser) typeDecl(start int32, attrs []*Attr, pub bool) Stmt {
 // variants looks at what a type cannot be made of.
 func (p *parser) variants(d *TypeDecl) {
 	fail := func(x Expr, msg string) { p.errorAt(int32(x.Pos()), int32(x.End()), msg) }
+	first := p.src[d.Variants[0].Pos():d.Variants[0].End()]
+	switch {
+	case d.Distinct && (len(d.Variants) > 1 || d.Named() || d.Low != nil || len(d.TypeParams) > 0 || !isInteger(first) && first != "f32" && first != "f64"):
+		fail(d.Variants[0], "only the types of numbers can be `distinct`")
+		return
+	case d.Low != nil && (len(d.Variants) > 1 || first != "int" || len(d.TypeParams) > 0):
+		fail(d.Variants[0], "only `int` can have a range: `type "+d.Name.Name+" = int in 0..100`")
+		return
+	}
 	if len(d.Variants) == 1 && !d.Named() {
 		switch x := d.Variants[0].(type) {
 		case *Ident:
@@ -1749,6 +1792,10 @@ func (p *parser) variants(d *TypeDecl) {
 				fail(v, "`none` cannot be one of the types of a sum type")
 			}
 			continue
+		}
+		if d.Lang != "" {
+			fail(v, "a type of "+d.Lang+" has no variants with names")
+			return
 		}
 		id, _ := v.(*Ident)
 		same := func(o Expr) bool {
@@ -1881,7 +1928,8 @@ func (p *parser) fnDecl(start int32, attrs []*Attr, pub bool) *FnDecl {
 	if _, ok := d.Ret.(*StructType); ok && d.Lang == "" && p.k() != LBrace {
 		p.unexpected("the body of the function")
 	}
-	d.Contracts = p.contracts()
+	d.Contracts = p.contracts(LBrace)
+	p.pledged(d)
 	if p.k() == LBrace && (!p.nl() || d.Lang == "") {
 		if lang, _, _ := strings.Cut(d.Lang, "."); lang == "C" || lang == "JS" {
 			p.errorAt(p.pos(), p.tok().End, "a function of "+lang+" is declared without its body")
@@ -1947,40 +1995,6 @@ func (p *parser) checkParams(list []*Param, lang string) {
 	}
 }
 
-func (p *parser) atContract() bool {
-	if p.k() != Name || p.peek(1).Kind == Dot {
-		return false
-	}
-	switch p.text(p.tok()) {
-	case "requires", "ensures", "decreases", "modifies":
-		return true
-	}
-	return false
-}
-
-// contracts parses the conditions between a signature and its body.
-func (p *parser) contracts() (out []Expr) {
-	if !p.atContract() {
-		return nil
-	}
-	p.withHeader(strictHeader, func() {
-		for p.k() != LBrace && p.k() != EOF && !p.startsDecl() {
-			before := p.i
-			if p.atContract() {
-				p.next()
-			} else if p.k() == Semi || p.k() == Comma {
-				p.next()
-			} else {
-				out = append(out, p.expr(precLowest))
-			}
-			if p.i == before {
-				break
-			}
-		}
-	})
-	return out
-}
-
 func (p *parser) signature(d *FnDecl, method bool) {
 	if p.k() == LBrack {
 		d.TypeParams, d.Constraints = p.typeParams()
@@ -1994,7 +2008,9 @@ func (p *parser) signature(d *FnDecl, method bool) {
 	if p.k() == LBrack && !p.nl() && p.peek(1).NL && !p.typeAfterBrackets(0) {
 		p.unexpected("`{`")
 	}
-	if d.Ret = p.result(); !method {
+	if !method && p.namesResults() {
+		p.results(d)
+	} else if d.Ret = p.result(); !method {
 		p.inlineSum(d.Ret)
 	}
 }
@@ -2358,6 +2374,15 @@ func (p *parser) anyType() Expr {
 	case Dollar:
 		p.next()
 		t := &ComptimeType{Name: p.name("a compile-time type")}
+		if n := p.closing(0); p.k() == LBrack && p.attached() && n > 0 && p.peek(n+1).Kind == LParen { // $pair[int, string]()
+			p.next()
+			for ok := true; ok; ok = p.got(Comma) {
+				t.Types = append(t.Types, p.typ())
+			}
+			p.want(RBrack)
+		} else if n > 0 && p.k() == LBrack && p.attached() {
+			p.errorAt(t.Name.P, t.Name.E, "`$"+t.Name.Name+"` is a function: write `()` after the types")
+		}
 		if p.k() == LParen && p.attached() { // $comptime(f(x))
 			p.next()
 			p.within(func() {

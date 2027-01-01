@@ -346,6 +346,9 @@ func (e *env) typ(x syntax.Expr) Type {
 			e.c.lax = true
 		}
 		t := e.typ(x.X)
+		if x.Op != syntax.KwShared && x.Op != syntax.KwAtomic && x.Op != syntax.KwMut {
+			e.notInside(x.X)
+		}
 		switch x.Op {
 		case syntax.Amp, syntax.Star, syntax.KwMut:
 			return &Pointer{t}
@@ -366,8 +369,12 @@ func (e *env) typ(x syntax.Expr) Type {
 		}
 	case *syntax.ArrayType:
 		t := e.typ(x.Elem)
+		e.notInside(x.Elem)
 		if x.Len == nil {
 			return &Array{t}
+		}
+		if n := e.indexEnum(x.Len); n != nil {
+			return e.byEnum(x, n, t)
 		}
 		n := int64(-1)
 		by := *e
@@ -392,10 +399,14 @@ func (e *env) typ(x syntax.Expr) Type {
 				e.c.size(x.Len, 0) // V finds most of this only when it compiles the C that it writes
 			}
 		}
-		return &Fixed{t, n}
+		return &Fixed{Elem: t, Len: n}
 	case *syntax.MapType:
+		e.notInside(x.Val)
 		return &Map{e.typ(x.Key), e.typ(x.Val)}
 	case *syntax.ComptimeType: // $comptime(f(1)), which gives the type
+		for _, t := range x.Types {
+			e.typ(t)
+		}
 		if e.c != nil {
 			for _, a := range x.Args {
 				e.c.value(a, nil)
@@ -417,6 +428,9 @@ func (e *env) typ(x syntax.Expr) Type {
 	case *syntax.FnType:
 		return e.fnType(x.Params, x.Ret)
 	case *syntax.TupleType:
+		if len(x.Elems) == 1 { // [](?int)
+			return e.typ(x.Elems[0])
+		}
 		t := &Tuple{}
 		for _, el := range x.Elems {
 			t.Elems = append(t.Elems, e.typ(el))
@@ -641,7 +655,13 @@ func (e *env) typeSelector(x *syntax.Selector, args []Type) Type {
 	}
 	m, im := e.module(Plain(id.Name))
 	if m == nil {
-		if e.variant(x) || x.Sel.Name == "" {
+		if x.Sel.Name == "" {
+			return nil
+		}
+		if e.variant(x) {
+			if e.c != nil && e.c.which != x && e.isVariant(x) {
+				e.c.variantAsType(x)
+			}
 			return nil
 		}
 		e.errorf(id, "undefined", "undefined module `"+id.Name+"`")
@@ -1593,8 +1613,9 @@ type typeInfo struct {
 	fields   []*Object
 	embeds   []Type
 	methods  []*Object    // of an interface
-	variants []Type       // of a sum type; the target of an alias
+	variants []Type       // of a sum type without names for them; the target of an alias
 	names    []*Object    // the variants of a sum type that names them
+	payloads []Type       // what each of names holds, Void if nothing
 	requires atomic.Int32 // see checker.requires
 	refers   atomic.Int32 // of a struct: 2 if a reference in it has no value, 1 if none, 0 if it is not known yet
 }
@@ -1654,7 +1675,7 @@ func (w *World) info(o *Object) *typeInfo {
 				if id == nil {
 					continue
 				}
-				in.variants = append(in.variants, payload)
+				in.payloads = append(in.payloads, payload)
 				in.names = append(in.names, &Object{Kind: VariantObj, Name: Plain(id.Name), Pkg: o.Pkg, Unit: o.Unit,
 					Span: id.Span, Node: v, Owner: o, Pub: true, Type: payload})
 			}

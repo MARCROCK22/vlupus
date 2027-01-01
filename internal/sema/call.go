@@ -50,7 +50,7 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		}
 		if list, ok := sel.X.(*syntax.ArrayLit); ok && sel.Sel.Name == "to_fixed_size" {
 			if elem := elemOf(c.under(recv)); elem != nil {
-				return &Fixed{elem, int64(len(list.Elems))}
+				return &Fixed{Elem: elem, Len: int64(len(list.Elems))}
 			}
 		}
 		if c.overUnknown(sel, x, recv) {
@@ -194,7 +194,9 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 			if written {
 				c.inRange(a.X, t.T, toConvert)
 			}
-			if named, ok := t.T.(*Named); ok && isOption(c.option(named)) && !isA[*syntax.PrefixType](x.Fn) {
+			if _, _, ok := c.bounds(t.T); ok && c.plain() && (at == FloatLit || isFloat(c.under(at))) {
+				c.errorf(a.X, "cast", "only an `int` can be a `"+c.fmt(t.T)+"`: write `int("+c.text(a.X)+")`")
+			} else if named, ok := t.T.(*Named); ok && isOption(c.option(named)) && !isA[*syntax.PrefixType](x.Fn) {
 				c.mistake(x.Fn, "cast", "`"+c.fmt(named)+"` is an option: write `?"+c.source(x)+"`")
 			} else if b, ok := c.under(at).(*Basic); ok && b == String && known(t.T) && isNumber(c.under(t.T)) && c.under(t.T) != Isize {
 				use := "." + c.fmt(c.under(t.T)) + "()"
@@ -246,12 +248,12 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 	}
 	if ft == Void && isA[*syntax.Call](bare(x.Fn)) { // f()()
 		c.noValue(x.Fn)
-	} else if known(ft) && ft != Void {
+	} else if known(ft) && ft != Void && !ofValue(x.Fn) {
 		if b, ok := c.base(ft).(*Basic); ok && b != Voidptr && b != Nil && b != None {
 			c.errorf(x.Fn, "not-callable", "`"+c.fmt(settle(ft))+"` is not a function")
 		} else if isA[*syntax.Lit](x.Fn) { // nil, none
 			c.rule(x.Fn, Error, "not-callable", "`"+c.fmt(ft)+"` is not a function")
-		} else {
+		} else if obj == nil || obj.Kind != VariantObj { // payload has told about a variant
 			c.notCallable(x.Fn, ft)
 		}
 	}
@@ -603,6 +605,17 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 			return t
 		}
 	}
+	whole := x
+	if args, are := c.byName(x, f, obj); args != nil {
+		x = &syntax.Call{}
+		*x = *whole
+		x.Args = args
+	} else if are {
+		if len(obj.TypeParams()) > 0 {
+			return nil
+		}
+		return f.Ret
+	}
 	foreign := obj != nil && obj.Lang != "" || obj == nil && c.waits(x)
 	counts := !foreign || obj != nil && obj.Lang == "C" && given(x) != len(f.Params) && c.decides(obj)
 
@@ -613,6 +626,9 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 		generic = obj.TypeParams()
 		if ix, ok := x.Fn.(*syntax.Index); ok { // f[T](x) says them
 			generic = generic[min(len(ix.Args), len(generic)):]
+		}
+		if isSpec(obj) && !c.promising {
+			c.errorf(x.Fn, "contract", "`"+obj.Name+"` is a `spec fn`: only the conditions of other functions call it")
 		}
 		if d, ok := obj.Node.(*syntax.FnDecl); ok && d.Static != nil {
 			if o := obj.Pkg.Lookup(d.Static.Name); o != nil {
@@ -706,6 +722,9 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 				}
 			} else {
 				c.value(a.X, nil)
+				if t := paramAt(f, pos); a.Name != nil && (!foreign || obj != nil && obj.Lang == "C" && c.decides(obj)) && n == nil && known(t) && !joins(x, i) {
+					c.errorf(a, "mismatch", "`"+name+"` expects `"+c.fmt(t)+"` here, and `"+a.Name.Name+": value` is for a struct")
+				}
 			}
 			continue
 		}
@@ -844,13 +863,18 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 			c.inRange(a.X, pt, toPass)
 		}
 		c.unfilled(a.X, pt, "argument")
-		if pt == Voidptr && !variadic && c.spawning != x && obj != nil && c.wantsPointers(obj) && c.withoutPlace(a, at, false) {
+		if pt == Voidptr && !variadic && c.spawning != whole && obj != nil && c.wantsPointers(obj) && c.withoutPlace(a, at, false) {
 			continue
 		}
 		if c.reported(told, "address", a.X) {
 			continue
 		}
-		c.argument(a, pt, at, name, p, pos, pos > len(f.Params))
+		if s, ok := bare(a.X).(*syntax.StringLit); ok && s.Prefix == 'r' && at == String { // V gives the letters of it
+			if e := pointed(c.under(pt)); e != nil && (c.under(e) == U8 || c.under(e) == Char) {
+				continue
+			}
+		}
+		c.argument(a, pt, at, name, p, pos, pos > len(f.Params) || variadic && p == &f.Params[len(f.Params)-1] && (at == IntLit || at == FloatLit) && c.isDistinct(pt) || obj != nil && at == IntLit && c.ofArray(obj))
 	}
 	if counts && !spread && !doubt {
 		c.argCount(x, f, name, pos, options != nil && !filled)
@@ -883,9 +907,19 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 		}
 	}
 	if as != nil {
-		c.request(x, obj, as)
+		c.request(whole, obj, as)
 	}
 	return ret
+}
+
+// paramAt returns the type of what f takes at pos, nil if it takes nothing there.
+func paramAt(f *Fn, pos int) Type {
+	if pos < len(f.Params) {
+		return f.Params[pos].Type
+	} else if f.Variadic {
+		return f.Params[len(f.Params)-1].Type
+	}
+	return nil
 }
 
 // givenFor returns what says what the type parameter called param is in a call of f without type
@@ -1018,6 +1052,9 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 		return
 	}
 	if pt == Voidptr && isOption(at) && c.lasts(a.X) {
+		return
+	}
+	if !later && c.unmixed(a.X, pt, at, "argument") {
 		return
 	}
 	c.lending = p.Mut && a.Mut
@@ -1316,7 +1353,7 @@ func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Me
 			at = nil
 		}
 		if _, list := c.base(want).(*Array); fixed != nil && !list {
-			return &Fixed{settle(at), fixed.Len}
+			return &Fixed{Elem: settle(at), Len: fixed.Len, By: fixed.By}
 		}
 		out := &Array{settle(at)}
 		c.retype(sel.Sel, &Fn{Params: []Param{{Name: "callback", Type: &Fn{Params: []Param{{Type: elem}}, Ret: out.Elem}}}, Ret: out})

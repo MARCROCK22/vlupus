@@ -162,7 +162,7 @@ y f64 }
 -	mut h := Ho{}⏎h.fu = h.fu
 2:8 `nil` needs an `unsafe` block: `unsafe { nil }`	mut h := Ho{}⏎h.fu = nil
 2:8 `int` is a type, not a value	mut h := Ho{}⏎h.fu = int
-2:8 this lambda takes 1 value, but `fn ()` is given 0	mut h := Ho{}⏎h.fu = |x| x
+2:8 this lambda takes 1 value, and is given 0	mut h := Ho{}⏎h.fu = |x| x
 2:8 `h.fu()` does not return a value	mut h := Ho{}⏎h.fu = h.fu()
 2:8 assignment: expected `IError`, not `voidptr`: nobody knows what it points to	mut h := Ho{}⏎h.er = h.v
 2:8 assignment: expected `IError`, not `Ee`: it has no method `msg`	mut h := Ho{}⏎h.er = h.e

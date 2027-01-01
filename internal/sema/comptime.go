@@ -141,7 +141,7 @@ func (c *checker) compiledCall(x *syntax.ComptimeCall, types []Type) {
 	case "embed_file", "embed_dir", "embed_files":
 		c.embedsPaths(x, types)
 	case "tmpl":
-		if len(x.Args) == 0 {
+		if len(x.Args) == 0 || written(x.Args[0]) && c.textOf(x.Args[0].(*syntax.StringLit)) == "" {
 			bad(x, name+" needs the path of a template, as in `$tmpl('page.txt')`")
 		} else if !written(x.Args[0]) && (isA[*syntax.StringLit](x.Args[0]) || known(types[0]) && c.under(types[0]) != String) {
 			bad(x.Args[0], name+" needs a path that is known while the code is compiled, as in `$tmpl('page.txt')`")
@@ -225,6 +225,8 @@ func (c *checker) embedsPaths(x *syntax.ComptimeCall, types []Type) {
 		}
 		if paths++; known(types[i]) && c.under(types[i]) != String {
 			c.rule(a, Error, "comptime", name+" needs a path, a `string`, not `"+c.fmt(settle(types[i]))+"`")
+		} else if s, ok := a.(*syntax.StringLit); x.Name.Name != "embed_file" && (ok && len(s.Parts) > 0 || isA[*syntax.Binary](a) || isA[*syntax.Call](a)) {
+			c.rule(a, Error, "comptime", name+" needs a path that is written there")
 		} else if paths > 1 && x.Name.Name == "embed_dir" {
 			c.rule(a, Error, "comptime", name+" takes one directory: `$embed_files` takes several patterns")
 		}

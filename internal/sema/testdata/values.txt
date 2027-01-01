@@ -257,8 +257,8 @@ fn decimals(n int, f f64, g f32) {
 fn generic[T](x T) {
 	_ = 1 << 64
 	_ = 10 / 0
-	_ = 5.5 % 2.0
-	_ = 1.5 << 1
+	_ = 5.5 % 2.0 // ERROR `%` only takes integers: use `math.fmod()`, when `T` is `int`
+	_ = 1.5 << 1 // ERROR `<<` needs integers, not `f64`, when `T` is `int`
 	println(x)
 }
 
@@ -515,9 +515,9 @@ fn compound(mut s State, l []int, r rune, w usize) {
 }
 
 fn generic[T](x T, a []int) {
-	_ = a + a
+	_ = a + a // ERROR `+` cannot be applied to `[]int` and `[]int`, when `T` is `int`
 	_ = true < false
-	_ = a == 1
+	_ = a == 1 // ERROR cannot compare `[]int` with `int`, when `T` is `int`
 	println(x)
 }
 
@@ -604,8 +604,8 @@ fn look(n int, r rune, f f64, s string, ch char, by u8, c Color, z Size, p Point
 }
 
 fn generic[T](x T, l []string) {
-	_ = 1 in l
-	_ = 1 in 2
+	_ = 1 in l // ERROR cannot look for `int` in `[]string`, when `T` is `int`
+	_ = 1 in 2 // ERROR `in` needs a list, a map or a range, not `int`, when `T` is `int`
 	println(x)
 }
 
@@ -705,7 +705,7 @@ fn to_strings(i int, r rune, c char, b bool, bytes []u8, li []int, col Color, f 
 	_ = string(c)
 	_ = string(b) // ERROR `bool` cannot be cast to `string`: use `.str()`
 	_ = string(bytes) // ERROR `[]u8` cannot be cast to `string`: use `.bytestr()`
-	_ = string(li)
+	_ = string(li) // ERROR `[]int` cannot be cast to `string`: use `.str()`
 	_ = string(col) // ERROR `Color` cannot be cast to `string`: use `.str()`
 	_ = string(f) // ERROR `f64` cannot be cast to `string`: use `.str()`
 	_ = string(t)
@@ -881,13 +881,13 @@ fn read_through(p byteptr, q charptr) {
 
 fn generic[T](x T, i int, s string, li []int) {
 	_ = bool(i)
-	_ = string(i)
+	_ = string(i) // ERROR `int` cannot be cast to `string`: use `.str()`, when `T` is `int`
 	_ = Color(i)
 	_ = Point(i)
-	_ = int(li)
-	_ = int(s)
+	_ = int(li) // ERROR `[]int` cannot be cast to `int`, when `T` is `int`
+	_ = int(s) // ERROR a string cannot be cast to `int`: use `.int()`, when `T` is `int`
 	_ = T(i)
-	_ = string(x)
+	_ = string(x) // ERROR `int` cannot be cast to `string`: use `.str()`, when `T` is `int`
 }
 
 fn main() {
@@ -1693,7 +1693,7 @@ fn filters(l []int) {
 	_ = l.filter(twice) // ERROR `filter` needs a `bool` for each element, not `int`
 	_ = l.filter(sure(it)) // ERROR `filter` needs a `bool` for each element, not `?bool`: unwrap it with `or { ... }`
 	_ = l.filter(by_ref) // ERROR `filter` gives `int` to its function, which takes `&int`
-	_ = l.filter(|x, y| x > y) // ERROR `filter` gives one value to its function, which takes 2
+	_ = l.filter(|x, y| x > y) // ERROR this lambda takes 2 values, and is given 1
 	_ = l.any(is_text) // ERROR `any` gives `int` to its function, which takes `string`
 	_ = l.all(nothing(it)) // ERROR `all` needs a `bool` for each element, and this gives nothing
 	_ = l.count(it > 1)
@@ -1712,7 +1712,7 @@ fn maps(l []int) {
 	_ = l.map(nothing(it)) // ERROR `map` needs a value for each element, and this gives nothing
 	_ = l.map(maybe) // ERROR `map` cannot unwrap what its function gives: do it there, as in `map(f(it) or { ... })`
 	_ = l.map(pair) // ERROR `map` needs a function that gives one value, not several
-	_ = l.map(|x, y| x) // ERROR `map` gives one value to its function, which takes 2
+	_ = l.map(|x, y| x) // ERROR this lambda takes 2 values, and is given 1
 }
 
 fn up(a &int, b &int) int {

@@ -256,10 +256,22 @@ func (in *Info) called(again []*Info, f func(*Unit, Diag)) {
 // it writes, but for some things that work.
 func (c *checker) certain(d *syntax.FnDecl, g Diag) bool {
 	switch g.Code {
-	case "private", "propagate", "format", "undefined", "redefined", "key", "immutable", "condition":
+	case "private", "propagate", "format", "undefined", "redefined", "key", "immutable", "condition", "or":
 		return false
+	case "unhandled": // a variable can keep what is not unwrapped
+		return !kept(d.Body, g.Span)
+	case "count":
+		return !strings.HasSuffix(g.Msg, "()` needs a value") // int(), which gives 0
+	case "cast":
+		return !strings.Contains(g.Msg, " cannot be cast to `bool`: compare it") && !strings.Contains(g.Msg, " inside `unsafe {}`")
 	case "mismatch", "argument", "operand":
 		if between, added := ofNumbers(g.Msg); added || between && !isPlain(valueAt(d.Body, g.Span)) || worksInC(g.Msg) { // C converts them
+			return false
+		}
+		if want, got, ok := strings.Cut(g.Msg, ", not `"); ok && strings.HasSuffix(want, " expected `&"+got) { // it takes its address
+			return false
+		}
+		if strings.Contains(g.Msg, "`bool` and `bool`") && assigns(d.Body, g.Span) {
 			return false
 		}
 		return !strings.Contains(g.Msg, "`voidptr`") && (!strings.Contains(g.Msg, "`bool` and `bool`") || len(g.Msg) > 2 && strings.Contains("+-*/%", g.Msg[1:2]))
@@ -268,6 +280,53 @@ func (c *checker) certain(d *syntax.FnDecl, g Diag) bool {
 		return at != nil && isPlain(at) && declaredPlainly(d.Body, at, 0) && !tested(d.Body, at)
 	}
 	return g.Severity == Error
+}
+
+// kept reports whether what is at sp is all that a variable is declared with, be it by a branch.
+func kept(b *syntax.Block, sp syntax.Span) (is bool) {
+	var gives func(x syntax.Expr) bool
+	last := func(b *syntax.Block) bool {
+		if b == nil || len(b.Stmts) == 0 {
+			return false
+		}
+		if all := severalOf(b); len(all) > 0 {
+			return slices.ContainsFunc(all, gives)
+		}
+		x, ok := b.Stmts[len(b.Stmts)-1].(*syntax.ExprStmt)
+		return ok && gives(x.X)
+	}
+	gives = func(x syntax.Expr) bool {
+		if x == nil || int32(x.Pos()) > sp.P || sp.E > int32(x.End()) {
+			return false
+		}
+		switch x := x.(type) {
+		case *syntax.If:
+			return slices.ContainsFunc(x.Branches, func(b *syntax.IfBranch) bool { return last(b.Body) })
+		case *syntax.Match:
+			return slices.ContainsFunc(x.Branches, func(b *syntax.MatchBranch) bool { return last(b.Body) })
+		case *syntax.Paren:
+			return gives(x.X)
+		}
+		return int32(x.Pos()) == sp.P && int32(x.End()) == sp.E
+	}
+	syntax.Walk(b, func(n syntax.Node) bool {
+		if d, ok := n.(*syntax.DefineStmt); ok {
+			is = is || slices.ContainsFunc(d.Rhs, gives)
+		}
+		return !is && int32(n.Pos()) <= sp.P && sp.E <= int32(n.End())
+	})
+	return is
+}
+
+// assigns reports whether the statement at sp is one as `a += b`.
+func assigns(b *syntax.Block, sp syntax.Span) (is bool) {
+	syntax.Walk(b, func(n syntax.Node) bool {
+		if _, ok := n.(*syntax.AssignStmt); ok {
+			is = is || int32(n.Pos()) <= sp.P && sp.E <= int32(n.End())
+		}
+		return !is && int32(n.Pos()) <= sp.P && sp.E <= int32(n.End())
+	})
+	return is
 }
 
 // worksInC reports whether msg is of an operator that C has for numbers or for `bool`, which are numbers there.
@@ -297,10 +356,17 @@ func valueAt(b *syntax.Block, sp syntax.Span) (at syntax.Expr) {
 
 // ofNumbers reports whether msg is of a number that is given for one of another type, and whether it is that of a list.
 func ofNumbers(msg string) (between, added bool) {
+	of := ""
 	number := func(s string) bool {
 		_, s, _ = strings.Cut(s, "`")
 		s, _, _ = strings.Cut(s, "`")
-		b := basics[strings.TrimPrefix(s, "[]")]
+		s = strings.TrimPrefix(s, "[]")
+		if name, arg, ok := strings.Cut(s, "["); ok && name != "" && (of == "" || of == name) { // Vec[f32] for Vec[f64]
+			of, s = name, strings.TrimSuffix(arg, "]")
+		} else if of != "" {
+			return false
+		}
+		b := basics[s]
 		return b != nil && isNumber(b)
 	}
 	if rest, ok := strings.CutPrefix(msg, "cannot append "); ok {

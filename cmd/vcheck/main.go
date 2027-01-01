@@ -11,12 +11,14 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/MARCROCK22/vlupus/internal/cache"
+	"github.com/MARCROCK22/vlupus/internal/ide"
 	"github.com/MARCROCK22/vlupus/internal/project"
 	"github.com/MARCROCK22/vlupus/internal/sema"
 	"github.com/MARCROCK22/vlupus/internal/syntax"
@@ -68,6 +70,7 @@ func main() {
 				if *warnings { // also what depends on the other files
 					diags = s.Problems(p)
 				}
+				diags = append(slices.Clip(diags), ide.NotThere(s, f)...)
 				if errs := f.Unit().File.Errors(); len(errs) > 0 { // the rest may follow from these
 					diags = nil
 					for _, e := range errs {

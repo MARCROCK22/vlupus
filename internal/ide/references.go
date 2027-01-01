@@ -3,6 +3,7 @@ package ide
 import (
 	"context"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -31,7 +32,7 @@ func candidates(ctx context.Context, s *cache.Snapshot, roots []string, path str
 		if o.Unit != nil {
 			path = o.Unit.Path
 		}
-		return []string{path}
+		return append([]string{path}, naming(ctx, s, roots, path, o)...)
 	}
 	own := []string{path} // and those of its module
 	if o.Unit != nil {
@@ -52,6 +53,30 @@ func candidates(ctx context.Context, s *cache.Snapshot, roots []string, path str
 		files = slices.DeleteFunc(files, func(f string) bool { return !project.IsTest(filepath.Base(f)) && !slices.Contains(own, f) })
 	}
 	return seeing(s, files, o)
+}
+
+// naming lists the other files with a call that gives an argument for the parameter o by its name.
+func naming(ctx context.Context, s *cache.Snapshot, roots []string, path string, o *sema.Object) []string {
+	if o.Kind != sema.ParamObj || o.Unit == nil {
+		return nil
+	}
+	p, _ := o.Node.(*syntax.Param)
+	for _, d := range o.Unit.File.Decls {
+		fn, ok := d.(*syntax.FnDecl)
+		if !ok || !slices.Contains(fn.Params, p) || fn.Static != nil || fn.Name == nil {
+			continue
+		}
+		label := regexp.MustCompile(`\b` + regexp.QuoteMeta(o.Name) + `\s*:`)
+		files := s.Naming(ctx, roots, nil, fn.Name.Name)
+		return slices.DeleteFunc(files, func(f string) bool {
+			if f == path {
+				return true
+			}
+			file := s.File(f)
+			return file == nil || !strings.Contains(file.Text(), o.Name) || !label.MatchString(file.Text())
+		})
+	}
+	return nil
 }
 
 // withTwins returns some objects and what is declared in their place for other platforms.
@@ -123,7 +148,7 @@ func uses(ctx context.Context, s *cache.Snapshot, files []string, objs []*sema.O
 			s.Uses(files[i], name, find)
 		}
 		found[i] = tidy(found[i], names)
-		if !doubts {
+		if !doubts || isLocal(o) && o.Kind != sema.ModuleObj && o.Unit != nil && o.Unit.Path != files[i] {
 			return
 		}
 		in := s.Check(files[i])

@@ -1497,7 +1497,7 @@ func (p *parser) comptimeExpr() Expr {
 // Takes reports whether it is one of those that need something between parentheses.
 func (x *ComptimeCall) Takes() bool {
 	switch x.Name.Name {
-	case "d", "env", "embed_file", "embed_dir", "embed_files", "zero", "new", "tmpl", "pkgconfig":
+	case "d", "env", "embed_file", "embed_dir", "embed_files", "zero", "new", "tmpl", "pkgconfig", "res", "compile_warn":
 		return true
 	}
 	return false

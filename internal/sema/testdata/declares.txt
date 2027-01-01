@@ -1714,8 +1714,8 @@ fn main() {
 	f0(fn (mut x Item) {}) // ERROR `f0` expects `fn (int)` for `f`, not `fn (mut x Item)`
 	f0(|x| println(x))
 	f3(|| println(''))
-	f3(|x| println(''))
-	f2(|x| 'a')
+	f3(|x| println('')) // ERROR this lambda takes 1 value, and is given 0
+	f2(|x| 'a') // ERROR the lambda has to give a `int`, not a `string`
 	f2(|x| x)
 	f2(voidptr(g2))
 	f2(unsafe { nil })
@@ -2443,7 +2443,7 @@ fn uses_94() {
 	_ := Af(|x| x) // ERROR V does not know what a function written like this takes: cast it in an `unsafe` block
 }
 fn uses_95() {
-	_ := Af(|x| 'a') // ERROR V does not know what a function written like this takes: cast it in an `unsafe` block
+	_ := Af(|x| 'a') // ERROR V does not know what a function written like this takes: cast it in an `unsafe` block // ERROR the lambda has to give a `int`, not a `string`
 }
 fn uses_96() {
 	_ := Af(fn () int { return 1 }) // ERROR `fn () int` cannot be cast to `fn (int) int` outside `unsafe`
@@ -3039,7 +3039,7 @@ fn takes_others() {
 	_ = named() is string // ERROR `string` does not implement `Named`: it has no field `name`
 	_ = Empty(1) as Cat
 	_ = Empty(1) is []int
-	_ = fails() as Count
+	_ = fails() as Count // ERROR `Count` does not implement `IError`: it has no method `msg`
 	_ = fails() is Cat // ERROR `Cat` does not implement `IError`: it has no method `msg`
 	_ = fails() is Failure
 	_ = fails() is Animal
@@ -5399,11 +5399,11 @@ fn main() {
 	_ = Opt[int].Some // ERROR `Opt[int]` has no variant `Some`, as its variants have no names: convert a value to it, as in `Opt[int](value)`
 	_ = Opt[int].Some(1) // ERROR `Opt[int]` has no static function `Some`
 	_ = Nope.Zz // ERROR undefined name `Nope`
-	_ = Sum.dog
-	_ = Hound.zz
-	_ = Hound.n
-	_ = Nm.zz
-	_ = Myint.zz
+	_ = Sum.dog // ERROR the type `Sum` has no `dog`
+	_ = Hound.zz // ERROR the type `Hound` has no `zz`
+	_ = Hound.n // ERROR `n` is a field of the values of `Hound`, not of the type: write it after one of them
+	_ = Nm.zz // ERROR the type `Nm` has no `zz`
+	_ = Myint.zz // ERROR the type `Myint` has no `zz`
 	_ = givef()()
 	1() // ERROR `int` is not a function
 	(1)() // ERROR `int` is not a function
@@ -6935,3 +6935,703 @@ fn main() {
 }
 -- only_its_module_test.v --
 module main // ERROR this file has nothing to test: a function for it has a name that begins with `test_`
+-- distinct_numbers.v --
+module main
+
+type Meter = distinct int
+type Foot = distinct int
+
+struct Road {
+	long Meter
+}
+
+fn walk(m Meter) Meter {
+	return m
+}
+
+fn all(list ...Meter) int {
+	return list.len
+}
+
+fn first() Meter {
+	return 3
+}
+
+fn second(n int) Meter {
+	return n // ERROR return value: expected `Meter`, not `int`, and they do not mix: write `Meter(n)`
+}
+
+fn main() {
+	mut a := Meter(1)
+	b := Meter(2)
+	c := Foot(3)
+	n := 4
+	a = 5
+	a += 2
+	a = a + b
+	println(a + Meter(n))
+	println(int(a) + n)
+	println(a + n) // ERROR `+`: `Meter` and `int` do not mix: convert one of them
+	println(a + 1) // ERROR `+`: `Meter` and `int` do not mix: convert one of them
+	println(a < c) // ERROR `<`: `Meter` and `Foot` do not mix: convert one of them
+	a = n // ERROR assignment: expected `Meter`, not `int`, and they do not mix: write `Meter(n)`
+	a = -2 // ERROR assignment: expected `Meter`, not `int`, and they do not mix: write `Meter(-2)`
+	walk(b)
+	walk(3) // ERROR argument: expected `Meter`, not `int`, and they do not mix: write `Meter(3)`
+	walk(n) // ERROR argument: expected `Meter`, not `int`, and they do not mix: write `Meter(n)`
+	all(1, 2)
+	mut list := [a, b]
+	list << b
+	list << 3 // ERROR value to append: expected `Meter`, not `int`, and they do not mix: write `Meter(3)`
+	list << n // ERROR value to append: expected `Meter`, not `int`, and they do not mix: write `Meter(n)`
+	r := Road{
+		long: 7
+	}
+	s := Road{
+		long: n // ERROR field `long`: expected `Meter`, not `int`, and they do not mix: write `Meter(n)`
+	}
+	println(r)
+	println(s)
+	println(first() == second(1))
+	println(n in list) // ERROR cannot look for `int` in `[]Meter`
+}
+-- ranges_of_int.v --
+module main
+
+type Percent = int in 0..100
+type Level = int in 1..3
+type Back = int in 5..1 // ERROR there are no numbers from 5 to 1
+
+struct Bar {
+	full Percent
+}
+
+struct Lift {
+	level Level
+}
+
+fn show(p Percent) int {
+	return match p {
+		0...49 { 1 }
+		50...100 { 2 }
+	}
+}
+
+fn less(p Percent) int {
+	return match p { // ERROR this match does not cover `50`. Add it or an `else {}` branch
+		0...49 { 1 }
+		51...100 { 2 }
+	}
+}
+
+fn main() {
+	mut p := Percent(50)
+	p = 101 // ERROR `101` is not a `Percent`, which goes from 0 to 100
+	p = 100
+	p += 1 // ERROR a `Percent` only changes with `=`, which looks at its range: `p = Percent(int(p) + 1)`
+	p++ // ERROR a `Percent` only changes with `=`, which looks at its range: `p = Percent(int(p) + 1)`
+	println(Percent(200)) // ERROR `200` is not a `Percent`, which goes from 0 to 100
+	println(Percent.min + Percent.max)
+	println(Percent.middle) // ERROR the type `Percent` has no `middle`
+	for i in Percent.range {
+		println(i)
+	}
+	for i, j in Percent.range { // ERROR a loop over a range has only one variable, which is not `mut`
+		println(i + j)
+	}
+	println(show(3))
+	println(show(300)) // ERROR `300` is not a `Percent`, which goes from 0 to 100
+	println(less(4))
+	println(Bar{})
+	println(Lift{}) // ERROR field `level` of `Lift` must be given: 0 is not a `Level`
+	println(Lift{
+		level: 2
+	})
+	println([]Level{len: 2}) // ERROR the elements need a value, as in `init: 1`: 0 is not a `Level`
+	println([]Percent{len: 2})
+	println([3]Level{}) // ERROR the elements need a value, as in `init: 1`: 0 is not a `Level`
+}
+-- arrays_by_enum.v --
+module main
+
+enum Color {
+	red
+	green
+	blue
+}
+
+enum Code {
+	low  = 1
+	high = 9
+}
+
+struct Point {}
+
+type Alias = int
+
+struct Stock {
+mut:
+	count [Color]int
+	last  Color
+}
+
+fn read(list [Color]int, key Color) int {
+	return list[key]
+}
+
+fn best() Color {
+	return .green
+}
+
+type Named = [Color]int // ERROR an array that an enum indexes cannot be part of another type, only what a variable, a parameter or a field is
+
+fn nested(a [3][Color]int) {} // ERROR an array that an enum indexes cannot be part of another type, only what a variable, a parameter or a field is
+
+fn optional() ?[Color]int { // ERROR an array that an enum indexes cannot be part of another type, only what a variable, a parameter or a field is
+	return none
+}
+
+fn main() {
+	mut list := [Color]int{}
+	list[.green] = 7
+	list[.red]++
+	key := Color.blue
+	again := key
+	println(list[again] + list[Color.red] + list[best()])
+	println(list[1]) // ERROR the indexes of this array are the values of `Color`, not `int`
+	println(list[.pink]) // ERROR enum `Color` has no value `pink`
+	println(list[Code.low]) // ERROR the indexes of this array are the values of `Color`, not `Code`
+	println(read(list, .blue))
+	mut s := Stock{}
+	s.count[.blue] = 2
+	println(s.count[s.last]) // ERROR V does not see that this is a `Color`: an index here is one of its values, a parameter, what a function returns or a variable declared with one of them
+	for c in [Color.red] {
+		println(list[c]) // ERROR V does not see that this is a `Color`: an index here is one of its values, a parameter, what a function returns or a variable declared with one of them
+	}
+	println([Code]int{}) // ERROR the values of `Code` are not 0, 1, 2…, as the indexes of an array have to be
+	println([Point]int{}) // ERROR `Point` is no number of elements: only an enum can be the index of an array, with an element for each of its values
+	println([Alias]int{}) // ERROR `Alias` is no number of elements: only an enum can be the index of an array, with an element for each of its values
+	println(list == [1, 2, 3]!)
+}
+-- arguments_by_name.v --
+module main
+
+struct Point {
+	x int
+}
+
+struct Options {
+	wide int
+	x    int
+}
+
+fn (p Point) move(x int, y int) int {
+	return p.x + x - y
+}
+
+fn move(x int, y int) int {
+	return x - y
+}
+
+fn draw(y int, o Options) int {
+	return y + o.wide
+}
+
+fn first[T](a T, b int) T {
+	return a
+}
+
+fn fill(mut list []int, n int) {
+	list << n
+}
+
+fn main() {
+	p := Point{}
+	println(move(y: 2, x: 1))
+	println(p.move(y: 2, x: 1))
+	println(Point{}.move(y: 2, x: 1))
+	println(first(b: 1, a: 'a').len)
+	println(draw(1, wide: 2))
+	println(draw(o: Options{}, y: 2))
+	println(move(y: 2)) // ERROR this call gives nothing for `x`
+	println(move(y: 2, z: 1)) // ERROR `move` has no parameter `z`
+	println(move(y: 2, y: 1)) // ERROR `y` is given twice
+	println(move(y: 2, 1)) // ERROR the other arguments say which parameter they are for, and this one has to as well
+	println(move(1, y: 2)) // ERROR `move` expects `int` here, and `y: value` is for a struct
+	println(move(y: 'a', x: 2)) // ERROR `move` expects `int` for `y`, not `string`
+	println(draw(y: 1, wide: 2)) // ERROR `draw` has no parameter `wide`
+	for q in [p] {
+		println(q.move(y: 2, x: 1)) // ERROR V does not see which function this calls before it knows the types, and only takes the arguments in order, without names
+	}
+	mut list := [1]
+	fill(n: 1, list: list) // ERROR `fill` changes this argument, so pass it as `mut list`
+	println(list)
+}
+-- contracts.v --
+module main
+
+const top = 9
+
+struct Box {
+mut:
+	a int
+	b int
+}
+
+spec fn good(n int) bool {
+	return n > 0 && n < 10
+}
+
+fn plain(n int) bool {
+	return n > 0
+}
+
+fn half(n int) int
+requires
+	n > 0 : 'nothing to halve'
+	good(n)
+ensures result <= old(n), result != 0
+{
+	return n / 2
+}
+
+fn ends(list []int) (lo int, hi int)
+requires list.len > 0, 1 in list, list[0] == 1
+ensures lo <= hi
+{
+	return list[0], list[list.len - 1]
+}
+
+fn not_bool(n int) int
+requires n // ERROR what `requires` asks for must be a `bool`, not `int`
+{
+	return n
+}
+
+fn unknown(n int) int
+requires m > 0 // ERROR undefined name `m`
+{
+	return n
+}
+
+fn constant(n int) int
+requires n < top // ERROR a condition only knows the parameters, and what the function returns after `ensures`, not `top`
+{
+	return n
+}
+
+fn calls(n int) int
+requires plain(n) // ERROR a condition calls no functions, only each `spec fn`
+{
+	return n
+}
+
+fn early(n int) int
+requires result > 0 // ERROR undefined name `result`
+{
+	return n
+}
+
+fn before(n int) int
+requires old(n) > 0 // ERROR `old` is for `ensures`: it gives what something had when the function began
+{
+	return n
+}
+
+fn mixed(n int) int
+requires n > 'a' // ERROR cannot compare `int` with `string`
+{
+	return n
+}
+
+fn converted(n u8) u8
+requires good(n) // ERROR `good` takes a `int` here, and a `spec fn` converts nothing: this is a `u8`
+{
+	return n
+}
+
+fn computed(n int) int
+requires good(n + 1) // ERROR a `spec fn` is given only the parameters, or `result`, as they are
+{
+	return n
+}
+
+fn told(n int) int
+requires n > 0 : 'not ${n}' // ERROR the message of a condition is a text as it is, without values in it
+{
+	return n
+}
+
+fn down(n int) int
+decreases n + 1 // ERROR `decreases` needs one of the parameters, which has to be an integer
+{
+	return n
+}
+
+fn (mut b Box) set(n int)
+modifies b.a
+ensures b.a == n
+{
+	c := 1
+	b.a = n + c
+	b.b = n // ERROR `b.b` is not in the `modifies` of this function, which cannot change it
+}
+
+fn prints(mut b Box)
+modifies b
+{
+	b.a++
+	println('a') // ERROR a function with `modifies` calls no other, nor has `unsafe`
+}
+
+fn fixed(b Box)
+modifies b.a // ERROR `b` cannot change: write `mut b`
+{
+}
+
+fn main() {
+	println(half(4))
+	println(good(4)) // ERROR `good` is a `spec fn`: only the conditions of other functions call it
+	println(ends([1]))
+	mut b := Box{}
+	b.set(1)
+	prints(mut b)
+}
+-- promised_structs.v --
+module main
+
+struct Span {
+	lo int
+	hi int
+} invariant lo <= hi
+
+struct Late {
+	lo int
+	hi int
+} dynamic_predicate lo <= hi
+
+struct Odd {
+	lo int
+} invariant lo // ERROR what a struct promises must be a `bool`, not `int`
+
+struct Lost {
+	lo int
+} invariant lo < hi // ERROR undefined name `hi`
+
+spec interface Halver {
+	half(n int) int {
+		requires n > 0
+		ensures result < n
+	}
+}
+
+struct Good implements Halver {}
+
+fn (g Good) half(n int) int {
+	return n / 2
+}
+
+struct Other implements Halver {} // ERROR `Other` does not implement `Halver`: its method `half` should be `fn (n int) int`
+
+fn (o Other) half(n u8) int {
+	return n / 2
+}
+
+struct Silent {}
+
+fn (s Silent) half(n int) int {
+	return n / 2
+}
+
+fn main() {
+	println(Span{
+		lo: 1
+		hi: 2
+	})
+	println(Span{ lo: 3, hi: 2 }) // ERROR this is not what a `Span` promises: `lo <= hi`
+	println(Late{ lo: 3, hi: 2 })
+	println(Odd{})
+	println(Lost{})
+	println(Halver(Good{}).half(3))
+	println(Halver(Silent{}).half(3)) // ERROR `Silent` does not implement `Halver`: the struct has to say it, `struct Silent implements Halver`, for a `spec interface`
+	println(Other{}.half(3))
+}
+-- members_of_types.v --
+module main
+
+struct Base {
+	id int
+}
+
+fn (b Base) twice() int {
+	return b.id * 2
+}
+
+struct Point {
+	Base
+	x int
+}
+
+fn Point.new() Point {
+	return Point{}
+}
+
+fn (p Point) shown() int {
+	return p.x
+}
+
+type Num = int | string
+type Meter = int
+
+interface Shower {
+	shown() int
+}
+
+fn name_of[T]() string {
+	println(T.idx)
+	println(T.indirections)
+	println(T.size) // ERROR a type has no `size`: it has `name`, `idx`, `typ` and `indirections`
+	return T.name
+}
+
+fn main() {
+	a := Point.new
+	b := Point.shown
+	c := string.trim_space
+	d := Shower.shown
+	println(a())
+	println(b(Point{}))
+	println(c(' a '))
+	println(d)
+	println(typeof(Point.x).name)
+	println(name_of[int]())
+	println(Point.x) // ERROR `x` is a field of the values of `Point`, not of the type: write it after one of them
+	Point.x = 3 // ERROR `x` is a field of the values of `Point`, not of the type: write it after one of them
+	if Point.id == 1 { // ERROR `id` is a field of the values of `Point`, not of the type: write it after one of them
+	}
+	println(Point.twice) // ERROR `twice` is a method of the values of `Point`, not of the type: write it after one of them
+	println(Point.other) // ERROR the type `Point` has no `other`
+	println(Point.name) // ERROR the type `Point` has no `name`
+	println(Num.name) // ERROR the type `Num` has no `name`
+	println(Meter.top) // ERROR the type `Meter` has no `top`
+	println(int.max) // ERROR the type `int` has no `max`
+	println(int.str) // ERROR a method of `int` can only be called: write a function that does it
+	println(string.trim)
+	println(string.len) // ERROR `len` is a field of the values of `string`, not of the type: write it after one of them
+	$for f in Point.fields {
+		println(f.name)
+	}
+}
+-- attributes_for_c.v --
+module main
+
+@[export: 'hello world'] // C has no name with a space
+fn one() {} // ERROR C does not take `hello world` for a name
+
+@[export: 'for']
+fn two() {} // ERROR C does not take `for` for a name
+
+@[export: 'three']
+fn three() {}
+
+@[export: "three"]
+fn four() {} // ERROR `three` is already the name of something else for C
+
+@[export: 'both']
+const (
+	five = 5
+	six  = 6 // ERROR `both` is already the name of something else for C
+)
+
+@[overflow]
+fn seven() {} // ERROR `overflow` needs what to do when a number does not fit: `@[overflow: 'wrap']` or `@[overflow: 'trap']`
+
+@[overflow: 'panic']
+fn eight() {} // ERROR `overflow` is `'wrap'` or `'trap'`, not `'panic'`
+
+@[overflow: 'wrap']
+fn nine() {}
+
+@[size: 4]
+struct Small { // ERROR the size of `Small` has to be 8 at least, and a multiple of 8
+	a int
+}
+
+@[packed; size: 9]
+struct Packed {
+	a int
+	b u8
+}
+
+@[size: '8']
+struct Quoted { // ERROR `@[size]` needs a number of bytes, as in `@[size: 8]`
+	a int
+}
+
+@[aligned: 3; size: 16]
+struct Odd { // ERROR a struct is aligned to a power of two, as in `@[aligned: 8]`
+	a int
+}
+
+struct Placed {
+	a u8
+	b u32 @[offset: 4]
+	c u32 @[offset: 6] // ERROR the field before ends at the byte 8: this one cannot be at 6
+}
+
+struct Crooked {
+	a u8
+	b u32 @[offset: 2] // ERROR a `u32` is at a multiple of 4 bytes, unless the struct is `@[packed]`
+}
+
+struct Texts {
+	a string @[offset: 8] // ERROR only numbers, `bool`, `char` and `rune` can be in a struct that says where its fields are, not `string`
+}
+
+@[minify; size: 16]
+struct Both { // ERROR a struct that says where its fields are cannot be `@[minify]` nor `@[_pack]`
+	a int
+}
+
+@[size: 8]
+struct Any[T] { // ERROR only a struct of V with fields, and without type parameters, can say where they are
+	a T
+}
+
+fn main() {
+	seven()
+	eight()
+	nine()
+	println(five + six)
+}
+-- views_of_c_structs.v --
+module main
+
+// What a struct of C has can be told in parts.
+struct C.pair {
+	left  int
+	right int
+}
+
+struct C.pair {
+	right int
+}
+
+struct C.pair { // ERROR `C.pair` is already declared with other fields
+	right int
+	left  int
+}
+
+struct C.pair { // ERROR `C.pair` is already declared with other fields
+	left u8
+}
+
+struct C.pair { // ERROR `C.pair` is already declared with other fields
+	other int
+}
+
+union C.either {
+	a int
+}
+
+union C.either {
+	b u8
+}
+
+struct C.either { // ERROR `C.either` is already declared with other fields
+	a int
+}
+
+fn main() {}
+-- types_as_values.v --
+module main
+
+struct Point {
+	x int
+}
+
+struct Box[T] {
+	a T
+}
+
+fn shown[T](t T) {
+	println(T) // ERROR `T` is a type, not a value
+	println(t == T) // ERROR `T` is a type, not a value
+	println('${T}') // ERROR `T` is a type, not a value
+	println(T.name)
+	println(typeof(T).name)
+	println(typeof(int).name) // ERROR `int` is a type, not a value: write `typeof[int]()`
+	println(sizeof(T))
+	_ = T(t)
+	_ = []T{}
+	_ = [T] // ERROR `T` is a type, not a value
+	_ = Box[T]{
+		a: T // ERROR `T` is a type, not a value
+	}
+	_ = Box[T] // ERROR `Box[T]` is a type, not a value
+	_ = Point // ERROR `Point` is a type, not a value
+	_ = &T // ERROR `&T` is a type, not a value
+	mut u := t
+	u = T // ERROR `T` is a type, not a value
+	$if T is int {
+		println(u)
+	}
+	$match T {
+		int { println(1) }
+		$else { println(2) }
+	}
+	match T { // ERROR `T` is a type, not a value: only `$match` asks which one it is
+		int { println(1) }
+		else { println(2) }
+	}
+}
+
+fn zero[T]() T {
+	return T // ERROR `T` is a type, not a value
+}
+
+fn main() {
+	shown(1)
+	println(zero[int]())
+	match Point { // ERROR `Point` is a type, not a value: only `$match` asks which one it is
+		Point { println(1) }
+		else { println(2) }
+	}
+}
+-- typeof_is_text.v --
+module main
+
+fn count(n int) int {
+	return n
+}
+
+fn named(n int) string {
+	return typeof(n)
+}
+
+fn numbered(n int) int {
+	return typeof(n) // ERROR return value: expected `int`, not `string`
+}
+
+fn main() {
+	n := 1
+	t := typeof(n)
+	println(t.len)
+	println(t + '!')
+	println(t == 'int')
+	println(t + 1) // ERROR `+` cannot be applied to `string` and `int`
+	println(t == 1) // ERROR cannot compare `string` with `int`
+	println(t.name) // ERROR `string` has no field or method `name`
+	println(typeof(n).name)
+	println(typeof(n).nope) // ERROR what `typeof` gives has no `nope`: it has `name`, `idx`, `typ`, `unaliased_typ` and `indirections`
+	count(typeof(n)) // ERROR `count` expects `int` for `n`, not `string`
+	match typeof(n) {
+		'int' { println(1) }
+		int { println(2) } // ERROR `typeof(n)` is always a `string`: only a sum type or an interface can be matched by type
+		else {}
+	}
+	if typeof(n) { // ERROR the condition of `if` must be a `bool`, not `string`
+		println(named(n))
+	}
+	println(numbered(n))
+}

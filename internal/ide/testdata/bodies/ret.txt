@@ -154,7 +154,7 @@ y f64 }
 2:8 return value: expected `[3]int`, and this has 1 element	@[3]int@mut h := Ho{}⏎return [1]
 2:8 return value: expected `[3]int`, and this has 1 element	@[3]int@mut h := Ho{}⏎return ['a']
 -	@fn ()@mut h := Ho{}⏎return nil
-2:8 this lambda takes 1 value, but `fn ()` is given 0	@fn ()@mut h := Ho{}⏎return |x| x
+2:8 this lambda takes 1 value, and is given 0	@fn ()@mut h := Ho{}⏎return |x| x
 2:8 return value: expected `IError`, not `voidptr`: nobody knows what it points to	@IError@mut h := Ho{}⏎return h.v
 2:8 return value: expected `IError`, not `Ee`: it has no method `msg`	@IError@mut h := Ho{}⏎return h.e
 2:8 return value: expected `IError`, not `[3]int`: for an interface, it has no method `msg`	@IError@mut h := Ho{}⏎return h.c
