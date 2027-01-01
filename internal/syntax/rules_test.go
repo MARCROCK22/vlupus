@@ -155,6 +155,10 @@ var (
 		"struct Aa {\n\tb «*»int\n}\n", "struct Aa {\n\t«fn» (int)\n}\n", "struct Aa {\n\t«for»\n\tb int\n}\n",
 		"struct Aa {\n\t$«b»\n}\n", "struct Aa {\n\tb int «=» \n}\n", "struct Aa {\n\t«b» = 1\n}\n", "@[a\n«]»\nfn f() {}\n", "@[a.«(»'b')]\nfn f() {}\n",
 		"import a { «b»\n", "__global «1»\n", "__global «a»\n",
+		"fn (a Aa)\n«f»() int {\n}\n", "fn (a Aa)\n«+» (b Aa) Aa {\n}\n", "fn (a Aa) + (b Aa) Aa\n«{»\n}\n", "enum Aa\n«as» u8 {\n\tb\n}\n",
+		"fn f() !(int\n«,» string) {\n}\n", "@[«@flag»]\nenum Aa {\n\tb\n}\n", "[«@flag»]\nenum Aa {\n\tb\n}\n", "fn f(a fn («int» int) int) {}\n",
+		"fn f[T «T»](a T) {}\n", "fn (mut «mut» a Aa) f() {}\n", "pub «pub» fn f() {}\n", "enum Aa as «{»\n\tb\n}\n",
+		"@[«[»flag]\nenum Aa {\n\tb\n}\n", "struct Aa {\n\tb int @[«:» 'y']\n}\n",
 		"module «@main»\n", "@[«$»if linux]\nfn f() {}\n", "@[deprecated(msg: 'a', «msg»: 'b')]\nfn f() {}\n",
 	}
 	refusedCode = []string{
@@ -235,6 +239,11 @@ var (
 		"a\n$dbg«()»", "[1]!«!»", "a\n$for b, «c» in Foo.fields {\n}", "$embed_file('a', «1»)", "a\ndefer {\nb($res«)»\n}", "a\nb($compile_warn«)»",
 		"sql b {\n\tselect from Foo where c == «&»d\n}", "sql b {\n\tselect from Foo where c == 1 «&» d == 2\n}",
 		"'b' a«s»", "b as «1»", "b is «!»", "b i«n»", "b !i«n»",
+		"Foo{1\n«,» 2}", "[]int{len: 4\n«,» init: 1}", "int\n\t«(»a)", "fn [a\n«]» (b int) {}", "fn [a]\n«(»b int) {}", "f(|a\n«|» a)",
+		"a\nfor b\n«,» c in d {\n}", "a\nfor b\n«in» c {\n}", "a\nif b\n«:=» c() {\n}", "a\n$for b in C.fields\n«{»\n}", "a\nselect {\nb := <-c\n«{»\n}\n}",
+		"Foo{...a «a», x: 3}", "Foo{...«...»a}", "chan int{cap: 2 «2»}",
+		"f(mut «mut» a)", "a\nmut «mut» b := 1", "a\n«shared» shared b := c", "f(«||»x| x)", "a\nfor {\nbreak «break»\n}",
+		"a\nb := c «d»(e)", "a\nb = c «d».e()", "a\nb «++» c", "a\n$if «.typ» is int {\n}",
 	}
 )
 
@@ -307,6 +316,10 @@ func TestTaken(t *testing.T) {
 		in("a\nc?.d()\ne?\n(f)"),
 		in("a := 1 b := 2\nc() d()\nif e { f = 1 f }"),
 		in("a, 1 := b()"),
+		in("a := Bb\n{1, 2}\nc := Bb\n{\n\td: 1\n}\nfor e in 0 ..\n\t3 {\n}\nf(1,\n\t2)"), "fn (a Aa) f() int\n{\n}\nfn g(a fn (b int) int)\n{\n\tc := fn (int int) int { return int }\n}\n",
+		in("a := b\nc(d)\nfor {\nif a { break } else { continue }\n}\nfor b in c { match b { 1 { break } else {} } }\nd(shared shared)"),
+		in("a := B{1, 2}\nb := [B{c: 1}, B{}]\nd := B{...a, c: 1}\nfor e := 0; e < 2; e ++ {\n}\nf ++\ng--"),
+		"struct Aa {\n\tmut mut int\n}\nenum Bb as u8 {\n\tc\n}\n",
 		in("a := {\nif b == 1 {\nc = b\n}if\n, d := e {\ne = d\n}\n}\nsql f {\ndynamic update g set a where h == 1\n}!"),
 	} {
 		parseOK(t, src)

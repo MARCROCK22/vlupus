@@ -126,15 +126,22 @@ func (c *checker) nullResult(x syntax.Expr, want Type) bool {
 	if c.nullFor(x, want) {
 		return true
 	}
+	if p, ok := c.under(want).(*Pointer); ok && c.under(p.Elem) == Voidptr && !isVoid(p.Elem) && null(x) != "" && !isA[*syntax.Unsafe](bare(x)) && c.safely() && !c.inC() {
+		c.noNull(x, null(x))
+		return true
+	}
 	base := c.w.asksForNone(c.pkg, want)
 	if base == nil || !c.plain() || c.fn.unsafe || c.inC() {
 		return false
 	}
 	if cast, ok := inUnsafe(x).(*syntax.Call); ok && null(cast) == "" { // V makes a new value for &Sum(0)
-		if n, ok := base.(*Named); ok {
+		switch n := base.(type) {
+		case *Named:
 			if o := c.w.decl(c.pkg, n); o == nil || o.Kind == SumObj || o.Kind == InterfaceObj {
 				return false
 			}
+		case *Map, *Fixed:
+			return false
 		}
 	}
 	c.rule(x, Error, "unsafe", "a function that is not `@[unsafe]` cannot return a reference to nothing: return `?"+c.fmt(want)+"` and `none`")
@@ -149,7 +156,7 @@ func (w *World) asksForNone(pkg *Package, want Type) Type {
 		return nil
 	}
 	base := w.Under(pkg, p.Elem)
-	if base == Voidptr || byteLike(base) {
+	if byteLike(base) {
 		return nil
 	}
 	for {
@@ -735,7 +742,7 @@ func (c *checker) notReference(x syntax.Expr, to, from Type, what string) bool {
 		if p, ok := u.(*Pointer); !ok || c.opaque(p) {
 			return false
 		}
-		if wrapped && (what == "assignment" || given && !isLiteral(x)) { // V makes a reference to the value
+		if p := u.(*Pointer); wrapped && (what == "assignment" && (!isLiteral(x) || isNumber(c.under(p.Elem))) || given && !isLiteral(x)) { // V makes a reference to the value
 			return false
 		}
 	}
@@ -746,7 +753,7 @@ func (c *checker) notReference(x syntax.Expr, to, from Type, what string) bool {
 // nilOption reports x, that is given for an option of type to, if it is a reference to nothing. V takes that one for
 // an option of a function too, but not where stored says that it is for a field or an element.
 func (c *checker) nilOption(x syntax.Expr, to Type, stored bool) bool {
-	if c.unsafe > 0 || !c.plain() || !isNil(x) {
+	if c.unsafe > 0 || !c.plain() || !isNil(x) && null(x) != "nil" {
 		return false
 	}
 	if opt, ok := c.under(to).(*Option); !ok || !isAddress(c.under(opt.Elem)) && !(isA[*Fn](c.under(opt.Elem)) && (stored || isA[*syntax.Lit](bare(x)))) {

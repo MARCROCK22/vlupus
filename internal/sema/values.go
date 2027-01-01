@@ -678,6 +678,10 @@ func (c *checker) withNone(x *syntax.Binary, lt, rt Type) {
 		c.reject(x, "operand", "`"+x.Op.String()+"` cannot be applied to `none`: an option is only compared with it by `==` and `!=`")
 		return
 	}
+	if isA[*Fn](c.under(t)) && c.plainlyOrUnsafe() && !c.wasOption(other) {
+		c.mistake(x, "mismatch", "a function is never `none`: that is only for options")
+		return
+	}
 	switch other := other.(type) {
 	case *syntax.Ident:
 		if o, _ := c.local(Plain(other.Name)); o != nil && o.captured || c.wasOption(other) {
@@ -1130,6 +1134,10 @@ func (c *checker) castOption(x syntax.Expr, to *Option, from Type) {
 		return
 	}
 	a, b, bad := c.natureOf(x, from), c.nature(to.Elem), false
+	if o, ok := from.(*Option); ok && c.mayBeNone(x) { // each branch is converted
+		from = o.Elem
+		a = c.nature(from)
+	}
 	if o, ok := from.(*Option); ok {
 		if n, ok := c.under(to.Elem).(*Named); ok && b == aSum && c.hasVariant(n, from) {
 			return
