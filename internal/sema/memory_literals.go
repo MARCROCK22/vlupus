@@ -496,9 +496,21 @@ func (c *checker) defaults(x syntax.Expr, o *Object, t, got Type) {
 	}
 	u := c.under(t)
 	if null(unwrapUnsafe(x)) == "nil" {
+		if isA[*Fn](u) && !isNil(x) && !isA[*syntax.Unsafe](bare(x)) {
+			c.rule(x, Error, "mismatch", "field default: V does not take `"+c.text(x)+"` for a function: write `unsafe { nil }`")
+			return
+		}
 		if c.interfaceOf(t) != nil && !isAddress(u) {
 			c.rule(x, Error, "mismatch", "the field is no reference, so it cannot be `nil`: make it an option, `?"+c.fmt(t)+"`")
 		}
+		return
+	}
+	if opt, ok := u.(*Option); ok && isA[*Pointer](c.under(opt.Elem)) && c.under(got) == Voidptr {
+		c.rule(x, Error, "mismatch", "field default: expected `"+c.fmt(t)+"`, not `"+c.fmt(got)+"`: use `none`, or convert it, as in `unsafe { "+c.fmt(opt.Elem)+"(...) }`")
+		return
+	}
+	if isA[*Fn](u) && c.fnAddress(x) {
+		c.rule(x, Error, "mismatch", "field default: expected `"+c.fmt(t)+"`, not `"+c.fmt(got)+"`: give the function without the `&`")
 		return
 	}
 	if p, ok := got.(*Pointer); ok && known(p.Elem) && !isAddress(u) && c.interfaceOf(t) == nil {
@@ -512,6 +524,18 @@ func (c *checker) defaults(x syntax.Expr, o *Object, t, got Type) {
 	if _, ok := u.(*Map); ok && o.Mut {
 		c.holdsConstant(x, o)
 	}
+}
+
+// noneByDefault reports x, a `none` that is the value of a field of type t if none is given, if that is no option.
+// V says nothing, and it does not compile.
+func (c *checker) noneByDefault(x syntax.Expr, t Type) {
+	if !known(t) || isParam(t) || t == None || !c.plainlyOrUnsafe() {
+		return
+	}
+	if _, wrapped := unwrap(c.option(t)); wrapped || c.isError(t) {
+		return
+	}
+	c.errorf(x, "mismatch", "field default: `none` is only a value for an option: declare the field as `?"+c.fmt(t)+"`")
 }
 
 // recastFunction is recast for the functions of type to.

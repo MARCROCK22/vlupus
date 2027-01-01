@@ -71,6 +71,9 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		if m != nil && m.Obj == nil && sel.Sel.Name == "str" {
 			c.noText(sel, recv)
 		}
+		if c.casts > 0 && c.isApart(sel.X) {
+			c.untold(sel.X)
+		}
 		if name := sel.Sel.Name; m != nil && m.Obj == nil && (name == "type_name" || name == "type_idx") {
 			c.unlabeled(sel, recv)
 		}
@@ -102,6 +105,9 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		}
 		if s, ok := x.Fn.(*syntax.StringLit); ok && s.Prefix == 'c' {
 			return String // c'text'() converts it
+		}
+		if v, ok := x.Fn.(*syntax.EnumVal); ok && c.ruled() {
+			c.rule(v, Error, "not-callable", "`."+v.Name.Name+"` is a value of an enum, and not a function: nothing is before the `.`")
 		}
 	}
 	var obj *Object
@@ -1153,10 +1159,10 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 		c.errorf(a.X, "mismatch", "`"+name+"` expects the text of an error, and this is one already: give `"+c.text(a.X)+".msg()`, or return it as it is")
 		return
 	}
-	if c.keptElsewhere(a, pt, at, name, p) {
+	if c.keptElsewhere(a, pt, at, name, p) || !a.Mut && !p.Mut && !strings.HasPrefix(name, "C.") && (c.lambdaFor(a.X, pt, "argument") || c.noPointer(a.X, pt, at, "argument") || c.fnFromAddress(a.X, pt, at, "argument")) {
 		return
 	}
-	if c.overAddressed(a, pt, at, p, later) || c.unlikeElem(a.X, pt, at, name) {
+	if c.overAddressed(a, pt, at, p, later) || c.unlikeElem(a.X, pt, at, name) || c.namedTwice(pt, at) {
 		c.misfit(a.X, pt, at, name, p, pos)
 		return
 	}

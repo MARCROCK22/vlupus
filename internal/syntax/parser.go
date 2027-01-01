@@ -481,6 +481,9 @@ func (p *parser) attr(names int) (a *Attr, closed bool) {
 			p.next()
 			continue
 		}
+		if t := p.tok(); t.Kind == LBrack || t.Kind == Colon {
+			p.errorAt(t.Pos, t.End, "unexpected `"+p.describe(t)+"`, expected the name of an attribute")
+		}
 		name := p.attrName()
 		if names >= 0 && !p.customAttr() && slices.Contains(p.names[names:], name) { // one that a struct declares can be there twice
 			p.errorAt(p.pos(), p.pos()+int32(len(name)), "the attribute `"+name+"` is already there")
@@ -848,6 +851,10 @@ func (p *parser) topLevel() Stmt {
 	attrs := p.attrs()
 	pub := false
 	for p.k() == KwPub {
+		if pub {
+			p.skip()
+			continue
+		}
 		p.next()
 		pub = true
 	}
@@ -1132,8 +1139,12 @@ func (p *parser) enumDecl(start int32, attrs []*Attr, pub bool) Stmt {
 		p.next()
 		d.Name = p.name("enum name")
 	}
-	if p.got(KwAs) && p.k() != LBrace {
-		d.Base = p.typ()
+	if p.got(KwAs) {
+		if p.k() == LBrace {
+			p.unexpected("the type of its numbers after `as`")
+		} else {
+			d.Base = p.typ()
+		}
 	}
 	d.LBrace = p.pos()
 	if !p.want(LBrace) {
@@ -1255,6 +1266,9 @@ func (p *parser) typeParams() (out []*Ident, constraints []Expr) {
 			}
 			out = append(out, id)
 			if p.k() == Name && !p.nl() {
+				if t := p.tok(); p.text(t) == id.Name {
+					p.errorAt(t.Pos, t.End, "`"+id.Name+"` is the type parameter itself, and not what it has to be")
+				}
 				constraints = append(constraints, p.typ())
 			}
 			p.joined()
@@ -2189,6 +2203,10 @@ func (p *parser) param(isType, decl bool) *Param {
 				p.peek(2).Kind == Amp && p.peek(3).Kind == RParen) { // shared T &, that V takes for a type
 				break
 			}
+			if q.Mut && p.toks[p.i-1].Kind == k {
+				p.skip()
+				continue
+			}
 			q.Mut = q.Mut || k != KwVolatile
 			if k == KwShared || k == KwAtomic {
 				q.Kind = k
@@ -2622,11 +2640,29 @@ func (p *parser) oneOf(stmt func() Stmt, beside *bool) Stmt {
 		} else if t := p.toks[before]; *beside && ends { // `{ a := 1 a }` gives a
 			p.errorAt(t.Pos, t.End, "unexpected `"+p.describe(t)+"`, expected the end of the line")
 		}
-	} else if len(p.errs) == errs && !ends && k == LBrace { // `f() {`, which has half of what it is
+	} else if len(p.errs) == errs && !ends && (k == LBrace || p.toks[before].NL && p.follows(s)) { // `f() {`, which has half of what it is
 		p.unexpected("the end of the line")
 	}
 	*beside = !ends
 	return s
+}
+
+// follows reports whether a call comes next in the line of s, which gives a name to another: `a := b c(d)`, that V takes for two
+// statements.
+func (p *parser) follows(s Stmt) bool {
+	var x Expr
+	switch s := s.(type) {
+	case *DefineStmt:
+		x = s.Rhs[len(s.Rhs)-1]
+	case *AssignStmt:
+		x = s.Rhs[len(s.Rhs)-1]
+	}
+	switch x.(type) {
+	case *Ident, *Selector:
+		n := p.peek(1)
+		return p.k() == Name && !n.NL && (n.Kind == LParen || n.Kind == Dot)
+	}
+	return false
 }
 
 // isValue reports whether s is only a value, which does nothing by itself, or gives some back.
@@ -2704,6 +2740,13 @@ func (p *parser) anyStmt() Stmt {
 			p.unexpected("the name of a label")
 		}
 		b.Span = p.span(start)
+		switch p.k() {
+		case Semi, RBrace, RParen, EOF:
+		default:
+			if !p.nl() {
+				p.unexpected("the end of the line")
+			}
+		}
 		return b
 	case KwDefer:
 		if p.defers > 0 {
@@ -2929,8 +2972,12 @@ func name(x Expr) *Ident {
 func (p *parser) lhsExpr(appends bool) Expr {
 	start := p.pos()
 	if p.k() == KwShared && p.peek(1).Kind == KwShared && p.peek(2).Kind != Define { // a variable called `shared`
-		p.forgive()
-		p.next()
+		if p.peek(2).Kind == Name {
+			p.skip()
+		} else {
+			p.forgive()
+			p.next()
+		}
 	}
 	switch k := p.k(); k {
 	case KwMut, KwShared, KwStatic, KwVolatile, KwAtomic:
@@ -2940,6 +2987,9 @@ func (p *parser) lhsExpr(appends bool) Expr {
 		mod := p.next()
 		if t := p.tok(); appends && t.Kind == Name && k != KwStatic && k != KwVolatile && p.text(t) == "_" {
 			p.errorAt(mod.Pos, mod.End, "`_` keeps nothing, so it cannot be `"+k.String()+"`")
+		}
+		if k == KwMut && p.k() == KwMut && !p.nl() {
+			p.skip()
 		}
 		x := p.lhsExpr(false)
 		return &MutExpr{exprNode{p.span(start)}, k, x}
