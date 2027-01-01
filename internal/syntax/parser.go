@@ -3079,6 +3079,14 @@ func (p *parser) forStmt(label *Ident) Stmt {
 	if comptime || p.bindingsBefore(KwIn) {
 		f := &ForIn{Label: label, Comptime: comptime}
 		f.Vars = p.bindingList()
+		for _, v := range f.Vars {
+			switch v.Name.Name {
+			case "mut":
+				p.errorAt(v.P, v.E, "the name of a variable is missing after `mut`")
+			case "atomic":
+				p.errorAt(v.P, v.E, "`atomic` is a word of V: give the variable another name")
+			}
+		}
 		p.want(KwIn)
 		p.withHeader(strictHeader, func() {
 			f.X = p.expr(precLowest)
@@ -3096,6 +3104,9 @@ func (p *parser) forStmt(label *Ident) Stmt {
 				first = p.simpleStmt(false)
 			}
 			_, isExpr := first.(*ExprStmt)
+			if d, ok := first.(*DefineStmt); ok && len(d.Vars) == 1 && d.Vars[0].Mut { // V takes it with more of them
+				p.errorAt(d.Vars[0].P, d.Vars[0].P+int32(len("mut")), "the variable of this loop can change already: leave the `mut` out")
+			}
 			if _, isList := first.(*Return); isList {
 				f.Init = first
 				p.unexpected("`in`")

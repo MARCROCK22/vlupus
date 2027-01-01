@@ -277,6 +277,8 @@ fails	dynamic select from User where { name == 'x and y' }
 fails	dynamic select from User where { name == 'x , y' }
 writes	dynamic select from User where { name == 'x order y' }
 refuses	update User set name = 'x from y' where id == 1
+refuses	update User set name = 'zz' where name == 'x from y z'
+writes	update User set name = 'zz' where name == 'from x y'
 refuses	select from User where name == 'x == y z'
 drops	select from User where name == 'a order b'
 drops	select from User where name == 'a limit b'
