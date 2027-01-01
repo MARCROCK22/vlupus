@@ -84,6 +84,71 @@ func (c *checker) notMut(a *syntax.Arg, name string, p *Param) {
 	c.rule(a, Error, "mut-argument", "`"+name+"` does not change this argument, so it cannot be `mut`")
 }
 
+// copyCall reads the arguments of `copy`, which is o, of type f: it takes lists of any type, and a string for one of bytes.
+func (c *checker) copyCall(to, from *syntax.Arg, f *Fn, o *Object) {
+	t := c.value(to.X, nil)
+	if !to.Mut {
+		c.needsMut(to.X, t, "copy", &f.Params[0])
+	} else if id, ok := to.X.(*syntax.Ident); ok && !slices.Contains(c.locked, path(id)) {
+		c.immutable(id, "pass it as `mut`")
+	}
+	elem := elemOf(c.under(deref(c.under(t))))
+	var want Type
+	_, written := from.X.(*syntax.ArrayLit)
+	if written && known(elem) {
+		want = &Array{elem}
+	}
+	at := c.value(from.X, want)
+	c.notMut(from, "copy", &f.Params[1])
+	if c.shares() {
+		c.passedUnlocked(to, &f.Params[0], o)
+		c.printed(from.X)
+	}
+	for _, a := range []struct {
+		x syntax.Expr
+		t Type
+	}{{to.X, t}, {from.X, at}} {
+		if r, ok := a.t.(*Result); ok {
+			c.dropped(a.x, r)
+			return
+		} else if a.t == Void {
+			c.noValue(a.x)
+			return
+		}
+	}
+	if !known(t) || !known(at) && !written || !c.plainlyOrUnsafe() {
+		return
+	}
+	switch u := c.under(deref(c.under(at))); {
+	case elem == nil:
+		if c.holdsNothing(t) {
+			c.rule(to, Error, "mismatch", "`copy` writes into a list, not into `"+c.fmt(settle(t))+"`")
+		}
+	case written: // its elements were read for the other list
+	case u == String:
+		if e := c.under(elem); e != U8 && known(e) {
+			c.rule(from, Error, "mismatch", "a string can only be copied to a list of `u8`, not of `"+c.fmt(elem)+"`")
+		}
+	case elemOf(u) != nil:
+		if c.apartFrom(elem, elemOf(u), 0) {
+			c.rule(from, Error, "mismatch", "`copy` needs lists of the same type: this one holds `"+c.fmt(elemOf(u))+"`, and the other `"+c.fmt(elem)+"`")
+		}
+	case c.holdsNothing(at):
+		c.rule(from, Error, "mismatch", "`copy` takes a list or a string, not `"+c.fmt(settle(at))+"`")
+	}
+}
+
+// holdsNothing reports whether t is the type of a value that has no elements.
+func (c *checker) holdsNothing(t Type) bool {
+	u := c.under(deref(c.under(t)))
+	if n, ok := u.(*Named); ok {
+		o := c.w.decl(c.pkg, n)
+		return o != nil && o.Lang == "" && o.Pkg != c.w.Builtin
+	}
+	_, optional := u.(*Option)
+	return (optional || u == None || u == Voidptr || isValue(u)) && elemOf(u) == nil
+}
+
 // givenAsMut reports the argument a, for a parameter of type t that is `mut`, if it is a struct written there: what
 // the function f changes would be lost.
 func (c *checker) givenAsMut(a *syntax.Arg, t Type, f *Object) {

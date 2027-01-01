@@ -1148,7 +1148,7 @@ func (c *checker) isCast(x syntax.Expr) bool {
 // memberElsewhere reports whether a file that is not compiled here gives t the
 // method name.
 func (c *checker) memberElsewhere(t Type, name string) bool {
-	if _, fixed := deref(c.under(t)).(*Fixed); fixed && c.onlyDynamic(name) {
+	if _, fixed := deref(c.under(t)).(*Fixed); fixed && (name == "free" || c.onlyDynamic(name)) {
 		return c.silent()
 	}
 	return c.silent() || c.anywhere(t, func(h *Package, recv string) bool { return h.declares(recv, name) })

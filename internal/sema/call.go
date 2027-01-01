@@ -414,6 +414,10 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 		}
 		if anyArgument[obj.Name] && obj.Pkg.Name == "builtin" {
 			c.argCount(x, f, name, len(x.Args), false)
+			if obj.Name == "copy" && len(x.Args) == 2 {
+				c.copyCall(x.Args[0], x.Args[1], f, obj)
+				return f.Ret
+			}
 			for i, a := range x.Args {
 				t := c.value(a.X, nil)
 				if r, ok := t.(*Result); ok {
@@ -426,7 +430,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 				} else if i < len(f.Params) && (!f.Variadic || i < len(f.Params)-1) {
 					c.notMut(a, name, &f.Params[i])
 				}
-				if c.shares() && (obj.Name != "copy" || i > 0) {
+				if c.shares() {
 					c.printed(a.X)
 				}
 			}

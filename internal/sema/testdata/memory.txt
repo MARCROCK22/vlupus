@@ -3965,3 +3965,82 @@ fn main() {
 	}
 	println(table)
 }
+-- copy_calls.v --
+module main
+
+struct Board {
+mut:
+	cells []int
+	names []string
+}
+
+
+fn into(mut list []int, other []int, text string) {
+	copy(mut list, other)
+	copy(mut list, text) // ERROR a string can only be copied to a list of `u8`, not of `int`
+}
+
+fn same[T](mut list []T, other []T) {
+	copy(mut list, other)
+}
+
+fn main() {
+	mut list := [1, 2, 3]
+	mut bytes := []u8{len: 3}
+	mut fixed := ['a', 'b']!
+	mut board := Board{}
+	mut number := 1
+	few := [1]
+	big := [i64(1)]
+	text := 'abc'
+	into(mut list, few, text)
+	same(mut list, few)
+	copy(mut list, few)
+	copy(mut list[1..], board.cells)
+	copy(mut list, [1, 2]!)
+	copy(mut bytes, text)
+	copy(mut bytes, [1, 2])
+	copy(mut fixed, ['c'])
+	copy(mut board.names, fixed)
+	copy(mut few, list) // ERROR `few` is immutable: declare it with `mut` to pass it as `mut`
+	copy(mut list, big) // ERROR `copy` needs lists of the same type: this one holds `i64`, and the other `int`
+	copy(mut list, text) // ERROR a string can only be copied to a list of `u8`, not of `int`
+	copy(mut list, ['a']) // ERROR element: expected `int`, not `string`
+	copy(mut list, number) // ERROR `copy` takes a list or a string, not `int`
+	copy(mut list, board) // ERROR `copy` takes a list or a string, not `Board`
+	copy(mut fixed, list) // ERROR `copy` needs lists of the same type: this one holds `int`, and the other `string`
+	copy(mut number, list) // ERROR `copy` writes into a list, not into `int`
+	copy(mut board, list) // ERROR `copy` writes into a list, not into `Board`
+	copy(list, few) // ERROR `copy` changes this argument, so pass it as `mut list`
+	shared common := [1]
+	copy(mut common, few) // ERROR `common` is `shared`: pass it as `mut` in `lock common { ... }`
+	lock common {
+		copy(mut common, few)
+	}
+	println(common) // ERROR `common` is `shared`: read it in `rlock common { ... }`
+}
+-- warned_casts.v --
+module main
+
+type Check = fn () bool
+
+struct Board {
+	cells [3]int
+}
+
+fn main() {
+	n := 1
+	cells := [1, 2, 3]!
+	board := Board{}
+	_ := Check(0) // WARNING a number can only be cast to a function in an `unsafe` block
+	_ := Check(n) // WARNING a number can only be cast to a function in an `unsafe` block
+	_ := unsafe { Check(n) }
+	_ := Check(voidptr(n))
+	_ := &int(cells) // WARNING an array of a fixed length is no pointer: cast the address of its first element
+	_ := voidptr(board.cells) // WARNING an array of a fixed length is no pointer: cast the address of its first element
+	_ := unsafe { &int(cells) }
+	_ := unsafe { &int(&cells[0]) }
+	mut last := [1, 2]!
+	unsafe { last.free() } // ERROR `[2]int` has no field or method `free`
+	println(last.len)
+}

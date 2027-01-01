@@ -508,6 +508,10 @@ func (c *checker) unsafeNone(x syntax.Expr) {
 
 // recast reports the cast x of a value of type from to another type of functions or of lists, where that is no conversion.
 func (c *checker) recast(x *syntax.Call, to, from Type) {
+	if _, ok := c.under(from).(*Fixed); ok && isAddress(c.under(to)) && c.safely() {
+		c.rule(x, Warning, "cast", "an array of a fixed length is no pointer: cast the address of its first element")
+		return
+	}
 	switch t := c.under(to).(type) {
 	case *Option:
 		if f, ok := c.under(t.Elem).(*Fn); ok {
@@ -517,8 +521,10 @@ func (c *checker) recast(x *syntax.Call, to, from Type) {
 			c.recastFunction(x, f, from)
 		}
 	case *Fn:
-		if c.under(from) == None && c.plainlyOrUnsafe() {
+		if u := c.under(from); u == None && c.plainlyOrUnsafe() {
 			c.rule(x, Error, "cast", "`none` is no function: cast it to `?"+c.fmt(to)+"`")
+		} else if isNumber(u) && c.safely() {
+			c.rule(x, Warning, "unsafe", "a number can only be cast to a function in an `unsafe` block")
 		}
 		c.recastFunction(x, t, from)
 	case *Basic:
