@@ -300,7 +300,7 @@ func (c *checker) mixesReferences(one, e syntax.Expr, first, t Type) bool {
 	default:
 		return false
 	}
-	if v := c.variable(e); v != nil && v.Refers() || c.fromInterface(e) || c.fromInterface(one) { // V takes what it refers to
+	if c.refers(e) || c.isHeld(one) { // V takes what it refers to
 		return false
 	}
 	c.errorf(e, "mismatch", "this array holds `"+c.fmt(settle(first))+"`, not `"+c.fmt(settle(t))+"`")
@@ -312,13 +312,13 @@ func (c *checker) notFar(x syntax.Expr, elem, t Type, list *Array) bool {
 	if elem == nil || !isAddress(c.under(elem)) || !known(t) || !c.plainlyOrUnsafe() {
 		return false
 	}
-	if v := c.variable(x); v != nil && v.Refers() || c.fromInterface(x) {
+	if c.refers(x) {
 		return false
 	}
 	p, ok := c.under(elem).(*Pointer)
 	given := t
 	if l, isLit := bare(x).(*syntax.ArrayLit); isLit && !l.Fixed && len(l.Elems) > 0 { // the elements of a list go in one by one
-		if v := c.variable(l.Elems[0]); v != nil && v.Refers() || c.fromInterface(l.Elems[0]) {
+		if c.refers(l.Elems[0]) {
 			return false
 		}
 		if one := c.info.typeOf(l.Elems[0]); ok && known(one) && identical(p.Elem, one) {
@@ -347,7 +347,7 @@ func (c *checker) notFar(x syntax.Expr, elem, t Type, list *Array) bool {
 
 // notAddress reports e, an element of type t of a list of `voidptr`, if it is something else. V makes no reference of it.
 func (c *checker) notAddress(e syntax.Expr, t Type) bool {
-	if !known(t) || !isValue(c.under(t)) || !c.plainlyOrUnsafe() || c.fromInterface(e) {
+	if !known(t) || !isValue(c.under(t)) || !c.plainlyOrUnsafe() || c.isHeld(e) {
 		return false
 	}
 	c.errorf(e, "mismatch", "this array holds `voidptr`, not `"+c.fmt(settle(t))+"`")
@@ -357,14 +357,46 @@ func (c *checker) notAddress(e syntax.Expr, t Type) bool {
 // noAddress is notAddress for x, a value of a map, where V takes functions and 0.
 func (c *checker) noAddress(x syntax.Expr, t Type) bool {
 	u := c.under(t)
-	if _, isFn := u.(*Fn); isFn || !known(t) || !isValue(u) || isNumber(u) && isZeroValue(unwrapUnsafe(x)) || !c.plainlyOrUnsafe() || c.fromInterface(x) {
-		return false
-	}
-	if v := c.variable(x); v != nil && v.Refers() {
+	if _, isFn := u.(*Fn); isFn || !known(t) || !isValue(u) || isNumber(u) && isZeroValue(unwrapUnsafe(x)) || !c.plainlyOrUnsafe() || c.refers(x) {
 		return false
 	}
 	c.errorf(x, "mismatch", "value: expected `voidptr`, not `"+c.fmt(settle(t))+"`")
 	return true
+}
+
+// refers reports whether V makes a reference of x, whose type is that of a value, without `&`.
+func (c *checker) refers(x syntax.Expr) bool {
+	v := c.variable(x)
+	return v != nil && v.Refers() || c.isHeld(x)
+}
+
+// isHeld reports whether V has a reference to x: it is the variable of a loop that changes a list, or what an interface is known
+// to hold. So is what `dump` gives back.
+func (c *checker) isHeld(x syntax.Expr) bool {
+	for {
+		switch y := x.(type) {
+		case *syntax.Paren:
+			x = y.X
+			continue
+		case *syntax.Unsafe:
+			if in := unwrapUnsafe(y); in != x {
+				x = in
+				continue
+			}
+		case *syntax.Builtin:
+			if y.Kind == syntax.KwDump && len(y.Args) == 1 {
+				x = y.Args[0]
+				continue
+			}
+		case *syntax.Ident:
+			if v, _ := c.local(Plain(y.Name)); v != nil && v.ref {
+				return true
+			}
+		case *syntax.If, *syntax.Match:
+			return c.casts > 0
+		}
+		return c.fromInterface(x)
+	}
 }
 
 // isValue reports whether t is the type of something that is not a reference, nor nothing.

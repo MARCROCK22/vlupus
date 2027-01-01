@@ -1290,7 +1290,7 @@ func (c *checker) assignReturn(x syntax.Expr, want, got Type) {
 		}
 		return
 	}
-	if to, wrapped := unwrap(want); to == Voidptr && c.isStruct(got) && !(wrapped && c.isError(got)) && !c.isReference(x) && !c.fromInterface(x) {
+	if to, wrapped := unwrap(want); to == Voidptr && c.isStruct(got) && !(wrapped && c.isError(got)) && !c.isReference(x) && !c.isHeld(x) {
 		c.errorf(x, "mismatch", "return value: expected a pointer, not `"+c.fmt(got)+"`")
 		return
 	}

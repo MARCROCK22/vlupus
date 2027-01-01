@@ -3721,6 +3721,31 @@ fn stored(mut kept Point, from &Point) {
 	println('${to} ${text} ${inner}')
 }
 
+fn dumped(mut points []Point, mut one Point, n Named) {
+	mut list := []&Point{}
+	mut raw := []voidptr{}
+	for mut p in points {
+		mut last := &Point{}
+		last = dump(p)
+		list << dump(p)
+		raw << dump(p)
+		println([&Point{}, dump(p)])
+		println(last)
+		keep := fn [mut p] () {
+			mut inner := []&Point{}
+			inner << dump(p)
+		}
+		keep()
+	}
+	if n is Point {
+		list << dump(n)
+		println([&Point{}, dump(n)])
+	}
+	list << dump(one) // ERROR cannot append `Point` to `[]&Point`: it holds references
+	list << one
+	println(raw.len)
+}
+
 fn held(n Named) {
 	mut list := []&Point{}
 	mut raw := []voidptr{}
@@ -3744,6 +3769,8 @@ fn main() {
 	literals()
 	mut p := Point{}
 	stored(mut p, &Point{})
+	mut points := [p]
+	dumped(mut points, mut p, p)
 }
 -- generic_closures.v --
 module main

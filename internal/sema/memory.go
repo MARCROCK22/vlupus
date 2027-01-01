@@ -685,6 +685,9 @@ func (c *checker) withoutPlace(a *syntax.Arg, t Type, inC bool) bool {
 			return false
 		}
 	default:
+		if _, isDump := x.(*syntax.Builtin); isDump && c.isHeld(x) {
+			return false
+		}
 		if c.lasts(x) {
 			_, o := c.declOf(c.under(t))
 			if _, named := c.under(t).(*Named); !inC || named && (o == nil || o.Kind == StructObj) {

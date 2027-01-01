@@ -110,7 +110,7 @@ func (c *checker) byReference(x syntax.Expr, to, from Type, what string) bool {
 			return true
 		}
 	}
-	return c.isReference(x) || c.fromInterface(x)
+	return c.isReference(x) || c.isHeld(x)
 }
 
 func isListType(x syntax.Expr) bool { _, ok := x.(*syntax.ArrayType); return ok }
