@@ -211,6 +211,7 @@ type checker struct {
 	reading   []bool            // which of them can only be read
 	locks     int               // how many of those statements there are
 	sharing   bool              // a variable that is `shared` was seen
+	farther   bool              // a variable of a loop that is `far` was seen
 	loops     int               // nesting of loops inside the function
 	labels    []*Object         // those of the loops around, the innermost last
 	unsafe    int               // nesting of unsafe blocks, where anything can be changed
@@ -1274,6 +1275,7 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 		}
 		ret := c.params(d.Params, d.Ret)
 		c.signature(d, ret)
+		c.mutParams(d)
 		if d.Receiver != nil && GivesPage(ret) {
 			has := func(p *syntax.Param) bool { return c.isContext(p, ret.(*Named)) }
 			if o, _ := c.local("ctx"); o == nil && !has(d.Receiver) && !slices.ContainsFunc(d.Params, has) {

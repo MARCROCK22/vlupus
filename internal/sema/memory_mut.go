@@ -1,0 +1,378 @@
+package sema
+
+import (
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/MARCROCK22/vlupus/internal/syntax"
+)
+
+// This file has what V asks of `mut`: what can change, and where the word has to be, or cannot.
+
+// mutParams reports the parameters of a function that are `mut` although what they get is a copy.
+func (c *checker) mutParams(d *syntax.FnDecl) {
+	for i, p := range d.Params {
+		if !p.Mut || p.Kind == syntax.KwShared || c.silent() || c.unit.File.Translated {
+			continue
+		}
+		var t Type
+		if p.Name != nil && p.Name.Name != "_" {
+			if o, _ := c.local(Plain(p.Name.Name)); o != nil {
+				t = o.Type
+			}
+		} else {
+			t = c.typQuietly(p.Type)
+		}
+		in := t
+		for {
+			of, wrapped := unwrap(in)
+			if !wrapped {
+				break
+			}
+			in = of
+		}
+		switch b := in.(type) {
+		case *Basic:
+			if !isNumber(b) && b != String && b != Bool && b != Rune && b != Char {
+				continue
+			}
+		case *Chan, *Fn:
+		default:
+			continue
+		}
+		if strings.Contains(filepath.ToSlash(c.unit.Path), "/vlib/v/") {
+			return // V does not ask it of its own compiler
+		}
+		if i == 0 || p.Type != d.Params[i-1].Type || !d.Params[i-1].Mut {
+			c.rule(p.Type, Error, "mut-parameter", "a `"+c.fmt(t)+"` is copied, so this parameter cannot be `mut`: return the new value instead")
+		}
+	}
+}
+
+// notMut reports the argument a if it is `mut` for a parameter that does not change it.
+func (c *checker) notMut(a *syntax.Arg, name string, p *Param) {
+	if !a.Mut || p.Mut || len(c.tparams) > 0 || c.silent() || !strings.HasPrefix(c.unit.File.Src[a.Pos():], "mut") {
+		return
+	}
+	c.rule(a, Error, "mut-argument", "`"+name+"` does not change this argument, so it cannot be `mut`")
+}
+
+// givenAsMut reports the argument a, for a parameter of type t that is `mut`, if it is a struct written there: what
+// the function f changes would be lost.
+func (c *checker) givenAsMut(a *syntax.Arg, t Type, f *Object) {
+	lit, ok := a.X.(*syntax.StructLit)
+	if !ok || !a.Mut || f == nil || !c.plainlyOrUnsafe() || !c.isStruct(deref(c.under(t))) {
+		return
+	}
+	d, ok := f.Node.(*syntax.FnDecl)
+	if !ok || len(d.TypeParams) > 0 || d.Receiver != nil && len(receiverIdents(d)) > 0 {
+		return // V does not mind it in generic functions
+	}
+	if _, isMap := lit.Type.(*syntax.MapType); !isMap {
+		c.rule(a, Error, "mut-argument", "what changes in a value that is written here is lost: keep it in a `mut` variable before")
+	}
+}
+
+// plainlyOrUnsafe is plainly for what an `unsafe` block does not change.
+func (c *checker) plainlyOrUnsafe() bool { return len(c.tparams) == 0 && !c.silent() }
+
+// unchangeable reports x, that a method called name changes, if it is a value that is in no variable.
+func (c *checker) unchangeable(x syntax.Expr, name string) {
+	if c.unit.File.Translated || !known(c.info.typeOf(x)) {
+		return
+	}
+	if _, broken := x.(*syntax.BadExpr); !broken {
+		c.rule(x, Error, "immutable", "`"+name+"` changes this, which is in no variable: keep it in a `mut` one before")
+	}
+}
+
+// fixedFields reports a change to something in fields that were not declared `mut`. V looks at each of them.
+func (c *checker) fixedFields(x syntax.Expr) {
+	if c.unchecked() || c.unit.File.Translated {
+		return
+	}
+	for {
+		switch y := x.(type) {
+		case *syntax.Index:
+			x = y.X
+			continue
+		case *syntax.Selector:
+			if len(c.locked) > 0 && c.inLocked(y) {
+				return
+			}
+			if o := c.fieldAt(y); o != nil && !o.Mut && o.Lang == "" {
+				c.fixedField(y, o)
+			}
+			x = y.X
+			continue
+		}
+		return
+	}
+}
+
+// inLocked reports whether x is a part of something that is locked.
+func (c *checker) inLocked(x syntax.Expr) bool {
+	for _, p := range c.locked {
+		if q := path(x); q == p || strings.HasPrefix(q, p) && (q[len(p)] == '.' || q[len(p)] == '[') {
+			return true
+		}
+	}
+	return false
+}
+
+func (c *checker) fixedField(s *syntax.Selector, f *Object) {
+	o := f.Owner
+	if o == nil || o.Lang != "" || o.Pkg == c.w.Builtin || o.inline() {
+		return
+	}
+	switch o.Kind {
+	case StructObj:
+		if c.promoted(s, o) {
+			return
+		}
+	case InterfaceObj:
+	default:
+		return
+	}
+	c.errorf(s.Sel, "immutable", "field `"+f.Name+"` is immutable: declare it after `mut:` in `"+o.Name+"`")
+}
+
+// partOf returns what x is a part of.
+func partOf(x syntax.Expr) syntax.Expr {
+	for {
+		switch y := x.(type) {
+		case *syntax.Paren:
+			x = y.X
+		case *syntax.Selector:
+			x = y.X
+		case *syntax.Index:
+			x = y.X
+		default:
+			return x
+		}
+	}
+}
+
+// changedInLoop reports a loop that changes the elements of x with v, if they are of something immutable. V does not mind when
+// x is an element itself, or the result of a call.
+func (c *checker) changedInLoop(v *syntax.Binding, x syntax.Expr, t Type) {
+	if !c.plainlyOrUnsafe() || c.unit.File.Translated {
+		return
+	}
+	if c.under(t) == String {
+		c.rule(v, Error, "immutable", "a string cannot change, so the variable for its bytes cannot be `mut`")
+		return
+	}
+	var variable *Object
+	switch y := partOf(x).(type) {
+	case *syntax.Ident:
+		variable, _ = c.local(Plain(y.Name))
+		if variable == nil || variable.Mut || variable.Magic || len(c.locked) > 0 && (slices.Contains(c.locked, y.Name) || c.inLocked(x)) {
+			return // V lets the lists of constants change here
+		}
+	case *syntax.Unary:
+		if y.Op == syntax.Star {
+			return
+		}
+	}
+	direct, row := true, false // whether it is no slice yet, and an element with a list of its own
+	for {
+		switch y := x.(type) {
+		case *syntax.Paren:
+			x = y.X
+			continue
+		case *syntax.OrExpr:
+			x = y.X
+			continue
+		case *syntax.Index:
+			from := c.base(c.info.typeOf(y.X))
+			if len(y.Args) == 1 {
+				if _, slice := y.Args[0].(*syntax.Range); slice {
+					if _, fixed := from.(*Fixed); fixed && !direct && !row {
+						return
+					}
+					direct = false
+					x = y.X
+					continue
+				}
+			}
+			if direct {
+				return
+			}
+			switch c.base(c.info.typeOf(y)).(type) {
+			case *Array, *Map:
+				row = true
+			}
+			x = y.X
+			continue
+		}
+		break
+	}
+	const lost = "the elements of a list that is written here are lost: keep it in a `mut` variable before"
+	switch y := x.(type) {
+	case *syntax.Ident:
+		c.errorf(y, "immutable", "`"+Plain(y.Name)+"` is immutable: declare it with `mut` to change its elements")
+	case *syntax.Selector:
+		if variable != nil {
+			c.errorf(partOf(y), "immutable", "`"+variable.Name+"` is immutable: declare it with `mut` to change its elements")
+		} else if c.isStruct(deref(c.under(c.info.typeOf(y.X)))) {
+			c.rule(y, Error, "immutable", "`"+y.Sel.Name+"` is of a value that is in no variable: keep it in a `mut` one before")
+		}
+	case *syntax.ArrayLit:
+		c.rule(y, Error, "immutable", lost)
+	case *syntax.MapLit:
+		c.rule(y, Error, "immutable", strings.Replace(lost, "elements of a list", "values of a map", 1))
+	case *syntax.StructLit:
+		if _, isList := y.Type.(*syntax.ArrayType); isList {
+			c.rule(y, Error, "immutable", lost)
+		}
+	}
+}
+
+// constantOf reports s if it is a constant of another module.
+func (c *checker) constantOf(s *syntax.Selector, action string) {
+	if len(c.tparams) > 0 || c.unit.File.Translated {
+		return
+	}
+	for i := len(c.info.uses) - 1; i >= 0 && c.info.uses[i].Span.Pos() >= s.Pos(); i-- {
+		if u := &c.info.uses[i]; u.Span.End() == s.End() {
+			if u.Obj != nil && u.Obj.Kind == ConstObj {
+				c.rule(s, Error, "immutable", "cannot "+strings.Replace(action, " it", " constant `"+c.text(s)+"`", 1))
+			}
+			return
+		}
+	}
+}
+
+// holdsLists reports whether a copy of the struct n has lists or maps in common with it.
+func (c *checker) holdsLists(n *Named) bool {
+	o := c.w.decl(c.pkg, n)
+	if o == nil || o.Kind != StructObj || o.Lang != "" {
+		return false
+	}
+	return slices.ContainsFunc(c.w.info(o).fields, func(f *Object) bool {
+		switch c.under(f.Type).(type) {
+		case *Array, *Map:
+			return true
+		}
+		return false
+	})
+}
+
+// castsAsMut reports the part of a condition that casts a `mut` variable with an interface without saying `mut`. yes and no
+// tell whether V casts it where the condition holds and where it does not.
+func (c *checker) castsAsMut(x syntax.Expr, yes, no bool) {
+	for {
+		switch y := x.(type) {
+		case *syntax.Paren:
+			x = y.X
+			continue
+		case *syntax.Unary:
+			if y.Op != syntax.Not {
+				return
+			}
+			x, yes, no = y.X, no, yes
+			continue
+		case *syntax.Binary:
+			switch y.Op {
+			case syntax.AndAnd:
+				x, no = y.Y, false
+				continue
+			case syntax.OrOr:
+				x, yes = y.Y, false
+				continue
+			case syntax.KwIs:
+				if yes {
+					c.castAsMut(y)
+				}
+			case syntax.NotIs:
+				if no {
+					c.castAsMut(y)
+				}
+			}
+		}
+		return
+	}
+}
+
+func (c *checker) castAsMut(x *syntax.Binary) {
+	if !c.plainlyOrUnsafe() || c.interfaceOf(c.info.typeOf(x.X)) == nil {
+		return
+	}
+	id, ok := partOf(x.X).(*syntax.Ident)
+	if !ok {
+		return
+	}
+	o, _ := c.local(Plain(id.Name))
+	if o == nil || !o.Mut || o.Magic || c.interfaceOf(o.Type) == nil {
+		return
+	}
+	if to := c.typQuietly(x.Y); !known(to) || to == None || c.interfaceOf(to) != nil {
+		return
+	}
+	c.rule(x.X, Error, "mut-cast", "`"+o.Name+"` can change, so this has to be `mut "+c.text(x.X)+" "+x.Op.String()+" "+c.text(x.Y)+"`")
+}
+
+// typQuietly is typ for a type that was read before.
+func (c *checker) typQuietly(x syntax.Expr) Type {
+	info, outer := c.info, c.env.c
+	c.info, c.env.c = nil, nil
+	c.mute++
+	t := c.typ(x)
+	c.mute--
+	c.info, c.env.c = info, outer
+	return t
+}
+
+// interfaceOf returns the interface that t is, or refers to, nil if it is something else.
+func (c *checker) interfaceOf(t Type) *Object {
+	n, ok := deref(c.under(t)).(*Named)
+	if !ok {
+		return nil
+	}
+	if o := c.w.decl(c.pkg, n); o != nil && o.Kind == InterfaceObj {
+		return o
+	}
+	return nil
+}
+
+// holdsConstant reports x, a constant with a list or a map, that is given to a field that can change it.
+func (c *checker) holdsConstant(x syntax.Expr, f *Object) {
+	id, ok := x.(*syntax.Ident)
+	if !ok || f == nil || !f.Mut || !c.safely() {
+		return
+	}
+	what := "map"
+	switch c.under(f.Type).(type) {
+	case *Array:
+		what = "list"
+	case *Map:
+	default:
+		return
+	}
+	if o, _ := c.local(Plain(id.Name)); o != nil {
+		return
+	}
+	if o := c.lookupQuiet(Plain(id.Name)); o != nil && o.Kind == ConstObj {
+		c.rule(x, Error, "copy", "the field can change the "+what+" of the constant `"+o.Name+"`: use `"+o.Name+".clone()`")
+	}
+}
+
+// lendsConstant reports x, that is kept in a list, if it is a reference to a constant.
+func (c *checker) lendsConstant(x syntax.Expr) {
+	u, ok := x.(*syntax.Unary)
+	if !ok || u.Op != syntax.Amp || !c.plainlyOrUnsafe() {
+		return
+	}
+	id, ok := bare(u.X).(*syntax.Ident)
+	if !ok {
+		return
+	}
+	if o, _ := c.local(Plain(id.Name)); o != nil {
+		return
+	}
+	if o := c.lookupQuiet(Plain(id.Name)); o != nil && o.Kind == ConstObj {
+		c.rule(id, Error, "immutable", "a constant such as `"+o.Name+"` cannot have a reference that is kept")
+	}
+}

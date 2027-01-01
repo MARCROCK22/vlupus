@@ -483,8 +483,10 @@ func (c *checker) ident(x *syntax.Ident) Type {
 		return &typeValue{b}
 	}
 	o := c.lookup(name)
-	if script := strings.HasSuffix(c.unit.Path, ".vsh"); o != nil && c.pkg != o.Pkg && (o.Pkg == c.w.Builtin || script && x != c.callee) {
-		if m, im := c.module(name); im != nil { // an import comes before what builtin has, or os in a script
+	if script := strings.HasSuffix(c.unit.Path, ".vsh"); o != nil && (c.pkg != o.Pkg && (o.Pkg == c.w.Builtin || script && x != c.callee) ||
+		c.pkg == o.Pkg && o.Unit != c.unit && strings.HasPrefix(c.unit.File.Src[x.End():], ".")) {
+		// an import comes before what builtin has, or os in a script, and before the names of other files if a dot follows
+		if m, im := c.module(name); im != nil {
 			c.useModule(x, m, im)
 			return m
 		}
@@ -1507,10 +1509,13 @@ func (c *checker) postfix(x *syntax.Postfix) Type {
 	case syntax.Inc, syntax.Dec:
 		c.target(x.X, x.Op)
 		c.mutable(x.X, "change it")
+		c.fixedFields(x.X)
 		if c.shares() {
 			c.changesUnlocked(x.X, stepped)
 		}
-		c.movesBy(x, x.X, x.Op, t, nil)
+		if !c.unfollowed(x.X, t, true) {
+			c.movesBy(x, x.X, x.Op, t, nil)
+		}
 		if u := c.under(t); u == String || u == Bool || waited(u) {
 			c.errorf(x, "operand", "`"+x.Op.String()+"` needs a number, not `"+c.fmt(t)+"`")
 		}
@@ -2128,6 +2133,7 @@ func (c *checker) fieldValue(f *syntax.Arg, n *Named, infer *inferred, arg bool)
 		if !arg || null(f.X) == "" || !isAddress(c.under(m.Type)) {
 			c.assign(f.X, m.Type, got, "field `"+m.Name+"`")
 		}
+		c.holdsConstant(f.X, m.Obj)
 		return got, m.Obj
 	}
 	c.value(f.X, nil)
@@ -2336,7 +2342,7 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 		c.useAs(v.Name, o, t)
 		if !near && !o.Magic {
 			c.errorf(v.Name, "capture", "`"+o.Name+"` is not visible in this function: capture it with `fn ["+o.Name+"] (...)`")
-		} else if v.Mut && !o.Mut && !o.Magic && len(c.tparams) == 0 {
+		} else if v.Mut && !o.Mut && !o.Magic && c.given == nil && c.raw == nil {
 			c.errorf(v.Name, "immutable", "`"+o.Name+"` is immutable: declare it with `mut` to capture it as `mut`")
 		}
 		inner := *o
@@ -2625,6 +2631,7 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 		c.operandBool(last, x.Op, asked && last == x.X)
 		s := c.open(syntax.Span{P: int32(chain[0].Y.Pos()), E: int32(x.End())})
 		for _, b := range chain {
+			c.castsAsMut(last, x.Op == syntax.AndAnd, x.Op == syntax.OrOr)
 			c.narrow(c.casting(last, x.Op == syntax.AndAnd), last.End())
 			last = b.Y
 			c.operandBool(last, x.Op, asked && b == x)
@@ -2813,6 +2820,9 @@ func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type, asked bool) Type {
 	} else if right {
 		c.mustUnwrap(x.Y, r)
 		rt = r.Elem
+	}
+	if c.farther && !c.unfollowed(x.X, lt, false) {
+		c.unfollowed(x.Y, rt, false)
 	}
 	if x.Op >= syntax.Eq && x.Op <= syntax.Ge {
 		l, r := isOption(lt), isOption(rt)

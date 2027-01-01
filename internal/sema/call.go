@@ -272,22 +272,32 @@ func (c *checker) isContext(p *syntax.Param, page *Named) bool {
 
 // mutableReceiver reports a call that changes a variable declared without `mut`.
 func (c *checker) mutableReceiver(x syntax.Expr, m *Member) {
-	if c.silent() || len(c.tparams) > 0 {
+	if c.silent() {
 		return
+	}
+	if len(c.tparams) > 0 { // V only looks at variables there
+		if _, ok := x.(*syntax.Ident); !ok || m.Obj != nil && (len(m.Obj.TypeParams()) > 0 || m.Obj.Owner != nil && m.Obj.Owner.Kind == InterfaceObj) {
+			return
+		}
+		if n, ok := deref(c.under(c.info.typeOf(x))).(*Named); ok && (m.Obj == nil || len(n.Args) > 0) {
+			return // the methods of flags have no declaration
+		}
 	}
 	if (m.Name == "delete" || m.Name == "clear") && c.locksMap(x) {
 		return
 	}
 	unsafe := c.unsafe > 0
+	written := !unsafe // whether V looks at a value that is in no variable
 	if m.Obj != nil {
-		if n, ok := c.w.OwnerOf(m.Obj).(*Named); ok && n.Name == "array" { // and not one such as strings.Builder
+		if c.ofArray(m.Obj) { // and not one such as strings.Builder
+			written = true
 			if _, raw := c.under(c.info.typeOf(x)).(*Named); raw || !changesArray[m.Name] {
 				return // builtin has the struct itself
 			}
 			unsafe = unsafe && m.Name == "sort" // V only lets this one change it then
 		}
 	}
-	for !unsafe && !slices.Contains(c.locked, path(x)) {
+	for !slices.Contains(c.locked, path(x)) {
 		switch t := x.(type) { // V changes what they have in its place
 		case *syntax.Paren:
 			x = t.X
@@ -298,8 +308,17 @@ func (c *checker) mutableReceiver(x syntax.Expr, m *Member) {
 		case *syntax.OrExpr:
 			x = t.X
 			continue
+		case *syntax.Unary:
+			if t.Op == syntax.Amp {
+				x = t.X
+				continue
+			}
 		}
-		if _, ok := c.under(c.info.typeOf(x)).(*Pointer); ok && m.Obj != nil { // and not a method of the flags
+		t := c.under(c.info.typeOf(x))
+		if in, wrapped := unwrap(t); wrapped {
+			t = c.under(in)
+		}
+		if _, ok := t.(*Pointer); ok && m.Obj != nil { // and not a method of the flags
 			return // a method can change what it refers to, but an assignment cannot
 		}
 		switch t := x.(type) {
@@ -308,14 +327,42 @@ func (c *checker) mutableReceiver(x syntax.Expr, m *Member) {
 				return
 			}
 		case *syntax.Selector:
+			switch c.info.typeOf(t.X).(type) {
+			case *moduleRef:
+				if !unsafe {
+					c.constantOf(t, "call `"+m.Name+"` on it")
+				}
+				return
+			case *typeValue: // a value of an enum
+				if written {
+					c.unchangeable(x, m.Name)
+				}
+				return
+			}
 			x = t.X
 		case *syntax.Ident:
-			c.immutable(t, "call `"+m.Name+"` on it")
+			if !unsafe {
+				c.immutable(t, "call `"+m.Name+"` on it")
+			}
 			return
+		case *syntax.Unary:
+			if t.Op != syntax.Star {
+				return
+			}
+			x = t.X
 		default:
+			if written {
+				c.unchangeable(x, m.Name)
+			}
 			return
 		}
 	}
+}
+
+// ofArray reports whether m is a method of all arrays.
+func (c *checker) ofArray(m *Object) bool {
+	n, ok := c.w.OwnerOf(m).(*Named)
+	return ok && n.Name == "array"
 }
 
 // changesArray has the methods of arrays that V refuses to call on an array
@@ -367,6 +414,8 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 				}
 				if i < len(f.Params) && f.Params[i].Mut && !a.Mut {
 					c.needsMut(a.X, t, name, &f.Params[i])
+				} else if i < len(f.Params) && (!f.Variadic || i < len(f.Params)-1) {
+					c.notMut(a, name, &f.Params[i])
 				}
 				if c.shares() && (obj.Name != "copy" || i > 0) {
 					c.printed(a.X)
@@ -548,6 +597,13 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 			pt = hint(p.Type, false)
 		}
 		pos++
+		if a.Mut && p != nil && !foreign {
+			if p.Mut {
+				c.givenAsMut(a, pt, obj)
+			} else if (!f.Variadic || p != &f.Params[len(f.Params)-1]) && (obj == nil || !c.ofArray(obj) && obj.Name != "try_pop") { // V changes this one
+				c.notMut(a, name, p)
+			}
+		}
 		if p != nil && obj != nil && c.shares() && c.passedUnlocked(a, p, obj) {
 			continue
 		}
@@ -699,7 +755,7 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 	if p.Mut && !a.Mut {
 		c.needsMut(a.X, at, name, p)
 	} else if id, ok := a.X.(*syntax.Ident); a.Mut && ok { // V does not mind what a field or an element is of
-		if len(c.tparams) == 0 && !slices.Contains(c.locked, path(id)) { // `unsafe` does not help
+		if (p.Mut || len(c.tparams) == 0) && !slices.Contains(c.locked, path(id)) { // `unsafe` does not help
 			c.immutable(id, "pass it as `mut`")
 		}
 	}

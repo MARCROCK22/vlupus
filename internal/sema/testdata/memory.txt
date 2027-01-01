@@ -1123,3 +1123,475 @@ fn main() {
 	calls(P{})
 	values()
 }
+-- mut_parameters.v --
+struct Point {
+mut:
+	x int
+}
+
+type Count = int
+
+type Work = fn ()
+
+fn number(mut n int) { // ERROR a `int` is copied, so this parameter cannot be `mut`: return the new value instead
+	n = 1
+}
+
+fn text(n int, mut s string) { // ERROR a `string` is copied, so this parameter cannot be `mut`: return the new value instead
+	s = 'a'
+}
+
+fn channel(mut c chan int) { // ERROR a `chan int` is copied, so this parameter cannot be `mut`: return the new value instead
+	c <- 1
+}
+
+fn perhaps(mut n ?int) { // ERROR a `?int` is copied, so this parameter cannot be `mut`: return the new value instead
+	n = 1
+}
+
+fn unnamed(mut _ bool) {} // ERROR a `bool` is copied, so this parameter cannot be `mut`: return the new value instead
+
+fn (p Point) add(mut by f64) { // ERROR a `f64` is copied, so this parameter cannot be `mut`: return the new value instead
+	by += p.x
+}
+
+fn calls(mut f fn ()) { // ERROR a `fn ()` is copied, so this parameter cannot be `mut`: return the new value instead
+	f()
+}
+
+fn accepted(mut p Point, mut l []int, mut m map[string]int, mut f [2]int, mut c Count, mut w Work, mut o ?Point) {
+	p.x = 1
+	l << 1
+	m['a'] = 1
+	f[0] = 1
+	c = 1
+	w = fn () {}
+	o = Point{}
+}
+
+fn main() {
+}
+-- mut_arguments.v --
+struct Point {
+mut:
+	x int
+	l []int
+}
+
+fn (p Point) far(q &Point) bool {
+	return p.x == q.x
+}
+
+fn change(mut p Point) {
+	p.x = 1
+}
+
+fn fill(mut l []int) {
+	l << 1
+}
+
+fn read(p Point) int {
+	return p.x
+}
+
+fn look(p &Point) int {
+	return p.x
+}
+
+fn rest(ps ...Point) int {
+	return ps.len
+}
+
+fn apply(f fn (p Point) int) int {
+	return f(Point{})
+}
+
+fn main() {
+	mut p := Point{}
+	q := Point{}
+	mut l := [1]
+	change(mut p)
+	change(mut q) // ERROR `q` is immutable: declare it with `mut` to pass it as `mut`
+	change(mut Point{}) // ERROR what changes in a value that is written here is lost: keep it in a `mut` variable before
+	fill(mut l)
+	fill(mut p.l)
+	fill(mut q.l)
+	read(mut p) // ERROR `read` does not change this argument, so it cannot be `mut`
+	look(mut p) // ERROR `look` does not change this argument, so it cannot be `mut`
+	rest(p, mut p)
+	p.far(mut p) // ERROR `p.far` does not change this argument, so it cannot be `mut`
+	println(mut p) // ERROR `println` does not change this argument, so it cannot be `mut`
+	f := read
+	f(mut p) // ERROR `f` does not change this argument, so it cannot be `mut`
+	apply(read)
+	unsafe {
+		change(mut q) // ERROR `q` is immutable: declare it with `mut` to pass it as `mut`
+		read(mut p) // ERROR `read` does not change this argument, so it cannot be `mut`
+	}
+}
+-- changed_values.v --
+import os
+
+struct Inner {
+	fixed int
+mut:
+	n int
+}
+
+struct Outer {
+	l     []int
+	inner Inner
+	ref   &Inner = unsafe { nil }
+mut:
+	own Inner
+	m   map[string]Inner
+}
+
+fn (mut i Inner) step() {
+	i.n++
+}
+
+fn (i Inner) read() int {
+	return i.n
+}
+
+interface Stepped {
+	n int
+mut:
+	step()
+}
+
+@[flag]
+enum Flags {
+	a
+	b
+}
+
+const numbers = [1, 2]
+
+const names = {
+	'a': 1
+}
+
+const first = Inner{}
+
+fn made() Inner {
+	return Inner{}
+}
+
+fn list() []int {
+	return [2, 1]
+}
+
+fn parameter(n int, o Outer, l []int, i Stepped) {
+	n = 1 // ERROR `n` is immutable: declare it with `mut` to assign to it
+	n++ // ERROR `n` is immutable: declare it with `mut` to change it
+	o.own.n = 1 // ERROR `o` is immutable: declare it with `mut` to assign to it
+	l << 1 // ERROR `l` is immutable: declare it with `mut` to append to it
+	l[0] = 1 // ERROR `l` is immutable: declare it with `mut` to assign to it
+	i.step() // ERROR `i` is immutable: declare it with `mut` to call `step` on it
+}
+
+fn main() {
+	mut o := Outer{}
+	o.l << 1 // ERROR field `l` is immutable: declare it after `mut:` in `Outer`
+	o.l[0] = 1 // ERROR field `l` is immutable: declare it after `mut:` in `Outer`
+	o.inner.n = 1 // ERROR field `inner` is immutable: declare it after `mut:` in `Outer`
+	o.inner.n++ // ERROR field `inner` is immutable: declare it after `mut:` in `Outer`
+	o.own.fixed = 2 // ERROR field `fixed` is immutable: declare it after `mut:` in `Inner`
+	o.own.n = 2
+	o.m['a'].n = 1
+	o.own.step()
+	fixed := Outer{}
+	fixed.own.step() // ERROR `fixed` is immutable: declare it with `mut` to call `step` on it
+	fixed.own.read()
+	numbers << 3 // ERROR cannot append to constant `numbers`
+	numbers[0] = 1 // ERROR cannot assign to constant `numbers`
+	names['b'] = 2 // ERROR cannot assign to constant `names`
+	first.n = 1 // ERROR cannot assign to constant `first`
+	first.step() // ERROR cannot call `step` on constant `first`
+	os.args << 'a' // ERROR cannot append to constant `os.args`
+	os.path_separator = '/' // ERROR cannot assign to constant `os.path_separator`
+	made().step() // ERROR `step` changes this, which is in no variable: keep it in a `mut` one before
+	list().sort() // ERROR `sort` changes this, which is in no variable: keep it in a `mut` one before
+	list().clear() // ERROR `clear` changes this, which is in no variable: keep it in a `mut` one before
+	Inner{}.step() // ERROR `step` changes this, which is in no variable: keep it in a `mut` one before
+	made = fn () Inner { // ERROR `made` is a function: it cannot be changed
+		return Inner{
+			n: 1
+		}
+	}
+	flags := Flags.a
+	flags.set(.b) // ERROR `flags` is immutable: declare it with `mut` to call `set` on it
+	mut changing := Flags.a
+	changing.set(.b)
+	unsafe {
+		fixed.own.n = 1
+		numbers[0] = 1 // ERROR cannot assign to constant `numbers`
+	}
+	parameter(1, o, [1], o.own)
+}
+-- changed_loops.v --
+struct Row {
+	fixed []int
+mut:
+	l []int
+}
+
+const numbers = [1, 2]
+
+fn made() []int {
+	return [1]
+}
+
+fn change(mut rows []Row, still []Row) {
+	for mut row in rows {
+		row.l << 1
+		for mut n in row.l {
+			n = 2
+		}
+	}
+	for mut row in still { // ERROR `still` is immutable: declare it with `mut` to change its elements
+		row.l << 1
+	}
+}
+
+fn main() {
+	mut l := [1, 2]
+	still := [1, 2]
+	row := Row{}
+	mut m := {
+		'a': 1
+	}
+	letters := 'ab'
+	for mut n in l {
+		n++
+		(n)++ // ERROR `n` is a reference to the element here: write `*n`
+		(n) += 1 // ERROR `n` is a reference to the element here: write `*n`
+	}
+	for mut n in still { // ERROR `still` is immutable: declare it with `mut` to change its elements
+		n = 1
+	}
+	for mut n in still[..1] { // ERROR `still` is immutable: declare it with `mut` to change its elements
+		n = 1
+	}
+	for mut n in row.l { // ERROR `row` is immutable: declare it with `mut` to change its elements
+		n = 1
+	}
+	for mut n in made() {
+		n = 1
+	}
+	for mut n in [1, 2] { // ERROR the elements of a list that is written here are lost: keep it in a `mut` variable before
+		n = 1
+	}
+	for _, mut n in { // ERROR the values of a map that is written here are lost: keep it in a `mut` variable before
+		'a': 1
+	} {
+		n = 1
+	}
+	for _, mut n in m {
+		n = n + 1
+	}
+	for mut b in letters { // ERROR a string cannot change, so the variable for its bytes cannot be `mut`
+		println(b)
+	}
+	mut far := &l
+	for mut n in far {
+		n = 1 + n // ERROR `n` is a reference to the element here: write `*n`
+	}
+	for mut n in far {
+		n++ // ERROR `n` is a reference to the element here: write `*n`
+	}
+	for mut n in far {
+		println(n == 1) // ERROR `n` is a reference to the element here: write `*n`
+		println(*n + 1)
+	}
+	for mut n in *far {
+		n = 1 + n
+	}
+	mut same := &m
+	for _, mut n in same {
+		n += 1 // ERROR `n` is a reference to the element here: write `*n`
+	}
+	for n in 0 .. 3 {
+		n = 1 // ERROR `n` is immutable: declare it with `mut` to assign to it
+	}
+	for i := 0; i < 3; i++ {
+		i += 1
+	}
+	mut rows := [Row{}]
+	change(mut rows, rows)
+}
+-- mut_casts.v --
+interface Shape {
+	area() int
+mut:
+	side int
+}
+
+struct Square {
+mut:
+	side int
+}
+
+fn (s Square) area() int {
+	return s.side * s.side
+}
+
+fn (mut s Square) grow() {
+	s.side++
+}
+
+fn failed() IError {
+	return error('a')
+}
+
+fn main() {
+	mut shape := Shape(Square{})
+	still := Shape(Square{})
+	if shape is Square { // ERROR `shape` can change, so this has to be `mut shape is Square`
+		println(shape.side)
+	}
+	if mut shape is Square {
+		shape.grow()
+	}
+	if shape !is Square {
+		println('no')
+	}
+	if shape !is Square { // ERROR `shape` can change, so this has to be `mut shape !is Square`
+		println('no')
+	} else {
+		println(shape.side)
+	}
+	if shape is Square && shape.side == 1 { // ERROR `shape` can change, so this has to be `mut shape is Square`
+		println('one')
+	}
+	if shape !is Square || shape.side == 1 { // ERROR `shape` can change, so this has to be `mut shape !is Square`
+		println('one')
+	}
+	if still is Square {
+		println(still.side)
+	}
+	square := shape is Square
+	mut err := failed()
+	if err is none {
+		println(square)
+	}
+	for shape is Square { // ERROR `shape` can change, so this has to be `mut shape is Square`
+		break
+	}
+}
+-- kept_constants.v --
+struct Settings {
+mut:
+	list  []int
+	table map[string]int
+	n     int
+}
+
+struct Fixed {
+	list []int
+}
+
+const numbers = [1, 2]
+
+const names = {
+	'a': 1
+}
+
+const count = 1
+
+const settings = Settings{}
+
+fn main() {
+	mut s := Settings{
+		list: numbers // ERROR the field can change the list of the constant `numbers`: use `numbers.clone()`
+		table: names // ERROR the field can change the map of the constant `names`: use `names.clone()`
+		n: count
+	}
+	s = Settings{
+		list: numbers.clone()
+		table: names.clone()
+	}
+	f := Fixed{
+		list: numbers
+	}
+	mut all := []&Settings{}
+	all << &settings // ERROR a constant such as `settings` cannot have a reference that is kept
+	all << &s
+	println(f)
+}
+-- mut_generic.v --
+struct Pair[T] {
+mut:
+	a T
+	l []T
+}
+
+struct Point {
+	fixed int
+mut:
+	x int
+}
+
+fn (mut p Point) step() {
+	p.x++
+}
+
+@[flag]
+enum Flags {
+	a
+	b
+}
+
+fn change(mut p Point) {
+	p.x = 1
+}
+
+fn read(p Point) int {
+	return p.x
+}
+
+fn all[T](a T, n int) int {
+	n = 2 // ERROR `n` is immutable: declare it with `mut` to assign to it
+	n++ // ERROR `n` is immutable: declare it with `mut` to change it
+	mut own := 1
+	own = 2
+	l := [1]
+	l << 2 // ERROR `l` is immutable: declare it with `mut` to append to it
+	for mut x in l {
+		x = 3
+	}
+	list := [a]
+	list << a // ERROR `list` is immutable: declare it with `mut` to append to it
+	list[0] = a // ERROR `list` is immutable: declare it with `mut` to assign to it
+	pair := Pair[T]{}
+	pair.a = a // ERROR `pair` is immutable: declare it with `mut` to assign to it
+	p := Point{}
+	p.x = 1 // ERROR `p` is immutable: declare it with `mut` to assign to it
+	p.step() // ERROR `p` is immutable: declare it with `mut` to call `step` on it
+	change(mut p) // ERROR `p` is immutable: declare it with `mut` to pass it as `mut`
+	read(mut p)
+	mut q := Point{}
+	q.fixed = 1
+	flags := Flags.a
+	flags.set(.b)
+	g := fn [mut n] () int { // ERROR `n` is immutable: declare it with `mut` to capture it as `mut`
+		n = 5
+		return n
+	}
+	h := fn [mut own] () int {
+		own = 5
+		return own
+	}
+	k := fn [n] () int {
+		n = 5 // ERROR `n` is immutable: declare it with `mut` to assign to it
+		return n
+	}
+	return n + l.len + g() + h() + k() + own
+}
+
+fn main() {
+	println(all(1, 2))
+	println(all('a', 2))
+}

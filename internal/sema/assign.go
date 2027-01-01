@@ -785,21 +785,6 @@ func (c *checker) unchecked() bool {
 	return c.unsafe > 0 || c.silent() || len(c.tparams) > 0 || c.fn != nil && c.fn.unsafe
 }
 
-// immutableField reports a change to a field that was not declared `mut`.
-func (c *checker) immutableField(x syntax.Expr) {
-	s, ok := x.(*syntax.Selector)
-	if !ok || c.unchecked() || len(c.locked) > 0 {
-		return
-	}
-	u := c.lastUse(s)
-	if u == nil || u.Obj == nil || u.Obj.Kind != FieldObj || u.Obj.Mut || u.Obj.Lang != "" {
-		return
-	}
-	if o := u.Obj.Owner; o != nil && o.Kind == StructObj && o.Lang == "" && !o.inline() && o.Pkg != c.w.Builtin && !c.promoted(s, o) {
-		c.errorf(s.Sel, "immutable", "field `"+u.Obj.Name+"` is immutable: declare it after `mut:` in `"+o.Name+"`")
-	}
-}
-
 // share keeps whose data a new `mut` variable has, if x, its value, is an immutable one.
 func (c *checker) share(o *Object, x syntax.Expr) {
 	id, ok := x.(*syntax.Ident)
@@ -810,13 +795,19 @@ func (c *checker) share(o *Object, x syntax.Expr) {
 	if from == nil || from.Mut || from.Magic || slices.Contains(c.locked, path(x)) {
 		return
 	}
-	switch c.under(o.Type).(type) {
-	case *Pointer, *Array, *Map:
-		if c.shared == nil {
-			c.shared = map[*Object]string{}
+	switch u := c.under(o.Type).(type) {
+	case *Named:
+		if !c.holdsLists(u) {
+			return
 		}
-		c.shared[o] = from.Name
+	case *Pointer, *Array, *Map:
+	default:
+		return
 	}
+	if c.shared == nil {
+		c.shared = map[*Object]string{}
+	}
+	c.shared[o] = from.Name
 }
 
 // changesShared reports an assignment of value to a part of what a variable shares with an
@@ -862,30 +853,6 @@ func (c *checker) changesShared(x, value syntax.Expr) {
 	}
 }
 
-// mutableList reports a loop that changes the elements of x, which was not declared
-// `mut`. V does not mind when x is an element itself, a slice or the result of a call.
-func (c *checker) mutableList(x syntax.Expr) {
-	for {
-		p, ok := x.(*syntax.Paren)
-		if !ok {
-			break
-		}
-		x = p.X
-	}
-	for {
-		s, ok := x.(*syntax.Selector)
-		if !ok {
-			break
-		}
-		x = s.X
-	}
-	if id, ok := x.(*syntax.Ident); ok && len(c.tparams) == 0 {
-		if o, _ := c.local(Plain(id.Name)); o != nil && !o.Mut && !o.Magic && !slices.Contains(c.locked, path(x)) {
-			c.errorf(id, "immutable", "`"+o.Name+"` is immutable: declare it with `mut` to change its elements")
-		}
-	}
-}
-
 // letChange has the variable that x belongs to for a `mut` one until the scope ends.
 func (c *checker) letChange(x syntax.Expr) {
 	for {
@@ -922,9 +889,14 @@ func (c *checker) locksMap(x syntax.Expr) bool {
 }
 
 // mutable reports a change to something that was not declared `mut`. action tells
-// what is done to "it".
+// what is done to "it". V does not let a constant change in an `unsafe` block either, but in
+// generic code it only looks at variables.
 func (c *checker) mutable(x syntax.Expr, action string) {
-	for !c.unchecked() && !slices.Contains(c.locked, path(x)) {
+	if c.silent() {
+		return
+	}
+	free := c.unsafe > 0 || c.fn != nil && c.fn.unsafe
+	for len(c.locked) == 0 || !slices.Contains(c.locked, path(x)) {
 		switch t := x.(type) {
 		case *syntax.Paren:
 			x = t.X
@@ -934,11 +906,16 @@ func (c *checker) mutable(x syntax.Expr, action string) {
 			if x = t.X; c.locksMap(x) {
 				return
 			}
-			continue
 		case *syntax.Selector:
+			if _, ok := c.info.typeOf(t.X).(*moduleRef); ok {
+				c.constantOf(t, action)
+				return
+			}
 			x = t.X
 		case *syntax.Ident:
-			c.immutable(t, action)
+			if o, _ := c.local(Plain(t.Name)); o == nil || !free {
+				c.immutable(t, action)
+			}
 			return
 		default:
 			return
@@ -952,13 +929,24 @@ func (c *checker) immutable(x *syntax.Ident, action string) {
 	if name == "" || name == "_" {
 		return
 	}
-	if o, _ := c.local(name); o == nil {
-		if g := c.lookupQuiet(name); g != nil && g.Kind == ConstObj {
-			c.errorf(x, "immutable", "cannot "+strings.Replace(action, " it", " constant `"+name+"`", 1))
+	o, _ := c.local(name)
+	if o == nil {
+		if g := c.lookupQuiet(name); g != nil && len(c.tparams) == 0 && !c.unit.File.Translated {
+			switch g.Kind {
+			case ConstObj:
+				c.errorf(x, "immutable", "cannot "+strings.Replace(action, " it", " constant `"+name+"`", 1))
+			case FnObj:
+				c.rule(x, Error, "immutable", "`"+name+"` is a function: it cannot be changed")
+			}
 		}
-	} else if v, ok := o.Node.(*syntax.Binding); ok && v.Mut && !o.Mut && !o.Magic && o.Kind == VarObj {
-		c.errorf(x, "immutable", "`"+name+"` is immutable, as all that a `select` receives: copy it to a `mut` variable to "+action)
-	} else if !o.Mut && !o.Magic {
-		c.errorf(x, "immutable", "`"+name+"` is immutable: declare it with `mut` to "+action)
+		return
 	}
+	if o.Mut || o.Magic || len(c.tparams) > 0 && (c.given != nil || c.raw != nil) {
+		return
+	}
+	if v, ok := o.Node.(*syntax.Binding); ok && v.Mut && o.Kind == VarObj && !o.captured {
+		c.errorf(x, "immutable", "`"+name+"` is immutable, as all that a `select` receives: copy it to a `mut` variable to "+action)
+		return
+	}
+	c.errorf(x, "immutable", "`"+name+"` is immutable: declare it with `mut` to "+action)
 }

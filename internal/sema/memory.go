@@ -309,6 +309,25 @@ func (c *checker) moves(x *syntax.Binary, lt, rt Type) {
 	}
 }
 
+// unfollowed reports x, of type t, that an operation takes for an element of a list, where V has a reference to it: the
+// variable of a loop that changes what another reference has, or that of any such loop in parentheses, if it is changed.
+func (c *checker) unfollowed(x syntax.Expr, t Type, changed bool) bool {
+	_, wrapped := x.(*syntax.Paren)
+	wrapped = wrapped && changed
+	if !c.farther && !wrapped || !c.safely() {
+		return false
+	}
+	o := c.variable(x)
+	if o == nil || !o.far && (!wrapped || !o.ref || o.captured) {
+		return false
+	}
+	if b, ok := deref(c.under(t)).(*Basic); !ok || !isNumber(b) && b != String && b != Bool {
+		return false
+	}
+	c.rule(x, Error, "unsafe", "`"+o.Name+"` is a reference to the element here: write `*"+o.Name+"`")
+	return true
+}
+
 // isValue reports whether t is a value that is no reference, and that has no operators of its own.
 func (c *checker) isValue(t Type) bool {
 	if b, ok := t.(*Basic); ok {

@@ -836,7 +836,7 @@ fn main() {
 		v = 2
 	}
 	l := [1, 2]
-	for mut v in l[..1] {
+	for mut v in l[..1] { // ERROR `l` is immutable: declare it with `mut` to change its elements
 		v = 2
 	}
 }
@@ -2581,7 +2581,7 @@ struct Shares {
 
 fn main() {
 	s := Shares{}
-	s.list << Shown{} // ERROR `s` is immutable: declare it with `mut` to append to it
+	s.list << Shown{} // ERROR `s` is immutable: declare it with `mut` to append to it // ERROR field `list` is immutable: declare it after `mut:` in `Shares`
 	list := []shared Shown{len: 1}
 	list[0] = Shown{} // ERROR `list` is immutable: declare it with `mut` to assign to it
 	other := []Shown{}
@@ -3055,7 +3055,7 @@ fn change(mut t Thing) {
 	t.n = 1
 }
 
-fn raise(mut n int) {
+fn raise(mut n int) { // ERROR a `int` is copied, so this parameter cannot be `mut`: return the new value instead
 	n++
 }
 

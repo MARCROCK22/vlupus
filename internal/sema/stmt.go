@@ -53,6 +53,7 @@ func (c *checker) stmt(s syntax.Stmt) {
 		}
 		if s.Cond != nil {
 			c.condition(s.Cond, "for")
+			c.castsAsMut(s.Cond, true, false)
 			c.narrow(c.casting(s.Cond, true), s.Cond.End())
 		}
 		if s.Post != nil {
@@ -344,10 +345,12 @@ func (c *checker) push(x *syntax.Binary, lt Type, arr *Array) {
 	}
 	if !c.locksItself(x.X) {
 		c.mutable(x.X, "append to it")
+		c.fixedFields(x.X)
 		if c.shares() {
 			c.changesUnlocked(x.X, appended)
 		}
 	}
+	c.lendsConstant(x.Y)
 	if _, isLit := x.X.(*syntax.ArrayLit); isLit {
 		c.rule(x.X, Error, "assign", "`<<` needs a variable, and this is only a value")
 	}
@@ -979,7 +982,7 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 			if c.shares() {
 				c.changesUnlocked(l, assigned)
 			}
-			c.immutableField(l)
+			c.fixedFields(l)
 			if len(s.Lhs) == len(s.Rhs) {
 				c.changesShared(l, s.Rhs[i])
 			}
@@ -1052,6 +1055,9 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 			defer c.rewritten(s.Lhs[i], r, rt, s.End())
 		case syntax.PlusAssign, syntax.MinusAssign, syntax.StarAssign, syntax.SlashAssign, syntax.PercentAssign:
 			c.mustHandle(r, rt)
+			if c.unfollowed(s.Lhs[i], lt, true) {
+				continue
+			}
 			if c.movesBy(s, s.Lhs[i], s.Op, lt, rt) {
 				continue
 			}
@@ -1263,6 +1269,7 @@ func (c *checker) forIn(s *syntax.ForIn) {
 		o.inner = byRef && s.Vars[i].Mut
 		_, slice := bare(s.X).(*syntax.Index) // which is not what it is of
 		o.far = o.inner && !ptr && !opt && !slice
+		c.farther = c.farther || o.far
 		if id, ok := s.X.(*syntax.Ident); ok && !ptr { // `for mut row in &rows { for x in row {`
 			list, _ := c.local(Plain(id.Name))
 			o.ref = o.ref || list != nil && list.inner // V takes x for a reference too
@@ -1294,7 +1301,7 @@ func (c *checker) forIn(s *syntax.ForIn) {
 		switch u.(type) {
 		case *Array, *Fixed, *Map:
 			if len(s.Vars) > 0 && s.Vars[len(s.Vars)-1].Mut {
-				c.mutableList(s.X)
+				c.changedInLoop(s.Vars[len(s.Vars)-1], s.X, t)
 				if c.shares() {
 					c.loopedUnlocked(s.X)
 				}
@@ -1314,6 +1321,9 @@ func (c *checker) forIn(s *syntax.ForIn) {
 			switch {
 			case u == String:
 				key, val = Int, U8
+				if n := len(s.Vars); n > 0 && s.Vars[n-1].Mut {
+					c.changedInLoop(s.Vars[n-1], s.X, t)
+				}
 			case isNumber(u):
 				c.errorf(s.X, "for", "cannot iterate over `"+c.fmt(t)+"`, use a range such as `0 .. n`")
 			case u == Bool:
@@ -1976,6 +1986,7 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 			}
 			fails = false
 			c.condition(cond, "if")
+			c.castsAsMut(cond, true, i+1 < len(x.Branches) || c.stops(b.Body.Stmts, false))
 			c.narrow(c.casting(cond, true), cond.End())
 			c.narrow(c.emptied(cond, true), cond.End())
 			join(b.Body)
