@@ -633,7 +633,7 @@ func (c *checker) define(s *syntax.DefineStmt) {
 		}
 	case len(s.Rhs) == 1:
 		if len(s.Vars) > 1 {
-			c.several, _ = s.Rhs[0].(*syntax.If)
+			c.several = s.Rhs[0]
 			c.defining = defining // one call gives them all
 		}
 		t := c.valued(s.Rhs[0], nil)
@@ -1085,7 +1085,7 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 		}
 	}
 	if len(s.Rhs) == 1 && len(s.Lhs) > 1 {
-		c.several, _ = s.Rhs[0].(*syntax.If)
+		c.several = s.Rhs[0]
 		t := c.valued(s.Rhs[0], &Tuple{lts})
 		c.mustHandleAll(s.Rhs[0], t)
 		for i, et := range c.spread(s, len(s.Lhs), s.Rhs[0], t) {
@@ -2061,8 +2061,8 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 	}
 	var result Type
 	typed := false
-	several := c.several == x
-	var values tails
+	several := c.several == syntax.Expr(x)
+	values := tails{several: several}
 	outer := c.instance
 	var first *syntax.Block // the one that says the type, if nothing else does
 	letters := true         // the characters that the branches give are written there
@@ -2076,7 +2076,7 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 		}
 		if len(b.Stmts) == 0 && len(x.Branches) > 1 && !x.Comptime {
 			c.block(b)
-			values.add(b, Void)
+			c.endsWith(&values, b, Void)
 			return
 		}
 		wanted := c.wanted(b, want, result)
@@ -2086,7 +2086,8 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 		if ends || x.Comptime && t == nil { // the files for a flag may be the ones that tell
 			return
 		}
-		values.add(b, t)
+		c.endsWith(&values, b, t)
+		values.lines = values.lines || len(b.Stmts) > 1
 		letters = letters && (t != Rune || endsInRune(b))
 		both, plain := c.unlike(first, b, t)
 		switch {
@@ -2218,6 +2219,11 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 		return Void
 	}
 	if !x.Comptime {
+		if values.clash > 0 && want == nil {
+			if all := c.covering(&values); all != nil {
+				result, values.clash = all, 0
+			}
+		}
 		c.gathered(x, &values, want)
 	}
 	return result
@@ -2562,7 +2568,9 @@ func (c *checker) guard(g *syntax.Guard) Type {
 		t = c.option(t)
 	}
 	inner, wrapped := unwrap(t)
-	if !canFail(g.X) {
+	if _, isMut := g.X.(*syntax.MutExpr); isMut {
+		return nil // which was told
+	} else if !canFail(g.X) {
 		c.errorf(g.X, "guard", "this is neither an option nor a result, so it cannot be tested with `:=`")
 	} else if !wrapped && known(t) && t != Void {
 		switch x := g.X.(type) {
@@ -2668,7 +2676,15 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 		defer func(old bool) { c.dormant = old; c.mute-- }(c.dormant)
 	}
 	c.takesMut(x.Subject)
+	rescued, free := c.rescues == x, false
+	c.rescues = nil
 	st := c.expr(x.Subject, nil)
+	if rescued {
+		if in, wrapped := unwrap(c.option(st)); wrapped {
+			st, free = in, true
+			defer func() { c.rescued = in }()
+		}
+	}
 	if !x.Comptime {
 		c.notModule(x.Subject, st)
 	}
@@ -2695,7 +2711,7 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 	var result Type
 	typed, hasElse := false, false
 	var first *syntax.Block // the one that says the type, if nothing else does
-	var values tails
+	values := tails{strict: true, free: free, several: c.several == syntax.Expr(x)}
 	seen := map[string]bool{}
 	_, byName := x.Subject.(*syntax.Ident)
 	byName = byName && c.namesVariants(subject)
@@ -2783,7 +2799,7 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 							casts = append(casts, cast{path: p})
 						}
 					}
-				} else if _, isRange := cond.(*syntax.Range); !isRange && !odd && st != nil && !c.comparable(st, ct) {
+				} else if _, isRange := cond.(*syntax.Range); !isRange && !odd && st != nil && (!c.comparable(st, ct) || ct == None && c.neverNone(st)) {
 					c.errorf(cond, "mismatch", "cannot match `"+c.fmt(settle(ct))+"` against `"+c.fmt(settle(st))+"`")
 				}
 			}
@@ -2818,7 +2834,7 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 			t, ends := c.blockValue(b.Body, c.wanted(b.Body, want, result))
 			t = c.leaving(t, instance)
 			if !ends {
-				values.add(b.Body, t)
+				c.endsWith(&values, b.Body, t)
 			}
 			if !ends && len(b.Body.Stmts) > 0 {
 				if !typed {

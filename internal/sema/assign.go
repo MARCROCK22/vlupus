@@ -314,12 +314,18 @@ func (c *checker) assignableArg(to, from Type) bool {
 	if both && (!isPtr || c.isPtr(f.Elem)) && c.assignable(to, f.Elem) {
 		return true
 	}
+	if raw, u := c.under(to), c.under(from); raw == Byteptr && (u == U8 || u == I8) || raw == Charptr && (u == U8 || u == Char) {
+		return true
+	}
 	if c.under(from) == Voidptr {
 		n, ok := c.under(to).(*Named)
 		return ok && n.foreign()
 	}
 	if p, ok := c.under(to).(*Pointer); ok && c.under(from) == String && byteLike(c.under(p.Elem)) {
 		return true
+	}
+	if both && !isPtr && c.plain() {
+		return false // V does not look for what the struct embeds
 	}
 	return c.embeds(from, to, true, map[*Object]bool{})
 }
@@ -450,7 +456,8 @@ func (c *checker) assignableDepth(to, from Type, depth int) bool {
 			}
 			return c.sumHolds(n, from)
 		case EnumObj:
-			return o.HasAttr("flag") && isNumber(c.under(deref(fu)))
+			p, ok := fu.(*Pointer)
+			return ok && next(to, p.Elem) || o.HasAttr("flag") && isNumber(c.under(deref(fu)))
 		}
 	}
 	if n, ok := fu.(*Named); ok && n.foreign() && (n.Mod == "JS" || c.w.decl(c.pkg, n) == nil) {
@@ -561,8 +568,15 @@ func (c *checker) basicAssignable(to *Basic, from Type) bool {
 		}
 		switch to {
 		case Byteptr, Charptr:
-			_, isPtr := from.(*Pointer)
-			return isPtr
+			p, isPtr := from.(*Pointer)
+			if !isPtr {
+				return false
+			}
+			in := c.under(p.Elem)
+			if _, isNamed := in.(*Named); isNamed && !c.declares(in) || !known(in) {
+				return true
+			}
+			return isVoid(in) || isRawPointer(in) || in == U8 || in == Char || in == I8 && to == Byteptr
 		}
 		return false
 	}

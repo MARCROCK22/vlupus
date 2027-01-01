@@ -1,6 +1,7 @@
 package sema
 
 import (
+	"slices"
 	"strconv"
 
 	"github.com/MARCROCK22/vlupus/internal/syntax"
@@ -14,6 +15,8 @@ type tail struct {
 	n syntax.Node
 	x syntax.Expr // nil for several values
 	t Type
+
+	held bool // it is `&` and what an interface is known to hold, which V takes for the value too
 }
 
 // tails follows what the branches of an `if` or a `match` give, where something takes it.
@@ -23,12 +26,16 @@ type tails struct {
 	lacking []*syntax.Block // those that end with something else than a value
 	clash   int             // the first in list that no type is for together with the ones before it
 	was     Type            // what those before it are
+	strict  bool            // the first one decides
+	several bool            // they are for several variables
+	lines   bool            // a branch has more than one line
+	free    bool            // V does not compare them
 }
 
 // last returns the statement that a block ends with, also if it is in another one.
 func last(b *syntax.Block) syntax.Stmt {
-	for i := len(b.Stmts) - 1; i >= 0; i-- {
-		switch s := b.Stmts[i].(type) {
+	for _, s := range slices.Backward(b.Stmts) {
+		switch s := s.(type) {
 		case *syntax.EmptyStmt:
 			continue
 		case *syntax.Block:
@@ -43,18 +50,19 @@ func last(b *syntax.Block) syntax.Stmt {
 	return nil
 }
 
-// add takes down that the branch b gives a value of type t, which is Void if it has none.
-func (y *tails) add(b *syntax.Block, t Type) {
+// endsWith takes down that the branch b gives a value of type t, which is Void if it has none.
+func (c *checker) endsWith(y *tails, b *syntax.Block, t Type) {
 	switch s := last(b).(type) {
 	case *syntax.ExprStmt:
 		if t == Void {
 			y.blank = append(y.blank, b)
 		} else if t != nil {
-			y.list = append(y.list, tail{s.X, s.X, t})
+			u, ok := s.X.(*syntax.Unary)
+			y.list = append(y.list, tail{s.X, s.X, t, ok && u.Op == syntax.Amp && c.fromInterface(u.X)})
 		}
 	case *syntax.Return: // several values
 		if t != nil {
-			y.list = append(y.list, tail{s, nil, t})
+			y.list = append(y.list, tail{n: s, t: t})
 		}
 	case *syntax.BadStmt:
 	default:
@@ -66,14 +74,36 @@ func (y *tails) add(b *syntax.Block, t Type) {
 // last that was added. alike tells that nothing says what type it has to be of.
 func (c *checker) join(y *tails, was, t Type, alike bool) Type {
 	all := c.merge(was, t)
+	if a, ok := all.(*Tuple); ok && slices.Contains(a.Elems, nil) && known(was) && known(t) {
+		all = nil
+	}
 	if y.clash > 0 || len(y.list) < 2 || was == nil || t == nil {
 		return all
 	}
-	if all == nil && t != Void && was != Void || alike && (c.onlyOneRefers(y, was, t) || c.besideRune(was, t)) {
+	if n := len(y.list); (y.list[n-1].held || y.list[n-2].held) && identical(deref(was), deref(t)) {
+		return all
+	}
+	_, several := was.(*Tuple)
+	if _, too := t.(*Tuple); y.free || several != too && (!y.several || y.lines) { // V takes values that are each in a line
+		return all
+	}
+	if all == nil && t != Void && was != Void || alike && (c.onlyOneRefers(y, was, t) || c.besideRune(was, t) || y.strict && c.isSum(t) && !c.isSum(was) && !c.isInterface(was) && known(was)) {
 		y.clash, y.was = len(y.list)-1, was
 		return nil
 	}
 	return all
+}
+
+// covering returns the type of a branch of an `if` that can be what all the others give.
+func (c *checker) covering(y *tails) Type {
+	for _, e := range y.list {
+		if c.isSum(e.t) || c.isInterface(e.t) {
+			if !slices.ContainsFunc(y.list, func(o tail) bool { return !c.assignable(e.t, o.t) }) {
+				return e.t
+			}
+		}
+	}
+	return nil
 }
 
 // onlyOneRefers reports whether only one of the last two values of y is a reference, to what the
@@ -105,8 +135,8 @@ func (c *checker) gathered(x syntax.Expr, y *tails, want Type) {
 	if c.silent() {
 		return
 	}
-	m, isMatch := x.(*syntax.Match)
-	if len(y.list) > 0 {
+	_, isMatch := x.(*syntax.Match)
+	if len(y.list) > 0 && !isMatch {
 		for _, b := range y.blank {
 			c.noLast(b)
 		}
@@ -133,12 +163,21 @@ func (c *checker) gathered(x syntax.Expr, y *tails, want Type) {
 			return
 		}
 	} else if isMatch {
-		c.numbersAfter(m, y)
+		c.numbersAfter(y)
 	}
 	if y.clash > 0 && (want == nil || isMatch) {
-		e := y.list[y.clash]
-		c.unlikeBefore(e, y.was, y.clash)
+		if e := y.list[y.clash]; !c.leftUnhandled(e) && !c.leftUnhandled(y.list[y.clash-1]) {
+			c.unlikeBefore(e, y.was, y.clash)
+		}
 	}
+}
+
+// leftUnhandled reports whether e is the result of a call whose error is for nobody, which was told.
+func (c *checker) leftUnhandled(e tail) bool {
+	if _, fails := e.t.(*Result); !fails || e.x == nil {
+		return false
+	}
+	return slices.ContainsFunc(c.info.diags, func(d Diag) bool { return d.Code == "unhandled" && d.Span.End() == e.x.End() })
 }
 
 func isAssignment(s syntax.Stmt) bool {
@@ -165,7 +204,20 @@ func (c *checker) unlikeBefore(e tail, was Type, i int) {
 	if i > 1 {
 		before = "the ones before it"
 	}
-	c.mistake(e.n, "mismatch", "this branch gives `"+c.fmt(settle(e.t))+"`, and "+before+" `"+c.fmt(settle(was))+"`")
+	c.mistake(e.n, "mismatch", "this branch gives `"+c.fmt(settled(e.t))+"`, and "+before+" `"+c.fmt(settled(was))+"`")
+}
+
+// settled is settle for each of several values too.
+func settled(t Type) Type {
+	several, ok := t.(*Tuple)
+	if !ok {
+		return settle(t)
+	}
+	all := &Tuple{}
+	for _, e := range several.Elems {
+		all.Elems = append(all.Elems, settle(e))
+	}
+	return all
 }
 
 // misfitsIn looks at the values of branches that have no type together where one of type want is
@@ -182,7 +234,7 @@ func (c *checker) misfitsIn(y *tails, want Type, isMatch bool) bool {
 		if e.t == Nil || e.t == None && wrapped || c.isError(e.t) && wrapped || c.assignable(want, e.t) || e.x != nil && c.byReference(e.x, want, e.t, "return value") {
 			continue
 		}
-		c.mistake(e.n, "mismatch", "this branch must give `"+c.fmt(inner)+"`, not `"+c.fmt(settle(e.t))+"`"+c.whyNot(inner, e.t))
+		c.mistake(e.n, "mismatch", "this branch must give `"+c.fmt(inner)+"`, not `"+c.fmt(settled(e.t))+"`"+c.whyNot(inner, e.t))
 		break
 	}
 	return true
@@ -190,7 +242,7 @@ func (c *checker) misfitsIn(y *tails, want Type, isMatch bool) bool {
 
 // numbersAfter reports the numbers that the branches of a `match` give where nothing says what they are:
 // the first one decides, and V only takes some of the others after it.
-func (c *checker) numbersAfter(m *syntax.Match, y *tails) {
+func (c *checker) numbersAfter(y *tails) {
 	if y.clash > 0 && !isNumber(c.under(y.list[0].t)) || len(y.list) < 2 || c.unit.File.Translated {
 		return
 	}
@@ -230,9 +282,9 @@ func (c *checker) numbersAfter(m *syntax.Match, y *tails) {
 func endOf(b *syntax.Block, t Type) tail {
 	switch s := last(b).(type) {
 	case *syntax.ExprStmt:
-		return tail{s.X, s.X, t}
+		return tail{n: s.X, x: s.X, t: t}
 	case *syntax.Return:
-		return tail{s, nil, t}
+		return tail{n: s, t: t}
 	}
 	return tail{}
 }
@@ -248,7 +300,7 @@ func (c *checker) orUnused(x *syntax.OrExpr, inner Type) {
 		return
 	}
 	t := c.info.typeOf(s.X)
-	if call, ok := s.X.(*syntax.Call); ok && (c.neverReturns(call.Fn) || !known(t)) || c.orValue(x, tail{s.X, s.X, t}, inner, nil) {
+	if call, ok := s.X.(*syntax.Call); ok && (c.neverReturns(call.Fn) || !known(t)) || c.orValue(x, tail{n: s.X, x: s.X, t: t}, inner, nil) {
 		return
 	}
 	if value, _ := unwrap(t); known(t) && t != Void && t != None && t != Nil && !c.isError(t) && !c.assignable(inner, value) && !c.unlimitedBody() {
@@ -266,7 +318,15 @@ func isUnsigned(t Type) bool { num, _ := numeric(t); return num == unsigned && t
 // orValue reports the value that the block of x ends with, if it cannot be that of x.X, which is
 // of type inner. outer is what is expected from x, where something is.
 func (c *checker) orValue(x *syntax.OrExpr, e tail, inner, outer Type) (told bool) {
-	if c.silent() || len(c.tparams) > 0 || !known(inner) || isVoid(inner) || e.t == nil || e.t == Void || c.unit.File.Translated {
+	if c.silent() || len(c.tparams) > 0 || !known(inner) || isVoid(inner) || c.unit.File.Translated {
+		return false
+	}
+	_, basic := c.under(inner).(*Basic)
+	if v, ok := e.x.(*syntax.EnumVal); ok && e.t == nil && basic {
+		c.errorf(e.n, "or-value", "this `or` must give `"+c.fmt(inner)+"`, and `."+v.Name.Name+"` is a value of an enum")
+		return true
+	}
+	if e.t == nil || e.t == Void {
 		return false
 	}
 	if want, ok := inner.(*Tuple); ok {
@@ -313,7 +373,7 @@ func (c *checker) orValue(x *syntax.OrExpr, e tail, inner, outer Type) (told boo
 			what = "`none`"
 			break
 		}
-		if t != Nil {
+		if t != Nil || c.behindRef == x {
 			return false // the types were compared
 		}
 		if _, isFn := c.under(inner).(*Fn); isFn || isAddress(c.under(inner)) || c.assignable(inner, Nil) {
@@ -343,6 +403,51 @@ func (c *checker) orValue(x *syntax.OrExpr, e tail, inner, outer Type) (told boo
 	how := ", or leave with `return`, `continue`, `break` or `panic()`"
 	c.errorf(e.n, "or-value", "this `or` must give `"+c.fmt(inner)+"`, not "+what+how)
 	return true
+}
+
+// saved reads m, the value of a `match` that an `or`, a `?` or a `!` comes after. They are for what is
+// matched: subject is the type of that without its error, and nil if it has none.
+func (c *checker) saved(m *syntax.Match, want Type, used bool) (t, subject Type) {
+	c.rescues, c.rescued = m, nil
+	t = c.record(m, c.matchExpr(m, want, used))
+	subject, c.rescued = c.rescued, nil
+	return t, subject
+}
+
+// orMatch reads x, the `or` after the `match` m.
+func (c *checker) orMatch(x *syntax.OrExpr, m *syntax.Match, want Type, used bool) Type {
+	told := c.told()
+	t, subject := c.saved(m, want, used)
+	if subject == nil && !c.silent() && known(c.info.typeOf(m.Subject)) && t != nil && len(c.tparams) == 0 && !c.failed(told) {
+		c.errorf(syntax.Span{P: int32(m.End()), E: x.Body.P}, "or", "this `or` is never used: it is for what is matched, which is neither an option nor a result")
+	}
+	s := c.open(x.Body)
+	defer c.close(s)
+	c.magic("err", c.ierror(), x.Body)
+	told = c.told()
+	given, ends := c.blockValue(x.Body, subject)
+	if ends || c.failed(told) || !known(subject) || isVoid(subject) {
+		return t
+	}
+	if given == Void {
+		if lacksValue(x.Body) {
+			c.lacksOr(x.Body, subject)
+		}
+		return t
+	}
+	if e := endOf(x.Body, given); !c.orValue(x, e, subject, nil) && e.x != nil && given != None && given != Nil && !c.isError(given) {
+		c.assign(e.x, subject, given, "`or` value")
+	}
+	return t
+}
+
+// lacksOr reports b, the block of an `or`, which has to end with a value of type t.
+func (c *checker) lacksOr(b *syntax.Block, t Type) {
+	at := syntax.Node(b)
+	if n := len(b.Stmts); n > 0 {
+		at = b.Stmts[n-1]
+	}
+	c.errorf(at, "or-value", "this `or` block must end with a value of type `"+c.fmt(settle(t))+"`, or leave with `return`, `continue`, `break` or `panic()`")
 }
 
 // sourceOf is how x is called in a message, where several values come from it.

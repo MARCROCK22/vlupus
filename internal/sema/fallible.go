@@ -84,3 +84,19 @@ func (c *checker) mayFail(x syntax.Expr, t Type) bool {
 	}
 	return true
 }
+
+// neverNone reports whether a value of type t can be compared with `none` by no means.
+func (c *checker) neverNone(t Type) bool {
+	if !known(t) || !c.ruled() || len(c.tparams) > 0 {
+		return false
+	}
+	switch u := c.under(t).(type) {
+	case *Basic:
+		return isNumber(u) || u == String || u == Bool
+	case *Array, *Fixed, *Map:
+		return true
+	case *Pointer:
+		return c.isStruct(u.Elem)
+	}
+	return c.isStruct(t)
+}

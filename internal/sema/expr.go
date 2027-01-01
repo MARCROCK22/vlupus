@@ -1721,7 +1721,15 @@ func (c *checker) postfix(x *syntax.Postfix) Type {
 	if x.Op != syntax.Inc && x.Op != syntax.Dec {
 		c.asked = bare(x.X)
 	}
-	t := c.value(x.X, nil)
+	var t Type
+	if m, ok := x.X.(*syntax.Match); ok && !m.Comptime {
+		var subject Type
+		if t, subject = c.saved(m, nil, true); subject != nil {
+			return t
+		}
+	} else {
+		t = c.value(x.X, nil)
+	}
 	switch x.Op {
 	case syntax.Inc, syntax.Dec:
 		c.target(x.X, x.Op)
@@ -1826,10 +1834,11 @@ func (c *checker) despite(told int, x syntax.Expr, t Type) Type {
 // orExpr types `x or { ... }`. used is false when the value is dropped, and then
 // the block need not have one.
 func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
-	outer := want
-	if _, isMatch := x.X.(*syntax.Match); !isMatch {
-		want = nil
+	if m, ok := x.X.(*syntax.Match); ok && !m.Comptime {
+		return c.orMatch(x, m, want, used)
 	}
+	outer := want
+	want = nil
 	callee := c.callee
 	if p, ok := callee.(*syntax.Paren); ok {
 		callee = p.X
@@ -1891,8 +1900,6 @@ func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
 		return nil // V does not know what it gives either
 	}
 	switch y := x.X.(type) {
-	case *syntax.Match:
-		return inner // the block handles the value that is matched
 	case *syntax.Ident, *syntax.Selector:
 		if !wrapped { // it is known not to be `none`
 			return inner
@@ -1903,13 +1910,13 @@ func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
 		}
 	}
 	if !ends && known(inner) && !isVoid(inner) && bt == Void && x != c.ending && lacksValue(x.Body) {
-		at := syntax.Node(x.Body)
-		if n := len(x.Body.Stmts); n > 0 {
-			at = x.Body.Stmts[n-1]
-		}
-		c.errorf(at, "or-value", "this `or` block must end with a value of type `"+c.fmt(settle(inner))+"`, or leave with `return`, `continue`, `break` or `panic()`")
+		c.lacksOr(x.Body, inner)
 	}
-	if y, ok := x.X.(*syntax.Unary); ok && !wrapped && y.Op == syntax.Arrow && (bt == None || isOption(bt) && !isOption(inner)) && known(inner) && len(c.tparams) == 0 {
+	y, ok := x.X.(*syntax.Unary)
+	if ok = ok && y.Op == syntax.Arrow; ok && isOption(t) {
+		return inner // the channel has options
+	}
+	if ok && !wrapped && (bt == None || isOption(bt) && !isOption(inner)) && known(inner) && len(c.tparams) == 0 {
 		c.rule(x.Body.Stmts[len(x.Body.Stmts)-1], Error, "or-value", "this `or` block must give a `"+c.fmt(settle(inner))+"`, not an option")
 		return inner
 	}
@@ -2550,6 +2557,7 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 			elem = t
 		case isPointer(elem) && c.isInterface(deref(elem)) && c.assignable(deref(elem), t):
 		case (elem == IntLit || elem == FloatLit) && isNumber(t): // the first one tells
+		case elem != nil && t != nil && isAddress(c.under(elem)) != isAddress(c.under(t)) && identical(deref(elem), deref(t)) && (c.referring(e) || c.referring(x.Elems[0])):
 		case elem != nil && t != nil && !c.assignable(elem, t):
 			p, _ := c.under(elem).(*Pointer)
 			number := p != nil && isNumber(c.under(p.Elem)) // `unsafe` would let the other one be given for it
@@ -2842,7 +2850,9 @@ func (c *checker) lambda(x *syntax.Lambda, want Type) Type {
 	if w != nil && known(w.Ret) && w.Ret != Void {
 		ret = w.Ret
 	}
-	c.arrow = x.Body
+	if c.arrow = nil; ret == nil {
+		c.arrow = unwrapUnsafe(x.Body)
+	}
 	f.Ret = c.valued(x.Body, ret)
 	c.fn = old
 	if w != nil && w.Ret == Void {
@@ -2920,13 +2930,14 @@ func (c *checker) offsetField(of Type, x syntax.Expr) {
 func (c *checker) unary(x *syntax.Unary, want Type) Type {
 	switch x.Op {
 	case syntax.Amp:
-		toOption := false
+		toOption, told := false, c.told()
 		if p, ok := c.under(want).(*Pointer); ok {
 			want = p.Elem
 			toOption = isOption(c.under(want)) && !c.plainlyOrUnsafe()
 		}
 		var t Type
 		if or, ok := x.X.(*syntax.OrExpr); ok { // &m[key] or { nil }
+			c.behindRef = or
 			t = c.record(or, c.orExpr(or, want, true))
 		} else if q, ok := x.X.(*syntax.PrefixType); ok && q.Op == syntax.Question { // `&? y`
 			t = c.exprValued(q, want)
@@ -2949,7 +2960,9 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 		if c.ofLiteral(x, bare(x.X)) {
 			return settle(t)
 		}
-		c.addressed(x, t)
+		if n := c.told(); n == told || c.info.diags[n-1].Code != "or" {
+			c.addressed(x, t)
+		}
 		if field := c.optionIn(x.X); field != nil {
 			return &Pointer{field}
 		}
@@ -3167,9 +3180,18 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 			c.sends(x.X, t)
 		}
 		y := x.Y
-		if or, ok := y.(*syntax.OrExpr); ok { // ch <- v or { ... } handles a closed channel
+		or, ok := y.(*syntax.OrExpr)
+		u, isRef := y.(*syntax.Unary)
+		if isRef = isRef && u.Op == syntax.Amp; isRef { // ch <- &v or { ... }
+			or, ok = u.X.(*syntax.OrExpr)
+		}
+		if ok { // ch <- v or { ... } handles a closed channel
 			if _, wrapped := unwrap(c.typeQuietly(or.X)); !wrapped {
-				y = or.X
+				if y = or.X; isRef {
+					ref := *u
+					ref.X, ref.E = or.X, int32(or.X.End())
+					y = &ref
+				}
 				defer func() {
 					s := c.open(or.Body)
 					c.magic("err", c.ierror(), or.Body)
@@ -3189,7 +3211,11 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 			}
 		}
 		if (got != Nil || !c.besideNil(x, t, got)) && len(c.tparams) == 0 { // V does not look at it in generic code
-			c.assign(y, elem, got, "value sent")
+			if isAddress(c.under(got)) && c.otherLevel(y, elem, got) {
+				c.errorf(y, "mismatch", "value sent: expected `"+c.fmt(elem)+"`, not `"+c.fmt(got)+"`")
+			} else {
+				c.assign(y, elem, got, "value sent")
+			}
 		}
 		return Void
 	}

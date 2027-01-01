@@ -33,8 +33,8 @@ func (c *checker) badCast(x syntax.Expr, to, from Type) bool {
 	if !c.ruled() || len(c.tparams) > 0 || from == nil || from == Void || !known(from) || !known(to) {
 		return false
 	}
-	if t, ok := u.(*Fn); ok {
-		return c.badFn(x, t, to, from)
+	if _, ok := u.(*Fn); ok {
+		return c.badFn(x, to, from)
 	}
 	n := u.(*Named)
 	o := c.w.decl(c.pkg, n)
@@ -87,7 +87,7 @@ func (c *checker) badNumber(x syntax.Expr, u *Basic, to, from Type) bool {
 }
 
 // badFn reports a text that is converted to a function.
-func (c *checker) badFn(x syntax.Expr, t *Fn, to, from Type) bool {
+func (c *checker) badFn(x syntax.Expr, to, from Type) bool {
 	if c.unsafe > 0 || c.under(from) != String {
 		return false
 	}

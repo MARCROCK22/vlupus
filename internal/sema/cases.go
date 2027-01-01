@@ -156,15 +156,9 @@ func isSpelled(x syntax.Expr) bool {
 // caseNumber returns the integer that x is, if V knows it while it compiles. of is the type of what
 // it is compared with.
 func (c *checker) caseNumber(x syntax.Expr, of Type) (int64, bool) {
-	switch y := x.(type) {
-	case *syntax.Lit:
-		if y.Kind == syntax.Rune {
-			r, ok := runeOf(y.Text)
-			return int64(r), ok
-		}
-	case *syntax.EnumVal:
+	if y, ok := x.(*syntax.EnumVal); ok {
 		n, ok := deref(c.under(of)).(*Named)
-		if !ok || !isEnum(c.w.decl(c.pkg, n)) {
+		if !ok || !isEnum(c.w.decl(c.pkg, n)) || c.w.decl(c.pkg, n).HasAttr("_allow_multiple_values") {
 			return 0, false
 		}
 		for _, f := range c.w.info(c.w.decl(c.pkg, n)).fields {
@@ -175,6 +169,8 @@ func (c *checker) caseNumber(x syntax.Expr, of Type) (int64, bool) {
 		}
 		return 0, false
 	}
+	c.runes = true
+	defer func() { c.runes = false }()
 	return c.constInt(x)
 }
 

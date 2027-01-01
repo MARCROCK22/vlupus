@@ -652,6 +652,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 				want = &Fn{Params: hint(p.Type, true).(*Fn).Params, Variadic: w.Variadic, Ret: w.Ret}
 			}
 		}
+		told := c.told()
 		at := c.value(a.X, want)
 		if tup, ok := at.(*Tuple); ok { // f(g()) with several results
 			if !foreign && len(generic) == 0 || variadic && !foreign {
@@ -696,7 +697,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 				c.mustUnwrap(a.X, r)
 			} else if foreign && !variadic && obj != nil && obj.Lang == "C" && c.misfits(pt, at) && c.decides(obj) {
 				c.misfit(a.X, pt, at, name, p, pos)
-			} else if foreign && !variadic && at == IntLit && obj != nil && obj.Lang == "C" && c.decides(obj) {
+			} else if foreign && !variadic && at == IntLit && pt != Voidptr && obj != nil && obj.Lang == "C" && c.decides(obj) {
 				c.inRange(a.X, pt, toPass)
 			} else if pt == Voidptr && foreign && !variadic && obj != nil && obj.Lang == "C" && c.decides(obj) && !strings.HasPrefix(obj.Name, "C.va_") && !strings.HasPrefix(obj.Name, "va_") {
 				c.withoutPlace(a, at, true)
@@ -721,6 +722,9 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 		}
 		c.unfilled(a.X, pt, "argument")
 		if pt == Voidptr && !variadic && c.spawning != x && obj != nil && c.wantsPointers(obj) && c.withoutPlace(a, at, false) {
+			continue
+		}
+		if c.reported(told, "address", a.X) {
 			continue
 		}
 		c.argument(a, pt, at, name, p, pos, pos > len(f.Params))
@@ -856,6 +860,10 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 		return
 	}
 	if c.asReference(a.X, pt, at) || !a.Mut && c.behind(a.X, pt, at, false) {
+		return
+	}
+	if c.overAddressed(a, pt, at, p, later) || c.unlikeElem(a.X, pt, at, name) {
+		c.misfit(a.X, pt, at, name, p, pos)
 		return
 	}
 	if pt == Voidptr && isOption(at) && c.lasts(a.X) {

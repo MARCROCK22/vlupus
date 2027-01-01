@@ -240,6 +240,9 @@ type checker struct {
 	ranging   *syntax.Range     // the one that is about to be read where V takes one
 	handed    *syntax.OrExpr    // the one that a `return` gives as it is
 	arrow     syntax.Expr       // what a lambda gives, which may be for what it does
+	rescues   *syntax.Match     // the one that an `or`, a `?` or a `!` comes after: it is for what is matched
+	rescued   Type              // what that is without its error
+	behindRef *syntax.OrExpr    // the one that `&` is before
 	heading   headed            // what is being declared, while its types are read
 	bare      []bareFn          // the functions with type parameters that are named as values
 	holding   int               // nesting of what is compared by held
@@ -253,7 +256,7 @@ type checker struct {
 	typeParams []*Object
 	limits     map[string]*limit // what those with a constraint can be
 	place      place
-	several    *syntax.If  // the value of several variables
+	several    syntax.Expr // the value of several variables
 	lines      bool        // the block that comes is of one: V takes the values that it ends with, one in each line
 	loosely    syntax.Expr // the type whose arguments can be anything
 	foreign    bool        // in a struct of C, whose names are not those of V

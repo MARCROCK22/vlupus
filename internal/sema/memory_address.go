@@ -407,3 +407,57 @@ func (c *checker) lent(x *syntax.Unary) bool {
 	}
 	return false
 }
+
+// overAddressed reports whether a is written `&x` where the value is asked for: V only reads through
+// a pointer that a variable has. later is as for argument.
+func (c *checker) overAddressed(a *syntax.Arg, to, t Type, p *Param, later bool) bool {
+	u, ok := a.X.(*syntax.Unary)
+	if !ok || u.Op != syntax.Amp || later || a.Mut || p.Mut || !c.plain() || !known(to) || !known(t) {
+		return false
+	}
+	if _, isMap := p.Type.(*Map); isMap && !known(p.Type) { // V does not know what it is given
+		return false
+	}
+	if opt, ok := c.under(to).(*Option); ok {
+		to = opt.Elem
+	}
+	in := c.under(to)
+	if p, ok := in.(*Pointer); ok && c.recv != nil && isList(c.base(c.recv)) && c.isInterface(p.Elem) {
+		return false
+	}
+	return !isRawPointer(in) && (isAddress(in) || !c.isInterface(to)) && c.pointersOf(t) > c.pointersOf(to)
+}
+
+// pointersOf returns how many pointers there are before what t is in the end.
+func (c *checker) pointersOf(t Type) int {
+	n := 0
+	for n < maxLevels {
+		p, ok := c.under(t).(*Pointer)
+		if !ok {
+			break
+		}
+		n++
+		t = p.Elem
+	}
+	return n
+}
+
+// unlikeElem reports whether x, of type t, is a pointer and what a method of arrays called name looks
+// for is not, or the reverse. V does not read through it there.
+func (c *checker) unlikeElem(x syntax.Expr, elem, t Type, name string) bool {
+	switch name[strings.LastIndexByte(name, '.')+1:] {
+	case "contains", "index", "last_index":
+		return c.recv != nil && isList(c.base(c.recv)) && c.otherLevel(x, elem, t)
+	}
+	return false
+}
+
+// otherLevel reports whether x, of type t, is a pointer where a value of type to is asked for, or the
+// reverse, and V does not make one of the other.
+func (c *checker) otherLevel(x syntax.Expr, to, t Type) bool {
+	if !c.plain() || !known(to) || !known(t) || c.referring(x) || c.isInterface(deref(to)) {
+		return false
+	}
+	a, b := c.under(to), c.under(t)
+	return c.pointersOf(to) != c.pointersOf(t) && !isRawPointer(a) && !isRawPointer(b) && !isOption(a)
+}

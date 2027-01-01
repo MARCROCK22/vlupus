@@ -70,6 +70,7 @@ type env struct {
 	near    []*Object        // types declared inside the function being read
 	numbers map[string]int64 // of the enum whose values are being read
 	enums   *enumsAsked      // those whose values are being read, as one can ask for another
+	runes   bool             // characters are numbers too
 	cut     bool             // evalInt gave up, although it could know more from another place
 	c       *checker         // nil unless a file is being checked
 	dormant bool             // the code is for another platform or flag than the one compiled here
@@ -1091,7 +1092,7 @@ func (e *env) evalInt(x syntax.Expr, depth int) (int64, bool) {
 			return 0, false
 		}
 		in := e.w.envOf(o)
-		in.enums = e.enums
+		in.enums, in.runes = e.enums, e.runes
 		v, ok := in.evalInt(o.Node.(*syntax.ConstSpec).Value, depth+1)
 		e.cut = e.cut || in.cut
 		return v, ok
@@ -1105,6 +1106,10 @@ func (e *env) evalInt(x syntax.Expr, depth int) (int64, bool) {
 			}
 			v, err := strconv.ParseInt(strings.TrimLeft(text, "_"), 0, 64)
 			return v, err == nil
+		}
+		if x.Kind == syntax.Rune && e.runes {
+			v, ok := runeOf(x.Text)
+			return int64(v), ok
 		}
 	case *syntax.Paren:
 		return e.evalInt(x.X, depth+1)
