@@ -1,0 +1,32 @@
+@@fn main() {⏎⇥b := true⏎⇥p := &bool(b)⏎⇥println(*p)⏎}
+@@enum Color {⏎⇥red⏎⇥blue⏎}⏎⏎fn main() {⏎⇥c := Color.blue⏎⇥p := &Color(c)⏎⇥println(*p)⏎}
+@@struct Foo {⏎⇥n int⏎}⏎⏎struct Holder {⏎⇥p &Foo = unsafe { nil }⏎}⏎⏎fn cb() {}⏎⏎fn main() {⏎⇥k := 1⏎⇥h := Holder{⏎⇥⇥p: if k > 1 { unsafe { nil } } else { cb }⏎⇥}⏎⇥println(h.p.n)⏎}
+@@enum Size {⏎⇥small = 'ab'.len⏎⇥big⏎}⏎⏎fn main() {⏎⇥println(int(Size.big))⏎}
+@@fn first() int {⏎⇥return 3⏎}⏎⏎const start = first()⏎⏎enum Size {⏎⇥small = start⏎⇥big⏎}⏎⏎fn main() {⏎⇥println(int(Size.big))⏎}
+@@struct User {⏎⇥age int = none⏎}⏎⏎fn main() {⏎⇥println(User{}.age)⏎}
+@@struct Button {⏎⇥on_click fn () = none⏎}⏎⏎fn main() {⏎⇥b := Button{}⏎⇥println(isnil(b.on_click))⏎}
+@@type Value = int | fn (int) int⏎⏎struct Holder {⏎⇥v Value⏎}⏎⏎fn main() {⏎⇥h := Holder{⏎⇥⇥v: |x| x + 1⏎⇥}⏎⇥println(h.v is int)⏎}
+@@struct Holder {⏎⇥p voidptr⏎}⏎⏎fn main() {⏎⇥h := Holder{⏎⇥⇥p: |x| x + 1⏎⇥}⏎⇥println(h.p != unsafe { nil })⏎}
+@@interface Shape {⏎⇥area() int⏎}⏎⏎struct Square {}⏎⏎fn (s Square) area() int {⏎⇥return 4⏎}⏎⏎struct Holder {⏎⇥shape ?Shape⏎}⏎⏎fn main() {⏎⇥k := 1⏎⇥h := Holder{⏎⇥⇥shape: match k {⏎⇥⇥⇥1 { none }⏎⇥⇥⇥else { Square{} }⏎⇥⇥}⏎⇥}⏎⇥println(h.shape == none)⏎}
+@@type Value = bool | int | string⏎⏎struct Holder {⏎⇥v Value⏎}⏎⏎fn show(h Holder) {⏎⇥match h.v {⏎⇥⇥int, string {⏎⇥⇥⇥y := h.v⏎⇥⇥⇥println(y)⏎⇥⇥}⏎⇥⇥else {}⏎⇥}⏎}⏎⏎fn main() {⏎⇥show(Holder{ v: 'a' })⏎}
+@@interface Shape {⏎⇥area() int⏎}⏎⏎struct Square {}⏎⏎struct Circle {}⏎⏎fn (s Square) area() int {⏎⇥return 4⏎}⏎⏎fn (c Circle) area() int {⏎⇥return 3⏎}⏎⏎fn show(s Shape) {⏎⇥match s {⏎⇥⇥Square, Circle { println(s.type_name()) }⏎⇥⇥else {}⏎⇥}⏎}⏎⏎fn main() {⏎⇥show(Square{})⏎}
+@@type Meters = f64⏎type Height = Meters⏎⏎fn show(n f64) {⏎⇥println(n)⏎}⏎⏎fn main() {⏎⇥show(Meters(1.5))⏎⇥show(Height(2.5))⏎}
+@@type Meters = int⏎type Height = Meters⏎⏎fn show(n int) {⏎⇥println(n)⏎}⏎⏎fn main() {⏎⇥show(Meters(1))⏎⇥show(Height(2))⏎}
+@@struct Foo {⏎⇥n int⏎}⏎⏎type Value = Foo | fn ()⏎⏎fn cb() {}⏎⏎struct Holder {⏎⇥v Value⏎}⏎⏎fn main() {⏎⇥k := 1⏎⇥h := Holder{⏎⇥⇥v: if k > 1 { cb } else { unsafe { nil } }⏎⇥}⏎⇥println(h.v is Foo)⏎}
+@@const size = -2⏎⏎fn main() {⏎⇥a := []int{len: size}⏎⇥println(a.len)⏎}
+@@type Value = f64 | int⏎⏎struct Holder {⏎mut:⏎⇥v ?Value⏎}⏎⏎fn main() {⏎⇥k := 1⏎⇥mut h := Holder{}⏎⇥h.v = match k {⏎⇥⇥1 { none }⏎⇥⇥else { 1 }⏎⇥}⏎⇥println(h.v == none)⏎}
+@@fn hello() {⏎⇥println('hello')⏎}⏎⏎fn find() !voidptr {⏎⇥return hello⏎}⏎⏎fn main() {⏎⇥p := find() or {⏎⇥⇥println(err)⏎⇥⇥return⏎⇥}⏎⇥println(p != unsafe { nil })⏎}
+@@fn text(s string) !charptr {⏎⇥return s.str⏎}⏎⏎fn main() {⏎⇥p := text('abc') or {⏎⇥⇥println(err)⏎⇥⇥return⏎⇥}⏎⇥println(unsafe { *p })⏎}
+@@type Action = fn ()⏎⏎fn hello() {⏎⇥println('hello')⏎}⏎⏎fn find(k int) !Action {⏎⇥return if k > 1 { unsafe { nil } } else { hello }⏎}⏎⏎fn main() {⏎⇥f := find(1)!⏎⇥f()⏎}
+@@type Action = fn ()⏎⏎fn hello() {⏎⇥println('hello')⏎}⏎⏎fn find(k int) !Action {⏎⇥return if k > 1 { hello } else { unsafe { nil } }⏎}⏎⏎fn main() {⏎⇥f := find(1)!⏎⇥println(isnil(f))⏎}
+@@enum Color {⏎⇥red⏎⇥blue⏎}⏎⏎fn main() {⏎⇥println(.blue)⏎⇥println(1 + .blue)⏎⇥println(.nothing)⏎}
+@@fn main() {⏎⇥println(.nothing + 'a')⏎}
+@@[@flag]⏎enum Access {⏎⇥read⏎⇥write⏎}⏎⏎fn main() {⏎⇥mut a := Access.write⏎⇥println(int(a))⏎}
+@@@[@heap; nonsense: 1]⏎struct Foo {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥println(Foo{}.n)⏎}
+@@struct Foo {}⏎⏎fn (f &&Foo) one() int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥println(1)⏎}
+@@fn hello() {}⏎⏎struct Button {⏎⇥on fn () = hello⏎}⏎⏎fn main() {⏎⇥b := Button{}⏎⇥println(b.on == none)⏎}
+@@fn apply(f fn (int int) int) int {⏎⇥return f(1)⏎}⏎⏎fn main() {⏎⇥println(apply(fn (n int) int {⏎⇥⇥return n⏎⇥}))⏎}
+@@struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎fn main() {⏎⇥t := &Tree[int](Leaf{})⏎⇥println(t is Leaf)⏎}
+@@struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎fn show(t &Tree[int], n int) {⏎⇥println(t is Leaf)⏎}⏎⏎fn main() {⏎⇥show(&Tree[int](Leaf{}), 1)⏎}
+@@struct Leaf {}⏎⏎struct Node {⏎⇥v int⏎}⏎⏎type Tree = Leaf | Node⏎⏎fn show(t &Tree, n int) {⏎⇥println(t is Leaf)⏎}⏎⏎fn main() {⏎⇥show(&Tree(Leaf{}), 1)⏎}
+@@struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Two {⏎⇥a &Tree[int]⏎⇥b int⏎}⏎⏎fn main() {⏎⇥t := Two{&Tree[int](Leaf{}), 1}⏎⇥println(t.a is Leaf)⏎}

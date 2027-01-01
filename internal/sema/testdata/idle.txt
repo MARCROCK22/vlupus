@@ -56,12 +56,12 @@ fn values() {
 		n + 2 // ERROR the value of this is not used
 	}
 	for _ in 0 .. 2 {
-		n
-		n + 1
+		n // WARNING the value of this is not used
+		n + 1 // WARNING the value of this is not used
 	}
 	for {
 		if n > 0 {
-			n
+			n // WARNING the value of this is not used
 		}
 		break
 	}

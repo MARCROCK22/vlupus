@@ -182,7 +182,7 @@ fn g42(x ?Bb) {}
 -	mut h := Ho{}⏎g18([]int{})
 2:5 a `voidptr` refers to something, and this is in no variable: keep it in one, and pass `&` and its name	mut h := Ho{}⏎g18({"a": 1})
 2:5 a `voidptr` refers to something, and this is in no variable: keep it in one, and pass `&` and its name	mut h := Ho{}⏎g18(1 + 2)
--	mut h := Ho{}⏎g18(|x| x)
+2:5 V does not know what a function written like this takes where a `voidptr` is expected: write it as in `fn (a int) int { ... }`	mut h := Ho{}⏎g18(|x| x)
 2:5 a `voidptr` refers to something, and this is in no variable: keep it in one, and pass `&` and its name	mut h := Ho{}⏎g18(error("a"))
 -	mut h := Ho{}⏎g19(h.p)
 2:5 `g19` expects `Su` for `x`, not `IError`	mut h := Ho{}⏎g19(h.er)

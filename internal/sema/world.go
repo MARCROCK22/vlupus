@@ -430,6 +430,11 @@ func (e *env) typ(x syntax.Expr) Type {
 		p, ok := x.Elem.(*syntax.PrefixType)
 		return &Chan{e.typ(x.Elem), ok && p.Op == syntax.KwMut}
 	case *syntax.FnType:
+		for _, p := range x.Params {
+			if p.Name != nil && e.c != nil {
+				e.c.notReserved(p.Name)
+			}
+		}
 		return e.fnType(x.Params, x.Ret)
 	case *syntax.TupleType:
 		if len(x.Elems) == 1 { // [](?int)

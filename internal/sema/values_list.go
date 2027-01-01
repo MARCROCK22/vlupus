@@ -173,6 +173,8 @@ func (c *checker) madeList(x *syntax.StructLit, l *syntax.ArrayType, t Type) {
 		case "len", "cap":
 			if w, ok := writtenIn(f.X); ok && w.minus && (w.n > 0 || w.huge) && !inParens(f.X) {
 				c.mistake(f.X, "mismatch", "the `"+f.Name.Name+"` of an array cannot be negative")
+			} else if n, known := c.constInt(f.X); known && n < 0 { // V makes it, and it panics
+				c.mistake(f.X, "mismatch", "the `"+f.Name.Name+"` of an array cannot be negative, and this is "+strconv.FormatInt(n, 10))
 			}
 		}
 		for _, other := range x.Fields[:i] {
