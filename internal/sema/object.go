@@ -41,22 +41,24 @@ type Object struct {
 	count bool // it goes through a range from a number, and V takes it for any integer
 	// received marks a variable that a select gives its value: V does not mind that it can change.
 	received bool
-	Name     string
-	Pkg      *Package    // nil for locals
-	Unit     *Unit       // the file that declares it
-	Span     syntax.Span // of the name
-	Node     syntax.Node // the declaration
-	Owner    *Object     // the type of a field, enum value or interface method
-	Lang     string      // "C", "JS" or ""
-	Pub      bool
-	Mut      bool
-	lent     bool // a copy of it is a reference as well; here it does not make objects larger
-	loose    bool // it is assigned to, and nobody declared it
-	far      bool // V has it for a reference to its type, as in `for mut x in &list`
-	locks    bool // its elements are `shared`
-	turns    bool // the variable of a loop over something
-	made     bool // what it refers to was written in its definition, or in that of another one
-	Type     Type // of locals and fields; use World.TypeOf otherwise
+	// boxed marks a variable that V takes for the struct that an element of the list refers to.
+	boxed bool
+	Name  string
+	Pkg   *Package    // nil for locals
+	Unit  *Unit       // the file that declares it
+	Span  syntax.Span // of the name
+	Node  syntax.Node // the declaration
+	Owner *Object     // the type of a field, enum value or interface method
+	Lang  string      // "C", "JS" or ""
+	Pub   bool
+	Mut   bool
+	lent  bool // a copy of it is a reference as well; here it does not make objects larger
+	loose bool // it is assigned to, and nobody declared it
+	far   bool // V has it for a reference to its type, as in `for mut x in &list`
+	locks bool // its elements are `shared`
+	turns bool // the variable of a loop over something
+	made  bool // what it refers to was written in its definition, or in that of another one
+	Type  Type // of locals and fields; use World.TypeOf otherwise
 	// Import is the key of the package a ModuleObj stands for, "" if not found.
 	Import string
 	// Magic marks names that exist without being written, such as `it` or `err`.

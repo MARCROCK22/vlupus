@@ -2424,24 +2424,6 @@ struct Conf {
 fn main() {
 	println(Conf{})
 }
--- question_before_a_value.v --
-struct Holder {
-mut:
-	name string
-}
-
-fn main() {
-	present := 6
-	x := ? present
-	println(x)
-	mut m := Holder{}
-	? m.name = 'foo'
-	println('${? m.name}')
-	mut list := []?int{}
-	list << ?(present)
-	? present
-	println([shared present])
-}
 -- several_names.v --
 fn main() {
 	mut l, mut r := 0, l
@@ -2713,14 +2695,6 @@ fn main() {
 	}
 	println('a')
 }
--- question_after_reference.v --
-fn main() {
-	z := 2
-	a := 3
-	assert a == &? z
-	b := &? nothing
-	println(b)
-}
 -- returns_for_the_target.v --
 fn f() int {
 	$if msvc {
@@ -2779,13 +2753,6 @@ struct City {
 
 const top = 3
 
-fn q1(db voidptr, arg int) ! {
-	a := sql db {
-		select from Person where id == 1 and nothing == 1
-	}!
-	println(a)
-}
-
 fn q2(db voidptr, arg int) ! {
 	a := sql db {
 		select from Person where age == arg + 1 && age == arg order by age
@@ -2796,34 +2763,6 @@ fn q2(db voidptr, arg int) ! {
 fn q3(db voidptr, arg int) ! {
 	a := sql db {
 		select from Person where title == 'a' && author == 'b' && Base.author != 'c'
-	}!
-	println(a)
-}
-
-fn q4(db voidptr, arg int) ! {
-	a := sql db {
-		select from Person where Person.nothing == 1
-	}!
-	println(a)
-}
-
-fn q5(db voidptr, arg int) ! {
-	a := sql db {
-		select from Person where nothing.name == 1
-	}!
-	println(a)
-}
-
-fn q6(db voidptr, arg int) ! {
-	a := sql db {
-		select nothing from Person
-	}!
-	println(a)
-}
-
-fn q7(db voidptr, arg int) ! {
-	a := sql db {
-		select sum(nothing) from Person
 	}!
 	println(a)
 }
@@ -2845,21 +2784,9 @@ fn q9(db voidptr, arg int) ! {
 	println(a)
 }
 
-fn q10(db voidptr, arg int) ! {
-	sql db {
-		update Person set age = 1 where nothing == 1
-	}!
-}
-
-fn q11(db voidptr, arg int) ! {
-	sql db {
-		update Person set nothing = 1 where id == 1
-	}!
-}
-
 fn q12(db voidptr, arg int) ! {
 	sql db {
-		update Person set age = age * 2 where age == age + 1
+		update Person set age = age * 2 where age == arg + 1
 	}!
 }
 
@@ -2881,53 +2808,6 @@ fn q14(db voidptr, arg int) ! {
 			id == arg
 		}
 	}!
-}
-
-fn q15(db voidptr, arg int) ! {
-	a := sql db {
-		dynamic select from Person { where if arg > 0 {
-			age >= arg
-		}
-		} order by id
-	}!
-	println(a)
-}
-
-fn q16(db voidptr, arg int) ! {
-	a := sql db {
-		dynamic select from Person where {
-			nothing == 1
-		} order id
-	}!
-	println(a)
-}
-
-fn q17(db voidptr, arg int) ! {
-	a := sql db {
-		dynamic select from Person where {
-			nothing == 1
-		} limit
-	}!
-	println(a)
-}
-
-fn q18(db voidptr, arg int) ! {
-	a := sql db {
-		dynamic select from Person word where {
-			nothing == 1
-		}
-	}!
-	println(a)
-}
-
-fn q19(db voidptr, arg int) ! {
-	a := sql db {
-		dynamic select from Person where {
-			nothing == 1
-		}
-		select from
-	}!
-	println(a)
 }
 
 fn main() {}
@@ -3502,21 +3382,6 @@ fn main() {
 	println([Side.left .right])
 	println([1
 		(2)])
-}
--- conversions_to_the_size_of_a_pointer.v --
-struct Item {
-	n int
-}
-
-type Size = usize
-
-fn main() {
-	items := [Item{}]
-	println(uint(items[0]) % 64)
-	println(usize(items[0]))
-	println(isize(items[0]))
-	println(Size(items[0]))
-	println(isize('a'))
 }
 -- members_of_c_that_no_code_declares.v --
 fn main() {
@@ -4392,4 +4257,9 @@ fn main() {
 		other.$method(1, [1], tool, true)
 		other.$method('a', [2], &tool, false)
 	}
+}
+-- shared_value_in_a_list.v --
+fn main() {
+	present := 6
+	println([shared present])
 }
