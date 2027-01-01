@@ -7,6 +7,9 @@ func (p *parser) sql() Expr {
 	start := p.next().Pos
 	s := &Sql{From: -1, Where: -1}
 	p.withHeader(strictHeader, func() { s.DB = p.expr(precLowest) })
+	if id, ok := s.DB.(*Ident); ok && id.Name != "" && id.Name[0] >= 'A' && id.Name[0] <= 'Z' {
+		p.errorAt(id.P, id.E, "a query needs a variable with the database, and `"+id.Name+"` is the name of a type")
+	}
 	from := p.i
 	s.Body, s.Blocks = p.skipBraces(nil)
 	s.Span = p.span(start)
@@ -36,9 +39,9 @@ func (p *parser) sql() Expr {
 	q := &parser{src: p.src, all: p.all, toks: append(slices.Clone(in), end), depth: p.depth, translated: p.translated, inSql: true}
 	s.Stmts = q.sqlStmts(s)
 	p.types = p.types || q.types
-	var n int
-	s.Dropped, s.Full, s.From, s.Where, n = sqlDropped(p.src, in)
-	s.Same = s.Dropped == nil && n == len(s.Stmts)
+	read := readSql(p.src, in)
+	s.Dropped, s.Refused, s.Fails, s.Full, s.From, s.Where = read.drop, read.refused, read.fails, read.full, read.from, read.where
+	s.Same = s.Dropped == nil && read.n == len(s.Stmts)
 	s.Lost = s.Lost || s.Dropped != nil
 	return s
 }
@@ -219,6 +222,7 @@ func (p *parser) sqlStmt(in *Sql) *SqlStmt {
 		if p.word() == "set" {
 			p.next()
 			s.Sets = p.sqlTests(in, s, precLowest, "where")
+			s.InSet = len(s.Data)
 		}
 		in.Lost = in.Lost || len(s.Sets)+len(s.Data) == 0
 		p.sqlTail(in, s)
@@ -318,8 +322,11 @@ func (p *parser) sqlTail(in *Sql, s *SqlStmt) {
 				s.Inner = append(s.Inner, p.sqlStmt(in))
 			}
 		case "where":
-			n := len(s.Tests) + len(s.Data)
+			n, queries, from := len(s.Tests)+len(s.Data), len(s.Inner), p.pos()
 			s.Tests = append(s.Tests, p.sqlTests(in, s, precSum, "order", "limit", "offset")...)
+			if at := p.span(from); !s.Dynamic && at.E > at.P && len(s.Tests)+len(s.Data) == n && len(s.Inner) == queries {
+				s.Bare = &at
+			}
 			known = !where && len(s.Tests)+len(s.Data) > n // V only keeps the last one
 			where = true
 		case "order":
@@ -327,7 +334,9 @@ func (p *parser) sqlTail(in *Sql, s *SqlStmt) {
 				break
 			}
 			if p.next(); p.isWord() && p.peek(1).Kind == LParen && !p.sqlEnds() { // random()
-				p.next()
+				if x := p.ident(); p.peek(1).Kind != RParen {
+					s.By = append(s.By, x)
+				}
 				known = false
 			} else if known = p.isWord() && (!p.sqlEnds("where", "limit", "offset") || p.sqlLast("asc", "desc")); known { // or a column called limit
 				s.By = append(s.By, p.sqlColumn())
@@ -356,9 +365,11 @@ func (p *parser) sqlTail(in *Sql, s *SqlStmt) {
 // single reports whether x is one of the values that V takes for a limit.
 func single(x Expr) bool {
 	switch x := x.(type) {
-	case *Ident, *Lit, *StringLit:
+	case *Ident, *Lit, *StringLit, *EnumVal:
 		return true
 	case *Selector:
+		return single(x.X)
+	case *Postfix: // what an option has
 		return single(x.X)
 	case *Unary:
 		return (x.Op == Minus || x.Op == Plus) && single(x.X)
@@ -383,10 +394,13 @@ func (p *parser) sqlTests(in *Sql, s *SqlStmt, prec int, words ...string) (list 
 		}
 		if s.Dynamic && p.k() == KwIf && !compares(p.peek(1).Kind) { // V does not ask for the braces around
 			if p.peek(1).Kind == LBrace { // V takes it for one without a condition
-				p.next()
+				at := p.next()
+				in := exprNode{Span{at.Pos, at.End}}
+				x := &If{exprNode: in, Branches: []*IfBranch{{Span: in.Span, Cond: &BadExpr{exprNode: in}, Body: &Block{Span: in.Span}}}}
+				s.Data = append(s.Data, &MapLit{exprNode: in, Keys: []Expr{x}, Vals: []Expr{&BadExpr{exprNode: in}}, Orm: true})
 				continue
 			}
-			x := p.expr(precLowest)
+			x := p.sqlFilter()
 			at := exprNode{Span{int32(x.Pos()), int32(x.End())}}
 			s.Data = append(s.Data, &MapLit{exprNode: at, Keys: []Expr{x}, Vals: []Expr{&BadExpr{exprNode: at}}, Orm: true})
 			in.Lost = in.Lost || !Terms(x, nil, func(*Binary) {})
@@ -445,6 +459,93 @@ func (p *parser) sqlTests(in *Sql, s *SqlStmt, prec int, words ...string) (list 
 		list = append(list, &Binary{exprNode{p.span(start)}, op, at, x, y})
 	}
 	return list
+}
+
+// sqlTerm returns x, something in the braces of a dynamic query, with what it is compared with or set to, if that has an operator
+// that no other expression does.
+func (p *parser) sqlTerm(x Expr) Expr {
+	for found := false; !p.nl(); {
+		op, last := p.k(), &x
+		joins := op == AndAnd || op == OrOr
+		switch w := p.word(); {
+		case op == Assign || w == "like" || w == "ilike":
+			for b, ok := x.(*Binary); ok && (b.Op == AndAnd || b.Op == OrOr); b, ok = (*last).(*Binary) {
+				last = &b.Y
+			}
+			found = true
+		case w == "and":
+			op, joins = AndAnd, true
+		case w == "or":
+			op, joins = OrOr, true
+		case !found || !joins:
+			return x
+		}
+		at := p.next().Pos
+		var y Expr
+		if p.nl() || p.k() == Comma || p.k() == RBrace {
+			y = p.missingExpr()
+		} else if op == Assign { // set adult = age > 17
+			y = p.expr(precCompare)
+		} else {
+			y = p.expr(precSum)
+		}
+		if joins {
+			if compares(p.k()) { // y is only the column
+				cmp := p.k()
+				pos := p.next().Pos
+				y = &Binary{exprNode{}, cmp, pos, y, p.expr(precSum)}
+				y.(*Binary).Span = p.span(int32(y.(*Binary).X.Pos()))
+			}
+		}
+		*last = &Binary{exprNode{p.span(int32((*last).Pos()))}, op, at, *last, y}
+	}
+	return x
+}
+
+// unparen is x without the parentheses around it.
+func unparen(x Expr) Expr {
+	for {
+		q, ok := x.(*Paren)
+		if !ok {
+			return x
+		}
+		x = q.X
+	}
+}
+
+// sqlFilter parses one of what the braces of a dynamic query have: a condition, or an `if` with more of them in its own.
+func (p *parser) sqlFilter() Expr {
+	if p.k() == KwIf && !compares(p.peek(1).Kind) {
+		return p.ifExpr(false, p.sqlBranch)
+	}
+	var x Expr
+	p.withHeader(strictHeader, func() { x = p.sqlTerm(p.expr(precLowest)) }) // an `or` without a block joins conditions
+	return x
+}
+
+// sqlBranch parses what is in the braces of such an `if`.
+func (p *parser) sqlBranch() *Block {
+	b := &Block{}
+	start := p.pos()
+	if p.k() != LBrace {
+		p.unexpected("`{`")
+		b.Span = p.span(start)
+		return b
+	}
+	p.next()
+	p.within(func() {
+		p.list(RBrace, func() {
+			if p.k() == Comma {
+				p.skip()
+				return
+			}
+			x := p.sqlFilter()
+			b.Stmts = append(b.Stmts, &ExprStmt{stmtNode{Span{int32(x.Pos()), int32(x.End())}}, x})
+			p.got(Comma)
+		})
+	})
+	b.Span = p.span(start)
+	return b
 }
 
 func (p *parser) sqlValue() Expr { return p.sqlExpr(precLowest) }

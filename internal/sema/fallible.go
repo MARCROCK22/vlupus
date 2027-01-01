@@ -72,13 +72,25 @@ func (c *checker) mayFail(x syntax.Expr, t Type) bool {
 	case *syntax.Unary:
 		return x.Op == syntax.Arrow || x.Op == syntax.Amp && c.mayFail(x.X, c.info.typeOf(x.X))
 	case *syntax.Ident:
-		k, ok := c.findCast(path(x))
-		return ok && !k.opened
+		if k, ok := c.findCast(path(x)); ok && !k.opened {
+			_, wrapped := unwrap(c.option(c.whole(x)))
+			return wrapped
+		}
+		return false
 	case *syntax.Selector:
 		_, wrapped := unwrap(c.option(c.whole(x)))
 		return wrapped
 	case *syntax.Index:
-		switch c.base(c.info.typeOf(x.X)).(type) {
+		of := c.under(c.info.typeOf(x.X))
+		if p, ok := of.(*Pointer); ok {
+			if b, ok := c.under(p.Elem).(*Basic); ok && b != String {
+				return false // what a pointer is moved to is not looked up
+			}
+		}
+		if isRawPointer(of) {
+			return false
+		}
+		switch c.base(of).(type) {
 		case *Array, *Fixed, *Map, *Basic, nil:
 			return true
 		}

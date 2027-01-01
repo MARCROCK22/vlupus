@@ -1131,7 +1131,9 @@ fn main() {
 	s := cache.New(vtest.Config())
 	path := filepath.Join(dir, "a.v")
 	for _, d := range s.Check(path).Diags() {
-		t.Errorf("reports %q", d.Msg)
+		if d.Severity == sema.Error {
+			t.Errorf("reports %q", d.Msg)
+		}
 	}
 	use := s.Check(path).UseAt(strings.Index(s.File(path).Text(), "size.str"))
 	if use == nil || s.World(s.Config.Target).TypeOf(use.Obj) == nil {

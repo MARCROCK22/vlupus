@@ -3079,6 +3079,11 @@ func (p *parser) forStmt(label *Ident) Stmt {
 	if comptime || p.bindingsBefore(KwIn) {
 		f := &ForIn{Label: label, Comptime: comptime}
 		f.Vars = p.bindingList()
+		for _, v := range f.Vars {
+			if v.Name.Name == "mut" {
+				p.errorAt(v.P, v.E, "the name of a variable is missing after `mut`")
+			}
+		}
 		p.want(KwIn)
 		p.withHeader(strictHeader, func() {
 			f.X = p.expr(precLowest)
@@ -3096,6 +3101,11 @@ func (p *parser) forStmt(label *Ident) Stmt {
 				first = p.simpleStmt(false)
 			}
 			_, isExpr := first.(*ExprStmt)
+			if d, ok := first.(*DefineStmt); ok {
+				if i := slices.IndexFunc(d.Vars, func(v *Binding) bool { return v.Mut }); i >= 0 {
+					p.errorAt(d.Vars[i].P, d.Vars[i].P+int32(len("mut")), "the variable of this loop can change already: leave the `mut` out")
+				}
+			}
 			if _, isList := first.(*Return); isList {
 				f.Init = first
 				p.unexpected("`in`")
